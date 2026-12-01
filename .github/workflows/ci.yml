@@ -1,0 +1,97 @@
+# Phase 0 CI (docs/ROADMAP.md, gate criteria 1 and 3).
+#
+# Four jobs, one per target. Each job builds and tests several CMake presets
+# one after another instead of adding matrix axes, so C17 and C11 are both
+# covered on every target without multiplying the number of jobs:
+#
+#   Linux x86-64 GCC    dev (C17), dev-c11, asan-ubsan, release
+#   Linux x86-64 Clang  dev (C17), dev-c11, asan-ubsan, release
+#   macOS ARM64 Clang   dev (C17), dev-c11, asan-ubsan, release
+#   s390x (big-endian)  s390x (C17), s390x-c11, s390x-ubsan
+#
+# Every preset builds with -Werror, so "green" means "warning-free". The
+# sanitizer presets also run canary tests that only pass if the sanitizer
+# really reports, and the s390x presets run a canary that only passes on a
+# big-endian machine. s390x runs UBSan only, without ASan, as decided by the
+# maintainer: it is cross-compiled with GCC and run under QEMU user mode,
+# where ASan's large shadow-memory mappings are not reliable.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86-64 GCC
+            os: ubuntu-24.04
+            cc: gcc
+            presets: dev dev-c11 asan-ubsan release
+          - name: Linux x86-64 Clang
+            os: ubuntu-24.04
+            cc: clang
+            presets: dev dev-c11 asan-ubsan release
+          - name: macOS ARM64 Clang
+            os: macos-15
+            cc: clang
+            presets: dev dev-c11 asan-ubsan release
+          - name: s390x big-endian GCC (QEMU)
+            os: ubuntu-24.04
+            cross: s390x
+            presets: s390x s390x-c11 s390x-ubsan
+    env:
+      # Empty for the cross job: its toolchain file picks the compiler.
+      CC: ${{ matrix.cc }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Ubuntu's clang does not pull in the compiler-rt sanitizer runtimes.
+      - name: Install Clang sanitizer runtimes
+        if: runner.os == 'Linux' && matrix.cc == 'clang'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            "libclang-rt-$(clang -dumpversion | cut -d. -f1)-dev"
+
+      - name: Install s390x cross toolchain and QEMU
+        if: matrix.cross == 's390x'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-s390x-linux-gnu libc6-dev-s390x-cross \
+            libubsan1-s390x-cross qemu-user
+
+      - name: Show tool versions
+        run: |
+          cmake --version
+          if [ -n "$CC" ]; then "$CC" --version; fi
+          if command -v s390x-linux-gnu-gcc >/dev/null; then
+            s390x-linux-gnu-gcc --version
+            qemu-s390x --version
+          fi
+
+      - name: Build and test every preset
+        run: |
+          for preset in ${{ matrix.presets }}; do
+            echo "::group::$preset"
+            cmake --preset "$preset"
+            cmake --build --preset "$preset" --parallel
+            ctest --preset "$preset"
+            echo "::endgroup::"
+          done
