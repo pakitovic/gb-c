@@ -1,0 +1,22 @@
+# Builds
+build/
+build-*/
+out/
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+
+# Herramientas
+.cache/
+compile_commands.json
+.DS_Store
+
+# ROMs y boot ROMs: nunca se versionan
+*.gb
+*.gbc
+*.sgb
+*.bin
+*.sav

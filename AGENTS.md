@@ -1,0 +1,117 @@
+# AGENTS.md — gb-c
+
+Rules for any person or agent working in this repository. Read the whole file before touching any code.
+
+## What gb-c is
+
+A Game Boy emulation core (DMG first; CGB, SGB and the rest later) written in **portable C**. The name says it: portability is a goal, not an extra. Planned targets: PC (SDL3), libretro, a GB core plugin for the bsnes fork (SGB via LLE), and homebrew on 3DS, Switch and Wii U.
+
+**Philosophy: slow and solid.** No phase starts until the previous one has passed its gate (see `docs/ROADMAP.md`). A big house on shaky foundations is worthless.
+
+## Language
+
+- **Everything in the repository is in English:** code, identifiers, comments, documentation, commit messages, branch names, PR titles and descriptions, issues and test names.
+- **Conversation with the maintainer is in Spanish (Spain).** Chat replies, questions and reports addressed to the maintainer are written in Spanish from Spain; anything that ends up in the repository is written in English.
+
+## Oracles and their role
+
+| Oracle | Used for | NOT used for |
+|---|---|---|
+| **SameBoy** | Hardware mechanisms, block-based advance model, edge cases (CGB, write conflicts, revisions), `NO_SFC` interface + ICD callbacks | — |
+| **docboy** | Seeing what happens T-cycle by T-cycle (fetcher, buses, OAM/VRAM locking); inspiration for structure and naming | Copying its lockstep scheduler |
+| **Pan Docs, GBEDG, Gekkio (GBCTR)** | Prose specification; first source before reading any code | — |
+| **gb-cycle** | Nothing. It is neither consulted nor copied | — |
+
+An emulator's source code **is not hardware truth**: it is a well-tested hypothesis. When two oracles disagree, the disagreement is documented and settled with a test.
+
+## Language and portability rules (mandatory)
+
+1. **Strict C17, no GNU extensions.** Compile with `-std=c17 -Wall -Wextra -pedantic -Werror`. C17 is C11 with its errata fixed: same language, so the code must also compile with `-std=c11` as a fallback for older toolchains. C11 features are allowed (`_Static_assert`, `alignas`/`alignof`). Forbidden: statement expressions `({ ... })`, `typeof`/`__typeof__`, and `__attribute__` without an `#ifdef` and a portable fallback. SameBoy builds with `gnu11` and uses these extensions: its snippets are rewritten in standard C, never copied verbatim.
+   - Use `_Static_assert` to verify struct sizes, table ranges and timing constants at compile time.
+2. **Fixed-width integers** (`uint8_t`, `uint16_t`, `int16_t`…). Never assume the size of `int` or the signedness of `char`.
+3. **Zero undefined behaviour.** Watch integer promotion in 8-bit arithmetic, shifts and signed overflow. Development builds use UBSan and ASan.
+4. **Endianness-independent.** No `*(uint16_t *)ptr` on emulated memory and no dumping structs to disk. Read and write byte by byte or through explicit helpers. CI includes a big-endian architecture.
+5. **No global state.** Everything lives in `gb_core_t`; every function takes a pointer to it. Multiple instances must be able to coexist.
+6. **No `malloc` inside the core.** The frontend allocates memory (the core reports how much it needs).
+7. **The core knows nothing about the platform.** No SDL, files, threads or system clocks inside `src/core`. Input and output only through the public API and callbacks.
+8. **C-only public API.** One public header; no C++ in the core.
+
+## Timing model
+
+- **CPU at M-cycle granularity.** Every memory access advances 4 T-cycles.
+- **PPU, timer, DMA and APU advance in blocks** from those accesses (`advance(gb, n)`), as state machines that process N dots/cycles per call. T-cycle precision where the hardware requires it, without lockstep.
+- **Lockstep is forbidden** (calling every component on every T-cycle).
+- Precision that does not pay for itself on modest hardware is made configurable **at compile time** (`#if`), never with an `if` in the hot loop.
+
+## Anti-hack rules (the most important ones)
+
+These rules exist because passing tests with hacks produces an emulator that fails on real games and demos.
+
+1. **Every behaviour must be explained by a hardware mechanism**: a latch, a register delay, a bus conflict, a fetcher step, a counter edge. If the mechanism cannot be explained, the test stays red until it is understood.
+2. **No tables of observed results** and no scenario-named functions (`tile2_phase6_prefers_x`, `observed_lcdc3_table`…).
+3. **No detection of ROMs, tests or code patterns** to change behaviour (title, checksum, PC, opcode sequences).
+4. **Every timing fix cites its source** in the commit or a comment: Pan Docs, GBCTR, a SameBoy line, a docboy line or a hardware test.
+5. **Held-out test set.** Tests marked as held-out in `docs/ROADMAP.md` are not looked at or run while a phase is being developed; only when closing it. If they fail, look for the mechanism, not a patch.
+6. **Demos and commercial ROMs are first-class tests** (Prehistorik Man, Demotronic, GBVideoPlayer, Pinball Fantasies…), compared frame by frame against SameBoy.
+7. **Line budget per subsystem** (excluding tests). Exceeding it means stopping to review the design before continuing:
+
+| Subsystem | Indicative budget |
+|---|---|
+| CPU | 2,000 |
+| PPU | 4,000 |
+| APU | 2,500 |
+| Timer + interrupts | 500 |
+| DMA (OAM + HDMA) | 600 |
+| Bus + memory map | 1,000 |
+
+## Way of working
+
+- **One step at a time.** Every task has an objective definition of done (test, trace or hash). Work from two phases is never mixed.
+- **Test first.** No behaviour change without a test that failed before it.
+- **Small, reviewable changes.** One commit per idea; the message explains the *why* and the mechanism.
+- **When in doubt, ask** the maintainer instead of assuming.
+- **Never push or open PRs without the maintainer's explicit permission.**
+- Do not add `Co-Authored-By` lines to commits or PRs.
+
+## Git conventions
+
+- **Branch names in English**, format `<type>/<short-slug>`:
+
+| Prefix | For |
+|---|---|
+| `feat/` | New functionality |
+| `fix/` | Bug fix |
+| `refactor/` | Internal change without behaviour change |
+| `chore/` | Tooling, dependencies, configuration |
+| `docs/` | Documentation only |
+
+  Example: `feat/sm83-alu-flags`.
+- **Commit messages in English**, imperative mood, `<type>: <summary>` (e.g. `fix: delay TIMA reload by one M-cycle`). The body explains the why and cites the hardware source.
+
+## Working with Claude Code Projects (or any parallel agents)
+
+- **One thread at a time by default.** Parallelise only with the maintainer's explicit permission and only for independent, low-risk tasks.
+- **Active phase only.** The active phase is stated at the top of `docs/ROADMAP.md`. No work ahead of it.
+- **One small task per thread**, tied to a specific criterion of the phase gate, with an objective definition of done.
+- **Report when finished:** which criterion it advances, which tests prove it, what is pending and any open questions.
+- **Closing a phase is the maintainer's decision**, not the agent's.
+- The instructions to paste into the project are in `docs/PROJECT_INSTRUCTIONS.md`.
+
+## Planned layout
+
+```text
+include/gb/      Public API (a single entry header)
+src/core/        Portable core: cpu, bus, ppu, timer, dma, apu, cart
+src/frontends/   sdl3, libretro, bsnes-plugin (outside the core)
+tests/           Runner, unit tests and ROM-test lists
+docs/            ROADMAP.md, hardware notes and decisions
+```
+
+## References
+
+- Pan Docs — https://gbdev.io/pandocs/
+- GBEDG — https://hacktix.github.io/GBEDG/
+- Game Boy: Complete Technical Reference (Gekkio)
+- SameBoy — https://github.com/LIJI32/SameBoy
+- docboy — https://github.com/Docheinstein/docboy
+- SingleStepTests SM83 — https://github.com/SingleStepTests/sm83
