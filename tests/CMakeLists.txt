@@ -81,13 +81,27 @@ set_tests_properties(selftest_failing_check PROPERTIES WILL_FAIL TRUE)
 
 # Sanitizer canaries: when a sanitizer is enabled, prove it is really active
 # by triggering exactly the bug class it must catch and matching its report.
+#
+# CTest fails a test killed by a signal even if its output matches
+# PASS_REGULAR_EXPRESSION. Sanitizers end the process with exit() by
+# default, but abort() when abort_on_error=1, which is the default on
+# Darwin (sanitizer_common_flags.inc), so on macOS the canaries died with
+# SIGABRT and failed. abort_on_error=0 makes them exit() everywhere; it is
+# a common flag, read from both ASAN_OPTIONS and UBSAN_OPTIONS because
+# either runtime may produce the report. detect_leaks=0 keeps
+# LeakSanitizer (unsupported under QEMU user mode) out of the ASan canary.
+set(gb_canary_env
+  "ASAN_OPTIONS=abort_on_error=0:detect_leaks=0"
+  "UBSAN_OPTIONS=abort_on_error=0")
 if("undefined" IN_LIST GB_SANITIZE)
   gb_add_test(selftest_ubsan_canary selftest/ubsan_canary.c)
   set_tests_properties(selftest_ubsan_canary PROPERTIES
-    PASS_REGULAR_EXPRESSION "runtime error")
+    PASS_REGULAR_EXPRESSION "runtime error"
+    ENVIRONMENT "${gb_canary_env}")
 endif()
 if("address" IN_LIST GB_SANITIZE)
   gb_add_test(selftest_asan_canary selftest/asan_canary.c)
   set_tests_properties(selftest_asan_canary PROPERTIES
-    PASS_REGULAR_EXPRESSION "AddressSanitizer")
+    PASS_REGULAR_EXPRESSION "AddressSanitizer"
+    ENVIRONMENT "${gb_canary_env}")
 endif()
