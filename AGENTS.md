@@ -71,7 +71,7 @@ These rules exist because passing tests with hacks produces an emulator that fai
 - **Small, reviewable changes.** One commit per idea; the message explains the *why* and the mechanism.
 - **When in doubt, ask** the maintainer instead of assuming.
 - **Never push or open PRs without the maintainer's explicit permission.**
-- Do not add `Co-Authored-By` lines to commits or PRs.
+- No AI attribution of any kind: commits are authored and committed as the maintainer (never as Claude), no Co-Authored-By trailers, no "Generated with" footers or session links in PR descriptions.
 
 ## Git conventions
 
