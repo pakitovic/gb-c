@@ -24,6 +24,26 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "GB_C_STANDARD": "11" }
     },
     {
+      "name": "asan-ubsan",
+      "displayName": "Debug, C17, AddressSanitizer + UndefinedBehaviorSanitizer",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "GB_C_STANDARD": "17",
+        "GB_SANITIZE": "address;undefined"
+      }
+    },
+    {
+      "name": "ubsan",
+      "displayName": "Debug, C17, UndefinedBehaviorSanitizer only",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "GB_C_STANDARD": "17",
+        "GB_SANITIZE": "undefined"
+      }
+    },
+    {
       "name": "release",
       "displayName": "Release, C17",
       "inherits": "base",
@@ -33,6 +53,8 @@
   "buildPresets": [
     { "name": "dev", "configurePreset": "dev" },
     { "name": "dev-c11", "configurePreset": "dev-c11" },
+    { "name": "asan-ubsan", "configurePreset": "asan-ubsan" },
+    { "name": "ubsan", "configurePreset": "ubsan" },
     { "name": "release", "configurePreset": "release" }
   ],
   "testPresets": [
@@ -43,6 +65,8 @@
     },
     { "name": "dev", "inherits": "base", "configurePreset": "dev" },
     { "name": "dev-c11", "inherits": "base", "configurePreset": "dev-c11" },
+    { "name": "asan-ubsan", "inherits": "base", "configurePreset": "asan-ubsan" },
+    { "name": "ubsan", "inherits": "base", "configurePreset": "ubsan" },
     { "name": "release", "inherits": "base", "configurePreset": "release" }
   ]
 }

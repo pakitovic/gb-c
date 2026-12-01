@@ -27,3 +27,16 @@ target_compile_definitions(test_build_mode PRIVATE
 # and must make the process exit non-zero.
 gb_add_test(selftest_failing_check selftest/failing_check.c)
 set_tests_properties(selftest_failing_check PROPERTIES WILL_FAIL TRUE)
+
+# Sanitizer canaries: when a sanitizer is enabled, prove it is really active
+# by triggering exactly the bug class it must catch and matching its report.
+if("undefined" IN_LIST GB_SANITIZE)
+  gb_add_test(selftest_ubsan_canary selftest/ubsan_canary.c)
+  set_tests_properties(selftest_ubsan_canary PROPERTIES
+    PASS_REGULAR_EXPRESSION "runtime error")
+endif()
+if("address" IN_LIST GB_SANITIZE)
+  gb_add_test(selftest_asan_canary selftest/asan_canary.c)
+  set_tests_properties(selftest_asan_canary PROPERTIES
+    PASS_REGULAR_EXPRESSION "AddressSanitizer")
+endif()
