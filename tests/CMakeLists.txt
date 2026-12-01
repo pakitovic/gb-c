@@ -22,6 +22,57 @@ gb_add_test(test_build_mode unit/test_build_mode.c)
 target_compile_definitions(test_build_mode PRIVATE
   GB_EXPECTED_STDC_VERSION=${gb_expected_stdc_version})
 
+# Byte-order canary: only when the build states which byte order it expects
+# (CI does). Proves the tests really run on the intended machine, e.g. that
+# the s390x job executes big-endian code under QEMU.
+if(GB_EXPECTED_BYTE_ORDER)
+  if(GB_EXPECTED_BYTE_ORDER STREQUAL "BIG_ENDIAN")
+    set(gb_expect_big_endian 1)
+  elseif(GB_EXPECTED_BYTE_ORDER STREQUAL "LITTLE_ENDIAN")
+    set(gb_expect_big_endian 0)
+  else()
+    message(FATAL_ERROR "GB_EXPECTED_BYTE_ORDER must be BIG_ENDIAN or "
+                        "LITTLE_ENDIAN, got '${GB_EXPECTED_BYTE_ORDER}'")
+  endif()
+  gb_add_test(test_byte_order unit/test_byte_order.c)
+  target_compile_definitions(test_byte_order PRIVATE
+    GB_EXPECT_BIG_ENDIAN=${gb_expect_big_endian})
+endif()
+
+# Data-model canary: only when the build states which C data model and
+# plain-char signedness it expects (CI does, per job). Proves each job really
+# builds for the int/long/pointer widths it was added to cover.
+set(gb_data_model_defs "")
+if(GB_EXPECTED_DATA_MODEL)
+  if(GB_EXPECTED_DATA_MODEL STREQUAL "LP64")
+    list(APPEND gb_data_model_defs
+      GB_EXPECT_INT_BITS=32u GB_EXPECT_LONG_BITS=64u GB_EXPECT_POINTER_BITS=64u)
+  elseif(GB_EXPECTED_DATA_MODEL STREQUAL "ILP32")
+    list(APPEND gb_data_model_defs
+      GB_EXPECT_INT_BITS=32u GB_EXPECT_LONG_BITS=32u GB_EXPECT_POINTER_BITS=32u)
+  elseif(GB_EXPECTED_DATA_MODEL STREQUAL "LLP64")
+    list(APPEND gb_data_model_defs
+      GB_EXPECT_INT_BITS=32u GB_EXPECT_LONG_BITS=32u GB_EXPECT_POINTER_BITS=64u)
+  else()
+    message(FATAL_ERROR "GB_EXPECTED_DATA_MODEL must be LP64, ILP32 or "
+                        "LLP64, got '${GB_EXPECTED_DATA_MODEL}'")
+  endif()
+endif()
+if(GB_EXPECTED_CHAR_SIGN)
+  if(GB_EXPECTED_CHAR_SIGN STREQUAL "SIGNED")
+    list(APPEND gb_data_model_defs GB_EXPECT_CHAR_SIGNED=1)
+  elseif(GB_EXPECTED_CHAR_SIGN STREQUAL "UNSIGNED")
+    list(APPEND gb_data_model_defs GB_EXPECT_CHAR_SIGNED=0)
+  else()
+    message(FATAL_ERROR "GB_EXPECTED_CHAR_SIGN must be SIGNED or UNSIGNED, "
+                        "got '${GB_EXPECTED_CHAR_SIGN}'")
+  endif()
+endif()
+if(gb_data_model_defs)
+  gb_add_test(test_data_model unit/test_data_model.c)
+  target_compile_definitions(test_data_model PRIVATE ${gb_data_model_defs})
+endif()
+
 # --- Harness self-tests ---------------------------------------------------
 # A harness that cannot fail proves nothing: this test contains a false check
 # and must make the process exit non-zero.
@@ -30,13 +81,27 @@ set_tests_properties(selftest_failing_check PROPERTIES WILL_FAIL TRUE)
 
 # Sanitizer canaries: when a sanitizer is enabled, prove it is really active
 # by triggering exactly the bug class it must catch and matching its report.
+#
+# CTest fails a test killed by a signal even if its output matches
+# PASS_REGULAR_EXPRESSION. Sanitizers end the process with exit() by
+# default, but abort() when abort_on_error=1, which is the default on
+# Darwin (sanitizer_common_flags.inc), so on macOS the canaries died with
+# SIGABRT and failed. abort_on_error=0 makes them exit() everywhere; it is
+# a common flag, read from both ASAN_OPTIONS and UBSAN_OPTIONS because
+# either runtime may produce the report. detect_leaks=0 keeps
+# LeakSanitizer (unsupported under QEMU user mode) out of the ASan canary.
+set(gb_canary_env
+  "ASAN_OPTIONS=abort_on_error=0:detect_leaks=0"
+  "UBSAN_OPTIONS=abort_on_error=0")
 if("undefined" IN_LIST GB_SANITIZE)
   gb_add_test(selftest_ubsan_canary selftest/ubsan_canary.c)
   set_tests_properties(selftest_ubsan_canary PROPERTIES
-    PASS_REGULAR_EXPRESSION "runtime error")
+    PASS_REGULAR_EXPRESSION "runtime error"
+    ENVIRONMENT "${gb_canary_env}")
 endif()
 if("address" IN_LIST GB_SANITIZE)
   gb_add_test(selftest_asan_canary selftest/asan_canary.c)
   set_tests_properties(selftest_asan_canary PROPERTIES
-    PASS_REGULAR_EXPRESSION "AddressSanitizer")
+    PASS_REGULAR_EXPRESSION "AddressSanitizer"
+    ENVIRONMENT "${gb_canary_env}")
 endif()

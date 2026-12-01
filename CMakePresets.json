@@ -1,6 +1,10 @@
 {
   "version": 3,
-  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 21,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "base",
@@ -15,13 +19,19 @@
       "name": "dev",
       "displayName": "Debug, C17",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "GB_C_STANDARD": "17" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "GB_C_STANDARD": "17"
+      }
     },
     {
       "name": "dev-c11",
       "displayName": "Debug, C11 fallback",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "GB_C_STANDARD": "11" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "GB_C_STANDARD": "11"
+      }
     },
     {
       "name": "asan-ubsan",
@@ -44,29 +54,275 @@
       }
     },
     {
+      "name": "asan",
+      "displayName": "Debug, C17, AddressSanitizer only (MSVC has no UBSan)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "GB_C_STANDARD": "17",
+        "GB_SANITIZE": "address"
+      }
+    },
+    {
       "name": "release",
       "displayName": "Release, C17",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "GB_C_STANDARD": "17" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "GB_C_STANDARD": "17"
+      }
+    },
+    {
+      "name": "s390x-base",
+      "hidden": true,
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/s390x-linux-gnu.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "GB_EXPECTED_BYTE_ORDER": "BIG_ENDIAN"
+      }
+    },
+    {
+      "name": "s390x",
+      "displayName": "s390x big-endian cross build (QEMU), Debug, C17",
+      "inherits": "s390x-base",
+      "cacheVariables": {
+        "GB_C_STANDARD": "17"
+      }
+    },
+    {
+      "name": "s390x-c11",
+      "displayName": "s390x big-endian cross build (QEMU), Debug, C11 fallback",
+      "inherits": "s390x-base",
+      "cacheVariables": {
+        "GB_C_STANDARD": "11"
+      }
+    },
+    {
+      "name": "s390x-ubsan",
+      "displayName": "s390x big-endian cross build (QEMU), Debug, C17, UBSan only",
+      "inherits": "s390x-base",
+      "cacheVariables": {
+        "GB_C_STANDARD": "17",
+        "GB_SANITIZE": "undefined"
+      }
+    },
+    {
+      "name": "ppc32-base",
+      "hidden": true,
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/powerpc-linux-gnu.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "ppc32",
+      "displayName": "32-bit PowerPC big-endian cross build (QEMU), Debug, C17",
+      "inherits": "ppc32-base",
+      "cacheVariables": {
+        "GB_C_STANDARD": "17"
+      }
+    },
+    {
+      "name": "ppc32-c11",
+      "displayName": "32-bit PowerPC big-endian cross build (QEMU), Debug, C11 fallback",
+      "inherits": "ppc32-base",
+      "cacheVariables": {
+        "GB_C_STANDARD": "11"
+      }
+    },
+    {
+      "name": "ppc32-ubsan",
+      "displayName": "32-bit PowerPC big-endian cross build (QEMU), Debug, C17, UBSan only",
+      "inherits": "ppc32-base",
+      "cacheVariables": {
+        "GB_C_STANDARD": "17",
+        "GB_SANITIZE": "undefined"
+      }
+    },
+    {
+      "name": "arm32-base",
+      "hidden": true,
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/arm-linux-gnueabihf.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "arm32",
+      "displayName": "32-bit ARM (armhf) cross build (QEMU), Debug, C17",
+      "inherits": "arm32-base",
+      "cacheVariables": {
+        "GB_C_STANDARD": "17"
+      }
+    },
+    {
+      "name": "arm32-c11",
+      "displayName": "32-bit ARM (armhf) cross build (QEMU), Debug, C11 fallback",
+      "inherits": "arm32-base",
+      "cacheVariables": {
+        "GB_C_STANDARD": "11"
+      }
+    },
+    {
+      "name": "arm32-asan-ubsan",
+      "displayName": "32-bit ARM (armhf) cross build (QEMU), Debug, C17, ASan + UBSan",
+      "inherits": "arm32-base",
+      "cacheVariables": {
+        "GB_C_STANDARD": "17",
+        "GB_SANITIZE": "address;undefined"
+      }
     }
   ],
   "buildPresets": [
-    { "name": "dev", "configurePreset": "dev" },
-    { "name": "dev-c11", "configurePreset": "dev-c11" },
-    { "name": "asan-ubsan", "configurePreset": "asan-ubsan" },
-    { "name": "ubsan", "configurePreset": "ubsan" },
-    { "name": "release", "configurePreset": "release" }
+    {
+      "name": "dev",
+      "configurePreset": "dev"
+    },
+    {
+      "name": "dev-c11",
+      "configurePreset": "dev-c11"
+    },
+    {
+      "name": "asan-ubsan",
+      "configurePreset": "asan-ubsan"
+    },
+    {
+      "name": "ubsan",
+      "configurePreset": "ubsan"
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release"
+    },
+    {
+      "name": "s390x",
+      "configurePreset": "s390x"
+    },
+    {
+      "name": "s390x-c11",
+      "configurePreset": "s390x-c11"
+    },
+    {
+      "name": "s390x-ubsan",
+      "configurePreset": "s390x-ubsan"
+    },
+    {
+      "name": "ppc32",
+      "configurePreset": "ppc32"
+    },
+    {
+      "name": "ppc32-c11",
+      "configurePreset": "ppc32-c11"
+    },
+    {
+      "name": "ppc32-ubsan",
+      "configurePreset": "ppc32-ubsan"
+    },
+    {
+      "name": "arm32",
+      "configurePreset": "arm32"
+    },
+    {
+      "name": "arm32-c11",
+      "configurePreset": "arm32-c11"
+    },
+    {
+      "name": "arm32-asan-ubsan",
+      "configurePreset": "arm32-asan-ubsan"
+    }
   ],
   "testPresets": [
     {
       "name": "base",
       "hidden": true,
-      "output": { "outputOnFailure": true }
+      "output": {
+        "outputOnFailure": true
+      }
     },
-    { "name": "dev", "inherits": "base", "configurePreset": "dev" },
-    { "name": "dev-c11", "inherits": "base", "configurePreset": "dev-c11" },
-    { "name": "asan-ubsan", "inherits": "base", "configurePreset": "asan-ubsan" },
-    { "name": "ubsan", "inherits": "base", "configurePreset": "ubsan" },
-    { "name": "release", "inherits": "base", "configurePreset": "release" }
+    {
+      "name": "dev",
+      "inherits": "base",
+      "configurePreset": "dev"
+    },
+    {
+      "name": "dev-c11",
+      "inherits": "base",
+      "configurePreset": "dev-c11"
+    },
+    {
+      "name": "asan-ubsan",
+      "inherits": "base",
+      "configurePreset": "asan-ubsan"
+    },
+    {
+      "name": "ubsan",
+      "inherits": "base",
+      "configurePreset": "ubsan"
+    },
+    {
+      "name": "asan",
+      "inherits": "base",
+      "configurePreset": "asan"
+    },
+    {
+      "name": "release",
+      "inherits": "base",
+      "configurePreset": "release"
+    },
+    {
+      "name": "s390x",
+      "inherits": "base",
+      "configurePreset": "s390x"
+    },
+    {
+      "name": "s390x-c11",
+      "inherits": "base",
+      "configurePreset": "s390x-c11"
+    },
+    {
+      "name": "s390x-ubsan",
+      "inherits": "base",
+      "configurePreset": "s390x-ubsan"
+    },
+    {
+      "name": "ppc32",
+      "inherits": "base",
+      "configurePreset": "ppc32"
+    },
+    {
+      "name": "ppc32-c11",
+      "inherits": "base",
+      "configurePreset": "ppc32-c11"
+    },
+    {
+      "name": "ppc32-ubsan",
+      "inherits": "base",
+      "configurePreset": "ppc32-ubsan"
+    },
+    {
+      "name": "arm32",
+      "inherits": "base",
+      "configurePreset": "arm32"
+    },
+    {
+      "name": "arm32-c11",
+      "inherits": "base",
+      "configurePreset": "arm32-c11"
+    },
+    {
+      "name": "arm32-asan-ubsan",
+      "inherits": "base",
+      "configurePreset": "arm32-asan-ubsan",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0"
+      }
+    }
   ]
 }
