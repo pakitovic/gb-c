@@ -12,6 +12,7 @@ endfunction()
 
 # --- Unit tests -----------------------------------------------------------
 gb_add_test(test_empty unit/test_empty.c)
+gb_add_test(test_api_contract unit/test_api_contract.c)
 
 if(GB_C_STANDARD STREQUAL "17")
   set(gb_expected_stdc_version 201710L)
