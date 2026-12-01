@@ -3,6 +3,7 @@
 # AGENTS.md rules enforced here:
 #   - Strict ISO C17 (or C11 as a fallback), no GNU extensions.
 #   - -Wall -Wextra -pedantic -Werror.
+#   - Development builds with UBSan and ASan.
 
 set(GB_C_STANDARD "17" CACHE STRING "ISO C standard to build with (17 or 11)")
 set_property(CACHE GB_C_STANDARD PROPERTY STRINGS 17 11)
@@ -11,6 +12,9 @@ if(NOT GB_C_STANDARD MATCHES "^(11|17)$")
 endif()
 
 option(GB_WERROR "Treat compiler warnings as errors" ON)
+
+set(GB_SANITIZE "" CACHE STRING
+    "Semicolon-separated sanitizers to enable (address, undefined)")
 
 if(NOT CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
   message(FATAL_ERROR
@@ -28,10 +32,27 @@ set(CMAKE_C_STANDARD ${GB_C_STANDARD})
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
-# Interface target carrying warnings; every gb-c target
+# Interface target carrying warnings and sanitizers; every gb-c target
 # links to it.
 add_library(gb_compile_options INTERFACE)
 
 target_compile_options(gb_compile_options INTERFACE
   -Wall -Wextra -pedantic
   $<$<BOOL:${GB_WERROR}>:-Werror>)
+
+if(GB_SANITIZE)
+  foreach(san IN LISTS GB_SANITIZE)
+    if(NOT san MATCHES "^(address|undefined)$")
+      message(FATAL_ERROR "Unknown sanitizer '${san}' in GB_SANITIZE")
+    endif()
+  endforeach()
+  list(JOIN GB_SANITIZE "," gb_san_list)
+  # -fno-sanitize-recover=all: the first report aborts the process, so a
+  # sanitizer finding always turns the test red instead of only printing.
+  set(gb_san_flags
+      -fsanitize=${gb_san_list}
+      -fno-sanitize-recover=all
+      -fno-omit-frame-pointer)
+  target_compile_options(gb_compile_options INTERFACE ${gb_san_flags})
+  target_link_options(gb_compile_options INTERFACE ${gb_san_flags})
+endif()
