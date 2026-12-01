@@ -2,8 +2,14 @@
 #
 # AGENTS.md rules enforced here:
 #   - Strict ISO C17 (or C11 as a fallback), no GNU extensions.
-#   - -Wall -Wextra -pedantic -Werror.
-#   - Development builds with UBSan and ASan.
+#   - -Wall -Wextra -pedantic -Werror (GCC, Clang) or /W4 /WX (MSVC).
+#   - Development builds with UBSan and ASan (MSVC: ASan only).
+#
+# Supported compilers: GCC (including MinGW-w64), Clang, Apple Clang and
+# MSVC. MSVC matters even though GCC and Clang already cover Windows'
+# LLP64 data model through MinGW: it is the only supported compiler outside
+# the GNU family, so it is the one that rejects GNU extensions that GCC and
+# Clang accept silently.
 
 set(GB_C_STANDARD "17" CACHE STRING "ISO C standard to build with (17 or 11)")
 set_property(CACHE GB_C_STANDARD PROPERTY STRINGS 17 11)
@@ -28,13 +34,17 @@ set(GB_EXPECTED_CHAR_SIGN "" CACHE STRING
     "Signedness of plain char on the test machine (SIGNED, UNSIGNED or empty to skip the check)")
 set_property(CACHE GB_EXPECTED_CHAR_SIGN PROPERTY STRINGS "" SIGNED UNSIGNED)
 
-if(NOT CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
+if(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
+  set(gb_gnu_like TRUE)
+elseif(CMAKE_C_COMPILER_ID STREQUAL "MSVC" AND NOT CMAKE_C_SIMULATE_ID)
+  set(gb_gnu_like FALSE)
+else()
   message(FATAL_ERROR
           "Unsupported compiler '${CMAKE_C_COMPILER_ID}'. "
-          "gb-c currently supports GCC and Clang.")
+          "gb-c currently supports GCC, Clang and MSVC.")
 endif()
 
-# -std=c17 / -std=c11 and never -std=gnu*. These variables initialise the
+# -std=c17 / -std=c11 and never -std=gnu* (MSVC: /std:c17 / /std:c11). These variables initialise the
 # C_STANDARD / C_STANDARD_REQUIRED / C_EXTENSIONS properties of every target
 # created afterwards. A compile feature (c_std_17) alone is NOT enough: CMake
 # considers it satisfied by the compiler's default dialect (gnu17 on current
@@ -48,9 +58,19 @@ set(CMAKE_C_EXTENSIONS OFF)
 # links to it.
 add_library(gb_compile_options INTERFACE)
 
-target_compile_options(gb_compile_options INTERFACE
-  -Wall -Wextra -pedantic
-  $<$<BOOL:${GB_WERROR}>:-Werror>)
+if(gb_gnu_like)
+  target_compile_options(gb_compile_options INTERFACE
+    -Wall -Wextra -pedantic
+    $<$<BOOL:${GB_WERROR}>:-Werror>)
+else()
+  # MSVC has no -pedantic; /W4 is its strictest practical level (/Wall
+  # floods system headers). It only accepts /std:c11 and /std:c17 from
+  # VS 2019 16.8, and from VS 2022 17.2 those also define __STDC__ to 1,
+  # which tests/unit/test_build_mode.c uses to prove conforming mode.
+  target_compile_options(gb_compile_options INTERFACE
+    /W4
+    $<$<BOOL:${GB_WERROR}>:/WX>)
+endif()
 
 if(GB_SANITIZE)
   foreach(san IN LISTS GB_SANITIZE)
@@ -58,16 +78,30 @@ if(GB_SANITIZE)
       message(FATAL_ERROR "Unknown sanitizer '${san}' in GB_SANITIZE")
     endif()
   endforeach()
-  list(JOIN GB_SANITIZE "," gb_san_list)
-  # -fno-sanitize-recover=all: the first report aborts the process, so a
-  # sanitizer finding always turns the test red instead of only printing.
-  set(gb_san_flags
-      -fsanitize=${gb_san_list}
-      -fno-sanitize-recover=all
-      -fno-omit-frame-pointer)
-  target_compile_options(gb_compile_options INTERFACE ${gb_san_flags})
-  # A cross toolchain file may add link options its sanitizer runtime
-  # needs (see cmake/toolchains/powerpc-linux-gnu.cmake).
-  target_link_options(gb_compile_options INTERFACE
-    ${gb_san_flags} ${GB_SANITIZE_EXTRA_LINK_OPTIONS})
+  if(gb_gnu_like)
+    list(JOIN GB_SANITIZE "," gb_san_list)
+    # -fno-sanitize-recover=all: the first report aborts the process, so a
+    # sanitizer finding always turns the test red instead of only printing.
+    set(gb_san_flags
+        -fsanitize=${gb_san_list}
+        -fno-sanitize-recover=all
+        -fno-omit-frame-pointer)
+    target_compile_options(gb_compile_options INTERFACE ${gb_san_flags})
+    # A cross toolchain file may add link options its sanitizer runtime
+    # needs (see cmake/toolchains/powerpc-linux-gnu.cmake).
+    target_link_options(gb_compile_options INTERFACE
+      ${gb_san_flags} ${GB_SANITIZE_EXTRA_LINK_OPTIONS})
+  else()
+    # MSVC implements AddressSanitizer only, and it always aborts on the
+    # first report.
+    if("undefined" IN_LIST GB_SANITIZE)
+      message(FATAL_ERROR "MSVC has no UndefinedBehaviorSanitizer; "
+                          "use GB_SANITIZE=address (preset 'asan')")
+    endif()
+    target_compile_options(gb_compile_options INTERFACE /fsanitize=address)
+    # The /RTC run-time checks that CMake adds to Debug builds are
+    # incompatible with /fsanitize=address.
+    string(REGEX REPLACE "/RTC[1csu]+" "" CMAKE_C_FLAGS_DEBUG
+           "${CMAKE_C_FLAGS_DEBUG}")
+  endif()
 endif()

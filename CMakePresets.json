@@ -54,6 +54,16 @@
       }
     },
     {
+      "name": "asan",
+      "displayName": "Debug, C17, AddressSanitizer only (MSVC has no UBSan)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "GB_C_STANDARD": "17",
+        "GB_SANITIZE": "address"
+      }
+    },
+    {
       "name": "release",
       "displayName": "Release, C17",
       "inherits": "base",
@@ -184,6 +194,10 @@
       "configurePreset": "ubsan"
     },
     {
+      "name": "asan",
+      "configurePreset": "asan"
+    },
+    {
       "name": "release",
       "configurePreset": "release"
     },
@@ -251,6 +265,11 @@
       "name": "ubsan",
       "inherits": "base",
       "configurePreset": "ubsan"
+    },
+    {
+      "name": "asan",
+      "inherits": "base",
+      "configurePreset": "asan"
     },
     {
       "name": "release",
