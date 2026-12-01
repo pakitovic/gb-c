@@ -39,6 +39,40 @@ if(GB_EXPECTED_BYTE_ORDER)
     GB_EXPECT_BIG_ENDIAN=${gb_expect_big_endian})
 endif()
 
+# Data-model canary: only when the build states which C data model and
+# plain-char signedness it expects (CI does, per job). Proves each job really
+# builds for the int/long/pointer widths it was added to cover.
+set(gb_data_model_defs "")
+if(GB_EXPECTED_DATA_MODEL)
+  if(GB_EXPECTED_DATA_MODEL STREQUAL "LP64")
+    list(APPEND gb_data_model_defs
+      GB_EXPECT_INT_BITS=32u GB_EXPECT_LONG_BITS=64u GB_EXPECT_POINTER_BITS=64u)
+  elseif(GB_EXPECTED_DATA_MODEL STREQUAL "ILP32")
+    list(APPEND gb_data_model_defs
+      GB_EXPECT_INT_BITS=32u GB_EXPECT_LONG_BITS=32u GB_EXPECT_POINTER_BITS=32u)
+  elseif(GB_EXPECTED_DATA_MODEL STREQUAL "LLP64")
+    list(APPEND gb_data_model_defs
+      GB_EXPECT_INT_BITS=32u GB_EXPECT_LONG_BITS=32u GB_EXPECT_POINTER_BITS=64u)
+  else()
+    message(FATAL_ERROR "GB_EXPECTED_DATA_MODEL must be LP64, ILP32 or "
+                        "LLP64, got '${GB_EXPECTED_DATA_MODEL}'")
+  endif()
+endif()
+if(GB_EXPECTED_CHAR_SIGN)
+  if(GB_EXPECTED_CHAR_SIGN STREQUAL "SIGNED")
+    list(APPEND gb_data_model_defs GB_EXPECT_CHAR_SIGNED=1)
+  elseif(GB_EXPECTED_CHAR_SIGN STREQUAL "UNSIGNED")
+    list(APPEND gb_data_model_defs GB_EXPECT_CHAR_SIGNED=0)
+  else()
+    message(FATAL_ERROR "GB_EXPECTED_CHAR_SIGN must be SIGNED or UNSIGNED, "
+                        "got '${GB_EXPECTED_CHAR_SIGN}'")
+  endif()
+endif()
+if(gb_data_model_defs)
+  gb_add_test(test_data_model unit/test_data_model.c)
+  target_compile_definitions(test_data_model PRIVATE ${gb_data_model_defs})
+endif()
+
 # --- Harness self-tests ---------------------------------------------------
 # A harness that cannot fail proves nothing: this test contains a false check
 # and must make the process exit non-zero.

@@ -20,6 +20,14 @@ set(GB_EXPECTED_BYTE_ORDER "" CACHE STRING
     "Byte order the test machine must have (BIG_ENDIAN, LITTLE_ENDIAN or empty to skip the check)")
 set_property(CACHE GB_EXPECTED_BYTE_ORDER PROPERTY STRINGS "" BIG_ENDIAN LITTLE_ENDIAN)
 
+set(GB_EXPECTED_DATA_MODEL "" CACHE STRING
+    "C data model the test machine must have (LP64, ILP32, LLP64 or empty to skip the check)")
+set_property(CACHE GB_EXPECTED_DATA_MODEL PROPERTY STRINGS "" LP64 ILP32 LLP64)
+
+set(GB_EXPECTED_CHAR_SIGN "" CACHE STRING
+    "Signedness of plain char on the test machine (SIGNED, UNSIGNED or empty to skip the check)")
+set_property(CACHE GB_EXPECTED_CHAR_SIGN PROPERTY STRINGS "" SIGNED UNSIGNED)
+
 if(NOT CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
   message(FATAL_ERROR
           "Unsupported compiler '${CMAKE_C_COMPILER_ID}'. "

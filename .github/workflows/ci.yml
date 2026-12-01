@@ -12,7 +12,9 @@
 # Every preset builds with -Werror, so "green" means "warning-free". The
 # sanitizer presets also run canary tests that only pass if the sanitizer
 # really reports, and the s390x presets run a canary that only passes on a
-# big-endian machine. s390x runs UBSan only, without ASan, as decided by the
+# big-endian machine. Every job also states its byte order, C data model
+# and plain-char signedness, checked by the test_byte_order and
+# test_data_model canaries. s390x runs UBSan only, without ASan, as decided by the
 # maintainer: it is cross-compiled with GCC and run under QEMU user mode,
 # where ASan's large shadow-memory mappings are not reliable.
 
@@ -43,18 +45,23 @@ jobs:
             os: ubuntu-24.04
             cc: gcc
             presets: dev dev-c11 asan-ubsan release
+            abi: LITTLE_ENDIAN LP64 SIGNED
           - name: Linux x86-64 Clang
             os: ubuntu-24.04
             cc: clang
             presets: dev dev-c11 asan-ubsan release
+            abi: LITTLE_ENDIAN LP64 SIGNED
           - name: macOS ARM64 Clang
             os: macos-15
             cc: clang
             presets: dev dev-c11 asan-ubsan release
+            # Apple's arm64 ABI keeps plain char signed, unlike ARM Linux.
+            abi: LITTLE_ENDIAN LP64 SIGNED
           - name: s390x big-endian GCC (QEMU)
             os: ubuntu-24.04
             cross: s390x
             presets: s390x s390x-c11 s390x-ubsan
+            abi: BIG_ENDIAN LP64 UNSIGNED
     env:
       # Empty for the cross job: its toolchain file picks the compiler.
       CC: ${{ matrix.cc }}
@@ -86,11 +93,16 @@ jobs:
             qemu-s390x --version
           fi
 
+      # matrix.abi is "<byte order> <data model> <plain char sign>": the
+      # canaries test_byte_order and test_data_model fail if the job does not
+      # really run on that machine model.
       - name: Build and test every preset
         run: |
+          set -- ${{ matrix.abi }}
+          abi_args="-DGB_EXPECTED_BYTE_ORDER=$1 -DGB_EXPECTED_DATA_MODEL=$2 -DGB_EXPECTED_CHAR_SIGN=$3"
           for preset in ${{ matrix.presets }}; do
             echo "::group::$preset"
-            cmake --preset "$preset"
+            cmake --preset "$preset" $abi_args
             cmake --build --preset "$preset" --parallel
             ctest --preset "$preset"
             echo "::endgroup::"
