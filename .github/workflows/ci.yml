@@ -115,7 +115,7 @@ jobs:
       # Empty for the cross jobs: their toolchain files pick the compiler.
       CC: ${{ matrix.cc }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # Puts cl, link, the Windows SDK, CMake and Ninja on PATH.
       - name: Set up MSVC developer environment
