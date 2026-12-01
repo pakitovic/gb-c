@@ -11,6 +11,8 @@
 #   s390x GCC (QEMU)            BE LP64  unsigned  s390x, s390x-c11, s390x-ubsan
 #   PowerPC 32-bit GCC (QEMU)   BE ILP32 unsigned  ppc32, ppc32-c11, ppc32-ubsan
 #   ARM 32-bit GCC (QEMU)       LE ILP32 unsigned  arm32, arm32-c11, arm32-asan-ubsan
+#   Windows x64 MSVC            LE LLP64 signed  dev, dev-c11, asan, release
+#   Windows x64 MinGW-w64 GCC   LE LLP64 signed  dev, dev-c11, release
 #
 # (Model: byte order, C data model, signedness of plain char.)
 #
@@ -24,6 +26,11 @@
 # and PowerPC run UBSan only, as decided by the maintainer: ASan's large
 # shadow-memory mappings are not reliable there. ARM 32-bit runs ASan too,
 # with leak detection off (LeakSanitizer does not work under QEMU user mode).
+#
+# Windows has two jobs on purpose: MSVC is the only supported compiler
+# outside the GNU family, so it catches extensions GCC and Clang accept;
+# MinGW-w64 is the GCC toolchain most Windows builds of libretro cores use.
+# MSVC implements ASan but not UBSan; MinGW-w64 GCC ships neither.
 
 name: CI
 
@@ -88,11 +95,50 @@ jobs:
               libc6-dev-armhf-cross libubsan1-armhf-cross libasan8-armhf-cross
             presets: arm32 arm32-c11 arm32-asan-ubsan
             abi: LITTLE_ENDIAN ILP32 UNSIGNED
+          - name: Windows x64 MSVC
+            os: windows-2025
+            cc: cl
+            # MSVC has no UBSan: its sanitizer preset is ASan only.
+            presets: dev dev-c11 asan release
+            abi: LITTLE_ENDIAN LLP64 SIGNED
+          - name: Windows x64 MinGW-w64 GCC
+            os: windows-2025
+            cc: gcc
+            shell: msys2 {0}
+            # MinGW-w64 GCC ships no ASan or UBSan runtime.
+            presets: dev dev-c11 release
+            abi: LITTLE_ENDIAN LLP64 SIGNED
+    defaults:
+      run:
+        shell: ${{ matrix.shell || 'bash' }}
     env:
-      # Empty for the cross job: its toolchain file picks the compiler.
+      # Empty for the cross jobs: their toolchain files pick the compiler.
       CC: ${{ matrix.cc }}
     steps:
       - uses: actions/checkout@v4
+
+      # Puts cl, link, the Windows SDK, CMake and Ninja on PATH.
+      - name: Set up MSVC developer environment
+        if: matrix.cc == 'cl'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      # UCRT64: native x86-64 Windows binaries against the Universal CRT.
+      - name: Set up MSYS2 with MinGW-w64 GCC
+        if: matrix.shell == 'msys2 {0}'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          pacboy: gcc:p cmake:p ninja:p
+
+      # Single-config Ninja on Windows instead of the default Visual Studio
+      # generator, so that the presets' CMAKE_BUILD_TYPE applies as on the
+      # other platforms.
+      - name: Use the Ninja generator
+        if: runner.os == 'Windows'
+        run: echo "CMAKE_GENERATOR=Ninja" >> "$GITHUB_ENV"
 
       # Ubuntu's clang does not pull in the compiler-rt sanitizer runtimes.
       - name: Install Clang sanitizer runtimes
@@ -112,7 +158,11 @@ jobs:
       - name: Show tool versions
         run: |
           cmake --version
-          if [ -n "$CC" ]; then "$CC" --version; fi
+          if [ "$CC" = cl ]; then
+            cl 2>&1 | head -n 1 || true
+          elif [ -n "$CC" ]; then
+            "$CC" --version
+          fi
           if [ -n "${{ matrix.cross }}" ]; then
             "${{ matrix.cross }}-gcc" --version
             qemu-${{ matrix.cross_qemu }} --version
