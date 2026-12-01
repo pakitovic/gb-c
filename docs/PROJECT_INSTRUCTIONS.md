@@ -29,6 +29,6 @@ Quality:
 Git:
 - Branch names in English, format <type>/<short-slug> (feat/, fix/, refactor/, chore/, docs/).
 - Commit messages in English, imperative mood, "<type>: <summary>". One commit per idea, explaining the why and the mechanism.
-- Do not add Co-Authored-By lines to commits or PRs.
+- No AI attribution of any kind: commits are authored and committed as the maintainer (never as Claude), no Co-Authored-By trailers, no "Generated with" footers or session links in PR descriptions.
 - NEVER push, merge or open PRs without the maintainer's explicit permission.
 ```
