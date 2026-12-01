@@ -28,7 +28,7 @@ An emulator's source code **is not hardware truth**: it is a well-tested hypothe
 
 1. **Strict C17, no GNU extensions.** Compile with `-std=c17 -Wall -Wextra -pedantic -Werror`. C17 is C11 with its errata fixed: same language, so the code must also compile with `-std=c11` as a fallback for older toolchains. C11 features are allowed (`_Static_assert`, `alignas`/`alignof`). Forbidden: statement expressions `({ ... })`, `typeof`/`__typeof__`, and `__attribute__` without an `#ifdef` and a portable fallback. SameBoy builds with `gnu11` and uses these extensions: its snippets are rewritten in standard C, never copied verbatim.
    - Use `_Static_assert` to verify struct sizes, table ranges and timing constants at compile time.
-2. **Fixed-width integers** (`uint8_t`, `uint16_t`, `int16_t`…). Never assume the size of `int` or the signedness of `char`.
+2. **Fixed-width integers** (`uint8_t`, `uint16_t`, `int16_t`…). Never assume the size of `int` or `long` or the signedness of `char`. CI includes 32-bit (ILP32) and Windows (LLP64, 32-bit `long`) targets and both signednesses of `char`.
 3. **Zero undefined behaviour.** Watch integer promotion in 8-bit arithmetic, shifts and signed overflow. Development builds use UBSan and ASan.
 4. **Endianness-independent.** No `*(uint16_t *)ptr` on emulated memory and no dumping structs to disk. Read and write byte by byte or through explicit helpers. CI includes a big-endian architecture.
 5. **No global state.** Everything lives in `gb_core_t`; every function takes a pointer to it. Multiple instances must be able to coexist.

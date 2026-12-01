@@ -13,8 +13,27 @@ States: `[ ]` pending · `[~]` in progress · `[x]` closed
 **Scope:** repository, build, CI and API contract. Not a single line of emulation.
 
 **Deliverables**
-- Build in strict C17 without GNU extensions (`-std=c17 -Wall -Wextra -pedantic -Werror`; the code must also compile with `-std=c11`), with development profiles using UBSan and ASan.
-- CI on at least three targets: Linux x86-64, macOS ARM64 and a **big-endian** architecture (PowerPC or s390x under QEMU). CI builds with both `-std=c17` and `-std=c11`.
+- Build in strict C17 without GNU extensions (`-std=c17 -Wall -Wextra -pedantic -Werror`, or `/std:c17 /W4 /WX` on MSVC; the code must also compile with C11), with development profiles using UBSan and ASan.
+- CI covering every machine model the core must survive, not a list of platforms:
+  - **Byte order:** little- and big-endian.
+  - **C data model:** LP64 (64-bit Linux and macOS), ILP32 (3DS, Wii U) and LLP64 (64-bit Windows, where `long` is 32 bits).
+  - **Plain `char`:** signed (x86, Apple ARM64, Windows) and unsigned (ARM, PowerPC and s390x Linux).
+  - **Compilers:** GCC, Clang and MSVC (the only one outside the GNU family, so the one that rejects GNU extensions).
+
+  Targets:
+
+  | Target | Byte order | Data model | `char` | Sanitizers |
+  |---|---|---|---|---|
+  | Linux x86-64, GCC and Clang | LE | LP64 | signed | ASan + UBSan |
+  | macOS ARM64, Apple Clang | LE | LP64 | signed | ASan + UBSan |
+  | s390x, GCC under QEMU | BE | LP64 | unsigned | UBSan |
+  | 32-bit PowerPC, GCC under QEMU | BE | ILP32 | unsigned | UBSan |
+  | 32-bit ARM (armhf), GCC under QEMU | LE | ILP32 | unsigned | ASan (no leak checks) + UBSan |
+  | Windows x64, MSVC | LE | LLP64 | signed | ASan (MSVC has no UBSan) |
+  | Windows x64, MinGW-w64 GCC | LE | LLP64 | signed | none (no runtimes) |
+
+  CI builds with both C17 and C11 on every target (`-std=c17`/`-std=c11`, or `/std:c17`/`/std:c11` on MSVC).
+- Canary tests proving each CI job runs the machine model it claims: byte order, data model and plain-`char` signedness are observed at run time, so a cross job that silently built for the host turns red.
 - Public header `include/gb/gb.h` defining the contract:
   - `gb_core_t` opaque or of known size; the frontend allocates the memory.
   - Lifecycle: required size, init, reset, ROM and boot ROM loading.
@@ -24,9 +43,10 @@ States: `[ ]` pending · `[~]` in progress · `[x]` closed
 - `AGENTS.md`, `CLAUDE.md` and `docs/PROJECT_INSTRUCTIONS.md` with the project rules (done at bootstrap).
 
 **Gate**
-- [ ] Builds warning-free on the three CI targets, including the big-endian one, with both C17 and C11.
+- [ ] Builds warning-free on every CI target listed above, with both C17 and C11.
+- [ ] The byte-order and data-model canaries pass on every CI target.
 - [ ] The API has been reviewed and approved by the maintainer.
-- [ ] A sample empty test passes in CI with UBSan and ASan.
+- [ ] A sample empty test passes in CI with UBSan and ASan on every target whose toolchain provides them (see the table).
 
 ---
 
