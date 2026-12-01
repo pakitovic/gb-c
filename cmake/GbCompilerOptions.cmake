@@ -66,5 +66,8 @@ if(GB_SANITIZE)
       -fno-sanitize-recover=all
       -fno-omit-frame-pointer)
   target_compile_options(gb_compile_options INTERFACE ${gb_san_flags})
-  target_link_options(gb_compile_options INTERFACE ${gb_san_flags})
+  # A cross toolchain file may add link options its sanitizer runtime
+  # needs (see cmake/toolchains/powerpc-linux-gnu.cmake).
+  target_link_options(gb_compile_options INTERFACE
+    ${gb_san_flags} ${GB_SANITIZE_EXTRA_LINK_OPTIONS})
 endif()

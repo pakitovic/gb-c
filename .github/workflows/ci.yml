@@ -1,22 +1,29 @@
 # Phase 0 CI (docs/ROADMAP.md, gate criteria 1 and 3).
 #
-# Four jobs, one per target. Each job builds and tests several CMake presets
-# one after another instead of adding matrix axes, so C17 and C11 are both
+# One job per target. Each job builds and tests several CMake presets one
+# after another instead of adding matrix axes, so C17 and C11 are both
 # covered on every target without multiplying the number of jobs:
 #
-#   Linux x86-64 GCC    dev (C17), dev-c11, asan-ubsan, release
-#   Linux x86-64 Clang  dev (C17), dev-c11, asan-ubsan, release
-#   macOS ARM64 Clang   dev (C17), dev-c11, asan-ubsan, release
-#   s390x (big-endian)  s390x (C17), s390x-c11, s390x-ubsan
+#   Target                      Model            Presets
+#   Linux x86-64 GCC            LE LP64  signed  dev, dev-c11, asan-ubsan, release
+#   Linux x86-64 Clang          LE LP64  signed  dev, dev-c11, asan-ubsan, release
+#   macOS ARM64 Apple Clang     LE LP64  signed  dev, dev-c11, asan-ubsan, release
+#   s390x GCC (QEMU)            BE LP64  unsigned  s390x, s390x-c11, s390x-ubsan
+#   PowerPC 32-bit GCC (QEMU)   BE ILP32 unsigned  ppc32, ppc32-c11, ppc32-ubsan
+#   ARM 32-bit GCC (QEMU)       LE ILP32 unsigned  arm32, arm32-c11, arm32-asan-ubsan
+#
+# (Model: byte order, C data model, signedness of plain char.)
 #
 # Every preset builds with -Werror, so "green" means "warning-free". The
 # sanitizer presets also run canary tests that only pass if the sanitizer
-# really reports, and the s390x presets run a canary that only passes on a
-# big-endian machine. Every job also states its byte order, C data model
-# and plain-char signedness, checked by the test_byte_order and
-# test_data_model canaries. s390x runs UBSan only, without ASan, as decided by the
-# maintainer: it is cross-compiled with GCC and run under QEMU user mode,
-# where ASan's large shadow-memory mappings are not reliable.
+# really reports, and every job states its machine model, checked at run
+# time by the test_byte_order and test_data_model canaries, so a cross job
+# that silently ran host code turns red.
+#
+# The cross jobs are compiled with GCC and run under QEMU user mode. s390x
+# and PowerPC run UBSan only, as decided by the maintainer: ASan's large
+# shadow-memory mappings are not reliable there. ARM 32-bit runs ASan too,
+# with leak detection off (LeakSanitizer does not work under QEMU user mode).
 
 name: CI
 
@@ -59,9 +66,28 @@ jobs:
             abi: LITTLE_ENDIAN LP64 SIGNED
           - name: s390x big-endian GCC (QEMU)
             os: ubuntu-24.04
-            cross: s390x
+            cross: s390x-linux-gnu
+            cross_qemu: s390x
+            cross_libs: libc6-dev-s390x-cross libubsan1-s390x-cross
             presets: s390x s390x-c11 s390x-ubsan
             abi: BIG_ENDIAN LP64 UNSIGNED
+          - name: PowerPC 32-bit big-endian GCC (QEMU)
+            os: ubuntu-24.04
+            cross: powerpc-linux-gnu
+            cross_qemu: ppc
+            cross_libs: >-
+              libc6-dev-powerpc-cross libubsan1-powerpc-cross
+              libatomic1-powerpc-cross
+            presets: ppc32 ppc32-c11 ppc32-ubsan
+            abi: BIG_ENDIAN ILP32 UNSIGNED
+          - name: ARM 32-bit GCC (QEMU)
+            os: ubuntu-24.04
+            cross: arm-linux-gnueabihf
+            cross_qemu: arm
+            cross_libs: >-
+              libc6-dev-armhf-cross libubsan1-armhf-cross libasan8-armhf-cross
+            presets: arm32 arm32-c11 arm32-asan-ubsan
+            abi: LITTLE_ENDIAN ILP32 UNSIGNED
     env:
       # Empty for the cross job: its toolchain file picks the compiler.
       CC: ${{ matrix.cc }}
@@ -76,21 +102,20 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             "libclang-rt-$(clang -dumpversion | cut -d. -f1)-dev"
 
-      - name: Install s390x cross toolchain and QEMU
-        if: matrix.cross == 's390x'
+      - name: Install cross toolchain and QEMU
+        if: matrix.cross
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            gcc-s390x-linux-gnu libc6-dev-s390x-cross \
-            libubsan1-s390x-cross qemu-user
+            "gcc-${{ matrix.cross }}" ${{ matrix.cross_libs }} qemu-user
 
       - name: Show tool versions
         run: |
           cmake --version
           if [ -n "$CC" ]; then "$CC" --version; fi
-          if command -v s390x-linux-gnu-gcc >/dev/null; then
-            s390x-linux-gnu-gcc --version
-            qemu-s390x --version
+          if [ -n "${{ matrix.cross }}" ]; then
+            "${{ matrix.cross }}-gcc" --version
+            qemu-${{ matrix.cross_qemu }} --version
           fi
 
       # matrix.abi is "<byte order> <data model> <plain char sign>": the
