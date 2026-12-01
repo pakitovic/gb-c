@@ -1,0 +1,48 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "GB_WERROR": "ON"
+      }
+    },
+    {
+      "name": "dev",
+      "displayName": "Debug, C17",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "GB_C_STANDARD": "17" }
+    },
+    {
+      "name": "dev-c11",
+      "displayName": "Debug, C11 fallback",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "GB_C_STANDARD": "11" }
+    },
+    {
+      "name": "release",
+      "displayName": "Release, C17",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "GB_C_STANDARD": "17" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "dev", "configurePreset": "dev" },
+    { "name": "dev-c11", "configurePreset": "dev-c11" },
+    { "name": "release", "configurePreset": "release" }
+  ],
+  "testPresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "output": { "outputOnFailure": true }
+    },
+    { "name": "dev", "inherits": "base", "configurePreset": "dev" },
+    { "name": "dev-c11", "inherits": "base", "configurePreset": "dev-c11" },
+    { "name": "release", "inherits": "base", "configurePreset": "release" }
+  ]
+}
