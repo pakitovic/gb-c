@@ -6,6 +6,8 @@ States: `[ ]` pending · `[~]` in progress · `[x]` closed
 
 > **Active phase: 0.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
 
+Every phase follows the cycle in `AGENTS.md`: research dossier → development → dossier review → held-out run.
+
 ---
 
 ## Phase 0 — Foundations without emulation `[~]`

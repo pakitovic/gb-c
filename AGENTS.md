@@ -20,7 +20,7 @@ A Game Boy emulation core (DMG first; CGB, SGB and the rest later) written in **
 | **SameBoy** | Hardware mechanisms, block-based advance model, edge cases (CGB, write conflicts, revisions), `NO_SFC` interface + ICD callbacks | — |
 | **docboy** | Seeing what happens T-cycle by T-cycle (fetcher, buses, OAM/VRAM locking); inspiration for structure and naming | Copying its lockstep scheduler |
 | **Pan Docs, GBEDG, Gekkio (GBCTR)** | Prose specification; first source before reading any code | — |
-| **gb-cycle** | Nothing. It is neither consulted nor copied | — |
+| **gb-cycle** | Lessons-learned register only: which mechanisms were hard, where it ended up patching, what fails on demos and commercial ROMs. Its test-source data (URLs, paths, SHA-256) may be reused | Code, test-runner logic, fixtures, or hardware truth. Any claim taken from its notes must be confirmed by Pan Docs, GBCTR, SameBoy or docboy |
 
 An emulator's source code **is not hardware truth**: it is a well-tested hypothesis. When two oracles disagree, the disagreement is documented and settled with a test.
 
@@ -35,6 +35,8 @@ An emulator's source code **is not hardware truth**: it is a well-tested hypothe
 6. **No `malloc` inside the core.** The frontend allocates memory (the core reports how much it needs).
 7. **The core knows nothing about the platform.** No SDL, files, threads or system clocks inside `src/core`. Input and output only through the public API and callbacks.
 8. **C-only public API.** One public header; no C++ in the core.
+9. **Tooling exception.** Development tools outside the core (e.g. `tools/sameboy-trace`, which links SameBoy) may use whatever standard their dependencies need (`gnu11` for SameBoy). The exception never applies to `src/core` or `include/`.
+10. **Firmware and commercial ROMs stay local.** Official boot ROMs, commercial ROMs and demos are never committed, downloaded by scripts, or uploaded to CI (not even as secrets). They are provided locally and verified by SHA-256; tests that need them report `skipped` when absent.
 
 ## Timing model
 
@@ -63,6 +65,15 @@ These rules exist because passing tests with hacks produces an emulator that fai
 | Timer + interrupts | 500 |
 | DMA (OAM + HDMA) | 600 |
 | Bus + memory map | 1,000 |
+
+## Phase cycle (every phase)
+
+1. **Research dossier before starting**, in `docs/research/phase-N.md`: the hardware mechanisms in scope with their sources, how SameBoy and docboy model them and where they differ, the pitfalls gb-cycle hit in that area, and open questions. The maintainer reviews it **before** any code is written.
+2. **Development** against the phase gate.
+3. **Dossier review before closing:** every mechanism in the dossier is implemented as a mechanism (no patches), and every open question is resolved or explicitly deferred.
+4. **Held-out run**, only then. Failures are analysed by mechanism; a held-out test that is debugged is **burned** and moves to the normal list (recorded in the phase decision log).
+
+**Studying vs. contaminating.** Studying hardware mechanisms in docs and oracle code is encouraged at any time. Reading the source code or expected outputs of a **held-out** test before the phase closes is forbidden. Ask: am I learning how the machine works, or how to answer one specific exam?
 
 ## Way of working
 
