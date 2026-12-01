@@ -34,18 +34,23 @@ Every phase follows the cycle in `AGENTS.md`: research dossier → development �
 
 ## Phase 1 — The test bench before the emulator `[ ]`
 
-**Scope:** tools to measure the emulator before it exists.
+**Scope:** tools to measure the emulator before it exists. Design decisions D1–D6 are closed in `docs/phase1-test-bench.md`.
 
 **Deliverables**
-- Headless runner: loads a ROM, runs N cycles or frames and compares serial output, framebuffer hash or final registers.
-- Test-list format with expected state and a **held-out** flag.
-- Differential traces against SameBoy: registers and cycle for each instruction, in a line-by-line comparable format.
-- Definition of the **held-out set** (initial proposal: Mealybug Tearoom and SameSuite).
+- `gbc-run`: minimal C binary that runs one ROM with a given model, budget, stop condition and detector, and prints the verdict (`pass`, `fail`, `timeout`, `hang`, `skipped`).
+- Four detectors: `serial`, `mooneye-registers`, `framebuffer` (exact, compared once at the stop point) and `memory-byte`.
+- Python orchestrator (stdlib only): reads TOML test lists, runs `gbc-run`, stores results and reports regressions against the previous run.
+- ROM manifest with pinned sources and SHA-256 per file (seeded from gb-cycle's source data) plus a fetch script; local-asset support for boot ROMs, commercial ROMs and demos.
+- `tools/sameboy-trace` against a pinned SameBoy commit, emitting gameboy-doctor traces with `CY`; capture of SameBoy's post-boot state at `0x0100` with the official boot ROM.
+- Trace diff tool: stops at the first divergence and shows the previous 20 lines.
+- Inventory of held-out tests per phase (exact SameSuite folders for phase 3).
 
 **Gate**
-- [ ] The runner correctly detects an empty core that fails everything.
-- [ ] The trace tool compares two traces and reports the first divergence.
-- [ ] Held-out set defined and documented.
+- [ ] `gbc-run` correctly reports `fail`/`timeout` for an empty core on every detector, and `skipped` when a local asset is missing.
+- [ ] The fetch script reproduces the manifest and rejects a file with a wrong SHA-256.
+- [ ] The trace diff tool reports the first divergence between two traces.
+- [ ] SameBoy post-boot state at `0x0100` captured and committed for DMG.
+- [ ] Held-out inventory documented in `docs/phase1-test-bench.md`.
 
 ---
 
