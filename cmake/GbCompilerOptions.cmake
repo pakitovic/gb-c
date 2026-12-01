@@ -16,6 +16,10 @@ option(GB_WERROR "Treat compiler warnings as errors" ON)
 set(GB_SANITIZE "" CACHE STRING
     "Semicolon-separated sanitizers to enable (address, undefined)")
 
+set(GB_EXPECTED_BYTE_ORDER "" CACHE STRING
+    "Byte order the test machine must have (BIG_ENDIAN, LITTLE_ENDIAN or empty to skip the check)")
+set_property(CACHE GB_EXPECTED_BYTE_ORDER PROPERTY STRINGS "" BIG_ENDIAN LITTLE_ENDIAN)
+
 if(NOT CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
   message(FATAL_ERROR
           "Unsupported compiler '${CMAKE_C_COMPILER_ID}'. "

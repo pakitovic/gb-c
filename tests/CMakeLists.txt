@@ -22,6 +22,23 @@ gb_add_test(test_build_mode unit/test_build_mode.c)
 target_compile_definitions(test_build_mode PRIVATE
   GB_EXPECTED_STDC_VERSION=${gb_expected_stdc_version})
 
+# Byte-order canary: only when the build states which byte order it expects
+# (CI does). Proves the tests really run on the intended machine, e.g. that
+# the s390x job executes big-endian code under QEMU.
+if(GB_EXPECTED_BYTE_ORDER)
+  if(GB_EXPECTED_BYTE_ORDER STREQUAL "BIG_ENDIAN")
+    set(gb_expect_big_endian 1)
+  elseif(GB_EXPECTED_BYTE_ORDER STREQUAL "LITTLE_ENDIAN")
+    set(gb_expect_big_endian 0)
+  else()
+    message(FATAL_ERROR "GB_EXPECTED_BYTE_ORDER must be BIG_ENDIAN or "
+                        "LITTLE_ENDIAN, got '${GB_EXPECTED_BYTE_ORDER}'")
+  endif()
+  gb_add_test(test_byte_order unit/test_byte_order.c)
+  target_compile_definitions(test_byte_order PRIVATE
+    GB_EXPECT_BIG_ENDIAN=${gb_expect_big_endian})
+endif()
+
 # --- Harness self-tests ---------------------------------------------------
 # A harness that cannot fail proves nothing: this test contains a false check
 # and must make the process exit non-zero.
