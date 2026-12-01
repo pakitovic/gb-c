@@ -25,10 +25,14 @@ endforeach()
 if(GB_CORE_SOURCES)
   add_library(gb_core STATIC ${GB_CORE_SOURCES})
   target_link_libraries(gb_core PRIVATE gb_compile_options)
+  target_include_directories(gb_core PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/include")
 else()
   # Phase 0 has no emulation code yet: keep the target name stable so that
   # tests and frontends can already link against it.
   add_library(gb_core INTERFACE)
+  target_include_directories(gb_core INTERFACE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include")
 endif()
 add_library(gb::core ALIAS gb_core)
 

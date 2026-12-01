@@ -41,7 +41,8 @@ Every phase follows the cycle in `AGENTS.md`: research dossier â†’ development â
   - Lifecycle: required size, init, reset, ROM and boot ROM loading.
   - Execution: `gb_run_frame` / `gb_step`.
   - Outputs: framebuffer, audio and serial output through callbacks or buffers.
-  - ICD callbacks reserved (pixel, hreset, vreset) even if empty, plus a "no self-sync" mode for the bsnes plugin.
+  - ICD interface reserved for the bsnes plugin, even if empty: pixel, hreset, vreset and P1-write callbacks, plus ICD joypad input. SGB command packets travel over P1 writes (Pan Docs, "SGB Command Packet"), so without the P1-write callback the plugin receives no SGB command; SameBoy's bsnes integration uses exactly this set.
+  - No "self-sync" mode: the core never paces itself against wall-clock time (`AGENTS.md`, rule 7), so there is nothing to switch off. Hosts such as bsnes drive emulated time with `gb_step`, which reports the clocks it ran.
 - `AGENTS.md`, `CLAUDE.md` and `docs/PROJECT_INSTRUCTIONS.md` with the project rules (done at bootstrap).
 
 **Gate**

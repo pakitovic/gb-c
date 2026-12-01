@@ -1,0 +1,236 @@
+/*
+ * gb.h - public API of the gb-c Game Boy emulation core.
+ *
+ * DRAFT (phase 0): this header is a contract under review. Nothing behind it
+ * is implemented yet; phase 0 contains no emulation.
+ *
+ * Ground rules (AGENTS.md):
+ *   - Strict ISO C17 (and C11), no extensions. Safe to include from C++.
+ *   - No global state: every function takes the core it acts on.
+ *   - No allocation inside the core: the frontend owns all memory and lends
+ *     it to the core (core state, ROM, framebuffer).
+ *   - No platform knowledge: no files, threads or clocks. The core never
+ *     paces itself against wall-clock time; the frontend decides how much
+ *     emulated time to run and when.
+ *
+ * Portability rules for this header:
+ *   - Only fixed-width integer types cross the API. No enum is stored in a
+ *     struct (an enum's size is implementation-defined, C17 6.7.2.2p4).
+ *   - Function pointers are never converted to or from void * (undefined in
+ *     ISO C); callbacks receive the frontend's void *user instead.
+ *   - The layout of gb_core_t is private. Its size is only known at run time.
+ *
+ * Units of time: a "clock" is one period of the 4,194,304 Hz master clock
+ * (Pan Docs, "Timing"). On DMG it equals one CPU T-cycle; a CPU M-cycle is
+ * 4 clocks. Counting in master clocks keeps CGB double speed (an M-cycle of
+ * 2 clocks) an integer later on.
+ */
+#ifndef GB_GB_H
+#define GB_GB_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* --- Version -------------------------------------------------------------
+ * The API is unstable until 1.0: any minor bump may break source
+ * compatibility. The core is always built from source together with its
+ * frontend, so no binary (ABI) compatibility is promised. */
+#define GB_API_VERSION_MAJOR 0
+#define GB_API_VERSION_MINOR 1
+
+/* --- Constants ------------------------------------------------------------ */
+
+/* Values that may exceed 65535 use UINT32_C: int may be 16 bits wide in ISO
+ * C, and 456u * 154u would then wrap silently. */
+
+/* Visible LCD area in pixels (Pan Docs, "Rendering overview"). */
+#define GB_SCREEN_WIDTH  160u
+#define GB_SCREEN_HEIGHT 144u
+
+/* Master clock frequency in Hz (Pan Docs, "Timing"). */
+#define GB_CLOCK_HZ UINT32_C(4194304)
+
+/* One LCD frame: 154 lines of 456 dots (Pan Docs, "Rendering overview"). */
+#define GB_CLOCKS_PER_LINE  UINT32_C(456)
+#define GB_LINES_PER_FRAME  UINT32_C(154)
+#define GB_CLOCKS_PER_FRAME (GB_CLOCKS_PER_LINE * GB_LINES_PER_FRAME)
+
+/* Size of the DMG boot ROM in bytes (Pan Docs, "Power Up Sequence"). */
+#define GB_DMG_BOOT_ROM_SIZE 256u
+
+/* --- Status codes ---------------------------------------------------------- */
+
+typedef enum gb_status {
+    GB_OK = 0,
+    GB_ERR_INVALID_ARGUMENT, /* NULL pointer, bad size or misaligned memory */
+    GB_ERR_UNSUPPORTED,      /* valid request this build does not implement */
+    GB_ERR_BAD_ROM           /* ROM or boot ROM rejected (size, header) */
+} gb_status;
+
+/* --- Models ----------------------------------------------------------------
+ * Only the models a closed phase supports are listed; more are added with
+ * the phase that implements them (CGB in phase 8, SGB in phase 9). Value 0
+ * is never a model, so a zero-initialised variable is detected as invalid. */
+typedef enum gb_model {
+    GB_MODEL_DMG_B = 1 /* DMG, CPU revision B */
+} gb_model;
+
+/* --- Joypad ----------------------------------------------------------------
+ * One bit per button, set = pressed. Passed to gb_set_joypad(). */
+#define GB_BUTTON_RIGHT  0x01u
+#define GB_BUTTON_LEFT   0x02u
+#define GB_BUTTON_UP     0x04u
+#define GB_BUTTON_DOWN   0x08u
+#define GB_BUTTON_A      0x10u
+#define GB_BUTTON_B      0x20u
+#define GB_BUTTON_SELECT 0x40u
+#define GB_BUTTON_START  0x80u
+
+/* --- Pixels ----------------------------------------------------------------
+ * One pixel is a uint16_t whose meaning depends on the model, so DMG and CGB
+ * share one video path:
+ *   - DMG: the 2-bit shade index (0-3) after BGP/OBP0/OBP1.
+ *   - CGB (phase 8): the raw 15-bit colour from palette RAM, bit 15 clear
+ *     (Pan Docs, "LCD Color Palettes (CGB only)").
+ * Turning a pixel into a screen colour (DMG greens, CGB colour correction) is
+ * the frontend's job: the core reports what the LCD is told, not how a given
+ * screen shows it. */
+typedef uint16_t gb_pixel;
+
+/* --- Callbacks -------------------------------------------------------------
+ * Every member may be NULL, which disables that event. Inside a callback the
+ * frontend may only call gb_request_stop(), gb_set_framebuffer() and the
+ * read-only inspection functions; any other call is undefined. */
+typedef struct gb_callbacks {
+    void *user; /* passed back unchanged to every callback */
+
+    /* The PPU entered VBlank: the framebuffer holds a complete frame. The
+     * frontend may swap buffers here with gb_set_framebuffer(). Same role as
+     * SameBoy's GB_set_vblank_callback. */
+    void (*vblank)(void *user);
+
+    /* One stereo audio sample. Sample rate and resampling are decided in
+     * phase 5 (DMG APU); SameBoy's bsnes and libretro integrations both take
+     * audio this way (GB_apu_set_sample_callback). */
+    void (*audio_sample)(void *user, int16_t left, int16_t right);
+
+    /* A serial transfer driven by the internal clock has shifted out its
+     * eighth bit. Returns the byte shifted in from the other side; 0xFF means
+     * nothing is connected. Enough for Blargg's test ROMs (phase 3). */
+    uint8_t (*serial_byte)(void *user, uint8_t sent);
+
+    /* Called before the CPU executes the instruction at pc. For test benches
+     * and tracers (docs/phase1-test-bench.md, D2 and D5). */
+    void (*instruction)(void *user, uint16_t pc, uint8_t opcode);
+
+    /* --- ICD (Super Game Boy) interface, reserved for the bsnes plugin -----
+     * Mirrors SameBoy's GB_icd_*_callback_t (Core/gb.h). Not implemented
+     * before phase 9; setting them earlier has no effect. */
+
+    /* One pixel left the PPU; pixel is the 2-bit shade index (0-3). */
+    void (*icd_pixel)(void *user, uint8_t pixel);
+    /* Horizontal reset: the PPU finished a line. */
+    void (*icd_hreset)(void *user);
+    /* Vertical reset: the PPU started a new frame. */
+    void (*icd_vreset)(void *user);
+    /* The game wrote value to P1 ($FF00). SGB command packets travel over
+     * the P14/P15 lines (Pan Docs, "SGB Command Packet"). */
+    void (*joyp_write)(void *user, uint8_t value);
+} gb_callbacks;
+
+/* --- CPU state, for inspection ------------------------------------------- */
+typedef struct gb_cpu_regs {
+    uint8_t a, f, b, c, d, e, h, l;
+    uint16_t sp, pc;
+} gb_cpu_regs;
+
+/* The core's state. Its layout is private; only its size is public. */
+typedef struct gb_core gb_core_t;
+
+/* --- Lifecycle -------------------------------------------------------------
+ *
+ * The frontend allocates gb_core_size() bytes, aligned for any object type
+ * (malloc() memory qualifies; a static buffer needs alignas(max_align_t)),
+ * and calls gb_init() on them. The core keeps no pointer to anything it was
+ * not lent explicitly, has nothing to release, and its memory may be freed
+ * at any time after the last call. */
+
+size_t gb_core_size(void);
+
+/* Initialises a core for model in memory and stores it in *out. The machine
+ * starts powered off: load a ROM, then gb_reset(). */
+gb_status gb_init(void *memory, size_t memory_size, gb_model model,
+                  gb_core_t **out);
+
+/* Power cycle. With a boot ROM loaded execution starts at $0000; without
+ * one it starts at $0100 in the model's post-boot state. */
+void gb_reset(gb_core_t *gb);
+
+/* Lends the cartridge ROM to the core. It is not copied: it must stay valid
+ * and unchanged until another ROM is loaded or the core is discarded. */
+gb_status gb_load_rom(gb_core_t *gb, const uint8_t *rom, size_t size);
+
+/* Copies the boot ROM into the core (it is small). NULL removes it. */
+gb_status gb_load_boot_rom(gb_core_t *gb, const uint8_t *boot_rom,
+                           size_t size);
+
+/* Replaces every callback at once. NULL clears them all. */
+void gb_set_callbacks(gb_core_t *gb, const gb_callbacks *callbacks);
+
+/* --- Execution -------------------------------------------------------------
+ * Each function returns the number of clocks it actually ran. */
+
+/* Runs one CPU instruction (one M-cycle while the CPU is halted or
+ * stopped). */
+uint32_t gb_step(gb_core_t *gb);
+
+/* Runs until the next frame boundary (the vblank event), or for
+ * GB_CLOCKS_PER_FRAME clocks while the LCD is off. */
+uint32_t gb_run_frame(gb_core_t *gb);
+
+/* Makes the running gb_step/gb_run_frame call return after the current
+ * instruction. Meant to be called from a callback. */
+void gb_request_stop(gb_core_t *gb);
+
+/* --- Input ---------------------------------------------------------------- */
+
+/* Sets the buttons currently pressed (GB_BUTTON_* bits). */
+void gb_set_joypad(gb_core_t *gb, uint8_t pressed);
+
+/* --- Video ------------------------------------------------------------------
+ * The frontend lends a buffer of GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT pixels,
+ * row-major, like SameBoy's GB_set_pixels_output, so it can point the core
+ * straight at texture memory with no extra copy. Unlike SameBoy, pixels are
+ * raw gb_pixel values, not colours (no rgb_encode step inside the core).
+ * The core writes pixels as the PPU produces them, so the buffer holds a
+ * complete frame only at the vblank callback. NULL: no picture is written
+ * (for hosts that only use ICD pixels). */
+void gb_set_framebuffer(gb_core_t *gb, gb_pixel *pixels);
+
+/* --- Inspection (test bench, tracers, debuggers) ---------------------------
+ * Side-effect free: none of these advances emulated time or changes state. */
+
+void gb_get_cpu_regs(const gb_core_t *gb, gb_cpu_regs *out);
+
+/* Reads the byte the CPU would see at addr, without access side effects. */
+uint8_t gb_peek(const gb_core_t *gb, uint16_t addr);
+
+/* Clocks elapsed since the last gb_reset(). */
+uint64_t gb_clock_count(const gb_core_t *gb);
+
+/* --- ICD input (Super Game Boy), reserved for phase 9 --------------------- */
+
+/* Drives the P10-P13 input lines as the SGB does (SameBoy:
+ * GB_icd_set_joyp). */
+void gb_icd_set_joyp(gb_core_t *gb, uint8_t value);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GB_GB_H */
