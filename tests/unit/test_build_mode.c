@@ -25,14 +25,15 @@ static void test_iso_standard_version(gbt_ctx *t)
 static void test_conforming_mode(gbt_ctx *t)
 {
 #if defined(_MSC_VER) && !defined(__clang__)
-    /* MSVC has no GNU dialect, but outside /std:c11 and /std:c17 it compiles
-     * its legacy "MSVC C" and leaves __STDC__ undefined. Since VS 2022 17.2,
-     * /std:c11 and /std:c17 define __STDC__ to 1 (Microsoft "Predefined
-     * macros" documentation). */
+    /* MSVC has no GNU dialect. /std:c11 and /std:c17 are proven by
+     * __STDC_VERSION__ above (MSVC leaves it undefined without them), but
+     * MSVC still leaves __STDC__ undefined unless /Zc:__STDC__ is given,
+     * although C17 6.10.8.1 requires a conforming implementation to define
+     * it to 1 (Microsoft "/Zc:__STDC__" documentation). */
 #if defined(__STDC__) && __STDC__ == 1
     GBT_CHECK(t, 1);
 #else
-    GBT_CHECK(t, 0 && "MSVC not in /std:c11 or /std:c17 (no __STDC__)");
+    GBT_CHECK(t, 0 && "MSVC without /Zc:__STDC__ (__STDC__ undefined)");
 #endif
 #else
     /* GCC and Clang define __STRICT_ANSI__ for -std=cNN, never for -std=gnuNN. */

@@ -64,11 +64,14 @@ if(gb_gnu_like)
     $<$<BOOL:${GB_WERROR}>:-Werror>)
 else()
   # MSVC has no -pedantic; /W4 is its strictest practical level (/Wall
-  # floods system headers). It only accepts /std:c11 and /std:c17 from
-  # VS 2019 16.8, and from VS 2022 17.2 those also define __STDC__ to 1,
-  # which tests/unit/test_build_mode.c uses to prove conforming mode.
+  # floods system headers). /std:c11 and /std:c17 (VS 2019 16.8+) come from
+  # CMAKE_C_STANDARD but leave __STDC__ undefined, although ISO C requires
+  # a conforming implementation to define it to 1 (C17 6.10.8.1).
+  # /Zc:__STDC__ (VS 2022 17.2+) defines it; tests/unit/test_build_mode.c
+  # checks it.
   target_compile_options(gb_compile_options INTERFACE
     /W4
+    /Zc:__STDC__
     $<$<BOOL:${GB_WERROR}>:/WX>)
 endif()
 
