@@ -4,13 +4,13 @@ Each phase has a scope, deliverables and a **gate**: objective criteria that mus
 
 States: `[ ]` pending · `[~]` in progress · `[x]` closed
 
-> **Active phase: 0.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
+> **Active phase: 1.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
 
 Every phase follows the cycle in `AGENTS.md`: research dossier → development → dossier review → held-out run.
 
 ---
 
-## Phase 0 — Foundations without emulation `[~]`
+## Phase 0 — Foundations without emulation `[x]`
 
 **Scope:** repository, build, CI and API contract. Not a single line of emulation.
 
@@ -46,14 +46,14 @@ Every phase follows the cycle in `AGENTS.md`: research dossier → development �
 - `AGENTS.md`, `CLAUDE.md` and `docs/PROJECT_INSTRUCTIONS.md` with the project rules (done at bootstrap).
 
 **Gate**
-- [ ] Builds warning-free on every CI target listed above, with both C17 and C11.
-- [ ] The byte-order and data-model canaries pass on every CI target.
-- [ ] The API has been reviewed and approved by the maintainer.
-- [ ] A sample empty test passes in CI with UBSan and ASan on every target whose toolchain provides them (see the table).
+- [x] Builds warning-free on every CI target listed above, with both C17 and C11.
+- [x] The byte-order and data-model canaries pass on every CI target.
+- [x] The API has been reviewed and approved by the maintainer.
+- [x] A sample empty test passes in CI with UBSan and ASan on every target whose toolchain provides them (see the table).
 
 ---
 
-## Phase 1 — The test bench before the emulator `[ ]`
+## Phase 1 — The test bench before the emulator `[~]`
 
 **Scope:** tools to measure the emulator before it exists. Design decisions D1–D6 are closed in `docs/phase1-test-bench.md`.
 
