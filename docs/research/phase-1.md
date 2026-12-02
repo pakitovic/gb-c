@@ -306,7 +306,7 @@ The phase 2 gate is "100% of SingleStepTests SM83, including per-cycle bus activ
   | File | Exception | Why |
   |---|---|---|
   | `fb.json` (EI) | `ei-with-ime-set`: `ei` not compared when IME was already 1 | Ares sets it unconditionally; SameBoy sets `ime_toggle` only when IME is clear. Unobservable with IME set |
-  | `76.json` (HALT) | `cycles`: M-cycle log not compared | Ares loops on `idle()` while halted and the generator cut it after two; SameBoy reads `[PC]` without time on entry |
+  | `76.json` (HALT) | `cycles`: M-cycle log not compared (lifted by phase 2, D6, when the runner steps halted cycles) | Ares loops on `idle()` while halted and the generator cut it after two; SameBoy reads `[PC]` without time on entry |
   | `10.json` (STOP) | Not run | Ares reads no operand (1 byte); Pan Docs and SameBoy give 2 bytes with no interrupt pending. Without its PC and M-cycles nothing would be left: an empty CPU passes all 1,000 cases |
 
   Each exception masks only its own field, shown by `synthetic/except_pass.json` and `synthetic/except_fail.json`. Interrupt dispatch and HALT exits are not in SingleStepTests at all and get their own tests.
@@ -326,7 +326,7 @@ Held-out tests are a **discipline, not a mechanism**. Each phase names, in this 
 
 | Phase | Held-out |
 |---|---|
-| 2 — CPU | None: SingleStepTests is exhaustive per instruction |
+| 2 — CPU | SingleStepTests `27.json` (DAA), `e8.json`, `f8.json` (reopened in `docs/research/phase-2.md`, D9; first written as "none") |
 | 3 — Bus, timer, interrupts | gbmicrotest timer families, 55 ROMs (`tests/roms/gbmicrotest.cmake`, see below) |
 | 4 — DMG PPU | Mealybug Tearoom (DMG), AGE `m3-*`, local demos compared against SameBoy |
 
@@ -389,3 +389,4 @@ gbmicrotest (Austin Appleby, written to debug the gate-level GateBoy; checked on
 | 2026-12-02 | D7: phase 3 held-out is gbmicrotest's `timer_*`, `int_timer_*` and `div_inc_timing_*` families, whole (maintainer's decision), registered in `tests/roms/gbmicrotest.cmake` with the `held-out` label; SameSuite has almost no DMG timer or interrupt tests, and the other candidates need the PPU. D1: gbmicrotest's `$FF82` protocol confirmed upstream. |
 | 2026-12-02 | D5 built (gate criteria 4 and 5): a comparison counts `CY` from the `$0100` handoff; IME is read through `GB_INTERNAL` with the `DIV` counter (no accessor); SameBoy's power-on randomness is off, as in its own tester, so wave RAM reads `$00` in the dump; dump I/O and `DIV` are SameBoy's state at the start of the fetch M-cycle; dumps in `tests/sameboy-compare/`; asset options moved to the top-level `CMakeLists.txt`. |
 | 2026-12-02 | Phase 1 closed (maintainer's decision): every gate criterion met, criteria 4 and 5 by #16. Dossier review: every open question is deferred to a named phase; the docboy result byte is deferred to the phase that adds docboy's suite. Phase 2 becomes active; `GB_ACTIVE_PHASE` follows. |
+| 2026-12-02 | D6, D7 revisited by the phase 2 dossier: the HALT exception is lifted (phase 2, D6) and phase 2 gets three held-out SingleStepTests files (phase 2, D9). |
