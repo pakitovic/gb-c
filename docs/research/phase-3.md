@@ -6,8 +6,8 @@ lists the hardware mechanisms in scope, how SameBoy and docboy model them and
 where they differ, the pitfalls gb-cycle hit, and the decisions taken with
 the maintainer (D-numbers, decision log at the end).
 
-**Status: refined with the maintainer, 2026-12-02.** D1 is accepted and D3
-proposed as a default (SameBoy, docboy and Pan Docs agree). Q1–Q6 are put to
+**Status: refined with the maintainer, 2026-12-02.** D1 and D3 were
+accepted at the review. Q1–Q6 are put to
 the maintainer one at a time; Q1 (D4), Q2 (D2), Q3 (D5), Q4 (D6), Q5 (D7) and Q6 (D8) are decided.
 
 Phase 3 connects the phase 2 CPU to a minimal DMG system with no PPU and no
@@ -311,7 +311,7 @@ encoding.
 
 ### D3. Serial: bit by bit inside, one callback per byte outside
 
-Proposed default.
+Maintainer's decision (2026-12-02, at the dossier review).
 
 - Inside the core the port shifts one bit per two falling edges of counter
   bit 7 (M6), so `SB` mid-transfer is right and the end lands on the right
@@ -321,8 +321,20 @@ Proposed default.
   that was in `SB` when the transfer started; a non-NULL callback's return
   value replaces `SB`, which equals the shifted-in bits when it returns
   `$FF`. That is all Blargg's serial detector needs.
-- A real link cable (bit-level peer, external clock) is a later API change,
-  not phase 3.
+- **Recorded for the link-cable phase:** the byte callback cannot express
+  slave mode (an external clock) or a peer's bits mid-transfer. That phase
+  replaces it with a bit-level endpoint: outgoing bit at start, incoming bit
+  at end (SameBoy's `serial_transfer_bit_start/end` callbacks), external clock
+  pulses and a disconnected state, layered as gb-cycle does (serial hardware,
+  endpoint, attachment such as a printer or cable, linked session;
+  `SERIAL.md`). Phase 3 has no test for any of it (test first), and the API is
+  0.x.
+- **Rejected for now:** SameBoy's per-bit callbacks in `gb.h` already (no
+  phase 3 test can tell them apart from the byte callback).
+- **Discrepancy noted:** gb-cycle keeps a serial divider that a `DIV` write
+  does not rephase (`SERIAL.md`). Pan Docs, SameBoy (`GB_set_internal_div_counter`
+  reports serial edges) and docboy derive the serial clock from the system
+  counter, so a `DIV` write moves it too (D1).
 
 ### D4. Bus timing: SameBoy's lazy model
 
@@ -502,3 +514,4 @@ RTC, camera and IR included.
 | 2026-12-02 | D7 (Q5, maintainer's decision): Mooneye `emulator-only/mbc1/*` joins the gate (12 ROMs); `multicart_rom_8Mb` deferred to phase 6. |
 | 2026-12-02 | D8 (Q6, maintainer's decision): phase 3 lands in four changes (skeleton with serial, timer, post-boot state, CPU and interrupt tests). The roadmap's Mooneye gate line adds the MBC1 tests (D7). |
 | 2026-12-02 | D1 accepted by the maintainer: one system counter with one seed; `DIV`, timer and serial derived from it. |
+| 2026-12-02 | D3 accepted by the maintainer: serial shifts bit by bit inside and keeps `gb.h`'s byte callback; the link-cable phase replaces it with a bit-level endpoint layered as gb-cycle's. gb-cycle's DIV-independent serial divider recorded as a discrepancy. |
