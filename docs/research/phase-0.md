@@ -13,6 +13,6 @@ This file exists so the cycle stays explicit: the dossier step was considered
 and deliberately skipped, not forgotten. The design decisions behind the API
 are recorded in the pull request that introduced `include/gb/gb.h` (#5).
 
-Phase 1 (test bench) has no hardware mechanisms either; its design decisions
-D1–D6 live in `docs/phase1-test-bench.md`. The first dossier with real content
-is expected for Phase 2 (SM83 CPU).
+Phase 1 (test bench) does not emulate hardware either, but it relies on
+hardware facts (the post-boot state, test-ROM result protocols); its dossier
+and design decisions D1–D7 live in `docs/research/phase-1.md`.
