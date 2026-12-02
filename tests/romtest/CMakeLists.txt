@@ -55,7 +55,7 @@ foreach(case
   list(GET case 1 stop)
   list(GET case 2 extra)
   set(test romtest_empty_core_${detector}_timeout)
-  gb_rom_test(${test} ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
+  gb_rom_test(${test} PHASE 1 ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
     DETECTOR ${detector} STOP ${stop} BUDGET_FRAMES 60 ${${extra}}
     EXPECT timeout)
   list(APPEND gb_romtest_self_tests ${test})
@@ -71,7 +71,7 @@ foreach(case
   list(GET case 0 detector)
   list(GET case 1 extra)
   set(test romtest_empty_core_${detector}_fail)
-  gb_rom_test(${test} ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
+  gb_rom_test(${test} PHASE 1 ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
     DETECTOR ${detector} STOP frame BUDGET_FRAMES 60 ${${extra}}
     EXPECT fail)
   list(APPEND gb_romtest_self_tests ${test})
@@ -79,7 +79,7 @@ endforeach()
 
 # A blank reference, all shade 0: a core that drew nothing must not pass
 # it because the buffer happened to start zeroed.
-gb_rom_test(romtest_empty_core_fails_blank_reference
+gb_rom_test(romtest_empty_core_fails_blank_reference PHASE 1
   ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 60
   REFERENCE "${gb_romtest_data}/reference-blank.png" PALETTE ${gb_greens}
@@ -87,10 +87,10 @@ gb_rom_test(romtest_empty_core_fails_blank_reference
 list(APPEND gb_romtest_self_tests romtest_empty_core_fails_blank_reference)
 
 # A local ROM that is not there, and a reference that is not there.
-gb_rom_test(romtest_missing_local_rom_is_skipped
+gb_rom_test(romtest_missing_local_rom_is_skipped PHASE 1
   ROM gb-c-missing-local-rom.gb LOCAL SHA256 ${gb_nop_rom_sha256}
   DETECTOR serial STOP serial BUDGET_FRAMES 1 EXPECT skipped)
-gb_rom_test(romtest_missing_reference_is_skipped
+gb_rom_test(romtest_missing_reference_is_skipped PHASE 1
   ROM "${gb_nop_rom}" DETECTOR framebuffer STOP frame BUDGET_FRAMES 1
   REFERENCE gb-c-missing-reference.png PALETTE ${gb_greens}
   EXPECT skipped)
@@ -99,7 +99,7 @@ list(APPEND gb_romtest_self_tests
 
 # --expect must itself fail on any other verdict, or the tests above could
 # never turn red.
-gb_rom_test(romtest_expect_rejects_another_verdict
+gb_rom_test(romtest_expect_rejects_another_verdict PHASE 1
   ROM "${gb_nop_rom}" DETECTOR serial STOP serial BUDGET_FRAMES 1
   EXPECT pass)
 set_tests_properties(romtest_expect_rejects_another_verdict PROPERTIES
@@ -107,7 +107,7 @@ set_tests_properties(romtest_expect_rejects_another_verdict PROPERTIES
 list(APPEND gb_romtest_self_tests romtest_expect_rejects_another_verdict)
 
 # A ROM with another SHA-256 is never run.
-gb_rom_test(romtest_rejects_wrong_sha256
+gb_rom_test(romtest_rejects_wrong_sha256 PHASE 1
   ROM "${gb_nop_rom}"
   SHA256 0000000000000000000000000000000000000000000000000000000000000000
   DETECTOR serial STOP serial BUDGET_FRAMES 1)
@@ -117,7 +117,7 @@ list(APPEND gb_romtest_self_tests romtest_rejects_wrong_sha256)
 
 # A palette that does not describe the reference is a configuration error,
 # never a fail.
-gb_rom_test(romtest_rejects_palette_far_from_reference
+gb_rom_test(romtest_rejects_palette_far_from_reference PHASE 1
   ROM "${gb_nop_rom}" DETECTOR framebuffer STOP frame BUDGET_FRAMES 1
   REFERENCE "${gb_romtest_data}/reference-greens.png"
   PALETTE 000000 101010 202020 303030)

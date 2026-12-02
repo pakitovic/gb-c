@@ -1,0 +1,315 @@
+# Tests gb_rom_source() and the source checks of gb_rom_test()
+# (cmake/GbRomSource.cmake, cmake/GbRomTest.cmake) with file:// fixtures,
+# so no network is needed (docs/research/phase-1.md, "D3 refined for gate
+# criterion 2"):
+#
+#   - an archive with the right SHA-256 is kept in the asset cache and only
+#     its listed PATHS are unpacked, once; changing PATHS unpacks again,
+#     from the cached archive;
+#   - an interrupted extraction is redone;
+#   - a listed path the archive does not hold, or no PATHS, is fatal;
+#   - an archive with a wrong SHA-256 is rejected and nothing is unpacked;
+#   - an unreachable source, or one not downloaded, is reported missing;
+#   - a second URL is used when the first is unreachable, but not when the
+#     first gives a wrong file;
+#   - a listed ROM missing from a verified source stops the configure, while
+#     one missing from an unverified source does not (it reports skipped);
+#   - a test of a later phase than GB_ACTIVE_PHASE is registered disabled.
+#
+#   cmake -DGB_SOURCE_DIR=<repo> -DWORK_DIR=<scratch dir>
+#         [-DGENERATOR=<CMake generator>] -P test_gb_rom_source.cmake
+#
+# Checks that must end in a fatal error run in a child cmake, the same
+# script with CASE set.
+
+set(bad 0000000000000000000000000000000000000000000000000000000000000000)
+
+# CMake wants file:// URLs with forward slashes, including on Windows.
+function(file_url out path)
+  file(TO_CMAKE_PATH "${path}" p)
+  if(p MATCHES "^/")
+    set(${out} "file://${p}" PARENT_SCOPE)
+  else()
+    set(${out} "file:///${p}" PARENT_SCOPE)
+  endif()
+endfunction()
+
+function(expect actual expected what)
+  if(NOT "${actual}" STREQUAL "${expected}")
+    message(FATAL_ERROR "${what}: expected '${expected}', got '${actual}'")
+  endif()
+endfunction()
+
+set(fixtures "${WORK_DIR}/fixtures")
+set(GB_ASSET_CACHE_DIR "${WORK_DIR}/cache")
+set(GB_ROM_DIR "${WORK_DIR}/roms")
+set(GB_DOWNLOAD_ASSETS ON)
+file_url(zip_url "${fixtures}/suite.zip")
+file_url(other_url "${fixtures}/other.zip")
+file_url(boot_url "${fixtures}/boot.bin")
+file_url(missing_url "${fixtures}/missing.zip")
+
+# --- Child cases: each one must stop with a fatal error ----------------------
+if(DEFINED CASE)
+  include("${GB_SOURCE_DIR}/cmake/GbRomSource.cmake")
+  file(SHA256 "${fixtures}/suite.zip" zip_sha)
+  file(SHA256 "${fixtures}/boot.bin" boot_sha)
+  if(CASE STREQUAL "archive_bad_hash")
+    gb_rom_source(suite URL "${zip_url}" SHA256 ${bad} PATHS dir)
+  elseif(CASE STREQUAL "path_not_in_archive")
+    gb_rom_source(suite URL "${zip_url}" SHA256 ${zip_sha} PATHS dir nowhere)
+  elseif(CASE STREQUAL "no_paths")
+    gb_rom_source(suite URL "${zip_url}" SHA256 ${zip_sha})
+  elseif(CASE STREQUAL "first_url_bad_hash")
+    # other.zip is reachable but is not boot.bin: the second URL, which
+    # holds the right file, must never be tried.
+    gb_rom_source(boot FILE boot.bin
+      URL "${other_url}" "${boot_url}" SHA256 ${boot_sha})
+  endif()
+  message(STATUS "case ${CASE}: no fatal error")
+  return()
+endif()
+
+function(expect_fatal case pattern)
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" "-DGB_SOURCE_DIR=${GB_SOURCE_DIR}"
+            "-DWORK_DIR=${WORK_DIR}" "-DCASE=${case}"
+            -P "${CMAKE_CURRENT_LIST_FILE}"
+    RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE out)
+  string(REGEX REPLACE "[ \t\r\n]+" " " out "${out}")
+  if(code EQUAL 0)
+    message(FATAL_ERROR "case ${case}: expected a fatal error\n${out}")
+  endif()
+  if(NOT out MATCHES "${pattern}")
+    message(FATAL_ERROR "case ${case}: expected '${pattern}' in\n${out}")
+  endif()
+endfunction()
+
+include("${GB_SOURCE_DIR}/cmake/GbRomSource.cmake")
+
+file(REMOVE_RECURSE "${WORK_DIR}")
+file(MAKE_DIRECTORY "${fixtures}/content/dir")
+file(WRITE "${fixtures}/content/dir/test.gb" "gb-c fixture ROM\n")
+file(WRITE "${fixtures}/content/top.gb" "another fixture ROM\n")
+file(WRITE "${fixtures}/boot.bin" "gb-c fixture boot ROM\n")
+file(WRITE "${fixtures}/other.zip" "reachable, but not the expected file\n")
+# Built from inside the content directory, so the archive holds the
+# relative paths dir/test.gb and top.gb.
+execute_process(
+  COMMAND "${CMAKE_COMMAND}" -E tar cf "${fixtures}/suite.zip" --format=zip
+          dir top.gb
+  WORKING_DIRECTORY "${fixtures}/content"
+  RESULT_VARIABLE code)
+expect("${code}" 0 "creating the fixture archive")
+file(SHA256 "${fixtures}/suite.zip" zip_sha)
+file(SHA256 "${fixtures}/boot.bin" boot_sha)
+
+# --- Archives ------------------------------------------------------------------
+
+# Right SHA-256: the archive is kept in the asset cache, and only PATHS
+# are unpacked into GB_ROM_DIR/<name>.
+gb_rom_source(suite URL "${zip_url}" SHA256 ${zip_sha} PATHS dir)
+gb_rom_source_status(suite dir status)
+expect("${status}" VERIFIED "archive with the right SHA-256")
+expect("${dir}" "${GB_ROM_DIR}/suite" "source directory")
+if(NOT EXISTS "${dir}/dir/test.gb")
+  message(FATAL_ERROR "the verified archive was not unpacked")
+endif()
+if(EXISTS "${dir}/top.gb")
+  message(FATAL_ERROR "a path not in PATHS was unpacked")
+endif()
+file(GLOB cached "${GB_ASSET_CACHE_DIR}/archives/*")
+list(LENGTH cached n)
+expect("${n}" 1 "archives kept in the asset cache")
+
+# A verified extraction is not repeated: an edited file stays edited.
+file(WRITE "${dir}/dir/test.gb" "edited\n")
+gb_rom_source(suite URL "${zip_url}" SHA256 ${zip_sha} PATHS dir)
+gb_rom_source_status(suite dir status)
+expect("${status}" VERIFIED "second call")
+file(READ "${dir}/dir/test.gb" content)
+expect("${content}" "edited\n" "a verified extraction was repeated")
+
+# New PATHS unpack again, from the cached archive: downloads off and an
+# unreachable URL change nothing.
+set(GB_DOWNLOAD_ASSETS OFF)
+gb_rom_source(suite URL "${missing_url}" SHA256 ${zip_sha} PATHS dir top.gb)
+set(GB_DOWNLOAD_ASSETS ON)
+gb_rom_source_status(suite dir status)
+expect("${status}" VERIFIED "new PATHS from the cached archive")
+file(READ "${dir}/dir/test.gb" content)
+expect("${content}" "gb-c fixture ROM\n" "new PATHS unpacked again")
+if(NOT EXISTS "${dir}/top.gb")
+  message(FATAL_ERROR "a path added to PATHS was not unpacked")
+endif()
+
+# An interrupted extraction (no marker) is redone from scratch.
+file(GLOB markers "${dir}/.gb-rom-source*")
+file(REMOVE ${markers})
+file(WRITE "${dir}/stray.gb" "left by an interrupted extraction\n")
+file(WRITE "${dir}/top.gb" "half written\n")
+gb_rom_source(suite URL "${zip_url}" SHA256 ${zip_sha} PATHS dir top.gb)
+gb_rom_source_status(suite dir status)
+expect("${status}" VERIFIED "interrupted extraction")
+file(READ "${dir}/top.gb" content)
+expect("${content}" "another fixture ROM\n" "interrupted extraction redone")
+if(EXISTS "${dir}/stray.gb")
+  message(FATAL_ERROR "an interrupted extraction was not cleaned up")
+endif()
+
+# A listed path the archive does not hold is a typo; PATHS is required.
+expect_fatal(path_not_in_archive "nowhere: Not found in archive")
+expect_fatal(no_paths "PATHS is required")
+
+# Wrong SHA-256: fatal, and nothing is unpacked.
+file(REMOVE_RECURSE "${GB_ROM_DIR}" "${GB_ASSET_CACHE_DIR}")
+expect_fatal(archive_bad_hash "does not match its pinned SHA-256")
+if(EXISTS "${GB_ROM_DIR}/suite")
+  message(FATAL_ERROR "an archive with a wrong SHA-256 was unpacked")
+endif()
+
+# Unreachable: missing, nothing unpacked, and the configure goes on.
+gb_rom_source(gone URL "${missing_url}" SHA256 ${zip_sha} PATHS dir)
+gb_rom_source_status(gone dir status)
+expect("${status}" MISSING "unreachable archive")
+if(EXISTS "${dir}")
+  message(FATAL_ERROR "an unreachable archive left a directory")
+endif()
+
+# Downloads switched off and nothing cached: missing, nothing fetched.
+set(GB_DOWNLOAD_ASSETS OFF)
+gb_rom_source(offline URL "${zip_url}" SHA256 ${zip_sha} PATHS dir)
+gb_rom_source_status(offline dir status)
+expect("${status}" MISSING "downloads off, nothing cached")
+if(EXISTS "${dir}")
+  message(FATAL_ERROR "an archive was fetched with downloads switched off")
+endif()
+set(GB_DOWNLOAD_ASSETS ON)
+
+# --- Single files with a fallback URL (boot ROMs) -----------------------------
+
+gb_rom_source(boot FILE boot.bin
+  URL "${missing_url}" "${boot_url}" SHA256 ${boot_sha})
+gb_rom_source_status(boot dir status)
+expect("${status}" VERIFIED "unreachable first URL, good second URL")
+file(SHA256 "${dir}/boot.bin" got)
+expect("${got}" "${boot_sha}" "file from the second URL")
+
+file(REMOVE_RECURSE "${GB_ROM_DIR}" "${GB_ASSET_CACHE_DIR}")
+expect_fatal(first_url_bad_hash "does not match its pinned SHA-256")
+gb_rom_source_status(boot dir status)
+file(GLOB_RECURSE left "${GB_ROM_DIR}/*boot.bin" "${GB_ASSET_CACHE_DIR}/*boot.bin")
+if(left)
+  message(FATAL_ERROR "the second URL was tried after a wrong file")
+endif()
+
+# --- gb_rom_test(): path checks and phases, in a real configure ----------------
+
+if(NOT GENERATOR)
+  set(GENERATOR "${CMAKE_GENERATOR}")
+endif()
+
+# configure(<name> <body> <result_var> <output_var>): configures a project
+# that includes the gb-c modules and runs <body>.
+function(configure name body code_var out_var)
+  set(project "${WORK_DIR}/${name}")
+  file(WRITE "${project}/CMakeLists.txt" "
+cmake_minimum_required(VERSION 3.21)
+project(${name} NONE)
+enable_testing()
+list(APPEND CMAKE_MODULE_PATH \"${GB_SOURCE_DIR}/cmake\")
+set(GB_ASSET_CACHE_DIR \"${WORK_DIR}/${name}-assets\")
+set(GB_DOWNLOAD_ASSETS ON)
+set(GB_ACTIVE_PHASE 1)
+include(GbRomTest)
+gb_rom_source(suite URL \"${zip_url}\" SHA256 ${zip_sha} PATHS dir top.gb)
+gb_rom_source(gone URL \"${missing_url}\" SHA256 ${zip_sha} PATHS dir)
+${body}
+")
+  set(gen_args "")
+  if(GENERATOR)
+    set(gen_args -G "${GENERATOR}")
+  endif()
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" ${gen_args} -S "${project}"
+            -B "${project}/build"
+    RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE out)
+  # CMake wraps long messages: match against single-spaced text.
+  string(REGEX REPLACE "[ \t\r\n]+" " " out "${out}")
+  set(${code_var} "${code}" PARENT_SCOPE)
+  set(${out_var} "${out}" PARENT_SCOPE)
+endfunction()
+
+set(common "DETECTOR serial STOP serial BUDGET_FRAMES 1")
+
+configure(phases "
+gb_rom_test(open_phase PHASE 1 SOURCE suite ROM dir/test.gb ${common})
+gb_rom_test(later_phase PHASE 2 SOURCE suite ROM top.gb ${common})
+gb_rom_test(unverified PHASE 1 SOURCE gone ROM no/such.gb ${common})
+" code out)
+expect("${code}" 0 "configure with valid tests:\n${out}")
+
+execute_process(
+  COMMAND "${CMAKE_CTEST_COMMAND}" --show-only=json-v1
+  WORKING_DIRECTORY "${WORK_DIR}/phases/build"
+  RESULT_VARIABLE code OUTPUT_VARIABLE json)
+expect("${code}" 0 "ctest --show-only")
+string(JSON count LENGTH "${json}" tests)
+expect("${count}" 3 "registered tests")
+math(EXPR last "${count} - 1")
+foreach(i RANGE ${last})
+  string(JSON name GET "${json}" tests ${i} name)
+  set(disabled OFF)
+  set(labels "")
+  string(JSON nprops LENGTH "${json}" tests ${i} properties)
+  math(EXPR plast "${nprops} - 1")
+  foreach(j RANGE ${plast})
+    string(JSON pname GET "${json}" tests ${i} properties ${j} name)
+    if(pname STREQUAL "DISABLED")
+      string(JSON disabled GET "${json}" tests ${i} properties ${j} value)
+    elseif(pname STREQUAL "LABELS")
+      string(JSON labels GET "${json}" tests ${i} properties ${j} value 0)
+    endif()
+  endforeach()
+  set(disabled_${name} "${disabled}")
+  set(label_${name} "${labels}")
+endforeach()
+expect("${disabled_open_phase}" OFF "a test of the active phase is disabled")
+expect("${disabled_unverified}" OFF "a test of the active phase is disabled")
+if(NOT disabled_later_phase)
+  message(FATAL_ERROR "a test of a later phase is not disabled")
+endif()
+expect("${label_open_phase}" phase1 "phase label")
+expect("${label_later_phase}" phase2 "phase label")
+
+configure(typo "
+gb_rom_test(typo PHASE 1 SOURCE suite ROM dir/tset.gb ${common})
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "is not in the verified source")
+  message(FATAL_ERROR "a ROM missing from a verified source did not stop "
+                      "the configure:\n${out}")
+endif()
+
+configure(typo_later_phase "
+gb_rom_test(typo PHASE 9 SOURCE suite ROM dir/tset.gb ${common})
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "is not in the verified source")
+  message(FATAL_ERROR "a disabled test escaped the path check:\n${out}")
+endif()
+
+configure(undeclared "
+gb_rom_test(undeclared PHASE 1 SOURCE nowhere ROM a.gb ${common})
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "no gb_rom_source")
+  message(FATAL_ERROR "an undeclared source did not stop the configure:\n${out}")
+endif()
+
+configure(no_phase "
+gb_rom_test(no_phase SOURCE suite ROM top.gb ${common})
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "PHASE is required")
+  message(FATAL_ERROR "a test without PHASE did not stop the configure:\n${out}")
+endif()
+
+file(REMOVE_RECURSE "${WORK_DIR}")
+message(STATUS "gb_rom_source: all checks passed")

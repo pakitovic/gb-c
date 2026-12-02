@@ -1,7 +1,10 @@
 # Tests gb_fetch (cmake/GbFetch.cmake) with file:// URLs, so no network is
 # needed: a file with the right SHA-256 is accepted, one with a wrong
 # SHA-256 is rejected and never left on disk, a missing source is reported
-# as unreachable, and a corrupted cache is replaced.
+# as unreachable, and a corrupted cache is replaced. With a list of URLs,
+# the next one is tried only when the previous one is unreachable, never
+# when it gives a wrong file (docs/research/phase-1.md, "D3 refined for gate
+# criterion 2").
 #
 #   cmake -DGB_SOURCE_DIR=<repo> -DWORK_DIR=<scratch dir> -P test_gb_fetch.cmake
 
@@ -52,6 +55,29 @@ expect("${result}" UNREACHABLE "missing source")
 if(EXISTS "${dest}")
   message(FATAL_ERROR "an unreachable source left a file on disk")
 endif()
+
+# A list of URLs: an unreachable first URL falls through to the second.
+file(REMOVE "${dest}")
+gb_fetch("${url}.missing;${url}" "${dest}" "${good}" result)
+expect("${result}" OK "unreachable first URL, good second URL")
+file(SHA256 "${dest}" got)
+expect("${got}" "${good}" "file from the second URL")
+
+# A wrong file from the first URL is fatal: the second one is never tried,
+# even if it holds the right file.
+set(other "${WORK_DIR}/other.bin")
+file(WRITE "${other}" "not the gb-c test asset\n")
+string(REPLACE "source.bin" "other.bin" other_url "${url}")
+file(REMOVE "${dest}")
+gb_fetch("${other_url};${url}" "${dest}" "${good}" result)
+expect("${result}" BAD_HASH "wrong file at the first URL")
+if(EXISTS "${dest}" OR EXISTS "${dest}.part")
+  message(FATAL_ERROR "a wrong file from the first URL was left on disk")
+endif()
+
+# Every URL unreachable.
+gb_fetch("${url}.missing;${url}.missing2" "${dest}" "${good}" result)
+expect("${result}" UNREACHABLE "every URL unreachable")
 
 file(REMOVE_RECURSE "${WORK_DIR}")
 message(STATUS "gb_fetch: all checks passed")
