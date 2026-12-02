@@ -101,4 +101,5 @@ docs/         Roadmap and per-phase research dossiers
 
 ## License
 
-Not chosen yet.
+gb-c is released under the [MIT License](LICENSE). Downloaded test
+assets, boot ROMs and SameBoy keep their own licenses.
