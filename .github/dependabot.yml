@@ -1,0 +1,20 @@
+# Dependabot watches only the GitHub Actions the CI uses (.github/workflows),
+# once a month, with every update grouped into one pull request.
+#
+# Nothing else is in scope on purpose. Toolchains and packages come from the
+# runner images and apt/MSYS2. Pinned test data and oracles (SingleStepTests,
+# test ROM suites, SameBoy) live in CMake: changing one of them can change
+# verdicts, so it is the maintainer's decision, recorded in the phase decision
+# log, never an automatic update.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: chore
