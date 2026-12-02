@@ -196,10 +196,14 @@ From Pan Docs ("Timer obscure behaviour", DMG schematic), SameBoy and docboy:
   second one, 8,192 bits per second (`GB_serial_master_edge`,
   `timing.c:238-269`); docboy the same (`Serial::tick`). After 8 bits `SC`
   bit 7 clears and `IF` bit 3 is set.
-- **The clock is never restarted by writing `SC`**: it is the free-running
+- **The counter is never restarted by writing `SC`**: it is the free-running
   system counter, so a transfer's edges align with the reset time (Mooneye
   `serial/boot_sclk_align-dmgABCmgb`, whose header says so). SameBoy's `SC`
-  write resets only the bit count.
+  write resets the bit count and drives the divide-by-two stage low; if it
+  was high, that is its shifting edge, taken with the old `SC`
+  (`memory.c:1747-1757`). docboy also clears its toggle on an `SC` write
+  (`Serial::write_sc`). So a transfer started in the second half of a bit
+  period ends 256 clocks later than one started in the first half.
 - With nothing connected, each received bit is 1 (Pan Docs, "Serial Data
   Transfer": a master with no partner reads `$FF`; SameBoy shifts in 1 without
   a callback; docboy `input_bit = true`).
@@ -515,3 +519,4 @@ RTC, camera and IR included.
 | 2026-12-02 | D8 (Q6, maintainer's decision): phase 3 lands in four changes (skeleton with serial, timer, post-boot state, CPU and interrupt tests). The roadmap's Mooneye gate line adds the MBC1 tests (D7). |
 | 2026-12-02 | D1 accepted by the maintainer: one system counter with one seed; `DIV`, timer and serial derived from it. |
 | 2026-12-02 | D3 accepted by the maintainer: serial shifts bit by bit inside and keeps `gb.h`'s byte callback; the link-cable phase replaces it with a bit-level endpoint layered as gb-cycle's. gb-cycle's DIV-independent serial divider recorded as a discrepancy. |
+| 2026-12-02 | M6 corrected while building D8's first change: an `SC` write also drives SameBoy's divide-by-two stage low (`memory.c:1747-1757`), not only the bit count. |
