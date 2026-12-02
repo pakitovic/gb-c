@@ -67,7 +67,7 @@ Every phase follows the cycle in `AGENTS.md`: research dossier â†’ development â
 
 **Gate**
 - [ ] `gb-romtest` correctly reports `fail`/`timeout` for an empty core on every detector, `skipped` when a local asset is missing, and every detector is unit-tested with synthetic inputs that must yield `pass` and inputs that must yield `fail` (serial text, Fibonacci registers, a framebuffer equal to and one pixel off its reference, a `memory-byte` result with and without its signature).
-- [ ] The build downloads every listed source and rejects a file with a wrong SHA-256.
+- [ ] The build downloads every listed source (phase 1: the c-sp v7.0 test ROM archive and the DMG boot ROM), rejects a file or archive with a wrong SHA-256, and stops when a listed ROM is missing from a verified source.
 - [x] The SingleStepTests runner reports `fail` for every case with an empty CPU, and `pass` and `fail` on hand-written synthetic cases.
 - [ ] `tools/sameboy-compare` reports the first divergence when compared against a deliberately altered state.
 - [ ] SameBoy post-boot state at `0x0100` captured and committed for DMG, for a zero and a non-zero header checksum.
