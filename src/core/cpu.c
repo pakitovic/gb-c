@@ -277,23 +277,190 @@ static void push_rr(gb_cpu *cpu, uint8_t opcode)
     gb_cpu_cycle_write(cpu, cpu->sp, (uint8_t)(value & 0xFFu));
 }
 
+/* --- Handlers: 8-bit ALU (Pan Docs, "CPU Instruction Set", "8-bit
+ * arithmetic and logic instructions"; GBCTR, "8-bit arithmetic and logical
+ * instructions") ---------------------------------------------------------- */
+
+#define FLAG_Z 0x80u
+#define FLAG_N 0x40u
+#define FLAG_H 0x20u
+#define FLAG_C 0x10u
+
+/* The eight ALU operations, selected by bits 5-3 of 10 ooo sss (A,r) and
+ * 11 ooo 110 (A,n): ADD ADC SUB SBC AND XOR OR CP. H is the carry out of
+ * bit 3 (borrow into bit 4 for subtraction) and C the carry out of bit 7
+ * (borrow); AND sets H, XOR and OR clear N, H and C (Pan Docs, "CPU
+ * Instruction Set"; SameBoy alu helpers). */
+static void alu(gb_cpu *cpu, unsigned op, uint8_t value)
+{
+    unsigned a = cpu->a;
+    unsigned v = value;
+    unsigned carry = (cpu->f & FLAG_C) ? 1u : 0u;
+    unsigned result;
+    unsigned f;
+
+    switch (op) {
+    case 1: /* ADC */
+        result = a + v + carry;
+        f = ((a & 0xFu) + (v & 0xFu) + carry > 0xFu ? FLAG_H : 0u) |
+            (result > 0xFFu ? FLAG_C : 0u);
+        break;
+    case 0: /* ADD */
+        result = a + v;
+        f = ((a & 0xFu) + (v & 0xFu) > 0xFu ? FLAG_H : 0u) |
+            (result > 0xFFu ? FLAG_C : 0u);
+        break;
+    case 3: /* SBC */
+        result = a - v - carry;
+        f = FLAG_N | ((a & 0xFu) < (v & 0xFu) + carry ? FLAG_H : 0u) |
+            (a < v + carry ? FLAG_C : 0u);
+        break;
+    case 4: /* AND */
+        result = a & v;
+        f = FLAG_H;
+        break;
+    case 5: /* XOR */
+        result = a ^ v;
+        f = 0;
+        break;
+    case 6: /* OR */
+        result = a | v;
+        f = 0;
+        break;
+    default: /* 2 SUB, 7 CP */
+        result = a - v;
+        f = FLAG_N | ((a & 0xFu) < (v & 0xFu) ? FLAG_H : 0u) |
+            (a < v ? FLAG_C : 0u);
+        break;
+    }
+    result &= 0xFFu;
+    if (result == 0)
+        f |= FLAG_Z;
+    cpu->f = (uint8_t)f;
+    if (op != 7) /* CP only sets the flags */
+        cpu->a = (uint8_t)result;
+}
+
+/* ALU A,r (10 ooo sss): 1 M-cycle, 2 with (HL). */
+static void alu_a_r(gb_cpu *cpu, uint8_t opcode)
+{
+    alu(cpu, (opcode >> 3) & 7u, read_r(cpu, opcode & 7u));
+}
+
+/* ALU A,n (11 ooo 110): the operand read; 2 M-cycles. */
+static void alu_a_n(gb_cpu *cpu, uint8_t opcode)
+{
+    alu(cpu, (opcode >> 3) & 7u, read_pc(cpu));
+}
+
+/* INC r (00 rrr 100) and DEC r (00 rrr 101): C is kept, H is the carry
+ * out of (borrow into) bit 4. With (HL), a read then a write; 3 M-cycles. */
+static void inc_dec_r(gb_cpu *cpu, uint8_t opcode)
+{
+    unsigned n = (opcode >> 3) & 7u;
+    unsigned value = read_r(cpu, n);
+    unsigned f = cpu->f & FLAG_C;
+
+    if (opcode & 1u) {
+        value = (value - 1u) & 0xFFu;
+        f |= FLAG_N | ((value & 0xFu) == 0xFu ? FLAG_H : 0u);
+    } else {
+        value = (value + 1u) & 0xFFu;
+        f |= (value & 0xFu) == 0 ? FLAG_H : 0u;
+    }
+    if (value == 0)
+        f |= FLAG_Z;
+    cpu->f = (uint8_t)f;
+    write_r(cpu, n, (uint8_t)value);
+}
+
+/* RLCA, RRCA, RLA, RRA (00 0oo 111): rotate A left or right (bit 3),
+ * circularly or through C (bit 4). C receives the bit shifted out; Z, N
+ * and H are cleared, unlike the CB rotates, which set Z from the result
+ * (Pan Docs, "CPU Instruction Set", RLCA). */
+static void rotate_a(gb_cpu *cpu, uint8_t opcode)
+{
+    unsigned a = cpu->a;
+    unsigned carry_in = (cpu->f & FLAG_C) ? 1u : 0u;
+    unsigned carry_out;
+
+    if (opcode & 0x08u) { /* right */
+        carry_out = a & 1u;
+        a = a >> 1 | ((opcode & 0x10u) ? carry_in : carry_out) << 7;
+    } else {
+        carry_out = a >> 7;
+        a = (a << 1 | ((opcode & 0x10u) ? carry_in : carry_out)) & 0xFFu;
+    }
+    cpu->a = (uint8_t)a;
+    cpu->f = (uint8_t)(carry_out ? FLAG_C : 0u);
+}
+
+/* DAA (27): adjusts A to binary-coded decimal after an addition (N clear)
+ * or a subtraction (N set), from N, H and C alone (Pan Docs, "CPU
+ * Instruction Set", DAA; GBCTR, DAA). After an addition a digit is
+ * corrected by 6 when it overflowed (H or C) or exceeds 9; after a
+ * subtraction only when it borrowed (H or C). C is set when the high
+ * digit was corrected; N is kept and H cleared. */
+static void daa(gb_cpu *cpu, uint8_t opcode)
+{
+    unsigned a = cpu->a;
+    unsigned f = cpu->f;
+    unsigned adjust = 0;
+    unsigned carry = f & FLAG_C;
+
+    (void)opcode;
+    if (f & FLAG_N) {
+        if (f & FLAG_H)
+            adjust |= 0x06u;
+        if (f & FLAG_C)
+            adjust |= 0x60u;
+        a = (a - adjust) & 0xFFu;
+    } else {
+        if ((f & FLAG_H) || (a & 0xFu) > 9u)
+            adjust |= 0x06u;
+        if ((f & FLAG_C) || a > 0x99u) {
+            adjust |= 0x60u;
+            carry = FLAG_C;
+        }
+        a = (a + adjust) & 0xFFu;
+    }
+    cpu->a = (uint8_t)a;
+    cpu->f = (uint8_t)((f & FLAG_N) | carry | (a == 0 ? FLAG_Z : 0u));
+}
+
+/* CPL (2F): A = ~A; N and H set. */
+static void cpl(gb_cpu *cpu, uint8_t opcode)
+{
+    (void)opcode;
+    cpu->a = (uint8_t)~cpu->a;
+    cpu->f = (uint8_t)(cpu->f | FLAG_N | FLAG_H);
+}
+
+/* SCF (37) sets C, CCF (3F) complements it; both clear N and H. */
+static void scf_ccf(gb_cpu *cpu, uint8_t opcode)
+{
+    unsigned c = (opcode & 0x08u) ? (cpu->f & FLAG_C) ^ FLAG_C : FLAG_C;
+
+    cpu->f = (uint8_t)((cpu->f & FLAG_Z) | c);
+}
+
 /* --- Decoding ------------------------------------------------------------ */
 
 #define U unimplemented
 
 static opcode_handler *const opcodes[256] = {
     /* 0x00 */
-    nop,    ld_rr_nn, ld_drr_a, U,   U,      U,      ld_r_n, U,
-    ld_nn_sp, U,    ld_a_drr, U,     U,      U,      ld_r_n, U,
+    nop,      ld_rr_nn, ld_drr_a, U,        inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
+    ld_nn_sp, U,        ld_a_drr, U,        inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
     /* 0x10 */
-    U,      ld_rr_nn, ld_drr_a, U,   U,      U,      ld_r_n, U,
-    U,      U,      ld_a_drr, U,     U,      U,      ld_r_n, U,
+    U,        ld_rr_nn, ld_drr_a, U,        inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
+    U,        U,        ld_a_drr, U,        inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
     /* 0x20 */
-    U,      ld_rr_nn, ld_drr_a, U,   U,      U,      ld_r_n, U,
-    U,      U,      ld_a_drr, U,     U,      U,      ld_r_n, U,
+    U,        ld_rr_nn, ld_drr_a, U,        inc_dec_r, inc_dec_r, ld_r_n, daa,
+    U,        U,        ld_a_drr, U,        inc_dec_r, inc_dec_r, ld_r_n, cpl,
     /* 0x30 */
-    U,      ld_rr_nn, ld_drr_a, U,   U,      U,      ld_r_n, U,
-    U,      U,      ld_a_drr, U,     U,      U,      ld_r_n, U,
+    U,        ld_rr_nn, ld_drr_a, U,        inc_dec_r, inc_dec_r, ld_r_n, scf_ccf,
+    U,        U,        ld_a_drr, U,        inc_dec_r, inc_dec_r, ld_r_n, scf_ccf,
     /* 0x40 */
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
@@ -306,26 +473,22 @@ static opcode_handler *const opcodes[256] = {
     /* 0x70: 0x76 is HALT */
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, U,      ld_r_r,
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
-    /* 0x80 */
-    U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U,
-    /* 0x90 */
-    U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U,
-    /* 0xA0 */
-    U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U,
-    /* 0xB0 */
-    U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U,
+    /* 0x80-0xBF: ALU A,r */
+#define A8 alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r
+    A8, A8, A8, A8, A8, A8, A8, A8,
+#undef A8
     /* 0xC0 */
-    U,      pop_rr, U,      U,      U,      push_rr, U,     U,
-    U,      U,      U,      U,      U,      U,      U,      U,
+    U,      pop_rr, U,      U,      U,      push_rr, alu_a_n, U,
+    U,      U,      U,      U,      U,      U,       alu_a_n, U,
     /* 0xD0 */
-    U,      pop_rr, U,      U,      U,      push_rr, U,     U,
-    U,      U,      U,      U,      U,      U,      U,      U,
+    U,      pop_rr, U,      U,      U,      push_rr, alu_a_n, U,
+    U,      U,      U,      U,      U,      U,       alu_a_n, U,
     /* 0xE0 */
-    ldh_n,  pop_rr, ldh_c,  U,      U,      push_rr, U,     U,
-    U,      U,      ld_nn_a, U,     U,      U,      U,      U,
+    ldh_n,  pop_rr, ldh_c,  U,      U,      push_rr, alu_a_n, U,
+    U,      U,      ld_nn_a, U,     U,      U,       alu_a_n, U,
     /* 0xF0 */
-    ldh_n,  pop_rr, ldh_c,  U,      U,      push_rr, U,     U,
-    U,      ld_sp_hl, ld_nn_a, U,   U,      U,      U,      U,
+    ldh_n,  pop_rr, ldh_c,  U,      U,      push_rr, alu_a_n, U,
+    U,      ld_sp_hl, ld_nn_a, U,   U,      U,       alu_a_n, U,
 };
 
 #undef U
