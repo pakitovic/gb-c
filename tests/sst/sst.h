@@ -84,7 +84,8 @@ typedef struct sst_machine {
 #define SST_EXCEPT_EI_WITH_IME_SET 0x1u /* skip "ei" when IME was already 1 */
 #define SST_EXCEPT_CYCLES          0x2u /* skip the M-cycle log */
 
-/* Loads the initial state, runs gb_cpu_run() once and compares the result,
+/* Loads the initial state, runs gb_cpu_run() once (and again while the CPU
+ * is halted, up to the case's M-cycle count) and compares the result,
  * minus the fields the exceptions mask (SST_EXCEPT_*) removes. Returns 1 if
  * the case passes. Every mismatch is described on report when it is not
  * NULL. */

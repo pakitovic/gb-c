@@ -307,7 +307,7 @@ The phase 2 gate is "100% of SingleStepTests SM83, including per-cycle bus activ
   | File | Exception | Why |
   |---|---|---|
   | `fb.json` (EI) | `ei-with-ime-set`: `ei` not compared when IME was already 1 | Ares sets it unconditionally; SameBoy sets `ime_toggle` only when IME is clear. Unobservable with IME set |
-  | `76.json` (HALT) | `cycles`: M-cycle log not compared (lifted by phase 2, D6, when the runner steps halted cycles) | Ares loops on `idle()` while halted and the generator cut it after two; SameBoy reads `[PC]` without time on entry |
+  | `76.json` (HALT) | `cycles`: M-cycle log not compared. **Lifted** in phase 2 (D6): the runner steps a halted CPU up to the case's length and compares the whole log | Ares loops on `idle()` while halted and the generator cut it after two; SameBoy reads `[PC]` without time on entry |
   | `10.json` (STOP) | Not run | Ares reads no operand (1 byte); Pan Docs and SameBoy give 2 bytes with no interrupt pending. Without its PC and M-cycles nothing would be left: an empty CPU passes all 1,000 cases |
 
   Each exception masks only its own field, shown by `synthetic/except_pass.json` and `synthetic/except_fail.json`. Interrupt dispatch and HALT exits are not in SingleStepTests at all and get their own tests.

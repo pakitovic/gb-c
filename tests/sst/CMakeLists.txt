@@ -3,8 +3,8 @@
 # The runner is built in phase 1 so that phase 2 starts with its measuring
 # stick ready. Phase 2 implements the CPU one instruction family at a time
 # (docs/research/phase-2.md, D10): the opcode files of families not yet
-# implemented are listed as pending below, and each change that implements
-# a family removes its block from the list.
+# implemented were listed as pending, and each change that implemented a
+# family removed its block from the list.
 
 include(GbFetch)
 
@@ -132,17 +132,18 @@ file(MAKE_DIRECTORY "${gb_sst_dir}")
 #
 #   fb (EI)    Ares sets "ei" even when IME is already 1; SameBoy sets
 #              ime_toggle only when IME is clear. Unobservable with IME set.
-#   76 (HALT)  Ares loops on idle() while halted and the generator cut the
-#              loop after two: 3 M-cycles whatever IME and IF hold. SameBoy
-#              reads [PC] without time on entry; Pan Docs has the HALT bug.
+#
+# HALT (76) had a "cycles" exception until phase 2 lifted it
+# (docs/research/phase-2.md, D6): the runner now keeps stepping a halted CPU
+# up to the case's M-cycle count, so its whole log is compared.
 #
 # 10 (STOP) is not run at all. Ares reads no operand (1 byte, 3 M-cycles),
 # while Pan Docs and SameBoy give 2 bytes when no interrupt is pending; with
 # its PC and M-cycles excluded nothing of STOP would be left to check, and
 # an empty CPU would pass all 1,000 cases. The file is still downloaded and
-# verified. STOP is tested against Pan Docs and SameBoy instead.
+# verified. STOP is tested against Pan Docs and SameBoy instead, in
+# tests/unit/test_cpu_control.c (docs/research/phase-2.md, D7).
 set(gb_sst_except_fb ei-with-ime-set)
-set(gb_sst_except_76 cycles)
 set(gb_sst_not_run "10.json")
 
 # Held-out (docs/research/phase-2.md, D9): DAA, ADD SP,e and LD HL,SP+e are
@@ -157,19 +158,10 @@ set(gb_sst_held_out "27.json" "e8.json" "f8.json")
 option(GB_SST_RUN_HELD_OUT
   "Run the held-out SingleStepTests files (phase 2 closing)" OFF)
 
-# Pending families (docs/research/phase-2.md, D10): opcode files whose
-# instructions are not implemented yet. Their tests pass only while at least
-# one case still fails (WILL_FAIL), so a family that starts passing by
-# accident is noticed, and removing a block turns its tests red until the
-# family is implemented. The list is empty when phase 2 closes. Blocks
-# follow the order of the phase 2 changes.
-set(gb_sst_pending_ops
-  # CPU control: DI, EI, HALT.
-  f3 fb 76)
-set(gb_sst_pending "")
-foreach(op IN LISTS gb_sst_pending_ops)
-  list(APPEND gb_sst_pending "${op}.json")
-endforeach()
+# Pending families (docs/research/phase-2.md, D10): while the CPU was built
+# family by family, the files of families not implemented yet were listed
+# here and expected to fail. Every family is implemented now, so the list
+# and its WILL_FAIL handling are gone; every file that is run must pass.
 
 set(gb_sst_reachable ${GB_DOWNLOAD_ASSETS})
 set(gb_sst_missing 0)
@@ -206,14 +198,9 @@ foreach(i RANGE 0 ${gb_sst_last} 2)
   string(REPLACE " " "-" opcode "${opcode}")
   set(except_args "")
   string(REPLACE "-" "_" key "${opcode}")
-  # A pending file runs without its exceptions: they mask fields of a
-  # finished instruction, and with them HALT's file would already pass
-  # with an opcode that only fetches.
-  if(NOT file IN_LIST gb_sst_pending)
-    foreach(name IN LISTS gb_sst_except_${key})
-      list(APPEND except_args --except ${name})
-    endforeach()
-  endif()
+  foreach(name IN LISTS gb_sst_except_${key})
+    list(APPEND except_args --except ${name})
+  endforeach()
   add_test(NAME sst-${opcode}
     COMMAND sst_runner --reports 1 ${gb_sst_limit}
             ${except_args} "${dest}")
@@ -221,19 +208,12 @@ foreach(i RANGE 0 ${gb_sst_last} 2)
   if(file IN_LIST gb_sst_held_out)
     list(APPEND labels held-out)
   endif()
-  set(will_fail FALSE)
-  if(file IN_LIST gb_sst_pending)
-    set(will_fail TRUE)
-    list(APPEND labels pending)
-  endif()
   set(disabled FALSE)
-  if(file IN_LIST gb_sst_held_out AND NOT will_fail
-     AND NOT GB_SST_RUN_HELD_OUT)
+  if(file IN_LIST gb_sst_held_out AND NOT GB_SST_RUN_HELD_OUT)
     set(disabled TRUE)
   endif()
   set_tests_properties(sst-${opcode} PROPERTIES
     SKIP_RETURN_CODE 77
-    WILL_FAIL ${will_fail}
     DISABLED ${disabled}
     LABELS "${labels}")
 endforeach()
