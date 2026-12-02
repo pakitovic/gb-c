@@ -144,6 +144,12 @@ set(gb_sst_except_fb ei-with-ime-set)
 set(gb_sst_except_76 cycles)
 set(gb_sst_not_run "10.json")
 
+# Held-out (docs/research/phase-2.md, D9): DAA, ADD SP,e and LD HL,SP+e are
+# implemented from GBCTR and Pan Docs alone and their cases are not looked
+# at until phase 2 closes. They still count for the gate; the label only
+# marks them (ctest -L held-out), as the discipline in AGENTS.md asks.
+set(gb_sst_held_out "27.json" "e8.json" "f8.json")
+
 set(gb_sst_reachable ${GB_DOWNLOAD_ASSETS})
 set(gb_sst_missing 0)
 list(LENGTH GB_SST_FILES gb_sst_len)
@@ -185,9 +191,13 @@ foreach(i RANGE 0 ${gb_sst_last} 2)
   add_test(NAME sst-${opcode}
     COMMAND sst_runner ${gb_sst_expect} --reports 1 ${gb_sst_limit}
             ${except_args} "${dest}")
+  set(labels "phase2;sst")
+  if(file IN_LIST gb_sst_held_out)
+    list(APPEND labels held-out)
+  endif()
   set_tests_properties(sst-${opcode} PROPERTIES
     SKIP_RETURN_CODE 77
-    LABELS "phase2;sst")
+    LABELS "${labels}")
 endforeach()
 
 # The NOP test double must pass every real NOP case: proof on upstream
