@@ -10,10 +10,11 @@
 # PHASE 3: disabled until phase 3 is active.
 #
 # Left out, read from the test sources at mooneye-test-suite master:
-#   - they need OAM DMA, which no phase 3 deliverable provides: the timing
-#     tests that measure accesses with it (add_sp_e, call, call_cc, jp,
-#     jp_cc, ld_hl_sp_e, push, ret, ret_cc, reti, rst _timing), oam_dma/*,
-#     oam_dma_restart, oam_dma_start, oam_dma_timing;
+#   - they need OAM DMA, which is phase 4 (maintainer's decision): the
+#     timing tests that measure accesses with it (add_sp_e, call, call_cc,
+#     jp, jp_cc, ld_hl_sp_e, push, ret, ret_cc, reti, rst _timing),
+#     oam_dma/*, oam_dma_restart, oam_dma_start, oam_dma_timing. All but
+#     oam_dma/* also busy-wait on LY (wait_vblank), so they need the PPU;
 #   - they wait on LY or a VBLANK/STAT interrupt from the PPU: di_timing-GS,
 #     halt_ime0_ei, halt_ime0_nointr_timing, halt_ime1_timing2-GS,
 #     interrupts/ie_push, ppu/*, bits/mem_oam;
