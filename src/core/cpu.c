@@ -185,22 +185,114 @@ static void ld_nn_a(gb_cpu *cpu, uint8_t opcode)
         gb_cpu_cycle_write(cpu, addr, cpu->a);
 }
 
+/* --- Handlers: 16-bit loads and the stack (Pan Docs, "CPU Instruction
+ * Set", "16-bit load instructions"; GBCTR, "16-bit load instructions") --- */
+
+/* The register pair numbered n (0-3) in bits 5-4: BC DE HL SP for loads,
+ * BC DE HL AF for PUSH and POP, where af selects the latter. */
+static uint16_t get_rr(const gb_cpu *cpu, unsigned n, int af)
+{
+    switch (n) {
+    case 0: return (uint16_t)((unsigned)cpu->b << 8 | cpu->c);
+    case 1: return (uint16_t)((unsigned)cpu->d << 8 | cpu->e);
+    case 2: return get_hl(cpu);
+    default:
+        return af ? (uint16_t)((unsigned)cpu->a << 8 | cpu->f) : cpu->sp;
+    }
+}
+
+static void set_rr(gb_cpu *cpu, unsigned n, int af, uint16_t value)
+{
+    uint8_t high = (uint8_t)(value >> 8);
+    uint8_t low = (uint8_t)(value & 0xFFu);
+
+    switch (n) {
+    case 0: cpu->b = high; cpu->c = low; break;
+    case 1: cpu->d = high; cpu->e = low; break;
+    case 2: cpu->h = high; cpu->l = low; break;
+    default:
+        if (af) {
+            /* Bits 3-0 of F do not exist and always read 0 (Pan Docs,
+             * "CPU Registers and Flags"; SameBoy pop_rr masks 0xFFF0). */
+            cpu->a = high;
+            cpu->f = (uint8_t)(low & 0xF0u);
+        } else {
+            cpu->sp = value;
+        }
+        break;
+    }
+}
+
+/* LD rr,nn (00 pp0 001): two operand reads, low byte first; 3 M-cycles. */
+static void ld_rr_nn(gb_cpu *cpu, uint8_t opcode)
+{
+    set_rr(cpu, (opcode >> 4) & 3u, 0, read_pc16(cpu));
+}
+
+/* LD (nn),SP (08): two operand reads, then SP written low byte first at
+ * nn and nn + 1; 5 M-cycles (GBCTR, LD (nn),SP). */
+static void ld_nn_sp(gb_cpu *cpu, uint8_t opcode)
+{
+    uint16_t addr = read_pc16(cpu);
+
+    (void)opcode;
+    gb_cpu_cycle_write(cpu, addr, (uint8_t)(cpu->sp & 0xFFu));
+    gb_cpu_cycle_write(cpu, (uint16_t)(addr + 1u), (uint8_t)(cpu->sp >> 8));
+}
+
+/* LD SP,HL (F9): the IDU copies HL to SP in one internal M-cycle with HL
+ * on the address bus (GBCTR; SameBoy ld_sp_hl, cycle_oam_bug(HL)). */
+static void ld_sp_hl(gb_cpu *cpu, uint8_t opcode)
+{
+    (void)opcode;
+    gb_cpu_cycle_idu(cpu, get_hl(cpu));
+    cpu->sp = get_hl(cpu);
+}
+
+/* POP rr (11 pp0 001): reads the low byte at SP, then the high byte at
+ * SP + 1, the IDU stepping SP after each; 3 M-cycles. */
+static void pop_rr(gb_cpu *cpu, uint8_t opcode)
+{
+    unsigned low, high;
+
+    low = gb_cpu_cycle_read(cpu, cpu->sp);
+    cpu->sp = (uint16_t)(cpu->sp + 1u);
+    high = gb_cpu_cycle_read(cpu, cpu->sp);
+    cpu->sp = (uint16_t)(cpu->sp + 1u);
+    set_rr(cpu, (opcode >> 4) & 3u, 1, (uint16_t)(high << 8 | low));
+}
+
+/* PUSH rr (11 pp0 101): an internal M-cycle in which the IDU decrements
+ * SP with SP on the address bus, then the high byte written at SP - 1 and
+ * the low byte at SP - 2; 4 M-cycles (GBCTR, PUSH rr; SameBoy push_rr,
+ * cycle_oam_bug(SP)). */
+static void push_rr(gb_cpu *cpu, uint8_t opcode)
+{
+    uint16_t value = get_rr(cpu, (opcode >> 4) & 3u, 1);
+
+    gb_cpu_cycle_idu(cpu, cpu->sp);
+    cpu->sp = (uint16_t)(cpu->sp - 1u);
+    gb_cpu_cycle_write(cpu, cpu->sp, (uint8_t)(value >> 8));
+    cpu->sp = (uint16_t)(cpu->sp - 1u);
+    gb_cpu_cycle_write(cpu, cpu->sp, (uint8_t)(value & 0xFFu));
+}
+
 /* --- Decoding ------------------------------------------------------------ */
 
 #define U unimplemented
 
 static opcode_handler *const opcodes[256] = {
     /* 0x00 */
-    nop,    U,      ld_drr_a, U,     U,      U,      ld_r_n, U,
-    U,      U,      ld_a_drr, U,     U,      U,      ld_r_n, U,
+    nop,    ld_rr_nn, ld_drr_a, U,   U,      U,      ld_r_n, U,
+    ld_nn_sp, U,    ld_a_drr, U,     U,      U,      ld_r_n, U,
     /* 0x10 */
-    U,      U,      ld_drr_a, U,     U,      U,      ld_r_n, U,
+    U,      ld_rr_nn, ld_drr_a, U,   U,      U,      ld_r_n, U,
     U,      U,      ld_a_drr, U,     U,      U,      ld_r_n, U,
     /* 0x20 */
-    U,      U,      ld_drr_a, U,     U,      U,      ld_r_n, U,
+    U,      ld_rr_nn, ld_drr_a, U,   U,      U,      ld_r_n, U,
     U,      U,      ld_a_drr, U,     U,      U,      ld_r_n, U,
     /* 0x30 */
-    U,      U,      ld_drr_a, U,     U,      U,      ld_r_n, U,
+    U,      ld_rr_nn, ld_drr_a, U,   U,      U,      ld_r_n, U,
     U,      U,      ld_a_drr, U,     U,      U,      ld_r_n, U,
     /* 0x40 */
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
@@ -223,15 +315,17 @@ static opcode_handler *const opcodes[256] = {
     /* 0xB0 */
     U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U,
     /* 0xC0 */
-    U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U,
+    U,      pop_rr, U,      U,      U,      push_rr, U,     U,
+    U,      U,      U,      U,      U,      U,      U,      U,
     /* 0xD0 */
-    U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U,
+    U,      pop_rr, U,      U,      U,      push_rr, U,     U,
+    U,      U,      U,      U,      U,      U,      U,      U,
     /* 0xE0 */
-    ldh_n,  U,      ldh_c,  U,      U,      U,      U,      U,
+    ldh_n,  pop_rr, ldh_c,  U,      U,      push_rr, U,     U,
     U,      U,      ld_nn_a, U,     U,      U,      U,      U,
     /* 0xF0 */
-    ldh_n,  U,      ldh_c,  U,      U,      U,      U,      U,
-    U,      U,      ld_nn_a, U,     U,      U,      U,      U,
+    ldh_n,  pop_rr, ldh_c,  U,      U,      push_rr, U,     U,
+    U,      ld_sp_hl, ld_nn_a, U,   U,      U,      U,      U,
 };
 
 #undef U

@@ -158,8 +158,6 @@ set(gb_sst_held_out "27.json" "e8.json" "f8.json")
 # family is implemented. The list is empty when phase 2 closes. Blocks
 # follow the order of the phase 2 changes.
 set(gb_sst_pending_ops
-  # 16-bit loads and the stack: LD rr,nn, LD (nn),SP, LD SP,HL, POP, PUSH.
-  01 11 21 31 08 f9 c1 d1 e1 f1 c5 d5 e5 f5
   # 8-bit ALU: ALU A,r and ALU A,n, INC r, DEC r, rotates on A, DAA, CPL,
   # SCF, CCF.
   80 81 82 83 84 85 86 87 88 89 8a 8b 8c 8d 8e 8f
