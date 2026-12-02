@@ -8,8 +8,12 @@
 # the phase closes. Held-out tests are never listed: they are disabled
 # instead until the phase closes.
 #
-# Phase 3 starts with every gate test pending: the core has no bus, timer or
-# serial port yet.
+# Phase 3 started with every gate test pending: the core had no bus, timer
+# or serial port yet. The bus with real IF and IE (phase-3.md, D8, first
+# change) let the phase 2 CPU pass Mooneye ei_sequence, ei_timing,
+# rapid_di_ei, reti_intr_timing, if_ie_registers, bits/reg_f and instr/daa.
+# timer/div_write passes too, because a core with no timer never raises the
+# interrupt it waits for; it stays a gate test so the timer cannot break it.
 
 set(GB_ROM_PENDING
   # Blargg (blargg.cmake)
@@ -35,7 +39,6 @@ set(GB_ROM_PENDING
   blargg-mem-timing-2-02-write-timing
   blargg-mem-timing-2-03-modify-timing
   # Mooneye (mooneye.cmake)
-  mooneye-acceptance-timer-div-write
   mooneye-acceptance-timer-rapid-toggle
   mooneye-acceptance-timer-tim00
   mooneye-acceptance-timer-tim00-div-trigger
@@ -48,18 +51,11 @@ set(GB_ROM_PENDING
   mooneye-acceptance-timer-tima-reload
   mooneye-acceptance-timer-tima-write-reloading
   mooneye-acceptance-timer-tma-write-reloading
-  mooneye-acceptance-bits-reg-f
   mooneye-acceptance-boot-div-dmgabcmgb
   mooneye-acceptance-boot-regs-dmgabc
   mooneye-acceptance-div-timing
-  mooneye-acceptance-ei-sequence
-  mooneye-acceptance-ei-timing
   mooneye-acceptance-halt-ime1-timing
-  mooneye-acceptance-if-ie-registers
-  mooneye-acceptance-instr-daa
   mooneye-acceptance-intr-timing
   mooneye-acceptance-pop-timing
-  mooneye-acceptance-rapid-di-ei
-  mooneye-acceptance-reti-intr-timing
   mooneye-acceptance-serial-boot-sclk-align-dmgabcmgb
 )

@@ -69,7 +69,7 @@ add_test(NAME sameboy_vs_sameboy
 # SameBoy against gb-c's empty core: it never fetches an opcode, so the
 # comparison stops at the first entry, not in a hang.
 add_test(NAME sameboy_compare_empty_core
-  COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+  COMMAND sameboy-compare-empty-core compare --boot-rom "${gb_sc_boot_rom}"
           --synthetic checksum-zero)
 set_tests_properties(sameboy_compare_empty_core PROPERTIES
   PASS_REGULAR_EXPRESSION "divergence at entry 0: missing")

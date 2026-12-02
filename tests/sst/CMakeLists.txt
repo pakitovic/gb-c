@@ -35,14 +35,20 @@ gb_sst_runner(sst_runner_empty empty_cpu.c)
 
 # --- Runner self-tests (phase 1 gate) -----------------------------------------
 
-gb_add_test(test_sst_json test_sst_json.c)
-target_link_libraries(test_sst_json PRIVATE sst)
+# Not gb_add_test(): the fake machine owns the CPU here (src/core/cpu.h),
+# so the core, whose bus owns it too since phase 3, is not linked.
+function(gb_sst_test name)
+  add_executable(${name} ${ARGN})
+  target_link_libraries(${name} PRIVATE gbt sst)
+  add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+gb_sst_test(test_sst_json test_sst_json.c)
 
 # The fake machine's side of the CPU contract (docs/research/phase-2.md,
 # D3, D4, D8). Linked with the empty CPU: sst_run_case() needs a
 # gb_cpu_run(), and the test only looks at what the machine loads.
-gb_add_test(test_sst_machine test_sst_machine.c empty_cpu.c)
-target_link_libraries(test_sst_machine PRIVATE sst)
+gb_sst_test(test_sst_machine test_sst_machine.c empty_cpu.c)
 
 set(gb_synthetic "${CMAKE_CURRENT_SOURCE_DIR}/synthetic")
 

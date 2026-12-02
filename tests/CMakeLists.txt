@@ -87,6 +87,11 @@ target_link_libraries(test_cpu_control PRIVATE gbt)
 add_test(NAME test_cpu_control COMMAND test_cpu_control)
 set_tests_properties(test_cpu_control PROPERTIES LABELS "phase2;cpu")
 
+# The core behind gb.h (docs/research/phase-3.md): lifecycle, execution and
+# the memory map, on synthetic ROMs.
+gb_add_test(test_core unit/test_core.c)
+set_tests_properties(test_core PROPERTIES LABELS "phase3;core")
+
 # --- Harness self-tests ---------------------------------------------------
 # A harness that cannot fail proves nothing: this test contains a false check
 # and must make the process exit non-zero.
