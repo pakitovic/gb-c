@@ -7,8 +7,8 @@ where they differ, the pitfalls gb-cycle hit, and the decisions taken with
 the maintainer (D-numbers, decision log at the end).
 
 **Status: draft, 2026-12-02.** D1–D3 are proposed as defaults (SameBoy, or
-the mechanism Pan Docs draws where SameBoy splits it in two). Q1–Q6 are open
-and are put to the maintainer one at a time.
+the mechanism Pan Docs draws where SameBoy splits it in two). Q1–Q6 are put to
+the maintainer one at a time; Q1 is decided (D4).
 
 Phase 3 connects the phase 2 CPU to a minimal DMG system with no PPU and no
 APU: memory map, cartridge (no mapper and MBC1), `IF`/`IE`, the timer and the
@@ -322,9 +322,33 @@ Proposed default.
 - A real link cable (bit-level peer, external clock) is a later API change,
   not phase 3.
 
+### D4. Bus timing: SameBoy's lazy model
+
+Maintainer's decision (Q1, 2026-12-02). An access acts at the start of its
+M-cycle: the bus first advances the system by the T-cycles the previous
+M-cycle left pending, then reads or writes, then leaves 4 T-cycles pending
+(SameBoy `cycle_read()`, `sm83_cpu.c:85-94`; default write path
+`GB_CONFLICT_READ_OLD`). The post-boot system counter is `$ABCC` at the
+`$0100` opcode fetch, exactly as the committed dump records it (phase 1, D5
+as built), which settles phase 1's open question on the access point.
+
+- The idle cycle functions (`gb_cpu_cycle_no_access()`, `gb_cpu_cycle_idu()`)
+  only add 4 pending T-cycles, as SameBoy's `cycle_no_access()`.
+- The sub-M-cycle cases of M1 (`IF` written one T-cycle late, halted `IF`
+  sampling at 2 + 2, `IF` cleared 2 T-cycles into the last dispatch M-cycle,
+  the PCL push onto `IF`) are not modelled in phase 3: with only the timer and
+  the serial port as sources, every request lands at the same T-phase of the
+  M-cycle, so they cannot change a result. Deferred to phase 4, where PPU
+  sources make them observable.
+- **Rejected:** docboy's T1 write and T3 read with sub-M-cycle advance (a new
+  `DIV` seed, and `CY` would need reconciling with SameBoy for gate
+  criterion 3), and advancing first with the access at the end of the
+  M-cycle (shifts `DIV`'s phase against SameBoy and needs another seed).
+
 ## Open questions (one at a time)
 
-1. **Q1 — Bus timing model.** Where inside the M-cycle an access acts and how
+1. ~~**Q1 — Bus timing model.**~~ Decided (D4).
+   **Q1 as asked:** Where inside the M-cycle an access acts and how
    the rest is advanced. Recommended: SameBoy's lazy model (access at the
    start of the M-cycle; the bus advances the system by the previous
    M-cycle's 4 T-cycles first), with the post-boot counter at `$ABCC` at the
@@ -395,3 +419,4 @@ RTC, camera and IR included.
 | Date | Change |
 |---|---|
 | 2026-12-02 | First draft: M1–M9, D1–D3 proposed (SameBoy, docboy and Pan Docs agree), Q1–Q6 open. |
+| 2026-12-02 | D4 (Q1, maintainer's decision): SameBoy's lazy bus timing, access at the start of the M-cycle, post-boot counter `$ABCC` at the `$0100` fetch; sub-M-cycle `IF` cases deferred to phase 4. |
