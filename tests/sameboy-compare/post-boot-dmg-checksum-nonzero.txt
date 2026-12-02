@@ -1,0 +1,18 @@
+# SameBoy's post-boot state at the $0100 handoff (docs/research/phase-1.md, D5).
+# DMG-B, official dmg_boot.bin, synthetic ROM with header checksum $13.
+# Sampled at the execution callback of the opcode at $0100, the point of
+# every trace entry. CY: T-cycles since power-on, boot ROM included.
+# IO, IE and DIV_COUNTER: SameBoy's state when that opcode was read,
+# before the fetch's 4 T-cycles are applied (cycle_read leaves them pending).
+CPU A:01 F:B0 B:00 C:13 D:00 E:D8 H:01 L:4D SP:FFFE PC:0100 PCMEM:00,C3,50,01 CY:23440328
+IME 0
+DIV_COUNTER ABCC
+IO FF00 CF 00 7E FF AB 00 00 F8 FF FF FF FF FF FF FF E1
+IO FF10 80 BF F3 FF BF FF 3F 00 FF BF 7F FF 9F FF BF FF
+IO FF20 FF 00 00 BF 77 F3 F1 FF FF FF FF FF FF FF FF FF
+IO FF30 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+IO FF40 91 85 00 00 00 00 FF FC FF FF 00 00 FF FF FF FF
+IO FF50 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+IO FF60 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+IO FF70 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+IE 00

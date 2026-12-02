@@ -1,0 +1,343 @@
+/*
+ * sameboy-compare: runs SameBoy and gb-c in one process, instruction by
+ * instruction, and stops at the first divergence; also dumps SameBoy's
+ * post-boot state (docs/research/phase-1.md, D5 and "D5 refined for gate
+ * criteria 4 and 5").
+ *
+ *   sameboy-compare compare --boot-rom FILE (--rom FILE | --synthetic KIND)
+ *                           [--max-instructions N]
+ *   sameboy-compare dump --boot-rom FILE --synthetic KIND [--output FILE]
+ *   sameboy-compare make-rom --synthetic KIND --output FILE
+ *
+ * KIND is checksum-zero or checksum-nonzero (rom.h). The comparison starts
+ * at the $0100 handoff: SameBoy runs the official boot ROM up to it, gb-c
+ * starts there without one (phases 2-3).
+ *
+ * Exit codes: 0 no divergence (or file written), 1 divergence, 2 usage or
+ * other error, 77 skipped (a ROM or the boot ROM is missing, as gb-romtest
+ * reports it).
+ */
+#include "compare.h"
+#include "gbc_side.h"
+#include "rom.h"
+#include "sameboy_side.h"
+
+#include <errno.h>
+#include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define EXIT_DIVERGED 1
+#define EXIT_USAGE 2
+#define EXIT_SKIPPED 77
+
+/* The largest ROM accepted: 8 MiB, MBC5's maximum (Pan Docs, "MBC5"). */
+#define MAX_ROM_SIZE (8u * 1024u * 1024u)
+
+typedef struct options {
+    const char *command;
+    const char *boot_rom;
+    const char *rom;
+    const char *synthetic;
+    const char *output;
+    uint64_t max_instructions;
+} options;
+
+static void usage(void)
+{
+    fputs("usage:\n"
+          "  sameboy-compare compare --boot-rom FILE "
+          "(--rom FILE | --synthetic KIND) [--max-instructions N]\n"
+          "  sameboy-compare dump --boot-rom FILE --synthetic KIND "
+          "[--output FILE]\n"
+          "  sameboy-compare make-rom --synthetic KIND --output FILE\n"
+          "KIND: checksum-zero or checksum-nonzero\n",
+          stderr);
+}
+
+/* Reads a whole file. Returns 0, or EXIT_SKIPPED if it does not exist, or
+ * EXIT_USAGE on any other error. */
+static int read_file(const char *path, uint8_t **data, size_t *size)
+{
+    FILE *f = fopen(path, "rb");
+    uint8_t *buf;
+    size_t n;
+
+    if (f == NULL) {
+        if (errno == ENOENT) {
+            printf("skipped: %s is missing\n", path);
+            return EXIT_SKIPPED;
+        }
+        fprintf(stderr, "sameboy-compare: cannot open %s\n", path);
+        return EXIT_USAGE;
+    }
+    buf = malloc(MAX_ROM_SIZE + 1u);
+    if (buf == NULL) {
+        fclose(f);
+        fputs("sameboy-compare: out of memory\n", stderr);
+        return EXIT_USAGE;
+    }
+    n = fread(buf, 1, MAX_ROM_SIZE + 1u, f);
+    if (ferror(f) || n == 0 || n > MAX_ROM_SIZE) {
+        fclose(f);
+        free(buf);
+        fprintf(stderr, "sameboy-compare: %s is empty, unreadable or "
+                        "larger than 8 MiB\n", path);
+        return EXIT_USAGE;
+    }
+    fclose(f);
+    *data = buf;
+    *size = n;
+    return 0;
+}
+
+static int parse_kind(const char *text, gbsc_rom_kind *kind)
+{
+    if (strcmp(text, "checksum-zero") == 0) {
+        *kind = GBSC_ROM_CHECKSUM_ZERO;
+        return 0;
+    }
+    if (strcmp(text, "checksum-nonzero") == 0) {
+        *kind = GBSC_ROM_CHECKSUM_NONZERO;
+        return 0;
+    }
+    fprintf(stderr, "sameboy-compare: unknown synthetic ROM '%s'\n", text);
+    return -1;
+}
+
+static int parse_options(int argc, char **argv, options *o)
+{
+    int i;
+
+    memset(o, 0, sizeof *o);
+    o->max_instructions = UINT64_MAX;
+    if (argc < 2)
+        return -1;
+    o->command = argv[1];
+    for (i = 2; i < argc; i += 2) {
+        const char *arg = argv[i];
+        const char *value = i + 1 < argc ? argv[i + 1] : NULL;
+
+        if (value == NULL)
+            return -1;
+        if (strcmp(arg, "--boot-rom") == 0) {
+            o->boot_rom = value;
+        } else if (strcmp(arg, "--rom") == 0) {
+            o->rom = value;
+        } else if (strcmp(arg, "--synthetic") == 0) {
+            o->synthetic = value;
+        } else if (strcmp(arg, "--output") == 0) {
+            o->output = value;
+        } else if (strcmp(arg, "--max-instructions") == 0) {
+            char *end;
+            errno = 0;
+            o->max_instructions = strtoull(value, &end, 10);
+            if (errno != 0 || *end != '\0' || *value == '\0')
+                return -1;
+        } else {
+            fprintf(stderr, "sameboy-compare: unknown option '%s'\n", arg);
+            return -1;
+        }
+    }
+    return 0;
+}
+
+/* The cartridge ROM: a file or a synthetic ROM. */
+static int load_rom(const options *o, uint8_t **rom, size_t *size)
+{
+    gbsc_rom_kind kind;
+
+    if ((o->rom == NULL) == (o->synthetic == NULL)) {
+        fputs("sameboy-compare: give exactly one of --rom and "
+              "--synthetic\n", stderr);
+        return EXIT_USAGE;
+    }
+    if (o->rom != NULL)
+        return read_file(o->rom, rom, size);
+    if (parse_kind(o->synthetic, &kind) != 0)
+        return EXIT_USAGE;
+    *rom = malloc(GBSC_ROM_SIZE);
+    if (*rom == NULL)
+        return EXIT_USAGE;
+    gbsc_make_rom(*rom, kind);
+    *size = GBSC_ROM_SIZE;
+    return 0;
+}
+
+static void emit_line(void *user, const char *line)
+{
+    FILE *out = user;
+    fprintf(out, "%s\n", line);
+}
+
+/* --- compare ------------------------------------------------------------------ */
+
+static int run_compare(const options *o)
+{
+    uint8_t *boot = NULL, *rom = NULL;
+    size_t boot_size = 0, rom_size = 0;
+    gbsc_sameboy *sb = NULL;
+    gbsc_gbc *gc = NULL;
+    gbsc_side left, right;
+    gbsc_result res;
+    int rc;
+
+    if (o->boot_rom == NULL) {
+        fputs("sameboy-compare: --boot-rom is required\n", stderr);
+        return EXIT_USAGE;
+    }
+    rc = read_file(o->boot_rom, &boot, &boot_size);
+    if (rc == 0)
+        rc = load_rom(o, &rom, &rom_size);
+    if (rc == 0) {
+        sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
+        gc = gbsc_gbc_new(rom, rom_size);
+        if (sb == NULL || gc == NULL) {
+            fputs("sameboy-compare: cannot start both sides\n", stderr);
+            rc = EXIT_USAGE;
+        }
+    }
+    if (rc == 0) {
+        left.name = "SameBoy";
+        left.ctx = sb;
+        left.next = gbsc_sameboy_next;
+        right.name = "gb-c";
+        right.ctx = gc;
+        right.next = gbsc_gbc_next;
+        res = gbsc_compare(&left, &right, o->max_instructions, emit_line,
+                           stdout);
+        if (res.status == GBSC_SAME) {
+            printf("no divergence in %" PRIu64 " instructions\n", res.index);
+        } else if (res.status == GBSC_DIVERGED) {
+            rc = EXIT_DIVERGED;
+        } else {
+            fprintf(stderr, "sameboy-compare: a side failed at entry %"
+                            PRIu64 "\n", res.index);
+            rc = EXIT_USAGE;
+        }
+    }
+    gbsc_sameboy_free(sb);
+    gbsc_gbc_free(gc);
+    free(boot);
+    free(rom);
+    return rc;
+}
+
+/* --- dump ---------------------------------------------------------------------- */
+
+static void write_dump(FILE *out, const gbsc_post_boot *p, uint8_t checksum)
+{
+    char line[GBSC_LINE_MAX];
+    unsigned i, j;
+
+    fputs("# SameBoy's post-boot state at the $0100 handoff "
+          "(docs/research/phase-1.md, D5).\n", out);
+    fprintf(out, "# DMG-B, official dmg_boot.bin, synthetic ROM with header "
+                 "checksum $%02X.\n", (unsigned)checksum);
+    fputs("# Sampled at the execution callback of the opcode at $0100, the "
+          "point of\n"
+          "# every trace entry. CY: T-cycles since power-on, boot ROM "
+          "included.\n"
+          "# IO, IE and DIV_COUNTER: SameBoy's state when that opcode was "
+          "read,\n"
+          "# before the fetch's 4 T-cycles are applied (cycle_read leaves "
+          "them pending).\n", out);
+    gbsc_format(&p->cpu, line, NULL);
+    fprintf(out, "CPU %s\n", line);
+    fprintf(out, "IME %u\n", (unsigned)p->ime);
+    fprintf(out, "DIV_COUNTER %04X\n", (unsigned)p->div_counter);
+    for (i = 0; i < 0x80u; i += 16u) {
+        fprintf(out, "IO %04X", 0xFF00u + i);
+        for (j = 0; j < 16u; j++)
+            fprintf(out, " %02X", (unsigned)p->io[i + j]);
+        fputc('\n', out);
+    }
+    fprintf(out, "IE %02X\n", (unsigned)p->ie);
+}
+
+static int run_dump(const options *o)
+{
+    uint8_t *boot = NULL, *rom = NULL;
+    size_t boot_size = 0, rom_size = 0;
+    gbsc_sameboy *sb = NULL;
+    gbsc_entry first;
+    int rc;
+
+    if (o->boot_rom == NULL || o->synthetic == NULL || o->rom != NULL) {
+        fputs("sameboy-compare: dump needs --boot-rom and --synthetic\n",
+              stderr);
+        return EXIT_USAGE;
+    }
+    rc = read_file(o->boot_rom, &boot, &boot_size);
+    if (rc == 0)
+        rc = load_rom(o, &rom, &rom_size);
+    if (rc == 0) {
+        sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
+        if (sb == NULL)
+            rc = EXIT_USAGE;
+    }
+    if (rc == 0 && gbsc_sameboy_next(sb, &first) != GBSC_NEXT_ENTRY) {
+        fputs("sameboy-compare: SameBoy never reached $0100 (did the boot "
+              "ROM lock up?)\n", stderr);
+        rc = EXIT_USAGE;
+    }
+    if (rc == 0) {
+        FILE *out = stdout;
+        if (o->output != NULL)
+            out = fopen(o->output, "w");
+        if (out == NULL) {
+            fprintf(stderr, "sameboy-compare: cannot write %s\n", o->output);
+            rc = EXIT_USAGE;
+        } else {
+            write_dump(out, gbsc_sameboy_post_boot(sb), rom[0x014D]);
+            if (out != stdout && fclose(out) != 0)
+                rc = EXIT_USAGE;
+        }
+    }
+    gbsc_sameboy_free(sb);
+    free(boot);
+    free(rom);
+    return rc;
+}
+
+/* --- make-rom ------------------------------------------------------------------ */
+
+static int run_make_rom(const options *o)
+{
+    static uint8_t rom[GBSC_ROM_SIZE];
+    gbsc_rom_kind kind;
+    FILE *out;
+
+    if (o->synthetic == NULL || o->output == NULL)
+        return EXIT_USAGE;
+    if (parse_kind(o->synthetic, &kind) != 0)
+        return EXIT_USAGE;
+    gbsc_make_rom(rom, kind);
+    out = fopen(o->output, "wb");
+    if (out == NULL || fwrite(rom, 1, sizeof rom, out) != sizeof rom) {
+        if (out != NULL)
+            fclose(out);
+        fprintf(stderr, "sameboy-compare: cannot write %s\n", o->output);
+        return EXIT_USAGE;
+    }
+    return fclose(out) == 0 ? 0 : EXIT_USAGE;
+}
+
+int main(int argc, char **argv)
+{
+    options o;
+
+    if (parse_options(argc, argv, &o) != 0) {
+        usage();
+        return EXIT_USAGE;
+    }
+    if (strcmp(o.command, "compare") == 0)
+        return run_compare(&o);
+    if (strcmp(o.command, "dump") == 0)
+        return run_dump(&o);
+    if (strcmp(o.command, "make-rom") == 0)
+        return run_make_rom(&o);
+    usage();
+    return EXIT_USAGE;
+}

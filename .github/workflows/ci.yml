@@ -27,6 +27,11 @@
 # shadow-memory mappings are not reliable there. ARM 32-bit runs ASan too,
 # with leak detection off (LeakSanitizer does not work under QEMU user mode).
 #
+# tools/sameboy-compare links SameBoy, which needs GNU C: it is fetched and
+# built only on the native GCC and Clang jobs (Linux x2, macOS), where its
+# tests run; elsewhere its unit tests run without SameBoy
+# (docs/research/phase-1.md, "D5 refined for gate criteria 4 and 5").
+#
 # Windows has two jobs on purpose: MSVC is the only supported compiler
 # outside the GNU family, so it catches extensions GCC and Clang accept;
 # MinGW-w64 is the GCC toolchain most Windows builds of libretro cores use.
@@ -118,11 +123,12 @@ jobs:
     env:
       # Empty for the cross jobs: their toolchain files pick the compiler.
       CC: ${{ matrix.cc }}
-      # Test assets (SingleStepTests, test ROM archives, boot ROMs) are
-      # downloaded at configure time into one git-ignored directory shared
-      # by every preset of the job, and cached between runs, so each file is
-      # fetched once per cache miss. Test ROMs are unpacked from the cached
-      # archives into each build tree, outside the cache.
+      # Test assets (SingleStepTests, test ROM archives, boot ROMs and
+      # SameBoy's source) are downloaded at configure time into one
+      # git-ignored directory shared by every preset of the job, and cached
+      # between runs, so each file is fetched once per cache miss. Test ROMs
+      # are unpacked from the cached archives into each build tree, outside
+      # the cache.
       GB_ASSET_CACHE_DIR: ${{ github.workspace }}/.cache/gb-assets
       # Run tests in parallel on the runners' 3-4 cores: the SingleStepTests
       # runner spends about 1 s per opcode file under QEMU with ASan, so the
@@ -137,7 +143,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.cache/gb-assets
-          key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake', 'tests/roms/*.cmake') }}
+          key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake', 'tests/roms/*.cmake', 'tools/sameboy-compare/sameboy.cmake') }}
 
       # Puts cl, link, the Windows SDK, CMake and Ninja on PATH.
       - name: Set up MSVC developer environment

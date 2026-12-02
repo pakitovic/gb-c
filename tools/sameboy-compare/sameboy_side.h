@@ -1,0 +1,59 @@
+/*
+ * sameboy_side.h - SameBoy as one side of tools/sameboy-compare
+ * (docs/research/phase-1.md, D5 and "D5 refined for gate criteria 4 and 5").
+ *
+ * Plain C: callers never include SameBoy's headers. Only sameboy_side.c
+ * builds as GNU C, against SameBoy's Core at the pinned commit.
+ */
+#ifndef GBSC_SAMEBOY_SIDE_H
+#define GBSC_SAMEBOY_SIDE_H
+
+#include "compare.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* The SameBoy commit the side is built from (set by CMake). */
+extern const char gbsc_sameboy_commit[];
+
+typedef struct gbsc_sameboy gbsc_sameboy;
+
+/* SameBoy's state at the $0100 handoff, sampled at the execution callback
+ * of the opcode there, as every trace entry is. */
+typedef struct gbsc_post_boot {
+    gbsc_entry cpu;       /* cy: T-cycles since power-on, boot ROM included */
+    uint8_t ime;
+    uint16_t div_counter; /* internal 16-bit DIV counter (GB_INTERNAL) */
+    uint8_t io[0x80];     /* $FF00-$FF7F as the CPU would read them */
+    uint8_t ie;           /* $FFFF */
+} gbsc_post_boot;
+
+/* Called before each entry is recorded, with the entry's index (0 at the
+ * handoff) and SameBoy's GB_gameboy_t. For tests that alter SameBoy's state
+ * through its own API; the tool itself never sets one. */
+typedef void (*gbsc_sameboy_hook)(void *user, uint64_t index, void *gameboy);
+
+/* A DMG-B SameBoy with the given boot ROM and ROM (both copied), at power-on.
+ * NULL if out of memory. */
+gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
+                               const uint8_t *rom, size_t rom_size);
+void gbsc_sameboy_free(gbsc_sameboy *s);
+
+void gbsc_sameboy_set_hook(gbsc_sameboy *s, gbsc_sameboy_hook hook,
+                           void *user);
+
+/* At most budget T-cycles may pass without an entry before next() reports
+ * GBSC_NEXT_END. The default (10 s of emulated time) covers the boot ROM. */
+void gbsc_sameboy_set_budget(gbsc_sameboy *s, uint64_t budget);
+
+/* gbsc_side.next: the first entry is the opcode at the $0100 handoff, after
+ * the boot ROM, and CY is counted as if power-on had been at the handoff:
+ * 4 at the first entry, as gb-c's core started at $0100 without a boot ROM
+ * reports it. */
+int gbsc_sameboy_next(void *ctx, gbsc_entry *out);
+
+/* The state captured at the handoff. Valid once next() has returned the
+ * first entry; NULL before. */
+const gbsc_post_boot *gbsc_sameboy_post_boot(const gbsc_sameboy *s);
+
+#endif /* GBSC_SAMEBOY_SIDE_H */

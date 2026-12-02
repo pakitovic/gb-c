@@ -1,0 +1,108 @@
+/*
+ * gbc_side.c - gb-c as one side of tools/sameboy-compare. See gbc_side.h.
+ *
+ * The entry is taken at the instruction callback, which gb.h defines at the
+ * same point as SameBoy's execution callback: once the opcode fetch M-cycle
+ * has ended (docs/research/phase-1.md, D5).
+ */
+#include "gbc_side.h"
+
+#include "gb/gb.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+/* One frame of emulated time: an instruction takes at most 24 T-cycles, and
+ * a halted CPU is woken by the next VBlank at the latest when it is on. */
+#define DEFAULT_BUDGET ((uint64_t)GB_CLOCKS_PER_FRAME)
+
+struct gbsc_gbc {
+    gb_core_t *gb;
+    void *memory;
+    uint8_t *rom;
+    uint64_t budget;
+    int have_entry;
+    gbsc_entry entry;
+};
+
+static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
+{
+    gbsc_gbc *g = user;
+    gb_cpu_regs r;
+    unsigned i;
+
+    (void)opcode;
+    gb_get_cpu_regs(g->gb, &r);
+    g->entry.a = r.a;
+    g->entry.f = r.f;
+    g->entry.b = r.b;
+    g->entry.c = r.c;
+    g->entry.d = r.d;
+    g->entry.e = r.e;
+    g->entry.h = r.h;
+    g->entry.l = r.l;
+    g->entry.sp = r.sp;
+    g->entry.pc = pc;
+    for (i = 0; i < 4u; i++)
+        g->entry.pcmem[i] = gb_peek(g->gb, (uint16_t)(pc + i));
+    g->entry.cy = gb_clock_count(g->gb);
+    g->have_entry = 1;
+}
+
+gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size)
+{
+    gbsc_gbc *g = calloc(1, sizeof *g);
+    gb_callbacks cb;
+
+    if (g == NULL)
+        return NULL;
+    g->memory = malloc(gb_core_size());
+    g->rom = malloc(rom_size);
+    if (g->memory == NULL || g->rom == NULL
+        || gb_init(g->memory, gb_core_size(), GB_MODEL_DMG_B, &g->gb)
+               != GB_OK) {
+        gbsc_gbc_free(g);
+        return NULL;
+    }
+    memcpy(g->rom, rom, rom_size);
+    if (gb_load_rom(g->gb, g->rom, rom_size) != GB_OK) {
+        gbsc_gbc_free(g);
+        return NULL;
+    }
+    memset(&cb, 0, sizeof cb);
+    cb.user = g;
+    cb.instruction = on_instruction;
+    gb_set_callbacks(g->gb, &cb);
+    gb_reset(g->gb);
+    g->budget = DEFAULT_BUDGET;
+    return g;
+}
+
+void gbsc_gbc_free(gbsc_gbc *g)
+{
+    if (g == NULL)
+        return;
+    free(g->memory);
+    free(g->rom);
+    free(g);
+}
+
+void gbsc_gbc_set_budget(gbsc_gbc *g, uint64_t budget)
+{
+    g->budget = budget;
+}
+
+int gbsc_gbc_next(void *ctx, gbsc_entry *out)
+{
+    gbsc_gbc *g = ctx;
+    uint64_t start = gb_clock_count(g->gb);
+
+    g->have_entry = 0;
+    while (!g->have_entry) {
+        if (gb_clock_count(g->gb) - start > g->budget)
+            return GBSC_NEXT_END;
+        gb_step(g->gb);
+    }
+    *out = g->entry;
+    return GBSC_NEXT_ENTRY;
+}
