@@ -26,9 +26,11 @@ static const uint32_t k[64] = {
  * bits, so no value is promoted to a signed type (AGENTS.md, rule 3). */
 static uint32_t rotr(uint32_t x, unsigned n)
 {
-    /* Shifted as uint64_t so the left shift cannot overflow a signed int,
-     * whatever width int has. */
-    return (uint32_t)(((uint64_t)x >> n) | ((uint64_t)x << (32u - n)));
+    /* 0u + x is unsigned int or wider, never a signed int, so the left
+     * shift cannot overflow whatever width int has. It stays in 32 bits:
+     * a uint64_t shift is a library call on 32-bit ARM, and under QEMU
+     * with ASan and UBSan's shift check each one cost about a millisecond. */
+    return (uint32_t)(((0u + x) >> n) | ((0u + x) << (32u - n)));
 }
 
 static void compress(uint32_t state[8], const uint8_t block[64])
