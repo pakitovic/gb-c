@@ -1,0 +1,93 @@
+# Self-tests of tools/sameboy-compare (docs/ROADMAP.md, phase 1 gate,
+# criteria 4 and 5; docs/research/phase-1.md, "D5 refined for gate criteria
+# 4 and 5").
+
+set(gb_sc_labels "phase1;sameboy-compare")
+
+# --- Unit tests, no SameBoy: every CI job ----------------------------------------
+
+# The comparator on synthetic traces.
+gb_add_test(test_sameboy_compare test_compare.c)
+target_link_libraries(test_sameboy_compare PRIVATE gbsc)
+
+# The synthetic ROMs' header.
+gb_add_test(test_sameboy_compare_rom test_rom.c)
+target_link_libraries(test_sameboy_compare_rom PRIVATE gbsc)
+
+# How SameBoy is fetched, against a local git repository. The git found
+# here is passed on: in script mode FindGit misses the Windows install
+# that the configure finds (MinGW job).
+find_package(Git QUIET)
+if(GIT_FOUND)
+  add_test(NAME gb_fetch_sameboy_pins_commit
+    COMMAND "${CMAKE_COMMAND}"
+            "-DGB_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
+            "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/gb_fetch_sameboy_test"
+            "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+            -P "${PROJECT_SOURCE_DIR}/tests/cmake/test_gb_fetch_sameboy.cmake")
+  set(gb_sc_fetch_test gb_fetch_sameboy_pins_commit)
+endif()
+
+set_tests_properties(test_sameboy_compare test_sameboy_compare_rom
+  ${gb_sc_fetch_test} PROPERTIES LABELS "${gb_sc_labels}")
+
+# --- Tests that run SameBoy: native GCC and Clang jobs ---------------------------
+
+set(gb_sc_tests
+  sameboy_vs_sameboy
+  sameboy_compare_empty_core
+  sameboy_post_boot_dmg_checksum_zero
+  sameboy_post_boot_dmg_checksum_nonzero)
+
+if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
+  # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds): not even
+  # listed. Enabled but not downloaded: listed and skipped.
+  if(GB_SAMEBOY_STATUS STREQUAL "MISSING")
+    foreach(test IN LISTS gb_sc_tests)
+      add_test(NAME ${test} COMMAND "${CMAKE_COMMAND}" -E echo
+               "skipped: SameBoy ${GB_SAMEBOY_COMMIT} was not downloaded")
+      set_tests_properties(${test} PROPERTIES
+        LABELS "${gb_sc_labels}" SKIP_REGULAR_EXPRESSION "skipped")
+    endforeach()
+  endif()
+  return()
+endif()
+
+# The boot ROM (tests/roms/bootroms.cmake). Its path is passed even when it
+# is missing: every test then reports skipped.
+gb_rom_source_status(dmg-boot-rom gb_sc_boot_dir gb_sc_boot_status)
+set(gb_sc_boot_rom "${gb_sc_boot_dir}/dmg_boot.bin")
+
+# Two SameBoy instances, one with a register altered at instruction N.
+add_executable(test_sameboy_vs_sameboy test_sameboy_vs_sameboy.c)
+set_target_properties(test_sameboy_vs_sameboy PROPERTIES
+  C_STANDARD 11 C_EXTENSIONS ON)
+target_link_libraries(test_sameboy_vs_sameboy PRIVATE gbt gbsc_sameboy)
+add_test(NAME sameboy_vs_sameboy
+  COMMAND test_sameboy_vs_sameboy "${gb_sc_boot_rom}")
+
+# SameBoy against gb-c's empty core: it never fetches an opcode, so the
+# comparison stops at the first entry, not in a hang.
+add_test(NAME sameboy_compare_empty_core
+  COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+          --synthetic checksum-zero)
+set_tests_properties(sameboy_compare_empty_core PROPERTIES
+  PASS_REGULAR_EXPRESSION "divergence at entry 0: missing")
+
+# The committed post-boot dumps, regenerated and compared.
+foreach(kind zero nonzero)
+  set(test sameboy_post_boot_dmg_checksum_${kind})
+  add_test(NAME ${test}
+    COMMAND "${CMAKE_COMMAND}"
+            "-DTOOL=$<TARGET_FILE:sameboy-compare>"
+            "-DBOOT_ROM=${gb_sc_boot_rom}"
+            "-DKIND=checksum-${kind}"
+            "-DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/post-boot-dmg-checksum-${kind}.txt"
+            "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/post-boot-dmg-checksum-${kind}.txt"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/check_dump.cmake")
+  set_tests_properties(${test} PROPERTIES SKIP_REGULAR_EXPRESSION "skipped")
+endforeach()
+
+set_tests_properties(sameboy_vs_sameboy sameboy_compare_empty_core
+  PROPERTIES SKIP_RETURN_CODE 77)
+set_tests_properties(${gb_sc_tests} PROPERTIES LABELS "${gb_sc_labels}")

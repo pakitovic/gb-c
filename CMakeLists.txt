@@ -36,6 +36,21 @@ else()
 endif()
 add_library(gb::core ALIAS gb_core)
 
+# --- Test assets (phase 1, D3) ----------------------------------------------
+# Downloaded assets (SingleStepTests, test ROMs, SameBoy) and local ones
+# (commercial ROMs, demos) are never committed (AGENTS.md, rule 10).
+# Defined before tools/, since sameboy-compare fetches SameBoy too.
+option(GB_DOWNLOAD_ASSETS
+  "Download test assets (SingleStepTests, test ROMs, boot ROMs) at configure time" ON)
+
+if(DEFINED ENV{GB_ASSET_CACHE_DIR})
+  file(TO_CMAKE_PATH "$ENV{GB_ASSET_CACHE_DIR}" gb_default_asset_dir)
+else()
+  set(gb_default_asset_dir "${PROJECT_BINARY_DIR}/assets")
+endif()
+set(GB_ASSET_CACHE_DIR "${gb_default_asset_dir}" CACHE PATH
+  "Where downloaded test assets are kept; share it between build trees")
+
 # --- Development tools (outside the core) ---------------------------------
 add_subdirectory(tools)
 

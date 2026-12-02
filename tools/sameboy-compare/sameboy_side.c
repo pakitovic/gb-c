@@ -1,0 +1,196 @@
+/*
+ * sameboy_side.c - SameBoy as one side of tools/sameboy-compare. See
+ * sameboy_side.h.
+ *
+ * Builds as GNU C with GB_INTERNAL, like SameBoy's own Core (AGENTS.md,
+ * rule 9: tools only). Everything is read through SameBoy's public API,
+ * except two fields of the post-boot dump that have no accessor: the
+ * internal DIV counter and IME. If a new pinned commit renames them, the
+ * build fails, never a silent wrong value.
+ *
+ * CY (docs/research/phase-1.md, "D5 refined for gate criteria 4 and 5"):
+ * GB_run() runs exactly one GB_cpu_run() and returns the time it took in
+ * 8 MHz units, 2 per T-cycle at single speed (Core/timing.c,
+ * GB_advance_cycles). Inside the call that fetches an opcode nothing
+ * advances before the fetch, whose 4 T-cycles cycle_read() leaves pending,
+ * and the execution callback runs right after it (Core/sm83_cpu.c). So at
+ * the callback CY = (sum of earlier GB_run results) / 2 + 4. The one
+ * assumption that can be observed, one callback per GB_run() at most, is
+ * checked on every call.
+ */
+#include "sameboy_side.h"
+
+#include <Core/gb.h>
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* gb-c's include/gb/gb.h is not included here: its GB_ names would clash
+ * with SameBoy's. */
+#define CLOCK_HZ 4194304u /* master clock (Pan Docs, "Timing") */
+
+/* Default budget between entries. The first entry waits for the whole DMG
+ * boot ROM, about 5.6 s of emulated time with its logo scroll and sound;
+ * 10 s leaves room without hiding a lock-up for long. */
+#define DEFAULT_BUDGET ((uint64_t)CLOCK_HZ * 10u)
+
+const char gbsc_sameboy_commit[] = GBSC_SAMEBOY_COMMIT;
+
+struct gbsc_sameboy {
+    GB_gameboy_t gb;
+    uint32_t pixels[256 * 224]; /* SameBoy writes pixels unconditionally */
+    uint64_t ticks;             /* sum of GB_run results, 8 MHz units */
+    uint64_t budget;
+    uint64_t index;             /* entries recorded so far */
+    uint64_t origin;            /* T-cycles at the handoff fetch's start */
+    unsigned callbacks;         /* execution callbacks in this GB_run */
+    int handed_off;
+    int have_entry;
+    gbsc_entry entry;
+    gbsc_post_boot post_boot;
+    gbsc_sameboy_hook hook;
+    void *hook_user;
+};
+
+static uint32_t rgb_encode(GB_gameboy_t *gb, uint8_t r, uint8_t g, uint8_t b)
+{
+    (void)gb;
+    return (uint32_t)r << 16 | (uint32_t)g << 8 | b;
+}
+
+static void log_nothing(GB_gameboy_t *gb, const char *string,
+                        GB_log_attributes_t attributes)
+{
+    (void)gb;
+    (void)string;
+    (void)attributes;
+}
+
+static void capture(GB_gameboy_t *gb, uint16_t pc, gbsc_entry *e,
+                    uint64_t cy)
+{
+    const GB_registers_t *r = GB_get_registers(gb);
+    unsigned i;
+
+    e->a = r->a;
+    e->f = r->f;
+    e->b = r->b;
+    e->c = r->c;
+    e->d = r->d;
+    e->e = r->e;
+    e->h = r->h;
+    e->l = r->l;
+    e->sp = r->sp;
+    /* r->pc already points past the opcode; the entry holds its address. */
+    e->pc = pc;
+    for (i = 0; i < 4u; i++)
+        e->pcmem[i] = GB_safe_read_memory(gb, (uint16_t)(pc + i));
+    e->cy = cy;
+}
+
+static void on_execution(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
+{
+    gbsc_sameboy *s = GB_get_user_data(gb);
+    uint64_t now = s->ticks / 2u + 4u; /* T-cycles since power-on */
+    unsigned i;
+
+    (void)opcode;
+    s->callbacks++;
+
+    /* The boot ROM is 256 bytes, so the first fetch at $0100 is the
+     * handoff to the cartridge. */
+    if (!s->handed_off) {
+        if (address != 0x0100u)
+            return;
+        s->handed_off = 1;
+        s->origin = now - 4u;
+
+        /* Post-boot state, at the same point as every entry. */
+        capture(gb, address, &s->post_boot.cpu, now);
+        s->post_boot.ime = gb->ime ? 1u : 0u;
+        s->post_boot.div_counter = gb->div_counter;
+        for (i = 0; i < 0x80u; i++)
+            s->post_boot.io[i] =
+                GB_safe_read_memory(gb, (uint16_t)(0xFF00u + i));
+        s->post_boot.ie = GB_safe_read_memory(gb, 0xFFFFu);
+    }
+
+    if (s->hook != NULL)
+        s->hook(s->hook_user, s->index, gb);
+    capture(gb, address, &s->entry, now - s->origin);
+    s->have_entry = 1;
+}
+
+gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
+                               const uint8_t *rom, size_t rom_size)
+{
+    gbsc_sameboy *s = calloc(1, sizeof *s);
+
+    if (s == NULL)
+        return NULL;
+    /* Power-on RAM, HRAM, OAM and wave RAM come from GB_random(), seeded
+     * from the clock. SameBoy's own tester turns it off for reproducible
+     * results (Tester/main.c), and so do both instances here. */
+    GB_random_set_enabled(false);
+    GB_init(&s->gb, GB_MODEL_DMG_B);
+    GB_set_user_data(&s->gb, s);
+    GB_set_log_callback(&s->gb, log_nothing);
+    GB_set_rgb_encode_callback(&s->gb, rgb_encode);
+    GB_set_pixels_output(&s->gb, s->pixels);
+    GB_load_boot_rom_from_buffer(&s->gb, boot_rom, boot_size);
+    GB_load_rom_from_buffer(&s->gb, rom, rom_size);
+    GB_reset(&s->gb);
+    GB_set_execution_callback(&s->gb, on_execution);
+    s->budget = DEFAULT_BUDGET;
+    return s;
+}
+
+void gbsc_sameboy_free(gbsc_sameboy *s)
+{
+    if (s == NULL)
+        return;
+    GB_free(&s->gb);
+    free(s);
+}
+
+void gbsc_sameboy_set_hook(gbsc_sameboy *s, gbsc_sameboy_hook hook,
+                           void *user)
+{
+    s->hook = hook;
+    s->hook_user = user;
+}
+
+void gbsc_sameboy_set_budget(gbsc_sameboy *s, uint64_t budget)
+{
+    s->budget = budget;
+}
+
+int gbsc_sameboy_next(void *ctx, gbsc_entry *out)
+{
+    gbsc_sameboy *s = ctx;
+    uint64_t start = s->ticks;
+
+    s->have_entry = 0;
+    while (!s->have_entry) {
+        if ((s->ticks - start) / 2u > s->budget)
+            return GBSC_NEXT_END;
+        s->callbacks = 0;
+        s->ticks += GB_run(&s->gb);
+        if (s->callbacks > 1u) {
+            fprintf(stderr, "sameboy-compare: SameBoy called its execution "
+                            "callback %u times in one GB_run(); CY cannot "
+                            "be derived from GB_run's results\n",
+                    s->callbacks);
+            return GBSC_NEXT_ERROR;
+        }
+    }
+    *out = s->entry;
+    s->index++;
+    return GBSC_NEXT_ENTRY;
+}
+
+const gbsc_post_boot *gbsc_sameboy_post_boot(const gbsc_sameboy *s)
+{
+    return s->handed_off ? &s->post_boot : NULL;
+}

@@ -17,6 +17,8 @@ endif()
 # linked with the empty core and every ROM test must report fail or
 # timeout. The phase that brings the core up links gb::core instead.
 set(gb_romtest_core_source "${CMAKE_CURRENT_SOURCE_DIR}/empty_core.c")
+# tools/sameboy-compare measures the same core.
+set(gb_romtest_core_source "${gb_romtest_core_source}" PARENT_SCOPE)
 
 add_executable(gb-romtest main.c "${gb_romtest_core_source}")
 target_link_libraries(gb-romtest PRIVATE romtest)

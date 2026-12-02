@@ -1,0 +1,29 @@
+/*
+ * gbc_side.h - gb-c as one side of tools/sameboy-compare
+ * (docs/research/phase-1.md, D5). Strict C17, through include/gb/gb.h only.
+ */
+#ifndef GBSC_GBC_SIDE_H
+#define GBSC_GBC_SIDE_H
+
+#include "compare.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct gbsc_gbc gbsc_gbc;
+
+/* A DMG-B gb-c core with the given ROM (copied) and no boot ROM: it starts
+ * at $0100 in the post-boot state the core produces itself (gb.h,
+ * gb_reset). NULL if out of memory or if the core refuses the ROM. */
+gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size);
+void gbsc_gbc_free(gbsc_gbc *g);
+
+/* At most budget T-cycles may pass without an entry before next() reports
+ * GBSC_NEXT_END (the empty core never fetches an opcode). */
+void gbsc_gbc_set_budget(gbsc_gbc *g, uint64_t budget);
+
+/* gbsc_side.next: one entry per opcode fetched, at gb-c's instruction
+ * callback; CY is gb_clock_count() there. */
+int gbsc_gbc_next(void *ctx, gbsc_entry *out);
+
+#endif /* GBSC_GBC_SIDE_H */

@@ -1,0 +1,28 @@
+/*
+ * rom.h - synthetic test ROMs for tools/sameboy-compare
+ * (docs/research/phase-1.md, "D5 refined for gate criteria 4 and 5").
+ *
+ * 32 KiB, no mapper: NOP; JP $0150 at the entry point, the logo, a minimal
+ * header with a correct header checksum, and INC B; JR -3 at $0150, so that
+ * every trace entry differs from the previous one. Generated, never
+ * downloaded, and deterministic.
+ */
+#ifndef GBSC_ROM_H
+#define GBSC_ROM_H
+
+#include <stdint.h>
+
+#define GBSC_ROM_SIZE 32768u
+
+typedef enum gbsc_rom_kind {
+    /* The header checksum at $014D is $00: the DMG boot ROM leaves H and C
+     * clear (Pan Docs, "Power Up Sequence"). */
+    GBSC_ROM_CHECKSUM_ZERO = 1,
+    /* The header checksum is not $00: H and C are left set. */
+    GBSC_ROM_CHECKSUM_NONZERO = 2
+} gbsc_rom_kind;
+
+/* Writes the ROM of the given kind into rom (GBSC_ROM_SIZE bytes). */
+void gbsc_make_rom(uint8_t *rom, gbsc_rom_kind kind);
+
+#endif /* GBSC_ROM_H */
