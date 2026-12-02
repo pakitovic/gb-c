@@ -126,6 +126,23 @@ Refined with the maintainer on 2026-12-02, before any code. "Every listed source
   - The CI asset cache key also hashes `tests/roms/*.cmake`.
 - **GBEmulatorShootout is not a phase 1 source.** The maintainer wants its score measured by its own criterion, the screenshot, which means nothing without a PPU. It is proposed in the phase 4 dossier as an informative measure, never a gate.
 
+### D3 refined, as built
+
+- **Where.** `gb_rom_source()` is in `cmake/GbRomSource.cmake`, next to `gb_fetch` (`cmake/GbFetch.cmake`), and plain CMake, so it also runs from `cmake -P` scripts. The lists are in `tests/roms/`: `sources.cmake` (the c-sp archive), `bootroms.cmake`, `blargg.cmake` and `mooneye.cmake`.
+- **`gb_fetch` takes a list of URLs**, mirrors of the same bytes tried in order. Only an unreachable URL falls through to the next one; a wrong hash returns `BAD_HASH` at once.
+- **`gb_rom_source(<name> URL <url>... SHA256 <hex> [FILE <file name>])`.**
+  - Without `FILE` the source is an archive, unpacked into `GB_ROM_DIR/<name>` (`game-boy-test-roms` for c-sp v7.0). The download goes next to that directory and is deleted once unpacked; the marker `.gb-rom-source-sha256` is written last and is what remembers the verification, so a later configure neither downloads nor unpacks again. The unpacked tree is 172 MB: the CI asset cache holds it next to the SingleStepTests files.
+  - With `FILE` the source is that one file, `GB_ROM_DIR/<name>/<file name>`, hashed again on every configure (`dmg-boot-rom/dmg_boot.bin`).
+  - Its outcome is `VERIFIED` or `MISSING`, read with `gb_rom_source_status()`. A wrong hash stops the configure. `GB_DOWNLOAD_ASSETS=OFF` uses only what is already on disk.
+- **`gb_rom_test()` gains `PHASE` (required) and `SOURCE`.** With `SOURCE`, `ROM` and `REFERENCE` are relative to the source, and when it is verified a missing path stops the configure; disabled tests are checked too, so a typo cannot wait for its phase. Every test gets the label `phase<n>`. `GB_ACTIVE_PHASE` is set in `tests/CMakeLists.txt`, and the configure stops if it disagrees with the "Active phase" line of `docs/ROADMAP.md`.
+- **Lists (all `PHASE 3`, label `gate`, disabled today).**
+  - Blargg, 21 tests: `cpu_instrs`, `mem_timing` and `mem_timing-2`, each combined and as individual ROMs, and `instr_timing`. The first three report over serial; `mem_timing-2` has cartridge RAM and is judged by `memory-byte` on `$A000` with its signature. Budgets from gb-cycle: 1,200 frames, 3,600 for the combined `cpu_instrs`.
+  - Mooneye, 27 tests for DMG-ABC: the 13 of `acceptance/timer` and 14 CPU, interrupt, serial and post-boot tests, 180 frames each. Mooneye's `quit` skips the screen when `LY` never reaches 144 (`is_ppu_broken`), so they run without a PPU. Left out, from reading the test sources: the tests that need OAM DMA (the `*_timing` tests that measure accesses with it, `oam_dma*`), the ones that wait on `LY` or a VBLANK/STAT interrupt, the ones that read PPU or APU registers (`unused_hwio-GS`, `boot_hwio-dmgABCmgb`), and other models. The reasons are listed in `mooneye.cmake`.
+- **Evidence for gate criterion 2.**
+  - `gb_fetch_verifies_sha256` (`tests/cmake/test_gb_fetch.cmake`) adds the URL list: an unreachable first URL falls through, a wrong file from the first URL does not, every URL unreachable is `UNREACHABLE`.
+  - `gb_rom_source_verifies_sha256` (`tests/cmake/test_gb_rom_source.cmake`, `file://` fixtures, no network): an archive with the right SHA-256 is unpacked and not unpacked again; an interrupted extraction is redone; a wrong SHA-256 stops the configure and unpacks nothing; an unreachable source, or one not downloaded with downloads off, is `MISSING`; a boot ROM is taken from its second URL when the first is unreachable, but not after a wrong file. In real configures of a small project: a ROM missing from a verified source stops the configure, also in a disabled test; one missing from an unverified source does not; an undeclared source and a missing `PHASE` stop it; a later-phase test is `DISABLED` and an active-phase one is not, each with its `phase<n>` label. Each check was shown to turn red by breaking the code it guards (marker ignored, no cleanup before unpacking, no `DISABLED`, no path check, a wrong hash not fatal, a wrong hash falling through to the next URL).
+  - A configure with network downloads and verifies the c-sp archive; in the cloud container `dmg_boot.bin` is reported missing (both hosts refused by its proxy) and the configure goes on. `ctest -N -L phase3` lists the 48 phase 3 tests, all "Not Run (Disabled)".
+
 ## D4. `gb-romtest` and test lists
 
 - **`gb-romtest`**: a minimal C binary under `tools/`. Takes ROM, model, budget, stop condition and detector as arguments, prints the verdict and exits with a code CTest understands (`skipped` uses CTest's `SKIP_RETURN_CODE`).
@@ -183,7 +200,6 @@ Refined with the maintainer on 2026-12-02, before any code. "Every listed source
   - Each check was shown to turn red by breaking the code it guards: a detector that always passes, an ignored signature, no `timeout`, a zero-filled framebuffer, a missing asset reported as `fail`, and an opcode dropped from the illegal list.
 - **Not covered by the empty core:** `hang` only has unit tests, since the empty core fetches no opcode.
 - **Deferred:**
-  - `gb_rom_source()`, the suite lists and the boot ROM downloads belong to the second gate criterion.
   - The visual diff image and the shootout score are informative and not needed before phase 4.
 
 ## D5. Comparison with SameBoy
@@ -266,6 +282,7 @@ Held-out tests are a **discipline, not a mechanism**. Each phase names, in this 
 - **SameBoy cycle counter.** How `tools/sameboy-compare` reads SameBoy's cycle count (no public API) for `CY` (D5). Settled when the tool is built.
 - **docboy and gbmicrotest result bytes** (D1): confirm against their upstream sources.
 - **Phase 3 held-out list (gate criterion 6).** SameSuite has almost no DMG interrupt or timer tests: c-sp v7.0 has no `same-suite/timer/` folder, and `same-suite/interrupt/` holds a single ROM (`ei_delay_halt.gb`). The phase 3 held-out promised by the roadmap ("SameSuite folders for DMG interrupts and timer") is nearly empty and needs other candidates.
+- **Mooneye timing tests that need OAM DMA (phase 3 or 4).** `call_timing`, `jp_timing`, `ret_timing`, `push_timing`, `rst_timing` and the rest of the `*_timing` family measure CPU accesses with OAM DMA, and no phase 3 deliverable provides it. They are CPU tests, so the phase 3 gate is thinner without them. Either OAM DMA joins phase 3 (bus-level only, without the mode 3 conflict of phase 4) and they join `mooneye.cmake`, or they move to phase 4. Maintainer's call.
 - **GBEmulatorShootout score (phase 4).** Proposed in the phase 4 dossier as informative only, judged by its own screenshot criterion.
 - **SingleStepTests exceptions (phase 2).** HALT, STOP and `ei` after EI (D6 as built) are settled against GBCTR, Pan Docs and SameBoy, then with ROM tests in phase 3.
 - **Interrupt inputs of the CPU (phase 2 or 3).** `src/core/cpu.h` has no way yet for the CPU to see pending interrupts (`IE & IF`); SingleStepTests never dispatches one. Added when interrupts are implemented, aligned with how SameBoy's CPU reads them.
@@ -288,3 +305,4 @@ Held-out tests are a **discipline, not a mechanism**. Each phase names, in this 
 | 2026-12-02 | D6: SingleStepTests trusted only for what GBCTR confirms (maintainer's decision); closed list of exceptions for EI, HALT and STOP (STOP not run); internal M-cycles carry the CPU's address-bus value in the contract; `halted` added to the observable state. |
 | 2026-12-02 | D1–D4 built: `gbc-run` renamed `gb-romtest` (maintainer's decision; `gbc` reads as Game Boy Color, and the tool only runs ROM tests), `gbc_rom_*` and `GBC_LOCAL_ROMS` renamed `gb_rom_*` and `GB_LOCAL_ROMS`. Own PNG decoder instead of `stb_image`; SHA-256 of local ROMs checked at run time; unwritten pixels never match; ties between shades are configuration errors. |
 | 2026-12-02 | D3, D4 refined for gate criterion 2 (maintainer's decisions): two sources in phase 1 (c-sp v7.0 zip, `dmg_boot.bin`); one SHA-256 per archive; boot ROM with an Internet Archive fallback URL; a listed path missing from a verified source is fatal; `PHASE` per test against `GB_ACTIVE_PHASE`, later phases disabled; lists only for the phase 3 gate; GBEmulatorShootout deferred to phase 4, informative only. |
+| 2026-12-02 | D3 refined, built: `gb_fetch` takes mirror URLs; `gb_rom_source()` with a marker written last; `gb_rom_test()` requires `PHASE`, checks paths in verified sources (disabled tests too) and labels `phase<n>`; `GB_ACTIVE_PHASE` checked against `docs/ROADMAP.md`. Mooneye phase 3 list excludes tests that need OAM DMA, the PPU or the APU (open question on OAM DMA). |
