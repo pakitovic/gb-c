@@ -174,13 +174,44 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             "libclang-rt-$(clang -dumpversion | cut -d. -f1)-dev"
 
+      # The cross toolchain and QEMU are about 54 MB of packages. Ubuntu's
+      # mirrors have served them at under 100 kB/s, which ran this step past
+      # its limit (run 46896684645). The downloaded .deb files are cached so
+      # that a slow mirror only costs the package index. apt reuses a cached
+      # .deb only when its version matches, and downloads anything newer; the
+      # key includes the runner image version, so each new image saves a
+      # fresh set.
+      # ImageOS and ImageVersion are runner environment variables, not part
+      # of the env context, so they reach the cache key through an output.
+      - name: Read the runner image version
+        if: matrix.cross
+        id: image
+        run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      - name: Cache cross toolchain packages
+        if: matrix.cross
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/apt-archives
+          key: apt-${{ matrix.cross }}-${{ steps.image.outputs.version }}
+          restore-keys: apt-${{ matrix.cross }}-
+
       - name: Install cross toolchain and QEMU
         if: matrix.cross
         timeout-minutes: 10
+        env:
+          APT_ARCHIVES: ${{ runner.temp }}/apt-archives
         run: |
+          mkdir -p "$APT_ARCHIVES/partial"
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
+            -o Dir::Cache::Archives="$APT_ARCHIVES" \
+            -o APT::Keep-Downloaded-Packages=true \
             "gcc-${{ matrix.cross }}" ${{ matrix.cross_libs }} qemu-user
+          # apt leaves the files owned by root and the partial directory
+          # private to _apt; the cache action saves them as the runner user.
+          sudo rm -rf "$APT_ARCHIVES/partial" "$APT_ARCHIVES/lock"
+          sudo chown -R "$(id -u):$(id -g)" "$APT_ARCHIVES"
 
       - name: Show tool versions
         run: |
