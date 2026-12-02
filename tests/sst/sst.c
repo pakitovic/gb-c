@@ -230,14 +230,16 @@ static sst_machine *machine_of(gb_cpu *cpu)
     return (sst_machine *)(void *)cpu;
 }
 
-static void record(sst_machine *m, uint8_t kind, uint16_t addr, uint8_t data)
+/* has_addr is 0 for an ALU-only cycle, which drives no address (D4). */
+static void record(sst_machine *m, uint8_t kind, uint8_t has_addr,
+                   uint16_t addr, uint8_t data)
 {
     if (m->cycle_count < SST_MAX_CYCLES) {
         sst_cycle *cy = &m->cycles[m->cycle_count];
         cy->kind = kind;
         cy->addr = addr;
         cy->data = data;
-        cy->has_addr = 1;
+        cy->has_addr = has_addr;
         cy->has_data = (uint8_t)(kind != SST_CYCLE_NO_ACCESS);
     }
     m->cycle_count++;
@@ -247,7 +249,7 @@ uint8_t gb_cpu_cycle_read(gb_cpu *cpu, uint16_t addr)
 {
     sst_machine *m = machine_of(cpu);
     uint8_t value = m->memory[addr];
-    record(m, SST_CYCLE_READ, addr, value);
+    record(m, SST_CYCLE_READ, 1u, addr, value);
     return value;
 }
 
@@ -255,14 +257,44 @@ void gb_cpu_cycle_write(gb_cpu *cpu, uint16_t addr, uint8_t value)
 {
     sst_machine *m = machine_of(cpu);
     m->memory[addr] = value;
-    record(m, SST_CYCLE_WRITE, addr, value);
+    record(m, SST_CYCLE_WRITE, 1u, addr, value);
 }
 
-void gb_cpu_cycle_no_access(gb_cpu *cpu, uint16_t addr)
+void gb_cpu_cycle_no_access(gb_cpu *cpu)
+{
+    record(machine_of(cpu), SST_CYCLE_NO_ACCESS, 0u, 0, 0);
+}
+
+void gb_cpu_cycle_idu(gb_cpu *cpu, uint16_t addr)
 {
     /* The address is recorded for reports, never compared: SingleStepTests
-     * repeats the last address there (see cycle_matches()). */
-    record(machine_of(cpu), SST_CYCLE_NO_ACCESS, addr, 0);
+     * gives "---" for every cycle with no access and repeats the last
+     * address there (see cycle_matches()). */
+    record(machine_of(cpu), SST_CYCLE_NO_ACCESS, 1u, addr, 0);
+}
+
+/*
+ * Interrupt inputs (phase-2.md, D3). SingleStepTests assumes no interrupt
+ * is ever dispatched: it ignores initial.ie, and $FFFF and $FF0F are plain
+ * RAM in its cases. IE and IF therefore read 0, so the CPU never dispatches
+ * and HALT always halts, and there is no IF bit to clear.
+ */
+uint8_t gb_cpu_interrupt_enable(gb_cpu *cpu)
+{
+    (void)cpu;
+    return 0;
+}
+
+uint8_t gb_cpu_interrupt_flags(gb_cpu *cpu)
+{
+    (void)cpu;
+    return 0;
+}
+
+void gb_cpu_clear_interrupt_flag(gb_cpu *cpu, uint8_t bit)
+{
+    (void)cpu;
+    (void)bit;
 }
 
 /* --- Running and comparing ------------------------------------------------ */
@@ -326,6 +358,8 @@ static const char *kind_name(uint8_t kind)
 static void print_cycle(FILE *f, const sst_cycle *cy)
 {
     fprintf(f, "%s", kind_name(cy->kind));
+    if (cy->kind == SST_CYCLE_NO_ACCESS && !cy->has_addr)
+        return; /* an ALU-only cycle drives no address */
     if (cy->has_addr)
         fprintf(f, " %04X", (unsigned)cy->addr);
     else

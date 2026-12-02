@@ -6,7 +6,8 @@
  * instruction, and the bus activity expected in each M-cycle. The machine
  * is a CPU over 64 KiB of flat RAM, with no I/O registers and no memory
  * map, as the tests assume (SingleStepTests sm83 README). It implements the
- * cycle functions of src/core/cpu.h and records every call.
+ * owner side of src/core/cpu.h: it records every M-cycle, and its interrupt
+ * inputs read 0 (docs/research/phase-2.md, D3).
  */
 #ifndef SST_H
 #define SST_H
@@ -48,7 +49,8 @@ typedef struct sst_cycle {
     uint16_t addr;
     uint8_t data;
     uint8_t kind;     /* SST_CYCLE_* */
-    uint8_t has_addr; /* 0 when the file gives null: not compared */
+    uint8_t has_addr; /* 0 when the file gives null (not compared), or
+                       * for an ALU-only cycle, which drives none */
     uint8_t has_data; /* 0 when the file gives null: not compared */
 } sst_cycle;
 

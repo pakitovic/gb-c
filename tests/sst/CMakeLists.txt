@@ -37,6 +37,12 @@ gb_sst_runner(sst_runner_nop nop_cpu.c)
 gb_add_test(test_sst_json test_sst_json.c)
 target_link_libraries(test_sst_json PRIVATE sst)
 
+# The fake machine's side of the CPU contract (docs/research/phase-2.md,
+# D3, D4, D8). Linked with the empty CPU: sst_run_case() needs a
+# gb_cpu_run(), and the test only looks at what the machine loads.
+gb_add_test(test_sst_machine test_sst_machine.c empty_cpu.c)
+target_link_libraries(test_sst_machine PRIVATE sst)
+
 set(gb_synthetic "${CMAKE_CURRENT_SOURCE_DIR}/synthetic")
 
 # A CPU whose state and bus activity match: every case passes.
@@ -82,6 +88,8 @@ add_test(NAME gb_fetch_verifies_sha256
           "-DGB_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
           "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/gb_fetch_test"
           -P "${PROJECT_SOURCE_DIR}/tests/cmake/test_gb_fetch.cmake")
+
+set_tests_properties(test_sst_machine PROPERTIES LABELS "phase2;sst")
 
 set_tests_properties(
   test_sst_json
