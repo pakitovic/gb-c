@@ -166,24 +166,10 @@ option(GB_SST_RUN_HELD_OUT
 set(gb_sst_pending_ops
   # CPU control: DI, EI, HALT.
   f3 fb 76)
-# The CB-prefixed instructions: all 256.
-set(gb_sst_pending_cb ON)
-
 set(gb_sst_pending "")
 foreach(op IN LISTS gb_sst_pending_ops)
   list(APPEND gb_sst_pending "${op}.json")
 endforeach()
-if(gb_sst_pending_cb)
-  foreach(n RANGE 0 255)
-    math(EXPR op "${n}" OUTPUT_FORMAT HEXADECIMAL)
-    string(REGEX REPLACE "^0x" "" op "${op}")
-    string(LENGTH "${op}" len)
-    if(len EQUAL 1)
-      set(op "0${op}")
-    endif()
-    list(APPEND gb_sst_pending "cb ${op}.json")
-  endforeach()
-endif()
 
 set(gb_sst_reachable ${GB_DOWNLOAD_ASSETS})
 set(gb_sst_missing 0)
