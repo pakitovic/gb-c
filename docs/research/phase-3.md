@@ -312,6 +312,19 @@ encoding.
 - **Rejected:** copying SameBoy's encoding (`TIMA` already holding `TMA`
   while reads return 0): same behaviour, but it hides cycle A behind a read
   special case.
+- **One difference from SameBoy, settled for Pan Docs and docboy**
+  (maintainer's decision, 2026-12-02, while building D8's second change): a
+  `TIMA` write in cycle A cancels the reload **and** the interrupt (Pan
+  Docs, "Timer overflow behavior"; docboy `Timers::write_tima` returns to
+  `None`). SameBoy keeps the written value but leaves the state at
+  `RELOADING`, so `IF` bit 2 is still set and cycle B still follows
+  (`memory.c`, `GB_IO_TIMA` write). No gate or held-out test observes it:
+  `tima_write_reloading` checks `TIMA` only, and gbmicrotest
+  `timer_tima_write_*` do not read `IF`. Pinned by `test_timer`. An
+  increment inside cycle A, where the two encodings would also differ,
+  cannot happen: the edge that overflows `TIMA` leaves the input low, and
+  an overflow made by a write is reloaded at the end of that write's
+  M-cycle.
 
 ### D3. Serial: bit by bit inside, one callback per byte outside
 
@@ -520,3 +533,5 @@ RTC, camera and IR included.
 | 2026-12-02 | D1 accepted by the maintainer: one system counter with one seed; `DIV`, timer and serial derived from it. |
 | 2026-12-02 | D3 accepted by the maintainer: serial shifts bit by bit inside and keeps `gb.h`'s byte callback; the link-cable phase replaces it with a bit-level endpoint layered as gb-cycle's. gb-cycle's DIV-independent serial divider recorded as a discrepancy. |
 | 2026-12-02 | M6 corrected while building D8's first change: an `SC` write also drives SameBoy's divide-by-two stage low (`memory.c:1747-1757`), not only the bit count. |
+| 2026-12-02 | D2 refined while building D8's second change (maintainer's decision): a `TIMA` write in cycle A cancels the reload and the interrupt (Pan Docs, docboy); SameBoy still sets `IF` there. Recorded as a known difference; no gate or held-out test observes it. |
+| 2026-12-02 | D8's second change (timer) also made `halt_ime1_timing`, `intr_timing` and `pop_timing` pass, since they time the CPU against timer interrupts; with the other seven already passing since the first change, the fourth change has no test left and reduces to the dossier review. |
