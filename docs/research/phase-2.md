@@ -525,6 +525,12 @@ Deferred, not phase 2:
 - STOP with JOYP, DIV reset and KEY1: the phase that adds the joypad (DIV
   reset with the timer, phase 3; speed switch, phase 8).
 - Whether the HALT and STOP entry reads trigger the OAM bug: phase 4b.
+- A dispatch whose PCL push lands on IF (`$FF0F`, SP = `$FF10`): SameBoy
+  picks the vector from IF as it was *before* that write (`cycle_write_if`,
+  `sm83_cpu.c:1674-1677`), while gb-c reads IF after the write, as for any
+  other address. Which value the dispatch sees depends on when within the
+  M-cycle the write lands and IF is sampled, which is the bus's job:
+  phase 3, with the real IF register, never as an address check in the CPU.
 
 ## Decision log
 
@@ -543,3 +549,4 @@ Deferred, not phase 2:
 | 2026-12-02 | D8 accepted by the maintainer: `halt_bug`, `stopped` and `locked` added to the observable state; `locked` replaces SameBoy's IE clear for illegal opcodes. |
 | 2026-12-02 | D10 (maintainer's decision): the CPU lands in seven changes by instruction family; SingleStepTests files of families not implemented yet are listed as pending and pass while at least one case fails. |
 | 2026-12-02 | D10 extended (maintainer's decision): implemented held-out files are registered disabled until phase 2 closes, then run with `GB_SST_RUN_HELD_OUT=ON`. |
+| 2026-12-02 | Last CPU change (D10): EI, DI, HALT, the HALT bug, minimal STOP, interrupt dispatch and illegal opcodes, with the unit tests of D2 in `tests/unit/test_cpu_control.c`. The pending list is empty and its handling removed; HALT's SingleStepTests exception is lifted (D6). As in SameBoy, a halted CPU woken with IME set dispatches in the same `gb_cpu_run()`, after its halted M-cycle. A PCL push onto IF during dispatch deferred to phase 3. |

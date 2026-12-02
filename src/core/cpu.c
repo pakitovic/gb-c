@@ -87,15 +87,6 @@ static uint16_t read_pc16(gb_cpu *cpu)
 /* --- Handlers: 8-bit loads (Pan Docs, "CPU Instruction Set", "Load
  * instructions"; GBCTR, "8-bit load instructions") ------------------------ */
 
-/* An opcode whose family is not implemented yet: it only fetches. Its
- * SingleStepTests files are listed as pending (phase-2.md, D10), and the
- * handler goes away once every family is in the table. */
-static void unimplemented(gb_cpu *cpu, uint8_t opcode)
-{
-    (void)cpu;
-    (void)opcode;
-}
-
 /* NOP: the fetch is the whole instruction, 1 M-cycle. */
 static void nop(gb_cpu *cpu, uint8_t opcode)
 {
@@ -265,9 +256,10 @@ static uint16_t pop16(gb_cpu *cpu)
 
 /* Pushes a 16-bit value: an internal M-cycle in which the IDU decrements
  * SP with SP on the address bus, then the high byte written at SP - 1 and
- * the low byte at SP - 2; 3 M-cycles. Shared by PUSH, CALL and RST, and
- * later by interrupt dispatch (GBCTR, PUSH rr, CALL nn, RST n; SameBoy
- * push_rr, call_a16 and rst, cycle_oam_bug(SP)). */
+ * the low byte at SP - 2; 3 M-cycles. Shared by PUSH, CALL and RST
+ * (GBCTR, PUSH rr, CALL nn, RST n; SameBoy push_rr, call_a16 and rst,
+ * cycle_oam_bug(SP)). Interrupt dispatch pushes the same way but reads IE
+ * between the two writes, so it spells the push out (dispatch()). */
 static void push16(gb_cpu *cpu, uint16_t value)
 {
     gb_cpu_cycle_idu(cpu, cpu->sp);
@@ -706,16 +698,126 @@ static void cb_prefix(gb_cpu *cpu, uint8_t opcode)
     }
 }
 
+/* --- Handlers: CPU control (Pan Docs, "CPU Instruction Set", "Interrupt-
+ * related instructions" and "Miscellaneous instructions"; Pan Docs,
+ * "Interrupts" and "halt"; phase-2.md, M5, M7, M8, M9) --------------------- */
+
+/* The requests that are both enabled and raised (IE & IF, bits 4-0). The
+ * owner answers without an M-cycle (phase-2.md, D3). */
+static unsigned pending_interrupts(gb_cpu *cpu)
+{
+    return (unsigned)gb_cpu_interrupt_enable(cpu) &
+           gb_cpu_interrupt_flags(cpu) & 0x1Fu;
+}
+
+/* DI (F3): IME cleared at once, with no delay (SameBoy di, "DI is NOT
+ * delayed", sm83_cpu.c:1345-1350). A pending EI was already applied when
+ * DI started (gb_cpu_run), so DI after EI leaves IME clear. */
+static void di(gb_cpu *cpu, uint8_t opcode)
+{
+    (void)opcode;
+    cpu->ime = 0;
+}
+
+/* EI (FB): IME is set once the next instruction has started, so that
+ * instruction cannot be interrupted (Pan Docs, "Interrupts", EI). The
+ * delay is ime_toggle, applied by gb_cpu_run() after its interrupt check.
+ * With IME already set, or a toggle already owed, nothing changes, so
+ * EI; EI does not restart the delay (SameBoy ei, sm83_cpu.c:1352-1358). */
+static void ei(gb_cpu *cpu, uint8_t opcode)
+{
+    (void)opcode;
+    if (!cpu->ime && !cpu->ime_toggle)
+        cpu->ime_toggle = 1;
+}
+
+/* HALT (76): its fetch, 1 M-cycle; SameBoy's untimed read of [PC] on
+ * entry is not emitted (phase-2.md, D6). With no request pending the CPU
+ * halts. With one pending it does not: with IME set, PC goes back to the
+ * HALT, so the interrupt dispatched next returns to it; with IME clear,
+ * the HALT bug: the next opcode fetch does not increment PC (Pan Docs,
+ * "halt"; SameBoy halt, sm83_cpu.c:1032-1055). */
+static void halt(gb_cpu *cpu, uint8_t opcode)
+{
+    (void)opcode;
+    if (!pending_interrupts(cpu))
+        cpu->halted = 1;
+    else if (cpu->ime)
+        cpu->pc = (uint16_t)(cpu->pc - 1u);
+    else
+        cpu->halt_bug = 1;
+}
+
+/* STOP (10), minimal (phase-2.md, D7): SameBoy's DMG branch with no button
+ * pressed and no speed switch. With no request pending, the second byte is
+ * read like an operand (2 bytes, 2 M-cycles); with one pending it is not
+ * (1 byte). Either way the CPU enters STOP mode (Pan Docs, "Reducing Power
+ * Consumption"; SameBoy stop, sm83_cpu.c:385-453). The DIV reset and the
+ * joypad wake-up come with the timer and the joypad. */
+static void stop(gb_cpu *cpu, uint8_t opcode)
+{
+    (void)opcode;
+    if (!pending_interrupts(cpu))
+        (void)read_pc(cpu);
+    cpu->stopped = 1;
+}
+
+/* The illegal opcodes D3 DB DD E3 E4 EB EC ED F4 FC FD hang the CPU (Pan
+ * Docs, "CPU Instruction Set"): after the fetch it is locked and no
+ * interrupt wakes it (phase-2.md, D8; SameBoy ill clears IE instead,
+ * sm83_cpu.c:346-351). */
+static void illegal(gb_cpu *cpu, uint8_t opcode)
+{
+    (void)opcode;
+    cpu->locked = 1;
+}
+
+/* Interrupt dispatch, 5 M-cycles in SameBoy's order (phase-2.md, D5;
+ * SameBoy GB_cpu_run, sm83_cpu.c:1653-1700; Pan Docs, "Interrupts",
+ * interrupt handling): the fetch of [PC] is aborted, the IDU puts PC + 1
+ * on the bus while PC is decremented back, then SP for the push, PCH is
+ * written at SP - 1 and PCL at SP - 2. The vector is chosen only then,
+ * from IE read after the PCH push and IF read after the PCL push, so a PCH
+ * push onto IE ($FFFF) can redirect or cancel the dispatch (Mooneye
+ * ie_push): with nothing left, PC = $0000. The lowest bit wins, its IF
+ * bit is cleared here and PC = $40 + 8 * bit; IME is cleared. */
+static void dispatch(gb_cpu *cpu)
+{
+    unsigned queue;
+    unsigned bit = 0;
+
+    (void)read_pc(cpu);
+    gb_cpu_cycle_idu(cpu, cpu->pc);
+    cpu->pc = (uint16_t)(cpu->pc - 1u);
+    gb_cpu_cycle_idu(cpu, cpu->sp);
+    cpu->sp = (uint16_t)(cpu->sp - 1u);
+    gb_cpu_cycle_write(cpu, cpu->sp, (uint8_t)(cpu->pc >> 8));
+    queue = gb_cpu_interrupt_enable(cpu);
+    cpu->sp = (uint16_t)(cpu->sp - 1u);
+    gb_cpu_cycle_write(cpu, cpu->sp, (uint8_t)(cpu->pc & 0xFFu));
+    queue &= gb_cpu_interrupt_flags(cpu) & 0x1Fu;
+
+    if (queue) {
+        while (!((queue >> bit) & 1u))
+            bit++;
+        gb_cpu_clear_interrupt_flag(cpu, (uint8_t)bit);
+        cpu->pc = (uint16_t)(0x40u + 8u * bit);
+    } else {
+        cpu->pc = 0;
+    }
+    cpu->ime = 0;
+}
+
 /* --- Decoding ------------------------------------------------------------ */
 
-#define U unimplemented
+#define I illegal
 
 static opcode_handler *const opcodes[256] = {
     /* 0x00 */
     nop,      ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
     ld_nn_sp, add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
     /* 0x10 */
-    U,        ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
+    stop,     ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
     jr_e,     add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
     /* 0x20 */
     jr_e,     ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, daa,
@@ -733,31 +835,79 @@ static opcode_handler *const opcodes[256] = {
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
     /* 0x70: 0x76 is HALT */
-    ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, U,      ld_r_r,
+    ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, halt,   ld_r_r,
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
     /* 0x80-0xBF: ALU A,r */
 #define A8 alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r
     A8, A8, A8, A8, A8, A8, A8, A8,
 #undef A8
-    /* 0xC0 */
+    /* 0xC0; I marks the illegal opcodes */
     ret_cc,   pop_rr,   jp_nn,   jp_nn, call_nn, push_rr, alu_a_n, rst,
     ret_cc,   ret,      jp_nn,   cb_prefix, call_nn, call_nn, alu_a_n, rst,
     /* 0xD0 */
-    ret_cc,   pop_rr,   jp_nn,   U,     call_nn, push_rr, alu_a_n, rst,
-    ret_cc,   ret,      jp_nn,   U,     call_nn, U,       alu_a_n, rst,
+    ret_cc,   pop_rr,   jp_nn,   I,     call_nn, push_rr, alu_a_n, rst,
+    ret_cc,   ret,      jp_nn,   I,     call_nn, I,       alu_a_n, rst,
     /* 0xE0 */
-    ldh_n,    pop_rr,   ldh_c,   U,     U,       push_rr, alu_a_n, rst,
-    add_sp_e, jp_hl,    ld_nn_a, U,     U,       U,       alu_a_n, rst,
+    ldh_n,    pop_rr,   ldh_c,   I,     I,       push_rr, alu_a_n, rst,
+    add_sp_e, jp_hl,    ld_nn_a, I,     I,       I,       alu_a_n, rst,
     /* 0xF0 */
-    ldh_n,    pop_rr,   ldh_c,   U,     U,       push_rr, alu_a_n, rst,
-    ld_hl_sp_e, ld_sp_hl, ld_nn_a, U,   U,       U,       alu_a_n, rst,
+    ldh_n,    pop_rr,   ldh_c,   di,    I,       push_rr, alu_a_n, rst,
+    ld_hl_sp_e, ld_sp_hl, ld_nn_a, ei,  I,       I,       alu_a_n, rst,
 };
 
-#undef U
+#undef I
 
+/*
+ * One step, in the order of SameBoy's GB_cpu_run() (sm83_cpu.c:1606-1719):
+ *
+ *   - Stopped: one M-cycle with no access; nothing wakes the CPU in phase 2
+ *     (phase-2.md, D7).
+ *   - The pending requests are sampled; a halted or locked CPU then spends
+ *     its M-cycle with no access. (On DMG SameBoy samples IF in the middle
+ *     of a halted M-cycle; that latency needs a real bus, phase 3.)
+ *   - IME as it was before this step decides on dispatch; an EI owed from
+ *     the previous instruction sets IME only after that (the EI delay).
+ *   - Locked: nothing else. Halted with IME clear: a request wakes it, with
+ *     no dispatch and no fetch in this step. IME set and a request: the
+ *     interrupt is dispatched, waking a halted CPU first.
+ *   - Otherwise, unless halted, one instruction: the opcode fetch, undoing
+ *     its PC increment if HALT left the HALT bug (sm83_cpu.c:1711-1714),
+ *     then its handler.
+ */
 void gb_cpu_run(gb_cpu *cpu)
 {
-    uint8_t opcode = read_pc(cpu);
+    unsigned pending;
+    unsigned effective_ime;
+    uint8_t opcode;
 
-    opcodes[opcode](cpu, opcode);
+    if (cpu->stopped) {
+        gb_cpu_cycle_no_access(cpu);
+        return;
+    }
+    pending = pending_interrupts(cpu);
+    if (cpu->halted || cpu->locked)
+        gb_cpu_cycle_no_access(cpu);
+
+    effective_ime = cpu->ime;
+    if (cpu->ime_toggle) {
+        cpu->ime = 1;
+        cpu->ime_toggle = 0;
+    }
+
+    if (cpu->locked)
+        return;
+    if (pending && effective_ime) {
+        cpu->halted = 0;
+        dispatch(cpu);
+    } else if (cpu->halted) {
+        if (pending)
+            cpu->halted = 0;
+    } else {
+        opcode = read_pc(cpu);
+        if (cpu->halt_bug) {
+            cpu->pc = (uint16_t)(cpu->pc - 1u);
+            cpu->halt_bug = 0;
+        }
+        opcodes[opcode](cpu, opcode);
+    }
 }

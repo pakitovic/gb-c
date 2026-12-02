@@ -82,10 +82,13 @@ typedef struct gb_cpu {
 
 /* --- Implemented by the CPU ---------------------------------------------- */
 
-/* Runs one instruction, opcode fetch included, through the cycle functions
- * below; while halted, stopped or locked, runs one M-cycle with no access
- * instead, since such a CPU never finishes an instruction. Each call is one
- * step of SameBoy's GB_cpu_run(), which behaves the same way. */
+/* Runs one step through the cycle functions below, as one call of
+ * SameBoy's GB_cpu_run() does: one instruction, opcode fetch included; or
+ * one interrupt dispatch (5 M-cycles) when an enabled request is pending
+ * and IME is set; or, while halted, stopped or locked, one M-cycle with no
+ * access, since such a CPU finishes no instruction. A halted CPU that an
+ * enabled request wakes with IME set dispatches it in the same call, after
+ * that M-cycle (phase-2.md, D5-D8). */
 void gb_cpu_run(gb_cpu *cpu);
 
 /* --- Implemented by the CPU's owner (bus or fake memory) ----------------- */
