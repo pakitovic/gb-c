@@ -123,3 +123,7 @@ set(GB_ASSET_CACHE_DIR "${gb_default_asset_dir}" CACHE PATH
 
 # --- SingleStepTests SM83 runner (phase 1, D6) ----------------------------
 add_subdirectory(sst)
+
+# --- ROM tests: gb-romtest and its self-tests (phase 1, D1-D4) --------------
+include(GbRomTest)
+add_subdirectory(romtest)

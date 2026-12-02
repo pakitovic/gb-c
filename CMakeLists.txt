@@ -36,6 +36,9 @@ else()
 endif()
 add_library(gb::core ALIAS gb_core)
 
+# --- Development tools (outside the core) ---------------------------------
+add_subdirectory(tools)
+
 # --- Tests ----------------------------------------------------------------
 include(CTest)
 if(BUILD_TESTING)

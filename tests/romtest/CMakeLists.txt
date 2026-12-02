@@ -1,0 +1,138 @@
+# Self-tests of gb-romtest (docs/ROADMAP.md, phase 1 gate, first
+# criterion): every detector reports pass and fail on synthetic inputs, and
+# with the empty core every detector reports fail or timeout, and a missing
+# local asset reports skipped.
+
+set(gb_romtest_data "${CMAKE_CURRENT_SOURCE_DIR}/data")
+
+# --- Unit tests: detectors, PNG decoder, SHA-256 ------------------------------
+
+gb_add_test(test_romtest_detect test_detect.c)
+target_link_libraries(test_romtest_detect PRIVATE romtest)
+
+gb_add_test(test_romtest_png test_png.c)
+target_link_libraries(test_romtest_png PRIVATE romtest)
+target_compile_definitions(test_romtest_png PRIVATE
+  GB_ROMTEST_DATA_DIR="${gb_romtest_data}")
+
+gb_add_test(test_romtest_sha256 test_sha256.c)
+target_link_libraries(test_romtest_sha256 PRIVATE romtest)
+
+# --- gb-romtest on the empty core ----------------------------------------------
+
+# The ROM: 32 KiB of NOPs, written by a test so that cross builds produce
+# it through their emulator like any other test program.
+add_executable(make_nop_rom make_nop_rom.c)
+target_link_libraries(make_nop_rom PRIVATE gb_compile_options)
+if(MSVC)
+  target_compile_definitions(make_nop_rom PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+set(gb_nop_rom "${CMAKE_CURRENT_BINARY_DIR}/nop.gb")
+add_test(NAME romtest_make_nop_rom COMMAND make_nop_rom "${gb_nop_rom}")
+set_tests_properties(romtest_make_nop_rom PROPERTIES
+  FIXTURES_SETUP romtest_nop_rom)
+
+# SHA-256 of 32,768 zero bytes: gb-romtest verifies the ROM it loads.
+set(gb_nop_rom_sha256
+  c35020473aed1b4642cd726cad727b63fff2824ad68cedd7ffb73c7cbd890479)
+
+set(gb_greens E0F8D0 88C070 346856 081820)
+set(gb_framebuffer
+  REFERENCE "${gb_romtest_data}/reference-greens.png" PALETTE ${gb_greens})
+set(gb_blargg_memory
+  MEMORY ADDRESS 0xA000 PASS 0x00 RUNNING 0x80 SIGNATURE 0xA001 0xDE 0xB0 0x61)
+
+set(gb_romtest_self_tests romtest_make_nop_rom)
+
+# Each detector with its own stop condition: the signal never comes, so
+# the budget runs out.
+foreach(case
+    "serial;serial;"
+    "mooneye-registers;ld-b-b;"
+    "memory-byte;memory-result;gb_blargg_memory"
+    "framebuffer;ld-b-b;gb_framebuffer")
+  list(GET case 0 detector)
+  list(GET case 1 stop)
+  list(GET case 2 extra)
+  set(test romtest_empty_core_${detector}_timeout)
+  gb_rom_test(${test} ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
+    DETECTOR ${detector} STOP ${stop} BUDGET_FRAMES 60 ${${extra}}
+    EXPECT timeout)
+  list(APPEND gb_romtest_self_tests ${test})
+endforeach()
+
+# Each detector judged at a fixed frame, as demos are: the empty core
+# produced nothing to pass.
+foreach(case
+    "serial;"
+    "mooneye-registers;"
+    "memory-byte;gb_blargg_memory"
+    "framebuffer;gb_framebuffer")
+  list(GET case 0 detector)
+  list(GET case 1 extra)
+  set(test romtest_empty_core_${detector}_fail)
+  gb_rom_test(${test} ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
+    DETECTOR ${detector} STOP frame BUDGET_FRAMES 60 ${${extra}}
+    EXPECT fail)
+  list(APPEND gb_romtest_self_tests ${test})
+endforeach()
+
+# A blank reference, all shade 0: a core that drew nothing must not pass
+# it because the buffer happened to start zeroed.
+gb_rom_test(romtest_empty_core_fails_blank_reference
+  ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 60
+  REFERENCE "${gb_romtest_data}/reference-blank.png" PALETTE ${gb_greens}
+  EXPECT fail)
+list(APPEND gb_romtest_self_tests romtest_empty_core_fails_blank_reference)
+
+# A local ROM that is not there, and a reference that is not there.
+gb_rom_test(romtest_missing_local_rom_is_skipped
+  ROM gb-c-missing-local-rom.gb LOCAL SHA256 ${gb_nop_rom_sha256}
+  DETECTOR serial STOP serial BUDGET_FRAMES 1 EXPECT skipped)
+gb_rom_test(romtest_missing_reference_is_skipped
+  ROM "${gb_nop_rom}" DETECTOR framebuffer STOP frame BUDGET_FRAMES 1
+  REFERENCE gb-c-missing-reference.png PALETTE ${gb_greens}
+  EXPECT skipped)
+list(APPEND gb_romtest_self_tests
+  romtest_missing_local_rom_is_skipped romtest_missing_reference_is_skipped)
+
+# --expect must itself fail on any other verdict, or the tests above could
+# never turn red.
+gb_rom_test(romtest_expect_rejects_another_verdict
+  ROM "${gb_nop_rom}" DETECTOR serial STOP serial BUDGET_FRAMES 1
+  EXPECT pass)
+set_tests_properties(romtest_expect_rejects_another_verdict PROPERTIES
+  PASS_REGULAR_EXPRESSION "expected pass")
+list(APPEND gb_romtest_self_tests romtest_expect_rejects_another_verdict)
+
+# A ROM with another SHA-256 is never run.
+gb_rom_test(romtest_rejects_wrong_sha256
+  ROM "${gb_nop_rom}"
+  SHA256 0000000000000000000000000000000000000000000000000000000000000000
+  DETECTOR serial STOP serial BUDGET_FRAMES 1)
+set_tests_properties(romtest_rejects_wrong_sha256 PROPERTIES
+  PASS_REGULAR_EXPRESSION "refusing to use it")
+list(APPEND gb_romtest_self_tests romtest_rejects_wrong_sha256)
+
+# A palette that does not describe the reference is a configuration error,
+# never a fail.
+gb_rom_test(romtest_rejects_palette_far_from_reference
+  ROM "${gb_nop_rom}" DETECTOR framebuffer STOP frame BUDGET_FRAMES 1
+  REFERENCE "${gb_romtest_data}/reference-greens.png"
+  PALETTE 000000 101010 202020 303030)
+set_tests_properties(romtest_rejects_palette_far_from_reference PROPERTIES
+  PASS_REGULAR_EXPRESSION "further than 50 grey levels")
+list(APPEND gb_romtest_self_tests romtest_rejects_palette_far_from_reference)
+
+foreach(test IN LISTS gb_romtest_self_tests)
+  if(NOT test STREQUAL "romtest_make_nop_rom")
+    set_tests_properties(${test} PROPERTIES FIXTURES_REQUIRED romtest_nop_rom)
+  endif()
+endforeach()
+set_tests_properties(
+  ${gb_romtest_self_tests}
+  test_romtest_detect
+  test_romtest_png
+  test_romtest_sha256
+  PROPERTIES LABELS "phase1;romtest")
