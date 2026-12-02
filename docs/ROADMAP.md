@@ -58,17 +58,17 @@ Every phase follows the cycle in `AGENTS.md`: research dossier → development �
 **Scope:** tools to measure the emulator before it exists, in three layers: unit tests, system tests against SameBoy and ROM tests. Design decisions D1–D7 are in `docs/research/phase-1.md`.
 
 **Deliverables**
-- `gbc-run`: minimal C binary that runs one ROM with a given model, budget, stop condition and detector, and prints the verdict (`pass`, `fail`, `timeout`, `hang`, `skipped`).
+- `gb-romtest`: minimal C binary that runs one ROM with a given model, budget, stop condition and detector, and prints the verdict (`pass`, `fail`, `timeout`, `hang`, `skipped`).
 - Four detectors: `serial`, `mooneye-registers`, `framebuffer` (exact, compared once at the stop point) and `memory-byte` (result byte with optional signature, covering Blargg's `$A000` protocol).
-- CTest orchestration: test lists as CMake files per suite (`gbc_rom_test`, `gbc_rom_source`), labels per phase; CMake downloads test ROMs, SingleStepTests and the official boot ROMs from pinned sources with SHA-256 (seeded from gb-cycle's source data; nothing committed); local-asset support for commercial ROMs and demos.
+- CTest orchestration: test lists as CMake files per suite (`gb_rom_test`, `gb_rom_source`), labels per phase; CMake downloads test ROMs, SingleStepTests and the official boot ROMs from pinned sources with SHA-256 (seeded from gb-cycle's source data; nothing committed); local-asset support for commercial ROMs and demos.
 - SingleStepTests SM83 runner (C, embedded non-allocating JSON parser) and the contract between the CPU and a fake memory that logs every bus access.
 - `tools/sameboy-compare`: links SameBoy (pinned commit) and gb-c in one process, compares them instruction by instruction and stops at the first divergence showing the previous 20 instructions (gameboy-doctor format with `CY`); also dumps SameBoy's post-boot state at `0x0100`.
 - Held-out list per phase (exact SameSuite folders for phase 3).
 
 **Gate**
-- [ ] `gbc-run` correctly reports `fail`/`timeout` for an empty core on every detector, `skipped` when a local asset is missing, and every detector is unit-tested with synthetic inputs that must yield `pass` and inputs that must yield `fail` (serial text, Fibonacci registers, a framebuffer equal to and one pixel off its reference, a `memory-byte` result with and without its signature).
+- [ ] `gb-romtest` correctly reports `fail`/`timeout` for an empty core on every detector, `skipped` when a local asset is missing, and every detector is unit-tested with synthetic inputs that must yield `pass` and inputs that must yield `fail` (serial text, Fibonacci registers, a framebuffer equal to and one pixel off its reference, a `memory-byte` result with and without its signature).
 - [ ] The build downloads every listed source and rejects a file with a wrong SHA-256.
-- [ ] The SingleStepTests runner reports `fail` for every case with an empty CPU, and `pass` and `fail` on hand-written synthetic cases.
+- [x] The SingleStepTests runner reports `fail` for every case with an empty CPU, and `pass` and `fail` on hand-written synthetic cases.
 - [ ] `tools/sameboy-compare` reports the first divergence when compared against a deliberately altered state.
 - [ ] SameBoy post-boot state at `0x0100` captured and committed for DMG, for a zero and a non-zero header checksum.
 - [ ] Held-out list documented in `docs/research/phase-1.md`.

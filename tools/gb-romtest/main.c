@@ -1,0 +1,604 @@
+/*
+ * gb-romtest: runs one test ROM on the core it is linked with and prints
+ * the verdict (docs/research/phase-1.md, D1-D4).
+ *
+ *   gb-romtest --rom FILE [--rom-sha256 HEX] [--boot-rom FILE]
+ *              [--model dmg-b] --budget-frames N
+ *              --detector serial|mooneye-registers|memory-byte|framebuffer
+ *              --stop serial|ld-b-b|memory-result|frame
+ *              [--memory-address ADDR --memory-pass V [--memory-running V]
+ *               [--memory-fail V,V...] [--memory-signature ADDR=V,V...]]
+ *              [--reference PNG --palette RRGGBB,RRGGBB,RRGGBB,RRGGBB]
+ *              [--expect pass|fail|timeout|hang|skipped]
+ *
+ * Stop conditions (D2), checked together with the budget, which always
+ * applies and is counted in emulated frames, never in wall-clock time:
+ *   serial         the serial output has received "Passed" or "Failed"
+ *   ld-b-b         the CPU fetched LD B,B ($40)
+ *   memory-result  the memory-byte signature is present and the result
+ *                  byte announces completion; checked after every frame
+ *   frame          the budget itself is the stop point: demos and
+ *                  commercial ROMs are judged at a fixed, documented frame
+ * Fetching an illegal opcode always stops the run with the verdict hang.
+ *
+ * The detector judges once, at the stop point. A run that ends its budget
+ * without its stop condition is a timeout, whatever the detector would
+ * say (D2: the framebuffer is never polled until it matches).
+ *
+ * Exit status, read by CTest:
+ *   0   pass (with --expect: the verdict is the expected one)
+ *   1   fail (with --expect: any other verdict)
+ *   2   usage or configuration error: never a verdict
+ *   3   timeout
+ *   4   hang
+ *   77  skipped: the ROM, boot ROM or reference is missing
+ *       (SKIP_RETURN_CODE; with --expect skipped, 0)
+ *
+ * --expect exists for phase 1, where gb-romtest is linked with an empty
+ * core: it proves that each detector reports fail or timeout instead of
+ * passing what it cannot have checked.
+ */
+#include "detect.h"
+#include "png.h"
+#include "sha256.h"
+
+#include "gb/gb.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define EXIT_FAIL    1
+#define EXIT_ERROR   2
+#define EXIT_TIMEOUT 3
+#define EXIT_HANG    4
+#define EXIT_SKIPPED 77
+
+/* Largest file read: the largest cartridge ROM (MBC5, 8 MiB). */
+#define MAX_FILE_SIZE (8ul * 1024ul * 1024ul)
+
+enum detector { DET_NONE, DET_SERIAL, DET_MOONEYE, DET_MEMORY, DET_FRAMEBUFFER };
+enum stop { STOP_NONE, STOP_SERIAL, STOP_LD_B_B, STOP_MEMORY, STOP_FRAME };
+
+typedef struct options {
+    const char *rom;
+    const char *rom_sha256;
+    const char *boot_rom;
+    const char *reference;
+    unsigned long budget_frames;
+    enum detector detector;
+    enum stop stop;
+    int has_memory_address, has_memory_pass, has_palette, has_expect;
+    rt_memory_spec memory;
+    uint32_t palette[4];
+    rt_verdict expect;
+} options;
+
+/* State the callbacks reach through their user pointer. gb-romtest is a
+ * tool, not the core: one run per process, so it may live in a static. */
+typedef struct run {
+    gb_core_t *gb;
+    enum stop stop;
+    int stopped;
+    int hang;
+    uint16_t hang_pc;
+    uint8_t hang_opcode;
+    rt_serial serial;
+} run;
+
+static gb_pixel framebuffer[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
+static uint8_t reference[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
+static run state;
+
+/* --- Arguments ------------------------------------------------------------ */
+
+static void usage_message(void)
+{
+    fprintf(stderr,
+            "usage: gb-romtest --rom FILE [--rom-sha256 HEX] "
+            "[--boot-rom FILE] [--model dmg-b]\n"
+            "         --budget-frames N --detector NAME --stop NAME\n"
+            "         [--memory-address ADDR --memory-pass V "
+            "[--memory-running V] [--memory-fail V,...]\n"
+            "          [--memory-signature ADDR=V,...]]\n"
+            "         [--reference PNG --palette RRGGBB,RRGGBB,RRGGBB,RRGGBB]\n"
+            "         [--expect VERDICT]\n");
+}
+
+static int error(const char *what, const char *arg)
+{
+    fprintf(stderr, "gb-romtest: %s%s%s\n", what, arg ? ": " : "",
+            arg ? arg : "");
+    return EXIT_ERROR;
+}
+
+/* Parses a number in C syntax (decimal, or 0x hexadecimal) up to max. */
+static int parse_number(const char *text, unsigned long max,
+                        unsigned long *out, const char **end)
+{
+    char *endp;
+    unsigned long v;
+
+    if (*text < '0' || *text > '9')
+        return 0;
+    v = strtoul(text, &endp, 0);
+    if (endp == text || v > max)
+        return 0;
+    if (end != NULL)
+        *end = endp;
+    else if (*endp != '\0')
+        return 0;
+    *out = v;
+    return 1;
+}
+
+/* Parses "V,V,..." into at most max bytes. */
+static int parse_bytes(const char *text, uint8_t *out, size_t max,
+                       size_t *count)
+{
+    size_t n = 0;
+
+    for (;;) {
+        unsigned long v;
+        const char *end;
+        if (n == max || !parse_number(text, 0xFFu, &v, &end))
+            return 0;
+        out[n++] = (uint8_t)v;
+        if (*end == '\0')
+            break;
+        if (*end != ',')
+            return 0;
+        text = end + 1;
+    }
+    *count = n;
+    return 1;
+}
+
+static int parse_palette(const char *text, uint32_t palette[4])
+{
+    unsigned i;
+
+    for (i = 0; i < 4u; i++) {
+        char *end;
+        unsigned j;
+        for (j = 0; j < 6u; j++) {
+            char c = text[j];
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
+                  || (c >= 'A' && c <= 'F')))
+                return 0;
+        }
+        palette[i] = (uint32_t)strtoul(text, &end, 16);
+        if (end != text + 6)
+            return 0;
+        if (i < 3u && *end != ',')
+            return 0;
+        if (i == 3u && *end != '\0')
+            return 0;
+        text = end + 1;
+    }
+    return 1;
+}
+
+static int parse_args(int argc, char **argv, options *o)
+{
+    int i;
+
+    memset(o, 0, sizeof *o);
+    for (i = 1; i < argc; i++) {
+        const char *opt = argv[i];
+        const char *val;
+        unsigned long v;
+
+        if (i + 1 >= argc || strncmp(opt, "--", 2) != 0)
+            return error("unexpected argument", opt);
+        val = argv[++i];
+
+        if (strcmp(opt, "--rom") == 0) {
+            o->rom = val;
+        } else if (strcmp(opt, "--rom-sha256") == 0) {
+            o->rom_sha256 = val;
+        } else if (strcmp(opt, "--boot-rom") == 0) {
+            o->boot_rom = val;
+        } else if (strcmp(opt, "--model") == 0) {
+            if (strcmp(val, "dmg-b") != 0)
+                return error("unknown model", val);
+        } else if (strcmp(opt, "--budget-frames") == 0) {
+            if (!parse_number(val, 0xFFFFFFFFul, &v, NULL) || v == 0)
+                return error("--budget-frames needs a number above 0", val);
+            o->budget_frames = v;
+        } else if (strcmp(opt, "--detector") == 0) {
+            if (strcmp(val, "serial") == 0)
+                o->detector = DET_SERIAL;
+            else if (strcmp(val, "mooneye-registers") == 0)
+                o->detector = DET_MOONEYE;
+            else if (strcmp(val, "memory-byte") == 0)
+                o->detector = DET_MEMORY;
+            else if (strcmp(val, "framebuffer") == 0)
+                o->detector = DET_FRAMEBUFFER;
+            else
+                return error("unknown detector", val);
+        } else if (strcmp(opt, "--stop") == 0) {
+            if (strcmp(val, "serial") == 0)
+                o->stop = STOP_SERIAL;
+            else if (strcmp(val, "ld-b-b") == 0)
+                o->stop = STOP_LD_B_B;
+            else if (strcmp(val, "memory-result") == 0)
+                o->stop = STOP_MEMORY;
+            else if (strcmp(val, "frame") == 0)
+                o->stop = STOP_FRAME;
+            else
+                return error("unknown stop condition", val);
+        } else if (strcmp(opt, "--memory-address") == 0) {
+            if (!parse_number(val, 0xFFFFu, &v, NULL))
+                return error("bad --memory-address", val);
+            o->memory.address = (uint16_t)v;
+            o->has_memory_address = 1;
+        } else if (strcmp(opt, "--memory-pass") == 0) {
+            if (!parse_number(val, 0xFFu, &v, NULL))
+                return error("bad --memory-pass", val);
+            o->memory.pass = (uint8_t)v;
+            o->has_memory_pass = 1;
+        } else if (strcmp(opt, "--memory-running") == 0) {
+            if (!parse_number(val, 0xFFu, &v, NULL))
+                return error("bad --memory-running", val);
+            o->memory.running = (uint8_t)v;
+            o->memory.has_running = 1;
+        } else if (strcmp(opt, "--memory-fail") == 0) {
+            if (!parse_bytes(val, o->memory.fail, RT_MEMORY_MAX_FAIL,
+                             &o->memory.fail_count))
+                return error("bad --memory-fail", val);
+        } else if (strcmp(opt, "--memory-signature") == 0) {
+            const char *end;
+            if (!parse_number(val, 0xFFFFu, &v, &end) || *end != '='
+                || !parse_bytes(end + 1, o->memory.signature,
+                                RT_MEMORY_MAX_SIGNATURE,
+                                &o->memory.signature_len))
+                return error("bad --memory-signature", val);
+            o->memory.signature_address = (uint16_t)v;
+        } else if (strcmp(opt, "--reference") == 0) {
+            o->reference = val;
+        } else if (strcmp(opt, "--palette") == 0) {
+            if (!parse_palette(val, o->palette))
+                return error("bad --palette", val);
+            o->has_palette = 1;
+        } else if (strcmp(opt, "--expect") == 0) {
+            if (!rt_verdict_parse(val, &o->expect))
+                return error("unknown verdict", val);
+            o->has_expect = 1;
+        } else {
+            return error("unknown option", opt);
+        }
+    }
+
+    /* Every test declares its detector, stop condition and budget: the
+     * tool never guesses (D1, D2). */
+    if (o->rom == NULL || o->detector == DET_NONE || o->stop == STOP_NONE
+        || o->budget_frames == 0) {
+        usage_message();
+        return EXIT_ERROR;
+    }
+    if ((o->detector == DET_MEMORY || o->stop == STOP_MEMORY)
+        && !(o->has_memory_address && o->has_memory_pass))
+        return error("memory-byte needs --memory-address and --memory-pass",
+                     NULL);
+    if (o->detector == DET_FRAMEBUFFER
+        && (o->reference == NULL || !o->has_palette))
+        return error("framebuffer needs --reference and --palette", NULL);
+    return 0;
+}
+
+/* --- Files ----------------------------------------------------------------- */
+
+/* Reads a whole file. Returns 1 on success, 0 if it cannot be opened (the
+ * caller reports skipped), -1 on a read error or an oversized file. */
+static int read_file(const char *path, uint8_t **data, size_t *len)
+{
+    FILE *f = fopen(path, "rb");
+    uint8_t *buf = NULL;
+    size_t size = 0, cap = 0;
+
+    if (f == NULL)
+        return 0;
+    for (;;) {
+        size_t n;
+        if (size == cap) {
+            uint8_t *grown;
+            cap = cap == 0 ? 65536u : cap * 2u;
+            if (cap > MAX_FILE_SIZE + 1u)
+                cap = MAX_FILE_SIZE + 1u;
+            if (size == cap)
+                break; /* larger than MAX_FILE_SIZE */
+            grown = realloc(buf, cap);
+            if (grown == NULL)
+                break;
+            buf = grown;
+        }
+        n = fread(buf + size, 1, cap - size, f);
+        size += n;
+        if (n == 0)
+            break;
+    }
+    if (ferror(f) || size > MAX_FILE_SIZE || !feof(f)) {
+        fclose(f);
+        free(buf);
+        fprintf(stderr, "gb-romtest: %s: unreadable or larger than %lu "
+                        "bytes\n", path, MAX_FILE_SIZE);
+        return -1;
+    }
+    fclose(f);
+    *data = buf;
+    *len = size;
+    return 1;
+}
+
+static int hex_equal(const char *a, const char *b)
+{
+    size_t i;
+
+    for (i = 0; a[i] != '\0' && b[i] != '\0'; i++) {
+        char x = a[i], y = b[i];
+        if (x >= 'A' && x <= 'F')
+            x = (char)(x - 'A' + 'a');
+        if (y >= 'A' && y <= 'F')
+            y = (char)(y - 'A' + 'a');
+        if (x != y)
+            return 0;
+    }
+    return a[i] == '\0' && b[i] == '\0';
+}
+
+/* --- Callbacks ---------------------------------------------------------------- */
+
+static void stop_now(run *r)
+{
+    r->stopped = 1;
+    gb_request_stop(r->gb);
+}
+
+static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
+{
+    run *r = user;
+
+    if (r->stopped)
+        return;
+    if (rt_is_illegal_opcode(opcode)) {
+        r->hang = 1;
+        r->hang_pc = pc;
+        r->hang_opcode = opcode;
+        stop_now(r);
+    } else if (opcode == RT_OPCODE_LD_B_B && r->stop == STOP_LD_B_B) {
+        stop_now(r);
+    }
+}
+
+static uint8_t on_serial_byte(void *user, uint8_t sent)
+{
+    run *r = user;
+
+    rt_serial_push(&r->serial, sent);
+    if (!r->stopped && r->stop == STOP_SERIAL && r->serial.finished)
+        stop_now(r);
+    return 0xFFu; /* nothing connected */
+}
+
+static uint8_t peek(const void *gb, uint16_t addr)
+{
+    return gb_peek(gb, addr);
+}
+
+/* --- Main -------------------------------------------------------------------- */
+
+static int finish(const options *o, rt_verdict v)
+{
+    printf("verdict: %s\n", rt_verdict_name(v));
+    if (o->has_expect) {
+        if (v == o->expect)
+            return EXIT_SUCCESS;
+        if (v == RT_SKIPPED)
+            return EXIT_SKIPPED;
+        printf("expected %s\n", rt_verdict_name(o->expect));
+        return EXIT_FAIL;
+    }
+    switch (v) {
+    case RT_PASS: return EXIT_SUCCESS;
+    case RT_FAIL: return EXIT_FAIL;
+    case RT_TIMEOUT: return EXIT_TIMEOUT;
+    case RT_HANG: return EXIT_HANG;
+    default: return EXIT_SKIPPED;
+    }
+}
+
+/* Reads an asset: 1 loaded, 0 missing (already reported), -1 error. */
+static int load_asset(const char *what, const char *path, uint8_t **data,
+                      size_t *len)
+{
+    int ok = read_file(path, data, len);
+
+    if (ok == 0)
+        printf("skipped: %s %s is missing\n", what, path);
+    return ok;
+}
+
+static void print_details(const options *o, const run *r)
+{
+    if (r->serial.len > 0 || o->detector == DET_SERIAL) {
+        printf("serial output (%lu bytes%s):\n%s\n",
+               (unsigned long)r->serial.len,
+               r->serial.dropped ? ", truncated" : "", r->serial.text);
+    }
+    if (o->detector == DET_MOONEYE) {
+        gb_cpu_regs regs;
+        gb_get_cpu_regs(r->gb, &regs);
+        printf("registers: B=%u C=%u D=%u E=%u H=%u L=%u "
+               "(pass: 3 5 8 13 21 34)\n",
+               regs.b, regs.c, regs.d, regs.e, regs.h, regs.l);
+    }
+    if (o->detector == DET_MEMORY || o->stop == STOP_MEMORY) {
+        size_t i;
+        printf("memory: [$%04X] = $%02X (pass $%02X)",
+               o->memory.address, gb_peek(r->gb, o->memory.address),
+               o->memory.pass);
+        if (o->memory.signature_len > 0) {
+            printf(", signature at $%04X:", o->memory.signature_address);
+            for (i = 0; i < o->memory.signature_len; i++) {
+                uint16_t a = (uint16_t)((o->memory.signature_address + i)
+                                        & 0xFFFFu);
+                printf(" $%02X", gb_peek(r->gb, a));
+            }
+        }
+        printf("\n");
+    }
+}
+
+/* Loads the reference and maps it to shades. Returns 0 or an exit code. */
+static int load_reference(const options *o, const uint8_t *data, size_t len)
+{
+    png_image img;
+    char err[160];
+    int ok;
+
+    if (!png_decode(data, len, &img, err, sizeof err))
+        return error(o->reference, err);
+    ok = rt_reference_to_shades(img.rgba, img.width, img.height, o->palette,
+                                reference, err, sizeof err);
+    png_free(&img);
+    return ok ? 0 : error(o->reference, err);
+}
+
+static int run_error(const char *what, const char *arg)
+{
+    error(what, arg);
+    return -1;
+}
+
+/* Runs the ROM until its stop condition, a hang or the end of the budget,
+ * and judges it. Returns the verdict, or -1 after reporting an error. */
+static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
+                   const uint8_t *boot, size_t boot_len, void *core_memory)
+{
+    gb_callbacks callbacks;
+    uint64_t budget, elapsed = 0;
+    size_t i;
+
+    if (gb_init(core_memory, gb_core_size(), GB_MODEL_DMG_B, &state.gb)
+        != GB_OK)
+        return run_error("gb_init failed", NULL);
+    if (gb_load_rom(state.gb, rom, rom_len) != GB_OK)
+        return run_error("the core rejected the ROM", o->rom);
+    if (boot != NULL && gb_load_boot_rom(state.gb, boot, boot_len) != GB_OK)
+        return run_error("the core rejected the boot ROM", o->boot_rom);
+
+    /* A pixel the core never writes can never match a shade. */
+    for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
+        framebuffer[i] = RT_UNWRITTEN_PIXEL;
+    gb_set_framebuffer(state.gb, framebuffer);
+
+    state.stop = o->stop;
+    rt_serial_init(&state.serial);
+    memset(&callbacks, 0, sizeof callbacks);
+    callbacks.user = &state;
+    callbacks.instruction = on_instruction;
+    callbacks.serial_byte = on_serial_byte;
+    gb_set_callbacks(state.gb, &callbacks);
+    gb_reset(state.gb);
+
+    printf("rom: %s\n", o->rom);
+    budget = (uint64_t)o->budget_frames * GB_CLOCKS_PER_FRAME;
+    while (!state.stopped && elapsed < budget) {
+        uint32_t clocks = gb_run_frame(state.gb);
+        if (clocks == 0)
+            return run_error("the core ran no clocks", NULL);
+        elapsed += clocks;
+        if (o->stop == STOP_MEMORY
+            && rt_memory_finished(&o->memory, peek, state.gb))
+            state.stopped = 1;
+    }
+    if (o->stop == STOP_FRAME && !state.hang)
+        state.stopped = 1;
+    printf("ran %lu clocks (%lu frames)\n", (unsigned long)elapsed,
+           (unsigned long)(elapsed / GB_CLOCKS_PER_FRAME));
+    print_details(o, &state);
+
+    if (state.hang) {
+        printf("hang: illegal opcode $%02X at $%04X\n", state.hang_opcode,
+               state.hang_pc);
+        return RT_HANG;
+    }
+    if (!state.stopped)
+        return RT_TIMEOUT;
+    switch (o->detector) {
+    case DET_SERIAL:
+        return rt_serial_verdict(&state.serial);
+    case DET_MOONEYE: {
+        gb_cpu_regs regs;
+        gb_get_cpu_regs(state.gb, &regs);
+        return rt_mooneye_verdict(&regs);
+    }
+    case DET_MEMORY:
+        return rt_memory_verdict(&o->memory, peek, state.gb);
+    default: {
+        rt_framebuffer_diff diff;
+        rt_verdict v = rt_framebuffer_verdict(framebuffer, reference, &diff);
+        if (v != RT_PASS)
+            printf("framebuffer: %lu pixels differ, first at (%u,%u): %u, "
+                   "expected shade %u\n",
+                   diff.mismatches, diff.x, diff.y, diff.actual,
+                   diff.expected);
+        return v;
+    }
+    }
+}
+
+int main(int argc, char **argv)
+{
+    options o;
+    uint8_t *rom = NULL, *boot = NULL, *png_data = NULL;
+    size_t rom_len = 0, boot_len = 0, png_len = 0;
+    void *core_memory = NULL;
+    int status, verdict;
+
+    status = parse_args(argc, argv, &o);
+    if (status != 0)
+        return status;
+
+    /* Missing assets first: a missing file is skipped, never failed. */
+    status = load_asset("ROM", o.rom, &rom, &rom_len);
+    if (status == 1 && o.boot_rom != NULL)
+        status = load_asset("boot ROM", o.boot_rom, &boot, &boot_len);
+    if (status == 1 && o.reference != NULL)
+        status = load_asset("reference", o.reference, &png_data, &png_len);
+    if (status <= 0) {
+        status = status == 0 ? finish(&o, RT_SKIPPED) : EXIT_ERROR;
+        goto done;
+    }
+
+    status = EXIT_ERROR;
+    if (o.rom_sha256 != NULL) {
+        char hex[65];
+        sha256_hex(rom, rom_len, hex);
+        if (!hex_equal(hex, o.rom_sha256)) {
+            fprintf(stderr, "gb-romtest: %s has SHA-256 %s, expected %s: "
+                            "refusing to use it\n",
+                    o.rom, hex, o.rom_sha256);
+            goto done;
+        }
+    }
+    if (png_data != NULL && load_reference(&o, png_data, png_len) != 0)
+        goto done;
+
+    core_memory = malloc(gb_core_size());
+    if (core_memory == NULL) {
+        error("out of memory", NULL);
+        goto done;
+    }
+    verdict = run_rom(&o, rom, rom_len, boot, boot_len, core_memory);
+    if (verdict >= 0)
+        status = finish(&o, (rt_verdict)verdict);
+
+done:
+    free(core_memory);
+    free(png_data);
+    free(boot);
+    free(rom);
+    return status;
+}

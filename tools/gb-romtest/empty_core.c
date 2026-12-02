@@ -1,0 +1,127 @@
+/*
+ * The empty core: the phase 1 stand-in for gb-c behind include/gb/gb.h, as
+ * tests/sst/empty_cpu.c is for the CPU. It accepts a ROM, lets emulated
+ * time pass and emulates nothing: no instruction runs, no pixel is drawn,
+ * no serial byte is sent and every address reads $FF.
+ *
+ * gb-romtest is linked with it in phase 1 to show that every detector
+ * reports fail or timeout when the core does nothing, instead of passing
+ * what it cannot have checked (docs/ROADMAP.md, phase 1 gate). From phase
+ * 3 on, gb-romtest links the real core instead (tools/gb-romtest/
+ * CMakeLists.txt).
+ */
+#include "gb/gb.h"
+
+#include <string.h>
+
+struct gb_core {
+    gb_callbacks callbacks;
+    gb_pixel *framebuffer;
+    const uint8_t *rom;
+    size_t rom_size;
+    uint64_t clocks;
+};
+
+size_t gb_core_size(void)
+{
+    return sizeof(struct gb_core);
+}
+
+gb_status gb_init(void *memory, size_t memory_size, gb_model model,
+                  gb_core_t **out)
+{
+    gb_core_t *gb = memory;
+
+    if (memory == NULL || out == NULL || memory_size < sizeof *gb)
+        return GB_ERR_INVALID_ARGUMENT;
+    if (model != GB_MODEL_DMG_B)
+        return GB_ERR_UNSUPPORTED;
+    memset(gb, 0, sizeof *gb);
+    *out = gb;
+    return GB_OK;
+}
+
+void gb_reset(gb_core_t *gb)
+{
+    gb->clocks = 0;
+}
+
+gb_status gb_load_rom(gb_core_t *gb, const uint8_t *rom, size_t size)
+{
+    if (rom == NULL || size == 0)
+        return GB_ERR_INVALID_ARGUMENT;
+    gb->rom = rom;
+    gb->rom_size = size;
+    return GB_OK;
+}
+
+gb_status gb_load_boot_rom(gb_core_t *gb, const uint8_t *boot_rom,
+                           size_t size)
+{
+    (void)gb;
+    if (boot_rom != NULL && size != GB_DMG_BOOT_ROM_SIZE)
+        return GB_ERR_BAD_ROM;
+    return GB_OK;
+}
+
+void gb_set_callbacks(gb_core_t *gb, const gb_callbacks *callbacks)
+{
+    if (callbacks != NULL)
+        gb->callbacks = *callbacks;
+    else
+        memset(&gb->callbacks, 0, sizeof gb->callbacks);
+}
+
+/* One M-cycle with nothing in it. */
+uint32_t gb_step(gb_core_t *gb)
+{
+    gb->clocks += 4u;
+    return 4u;
+}
+
+/* A frame's worth of clocks, as gb.h specifies while the LCD is off. */
+uint32_t gb_run_frame(gb_core_t *gb)
+{
+    gb->clocks += GB_CLOCKS_PER_FRAME;
+    return GB_CLOCKS_PER_FRAME;
+}
+
+void gb_request_stop(gb_core_t *gb)
+{
+    (void)gb;
+}
+
+void gb_set_joypad(gb_core_t *gb, uint8_t pressed)
+{
+    (void)gb;
+    (void)pressed;
+}
+
+void gb_set_framebuffer(gb_core_t *gb, gb_pixel *pixels)
+{
+    gb->framebuffer = pixels;
+}
+
+void gb_get_cpu_regs(const gb_core_t *gb, gb_cpu_regs *out)
+{
+    (void)gb;
+    memset(out, 0, sizeof *out);
+}
+
+uint8_t gb_peek(const gb_core_t *gb, uint16_t addr)
+{
+    (void)gb;
+    (void)addr;
+    return 0xFFu;
+}
+
+uint64_t gb_clock_count(const gb_core_t *gb)
+{
+    return gb->clocks;
+}
+
+void gb_icd_set_joyp(gb_core_t *gb, uint8_t value)
+{
+    (void)gb;
+    (void)value;
+}

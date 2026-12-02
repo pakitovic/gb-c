@@ -108,6 +108,10 @@ jobs:
             # MinGW-w64 GCC ships no ASan or UBSan runtime.
             presets: dev dev-c11 release
             abi: LITTLE_ENDIAN LLP64 SIGNED
+    # GitHub's default limit is 6 hours. The slowest job takes about 4
+    # minutes with a warm asset cache, and a cold one adds the 161 MB
+    # SingleStepTests download; anything slower than this is stuck, not busy.
+    timeout-minutes: 45
     defaults:
       run:
         shell: ${{ matrix.shell || 'bash' }}
@@ -128,7 +132,7 @@ jobs:
       # The key changes whenever a pinned source list changes. The files are
       # verified against their SHA-256 on every configure anyway.
       - name: Cache downloaded test assets
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ github.workspace }}/.cache/gb-assets
           key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake') }}
@@ -144,6 +148,9 @@ jobs:
       - name: Set up MSYS2 with MinGW-w64 GCC
         if: matrix.shell == 'msys2 {0}'
         uses: msys2/setup-msys2@v2
+        # Package installs take seconds; a stalled mirror would otherwise
+        # hold the job until its own limit. The same applies below.
+        timeout-minutes: 10
         with:
           msystem: UCRT64
           update: true
@@ -159,6 +166,7 @@ jobs:
       # Ubuntu's clang does not pull in the compiler-rt sanitizer runtimes.
       - name: Install Clang sanitizer runtimes
         if: runner.os == 'Linux' && matrix.cc == 'clang'
+        timeout-minutes: 10
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -166,6 +174,7 @@ jobs:
 
       - name: Install cross toolchain and QEMU
         if: matrix.cross
+        timeout-minutes: 10
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \

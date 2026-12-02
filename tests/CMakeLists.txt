@@ -107,5 +107,23 @@ if("address" IN_LIST GB_SANITIZE)
     ENVIRONMENT "${gb_canary_env}")
 endif()
 
+# --- Test assets (phase 1, D3) ---------------------------------------------
+# Downloaded assets (SingleStepTests, test ROMs) and local ones (commercial
+# ROMs, demos) are never committed (AGENTS.md, rule 10).
+option(GB_DOWNLOAD_ASSETS
+  "Download test assets (SingleStepTests...) at configure time" ON)
+
+if(DEFINED ENV{GB_ASSET_CACHE_DIR})
+  file(TO_CMAKE_PATH "$ENV{GB_ASSET_CACHE_DIR}" gb_default_asset_dir)
+else()
+  set(gb_default_asset_dir "${PROJECT_BINARY_DIR}/assets")
+endif()
+set(GB_ASSET_CACHE_DIR "${gb_default_asset_dir}" CACHE PATH
+  "Where downloaded test assets are kept; share it between build trees")
+
 # --- SingleStepTests SM83 runner (phase 1, D6) ----------------------------
 add_subdirectory(sst)
+
+# --- ROM tests: gb-romtest and its self-tests (phase 1, D1-D4) --------------
+include(GbRomTest)
+add_subdirectory(romtest)
