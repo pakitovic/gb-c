@@ -47,7 +47,7 @@ void gb_reset(gb_core_t *gb)
     gb->ie = 0u;
     gb->iflag = 0u;
     gb_cart_reset(&gb->cart);
-    gb->timer.counter = 0u;
+    gb_timer_reset(gb);
     gb_serial_reset(gb);
     memset(gb->vram, 0, sizeof gb->vram);
     memset(gb->wram, 0, sizeof gb->wram);

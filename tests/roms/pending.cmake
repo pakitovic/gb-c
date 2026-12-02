@@ -16,38 +16,15 @@
 # interrupt it waits for; it stays a gate test so the timer cannot break it.
 # The serial port (same change) then let Blargg's cpu_instrs report: every
 # individual ROM but 02-interrupts, which needs the timer, passes.
+# The timer (D8, second change) then let every timer test, div_timing,
+# Blargg's timing ROMs and cpu_instrs/02-interrupts pass, and with them
+# halt_ime1_timing, intr_timing and pop_timing from D8's fourth change,
+# which time the CPU against timer interrupts. timer/div_write now passes
+# because the DIV write zeroes the counter the timer watches.
 
 set(GB_ROM_PENDING
-  # Blargg (blargg.cmake)
-  blargg-cpu-instrs
-  blargg-cpu-instrs-02-interrupts
-  blargg-instr-timing
-  blargg-mem-timing
-  blargg-mem-timing-01-read-timing
-  blargg-mem-timing-02-write-timing
-  blargg-mem-timing-03-modify-timing
-  blargg-mem-timing-2
-  blargg-mem-timing-2-01-read-timing
-  blargg-mem-timing-2-02-write-timing
-  blargg-mem-timing-2-03-modify-timing
-  # Mooneye (mooneye.cmake)
-  mooneye-acceptance-timer-rapid-toggle
-  mooneye-acceptance-timer-tim00
-  mooneye-acceptance-timer-tim00-div-trigger
-  mooneye-acceptance-timer-tim01
-  mooneye-acceptance-timer-tim01-div-trigger
-  mooneye-acceptance-timer-tim10
-  mooneye-acceptance-timer-tim10-div-trigger
-  mooneye-acceptance-timer-tim11
-  mooneye-acceptance-timer-tim11-div-trigger
-  mooneye-acceptance-timer-tima-reload
-  mooneye-acceptance-timer-tima-write-reloading
-  mooneye-acceptance-timer-tma-write-reloading
+  # Mooneye (mooneye.cmake): post-boot state, D8's third change
   mooneye-acceptance-boot-div-dmgabcmgb
   mooneye-acceptance-boot-regs-dmgabc
-  mooneye-acceptance-div-timing
-  mooneye-acceptance-halt-ime1-timing
-  mooneye-acceptance-intr-timing
-  mooneye-acceptance-pop-timing
   mooneye-acceptance-serial-boot-sclk-align-dmgabcmgb
 )
