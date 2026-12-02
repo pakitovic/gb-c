@@ -6,10 +6,11 @@
 # and its tests report skipped; a wrong SHA-256, or a listed ROM missing
 # from a verified source, stops the configure.
 #
-# The lists hold the gate tests of each phase as that phase is prepared.
+# The lists hold the gate and held-out tests of each phase as that phase is
+# prepared.
 # Tests of a phase later than GB_ACTIVE_PHASE are registered disabled.
 
-foreach(list sources bootroms blargg mooneye)
+foreach(list sources bootroms blargg mooneye gbmicrotest)
   include("${CMAKE_CURRENT_SOURCE_DIR}/${list}.cmake")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/${list}.cmake")
