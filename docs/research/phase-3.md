@@ -6,9 +6,9 @@ lists the hardware mechanisms in scope, how SameBoy and docboy model them and
 where they differ, the pitfalls gb-cycle hit, and the decisions taken with
 the maintainer (D-numbers, decision log at the end).
 
-**Status: draft, 2026-12-02.** D1–D3 are proposed as defaults (SameBoy, or
-the mechanism Pan Docs draws where SameBoy splits it in two). Q1–Q6 are put to
-the maintainer one at a time; Q1 (D4), Q2 (D2), Q3 (D5), Q4 (D6) and Q5 (D7) are decided.
+**Status: refined with the maintainer, 2026-12-02.** D1 and D3 are proposed
+as defaults (SameBoy, docboy and Pan Docs agree). Q1–Q6 are put to
+the maintainer one at a time; Q1 (D4), Q2 (D2), Q3 (D5), Q4 (D6), Q5 (D7) and Q6 (D8) are decided.
 
 Phase 3 connects the phase 2 CPU to a minimal DMG system with no PPU and no
 APU: memory map, cartridge (no mapper and MBC1), `IF`/`IE`, the timer and the
@@ -394,6 +394,27 @@ joins the phase 3 gate, except `multicart_rom_8Mb`.
   guessing from ROM contents, against anti-hack rule 3.
 - **Rejected:** Blargg alone (mode 1, `BANK2` and RAM banking untested).
 
+### D8. Order of the work
+
+Maintainer's decision (Q6, 2026-12-02): four changes, each removing its
+tests from `tests/roms/pending.cmake` (test first, as phase 2's D10):
+
+1. **Core skeleton:** `gb.h` lifecycle, bus (D4), memory map, no mapper and
+   MBC1, `IF`/`IE`, absent registers (D5), serial (D3). Done when Blargg
+   `cpu_instrs` (all but `02-interrupts`) and the Mooneye MBC1 tests (D7)
+   pass.
+2. **Timer** (D1, D2): Mooneye `acceptance/timer/*` and `div_timing`, Blargg
+   `instr_timing`, `mem_timing`, `mem_timing-2` and `cpu_instrs/02-interrupts`.
+3. **Post-boot state** (D6): `boot_regs`, `boot_div`, `boot_sclk_align`, the
+   dump comparison and the `cpu_instrs` comparison with SameBoy (gate
+   criterion 3).
+4. **CPU and interrupt tests against real sources:** `ei_sequence`,
+   `ei_timing`, `halt_ime1_timing`, `intr_timing`, `reti_intr_timing`,
+   `rapid_di_ei`, `pop_timing`, `if_ie_registers`, `bits/reg_f`, `instr/daa`.
+
+Rejected: serial in a change of its own (the skeleton would then have only
+the MBC1 tests as proof, since Blargg reports over serial).
+
 ## Open questions (one at a time)
 
 1. ~~**Q1 — Bus timing model.**~~ Decided (D4).
@@ -429,7 +450,8 @@ joins the phase 3 gate, except `multicart_rom_8Mb`.
    Blargg's bank switching. Recommended: add Mooneye `emulator-only/mbc1/*`
    to the gate (12 ROMs, verified on a real MBC1B1, no `LY` waits), leaving
    `multicart_rom_8Mb` (MBC1M, not detectable from the header) to phase 6.
-6. **Q6 — Order of the work.** Recommended, one change each, every one
+6. ~~**Q6 — Order of the work.**~~ Decided (D8).
+   **Q6 as asked:** Recommended, one change each, every one
    removing its tests from `pending.cmake`:
    1. Core skeleton: `gb.h` lifecycle, bus, memory map, no mapper and MBC1,
       `IF`/`IE`, absent registers (Q3), serial (D3). Done when Blargg
@@ -477,3 +499,4 @@ RTC, camera and IR included.
 | 2026-12-02 | D5 (Q3, maintainer's decision): PPU, APU and joypad registers read `$FF` and ignore writes until their phase. |
 | 2026-12-02 | D6 (Q4, maintainer's decision): the post-boot check compares CPU registers, IME, `DIV_COUNTER`, `SB`, `SC`, `TIMA`, `TMA`, `TAC`, `IF` and `IE`; each subsystem sets its own post-boot values. |
 | 2026-12-02 | D7 (Q5, maintainer's decision): Mooneye `emulator-only/mbc1/*` joins the gate (12 ROMs); `multicart_rom_8Mb` deferred to phase 6. |
+| 2026-12-02 | D8 (Q6, maintainer's decision): phase 3 lands in four changes (skeleton with serial, timer, post-boot state, CPU and interrupt tests). The roadmap's Mooneye gate line adds the MBC1 tests (D7). |
