@@ -6,8 +6,8 @@ lists the hardware mechanisms in scope, how SameBoy and docboy model them and
 where they differ, the pitfalls gb-cycle hit, and the decisions taken with
 the maintainer (D-numbers, decision log at the end).
 
-**Status: refined with the maintainer, 2026-12-02.** D1 and D3 are proposed
-as defaults (SameBoy, docboy and Pan Docs agree). Q1–Q6 are put to
+**Status: refined with the maintainer, 2026-12-02.** D1 is accepted and D3
+proposed as a default (SameBoy, docboy and Pan Docs agree). Q1–Q6 are put to
 the maintainer one at a time; Q1 (D4), Q2 (D2), Q3 (D5), Q4 (D6), Q5 (D7) and Q6 (D8) are decided.
 
 Phase 3 connects the phase 2 CPU to a minimal DMG system with no PPU and no
@@ -277,7 +277,8 @@ Each was confirmed against Pan Docs, SameBoy or docboy before being listed
 
 ### D1. One system counter, owned by the timer, M-cycle granular
 
-Proposed default (SameBoy, docboy and Pan Docs agree).
+Maintainer's decision (2026-12-02, at the dossier review; SameBoy, docboy and
+Pan Docs agree).
 
 - One 16-bit counter, stepped by 4 once per M-cycle. `DIV` reads its upper
   byte; the timer and the serial port watch its bits; the APU will (phase 5).
@@ -500,3 +501,4 @@ RTC, camera and IR included.
 | 2026-12-02 | D6 (Q4, maintainer's decision): the post-boot check compares CPU registers, IME, `DIV_COUNTER`, `SB`, `SC`, `TIMA`, `TMA`, `TAC`, `IF` and `IE`; each subsystem sets its own post-boot values. |
 | 2026-12-02 | D7 (Q5, maintainer's decision): Mooneye `emulator-only/mbc1/*` joins the gate (12 ROMs); `multicart_rom_8Mb` deferred to phase 6. |
 | 2026-12-02 | D8 (Q6, maintainer's decision): phase 3 lands in four changes (skeleton with serial, timer, post-boot state, CPU and interrupt tests). The roadmap's Mooneye gate line adds the MBC1 tests (D7). |
+| 2026-12-02 | D1 accepted by the maintainer: one system counter with one seed; `DIV`, timer and serial derived from it. |
