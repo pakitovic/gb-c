@@ -249,9 +249,10 @@ static void ld_sp_hl(gb_cpu *cpu, uint8_t opcode)
     cpu->sp = get_hl(cpu);
 }
 
-/* POP rr (11 pp0 001): reads the low byte at SP, then the high byte at
- * SP + 1, the IDU stepping SP after each; 3 M-cycles. */
-static void pop_rr(gb_cpu *cpu, uint8_t opcode)
+/* Pops a 16-bit value: the low byte at SP, then the high byte at SP + 1,
+ * the IDU stepping SP after each; 2 read M-cycles. Shared by POP, RET and
+ * RETI (GBCTR, POP rr and RET). */
+static uint16_t pop16(gb_cpu *cpu)
 {
     unsigned low, high;
 
@@ -259,22 +260,33 @@ static void pop_rr(gb_cpu *cpu, uint8_t opcode)
     cpu->sp = (uint16_t)(cpu->sp + 1u);
     high = gb_cpu_cycle_read(cpu, cpu->sp);
     cpu->sp = (uint16_t)(cpu->sp + 1u);
-    set_rr(cpu, (opcode >> 4) & 3u, 1, (uint16_t)(high << 8 | low));
+    return (uint16_t)(high << 8 | low);
 }
 
-/* PUSH rr (11 pp0 101): an internal M-cycle in which the IDU decrements
+/* Pushes a 16-bit value: an internal M-cycle in which the IDU decrements
  * SP with SP on the address bus, then the high byte written at SP - 1 and
- * the low byte at SP - 2; 4 M-cycles (GBCTR, PUSH rr; SameBoy push_rr,
- * cycle_oam_bug(SP)). */
-static void push_rr(gb_cpu *cpu, uint8_t opcode)
+ * the low byte at SP - 2; 3 M-cycles. Shared by PUSH, CALL and RST, and
+ * later by interrupt dispatch (GBCTR, PUSH rr, CALL nn, RST n; SameBoy
+ * push_rr, call_a16 and rst, cycle_oam_bug(SP)). */
+static void push16(gb_cpu *cpu, uint16_t value)
 {
-    uint16_t value = get_rr(cpu, (opcode >> 4) & 3u, 1);
-
     gb_cpu_cycle_idu(cpu, cpu->sp);
     cpu->sp = (uint16_t)(cpu->sp - 1u);
     gb_cpu_cycle_write(cpu, cpu->sp, (uint8_t)(value >> 8));
     cpu->sp = (uint16_t)(cpu->sp - 1u);
     gb_cpu_cycle_write(cpu, cpu->sp, (uint8_t)(value & 0xFFu));
+}
+
+/* POP rr (11 pp0 001): 3 M-cycles. */
+static void pop_rr(gb_cpu *cpu, uint8_t opcode)
+{
+    set_rr(cpu, (opcode >> 4) & 3u, 1, pop16(cpu));
+}
+
+/* PUSH rr (11 pp0 101): 4 M-cycles. */
+static void push_rr(gb_cpu *cpu, uint8_t opcode)
+{
+    push16(cpu, get_rr(cpu, (opcode >> 4) & 3u, 1));
 }
 
 /* --- Handlers: 8-bit ALU (Pan Docs, "CPU Instruction Set", "8-bit
@@ -515,6 +527,102 @@ static void ld_hl_sp_e(gb_cpu *cpu, uint8_t opcode)
     set_hl(cpu, value);
 }
 
+/* --- Handlers: jumps, calls and returns (Pan Docs, "CPU Instruction
+ * Set", "Jumps and subroutine instructions"; GBCTR, "Control flow
+ * instructions") ---------------------------------------------------------- */
+
+/* The condition in bits 4-3 of a conditional jump, call or return: NZ Z
+ * NC C. */
+static int condition(const gb_cpu *cpu, uint8_t opcode)
+{
+    unsigned flag = (opcode & 0x10u) ? FLAG_C : FLAG_Z;
+    int set = (cpu->f & flag) != 0;
+
+    return (opcode & 0x08u) ? set : !set;
+}
+
+/* JP nn (C3) and JP cc,nn (11 0cc 010): both operand bytes are read even
+ * when the condition is false (3 M-cycles); a taken jump adds one
+ * ALU-only M-cycle in which PC is loaded (4 M-cycles). C3 has bit 0 set
+ * and no condition. */
+static void jp_nn(gb_cpu *cpu, uint8_t opcode)
+{
+    uint16_t addr = read_pc16(cpu);
+
+    if ((opcode & 1u) || condition(cpu, opcode)) {
+        gb_cpu_cycle_no_access(cpu);
+        cpu->pc = addr;
+    }
+}
+
+/* JP HL (E9): PC = HL, no extra M-cycle (GBCTR, JP HL). */
+static void jp_hl(gb_cpu *cpu, uint8_t opcode)
+{
+    (void)opcode;
+    cpu->pc = get_hl(cpu);
+}
+
+/* JR e (18) and JR cc,e (001 cc 000): the operand read (2 M-cycles); a
+ * taken jump adds one M-cycle in which the IDU drives PC on the address
+ * bus while PC + e is computed (SameBoy jr_r8, cycle_oam_bug(pc); GBCTR
+ * draws PCH there, an unobservable difference, phase-2.md, D4). The sign
+ * extension of e is done in unsigned arithmetic. */
+static void jr_e(gb_cpu *cpu, uint8_t opcode)
+{
+    unsigned e = read_pc(cpu);
+
+    if (opcode == 0x18u || condition(cpu, opcode)) {
+        gb_cpu_cycle_idu(cpu, cpu->pc);
+        cpu->pc = (uint16_t)((cpu->pc + ((e & 0x80u) ? e | 0xFF00u : e)) &
+                             0xFFFFu);
+    }
+}
+
+/* CALL nn (CD) and CALL cc,nn (11 0cc 100): both operand bytes are read
+ * (3 M-cycles); a taken call pushes PC, the address of the next
+ * instruction, and jumps (6 M-cycles). CD has bit 0 set and no
+ * condition. */
+static void call_nn(gb_cpu *cpu, uint8_t opcode)
+{
+    uint16_t addr = read_pc16(cpu);
+
+    if ((opcode & 1u) || condition(cpu, opcode)) {
+        push16(cpu, cpu->pc);
+        cpu->pc = addr;
+    }
+}
+
+/* RET (C9) and RETI (D9): the pop, then one ALU-only M-cycle in which PC
+ * is loaded; 4 M-cycles. RETI sets IME at once, with no delay: unlike
+ * EI, the next instruction can already be interrupted (SameBoy reti,
+ * ime = true; GBCTR, RETI). Bit 4 tells them apart. */
+static void ret(gb_cpu *cpu, uint8_t opcode)
+{
+    uint16_t addr = pop16(cpu);
+
+    gb_cpu_cycle_no_access(cpu);
+    cpu->pc = addr;
+    if (opcode & 0x10u)
+        cpu->ime = 1;
+}
+
+/* RET cc (11 0cc 000): one ALU-only M-cycle evaluates the condition (2
+ * M-cycles); a taken return then pops and loads PC like RET (5 M-cycles;
+ * GBCTR, RET cc; SameBoy ret_cc). */
+static void ret_cc(gb_cpu *cpu, uint8_t opcode)
+{
+    gb_cpu_cycle_no_access(cpu);
+    if (condition(cpu, opcode))
+        ret(cpu, 0xC9u);
+}
+
+/* RST n (11 nnn 111): pushes PC and jumps to n * 8; 4 M-cycles. */
+static void rst(gb_cpu *cpu, uint8_t opcode)
+{
+    push16(cpu, cpu->pc);
+    cpu->pc = (uint16_t)(opcode & 0x38u);
+}
+
 /* --- Decoding ------------------------------------------------------------ */
 
 #define U unimplemented
@@ -525,13 +633,13 @@ static opcode_handler *const opcodes[256] = {
     ld_nn_sp, add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
     /* 0x10 */
     U,        ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
-    U,        add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
+    jr_e,     add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
     /* 0x20 */
-    U,        ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, daa,
-    U,        add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, cpl,
+    jr_e,     ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, daa,
+    jr_e,     add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, cpl,
     /* 0x30 */
-    U,        ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, scf_ccf,
-    U,        add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, scf_ccf,
+    jr_e,     ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, scf_ccf,
+    jr_e,     add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, scf_ccf,
     /* 0x40 */
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
@@ -548,18 +656,18 @@ static opcode_handler *const opcodes[256] = {
 #define A8 alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r
     A8, A8, A8, A8, A8, A8, A8, A8,
 #undef A8
-    /* 0xC0 */
-    U,      pop_rr, U,      U,      U,      push_rr, alu_a_n, U,
-    U,      U,      U,      U,      U,      U,       alu_a_n, U,
+    /* 0xC0: 0xCB is the CB prefix */
+    ret_cc,   pop_rr,   jp_nn,   jp_nn, call_nn, push_rr, alu_a_n, rst,
+    ret_cc,   ret,      jp_nn,   U,     call_nn, call_nn, alu_a_n, rst,
     /* 0xD0 */
-    U,      pop_rr, U,      U,      U,      push_rr, alu_a_n, U,
-    U,      U,      U,      U,      U,      U,       alu_a_n, U,
+    ret_cc,   pop_rr,   jp_nn,   U,     call_nn, push_rr, alu_a_n, rst,
+    ret_cc,   ret,      jp_nn,   U,     call_nn, U,       alu_a_n, rst,
     /* 0xE0 */
-    ldh_n,  pop_rr, ldh_c,  U,      U,      push_rr, alu_a_n, U,
-    add_sp_e, U,    ld_nn_a, U,     U,      U,       alu_a_n, U,
+    ldh_n,    pop_rr,   ldh_c,   U,     U,       push_rr, alu_a_n, rst,
+    add_sp_e, jp_hl,    ld_nn_a, U,     U,       U,       alu_a_n, rst,
     /* 0xF0 */
-    ldh_n,  pop_rr, ldh_c,  U,      U,      push_rr, alu_a_n, U,
-    ld_hl_sp_e, ld_sp_hl, ld_nn_a, U, U,    U,       alu_a_n, U,
+    ldh_n,    pop_rr,   ldh_c,   U,     U,       push_rr, alu_a_n, rst,
+    ld_hl_sp_e, ld_sp_hl, ld_nn_a, U,   U,       U,       alu_a_n, rst,
 };
 
 #undef U
