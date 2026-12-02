@@ -8,7 +8,7 @@ the maintainer (D-numbers, decision log at the end).
 
 **Status: draft, 2026-12-02.** D1–D3 are proposed as defaults (SameBoy, or
 the mechanism Pan Docs draws where SameBoy splits it in two). Q1–Q6 are put to
-the maintainer one at a time; Q1 (D4), Q2 (D2), Q3 (D5) and Q4 (D6) are decided.
+the maintainer one at a time; Q1 (D4), Q2 (D2), Q3 (D5), Q4 (D6) and Q5 (D7) are decided.
 
 Phase 3 connects the phase 2 CPU to a minimal DMG system with no PPU and no
 APU: memory map, cartridge (no mapper and MBC1), `IF`/`IE`, the timer and the
@@ -377,6 +377,23 @@ Maintainer's decision (Q4, 2026-12-02), settling phase 1's open question.
   depends on, unchecked against the oracle), and the whole dump (would need
   PPU and APU values that D5 makes read `$FF`).
 
+### D7. MBC1 coverage in the gate
+
+Maintainer's decision (Q5, 2026-12-02): Mooneye `emulator-only/mbc1/*`
+joins the phase 3 gate, except `multicart_rom_8Mb`.
+
+- 12 ROMs: `bits_bank1`, `bits_bank2`, `bits_mode`, `bits_ramg`, `ram_64kb`,
+  `ram_256kb`, `rom_512kb`, `rom_1Mb`, `rom_2Mb`, `rom_4Mb`, `rom_8Mb`,
+  `rom_16Mb`. Their sources say the results were verified on a flash
+  cartridge with a genuine MBC1B1 chip, and none waits on `LY`.
+- They are registered in `tests/roms/mooneye.cmake` as gate tests and listed
+  as pending, in the change that adds MBC1, and the roadmap's Mooneye gate
+  line names them.
+- `multicart_rom_8Mb` (MBC1M) goes to phase 6: an MBC1M cannot be told from
+  the header (GBCTR, "MBC1 multicarts"), so supporting it now would mean
+  guessing from ROM contents, against anti-hack rule 3.
+- **Rejected:** Blargg alone (mode 1, `BANK2` and RAM banking untested).
+
 ## Open questions (one at a time)
 
 1. ~~**Q1 — Bus timing model.**~~ Decided (D4).
@@ -407,7 +424,8 @@ Maintainer's decision (Q4, 2026-12-02), settling phase 1's open question.
    APU, joypad and wave RAM fields left to the phase that builds them. Each
    subsystem sets its own post-boot values on reset (Pan Docs, "Power Up
    Sequence", plus the dump), no global table of register literals.
-5. **Q5 — MBC1 coverage.** The deliverable "MBC1" is only exercised by
+5. ~~**Q5 — MBC1 coverage.**~~ Decided (D7).
+   **Q5 as asked:** The deliverable "MBC1" is only exercised by
    Blargg's bank switching. Recommended: add Mooneye `emulator-only/mbc1/*`
    to the gate (12 ROMs, verified on a real MBC1B1, no `LY` waits), leaving
    `multicart_rom_8Mb` (MBC1M, not detectable from the header) to phase 6.
@@ -458,3 +476,4 @@ RTC, camera and IR included.
 | 2026-12-02 | D2 accepted (Q2, maintainer's decision): one falling-edge latch on `TAC.enable AND counter[bit]` re-evaluated after every counter change and `TAC` write, and explicit overflow states A and B; SameBoy's separate glitch function and read-time special case rejected. |
 | 2026-12-02 | D5 (Q3, maintainer's decision): PPU, APU and joypad registers read `$FF` and ignore writes until their phase. |
 | 2026-12-02 | D6 (Q4, maintainer's decision): the post-boot check compares CPU registers, IME, `DIV_COUNTER`, `SB`, `SC`, `TIMA`, `TMA`, `TAC`, `IF` and `IE`; each subsystem sets its own post-boot values. |
+| 2026-12-02 | D7 (Q5, maintainer's decision): Mooneye `emulator-only/mbc1/*` joins the gate (12 ROMs); `multicart_rom_8Mb` deferred to phase 6. |
