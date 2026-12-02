@@ -441,6 +441,14 @@ int sst_run_case(sst_machine *m, const sst_case *c, unsigned exceptions,
 
     load(m, &c->initial);
     gb_cpu_run(&m->cpu);
+    /* A halted CPU spends one M-cycle with no access per gb_cpu_run(), as
+     * each halted GB_cpu_run() in SameBoy. SingleStepTests records HALT with
+     * two of them, where Ares' generator cut its idle() loop, so the CPU is
+     * stepped up to the case's length and the whole log is compared
+     * (docs/research/phase-2.md, D6). The cases never raise an interrupt
+     * (D3), so nothing wakes it in between. */
+    while (m->cpu.halted && m->cycle_count < c->cycle_count)
+        gb_cpu_run(&m->cpu);
 
     check_u16(&k, "a", x->a, cpu->a, 2);
     check_u16(&k, "f", x->f, cpu->f, 2);

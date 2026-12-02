@@ -74,6 +74,19 @@ if(gb_data_model_defs)
   target_compile_definitions(test_data_model PRIVATE ${gb_data_model_defs})
 endif()
 
+# CPU control (docs/research/phase-2.md, D2): interrupt dispatch, EI, DI,
+# RETI, HALT, the HALT bug, minimal STOP and illegal opcodes, which
+# SingleStepTests does not cover. The CPU is linked with the test's own fake
+# memory, which owns IE and IF (D3), as the SingleStepTests runner links it
+# with its flat machine (src/core/cpu.h).
+add_executable(test_cpu_control unit/test_cpu_control.c
+  "${PROJECT_SOURCE_DIR}/src/core/cpu.c")
+target_include_directories(test_cpu_control PRIVATE
+  "${PROJECT_SOURCE_DIR}/src/core")
+target_link_libraries(test_cpu_control PRIVATE gbt)
+add_test(NAME test_cpu_control COMMAND test_cpu_control)
+set_tests_properties(test_cpu_control PROPERTIES LABELS "phase2;cpu")
+
 # --- Harness self-tests ---------------------------------------------------
 # A harness that cannot fail proves nothing: this test contains a false check
 # and must make the process exit non-zero.
