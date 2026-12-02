@@ -135,7 +135,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.cache/gb-assets
-          key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake') }}
+          key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake', 'tests/roms/*.cmake') }}
 
       # Puts cl, link, the Windows SDK, CMake and Ninja on PATH.
       - name: Set up MSVC developer environment
