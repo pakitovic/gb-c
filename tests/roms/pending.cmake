@@ -14,21 +14,13 @@
 # rapid_di_ei, reti_intr_timing, if_ie_registers, bits/reg_f and instr/daa.
 # timer/div_write passes too, because a core with no timer never raises the
 # interrupt it waits for; it stays a gate test so the timer cannot break it.
+# The serial port (same change) then let Blargg's cpu_instrs report: every
+# individual ROM but 02-interrupts, which needs the timer, passes.
 
 set(GB_ROM_PENDING
   # Blargg (blargg.cmake)
   blargg-cpu-instrs
-  blargg-cpu-instrs-01-special
   blargg-cpu-instrs-02-interrupts
-  blargg-cpu-instrs-03-op-sp-hl
-  blargg-cpu-instrs-04-op-r-imm
-  blargg-cpu-instrs-05-op-rp
-  blargg-cpu-instrs-06-ld-r-r
-  blargg-cpu-instrs-07-jr-jp-call-ret-rst
-  blargg-cpu-instrs-08-misc-instrs
-  blargg-cpu-instrs-09-op-r-r
-  blargg-cpu-instrs-10-bit-ops
-  blargg-cpu-instrs-11-op-a-hl
   blargg-instr-timing
   blargg-mem-timing
   blargg-mem-timing-01-read-timing

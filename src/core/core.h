@@ -53,6 +53,37 @@ void gb_cart_reset(gb_cart *cart);
 uint8_t gb_cart_read(const gb_cart *cart, uint16_t addr);
 void gb_cart_write(gb_cart *cart, uint16_t addr, uint8_t value);
 
+/* --- System counter (timer.c; phase-3.md, D1) ---------------------------- */
+
+/* One 16-bit counter of clocks, stepped by 4 once per M-cycle. DIV is its
+ * upper byte, the timer (D2, D8's second change) and the serial port watch
+ * its bits. Every change goes through gb_timer_set_counter(), which
+ * reports falling edges to them, as SameBoy's
+ * GB_set_internal_div_counter() does (timing.c:271-295). */
+typedef struct gb_timer {
+    uint16_t counter;
+} gb_timer;
+
+void gb_timer_set_counter(gb_core_t *gb, uint16_t value);
+/* One M-cycle of the counter. */
+void gb_timer_m_cycle(gb_core_t *gb);
+
+/* --- Serial port (serial.c; phase-3.md, M6, D3) --------------------------- */
+
+typedef struct gb_serial {
+    uint8_t sb;
+    uint8_t sc;    /* bits 7 and 0; the rest read 1 */
+    uint8_t clock; /* the divide-by-two stage after counter bit 7 */
+    uint8_t count; /* bits shifted in the current transfer */
+    uint8_t sent;  /* the last 8 bits shifted out */
+} gb_serial;
+
+void gb_serial_reset(gb_core_t *gb);
+/* A falling edge of counter bit 7. */
+void gb_serial_counter_edge(gb_core_t *gb);
+uint8_t gb_serial_read(const gb_core_t *gb, uint8_t reg);
+void gb_serial_write(gb_core_t *gb, uint8_t reg, uint8_t value);
+
 /* --- The machine --------------------------------------------------------- */
 
 struct gb_core {
@@ -71,6 +102,8 @@ struct gb_core {
     uint8_t iflag; /* IF, $FF0F: bits 4-0 */
 
     gb_cart cart;
+    gb_timer timer;
+    gb_serial serial;
 
     uint8_t vram[0x2000];
     uint8_t wram[0x2000];

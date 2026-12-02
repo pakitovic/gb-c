@@ -29,6 +29,9 @@ static gb_core_t *core_of(gb_cpu *cpu)
 static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
 {
     switch (reg) {
+    case 0x01: /* SB */
+    case 0x02: /* SC */
+        return gb_serial_read(gb, reg);
     case 0x0F: /* IF: bits 7-5 read 1 (Pan Docs, "Interrupts") */
         return (uint8_t)(gb->iflag | 0xE0u);
     default:
@@ -39,6 +42,10 @@ static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
 static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
 {
     switch (reg) {
+    case 0x01:
+    case 0x02:
+        gb_serial_write(gb, reg, value);
+        break;
     case 0x0F:
         gb->iflag = (uint8_t)(value & 0x1Fu);
         break;
@@ -97,6 +104,7 @@ static void m_cycle(gb_core_t *gb)
 {
     gb->clocks += 4u;
     gb->frame_clocks += 4u;
+    gb_timer_m_cycle(gb);
 }
 
 /* --- The CPU's owner (src/core/cpu.h) ------------------------------------- */
