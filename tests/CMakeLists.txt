@@ -106,3 +106,6 @@ if("address" IN_LIST GB_SANITIZE)
     PASS_REGULAR_EXPRESSION "AddressSanitizer"
     ENVIRONMENT "${gb_canary_env}")
 endif()
+
+# --- SingleStepTests SM83 runner (phase 1, D6) ----------------------------
+add_subdirectory(sst)
