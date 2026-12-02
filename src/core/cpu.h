@@ -2,19 +2,22 @@
  * cpu.h - contract between the SM83 CPU and the bus that carries its
  * memory accesses (docs/research/phase-1.md, D6).
  *
- * Phase 1 fixes this interface; the CPU behind it is phase 2. Two parties
- * implement it:
+ * Phase 1 fixed this interface and the phase 2 dossier completed it
+ * (docs/research/phase-2.md, D3, D4 and D8). Two parties implement it:
  *
  *   - The CPU implements gb_cpu_run().
- *   - Whoever owns the CPU implements the three gb_cpu_cycle_*() functions:
- *     the system bus inside the core (phase 3), or the flat fake memory of
- *     the SingleStepTests runner (tests/sst/), which records every call.
+ *   - Whoever owns the CPU implements the four gb_cpu_cycle_*() functions
+ *     and the three interrupt inputs: the system bus inside the core
+ *     (phase 3), or the flat fake memory of the SingleStepTests runner
+ *     (tests/sst/), which records every call.
  *
  * The two sides meet at link time, not through function pointers: the core
  * links the CPU with its bus, the test runner links the same CPU with its
  * fake memory. Every M-cycle therefore costs a direct call, as in SameBoy,
- * whose CPU calls cycle_read(), cycle_write() and cycle_no_access() on the
- * whole system (Core/sm83_cpu.c); the names below follow SameBoy's.
+ * whose CPU calls cycle_read(), cycle_write(), cycle_no_access() and
+ * cycle_oam_bug() on the whole system (Core/sm83_cpu.c); the names below
+ * follow SameBoy's, with cycle_oam_bug() named after the unit that drives
+ * the bus (the IDU) rather than after one of its effects.
  *
  * Timing: each gb_cpu_cycle_*() call is exactly one M-cycle (4 clocks on
  * DMG; Pan Docs, "CPU Instruction Set"). The bus implementation is where
@@ -41,10 +44,10 @@
  * so that no code depends on how a uint16_t pair is laid out in memory
  * (AGENTS.md, portability rule 4); 16-bit views are built with shifts.
  *
- * Phase 2 may add internal fields (the current opcode, the HALT bug...).
  * The fields below are the CPU's observable state: the SingleStepTests
- * runner and tools/sameboy-compare read and write them, and they keep
- * these names and meanings.
+ * runner, the CPU unit tests and tools/sameboy-compare read and write them,
+ * and they keep these names and meanings. At most one of halted, stopped
+ * and locked is set at a time (docs/research/phase-2.md, D8).
  */
 typedef struct gb_cpu {
     uint8_t a, f; /* f: Z N H C in bits 7-4; bits 3-0 always read 0 */
@@ -61,14 +64,28 @@ typedef struct gb_cpu {
     /* 1 while HALT has stopped the CPU (Pan Docs, "halt"). Same role as
      * SameBoy's halted. SingleStepTests does not record it. */
     uint8_t halted;
+    /* 1 after HALT ran with IME clear and an interrupt pending: the CPU did
+     * not halt, and the next opcode fetch reads [PC] without incrementing
+     * PC, so that byte runs twice (Pan Docs, "halt", HALT bug). Consumed by
+     * that fetch. Same role as SameBoy's halt_bug. */
+    uint8_t halt_bug;
+    /* 1 while STOP mode holds the CPU (Pan Docs, "Reducing Power
+     * Consumption", STOP). Same role as SameBoy's stopped. Phase 2 has no
+     * joypad, so nothing clears it yet (phase-2.md, D7). */
+    uint8_t stopped;
+    /* 1 after an illegal opcode ($D3 $DB $DD $E3 $E4 $EB $EC $ED $F4 $FC
+     * $FD) hung the CPU (Pan Docs, "CPU Instruction Set"). Like halted, but
+     * no interrupt wakes it. SameBoy clears IE instead; gb-c cannot, since
+     * IE belongs to the owner (phase-2.md, D8). */
+    uint8_t locked;
 } gb_cpu;
 
 /* --- Implemented by the CPU ---------------------------------------------- */
 
 /* Runs one instruction, opcode fetch included, through the cycle functions
- * below; while halted, runs one M-cycle instead, since a halted CPU never
- * finishes an instruction. Each call is one step of SameBoy's GB_cpu_run(),
- * which behaves the same way. */
+ * below; while halted, stopped or locked, runs one M-cycle with no access
+ * instead, since such a CPU never finishes an instruction. Each call is one
+ * step of SameBoy's GB_cpu_run(), which behaves the same way. */
 void gb_cpu_run(gb_cpu *cpu);
 
 /* --- Implemented by the CPU's owner (bus or fake memory) ----------------- */
@@ -79,13 +96,39 @@ uint8_t gb_cpu_cycle_read(gb_cpu *cpu, uint16_t addr);
 /* One M-cycle writing value to addr. */
 void gb_cpu_cycle_write(gb_cpu *cpu, uint16_t addr, uint8_t value);
 
-/* One M-cycle with no memory access (internal ALU or IDU work). addr is
- * the value the CPU drives on the address bus during that cycle: rr for
- * INC rr and DEC rr, SP for the internal cycle of PUSH, CALL and RST, HL
- * for LD SP,HL (GBCTR, instruction tables; SameBoy's cycle_oam_bug()). The
- * bus needs it for the DMG OAM corruption bug (phase 4b). Where GBCTR and
- * SameBoy disagree on the value (GBCTR's $0000 cycles), the phase 2
- * dossier decides. */
-void gb_cpu_cycle_no_access(gb_cpu *cpu, uint16_t addr);
+/* One M-cycle with no memory access in which only the ALU works: JP nn,
+ * RET, RETI, RET cc, ADD HL,rr, ADD SP,e, LD HL,SP+e, and each M-cycle of a
+ * halted, stopped or locked CPU. SameBoy's cycle_no_access() leaves the
+ * address bus as it was; GBCTR puts $0000 on it. Neither is in
+ * $FE00-$FEFF, so the difference cannot be seen (phase-2.md, D4). */
+void gb_cpu_cycle_no_access(gb_cpu *cpu);
+
+/* One M-cycle with no memory access in which the IDU (increment/decrement
+ * unit) drives addr on the address bus: rr for INC rr and DEC rr, SP for
+ * the internal cycle of PUSH, CALL, RST and interrupt dispatch, HL for
+ * LD SP,HL, PC for JR and for the second cycle of interrupt dispatch
+ * (GBCTR, instruction tables; SameBoy's cycle_oam_bug(); docboy's IDU).
+ * The bus needs addr for the DMG OAM corruption bug (phase 4b), which it
+ * applies from the cycle kind, never from the opcode (phase-2.md, D4). */
+void gb_cpu_cycle_idu(gb_cpu *cpu, uint16_t addr);
+
+/*
+ * Interrupt inputs (phase-2.md, D3). IE and IF live with the owner, not in
+ * the CPU; the CPU reads them without spending an M-cycle, as SameBoy reads
+ * gb->interrupt_enable and io_registers[GB_IO_IF] directly. They are two
+ * functions, not one IE & IF, because interrupt dispatch reads IE after
+ * pushing PCH and IF after pushing PCL (SameBoy, sm83_cpu.c:1672-1681): a
+ * PCH push onto $FFFF can cancel the dispatch and a PCL push cannot
+ * (Mooneye ie_push).
+ */
+
+/* IE ($FFFF). */
+uint8_t gb_cpu_interrupt_enable(gb_cpu *cpu);
+
+/* IF ($FF0F), bits 4-0: the pending requests. */
+uint8_t gb_cpu_interrupt_flags(gb_cpu *cpu);
+
+/* Clears bit (0-4) of IF when interrupt dispatch takes that request. */
+void gb_cpu_clear_interrupt_flag(gb_cpu *cpu, uint8_t bit);
 
 #endif /* GB_CORE_CPU_H */
