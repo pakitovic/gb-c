@@ -22,17 +22,24 @@ foreach(line IN LISTS gb_source_lines)
   list(APPEND GB_CORE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/core/${src}")
 endforeach()
 
+# The public API alone (include/gb/gb.h), without the core's code: for
+# tools that only speak the API and link another implementation of it,
+# such as gb-romtest's detectors.
+add_library(gb_headers INTERFACE)
+target_include_directories(gb_headers INTERFACE
+  "${CMAKE_CURRENT_SOURCE_DIR}/include")
+add_library(gb::headers ALIAS gb_headers)
+
 if(GB_CORE_SOURCES)
   add_library(gb_core STATIC ${GB_CORE_SOURCES})
-  target_link_libraries(gb_core PRIVATE gb_compile_options)
-  target_include_directories(gb_core PUBLIC
-    "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(gb_core
+    PUBLIC gb_headers
+    PRIVATE gb_compile_options)
 else()
   # Phase 0 has no emulation code yet: keep the target name stable so that
   # tests and frontends can already link against it.
   add_library(gb_core INTERFACE)
-  target_include_directories(gb_core INTERFACE
-    "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(gb_core INTERFACE gb_headers)
 endif()
 add_library(gb::core ALIAS gb_core)
 
