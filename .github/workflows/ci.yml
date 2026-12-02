@@ -118,6 +118,10 @@ jobs:
       # into one git-ignored directory shared by every preset of the job,
       # and cached between runs, so each file is fetched once per cache miss.
       GB_ASSET_CACHE_DIR: ${{ github.workspace }}/.cache/gb-assets
+      # Run tests in parallel on the runners' 3-4 cores: the SingleStepTests
+      # runner spends about 1 s per opcode file under QEMU with ASan, so the
+      # 499 files take over 10 minutes one after another.
+      CTEST_PARALLEL_LEVEL: 4
     steps:
       - uses: actions/checkout@v5
 
