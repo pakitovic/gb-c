@@ -18,7 +18,7 @@ A phase is "ok" when its gate passes. A gate is built from three layers:
 |---|---|---|
 | Unit tests | One component in isolation, no ROMs (a detector, the timer counter, the CPU on a fake memory) | C tests under `tests/`, run by CTest |
 | System tests | The whole core against an oracle: SameBoy, instruction by instruction, and the post-boot state | `tools/sameboy-compare` (D5) |
-| ROM tests | A closed list of public test ROMs per phase that must report `pass` | `gbc-run` (D1–D4), run by CTest |
+| ROM tests | A closed list of public test ROMs per phase that must report `pass` | `gb-romtest` (D1–D4), run by CTest |
 
 SingleStepTests SM83 sits between the first two layers: per-instruction CPU
 cases from JSON files, run by their own runner (D6).
@@ -29,11 +29,11 @@ a red test.
 
 ## D1. Verdict detectors
 
-Each ROM test declares exactly one detector. `gbc-run` never guesses a test's type.
+Each ROM test declares exactly one detector. `gb-romtest` never guesses a test's type.
 
 | Detector | Used by | Pass condition |
 |---|---|---|
-| `serial` | Blargg `cpu_instrs`, `instr_timing`, `mem_timing` | Serial output ends with `Passed` (`Failed` is a fail) |
+| `serial` | Blargg `cpu_instrs`, `instr_timing`, `mem_timing` | Serial output contains `Passed` and not `Failed` |
 | `mooneye-registers` | Mooneye, SameSuite, AGE ROM-only | On `LD B,B` (`0x40`): B=3, C=5, D=8, E=13, H=21, L=34 |
 | `framebuffer` | dmg-acid2, Mealybug, AGE `m3-*`, demos | Framebuffer equals the reference image, shade by shade |
 | `memory-byte` | Blargg `mem_timing-2`, `oam_bug`; docboy test suite | The result byte at a declared address equals the pass value, and the optional signature is present |
@@ -48,12 +48,12 @@ Each ROM test declares exactly one detector. `gbc-run` never guesses a test's ty
   Blargg's newer tests (`mem_timing-2`, `oam_bug`) report only this way: `$A001-$A003` hold the signature `$DE,$B0,$61`, `$A000` holds `$80` while running and the result code when done, `$00` being pass (Blargg, `mem_timing-2/readme.txt` and `oam_bug/readme.txt`, "Output to memory"). They need cartridge RAM at `$A000`. The docboy test suite (`0xFFF0`: 1 pass, 2 fail) and gbmicrotest (`0xFF82`: 1 pass, `0xFF` fail) values come from gb-cycle's data and must be confirmed against their upstream sources before use.
 - **Framebuffer references.** Reference images come only from the **upstream suite** or from a **SameBoy capture with its origin recorded**, never from gb-c itself. Images are stored, not hashes, so a failure can produce a visual diff.
 - **Pixel content is compared exactly.** The core outputs shade indices 0–3 (`gb_pixel`, DMG), and a framebuffer either equals the reference shade by shade or it does not.
-- **Colour tolerance lives in the reference conversion, not in the comparison.** Upstream references are RGB PNGs, each suite with its own palette. Each suite declares the four colours of its references (shade 0 to 3). `gbc-run` decodes the PNG with a small decoder embedded under `tools/` (e.g. `stb_image`, never in the core), converts each pixel to grayscale and maps it to the declared shade whose grayscale value is nearest, provided the distance is at most 50 out of 255; a pixel with no shade that close is a configuration error, never a `fail`.
+- **Colour tolerance lives in the reference conversion, not in the comparison.** Upstream references are RGB PNGs, each suite with its own palette. Each suite declares the four colours of its references (shade 0 to 3). `gb-romtest` decodes the PNG with a small decoder of its own under `tools/` (never in the core; see D4 as built), converts each pixel to grayscale and maps it to the declared shade whose grayscale value is nearest, provided the distance is at most 50 out of 255; a pixel with no shade that close is a configuration error, never a `fail`.
   - The threshold is GBEmulatorShootout's: `util.py`, `compareImage`, converts both images to grayscale and accepts a pixel difference of up to 50. On DMG the four shades are about 85 grayscale levels apart, so that threshold absorbs palette differences between screenshots but can never accept a pixel of the wrong shade. Mapping references with it is equivalent to the shootout's criterion, and its PNGs can be used as they are.
   - gb-cycle needed a pixel tolerance in only 2 of its 1,186 framebuffer oracles (`oam_bug`, whose reference is a shootout screenshot, and `cgb-acid2`, a CGB colour-correction case): tolerance is a colour problem, not a content problem.
   - SameBoy captures set a known palette with `GB_set_palette`, so their conversion is exact.
   - The visual diff is drawn with the declared palette.
-- **Shootout score, informative only.** `gbc-run` may also report each framebuffer case under the shootout's literal criterion (grayscale, difference ≤ 50) so the maintainer can track the shootout score. It never decides a gate.
+- **Shootout score, informative only.** `gb-romtest` may also report each framebuffer case under the shootout's literal criterion (grayscale, difference ≤ 50) so the maintainer can track the shootout score. It never decides a gate.
 
 ## D2. Stop conditions and verdicts
 
@@ -66,7 +66,7 @@ Stopping and judging are separate concerns.
 4. **Memory result** (`memory-result`): the `memory-byte` signature is present and the result byte holds a value other than `running`. The test declares that it has finished, whatever its outcome.
 5. **A fixed, documented frame** for demos and commercial ROMs.
 
-The framebuffer is compared **once**, at the stop point. Polling until the image matches (`until-match`) is forbidden: a transient match would produce a false pass. GBEmulatorShootout polls because it drives emulators as black boxes and cannot know when a test ends; `gbc-run` always knows, so a shootout test's `runtime` becomes a frame budget. `memory-result` is not polling for a match: it stops when the test announces completion, with a pass or a fail value, so it carries no bias towards pass. (gb-cycle judged `mem_timing-2` and `oam_bug` with `until-match` and a grayscale tolerance; that is exactly what D1 and D2 rule out.)
+The framebuffer is compared **once**, at the stop point. Polling until the image matches (`until-match`) is forbidden: a transient match would produce a false pass. GBEmulatorShootout polls because it drives emulators as black boxes and cannot know when a test ends; `gb-romtest` always knows, so a shootout test's `runtime` becomes a frame budget. `memory-result` is not polling for a match: it stops when the test announces completion, with a pass or a fail value, so it carries no bias towards pass. (gb-cycle judged `mem_timing-2` and `oam_bug` with `until-match` and a grayscale tolerance; that is exactly what D1 and D2 rule out.)
 
 **Verdicts:**
 
@@ -89,27 +89,27 @@ ROMs are never committed. CMake downloads and verifies them with `file(DOWNLOAD 
 | Free test suites | Blargg, Mooneye, dmg-acid2, Mealybug, SameSuite, AGE… | Downloaded, pinned version, SHA-256 per file |
 | CPU JSON tests | SingleStepTests SM83 | Downloaded, pinned commit, SHA-256 per file |
 | Official boot ROMs | `dmg_boot.bin` (later `mgb`, `sgb`, `cgb`…) | Downloaded from the pinned gbdev source, SHA-256 per file. **Never committed.** If the source is unreachable, cases that need them report `skipped` |
-| Commercial ROMs, demos | Prehistorik Man, Pinball Fantasies | **Never downloaded.** Provided locally via a CMake cache variable or environment variable (e.g. `GBC_LOCAL_ROMS`), verified by SHA-256 |
+| Commercial ROMs, demos | Prehistorik Man, Pinball Fantasies | **Never downloaded.** Provided locally via a CMake cache variable or environment variable (e.g. `GB_LOCAL_ROMS`), verified by SHA-256 |
 
 - The source list reuses the **data** (URLs, paths, SHA-256) from gb-cycle's `crates/gb-test-runner/data/*/sources.report.toml`: c-sp `game-boy-test-roms` v7.0 plus a few upstream sources. It is converted once into CMake; only data is reused, never runner logic.
 - Official boot ROMs come from `https://gbdev.gg8.se/files/roms/bootroms/`, the same source GBEmulatorShootout downloads them from (`emulators/sameboy.py`). The pinned Internet Archive snapshot of that directory used by gb-cycle's `sources.boot-rom.toml` is the fallback mirror, and its SHA-256 values are the verification hashes (e.g. `dmg_boot.bin`: `cf053eccb4ccafff9e67339d4e78e98dce7d1ed59be819d2a1ba2232c6fce1c7`).
 
-## D4. `gbc-run` and test lists
+## D4. `gb-romtest` and test lists
 
-- **`gbc-run`**: a minimal C binary under `tools/`. Takes ROM, model, budget, stop condition and detector as arguments, prints the verdict and exits with a code CTest understands (`skipped` uses CTest's `SKIP_RETURN_CODE`).
+- **`gb-romtest`**: a minimal C binary under `tools/`. Takes ROM, model, budget, stop condition and detector as arguments, prints the verdict and exits with a code CTest understands (`skipped` uses CTest's `SKIP_RETURN_CODE`).
 - **Test lists** are CMake files, one per suite (`tests/roms/<suite>.cmake`), with one call per test:
 
   ```cmake
-  gbc_rom_source(mooneye
+  gb_rom_source(mooneye
       URL https://github.com/c-sp/game-boy-test-roms/releases/download/v7.0/game-boy-test-roms-v7.0.zip
       SHA256 <sha256>)
 
-  gbc_rom_test(mooneye-acceptance-di-timing-gs
+  gb_rom_test(mooneye-acceptance-di-timing-gs
       ROM mooneye/acceptance/di_timing-GS.gb
       DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 600
       LABELS phase3 gate)
 
-  gbc_rom_test(blargg-mem-timing-2
+  gb_rom_test(blargg-mem-timing-2
       ROM blargg/mem_timing-2/mem_timing.gb
       DETECTOR memory-byte STOP memory-result BUDGET_FRAMES 1200
       MEMORY ADDRESS 0xA000 PASS 0x00 RUNNING 0x80 SIGNATURE 0xA001 0xDE 0xB0 0x61
@@ -118,6 +118,41 @@ ROMs are never committed. CMake downloads and verifies them with `file(DOWNLOAD 
 
 - Labels select what runs: `ctest -L phase3`, `ctest -L gate`. Held-out tests carry a `held-out` label (D7).
 - **No expected failures.** Every listed test is expected to pass once its phase is done; tests of later phases are simply not selected yet.
+
+### D1–D4 as built
+
+- **Where.** `tools/gb-romtest/`: `main.c` (arguments, run loop), `detect.c` (detectors and stop conditions, pure functions), `png.c` (PNG decoder), `sha256.c`, and `empty_core.c`, the phase 1 stand-in for the core. `gb_rom_test()` is in `cmake/GbRomTest.cmake`; the self-tests are in `tests/romtest/`.
+- **Arguments** mirror `gb_rom_test()`: `--rom`, `--rom-sha256`, `--boot-rom`, `--model dmg-b`, `--budget-frames`, `--detector`, `--stop`, `--memory-address`, `--memory-pass`, `--memory-running`, `--memory-fail V,V…`, `--memory-signature ADDR=V,V…`, `--reference`, `--palette RRGGBB,…` (shades 0 to 3) and `--expect`. Detector, stop condition and budget are mandatory.
+- **Exit codes:** 0 pass, 1 fail, 2 usage or configuration error (never a verdict), 3 timeout, 4 hang, 77 skipped. With `--expect V`, 0 if the verdict is V and 1 otherwise.
+- **Stop conditions:**
+  - `serial` stops at the first `Passed` or `Failed` received. Blargg's shell prints `Passed` from `tests_passed` (`common/testing.s`) and `Failed` or `Failed #n` from `exit` (`common/runtime.s`).
+  - `ld-b-b` and illegal opcodes are seen through the `instruction` callback, which calls `gb_request_stop()`.
+  - `memory-result` is checked after every frame through `gb_peek()`. With fail values declared, only the pass value or one of them finishes the test; otherwise any value but `running` does.
+  - `frame` makes the budget itself the stop point (demos and commercial ROMs). For the other stop conditions, reaching the budget is a `timeout`.
+- **Framebuffer.**
+  - Before running, every pixel is set to `0xFFFF`, a value no DMG shade has, so a pixel the core never wrote cannot match a reference, even an all-white one.
+  - The grey value is Pillow's `convert("L")`, `(R·19595 + G·38470 + B·7471 + 0x8000) >> 16`, the conversion the shootout compares in. It was checked against Pillow on 20,000 random colours.
+  - A reference pixel equally near two declared shades is a configuration error, like one further than 50 from all of them.
+- **PNG decoder of its own instead of `stb_image`.** About 700 lines covering every colour type and bit depth, all row filters, and stored, fixed and dynamic deflate blocks, with every CRC and the Adler-32 checked. It follows the precedent of the SingleStepTests JSON parser: no third-party code to keep clean under `-pedantic -Werror` on every target. Interlaced PNGs are rejected. Fixtures in `tests/romtest/data/` were written by `make_fixtures.py` and are validated by Pillow. The dmg-acid2 reference (2-bit greyscale) decodes and maps exactly as Pillow does; it was checked locally and is not committed.
+- **SHA-256 at run time.** Local ROMs may be added or replaced after configuring, so `gb-romtest` verifies `--rom-sha256` every time it runs. A mismatch is an error, never a run. `gb_rom_test(... LOCAL)` requires `SHA256` (AGENTS.md, rule 10).
+- **Paths.** `ROM` and `REFERENCE` are absolute or relative to `GB_ROM_DIR` (default `<GB_ASSET_CACHE_DIR>/roms`, where downloaded suites will be unpacked). With `LOCAL`, the ROM is relative to `GB_LOCAL_ROMS` (cache variable or environment variable). A missing ROM, boot ROM or reference reports `skipped`.
+- **Phase 1 evidence for the gate** (`ctest -L romtest`):
+  - Unit tests with synthetic inputs (`test_detect.c`, `test_png.c`):
+    - serial: `Passed`, `Passed all tests`, `Failed #2`, no output.
+    - Fibonacci registers, each register one off, and Mooneye's `$42` pattern.
+    - `memory-byte` with and without its signature, running, pass and fail values.
+    - A framebuffer equal to and one pixel off its reference, the reference decoded from a PNG.
+  - `gb-romtest` linked with the empty core:
+    - Each detector with its own stop condition reports `timeout`.
+    - Each detector stopped at a fixed frame reports `fail`, including against an all-white reference.
+    - A missing local ROM and a missing reference report `skipped`.
+    - A wrong SHA-256 and a palette that does not describe its reference are configuration errors.
+    - `--expect` fails on any other verdict.
+  - Each check was shown to turn red by breaking the code it guards: a detector that always passes, an ignored signature, no `timeout`, a zero-filled framebuffer, a missing asset reported as `fail`, and an opcode dropped from the illegal list.
+- **Not covered by the empty core:** `hang` only has unit tests, since the empty core fetches no opcode.
+- **Deferred:**
+  - `gb_rom_source()`, the suite lists and the boot ROM downloads belong to the second gate criterion.
+  - The visual diff image and the shootout score are informative and not needed before phase 4.
 
 ## D5. Comparison with SameBoy
 
@@ -217,3 +252,4 @@ Held-out tests are a **discipline, not a mechanism**. Each phase names, in this 
 | 2026-12-02 | Design refined from the base with the maintainer: three layers of evidence; CTest orchestrates and CMake downloads (no Python orchestrator, no regression report, test lists in CMake instead of TOML); `tools/sameboy-compare` replaces trace files and the trace diff tool; SingleStepTests runner added to phase 1 (D6); held-out tests become a discipline without tooling (D7). |
 | 2026-12-02 | D6 built: CPU–memory contract in `src/core/cpu.h` (link-time seam, SameBoy cycle names), own non-allocating JSON parser instead of jsmn, per-file SHA-256 downloads with `gb_fetch`, only the kind of `---` cycles compared, `initial.ie` ignored and absent `final.ei` read as 0. |
 | 2026-12-02 | D6: SingleStepTests trusted only for what GBCTR confirms (maintainer's decision); closed list of exceptions for EI, HALT and STOP (STOP not run); internal M-cycles carry the CPU's address-bus value in the contract; `halted` added to the observable state. |
+| 2026-12-02 | D1–D4 built: `gbc-run` renamed `gb-romtest` (maintainer's decision; `gbc` reads as Game Boy Color, and the tool only runs ROM tests), `gbc_rom_*` and `GBC_LOCAL_ROMS` renamed `gb_rom_*` and `GB_LOCAL_ROMS`. Own PNG decoder instead of `stb_image`; SHA-256 of local ROMs checked at run time; unwritten pixels never match; ties between shades are configuration errors. |
