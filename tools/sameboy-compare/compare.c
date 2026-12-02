@@ -208,7 +208,6 @@ gbsc_result gbsc_compare(const gbsc_side *left, const gbsc_side *right,
                          uint64_t max_entries, gbsc_emit_fn emit,
                          void *user)
 {
-    static const gbsc_entry blank;
     history hl, hr;
     gbsc_result res;
     uint64_t index;
@@ -219,10 +218,13 @@ gbsc_result gbsc_compare(const gbsc_side *left, const gbsc_side *right,
     res.fields = 0;
 
     for (index = 0; index < max_entries; index++) {
-        gbsc_entry el = blank, er = blank;
-        int sl = left->next(left->ctx, &el);
-        int sr;
+        gbsc_entry el, er;
+        int sl, sr;
         uint32_t fields;
+
+        memset(&el, 0, sizeof el);
+        memset(&er, 0, sizeof er);
+        sl = left->next(left->ctx, &el);
 
         if (sl == GBSC_NEXT_ERROR) {
             res.status = GBSC_ERROR;
