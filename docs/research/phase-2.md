@@ -468,6 +468,33 @@ out**, reopening phase 1, D7 ("none: SingleStepTests is exhaustive").
   the first phase 2 code change. A failure at closing is analysed by mechanism
   and the file becomes a normal gate test (phase 1, D7).
 
+### D10. SingleStepTests while the CPU is built family by family
+
+Maintainer's decision (2026-12-02, when splitting the CPU work): the CPU
+lands in seven changes, one instruction family each (8-bit loads with the
+fetch/decode skeleton; 16-bit loads and the stack; 8-bit ALU; 16-bit ALU;
+jumps, calls and returns; the `CB` prefix; EI, DI, HALT, STOP, dispatch and
+illegal opcodes with the unit tests of D2). Each change is done when its
+SingleStepTests files pass.
+
+- The runner links the real CPU from the first change on. Opcode files of
+  families not implemented yet are listed as **pending** in
+  `tests/sst/CMakeLists.txt`; each change removes its block, which turns
+  those tests red until the family passes (test first).
+- A pending test passes while **at least one** of its cases fails (CTest
+  `WILL_FAIL`), not while every case fails (`--expect-fail`): an opcode that
+  is not implemented yet only fetches, and that already matches the few
+  cases where the instruction changes nothing (`SCF` with C set and N, H
+  clear; `DI` with IME clear).
+- A pending file runs **without its exceptions** (phase 1, D6 as built):
+  they mask fields of a finished instruction, and with HALT's `cycles`
+  exception an opcode that only fetches already passes all of `76.json`.
+- Rejected: registering only implemented files (a family passing by
+  accident, or a missing file, would go unseen), and keeping the empty CPU
+  until the last change (no change would have a red test first).
+- The list is empty when phase 2 closes; held-out files keep their label
+  while pending and are still not looked at (D9).
+
 ## Open questions
 
 Put to the maintainer one at a time, all answered:
@@ -509,3 +536,4 @@ Deferred, not phase 2:
 | 2026-12-02 | D1 accepted by the maintainer: handler table per family with bit-field decoding, as SameBoy; target ≤ 1,500 lines. |
 | 2026-12-02 | D5 accepted by the maintainer: SameBoy's dispatch order, IF cleared after the PCL push; same-source re-request during dispatch deferred to phase 3. |
 | 2026-12-02 | D8 accepted by the maintainer: `halt_bug`, `stopped` and `locked` added to the observable state; `locked` replaces SameBoy's IE clear for illegal opcodes. |
+| 2026-12-02 | D10 (maintainer's decision): the CPU lands in seven changes by instruction family; SingleStepTests files of families not implemented yet are listed as pending and pass while at least one case fails. |
