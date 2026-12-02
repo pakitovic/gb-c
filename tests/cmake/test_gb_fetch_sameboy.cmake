@@ -6,7 +6,7 @@
 # (docs/research/phase-1.md, "D5 refined for gate criteria 4 and 5").
 #
 #   cmake -DGB_SOURCE_DIR=<repo> -DWORK_DIR=<scratch dir>
-#         -P test_gb_fetch_sameboy.cmake
+#         [-DGIT_EXECUTABLE=<git>] -P test_gb_fetch_sameboy.cmake
 
 include("${GB_SOURCE_DIR}/cmake/GbSameBoy.cmake")
 

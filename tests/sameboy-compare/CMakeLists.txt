@@ -14,13 +14,16 @@ target_link_libraries(test_sameboy_compare PRIVATE gbsc)
 gb_add_test(test_sameboy_compare_rom test_rom.c)
 target_link_libraries(test_sameboy_compare_rom PRIVATE gbsc)
 
-# How SameBoy is fetched, against a local git repository.
+# How SameBoy is fetched, against a local git repository. The git found
+# here is passed on: in script mode FindGit misses the Windows install
+# that the configure finds (MinGW job).
 find_package(Git QUIET)
 if(GIT_FOUND)
   add_test(NAME gb_fetch_sameboy_pins_commit
     COMMAND "${CMAKE_COMMAND}"
             "-DGB_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
             "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/gb_fetch_sameboy_test"
+            "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
             -P "${PROJECT_SOURCE_DIR}/tests/cmake/test_gb_fetch_sameboy.cmake")
   set(gb_sc_fetch_test gb_fetch_sameboy_pins_commit)
 endif()
