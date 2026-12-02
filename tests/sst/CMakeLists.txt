@@ -56,6 +56,17 @@ add_test(NAME sst_synthetic_expect_fail_rejects_a_pass
 set_tests_properties(sst_synthetic_expect_fail_rejects_a_pass PROPERTIES
   PASS_REGULAR_EXPRESSION "expected every case to fail")
 
+# Each exception masks only its own field: with both applied, cases
+# that differ only in those fields pass, and every other difference, and an
+# "ei" difference with IME clear, still fails.
+set(gb_sst_all_exceptions --except ei-with-ime-set --except cycles)
+add_test(NAME sst_synthetic_exceptions_mask
+  COMMAND sst_runner_nop ${gb_sst_all_exceptions}
+          "${gb_synthetic}/except_pass.json")
+add_test(NAME sst_synthetic_exceptions_keep_the_rest
+  COMMAND sst_runner_nop --expect-fail --reports 100 ${gb_sst_all_exceptions}
+          "${gb_synthetic}/except_fail.json")
+
 # The empty CPU fails even the cases the NOP double passes.
 add_test(NAME sst_empty_cpu_fails_synthetic
   COMMAND sst_runner --expect-fail "${gb_synthetic}/pass.json")
@@ -71,6 +82,8 @@ set_tests_properties(
   sst_synthetic_pass
   sst_synthetic_fail
   sst_synthetic_expect_fail_rejects_a_pass
+  sst_synthetic_exceptions_mask
+  sst_synthetic_exceptions_keep_the_rest
   sst_empty_cpu_fails_synthetic
   gb_fetch_verifies_sha256
   PROPERTIES LABELS "phase1;sst")
@@ -94,6 +107,27 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 
 set(gb_sst_dir "${GB_ASSET_CACHE_DIR}/sst-sm83-${GB_SST_COMMIT}")
 file(MAKE_DIRECTORY "${gb_sst_dir}")
+
+# Documented exceptions: the closed list of fields SingleStepTests records
+# as Ares models them, without support from GBCTR, Pan Docs or SameBoy
+# (docs/research/phase-1.md, D6). Everything else in those files is still
+# compared. Phase 2 settles each one against those sources and with ROM
+# tests in phase 3; nothing is added here without an entry in D6.
+#
+#   fb (EI)    Ares sets "ei" even when IME is already 1; SameBoy sets
+#              ime_toggle only when IME is clear. Unobservable with IME set.
+#   76 (HALT)  Ares loops on idle() while halted and the generator cut the
+#              loop after two: 3 M-cycles whatever IME and IF hold. SameBoy
+#              reads [PC] without time on entry; Pan Docs has the HALT bug.
+#
+# 10 (STOP) is not run at all. Ares reads no operand (1 byte, 3 M-cycles),
+# while Pan Docs and SameBoy give 2 bytes when no interrupt is pending; with
+# its PC and M-cycles excluded nothing of STOP would be left to check, and
+# an empty CPU would pass all 1,000 cases. The file is still downloaded and
+# verified. STOP is tested against Pan Docs and SameBoy instead.
+set(gb_sst_except_fb ei-with-ime-set)
+set(gb_sst_except_76 cycles)
+set(gb_sst_not_run "10.json")
 
 set(gb_sst_reachable ${GB_DOWNLOAD_ASSETS})
 set(gb_sst_missing 0)
@@ -121,11 +155,20 @@ foreach(i RANGE 0 ${gb_sst_last} 2)
     math(EXPR gb_sst_missing "${gb_sst_missing} + 1")
   endif()
 
+  if(file IN_LIST gb_sst_not_run)
+    continue()
+  endif()
+
   # "cb 4f.json" -> sst-cb-4f
   string(REGEX REPLACE "\\.json$" "" opcode "${file}")
   string(REPLACE " " "-" opcode "${opcode}")
+  set(except_args "")
+  string(REPLACE "-" "_" key "${opcode}")
+  foreach(name IN LISTS gb_sst_except_${key})
+    list(APPEND except_args --except ${name})
+  endforeach()
   add_test(NAME sst-${opcode}
-    COMMAND sst_runner ${gb_sst_expect} --reports 1 "${dest}")
+    COMMAND sst_runner ${gb_sst_expect} --reports 1 ${except_args} "${dest}")
   set_tests_properties(sst-${opcode} PROPERTIES
     SKIP_RETURN_CODE 77
     LABELS "phase2;sst")

@@ -237,7 +237,7 @@ static void record(sst_machine *m, uint8_t kind, uint16_t addr, uint8_t data)
         cy->kind = kind;
         cy->addr = addr;
         cy->data = data;
-        cy->has_addr = (uint8_t)(kind != SST_CYCLE_NO_ACCESS);
+        cy->has_addr = 1;
         cy->has_data = (uint8_t)(kind != SST_CYCLE_NO_ACCESS);
     }
     m->cycle_count++;
@@ -258,9 +258,11 @@ void gb_cpu_cycle_write(gb_cpu *cpu, uint16_t addr, uint8_t value)
     record(m, SST_CYCLE_WRITE, addr, value);
 }
 
-void gb_cpu_cycle_no_access(gb_cpu *cpu)
+void gb_cpu_cycle_no_access(gb_cpu *cpu, uint16_t addr)
 {
-    record(machine_of(cpu), SST_CYCLE_NO_ACCESS, 0, 0);
+    /* The address is recorded for reports, never compared: SingleStepTests
+     * repeats the last address there (see cycle_matches()). */
+    record(machine_of(cpu), SST_CYCLE_NO_ACCESS, addr, 0);
 }
 
 /* --- Running and comparing ------------------------------------------------ */
@@ -324,12 +326,12 @@ static const char *kind_name(uint8_t kind)
 static void print_cycle(FILE *f, const sst_cycle *cy)
 {
     fprintf(f, "%s", kind_name(cy->kind));
-    if (cy->kind == SST_CYCLE_NO_ACCESS)
-        return;
     if (cy->has_addr)
         fprintf(f, " %04X", (unsigned)cy->addr);
     else
         fprintf(f, " ????");
+    if (cy->kind == SST_CYCLE_NO_ACCESS)
+        return;
     if (cy->has_data)
         fprintf(f, "=%02X", (unsigned)cy->data);
     else
@@ -391,7 +393,8 @@ static void check_cycles(checker *k, const sst_case *c, const sst_machine *m)
     }
 }
 
-int sst_run_case(sst_machine *m, const sst_case *c, FILE *report)
+int sst_run_case(sst_machine *m, const sst_case *c, unsigned exceptions,
+                 FILE *report)
 {
     const sst_state *x = &c->final;
     const gb_cpu *cpu = &m->cpu;
@@ -416,12 +419,17 @@ int sst_run_case(sst_machine *m, const sst_case *c, FILE *report)
     check_u16(&k, "sp", x->sp, cpu->sp, 4);
     check_u16(&k, "pc", x->pc, cpu->pc, 4);
     check_u16(&k, "ime", x->ime, cpu->ime, 1);
-    check_u16(&k, "ime_toggle (ei)", x->ime_toggle, cpu->ime_toggle, 1);
+    /* Ares sets "ei" after EI even when IME is already 1; SameBoy only sets
+     * ime_toggle when IME is clear. With IME set the toggle cannot be
+     * observed, so the exception skips only those cases. */
+    if (!((exceptions & SST_EXCEPT_EI_WITH_IME_SET) && c->initial.ime))
+        check_u16(&k, "ime_toggle (ei)", x->ime_toggle, cpu->ime_toggle, 1);
     for (i = 0; i < x->ram_count; i++) {
         char what[16];
         snprintf(what, sizeof what, "ram[%04X]", (unsigned)x->ram[i].addr);
         check_u16(&k, what, x->ram[i].value, m->memory[x->ram[i].addr], 2);
     }
-    check_cycles(&k, c, m);
+    if (!(exceptions & SST_EXCEPT_CYCLES))
+        check_cycles(&k, c, m);
     return k.mismatches == 0;
 }

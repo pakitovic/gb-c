@@ -2,7 +2,7 @@
  * sst_runner: runs every case of one SingleStepTests SM83 file against the
  * CPU it is linked with (docs/research/phase-1.md, D6).
  *
- *   sst_runner [--expect-fail] [--reports N] <file.json>
+ *   sst_runner [--expect-fail] [--reports N] [--except NAME]... <file.json>
  *
  * Exit status, read by CTest:
  *   0   every case passed (with --expect-fail: every case failed)
@@ -13,7 +13,9 @@
  * --expect-fail exists for phase 1, where the runner is linked with an
  * empty CPU: it proves that the runner reports every case as failed
  * instead of passing what it cannot have checked. --reports limits how many
- * failing cases are described (default 5); 0 describes none.
+ * failing cases are described (default 5); 0 describes none. --except
+ * applies one documented exception (sst.h, SST_EXCEPT_*): ei-with-ime-set or
+ * cycles.
  */
 #include "sst.h"
 
@@ -53,7 +55,8 @@ static int read_file(const char *path, size_t *len)
 static int usage(void)
 {
     fprintf(stderr,
-            "usage: sst_runner [--expect-fail] [--reports N] <file.json>\n");
+            "usage: sst_runner [--expect-fail] [--reports N] "
+            "[--except ei-with-ime-set|cycles]... <file.json>\n");
     return EXIT_ERROR;
 }
 
@@ -62,6 +65,7 @@ int main(int argc, char **argv)
     const char *path = NULL;
     int expect_fail = 0;
     unsigned long reports = 5;
+    unsigned exceptions = 0;
     unsigned long total = 0, passed = 0, described = 0;
     size_t len = 0, index = 0;
     sst_json j;
@@ -74,6 +78,14 @@ int main(int argc, char **argv)
             char *endp;
             reports = strtoul(argv[++i], &endp, 10);
             if (*endp != '\0')
+                return usage();
+        } else if (strcmp(argv[i], "--except") == 0 && i + 1 < argc) {
+            const char *name = argv[++i];
+            if (strcmp(name, "ei-with-ime-set") == 0)
+                exceptions |= SST_EXCEPT_EI_WITH_IME_SET;
+            else if (strcmp(name, "cycles") == 0)
+                exceptions |= SST_EXCEPT_CYCLES;
+            else
                 return usage();
         } else if (argv[i][0] == '-' || path != NULL) {
             return usage();
@@ -95,7 +107,7 @@ int main(int argc, char **argv)
             int ok;
             if (!sst_parse_case(&j, &current))
                 break;
-            ok = sst_run_case(&machine, &current,
+            ok = sst_run_case(&machine, &current, exceptions,
                               described < reports ? stdout : NULL);
             total++;
             if (ok)

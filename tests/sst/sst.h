@@ -73,9 +73,20 @@ typedef struct sst_machine {
     sst_cycle cycles[SST_MAX_CYCLES];
 } sst_machine;
 
-/* Loads the initial state, runs one instruction and compares the result.
- * Returns 1 if the case passes. Every mismatch is described on report
- * when it is not NULL. */
-int sst_run_case(sst_machine *m, const sst_case *c, FILE *report);
+/*
+ * Documented exceptions: fields SingleStepTests records as Ares models them
+ * rather than as GBCTR, Pan Docs and SameBoy describe the hardware
+ * (docs/research/phase-1.md, D6). The list is closed; tests/sst/
+ * CMakeLists.txt names the opcode files each one applies to and why.
+ */
+#define SST_EXCEPT_EI_WITH_IME_SET 0x1u /* skip "ei" when IME was already 1 */
+#define SST_EXCEPT_CYCLES          0x2u /* skip the M-cycle log */
+
+/* Loads the initial state, runs gb_cpu_run() once and compares the result,
+ * minus the fields the exceptions mask (SST_EXCEPT_*) removes. Returns 1 if
+ * the case passes. Every mismatch is described on report when it is not
+ * NULL. */
+int sst_run_case(sst_machine *m, const sst_case *c, unsigned exceptions,
+                 FILE *report);
 
 #endif /* SST_H */

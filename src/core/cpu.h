@@ -41,9 +41,10 @@
  * so that no code depends on how a uint16_t pair is laid out in memory
  * (AGENTS.md, portability rule 4); 16-bit views are built with shifts.
  *
- * Phase 2 may add internal fields (HALT state, the current opcode...). The
- * fields below are the ones the SingleStepTests runner reads and writes,
- * and they keep these names and meanings.
+ * Phase 2 may add internal fields (the current opcode, the HALT bug...).
+ * The fields below are the CPU's observable state: the SingleStepTests
+ * runner and tools/sameboy-compare read and write them, and they keep
+ * these names and meanings.
  */
 typedef struct gb_cpu {
     uint8_t a, f; /* f: Z N H C in bits 7-4; bits 3-0 always read 0 */
@@ -57,12 +58,17 @@ typedef struct gb_cpu {
      * instruction has run (Pan Docs, "Interrupts", EI). Same role as
      * SameBoy's ime_toggle; SingleStepTests calls it "ei". */
     uint8_t ime_toggle;
+    /* 1 while HALT has stopped the CPU (Pan Docs, "halt"). Same role as
+     * SameBoy's halted. SingleStepTests does not record it. */
+    uint8_t halted;
 } gb_cpu;
 
 /* --- Implemented by the CPU ---------------------------------------------- */
 
 /* Runs one instruction, opcode fetch included, through the cycle functions
- * below. */
+ * below; while halted, runs one M-cycle instead, since a halted CPU never
+ * finishes an instruction. Each call is one step of SameBoy's GB_cpu_run(),
+ * which behaves the same way. */
 void gb_cpu_run(gb_cpu *cpu);
 
 /* --- Implemented by the CPU's owner (bus or fake memory) ----------------- */
@@ -73,7 +79,13 @@ uint8_t gb_cpu_cycle_read(gb_cpu *cpu, uint16_t addr);
 /* One M-cycle writing value to addr. */
 void gb_cpu_cycle_write(gb_cpu *cpu, uint16_t addr, uint8_t value);
 
-/* One M-cycle with no memory access (internal ALU or IDU work). */
-void gb_cpu_cycle_no_access(gb_cpu *cpu);
+/* One M-cycle with no memory access (internal ALU or IDU work). addr is
+ * the value the CPU drives on the address bus during that cycle: rr for
+ * INC rr and DEC rr, SP for the internal cycle of PUSH, CALL and RST, HL
+ * for LD SP,HL (GBCTR, instruction tables; SameBoy's cycle_oam_bug()). The
+ * bus needs it for the DMG OAM corruption bug (phase 4b). Where GBCTR and
+ * SameBoy disagree on the value (GBCTR's $0000 cycles), the phase 2
+ * dossier decides. */
+void gb_cpu_cycle_no_access(gb_cpu *cpu, uint16_t addr);
 
 #endif /* GB_CORE_CPU_H */
