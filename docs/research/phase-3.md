@@ -8,7 +8,7 @@ the maintainer (D-numbers, decision log at the end).
 
 **Status: draft, 2026-12-02.** D1–D3 are proposed as defaults (SameBoy, or
 the mechanism Pan Docs draws where SameBoy splits it in two). Q1–Q6 are put to
-the maintainer one at a time; Q1 is decided (D4).
+the maintainer one at a time; Q1 (D4) and Q2 (D2) are decided.
 
 Phase 3 connects the phase 2 CPU to a minimal DMG system with no PPU and no
 APU: memory map, cartridge (no mapper and MBC1), `IF`/`IE`, the timer and the
@@ -292,8 +292,9 @@ Proposed default (SameBoy, docboy and Pan Docs agree).
 
 ### D2. Timer as one edge detector and an explicit reload state
 
-Proposed default: docboy's and Pan Docs' structure, which gives SameBoy's
-results.
+Maintainer's decision (Q2, 2026-12-02): docboy's and Pan Docs' structure,
+which gives SameBoy's results. Aligned with SameBoy's behaviour, not with its
+encoding.
 
 - One latch holds the last value of `TAC.enable AND counter[bit]`. It is
   re-evaluated after every counter change and every `TAC` write, and a 1 → 0
@@ -357,7 +358,8 @@ as built), which settles phase 1's open question on the access point.
    The sub-M-cycle cases of M1 (IF write offset, halted sampling, IF clear
    during dispatch, PCL on IF) would be recorded as unobservable in phase 3
    and deferred to phase 4.
-2. **Q2 — Timer structure (D2).** Single edge detector plus explicit reload
+2. ~~**Q2 — Timer structure (D2).**~~ Decided (D2).
+   **Q2 as asked:** Single edge detector plus explicit reload
    state, or SameBoy's encoding with its separate glitch function.
 3. **Q3 — Registers of subsystems that do not exist yet.** PPU, APU and
    joypad registers in phase 3: read `$FF` and ignore writes (nothing drives
@@ -420,3 +422,4 @@ RTC, camera and IR included.
 |---|---|
 | 2026-12-02 | First draft: M1–M9, D1–D3 proposed (SameBoy, docboy and Pan Docs agree), Q1–Q6 open. |
 | 2026-12-02 | D4 (Q1, maintainer's decision): SameBoy's lazy bus timing, access at the start of the M-cycle, post-boot counter `$ABCC` at the `$0100` fetch; sub-M-cycle `IF` cases deferred to phase 4. |
+| 2026-12-02 | D2 accepted (Q2, maintainer's decision): one falling-edge latch on `TAC.enable AND counter[bit]` re-evaluated after every counter change and `TAC` write, and explicit overflow states A and B; SameBoy's separate glitch function and read-time special case rejected. |
