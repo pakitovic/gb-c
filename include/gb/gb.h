@@ -124,8 +124,10 @@ typedef struct gb_callbacks {
      * nothing is connected. Enough for Blargg's test ROMs (phase 3). */
     uint8_t (*serial_byte)(void *user, uint8_t sent);
 
-    /* Called before the CPU executes the instruction at pc. For test benches
-     * and tracers (docs/phase1-test-bench.md, D2 and D5). */
+    /* Called once the opcode fetch M-cycle of the instruction at pc has
+     * ended, before the instruction's remaining cycles run. Same point as
+     * SameBoy's GB_set_execution_callback. For test benches and tracers
+     * (docs/research/phase-1.md, D2 and D5). */
     void (*instruction)(void *user, uint16_t pc, uint8_t opcode);
 
     /* --- ICD (Super Game Boy) interface, reserved for the bsnes plugin -----

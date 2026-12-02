@@ -35,8 +35,8 @@ An emulator's source code **is not hardware truth**: it is a well-tested hypothe
 6. **No `malloc` inside the core.** The frontend allocates memory (the core reports how much it needs).
 7. **The core knows nothing about the platform.** No SDL, files, threads or system clocks inside `src/core`. Input and output only through the public API and callbacks.
 8. **C-only public API.** One public header; no C++ in the core.
-9. **Tooling exception.** Development tools outside the core (e.g. `tools/sameboy-trace`, which links SameBoy) may use whatever standard their dependencies need (`gnu11` for SameBoy). The exception never applies to `src/core` or `include/`.
-10. **Firmware and commercial ROMs stay local.** Official boot ROMs, commercial ROMs and demos are never committed, downloaded by scripts, or uploaded to CI (not even as secrets). They are provided locally and verified by SHA-256; tests that need them report `skipped` when absent.
+9. **Tooling exception.** Development tools outside the core (e.g. `tools/sameboy-compare`, which links SameBoy) may use whatever standard their dependencies need (`gnu11` for SameBoy). The exception never applies to `src/core` or `include/`.
+10. **Commercial ROMs stay local; boot ROMs are fetched, never stored.** Commercial ROMs and demos are never committed, downloaded by scripts, or uploaded to CI (not even as secrets): they are provided locally and verified by SHA-256. Official boot ROMs are never committed either, but the build may download them from the pinned community source the emulator-testing community already uses (gbdev, as GBEmulatorShootout does), locally and in CI, verified by SHA-256 and cached outside the repository. Tests that need a missing asset report `skipped`; an unreachable boot ROM source also yields `skipped`, never `fail`.
 
 ## Timing model
 
@@ -53,7 +53,7 @@ These rules exist because passing tests with hacks produces an emulator that fai
 2. **No tables of observed results** and no scenario-named functions (`tile2_phase6_prefers_x`, `observed_lcdc3_table`…).
 3. **No detection of ROMs, tests or code patterns** to change behaviour (title, checksum, PC, opcode sequences).
 4. **Every timing fix cites its source** in the commit or a comment: Pan Docs, GBCTR, a SameBoy line, a docboy line or a hardware test.
-5. **Held-out test set.** Tests marked as held-out in `docs/ROADMAP.md` are not looked at or run while a phase is being developed; only when closing it. If they fail, look for the mechanism, not a patch.
+5. **Held-out tests.** Each phase dossier names a few tests that are not debugged while the phase is developed; they are run when closing it. It is a discipline, not a mechanism: no tooling hides them and reading their source is allowed. If they fail, look for the mechanism, not a patch.
 6. **Demos and commercial ROMs are first-class tests** (Prehistorik Man, Demotronic, GBVideoPlayer, Pinball Fantasies…), compared frame by frame against SameBoy.
 7. **Line budget per subsystem** (excluding tests). Exceeding it means stopping to review the design before continuing:
 
@@ -71,9 +71,7 @@ These rules exist because passing tests with hacks produces an emulator that fai
 1. **Research dossier before starting**, in `docs/research/phase-N.md`: the hardware mechanisms in scope with their sources, how SameBoy and docboy model them and where they differ, the pitfalls gb-cycle hit in that area, and open questions. The maintainer reviews it **before** any code is written.
 2. **Development** against the phase gate.
 3. **Dossier review before closing:** every mechanism in the dossier is implemented as a mechanism (no patches), and every open question is resolved or explicitly deferred.
-4. **Held-out run**, only then. Failures are analysed by mechanism; a held-out test that is debugged is **burned** and moves to the normal list (recorded in the phase decision log).
-
-**Studying vs. contaminating.** Studying hardware mechanisms in docs and oracle code is encouraged at any time. Reading the source code or expected outputs of a **held-out** test before the phase closes is forbidden. Ask: am I learning how the machine works, or how to answer one specific exam?
+4. **Held-out run**, only then. Failures are analysed by mechanism; a held-out test that is debugged becomes a normal gate test (recorded in the phase decision log).
 
 ## Way of working
 
