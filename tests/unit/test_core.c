@@ -129,7 +129,7 @@ static void test_load_rom_checks_the_cartridge(gbt_ctx *t)
 static void test_boot_rom_is_unsupported_until_phase_4(gbt_ctx *t)
 {
     static const uint8_t nop[] = {0x00};
-    static const uint8_t boot[GB_DMG_BOOT_ROM_SIZE];
+    static const uint8_t boot[GB_DMG_BOOT_ROM_SIZE] = {0};
     bench *b = bench_new(nop, 1u);
 
     GBT_CHECK(t, gb_load_boot_rom(b->gb, boot, 255u) == GB_ERR_BAD_ROM);
