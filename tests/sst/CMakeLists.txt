@@ -108,17 +108,6 @@ if(GB_SST_MAX_CASES GREATER 0)
   set(gb_sst_limit --max-cases ${GB_SST_MAX_CASES})
 endif()
 
-option(GB_DOWNLOAD_ASSETS
-  "Download test assets (SingleStepTests...) at configure time" ON)
-
-if(DEFINED ENV{GB_ASSET_CACHE_DIR})
-  file(TO_CMAKE_PATH "$ENV{GB_ASSET_CACHE_DIR}" gb_default_asset_dir)
-else()
-  set(gb_default_asset_dir "${PROJECT_BINARY_DIR}/assets")
-endif()
-set(GB_ASSET_CACHE_DIR "${gb_default_asset_dir}" CACHE PATH
-  "Where downloaded test assets are kept; share it between build trees")
-
 include("${CMAKE_CURRENT_SOURCE_DIR}/sources.cmake")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/sources.cmake")
