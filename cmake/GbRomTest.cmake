@@ -39,7 +39,9 @@
 
 include("${CMAKE_CURRENT_LIST_DIR}/GbRomSource.cmake")
 
-set(GB_ROM_DIR "${GB_ASSET_CACHE_DIR}/roms" CACHE PATH
+# Unpacked per build tree, outside the asset cache: unpacking the listed
+# paths takes a fraction of a second, so only the archives are cached.
+set(GB_ROM_DIR "${PROJECT_BINARY_DIR}/roms" CACHE PATH
   "Where downloaded test ROM suites are unpacked")
 
 if(DEFINED ENV{GB_LOCAL_ROMS})

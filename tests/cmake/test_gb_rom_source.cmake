@@ -3,8 +3,11 @@
 # so no network is needed (docs/research/phase-1.md, "D3 refined for gate
 # criterion 2"):
 #
-#   - an archive with the right SHA-256 is unpacked, once;
+#   - an archive with the right SHA-256 is kept in the asset cache and only
+#     its listed PATHS are unpacked, once; changing PATHS unpacks again,
+#     from the cached archive;
 #   - an interrupted extraction is redone;
+#   - a listed path the archive does not hold, or no PATHS, is fatal;
 #   - an archive with a wrong SHA-256 is rejected and nothing is unpacked;
 #   - an unreachable source, or one not downloaded, is reported missing;
 #   - a second URL is used when the first is unreachable, but not when the
@@ -38,6 +41,7 @@ function(expect actual expected what)
 endfunction()
 
 set(fixtures "${WORK_DIR}/fixtures")
+set(GB_ASSET_CACHE_DIR "${WORK_DIR}/cache")
 set(GB_ROM_DIR "${WORK_DIR}/roms")
 set(GB_DOWNLOAD_ASSETS ON)
 file_url(zip_url "${fixtures}/suite.zip")
@@ -51,7 +55,11 @@ if(DEFINED CASE)
   file(SHA256 "${fixtures}/suite.zip" zip_sha)
   file(SHA256 "${fixtures}/boot.bin" boot_sha)
   if(CASE STREQUAL "archive_bad_hash")
-    gb_rom_source(suite URL "${zip_url}" SHA256 ${bad})
+    gb_rom_source(suite URL "${zip_url}" SHA256 ${bad} PATHS dir)
+  elseif(CASE STREQUAL "path_not_in_archive")
+    gb_rom_source(suite URL "${zip_url}" SHA256 ${zip_sha} PATHS dir nowhere)
+  elseif(CASE STREQUAL "no_paths")
+    gb_rom_source(suite URL "${zip_url}" SHA256 ${zip_sha})
   elseif(CASE STREQUAL "first_url_bad_hash")
     # other.zip is reachable but is not boot.bin: the second URL, which
     # holds the right file, must never be tried.
@@ -98,28 +106,49 @@ file(SHA256 "${fixtures}/boot.bin" boot_sha)
 
 # --- Archives ------------------------------------------------------------------
 
-# Right SHA-256: unpacked into GB_ROM_DIR/<name>.
-gb_rom_source(suite URL "${zip_url}" SHA256 ${zip_sha})
+# Right SHA-256: the archive is kept in the asset cache, and only PATHS
+# are unpacked into GB_ROM_DIR/<name>.
+gb_rom_source(suite URL "${zip_url}" SHA256 ${zip_sha} PATHS dir)
 gb_rom_source_status(suite dir status)
 expect("${status}" VERIFIED "archive with the right SHA-256")
 expect("${dir}" "${GB_ROM_DIR}/suite" "source directory")
-if(NOT EXISTS "${dir}/dir/test.gb" OR NOT EXISTS "${dir}/top.gb")
+if(NOT EXISTS "${dir}/dir/test.gb")
   message(FATAL_ERROR "the verified archive was not unpacked")
 endif()
+if(EXISTS "${dir}/top.gb")
+  message(FATAL_ERROR "a path not in PATHS was unpacked")
+endif()
+file(GLOB cached "${GB_ASSET_CACHE_DIR}/archives/*")
+list(LENGTH cached n)
+expect("${n}" 1 "archives kept in the asset cache")
 
 # A verified extraction is not repeated: an edited file stays edited.
-file(WRITE "${dir}/top.gb" "edited\n")
-gb_rom_source(suite URL "${zip_url}" SHA256 ${zip_sha})
+file(WRITE "${dir}/dir/test.gb" "edited\n")
+gb_rom_source(suite URL "${zip_url}" SHA256 ${zip_sha} PATHS dir)
 gb_rom_source_status(suite dir status)
 expect("${status}" VERIFIED "second call")
-file(READ "${dir}/top.gb" content)
+file(READ "${dir}/dir/test.gb" content)
 expect("${content}" "edited\n" "a verified extraction was repeated")
+
+# New PATHS unpack again, from the cached archive: downloads off and an
+# unreachable URL change nothing.
+set(GB_DOWNLOAD_ASSETS OFF)
+gb_rom_source(suite URL "${missing_url}" SHA256 ${zip_sha} PATHS dir top.gb)
+set(GB_DOWNLOAD_ASSETS ON)
+gb_rom_source_status(suite dir status)
+expect("${status}" VERIFIED "new PATHS from the cached archive")
+file(READ "${dir}/dir/test.gb" content)
+expect("${content}" "gb-c fixture ROM\n" "new PATHS unpacked again")
+if(NOT EXISTS "${dir}/top.gb")
+  message(FATAL_ERROR "a path added to PATHS was not unpacked")
+endif()
 
 # An interrupted extraction (no marker) is redone from scratch.
 file(GLOB markers "${dir}/.gb-rom-source*")
 file(REMOVE ${markers})
 file(WRITE "${dir}/stray.gb" "left by an interrupted extraction\n")
-gb_rom_source(suite URL "${zip_url}" SHA256 ${zip_sha})
+file(WRITE "${dir}/top.gb" "half written\n")
+gb_rom_source(suite URL "${zip_url}" SHA256 ${zip_sha} PATHS dir top.gb)
 gb_rom_source_status(suite dir status)
 expect("${status}" VERIFIED "interrupted extraction")
 file(READ "${dir}/top.gb" content)
@@ -128,15 +157,19 @@ if(EXISTS "${dir}/stray.gb")
   message(FATAL_ERROR "an interrupted extraction was not cleaned up")
 endif()
 
+# A listed path the archive does not hold is a typo; PATHS is required.
+expect_fatal(path_not_in_archive "nowhere: Not found in archive")
+expect_fatal(no_paths "PATHS is required")
+
 # Wrong SHA-256: fatal, and nothing is unpacked.
-file(REMOVE_RECURSE "${GB_ROM_DIR}")
+file(REMOVE_RECURSE "${GB_ROM_DIR}" "${GB_ASSET_CACHE_DIR}")
 expect_fatal(archive_bad_hash "does not match its pinned SHA-256")
 if(EXISTS "${GB_ROM_DIR}/suite")
   message(FATAL_ERROR "an archive with a wrong SHA-256 was unpacked")
 endif()
 
 # Unreachable: missing, nothing unpacked, and the configure goes on.
-gb_rom_source(gone URL "${missing_url}" SHA256 ${zip_sha})
+gb_rom_source(gone URL "${missing_url}" SHA256 ${zip_sha} PATHS dir)
 gb_rom_source_status(gone dir status)
 expect("${status}" MISSING "unreachable archive")
 if(EXISTS "${dir}")
@@ -145,7 +178,7 @@ endif()
 
 # Downloads switched off and nothing cached: missing, nothing fetched.
 set(GB_DOWNLOAD_ASSETS OFF)
-gb_rom_source(offline URL "${zip_url}" SHA256 ${zip_sha})
+gb_rom_source(offline URL "${zip_url}" SHA256 ${zip_sha} PATHS dir)
 gb_rom_source_status(offline dir status)
 expect("${status}" MISSING "downloads off, nothing cached")
 if(EXISTS "${dir}")
@@ -162,9 +195,11 @@ expect("${status}" VERIFIED "unreachable first URL, good second URL")
 file(SHA256 "${dir}/boot.bin" got)
 expect("${got}" "${boot_sha}" "file from the second URL")
 
-file(REMOVE_RECURSE "${GB_ROM_DIR}")
+file(REMOVE_RECURSE "${GB_ROM_DIR}" "${GB_ASSET_CACHE_DIR}")
 expect_fatal(first_url_bad_hash "does not match its pinned SHA-256")
-if(EXISTS "${GB_ROM_DIR}/boot/boot.bin")
+gb_rom_source_status(boot dir status)
+file(GLOB_RECURSE left "${GB_ROM_DIR}/*boot.bin" "${GB_ASSET_CACHE_DIR}/*boot.bin")
+if(left)
   message(FATAL_ERROR "the second URL was tried after a wrong file")
 endif()
 
@@ -187,8 +222,8 @@ set(GB_ASSET_CACHE_DIR \"${WORK_DIR}/${name}-assets\")
 set(GB_DOWNLOAD_ASSETS ON)
 set(GB_ACTIVE_PHASE 1)
 include(GbRomTest)
-gb_rom_source(suite URL \"${zip_url}\" SHA256 ${zip_sha})
-gb_rom_source(gone URL \"${missing_url}\" SHA256 ${zip_sha})
+gb_rom_source(suite URL \"${zip_url}\" SHA256 ${zip_sha} PATHS dir top.gb)
+gb_rom_source(gone URL \"${missing_url}\" SHA256 ${zip_sha} PATHS dir)
 ${body}
 ")
   set(gen_args "")
