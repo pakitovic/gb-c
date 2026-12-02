@@ -6,9 +6,11 @@ hardware mechanisms in scope, how SameBoy, docboy and SingleStepTests model
 them, the pitfalls gb-cycle hit, and the decisions taken with the maintainer
 (D-numbers, decision log at the end).
 
-**Status: refined with the maintainer on 2026-12-02.** Q1–Q6 were answered one
-at a time; D1, D5 and D8, first proposed as SameBoy defaults, were then
-reviewed and accepted the same way.
+**Status: reviewed at the close of phase 2, 2026-12-02.** Q1–Q6 were answered
+one at a time; D1, D5 and D8, first proposed as SameBoy defaults, were then
+reviewed and accepted the same way. At closing, every mechanism (M1–M9) was
+checked against the code and its tests, and every open question is answered
+or deferred to a named phase.
 
 Phase 2 builds the CPU only, on the fake flat memory of the SingleStepTests
 runner (`docs/research/phase-1.md`, D6). There is no bus, no timer, no I/O:
@@ -351,9 +353,9 @@ void gb_cpu_cycle_idu(gb_cpu *cpu, uint16_t addr); /* IDU drives addr */
   (gb-cycle `CPU.md`, known pitfalls).
 - SingleStepTests compares only the kind of `---` cycles, so both functions
   are `---` for the runner; it records the IDU address and never compares it.
-- `src/core/cpu.h` changes accordingly in the first phase 2 code change; its
-  current `gb_cpu_cycle_no_access(cpu, addr)` comment already defers the
-  question to this dossier.
+- `src/core/cpu.h` changed accordingly in the first phase 2 code change,
+  replacing phase 1's `gb_cpu_cycle_no_access(cpu, addr)`, whose comment
+  deferred the question to this dossier.
 
 ### D5. Interrupt dispatch
 
@@ -464,7 +466,7 @@ out**, reopening phase 1, D7 ("none: SingleStepTests is exhaustive").
 - **Scope, honestly:** a weak check (3 of 500 files, same generator), but it
   costs only discipline and sits where cheating is most common.
 - They still count for the 100% of the gate; only when they run changes. They
-  get the `held-out` label next to `phase2` in `tests/sst/CMakeLists.txt` in
+  got the `held-out` label next to `phase2` in `tests/sst/CMakeLists.txt` in
   the first phase 2 code change. A failure at closing is analysed by mechanism
   and the file becomes a normal gate test (phase 1, D7).
 
@@ -550,3 +552,6 @@ Deferred, not phase 2:
 | 2026-12-02 | D10 (maintainer's decision): the CPU lands in seven changes by instruction family; SingleStepTests files of families not implemented yet are listed as pending and pass while at least one case fails. |
 | 2026-12-02 | D10 extended (maintainer's decision): implemented held-out files are registered disabled until phase 2 closes, then run with `GB_SST_RUN_HELD_OUT=ON`. |
 | 2026-12-02 | Last CPU change (D10): EI, DI, HALT, the HALT bug, minimal STOP, interrupt dispatch and illegal opcodes, with the unit tests of D2 in `tests/unit/test_cpu_control.c`. The pending list is empty and its handling removed; HALT's SingleStepTests exception is lifted (D6). As in SameBoy, a halted CPU woken with IME set dispatches in the same `gb_cpu_run()`, after its halted M-cycle. A PCL push onto IF during dispatch deferred to phase 3. |
+| 2026-12-02 | Dossier review at closing (maintainer's decision): M1–M9 implemented as mechanisms, D1–D10 as built, deferred questions each name their phase; stale future-tense text updated. Gate criterion 1 confirmed with `10.json` not run (D7) and the `fb.json` exception (phase 1, D6), both noted in the roadmap. |
+| 2026-12-02 | Held-out run (D9) with `GB_SST_RUN_HELD_OUT=ON`: `27.json`, `e8.json` and `f8.json` pass 1,000 of 1,000 cases each on the first run, under ASan and UBSan. Nothing was debugged against them. |
+| 2026-12-02 | Phase 2 closed and phase 3 made active (maintainer's decision). The held-out files now run as gate tests, so `GB_SST_RUN_HELD_OUT` is gone. D10 applied to ROM tests so phase 3 starts green without hiding anything: its 48 gate tests are pending (`tests/roms/pending.cmake`, `WILL_FAIL`), each removed by the change that lands its mechanism, and its 55 gbmicrotest held-out tests are disabled until phase 3 closes with `GB_RUN_HELD_OUT=ON` (`cmake/GbRomTest.cmake`). |

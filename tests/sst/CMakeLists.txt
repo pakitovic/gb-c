@@ -146,17 +146,12 @@ file(MAKE_DIRECTORY "${gb_sst_dir}")
 set(gb_sst_except_fb ei-with-ime-set)
 set(gb_sst_not_run "10.json")
 
-# Held-out (docs/research/phase-2.md, D9): DAA, ADD SP,e and LD HL,SP+e are
-# implemented from GBCTR and Pan Docs alone and their cases are not looked
-# at until phase 2 closes. They still count for the gate; the label only
-# marks them (ctest -L held-out), as the discipline in AGENTS.md asks.
+# Held-out (docs/research/phase-2.md, D9): DAA, ADD SP,e and LD HL,SP+e were
+# implemented from GBCTR and Pan Docs alone and their cases were not looked
+# at until phase 2 closed. They were registered disabled until then (D10)
+# and passed at closing; phase 2 is closed, so they now run as gate tests.
+# The label still marks them (ctest -L held-out).
 set(gb_sst_held_out "27.json" "e8.json" "f8.json")
-
-# A held-out file whose family is implemented is registered disabled, so
-# neither a local run nor CI shows its result before phase 2 closes (D9,
-# D10). Closing the phase configures with GB_SST_RUN_HELD_OUT=ON to run them.
-option(GB_SST_RUN_HELD_OUT
-  "Run the held-out SingleStepTests files (phase 2 closing)" OFF)
 
 # Pending families (docs/research/phase-2.md, D10): while the CPU was built
 # family by family, the files of families not implemented yet were listed
@@ -208,13 +203,8 @@ foreach(i RANGE 0 ${gb_sst_last} 2)
   if(file IN_LIST gb_sst_held_out)
     list(APPEND labels held-out)
   endif()
-  set(disabled FALSE)
-  if(file IN_LIST gb_sst_held_out AND NOT GB_SST_RUN_HELD_OUT)
-    set(disabled TRUE)
-  endif()
   set_tests_properties(sst-${opcode} PROPERTIES
     SKIP_RETURN_CODE 77
-    DISABLED ${disabled}
     LABELS "${labels}")
 endforeach()
 

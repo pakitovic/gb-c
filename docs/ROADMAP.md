@@ -4,7 +4,7 @@ Each phase has a scope, deliverables and a **gate**: objective criteria that mus
 
 States: `[ ]` pending · `[~]` in progress · `[x]` closed
 
-> **Active phase: 2.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
+> **Active phase: 3.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
 
 Every phase follows the cycle in `AGENTS.md`: research dossier → development → dossier review → held-out run.
 
@@ -75,7 +75,7 @@ Every phase follows the cycle in `AGENTS.md`: research dossier → development �
 
 ---
 
-## Phase 2 — SM83 CPU in isolation `[~]`
+## Phase 2 — SM83 CPU in isolation `[x]`
 
 **Scope:** the CPU only, on a fake flat memory that records every access.
 
@@ -85,15 +85,15 @@ Every phase follows the cycle in `AGENTS.md`: research dossier → development �
 - Every memory access is an observable M-cycle.
 
 **Gate**
-- [ ] 100% of the SM83 SingleStepTests, **including per-cycle bus activity**.
-- [ ] Unit tests for interrupt dispatch, `EI`/`DI`/`RETI`, `HALT`, the HALT bug, minimal `STOP` and illegal opcodes pass, each citing its hardware source (SingleStepTests does not cover them; `docs/research/phase-2.md`, D2).
-- [ ] CPU within its line budget.
-- [ ] Dossier review done.
-- [ ] **Held-out** tests run at the end: SingleStepTests `27.json` (DAA), `e8.json` (`ADD SP,e`) and `f8.json` (`LD HL,SP+e`) (`docs/research/phase-2.md`, D9).
+- [x] 100% of the SM83 SingleStepTests, **including per-cycle bus activity**. Two documented departures: `10.json` (`STOP`) is not run, because SingleStepTests models `STOP` as 1 byte against Pan Docs and SameBoy, and `STOP` is covered by the unit tests instead (`docs/research/phase-2.md`, D7); `fb.json` (`EI`) runs with its `ei-with-ime-set` exception, a field that is not observable (`docs/research/phase-1.md`, D6).
+- [x] Unit tests for interrupt dispatch, `EI`/`DI`/`RETI`, `HALT`, the HALT bug, minimal `STOP` and illegal opcodes pass, each citing its hardware source (SingleStepTests does not cover them; `docs/research/phase-2.md`, D2).
+- [x] CPU within its line budget.
+- [x] Dossier review done.
+- [x] **Held-out** tests run at the end: SingleStepTests `27.json` (DAA), `e8.json` (`ADD SP,e`) and `f8.json` (`LD HL,SP+e`) (`docs/research/phase-2.md`, D9).
 
 ---
 
-## Phase 3 — Bus, memory map, timer and interrupts `[ ]`
+## Phase 3 — Bus, memory map, timer and interrupts `[~]`
 
 **Scope:** the CPU connected to a minimal DMG system, without a real PPU.
 
