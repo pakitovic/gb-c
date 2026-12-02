@@ -870,9 +870,9 @@ static opcode_handler *const opcodes[256] = {
  *   - Locked: nothing else. Halted with IME clear: a request wakes it, with
  *     no dispatch and no fetch in this step. IME set and a request: the
  *     interrupt is dispatched, waking a halted CPU first.
- *   - Otherwise, unless halted, one instruction: the opcode fetch, undoing
- *     its PC increment if HALT left the HALT bug (sm83_cpu.c:1711-1714),
- *     then its handler.
+ *   - Otherwise, unless halted, one instruction: the opcode fetch, reported
+ *     to the owner (sm83_cpu.c:1708-1710), undoing its PC increment if
+ *     HALT left the HALT bug (sm83_cpu.c:1711-1714), then its handler.
  */
 void gb_cpu_run(gb_cpu *cpu)
 {
@@ -904,6 +904,7 @@ void gb_cpu_run(gb_cpu *cpu)
             cpu->halted = 0;
     } else {
         opcode = read_pc(cpu);
+        gb_cpu_opcode_fetched(cpu, (uint16_t)(cpu->pc - 1u), opcode);
         if (cpu->halt_bug) {
             cpu->pc = (uint16_t)(cpu->pc - 1u);
             cpu->halt_bug = 0;
