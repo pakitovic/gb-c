@@ -45,7 +45,7 @@ Each ROM test declares exactly one detector. `gb-romtest` never guesses a test's
   - `fail` (optional): the values meaning fail. When omitted, any value other than `pass` and `running` is a fail.
   - `signature` (optional): an address and a byte sequence that must be present before the result byte is trusted, so uninitialised RAM can never produce a pass.
 
-  Blargg's newer tests (`mem_timing-2`, `oam_bug`) report only this way: `$A001-$A003` hold the signature `$DE,$B0,$61`, `$A000` holds `$80` while running and the result code when done, `$00` being pass (Blargg, `mem_timing-2/readme.txt` and `oam_bug/readme.txt`, "Output to memory"). They need cartridge RAM at `$A000`. The docboy test suite (`0xFFF0`: 1 pass, 2 fail) and gbmicrotest (`0xFF82`: 1 pass, `0xFF` fail) values come from gb-cycle's data and must be confirmed against their upstream sources before use.
+  Blargg's newer tests (`mem_timing-2`, `oam_bug`) report only this way: `$A001-$A003` hold the signature `$DE,$B0,$61`, `$A000` holds `$80` while running and the result code when done, `$00` being pass (Blargg, `mem_timing-2/readme.txt` and `oam_bug/readme.txt`, "Output to memory"). They need cartridge RAM at `$A000`. gbmicrotest writes `$01` (pass) or `$FF` (fail) to `$FF82` (confirmed upstream: `aappleby/GBMicrotest`, `tests/macros.inc`, `test_end2`, commit `463eb6b`). The docboy test suite value (`0xFFF0`: 1 pass, 2 fail) comes from gb-cycle's data and must be confirmed against its upstream source before use.
 - **Framebuffer references.** Reference images come only from the **upstream suite** or from a **SameBoy capture with its origin recorded**, never from gb-c itself. Images are stored, not hashes, so a failure can produce a visual diff.
 - **Pixel content is compared exactly.** The core outputs shade indices 0–3 (`gb_pixel`, DMG), and a framebuffer either equals the reference shade by shade or it does not.
 - **Colour tolerance lives in the reference conversion, not in the comparison.** Upstream references are RGB PNGs, each suite with its own palette. Each suite declares the four colours of its references (shade 0 to 3). `gb-romtest` decodes the PNG with a small decoder of its own under `tools/` (never in the core; see D4 as built), converts each pixel to grayscale and maps it to the declared shade whose grayscale value is nearest, provided the distance is at most 50 out of 255; a pixel with no shade that close is a configuration error, never a `fail`.
@@ -300,15 +300,38 @@ Held-out tests are a **discipline, not a mechanism**. Each phase names, in this 
 | Phase | Held-out |
 |---|---|
 | 2 — CPU | None: SingleStepTests is exhaustive per instruction |
-| 3 — Bus, timer, interrupts | SameSuite folders for DMG interrupts and timer (exact inventory to be written here during phase 1) |
+| 3 — Bus, timer, interrupts | gbmicrotest timer families, 55 ROMs (`tests/roms/gbmicrotest.cmake`, see below) |
 | 4 — DMG PPU | Mealybug Tearoom (DMG), AGE `m3-*`, local demos compared against SameBoy |
+
+### Phase 3 held-out: gbmicrotest
+
+The roadmap first promised "SameSuite folders for DMG interrupts and timer", but c-sp v7.0 has no `same-suite/timer/` folder and `same-suite/interrupt/` holds only `ei_delay_halt.gb`. Every other timer or interrupt candidate outside the phase 3 gate lists needs the PPU without saying so, read from their sources:
+
+- SameSuite `interrupt/ei_delay_halt` and AGE `halt/*` turn the LCD off by waiting for `LY` = 144, and use VBlank and STAT interrupts.
+- wilbertpol's Mooneye fork (`acceptance/timer/timer_if`) prints its result after `wait_vblank`, which busy-waits on `LY`.
+
+Without a PPU they hang, so they are candidates for the phase 4 held-out, decided in its dossier.
+
+gbmicrotest (Austin Appleby, written to debug the gate-level GateBoy; checked on a DMG-CPU B/C per its README and the c-sp howto) fits phase 3: an independent author with a different way of measuring (one read at one cycle, with `TIMA` used as a cycle counter) from Mooneye and Blargg, which build the gate. Three families are held out, **whole** (maintainer's decision):
+
+| Family | ROMs | Mechanism |
+|---|---|---|
+| `timer_*` | 46 | `TIMA` increment on the falling edge of the selected `DIV` bit, `TIMA` reload delay, writes to `TIMA`/`TMA` around the reload, `DIV` phase |
+| `int_timer_*` | 7 | Timer interrupt dispatch, with `HALT` and with `NOP`s |
+| `div_inc_timing_*` | 2 | `DIV` increment timing |
+
+- **Whole families, not a sample.** Each family sweeps adjacent cycles (`_a`, `_b`…); the cycle where the result flips is what it checks, and a sample would likely drop that edge. They are more than "a few" tests, but each runs in under two frames.
+- **No boot or PPU dependency.** Every one resets `DIV` before measuring and touches no PPU register.
+- **Registration.** `tests/roms/gbmicrotest.cmake`: `gb_rom_test(... PHASE 3 LABELS held-out)`, without `gate`; `memory-byte` on `$FF82`, pass `$01`, fail `$FF`, `memory-result` stop, two frames (c-sp howto and gb-cycle's `timeout_frames`). `gbmicrotest` is added to the archive's `PATHS`, so the configure checks every listed path. Until phase 3 they are disabled; `ctest -L held-out` selects them.
+- **Left out:** `004-*` (result only in VRAM), `halt_bug`, `halt_op_dupe*` and `is_if_set_during_ime0` (STAT or LCD off/on, phase 4), `poweron_*` (post-boot state, already compared by gate criterion 5 and the phase 3 gate).
+- **Pitfall: the result byte is HRAM.** `$FF82` is not cleared by the test before it runs and HRAM powers up with garbage on hardware. `memory-result` is checked after every frame, so a core that never writes the result could be judged on HRAM's initial value. gb-c's initial HRAM is deterministic (aligned with SameBoy), and these tests finish in a few hundred cycles, well within the first frame. The empty core reads `$FF` there and all 55 report `fail` (checked when the list was written).
 
 ## Open questions
 
 - **CGB colour (phase 8).** CGB pixels are raw 15-bit colours, and references come from colour-corrected screenshots; a real colour tolerance may be needed there. Decided in the phase 8 dossier.
 - **Post-boot fields checked in phase 3.** The dump holds PPU registers (`LCDC`, `STAT`, `LY`…) that a core without a PPU cannot match. Which fields the phase 3 check compares is decided in the phase 3 dossier.
-- **docboy and gbmicrotest result bytes** (D1): confirm against their upstream sources.
-- **Phase 3 held-out list (gate criterion 6).** SameSuite has almost no DMG interrupt or timer tests: c-sp v7.0 has no `same-suite/timer/` folder, and `same-suite/interrupt/` holds a single ROM (`ei_delay_halt.gb`). The phase 3 held-out promised by the roadmap ("SameSuite folders for DMG interrupts and timer") is nearly empty and needs other candidates.
+- **docboy result byte** (D1): confirm against its upstream source.
+- **Phase 4 held-out additions.** SameSuite `interrupt/ei_delay_halt`, AGE `halt/*` and wilbertpol's `timer_if` need the PPU (D7); whether they join the phase 4 held-out is decided in its dossier.
 - **GBEmulatorShootout score (phase 4).** Proposed in the phase 4 dossier as informative only, judged by its own screenshot criterion.
 - **SingleStepTests exceptions (phase 2).** HALT, STOP and `ei` after EI (D6 as built) are settled against GBCTR, Pan Docs and SameBoy, then with ROM tests in phase 3.
 - **Interrupt inputs of the CPU (phase 2 or 3).** `src/core/cpu.h` has no way yet for the CPU to see pending interrupts (`IE & IF`); SingleStepTests never dispatches one. Added when interrupts are implemented, aligned with how SameBoy's CPU reads them.
@@ -335,3 +358,4 @@ Held-out tests are a **discipline, not a mechanism**. Each phase names, in this 
 | 2026-12-02 | Only the c-sp archive is cached (3.7 MB); its `PATHS` are unpacked per build tree (27 MB of 172 MB), as gb-cycle materialises only listed files (maintainer's decision). |
 | 2026-12-02 | OAM DMA belongs to phase 4, bus side included (maintainer's decision). The Mooneye `*_timing` tests that measure CPU accesses with it also busy-wait on `LY` (`wait_vblank`), so they need the PPU anyway; only `oam_dma/basic`, `reg_read` and `sources-GS` would run without one, too few to widen phase 3. |
 | 2026-12-02 | D5 refined for gate criteria 4 and 5 (maintainer's decisions): `CY` from SameBoy's public API (`GB_run` return values), closing that open question; criterion 4 proven by comparator unit tests on synthetic traces and a SameBoy-against-SameBoy test with an altered register; synthetic ROMs generated by the tool for the post-boot dump (zero and non-zero header checksum); dump read by public API except the internal `DIV` counter (`GB_INTERNAL`); SameBoy fetched by `git fetch` of its pinned commit; the tool runs on the native GCC and Clang CI jobs only. |
+| 2026-12-02 | D7: phase 3 held-out is gbmicrotest's `timer_*`, `int_timer_*` and `div_inc_timing_*` families, whole (maintainer's decision), registered in `tests/roms/gbmicrotest.cmake` with the `held-out` label; SameSuite has almost no DMG timer or interrupt tests, and the other candidates need the PPU. D1: gbmicrotest's `$FF82` protocol confirmed upstream. |
