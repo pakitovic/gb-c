@@ -1,15 +1,15 @@
 # SingleStepTests SM83 runner (docs/research/phase-1.md, D6).
 #
 # The runner is built in phase 1 so that phase 2 starts with its measuring
-# stick ready. Until the CPU exists it is linked with an empty CPU and every
-# downloaded case must fail; phase 2 links src/core/cpu.c instead and drops
-# --expect-fail.
+# stick ready. Phase 2 implements the CPU one instruction family at a time
+# (docs/research/phase-2.md, D10): the opcode files of families not yet
+# implemented are listed as pending below, and each change that implements
+# a family removes its block from the list.
 
 include(GbFetch)
 
-# Which CPU the runner measures, and what it must report.
+# Which CPU the runner measures.
 set(gb_sst_cpu_source "${CMAKE_CURRENT_SOURCE_DIR}/empty_cpu.c")
-set(gb_sst_expect --expect-fail)
 
 # Parser, case model and fake machine, shared by every runner build.
 add_library(sst STATIC sst.c sst_json.c)
@@ -150,6 +150,50 @@ set(gb_sst_not_run "10.json")
 # marks them (ctest -L held-out), as the discipline in AGENTS.md asks.
 set(gb_sst_held_out "27.json" "e8.json" "f8.json")
 
+# Pending families (docs/research/phase-2.md, D10): opcode files whose
+# instructions are not implemented yet. Their tests pass only while at least
+# one case still fails (WILL_FAIL), so a family that starts passing by
+# accident is noticed, and removing a block turns its tests red until the
+# family is implemented. The list is empty when phase 2 closes. Blocks
+# follow the order of the phase 2 changes.
+set(gb_sst_pending_ops
+  # 16-bit loads and the stack: LD rr,nn, LD (nn),SP, LD SP,HL, POP, PUSH.
+  01 11 21 31 08 f9 c1 d1 e1 f1 c5 d5 e5 f5
+  # 8-bit ALU: ALU A,r and ALU A,n, INC r, DEC r, rotates on A, DAA, CPL,
+  # SCF, CCF.
+  80 81 82 83 84 85 86 87 88 89 8a 8b 8c 8d 8e 8f
+  90 91 92 93 94 95 96 97 98 99 9a 9b 9c 9d 9e 9f
+  a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 aa ab ac ad ae af
+  b0 b1 b2 b3 b4 b5 b6 b7 b8 b9 ba bb bc bd be bf
+  c6 ce d6 de e6 ee f6 fe
+  04 0c 14 1c 24 2c 34 3c 05 0d 15 1d 25 2d 35 3d
+  07 0f 17 1f 27 2f 37 3f
+  # 16-bit ALU: INC rr, DEC rr, ADD HL,rr, ADD SP,e, LD HL,SP+e.
+  03 13 23 33 0b 1b 2b 3b 09 19 29 39 e8 f8
+  # Jumps, calls and returns: JP, JR, CALL, RET, RETI, RST.
+  c3 c2 ca d2 da e9 18 20 28 30 38 cd c4 cc d4 dc
+  c9 c0 c8 d0 d8 d9 c7 cf d7 df e7 ef f7 ff
+  # CPU control: DI, EI, HALT.
+  f3 fb 76)
+# The CB-prefixed instructions: all 256.
+set(gb_sst_pending_cb ON)
+
+set(gb_sst_pending "")
+foreach(op IN LISTS gb_sst_pending_ops)
+  list(APPEND gb_sst_pending "${op}.json")
+endforeach()
+if(gb_sst_pending_cb)
+  foreach(n RANGE 0 255)
+    math(EXPR op "${n}" OUTPUT_FORMAT HEXADECIMAL)
+    string(REGEX REPLACE "^0x" "" op "${op}")
+    string(LENGTH "${op}" len)
+    if(len EQUAL 1)
+      set(op "0${op}")
+    endif()
+    list(APPEND gb_sst_pending "cb ${op}.json")
+  endforeach()
+endif()
+
 set(gb_sst_reachable ${GB_DOWNLOAD_ASSETS})
 set(gb_sst_missing 0)
 list(LENGTH GB_SST_FILES gb_sst_len)
@@ -185,18 +229,29 @@ foreach(i RANGE 0 ${gb_sst_last} 2)
   string(REPLACE " " "-" opcode "${opcode}")
   set(except_args "")
   string(REPLACE "-" "_" key "${opcode}")
-  foreach(name IN LISTS gb_sst_except_${key})
-    list(APPEND except_args --except ${name})
-  endforeach()
+  # A pending file runs without its exceptions: they mask fields of a
+  # finished instruction, and with them HALT's file would already pass
+  # with an opcode that only fetches.
+  if(NOT file IN_LIST gb_sst_pending)
+    foreach(name IN LISTS gb_sst_except_${key})
+      list(APPEND except_args --except ${name})
+    endforeach()
+  endif()
   add_test(NAME sst-${opcode}
-    COMMAND sst_runner ${gb_sst_expect} --reports 1 ${gb_sst_limit}
+    COMMAND sst_runner --reports 1 ${gb_sst_limit}
             ${except_args} "${dest}")
   set(labels "phase2;sst")
   if(file IN_LIST gb_sst_held_out)
     list(APPEND labels held-out)
   endif()
+  set(will_fail FALSE)
+  if(file IN_LIST gb_sst_pending)
+    set(will_fail TRUE)
+    list(APPEND labels pending)
+  endif()
   set_tests_properties(sst-${opcode} PROPERTIES
     SKIP_RETURN_CODE 77
+    WILL_FAIL ${will_fail}
     LABELS "${labels}")
 endforeach()
 
