@@ -7,8 +7,9 @@
  * gb-romtest is linked with it in phase 1 to show that every detector
  * reports fail or timeout when the core does nothing, instead of passing
  * what it cannot have checked (docs/ROADMAP.md, phase 1 gate). From phase
- * 3 on, gb-romtest links the real core instead (tools/gb-romtest/
- * CMakeLists.txt).
+ * 3 on, gb-romtest links the real core, and this one only builds
+ * gb-romtest-empty-core and sameboy-compare-empty-core for those phase 1
+ * self-tests (tools/gb-romtest/CMakeLists.txt).
  */
 #include "gb/gb.h"
 

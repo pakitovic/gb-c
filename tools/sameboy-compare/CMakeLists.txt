@@ -76,8 +76,12 @@ target_compile_definitions(gbsc_sameboy PRIVATE
   GBSC_SAMEBOY_COMMIT="${GB_SAMEBOY_COMMIT}")
 target_link_libraries(gbsc_sameboy PUBLIC gbsc sameboy_core)
 
-# The gb-c side measures the same core as gb-romtest: the empty core in
-# phase 1, gb::core from phase 3 on (tools/gb-romtest/CMakeLists.txt).
-add_executable(sameboy-compare main.c gbc_side.c
-  "${gb_romtest_core_source}")
+# The gb-c side measures the same core as gb-romtest: gb::core, and the
+# empty core for the phase 1 self-test (tools/gb-romtest/CMakeLists.txt).
+add_executable(sameboy-compare main.c gbc_side.c)
 target_link_libraries(sameboy-compare PRIVATE gbsc_sameboy gb::core)
+
+add_executable(sameboy-compare-empty-core main.c gbc_side.c
+  "${gb_empty_core_source}")
+target_link_libraries(sameboy-compare-empty-core PRIVATE gbsc_sameboy
+  gb::headers)

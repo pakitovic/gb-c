@@ -162,3 +162,27 @@ gb_rom_test(mooneye-acceptance-serial-boot-sclk-align-dmgabcmgb PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/serial/boot_sclk_align-dmgABCmgb.gb
   ${gb_mooneye} LABELS gate)
+
+# --- emulator-only/mbc1 (phase-3.md, D7) ---
+# Verified by their author on a flash cartridge with a genuine MBC1B1 chip;
+# none waits on LY. multicart_rom_8Mb (MBC1M) is phase 6: a multicart
+# cannot be told from its header (GBCTR, "MBC1 multicarts").
+#
+# Budgets: gb-cycle's timeout_frames for mooneye-emulator-mbc1-mbc5 (data,
+# not logic): the bits_* tests sweep whole register ranges and need more
+# than the suite's 180 frames.
+
+set(gb_mooneye_mbc1
+  bits_bank1 420  bits_bank2 420  bits_mode 540  bits_ramg 780
+  ram_64kb 180    ram_256kb 180   rom_512kb 180  rom_1Mb 180
+  rom_2Mb 180     rom_4Mb 180     rom_8Mb 180    rom_16Mb 180)
+while(gb_mooneye_mbc1)
+  list(POP_FRONT gb_mooneye_mbc1 rom frames)
+  string(TOLOWER "${rom}" name)
+  string(REPLACE "_" "-" name "${name}")
+  gb_rom_test(mooneye-emulator-only-mbc1-${name} PHASE 3
+    SOURCE game-boy-test-roms
+    ROM mooneye-test-suite/emulator-only/mbc1/${rom}.gb
+    DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES ${frames}
+    LABELS gate)
+endwhile()

@@ -87,6 +87,21 @@ target_link_libraries(test_cpu_control PRIVATE gbt)
 add_test(NAME test_cpu_control COMMAND test_cpu_control)
 set_tests_properties(test_cpu_control PROPERTIES LABELS "phase2;cpu")
 
+# The core behind gb.h (docs/research/phase-3.md): lifecycle, execution and
+# the memory map, on synthetic ROMs.
+gb_add_test(test_core unit/test_core.c)
+set_tests_properties(test_core PROPERTIES LABELS "phase3;core")
+
+# MBC1 on the cartridge unit itself (phase-3.md, M5): links the core and
+# reads its private header, as test_cpu_control reads cpu.h.
+gb_add_test(test_mbc1 unit/test_mbc1.c)
+target_include_directories(test_mbc1 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_mbc1 PROPERTIES LABELS "phase3;core")
+
+# The serial port with its internal clock (phase-3.md, M6, D1, D3).
+gb_add_test(test_serial unit/test_serial.c)
+set_tests_properties(test_serial PROPERTIES LABELS "phase3;core")
+
 # --- Harness self-tests ---------------------------------------------------
 # A harness that cannot fail proves nothing: this test contains a false check
 # and must make the process exit non-zero.

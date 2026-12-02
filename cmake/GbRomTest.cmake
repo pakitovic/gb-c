@@ -12,6 +12,7 @@
 #             [FAIL <value>...] [SIGNATURE <addr> <byte>...]]
 #     [REFERENCE <png> PALETTE <RRGGBB> <RRGGBB> <RRGGBB> <RRGGBB>]
 #     [EXPECT pass|fail|timeout|hang|skipped]
+#     [EMPTY_CORE]
 #     [LABELS <label>...])
 #
 # PHASE is the roadmap phase whose gate needs the test. It is compared with
@@ -48,8 +49,9 @@
 #
 # Every test declares its detector, stop condition and budget; nothing is
 # guessed (D1, D2). PALETTE lists the colours of the reference's shades 0
-# to 3 (D1). EXPECT is for gb-romtest's own self-tests: a listed ROM test
-# always expects pass.
+# to 3 (D1). EXPECT and EMPTY_CORE are for gb-romtest's own self-tests: a
+# listed ROM test always expects pass, on the real core. EMPTY_CORE runs
+# gb-romtest-empty-core, the phase 1 stand-in that emulates nothing.
 
 include("${CMAKE_CURRENT_LIST_DIR}/GbRomSource.cmake")
 
@@ -79,7 +81,7 @@ function(_gb_rom_path out path root)
 endfunction()
 
 function(gb_rom_test name)
-  cmake_parse_arguments(PARSE_ARGV 1 arg "LOCAL"
+  cmake_parse_arguments(PARSE_ARGV 1 arg "LOCAL;EMPTY_CORE"
     "PHASE;ROM;SOURCE;SHA256;MODEL;DETECTOR;STOP;BUDGET_FRAMES;REFERENCE;EXPECT"
     "MEMORY;PALETTE;LABELS")
   if(arg_UNPARSED_ARGUMENTS)
@@ -181,7 +183,11 @@ function(gb_rom_test name)
     list(APPEND args --expect ${arg_EXPECT})
   endif()
 
-  add_test(NAME ${name} COMMAND gb-romtest ${args})
+  set(tool gb-romtest)
+  if(arg_EMPTY_CORE)
+    set(tool gb-romtest-empty-core)
+  endif()
+  add_test(NAME ${name} COMMAND ${tool} ${args})
   set_tests_properties(${name} PROPERTIES
     SKIP_RETURN_CODE 77
     LABELS "phase${arg_PHASE};${arg_LABELS}")

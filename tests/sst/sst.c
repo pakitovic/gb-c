@@ -297,6 +297,14 @@ void gb_cpu_clear_interrupt_flag(gb_cpu *cpu, uint8_t bit)
     (void)bit;
 }
 
+/* SingleStepTests has no instruction boundary event to compare. */
+void gb_cpu_opcode_fetched(gb_cpu *cpu, uint16_t pc, uint8_t opcode)
+{
+    (void)cpu;
+    (void)pc;
+    (void)opcode;
+}
+
 /* --- Running and comparing ------------------------------------------------ */
 
 static void load(sst_machine *m, const sst_state *s)

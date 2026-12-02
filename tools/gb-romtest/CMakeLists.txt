@@ -17,12 +17,16 @@ if(MSVC)
   target_compile_definitions(romtest PUBLIC _CRT_SECURE_NO_WARNINGS)
 endif()
 
-# Which core gb-romtest measures. Phase 1 has no emulation: gb-romtest is
-# linked with the empty core and every ROM test must report fail or
-# timeout. The phase that brings the core up links gb::core instead.
-set(gb_romtest_core_source "${CMAKE_CURRENT_SOURCE_DIR}/empty_core.c")
-# tools/sameboy-compare measures the same core.
-set(gb_romtest_core_source "${gb_romtest_core_source}" PARENT_SCOPE)
+# Which core gb-romtest measures: the real one, gb::core, since phase 3.
+# The empty core stays as gb-romtest-empty-core for the phase 1
+# self-tests, which show that every detector reports fail or timeout when
+# the core does nothing (tests/romtest/; docs/ROADMAP.md, phase 1 gate).
+set(gb_empty_core_source "${CMAKE_CURRENT_SOURCE_DIR}/empty_core.c")
+# tools/sameboy-compare builds the same two variants.
+set(gb_empty_core_source "${gb_empty_core_source}" PARENT_SCOPE)
 
-add_executable(gb-romtest main.c "${gb_romtest_core_source}")
-target_link_libraries(gb-romtest PRIVATE romtest)
+add_executable(gb-romtest main.c)
+target_link_libraries(gb-romtest PRIVATE romtest gb::core)
+
+add_executable(gb-romtest-empty-core main.c "${gb_empty_core_source}")
+target_link_libraries(gb-romtest-empty-core PRIVATE romtest)

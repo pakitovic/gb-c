@@ -39,6 +39,12 @@ typedef struct machine {
     uint8_t iflag;  /* IF, $FF0F, bits 4-0 */
     size_t count;   /* M-cycles since the last mark */
     entry log[MAX_LOG];
+    /* gb_cpu_opcode_fetched() calls since the last mark, and the last
+     * one's arguments and M-cycle (its value of count). */
+    size_t fetched;
+    uint16_t fetched_pc;
+    uint8_t fetched_opcode;
+    size_t fetched_at;
 } machine;
 
 static machine m;
@@ -112,6 +118,16 @@ void gb_cpu_clear_interrupt_flag(gb_cpu *cpu, uint8_t bit)
     x->iflag = (uint8_t)(x->iflag & ~(1u << bit) & 0x1Fu);
 }
 
+void gb_cpu_opcode_fetched(gb_cpu *cpu, uint16_t pc, uint8_t opcode)
+{
+    machine *x = machine_of(cpu);
+
+    x->fetched++;
+    x->fetched_pc = pc;
+    x->fetched_opcode = opcode;
+    x->fetched_at = x->count;
+}
+
 /* --- Helpers --------------------------------------------------------------- */
 
 /* A running CPU at pc with SP at $D000, the given code at pc, IE and IF. */
@@ -135,6 +151,7 @@ static void setup(uint16_t pc, const uint8_t *code, size_t len, uint8_t ime,
 static size_t run(void)
 {
     m.count = 0;
+    m.fetched = 0;
     gb_cpu_run(&m.cpu);
     return m.count;
 }
@@ -531,9 +548,65 @@ static void test_illegal_opcodes_lock(gbt_ctx *t)
     }
 }
 
+/* --- Opcode fetch report (phase-3.md, M9) ------------------------------------ */
+
+/* The owner learns of each instruction's opcode fetch once that read
+ * M-cycle has ended and before the instruction's other M-cycles, with the
+ * address it was read from: SameBoy's execution callback point (GB_cpu_run,
+ * sm83_cpu.c:1704-1710), which gb.h's instruction callback promises. */
+static void test_opcode_fetch_is_reported_after_its_cycle(gbt_ctx *t)
+{
+    static const uint8_t code[] = {0xFA, 0x00, 0xC0}; /* LD A,($C000) */
+
+    setup(0x0200u, code, sizeof code, 0u, 0x00u, 0x00u);
+    GBT_CHECK(t, run() == 4u);
+    GBT_CHECK(t, m.fetched == 1u);
+    GBT_CHECK(t, m.fetched_pc == 0x0200u && m.fetched_opcode == 0xFAu);
+    GBT_CHECK(t, m.fetched_at == 1u);
+}
+
+/* Interrupt dispatch reads [PC] and aborts it (D5), and a halted CPU
+ * fetches nothing: neither is an instruction, so neither is reported
+ * (SameBoy reports only its "run mode" fetch). */
+static void test_dispatch_and_halt_report_no_fetch(gbt_ctx *t)
+{
+    static const uint8_t code[] = {0x00};
+
+    setup(0x1234u, code, 1u, 1u, 0x01u, 0x01u);
+    GBT_CHECK(t, run() == 5u);
+    GBT_CHECK(t, m.fetched == 0u);
+
+    setup(0x1234u, code, 1u, 0u, 0x00u, 0x00u);
+    m.cpu.halted = 1u;
+    GBT_CHECK(t, run() == 1u);
+    GBT_CHECK(t, m.fetched == 0u);
+}
+
+/* After the HALT bug the next fetch reads [PC] without incrementing PC, so
+ * the byte runs twice and is reported twice from the same address
+ * (SameBoy reports pc - 1 before undoing the increment). */
+static void test_halt_bug_fetch_is_reported_twice(gbt_ctx *t)
+{
+    static const uint8_t code[] = {0x04}; /* INC B */
+
+    setup(0x0300u, code, 1u, 0u, 0x00u, 0x00u);
+    m.cpu.halt_bug = 1u;
+    run();
+    GBT_CHECK(t, m.fetched == 1u && m.fetched_pc == 0x0300u);
+    run();
+    GBT_CHECK(t, m.fetched == 1u && m.fetched_pc == 0x0300u);
+    GBT_CHECK(t, m.cpu.b == 2u && m.cpu.pc == 0x0301u);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
+        {"opcode fetch is reported after its cycle",
+         test_opcode_fetch_is_reported_after_its_cycle},
+        {"dispatch and HALT report no fetch",
+         test_dispatch_and_halt_report_no_fetch},
+        {"HALT bug fetch is reported twice",
+         test_halt_bug_fetch_is_reported_twice},
         {"dispatch trace", test_dispatch_trace},
         {"dispatch priority", test_dispatch_priority},
         {"dispatch cancelled by PCH push on IE",

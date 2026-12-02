@@ -6,8 +6,9 @@
  * (docs/research/phase-2.md, D3, D4 and D8). Two parties implement it:
  *
  *   - The CPU implements gb_cpu_run().
- *   - Whoever owns the CPU implements the four gb_cpu_cycle_*() functions
- *     and the three interrupt inputs: the system bus inside the core
+ *   - Whoever owns the CPU implements the four gb_cpu_cycle_*() functions,
+ *     the three interrupt inputs and the opcode fetch report: the system
+ *     bus inside the core
  *     (phase 3), or the flat fake memory of the SingleStepTests runner
  *     (tests/sst/), which records every call.
  *
@@ -133,5 +134,16 @@ uint8_t gb_cpu_interrupt_flags(gb_cpu *cpu);
 
 /* Clears bit (0-4) of IF when interrupt dispatch takes that request. */
 void gb_cpu_clear_interrupt_flag(gb_cpu *cpu, uint8_t bit);
+
+/*
+ * Opcode fetch report (docs/research/phase-3.md, M9). Called once the read
+ * M-cycle that fetched an instruction's opcode has ended and before the
+ * instruction's other M-cycles, with the address it was read from: the
+ * point of SameBoy's execution callback (GB_cpu_run, sm83_cpu.c:1704-1710),
+ * where gb.h's instruction callback fires. It costs no M-cycle. Interrupt
+ * dispatch, whose read of [PC] is aborted, and a halted, stopped or locked
+ * CPU report nothing. Owners with no use for it implement it empty.
+ */
+void gb_cpu_opcode_fetched(gb_cpu *cpu, uint16_t pc, uint8_t opcode);
 
 #endif /* GB_CORE_CPU_H */

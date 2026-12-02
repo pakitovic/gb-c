@@ -1,0 +1,166 @@
+/*
+ * bus.c - the DMG memory map and the CPU's owner side of src/core/cpu.h
+ * (docs/research/phase-3.md, M1-M3, M7, D4, D5).
+ *
+ * Timing (D4): an access acts at the start of its M-cycle, and the system
+ * is then advanced by that M-cycle's 4 clocks before the next access. That
+ * is SameBoy's lazy model: cycle_read() and cycle_write() first apply the
+ * cycles the previous M-cycle left pending, then access, then leave 4
+ * pending (sm83_cpu.c:85-94 and 113-125), and GB_cpu_run() flushes what is
+ * left at the end of every step (flush_pending_cycles, sm83_cpu.c:1718).
+ * Applying each M-cycle's clocks right after its access is the same
+ * sequence of events, with nothing left pending between steps.
+ */
+#include "core.h"
+
+/* The CPU is the core's first member (core.h). */
+static gb_core_t *core_of(gb_cpu *cpu)
+{
+    return (gb_core_t *)(void *)cpu;
+}
+
+/* --- Memory map (Pan Docs, "Memory Map"; GBCTR, memory map appendix) ----- */
+
+/* $FF00-$FF7F. Only the registers phase 3 builds are mapped; every other
+ * address, including the joypad, PPU, APU and wave RAM registers until
+ * their phases, is driven by nothing and reads $FF, because the internal
+ * bus is precharged at the start of each M-cycle (GBCTR, "Undriven bus
+ * values"; D5). */
+static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
+{
+    switch (reg) {
+    case 0x01: /* SB */
+    case 0x02: /* SC */
+        return gb_serial_read(gb, reg);
+    case 0x0F: /* IF: bits 7-5 read 1 (Pan Docs, "Interrupts") */
+        return (uint8_t)(gb->iflag | 0xE0u);
+    default:
+        return 0xFFu;
+    }
+}
+
+static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
+{
+    switch (reg) {
+    case 0x01:
+    case 0x02:
+        gb_serial_write(gb, reg, value);
+        break;
+    case 0x0F:
+        gb->iflag = (uint8_t)(value & 0x1Fu);
+        break;
+    default:
+        break; /* nothing listens (D5) */
+    }
+}
+
+uint8_t gb_bus_read(const gb_core_t *gb, uint16_t addr)
+{
+    if (addr < 0x8000u)
+        return gb_cart_read(&gb->cart, addr);
+    if (addr < 0xA000u) /* VRAM, unlocked until the PPU (phase 4) */
+        return gb->vram[addr - 0x8000u];
+    if (addr < 0xC000u)
+        return gb_cart_read(&gb->cart, addr);
+    if (addr < 0xFE00u) /* WRAM, and its echo at $E000-$FDFF */
+        return gb->wram[addr & 0x1FFFu];
+    if (addr < 0xFEA0u) /* OAM, unlocked until the PPU (phase 4) */
+        return gb->oam[addr - 0xFE00u];
+    if (addr < 0xFF00u) /* its DMG value depends on the PPU mode: phase 4 */
+        return 0xFFu;
+    if (addr < 0xFF80u)
+        return read_io(gb, (uint8_t)(addr & 0x7Fu));
+    if (addr < 0xFFFFu)
+        return gb->hram[addr - 0xFF80u];
+    return gb->ie;
+}
+
+void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
+{
+    if (addr < 0x8000u)
+        gb_cart_write(&gb->cart, addr, value);
+    else if (addr < 0xA000u)
+        gb->vram[addr - 0x8000u] = value;
+    else if (addr < 0xC000u)
+        gb_cart_write(&gb->cart, addr, value);
+    else if (addr < 0xFE00u)
+        gb->wram[addr & 0x1FFFu] = value;
+    else if (addr < 0xFEA0u)
+        gb->oam[addr - 0xFE00u] = value;
+    else if (addr < 0xFF00u)
+        ; /* phase 4 */
+    else if (addr < 0xFF80u)
+        write_io(gb, (uint8_t)(addr & 0x7Fu), value);
+    else if (addr < 0xFFFFu)
+        gb->hram[addr - 0xFF80u] = value;
+    else
+        gb->ie = value;
+}
+
+/* --- Time ----------------------------------------------------------------- */
+
+/* The rest of the system after one M-cycle (D4). */
+static void m_cycle(gb_core_t *gb)
+{
+    gb->clocks += 4u;
+    gb->frame_clocks += 4u;
+    gb_timer_m_cycle(gb);
+}
+
+/* --- The CPU's owner (src/core/cpu.h) ------------------------------------- */
+
+uint8_t gb_cpu_cycle_read(gb_cpu *cpu, uint16_t addr)
+{
+    gb_core_t *gb = core_of(cpu);
+    uint8_t value = gb_bus_read(gb, addr);
+
+    m_cycle(gb);
+    return value;
+}
+
+void gb_cpu_cycle_write(gb_cpu *cpu, uint16_t addr, uint8_t value)
+{
+    gb_core_t *gb = core_of(cpu);
+
+    gb_bus_write(gb, addr, value);
+    m_cycle(gb);
+}
+
+/* SameBoy's cycle_no_access() only adds 4 pending clocks (D4). */
+void gb_cpu_cycle_no_access(gb_cpu *cpu)
+{
+    m_cycle(core_of(cpu));
+}
+
+/* The IDU's address matters for the OAM corruption bug only (phase 4b). */
+void gb_cpu_cycle_idu(gb_cpu *cpu, uint16_t addr)
+{
+    (void)addr;
+    m_cycle(core_of(cpu));
+}
+
+uint8_t gb_cpu_interrupt_enable(gb_cpu *cpu)
+{
+    return core_of(cpu)->ie;
+}
+
+uint8_t gb_cpu_interrupt_flags(gb_cpu *cpu)
+{
+    return core_of(cpu)->iflag;
+}
+
+void gb_cpu_clear_interrupt_flag(gb_cpu *cpu, uint8_t bit)
+{
+    gb_core_t *gb = core_of(cpu);
+
+    gb->iflag = (uint8_t)(gb->iflag & ~(1u << bit) & 0x1Fu);
+}
+
+/* gb.h's instruction callback, at SameBoy's execution callback point. */
+void gb_cpu_opcode_fetched(gb_cpu *cpu, uint16_t pc, uint8_t opcode)
+{
+    gb_core_t *gb = core_of(cpu);
+
+    if (gb->callbacks.instruction != NULL)
+        gb->callbacks.instruction(gb->callbacks.user, pc, opcode);
+}
