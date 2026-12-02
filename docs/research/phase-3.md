@@ -8,7 +8,7 @@ the maintainer (D-numbers, decision log at the end).
 
 **Status: draft, 2026-12-02.** D1–D3 are proposed as defaults (SameBoy, or
 the mechanism Pan Docs draws where SameBoy splits it in two). Q1–Q6 are put to
-the maintainer one at a time; Q1 (D4) and Q2 (D2) are decided.
+the maintainer one at a time; Q1 (D4), Q2 (D2) and Q3 (D5) are decided.
 
 Phase 3 connects the phase 2 CPU to a minimal DMG system with no PPU and no
 APU: memory map, cartridge (no mapper and MBC1), `IF`/`IE`, the timer and the
@@ -346,6 +346,21 @@ as built), which settles phase 1's open question on the access point.
   criterion 3), and advancing first with the access at the end of the
   M-cycle (shifts `DIV`'s phase against SameBoy and needs another seed).
 
+### D5. Registers of subsystems that do not exist yet
+
+Maintainer's decision (Q3, 2026-12-02): PPU, APU and joypad registers read
+`$FF` and ignore writes in phase 3, because nothing drives the bus for them
+(GBCTR, "Undriven bus values": the internal bus is precharged to 1 at the
+start of each M-cycle). Each phase that builds a subsystem takes its
+registers over.
+
+- Mooneye's `quit` then reads `LY` = `$FF` (≥ 160), takes its "PPU missing"
+  path and reports through registers only (`common/lib/quit.s`,
+  `is_ppu_broken`). Blargg's `wait_vbl` loop on `LY = $90` gives up after its
+  `BC` timeout (from `$FB1E`).
+- **Rejected:** plain storage seeded with post-boot values: `LY` would read
+  `$00` and send Mooneye into `LY` = 143 waits with no timeout.
+
 ## Open questions (one at a time)
 
 1. ~~**Q1 — Bus timing model.**~~ Decided (D4).
@@ -361,7 +376,8 @@ as built), which settles phase 1's open question on the access point.
 2. ~~**Q2 — Timer structure (D2).**~~ Decided (D2).
    **Q2 as asked:** Single edge detector plus explicit reload
    state, or SameBoy's encoding with its separate glitch function.
-3. **Q3 — Registers of subsystems that do not exist yet.** PPU, APU and
+3. ~~**Q3 — Registers of subsystems that do not exist yet.**~~ Decided (D5).
+   **Q3 as asked:** PPU, APU and
    joypad registers in phase 3: read `$FF` and ignore writes (nothing drives
    the bus; GBCTR), or plain storage seeded with post-boot values.
    Recommended `$FF`: Mooneye's `quit` then sees `LY` ≥ 160, takes its "PPU
@@ -423,3 +439,4 @@ RTC, camera and IR included.
 | 2026-12-02 | First draft: M1–M9, D1–D3 proposed (SameBoy, docboy and Pan Docs agree), Q1–Q6 open. |
 | 2026-12-02 | D4 (Q1, maintainer's decision): SameBoy's lazy bus timing, access at the start of the M-cycle, post-boot counter `$ABCC` at the `$0100` fetch; sub-M-cycle `IF` cases deferred to phase 4. |
 | 2026-12-02 | D2 accepted (Q2, maintainer's decision): one falling-edge latch on `TAC.enable AND counter[bit]` re-evaluated after every counter change and `TAC` write, and explicit overflow states A and B; SameBoy's separate glitch function and read-time special case rejected. |
+| 2026-12-02 | D5 (Q3, maintainer's decision): PPU, APU and joypad registers read `$FF` and ignore writes until their phase. |
