@@ -6,3 +6,9 @@
 gb_add_test(test_sameboy_compare test_compare.c)
 target_link_libraries(test_sameboy_compare PRIVATE gbsc)
 set_tests_properties(test_sameboy_compare PROPERTIES LABELS "phase1;sameboy-compare")
+
+# --- Unit tests: the synthetic ROMs' header -------------------------------------
+gb_add_test(test_sameboy_compare_rom test_rom.c)
+target_link_libraries(test_sameboy_compare_rom PRIVATE gbsc)
+set_tests_properties(test_sameboy_compare_rom PROPERTIES
+  LABELS "phase1;sameboy-compare")

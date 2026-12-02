@@ -1,0 +1,105 @@
+/*
+ * Unit tests for the synthetic ROMs of tools/sameboy-compare
+ * (tools/sameboy-compare/rom.c; docs/research/phase-1.md, "D5 refined for
+ * gate criteria 4 and 5"). The DMG boot ROM locks up unless the logo and
+ * the header checksum are right (Pan Docs, "The Cartridge Header", $0104
+ * and $014D), and the post-boot flags depend on whether that checksum is
+ * zero (Pan Docs, "Power Up Sequence"), so both ROMs are checked here
+ * against the header rules, not against SameBoy.
+ */
+#include "gbt.h"
+#include "rom.h"
+
+#include <string.h>
+
+/* Pan Docs, "The Cartridge Header", $0104-$0133. */
+static const uint8_t nintendo_logo[48] = {
+    0xCE, 0xED, 0x66, 0x66, 0xCC, 0x0D, 0x00, 0x0B, 0x03, 0x73, 0x00, 0x83,
+    0x00, 0x0C, 0x00, 0x0D, 0x00, 0x08, 0x11, 0x1F, 0x88, 0x89, 0x00, 0x0E,
+    0xDC, 0xCC, 0x6E, 0xE6, 0xDD, 0xDD, 0xD9, 0x99, 0xBB, 0xBB, 0x67, 0x63,
+    0x6E, 0x0E, 0xEC, 0xCC, 0xDD, 0xDC, 0x99, 0x9F, 0xBB, 0xB9, 0x33, 0x3E};
+
+/* Pan Docs, $014D: x = 0; for i in $0134..$014C: x = x - rom[i] - 1. */
+static uint8_t header_checksum(const uint8_t *rom)
+{
+    unsigned x = 0, i;
+    for (i = 0x0134u; i <= 0x014Cu; i++)
+        x = (x - rom[i] - 1u) & 0xFFu;
+    return (uint8_t)x;
+}
+
+/* Pan Docs, $014E-$014F: big-endian sum of every byte but these two. */
+static unsigned global_checksum(const uint8_t *rom)
+{
+    unsigned long sum = 0;
+    size_t i;
+    for (i = 0; i < GBSC_ROM_SIZE; i++)
+        if (i != 0x014Eu && i != 0x014Fu)
+            sum += rom[i];
+    return (unsigned)(sum & 0xFFFFu);
+}
+
+static void check_common(gbt_ctx *t, const uint8_t *rom)
+{
+    /* Entry point: NOP; JP $0150. */
+    GBT_CHECK(t, rom[0x0100] == 0x00u);
+    GBT_CHECK(t, rom[0x0101] == 0xC3u);
+    GBT_CHECK(t, rom[0x0102] == 0x50u && rom[0x0103] == 0x01u);
+    GBT_CHECK(t, memcmp(rom + 0x0104, nintendo_logo, sizeof nintendo_logo)
+                     == 0);
+    /* DMG only, no SGB, ROM only, 32 KiB, no RAM. */
+    GBT_CHECK(t, rom[0x0143] == 0x00u);
+    GBT_CHECK(t, rom[0x0146] == 0x00u);
+    GBT_CHECK(t, rom[0x0147] == 0x00u);
+    GBT_CHECK(t, rom[0x0148] == 0x00u);
+    GBT_CHECK(t, rom[0x0149] == 0x00u);
+    GBT_CHECK(t, rom[0x014D] == header_checksum(rom));
+    GBT_CHECK(t, ((unsigned)rom[0x014E] << 8 | rom[0x014F])
+                     == global_checksum(rom));
+    /* INC B; JR -3: every entry differs from the previous one. */
+    GBT_CHECK(t, rom[0x0150] == 0x04u);
+    GBT_CHECK(t, rom[0x0151] == 0x18u);
+    GBT_CHECK(t, rom[0x0152] == 0xFDu);
+}
+
+static void test_checksum_zero(gbt_ctx *t)
+{
+    static uint8_t rom[GBSC_ROM_SIZE];
+
+    gbsc_make_rom(rom, GBSC_ROM_CHECKSUM_ZERO);
+    check_common(t, rom);
+    GBT_CHECK(t, rom[0x014D] == 0x00u);
+}
+
+static void test_checksum_nonzero(gbt_ctx *t)
+{
+    static uint8_t rom[GBSC_ROM_SIZE];
+
+    gbsc_make_rom(rom, GBSC_ROM_CHECKSUM_NONZERO);
+    check_common(t, rom);
+    GBT_CHECK(t, rom[0x014D] != 0x00u);
+}
+
+/* Deterministic: the same call gives the same bytes. */
+static void test_deterministic(gbt_ctx *t)
+{
+    static uint8_t x[GBSC_ROM_SIZE], y[GBSC_ROM_SIZE];
+
+    memset(x, 0x55, sizeof x);
+    memset(y, 0xAA, sizeof y);
+    gbsc_make_rom(x, GBSC_ROM_CHECKSUM_ZERO);
+    gbsc_make_rom(y, GBSC_ROM_CHECKSUM_ZERO);
+    GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
+    gbsc_make_rom(y, GBSC_ROM_CHECKSUM_NONZERO);
+    GBT_CHECK(t, memcmp(x, y, sizeof x) != 0);
+}
+
+int main(void)
+{
+    static const gbt_case cases[] = {
+        {"checksum_zero", test_checksum_zero},
+        {"checksum_nonzero", test_checksum_nonzero},
+        {"deterministic", test_deterministic},
+    };
+    return gbt_run(cases, GBT_COUNT(cases));
+}
