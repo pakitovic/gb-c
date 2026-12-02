@@ -153,18 +153,29 @@ The phase 2 gate is "100% of SingleStepTests SM83, including per-cycle bus activ
 - **Pinned data.** Commit `f9c30210245dd691661db39f5ace022c465ecc2f`, directory `v1/`: 500 files (244 base opcodes, since the 11 illegal ones and the `CB` prefix have none, plus 256 `CB` opcodes), 1,000 cases each, 161 MB. `tests/sst/sources.cmake` holds the SHA-256 of every file. They are downloaded one by one from `raw.githubusercontent.com` at configure time by `gb_fetch` (`cmake/GbFetch.cmake`) into `GB_ASSET_CACHE_DIR` (default `<build>/assets`, or the environment variable of the same name, which CI sets and caches). A file with a wrong SHA-256 stops the configure; an unreachable source leaves the file missing and its test reports `skipped`.
 - **Format as found** (the upstream README is older than the data):
   - `cycles` holds one entry per M-cycle, starting with the opcode fetch of the instruction under test and ending with its last M-cycle; the fetch of the next opcode is not included. Pins are `r-m` (read), `-wm` (write) or `---` (no access).
-  - `---` entries repeat the last address and data; the README says the bus is then disconnected and the values are there "for convenience". The runner compares only the kind of those cycles. For reads and writes it compares the kind, the address and the data (a `null` would be skipped; the pinned data has none).
+  - `---` entries repeat the last address and data; the README says the bus is then disconnected and the values are there "for convenience". The cause is in Ares, from which the tests were generated: its `idle()` takes no address. The runner compares only the kind of those cycles. For reads and writes it compares the kind, the address and the data (a `null` would be skipped; the pinned data has none).
   - `initial.ie` is present in every case with a random 0 or 1 and never in `final`; the README says to ignore it, and the runner does. IE itself is the byte at `0xFFFF` of the flat RAM.
-  - `final.ei` appears only in `fb.json` (EI): 1 when EI left IME pending. The runner treats an absent `ei` as 0 and always compares it.
+  - `final.ei` appears only in `fb.json` (EI), always 1, even when IME was already 1. The runner treats an absent `ei` as 0 and compares it, except as listed below.
   - `ram` lists the addresses an instruction touches; only those are compared. The bus log already catches a write anywhere else.
 - **The CPU–memory contract** is `src/core/cpu.h`:
   - `gb_cpu` holds the architectural state as separate bytes (`a`, `f`, `b`… `sp`, `pc`, `ime`, `ime_toggle`), so nothing depends on how a register pair sits in memory.
-  - The CPU implements `gb_cpu_run()`: one instruction, opcode fetch included, as SameBoy's `GB_cpu_run()` and SingleStepTests slice it.
+  - `halted` is part of the observable state too (SameBoy's `halted`); SingleStepTests does not record it.
+  - The CPU implements `gb_cpu_run()`: one instruction, opcode fetch included, as SameBoy's `GB_cpu_run()` and SingleStepTests slice it; while halted, one M-cycle, since a halted CPU never finishes an instruction.
   - The CPU's owner implements `gb_cpu_cycle_read()`, `gb_cpu_cycle_write()` and `gb_cpu_cycle_no_access()`, one M-cycle each, named after SameBoy's `cycle_read()`, `cycle_write()` and `cycle_no_access()`. The bus advances the rest of the system there; the CPU never counts time.
+  - Every M-cycle is an event, internal ones included, and `gb_cpu_cycle_no_access()` carries the value the CPU drives on the address bus (`rr` for `INC rr`/`DEC rr`, `SP` for `PUSH`/`CALL`/`RST`, `HL` for `LD SP,HL`; GBCTR and SameBoy's `cycle_oam_bug()`), which the OAM corruption bug needs in phase 4b. The runner records it but never compares it with SingleStepTests.
   - The two sides are joined at link time, not through function pointers: a direct call per M-cycle, as in SameBoy. The core will link the CPU with its bus (phase 3); the runner links it with the fake memory.
+- **What SingleStepTests is trusted for** (maintainer's decision, 2026-12-02): registers, final RAM, and the kind of every M-cycle with its address and data on reads and writes. That is what GBCTR's tables confirm for every instruction family with internal cycles. What it inherits from Ares without independent support is a **closed list of documented exceptions**, settled in phase 2 against GBCTR, Pan Docs and SameBoy, and in phase 3 with ROM tests:
+
+  | File | Exception | Why |
+  |---|---|---|
+  | `fb.json` (EI) | `ei-with-ime-set`: `ei` not compared when IME was already 1 | Ares sets it unconditionally; SameBoy sets `ime_toggle` only when IME is clear. Unobservable with IME set |
+  | `76.json` (HALT) | `cycles`: M-cycle log not compared | Ares loops on `idle()` while halted and the generator cut it after two; SameBoy reads `[PC]` without time on entry |
+  | `10.json` (STOP) | Not run | Ares reads no operand (1 byte); Pan Docs and SameBoy give 2 bytes with no interrupt pending. Without its PC and M-cycles nothing would be left: an empty CPU passes all 1,000 cases |
+
+  Each exception masks only its own field, shown by `synthetic/except_pass.json` and `synthetic/except_fail.json`. Interrupt dispatch and HALT exits are not in SingleStepTests at all and get their own tests.
 - **Runner.** `tests/sst/`: a pull JSON parser that never allocates (`sst_json.c`, written for this format instead of vendoring jsmn: no token array to size and no third-party code), the case model and fake machine (`sst.c`), and `sst_runner`. Exit codes: 0 verdict as expected, 1 not, 2 read or parse error, 77 file missing (`skipped`).
 - **Phase 1 evidence for the gate:**
-  - The runner is linked with an empty CPU (`tests/sst/empty_cpu.c`) and every `sst-*` test runs with `--expect-fail`: it passes only if every one of the 1,000 cases fails. 500,000 of 500,000 fail.
+  - The runner is linked with an empty CPU (`tests/sst/empty_cpu.c`) and every `sst-*` test runs with `--expect-fail`: it passes only if every one of the 1,000 cases fails. 499,000 of 499,000 fail (the 499 files that are run, exceptions applied).
   - A NOP test double (`tests/sst/nop_cpu.c`) passes the hand-written `synthetic/pass.json`, fails every case of `synthetic/fail.json` (each differs from a passing case in exactly one register, flag, RAM byte or M-cycle), and passes all 1,000 real cases of `00.json` (NOP).
   - `--expect-fail` is itself shown to fail when a case passes.
 - **Phase 2 switch:** link `src/core/cpu.c` instead of `empty_cpu.c` and drop `--expect-fail` (`tests/sst/CMakeLists.txt`).
@@ -187,9 +198,9 @@ Held-out tests are a **discipline, not a mechanism**. Each phase names, in this 
 - **CGB colour (phase 8).** CGB pixels are raw 15-bit colours, and references come from colour-corrected screenshots; a real colour tolerance may be needed there. Decided in the phase 8 dossier.
 - **SameBoy cycle counter.** How `tools/sameboy-compare` reads SameBoy's cycle count (no public API) for `CY` (D5). Settled when the tool is built.
 - **docboy and gbmicrotest result bytes** (D1): confirm against their upstream sources.
-- **SingleStepTests HALT and STOP (phase 2).** `76.json` (HALT) and `10.json` (STOP) expect 3 M-cycles: the fetch and two `---` cycles, whatever IME holds. That is how Ares, from which the tests were generated, slices those instructions, not an established hardware fact. To be checked against GBCTR and SameBoy before phase 2 adopts it.
+- **SingleStepTests exceptions (phase 2).** HALT, STOP and `ei` after EI (D6 as built) are settled against GBCTR, Pan Docs and SameBoy, then with ROM tests in phase 3.
 - **Interrupt inputs of the CPU (phase 2 or 3).** `src/core/cpu.h` has no way yet for the CPU to see pending interrupts (`IE & IF`); SingleStepTests never dispatches one. Added when interrupts are implemented, aligned with how SameBoy's CPU reads them.
-- **Address on internal cycles (phase 4b).** `gb_cpu_cycle_no_access()` carries no address. The OAM corruption bug needs the address the IDU puts on the bus during `INC rr`/`DEC rr` (SameBoy: `cycle_oam_corruption()`); SingleStepTests does not record it. The contract gains it in phase 4b.
+- **Address on internal cycles where GBCTR and SameBoy differ (phase 2).** GBCTR gives `$0000` for the internal cycles of `JP nn`, `RET`, `ADD HL,rr`… and "PCH" for `JR`; SameBoy leaves the bus unchanged and uses PC for `JR`. Decided in the phase 2 dossier, SameBoy by default.
 
 ## Decision log
 
@@ -205,3 +216,4 @@ Held-out tests are a **discipline, not a mechanism**. Each phase names, in this 
 | 2026-12-02 | D1: exact comparison on shade indices; references mapped from RGB to shades with GBEmulatorShootout's grayscale threshold (≤ 50); shootout score as information only. |
 | 2026-12-02 | Design refined from the base with the maintainer: three layers of evidence; CTest orchestrates and CMake downloads (no Python orchestrator, no regression report, test lists in CMake instead of TOML); `tools/sameboy-compare` replaces trace files and the trace diff tool; SingleStepTests runner added to phase 1 (D6); held-out tests become a discipline without tooling (D7). |
 | 2026-12-02 | D6 built: CPU–memory contract in `src/core/cpu.h` (link-time seam, SameBoy cycle names), own non-allocating JSON parser instead of jsmn, per-file SHA-256 downloads with `gb_fetch`, only the kind of `---` cycles compared, `initial.ie` ignored and absent `final.ei` read as 0. |
+| 2026-12-02 | D6: SingleStepTests trusted only for what GBCTR confirms (maintainer's decision); closed list of exceptions for EI, HALT and STOP (STOP not run); internal M-cycles carry the CPU's address-bus value in the contract; `halted` added to the observable state. |
