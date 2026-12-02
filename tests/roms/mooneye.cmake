@@ -1,0 +1,163 @@
+# Mooneye Test Suite in the phase 3 gate (docs/ROADMAP.md): acceptance/timer
+# and the CPU acceptance tests that do not depend on the PPU, for DMG-ABC.
+#
+# Every test ends with LD B,B and leaves B C D E H L = 3 5 8 13 21 34 on a
+# pass (common/lib/quit.s). With no PPU, LY never reaches 144: quit.s then
+# skips the screen (is_ppu_broken), so these tests run on the phase 3 core.
+#
+# Budget: gb-cycle's timeout_frames for mooneye-acceptance (data, not logic).
+#
+# PHASE 3: disabled until phase 3 is active.
+#
+# Left out, read from the test sources at mooneye-test-suite master:
+#   - they need OAM DMA, which no phase 3 deliverable provides: the timing
+#     tests that measure accesses with it (add_sp_e, call, call_cc, jp,
+#     jp_cc, ld_hl_sp_e, push, ret, ret_cc, reti, rst _timing), oam_dma/*,
+#     oam_dma_restart, oam_dma_start, oam_dma_timing;
+#   - they wait on LY or a VBLANK/STAT interrupt from the PPU: di_timing-GS,
+#     halt_ime0_ei, halt_ime0_nointr_timing, halt_ime1_timing2-GS,
+#     interrupts/ie_push, ppu/*, bits/mem_oam;
+#   - they read PPU or APU registers: bits/unused_hwio-GS,
+#     boot_hwio-dmgABCmgb;
+#   - other models: *-dmg0, *-mgb, *-S, *-sgb, *-sgb2.
+
+set(gb_mooneye DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 180)
+
+# --- acceptance/timer ---
+
+gb_rom_test(mooneye-acceptance-timer-div-write PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/timer/div_write.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-timer-rapid-toggle PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/timer/rapid_toggle.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-timer-tim00 PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/timer/tim00.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-timer-tim00-div-trigger PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/timer/tim00_div_trigger.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-timer-tim01 PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/timer/tim01.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-timer-tim01-div-trigger PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/timer/tim01_div_trigger.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-timer-tim10 PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/timer/tim10.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-timer-tim10-div-trigger PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/timer/tim10_div_trigger.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-timer-tim11 PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/timer/tim11.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-timer-tim11-div-trigger PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/timer/tim11_div_trigger.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-timer-tima-reload PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/timer/tima_reload.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-timer-tima-write-reloading PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/timer/tima_write_reloading.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-timer-tma-write-reloading PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/timer/tma_write_reloading.gb
+  ${gb_mooneye} LABELS gate)
+
+# --- CPU, interrupts, serial and post-boot state ---
+
+gb_rom_test(mooneye-acceptance-bits-reg-f PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/bits/reg_f.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-boot-div-dmgabcmgb PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/boot_div-dmgABCmgb.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-boot-regs-dmgabc PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/boot_regs-dmgABC.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-div-timing PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/div_timing.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-ei-sequence PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/ei_sequence.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-ei-timing PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/ei_timing.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-halt-ime1-timing PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/halt_ime1_timing.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-if-ie-registers PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/if_ie_registers.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-instr-daa PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/instr/daa.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-intr-timing PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/intr_timing.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-pop-timing PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/pop_timing.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-rapid-di-ei PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/rapid_di_ei.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-reti-intr-timing PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/reti_intr_timing.gb
+  ${gb_mooneye} LABELS gate)
+
+gb_rom_test(mooneye-acceptance-serial-boot-sclk-align-dmgabcmgb PHASE 3
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/serial/boot_sclk_align-dmgABCmgb.gb
+  ${gb_mooneye} LABELS gate)
