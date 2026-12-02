@@ -127,12 +127,12 @@ jobs:
       # 499 files take over 10 minutes one after another.
       CTEST_PARALLEL_LEVEL: 4
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # The key changes whenever a pinned source list changes. The files are
       # verified against their SHA-256 on every configure anyway.
       - name: Cache downloaded test assets
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.cache/gb-assets
           key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake') }}
