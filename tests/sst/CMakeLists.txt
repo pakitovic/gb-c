@@ -8,8 +8,8 @@
 
 include(GbFetch)
 
-# Which CPU the runner measures.
-set(gb_sst_cpu_source "${CMAKE_CURRENT_SOURCE_DIR}/empty_cpu.c")
+# Which CPU the runner measures: the real one.
+set(gb_sst_cpu_source "${PROJECT_SOURCE_DIR}/src/core/cpu.c")
 
 # Parser, case model and fake machine, shared by every runner build.
 add_library(sst STATIC sst.c sst_json.c)
@@ -31,6 +31,7 @@ endfunction()
 
 gb_sst_runner(sst_runner "${gb_sst_cpu_source}")
 gb_sst_runner(sst_runner_nop nop_cpu.c)
+gb_sst_runner(sst_runner_empty empty_cpu.c)
 
 # --- Runner self-tests (phase 1 gate) -----------------------------------------
 
@@ -81,7 +82,7 @@ set_tests_properties(sst_synthetic_max_cases PROPERTIES
 
 # The empty CPU fails even the cases the NOP double passes.
 add_test(NAME sst_empty_cpu_fails_synthetic
-  COMMAND sst_runner --expect-fail "${gb_synthetic}/pass.json")
+  COMMAND sst_runner_empty --expect-fail "${gb_synthetic}/pass.json")
 
 add_test(NAME gb_fetch_verifies_sha256
   COMMAND "${CMAKE_COMMAND}"

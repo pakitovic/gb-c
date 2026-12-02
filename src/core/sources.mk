@@ -9,6 +9,5 @@
 # strict: one "GB_CORE_SOURCES += <file>.c" per line, paths relative to
 # src/core, no variables, no line continuations.
 #
-# Phase 0: intentionally empty. No emulation code yet.
-
 GB_CORE_SOURCES :=
+GB_CORE_SOURCES += cpu.c
