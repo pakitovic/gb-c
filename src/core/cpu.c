@@ -623,6 +623,89 @@ static void rst(gb_cpu *cpu, uint8_t opcode)
     cpu->pc = (uint16_t)(opcode & 0x38u);
 }
 
+/* --- Handlers: the CB prefix (Pan Docs, "CPU Instruction Set", "Bit
+ * operations instructions" and "Bit shift instructions"; GBCTR, "CB
+ * opcode table") ---------------------------------------------------------- */
+
+/* The rotate, shift and swap operations of CB 00 ooo rrr, selected by
+ * bits 5-3: RLC RRC RL RR SLA SRA SWAP SRL. C receives the bit shifted
+ * out (0 for SWAP), Z is set from the result, N and H are cleared. */
+static uint8_t shift_op(gb_cpu *cpu, unsigned op, unsigned value)
+{
+    unsigned carry_in = (cpu->f & FLAG_C) ? 1u : 0u;
+    unsigned carry_out;
+    unsigned result;
+
+    switch (op) {
+    case 0: /* RLC */
+        carry_out = value >> 7;
+        result = value << 1 | carry_out;
+        break;
+    case 1: /* RRC */
+        carry_out = value & 1u;
+        result = value >> 1 | carry_out << 7;
+        break;
+    case 2: /* RL */
+        carry_out = value >> 7;
+        result = value << 1 | carry_in;
+        break;
+    case 3: /* RR */
+        carry_out = value & 1u;
+        result = value >> 1 | carry_in << 7;
+        break;
+    case 4: /* SLA */
+        carry_out = value >> 7;
+        result = value << 1;
+        break;
+    case 5: /* SRA: bit 7 is kept */
+        carry_out = value & 1u;
+        result = value >> 1 | (value & 0x80u);
+        break;
+    case 6: /* SWAP */
+        carry_out = 0;
+        result = value << 4 | value >> 4;
+        break;
+    default: /* SRL */
+        carry_out = value & 1u;
+        result = value >> 1;
+        break;
+    }
+    result &= 0xFFu;
+    cpu->f = (uint8_t)((result == 0 ? FLAG_Z : 0u) |
+                       (carry_out ? FLAG_C : 0u));
+    return (uint8_t)result;
+}
+
+/* The CB prefix (CB): the second opcode byte is read like an operand (one
+ * read M-cycle) and selects the operation by its bit fields, oo bbb rrr:
+ * 00 rotates, shifts and SWAP, 01 BIT b, 10 RES b, 11 SET b, on register
+ * rrr. With (HL), BIT only reads (3 M-cycles) and the others read then
+ * write (4 M-cycles) (GBCTR, CB opcode table; SameBoy cb_prefix). */
+static void cb_prefix(gb_cpu *cpu, uint8_t opcode)
+{
+    unsigned cb = read_pc(cpu);
+    unsigned n = cb & 7u;
+    unsigned bit = (cb >> 3) & 7u;
+    unsigned value = read_r(cpu, n);
+
+    (void)opcode;
+    switch (cb >> 6) {
+    case 0:
+        write_r(cpu, n, shift_op(cpu, bit, value));
+        break;
+    case 1: /* BIT: Z is the complement of the bit, N cleared, H set */
+        cpu->f = (uint8_t)((cpu->f & FLAG_C) | FLAG_H |
+                           ((value >> bit) & 1u ? 0u : FLAG_Z));
+        break;
+    case 2: /* RES */
+        write_r(cpu, n, (uint8_t)(value & ~(1u << bit) & 0xFFu));
+        break;
+    default: /* SET */
+        write_r(cpu, n, (uint8_t)(value | 1u << bit));
+        break;
+    }
+}
+
 /* --- Decoding ------------------------------------------------------------ */
 
 #define U unimplemented
@@ -656,9 +739,9 @@ static opcode_handler *const opcodes[256] = {
 #define A8 alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r
     A8, A8, A8, A8, A8, A8, A8, A8,
 #undef A8
-    /* 0xC0: 0xCB is the CB prefix */
+    /* 0xC0 */
     ret_cc,   pop_rr,   jp_nn,   jp_nn, call_nn, push_rr, alu_a_n, rst,
-    ret_cc,   ret,      jp_nn,   U,     call_nn, call_nn, alu_a_n, rst,
+    ret_cc,   ret,      jp_nn,   cb_prefix, call_nn, call_nn, alu_a_n, rst,
     /* 0xD0 */
     ret_cc,   pop_rr,   jp_nn,   U,     call_nn, push_rr, alu_a_n, rst,
     ret_cc,   ret,      jp_nn,   U,     call_nn, U,       alu_a_n, rst,
