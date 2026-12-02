@@ -164,9 +164,6 @@ option(GB_SST_RUN_HELD_OUT
 # family is implemented. The list is empty when phase 2 closes. Blocks
 # follow the order of the phase 2 changes.
 set(gb_sst_pending_ops
-  # Jumps, calls and returns: JP, JR, CALL, RET, RETI, RST.
-  c3 c2 ca d2 da e9 18 20 28 30 38 cd c4 cc d4 dc
-  c9 c0 c8 d0 d8 d9 c7 cf d7 df e7 ef f7 ff
   # CPU control: DI, EI, HALT.
   f3 fb 76)
 # The CB-prefixed instructions: all 256.
