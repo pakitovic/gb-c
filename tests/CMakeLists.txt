@@ -102,6 +102,12 @@ set_tests_properties(test_mbc1 PROPERTIES LABELS "phase3;core")
 gb_add_test(test_serial unit/test_serial.c)
 set_tests_properties(test_serial PROPERTIES LABELS "phase3;core")
 
+# The timer on the system counter (phase-3.md, M4, D1, D2), M-cycle by
+# M-cycle through the CPU's owner functions: reads the private header.
+gb_add_test(test_timer unit/test_timer.c)
+target_include_directories(test_timer PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_timer PROPERTIES LABELS "phase3;core")
+
 # --- Harness self-tests ---------------------------------------------------
 # A harness that cannot fail proves nothing: this test contains a false check
 # and must make the process exit non-zero.

@@ -32,6 +32,11 @@ static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
     case 0x01: /* SB */
     case 0x02: /* SC */
         return gb_serial_read(gb, reg);
+    case 0x04: /* DIV */
+    case 0x05: /* TIMA */
+    case 0x06: /* TMA */
+    case 0x07: /* TAC */
+        return gb_timer_read(gb, reg);
     case 0x0F: /* IF: bits 7-5 read 1 (Pan Docs, "Interrupts") */
         return (uint8_t)(gb->iflag | 0xE0u);
     default:
@@ -45,6 +50,12 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
     case 0x01:
     case 0x02:
         gb_serial_write(gb, reg, value);
+        break;
+    case 0x04:
+    case 0x05:
+    case 0x06:
+    case 0x07:
+        gb_timer_write(gb, reg, value);
         break;
     case 0x0F:
         gb->iflag = (uint8_t)(value & 0x1Fu);

@@ -1,30 +1,154 @@
 /*
- * timer.c - the system counter (docs/research/phase-3.md, D1).
+ * timer.c - the system counter and the timer (docs/research/phase-3.md,
+ * M4, D1, D2).
  *
  * One 16-bit counter that counts clocks; on DMG its two lowest bits are
  * never watched, so it steps by 4 once per M-cycle (Pan Docs, "Timer
- * obscure behaviour"; SameBoy timers_run, timing.c:297-322). Consumers see
- * it only through the falling edges reported here, the way SameBoy's
- * GB_set_internal_div_counter() reports them (timing.c:271-295): the
- * serial clock is bit 7 (SameBoy serial_mask = $80, gb.c:1742). DIV, TIMA,
- * TMA and TAC come with the timer, D8's second change.
+ * obscure behaviour"; SameBoy timers_run, timing.c:297-322). DIV is its
+ * upper byte. Every change of it goes through gb_timer_set_counter(),
+ * which reports falling edges as SameBoy's GB_set_internal_div_counter()
+ * does (timing.c:271-295): the serial clock is bit 7 (SameBoy serial_mask
+ * = $80, gb.c:1742), and the timer watches its own input below.
+ *
+ * The timer is one edge detector and an explicit reload state (D2):
+ *
+ * - Its input is TAC.enable AND counter[bit], bit 9, 3, 5 or 7 for TAC =
+ *   0-3. One latch holds its last value, re-evaluated after every counter
+ *   change and every TAC write; a 1 -> 0 change increments TIMA (Pan Docs,
+ *   "Timer obscure behaviour", DMG schematic; docboy
+ *   Timers::on_falling_edge_inc_tima). So a DIV write with the bit high
+ *   and a TAC write that drops the input are the same tick, not two rules
+ *   (SameBoy reaches the TAC case with GB_emulate_timer_glitch()).
+ * - An overflow leaves TIMA at $00 for one M-cycle (cycle A); at its end
+ *   TIMA takes TMA and IF bit 2 is set, and the next M-cycle (cycle B)
+ *   still holds the load (Pan Docs, "Timer overflow behavior"). SameBoy
+ *   steps the same states before the counter in each M-cycle
+ *   (advance_tima_state_machine, timing.c:195-213), as docboy does
+ *   (Timers::tick).
  */
 #include "core.h"
 
-/* The serial port's internal clock on DMG (Pan Docs, "Serial Data
- * Transfer"; docboy Serial::tick). */
-#define SERIAL_CLOCK_BIT 0x0080u
+#define SERIAL_CLOCK_BIT 0x0080u /* Pan Docs, "Serial Data Transfer" */
+
+#define TAC_ENABLE 0x04u
+#define TAC_SELECT 0x03u
+#define IF_TIMER   0x04u
+
+/* gb_timer.reload */
+#define TIMA_RUNNING    0u
+#define TIMA_OVERFLOWED 1u /* cycle A: TIMA reads $00 */
+#define TIMA_RELOADED   2u /* cycle B: TIMA holds TMA, IF bit 2 set */
+
+/* The counter bit each TAC clock select watches: 4,096, 262,144, 65,536
+ * and 16,384 Hz (Pan Docs, "FF07 - TAC"). */
+static uint16_t selected_bit(uint8_t tac)
+{
+    static const uint16_t bits[4] = {0x0200u, 0x0008u, 0x0020u, 0x0080u};
+
+    return bits[tac & TAC_SELECT];
+}
+
+static void increment_tima(gb_timer *t)
+{
+    t->tima = (uint8_t)(t->tima + 1u);
+    if (t->tima == 0u)
+        t->reload = TIMA_OVERFLOWED;
+}
+
+/* Re-evaluates the timer's input; a falling edge increments TIMA. */
+static void sample_input(gb_timer *t)
+{
+    uint8_t input = (t->tac & TAC_ENABLE) && (t->counter & selected_bit(t->tac));
+
+    if (t->input && !input)
+        increment_tima(t);
+    t->input = input;
+}
+
+void gb_timer_reset(gb_core_t *gb)
+{
+    gb_timer *t = &gb->timer;
+
+    t->counter = 0u;
+    t->tima = 0u;
+    t->tma = 0u;
+    t->tac = 0u;
+    t->input = 0u;
+    t->reload = TIMA_RUNNING;
+}
 
 void gb_timer_set_counter(gb_core_t *gb, uint16_t value)
 {
-    unsigned falling = (unsigned)gb->timer.counter & ~(unsigned)value;
+    gb_timer *t = &gb->timer;
+    unsigned falling = (unsigned)t->counter & ~(unsigned)value;
 
-    gb->timer.counter = value;
+    t->counter = value;
+    sample_input(t);
     if (falling & SERIAL_CLOCK_BIT)
         gb_serial_counter_edge(gb);
 }
 
+/* The end of cycle A loads TMA and requests the interrupt; the end of
+ * cycle B frees TIMA. Then the counter steps. */
 void gb_timer_m_cycle(gb_core_t *gb)
 {
-    gb_timer_set_counter(gb, (uint16_t)(gb->timer.counter + 4u));
+    gb_timer *t = &gb->timer;
+
+    if (t->reload == TIMA_RELOADED) {
+        t->reload = TIMA_RUNNING;
+    } else if (t->reload == TIMA_OVERFLOWED) {
+        t->tima = t->tma;
+        gb->iflag = (uint8_t)(gb->iflag | IF_TIMER);
+        t->reload = TIMA_RELOADED;
+    }
+    gb_timer_set_counter(gb, (uint16_t)(t->counter + 4u));
+}
+
+/* $FF04-$FF07. TAC's unused bits read 1 (Pan Docs; SameBoy reads
+ * value | $F8). */
+uint8_t gb_timer_read(const gb_core_t *gb, uint8_t reg)
+{
+    const gb_timer *t = &gb->timer;
+
+    switch (reg) {
+    case 0x04:
+        return (uint8_t)(t->counter >> 8);
+    case 0x05:
+        return t->tima;
+    case 0x06:
+        return t->tma;
+    default:
+        return (uint8_t)(t->tac | 0xF8u);
+    }
+}
+
+void gb_timer_write(gb_core_t *gb, uint8_t reg, uint8_t value)
+{
+    gb_timer *t = &gb->timer;
+
+    switch (reg) {
+    case 0x04: /* any value zeroes the whole counter */
+        gb_timer_set_counter(gb, 0u);
+        break;
+    case 0x05:
+        /* In cycle B the load wins; in cycle A the write cancels the
+         * reload and the interrupt (Pan Docs, "Timer overflow behavior";
+         * docboy Timers::write_tima). */
+        if (t->reload == TIMA_RELOADED)
+            break;
+        t->tima = value;
+        t->reload = TIMA_RUNNING;
+        break;
+    case 0x06:
+        /* In cycle B the load still holds, so TMA reaches TIMA too (Pan
+         * Docs; SameBoy memory.c, GB_IO_TMA). */
+        t->tma = value;
+        if (t->reload == TIMA_RELOADED)
+            t->tima = value;
+        break;
+    default:
+        t->tac = (uint8_t)(value & (TAC_ENABLE | TAC_SELECT));
+        sample_input(t);
+        break;
+    }
 }
