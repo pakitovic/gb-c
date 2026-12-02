@@ -166,7 +166,7 @@ Refined with the maintainer on 2026-12-02, before any code. "Every listed source
   ```
 
 - Labels select what runs: `ctest -L phase3`, `ctest -L gate`. Held-out tests carry a `held-out` label (D7).
-- **No expected failures.** Every listed test is expected to pass once its phase is done; tests of later phases are registered as disabled (see "D3 refined for gate criterion 2").
+- **No expected failures.** Every listed test is expected to pass once its phase is done; tests of later phases are registered as disabled (see "D3 refined for gate criterion 2"). Refined when phase 3 became active (`docs/research/phase-2.md`, decision log): the active phase's tests whose mechanism has not landed are listed as pending (`tests/roms/pending.cmake`, `WILL_FAIL`), and its held-out tests are disabled until it closes with `GB_RUN_HELD_OUT=ON`.
 
 ### D1–D4 as built
 

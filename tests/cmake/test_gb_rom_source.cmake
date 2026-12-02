@@ -14,7 +14,12 @@
 #     first gives a wrong file;
 #   - a listed ROM missing from a verified source stops the configure, while
 #     one missing from an unverified source does not (it reports skipped);
-#   - a test of a later phase than GB_ACTIVE_PHASE is registered disabled.
+#   - a test of a later phase than GB_ACTIVE_PHASE is registered disabled;
+#   - a pending test of the active phase must fail (WILL_FAIL), and a
+#     pending test of a closed phase, a pending held-out test or a pending
+#     name with no test stops the configure;
+#   - a held-out test of the active phase is disabled unless
+#     GB_RUN_HELD_OUT is set; one of a closed phase runs.
 #
 #   cmake -DGB_SOURCE_DIR=<repo> -DWORK_DIR=<scratch dir>
 #         [-DGENERATOR=<CMake generator>] -P test_gb_rom_source.cmake
@@ -86,7 +91,6 @@ function(expect_fatal case pattern)
 endfunction()
 
 include("${GB_SOURCE_DIR}/cmake/GbRomSource.cmake")
-
 file(REMOVE_RECURSE "${WORK_DIR}")
 file(MAKE_DIRECTORY "${fixtures}/content/dir")
 file(WRITE "${fixtures}/content/dir/test.gb" "gb-c fixture ROM\n")
@@ -310,6 +314,107 @@ gb_rom_test(no_phase SOURCE suite ROM top.gb ${common})
 if(code EQUAL 0 OR NOT out MATCHES "PHASE is required")
   message(FATAL_ERROR "a test without PHASE did not stop the configure:\n${out}")
 endif()
+
+# --- Pending and held-out tests (docs/research/phase-2.md, D10, applied to
+# ROM tests when phase 3 became active) -------------------------------------
+
+configure(pending "
+set(GB_ACTIVE_PHASE 2)
+set(GB_ROM_PENDING pending_open pending_later)
+gb_rom_test(pending_open PHASE 2 SOURCE suite ROM top.gb ${common})
+gb_rom_test(pending_later PHASE 3 SOURCE suite ROM top.gb ${common})
+gb_rom_test(landed PHASE 2 SOURCE suite ROM top.gb ${common})
+gb_rom_test(held_open PHASE 2 SOURCE suite ROM top.gb ${common}
+  LABELS held-out)
+gb_rom_test(held_closed PHASE 1 SOURCE suite ROM top.gb ${common}
+  LABELS held-out)
+set(GB_RUN_HELD_OUT ON)
+gb_rom_test(held_open_run PHASE 2 SOURCE suite ROM top.gb ${common}
+  LABELS held-out)
+gb_rom_check_pending()
+" code out)
+expect("${code}" 0 "configure with pending and held-out tests:\n${out}")
+
+execute_process(
+  COMMAND "${CMAKE_CTEST_COMMAND}" --show-only=json-v1
+  WORKING_DIRECTORY "${WORK_DIR}/pending/build"
+  RESULT_VARIABLE code OUTPUT_VARIABLE json)
+expect("${code}" 0 "ctest --show-only")
+string(JSON count LENGTH "${json}" tests)
+expect("${count}" 6 "registered tests")
+math(EXPR last "${count} - 1")
+foreach(i RANGE ${last})
+  string(JSON name GET "${json}" tests ${i} name)
+  set(disabled OFF)
+  set(will_fail OFF)
+  string(JSON nprops LENGTH "${json}" tests ${i} properties)
+  math(EXPR plast "${nprops} - 1")
+  foreach(j RANGE ${plast})
+    string(JSON pname GET "${json}" tests ${i} properties ${j} name)
+    if(pname STREQUAL "DISABLED")
+      string(JSON disabled GET "${json}" tests ${i} properties ${j} value)
+    elseif(pname STREQUAL "WILL_FAIL")
+      string(JSON will_fail GET "${json}" tests ${i} properties ${j} value)
+    endif()
+  endforeach()
+  set(disabled_${name} "${disabled}")
+  set(will_fail_${name} "${will_fail}")
+endforeach()
+foreach(name pending_open pending_later landed held_open held_closed
+             held_open_run)
+  if(disabled_${name})
+    set(disabled_${name} ON)
+  else()
+    set(disabled_${name} OFF)
+  endif()
+  if(will_fail_${name})
+    set(will_fail_${name} ON)
+  else()
+    set(will_fail_${name} OFF)
+  endif()
+endforeach()
+expect("${will_fail_pending_open}" ON "a pending test must fail")
+expect("${disabled_pending_open}" OFF "a pending test of the active phase runs")
+expect("${disabled_pending_later}" ON "a pending test of a later phase runs")
+expect("${will_fail_landed}" OFF "a test off the pending list must pass")
+expect("${disabled_held_open}" ON
+  "a held-out test of the active phase is not disabled")
+expect("${disabled_held_closed}" OFF
+  "a held-out test of a closed phase is disabled")
+expect("${disabled_held_open_run}" OFF
+  "GB_RUN_HELD_OUT does not run the held-out tests")
+expect("${will_fail_held_open_run}" OFF "a held-out test must pass")
+
+configure(pending_closed "
+set(GB_ACTIVE_PHASE 2)
+set(GB_ROM_PENDING closed)
+gb_rom_test(closed PHASE 1 SOURCE suite ROM top.gb ${common})
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "closed phase cannot be pending")
+  message(FATAL_ERROR "a pending test of a closed phase did not stop the "
+                      "configure:\n${out}")
+endif()
+
+configure(pending_held_out "
+set(GB_ACTIVE_PHASE 2)
+set(GB_ROM_PENDING held)
+gb_rom_test(held PHASE 2 SOURCE suite ROM top.gb ${common} LABELS held-out)
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "held-out test cannot be pending")
+  message(FATAL_ERROR "a pending held-out test did not stop the "
+                      "configure:\n${out}")
+endif()
+
+configure(pending_stray "
+set(GB_ACTIVE_PHASE 2)
+set(GB_ROM_PENDING no_such_test)
+gb_rom_check_pending()
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "no_such_test is pending but")
+  message(FATAL_ERROR "a pending name with no test did not stop the "
+                      "configure:\n${out}")
+endif()
+
 
 file(REMOVE_RECURSE "${WORK_DIR}")
 message(STATUS "gb_rom_source: all checks passed")

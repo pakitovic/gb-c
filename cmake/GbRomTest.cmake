@@ -20,6 +20,20 @@
 # (Disabled)" and never red ("D3 refined for gate criterion 2"). The test
 # gets the label phase<n>, plus any LABELS.
 #
+# Pending tests (docs/research/phase-2.md, D10, applied to ROM tests when
+# phase 3 became active): a test named in GB_ROM_PENDING belongs to the
+# active phase but its mechanism has not landed yet, so it is registered
+# WILL_FAIL and is green while it fails. The change that lands the
+# mechanism removes it from the list, which turns it red until it passes
+# (test first). A closed phase cannot have pending tests, a held-out test
+# is never pending (it is disabled instead), and gb_rom_check_pending()
+# stops the configure for a pending name with no test.
+#
+# Held-out tests (LABELS held-out; AGENTS.md, phase cycle) of the active
+# phase are registered DISABLED, so neither a local run nor CI shows their
+# result while the phase is developed. Closing the phase configures with
+# GB_RUN_HELD_OUT=ON to run them. Those of closed phases run as gate tests.
+#
 # With SOURCE, ROM and REFERENCE are relative to that gb_rom_source(). When
 # the source was verified, a path missing from it is a typo and stops the
 # configure: gb-romtest would report it skipped, and a skip never turns
@@ -174,6 +188,38 @@ function(gb_rom_test name)
   if(arg_PHASE GREATER GB_ACTIVE_PHASE)
     set_tests_properties(${name} PROPERTIES DISABLED TRUE)
   endif()
+
+  set(held_out OFF)
+  if("held-out" IN_LIST arg_LABELS)
+    set(held_out ON)
+  endif()
+  if(name IN_LIST GB_ROM_PENDING)
+    if(arg_PHASE LESS GB_ACTIVE_PHASE)
+      message(FATAL_ERROR "gb_rom_test(${name}): a test of a closed phase "
+                          "cannot be pending (GB_ROM_PENDING)")
+    endif()
+    if(held_out)
+      message(FATAL_ERROR "gb_rom_test(${name}): a held-out test cannot be "
+                          "pending (GB_ROM_PENDING); it is disabled instead")
+    endif()
+    set_tests_properties(${name} PROPERTIES WILL_FAIL TRUE)
+  endif()
+  if(held_out AND arg_PHASE EQUAL GB_ACTIVE_PHASE AND NOT GB_RUN_HELD_OUT)
+    set_tests_properties(${name} PROPERTIES DISABLED TRUE)
+  endif()
+endfunction()
+
+# gb_rom_check_pending(): called once every list is read. A name in
+# GB_ROM_PENDING with no test is a typo, or a test whose mechanism landed
+# while its name stayed behind; either way the list no longer says what is
+# pending.
+function(gb_rom_check_pending)
+  foreach(name IN LISTS GB_ROM_PENDING)
+    if(NOT TEST ${name})
+      message(FATAL_ERROR "${name} is pending but there is no gb_rom_test() "
+                          "with that name (GB_ROM_PENDING)")
+    endif()
+  endforeach()
 endfunction()
 
 function(_gb_rom_check_in_source name path source)

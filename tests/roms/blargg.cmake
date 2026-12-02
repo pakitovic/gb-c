@@ -12,7 +12,7 @@
 # 3,600 for the combined cpu_instrs, which needs 55 emulated seconds on a
 # DMG (c-sp/game-boy-test-roms, blargg/game-boy-test-roms-howto.md).
 #
-# PHASE 3: disabled until phase 3 is active.
+# PHASE 3: pending (pending.cmake) until each mechanism lands.
 
 set(gb_blargg_serial DETECTOR serial STOP serial)
 set(gb_blargg_memory
