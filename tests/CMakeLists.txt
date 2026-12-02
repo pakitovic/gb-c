@@ -147,3 +147,6 @@ add_subdirectory(romtest)
 
 # --- Downloaded test ROM suites (phase 1, D3) ----------------------------------
 add_subdirectory(roms)
+
+# --- tools/sameboy-compare (phase 1, D5) ---------------------------------------
+add_subdirectory(sameboy-compare)
