@@ -8,7 +8,6 @@
  */
 #include "gb/gb.h"
 
-#include <stdalign.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -87,7 +86,7 @@ static void steps(bench *b, unsigned n)
 static void test_init_rejects_bad_arguments(gbt_ctx *t)
 {
     size_t size = gb_core_size();
-    unsigned char *memory = malloc(size + alignof(max_align_t));
+    unsigned char *memory = malloc(size + 1u);
     gb_core_t *gb = NULL;
 
     GBT_CHECK(t, size > 0u);

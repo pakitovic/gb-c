@@ -17,10 +17,12 @@ gb_status gb_init(void *memory, size_t memory_size, gb_model model,
 {
     gb_core_t *gb = memory;
 
-    /* gb.h asks for memory aligned for any object type. uintptr_t is
-     * optional in C17 7.20.1.4, but every target of AGENTS.md has it. */
+    /* gb.h asks for memory aligned for any object type; the core checks
+     * what it needs itself. Not max_align_t: MSVC's C mode lacks it.
+     * uintptr_t is optional in C17 7.20.1.4, but every target of AGENTS.md
+     * has it. */
     if (memory == NULL || out == NULL || memory_size < sizeof *gb
-        || (uintptr_t)memory % alignof(max_align_t) != 0u)
+        || (uintptr_t)memory % alignof(struct gb_core) != 0u)
         return GB_ERR_INVALID_ARGUMENT;
     if (model != GB_MODEL_DMG_B)
         return GB_ERR_UNSUPPORTED;
