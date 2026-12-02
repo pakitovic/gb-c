@@ -86,7 +86,10 @@ Every phase follows the cycle in `AGENTS.md`: research dossier â†’ development â
 
 **Gate**
 - [ ] 100% of the SM83 SingleStepTests, **including per-cycle bus activity**.
+- [ ] Unit tests for interrupt dispatch, `EI`/`DI`/`RETI`, `HALT`, the HALT bug, minimal `STOP` and illegal opcodes pass, each citing its hardware source (SingleStepTests does not cover them; `docs/research/phase-2.md`, D2).
 - [ ] CPU within its line budget.
+- [ ] Dossier review done.
+- [ ] **Held-out** tests run at the end: SingleStepTests `27.json` (DAA), `e8.json` (`ADD SP,e`) and `f8.json` (`LD HL,SP+e`) (`docs/research/phase-2.md`, D9).
 
 ---
 
