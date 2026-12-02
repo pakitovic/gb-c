@@ -151,6 +151,12 @@ set(gb_sst_not_run "10.json")
 # marks them (ctest -L held-out), as the discipline in AGENTS.md asks.
 set(gb_sst_held_out "27.json" "e8.json" "f8.json")
 
+# A held-out file whose family is implemented is registered disabled, so
+# neither a local run nor CI shows its result before phase 2 closes (D9,
+# D10). Closing the phase configures with GB_SST_RUN_HELD_OUT=ON to run them.
+option(GB_SST_RUN_HELD_OUT
+  "Run the held-out SingleStepTests files (phase 2 closing)" OFF)
+
 # Pending families (docs/research/phase-2.md, D10): opcode files whose
 # instructions are not implemented yet. Their tests pass only while at least
 # one case still fails (WILL_FAIL), so a family that starts passing by
@@ -158,15 +164,6 @@ set(gb_sst_held_out "27.json" "e8.json" "f8.json")
 # family is implemented. The list is empty when phase 2 closes. Blocks
 # follow the order of the phase 2 changes.
 set(gb_sst_pending_ops
-  # 8-bit ALU: ALU A,r and ALU A,n, INC r, DEC r, rotates on A, DAA, CPL,
-  # SCF, CCF.
-  80 81 82 83 84 85 86 87 88 89 8a 8b 8c 8d 8e 8f
-  90 91 92 93 94 95 96 97 98 99 9a 9b 9c 9d 9e 9f
-  a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 aa ab ac ad ae af
-  b0 b1 b2 b3 b4 b5 b6 b7 b8 b9 ba bb bc bd be bf
-  c6 ce d6 de e6 ee f6 fe
-  04 0c 14 1c 24 2c 34 3c 05 0d 15 1d 25 2d 35 3d
-  07 0f 17 1f 27 2f 37 3f
   # 16-bit ALU: INC rr, DEC rr, ADD HL,rr, ADD SP,e, LD HL,SP+e.
   03 13 23 33 0b 1b 2b 3b 09 19 29 39 e8 f8
   # Jumps, calls and returns: JP, JR, CALL, RET, RETI, RST.
@@ -248,9 +245,15 @@ foreach(i RANGE 0 ${gb_sst_last} 2)
     set(will_fail TRUE)
     list(APPEND labels pending)
   endif()
+  set(disabled FALSE)
+  if(file IN_LIST gb_sst_held_out AND NOT will_fail
+     AND NOT GB_SST_RUN_HELD_OUT)
+    set(disabled TRUE)
+  endif()
   set_tests_properties(sst-${opcode} PROPERTIES
     SKIP_RETURN_CODE 77
     WILL_FAIL ${will_fail}
+    DISABLED ${disabled}
     LABELS "${labels}")
 endforeach()
 

@@ -494,6 +494,11 @@ SingleStepTests files pass.
   until the last change (no change would have a red test first).
 - The list is empty when phase 2 closes; held-out files keep their label
   while pending and are still not looked at (D9).
+- Maintainer's decision (2026-12-02, with the 8-bit ALU): a held-out file
+  whose family is implemented leaves the pending list but is registered
+  **disabled**, as the ROM tests of later phases are (phase 1, D4), so no
+  local run or CI job shows its result before closing. The phase is closed
+  with `-DGB_SST_RUN_HELD_OUT=ON`, which runs them.
 
 ## Open questions
 
@@ -537,3 +542,4 @@ Deferred, not phase 2:
 | 2026-12-02 | D5 accepted by the maintainer: SameBoy's dispatch order, IF cleared after the PCL push; same-source re-request during dispatch deferred to phase 3. |
 | 2026-12-02 | D8 accepted by the maintainer: `halt_bug`, `stopped` and `locked` added to the observable state; `locked` replaces SameBoy's IE clear for illegal opcodes. |
 | 2026-12-02 | D10 (maintainer's decision): the CPU lands in seven changes by instruction family; SingleStepTests files of families not implemented yet are listed as pending and pass while at least one case fails. |
+| 2026-12-02 | D10 extended (maintainer's decision): implemented held-out files are registered disabled until phase 2 closes, then run with `GB_SST_RUN_HELD_OUT=ON`. |
