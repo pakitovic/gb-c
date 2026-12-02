@@ -114,8 +114,20 @@ jobs:
     env:
       # Empty for the cross jobs: their toolchain files pick the compiler.
       CC: ${{ matrix.cc }}
+      # Test assets (SingleStepTests...) are downloaded at configure time
+      # into one git-ignored directory shared by every preset of the job,
+      # and cached between runs, so each file is fetched once per cache miss.
+      GB_ASSET_CACHE_DIR: ${{ github.workspace }}/.cache/gb-assets
     steps:
       - uses: actions/checkout@v5
+
+      # The key changes whenever a pinned source list changes. The files are
+      # verified against their SHA-256 on every configure anyway.
+      - name: Cache downloaded test assets
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cache/gb-assets
+          key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake') }}
 
       # Puts cl, link, the Windows SDK, CMake and Ninja on PATH.
       - name: Set up MSVC developer environment
