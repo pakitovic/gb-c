@@ -67,6 +67,12 @@ add_test(NAME sst_synthetic_exceptions_keep_the_rest
   COMMAND sst_runner_nop --expect-fail --reports 100 ${gb_sst_all_exceptions}
           "${gb_synthetic}/except_fail.json")
 
+# --max-cases stops after N cases: here the first two of fail.json.
+add_test(NAME sst_synthetic_max_cases
+  COMMAND sst_runner_nop --expect-fail --max-cases 2 "${gb_synthetic}/fail.json")
+set_tests_properties(sst_synthetic_max_cases PROPERTIES
+  PASS_REGULAR_EXPRESSION ": 0/2 cases passed")
+
 # The empty CPU fails even the cases the NOP double passes.
 add_test(NAME sst_empty_cpu_fails_synthetic
   COMMAND sst_runner --expect-fail "${gb_synthetic}/pass.json")
@@ -84,11 +90,23 @@ set_tests_properties(
   sst_synthetic_expect_fail_rejects_a_pass
   sst_synthetic_exceptions_mask
   sst_synthetic_exceptions_keep_the_rest
+  sst_synthetic_max_cases
   sst_empty_cpu_fails_synthetic
   gb_fetch_verifies_sha256
   PROPERTIES LABELS "phase1;sst")
 
 # --- Downloaded cases: one test per opcode file -------------------------------
+
+# Cases run per opcode file, 0 for all 1,000. The presets that run
+# sanitizers under QEMU lower it: there each case costs about 1 ms, and every
+# opcode's code is still exercised with fewer cases. The same jobs run all
+# cases in their presets without sanitizers.
+set(GB_SST_MAX_CASES 0 CACHE STRING
+  "SingleStepTests cases run per opcode file (0: all)")
+set(gb_sst_limit "")
+if(GB_SST_MAX_CASES GREATER 0)
+  set(gb_sst_limit --max-cases ${GB_SST_MAX_CASES})
+endif()
 
 option(GB_DOWNLOAD_ASSETS
   "Download test assets (SingleStepTests...) at configure time" ON)
@@ -168,7 +186,8 @@ foreach(i RANGE 0 ${gb_sst_last} 2)
     list(APPEND except_args --except ${name})
   endforeach()
   add_test(NAME sst-${opcode}
-    COMMAND sst_runner ${gb_sst_expect} --reports 1 ${except_args} "${dest}")
+    COMMAND sst_runner ${gb_sst_expect} --reports 1 ${gb_sst_limit}
+            ${except_args} "${dest}")
   set_tests_properties(sst-${opcode} PROPERTIES
     SKIP_RETURN_CODE 77
     LABELS "phase2;sst")

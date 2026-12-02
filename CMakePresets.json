@@ -104,7 +104,8 @@
       "inherits": "s390x-base",
       "cacheVariables": {
         "GB_C_STANDARD": "17",
-        "GB_SANITIZE": "undefined"
+        "GB_SANITIZE": "undefined",
+        "GB_SST_MAX_CASES": "100"
       }
     },
     {
@@ -138,7 +139,8 @@
       "inherits": "ppc32-base",
       "cacheVariables": {
         "GB_C_STANDARD": "17",
-        "GB_SANITIZE": "undefined"
+        "GB_SANITIZE": "undefined",
+        "GB_SST_MAX_CASES": "100"
       }
     },
     {
@@ -172,7 +174,8 @@
       "inherits": "arm32-base",
       "cacheVariables": {
         "GB_C_STANDARD": "17",
-        "GB_SANITIZE": "address;undefined"
+        "GB_SANITIZE": "address;undefined",
+        "GB_SST_MAX_CASES": "100"
       }
     }
   ],

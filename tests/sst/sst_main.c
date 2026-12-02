@@ -2,7 +2,8 @@
  * sst_runner: runs every case of one SingleStepTests SM83 file against the
  * CPU it is linked with (docs/research/phase-1.md, D6).
  *
- *   sst_runner [--expect-fail] [--reports N] [--except NAME]... <file.json>
+ *   sst_runner [--expect-fail] [--reports N] [--max-cases N]
+ *              [--except NAME]... <file.json>
  *
  * Exit status, read by CTest:
  *   0   every case passed (with --expect-fail: every case failed)
@@ -15,7 +16,8 @@
  * instead of passing what it cannot have checked. --reports limits how many
  * failing cases are described (default 5); 0 describes none. --except
  * applies one documented exception (sst.h, SST_EXCEPT_*): ei-with-ime-set or
- * cycles.
+ * cycles. --max-cases runs only the first N cases (default 0: all of them);
+ * CI uses it where sanitizers run under QEMU, see GB_SST_MAX_CASES.
  */
 #include "sst.h"
 
@@ -55,7 +57,7 @@ static int read_file(const char *path, size_t *len)
 static int usage(void)
 {
     fprintf(stderr,
-            "usage: sst_runner [--expect-fail] [--reports N] "
+            "usage: sst_runner [--expect-fail] [--reports N] [--max-cases N] "
             "[--except ei-with-ime-set|cycles]... <file.json>\n");
     return EXIT_ERROR;
 }
@@ -65,6 +67,7 @@ int main(int argc, char **argv)
     const char *path = NULL;
     int expect_fail = 0;
     unsigned long reports = 5;
+    unsigned long max_cases = 0;
     unsigned exceptions = 0;
     unsigned long total = 0, passed = 0, described = 0;
     size_t len = 0, index = 0;
@@ -77,6 +80,11 @@ int main(int argc, char **argv)
         } else if (strcmp(argv[i], "--reports") == 0 && i + 1 < argc) {
             char *endp;
             reports = strtoul(argv[++i], &endp, 10);
+            if (*endp != '\0')
+                return usage();
+        } else if (strcmp(argv[i], "--max-cases") == 0 && i + 1 < argc) {
+            char *endp;
+            max_cases = strtoul(argv[++i], &endp, 10);
             if (*endp != '\0')
                 return usage();
         } else if (strcmp(argv[i], "--except") == 0 && i + 1 < argc) {
@@ -114,9 +122,11 @@ int main(int argc, char **argv)
                 passed++;
             else
                 described++;
+            if (total == max_cases)
+                break;
         }
     }
-    if (sst_json_ok(&j) && sst_json_peek(&j) != 0)
+    if (sst_json_ok(&j) && total != max_cases && sst_json_peek(&j) != 0)
         sst_json_fail(&j, "unexpected data after the case list");
     if (!sst_json_ok(&j)) {
         unsigned long line, column;
