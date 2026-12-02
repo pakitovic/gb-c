@@ -444,23 +444,94 @@ static void scf_ccf(gb_cpu *cpu, uint8_t opcode)
     cpu->f = (uint8_t)((cpu->f & FLAG_Z) | c);
 }
 
+/* --- Handlers: 16-bit ALU (Pan Docs, "CPU Instruction Set", "16-bit
+ * arithmetic instructions"; GBCTR, "16-bit arithmetic instructions") ----- */
+
+/* INC rr (00 pp0 011) and DEC rr (00 pp1 011): the IDU steps rr in one
+ * internal M-cycle with rr on the address bus; no flag changes (GBCTR;
+ * SameBoy inc_rr and dec_rr, cycle_oam_bug). */
+static void inc_dec_rr(gb_cpu *cpu, uint8_t opcode)
+{
+    unsigned n = (opcode >> 4) & 3u;
+    uint16_t value = get_rr(cpu, n, 0);
+
+    gb_cpu_cycle_idu(cpu, value);
+    value = (uint16_t)((opcode & 0x08u) ? value - 1u : value + 1u);
+    set_rr(cpu, n, 0, value);
+}
+
+/* ADD HL,rr (00 pp1 001): one ALU-only M-cycle (the ALU adds the two
+ * bytes in turn). Z is kept, N cleared, H is the carry out of bit 11 and
+ * C the carry out of bit 15 (Pan Docs, "CPU Instruction Set", ADD HL,r16). */
+static void add_hl_rr(gb_cpu *cpu, uint8_t opcode)
+{
+    unsigned hl = get_hl(cpu);
+    unsigned rr = get_rr(cpu, (opcode >> 4) & 3u, 0);
+    unsigned sum = hl + rr;
+
+    gb_cpu_cycle_no_access(cpu);
+    cpu->f = (uint8_t)((cpu->f & FLAG_Z) |
+                       ((hl & 0xFFFu) + (rr & 0xFFFu) > 0xFFFu ? FLAG_H : 0u) |
+                       (sum > 0xFFFFu ? FLAG_C : 0u));
+    set_hl(cpu, (uint16_t)(sum & 0xFFFFu));
+}
+
+/* SP + e for ADD SP,e and LD HL,SP+e, e being the signed operand byte.
+ * The flags come from adding the unsigned byte e to the low byte of SP:
+ * H is the carry out of bit 3, C the carry out of bit 7, Z and N are
+ * cleared (GBCTR, ADD SP,e and LD HL,SP+e; Pan Docs, "CPU Instruction
+ * Set"). The sign extension is done in unsigned arithmetic. */
+static uint16_t sp_plus_e(gb_cpu *cpu, unsigned e)
+{
+    unsigned sp = cpu->sp;
+    unsigned offset = (e & 0x80u) ? e | 0xFF00u : e;
+
+    cpu->f = (uint8_t)(((sp & 0xFu) + (e & 0xFu) > 0xFu ? FLAG_H : 0u) |
+                       ((sp & 0xFFu) + e > 0xFFu ? FLAG_C : 0u));
+    return (uint16_t)((sp + offset) & 0xFFFFu);
+}
+
+/* ADD SP,e (E8): the operand read, then two ALU-only M-cycles, in which
+ * the ALU adds e to the low then the high byte of SP; 4 M-cycles
+ * (GBCTR, ADD SP,e). */
+static void add_sp_e(gb_cpu *cpu, uint8_t opcode)
+{
+    uint16_t value = sp_plus_e(cpu, read_pc(cpu));
+
+    (void)opcode;
+    gb_cpu_cycle_no_access(cpu);
+    gb_cpu_cycle_no_access(cpu);
+    cpu->sp = value;
+}
+
+/* LD HL,SP+e (F8): the operand read, then one ALU-only M-cycle; 3
+ * M-cycles (GBCTR, LD HL,SP+e). */
+static void ld_hl_sp_e(gb_cpu *cpu, uint8_t opcode)
+{
+    uint16_t value = sp_plus_e(cpu, read_pc(cpu));
+
+    (void)opcode;
+    gb_cpu_cycle_no_access(cpu);
+    set_hl(cpu, value);
+}
+
 /* --- Decoding ------------------------------------------------------------ */
 
 #define U unimplemented
 
 static opcode_handler *const opcodes[256] = {
     /* 0x00 */
-    nop,      ld_rr_nn, ld_drr_a, U,        inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
-    ld_nn_sp, U,        ld_a_drr, U,        inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
+    nop,      ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
+    ld_nn_sp, add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
     /* 0x10 */
-    U,        ld_rr_nn, ld_drr_a, U,        inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
-    U,        U,        ld_a_drr, U,        inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
+    U,        ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
+    U,        add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
     /* 0x20 */
-    U,        ld_rr_nn, ld_drr_a, U,        inc_dec_r, inc_dec_r, ld_r_n, daa,
-    U,        U,        ld_a_drr, U,        inc_dec_r, inc_dec_r, ld_r_n, cpl,
+    U,        ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, daa,
+    U,        add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, cpl,
     /* 0x30 */
-    U,        ld_rr_nn, ld_drr_a, U,        inc_dec_r, inc_dec_r, ld_r_n, scf_ccf,
-    U,        U,        ld_a_drr, U,        inc_dec_r, inc_dec_r, ld_r_n, scf_ccf,
+    U,        ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, scf_ccf,
+    U,        add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, scf_ccf,
     /* 0x40 */
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
@@ -485,10 +556,10 @@ static opcode_handler *const opcodes[256] = {
     U,      U,      U,      U,      U,      U,       alu_a_n, U,
     /* 0xE0 */
     ldh_n,  pop_rr, ldh_c,  U,      U,      push_rr, alu_a_n, U,
-    U,      U,      ld_nn_a, U,     U,      U,       alu_a_n, U,
+    add_sp_e, U,    ld_nn_a, U,     U,      U,       alu_a_n, U,
     /* 0xF0 */
     ldh_n,  pop_rr, ldh_c,  U,      U,      push_rr, alu_a_n, U,
-    U,      ld_sp_hl, ld_nn_a, U,   U,      U,       alu_a_n, U,
+    ld_hl_sp_e, ld_sp_hl, ld_nn_a, U, U,    U,       alu_a_n, U,
 };
 
 #undef U
