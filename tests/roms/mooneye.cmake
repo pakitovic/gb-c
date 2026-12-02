@@ -7,7 +7,7 @@
 #
 # Budget: gb-cycle's timeout_frames for mooneye-acceptance (data, not logic).
 #
-# PHASE 3: disabled until phase 3 is active.
+# PHASE 3: pending (pending.cmake) until each mechanism lands.
 #
 # Left out, read from the test sources at mooneye-test-suite master:
 #   - they need OAM DMA, which is phase 4 (maintainer's decision): the

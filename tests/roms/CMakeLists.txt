@@ -9,12 +9,19 @@
 # The lists hold the gate and held-out tests of each phase as that phase is
 # prepared.
 # Tests of a phase later than GB_ACTIVE_PHASE are registered disabled.
+# Tests of the active phase whose mechanism has not landed are pending
+# (pending.cmake), and its held-out tests are disabled until the phase is
+# closed with GB_RUN_HELD_OUT=ON (cmake/GbRomTest.cmake).
 
-foreach(list sources bootroms blargg mooneye gbmicrotest)
+option(GB_RUN_HELD_OUT
+  "Run the held-out ROM tests of the active phase (phase closing)" OFF)
+
+foreach(list pending sources bootroms blargg mooneye gbmicrotest)
   include("${CMAKE_CURRENT_SOURCE_DIR}/${list}.cmake")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/${list}.cmake")
 endforeach()
+gb_rom_check_pending()
 
 # --- Self-test of the download and check machinery (phase 1 gate) ----------
 add_test(NAME gb_rom_source_verifies_sha256

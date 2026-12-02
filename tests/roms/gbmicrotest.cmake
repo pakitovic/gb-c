@@ -15,7 +15,7 @@
 # Budget: two frames (c-sp howto; gb-cycle's timeout_frames, data, not
 # logic).
 #
-# PHASE 3: disabled until phase 3 is active.
+# PHASE 3, held-out: disabled until phase 3 closes (GB_RUN_HELD_OUT=ON).
 #
 # Left out, read from the test sources: 004-* write their result only to
 # VRAM; halt_bug, halt_op_dupe* and is_if_set_during_ime0 use STAT or turn
