@@ -8,7 +8,7 @@ the maintainer (D-numbers, decision log at the end).
 
 **Status: draft, 2026-12-02.** D1–D3 are proposed as defaults (SameBoy, or
 the mechanism Pan Docs draws where SameBoy splits it in two). Q1–Q6 are put to
-the maintainer one at a time; Q1 (D4), Q2 (D2) and Q3 (D5) are decided.
+the maintainer one at a time; Q1 (D4), Q2 (D2), Q3 (D5) and Q4 (D6) are decided.
 
 Phase 3 connects the phase 2 CPU to a minimal DMG system with no PPU and no
 APU: memory map, cartridge (no mapper and MBC1), `IF`/`IE`, the timer and the
@@ -361,6 +361,22 @@ registers over.
 - **Rejected:** plain storage seeded with post-boot values: `LY` would read
   `$00` and send Mooneye into `LY` = 143 waits with no timeout.
 
+### D6. Post-boot state compared in phase 3
+
+Maintainer's decision (Q4, 2026-12-02), settling phase 1's open question.
+
+- Compared with the committed dumps: CPU registers, IME, `DIV_COUNTER`
+  (`$ABCC` at the `$0100` fetch, D4), `SB`, `SC`, `TIMA`, `TMA`, `TAC`, `IF`
+  and `IE`.
+- Each subsystem sets its own post-boot values in its reset (Pan Docs,
+  "Power Up Sequence", cross-checked with the dump); there is no global table
+  of register literals, and `DIV` is derived from the counter, never stored.
+- PPU, APU, `P1` and wave RAM fields are compared by the phase that builds
+  them; until then they read `$FF` (D5).
+- **Rejected:** CPU and IME only (leaves `DIV_COUNTER`, which `boot_div`
+  depends on, unchecked against the oracle), and the whole dump (would need
+  PPU and APU values that D5 makes read `$FF`).
+
 ## Open questions (one at a time)
 
 1. ~~**Q1 — Bus timing model.**~~ Decided (D4).
@@ -385,7 +401,8 @@ registers over.
    `is_ppu_broken`); Blargg's `wait_vbl` loop on `LY = $90` has a timeout
    (`BC` from `$FB1E`) and moves on. Stored values would let `LY` read `$00`
    and send Mooneye into loops waiting for `LY` = 143 with no timeout.
-4. **Q4 — Post-boot fields compared in phase 3.** Recommended: CPU registers,
+4. ~~**Q4 — Post-boot fields compared in phase 3.**~~ Decided (D6).
+   **Q4 as asked:** Recommended: CPU registers,
    IME, `DIV_COUNTER`, `SB`, `SC`, `TIMA`, `TMA`, `TAC`, `IF` and `IE`; PPU,
    APU, joypad and wave RAM fields left to the phase that builds them. Each
    subsystem sets its own post-boot values on reset (Pan Docs, "Power Up
@@ -440,3 +457,4 @@ RTC, camera and IR included.
 | 2026-12-02 | D4 (Q1, maintainer's decision): SameBoy's lazy bus timing, access at the start of the M-cycle, post-boot counter `$ABCC` at the `$0100` fetch; sub-M-cycle `IF` cases deferred to phase 4. |
 | 2026-12-02 | D2 accepted (Q2, maintainer's decision): one falling-edge latch on `TAC.enable AND counter[bit]` re-evaluated after every counter change and `TAC` write, and explicit overflow states A and B; SameBoy's separate glitch function and read-time special case rejected. |
 | 2026-12-02 | D5 (Q3, maintainer's decision): PPU, APU and joypad registers read `$FF` and ignore writes until their phase. |
+| 2026-12-02 | D6 (Q4, maintainer's decision): the post-boot check compares CPU registers, IME, `DIV_COUNTER`, `SB`, `SC`, `TIMA`, `TMA`, `TAC`, `IF` and `IE`; each subsystem sets its own post-boot values. |
