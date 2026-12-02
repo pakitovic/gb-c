@@ -38,12 +38,12 @@ static void test_million_a(gbt_ctx *t)
         0x20, 0x0e, 0x04, 0x6d, 0x39, 0xcc, 0xc7, 0x11, 0x2c, 0xd0
     };
     sha256_ctx ctx;
-    unsigned long left = 1000000ul;
+    size_t left = 1000000u;
 
     memset(chunk, 'a', sizeof chunk);
     sha256_init(&ctx);
     while (left > 0) {
-        size_t n = left < sizeof chunk ? (size_t)left : sizeof chunk;
+        size_t n = left < sizeof chunk ? left : sizeof chunk;
         sha256_update(&ctx, chunk, n);
         left -= n;
     }
