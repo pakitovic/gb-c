@@ -394,11 +394,10 @@ static void test_power_on_ram(gbt_ctx *t)
     GBT_CHECK(t, gb_peek(b->gb, 0xC000u) == 0x62u);
     bench_free(b);
 
-    /* OAM, read once the PPU has reached mode 0 and stopped locking it
-     * (M7); the CPU only halts meanwhile. */
+    /* OAM: the PPU starts in VBlank (phase-4.md, D9), where it locks no
+     * OAM (M7). */
     b = bench_new(halt, sizeof halt);
-    while ((gb_peek(b->gb, 0xFF41u) & 3u) != 0u)
-        steps(b, 1u);
+    GBT_CHECK(t, (gb_peek(b->gb, 0xFF41u) & 3u) == 1u);
     for (i = 0; i < GBT_COUNT(oam); i++)
         for (j = 0; j < 4u; j++)
             GBT_CHECK(t, gb_peek(b->gb, (uint16_t)(oam[i].addr + j))

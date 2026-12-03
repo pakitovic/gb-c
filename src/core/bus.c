@@ -10,6 +10,13 @@
  * left at the end of every step (flush_pending_cycles, sm83_cpu.c:1718).
  * Applying each M-cycle's clocks right after its access is the same
  * sequence of events, with nothing left pending between steps.
+ *
+ * Phase 4 (docs/research/phase-4.md, M8, D8): some accesses land later
+ * inside their M-cycle, so the PPU is first advanced by that offset, the
+ * access is applied, and the rest of the M-cycle follows. The timer still
+ * steps once per M-cycle, at its end, where SameBoy's div state machine
+ * steps (timers_run, timing.c:297-322). Offsets before the M-cycle starts
+ * (SameBoy's READ_NEW and the palette cases) are not needed yet.
  */
 #include "core.h"
 
@@ -130,12 +137,47 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 
 /* --- Time ----------------------------------------------------------------- */
 
-/* The rest of the system after one M-cycle (D4). */
-static void m_cycle(gb_core_t *gb)
+/* The rest of the system after one M-cycle (D4), of which the PPU has
+ * already run `done` clocks. */
+static void m_cycle_rest(gb_core_t *gb, unsigned done)
 {
     gb->clocks += 4u;
     gb_timer_m_cycle(gb);
-    gb_ppu_advance(gb, 4u);
+    gb_ppu_advance(gb, 4u - done);
+}
+
+static void m_cycle(gb_core_t *gb)
+{
+    m_cycle_rest(gb, 0u);
+}
+
+/* A CPU write to $FF00-$FF7F lands where SameBoy's dmg_conflict_map puts
+ * it (sm83_cpu.c:56-68, 113-178; phase-4.md, D8). Those rung 3 needs:
+ *   - IF one clock into the M-cycle (GB_CONFLICT_WRITE_CPU): a request
+ *     the PPU raises in that first clock is overwritten by the CPU's
+ *     value (Mooneye di_timing-GS, intr_1_2_timing-GS);
+ *   - STAT, on DMG, as $FF for one clock and then the value
+ *     (GB_CONFLICT_STAT_DMG; Pan Docs, "Spurious STAT interrupts"): every
+ *     select bit is set for that clock, so the line rises if any condition
+ *     holds. SameBoy's special case at display_state 7, which it calls "a
+ *     hack" (sm83_cpu.c:135-141), is not copied (D8).
+ * Every other write lands as the M-cycle starts (GB_CONFLICT_READ_OLD),
+ * LYC included. */
+static void write_m_cycle(gb_core_t *gb, uint16_t addr, uint8_t value)
+{
+    if (addr == 0xFF0Fu) {
+        gb_ppu_advance(gb, 1u);
+        gb_bus_write(gb, addr, value);
+        m_cycle_rest(gb, 1u);
+    } else if (addr == 0xFF41u) {
+        gb_bus_write(gb, addr, 0xFFu);
+        gb_ppu_advance(gb, 1u);
+        gb_bus_write(gb, addr, value);
+        m_cycle_rest(gb, 1u);
+    } else {
+        gb_bus_write(gb, addr, value);
+        m_cycle(gb);
+    }
 }
 
 /* --- The CPU's owner (src/core/cpu.h) ------------------------------------- */
@@ -151,16 +193,25 @@ uint8_t gb_cpu_cycle_read(gb_cpu *cpu, uint16_t addr)
 
 void gb_cpu_cycle_write(gb_cpu *cpu, uint16_t addr, uint8_t value)
 {
-    gb_core_t *gb = core_of(cpu);
-
-    gb_bus_write(gb, addr, value);
-    m_cycle(gb);
+    write_m_cycle(core_of(cpu), addr, value);
 }
 
 /* SameBoy's cycle_no_access() only adds 4 pending clocks (D4). */
 void gb_cpu_cycle_no_access(gb_cpu *cpu)
 {
     m_cycle(core_of(cpu));
+}
+
+/* The halted CPU samples IF 2 clocks into the M-cycle (cpu.h). */
+uint8_t gb_cpu_cycle_halted(gb_cpu *cpu)
+{
+    gb_core_t *gb = core_of(cpu);
+    uint8_t flags;
+
+    gb_ppu_advance(gb, 2u);
+    flags = gb->iflag;
+    m_cycle_rest(gb, 2u);
+    return flags;
 }
 
 /* The IDU's address matters for the OAM corruption bug only (phase 5). */

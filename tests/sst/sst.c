@@ -265,6 +265,14 @@ void gb_cpu_cycle_no_access(gb_cpu *cpu)
     record(machine_of(cpu), SST_CYCLE_NO_ACCESS, 0u, 0, 0);
 }
 
+/* A halted M-cycle after the first: no access, and IF reads 0 here as in
+ * gb_cpu_interrupt_flags() below. */
+uint8_t gb_cpu_cycle_halted(gb_cpu *cpu)
+{
+    record(machine_of(cpu), SST_CYCLE_NO_ACCESS, 0u, 0, 0);
+    return 0;
+}
+
 void gb_cpu_cycle_idu(gb_cpu *cpu, uint16_t addr)
 {
     /* The address is recorded for reports, never compared: SingleStepTests

@@ -5,9 +5,9 @@
  * requests, and the picture: background, window, objects and their
  * priorities.
  *
- * The exact dots of every mode edge belong to rungs 3 to 5 (STAT timing,
- * LCD on, variable mode 3), so the timing checks here sample each mode well
- * inside it and never on an edge. The picture is checked on the second
+ * The first tests sample each mode well inside it; the exact dots of the
+ * edges, SameBoy's, have their own section (rung 3), and the variable
+ * mode 3 is rung 5's. The picture is checked on the second
  * frame after the LCD is turned on: the first one is the panel's to hide
  * (M9, rung 4).
  *
@@ -743,43 +743,313 @@ static void test_access_by_mode(gbt_ctx *t)
 
 /* The locks do not follow STAT's mode exactly. SameBoy keeps separate
  * read and write locks for each memory and moves them around the mode
- * edges on DMG (display.c:1767-1834, GB_display_run): OAM reads lock one
- * dot before mode 2; in the last 4 dots of mode 2, after the scan reads
- * entry 37, OAM writes unlock and VRAM reads lock; mode 3 locks
+ * edges on DMG (display.c:1767-1834, GB_display_run): OAM reads lock as LY
+ * changes, one dot before mode 2; in the last 4 dots of mode 2, after the
+ * scan reads entry 37, OAM writes unlock and VRAM reads lock; mode 3 locks
  * everything; and both unlock as STAT reads mode 0 (display.c:2091-2107).
  * A read is blocked by either OAM lock (read_high_memory, memory.c:548 and
- * 560). Lines 1 and 2 and the frame's last line, whose next line is 0. */
+ * 560). Dots are rung 3's: LY changes at dot 3, mode 2 is dots 4-83, mode
+ * 3 dots 84-255 (ppu.c). Lines 1 and 2, VBlank, and line 0 after VBlank. */
 static void test_access_edges(gbt_ctx *t)
 {
     bench *b = bench_new();
 
-    at(b, 1u, 454u);
+    at(b, 1u, 2u);
     GBT_CHECK(t, readable(b, 0xFE00u) && writable(b, 0xFE00u));
-    at(b, 1u, 455u); /* OAM read lock, one dot before mode 2 */
+    at(b, 1u, 3u);   /* OAM read lock, one dot before mode 2 */
     GBT_CHECK(t, mode(b) == 0u);
     GBT_CHECK(t, !readable(b, 0xFE00u) && writable(b, 0xFE00u));
     GBT_CHECK(t, readable(b, 0x8000u) && writable(b, 0x8000u));
-    at(b, 2u, 0u);   /* mode 2 */
+    at(b, 2u, 4u);   /* mode 2 */
+    GBT_CHECK(t, mode(b) == 2u);
     GBT_CHECK(t, !readable(b, 0xFE00u) && !writable(b, 0xFE00u));
-    at(b, 2u, 75u);
+    at(b, 2u, 79u);
     GBT_CHECK(t, !writable(b, 0xFE00u));
     GBT_CHECK(t, readable(b, 0x8000u) && writable(b, 0x8000u));
-    at(b, 2u, 76u);  /* entry 37 read: VRAM read lock, OAM write free */
+    at(b, 2u, 80u);  /* entry 37 read: VRAM read lock, OAM write free */
     GBT_CHECK(t, mode(b) == 2u);
     GBT_CHECK(t, !readable(b, 0xFE00u) && writable(b, 0xFE00u));
     GBT_CHECK(t, !readable(b, 0x8000u) && writable(b, 0x8000u));
-    at(b, 2u, 80u);  /* mode 3 */
+    at(b, 2u, 84u);  /* mode 3 */
+    GBT_CHECK(t, mode(b) == 3u);
     GBT_CHECK(t, !writable(b, 0xFE00u) && !writable(b, 0x8000u));
-    at(b, 2u, 251u); /* last dot of the fixed-length mode 3 */
+    at(b, 2u, 255u); /* last dot of the fixed-length mode 3 */
     GBT_CHECK(t, !readable(b, 0x8000u) && !readable(b, 0xFE00u));
-    at(b, 2u, 252u); /* mode 0 */
+    at(b, 2u, 256u); /* mode 0 */
     GBT_CHECK(t, mode(b) == 0u);
     GBT_CHECK(t, readable(b, 0x8000u) && writable(b, 0x8000u));
     GBT_CHECK(t, readable(b, 0xFE00u) && writable(b, 0xFE00u));
-    at(b, 143u, 455u); /* VBlank follows: no lock */
+    at(b, 144u, 3u); /* VBlank: no lock */
     GBT_CHECK(t, readable(b, 0xFE00u));
-    at(b, 153u, 455u); /* line 0 follows */
+    at(b, 0u, 3u);   /* line 0 after VBlank locks as any other line */
     GBT_CHECK(t, !readable(b, 0xFE00u) && writable(b, 0xFE00u));
+    bench_free(b);
+}
+
+/* The first line after turning the LCD on scans no OAM: STAT reads mode 0
+ * and nothing is locked until 2 dots before its mode 3, when OAM writes
+ * lock, which also blocks DMG OAM reads; mode 3 starts 2 dots later than on other lines (SameBoy
+ * GB_display_run, display.c:1663-1712, measured at ea667ad7; M9). */
+static void test_access_first_line(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    at(b, 0u, 83u);  /* at() turns the LCD on: this is its first line */
+    GBT_CHECK(t, mode(b) == 0u);
+    GBT_CHECK(t, readable(b, 0xFE00u) && writable(b, 0xFE00u));
+    at(b, 0u, 84u);
+    GBT_CHECK(t, mode(b) == 0u);
+    /* a DMG OAM read is blocked by either lock (memory.c:548-560) */
+    GBT_CHECK(t, !readable(b, 0xFE00u) && !writable(b, 0xFE00u));
+    GBT_CHECK(t, readable(b, 0x8000u) && writable(b, 0x8000u));
+    at(b, 0u, 86u);
+    GBT_CHECK(t, mode(b) == 3u);
+    GBT_CHECK(t, !readable(b, 0x8000u) && !writable(b, 0xFE00u));
+    at(b, 0u, 258u);
+    GBT_CHECK(t, mode(b) == 0u && readable(b, 0xFE00u));
+    bench_free(b);
+}
+
+/* --- STAT, LY and LYC edges (M1, M2, M8, rung 3) --------------------------- */
+
+/* The dots below are SameBoy's for a DMG (GB_display_run, display.c:
+ * 1757-1860 and 2088-2240), measured dot by dot at ea667ad7: dot 0 is the
+ * first dot at which a CPU access sees the line's first event. */
+
+static uint8_t ly(const bench *b)
+{
+    return peek(b, LY);
+}
+
+static int lyc_bit(const bench *b)
+{
+    return (peek(b, STAT) & 0x04u) != 0u;
+}
+
+/* Whether the PPU raises IF bit `bit` on exactly that dot. */
+static int raised_at(bench *b, unsigned line, unsigned dot, uint8_t bit)
+{
+    unsigned prev_line = dot > 0u ? line : (line + 153u) % 154u;
+    unsigned prev_dot = dot > 0u ? dot - 1u : 455u;
+
+    at(b, prev_line, prev_dot);
+    b->gb->iflag = 0u;
+    gb_ppu_advance(b->gb, 1u);
+    return (b->gb->iflag & bit) != 0u;
+}
+
+/* LY changes at dot 3 of a visible line, one dot before STAT reads mode 2
+ * (dots 4-83); mode 3 is dots 84-255 with the fixed-length mode 3, mode 0
+ * from dot 256 ("the STAT register's mode bits are always 'late' by 4
+ * T-cycles", display.c:1529). Line 144 shows LY at dot 2 and mode 1 at dot
+ * 5. Line 153 shows LY = 153 from dot 2 and 0 from dot 6 (Pan Docs, "Line
+ * 153"). Line 0 after VBlank reads mode 0 for its dot 3 (display.c:1781). */
+static void test_ly_and_mode_edges(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    at(b, 5u, 2u);
+    GBT_CHECK(t, ly(b) == 4u && mode(b) == 0u);
+    at(b, 5u, 3u);
+    GBT_CHECK(t, ly(b) == 5u && mode(b) == 0u);
+    at(b, 5u, 4u);
+    GBT_CHECK(t, mode(b) == 2u);
+    at(b, 5u, 83u);
+    GBT_CHECK(t, mode(b) == 2u);
+    at(b, 5u, 84u);
+    GBT_CHECK(t, mode(b) == 3u);
+    at(b, 5u, 255u);
+    GBT_CHECK(t, mode(b) == 3u);
+    at(b, 5u, 256u);
+    GBT_CHECK(t, mode(b) == 0u);
+    at(b, 144u, 1u);
+    GBT_CHECK(t, ly(b) == 143u);
+    at(b, 144u, 2u);
+    GBT_CHECK(t, ly(b) == 144u && mode(b) == 0u);
+    at(b, 144u, 4u);
+    GBT_CHECK(t, mode(b) == 0u);
+    at(b, 144u, 5u);
+    GBT_CHECK(t, mode(b) == 1u);
+    at(b, 153u, 1u);
+    GBT_CHECK(t, ly(b) == 152u);
+    at(b, 153u, 2u);
+    GBT_CHECK(t, ly(b) == 153u);
+    at(b, 153u, 5u);
+    GBT_CHECK(t, ly(b) == 153u);
+    at(b, 153u, 6u);
+    GBT_CHECK(t, ly(b) == 0u && mode(b) == 1u);
+    at(b, 0u, 2u);
+    GBT_CHECK(t, ly(b) == 0u && mode(b) == 1u);
+    at(b, 0u, 3u);
+    GBT_CHECK(t, mode(b) == 0u);
+    at(b, 0u, 4u);
+    GBT_CHECK(t, mode(b) == 2u);
+    bench_free(b);
+}
+
+/* The comparator is not LY: it sees no value for the dot LY changes on a
+ * visible line and for dots 0-3 of lines 144-153, and on line 153 it sees
+ * 153 for dots 6-7, nothing for dots 8-11 and 0 from dot 12 on, through
+ * line 0 (Pan Docs, "Line 153"; SameBoy ly_for_comparison, display.c:
+ * 1776-1795, 2144-2238). STAT bit 2 reads 0 while it sees nothing. */
+static void test_lyc_comparator(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    poke(b, 0xFF45u, 5u);
+    at(b, 5u, 3u);
+    GBT_CHECK(t, ly(b) == 5u && !lyc_bit(b));
+    at(b, 5u, 4u);
+    GBT_CHECK(t, lyc_bit(b));
+    at(b, 6u, 2u);
+    GBT_CHECK(t, lyc_bit(b));
+    at(b, 6u, 3u);
+    GBT_CHECK(t, !lyc_bit(b));
+
+    poke(b, 0xFF45u, 145u);
+    at(b, 145u, 3u);
+    GBT_CHECK(t, !lyc_bit(b));
+    at(b, 145u, 4u);
+    GBT_CHECK(t, lyc_bit(b));
+    at(b, 146u, 0u);
+    GBT_CHECK(t, !lyc_bit(b));
+
+    poke(b, 0xFF45u, 153u);
+    at(b, 153u, 5u);
+    GBT_CHECK(t, !lyc_bit(b));
+    at(b, 153u, 6u);
+    GBT_CHECK(t, lyc_bit(b));
+    at(b, 153u, 7u);
+    GBT_CHECK(t, lyc_bit(b));
+    at(b, 153u, 8u);
+    GBT_CHECK(t, !lyc_bit(b));
+
+    poke(b, 0xFF45u, 0u);
+    at(b, 153u, 11u);
+    GBT_CHECK(t, !lyc_bit(b));
+    at(b, 153u, 12u);
+    GBT_CHECK(t, lyc_bit(b));
+    at(b, 0u, 3u);
+    GBT_CHECK(t, lyc_bit(b));
+    at(b, 0u, 100u);
+    GBT_CHECK(t, lyc_bit(b));
+    bench_free(b);
+}
+
+/* The STAT interrupt's mode conditions are not STAT's mode (SameBoy
+ * mode_for_interrupt): the mode 2 request comes with LY at dot 3, but on
+ * line 0 with STAT at dot 4 (display.c:1773-1793); the mode 0 request one
+ * dot after STAT reads mode 0 (display.c:2091-2108); VBlank and the mode 1
+ * request at dot 5 of line 144, where the mode 2 select bit also requests
+ * one at dot 2 (display.c:2149-2172; Mooneye vblank_stat_intr-GS). LYC
+ * requests when the comparator sees the match. */
+static void test_stat_interrupt_edges(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    poke(b, 0xFF45u, 200u); /* never matches */
+    poke(b, 0xFF41u, 0x20u);
+    GBT_CHECK(t, !raised_at(b, 5u, 2u, IF_STAT));
+    GBT_CHECK(t, raised_at(b, 5u, 3u, IF_STAT));
+    GBT_CHECK(t, !raised_at(b, 0u, 3u, IF_STAT));
+    GBT_CHECK(t, raised_at(b, 0u, 4u, IF_STAT));
+    GBT_CHECK(t, raised_at(b, 144u, 2u, IF_STAT));
+
+    poke(b, 0xFF41u, 0x08u);
+    GBT_CHECK(t, !raised_at(b, 5u, 256u, IF_STAT));
+    GBT_CHECK(t, raised_at(b, 5u, 257u, IF_STAT));
+
+    poke(b, 0xFF41u, 0x10u);
+    GBT_CHECK(t, !raised_at(b, 144u, 4u, IF_STAT | IF_VBLANK));
+    GBT_CHECK(t, raised_at(b, 144u, 5u, IF_STAT));
+    GBT_CHECK(t, raised_at(b, 144u, 5u, IF_VBLANK));
+
+    poke(b, 0xFF41u, 0x40u);
+    poke(b, 0xFF45u, 5u);
+    GBT_CHECK(t, !raised_at(b, 5u, 3u, IF_STAT));
+    GBT_CHECK(t, raised_at(b, 5u, 4u, IF_STAT));
+    bench_free(b);
+}
+
+/* While the comparator sees no value, the LYC half of the STAT line keeps
+ * its level (SameBoy lyc_interrupt_line, display.c:532-543): a match on
+ * line 4 followed by LYC = 5 written in line 5's gap makes no new request,
+ * as the line never drops. */
+static void test_lyc_line_holds_through_gap(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    poke(b, 0xFF41u, 0x40u);
+    poke(b, 0xFF45u, 4u);
+    at(b, 5u, 3u);
+    gb_ppu_write(b->gb, LYC, 5u);
+    b->gb->iflag = 0u;
+    gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, lyc_bit(b));
+    GBT_CHECK(t, (b->gb->iflag & IF_STAT) == 0u);
+    bench_free(b);
+}
+
+/* A CPU write to STAT on DMG behaves as $FF for one clock, so with no
+ * select bit written it still requests the interrupt while a condition
+ * holds: in mode 0 or on a LYC match, not in mode 3 (Pan Docs, "Spurious
+ * STAT interrupts"; SameBoy GB_CONFLICT_STAT_DMG, sm83_cpu.c:131-145;
+ * phase-4.md, D8). */
+static void test_stat_write_glitch(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    poke(b, 0xFF41u, 0x00u);
+    poke(b, 0xFF45u, 200u);
+    at(b, 5u, 300u);
+    b->gb->iflag = 0u;
+    wr(b, STAT, 0x00u);
+    GBT_CHECK(t, (b->gb->iflag & IF_STAT) != 0u);
+    GBT_CHECK(t, (peek(b, STAT) & 0x78u) == 0u);
+    at(b, 5u, 150u);
+    b->gb->iflag = 0u;
+    wr(b, STAT, 0x00u);
+    GBT_CHECK(t, (b->gb->iflag & IF_STAT) == 0u);
+    poke(b, 0xFF45u, 5u);
+    at(b, 5u, 150u);
+    b->gb->iflag = 0u;
+    wr(b, STAT, 0x00u);
+    GBT_CHECK(t, (b->gb->iflag & IF_STAT) != 0u);
+    bench_free(b);
+}
+
+/* A CPU write to IF lands one clock into its M-cycle, so it overwrites a
+ * request the PPU raises in that clock and not one raised later (SameBoy
+ * GB_CONFLICT_WRITE_CPU, sm83_cpu.c:126-130; phase-4.md, D8). The mode 2
+ * request comes at dot 3. */
+static void test_if_write_one_clock_in(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    poke(b, 0xFF45u, 200u);
+    poke(b, 0xFF41u, 0x20u);
+    at(b, 5u, 2u);           /* the M-cycle covers dots 3-6 */
+    wr(b, IF, 0x00u);
+    GBT_CHECK(t, (b->gb->iflag & IF_STAT) == 0u);
+    at(b, 5u, 1u);           /* the write lands on dot 2, before it */
+    wr(b, IF, 0x00u);
+    GBT_CHECK(t, (b->gb->iflag & IF_STAT) != 0u);
+    bench_free(b);
+}
+
+/* gb_reset() leaves the PPU where SameBoy's is at the $0100 opcode fetch
+ * after the DMG boot ROM, measured at ea667ad7: line 153, 53 dots before
+ * line 0, LY = 0 and LYC = 0 matching, mode 1 (phase-4.md, D9). */
+static void test_post_boot_position(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    GBT_CHECK(t, b->gb->ppu.line == 153u && b->gb->ppu.dot == 403u);
+    GBT_CHECK(t, ly(b) == 0u && peek(b, STAT) == 0x85u);
+    gb_ppu_advance(b->gb, 52u);
+    GBT_CHECK(t, b->gb->ppu.line == 153u);
+    gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, b->gb->ppu.line == 0u && b->gb->ppu.dot == 0u);
     bench_free(b);
 }
 
@@ -827,7 +1097,15 @@ int main(void)
         {"tall objects", test_tall_objects},
         {"access by mode", test_access_by_mode},
         {"access edges", test_access_edges},
+        {"access on the first line", test_access_first_line},
         {"unusable OAM range", test_unusable_oam_range},
+        {"LY and mode edges", test_ly_and_mode_edges},
+        {"LYC comparator", test_lyc_comparator},
+        {"STAT interrupt edges", test_stat_interrupt_edges},
+        {"LYC line holds through the gap", test_lyc_line_holds_through_gap},
+        {"STAT write glitch", test_stat_write_glitch},
+        {"IF write one clock in", test_if_write_one_clock_in},
+        {"post-boot position", test_post_boot_position},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

@@ -14,8 +14,18 @@
  * the registers as they are at that dot (maintainer's choice, 2026-12-03).
  * The mode 2 scan, the tile addressing and the pixel mixing below are the
  * hardware's; only draw_line()'s loop is a stand-in, which rung 5 replaces
- * with the fetcher and the FIFOs that make mode 3's length vary (M5). The
- * exact dots of the mode, LY and STAT edges are rung 3's and rung 4's.
+ * with the fetcher and the FIFOs that make mode 3's length vary (M5).
+ *
+ * Rung 3 places every edge of LY, STAT, the LY comparator and the STAT
+ * interrupt line at SameBoy's dot for a DMG (GB_display_run,
+ * display.c:1757-1860 and 2088-2240, measured dot by dot at commit
+ * ea667ad7; phase-4.md, M1, M2). Dot 0 of a line is where SameBoy's line
+ * starts, the dot from which a CPU access sees its first event, so on a
+ * visible line LY changes at dot 3 and STAT reads mode 2 from dot 4 to
+ * dot 83: SameBoy's own note says STAT's mode bits are "late" by 4
+ * T-cycles against the 80-dot mode 2 of Pan Docs (display.c:1529). The
+ * first line after turning the LCD on is placed the same way (DOT_LCD_ON);
+ * where the LCDC write lands inside its M-cycle is rung 4's.
  */
 #include "core.h"
 
@@ -24,7 +34,32 @@
 #define FRAME_LINES  154u /* GB_LINES_PER_FRAME */
 #define MODE2_DOTS   80u
 #define MODE3_DOTS   172u
-#define MODE3_END    (MODE2_DOTS + MODE3_DOTS)
+
+/* The dots of a visible line (display.c:1757-1860, 2088-2140). */
+#define DOT_LY        3u  /* LY changes; the mode 2 interrupt, but line 0 */
+#define DOT_MODE2     4u  /* STAT reads mode 2; the scan starts */
+#define DOT_MODE3     (DOT_MODE2 + MODE2_DOTS)
+#define MODE3_END     (DOT_MODE3 + MODE3_DOTS)
+#define DOT_MODE0_IRQ (MODE3_END + 1u) /* the mode 0 interrupt */
+#define DOT_NEXT_OAM  (LINE_DOTS - 2u) /* the mode 2 condition, line 143 not */
+
+/* The first line after the LCD is turned on starts 6 dots in, scans no
+ * OAM, so STAT reads mode 0 until mode 3, which starts 2 dots later than
+ * on other lines (SameBoy GB_display_run, display.c:1663-1712, measured
+ * from the LCDC write at commit ea667ad7; phase-4.md, M9). The write's own
+ * place inside its M-cycle is rung 4's. */
+#define DOT_LCD_ON        6u
+#define DOT_FIRST_OAM_W   (DOT_MODE3)
+#define DOT_FIRST_MODE3   (DOT_MODE3 + 2u)
+#define FIRST_MODE3_END   (DOT_FIRST_MODE3 + MODE3_DOTS)
+
+/* The dots of lines 144-153 (display.c:2144-2238). */
+#define DOT_VBLANK_LY     2u
+#define DOT_VBLANK_CMP    4u
+#define DOT_VBLANK        5u  /* line 144: mode 1, the VBlank interrupt */
+#define DOT_153_LY_0      6u  /* line 153: LY reads 0 */
+#define DOT_153_CMP_GAP   8u
+#define DOT_153_CMP_0     12u
 
 _Static_assert(LINE_DOTS == GB_CLOCKS_PER_LINE, "a line is 456 dots");
 _Static_assert(FRAME_LINES == GB_LINES_PER_FRAME, "a frame is 154 lines");
@@ -57,17 +92,27 @@ _Static_assert(MODE3_END < LINE_DOTS, "mode 0 follows mode 3 on every line");
 #define IF_VBLANK 0x01u
 #define IF_STAT   0x02u
 
-/* --- STAT interrupt line (M2) --------------------------------------------- */
+/* gb_ppu.irq_mode: the mode the STAT interrupt logic sees, SameBoy's
+ * mode_for_interrupt; NONE in modes 3 and during most of mode 2. */
+#define PPU_IRQ_MODE0 0u
+#define PPU_IRQ_MODE1 1u
+#define PPU_IRQ_MODE2 2u
+#define PPU_IRQ_NONE  3u
 
-static uint8_t lyc_match(const gb_ppu *p)
-{
-    return p->ly == p->lyc;
-}
+/* --- STAT interrupt line (M1, M2) ----------------------------------------- */
 
 /* STAT requests an interrupt on the rising edge of one line, the OR of the
  * selected conditions (Pan Docs, "INT $48 - STAT interrupt"; docboy
- * Ppu::update_stat_irq). With the LCD off the line is left as it was, as
- * SameBoy's GB_STAT_update() does. */
+ * Ppu::update_stat_irq), evaluated as SameBoy's GB_STAT_update() does on
+ * a DMG (display.c:523-560):
+ *   - the comparator sets STAT bit 2 and the LYC half of the line when it
+ *     sees LY == LYC; while it sees no value, bit 2 reads 0 and the LYC
+ *     half keeps its level, so a gap never makes a new request;
+ *   - the mode half is the select bit of irq_mode, which is not STAT's
+ *     mode: the mode 2 condition only lasts until the scan starts (docboy
+ *     raise_stat_irq), and modes 0 and 2 are seen one dot apart from STAT.
+ * With the LCD off nothing is evaluated, so STAT bit 2 keeps its value
+ * (Mooneye stat_lyc_onoff). */
 static void stat_update(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
@@ -75,13 +120,27 @@ static void stat_update(gb_core_t *gb)
 
     if (!(p->lcdc & LCDC_ON))
         return;
-    line = (uint8_t)(((p->stat & STAT_LYC) && lyc_match(p))
-                     || ((p->stat & STAT_MODE0) && p->mode == 0u)
-                     || ((p->stat & STAT_MODE1) && p->mode == 1u)
-                     || ((p->stat & STAT_MODE2) && p->mode == 2u));
+    if (p->ly_cmp_valid)
+        p->lyc_line = (uint8_t)(p->ly_cmp == p->lyc);
+    p->lyc_flag = (uint8_t)(p->ly_cmp_valid && p->lyc_line);
+    line = (uint8_t)(((p->stat & STAT_LYC) && p->lyc_line)
+                     || ((p->stat & STAT_MODE0)
+                         && p->irq_mode == PPU_IRQ_MODE0)
+                     || ((p->stat & STAT_MODE1)
+                         && p->irq_mode == PPU_IRQ_MODE1)
+                     || ((p->stat & STAT_MODE2)
+                         && p->irq_mode == PPU_IRQ_MODE2));
     if (line && !p->stat_line)
         gb->iflag = (uint8_t)(gb->iflag | IF_STAT);
     p->stat_line = line;
+}
+
+/* The comparator sees value, or no value (valid = 0). */
+static void compare_ly(gb_core_t *gb, uint8_t value, uint8_t valid)
+{
+    gb->ppu.ly_cmp = value;
+    gb->ppu.ly_cmp_valid = valid;
+    stat_update(gb);
 }
 
 /* --- Mode 2: OAM scan (M4) ------------------------------------------------- */
@@ -102,7 +161,8 @@ static void scan_oam(gb_core_t *gb, unsigned dot)
     gb_ppu *p = &gb->ppu;
     unsigned top = p->ly + 16u;
 
-    while (p->scan_index < 40u && 2u * p->scan_index + 2u <= dot) {
+    while (p->scan_index < 40u
+           && DOT_MODE2 + 2u * p->scan_index + 2u <= dot) {
         unsigned y = gb->oam[4u * p->scan_index];
 
         if (p->object_count < 10u && top >= y
@@ -234,68 +294,192 @@ static void draw_line(gb_core_t *gb)
 
 /* --- Line and frame timing (M1, M3) --------------------------------------- */
 
-/* WY is compared with LY once per line, as the line starts; once matched,
- * the window may start on every later line of the frame (Pan Docs,
- * "Window"; SameBoy wy_check). */
-static void start_line(gb_core_t *gb)
-{
-    gb_ppu *p = &gb->ppu;
+/* The dots at which something happens on each kind of line, in order; the
+ * last one ends the line. */
+static const uint16_t visible_events[] = {
+    DOT_LY, DOT_MODE2, DOT_MODE3, MODE3_END, DOT_MODE0_IRQ, DOT_NEXT_OAM,
+    LINE_DOTS};
+static const uint16_t first_line_events[] = {
+    DOT_FIRST_MODE3, FIRST_MODE3_END, FIRST_MODE3_END + 1u, DOT_NEXT_OAM,
+    LINE_DOTS};
+static const uint16_t vblank_events[] = {
+    DOT_VBLANK_LY, DOT_VBLANK_CMP, DOT_VBLANK, LINE_DOTS};
+static const uint16_t last_line_events[] = {
+    DOT_VBLANK_LY, DOT_153_LY_0, DOT_153_CMP_GAP, DOT_153_CMP_0, LINE_DOTS};
 
-    p->ly = p->line;
-    if (p->line < VISIBLE_LINES) {
-        p->mode = 2u;
-        p->scan_index = 0u;
-        p->object_count = 0u;
-        if ((p->lcdc & LCDC_WIN_ON) && p->wy == p->ly)
-            p->wy_triggered = 1u;
-    } else if (p->line == VISIBLE_LINES) {
-        /* VBlank: IF bit 0 and mode 1 together (Pan Docs, "INT $40"). */
-        p->mode = 1u;
-        gb->iflag = (uint8_t)(gb->iflag | IF_VBLANK);
-        p->frame_ended = 1u;
-        p->clocks_since_vblank = 0u;
-        if (gb->callbacks.vblank != NULL)
-            gb->callbacks.vblank(gb->callbacks.user);
-    }
-    stat_update(gb);
+/* The dot of the next event of the current line. */
+static unsigned next_event(const gb_ppu *p)
+{
+    const uint16_t *e = p->first_line ? first_line_events
+                        : p->line < VISIBLE_LINES ? visible_events
+                        : p->line < FRAME_LINES - 1u ? vblank_events
+                                                      : last_line_events;
+
+    while (*e <= p->dot)
+        e++;
+    return *e;
 }
 
 static void start_frame(gb_ppu *p)
 {
     p->line = 0u;
-    p->dot = 0u;
     p->wy_triggered = 0u;
     p->window_line = 0xFFu; /* the first drawn line makes it 0 */
 }
 
-/* The dot of the next event of the current line. */
-static unsigned next_event(const gb_ppu *p)
-{
-    if (p->line >= VISIBLE_LINES)
-        return LINE_DOTS;
-    if (p->dot < MODE2_DOTS)
-        return MODE2_DOTS;
-    if (p->dot < MODE3_END)
-        return MODE3_END;
-    return LINE_DOTS;
-}
-
-static void event(gb_core_t *gb)
+/* Dot 0 of a line. On lines 144-153 the comparator loses its value at
+ * once (display.c:2144-2147, 2214-2219); on a visible line nothing is
+ * seen before LY changes. */
+static void start_line(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
 
-    if (p->dot == MODE2_DOTS && p->line < VISIBLE_LINES) {
+    p->dot = 0u;
+    p->first_line = 0u;
+    if (++p->line == FRAME_LINES)
+        start_frame(p);
+    if (p->line >= VISIBLE_LINES)
+        compare_ly(gb, 0u, 0u);
+}
+
+/* A visible line (display.c:1757-1836, 2088-2140). */
+static void visible_event(gb_core_t *gb)
+{
+    gb_ppu *p = &gb->ppu;
+
+    switch (p->dot) {
+    case DOT_LY:
+        /* LY changes one dot before STAT reads mode 2, and the mode 2
+         * condition rises with it, "1 T-cycle before STAT actually
+         * changes, except on line 0" (display.c:1773-1787). The
+         * comparator has no value until the next dot, but on line 0,
+         * whose LY was already 0 on line 153. Coming from VBlank, STAT
+         * reads mode 0 for this dot. */
+        p->ly = p->line;
+        p->mode = 0u;
+        if (p->line != 0u) {
+            p->irq_mode = PPU_IRQ_MODE2;
+            p->ly_cmp_valid = 0u;
+        }
+        stat_update(gb);
+        break;
+    case DOT_MODE2:
+        /* The scan starts; the mode 2 condition is seen once more and
+         * then dropped for the rest of the scan (display.c:1790-1800). */
+        p->mode = 2u;
+        p->scan_index = 0u;
+        p->object_count = 0u;
+        if ((p->lcdc & LCDC_WIN_ON) && p->wy == p->line)
+            p->wy_triggered = 1u;
+        p->irq_mode = PPU_IRQ_MODE2;
+        compare_ly(gb, p->line, 1u);
+        p->irq_mode = PPU_IRQ_NONE;
+        stat_update(gb);
+        break;
+    case DOT_MODE3:
         p->mode = 3u;
         stat_update(gb);
-    } else if (p->dot == MODE3_END && p->line < VISIBLE_LINES) {
+        break;
+    case MODE3_END:
+        /* STAT reads mode 0 a dot before the mode 0 condition rises
+         * (display.c:2088-2108). */
         draw_line(gb);
         p->mode = 0u;
+        break;
+    case DOT_MODE0_IRQ:
+        p->irq_mode = PPU_IRQ_MODE0;
         stat_update(gb);
-    } else if (p->dot == LINE_DOTS) {
-        p->dot = 0u;
-        if (++p->line == FRAME_LINES)
-            start_frame(p);
+        break;
+    case DOT_NEXT_OAM:
+        /* The next line's mode 2 condition is set here but only seen
+         * when something evaluates the line, a STAT or LYC write until
+         * LY changes; line 143 is followed by VBlank (display.c:2134). */
+        if (p->line != VISIBLE_LINES - 1u)
+            p->irq_mode = PPU_IRQ_MODE2;
+        break;
+    default:
         start_line(gb);
+        break;
+    }
+}
+
+/* The first line after turning the LCD on (see DOT_LCD_ON). */
+static void first_line_event(gb_core_t *gb)
+{
+    gb_ppu *p = &gb->ppu;
+
+    switch (p->dot) {
+    case DOT_FIRST_MODE3:
+        p->mode = 3u;
+        stat_update(gb);
+        break;
+    case FIRST_MODE3_END:
+        draw_line(gb);
+        p->mode = 0u;
+        break;
+    case FIRST_MODE3_END + 1u:
+        p->irq_mode = PPU_IRQ_MODE0;
+        stat_update(gb);
+        break;
+    case DOT_NEXT_OAM:
+        p->irq_mode = PPU_IRQ_MODE2;
+        break;
+    default:
+        start_line(gb);
+        break;
+    }
+}
+
+/* Lines 144-153 (display.c:2144-2238). */
+static void vblank_event(gb_core_t *gb)
+{
+    gb_ppu *p = &gb->ppu;
+
+    switch (p->dot) {
+    case DOT_VBLANK_LY: /* line 153 too */
+        p->ly = p->line;
+        /* Entering line 144, the mode 2 select bit requests the STAT
+         * interrupt if the line is low, as the OAM scan would
+         * (display.c:2149-2151; Mooneye vblank_stat_intr-GS). */
+        if (p->line == VISIBLE_LINES && !p->stat_line
+            && (p->stat & STAT_MODE2))
+            gb->iflag = (uint8_t)(gb->iflag | IF_STAT);
+        break;
+    case DOT_VBLANK_CMP:
+        compare_ly(gb, p->line, 1u);
+        break;
+    case DOT_VBLANK:
+        if (p->line != VISIBLE_LINES)
+            break;
+        /* VBlank: IF bit 0 and mode 1 together (Pan Docs, "INT $40"),
+         * and the mode 2 select bit again (display.c:2162-2172). */
+        p->mode = 1u;
+        gb->iflag = (uint8_t)(gb->iflag | IF_VBLANK);
+        if (!p->stat_line && (p->stat & STAT_MODE2))
+            gb->iflag = (uint8_t)(gb->iflag | IF_STAT);
+        p->irq_mode = PPU_IRQ_MODE1;
+        stat_update(gb);
+        p->frame_ended = 1u;
+        p->clocks_since_vblank = 0u;
+        if (gb->callbacks.vblank != NULL)
+            gb->callbacks.vblank(gb->callbacks.user);
+        break;
+    case DOT_153_LY_0:
+        /* Line 153: LY reads 0 while the comparator sees 153 for two
+         * dots, then nothing, then 0 (Pan Docs, "Line 153";
+         * display.c:2214-2238). */
+        p->ly = 0u;
+        compare_ly(gb, p->line, 1u);
+        break;
+    case DOT_153_CMP_GAP:
+        compare_ly(gb, 0u, 0u);
+        break;
+    case DOT_153_CMP_0:
+        compare_ly(gb, 0u, 1u);
+        break;
+    default:
+        start_line(gb);
+        break;
     }
 }
 
@@ -324,33 +508,44 @@ void gb_ppu_advance(gb_core_t *gb, unsigned clocks)
         clocks -= step;
         if (p->mode == 2u)
             scan_oam(gb, p->dot);
-        if (p->dot == target)
-            event(gb);
+        if (p->dot != target)
+            continue;
+        if (p->first_line)
+            first_line_event(gb);
+        else if (p->line < VISIBLE_LINES)
+            visible_event(gb);
+        else
+            vblank_event(gb);
     }
 }
 
 /* --- CPU access to VRAM and OAM (M7) -------------------------------------- */
 
 /* The scan reads entry 37 by this dot of mode 2 (2 dots per entry). */
-#define SCAN_ENTRY_37_READ (2u * 38u)
+#define SCAN_ENTRY_37_READ (DOT_MODE2 + 2u * 38u)
 
 /* The PPU locks the CPU out of the memory it reads: OAM while it scans it
  * and while it fetches objects, VRAM while it fetches tiles (Pan Docs,
  * "Accessing VRAM and OAM"). The locks are not STAT's mode: SameBoy keeps
  * a read and a write lock per memory and moves them around the mode edges
  * on DMG (GB_display_run, display.c:1767-1834 and 2091-2107):
- *   - OAM reads lock one dot before mode 2, on lines that scan OAM;
+ *   - OAM reads lock one dot before mode 2, as LY changes, on lines that
+ *     scan OAM;
  *   - mode 2 locks OAM writes until the scan has read entry 37, when they
  *     unlock and VRAM reads lock, 4 dots before mode 3;
  *   - mode 3 locks both memories, and both unlock as STAT reads mode 0.
  * With the LCD off nothing is locked (M9). The first line after the LCD
- * is turned on locks differently (display.c:1674-1712): rung 4's. */
+ * is turned on scans no OAM and only locks OAM writes for the 2 dots
+ * before its mode 3 (display.c:1682-1700). */
 unsigned gb_ppu_locks(const gb_core_t *gb)
 {
     const gb_ppu *p = &gb->ppu;
 
     if (!(p->lcdc & LCDC_ON))
         return 0u;
+    if (p->first_line && p->mode != 3u)
+        return p->dot >= DOT_FIRST_OAM_W && p->dot < DOT_FIRST_MODE3
+                   ? GB_LOCK_OAM_WRITE : 0u;
     if (p->mode == 3u)
         return GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE | GB_LOCK_VRAM_READ
                | GB_LOCK_VRAM_WRITE;
@@ -358,8 +553,7 @@ unsigned gb_ppu_locks(const gb_core_t *gb)
         return p->dot < SCAN_ENTRY_37_READ
                    ? GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE
                    : GB_LOCK_OAM_READ | GB_LOCK_VRAM_READ;
-    if (p->dot == LINE_DOTS - 1u
-        && (p->line < VISIBLE_LINES - 1u || p->line == FRAME_LINES - 1u))
+    if (p->line < VISIBLE_LINES && p->dot == DOT_LY)
         return GB_LOCK_OAM_READ;
     return 0u;
 }
@@ -370,9 +564,17 @@ unsigned gb_ppu_locks(const gb_core_t *gb)
  * "Power Up Sequence"; tests/sameboy-compare/post-boot-dmg-*.txt): LCDC
  * $91, BGP $FC, the rest 0, except OBP0 and OBP1, which the boot ROM does
  * not write and SameBoy powers on at $FF ("not deterministic, but ... the
- * most common", gb.c:1781-1783; phase-4.md, D9). The PPU's position at
- * $0100 is D9's (the boot ROM change of D11); until then it starts at the
- * first dot of a frame. */
+ * most common", gb.c:1781-1783; phase-4.md, D9).
+ *
+ * The position is SameBoy's at the $0100 opcode fetch after the official
+ * DMG boot ROM, measured at commit ea667ad7: line 153, 53 dots before line
+ * 0 starts, so dot 403, past the dots where LY turns 0 and the comparator
+ * sees 0 (phase-4.md, D9: the position, needed by rung 3's timing tests
+ * because it sets the dot at which every CPU M-cycle starts; the dump that
+ * guards it is the boot ROM change's). The boot ROM leaves STAT's selects
+ * clear, so the interrupt line is low, and LYC = 0 matches. */
+#define POST_BOOT_LINE (FRAME_LINES - 1u)
+#define POST_BOOT_DOT  (LINE_DOTS - 53u)
 void gb_ppu_reset(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
@@ -387,11 +589,20 @@ void gb_ppu_reset(gb_core_t *gb)
     p->obp1 = 0xFFu;
     p->wy = 0x00u;
     p->wx = 0x00u;
-    p->stat_line = 0u;
     p->frame_ended = 0u;
     p->clocks_since_vblank = 0u;
-    start_frame(p);
-    start_line(gb);
+    p->first_line = 0u;
+    p->line = POST_BOOT_LINE;
+    p->dot = POST_BOOT_DOT;
+    p->ly = 0u;
+    p->mode = 1u;
+    p->irq_mode = PPU_IRQ_MODE1;
+    p->ly_cmp = 0u;
+    p->ly_cmp_valid = 1u;
+    p->stat_line = 0u;
+    p->wy_triggered = 0u;
+    p->window_line = 0xFFu;
+    stat_update(gb);
 }
 
 uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
@@ -401,7 +612,7 @@ uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
     switch (reg) {
     case 0x40: return p->lcdc;
     case 0x41: /* bit 7 reads 1 */
-        return (uint8_t)(0x80u | p->stat | (lyc_match(p) << 2) | p->mode);
+        return (uint8_t)(0x80u | p->stat | (p->lyc_flag << 2) | p->mode);
     case 0x42: return p->scy;
     case 0x43: return p->scx;
     case 0x44: return p->ly;
@@ -415,22 +626,31 @@ uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
     }
 }
 
-/* LCDC.7 is a power switch (M9): off, LY reads 0 and STAT mode 0; on, the
- * PPU restarts from the first dot of a frame. The first line's own timing
- * and the hidden first frame are rung 4's. */
+/* LCDC.7 is a power switch (M9; SameBoy GB_lcd_off, display.c:562-592):
+ * off, LY reads 0 and STAT mode 0, and the comparator is left seeing 0
+ * but not evaluated, so STAT bit 2 keeps its value until the LCD is on
+ * again (Mooneye stat_lyc_onoff). On, the PPU restarts on line 0, on its
+ * special first line (DOT_LCD_ON), and the comparator is evaluated at
+ * once (display.c:1663-1680). The hidden first frame is rung 4's. */
 static void write_lcdc(gb_core_t *gb, uint8_t value)
 {
     gb_ppu *p = &gb->ppu;
     uint8_t was_on = p->lcdc & LCDC_ON;
 
     p->lcdc = value;
-    if (was_on && !(value & LCDC_ON)) {
-        start_frame(p);
-        p->ly = 0u;
-        p->mode = 0u;
-    } else if (!was_on && (value & LCDC_ON)) {
-        start_frame(p);
-        start_line(gb);
+    if (was_on == (value & LCDC_ON))
+        return;
+    start_frame(p);
+    p->dot = 0u;
+    p->ly = 0u;
+    p->mode = 0u;
+    p->ly_cmp = 0u;
+    p->ly_cmp_valid = 1u;
+    if (value & LCDC_ON) {
+        p->dot = DOT_LCD_ON;
+        p->first_line = 1u;
+        p->irq_mode = PPU_IRQ_NONE;
+        stat_update(gb);
     }
 }
 

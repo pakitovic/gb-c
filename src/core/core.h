@@ -109,7 +109,22 @@ typedef struct gb_ppu {
     uint8_t line;  /* 0-153 */
     uint16_t dot;  /* 0-456 into the line */
     uint8_t mode;  /* what STAT bits 1-0 read */
-    uint8_t stat_line; /* level of the STAT interrupt line (M2) */
+    uint8_t first_line; /* the first line after turning the LCD on (M9) */
+
+    /* The STAT interrupt line (M1, M2), as SameBoy splits it
+     * (GB_STAT_update, display.c:523-560): the LY value the comparator
+     * sees, which is not LY at every dot and is no value at all for a few
+     * dots around each LY change (ly_cmp_valid = 0); STAT bit 2, set and
+     * cleared only when the comparator is evaluated; the LYC half of the
+     * line, which keeps its level while the comparator sees no value; the
+     * mode the interrupt logic sees, which is not STAT's (PPU_IRQ_* in
+     * ppu.c); and the line itself. */
+    uint8_t ly_cmp;
+    uint8_t ly_cmp_valid;
+    uint8_t lyc_flag;
+    uint8_t lyc_line;
+    uint8_t irq_mode;
+    uint8_t stat_line;
 
     /* Mode 2 (M4): the OAM entry read next, 0-40 (its OAM row, the
      * entry / 2, is phase 5's), and the objects selected, in OAM order. */
