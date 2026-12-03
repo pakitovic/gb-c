@@ -28,26 +28,26 @@
 # every test pending (docs/research/phase-4.md, D11, first change): the core
 # has no PPU and no OAM DMA yet. Each later change of D11 removes the tests
 # of the rung it lands. Grouped by rung (docs/ROADMAP.md, phase 4 ladder).
+#
+# The functional raster (D11's second change) let rung 1 pass, and with it
+# five tests of later rungs, which leave the list in the same change:
+# bits/mem_oam (rung 2) reads OAM back with the LCD off, where nothing locks
+# it; stat_irq_blocking (rung 3) is the STAT line's rising edge, which the
+# raster already models (phase-4.md, M2); halt_ime0_ei,
+# halt_ime0_nointr_timing and interrupts/ie_push (rung 3) only need the
+# VBlank and STAT requests. They stay gate tests of their rungs, so the
+# rungs that refine the PPU cannot break them.
 
 set(GB_ROM_PENDING
-  # Rung 1: functional raster.
-  dmg-acid2
-  mooneye-manual-only-sprite-priority
-  # Rung 2: OAM access.
-  mooneye-acceptance-bits-mem-oam
   # Rung 3: STAT, LY, LYC with a fixed-length mode 3 (and D7).
   mooneye-acceptance-ppu-intr-1-2-timing-gs
   mooneye-acceptance-ppu-intr-2-0-timing
   mooneye-acceptance-ppu-intr-2-mode3-timing
   mooneye-acceptance-ppu-intr-2-oam-ok-timing
   mooneye-acceptance-ppu-vblank-stat-intr-gs
-  mooneye-acceptance-ppu-stat-irq-blocking
   mooneye-acceptance-ppu-stat-lyc-onoff
   mooneye-acceptance-di-timing-gs
-  mooneye-acceptance-halt-ime0-ei
-  mooneye-acceptance-halt-ime0-nointr-timing
   mooneye-acceptance-halt-ime1-timing2-gs
-  mooneye-acceptance-interrupts-ie-push
   # Rung 4: LCD off/on and restart.
   mooneye-acceptance-ppu-lcdon-timing-gs
   mooneye-acceptance-ppu-lcdon-write-timing-gs

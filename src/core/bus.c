@@ -21,9 +21,9 @@ static gb_core_t *core_of(gb_cpu *cpu)
 
 /* --- Memory map (Pan Docs, "Memory Map"; GBCTR, memory map appendix) ----- */
 
-/* $FF00-$FF7F. Only the registers phase 3 builds are mapped; every other
- * address, including the joypad, PPU, APU and wave RAM registers until
- * their phases, is driven by nothing and reads $FF, because the internal
+/* $FF00-$FF7F. Only the registers phases 3 and 4 build are mapped; every
+ * other address, including the joypad, OAM DMA, APU and wave RAM registers
+ * until their phases, is driven by nothing and reads $FF, because the internal
  * bus is precharged at the start of each M-cycle (GBCTR, "Undriven bus
  * values"; D5). */
 static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
@@ -39,6 +39,9 @@ static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
         return gb_timer_read(gb, reg);
     case 0x0F: /* IF: bits 7-5 read 1 (Pan Docs, "Interrupts") */
         return (uint8_t)(gb->iflag | 0xE0u);
+    case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45:
+    case 0x47: case 0x48: case 0x49: case 0x4A: case 0x4B:
+        return gb_ppu_read(gb, reg);
     default:
         return 0xFFu;
     }
@@ -59,6 +62,10 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
         break;
     case 0x0F:
         gb->iflag = (uint8_t)(value & 0x1Fu);
+        break;
+    case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45:
+    case 0x47: case 0x48: case 0x49: case 0x4A: case 0x4B:
+        gb_ppu_write(gb, reg, value);
         break;
     default:
         break; /* nothing listens (D5) */
@@ -114,8 +121,8 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 static void m_cycle(gb_core_t *gb)
 {
     gb->clocks += 4u;
-    gb->frame_clocks += 4u;
     gb_timer_m_cycle(gb);
+    gb_ppu_advance(gb, 4u);
 }
 
 /* --- The CPU's owner (src/core/cpu.h) ------------------------------------- */

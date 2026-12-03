@@ -52,6 +52,9 @@ void gbsc_sameboy_set_budget(gbsc_sameboy *s, uint64_t budget);
  * reports it. */
 int gbsc_sameboy_next(void *ctx, gbsc_entry *out);
 
+/* What SameBoy's CPU would read at addr now (GB_safe_read_memory). */
+uint8_t gbsc_sameboy_peek(gbsc_sameboy *s, uint16_t addr);
+
 /* The state captured at the handoff. Valid once next() has returned the
  * first entry; NULL before. */
 const gbsc_post_boot *gbsc_sameboy_post_boot(const gbsc_sameboy *s);

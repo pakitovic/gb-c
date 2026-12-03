@@ -22,6 +22,8 @@
 
 #include <Core/gb.h>
 
+#include "power_on.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -130,8 +132,10 @@ gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
     if (s == NULL)
         return NULL;
     /* Power-on RAM, HRAM, OAM and wave RAM come from GB_random(), seeded
-     * from the clock. SameBoy's own tester turns it off for reproducible
-     * results (Tester/main.c), and so do both instances here. */
+     * from the clock. gb-c draws its power-on RAM from the same generator
+     * and a fixed seed (docs/research/phase-4.md, D6), so SameBoy's is
+     * enabled and seeded with that value right before the GB_reset() that
+     * powers it on; GB_init() resets it too, with the generator off. */
     GB_random_set_enabled(false);
     GB_init(&s->gb, GB_MODEL_DMG_B);
     GB_set_user_data(&s->gb, s);
@@ -140,6 +144,8 @@ gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
     GB_set_pixels_output(&s->gb, s->pixels);
     GB_load_boot_rom_from_buffer(&s->gb, boot_rom, boot_size);
     GB_load_rom_from_buffer(&s->gb, rom, rom_size);
+    GB_random_set_enabled(true);
+    GB_random_seed(GB_POWER_ON_SEED);
     GB_reset(&s->gb);
     GB_set_execution_callback(&s->gb, on_execution);
     s->budget = DEFAULT_BUDGET;
@@ -188,6 +194,11 @@ int gbsc_sameboy_next(void *ctx, gbsc_entry *out)
     *out = s->entry;
     s->index++;
     return GBSC_NEXT_ENTRY;
+}
+
+uint8_t gbsc_sameboy_peek(gbsc_sameboy *s, uint16_t addr)
+{
+    return GB_safe_read_memory(&s->gb, addr);
 }
 
 const gbsc_post_boot *gbsc_sameboy_post_boot(const gbsc_sameboy *s)

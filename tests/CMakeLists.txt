@@ -108,6 +108,12 @@ gb_add_test(test_timer unit/test_timer.c)
 target_include_directories(test_timer PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 set_tests_properties(test_timer PROPERTIES LABELS "phase3;core")
 
+# The DMG PPU's functional raster (docs/research/phase-4.md, M1-M6, M12;
+# rung 1), through the CPU's owner functions: reads the private header.
+gb_add_test(test_ppu unit/test_ppu.c)
+target_include_directories(test_ppu PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_ppu PROPERTIES LABELS "phase4;core;rung1")
+
 # --- Harness self-tests ---------------------------------------------------
 # A harness that cannot fail proves nothing: this test contains a false check
 # and must make the process exit non-zero.

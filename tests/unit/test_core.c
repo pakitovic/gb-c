@@ -183,20 +183,24 @@ static void test_instruction_callback(gbt_ctx *t)
     bench_free(b);
 }
 
-/* With no PPU the LCD never turns on, so a frame is GB_CLOCKS_PER_FRAME
- * clocks (gb.h). A call stops at the first instruction boundary at or past
- * the frame's end, and frames stay on multiples of a frame. */
+/* The boot ROM leaves the LCD on, so a call runs to the next VBlank
+ * (gb.h; docs/research/phase-4.md, M3): the frames it returns are one
+ * frame apart, give or take the instruction a call ends on. */
 static void test_run_frame_runs_a_frame(gbt_ctx *t)
 {
     static const uint8_t loop[] = {0x18, 0xFE}; /* JR -2, 3 M-cycles */
     bench *b = bench_new(loop, sizeof loop);
     uint32_t first = gb_run_frame(b->gb);
     uint32_t second = gb_run_frame(b->gb);
+    uint32_t third = gb_run_frame(b->gb);
 
-    GBT_CHECK(t, first >= GB_CLOCKS_PER_FRAME && first < GB_CLOCKS_PER_FRAME + 12u);
-    GBT_CHECK(t, gb_clock_count(b->gb) == (uint64_t)first + second);
-    GBT_CHECK(t, gb_clock_count(b->gb) >= 2u * GB_CLOCKS_PER_FRAME);
-    GBT_CHECK(t, gb_clock_count(b->gb) < 2u * GB_CLOCKS_PER_FRAME + 12u);
+    GBT_CHECK(t, first > 0u && first < GB_CLOCKS_PER_FRAME + 12u);
+    GBT_CHECK(t, gb_clock_count(b->gb) == (uint64_t)first + second + third);
+    GBT_CHECK(t, second > GB_CLOCKS_PER_FRAME - 12u
+                     && second < GB_CLOCKS_PER_FRAME + 12u);
+    GBT_CHECK(t, (uint64_t)second + third > 2u * GB_CLOCKS_PER_FRAME - 12u
+                     && (uint64_t)second + third
+                            < 2u * GB_CLOCKS_PER_FRAME + 12u);
     bench_free(b);
 }
 
@@ -211,7 +215,7 @@ static void test_request_stop_ends_the_frame(gbt_ctx *t)
     GBT_CHECK(t, gb_run_frame(b->gb) == 12u);
     GBT_CHECK(t, b->instructions == 3u);
     b->stop_after = 0u;
-    GBT_CHECK(t, gb_run_frame(b->gb) >= GB_CLOCKS_PER_FRAME - 12u);
+    GBT_CHECK(t, gb_run_frame(b->gb) > 12u);
     bench_free(b);
 }
 
@@ -234,13 +238,14 @@ static void test_ram_regions(gbt_ctx *t)
         0xEA, 0xFF, 0xFF, /* LD ($FFFF),A: IE */
     };
     bench *b = bench_new(code, sizeof code);
+    uint8_t c002 = gb_peek(b->gb, 0xC002u); /* its power-on byte */
 
     steps(b, 9u);
     GBT_CHECK(t, gb_peek(b->gb, 0xC000u) == 0x5Au);
     GBT_CHECK(t, gb_peek(b->gb, 0xE000u) == 0x5Au); /* echo reads WRAM */
     GBT_CHECK(t, gb_peek(b->gb, 0xDFFFu) == 0x5Au);
     GBT_CHECK(t, gb_peek(b->gb, 0xC001u) == 0x5Au); /* echo writes WRAM */
-    GBT_CHECK(t, gb_peek(b->gb, 0xC002u) == 0x00u);
+    GBT_CHECK(t, gb_peek(b->gb, 0xC002u) == c002);
     GBT_CHECK(t, gb_peek(b->gb, 0x8000u) == 0x5Au);
     GBT_CHECK(t, gb_peek(b->gb, 0xFE9Fu) == 0x5Au);
     GBT_CHECK(t, gb_peek(b->gb, 0xFF80u) == 0x5Au);
@@ -269,18 +274,18 @@ static void test_rom_is_read_only_and_absent_ram_reads_ff(gbt_ctx *t)
     bench_free(b);
 }
 
-/* Registers of subsystems phase 3 does not build read $FF and ignore
- * writes (phase-3.md, D5): joypad, PPU, APU and wave RAM; so do unused
- * I/O addresses and $FEA0-$FEFF until the PPU decides it (phase 4). */
+/* Registers of subsystems not built yet read $FF and ignore writes
+ * (phase-3.md, D5): joypad, OAM DMA, APU and wave RAM; so do unused I/O
+ * addresses and $FEA0-$FEFF until the PPU decides it (phase 4, rung 2). */
 static void test_absent_registers_read_ff(gbt_ctx *t)
 {
     static const uint16_t absent[] = {
-        0xFF00u, 0xFF10u, 0xFF26u, 0xFF30u, 0xFF3Fu, 0xFF40u, 0xFF41u,
-        0xFF44u, 0xFF47u, 0xFF4Cu, 0xFF50u, 0xFF7Fu, 0xFEA0u, 0xFEFFu,
+        0xFF00u, 0xFF10u, 0xFF26u, 0xFF30u, 0xFF3Fu, 0xFF46u, 0xFF4Cu,
+        0xFF50u, 0xFF7Fu, 0xFEA0u, 0xFEFFu,
     };
     static const uint8_t code[] = {
         0xAF,             /* XOR A */
-        0xE0, 0x40,       /* LDH ($FF40),A: LCDC */
+        0xE0, 0x46,       /* LDH ($FF46),A: DMA */
         0xE0, 0x00,       /* LDH ($FF00),A: P1 */
         0xEA, 0xA0, 0xFE, /* LD ($FEA0),A */
     };
@@ -336,16 +341,64 @@ static void test_if_and_ie_reach_the_cpu(gbt_ctx *t)
     bench_free(b);
 }
 
+/* --- Power-on RAM (docs/research/phase-4.md, M13, D6) --------------------- */
+
+/* WRAM, HRAM and OAM power on with SameBoy's DMG-B pattern drawn from the
+ * core's fixed seed. The bytes below are SameBoy's at ea667ad7 for that
+ * seed (tests/sameboy-compare/test_power_on_ram.c compares every byte on
+ * the jobs that build SameBoy); checking a few here keeps the pattern
+ * checked on every CI job, big-endian ones included. Two power cycles give
+ * the same bytes, and WRAM is neither all $00 nor all $FF (BullyGB,
+ * initram.asm). */
+static void test_power_on_ram(gbt_ctx *t)
+{
+    static const struct {
+        uint16_t addr;
+        uint8_t value[4];
+    } want[] = {
+        {0xC000u, {0x62u, 0xFBu, 0x43u, 0x7Bu}}, /* bit 8 clear: OR */
+        {0xC100u, {0xC0u, 0xA0u, 0x04u, 0xA0u}}, /* bit 8 set: AND */
+        {0xDFFCu, {0x00u, 0x1Cu, 0x81u, 0xA1u}},
+        {0xFE00u, {0xB7u, 0xFFu, 0x00u, 0x00u}}, /* OAM */
+        {0xFE9Cu, {0x9Fu, 0x9Fu, 0x00u, 0x00u}},
+        {0xFF80u, {0x01u, 0x37u, 0x10u, 0xFBu}}, /* HRAM */
+    };
+    static const uint8_t code[] = {
+        0x3E, 0x77,       /* LD A,$77 */
+        0xEA, 0x00, 0xC0, /* LD ($C000),A */
+    };
+    bench *b = bench_new(code, sizeof code);
+    size_t i, j;
+    unsigned addr, zeros = 0, ones = 0;
+
+    for (i = 0; i < GBT_COUNT(want); i++)
+        for (j = 0; j < 4u; j++)
+            GBT_CHECK(t, gb_peek(b->gb, (uint16_t)(want[i].addr + j))
+                             == want[i].value[j]);
+    for (addr = 0xC000u; addr < 0xE000u; addr++) {
+        zeros += gb_peek(b->gb, (uint16_t)addr) == 0x00u;
+        ones += gb_peek(b->gb, (uint16_t)addr) == 0xFFu;
+    }
+    GBT_CHECK(t, zeros < 0x2000u && ones < 0x2000u);
+
+    steps(b, 2u);
+    GBT_CHECK(t, gb_peek(b->gb, 0xC000u) == 0x77u);
+    gb_reset(b->gb);
+    GBT_CHECK(t, gb_peek(b->gb, 0xC000u) == 0x62u);
+    bench_free(b);
+}
+
 /* Instances share nothing (AGENTS.md, rule 5). */
 static void test_two_cores_are_independent(gbt_ctx *t)
 {
     static const uint8_t code[] = {0x3E, 0x77, 0xEA, 0x00, 0xC0};
     bench *a = bench_new(code, sizeof code);
     bench *b = bench_new(code, sizeof code);
+    uint8_t c000 = gb_peek(b->gb, 0xC000u); /* its power-on byte */
 
     steps(a, 2u);
     GBT_CHECK(t, gb_peek(a->gb, 0xC000u) == 0x77u);
-    GBT_CHECK(t, gb_peek(b->gb, 0xC000u) == 0x00u);
+    GBT_CHECK(t, c000 != 0x77u && gb_peek(b->gb, 0xC000u) == c000);
     GBT_CHECK(t, gb_clock_count(b->gb) == 0u);
     bench_free(a);
     bench_free(b);
@@ -362,6 +415,7 @@ int main(void)
         {"step counts clocks", test_step_counts_clocks},
         {"instruction callback", test_instruction_callback},
         {"run_frame runs a frame", test_run_frame_runs_a_frame},
+        {"power-on RAM", test_power_on_ram},
         {"request_stop ends the frame", test_request_stop_ends_the_frame},
         {"RAM regions", test_ram_regions},
         {"ROM is read-only and absent RAM reads $FF",

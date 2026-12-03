@@ -3,6 +3,7 @@
  * (docs/research/phase-3.md, M9).
  */
 #include "core.h"
+#include "power_on.h"
 
 #include <stdalign.h>
 #include <string.h>
@@ -27,8 +28,68 @@ gb_status gb_init(void *memory, size_t memory_size, gb_model model,
     if (model != GB_MODEL_DMG_B)
         return GB_ERR_UNSUPPORTED;
     memset(gb, 0, sizeof *gb);
+    gb->power_on_seed = GB_POWER_ON_SEED;
     *out = gb;
     return GB_OK;
+}
+
+/* --- Power-on RAM (docs/research/phase-4.md, M13, D6) --------------------- */
+
+/* SameBoy's GB_random() (Core/random.c): one step of a 64-bit linear
+ * congruential generator, top byte out. Unsigned arithmetic wraps, as the
+ * uint64_t of SameBoy's does. */
+static uint8_t power_on_random(uint64_t *state)
+{
+    *state = *state * UINT64_C(0x27BB2EE687B0B0FD) + UINT64_C(0xB504F32D);
+    return (uint8_t)(*state >> 56);
+}
+
+/* WRAM, HRAM and OAM as SameBoy's reset_ram() fills them for
+ * GB_MODEL_DMG_B (Core/gb.c:1454-1580), with the same draws in the same
+ * order, from the seed the core holds: WRAM ANDs or ORs two bytes by bit 8
+ * of the address, HRAM and OAM AND or OR three by bit 0 and bit 1. The
+ * operands of & and | commute, so SameBoy's unspecified evaluation order
+ * does not change the result. Wave RAM, drawn next, is the APU's (phase 5);
+ * nothing gb-c fills is drawn after it. VRAM stays zero, as SameBoy leaves
+ * it. */
+static void power_on_ram(gb_core_t *gb)
+{
+    uint64_t state = gb->power_on_seed;
+    unsigned i;
+
+    for (i = 0; i < sizeof gb->wram; i++) {
+        uint8_t v = power_on_random(&state);
+
+        if (i & 0x100u)
+            v = (uint8_t)(v & power_on_random(&state));
+        else
+            v = (uint8_t)(v | power_on_random(&state));
+        gb->wram[i] = v;
+    }
+    for (i = 0; i < sizeof gb->hram; i++) {
+        uint8_t v = power_on_random(&state);
+
+        if (i & 1u) {
+            v = (uint8_t)(v | power_on_random(&state));
+            v = (uint8_t)(v | power_on_random(&state));
+        } else {
+            v = (uint8_t)(v & power_on_random(&state));
+            v = (uint8_t)(v & power_on_random(&state));
+        }
+        gb->hram[i] = v;
+    }
+    for (i = 0; i < sizeof gb->oam; i++) {
+        uint8_t v = power_on_random(&state);
+
+        if (i & 2u) {
+            v = (uint8_t)(v & power_on_random(&state));
+            v = (uint8_t)(v & power_on_random(&state));
+        } else {
+            v = (uint8_t)(v | power_on_random(&state));
+            v = (uint8_t)(v | power_on_random(&state));
+        }
+        gb->oam[i] = v;
+    }
 }
 
 /* F after the DMG boot ROM's last arithmetic instruction: its header
@@ -67,9 +128,12 @@ static uint8_t boot_rom_flags(const gb_cart *cart)
  * $00D8, HL = $014D and SP = $FFFE are what its logo and header loops
  * leave. IF bit 0 is the VBlank the PPU requested while the logo
  * scrolled, never serviced because IE stays $00 (IF = $E1). Each unit
- * sets the rest of its post-boot state in its own reset (D6). WRAM, HRAM,
- * VRAM and OAM hold garbage on hardware; gb-c keeps them zero,
- * deterministic like SameBoy's tester (phase-1.md, D5). */
+ * sets the rest of its post-boot state in its own reset (D6). WRAM, HRAM
+ * and OAM hold what power_on_ram() draws from the core's seed, the same
+ * bytes on every power cycle (phase-4.md, D6). The boot ROM writes none of
+ * them but the stack bytes its CALLs push below $FFFE, which no test reads
+ * and which are not reproduced. VRAM is zero: the logo the boot ROM draws
+ * is not drawn without it (phase-4.md, D9). */
 void gb_reset(gb_core_t *gb)
 {
     gb_cart_reset(&gb->cart);
@@ -85,16 +149,14 @@ void gb_reset(gb_core_t *gb)
     gb->cpu.pc = 0x0100u;
     gb->cpu.sp = 0xFFFEu;
     gb->clocks = 0u;
-    gb->frame_clocks = 0u;
     gb->stop_requested = 0u;
     gb->ie = 0u;
     gb->iflag = 0x01u;
     gb_timer_reset(gb);
     gb_serial_reset(gb);
+    gb_ppu_reset(gb);
     memset(gb->vram, 0, sizeof gb->vram);
-    memset(gb->wram, 0, sizeof gb->wram);
-    memset(gb->oam, 0, sizeof gb->oam);
-    memset(gb->hram, 0, sizeof gb->hram);
+    power_on_ram(gb);
 }
 
 gb_status gb_load_rom(gb_core_t *gb, const uint8_t *rom, size_t size)
@@ -130,19 +192,18 @@ uint32_t gb_step(gb_core_t *gb)
     return (uint32_t)(gb->clocks - start);
 }
 
-/* With no PPU the LCD is never on, so a frame is GB_CLOCKS_PER_FRAME clocks
- * of a free-running frame clock; the call ends at the first instruction
- * boundary at or past the frame's end, and the overshoot counts towards
- * the next frame, so frames stay on multiples of a frame. */
+/* Runs to the next frame boundary: the PPU entering VBlank, or, with the
+ * LCD off, a frame's clocks after the last boundary (gb.h; ppu.c). The
+ * call ends at the first instruction boundary at or past it. */
 uint32_t gb_run_frame(gb_core_t *gb)
 {
     uint64_t start = gb->clocks;
 
     gb->stop_requested = 0u;
-    while (gb->frame_clocks < GB_CLOCKS_PER_FRAME && !gb->stop_requested)
+    gb->ppu.frame_ended = 0u;
+    while (!gb->ppu.frame_ended && !gb->stop_requested)
         gb_cpu_run(&gb->cpu);
-    if (gb->frame_clocks >= GB_CLOCKS_PER_FRAME)
-        gb->frame_clocks -= GB_CLOCKS_PER_FRAME;
+    gb->ppu.frame_ended = 0u;
     gb->stop_requested = 0u;
     return (uint32_t)(gb->clocks - start);
 }

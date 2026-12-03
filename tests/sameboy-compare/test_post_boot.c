@@ -111,7 +111,10 @@ static void bench_free(bench *b)
     free(b);
 }
 
-/* The registers of $FF00-$FF7F and IE that phase 3 builds (D6). */
+/* The registers of $FF00-$FF7F and IE that phase 3 builds (D6), and the
+ * PPU registers the boot ROM leaves at fixed values (phase-4.md, D9). STAT
+ * and LY depend on where the PPU is at $0100, which D9 adds with the boot
+ * ROM change of phase-4.md, D11. */
 static const uint8_t compared_io[] = {
     0x01u, /* SB */
     0x02u, /* SC */
@@ -119,7 +122,16 @@ static const uint8_t compared_io[] = {
     0x05u, /* TIMA */
     0x06u, /* TMA */
     0x07u, /* TAC */
-    0x0Fu  /* IF */
+    0x0Fu, /* IF */
+    0x40u, /* LCDC */
+    0x42u, /* SCY */
+    0x43u, /* SCX */
+    0x45u, /* LYC */
+    0x47u, /* BGP */
+    0x48u, /* OBP0 */
+    0x49u, /* OBP1 */
+    0x4Au, /* WY */
+    0x4Bu  /* WX */
 };
 
 static void check_against(gbt_ctx *t, gbsc_rom_kind kind, const char *file)

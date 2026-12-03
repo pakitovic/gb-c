@@ -48,7 +48,8 @@ set(gb_sc_tests
   sameboy_compare_empty_core
   sameboy_post_boot_dmg_checksum_zero
   sameboy_post_boot_dmg_checksum_nonzero
-  sameboy_compare_cpu_instrs_until_ly)
+  sameboy_compare_cpu_instrs_until_ly
+  sameboy_power_on_ram)
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
   # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds): not even
@@ -113,8 +114,15 @@ add_test(NAME sameboy_compare_cpu_instrs_until_ly
 set_tests_properties(sameboy_compare_cpu_instrs_until_ly PROPERTIES
   PASS_REGULAR_EXPRESSION
   "divergence at entry [0-9]+: A\n.*PCMEM:F0,44,[0-9A-F,]+ CY:[0-9]+\nSameBoy, entry")
+# gb-c's power-on WRAM, HRAM and OAM against SameBoy's, both drawn from the
+# same seed (docs/research/phase-4.md, D6).
+add_executable(test_power_on_ram test_power_on_ram.c)
+target_link_libraries(test_power_on_ram PRIVATE gbt gbsc_sameboy gb::core)
+add_test(NAME sameboy_power_on_ram
+  COMMAND test_power_on_ram "${gb_sc_boot_rom}")
+
 set_tests_properties(sameboy_vs_sameboy sameboy_compare_empty_core
-  sameboy_compare_cpu_instrs_until_ly
+  sameboy_compare_cpu_instrs_until_ly sameboy_power_on_ram
   PROPERTIES SKIP_RETURN_CODE 77)
 set_tests_properties(${gb_sc_tests} PROPERTIES LABELS "${gb_sc_labels}")
 set_tests_properties(sameboy_compare_cpu_instrs_until_ly PROPERTIES
