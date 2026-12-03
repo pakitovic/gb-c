@@ -235,8 +235,16 @@ gb_mooneye_phase4(rung4 ppu/lcdon_timing-GS ppu/lcdon_write_timing-GS)
 
 # Rung 5, variable-length mode 3.
 gb_mooneye_phase4(rung5
-  ppu/hblank_ly_scx_timing-GS ppu/intr_2_mode0_timing
-  ppu/intr_2_mode0_timing_sprites)
+  ppu/hblank_ly_scx_timing-GS ppu/intr_2_mode0_timing)
+# Runs past gb-cycle's 180 frames: it reaches LD B,B at frame 238 from the
+# $0100 handoff, on gb-c and on SameBoy alike (sameboy-compare finds no
+# divergence on it); 300 frames, for this ROM only (maintainer's decision,
+# 2026-12-03), well under c-sp's 120 emulated seconds.
+gb_rom_test(mooneye-acceptance-ppu-intr-2-mode0-timing-sprites PHASE 4
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/ppu/intr_2_mode0_timing_sprites.gb
+  DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 300
+  LABELS gate rung5)
 
 # Rung 6, OAM DMA and the CPU accesses timed with it (D7).
 gb_mooneye_phase4(rung6
