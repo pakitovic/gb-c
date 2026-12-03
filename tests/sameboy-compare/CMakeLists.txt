@@ -14,6 +14,16 @@ target_link_libraries(test_sameboy_compare PRIVATE gbsc)
 gb_add_test(test_sameboy_compare_rom test_rom.c)
 target_link_libraries(test_sameboy_compare_rom PRIVATE gbsc)
 
+# gb-c's post-boot state against the committed dumps (docs/research/
+# phase-3.md, D6): reads the core's private header for the system counter.
+gb_add_test(test_post_boot test_post_boot.c)
+target_link_libraries(test_post_boot PRIVATE gbsc)
+target_include_directories(test_post_boot PRIVATE
+  "${PROJECT_SOURCE_DIR}/src/core")
+target_compile_definitions(test_post_boot PRIVATE
+  "GB_POST_BOOT_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
+set_tests_properties(test_post_boot PROPERTIES LABELS "phase3;core")
+
 # How SameBoy is fetched, against a local git repository. The git found
 # here is passed on: in script mode FindGit misses the Windows install
 # that the configure finds (MinGW job).

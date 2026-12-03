@@ -65,11 +65,20 @@ static void sample_input(gb_timer *t)
     t->input = input;
 }
 
+/* The DMG boot ROM writes none of the timer registers, so at the $0100
+ * handoff they hold their power-on values and only the counter has moved:
+ * $ABCC at the $0100 opcode fetch, the value SameBoy reaches after the
+ * official boot ROM (tests/sameboy-compare/post-boot-dmg-checksum-*.txt,
+ * DIV_COUNTER; phase-3.md, D4 and D6). Pan Docs, "Power Up Sequence",
+ * gives its upper byte: DIV = $AB. The fetch reads it before its own
+ * M-cycle steps it (D4), so gb_reset() leaves it there. */
+#define POST_BOOT_COUNTER 0xABCCu
+
 void gb_timer_reset(gb_core_t *gb)
 {
     gb_timer *t = &gb->timer;
 
-    t->counter = 0u;
+    t->counter = POST_BOOT_COUNTER;
     t->tima = 0u;
     t->tma = 0u;
     t->tac = 0u;

@@ -21,10 +21,7 @@
 # halt_ime1_timing, intr_timing and pop_timing from D8's fourth change,
 # which time the CPU against timer interrupts. timer/div_write now passes
 # because the DIV write zeroes the counter the timer watches.
+# The post-boot state (D8's third change) then let boot_regs, boot_div and
+# boot_sclk_align pass, and emptied the list.
 
-set(GB_ROM_PENDING
-  # Mooneye (mooneye.cmake): post-boot state, D8's third change
-  mooneye-acceptance-boot-div-dmgabcmgb
-  mooneye-acceptance-boot-regs-dmgabc
-  mooneye-acceptance-serial-boot-sclk-align-dmgabcmgb
-)
+set(GB_ROM_PENDING)

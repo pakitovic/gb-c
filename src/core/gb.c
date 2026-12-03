@@ -31,22 +31,64 @@ gb_status gb_init(void *memory, size_t memory_size, gb_model model,
     return GB_OK;
 }
 
-/* Power cycle without a boot ROM: execution starts at $0100 with SP =
- * $FFFE (Pan Docs, "Power Up Sequence"). Each unit sets the rest of its
- * post-boot state in its own reset (phase-3.md, D6). WRAM, HRAM, VRAM and
- * OAM hold garbage on hardware; gb-c keeps them zero, deterministic like
- * SameBoy's tester (phase-1.md, D5). */
+/* F after the DMG boot ROM's last arithmetic instruction: its header
+ * check starts A at $19, adds each byte of $0134-$014C and then adds the
+ * header checksum at $014D, which leaves A = $00 for a valid header and
+ * locks up otherwise (Pan Docs, "The Cartridge Header", $014D). That final
+ * ADD sets the flags the boot ROM hands over: Z for the zero sum, N clear,
+ * H and C from the carries of A + checksum. Before it A is minus the
+ * checksum, so C is set whenever the checksum is not $00, and H whenever
+ * its low nibble is not 0. Pan Docs, "Power Up Sequence", gives F = $80
+ * for checksum $00 and $B0 otherwise, as SameBoy's dumps record
+ * (tests/sameboy-compare); a checksum such as $20 gives $90 instead.
+ * Nothing later in the boot ROM touches F: it only loads A and writes
+ * $FF50. */
+static uint8_t boot_rom_flags(const gb_cart *cart)
+{
+    unsigned a = 0x19u, sum;
+    uint16_t addr;
+    uint8_t checksum = gb_cart_read(cart, 0x014Du);
+    uint8_t f;
+
+    for (addr = 0x0134u; addr <= 0x014Cu; addr++)
+        a = (a + gb_cart_read(cart, addr)) & 0xFFu;
+    sum = a + checksum;
+    f = (sum & 0xFFu) == 0u ? 0x80u : 0x00u;
+    if ((a & 0x0Fu) + (checksum & 0x0Fu) > 0x0Fu)
+        f = (uint8_t)(f | 0x20u);
+    if (sum > 0xFFu)
+        f = (uint8_t)(f | 0x10u);
+    return f;
+}
+
+/* Power cycle without a boot ROM: the state the DMG boot ROM hands over at
+ * $0100 (Pan Docs, "Power Up Sequence"; docs/research/phase-3.md, D6). A =
+ * $01 is the value it writes to $FF50 to unmap itself; BC = $0013, DE =
+ * $00D8, HL = $014D and SP = $FFFE are what its logo and header loops
+ * leave. IF bit 0 is the VBlank the PPU requested while the logo
+ * scrolled, never serviced because IE stays $00 (IF = $E1). Each unit
+ * sets the rest of its post-boot state in its own reset (D6). WRAM, HRAM,
+ * VRAM and OAM hold garbage on hardware; gb-c keeps them zero,
+ * deterministic like SameBoy's tester (phase-1.md, D5). */
 void gb_reset(gb_core_t *gb)
 {
+    gb_cart_reset(&gb->cart);
     memset(&gb->cpu, 0, sizeof gb->cpu);
+    gb->cpu.a = 0x01u;
+    gb->cpu.f = boot_rom_flags(&gb->cart);
+    gb->cpu.b = 0x00u;
+    gb->cpu.c = 0x13u;
+    gb->cpu.d = 0x00u;
+    gb->cpu.e = 0xD8u;
+    gb->cpu.h = 0x01u;
+    gb->cpu.l = 0x4Du;
     gb->cpu.pc = 0x0100u;
     gb->cpu.sp = 0xFFFEu;
     gb->clocks = 0u;
     gb->frame_clocks = 0u;
     gb->stop_requested = 0u;
     gb->ie = 0u;
-    gb->iflag = 0u;
-    gb_cart_reset(&gb->cart);
+    gb->iflag = 0x01u;
     gb_timer_reset(gb);
     gb_serial_reset(gb);
     memset(gb->vram, 0, sizeof gb->vram);
