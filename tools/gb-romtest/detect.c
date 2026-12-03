@@ -266,3 +266,12 @@ const gb_pixel *rt_frames_complete(const rt_frames *f)
 {
     return f->buffers[f->drawing ^ 1u];
 }
+
+/* --- Opcode events ------------------------------------------------------------ */
+
+rt_event rt_opcode_event(uint8_t opcode, int stop_opcode)
+{
+    if (stop_opcode >= 0 && opcode == (unsigned)stop_opcode)
+        return RT_EVENT_STOP;
+    return rt_is_illegal_opcode(opcode) ? RT_EVENT_HANG : RT_EVENT_NONE;
+}

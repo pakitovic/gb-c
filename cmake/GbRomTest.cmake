@@ -6,7 +6,7 @@
 #     ROM <path> [SOURCE <source> | LOCAL] [SHA256 <hex>]
 #     [MODEL dmg-b]
 #     DETECTOR serial|mooneye-registers|memory-byte|framebuffer
-#     STOP serial|ld-b-b|memory-result|frame
+#     STOP serial|ld-b-b|ed|memory-result|frame
 #     BUDGET_FRAMES <n>
 #     [MEMORY ADDRESS <addr> PASS <value> [RUNNING <value>]
 #             [FAIL <value>...] [SIGNATURE <addr> <byte>...]]

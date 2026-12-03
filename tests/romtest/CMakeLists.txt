@@ -51,12 +51,13 @@ set(gb_romtest_self_tests romtest_make_nop_rom)
 foreach(case
     "serial;serial;"
     "mooneye-registers;ld-b-b;"
+    "mooneye-registers;ed;"
     "memory-byte;memory-result;gb_blargg_memory"
     "framebuffer;ld-b-b;gb_framebuffer")
   list(GET case 0 detector)
   list(GET case 1 stop)
   list(GET case 2 extra)
-  set(test romtest_empty_core_${detector}_timeout)
+  set(test romtest_empty_core_${detector}_${stop}_timeout)
   gb_rom_test(${test} PHASE 1 EMPTY_CORE ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
     DETECTOR ${detector} STOP ${stop} BUDGET_FRAMES 60 ${${extra}}
     EXPECT timeout)

@@ -357,6 +357,29 @@ static void test_illegal_opcodes(gbt_ctx *t)
     GBT_CHECK(t, !rt_is_illegal_opcode(RT_OPCODE_LD_B_B));
 }
 
+/* What each fetched opcode means for the run, for each stop signal. */
+static void test_opcode_events(gbt_ctx *t)
+{
+    /* Mooneye, AGE, SameSuite, Mealybug: LD B,B stops; $ED is illegal. */
+    GBT_CHECK(t, rt_opcode_event(RT_OPCODE_LD_B_B, RT_OPCODE_LD_B_B)
+                 == RT_EVENT_STOP);
+    GBT_CHECK(t, rt_opcode_event(0xEDu, RT_OPCODE_LD_B_B) == RT_EVENT_HANG);
+    GBT_CHECK(t, rt_opcode_event(0x00u, RT_OPCODE_LD_B_B) == RT_EVENT_NONE);
+
+    /* wilbertpol's Mooneye fork: $ED is the 2016 exit, not a hang, and
+     * LD B,B is just a no-op. */
+    GBT_CHECK(t, rt_opcode_event(RT_OPCODE_ED, RT_OPCODE_ED) == RT_EVENT_STOP);
+    GBT_CHECK(t, rt_opcode_event(RT_OPCODE_LD_B_B, RT_OPCODE_ED)
+                 == RT_EVENT_NONE);
+    GBT_CHECK(t, rt_opcode_event(0xD3u, RT_OPCODE_ED) == RT_EVENT_HANG);
+
+    /* No stop opcode (serial, memory-result, frame): only hangs. */
+    GBT_CHECK(t, rt_opcode_event(RT_OPCODE_LD_B_B, RT_NO_STOP_OPCODE)
+                 == RT_EVENT_NONE);
+    GBT_CHECK(t, rt_opcode_event(RT_OPCODE_ED, RT_NO_STOP_OPCODE)
+                 == RT_EVENT_HANG);
+}
+
 static void test_verdict_names(gbt_ctx *t)
 {
     rt_verdict v;
@@ -381,6 +404,7 @@ int main(void)
         { "framebuffer_compare", test_framebuffer_compare },
         { "last_complete_frame", test_last_complete_frame },
         { "illegal_opcodes", test_illegal_opcodes },
+        { "opcode_events", test_opcode_events },
         { "verdict_names", test_verdict_names },
     };
     return gbt_run(cases, GBT_COUNT(cases));

@@ -44,6 +44,29 @@ int rt_is_illegal_opcode(uint8_t opcode);
  * (Mooneye test suite README, "Pass/fail reporting"). */
 #define RT_OPCODE_LD_B_B 0x40u
 
+/* --- $ED (Mooneye's 2016 "done" signal) -----------------------------------
+ * wilbertpol's fork of the Mooneye suite predates LD B,B: its tests end by
+ * fetching the illegal opcode $ED (c-sp game-boy-test-roms v7.0,
+ * mooneye-test-suite-wilbertpol/game-boy-test-roms-howto.md, "Exit
+ * Condition"; mooneye-gb commit 8a7f68b3, tests/common/common.s:51). With
+ * that stop signal, $ED ends the test instead of hanging the run. */
+#define RT_OPCODE_ED 0xEDu
+
+/* --- What a fetched opcode means for the run --------------------------------
+ * stop_opcode is the opcode that ends the test (RT_OPCODE_LD_B_B or
+ * RT_OPCODE_ED), or RT_NO_STOP_OPCODE when the test stops another way. The
+ * stop opcode is checked first, so $ED can be a stop signal; any other
+ * illegal opcode hangs the run. */
+#define RT_NO_STOP_OPCODE (-1)
+
+typedef enum rt_event {
+    RT_EVENT_NONE,
+    RT_EVENT_STOP,
+    RT_EVENT_HANG
+} rt_event;
+
+rt_event rt_opcode_event(uint8_t opcode, int stop_opcode);
+
 /* --- serial ---------------------------------------------------------------
  * Blargg's serial tests print their text output over the serial port too.
  * Their shell ends it with "Passed" (tests_passed in common/testing.s) or
