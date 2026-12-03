@@ -4,7 +4,7 @@ Each phase has a scope, deliverables and a **gate**: objective criteria that mus
 
 States: `[ ]` pending · `[~]` in progress · `[x]` closed
 
-> **Active phase: 3.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
+> **Active phase: 4.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
 
 Every phase follows the cycle in `AGENTS.md`: research dossier → development → dossier review → held-out run.
 
@@ -93,7 +93,7 @@ Every phase follows the cycle in `AGENTS.md`: research dossier → development �
 
 ---
 
-## Phase 3 — Bus, memory map, timer and interrupts `[~]`
+## Phase 3 — Bus, memory map, timer and interrupts `[x]`
 
 **Scope:** the CPU connected to a minimal DMG system, without a real PPU.
 
@@ -104,15 +104,15 @@ Every phase follows the cycle in `AGENTS.md`: research dossier → development �
 - Serial output sufficient for Blargg's tests.
 
 **Gate**
-- [ ] Blargg: `cpu_instrs`, `instr_timing`, `mem_timing`, `mem_timing-2`.
-- [ ] Mooneye: `acceptance/timer/*`, the CPU `acceptance/` tests that do not depend on the PPU, and `emulator-only/mbc1/*` except `multicart_rom_8Mb` (MBC1M, phase 6; `docs/research/phase-3.md`, D7).
-- [ ] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on Blargg `cpu_instrs` until its first read of `LY`, where gb-c reads `$FF` with no PPU, and the core's post-boot state matches the committed dump. The full comparison is a phase 4 criterion (`docs/research/phase-3.md`, D9).
-- [ ] Dossier review done.
-- [ ] **Held-out** tests run at the end: gbmicrotest `timer_*`, `int_timer_*` and `div_inc_timing_*` (`ctest -L held-out`; list in `docs/research/phase-1.md`, D7).
+- [x] Blargg: `cpu_instrs`, `instr_timing`, `mem_timing`, `mem_timing-2`.
+- [x] Mooneye: `acceptance/timer/*`, the CPU `acceptance/` tests that do not depend on the PPU, and `emulator-only/mbc1/*` except `multicart_rom_8Mb` (MBC1M, phase 6; `docs/research/phase-3.md`, D7).
+- [x] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on Blargg `cpu_instrs` until its first read of `LY`, where gb-c reads `$FF` with no PPU, and the core's post-boot state matches the committed dump. The full comparison is a phase 4 criterion (`docs/research/phase-3.md`, D9).
+- [x] Dossier review done.
+- [x] **Held-out** tests run at the end: gbmicrotest `timer_*`, `int_timer_*` and `div_inc_timing_*` (`ctest -L held-out`; list in `docs/research/phase-1.md`, D7): the 55 ROMs pass on their first run, under ASan and UBSan (`docs/research/phase-3.md`, "Held-out").
 
 ---
 
-## Phase 4 — DMG PPU with Pixel FIFO `[ ]`
+## Phase 4 — DMG PPU with Pixel FIFO `[~]`
 
 **Scope:** DMG PPU modelled as a state machine with fetcher and FIFOs, advanced in blocks. gb-c runs the official boot ROM itself from this phase on.
 

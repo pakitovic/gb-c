@@ -6,11 +6,12 @@ lists the hardware mechanisms in scope, how SameBoy and docboy model them and
 where they differ, the pitfalls gb-cycle hit, and the decisions taken with
 the maintainer (D-numbers, decision log at the end).
 
-**Status: reviewed at closing, 2026-12-03.** D1 and D3 were accepted at
-the first review; Q1–Q6 were put to the maintainer one at a time and are
-decided (D2, D4–D8); D9 was decided while building D8's third change. The
-closing review found every mechanism in scope implemented as a mechanism,
-and deferred the `STOP` reset of `DIV` (M4).
+**Status: closed, 2026-12-03.** D1 and D3 were accepted at the first
+review; Q1–Q6 were put to the maintainer one at a time and are decided
+(D2, D4–D8); D9 was decided while building D8's third change. The closing
+review found every mechanism in scope implemented as a mechanism, and
+deferred the `STOP` reset of `DIV` (M4). The 55 held-out tests passed on
+their first run.
 
 Phase 3 connects the phase 2 CPU to a minimal DMG system with no PPU and no
 APU: memory map, cartridge (no mapper and MBC1), `IF`/`IE`, the timer and the
@@ -542,6 +543,12 @@ Already decided in phase 1 (D7): gbmicrotest `timer_*` (46), `int_timer_*`
 with `-DGB_RUN_HELD_OUT=ON` (`ctest -L held-out`). Nothing in this dossier
 reads their results.
 
+**Result (2026-12-03, closing run).** The 55 ROMs pass on their first run,
+with the `asan-ubsan` preset (C17, ASan and UBSan) and every other test of
+the suite green beside them. None was debugged, so none moves to the gate
+through the decision log; they run as gate tests from phase 4 on, as every
+held-out test of a closed phase does (`cmake/GbRomTest.cmake`).
+
 ## Line budget
 
 `AGENTS.md`: timer + interrupts 500 lines, bus + memory map 1,000. Serial is
@@ -568,3 +575,4 @@ RTC, camera and IR included.
 | 2026-12-03 | D8's third change (post-boot state): `F` follows the boot ROM's final `ADD A,($014D)`, so a checksum with a zero low nibble hands over H clear (`$90` for `$20`, confirmed against SameBoy), unlike Pan Docs' "`$B0` for any non-zero checksum". The serial divide-by-two stage's post-boot value is unobservable (an `SC` write drives it low before any transfer) and stays low. |
 | 2026-12-03 | D9 (maintainer's decision): the `cpu_instrs` comparison of gate criterion 3 stops at the first `LY` read; the full comparison moves to phase 4's gate. |
 | 2026-12-03 | Closing review (gate criterion 4): M1–M9 implemented as mechanisms, D1–D9 met, `tests/roms/pending.cmake` empty, line budgets kept. The `STOP` reset of `DIV` is deferred to the joypad phase (maintainer's decision), since nothing wakes the CPU from `STOP` in phase 3. Stale text in the status line, M5, M8 and D3 (the callback gets the bits shifted out) corrected. |
+| 2026-12-03 | Held-out run (gate criterion 5): the 55 gbmicrotest ROMs pass on their first run under ASan and UBSan. The maintainer closed phase 3 and phase 4 became active. |
