@@ -135,8 +135,28 @@ typedef struct gb_ppu {
     uint8_t object_count;
     uint8_t objects[10];
 
-    uint8_t wy_triggered; /* WY matched LY in this frame */
-    uint8_t window_line;  /* the window's internal line counter */
+    /* The window (M5; Pan Docs, "Window"), as SameBoy's DMG paths
+     * (display.c:508-521, 916-1107, 1870-1945, 2077-2087): wy_triggered,
+     * WY matched the line the comparator sees in this frame; wy_check_in,
+     * the dots left to a WY check a WY or LCDC write scheduled, or 0;
+     * window_y, the window's line counter (0xFF before its first line);
+     * wx_triggered, the fetcher is on the window; window_tile_x, the
+     * window map column it fetches next; window_fetching, the window has
+     * just restarted the fetcher and no pixel has left since (SameBoy's
+     * window_is_being_fetched); insert_pixel, a colour 0 pixel leaves
+     * next without shifting the FIFO; no_insertion_glitch, an LCDC write
+     * cleared LCDC.5 while the window was being fetched, which turns off
+     * the one-pixel push of this line; wx_just_changed, the clock right
+     * after a WX write lands. */
+    uint8_t wy_triggered;
+    uint8_t wy_check_in;
+    uint8_t window_y;
+    uint8_t wx_triggered;
+    uint8_t window_tile_x;
+    uint8_t window_fetching;
+    uint8_t insert_pixel;
+    uint8_t no_insertion_glitch;
+    uint8_t wx_just_changed;
 
     /* Mode 3 (M5): the background fetcher and the BG FIFO, as SameBoy's
      * (advance_fetcher_state_machine, render_pixel_if_possible). drawing
@@ -155,10 +175,6 @@ typedef struct gb_ppu {
     uint8_t fetch_step;
     uint8_t fetch_tile, fetch_lo, fetch_hi;
     uint16_t fetch_addr;
-    /* Stand-ins until the window and object fetches land (rung 5, second
-     * and third changes): the window is drawn from screen x = WX - 7, WX
-     * as mode 3 starts, without touching the fetcher. */
-    uint8_t window_on, window_wx;
     /* SameBoy's batched mode 3 (mode3_batching_length): the dots of a
      * line drawn whole when it ends, batch_start to batch_end, unless a
      * register write replays them one by one first (ppu.c). Not hardware

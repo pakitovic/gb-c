@@ -202,7 +202,9 @@ static void m_cycle(gb_core_t *gb)
  * not copied (D8). Rung 5 adds the scroll registers, which the fetcher
  * reads: SCX 2 clocks before the M-cycle (GB_CONFLICT_SCX_DMG_AND_CGB_
  * DOUBLE, sm83_cpu.c:302-306) and SCY 1 clock before (GB_CONFLICT_READ_NEW,
- * sm83_cpu.c:137-141).
+ * sm83_cpu.c:137-141). WX lands as the M-cycle starts, but for its first
+ * clock the window does not start on WX being 6 more than the pixel about
+ * to leave (GB_CONFLICT_WX_DMG, wx_just_changed, sm83_cpu.c:263-269).
  * An early write runs the PPU through the owed clocks but those it lands
  * before, and those clocks stay owed; nothing is owed only when a test
  * drives the bus with no M-cycle before, and the write then lands as the
@@ -254,6 +256,12 @@ static void write_m_cycle(gb_core_t *gb, uint16_t addr, uint8_t value)
         gb_bus_write(gb, addr, 0xFFu);
         gb_ppu_advance(gb, 1u);
         gb_bus_write(gb, addr, value);
+        m_cycle_rest(gb, 1u);
+    } else if (addr == 0xFF4Bu) {
+        gb_bus_write(gb, addr, value);
+        gb->ppu.wx_just_changed = 1u;
+        gb_ppu_advance(gb, 1u);
+        gb->ppu.wx_just_changed = 0u;
         m_cycle_rest(gb, 1u);
     } else {
         gb_bus_write(gb, addr, value);
