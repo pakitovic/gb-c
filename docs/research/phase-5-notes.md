@@ -1,9 +1,9 @@
-# Phase 4b pre-research notes — DMG OAM corruption bug
+# Phase 5 pre-research notes — DMG OAM corruption bug
 
-**This is not the phase 4b dossier.** These are notes gathered on 2026-12-03,
-while refining phase 4b in `docs/ROADMAP.md`, before phase 4 closed. Nothing
-here has been reviewed as a decision. When phase 4b starts, its research
-dossier `docs/research/phase-4b.md` confirms each point against its source,
+**This is not the phase 5 dossier.** These are notes gathered on 2026-12-03,
+while refining phase 5 in `docs/ROADMAP.md`, before phase 4 closed. Nothing
+here has been reviewed as a decision. When phase 5 starts, its research
+dossier `docs/research/phase-5.md` confirms each point against its source,
 absorbs what holds, and this file is deleted (git history keeps it).
 
 Sources read: Pan Docs `OAM_Corruption_Bug.md`; SameBoy `ea667ad7`

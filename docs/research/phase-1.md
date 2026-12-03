@@ -99,7 +99,7 @@ ROMs are never committed. CMake downloads and verifies them with `file(DOWNLOAD 
 Refined with the maintainer on 2026-12-02, before any code. "Every listed source" in the gate means the sources that some written gate test uses, and nothing more. Each new source (docboy's repository, GBEmulatorShootout, nitro2k01, MagenTests…) is added by the phase that needs it, with its own rejection test.
 
 - **Sources in phase 1: two.**
-  - c-sp `game-boy-test-roms` v7.0 (`https://github.com/c-sp/game-boy-test-roms/releases/download/v7.0/game-boy-test-roms-v7.0.zip`, 3.7 MB, SHA-256 `b9a9d7a1075aa35a3d07c07c34974048672d8520dca9e07a50178f5860c3832c`). It holds every suite named by the phase 3, 4 and 4b gates: Blargg, Mooneye, SameSuite, dmg-acid2, Mealybug, AGE, `bully`, `strikethrough`.
+  - c-sp `game-boy-test-roms` v7.0 (`https://github.com/c-sp/game-boy-test-roms/releases/download/v7.0/game-boy-test-roms-v7.0.zip`, 3.7 MB, SHA-256 `b9a9d7a1075aa35a3d07c07c34974048672d8520dca9e07a50178f5860c3832c`). It holds every suite named by the phase 3, 4 and 5 gates: Blargg, Mooneye, SameSuite, dmg-acid2, Mealybug, AGE, `bully`, `strikethrough`.
   - `dmg_boot.bin` (SHA-256 above).
 - **One SHA-256 per archive.** The zip is an immutable release asset: if its hash matches, every file inside is fixed, so per-file hashes would add nothing. `gb_rom_source()` downloads it with `gb_fetch` and unpacks it with `file(ARCHIVE_EXTRACT)` (CMake 3.18+, the project needs 3.21) into `GB_ROM_DIR/<source name>/`. A marker file holding the archive's SHA-256 is written last, so an interrupted extraction is redone and a verified one is not repeated. Tarballs that GitHub generates for a commit are not used for future sources: GitHub does not promise their bytes are stable (its 2023 compression change broke their checksums). Per-file downloads at a pinned commit, as for SingleStepTests, are used instead.
 - **Boot ROMs: one file, two URLs, one SHA-256.** `gb_fetch` accepts a list of URLs and tries them in order: `https://gbdev.gg8.se/files/roms/bootroms/dmg_boot.bin` first, then the Internet Archive snapshot used by gb-cycle (`https://web.archive.org/web/2024id_/https://gbdev.gg8.se/files/roms/bootroms/dmg_boot.bin`). A wrong hash from any URL is fatal and never falls through to the next one; only an unreachable URL does. Phase 1 lists only `dmg_boot.bin`; `mgb`, `sgb` and `cgb` come with their phases.
@@ -114,7 +114,7 @@ Refined with the maintainer on 2026-12-02, before any code. "Every listed source
   - `tests/roms/mooneye.cmake`: `acceptance/timer/*` and the CPU `acceptance/` tests that do not depend on the PPU.
   - `tests/roms/bootroms.cmake`: `dmg_boot.bin`.
 
-  All are `PHASE 3`, so they are disabled today. Budgets come from gb-cycle's `timeout_frames` (data, not logic). The phase 4 and 4b lists need decisions that belong to those phases (reference palettes, frame budgets, which Mealybug tests), so they are written when those phases start.
+  All are `PHASE 3`, so they are disabled today. Budgets come from gb-cycle's `timeout_frames` (data, not logic). The phase 4 and 5 lists need decisions that belong to those phases (reference palettes, frame budgets, which Mealybug tests), so they are written when those phases start.
 - **Evidence for gate criterion 2.**
   - A configure with network downloads and verifies the c-sp zip and `dmg_boot.bin`. Where the boot ROM sources are blocked, as in Claude Code's cloud container, whose proxy refuses `gbdev.gg8.se` and `web.archive.org`, it is reported as missing and the configure goes on.
   - A CMake script test (`tests/cmake/test_gb_rom_source.cmake`, with `file://` fixtures and no network, like `test_gb_fetch.cmake`) shows:
@@ -230,7 +230,7 @@ Refined with the maintainer on 2026-12-02, before any code, against SameBoy at c
 
   `CY = (sum of the values returned by every earlier GB_run) / 2 + 4`
 
-  No internal field is read. The tool checks at run time that the callback fires at most once per `GB_run`, the one assumption it can observe. The formula holds for DMG at single speed; CGB double speed is revisited in phase 8.
+  No internal field is read. The tool checks at run time that the callback fires at most once per `GB_run`, the one assumption it can observe. The formula holds for DMG at single speed; CGB double speed is revisited in phase 17.
 - **Code layout.** Two parts, so the comparison logic can be tested without SameBoy:
   - `compare.c`/`compare.h`: the state record, the gameboy-doctor line with `CY`, the 20-entry ring buffer per side and the first-divergence report. Strict C17 like the rest of the repository.
   - The SameBoy and gb-c sides: each produces one state record per fetched opcode through the same interface. Only the SameBoy side builds with `-std=gnu11`.
@@ -299,7 +299,7 @@ The phase 2 gate is "100% of SingleStepTests SM83, including per-cycle bus activ
   - `halted` is part of the observable state too (SameBoy's `halted`); SingleStepTests does not record it. Phase 2 adds `halt_bug`, `stopped` and `locked` (`docs/research/phase-2.md`, D8).
   - The CPU implements `gb_cpu_run()`: one instruction, opcode fetch included, as SameBoy's `GB_cpu_run()` and SingleStepTests slice it; while halted, one M-cycle, since a halted CPU never finishes an instruction.
   - The CPU's owner implements `gb_cpu_cycle_read()`, `gb_cpu_cycle_write()` and `gb_cpu_cycle_no_access()`, one M-cycle each, named after SameBoy's `cycle_read()`, `cycle_write()` and `cycle_no_access()`. The bus advances the rest of the system there; the CPU never counts time.
-  - Every M-cycle is an event, internal ones included, and `gb_cpu_cycle_no_access()` carries the value the CPU drives on the address bus (`rr` for `INC rr`/`DEC rr`, `SP` for `PUSH`/`CALL`/`RST`, `HL` for `LD SP,HL`; GBCTR and SameBoy's `cycle_oam_bug()`), which the OAM corruption bug needs in phase 4b. The runner records it but never compares it with SingleStepTests. Phase 2 split this function in two, as SameBoy does: `gb_cpu_cycle_no_access()` with no address for ALU-only cycles and `gb_cpu_cycle_idu(addr)` for the cycles where the IDU drives the bus (`docs/research/phase-2.md`, D4).
+  - Every M-cycle is an event, internal ones included, and `gb_cpu_cycle_no_access()` carries the value the CPU drives on the address bus (`rr` for `INC rr`/`DEC rr`, `SP` for `PUSH`/`CALL`/`RST`, `HL` for `LD SP,HL`; GBCTR and SameBoy's `cycle_oam_bug()`), which the OAM corruption bug needs in phase 5. The runner records it but never compares it with SingleStepTests. Phase 2 split this function in two, as SameBoy does: `gb_cpu_cycle_no_access()` with no address for ALU-only cycles and `gb_cpu_cycle_idu(addr)` for the cycles where the IDU drives the bus (`docs/research/phase-2.md`, D4).
   - Phase 2 also added the interrupt inputs `gb_cpu_interrupt_enable()`, `gb_cpu_interrupt_flags()` and `gb_cpu_clear_interrupt_flag()`, implemented by the owner with no M-cycle; the runner's read 0 (`docs/research/phase-2.md`, D3).
   - The two sides are joined at link time, not through function pointers: a direct call per M-cycle, as in SameBoy. The core will link the CPU with its bus (phase 3); the runner links it with the fake memory.
 - **What SingleStepTests is trusted for** (maintainer's decision, 2026-12-02): registers, final RAM, and the kind of every M-cycle with its address and data on reads and writes. That is what GBCTR's tables confirm for every instruction family with internal cycles. What it inherits from Ares without independent support is a **closed list of documented exceptions**, settled in phase 2 against GBCTR, Pan Docs and SameBoy, and in phase 3 with ROM tests:
@@ -356,7 +356,7 @@ gbmicrotest (Austin Appleby, written to debug the gate-level GateBoy; checked on
 
 ## Open questions
 
-- **CGB colour (phase 8).** CGB pixels are raw 15-bit colours, and references come from colour-corrected screenshots; a real colour tolerance may be needed there. Decided in the phase 8 dossier.
+- **CGB colour (phase 17).** CGB pixels are raw 15-bit colours, and references come from colour-corrected screenshots; a real colour tolerance may be needed there. Decided in the phase 17 dossier.
 - **Post-boot fields checked in phase 3.** The dump holds PPU registers (`LCDC`, `STAT`, `LY`…) that a core without a PPU cannot match. Which fields the phase 3 check compares is decided in the phase 3 dossier.
 - **docboy result byte** (D1): confirm against its upstream source. Deferred to the phase that adds docboy's test suite as a source (D3 refined: each source is added by the phase that needs it).
 - **Phase 4 held-out additions.** SameSuite `interrupt/ei_delay_halt`, AGE `halt/*` and wilbertpol's `timer_if` need the PPU (D7); whether they join the phase 4 held-out is decided in its dossier.

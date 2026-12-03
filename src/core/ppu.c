@@ -95,8 +95,8 @@ static uint8_t object_height(const gb_ppu *p)
  * selected when LY + 16 falls in [Y, Y + height), at most 10, in OAM
  * order, X not considered (Pan Docs, "OAM", "Selection priority").
  * scan_index is the entry read next, so the 8-byte OAM row the scan is
- * reading is scan_index / 2: the OAM corruption bug needs it (phase 4b,
- * docs/research/phase-4b-notes.md). */
+ * reading is scan_index / 2: the OAM corruption bug needs it (phase 5,
+ * docs/research/phase-5-notes.md). */
 static void scan_oam(gb_core_t *gb, unsigned dot)
 {
     gb_ppu *p = &gb->ppu;

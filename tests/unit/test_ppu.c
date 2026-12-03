@@ -786,7 +786,7 @@ static void test_access_edges(gbt_ctx *t)
 /* $FEA0-$FEFF on DMG reads $00 while OAM is free and $FF while it is
  * locked, and ignores writes (Pan Docs, "FEA0-FEFF range"; SameBoy
  * GB_read_oam, memory.c:502, for DMG-B). Its OAM corruption is phase
- * 4b's. */
+ * 5's. */
 static void test_unusable_oam_range(gbt_ctx *t)
 {
     bench *b = bench_new();

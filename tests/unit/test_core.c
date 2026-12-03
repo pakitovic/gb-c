@@ -117,7 +117,7 @@ static void test_load_rom_checks_the_cartridge(gbt_ctx *t)
 
     GBT_CHECK(t, gb_load_rom(b->gb, NULL, ROM_SIZE) == GB_ERR_INVALID_ARGUMENT);
     GBT_CHECK(t, gb_load_rom(b->gb, b->rom, 0x14Fu) == GB_ERR_BAD_ROM);
-    b->rom[0x0147] = 0x05; /* MBC2: phase 6 */
+    b->rom[0x0147] = 0x05; /* MBC2: phase 7 */
     GBT_CHECK(t, gb_load_rom(b->gb, b->rom, ROM_SIZE) == GB_ERR_UNSUPPORTED);
     b->rom[0x0147] = 0x00;
     GBT_CHECK(t, gb_load_rom(b->gb, b->rom, ROM_SIZE) == GB_OK);

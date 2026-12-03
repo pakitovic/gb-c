@@ -74,7 +74,7 @@ typedef enum gb_status {
 
 /* --- Models ----------------------------------------------------------------
  * Only the models a closed phase supports are listed; more are added with
- * the phase that implements them (CGB in phase 8, SGB in phase 9). Value 0
+ * the phase that implements them (CGB in phase 17, SGB in phase 16). Value 0
  * is never a model, so a zero-initialised variable is detected as invalid. */
 typedef enum gb_model {
     GB_MODEL_DMG_B = 1 /* DMG, CPU revision B */
@@ -95,7 +95,7 @@ typedef enum gb_model {
  * One pixel is a uint16_t whose meaning depends on the model, so DMG and CGB
  * share one video path:
  *   - DMG: the 2-bit shade index (0-3) after BGP/OBP0/OBP1.
- *   - CGB (phase 8): the raw 15-bit colour from palette RAM, bit 15 clear
+ *   - CGB (phase 17): the raw 15-bit colour from palette RAM, bit 15 clear
  *     (Pan Docs, "LCD Color Palettes (CGB only)").
  * Turning a pixel into a screen colour (DMG greens, CGB colour correction) is
  * the frontend's job: the core reports what the LCD is told, not how a given
@@ -115,7 +115,7 @@ typedef struct gb_callbacks {
     void (*vblank)(void *user);
 
     /* One stereo audio sample. Sample rate and resampling are decided in
-     * phase 5 (DMG APU); SameBoy's bsnes and libretro integrations both take
+     * phase 8 (DMG APU); SameBoy's bsnes and libretro integrations both take
      * audio this way (GB_apu_set_sample_callback). */
     void (*audio_sample)(void *user, int16_t left, int16_t right);
 
@@ -132,7 +132,7 @@ typedef struct gb_callbacks {
 
     /* --- ICD (Super Game Boy) interface, reserved for the bsnes plugin -----
      * Mirrors SameBoy's GB_icd_*_callback_t (Core/gb.h). Not implemented
-     * before phase 9; setting them earlier has no effect. */
+     * before phase 16; setting them earlier has no effect. */
 
     /* One pixel left the PPU; pixel is the 2-bit shade index (0-3). */
     void (*icd_pixel)(void *user, uint8_t pixel);
@@ -225,7 +225,7 @@ uint8_t gb_peek(const gb_core_t *gb, uint16_t addr);
 /* Clocks elapsed since the last gb_reset(). */
 uint64_t gb_clock_count(const gb_core_t *gb);
 
-/* --- ICD input (Super Game Boy), reserved for phase 9 --------------------- */
+/* --- ICD input (Super Game Boy), reserved for phase 16 -------------------- */
 
 /* Drives the P10-P13 input lines as the SGB does (SameBoy:
  * GB_icd_set_joyp). */

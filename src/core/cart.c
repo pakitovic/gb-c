@@ -5,8 +5,8 @@
  * the core.
  *
  * MBC1 bank arithmetic follows SameBoy's GB_update_mbc_mappings()
- * (mbc.c:49-64, standard wiring) and GBCTR. MBC1M multicarts are phase 6
- * (D7). Battery-backed RAM is not persisted (phase 6 or 7).
+ * (mbc.c:49-64, standard wiring) and GBCTR. MBC1M multicarts are phase 7
+ * (D7). Battery-backed RAM is not persisted (phase 7 or 9).
  */
 #include "core.h"
 

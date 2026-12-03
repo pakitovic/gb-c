@@ -105,7 +105,7 @@ Every phase follows the cycle in `AGENTS.md`: research dossier → development �
 
 **Gate**
 - [x] Blargg: `cpu_instrs`, `instr_timing`, `mem_timing`, `mem_timing-2`.
-- [x] Mooneye: `acceptance/timer/*`, the CPU `acceptance/` tests that do not depend on the PPU, and `emulator-only/mbc1/*` except `multicart_rom_8Mb` (MBC1M, phase 6; `docs/research/phase-3.md`, D7).
+- [x] Mooneye: `acceptance/timer/*`, the CPU `acceptance/` tests that do not depend on the PPU, and `emulator-only/mbc1/*` except `multicart_rom_8Mb` (MBC1M, phase 7; `docs/research/phase-3.md`, D7).
 - [x] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on Blargg `cpu_instrs` until its first read of `LY`, where gb-c reads `$FF` with no PPU, and the core's post-boot state matches the committed dump. The full comparison is a phase 4 criterion (`docs/research/phase-3.md`, D9).
 - [x] Dossier review done.
 - [x] **Held-out** tests run at the end: gbmicrotest `timer_*`, `int_timer_*` and `div_inc_timing_*` (`ctest -L held-out`; list in `docs/research/phase-1.md`, D7): the 55 ROMs pass on their first run, under ASan and UBSan (`docs/research/phase-3.md`, "Held-out").
@@ -143,14 +143,14 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 ---
 
-## Phase 4b — DMG OAM corruption bug `[ ]`
+## Phase 5 — DMG OAM corruption bug `[ ]`
 
-**Scope:** the DMG OAM corruption bug, a CPU–PPU interaction kept apart so phase 4 closes with a clean PPU. Two triggers (Pan Docs, "OAM Corruption Bug"): a CPU read or write to `$FE00–$FEFF` while the PPU scans OAM in mode 2, and an IDU cycle (`INC rr`/`DEC rr`, `[HL+]`/`[HL-]`, `PUSH`/`POP`, `CALL`/`RET`/`RST`, interrupt dispatch, `PC` inside OAM) whose 16-bit value is in that range. The corruption depends on the OAM row the PPU is reading and on the kind of access (read, write, read with IDU), per Pan Docs not on the address or the value (docboy disagrees on the address; see `docs/research/phase-4b-notes.md`). DMG only: CGB and AGB are not affected, even in DMG mode.
+**Scope:** the DMG OAM corruption bug, a CPU–PPU interaction kept apart so phase 4 closes with a clean PPU. Two triggers (Pan Docs, "OAM Corruption Bug"): a CPU read or write to `$FE00–$FEFF` while the PPU scans OAM in mode 2, and an IDU cycle (`INC rr`/`DEC rr`, `[HL+]`/`[HL-]`, `PUSH`/`POP`, `CALL`/`RET`/`RST`, interrupt dispatch, `PC` inside OAM) whose 16-bit value is in that range. The corruption depends on the OAM row the PPU is reading and on the kind of access (read, write, read with IDU), per Pan Docs not on the address or the value (docboy disagrees on the address; see `docs/research/phase-5-notes.md`). DMG only: CGB and AGB are not affected, even in DMG mode.
 
 **Depends on phase 4:** the mode 2 scan exposes the OAM row it is reading as PPU state, and the CPU already reports IDU cycles with their address (`gb_cpu_cycle_idu()`, `docs/research/phase-2.md`, D4).
 
 **Deliverables**
-- Research dossier `docs/research/phase-4b.md`, written when the phase starts (`AGENTS.md`, phase cycle), seeded with the pre-research notes in `docs/research/phase-4b-notes.md`, which the dossier absorbs and replaces.
+- Research dossier `docs/research/phase-5.md`, written when the phase starts (`AGENTS.md`, phase cycle), seeded with the pre-research notes in `docs/research/phase-5-notes.md`, which the dossier absorbs and replaces.
 - The corruption applied by the bus from the cycle kind and the PPU's current row, never from a list of opcodes.
 - Pan Docs' three formulas first (write, read, read with IDU). A row- or revision-specific case from SameBoy (`Core/memory.c`, `GB_trigger_oam_bug_read()`) enters only when a gate test fails for it, depends only on state the hardware has (the row, the access kind, the model, gb-c being a DMG-B), cites its SameBoy line and has a test that turns red if it is removed. Instance-specific, non-deterministic cases are not emulated.
 - Test lists: Blargg `oam_bug` singles and c-sp's aggregate ROM (gate), docboy's `oam_bug` suite (held-out).
@@ -169,11 +169,24 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 ## Later phases (detailed when reached)
 
-- **Phase 5 — DMG APU.**
-- **Phase 6 — Mappers** (MBC2, MBC3 with RTC, MBC5…).
-- **Phase 7 — SDL3 frontend** for day-to-day use, including the debug layer switches (`docs/research/debug-layers.md`).
-- **Phase 8 — CGB:** double speed, HDMA, palettes, VRAM and WRAM banks.
-- **Phase 9 — Integrations:** libretro core and bsnes plugin in `NO_SFC` mode for SGB via LLE.
-- **Phase 10 — Homebrew:** 3DS, Switch, Wii U; performance measurement and compile-time configurable precision.
+One feature per phase, however small. Phases 5–22 were numbered on 2026-12-03 to keep whole numbers in order (old 4b → 5, 5 → 8, 6 → 7, 7 → 9, 8 → 17, 9 → 21, 10 → 22); the documents were updated to match.
+
+- **Phase 6 — Joypad:** `JOYP` and the joypad interrupt, `STOP` wake-up, and the `DIV` reset and counter freeze in `STOP` deferred by phases 2 and 3 (`docs/research/phase-2.md`, D7; `docs/research/phase-3.md`, closing review).
+- **Phase 7 — Mappers:** MBC2, MBC3 with RTC, MBC5 with rumble, MBC1M (`docs/research/phase-3.md`, D7); battery-backed RAM and RTC exposed to the frontend as a buffer in the standard `.sav` layout, defined in this phase: the raw cartridge RAM followed, for MBC3 with RTC, by the 48-byte RTC footer of BGB and VBA-M, as SameBoy writes it (`GB_save_battery_to_buffer()`, `Core/gb.c`); no other save format is read or converted; Mooneye `oam_dma/sources-GS` (`docs/research/phase-4.md`, D7).
+- **Phase 8 — DMG APU**, with Mooneye `bits/unused_hwio-GS` and `boot_hwio-dmgABCmgb` (`docs/research/phase-4.md`, D7), and a per-channel mute switch modelled on SameBoy's (`GB_set_channel_muted()`, `Core/apu.c`): it masks a channel in the output mix only, never in emulated state, as the debug layer switches do for the picture (`docs/research/debug-layers.md`).
+- **Phase 9 — SDL3 frontend** for day-to-day use, including the debug layer switches (`docs/research/debug-layers.md`) and the per-channel audio mute (phase 8), rewind and fast forward. Later phases add their own frontend parts (link sessions, printer output, camera input).
+- **Phase 10 — Game Link:** the serial port with an external clock, and two `gb_core_t` instances linked through the public API with a bit-level endpoint (`docs/research/phase-3.md`, D3).
+- **Phase 11 — Four Player Adapter (DMG-07)** on the link port, for two to four players.
+- **Phase 12 — Game Boy Printer** on the link port.
+- **Phase 13 — Game Boy Camera:** the Pocket Camera cartridge and its sensor, with the image supplied by the frontend.
+- **Phase 14 — Save states:** the whole core state serialised byte by byte, independent of endianness and data model.
+- **Phase 15 — Game Boy Pocket (MGB):** the MGB model and its boot ROM.
+- **Phase 16 — SGB and SGB2:** the SGB CPU models, their clocks and boot ROMs, command packets over `P1`, the ICD interface tested with a fake host, and the SNES side in HLE (borders, palettes, `ATTR_*`, `MLT_REQ` multiplayer) as SameBoy does (`Core/sgb.c`).
+- **Phase 17 — CGB:** double speed, HDMA, palettes, VRAM and WRAM banks, high-speed serial (`SC` bit 1), and the CGB APU differences (wave RAM access, length counters at power-off, `PCM12`/`PCM34`, the frame sequencer in double speed).
+- **Phase 18 — AGB:** the Game Boy Advance in GB/CGB mode and its boot ROM.
+- **Phase 19 — CGB infrared port** (`RP`), with CGB-to-CGB sessions and IR peripherals such as Pokémon Pikachu 2 GS and the Mystery Gift sender.
+- **Phase 20 — Uncommon mappers:** MBC30, MBC6 (flash), MBC7 (EEPROM and accelerometer), MMM01, M161, HuC1 and HuC3 (infrared and RTC); after CGB and infrared because MBC7 cartridges are CGB-only and HuC1/HuC3 carry an IR port.
+- **Phase 21 — Integrations:** libretro core and bsnes plugin in `NO_SFC` mode for SGB and SGB2 via LLE.
+- **Phase 22 — Homebrew:** 3DS, Switch, Wii U; performance measurement and compile-time configurable precision.
 
 Each will be detailed with scope, deliverables and gate **only once the previous one is closed**.

@@ -145,7 +145,7 @@ From Pan Docs ("Timer obscure behaviour", DMG schematic), SameBoy and docboy:
     falling edge and `TIMA` ticks (Mooneye `tim*_div_trigger`, `div_write`).
   - Writing `TAC` so that the AND goes from 1 to 0 (disable, or select a bit
     that is 0) ticks `TIMA` (Mooneye `rapid_toggle`). This is DMG behaviour;
-    CGB differs (phase 8).
+    CGB differs (phase 17).
 - **Overflow and reload, one M-cycle late** (Pan Docs, "Timer overflow
   behavior"; cycles A and B):
   - Cycle A (the overflow): `TIMA` reads `$00`; `IF` is not set yet. Writing
@@ -169,8 +169,8 @@ From Pan Docs ("Timer obscure behaviour", DMG schematic), SameBoy and docboy:
   from phase 2, D7). SameBoy also holds the reset 4 T-cycles longer when IME
   is clear, marked "I don't trust this if" (`enter_stop_mode`,
   `sm83_cpu.c:357-361`). No gate test covers STOP. **Deferred at the
-  closing review** (maintainer's decision, 2026-12-03) to the phase that
-  adds the joypad: in phase 3 nothing wakes the CPU from `STOP`, so no
+  closing review** (maintainer's decision, 2026-12-03) to phase 6
+  (joypad): in phase 3 nothing wakes the CPU from `STOP`, so no
   program can read `DIV` after it and no test can fail before the change.
   The same goes for freezing the counter while stopped (SameBoy's
   `timers_run` returns early, `timing.c:299`): gb-c's keeps running, so a
@@ -199,7 +199,7 @@ From Pan Docs ("Timer obscure behaviour", DMG schematic), SameBoy and docboy:
   where it reports through `$A000`. The individual Blargg ROMs are type `$01`
   with 32 KiB, and Mooneye's are type `$00`.
 - **Battery saves** have no API in `gb.h` and no phase 3 test needs them
-  persisted: phase 6 (mappers) or 7 (frontend).
+  persisted: phase 7 (mappers) or 9 (frontend).
 
 ### M6. Serial port (internal clock only)
 
@@ -228,7 +228,7 @@ From Pan Docs ("Timer obscure behaviour", DMG schematic), SameBoy and docboy:
   interrupt inputs (`gb_cpu_interrupt_enable()`, `gb_cpu_interrupt_flags()`,
   `gb_cpu_clear_interrupt_flag()`; phase 2, D3).
 - Sources in phase 3: timer (bit 2) and serial (bit 3). VBlank and STAT come
-  with the PPU (phase 4); joypad with the phase that adds the joypad.
+  with the PPU (phase 4); joypad with phase 6.
 - The CPU side is done (phase 2, D2, D5): Mooneye `ei_sequence`, `ei_timing`,
   `rapid_di_ei`, `halt_ime1_timing`, `reti_intr_timing` and `intr_timing` are
   the external referee the phase 2 dossier promised. A disagreement is fixed
@@ -296,7 +296,7 @@ Maintainer's decision (2026-12-02, at the dossier review; SameBoy, docboy and
 Pan Docs agree).
 
 - One 16-bit counter, stepped by 4 once per M-cycle. `DIV` reads its upper
-  byte; the timer and the serial port watch its bits; the APU will (phase 5).
+  byte; the timer and the serial port watch its bits; the APU will (phase 8).
   No component keeps a counter of its own.
 - Every change of the counter (its M-cycle step, a `DIV` write, the STOP
   reset) goes through one function that compares the old and new values and
@@ -350,7 +350,7 @@ Maintainer's decision (2026-12-02, at the dossier review).
   started, unless `SB` was written mid-transfer); a non-NULL callback's return
   value replaces `SB`, which equals the shifted-in bits when it returns
   `$FF`. That is all Blargg's serial detector needs.
-- **Recorded for the link-cable phase:** the byte callback cannot express
+- **Recorded for the Game Link phase (phase 10):** the byte callback cannot express
   slave mode (an external clock) or a peer's bits mid-transfer. That phase
   replaces it with a bit-level endpoint: outgoing bit at start, incoming bit
   at end (SameBoy's `serial_transfer_bit_start/end` callbacks), external clock
@@ -431,7 +431,7 @@ joins the phase 3 gate, except `multicart_rom_8Mb`.
 - They are registered in `tests/roms/mooneye.cmake` as gate tests and listed
   as pending, in the change that adds MBC1, and the roadmap's Mooneye gate
   line names them.
-- `multicart_rom_8Mb` (MBC1M) goes to phase 6: an MBC1M cannot be told from
+- `multicart_rom_8Mb` (MBC1M) goes to phase 7: an MBC1M cannot be told from
   the header (GBCTR, "MBC1 multicarts"), so supporting it now would mean
   guessing from ROM contents, against anti-hack rule 3.
 - **Rejected:** Blargg alone (mode 1, `BANK2` and RAM banking untested).
@@ -510,7 +510,7 @@ Maintainer's decision (2026-12-03, while building D8's third change).
    **Q5 as asked:** The deliverable "MBC1" is only exercised by
    Blargg's bank switching. Recommended: add Mooneye `emulator-only/mbc1/*`
    to the gate (12 ROMs, verified on a real MBC1B1, no `LY` waits), leaving
-   `multicart_rom_8Mb` (MBC1M, not detectable from the header) to phase 6.
+   `multicart_rom_8Mb` (MBC1M, not detectable from the header) to phase 7.
 6. ~~**Q6 — Order of the work.**~~ Decided (D8).
    **Q6 as asked:** Recommended, one change each, every one
    removing its tests from `pending.cmake`:
@@ -532,8 +532,8 @@ Deferred, not phase 3:
   observable.
 - `$FEA0–$FEFF`, VRAM and OAM locking: phase 4. OAM DMA: phase 4.
 - STOP with joypad, the `DIV` reset on `STOP` and SameBoy's extra 4
-  T-cycles of it with IME clear: the phase that adds the joypad.
-- Battery-backed RAM persistence: phase 6 or 7. MBC1M: phase 6.
+  T-cycles of it with IME clear: phase 6 (joypad).
+- Battery-backed RAM persistence: phase 7 or 9. MBC1M: phase 7.
 - Decaying external data bus (M2): when a test reads it.
 
 ## Held-out
@@ -565,14 +565,14 @@ RTC, camera and IR included.
 | 2026-12-02 | D2 accepted (Q2, maintainer's decision): one falling-edge latch on `TAC.enable AND counter[bit]` re-evaluated after every counter change and `TAC` write, and explicit overflow states A and B; SameBoy's separate glitch function and read-time special case rejected. |
 | 2026-12-02 | D5 (Q3, maintainer's decision): PPU, APU and joypad registers read `$FF` and ignore writes until their phase. |
 | 2026-12-02 | D6 (Q4, maintainer's decision): the post-boot check compares CPU registers, IME, `DIV_COUNTER`, `SB`, `SC`, `TIMA`, `TMA`, `TAC`, `IF` and `IE`; each subsystem sets its own post-boot values. |
-| 2026-12-02 | D7 (Q5, maintainer's decision): Mooneye `emulator-only/mbc1/*` joins the gate (12 ROMs); `multicart_rom_8Mb` deferred to phase 6. |
+| 2026-12-02 | D7 (Q5, maintainer's decision): Mooneye `emulator-only/mbc1/*` joins the gate (12 ROMs); `multicart_rom_8Mb` deferred to phase 7. |
 | 2026-12-02 | D8 (Q6, maintainer's decision): phase 3 lands in four changes (skeleton with serial, timer, post-boot state, CPU and interrupt tests). The roadmap's Mooneye gate line adds the MBC1 tests (D7). |
 | 2026-12-02 | D1 accepted by the maintainer: one system counter with one seed; `DIV`, timer and serial derived from it. |
-| 2026-12-02 | D3 accepted by the maintainer: serial shifts bit by bit inside and keeps `gb.h`'s byte callback; the link-cable phase replaces it with a bit-level endpoint layered as gb-cycle's. gb-cycle's DIV-independent serial divider recorded as a discrepancy. |
+| 2026-12-02 | D3 accepted by the maintainer: serial shifts bit by bit inside and keeps `gb.h`'s byte callback; the Game Link phase (phase 10) replaces it with a bit-level endpoint layered as gb-cycle's. gb-cycle's DIV-independent serial divider recorded as a discrepancy. |
 | 2026-12-02 | M6 corrected while building D8's first change: an `SC` write also drives SameBoy's divide-by-two stage low (`memory.c:1747-1757`), not only the bit count. |
 | 2026-12-02 | D2 refined while building D8's second change (maintainer's decision): a `TIMA` write in cycle A cancels the reload and the interrupt (Pan Docs, docboy); SameBoy still sets `IF` there. Recorded as a known difference; no gate or held-out test observes it. |
 | 2026-12-02 | D8's second change (timer) also made `halt_ime1_timing`, `intr_timing` and `pop_timing` pass, since they time the CPU against timer interrupts; with the other seven already passing since the first change, the fourth change has no test left and reduces to the dossier review. |
 | 2026-12-03 | D8's third change (post-boot state): `F` follows the boot ROM's final `ADD A,($014D)`, so a checksum with a zero low nibble hands over H clear (`$90` for `$20`, confirmed against SameBoy), unlike Pan Docs' "`$B0` for any non-zero checksum". The serial divide-by-two stage's post-boot value is unobservable (an `SC` write drives it low before any transfer) and stays low. |
 | 2026-12-03 | D9 (maintainer's decision): the `cpu_instrs` comparison of gate criterion 3 stops at the first `LY` read; the full comparison moves to phase 4's gate. |
-| 2026-12-03 | Closing review (gate criterion 4): M1–M9 implemented as mechanisms, D1–D9 met, `tests/roms/pending.cmake` empty, line budgets kept. The `STOP` reset of `DIV` is deferred to the joypad phase (maintainer's decision), since nothing wakes the CPU from `STOP` in phase 3. Stale text in the status line, M5, M8 and D3 (the callback gets the bits shifted out) corrected. |
+| 2026-12-03 | Closing review (gate criterion 4): M1–M9 implemented as mechanisms, D1–D9 met, `tests/roms/pending.cmake` empty, line budgets kept. The `STOP` reset of `DIV` is deferred to the joypad phase (phase 6) (maintainer's decision), since nothing wakes the CPU from `STOP` in phase 3. Stale text in the status line, M5, M8 and D3 (the callback gets the bits shifted out) corrected. |
 | 2026-12-03 | Held-out run (gate criterion 5): the 55 gbmicrotest ROMs pass on their first run under ASan and UBSan. The maintainer closed phase 3 and phase 4 became active. |

@@ -57,7 +57,7 @@ void gb_cart_write(gb_cart *cart, uint16_t addr, uint8_t value);
 
 /* One 16-bit counter of clocks, stepped by 4 once per M-cycle. DIV is its
  * upper byte; the timer and the serial port watch its bits, the APU will
- * (phase 5). Every change goes through gb_timer_set_counter(), which
+ * (phase 8). Every change goes through gb_timer_set_counter(), which
  * reports falling edges to them, as SameBoy's
  * GB_set_internal_div_counter() does (timing.c:271-295). */
 typedef struct gb_timer {
@@ -112,7 +112,7 @@ typedef struct gb_ppu {
     uint8_t stat_line; /* level of the STAT interrupt line (M2) */
 
     /* Mode 2 (M4): the OAM entry read next, 0-40 (its OAM row, the
-     * entry / 2, is phase 4b's), and the objects selected, in OAM order. */
+     * entry / 2, is phase 5's), and the objects selected, in OAM order. */
     uint8_t scan_index;
     uint8_t object_count;
     uint8_t objects[10];

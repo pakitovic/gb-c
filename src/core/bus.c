@@ -76,7 +76,7 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
  * $FF (SameBoy read_high_memory, memory.c:548-560); $FEA0-$FEFF, past the
  * 160 bytes of OAM, reads $00 when not blocked (Pan Docs, "FEA0-FEFF
  * range"; SameBoy GB_read_oam, memory.c:502, DMG-B). The OAM corruption
- * these accesses trigger is phase 4b's. */
+ * these accesses trigger is phase 5's. */
 static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
 {
     if (gb_ppu_locks(gb) & (GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE))
@@ -163,7 +163,7 @@ void gb_cpu_cycle_no_access(gb_cpu *cpu)
     m_cycle(core_of(cpu));
 }
 
-/* The IDU's address matters for the OAM corruption bug only (phase 4b). */
+/* The IDU's address matters for the OAM corruption bug only (phase 5). */
 void gb_cpu_cycle_idu(gb_cpu *cpu, uint16_t addr)
 {
     (void)addr;
