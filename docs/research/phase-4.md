@@ -395,18 +395,23 @@ Maintainer's decision (2026-12-03, at the dossier review; SameBoy's structure;
   (forbidden), and catch-up on demand (sync the PPU only when the CPU reads
   or writes it): faster, but an optimisation for phase 10.
 
-### D2. Reference images and palettes
+### D2. Reference images and palettes, declared per suite
 
-Proposed.
+Maintainer's decision (2026-12-03, at the dossier review).
 
-- Every c-sp suite and GBEmulatorShootout use the same DMG palette:
-  `#FFFFFF`, `#AAAAAA`, `#555555`, `#000000` for shades 0 to 3 (each
-  suite's `game-boy-test-roms-howto.md`; the shootout's own references,
-  compared in greyscale by `util.py`). One palette is
-  declared for all of them; references are mapped to shades as phase 1, D1
-  decided, and compared exactly.
+- The core outputs shade indices, never colours (`gb_pixel`, `gb.h`), so
+  this palette only says how each reference PNG encodes shades 0 to 3. The
+  comparison stays exact on shade indices, and the only margin is the one
+  phase 1, D1 put in the PNG-to-shade mapping (nearest shade within 50 grey
+  levels, which cannot turn one shade into another).
+- **Each suite's list file declares its own palette** (`gb-romtest
+  --palette` is already per test). Today every one is the same:
+  `#FFFFFF`, `#AAAAAA`, `#555555`, `#000000` for shades 0 to 3 (each c-sp
+  suite's `game-boy-test-roms-howto.md`; the shootout's references).
 - `sprite_priority` uses c-sp's `sprite_priority-dmg.png` (the same palette),
   not Mooneye's original greyscale image.
+- **Rejected:** one palette for every suite (it assumes a future suite,
+  e.g. SameBoy captures with its green palette, uses the same greys).
 
 ### D3. When the picture is judged
 
@@ -739,3 +744,4 @@ so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 | 2026-12-03 | D10 (Q6, maintainer's decision): held-out = 24 Mealybug DMG ROMs (`dmg_b` references where they exist), 3 AGE `m3-*`, the 13 candidates phase 1 left open (11 AGE DMG, SameSuite `ei_delay_halt`, wilbertpol `timer_if`), and local demos against SameBoy through a framebuffer mode of `sameboy-compare` built as the last task. |
 | 2026-12-03 | D11 (Q7, maintainer's decision): ten changes, following the ladder, with the boot ROM and the full `sameboy-compare` right after rung 4. |
 | 2026-12-03 | `AGENTS.md` gains anti-hack rule 8, a last-resort exception (maintainer's decision): a hack approved by the maintainer after in-depth research, shaped like a mechanism, marked `HACK:`, listed in the new `docs/HACKS.md` and guarded by a test; never motivated by a held-out test before closing. D8 adjusted: SameBoy's admitted hacks are not copied by default, only under rule 8. |
+| 2026-12-03 | D1 accepted at the review. D2 accepted with one change (maintainer's decision): the reference palette is declared per suite, not once for all. |
