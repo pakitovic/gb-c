@@ -95,11 +95,12 @@ static void test_deterministic(gbt_ctx *t)
     GBT_CHECK(t, memcmp(x, y, sizeof x) != 0);
 }
 
-/* The window ROMs (ppu_rom.c): the same header rules, the entry
- * point's JP $0150, the STAT vector's JP to a handler, every name
- * distinct, the bytes the same on every call whatever the buffer held,
- * and an unknown name refused. */
-static void test_window_roms(gbt_ctx *t)
+/* The window and object ROMs (ppu_rom.c): the same header rules, the
+ * entry point's JP $0150, the STAT vector's JP to a handler (and the
+ * VBlank vector's, for the object ROMs), every name distinct, the bytes
+ * the same on every call whatever the buffer held, and an unknown name
+ * refused. */
+static void test_ppu_roms(gbt_ctx *t)
 {
     static uint8_t x[GBSC_ROM_SIZE], y[GBSC_ROM_SIZE];
     unsigned i, j;
@@ -126,6 +127,10 @@ static void test_window_roms(gbt_ctx *t)
                          == global_checksum(x));
         GBT_CHECK(t, x[0x0048] == 0xC3u); /* JP handler */
         GBT_CHECK(t, ((unsigned)x[0x004A] << 8 | x[0x0049]) >= 0x0150u);
+        if (strncmp(name, "objects-", 8) == 0) {
+            GBT_CHECK(t, x[0x0040] == 0xC3u);
+            GBT_CHECK(t, ((unsigned)x[0x0042] << 8 | x[0x0041]) >= 0x0150u);
+        }
     }
     GBT_CHECK(t, gbsc_make_ppu_rom(x, "window-none") == -1);
     GBT_CHECK(t, gbsc_make_ppu_rom(x, "checksum-zero") == -1);
@@ -137,7 +142,7 @@ int main(void)
         {"checksum_zero", test_checksum_zero},
         {"checksum_nonzero", test_checksum_nonzero},
         {"deterministic", test_deterministic},
-        {"window_roms", test_window_roms},
+        {"ppu_roms", test_ppu_roms},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

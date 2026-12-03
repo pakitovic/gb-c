@@ -11,7 +11,7 @@
  *   sameboy-compare dump --boot-rom FILE --synthetic KIND [--output FILE]
  *   sameboy-compare make-rom --synthetic KIND --output FILE
  *
- * KIND is checksum-zero or checksum-nonzero (rom.h), or a window ROM's
+ * KIND is checksum-zero or checksum-nonzero (rom.h), or a PPU ROM's
  * name (ppu_rom.h). By default the
  * comparison starts at the $0100 handoff: SameBoy runs the official boot
  * ROM up to it, gb-c starts there without one (phases 2-3). With --from
@@ -71,8 +71,8 @@ static void usage(void)
           "  sameboy-compare dump --boot-rom FILE --synthetic KIND "
           "[--output FILE]\n"
           "  sameboy-compare make-rom --synthetic KIND --output FILE\n"
-          "KIND: checksum-zero, checksum-nonzero or a window ROM "
-          "(window-sweep-8, ...)\n",
+          "KIND: checksum-zero, checksum-nonzero or a PPU ROM "
+          "(window-sweep-8, objects-bgp-1, ...)\n",
           stderr);
 }
 
