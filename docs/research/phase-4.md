@@ -8,9 +8,7 @@ where they differ, the pitfalls gb-cycle hit, the ROM test lists that
 with the maintainer (D-numbers, decision log at the end).
 
 **Status: draft, 2026-12-03.** D1–D4 are proposed for acceptance at the
-review; Q1–Q7 are open and are put to the maintainer one at a time. The
-gb-cycle section is pending: its checkout is on the maintainer's computer,
-which was not reachable when the draft was written.
+review; Q1–Q7 are open and are put to the maintainer one at a time.
 
 Phase 4 adds the DMG PPU, OAM DMA and the boot ROM run by gb-c itself. From
 this phase on the PPU registers stop reading `$FF` (`docs/research/phase-3.md`,
@@ -29,7 +27,7 @@ real VBlank.
 | c-sp `game-boy-test-roms` | v7.0 (`tests/roms/sources.cmake`) | `dmg-acid2`, `mealybug-tearoom-tests`, `age-test-roms`, `bully`, `strikethrough`, each suite's `game-boy-test-roms-howto.md` |
 | GBEmulatorShootout | `gbdev/GBEmulatorShootout`, commit `e7e6d807` | `testroms/*.py` (runtimes, references, palette), `testroms/daid/ppu_scanline_bgp.asm` |
 | BullyGB | commit `e24fe6fd`, sources and wiki | `src/tests.asm`, `src/tests/*.asm` |
-| gb-cycle | local checkout | **pending**: `docs/hardware/PPU.md`, `DMA.md` and its fixture notes, lessons only (`AGENTS.md`, oracles) |
+| gb-cycle | local checkout | `docs/hardware/PPU.md`, `PPU-REIMPLEMENTATION.md`, `DMA.md`, `BOOT-ROM.md`, `MEMORY.md`, test-runner source data: lessons and source data only (`AGENTS.md`, oracles) |
 
 ## One dot clock, two consumers
 
@@ -277,10 +275,76 @@ side included").
 
 ## Pitfalls gb-cycle hit (lessons only)
 
-**Pending.** gb-cycle's notes are read on the maintainer's computer, which
-was not reachable when this draft was written. Each lesson will be confirmed
-against Pan Docs, GBCTR, SameBoy or docboy before it is listed, as in phases
-2 and 3.
+Read on 2026-12-03 from gb-cycle's `docs/hardware/PPU.md` ("Known
+pitfalls", "Residual uncertainty"), `PPU-REIMPLEMENTATION.md`, `DMA.md`,
+`BOOT-ROM.md` and `MEMORY.md`. Each lesson below is kept only where Pan
+Docs, SameBoy or docboy confirm the mechanism (`AGENTS.md`, oracles).
+
+**The main lesson is how gb-cycle closed its PPU, not one bug.** It reports
+its phase 4 "closed against the current external DMG report (167/167)", and
+`PPU-REIMPLEMENTATION.md` lists the "seams" that keep it green. Many of them
+are what `AGENTS.md` forbids:
+
+- **Tables of observed results:** "Keep sprite-phased live-write hypotheses
+  declarative through observed policy tables"; "DMG-family `poweron_*`
+  publication tables as CPU-bus overlays for early `FF41` / `FF44` reads".
+- **Per-value special cases:** a HALT wake deferral that "DMG-family applies
+  … for `SCX&7` in `{1,2,5,6}`"; a "DMG `WX = 0 && (SCX & 7) == 3` terminal
+  readback seam".
+- **Behaviour gated on how the machine booted:** a "startup Mode `0` STAT
+  IRQ phase explicit and boot-gated for `CustomBoot` and verified `RealBoot`
+  handoff", and "curated `SkipBoot` boot-trademark seeding for `LCDC.3` /
+  `LCDC.4`". Hardware does not know whether it booted.
+- **A patch for one test's reference:** a `BGP` tail-backdating rule limited
+  to "explicitly modeled early selected-retroactive seams; this keeps the
+  retained Daid `ppu_scanline_bgp.gb` RealBoot framebuffer expectation
+  aligned".
+- **One edge split into many helpers:** line 153 `LY` readback, `LYC`
+  comparison and the line 0 `STAT` mode are "separate helpers" with request
+  edge at dot 8 and visible coincidence at dot 12. SameBoy encodes the same
+  observations as one comparator value that is `-1` for a few dots (M1).
+
+So the residual uncertainty gb-cycle names ("left-edge/startup seams, fine
+window restart and live-write timing, and some LCD on/off plus `STAT`
+boundary timing") is where gb-c should expect red tests that stay red until
+the mechanism is understood (Q4), not where it should add seams.
+
+Lessons that hold, each confirmed by Pan Docs, SameBoy or docboy:
+
+- **Mode 3 is a pipeline, not a constant.** Its length must come from the
+  fetcher and the FIFOs (startup fetch, `SCX` discard, window restart,
+  object fetches), never from a per-object constant (Pan Docs, "Mode 3
+  length"; both oracles; M5).
+- **Mode 2 takes 80 dots** and selects objects in OAM order, Y only, 10 at
+  most (Pan Docs, "Selection priority"; M4).
+- **The window is a fetcher transition**, not a second layer composited
+  later: `WY` latched once per frame, the window line counter advances only
+  on lines where the window was drawn, and starting the window resets only
+  the BG side, not the OBJ FIFO (Pan Docs, "Window"; M5).
+- **STAT is one line with rising-edge requests**, and the DMG write quirk is
+  part of it (Pan Docs; M2).
+- **Register storage and what the pipeline sees are two things** when a
+  write lands mid-dot (the DMG palette OR phase; M5, M8).
+- **`LCDC.7` is a power switch:** off is one state, on restarts from one
+  raster-start state, and the first blank frame is the panel's, not a
+  delayed PPU (SameBoy `GB_lcd_off`, `frame_skip_state`; M9).
+- **OAM DMA is not an instant copy** and does not stop the CPU: `FF46` only
+  arms the transfer, the CPU keeps running with restricted buses, and the
+  DMA goes through the same bus arbitration (GBCTR; SameBoy; M10).
+- **Power-on memory is not documented zeros.** gb-cycle lists "zero-filling
+  WRAM, HRAM, or cartridge RAM and presenting that as documented hardware
+  behavior" as a pitfall; gb-c does it today to stay aligned with SameBoy's
+  deterministic mode (M13, Q2).
+- **Post-boot state must be coherent:** "treating `SkipBoot` as 'set a few
+  famous CPU registers' while leaving timer, PPU, or APU hidden state
+  incoherent" (Q5).
+
+**Data reused** (allowed by `AGENTS.md`): the shootout source pin and
+SHA-256 of daid's `ppu_scanline_bgp.gb` and its three DMG references
+(`gb-emulator-shootout/sources.report.toml`, rev `7c6ee9ba`), checked
+against `gbdev/GBEmulatorShootout` at `e7e6d807`, which holds the same
+bytes. gb-cycle runs `dmg-acid2` with 180 frames and accepts any of daid's
+three references.
 
 ## Findings that change the roadmap
 
@@ -450,3 +514,4 @@ so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 | Date | Change |
 |---|---|
 | 2026-12-03 | First draft: M1–M13, D1–D4 proposed, Q1–Q7 open. Four findings against the roadmap's ladder recorded (daid `ppu_scanline_bgp`, BullyGB, missing Mooneye tests, reference revisions). gb-cycle lessons pending. |
+| 2026-12-03 | gb-cycle lessons read: its PPU stays green through observed policy tables, per-`SCX` special cases and boot-gated phases, which `AGENTS.md` forbids; the confirmed lessons and the daid source data (pin, SHA-256) are recorded. |
