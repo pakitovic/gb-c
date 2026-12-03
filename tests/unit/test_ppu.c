@@ -1374,6 +1374,31 @@ static void test_lcdc_bg_enable_lands_two_clocks_early(gbt_ctx *t)
     bench_free(b);
 }
 
+/* Only setting the BG enable bit lands early: SameBoy's earlier write is
+ * the old value OR the new bit 0 (GB_CONFLICT_DMG_LCDC, sm83_cpu.c:237),
+ * so a bit 0 being cleared keeps its old value for that clock and lands
+ * with the rest of LCDC, 1 clock before the M-cycle. With dots 137-140
+ * owed, as above, pixels 40-42 still show the background and 43 on are
+ * blank. */
+static void test_lcdc_bg_disable_lands_one_clock_early(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned x;
+    int ok = 1;
+
+    lcd_off_and_clear(b);
+    tile_solid(b, 0x8000u, 1u); /* every map entry is tile 0 */
+    draw_at(b, TILES_8000 | BG_ON, 8u, 136u);
+    gb_cpu_cycle_no_access(&b->gb->cpu);
+    gb_cpu_cycle_write(&b->gb->cpu, 0xFF40u, (uint8_t)(LCD_ON | TILES_8000));
+    while (b->gb->ppu.line != 9u)
+        gb_ppu_advance(b->gb, 1u);
+    for (x = 0; x < GB_SCREEN_WIDTH; x++)
+        ok &= pixel(b, x, 8u) == (x < 43u ? 1u : 0u);
+    GBT_CHECK(t, ok);
+    bench_free(b);
+}
+
 /* Draws line 8 with SCX = scx into row 8 of the screen, and returns the
  * dot at which STAT reads mode 0. With per_dot, a write that changes
  * nothing (BGP with its own value) lands as the fetch starts, so the
@@ -1481,6 +1506,8 @@ int main(void)
         {"scroll writes land early", test_scroll_writes_land_early},
         {"LCDC BG enable lands two clocks early",
          test_lcdc_bg_enable_lands_two_clocks_early},
+        {"LCDC BG disable lands one clock early",
+         test_lcdc_bg_disable_lands_one_clock_early},
         {"batched mode 3", test_batched_mode3},
     };
 

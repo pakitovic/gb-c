@@ -195,8 +195,10 @@ static void m_cycle(gb_core_t *gb)
  * more clock and writes the new value; "these interact directly with the
  * LCD, so they appear to be affected by it"): turning the LCD on or off is
  * seen one dot earlier than any other write (Mooneye lcdon_timing-GS), and
- * the BG enable bit one dot earlier still, by the pixel leaving the FIFO
- * on that dot (rung 5). SameBoy's object fetch cases ("Hacks ahead") are
+ * setting the BG enable bit one dot earlier still, by the pixel leaving
+ * the FIFO on that dot (rung 5). The earlier write is the old value OR
+ * the new bit 0 (sm83_cpu.c:237), so clearing the bit lands with the rest
+ * of LCDC, 1 clock early. SameBoy's object fetch cases ("Hacks ahead") are
  * not copied (D8). Rung 5 adds the scroll registers, which the fetcher
  * reads: SCX 2 clocks before the M-cycle (GB_CONFLICT_SCX_DMG_AND_CGB_
  * DOUBLE, sm83_cpu.c:302-306) and SCY 1 clock before (GB_CONFLICT_READ_NEW,
@@ -212,7 +214,7 @@ static void m_cycle(gb_core_t *gb)
 static unsigned lands_early(uint16_t addr)
 {
     switch (addr) {
-    case 0xFF40u: return 2u; /* LCDC: its BG enable bit, the rest 1 */
+    case 0xFF40u: return 2u; /* LCDC: setting bit 0; the rest 1 */
     case 0xFF42u: return 1u; /* SCY */
     case 0xFF43u: return 2u; /* SCX */
     default: return 0u;
