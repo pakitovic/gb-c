@@ -7,8 +7,10 @@ where they differ, the pitfalls gb-cycle hit, the ROM test lists that
 `docs/research/phase-1.md` (D3) left to this phase, and the decisions taken
 with the maintainer (D-numbers, decision log at the end).
 
-**Status: draft, 2026-12-03.** D1–D4 are proposed for acceptance at the
-review; Q1–Q7 are put to the maintainer one at a time (Q1–Q7 decided: D5–D11).
+**Status: reviewed, 2026-12-03.** D1–D4 were accepted at the review (D2
+with one change: palettes per suite); Q1–Q7 were put to the maintainer one
+at a time and are decided (D5–D11). `AGENTS.md` gained anti-hack rule 8
+(last-resort hacks) during the review.
 
 Phase 4 adds the DMG PPU, OAM DMA and the boot ROM run by gb-c itself. From
 this phase on the PPU registers stop reading `$FF` (`docs/research/phase-3.md`,
@@ -433,7 +435,7 @@ Maintainer's decision (2026-12-03, at the dossier review).
 
 ### D4. Out of scope, and why
 
-Proposed.
+Maintainer's decision (2026-12-03, at the dossier review).
 
 - **ICD callbacks** (`icd_pixel`, `icd_hreset`, `icd_vreset`): no phase 4
   test can fail before them (test first); phase 9.
@@ -746,3 +748,4 @@ so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 | 2026-12-03 | `AGENTS.md` gains anti-hack rule 8, a last-resort exception (maintainer's decision): a hack approved by the maintainer after in-depth research, shaped like a mechanism, marked `HACK:`, listed in the new `docs/HACKS.md` and guarded by a test; never motivated by a held-out test before closing. D8 adjusted: SameBoy's admitted hacks are not copied by default, only under rule 8. |
 | 2026-12-03 | D1 accepted at the review. D2 accepted with one change (maintainer's decision): the reference palette is declared per suite, not once for all. |
 | 2026-12-03 | D3 accepted at the review: the last complete frame is judged, through a second buffer swapped at VBlank. |
+| 2026-12-03 | D4 accepted at the review. Dossier reviewed: D1–D11 decided, no question open; development can start with D11's first change. |
