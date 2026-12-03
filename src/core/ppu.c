@@ -189,7 +189,7 @@ static void scan_oam(gb_core_t *gb, unsigned dot)
         uint8_t x = gb->oam[4u * p->scan_index + 1u];
 
         if (p->object_count < 10u && top >= y
-            && top < y + object_height(p)) {
+            && top < (unsigned)y + object_height(p)) {
             unsigned j = 0u, k;
 
             while (j < p->object_count && p->object_x[j] > x)
