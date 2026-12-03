@@ -167,11 +167,40 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 ---
 
+## Phase 6 — Joypad and STOP `[ ]`
+
+**Scope:** the DMG joypad behind `JOYP` (`$FF00`) and the `STOP` instruction in full. `JOYP` is a 2×4 matrix: bits 5–4 select the rows, bits 3–0 show the selected buttons, active low (Pan Docs, "Joypad Input"; GBCTR, "Port P1"). The joypad interrupt is a high-to-low edge on those four visible lines (Pan Docs, "INT $60"). `STOP` follows Pan Docs' chart ("Using the STOP Instruction"): a held, selected button changes its length and mode; otherwise it enters STOP mode, resets `DIV` and freezes the counter until a selected line goes low. This closes what phases 2 and 3 deferred: the branches with a button held, the wake-up, the `DIV` reset and the frozen counter (`docs/research/phase-2.md`, D7; `docs/research/phase-3.md`, closing review). DMG only: the CGB speed switch through `KEY1` is phase 17.
+
+**Depends on phase 4:** what the PPU and the LCD do during `STOP` with the LCD on. SameBoy, docboy, daid and Pan Docs disagree and no hardware capture was found, so it stays out of this gate as an open question (`docs/research/phase-6-notes.md`).
+
+**Deliverables**
+- Research dossier `docs/research/phase-6.md`, written when the phase starts (`AGENTS.md`, phase cycle), seeded with the pre-research notes in `docs/research/phase-6-notes.md`, which the dossier absorbs and replaces.
+- `JOYP` built from the matrix: the frontend sets the buttons with `gb_set_joypad()` and the core derives the visible lines from them and the row selection on every read; post-boot value `$CF`.
+- The joypad interrupt raised by the visible edge, whether a button or a selection write causes it (SameBoy `GB_update_joyp()`, `Core/joypad.c`), never by a "button changed" event.
+- SameBoy's DMG selection switch delay (`Core/memory.c`, `JOYP` write), with a unit test citing its line.
+- `STOP`'s four DMG branches, the `DIV` reset on entry, the counter frozen while stopped (timer, serial clock) and the wake-up by a selected line.
+- Switch bounce stays out of the core: it belongs to the mechanical switch, not the chip, and SameBoy is compared with its bouncing turned off (`GB_set_emulate_joypad_bouncing()`).
+- Bench: `gb-romtest` gains an input script (button presses and releases at T-cycle times), and `tools/sameboy-compare` feeds the same script to both cores.
+- Test lists: docboy's joypad and `STOP` ROMs fetched file by file from a pinned docboy commit with SHA-256, gbmicrotest `poweron_joy_000`, little-things-gb `tellinglys`.
+
+**Gate**
+- [ ] Post-boot `JOYP`: gbmicrotest `poweron_joy_000` and docboy `boot/boot_regs_joypad`.
+- [ ] docboy `joypad/interactive/*` except the two `*_release` tests (an interrupt on release needs switch bounce), and `joypad/interactive_visual/*`.
+- [ ] docboy `STOP` branches: `cpu/interactive/stop_joypad{0,1}_interrupt{0,1}`, `cpu/interactive_visual/stop_immediate_exit` and `stop_immediate_exit_joypad_interrupt`.
+- [ ] docboy `DIV` and timer in `STOP`: `timers/interactive/stop_read_tima_round1`, `stop_read_tima_round2`, `stop_tima_falling_edge`.
+- [ ] little-things-gb `tellinglys` matches `tellinglys-dmg.png` with the eight presses spread over the frame.
+- [ ] Unit tests for the matrix (each row, both, none), the edge on a selection write, no interrupt from an unselected row, the selection switch delay, the four `STOP` branches, the `DIV` reset, the frozen counter and the wake-up, each citing its source.
+- [ ] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on the docboy `STOP` and timer tests above, with the same input script on both cores.
+- [ ] Dossier review done.
+- [ ] **Held-out** tests run at the end: docboy `interrupts/joypad_interrupt_timing_manual_round1`, `_round2`, `_ei_round1`, `_ei_round2` and `dma/interactive/dma_stop_during_transfer_timing_round1`, `_round2`. Failures are analysed by mechanism; debugged tests become normal gate tests.
+- [ ] Joypad within a line budget agreed when the phase starts (`AGENTS.md` has no joypad row yet).
+
+---
+
 ## Later phases (detailed when reached)
 
 One feature per phase, however small. Phases 5–22 were numbered on 2026-12-03 to keep whole numbers in order (old 4b → 5, 5 → 8, 6 → 7, 7 → 9, 8 → 17, 9 → 21, 10 → 22); the documents were updated to match.
 
-- **Phase 6 — Joypad:** `JOYP` and the joypad interrupt, `STOP` wake-up, and the `DIV` reset and counter freeze in `STOP` deferred by phases 2 and 3 (`docs/research/phase-2.md`, D7; `docs/research/phase-3.md`, closing review).
 - **Phase 7 — Mappers:** MBC2, MBC3 with RTC, MBC5 with rumble, MBC1M (`docs/research/phase-3.md`, D7); battery-backed RAM and RTC exposed to the frontend as a buffer in the standard `.sav` layout, defined in this phase: the raw cartridge RAM followed, for MBC3 with RTC, by the 48-byte RTC footer of BGB and VBA-M, as SameBoy writes it (`GB_save_battery_to_buffer()`, `Core/gb.c`); no other save format is read or converted; Mooneye `oam_dma/sources-GS` (`docs/research/phase-4.md`, D7).
 - **Phase 8 — DMG APU**, with Mooneye `bits/unused_hwio-GS` and `boot_hwio-dmgABCmgb` (`docs/research/phase-4.md`, D7), and a per-channel mute switch modelled on SameBoy's (`GB_set_channel_muted()`, `Core/apu.c`): it masks a channel in the output mix only, never in emulated state, as the debug layer switches do for the picture (`docs/research/debug-layers.md`).
 - **Phase 9 — SDL3 frontend** for day-to-day use, including the debug layer switches (`docs/research/debug-layers.md`) and the per-channel audio mute (phase 8), rewind and fast forward. Later phases add their own frontend parts (link sessions, printer output, camera input).
