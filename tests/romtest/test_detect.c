@@ -291,6 +291,56 @@ static void test_framebuffer_compare(gbt_ctx *t)
     GBT_CHECK(t, rt_framebuffer_verdict(framebuffer, shades, NULL) == RT_FAIL);
 }
 
+/* --- Last complete frame (docs/research/phase-4.md, D3) ------------------------ */
+
+static int frame_is(const gb_pixel *frame, size_t from, size_t to,
+                    gb_pixel value)
+{
+    size_t i;
+
+    for (i = from; i < to; i++)
+        if (frame[i] != value)
+            return 0;
+    return 1;
+}
+
+static void test_last_complete_frame(gbt_ctx *t)
+{
+    static rt_frames frames;
+    size_t i, n = (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT;
+    gb_pixel *drawing;
+
+    /* Before the first VBlank there is no complete frame: what is judged
+     * holds no pixel the core wrote, so it can never pass. */
+    rt_frames_init(&frames);
+    drawing = rt_frames_drawing(&frames);
+    for (i = 0; i < n; i++)
+        drawing[i] = 1u;
+    GBT_CHECK(t, rt_frames_complete(&frames) != drawing);
+    GBT_CHECK(t, frame_is(rt_frames_complete(&frames), 0, n,
+                          RT_UNWRITTEN_PIXEL));
+
+    /* VBlank: that frame is complete, and the core gets the other buffer. */
+    drawing = rt_frames_vblank(&frames);
+    GBT_CHECK(t, drawing == rt_frames_drawing(&frames));
+    GBT_CHECK(t, rt_frames_complete(&frames) != drawing);
+    GBT_CHECK(t, frame_is(rt_frames_complete(&frames), 0, n, 1u));
+
+    /* LD B,B in the middle of the next frame: the half-drawn frame is not
+     * judged, the last complete one is. */
+    for (i = 0; i < n / 2u; i++)
+        drawing[i] = 2u;
+    GBT_CHECK(t, frame_is(rt_frames_complete(&frames), 0, n, 1u));
+
+    /* The buffer lent for a new frame holds no pixel from an older one: a
+     * frame the core leaves half drawn shows as unwritten pixels. */
+    drawing = rt_frames_vblank(&frames);
+    GBT_CHECK(t, frame_is(drawing, 0, n, RT_UNWRITTEN_PIXEL));
+    GBT_CHECK(t, frame_is(rt_frames_complete(&frames), 0, n / 2u, 2u));
+    GBT_CHECK(t, frame_is(rt_frames_complete(&frames), n / 2u, n,
+                          RT_UNWRITTEN_PIXEL));
+}
+
 /* --- Stop signals and verdict names -------------------------------------------- */
 
 static void test_illegal_opcodes(gbt_ctx *t)
@@ -329,6 +379,7 @@ int main(void)
         { "grey_matches_pillow", test_grey_matches_pillow },
         { "reference_mapping", test_reference_mapping },
         { "framebuffer_compare", test_framebuffer_compare },
+        { "last_complete_frame", test_last_complete_frame },
         { "illegal_opcodes", test_illegal_opcodes },
         { "verdict_names", test_verdict_names },
     };

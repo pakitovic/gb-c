@@ -23,7 +23,10 @@
  *
  * The detector judges once, at the stop point. A run that ends its budget
  * without its stop condition is a timeout, whatever the detector would
- * say (D2: the framebuffer is never polled until it matches).
+ * say (D2: the framebuffer is never polled until it matches). The
+ * framebuffer detector judges the last complete frame, the one drawn up to
+ * the last VBlank, not the frame in progress at the stop point
+ * (docs/research/phase-4.md, D3).
  *
  * Exit status, read by CTest:
  *   0   pass (with --expect: the verdict is the expected one)
@@ -86,7 +89,7 @@ typedef struct run {
     rt_serial serial;
 } run;
 
-static gb_pixel framebuffer[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
+static rt_frames frames;
 static uint8_t reference[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
 static run state;
 
@@ -371,6 +374,14 @@ static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
     }
 }
 
+/* The frame just drawn is complete: keep it, lend the other buffer (D3). */
+static void on_vblank(void *user)
+{
+    run *r = user;
+
+    gb_set_framebuffer(r->gb, rt_frames_vblank(&frames));
+}
+
 static uint8_t on_serial_byte(void *user, uint8_t sent)
 {
     run *r = user;
@@ -478,7 +489,6 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
 {
     gb_callbacks callbacks;
     uint64_t budget, elapsed = 0;
-    size_t i;
 
     if (gb_init(core_memory, gb_core_size(), GB_MODEL_DMG_B, &state.gb)
         != GB_OK)
@@ -489,14 +499,14 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
         return run_error("the core rejected the boot ROM", o->boot_rom);
 
     /* A pixel the core never writes can never match a shade. */
-    for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
-        framebuffer[i] = RT_UNWRITTEN_PIXEL;
-    gb_set_framebuffer(state.gb, framebuffer);
+    rt_frames_init(&frames);
+    gb_set_framebuffer(state.gb, rt_frames_drawing(&frames));
 
     state.stop = o->stop;
     rt_serial_init(&state.serial);
     memset(&callbacks, 0, sizeof callbacks);
     callbacks.user = &state;
+    callbacks.vblank = on_vblank;
     callbacks.instruction = on_instruction;
     callbacks.serial_byte = on_serial_byte;
     gb_set_callbacks(state.gb, &callbacks);
@@ -538,7 +548,8 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
         return rt_memory_verdict(&o->memory, peek, state.gb);
     default: {
         rt_framebuffer_diff diff;
-        rt_verdict v = rt_framebuffer_verdict(framebuffer, reference, &diff);
+        rt_verdict v = rt_framebuffer_verdict(rt_frames_complete(&frames),
+                                              reference, &diff);
         if (v != RT_PASS)
             printf("framebuffer: %lu pixels differ, first at (%u,%u): %u, "
                    "expected shade %u\n",
