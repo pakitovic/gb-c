@@ -13,6 +13,12 @@
 # DMG (c-sp/game-boy-test-roms, blargg/game-boy-test-roms-howto.md).
 #
 # PHASE 3: pending (pending.cmake) until each mechanism lands.
+#
+# halt_bug joins the phase 4 gate, rung 1 (docs/research/phase-4.md,
+# maintainer's addition of 2026-12-03). Its mechanism is the CPU's HALT bug
+# (phase 2), but it waits for VBlank with HALT and IME clear and shows its
+# result on screen only: no serial output, and no cartridge RAM for $A000
+# (header $0149 = $00). It needs the functional raster, nothing later.
 
 set(gb_blargg_serial DETECTOR serial STOP serial)
 set(gb_blargg_memory
@@ -131,3 +137,20 @@ gb_rom_test(blargg-mem-timing-2-03-modify-timing PHASE 3
   SOURCE game-boy-test-roms
   ROM "blargg/mem_timing-2/rom_singles/03-modify_timing.gb"
   ${gb_blargg_memory} BUDGET_FRAMES 1200 LABELS gate)
+
+# --- halt_bug (phase 4) ---
+
+# Reference palette of this suite (docs/research/phase-4.md, D2), shades 0
+# to 3 (c-sp v7.0, blargg/game-boy-test-roms-howto.md).
+set(gb_blargg_palette FFFFFF AAAAAA 555555 000000)
+
+# No end signal: judged at 2 emulated seconds, 120 frames, on the last
+# complete frame (phase-4.md, D3): the time c-sp's howto gives for halt_bug
+# on DMG-C, and the shootout's runtime (testroms/blargg.py). The reference
+# was captured on hardware, DMG-C and CGB alike (c-sp v7.0).
+gb_rom_test(blargg-halt-bug PHASE 4
+  SOURCE game-boy-test-roms
+  ROM "blargg/halt_bug.gb"
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 120
+  REFERENCE "blargg/halt_bug-dmg-cgb.png" PALETTE ${gb_blargg_palette}
+  LABELS gate rung1)
