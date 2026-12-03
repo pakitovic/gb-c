@@ -159,6 +159,13 @@ typedef struct gb_ppu {
      * and third changes): the window is drawn from screen x = WX - 7, WX
      * as mode 3 starts, without touching the fetcher. */
     uint8_t window_on, window_wx;
+    /* SameBoy's batched mode 3 (mode3_batching_length): the dots of a
+     * line drawn whole when it ends, batch_start to batch_end, unless a
+     * register write replays them one by one first (ppu.c). Not hardware
+     * state: the dots it holds back are exactly the ones the pipeline
+     * would run with the registers unchanged. */
+    uint8_t batched;
+    uint16_t batch_start, batch_end;
 
     /* Frame boundaries for gb_run_frame(): set at VBlank, or with the LCD
      * off once a frame's clocks have passed since the last one. */

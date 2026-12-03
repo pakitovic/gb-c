@@ -1374,6 +1374,52 @@ static void test_lcdc_bg_enable_lands_two_clocks_early(gbt_ctx *t)
     bench_free(b);
 }
 
+/* Draws line 8 with SCX = scx into row 8 of the screen, and returns the
+ * dot at which STAT reads mode 0. With per_dot, a write that changes
+ * nothing (BGP with its own value) lands as the fetch starts, so the
+ * line runs through the pipeline dot by dot instead of SameBoy's batch. */
+static unsigned draw_line_8(bench *b, uint8_t scx, int per_dot)
+{
+    poke(b, 0xFF43u, scx);
+    draw_at(b, WIN_ON | TILES_8000 | OBJ_ON | BG_ON, 8u, 89u);
+    if (per_dot)
+        gb_ppu_write(b->gb, BGP, b->gb->ppu.bgp);
+    while (mode(b) == 3u)
+        gb_ppu_advance(b->gb, 1u);
+    return b->gb->ppu.dot;
+}
+
+/* Batched mode 3 (performance only, SameBoy mode3_batching_length,
+ * display.c:1471-1505) must give the pipeline's picture and timing: the
+ * same row and the same mode 0 dot for every SCX % 8, with a background
+ * of distinct tiles, the window and an object on the line. */
+static void test_batched_mode3(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    gb_pixel row[GB_SCREEN_WIDTH];
+    unsigned i, scx;
+
+    lcd_off_and_clear(b);
+    for (i = 0; i < 0x400u; i++) /* tile data: a byte pattern */
+        poke(b, (uint16_t)(0x8000u + i), (uint8_t)(i * 37u + 11u));
+    for (i = 0; i < 0x400u; i++) /* both maps: tiles 0-63 */
+        poke(b, (uint16_t)(0x9800u + i), (uint8_t)(i & 0x3Fu));
+    wr(b, WY, 8u);
+    wr(b, WX, 120u);
+    object(b, 0u, 16u + 6u, 40u, 5u, 0x00u);
+    wr(b, BGP, 0x1Bu);
+    for (scx = 0; scx < 64u; scx += 9u) {
+        unsigned end = draw_line_8(b, (uint8_t)scx, 0);
+
+        memcpy(row, &b->screen[8u * GB_SCREEN_WIDTH], sizeof row);
+        GBT_CHECK(t, draw_line_8(b, (uint8_t)scx, 1) == end);
+        GBT_CHECK(t, end == 256u + (scx & 7u));
+        GBT_CHECK(t, memcmp(row, &b->screen[8u * GB_SCREEN_WIDTH],
+                            sizeof row) == 0);
+    }
+    bench_free(b);
+}
+
 
 int main(void)
 {
@@ -1423,6 +1469,7 @@ int main(void)
         {"scroll writes land early", test_scroll_writes_land_early},
         {"LCDC BG enable lands two clocks early",
          test_lcdc_bg_enable_lands_two_clocks_early},
+        {"batched mode 3", test_batched_mode3},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

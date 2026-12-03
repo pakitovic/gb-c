@@ -361,11 +361,12 @@ static void fetcher_step(gb_core_t *gb)
  * the count again. Pixels at x_pos -8..-1 are dropped too. A drawn pixel
  * takes BGP and LCDC.0 as they are now: LCDC.0 clear makes it colour 0 on
  * DMG, objects still shown (Pan Docs, "LCDC.0"). */
+static void output_pixel(gb_core_t *gb, uint8_t colour);
+
 static void pop_pixel(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
-    uint8_t colour, obj, attr = 0u;
-    gb_pixel out;
+    uint8_t colour;
 
     if (p->fifo_count == 0u)
         return;
@@ -387,6 +388,18 @@ static void pop_pixel(gb_core_t *gb)
         return;
     }
 
+    output_pixel(gb, colour);
+    p->x_pos++;
+}
+
+/* The pixel at screen x = lcd_x, background colour `colour`, mixed with
+ * the window and objects (stand-ins) and written out. */
+static void output_pixel(gb_core_t *gb, uint8_t colour)
+{
+    gb_ppu *p = &gb->ppu;
+    uint8_t obj, attr = 0u;
+    gb_pixel out;
+
     if (p->window_on && (int)p->lcd_x >= (int)p->window_wx - 7)
         colour = plane_pixel(gb, p->lcdc & LCDC_WIN_MAP,
                              (unsigned)((int)p->lcd_x - (p->window_wx - 7)),
@@ -394,13 +407,13 @@ static void pop_pixel(gb_core_t *gb)
     if (!(p->lcdc & LCDC_BG_ON))
         colour = 0u;
     out = shade(p->bgp, colour);
-    obj = object_pixel(gb, p->lcd_x, &attr);
-    if (obj != 0u && (p->lcdc & LCDC_OBJ_ON)
-        && !((attr & OBJ_BEHIND_BG) && colour != 0u))
+    obj = (p->lcdc & LCDC_OBJ_ON) && p->object_count > 0u
+              ? object_pixel(gb, p->lcd_x, &attr)
+              : 0u;
+    if (obj != 0u && !((attr & OBJ_BEHIND_BG) && colour != 0u))
         out = shade((attr & OBJ_OBP1) ? p->obp1 : p->obp0, obj);
     if (gb->framebuffer != NULL)
         gb->framebuffer[p->line * GB_SCREEN_WIDTH + p->lcd_x] = out;
-    p->x_pos++;
     p->lcd_x++;
 }
 
@@ -439,6 +452,63 @@ static void mode3_dot(gb_core_t *gb)
     }
 }
 
+/* --- Batched mode 3 (performance only) ------------------------------------- */
+
+/* Running the pipeline dot by dot costs as much as the CPU, so mode 3 is
+ * batched as SameBoy batches it (mode3_batching_length, display.c:
+ * 1471-1505 and 1856-1869): as the fetch starts, the line's end is known
+ * if nothing changes the registers the pipeline reads, 167 + SCX % 8 dots
+ * later with only the background fetched (the window and object stand-ins
+ * cost no dots); the dots then pass without work and the line is drawn
+ * whole at that dot. Any PPU register write before then first runs the
+ * dots held back one by one (gb_ppu_write), with the registers they saw,
+ * so the result is the pipeline's in every case; test_ppu's "batched
+ * mode 3" compares the two paths. VRAM and OAM cannot change in mode 3:
+ * the CPU is locked out (M7). The window and object fetches (rung 5's next
+ * changes) and OAM DMA (rung 6) must keep a line they make longer or
+ * change out of the batch, as SameBoy's conditions do. */
+#define BATCH_DOTS 167u
+
+static void batch_start(gb_ppu *p)
+{
+    p->batched = 1u;
+    p->batch_start = p->dot;
+    p->batch_end = (uint16_t)(p->dot + BATCH_DOTS + (p->scx & 7u));
+}
+
+/* The batch's dots so far, run one by one: from here on the line is the
+ * pipeline's. */
+static void batch_replay(gb_core_t *gb)
+{
+    gb_ppu *p = &gb->ppu;
+    uint16_t now = p->dot;
+
+    if (!p->batched)
+        return;
+    p->batched = 0u;
+    for (p->dot = p->batch_start; p->dot <= now; p->dot++)
+        mode3_dot(gb);
+    p->dot = now;
+}
+
+/* The batch's last dot: the background of the whole line from the map at
+ * (SCX + x, LY + SCY), the pixels the pipeline would have pushed with the
+ * registers unchanged, mixed as they leave. */
+static void batch_finish(gb_core_t *gb)
+{
+    gb_ppu *p = &gb->ppu;
+    unsigned map = p->lcdc & LCDC_BG_MAP;
+    unsigned y = (p->line + p->scy) & 0xFFu;
+    unsigned x;
+
+    p->batched = 0u;
+    for (x = 0; x < GB_SCREEN_WIDTH; x++)
+        output_pixel(gb, plane_pixel(gb, map, (p->scx + x) & 0xFFu, y));
+    p->x_pos = GB_SCREEN_WIDTH;
+    p->mode = 0u;
+    p->drawing = 2u;
+}
+
 /* A frame boundary for the frontend (gb.h): the vblank callback, and
  * gb_run_frame() returns. A frame the panel does not show is handed over
  * blank, shade 0, as SameBoy fills its screen with white when the LCD is
@@ -470,15 +540,11 @@ static const uint16_t vblank_events[] = {
 static const uint16_t last_line_events[] = {
     DOT_VBLANK_LY, DOT_153_LY_0, DOT_153_CMP_GAP, DOT_153_CMP_0, LINE_DOTS};
 
-/* The dot of the next event of the current line: every dot while mode 3
- * draws. */
+/* The dot of the next event of the current line; while mode 3 draws,
+ * every dot is one (gb_ppu_advance). */
 static unsigned next_event(const gb_ppu *p)
 {
-    const uint16_t *e;
-
-    if (p->drawing)
-        return p->dot + 1u;
-    e = p->first_line ? first_line_events
+    const uint16_t *e = p->first_line ? first_line_events
         : p->line < VISIBLE_LINES ? visible_events
         : p->line < FRAME_LINES - 1u ? vblank_events
                                      : last_line_events;
@@ -550,7 +616,7 @@ static void visible_event(gb_core_t *gb)
         break;
     case DOT_FIFO:
         fifo_start(p);
-        mode3_dot(gb);
+        batch_start(p);
         break;
     case DOT_NEXT_OAM:
         /* The next line's mode 2 condition is set here but only seen
@@ -577,7 +643,7 @@ static void first_line_event(gb_core_t *gb)
         break;
     case DOT_FIRST_FIFO:
         fifo_start(p);
-        mode3_dot(gb);
+        batch_start(p);
         break;
     case DOT_NEXT_OAM:
         p->irq_mode = PPU_IRQ_MODE2;
@@ -658,7 +724,26 @@ void gb_ppu_advance(gb_core_t *gb, unsigned clocks)
         return;
     }
     while (clocks > 0u) {
-        unsigned target = next_event(p);
+        unsigned target;
+
+        if (p->batched) {
+            unsigned left = p->batch_end - p->dot;
+
+            if (left > clocks)
+                left = clocks;
+            p->dot = (uint16_t)(p->dot + left);
+            clocks -= left;
+            if (p->dot == p->batch_end)
+                batch_finish(gb);
+            continue;
+        }
+        if (p->drawing) { /* every dot is an event */
+            p->dot++;
+            clocks--;
+            mode3_dot(gb);
+            continue;
+        }
+        target = next_event(p);
         unsigned step = target - p->dot;
 
         if (step > clocks)
@@ -669,9 +754,7 @@ void gb_ppu_advance(gb_core_t *gb, unsigned clocks)
             scan_oam(gb, p->dot);
         if (p->dot != target)
             continue;
-        if (p->drawing)
-            mode3_dot(gb);
-        else if (p->first_line)
+        if (p->first_line)
             first_line_event(gb);
         else if (p->line < VISIBLE_LINES)
             visible_event(gb);
@@ -779,6 +862,7 @@ void gb_ppu_reset(gb_core_t *gb, int power_on_state)
     p->line = POST_BOOT_LINE;
     p->dot = POST_BOOT_DOT;
     p->drawing = 0u;
+    p->batched = 0u;
     p->ly = 0u;
     p->mode = 1u;
     p->irq_mode = PPU_IRQ_MODE1;
@@ -832,6 +916,7 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
     start_frame(p);
     p->dot = 0u;
     p->drawing = 0u;
+    p->batched = 0u;
     p->ly = 0u;
     p->mode = 0u;
     p->ly_cmp = 0u;
@@ -850,6 +935,8 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
 void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
 {
     gb_ppu *p = &gb->ppu;
+
+    batch_replay(gb);
 
     switch (reg) {
     case 0x40: write_lcdc(gb, value); break;
