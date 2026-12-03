@@ -63,7 +63,7 @@ typedef struct window_rom {
     wx_mode wx;
 } window_rom;
 
-#define WINDOW_ROM_COUNT 22u
+#define WINDOW_ROM_COUNT 25u
 
 static const window_rom roms[WINDOW_ROM_COUNT] = {
     /* LCDC.0 cleared for 6 NOPs on every line, WX 0-167 x SCX 0-7. */
@@ -97,6 +97,13 @@ static const window_rom roms[WINDOW_ROM_COUNT] = {
     {"window-wx0-1", 0, 0x40u, 0xF1u, 0xD1, 3u, 0xD1u, 16u, WX_0},
     {"window-wx0-2", 0, 0x40u, 0xF1u, 0xD1, 0u, 0xD1u, 16u, WX_0},
     {"window-wx0-3", 0, 0x4Au, V1_LY, -1, 0u, 0xF1u, 200u, WX_0},
+    /* BGP changed mid-line on DMG: 2 clocks before the M-cycle, through
+     * one clock of old | new (rung 5's fourth part; $1B | $E4 = $FF). No
+     * window, so the lines can be batched; SCX = frame & 7 moves each
+     * pixel against the M-cycle. Then the same with the window. */
+    {"palette-bgp-1", 0, 0x47u, 0x1Bu, 0xE4, 3u, 0xD1u, 200u, WX_0},
+    {"palette-bgp-2", 0, 0x47u, 0x1Bu, 0xE4, 0u, 0xD1u, 200u, WX_0},
+    {"palette-bgp-window", 0, 0x47u, 0x1Bu, 0xE4, 2u, 0xF1u, 16u, WX_FRAME},
 };
 
 /* An object ROM: the STAT handler writes `reg` = v1, `gap` NOPs, then
@@ -134,6 +141,12 @@ static const object_rom object_roms[OBJECT_ROM_COUNT] = {
      * object. */
     {"objects-window-lcdc5", 0x40u, 0xF3u, 0xD3u, 1u, 0xD3u, 0u, 0u, 1},
     {"objects-window-wx", 0x4Bu, 47u, 200u, 0u, 0xF3u, 0u, 200u, 0},
+    /* The palettes changed mid-line on DMG (rung 5's fourth part): BGP,
+     * also seen through the objects behind the background, OBP0 (set up
+     * as $E4) and OBP1 ($1B), each through one clock of old | new. */
+    {"objects-bgp", 0x47u, 0x1Bu, 0xE4u, 2u, 0x93u, 200u, 0u, 0},
+    {"objects-obp0", 0x48u, 0x1Bu, 0xE4u, 2u, 0x93u, 200u, 0u, 0},
+    {"objects-obp1", 0x49u, 0xE4u, 0x1Bu, 2u, 0x93u, 200u, 0u, 0},
 };
 
 /* --- A minimal assembler -------------------------------------------------- */
