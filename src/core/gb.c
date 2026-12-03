@@ -133,10 +133,38 @@ static uint8_t boot_rom_flags(const gb_cart *cart)
  * bytes on every power cycle (phase-4.md, D6). The boot ROM writes none of
  * them but the stack bytes its CALLs push below $FFFE, which no test reads
  * and which are not reproduced. VRAM is zero: the logo the boot ROM draws
- * is not drawn without it (phase-4.md, D9). */
+ * is not drawn without it (phase-4.md, D9).
+ *
+ * With a boot ROM it is a power-on instead (phase-4.md, M11): every CPU
+ * register 0, as SameBoy's GB_reset() leaves them (gb.c:1716, a memset of
+ * its whole state), IF empty, each unit in its power-on state, and the boot
+ * ROM mapped over $0000-$00FF until it writes $FF50. WRAM, HRAM and OAM
+ * are drawn from the same seed on both paths, as SameBoy's are before its
+ * boot ROM runs. */
+static void power_on_reset(gb_core_t *gb)
+{
+    memset(&gb->cpu, 0, sizeof gb->cpu);
+    gb->clocks = 0u;
+    gb->ppu_owed = 0u;
+    gb->stop_requested = 0u;
+    gb->ie = 0u;
+    gb->iflag = 0u;
+    gb->boot_rom_mapped = 1u;
+    gb_timer_reset(gb, 1);
+    gb_serial_reset(gb, 1);
+    gb_ppu_reset(gb, 1);
+    memset(gb->vram, 0, sizeof gb->vram);
+    power_on_ram(gb);
+}
+
 void gb_reset(gb_core_t *gb)
 {
     gb_cart_reset(&gb->cart);
+    if (gb->boot_rom_loaded) {
+        power_on_reset(gb);
+        return;
+    }
+    gb->boot_rom_mapped = 0u;
     memset(&gb->cpu, 0, sizeof gb->cpu);
     gb->cpu.a = 0x01u;
     gb->cpu.f = boot_rom_flags(&gb->cart);
@@ -153,9 +181,9 @@ void gb_reset(gb_core_t *gb)
     gb->stop_requested = 0u;
     gb->ie = 0u;
     gb->iflag = 0x01u;
-    gb_timer_reset(gb);
-    gb_serial_reset(gb);
-    gb_ppu_reset(gb);
+    gb_timer_reset(gb, 0);
+    gb_serial_reset(gb, 0);
+    gb_ppu_reset(gb, 0);
     memset(gb->vram, 0, sizeof gb->vram);
     power_on_ram(gb);
 }
@@ -165,16 +193,20 @@ gb_status gb_load_rom(gb_core_t *gb, const uint8_t *rom, size_t size)
     return gb_cart_load(&gb->cart, rom, size);
 }
 
-/* gb-c runs the boot ROM itself from phase 4 on (docs/ROADMAP.md). */
+/* gb-c runs the boot ROM itself from phase 4 on (docs/ROADMAP.md;
+ * phase-4.md, M11). It takes effect at the next gb_reset(). */
 gb_status gb_load_boot_rom(gb_core_t *gb, const uint8_t *boot_rom,
                            size_t size)
 {
-    (void)gb;
-    if (boot_rom == NULL)
+    if (boot_rom == NULL) {
+        gb->boot_rom_loaded = 0u;
         return GB_OK;
+    }
     if (size != GB_DMG_BOOT_ROM_SIZE)
         return GB_ERR_BAD_ROM;
-    return GB_ERR_UNSUPPORTED;
+    memcpy(gb->boot_rom, boot_rom, GB_DMG_BOOT_ROM_SIZE);
+    gb->boot_rom_loaded = 1u;
+    return GB_OK;
 }
 
 void gb_set_callbacks(gb_core_t *gb, const gb_callbacks *callbacks)

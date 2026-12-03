@@ -26,8 +26,9 @@
  * SB = $00, SC = $7E on DMG). The divide-by-two stage is left low: its
  * post-boot value cannot be observed, because a transfer only starts with
  * an SC write, and that write drives the stage low first (below). */
-void gb_serial_reset(gb_core_t *gb)
+void gb_serial_reset(gb_core_t *gb, int power_on)
 {
+    (void)power_on; /* the same state at power-on and at the handoff */
     gb->serial.sb = 0u;
     gb->serial.sc = 0u;
     gb->serial.clock = 0u;

@@ -69,7 +69,9 @@ typedef struct gb_timer {
     uint8_t reload; /* overflow state, TIMA_* in timer.c (D2) */
 } gb_timer;
 
-void gb_timer_reset(gb_core_t *gb);
+/* Power-on state if power_on, else the DMG boot ROM's handoff at $0100
+ * (phase-3.md, D6). */
+void gb_timer_reset(gb_core_t *gb, int power_on);
 void gb_timer_set_counter(gb_core_t *gb, uint16_t value);
 /* One M-cycle of the counter and the reload state. */
 void gb_timer_m_cycle(gb_core_t *gb);
@@ -87,7 +89,8 @@ typedef struct gb_serial {
     uint8_t sent;  /* the last 8 bits shifted out */
 } gb_serial;
 
-void gb_serial_reset(gb_core_t *gb);
+/* Power-on state if power_on, else the DMG boot ROM's handoff at $0100. */
+void gb_serial_reset(gb_core_t *gb, int power_on);
 /* A falling edge of counter bit 7. */
 void gb_serial_counter_edge(gb_core_t *gb);
 uint8_t gb_serial_read(const gb_core_t *gb, uint8_t reg);
@@ -144,7 +147,9 @@ typedef struct gb_ppu {
     uint8_t frame_hidden;
 } gb_ppu;
 
-void gb_ppu_reset(gb_core_t *gb);
+/* Power-on state if power_on, else the DMG boot ROM's handoff at $0100
+ * (phase-4.md, D9). */
+void gb_ppu_reset(gb_core_t *gb, int power_on);
 void gb_ppu_advance(gb_core_t *gb, unsigned clocks);
 /* The PPU's locks on the CPU's access to VRAM and OAM at the current dot
  * (M7): a set of GB_LOCK_* bits. */
@@ -176,6 +181,12 @@ struct gb_core {
     /* Seed of the power-on RAM, set by gb_init() (power_on.h; phase-4.md,
      * D6). */
     uint64_t power_on_seed;
+
+    /* The boot ROM (phase-4.md, M11): loaded by gb_load_boot_rom(), mapped
+     * over $0000-$00FF from gb_reset() until $FF50 bit 0 is written. */
+    uint8_t boot_rom[GB_DMG_BOOT_ROM_SIZE];
+    uint8_t boot_rom_loaded;
+    uint8_t boot_rom_mapped;
 
     uint8_t ie;    /* IE, $FFFF: 8 bits of plain storage (GBCTR) */
     uint8_t iflag; /* IF, $FF0F: bits 4-0 */

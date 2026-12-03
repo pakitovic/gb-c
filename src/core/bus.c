@@ -55,6 +55,10 @@ static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
     case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45:
     case 0x47: case 0x48: case 0x49: case 0x4A: case 0x4B:
         return gb_ppu_read(gb, reg);
+    case 0x50: /* BANK: bit 0 set once the boot ROM is unmapped, bits 7-1
+                * read 1 (GBCTR, "Boot ROM registers"; SameBoy
+                * read_high_memory, memory.c:719-720) */
+        return (uint8_t)(0xFEu | !gb->boot_rom_mapped);
     default:
         return 0xFFu;
     }
@@ -80,6 +84,12 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
     case 0x47: case 0x48: case 0x49: case 0x4A: case 0x4B:
         gb_ppu_write(gb, reg, value);
         break;
+    case 0x50: /* BANK: bit 0 only goes from 0 to 1, which unmaps the boot
+                * ROM until the next power cycle (GBCTR, "Boot ROM
+                * registers"; SameBoy memory.c:1629-1630; M11) */
+        if (value & 1u)
+            gb->boot_rom_mapped = 0u;
+        break;
     default:
         break; /* nothing listens (D5) */
     }
@@ -99,6 +109,10 @@ static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
 
 uint8_t gb_bus_read(const gb_core_t *gb, uint16_t addr)
 {
+    /* The boot ROM answers $0000-$00FF while mapped (M11; SameBoy
+     * read_rom, memory.c:273). */
+    if (addr < GB_DMG_BOOT_ROM_SIZE && gb->boot_rom_mapped)
+        return gb->boot_rom[addr];
     if (addr < 0x8000u)
         return gb_cart_read(&gb->cart, addr);
     if (addr < 0xA000u) /* VRAM: a locked read is $FF (M7) */
