@@ -69,6 +69,25 @@ set(gb_sc_tests
   sameboy_compare_dmg_boot_rom_checksum_nonzero
   sameboy_power_on_ram)
 
+# Rung 5's second part (docs/research/phase-4.md, M5): the window, judged
+# frame by frame against SameBoy with the synthetic window ROMs
+# (tools/sameboy-compare/window_rom.h), boot ROM from power-on. 1,700
+# frames cover the boot ROM (about 334) and the sweep of WX 0-167 against
+# SCX 0-7 (1,344). Same list as window_rom.c.
+set(gb_sc_window_roms
+  window-sweep-8 window-sweep-9 window-sweep-10 window-sweep-11
+  window-lcdc5-1 window-lcdc5-2 window-lcdc5-3 window-lcdc5-4
+  window-lcdc5-5 window-lcdc5-6
+  window-wx-1 window-wx-2 window-wx-3 window-wx-4
+  window-wy-1 window-wy-2 window-wy-3
+  window-wx-conflict-1 window-wx-conflict-2
+  window-wx0-1 window-wx0-2 window-wx0-3)
+set(gb_sc_window_tests "")
+foreach(rom IN LISTS gb_sc_window_roms)
+  list(APPEND gb_sc_window_tests sameboy_frames_${rom})
+endforeach()
+list(APPEND gb_sc_tests ${gb_sc_window_tests})
+
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
   # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds): not even
   # listed. Enabled but not downloaded: listed and skipped.
@@ -142,6 +161,15 @@ foreach(kind zero nonzero)
     SKIP_RETURN_CODE 77)
 endforeach()
 
+foreach(rom IN LISTS gb_sc_window_roms)
+  add_test(NAME sameboy_frames_${rom}
+    COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+            --synthetic ${rom} --frames 1700)
+endforeach()
+set_tests_properties(${gb_sc_window_tests} PROPERTIES
+  PASS_REGULAR_EXPRESSION "^no difference in 1700 frames"
+  SKIP_RETURN_CODE 77)
+
 # gb-c's power-on WRAM, HRAM and OAM against SameBoy's, both drawn from the
 # same seed (docs/research/phase-4.md, D6).
 add_executable(test_power_on_ram test_power_on_ram.c)
@@ -157,3 +185,5 @@ set_tests_properties(sameboy_compare_cpu_instrs
   sameboy_compare_dmg_boot_rom_checksum_zero
   sameboy_compare_dmg_boot_rom_checksum_nonzero PROPERTIES
   LABELS "phase4;sameboy-compare;gate")
+set_tests_properties(${gb_sc_window_tests} PROPERTIES
+  LABELS "phase4;sameboy-compare")

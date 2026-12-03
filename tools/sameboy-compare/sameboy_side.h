@@ -57,6 +57,14 @@ void gbsc_sameboy_set_budget(gbsc_sameboy *s, uint64_t budget);
  * reports it. */
 int gbsc_sameboy_next(void *ctx, gbsc_entry *out);
 
+/* Frame comparison (main.c, frames): runs to SameBoy's next vblank
+ * callback, of any kind (a real frame or one pushed with the LCD off), and
+ * writes its 160x144 shades, 0 (white) to 3 (black), into shades. The
+ * comparison runs the boot ROM from power-on; once frame() is called,
+ * next() must not be. Returns 0, or -1 if no frame comes within the
+ * budget. */
+int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades);
+
 /* What SameBoy's CPU would read at addr now (GB_safe_read_memory). */
 uint8_t gbsc_sameboy_peek(gbsc_sameboy *s, uint16_t addr);
 

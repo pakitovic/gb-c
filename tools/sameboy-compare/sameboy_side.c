@@ -54,12 +54,28 @@ struct gbsc_sameboy {
     gbsc_post_boot post_boot;
     gbsc_sameboy_hook hook;
     void *hook_user;
+    uint64_t frames;   /* vblank callbacks so far */
+    int frames_mode;   /* frame() called: no trace entries */
 };
 
 static uint32_t rgb_encode(GB_gameboy_t *gb, uint8_t r, uint8_t g, uint8_t b)
 {
     (void)gb;
     return (uint32_t)r << 16 | (uint32_t)g << 8 | b;
+}
+
+/* Frame comparison: each shade's red channel is the shade itself (the
+ * palette lists the darkest first; the fifth entry is the blank LCD,
+ * white), so rgb_encode's red byte is the shade. */
+static const GB_palette_t shade_palette = {
+    {{3, 3, 3}, {2, 2, 2}, {1, 1, 1}, {0, 0, 0}, {0, 0, 0}}};
+
+static void on_vblank(GB_gameboy_t *gb, GB_vblank_type_t type)
+{
+    gbsc_sameboy *s = GB_get_user_data(gb);
+
+    (void)type;
+    s->frames++;
 }
 
 static void log_nothing(GB_gameboy_t *gb, const char *string,
@@ -145,6 +161,8 @@ gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
     GB_set_log_callback(&s->gb, log_nothing);
     GB_set_rgb_encode_callback(&s->gb, rgb_encode);
     GB_set_pixels_output(&s->gb, s->pixels);
+    GB_set_palette(&s->gb, &shade_palette);
+    GB_set_vblank_callback(&s->gb, on_vblank);
     GB_load_boot_rom_from_buffer(&s->gb, boot_rom, boot_size);
     GB_load_rom_from_buffer(&s->gb, rom, rom_size);
     GB_random_set_enabled(true);
@@ -202,6 +220,27 @@ int gbsc_sameboy_next(void *ctx, gbsc_entry *out)
     *out = s->entry;
     s->index++;
     return GBSC_NEXT_ENTRY;
+}
+
+int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades)
+{
+    uint64_t start = s->ticks, frames = s->frames;
+    unsigned x, y;
+
+    if (!s->frames_mode) {
+        GB_set_execution_callback(&s->gb, NULL);
+        s->frames_mode = 1;
+    }
+    while (s->frames == frames) {
+        if ((s->ticks - start) / 2u > s->budget)
+            return -1;
+        s->ticks += GB_run(&s->gb);
+    }
+    for (y = 0; y < 144u; y++)
+        for (x = 0; x < 160u; x++)
+            shades[y * 160u + x] =
+                (uint8_t)((s->pixels[y * 160u + x] >> 16) & 3u);
+    return 0;
 }
 
 uint8_t gbsc_sameboy_peek(gbsc_sameboy *s, uint16_t addr)

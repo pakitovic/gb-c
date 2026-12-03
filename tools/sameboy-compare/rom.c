@@ -32,11 +32,23 @@ static uint8_t header_checksum(const uint8_t *rom)
     return (uint8_t)x;
 }
 
-void gbsc_make_rom(uint8_t *rom, gbsc_rom_kind kind)
+/* $014E-$014F: sum of every other byte, big-endian. Not checked by the
+ * boot ROM; written for completeness. */
+static void write_global_checksum(uint8_t *rom)
 {
     unsigned long sum = 0;
-    uint8_t checksum;
     size_t i;
+
+    for (i = 0; i < GBSC_ROM_SIZE; i++)
+        if (i != 0x014Eu && i != 0x014Fu)
+            sum += rom[i];
+    rom[0x014E] = (uint8_t)((sum >> 8) & 0xFFu);
+    rom[0x014F] = (uint8_t)(sum & 0xFFu);
+}
+
+void gbsc_make_rom(uint8_t *rom, gbsc_rom_kind kind)
+{
+    uint8_t checksum;
 
     memset(rom, 0x00, GBSC_ROM_SIZE);
 
@@ -67,11 +79,15 @@ void gbsc_make_rom(uint8_t *rom, gbsc_rom_kind kind)
     rom[0x0151] = 0x18u;
     rom[0x0152] = 0xFDu;
 
-    /* $014E-$014F: sum of every other byte, big-endian. Not checked by the
-     * boot ROM; written for completeness. */
-    for (i = 0; i < GBSC_ROM_SIZE; i++)
-        if (i != 0x014Eu && i != 0x014Fu)
-            sum += rom[i];
-    rom[0x014E] = (uint8_t)((sum >> 8) & 0xFFu);
-    rom[0x014F] = (uint8_t)(sum & 0xFFu);
+    write_global_checksum(rom);
+}
+
+void gbsc_rom_finish(uint8_t *rom, const char *title)
+{
+    size_t n = strlen(title);
+
+    memcpy(rom + 0x0104, logo, sizeof logo);
+    memcpy(rom + 0x0134, title, n < 15u ? n : 15u);
+    rom[0x014D] = header_checksum(rom);
+    write_global_checksum(rom);
 }
