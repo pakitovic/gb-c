@@ -49,7 +49,7 @@ An emulator's source code **is not hardware truth**: it is a well-tested hypothe
 
 These rules exist because passing tests with hacks produces an emulator that fails on real games and demos.
 
-1. **Every behaviour must be explained by a hardware mechanism**: a latch, a register delay, a bus conflict, a fetcher step, a counter edge. If the mechanism cannot be explained, the test stays red until it is understood.
+1. **Every behaviour must be explained by a hardware mechanism**: a latch, a register delay, a bus conflict, a fetcher step, a counter edge. If the mechanism cannot be explained, the test stays red until it is understood, except under rule 8.
 2. **No tables of observed results** and no scenario-named functions (`tile2_phase6_prefers_x`, `observed_lcdc3_table`…).
 3. **No detection of ROMs, tests or code patterns** to change behaviour (title, checksum, PC, opcode sequences).
 4. **Every timing fix cites its source** in the commit or a comment: Pan Docs, GBCTR, a SameBoy line, a docboy line or a hardware test.
@@ -65,6 +65,15 @@ These rules exist because passing tests with hacks produces an emulator that fai
 | Timer + interrupts | 500 |
 | DMA (OAM + HDMA) | 600 |
 | Bus + memory map | 1,000 |
+
+8. **Last-resort exception.** A test that stays red after its mechanism has been researched in depth (Pan Docs, GBCTR, hardware tests) and compared against SameBoy, docboy and other open-source emulators may be made to pass with a hack, only with the maintainer's explicit approval, recorded in the phase's decision log. The hack must:
+   - be shaped like a mechanism: state the core can hold (a latch, a delay, a phase) and that reacts only to what the hardware sees. Following SameBoy's or docboy's own model of the case is allowed;
+   - never detect ROMs, tests or code patterns (rule 3) and never use tables of observed results (rule 2);
+   - be marked in the code with a `HACK:` comment citing the source it follows and the test that motivates it;
+   - be listed in `docs/HACKS.md` with the test, what was tried, which emulators were read and what evidence would remove it;
+   - have a test that turns red if the hack is removed.
+
+   A held-out test never motivates a hack before its phase closes. This is the last resort, not a shortcut: by default a test without a mechanism stays red (rule 1).
 
 ## Phase cycle (every phase)
 
