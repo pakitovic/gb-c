@@ -28,7 +28,7 @@ void gbsc_make_rom(uint8_t *rom, gbsc_rom_kind kind);
 /* Writes the logo and the title name (at most 15 characters) into rom
  * (GBSC_ROM_SIZE bytes) and then the header and global checksums; every
  * other header byte is left as it is ($00: DMG, ROM only, 32 KiB, no RAM,
- * when rom was zeroed). For the other synthetic ROMs (window_rom.h). */
+ * when rom was zeroed). For the other synthetic ROMs (ppu_rom.h). */
 void gbsc_rom_finish(uint8_t *rom, const char *name);
 
 #endif /* GBSC_ROM_H */

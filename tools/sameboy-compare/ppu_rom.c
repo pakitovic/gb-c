@@ -1,5 +1,5 @@
 /*
- * window_rom.c - synthetic window ROMs. See window_rom.h. SM83 opcodes from
+ * ppu_rom.c - synthetic window ROMs. See ppu_rom.h. SM83 opcodes from
  * Pan Docs ("CPU Instruction Set"); memory map and registers from Pan Docs.
  *
  * Every ROM shares one setup: wait for VBlank, turn the LCD off, write
@@ -19,7 +19,7 @@
  *   15 - (LY & 15) NOPs, so each line lands one M-cycle later than the
  *   one before, `reg` = v1, `gap` NOPs, then `reg` = v2 if v2 >= 0.
  */
-#include "window_rom.h"
+#include "ppu_rom.h"
 
 #include "rom.h"
 
@@ -47,7 +47,7 @@ typedef struct window_rom {
     wx_mode wx;
 } window_rom;
 
-static const window_rom roms[GBSC_WINDOW_ROM_COUNT] = {
+static const window_rom roms[GBSC_PPU_ROM_COUNT] = {
     /* LCDC.0 cleared for 6 NOPs on every line, WX 0-167 x SCX 0-7. */
     {"window-sweep-8", 8u, 0, 0, 0, 0, 0xF1u, 16u, WX_FRAME},
     {"window-sweep-9", 9u, 0, 0, 0, 0, 0xF1u, 16u, WX_FRAME},
@@ -316,18 +316,18 @@ static void write_handler(as *a, const window_rom *r)
     db(a, 0xD9u); /* RETI */
 }
 
-const char *gbsc_window_rom_name(unsigned i)
+const char *gbsc_ppu_rom_name(unsigned i)
 {
-    return i < GBSC_WINDOW_ROM_COUNT ? roms[i].name : NULL;
+    return i < GBSC_PPU_ROM_COUNT ? roms[i].name : NULL;
 }
 
-int gbsc_make_window_rom(uint8_t *rom, const char *name)
+int gbsc_make_ppu_rom(uint8_t *rom, const char *name)
 {
     const window_rom *r = NULL;
     unsigned i, handler;
     as a;
 
-    for (i = 0; i < GBSC_WINDOW_ROM_COUNT; i++)
+    for (i = 0; i < GBSC_PPU_ROM_COUNT; i++)
         if (strcmp(roms[i].name, name) == 0)
             r = &roms[i];
     if (r == NULL)

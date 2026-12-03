@@ -12,7 +12,7 @@
  *   sameboy-compare make-rom --synthetic KIND --output FILE
  *
  * KIND is checksum-zero or checksum-nonzero (rom.h), or a window ROM's
- * name (window_rom.h). By default the
+ * name (ppu_rom.h). By default the
  * comparison starts at the $0100 handoff: SameBoy runs the official boot
  * ROM up to it, gb-c starts there without one (phases 2-3). With --from
  * 0000 both run the boot ROM from power-on and every entry is compared, CY
@@ -34,7 +34,7 @@
 #include "gbc_side.h"
 #include "rom.h"
 #include "sameboy_side.h"
-#include "window_rom.h"
+#include "ppu_rom.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -190,7 +190,7 @@ static int load_rom(const options *o, uint8_t **rom, size_t *size)
     if (*rom == NULL)
         return EXIT_USAGE;
     *size = GBSC_ROM_SIZE;
-    if (gbsc_make_window_rom(*rom, o->synthetic) == 0)
+    if (gbsc_make_ppu_rom(*rom, o->synthetic) == 0)
         return 0;
     if (parse_kind(o->synthetic, &kind) != 0) {
         free(*rom);
@@ -431,7 +431,7 @@ static int run_make_rom(const options *o)
 
     if (o->synthetic == NULL || o->output == NULL)
         return EXIT_USAGE;
-    if (gbsc_make_window_rom(rom, o->synthetic) != 0) {
+    if (gbsc_make_ppu_rom(rom, o->synthetic) != 0) {
         if (parse_kind(o->synthetic, &kind) != 0)
             return EXIT_USAGE;
         gbsc_make_rom(rom, kind);

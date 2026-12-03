@@ -1,5 +1,5 @@
 /*
- * window_rom.h - synthetic window ROMs for tools/sameboy-compare's frame
+ * ppu_rom.h - synthetic window ROMs for tools/sameboy-compare's frame
  * comparison (docs/research/phase-4.md, M5, rung 5's second part).
  *
  * 32 KiB, no mapper, generated and deterministic like rom.h's ROMs. Each
@@ -10,18 +10,18 @@
  * SCX % 8. Judged frame by frame against SameBoy, never by a reference
  * image.
  */
-#ifndef GBSC_WINDOW_ROM_H
-#define GBSC_WINDOW_ROM_H
+#ifndef GBSC_PPU_ROM_H
+#define GBSC_PPU_ROM_H
 
 #include <stdint.h>
 
 /* The number of window ROMs, and the name of the i-th (i < the count),
  * which --synthetic takes. */
-#define GBSC_WINDOW_ROM_COUNT 22u
-const char *gbsc_window_rom_name(unsigned i);
+#define GBSC_PPU_ROM_COUNT 22u
+const char *gbsc_ppu_rom_name(unsigned i);
 
 /* Writes the named window ROM into rom (GBSC_ROM_SIZE bytes). Returns 0,
  * or -1 for an unknown name. */
-int gbsc_make_window_rom(uint8_t *rom, const char *name);
+int gbsc_make_ppu_rom(uint8_t *rom, const char *name);
 
-#endif /* GBSC_WINDOW_ROM_H */
+#endif /* GBSC_PPU_ROM_H */

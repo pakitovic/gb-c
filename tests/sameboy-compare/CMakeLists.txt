@@ -71,9 +71,9 @@ set(gb_sc_tests
 
 # Rung 5's second part (docs/research/phase-4.md, M5): the window, judged
 # frame by frame against SameBoy with the synthetic window ROMs
-# (tools/sameboy-compare/window_rom.h), boot ROM from power-on. 1,700
+# (tools/sameboy-compare/ppu_rom.h), boot ROM from power-on. 1,700
 # frames cover the boot ROM (about 334) and the sweep of WX 0-167 against
-# SCX 0-7 (1,344). Same list as window_rom.c.
+# SCX 0-7 (1,344). Same list as ppu_rom.c.
 set(gb_sc_window_roms
   window-sweep-8 window-sweep-9 window-sweep-10 window-sweep-11
   window-lcdc5-1 window-lcdc5-2 window-lcdc5-3 window-lcdc5-4
