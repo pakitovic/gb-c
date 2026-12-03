@@ -6,9 +6,11 @@ lists the hardware mechanisms in scope, how SameBoy and docboy model them and
 where they differ, the pitfalls gb-cycle hit, and the decisions taken with
 the maintainer (D-numbers, decision log at the end).
 
-**Status: refined with the maintainer, 2026-12-02.** D1 and D3 were
-accepted at the review. Q1–Q6 are put to
-the maintainer one at a time; Q1 (D4), Q2 (D2), Q3 (D5), Q4 (D6), Q5 (D7) and Q6 (D8) are decided.
+**Status: reviewed at closing, 2026-12-03.** D1 and D3 were accepted at
+the first review; Q1–Q6 were put to the maintainer one at a time and are
+decided (D2, D4–D8); D9 was decided while building D8's third change. The
+closing review found every mechanism in scope implemented as a mechanism,
+and deferred the `STOP` reset of `DIV` (M4).
 
 Phase 3 connects the phase 2 CPU to a minimal DMG system with no PPU and no
 APU: memory map, cartridge (no mapper and MBC1), `IF`/`IE`, the timer and the
@@ -165,7 +167,14 @@ From Pan Docs ("Timer obscure behaviour", DMG schematic), SameBoy and docboy:
 - **STOP resets `DIV`** (Pan Docs, "Reducing Power Consumption"; deferred
   from phase 2, D7). SameBoy also holds the reset 4 T-cycles longer when IME
   is clear, marked "I don't trust this if" (`enter_stop_mode`,
-  `sm83_cpu.c:357-361`). No gate test covers STOP.
+  `sm83_cpu.c:357-361`). No gate test covers STOP. **Deferred at the
+  closing review** (maintainer's decision, 2026-12-03) to the phase that
+  adds the joypad: in phase 3 nothing wakes the CPU from `STOP`, so no
+  program can read `DIV` after it and no test can fail before the change.
+  The same goes for freezing the counter while stopped (SameBoy's
+  `timers_run` returns early, `timing.c:299`): gb-c's keeps running, so a
+  timer or serial event can still reach `IF` or the frontend's
+  `serial_byte` during `STOP`, but no program sees it.
 
 ### M5. Cartridge: no mapper and MBC1
 
@@ -179,7 +188,9 @@ From Pan Docs ("Timer obscure behaviour", DMG schematic), SameBoy and docboy:
   - `BANK2` (`$4000–$5FFF`): 2 bits, upper ROM bank bits or RAM bank.
   - `MODE` (`$6000–$7FFF`): in mode 1, `BANK2` also applies to `$0000–$3FFF`
     and to RAM.
-  - Bank numbers are masked to the ROM and RAM sizes in the header.
+  - Bank numbers are masked to the ROM and RAM sizes. As built, the ROM
+    wraps on the file size rounded up to a power of two (SameBoy's
+    `rounded_rom_size`), and RAM on the size in the header.
 - **MBC1M multicarts** wire `BANK2` one bit lower and are not detectable from
   the header (GBCTR, "MBC1 multicarts"). Out of scope (Q5).
 - Gate ROMs: Blargg `cpu_instrs` and `mem_timing` are MBC1 (type `$01`,
@@ -239,8 +250,7 @@ From Pan Docs ("Timer obscure behaviour", DMG schematic), SameBoy and docboy:
   `boot_div-dmgABCmgb` (the phase of `DIV` against the first post-boot
   instructions) and `serial/boot_sclk_align-dmgABCmgb` (the phase of the
   serial clock).
-- Open since phase 1: which dump fields phase 3 compares, given that the
-  dump holds PPU and APU registers (Q4).
+- Which dump fields phase 3 compares, open since phase 1, is settled by D6.
 
 ### M9. The public API behind the core
 
@@ -334,8 +344,9 @@ Maintainer's decision (2026-12-02, at the dossier review).
   bit 7 (M6), so `SB` mid-transfer is right and the end lands on the right
   M-cycle for `boot_sclk_align`.
 - The bits shifted in are 1 (nothing connected). At the eighth bit the core
-  calls `serial_byte(user, sent)` (`gb.h`, already in the API) with the byte
-  that was in `SB` when the transfer started; a non-NULL callback's return
+  calls `serial_byte(user, sent)` (`gb.h`, already in the API) with the 8
+  bits actually shifted out (the byte that was in `SB` when the transfer
+  started, unless `SB` was written mid-transfer); a non-NULL callback's return
   value replaces `SB`, which equals the shifted-in bits when it returns
   `$FF`. That is all Blargg's serial detector needs.
 - **Recorded for the link-cable phase:** the byte callback cannot express
@@ -519,8 +530,8 @@ Deferred, not phase 3:
 - Sub-M-cycle IF timing (M1): phase 4, when PPU interrupt sources make it
   observable.
 - `$FEA0–$FEFF`, VRAM and OAM locking: phase 4. OAM DMA: phase 4.
-- STOP with joypad, and SameBoy's extra 4 T-cycles of `DIV` reset with IME
-  clear: the phase that adds the joypad.
+- STOP with joypad, the `DIV` reset on `STOP` and SameBoy's extra 4
+  T-cycles of it with IME clear: the phase that adds the joypad.
 - Battery-backed RAM persistence: phase 6 or 7. MBC1M: phase 6.
 - Decaying external data bus (M2): when a test reads it.
 
@@ -556,3 +567,4 @@ RTC, camera and IR included.
 | 2026-12-02 | D8's second change (timer) also made `halt_ime1_timing`, `intr_timing` and `pop_timing` pass, since they time the CPU against timer interrupts; with the other seven already passing since the first change, the fourth change has no test left and reduces to the dossier review. |
 | 2026-12-03 | D8's third change (post-boot state): `F` follows the boot ROM's final `ADD A,($014D)`, so a checksum with a zero low nibble hands over H clear (`$90` for `$20`, confirmed against SameBoy), unlike Pan Docs' "`$B0` for any non-zero checksum". The serial divide-by-two stage's post-boot value is unobservable (an `SC` write drives it low before any transfer) and stays low. |
 | 2026-12-03 | D9 (maintainer's decision): the `cpu_instrs` comparison of gate criterion 3 stops at the first `LY` read; the full comparison moves to phase 4's gate. |
+| 2026-12-03 | Closing review (gate criterion 4): M1–M9 implemented as mechanisms, D1–D9 met, `tests/roms/pending.cmake` empty, line budgets kept. The `STOP` reset of `DIV` is deferred to the joypad phase (maintainer's decision), since nothing wakes the CPU from `STOP` in phase 3. Stale text in the status line, M5, M8 and D3 (the callback gets the bits shifted out) corrected. |
