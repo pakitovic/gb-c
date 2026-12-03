@@ -138,6 +138,28 @@ typedef struct gb_ppu {
     uint8_t wy_triggered; /* WY matched LY in this frame */
     uint8_t window_line;  /* the window's internal line counter */
 
+    /* Mode 3 (M5): the background fetcher and the BG FIFO, as SameBoy's
+     * (advance_fetcher_state_machine, render_pixel_if_possible). drawing
+     * is 1 while pixels leave the FIFO, one per dot, and 2 for the dot
+     * after the last one. x_pos is SameBoy's position_in_line: it counts
+     * from -16 (as uint8_t) through the pixels thrown away, then 0-159
+     * for the pixels drawn; lcd_x is the screen column written next. The
+     * FIFO is two 8-bit shift registers, the low and high bit planes,
+     * leftmost pixel in bit 7, with fifo_count pixels left. The fetcher
+     * runs fetch_step 0-6, two dots per VRAM read (address, then data),
+     * with fetch_addr the address latched for the read. */
+    uint8_t drawing;
+    uint8_t x_pos;
+    uint8_t lcd_x;
+    uint8_t fifo_lo, fifo_hi, fifo_count;
+    uint8_t fetch_step;
+    uint8_t fetch_tile, fetch_lo, fetch_hi;
+    uint16_t fetch_addr;
+    /* Stand-ins until the window and object fetches land (rung 5, second
+     * and third changes): the window is drawn from screen x = WX - 7, WX
+     * as mode 3 starts, without touching the fetcher. */
+    uint8_t window_on, window_wx;
+
     /* Frame boundaries for gb_run_frame(): set at VBlank, or with the LCD
      * off once a frame's clocks have passed since the last one. */
     uint8_t frame_ended;
