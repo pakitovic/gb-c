@@ -4,9 +4,10 @@
 #   gb_rom_test(<name>
 #     PHASE <n>
 #     ROM <path> [SOURCE <source> | LOCAL] [SHA256 <hex>]
+#     [BOOT_ROM <source>]
 #     [MODEL dmg-b]
 #     DETECTOR serial|mooneye-registers|memory-byte|framebuffer
-#     STOP serial|ld-b-b|memory-result|frame
+#     STOP serial|ld-b-b|ed|memory-result|frame
 #     BUDGET_FRAMES <n>
 #     [MEMORY ADDRESS <addr> PASS <value> [RUNNING <value>]
 #             [FAIL <value>...] [SIGNATURE <addr> <byte>...]]
@@ -47,6 +48,11 @@
 # (AGENTS.md, rule 10). A missing ROM or reference makes the test report
 # skipped, never fail.
 #
+# BOOT_ROM names a single-file gb_rom_source() (FILE, tests/roms/bootroms.cmake)
+# whose file gb-romtest loads as the boot ROM. A test that reads what the
+# boot ROM leaves behind, such as the logo in VRAM, needs it
+# (docs/research/phase-4.md, D9). A missing boot ROM reports skipped.
+#
 # Every test declares its detector, stop condition and budget; nothing is
 # guessed (D1, D2). PALETTE lists the colours of the reference's shades 0
 # to 3 (D1). EXPECT and EMPTY_CORE are for gb-romtest's own self-tests: a
@@ -82,7 +88,7 @@ endfunction()
 
 function(gb_rom_test name)
   cmake_parse_arguments(PARSE_ARGV 1 arg "LOCAL;EMPTY_CORE"
-    "PHASE;ROM;SOURCE;SHA256;MODEL;DETECTOR;STOP;BUDGET_FRAMES;REFERENCE;EXPECT"
+    "PHASE;ROM;SOURCE;SHA256;BOOT_ROM;MODEL;DETECTOR;STOP;BUDGET_FRAMES;REFERENCE;EXPECT"
     "MEMORY;PALETTE;LABELS")
   if(arg_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR
@@ -139,6 +145,16 @@ function(gb_rom_test name)
     --budget-frames ${arg_BUDGET_FRAMES})
   if(arg_SHA256)
     list(APPEND args --rom-sha256 ${arg_SHA256})
+  endif()
+  if(DEFINED arg_BOOT_ROM)
+    gb_rom_source_status(${arg_BOOT_ROM} boot_dir boot_status)
+    get_property(boot_file GLOBAL PROPERTY GB_ROM_SOURCE_FILE_${arg_BOOT_ROM})
+    if(NOT boot_status OR NOT boot_file)
+      message(FATAL_ERROR "gb_rom_test(${name}): BOOT_ROM must name a "
+                          "single-file gb_rom_source(... FILE ...), got "
+                          "'${arg_BOOT_ROM}'")
+    endif()
+    list(APPEND args --boot-rom "${boot_dir}/${boot_file}")
   endif()
 
   if(DEFINED arg_MEMORY)

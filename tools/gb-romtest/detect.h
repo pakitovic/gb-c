@@ -44,6 +44,29 @@ int rt_is_illegal_opcode(uint8_t opcode);
  * (Mooneye test suite README, "Pass/fail reporting"). */
 #define RT_OPCODE_LD_B_B 0x40u
 
+/* --- $ED (Mooneye's 2016 "done" signal) -----------------------------------
+ * wilbertpol's fork of the Mooneye suite predates LD B,B: its tests end by
+ * fetching the illegal opcode $ED (c-sp game-boy-test-roms v7.0,
+ * mooneye-test-suite-wilbertpol/game-boy-test-roms-howto.md, "Exit
+ * Condition"; mooneye-gb commit 8a7f68b3, tests/common/common.s:51). With
+ * that stop signal, $ED ends the test instead of hanging the run. */
+#define RT_OPCODE_ED 0xEDu
+
+/* --- What a fetched opcode means for the run --------------------------------
+ * stop_opcode is the opcode that ends the test (RT_OPCODE_LD_B_B or
+ * RT_OPCODE_ED), or RT_NO_STOP_OPCODE when the test stops another way. The
+ * stop opcode is checked first, so $ED can be a stop signal; any other
+ * illegal opcode hangs the run. */
+#define RT_NO_STOP_OPCODE (-1)
+
+typedef enum rt_event {
+    RT_EVENT_NONE,
+    RT_EVENT_STOP,
+    RT_EVENT_HANG
+} rt_event;
+
+rt_event rt_opcode_event(uint8_t opcode, int stop_opcode);
+
 /* --- serial ---------------------------------------------------------------
  * Blargg's serial tests print their text output over the serial port too.
  * Their shell ends it with "Passed" (tests_passed in common/testing.s) or
@@ -141,5 +164,32 @@ typedef struct rt_framebuffer_diff {
 rt_verdict rt_framebuffer_verdict(const gb_pixel *actual,
                                   const uint8_t *expected,
                                   rt_framebuffer_diff *diff);
+
+/* --- Last complete frame (docs/research/phase-4.md, D3) --------------------
+ * The core writes pixels into the buffer it was lent as the PPU produces
+ * them, so the buffer holds a complete frame only at the vblank callback
+ * (include/gb/gb.h). A test usually stops mid-frame (Mooneye's LD B,B comes
+ * after its wait_vblank), when the LCD still shows the last frame, so that
+ * is the frame judged. gb-romtest lends one buffer and keeps the other: at
+ * each VBlank the frame just drawn is kept and the other buffer, cleared to
+ * RT_UNWRITTEN_PIXEL, is lent for the next one. Before the first VBlank the
+ * frame kept holds only unwritten pixels, so it can never pass. */
+typedef struct rt_frames {
+    gb_pixel buffers[2][GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
+    unsigned drawing; /* index of the buffer lent to the core */
+} rt_frames;
+
+/* Both buffers unwritten; the first one is lent. */
+void rt_frames_init(rt_frames *f);
+
+/* The buffer the core is drawing into. */
+gb_pixel *rt_frames_drawing(rt_frames *f);
+
+/* Called at VBlank: keeps the frame just drawn and returns the buffer to
+ * lend for the next frame, cleared to RT_UNWRITTEN_PIXEL. */
+gb_pixel *rt_frames_vblank(rt_frames *f);
+
+/* The last complete frame: the one judged. */
+const gb_pixel *rt_frames_complete(const rt_frames *f);
 
 #endif /* GB_ROMTEST_DETECT_H */

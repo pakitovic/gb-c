@@ -5,7 +5,7 @@
  *   gb-romtest --rom FILE [--rom-sha256 HEX] [--boot-rom FILE]
  *              [--model dmg-b] --budget-frames N
  *              --detector serial|mooneye-registers|memory-byte|framebuffer
- *              --stop serial|ld-b-b|memory-result|frame
+ *              --stop serial|ld-b-b|ed|memory-result|frame
  *              [--memory-address ADDR --memory-pass V [--memory-running V]
  *               [--memory-fail V,V...] [--memory-signature ADDR=V,V...]]
  *              [--reference PNG --palette RRGGBB,RRGGBB,RRGGBB,RRGGBB]
@@ -15,15 +15,20 @@
  * applies and is counted in emulated frames, never in wall-clock time:
  *   serial         the serial output has received "Passed" or "Failed"
  *   ld-b-b         the CPU fetched LD B,B ($40)
+ *   ed             the CPU fetched $ED, the exit of wilbertpol's Mooneye
+ *                  fork (detect.h)
  *   memory-result  the memory-byte signature is present and the result
  *                  byte announces completion; checked after every frame
  *   frame          the budget itself is the stop point: demos and
  *                  commercial ROMs are judged at a fixed, documented frame
- * Fetching an illegal opcode always stops the run with the verdict hang.
+ * Fetching any other illegal opcode stops the run with the verdict hang.
  *
  * The detector judges once, at the stop point. A run that ends its budget
  * without its stop condition is a timeout, whatever the detector would
- * say (D2: the framebuffer is never polled until it matches).
+ * say (D2: the framebuffer is never polled until it matches). The
+ * framebuffer detector judges the last complete frame, the one drawn up to
+ * the last VBlank, not the frame in progress at the stop point
+ * (docs/research/phase-4.md, D3).
  *
  * Exit status, read by CTest:
  *   0   pass (with --expect: the verdict is the expected one)
@@ -58,7 +63,9 @@
 #define MAX_FILE_SIZE (8ul * 1024ul * 1024ul)
 
 enum detector { DET_NONE, DET_SERIAL, DET_MOONEYE, DET_MEMORY, DET_FRAMEBUFFER };
-enum stop { STOP_NONE, STOP_SERIAL, STOP_LD_B_B, STOP_MEMORY, STOP_FRAME };
+enum stop {
+    STOP_NONE, STOP_SERIAL, STOP_LD_B_B, STOP_ED, STOP_MEMORY, STOP_FRAME
+};
 
 typedef struct options {
     const char *rom;
@@ -79,6 +86,7 @@ typedef struct options {
 typedef struct run {
     gb_core_t *gb;
     enum stop stop;
+    int stop_opcode; /* RT_NO_STOP_OPCODE unless the stop is an opcode */
     int stopped;
     int hang;
     uint16_t hang_pc;
@@ -86,7 +94,7 @@ typedef struct run {
     rt_serial serial;
 } run;
 
-static gb_pixel framebuffer[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
+static rt_frames frames;
 static uint8_t reference[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
 static run state;
 
@@ -222,6 +230,8 @@ static int parse_args(int argc, char **argv, options *o)
                 o->stop = STOP_SERIAL;
             else if (strcmp(val, "ld-b-b") == 0)
                 o->stop = STOP_LD_B_B;
+            else if (strcmp(val, "ed") == 0)
+                o->stop = STOP_ED;
             else if (strcmp(val, "memory-result") == 0)
                 o->stop = STOP_MEMORY;
             else if (strcmp(val, "frame") == 0)
@@ -361,14 +371,27 @@ static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
 
     if (r->stopped)
         return;
-    if (rt_is_illegal_opcode(opcode)) {
+    switch (rt_opcode_event(opcode, r->stop_opcode)) {
+    case RT_EVENT_HANG:
         r->hang = 1;
         r->hang_pc = pc;
         r->hang_opcode = opcode;
         stop_now(r);
-    } else if (opcode == RT_OPCODE_LD_B_B && r->stop == STOP_LD_B_B) {
+        break;
+    case RT_EVENT_STOP:
         stop_now(r);
+        break;
+    default:
+        break;
     }
+}
+
+/* The frame just drawn is complete: keep it, lend the other buffer (D3). */
+static void on_vblank(void *user)
+{
+    run *r = user;
+
+    gb_set_framebuffer(r->gb, rt_frames_vblank(&frames));
 }
 
 static uint8_t on_serial_byte(void *user, uint8_t sent)
@@ -478,7 +501,6 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
 {
     gb_callbacks callbacks;
     uint64_t budget, elapsed = 0;
-    size_t i;
 
     if (gb_init(core_memory, gb_core_size(), GB_MODEL_DMG_B, &state.gb)
         != GB_OK)
@@ -489,14 +511,17 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
         return run_error("the core rejected the boot ROM", o->boot_rom);
 
     /* A pixel the core never writes can never match a shade. */
-    for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
-        framebuffer[i] = RT_UNWRITTEN_PIXEL;
-    gb_set_framebuffer(state.gb, framebuffer);
+    rt_frames_init(&frames);
+    gb_set_framebuffer(state.gb, rt_frames_drawing(&frames));
 
     state.stop = o->stop;
+    state.stop_opcode = o->stop == STOP_LD_B_B ? (int)RT_OPCODE_LD_B_B
+                      : o->stop == STOP_ED     ? (int)RT_OPCODE_ED
+                                               : RT_NO_STOP_OPCODE;
     rt_serial_init(&state.serial);
     memset(&callbacks, 0, sizeof callbacks);
     callbacks.user = &state;
+    callbacks.vblank = on_vblank;
     callbacks.instruction = on_instruction;
     callbacks.serial_byte = on_serial_byte;
     gb_set_callbacks(state.gb, &callbacks);
@@ -538,7 +563,8 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
         return rt_memory_verdict(&o->memory, peek, state.gb);
     default: {
         rt_framebuffer_diff diff;
-        rt_verdict v = rt_framebuffer_verdict(framebuffer, reference, &diff);
+        rt_verdict v = rt_framebuffer_verdict(rt_frames_complete(&frames),
+                                              reference, &diff);
         if (v != RT_PASS)
             printf("framebuffer: %lu pixels differ, first at (%u,%u): %u, "
                    "expected shade %u\n",

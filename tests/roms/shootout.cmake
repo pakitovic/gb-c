@@ -1,0 +1,28 @@
+# GBEmulatorShootout's daid tests in the phase 4 gate
+# (docs/research/phase-4.md, D5).
+#
+# daid ppu_scanline_bgp, rung 5: BGP written in the middle of lines. For one
+# pixel the PPU sees the old palette, the new one, or the OR of both (M8),
+# so the picture shows where in mode 3 each write lands. The shootout
+# accepts three DMG pictures, "hardware and instance dependent"
+# (testroms/daid.py). The reference is the one SameBoy produces at the
+# pinned commit, ppu_scanline_bgp_1.dmg.png: SameBoy ea667ad7
+# (GB_MODEL_DMG_B, official boot ROM) matches it pixel for pixel, and
+# differs from _0 and _2 in 464 pixels each. _0 and _2 are hardware
+# variants and are never accepted as a pass.
+#
+# No end signal: judged at the shootout's runtime, 0.5 s, 30 frames, on
+# the last complete frame (phase-4.md, D3).
+#
+# PHASE 4: pending (pending.cmake) until variable-length mode 3 lands.
+
+# Reference palette of this suite (phase-4.md, D2): the shootout compares
+# greyscale images with these four shades.
+set(gb_shootout_palette FFFFFF AAAAAA 555555 000000)
+
+gb_rom_test(daid-ppu-scanline-bgp PHASE 4
+  SOURCE gbemu-shootout
+  ROM daid/ppu_scanline_bgp.gb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 30
+  REFERENCE daid/ppu_scanline_bgp_1.dmg.png PALETTE ${gb_shootout_palette}
+  LABELS gate rung5)

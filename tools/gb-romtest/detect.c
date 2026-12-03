@@ -232,3 +232,46 @@ rt_verdict rt_framebuffer_verdict(const gb_pixel *actual,
         diff->mismatches = mismatches;
     return mismatches == 0 ? RT_PASS : RT_FAIL;
 }
+
+/* --- Last complete frame -------------------------------------------------------- */
+
+static void clear_frame(gb_pixel *frame)
+{
+    size_t i;
+
+    for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
+        frame[i] = RT_UNWRITTEN_PIXEL;
+}
+
+void rt_frames_init(rt_frames *f)
+{
+    clear_frame(f->buffers[0]);
+    clear_frame(f->buffers[1]);
+    f->drawing = 0;
+}
+
+gb_pixel *rt_frames_drawing(rt_frames *f)
+{
+    return f->buffers[f->drawing];
+}
+
+gb_pixel *rt_frames_vblank(rt_frames *f)
+{
+    f->drawing ^= 1u;
+    clear_frame(f->buffers[f->drawing]);
+    return f->buffers[f->drawing];
+}
+
+const gb_pixel *rt_frames_complete(const rt_frames *f)
+{
+    return f->buffers[f->drawing ^ 1u];
+}
+
+/* --- Opcode events ------------------------------------------------------------ */
+
+rt_event rt_opcode_event(uint8_t opcode, int stop_opcode)
+{
+    if (stop_opcode >= 0 && opcode == (unsigned)stop_opcode)
+        return RT_EVENT_STOP;
+    return rt_is_illegal_opcode(opcode) ? RT_EVENT_HANG : RT_EVENT_NONE;
+}

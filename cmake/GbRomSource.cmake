@@ -3,6 +3,7 @@
 #
 #   gb_rom_source(<name> URL <url>... SHA256 <hex>
 #                 PATHS <path>... | FILE <file name>)
+#   gb_rom_source(<name> URL <base url>... FILES <path> <hex>...)
 #
 # With PATHS the source is an archive. It is downloaded into
 # GB_ASSET_CACHE_DIR/archives, where it stays (the CI caches that
@@ -21,8 +22,18 @@
 # GB_ASSET_CACHE_DIR/files/<name>/<file name> and hashed again on every
 # configure (boot ROMs).
 #
+# With FILES the source is a set of single files under one base URL, each
+# pinned by its own SHA-256 (<path> <hex> pairs): a repository fetched file
+# by file at a pinned commit, with no GitHub-generated tarball, whose bytes
+# GitHub does not promise to keep (GBEmulatorShootout;
+# docs/research/phase-4.md, D5). Each file is fetched from <base url>/<path>
+# into GB_ASSET_CACHE_DIR/files/<name>/<path> and hashed again on every
+# configure. The source is verified only when every file is; one
+# unreachable file makes it missing.
+#
 # Several URLs are mirrors of the same bytes, tried in order; only an
-# unreachable URL falls through to the next one (gb_fetch).
+# unreachable URL falls through to the next one (gb_fetch). With FILES they
+# are mirrors of the base URL.
 #
 # Outcome, read back with gb_rom_source_status():
 #
@@ -40,19 +51,39 @@
 include("${CMAKE_CURRENT_LIST_DIR}/GbFetch.cmake")
 
 function(gb_rom_source name)
-  cmake_parse_arguments(PARSE_ARGV 1 arg "" "SHA256;FILE" "URL;PATHS")
+  cmake_parse_arguments(PARSE_ARGV 1 arg "" "SHA256;FILE" "URL;PATHS;FILES")
   if(arg_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR
       "gb_rom_source(${name}): unknown arguments ${arg_UNPARSED_ARGUMENTS}")
   endif()
-  if(NOT arg_URL OR NOT arg_SHA256)
+  set(kinds 0)
+  foreach(kind FILE PATHS FILES)
+    if(arg_${kind})
+      math(EXPR kinds "${kinds} + 1")
+    endif()
+  endforeach()
+  if(kinds GREATER 1)
+    message(FATAL_ERROR "gb_rom_source(${name}): FILE, PATHS and FILES "
+                        "exclude each other")
+  endif()
+  if(arg_FILES)
+    if(arg_SHA256)
+      message(FATAL_ERROR "gb_rom_source(${name}): FILES gives one SHA-256 "
+                          "per file; SHA256 does not apply")
+    endif()
+    list(LENGTH arg_FILES n)
+    math(EXPR odd "${n} % 2")
+    if(odd)
+      message(FATAL_ERROR "gb_rom_source(${name}): FILES takes pairs of a "
+                          "path and its SHA-256")
+    endif()
+    if(NOT arg_URL)
+      message(FATAL_ERROR "gb_rom_source(${name}): URL is required")
+    endif()
+  elseif(NOT arg_URL OR NOT arg_SHA256)
     message(FATAL_ERROR "gb_rom_source(${name}): URL and SHA256 are required")
   endif()
-  if(arg_FILE AND arg_PATHS)
-    message(FATAL_ERROR "gb_rom_source(${name}): FILE and PATHS exclude "
-                        "each other")
-  endif()
-  if(NOT arg_FILE AND NOT arg_PATHS)
+  if(kinds EQUAL 0)
     message(FATAL_ERROR "gb_rom_source(${name}): PATHS is required for an "
                         "archive: list what the tests use")
   endif()
@@ -68,7 +99,30 @@ function(gb_rom_source name)
   string(TOLOWER "${arg_SHA256}" sha256)
   set(status MISSING)
 
-  if(arg_FILE)
+  if(arg_FILES)
+    set(dir "${GB_ASSET_CACHE_DIR}/files/${name}")
+    set(status VERIFIED)
+    set(pairs ${arg_FILES})
+    while(pairs)
+      list(POP_FRONT pairs path file_sha256)
+      set(dest "${dir}/${path}")
+      set(urls "")
+      foreach(base IN LISTS arg_URL)
+        list(APPEND urls "${base}/${path}")
+      endforeach()
+      if(download OR EXISTS "${dest}")
+        get_filename_component(parent "${dest}" DIRECTORY)
+        file(MAKE_DIRECTORY "${parent}")
+        gb_fetch("${urls}" "${dest}" "${file_sha256}" result)
+        _gb_rom_source_check_hash(${name} ${result})
+        if(NOT result STREQUAL "OK")
+          set(status MISSING)
+        endif()
+      else()
+        set(status MISSING)
+      endif()
+    endwhile()
+  elseif(arg_FILE)
     set(dir "${GB_ASSET_CACHE_DIR}/files/${name}")
     set(dest "${dir}/${arg_FILE}")
     if(download OR EXISTS "${dest}")
@@ -112,6 +166,7 @@ function(gb_rom_source name)
                    "skipped")
   endif()
   set_property(GLOBAL PROPERTY GB_ROM_SOURCE_DIR_${name} "${dir}")
+  set_property(GLOBAL PROPERTY GB_ROM_SOURCE_FILE_${name} "${arg_FILE}")
   set_property(GLOBAL PROPERTY GB_ROM_SOURCE_STATUS_${name} "${status}")
 endfunction()
 

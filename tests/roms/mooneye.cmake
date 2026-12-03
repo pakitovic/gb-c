@@ -1,26 +1,33 @@
-# Mooneye Test Suite in the phase 3 gate (docs/ROADMAP.md): acceptance/timer
-# and the CPU acceptance tests that do not depend on the PPU, for DMG-ABC.
+# Mooneye Test Suite in the phase 3 and phase 4 gates (docs/ROADMAP.md).
+#
+# Phase 3: acceptance/timer and the CPU acceptance tests that do not depend
+# on the PPU, for DMG-ABC. With no PPU, LY never reaches 144: quit.s then
+# skips the screen (is_ppu_broken), so these tests run on the phase 3 core.
+#
+# Phase 4 (docs/research/phase-4.md, D7 and the ladder in docs/ROADMAP.md):
+# the PPU tests, OAM DMA, and the tests phase 3 left out because they wait
+# on LY or a VBlank/STAT interrupt or time CPU accesses with OAM DMA. Each
+# carries the label of its rung (rung1 ... rung6).
 #
 # Every test ends with LD B,B and leaves B C D E H L = 3 5 8 13 21 34 on a
-# pass (common/lib/quit.s). With no PPU, LY never reaches 144: quit.s then
-# skips the screen (is_ppu_broken), so these tests run on the phase 3 core.
+# pass (common/lib/quit.s), except manual-only/sprite_priority, which is
+# judged by its screen.
 #
 # Budget: gb-cycle's timeout_frames for mooneye-acceptance (data, not logic).
 #
-# PHASE 3: pending (pending.cmake) until each mechanism lands.
+# PHASE 3: closed. PHASE 4: pending (pending.cmake) until each mechanism
+# lands.
 #
 # Left out, read from the test sources at mooneye-test-suite master:
-#   - they need OAM DMA, which is phase 4 (maintainer's decision): the
-#     timing tests that measure accesses with it (add_sp_e, call, call_cc,
-#     jp, jp_cc, ld_hl_sp_e, push, ret, ret_cc, reti, rst _timing),
-#     oam_dma/*, oam_dma_restart, oam_dma_start, oam_dma_timing. All but
-#     oam_dma/* also busy-wait on LY (wait_vblank), so they need the PPU;
-#   - they wait on LY or a VBLANK/STAT interrupt from the PPU: di_timing-GS,
-#     halt_ime0_ei, halt_ime0_nointr_timing, halt_ime1_timing2-GS,
-#     interrupts/ie_push, ppu/*, bits/mem_oam;
-#   - they read PPU or APU registers: bits/unused_hwio-GS,
-#     boot_hwio-dmgABCmgb;
-#   - other models: *-dmg0, *-mgb, *-S, *-sgb, *-sgb2.
+#   - oam_dma/sources-GS needs an MBC5 cartridge: phase 6 (phase-4.md, D4);
+#   - bits/unused_hwio-GS and boot_hwio-dmgABCmgb read APU registers:
+#     phase 5 (phase-4.md, D7);
+#   - other models: *-dmg0, *-mgb, *-S, *-sgb, *-sgb2, *-C.
+
+# Reference palette of this suite (phase-4.md, D2): c-sp's
+# sprite_priority-dmg.png, shades 0 to 3 (c-sp v7.0,
+# mooneye-test-suite/game-boy-test-roms-howto.md).
+set(gb_mooneye_palette FFFFFF AAAAAA 555555 000000)
 
 set(gb_mooneye DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 180)
 
@@ -186,3 +193,55 @@ while(gb_mooneye_mbc1)
     DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES ${frames}
     LABELS gate)
 endwhile()
+
+# --- Phase 4 -----------------------------------------------------------------
+
+# gb_mooneye_phase4(<rung> <rom>...): one mooneye-registers test per ROM,
+# named after its path.
+function(gb_mooneye_phase4 rung)
+  foreach(rom IN LISTS ARGN)
+    string(TOLOWER "${rom}" name)
+    string(REGEX REPLACE "[/_]" "-" name "${name}")
+    gb_rom_test(mooneye-acceptance-${name} PHASE 4
+      SOURCE game-boy-test-roms
+      ROM mooneye-test-suite/acceptance/${rom}.gb
+      ${gb_mooneye} LABELS gate ${rung})
+  endforeach()
+endfunction()
+
+# Rung 1, functional raster: judged by its screen.
+gb_rom_test(mooneye-manual-only-sprite-priority PHASE 4
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/manual-only/sprite_priority.gb
+  DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 180
+  REFERENCE mooneye-test-suite/manual-only/sprite_priority-dmg.png
+  PALETTE ${gb_mooneye_palette}
+  LABELS gate rung1)
+
+# Rung 2, OAM access.
+gb_mooneye_phase4(rung2 bits/mem_oam)
+
+# Rung 3, STAT, LY and LYC with a fixed-length mode 3; and (D7) the tests
+# that wait on LY or a VBlank/STAT interrupt.
+gb_mooneye_phase4(rung3
+  ppu/intr_1_2_timing-GS ppu/intr_2_0_timing ppu/intr_2_mode3_timing
+  ppu/intr_2_oam_ok_timing ppu/vblank_stat_intr-GS ppu/stat_irq_blocking
+  ppu/stat_lyc_onoff
+  di_timing-GS halt_ime0_ei halt_ime0_nointr_timing halt_ime1_timing2-GS
+  interrupts/ie_push)
+
+# Rung 4, LCD off/on and restart.
+gb_mooneye_phase4(rung4 ppu/lcdon_timing-GS ppu/lcdon_write_timing-GS)
+
+# Rung 5, variable-length mode 3.
+gb_mooneye_phase4(rung5
+  ppu/hblank_ly_scx_timing-GS ppu/intr_2_mode0_timing
+  ppu/intr_2_mode0_timing_sprites)
+
+# Rung 6, OAM DMA and the CPU accesses timed with it (D7).
+gb_mooneye_phase4(rung6
+  oam_dma/basic oam_dma/reg_read oam_dma_start oam_dma_timing
+  oam_dma_restart
+  add_sp_e_timing call_timing call_timing2 call_cc_timing call_cc_timing2
+  jp_timing jp_cc_timing ld_hl_sp_e_timing push_timing ret_timing
+  ret_cc_timing reti_timing rst_timing)
