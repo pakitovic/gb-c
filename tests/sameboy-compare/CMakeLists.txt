@@ -84,7 +84,7 @@ set(gb_sc_window_roms
   window-wx-conflict-1 window-wx-conflict-2
   window-wx0-1 window-wx0-2 window-wx0-3
   objects-lcdc0-1 objects-lcdc0-2 objects-lcdc0-3 objects-scy objects-tall
-  objects-window-1 objects-window-2)
+  objects-window-1 objects-window-2 objects-window-lcdc5 objects-window-wx)
 set(gb_sc_window_tests "")
 foreach(rom IN LISTS gb_sc_window_roms)
   list(APPEND gb_sc_window_tests sameboy_frames_${rom})

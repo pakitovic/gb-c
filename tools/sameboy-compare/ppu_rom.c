@@ -128,6 +128,12 @@ static const object_rom object_roms[OBJECT_ROM_COUNT] = {
     /* With the window: at a fixed WX, and at WX = frame. */
     {"objects-window-1", 0x40u, 0xF2u, 0xF3u, 3u, 0xF3u, 0u, 47u, 0},
     {"objects-window-2", 0x40u, 0xF2u, 0xF3u, 3u, 0xF3u, 0u, 0u, 1},
+    /* The window turned on, or WX moved onto the pixel about to leave,
+     * while an object is being fetched: the window is only checked when a
+     * dot starts outside a fetch (display.c:1952), so it starts after the
+     * object. */
+    {"objects-window-lcdc5", 0x40u, 0xF3u, 0xD3u, 1u, 0xD3u, 0u, 0u, 1},
+    {"objects-window-wx", 0x4Bu, 47u, 200u, 0u, 0xF3u, 0u, 200u, 0},
 };
 
 /* --- A minimal assembler -------------------------------------------------- */

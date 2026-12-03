@@ -20,7 +20,7 @@
 
 /* The number of window and object ROMs, and the name of the i-th (i <
  * the count), which --synthetic takes. */
-#define GBSC_PPU_ROM_COUNT 29u
+#define GBSC_PPU_ROM_COUNT 31u
 const char *gbsc_ppu_rom_name(unsigned i);
 
 /* Writes the named window or object ROM into rom (GBSC_ROM_SIZE bytes).
