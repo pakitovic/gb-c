@@ -8,7 +8,7 @@ where they differ, the pitfalls gb-cycle hit, the ROM test lists that
 with the maintainer (D-numbers, decision log at the end).
 
 **Status: draft, 2026-12-03.** D1–D4 are proposed for acceptance at the
-review; Q1–Q7 are put to the maintainer one at a time (Q1–Q5 decided: D5–D9).
+review; Q1–Q7 are put to the maintainer one at a time (Q1–Q6 decided: D5–D10).
 
 Phase 4 adds the DMG PPU, OAM DMA and the boot ROM run by gb-c itself. From
 this phase on the PPU registers stop reading `$FF` (`docs/research/phase-3.md`,
@@ -566,6 +566,54 @@ Maintainer's decision (Q5, 2026-12-03), extending phase 3's D6.
   inside the core); registers without position (`LY` and `STAT` would match
   at `$0100` and could drift right after).
 
+### D10. Phase 4 held-out list
+
+Maintainer's decision (Q6, 2026-12-03). Registered `PHASE 4`, label
+`held-out`, without `gate`, disabled until closing (`-DGB_RUN_HELD_OUT=ON`),
+as in phase 3. None is debugged before the closing run.
+
+- **Mealybug Tearoom, `ppu/*` with a DMG reference, 24 ROMs** (the same
+  list GBEmulatorShootout runs): `m2_win_en_toggle`, `m3_bgp_change`,
+  `m3_bgp_change_sprites`, `m3_lcdc_bg_en_change`, `m3_lcdc_bg_map_change`,
+  `m3_lcdc_obj_en_change`, `m3_lcdc_obj_en_change_variant`,
+  `m3_lcdc_obj_size_change`, `m3_lcdc_obj_size_change_scx`,
+  `m3_lcdc_tile_sel_change`, `m3_lcdc_tile_sel_win_change`,
+  `m3_lcdc_win_en_change_multiple`, `m3_lcdc_win_en_change_multiple_wx`,
+  `m3_lcdc_win_map_change`, `m3_obp0_change`, `m3_scx_high_5_bits`,
+  `m3_scx_low_3_bits`, `m3_scy_change`, `m3_window_timing`,
+  `m3_window_timing_wx_0`, `m3_wx_4_change`, `m3_wx_4_change_sprites`,
+  `m3_wx_5_change`, `m3_wx_6_change`. Reference `*_dmg_b.png` where it
+  exists (`m3_lcdc_bg_en_change`, `m3_lcdc_win_en_change_multiple_wx`, since
+  gb-c is a DMG-B), `*_dmg_blob.png` otherwise; `ld-b-b`, 30 frames.
+- **AGE `m3-*`, 3 ROMs:** `m3-bg-bgp`, `m3-bg-lcdc`, `m3-bg-scx`, with their
+  `*-dmgC.png` references; `ld-b-b`.
+- **The candidates phase 1 left open, 13 ROMs** (`docs/research/phase-1.md`,
+  open questions): AGE for DMG, judged by registers (`ei-halt-dmgC-cgbBCE`,
+  `halt-m0-interrupt-dmgC-cgbBCE`, `halt-prefetch-dmgC-cgbBCE`,
+  `ly-dmgC-cgbBC`, `oam-read-dmgC-cgbBC`, `oam-write-dmgC`,
+  `stat-int-dmgC-cgbBCE`, `stat-mode-dmgC-cgbBC`,
+  `stat-mode-sprites-dmgC-cgbBCE`, `stat-mode-window-dmgC`,
+  `vram-read-dmgC`); SameSuite `interrupt/ei_delay_halt`; wilbertpol
+  `acceptance/timer/timer_if`. `age-test-roms`, `same-suite` and
+  `mooneye-test-suite-wilbertpol` join the c-sp archive's `PATHS`.
+- **Reference revisions.** AGE's references and test names are DMG-C;
+  Mealybug's "DMG-blob" ones come from its author's emulator. A failure
+  there is first checked against SameBoy (`GB_MODEL_DMG_B`) before it is
+  read as a gb-c fault, and the analysis is recorded.
+- **Demos against SameBoy, frame by frame.** `tools/sameboy-compare` gains
+  a framebuffer mode (both sides' frames compared at each VBlank, first
+  differing frame reported) as the **last task of the phase**, run only at
+  closing on the maintainer's local demos (Demotronic, Prehistorik Man,
+  GBVideoPlayer, Pinball Fantasies…), each verified by SHA-256 and
+  `skipped` when absent (`AGENTS.md`, rule 10).
+- Analysis order at closing, as the roadmap says: FIFO core, palettes,
+  `LCDC` toggles, window.
+- **Rejected:** the roadmap list alone (the AGE edges are where gb-cycle
+  had to patch, and they would go unmeasured); the candidates as gate
+  tests (they would be debugged, and the held-out would lose its
+  independent measures); demos deferred to phase 7 (`AGENTS.md` makes them
+  first-class tests, and the PPU is this phase's).
+
 ## ROM test lists (phase 1, D3: written by this phase)
 
 Every list goes in `tests/roms/` as `PHASE 4`, label `gate` or `held-out`,
@@ -586,9 +634,8 @@ open questions marked.
 | 7 | Ashiepaws `strikethrough` | c-sp | framebuffer, `strikethrough-dmg.png` | `frame`, 30 |
 | 8 | Ashiepaws `bully` (D6) | c-sp | framebuffer, `bully.png` | `frame`, 30, boot ROM (D9) |
 
-Held-out (roadmap; Q6 settles the details): Mealybug Tearoom `ppu/*` with
-DMG references (24 ROMs), AGE `m3-bg-bgp`, `m3-bg-lcdc`, `m3-bg-scx`, and
-local demos compared frame by frame against SameBoy.
+Held-out: D10 (24 Mealybug, 3 AGE `m3-*`, 13 candidates from phase 1, and
+local demos compared frame by frame against SameBoy).
 
 ## Open questions (one at a time)
 
@@ -625,7 +672,8 @@ local demos compared frame by frame against SameBoy.
    phase 3 dump comparison (D6) to the PPU registers and the PPU's position
    in the frame at `$0100`, but not to VRAM; tests that read the logo in
    VRAM (BullyGB) run with the boot ROM and report `skipped` without it.
-6. **Q6 — Held-out list.** Recommended: Mealybug's 24 DMG ROMs with their
+6. ~~**Q6 — Held-out list.**~~ Decided (D10).
+   **Q6 as asked:** Recommended: Mealybug's 24 DMG ROMs with their
    `dmg_blob` references (the `dmg_b` ones where they exist, since gb-c is a
    DMG-B); AGE `m3-*` (DMG-C references, analysed by mechanism if they
    differ); plus the candidates phase 1 left open (SameSuite
@@ -652,3 +700,4 @@ so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 | 2026-12-03 | D7 (Q3, maintainer's decision): 18 Mooneye OAM DMA and `*_timing` ROMs form a new rung 6, 5 `LY`/interrupt ROMs join rung 3; `sources-GS` goes to phase 6, the two `hwio` tests to phase 5; strikethrough becomes rung 7 and BullyGB rung 8. |
 | 2026-12-03 | D8 (Q4, maintainer's decision): per-register write timing and the DMG palette OR and `STAT` `$FF` phases are modelled as mechanisms; the cases SameBoy or docboy call hacks are not copied, and a test that needs one stays red and is recorded. |
 | 2026-12-03 | D9 (Q5, maintainer's decision): without a boot ROM, the post-boot dump comparison adds the PPU registers and the PPU's line and dot at `$0100`; VRAM is not compared and the logo is not drawn; BullyGB needs the boot ROM. |
+| 2026-12-03 | D10 (Q6, maintainer's decision): held-out = 24 Mealybug DMG ROMs (`dmg_b` references where they exist), 3 AGE `m3-*`, the 13 candidates phase 1 left open (11 AGE DMG, SameSuite `ei_delay_halt`, wilbertpol `timer_if`), and local demos against SameBoy through a framebuffer mode of `sameboy-compare` built as the last task. |
