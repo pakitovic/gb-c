@@ -165,6 +165,9 @@ struct gb_core {
     gb_pixel *framebuffer;
 
     uint64_t clocks; /* since gb_reset() */
+    /* Clocks of past M-cycles the bus has not handed the PPU yet (bus.c):
+     * those of the M-cycles since the last access. */
+    uint32_t ppu_owed;
     uint8_t stop_requested;
 
     /* Seed of the power-on RAM, set by gb_init() (power_on.h; phase-4.md,
@@ -191,5 +194,8 @@ struct gb_core {
  * same function serves gb_peek(). */
 uint8_t gb_bus_read(const gb_core_t *gb, uint16_t addr);
 void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value);
+/* Hands the PPU the clocks the bus still owes it (bus.c). gb_step() and
+ * gb_run_frame() call it after every instruction. */
+void gb_bus_sync(gb_core_t *gb);
 
 #endif /* GB_CORE_CORE_H */

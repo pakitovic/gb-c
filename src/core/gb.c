@@ -149,6 +149,7 @@ void gb_reset(gb_core_t *gb)
     gb->cpu.pc = 0x0100u;
     gb->cpu.sp = 0xFFFEu;
     gb->clocks = 0u;
+    gb->ppu_owed = 0u;
     gb->stop_requested = 0u;
     gb->ie = 0u;
     gb->iflag = 0x01u;
@@ -184,11 +185,20 @@ void gb_set_callbacks(gb_core_t *gb, const gb_callbacks *callbacks)
         memset(&gb->callbacks, 0, sizeof gb->callbacks);
 }
 
+/* One instruction, with every clock handed to the PPU, as SameBoy flushes
+ * its pending cycles at the end of every step (flush_pending_cycles,
+ * sm83_cpu.c:1718). */
+static void run_instruction(gb_core_t *gb)
+{
+    gb_cpu_run(&gb->cpu);
+    gb_bus_sync(gb);
+}
+
 uint32_t gb_step(gb_core_t *gb)
 {
     uint64_t start = gb->clocks;
 
-    gb_cpu_run(&gb->cpu);
+    run_instruction(gb);
     return (uint32_t)(gb->clocks - start);
 }
 
@@ -202,7 +212,7 @@ uint32_t gb_run_frame(gb_core_t *gb)
     gb->stop_requested = 0u;
     gb->ppu.frame_ended = 0u;
     while (!gb->ppu.frame_ended && !gb->stop_requested)
-        gb_cpu_run(&gb->cpu);
+        run_instruction(gb);
     gb->ppu.frame_ended = 0u;
     gb->stop_requested = 0u;
     return (uint32_t)(gb->clocks - start);
