@@ -193,20 +193,52 @@ static void m_cycle(gb_core_t *gb)
  * (GB_CONFLICT_DMG_LCDC, sm83_cpu.c:218-243: it applies the pending clocks
  * but 2, writes the old value with the new BG enable bit, applies one
  * more clock and writes the new value; "these interact directly with the
- * LCD, so they appear to be affected by it"). The PPU is handed the owed
- * clocks but 1, the write lands, and that clock stays owed: turning the LCD
- * on or off is seen one dot earlier than any other write (Mooneye
- * lcdon_timing-GS). The BG enable bit's earlier clock and SameBoy's object
- * fetch cases are mode 3's (rung 5); nothing is owed only when a test
+ * LCD, so they appear to be affected by it"): turning the LCD on or off is
+ * seen one dot earlier than any other write (Mooneye lcdon_timing-GS), and
+ * the BG enable bit one dot earlier still, by the pixel leaving the FIFO
+ * on that dot (rung 5). SameBoy's object fetch cases ("Hacks ahead") are
+ * not copied (D8). Rung 5 adds the scroll registers, which the fetcher
+ * reads: SCX 2 clocks before the M-cycle (GB_CONFLICT_SCX_DMG_AND_CGB_
+ * DOUBLE, sm83_cpu.c:302-306) and SCY 1 clock before (GB_CONFLICT_READ_NEW,
+ * sm83_cpu.c:137-141).
+ * An early write runs the PPU through the owed clocks but those it lands
+ * before, and those clocks stay owed; nothing is owed only when a test
  * drives the bus with no M-cycle before, and the write then lands as the
  * M-cycle starts.
  * Every other write lands as the M-cycle starts (GB_CONFLICT_READ_OLD),
  * LYC included. */
+
+/* The clocks before its M-cycle at which a write to addr lands. */
+static unsigned lands_early(uint16_t addr)
+{
+    switch (addr) {
+    case 0xFF40u: return 2u; /* LCDC: its BG enable bit, the rest 1 */
+    case 0xFF42u: return 1u; /* SCY */
+    case 0xFF43u: return 2u; /* SCX */
+    default: return 0u;
+    }
+}
+
+/* Runs the PPU up to `early` clocks before the end of what it is owed. */
+static void sync_but(gb_core_t *gb, unsigned early)
+{
+    if (early > gb->ppu_owed)
+        early = gb->ppu_owed;
+    gb_ppu_advance(gb, gb->ppu_owed - early);
+    gb->ppu_owed = early;
+}
+
 static void write_m_cycle(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
-    if (addr == 0xFF40u && gb->ppu_owed > 0u) {
-        gb_ppu_advance(gb, gb->ppu_owed - 1u);
-        gb->ppu_owed = 1u;
+    unsigned early = lands_early(addr);
+
+    if (early > 0u) {
+        sync_but(gb, early);
+        if (addr == 0xFF40u) {
+            gb_bus_write(gb, addr,
+                         (uint8_t)(gb->ppu.lcdc | (value & 0x01u)));
+            sync_but(gb, 1u);
+        }
         gb_bus_write(gb, addr, value);
         m_cycle_rest(gb, 0u);
         return;

@@ -1316,6 +1316,64 @@ static void test_fine_scroll_compared_per_pixel(gbt_ctx *t)
     bench_free(b);
 }
 
+/* A CPU write reaches the PPU at the clock SameBoy's dmg_conflict_map
+ * gives each register (sm83_cpu.c:56-68, 113-330; phase-4.md, M8, D8):
+ * SCX 2 clocks before its M-cycle starts (GB_CONFLICT_SCX_DMG_AND_CGB_
+ * DOUBLE), SCY 1 clock before (GB_CONFLICT_READ_NEW), WY as it starts
+ * (GB_CONFLICT_READ_OLD). The M-cycle before the write leaves its 4 clocks
+ * owed to the PPU (bus.c), so the PPU has run 2, 3 or 4 of them when the
+ * register changes. */
+static void test_scroll_writes_land_early(gbt_ctx *t)
+{
+    static const struct {
+        uint8_t reg;
+        unsigned clocks;
+    } cases[] = {{SCX, 2u}, {SCY, 3u}, {WY, 4u}};
+    bench *b = bench_new();
+    unsigned i;
+
+    for (i = 0; i < 3u; i++) {
+        unsigned dot;
+
+        at(b, 5u, 120u);
+        dot = b->gb->ppu.dot;
+        gb_cpu_cycle_no_access(&b->gb->cpu);
+        gb_cpu_cycle_write(&b->gb->cpu, (uint16_t)(0xFF00u | cases[i].reg),
+                           0x5Au);
+        GBT_CHECK(t, b->gb->ppu.dot == dot + cases[i].clocks);
+        GBT_CHECK(t, peek(b, cases[i].reg) == 0x5Au);
+        gb_bus_sync(b->gb);
+    }
+    bench_free(b);
+}
+
+/* A DMG LCDC write lands 1 clock before its M-cycle, but its BG enable
+ * bit 2 clocks before: SameBoy writes the old value with the new bit 0
+ * one clock earlier (GB_CONFLICT_DMG_LCDC, sm83_cpu.c:218-243; "these
+ * interact directly with the LCD"). The pixel leaving on that clock is
+ * already drawn with the background on. The write's M-cycle follows one
+ * that leaves dots 137-140 owed, the dots pixels 40-43 leave on, so pixels
+ * 40 and 41 are blank and 42 on show the background. */
+static void test_lcdc_bg_enable_lands_two_clocks_early(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned x;
+    int ok = 1;
+
+    lcd_off_and_clear(b);
+    tile_solid(b, 0x8000u, 1u); /* every map entry is tile 0 */
+    draw_at(b, TILES_8000, 8u, 136u);
+    gb_cpu_cycle_no_access(&b->gb->cpu);
+    gb_cpu_cycle_write(&b->gb->cpu, 0xFF40u,
+                       (uint8_t)(LCD_ON | TILES_8000 | BG_ON));
+    while (b->gb->ppu.line != 9u)
+        gb_ppu_advance(b->gb, 1u);
+    for (x = 0; x < GB_SCREEN_WIDTH; x++)
+        ok &= pixel(b, x, 8u) == (x < 42u ? 0u : 1u);
+    GBT_CHECK(t, ok);
+    bench_free(b);
+}
+
 
 int main(void)
 {
@@ -1362,6 +1420,9 @@ int main(void)
         {"palette read per pixel", test_palette_read_per_pixel},
         {"fine scroll compared per pixel",
          test_fine_scroll_compared_per_pixel},
+        {"scroll writes land early", test_scroll_writes_land_early},
+        {"LCDC BG enable lands two clocks early",
+         test_lcdc_bg_enable_lands_two_clocks_early},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
