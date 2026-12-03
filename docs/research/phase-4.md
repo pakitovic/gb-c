@@ -127,6 +127,10 @@ The heart of the phase (Pan Docs, "Pixel FIFO"; SameBoy
 - **Pixel mixing:** BG/window pixel 0 or `LCDC.0` clear → object wins unless
   its BG-priority bit is set and the BG pixel is 1–3; palettes `BGP`, `OBP0`,
   `OBP1` are applied as the pixel leaves the FIFO.
+- **Debug layers** (not a hardware mechanism): BG, window and object
+  switches mask the pixel as it leaves the FIFO and never touch timing; the
+  window needs a debug-only "window fetcher" bit per BG FIFO entry. Design
+  note, not a decision of this dossier: `docs/research/debug-layers.md`.
 - **Mid-line palette writes on DMG:** for one T-cycle the PPU sees the OR of
   the old and new palette (SameBoy `GB_CONFLICT_PALETTE_DMG`; docboy
   `last_bgp`, citing Mealybug `m3_bgp_change`). daid's `ppu_scanline_bgp`
@@ -751,3 +755,4 @@ so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 | 2026-12-03 | D4 accepted at the review. Dossier reviewed: D1–D11 decided, no question open; development can start with D11's first change. |
 | 2026-12-03 | D11, first change: every list of D5, D7 and D10 registered in `tests/roms/` (41 gate tests pending, each labelled with its rung; 40 held-out disabled), one palette per suite file (D2), the last complete frame judged (D3), the roadmap ladder updated (D7). Three details settled while wiring: daid's reference is `ppu_scanline_bgp_1.dmg.png`, which SameBoy `ea667ad7` (DMG-B, official boot ROM) matches pixel for pixel, against 464 differing pixels for `_0` and `_2` (D5); `bully`'s budget counts from power-on, so it adds the boot ROM's 23,440,328 clocks to `$0100` measured in SameBoy, 334 + 30 frames (D3, D9); wilbertpol's `timer_if` ends on `$ED`, Mooneye's 2016 exit, so `gb-romtest` gained the stop condition `ed` (D10). New bench pieces: `gb_rom_source(... FILES ...)` for the shootout (D5) and `gb_rom_test(... BOOT_ROM ...)` for `bully` (D9). |
 | 2026-12-03 | D11, second change: power-on RAM (D6) and the functional raster (rung 1). D6's seed is 0 (`src/core/power_on.h`; any fixed value would do), and `sameboy_power_on_ram` compares every byte of WRAM, HRAM and OAM with SameBoy's. Rung 1's mode 3 has a fixed length of 172 dots and the line is drawn whole when it ends (maintainer's choice): the mode 2 scan, the tile addressing and the pixel mixing are the hardware's, and only the line loop is replaced by the fetcher and FIFOs at rung 5. `dmg-acid2` and `sprite_priority` pass; so do five tests of later rungs, which leave `pending.cmake`: `bits/mem_oam` (it reads OAM with the LCD off), `stat_irq_blocking` (the STAT line's rising edge, M2), `halt_ime0_ei`, `halt_ime0_nointr_timing` and `interrupts/ie_push` (VBlank and STAT requests only). The PPU's position at `$0100` stays D9's: until the boot ROM change it starts at the first dot of a frame. PPU: 425 lines of 4,000. |
+| 2026-12-03 | Debug layers (maintainer's decision, outside this dossier's review): the BG, window and object switches are recorded in `docs/research/debug-layers.md`; rung 5 leaves room in the BG FIFO entry for the debug-only window bit. |
