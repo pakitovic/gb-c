@@ -98,9 +98,13 @@ static void bench_free(bench *b)
     free(b);
 }
 
+/* The bus hands the PPU each M-cycle's clocks when the next access starts
+ * (bus.c), so the helpers below catch it up after their M-cycles: the
+ * checks that follow see the whole system at the end of the M-cycle. */
 static void wr(bench *b, uint8_t reg, uint8_t value)
 {
     gb_cpu_cycle_write(&b->gb->cpu, (uint16_t)(0xFF00u | reg), value);
+    gb_bus_sync(b->gb);
 }
 
 static uint8_t peek(const bench *b, uint8_t reg)
@@ -118,6 +122,7 @@ static void idle(bench *b, unsigned m_cycles)
 {
     while (m_cycles-- > 0u)
         gb_cpu_cycle_no_access(&b->gb->cpu);
+    gb_bus_sync(b->gb);
 }
 
 static uint8_t mode(const bench *b)
@@ -287,7 +292,7 @@ static void test_vblank(gbt_ctx *t)
  * requested (Pan Docs, "LCDC.7"; SameBoy GB_lcd_off), and gb_run_frame()
  * ends a frame's clocks after the last VBlank, as SameBoy's artificial
  * VBlank does (cycles_since_vblank_callback, display.c:1595; gb.h). What
- * the frontend sees at that point is the LCD off/on rung's (M12, rung 4). */
+ * the frontend sees there is test_lcd_off_frame_is_blank's. */
 static void test_lcd_off(gbt_ctx *t)
 {
     bench *b = bench_new();
@@ -1074,6 +1079,121 @@ static void test_unusable_oam_range(gbt_ctx *t)
     bench_free(b);
 }
 
+/* --- LCD off and on (M9, rung 4) ------------------------------------------ */
+
+/* A DMG CPU write to LCDC reaches the LCD one clock before its M-cycle
+ * starts: SameBoy applies the previous M-cycle's clocks but 2, writes the
+ * old value with the new BG enable bit, applies one more clock and writes
+ * the new value (GB_CONFLICT_DMG_LCDC, sm83_cpu.c:218-243; "these interact
+ * directly with the LCD"). The write below follows one idle M-cycle, so
+ * the LCD turns on 1 clock before the write's M-cycle, starts its first
+ * line at dot 6 (DOT_LCD_ON) and has run 5 dots more when it ends.
+ * LY reads 1 from dot 3 of line 1, 453 dots after the write: still 0 after
+ * 111 more M-cycles, 1 after 112 (Mooneye lcdon_timing-GS, whose reads land
+ * 4 * cycles + 8 clocks after its write's M-cycle starts: LY reads 0 at its
+ * cycle 110 and 1 at cycle 111). */
+static void test_lcdc_on_lands_before_its_m_cycle(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    wr(b, LCDC, 0x00u);
+    gb_cpu_cycle_no_access(&b->gb->cpu);
+    gb_cpu_cycle_write(&b->gb->cpu, 0xFF40u, LCD_ON);
+    gb_bus_sync(b->gb);
+    GBT_CHECK(t, b->gb->ppu.line == 0u && b->gb->ppu.dot == 11u);
+    idle(b, 111u);
+    GBT_CHECK(t, ly(b) == 0u);
+    idle(b, 1u);
+    GBT_CHECK(t, ly(b) == 1u);
+    bench_free(b);
+}
+
+/* Turning the LCD off lands at the same clock, so an event of the M-cycle's
+ * last clock before the write never happens: VBlank, due at dot 5 of line
+ * 144, is not requested when the write's M-cycle starts on that dot (same
+ * source). */
+static void test_lcdc_off_lands_before_its_m_cycle(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    at(b, 144u, 1u);
+    b->gb->iflag = 0u;
+    gb_cpu_cycle_no_access(&b->gb->cpu); /* dots 1-4 */
+    gb_cpu_cycle_write(&b->gb->cpu, 0xFF40u, 0x00u);
+    gb_bus_sync(b->gb);
+    GBT_CHECK(t, (b->gb->iflag & IF_VBLANK) == 0u);
+    GBT_CHECK(t, ly(b) == 0u && mode(b) == 0u);
+    at(b, 144u, 2u);
+    b->gb->iflag = 0u;
+    gb_cpu_cycle_no_access(&b->gb->cpu); /* dots 2-5 */
+    gb_cpu_cycle_write(&b->gb->cpu, 0xFF40u, 0x00u);
+    gb_bus_sync(b->gb);
+    GBT_CHECK(t, (b->gb->iflag & IF_VBLANK) != 0u);
+    bench_free(b);
+}
+
+/* With the LCD off the panel shows nothing: at each frame boundary, a
+ * frame's clocks after the last one, the frontend gets a blank frame (shade
+ * 0) and the vblank callback, as SameBoy's artificial VBlank fills the
+ * screen with white and calls its vblank callback (GB_display_vblank,
+ * display.c:173-311, GB_VBLANK_TYPE_LCD_OFF). */
+static void test_lcd_off_frame_is_blank(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned vblanks;
+
+    gb_run_frame(b->gb);
+    wr(b, LCDC, 0x00u);
+    memset(b->screen, 3, sizeof b->screen);
+    vblanks = b->vblanks;
+    gb_run_frame(b->gb);
+    GBT_CHECK(t, b->vblanks == vblanks + 1u);
+    GBT_CHECK(t, pixel(b, 0, 0) == 0u && pixel(b, 159, 143) == 0u);
+    bench_free(b);
+}
+
+/* The first frame after the LCD is turned on is not shown: SameBoy fills
+ * it with white at its VBlank on a DMG (frame_skip_state
+ * GB_FRAMESKIP_LCD_TURNED_ON, display.c:223 and 2183-2195; phase-4.md,
+ * M9), and the next frame is drawn. */
+static void test_first_frame_after_lcd_on_is_blank(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    lcd_off_and_clear(b);
+    tile_solid(b, 0x8000u, 3u); /* every map entry is tile 0 */
+    wr(b, LCDC, (uint8_t)(LCD_ON | TILES_8000 | BG_ON));
+    gb_run_frame(b->gb);
+    GBT_CHECK(t, pixel(b, 0, 0) == 0u && pixel(b, 159, 143) == 0u);
+    gb_run_frame(b->gb);
+    GBT_CHECK(t, pixel(b, 0, 0) == 3u && pixel(b, 159, 143) == 3u);
+    bench_free(b);
+}
+
+/* Turning the LCD on more than 10 lines' clocks after the last frame
+ * boundary ends a frame there and then, so frames never come further
+ * apart than one LCD frame (SameBoy's LCDC write, memory.c:1514-1524:
+ * "Trigger a vblank here so we don't exceed LCDC_PERIOD"); sooner than
+ * that, nothing happens. */
+static void test_lcd_on_ends_a_long_frame(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned vblanks;
+
+    gb_run_frame(b->gb);
+    wr(b, LCDC, 0x00u);
+    vblanks = b->vblanks;
+    idle(b, 5u * 114u);  /* 5 lines since the VBlank */
+    wr(b, LCDC, LCD_ON);
+    GBT_CHECK(t, b->vblanks == vblanks);
+    wr(b, LCDC, 0x00u);
+    idle(b, 6u * 114u);  /* 11 lines */
+    wr(b, LCDC, LCD_ON);
+    GBT_CHECK(t, b->vblanks == vblanks + 1u);
+    bench_free(b);
+}
+
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -1106,6 +1226,14 @@ int main(void)
         {"STAT write glitch", test_stat_write_glitch},
         {"IF write one clock in", test_if_write_one_clock_in},
         {"post-boot position", test_post_boot_position},
+        {"LCDC on lands before its M-cycle",
+         test_lcdc_on_lands_before_its_m_cycle},
+        {"LCDC off lands before its M-cycle",
+         test_lcdc_off_lands_before_its_m_cycle},
+        {"LCD off frame is blank", test_lcd_off_frame_is_blank},
+        {"first frame after LCD on is blank",
+         test_first_frame_after_lcd_on_is_blank},
+        {"LCD on ends a long frame", test_lcd_on_ends_a_long_frame},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
