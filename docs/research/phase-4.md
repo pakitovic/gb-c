@@ -8,7 +8,7 @@ where they differ, the pitfalls gb-cycle hit, the ROM test lists that
 with the maintainer (D-numbers, decision log at the end).
 
 **Status: draft, 2026-12-03.** D1–D4 are proposed for acceptance at the
-review; Q1–Q7 are open and are put to the maintainer one at a time.
+review; Q1–Q7 are put to the maintainer one at a time (Q1 decided: D5).
 
 Phase 4 adds the DMG PPU, OAM DMA and the boot ROM run by gb-c itself. From
 this phase on the PPU registers stop reading `$FF` (`docs/research/phase-3.md`,
@@ -439,6 +439,27 @@ Proposed.
   (D1, D3 refined); `gb-romtest` reports the shootout criterion next to the
   verdict, never as a gate.
 
+### D5. daid `ppu_scanline_bgp` moves to rung 5, judged by SameBoy's image
+
+Maintainer's decision (Q1, 2026-12-03).
+
+- It measures mid-line `BGP` timing and the DMG OR phase (M5, M8), which
+  only exist once mode 3 has its real length, so it joins rung 5 (variable
+  mode 3) instead of rung 1. Rung 1 keeps `dmg-acid2` and `sprite_priority`.
+- **Source:** a new one, `gbdev/GBEmulatorShootout`, fetched per file at a
+  pinned commit with one SHA-256 per file (phase 1, D3 refined: no
+  GitHub-generated tarballs). The ROM and its three DMG references are the
+  ones gb-cycle's source data pins (`3a32e875…` for the ROM), checked
+  against commit `e7e6d807`.
+- **Reference:** the one of the three DMG images that SameBoy produces at
+  the pinned commit (alignment with SameBoy), found when the test is wired
+  and recorded in the list file with the reason. The other two are hardware
+  variants ("hardware and instance dependent", shootout `testroms/daid.py`),
+  recorded next to it and never accepted as a pass.
+- **Rejected:** accepting any of the three (a test that passes with three
+  different pictures cannot tell the OR phase from either neighbour); rung 1
+  (it would need the whole FIFO before the functional raster).
+
 ## ROM test lists (phase 1, D3: written by this phase)
 
 Every list goes in `tests/roms/` as `PHASE 4`, label `gate` or `held-out`,
@@ -449,12 +470,12 @@ open questions marked.
 | Rung | Test | Source | Detector | Stop, budget |
 |---|---|---|---|---|
 | 1 | `dmg-acid2` | c-sp | framebuffer, `dmg-acid2-dmg.png` | `ld-b-b`, 90 |
-| 1 | daid `ppu_scanline_bgp` | shootout (Q1) | framebuffer, one of three (Q1) | `frame`, 30 |
 | 1 | Mooneye `manual-only/sprite_priority` | c-sp | framebuffer, `sprite_priority-dmg.png` | `ld-b-b`, 180 |
 | 2 | Mooneye `acceptance/bits/mem_oam` | c-sp | mooneye-registers | `ld-b-b`, 180 |
 | 3 | Mooneye `intr_1_2_timing-GS`, `intr_2_0_timing`, `intr_2_mode3_timing`, `intr_2_oam_ok_timing`, `vblank_stat_intr-GS`, `stat_irq_blocking`, `stat_lyc_onoff` | c-sp | mooneye-registers | `ld-b-b`, 180 |
 | 4 | Mooneye `lcdon_timing-GS`, `lcdon_write_timing-GS` | c-sp | mooneye-registers | `ld-b-b`, 180 |
 | 5 | Mooneye `hblank_ly_scx_timing-GS`, `intr_2_mode0_timing`, `intr_2_mode0_timing_sprites` | c-sp | mooneye-registers | `ld-b-b`, 180 |
+| 5 | daid `ppu_scanline_bgp` (D5) | GBEmulatorShootout | framebuffer, SameBoy's of the three DMG images | `frame`, 30 |
 | 6 | Ashiepaws `bully` (Q2) | c-sp | framebuffer, `bully.png` | `frame`, 30, boot ROM |
 | 7 | Ashiepaws `strikethrough` | c-sp | framebuffer, `strikethrough-dmg.png` | `frame`, 30 |
 | ? | Mooneye OAM DMA and timing tests (Q3) | c-sp | mooneye-registers | `ld-b-b`, 180 |
@@ -465,7 +486,8 @@ local demos compared frame by frame against SameBoy.
 
 ## Open questions (one at a time)
 
-1. **Q1 — daid `ppu_scanline_bgp`.** It measures mid-line `BGP` timing, not
+1. ~~**Q1 — daid `ppu_scanline_bgp`.**~~ Decided (D5).
+   **Q1 as asked:** It measures mid-line `BGP` timing, not
    a functional raster, and needs a new source. Recommended: move it to rung
    5 (variable mode 3), fetch it per file from `gbdev/GBEmulatorShootout` at
    a pinned commit with its SHA-256, and accept as its reference the one of
@@ -515,3 +537,4 @@ so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 |---|---|
 | 2026-12-03 | First draft: M1–M13, D1–D4 proposed, Q1–Q7 open. Four findings against the roadmap's ladder recorded (daid `ppu_scanline_bgp`, BullyGB, missing Mooneye tests, reference revisions). gb-cycle lessons pending. |
 | 2026-12-03 | gb-cycle lessons read: its PPU stays green through observed policy tables, per-`SCX` special cases and boot-gated phases, which `AGENTS.md` forbids; the confirmed lessons and the daid source data (pin, SHA-256) are recorded. |
+| 2026-12-03 | D5 (Q1, maintainer's decision): daid `ppu_scanline_bgp` moves to rung 5, fetched per file from `gbdev/GBEmulatorShootout` with SHA-256, and judged by the DMG image SameBoy produces. |
