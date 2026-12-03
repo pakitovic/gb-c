@@ -234,13 +234,14 @@ static void test_ram_regions(gbt_ctx *t)
         0xEA, 0xFF, 0xFF, /* LD ($FFFF),A: IE */
     };
     bench *b = bench_new(code, sizeof code);
+    uint8_t c002 = gb_peek(b->gb, 0xC002u); /* its power-on byte */
 
     steps(b, 9u);
     GBT_CHECK(t, gb_peek(b->gb, 0xC000u) == 0x5Au);
     GBT_CHECK(t, gb_peek(b->gb, 0xE000u) == 0x5Au); /* echo reads WRAM */
     GBT_CHECK(t, gb_peek(b->gb, 0xDFFFu) == 0x5Au);
     GBT_CHECK(t, gb_peek(b->gb, 0xC001u) == 0x5Au); /* echo writes WRAM */
-    GBT_CHECK(t, gb_peek(b->gb, 0xC002u) == 0x00u);
+    GBT_CHECK(t, gb_peek(b->gb, 0xC002u) == c002);
     GBT_CHECK(t, gb_peek(b->gb, 0x8000u) == 0x5Au);
     GBT_CHECK(t, gb_peek(b->gb, 0xFE9Fu) == 0x5Au);
     GBT_CHECK(t, gb_peek(b->gb, 0xFF80u) == 0x5Au);
@@ -336,16 +337,64 @@ static void test_if_and_ie_reach_the_cpu(gbt_ctx *t)
     bench_free(b);
 }
 
+/* --- Power-on RAM (docs/research/phase-4.md, M13, D6) --------------------- */
+
+/* WRAM, HRAM and OAM power on with SameBoy's DMG-B pattern drawn from the
+ * core's fixed seed. The bytes below are SameBoy's at ea667ad7 for that
+ * seed (tests/sameboy-compare/test_power_on_ram.c compares every byte on
+ * the jobs that build SameBoy); checking a few here keeps the pattern
+ * checked on every CI job, big-endian ones included. Two power cycles give
+ * the same bytes, and WRAM is neither all $00 nor all $FF (BullyGB,
+ * initram.asm). */
+static void test_power_on_ram(gbt_ctx *t)
+{
+    static const struct {
+        uint16_t addr;
+        uint8_t value[4];
+    } want[] = {
+        {0xC000u, {0x62u, 0xFBu, 0x43u, 0x7Bu}}, /* bit 8 clear: OR */
+        {0xC100u, {0xC0u, 0xA0u, 0x04u, 0xA0u}}, /* bit 8 set: AND */
+        {0xDFFCu, {0x00u, 0x1Cu, 0x81u, 0xA1u}},
+        {0xFE00u, {0xB7u, 0xFFu, 0x00u, 0x00u}}, /* OAM */
+        {0xFE9Cu, {0x9Fu, 0x9Fu, 0x00u, 0x00u}},
+        {0xFF80u, {0x01u, 0x37u, 0x10u, 0xFBu}}, /* HRAM */
+    };
+    static const uint8_t code[] = {
+        0x3E, 0x77,       /* LD A,$77 */
+        0xEA, 0x00, 0xC0, /* LD ($C000),A */
+    };
+    bench *b = bench_new(code, sizeof code);
+    size_t i, j;
+    unsigned addr, zeros = 0, ones = 0;
+
+    for (i = 0; i < GBT_COUNT(want); i++)
+        for (j = 0; j < 4u; j++)
+            GBT_CHECK(t, gb_peek(b->gb, (uint16_t)(want[i].addr + j))
+                             == want[i].value[j]);
+    for (addr = 0xC000u; addr < 0xE000u; addr++) {
+        zeros += gb_peek(b->gb, (uint16_t)addr) == 0x00u;
+        ones += gb_peek(b->gb, (uint16_t)addr) == 0xFFu;
+    }
+    GBT_CHECK(t, zeros < 0x2000u && ones < 0x2000u);
+
+    steps(b, 2u);
+    GBT_CHECK(t, gb_peek(b->gb, 0xC000u) == 0x77u);
+    gb_reset(b->gb);
+    GBT_CHECK(t, gb_peek(b->gb, 0xC000u) == 0x62u);
+    bench_free(b);
+}
+
 /* Instances share nothing (AGENTS.md, rule 5). */
 static void test_two_cores_are_independent(gbt_ctx *t)
 {
     static const uint8_t code[] = {0x3E, 0x77, 0xEA, 0x00, 0xC0};
     bench *a = bench_new(code, sizeof code);
     bench *b = bench_new(code, sizeof code);
+    uint8_t c000 = gb_peek(b->gb, 0xC000u); /* its power-on byte */
 
     steps(a, 2u);
     GBT_CHECK(t, gb_peek(a->gb, 0xC000u) == 0x77u);
-    GBT_CHECK(t, gb_peek(b->gb, 0xC000u) == 0x00u);
+    GBT_CHECK(t, c000 != 0x77u && gb_peek(b->gb, 0xC000u) == c000);
     GBT_CHECK(t, gb_clock_count(b->gb) == 0u);
     bench_free(a);
     bench_free(b);
@@ -362,6 +411,7 @@ int main(void)
         {"step counts clocks", test_step_counts_clocks},
         {"instruction callback", test_instruction_callback},
         {"run_frame runs a frame", test_run_frame_runs_a_frame},
+        {"power-on RAM", test_power_on_ram},
         {"request_stop ends the frame", test_request_stop_ends_the_frame},
         {"RAM regions", test_ram_regions},
         {"ROM is read-only and absent RAM reads $FF",

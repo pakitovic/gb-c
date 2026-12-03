@@ -107,6 +107,10 @@ struct gb_core {
     uint32_t frame_clocks; /* into the current frame of the LCD-off clock */
     uint8_t stop_requested;
 
+    /* Seed of the power-on RAM, set by gb_init() (power_on.h; phase-4.md,
+     * D6). */
+    uint64_t power_on_seed;
+
     uint8_t ie;    /* IE, $FFFF: 8 bits of plain storage (GBCTR) */
     uint8_t iflag; /* IF, $FF0F: bits 4-0 */
 

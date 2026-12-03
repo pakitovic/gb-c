@@ -75,6 +75,11 @@ set_target_properties(gbsc_sameboy PROPERTIES
 target_compile_definitions(gbsc_sameboy PRIVATE
   GBSC_SAMEBOY_COMMIT="${GB_SAMEBOY_COMMIT}")
 target_link_libraries(gbsc_sameboy PUBLIC gbsc sameboy_core)
+# The power-on seed only (src/core/power_on.h; docs/research/phase-4.md,
+# D6): the core's other private headers include gb.h, which clashes with
+# SameBoy's.
+target_include_directories(gbsc_sameboy PRIVATE
+  "${PROJECT_SOURCE_DIR}/src/core")
 
 # The gb-c side measures the same core as gb-romtest: gb::core, and the
 # empty core for the phase 1 self-test (tools/gb-romtest/CMakeLists.txt).
