@@ -8,7 +8,7 @@ where they differ, the pitfalls gb-cycle hit, the ROM test lists that
 with the maintainer (D-numbers, decision log at the end).
 
 **Status: draft, 2026-12-03.** D1–D4 are proposed for acceptance at the
-review; Q1–Q7 are put to the maintainer one at a time (Q1–Q6 decided: D5–D10).
+review; Q1–Q7 are put to the maintainer one at a time (Q1–Q7 decided: D5–D11).
 
 Phase 4 adds the DMG PPU, OAM DMA and the boot ROM run by gb-c itself. From
 this phase on the PPU registers stop reading `$FF` (`docs/research/phase-3.md`,
@@ -614,6 +614,35 @@ as in phase 3. None is debugged before the closing run.
   independent measures); demos deferred to phase 7 (`AGENTS.md` makes them
   first-class tests, and the PPU is this phase's).
 
+### D11. Order of the work
+
+Maintainer's decision (Q7, 2026-12-03): ten changes, each removing its
+tests from `tests/roms/pending.cmake` (test first, as phase 3's D8):
+
+1. Lists and bench: every list of D5, D7 and D10 registered (gate tests
+   pending, held-out disabled), the shootout source (D5), `gb-romtest`'s
+   last-complete-frame snapshot (D3), the roadmap ladder updated (D7).
+2. Functional raster with a fixed-length mode 3 (rung 1), and power-on RAM
+   (D6).
+3. VRAM/OAM access windows (rung 2).
+4. STAT, `LY`, `LYC`, VBlank, register-write timing and the sub-M-cycle
+   `IF` cases (rung 3, D8).
+5. LCD off/on (rung 4).
+6. Boot ROM on gb-c: `$FF50`, post-boot PPU dump (D9), `sameboy-compare`
+   from `$0000` and on the whole of `cpu_instrs` (gate criteria 2 and 3).
+   It needs only `LY` and VBlank, and the comparison then guards rungs 5–8
+   at every instruction.
+7. FIFO: variable-length mode 3 (rung 5, D5).
+8. OAM DMA (rungs 6 and 7).
+9. BullyGB (rung 8).
+10. Framebuffer mode of `sameboy-compare` (D10), dossier review, then the
+    held-out run.
+
+**Rejected:** the boot ROM after BullyGB (rungs 5–8 would be built without
+the per-instruction comparison); OAM DMA before the FIFO (rung 6 timing
+tests measure accesses against a PPU whose mode 3 length must already be
+real).
+
 ## ROM test lists (phase 1, D3: written by this phase)
 
 Every list goes in `tests/roms/` as `PHASE 4`, label `gate` or `held-out`,
@@ -681,26 +710,7 @@ local demos compared frame by frame against SameBoy).
    DMG, wilbertpol `timer_if`). Demos against SameBoy frame by frame need a
    framebuffer mode in `sameboy-compare`; recommended as the last task of the
    phase, run only at closing.
-7. **Q7 — Order of the work.** Recommended, one change each, every one
-   removing its tests from `pending.cmake`:
-   1. Lists and bench: every list of D5, D7, D10 registered (gate tests
-      pending, held-out disabled), the shootout source (D5), `gb-romtest`'s
-      last-complete-frame snapshot (D3), the roadmap ladder updated (D7).
-   2. Functional raster with a fixed-length mode 3 (rung 1), and power-on
-      RAM (D6).
-   3. VRAM/OAM access windows (rung 2).
-   4. STAT, `LY`, `LYC`, VBlank, register-write timing and the sub-M-cycle
-      `IF` cases (rung 3, D8).
-   5. LCD off/on (rung 4).
-   6. **Boot ROM on gb-c:** `$FF50`, post-boot PPU dump (D9), `sameboy-compare`
-      from `$0000` and on the whole of `cpu_instrs` (gate criteria 2 and 3).
-      Placed here because it needs only `LY` and VBlank, and the comparison
-      then guards rungs 5–8 at every instruction.
-   7. FIFO: variable-length mode 3 (rung 5, D5).
-   8. OAM DMA (rungs 6 and 7).
-   9. BullyGB (rung 8).
-   10. Framebuffer mode of `sameboy-compare` (D10), dossier review, then
-       the held-out run.
+7. ~~**Q7 — Order of the work.**~~ Decided (D11).
 
 ## Line budget
 
@@ -720,3 +730,4 @@ so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 | 2026-12-03 | D8 (Q4, maintainer's decision): per-register write timing and the DMG palette OR and `STAT` `$FF` phases are modelled as mechanisms; the cases SameBoy or docboy call hacks are not copied, and a test that needs one stays red and is recorded. |
 | 2026-12-03 | D9 (Q5, maintainer's decision): without a boot ROM, the post-boot dump comparison adds the PPU registers and the PPU's line and dot at `$0100`; VRAM is not compared and the logo is not drawn; BullyGB needs the boot ROM. |
 | 2026-12-03 | D10 (Q6, maintainer's decision): held-out = 24 Mealybug DMG ROMs (`dmg_b` references where they exist), 3 AGE `m3-*`, the 13 candidates phase 1 left open (11 AGE DMG, SameSuite `ei_delay_halt`, wilbertpol `timer_if`), and local demos against SameBoy through a framebuffer mode of `sameboy-compare` built as the last task. |
+| 2026-12-03 | D11 (Q7, maintainer's decision): ten changes, following the ladder, with the boot ROM and the full `sameboy-compare` right after rung 4. |
