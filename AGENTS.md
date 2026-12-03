@@ -20,7 +20,8 @@ A Game Boy emulation core (DMG first; CGB, SGB and the rest later) written in **
 | **SameBoy** | Hardware mechanisms, block-based advance model, edge cases (CGB, write conflicts, revisions), `NO_SFC` interface + ICD callbacks | — |
 | **docboy** | Seeing what happens T-cycle by T-cycle (fetcher, buses, OAM/VRAM locking); inspiration for structure and naming | Copying its lockstep scheduler |
 | **Pan Docs, GBEDG, Gekkio (GBCTR)** | Prose specification; first source before reading any code | — |
-| **gb-cycle** | Lessons-learned register only: which mechanisms were hard, where it ended up patching, what fails on demos and commercial ROMs. Its test-source data (URLs, paths, SHA-256) may be reused | Code, test-runner logic, fixtures, or hardware truth. Any claim taken from its notes must be confirmed by Pan Docs, GBCTR, SameBoy or docboy |
+| **GBE+** | Link-port peripherals (Game Link, Four Player Adapter, Game Boy Printer) and the CGB infrared port, beside SameBoy and gb-cycle; the main reference for the Four Player Adapter, which SameBoy does not emulate | CPU, bus, PPU, timer, DMA and APU timing |
+| **gb-cycle** | **Peripherals** (link port and its accessories: Game Link, Four Player Adapter, Game Boy Printer; CGB infrared port): an oracle with the same standing as SameBoy, read but never copied. **Everything else:** lessons-learned register only: which mechanisms were hard, where it ended up patching, what fails on demos and commercial ROMs. Its test-source data (URLs, paths, SHA-256) may be reused | CPU, bus, PPU, timer, DMA and APU: code, test-runner logic, fixtures, or hardware truth. Any claim taken from its notes in those areas must be confirmed by Pan Docs, GBCTR, SameBoy or docboy |
 
 An emulator's source code **is not hardware truth**: it is a well-tested hypothesis. When two oracles disagree, the disagreement is documented and settled with a test.
 
@@ -132,4 +133,5 @@ docs/            ROADMAP.md, hardware notes and decisions
 - Game Boy: Complete Technical Reference (Gekkio)
 - SameBoy — https://github.com/LIJI32/SameBoy
 - docboy — https://github.com/Docheinstein/docboy
+- GBE+ — https://github.com/shonumi/gbe-plus
 - SingleStepTests SM83 — https://github.com/SingleStepTests/sm83
