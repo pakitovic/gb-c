@@ -8,7 +8,7 @@ where they differ, the pitfalls gb-cycle hit, the ROM test lists that
 with the maintainer (D-numbers, decision log at the end).
 
 **Status: draft, 2026-12-03.** D1–D4 are proposed for acceptance at the
-review; Q1–Q7 are put to the maintainer one at a time (Q1, Q2 decided: D5, D6).
+review; Q1–Q7 are put to the maintainer one at a time (Q1–Q3 decided: D5–D7).
 
 Phase 4 adds the DMG PPU, OAM DMA and the boot ROM run by gb-c itself. From
 this phase on the PPU registers stop reading `$FF` (`docs/research/phase-3.md`,
@@ -483,6 +483,31 @@ Maintainer's decision (Q2, 2026-12-03).
   zero-filled RAM presented as hardware behaviour as a pitfall); a seed in
   `gb.h` chosen by the frontend (an API change no test needs).
 
+### D7. The Mooneye tests left for phase 4 join the gate
+
+Maintainer's decision (Q3, 2026-12-03). Phases 1 and 3 left them out only
+because they need the PPU or OAM DMA (`tests/roms/mooneye.cmake`); every
+one is verified on DMG in its source.
+
+- **New OAM DMA rung (6),** 18 ROMs: `oam_dma/basic`, `oam_dma/reg_read`,
+  `oam_dma_start`, `oam_dma_timing`, `oam_dma_restart`, and the family that
+  times CPU accesses with OAM DMA: `add_sp_e_timing`, `call_timing`,
+  `call_timing2`, `call_cc_timing`, `call_cc_timing2`, `jp_timing`,
+  `jp_cc_timing`, `ld_hl_sp_e_timing`, `push_timing`, `ret_timing`,
+  `ret_cc_timing`, `reti_timing`, `rst_timing`.
+- **Rung 3 (STAT, LY, LYC),** 5 ROMs that wait on `LY` or a VBlank/STAT
+  interrupt: `di_timing-GS`, `halt_ime0_ei`, `halt_ime0_nointr_timing`,
+  `halt_ime1_timing2-GS`, `interrupts/ie_push`. They exercise the
+  sub-M-cycle `IF` cases of M8.
+- `strikethrough` becomes rung 7 and BullyGB rung 8.
+- **Deferred:** `oam_dma/sources-GS` to phase 6 (MBC5 cartridge);
+  `bits/unused_hwio-GS` and `boot_hwio-dmgABCmgb` to phase 5 (APU
+  registers). `mooneye.cmake`'s comment names the phase for each.
+- The roadmap's ladder is updated in the change that registers the lists.
+- **Rejected:** only the five OAM DMA tests (the `*_timing` family is
+  Mooneye's measure of when each CPU access lands, which no other gate test
+  checks); the ladder as it was (OAM DMA judged by two screenshots only).
+
 ## ROM test lists (phase 1, D3: written by this phase)
 
 Every list goes in `tests/roms/` as `PHASE 4`, label `gate` or `held-out`,
@@ -495,13 +520,13 @@ open questions marked.
 | 1 | `dmg-acid2` | c-sp | framebuffer, `dmg-acid2-dmg.png` | `ld-b-b`, 90 |
 | 1 | Mooneye `manual-only/sprite_priority` | c-sp | framebuffer, `sprite_priority-dmg.png` | `ld-b-b`, 180 |
 | 2 | Mooneye `acceptance/bits/mem_oam` | c-sp | mooneye-registers | `ld-b-b`, 180 |
-| 3 | Mooneye `intr_1_2_timing-GS`, `intr_2_0_timing`, `intr_2_mode3_timing`, `intr_2_oam_ok_timing`, `vblank_stat_intr-GS`, `stat_irq_blocking`, `stat_lyc_onoff` | c-sp | mooneye-registers | `ld-b-b`, 180 |
+| 3 | Mooneye `intr_1_2_timing-GS`, `intr_2_0_timing`, `intr_2_mode3_timing`, `intr_2_oam_ok_timing`, `vblank_stat_intr-GS`, `stat_irq_blocking`, `stat_lyc_onoff`; and (D7) `di_timing-GS`, `halt_ime0_ei`, `halt_ime0_nointr_timing`, `halt_ime1_timing2-GS`, `interrupts/ie_push` | c-sp | mooneye-registers | `ld-b-b`, 180 |
 | 4 | Mooneye `lcdon_timing-GS`, `lcdon_write_timing-GS` | c-sp | mooneye-registers | `ld-b-b`, 180 |
 | 5 | Mooneye `hblank_ly_scx_timing-GS`, `intr_2_mode0_timing`, `intr_2_mode0_timing_sprites` | c-sp | mooneye-registers | `ld-b-b`, 180 |
 | 5 | daid `ppu_scanline_bgp` (D5) | GBEmulatorShootout | framebuffer, SameBoy's of the three DMG images | `frame`, 30 |
-| 6 | Ashiepaws `strikethrough` | c-sp | framebuffer, `strikethrough-dmg.png` | `frame`, 30 |
-| 7 | Ashiepaws `bully` (D6) | c-sp | framebuffer, `bully.png` | `frame`, 30, boot ROM (Q5) |
-| ? | Mooneye OAM DMA and timing tests (Q3) | c-sp | mooneye-registers | `ld-b-b`, 180 |
+| 6 | Mooneye OAM DMA and `*_timing`, 18 ROMs (D7) | c-sp | mooneye-registers | `ld-b-b`, 180 |
+| 7 | Ashiepaws `strikethrough` | c-sp | framebuffer, `strikethrough-dmg.png` | `frame`, 30 |
+| 8 | Ashiepaws `bully` (D6) | c-sp | framebuffer, `bully.png` | `frame`, 30, boot ROM (Q5) |
 
 Held-out (roadmap; Q6 settles the details): Mealybug Tearoom `ppu/*` with
 DMG references (24 ROMs), AGE `m3-bg-bgp`, `m3-bg-lcdc`, `m3-bg-scx`, and
@@ -522,7 +547,8 @@ local demos compared frame by frame against SameBoy.
    with SameBoy's DMG-B pattern driven by a fixed-seed generator inside the
    core (deterministic, no global state), with `sameboy-compare` seeding
    SameBoy the same way.
-3. **Q3 — Mooneye tests left for phase 4.** Recommended: add to the gate
+3. ~~**Q3 — Mooneye tests left for phase 4.**~~ Decided (D7).
+   **Q3 as asked:** Recommended: add to the gate
    the OAM DMA tests (`oam_dma/basic`, `reg_read`, `oam_dma_start`,
    `oam_dma_timing`, `oam_dma_restart`), the `*_timing` family, `di_timing-GS`,
    `halt_ime0_ei`, `halt_ime0_nointr_timing`, `halt_ime1_timing2-GS` and
@@ -563,3 +589,4 @@ so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 | 2026-12-03 | gb-cycle lessons read: its PPU stays green through observed policy tables, per-`SCX` special cases and boot-gated phases, which `AGENTS.md` forbids; the confirmed lessons and the daid source data (pin, SHA-256) are recorded. |
 | 2026-12-03 | D5 (Q1, maintainer's decision): daid `ppu_scanline_bgp` moves to rung 5, fetched per file from `gbdev/GBEmulatorShootout` with SHA-256, and judged by the DMG image SameBoy produces. |
 | 2026-12-03 | D6 (Q2, maintainer's decision): WRAM, HRAM and OAM power on with SameBoy's DMG-B pattern from a fixed seed in `gb_core_t`; `sameboy-compare` seeds SameBoy the same way; BullyGB moves after the OAM DMA rung (strikethrough becomes rung 6, BullyGB rung 7). |
+| 2026-12-03 | D7 (Q3, maintainer's decision): 18 Mooneye OAM DMA and `*_timing` ROMs form a new rung 6, 5 `LY`/interrupt ROMs join rung 3; `sources-GS` goes to phase 6, the two `hwio` tests to phase 5; strikethrough becomes rung 7 and BullyGB rung 8. |
