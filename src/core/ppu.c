@@ -591,8 +591,10 @@ unsigned gb_ppu_locks(const gb_core_t *gb)
  * DMG boot ROM, measured at commit ea667ad7: line 153, 53 dots before line
  * 0 starts, so dot 403, past the dots where LY turns 0 and the comparator
  * sees 0 (phase-4.md, D9: the position, needed by rung 3's timing tests
- * because it sets the dot at which every CPU M-cycle starts; the dump that
- * guards it is the boot ROM change's). The boot ROM leaves STAT's selects
+ * because it sets the dot at which every CPU M-cycle starts). It is guarded
+ * by test_boot_handoff: gb-c running the boot ROM itself, which
+ * sameboy-compare checks against SameBoy from $0000, reaches $0100 at
+ * exactly this position. The boot ROM leaves STAT's selects
  * clear, so the interrupt line is low, and LYC = 0 matches. */
 #define POST_BOOT_LINE (FRAME_LINES - 1u)
 #define POST_BOOT_DOT  (LINE_DOTS - 53u)

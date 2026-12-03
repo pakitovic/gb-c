@@ -112,9 +112,10 @@ static void bench_free(bench *b)
 }
 
 /* The registers of $FF00-$FF7F and IE that phase 3 builds (D6), and the
- * PPU registers the boot ROM leaves at fixed values (phase-4.md, D9). STAT
- * and LY depend on where the PPU is at $0100, which D9 adds with the boot
- * ROM change of phase-4.md, D11. */
+ * PPU registers (phase-4.md, D9), STAT and LY included: they depend on
+ * where the PPU is at $0100, which test_boot_handoff ties to the boot ROM
+ * path that sameboy-compare checks against SameBoy (D9). DMA is not
+ * built until rung 6 and reads $FF, SameBoy's power-on value. */
 static const uint8_t compared_io[] = {
     0x01u, /* SB */
     0x02u, /* SC */
@@ -124,9 +125,12 @@ static const uint8_t compared_io[] = {
     0x07u, /* TAC */
     0x0Fu, /* IF */
     0x40u, /* LCDC */
+    0x41u, /* STAT */
     0x42u, /* SCY */
     0x43u, /* SCX */
+    0x44u, /* LY */
     0x45u, /* LYC */
+    0x46u, /* DMA */
     0x47u, /* BGP */
     0x48u, /* OBP0 */
     0x49u, /* OBP1 */

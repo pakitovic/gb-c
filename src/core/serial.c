@@ -23,15 +23,19 @@
 #define IF_SERIAL   0x08u
 
 /* The boot ROM writes neither SB nor SC (Pan Docs, "Power Up Sequence":
- * SB = $00, SC = $7E on DMG). The divide-by-two stage is left low: its
- * post-boot value cannot be observed, because a transfer only starts with
- * an SC write, and that write drives the stage low first (below). */
+ * SB = $00, SC = $7E on DMG). The divide-by-two stage is low at power-on
+ * and, after the official boot ROM, high: counter bit 7 falls an odd
+ * number of times from the power-on counter (8) to the $0100 handoff
+ * ($ABCC). Its value cannot be observed, because a transfer only starts
+ * with an SC write, which drives the stage low first (below), but the
+ * reset without a boot ROM keeps it as the boot ROM leaves it, so that
+ * both paths reach $0100 in the same state (phase-4.md, D9;
+ * test_boot_handoff). */
 void gb_serial_reset(gb_core_t *gb, int power_on)
 {
-    (void)power_on; /* the same state at power-on and at the handoff */
     gb->serial.sb = 0u;
     gb->serial.sc = 0u;
-    gb->serial.clock = 0u;
+    gb->serial.clock = power_on ? 0u : 1u;
     gb->serial.count = 0u;
     gb->serial.sent = 0u;
 }

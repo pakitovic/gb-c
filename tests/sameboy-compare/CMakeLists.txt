@@ -24,6 +24,22 @@ target_compile_definitions(test_post_boot PRIVATE
   "GB_POST_BOOT_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
 set_tests_properties(test_post_boot PROPERTIES LABELS "phase3;core")
 
+# The boot ROM (tests/roms/bootroms.cmake). Its path is passed even when it
+# is missing: every test then reports skipped.
+gb_rom_source_status(dmg-boot-rom gb_sc_boot_dir gb_sc_boot_status)
+set(gb_sc_boot_rom "${gb_sc_boot_dir}/dmg_boot.bin")
+
+# gb-c with the official boot ROM reaches $0100 in the state gb_reset()
+# gives without it (docs/research/phase-4.md, M11, D9). No SameBoy needed.
+add_executable(test_boot_handoff test_boot_handoff.c)
+target_link_libraries(test_boot_handoff PRIVATE gbt gb::core gbsc)
+target_include_directories(test_boot_handoff PRIVATE
+  "${PROJECT_SOURCE_DIR}/src/core")
+add_test(NAME test_boot_handoff
+  COMMAND test_boot_handoff "${gb_sc_boot_rom}")
+set_tests_properties(test_boot_handoff PROPERTIES
+  SKIP_RETURN_CODE 77 LABELS "phase4;core")
+
 # How SameBoy is fetched, against a local git repository. The git found
 # here is passed on: in script mode FindGit misses the Windows install
 # that the configure finds (MinGW job).
@@ -66,11 +82,6 @@ if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
   endif()
   return()
 endif()
-
-# The boot ROM (tests/roms/bootroms.cmake). Its path is passed even when it
-# is missing: every test then reports skipped.
-gb_rom_source_status(dmg-boot-rom gb_sc_boot_dir gb_sc_boot_status)
-set(gb_sc_boot_rom "${gb_sc_boot_dir}/dmg_boot.bin")
 
 # Two SameBoy instances, one with a register altered at instruction N.
 add_executable(test_sameboy_vs_sameboy test_sameboy_vs_sameboy.c)
