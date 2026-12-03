@@ -249,7 +249,7 @@ uint64_t gb_clock_count(const gb_core_t *gb)
     return gb->clocks;
 }
 
-/* ICD: phase 15. */
+/* ICD: phase 16. */
 void gb_icd_set_joyp(gb_core_t *gb, uint8_t value)
 {
     (void)gb;

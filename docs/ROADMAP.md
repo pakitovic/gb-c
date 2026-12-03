@@ -169,19 +169,19 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 ## Later phases (detailed when reached)
 
-One feature per phase, however small. Phases 5–22 were numbered on 2026-12-03 to keep whole numbers in order (old 4b → 5, 5 → 8, 6 → 7, 7 → 16, 8 → 17, 9 → 21, 10 → 22); the documents were updated to match.
+One feature per phase, however small. Phases 5–22 were numbered on 2026-12-03 to keep whole numbers in order (old 4b → 5, 5 → 8, 6 → 7, 7 → 9, 8 → 17, 9 → 21, 10 → 22); the documents were updated to match.
 
 - **Phase 6 — Joypad:** `JOYP` and the joypad interrupt, `STOP` wake-up, and the `DIV` reset and counter freeze in `STOP` deferred by phases 2 and 3 (`docs/research/phase-2.md`, D7; `docs/research/phase-3.md`, closing review).
 - **Phase 7 — Mappers:** MBC2, MBC3 with RTC, MBC5 with rumble, MBC1M (`docs/research/phase-3.md`, D7); battery-backed RAM and RTC exposed to the frontend as a buffer in the standard `.sav` layout, defined in this phase: the raw cartridge RAM followed, for MBC3 with RTC, by the 48-byte RTC footer of BGB and VBA-M, as SameBoy writes it (`GB_save_battery_to_buffer()`, `Core/gb.c`); no other save format is read or converted; Mooneye `oam_dma/sources-GS` (`docs/research/phase-4.md`, D7).
 - **Phase 8 — DMG APU**, with Mooneye `bits/unused_hwio-GS` and `boot_hwio-dmgABCmgb` (`docs/research/phase-4.md`, D7), and a per-channel mute switch modelled on SameBoy's (`GB_set_channel_muted()`, `Core/apu.c`): it masks a channel in the output mix only, never in emulated state, as the debug layer switches do for the picture (`docs/research/debug-layers.md`).
-- **Phase 9 — Game Link:** the serial port with an external clock, and two `gb_core_t` instances linked through the public API with a bit-level endpoint (`docs/research/phase-3.md`, D3).
-- **Phase 10 — Four Player Adapter (DMG-07)** on the link port, for two to four players.
-- **Phase 11 — Game Boy Printer** on the link port.
-- **Phase 12 — Game Boy Camera:** the Pocket Camera cartridge and its sensor, with the image supplied by the frontend.
-- **Phase 13 — Save states:** the whole core state serialised byte by byte, independent of endianness and data model.
-- **Phase 14 — Game Boy Pocket (MGB):** the MGB model and its boot ROM.
-- **Phase 15 — SGB and SGB2:** the SGB CPU models, their clocks and boot ROMs, command packets over `P1`, the ICD interface tested with a fake host, and the SNES side in HLE (borders, palettes, `ATTR_*`, `MLT_REQ` multiplayer) as SameBoy does (`Core/sgb.c`).
-- **Phase 16 — SDL3 frontend** for day-to-day use, including the debug layer switches (`docs/research/debug-layers.md`) and the per-channel audio mute (phase 8), rewind and fast forward.
+- **Phase 9 — SDL3 frontend** for day-to-day use, including the debug layer switches (`docs/research/debug-layers.md`) and the per-channel audio mute (phase 8), rewind and fast forward. Later phases add their own frontend parts (link sessions, printer output, camera input).
+- **Phase 10 — Game Link:** the serial port with an external clock, and two `gb_core_t` instances linked through the public API with a bit-level endpoint (`docs/research/phase-3.md`, D3).
+- **Phase 11 — Four Player Adapter (DMG-07)** on the link port, for two to four players.
+- **Phase 12 — Game Boy Printer** on the link port.
+- **Phase 13 — Game Boy Camera:** the Pocket Camera cartridge and its sensor, with the image supplied by the frontend.
+- **Phase 14 — Save states:** the whole core state serialised byte by byte, independent of endianness and data model.
+- **Phase 15 — Game Boy Pocket (MGB):** the MGB model and its boot ROM.
+- **Phase 16 — SGB and SGB2:** the SGB CPU models, their clocks and boot ROMs, command packets over `P1`, the ICD interface tested with a fake host, and the SNES side in HLE (borders, palettes, `ATTR_*`, `MLT_REQ` multiplayer) as SameBoy does (`Core/sgb.c`).
 - **Phase 17 — CGB:** double speed, HDMA, palettes, VRAM and WRAM banks, high-speed serial (`SC` bit 1), and the CGB APU differences (wave RAM access, length counters at power-off, `PCM12`/`PCM34`, the frame sequencer in double speed).
 - **Phase 18 — AGB:** the Game Boy Advance in GB/CGB mode and its boot ROM.
 - **Phase 19 — CGB infrared port** (`RP`), with CGB-to-CGB sessions and IR peripherals such as Pokémon Pikachu 2 GS and the Mystery Gift sender.

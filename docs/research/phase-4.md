@@ -251,7 +251,7 @@ side included").
 - LCD off: nothing is drawn; SameBoy outputs a blank (white) frame at each
   artificial VBlank. The first frame after LCD on is blank too (M9).
 - The ICD callbacks (`icd_pixel`, `icd_hreset`, `icd_vreset`) have no test
-  before the SGB phase (phase 15); proposed deferral in D4.
+  before the SGB phase (phase 16); proposed deferral in D4.
 
 ### M13. Power-on RAM contents
 
@@ -442,7 +442,7 @@ Maintainer's decision (2026-12-03, at the dossier review).
 Maintainer's decision (2026-12-03, at the dossier review).
 
 - **ICD callbacks** (`icd_pixel`, `icd_hreset`, `icd_vreset`): no phase 4
-  test can fail before them (test first); phase 15.
+  test can fail before them (test first); phase 16.
 - **OAM corruption bug** and `$FE00–$FEFF` accesses during mode 2 with 16-bit
   `INC`/`DEC`: phase 5.
 - **`oam_dma/sources-GS`:** needs MBC5 (phase 7).
@@ -629,7 +629,7 @@ as in phase 3. None is debugged before the closing run.
 - **Rejected:** the roadmap list alone (the AGE edges are where gb-cycle
   had to patch, and they would go unmeasured); the candidates as gate
   tests (they would be debugged, and the held-out would lose its
-  independent measures); demos deferred to phase 16 (`AGENTS.md` makes them
+  independent measures); demos deferred to phase 9 (`AGENTS.md` makes them
   first-class tests, and the PPU is this phase's).
 
 ### D11. Order of the work

@@ -3,8 +3,8 @@
 **This is a design note, not a dossier decision.** The maintainer took the
 decision below on 2026-12-03, outside a dossier review, so that phase 4 can
 leave room for it when the FIFO lands (rung 5, `docs/research/phase-4.md`,
-D11 change 7) and phase 16 (SDL3 frontend) can build the switches on it. The
-phase 16 dossier confirms the frontend part against its sources when that
+D11 change 7) and phase 9 (SDL3 frontend) can build the switches on it. The
+phase 9 dossier confirms the frontend part against its sources when that
 phase starts.
 
 Sources read: SameBoy `ea667ad7` (`Core/display.h`, `Core/display.c`);
@@ -44,7 +44,7 @@ mGBA `134f589` (`src/gb/core.c`, `include/mgba/internal/gb/video.h`,
    it stays a possible gb-c extra, never a buffer inside `gb_core_t` (see
    gb-cycle below).
 7. **"Show the BG under the window" is not a core feature.** If it is ever
-   wanted, it is a phase 16 frontend extra, labelled as a reconstruction from
+   wanted, it is a phase 9 frontend extra, labelled as a reconstruction from
    VRAM, as mGBA does it.
 
 ## How the oracles do it
@@ -76,7 +76,7 @@ mGBA `134f589` (`src/gb/core.c`, `include/mgba/internal/gb/video.h`,
 ## Open, to settle when the work starts
 
 - The public API for the three flags (`include/gb/gb.h`, reviewed in
-  phase 0): its shape and whether it lands with rung 5 or with phase 16.
+  phase 0): its shape and whether it lands with rung 5 or with phase 9.
 - Whether the window bit is always present in the FIFO entry or compiled in
   with `#if` (`AGENTS.md`, timing model: configurable precision at compile
   time, never an `if` in the hot loop).

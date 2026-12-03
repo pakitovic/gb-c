@@ -199,7 +199,7 @@ From Pan Docs ("Timer obscure behaviour", DMG schematic), SameBoy and docboy:
   where it reports through `$A000`. The individual Blargg ROMs are type `$01`
   with 32 KiB, and Mooneye's are type `$00`.
 - **Battery saves** have no API in `gb.h` and no phase 3 test needs them
-  persisted: phase 7 (mappers) or 16 (frontend).
+  persisted: phase 7 (mappers) or 9 (frontend).
 
 ### M6. Serial port (internal clock only)
 
@@ -350,7 +350,7 @@ Maintainer's decision (2026-12-02, at the dossier review).
   started, unless `SB` was written mid-transfer); a non-NULL callback's return
   value replaces `SB`, which equals the shifted-in bits when it returns
   `$FF`. That is all Blargg's serial detector needs.
-- **Recorded for the Game Link phase (phase 9):** the byte callback cannot express
+- **Recorded for the Game Link phase (phase 10):** the byte callback cannot express
   slave mode (an external clock) or a peer's bits mid-transfer. That phase
   replaces it with a bit-level endpoint: outgoing bit at start, incoming bit
   at end (SameBoy's `serial_transfer_bit_start/end` callbacks), external clock
@@ -533,7 +533,7 @@ Deferred, not phase 3:
 - `$FEA0–$FEFF`, VRAM and OAM locking: phase 4. OAM DMA: phase 4.
 - STOP with joypad, the `DIV` reset on `STOP` and SameBoy's extra 4
   T-cycles of it with IME clear: phase 6 (joypad).
-- Battery-backed RAM persistence: phase 7 or 16. MBC1M: phase 7.
+- Battery-backed RAM persistence: phase 7 or 9. MBC1M: phase 7.
 - Decaying external data bus (M2): when a test reads it.
 
 ## Held-out
@@ -568,7 +568,7 @@ RTC, camera and IR included.
 | 2026-12-02 | D7 (Q5, maintainer's decision): Mooneye `emulator-only/mbc1/*` joins the gate (12 ROMs); `multicart_rom_8Mb` deferred to phase 7. |
 | 2026-12-02 | D8 (Q6, maintainer's decision): phase 3 lands in four changes (skeleton with serial, timer, post-boot state, CPU and interrupt tests). The roadmap's Mooneye gate line adds the MBC1 tests (D7). |
 | 2026-12-02 | D1 accepted by the maintainer: one system counter with one seed; `DIV`, timer and serial derived from it. |
-| 2026-12-02 | D3 accepted by the maintainer: serial shifts bit by bit inside and keeps `gb.h`'s byte callback; the Game Link phase (phase 9) replaces it with a bit-level endpoint layered as gb-cycle's. gb-cycle's DIV-independent serial divider recorded as a discrepancy. |
+| 2026-12-02 | D3 accepted by the maintainer: serial shifts bit by bit inside and keeps `gb.h`'s byte callback; the Game Link phase (phase 10) replaces it with a bit-level endpoint layered as gb-cycle's. gb-cycle's DIV-independent serial divider recorded as a discrepancy. |
 | 2026-12-02 | M6 corrected while building D8's first change: an `SC` write also drives SameBoy's divide-by-two stage low (`memory.c:1747-1757`), not only the bit count. |
 | 2026-12-02 | D2 refined while building D8's second change (maintainer's decision): a `TIMA` write in cycle A cancels the reload and the interrupt (Pan Docs, docboy); SameBoy still sets `IF` there. Recorded as a known difference; no gate or held-out test observes it. |
 | 2026-12-02 | D8's second change (timer) also made `halt_ime1_timing`, `intr_timing` and `pop_timing` pass, since they time the CPU against timer interrupts; with the other seven already passing since the first change, the fourth change has no test left and reduces to the dossier review. |
