@@ -74,11 +74,17 @@ static void sample_input(gb_timer *t)
  * M-cycle steps it (D4), so gb_reset() leaves it there. */
 #define POST_BOOT_COUNTER 0xABCCu
 
-void gb_timer_reset(gb_core_t *gb)
+/* At power-on SameBoy starts the counter at 8 on every model
+ * (GB_set_internal_div_counter(gb, 8), gb.c:1768); no hardware source
+ * gives it, so it is SameBoy's value, kept because the official boot ROM
+ * then reaches $0100 with POST_BOOT_COUNTER (phase-4.md, M11). */
+#define POWER_ON_COUNTER 0x0008u
+
+void gb_timer_reset(gb_core_t *gb, int power_on)
 {
     gb_timer *t = &gb->timer;
 
-    t->counter = POST_BOOT_COUNTER;
+    t->counter = power_on ? POWER_ON_COUNTER : POST_BOOT_COUNTER;
     t->tima = 0u;
     t->tma = 0u;
     t->tac = 0u;

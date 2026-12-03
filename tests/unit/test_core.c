@@ -124,18 +124,121 @@ static void test_load_rom_checks_the_cartridge(gbt_ctx *t)
     bench_free(b);
 }
 
-/* gb-c runs the boot ROM from phase 4 on (docs/ROADMAP.md): until then a
- * well-formed one is a valid request this build does not implement. */
-static void test_boot_rom_is_unsupported_until_phase_4(gbt_ctx *t)
+/* A boot ROM is 256 bytes (Pan Docs, "Power Up Sequence"); NULL removes
+ * it. */
+static void test_load_boot_rom_checks_the_size(gbt_ctx *t)
 {
     static const uint8_t nop[] = {0x00};
     static const uint8_t boot[GB_DMG_BOOT_ROM_SIZE] = {0};
     bench *b = bench_new(nop, 1u);
 
     GBT_CHECK(t, gb_load_boot_rom(b->gb, boot, 255u) == GB_ERR_BAD_ROM);
-    GBT_CHECK(t, gb_load_boot_rom(b->gb, boot, sizeof boot)
-                 == GB_ERR_UNSUPPORTED);
+    GBT_CHECK(t, gb_load_boot_rom(b->gb, boot, sizeof boot) == GB_OK);
     GBT_CHECK(t, gb_load_boot_rom(b->gb, NULL, 0u) == GB_OK);
+    bench_free(b);
+}
+
+/* A synthetic boot ROM: every byte its own low address byte, except the
+ * code at $0000 below, so a read shows which memory answered. */
+static void boot_rom_with(uint8_t *boot, const uint8_t *code, size_t len)
+{
+    unsigned i;
+
+    for (i = 0; i < GB_DMG_BOOT_ROM_SIZE; i++)
+        boot[i] = (uint8_t)i;
+    memcpy(boot, code, len);
+}
+
+/* With a boot ROM, gb_reset() powers the machine on at $0000 (gb.h): every
+ * CPU register 0, as SameBoy's GB_reset() leaves them (gb.c:1716, memset
+ * of the whole state), the LCD off (LCDC $00, LY 0, STAT mode 0), IF
+ * empty, SC $7E and the system counter at 8, so DIV reads 0
+ * (GB_set_internal_div_counter(gb, 8), gb.c:1768); OBP0 and OBP1 power on
+ * at $FF (gb.c:1781-1783; phase-4.md, D9). $FF50 reads $FE while the boot
+ * ROM is mapped (SameBoy read_high_memory, memory.c:719-720; GBCTR, "Boot
+ * ROM registers": bits 7-1 read 1). */
+static void test_reset_with_a_boot_rom_powers_on_at_0000(gbt_ctx *t)
+{
+    static const uint8_t nop[] = {0x00};
+    uint8_t boot[GB_DMG_BOOT_ROM_SIZE];
+    bench *b = bench_new(nop, 1u);
+    gb_cpu_regs r;
+
+    boot_rom_with(boot, nop, 0u);
+    GBT_CHECK(t, gb_load_boot_rom(b->gb, boot, sizeof boot) == GB_OK);
+    gb_reset(b->gb);
+    gb_get_cpu_regs(b->gb, &r);
+    GBT_CHECK(t, r.pc == 0x0000u && r.sp == 0x0000u);
+    GBT_CHECK(t, r.a == 0u && r.f == 0u && r.b == 0u && r.c == 0u
+                 && r.d == 0u && r.e == 0u && r.h == 0u && r.l == 0u);
+    GBT_CHECK(t, gb_clock_count(b->gb) == 0u);
+    GBT_CHECK(t, gb_peek(b->gb, 0xFF50u) == 0xFEu);
+    GBT_CHECK(t, gb_peek(b->gb, 0xFF40u) == 0x00u);
+    GBT_CHECK(t, gb_peek(b->gb, 0xFF44u) == 0x00u);
+    GBT_CHECK(t, (gb_peek(b->gb, 0xFF41u) & 3u) == 0u);
+    GBT_CHECK(t, gb_peek(b->gb, 0xFF47u) == 0x00u);
+    GBT_CHECK(t, gb_peek(b->gb, 0xFF48u) == 0xFFu);
+    GBT_CHECK(t, gb_peek(b->gb, 0xFF49u) == 0xFFu);
+    GBT_CHECK(t, gb_peek(b->gb, 0xFF0Fu) == 0xE0u);
+    GBT_CHECK(t, gb_peek(b->gb, 0xFF02u) == 0x7Eu);
+    GBT_CHECK(t, gb_peek(b->gb, 0xFF04u) == 0x00u);
+    bench_free(b);
+}
+
+/* $0000-$00FF reads the boot ROM until $FF50 bit 0 is written with 1; the
+ * bit only goes from 0 to 1, and $FF50 then reads $FF (GBCTR, "Boot ROM
+ * registers"; SameBoy read_rom, memory.c:273, and the $FF50 write,
+ * memory.c:1629-1630; phase-4.md, M11). $0100 on is the cartridge's. */
+static void test_ff50_unmaps_the_boot_rom_for_good(gbt_ctx *t)
+{
+    static const uint8_t nop[] = {0x00};
+    static const uint8_t code[] = {
+        0x3E, 0xFE,       /* LD A,$FE: bit 0 clear */
+        0xE0, 0x50,       /* LDH ($FF50),A: still mapped */
+        0x3C,             /* INC A: $FF */
+        0xE0, 0x50,       /* LDH ($FF50),A: unmapped */
+        0xAF,             /* XOR A */
+        0xE0, 0x50,       /* LDH ($FF50),A: stays unmapped */
+    };
+    uint8_t boot[GB_DMG_BOOT_ROM_SIZE];
+    bench *b = bench_new(nop, 1u);
+
+    boot_rom_with(boot, code, sizeof code);
+    b->rom[0x00F0] = 0x5A;
+    GBT_CHECK(t, gb_load_boot_rom(b->gb, boot, sizeof boot) == GB_OK);
+    gb_reset(b->gb);
+    GBT_CHECK(t, gb_peek(b->gb, 0x00F0u) == 0xF0u);
+    GBT_CHECK(t, gb_peek(b->gb, 0x0100u) == 0x00u);
+    steps(b, 2u);
+    GBT_CHECK(t, gb_peek(b->gb, 0x00F0u) == 0xF0u);
+    GBT_CHECK(t, gb_peek(b->gb, 0xFF50u) == 0xFEu);
+    steps(b, 2u);
+    GBT_CHECK(t, gb_peek(b->gb, 0x00F0u) == 0x5Au);
+    GBT_CHECK(t, gb_peek(b->gb, 0xFF50u) == 0xFFu);
+    steps(b, 2u);
+    GBT_CHECK(t, gb_peek(b->gb, 0x00F0u) == 0x5Au);
+    GBT_CHECK(t, gb_peek(b->gb, 0xFF50u) == 0xFFu);
+    /* A power cycle maps it again. */
+    gb_reset(b->gb);
+    GBT_CHECK(t, gb_peek(b->gb, 0x00F0u) == 0xF0u);
+    bench_free(b);
+}
+
+/* Removing the boot ROM brings back the $0100 start. */
+static void test_removing_the_boot_rom_starts_at_0100(gbt_ctx *t)
+{
+    static const uint8_t nop[] = {0x00};
+    uint8_t boot[GB_DMG_BOOT_ROM_SIZE];
+    bench *b = bench_new(nop, 1u);
+    gb_cpu_regs r;
+
+    boot_rom_with(boot, nop, 0u);
+    GBT_CHECK(t, gb_load_boot_rom(b->gb, boot, sizeof boot) == GB_OK);
+    GBT_CHECK(t, gb_load_boot_rom(b->gb, NULL, 0u) == GB_OK);
+    gb_reset(b->gb);
+    gb_get_cpu_regs(b->gb, &r);
+    GBT_CHECK(t, r.pc == 0x0100u);
+    GBT_CHECK(t, gb_peek(b->gb, 0xFF50u) == 0xFFu);
     bench_free(b);
 }
 
@@ -426,8 +529,13 @@ int main(void)
     static const gbt_case cases[] = {
         {"init rejects bad arguments", test_init_rejects_bad_arguments},
         {"load_rom checks the cartridge", test_load_rom_checks_the_cartridge},
-        {"boot ROM is unsupported until phase 4",
-         test_boot_rom_is_unsupported_until_phase_4},
+        {"load_boot_rom checks the size", test_load_boot_rom_checks_the_size},
+        {"reset with a boot ROM powers on at $0000",
+         test_reset_with_a_boot_rom_powers_on_at_0000},
+        {"$FF50 unmaps the boot ROM for good",
+         test_ff50_unmaps_the_boot_rom_for_good},
+        {"removing the boot ROM starts at $0100",
+         test_removing_the_boot_rom_starts_at_0100},
         {"reset starts at $0100", test_reset_starts_at_0100},
         {"step counts clocks", test_step_counts_clocks},
         {"instruction callback", test_instruction_callback},

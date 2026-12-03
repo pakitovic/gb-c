@@ -48,6 +48,7 @@ struct gbsc_sameboy {
     uint64_t origin;            /* T-cycles at the handoff fetch's start */
     unsigned callbacks;         /* execution callbacks in this GB_run */
     int handed_off;
+    int from_power_on; /* record the boot ROM's entries too */
     int have_entry;
     gbsc_entry entry;
     gbsc_post_boot post_boot;
@@ -101,12 +102,12 @@ static void on_execution(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
     s->callbacks++;
 
     /* The boot ROM is 256 bytes, so the first fetch at $0100 is the
-     * handoff to the cartridge. */
-    if (!s->handed_off) {
-        if (address != 0x0100u)
-            return;
+     * handoff to the cartridge. From power-on, CY counts from power-on
+     * (origin 0) and every boot ROM entry is recorded too. */
+    if (!s->handed_off && address == 0x0100u) {
         s->handed_off = 1;
-        s->origin = now - 4u;
+        if (!s->from_power_on)
+            s->origin = now - 4u;
 
         /* Post-boot state, at the same point as every entry. */
         capture(gb, address, &s->post_boot.cpu, now);
@@ -117,6 +118,8 @@ static void on_execution(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
                 GB_safe_read_memory(gb, (uint16_t)(0xFF00u + i));
         s->post_boot.ie = GB_safe_read_memory(gb, 0xFFFFu);
     }
+    if (!s->handed_off && !s->from_power_on)
+        return;
 
     if (s->hook != NULL)
         s->hook(s->hook_user, s->index, gb);
@@ -165,6 +168,11 @@ void gbsc_sameboy_set_hook(gbsc_sameboy *s, gbsc_sameboy_hook hook,
 {
     s->hook = hook;
     s->hook_user = user;
+}
+
+void gbsc_sameboy_set_from_power_on(gbsc_sameboy *s)
+{
+    s->from_power_on = 1;
 }
 
 void gbsc_sameboy_set_budget(gbsc_sameboy *s, uint64_t budget)

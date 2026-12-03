@@ -5,13 +5,16 @@
  * criteria 4 and 5").
  *
  *   sameboy-compare compare --boot-rom FILE (--rom FILE | --synthetic KIND)
- *                           [--max-instructions N]
+ *                           [--max-instructions N] [--from 0000|0100]
  *   sameboy-compare dump --boot-rom FILE --synthetic KIND [--output FILE]
  *   sameboy-compare make-rom --synthetic KIND --output FILE
  *
- * KIND is checksum-zero or checksum-nonzero (rom.h). The comparison starts
- * at the $0100 handoff: SameBoy runs the official boot ROM up to it, gb-c
- * starts there without one (phases 2-3).
+ * KIND is checksum-zero or checksum-nonzero (rom.h). By default the
+ * comparison starts at the $0100 handoff: SameBoy runs the official boot
+ * ROM up to it, gb-c starts there without one (phases 2-3). With --from
+ * 0000 both run the boot ROM from power-on and every entry is compared, CY
+ * counted from power-on (docs/research/phase-4.md, M11; phase 4 gate,
+ * criterion 2).
  *
  * Exit codes: 0 no divergence (or file written), 1 divergence, 2 usage or
  * other error, 77 skipped (a ROM or the boot ROM is missing, as gb-romtest
@@ -42,6 +45,7 @@ typedef struct options {
     const char *synthetic;
     const char *output;
     uint64_t max_instructions;
+    int from_power_on;
 } options;
 
 static void usage(void)
@@ -49,6 +53,7 @@ static void usage(void)
     fputs("usage:\n"
           "  sameboy-compare compare --boot-rom FILE "
           "(--rom FILE | --synthetic KIND) [--max-instructions N]\n"
+          "                          [--from 0000|0100]\n"
           "  sameboy-compare dump --boot-rom FILE --synthetic KIND "
           "[--output FILE]\n"
           "  sameboy-compare make-rom --synthetic KIND --output FILE\n"
@@ -129,6 +134,11 @@ static int parse_options(int argc, char **argv, options *o)
             o->synthetic = value;
         } else if (strcmp(arg, "--output") == 0) {
             o->output = value;
+        } else if (strcmp(arg, "--from") == 0) {
+            if (strcmp(value, "0000") == 0)
+                o->from_power_on = 1;
+            else if (strcmp(value, "0100") != 0)
+                return -1;
         } else if (strcmp(arg, "--max-instructions") == 0) {
             char *end;
             errno = 0;
@@ -192,10 +202,14 @@ static int run_compare(const options *o)
         rc = load_rom(o, &rom, &rom_size);
     if (rc == 0) {
         sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
-        gc = gbsc_gbc_new(rom, rom_size);
+        gc = o->from_power_on
+                 ? gbsc_gbc_new(rom, rom_size, boot, boot_size)
+                 : gbsc_gbc_new(rom, rom_size, NULL, 0u);
         if (sb == NULL || gc == NULL) {
             fputs("sameboy-compare: cannot start both sides\n", stderr);
             rc = EXIT_USAGE;
+        } else if (o->from_power_on) {
+            gbsc_sameboy_set_from_power_on(sb);
         }
     }
     if (rc == 0) {

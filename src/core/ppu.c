@@ -591,15 +591,37 @@ unsigned gb_ppu_locks(const gb_core_t *gb)
  * DMG boot ROM, measured at commit ea667ad7: line 153, 53 dots before line
  * 0 starts, so dot 403, past the dots where LY turns 0 and the comparator
  * sees 0 (phase-4.md, D9: the position, needed by rung 3's timing tests
- * because it sets the dot at which every CPU M-cycle starts; the dump that
- * guards it is the boot ROM change's). The boot ROM leaves STAT's selects
+ * because it sets the dot at which every CPU M-cycle starts). It is guarded
+ * by test_boot_handoff: gb-c running the boot ROM itself, which
+ * sameboy-compare checks against SameBoy from $0000, reaches $0100 at
+ * exactly this position. The boot ROM leaves STAT's selects
  * clear, so the interrupt line is low, and LYC = 0 matches. */
 #define POST_BOOT_LINE (FRAME_LINES - 1u)
 #define POST_BOOT_DOT  (LINE_DOTS - 53u)
-void gb_ppu_reset(gb_core_t *gb)
+
+/* At power-on every register is 0, so the LCD is off, but OBP0 and OBP1,
+ * $FF as after the boot ROM; SameBoy clears its whole state
+ * (GB_reset_internal, gb.c:1716) and sets those two (gb.c:1781-1783).
+ * With the LCD off the PPU sits at line 0, dot 0, as GB_lcd_off() leaves
+ * it, until the boot ROM turns it on (M9, M11). */
+static void power_on(gb_ppu *p)
+{
+    memset(p, 0, sizeof *p);
+    p->obp0 = 0xFFu;
+    p->obp1 = 0xFFu;
+    p->ly_cmp_valid = 1u;
+    p->irq_mode = PPU_IRQ_NONE;
+    p->window_line = 0xFFu;
+}
+
+void gb_ppu_reset(gb_core_t *gb, int power_on_state)
 {
     gb_ppu *p = &gb->ppu;
 
+    if (power_on_state) {
+        power_on(p);
+        return;
+    }
     p->lcdc = 0x91u;
     p->stat = 0x00u;
     p->scy = 0x00u;
