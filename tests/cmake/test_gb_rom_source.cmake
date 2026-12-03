@@ -23,7 +23,9 @@
 #     pending test of a closed phase, a pending held-out test or a pending
 #     name with no test stops the configure;
 #   - a held-out test of the active phase is disabled unless
-#     GB_RUN_HELD_OUT is set; one of a closed phase runs.
+#     GB_RUN_HELD_OUT is set; one of a closed phase runs;
+#   - BOOT_ROM passes the file of a single-file source to gb-romtest, and
+#     names only such a source.
 #
 #   cmake -DGB_SOURCE_DIR=<repo> -DWORK_DIR=<scratch dir>
 #         [-DGENERATOR=<CMake generator>] -P test_gb_rom_source.cmake
@@ -457,6 +459,31 @@ if(code EQUAL 0 OR NOT out MATCHES "no_such_test is pending but")
                       "configure:\n${out}")
 endif()
 
+# --- Boot ROM per test (phase-4.md, D9) ----------------------------------------
+
+configure(boot_rom "
+gb_rom_source(boot FILE boot.bin URL \"${boot_url}\" SHA256 ${boot_sha})
+gb_rom_test(with_boot PHASE 1 SOURCE suite ROM top.gb BOOT_ROM boot ${common})
+" code out)
+expect("${code}" 0 "configure with a boot ROM:\n${out}")
+# gb-romtest is no target of this project, so CTest lists no command:
+# read the registered arguments from the generated test file instead.
+file(READ "${WORK_DIR}/boot_rom/build/CTestTestfile.cmake" ctest_file)
+string(FIND "${ctest_file}"
+  "\"--boot-rom\" \"${WORK_DIR}/boot_rom-assets/files/boot/boot.bin\""
+  found)
+if(found EQUAL -1)
+  message(FATAL_ERROR "BOOT_ROM did not pass the boot ROM file:\n"
+                      "${ctest_file}")
+endif()
+
+configure(boot_rom_archive "
+gb_rom_test(bad_boot PHASE 1 SOURCE suite ROM top.gb BOOT_ROM suite ${common})
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "BOOT_ROM must name a single-file")
+  message(FATAL_ERROR "a BOOT_ROM naming an archive did not stop the "
+                      "configure:\n${out}")
+endif()
 
 file(REMOVE_RECURSE "${WORK_DIR}")
 message(STATUS "gb_rom_source: all checks passed")

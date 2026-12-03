@@ -166,6 +166,7 @@ function(gb_rom_source name)
                    "skipped")
   endif()
   set_property(GLOBAL PROPERTY GB_ROM_SOURCE_DIR_${name} "${dir}")
+  set_property(GLOBAL PROPERTY GB_ROM_SOURCE_FILE_${name} "${arg_FILE}")
   set_property(GLOBAL PROPERTY GB_ROM_SOURCE_STATUS_${name} "${status}")
 endfunction()
 
