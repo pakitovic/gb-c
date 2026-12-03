@@ -23,6 +23,7 @@ struct gbsc_gbc {
     uint64_t budget;
     int have_entry;
     gbsc_entry entry;
+    gb_pixel pixels[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
 };
 
 static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
@@ -107,4 +108,14 @@ int gbsc_gbc_next(void *ctx, gbsc_entry *out)
     }
     *out = g->entry;
     return GBSC_NEXT_ENTRY;
+}
+
+void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades)
+{
+    size_t i;
+
+    gb_set_framebuffer(g->gb, g->pixels);
+    gb_run_frame(g->gb);
+    for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
+        shades[i] = (uint8_t)(g->pixels[i] & 3u);
 }

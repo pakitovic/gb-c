@@ -14,10 +14,11 @@
  * left, so its length is the pipeline's, never a constant (Pan Docs,
  * "Pixel FIFO", "Mode 3 length"; SameBoy GB_display_run, display.c:
  * 1845-2044). Registers are read when the hardware reads them: SCX and SCY
- * by the fetcher, BGP and LCDC.0 as the pixel leaves. The window and the
- * objects are still drawn by rung 1's stand-ins at that moment, without
- * their fetches or their cost in dots; rung 5's next changes move them
- * into the fetcher.
+ * by the fetcher, BGP and LCDC.0 as the pixel leaves. The window is a
+ * transition of the same fetcher onto the window map, which empties the
+ * FIFO and so costs dots (rung 5, second change). The objects are still
+ * drawn by rung 1's stand-in as each pixel leaves, without their fetches
+ * or their cost in dots, until rung 5's third change.
  *
  * Rung 3 places every edge of LY, STAT, the LY comparator and the STAT
  * interrupt line at SameBoy's dot for a DMG (GB_display_run,
@@ -73,9 +74,11 @@
 
 _Static_assert(LINE_DOTS == GB_CLOCKS_PER_LINE, "a line is 456 dots");
 _Static_assert(FRAME_LINES == GB_LINES_PER_FRAME, "a frame is 154 lines");
-/* Mode 3 ends, at the latest, 167 + 7 dots after the fetch starts while
- * only the background is fetched; mode 0 must follow on every line. */
-_Static_assert(DOT_FIRST_FIFO + 167u + 7u + 1u < DOT_NEXT_OAM,
+/* Mode 3 ends, at the latest, 167 + 7 dots after the fetch starts with
+ * only the background fetched, and each window start costs at most 8 more
+ * (the FIFO emptied, a fetch of 6 dots, WX = 0's extra dot); mode 0 must
+ * follow on every line. */
+_Static_assert(DOT_FIRST_FIFO + 167u + 7u + 8u + 1u < DOT_NEXT_OAM,
                "mode 0 follows mode 3 on every line");
 
 /* LCDC bits (Pan Docs, "LCDC"). */
@@ -222,20 +225,7 @@ static uint8_t shade(uint8_t palette, uint8_t colour)
     return (uint8_t)((palette >> (2u * colour)) & 3u);
 }
 
-/* --- Stand-ins for the window and object fetches (rung 1) ----------------- */
-
-/* Window (Pan Docs, "Window"): from screen x WX - 7 on, once WY has matched
- * LY in this frame; its line counter advances only on lines where it is
- * drawn. Decided as the fetch starts, WX >= 166 drawing nothing; WX 0 and
- * 166's quirks and the fetcher restart are rung 5's next change (M5). */
-static void window_line_start(gb_ppu *p)
-{
-    p->window_on = (uint8_t)((p->lcdc & LCDC_WIN_ON) && p->wy_triggered
-                             && p->wx < 166u);
-    p->window_wx = p->wx;
-    if (p->window_on)
-        p->window_line++;
-}
+/* --- Stand-in for the object fetches (rung 1) ------------------------------ */
 
 /* The pixel at screen x over background colour bg, shown as out: among
  * the objects the scan selected, the opaque one with the smallest X, then
@@ -276,6 +266,48 @@ static gb_pixel object_over(const gb_core_t *gb, unsigned x, uint8_t bg,
     return out;
 }
 
+/* --- The window's WY condition (M5) ---------------------------------------- */
+
+/* WY is compared with the line the comparator sees (LY's value, or the
+ * line when it sees none), with LCDC.5 set, and once it matches the
+ * window may start on every later line of the frame (Pan Docs, "Window";
+ * SameBoy wy_check, display.c:508-521). It is checked as each visible line
+ * starts, against the line before, as the OAM scan starts, and at the next
+ * fourth dot after a WY or LCDC write (below). The check as a line starts
+ * shows after turning the LCD on: the comparator still sees 0 as line 1
+ * starts, so WY = 0 starts the window on line 1. */
+static void wy_check(gb_ppu *p)
+{
+    uint8_t line = p->ly_cmp_valid ? p->ly_cmp : p->line;
+
+    if ((p->lcdc & LCDC_ON) && (p->lcdc & LCDC_WIN_ON) && p->wy == line)
+        p->wy_triggered = 1u;
+}
+
+/* A WY or LCDC write schedules a WY check at the first later dot that is 1
+ * modulo 4: SameBoy runs it once its clock since the LCD was turned on is
+ * 3 modulo 4 T-cycles (wy_check_scheduled, wy_check_modulo, display.c:
+ * 1534-1559; memory.c:1460, 1560), and that clock is the dot plus 2 modulo
+ * 4 on every line, the first one after turning the LCD on included, which
+ * starts at dot 6 (DOT_LCD_ON); 456 is a multiple of 4. wy_check_in counts
+ * the dots left, 1-4, 0 for none. */
+static void schedule_wy_check(gb_ppu *p)
+{
+    if ((p->lcdc & LCDC_ON) && !p->wy_triggered)
+        p->wy_check_in = (uint8_t)(4u - ((p->dot + 3u) & 3u));
+}
+
+/* The PPU has run `dots` more dots: the scheduled check runs once its dot
+ * has come, before what happens at that dot. */
+static void run_wy_check(gb_ppu *p, unsigned dots)
+{
+    if (p->wy_check_in == 0u)
+        return;
+    p->wy_check_in = (uint8_t)(p->wy_check_in - dots);
+    if (p->wy_check_in == 0u)
+        wy_check(p);
+}
+
 /* --- Mode 3: background fetcher and FIFO (M5) ------------------------------ */
 
 /* The fetcher's steps: each VRAM read takes 2 dots, the address set on the
@@ -288,24 +320,50 @@ enum {
     FETCH_PUSH
 };
 
+/* The row of the fetched map the line shows: the window's line counter on
+ * the window, else LY + SCY, read at this dot, as on a DMG (SameBoy
+ * fetcher_y, display.c:819-822). */
+static unsigned fetch_y(const gb_ppu *p)
+{
+    return p->wx_triggered ? p->window_y : (p->line + p->scy) & 0xFFu;
+}
+
 /* Address of the row of the fetched tile the line shows: LCDC.4 set,
  * unsigned tile numbers from $8000; clear, signed ones from $9000 (Pan
- * Docs, "Tile Data"). LCDC.4, SCY and the line are read at this dot, as
- * on a DMG (display.c:996-1012, fetcher_y). */
+ * Docs, "Tile Data"). LCDC.4 and the row are read at this dot, as on a
+ * DMG (display.c:996-1012). */
 static uint16_t tile_row_addr(const gb_ppu *p)
 {
-    unsigned y = (p->line + p->scy) & 7u;
     unsigned base = (p->lcdc & LCDC_TILES_8000)
                         ? p->fetch_tile * 16u
                         : 0x800u + (p->fetch_tile ^ 0x80u) * 16u;
 
-    return (uint16_t)(base + 2u * y);
+    return (uint16_t)(base + 2u * (fetch_y(p) & 7u));
 }
 
+/* The fetched row goes into the FIFO once it is empty, else the fetcher
+ * waits. On a DMG, with WY matched but LCDC.5 clear, a push at the pixel
+ * where WX would start the window pushes one colour 0 pixel instead and
+ * tries again next dot (SameBoy display.c:1081-1099, documented in its
+ * issue 278), unless an LCDC write cleared LCDC.5 while the window was
+ * being fetched (sm83_cpu.c:241-243). */
 static void fetcher_push(gb_ppu *p)
 {
     if (p->fifo_count > 0u)
         return;
+    if (p->wy_triggered && !(p->lcdc & LCDC_WIN_ON)
+        && !p->no_insertion_glitch) {
+        uint8_t at = (uint8_t)(p->x_pos + 7u);
+
+        if (at > 167u)
+            at = 0u;
+        if (p->wx == at) {
+            p->fifo_lo = 0u;
+            p->fifo_hi = 0u;
+            p->fifo_count = 1u;
+            return;
+        }
+    }
     p->fifo_lo = p->fetch_lo;
     p->fifo_hi = p->fetch_hi;
     p->fifo_count = 8u;
@@ -313,23 +371,32 @@ static void fetcher_push(gb_ppu *p)
 }
 
 /* One dot of the background fetcher (SameBoy advance_fetcher_state_machine,
- * display.c:916-1107, DMG paths). The map column comes from SCX read now:
- * SCX's coarse bits while the first tile's pixels are thrown away, then
- * the tile after the one whose pixel just left (x_pos + 8). The tile is
- * pushed when the FIFO is empty, else the fetcher waits. */
+ * display.c:916-1107, DMG paths). LCDC.5 clear sends it back to the
+ * background as it reads the next map entry. On the window it reads the
+ * window map (LCDC.6) at the window's column, which advances with every
+ * tile; on the background, the map column comes from SCX read now: SCX's
+ * coarse bits while the first tile's pixels are thrown away, then the tile
+ * after the one whose pixel just left (x_pos + 8). */
 static void fetcher_step(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
 
     switch (p->fetch_step) {
     case FETCH_MAP_ADDR: {
-        unsigned map = (p->lcdc & LCDC_BG_MAP) ? 0x1C00u : 0x1800u;
-        unsigned y = (p->line + p->scy) & 0xFFu;
-        unsigned x = (uint8_t)(p->x_pos + 16u) < 8u
-                         ? p->scx >> 3
-                         : ((p->scx + p->x_pos + 8u) >> 3) & 0x1Fu;
+        unsigned map, x;
 
-        p->fetch_addr = (uint16_t)(map + x + (y >> 3) * 32u);
+        if (!(p->lcdc & LCDC_WIN_ON))
+            p->wx_triggered = 0u;
+        if (p->wx_triggered) {
+            map = (p->lcdc & LCDC_WIN_MAP) ? 0x1C00u : 0x1800u;
+            x = p->window_tile_x;
+        } else {
+            map = (p->lcdc & LCDC_BG_MAP) ? 0x1C00u : 0x1800u;
+            x = (uint8_t)(p->x_pos + 16u) < 8u
+                    ? p->scx >> 3
+                    : ((p->scx + p->x_pos + 8u) >> 3) & 0x1Fu;
+        }
+        p->fetch_addr = (uint16_t)(map + x + (fetch_y(p) >> 3) * 32u);
         p->fetch_step++;
         break;
     }
@@ -351,6 +418,8 @@ static void fetcher_step(gb_core_t *gb)
         break;
     case FETCH_HIGH_READ: /* the push is tried on the same dot */
         p->fetch_hi = gb->vram[p->fetch_addr];
+        if (p->wx_triggered)
+            p->window_tile_x = (uint8_t)((p->window_tile_x + 1u) & 0x1Fu);
         p->fetch_step = FETCH_PUSH;
         fetcher_push(p);
         break;
@@ -360,14 +429,61 @@ static void fetcher_step(gb_core_t *gb)
     }
 }
 
+/* The window starts, before this dot's pixel leaves, once WY has matched,
+ * with LCDC.5 set, when WX is 7 more than the pixel about to leave (Pan
+ * Docs, "Window"; SameBoy display.c:1870-1931, DMG paths): its line
+ * counter advances, the FIFO is emptied and the fetcher starts over on the
+ * window map, column 0, so the pixels wait for the fetch. WX >= 166 never
+ * starts it on a line (166 advances the counter, and starts the next line
+ * on the window, see mode3_end). WX = 0 starts it while the first tile's
+ * pixels are thrown away, and with SCX % 8 != 0 one dot later. A DMG also
+ * starts it when WX is 6 more, if WX did not change on this clock (a start
+ * missed at 7 more, after LCDC.5 or WY's condition turned on): the screen
+ * then loses a column, "LCD-PPU horizontal desync" (display.c:1900-1909).
+ * Returns 1 when this dot does nothing else. */
+static unsigned window_check(gb_ppu *p)
+{
+    unsigned start = 0u;
+
+    if (p->wx_triggered || !p->wy_triggered || !(p->lcdc & LCDC_WIN_ON))
+        return 0u;
+    if (p->wx == 0u) {
+        start = p->x_pos == (uint8_t)-7
+                || (p->x_pos == (uint8_t)-16 && (p->scx & 7u))
+                || (p->x_pos >= (uint8_t)-15 && p->x_pos <= (uint8_t)-8);
+    } else if (p->wx < 166u) {
+        if (p->wx == (uint8_t)(p->x_pos + 7u)) {
+            start = 1u;
+        } else if (p->wx == (uint8_t)(p->x_pos + 6u) && !p->wx_just_changed) {
+            start = 1u;
+            if (p->lcd_x > 0u)
+                p->lcd_x--;
+        }
+    }
+    if (!start) {
+        if (p->wx == 166u && p->wx == (uint8_t)(p->x_pos + 7u))
+            p->window_y++;
+        return 0u;
+    }
+    p->window_y++;
+    p->window_tile_x = 0u;
+    p->fifo_count = 0u;
+    p->wx_triggered = 1u;
+    p->window_fetching = 1u;
+    p->fetch_step = FETCH_MAP_ADDR;
+    return p->wx == 0u && (p->scx & 7u);
+}
+
 /* One pixel leaves the BG FIFO, if it holds one (SameBoy
  * render_pixel_if_possible, display.c:653-800). While x_pos is in
  * -16..-9 the pixel is thrown away and x_pos's low bits are compared with
  * SCX's: on a match x_pos jumps to -8, so the 8 junk pixels and the first
  * SCX % 8 of the first tile are dropped; reaching -9 without one starts
- * the count again. Pixels at x_pos -8..-1 are dropped too. A drawn pixel
- * takes BGP and LCDC.0 as they are now: LCDC.0 clear makes it colour 0 on
- * DMG, objects still shown (Pan Docs, "LCDC.0"). */
+ * the count again. Right after a window start, x_pos & 7 = 6 also matches
+ * SCX % 8 = 7 (display.c:694, unexplained there). Pixels at x_pos -8..-1
+ * are dropped too. A drawn pixel takes BGP and LCDC.0 as they are now:
+ * LCDC.0 clear makes it colour 0 on DMG, objects still shown (Pan Docs,
+ * "LCDC.0"). */
 static void output_pixel(gb_core_t *gb, uint8_t colour);
 
 static void pop_pixel(gb_core_t *gb)
@@ -377,19 +493,28 @@ static void pop_pixel(gb_core_t *gb)
 
     if (p->fifo_count == 0u)
         return;
-    colour = (uint8_t)(((p->fifo_lo >> 7) & 1u) | ((p->fifo_hi >> 6) & 2u));
-    p->fifo_lo = (uint8_t)(p->fifo_lo << 1);
-    p->fifo_hi = (uint8_t)(p->fifo_hi << 1);
-    p->fifo_count--;
+    if (p->insert_pixel) {
+        p->insert_pixel = 0u;
+        colour = 0u;
+    } else {
+        colour = (uint8_t)(((p->fifo_lo >> 7) & 1u)
+                           | ((p->fifo_hi >> 6) & 2u));
+        p->fifo_lo = (uint8_t)(p->fifo_lo << 1);
+        p->fifo_hi = (uint8_t)(p->fifo_hi << 1);
+        p->fifo_count--;
+    }
 
     if ((uint8_t)(p->x_pos + 16u) < 8u) {
-        if ((p->x_pos & 7u) == (p->scx & 7u)) {
+        if ((p->x_pos & 7u) == (p->scx & 7u)
+            || (p->window_fetching && (p->x_pos & 7u) == 6u
+                && (p->scx & 7u) == 7u)) {
             p->x_pos = (uint8_t)-8;
         } else if (p->x_pos == (uint8_t)-9) {
             p->x_pos = (uint8_t)-16;
             return;
         }
     }
+    p->window_fetching = 0u;
     if (p->x_pos >= GB_SCREEN_WIDTH) { /* -16..-1 as uint8_t */
         p->x_pos++;
         return;
@@ -399,17 +524,13 @@ static void pop_pixel(gb_core_t *gb)
     p->x_pos++;
 }
 
-/* The pixel at screen x = lcd_x, background colour `colour`, mixed with
- * the window and objects (stand-ins) and written out. */
+/* The pixel at screen x = lcd_x, BG or window colour `colour`, mixed with
+ * the objects (stand-in) and written out. */
 static void output_pixel(gb_core_t *gb, uint8_t colour)
 {
     gb_ppu *p = &gb->ppu;
     gb_pixel out;
 
-    if (p->window_on && (int)p->lcd_x >= (int)p->window_wx - 7)
-        colour = plane_pixel(gb, p->lcdc & LCDC_WIN_MAP,
-                             (unsigned)((int)p->lcd_x - (p->window_wx - 7)),
-                             p->window_line);
     if (!(p->lcdc & LCDC_BG_ON))
         colour = 0u;
     out = shade(p->bgp, colour);
@@ -421,7 +542,8 @@ static void output_pixel(gb_core_t *gb, uint8_t colour)
 }
 
 /* The fetch starts: the FIFO holds 8 junk pixels, the fetcher its first
- * step, x_pos -16 (display.c:1845-1855, 2044). */
+ * step, x_pos -16 (display.c:1845-1855, 2044). The fetcher stays on the
+ * window if WX = 166 put it there as the last line ended. */
 static void fifo_start(gb_ppu *p)
 {
     p->drawing = 1u;
@@ -431,12 +553,44 @@ static void fifo_start(gb_ppu *p)
     p->fifo_hi = 0u;
     p->fifo_count = 8u;
     p->fetch_step = FETCH_MAP_ADDR;
-    window_line_start(p);
+    p->no_insertion_glitch = 0u;
 }
 
-/* One dot of mode 3: a pixel leaves, the fetcher steps, and when the 160th
- * pixel has left STAT reads mode 0 at once and the mode 0 condition rises
- * one dot later (display.c:2034, 2088-2108). */
+/* Mode 3 has drawn its 160th pixel (display.c:2044-2087). Columns the
+ * horizontal desync left unwritten repeat the last one written. The window
+ * line counter starts over after line 143; on a DMG, with WY matched,
+ * LCDC.5 set and WX = 166, the next line starts on the window, at its
+ * column 1, with the counter advanced; otherwise it starts on the
+ * background. */
+static void mode3_end(gb_core_t *gb)
+{
+    gb_ppu *p = &gb->ppu;
+
+    if (gb->framebuffer != NULL) {
+        gb_pixel *row = &gb->framebuffer[p->line * GB_SCREEN_WIDTH];
+
+        for (; p->lcd_x < GB_SCREEN_WIDTH; p->lcd_x++)
+            row[p->lcd_x] = p->lcd_x > 0u ? row[p->lcd_x - 1u] : 0u;
+    }
+    p->mode = 0u;
+    p->drawing = 2u;
+    if (p->line == VISIBLE_LINES - 1u)
+        p->window_y = 0xFFu;
+    if (p->wy_triggered && (p->lcdc & LCDC_WIN_ON) && p->wx == 166u) {
+        p->wx_triggered = 1u;
+        p->window_tile_x = 1u;
+        p->window_y++;
+    } else {
+        p->wx_triggered = 0u;
+    }
+}
+
+/* One dot of mode 3: the window may start, then a pixel leaves, the fetcher
+ * steps, and when the 160th pixel has left STAT reads mode 0 at once and
+ * the mode 0 condition rises one dot later (display.c:1870-2044,
+ * 2088-2108). With the window on, WX matching again the pixel about to
+ * leave, as the fetcher is about to read a map entry with a full FIFO,
+ * slips a colour 0 pixel in (display.c:1934-1941). */
 static void mode3_dot(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
@@ -447,12 +601,16 @@ static void mode3_dot(gb_core_t *gb)
         stat_update(gb);
         return;
     }
+    if (window_check(p))
+        return;
+    if (p->wx_triggered && !p->window_fetching
+        && p->wx == (uint8_t)(p->x_pos + 7u)
+        && p->fetch_step == FETCH_MAP_ADDR && p->fifo_count == 8u)
+        p->insert_pixel = 1u;
     pop_pixel(gb);
     fetcher_step(gb);
-    if (p->x_pos == GB_SCREEN_WIDTH) {
-        p->mode = 0u;
-        p->drawing = 2u;
-    }
+    if (p->x_pos == GB_SCREEN_WIDTH)
+        mode3_end(gb);
 }
 
 /* --- Batched mode 3 (performance only) ------------------------------------- */
@@ -461,22 +619,43 @@ static void mode3_dot(gb_core_t *gb)
  * batched as SameBoy batches it (mode3_batching_length, display.c:
  * 1471-1505 and 1856-1869): as the fetch starts, the line's end is known
  * if nothing changes the registers the pipeline reads, 167 + SCX % 8 dots
- * later with only the background fetched (the window and object stand-ins
- * cost no dots); the dots then pass without work and the line is drawn
- * whole at that dot. Any PPU register write before then first runs the
- * dots held back one by one (gb_ppu_write), with the registers they saw,
- * so the result is the pipeline's in every case; test_ppu's "batched
- * mode 3" compares the two paths. VRAM and OAM cannot change in mode 3:
- * the CPU is locked out (M7). The window and object fetches (rung 5's next
- * changes) and OAM DMA (rung 6) must keep a line they make longer or
+ * later with only the background fetched (the object stand-in costs no
+ * dots); the dots then pass without work and the line is drawn whole at
+ * that dot. Any PPU register write before then first runs the dots held
+ * back one by one (gb_ppu_write), with the registers they saw, so the
+ * result is the pipeline's in every case; test_ppu's "batched mode 3"
+ * compares the two paths. VRAM and OAM cannot change in mode 3: the CPU
+ * is locked out (M7).
+ * A line the window can reach is not batched: the fetcher is on the
+ * window already (WX = 166), WY has matched with LCDC.5 set, or with
+ * LCDC.5 clear and WX < 167, where the one-pixel push can happen, or a WY
+ * check is pending. SameBoy leaves out the same lines, but batches a
+ * window line with no HBlank interrupt as 300 dots long, which STAT can
+ * see; gb-c runs those dot by dot instead. The object fetches (rung 5's
+ * next change) and OAM DMA (rung 6) must keep a line they make longer or
  * change out of the batch, as SameBoy's conditions do. */
 #define BATCH_DOTS 167u
 
 static void batch_start(gb_ppu *p)
 {
+    if (p->wx_triggered || p->wy_check_in != 0u
+        || (p->wy_triggered
+            && ((p->lcdc & LCDC_WIN_ON) || p->wx < 167u)))
+        return;
     p->batched = 1u;
     p->batch_start = p->dot;
     p->batch_end = (uint16_t)(p->dot + BATCH_DOTS + (p->scx & 7u));
+}
+
+/* The fetch starts, and its first dot runs at once: SameBoy enters its
+ * mode 3 loop at mode_3_start, with no dot in between (display.c:
+ * 1847-1870), which is also where a batch replays from. */
+static void mode3_start(gb_core_t *gb)
+{
+    fifo_start(&gb->ppu);
+    batch_start(&gb->ppu);
+    if (!gb->ppu.batched)
+        mode3_dot(gb);
 }
 
 /* The batch's dots so far, run one by one: from here on the line is the
@@ -508,8 +687,7 @@ static void batch_finish(gb_core_t *gb)
     for (x = 0; x < GB_SCREEN_WIDTH; x++)
         output_pixel(gb, plane_pixel(gb, map, (p->scx + x) & 0xFFu, y));
     p->x_pos = GB_SCREEN_WIDTH;
-    p->mode = 0u;
-    p->drawing = 2u;
+    mode3_end(gb);
 }
 
 /* A frame boundary for the frontend (gb.h): the vblank callback, and
@@ -557,16 +735,18 @@ static unsigned next_event(const gb_ppu *p)
     return *e;
 }
 
+/* WY's condition holds until the frame ends (display.c:2242-2243); the
+ * window line counter starts over after line 143 (mode3_end). */
 static void start_frame(gb_ppu *p)
 {
     p->line = 0u;
     p->wy_triggered = 0u;
-    p->window_line = 0xFFu; /* the first drawn line makes it 0 */
 }
 
 /* Dot 0 of a line. On lines 144-153 the comparator loses its value at
  * once (display.c:2144-2147, 2214-2219); on a visible line nothing is
- * seen before LY changes. */
+ * seen before LY changes, but WY is checked against the line the
+ * comparator still sees, the last one (display.c:1760-1761). */
 static void start_line(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
@@ -577,6 +757,8 @@ static void start_line(gb_core_t *gb)
         start_frame(p);
     if (p->line >= VISIBLE_LINES)
         compare_ly(gb, 0u, 0u);
+    else
+        wy_check(p);
 }
 
 /* A visible line (display.c:1757-1836, 2088-2140). */
@@ -602,14 +784,14 @@ static void visible_event(gb_core_t *gb)
         break;
     case DOT_MODE2:
         /* The scan starts; the mode 2 condition is seen once more and
-         * then dropped for the rest of the scan (display.c:1790-1800). */
+         * then dropped for the rest of the scan, and WY is checked
+         * against the new line (display.c:1789-1800). */
         p->mode = 2u;
         p->scan_index = 0u;
         p->object_count = 0u;
-        if ((p->lcdc & LCDC_WIN_ON) && p->wy == p->line)
-            p->wy_triggered = 1u;
         p->irq_mode = PPU_IRQ_MODE2;
         compare_ly(gb, p->line, 1u);
+        wy_check(p);
         p->irq_mode = PPU_IRQ_NONE;
         stat_update(gb);
         break;
@@ -618,8 +800,7 @@ static void visible_event(gb_core_t *gb)
         stat_update(gb);
         break;
     case DOT_FIFO:
-        fifo_start(p);
-        batch_start(p);
+        mode3_start(gb);
         break;
     case DOT_NEXT_OAM:
         /* The next line's mode 2 condition is set here but only seen
@@ -645,8 +826,7 @@ static void first_line_event(gb_core_t *gb)
         stat_update(gb);
         break;
     case DOT_FIRST_FIFO:
-        fifo_start(p);
-        batch_start(p);
+        mode3_start(gb);
         break;
     case DOT_NEXT_OAM:
         p->irq_mode = PPU_IRQ_MODE2;
@@ -744,6 +924,7 @@ void gb_ppu_advance(gb_core_t *gb, unsigned clocks)
             p->dot++;
             clocks--;
             mode3_dot(gb);
+            run_wy_check(p, 1u);
             continue;
         }
         target = next_event(p);
@@ -751,18 +932,21 @@ void gb_ppu_advance(gb_core_t *gb, unsigned clocks)
 
         if (step > clocks)
             step = clocks;
+        if (p->wy_check_in != 0u && step > p->wy_check_in)
+            step = p->wy_check_in;
         p->dot = (uint16_t)(p->dot + step);
         clocks -= step;
         if (p->mode == 2u)
             scan_oam(gb, p->dot);
-        if (p->dot != target)
-            continue;
-        if (p->first_line)
-            first_line_event(gb);
-        else if (p->line < VISIBLE_LINES)
-            visible_event(gb);
-        else
-            vblank_event(gb);
+        if (p->dot == target) {
+            if (p->first_line)
+                first_line_event(gb);
+            else if (p->line < VISIBLE_LINES)
+                visible_event(gb);
+            else
+                vblank_event(gb);
+        }
+        run_wy_check(p, step);
     }
 }
 
@@ -837,7 +1021,7 @@ static void power_on(gb_ppu *p)
     p->obp1 = 0xFFu;
     p->ly_cmp_valid = 1u;
     p->irq_mode = PPU_IRQ_NONE;
-    p->window_line = 0xFFu;
+    p->window_y = 0xFFu;
 }
 
 void gb_ppu_reset(gb_core_t *gb, int power_on_state)
@@ -873,7 +1057,9 @@ void gb_ppu_reset(gb_core_t *gb, int power_on_state)
     p->ly_cmp_valid = 1u;
     p->stat_line = 0u;
     p->wy_triggered = 0u;
-    p->window_line = 0xFFu;
+    p->wy_check_in = 0u;
+    p->window_y = 0xFFu; /* line 143 started it over */
+    p->wx_triggered = 0u;
     stat_update(gb);
 }
 
@@ -907,16 +1093,29 @@ uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
  * frame_skip_state, memory.c:1530-1535), and if more than 10 lines' clocks
  * have passed since the last frame boundary, one ends here first, so
  * frames never come further apart than one LCD frame ("Trigger a vblank
- * here so we don't exceed LCDC_PERIOD", memory.c:1519-1524). */
+ * here so we don't exceed LCDC_PERIOD", memory.c:1519-1524). Either way
+ * the window starts over: no WY match, its line counter before line 0, the
+ * fetcher on the background (display.c:588, 1666-1667, 1713).
+ * Clearing LCDC.5 while the window is being fetched turns off the one-pixel
+ * push for the rest of the line (sm83_cpu.c:241-243), and every LCDC write
+ * schedules a WY check (memory.c:1560). */
 static void write_lcdc(gb_core_t *gb, uint8_t value)
 {
     gb_ppu *p = &gb->ppu;
     uint8_t was_on = p->lcdc & LCDC_ON;
 
+    if ((p->lcdc & LCDC_WIN_ON) && !(value & LCDC_WIN_ON)
+        && p->window_fetching)
+        p->no_insertion_glitch = 1u;
     p->lcdc = value;
-    if (was_on == (value & LCDC_ON))
+    if (was_on == (value & LCDC_ON)) {
+        schedule_wy_check(p);
         return;
+    }
     start_frame(p);
+    p->window_y = 0xFFu;
+    p->wx_triggered = 0u;
+    p->wy_check_in = 0u;
     p->dot = 0u;
     p->drawing = 0u;
     p->batched = 0u;
@@ -932,6 +1131,7 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
         p->first_line = 1u;
         p->irq_mode = PPU_IRQ_NONE;
         stat_update(gb);
+        schedule_wy_check(p);
     }
 }
 
@@ -956,7 +1156,10 @@ void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
     case 0x47: p->bgp = value; break;
     case 0x48: p->obp0 = value; break;
     case 0x49: p->obp1 = value; break;
-    case 0x4A: p->wy = value; break;
+    case 0x4A: /* memory.c:1458-1461 */
+        p->wy = value;
+        schedule_wy_check(p);
+        break;
     case 0x4B: p->wx = value; break;
     default: break; /* LY is read-only; DMA ($FF46) is rung 6's */
     }

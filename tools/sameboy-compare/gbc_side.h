@@ -28,4 +28,9 @@ void gbsc_gbc_set_budget(gbsc_gbc *g, uint64_t budget);
  * callback; CY is gb_clock_count() there. */
 int gbsc_gbc_next(void *ctx, gbsc_entry *out);
 
+/* Frame comparison (main.c, frames): runs to the core's next frame
+ * boundary (gb_run_frame) and writes its 160x144 shades, 0 (white) to 3
+ * (black), into shades. Once frame() is called, next() must not be. */
+void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades);
+
 #endif /* GBSC_GBC_SIDE_H */

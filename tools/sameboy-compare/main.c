@@ -6,17 +6,27 @@
  *
  *   sameboy-compare compare --boot-rom FILE (--rom FILE | --synthetic KIND)
  *                           [--max-instructions N] [--from 0000|0100]
+ *   sameboy-compare frames --boot-rom FILE (--rom FILE | --synthetic KIND)
+ *                          --frames N
  *   sameboy-compare dump --boot-rom FILE --synthetic KIND [--output FILE]
  *   sameboy-compare make-rom --synthetic KIND --output FILE
  *
- * KIND is checksum-zero or checksum-nonzero (rom.h). By default the
+ * KIND is checksum-zero or checksum-nonzero (rom.h), or a window ROM's
+ * name (window_rom.h). By default the
  * comparison starts at the $0100 handoff: SameBoy runs the official boot
  * ROM up to it, gb-c starts there without one (phases 2-3). With --from
  * 0000 both run the boot ROM from power-on and every entry is compared, CY
  * counted from power-on (docs/research/phase-4.md, M11; phase 4 gate,
  * criterion 2).
  *
- * Exit codes: 0 no divergence (or file written), 1 divergence, 2 usage or
+ * frames runs both cores with the boot ROM from power-on and compares the
+ * picture at every frame boundary for N frames, stopping at the first
+ * frame that differs and printing its first differing lines (SameBoy's
+ * row, then gb-c's with the equal pixels blanked). For mechanisms seen in
+ * the picture rather than in the registers (docs/research/phase-4.md, M5).
+ *
+ * Exit codes: 0 no divergence (or file written), 1 divergence (or a frame
+ * that differs), 2 usage or
  * other error, 77 skipped (a ROM or the boot ROM is missing, as gb-romtest
  * reports it).
  */
@@ -24,6 +34,7 @@
 #include "gbc_side.h"
 #include "rom.h"
 #include "sameboy_side.h"
+#include "window_rom.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -45,6 +56,7 @@ typedef struct options {
     const char *synthetic;
     const char *output;
     uint64_t max_instructions;
+    uint64_t frames;
     int from_power_on;
 } options;
 
@@ -54,10 +66,13 @@ static void usage(void)
           "  sameboy-compare compare --boot-rom FILE "
           "(--rom FILE | --synthetic KIND) [--max-instructions N]\n"
           "                          [--from 0000|0100]\n"
+          "  sameboy-compare frames --boot-rom FILE "
+          "(--rom FILE | --synthetic KIND) --frames N\n"
           "  sameboy-compare dump --boot-rom FILE --synthetic KIND "
           "[--output FILE]\n"
           "  sameboy-compare make-rom --synthetic KIND --output FILE\n"
-          "KIND: checksum-zero or checksum-nonzero\n",
+          "KIND: checksum-zero, checksum-nonzero or a window ROM "
+          "(window-sweep-8, ...)\n",
           stderr);
 }
 
@@ -139,12 +154,18 @@ static int parse_options(int argc, char **argv, options *o)
                 o->from_power_on = 1;
             else if (strcmp(value, "0100") != 0)
                 return -1;
-        } else if (strcmp(arg, "--max-instructions") == 0) {
+        } else if (strcmp(arg, "--max-instructions") == 0
+                   || strcmp(arg, "--frames") == 0) {
             char *end;
+            unsigned long long n;
             errno = 0;
-            o->max_instructions = strtoull(value, &end, 10);
+            n = strtoull(value, &end, 10);
             if (errno != 0 || *end != '\0' || *value == '\0')
                 return -1;
+            if (arg[2] == 'f')
+                o->frames = n;
+            else
+                o->max_instructions = n;
         } else {
             fprintf(stderr, "sameboy-compare: unknown option '%s'\n", arg);
             return -1;
@@ -165,13 +186,18 @@ static int load_rom(const options *o, uint8_t **rom, size_t *size)
     }
     if (o->rom != NULL)
         return read_file(o->rom, rom, size);
-    if (parse_kind(o->synthetic, &kind) != 0)
-        return EXIT_USAGE;
     *rom = malloc(GBSC_ROM_SIZE);
     if (*rom == NULL)
         return EXIT_USAGE;
-    gbsc_make_rom(*rom, kind);
     *size = GBSC_ROM_SIZE;
+    if (gbsc_make_window_rom(*rom, o->synthetic) == 0)
+        return 0;
+    if (parse_kind(o->synthetic, &kind) != 0) {
+        free(*rom);
+        *rom = NULL;
+        return EXIT_USAGE;
+    }
+    gbsc_make_rom(*rom, kind);
     return 0;
 }
 
@@ -233,6 +259,86 @@ static int run_compare(const options *o)
     }
     gbsc_sameboy_free(sb);
     gbsc_gbc_free(gc);
+    free(boot);
+    free(rom);
+    return rc;
+}
+
+/* --- frames ------------------------------------------------------------------ */
+
+#define FRAME_PIXELS (160u * 144u)
+#define SHOWN_LINES 8u
+
+/* Prints the first SHOWN_LINES lines that differ: SameBoy's shades, then
+ * gb-c's with the pixels equal to SameBoy's as spaces. */
+static void show_frame_diff(const uint8_t *sb, const uint8_t *gc)
+{
+    unsigned x, y, shown = 0;
+
+    for (y = 0; y < 144u && shown < SHOWN_LINES; y++) {
+        const uint8_t *a = sb + y * 160u, *b = gc + y * 160u;
+
+        if (memcmp(a, b, 160u) == 0)
+            continue;
+        printf("%3u SameBoy ", y);
+        for (x = 0; x < 160u; x++)
+            putchar('0' + a[x]);
+        printf("\n    gb-c    ");
+        for (x = 0; x < 160u; x++)
+            putchar(a[x] == b[x] ? ' ' : '0' + b[x]);
+        putchar('\n');
+        shown++;
+    }
+}
+
+static int run_frames(const options *o)
+{
+    uint8_t *boot = NULL, *rom = NULL;
+    size_t boot_size = 0, rom_size = 0;
+    gbsc_sameboy *sb = NULL;
+    gbsc_gbc *gc = NULL;
+    uint8_t *sb_px = NULL, *gc_px = NULL;
+    uint64_t f;
+    int rc;
+
+    if (o->boot_rom == NULL || o->frames == 0) {
+        fputs("sameboy-compare: frames needs --boot-rom and --frames\n",
+              stderr);
+        return EXIT_USAGE;
+    }
+    rc = read_file(o->boot_rom, &boot, &boot_size);
+    if (rc == 0)
+        rc = load_rom(o, &rom, &rom_size);
+    if (rc == 0) {
+        sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
+        gc = gbsc_gbc_new(rom, rom_size, boot, boot_size);
+        sb_px = malloc(FRAME_PIXELS);
+        gc_px = malloc(FRAME_PIXELS);
+        if (sb == NULL || gc == NULL || sb_px == NULL || gc_px == NULL) {
+            fputs("sameboy-compare: cannot start both sides\n", stderr);
+            rc = EXIT_USAGE;
+        }
+    }
+    for (f = 0; rc == 0 && f < o->frames; f++) {
+        if (gbsc_sameboy_frame(sb, sb_px) != 0) {
+            fprintf(stderr, "sameboy-compare: SameBoy gave no frame %"
+                            PRIu64 "\n", f);
+            rc = EXIT_USAGE;
+            break;
+        }
+        gbsc_gbc_frame(gc, gc_px);
+        if (memcmp(sb_px, gc_px, FRAME_PIXELS) != 0) {
+            printf("frame %" PRIu64 " differs\n", f);
+            show_frame_diff(sb_px, gc_px);
+            rc = EXIT_DIVERGED;
+        }
+    }
+    if (rc == 0)
+        printf("no difference in %" PRIu64 " frames\n", o->frames);
+    gbsc_sameboy_free(sb);
+    gbsc_gbc_free(gc);
+    free(sb_px);
+    free(gc_px);
     free(boot);
     free(rom);
     return rc;
@@ -325,9 +431,11 @@ static int run_make_rom(const options *o)
 
     if (o->synthetic == NULL || o->output == NULL)
         return EXIT_USAGE;
-    if (parse_kind(o->synthetic, &kind) != 0)
-        return EXIT_USAGE;
-    gbsc_make_rom(rom, kind);
+    if (gbsc_make_window_rom(rom, o->synthetic) != 0) {
+        if (parse_kind(o->synthetic, &kind) != 0)
+            return EXIT_USAGE;
+        gbsc_make_rom(rom, kind);
+    }
     out = fopen(o->output, "wb");
     if (out == NULL || fwrite(rom, 1, sizeof rom, out) != sizeof rom) {
         if (out != NULL)
@@ -348,6 +456,8 @@ int main(int argc, char **argv)
     }
     if (strcmp(o.command, "compare") == 0)
         return run_compare(&o);
+    if (strcmp(o.command, "frames") == 0)
+        return run_frames(&o);
     if (strcmp(o.command, "dump") == 0)
         return run_dump(&o);
     if (strcmp(o.command, "make-rom") == 0)

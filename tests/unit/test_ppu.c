@@ -1399,6 +1399,266 @@ static void test_lcdc_bg_disable_lands_one_clock_early(gbt_ctx *t)
     bench_free(b);
 }
 
+/* --- The window in the fetcher (M5) ----------------------------------------- */
+
+/* Window tests: the background is tile 0, colour 1 everywhere; the window
+ * map ($9C00) is tile 1, colour 3, but its column 1 is tile 2, colour 2,
+ * and WY = 4, so the window may start on line 8. lcdc's other bits are
+ * WIN_MAP | TILES_8000 | BG_ON. */
+#define WIN_LCDC (WIN_MAP | TILES_8000 | BG_ON)
+
+static void window_setup(bench *b, uint8_t wx)
+{
+    unsigned i;
+
+    lcd_off_and_clear(b);
+    tile_solid(b, 0x8000u, 1u);
+    tile_solid(b, 0x8010u, 3u);
+    tile_solid(b, 0x8020u, 2u);
+    for (i = 0; i < 0x400u; i++)
+        poke(b, (uint16_t)(0x9C00u + i), (i & 31u) == 1u ? 0x02u : 0x01u);
+    poke(b, 0xFF4Au, 4u);
+    poke(b, 0xFF4Bu, wx);
+}
+
+/* Runs the PPU to the end of the current line's mode 3 and returns the dot
+ * at which STAT reads mode 0. */
+static unsigned run_mode3(bench *b)
+{
+    while (mode(b) == 3u)
+        gb_ppu_advance(b->gb, 1u);
+    return b->gb->ppu.dot;
+}
+
+/* The window starts when WX is 7 more than the pixel about to leave: the
+ * FIFO is emptied and the fetcher starts over on the window map, so the
+ * line waits for one fetch, 6 dots (Pan Docs, "Mode 3 length": "+6 dots
+ * ... window"; SameBoy display.c:1910-1927). WX = 87 shows it from x = 80,
+ * column 0 first, then column 1; mode 0 comes at dot 262, not 256. */
+static void test_window_costs_a_fetch(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    window_setup(b, 87u);
+    draw_at(b, WIN_ON | WIN_LCDC, 8u, 88u);
+    GBT_CHECK(t, run_mode3(b) == 262u);
+    GBT_CHECK(t, pixel(b, 79u, 8u) == 1u);
+    GBT_CHECK(t, pixel(b, 80u, 8u) == 3u && pixel(b, 87u, 8u) == 3u);
+    GBT_CHECK(t, pixel(b, 88u, 8u) == 2u);
+    bench_free(b);
+}
+
+/* WX = 0 starts the window while the first tile's pixels are thrown away
+ * (SameBoy display.c:1885-1895): with SCX % 8 = 0 as x = -7 is about to
+ * leave, so the window's first 7 pixels are dropped and mode 3 is 6 dots
+ * longer; with SCX % 8 != 0 at once, one dot later (display.c:1915-1918),
+ * and the window's pixels are then dropped through the SCX count: mode 3
+ * is 7 dots longer than with no window. */
+static void test_window_at_wx_0(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned s;
+
+    window_setup(b, 0u);
+    for (s = 0; s < 8u; s++) {
+        poke(b, 0xFF43u, (uint8_t)s);
+        draw_at(b, WIN_ON | WIN_LCDC, 8u, 88u);
+        GBT_CHECK(t, run_mode3(b) == 256u + s + (s != 0u ? 7u : 6u));
+    }
+    bench_free(b);
+}
+
+/* WX = 166 never starts the window inside a line, but as mode 3 ends with
+ * WY matched and LCDC.5 set the next line starts on the window, at its
+ * column 1 (SameBoy display.c:2080-2083, DMG): with WY = 8, line 8 is all
+ * background and line 9 shows window column 1 from x = 0, then column 2
+ * (tile 1), with no window start, so no extra dots. */
+static void test_window_at_wx_166(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned x;
+    int ok = 1;
+
+    window_setup(b, 166u);
+    poke(b, 0xFF4Au, 8u);
+    draw_at(b, WIN_ON | WIN_LCDC, 8u, 88u);
+    GBT_CHECK(t, run_mode3(b) == 256u);
+    for (x = 0; x < GB_SCREEN_WIDTH; x++)
+        ok &= pixel(b, x, 8u) == 1u;
+    GBT_CHECK(t, ok);
+    while (b->gb->ppu.line != 9u || b->gb->ppu.dot != 88u)
+        gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, run_mode3(b) == 256u);
+    GBT_CHECK(t, pixel(b, 0u, 9u) == 2u && pixel(b, 7u, 9u) == 2u);
+    GBT_CHECK(t, pixel(b, 8u, 9u) == 3u);
+    bench_free(b);
+}
+
+/* LCDC.5 cleared while the window is drawn sends the fetcher back to the
+ * background as it reads its next map entry (SameBoy display.c:922-925).
+ * With WX = 7 the window starts as pixel 0 is about to leave, at dot 97,
+ * and tile k (k >= 1) has its map entry read at dot 95 + 8k: cleared at
+ * dot 150, tiles 0-6 are the window's and tile 7 on the background's. */
+static void test_window_off_mid_line(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned x;
+    int ok = 1;
+
+    window_setup(b, 7u);
+    draw_at(b, WIN_ON | WIN_LCDC, 8u, 150u);
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_LCDC));
+    GBT_CHECK(t, run_mode3(b) == 262u);
+    for (x = 0; x < GB_SCREEN_WIDTH; x++)
+        ok &= pixel(b, x, 8u)
+              == (x < 8u ? 3u : x < 16u ? 2u : x < 56u ? 3u : 1u);
+    GBT_CHECK(t, ok);
+    bench_free(b);
+}
+
+/* On a DMG, once WY has matched, a push with LCDC.5 clear at the pixel
+ * where WX would start the window pushes one colour 0 pixel instead, and
+ * the row follows on the next dot (SameBoy display.c:1081-1099, its issue
+ * 278). Pushes happen as pixel 8k is about to leave, so WX = 87 makes
+ * pixel 80 colour 0 and shifts the rest of the line one pixel right, its
+ * last pixel lost: with a background of alternating colours 1 and 2,
+ * x = 81 shows colour 1. The fetcher is two dots ahead of the FIFO, so
+ * the next row is ready in time and mode 3 is no longer. */
+static void test_window_off_inserts_a_pixel(gbt_ctx *t)
+{
+    static const uint8_t stripes[8] = {1, 2, 1, 2, 1, 2, 1, 2};
+    bench *b = bench_new();
+    unsigned x;
+    int ok = 1;
+
+    window_setup(b, 87u);
+    tile_row_pattern(b, 0x8000u, stripes);
+    draw_at(b, WIN_ON | WIN_LCDC, 7u, 300u); /* WY matched on line 4 */
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_LCDC));
+    while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 88u)
+        gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, run_mode3(b) == 256u);
+    for (x = 0; x < GB_SCREEN_WIDTH; x++)
+        ok &= pixel(b, x, 8u)
+              == (x == 80u ? 0u : (x < 80u) == !(x & 1u) ? 1u : 2u);
+    GBT_CHECK(t, ok);
+    bench_free(b);
+}
+
+/* A WY write schedules a WY check at the next dot that is 1 modulo 4
+ * (SameBoy wy_check_scheduled, display.c:1534-1559): WY = LY written at
+ * dot 120 of line 8 is seen at dot 121, written at dot 121 at dot 125.
+ * The window may then start on the same line: with WX = 47, at x = 40. */
+static void test_wy_write_checks_four_dots_later(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    window_setup(b, 47u);
+    poke(b, 0xFF4Au, 200u);
+    draw_at(b, WIN_ON | WIN_LCDC, 8u, 120u);
+    gb_ppu_write(b->gb, WY, 8u);
+    GBT_CHECK(t, !b->gb->ppu.wy_triggered);
+    gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, b->gb->ppu.wy_triggered);
+    GBT_CHECK(t, run_mode3(b) == 262u);
+    GBT_CHECK(t, pixel(b, 39u, 8u) == 1u && pixel(b, 40u, 8u) == 3u);
+
+    poke(b, 0xFF4Au, 200u);
+    draw_at(b, WIN_ON | WIN_LCDC, 8u, 121u);
+    gb_ppu_write(b->gb, WY, 8u);
+    gb_ppu_advance(b->gb, 3u);
+    GBT_CHECK(t, !b->gb->ppu.wy_triggered);
+    gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, b->gb->ppu.wy_triggered);
+    bench_free(b);
+}
+
+/* WY is also checked as a line starts, against the line the comparator
+ * still sees (SameBoy display.c:1760-1761): after turning the LCD on it
+ * sees 0 as line 1 starts, so WY = 0 starts the window on line 1, which
+ * the check as the OAM scan starts (WY == 1) would not. */
+static void test_wy_0_after_lcd_on(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    window_setup(b, 87u);
+    poke(b, 0xFF4Au, 0u);
+    draw_at(b, WIN_ON | WIN_LCDC, 1u, 88u);
+    GBT_CHECK(t, run_mode3(b) == 262u);
+    bench_free(b);
+}
+
+/* With WY matched, LCDC.5 set after the pixel at which WX would have
+ * started the window: a DMG still starts it when WX is 6 more than the
+ * pixel about to leave, and the screen loses a column ("LCD-PPU horizontal
+ * desync", SameBoy display.c:1900-1909); the last column repeats the one
+ * before (display.c:2051-2062). LCDC.5 set at dot 137, pixel 41 about to
+ * leave at dot 138, WX = 47: window pixel n lands at x = 40 + n, so with a
+ * window of alternating colours 3 and 2, x = 158 is 3 and x = 159 repeats
+ * it. */
+static void test_window_late_start_desyncs(gbt_ctx *t)
+{
+    static const uint8_t stripes[8] = {3, 2, 3, 2, 3, 2, 3, 2};
+    bench *b = bench_new();
+
+    window_setup(b, 47u);
+    tile_row_pattern(b, 0x8010u, stripes);
+    tile_row_pattern(b, 0x8020u, stripes);
+    draw_at(b, WIN_ON | WIN_LCDC, 7u, 300u);
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_LCDC));
+    while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 137u)
+        gb_ppu_advance(b->gb, 1u);
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_ON | WIN_LCDC));
+    GBT_CHECK(t, run_mode3(b) == 262u);
+    GBT_CHECK(t, pixel(b, 39u, 8u) == 1u);
+    GBT_CHECK(t, pixel(b, 40u, 8u) == 3u && pixel(b, 41u, 8u) == 2u);
+    GBT_CHECK(t, pixel(b, 158u, 8u) == 3u && pixel(b, 159u, 8u) == 3u);
+    bench_free(b);
+}
+
+/* For one clock after a WX write lands, WX being 6 more than the pixel
+ * about to leave does not start the window (GB_CONFLICT_WX_DMG,
+ * wx_just_changed, sm83_cpu.c:263-269): WX = 47 written as dot 137 ends
+ * is not seen at 6 more as pixel 41 is about to leave, nor at 7 more
+ * after, so line 8 stays background. */
+static void test_wx_write_does_not_start_at_6_more(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned x;
+    int ok = 1;
+
+    window_setup(b, 200u);
+    draw_at(b, WIN_ON | WIN_LCDC, 8u, 137u);
+    gb_cpu_cycle_write(&b->gb->cpu, 0xFF4Bu, 47u);
+    gb_bus_sync(b->gb);
+    GBT_CHECK(t, run_mode3(b) == 256u);
+    for (x = 0; x < GB_SCREEN_WIDTH; x++)
+        ok &= pixel(b, x, 8u) == 1u;
+    GBT_CHECK(t, ok);
+    bench_free(b);
+}
+
+/* Right after a window start, a pixel thrown away at x_pos & 7 = 6 also
+ * matches SCX % 8 = 7 (SameBoy display.c:694, "Why does this happen?").
+ * With WX = 0 and SCX = 7, LCDC.5 set at dot 94 starts the window with
+ * x_pos at -10. After the 6-dot fetch the window's first pixel, at -10,
+ * jumps to -8 instead of going on to -9, so mode 0 comes at dot 269, one
+ * dot before the 270 it would take through -9. */
+static void test_window_start_scx_7_quirk(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    window_setup(b, 0u);
+    poke(b, 0xFF43u, 7u);
+    draw_at(b, WIN_ON | WIN_LCDC, 7u, 300u);
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_LCDC));
+    while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 94u)
+        gb_ppu_advance(b->gb, 1u);
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_ON | WIN_LCDC));
+    GBT_CHECK(t, run_mode3(b) == 269u);
+    bench_free(b);
+}
+
 /* Draws line 8 with SCX = scx into row 8 of the screen, and returns the
  * dot at which STAT reads mode 0. With per_dot, a write that changes
  * nothing (BGP with its own value) lands as the fetch starts, so the
@@ -1418,8 +1678,8 @@ static unsigned draw_line_8(bench *b, uint8_t lcdc, uint8_t scx, int per_dot)
  * display.c:1471-1505) must give the pipeline's picture and timing: the
  * same row and the same mode 0 dot for every SCX % 8, SCX's coarse bits
  * wrapping around the map, SCY's fine and coarse bits, both maps and both
- * tile data areas, with a background of distinct tiles, the window and an
- * object on the line. */
+ * tile data areas, with a background of distinct tiles and an object on
+ * the line. Lines the window can reach are not batched (next test). */
 static void test_batched_mode3(gbt_ctx *t)
 {
     static const uint8_t lcdcs[4] = {
@@ -1436,7 +1696,7 @@ static void test_batched_mode3(gbt_ctx *t)
              (uint8_t)(i * 37u + (i >> 8) * 101u));
     for (i = 0; i < 0x800u; i++) /* both maps: varied tile numbers */
         poke(b, (uint16_t)(0x9800u + i), (uint8_t)(i * 7u + (i >> 5)));
-    wr(b, WY, 8u);
+    wr(b, WY, 200u);
     wr(b, WX, 120u);
     object(b, 0u, 16u + 6u, 40u, 5u, 0x00u);
     wr(b, BGP, 0x1Bu);
@@ -1454,6 +1714,59 @@ static void test_batched_mode3(gbt_ctx *t)
                              sizeof row) == 0;
             }
     GBT_CHECK(t, ok);
+    bench_free(b);
+}
+
+
+/* Draws line 8 to the dot after the fetch starts and returns whether its
+ * mode 3 is batched. */
+static int line_8_batched(bench *b)
+{
+    while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 90u)
+        gb_ppu_advance(b->gb, 1u);
+    return b->gb->ppu.batched != 0u;
+}
+
+/* The window can reach a line, which is then drawn dot by dot, when the
+ * fetcher is on the window already (WX = 166 as the last line ended), WY
+ * has matched with LCDC.5 set, or with LCDC.5 clear and WX < 167 (the
+ * one-colour-0-pixel push), or a WY check is pending (SameBoy
+ * mode3_batching_length, display.c:1471-1505, its window conditions). */
+static void test_window_lines_not_batched(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    window_setup(b, 87u); /* WY = 4 */
+    draw_at(b, WIN_ON | WIN_LCDC, 7u, 300u);
+    GBT_CHECK(t, !line_8_batched(b));
+
+    draw_at(b, WIN_ON | WIN_LCDC, 7u, 300u);
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_LCDC));
+    poke(b, 0xFF4Bu, 166u);
+    GBT_CHECK(t, !line_8_batched(b));
+
+    poke(b, 0xFF4Bu, 167u);
+    draw_at(b, WIN_ON | WIN_LCDC, 7u, 300u);
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_LCDC));
+    GBT_CHECK(t, b->gb->ppu.wy_triggered);
+    GBT_CHECK(t, line_8_batched(b));
+
+    /* WX = 166 as line 7 ends puts line 8 on the window, LCDC.5 since
+     * cleared and WX moved out of reach: only that keeps it unbatched. */
+    poke(b, 0xFF4Bu, 166u);
+    draw_at(b, WIN_ON | WIN_LCDC, 7u, 300u);
+    GBT_CHECK(t, b->gb->ppu.wx_triggered);
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_LCDC));
+    poke(b, 0xFF4Bu, 200u);
+    GBT_CHECK(t, !line_8_batched(b));
+
+    poke(b, 0xFF4Au, 200u);
+    draw_at(b, WIN_ON | WIN_LCDC, 8u, 85u);
+    GBT_CHECK(t, line_8_batched(b));
+    draw_at(b, WIN_ON | WIN_LCDC, 8u, 85u);
+    poke(b, 0xFF4Au, 255u);
+    GBT_CHECK(t, b->gb->ppu.wy_check_in != 0u);
+    GBT_CHECK(t, !line_8_batched(b));
     bench_free(b);
 }
 
@@ -1508,7 +1821,20 @@ int main(void)
          test_lcdc_bg_enable_lands_two_clocks_early},
         {"LCDC BG disable lands one clock early",
          test_lcdc_bg_disable_lands_one_clock_early},
+        {"window costs a fetch", test_window_costs_a_fetch},
+        {"window at WX 0", test_window_at_wx_0},
+        {"window at WX 166", test_window_at_wx_166},
+        {"window off mid-line", test_window_off_mid_line},
+        {"window off inserts a pixel", test_window_off_inserts_a_pixel},
+        {"WY write checks four dots later",
+         test_wy_write_checks_four_dots_later},
+        {"WY 0 after LCD on", test_wy_0_after_lcd_on},
+        {"window late start desyncs", test_window_late_start_desyncs},
+        {"WX write does not start at 6 more",
+         test_wx_write_does_not_start_at_6_more},
+        {"window start SCX 7 quirk", test_window_start_scx_7_quirk},
         {"batched mode 3", test_batched_mode3},
+        {"window lines not batched", test_window_lines_not_batched},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
