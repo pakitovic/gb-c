@@ -120,7 +120,7 @@ Every phase follows the cycle in `AGENTS.md`: research dossier → development �
 
 | Rung | Mechanism | Tests |
 |---|---|---|
-| 1 | Functional raster | `dmg-acid2`, Mooneye `manual-only/sprite_priority` |
+| 1 | Functional raster | `dmg-acid2`, Mooneye `manual-only/sprite_priority`, Blargg `halt_bug` |
 | 2 | OAM access | Mooneye `acceptance/bits/mem_oam` |
 | 3 | STAT / LY / LYC with fixed-length mode 3 | Mooneye `intr_1_2_timing-GS`, `intr_2_0_timing`, `intr_2_mode3_timing`, `intr_2_oam_ok_timing`, `vblank_stat_intr-GS`, `stat_irq_blocking`, `stat_lyc_onoff`, `di_timing-GS`, `halt_ime0_ei`, `halt_ime0_nointr_timing`, `halt_ime1_timing2-GS`, `interrupts/ie_push` |
 | 4 | LCD off/on and restart | Mooneye `lcdon_timing-GS`, `lcdon_write_timing-GS` |
@@ -202,7 +202,7 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 One feature per phase, however small. Phases 5–22 were numbered on 2026-12-03 to keep whole numbers in order (old 4b → 5, 5 → 8, 6 → 7, 7 → 9, 8 → 17, 9 → 21, 10 → 22); the documents were updated to match.
 
 - **Phase 7 — Mappers:** MBC2, MBC3 with RTC, MBC5 with rumble, MBC1M (`docs/research/phase-3.md`, D7); battery-backed RAM and RTC exposed to the frontend as a buffer in the standard `.sav` layout, defined in this phase: the raw cartridge RAM followed, for MBC3 with RTC, by the 48-byte RTC footer of BGB and VBA-M, as SameBoy writes it (`GB_save_battery_to_buffer()`, `Core/gb.c`); no other save format is read or converted; Mooneye `oam_dma/sources-GS` (`docs/research/phase-4.md`, D7).
-- **Phase 8 — DMG APU**, with Mooneye `bits/unused_hwio-GS` and `boot_hwio-dmgABCmgb` (`docs/research/phase-4.md`, D7), and a per-channel mute switch modelled on SameBoy's (`GB_set_channel_muted()`, `Core/apu.c`): it masks a channel in the output mix only, never in emulated state, as the debug layer switches do for the picture (`docs/research/debug-layers.md`).
+- **Phase 8 — DMG APU**, with Mooneye `bits/unused_hwio-GS` and `boot_hwio-dmgABCmgb` (`docs/research/phase-4.md`, D7), Blargg `dmg_sound` (the twelve singles and the combined ROM; c-sp v7.0 verified it on a DMG-C, but on hardware it repeats forever, so the combined ROM's reference image is SameBoy's), and a per-channel mute switch modelled on SameBoy's (`GB_set_channel_muted()`, `Core/apu.c`): it masks a channel in the output mix only, never in emulated state, as the debug layer switches do for the picture (`docs/research/debug-layers.md`).
 - **Phase 9 — SDL3 frontend** for day-to-day use, including the debug layer switches (`docs/research/debug-layers.md`) and the per-channel audio mute (phase 8), rewind and fast forward. Later phases add their own frontend parts (link sessions, printer output, camera input).
 - **Phase 10 — Game Link:** the serial port with an external clock, and two `gb_core_t` instances linked through the public API with a bit-level endpoint (`docs/research/phase-3.md`, D3).
 - **Phase 11 — Four Player Adapter (DMG-07)** on the link port, for two to four players.
@@ -211,7 +211,7 @@ One feature per phase, however small. Phases 5–22 were numbered on 2026-12-03 
 - **Phase 14 — Save states:** the whole core state serialised byte by byte, independent of endianness and data model.
 - **Phase 15 — Game Boy Pocket (MGB):** the MGB model and its boot ROM.
 - **Phase 16 — SGB and SGB2:** the SGB CPU models, their clocks and boot ROMs, command packets over `P1`, the ICD interface tested with a fake host, and the SNES side in HLE (borders, palettes, `ATTR_*`, `MLT_REQ` multiplayer) as SameBoy does (`Core/sgb.c`).
-- **Phase 17 — CGB:** double speed, HDMA, palettes, VRAM and WRAM banks, high-speed serial (`SC` bit 1), and the CGB APU differences (wave RAM access, length counters at power-off, `PCM12`/`PCM34`, the frame sequencer in double speed).
+- **Phase 17 — CGB:** double speed, HDMA, palettes, VRAM and WRAM banks, high-speed serial (`SC` bit 1), and the CGB APU differences (wave RAM access, length counters at power-off, `PCM12`/`PCM34`, the frame sequencer in double speed), with Blargg `cgb_sound` (the twelve singles and the combined ROM) and `interrupt_time`, both CGB-only: `interrupt_time` fails on a DMG-C by design (c-sp v7.0, `blargg/game-boy-test-roms-howto.md`).
 - **Phase 18 — AGB:** the Game Boy Advance in GB/CGB mode and its boot ROM.
 - **Phase 19 — CGB infrared port** (`RP`), with CGB-to-CGB sessions and IR peripherals such as Pokémon Pikachu 2 GS and the Mystery Gift sender.
 - **Phase 20 — Uncommon mappers:** MBC30, MBC6 (flash), MBC7 (EEPROM and accelerometer), MMM01, M161, HuC1 and HuC3 (infrared and RTC); after CGB and infrared because MBC7 cartridges are CGB-only and HuC1/HuC3 carry an IR port.
