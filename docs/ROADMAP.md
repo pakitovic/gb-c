@@ -142,10 +142,25 @@ Every phase follows the cycle in `AGENTS.md`: research dossier → development �
 
 ## Phase 4b — DMG OAM corruption bug `[ ]`
 
-**Scope:** the DMG OAM corruption bug (16-bit `INC`/`DEC` and related CPU accesses to `$FE00–$FEFF` during mode 2). It is a CPU–PPU interaction, kept apart so phase 4 closes with a clean PPU.
+**Scope:** the DMG OAM corruption bug, a CPU–PPU interaction kept apart so phase 4 closes with a clean PPU. Two triggers (Pan Docs, "OAM Corruption Bug"): a CPU read or write to `$FE00–$FEFF` while the PPU scans OAM in mode 2, and an IDU cycle (`INC rr`/`DEC rr`, `[HL+]`/`[HL-]`, `PUSH`/`POP`, `CALL`/`RET`/`RST`, interrupt dispatch, `PC` inside OAM) whose 16-bit value is in that range. The corruption depends on the OAM row the PPU is reading and on the kind of access (read, write, read with IDU), per Pan Docs not on the address or the value (docboy disagrees on the address; see `docs/research/phase-4b-notes.md`). DMG only: CGB and AGB are not affected, even in DMG mode.
+
+**Depends on phase 4:** the mode 2 scan exposes the OAM row it is reading as PPU state, and the CPU already reports IDU cycles with their address (`gb_cpu_cycle_idu()`, `docs/research/phase-2.md`, D4).
+
+**Deliverables**
+- Research dossier `docs/research/phase-4b.md`, written when the phase starts (`AGENTS.md`, phase cycle), seeded with the pre-research notes in `docs/research/phase-4b-notes.md`, which the dossier absorbs and replaces.
+- The corruption applied by the bus from the cycle kind and the PPU's current row, never from a list of opcodes.
+- Pan Docs' three formulas first (write, read, read with IDU). A row- or revision-specific case from SameBoy (`Core/memory.c`, `GB_trigger_oam_bug_read()`) enters only when a gate test fails for it, depends only on state the hardware has (the row, the access kind, the model, gb-c being a DMG-B), cites its SameBoy line and has a test that turns red if it is removed. Instance-specific, non-deterministic cases are not emulated.
+- Test lists: Blargg `oam_bug` singles and c-sp's aggregate ROM (gate), docboy's `oam_bug` suite (held-out).
 
 **Gate**
-- [ ] Blargg `oam_bug/1-lcd_sync` to `8-instr_effect`, **including `7-timing_effect`**. GBEmulatorShootout comments it out as "broken" with no explanation, but the gbdev wiki reports the whole `oam_bug` suite passing on a real DMG; it stays in unless evidence of a real problem is found and recorded.
+- [ ] Blargg `oam_bug/1-lcd_sync` to `8-instr_effect`, **including `7-timing_effect`**, judged by `memory-byte` on Blargg's `$A000` protocol (`docs/research/phase-1.md`, D1). GBEmulatorShootout comments `7-timing_effect` out as "broken" with no explanation and docboy does not run it, but c-sp verified the aggregate `oam_bug.gb`, which holds all eight, on a DMG-C (DMG-CPU-08); it stays in unless evidence of a real problem is found and recorded.
+- [ ] c-sp's aggregate `blargg/oam_bug/oam_bug.gb` matches its hardware-verified `oam_bug-dmg.png` (`framebuffer`).
+- [ ] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on the eight singles.
+- [ ] Unit tests for each trigger (CPU read and write in mode 2, IDU cycle, read with IDU, row 0 untouched, no corruption with the LCD off or outside mode 2), each citing its source.
+- [ ] Every SameBoy row- or revision-specific case added is listed in the dossier with the test that needed it.
+- [ ] Dossier review done.
+- [ ] **Held-out** tests run at the end: docboy's `oam_bug` ROMs except the `*_noisy` ones, which are not deterministic on hardware (result byte `$FFF0`: `$01` pass, `$02` fail, from docboy's `tests/config/dmg.json`). Failures are analysed by mechanism; debugged tests become normal gate tests.
+- [ ] PPU and bus within their line budgets.
 
 ---
 
