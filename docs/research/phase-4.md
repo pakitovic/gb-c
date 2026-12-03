@@ -8,7 +8,7 @@ where they differ, the pitfalls gb-cycle hit, the ROM test lists that
 with the maintainer (D-numbers, decision log at the end).
 
 **Status: draft, 2026-12-03.** D1–D4 are proposed for acceptance at the
-review; Q1–Q7 are put to the maintainer one at a time (Q1 decided: D5).
+review; Q1–Q7 are put to the maintainer one at a time (Q1, Q2 decided: D5, D6).
 
 Phase 4 adds the DMG PPU, OAM DMA and the boot ROM run by gb-c itself. From
 this phase on the PPU registers stop reading `$FF` (`docs/research/phase-3.md`,
@@ -249,7 +249,7 @@ side included").
 
 ### M13. Power-on RAM contents
 
-- WRAM powers on with garbage on hardware. gb-c fills it with `$00`, as
+- WRAM powers on with garbage on hardware. Until D6, gb-c fills it with `$00`, as
   SameBoy does with its randomness off (`GB_random()` returns 0 when
   disabled; `reset_ram`, `gb.c:1454-1514`).
 - BullyGB's "Uninitialized RAM State" fails when every WRAM byte is `$00`
@@ -460,6 +460,29 @@ Maintainer's decision (Q1, 2026-12-03).
   different pictures cannot tell the OR phase from either neighbour); rung 1
   (it would need the whole FIFO before the functional raster).
 
+### D6. Power-on RAM: SameBoy's DMG-B pattern from a fixed seed
+
+Maintainer's decision (Q2, 2026-12-03).
+
+- At power-on (`gb_reset()`), WRAM, HRAM and OAM are filled the way
+  SameBoy's `reset_ram()` fills them for `GB_MODEL_DMG_B` (`gb.c:1454-1625`),
+  with the same generator (`GB_random()`: a 64-bit linear congruential step,
+  top byte out) and the same draw order, but from a **fixed seed held in
+  `gb_core_t`**: deterministic, no global state (`AGENTS.md`, rule 5), and
+  never all `$00`/`$FF` (BullyGB `initram.asm`).
+- Wave RAM is drawn after OAM in SameBoy, so filling WRAM, HRAM and OAM
+  first keeps the order identical until phase 5 adds the APU.
+- `tools/sameboy-compare` turns SameBoy's randomness on and seeds it with
+  the same value (`GB_random_set_enabled`, `GB_random_seed`) before its
+  `GB_reset`, so both sides power on with the same bytes. The post-boot
+  dumps are regenerated with it (they do not hold WRAM, so only wave RAM in
+  the dump changes).
+- BullyGB moves after the OAM DMA rung: it also checks DMA bus conflicts
+  (M10).
+- **Rejected:** keeping zeros and leaving BullyGB out (gb-cycle lists
+  zero-filled RAM presented as hardware behaviour as a pitfall); a seed in
+  `gb.h` chosen by the frontend (an API change no test needs).
+
 ## ROM test lists (phase 1, D3: written by this phase)
 
 Every list goes in `tests/roms/` as `PHASE 4`, label `gate` or `held-out`,
@@ -476,8 +499,8 @@ open questions marked.
 | 4 | Mooneye `lcdon_timing-GS`, `lcdon_write_timing-GS` | c-sp | mooneye-registers | `ld-b-b`, 180 |
 | 5 | Mooneye `hblank_ly_scx_timing-GS`, `intr_2_mode0_timing`, `intr_2_mode0_timing_sprites` | c-sp | mooneye-registers | `ld-b-b`, 180 |
 | 5 | daid `ppu_scanline_bgp` (D5) | GBEmulatorShootout | framebuffer, SameBoy's of the three DMG images | `frame`, 30 |
-| 6 | Ashiepaws `bully` (Q2) | c-sp | framebuffer, `bully.png` | `frame`, 30, boot ROM |
-| 7 | Ashiepaws `strikethrough` | c-sp | framebuffer, `strikethrough-dmg.png` | `frame`, 30 |
+| 6 | Ashiepaws `strikethrough` | c-sp | framebuffer, `strikethrough-dmg.png` | `frame`, 30 |
+| 7 | Ashiepaws `bully` (D6) | c-sp | framebuffer, `bully.png` | `frame`, 30, boot ROM (Q5) |
 | ? | Mooneye OAM DMA and timing tests (Q3) | c-sp | mooneye-registers | `ld-b-b`, 180 |
 
 Held-out (roadmap; Q6 settles the details): Mealybug Tearoom `ppu/*` with
@@ -493,7 +516,8 @@ local demos compared frame by frame against SameBoy.
    a pinned commit with its SHA-256, and accept as its reference the one of
    the three that SameBoy produces at the pinned commit (alignment with
    SameBoy), recording the other two as hardware variants.
-2. **Q2 — BullyGB.** It needs OAM DMA bus conflicts and non-uniform power-on
+2. ~~**Q2 — BullyGB.**~~ Decided (D6).
+   **Q2 as asked:** It needs OAM DMA bus conflicts and non-uniform power-on
    WRAM. Recommended: move it after the OAM DMA rung, and fill WRAM at reset
    with SameBoy's DMG-B pattern driven by a fixed-seed generator inside the
    core (deterministic, no global state), with `sameboy-compare` seeding
@@ -538,3 +562,4 @@ so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 | 2026-12-03 | First draft: M1–M13, D1–D4 proposed, Q1–Q7 open. Four findings against the roadmap's ladder recorded (daid `ppu_scanline_bgp`, BullyGB, missing Mooneye tests, reference revisions). gb-cycle lessons pending. |
 | 2026-12-03 | gb-cycle lessons read: its PPU stays green through observed policy tables, per-`SCX` special cases and boot-gated phases, which `AGENTS.md` forbids; the confirmed lessons and the daid source data (pin, SHA-256) are recorded. |
 | 2026-12-03 | D5 (Q1, maintainer's decision): daid `ppu_scanline_bgp` moves to rung 5, fetched per file from `gbdev/GBEmulatorShootout` with SHA-256, and judged by the DMG image SameBoy produces. |
+| 2026-12-03 | D6 (Q2, maintainer's decision): WRAM, HRAM and OAM power on with SameBoy's DMG-B pattern from a fixed seed in `gb_core_t`; `sameboy-compare` seeds SameBoy the same way; BullyGB moves after the OAM DMA rung (strikethrough becomes rung 6, BullyGB rung 7). |
