@@ -19,9 +19,9 @@
 # lands.
 #
 # Left out, read from the test sources at mooneye-test-suite master:
-#   - oam_dma/sources-GS needs an MBC5 cartridge: phase 6 (phase-4.md, D4);
+#   - oam_dma/sources-GS needs an MBC5 cartridge: phase 7 (phase-4.md, D4);
 #   - bits/unused_hwio-GS and boot_hwio-dmgABCmgb read APU registers:
-#     phase 5 (phase-4.md, D7);
+#     phase 8 (phase-4.md, D7);
 #   - other models: *-dmg0, *-mgb, *-S, *-sgb, *-sgb2, *-C.
 
 # Reference palette of this suite (phase-4.md, D2): c-sp's
@@ -172,7 +172,7 @@ gb_rom_test(mooneye-acceptance-serial-boot-sclk-align-dmgabcmgb PHASE 3
 
 # --- emulator-only/mbc1 (phase-3.md, D7) ---
 # Verified by their author on a flash cartridge with a genuine MBC1B1 chip;
-# none waits on LY. multicart_rom_8Mb (MBC1M) is phase 6: a multicart
+# none waits on LY. multicart_rom_8Mb (MBC1M) is phase 7: a multicart
 # cannot be told from its header (GBCTR, "MBC1 multicarts").
 #
 # Budgets: gb-cycle's timeout_frames for mooneye-emulator-mbc1-mbc5 (data,

@@ -49,7 +49,7 @@ static uint8_t power_on_random(uint64_t *state)
  * order, from the seed the core holds: WRAM ANDs or ORs two bytes by bit 8
  * of the address, HRAM and OAM AND or OR three by bit 0 and bit 1. The
  * operands of & and | commute, so SameBoy's unspecified evaluation order
- * does not change the result. Wave RAM, drawn next, is the APU's (phase 5);
+ * does not change the result. Wave RAM, drawn next, is the APU's (phase 8);
  * nothing gb-c fills is drawn after it. VRAM stays zero, as SameBoy leaves
  * it. */
 static void power_on_ram(gb_core_t *gb)
@@ -249,7 +249,7 @@ uint64_t gb_clock_count(const gb_core_t *gb)
     return gb->clocks;
 }
 
-/* ICD: phase 9. */
+/* ICD: phase 15. */
 void gb_icd_set_joyp(gb_core_t *gb, uint8_t value)
 {
     (void)gb;

@@ -109,7 +109,7 @@ dossier revisits HALT and STOP (D6, D7).
   address bus with the 16-bit value it works on (GBCTR; docboy `idu.h`). That
   is why `INC rr`, `DEC rr`, `PUSH`, `CALL`, `RST` and `LD SP,HL` put `rr`,
   `SP` or `HL` on the bus during their internal cycle, and why the DMG OAM
-  corruption bug (phase 4b) is triggered by them.
+  corruption bug (phase 5) is triggered by them.
 - C integer promotion: `uint8_t + uint8_t` is `int`. Every result is masked
   and no shift is done on a signed value (`AGENTS.md` rule 3; UBSan in CI).
 
@@ -261,7 +261,7 @@ and docboy-style micro-ops, which only pay off with lockstep.
 - No lockstep, no time counting in the CPU.
 - **Line budget** 2,000 (`AGENTS.md`). SameBoy's file is 1,719 lines with CGB
   speed switch, debugger hooks and HDMA wake-up included; the phase 2 target
-  is ≤ 1,500 so phases 3 and 4b have room.
+  is ≤ 1,500 so phases 3 and 5 have room.
 
 ### D2. What proves the deliverables SingleStepTests does not cover
 
@@ -348,7 +348,7 @@ void gb_cpu_cycle_idu(gb_cpu *cpu, uint16_t addr); /* IDU drives addr */
   `ADD HL,rr`, `ADD SP,e`, `LD HL,SP+e`, the halted M-cycle). GBCTR gives
   `$0000`; SameBoy leaves the bus unchanged. Neither is in `$FE00-$FEFF`, so
   the difference is not observable through the OAM bug.
-- In phase 4b the bus applies the OAM corruption bug on IDU cycles (and on
+- In phase 5 the bus applies the OAM corruption bug on IDU cycles (and on
   reads and writes), from the cycle kind alone, never from a list of opcodes
   (gb-cycle `CPU.md`, known pitfalls).
 - SingleStepTests compares only the kind of `---` cycles, so both functions
@@ -399,7 +399,7 @@ not emitted, and the HALT exception of phase 1 is lifted.**
 - Matching SingleStepTests does not validate HALT: Ares cut the halted loop at
   two cycles by convention. It only shows gb-c does not contradict it. The
   validation is the unit tests of D2 and Mooneye `halt_ime1_timing` in phase 3.
-- Reopened in phase 4b only if evidence shows that entry read triggers the
+- Reopened in phase 5 only if evidence shows that entry read triggers the
   OAM bug.
 
 ### D7. Minimal STOP
@@ -417,9 +417,9 @@ that can be shown without JOYP, KEY1 or DIV.
 - While stopped, each `gb_cpu_run()` is one `gb_cpu_cycle_no_access()`. In
   phase 2 nothing wakes it: waking is a pressed button seen in JOYP.
 - **Deferred:** the DIV reset (with the timer, phase 3), the joypad wake-up and
-  the branches that depend on a pressed button (the phase that adds the
-  joypad), the speed switch (phase 8), and whether the entry read triggers the
-  OAM bug (phase 4b).
+  the branches that depend on a pressed button (phase 6, joypad), the speed
+  switch (phase 17), and whether the entry read triggers the OAM bug
+  (phase 5).
 - **Rejected:** STOP as SingleStepTests models it (1 byte, NOP-like), which
   contradicts Pan Docs, SameBoy and docboy and would be a patch for a test; and
   leaving STOP as a lock-up, which misses the deliverable.
@@ -524,9 +524,9 @@ Deferred, not phase 2:
 - Wake-up latency from HALT (DMG half-M-cycle sampling), EI/HALT interplay
   against real interrupt sources: phase 3, with Mooneye and the gbmicrotest
   held-out.
-- STOP with JOYP, DIV reset and KEY1: the phase that adds the joypad (DIV
-  reset with the timer, phase 3; speed switch, phase 8).
-- Whether the HALT and STOP entry reads trigger the OAM bug: phase 4b.
+- STOP with JOYP, DIV reset and KEY1: phase 6, joypad (DIV
+  reset with the timer, phase 3; speed switch, phase 17).
+- Whether the HALT and STOP entry reads trigger the OAM bug: phase 5.
 - A dispatch whose PCL push lands on IF (`$FF0F`, SP = `$FF10`): SameBoy
   picks the vector from IF as it was *before* that write (`cycle_write_if`,
   `sm83_cpu.c:1674-1677`), while gb-c reads IF after the write, as for any

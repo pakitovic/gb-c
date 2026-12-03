@@ -1,7 +1,7 @@
 # Test ROM archives, one SHA-256 each ("D3 refined for gate criterion 2").
 #
 # c-sp/game-boy-test-roms v7.0: an immutable release asset holding every
-# suite the phase 3, 4 and 4b gates name (Blargg, Mooneye, SameSuite,
+# suite the phase 3, 4 and 5 gates name (Blargg, Mooneye, SameSuite,
 # dmg-acid2, Mealybug, AGE, bully, strikethrough). Only PATHS are unpacked,
 # into GB_ROM_DIR/game-boy-test-roms; the lists name paths inside it. A phase
 # that needs another suite adds its folder here.

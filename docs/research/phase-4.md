@@ -160,7 +160,7 @@ The heart of the phase (Pan Docs, "Pixel FIFO"; SameBoy
 - `$FEA0–$FEFF` on DMG: reads depend on the PPU mode (Pan Docs, "FEA0–FEFF
   range"); deferred from phase 3.
 - Mooneye `bits/mem_oam` checks which OAM bits are readable (all of them).
-- **Not in scope:** the OAM corruption bug (phase 4b).
+- **Not in scope:** the OAM corruption bug (phase 5).
 
 ### M8. When inside the M-cycle a register write reaches the PPU
 
@@ -251,7 +251,7 @@ side included").
 - LCD off: nothing is drawn; SameBoy outputs a blank (white) frame at each
   artificial VBlank. The first frame after LCD on is blank too (M9).
 - The ICD callbacks (`icd_pixel`, `icd_hreset`, `icd_vreset`) have no test
-  before the bsnes plugin (phase 9); proposed deferral in D4.
+  before the SGB phase (phase 15); proposed deferral in D4.
 
 ### M13. Power-on RAM contents
 
@@ -373,7 +373,7 @@ does not reflect. Each is an open question below.
    `halt_ime0_*`, `halt_ime1_timing2-GS`, `interrupts/ie_push` and
    `bits/mem_oam` "because they need the PPU or OAM DMA"; the ladder names
    only `mem_oam`. `oam_dma/sources-GS` needs an MBC5 cartridge (type
-   `$1B`), so it cannot run before phase 6. (Q3)
+   `$1B`), so it cannot run before phase 7. (Q3)
 4. **The references are not all from the model gb-c emulates.** gb-c is a
    DMG-B (`GB_MODEL_DMG_B`). Mealybug's DMG references are from its author's
    emulator ("which I believe to be correct"), labelled "DMG-blob", with
@@ -399,7 +399,7 @@ Maintainer's decision (2026-12-03, at the dossier review; SameBoy's structure;
   way, so the DMA budget (600 lines) stays separate from the PPU's.
 - **Rejected:** docboy's per-dot dispatch table driven in lockstep
   (forbidden), and catch-up on demand (sync the PPU only when the CPU reads
-  or writes it): faster, but an optimisation for phase 10.
+  or writes it): faster, but an optimisation for phase 22.
 
 ### D2. Reference images and palettes, declared per suite
 
@@ -442,11 +442,11 @@ Maintainer's decision (2026-12-03, at the dossier review).
 Maintainer's decision (2026-12-03, at the dossier review).
 
 - **ICD callbacks** (`icd_pixel`, `icd_hreset`, `icd_vreset`): no phase 4
-  test can fail before them (test first); phase 9.
+  test can fail before them (test first); phase 15.
 - **OAM corruption bug** and `$FE00–$FEFF` accesses during mode 2 with 16-bit
-  `INC`/`DEC`: phase 4b.
-- **`oam_dma/sources-GS`:** needs MBC5 (phase 6).
-- **CGB behaviour** of every mechanism above: phase 8.
+  `INC`/`DEC`: phase 5.
+- **`oam_dma/sources-GS`:** needs MBC5 (phase 7).
+- **CGB behaviour** of every mechanism above: phase 17.
 - **GBEmulatorShootout score:** informative only, as decided in phase 1
   (D1, D3 refined); `gb-romtest` reports the shootout criterion next to the
   verdict, never as a gate.
@@ -483,7 +483,7 @@ Maintainer's decision (Q2, 2026-12-03).
   `gb_core_t`**: deterministic, no global state (`AGENTS.md`, rule 5), and
   never all `$00`/`$FF` (BullyGB `initram.asm`).
 - Wave RAM is drawn after OAM in SameBoy, so filling WRAM, HRAM and OAM
-  first keeps the order identical until phase 5 adds the APU.
+  first keeps the order identical until phase 8 adds the APU.
 - `tools/sameboy-compare` turns SameBoy's randomness on and seeds it with
   the same value (`GB_random_set_enabled`, `GB_random_seed`) before its
   `GB_reset`, so both sides power on with the same bytes. The post-boot
@@ -512,8 +512,8 @@ one is verified on DMG in its source.
   `halt_ime1_timing2-GS`, `interrupts/ie_push`. They exercise the
   sub-M-cycle `IF` cases of M8.
 - `strikethrough` becomes rung 7 and BullyGB rung 8.
-- **Deferred:** `oam_dma/sources-GS` to phase 6 (MBC5 cartridge);
-  `bits/unused_hwio-GS` and `boot_hwio-dmgABCmgb` to phase 5 (APU
+- **Deferred:** `oam_dma/sources-GS` to phase 7 (MBC5 cartridge);
+  `bits/unused_hwio-GS` and `boot_hwio-dmgABCmgb` to phase 8 (APU
   registers). `mooneye.cmake`'s comment names the phase for each.
 - The roadmap's ladder is updated in the change that registers the lists.
 - **Rejected:** only the five OAM DMA tests (the `*_timing` family is
@@ -629,7 +629,7 @@ as in phase 3. None is debugged before the closing run.
 - **Rejected:** the roadmap list alone (the AGE edges are where gb-cycle
   had to patch, and they would go unmeasured); the candidates as gate
   tests (they would be debugged, and the held-out would lose its
-  independent measures); demos deferred to phase 7 (`AGENTS.md` makes them
+  independent measures); demos deferred to phase 16 (`AGENTS.md` makes them
   first-class tests, and the PPU is this phase's).
 
 ### D11. Order of the work
@@ -704,8 +704,8 @@ local demos compared frame by frame against SameBoy).
    the OAM DMA tests (`oam_dma/basic`, `reg_read`, `oam_dma_start`,
    `oam_dma_timing`, `oam_dma_restart`), the `*_timing` family, `di_timing-GS`,
    `halt_ime0_ei`, `halt_ime0_nointr_timing`, `halt_ime1_timing2-GS` and
-   `interrupts/ie_push`, as a new OAM DMA rung; leave `sources-GS` to phase 6
-   and `boot_hwio-dmgABCmgb`, `unused_hwio-GS` to phase 5 (they read APU
+   `interrupts/ie_push`, as a new OAM DMA rung; leave `sources-GS` to phase 7
+   and `boot_hwio-dmgABCmgb`, `unused_hwio-GS` to phase 8 (they read APU
    registers).
 4. ~~**Q4 — SameBoy's admitted hacks (M8).**~~ Decided (D8).
    **Q4 as asked:** Recommended: implement the
@@ -732,7 +732,7 @@ local demos compared frame by frame against SameBoy).
 
 ## Line budget
 
-`AGENTS.md`: PPU 4,000 lines, DMA (OAM + HDMA) 600. HDMA is CGB (phase 8),
+`AGENTS.md`: PPU 4,000 lines, DMA (OAM + HDMA) 600. HDMA is CGB (phase 17),
 so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 `display.c` is 2,498 lines and docboy's PPU 3,914, both with CGB.
 
@@ -744,7 +744,7 @@ so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 | 2026-12-03 | gb-cycle lessons read: its PPU stays green through observed policy tables, per-`SCX` special cases and boot-gated phases, which `AGENTS.md` forbids; the confirmed lessons and the daid source data (pin, SHA-256) are recorded. |
 | 2026-12-03 | D5 (Q1, maintainer's decision): daid `ppu_scanline_bgp` moves to rung 5, fetched per file from `gbdev/GBEmulatorShootout` with SHA-256, and judged by the DMG image SameBoy produces. |
 | 2026-12-03 | D6 (Q2, maintainer's decision): WRAM, HRAM and OAM power on with SameBoy's DMG-B pattern from a fixed seed in `gb_core_t`; `sameboy-compare` seeds SameBoy the same way; BullyGB moves after the OAM DMA rung (strikethrough becomes rung 6, BullyGB rung 7). |
-| 2026-12-03 | D7 (Q3, maintainer's decision): 18 Mooneye OAM DMA and `*_timing` ROMs form a new rung 6, 5 `LY`/interrupt ROMs join rung 3; `sources-GS` goes to phase 6, the two `hwio` tests to phase 5; strikethrough becomes rung 7 and BullyGB rung 8. |
+| 2026-12-03 | D7 (Q3, maintainer's decision): 18 Mooneye OAM DMA and `*_timing` ROMs form a new rung 6, 5 `LY`/interrupt ROMs join rung 3; `sources-GS` goes to phase 7, the two `hwio` tests to phase 8; strikethrough becomes rung 7 and BullyGB rung 8. |
 | 2026-12-03 | D8 (Q4, maintainer's decision): per-register write timing and the DMG palette OR and `STAT` `$FF` phases are modelled as mechanisms; the cases SameBoy or docboy call hacks are not copied, and a test that needs one stays red and is recorded. |
 | 2026-12-03 | D9 (Q5, maintainer's decision): without a boot ROM, the post-boot dump comparison adds the PPU registers and the PPU's line and dot at `$0100`; VRAM is not compared and the logo is not drawn; BullyGB needs the boot ROM. |
 | 2026-12-03 | D10 (Q6, maintainer's decision): held-out = 24 Mealybug DMG ROMs (`dmg_b` references where they exist), 3 AGE `m3-*`, the 13 candidates phase 1 left open (11 AGE DMG, SameSuite `ei_delay_halt`, wilbertpol `timer_if`), and local demos against SameBoy through a framebuffer mode of `sameboy-compare` built as the last task. |

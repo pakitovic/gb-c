@@ -112,7 +112,7 @@ void gb_cpu_cycle_no_access(gb_cpu *cpu);
  * the internal cycle of PUSH, CALL, RST and interrupt dispatch, HL for
  * LD SP,HL, PC for JR and for the second cycle of interrupt dispatch
  * (GBCTR, instruction tables; SameBoy's cycle_oam_bug(); docboy's IDU).
- * The bus needs addr for the DMG OAM corruption bug (phase 4b), which it
+ * The bus needs addr for the DMG OAM corruption bug (phase 5), which it
  * applies from the cycle kind, never from the opcode (phase-2.md, D4). */
 void gb_cpu_cycle_idu(gb_cpu *cpu, uint16_t addr);
 
