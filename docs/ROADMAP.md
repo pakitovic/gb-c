@@ -171,7 +171,7 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 - **Phase 5 — DMG APU.**
 - **Phase 6 — Mappers** (MBC2, MBC3 with RTC, MBC5…).
-- **Phase 7 — SDL3 frontend** for day-to-day use.
+- **Phase 7 — SDL3 frontend** for day-to-day use, including the debug layer switches (`docs/research/debug-layers.md`).
 - **Phase 8 — CGB:** double speed, HDMA, palettes, VRAM and WRAM banks.
 - **Phase 9 — Integrations:** libretro core and bsnes plugin in `NO_SFC` mode for SGB via LLE.
 - **Phase 10 — Homebrew:** 3DS, Switch, Wii U; performance measurement and compile-time configurable precision.

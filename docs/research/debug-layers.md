@@ -1,0 +1,84 @@
+# Debug layers — hiding BG, window and objects
+
+**This is a design note, not a dossier decision.** The maintainer took the
+decision below on 2026-12-03, outside a dossier review, so that phase 4 can
+leave room for it when the FIFO lands (rung 5, `docs/research/phase-4.md`,
+D11 change 7) and phase 7 (SDL3 frontend) can build the switches on it. The
+phase 7 dossier confirms the frontend part against its sources when that
+phase starts.
+
+Sources read: SameBoy `ea667ad7` (`Core/display.h`, `Core/display.c`);
+mGBA `134f589` (`src/gb/core.c`, `include/mgba/internal/gb/video.h`,
+`src/gb/renderers/software.c`); docboy `63fba7b`; gb-cycle (lessons only,
+`AGENTS.md`), read-only report of 2026-12-03 on its `show_background`,
+`show_window` and `show_objects` options.
+
+## What is decided
+
+1. **The core masks a pixel as it leaves the FIFO, and nothing else.** A
+   hidden layer never changes the fetcher, the FIFOs, the length of mode 3,
+   `STAT`, interrupts or any timing: the PPU runs exactly as with every layer
+   shown, and only the value mixed into the output changes. This is
+   SameBoy's model: `GB_set_background_rendering_disabled()` and
+   `GB_set_object_rendering_disabled()` (`Core/display.h:118-119`) set flags
+   read in `render_pixel_if_possible()` when the pixel is popped
+   (`Core/display.c:680` for objects, `725` for the background), and in
+   `render_line()`, its fast path (`display.c:1181`, `1242`).
+2. **gb-c has three flags: BG, WIN and OBJ.** SameBoy has two; its
+   "background" includes the window.
+3. **WIN needs a debug-only bit per BG FIFO entry**, "fetched by the window
+   fetcher". The hardware has no such bit, so only the output mask reads it;
+   no timing decision may depend on it (`AGENTS.md`, anti-hack rule 1). It is
+   marked as debug state where it is declared.
+4. **What a hidden layer shows is what the PPU fetched, minus that layer:**
+   - Hidden WIN: the window's pixels become BG colour 0, not the background
+     behind the window, which the PPU never fetched.
+   - Hidden BG: BG and window pixels become colour 0 (SameBoy feeds an
+     empty FIFO item, `display.c:725-729`, then applies `BGP` to it,
+     `display.c:743-748`), so an object with the "behind BG" priority bit
+     shows where a BG pixel 1–3 used to cover it.
+   - Hidden OBJ: the object FIFO pixel is ignored, as when `LCDC.1` is clear.
+5. **Against SameBoy, BG and WIN are compared as one block**: gb-c's
+   BG + WIN switches map onto SameBoy's single background flag.
+6. **No per-pixel origin in the core.** None of the three oracles keeps one;
+   it stays a possible gb-c extra, never a buffer inside `gb_core_t` (see
+   gb-cycle below).
+7. **"Show the BG under the window" is not a core feature.** If it is ever
+   wanted, it is a phase 7 frontend extra, labelled as a reconstruction from
+   VRAM, as mGBA does it.
+
+## How the oracles do it
+
+| | SameBoy | mGBA | gb-cycle | docboy |
+|---|---|---|---|---|
+| Where | Core, at FIFO pop | Renderer, redraws from VRAM | Switch in frontend, data in core | None |
+| Separate window | No | Yes | Yes | — |
+| Hidden window shows | — | The BG behind it (reconstructed) | Colour 0 (`BGP`) | — |
+| Touches timing | No | No | No | — |
+| Extra state | Two booleans | Three booleans | Five 160×144 buffers | — |
+
+- **mGBA** (`src/gb/core.c:30-34` names the layers; flags
+  `disableBG/WIN/OBJ` in `include/mgba/internal/gb/video.h:105-107`;
+  applied in `src/gb/renderers/software.c:619-648`): its software renderer
+  draws each segment of a line from VRAM and the registers, not through a
+  fetcher. Hiding the window draws the BG map under it, a picture the PPU
+  never fetched, and it is only as faithful as that renderer is with
+  mid-line changes. It also has per-layer highlighting and "Adjust layer
+  placement", both frontend tools.
+- **gb-cycle** (lessons only): records each pixel's origin in five extra
+  full-screen buffers inside the core, written in the hot loop, saved in
+  savestates, and updated by its retroactive repaints. Not copied: those
+  repaints are what `AGENTS.md` forbids, and a debug feature that depends on
+  them multiplies them. Because it composes after mixing, hiding the BG does
+  not reveal an object that was behind it.
+- **docboy** has no layer switches.
+
+## Open, to settle when the work starts
+
+- The public API for the three flags (`include/gb/gb.h`, reviewed in
+  phase 0): its shape and whether it lands with rung 5 or with phase 7.
+- Whether the window bit is always present in the FIFO entry or compiled in
+  with `#if` (`AGENTS.md`, timing model: configurable precision at compile
+  time, never an `if` in the hot loop).
+- Whether the mask also reaches the ICD pixel output for the bsnes plugin
+  (phase 9), as SameBoy's does (`display.c:755-758`).
