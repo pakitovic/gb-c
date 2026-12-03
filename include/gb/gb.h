@@ -109,9 +109,12 @@ typedef uint16_t gb_pixel;
 typedef struct gb_callbacks {
     void *user; /* passed back unchanged to every callback */
 
-    /* The PPU entered VBlank: the framebuffer holds a complete frame. The
+    /* A frame ended: the framebuffer holds a complete frame. The
      * frontend may swap buffers here with gb_set_framebuffer(). Same role as
-     * SameBoy's GB_set_vblank_callback. */
+     * SameBoy's GB_set_vblank_callback, and called when SameBoy calls it:
+     * at VBlank, and, with the LCD off, once per frame's clocks with a
+     * blank frame. The first frame after the LCD is turned on is blank
+     * too, because the LCD does not show it. */
     void (*vblank)(void *user);
 
     /* One stereo audio sample. Sample rate and resampling are decided in

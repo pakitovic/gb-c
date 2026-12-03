@@ -43,10 +43,12 @@
 # the first line after turning the LCD on to scan no OAM, and
 # intr_2_mode0_timing (rung 5), whose mode 0 needs no SCX or object
 # penalty. Both leave the list in the same change.
+#
+# The DMG LCDC write landing one clock before its M-cycle (D11's fifth
+# change) let lcdon_timing-GS pass, the last of rung 4, which leaves the
+# list.
 
 set(GB_ROM_PENDING
-  # Rung 4: LCD off/on and restart.
-  mooneye-acceptance-ppu-lcdon-timing-gs
   # Rung 5: variable-length mode 3.
   mooneye-acceptance-ppu-hblank-ly-scx-timing-gs
   mooneye-acceptance-ppu-intr-2-mode0-timing-sprites

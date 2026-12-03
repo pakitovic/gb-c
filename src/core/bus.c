@@ -15,8 +15,14 @@
  * inside their M-cycle, so the PPU is first advanced by that offset, the
  * access is applied, and the rest of the M-cycle follows. The timer still
  * steps once per M-cycle, at its end, where SameBoy's div state machine
- * steps (timers_run, timing.c:297-322). Offsets before the M-cycle starts
- * (SameBoy's READ_NEW and the palette cases) are not needed yet.
+ * steps (timers_run, timing.c:297-322).
+ *
+ * Rung 4 (M9): a DMG LCDC write lands before its M-cycle starts, so the
+ * PPU's side of SameBoy's lazy model comes back: the bus hands the PPU an
+ * M-cycle's clocks only when the next access starts (gb_bus_sync), and an
+ * access that lands early holds some of them back. Every other access
+ * syncs first and sees what it saw before; the CPU's IF reads sync too,
+ * and gb.c syncs after every instruction, as SameBoy does.
  */
 #include "core.h"
 
@@ -137,13 +143,21 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 
 /* --- Time ----------------------------------------------------------------- */
 
+void gb_bus_sync(gb_core_t *gb)
+{
+    uint32_t owed = gb->ppu_owed;
+
+    gb->ppu_owed = 0u;
+    gb_ppu_advance(gb, owed);
+}
+
 /* The rest of the system after one M-cycle (D4), of which the PPU has
- * already run `done` clocks. */
+ * already run `done` clocks: the rest is owed to it. */
 static void m_cycle_rest(gb_core_t *gb, unsigned done)
 {
     gb->clocks += 4u;
     gb_timer_m_cycle(gb);
-    gb_ppu_advance(gb, 4u - done);
+    gb->ppu_owed += 4u - done;
 }
 
 static void m_cycle(gb_core_t *gb)
@@ -161,10 +175,29 @@ static void m_cycle(gb_core_t *gb)
  *     select bit is set for that clock, so the line rises if any condition
  *     holds. SameBoy's special case at display_state 7, which it calls "a
  *     hack" (sm83_cpu.c:135-141), is not copied (D8).
+ * Rung 4 adds LCDC, on DMG one clock BEFORE the M-cycle starts
+ * (GB_CONFLICT_DMG_LCDC, sm83_cpu.c:218-243: it applies the pending clocks
+ * but 2, writes the old value with the new BG enable bit, applies one
+ * more clock and writes the new value; "these interact directly with the
+ * LCD, so they appear to be affected by it"). The PPU is handed the owed
+ * clocks but 1, the write lands, and that clock stays owed: turning the LCD
+ * on or off is seen one dot earlier than any other write (Mooneye
+ * lcdon_timing-GS). The BG enable bit's earlier clock and SameBoy's object
+ * fetch cases are mode 3's (rung 5); nothing is owed only when a test
+ * drives the bus with no M-cycle before, and the write then lands as the
+ * M-cycle starts.
  * Every other write lands as the M-cycle starts (GB_CONFLICT_READ_OLD),
  * LYC included. */
 static void write_m_cycle(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
+    if (addr == 0xFF40u && gb->ppu_owed > 0u) {
+        gb_ppu_advance(gb, gb->ppu_owed - 1u);
+        gb->ppu_owed = 1u;
+        gb_bus_write(gb, addr, value);
+        m_cycle_rest(gb, 0u);
+        return;
+    }
+    gb_bus_sync(gb);
     if (addr == 0xFF0Fu) {
         gb_ppu_advance(gb, 1u);
         gb_bus_write(gb, addr, value);
@@ -185,8 +218,10 @@ static void write_m_cycle(gb_core_t *gb, uint16_t addr, uint8_t value)
 uint8_t gb_cpu_cycle_read(gb_cpu *cpu, uint16_t addr)
 {
     gb_core_t *gb = core_of(cpu);
-    uint8_t value = gb_bus_read(gb, addr);
+    uint8_t value;
 
+    gb_bus_sync(gb);
+    value = gb_bus_read(gb, addr);
     m_cycle(gb);
     return value;
 }
@@ -196,7 +231,8 @@ void gb_cpu_cycle_write(gb_cpu *cpu, uint16_t addr, uint8_t value)
     write_m_cycle(core_of(cpu), addr, value);
 }
 
-/* SameBoy's cycle_no_access() only adds 4 pending clocks (D4). */
+/* SameBoy's cycle_no_access() only adds 4 pending clocks (D4): nothing
+ * here needs the PPU caught up. */
 void gb_cpu_cycle_no_access(gb_cpu *cpu)
 {
     m_cycle(core_of(cpu));
@@ -208,6 +244,7 @@ uint8_t gb_cpu_cycle_halted(gb_cpu *cpu)
     gb_core_t *gb = core_of(cpu);
     uint8_t flags;
 
+    gb_bus_sync(gb);
     gb_ppu_advance(gb, 2u);
     flags = gb->iflag;
     m_cycle_rest(gb, 2u);
@@ -228,13 +265,17 @@ uint8_t gb_cpu_interrupt_enable(gb_cpu *cpu)
 
 uint8_t gb_cpu_interrupt_flags(gb_cpu *cpu)
 {
-    return core_of(cpu)->iflag;
+    gb_core_t *gb = core_of(cpu);
+
+    gb_bus_sync(gb);
+    return gb->iflag;
 }
 
 void gb_cpu_clear_interrupt_flag(gb_cpu *cpu, uint8_t bit)
 {
     gb_core_t *gb = core_of(cpu);
 
+    gb_bus_sync(gb);
     gb->iflag = (uint8_t)(gb->iflag & ~(1u << bit) & 0x1Fu);
 }
 
