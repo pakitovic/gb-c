@@ -378,7 +378,8 @@ does not reflect. Each is an open question below.
 
 ### D1. The PPU is a block-advanced state machine, as SameBoy's
 
-Proposed (SameBoy's structure; `AGENTS.md`, timing model).
+Maintainer's decision (2026-12-03, at the dossier review; SameBoy's structure;
+`AGENTS.md`, timing model).
 
 - `ppu_advance(gb, n)` consumes `n` dots and returns; the bus calls it with
   the T-cycles it owes, exactly as it advances the timer (phase 3, D4). The
