@@ -37,23 +37,18 @@
 # halt_ime0_nointr_timing and interrupts/ie_push (rung 3) only need the
 # VBlank and STAT requests. They stay gate tests of their rungs, so the
 # rungs that refine the PPU cannot break them.
+#
+# STAT, LY and LYC at SameBoy's dots (D11's fourth change) let the rest of
+# rung 3 pass, and with it lcdon_write_timing-GS (rung 4), which only needs
+# the first line after turning the LCD on to scan no OAM, and
+# intr_2_mode0_timing (rung 5), whose mode 0 needs no SCX or object
+# penalty. Both leave the list in the same change.
 
 set(GB_ROM_PENDING
-  # Rung 3: STAT, LY, LYC with a fixed-length mode 3 (and D7).
-  mooneye-acceptance-ppu-intr-1-2-timing-gs
-  mooneye-acceptance-ppu-intr-2-0-timing
-  mooneye-acceptance-ppu-intr-2-mode3-timing
-  mooneye-acceptance-ppu-intr-2-oam-ok-timing
-  mooneye-acceptance-ppu-vblank-stat-intr-gs
-  mooneye-acceptance-ppu-stat-lyc-onoff
-  mooneye-acceptance-di-timing-gs
-  mooneye-acceptance-halt-ime1-timing2-gs
   # Rung 4: LCD off/on and restart.
   mooneye-acceptance-ppu-lcdon-timing-gs
-  mooneye-acceptance-ppu-lcdon-write-timing-gs
   # Rung 5: variable-length mode 3.
   mooneye-acceptance-ppu-hblank-ly-scx-timing-gs
-  mooneye-acceptance-ppu-intr-2-mode0-timing
   mooneye-acceptance-ppu-intr-2-mode0-timing-sprites
   daid-ppu-scanline-bgp
   # Rung 6: OAM DMA and the CPU accesses timed with it (D7).
