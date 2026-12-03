@@ -47,10 +47,13 @@
 # The DMG LCDC write landing one clock before its M-cycle (D11's fifth
 # change) let lcdon_timing-GS pass, the last of rung 4, which leaves the
 # list.
+#
+# The background fetcher and FIFO (D11's seventh change, first part) let
+# hblank_ly_scx_timing-GS pass: mode 3 now ends SCX % 8 dots later. It
+# leaves the list.
 
 set(GB_ROM_PENDING
   # Rung 5: variable-length mode 3.
-  mooneye-acceptance-ppu-hblank-ly-scx-timing-gs
   mooneye-acceptance-ppu-intr-2-mode0-timing-sprites
   daid-ppu-scanline-bgp
   # Rung 6: OAM DMA and the CPU accesses timed with it (D7).

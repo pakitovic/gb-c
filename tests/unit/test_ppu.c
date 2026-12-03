@@ -1,13 +1,14 @@
 /*
  * The DMG PPU's functional raster (docs/ROADMAP.md, phase 4, rung 1;
- * docs/research/phase-4.md, M1-M6, M12, D1): line and frame timing with a
- * fixed-length mode 3, the PPU registers, the VBlank and STAT interrupt
+ * docs/research/phase-4.md, M1-M6, M12, D1): line and frame timing, the
+ * PPU registers, the VBlank and STAT interrupt
  * requests, and the picture: background, window, objects and their
  * priorities.
  *
  * The first tests sample each mode well inside it; the exact dots of the
  * edges, SameBoy's, have their own section (rung 3), and the variable
- * mode 3 is rung 5's. The picture is checked on the second
+ * mode 3 its own (rung 5). Timing tests leave SCX, the window and the
+ * objects out, so mode 3 lasts its shortest, 172 dots. The picture is checked on the second
  * frame after the LCD is turned on: the first one is the panel's to hide
  * (M9, rung 4).
  *
@@ -228,7 +229,7 @@ static void test_registers_read_back(gbt_ctx *t)
     bench_free(b);
 }
 
-/* --- Timing (M1, M3; fixed-length mode 3) -------------------------------- */
+/* --- Timing (M1, M3) ------------------------------------------------------ */
 
 /* 154 lines of 456 dots; LY counts them. Each visible line goes through
  * mode 2, mode 3 and mode 0; lines 144-153 are mode 1 (Pan Docs, "PPU
@@ -778,7 +779,7 @@ static void test_access_edges(gbt_ctx *t)
     at(b, 2u, 84u);  /* mode 3 */
     GBT_CHECK(t, mode(b) == 3u);
     GBT_CHECK(t, !writable(b, 0xFE00u) && !writable(b, 0x8000u));
-    at(b, 2u, 255u); /* last dot of the fixed-length mode 3 */
+    at(b, 2u, 255u); /* last dot of the shortest mode 3 */
     GBT_CHECK(t, !readable(b, 0x8000u) && !readable(b, 0xFE00u));
     at(b, 2u, 256u); /* mode 0 */
     GBT_CHECK(t, mode(b) == 0u);
@@ -844,7 +845,7 @@ static int raised_at(bench *b, unsigned line, unsigned dot, uint8_t bit)
 }
 
 /* LY changes at dot 3 of a visible line, one dot before STAT reads mode 2
- * (dots 4-83); mode 3 is dots 84-255 with the fixed-length mode 3, mode 0
+ * (dots 4-83); mode 3 is dots 84-255 at its shortest, mode 0
  * from dot 256 ("the STAT register's mode bits are always 'late' by 4
  * T-cycles", display.c:1529). Line 144 shows LY at dot 2 and mode 1 at dot
  * 5. Line 153 shows LY = 153 from dot 2 and 0 from dot 6 (Pan Docs, "Line
@@ -1193,6 +1194,269 @@ static void test_lcd_on_ends_a_long_frame(gbt_ctx *t)
     bench_free(b);
 }
 
+/* --- Mode 3: background fetcher and FIFO (M5, rung 5) --------------------- */
+
+/* Mode 3 is not a constant: it ends when the 160th pixel leaves the FIFO.
+ * With no window and no object it lasts 172 dots plus SCX % 8, one dot per
+ * pixel of the first tile thrown away (Pan Docs, "Mode 3 length"; SameBoy
+ * mode3_batching_length, display.c:1492-1493: 167 + SCX % 8 from the start
+ * of the fetch, 5 dots after STAT reads mode 3), so STAT, the locks and the
+ * mode 0 request all move with it, on the first line after turning the LCD
+ * on too, whose mode 3 starts 2 dots later (M9). The coarse bits of SCX do
+ * not count. */
+static void test_mode3_scx_penalty(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned s;
+
+    poke(b, 0xFF41u, 0x08u);
+    for (s = 0; s < 8u; s++) {
+        poke(b, 0xFF43u, (uint8_t)(0xA8u | s));
+        at(b, 5u, 255u + s);
+        GBT_CHECK(t, mode(b) == 3u);
+        GBT_CHECK(t, (gb_ppu_locks(b->gb) & GB_LOCK_VRAM_READ) != 0u);
+        at(b, 5u, 256u + s);
+        GBT_CHECK(t, mode(b) == 0u);
+        GBT_CHECK(t, gb_ppu_locks(b->gb) == 0u);
+        GBT_CHECK(t, !raised_at(b, 5u, 256u + s, IF_STAT));
+        GBT_CHECK(t, raised_at(b, 5u, 257u + s, IF_STAT));
+        at(b, 0u, 257u + s);
+        GBT_CHECK(t, mode(b) == 3u);
+        at(b, 0u, 258u + s);
+        GBT_CHECK(t, mode(b) == 0u);
+    }
+    bench_free(b);
+}
+
+/* Puts the PPU at dot `dot` of line `line` with LCDC = LCD_ON | lcdc, as
+ * at() does. */
+static void draw_at(bench *b, uint8_t lcdc, unsigned line, unsigned dot)
+{
+    poke(b, 0xFF40u, 0x00u);
+    poke(b, 0xFF40u, (uint8_t)(LCD_ON | lcdc));
+    while (b->gb->ppu.line != line || b->gb->ppu.dot != dot)
+        gb_ppu_advance(b->gb, 1u);
+}
+
+/* The fetcher reads SCX when it fetches each tile's map entry, not once per
+ * line: 8 dots per tile, the map entry for screen tile k (k >= 1) read as
+ * the pixel at x = 8k - 8 leaves the FIFO, at dot 89 + 8k (SameBoy
+ * advance_fetcher_state_machine, GB_FETCHER_GET_TILE_T1, display.c:
+ * 918-948; the first pixel leaves at dot 97 with SCX % 8 = 0). Map columns
+ * 0-15 hold a colour 1 tile and 16-31 a colour 2 one; SCX turns from 0 to
+ * 128 after dot 128, so tiles 0-4 come from columns 0-4 and tiles 5-15
+ * from columns 21-31; tiles 16-19 wrap around to columns 0-3. */
+static void test_fetcher_reads_scx_per_tile(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned x;
+    int ok = 1;
+
+    lcd_off_and_clear(b);
+    tile_solid(b, 0x8010u, 1u);
+    tile_solid(b, 0x8020u, 2u);
+    for (x = 0; x < 32u; x++)
+        poke(b, (uint16_t)(0x9800u + 32u + x), x < 16u ? 0x01u : 0x02u);
+    draw_at(b, TILES_8000 | BG_ON, 8u, 128u);
+    gb_ppu_write(b->gb, SCX, 128u);
+    while (b->gb->ppu.line != 9u)
+        gb_ppu_advance(b->gb, 1u);
+    for (x = 0; x < GB_SCREEN_WIDTH; x++)
+        ok &= pixel(b, x, 8u) == (x < 40u || x >= 128u ? 1u : 2u);
+    GBT_CHECK(t, ok);
+    bench_free(b);
+}
+
+/* The palette is applied as each pixel leaves the FIFO (Pan Docs, "Pixel
+ * FIFO"; SameBoy render_pixel_if_possible, display.c:743-748): pixel x
+ * leaves at dot 97 + x with SCX % 8 = 0, so BGP written by the PPU's own
+ * clock after dot 136 changes pixels 40 on. The CPU's write lands with its
+ * own timing and OR phase (M8, D8), which this test leaves out. */
+static void test_palette_read_per_pixel(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned x;
+    int ok = 1;
+
+    lcd_off_and_clear(b);
+    tile_solid(b, 0x8000u, 1u); /* every map entry is tile 0 */
+    draw_at(b, TILES_8000 | BG_ON, 8u, 136u);
+    gb_ppu_write(b->gb, BGP, 0xE8u); /* colour 1 -> shade 2 */
+    while (b->gb->ppu.line != 9u)
+        gb_ppu_advance(b->gb, 1u);
+    for (x = 0; x < GB_SCREEN_WIDTH; x++)
+        ok &= pixel(b, x, 8u) == (x < 40u ? 1u : 2u);
+    GBT_CHECK(t, ok);
+    bench_free(b);
+}
+
+/* SCX % 8 is compared with the FIFO's discard counter at every pixel it
+ * throws away, not latched (SameBoy render_pixel_if_possible, display.c:
+ * 686-702): the first tile's pixels are dropped until the counter's low
+ * bits equal SCX's. SCX = 3, then 5 written after dot 90, when the counter
+ * has dropped 2 pixels and not yet reached 3: it runs on to 5, so the line
+ * starts at map x = 5 and mode 3 ends 5 dots late, at dot 261, as if SCX
+ * had been 5 all along. */
+static void test_fine_scroll_compared_per_pixel(gbt_ctx *t)
+{
+    static const uint8_t ramp[8] = {0, 1, 2, 3, 0, 1, 2, 3};
+    bench *b = bench_new();
+
+    lcd_off_and_clear(b);
+    tile_row_pattern(b, 0x8000u, ramp); /* every map entry is tile 0 */
+    poke(b, 0xFF43u, 3u);
+    draw_at(b, TILES_8000 | BG_ON, 8u, 90u);
+    gb_ppu_write(b->gb, SCX, 5u);
+    while (b->gb->ppu.dot != 260u)
+        gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, mode(b) == 3u);
+    gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, mode(b) == 0u);
+    GBT_CHECK(t, pixel(b, 0u, 8u) == 1u && pixel(b, 2u, 8u) == 3u);
+    bench_free(b);
+}
+
+/* A CPU write reaches the PPU at the clock SameBoy's dmg_conflict_map
+ * gives each register (sm83_cpu.c:56-68, 113-330; phase-4.md, M8, D8):
+ * SCX 2 clocks before its M-cycle starts (GB_CONFLICT_SCX_DMG_AND_CGB_
+ * DOUBLE), SCY 1 clock before (GB_CONFLICT_READ_NEW), WY as it starts
+ * (GB_CONFLICT_READ_OLD). The M-cycle before the write leaves its 4 clocks
+ * owed to the PPU (bus.c), so the PPU has run 2, 3 or 4 of them when the
+ * register changes. */
+static void test_scroll_writes_land_early(gbt_ctx *t)
+{
+    static const struct {
+        uint8_t reg;
+        unsigned clocks;
+    } cases[] = {{SCX, 2u}, {SCY, 3u}, {WY, 4u}};
+    bench *b = bench_new();
+    unsigned i;
+
+    for (i = 0; i < 3u; i++) {
+        unsigned dot;
+
+        at(b, 5u, 120u);
+        dot = b->gb->ppu.dot;
+        gb_cpu_cycle_no_access(&b->gb->cpu);
+        gb_cpu_cycle_write(&b->gb->cpu, (uint16_t)(0xFF00u | cases[i].reg),
+                           0x5Au);
+        GBT_CHECK(t, b->gb->ppu.dot == dot + cases[i].clocks);
+        GBT_CHECK(t, peek(b, cases[i].reg) == 0x5Au);
+        gb_bus_sync(b->gb);
+    }
+    bench_free(b);
+}
+
+/* A DMG LCDC write lands 1 clock before its M-cycle, but its BG enable
+ * bit 2 clocks before: SameBoy writes the old value with the new bit 0
+ * one clock earlier (GB_CONFLICT_DMG_LCDC, sm83_cpu.c:218-243; "these
+ * interact directly with the LCD"). The pixel leaving on that clock is
+ * already drawn with the background on. The write's M-cycle follows one
+ * that leaves dots 137-140 owed, the dots pixels 40-43 leave on, so pixels
+ * 40 and 41 are blank and 42 on show the background. */
+static void test_lcdc_bg_enable_lands_two_clocks_early(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned x;
+    int ok = 1;
+
+    lcd_off_and_clear(b);
+    tile_solid(b, 0x8000u, 1u); /* every map entry is tile 0 */
+    draw_at(b, TILES_8000, 8u, 136u);
+    gb_cpu_cycle_no_access(&b->gb->cpu);
+    gb_cpu_cycle_write(&b->gb->cpu, 0xFF40u,
+                       (uint8_t)(LCD_ON | TILES_8000 | BG_ON));
+    while (b->gb->ppu.line != 9u)
+        gb_ppu_advance(b->gb, 1u);
+    for (x = 0; x < GB_SCREEN_WIDTH; x++)
+        ok &= pixel(b, x, 8u) == (x < 42u ? 0u : 1u);
+    GBT_CHECK(t, ok);
+    bench_free(b);
+}
+
+/* Only setting the BG enable bit lands early: SameBoy's earlier write is
+ * the old value OR the new bit 0 (GB_CONFLICT_DMG_LCDC, sm83_cpu.c:237),
+ * so a bit 0 being cleared keeps its old value for that clock and lands
+ * with the rest of LCDC, 1 clock before the M-cycle. With dots 137-140
+ * owed, as above, pixels 40-42 still show the background and 43 on are
+ * blank. */
+static void test_lcdc_bg_disable_lands_one_clock_early(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned x;
+    int ok = 1;
+
+    lcd_off_and_clear(b);
+    tile_solid(b, 0x8000u, 1u); /* every map entry is tile 0 */
+    draw_at(b, TILES_8000 | BG_ON, 8u, 136u);
+    gb_cpu_cycle_no_access(&b->gb->cpu);
+    gb_cpu_cycle_write(&b->gb->cpu, 0xFF40u, (uint8_t)(LCD_ON | TILES_8000));
+    while (b->gb->ppu.line != 9u)
+        gb_ppu_advance(b->gb, 1u);
+    for (x = 0; x < GB_SCREEN_WIDTH; x++)
+        ok &= pixel(b, x, 8u) == (x < 43u ? 1u : 0u);
+    GBT_CHECK(t, ok);
+    bench_free(b);
+}
+
+/* Draws line 8 with SCX = scx into row 8 of the screen, and returns the
+ * dot at which STAT reads mode 0. With per_dot, a write that changes
+ * nothing (BGP with its own value) lands as the fetch starts, so the
+ * line runs through the pipeline dot by dot instead of SameBoy's batch. */
+static unsigned draw_line_8(bench *b, uint8_t lcdc, uint8_t scx, int per_dot)
+{
+    poke(b, 0xFF43u, scx);
+    draw_at(b, (uint8_t)(WIN_ON | OBJ_ON | BG_ON | lcdc), 8u, 89u);
+    if (per_dot)
+        gb_ppu_write(b->gb, BGP, b->gb->ppu.bgp);
+    while (mode(b) == 3u)
+        gb_ppu_advance(b->gb, 1u);
+    return b->gb->ppu.dot;
+}
+
+/* Batched mode 3 (performance only, SameBoy mode3_batching_length,
+ * display.c:1471-1505) must give the pipeline's picture and timing: the
+ * same row and the same mode 0 dot for every SCX % 8, SCX's coarse bits
+ * wrapping around the map, SCY's fine and coarse bits, both maps and both
+ * tile data areas, with a background of distinct tiles, the window and an
+ * object on the line. */
+static void test_batched_mode3(gbt_ctx *t)
+{
+    static const uint8_t lcdcs[4] = {
+        TILES_8000, 0u, TILES_8000 | BG_MAP, BG_MAP};
+    static const uint8_t scys[3] = {0u, 3u, 0xF5u};
+    bench *b = bench_new();
+    gb_pixel row[GB_SCREEN_WIDTH];
+    unsigned i, l, y, scx;
+    int ok = 1;
+
+    lcd_off_and_clear(b);
+    for (i = 0; i < 0x1800u; i++) /* tile data, no 256-byte period */
+        poke(b, (uint16_t)(0x8000u + i),
+             (uint8_t)(i * 37u + (i >> 8) * 101u));
+    for (i = 0; i < 0x800u; i++) /* both maps: varied tile numbers */
+        poke(b, (uint16_t)(0x9800u + i), (uint8_t)(i * 7u + (i >> 5)));
+    wr(b, WY, 8u);
+    wr(b, WX, 120u);
+    object(b, 0u, 16u + 6u, 40u, 5u, 0x00u);
+    wr(b, BGP, 0x1Bu);
+    for (l = 0; l < 4u; l++)
+        for (y = 0; y < 3u; y++)
+            for (scx = 0; scx < 256u; scx += 37u) {
+                unsigned end;
+
+                poke(b, 0xFF42u, scys[y]);
+                end = draw_line_8(b, lcdcs[l], (uint8_t)scx, 0);
+                memcpy(row, &b->screen[8u * GB_SCREEN_WIDTH], sizeof row);
+                ok &= draw_line_8(b, lcdcs[l], (uint8_t)scx, 1) == end;
+                ok &= end == 256u + (scx & 7u);
+                ok &= memcmp(row, &b->screen[8u * GB_SCREEN_WIDTH],
+                             sizeof row) == 0;
+            }
+    GBT_CHECK(t, ok);
+    bench_free(b);
+}
+
 
 int main(void)
 {
@@ -1234,6 +1498,17 @@ int main(void)
         {"first frame after LCD on is blank",
          test_first_frame_after_lcd_on_is_blank},
         {"LCD on ends a long frame", test_lcd_on_ends_a_long_frame},
+        {"mode 3 SCX penalty", test_mode3_scx_penalty},
+        {"fetcher reads SCX per tile", test_fetcher_reads_scx_per_tile},
+        {"palette read per pixel", test_palette_read_per_pixel},
+        {"fine scroll compared per pixel",
+         test_fine_scroll_compared_per_pixel},
+        {"scroll writes land early", test_scroll_writes_land_early},
+        {"LCDC BG enable lands two clocks early",
+         test_lcdc_bg_enable_lands_two_clocks_early},
+        {"LCDC BG disable lands one clock early",
+         test_lcdc_bg_disable_lands_one_clock_early},
+        {"batched mode 3", test_batched_mode3},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
