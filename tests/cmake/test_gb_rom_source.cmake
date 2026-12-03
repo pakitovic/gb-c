@@ -12,6 +12,10 @@
 #   - an unreachable source, or one not downloaded, is reported missing;
 #   - a second URL is used when the first is unreachable, but not when the
 #     first gives a wrong file;
+#   - a source of single files, each with its own SHA-256, is verified only
+#     when every file is; a wrong file is fatal, an unreachable one makes
+#     the source missing, and a second base URL is used when the first is
+#     unreachable;
 #   - a listed ROM missing from a verified source stops the configure, while
 #     one missing from an unverified source does not (it reports skipped);
 #   - a test of a later phase than GB_ACTIVE_PHASE is registered disabled;
@@ -53,6 +57,8 @@ file_url(zip_url "${fixtures}/suite.zip")
 file_url(other_url "${fixtures}/other.zip")
 file_url(boot_url "${fixtures}/boot.bin")
 file_url(missing_url "${fixtures}/missing.zip")
+file_url(tree_url "${fixtures}/content")
+file_url(no_tree_url "${fixtures}/no-such-tree")
 
 # --- Child cases: each one must stop with a fatal error ----------------------
 if(DEFINED CASE)
@@ -65,6 +71,16 @@ if(DEFINED CASE)
     gb_rom_source(suite URL "${zip_url}" SHA256 ${zip_sha} PATHS dir nowhere)
   elseif(CASE STREQUAL "no_paths")
     gb_rom_source(suite URL "${zip_url}" SHA256 ${zip_sha})
+  elseif(CASE STREQUAL "files_bad_hash")
+    file(SHA256 "${fixtures}/content/top.gb" top_sha)
+    gb_rom_source(files URL "${tree_url}"
+      FILES top.gb ${top_sha} dir/test.gb ${bad})
+  elseif(CASE STREQUAL "files_odd")
+    gb_rom_source(files URL "${tree_url}" FILES top.gb)
+  elseif(CASE STREQUAL "files_and_paths")
+    gb_rom_source(files URL "${tree_url}" FILES top.gb ${bad} PATHS dir)
+  elseif(CASE STREQUAL "files_and_sha256")
+    gb_rom_source(files URL "${tree_url}" SHA256 ${bad} FILES top.gb ${bad})
   elseif(CASE STREQUAL "first_url_bad_hash")
     # other.zip is reachable but is not boot.bin: the second URL, which
     # holds the right file, must never be tried.
@@ -206,6 +222,32 @@ file(GLOB_RECURSE left "${GB_ROM_DIR}/*boot.bin" "${GB_ASSET_CACHE_DIR}/*boot.bi
 if(left)
   message(FATAL_ERROR "the second URL was tried after a wrong file")
 endif()
+
+# --- Single files, one SHA-256 each (GBEmulatorShootout; phase-4.md, D5) --------
+
+file(SHA256 "${fixtures}/content/top.gb" top_sha)
+file(SHA256 "${fixtures}/content/dir/test.gb" test_sha)
+
+# Every file verified: the source is, and the files keep their paths.
+gb_rom_source(files URL "${no_tree_url}" "${tree_url}"
+  FILES top.gb ${top_sha} dir/test.gb ${test_sha})
+gb_rom_source_status(files dir status)
+expect("${status}" VERIFIED "single files with the right SHA-256")
+expect("${dir}" "${GB_ASSET_CACHE_DIR}/files/files" "single-file directory")
+file(SHA256 "${dir}/dir/test.gb" got)
+expect("${got}" "${test_sha}" "single file from the second base URL")
+
+# One file unreachable: the whole source is missing.
+gb_rom_source(files_gone URL "${tree_url}"
+  FILES top.gb ${top_sha} dir/absent.gb ${test_sha})
+gb_rom_source_status(files_gone dir status)
+expect("${status}" MISSING "a single file unreachable")
+
+# One wrong file: fatal. Pairs only; FILES excludes PATHS and SHA256.
+expect_fatal(files_bad_hash "does not match its pinned SHA-256")
+expect_fatal(files_odd "FILES takes pairs")
+expect_fatal(files_and_paths "exclude each other")
+expect_fatal(files_and_sha256 "FILES gives one SHA-256 per file")
 
 # --- gb_rom_test(): path checks and phases, in a real configure ----------------
 
