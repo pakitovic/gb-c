@@ -10,7 +10,9 @@ gb_rom_source(game-boy-test-roms
   URL https://github.com/c-sp/game-boy-test-roms/releases/download/v7.0/game-boy-test-roms-v7.0.zip
   SHA256 b9a9d7a1075aa35a3d07c07c34974048672d8520dca9e07a50178f5860c3832c
   PATHS blargg gbmicrotest mooneye-test-suite
-        dmg-acid2 bully strikethrough)
+        dmg-acid2 bully strikethrough
+        mealybug-tearoom-tests age-test-roms same-suite
+        mooneye-test-suite-wilbertpol)
 
 # gbdev/GBEmulatorShootout at a pinned commit, file by file: it publishes
 # no release archive, and a GitHub-generated tarball is not promised to keep

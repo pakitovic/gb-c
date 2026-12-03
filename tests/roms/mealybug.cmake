@@ -1,0 +1,52 @@
+# Mealybug Tearoom Tests in the phase 4 held-out (docs/research/phase-4.md,
+# D10): the 24 ppu/* ROMs with a DMG reference, the list GBEmulatorShootout
+# runs. Each changes a PPU register in the middle of mode 3 and shows where
+# the change lands; none is debugged while phase 4 is developed.
+#
+# Each ends with LD B,B, and the screenshot is the one shown when LD B,B is
+# encountered: the last complete frame (phase-4.md, D3). Budget: the
+# shootout's runtime, 0.5 s, 30 frames.
+#
+# Reference: *_dmg_b.png where it exists (gb-c is a DMG-B), *_dmg_blob.png
+# otherwise. The "DMG-blob" pictures come from the author's own emulator,
+# so a failure is first checked against SameBoy (GB_MODEL_DMG_B) before it
+# is read as a gb-c fault (D10, "Reference revisions").
+#
+# When run at closing, analyse in this order (docs/ROADMAP.md): FIFO core,
+# palettes, LCDC toggles, window.
+#
+# PHASE 4, held-out: disabled until phase 4 closes (GB_RUN_HELD_OUT=ON).
+
+# Reference palette of this suite (phase-4.md, D2), shades 0 to 3 (c-sp
+# v7.0, mealybug-tearoom-tests/game-boy-test-roms-howto.md).
+set(gb_mealybug_palette FFFFFF AAAAAA 555555 000000)
+
+set(gb_mealybug_dmg_b m3_lcdc_bg_en_change m3_lcdc_win_en_change_multiple_wx)
+
+foreach(rom
+    m2_win_en_toggle
+    m3_bgp_change m3_bgp_change_sprites
+    m3_lcdc_bg_en_change m3_lcdc_bg_map_change
+    m3_lcdc_obj_en_change m3_lcdc_obj_en_change_variant
+    m3_lcdc_obj_size_change m3_lcdc_obj_size_change_scx
+    m3_lcdc_tile_sel_change m3_lcdc_tile_sel_win_change
+    m3_lcdc_win_en_change_multiple m3_lcdc_win_en_change_multiple_wx
+    m3_lcdc_win_map_change
+    m3_obp0_change
+    m3_scx_high_5_bits m3_scx_low_3_bits m3_scy_change
+    m3_window_timing m3_window_timing_wx_0
+    m3_wx_4_change m3_wx_4_change_sprites m3_wx_5_change m3_wx_6_change)
+  if(rom IN_LIST gb_mealybug_dmg_b)
+    set(reference ${rom}_dmg_b.png)
+  else()
+    set(reference ${rom}_dmg_blob.png)
+  endif()
+  string(REPLACE "_" "-" name "${rom}")
+  gb_rom_test(mealybug-ppu-${name} PHASE 4
+    SOURCE game-boy-test-roms
+    ROM mealybug-tearoom-tests/ppu/${rom}.gb
+    DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 30
+    REFERENCE mealybug-tearoom-tests/ppu/${reference}
+    PALETTE ${gb_mealybug_palette}
+    LABELS held-out)
+endforeach()
