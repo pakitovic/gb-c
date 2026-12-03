@@ -8,7 +8,7 @@ where they differ, the pitfalls gb-cycle hit, the ROM test lists that
 with the maintainer (D-numbers, decision log at the end).
 
 **Status: draft, 2026-12-03.** D1–D4 are proposed for acceptance at the
-review; Q1–Q7 are put to the maintainer one at a time (Q1–Q3 decided: D5–D7).
+review; Q1–Q7 are put to the maintainer one at a time (Q1–Q4 decided: D5–D8).
 
 Phase 4 adds the DMG PPU, OAM DMA and the boot ROM run by gb-c itself. From
 this phase on the PPU registers stop reading `$FF` (`docs/research/phase-3.md`,
@@ -180,7 +180,7 @@ this phase. They come in two groups:
   `LCDC` write is preceded by "Hacks ahead"; the palette and `LCDC` cases
   involve "some 'time travel' … off-by-1-T-cycle timing issue in the PPU
   implementation". docboy has its own: `update_stat_irq_for_oam_mode` keeps
-  the line high in a case it calls "bizarre". Q4 decides how gb-c treats
+  the line high in a case it calls "bizarre". D8 decides how gb-c treats
   them.
 
 ### M9. LCD off, on and restart
@@ -508,6 +508,39 @@ one is verified on DMG in its source.
   Mooneye's measure of when each CPU access lands, which no other gate test
   checks); the ladder as it was (OAM DMA judged by two screenshots only).
 
+### D8. Register-write timing as a mechanism; SameBoy's admitted hacks are not copied
+
+Maintainer's decision (Q4, 2026-12-03).
+
+- **What is modelled:** the T-cycle inside the M-cycle at which each CPU
+  write reaches the PPU, per register, as SameBoy's `dmg_conflict_map`
+  encodes it (`READ_OLD`, `READ_NEW`, `WRITE_CPU`; M8). It is one mechanism:
+  the bus advances the system by the offset, applies the write, and leaves
+  the rest of the M-cycle pending, so phase 3's lazy model (D4) gains a
+  per-register split point, not special cases.
+- **Two intermediate values, each with a second source:**
+  - DMG palettes: for one T-cycle the PPU sees the OR of the old and new
+    value (SameBoy `GB_CONFLICT_PALETTE_DMG`; docboy `last_bgp`, citing
+    Mealybug `m3_bgp_change`).
+  - DMG `STAT`: the register behaves as `$FF` before the written value
+    (SameBoy `GB_CONFLICT_STAT_DMG`; Pan Docs, "Spurious STAT interrupts").
+    SameBoy holds it for one T-cycle, Pan Docs says one M-cycle: the length
+    is settled by the gate tests (`stat_irq_blocking`, `stat_lyc_onoff`)
+    and recorded.
+- **Not copied** (SameBoy's own words): the `display_state` 7 `STAT` case
+  ("a hack to simulate this effect"), the `LCDC.1` object-fetch cases after
+  "Hacks ahead", and the "time travel" offsets where SameBoy admits an
+  off-by-one in its own PPU. Nor docboy's `update_stat_irq_for_oam_mode`
+  rule ("bizarre"). A test that needs one of them stays red until its
+  mechanism is understood (`AGENTS.md`, anti-hack rule 1), and the red test
+  is recorded in this dossier with the SameBoy line it would need.
+- The `IF` cases deferred from phase 3 (M8) are modelled the same way: as
+  the T-cycle at which `IF` is written, sampled or cleared.
+- **Rejected:** copying SameBoy whole (against anti-hack rule 1); docboy's
+  PPU-side pending writes (same results for the mechanisms above, but a
+  second encoding to reconcile with phase 3's bus model and with
+  `sameboy-compare`'s `CY`).
+
 ## ROM test lists (phase 1, D3: written by this phase)
 
 Every list goes in `tests/roms/` as `PHASE 4`, label `gate` or `held-out`,
@@ -555,7 +588,8 @@ local demos compared frame by frame against SameBoy.
    `interrupts/ie_push`, as a new OAM DMA rung; leave `sources-GS` to phase 6
    and `boot_hwio-dmgABCmgb`, `unused_hwio-GS` to phase 5 (they read APU
    registers).
-4. **Q4 — SameBoy's admitted hacks (M8).** Recommended: implement the
+4. ~~**Q4 — SameBoy's admitted hacks (M8).**~~ Decided (D8).
+   **Q4 as asked:** Recommended: implement the
    register-write timing as a mechanism (the T-cycle at which each write
    reaches the PPU, plus the DMG OR phase for palettes and `STAT`'s `$FF`
    phase, which Pan Docs and docboy also describe), and do not copy the
@@ -590,3 +624,4 @@ so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 | 2026-12-03 | D5 (Q1, maintainer's decision): daid `ppu_scanline_bgp` moves to rung 5, fetched per file from `gbdev/GBEmulatorShootout` with SHA-256, and judged by the DMG image SameBoy produces. |
 | 2026-12-03 | D6 (Q2, maintainer's decision): WRAM, HRAM and OAM power on with SameBoy's DMG-B pattern from a fixed seed in `gb_core_t`; `sameboy-compare` seeds SameBoy the same way; BullyGB moves after the OAM DMA rung (strikethrough becomes rung 6, BullyGB rung 7). |
 | 2026-12-03 | D7 (Q3, maintainer's decision): 18 Mooneye OAM DMA and `*_timing` ROMs form a new rung 6, 5 `LY`/interrupt ROMs join rung 3; `sources-GS` goes to phase 6, the two `hwio` tests to phase 5; strikethrough becomes rung 7 and BullyGB rung 8. |
+| 2026-12-03 | D8 (Q4, maintainer's decision): per-register write timing and the DMG palette OR and `STAT` `$FF` phases are modelled as mechanisms; the cases SameBoy or docboy call hacks are not copied, and a test that needs one stays red and is recorded. |
