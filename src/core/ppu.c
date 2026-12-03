@@ -237,14 +237,19 @@ static void window_line_start(gb_ppu *p)
         p->window_line++;
 }
 
-/* The object pixel at screen x, 0 if none: among the objects the scan
- * selected, the opaque one with the smallest X, then the first in OAM
- * order, wins (Pan Docs, "Drawing priority"). attr gets its attributes. */
-static uint8_t object_pixel(const gb_core_t *gb, unsigned x, uint8_t *attr)
+/* The pixel at screen x over background colour bg, shown as out: among
+ * the objects the scan selected, the opaque one with the smallest X, then
+ * the first in OAM order, wins (Pan Docs, "Drawing priority"), and covers
+ * the background unless it is behind a non-zero colour. The attributes stay
+ * in a local whose address is never taken: ASan moves such locals to its
+ * fake stack on every call, which under QEMU cost the ARM job 60 times its
+ * run time when this ran once per pixel. */
+static gb_pixel object_over(const gb_core_t *gb, unsigned x, uint8_t bg,
+                            gb_pixel out)
 {
     const gb_ppu *p = &gb->ppu;
     unsigned height = object_height(p);
-    uint8_t best = 0u, best_x = 0xFFu;
+    uint8_t best = 0u, best_x = 0xFFu, attr = 0u;
     unsigned i;
 
     for (i = 0; i < p->object_count; i++) {
@@ -263,10 +268,12 @@ static uint8_t object_pixel(const gb_core_t *gb, unsigned x, uint8_t *attr)
         if (c != 0u) {
             best = c;
             best_x = e[1];
-            *attr = e[3];
+            attr = e[3];
         }
     }
-    return best;
+    if (best != 0u && !((attr & OBJ_BEHIND_BG) && bg != 0u))
+        out = shade((attr & OBJ_OBP1) ? p->obp1 : p->obp0, best);
+    return out;
 }
 
 /* --- Mode 3: background fetcher and FIFO (M5) ------------------------------ */
@@ -397,7 +404,6 @@ static void pop_pixel(gb_core_t *gb)
 static void output_pixel(gb_core_t *gb, uint8_t colour)
 {
     gb_ppu *p = &gb->ppu;
-    uint8_t obj, attr = 0u;
     gb_pixel out;
 
     if (p->window_on && (int)p->lcd_x >= (int)p->window_wx - 7)
@@ -407,11 +413,8 @@ static void output_pixel(gb_core_t *gb, uint8_t colour)
     if (!(p->lcdc & LCDC_BG_ON))
         colour = 0u;
     out = shade(p->bgp, colour);
-    obj = (p->lcdc & LCDC_OBJ_ON) && p->object_count > 0u
-              ? object_pixel(gb, p->lcd_x, &attr)
-              : 0u;
-    if (obj != 0u && !((attr & OBJ_BEHIND_BG) && colour != 0u))
-        out = shade((attr & OBJ_OBP1) ? p->obp1 : p->obp0, obj);
+    if ((p->lcdc & LCDC_OBJ_ON) && p->object_count > 0u)
+        out = object_over(gb, p->lcd_x, colour, out);
     if (gb->framebuffer != NULL)
         gb->framebuffer[p->line * GB_SCREEN_WIDTH + p->lcd_x] = out;
     p->lcd_x++;
