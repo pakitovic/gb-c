@@ -532,7 +532,12 @@ static void object_overlay(gb_ppu *p, uint8_t lo, uint8_t hi)
  * step more; the pixels wait meanwhile. The fetch reads the tile and the
  * attributes from OAM, then the two tile bytes, and merges the row into
  * the OBJ FIFO. The next object at the same X is checked on the next dot
- * and finds the background fetcher ready, so it costs 6 dots. */
+ * and finds the background fetcher ready, so it costs 6 dots.
+ * SameBoy also holds the pixels while an object at X = 0 is pending
+ * (display.c:660-665). Not modelled: every object at the match X is
+ * fetched before a pixel leaves, so only the fetch aborted by LCDC.1
+ * (memory.c:1551-1557, not modelled, docs/research/phase-4.md, D8) could
+ * leave one pending; add the hold with that abort. */
 static unsigned object_fetch(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;

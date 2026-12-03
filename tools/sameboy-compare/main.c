@@ -72,7 +72,7 @@ static void usage(void)
           "[--output FILE]\n"
           "  sameboy-compare make-rom --synthetic KIND --output FILE\n"
           "KIND: checksum-zero, checksum-nonzero or a PPU ROM "
-          "(window-sweep-8, objects-bgp-1, ...)\n",
+          "(window-sweep-8, objects-tall, ...)\n",
           stderr);
 }
 
