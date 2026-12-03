@@ -49,6 +49,8 @@ set(gb_sc_tests
   sameboy_post_boot_dmg_checksum_zero
   sameboy_post_boot_dmg_checksum_nonzero
   sameboy_compare_cpu_instrs
+  sameboy_compare_dmg_boot_rom_checksum_zero
+  sameboy_compare_dmg_boot_rom_checksum_nonzero
   sameboy_power_on_ram)
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
@@ -113,6 +115,22 @@ add_test(NAME sameboy_compare_cpu_instrs
           --max-instructions 100000000)
 set_tests_properties(sameboy_compare_cpu_instrs PROPERTIES
   PASS_REGULAR_EXPRESSION "^no divergence in 100000000 instructions")
+# Phase 4 gate, criterion 2 (docs/research/phase-4.md, M11): gb-c runs the
+# official DMG boot ROM from power-on and agrees with SameBoy on every
+# register and CY at every instruction from $0000. The boot ROM reaches
+# $0100 at instruction 2,205,106 (CY 23,440,328); 2,300,000 instructions
+# also cover the handoff and the synthetic ROM's first steps.
+foreach(kind zero nonzero)
+  set(test sameboy_compare_dmg_boot_rom_checksum_${kind})
+  add_test(NAME ${test}
+    COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+            --synthetic checksum-${kind} --from 0000
+            --max-instructions 2300000)
+  set_tests_properties(${test} PROPERTIES
+    PASS_REGULAR_EXPRESSION "^no divergence in 2300000 instructions"
+    SKIP_RETURN_CODE 77)
+endforeach()
+
 # gb-c's power-on WRAM, HRAM and OAM against SameBoy's, both drawn from the
 # same seed (docs/research/phase-4.md, D6).
 add_executable(test_power_on_ram test_power_on_ram.c)
@@ -124,5 +142,7 @@ set_tests_properties(sameboy_vs_sameboy sameboy_compare_empty_core
   sameboy_compare_cpu_instrs sameboy_power_on_ram
   PROPERTIES SKIP_RETURN_CODE 77)
 set_tests_properties(${gb_sc_tests} PROPERTIES LABELS "${gb_sc_labels}")
-set_tests_properties(sameboy_compare_cpu_instrs PROPERTIES
+set_tests_properties(sameboy_compare_cpu_instrs
+  sameboy_compare_dmg_boot_rom_checksum_zero
+  sameboy_compare_dmg_boot_rom_checksum_nonzero PROPERTIES
   LABELS "phase4;sameboy-compare;gate")

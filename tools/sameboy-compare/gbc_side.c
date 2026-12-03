@@ -49,7 +49,8 @@ static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
     g->have_entry = 1;
 }
 
-gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size)
+gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size,
+                       const uint8_t *boot_rom, size_t boot_size)
 {
     gbsc_gbc *g = calloc(1, sizeof *g);
     gb_callbacks cb;
@@ -65,7 +66,8 @@ gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size)
         return NULL;
     }
     memcpy(g->rom, rom, rom_size);
-    if (gb_load_rom(g->gb, g->rom, rom_size) != GB_OK) {
+    if (gb_load_rom(g->gb, g->rom, rom_size) != GB_OK
+        || gb_load_boot_rom(g->gb, boot_rom, boot_size) != GB_OK) {
         gbsc_gbc_free(g);
         return NULL;
     }

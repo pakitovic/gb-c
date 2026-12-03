@@ -44,6 +44,11 @@ void gbsc_sameboy_set_hook(gbsc_sameboy *s, gbsc_sameboy_hook hook,
 
 /* At most budget T-cycles may pass without an entry before next() reports
  * GBSC_NEXT_END. The default (10 s of emulated time) covers the boot ROM. */
+/* Records every entry from the first opcode at $0000, CY counted from
+ * power-on, instead of starting at the $0100 handoff. Call before the
+ * first next(). */
+void gbsc_sameboy_set_from_power_on(gbsc_sameboy *s);
+
 void gbsc_sameboy_set_budget(gbsc_sameboy *s, uint64_t budget);
 
 /* gbsc_side.next: the first entry is the opcode at the $0100 handoff, after
