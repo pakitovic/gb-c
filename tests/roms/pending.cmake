@@ -23,5 +23,11 @@
 # because the DIV write zeroes the counter the timer watches.
 # The post-boot state (D8's third change) then let boot_regs, boot_div and
 # boot_sclk_align pass, and emptied the list.
+#
+# Phase 3 closed with the list empty, and phase 4 starts with it empty too:
+# no phase 4 ROM test is registered yet. Its lists need decisions that
+# belong to that phase (reference palettes, frame budgets, which tests;
+# docs/research/phase-1.md, D3), so its dossier writes them, and each one
+# joins this list until the mechanism it checks lands.
 
 set(GB_ROM_PENDING)
