@@ -9,7 +9,7 @@
  */
 #include "gbt.h"
 #include "rom.h"
-#include "window_rom.h"
+#include "ppu_rom.h"
 
 #include <string.h>
 
@@ -95,25 +95,26 @@ static void test_deterministic(gbt_ctx *t)
     GBT_CHECK(t, memcmp(x, y, sizeof x) != 0);
 }
 
-/* The window ROMs (window_rom.c): the same header rules, the entry
- * point's JP $0150, the STAT vector's JP to a handler, every name
- * distinct, the bytes the same on every call whatever the buffer held,
- * and an unknown name refused. */
-static void test_window_roms(gbt_ctx *t)
+/* The window and object ROMs (ppu_rom.c): the same header rules, the
+ * entry point's JP $0150, the STAT vector's JP to a handler (and the
+ * VBlank vector's, for the object ROMs), every name distinct, the bytes
+ * the same on every call whatever the buffer held, and an unknown name
+ * refused. */
+static void test_ppu_roms(gbt_ctx *t)
 {
     static uint8_t x[GBSC_ROM_SIZE], y[GBSC_ROM_SIZE];
     unsigned i, j;
 
-    GBT_CHECK(t, gbsc_window_rom_name(GBSC_WINDOW_ROM_COUNT) == NULL);
-    for (i = 0; i < GBSC_WINDOW_ROM_COUNT; i++) {
-        const char *name = gbsc_window_rom_name(i);
+    GBT_CHECK(t, gbsc_ppu_rom_name(GBSC_PPU_ROM_COUNT) == NULL);
+    for (i = 0; i < GBSC_PPU_ROM_COUNT; i++) {
+        const char *name = gbsc_ppu_rom_name(i);
 
         for (j = 0; j < i; j++)
-            GBT_CHECK(t, strcmp(name, gbsc_window_rom_name(j)) != 0);
+            GBT_CHECK(t, strcmp(name, gbsc_ppu_rom_name(j)) != 0);
         memset(x, 0x55, sizeof x);
         memset(y, 0xAA, sizeof y);
-        GBT_CHECK(t, gbsc_make_window_rom(x, name) == 0);
-        GBT_CHECK(t, gbsc_make_window_rom(y, name) == 0);
+        GBT_CHECK(t, gbsc_make_ppu_rom(x, name) == 0);
+        GBT_CHECK(t, gbsc_make_ppu_rom(y, name) == 0);
         GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
         GBT_CHECK(t, x[0x0100] == 0x00u && x[0x0101] == 0xC3u);
         GBT_CHECK(t, x[0x0102] == 0x50u && x[0x0103] == 0x01u);
@@ -126,9 +127,13 @@ static void test_window_roms(gbt_ctx *t)
                          == global_checksum(x));
         GBT_CHECK(t, x[0x0048] == 0xC3u); /* JP handler */
         GBT_CHECK(t, ((unsigned)x[0x004A] << 8 | x[0x0049]) >= 0x0150u);
+        if (strncmp(name, "objects-", 8) == 0) {
+            GBT_CHECK(t, x[0x0040] == 0xC3u);
+            GBT_CHECK(t, ((unsigned)x[0x0042] << 8 | x[0x0041]) >= 0x0150u);
+        }
     }
-    GBT_CHECK(t, gbsc_make_window_rom(x, "window-none") == -1);
-    GBT_CHECK(t, gbsc_make_window_rom(x, "checksum-zero") == -1);
+    GBT_CHECK(t, gbsc_make_ppu_rom(x, "window-none") == -1);
+    GBT_CHECK(t, gbsc_make_ppu_rom(x, "checksum-zero") == -1);
 }
 
 int main(void)
@@ -137,7 +142,7 @@ int main(void)
         {"checksum_zero", test_checksum_zero},
         {"checksum_nonzero", test_checksum_nonzero},
         {"deterministic", test_deterministic},
-        {"window_roms", test_window_roms},
+        {"ppu_roms", test_ppu_roms},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

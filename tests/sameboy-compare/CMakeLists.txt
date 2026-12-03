@@ -69,11 +69,12 @@ set(gb_sc_tests
   sameboy_compare_dmg_boot_rom_checksum_nonzero
   sameboy_power_on_ram)
 
-# Rung 5's second part (docs/research/phase-4.md, M5): the window, judged
-# frame by frame against SameBoy with the synthetic window ROMs
-# (tools/sameboy-compare/window_rom.h), boot ROM from power-on. 1,700
-# frames cover the boot ROM (about 334) and the sweep of WX 0-167 against
-# SCX 0-7 (1,344). Same list as window_rom.c.
+# Rung 5's second and third parts (docs/research/phase-4.md, M5): the
+# window and the objects, judged frame by frame against SameBoy with the
+# synthetic PPU ROMs (tools/sameboy-compare/ppu_rom.h), boot ROM from
+# power-on. 1,700 frames cover the boot ROM (about 334) and the sweep of
+# WX, or of the objects' X, 0-167 against SCX 0-7 (1,344). Same list as
+# ppu_rom.c.
 set(gb_sc_window_roms
   window-sweep-8 window-sweep-9 window-sweep-10 window-sweep-11
   window-lcdc5-1 window-lcdc5-2 window-lcdc5-3 window-lcdc5-4
@@ -81,7 +82,9 @@ set(gb_sc_window_roms
   window-wx-1 window-wx-2 window-wx-3 window-wx-4
   window-wy-1 window-wy-2 window-wy-3
   window-wx-conflict-1 window-wx-conflict-2
-  window-wx0-1 window-wx0-2 window-wx0-3)
+  window-wx0-1 window-wx0-2 window-wx0-3
+  objects-lcdc0-1 objects-lcdc0-2 objects-lcdc0-3 objects-scy objects-tall
+  objects-window-1 objects-window-2 objects-window-lcdc5 objects-window-wx)
 set(gb_sc_window_tests "")
 foreach(rom IN LISTS gb_sc_window_roms)
   list(APPEND gb_sc_window_tests sameboy_frames_${rom})

@@ -1,8 +1,9 @@
 /*
- * window_rom.c - synthetic window ROMs. See window_rom.h. SM83 opcodes from
- * Pan Docs ("CPU Instruction Set"); memory map and registers from Pan Docs.
+ * ppu_rom.c - synthetic window and object ROMs. See ppu_rom.h. SM83
+ * opcodes from Pan Docs ("CPU Instruction Set"); memory map and registers
+ * from Pan Docs.
  *
- * Every ROM shares one setup: wait for VBlank, turn the LCD off, write
+ * Every window ROM shares one setup: wait for VBlank, turn the LCD off, write
  * three tiles (two two-colour patterns and a column marker), fill the
  * background map ($9800) with tile 1 and every 4th column with tile 3,
  * the window map ($9C00) with tile 2 and every 8th column with tile 3,
@@ -18,11 +19,26 @@
  * - write: as line 0 starts, WX is set by `wx_mode`; on every line, after
  *   15 - (LY & 15) NOPs, so each line lands one M-cycle later than the
  *   one before, `reg` = v1, `gap` NOPs, then `reg` = v2 if v2 >= 0.
+ *
+ * The object ROMs (below the window ROMs) add 40 objects to the same
+ * picture, in four groups of ten on lines 8-15, 40-47, 72-79 and 104-111
+ * (twice as many lines with 8x16 objects), each object with its own tile
+ * (1-3) and attributes (palette, flips, behind the background). A VBlank
+ * handler counts the frames as above, writes SCX, and sets the X of
+ * group g's object k to frame + k * step[g], steps 0, 1, 8 and 15, so the
+ * frames sweep every X against SCX 0-7: ten objects at one X, ten
+ * overlapping, ten spread, some left of the screen, some past its right
+ * edge. The STAT handler writes a register at the write handler's sliding
+ * delay, so where the write lands in the line shows each object's cost in
+ * dots. No ROM writes LCDC.1 during mode 3 (docs/research/phase-4.md, the
+ * object fetch aborted by LCDC.1, not modelled), nor a palette: the DMG
+ * palette write conflict is rung 5's fourth part.
  */
-#include "window_rom.h"
+#include "ppu_rom.h"
 
 #include "rom.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #define V1_LY 0x1FFu    /* v1: write LY's value */
@@ -47,7 +63,9 @@ typedef struct window_rom {
     wx_mode wx;
 } window_rom;
 
-static const window_rom roms[GBSC_WINDOW_ROM_COUNT] = {
+#define WINDOW_ROM_COUNT 22u
+
+static const window_rom roms[WINDOW_ROM_COUNT] = {
     /* LCDC.0 cleared for 6 NOPs on every line, WX 0-167 x SCX 0-7. */
     {"window-sweep-8", 8u, 0, 0, 0, 0, 0xF1u, 16u, WX_FRAME},
     {"window-sweep-9", 9u, 0, 0, 0, 0, 0xF1u, 16u, WX_FRAME},
@@ -79,6 +97,43 @@ static const window_rom roms[GBSC_WINDOW_ROM_COUNT] = {
     {"window-wx0-1", 0, 0x40u, 0xF1u, 0xD1, 3u, 0xD1u, 16u, WX_0},
     {"window-wx0-2", 0, 0x40u, 0xF1u, 0xD1, 0u, 0xD1u, 16u, WX_0},
     {"window-wx0-3", 0, 0x4Au, V1_LY, -1, 0u, 0xF1u, 200u, WX_0},
+};
+
+/* An object ROM: the STAT handler writes `reg` = v1, `gap` NOPs, then
+ * v2; LCDC as the LCD is turned on; WY; WX fixed, or the frame counter
+ * when wx_frame. */
+typedef struct object_rom {
+    const char *name;
+    uint8_t reg;
+    uint8_t v1, v2;
+    unsigned gap;
+    uint8_t lcdc;
+    uint8_t wy, wx;
+    int wx_frame;
+} object_rom;
+
+#define OBJECT_ROM_COUNT (GBSC_PPU_ROM_COUNT - WINDOW_ROM_COUNT)
+
+static const object_rom object_roms[OBJECT_ROM_COUNT] = {
+    /* LCDC.0 cleared mid-line (its write lands as rung 5's first part
+     * placed it): where it lands against the objects' fetches, and the
+     * objects behind the background shown while it is clear. */
+    {"objects-lcdc0-1", 0x40u, 0x92u, 0x93u, 0u, 0x93u, 200u, 0u, 0},
+    {"objects-lcdc0-2", 0x40u, 0x92u, 0x93u, 3u, 0x93u, 200u, 0u, 0},
+    {"objects-lcdc0-3", 0x40u, 0x92u, 0x93u, 9u, 0x93u, 200u, 0u, 0},
+    /* SCY changed mid-line: the background row the fetcher reads. */
+    {"objects-scy", 0x42u, 0x03u, 0x00u, 4u, 0x93u, 200u, 0u, 0},
+    /* 8x16 objects. */
+    {"objects-tall", 0x40u, 0x96u, 0x97u, 3u, 0x97u, 200u, 0u, 0},
+    /* With the window: at a fixed WX, and at WX = frame. */
+    {"objects-window-1", 0x40u, 0xF2u, 0xF3u, 3u, 0xF3u, 0u, 47u, 0},
+    {"objects-window-2", 0x40u, 0xF2u, 0xF3u, 3u, 0xF3u, 0u, 0u, 1},
+    /* The window turned on, or WX moved onto the pixel about to leave,
+     * while an object is being fetched: the window is only checked when a
+     * dot starts outside a fetch (display.c:1952), so it starts after the
+     * object. */
+    {"objects-window-lcdc5", 0x40u, 0xF3u, 0xD3u, 1u, 0xD3u, 0u, 0u, 1},
+    {"objects-window-wx", 0x4Bu, 47u, 200u, 0u, 0xF3u, 0u, 200u, 0},
 };
 
 /* --- A minimal assembler -------------------------------------------------- */
@@ -161,12 +216,14 @@ static void fill_map(as *a, uint8_t addr_hi, uint8_t mask, uint8_t tile)
     jr_back(a, 0x20u, loop);
 }
 
-static void setup(as *a, const window_rom *r)
+/* Waits for VBlank, turns the LCD off, writes the tiles, both maps and
+ * the registers, and clears the frame counters. */
+static void video_setup(as *a, uint8_t wy)
 {
     static const uint8_t tile1_lo[2] = {0x0Fu, 0x33u};
     static const uint8_t tile2_lo[2] = {0xF0u, 0x3Cu};
     static const uint8_t tile2_hi[2] = {0x99u, 0xC3u};
-    unsigned wait, row, loop;
+    unsigned wait, row;
 
     wait = a->pc;
     db2(a, 0xF0u, 0x44u); /* LDH A,(LY) */
@@ -197,20 +254,34 @@ static void setup(as *a, const window_rom *r)
     fill_map(a, 0x9Cu, 7u, 2u);
     ldh_write(a, 0x47u, 0xE4u); /* BGP */
     ldh_write(a, 0x42u, 0x00u); /* SCY */
-    ldh_write(a, 0x4Au, r->wy);
+    ldh_write(a, 0x4Au, wy);
     ldh_write(a, 0x4Bu, 7u);
     db(a, 0xAFu);         /* XOR A */
     db2(a, 0xE0u, 0x80u); /* LDH ($FF80),A */
     db2(a, 0xE0u, 0x81u); /* LDH ($FF81),A */
+}
+
+/* STAT's mode 2 interrupt, IE = ie, IF = 0, LCDC = lcdc, then EI and
+ * HALT forever. */
+static void start(as *a, uint8_t ie, uint8_t lcdc)
+{
+    unsigned loop;
+
     ldh_write(a, 0x41u, 0x20u); /* STAT: mode 2 interrupt */
-    ldh_write(a, 0xFFu, 0x02u); /* IE: STAT */
+    ldh_write(a, 0xFFu, ie);
     db(a, 0xAFu);
     db2(a, 0xE0u, 0x0Fu); /* IF = 0 */
-    ldh_write(a, 0x40u, r->lcdc);
+    ldh_write(a, 0x40u, lcdc);
     db(a, 0xFBu); /* EI */
     loop = a->pc;
     db2(a, 0x76u, 0x00u); /* HALT; NOP */
     jr_back(a, 0x18u, loop);
+}
+
+static void setup(as *a, const window_rom *r)
+{
+    video_setup(a, r->wy);
+    start(a, 0x02u, r->lcdc); /* IE: STAT */
 }
 
 /* As line 0 starts: $FF80 + 1, wrapping at 168 into $FF81 + 1 (& 7),
@@ -252,9 +323,11 @@ static void sweep_handler(as *a, const window_rom *r)
     db(a, 0xD9u); /* RETI */
 }
 
+static void slide(as *a);
+
 static void write_handler(as *a, const window_rom *r)
 {
-    unsigned not_zero, add_at, hi_at, slide;
+    unsigned not_zero;
 
     db(a, 0xF5u);         /* PUSH AF */
     db(a, 0xE5u);         /* PUSH HL */
@@ -282,23 +355,7 @@ static void write_handler(as *a, const window_rom *r)
     if (r->reg == 0x4Au)
         ldh_write(a, 0x4Au, r->wy); /* WY back to its value each frame */
     jr_here(a, not_zero);
-    /* JP slide + 15 - (LY & 15): one M-cycle later on each line. */
-    db2(a, 0xF0u, 0x44u); /* LDH A,(LY) */
-    db2(a, 0xE6u, 0x0Fu); /* AND 15 */
-    db(a, 0x2Fu);         /* CPL */
-    db2(a, 0xE6u, 0x0Fu); /* AND 15 */
-    db2(a, 0xC6u, 0x00u); /* ADD A,low(slide) */
-    add_at = a->pc - 1u;
-    db(a, 0x6Fu);         /* LD L,A */
-    db2(a, 0x3Eu, 0x00u); /* LD A,high(slide) */
-    hi_at = a->pc - 1u;
-    db2(a, 0xCEu, 0x00u); /* ADC A,0 */
-    db(a, 0x67u);         /* LD H,A */
-    db(a, 0xE9u);         /* JP HL */
-    slide = a->pc;
-    a->rom[add_at] = (uint8_t)(slide & 0xFFu);
-    a->rom[hi_at] = (uint8_t)(slide >> 8);
-    nops(a, 15u);
+    slide(a);
     if (r->v1 == V1_LY) {
         db2(a, 0xF0u, 0x44u);
         db2(a, 0xE0u, r->reg);
@@ -316,24 +373,172 @@ static void write_handler(as *a, const window_rom *r)
     db(a, 0xD9u); /* RETI */
 }
 
-const char *gbsc_window_rom_name(unsigned i)
+/* JP slide + 15 - (LY & 15), then the 15 NOPs of the slide: what follows
+ * runs one M-cycle later on each line. Uses A and HL. */
+static void slide(as *a)
 {
-    return i < GBSC_WINDOW_ROM_COUNT ? roms[i].name : NULL;
+    unsigned add_at, hi_at, target;
+
+    db2(a, 0xF0u, 0x44u); /* LDH A,(LY) */
+    db2(a, 0xE6u, 0x0Fu); /* AND 15 */
+    db(a, 0x2Fu);         /* CPL */
+    db2(a, 0xE6u, 0x0Fu); /* AND 15 */
+    db2(a, 0xC6u, 0x00u); /* ADD A,low(slide) */
+    add_at = a->pc - 1u;
+    db(a, 0x6Fu);         /* LD L,A */
+    db2(a, 0x3Eu, 0x00u); /* LD A,high(slide) */
+    hi_at = a->pc - 1u;
+    db2(a, 0xCEu, 0x00u); /* ADC A,0 */
+    db(a, 0x67u);         /* LD H,A */
+    db(a, 0xE9u);         /* JP HL */
+    target = a->pc;
+    a->rom[add_at] = (uint8_t)(target & 0xFFu);
+    a->rom[hi_at] = (uint8_t)(target >> 8);
+    nops(a, 15u);
 }
 
-int gbsc_make_window_rom(uint8_t *rom, const char *name)
+/* --- Object ROMs ---------------------------------------------------------- */
+
+/* Group g of ten objects: its first line and the X step between its
+ * objects. */
+static const uint8_t group_line[4] = {8u, 40u, 72u, 104u};
+static const uint8_t group_step[4] = {0u, 1u, 8u, 15u};
+
+/* Object k's tile and attributes, k = 0-9 in its group: palette, X and Y
+ * flips and the background priority in four different rhythms. */
+static uint8_t object_tile(unsigned k)
+{
+    return (uint8_t)(1u + k % 3u);
+}
+
+static uint8_t object_attributes(unsigned k)
+{
+    return (uint8_t)(((k & 1u) ? 0x10u : 0u) | ((k & 2u) ? 0x20u : 0u)
+                     | ((k & 4u) ? 0x40u : 0u) | (k % 3u == 0u ? 0x80u : 0u));
+}
+
+/* The window ROMs' setup, with OBP0 = $E4, OBP1 = $1B, WX and the 40
+ * objects at X = 0, and IE = VBlank and STAT. */
+static void object_setup(as *a, const object_rom *r)
+{
+    unsigned g, k;
+
+    video_setup(a, r->wy);
+    ldh_write(a, 0x48u, 0xE4u);
+    ldh_write(a, 0x49u, 0x1Bu);
+    ldh_write(a, 0x4Bu, r->wx);
+    db(a, 0x21u); /* LD HL,$FE00 */
+    db2(a, 0x00u, 0xFEu);
+    for (g = 0; g < 4u; g++)
+        for (k = 0; k < 10u; k++) {
+            db2(a, 0x36u, (uint8_t)(16u + group_line[g])); /* LD (HL),n */
+            db(a, 0x2Cu);                                  /* INC L */
+            db2(a, 0x36u, 0x00u);
+            db(a, 0x2Cu);
+            db2(a, 0x36u, object_tile(k));
+            db(a, 0x2Cu);
+            db2(a, 0x36u, object_attributes(k));
+            db(a, 0x2Cu);
+        }
+    start(a, 0x03u, r->lcdc); /* IE: VBlank and STAT */
+}
+
+/* VBlank: count the frame, write SCX (count_frame), WX = frame if asked,
+ * then X = frame + k * step for each group's object k. */
+static void object_vblank_handler(as *a, const object_rom *r)
+{
+    unsigned g, k;
+
+    db(a, 0xF5u); /* PUSH AF */
+    db(a, 0xC5u); /* PUSH BC */
+    db(a, 0xE5u); /* PUSH HL */
+    count_frame(a);
+    if (r->wx_frame)
+        db2(a, 0xE0u, 0x4Bu); /* WX = frame counter */
+    db(a, 0x21u); /* LD HL,$FE01 */
+    db2(a, 0x01u, 0xFEu);
+    for (g = 0; g < 4u; g++) {
+        db2(a, 0xF0u, 0x80u); /* LDH A,($FF80) */
+        for (k = 0; k < 10u; k++) {
+            db(a, 0x77u);                    /* LD (HL),A */
+            db2(a, 0xC6u, group_step[g]);    /* ADD A,step */
+            db(a, 0x47u);                    /* LD B,A */
+            db(a, 0x7Du);                    /* LD A,L */
+            db2(a, 0xC6u, 4u);               /* ADD A,4 */
+            db(a, 0x6Fu);                    /* LD L,A */
+            db(a, 0x78u);                    /* LD A,B */
+        }
+    }
+    db(a, 0xE1u); /* POP HL */
+    db(a, 0xC1u); /* POP BC */
+    db(a, 0xF1u); /* POP AF */
+    db(a, 0xD9u); /* RETI */
+}
+
+/* STAT, mode 2 of every line: `reg` = v1 at the sliding delay, `gap`
+ * NOPs, `reg` = v2. */
+static void object_stat_handler(as *a, const object_rom *r)
+{
+    db(a, 0xF5u); /* PUSH AF */
+    db(a, 0xE5u); /* PUSH HL */
+    slide(a);
+    ldh_write(a, r->reg, r->v1);
+    nops(a, r->gap);
+    ldh_write(a, r->reg, r->v2);
+    db(a, 0xE1u); /* POP HL */
+    db(a, 0xF1u); /* POP AF */
+    db(a, 0xD9u); /* RETI */
+}
+
+static void make_object_rom(as *a, const object_rom *r)
+{
+    unsigned vblank, stat;
+
+    a->pc = 0x0150u;
+    object_setup(a, r);
+    vblank = 0x0800u; /* past the setup, which fills OAM byte by byte */
+    if (a->pc > vblank)
+        abort();
+    a->pc = vblank;
+    object_vblank_handler(a, r);
+    stat = a->pc;
+    object_stat_handler(a, r);
+    a->pc = 0x0040u; /* VBlank interrupt vector */
+    jp(a, vblank);
+    a->pc = 0x0048u; /* STAT interrupt vector */
+    jp(a, stat);
+}
+
+const char *gbsc_ppu_rom_name(unsigned i)
+{
+    if (i < WINDOW_ROM_COUNT)
+        return roms[i].name;
+    return i < GBSC_PPU_ROM_COUNT ? object_roms[i - WINDOW_ROM_COUNT].name
+                                  : NULL;
+}
+
+int gbsc_make_ppu_rom(uint8_t *rom, const char *name)
 {
     const window_rom *r = NULL;
     unsigned i, handler;
     as a;
 
-    for (i = 0; i < GBSC_WINDOW_ROM_COUNT; i++)
+    for (i = 0; i < WINDOW_ROM_COUNT; i++)
         if (strcmp(roms[i].name, name) == 0)
             r = &roms[i];
-    if (r == NULL)
-        return -1;
     memset(rom, 0x00, GBSC_ROM_SIZE);
     a.rom = rom;
+    for (i = 0; r == NULL && i < OBJECT_ROM_COUNT; i++)
+        if (strcmp(object_roms[i].name, name) == 0) {
+            make_object_rom(&a, &object_roms[i]);
+            a.pc = 0x0100u; /* entry point: NOP; JP $0150 */
+            db(&a, 0x00u);
+            jp(&a, 0x0150u);
+            gbsc_rom_finish(rom, "GB-C OBJECTS");
+            return 0;
+        }
+    if (r == NULL)
+        return -1;
     /* The sweep handler follows the main loop, the write handler sits at
      * $0400. */
     a.pc = 0x0150u;

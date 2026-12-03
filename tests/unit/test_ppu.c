@@ -1680,6 +1680,215 @@ static void test_reset_clears_the_window_fetch(gbt_ctx *t)
     bench_free(b);
 }
 
+/* --- Objects in mode 3 (M5, rung 5) --------------------------------------- */
+
+/* Objects on line 8, three bytes each in objects: X, tile, attributes;
+ * their Y covers lines 8-15. Background tile 0 is colour 1, object tiles
+ * 1 and 2 colours 3 and 2; LCDC = LCD_ON | TILES_8000 | BG_ON | lcdc.
+ * Returns the dot at which line 8's STAT reads mode 0. */
+static unsigned objects_line_8(bench *b, const uint8_t *objects,
+                               unsigned count, uint8_t scx, uint8_t lcdc)
+{
+    unsigned i;
+
+    lcd_off_and_clear(b);
+    tile_solid(b, 0x8000u, 1u);
+    tile_solid(b, 0x8010u, 3u);
+    tile_solid(b, 0x8020u, 2u);
+    for (i = 0; i < count; i++)
+        object(b, i, 16u + 8u, objects[3u * i], objects[3u * i + 1u],
+               objects[3u * i + 2u]);
+    poke(b, 0xFF43u, scx);
+    draw_at(b, (uint8_t)(TILES_8000 | BG_ON | lcdc), 8u, 88u);
+    return run_mode3(b);
+}
+
+/* An object is fetched when its X is 8 more than the pixel about to leave
+ * (x_for_object_match, display.c:1508-1513): the background fetcher first
+ * runs on until it has its next row, the wait, then the object costs 6
+ * dots: one more step, the tile and attributes from OAM, the low and the
+ * high byte (display.c:1942-2026; Pan Docs, "OBJ penalty algorithm").
+ * With SCX = 0, an object at X = 8n waits for a whole fetch, 5 dots, so it
+ * costs 11; at X = 8n + 1 to 8n + 4, 10 to 7; from 8n + 5, only 6. X = 0
+ * is fetched while the first tile is thrown away, X = 166 and 167 at the
+ * last pixels, and X >= 168 never. Every value was measured clock by
+ * clock on SameBoy ea667ad7 (DMG-B), as STAT's mode 3 length on line 8. */
+static void test_object_fetch_cost(gbt_ctx *t)
+{
+    static const uint8_t xs[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 13, 16,
+                                 40, 160, 161, 166, 167, 168, 255};
+    static const uint8_t costs[] = {11, 10, 9, 8, 7, 6, 6, 6, 11, 10, 6,
+                                    11, 11, 11, 10, 6, 6, 0, 0};
+    bench *b = bench_new();
+    unsigned i;
+
+    for (i = 0; i < sizeof xs; i++) {
+        uint8_t o[1][3];
+
+        o[0][0] = xs[i];
+        o[0][1] = 1u;
+        o[0][2] = 0u;
+        GBT_CHECK(t, objects_line_8(b, &o[0][0], 1u, 0u, OBJ_ON) == 256u + costs[i]);
+    }
+    bench_free(b);
+}
+
+/* The wait depends on where the background fetcher is, so on SCX % 8 too:
+ * the pixels thrown away shift the fetches against the object's X
+ * (SameBoy ea667ad7, measured as above; mode 0 at dot 256 + SCX % 8 +
+ * the object's cost). */
+static void test_object_fetch_cost_with_scx(gbt_ctx *t)
+{
+    static const uint8_t cases[][3] = { /* X, SCX, cost */
+        {0, 3, 11}, {8, 3, 8}, {9, 3, 7}, {12, 5, 10}, {13, 7, 7},
+        {16, 7, 6}, {40, 1, 10}, {41, 2, 8}, {42, 3, 6}, {43, 4, 6},
+        {44, 5, 10}, {45, 6, 8}, {46, 7, 6}};
+    bench *b = bench_new();
+    unsigned i;
+
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        uint8_t o[1][3];
+
+        o[0][0] = cases[i][0];
+        o[0][1] = 1u;
+        o[0][2] = 0u;
+        GBT_CHECK(t, objects_line_8(b, &o[0][0], 1u, cases[i][1], OBJ_ON)
+                         == 256u + cases[i][1] + cases[i][2]);
+    }
+    bench_free(b);
+}
+
+/* Objects at the same X are fetched one after the other: the first waits
+ * for the background fetcher, the others find its row ready and cost 6
+ * each (display.c:1952-2026). Ten objects spread over the line cost what
+ * each costs where it is; an eleventh is not selected (M4). With LCDC.1
+ * clear a DMG skips the fetches (display.c:1943-1944). */
+static void test_objects_fetched_in_turn(gbt_ctx *t)
+{
+    static const uint8_t two[2][3] = {{40, 1, 0}, {40, 2, 0}};
+    static const uint8_t spread[11][3] = {
+        {8, 1, 0}, {20, 2, 0}, {33, 1, 0}, {47, 2, 0}, {60, 1, 0},
+        {74, 2, 0}, {89, 1, 0}, {100, 2, 0}, {120, 1, 0}, {150, 2, 0},
+        {12, 1, 0}};
+    uint8_t ten[10][3];
+    bench *b = bench_new();
+    unsigned i;
+
+    for (i = 0; i < 10u; i++) {
+        ten[i][0] = 40u;
+        ten[i][1] = (uint8_t)(1u + (i & 1u));
+        ten[i][2] = 0u;
+    }
+    GBT_CHECK(t, objects_line_8(b, &two[0][0], 2u, 0u, OBJ_ON) == 256u + 17u);
+    GBT_CHECK(t, objects_line_8(b, &ten[0][0], 10u, 0u, OBJ_ON) == 256u + 65u);
+    GBT_CHECK(t, objects_line_8(b, &spread[0][0], 11u, 0u, OBJ_ON) == 256u + 84u);
+    GBT_CHECK(t, objects_line_8(b, &spread[0][0], 11u, 0u, 0u) == 256u);
+    bench_free(b);
+}
+
+/* An object where the window starts waits for the window's first fetch:
+ * the window empties the BG FIFO and restarts the fetcher (6 dots), and
+ * the object waits until the fetcher has its row and the FIFO is not
+ * empty (display.c:1956). WX = 47 starts the window at x = 40: an object
+ * there costs 11 more than the window alone, at x = 41 10, at x = 39 and
+ * 38, fetched before the window starts, 6 (SameBoy ea667ad7, measured as
+ * above). */
+static void test_object_at_window_start(gbt_ctx *t)
+{
+    static const uint8_t xs[] = {48, 49, 47, 46};
+    static const unsigned costs[] = {11, 10, 6, 6};
+    bench *b = bench_new();
+    unsigned i;
+
+    for (i = 0; i < sizeof xs; i++) {
+        uint8_t o[1][3];
+        unsigned k;
+
+        o[0][0] = xs[i];
+        o[0][1] = 1u;
+        o[0][2] = 0u;
+        lcd_off_and_clear(b);
+        for (k = 0; k < 0x400u; k++)
+            poke(b, (uint16_t)(0x9C00u + k), 0x02u);
+        tile_solid(b, 0x8000u, 1u);
+        tile_solid(b, 0x8010u, 3u);
+        tile_solid(b, 0x8020u, 2u);
+        object(b, 0, 16u + 8u, o[0][0], o[0][1], o[0][2]);
+        wr(b, WX, 47u);
+        draw_at(b, WIN_MAP | WIN_ON | TILES_8000 | OBJ_ON | BG_ON, 8u, 88u);
+        GBT_CHECK(t, run_mode3(b) == 256u + 6u + costs[i]);
+    }
+    bench_free(b);
+}
+
+/* The OBJ FIFO: an object's pixel only fills an entry still transparent,
+ * so the object fetched first, the one with the smaller X and on equal X
+ * the earlier in OAM, wins (fifo_overlay_object_row, display.c:125-145);
+ * an object left of the screen shows only its pixels from x = 0. */
+static void test_object_fifo_priority(gbt_ctx *t)
+{
+    static const uint8_t left[3][3] = {{44, 2, 0}, {40, 1, 0}, {42, 1, 0}};
+    static const uint8_t edge[1][3] = {{3, 2, 0}};
+    bench *b = bench_new();
+
+    objects_line_8(b, &left[0][0], 3u, 0u, OBJ_ON);
+    gb_run_frame(b->gb);
+    gb_run_frame(b->gb);
+    GBT_CHECK(t, pixel(b, 31u, 8u) == 1u);
+    GBT_CHECK(t, pixel(b, 32u, 8u) == 3u && pixel(b, 39u, 8u) == 3u);
+    GBT_CHECK(t, pixel(b, 40u, 8u) == 3u && pixel(b, 41u, 8u) == 3u);
+    GBT_CHECK(t, pixel(b, 42u, 8u) == 2u && pixel(b, 43u, 8u) == 2u);
+    GBT_CHECK(t, pixel(b, 44u, 8u) == 1u);
+
+    objects_line_8(b, &edge[0][0], 1u, 0u, OBJ_ON);
+    gb_run_frame(b->gb);
+    gb_run_frame(b->gb);
+    GBT_CHECK(t, pixel(b, 0u, 8u) == 2u && pixel(b, 2u, 8u) == 2u);
+    GBT_CHECK(t, pixel(b, 3u, 8u) == 1u);
+    bench_free(b);
+}
+
+/* The scan reads each selected object's Y and X as it selects it; the
+ * fetch reads its tile and attributes from OAM when it runs (SameBoy
+ * add_object_from_index, display.c:611-651, and display.c:1976-1977).
+ * OAM changed behind the CPU's back after the scan (as OAM DMA can, rung
+ * 6) moves the tile, not the object. */
+static void test_object_position_read_by_the_scan(gbt_ctx *t)
+{
+    static const uint8_t one[1][3] = {{40, 1, 0}};
+    bench *b = bench_new();
+
+    objects_line_8(b, &one[0][0], 1u, 0u, OBJ_ON);
+    gb_run_frame(b->gb);
+    while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 88u)
+        gb_ppu_advance(b->gb, 1u);
+    b->gb->oam[1] = 80u;  /* X */
+    b->gb->oam[2] = 2u;   /* tile */
+    GBT_CHECK(t, run_mode3(b) == 256u + 11u);
+    GBT_CHECK(t, pixel(b, 32u, 8u) == 2u && pixel(b, 72u, 8u) == 1u);
+    bench_free(b);
+}
+
+/* Turning the LCD on starts a line that scans no OAM, with no object
+ * selected (display.c:1688-1689): the objects of the line drawn before
+ * the LCD was switched off cost nothing on it. */
+static void test_lcd_on_selects_no_object(gbt_ctx *t)
+{
+    static const uint8_t one[1][3] = {{40, 1, 0}};
+    bench *b = bench_new();
+
+    objects_line_8(b, &one[0][0], 1u, 0u, OBJ_ON);
+    while (b->gb->ppu.line != 9u || b->gb->ppu.dot != 88u)
+        gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, b->gb->ppu.object_count == 1u);
+    poke(b, 0xFF40u, 0x00u);
+    poke(b, 0xFF40u, (uint8_t)(LCD_ON | TILES_8000 | OBJ_ON | BG_ON));
+    while (mode(b) != 3u)
+        gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, run_mode3(b) == 258u);
+    bench_free(b);
+}
+
 /* Draws line 8 with SCX = scx into row 8 of the screen, and returns the
  * dot at which STAT reads mode 0. With per_dot, a write that changes
  * nothing (BGP with its own value) lands as the fetch starts, so the
@@ -1699,8 +1908,8 @@ static unsigned draw_line_8(bench *b, uint8_t lcdc, uint8_t scx, int per_dot)
  * display.c:1471-1505) must give the pipeline's picture and timing: the
  * same row and the same mode 0 dot for every SCX % 8, SCX's coarse bits
  * wrapping around the map, SCY's fine and coarse bits, both maps and both
- * tile data areas, with a background of distinct tiles and an object on
- * the line. Lines the window can reach are not batched (next test). */
+ * tile data areas, with a background of distinct tiles. Lines the window
+ * can reach and lines with an object are not batched (next tests). */
 static void test_batched_mode3(gbt_ctx *t)
 {
     static const uint8_t lcdcs[4] = {
@@ -1719,7 +1928,6 @@ static void test_batched_mode3(gbt_ctx *t)
         poke(b, (uint16_t)(0x9800u + i), (uint8_t)(i * 7u + (i >> 5)));
     wr(b, WY, 200u);
     wr(b, WX, 120u);
-    object(b, 0u, 16u + 6u, 40u, 5u, 0x00u);
     wr(b, BGP, 0x1Bu);
     for (l = 0; l < 4u; l++)
         for (y = 0; y < 3u; y++)
@@ -1791,6 +1999,25 @@ static void test_window_lines_not_batched(gbt_ctx *t)
     bench_free(b);
 }
 
+/* A line with an object selected is drawn dot by dot, LCDC.1 set or not,
+ * as SameBoy leaves it out of its exact batch (mode3_batching_length,
+ * display.c:1492-1505). */
+static void test_object_lines_not_batched(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    lcd_off_and_clear(b);
+    wr(b, WY, 200u);
+    draw_at(b, BG_ON, 7u, 300u);
+    GBT_CHECK(t, line_8_batched(b));
+    poke(b, 0xFF40u, 0x00u);
+    object(b, 0u, 16u + 6u, 200u, 0u, 0x00u); /* off screen, selected */
+    draw_at(b, BG_ON, 7u, 300u);
+    GBT_CHECK(t, !line_8_batched(b));
+    draw_at(b, OBJ_ON | BG_ON, 7u, 300u);
+    GBT_CHECK(t, !line_8_batched(b));
+    bench_free(b);
+}
 
 int main(void)
 {
@@ -1854,8 +2081,17 @@ int main(void)
         {"WX write does not start at 6 more",
          test_wx_write_does_not_start_at_6_more},
         {"window start SCX 7 quirk", test_window_start_scx_7_quirk},
+        {"object fetch cost", test_object_fetch_cost},
+        {"object fetch cost with SCX", test_object_fetch_cost_with_scx},
+        {"objects fetched in turn", test_objects_fetched_in_turn},
+        {"object at the window start", test_object_at_window_start},
+        {"object FIFO priority", test_object_fifo_priority},
+        {"object position read by the scan",
+         test_object_position_read_by_the_scan},
+        {"LCD on selects no object", test_lcd_on_selects_no_object},
         {"batched mode 3", test_batched_mode3},
         {"window lines not batched", test_window_lines_not_batched},
+        {"object lines not batched", test_object_lines_not_batched},
         {"reset clears the window fetch", test_reset_clears_the_window_fetch},
     };
 
