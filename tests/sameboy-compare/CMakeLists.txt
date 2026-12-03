@@ -47,7 +47,8 @@ set(gb_sc_tests
   sameboy_vs_sameboy
   sameboy_compare_empty_core
   sameboy_post_boot_dmg_checksum_zero
-  sameboy_post_boot_dmg_checksum_nonzero)
+  sameboy_post_boot_dmg_checksum_nonzero
+  sameboy_compare_cpu_instrs_until_ly)
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
   # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds): not even
@@ -98,6 +99,23 @@ foreach(kind zero nonzero)
   set_tests_properties(${test} PROPERTIES SKIP_REGULAR_EXPRESSION "skipped")
 endforeach()
 
+# Phase 3 gate, criterion 3 (docs/research/phase-3.md, D9): gb-c and
+# SameBoy agree on Blargg's combined cpu_instrs from the $0100 handoff
+# until the first read of LY, where gb-c, with no PPU, reads $FF (D5). The
+# only accepted divergence is A, right after an LDH A,($44): the entry
+# before it in gb-c's history fetched F0 44. The full comparison is a
+# phase 4 gate criterion. A missing ROM archive exits 77 (skipped).
+gb_rom_source_status(game-boy-test-roms gb_sc_roms_dir gb_sc_roms_status)
+add_test(NAME sameboy_compare_cpu_instrs_until_ly
+  COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+          --rom "${gb_sc_roms_dir}/blargg/cpu_instrs/cpu_instrs.gb"
+          --max-instructions 100000000)
+set_tests_properties(sameboy_compare_cpu_instrs_until_ly PROPERTIES
+  PASS_REGULAR_EXPRESSION
+  "divergence at entry [0-9]+: A\n.*PCMEM:F0,44,[0-9A-F,]+ CY:[0-9]+\nSameBoy, entry")
 set_tests_properties(sameboy_vs_sameboy sameboy_compare_empty_core
+  sameboy_compare_cpu_instrs_until_ly
   PROPERTIES SKIP_RETURN_CODE 77)
 set_tests_properties(${gb_sc_tests} PROPERTIES LABELS "${gb_sc_labels}")
+set_tests_properties(sameboy_compare_cpu_instrs_until_ly PROPERTIES
+  LABELS "phase3;sameboy-compare;gate")

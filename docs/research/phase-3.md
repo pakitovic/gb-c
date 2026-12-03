@@ -445,6 +445,25 @@ tests from `tests/roms/pending.cmake` (test first, as phase 2's D10):
 Rejected: serial in a change of its own (the skeleton would then have only
 the MBC1 tests as proof, since Blargg reports over serial).
 
+### D9. The `cpu_instrs` comparison stops at the first `LY` read
+
+Maintainer's decision (2026-12-03, while building D8's third change).
+
+- Run against the pinned SameBoy with the official boot ROM, the combined
+  `cpu_instrs` agrees on every register and `CY` until entry 69, the
+  instruction after `LDH A,($44)` in Blargg's `wait_vbl` loop: SameBoy
+  reads `LY` = `$01`, gb-c reads `$FF` (D5). Each individual ROM diverges
+  the same way, at entry 16,508. With no PPU this divergence cannot be
+  avoided, and it is not a CPU, bus or timer fault.
+- Phase 3's gate criterion 3 therefore stops at that read:
+  `sameboy_compare_cpu_instrs_until_ly` passes only when the first
+  divergence is `A` alone, right after an entry that fetched `F0 44`.
+  The full comparison moves to phase 4's gate, where the PPU drives `LY`.
+- **Rejected:** a comparator that tolerates differences after reads of
+  registers gb-c does not build yet (more tool code, and it could hide
+  real faults); a minimal `LY` counter in phase 3 (PPU work ahead of its
+  phase, against D5).
+
 ## Open questions (one at a time)
 
 1. ~~**Q1 — Bus timing model.**~~ Decided (D4).
@@ -535,3 +554,5 @@ RTC, camera and IR included.
 | 2026-12-02 | M6 corrected while building D8's first change: an `SC` write also drives SameBoy's divide-by-two stage low (`memory.c:1747-1757`), not only the bit count. |
 | 2026-12-02 | D2 refined while building D8's second change (maintainer's decision): a `TIMA` write in cycle A cancels the reload and the interrupt (Pan Docs, docboy); SameBoy still sets `IF` there. Recorded as a known difference; no gate or held-out test observes it. |
 | 2026-12-02 | D8's second change (timer) also made `halt_ime1_timing`, `intr_timing` and `pop_timing` pass, since they time the CPU against timer interrupts; with the other seven already passing since the first change, the fourth change has no test left and reduces to the dossier review. |
+| 2026-12-03 | D8's third change (post-boot state): `F` follows the boot ROM's final `ADD A,($014D)`, so a checksum with a zero low nibble hands over H clear (`$90` for `$20`, confirmed against SameBoy), unlike Pan Docs' "`$B0` for any non-zero checksum". The serial divide-by-two stage's post-boot value is unobservable (an `SC` write drives it low before any transfer) and stays low. |
+| 2026-12-03 | D9 (maintainer's decision): the `cpu_instrs` comparison of gate criterion 3 stops at the first `LY` read; the full comparison moves to phase 4's gate. |

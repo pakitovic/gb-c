@@ -106,7 +106,7 @@ Every phase follows the cycle in `AGENTS.md`: research dossier â†’ development â
 **Gate**
 - [ ] Blargg: `cpu_instrs`, `instr_timing`, `mem_timing`, `mem_timing-2`.
 - [ ] Mooneye: `acceptance/timer/*`, the CPU `acceptance/` tests that do not depend on the PPU, and `emulator-only/mbc1/*` except `multicart_rom_8Mb` (MBC1M, phase 6; `docs/research/phase-3.md`, D7).
-- [ ] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on Blargg `cpu_instrs`, and the core's post-boot state matches the committed dump.
+- [ ] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on Blargg `cpu_instrs` until its first read of `LY`, where gb-c reads `$FF` with no PPU, and the core's post-boot state matches the committed dump. The full comparison is a phase 4 criterion (`docs/research/phase-3.md`, D9).
 - [ ] Dossier review done.
 - [ ] **Held-out** tests run at the end: gbmicrotest `timer_*`, `int_timer_*` and `div_inc_timing_*` (`ctest -L held-out`; list in `docs/research/phase-1.md`, D7).
 
@@ -133,6 +133,7 @@ Every phase follows the cycle in `AGENTS.md`: research dossier â†’ development â
 **Gate**
 - [ ] Every ladder rung passes.
 - [ ] `tools/sameboy-compare` finds no divergence on the official DMG boot ROM from `0x0000` (registers and `CY`).
+- [ ] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on the whole of Blargg `cpu_instrs`, moved from phase 3 (`docs/research/phase-3.md`, D9).
 - [ ] Dossier review done.
 - [ ] **Held-out** tests run at the end: failures are analysed by mechanism, not patched; debugged tests become normal gate tests.
 - [ ] PPU within its line budget.
