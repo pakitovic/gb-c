@@ -672,10 +672,10 @@ open questions marked.
 | 3 | Mooneye `intr_1_2_timing-GS`, `intr_2_0_timing`, `intr_2_mode3_timing`, `intr_2_oam_ok_timing`, `vblank_stat_intr-GS`, `stat_irq_blocking`, `stat_lyc_onoff`; and (D7) `di_timing-GS`, `halt_ime0_ei`, `halt_ime0_nointr_timing`, `halt_ime1_timing2-GS`, `interrupts/ie_push` | c-sp | mooneye-registers | `ld-b-b`, 180 |
 | 4 | Mooneye `lcdon_timing-GS`, `lcdon_write_timing-GS` | c-sp | mooneye-registers | `ld-b-b`, 180 |
 | 5 | Mooneye `hblank_ly_scx_timing-GS`, `intr_2_mode0_timing`, `intr_2_mode0_timing_sprites` | c-sp | mooneye-registers | `ld-b-b`, 180 |
-| 5 | daid `ppu_scanline_bgp` (D5) | GBEmulatorShootout | framebuffer, SameBoy's of the three DMG images | `frame`, 30 |
+| 5 | daid `ppu_scanline_bgp` (D5) | GBEmulatorShootout | framebuffer, `ppu_scanline_bgp_1.dmg.png` (SameBoy's of the three DMG images) | `frame`, 30 |
 | 6 | Mooneye OAM DMA and `*_timing`, 18 ROMs (D7) | c-sp | mooneye-registers | `ld-b-b`, 180 |
 | 7 | Ashiepaws `strikethrough` | c-sp | framebuffer, `strikethrough-dmg.png` | `frame`, 30 |
-| 8 | Ashiepaws `bully` (D6) | c-sp | framebuffer, `bully.png` | `frame`, 30, boot ROM (D9) |
+| 8 | Ashiepaws `bully` (D6) | c-sp | framebuffer, `bully.png` | `frame`, 334 + 30 from power-on, boot ROM (D9) |
 
 Held-out: D10 (24 Mealybug, 3 AGE `m3-*`, 13 candidates from phase 1, and
 local demos compared frame by frame against SameBoy).
@@ -749,3 +749,4 @@ so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 | 2026-12-03 | D1 accepted at the review. D2 accepted with one change (maintainer's decision): the reference palette is declared per suite, not once for all. |
 | 2026-12-03 | D3 accepted at the review: the last complete frame is judged, through a second buffer swapped at VBlank. |
 | 2026-12-03 | D4 accepted at the review. Dossier reviewed: D1–D11 decided, no question open; development can start with D11's first change. |
+| 2026-12-03 | D11, first change: every list of D5, D7 and D10 registered in `tests/roms/` (41 gate tests pending, each labelled with its rung; 40 held-out disabled), one palette per suite file (D2), the last complete frame judged (D3), the roadmap ladder updated (D7). Three details settled while wiring: daid's reference is `ppu_scanline_bgp_1.dmg.png`, which SameBoy `ea667ad7` (DMG-B, official boot ROM) matches pixel for pixel, against 464 differing pixels for `_0` and `_2` (D5); `bully`'s budget counts from power-on, so it adds the boot ROM's 23,440,328 clocks to `$0100` measured in SameBoy, 334 + 30 frames (D3, D9); wilbertpol's `timer_if` ends on `$ED`, Mooneye's 2016 exit, so `gb-romtest` gained the stop condition `ed` (D10). New bench pieces: `gb_rom_source(... FILES ...)` for the shootout (D5) and `gb_rom_test(... BOOT_ROM ...)` for `bully` (D9). |
