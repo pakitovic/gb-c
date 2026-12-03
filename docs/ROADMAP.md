@@ -142,12 +142,12 @@ Every phase follows the cycle in `AGENTS.md`: research dossier → development �
 
 ## Phase 4b — DMG OAM corruption bug `[ ]`
 
-**Scope:** the DMG OAM corruption bug, a CPU–PPU interaction kept apart so phase 4 closes with a clean PPU. Two triggers (Pan Docs, "OAM Corruption Bug"): a CPU read or write to `$FE00–$FEFF` while the PPU scans OAM in mode 2, and an IDU cycle (`INC rr`/`DEC rr`, `[HL+]`/`[HL-]`, `PUSH`/`POP`, `CALL`/`RET`/`RST`, interrupt dispatch, `PC` inside OAM) whose 16-bit value is in that range. The corruption depends on the OAM row the PPU is reading and on the kind of access (read, write, read with IDU), per Pan Docs not on the address or the value (docboy disagrees on the address; see the notes). DMG only: CGB and AGB are not affected, even in DMG mode.
+**Scope:** the DMG OAM corruption bug, a CPU–PPU interaction kept apart so phase 4 closes with a clean PPU. Two triggers (Pan Docs, "OAM Corruption Bug"): a CPU read or write to `$FE00–$FEFF` while the PPU scans OAM in mode 2, and an IDU cycle (`INC rr`/`DEC rr`, `[HL+]`/`[HL-]`, `PUSH`/`POP`, `CALL`/`RET`/`RST`, interrupt dispatch, `PC` inside OAM) whose 16-bit value is in that range. The corruption depends on the OAM row the PPU is reading and on the kind of access (read, write, read with IDU), per Pan Docs not on the address or the value (docboy disagrees on the address; see `docs/research/phase-4b-notes.md`). DMG only: CGB and AGB are not affected, even in DMG mode.
 
 **Depends on phase 4:** the mode 2 scan exposes the OAM row it is reading as PPU state, and the CPU already reports IDU cycles with their address (`gb_cpu_cycle_idu()`, `docs/research/phase-2.md`, D4).
 
 **Deliverables**
-- Research dossier `docs/research/phase-4b.md`, written when the phase starts (`AGENTS.md`, phase cycle), seeded with the notes below.
+- Research dossier `docs/research/phase-4b.md`, written when the phase starts (`AGENTS.md`, phase cycle), seeded with the pre-research notes in `docs/research/phase-4b-notes.md`, which the dossier absorbs and replaces.
 - The corruption applied by the bus from the cycle kind and the PPU's current row, never from a list of opcodes.
 - Pan Docs' three formulas first (write, read, read with IDU). A row- or revision-specific case from SameBoy (`Core/memory.c`, `GB_trigger_oam_bug_read()`) enters only when a gate test fails for it, depends only on state the hardware has (the row, the access kind, the model, gb-c being a DMG-B), cites its SameBoy line and has a test that turns red if it is removed. Instance-specific, non-deterministic cases are not emulated.
 - Test lists: Blargg `oam_bug` singles and c-sp's aggregate ROM (gate), docboy's `oam_bug` suite (held-out).
@@ -161,14 +161,6 @@ Every phase follows the cycle in `AGENTS.md`: research dossier → development �
 - [ ] Dossier review done.
 - [ ] **Held-out** tests run at the end: docboy's `oam_bug` ROMs except the `*_noisy` ones, which are not deterministic on hardware (result byte `$FFF0`: `$01` pass, `$02` fail, from docboy's `tests/config/dmg.json`). Failures are analysed by mechanism; debugged tests become normal gate tests.
 - [ ] PPU and bus within their line budgets.
-
-**Notes for the dossier** (found while refining this phase, 2026-12-03; to be confirmed when it starts)
-- SameBoy and docboy model more than Pan Docs: SameBoy changes the read formula by row (`$20`, `$40`, `$60`) and model, and picks "the DMGs that output zeros" for a case that is non-deterministic on its author's unit; docboy distinguishes cases by the low bits of the CPU address and by row `$9C`. The two models disagree with each other and with Pan Docs' "the address has no effect".
-- SameBoy also corrupts on reads while OAM is read-blocked but not write-blocked (rows `0` and `$A0`, at the mode 2 edges); Pan Docs and gb-cycle limit the bug to mode 2. To settle with a test.
-- Open since phase 2: whether the untimed `[PC]` reads on `HALT` and `STOP` entry trigger the bug (`docs/research/phase-2.md`, D6, D7).
-- Open in SameBoy: corruption during OAM DMA ("Todo") and the T-cycle of the trigger inside the M-cycle ("Todo: test T-cycle timing"); docboy needs the value written one T-cycle earlier for row 0.
-- Pan Docs: `POP` and `RET` trigger three times, not four; a `PUSH` write and its IDU cycle in the same M-cycle behave as one write.
-- gb-cycle kept `oam_bug` green against shootout screenshots with no independent oracle comparison (`docs/TODO.md`, `OAM-CORRUPTION-ORACLE`); lesson only.
 
 ---
 
