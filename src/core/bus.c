@@ -72,20 +72,31 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
     }
 }
 
+/* $FE00-$FEFF (M7). On DMG a read is blocked by either OAM lock and reads
+ * $FF (SameBoy read_high_memory, memory.c:548-560); $FEA0-$FEFF, past the
+ * 160 bytes of OAM, reads $00 when not blocked (Pan Docs, "FEA0-FEFF
+ * range"; SameBoy GB_read_oam, memory.c:502, DMG-B). The OAM corruption
+ * these accesses trigger is phase 4b's. */
+static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
+{
+    if (gb_ppu_locks(gb) & (GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE))
+        return 0xFFu;
+    return addr < 0xFEA0u ? gb->oam[addr - 0xFE00u] : 0x00u;
+}
+
 uint8_t gb_bus_read(const gb_core_t *gb, uint16_t addr)
 {
     if (addr < 0x8000u)
         return gb_cart_read(&gb->cart, addr);
-    if (addr < 0xA000u) /* VRAM, unlocked until the PPU (phase 4) */
-        return gb->vram[addr - 0x8000u];
+    if (addr < 0xA000u) /* VRAM: a locked read is $FF (M7) */
+        return (gb_ppu_locks(gb) & GB_LOCK_VRAM_READ)
+                   ? 0xFFu : gb->vram[addr - 0x8000u];
     if (addr < 0xC000u)
         return gb_cart_read(&gb->cart, addr);
     if (addr < 0xFE00u) /* WRAM, and its echo at $E000-$FDFF */
         return gb->wram[addr & 0x1FFFu];
-    if (addr < 0xFEA0u) /* OAM, unlocked until the PPU (phase 4) */
-        return gb->oam[addr - 0xFE00u];
-    if (addr < 0xFF00u) /* its DMG value depends on the PPU mode: phase 4 */
-        return 0xFFu;
+    if (addr < 0xFF00u) /* OAM and $FEA0-$FEFF */
+        return read_oam(gb, addr);
     if (addr < 0xFF80u)
         return read_io(gb, (uint8_t)(addr & 0x7Fu));
     if (addr < 0xFFFFu)
@@ -97,16 +108,18 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
     if (addr < 0x8000u)
         gb_cart_write(&gb->cart, addr, value);
-    else if (addr < 0xA000u)
-        gb->vram[addr - 0x8000u] = value;
-    else if (addr < 0xC000u)
+    else if (addr < 0xA000u) {
+        if (!(gb_ppu_locks(gb) & GB_LOCK_VRAM_WRITE))
+            gb->vram[addr - 0x8000u] = value;
+    } else if (addr < 0xC000u)
         gb_cart_write(&gb->cart, addr, value);
     else if (addr < 0xFE00u)
         gb->wram[addr & 0x1FFFu] = value;
-    else if (addr < 0xFEA0u)
-        gb->oam[addr - 0xFE00u] = value;
-    else if (addr < 0xFF00u)
-        ; /* phase 4 */
+    else if (addr < 0xFEA0u) {
+        if (!(gb_ppu_locks(gb) & GB_LOCK_OAM_WRITE))
+            gb->oam[addr - 0xFE00u] = value;
+    } else if (addr < 0xFF00u)
+        ; /* $FEA0-$FEFF: nothing to write on DMG (read_oam) */
     else if (addr < 0xFF80u)
         write_io(gb, (uint8_t)(addr & 0x7Fu), value);
     else if (addr < 0xFFFFu)
