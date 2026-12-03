@@ -1,0 +1,452 @@
+# Phase 4 research dossier — DMG PPU with Pixel FIFO
+
+This is the phase 4 dossier required by the phase cycle in `AGENTS.md`. It is
+written before any phase 4 code and reviewed by the maintainer first. It
+lists the hardware mechanisms in scope, how SameBoy and docboy model them and
+where they differ, the pitfalls gb-cycle hit, the ROM test lists that
+`docs/research/phase-1.md` (D3) left to this phase, and the decisions taken
+with the maintainer (D-numbers, decision log at the end).
+
+**Status: draft, 2026-12-03.** D1–D4 are proposed for acceptance at the
+review; Q1–Q7 are open and are put to the maintainer one at a time. The
+gb-cycle section is pending: its checkout is on the maintainer's computer,
+which was not reachable when the draft was written.
+
+Phase 4 adds the DMG PPU, OAM DMA and the boot ROM run by gb-c itself. From
+this phase on the PPU registers stop reading `$FF` (`docs/research/phase-3.md`,
+D5), `LY` drives Blargg's and Mooneye's waits, and `gb_run_frame()` ends on a
+real VBlank.
+
+## Sources (pinned)
+
+| Source | Version | Read |
+|---|---|---|
+| SameBoy | commit `ea667ad79aa28409f034b1fd6da7304e1844750d` (the one `tools/sameboy-compare` pins) | `Core/display.c` (`GB_display_run`, `GB_lcd_off`, `GB_STAT_update`, fetcher), `Core/sm83_cpu.c` (`dmg_conflict_map`, `cycle_write`), `Core/memory.c` (DMA, `is_addr_in_dma_use`, VRAM/OAM blocking), `Core/gb.c` (`reset_ram`) |
+| docboy | commit `63fba7b07d8e7f5331bd1d61e18ddb89febcbb9b` | `ppu/ppu.cpp` (3,914 lines, CGB included), `dma/dma.cpp`, `lcd/lcd.cpp` |
+| Pan Docs | commit `8d8f5d10` | "Rendering overview", "Pixel FIFO", "LCD Status Registers", "LCDC", "OAM", "OAM DMA Transfer", "Accessing VRAM and OAM", "Window", "Palettes", "Power Up Sequence" |
+| GBCTR (Gekkio) | Typst source, commit `8a7a0128` | `peripherals/dma.typ` (OAM DMA timing and address decoding), `peripherals/ppu.typ` (registers only), `peripherals/boot-rom.typ`. Its "OAM DMA bus conflicts" section is still `TODO` |
+| Mooneye Test Suite | commit `31510e12`, sources | `acceptance/ppu/*`, `acceptance/oam_dma/*`, the `*_timing` tests, `manual-only/sprite_priority`, `common/` |
+| c-sp `game-boy-test-roms` | v7.0 (`tests/roms/sources.cmake`) | `dmg-acid2`, `mealybug-tearoom-tests`, `age-test-roms`, `bully`, `strikethrough`, each suite's `game-boy-test-roms-howto.md` |
+| GBEmulatorShootout | `gbdev/GBEmulatorShootout`, commit `e7e6d807` | `testroms/*.py` (runtimes, references, palette), `testroms/daid/ppu_scanline_bgp.asm` |
+| BullyGB | commit `e24fe6fd`, sources and wiki | `src/tests.asm`, `src/tests/*.asm` |
+| gb-cycle | local checkout | **pending**: `docs/hardware/PPU.md`, `DMA.md` and its fixture notes, lessons only (`AGENTS.md`, oracles) |
+
+## One dot clock, two consumers
+
+The PPU runs on the same 4 MiHz clock as the system counter of phase 3: one
+dot is one T-cycle on DMG (Pan Docs, "Rendering overview"). A frame is 154
+lines of 456 dots, 70,224 dots, which is `GB_CLOCKS_PER_FRAME`. Mode 3 is
+the only part of the line whose length is not fixed.
+
+Metaphor: the PPU is a printing press fed by a conveyor belt. The fetcher
+puts tiles on the belt (the FIFO), the press stamps one pixel per dot off its
+end, and anything that makes the fetcher late (a scroll offset to throw
+away, a window to set up, an object to fetch) stops the press. The line
+always lasts 456 dots, so every stall in mode 3 is taken out of mode 0.
+
+## Mechanisms in scope
+
+### M1. Frame and line timing
+
+- 154 lines of 456 dots; lines 0–143 go through mode 2 (80 dots), mode 3
+  (172 to 289 dots) and mode 0 (the rest); lines 144–153 are mode 1 (Pan
+  Docs, "PPU modes").
+- **`LY` is not the line counter on every dot.** On line 153, `LY` reads
+  `$00` a few dots into the line (Pan Docs, "Line 153"), so `LYC` = 0
+  matches during VBlank. SameBoy splits what `LY` reads (`io_registers[LY]`)
+  from what the comparator sees (`ly_for_comparison`), which is `-1` (no
+  match) for a few dots at every line change and on line 153
+  (`display.c:2153-2236`). docboy disables the comparator at dot 454 and on
+  dots 2–6 of line 153 (`Ppu::is_lyc_eq_ly`, citing `lcdon_timing` and
+  `ppu_scanline_bgp`).
+- Tests: Mooneye `intr_1_2_timing-GS`, `intr_2_0_timing`, `vblank_stat_intr-GS`,
+  `stat_lyc_onoff`; AGE `ly-dmgC-cgbBC`.
+
+### M2. The STAT interrupt line
+
+- STAT requests an interrupt on the **rising edge** of one internal line,
+  the OR of the selected conditions: `LYC == LY`, mode 0, mode 1, mode 2
+  (Pan Docs, "INT $48 — STAT interrupt"; docboy `Ppu::update_stat_irq`). While one
+  condition holds the line high, a second one cannot raise another request
+  ("STAT blocking", Mooneye `stat_irq_blocking`).
+- **DMG specifics**, all in SameBoy and docboy:
+  - At line 144 the mode 1 condition is also raised by the mode 2 select
+    bit (`vblank_stat_intr-GS`; docboy `raise_stat_irq`).
+  - **Spurious STAT interrupts:** writing `STAT` on DMG behaves as if `$FF`
+    were written for a moment, so a write during modes 0, 1, 2 or with
+    `LY == LYC` can request an interrupt (Pan Docs, "Spurious STAT
+    interrupts"; it says one M-cycle). SameBoy holds `$FF` for one T-cycle
+    (`GB_CONFLICT_STAT_DMG`), docboy applies the value one T-cycle late.
+  - The mode 2 condition is evaluated only at the mode transition, not on
+    every dot (docboy's comment, `raise_stat_irq`).
+- Tests: Mooneye `stat_irq_blocking`, `stat_lyc_onoff`, `intr_2_*`; AGE
+  `stat-int-dmgC-cgbBCE`.
+
+### M3. VBlank
+
+- `IF` bit 0 at the start of line 144, together with mode 1 (Pan Docs,
+  "INT $40"). `gb_run_frame()` returns there and the `vblank` callback fires
+  (`include/gb/gb.h`).
+- With the LCD off there is no VBlank; `gb_run_frame()` then runs
+  `GB_CLOCKS_PER_FRAME` clocks, as the header says and as SameBoy's
+  "artificial" VBlank does (`GB_VBLANK_TYPE_ARTIFICIAL`, `display.c:1596`).
+
+### M4. Mode 2: OAM scan
+
+- 80 dots, one OAM entry every 2 dots; an object is selected when
+  `LY + 16` falls in `[Y, Y + height)`, `height` from `LCDC.2`; at most 10
+  per line, in OAM order; X is not checked (Pan Docs, "OAM", "Selection
+  priority").
+- OAM is the PPU's during mode 2 (M7).
+- If OAM DMA is active during the scan, no object is selected on DMG (Pan
+  Docs, "OAM DMA Transfer"; M10).
+
+### M5. Mode 3: fetcher and FIFOs
+
+The heart of the phase (Pan Docs, "Pixel FIFO"; SameBoy
+`advance_fetcher_state_machine`, `render_pixel_if_possible`; docboy's
+`pixel_transfer_*` and `*_prefetcher_*` steps):
+
+- **Background fetcher**, 2 dots per step: tile number, tile data low, tile
+  data high, push into the BG FIFO when it is empty (8 pixels). Tile map and
+  data addressing from `LCDC.3`, `LCDC.4`, `SCX`, `SCY`, `LY`.
+- **Start of the line:** 12 dots before the first pixel (two tile fetches,
+  the first discarded; Pan Docs, "Mode 3 length", note on the first 12 dots).
+- **`SCX % 8` discard:** that many pixels of the first tile are dropped, one
+  per dot (Mooneye `hblank_ly_scx_timing-GS`, `intr_2_mode0_timing`).
+- **Window:** `WY == LY` latched once per frame; inside the frame, the
+  window starts when the pixel counter reaches `WX - 7` with `LCDC.5` set;
+  the fetcher is reset onto the window map (6 dots) and the internal window
+  line counter advances only on lines where the window was drawn (Pan Docs,
+  "Window"). `WX` = 0 and `WX` = 166 are edge cases both oracles model.
+- **Objects:** when the pixel counter reaches an object's X, the BG fetcher
+  is paused, the object's tile is fetched (6 dots plus the wait for the BG
+  fetch in progress: Pan Docs, "OBJ penalty algorithm"), and its pixels are
+  merged into the OBJ FIFO, where an already present non-transparent pixel
+  wins (DMG priority: lower X, then lower OAM index).
+- **Pixel mixing:** BG/window pixel 0 or `LCDC.0` clear → object wins unless
+  its BG-priority bit is set and the BG pixel is 1–3; palettes `BGP`, `OBP0`,
+  `OBP1` are applied as the pixel leaves the FIFO.
+- **Mid-line palette writes on DMG:** for one T-cycle the PPU sees the OR of
+  the old and new palette (SameBoy `GB_CONFLICT_PALETTE_DMG`; docboy
+  `last_bgp`, citing Mealybug `m3_bgp_change`). daid's `ppu_scanline_bgp`
+  accepts three hardware results, one of them this OR (shootout
+  `testroms/daid.py`).
+- Tests: `dmg-acid2`, `sprite_priority`, Mooneye `intr_2_mode0_timing_sprites`;
+  held-out Mealybug `m3_*`, AGE `m3-*`.
+
+### M6. Mode 0 and the end of the line
+
+- Mode 0 starts when the 160th pixel leaves the FIFO and lasts until dot 455
+  (Pan Docs). STAT reads mode 0, the mode 0 condition rises (M2).
+- On DMG, the transition from VBlank to the first OAM scan reads mode 0 for
+  a moment (docboy `tick_stat`, case 3; SameBoy's `display_state` 7 edge).
+
+### M7. CPU access to VRAM and OAM
+
+- Mode 2: OAM blocked. Mode 3: OAM and VRAM blocked. Blocked reads return
+  `$FF`, blocked writes are ignored (Pan Docs, "Accessing VRAM and OAM").
+  With the LCD off everything is accessible.
+- **The edges are not the mode boundaries.** SameBoy keeps separate
+  `oam_read_blocked`, `oam_write_blocked`, `vram_read_blocked` and
+  `vram_write_blocked` flags and changes them a few dots before or after the
+  STAT mode (`display.c:1697-1834`). Mooneye `intr_2_oam_ok_timing`
+  and AGE `oam-read-dmgC-cgbBC`, `oam-write-dmgC`, `vram-read-dmgC` measure
+  them.
+- `$FEA0–$FEFF` on DMG: reads depend on the PPU mode (Pan Docs, "FEA0–FEFF
+  range"); deferred from phase 3.
+- Mooneye `bits/mem_oam` checks which OAM bits are readable (all of them).
+- **Not in scope:** the OAM corruption bug (phase 4b).
+
+### M8. When inside the M-cycle a register write reaches the PPU
+
+Phase 3 placed every access at the start of its M-cycle (SameBoy's lazy
+model; `docs/research/phase-3.md`, D4) and deferred the sub-M-cycle cases to
+this phase. They come in two groups:
+
+- **Per-register write timing.** SameBoy's `dmg_conflict_map`
+  (`sm83_cpu.c:56-68`) moves each PPU register write by −2 to +1 T-cycles
+  inside the M-cycle: `SCY` one early (`READ_NEW`), `LYC` and `WY` at the
+  start (`READ_OLD`), `IF` one late (`WRITE_CPU`), `STAT` with the `$FF`
+  glitch (M2), palettes and `LCDC` two early with an OR phase, `WX` and `SCX`
+  with their own cases. docboy applies DMG `STAT` one T-cycle late and
+  palettes through `last_bgp`.
+- **`IF` with PPU sources** (deferred from phase 3, M1): `IF` written one
+  T-cycle late; a halted DMG CPU sampling `IF` at 2 + 2 T-cycles; dispatch
+  clearing `IF` 2 T-cycles into its last M-cycle; the PCL push onto `IF`.
+  With STAT and VBlank requests at any T-phase these become observable
+  (Mooneye `intr_2_*`, `halt_ime*`, `di_timing-GS`; SameSuite
+  `interrupt/ei_delay_halt`).
+- **SameBoy says some of these are hacks.** Its own comments: the `STAT`
+  write at `display_state` 7 "is a hack to simulate this effect"; the DMG
+  `LCDC` write is preceded by "Hacks ahead"; the palette and `LCDC` cases
+  involve "some 'time travel' … off-by-1-T-cycle timing issue in the PPU
+  implementation". docboy has its own: `update_stat_irq_for_oam_mode` keeps
+  the line high in a case it calls "bizarre". Q4 decides how gb-c treats
+  them.
+
+### M9. LCD off, on and restart
+
+- `LCDC.7` = 0: `LY` = 0, STAT mode 0, VRAM and OAM free, the comparator
+  sees `LY` = 0 (SameBoy `GB_lcd_off`, `display.c:562-592`).
+- `LCDC.7` = 1: the first line is special: no OAM scan is visible (STAT
+  reads mode 0 for its first 80 dots), and mode 3 starts a few dots later
+  than on a normal line (docboy `oam_scan_after_turn_on`,
+  `hblank_first_line_after_turn_on`; Mooneye `lcdon_timing-GS`,
+  `lcdon_write_timing-GS`).
+- The first frame after turning the LCD on is not shown by the LCD; SameBoy
+  skips it (`frame_skip_state`, `GB_FRAMESKIP_LCD_TURNED_ON`).
+
+### M10. OAM DMA
+
+All of it is phase 4 (phase 1, decision log, "OAM DMA belongs to phase 4, bus
+side included").
+
+- **Timing** (GBCTR, "OAM DMA transfer timing"): the `DMA` write is a
+  request; the next M-cycle resets the counter, and each of the following
+  160 M-cycles copies one byte, `$XX00` to `$FE00` first. docboy: 4 DMA
+  ticks (8 T-cycles) before the first copy. `DMA` reads back the last value
+  written (GBCTR).
+- **Restart:** writing `DMA` during a transfer starts a new one; the old one
+  keeps running until the new one starts (SameBoy `dma_restarting`; Mooneye
+  `oam_dma_restart`).
+- **Source decoding:** `$00–$7F` external bus (ROM), `$80–$9F` VRAM bus,
+  `$A0–$FF` external bus with the RAM chip select (GBCTR). On DMG the work
+  RAM sits on the external bus, so `$E0–$FF` read work RAM: `$FE` copies
+  `$DE00` and `$FF` copies `$DF00` (Mooneye `oam_dma/sources-GS`, verified on
+  DMG; SameBoy masks `& ~0x2000`; docboy clears bit 13).
+- **CPU bus conflicts on DMG:** while the DMA uses a bus, a CPU access to
+  that bus sees the DMA's byte (reads) or is lost (writes); HRAM and I/O stay
+  free; OAM reads `$FF` (Pan Docs, "OAM DMA bus conflicts"; SameBoy
+  `is_addr_in_dma_use`, `memory.c:253-269`). BullyGB's "DMA Bus Conflicts"
+  executes code from ROM during a transfer and checks the instructions it
+  actually ran.
+- **PPU against DMA:** during mode 2 no object is selected; during mode 3
+  the PPU reads whatever word the DMA is writing (Pan Docs; docboy's
+  `oam.write_request` comment cites Ashiepaws `strikethrough`).
+- Tests: Mooneye `oam_dma/basic`, `reg_read`, `oam_dma_start`,
+  `oam_dma_timing`, `oam_dma_restart` and the `*_timing` family that times
+  CPU accesses with DMA; `strikethrough`; BullyGB.
+
+### M11. The boot ROM on gb-c
+
+- `$0000–$00FF` reads the boot ROM until `$FF50` bit 0 is written with 1;
+  the bit only goes from 0 to 1; bits 7–1 read 1 (GBCTR, "Boot ROM
+  registers"). BullyGB expects `$FF50` to read `$FF` after boot and to
+  ignore writes.
+- From this phase `gb_reset()` with a boot ROM starts at `$0000` and
+  `tools/sameboy-compare` compares from there (phase 1, D5; ROADMAP gate).
+- Without a boot ROM the core still starts at `$0100` in its own post-boot
+  state (phase 3, D6). Which PPU fields that state must hold is Q5.
+
+### M12. Picture output
+
+- The core writes shade indices (0–3, after the palette) into the
+  frontend's buffer as pixels leave the FIFO (`gb_set_framebuffer`); the
+  buffer holds a whole frame only at the `vblank` callback (`gb.h`).
+- LCD off: nothing is drawn; SameBoy outputs a blank (white) frame at each
+  artificial VBlank. The first frame after LCD on is blank too (M9).
+- The ICD callbacks (`icd_pixel`, `icd_hreset`, `icd_vreset`) have no test
+  before the bsnes plugin (phase 9); proposed deferral in D4.
+
+### M13. Power-on RAM contents
+
+- WRAM powers on with garbage on hardware. gb-c fills it with `$00`, as
+  SameBoy does with its randomness off (`GB_random()` returns 0 when
+  disabled; `reset_ram`, `gb.c:1454-1514`).
+- BullyGB's "Uninitialized RAM State" fails when every WRAM byte is `$00`
+  or `$FF` (`initram.asm`). SameBoy with randomness on fills DMG-B WRAM with
+  a pattern that ORs and ANDs random bytes by `i & 0x100`. Q2.
+
+## How SameBoy and docboy are built
+
+- **SameBoy:** one coroutine, `GB_display_run(gb, cycles)`, with about 43
+  resumable states (`GB_STATE` macros) that consumes the cycles it is given
+  and returns; it is called every time the CPU advances, i.e. in blocks of
+  up to an M-cycle. Mode 3 loops dot by dot; the other modes jump.
+  2,498 lines with CGB, SGB and debugger hooks. The register-write timing
+  lives in the CPU (`cycle_write` and the conflict maps), not in the PPU.
+- **docboy:** one function per dot of the line (a dispatch table), called
+  every T-cycle in lockstep with the rest of the machine; the write timing
+  lives in the PPU as pending writes. 3,914 lines with CGB.
+- **Where they differ in this phase:** where the write offset lives (CPU
+  map against PPU-side delays), the `STAT` write glitch (`$FF` for one
+  T-cycle against a 1 T-cycle delayed write), and the encoding of the `LY`
+  comparator gaps (M1). Both cite the same tests for the same edges.
+- **Their own admitted patches** are listed in M8.
+
+## Pitfalls gb-cycle hit (lessons only)
+
+**Pending.** gb-cycle's notes are read on the maintainer's computer, which
+was not reachable when this draft was written. Each lesson will be confirmed
+against Pan Docs, GBCTR, SameBoy or docboy before it is listed, as in phases
+2 and 3.
+
+## Findings that change the roadmap
+
+Reading the gate tests' sources turned up four things the roadmap's ladder
+does not reflect. Each is an open question below.
+
+1. **daid `ppu_scanline_bgp` is not a functional raster test.** It changes
+   `BGP` ten times per line from a `LYC` interrupt (`ppu_scanline_bgp.asm`),
+   so it measures mid-line palette timing and the DMG OR glitch (M5, M8).
+   GBEmulatorShootout accepts three DMG references because "which case
+   occurs seems to be hardware and instance dependent". It is also not in
+   the c-sp archive: it lives in the shootout's repository, a new source.
+   (Q1)
+2. **BullyGB is not only post-boot state.** It also checks OAM DMA bus
+   conflicts (M10) and that WRAM is not all `$00`/`$FF` (M13). c-sp reports
+   that its own DMG-C fails BullyGB's echo RAM test, so its reference image
+   is not a hardware capture. (Q2)
+3. **Mooneye tests left for phase 4 are missing.** Phase 1 and phase 3
+   excluded the OAM DMA tests, the `*_timing` family, `di_timing-GS`,
+   `halt_ime0_*`, `halt_ime1_timing2-GS`, `interrupts/ie_push` and
+   `bits/mem_oam` "because they need the PPU or OAM DMA"; the ladder names
+   only `mem_oam`. `oam_dma/sources-GS` needs an MBC5 cartridge (type
+   `$1B`), so it cannot run before phase 6. (Q3)
+4. **The references are not all from the model gb-c emulates.** gb-c is a
+   DMG-B (`GB_MODEL_DMG_B`). Mealybug's DMG references are from its author's
+   emulator ("which I believe to be correct"), labelled "DMG-blob", with
+   separate `dmg_b` images for `m3_lcdc_bg_en_change` and
+   `m3_lcdc_win_en_change_multiple_wx`; AGE's are DMG-C captures. (Q6)
+
+## Decisions proposed for acceptance
+
+### D1. The PPU is a block-advanced state machine, as SameBoy's
+
+Proposed (SameBoy's structure; `AGENTS.md`, timing model).
+
+- `ppu_advance(gb, n)` consumes `n` dots and returns; the bus calls it with
+  the T-cycles it owes, exactly as it advances the timer (phase 3, D4). The
+  state is explicit (an enum plus counters), not a coroutine macro, since
+  SameBoy's `GB_STATE` relies on GNU computed `goto`
+  (`AGENTS.md`, rule 1).
+- Mode 3 walks dot by dot inside the call; modes 0, 1 and 2 jump to their
+  next event (the end of the mode, a `LY` change, a comparator gap). No
+  component is called per T-cycle from outside.
+- OAM DMA (M10) is its own small state machine advanced by the bus the same
+  way, so the DMA budget (600 lines) stays separate from the PPU's.
+- **Rejected:** docboy's per-dot dispatch table driven in lockstep
+  (forbidden), and catch-up on demand (sync the PPU only when the CPU reads
+  or writes it): faster, but an optimisation for phase 10.
+
+### D2. Reference images and palettes
+
+Proposed.
+
+- Every c-sp suite and GBEmulatorShootout use the same DMG palette:
+  `#FFFFFF`, `#AAAAAA`, `#555555`, `#000000` for shades 0 to 3 (each
+  suite's `game-boy-test-roms-howto.md`; the shootout's own references,
+  compared in greyscale by `util.py`). One palette is
+  declared for all of them; references are mapped to shades as phase 1, D1
+  decided, and compared exactly.
+- `sprite_priority` uses c-sp's `sprite_priority-dmg.png` (the same palette),
+  not Mooneye's original greyscale image.
+
+### D3. When the picture is judged
+
+Proposed.
+
+- **`ld-b-b` stop:** the detector judges the **last complete frame**, the
+  buffer as it was at the last `vblank` callback. The CPU usually executes
+  `LD B,B` mid-frame (Mooneye's `halt_execution` after two `wait_vblank`),
+  and on hardware the LCD still shows the last frame; Mealybug's README asks
+  for the screenshot "when the `LD B,B` software breakpoint is encountered".
+  `gb-romtest` keeps two buffers and swaps them at `vblank`.
+- **`frame` stop** (BullyGB, `strikethrough`, daid; no `LD B,B`): the
+  budget is the stop point and the last complete frame is judged.
+- **Budgets:** the shootout's `runtime` in frames, rounded up
+  (0.5 s → 30 frames, 1.5 s → 90 frames), as phase 1, D2 decided; Mooneye
+  keeps its 180 frames.
+- **Rejected:** judging the buffer as it is at `LD B,B` (half of it would
+  be the next frame).
+
+### D4. Out of scope, and why
+
+Proposed.
+
+- **ICD callbacks** (`icd_pixel`, `icd_hreset`, `icd_vreset`): no phase 4
+  test can fail before them (test first); phase 9.
+- **OAM corruption bug** and `$FE00–$FEFF` accesses during mode 2 with 16-bit
+  `INC`/`DEC`: phase 4b.
+- **`oam_dma/sources-GS`:** needs MBC5 (phase 6).
+- **CGB behaviour** of every mechanism above: phase 8.
+- **GBEmulatorShootout score:** informative only, as decided in phase 1
+  (D1, D3 refined); `gb-romtest` reports the shootout criterion next to the
+  verdict, never as a gate.
+
+## ROM test lists (phase 1, D3: written by this phase)
+
+Every list goes in `tests/roms/` as `PHASE 4`, label `gate` or `held-out`,
+and every gate test starts in `pending.cmake` until the change that lands
+its mechanism (phase 2, D10). The ladder below is the roadmap's, with the
+open questions marked.
+
+| Rung | Test | Source | Detector | Stop, budget |
+|---|---|---|---|---|
+| 1 | `dmg-acid2` | c-sp | framebuffer, `dmg-acid2-dmg.png` | `ld-b-b`, 90 |
+| 1 | daid `ppu_scanline_bgp` | shootout (Q1) | framebuffer, one of three (Q1) | `frame`, 30 |
+| 1 | Mooneye `manual-only/sprite_priority` | c-sp | framebuffer, `sprite_priority-dmg.png` | `ld-b-b`, 180 |
+| 2 | Mooneye `acceptance/bits/mem_oam` | c-sp | mooneye-registers | `ld-b-b`, 180 |
+| 3 | Mooneye `intr_1_2_timing-GS`, `intr_2_0_timing`, `intr_2_mode3_timing`, `intr_2_oam_ok_timing`, `vblank_stat_intr-GS`, `stat_irq_blocking`, `stat_lyc_onoff` | c-sp | mooneye-registers | `ld-b-b`, 180 |
+| 4 | Mooneye `lcdon_timing-GS`, `lcdon_write_timing-GS` | c-sp | mooneye-registers | `ld-b-b`, 180 |
+| 5 | Mooneye `hblank_ly_scx_timing-GS`, `intr_2_mode0_timing`, `intr_2_mode0_timing_sprites` | c-sp | mooneye-registers | `ld-b-b`, 180 |
+| 6 | Ashiepaws `bully` (Q2) | c-sp | framebuffer, `bully.png` | `frame`, 30, boot ROM |
+| 7 | Ashiepaws `strikethrough` | c-sp | framebuffer, `strikethrough-dmg.png` | `frame`, 30 |
+| ? | Mooneye OAM DMA and timing tests (Q3) | c-sp | mooneye-registers | `ld-b-b`, 180 |
+
+Held-out (roadmap; Q6 settles the details): Mealybug Tearoom `ppu/*` with
+DMG references (24 ROMs), AGE `m3-bg-bgp`, `m3-bg-lcdc`, `m3-bg-scx`, and
+local demos compared frame by frame against SameBoy.
+
+## Open questions (one at a time)
+
+1. **Q1 — daid `ppu_scanline_bgp`.** It measures mid-line `BGP` timing, not
+   a functional raster, and needs a new source. Recommended: move it to rung
+   5 (variable mode 3), fetch it per file from `gbdev/GBEmulatorShootout` at
+   a pinned commit with its SHA-256, and accept as its reference the one of
+   the three that SameBoy produces at the pinned commit (alignment with
+   SameBoy), recording the other two as hardware variants.
+2. **Q2 — BullyGB.** It needs OAM DMA bus conflicts and non-uniform power-on
+   WRAM. Recommended: move it after the OAM DMA rung, and fill WRAM at reset
+   with SameBoy's DMG-B pattern driven by a fixed-seed generator inside the
+   core (deterministic, no global state), with `sameboy-compare` seeding
+   SameBoy the same way.
+3. **Q3 — Mooneye tests left for phase 4.** Recommended: add to the gate
+   the OAM DMA tests (`oam_dma/basic`, `reg_read`, `oam_dma_start`,
+   `oam_dma_timing`, `oam_dma_restart`), the `*_timing` family, `di_timing-GS`,
+   `halt_ime0_ei`, `halt_ime0_nointr_timing`, `halt_ime1_timing2-GS` and
+   `interrupts/ie_push`, as a new OAM DMA rung; leave `sources-GS` to phase 6
+   and `boot_hwio-dmgABCmgb`, `unused_hwio-GS` to phase 5 (they read APU
+   registers).
+4. **Q4 — SameBoy's admitted hacks (M8).** Recommended: implement the
+   register-write timing as a mechanism (the T-cycle at which each write
+   reaches the PPU, plus the DMG OR phase for palettes and `STAT`'s `$FF`
+   phase, which Pan Docs and docboy also describe), and do not copy the
+   cases SameBoy itself calls hacks; a test that needs them stays red until
+   its mechanism is understood (`AGENTS.md`, anti-hack rule 1).
+5. **Q5 — Post-boot state without a boot ROM.** Recommended: extend the
+   phase 3 dump comparison (D6) to the PPU registers and the PPU's position
+   in the frame at `$0100`, but not to VRAM; tests that read the logo in
+   VRAM (BullyGB) run with the boot ROM and report `skipped` without it.
+6. **Q6 — Held-out list.** Recommended: Mealybug's 24 DMG ROMs with their
+   `dmg_blob` references (the `dmg_b` ones where they exist, since gb-c is a
+   DMG-B); AGE `m3-*` (DMG-C references, analysed by mechanism if they
+   differ); plus the candidates phase 1 left open (SameSuite
+   `ei_delay_halt`, AGE `halt/*`, `ly`, `stat-*`, `oam-*`, `vram-read` for
+   DMG, wilbertpol `timer_if`). Demos against SameBoy frame by frame need a
+   framebuffer mode in `sameboy-compare`; recommended as the last task of the
+   phase, run only at closing.
+7. **Q7 — Order of the work.** Asked once Q1–Q6 fix the rungs.
+
+## Line budget
+
+`AGENTS.md`: PPU 4,000 lines, DMA (OAM + HDMA) 600. HDMA is CGB (phase 8),
+so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
+`display.c` is 2,498 lines and docboy's PPU 3,914, both with CGB.
+
+## Decision log
+
+| Date | Change |
+|---|---|
+| 2026-12-03 | First draft: M1–M13, D1–D4 proposed, Q1–Q7 open. Four findings against the roadmap's ladder recorded (daid `ppu_scanline_bgp`, BullyGB, missing Mooneye tests, reference revisions). gb-cycle lessons pending. |
