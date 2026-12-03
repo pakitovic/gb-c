@@ -26,10 +26,17 @@ mGBA `134f589` (`src/gb/core.c`, `include/mgba/internal/gb/video.h`,
    `render_line()`, its fast path (`display.c:1181`, `1242`).
 2. **gb-c has three flags: BG, WIN and OBJ.** SameBoy has two; its
    "background" includes the window.
-3. **WIN needs a debug-only bit per BG FIFO entry**, "fetched by the window
-   fetcher". The hardware has no such bit, so only the output mask reads it;
-   no timing decision may depend on it (`AGENTS.md`, anti-hack rule 1). It is
-   marked as debug state where it is declared.
+3. **WIN needs one debug-only flag per FIFO load**, "this row was fetched
+   on the window". The hardware has no such flag, so only the output mask
+   reads it; no timing decision may depend on it (`AGENTS.md`, anti-hack
+   rule 1). It is marked as debug state where it is declared. One flag, not
+   a bit per entry (maintainer's decision, 2026-12-03, amending the first
+   draft): the BG FIFO is loaded only when empty, a window start empties
+   it, and LCDC.5 cleared sends the fetcher back to the background at its
+   next map entry, so the eight pixels of a load always come from the same
+   fetcher (`docs/research/phase-4.md`, rung 5's second part). The one
+   exception, the colour 0 pixel a DMG pushes when WY has matched with
+   LCDC.5 clear, is fetched from neither map and counts as background.
 4. **What a hidden layer shows is what the PPU fetched, minus that layer:**
    - Hidden WIN: the window's pixels become BG colour 0, not the background
      behind the window, which the PPU never fetched.
@@ -75,10 +82,14 @@ mGBA `134f589` (`src/gb/core.c`, `include/mgba/internal/gb/video.h`,
 
 ## Open, to settle when the work starts
 
+- **When it lands (decided, maintainer, 2026-12-03):** the window flag,
+  the mask and the three switches land together with the public API, in
+  phase 9. Phase 4 adds no debug state; rung 5's window fetcher only keeps
+  the property point 3 relies on.
 - The public API for the three flags (`include/gb/gb.h`, reviewed in
-  phase 0): its shape and whether it lands with rung 5 or with phase 9.
-- Whether the window bit is always present in the FIFO entry or compiled in
-  with `#if` (`AGENTS.md`, timing model: configurable precision at compile
-  time, never an `if` in the hot loop).
+  phase 0): its shape, settled in phase 9.
+- Whether the window flag is always present or compiled in with `#if`
+  (`AGENTS.md`, timing model: configurable precision at compile time, never
+  an `if` in the hot loop), settled with the API in phase 9.
 - Whether the mask also reaches the ICD pixel output for the bsnes plugin
   (phase 21), as SameBoy's does (`display.c:755-758`).
