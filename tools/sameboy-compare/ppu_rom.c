@@ -31,8 +31,10 @@
  * edge. The STAT handler writes a register at the write handler's sliding
  * delay, so where the write lands in the line shows each object's cost in
  * dots. No ROM writes LCDC.1 during mode 3 (docs/research/phase-4.md, the
- * object fetch aborted by LCDC.1, not modelled), nor a palette: the DMG
- * palette write conflict is rung 5's fourth part.
+ * object fetch aborted by LCDC.1, not modelled). The palette ROMs
+ * ("palette-*", "objects-bgp", "objects-obp0", "objects-obp1") write
+ * BGP, OBP0 or OBP1 mid-line: the DMG palette write conflict (rung 5's
+ * fourth part).
  */
 #include "ppu_rom.h"
 

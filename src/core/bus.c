@@ -215,6 +215,9 @@ static void m_cycle(gb_core_t *gb)
  * (GB_CONFLICT_PALETTE_DMG, sm83_cpu.c:195-203; docboy last_bgp, citing
  * Mealybug m3_bgp_change; daid ppu_scanline_bgp). The OR is the same step
  * as LCDC's earlier write, whose OR covers the BG enable bit only.
+ * These landing points are DMG's: a CGB lands its palettes 1 or 2 clocks
+ * early with no OR (GB_CONFLICT_PALETTE_CGB, sm83_cpu.c:205-216) and LCDC
+ * and SCX otherwise, so phase 17 splits this table by model.
  * Every other write lands as the M-cycle starts (GB_CONFLICT_READ_OLD),
  * LYC included. */
 
@@ -247,7 +250,7 @@ static void write_m_cycle(gb_core_t *gb, uint16_t addr, uint8_t value)
 
     if (early > 0u) {
         sync_but(gb, early);
-        if (addr == 0xFF40u || addr >= 0xFF47u) {
+        if (addr == 0xFF40u || (addr >= 0xFF47u && addr <= 0xFF49u)) {
             /* One clock of the old value OR the new bits: LCDC's BG enable
              * bit, or the whole palette. */
             uint8_t ored = addr == 0xFF40u ? (uint8_t)(value & 0x01u) : value;
