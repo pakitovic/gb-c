@@ -13,8 +13,6 @@
 #
 # No end signal: judged at the shootout's runtime, 0.5 s, 30 frames, on
 # the last complete frame (phase-4.md, D3).
-#
-# PHASE 4: pending (pending.cmake) until variable-length mode 3 lands.
 
 # Reference palette of this suite (phase-4.md, D2): the shootout compares
 # greyscale images with these four shades.

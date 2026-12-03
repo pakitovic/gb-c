@@ -209,6 +209,12 @@ static void m_cycle(gb_core_t *gb)
  * before, and those clocks stay owed; nothing is owed only when a test
  * drives the bus with no M-cycle before, and the write then lands as the
  * M-cycle starts.
+ * Rung 5's last part adds the palettes, which the pixel leaving the FIFO
+ * reads: on DMG, BGP, OBP0 and OBP1 land 2 clocks before the M-cycle, and
+ * for that first clock the PPU sees the old value OR the new one
+ * (GB_CONFLICT_PALETTE_DMG, sm83_cpu.c:195-203; docboy last_bgp, citing
+ * Mealybug m3_bgp_change; daid ppu_scanline_bgp). The OR is the same step
+ * as LCDC's earlier write, whose OR covers the BG enable bit only.
  * Every other write lands as the M-cycle starts (GB_CONFLICT_READ_OLD),
  * LYC included. */
 
@@ -219,6 +225,9 @@ static unsigned lands_early(uint16_t addr)
     case 0xFF40u: return 2u; /* LCDC: setting bit 0; the rest 1 */
     case 0xFF42u: return 1u; /* SCY */
     case 0xFF43u: return 2u; /* SCX */
+    case 0xFF47u:            /* BGP */
+    case 0xFF48u:            /* OBP0 */
+    case 0xFF49u: return 2u; /* OBP1 */
     default: return 0u;
     }
 }
@@ -238,9 +247,12 @@ static void write_m_cycle(gb_core_t *gb, uint16_t addr, uint8_t value)
 
     if (early > 0u) {
         sync_but(gb, early);
-        if (addr == 0xFF40u) {
-            gb_bus_write(gb, addr,
-                         (uint8_t)(gb->ppu.lcdc | (value & 0x01u)));
+        if (addr == 0xFF40u || addr >= 0xFF47u) {
+            /* One clock of the old value OR the new bits: LCDC's BG enable
+             * bit, or the whole palette. */
+            uint8_t ored = addr == 0xFF40u ? (uint8_t)(value & 0x01u) : value;
+
+            gb_bus_write(gb, addr, (uint8_t)(gb_bus_read(gb, addr) | ored));
             sync_but(gb, 1u);
         }
         gb_bus_write(gb, addr, value);
