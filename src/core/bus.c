@@ -130,12 +130,20 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 
 /* --- Time ----------------------------------------------------------------- */
 
-/* The rest of the system after one M-cycle (D4). */
-static void m_cycle(gb_core_t *gb)
+/* The rest of the system after one M-cycle (D4), of which the PPU has
+ * already run `done` clocks. The timer still steps once per M-cycle, at
+ * its end, where SameBoy's div state machine steps (timers_run,
+ * timing.c:297-322). */
+static void m_cycle_rest(gb_core_t *gb, unsigned done)
 {
     gb->clocks += 4u;
     gb_timer_m_cycle(gb);
-    gb_ppu_advance(gb, 4u);
+    gb_ppu_advance(gb, 4u - done);
+}
+
+static void m_cycle(gb_core_t *gb)
+{
+    m_cycle_rest(gb, 0u);
 }
 
 /* --- The CPU's owner (src/core/cpu.h) ------------------------------------- */
@@ -161,6 +169,18 @@ void gb_cpu_cycle_write(gb_cpu *cpu, uint16_t addr, uint8_t value)
 void gb_cpu_cycle_no_access(gb_cpu *cpu)
 {
     m_cycle(core_of(cpu));
+}
+
+/* The halted CPU samples IF 2 clocks into the M-cycle (cpu.h). */
+uint8_t gb_cpu_cycle_halted(gb_cpu *cpu)
+{
+    gb_core_t *gb = core_of(cpu);
+    uint8_t flags;
+
+    gb_ppu_advance(gb, 2u);
+    flags = gb->iflag;
+    m_cycle_rest(gb, 2u);
+    return flags;
 }
 
 /* The IDU's address matters for the OAM corruption bug only (phase 5). */

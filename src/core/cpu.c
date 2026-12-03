@@ -740,6 +740,7 @@ static void ei(gb_cpu *cpu, uint8_t opcode)
 static void halt(gb_cpu *cpu, uint8_t opcode)
 {
     (void)opcode;
+    cpu->just_halted = 1;
     if (!pending_interrupts(cpu))
         cpu->halted = 1;
     else if (cpu->ime)
@@ -863,8 +864,9 @@ static opcode_handler *const opcodes[256] = {
  *   - Stopped: one M-cycle with no access; nothing wakes the CPU in phase 2
  *     (phase-2.md, D7).
  *   - The pending requests are sampled; a halted or locked CPU then spends
- *     its M-cycle with no access. (On DMG SameBoy samples IF in the middle
- *     of a halted M-cycle; that latency needs a real bus, phase 3.)
+ *     its M-cycle with no access. A halted CPU after its first step
+ *     samples them in the middle of that M-cycle instead, as SameBoy does
+ *     on DMG (sm83_cpu.c:1625-1634; gb_cpu_cycle_halted()).
  *   - IME as it was before this step decides on dispatch; an EI owed from
  *     the previous instruction sets IME only after that (the EI delay).
  *   - Locked: nothing else. Halted with IME clear: a request wakes it, with
@@ -884,9 +886,15 @@ void gb_cpu_run(gb_cpu *cpu)
         gb_cpu_cycle_no_access(cpu);
         return;
     }
-    pending = pending_interrupts(cpu);
-    if (cpu->halted || cpu->locked)
-        gb_cpu_cycle_no_access(cpu);
+    if (cpu->halted && !cpu->just_halted) {
+        pending = (unsigned)gb_cpu_interrupt_enable(cpu)
+                  & gb_cpu_cycle_halted(cpu) & 0x1Fu;
+    } else {
+        pending = pending_interrupts(cpu);
+        if (cpu->halted || cpu->locked)
+            gb_cpu_cycle_no_access(cpu);
+    }
+    cpu->just_halted = 0;
 
     effective_ime = cpu->ime;
     if (cpu->ime_toggle) {

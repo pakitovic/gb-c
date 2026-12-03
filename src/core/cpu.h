@@ -65,6 +65,10 @@ typedef struct gb_cpu {
     /* 1 while HALT has stopped the CPU (Pan Docs, "halt"). Same role as
      * SameBoy's halted. SingleStepTests does not record it. */
     uint8_t halted;
+    /* 1 for the first step after HALT: that step samples the requests as
+     * it starts, the later ones in the middle of their M-cycle
+     * (gb_cpu_cycle_halted()). Same role as SameBoy's just_halted. */
+    uint8_t just_halted;
     /* 1 after HALT ran with IME clear and an interrupt pending: the CPU did
      * not halt, and the next opcode fetch reads [PC] without incrementing
      * PC, so that byte runs twice (Pan Docs, "halt", HALT bug). Consumed by
@@ -87,7 +91,8 @@ typedef struct gb_cpu {
  * SameBoy's GB_cpu_run() does: one instruction, opcode fetch included; or
  * one interrupt dispatch (5 M-cycles) when an enabled request is pending
  * and IME is set; or, while halted, stopped or locked, one M-cycle with no
- * access, since such a CPU finishes no instruction. A halted CPU that an
+ * access (gb_cpu_cycle_halted() for a halted one after its first step),
+ * since such a CPU finishes no instruction. A halted CPU that an
  * enabled request wakes with IME set dispatches it in the same call, after
  * that M-cycle (phase-2.md, D5-D8). */
 void gb_cpu_run(gb_cpu *cpu);
@@ -106,6 +111,16 @@ void gb_cpu_cycle_write(gb_cpu *cpu, uint16_t addr, uint8_t value);
  * address bus as it was; GBCTR puts $0000 on it. Neither is in
  * $FE00-$FEFF, so the difference cannot be seen (phase-2.md, D4). */
 void gb_cpu_cycle_no_access(gb_cpu *cpu);
+
+/* One M-cycle of a halted CPU after the first, with no memory access;
+ * returns IF (bits 4-0) as the CPU samples it 2 clocks into the M-cycle.
+ * On DMG a halted CPU looks at the requests in the middle of each M-cycle
+ * but the first, so a request raised in the first half wakes it one
+ * M-cycle earlier than one raised in the second (SameBoy GB_cpu_run,
+ * sm83_cpu.c:1625-1633; docs/research/phase-4.md, M8; Mooneye
+ * halt_ime1_timing2-GS, di_timing-GS). An owner with nothing that raises
+ * requests mid-cycle returns IF as it is. */
+uint8_t gb_cpu_cycle_halted(gb_cpu *cpu);
 
 /* One M-cycle with no memory access in which the IDU (increment/decrement
  * unit) drives addr on the address bus: rr for INC rr and DEC rr, SP for

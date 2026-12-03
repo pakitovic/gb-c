@@ -45,6 +45,10 @@ typedef struct machine {
     uint16_t fetched_pc;
     uint8_t fetched_opcode;
     size_t fetched_at;
+    /* Requests raised inside the next gb_cpu_cycle_halted(): before the
+     * CPU samples IF in its middle (early) or after (late). */
+    uint8_t raise_early;
+    uint8_t raise_late;
 } machine;
 
 static machine m;
@@ -95,6 +99,22 @@ void gb_cpu_cycle_write(gb_cpu *cpu, uint16_t addr, uint8_t value)
 void gb_cpu_cycle_no_access(gb_cpu *cpu)
 {
     record(machine_of(cpu), NO_ACCESS, 0, 0);
+}
+
+/* A halted M-cycle after the first: logged as one with no access, IF
+ * sampled in its middle. */
+uint8_t gb_cpu_cycle_halted(gb_cpu *cpu)
+{
+    machine *x = machine_of(cpu);
+    uint8_t sampled;
+
+    x->iflag = (uint8_t)(x->iflag | x->raise_early);
+    sampled = x->iflag;
+    x->iflag = (uint8_t)(x->iflag | x->raise_late);
+    x->raise_early = 0u;
+    x->raise_late = 0u;
+    record(x, NO_ACCESS, 0, 0);
+    return sampled;
 }
 
 void gb_cpu_cycle_idu(gb_cpu *cpu, uint16_t addr)
@@ -416,6 +436,35 @@ static void test_halt_exit_ime_set(gbt_ctx *t)
     GBT_CHECK(t, m.cpu.halted == 0u);
 }
 
+/* After its first step a halted CPU samples the requests in the middle of
+ * its M-cycle (SameBoy GB_cpu_run, sm83_cpu.c:1625-1633, DMG): a request
+ * raised in the first half wakes it in that call, one raised in the second
+ * half only in the next. The first step after HALT samples as it starts
+ * (just_halted, :1053 and :1632). */
+static void test_halt_samples_mid_cycle(gbt_ctx *t)
+{
+    static const uint8_t code[] = {0x76, 0x00};
+
+    setup(0x0200u, code, sizeof code, 0u, 0x01u, 0x00u);
+    (void)run();               /* HALT */
+    m.raise_early = 0x01u;     /* not raised: the first step samples first */
+    GBT_CHECK(t, run() == 1u);
+    GBT_CHECK(t, m.cpu.halted == 1u && m.raise_early == 0x01u);
+    m.raise_early = 0x00u;
+    m.raise_late = 0x01u;
+    GBT_CHECK(t, run() == 1u);
+    GBT_CHECK(t, m.cpu.halted == 1u); /* raised after the sample */
+    GBT_CHECK(t, run() == 1u);
+    GBT_CHECK(t, m.cpu.halted == 0u);
+
+    setup(0x0200u, code, sizeof code, 0u, 0x01u, 0x00u);
+    (void)run();
+    (void)run();
+    m.raise_early = 0x01u;
+    GBT_CHECK(t, run() == 1u);
+    GBT_CHECK(t, m.cpu.halted == 0u); /* raised before the sample */
+}
+
 /* HALT with IME set and a request already pending does not halt: PC is
  * moved back to the HALT, the interrupt is dispatched next and returns to
  * the HALT, which then runs again (Pan Docs, "halt"; SameBoy halt,
@@ -624,6 +673,7 @@ int main(void)
         {"RETI is immediate", test_reti_is_immediate},
         {"HALT halts", test_halt_halts},
         {"HALT exit with IME clear", test_halt_exit_ime_clear},
+        {"HALT samples mid-cycle", test_halt_samples_mid_cycle},
         {"HALT exit with IME set", test_halt_exit_ime_set},
         {"HALT with IME and pending returns to HALT",
          test_halt_with_ime_and_pending_returns_to_halt},
