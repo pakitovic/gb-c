@@ -415,7 +415,7 @@ Maintainer's decision (2026-12-03, at the dossier review).
 
 ### D3. When the picture is judged
 
-Proposed.
+Maintainer's decision (2026-12-03, at the dossier review).
 
 - **`ld-b-b` stop:** the detector judges the **last complete frame**, the
   buffer as it was at the last `vblank` callback. The CPU usually executes
@@ -745,3 +745,4 @@ so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 | 2026-12-03 | D11 (Q7, maintainer's decision): ten changes, following the ladder, with the boot ROM and the full `sameboy-compare` right after rung 4. |
 | 2026-12-03 | `AGENTS.md` gains anti-hack rule 8, a last-resort exception (maintainer's decision): a hack approved by the maintainer after in-depth research, shaped like a mechanism, marked `HACK:`, listed in the new `docs/HACKS.md` and guarded by a test; never motivated by a held-out test before closing. D8 adjusted: SameBoy's admitted hacks are not copied by default, only under rule 8. |
 | 2026-12-03 | D1 accepted at the review. D2 accepted with one change (maintainer's decision): the reference palette is declared per suite, not once for all. |
+| 2026-12-03 | D3 accepted at the review: the last complete frame is judged, through a second buffer swapped at VBlank. |
