@@ -8,7 +8,7 @@ where they differ, the pitfalls gb-cycle hit, the ROM test lists that
 with the maintainer (D-numbers, decision log at the end).
 
 **Status: draft, 2026-12-03.** D1–D4 are proposed for acceptance at the
-review; Q1–Q7 are put to the maintainer one at a time (Q1–Q4 decided: D5–D8).
+review; Q1–Q7 are put to the maintainer one at a time (Q1–Q5 decided: D5–D9).
 
 Phase 4 adds the DMG PPU, OAM DMA and the boot ROM run by gb-c itself. From
 this phase on the PPU registers stop reading `$FF` (`docs/research/phase-3.md`,
@@ -235,7 +235,7 @@ side included").
 - From this phase `gb_reset()` with a boot ROM starts at `$0000` and
   `tools/sameboy-compare` compares from there (phase 1, D5; ROADMAP gate).
 - Without a boot ROM the core still starts at `$0100` in its own post-boot
-  state (phase 3, D6). Which PPU fields that state must hold is Q5.
+  state (phase 3, D6). Which PPU fields that state must hold is D9.
 
 ### M12. Picture output
 
@@ -541,6 +541,31 @@ Maintainer's decision (Q4, 2026-12-03).
   second encoding to reconcile with phase 3's bus model and with
   `sameboy-compare`'s `CY`).
 
+### D9. Post-boot PPU state without a boot ROM: registers and position, no VRAM
+
+Maintainer's decision (Q5, 2026-12-03), extending phase 3's D6.
+
+- The committed dumps gain the PPU registers (`LCDC`, `STAT`, `SCY`, `SCX`,
+  `LY`, `LYC`, `BGP`, `OBP0`, `OBP1`, `WY`, `WX`, `DMA`) and the PPU's
+  position in the frame at the `$0100` fetch (line and dot), read from
+  SameBoy through `GB_INTERNAL` as `DIV_COUNTER` already is (phase 1, D5),
+  for those fields only. The test that regenerates the dumps keeps a
+  SameBoy commit change from moving them silently.
+- gb-c's PPU reset sets its own post-boot values and position (each
+  subsystem owns its reset; phase 3, D6), so `LY` and `STAT` stay coherent
+  after `$0100`, not only at it (gb-cycle's pitfall of an incoherent
+  `SkipBoot`).
+- `OBP0`, `OBP1` and `DMA` are not set by the boot ROM; SameBoy powers them
+  on at `$FF` on DMG ("not deterministic, but … the most common initial
+  values", `gb.c:1781-1783`). gb-c follows SameBoy and records it as
+  SameBoy's choice, not hardware truth.
+- **VRAM is not compared** and the core does not draw the logo without a
+  boot ROM. Tests that read the logo (BullyGB's "Initial VRAM Check") run
+  with the official boot ROM and report `skipped` without it.
+- **Rejected:** drawing the logo in C (re-implementing part of the boot ROM
+  inside the core); registers without position (`LY` and `STAT` would match
+  at `$0100` and could drift right after).
+
 ## ROM test lists (phase 1, D3: written by this phase)
 
 Every list goes in `tests/roms/` as `PHASE 4`, label `gate` or `held-out`,
@@ -559,7 +584,7 @@ open questions marked.
 | 5 | daid `ppu_scanline_bgp` (D5) | GBEmulatorShootout | framebuffer, SameBoy's of the three DMG images | `frame`, 30 |
 | 6 | Mooneye OAM DMA and `*_timing`, 18 ROMs (D7) | c-sp | mooneye-registers | `ld-b-b`, 180 |
 | 7 | Ashiepaws `strikethrough` | c-sp | framebuffer, `strikethrough-dmg.png` | `frame`, 30 |
-| 8 | Ashiepaws `bully` (D6) | c-sp | framebuffer, `bully.png` | `frame`, 30, boot ROM (Q5) |
+| 8 | Ashiepaws `bully` (D6) | c-sp | framebuffer, `bully.png` | `frame`, 30, boot ROM (D9) |
 
 Held-out (roadmap; Q6 settles the details): Mealybug Tearoom `ppu/*` with
 DMG references (24 ROMs), AGE `m3-bg-bgp`, `m3-bg-lcdc`, `m3-bg-scx`, and
@@ -595,7 +620,8 @@ local demos compared frame by frame against SameBoy.
    phase, which Pan Docs and docboy also describe), and do not copy the
    cases SameBoy itself calls hacks; a test that needs them stays red until
    its mechanism is understood (`AGENTS.md`, anti-hack rule 1).
-5. **Q5 — Post-boot state without a boot ROM.** Recommended: extend the
+5. ~~**Q5 — Post-boot state without a boot ROM.**~~ Decided (D9).
+   **Q5 as asked:** Recommended: extend the
    phase 3 dump comparison (D6) to the PPU registers and the PPU's position
    in the frame at `$0100`, but not to VRAM; tests that read the logo in
    VRAM (BullyGB) run with the boot ROM and report `skipped` without it.
@@ -625,3 +651,4 @@ so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 | 2026-12-03 | D6 (Q2, maintainer's decision): WRAM, HRAM and OAM power on with SameBoy's DMG-B pattern from a fixed seed in `gb_core_t`; `sameboy-compare` seeds SameBoy the same way; BullyGB moves after the OAM DMA rung (strikethrough becomes rung 6, BullyGB rung 7). |
 | 2026-12-03 | D7 (Q3, maintainer's decision): 18 Mooneye OAM DMA and `*_timing` ROMs form a new rung 6, 5 `LY`/interrupt ROMs join rung 3; `sources-GS` goes to phase 6, the two `hwio` tests to phase 5; strikethrough becomes rung 7 and BullyGB rung 8. |
 | 2026-12-03 | D8 (Q4, maintainer's decision): per-register write timing and the DMG palette OR and `STAT` `$FF` phases are modelled as mechanisms; the cases SameBoy or docboy call hacks are not copied, and a test that needs one stays red and is recorded. |
+| 2026-12-03 | D9 (Q5, maintainer's decision): without a boot ROM, the post-boot dump comparison adds the PPU registers and the PPU's line and dot at `$0100`; VRAM is not compared and the logo is not drawn; BullyGB needs the boot ROM. |
