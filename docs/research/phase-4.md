@@ -531,9 +531,15 @@ Maintainer's decision (Q4, 2026-12-03).
   ("a hack to simulate this effect"), the `LCDC.1` object-fetch cases after
   "Hacks ahead", and the "time travel" offsets where SameBoy admits an
   off-by-one in its own PPU. Nor docboy's `update_stat_irq_for_oam_mode`
-  rule ("bizarre"). A test that needs one of them stays red until its
-  mechanism is understood (`AGENTS.md`, anti-hack rule 1), and the red test
-  is recorded in this dossier with the SameBoy line it would need.
+  rule ("bizarre"). By default a test that needs one of them stays red
+  until its mechanism is understood (`AGENTS.md`, anti-hack rule 1), and the
+  red test is recorded in this dossier with the SameBoy line it would need.
+- **Last resort** (maintainer's decision, 2026-12-03, `AGENTS.md` anti-hack
+  rule 8): after in-depth research and comparison with SameBoy, docboy and
+  other open-source emulators, the maintainer may approve a hack shaped like
+  a mechanism (SameBoy's or docboy's own model of the case is allowed),
+  marked `HACK:` in the code, listed in `docs/HACKS.md` and guarded by a
+  test that fails without it. Never for a held-out test before closing.
 - The `IF` cases deferred from phase 3 (M8) are modelled the same way: as
   the T-cycle at which `IF` is written, sampled or cleared.
 - **Rejected:** copying SameBoy whole (against anti-hack rule 1); docboy's
@@ -731,3 +737,4 @@ so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 | 2026-12-03 | D9 (Q5, maintainer's decision): without a boot ROM, the post-boot dump comparison adds the PPU registers and the PPU's line and dot at `$0100`; VRAM is not compared and the logo is not drawn; BullyGB needs the boot ROM. |
 | 2026-12-03 | D10 (Q6, maintainer's decision): held-out = 24 Mealybug DMG ROMs (`dmg_b` references where they exist), 3 AGE `m3-*`, the 13 candidates phase 1 left open (11 AGE DMG, SameSuite `ei_delay_halt`, wilbertpol `timer_if`), and local demos against SameBoy through a framebuffer mode of `sameboy-compare` built as the last task. |
 | 2026-12-03 | D11 (Q7, maintainer's decision): ten changes, following the ladder, with the boot ROM and the full `sameboy-compare` right after rung 4. |
+| 2026-12-03 | `AGENTS.md` gains anti-hack rule 8, a last-resort exception (maintainer's decision): a hack approved by the maintainer after in-depth research, shaped like a mechanism, marked `HACK:`, listed in the new `docs/HACKS.md` and guarded by a test; never motivated by a held-out test before closing. D8 adjusted: SameBoy's admitted hacks are not copied by default, only under rule 8. |
