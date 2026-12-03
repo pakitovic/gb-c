@@ -655,6 +655,155 @@ static void test_tall_objects(gbt_ctx *t)
     bench_free(b);
 }
 
+/* --- CPU access to VRAM and OAM (M7, rung 2) ------------------------------ */
+
+/* Puts the PPU at dot `dot` of line `line`, the LCD turned on from off and
+ * advanced one clock at a time, so the position never depends on where
+ * turning the LCD on starts it (rung 4). Line 0 after turning the LCD on is
+ * special (M9), so the tests use later lines. */
+static void at(bench *b, unsigned line, unsigned dot)
+{
+    poke(b, 0xFF40u, 0x00u);
+    poke(b, 0xFF40u, LCD_ON);
+    while (b->gb->ppu.line != line || b->gb->ppu.dot != dot)
+        gb_ppu_advance(b->gb, 1u);
+}
+
+/* Whether the CPU can read and write one byte at addr where the PPU is:
+ * the byte written is read back, and a blocked read is $FF (Pan Docs,
+ * "Accessing VRAM and OAM"). The accesses take no time, so both land on
+ * the same dot, and the byte is restored behind the PPU's back. */
+static int readable(bench *b, uint16_t addr)
+{
+    uint8_t *cell = addr < 0xA000u ? &b->gb->vram[addr - 0x8000u]
+                                   : &b->gb->oam[addr - 0xFE00u];
+    uint8_t saved = *cell;
+    int ok;
+
+    *cell = 0x5Au;
+    ok = gb_bus_read(b->gb, addr) == 0x5Au;
+    *cell = saved;
+    return ok;
+}
+
+static int writable(bench *b, uint16_t addr)
+{
+    uint8_t *cell = addr < 0xA000u ? &b->gb->vram[addr - 0x8000u]
+                                   : &b->gb->oam[addr - 0xFE00u];
+    uint8_t saved = *cell;
+    int ok;
+
+    *cell = 0x00u;
+    gb_bus_write(b->gb, addr, 0xA5u);
+    ok = *cell == 0xA5u;
+    *cell = saved;
+    return ok;
+}
+
+/* Mode 2 locks OAM, mode 3 locks OAM and VRAM; blocked reads return $FF
+ * and blocked writes are dropped; modes 0 and 1 and the LCD off leave both
+ * free (Pan Docs, "Accessing VRAM and OAM"; SameBoy read_vram,
+ * write_vram, read_high_memory, write_high_memory, memory.c). Sampled
+ * inside each mode; the edges are the next test's. */
+static void test_access_by_mode(gbt_ctx *t)
+{
+    static const uint16_t vram[] = {0x8000u, 0x9FFFu};
+    static const uint16_t oam[] = {0xFE00u, 0xFE9Fu};
+    static const struct {
+        unsigned line, dot;
+        int vram_free, oam_free;
+    } when[] = {
+        {1u, 40u, 1, 0},   /* mode 2 */
+        {1u, 160u, 0, 0},  /* mode 3 */
+        {1u, 360u, 1, 1},  /* mode 0 */
+        {150u, 200u, 1, 1}, /* mode 1 */
+    };
+    bench *b = bench_new();
+    size_t w, i;
+
+    for (w = 0; w < GBT_COUNT(when); w++) {
+        at(b, when[w].line, when[w].dot);
+        for (i = 0; i < 2u; i++) {
+            GBT_CHECK(t, readable(b, vram[i]) == when[w].vram_free);
+            GBT_CHECK(t, writable(b, vram[i]) == when[w].vram_free);
+            GBT_CHECK(t, readable(b, oam[i]) == when[w].oam_free);
+            GBT_CHECK(t, writable(b, oam[i]) == when[w].oam_free);
+        }
+        if (!when[w].vram_free)
+            GBT_CHECK(t, gb_bus_read(b->gb, 0x8000u) == 0xFFu);
+        if (!when[w].oam_free)
+            GBT_CHECK(t, gb_bus_read(b->gb, 0xFE00u) == 0xFFu);
+    }
+    at(b, 1u, 160u);
+    poke(b, 0xFF40u, 0x00u); /* LCD off */
+    GBT_CHECK(t, readable(b, 0x8000u) && writable(b, 0x8000u));
+    GBT_CHECK(t, readable(b, 0xFE00u) && writable(b, 0xFE00u));
+    bench_free(b);
+}
+
+/* The locks do not follow STAT's mode exactly. SameBoy keeps separate
+ * read and write locks for each memory and moves them around the mode
+ * edges on DMG (display.c:1767-1834, GB_display_run): OAM reads lock one
+ * dot before mode 2; in the last 4 dots of mode 2, after the scan reads
+ * entry 37, OAM writes unlock and VRAM reads lock; mode 3 locks
+ * everything; and both unlock as STAT reads mode 0 (display.c:2091-2107).
+ * A read is blocked by either OAM lock (read_high_memory, memory.c:548 and
+ * 560). Lines 1 and 2 and the frame's last line, whose next line is 0. */
+static void test_access_edges(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    at(b, 1u, 454u);
+    GBT_CHECK(t, readable(b, 0xFE00u) && writable(b, 0xFE00u));
+    at(b, 1u, 455u); /* OAM read lock, one dot before mode 2 */
+    GBT_CHECK(t, mode(b) == 0u);
+    GBT_CHECK(t, !readable(b, 0xFE00u) && writable(b, 0xFE00u));
+    GBT_CHECK(t, readable(b, 0x8000u) && writable(b, 0x8000u));
+    at(b, 2u, 0u);   /* mode 2 */
+    GBT_CHECK(t, !readable(b, 0xFE00u) && !writable(b, 0xFE00u));
+    at(b, 2u, 75u);
+    GBT_CHECK(t, !writable(b, 0xFE00u));
+    GBT_CHECK(t, readable(b, 0x8000u) && writable(b, 0x8000u));
+    at(b, 2u, 76u);  /* entry 37 read: VRAM read lock, OAM write free */
+    GBT_CHECK(t, mode(b) == 2u);
+    GBT_CHECK(t, !readable(b, 0xFE00u) && writable(b, 0xFE00u));
+    GBT_CHECK(t, !readable(b, 0x8000u) && writable(b, 0x8000u));
+    at(b, 2u, 80u);  /* mode 3 */
+    GBT_CHECK(t, !writable(b, 0xFE00u) && !writable(b, 0x8000u));
+    at(b, 2u, 251u); /* last dot of the fixed-length mode 3 */
+    GBT_CHECK(t, !readable(b, 0x8000u) && !readable(b, 0xFE00u));
+    at(b, 2u, 252u); /* mode 0 */
+    GBT_CHECK(t, mode(b) == 0u);
+    GBT_CHECK(t, readable(b, 0x8000u) && writable(b, 0x8000u));
+    GBT_CHECK(t, readable(b, 0xFE00u) && writable(b, 0xFE00u));
+    at(b, 143u, 455u); /* VBlank follows: no lock */
+    GBT_CHECK(t, readable(b, 0xFE00u));
+    at(b, 153u, 455u); /* line 0 follows */
+    GBT_CHECK(t, !readable(b, 0xFE00u) && writable(b, 0xFE00u));
+    bench_free(b);
+}
+
+/* $FEA0-$FEFF on DMG reads $00 while OAM is free and $FF while it is
+ * locked, and ignores writes (Pan Docs, "FEA0-FEFF range"; SameBoy
+ * GB_read_oam, memory.c:502, for DMG-B). Its OAM corruption is phase
+ * 4b's. */
+static void test_unusable_oam_range(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    at(b, 1u, 360u); /* mode 0 */
+    poke(b, 0xFEA0u, 0x12u);
+    GBT_CHECK(t, gb_bus_read(b->gb, 0xFEA0u) == 0x00u);
+    GBT_CHECK(t, gb_bus_read(b->gb, 0xFEFFu) == 0x00u);
+    at(b, 2u, 40u);  /* mode 2 */
+    GBT_CHECK(t, gb_bus_read(b->gb, 0xFEA0u) == 0xFFu);
+    at(b, 2u, 160u); /* mode 3 */
+    GBT_CHECK(t, gb_bus_read(b->gb, 0xFEFFu) == 0xFFu);
+    poke(b, 0xFF40u, 0x00u);
+    GBT_CHECK(t, gb_bus_read(b->gb, 0xFEC0u) == 0x00u);
+    bench_free(b);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -676,6 +825,9 @@ int main(void)
         {"object priority", test_object_priority},
         {"ten objects per line", test_ten_objects_per_line},
         {"tall objects", test_tall_objects},
+        {"access by mode", test_access_by_mode},
+        {"access edges", test_access_edges},
+        {"unusable OAM range", test_unusable_oam_range},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

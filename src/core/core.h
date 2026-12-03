@@ -128,6 +128,13 @@ typedef struct gb_ppu {
 
 void gb_ppu_reset(gb_core_t *gb);
 void gb_ppu_advance(gb_core_t *gb, unsigned clocks);
+/* The PPU's locks on the CPU's access to VRAM and OAM at the current dot
+ * (M7): a set of GB_LOCK_* bits. */
+#define GB_LOCK_OAM_READ   0x01u
+#define GB_LOCK_OAM_WRITE  0x02u
+#define GB_LOCK_VRAM_READ  0x04u
+#define GB_LOCK_VRAM_WRITE 0x08u
+unsigned gb_ppu_locks(const gb_core_t *gb);
 /* $FF40-$FF4B, reg = $40-$4B. */
 uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg);
 void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value);

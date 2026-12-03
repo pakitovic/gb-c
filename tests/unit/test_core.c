@@ -223,10 +223,12 @@ static void test_request_stop_ends_the_frame(gbt_ctx *t)
 
 /* Writes $5A everywhere the map has storage, through the CPU, then checks
  * what reads back: WRAM and its echo, VRAM, OAM, HRAM and IE (Pan Docs,
- * "Memory Map"). */
+ * "Memory Map"). The LCD is turned off first, so the PPU locks neither
+ * VRAM nor OAM (test_ppu.c). */
 static void test_ram_regions(gbt_ctx *t)
 {
     static const uint8_t code[] = {
+        0xAF, 0xE0, 0x40, /* XOR A; LDH ($FF40),A: LCD off */
         0x3E, 0x5A,       /* LD A,$5A */
         0xEA, 0x00, 0xC0, /* LD ($C000),A */
         0xEA, 0xFF, 0xDF, /* LD ($DFFF),A */
@@ -240,7 +242,7 @@ static void test_ram_regions(gbt_ctx *t)
     bench *b = bench_new(code, sizeof code);
     uint8_t c002 = gb_peek(b->gb, 0xC002u); /* its power-on byte */
 
-    steps(b, 9u);
+    steps(b, 11u);
     GBT_CHECK(t, gb_peek(b->gb, 0xC000u) == 0x5Au);
     GBT_CHECK(t, gb_peek(b->gb, 0xE000u) == 0x5Au); /* echo reads WRAM */
     GBT_CHECK(t, gb_peek(b->gb, 0xDFFFu) == 0x5Au);
@@ -276,23 +278,22 @@ static void test_rom_is_read_only_and_absent_ram_reads_ff(gbt_ctx *t)
 
 /* Registers of subsystems not built yet read $FF and ignore writes
  * (phase-3.md, D5): joypad, OAM DMA, APU and wave RAM; so do unused I/O
- * addresses and $FEA0-$FEFF until the PPU decides it (phase 4, rung 2). */
+ * addresses. $FEA0-$FEFF is the PPU's (test_ppu.c). */
 static void test_absent_registers_read_ff(gbt_ctx *t)
 {
     static const uint16_t absent[] = {
         0xFF00u, 0xFF10u, 0xFF26u, 0xFF30u, 0xFF3Fu, 0xFF46u, 0xFF4Cu,
-        0xFF50u, 0xFF7Fu, 0xFEA0u, 0xFEFFu,
+        0xFF50u, 0xFF7Fu,
     };
     static const uint8_t code[] = {
         0xAF,             /* XOR A */
         0xE0, 0x46,       /* LDH ($FF46),A: DMA */
         0xE0, 0x00,       /* LDH ($FF00),A: P1 */
-        0xEA, 0xA0, 0xFE, /* LD ($FEA0),A */
     };
     bench *b = bench_new(code, sizeof code);
     size_t i;
 
-    steps(b, 4u);
+    steps(b, 3u);
     for (i = 0; i < GBT_COUNT(absent); i++)
         GBT_CHECK(t, gb_peek(b->gb, absent[i]) == 0xFFu);
     bench_free(b);
@@ -359,14 +360,20 @@ static void test_power_on_ram(gbt_ctx *t)
         {0xC000u, {0x62u, 0xFBu, 0x43u, 0x7Bu}}, /* bit 8 clear: OR */
         {0xC100u, {0xC0u, 0xA0u, 0x04u, 0xA0u}}, /* bit 8 set: AND */
         {0xDFFCu, {0x00u, 0x1Cu, 0x81u, 0xA1u}},
-        {0xFE00u, {0xB7u, 0xFFu, 0x00u, 0x00u}}, /* OAM */
-        {0xFE9Cu, {0x9Fu, 0x9Fu, 0x00u, 0x00u}},
         {0xFF80u, {0x01u, 0x37u, 0x10u, 0xFBu}}, /* HRAM */
+    };
+    static const struct {
+        uint16_t addr;
+        uint8_t value[4];
+    } oam[] = {
+        {0xFE00u, {0xB7u, 0xFFu, 0x00u, 0x00u}},
+        {0xFE9Cu, {0x9Fu, 0x9Fu, 0x00u, 0x00u}},
     };
     static const uint8_t code[] = {
         0x3E, 0x77,       /* LD A,$77 */
         0xEA, 0x00, 0xC0, /* LD ($C000),A */
     };
+    static const uint8_t halt[] = {0x76}; /* HALT, IE = 0: halted for good */
     bench *b = bench_new(code, sizeof code);
     size_t i, j;
     unsigned addr, zeros = 0, ones = 0;
@@ -385,6 +392,17 @@ static void test_power_on_ram(gbt_ctx *t)
     GBT_CHECK(t, gb_peek(b->gb, 0xC000u) == 0x77u);
     gb_reset(b->gb);
     GBT_CHECK(t, gb_peek(b->gb, 0xC000u) == 0x62u);
+    bench_free(b);
+
+    /* OAM, read once the PPU has reached mode 0 and stopped locking it
+     * (M7); the CPU only halts meanwhile. */
+    b = bench_new(halt, sizeof halt);
+    while ((gb_peek(b->gb, 0xFF41u) & 3u) != 0u)
+        steps(b, 1u);
+    for (i = 0; i < GBT_COUNT(oam); i++)
+        for (j = 0; j < 4u; j++)
+            GBT_CHECK(t, gb_peek(b->gb, (uint16_t)(oam[i].addr + j))
+                             == oam[i].value[j]);
     bench_free(b);
 }
 

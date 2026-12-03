@@ -329,6 +329,41 @@ void gb_ppu_advance(gb_core_t *gb, unsigned clocks)
     }
 }
 
+/* --- CPU access to VRAM and OAM (M7) -------------------------------------- */
+
+/* The scan reads entry 37 by this dot of mode 2 (2 dots per entry). */
+#define SCAN_ENTRY_37_READ (2u * 38u)
+
+/* The PPU locks the CPU out of the memory it reads: OAM while it scans it
+ * and while it fetches objects, VRAM while it fetches tiles (Pan Docs,
+ * "Accessing VRAM and OAM"). The locks are not STAT's mode: SameBoy keeps
+ * a read and a write lock per memory and moves them around the mode edges
+ * on DMG (GB_display_run, display.c:1767-1834 and 2091-2107):
+ *   - OAM reads lock one dot before mode 2, on lines that scan OAM;
+ *   - mode 2 locks OAM writes until the scan has read entry 37, when they
+ *     unlock and VRAM reads lock, 4 dots before mode 3;
+ *   - mode 3 locks both memories, and both unlock as STAT reads mode 0.
+ * With the LCD off nothing is locked (M9). The first line after the LCD
+ * is turned on locks differently (display.c:1674-1712): rung 4's. */
+unsigned gb_ppu_locks(const gb_core_t *gb)
+{
+    const gb_ppu *p = &gb->ppu;
+
+    if (!(p->lcdc & LCDC_ON))
+        return 0u;
+    if (p->mode == 3u)
+        return GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE | GB_LOCK_VRAM_READ
+               | GB_LOCK_VRAM_WRITE;
+    if (p->mode == 2u)
+        return p->dot < SCAN_ENTRY_37_READ
+                   ? GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE
+                   : GB_LOCK_OAM_READ | GB_LOCK_VRAM_READ;
+    if (p->dot == LINE_DOTS - 1u
+        && (p->line < VISIBLE_LINES - 1u || p->line == FRAME_LINES - 1u))
+        return GB_LOCK_OAM_READ;
+    return 0u;
+}
+
 /* --- Registers and lifecycle ----------------------------------------------- */
 
 /* The post-boot state of the registers the DMG boot ROM leaves (Pan Docs,
