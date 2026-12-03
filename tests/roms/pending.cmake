@@ -54,7 +54,6 @@
 
 set(GB_ROM_PENDING
   # Rung 5: variable-length mode 3.
-  mooneye-acceptance-ppu-intr-2-mode0-timing-sprites
   daid-ppu-scanline-bgp
   # Rung 6: OAM DMA and the CPU accesses timed with it (D7).
   mooneye-acceptance-oam-dma-basic

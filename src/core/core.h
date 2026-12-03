@@ -130,10 +130,26 @@ typedef struct gb_ppu {
     uint8_t stat_line;
 
     /* Mode 2 (M4): the OAM entry read next, 0-40 (its OAM row, the
-     * entry / 2, is phase 5's), and the objects selected, in OAM order. */
+     * entry / 2, is phase 5's), and the objects selected: their OAM index
+     * and the Y and X the scan read, sorted as SameBoy's visible_objs
+     * (display.c:611-651), the next to fetch last: smallest X, then
+     * earliest in OAM. Mode 3 drops each one once fetched or passed. */
     uint8_t scan_index;
     uint8_t object_count;
-    uint8_t objects[10];
+    uint8_t object_index[10];
+    uint8_t object_y[10];
+    uint8_t object_x[10];
+
+    /* Mode 3's object fetch (M5; SameBoy display.c:1942-2030): obj_step,
+     * where it is (PPU_OBJ_* in ppu.c); obj_tile and obj_attr, OAM bytes
+     * 2 and 3 of the object fetched; obj_lo, its low tile byte. The OBJ
+     * FIFO is four 8-bit shift registers, leftmost pixel in bit 7: the
+     * colour's low and high bits, OBP1 selected, behind the background;
+     * obj_fifo_count entries left, transparent past the last pixel. */
+    uint8_t obj_step;
+    uint8_t obj_tile, obj_attr, obj_lo;
+    uint8_t obj_fifo_lo, obj_fifo_hi, obj_fifo_pal, obj_fifo_behind;
+    uint8_t obj_fifo_count;
 
     /* The window (M5; Pan Docs, "Window"), as SameBoy's DMG paths
      * (display.c:508-521, 916-1107, 1870-1945, 2077-2087): wy_triggered,

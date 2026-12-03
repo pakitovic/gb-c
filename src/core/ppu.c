@@ -16,9 +16,9 @@
  * 1845-2044). Registers are read when the hardware reads them: SCX and SCY
  * by the fetcher, BGP and LCDC.0 as the pixel leaves. The window is a
  * transition of the same fetcher onto the window map, which empties the
- * FIFO and so costs dots (rung 5, second change). The objects are still
- * drawn by rung 1's stand-in as each pixel leaves, without their fetches
- * or their cost in dots, until rung 5's third change.
+ * FIFO and so costs dots (rung 5, second change). An object pauses the
+ * pipeline while its row is fetched into the OBJ FIFO, which leaves one
+ * pixel with every background pixel (rung 5, third change).
  *
  * Rung 3 places every edge of LY, STAT, the LY comparator and the STAT
  * interrupt line at SameBoy's dot for a DMG (GB_display_run,
@@ -75,10 +75,12 @@
 _Static_assert(LINE_DOTS == GB_CLOCKS_PER_LINE, "a line is 456 dots");
 _Static_assert(FRAME_LINES == GB_LINES_PER_FRAME, "a frame is 154 lines");
 /* Mode 3 ends, at the latest, 167 + 7 dots after the fetch starts with
- * only the background fetched, and each window start costs at most 8 more
- * (the FIFO emptied, a fetch of 6 dots, WX = 0's extra dot); mode 0 must
- * follow on every line. */
-_Static_assert(DOT_FIRST_FIFO + 167u + 7u + 8u + 1u < DOT_NEXT_OAM,
+ * only the background fetched; each window start costs at most 8 more
+ * (the FIFO emptied, a fetch of 6 dots, WX = 0's extra dot) and each of
+ * the 10 objects at most 11 (a wait of up to 5 dots for the background
+ * fetcher, then 6); mode 0 must follow on every line. */
+_Static_assert(DOT_FIRST_FIFO + 167u + 7u + 8u + 10u * 11u + 1u
+                   < DOT_NEXT_OAM,
                "mode 0 follows mode 3 on every line");
 
 /* LCDC bits (Pan Docs, "LCDC"). */
@@ -169,8 +171,12 @@ static uint8_t object_height(const gb_ppu *p)
 /* Scans the OAM entries the PPU has read by dot: one entry every 2 dots,
  * selected when LY + 16 falls in [Y, Y + height), at most 10, in OAM
  * order, X not considered (Pan Docs, "OAM", "Selection priority").
- * scan_index is the entry read next, so the 8-byte OAM row the scan is
- * reading is scan_index / 2: the OAM corruption bug needs it (phase 5,
+ * The scan keeps the Y and X it read, and inserts the object in front of
+ * those with an X no greater, so the last one is the next to fetch:
+ * smallest X, and on equal X earliest in OAM (SameBoy
+ * add_object_from_index, display.c:611-651). scan_index is the entry
+ * read next, so the 8-byte OAM row the scan is reading is scan_index / 2:
+ * the OAM corruption bug needs it (phase 5,
  * docs/research/phase-5-notes.md). */
 static void scan_oam(gb_core_t *gb, unsigned dot)
 {
@@ -179,11 +185,25 @@ static void scan_oam(gb_core_t *gb, unsigned dot)
 
     while (p->scan_index < 40u
            && DOT_MODE2 + 2u * p->scan_index + 2u <= dot) {
-        unsigned y = gb->oam[4u * p->scan_index];
+        uint8_t y = gb->oam[4u * p->scan_index];
+        uint8_t x = gb->oam[4u * p->scan_index + 1u];
 
         if (p->object_count < 10u && top >= y
-            && top < y + object_height(p))
-            p->objects[p->object_count++] = p->scan_index;
+            && top < y + object_height(p)) {
+            unsigned j = 0u, k;
+
+            while (j < p->object_count && p->object_x[j] > x)
+                j++;
+            for (k = p->object_count; k > j; k--) {
+                p->object_index[k] = p->object_index[k - 1u];
+                p->object_y[k] = p->object_y[k - 1u];
+                p->object_x[k] = p->object_x[k - 1u];
+            }
+            p->object_index[j] = p->scan_index;
+            p->object_y[j] = y;
+            p->object_x[j] = x;
+            p->object_count++;
+        }
         p->scan_index++;
     }
 }
@@ -223,47 +243,6 @@ static uint8_t plane_pixel(const gb_core_t *gb, unsigned map_9c00,
 static uint8_t shade(uint8_t palette, uint8_t colour)
 {
     return (uint8_t)((palette >> (2u * colour)) & 3u);
-}
-
-/* --- Stand-in for the object fetches (rung 1) ------------------------------ */
-
-/* The pixel at screen x over background colour bg, shown as out: among
- * the objects the scan selected, the opaque one with the smallest X, then
- * the first in OAM order, wins (Pan Docs, "Drawing priority"), and covers
- * the background unless it is behind a non-zero colour. The attributes stay
- * in a local whose address is never taken: ASan moves such locals to its
- * fake stack on every call, which under QEMU cost the ARM job 60 times its
- * run time when this ran once per pixel. */
-static gb_pixel object_over(const gb_core_t *gb, unsigned x, uint8_t bg,
-                            gb_pixel out)
-{
-    const gb_ppu *p = &gb->ppu;
-    unsigned height = object_height(p);
-    uint8_t best = 0u, best_x = 0xFFu, attr = 0u;
-    unsigned i;
-
-    for (i = 0; i < p->object_count; i++) {
-        const uint8_t *e = &gb->oam[4u * p->objects[i]];
-        unsigned col = x + 8u - e[1]; /* wraps when x < X - 8 */
-        unsigned row = p->line + 16u - e[0];
-        unsigned tile = height == 16u ? (e[2] & 0xFEu) : e[2];
-        uint8_t c;
-
-        if (col >= 8u || e[1] >= best_x)
-            continue;
-        if (e[3] & OBJ_Y_FLIP)
-            row = height - 1u - row;
-        c = tile_pixel(gb, (uint16_t)(0x8000u + tile * 16u), row,
-                       (e[3] & OBJ_X_FLIP) ? 7u - col : col);
-        if (c != 0u) {
-            best = c;
-            best_x = e[1];
-            attr = e[3];
-        }
-    }
-    if (best != 0u && !((attr & OBJ_BEHIND_BG) && bg != 0u))
-        out = shade((attr & OBJ_OBP1) ? p->obp1 : p->obp0, best);
-    return out;
 }
 
 /* --- The window's WY condition (M5) ---------------------------------------- */
@@ -474,6 +453,159 @@ static unsigned window_check(gb_ppu *p)
     return p->wx == 0u && (p->scx & 7u);
 }
 
+/* --- Mode 3: object fetches and the OBJ FIFO (M5) ------------------------- */
+
+/* Where an object fetch is (SameBoy display.c:1942-2030): NONE, a new dot
+ * of the pipeline; NEXT, a fetch has just ended, so only the next object
+ * is checked; WAIT, the background fetcher runs on until its row is ready;
+ * then the tile and attributes from OAM, the low and the high tile byte,
+ * 2, 2 and 1 dots. */
+enum {
+    PPU_OBJ_NONE, PPU_OBJ_NEXT, PPU_OBJ_WAIT,
+    PPU_OBJ_OAM, PPU_OBJ_OAM_2, PPU_OBJ_LOW, PPU_OBJ_LOW_2, PPU_OBJ_HIGH
+};
+
+/* The X an object must have to be fetched now: 8 more than the pixel
+ * about to leave, or 0 while the first tile is being thrown away (SameBoy
+ * x_for_object_match, display.c:1508-1513). */
+static uint8_t object_match_x(const gb_ppu *p)
+{
+    uint8_t x = (uint8_t)(p->x_pos + 8u);
+
+    return x > (uint8_t)-16 ? 0u : x;
+}
+
+/* VRAM address of the row of the object being fetched that the line
+ * shows: LCDC.2 read now; in 8x16 objects bit 0 of the tile number is
+ * ignored; Y flip reverses the rows (Pan Docs, "OAM"; SameBoy
+ * get_object_line_address, display.c:1109-1124). */
+static unsigned object_row_addr(const gb_ppu *p)
+{
+    unsigned last = p->object_count - 1u;
+    unsigned mask = object_height(p) - 1u;
+    unsigned row = (p->line - p->object_y[last]) & mask;
+    unsigned tile = mask == 15u ? (p->obj_tile & 0xFEu) : p->obj_tile;
+
+    if (p->obj_attr & OBJ_Y_FLIP)
+        row ^= mask;
+    return tile * 16u + 2u * row;
+}
+
+static uint8_t reverse_bits(uint8_t b)
+{
+    b = (uint8_t)((b & 0xF0u) >> 4 | (b & 0x0Fu) << 4);
+    b = (uint8_t)((b & 0xCCu) >> 2 | (b & 0x33u) << 2);
+    return (uint8_t)((b & 0xAAu) >> 1 | (b & 0x55u) << 1);
+}
+
+/* The fetched row goes into the OBJ FIFO, padded to 8 transparent
+ * entries first; a pixel fills only an entry still transparent, so the
+ * object fetched first wins, the smaller X and on equal X the earlier in
+ * OAM (Pan Docs, "Drawing priority"; SameBoy fifo_overlay_object_row,
+ * display.c:125-145). X flip reverses the row. */
+static void object_overlay(gb_ppu *p, uint8_t lo, uint8_t hi)
+{
+    uint8_t free_entries, put;
+
+    if (p->obj_attr & OBJ_X_FLIP) {
+        lo = reverse_bits(lo);
+        hi = reverse_bits(hi);
+    }
+    p->obj_fifo_count = 8u;
+    free_entries = (uint8_t)~(p->obj_fifo_lo | p->obj_fifo_hi);
+    put = (uint8_t)((lo | hi) & free_entries);
+    p->obj_fifo_lo = (uint8_t)(p->obj_fifo_lo | (lo & put));
+    p->obj_fifo_hi = (uint8_t)(p->obj_fifo_hi | (hi & put));
+    p->obj_fifo_pal = (uint8_t)((p->obj_fifo_pal & ~put)
+                                | ((p->obj_attr & OBJ_OBP1) ? put : 0u));
+    p->obj_fifo_behind = (uint8_t)((p->obj_fifo_behind & ~put)
+                                   | ((p->obj_attr & OBJ_BEHIND_BG) ? put
+                                                                    : 0u));
+}
+
+/* One dot of the object fetch, if one runs; returns 1 when it takes the
+ * dot (SameBoy display.c:1942-2030, DMG paths). Objects whose X has
+ * passed are dropped first. An object is fetched when its X is the match
+ * X, LCDC.1 set: a DMG skips the fetch with LCDC.1 clear (display.c:
+ * 1943-1944). The background fetcher then runs on, one step per dot,
+ * while it has not read its high byte or the BG FIFO is empty, and one
+ * step more; the pixels wait meanwhile. The fetch reads the tile and the
+ * attributes from OAM, then the two tile bytes, and merges the row into
+ * the OBJ FIFO. The next object at the same X is checked on the next dot
+ * and finds the background fetcher ready, so it costs 6 dots. */
+static unsigned object_fetch(gb_core_t *gb)
+{
+    gb_ppu *p = &gb->ppu;
+
+    switch (p->obj_step) {
+    case PPU_OBJ_NONE:
+        while (p->object_count > 0u
+               && p->object_x[p->object_count - 1u] < object_match_x(p))
+            p->object_count--;
+        /* fall through */
+    case PPU_OBJ_NEXT:
+        p->obj_step = PPU_OBJ_NONE;
+        if (p->object_count == 0u || !(p->lcdc & LCDC_OBJ_ON)
+            || p->object_x[p->object_count - 1u] != object_match_x(p))
+            return 0u;
+        p->obj_step = PPU_OBJ_WAIT;
+        /* fall through */
+    case PPU_OBJ_WAIT: {
+        unsigned waiting = p->fetch_step < FETCH_HIGH_READ
+                           || p->fifo_count == 0u;
+
+        fetcher_step(gb);
+        if (!waiting)
+            p->obj_step = PPU_OBJ_OAM;
+        return 1u;
+    }
+    case PPU_OBJ_OAM: {
+        unsigned entry = 4u * p->object_index[p->object_count - 1u];
+
+        fetcher_step(gb);
+        p->obj_tile = gb->oam[entry + 2u];
+        p->obj_attr = gb->oam[entry + 3u];
+        p->obj_step++;
+        return 1u;
+    }
+    case PPU_OBJ_LOW:
+        p->obj_lo = gb->vram[object_row_addr(p)];
+        p->obj_step++;
+        return 1u;
+    case PPU_OBJ_HIGH:
+        object_overlay(p, p->obj_lo, gb->vram[object_row_addr(p) + 1u]);
+        p->object_count--;
+        p->obj_step = PPU_OBJ_NEXT;
+        return 1u;
+    default: /* the second dot of a 2-dot read */
+        p->obj_step++;
+        return 1u;
+    }
+}
+
+/* One entry leaves the OBJ FIFO with every background pixel, when it holds
+ * one (render_pixel_if_possible, display.c:678-684): bits 1-0 the colour,
+ * bit 2 OBP1, bit 3 behind the background; 0 for none. */
+#define OBJ_PIXEL_OBP1   0x04u
+#define OBJ_PIXEL_BEHIND 0x08u
+
+static uint8_t pop_object_pixel(gb_ppu *p)
+{
+    uint8_t px;
+
+    if (p->obj_fifo_count == 0u)
+        return 0u;
+    px = (uint8_t)(((p->obj_fifo_lo >> 7) & 1u) | ((p->obj_fifo_hi >> 6) & 2u)
+                   | ((p->obj_fifo_pal >> 5) & OBJ_PIXEL_OBP1)
+                   | ((p->obj_fifo_behind >> 4) & OBJ_PIXEL_BEHIND));
+    p->obj_fifo_lo = (uint8_t)(p->obj_fifo_lo << 1);
+    p->obj_fifo_hi = (uint8_t)(p->obj_fifo_hi << 1);
+    p->obj_fifo_pal = (uint8_t)(p->obj_fifo_pal << 1);
+    p->obj_fifo_behind = (uint8_t)(p->obj_fifo_behind << 1);
+    p->obj_fifo_count--;
+    return px;
+}
+
 /* One pixel leaves the BG FIFO, if it holds one (SameBoy
  * render_pixel_if_possible, display.c:653-800). While x_pos is in
  * -16..-9 the pixel is thrown away and x_pos's low bits are compared with
@@ -481,15 +613,14 @@ static unsigned window_check(gb_ppu *p)
  * SCX % 8 of the first tile are dropped; reaching -9 without one starts
  * the count again. Right after a window start, x_pos & 7 = 6 also matches
  * SCX % 8 = 7 (display.c:694, unexplained there). Pixels at x_pos -8..-1
- * are dropped too. A drawn pixel takes BGP and LCDC.0 as they are now:
- * LCDC.0 clear makes it colour 0 on DMG, objects still shown (Pan Docs,
- * "LCDC.0"). */
-static void output_pixel(gb_core_t *gb, uint8_t colour);
+ * are dropped too. An OBJ FIFO entry leaves with every pixel, dropped or
+ * drawn. */
+static void output_pixel(gb_core_t *gb, uint8_t colour, uint8_t obj);
 
 static void pop_pixel(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
-    uint8_t colour;
+    uint8_t colour, obj;
 
     if (p->fifo_count == 0u)
         return;
@@ -503,6 +634,7 @@ static void pop_pixel(gb_core_t *gb)
         p->fifo_hi = (uint8_t)(p->fifo_hi << 1);
         p->fifo_count--;
     }
+    obj = pop_object_pixel(p);
 
     if ((uint8_t)(p->x_pos + 16u) < 8u) {
         if ((p->x_pos & 7u) == (p->scx & 7u)
@@ -520,30 +652,39 @@ static void pop_pixel(gb_core_t *gb)
         return;
     }
 
-    output_pixel(gb, colour);
+    output_pixel(gb, colour, obj);
     p->x_pos++;
 }
 
-/* The pixel at screen x = lcd_x, BG or window colour `colour`, mixed with
- * the objects (stand-in) and written out. */
-static void output_pixel(gb_core_t *gb, uint8_t colour)
+/* The pixel at screen x = lcd_x, BG or window colour `colour` and object
+ * pixel obj (pop_object_pixel), mixed and written out, with LCDC.0,
+ * LCDC.1 and the palettes as they are now (SameBoy
+ * render_pixel_if_possible, display.c:678-790, DMG paths): LCDC.0 clear
+ * makes the background colour 0 on a DMG (Pan Docs, "LCDC.0"); an opaque
+ * object pixel shows with LCDC.1 set unless it is behind a background
+ * colour 1-3 (Pan Docs, "OAM", byte 3). */
+static void output_pixel(gb_core_t *gb, uint8_t colour, uint8_t obj)
 {
     gb_ppu *p = &gb->ppu;
     gb_pixel out;
 
     if (!(p->lcdc & LCDC_BG_ON))
         colour = 0u;
-    out = shade(p->bgp, colour);
-    if ((p->lcdc & LCDC_OBJ_ON) && p->object_count > 0u)
-        out = object_over(gb, p->lcd_x, colour, out);
+    if ((obj & 3u) != 0u && (p->lcdc & LCDC_OBJ_ON)
+        && !(colour != 0u && (obj & OBJ_PIXEL_BEHIND)))
+        out = shade((obj & OBJ_PIXEL_OBP1) ? p->obp1 : p->obp0,
+                    (uint8_t)(obj & 3u));
+    else
+        out = shade(p->bgp, colour);
     if (gb->framebuffer != NULL)
         gb->framebuffer[p->line * GB_SCREEN_WIDTH + p->lcd_x] = out;
     p->lcd_x++;
 }
 
-/* The fetch starts: the FIFO holds 8 junk pixels, the fetcher its first
- * step, x_pos -16 (display.c:1845-1855, 2044). The fetcher stays on the
- * window if WX = 166 put it there as the last line ended. */
+/* The fetch starts: the FIFO holds 8 junk pixels, the OBJ FIFO none, the
+ * fetcher its first step, x_pos -16 (display.c:1845-1855, 2044). The
+ * fetcher stays on the window if WX = 166 put it there as the last line
+ * ended. */
 static void fifo_start(gb_ppu *p)
 {
     p->drawing = 1u;
@@ -554,6 +695,12 @@ static void fifo_start(gb_ppu *p)
     p->fifo_count = 8u;
     p->fetch_step = FETCH_MAP_ADDR;
     p->no_insertion_glitch = 0u;
+    p->obj_fifo_count = 0u;
+    p->obj_fifo_lo = 0u;
+    p->obj_fifo_hi = 0u;
+    p->obj_fifo_pal = 0u;
+    p->obj_fifo_behind = 0u;
+    p->obj_step = PPU_OBJ_NONE;
 }
 
 /* Mode 3 has drawn its 160th pixel (display.c:2044-2087). Columns the
@@ -585,12 +732,14 @@ static void mode3_end(gb_core_t *gb)
     }
 }
 
-/* One dot of mode 3: the window may start, then a pixel leaves, the fetcher
- * steps, and when the 160th pixel has left STAT reads mode 0 at once and
- * the mode 0 condition rises one dot later (display.c:1870-2044,
- * 2088-2108). With the window on, WX matching again the pixel about to
- * leave, as the fetcher is about to read a map entry with a full FIFO,
- * slips a colour 0 pixel in (display.c:1934-1941). */
+/* One dot of mode 3: the window may start, an object may be fetched, then
+ * a pixel leaves, the fetcher steps, and when the 160th pixel has left
+ * STAT reads mode 0 at once and the mode 0 condition rises one dot later
+ * (display.c:1870-2044, 2088-2108). With the window on, WX matching again
+ * the pixel about to leave, as the fetcher is about to read a map entry
+ * with a full FIFO, slips a colour 0 pixel in (display.c:1934-1941). The
+ * window and that pixel are checked as a dot starts, not on the dots an
+ * object fetch takes nor the one after it (display.c:1952). */
 static void mode3_dot(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
@@ -601,12 +750,16 @@ static void mode3_dot(gb_core_t *gb)
         stat_update(gb);
         return;
     }
-    if (window_check(p))
+    if (p->obj_step == PPU_OBJ_NONE) {
+        if (window_check(p))
+            return;
+        if (p->wx_triggered && !p->window_fetching
+            && p->wx == (uint8_t)(p->x_pos + 7u)
+            && p->fetch_step == FETCH_MAP_ADDR && p->fifo_count == 8u)
+            p->insert_pixel = 1u;
+    }
+    if (object_fetch(gb))
         return;
-    if (p->wx_triggered && !p->window_fetching
-        && p->wx == (uint8_t)(p->x_pos + 7u)
-        && p->fetch_step == FETCH_MAP_ADDR && p->fifo_count == 8u)
-        p->insert_pixel = 1u;
     pop_pixel(gb);
     fetcher_step(gb);
     if (p->x_pos == GB_SCREEN_WIDTH)
@@ -632,14 +785,16 @@ static void mode3_dot(gb_core_t *gb)
  * check is pending. SameBoy leaves out the same lines, but can batch a
  * window line with no HBlank interrupt as 300 dots long, leaving the
  * batch whenever a read of STAT, LY or IF syncs its PPU; gb-c simply runs
- * those lines dot by dot. The object fetches (rung 5's
- * next change) and OAM DMA (rung 6) must keep a line they make longer or
- * change out of the batch, as SameBoy's conditions do. */
+ * those lines dot by dot. A line with an object selected is not batched
+ * either: SameBoy batches it only as 300 dots with no HBlank interrupt
+ * possible, under the same syncs (display.c:1495-1505). OAM DMA (rung 6)
+ * must keep a line it changes out of the batch, as SameBoy's conditions
+ * do. */
 #define BATCH_DOTS 167u
 
 static void batch_start(gb_ppu *p)
 {
-    if (p->wx_triggered || p->wy_check_in != 0u
+    if (p->object_count != 0u || p->wx_triggered || p->wy_check_in != 0u
         || (p->wy_triggered
             && ((p->lcdc & LCDC_WIN_ON) || p->wx < 167u)))
         return;
@@ -676,7 +831,7 @@ static void batch_replay(gb_core_t *gb)
 
 /* The batch's last dot: the background of the whole line from the map at
  * (SCX + x, LY + SCY), the pixels the pipeline would have pushed with the
- * registers unchanged, mixed as they leave. */
+ * registers unchanged, mixed as they leave, with no object. */
 static void batch_finish(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
@@ -686,7 +841,7 @@ static void batch_finish(gb_core_t *gb)
 
     p->batched = 0u;
     for (x = 0; x < GB_SCREEN_WIDTH; x++)
-        output_pixel(gb, plane_pixel(gb, map, (p->scx + x) & 0xFFu, y));
+        output_pixel(gb, plane_pixel(gb, map, (p->scx + x) & 0xFFu, y), 0u);
     p->x_pos = GB_SCREEN_WIDTH;
     mode3_end(gb);
 }
@@ -1104,7 +1259,9 @@ uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
  * frames never come further apart than one LCD frame ("Trigger a vblank
  * here so we don't exceed LCDC_PERIOD", memory.c:1519-1524). Either way
  * the window starts over: no WY match, its line counter before line 0, the
- * fetcher on the background (display.c:588, 1666-1667, 1713).
+ * fetcher on the background (display.c:588, 1666-1667, 1713); and the
+ * first line, which scans no OAM, has no object selected (display.c:
+ * 1688-1689).
  * Clearing LCDC.5 while the window is being fetched turns off the one-pixel
  * push for the rest of the line (sm83_cpu.c:241-243), and every LCDC write
  * schedules a WY check (memory.c:1560). */
@@ -1132,6 +1289,7 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
     p->mode = 0u;
     p->ly_cmp = 0u;
     p->ly_cmp_valid = 1u;
+    p->object_count = 0u;
     if (value & LCDC_ON) {
         if (p->clocks_since_vblank > 10u * LINE_DOTS)
             end_frame(gb, 1);
