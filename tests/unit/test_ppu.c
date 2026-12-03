@@ -1573,10 +1573,13 @@ static void test_wy_write_checks_four_dots_later(gbt_ctx *t)
     bench_free(b);
 }
 
-/* WY is also checked as a line starts, against the line the comparator
- * still sees (SameBoy display.c:1760-1761): after turning the LCD on it
- * sees 0 as line 1 starts, so WY = 0 starts the window on line 1, which
- * the check as the OAM scan starts (WY == 1) would not. */
+/* The first line after turning the LCD on has no OAM scan, so no WY
+ * check there; WY = 0 still starts the window on line 1, which the check
+ * as line 1's OAM scan starts (WY == 1) would not. Two checks see it: the
+ * one the LCD-on write schedules (display.c:1534-1559), during line 0,
+ * and the one as line 1 starts, against the line the comparator still
+ * sees, 0 (display.c:1760-1761). The test turns red only with both
+ * removed. */
 static void test_wy_0_after_lcd_on(gbt_ctx *t)
 {
     bench *b = bench_new();
@@ -1656,6 +1659,24 @@ static void test_window_start_scx_7_quirk(gbt_ctx *t)
         gb_ppu_advance(b->gb, 1u);
     gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_ON | WIN_LCDC));
     GBT_CHECK(t, run_mode3(b) == 269u);
+    bench_free(b);
+}
+
+/* gb_reset() without a boot ROM leaves no window fetch behind, as
+ * SameBoy's GB_reset() clears its whole PPU state (gb.c:1716). Not seen
+ * in the picture or the timing (the first pixel thrown away on the next
+ * line drawn clears the flag before the SCX 7 quirk could read it), so
+ * the state is checked. */
+static void test_reset_clears_the_window_fetch(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    window_setup(b, 7u);
+    draw_at(b, WIN_ON | WIN_LCDC, 8u, 98u);
+    GBT_CHECK(t, b->gb->ppu.window_fetching);
+    gb_reset(b->gb);
+    GBT_CHECK(t, !b->gb->ppu.window_fetching);
+    GBT_CHECK(t, b->gb->ppu.window_tile_x == 0u);
     bench_free(b);
 }
 
@@ -1835,6 +1856,7 @@ int main(void)
         {"window start SCX 7 quirk", test_window_start_scx_7_quirk},
         {"batched mode 3", test_batched_mode3},
         {"window lines not batched", test_window_lines_not_batched},
+        {"reset clears the window fetch", test_reset_clears_the_window_fetch},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

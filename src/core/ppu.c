@@ -629,9 +629,10 @@ static void mode3_dot(gb_core_t *gb)
  * A line the window can reach is not batched: the fetcher is on the
  * window already (WX = 166), WY has matched with LCDC.5 set, or with
  * LCDC.5 clear and WX < 167, where the one-pixel push can happen, or a WY
- * check is pending. SameBoy leaves out the same lines, but batches a
- * window line with no HBlank interrupt as 300 dots long, which STAT can
- * see; gb-c runs those dot by dot instead. The object fetches (rung 5's
+ * check is pending. SameBoy leaves out the same lines, but can batch a
+ * window line with no HBlank interrupt as 300 dots long, leaving the
+ * batch whenever a read of STAT, LY or IF syncs its PPU; gb-c simply runs
+ * those lines dot by dot. The object fetches (rung 5's
  * next change) and OAM DMA (rung 6) must keep a line they make longer or
  * change out of the batch, as SameBoy's conditions do. */
 #define BATCH_DOTS 167u
@@ -746,7 +747,13 @@ static void start_frame(gb_ppu *p)
 /* Dot 0 of a line. On lines 144-153 the comparator loses its value at
  * once (display.c:2144-2147, 2214-2219); on a visible line nothing is
  * seen before LY changes, but WY is checked against the line the
- * comparator still sees, the last one (display.c:1760-1761). */
+ * comparator still sees, the last one (display.c:1760-1761). On a DMG
+ * this check is kept for parity with SameBoy and decides nothing found:
+ * the value it sees was checked as the last line's OAM scan started, and
+ * WY, LCDC.5 and the LCD switch change only through writes that schedule
+ * a check of their own within 4 dots, before another write can land. Its
+ * one unit test ("WY 0 after LCD on") turns red only with the LCD-on
+ * check removed too. */
 static void start_line(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
@@ -1028,10 +1035,12 @@ void gb_ppu_reset(gb_core_t *gb, int power_on_state)
 {
     gb_ppu *p = &gb->ppu;
 
-    if (power_on_state) {
-        power_on(p);
+    /* Every internal latch starts clear, as SameBoy's GB_reset() clears
+     * its whole PPU state (gb.c:1716); the boot ROM's exit state is then
+     * written over it. */
+    power_on(p);
+    if (power_on_state)
         return;
-    }
     p->lcdc = 0x91u;
     p->stat = 0x00u;
     p->scy = 0x00u;
