@@ -82,12 +82,12 @@ void gbsc_make_rom(uint8_t *rom, gbsc_rom_kind kind)
     write_global_checksum(rom);
 }
 
-void gbsc_rom_finish(uint8_t *rom, const char *title)
+void gbsc_rom_finish(uint8_t *rom, const char *name)
 {
-    size_t n = strlen(title);
+    size_t n = strlen(name);
 
     memcpy(rom + 0x0104, logo, sizeof logo);
-    memcpy(rom + 0x0134, title, n < 15u ? n : 15u);
+    memcpy(rom + 0x0134, name, n < 15u ? n : 15u);
     rom[0x014D] = header_checksum(rom);
     write_global_checksum(rom);
 }
