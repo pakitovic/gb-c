@@ -681,7 +681,26 @@ local demos compared frame by frame against SameBoy).
    DMG, wilbertpol `timer_if`). Demos against SameBoy frame by frame need a
    framebuffer mode in `sameboy-compare`; recommended as the last task of the
    phase, run only at closing.
-7. **Q7 — Order of the work.** Asked once Q1–Q6 fix the rungs.
+7. **Q7 — Order of the work.** Recommended, one change each, every one
+   removing its tests from `pending.cmake`:
+   1. Lists and bench: every list of D5, D7, D10 registered (gate tests
+      pending, held-out disabled), the shootout source (D5), `gb-romtest`'s
+      last-complete-frame snapshot (D3), the roadmap ladder updated (D7).
+   2. Functional raster with a fixed-length mode 3 (rung 1), and power-on
+      RAM (D6).
+   3. VRAM/OAM access windows (rung 2).
+   4. STAT, `LY`, `LYC`, VBlank, register-write timing and the sub-M-cycle
+      `IF` cases (rung 3, D8).
+   5. LCD off/on (rung 4).
+   6. **Boot ROM on gb-c:** `$FF50`, post-boot PPU dump (D9), `sameboy-compare`
+      from `$0000` and on the whole of `cpu_instrs` (gate criteria 2 and 3).
+      Placed here because it needs only `LY` and VBlank, and the comparison
+      then guards rungs 5–8 at every instruction.
+   7. FIFO: variable-length mode 3 (rung 5, D5).
+   8. OAM DMA (rungs 6 and 7).
+   9. BullyGB (rung 8).
+   10. Framebuffer mode of `sameboy-compare` (D10), dossier review, then
+       the held-out run.
 
 ## Line budget
 
