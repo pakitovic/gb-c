@@ -149,12 +149,12 @@ void gb_reset(gb_core_t *gb)
     gb->cpu.pc = 0x0100u;
     gb->cpu.sp = 0xFFFEu;
     gb->clocks = 0u;
-    gb->frame_clocks = 0u;
     gb->stop_requested = 0u;
     gb->ie = 0u;
     gb->iflag = 0x01u;
     gb_timer_reset(gb);
     gb_serial_reset(gb);
+    gb_ppu_reset(gb);
     memset(gb->vram, 0, sizeof gb->vram);
     power_on_ram(gb);
 }
@@ -192,19 +192,18 @@ uint32_t gb_step(gb_core_t *gb)
     return (uint32_t)(gb->clocks - start);
 }
 
-/* With no PPU the LCD is never on, so a frame is GB_CLOCKS_PER_FRAME clocks
- * of a free-running frame clock; the call ends at the first instruction
- * boundary at or past the frame's end, and the overshoot counts towards
- * the next frame, so frames stay on multiples of a frame. */
+/* Runs to the next frame boundary: the PPU entering VBlank, or, with the
+ * LCD off, a frame's clocks after the last boundary (gb.h; ppu.c). The
+ * call ends at the first instruction boundary at or past it. */
 uint32_t gb_run_frame(gb_core_t *gb)
 {
     uint64_t start = gb->clocks;
 
     gb->stop_requested = 0u;
-    while (gb->frame_clocks < GB_CLOCKS_PER_FRAME && !gb->stop_requested)
+    gb->ppu.frame_ended = 0u;
+    while (!gb->ppu.frame_ended && !gb->stop_requested)
         gb_cpu_run(&gb->cpu);
-    if (gb->frame_clocks >= GB_CLOCKS_PER_FRAME)
-        gb->frame_clocks -= GB_CLOCKS_PER_FRAME;
+    gb->ppu.frame_ended = 0u;
     gb->stop_requested = 0u;
     return (uint32_t)(gb->clocks - start);
 }

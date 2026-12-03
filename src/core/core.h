@@ -93,6 +93,45 @@ void gb_serial_counter_edge(gb_core_t *gb);
 uint8_t gb_serial_read(const gb_core_t *gb, uint8_t reg);
 void gb_serial_write(gb_core_t *gb, uint8_t reg, uint8_t value);
 
+/* --- PPU (ppu.c; phase-4.md, M1-M6, M9, M12, D1) ------------------------ */
+
+typedef struct gb_ppu {
+    /* Registers $FF40-$FF4B but DMA (Pan Docs, "LCD Control", "LCD Status
+     * Registers", "Scrolling", "Palettes"). */
+    uint8_t lcdc;
+    uint8_t stat; /* bits 6-3, the interrupt selects */
+    uint8_t scy, scx;
+    uint8_t ly;   /* what LY reads */
+    uint8_t lyc;
+    uint8_t bgp, obp0, obp1;
+    uint8_t wy, wx;
+
+    uint8_t line;  /* 0-153 */
+    uint16_t dot;  /* 0-456 into the line */
+    uint8_t mode;  /* what STAT bits 1-0 read */
+    uint8_t stat_line; /* level of the STAT interrupt line (M2) */
+
+    /* Mode 2 (M4): the OAM entry read next, 0-40 (its OAM row, the
+     * entry / 2, is phase 4b's), and the objects selected, in OAM order. */
+    uint8_t scan_index;
+    uint8_t object_count;
+    uint8_t objects[10];
+
+    uint8_t wy_triggered; /* WY matched LY in this frame */
+    uint8_t window_line;  /* the window's internal line counter */
+
+    /* Frame boundaries for gb_run_frame(): set at VBlank, or with the LCD
+     * off once a frame's clocks have passed since the last one. */
+    uint8_t frame_ended;
+    uint32_t clocks_since_vblank;
+} gb_ppu;
+
+void gb_ppu_reset(gb_core_t *gb);
+void gb_ppu_advance(gb_core_t *gb, unsigned clocks);
+/* $FF40-$FF4B, reg = $40-$4B. */
+uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg);
+void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value);
+
 /* --- The machine --------------------------------------------------------- */
 
 struct gb_core {
@@ -103,8 +142,7 @@ struct gb_core {
     gb_callbacks callbacks;
     gb_pixel *framebuffer;
 
-    uint64_t clocks;       /* since gb_reset() */
-    uint32_t frame_clocks; /* into the current frame of the LCD-off clock */
+    uint64_t clocks; /* since gb_reset() */
     uint8_t stop_requested;
 
     /* Seed of the power-on RAM, set by gb_init() (power_on.h; phase-4.md,
@@ -117,6 +155,7 @@ struct gb_core {
     gb_cart cart;
     gb_timer timer;
     gb_serial serial;
+    gb_ppu ppu;
 
     uint8_t vram[0x2000];
     uint8_t wram[0x2000];

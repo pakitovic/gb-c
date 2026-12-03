@@ -183,20 +183,24 @@ static void test_instruction_callback(gbt_ctx *t)
     bench_free(b);
 }
 
-/* With no PPU the LCD never turns on, so a frame is GB_CLOCKS_PER_FRAME
- * clocks (gb.h). A call stops at the first instruction boundary at or past
- * the frame's end, and frames stay on multiples of a frame. */
+/* The boot ROM leaves the LCD on, so a call runs to the next VBlank
+ * (gb.h; docs/research/phase-4.md, M3): the frames it returns are one
+ * frame apart, give or take the instruction a call ends on. */
 static void test_run_frame_runs_a_frame(gbt_ctx *t)
 {
     static const uint8_t loop[] = {0x18, 0xFE}; /* JR -2, 3 M-cycles */
     bench *b = bench_new(loop, sizeof loop);
     uint32_t first = gb_run_frame(b->gb);
     uint32_t second = gb_run_frame(b->gb);
+    uint32_t third = gb_run_frame(b->gb);
 
-    GBT_CHECK(t, first >= GB_CLOCKS_PER_FRAME && first < GB_CLOCKS_PER_FRAME + 12u);
-    GBT_CHECK(t, gb_clock_count(b->gb) == (uint64_t)first + second);
-    GBT_CHECK(t, gb_clock_count(b->gb) >= 2u * GB_CLOCKS_PER_FRAME);
-    GBT_CHECK(t, gb_clock_count(b->gb) < 2u * GB_CLOCKS_PER_FRAME + 12u);
+    GBT_CHECK(t, first > 0u && first < GB_CLOCKS_PER_FRAME + 12u);
+    GBT_CHECK(t, gb_clock_count(b->gb) == (uint64_t)first + second + third);
+    GBT_CHECK(t, second > GB_CLOCKS_PER_FRAME - 12u
+                     && second < GB_CLOCKS_PER_FRAME + 12u);
+    GBT_CHECK(t, (uint64_t)second + third > 2u * GB_CLOCKS_PER_FRAME - 12u
+                     && (uint64_t)second + third
+                            < 2u * GB_CLOCKS_PER_FRAME + 12u);
     bench_free(b);
 }
 
@@ -211,7 +215,7 @@ static void test_request_stop_ends_the_frame(gbt_ctx *t)
     GBT_CHECK(t, gb_run_frame(b->gb) == 12u);
     GBT_CHECK(t, b->instructions == 3u);
     b->stop_after = 0u;
-    GBT_CHECK(t, gb_run_frame(b->gb) >= GB_CLOCKS_PER_FRAME - 12u);
+    GBT_CHECK(t, gb_run_frame(b->gb) > 12u);
     bench_free(b);
 }
 
@@ -270,18 +274,18 @@ static void test_rom_is_read_only_and_absent_ram_reads_ff(gbt_ctx *t)
     bench_free(b);
 }
 
-/* Registers of subsystems phase 3 does not build read $FF and ignore
- * writes (phase-3.md, D5): joypad, PPU, APU and wave RAM; so do unused
- * I/O addresses and $FEA0-$FEFF until the PPU decides it (phase 4). */
+/* Registers of subsystems not built yet read $FF and ignore writes
+ * (phase-3.md, D5): joypad, OAM DMA, APU and wave RAM; so do unused I/O
+ * addresses and $FEA0-$FEFF until the PPU decides it (phase 4, rung 2). */
 static void test_absent_registers_read_ff(gbt_ctx *t)
 {
     static const uint16_t absent[] = {
-        0xFF00u, 0xFF10u, 0xFF26u, 0xFF30u, 0xFF3Fu, 0xFF40u, 0xFF41u,
-        0xFF44u, 0xFF47u, 0xFF4Cu, 0xFF50u, 0xFF7Fu, 0xFEA0u, 0xFEFFu,
+        0xFF00u, 0xFF10u, 0xFF26u, 0xFF30u, 0xFF3Fu, 0xFF46u, 0xFF4Cu,
+        0xFF50u, 0xFF7Fu, 0xFEA0u, 0xFEFFu,
     };
     static const uint8_t code[] = {
         0xAF,             /* XOR A */
-        0xE0, 0x40,       /* LDH ($FF40),A: LCDC */
+        0xE0, 0x46,       /* LDH ($FF46),A: DMA */
         0xE0, 0x00,       /* LDH ($FF00),A: P1 */
         0xEA, 0xA0, 0xFE, /* LD ($FEA0),A */
     };
