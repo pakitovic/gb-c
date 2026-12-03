@@ -29,6 +29,8 @@
  */
 #include "core.h"
 
+#include <string.h>
+
 #define LINE_DOTS    456u /* GB_CLOCKS_PER_LINE */
 #define VISIBLE_LINES 144u
 #define FRAME_LINES  154u /* GB_LINES_PER_FRAME */
@@ -292,6 +294,24 @@ static void draw_line(gb_core_t *gb)
     }
 }
 
+/* A frame boundary for the frontend (gb.h): the vblank callback, and
+ * gb_run_frame() returns. A frame the panel does not show is handed over
+ * blank, shade 0, as SameBoy fills its screen with white when the LCD is
+ * off or was just turned on (GB_display_vblank, display.c:221-247). */
+static void end_frame(gb_core_t *gb, int blank)
+{
+    gb_ppu *p = &gb->ppu;
+
+    if (blank && gb->framebuffer != NULL)
+        memset(gb->framebuffer, 0,
+               (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT
+                   * sizeof gb->framebuffer[0]);
+    p->frame_ended = 1u;
+    p->clocks_since_vblank = 0u;
+    if (gb->callbacks.vblank != NULL)
+        gb->callbacks.vblank(gb->callbacks.user);
+}
+
 /* --- Line and frame timing (M1, M3) --------------------------------------- */
 
 /* The dots at which something happens on each kind of line, in order; the
@@ -459,10 +479,8 @@ static void vblank_event(gb_core_t *gb)
             gb->iflag = (uint8_t)(gb->iflag | IF_STAT);
         p->irq_mode = PPU_IRQ_MODE1;
         stat_update(gb);
-        p->frame_ended = 1u;
-        p->clocks_since_vblank = 0u;
-        if (gb->callbacks.vblank != NULL)
-            gb->callbacks.vblank(gb->callbacks.user);
+        end_frame(gb, p->frame_hidden);
+        p->frame_hidden = 0u;
         break;
     case DOT_153_LY_0:
         /* Line 153: LY reads 0 while the comparator sees 153 for two
@@ -489,12 +507,15 @@ void gb_ppu_advance(gb_core_t *gb, unsigned clocks)
 
     p->clocks_since_vblank += clocks;
     if (!(p->lcdc & LCDC_ON)) {
-        /* No VBlank with the LCD off: a frame ends when one frame's
+        /* No VBlank with the LCD off: a blank frame ends when one frame's
          * clocks have passed since the last one, as SameBoy's artificial
-         * VBlank does (cycles_since_vblank_callback, display.c:1595). */
+         * VBlank does (cycles_since_vblank_callback, display.c:1595,
+         * 1648-1655). */
         if (p->clocks_since_vblank >= GB_CLOCKS_PER_FRAME) {
-            p->clocks_since_vblank -= GB_CLOCKS_PER_FRAME;
-            p->frame_ended = 1u;
+            uint32_t late = p->clocks_since_vblank - GB_CLOCKS_PER_FRAME;
+
+            end_frame(gb, 1);
+            p->clocks_since_vblank = late;
         }
         return;
     }
@@ -592,6 +613,7 @@ void gb_ppu_reset(gb_core_t *gb)
     p->frame_ended = 0u;
     p->clocks_since_vblank = 0u;
     p->first_line = 0u;
+    p->frame_hidden = 0u;
     p->line = POST_BOOT_LINE;
     p->dot = POST_BOOT_DOT;
     p->ly = 0u;
@@ -631,7 +653,11 @@ uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
  * but not evaluated, so STAT bit 2 keeps its value until the LCD is on
  * again (Mooneye stat_lyc_onoff). On, the PPU restarts on line 0, on its
  * special first line (DOT_LCD_ON), and the comparator is evaluated at
- * once (display.c:1663-1680). The hidden first frame is rung 4's. */
+ * once (display.c:1663-1680). The frame it starts is not shown (M9;
+ * frame_skip_state, memory.c:1530-1535), and if more than 10 lines' clocks
+ * have passed since the last frame boundary, one ends here first, so
+ * frames never come further apart than one LCD frame ("Trigger a vblank
+ * here so we don't exceed LCDC_PERIOD", memory.c:1519-1524). */
 static void write_lcdc(gb_core_t *gb, uint8_t value)
 {
     gb_ppu *p = &gb->ppu;
@@ -647,6 +673,9 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
     p->ly_cmp = 0u;
     p->ly_cmp_valid = 1u;
     if (value & LCDC_ON) {
+        if (p->clocks_since_vblank > 10u * LINE_DOTS)
+            end_frame(gb, 1);
+        p->frame_hidden = 1u;
         p->dot = DOT_LCD_ON;
         p->first_line = 1u;
         p->irq_mode = PPU_IRQ_NONE;

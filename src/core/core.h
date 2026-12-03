@@ -139,6 +139,9 @@ typedef struct gb_ppu {
      * off once a frame's clocks have passed since the last one. */
     uint8_t frame_ended;
     uint32_t clocks_since_vblank;
+    /* The frame after the LCD is turned on, which the panel does not show
+     * (M9). */
+    uint8_t frame_hidden;
 } gb_ppu;
 
 void gb_ppu_reset(gb_core_t *gb);

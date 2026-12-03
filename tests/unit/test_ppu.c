@@ -292,7 +292,7 @@ static void test_vblank(gbt_ctx *t)
  * requested (Pan Docs, "LCDC.7"; SameBoy GB_lcd_off), and gb_run_frame()
  * ends a frame's clocks after the last VBlank, as SameBoy's artificial
  * VBlank does (cycles_since_vblank_callback, display.c:1595; gb.h). What
- * the frontend sees at that point is the LCD off/on rung's (M12, rung 4). */
+ * the frontend sees there is test_lcd_off_frame_is_blank's. */
 static void test_lcd_off(gbt_ctx *t)
 {
     bench *b = bench_new();
@@ -1132,6 +1132,67 @@ static void test_lcdc_off_lands_before_its_m_cycle(gbt_ctx *t)
     bench_free(b);
 }
 
+/* With the LCD off the panel shows nothing: at each frame boundary, a
+ * frame's clocks after the last one, the frontend gets a blank frame (shade
+ * 0) and the vblank callback, as SameBoy's artificial VBlank fills the
+ * screen with white and calls its vblank callback (GB_display_vblank,
+ * display.c:173-311, GB_VBLANK_TYPE_LCD_OFF). */
+static void test_lcd_off_frame_is_blank(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned vblanks;
+
+    gb_run_frame(b->gb);
+    wr(b, LCDC, 0x00u);
+    memset(b->screen, 3, sizeof b->screen);
+    vblanks = b->vblanks;
+    gb_run_frame(b->gb);
+    GBT_CHECK(t, b->vblanks == vblanks + 1u);
+    GBT_CHECK(t, pixel(b, 0, 0) == 0u && pixel(b, 159, 143) == 0u);
+    bench_free(b);
+}
+
+/* The first frame after the LCD is turned on is not shown: SameBoy fills
+ * it with white at its VBlank on a DMG (frame_skip_state
+ * GB_FRAMESKIP_LCD_TURNED_ON, display.c:223 and 2183-2195; phase-4.md,
+ * M9), and the next frame is drawn. */
+static void test_first_frame_after_lcd_on_is_blank(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    lcd_off_and_clear(b);
+    tile_solid(b, 0x8000u, 3u); /* every map entry is tile 0 */
+    wr(b, LCDC, (uint8_t)(LCD_ON | TILES_8000 | BG_ON));
+    gb_run_frame(b->gb);
+    GBT_CHECK(t, pixel(b, 0, 0) == 0u && pixel(b, 159, 143) == 0u);
+    gb_run_frame(b->gb);
+    GBT_CHECK(t, pixel(b, 0, 0) == 3u && pixel(b, 159, 143) == 3u);
+    bench_free(b);
+}
+
+/* Turning the LCD on more than 10 lines' clocks after the last frame
+ * boundary ends a frame there and then, so frames never come further
+ * apart than one LCD frame (SameBoy's LCDC write, memory.c:1514-1524:
+ * "Trigger a vblank here so we don't exceed LCDC_PERIOD"); sooner than
+ * that, nothing happens. */
+static void test_lcd_on_ends_a_long_frame(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned vblanks;
+
+    gb_run_frame(b->gb);
+    wr(b, LCDC, 0x00u);
+    vblanks = b->vblanks;
+    idle(b, 5u * 114u);  /* 5 lines since the VBlank */
+    wr(b, LCDC, LCD_ON);
+    GBT_CHECK(t, b->vblanks == vblanks);
+    wr(b, LCDC, 0x00u);
+    idle(b, 6u * 114u);  /* 11 lines */
+    wr(b, LCDC, LCD_ON);
+    GBT_CHECK(t, b->vblanks == vblanks + 1u);
+    bench_free(b);
+}
+
 
 int main(void)
 {
@@ -1169,6 +1230,10 @@ int main(void)
          test_lcdc_on_lands_before_its_m_cycle},
         {"LCDC off lands before its M-cycle",
          test_lcdc_off_lands_before_its_m_cycle},
+        {"LCD off frame is blank", test_lcd_off_frame_is_blank},
+        {"first frame after LCD on is blank",
+         test_first_frame_after_lcd_on_is_blank},
+        {"LCD on ends a long frame", test_lcd_on_ends_a_long_frame},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
