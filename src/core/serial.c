@@ -22,6 +22,10 @@
 #define SC_INTERNAL 0x01u
 #define IF_SERIAL   0x08u
 
+/* The boot ROM writes neither SB nor SC (Pan Docs, "Power Up Sequence":
+ * SB = $00, SC = $7E on DMG). The divide-by-two stage is left low: its
+ * post-boot value cannot be observed, because a transfer only starts with
+ * an SC write, and that write drives the stage low first (below). */
 void gb_serial_reset(gb_core_t *gb)
 {
     gb->serial.sb = 0u;
