@@ -33,6 +33,10 @@
  */
 #include "core.h"
 
+
+
+
+
 #include <string.h>
 
 #define LINE_DOTS    456u /* GB_CLOCKS_PER_LINE */
@@ -168,6 +172,26 @@ static uint8_t object_height(const gb_ppu *p)
     return (p->lcdc & LCDC_OBJ_TALL) ? 16u : 8u;
 }
 
+/* The PPU's OAM read (SameBoy oam_read, display.c:595-609): while the DMA
+ * copies a byte (dest 1-$9F), the PPU reads the word the DMA is writing,
+ * (dest & ~1) | (addr & 1), not its own (Pan Docs, "OAM DMA Transfer";
+ * docboy's oam.write_request, citing Ashiepaws strikethrough). SameBoy
+ * leaves the transfer's first and last M-cycles reading OAM ("TODO: what
+ * happens in the last and first M cycles?"). */
+static uint8_t oam_read(const gb_core_t *gb, unsigned addr)
+{
+    uint8_t dest = gb->dma.dest;
+
+    if (dest > 0u && dest < 0xA0u)
+        return gb->oam[(dest & 0xFEu) | (addr & 1u)];
+    return gb->oam[addr];
+}
+
+static int cpu_halted(const gb_core_t *gb)
+{
+    return gb->cpu.halted || gb->cpu.stopped;
+}
+
 /* Scans the OAM entries the PPU has read by dot: one entry every 2 dots,
  * selected when LY + 16 falls in [Y, Y + height), at most 10, in OAM
  * order, X not considered (Pan Docs, "OAM", "Selection priority").
@@ -177,18 +201,35 @@ static uint8_t object_height(const gb_ppu *p)
  * add_object_from_index, display.c:611-651). scan_index is the entry
  * read next, so the 8-byte OAM row the scan is reading is scan_index / 2:
  * the OAM corruption bug needs it (phase 5,
- * docs/research/phase-5-notes.md). */
+ * docs/research/phase-5-notes.md).
+ * With an OAM DMA active (M10), as SameBoy does (display.c:613-628):
+ *   - with the CPU running, the scan does not read OAM: its Y and X
+ *     buses keep what they last read, and every entry is compared with
+ *     those, so one object can be selected over and over. Pan Docs ("OAM
+ *     DMA Transfer") says no object is selected; the dossier records the
+ *     disagreement;
+ *   - with the CPU halted, the transfer frozen, the scan reads OAM
+ *     through oam_read() but selects nothing. SameBoy calls this unit
+ *     specific on DMG (some read $FF, some corrupt) and selects nothing
+ *     (maintainer's decision, 2026-12-04). */
 static void scan_oam(gb_core_t *gb, unsigned dot)
 {
     gb_ppu *p = &gb->ppu;
     unsigned top = p->ly + 16u;
+    int dma = gb_dma_active(gb);
+    int halted = cpu_halted(gb);
 
     while (p->scan_index < 40u
            && DOT_MODE2 + 2u * p->scan_index + 2u <= dot) {
-        uint8_t y = gb->oam[4u * p->scan_index];
-        uint8_t x = gb->oam[4u * p->scan_index + 1u];
+        uint8_t y, x;
 
-        if (p->object_count < 10u && top >= y
+        if (!dma || halted) {
+            p->oam_even = oam_read(gb, 4u * p->scan_index);
+            p->oam_odd = oam_read(gb, 4u * p->scan_index + 1u);
+        }
+        y = p->oam_even;
+        x = p->oam_odd;
+        if (p->object_count < 10u && !(dma && halted) && top >= y
             && top < (unsigned)y + object_height(p)) {
             unsigned j = 0u, k;
 
@@ -206,6 +247,45 @@ static void scan_oam(gb_core_t *gb, unsigned dot)
         }
         p->scan_index++;
     }
+}
+
+/* SameBoy's dma_sync (display.c:802-818): before each VRAM or OAM read in
+ * mode 3, the DMA runs over the clocks of the bus's stretch (bus.c) that
+ * the PPU has run so far, so the read sees it as it is on this dot; the
+ * DMA's 2-clock phase decides whether a step is before or after it. */
+static void dma_sync(gb_core_t *gb)
+{
+    uint32_t now = gb->stretch_clock;
+    uint32_t to = now < gb->dma_due ? now : gb->dma_due;
+
+    if (to > gb->dma_paid) {
+        gb_dma_advance(gb, to - gb->dma_paid);
+        gb->dma_paid = to;
+    }
+}
+
+/* The PPU's VRAM read in mode 3, offset off into VRAM. On DMG, while the
+ * DMA copies from VRAM, the two reads share the VRAM bus: the PPU's
+ * address is ORed with the address the DMA has just read, src - 1 (src
+ * itself with the CPU halted, the transfer frozen), and the byte read
+ * there is the one the DMA writes to OAM (SameBoy vram_read, display.c:
+ * 819-860, DMG branch; "TODO: what happens in the last and first M
+ * cycles?"). SameBoy writes oam[$A0] past its OAM on the last step with
+ * the CPU halted; gb-c writes nothing there. */
+static uint8_t vram_read(gb_core_t *gb, unsigned off)
+{
+    const gb_dma *d = &gb->dma;
+
+    dma_sync(gb);
+    if (d->dest > 0u && d->dest <= 0xA0u && (d->src & 0xE000u) == 0x8000u) {
+        unsigned back = cpu_halted(gb) ? 0u : 1u;
+        unsigned dest = d->dest - back;
+
+        off |= (unsigned)(d->src - back) & 0x1FFFu;
+        if (dest < 0xA0u)
+            gb->oam[dest] = gb->vram[off];
+    }
+    return gb->vram[off];
 }
 
 /* --- Pixels (M5, M12) ------------------------------------------------------ */
@@ -380,7 +460,7 @@ static void fetcher_step(gb_core_t *gb)
         break;
     }
     case FETCH_MAP_READ:
-        p->fetch_tile = gb->vram[p->fetch_addr];
+        p->fetch_tile = vram_read(gb, p->fetch_addr);
         p->fetch_step++;
         break;
     case FETCH_LOW_ADDR:
@@ -388,7 +468,7 @@ static void fetcher_step(gb_core_t *gb)
         p->fetch_step++;
         break;
     case FETCH_LOW_READ:
-        p->fetch_lo = gb->vram[p->fetch_addr];
+        p->fetch_lo = vram_read(gb, p->fetch_addr);
         p->fetch_step++;
         break;
     case FETCH_HIGH_ADDR:
@@ -396,7 +476,7 @@ static void fetcher_step(gb_core_t *gb)
         p->fetch_step++;
         break;
     case FETCH_HIGH_READ: /* the push is tried on the same dot */
-        p->fetch_hi = gb->vram[p->fetch_addr];
+        p->fetch_hi = vram_read(gb, p->fetch_addr);
         if (p->wx_triggered)
             p->window_tile_x = (uint8_t)((p->window_tile_x + 1u) & 0x1Fu);
         p->fetch_step = FETCH_PUSH;
@@ -484,9 +564,11 @@ static unsigned object_row_addr(const gb_ppu *p)
     unsigned last = p->object_count - 1u;
     unsigned mask = object_height(p) - 1u;
     unsigned row = (p->line - p->object_y[last]) & mask;
-    unsigned tile = mask == 15u ? (p->obj_tile & 0xFEu) : p->obj_tile;
+    unsigned tile = p->oam_even; /* the latches hold tile and attributes */
 
-    if (p->obj_attr & OBJ_Y_FLIP)
+    if (mask == 15u)
+        tile &= 0xFEu;
+    if (p->oam_odd & OBJ_Y_FLIP)
         row ^= mask;
     return tile * 16u + 2u * row;
 }
@@ -507,7 +589,7 @@ static void object_overlay(gb_ppu *p, uint8_t lo, uint8_t hi)
 {
     uint8_t free_entries, put;
 
-    if (p->obj_attr & OBJ_X_FLIP) {
+    if (p->oam_odd & OBJ_X_FLIP) {
         lo = reverse_bits(lo);
         hi = reverse_bits(hi);
     }
@@ -517,9 +599,9 @@ static void object_overlay(gb_ppu *p, uint8_t lo, uint8_t hi)
     p->obj_fifo_lo = (uint8_t)(p->obj_fifo_lo | (lo & put));
     p->obj_fifo_hi = (uint8_t)(p->obj_fifo_hi | (hi & put));
     p->obj_fifo_pal = (uint8_t)((p->obj_fifo_pal & ~put)
-                                | ((p->obj_attr & OBJ_OBP1) ? put : 0u));
+                                | ((p->oam_odd & OBJ_OBP1) ? put : 0u));
     p->obj_fifo_behind = (uint8_t)((p->obj_fifo_behind & ~put)
-                                   | ((p->obj_attr & OBJ_BEHIND_BG) ? put
+                                   | ((p->oam_odd & OBJ_BEHIND_BG) ? put
                                                                     : 0u));
 }
 
@@ -568,17 +650,19 @@ static unsigned object_fetch(gb_core_t *gb)
         unsigned entry = 4u * p->object_index[p->object_count - 1u];
 
         fetcher_step(gb);
-        p->obj_tile = gb->oam[entry + 2u];
-        p->obj_attr = gb->oam[entry + 3u];
+        dma_sync(gb);
+        p->oam_even = oam_read(gb, entry + 2u);
+        p->oam_odd = oam_read(gb, entry + 3u);
         p->obj_step++;
         return 1u;
     }
     case PPU_OBJ_LOW:
-        p->obj_lo = gb->vram[object_row_addr(p)];
+        p->obj_lo = vram_read(gb, object_row_addr(p));
         p->obj_step++;
         return 1u;
     case PPU_OBJ_HIGH:
-        object_overlay(p, p->obj_lo, gb->vram[object_row_addr(p) + 1u]);
+        object_overlay(p, p->obj_lo,
+                       vram_read(gb, object_row_addr(p) + 1u));
         p->object_count--;
         p->obj_step = PPU_OBJ_NEXT;
         return 1u;
@@ -792,14 +876,17 @@ static void mode3_dot(gb_core_t *gb)
  * batch whenever a read of STAT, LY or IF syncs its PPU; gb-c simply runs
  * those lines dot by dot. A line with an object selected is not batched
  * either: SameBoy batches it only as 300 dots with no HBlank interrupt
- * possible, under the same syncs (display.c:1495-1505). OAM DMA (rung 6)
- * must keep a line it changes out of the batch, as SameBoy's conditions
- * do. */
+ * possible, under the same syncs (display.c:1495-1505). Nor is a line
+ * whose mode 3 starts during an OAM DMA, which the PPU's reads meet
+ * (display.c:1477; M10). A transfer started after the fetch does not
+ * break the batch, in SameBoy either. */
 #define BATCH_DOTS 167u
 
-static void batch_start(gb_ppu *p)
+static void batch_start(gb_core_t *gb)
 {
-    if (p->object_count != 0u || p->wx_triggered || p->wy_check_in != 0u
+    gb_ppu *p = &gb->ppu;
+
+    if (gb_dma_active(gb) || p->object_count != 0u || p->wx_triggered || p->wy_check_in != 0u
         || (p->wy_triggered
             && ((p->lcdc & LCDC_WIN_ON) || p->wx < 167u)))
         return;
@@ -814,7 +901,7 @@ static void batch_start(gb_ppu *p)
 static void mode3_start(gb_core_t *gb)
 {
     fifo_start(&gb->ppu);
-    batch_start(&gb->ppu);
+    batch_start(gb);
     if (!gb->ppu.batched)
         mode3_dot(gb);
 }
@@ -1058,6 +1145,7 @@ static void vblank_event(gb_core_t *gb)
 void gb_ppu_advance(gb_core_t *gb, unsigned clocks)
 {
     gb_ppu *p = &gb->ppu;
+    unsigned total = clocks;
 
     p->clocks_since_vblank += clocks;
     if (!(p->lcdc & LCDC_ON)) {
@@ -1089,6 +1177,7 @@ void gb_ppu_advance(gb_core_t *gb, unsigned clocks)
         }
         if (p->drawing) { /* every dot is an event */
             p->dot++;
+            gb->stretch_clock = total - clocks;
             clocks--;
             mode3_dot(gb);
             run_wy_check(p, 1u);
@@ -1103,6 +1192,7 @@ void gb_ppu_advance(gb_core_t *gb, unsigned clocks)
             step = p->wy_check_in;
         p->dot = (uint16_t)(p->dot + step);
         clocks -= step;
+        gb->stretch_clock = total - clocks - 1u;
         if (p->mode == 2u)
             scan_oam(gb, p->dot);
         if (p->dot == target) {
@@ -1232,6 +1322,19 @@ void gb_ppu_reset(gb_core_t *gb, int power_on_state)
     stat_update(gb);
 }
 
+/* STAT's mode bits. During the OAM scan with an OAM DMA active they read
+ * 0, not 2 (SameBoy GB_STAT_update, display.c:526-528, which clears them
+ * whenever it runs then, and GB_dma_run, memory.c:1889-1892, which sets
+ * them back as the transfer ends during the scan; M10). SameBoy's update
+ * runs as the scan starts and as DMA is written, so its STAT reads 0 for
+ * the whole overlap, as here. */
+static uint8_t stat_mode(const gb_core_t *gb)
+{
+    if (gb->ppu.mode == 2u && gb_dma_active(gb))
+        return 0u;
+    return gb->ppu.mode;
+}
+
 uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
 {
     const gb_ppu *p = &gb->ppu;
@@ -1239,7 +1342,7 @@ uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
     switch (reg) {
     case 0x40: return p->lcdc;
     case 0x41: /* bit 7 reads 1 */
-        return (uint8_t)(0x80u | p->stat | (p->lyc_flag << 2) | p->mode);
+        return (uint8_t)(0x80u | p->stat | (p->lyc_flag << 2) | stat_mode(gb));
     case 0x42: return p->scy;
     case 0x43: return p->scx;
     case 0x44: return p->ly;

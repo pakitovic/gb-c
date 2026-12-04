@@ -139,15 +139,20 @@ typedef struct gb_ppu {
     uint8_t object_index[10];
     uint8_t object_y[10];
     uint8_t object_x[10];
+    /* The PPU's two OAM data latches, the even and the odd byte of the
+     * last word it read: the scan's Y and X, then the tile and attributes
+     * of the object fetched in mode 3 (SameBoy mode2_y_bus, and
+     * mode2_x_bus in a union with object_flags, "They're the same bus",
+     * gb.h:606-611). An OAM DMA keeps the scan from reloading them (M10). */
+    uint8_t oam_even, oam_odd;
 
     /* Mode 3's object fetch (M5; SameBoy display.c:1942-2030): obj_step,
-     * where it is (PPU_OBJ_* in ppu.c); obj_tile and obj_attr, OAM bytes
-     * 2 and 3 of the object fetched; obj_lo, its low tile byte. The OBJ
+     * where it is (PPU_OBJ_* in ppu.c); obj_lo, its low tile byte. The OBJ
      * FIFO is four 8-bit shift registers, leftmost pixel in bit 7: the
      * colour's low and high bits, OBP1 selected, behind the background;
      * obj_fifo_count entries left, transparent past the last pixel. */
     uint8_t obj_step;
-    uint8_t obj_tile, obj_attr, obj_lo;
+    uint8_t obj_lo;
     uint8_t obj_fifo_lo, obj_fifo_hi, obj_fifo_pal, obj_fifo_behind;
     uint8_t obj_fifo_count;
 
@@ -266,6 +271,13 @@ struct gb_core {
     /* The same for the OAM DMA, counting only M-cycles in which the CPU
      * was neither halted, stopped nor locked (bus.c). */
     uint32_t dma_owed;
+    /* While the bus runs a stretch of owed time (bus.c, run_stretch): the
+     * DMA clocks in it, those the PPU has caught the DMA up by in mode 3,
+     * and the clocks of it the PPU has run (ppu.c, dma_sync). 0 between
+     * stretches. */
+    uint32_t dma_due;
+    uint32_t dma_paid;
+    uint32_t stretch_clock;
     uint8_t stop_requested;
 
     /* Seed of the power-on RAM, set by gb_init() (power_on.h; phase-4.md,

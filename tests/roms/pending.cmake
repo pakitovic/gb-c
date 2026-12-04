@@ -60,7 +60,9 @@
 # BullyGB (rung 8), whose DMA bus conflict checks were the last it
 # failed: the boot ROM on gb-c (sixth change) and the power-on RAM
 # (second change) had already given it the rest.
+#
+# OAM DMA against the PPU (D11's eighth change, second part) let Ashiepaws
+# strikethrough pass, the last of rung 7, which leaves the list. Every
+# phase 4 gate test now passes: the list is empty.
 
-set(GB_ROM_PENDING
-  # Rung 7: OAM DMA conflict during mode 3.
-  ashiepaws-strikethrough)
+set(GB_ROM_PENDING)

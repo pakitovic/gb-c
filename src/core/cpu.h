@@ -165,8 +165,10 @@ uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
  * dispatch (halted or not), before the dispatch's first M-cycle. SameBoy
  * runs one M-cycle of OAM DMA there, which a halted CPU had frozen
  * (GB_cpu_run, sm83_cpu.c:1640-1661, "TODO: verify the timing!";
- * docs/research/phase-4.md, M10). It costs no M-cycle. Owners with no DMA
- * implement it empty. */
+ * docs/research/phase-4.md, M10). It costs no M-cycle. A halted CPU is
+ * still halted during the call: SameBoy's PPU runs the halted M-cycle to
+ * its end with the CPU halted (:1625-1634). Owners with no DMA implement
+ * it empty. */
 void gb_cpu_woken(gb_cpu *cpu);
 
 /*

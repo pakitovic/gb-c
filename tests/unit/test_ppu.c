@@ -2214,6 +2214,7 @@ static void test_object_reads_the_dma_word(gbt_ctx *t)
     dma_freeze(b, 0x11u, 0xC011u);
     run_mode3(b);
     GBT_CHECK(t, pixel(b, 32u, 8u) == 2u && pixel(b, 39u, 8u) == 2u);
+    dma_idle(b);
     while (b->gb->ppu.line != 9u || b->gb->ppu.dot != 88u)
         gb_ppu_advance(b->gb, 1u);
     dma_freeze(b, 0xA0u, 0xC0A0u);
@@ -2325,6 +2326,8 @@ static void test_vram_reads_cross_a_dma_from_vram(gbt_ctx *t)
     draw_at(b, TILES_8000 | BG_ON, 8u, 40u);
     dma_freeze(b, 0x10u, 0x8401u);
     b->gb->oam[0x0F] = 0x5Au;
+    while (mode(b) != 3u)
+        gb_ppu_advance(b->gb, 1u);
     run_mode3(b);
     for (x = 0; x < GB_SCREEN_WIDTH; x++)
         ok &= pixel(b, x, 8u) == 2u;
