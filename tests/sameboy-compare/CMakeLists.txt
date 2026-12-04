@@ -106,6 +106,22 @@ foreach(rom IN LISTS gb_sc_dispatch_roms)
 endforeach()
 list(APPEND gb_sc_tests ${gb_sc_dispatch_tests})
 
+# Rung 6 (docs/research/phase-4.md, M10): OAM DMA against the CPU's reads,
+# writes, a restart and HALT, swept one M-cycle at a time across the
+# transfer and compared with SameBoy instruction by instruction from the
+# $0100 handoff (tools/sameboy-compare/dma_rom.h). Each budget covers the
+# ROM's whole sweep, every delay of every source, with some margin.
+set(gb_sc_dma_roms
+  dma-read:200000 dma-write:3300000 dma-restart:1300000 dma-halt:150000
+  dma-halt-ime:60000)
+set(gb_sc_dma_tests "")
+foreach(entry IN LISTS gb_sc_dma_roms)
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(APPEND gb_sc_dma_tests sameboy_compare_${rom})
+endforeach()
+list(APPEND gb_sc_tests ${gb_sc_dma_tests})
+
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
   # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds): not even
   # listed. Enabled but not downloaded: listed and skipped.
@@ -197,6 +213,18 @@ set_tests_properties(${gb_sc_dispatch_tests} PROPERTIES
   PASS_REGULAR_EXPRESSION "^no divergence in 100000 instructions"
   SKIP_RETURN_CODE 77)
 
+foreach(entry IN LISTS gb_sc_dma_roms)
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 budget)
+  add_test(NAME sameboy_compare_${rom}
+    COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+            --synthetic ${rom} --max-instructions ${budget})
+  set_tests_properties(sameboy_compare_${rom} PROPERTIES
+    PASS_REGULAR_EXPRESSION "^no divergence in ${budget} instructions"
+    SKIP_RETURN_CODE 77)
+endforeach()
+
 # gb-c's power-on WRAM, HRAM and OAM against SameBoy's, both drawn from the
 # same seed (docs/research/phase-4.md, D6).
 add_executable(test_power_on_ram test_power_on_ram.c)
@@ -214,3 +242,5 @@ set_tests_properties(sameboy_compare_cpu_instrs
   LABELS "phase4;sameboy-compare;gate")
 set_tests_properties(${gb_sc_window_tests} ${gb_sc_dispatch_tests}
   PROPERTIES LABELS "phase4;sameboy-compare")
+set_tests_properties(${gb_sc_dma_tests}
+  PROPERTIES LABELS "phase4;sameboy-compare;rung6")
