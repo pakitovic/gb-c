@@ -1,0 +1,139 @@
+/*
+ * dma.c - OAM DMA on DMG (docs/research/phase-4.md, M10; rung 6).
+ *
+ * The transfer is SameBoy's (Core/memory.c, GB_dma_run, :1879-1917): a
+ * write to DMA ($FF46) lands as its M-cycle starts and sets the source to
+ * value << 8 and the destination to $FF; each M-cycle from then on is one
+ * step, 2 clocks into it (dma_cycles_modulo = 2, :1643). The first step
+ * is a warm-up that copies nothing ($FF -> $00); each of the next 160
+ * copies one byte to OAM ($00-$9F); one more ends the transfer ($A0 ->
+ * $A1, idle). GBCTR ("OAM DMA transfer timing") counts the same: the
+ * write, a setup M-cycle, 160 copies.
+ *
+ * Sources $E0-$FF read WRAM, bit 13 of the address cleared (SameBoy :1906;
+ * Mooneye oam_dma/sources-GS, verified on DMG; GBCTR, "OAM DMA address
+ * decoding"). The DMA reads without the PPU's VRAM lock (in_dma_read,
+ * memory.c:307).
+ *
+ * The 2-clock phase cannot be seen by the CPU, whose accesses all start
+ * M-cycles; it places the copies against the PPU's dots, which read OAM
+ * during a transfer (rung 7).
+ *
+ * What the bus does with the CPU's accesses during a transfer is in bus.c;
+ * this file answers whether an address is in the DMA's use. The DMA keeps
+ * no time of its own: the bus hands it the clocks of the M-cycles the CPU
+ * was not halted in (bus.c).
+ */
+#include "core.h"
+
+#define DEST_WARM_UP 0xFFu /* written; the next step copies nothing */
+#define DEST_LAST    0xA0u /* 160 bytes copied; the next step ends it */
+#define DEST_IDLE    0xA1u /* SameBoy's inactive value (gb.c:1745) */
+
+void gb_dma_reset(gb_core_t *gb)
+{
+    gb->dma.reg = 0xFFu; /* SameBoy GB_reset, gb.c:1783: DMG powers on $FF */
+    gb->dma.dest = DEST_IDLE;
+    gb->dma.src = 0x0000u;
+    gb->dma.phase = 0u;
+    gb->dma.restarting = 0u;
+}
+
+int gb_dma_active(const gb_core_t *gb)
+{
+    return gb->dma.dest != DEST_IDLE;
+}
+
+/* A write to DMA starts a new transfer at once. The one running, unless it
+ * is on its last step, keeps the CPU out of OAM through the new one's
+ * warm-up (SameBoy dma_restarting, memory.c:1641 and 555; Mooneye
+ * oam_dma_restart). */
+void gb_dma_write(gb_core_t *gb, uint8_t value)
+{
+    gb->dma.restarting = (uint8_t)(gb->dma.dest != DEST_IDLE
+                                   && gb->dma.dest != DEST_LAST);
+    gb->dma.phase = 2u;
+    gb->dma.dest = DEST_WARM_UP;
+    gb->dma.src = (uint16_t)(value << 8);
+    gb->dma.reg = value;
+}
+
+/* DMA reads back the last value written (GBCTR; SameBoy memory.c:667). */
+uint8_t gb_dma_read(const gb_core_t *gb)
+{
+    return gb->dma.reg;
+}
+
+/* The byte the DMA reads at addr. $E000-$FFFF read WRAM: the external
+ * bus does not decode address bit 13 there (GBCTR, "OAM DMA address
+ * decoding"), which the WRAM index drops as SameBoy's & ~0x2000 does. */
+static uint8_t source_read(const gb_core_t *gb, uint16_t addr)
+{
+    if (addr < GB_DMG_BOOT_ROM_SIZE && gb->boot_rom_mapped)
+        return gb->boot_rom[addr];
+    if (addr < 0x8000u || (addr >= 0xA000u && addr < 0xC000u))
+        return gb_cart_read(&gb->cart, addr);
+    if (addr < 0xA000u)
+        return gb->vram[addr - 0x8000u];
+    return gb->wram[addr & 0x1FFFu];
+}
+
+static void step(gb_core_t *gb)
+{
+    gb_dma *d = &gb->dma;
+
+    if (d->dest >= DEST_LAST) { /* the warm-up, or the end */
+        d->dest = (uint8_t)(d->dest + 1u);
+        return;
+    }
+    gb->oam[d->dest] = source_read(gb, d->src);
+    d->dest = (uint8_t)(d->dest + 1u);
+    d->src = (uint16_t)(d->src + 1u);
+}
+
+void gb_dma_advance(gb_core_t *gb, unsigned clocks)
+{
+    gb_dma *d = &gb->dma;
+
+    if (d->dest == DEST_IDLE)
+        return;
+    clocks += d->phase;
+    while (clocks >= 4u && d->dest != DEST_IDLE) {
+        clocks -= 4u;
+        step(gb);
+    }
+    d->phase = (uint8_t)(clocks & 3u);
+}
+
+/* The bus a DMG address is on (SameBoy bus_for_addr, memory.c:15-27): VRAM
+ * has its own; ROM, cartridge RAM and WRAM share the external one. */
+static int on_vram_bus(uint16_t addr)
+{
+    return addr >= 0x8000u && addr < 0xA000u;
+}
+
+/* SameBoy is_addr_in_dma_use (memory.c:253-269), DMG: while a byte is
+ * being copied (not in the warm-up, nor once idle), a CPU access below
+ * $FE00 on the bus the DMA reads from is the DMA's; an access to the very
+ * address the DMA reads next is not. */
+int gb_dma_conflict(const gb_core_t *gb, uint16_t addr)
+{
+    const gb_dma *d = &gb->dma;
+
+    if (d->dest == DEST_IDLE || d->dest == DEST_WARM_UP || d->dest == 0u
+        || addr >= 0xFE00u)
+        return 0;
+    if (addr == d->src
+        || (d->src >= 0xE000u && (uint16_t)(d->src & ~0x2000u) == addr))
+        return 0;
+    return on_vram_bus(addr) == on_vram_bus(d->src);
+}
+
+/* The CPU reads OAM as $FF while a transfer runs, but in the warm-up of
+ * one that did not restart another (SameBoy memory.c:555-558); it cannot
+ * write OAM at all while one is active (:1380-1383). */
+int gb_dma_blocks_oam_read(const gb_core_t *gb)
+{
+    return gb_dma_active(gb)
+           && (gb->dma.dest != 0u || gb->dma.restarting);
+}

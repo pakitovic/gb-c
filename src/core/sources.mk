@@ -13,6 +13,7 @@ GB_CORE_SOURCES :=
 GB_CORE_SOURCES += cpu.c
 GB_CORE_SOURCES += bus.c
 GB_CORE_SOURCES += cart.c
+GB_CORE_SOURCES += dma.c
 GB_CORE_SOURCES += gb.c
 GB_CORE_SOURCES += ppu.c
 GB_CORE_SOURCES += serial.c

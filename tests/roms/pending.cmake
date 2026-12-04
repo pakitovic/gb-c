@@ -54,28 +54,13 @@
 #
 # The DMG palette write conflict (D11's seventh change, fourth part) let
 # daid ppu_scanline_bgp pass, the last of rung 5, which leaves the list.
+#
+# OAM DMA against the CPU (D11's eighth change, first part) let rung 6
+# pass: the 18 Mooneye OAM DMA and *_timing ROMs leave the list. So does
+# BullyGB (rung 8), whose DMA bus conflict checks were the last it
+# failed: the boot ROM on gb-c (sixth change) and the power-on RAM
+# (second change) had already given it the rest.
 
 set(GB_ROM_PENDING
-  # Rung 6: OAM DMA and the CPU accesses timed with it (D7).
-  mooneye-acceptance-oam-dma-basic
-  mooneye-acceptance-oam-dma-reg-read
-  mooneye-acceptance-oam-dma-start
-  mooneye-acceptance-oam-dma-timing
-  mooneye-acceptance-oam-dma-restart
-  mooneye-acceptance-add-sp-e-timing
-  mooneye-acceptance-call-timing
-  mooneye-acceptance-call-timing2
-  mooneye-acceptance-call-cc-timing
-  mooneye-acceptance-call-cc-timing2
-  mooneye-acceptance-jp-timing
-  mooneye-acceptance-jp-cc-timing
-  mooneye-acceptance-ld-hl-sp-e-timing
-  mooneye-acceptance-push-timing
-  mooneye-acceptance-ret-timing
-  mooneye-acceptance-ret-cc-timing
-  mooneye-acceptance-reti-timing
-  mooneye-acceptance-rst-timing
   # Rung 7: OAM DMA conflict during mode 3.
-  ashiepaws-strikethrough
-  # Rung 8: post-boot visible state on the official boot ROM (D6, D9).
-  ashiepaws-bully)
+  ashiepaws-strikethrough)
