@@ -6,7 +6,13 @@
 #
 # Each ends with LD B,B, and the screenshot is the one shown when LD B,B is
 # encountered: the last complete frame (phase-4.md, D3). Budget: the
-# shootout's runtime, 0.5 s, 30 frames.
+# shootout's runtime, 0.5 s, 30 frames, plus the boot ROM's 334 frames.
+#
+# They run from the official DMG boot ROM, as bully does (D9): the hardware
+# references were taken after a real boot, and some ROMs show the logo
+# tiles the boot ROM leaves at $8010 (m3_bgp_change_sprites, m3_obp0_change,
+# m3_scx_low_3_bits), which the post-boot path does not draw (VRAM zero,
+# D9). Maintainer's decision at the closing held-out run (2026-12-04).
 #
 # Reference: *_dmg_b.png where it exists (gb-c is a DMG-B), *_dmg_blob.png
 # otherwise. The "DMG-blob" pictures come from the author's own emulator,
@@ -45,7 +51,8 @@ foreach(rom
   gb_rom_test(mealybug-ppu-${name} PHASE 4
     SOURCE game-boy-test-roms
     ROM mealybug-tearoom-tests/ppu/${rom}.gb
-    DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 30
+    BOOT_ROM dmg-boot-rom
+    DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 364
     REFERENCE mealybug-tearoom-tests/ppu/${reference}
     PALETTE ${gb_mealybug_palette}
     LABELS held-out)
