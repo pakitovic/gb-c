@@ -35,8 +35,8 @@ static gb_core_t *core_of(gb_cpu *cpu)
 /* --- Memory map (Pan Docs, "Memory Map"; GBCTR, memory map appendix) ----- */
 
 /* $FF00-$FF7F. Only the registers phases 3 and 4 build are mapped; every
- * other address, including the joypad, OAM DMA, APU and wave RAM registers
- * until their phases, is driven by nothing and reads $FF, because the internal
+ * other address, including the joypad, APU and wave RAM registers until
+ * their phases, is driven by nothing and reads $FF, because the internal
  * bus is precharged at the start of each M-cycle (GBCTR, "Undriven bus
  * values"; D5). */
 static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
@@ -55,6 +55,8 @@ static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
     case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45:
     case 0x47: case 0x48: case 0x49: case 0x4A: case 0x4B:
         return gb_ppu_read(gb, reg);
+    case 0x46: /* DMA */
+        return gb_dma_read(gb);
     case 0x50: /* BANK: bit 0 set once the boot ROM is unmapped, bits 7-1
                 * read 1 (GBCTR, "Boot ROM registers"; SameBoy
                 * read_high_memory, memory.c:719-720) */
@@ -84,6 +86,9 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
     case 0x47: case 0x48: case 0x49: case 0x4A: case 0x4B:
         gb_ppu_write(gb, reg, value);
         break;
+    case 0x46: /* DMA: a new transfer starts (dma.c) */
+        gb_dma_write(gb, value);
+        break;
     case 0x50: /* BANK: bit 0 only goes from 0 to 1, which unmaps the boot
                 * ROM until the next power cycle (GBCTR, "Boot ROM
                 * registers"; SameBoy memory.c:1629-1630; M11) */
@@ -98,11 +103,13 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
 /* $FE00-$FEFF (M7). On DMG a read is blocked by either OAM lock and reads
  * $FF (SameBoy read_high_memory, memory.c:548-560); $FEA0-$FEFF, past the
  * 160 bytes of OAM, reads $00 when not blocked (Pan Docs, "FEA0-FEFF
- * range"; SameBoy GB_read_oam, memory.c:502, DMG-B). The OAM corruption
- * these accesses trigger is phase 5's. */
+ * range"; SameBoy GB_read_oam, memory.c:502, DMG-B). An OAM DMA reads
+ * $FF over the whole range too (dma.c). The OAM corruption these accesses
+ * trigger is phase 5's. */
 static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
 {
-    if (gb_ppu_locks(gb) & (GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE))
+    if ((gb_ppu_locks(gb) & (GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE))
+        || gb_dma_blocks_oam_read(gb))
         return 0xFFu;
     return addr < 0xFEA0u ? gb->oam[addr - 0xFE00u] : 0x00u;
 }
@@ -143,7 +150,9 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
     else if (addr < 0xFE00u)
         gb->wram[addr & 0x1FFFu] = value;
     else if (addr < 0xFEA0u) {
-        if (!(gb_ppu_locks(gb) & GB_LOCK_OAM_WRITE))
+        /* Nothing written while the PPU locks OAM or an OAM DMA is
+         * active (SameBoy GB_write_memory, memory.c:1374-1383). */
+        if (!(gb_ppu_locks(gb) & GB_LOCK_OAM_WRITE) && !gb_dma_active(gb))
             gb->oam[addr - 0xFE00u] = value;
     } else if (addr < 0xFF00u)
         ; /* $FEA0-$FEFF: nothing to write on DMG (read_oam) */
@@ -157,21 +166,44 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 
 /* --- Time ----------------------------------------------------------------- */
 
+/* The OAM DMA is owed clocks the same way (dma.c). */
+static void dma_sync(gb_core_t *gb)
+{
+    uint32_t owed = gb->dma_owed;
+
+    gb->dma_owed = 0u;
+    gb_dma_advance(gb, owed);
+}
+
 void gb_bus_sync(gb_core_t *gb)
 {
     uint32_t owed = gb->ppu_owed;
 
     gb->ppu_owed = 0u;
     gb_ppu_advance(gb, owed);
+    dma_sync(gb);
 }
 
 /* The rest of the system after one M-cycle (D4), of which the PPU has
- * already run `done` clocks: the rest is owed to it. */
+ * already run `done` clocks: the rest is owed to it.
+ *
+ * The OAM DMA does not run while the CPU is halted (SameBoy GB_dma_run
+ * returns when halted or stopped, memory.c:1882, and GB_advance_cycles
+ * does not call it while stopped, timing.c:556-558; maintainer's
+ * decision, 2026-12-04, aligning with SameBoy). Only an M-cycle that
+ * starts with the CPU running counts: SameBoy's HALT flushes its fetch
+ * before halting (halt, sm83_cpu.c:1034-1036) and advances each halted
+ * M-cycle at once (GB_cpu_run, :1625-1634), so the fetch of HALT counts
+ * and the M-cycles spent halted do not. A locked CPU, which SameBoy halts
+ * with IE cleared (ill, :346-351), is treated the same. The M-cycle that
+ * wakes the CPU is given back by gb_cpu_woken(). */
 static void m_cycle_rest(gb_core_t *gb, unsigned done)
 {
     gb->clocks += 4u;
     gb_timer_m_cycle(gb);
     gb->ppu_owed += 4u - done;
+    if (!gb->cpu.halted && !gb->cpu.stopped && !gb->cpu.locked)
+        gb->dma_owed += 4u;
 }
 
 static void m_cycle(gb_core_t *gb)
@@ -242,6 +274,40 @@ static void sync_but(gb_core_t *gb, unsigned early)
         early = gb->ppu_owed;
     gb_ppu_advance(gb, gb->ppu_owed - early);
     gb->ppu_owed = early;
+    dma_sync(gb);
+}
+
+/* --- OAM DMA against the CPU (dma.c; phase-4.md, M10) ---------------------
+ *
+ * While a byte is being copied, a CPU access below $FE00 on the bus the
+ * DMA reads from goes to the address the DMA has just read, src - 1 (Pan
+ * Docs, "OAM DMA Transfer", bus conflicts; SameBoy GB_read_memory,
+ * memory.c:785-801, and GB_write_memory, :1838-1870, DMG):
+ *   - a read returns the byte there, through the usual read path (an
+ *     address the PPU locks still reads $FF);
+ *   - a write below $A000 (ROM, so a mapper register, or VRAM) lands
+ *     there; at $A000 or above it does not reach memory, and the byte the
+ *     DMA has just copied to OAM is ANDed with the value instead.
+ * HRAM and I/O are on neither bus and stay free. */
+static uint8_t cpu_read(const gb_core_t *gb, uint16_t addr)
+{
+    if (gb_dma_conflict(gb, addr))
+        addr = (uint16_t)(gb->dma.src - 1u);
+    return gb_bus_read(gb, addr);
+}
+
+static void cpu_write(gb_core_t *gb, uint16_t addr, uint8_t value)
+{
+    if (gb_dma_conflict(gb, addr)) {
+        addr = (uint16_t)(gb->dma.src - 1u);
+        if (addr >= 0xA000u) {
+            uint8_t *copied = &gb->oam[gb->dma.dest - 1u];
+
+            *copied = (uint8_t)(*copied & value);
+            return;
+        }
+    }
+    gb_bus_write(gb, addr, value);
 }
 
 /* Lands a CPU write where D8 puts it and returns how many clocks of its
@@ -282,7 +348,7 @@ static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
         gb->ppu.wx_just_changed = 0u;
         return 1u;
     }
-    gb_bus_write(gb, addr, value);
+    cpu_write(gb, addr, value);
     return 0u;
 }
 
@@ -299,7 +365,7 @@ uint8_t gb_cpu_cycle_read(gb_cpu *cpu, uint16_t addr)
     uint8_t value;
 
     gb_bus_sync(gb);
-    value = gb_bus_read(gb, addr);
+    value = cpu_read(gb, addr);
     m_cycle(gb);
     return value;
 }
@@ -389,6 +455,15 @@ uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
     gb->iflag = (uint8_t)(gb->iflag & ~pending & 0x1Fu);
     m_cycle_rest(gb, 2u);
     return (uint8_t)pending;
+}
+
+/* SameBoy runs one M-cycle of OAM DMA as the CPU wakes or starts a
+ * dispatch (GB_cpu_run, sm83_cpu.c:1640-1661): what HALT froze resumes
+ * with a step at once, and a dispatch from a running CPU is one M-cycle
+ * of DMA ahead after it (cpu.h). */
+void gb_cpu_woken(gb_cpu *cpu)
+{
+    core_of(cpu)->dma_owed += 4u;
 }
 
 /* gb.h's instruction callback, at SameBoy's execution callback point. */

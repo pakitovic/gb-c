@@ -308,6 +308,12 @@ uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
     return 0;
 }
 
+/* SingleStepTests has no OAM DMA. */
+void gb_cpu_woken(gb_cpu *cpu)
+{
+    (void)cpu;
+}
+
 /* SingleStepTests has no instruction boundary event to compare. */
 void gb_cpu_opcode_fetched(gb_cpu *cpu, uint16_t pc, uint8_t opcode)
 {

@@ -161,6 +161,14 @@ uint8_t gb_cpu_interrupt_flags(gb_cpu *cpu);
 uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
                                    uint8_t enabled);
 
+/* A pending request ends HALT with IME clear, or starts an interrupt
+ * dispatch (halted or not), before the dispatch's first M-cycle. SameBoy
+ * runs one M-cycle of OAM DMA there, which a halted CPU had frozen
+ * (GB_cpu_run, sm83_cpu.c:1640-1661, "TODO: verify the timing!";
+ * docs/research/phase-4.md, M10). It costs no M-cycle. Owners with no DMA
+ * implement it empty. */
+void gb_cpu_woken(gb_cpu *cpu);
+
 /*
  * Opcode fetch report (docs/research/phase-3.md, M9). Called once the read
  * M-cycle that fetched an instruction's opcode has ended and before the

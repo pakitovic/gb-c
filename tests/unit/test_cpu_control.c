@@ -50,6 +50,10 @@ typedef struct machine {
      * the dispatch's IF bit is cleared (late). */
     uint8_t raise_early;
     uint8_t raise_late;
+    /* gb_cpu_woken() calls since the last mark, and the M-cycle of the
+     * last one (its value of count). */
+    size_t woken;
+    size_t woken_at;
 } machine;
 
 static machine m;
@@ -151,6 +155,14 @@ uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
     return (uint8_t)taken;
 }
 
+void gb_cpu_woken(gb_cpu *cpu)
+{
+    machine *x = machine_of(cpu);
+
+    x->woken++;
+    x->woken_at = x->count;
+}
+
 void gb_cpu_opcode_fetched(gb_cpu *cpu, uint16_t pc, uint8_t opcode)
 {
     machine *x = machine_of(cpu);
@@ -185,6 +197,7 @@ static size_t run(void)
 {
     m.count = 0;
     m.fetched = 0;
+    m.woken = 0;
     gb_cpu_run(&m.cpu);
     return m.count;
 }
@@ -695,6 +708,37 @@ static void test_halt_bug_fetch_is_reported_twice(gbt_ctx *t)
     GBT_CHECK(t, m.cpu.b == 2u && m.cpu.pc == 0x0301u);
 }
 
+/* The owner hears when a request ends HALT or starts a dispatch, before
+ * the dispatch's first M-cycle and after a halted CPU's M-cycle, and at
+ * no other time: SameBoy runs one M-cycle of OAM DMA at both points
+ * (GB_cpu_run, sm83_cpu.c:1640-1661; docs/research/phase-4.md, M10). */
+static void test_owner_hears_the_wake(gbt_ctx *t)
+{
+    static const uint8_t code[] = {0x76, 0x00};
+    static const uint8_t nop[] = {0x00};
+
+    setup(0x0200u, code, sizeof code, 0u, 0x01u, 0x00u);
+    (void)run();               /* HALT */
+    GBT_CHECK(t, m.woken == 0u);
+    GBT_CHECK(t, run() == 1u); /* still halted */
+    GBT_CHECK(t, m.woken == 0u);
+    m.iflag = 0x01u;
+    GBT_CHECK(t, run() == 1u); /* woken, IME clear */
+    GBT_CHECK(t, m.woken == 1u && m.woken_at == 1u);
+    GBT_CHECK(t, run() == 1u); /* the NOP after HALT */
+    GBT_CHECK(t, m.woken == 0u);
+
+    setup(0x0200u, code, sizeof code, 1u, 0x01u, 0x00u);
+    (void)run();
+    m.iflag = 0x01u;
+    GBT_CHECK(t, run() == 6u); /* woken and dispatched */
+    GBT_CHECK(t, m.woken == 1u && m.woken_at == 1u);
+
+    setup(0x1234u, nop, sizeof nop, 1u, 0x01u, 0x01u);
+    GBT_CHECK(t, run() == 5u); /* dispatched, not halted */
+    GBT_CHECK(t, m.woken == 1u && m.woken_at == 0u);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -726,6 +770,7 @@ int main(void)
         {"HALT exit with IME clear", test_halt_exit_ime_clear},
         {"HALT samples mid-cycle", test_halt_samples_mid_cycle},
         {"HALT exit with IME set", test_halt_exit_ime_set},
+        {"owner hears the wake", test_owner_hears_the_wake},
         {"HALT with IME and pending returns to HALT",
          test_halt_with_ime_and_pending_returns_to_halt},
         {"EI; HALT returns to HALT", test_ei_halt_returns_to_halt},

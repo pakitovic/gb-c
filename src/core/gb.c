@@ -146,6 +146,7 @@ static void power_on_reset(gb_core_t *gb)
     memset(&gb->cpu, 0, sizeof gb->cpu);
     gb->clocks = 0u;
     gb->ppu_owed = 0u;
+    gb->dma_owed = 0u;
     gb->stop_requested = 0u;
     gb->ie = 0u;
     gb->iflag = 0u;
@@ -153,6 +154,7 @@ static void power_on_reset(gb_core_t *gb)
     gb_timer_reset(gb, 1);
     gb_serial_reset(gb, 1);
     gb_ppu_reset(gb, 1);
+    gb_dma_reset(gb);
     memset(gb->vram, 0, sizeof gb->vram);
     power_on_ram(gb);
 }
@@ -178,12 +180,14 @@ void gb_reset(gb_core_t *gb)
     gb->cpu.sp = 0xFFFEu;
     gb->clocks = 0u;
     gb->ppu_owed = 0u;
+    gb->dma_owed = 0u;
     gb->stop_requested = 0u;
     gb->ie = 0u;
     gb->iflag = 0x01u;
     gb_timer_reset(gb, 0);
     gb_serial_reset(gb, 0);
     gb_ppu_reset(gb, 0);
+    gb_dma_reset(gb);
     memset(gb->vram, 0, sizeof gb->vram);
     power_on_ram(gb);
 }

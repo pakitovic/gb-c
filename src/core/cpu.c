@@ -872,7 +872,8 @@ static opcode_handler *const opcodes[256] = {
  *     the previous instruction sets IME only after that (the EI delay).
  *   - Locked: nothing else. Halted with IME clear: a request wakes it, with
  *     no dispatch and no fetch in this step. IME set and a request: the
- *     interrupt is dispatched, waking a halted CPU first.
+ *     interrupt is dispatched, waking a halted CPU first. Either way the
+ *     owner hears of it first (gb_cpu_woken()).
  *   - Otherwise, unless halted, one instruction: the opcode fetch, reported
  *     to the owner (sm83_cpu.c:1708-1710), undoing its PC increment if
  *     HALT left the HALT bug (sm83_cpu.c:1711-1714), then its handler.
@@ -907,10 +908,13 @@ void gb_cpu_run(gb_cpu *cpu)
         return;
     if (pending && effective_ime) {
         cpu->halted = 0;
+        gb_cpu_woken(cpu);
         dispatch(cpu);
     } else if (cpu->halted) {
-        if (pending)
+        if (pending) {
             cpu->halted = 0;
+            gb_cpu_woken(cpu);
+        }
     } else {
         opcode = read_pc(cpu);
         gb_cpu_opcode_fetched(cpu, (uint16_t)(cpu->pc - 1u), opcode);

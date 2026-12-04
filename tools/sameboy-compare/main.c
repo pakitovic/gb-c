@@ -12,7 +12,8 @@
  *   sameboy-compare make-rom --synthetic KIND --output FILE
  *
  * KIND is checksum-zero or checksum-nonzero (rom.h), a PPU ROM's
- * name (ppu_rom.h) or a dispatch ROM's (dispatch_rom.h). By default the
+ * name (ppu_rom.h), a dispatch ROM's (dispatch_rom.h) or an OAM DMA
+ * ROM's (dma_rom.h). By default the
  * comparison starts at the $0100 handoff: SameBoy runs the official boot
  * ROM up to it, gb-c starts there without one (phases 2-3). With --from
  * 0000 both run the boot ROM from power-on and every entry is compared, CY
@@ -36,6 +37,7 @@
 #include "sameboy_side.h"
 #include "ppu_rom.h"
 #include "dispatch_rom.h"
+#include "dma_rom.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -192,7 +194,8 @@ static int load_rom(const options *o, uint8_t **rom, size_t *size)
         return EXIT_USAGE;
     *size = GBSC_ROM_SIZE;
     if (gbsc_make_ppu_rom(*rom, o->synthetic) == 0
-        || gbsc_make_dispatch_rom(*rom, o->synthetic) == 0)
+        || gbsc_make_dispatch_rom(*rom, o->synthetic) == 0
+        || gbsc_make_dma_rom(*rom, o->synthetic) == 0)
         return 0;
     if (parse_kind(o->synthetic, &kind) != 0) {
         free(*rom);
@@ -434,7 +437,8 @@ static int run_make_rom(const options *o)
     if (o->synthetic == NULL || o->output == NULL)
         return EXIT_USAGE;
     if (gbsc_make_ppu_rom(rom, o->synthetic) != 0
-        && gbsc_make_dispatch_rom(rom, o->synthetic) != 0) {
+        && gbsc_make_dispatch_rom(rom, o->synthetic) != 0
+        && gbsc_make_dma_rom(rom, o->synthetic) != 0) {
         if (parse_kind(o->synthetic, &kind) != 0)
             return EXIT_USAGE;
         gbsc_make_rom(rom, kind);

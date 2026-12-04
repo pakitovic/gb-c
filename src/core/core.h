@@ -223,6 +223,32 @@ unsigned gb_ppu_locks(const gb_core_t *gb);
 uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg);
 void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value);
 
+/* --- OAM DMA (dma.c; phase-4.md, M10) ------------------------------------ */
+
+typedef struct gb_dma {
+    uint8_t reg;  /* what DMA ($FF46) reads: the last value written */
+    /* SameBoy's dma_current_dest (Core/memory.c:1879-1917): $FF for the
+     * warm-up after a write, $00-$9F the OAM byte copied next, $A0 once
+     * all 160 are copied, $A1 idle. */
+    uint8_t dest;
+    uint16_t src;       /* the address read next */
+    uint8_t phase;      /* clocks toward the next step, 0-3 */
+    uint8_t restarting; /* the write started it over a running transfer */
+} gb_dma;
+
+/* Idle, DMA reading $FF (SameBoy GB_reset, gb.c:1745, 1783). */
+void gb_dma_reset(gb_core_t *gb);
+/* Runs the transfer for that many clocks. */
+void gb_dma_advance(gb_core_t *gb, unsigned clocks);
+uint8_t gb_dma_read(const gb_core_t *gb);
+void gb_dma_write(gb_core_t *gb, uint8_t value);
+/* 1 while a transfer is active, its warm-up included. */
+int gb_dma_active(const gb_core_t *gb);
+/* 1 if a CPU access to addr would meet the DMA on its bus. */
+int gb_dma_conflict(const gb_core_t *gb, uint16_t addr);
+/* 1 if a CPU read of $FE00-$FEFF sees $FF because of the DMA. */
+int gb_dma_blocks_oam_read(const gb_core_t *gb);
+
 /* --- The machine --------------------------------------------------------- */
 
 struct gb_core {
@@ -237,6 +263,9 @@ struct gb_core {
     /* Clocks of past M-cycles the bus has not handed the PPU yet (bus.c):
      * those of the M-cycles since the last access. */
     uint32_t ppu_owed;
+    /* The same for the OAM DMA, counting only M-cycles in which the CPU
+     * was neither halted, stopped nor locked (bus.c). */
+    uint32_t dma_owed;
     uint8_t stop_requested;
 
     /* Seed of the power-on RAM, set by gb_init() (power_on.h; phase-4.md,
@@ -256,6 +285,7 @@ struct gb_core {
     gb_timer timer;
     gb_serial serial;
     gb_ppu ppu;
+    gb_dma dma;
 
     uint8_t vram[0x2000];
     uint8_t wram[0x2000];

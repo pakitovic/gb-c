@@ -380,23 +380,23 @@ static void test_rom_is_read_only_and_absent_ram_reads_ff(gbt_ctx *t)
 }
 
 /* Registers of subsystems not built yet read $FF and ignore writes
- * (phase-3.md, D5): joypad, OAM DMA, APU and wave RAM; so do unused I/O
- * addresses. $FEA0-$FEFF is the PPU's (test_ppu.c). */
+ * (phase-3.md, D5): joypad, APU and wave RAM; so do unused I/O addresses.
+ * $FEA0-$FEFF is the PPU's (test_ppu.c), OAM DMA ($FF46) phase 4's
+ * (test_dma.c). */
 static void test_absent_registers_read_ff(gbt_ctx *t)
 {
     static const uint16_t absent[] = {
-        0xFF00u, 0xFF10u, 0xFF26u, 0xFF30u, 0xFF3Fu, 0xFF46u, 0xFF4Cu,
+        0xFF00u, 0xFF10u, 0xFF26u, 0xFF30u, 0xFF3Fu, 0xFF4Cu,
         0xFF50u, 0xFF7Fu,
     };
     static const uint8_t code[] = {
         0xAF,             /* XOR A */
-        0xE0, 0x46,       /* LDH ($FF46),A: DMA */
         0xE0, 0x00,       /* LDH ($FF00),A: P1 */
     };
     bench *b = bench_new(code, sizeof code);
     size_t i;
 
-    steps(b, 3u);
+    steps(b, 2u);
     for (i = 0; i < GBT_COUNT(absent); i++)
         GBT_CHECK(t, gb_peek(b->gb, absent[i]) == 0xFFu);
     bench_free(b);

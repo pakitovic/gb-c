@@ -114,6 +114,12 @@ gb_add_test(test_ppu unit/test_ppu.c)
 target_include_directories(test_ppu PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 set_tests_properties(test_ppu PROPERTIES LABELS "phase4;core;rung1")
 
+# OAM DMA against the CPU (docs/research/phase-4.md, M10; rung 6), through
+# the CPU's owner functions: reads the private header.
+gb_add_test(test_dma unit/test_dma.c)
+target_include_directories(test_dma PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_dma PROPERTIES LABELS "phase4;core;rung6")
+
 # --- Harness self-tests ---------------------------------------------------
 # A harness that cannot fail proves nothing: this test contains a false check
 # and must make the process exit non-zero.
