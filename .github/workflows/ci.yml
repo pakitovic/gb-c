@@ -45,6 +45,20 @@
 # choice, but the job then takes about as long as the QEMU jobs, which set
 # the run's length anyway.
 #
+# The ROM tests (CTest label rom: every gb_rom_test() that runs the real
+# core) follow the same pattern on the cross jobs: they run in one preset
+# only, the sanitizer one (matrix.rom_preset); the plain and C11 presets run
+# the unit tests, SingleStepTests and canaries with ctest -LE rom. The
+# nightly run keeps them in every preset. All three cross presets are Debug
+# builds of the same source, so the plain and C11 runs repeat the
+# sanitizer run's verdict, and the sanitizer run is the one that also
+# catches undefined behaviour on big-endian and ILP32. When phase 4 closed,
+# its 38 held-out ROMs joined the gate, 27 of them booting through the
+# official boot ROM (about 9 s each under QEMU without sanitizers); the ROM
+# tests then took 84% of the plain presets' test time (ARM 32-bit, run
+# 47385115004: 526 s of 625 in arm32, summed over tests), and the cross jobs
+# grew from 6-7 to 12-17 minutes.
+#
 # Windows has two jobs on purpose: MSVC is the only supported compiler
 # outside the GNU family, so it catches extensions GCC and Clang accept;
 # MinGW-w64 is the GCC toolchain most Windows builds of libretro cores use.
@@ -179,6 +193,7 @@ jobs:
             cross_qemu: s390x
             cross_libs: libc6-dev-s390x-cross libubsan1-s390x-cross
             presets: s390x s390x-c11 s390x-ubsan
+            rom_preset: s390x-ubsan
             abi: BIG_ENDIAN LP64 UNSIGNED
           - name: PowerPC 32-bit big-endian GCC (QEMU)
             os: ubuntu-24.04
@@ -188,6 +203,7 @@ jobs:
               libc6-dev-powerpc-cross libubsan1-powerpc-cross
               libatomic1-powerpc-cross
             presets: ppc32 ppc32-c11 ppc32-ubsan
+            rom_preset: ppc32-ubsan
             abi: BIG_ENDIAN ILP32 UNSIGNED
           - name: ARM 32-bit GCC (QEMU)
             os: ubuntu-24.04
@@ -196,6 +212,7 @@ jobs:
             cross_libs: >-
               libc6-dev-armhf-cross libubsan1-armhf-cross libasan8-armhf-cross
             presets: arm32 arm32-c11 arm32-asan-ubsan
+            rom_preset: arm32-asan-ubsan
             abi: LITTLE_ENDIAN ILP32 UNSIGNED
           - name: Windows x64 MSVC
             os: windows-2025
@@ -348,8 +365,17 @@ jobs:
                 && [ "$GITHUB_EVENT_NAME" != schedule ]; then
               sameboy_args=-DGB_SAMEBOY_COMPARE=OFF
             fi
+            # ROM tests in one preset only on the cross jobs (see the
+            # header), except in the nightly run. Jobs without
+            # matrix.rom_preset run them in every preset.
+            ctest_args=
+            if [ -n "${{ matrix.rom_preset }}" ] \
+                && [ "$preset" != "${{ matrix.rom_preset }}" ] \
+                && [ "$GITHUB_EVENT_NAME" != schedule ]; then
+              ctest_args="-LE ^rom$"
+            fi
             cmake --preset "$preset" $abi_args $sameboy_args
             cmake --build --preset "$preset" --parallel
-            ctest --preset "$preset"
+            ctest --preset "$preset" $ctest_args
             echo "::endgroup::"
           done
