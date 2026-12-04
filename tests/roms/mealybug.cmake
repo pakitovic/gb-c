@@ -1,8 +1,8 @@
 # Mealybug Tearoom Tests in the phase 4 held-out (docs/research/phase-4.md,
-# D10): the 24 ppu/* ROMs with a DMG reference, the list GBEmulatorShootout
-# runs, but for the two LCDC.1 ones, moved to the gate (below). Each
-# changes a PPU register in the middle of mode 3 and shows where the change
-# lands; none is debugged while phase 4 is developed.
+# D10): 22 of the 24 ppu/* ROMs with a DMG reference, the list
+# GBEmulatorShootout runs; the two LCDC.1 ones moved to the gate (below).
+# Each changes a PPU register in the middle of mode 3 and shows where the
+# change lands; none is debugged while phase 4 is developed.
 #
 # Each ends with LD B,B, and the screenshot is the one shown when LD B,B is
 # encountered: the last complete frame (phase-4.md, D3). Budget: the

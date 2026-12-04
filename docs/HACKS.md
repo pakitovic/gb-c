@@ -39,13 +39,20 @@ Copy this block for each new hack, newest last.
   before its M-cycle (the old value with the new bit 0) and 1 clock before
   (the whole value) (`phase-4.md`, D8). Clearing `LCDC.1` lands with the
   first step instead of the second when, at that clock, an object is being
-  fetched (from the fetch's first dot until its high tile byte is read) or
-  the pixel about to leave is pixel 0. In the first case it aborts the
-  fetch one clock earlier (`phase-4.md`, D8, the object fetch abort).
+  fetched (from the fetch's first dot until its high tile byte is read,
+  and not for an object stacked at the X of one fetched since the last
+  pixel left, as SameBoy's `during_object_fetch`) or the pixel about to
+  leave is pixel 0. In the first case it aborts the fetch one clock
+  earlier (`phase-4.md`, D8, the object fetch abort). The pixel 0
+  condition is not limited to mode 3: `x_pos` is 0 after a reset too, as
+  SameBoy's `position_in_line` can be, but nothing reads `LCDC.1` at that
+  clock outside mode 3, so it is invisible in both.
 - **Source it follows:** SameBoy `ea667ad7`, `Core/sm83_cpu.c:218-235`
   (`GB_CONFLICT_DMG_LCDC`): it clears `GB_LCDC_OBJ_EN` from the earlier
   write when `position_in_line == 0` (all models but the MGB) or
-  `during_object_fetch`. Its comment: "LCDC.1 is very nasty because it is
+  `during_object_fetch`. SameBoy leaves the MGB out of the pixel 0 case
+  (`gb->model != GB_MODEL_MGB`, `sm83_cpu.c:230`): gb-c emulates only the
+  DMG-B today, and phase 15 (MGB) must follow that exclusion. Its comment: "LCDC.1 is very nasty because it is
   read both by the FIFO when popping pixels, and the object-fetching state
   machine, and both behave differently when it comes to access conflicts.
   Hacks ahead."
@@ -56,11 +63,14 @@ Copy this block for each new hack, newest last.
   the two readers see the clear at different clocks was found in Pan Docs,
   GBCTR or the dossier's sources.
 - **Emulators read:** SameBoy (the model above, which passes both Mealybug
-  tests); docboy passes both too (GBEmulatorShootout) with its own
+  tests: SameBoy's `GB_MODEL_DMG_B` matches their `*_dmg_blob.png`
+  references, so the DMG-B rule of `AGENTS.md` is met); docboy passes both too (GBEmulatorShootout) with its own
   T-cycle PPU, not yet compared case by case.
 - **Guard test:** `sameboy_frames_objects-lcdc1-2`, `-3` and `-e14` to
-  `-e20` turn red without the fetch case; `-e16` to `-e20` without the
-  pixel 0 case; so do the two Mealybug tests.
+  `-e20` turn red without the fetch case, and so does Mealybug
+  `m3_lcdc_obj_en_change_variant`; `-e16` to `-e20` and both Mealybug
+  tests without the pixel 0 case. `-p21` to `-p30` turn red if stacked
+  objects are not left out.
 - **What would remove it:** a T-cycle account of where the object fetch
   and the pixel mixer sample `LCDC.1` (for example from docboy's model or
   a die-level reading of the DMG PPU) that yields both cases as one
