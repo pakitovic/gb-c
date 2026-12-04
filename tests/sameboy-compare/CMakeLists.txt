@@ -173,10 +173,12 @@ list(APPEND gb_sc_tests ${gb_sc_mooneye_dma_tests})
 #
 # 1-lcd_sync, 3-non_causes and 6-timing_no_bug already agree: SameBoy's
 # corruption reaches no register there. The others are pending until the
-# OAM corruption lands (D5, third and fourth steps): WILL_FAIL, green while
-# they diverge, as pending ROM tests are (tests/roms/pending.cmake). The
-# change that makes one agree removes it from gb_sc_oam_bug_pending in the
-# same commit.
+# OAM corruption lands (D5, third and fourth steps), as pending ROM tests
+# are (tests/roms/pending.cmake), but stricter than WILL_FAIL: a pending
+# test passes only on a reported divergence, so a sanitizer abort, a tool
+# error or a crash in 7-timing_effect's runaway code stays red, and so does
+# "no divergence" the day it agrees. The change that makes one agree
+# removes it from gb_sc_oam_bug_pending in the same commit.
 set(gb_sc_oam_bug_roms
   1-lcd_sync 2-causes 3-non_causes 4-scanline_timing 5-timing_bug
   6-timing_no_bug 7-timing_effect 8-instr_effect)
@@ -331,11 +333,13 @@ foreach(rom IN LISTS gb_sc_oam_bug_roms)
     COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
             --rom "${gb_sc_roms_dir}/blargg/oam_bug/rom_singles/${rom}.gb"
             --max-instructions 10000000)
-  set_tests_properties(${test} PROPERTIES
-    PASS_REGULAR_EXPRESSION "^no divergence in 10000000 instructions"
-    SKIP_RETURN_CODE 77)
+  set_tests_properties(${test} PROPERTIES SKIP_RETURN_CODE 77)
   if(rom IN_LIST gb_sc_oam_bug_pending)
-    set_tests_properties(${test} PROPERTIES WILL_FAIL TRUE)
+    set_tests_properties(${test} PROPERTIES
+      PASS_REGULAR_EXPRESSION "divergence at entry [0-9]+:")
+  else()
+    set_tests_properties(${test} PROPERTIES
+      PASS_REGULAR_EXPRESSION "^no divergence in 10000000 instructions")
   endif()
 endforeach()
 
