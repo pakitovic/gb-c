@@ -127,6 +127,7 @@ typedef struct object_rom {
     uint8_t wy, wx;
     int wx_frame;
     unsigned pre;
+    int probe;
 } object_rom;
 
 #define OBJECT_ROM_COUNT (GBSC_PPU_ROM_COUNT - WINDOW_ROM_COUNT)
@@ -135,41 +136,51 @@ static const object_rom object_roms[OBJECT_ROM_COUNT] = {
     /* LCDC.0 cleared mid-line (its write lands as rung 5's first part
      * placed it): where it lands against the objects' fetches, and the
      * objects behind the background shown while it is clear. */
-    {"objects-lcdc0-1", 0x40u, 0x92u, 0x93u, 0u, 0x93u, 200u, 0u, 0, 0u},
-    {"objects-lcdc0-2", 0x40u, 0x92u, 0x93u, 3u, 0x93u, 200u, 0u, 0, 0u},
-    {"objects-lcdc0-3", 0x40u, 0x92u, 0x93u, 9u, 0x93u, 200u, 0u, 0, 0u},
+    {"objects-lcdc0-1", 0x40u, 0x92u, 0x93u, 0u, 0x93u, 200u, 0u, 0, 0u, 0},
+    {"objects-lcdc0-2", 0x40u, 0x92u, 0x93u, 3u, 0x93u, 200u, 0u, 0, 0u, 0},
+    {"objects-lcdc0-3", 0x40u, 0x92u, 0x93u, 9u, 0x93u, 200u, 0u, 0, 0u, 0},
     /* SCY changed mid-line: the background row the fetcher reads. */
-    {"objects-scy", 0x42u, 0x03u, 0x00u, 4u, 0x93u, 200u, 0u, 0, 0u},
+    {"objects-scy", 0x42u, 0x03u, 0x00u, 4u, 0x93u, 200u, 0u, 0, 0u, 0},
     /* 8x16 objects. */
-    {"objects-tall", 0x40u, 0x96u, 0x97u, 3u, 0x97u, 200u, 0u, 0, 0u},
+    {"objects-tall", 0x40u, 0x96u, 0x97u, 3u, 0x97u, 200u, 0u, 0, 0u, 0},
     /* With the window: at a fixed WX, and at WX = frame. */
-    {"objects-window-1", 0x40u, 0xF2u, 0xF3u, 3u, 0xF3u, 0u, 47u, 0, 0u},
-    {"objects-window-2", 0x40u, 0xF2u, 0xF3u, 3u, 0xF3u, 0u, 0u, 1, 0u},
+    {"objects-window-1", 0x40u, 0xF2u, 0xF3u, 3u, 0xF3u, 0u, 47u, 0, 0u, 0},
+    {"objects-window-2", 0x40u, 0xF2u, 0xF3u, 3u, 0xF3u, 0u, 0u, 1, 0u, 0},
     /* The window turned on, or WX moved onto the pixel about to leave,
      * while an object is being fetched: the window is only checked when a
      * dot starts outside a fetch (display.c:1952), so it starts after the
      * object. */
-    {"objects-window-lcdc5", 0x40u, 0xF3u, 0xD3u, 1u, 0xD3u, 0u, 0u, 1, 0u},
-    {"objects-window-wx", 0x4Bu, 47u, 200u, 0u, 0xF3u, 0u, 200u, 0, 0u},
+    {"objects-window-lcdc5", 0x40u, 0xF3u, 0xD3u, 1u, 0xD3u, 0u, 0u, 1, 0u, 0},
+    {"objects-window-wx", 0x4Bu, 47u, 200u, 0u, 0xF3u, 0u, 200u, 0, 0u, 0},
     /* The palettes changed mid-line on DMG (rung 5's fourth part): BGP,
      * also seen through the objects behind the background, OBP0 (set up
      * as $E4) and OBP1 ($1B), each through one clock of old | new. */
-    {"objects-bgp", 0x47u, 0x1Bu, 0xE4u, 2u, 0x93u, 200u, 0u, 0, 0u},
-    {"objects-obp0", 0x48u, 0x1Bu, 0xE4u, 2u, 0x93u, 200u, 0u, 0, 0u},
-    {"objects-obp1", 0x49u, 0xE4u, 0x1Bu, 2u, 0x93u, 200u, 0u, 0, 0u},
+    {"objects-bgp", 0x47u, 0x1Bu, 0xE4u, 2u, 0x93u, 200u, 0u, 0, 0u, 0},
+    {"objects-obp0", 0x48u, 0x1Bu, 0xE4u, 2u, 0x93u, 200u, 0u, 0, 0u, 0},
+    {"objects-obp1", 0x49u, 0xE4u, 0x1Bu, 2u, 0x93u, 200u, 0u, 0, 0u, 0},
     /* LCDC.1 cleared mid-line, then set again: where the clear lands
      * against an object fetch (D8; HACKS.md, H1), late in mode 3 with
      * the sliding delay, and as mode 3 starts at the vector. */
-    {"objects-lcdc1-1", 0x40u, 0x91u, 0x93u, 0u, 0x93u, 200u, 0u, 0, 0u},
-    {"objects-lcdc1-2", 0x40u, 0x91u, 0x93u, 3u, 0x93u, 200u, 0u, 0, 0u},
-    {"objects-lcdc1-3", 0x40u, 0x91u, 0x93u, 9u, 0x93u, 200u, 0u, 0, 0u},
-    {"objects-lcdc1-e14", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 14u},
-    {"objects-lcdc1-e15", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 15u},
-    {"objects-lcdc1-e16", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 16u},
-    {"objects-lcdc1-e17", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 17u},
-    {"objects-lcdc1-e18", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 18u},
-    {"objects-lcdc1-e19", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 19u},
-    {"objects-lcdc1-e20", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 20u},
+    {"objects-lcdc1-1", 0x40u, 0x91u, 0x93u, 0u, 0x93u, 200u, 0u, 0, 0u, 0},
+    {"objects-lcdc1-2", 0x40u, 0x91u, 0x93u, 3u, 0x93u, 200u, 0u, 0, 0u, 0},
+    {"objects-lcdc1-3", 0x40u, 0x91u, 0x93u, 9u, 0x93u, 200u, 0u, 0, 0u, 0},
+    {"objects-lcdc1-e14", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 14u, 0},
+    {"objects-lcdc1-e15", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 15u, 0},
+    {"objects-lcdc1-e16", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 16u, 0},
+    {"objects-lcdc1-e17", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 17u, 0},
+    {"objects-lcdc1-e18", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 18u, 0},
+    {"objects-lcdc1-e19", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 19u, 0},
+    {"objects-lcdc1-e20", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 20u, 0},
+    {"objects-lcdc1-p21", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 21u, 1},
+    {"objects-lcdc1-p22", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 22u, 1},
+    {"objects-lcdc1-p23", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 23u, 1},
+    {"objects-lcdc1-p24", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 24u, 1},
+    {"objects-lcdc1-p25", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 25u, 1},
+    {"objects-lcdc1-p26", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 26u, 1},
+    {"objects-lcdc1-p27", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 27u, 1},
+    {"objects-lcdc1-p28", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 28u, 1},
+    {"objects-lcdc1-p29", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 29u, 1},
+    {"objects-lcdc1-p30", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 30u, 1},
 };
 
 /* --- A minimal assembler -------------------------------------------------- */
@@ -551,6 +562,15 @@ static void make_object_rom(as *a, const object_rom *r)
         db2(a, 0x36u, r->v1); /* LD (HL),v1 */
         nops(a, r->gap);
         db2(a, 0x36u, r->v2); /* LD (HL),v2 */
+        if (r->probe) {
+            /* BGP = $1B for 2 NOPs: where it lands shows how long the
+             * line's mode 3 has run so far. */
+            db2(a, 0x3Eu, 0x1Bu); /* LD A,$1B */
+            db2(a, 0xE0u, 0x47u); /* LDH (BGP),A */
+            nops(a, 2u);
+            db2(a, 0x3Eu, 0xE4u); /* LD A,$E4 */
+            db2(a, 0xE0u, 0x47u); /* LDH (BGP),A */
+        }
         db(a, 0xD9u);         /* RETI */
         return;
     }

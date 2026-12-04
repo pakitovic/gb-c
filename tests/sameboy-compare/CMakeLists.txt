@@ -90,7 +90,10 @@ set(gb_sc_window_roms
   objects-bgp objects-obp0 objects-obp1
   objects-lcdc1-1 objects-lcdc1-2 objects-lcdc1-3
   objects-lcdc1-e14 objects-lcdc1-e15 objects-lcdc1-e16
-  objects-lcdc1-e17 objects-lcdc1-e18 objects-lcdc1-e19 objects-lcdc1-e20)
+  objects-lcdc1-e17 objects-lcdc1-e18 objects-lcdc1-e19 objects-lcdc1-e20
+  objects-lcdc1-p21 objects-lcdc1-p22 objects-lcdc1-p23 objects-lcdc1-p24
+  objects-lcdc1-p25 objects-lcdc1-p26 objects-lcdc1-p27 objects-lcdc1-p28
+  objects-lcdc1-p29 objects-lcdc1-p30)
 set(gb_sc_window_tests "")
 foreach(rom IN LISTS gb_sc_window_roms)
   list(APPEND gb_sc_window_tests sameboy_frames_${rom})
