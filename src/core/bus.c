@@ -276,8 +276,9 @@ static void m_cycle(gb_core_t *gb)
  * setting the BG enable bit one dot earlier still, by the pixel leaving
  * the FIFO on that dot (rung 5). The earlier write is the old value OR
  * the new bit 0 (sm83_cpu.c:237), so clearing the bit lands with the rest
- * of LCDC, 1 clock early. SameBoy's object fetch cases ("Hacks ahead") are
- * not copied (D8). Rung 5 adds the scroll registers, which the fetcher
+ * of LCDC, 1 clock early. Of SameBoy's object fetch cases ("Hacks
+ * ahead"), clearing LCDC.1 lands with the earlier write during an object
+ * fetch or at pixel 0, a last-resort hack (docs/HACKS.md, H1). Rung 5 adds the scroll registers, which the fetcher
  * reads: SCX 2 clocks before the M-cycle (GB_CONFLICT_SCX_DMG_AND_CGB_
  * DOUBLE, sm83_cpu.c:302-306) and SCY 1 clock before (GB_CONFLICT_READ_NEW,
  * sm83_cpu.c:137-141). WX lands as the M-cycle starts, but for its first
@@ -365,8 +366,15 @@ static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
             /* One clock of the old value OR the new bits: LCDC's BG enable
              * bit, or the whole palette. */
             uint8_t ored = addr == 0xFF40u ? (uint8_t)(value & 0x01u) : value;
+            uint8_t old = gb_bus_read(gb, addr);
 
-            gb_bus_write(gb, addr, (uint8_t)(gb_bus_read(gb, addr) | ored));
+            /* HACK (docs/HACKS.md, H1; gb_ppu_obj_clear_lands_early):
+             * clearing LCDC.1 lands with this write during an object
+             * fetch or at pixel 0 (SameBoy sm83_cpu.c:230-235). */
+            if (addr == 0xFF40u && !(value & 0x02u)
+                && gb_ppu_obj_clear_lands_early(gb))
+                old = (uint8_t)(old & ~0x02u);
+            gb_bus_write(gb, addr, (uint8_t)(old | ored));
             sync_but(gb, 1u);
         }
         gb_bus_write(gb, addr, value);

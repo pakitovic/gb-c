@@ -685,11 +685,31 @@ static unsigned object_fetch(gb_core_t *gb)
  * abort_fetching_object, whose cycles_for_line correction is the part of
  * the sleep not run). The dot that reads the high byte is past it:
  * SameBoy clears during_object_fetch as that dot starts. */
+static int object_fetching(const gb_ppu *p)
+{
+    return p->obj_step >= PPU_OBJ_WAIT && p->obj_step <= PPU_OBJ_HIGH;
+}
+
 static void object_fetch_abort(gb_ppu *p, uint8_t value)
 {
     if ((p->lcdc & LCDC_OBJ_ON) && !(value & LCDC_OBJ_ON)
-        && p->obj_step >= PPU_OBJ_WAIT && p->obj_step <= PPU_OBJ_HIGH)
+        && object_fetching(p))
         p->obj_step = PPU_OBJ_ABORTED;
+}
+
+/* HACK: a DMG LCDC write lands in two steps, 2 clocks and 1 clock before
+ * its M-cycle (bus.c, land_write); clearing LCDC.1 lands with the first
+ * one, not the second, while an object is being fetched or when the
+ * pixel about to leave is pixel 0. SameBoy ea667ad7 GB_CONFLICT_DMG_LCDC
+ * (sm83_cpu.c:218-235), which it calls "Hacks ahead": LCDC.1 is read both
+ * by the object fetch and by the pixel leaving the FIFO, "and both behave
+ * differently when it comes to access conflicts"; no mechanism is known.
+ * Motivated by Mealybug m3_lcdc_obj_en_change and _variant; guarded by
+ * sameboy_frames_objects-lcdc1-2, -3 and -e14 to -e20 (docs/HACKS.md,
+ * H1). */
+int gb_ppu_obj_clear_lands_early(const gb_core_t *gb)
+{
+    return gb->ppu.x_pos == 0u || object_fetching(&gb->ppu);
 }
 
 /* One entry leaves the OBJ FIFO with every background pixel, when it holds

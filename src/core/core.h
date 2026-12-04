@@ -227,6 +227,9 @@ unsigned gb_ppu_locks(const gb_core_t *gb);
 /* $FF40-$FF4B, reg = $40-$4B. */
 uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg);
 void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value);
+/* HACK (docs/HACKS.md, H1): whether clearing LCDC.1 now lands with the
+ * earlier of LCDC's two writes (bus.c, land_write). */
+int gb_ppu_obj_clear_lands_early(const gb_core_t *gb);
 
 /* --- OAM DMA (dma.c; phase-4.md, M10) ------------------------------------ */
 
