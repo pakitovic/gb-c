@@ -927,8 +927,8 @@ line budget.
 
 Run once on 2026-12-04 (`AGENTS.md`, phase cycle, step 4; gate criterion
 5), on `main` at `ee049f9`, preset `asan-ubsan` with `-DGB_RUN_HELD_OUT=ON`.
-**In progress:** two follow-ups below are open, and the gate box stays
-unticked until the maintainer closes it.
+**In progress:** one follow-up is open (the first visible pixel, below),
+and the gate box stays unticked until the maintainer closes it.
 
 **Bench correction (maintainer's decision).** The picture tests (Mealybug,
 AGE `m3-*`) were registered without a boot ROM. Their hardware references
@@ -972,6 +972,37 @@ and the two `m3_lcdc_obj_en_change` tests become gate tests when it lands.
 The nine Mealybug tests SameBoy fails and docboy passes, and the two AGE
 failures, go to a research study of docboy's model before the phase
 closes. No code changed for the held-out run.
+
+**Follow-ups (2026-12-04).**
+
+- The aborted object fetch landed (PR #60, `docs/HACKS.md`, H1): the two
+  `m3_lcdc_obj_en_change` tests pass and moved to the gate (rung 5), so
+  the held-out list holds 38 tests and **27 of 38** pass (preset
+  `asan-ubsan`, `main` at `efd3bc9` and later).
+- The docboy study (`docs/research/dmg-revisions.md`): the Mealybug
+  "blob" references are a different SoC revision, most likely a DMG-C.
+  Seven tests (`m3_lcdc_bg_map_change`, `m3_lcdc_obj_size_change`,
+  `m3_lcdc_obj_size_change_scx`, `m3_lcdc_tile_sel_change`,
+  `m3_lcdc_tile_sel_win_change`, `m3_lcdc_win_map_change`,
+  `m3_scy_change`) fail because the fetcher's `LCDC` bits and `SCY` land
+  one clock earlier there; gb-c keeps the DMG-B landing SameBoy models
+  (maintainer's decision) and they stay red as a revision difference.
+  `m3_lcdc_win_en_change_multiple_wx` stays 40 pixels from its DMG-B
+  image, as SameBoy does, not analysed further.
+- AGE `oam-write-dmgC` (analysed at the maintainer's request): gb-c's and
+  SameBoy's OAM match byte for byte until instruction 2,265,967, a
+  `LD [HL+],A` with HL = `$FE08` in mode 2 (LY 1); both store `$81` at
+  `$FE08`, and SameBoy also copies row 1 over row 0 through its OAM
+  corruption code (`oam_bug_secondary_read_corruption`, `Core/memory.c:111-123`).
+  It is the OAM corruption bug, phase 5 (maintainer's decision; recorded in
+  `docs/research/phase-5-notes.md`). SameBoy still fails the test with the
+  same final registers as gb-c.
+- **Open:** the first visible pixel of a line. Mealybug
+  `m3_lcdc_bg_en_change` (DMG-B, 4 pixels, column 0, rows 19-22) and AGE
+  `m3-bg-bgp` (DMG-C, 2 pixels, column 0, rows 9 and 21): gb-c, SameBoy and
+  docboy draw the value just written where the hardware shows the old one.
+  A research thread looks for its mechanism before the phase closes
+  (maintainer's decision).
 
 **Local ROMs against SameBoy, frame by frame.** The maintainer's local
 folder holds no DMG demo (its demos are CGB-only), so the run used
@@ -1032,3 +1063,4 @@ outside phase 4:
 | 2026-12-04 | D8 amended after the held-out run (maintainer's decisions): the object fetch aborted by clearing `LCDC.1` is modelled as SameBoy does it (`memory.c:1551-1557`, `display.c:1951-2030`): from the fetch's first dot until its high tile byte is read, the clear cancels the dots left of the step under way, the next dot pops a pixel and steps the background fetcher with no window or object check, and the object stays selected. Clearing `LCDC.1` also lands with `LCDC`'s earlier write during an object fetch or at pixel 0 (`sm83_cpu.c:230-235`, SameBoy's "Hacks ahead"): a rule 8 hack, the project's first (`docs/HACKS.md`, H1). Mealybug `m3_lcdc_obj_en_change` and `_variant` leave the held-out for the gate, rung 5, run from the official boot ROM (their tiles are its logo, D9) with a 364-frame budget; with the abort alone they stay 2 and 18 pixels off, with the hack they pass. Ten synthetic ROMs (`sameboy_frames_objects-lcdc1-*`) clear and set `LCDC.1` mid-line and as mode 3 starts, 1,700 frames identical to SameBoy each; all ten fail without the abort, nine without the fetch case, five without the pixel 0 case. The pixel hold with an object at X = 0 pending (`display.c:660-665`) is not modelled: no test sees it. |
 | 2026-12-04 | Independent review of the `LCDC.1` abort (PR #60): SameBoy's `during_object_fetch` is set as each pipeline dot starts, cleared by the first object's high tile byte read and set again only on the next pixel's dot (`display.c:1951`, `2000`, `2030`), so an object stacked at the X of one already fetched is neither aborted nor subject to the early clear (H1). gb-c keeps the same bit (`obj_run_fetched`). The pictures did not show it: ten more synthetic ROMs (`sameboy_frames_objects-lcdc1-p21` to `-p30`) write `BGP` after the two `LCDC` writes, so where it lands measures mode 3's length; all ten failed before the fix, at frame 338, and pass after it. `HACKS.md` H1 records that SameBoy leaves the MGB out of the pixel 0 case (phase 15 must follow) and that the pixel 0 condition is not limited to mode 3, invisible in both emulators. |
 | 2026-12-04 | Rule 8 and the held-out (maintainer's decision, independent review of PR #60, D1): hack H1 is motivated by Mealybug `m3_lcdc_obj_en_change` and `_variant` as gate tests. They left the held-out for rung 5 by the maintainer's decision at the closing held-out run (`AGENTS.md`, phase cycle, step 4: a debugged held-out test becomes a normal gate test), and only then did H1 enter, so "a held-out test never motivates a hack before its phase closes" holds. `AGENTS.md` rule 8 is not changed. |
+| 2026-12-04 | Held-out run, follow-ups ("Held-out run"): 27 of 38 pass after the two `m3_lcdc_obj_en_change` tests moved to the gate (PR #60). The docboy study classes seven Mealybug failures as a revision difference (blob, most likely DMG-C), kept red with SameBoy's DMG-B landing; AGE `oam-write-dmgC` is the OAM corruption bug and goes to phase 5 (maintainer's decision); the first visible pixel (`m3_lcdc_bg_en_change`, AGE `m3-bg-bgp`) goes to a research thread before closing (maintainer's decision). |
