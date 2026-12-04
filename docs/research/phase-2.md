@@ -307,6 +307,10 @@ uint8_t gb_cpu_interrupt_flags(gb_cpu *cpu);  /* IF, $FF0F, bits 4-0 */
 void gb_cpu_clear_interrupt_flag(gb_cpu *cpu, uint8_t bit);
 ```
 
+Replaced in phase 4 by `gb_cpu_cycle_dispatch_push()`, the PCL push's
+M-cycle, in which the owner samples IF and clears the bit taken
+(`docs/research/phase-4.md`, decision log, the CPU/IF change).
+
 - **Why two reads and not one `IE & IF`:** during dispatch SameBoy reads IE
   right after the PCH push and IF after the PCL push (`sm83_cpu.c:1672-1681`).
   A PCH push to `$FFFF` can therefore cancel the dispatch and a PCL push to

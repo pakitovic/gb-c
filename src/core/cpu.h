@@ -6,8 +6,8 @@
  * (docs/research/phase-2.md, D3, D4 and D8). Two parties implement it:
  *
  *   - The CPU implements gb_cpu_run().
- *   - Whoever owns the CPU implements the four gb_cpu_cycle_*() functions,
- *     the three interrupt inputs and the opcode fetch report: the system
+ *   - Whoever owns the CPU implements the six gb_cpu_cycle_*() functions,
+ *     the two interrupt inputs and the opcode fetch report: the system
  *     bus inside the core
  *     (phase 3), or the flat fake memory of the SingleStepTests runner
  *     (tests/sst/), which records every call.
