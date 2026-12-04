@@ -244,7 +244,9 @@ static void sync_but(gb_core_t *gb, unsigned early)
     gb->ppu_owed = early;
 }
 
-static void write_m_cycle(gb_core_t *gb, uint16_t addr, uint8_t value)
+/* Lands a CPU write where D8 puts it and returns how many clocks of its
+ * M-cycle the PPU has run; m_cycle_rest() then ends the M-cycle. */
+static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
     unsigned early = lands_early(addr);
 
@@ -259,29 +261,34 @@ static void write_m_cycle(gb_core_t *gb, uint16_t addr, uint8_t value)
             sync_but(gb, 1u);
         }
         gb_bus_write(gb, addr, value);
-        m_cycle_rest(gb, 0u);
-        return;
+        return 0u;
     }
     gb_bus_sync(gb);
     if (addr == 0xFF0Fu) {
         gb_ppu_advance(gb, 1u);
         gb_bus_write(gb, addr, value);
-        m_cycle_rest(gb, 1u);
-    } else if (addr == 0xFF41u) {
+        return 1u;
+    }
+    if (addr == 0xFF41u) {
         gb_bus_write(gb, addr, 0xFFu);
         gb_ppu_advance(gb, 1u);
         gb_bus_write(gb, addr, value);
-        m_cycle_rest(gb, 1u);
-    } else if (addr == 0xFF4Bu) {
+        return 1u;
+    }
+    if (addr == 0xFF4Bu) {
         gb_bus_write(gb, addr, value);
         gb->ppu.wx_just_changed = 1u;
         gb_ppu_advance(gb, 1u);
         gb->ppu.wx_just_changed = 0u;
-        m_cycle_rest(gb, 1u);
-    } else {
-        gb_bus_write(gb, addr, value);
-        m_cycle(gb);
+        return 1u;
     }
+    gb_bus_write(gb, addr, value);
+    return 0u;
+}
+
+static void write_m_cycle(gb_core_t *gb, uint16_t addr, uint8_t value)
+{
+    m_cycle_rest(gb, land_write(gb, addr, value));
 }
 
 /* --- The CPU's owner (src/core/cpu.h) ------------------------------------- */
@@ -342,12 +349,46 @@ uint8_t gb_cpu_interrupt_flags(gb_cpu *cpu)
     return gb->iflag;
 }
 
-void gb_cpu_clear_interrupt_flag(gb_cpu *cpu, uint8_t bit)
+/* The PCL push of interrupt dispatch (cpu.h; docs/research/phase-4.md,
+ * the CPU/IF change), as SameBoy's GB_cpu_run does it on DMG
+ * (sm83_cpu.c:1674-1697):
+ *   - IF is sampled as the push lands, so a request raised later in the
+ *     M-cycle does not take part (it reads io_registers[GB_IO_IF] right
+ *     after cycle_write());
+ *   - a push onto IF itself lands as the M-cycle starts, not one clock in
+ *     as a CPU write to IF does, and IF is sampled just before it:
+ *     cycle_write_if() (:96-111) writes past the conflict map and returns
+ *     the old value (maintainer's decision; SameBoy marks its timing as
+ *     not verified);
+ *   - the request taken is the lowest bit of IE & that sample, and its IF
+ *     bit is cleared 2 clocks into the M-cycle (pending_cycles - 2,
+ *     :1689-1693): a second request from the same source raised in the
+ *     M-cycle's first 2 clocks is lost, one raised in the last 2 is kept
+ *     pending, and so is one the timer raises as the M-cycle ends. */
+uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
+                                   uint8_t enabled)
 {
     gb_core_t *gb = core_of(cpu);
+    unsigned done;
+    unsigned pending;
+    uint8_t sampled;
 
+    if (addr == 0xFF0Fu) {
+        gb_bus_sync(gb);
+        sampled = gb->iflag;
+        gb_bus_write(gb, addr, value);
+        done = 0u;
+    } else {
+        done = land_write(gb, addr, value);
+        sampled = gb->iflag;
+    }
+    pending = (unsigned)enabled & sampled & 0x1Fu;
+    pending &= ~pending + 1u; /* the lowest bit */
     gb_bus_sync(gb);
-    gb->iflag = (uint8_t)(gb->iflag & ~(1u << bit) & 0x1Fu);
+    gb_ppu_advance(gb, 2u - done);
+    gb->iflag = (uint8_t)(gb->iflag & ~pending & 0x1Fu);
+    m_cycle_rest(gb, 2u);
+    return (uint8_t)pending;
 }
 
 /* gb.h's instruction callback, at SameBoy's execution callback point. */

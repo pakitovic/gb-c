@@ -196,9 +196,6 @@ endforeach()
 set_tests_properties(${gb_sc_dispatch_tests} PROPERTIES
   PASS_REGULAR_EXPRESSION "^no divergence in 100000 instructions"
   SKIP_RETURN_CODE 77)
-# Pending until the CPU/IF change: gb-c samples and clears IF after the
-# dispatch's last M-cycle, so every ROM diverges.
-set_tests_properties(${gb_sc_dispatch_tests} PROPERTIES WILL_FAIL TRUE)
 
 # gb-c's power-on WRAM, HRAM and OAM against SameBoy's, both drawn from the
 # same seed (docs/research/phase-4.md, D6).

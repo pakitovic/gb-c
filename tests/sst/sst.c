@@ -285,7 +285,8 @@ void gb_cpu_cycle_idu(gb_cpu *cpu, uint16_t addr)
  * Interrupt inputs (phase-2.md, D3). SingleStepTests assumes no interrupt
  * is ever dispatched: it ignores initial.ie, and $FFFF and $FF0F are plain
  * RAM in its cases. IE and IF therefore read 0, so the CPU never dispatches
- * and HALT always halts, and there is no IF bit to clear.
+ * and HALT always halts. The dispatch push is never reached; it would be
+ * an ordinary write that takes no request.
  */
 uint8_t gb_cpu_interrupt_enable(gb_cpu *cpu)
 {
@@ -299,10 +300,12 @@ uint8_t gb_cpu_interrupt_flags(gb_cpu *cpu)
     return 0;
 }
 
-void gb_cpu_clear_interrupt_flag(gb_cpu *cpu, uint8_t bit)
+uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
+                                   uint8_t enabled)
 {
-    (void)cpu;
-    (void)bit;
+    (void)enabled;
+    gb_cpu_cycle_write(cpu, addr, value);
+    return 0;
 }
 
 /* SingleStepTests has no instruction boundary event to compare. */
