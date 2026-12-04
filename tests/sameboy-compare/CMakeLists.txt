@@ -74,7 +74,8 @@ set(gb_sc_tests
 # synthetic PPU ROMs (tools/sameboy-compare/ppu_rom.h), boot ROM from
 # power-on. 1,700 frames cover the boot ROM (about 334) and the sweep of
 # WX, or of the objects' X, 0-167 against SCX 0-7 (1,344). Same list as
-# ppu_rom.c.
+# ppu_rom.c. The objects-lcdc1-* ROMs are the LCDC.1 object fetch abort
+# (phase-4.md, D8) and its early clear (docs/HACKS.md, H1).
 set(gb_sc_window_roms
   window-sweep-8 window-sweep-9 window-sweep-10 window-sweep-11
   window-lcdc5-1 window-lcdc5-2 window-lcdc5-3 window-lcdc5-4
@@ -86,7 +87,10 @@ set(gb_sc_window_roms
   palette-bgp-1 palette-bgp-2 palette-bgp-window
   objects-lcdc0-1 objects-lcdc0-2 objects-lcdc0-3 objects-scy objects-tall
   objects-window-1 objects-window-2 objects-window-lcdc5 objects-window-wx
-  objects-bgp objects-obp0 objects-obp1)
+  objects-bgp objects-obp0 objects-obp1
+  objects-lcdc1-1 objects-lcdc1-2 objects-lcdc1-3
+  objects-lcdc1-e14 objects-lcdc1-e15 objects-lcdc1-e16
+  objects-lcdc1-e17 objects-lcdc1-e18 objects-lcdc1-e19 objects-lcdc1-e20)
 set(gb_sc_window_tests "")
 foreach(rom IN LISTS gb_sc_window_roms)
   list(APPEND gb_sc_window_tests sameboy_frames_${rom})

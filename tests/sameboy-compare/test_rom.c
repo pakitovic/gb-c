@@ -99,10 +99,10 @@ static void test_deterministic(gbt_ctx *t)
 }
 
 /* The window and object ROMs (ppu_rom.c): the same header rules, the
- * entry point's JP $0150, the STAT vector's JP to a handler (and the
- * VBlank vector's, for the object ROMs), every name distinct, the bytes
- * the same on every call whatever the buffer held, and an unknown name
- * refused. */
+ * entry point's JP $0150, the STAT vector's JP to a handler or, for the
+ * objects-lcdc1-e* ROMs, the handler itself (and the VBlank vector's JP,
+ * for the object ROMs), every name distinct, the bytes the same on every
+ * call whatever the buffer held, and an unknown name refused. */
 static void test_ppu_roms(gbt_ctx *t)
 {
     static uint8_t x[GBSC_ROM_SIZE], y[GBSC_ROM_SIZE];
@@ -128,8 +128,22 @@ static void test_ppu_roms(gbt_ctx *t)
         GBT_CHECK(t, x[0x014D] == header_checksum(x));
         GBT_CHECK(t, ((unsigned)x[0x014E] << 8 | x[0x014F])
                          == global_checksum(x));
-        GBT_CHECK(t, x[0x0048] == 0xC3u); /* JP handler */
-        GBT_CHECK(t, ((unsigned)x[0x004A] << 8 | x[0x0049]) >= 0x0150u);
+        if (strncmp(name, "objects-lcdc1-e", 15) == 0) {
+            /* The handler at the vector: NOPs, LD (HL),$91 ... RETI,
+             * below the entry point. */
+            unsigned k = 0x0048u;
+
+            while (k < 0x0100u && x[k] == 0x00u)
+                k++;
+            GBT_CHECK(t, k > 0x0048u && x[k] == 0x36u && x[k + 1u] == 0x91u);
+            while (k < 0x0100u && x[k] != 0xD9u)
+                k++;
+            GBT_CHECK(t, k < 0x0100u);
+        } else {
+            GBT_CHECK(t, x[0x0048] == 0xC3u); /* JP handler */
+            GBT_CHECK(t, ((unsigned)x[0x004A] << 8 | x[0x0049])
+                             >= 0x0150u);
+        }
         if (strncmp(name, "objects-", 8) == 0) {
             GBT_CHECK(t, x[0x0040] == 0xC3u);
             GBT_CHECK(t, ((unsigned)x[0x0042] << 8 | x[0x0041]) >= 0x0150u);
