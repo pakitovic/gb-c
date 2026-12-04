@@ -33,7 +33,9 @@ set(gb_mealybug_dmg_b m3_lcdc_bg_en_change m3_lcdc_win_en_change_multiple_wx)
 # Known failures of the closed phase 4 held-out run (maintainer's decision,
 # 2026-12-04; docs/research/phase-4.md, "Held-out run"). Each fails the same
 # way in SameBoy (GB_MODEL_DMG_B), so it is registered EXPECT fail: green
-# while it fails as analysed, red the day its picture changes.
+# while its verdict is fail, red the day it stops failing (pass, timeout or
+# hang). A picture that changes but still fails stays green: pinning these
+# against SameBoy with sameboy-compare frames is a possible later task.
 #  - Revision difference (docs/research/dmg-revisions.md): the blob
 #    references, most likely a DMG-C, land the fetcher's LCDC bits and SCY
 #    one clock earlier than the DMG-B gb-c and SameBoy model.

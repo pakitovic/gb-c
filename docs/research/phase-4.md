@@ -1017,8 +1017,11 @@ analysed further), two are the first visible pixel, and AGE
 `oam-write-dmgC` is phase 5's OAM corruption bug. Now that the phase is
 closed its held-out tests run as gate tests, and these eleven are
 registered `EXPECT fail` with their reason in the test lists
-(maintainer's decision): green while they fail as analysed, red the day
-their result changes.
+(maintainer's decision): green while their verdict is `fail`, red the day
+they stop failing (pass, timeout or hang). A failure that changes but still
+fails stays green; pinning the ten picture tests against SameBoy with
+`sameboy-compare frames` (gb-c matches it pixel for pixel on them) is a
+possible later task (independent review of PR #66).
 
 **Local ROMs against SameBoy, frame by frame.** The maintainer's local
 folder holds no DMG demo (its demos are CGB-only), so the run used
