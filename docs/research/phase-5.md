@@ -10,8 +10,8 @@ the pre-research notes `docs/research/phase-5-notes.md` (2026-12-03), which
 this change deletes; every note was checked against its source and is
 either confirmed below or corrected.
 
-**Status: draft, 2026-12-04.** D1–D5 are proposed for acceptance; Q1–Q3
-are decided (D6–D8); Q4–Q6 are open and are put to the maintainer one at a time.
+**Status: draft, 2026-12-04.** D1–D5 are proposed for acceptance; Q1–Q4
+are decided (D6–D9); Q5–Q6 are open and are put to the maintainer one at a time.
 
 Phase 5 adds one CPU–PPU interaction: while the PPU scans OAM in mode 2, a
 CPU access to `$FE00-$FEFF`, or an IDU cycle whose 16-bit value is in that
@@ -404,6 +404,18 @@ no more. Test 7 stays covered twice: by the aggregate, which runs it to
 on the single from `$0100`, where gb-c must follow SameBoy instruction by
 instruction, the overflow and crash included.
 
+### D9. gb-c's IDU cycles stay as phase 2 left them
+
+Maintainer's decision (Q4, 2026-12-04). The dispatch reports `IDU(PC)` in its
+second M-cycle and `IDU(SP)` in its third, and a taken `JR cc` reports PC
+before the offset is added, as `JR` does (GBCTR's order; `docs/research/
+phase-2.md`, D4, D5). SameBoy's two differences (M4) are recorded as not
+observed by any listed test: they need SP or PC in `$FE00-$FEFF` during mode
+2. SameBoy marks both "Todo: test T-cycle timing" and treats `JR` and `JR cc`
+differently. D7's synthetic ROM stays clear of both (no dispatch and no
+taken `JR cc` with an OAM address), so it compares only what both cores
+model alike; a hardware test that separates them would reopen this.
+
 ## ROM test lists
 
 | Test | Source | Detector | Label |
@@ -451,7 +463,8 @@ need the boot ROM is settled when they are wired.
    for; keep `7` covered by the aggregate (hardware-verified image, "07:ok")
    and keep the single in criterion 3, where gb-c must follow SameBoy
    instruction by instruction, crash included.
-4. **Q4 — Dispatch and `JR cc` IDU timing (M4).** Recommended: keep gb-c's
+4. ~~**Q4 — Dispatch and `JR cc` IDU timing (M4).**~~ Decided (D9).
+   **Q4 as asked:** Recommended: keep gb-c's
    cycles (GBCTR's order, phase 2's contract) and record SameBoy's two
    differences as unobserved by any listed test; a synthetic `sameboy-compare`
    ROM would show them, so if the maintainer prefers strict alignment, the
@@ -480,3 +493,4 @@ of the bug is ~120 lines; the phase should stay well inside both budgets.
 | 2026-12-04 | D6 (Q1, maintainer's decision): the read pattern is selected by the row for every read, as SameBoy and docboy do; no read-with-IDU kind; the roadmap's deliverable and gate criterion 4 amended to match. |
 | 2026-12-04 | D7 (Q2, maintainer's decision): SameBoy's whole DMG-B read function enters, `$40`'s "zeros" choice included, guarded by a synthetic `sameboy-compare` ROM that sweeps every row of mode 2 (new gate criterion); MGB/SGB2 branches and the mode 2 edge cases stay out. |
 | 2026-12-04 | D8 (Q3, maintainer's decision): `7-timing_effect` leaves the `$A000` criterion (its text output overflows into its own code); it stays covered by the aggregate and by `sameboy-compare` on the single. |
+| 2026-12-04 | D9 (Q4, maintainer's decision): gb-c keeps its dispatch and `JR cc` IDU cycles (GBCTR's order); SameBoy's differences recorded as unobserved; D7's synthetic ROM avoids both. |
