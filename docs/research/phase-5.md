@@ -403,7 +403,9 @@ problem the roadmap asked for before dropping it. It is judged by `memory-byte`
 no more. Test 7 stays covered twice: by the aggregate, which runs it to
 "07:ok" and whose picture c-sp verified on a DMG-C, and by `sameboy-compare`
 on the single from `$0100`, where gb-c must follow SameBoy instruction by
-instruction, the overflow and crash included.
+instruction, the overflow and crash included. docboy leaves it out too: its
+`tests/config/dmg.json` lists Blargg's `oam_bug` singles `1`–`6` and `8`
+only.
 
 ### D9. gb-c's IDU cycles stay as phase 2 left them
 
@@ -463,7 +465,11 @@ The singles and the aggregate before any phase 5 code (`asan-ubsan`,
 are registered as gate tests; `2`, `4`, `5`, `8` and the aggregate (2,271
 pixels off) are pending. `sameboy-compare` already finds no divergence on
 `1`, `3` and `6` in 10,000,000 instructions; `2`, `4`, `5`, `7` and `8`
-diverge (first at instructions 227,159 to 282,520) and are pending.
+diverge (first at instructions 227,159 to 282,520) and are pending: each
+passes only while it reports a divergence, so a crash or sanitizer abort
+is never green. `1`, `3` and `6` need no corruption, so they are gate tests
+from the start and guard against the triggers. The two synthetic ROMs (D7,
+D10) are registered with their generator, in D5's fourth step.
 
 ## Open questions (one at a time)
 
