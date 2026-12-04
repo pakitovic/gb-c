@@ -7,10 +7,13 @@ where they differ, the pitfalls gb-cycle hit, the ROM test lists that
 `docs/research/phase-1.md` (D3) left to this phase, and the decisions taken
 with the maintainer (D-numbers, decision log at the end).
 
-**Status: reviewed, 2026-12-03.** D1–D4 were accepted at the review (D2
-with one change: palettes per suite); Q1–Q7 were put to the maintainer one
-at a time and are decided (D5–D11). `AGENTS.md` gained anti-hack rule 8
-(last-resort hacks) during the review.
+**Status: reviewed, 2026-12-03; closing review done, 2026-12-04.** D1–D4
+were accepted at the review (D2 with one change: palettes per suite); Q1–Q7
+were put to the maintainer one at a time and are decided (D5–D11).
+`AGENTS.md` gained anti-hack rule 8 (last-resort hacks) during the review.
+Every ladder rung passes and the closing review (below) found every
+mechanism implemented as a mechanism; Q8 is deferred. Only the held-out run
+remains.
 
 Phase 4 adds the DMG PPU, OAM DMA and the boot ROM run by gb-c itself. From
 this phase on the PPU registers stop reading `$FF` (`docs/research/phase-3.md`,
@@ -158,7 +161,7 @@ The heart of the phase (Pan Docs, "Pixel FIFO"; SameBoy
   and AGE `oam-read-dmgC-cgbBC`, `oam-write-dmgC`, `vram-read-dmgC` measure
   them.
 - `$FEA0–$FEFF` on DMG: reads depend on the PPU mode (Pan Docs, "FEA0–FEFF
-  range"); deferred from phase 3.
+  range"); deferred from phase 3, done at rung 2 (decision log).
 - Mooneye `bits/mem_oam` checks which OAM bits are readable (all of them).
 - **Not in scope:** the OAM corruption bug (phase 5).
 
@@ -280,7 +283,7 @@ side included").
 
 ### M13. Power-on RAM contents
 
-- WRAM powers on with garbage on hardware. Until D6, gb-c fills it with `$00`, as
+- WRAM powers on with garbage on hardware. Until D6, gb-c filled it with `$00`, as
   SameBoy does with its randomness off (`GB_random()` returns 0 when
   disabled; `reset_ram`, `gb.c:1454-1514`).
 - BullyGB's "Uninitialized RAM State" fails when every WRAM byte is `$00`
@@ -667,7 +670,8 @@ as in phase 3. None is debugged before the closing run.
 - **Reference revisions.** AGE's references and test names are DMG-C;
   Mealybug's "DMG-blob" ones come from its author's emulator. A failure
   there is first checked against SameBoy (`GB_MODEL_DMG_B`) before it is
-  read as a gb-c fault, and the analysis is recorded.
+  read as a gb-c fault, and the analysis is recorded. The closing review
+  made this the general rule in `AGENTS.md` ("What gb-c is").
 - **Demos against SameBoy, frame by frame.** `tools/sameboy-compare` gains
   a framebuffer mode (both sides' frames compared at each VBlank, first
   differing frame reported) as the **last task of the phase**, run only at
@@ -707,7 +711,10 @@ tests from `tests/roms/pending.cmake` (test first, as phase 3's D8):
 8. OAM DMA (rungs 6 and 7).
 9. BullyGB (rung 8).
 10. Framebuffer mode of `sameboy-compare` (D10), dossier review, then the
-    held-out run.
+    held-out run. The framebuffer mode landed early, with the window
+    (seventh change, second part); the ninth change reduced to confirming
+    BullyGB, which the eighth change had already made pass (closing
+    review).
 
 **Rejected:** the boot ROM after BullyGB (rungs 5–8 would be built without
 the per-instruction comparison); OAM DMA before the FIFO (rung 6 timing
@@ -783,7 +790,9 @@ local demos compared frame by frame against SameBoy).
    framebuffer mode in `sameboy-compare`; recommended as the last task of the
    phase, run only at closing.
 7. ~~**Q7 — Order of the work.**~~ Decided (D11).
-8. **Q8 — OAM DMA in HALT and at a wake (M10).** Open, for the dossier
+8. ~~**Q8 — OAM DMA in HALT and at a wake (M10).**~~ Deferred at the
+   closing review (maintainer's decision, 2026-12-04; see "Closing review").
+   **Q8 as asked:** Open, for the dossier
    review (D11's tenth change). The DMA freezes while the CPU is halted and
    takes one M-cycle as a request wakes the CPU or starts any dispatch, as
    SameBoy does (`sm83_cpu.c:1640-1661`, "TODO: verify the timing!";
@@ -807,6 +816,98 @@ local demos compared frame by frame against SameBoy).
 `AGENTS.md`: PPU 4,000 lines, DMA (OAM + HDMA) 600. HDMA is CGB (phase 17),
 so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 `display.c` is 2,498 lines and docboy's PPU 3,914, both with CGB.
+
+At the closing review (`main` at `1176ea8`, physical lines, tests
+excluded): CPU 1,116 of 2,000 (`cpu.c` 931, `cpu.h` 185); PPU 1,441 of
+4,000 (`ppu.c`); timer and interrupts 169 of 500 (`timer.c`); DMA 148 of
+600 (`dma.c`); bus and memory map 686 of 1,000 (`bus.c` 526, `cart.c`
+160). Shared files outside every row: `core.h` 318, `gb.c` 309, `serial.c`
+98, `power_on.h` 23. The bus grew most in this phase (289 lines after rung
+3, 526 now), with the lazy PPU sync, the write landings and the DMA
+conflicts.
+
+## Closing review
+
+Done on 2026-12-04 (`AGENTS.md`, phase cycle, step 3), on `main` at
+`1176ea8`, with the decisions below taken by the maintainer one at a time.
+
+**Mechanisms.** M1–M13 are implemented as mechanisms and D1–D11 are met.
+`docs/HACKS.md` lists no hack and no `HACK:` comment exists in `src/` or
+`include/`. `tests/roms/pending.cmake` is empty. Preset `dev`: 783 tests
+pass, the 40 held-out are disabled; among them `ashiepaws-bully` (rung 8,
+D11's ninth change, which only had to confirm it),
+`sameboy_compare_dmg_boot_rom_checksum_zero` and `_nonzero` (gate criterion
+2) and `sameboy_compare_cpu_instrs` (gate criterion 3).
+
+**Out of scope, with their phase:** the ICD callbacks (phase 16, D4); the
+OAM corruption bug (phase 5, D4); `oam_dma/sources-GS` (phase 7, D7);
+`bits/unused_hwio-GS` and `boot_hwio-dmgABCmgb` (phase 8, D7); the batching
+conditions of `STOP`, HDMA and the ICD pixel callback (phases 6, 17 and
+21; seventh change, first part); CGB behaviour (phase 17, D4).
+
+**Not modelled, by decision:** the object fetch aborted by clearing
+`LCDC.1` (D8; only the held-out Mealybug `m3_lcdc_obj_en_change` needs it);
+SameBoy's and docboy's admitted hacks (D8); SameBoy's 300-dot batch of a
+line with the window or an object, which gb-c runs dot by dot (seventh
+change, second and third parts).
+
+**Known differences from SameBoy or from hardware**, each recorded where it
+was decided:
+
+- OAM DMA source `$A0` with no cartridge RAM: SameBoy reads the external
+  data bus's last value for a few clocks (open bus, `memory.c:430-433`,
+  `806-818`); gb-c does not model open bus (phase 3, D5). Maintainer's
+  decision: an open question of phase 7 (mappers and cartridge RAM),
+  written in the roadmap there.
+- Illegal opcodes: gb-c locks the CPU where SameBoy clears `IE` and halts
+  (phase 2, D8), and counts the illegal opcode's own fetch as an M-cycle
+  the DMA advances in, which SameBoy freezes (eighth change, first part).
+  The only effect is one more DMA step after the CPU hangs; no test sees
+  it. Accepted.
+- SameBoy writes `oam[$A0]`, past OAM, on a halted VRAM-sourced DMA step;
+  gb-c skips it, since nothing reads it (eighth change, second part).
+- Values that are SameBoy's choice, not hardware truth: the PCL push onto
+  `IF` landing as its M-cycle starts (the CPU/IF change; SameBoy marks it
+  unverified), `OBP0`, `OBP1` and `DMA` powering on at `$FF` (D9), the
+  system counter at 8 on power-on (sixth change).
+- The WY check as a line starts is kept for parity with SameBoy with no
+  DMG effect found (seventh change, second part).
+
+**Q8, deferred** (maintainer's decision, 2026-12-04): gb-c keeps SameBoy's
+model, the DMA frozen in M-cycles the CPU spends halted and one M-cycle
+given back as a request wakes the CPU or starts a dispatch
+(`sm83_cpu.c:1625-1661`). The oracles disagree: docboy `63fba7b` advances
+the DMA on every T-cycle unless the CPU is stopped (`core/core.cpp`,
+`Core::tick_t0()` to `tick_t3()`), so in docboy HALT does not freeze it.
+No test settles it: no Mooneye ROM, no gate ROM and none of docboy's 68 DMG
+DMA ROMs combine a transfer with `HALT`. Following `AGENTS.md` ("When two
+oracles disagree…") the disagreement is recorded here and the question
+reopens when a hardware test appears (a candidate: a ROM that halts during
+a transfer and reads OAM after the wake, run on hardware). The unit and
+synthetic tests that guard SameBoy's model stay (`test_dma`,
+`dma-ppu-halt`, `dma-ppu-halt-vram`, `dma-ppu-halt-ime`).
+
+**A second oracle for a rung 7 decision.** docboy agrees with SameBoy, not
+Pan Docs, that `STAT` reads mode 0 during the OAM scan while a transfer is
+active (`ppu/ppu.cpp:715-727`), and its suite checks it on DMG with six
+ROMs (`tests/roms/dmg/docboy/dma/dma_during_oam_scan_*`, result byte at
+`$FFF0`, `tests/config/dmg.json`). They are not registered here: docboy's
+suite and its result byte are added when a phase adds it (phase 6 fetches
+its joypad and `STOP` ROMs; phase 1's open question on the result byte).
+
+**DMG-B.** gb-c's DMG is a DMG-B, as SameBoy's `GB_MODEL_DMG_B`; the rule
+for test revisions was implicit in D6 and D10 and the list files, and is
+now written in `AGENTS.md` ("What gb-c is", maintainer's decision): a test
+whose suffix excludes DMG-B is not registered; one checked only on another
+revision (AGE `dmgC`, Mealybug `dmg_blob`) may be, with its failures
+compared with SameBoy first; a DMG-B reference is used where a suite has
+one. No registered test is excluded by it: Mooneye's `-dmgABC`,
+`-dmgABCmgb` and `-GS` include DMG-B.
+
+**Text corrected:** the status line, M7 (`$FEA0-$FEFF`), M13 (power-on
+RAM, in the past), D10 (the rule in `AGENTS.md`), D11 (the tenth change's
+framebuffer mode landed early, the ninth reduced to a check), Q8 and the
+line budget.
 
 ## Decision log
 
@@ -844,3 +945,4 @@ so phase 4's OAM DMA should use a small part of its 600. For scale: SameBoy's
 | 2026-12-04 | Independent review of the CPU/IF change (PR #56; report outside the repository): no blockers. Every write landing of SameBoy's DMG conflict map was checked against the bus: the sample and the 2-clock clear match it for all of them, not only the two the ROMs exercise. Minors addressed: `cpu.h`'s header counts six `gb_cpu_cycle_*()` functions and two interrupt inputs; the phase 1, 2 and 3 dossiers note that `gb_cpu_clear_interrupt_flag()` was replaced by `gb_cpu_cycle_dispatch_push()`. |
 | 2026-12-04 | D11, eighth change, first part (OAM DMA in two parts, maintainer's choice: against the CPU, rung 6, then against the PPU, rung 7): `src/core/dma.c`, SameBoy's transfer (`GB_dma_run`, `memory.c:1879-1917`). A write to `DMA` lands as its M-cycle starts and reads back; each M-cycle from that one on is one step, 2 clocks into it: the write's own M-cycle holds a warm-up step that copies nothing, so the next one starts with nothing copied, each of the next 160 copies one byte, one more ends it; sources `$E0-$FF` read WRAM. Against the CPU (`is_addr_in_dma_use`, `memory.c:253-269`, `785-801`, `1838-1870`): while a byte is copied, a CPU access below `$FE00` on the DMA's bus (external: ROM, cartridge RAM, WRAM; or VRAM) goes to the address the DMA has just read, but an access to the very address it reads next; a read returns that byte, a write lands there below `$A000` and otherwise ANDs the byte just copied to OAM; OAM reads `$FF` from the first copy through the last, and before a restart's first copy, and takes no write while a transfer is active. HALT (maintainer's decision): the DMA is owed the clocks only of M-cycles that start with the CPU running, so HALT's fetch counts and halted M-cycles do not, and a new contract function, `gb_cpu_woken()`, gives back one M-cycle as a request wakes the CPU or starts a dispatch, where SameBoy runs one (`sm83_cpu.c:1640-1661`); a locked CPU freezes it too, as SameBoy halts it (`ill`, `:346-351`), though SameBoy also freezes the illegal opcode's own fetch, which gb-c counts. Five synthetic ROMs sweep reads, writes, a restart and HALT with IME clear and set across the whole transfer, one M-cycle at a time (`tools/sameboy-compare/dma_rom.h`): each diverged from SameBoy before and finds none over its whole sweep after. Their bodies start 4 M-cycles after the write at the earliest; a sixth, `dma-fetch` (review of PR #57), starts the DMA from WRAM so that the M-cycle right after the write fetches from the bus a ROM source uses, before the first copy, where SameBoy sees no conflict (a conflict there turns it red). A restart's OAM read before the new first copy needs a CPU read in the M-cycle right after the write, which only a fetch from OAM could make; `oam_dma_start` and `test_dma` cover it. Source `$A0` with no cartridge RAM is left out of them: SameBoy reads the external data bus's last value there for a few clocks (open bus, `read_mbc_ram`, `memory.c:430-433`, `806-818`), which gb-c does not model (phase 3, D5); not the DMA's mechanism. The 18 rung 6 ROMs pass and leave `pending.cmake`, and so does BullyGB (rung 8): its DMA bus conflict checks were the last it failed (it fails again without the read conflict), so D11's ninth change only has to confirm it. The 18 also find no divergence from SameBoy in 1,000,000 instructions from the `$0100` handoff, in CTest (`sameboy_compare_mooneye_*`); `add_sp_e_timing` runs code copied from VRAM, which gb-c leaves empty without the boot ROM (D9), so it starts at `$0000` with 3,300,000, past the boot ROM's 2,205,106. SameBoy's `GB_dma_run` leaves its loop after the warm-up and the end step; gb-c's does not, which is equivalent because no SM83 write is followed by an M-cycle with no access (comment in `gb_dma_advance`). STOP's own DMA steps (`stop`, `sm83_cpu.c:385-453`) are phase 6's; the DMA only stops while the CPU is stopped. The 2-clock phase is not visible to the CPU and is checked against the PPU in rung 7, which also adds the condition that keeps a line with a DMA active out of mode 3's batch (`mode3_batching_length`, `display.c:1477`). DMA 148 lines of 600; bus 476 of 1,000. The HALT freeze and the woken M-cycle are open question Q8. |
 | 2026-12-04 | D11, eighth change, second part (rung 7): the OAM DMA against the PPU (M10), following SameBoy's DMG paths. Order: each M-cycle runs the PPU first and the DMA after it, as `GB_advance_cycles` does (`timing.c:555-558`); while a transfer is active the bus pays the PPU and the DMA what they are owed in pieces that end on M-cycle boundaries, so the DMA's step stays 2 clocks into its M-cycle, and before each mode 3 read of OAM or VRAM the PPU runs the DMA up to the dot that read starts at (`dma_sync`, `display.c:802-818`). Mode 3: an object's tile and attributes come from the word the DMA is writing while its destination is 1-`$9F` (`oam_read`, `display.c:595-609`); this is what `strikethrough` checks. Mode 2 (maintainer's decisions, SameBoy against Pan Docs): with the CPU running, the scan leaves its Y and X buses as they were, so a stale entry may be selected again, and `STAT` reads mode 0 until the transfer ends (`add_object_from_index`, `display.c:611-651`; `GB_STAT_update`, `display.c:526-528`; `memory.c:1889-1892`); with the CPU halted and the transfer frozen, the buses read OAM and nothing is selected on DMG. The buses are the same latches as the object fetch's tile and attribute reads (`gb.h:606-611`), so `obj_tile` and `obj_attr` become `oam_even` and `oam_odd`: a frozen bus at line 63 differed from SameBoy until they were merged. VRAM (maintainer's decision): when the DMA reads VRAM, a PPU VRAM read is ORed with the DMA's address, `(src - offset) & $1FFF`, offset 1, or 0 with the CPU halted, and the byte lands in OAM at `dest - offset` (`vram_read`, `display.c:824-860`, DMG branch); SameBoy can write `oam[$A0]` there, past OAM, which gb-c skips (nothing reads it). A line whose mode 3 starts during a transfer is not batched (`mode3_batching_length`, `display.c:1477`). The wake's sync now runs the halted M-cycle to its end with the CPU still halted (`sm83_cpu.c:1625-1634`), before `gb_cpu_woken()` gives the DMA its M-cycle (Q8). Seven synthetic ROMs (`tools/sameboy-compare/dma_ppu_rom.h`) start a transfer once a frame from ROM, WRAM or VRAM, with the CPU running or halted, at a delay swept one M-cycle at a time across a line full of objects: the six `dma-ppu-*` find no difference from SameBoy in 520 frames and `dma-stat`, reading `STAT` every 2 M-cycles of the transfer, none in 100,000 instructions; seven unit tests cover each mechanism. The first six diverged before; with the DMA's phase 0 instead of 2 they turn red. The seventh, `dma-ppu-halt-ime` (independent review), wakes from HALT with a dispatch; its source is VRAM only, because the vector's fetch from ROM would meet a transfer on the external bus and run its bytes (a WRAM variant did: both cores ran the same bytes until neither executed another instruction, and their pictures then differed, a state outside this rung). `strikethrough` passes and leaves `pending.cmake`, which is now empty: every ladder rung passes. PPU: 1,441 lines of 4,000; DMA 148 of 600; bus 526 of 1,000. |
+| 2026-12-04 | Closing review (gate criterion 4; D11's ninth and tenth changes, the held-out run excepted): M1–M13 implemented as mechanisms, no hack, `pending.cmake` empty, `bully` passes (ninth change), line budgets kept. Maintainer's decisions: Q8 deferred with SameBoy's model, docboy's disagreement recorded; the DMG-B rule for test revisions written in `AGENTS.md`; the open bus of a DMA from `$A0` with no cartridge RAM moved to phase 7 as an open question. docboy also backs SameBoy's `STAT` mode 0 during a transfer in mode 2. Details in "Closing review". |

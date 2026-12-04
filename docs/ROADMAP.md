@@ -134,12 +134,12 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 **Held-out** (`docs/research/phase-4.md`, D10): Mealybug Tearoom (DMG), AGE `m3-*`, the candidates phase 1 left open (AGE for DMG, SameSuite `ei_delay_halt`, wilbertpol `timer_if`), local demos (Demotronic, Prehistorik Man…) compared frame by frame against SameBoy. When run, analyse in this order: FIFO core (`m3_scx_*`, `m3_scy_change`) → palettes (`m3_bgp_*`, `m3_obp0_change`) → LCDC toggles → window (`m2_win_en_toggle`, `m3_window_*`, `m3_wx_*`, `m3_lcdc_win_*`).
 
 **Gate**
-- [ ] Every ladder rung passes.
-- [ ] `tools/sameboy-compare` finds no divergence on the official DMG boot ROM from `0x0000` (registers and `CY`).
-- [ ] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on the whole of Blargg `cpu_instrs`, moved from phase 3 (`docs/research/phase-3.md`, D9).
-- [ ] Dossier review done.
+- [x] Every ladder rung passes.
+- [x] `tools/sameboy-compare` finds no divergence on the official DMG boot ROM from `0x0000` (registers and `CY`).
+- [x] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on the whole of Blargg `cpu_instrs`, moved from phase 3 (`docs/research/phase-3.md`, D9).
+- [x] Dossier review done.
 - [ ] **Held-out** tests run at the end: failures are analysed by mechanism, not patched; debugged tests become normal gate tests.
-- [ ] PPU within its line budget.
+- [x] PPU within its line budget.
 
 ---
 
@@ -201,7 +201,7 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 One feature per phase, however small. Phases 5–22 were numbered on 2026-12-03 to keep whole numbers in order (old 4b → 5, 5 → 8, 6 → 7, 7 → 9, 8 → 17, 9 → 21, 10 → 22); the documents were updated to match.
 
-- **Phase 7 — Mappers:** MBC2, MBC3 with RTC, MBC5 with rumble, MBC1M (`docs/research/phase-3.md`, D7); battery-backed RAM and RTC exposed to the frontend as a buffer in the standard `.sav` layout, defined in this phase: the raw cartridge RAM followed, for MBC3 with RTC, by the 48-byte RTC footer of BGB and VBA-M, as SameBoy writes it (`GB_save_battery_to_buffer()`, `Core/gb.c`); no other save format is read or converted; Mooneye `oam_dma/sources-GS` (`docs/research/phase-4.md`, D7).
+- **Phase 7 — Mappers:** MBC2, MBC3 with RTC, MBC5 with rumble, MBC1M (`docs/research/phase-3.md`, D7); battery-backed RAM and RTC exposed to the frontend as a buffer in the standard `.sav` layout, defined in this phase: the raw cartridge RAM followed, for MBC3 with RTC, by the 48-byte RTC footer of BGB and VBA-M, as SameBoy writes it (`GB_save_battery_to_buffer()`, `Core/gb.c`); no other save format is read or converted; Mooneye `oam_dma/sources-GS` (`docs/research/phase-4.md`, D7). Open question carried from phase 4 (closing review): an OAM DMA from `$A0`-`$BF` with no cartridge RAM reads what SameBoy models as the external data bus's last value for a few clocks (open bus, `read_mbc_ram`, `Core/memory.c:430-433`, `806-818`), which gb-c does not model (`docs/research/phase-3.md`, D5); settled with a test when cartridge RAM is modelled per mapper.
 - **Phase 8 — DMG APU**, with Mooneye `bits/unused_hwio-GS` and `boot_hwio-dmgABCmgb` (`docs/research/phase-4.md`, D7), Blargg `dmg_sound` (the twelve singles and the combined ROM; c-sp v7.0 verified it on a DMG-C, but on hardware it repeats forever, so the combined ROM's reference image is SameBoy's), and a per-channel mute switch modelled on SameBoy's (`GB_set_channel_muted()`, `Core/apu.c`): it masks a channel in the output mix only, never in emulated state, as the debug layer switches do for the picture (`docs/research/debug-layers.md`).
 - **Phase 9 — SDL3 frontend** for day-to-day use, including the debug layer switches (`docs/research/debug-layers.md`) and the per-channel audio mute (phase 8), rewind and fast forward. Later phases add their own frontend parts (link sessions, printer output, camera input).
 - **Phase 10 — Game Link:** the serial port with an external clock, and two `gb_core_t` instances linked through the public API with a bit-level endpoint (`docs/research/phase-3.md`, D3).
