@@ -2387,6 +2387,123 @@ static void test_dma_runs_after_the_ppu_each_m_cycle(gbt_ctx *t)
     bench_free(b);
 }
 
+/* --- The OAM row the scan is reading (phase 5, M2, D2) -------------------- */
+
+/* The 8-byte OAM row the PPU is reading, which picks the row the OAM
+ * corruption bug corrupts (Pan Docs, "OAM Corruption Bug"): SameBoy's
+ * accessed_oam_row (display.c:1767-1826, ea667ad7). Measured clock by clock
+ * with a local probe that steps SameBoy (GB_MODEL_DMG_B, official boot ROM)
+ * one clock at a time from $0100 over two frames, every visible line alike,
+ * line 0 included, with dot 4 where STAT reads mode 2 (rung 3):
+ *   dots 0-5   $00 (the line starts; the scan has read no entry yet)
+ *   dot 6 + 4k $08 + 8k, k = 0-19 (entries 2k and 2k + 1 read: the row
+ *              is one ahead of the entries read, $08 after row 0's)
+ *   dots 84-   none, $FF (mode 3 onwards)
+ * Entry i is read at dot 6 + 2i, so the row changes every 4 dots, after
+ * each even entry. The edges below are the probe's. */
+static const struct {
+    uint16_t dot;
+    uint8_t row;
+} oam_row_edges[] = {
+    {0u, 0x00u},  {6u, 0x08u},  {10u, 0x10u}, {14u, 0x18u}, {18u, 0x20u},
+    {22u, 0x28u}, {26u, 0x30u}, {30u, 0x38u}, {34u, 0x40u}, {38u, 0x48u},
+    {42u, 0x50u}, {46u, 0x58u}, {50u, 0x60u}, {54u, 0x68u}, {58u, 0x70u},
+    {62u, 0x78u}, {66u, 0x80u}, {70u, 0x88u}, {74u, 0x90u}, {78u, 0x98u},
+    {82u, 0xA0u}, {84u, GB_OAM_ROW_NONE},
+};
+
+static uint8_t measured_oam_row(unsigned dot)
+{
+    size_t i = GBT_COUNT(oam_row_edges);
+
+    while (oam_row_edges[i - 1u].dot > dot)
+        i--;
+    return oam_row_edges[i - 1u].row;
+}
+
+/* Sweeps every dot of `line` from dot 0, one clock at a time, and checks
+ * the row against the measured one, or against none on a line that does
+ * not scan OAM. */
+static int oam_row_line_matches(bench *b, unsigned line, int visible)
+{
+    unsigned dot;
+    int ok = 1;
+
+    while (b->gb->ppu.line != line || b->gb->ppu.dot != 0u)
+        gb_ppu_advance(b->gb, 1u);
+    for (dot = 0; dot < 456u; dot++) {
+        uint8_t want = visible ? measured_oam_row(dot) : GB_OAM_ROW_NONE;
+
+        if (gb_ppu_oam_row(b->gb) != want)
+            ok = 0;
+        gb_ppu_advance(b->gb, 1u);
+    }
+    return ok;
+}
+
+/* Visible lines 1, 2 and 143, then the VBlank lines, where the scan does
+ * not run, and line 0 after VBlank, which scans like any other. */
+static void test_oam_row_by_dot(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned line;
+
+    at(b, 1u, 0u);
+    GBT_CHECK(t, oam_row_line_matches(b, 1u, 1));
+    GBT_CHECK(t, oam_row_line_matches(b, 2u, 1));
+    GBT_CHECK(t, oam_row_line_matches(b, 143u, 1));
+    for (line = 144u; line < 154u; line++)
+        GBT_CHECK(t, oam_row_line_matches(b, line, 0));
+    GBT_CHECK(t, oam_row_line_matches(b, 0u, 1));
+    bench_free(b);
+}
+
+/* With the LCD off there is no scan (SameBoy GB_lcd_off sets the row to
+ * -1, display.c:587), and the first line after turning it on scans no OAM
+ * (M9), so it reports no row either (display.c:1663-1712 never sets it);
+ * the next line scans as usual. */
+static void test_oam_row_lcd_off_and_first_line(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    int ok = 1;
+
+    at(b, 1u, 40u);
+    GBT_CHECK(t, gb_ppu_oam_row(b->gb) == 0x48u);
+    poke(b, 0xFF40u, 0x00u);
+    GBT_CHECK(t, gb_ppu_oam_row(b->gb) == GB_OAM_ROW_NONE);
+    poke(b, 0xFF40u, LCD_ON);
+    GBT_CHECK(t, b->gb->ppu.first_line);
+    while (b->gb->ppu.line == 0u) {
+        if (gb_ppu_oam_row(b->gb) != GB_OAM_ROW_NONE)
+            ok = 0;
+        gb_ppu_advance(b->gb, 1u);
+    }
+    GBT_CHECK(t, ok);
+    GBT_CHECK(t, oam_row_line_matches(b, 1u, 1));
+    bench_free(b);
+}
+
+/* An OAM DMA keeps the scan from reading OAM (M10), but not from stepping
+ * through the entries: SameBoy sets the row after every entry whatever the
+ * DMA does (display.c:1810-1816), so the row runs as on any line. */
+static void test_oam_row_runs_during_dma(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    int ok = 1;
+
+    at(b, 8u, 4u);
+    dma_freeze(b, 0x50u, 0xC050u);
+    while (b->gb->ppu.dot < 84u) {
+        if (gb_ppu_oam_row(b->gb) != measured_oam_row(b->gb->ppu.dot))
+            ok = 0;
+        gb_ppu_advance(b->gb, 1u);
+    }
+    GBT_CHECK(t, ok);
+    GBT_CHECK(t, gb_ppu_oam_row(b->gb) == GB_OAM_ROW_NONE);
+    dma_idle(b);
+    bench_free(b);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -2481,6 +2598,10 @@ int main(void)
         {"DMA lines not batched", test_dma_lines_not_batched},
         {"DMA runs after the PPU each M-cycle",
          test_dma_runs_after_the_ppu_each_m_cycle},
+        {"OAM row by dot", test_oam_row_by_dot},
+        {"OAM row with the LCD off and on its first line",
+         test_oam_row_lcd_off_and_first_line},
+        {"OAM row runs during DMA", test_oam_row_runs_during_dma},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
