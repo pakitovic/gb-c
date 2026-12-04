@@ -48,7 +48,8 @@
 # The ROM tests (CTest label rom: every gb_rom_test() that runs the real
 # core) follow the same pattern on the cross jobs: they run in one preset
 # only, the sanitizer one (matrix.rom_preset); the plain and C11 presets run
-# the unit tests, SingleStepTests and canaries with ctest -LE rom. The
+# every test without the label, with ctest -LE '^rom$' (anchored, because a
+# bare rom also matches the label romtest). The
 # nightly run keeps them in every preset. All three cross presets are Debug
 # builds of the same source, so the plain and C11 runs repeat the
 # sanitizer run's verdict, and the sanitizer run is the one that also

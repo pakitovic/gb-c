@@ -22,7 +22,8 @@
 # (Disabled)" and never red ("D3 refined for gate criterion 2"). The test
 # gets the label phase<n>, plus any LABELS. A test that runs the real core
 # (not EMPTY_CORE) also gets the label rom, so a run can select or skip the
-# ROM tests as a whole (ctest -L rom, ctest -LE rom): the cross CI jobs run
+# ROM tests as a whole (ctest -L '^rom$', ctest -LE '^rom$'; anchored,
+# because a bare rom also matches the label romtest): the cross CI jobs run
 # them in one preset only (.github/workflows/ci.yml, matrix.rom_preset).
 #
 # Pending tests (docs/research/phase-2.md, D10, applied to ROM tests when
