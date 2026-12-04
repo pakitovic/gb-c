@@ -129,8 +129,8 @@ typedef struct gb_ppu {
     uint8_t irq_mode;
     uint8_t stat_line;
 
-    /* Mode 2 (M4): the OAM entry read next, 0-40 (its OAM row, the
-     * entry / 2, is phase 5's), and the objects selected: their OAM index
+    /* Mode 2 (M4): the OAM entry read next, 0-40 (the OAM row the
+     * corruption bug needs follows from it, gb_ppu_oam_row()), and the objects selected: their OAM index
      * and the Y and X the scan read, sorted as SameBoy's visible_objs
      * (display.c:611-651), the next to fetch last: smallest X, then
      * earliest in OAM. Mode 3 drops each one once fetched or passed. */
@@ -230,6 +230,12 @@ void gb_ppu_advance(gb_core_t *gb, unsigned clocks);
 #define GB_LOCK_VRAM_READ  0x04u
 #define GB_LOCK_VRAM_WRITE 0x08u
 unsigned gb_ppu_locks(const gb_core_t *gb);
+/* The byte offset in OAM of the 8-byte row the OAM scan is reading at the
+ * current dot, $00-$A0, or GB_OAM_ROW_NONE when it reads none (phase 5,
+ * docs/research/phase-5.md, M2, D2): what the OAM corruption bug
+ * corrupts. */
+#define GB_OAM_ROW_NONE 0xFFu
+uint8_t gb_ppu_oam_row(const gb_core_t *gb);
 /* $FF40-$FF4B, reg = $40-$4B. */
 uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg);
 void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value);

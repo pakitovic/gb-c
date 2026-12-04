@@ -195,9 +195,9 @@ static int cpu_halted(const gb_core_t *gb)
  * those with an X no greater, so the last one is the next to fetch:
  * smallest X, and on equal X earliest in OAM (SameBoy
  * add_object_from_index, display.c:611-651). scan_index is the entry
- * read next, so the 8-byte OAM row the scan is reading is scan_index / 2:
- * the OAM corruption bug needs it (phase 5,
- * docs/research/phase-5.md, M2).
+ * read next; the OAM row the corruption bug needs is one ahead of the
+ * entries read (gb_ppu_oam_row(); phase 5, docs/research/phase-5.md,
+ * M2, D2).
  * With an OAM DMA active (M10), as SameBoy does (display.c:613-628):
  *   - with the CPU running, the scan does not read OAM: its Y and X
  *     buses keep what they last read, and every entry is compared with
@@ -1291,6 +1291,27 @@ unsigned gb_ppu_locks(const gb_core_t *gb)
     if (p->line < VISIBLE_LINES && p->dot == DOT_LY)
         return GB_LOCK_OAM_READ;
     return 0u;
+}
+
+/* The OAM row the scan is reading, as SameBoy's accessed_oam_row (display.c:
+ * 1767-1826; phase-5.md, M2, D2): $00 from the line's start until entry 0
+ * is read, then, after reading entry i, the row of entries i & ~1 plus one,
+ * 8 * (i / 2) + 8, so $08 once entries 0 and 1 are read and $A0 once
+ * entries 38 and 39 are; none from mode 3 on, in VBlank, with the LCD off
+ * (GB_lcd_off, display.c:587) and on the first line after turning it on,
+ * which scans no OAM (M9). The entries are counted whether or not an OAM
+ * DMA keeps the scan from reading them (M10), as SameBoy sets the row in
+ * either case. With scan_index entries read, i = scan_index - 1. */
+uint8_t gb_ppu_oam_row(const gb_core_t *gb)
+{
+    const gb_ppu *p = &gb->ppu;
+
+    if (!(p->lcdc & LCDC_ON) || p->first_line || p->line >= VISIBLE_LINES
+        || p->dot >= DOT_MODE3)
+        return GB_OAM_ROW_NONE;
+    if (p->dot < DOT_MODE2 || p->scan_index == 0u)
+        return 0x00u;
+    return (uint8_t)(8u * ((p->scan_index - 1u) / 2u) + 8u);
 }
 
 /* --- Registers and lifecycle ----------------------------------------------- */
