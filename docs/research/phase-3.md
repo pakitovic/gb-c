@@ -226,7 +226,8 @@ From Pan Docs ("Timer obscure behaviour", DMG schematic), SameBoy and docboy:
 
 - `IF` (`$FF0F`) and `IE` (`$FFFF`) become real registers behind the phase 2
   interrupt inputs (`gb_cpu_interrupt_enable()`, `gb_cpu_interrupt_flags()`,
-  `gb_cpu_clear_interrupt_flag()`; phase 2, D3).
+  `gb_cpu_clear_interrupt_flag()`; phase 2, D3; the last replaced by
+  `gb_cpu_cycle_dispatch_push()` in phase 4, the CPU/IF change).
 - Sources in phase 3: timer (bit 2) and serial (bit 3). VBlank and STAT come
   with the PPU (phase 4); joypad with phase 6.
 - The CPU side is done (phase 2, D2, D5): Mooneye `ei_sequence`, `ei_timing`,

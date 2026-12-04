@@ -777,15 +777,18 @@ static void illegal(gb_cpu *cpu, uint8_t opcode)
  * SameBoy GB_cpu_run, sm83_cpu.c:1653-1700; Pan Docs, "Interrupts",
  * interrupt handling): the fetch of [PC] is aborted, the IDU puts PC + 1
  * on the bus while PC is decremented back, then SP for the push, PCH is
- * written at SP - 1 and PCL at SP - 2. The vector is chosen only then,
- * from IE read after the PCH push and IF read after the PCL push, so a PCH
- * push onto IE ($FFFF) can redirect or cancel the dispatch (Mooneye
- * ie_push): with nothing left, PC = $0000. The lowest bit wins, its IF
- * bit is cleared here and PC = $40 + 8 * bit; IME is cleared. */
+ * written at SP - 1 and PCL at SP - 2. IE is read after the PCH push, so
+ * a PCH push onto IE ($FFFF) can redirect or cancel the dispatch (Mooneye
+ * ie_push). The owner takes the request in the PCL push's M-cycle, from
+ * IE and IF as it samples it there, and clears its IF bit inside that
+ * M-cycle (gb_cpu_cycle_dispatch_push(); docs/research/phase-4.md, the
+ * CPU/IF change): PC = $40 + 8 * bit, or $0000 with nothing left. IME is
+ * cleared. */
 static void dispatch(gb_cpu *cpu)
 {
-    unsigned queue;
+    unsigned taken;
     unsigned bit = 0;
+    uint8_t enabled;
 
     (void)read_pc(cpu);
     gb_cpu_cycle_idu(cpu, cpu->pc);
@@ -793,15 +796,13 @@ static void dispatch(gb_cpu *cpu)
     gb_cpu_cycle_idu(cpu, cpu->sp);
     cpu->sp = (uint16_t)(cpu->sp - 1u);
     gb_cpu_cycle_write(cpu, cpu->sp, (uint8_t)(cpu->pc >> 8));
-    queue = gb_cpu_interrupt_enable(cpu);
+    enabled = gb_cpu_interrupt_enable(cpu);
     cpu->sp = (uint16_t)(cpu->sp - 1u);
-    gb_cpu_cycle_write(cpu, cpu->sp, (uint8_t)(cpu->pc & 0xFFu));
-    queue &= gb_cpu_interrupt_flags(cpu) & 0x1Fu;
-
-    if (queue) {
-        while (!((queue >> bit) & 1u))
+    taken = gb_cpu_cycle_dispatch_push(cpu, cpu->sp,
+                                       (uint8_t)(cpu->pc & 0xFFu), enabled);
+    if (taken) {
+        while (!((taken >> bit) & 1u))
             bit++;
-        gb_cpu_clear_interrupt_flag(cpu, (uint8_t)bit);
         cpu->pc = (uint16_t)(0x40u + 8u * bit);
     } else {
         cpu->pc = 0;

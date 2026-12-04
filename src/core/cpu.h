@@ -6,8 +6,8 @@
  * (docs/research/phase-2.md, D3, D4 and D8). Two parties implement it:
  *
  *   - The CPU implements gb_cpu_run().
- *   - Whoever owns the CPU implements the four gb_cpu_cycle_*() functions,
- *     the three interrupt inputs and the opcode fetch report: the system
+ *   - Whoever owns the CPU implements the six gb_cpu_cycle_*() functions,
+ *     the two interrupt inputs and the opcode fetch report: the system
  *     bus inside the core
  *     (phase 3), or the flat fake memory of the SingleStepTests runner
  *     (tests/sst/), which records every call.
@@ -134,11 +134,10 @@ void gb_cpu_cycle_idu(gb_cpu *cpu, uint16_t addr);
 /*
  * Interrupt inputs (phase-2.md, D3). IE and IF live with the owner, not in
  * the CPU; the CPU reads them without spending an M-cycle, as SameBoy reads
- * gb->interrupt_enable and io_registers[GB_IO_IF] directly. They are two
- * functions, not one IE & IF, because interrupt dispatch reads IE after
- * pushing PCH and IF after pushing PCL (SameBoy, sm83_cpu.c:1672-1681): a
- * PCH push onto $FFFF can cancel the dispatch and a PCL push cannot
- * (Mooneye ie_push).
+ * gb->interrupt_enable and io_registers[GB_IO_IF] directly. Interrupt
+ * dispatch reads IE after pushing PCH and IF only in the M-cycle that
+ * pushes PCL (SameBoy, sm83_cpu.c:1672-1697): a PCH push onto $FFFF can
+ * cancel the dispatch and a PCL push cannot (Mooneye ie_push).
  */
 
 /* IE ($FFFF). */
@@ -147,8 +146,20 @@ uint8_t gb_cpu_interrupt_enable(gb_cpu *cpu);
 /* IF ($FF0F), bits 4-0: the pending requests. */
 uint8_t gb_cpu_interrupt_flags(gb_cpu *cpu);
 
-/* Clears bit (0-4) of IF when interrupt dispatch takes that request. */
-void gb_cpu_clear_interrupt_flag(gb_cpu *cpu, uint8_t bit);
+/* The last M-cycle of interrupt dispatch: writes value (PCL) to addr as
+ * gb_cpu_cycle_write() does and takes the request of highest priority,
+ * the lowest bit (Pan Docs, "Interrupts"), of `enabled` (IE as read after
+ * the PCH push) and IF as the owner samples it in this M-cycle; that IF
+ * bit is cleared inside the M-cycle. Returns the request's bit as a mask,
+ * or 0 when none is left. On DMG IF is sampled as the write lands, before
+ * it when the write is to IF itself, and the bit is cleared 2 clocks into
+ * the M-cycle, so a second request from the same source survives only
+ * from then on (SameBoy GB_cpu_run, sm83_cpu.c:1674-1697, and
+ * cycle_write_if, :96-111; docs/research/phase-4.md, the CPU/IF change).
+ * An owner with nothing that raises requests mid-cycle samples IF before
+ * the write and clears the bit after it. */
+uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
+                                   uint8_t enabled);
 
 /*
  * Opcode fetch report (docs/research/phase-3.md, M9). Called once the read

@@ -1043,6 +1043,84 @@ static void test_if_write_one_clock_in(gbt_ctx *t)
     bench_free(b);
 }
 
+/* The PCL push of interrupt dispatch, with the M-cycle covering dots
+ * 3-6 of line 5 when at(b, 5, 2) (as above); returns the request taken. */
+static uint8_t dispatch_push(bench *b, uint16_t addr, uint8_t value,
+                             uint8_t enabled)
+{
+    uint8_t taken = gb_cpu_cycle_dispatch_push(&b->gb->cpu, addr, value,
+                                               enabled);
+
+    gb_bus_sync(b->gb);
+    return taken;
+}
+
+/* Dispatch clears the IF bit it takes 2 clocks into the PCL push's
+ * M-cycle (SameBoy GB_cpu_run, sm83_cpu.c:1689-1693; phase-4.md, the
+ * CPU/IF change): a second mode 2 request (dot 3) raised in its first 2
+ * clocks is lost, one raised in its last 2 is kept. */
+static void test_dispatch_clears_if_two_clocks_in(gbt_ctx *t)
+{
+    static const unsigned dots[4] = {2u, 1u, 0u, 455u};
+    unsigned clock;
+    bench *b = bench_new();
+
+    poke(b, 0xFF45u, 200u);
+    poke(b, 0xFF41u, 0x20u);
+    for (clock = 0; clock < 4u; clock++) {
+        at(b, clock < 3u ? 5u : 4u, dots[clock]);
+        b->gb->iflag = IF_STAT;
+        GBT_CHECK(t, dispatch_push(b, 0xD000u, 0x12u, IF_STAT) == IF_STAT);
+        GBT_CHECK(t, ((b->gb->iflag & IF_STAT) != 0u) == (clock >= 2u));
+    }
+    bench_free(b);
+}
+
+/* IF is sampled as the push lands, as the M-cycle starts: a request of
+ * higher priority raised in the M-cycle does not redirect the dispatch
+ * and stays pending, one raised before it does (SameBoy GB_cpu_run,
+ * sm83_cpu.c:1674-1682). Timer = bit 2. */
+static void test_dispatch_samples_if_as_the_push_lands(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    poke(b, 0xFF45u, 200u);
+    poke(b, 0xFF41u, 0x20u);
+    at(b, 5u, 2u);
+    b->gb->iflag = 0x04u;
+    GBT_CHECK(t, dispatch_push(b, 0xD000u, 0x12u, 0x06u) == 0x04u);
+    GBT_CHECK(t, b->gb->iflag == IF_STAT);
+    at(b, 5u, 2u);
+    b->gb->iflag = 0x04u;
+    gb_ppu_advance(b->gb, 1u); /* the request comes before the M-cycle */
+    GBT_CHECK(t, dispatch_push(b, 0xD000u, 0x12u, 0x06u) == IF_STAT);
+    GBT_CHECK(t, b->gb->iflag == 0x04u);
+    GBT_CHECK(t, b->gb->wram[0x1000u] == 0x12u);
+    bench_free(b);
+}
+
+/* A PCL push onto IF (SP = $FF10 after the PCH push): the request is
+ * taken from IF before the push, its bit cleared in the pushed value, and
+ * the push lands as the M-cycle starts, so a request raised in its first
+ * clock survives, where a CPU write to IF one clock in overwrites it
+ * (SameBoy cycle_write_if, sm83_cpu.c:96-111; maintainer's decision). */
+static void test_dispatch_push_onto_if(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    poke(b, 0xFF45u, 200u);
+    poke(b, 0xFF41u, 0x20u);
+    at(b, 4u, 100u);
+    b->gb->iflag = 0x04u;
+    GBT_CHECK(t, dispatch_push(b, 0xFF0Fu, 0x0Du, 0x1Eu) == 0x04u);
+    GBT_CHECK(t, b->gb->iflag == 0x09u);
+    at(b, 5u, 2u);
+    b->gb->iflag = 0x04u;
+    GBT_CHECK(t, dispatch_push(b, 0xFF0Fu, 0x00u, 0x04u) == 0x04u);
+    GBT_CHECK(t, b->gb->iflag == IF_STAT);
+    bench_free(b);
+}
+
 /* gb_reset() leaves the PPU where SameBoy's is at the $0100 opcode fetch
  * after the DMG boot ROM, measured at ea667ad7: line 153, 53 dots before
  * line 0, LY = 0 and LYC = 0 matching, mode 1 (phase-4.md, D9). */
@@ -2126,6 +2204,11 @@ int main(void)
         {"LYC line holds through the gap", test_lyc_line_holds_through_gap},
         {"STAT write glitch", test_stat_write_glitch},
         {"IF write one clock in", test_if_write_one_clock_in},
+        {"dispatch clears IF two clocks in",
+         test_dispatch_clears_if_two_clocks_in},
+        {"dispatch samples IF as the push lands",
+         test_dispatch_samples_if_as_the_push_lands},
+        {"dispatch push onto IF", test_dispatch_push_onto_if},
         {"post-boot position", test_post_boot_position},
         {"LCDC on lands before its M-cycle",
          test_lcdc_on_lands_before_its_m_cycle},

@@ -45,8 +45,9 @@ typedef struct machine {
     uint16_t fetched_pc;
     uint8_t fetched_opcode;
     size_t fetched_at;
-    /* Requests raised inside the next gb_cpu_cycle_halted(): before the
-     * CPU samples IF in its middle (early) or after (late). */
+    /* Requests raised inside the next gb_cpu_cycle_halted() or
+     * gb_cpu_cycle_dispatch_push(): before IF is sampled (early) or after
+     * the dispatch's IF bit is cleared (late). */
     uint8_t raise_early;
     uint8_t raise_late;
 } machine;
@@ -132,10 +133,22 @@ uint8_t gb_cpu_interrupt_flags(gb_cpu *cpu)
     return machine_of(cpu)->iflag;
 }
 
-void gb_cpu_clear_interrupt_flag(gb_cpu *cpu, uint8_t bit)
+/* The PCL push: IF sampled before the write, which is logged as one, and
+ * the request taken cleared after it. */
+uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
+                                   uint8_t enabled)
 {
     machine *x = machine_of(cpu);
-    x->iflag = (uint8_t)(x->iflag & ~(1u << bit) & 0x1Fu);
+    unsigned taken;
+
+    x->iflag = (uint8_t)(x->iflag | x->raise_early);
+    taken = (unsigned)enabled & x->iflag & 0x1Fu;
+    taken &= ~taken + 1u;
+    gb_cpu_cycle_write(cpu, addr, value);
+    x->iflag = (uint8_t)((x->iflag & ~taken & 0x1Fu) | x->raise_late);
+    x->raise_early = 0u;
+    x->raise_late = 0u;
+    return (uint8_t)taken;
 }
 
 void gb_cpu_opcode_fetched(gb_cpu *cpu, uint16_t pc, uint8_t opcode)
@@ -281,6 +294,41 @@ static void test_dispatch_not_cancelled_by_pcl_push_on_ie(gbt_ctx *t)
     check_dispatch(t, 0u, 0x1200u, 0x0001u, 0x0040u);
     GBT_CHECK(t, m.ie == 0x00u);
     GBT_CHECK(t, m.iflag == 0x00u);
+}
+
+/* The request is taken in the PCL push's M-cycle, from IF as the owner
+ * samples it there (cpu.h, gb_cpu_cycle_dispatch_push(); SameBoy
+ * sm83_cpu.c:1674-1697; docs/research/phase-4.md, the CPU/IF change): a
+ * request of higher priority raised before the sample redirects the
+ * dispatch, one raised after it does not and stays pending. */
+static void test_dispatch_takes_the_push_sample(gbt_ctx *t)
+{
+    static const uint8_t code[] = {0x00};
+
+    setup(0x1234u, code, 1u, 1u, 0x06u, 0x04u);
+    m.raise_early = 0x02u;
+    GBT_CHECK(t, run() == 5u);
+    check_dispatch(t, 0u, 0x1234u, 0xD000u, 0x0048u); /* STAT */
+    GBT_CHECK(t, m.iflag == 0x04u);
+    setup(0x1234u, code, 1u, 1u, 0x06u, 0x04u);
+    m.raise_late = 0x02u;
+    GBT_CHECK(t, run() == 5u);
+    check_dispatch(t, 0u, 0x1234u, 0xD000u, 0x0050u); /* Timer */
+    GBT_CHECK(t, m.iflag == 0x02u);
+}
+
+/* A second request from the source being dispatched survives when the
+ * owner raises it after clearing the first (on DMG, in the last 2 clocks
+ * of the M-cycle; SameBoy sm83_cpu.c:1689-1693). */
+static void test_dispatch_keeps_a_late_second_request(gbt_ctx *t)
+{
+    static const uint8_t code[] = {0x00};
+
+    setup(0x1234u, code, 1u, 1u, 0x02u, 0x02u);
+    m.raise_late = 0x02u;
+    GBT_CHECK(t, run() == 5u);
+    check_dispatch(t, 0u, 0x1234u, 0xD000u, 0x0048u);
+    GBT_CHECK(t, m.iflag == 0x02u);
 }
 
 /* With IME clear a pending interrupt is not dispatched: the instruction
@@ -664,6 +712,9 @@ int main(void)
          test_dispatch_redirected_by_pch_push_on_ie},
         {"dispatch not cancelled by PCL push on IE",
          test_dispatch_not_cancelled_by_pcl_push_on_ie},
+        {"dispatch takes the push sample", test_dispatch_takes_the_push_sample},
+        {"dispatch keeps a late second request",
+         test_dispatch_keeps_a_late_second_request},
         {"no dispatch with IME clear", test_no_dispatch_with_ime_clear},
         {"EI delay", test_ei_delay},
         {"EI; EI does not restart the delay",
