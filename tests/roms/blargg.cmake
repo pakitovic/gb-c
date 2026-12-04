@@ -154,3 +154,40 @@ gb_rom_test(blargg-halt-bug PHASE 4
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 120
   REFERENCE "blargg/halt_bug-dmg-cgb.png" PALETTE ${gb_blargg_palette}
   LABELS gate rung1)
+
+# --- oam_bug (phase 5) ---
+
+# The DMG OAM corruption bug (docs/research/phase-5.md, "ROM test lists").
+# The singles have cartridge RAM and report on $A000 as mem_timing-2 does
+# (oam_bug/readme.txt, "Output to memory"). 1,200 frames, as the other
+# singles (phase-5.md, Q6).
+#
+# 7-timing_effect is not judged on $A000 (phase-5.md, D8): it prints the
+# whole OAM at every timing it corrupts, overflows its 8 KiB of cartridge
+# RAM into the WRAM its own code runs from and never writes a result, on
+# SameBoy as on any faithful model. It is covered by the aggregate below
+# and by sameboy-compare on the single (tests/sameboy-compare).
+#
+# PHASE 5: 2, 4, 5 and 8 are pending (pending.cmake) until the triggers
+# land (D5); 1, 3 and 6 need no corruption and pass already, so they are
+# gate tests from the start and the triggers cannot break them.
+foreach(rom 1-lcd_sync 2-causes 3-non_causes 4-scanline_timing
+            5-timing_bug 6-timing_no_bug 8-instr_effect)
+  string(REPLACE "_" "-" name "${rom}")
+  gb_rom_test(blargg-oam-bug-${name} PHASE 5
+    SOURCE game-boy-test-roms
+    ROM "blargg/oam_bug/rom_singles/${rom}.gb"
+    ${gb_blargg_memory} BUDGET_FRAMES 1200 LABELS gate)
+endforeach()
+
+# The aggregate shows its result on screen only. c-sp verified it on a
+# DMG-C (DMG-CPU-08) in 21 s, and its oam_bug-dmg.png is that capture
+# (c-sp v7.0, blargg/game-boy-test-roms-howto.md). From $0100, SameBoy
+# shows "Passed" about 1,260 frames in; it is judged at 1,500 frames on
+# the last complete frame (phase-5.md, D5; phase-4.md, D3).
+gb_rom_test(blargg-oam-bug PHASE 5
+  SOURCE game-boy-test-roms
+  ROM "blargg/oam_bug/oam_bug.gb"
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 1500
+  REFERENCE "blargg/oam_bug/oam_bug-dmg.png" PALETTE ${gb_blargg_palette}
+  LABELS gate)
