@@ -7,7 +7,10 @@
  * Every test turns the LCD off first, so the PPU locks neither VRAM nor
  * OAM (Pan Docs, "Accessing VRAM and OAM") and only the DMA is seen. In
  * the comments, M-cycle W is the one whose write to DMA starts the
- * transfer; W+1 is the next one.
+ * transfer; W+1 is the next one. W itself holds the warm-up step, which
+ * copies nothing, 2 clocks in; the first byte is copied 2 clocks into
+ * W+1, so an access at W+1, which lands as it starts, sees nothing
+ * copied yet (SameBoy GB_dma_run, memory.c:1879-1917).
  */
 #include "core.h"
 #include "gbt.h"
@@ -95,7 +98,7 @@ static void test_register_reads_back(gbt_ctx *t)
     bench_free(b);
 }
 
-/* The write is followed by a warm-up M-cycle, then one byte per M-cycle,
+/* The write's M-cycle holds a warm-up step, then one byte per M-cycle,
  * $XX00 to $FE00 first: an access at W+1 sees nothing copied, one at W+2
  * the first byte, one at W+161 all 160 (GBCTR, "OAM DMA transfer
  * timing"; SameBoy GB_dma_run, memory.c:1879-1917). */
@@ -118,7 +121,7 @@ static void test_transfer_timing(gbt_ctx *t)
 }
 
 /* The CPU reads OAM as $FF from W+2 to W+161, its last byte copied, and
- * normally again from W+162; in the warm-up at W+1 it still reads it,
+ * normally again from W+162; at W+1, before the first copy, it reads it,
  * unless the write restarted a running transfer (SameBoy memory.c:555-558;
  * Mooneye oam_dma_start, oam_dma_timing). */
 static void test_cpu_oam_reads(gbt_ctx *t)
@@ -136,8 +139,8 @@ static void test_cpu_oam_reads(gbt_ctx *t)
     bench_free(b);
 }
 
-/* The CPU cannot write OAM while a transfer is active, its warm-up
- * included (SameBoy GB_write_memory, memory.c:1380-1383). */
+/* The CPU cannot write OAM while a transfer is active, W+1 included,
+ * before the first copy (SameBoy GB_write_memory, memory.c:1380-1383). */
 static void test_cpu_oam_writes(gbt_ctx *t)
 {
     bench *b = bench_new();
@@ -189,7 +192,7 @@ static void test_cpu_read_conflicts(gbt_ctx *t)
     bench *b = bench_new();
 
     start(b, 0xC0u);                              /* W */
-    GBT_CHECK(t, rd(b, 0x4050u) == (0x50u ^ 0xC3u)); /* W+1: warm-up */
+    GBT_CHECK(t, rd(b, 0x4050u) == (0x50u ^ 0xC3u)); /* W+1: no copy yet */
     GBT_CHECK(t, rd(b, 0x4050u) == (0x00u ^ 0xA5u)); /* W+2: $C000 */
     GBT_CHECK(t, rd(b, 0xD123u) == (0x01u ^ 0xA5u)); /* W+3: $C001 */
     GBT_CHECK(t, rd(b, 0x8050u) == (0x50u ^ 0x5Au)); /* VRAM: free */
@@ -245,8 +248,8 @@ static void test_cpu_write_conflicts(gbt_ctx *t)
 }
 
 /* Writing DMA during a transfer starts the new one at once; the old one,
- * unless on its last step, keeps the CPU out of OAM through the new one's
- * warm-up (SameBoy dma_restarting, memory.c:1641 and 555; Mooneye
+ * unless on its last step, keeps the CPU out of OAM until the new one's
+ * first copy (SameBoy dma_restarting, memory.c:1641 and 555; Mooneye
  * oam_dma_restart). */
 static void test_restart(gbt_ctx *t)
 {

@@ -3,12 +3,14 @@
  *
  * The transfer is SameBoy's (Core/memory.c, GB_dma_run, :1879-1917): a
  * write to DMA ($FF46) lands as its M-cycle starts and sets the source to
- * value << 8 and the destination to $FF; each M-cycle from then on is one
- * step, 2 clocks into it (dma_cycles_modulo = 2, :1643). The first step
- * is a warm-up that copies nothing ($FF -> $00); each of the next 160
- * copies one byte to OAM ($00-$9F); one more ends the transfer ($A0 ->
- * $A1, idle). GBCTR ("OAM DMA transfer timing") counts the same: the
- * write, a setup M-cycle, 160 copies.
+ * value << 8 and the destination to $FF; each M-cycle from that one on,
+ * the write's own included, is one step, 2 clocks into it
+ * (dma_cycles_modulo = 2, :1643). The write's M-cycle W holds the first
+ * step, a warm-up that copies nothing ($FF -> $00), so W+1 starts with
+ * nothing copied; each of the next 160 steps, W+1 to W+160, copies one
+ * byte to OAM ($00-$9F); one more ends the transfer ($A0 -> $A1, idle).
+ * GBCTR ("OAM DMA transfer timing") counts the same M-cycles: the write,
+ * a setup M-cycle, 160 copies.
  *
  * Sources $E0-$FF read WRAM, bit 13 of the address cleared (SameBoy :1906;
  * Mooneye oam_dma/sources-GS, verified on DMG; GBCTR, "OAM DMA address
@@ -45,8 +47,8 @@ int gb_dma_active(const gb_core_t *gb)
 }
 
 /* A write to DMA starts a new transfer at once. The one running, unless it
- * is on its last step, keeps the CPU out of OAM through the new one's
- * warm-up (SameBoy dma_restarting, memory.c:1641 and 555; Mooneye
+ * is on its last step, keeps the CPU out of OAM until the new one's
+ * first copy (SameBoy dma_restarting, memory.c:1641 and 555; Mooneye
  * oam_dma_restart). */
 void gb_dma_write(gb_core_t *gb, uint8_t value)
 {
@@ -91,6 +93,13 @@ static void step(gb_core_t *gb)
     d->src = (uint16_t)(d->src + 1u);
 }
 
+/* SameBoy's GB_dma_run leaves its loop after the warm-up and the end
+ * step and keeps the clocks left for its next call; this loop goes on.
+ * The two differ only if one call crosses the warm-up with 8 clocks or
+ * more, that is if the write to DMA were followed by an M-cycle with no
+ * access before the next sync. No SM83 write is (PUSH, CALL, RST,
+ * LD (nn),SP and the dispatch end on their write), and a wake adds its
+ * M-cycle where SameBoy runs it, so both give the same steps. */
 void gb_dma_advance(gb_core_t *gb, unsigned clocks)
 {
     gb_dma *d = &gb->dma;
@@ -113,9 +122,9 @@ static int on_vram_bus(uint16_t addr)
 }
 
 /* SameBoy is_addr_in_dma_use (memory.c:253-269), DMG: while a byte is
- * being copied (not in the warm-up, nor once idle), a CPU access below
- * $FE00 on the bus the DMA reads from is the DMA's; an access to the very
- * address the DMA reads next is not. */
+ * being copied (from the first copy on, not once idle), a CPU access
+ * below $FE00 on the bus the DMA reads from is the DMA's; an access to
+ * the very address the DMA reads next is not. */
 int gb_dma_conflict(const gb_core_t *gb, uint16_t addr)
 {
     const gb_dma *d = &gb->dma;
@@ -129,9 +138,9 @@ int gb_dma_conflict(const gb_core_t *gb, uint16_t addr)
     return on_vram_bus(addr) == on_vram_bus(d->src);
 }
 
-/* The CPU reads OAM as $FF while a transfer runs, but in the warm-up of
- * one that did not restart another (SameBoy memory.c:555-558); it cannot
- * write OAM at all while one is active (:1380-1383). */
+/* The CPU reads OAM as $FF while a transfer runs, but before the first
+ * copy of one that did not restart another (SameBoy memory.c:555-558);
+ * it cannot write OAM at all while one is active (:1380-1383). */
 int gb_dma_blocks_oam_read(const gb_core_t *gb)
 {
     return gb_dma_active(gb)
