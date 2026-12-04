@@ -5,10 +5,15 @@
 # wrapper around gb_fetch_git_commit() below, which tools/docboy-compare
 # uses for docboy.
 #
-# gb_fetch_git_commit(<name> <url> <commit> <dest> <result_var>)
+# gb_fetch_git_commit(<name> <url> <commit> <dest> <result_var>
+#                     [SPARSE <dir>...])
 #
 # Fetches a git repository's tree at a pinned commit. <name> only labels
-# the marker file and the messages.
+# the marker file and the messages. With SPARSE, only the top-level files
+# and the listed directories are checked out, and only their file contents
+# are downloaded (a partial fetch, --filter=blob:none, with a sparse
+# checkout; git 2.25 or later): for a repository whose test data dwarfs
+# the sources a tool builds.
 #
 # The commit is fetched by its full 40-character hash with `git fetch`, so
 # git itself verifies every object it receives against that hash: the tree
@@ -36,6 +41,7 @@ function(gb_fetch_sameboy url commit dest result_var)
 endfunction()
 
 function(gb_fetch_git_commit name url commit dest result_var)
+  cmake_parse_arguments(PARSE_ARGV 5 arg "" "" "SPARSE")
   string(TOLOWER "${commit}" commit)
   if(NOT commit MATCHES "^[0-9a-f]+$")
     message(FATAL_ERROR "gb_fetch_${name}: '${commit}' is not a commit hash")
@@ -69,11 +75,27 @@ function(gb_fetch_git_commit name url commit dest result_var)
 
   file(REMOVE_RECURSE "${dest}")
   file(MAKE_DIRECTORY "${dest}")
-  foreach(step init fetch checkout)
+  if(arg_SPARSE)
+    # The skipped contents are fetched on demand from the promisor remote,
+    # so the remote is named; git still checks every object against the
+    # commit's hash.
+    set(steps init remote partial fetch sparse checkout)
+  else()
+    set(steps init fetch checkout)
+  endif()
+  foreach(step IN LISTS steps)
     if(step STREQUAL "init")
       set(args init --quiet)
+    elseif(step STREQUAL "remote")
+      set(args remote add origin "${url}")
+    elseif(step STREQUAL "partial")
+      set(args config extensions.partialClone origin)
+    elseif(step STREQUAL "fetch" AND arg_SPARSE)
+      set(args fetch --quiet --depth 1 --filter=blob:none origin "${commit}")
     elseif(step STREQUAL "fetch")
       set(args fetch --quiet --depth 1 "${url}" "${commit}")
+    elseif(step STREQUAL "sparse")
+      set(args sparse-checkout set ${arg_SPARSE})
     else()
       set(args -c advice.detachedHead=false checkout --quiet FETCH_HEAD)
     endif()

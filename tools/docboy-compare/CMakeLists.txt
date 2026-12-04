@@ -22,8 +22,10 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/docboy.cmake")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/docboy.cmake")
 set(gb_docboy_dir "${GB_ASSET_CACHE_DIR}/docboy/${GB_DOCBOY_COMMIT}")
+# Only src/ is checked out: docboy's tests/ (ROMs and images) would take
+# about 270 MB, against about 11 MB.
 gb_fetch_git_commit(docboy "${GB_DOCBOY_URL}" ${GB_DOCBOY_COMMIT}
-                    "${gb_docboy_dir}" gb_docboy_status)
+                    "${gb_docboy_dir}" gb_docboy_status SPARSE src)
 if(NOT gb_docboy_status STREQUAL "OK")
   message(WARNING "docboy ${GB_DOCBOY_COMMIT} is not available; "
                   "tools/docboy-compare is not built.")
