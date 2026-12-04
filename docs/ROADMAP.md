@@ -156,7 +156,7 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 - Test lists: Blargg `oam_bug` singles and c-sp's aggregate ROM (gate), docboy's `oam_bug` suite (held-out).
 
 **Gate**
-- [ ] Blargg `oam_bug/1-lcd_sync` to `8-instr_effect`, **including `7-timing_effect`**, judged by `memory-byte` on Blargg's `$A000` protocol (`docs/research/phase-1.md`, D1). GBEmulatorShootout comments `7-timing_effect` out as "broken" with no explanation and docboy does not run it, but c-sp verified the aggregate `oam_bug.gb`, which holds all eight, on a DMG-C (DMG-CPU-08); it stays in unless evidence of a real problem is found and recorded.
+- [ ] Blargg `oam_bug/1-lcd_sync` to `8-instr_effect` **except `7-timing_effect`**, judged by `memory-byte` on Blargg's `$A000` protocol (`docs/research/phase-1.md`, D1). `7-timing_effect` prints the whole OAM at every timing it corrupts, with no bound: its text fills the 8 KiB of cartridge RAM and runs on into the WRAM its own code runs from, so on SameBoy, and on any faithful model, it crashes before writing a result (most likely the shootout's "broken"). It stays covered by the aggregate, which runs it to "07:ok", and by `sameboy-compare` on the single (maintainer's decision, `docs/research/phase-5.md`, D8).
 - [ ] c-sp's aggregate `blargg/oam_bug/oam_bug.gb` matches its hardware-verified `oam_bug-dmg.png` (`framebuffer`).
 - [ ] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on the eight singles.
 - [ ] `tools/sameboy-compare` finds no divergence on a synthetic ROM that reads OAM and runs IDU cycles at every M-cycle of mode 2, so each of SameBoy's DMG-B read formulas has a test that turns red without it (`docs/research/phase-5.md`, D7).
