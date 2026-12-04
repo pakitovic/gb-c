@@ -5,6 +5,7 @@
  *
  *   docboy-compare compare --boot-rom FILE --rom FILE
  *                          [--max-instructions N] [--from 0000|0100]
+ *                          [--ignore pcmem]
  *   docboy-compare trace --boot-rom FILE --rom FILE
  *                        [--max-instructions N] [--from 0000|0100]
  *   docboy-compare frames --boot-rom FILE --rom FILE --frames N
@@ -13,7 +14,10 @@
  * first divergence with the 20 entries before it, in sameboy-compare's
  * format (registers, the bytes at PC, CY). Both cores run the boot ROM;
  * by default the entries start at the $0100 handoff and CY counts from
- * there, with --from 0000 they start at power-on.
+ * there, with --from 0000 they start at power-on. --ignore pcmem blanks
+ * the four bytes at PC on both sides (shown as 00), for a run that would
+ * otherwise stop at a byte the program never wrote: each core fills
+ * power-on RAM with its own pattern.
  *
  * trace: docboy's entries alone, one per line, for diffing by hand.
  *
@@ -54,6 +58,7 @@ typedef struct options {
     uint64_t max_instructions;
     uint64_t frames;
     int from_power_on;
+    int ignore_pcmem;
 } options;
 
 static void usage(void)
@@ -61,6 +66,7 @@ static void usage(void)
     fputs("usage:\n"
           "  docboy-compare compare --boot-rom FILE --rom FILE "
           "[--max-instructions N] [--from 0000|0100]\n"
+          "                         [--ignore pcmem]\n"
           "  docboy-compare trace --boot-rom FILE --rom FILE "
           "[--max-instructions N] [--from 0000|0100]\n"
           "  docboy-compare frames --boot-rom FILE --rom FILE --frames N\n",
@@ -127,6 +133,10 @@ static int parse_options(int argc, char **argv, options *o)
                 o->from_power_on = 1;
             else if (strcmp(value, "0100") != 0)
                 return -1;
+        } else if (strcmp(arg, "--ignore") == 0) {
+            if (strcmp(value, "pcmem") != 0)
+                return -1;
+            o->ignore_pcmem = 1;
         } else if (strcmp(arg, "--max-instructions") == 0
                    || strcmp(arg, "--frames") == 0) {
             char *end;
@@ -197,10 +207,27 @@ static void emit_line(void *user, const char *line)
     fprintf((FILE *)user, "%s\n", line);
 }
 
+/* A side whose entries have their PCMEM blanked (--ignore pcmem). */
+typedef struct blanked {
+    void *ctx;
+    int (*next)(void *ctx, gbsc_entry *out);
+} blanked;
+
+static int next_blanked(void *ctx, gbsc_entry *out)
+{
+    const blanked *b = ctx;
+    int rc = b->next(b->ctx, out);
+
+    if (rc == GBSC_NEXT_ENTRY)
+        memset(out->pcmem, 0, sizeof out->pcmem);
+    return rc;
+}
+
 static int run_compare(const options *o)
 {
     sides s;
     gbsc_side left, right;
+    blanked left_blanked, right_blanked;
     gbsc_result res;
     int rc = open_sides(o, o->from_power_on, &s);
 
@@ -211,6 +238,16 @@ static int run_compare(const options *o)
         right.name = "gb-c";
         right.ctx = s.gc;
         right.next = gbsc_gbc_next;
+        if (o->ignore_pcmem) {
+            left_blanked.ctx = left.ctx;
+            left_blanked.next = left.next;
+            left.ctx = &left_blanked;
+            left.next = next_blanked;
+            right_blanked.ctx = right.ctx;
+            right_blanked.next = right.next;
+            right.ctx = &right_blanked;
+            right.next = next_blanked;
+        }
         res = gbsc_compare(&left, &right, o->max_instructions, emit_line,
                            stdout);
         if (res.status == GBSC_SAME) {
