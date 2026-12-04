@@ -10,8 +10,9 @@ the pre-research notes `docs/research/phase-5-notes.md` (2026-12-03), which
 this change deletes; every note was checked against its source and is
 either confirmed below or corrected.
 
-**Status: draft, 2026-12-04.** D1–D5 are proposed for acceptance; Q1–Q6
-are decided (D6–D10; Q6 confirmed D5's budgets) and are put to the maintainer one at a time.
+**Status: reviewed, 2026-12-04.** D1–D5 were accepted at the review; Q1–Q6
+were put to the maintainer one at a time and are decided (D6–D10, Q6
+confirming D5's budgets). Development can start with D5's first step.
 
 Phase 5 adds one CPU–PPU interaction: while the PPU scans OAM in mode 2, a
 CPU access to `$FE00-$FEFF`, or an IDU cycle whose 16-bit value is in that
@@ -310,7 +311,7 @@ with the write pattern and the picture changes on lines 29–30
 (`docs/research/phase-4.md`, "Held-out run"). gb-c and SameBoy run the same
 code there only once `JOYP` reads as SameBoy's, which is phase 6 (Q5).
 
-## Decisions proposed for acceptance
+## Decisions
 
 ### D1. The bus applies the corruption from the access kind and the row
 
@@ -510,3 +511,4 @@ of the bug is ~120 lines; the phase should stay well inside both budgets.
 | 2026-12-04 | D9 (Q4, maintainer's decision): gb-c keeps its dispatch and `JR cc` IDU cycles (GBCTR's order); SameBoy's differences recorded as unobserved; D7's synthetic ROM avoids both. |
 | 2026-12-04 | D10 (Q5, maintainer's decision): Alleyway's `INC BC` case becomes a synthetic `sameboy-compare` ROM now; the game, frame by frame against SameBoy, joins phase 6's lists. |
 | 2026-12-04 | Q6 (maintainer's decision): D5's budgets confirmed (aggregate 1,500 frames from `$0100`, singles 1,200, `sameboy-compare` 10,000,000 instructions). No question open. |
+| 2026-12-04 | D1–D5 accepted at the review (maintainer's decision). Dossier reviewed: no question open; development can start with D5's first step. |
