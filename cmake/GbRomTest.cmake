@@ -56,8 +56,11 @@
 # Every test declares its detector, stop condition and budget; nothing is
 # guessed (D1, D2). PALETTE lists the colours of the reference's shades 0
 # to 3 (D1). EXPECT and EMPTY_CORE are for gb-romtest's own self-tests: a
-# listed ROM test always expects pass, on the real core. EMPTY_CORE runs
-# gb-romtest-empty-core, the phase 1 stand-in that emulates nothing.
+# listed ROM test expects pass, on the real core. The one exception is a
+# held-out test of a closed phase whose failure was analysed at closing and
+# kept by the maintainer's decision: it is registered EXPECT fail, with its
+# reason beside it in the test list. EMPTY_CORE runs gb-romtest-empty-core,
+# the phase 1 stand-in that emulates nothing.
 
 include("${CMAKE_CURRENT_LIST_DIR}/GbRomSource.cmake")
 

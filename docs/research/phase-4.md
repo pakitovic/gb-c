@@ -1014,7 +1014,11 @@ closes. No code changed for the held-out run.
 SameBoy DMG-B: seven are the DMG-B/DMG-C revision difference,
 `m3_lcdc_win_en_change_multiple_wx` is 40 pixels off as in SameBoy (not
 analysed further), two are the first visible pixel, and AGE
-`oam-write-dmgC` is phase 5's OAM corruption bug.
+`oam-write-dmgC` is phase 5's OAM corruption bug. Now that the phase is
+closed its held-out tests run as gate tests, and these eleven are
+registered `EXPECT fail` with their reason in the test lists
+(maintainer's decision): green while they fail as analysed, red the day
+their result changes.
 
 **Local ROMs against SameBoy, frame by frame.** The maintainer's local
 folder holds no DMG demo (its demos are CGB-only), so the run used
@@ -1077,4 +1081,4 @@ outside phase 4:
 | 2026-12-04 | Rule 8 and the held-out (maintainer's decision, independent review of PR #60, D1): hack H1 is motivated by Mealybug `m3_lcdc_obj_en_change` and `_variant` as gate tests. They left the held-out for rung 5 by the maintainer's decision at the closing held-out run (`AGENTS.md`, phase cycle, step 4: a debugged held-out test becomes a normal gate test), and only then did H1 enter, so "a held-out test never motivates a hack before its phase closes" holds. `AGENTS.md` rule 8 is not changed. |
 | 2026-12-04 | Held-out run, follow-ups ("Held-out run"): 27 of 38 pass after the two `m3_lcdc_obj_en_change` tests moved to the gate (PR #60). The docboy study classes seven Mealybug failures as a revision difference (blob, most likely DMG-C), kept red with SameBoy's DMG-B landing; AGE `oam-write-dmgC` is the OAM corruption bug and goes to phase 5 (maintainer's decision); the first visible pixel (`m3_lcdc_bg_en_change`, AGE `m3-bg-bgp`) goes to a research thread before closing (maintainer's decision). |
 | 2026-12-04 | First visible pixel of a line (maintainer's decision after a research thread): the column 0 failures of Mealybug `m3_lcdc_bg_en_change` and AGE `m3-bg-bgp` are not a revision difference (DMG-B and DMG-C show the same). A candidate rule, pixel 0 leaving with the bitwise AND of its colour on its dot and the next, fits both tests and every gate test and also covers the pixel 0 part of H1, but rests on four boundary cases with shades 0 and 3 and no documented source (GateBoy hints at a separate first LCD clock pulse but does not reproduce the hardware). Documented only: gb-c keeps SameBoy's model and both tests stay red (`docs/research/dmg-revisions.md`, 4). |
-| 2026-12-04 | Phase closed (maintainer's decision): the held-out run ends at 27 of 38, every failure classified by mechanism ("Held-out run"); gate criterion 5 ticked in `docs/ROADMAP.md`, phase 4 closed and phase 5 made active. |
+| 2026-12-04 | Phase closed (maintainer's decision): the held-out run ends at 27 of 38, every failure classified by mechanism ("Held-out run"); gate criterion 5 ticked in `docs/ROADMAP.md`, phase 4 closed and phase 5 made active (`GB_ACTIVE_PHASE` 5). The eleven known failures are registered `EXPECT fail` with their reason (maintainer's decision), so phase 4's held-out tests run as gate tests without turning red. |
