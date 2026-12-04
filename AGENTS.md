@@ -6,6 +6,8 @@ Rules for any person or agent working in this repository. Read the whole file be
 
 A Game Boy emulation core (DMG first; CGB, SGB and the rest later) written in **portable C**. The name says it: portability is a goal, not an extra. Planned targets: PC (SDL3), libretro, a GB core plugin for the bsnes fork (SGB via LLE), and homebrew on 3DS, Switch and Wii U.
 
+**The DMG is a DMG-B**, the revision SameBoy emulates as `GB_MODEL_DMG_B` (other revisions are not emulated). Test names often carry the revisions they were checked on (Mooneye `-dmgABC`, `-GS`; AGE `-dmgC`). A test whose suffix excludes DMG-B is not registered. A test checked only on another revision (AGE's `dmgC` ROMs and references, Mealybug's `dmg_blob` images) may be registered: its failures are first compared with SameBoy (`GB_MODEL_DMG_B`) before they are read as gb-c faults, and the analysis is recorded in the phase dossier. Where a suite has a DMG-B reference (Mealybug `*_dmg_b.png`), that one is used.
+
 **Philosophy: slow and solid.** No phase starts until the previous one has passed its gate (see `docs/ROADMAP.md`). A big house on shaky foundations is worthless.
 
 ## Language
