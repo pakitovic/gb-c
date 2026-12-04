@@ -31,6 +31,19 @@
 # built only on the native GCC and Clang jobs (Linux x2, macOS), where its
 # tests run; elsewhere its unit tests run without SameBoy
 # (docs/research/phase-1.md, "D5 refined for gate criteria 4 and 5").
+# On those jobs it is built and run in one preset only, asan-ubsan
+# (matrix.sameboy_preset); the other presets configure with
+# GB_SAMEBOY_COMPARE=OFF and still run its unit tests. The nightly run
+# compares in every preset. The comparisons are
+# deterministic, so a second preset would repeat the same verdict, and they
+# took over 95% of each preset's test time (Linux GCC, run 47349947818:
+# 722 s of 751 in dev, 721 of 750 in dev-c11, 272 of 282 in release,
+# 1,775 of 1,903 in asan-ubsan, summed over tests). asan-ubsan keeps them
+# because their sweeps (WX and object X over 0-167, OAM DMA at every
+# M-cycle) drive core paths few ROM tests reach, where an out-of-bounds
+# index or undefined shift would hide in a plain build; it is the slowest
+# choice, but the job then takes about as long as the QEMU jobs, which set
+# the run's length anyway.
 #
 # Windows has two jobs on purpose: MSVC is the only supported compiler
 # outside the GNU family, so it catches extensions GCC and Clang accept;
@@ -142,16 +155,19 @@ jobs:
             os: ubuntu-24.04
             cc: gcc
             presets: dev dev-c11 asan-ubsan release
+            sameboy_preset: asan-ubsan
             abi: LITTLE_ENDIAN LP64 SIGNED
           - name: Linux x86-64 Clang
             os: ubuntu-24.04
             cc: clang
             presets: dev dev-c11 asan-ubsan release
+            sameboy_preset: asan-ubsan
             abi: LITTLE_ENDIAN LP64 SIGNED
           - name: macOS ARM64 Clang
             os: macos-15
             cc: clang
             presets: dev dev-c11 asan-ubsan release
+            sameboy_preset: asan-ubsan
             # Apple's arm64 ABI keeps plain char signed, unlike ARM Linux.
             abi: LITTLE_ENDIAN LP64 SIGNED
             # See the header: informative on pull requests that are not
@@ -194,7 +210,7 @@ jobs:
             # MinGW-w64 GCC ships no ASan or UBSan runtime.
             presets: dev dev-c11 release
             abi: LITTLE_ENDIAN LLP64 SIGNED
-    # GitHub's default limit is 6 hours. The slowest job takes about 4
+    # GitHub's default limit is 6 hours. The slowest jobs take about 10
     # minutes with a warm asset cache, and a cold one adds the 161 MB
     # SingleStepTests download; anything slower than this is stuck, not busy.
     timeout-minutes: 45
@@ -322,7 +338,17 @@ jobs:
           abi_args="-DGB_EXPECTED_BYTE_ORDER=$1 -DGB_EXPECTED_DATA_MODEL=$2 -DGB_EXPECTED_CHAR_SIGN=$3"
           for preset in ${{ matrix.presets }}; do
             echo "::group::$preset"
-            cmake --preset "$preset" $abi_args
+            # SameBoy in one preset only (see the header), except in the
+            # nightly run, where time does not matter and every preset
+            # compares: it keeps the optimised and C11 builds checked
+            # against SameBoy once a day. Off is already the default on the
+            # jobs that cannot build it; passing it there too is harmless.
+            sameboy_args=
+            if [ "$preset" != "${{ matrix.sameboy_preset }}" ] \
+                && [ "$GITHUB_EVENT_NAME" != schedule ]; then
+              sameboy_args=-DGB_SAMEBOY_COMPARE=OFF
+            fi
+            cmake --preset "$preset" $abi_args $sameboy_args
             cmake --build --preset "$preset" --parallel
             ctest --preset "$preset"
             echo "::endgroup::"

@@ -165,8 +165,8 @@ endforeach()
 list(APPEND gb_sc_tests ${gb_sc_mooneye_dma_tests})
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
-  # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds): not even
-  # listed. Enabled but not downloaded: listed and skipped.
+  # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds, and the CI
+  # presets other than asan-ubsan): not even listed. Enabled but not downloaded: listed and skipped.
   if(GB_SAMEBOY_STATUS STREQUAL "MISSING")
     foreach(test IN LISTS gb_sc_tests)
       add_test(NAME ${test} COMMAND "${CMAKE_COMMAND}" -E echo
