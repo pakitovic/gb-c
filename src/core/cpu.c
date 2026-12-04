@@ -741,6 +741,10 @@ static void halt(gb_cpu *cpu, uint8_t opcode)
 {
     (void)opcode;
     cpu->just_halted = 1;
+    /* IF is read through the owner (gb_cpu_interrupt_flags()) before
+     * halted is set, so an owner that syncs on that read runs the HALT
+     * fetch's clocks with the CPU still running, as SameBoy flushes them
+     * before halting (halt, sm83_cpu.c:1034-1036). Keep this order. */
     if (!pending_interrupts(cpu))
         cpu->halted = 1;
     else if (cpu->ime)

@@ -33,10 +33,6 @@
  */
 #include "core.h"
 
-
-
-
-
 #include <string.h>
 
 #define LINE_DOTS    456u /* GB_CLOCKS_PER_LINE */
@@ -252,7 +248,9 @@ static void scan_oam(gb_core_t *gb, unsigned dot)
 /* SameBoy's dma_sync (display.c:802-818): before each VRAM or OAM read in
  * mode 3, the DMA runs over the clocks of the bus's stretch (bus.c) that
  * the PPU has run so far, so the read sees it as it is on this dot; the
- * DMA's 2-clock phase decides whether a step is before or after it. */
+ * DMA's 2-clock phase decides whether a step is before or after it.
+ * Outside a stretch dma_due, dma_paid and stretch_clock are 0, so a direct
+ * gb_ppu_advance() (the unit tests) syncs nothing. */
 static void dma_sync(gb_core_t *gb)
 {
     uint32_t now = gb->stretch_clock;
@@ -886,7 +884,8 @@ static void batch_start(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
 
-    if (gb_dma_active(gb) || p->object_count != 0u || p->wx_triggered || p->wy_check_in != 0u
+    if (gb_dma_active(gb) || p->object_count != 0u || p->wx_triggered
+        || p->wy_check_in != 0u
         || (p->wy_triggered
             && ((p->lcdc & LCDC_WIN_ON) || p->wx < 167u)))
         return;
@@ -1342,7 +1341,8 @@ uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
     switch (reg) {
     case 0x40: return p->lcdc;
     case 0x41: /* bit 7 reads 1 */
-        return (uint8_t)(0x80u | p->stat | (p->lyc_flag << 2) | stat_mode(gb));
+        return (uint8_t)(0x80u | p->stat | (p->lyc_flag << 2)
+                         | stat_mode(gb));
     case 0x42: return p->scy;
     case 0x43: return p->scx;
     case 0x44: return p->ly;

@@ -130,7 +130,8 @@ list(APPEND gb_sc_tests ${gb_sc_dma_tests})
 # from the $0100 handoff: its setup takes about 60,000 instructions and
 # the sweep about 20,000.
 set(gb_sc_dma_ppu_roms
-  dma-ppu-rom dma-ppu-wram dma-ppu-vram dma-ppu-halt dma-ppu-halt-vram)
+  dma-ppu-rom dma-ppu-wram dma-ppu-vram dma-ppu-halt dma-ppu-halt-vram
+  dma-ppu-halt-ime)
 set(gb_sc_dma_ppu_tests sameboy_compare_dma-stat)
 foreach(rom IN LISTS gb_sc_dma_ppu_roms)
   list(APPEND gb_sc_dma_ppu_tests sameboy_frames_${rom})

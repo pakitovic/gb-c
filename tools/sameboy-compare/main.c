@@ -14,11 +14,11 @@
  * KIND is checksum-zero or checksum-nonzero (rom.h), a PPU ROM's
  * name (ppu_rom.h), a dispatch ROM's (dispatch_rom.h), an OAM DMA
  * ROM's (dma_rom.h) or an OAM DMA against the PPU ROM's (dma_ppu_rom.h).
- * By default the comparison starts at the $0100 handoff: SameBoy runs the official boot
- * ROM up to it, gb-c starts there without one (phases 2-3). With --from
- * 0000 both run the boot ROM from power-on and every entry is compared, CY
- * counted from power-on (docs/research/phase-4.md, M11; phase 4 gate,
- * criterion 2).
+ * By default the comparison starts at the $0100 handoff: SameBoy runs the
+ * official boot ROM up to it, gb-c starts there without one (phases 2-3).
+ * With --from 0000 both run the boot ROM from power-on and every entry is
+ * compared, CY counted from power-on (docs/research/phase-4.md, M11;
+ * phase 4 gate, criterion 2).
  *
  * frames runs both cores with the boot ROM from power-on and compares the
  * picture at every frame boundary for N frames, stopping at the first

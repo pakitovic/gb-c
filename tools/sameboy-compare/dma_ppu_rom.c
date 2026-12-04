@@ -28,6 +28,11 @@
  *     LYC = 64, so the transfer stays frozen (SameBoy GB_dma_run,
  *     Core/memory.c:1882) through the rest of line 62 and line 63; then it
  *     waits 176 M-cycles. Sources $C0 and $88.
+ *   - dma-ppu-halt-ime: the same with EI before the HALT, so the wake
+ *     dispatches the STAT interrupt (SameBoy GB_cpu_run,
+ *     Core/sm83_cpu.c:1653-1661) to $0048, which returns with RET, leaving
+ *     IME clear. Source $88 only: the vector's fetch from ROM would meet a
+ *     transfer on the external bus (rung 6) and run its bytes.
  *   - dma-stat: reads STAT 90 times, every 2 M-cycles (LDH A,(C)), over
  *     the whole transfer; compared instruction by instruction, A shows
  *     the mode STAT reads, which a transfer during the OAM scan changes.
@@ -40,7 +45,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum body { BODY_WAIT, BODY_HALT, BODY_STAT };
+enum body { BODY_WAIT, BODY_HALT, BODY_HALT_IME, BODY_STAT };
 
 typedef struct dma_ppu_rom {
     const char *name;
@@ -54,6 +59,7 @@ static const dma_ppu_rom roms[GBSC_DMA_PPU_ROM_COUNT] = {
     {"dma-ppu-vram", BODY_WAIT, 0x88u},
     {"dma-ppu-halt", BODY_HALT, 0xC0u},
     {"dma-ppu-halt-vram", BODY_HALT, 0x88u},
+    {"dma-ppu-halt-ime", BODY_HALT_IME, 0x88u},
     {"dma-stat", BODY_STAT, 0xC0u},
 };
 
@@ -140,6 +146,9 @@ static unsigned make_routine(as *a, const dma_ppu_rom *r)
         wait_176(a);
         break;
     case BODY_HALT:
+    case BODY_HALT_IME:
+        if (r->body == BODY_HALT_IME)
+            db(a, 0xFBu);     /* EI */
         db2(a, 0x76u, 0x00u); /* HALT; NOP */
         wait_176(a);
         break;
@@ -225,7 +234,7 @@ static void make(as *a, const dma_ppu_rom *r)
     db(a, 0x3Cu);          /* INC A */
     db(a, 0x47u);          /* LD B,A */
     db2(a, 0x16u, r->source); /* LD D,source */
-    if (r->body == BODY_HALT) {
+    if (r->body == BODY_HALT || r->body == BODY_HALT_IME) {
         ldh_write(a, 0x45u, (uint8_t)(LINE + 2u)); /* LYC: the wake */
         db(a, 0xAFu);
         db2(a, 0xE0u, 0x0Fu); /* IF = 0 */
@@ -233,7 +242,7 @@ static void make(as *a, const dma_ppu_rom *r)
     if (r->body == BODY_STAT)
         db2(a, 0x0Eu, 0x41u); /* LD C,$41 */
     db16(a, 0xCDu, ROUTINE);  /* CALL routine */
-    if (r->body == BODY_HALT)
+    if (r->body == BODY_HALT || r->body == BODY_HALT_IME)
         ldh_write(a, 0x45u, (uint8_t)LINE);
     /* d = (d + 1) % DELAYS */
     db16(a, 0x21u, VARS);  /* LD HL,d */
@@ -264,6 +273,8 @@ int gbsc_make_dma_ppu_rom(uint8_t *rom, const char *name)
     memset(rom, 0x00, GBSC_ROM_SIZE);
     a.rom = rom;
     make(&a, &roms[i]);
+    a.pc = 0x0048u; /* the STAT vector: RET, leaving IME clear */
+    db(&a, 0xC9u);
     a.pc = 0x0100u; /* entry point: NOP; JP $0150 */
     db(&a, 0x00u);
     db16(&a, 0xC3u, 0x0150u);

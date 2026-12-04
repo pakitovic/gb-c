@@ -2267,12 +2267,14 @@ static void test_scan_holds_its_buses_during_dma(gbt_ctx *t)
 /* With the CPU halted, the transfer is frozen and, on DMG, the scan selects
  * no object at all (SameBoy add_object_from_index, display.c:621-628:
  * "unit specific behavior", emulated as no object; maintainer's decision,
- * 2026-12-04). */
+ * 2026-12-04). The frozen destination is object 20's word, which the
+ * scan reads for every entry (oam_read) and which is on line 8, so only
+ * that rule keeps the ten entries out. */
 static void test_halted_dma_selects_no_object(gbt_ctx *t)
 {
     bench *b = bench_new();
 
-    scan_setup(b, 0u);
+    scan_setup(b, 20u);
     dma_freeze(b, 0x50u, 0xC050u);
     b->gb->cpu.halted = 1u;
     while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 88u)
@@ -2281,7 +2283,8 @@ static void test_halted_dma_selects_no_object(gbt_ctx *t)
     dma_idle(b);
     while (b->gb->ppu.line != 9u || b->gb->ppu.dot != 88u)
         gb_ppu_advance(b->gb, 1u);
-    GBT_CHECK(t, b->gb->ppu.object_count == 1u);
+    GBT_CHECK(t, b->gb->ppu.object_count == 1u
+                 && b->gb->ppu.object_index[0] == 20u);
     b->gb->cpu.halted = 0u;
     bench_free(b);
 }
@@ -2313,7 +2316,8 @@ static void test_stat_reads_mode_0_in_the_scan_during_dma(gbt_ctx *t)
  * read, src - 1, and that byte is also what the DMA writes to OAM
  * (SameBoy vram_read, display.c:819-860, DMG branch). Here the DMA has
  * just read $8400: the map entry is read from $9C20 + x (tile 0) and the
- * tile's row from $8400, a tile of colour 2, not $8000, colour 1. */
+ * tile's row from $8400, a tile of colour 2, not $8000, colour 1. The
+ * last read, that row's high byte, $FF, lands at OAM $0F (dest - 1). */
 static void test_vram_reads_cross_a_dma_from_vram(gbt_ctx *t)
 {
     bench *b = bench_new();
@@ -2332,7 +2336,7 @@ static void test_vram_reads_cross_a_dma_from_vram(gbt_ctx *t)
     for (x = 0; x < GB_SCREEN_WIDTH; x++)
         ok &= pixel(b, x, 8u) == 2u;
     GBT_CHECK(t, ok);
-    GBT_CHECK(t, b->gb->oam[0x0F] == 0x00u || b->gb->oam[0x0F] == 0xFFu);
+    GBT_CHECK(t, b->gb->oam[0x0F] == 0xFFu);
     dma_idle(b);
     bench_free(b);
 }
