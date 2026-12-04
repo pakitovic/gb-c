@@ -2173,6 +2173,213 @@ static void test_object_lines_not_batched(gbt_ctx *t)
     bench_free(b);
 }
 
+/* --- OAM DMA against the PPU (rung 7; phase-4.md, M10) ---------------------
+ *
+ * These tests freeze a transfer where they want it: they set the DMA's
+ * state and advance the PPU directly, so no DMA step runs; the last one
+ * goes through the CPU's M-cycles, where the bus runs both. */
+
+/* A transfer frozen with `dest` the next OAM byte it writes and `src` the
+ * next address it reads (dma.c). */
+static void dma_freeze(bench *b, uint8_t dest, uint16_t src)
+{
+    b->gb->dma.dest = dest;
+    b->gb->dma.src = src;
+    b->gb->dma.phase = 0u;
+    b->gb->dma_owed = 0u;
+}
+
+static void dma_idle(bench *b)
+{
+    b->gb->dma.dest = 0xA1u;
+}
+
+/* While a byte is being copied, the PPU reads from OAM the word the DMA
+ * is writing, (dest & ~1) | (addr & 1), so the object fetched in mode 3
+ * takes its tile and attributes from that word; on the transfer's last
+ * step, dest $A0, it reads its own (SameBoy oam_read, display.c:595-609,
+ * read at display.c:1975-1977). Ashiepaws strikethrough draws its line
+ * this way. */
+static void test_object_reads_the_dma_word(gbt_ctx *t)
+{
+    static const uint8_t one[1][3] = {{40, 1, 0}};
+    bench *b = bench_new();
+
+    objects_line_8(b, &one[0][0], 1u, 0u, OBJ_ON);
+    b->gb->oam[0x10] = 2u;    /* the DMA's word: tile 2, no attributes */
+    b->gb->oam[0x11] = 0x00u;
+    gb_run_frame(b->gb);
+    while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 88u)
+        gb_ppu_advance(b->gb, 1u);
+    dma_freeze(b, 0x11u, 0xC011u);
+    run_mode3(b);
+    GBT_CHECK(t, pixel(b, 32u, 8u) == 2u && pixel(b, 39u, 8u) == 2u);
+    while (b->gb->ppu.line != 9u || b->gb->ppu.dot != 88u)
+        gb_ppu_advance(b->gb, 1u);
+    dma_freeze(b, 0xA0u, 0xC0A0u);
+    run_mode3(b);
+    GBT_CHECK(t, pixel(b, 32u, 9u) == 3u);
+    dma_idle(b);
+    bench_free(b);
+}
+
+/* Object 39 is on lines 8-15 but not 7; every other object is off
+ * screen. Returns with line 7 scanned and drawn, so the scan last read
+ * object 39's Y and X. */
+static void scan_setup(bench *b, unsigned index)
+{
+    lcd_off_and_clear(b);
+    tile_solid(b, 0x8010u, 3u);
+    object(b, index, 16u + 8u, 40u, 1u, 0x00u);
+    draw_at(b, TILES_8000 | OBJ_ON | BG_ON, 7u, 300u);
+}
+
+/* With a transfer active and the CPU running, the scan does not update
+ * the Y and X it last read from OAM, and compares those with every entry:
+ * here object 39's, read at the end of line 7, so on line 8 entries 0-9
+ * are all selected at its X (SameBoy add_object_from_index, display.c:
+ * 611-651). Pan Docs ("OAM DMA Transfer") says no object is selected;
+ * the dossier records the disagreement (M10). */
+static void test_scan_holds_its_buses_during_dma(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned k, seen = 0u;
+
+    scan_setup(b, 39u);
+    dma_freeze(b, 0x50u, 0xC050u);
+    while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 88u)
+        gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, b->gb->ppu.object_count == 10u);
+    for (k = 0; k < b->gb->ppu.object_count; k++) {
+        GBT_CHECK(t, b->gb->ppu.object_x[k] == 40u);
+        seen |= 1u << b->gb->ppu.object_index[k];
+    }
+    GBT_CHECK(t, seen == 0x3FFu);
+    dma_idle(b);
+    while (b->gb->ppu.line != 9u || b->gb->ppu.dot != 88u)
+        gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, b->gb->ppu.object_count == 1u
+                 && b->gb->ppu.object_index[0] == 39u);
+    bench_free(b);
+}
+
+/* With the CPU halted, the transfer is frozen and, on DMG, the scan selects
+ * no object at all (SameBoy add_object_from_index, display.c:621-628:
+ * "unit specific behavior", emulated as no object; maintainer's decision,
+ * 2026-12-04). */
+static void test_halted_dma_selects_no_object(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    scan_setup(b, 0u);
+    dma_freeze(b, 0x50u, 0xC050u);
+    b->gb->cpu.halted = 1u;
+    while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 88u)
+        gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, b->gb->ppu.object_count == 0u);
+    dma_idle(b);
+    while (b->gb->ppu.line != 9u || b->gb->ppu.dot != 88u)
+        gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, b->gb->ppu.object_count == 1u);
+    b->gb->cpu.halted = 0u;
+    bench_free(b);
+}
+
+/* During the scan with a transfer active, STAT reads mode 0, and mode 2
+ * again once it ends (SameBoy GB_STAT_update, display.c:526-528, and
+ * GB_dma_run, memory.c:1889-1892). */
+static void test_stat_reads_mode_0_in_the_scan_during_dma(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    lcd_off_and_clear(b);
+    draw_at(b, BG_ON, 8u, 40u);
+    GBT_CHECK(t, mode(b) == 2u);
+    dma_freeze(b, 0x50u, 0xC050u);
+    GBT_CHECK(t, mode(b) == 0u);
+    dma_idle(b);
+    GBT_CHECK(t, mode(b) == 2u);
+    dma_freeze(b, 0x50u, 0xC050u);
+    while (mode(b) != 3u)
+        gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, b->gb->ppu.line == 8u); /* mode 3 still reads 3 */
+    dma_idle(b);
+    bench_free(b);
+}
+
+/* On DMG, while the DMA copies from VRAM, every VRAM read of the PPU in
+ * mode 3 goes to its own address ORed with the address the DMA has just
+ * read, src - 1, and that byte is also what the DMA writes to OAM
+ * (SameBoy vram_read, display.c:819-860, DMG branch). Here the DMA has
+ * just read $8400: the map entry is read from $9C20 + x (tile 0) and the
+ * tile's row from $8400, a tile of colour 2, not $8000, colour 1. */
+static void test_vram_reads_cross_a_dma_from_vram(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned x;
+    int ok = 1;
+
+    lcd_off_and_clear(b);
+    tile_solid(b, 0x8000u, 1u);
+    tile_solid(b, 0x8400u, 2u);
+    draw_at(b, TILES_8000 | BG_ON, 8u, 40u);
+    dma_freeze(b, 0x10u, 0x8401u);
+    b->gb->oam[0x0F] = 0x5Au;
+    run_mode3(b);
+    for (x = 0; x < GB_SCREEN_WIDTH; x++)
+        ok &= pixel(b, x, 8u) == 2u;
+    GBT_CHECK(t, ok);
+    GBT_CHECK(t, b->gb->oam[0x0F] == 0x00u || b->gb->oam[0x0F] == 0xFFu);
+    dma_idle(b);
+    bench_free(b);
+}
+
+/* No line is batched while a transfer is active (SameBoy
+ * mode3_batching_length, display.c:1477). */
+static void test_dma_lines_not_batched(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    lcd_off_and_clear(b);
+    wr(b, WY, 200u);
+    draw_at(b, BG_ON, 7u, 300u);
+    GBT_CHECK(t, line_8_batched(b));
+    draw_at(b, BG_ON, 7u, 300u);
+    dma_freeze(b, 0x50u, 0xC050u);
+    GBT_CHECK(t, !line_8_batched(b));
+    dma_idle(b);
+    bench_free(b);
+}
+
+/* M-cycles with no access hand their clocks to the PPU and the DMA in one
+ * go; the DMA still runs after the PPU M-cycle by M-cycle, as SameBoy's
+ * GB_advance_cycles runs GB_display_run then GB_dma_run for each of them
+ * (timing.c:555-558). A transfer three steps from its end as the scan of
+ * line 8 starts holds the scan's buses for entries 0-5 (3 M-cycles, 2
+ * entries each, the end step included); entry 38 is read after it and
+ * selected, entry 0 is not. */
+static void test_dma_runs_after_the_ppu_each_m_cycle(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned i;
+
+    lcd_off_and_clear(b);
+    object(b, 0u, 16u + 8u, 40u, 1u, 0x00u);
+    object(b, 38u, 16u + 8u, 80u, 1u, 0x00u);
+    gb_bus_sync(b->gb);
+    draw_at(b, TILES_8000 | OBJ_ON | BG_ON, 8u, 4u);
+    for (i = 0; i < 0xA0u; i++)
+        poke(b, (uint16_t)(0xC000u + i), b->gb->oam[i]);
+    dma_freeze(b, 0x9Eu, 0xC09Eu);
+    for (i = 0; i < 20u; i++)
+        gb_cpu_cycle_no_access(&b->gb->cpu);
+    gb_bus_sync(b->gb);
+    GBT_CHECK(t, !gb_dma_active(b->gb));
+    GBT_CHECK(t, b->gb->ppu.object_count == 1u
+                 && b->gb->ppu.object_index[0] == 38u);
+    bench_free(b);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -2256,6 +2463,17 @@ int main(void)
         {"window lines not batched", test_window_lines_not_batched},
         {"object lines not batched", test_object_lines_not_batched},
         {"reset clears the window fetch", test_reset_clears_the_window_fetch},
+        {"object reads the DMA word", test_object_reads_the_dma_word},
+        {"scan holds its buses during DMA",
+         test_scan_holds_its_buses_during_dma},
+        {"halted DMA selects no object", test_halted_dma_selects_no_object},
+        {"STAT reads mode 0 in the scan during DMA",
+         test_stat_reads_mode_0_in_the_scan_during_dma},
+        {"VRAM reads cross a DMA from VRAM",
+         test_vram_reads_cross_a_dma_from_vram},
+        {"DMA lines not batched", test_dma_lines_not_batched},
+        {"DMA runs after the PPU each M-cycle",
+         test_dma_runs_after_the_ppu_each_m_cycle},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
