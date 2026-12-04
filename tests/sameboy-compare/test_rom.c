@@ -10,6 +10,7 @@
 #include "gbt.h"
 #include "rom.h"
 #include "ppu_rom.h"
+#include "dispatch_rom.h"
 
 #include <string.h>
 
@@ -136,6 +137,42 @@ static void test_ppu_roms(gbt_ctx *t)
     GBT_CHECK(t, gbsc_make_ppu_rom(x, "checksum-zero") == -1);
 }
 
+/* The dispatch ROMs (dispatch_rom.c): the same header rules and entry
+ * point, every interrupt vector a handler that reads IF (LDH A,($0F)),
+ * every name distinct, the bytes the same on every call, and an unknown
+ * name refused. */
+static void test_dispatch_roms(gbt_ctx *t)
+{
+    static uint8_t x[GBSC_ROM_SIZE], y[GBSC_ROM_SIZE];
+    unsigned i, j, vec;
+
+    GBT_CHECK(t, gbsc_dispatch_rom_name(GBSC_DISPATCH_ROM_COUNT) == NULL);
+    for (i = 0; i < GBSC_DISPATCH_ROM_COUNT; i++) {
+        const char *name = gbsc_dispatch_rom_name(i);
+
+        for (j = 0; j < i; j++)
+            GBT_CHECK(t, strcmp(name, gbsc_dispatch_rom_name(j)) != 0);
+        memset(x, 0x55, sizeof x);
+        memset(y, 0xAA, sizeof y);
+        GBT_CHECK(t, gbsc_make_dispatch_rom(x, name) == 0);
+        GBT_CHECK(t, gbsc_make_dispatch_rom(y, name) == 0);
+        GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
+        GBT_CHECK(t, x[0x0100] == 0x00u && x[0x0101] == 0xC3u);
+        GBT_CHECK(t, x[0x0102] == 0x50u && x[0x0103] == 0x01u);
+        GBT_CHECK(t, memcmp(x + 0x0104, nintendo_logo,
+                            sizeof nintendo_logo) == 0);
+        GBT_CHECK(t, x[0x014D] == header_checksum(x));
+        GBT_CHECK(t, ((unsigned)x[0x014E] << 8 | x[0x014F])
+                         == global_checksum(x));
+        for (vec = 0x40u; vec <= 0x60u; vec += 8u) {
+            GBT_CHECK(t, x[vec] == 0xF0u && x[vec + 1u] == 0x0Fu);
+            GBT_CHECK(t, x[vec + 4u] == 0xC3u);
+        }
+    }
+    GBT_CHECK(t, gbsc_make_dispatch_rom(x, "window-sweep-8") == -1);
+    GBT_CHECK(t, gbsc_make_dispatch_rom(x, "checksum-zero") == -1);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -143,6 +180,7 @@ int main(void)
         {"checksum_nonzero", test_checksum_nonzero},
         {"deterministic", test_deterministic},
         {"ppu_roms", test_ppu_roms},
+        {"dispatch_roms", test_dispatch_roms},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

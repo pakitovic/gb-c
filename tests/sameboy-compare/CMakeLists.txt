@@ -93,6 +93,19 @@ foreach(rom IN LISTS gb_sc_window_roms)
 endforeach()
 list(APPEND gb_sc_tests ${gb_sc_window_tests})
 
+# The CPU/IF change (docs/research/phase-4.md): interrupt dispatch against
+# STAT and timer requests landing at every clock of its five M-cycles,
+# compared with SameBoy instruction by instruction from the $0100 handoff
+# (tools/sameboy-compare/dispatch_rom.h). 100,000 instructions run each
+# ROM's 256 iterations more than five times.
+set(gb_sc_dispatch_roms
+  dispatch-vector dispatch-same-source dispatch-pcl-if dispatch-timer)
+set(gb_sc_dispatch_tests "")
+foreach(rom IN LISTS gb_sc_dispatch_roms)
+  list(APPEND gb_sc_dispatch_tests sameboy_compare_${rom})
+endforeach()
+list(APPEND gb_sc_tests ${gb_sc_dispatch_tests})
+
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
   # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds): not even
   # listed. Enabled but not downloaded: listed and skipped.
@@ -175,6 +188,18 @@ set_tests_properties(${gb_sc_window_tests} PROPERTIES
   PASS_REGULAR_EXPRESSION "^no difference in 1700 frames"
   SKIP_RETURN_CODE 77)
 
+foreach(rom IN LISTS gb_sc_dispatch_roms)
+  add_test(NAME sameboy_compare_${rom}
+    COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+            --synthetic ${rom} --max-instructions 100000)
+endforeach()
+set_tests_properties(${gb_sc_dispatch_tests} PROPERTIES
+  PASS_REGULAR_EXPRESSION "^no divergence in 100000 instructions"
+  SKIP_RETURN_CODE 77)
+# Pending until the CPU/IF change: gb-c samples and clears IF after the
+# dispatch's last M-cycle, so every ROM diverges.
+set_tests_properties(${gb_sc_dispatch_tests} PROPERTIES WILL_FAIL TRUE)
+
 # gb-c's power-on WRAM, HRAM and OAM against SameBoy's, both drawn from the
 # same seed (docs/research/phase-4.md, D6).
 add_executable(test_power_on_ram test_power_on_ram.c)
@@ -190,5 +215,5 @@ set_tests_properties(sameboy_compare_cpu_instrs
   sameboy_compare_dmg_boot_rom_checksum_zero
   sameboy_compare_dmg_boot_rom_checksum_nonzero PROPERTIES
   LABELS "phase4;sameboy-compare;gate")
-set_tests_properties(${gb_sc_window_tests} PROPERTIES
-  LABELS "phase4;sameboy-compare")
+set_tests_properties(${gb_sc_window_tests} ${gb_sc_dispatch_tests}
+  PROPERTIES LABELS "phase4;sameboy-compare")
