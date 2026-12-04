@@ -10,8 +10,8 @@ the pre-research notes `docs/research/phase-5-notes.md` (2026-12-03), which
 this change deletes; every note was checked against its source and is
 either confirmed below or corrected.
 
-**Status: draft, 2026-12-04.** D1–D5 are proposed for acceptance; Q1–Q5
-are decided (D6–D10); Q6 is open and are put to the maintainer one at a time.
+**Status: draft, 2026-12-04.** D1–D5 are proposed for acceptance; Q1–Q6
+are decided (D6–D10; Q6 confirmed D5's budgets) and are put to the maintainer one at a time.
 
 Phase 5 adds one CPU–PPU interaction: while the PPU scans OAM in mode 2, a
 CPU access to `$FE00-$FEFF`, or an IDU cycle whose 16-bit value is in that
@@ -487,9 +487,11 @@ need the boot ROM is settled when they are wired.
    compares OAM through the picture or registers; Alleyway frame by frame
    against SameBoy (local asset, `skipped` when missing) registered in phase
    6's lists, when `JOYP` lets both cores run the same code.
-6. **Q6 — Bench details.** The aggregate's budget (1,500 frames from the
+6. ~~**Q6 — Bench details.**~~ Decided: D5's budgets as written.
+   **Q6 as asked:** The aggregate's budget (1,500 frames from the
    `$0100` handoff) and the `sameboy-compare` length (10,000,000
    instructions, past every single's end). Recommended as written in D5.
+
 
 ## Line budget
 
@@ -507,3 +509,4 @@ of the bug is ~120 lines; the phase should stay well inside both budgets.
 | 2026-12-04 | D8 (Q3, maintainer's decision): `7-timing_effect` leaves the `$A000` criterion (its text output overflows into its own code); it stays covered by the aggregate and by `sameboy-compare` on the single. |
 | 2026-12-04 | D9 (Q4, maintainer's decision): gb-c keeps its dispatch and `JR cc` IDU cycles (GBCTR's order); SameBoy's differences recorded as unobserved; D7's synthetic ROM avoids both. |
 | 2026-12-04 | D10 (Q5, maintainer's decision): Alleyway's `INC BC` case becomes a synthetic `sameboy-compare` ROM now; the game, frame by frame against SameBoy, joins phase 6's lists. |
+| 2026-12-04 | Q6 (maintainer's decision): D5's budgets confirmed (aggregate 1,500 frames from `$0100`, singles 1,200, `sameboy-compare` 10,000,000 instructions). No question open. |
