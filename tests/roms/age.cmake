@@ -30,7 +30,7 @@ set(gb_age_palette FFFFFF AAAAAA 555555 000000)
 #  - m3-bg-bgp: the first visible pixel of a line, column 0; gb-c keeps
 #    SameBoy's model (docs/research/dmg-revisions.md, 4).
 #  - oam-write-dmgC: the DMG OAM corruption bug, phase 5
-#    (docs/research/phase-5-notes.md).
+#    (docs/research/phase-5.md).
 set(gb_age_known_fail m3-bg-bgp oam-write-dmgc)
 
 foreach(test m3-bg-bgp m3-bg-lcdc m3-bg-scx)

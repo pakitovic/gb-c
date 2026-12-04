@@ -197,7 +197,7 @@ static int cpu_halted(const gb_core_t *gb)
  * add_object_from_index, display.c:611-651). scan_index is the entry
  * read next, so the 8-byte OAM row the scan is reading is scan_index / 2:
  * the OAM corruption bug needs it (phase 5,
- * docs/research/phase-5-notes.md).
+ * docs/research/phase-5.md, M2).
  * With an OAM DMA active (M10), as SameBoy does (display.c:613-628):
  *   - with the CPU running, the scan does not read OAM: its Y and X
  *     buses keep what they last read, and every entry is compared with
