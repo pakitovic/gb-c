@@ -33,7 +33,8 @@
 # (docs/research/phase-1.md, "D5 refined for gate criteria 4 and 5").
 # On those jobs it is built and run in one preset only, asan-ubsan
 # (matrix.sameboy_preset); the other presets configure with
-# GB_SAMEBOY_COMPARE=OFF and still run its unit tests. The comparisons are
+# GB_SAMEBOY_COMPARE=OFF and still run its unit tests. The nightly run
+# compares in every preset. The comparisons are
 # deterministic, so a second preset would repeat the same verdict, and they
 # took over 95% of each preset's test time (Linux GCC, run 47349947818:
 # 722 s of 751 in dev, 721 of 750 in dev-c11, 272 of 282 in release,
@@ -337,10 +338,14 @@ jobs:
           abi_args="-DGB_EXPECTED_BYTE_ORDER=$1 -DGB_EXPECTED_DATA_MODEL=$2 -DGB_EXPECTED_CHAR_SIGN=$3"
           for preset in ${{ matrix.presets }}; do
             echo "::group::$preset"
-            # SameBoy in one preset only (see the header). Off is already
-            # the default on the jobs that cannot build it.
+            # SameBoy in one preset only (see the header), except in the
+            # nightly run, where time does not matter and every preset
+            # compares: it keeps the optimised and C11 builds checked
+            # against SameBoy once a day. Off is already the default on the
+            # jobs that cannot build it; passing it there too is harmless.
             sameboy_args=
-            if [ "$preset" != "${{ matrix.sameboy_preset }}" ]; then
+            if [ "$preset" != "${{ matrix.sameboy_preset }}" ] \
+                && [ "$GITHUB_EVENT_NAME" != schedule ]; then
               sameboy_args=-DGB_SAMEBOY_COMPARE=OFF
             fi
             cmake --preset "$preset" $abi_args $sameboy_args
