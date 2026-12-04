@@ -38,6 +38,13 @@
  *   - dma-halt-ime: as dma-halt with IME set, so the request is
  *     dispatched, to RET at $0050; the source is VRAM only ($80), which
  *     leaves the ROM's bus free for the handler.
+ *   - dma-fetch: as dma-read, but the DMA is started from WRAM ($D100:
+ *     LDH ($46),A; RET), so the M-cycle after the write fetches RET from
+ *     the bus a ROM source ($40) uses. No byte is copied yet then, so the
+ *     fetch is not the DMA's (SameBoy is_addr_in_dma_use, dest 0,
+ *     Core/memory.c:253-269); RET then pops from HRAM the routine's address
+ *     past its write, and the routine goes on from HRAM with the body 4
+ *     M-cycles later than in dma-read.
  */
 #include "dma_rom.h"
 
@@ -55,15 +62,17 @@ typedef struct dma_rom {
     unsigned sources;
     uint8_t source[4];
     uint8_t second[4]; /* dma-restart's second source */
+    int wram;          /* the DMA started from WRAM (dma-fetch) */
 } dma_rom;
 
 static const dma_rom roms[GBSC_DMA_ROM_COUNT] = {
-    {"dma-read", BODY_READ, 0, 4u, {0x40u, 0x80u, 0xC0u, 0xFEu}, {0}},
-    {"dma-write", BODY_WRITE, 0, 4u, {0x40u, 0x80u, 0xC0u, 0xFEu}, {0}},
+    {"dma-read", BODY_READ, 0, 4u, {0x40u, 0x80u, 0xC0u, 0xFEu}, {0}, 0},
+    {"dma-write", BODY_WRITE, 0, 4u, {0x40u, 0x80u, 0xC0u, 0xFEu}, {0}, 0},
     {"dma-restart", BODY_RESTART, 0, 4u, {0x40u, 0x80u, 0xC0u, 0xFEu},
-     {0x80u, 0xC0u, 0x40u, 0xC0u}},
-    {"dma-halt", BODY_HALT, 0, 3u, {0x40u, 0xC0u, 0x80u}, {0}},
-    {"dma-halt-ime", BODY_HALT, 1, 1u, {0x80u}, {0}},
+     {0x80u, 0xC0u, 0x40u, 0xC0u}, 0},
+    {"dma-halt", BODY_HALT, 0, 3u, {0x40u, 0xC0u, 0x80u}, {0}, 0},
+    {"dma-halt-ime", BODY_HALT, 1, 1u, {0x80u}, {0}, 0},
+    {"dma-fetch", BODY_READ, 0, 1u, {0x40u}, {0}, 1},
 };
 
 /* The routine's place in HRAM, its sled of NOPs and where the ROM keeps
@@ -76,6 +85,8 @@ static const dma_rom roms[GBSC_DMA_ROM_COUNT] = {
 #define SOURCE_TABLE 0x0700u
 #define SECOND_TABLE 0x0710u
 #define ROUTINE_ROM 0x0720u
+#define TRAMPOLINE 0x0780u /* dma-fetch: from ROM to the WRAM stub */
+#define STUB 0xD100u       /* dma-fetch: LDH ($46),A; RET */
 
 typedef struct as {
     uint8_t *rom;
@@ -218,6 +229,17 @@ static void make(as *a, const dma_rom *r)
         a->pc = 0x0050u; /* the timer's vector */
         db(a, 0xC9u);    /* RET, IME left clear */
     }
+    if (r->wram) {
+        /* The routine's address past its write, for the stub's RET to
+         * pop, under the return address of the CALL (D is unused by
+         * BODY_READ): LD DE,routine + 2; PUSH DE; JP stub. */
+        if (r->body != BODY_READ)
+            abort();
+        a->pc = TRAMPOLINE;
+        db16(a, 0x11u, ROUTINE + 2u);
+        db(a, 0xD5u);
+        db16(a, 0xC3u, STUB);
+    }
 
     a->pc = 0x0150u;
     db16(a, 0x31u, 0xFFFEu);    /* LD SP,$FFFE */
@@ -237,6 +259,11 @@ static void make(as *a, const dma_rom *r)
     db(a, 0x0Cu);         /* INC C */
     db(a, 0x05u);         /* DEC B */
     db2(a, 0x20u, 0xFAu); /* JR NZ,-6 */
+    if (r->wram) {
+        write_at(a, STUB, 0xE0u);      /* LDH ($46),A */
+        write_at(a, STUB + 1u, 0x46u);
+        write_at(a, STUB + 2u, 0xC9u); /* RET */
+    }
     db(a, 0xAFu);         /* XOR A */
     db16(a, 0xEAu, VARS);      /* d = 0 */
     db16(a, 0xEAu, VARS + 1u); /* s = 0 */
@@ -284,7 +311,7 @@ static void make(as *a, const dma_rom *r)
     db16(a, 0xFAu, VARS + 3u); /* LD A,(second) */
     db(a, 0x57u);              /* LD D,A */
     db16(a, 0xFAu, VARS + 2u); /* LD A,(source) */
-    db16(a, 0xCDu, ROUTINE);   /* CALL routine */
+    db16(a, 0xCDu, r->wram ? TRAMPOLINE : ROUTINE); /* CALL routine */
     switch (r->body) {
     case BODY_WRITE:
         checksum(a, 0xFE00u, 0xA0u);

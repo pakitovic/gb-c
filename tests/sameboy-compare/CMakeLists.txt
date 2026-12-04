@@ -113,7 +113,7 @@ list(APPEND gb_sc_tests ${gb_sc_dispatch_tests})
 # ROM's whole sweep, every delay of every source, with some margin.
 set(gb_sc_dma_roms
   dma-read:200000 dma-write:3300000 dma-restart:1300000 dma-halt:150000
-  dma-halt-ime:60000)
+  dma-halt-ime:60000 dma-fetch:60000)
 set(gb_sc_dma_tests "")
 foreach(entry IN LISTS gb_sc_dma_roms)
   string(REPLACE ":" ";" entry "${entry}")
@@ -121,6 +121,25 @@ foreach(entry IN LISTS gb_sc_dma_roms)
   list(APPEND gb_sc_dma_tests sameboy_compare_${rom})
 endforeach()
 list(APPEND gb_sc_tests ${gb_sc_dma_tests})
+
+# Rung 6's 18 Mooneye ROMs (docs/research/phase-4.md, D7) agree with
+# SameBoy on every register and CY at every instruction for 1,000,000
+# instructions from the $0100 handoff, well past their end.
+# add_sp_e_timing runs code copied from VRAM, which gb-c leaves empty
+# without the boot ROM (D9), so it starts at $0000: the boot ROM reaches
+# $0100 at instruction 2,205,106, and 3,300,000 leave over a million
+# after it.
+set(gb_sc_mooneye_dma_roms
+  oam_dma/basic oam_dma/reg_read oam_dma_start oam_dma_timing
+  oam_dma_restart call_timing call_timing2 call_cc_timing call_cc_timing2
+  jp_timing jp_cc_timing ld_hl_sp_e_timing push_timing ret_timing
+  ret_cc_timing reti_timing rst_timing)
+set(gb_sc_mooneye_dma_tests sameboy_compare_mooneye_add_sp_e_timing)
+foreach(rom IN LISTS gb_sc_mooneye_dma_roms)
+  string(REPLACE "/" "_" name "${rom}")
+  list(APPEND gb_sc_mooneye_dma_tests sameboy_compare_mooneye_${name})
+endforeach()
+list(APPEND gb_sc_tests ${gb_sc_mooneye_dma_tests})
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
   # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds): not even
@@ -225,6 +244,25 @@ foreach(entry IN LISTS gb_sc_dma_roms)
     SKIP_RETURN_CODE 77)
 endforeach()
 
+set(gb_sc_mooneye_dir "${gb_sc_roms_dir}/mooneye-test-suite/acceptance")
+add_test(NAME sameboy_compare_mooneye_add_sp_e_timing
+  COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+          --rom "${gb_sc_mooneye_dir}/add_sp_e_timing.gb" --from 0000
+          --max-instructions 3300000)
+set_tests_properties(sameboy_compare_mooneye_add_sp_e_timing PROPERTIES
+  PASS_REGULAR_EXPRESSION "^no divergence in 3300000 instructions")
+foreach(rom IN LISTS gb_sc_mooneye_dma_roms)
+  string(REPLACE "/" "_" name "${rom}")
+  add_test(NAME sameboy_compare_mooneye_${name}
+    COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+            --rom "${gb_sc_mooneye_dir}/${rom}.gb"
+            --max-instructions 1000000)
+  set_tests_properties(sameboy_compare_mooneye_${name} PROPERTIES
+    PASS_REGULAR_EXPRESSION "^no divergence in 1000000 instructions")
+endforeach()
+set_tests_properties(${gb_sc_mooneye_dma_tests} PROPERTIES
+  SKIP_RETURN_CODE 77)
+
 # gb-c's power-on WRAM, HRAM and OAM against SameBoy's, both drawn from the
 # same seed (docs/research/phase-4.md, D6).
 add_executable(test_power_on_ram test_power_on_ram.c)
@@ -242,5 +280,5 @@ set_tests_properties(sameboy_compare_cpu_instrs
   LABELS "phase4;sameboy-compare;gate")
 set_tests_properties(${gb_sc_window_tests} ${gb_sc_dispatch_tests}
   PROPERTIES LABELS "phase4;sameboy-compare")
-set_tests_properties(${gb_sc_dma_tests}
+set_tests_properties(${gb_sc_dma_tests} ${gb_sc_mooneye_dma_tests}
   PROPERTIES LABELS "phase4;sameboy-compare;rung6")

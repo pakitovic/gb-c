@@ -17,7 +17,7 @@
 
 /* The number of DMA ROMs, and the name of the i-th (i < the count), which
  * --synthetic takes. */
-#define GBSC_DMA_ROM_COUNT 5u
+#define GBSC_DMA_ROM_COUNT 6u
 const char *gbsc_dma_rom_name(unsigned i);
 
 /* Writes the named DMA ROM into rom (GBSC_ROM_SIZE bytes). Returns 0, or
