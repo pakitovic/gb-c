@@ -997,7 +997,7 @@ closes. No code changed for the held-out run.
   `$FE08`, and SameBoy also copies row 1 over row 0 through its OAM
   corruption code (`oam_bug_secondary_read_corruption`, `Core/memory.c:111-123`).
   It is the OAM corruption bug, phase 5 (maintainer's decision; recorded in
-  `docs/research/phase-5-notes.md`). SameBoy still fails the test with the
+  `docs/research/phase-5.md`). SameBoy still fails the test with the
   same final registers as gb-c.
 - The first visible pixel of a line, analysed in a research thread
   (maintainer's decision): Mealybug `m3_lcdc_bg_en_change` (DMG-B, 4

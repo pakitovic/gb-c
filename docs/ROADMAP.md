@@ -145,12 +145,12 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 ## Phase 5 — DMG OAM corruption bug `[~]`
 
-**Scope:** the DMG OAM corruption bug, a CPU–PPU interaction kept apart so phase 4 closes with a clean PPU. Two triggers (Pan Docs, "OAM Corruption Bug"): a CPU read or write to `$FE00–$FEFF` while the PPU scans OAM in mode 2, and an IDU cycle (`INC rr`/`DEC rr`, `[HL+]`/`[HL-]`, `PUSH`/`POP`, `CALL`/`RET`/`RST`, interrupt dispatch, `PC` inside OAM) whose 16-bit value is in that range. The corruption depends on the OAM row the PPU is reading and on the kind of access (read, write, read with IDU), per Pan Docs not on the address or the value (docboy disagrees on the address; see `docs/research/phase-5-notes.md`). DMG only: CGB and AGB are not affected, even in DMG mode.
+**Scope:** the DMG OAM corruption bug, a CPU–PPU interaction kept apart so phase 4 closes with a clean PPU. Two triggers (Pan Docs, "OAM Corruption Bug"): a CPU read or write to `$FE00–$FEFF` while the PPU scans OAM in mode 2, and an IDU cycle (`INC rr`/`DEC rr`, `[HL+]`/`[HL-]`, `PUSH`/`POP`, `CALL`/`RET`/`RST`, interrupt dispatch, `PC` inside OAM) whose 16-bit value is in that range. The corruption depends on the OAM row the PPU is reading and on the kind of access (read, write, read with IDU), per Pan Docs not on the address or the value (docboy disagrees on the address; see `docs/research/phase-5.md`, M3, M5). DMG only: CGB and AGB are not affected, even in DMG mode.
 
 **Depends on phase 4:** the mode 2 scan exposes the OAM row it is reading as PPU state, and the CPU already reports IDU cycles with their address (`gb_cpu_cycle_idu()`, `docs/research/phase-2.md`, D4).
 
 **Deliverables**
-- Research dossier `docs/research/phase-5.md`, written when the phase starts (`AGENTS.md`, phase cycle), seeded with the pre-research notes in `docs/research/phase-5-notes.md`, which the dossier absorbs and replaces.
+- Research dossier `docs/research/phase-5.md`, written when the phase starts (`AGENTS.md`, phase cycle), seeded with the pre-research notes `docs/research/phase-5-notes.md`, which the dossier absorbed and replaced (the file is deleted; git history keeps it).
 - The corruption applied by the bus from the cycle kind and the PPU's current row, never from a list of opcodes.
 - Pan Docs' three formulas first (write, read, read with IDU). A row- or revision-specific case from SameBoy (`Core/memory.c`, `GB_trigger_oam_bug_read()`) enters only when a gate test fails for it, depends only on state the hardware has (the row, the access kind, the model, gb-c being a DMG-B), cites its SameBoy line and has a test that turns red if it is removed. Instance-specific, non-deterministic cases are not emulated.
 - Test lists: Blargg `oam_bug` singles and c-sp's aggregate ROM (gate), docboy's `oam_bug` suite (held-out).
