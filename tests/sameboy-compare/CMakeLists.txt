@@ -164,6 +164,30 @@ foreach(rom IN LISTS gb_sc_mooneye_dma_roms)
 endforeach()
 list(APPEND gb_sc_tests ${gb_sc_mooneye_dma_tests})
 
+# Phase 5 gate, criterion 3 (docs/research/phase-5.md, "ROM test lists"):
+# gb-c and SameBoy agree on every register and CY at every instruction on
+# Blargg's eight oam_bug singles from the $0100 handoff, 7-timing_effect
+# included: there gb-c must follow SameBoy through the overflow of its text
+# buffer and the crash that ends it (D8). 10,000,000 instructions run past
+# every single's end (Q6).
+#
+# 1-lcd_sync, 3-non_causes and 6-timing_no_bug already agree: SameBoy's
+# corruption reaches no register there. The others are pending until the
+# OAM corruption lands (D5, third and fourth steps): WILL_FAIL, green while
+# they diverge, as pending ROM tests are (tests/roms/pending.cmake). The
+# change that makes one agree removes it from gb_sc_oam_bug_pending in the
+# same commit.
+set(gb_sc_oam_bug_roms
+  1-lcd_sync 2-causes 3-non_causes 4-scanline_timing 5-timing_bug
+  6-timing_no_bug 7-timing_effect 8-instr_effect)
+set(gb_sc_oam_bug_pending
+  2-causes 4-scanline_timing 5-timing_bug 7-timing_effect 8-instr_effect)
+set(gb_sc_oam_bug_tests "")
+foreach(rom IN LISTS gb_sc_oam_bug_roms)
+  list(APPEND gb_sc_oam_bug_tests sameboy_compare_blargg_oam_bug_${rom})
+endforeach()
+list(APPEND gb_sc_tests ${gb_sc_oam_bug_tests})
+
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
   # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds, and the CI
   # presets other than asan-ubsan): not even listed. Enabled but not downloaded: listed and skipped.
@@ -301,6 +325,20 @@ endforeach()
 set_tests_properties(${gb_sc_mooneye_dma_tests} PROPERTIES
   SKIP_RETURN_CODE 77)
 
+foreach(rom IN LISTS gb_sc_oam_bug_roms)
+  set(test sameboy_compare_blargg_oam_bug_${rom})
+  add_test(NAME ${test}
+    COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+            --rom "${gb_sc_roms_dir}/blargg/oam_bug/rom_singles/${rom}.gb"
+            --max-instructions 10000000)
+  set_tests_properties(${test} PROPERTIES
+    PASS_REGULAR_EXPRESSION "^no divergence in 10000000 instructions"
+    SKIP_RETURN_CODE 77)
+  if(rom IN_LIST gb_sc_oam_bug_pending)
+    set_tests_properties(${test} PROPERTIES WILL_FAIL TRUE)
+  endif()
+endforeach()
+
 # gb-c's power-on WRAM, HRAM and OAM against SameBoy's, both drawn from the
 # same seed (docs/research/phase-4.md, D6).
 add_executable(test_power_on_ram test_power_on_ram.c)
@@ -322,3 +360,5 @@ set_tests_properties(${gb_sc_dma_tests} ${gb_sc_mooneye_dma_tests}
   PROPERTIES LABELS "phase4;sameboy-compare;rung6")
 set_tests_properties(${gb_sc_dma_ppu_tests}
   PROPERTIES LABELS "phase4;sameboy-compare;rung7")
+set_tests_properties(${gb_sc_oam_bug_tests}
+  PROPERTIES LABELS "phase5;sameboy-compare;gate")
