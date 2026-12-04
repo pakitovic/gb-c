@@ -73,7 +73,8 @@ gb-c does today.
   photos contradict it for this bit, and it is not known which die
   SameBoy's author's blob has.
 - **gb-c:** DMG-B behaviour (phase 4, rung 5). 4 pixels still differ from
-  the DMG-B image (column 0, rows 19-22): see 4.
+  the DMG-B image (column 0, rows 19-22), not a revision difference:
+  see 4.
 - **docboy** (`63fba7b`) models the blob here: no OR, `LCDC.0` and `.1`
   read 1 dot late at the pixel (`last_lcdc`, `ppu/ppu.cpp:535`, `1092`).
 
@@ -115,15 +116,54 @@ gb-c does today.
 - **gb-c:** 40 pixels from the DMG-B image (and SameBoy too); a gb-c and
   SameBoy question independent of the revision.
 
-### 4. The first visible pixel of a line (open)
+### 4. The first visible pixel of a line (not a revision difference)
 
-- **What:** in two tests, gb-c, SameBoy and docboy draw the first pixel of
-  some lines (column 0) with the value that has just been written, where
-  the hardware shows the old one: Mealybug `m3_lcdc_bg_en_change` (DMG-B,
-  4 pixels, rows 19-22) and AGE `m3-bg-bgp` (DMG-C, 2 pixels, rows 9 and
-  21; the AGE photo is too blurry to confirm one pixel).
-- **Status:** not known whether this is a revision difference or a
-  first-pixel mechanism all three emulators miss. Open question.
+- **What:** in two tests, gb-c, SameBoy and docboy draw column 0 of some
+  lines dark where the hardware shows it light: Mealybug
+  `m3_lcdc_bg_en_change` (DMG-B, 4 pixels, rows 19-22) and AGE `m3-bg-bgp`
+  (DMG-C, 2 pixels, rows 9 and 21). Only column 0 differs; pixel 1, on the
+  same clock, behaves as gb-c and SameBoy model it.
+- **Not a revision difference:** the DMG-B photo and image (Mealybug), the
+  DMG-C image (AGE) and Mealybug's blob image all show the light column 0.
+- **Measured (2026-12-04, gb-c instrumented outside the repository):** the
+  informative cases are a register changing between pixel 0's dot and the
+  next one. `BGP` `$FF` to `$E4` (AGE rows 9, 21): the hardware shows the
+  new, light value. `BGP` `$E4` to `$FF` (AGE rows 32, 44): it shows the
+  old, light value. `LCDC.0` cleared (Mealybug rows 19-22): it shows the
+  new value, background off. With the register unchanged over both dots,
+  column 0 is dark as expected (AGE rows 8, 16-20; Mealybug row 27).
+  "Pixel 0 reads the registers one dot later" fixes rows 9, 21 and 19-22
+  but breaks AGE rows 32 and 44, so it is ruled out.
+- **Candidate rule (not adopted):** pixel 0 leaves with the bitwise AND of
+  its two colour bits (the `LD0`/`LD1` pins) on its own dot and on the next
+  one: it is dark only if it is dark on both. Tried outside the repository,
+  both tests pass with 0 differing pixels and every non-held-out test
+  passes except `sameboy_frames_objects-tall`, a synthetic ROM pinned to
+  SameBoy that toggles `LCDC.0` at pixel 0. The same rule covers the
+  pixel 0 part of SameBoy's `LCDC.1` case (`sm83_cpu.c:230-232`, part of
+  `docs/HACKS.md`, H1): without that part, Mealybug `m3_lcdc_obj_en_change`
+  and `_variant` still pass, and only the SameBoy-pinned
+  `sameboy_frames_objects-lcdc1-*` ROMs fail.
+- **Hint from the die, not proof:** in GateBoy (aappleby/metroboy
+  `36797ad`, gate-level from DMG-CPU B die shots), the LCD clock (`CP`,
+  pin 53) has two sources: one pulse when the fine scroll ends (`POVA`,
+  page 27) and the regular clock from pixel count 9 on (`TOBA`, gated by
+  the `WUSA` latch, page 21), so column 0 is captured by a different pulse
+  from the other 159 (`src/GateBoyLib/GateBoyLCD.cpp:275-282`). The data
+  pins are the palette output inverted, with no register
+  (`GateBoyPixPipe.cpp:640-702`); the panel model its author left commented
+  out samples them with a NOR latch (`GateBoyLCD.cpp:284-295`), which over
+  a window would give the AND above. Run on both ROMs, GateBoy does not
+  reproduce the hardware's column 0 (it captures it about 8 dots early),
+  and its CPU, a guess by its author, lands writes 1 dot off in places: it
+  cannot settle the question.
+- **Evidence gap:** four boundary cases, all with shades 0 and 3; the AND
+  is not told apart from "the lighter shade wins", and no document (Pan
+  Docs, GBCTR) describes the rule. A test changing `BGP` to shades 1 and 2
+  at pixel 0's boundary would.
+- **gb-c:** SameBoy's model (maintainer's decision, 2026-12-04); the two
+  tests stay red. The rule is a candidate mechanism if new evidence
+  appears.
 
 ### 5. Palette writes in the middle of a line (instance dependent)
 

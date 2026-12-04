@@ -997,12 +997,16 @@ closes. No code changed for the held-out run.
   It is the OAM corruption bug, phase 5 (maintainer's decision; recorded in
   `docs/research/phase-5-notes.md`). SameBoy still fails the test with the
   same final registers as gb-c.
-- **Open:** the first visible pixel of a line. Mealybug
-  `m3_lcdc_bg_en_change` (DMG-B, 4 pixels, column 0, rows 19-22) and AGE
-  `m3-bg-bgp` (DMG-C, 2 pixels, column 0, rows 9 and 21): gb-c, SameBoy and
-  docboy draw the value just written where the hardware shows the old one.
-  A research thread looks for its mechanism before the phase closes
-  (maintainer's decision).
+- The first visible pixel of a line, analysed in a research thread
+  (maintainer's decision): Mealybug `m3_lcdc_bg_en_change` (DMG-B, 4
+  pixels, column 0, rows 19-22) and AGE `m3-bg-bgp` (DMG-C, 2 pixels,
+  column 0, rows 9 and 21). Not a revision difference: both revisions show
+  it. Only column 0 differs, when `BGP` or `LCDC.0` changes between pixel
+  0's dot and the next. A candidate rule (pixel 0 dark only if dark on
+  both dots) fits every case and the gate, and also covers the pixel 0 part
+  of H1, but rests on four boundary cases and no documented source, so gb-c
+  keeps SameBoy's model and both tests stay red (maintainer's decision,
+  2026-12-04; `docs/research/dmg-revisions.md`, 4).
 
 **Local ROMs against SameBoy, frame by frame.** The maintainer's local
 folder holds no DMG demo (its demos are CGB-only), so the run used
@@ -1064,3 +1068,4 @@ outside phase 4:
 | 2026-12-04 | Independent review of the `LCDC.1` abort (PR #60): SameBoy's `during_object_fetch` is set as each pipeline dot starts, cleared by the first object's high tile byte read and set again only on the next pixel's dot (`display.c:1951`, `2000`, `2030`), so an object stacked at the X of one already fetched is neither aborted nor subject to the early clear (H1). gb-c keeps the same bit (`obj_run_fetched`). The pictures did not show it: ten more synthetic ROMs (`sameboy_frames_objects-lcdc1-p21` to `-p30`) write `BGP` after the two `LCDC` writes, so where it lands measures mode 3's length; all ten failed before the fix, at frame 338, and pass after it. `HACKS.md` H1 records that SameBoy leaves the MGB out of the pixel 0 case (phase 15 must follow) and that the pixel 0 condition is not limited to mode 3, invisible in both emulators. |
 | 2026-12-04 | Rule 8 and the held-out (maintainer's decision, independent review of PR #60, D1): hack H1 is motivated by Mealybug `m3_lcdc_obj_en_change` and `_variant` as gate tests. They left the held-out for rung 5 by the maintainer's decision at the closing held-out run (`AGENTS.md`, phase cycle, step 4: a debugged held-out test becomes a normal gate test), and only then did H1 enter, so "a held-out test never motivates a hack before its phase closes" holds. `AGENTS.md` rule 8 is not changed. |
 | 2026-12-04 | Held-out run, follow-ups ("Held-out run"): 27 of 38 pass after the two `m3_lcdc_obj_en_change` tests moved to the gate (PR #60). The docboy study classes seven Mealybug failures as a revision difference (blob, most likely DMG-C), kept red with SameBoy's DMG-B landing; AGE `oam-write-dmgC` is the OAM corruption bug and goes to phase 5 (maintainer's decision); the first visible pixel (`m3_lcdc_bg_en_change`, AGE `m3-bg-bgp`) goes to a research thread before closing (maintainer's decision). |
+| 2026-12-04 | First visible pixel of a line (maintainer's decision after a research thread): the column 0 failures of Mealybug `m3_lcdc_bg_en_change` and AGE `m3-bg-bgp` are not a revision difference (DMG-B and DMG-C show the same). A candidate rule, pixel 0 leaving with the bitwise AND of its colour on its dot and the next, fits both tests and every gate test and also covers the pixel 0 part of H1, but rests on four boundary cases with shades 0 and 3 and no documented source (GateBoy hints at a separate first LCD clock pulse but does not reproduce the hardware). Documented only: gb-c keeps SameBoy's model and both tests stay red (`docs/research/dmg-revisions.md`, 4). |
