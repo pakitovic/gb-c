@@ -93,7 +93,7 @@ Things to keep in mind when reading a result:
   sides (shown as `00`) so the run goes on past such a byte.
 - **Budget:** a side that produces no entry or frame within 10 s of
   emulated time stops the comparison. A program that ends in a loop keeps
-  producing entries, so give `trace` a `--max-instructions`.
+  producing entries, so give `compare` and `trace` a `--max-instructions`.
 
 ## Known divergences
 
@@ -105,7 +105,9 @@ already known, not faults of the tool, so they need no new investigation:
   `dmg-acid2` for 400 frames; the synthetic `dispatch-timer`. Blargg
   `cpu_instrs` runs 1.69 million instructions from `$0100` before `PCMEM`
   shows a WRAM byte past the code the test copies there (power-on RAM);
-  the synthetics `dma-fetch` and `dma-read` stop on such bytes too.
+  with `--ignore pcmem` it runs 30 million instructions, the whole test,
+  with none. The synthetics `dma-fetch` and `dma-read` stop on such bytes
+  too.
 - **Interrupt dispatch** (`sameboy-compare` synthetics `dispatch-vector`,
   `dispatch-pcl-if`, `dispatch-same-source`): docboy jumps to another
   vector, or reads another `IF`, when the request changes during the
