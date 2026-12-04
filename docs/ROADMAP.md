@@ -159,6 +159,7 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 - [ ] Blargg `oam_bug/1-lcd_sync` to `8-instr_effect`, **including `7-timing_effect`**, judged by `memory-byte` on Blargg's `$A000` protocol (`docs/research/phase-1.md`, D1). GBEmulatorShootout comments `7-timing_effect` out as "broken" with no explanation and docboy does not run it, but c-sp verified the aggregate `oam_bug.gb`, which holds all eight, on a DMG-C (DMG-CPU-08); it stays in unless evidence of a real problem is found and recorded.
 - [ ] c-sp's aggregate `blargg/oam_bug/oam_bug.gb` matches its hardware-verified `oam_bug-dmg.png` (`framebuffer`).
 - [ ] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on the eight singles.
+- [ ] `tools/sameboy-compare` finds no divergence on a synthetic ROM that reads OAM and runs IDU cycles at every M-cycle of mode 2, so each of SameBoy's DMG-B read formulas has a test that turns red without it (`docs/research/phase-5.md`, D7).
 - [ ] Unit tests for each trigger (CPU read and write in mode 2, IDU cycle, a read taking its row's pattern with or without an IDU step in its M-cycle, row 0 untouched, no corruption with the LCD off or outside mode 2), each citing its source.
 - [ ] Every SameBoy row- or revision-specific case added is listed in the dossier with the test that needed it.
 - [ ] Dossier review done.
