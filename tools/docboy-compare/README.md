@@ -33,14 +33,18 @@ The configure step fetches docboy at the commit pinned in
 [`docboy.cmake`](docboy.cmake) (`git fetch` of the full hash, into the
 asset cache; nothing is committed) and builds only docboy's core
 (`src/docboy`) and utilities (`src/utils`), not its submodules or
-frontends. docboy is built with the boot ROM, without CGB, without the
-wall clock or random input polling, and with `ENABLE_TESTS`, which lets the
-tool read the CPU's registers and nothing more (see the comments in
+frontends; only `src/` is checked out, with a partial fetch, since
+docboy's `tests/` would add about 270 MB to the cache. docboy is built with
+the boot ROM, without CGB, without the wall clock or random input polling,
+and with `ENABLE_TESTS`, which lets the tool read the CPU's registers and
+the MMU's debug read (for the bytes at `PC`), and changes no emulated
+behaviour (see the comments in
 [`CMakeLists.txt`](CMakeLists.txt) and
 [`docboy_side.cpp`](docboy_side.cpp)). docboy is MIT-licensed; none of
 its code is copied into this repository.
 
-Tested with GCC and Clang on Linux and Apple Clang on macOS.
+Tested with GCC 13 and Clang on Linux (also under ASan and UBSan) and with
+Apple Clang on macOS.
 
 ## Using it
 
@@ -53,6 +57,7 @@ BOOT=build/dev/assets/files/dmg-boot-rom/dmg_boot.bin
 
 # Registers and CY, from the $0100 handoff (or from power-on with --from 0000)
 $T compare --boot-rom $BOOT --rom test.gb [--max-instructions N] [--from 0000]
+           [--ignore pcmem]
 
 # docboy's trace alone, one entry per line, to diff by hand
 $T trace --boot-rom $BOOT --rom test.gb --max-instructions 1000
@@ -76,18 +81,40 @@ Things to keep in mind when reading a result:
   callback, itself SameBoy's): VBlank, one frame's clocks with the LCD
   off, and the LCD turned on long after the last boundary. The boot ROM's
   logo takes about 330 frames, so a test's own picture comes after that.
+  After the LCD is turned on, gb-c hides one frame and docboy's LCD
+  resynchronises in its own way (`Lcd::wait_new_frame`), so in a test that
+  switches the LCD off and on the first difference can come from there.
+  The LCD-on boundary is checked at the end of the M-cycle, gb-c's at the
+  `LCDC` write, up to 4 clocks apart.
 - **Power-on RAM differs.** gb-c fills WRAM, HRAM and OAM with SameBoy's
   seeded pattern (`docs/research/phase-4.md`, D6); docboy with its own. A
   byte the program never wrote can differ in `PCMEM` or on screen without
-  either core being wrong.
+  either core being wrong. `compare --ignore pcmem` blanks `PCMEM` on both
+  sides (shown as `00`) so the run goes on past such a byte.
 - **Budget:** a side that produces no entry or frame within 10 s of
-  emulated time stops the comparison.
+  emulated time stops the comparison. A program that ends in a loop keeps
+  producing entries, so give `trace` a `--max-instructions`.
 
-Measured when the tool was added (2026-12-04): Blargg `cpu_instrs` runs
-1.69 million instructions from `$0100` with no divergence, until `PCMEM`
-shows a WRAM byte past the code the test copies there (power-on RAM);
-the boot ROM from power-on and the Mooneye `HALT` and `DI` timing tests
-show none; `dmg-acid2` the same for 400 frames; Blargg
-`oam_bug/2-causes` diverges where gb-c does not model the OAM bug yet
-(phase 5); Mealybug `m3_scy_change` differs from frame 338, difference 2
-of `dmg-revisions.md`.
+## Known divergences
+
+Measured when the tool was added (2026-12-04). They are model differences
+already known, not faults of the tool, so they need no new investigation:
+
+- **None:** the boot ROM from power-on; the Mooneye `HALT`, `DI`, `EI`,
+  `rapid_di_ei`, `if_ie_registers`, `intr_timing` and `ie_push` tests;
+  `dmg-acid2` for 400 frames; the synthetic `dispatch-timer`. Blargg
+  `cpu_instrs` runs 1.69 million instructions from `$0100` before `PCMEM`
+  shows a WRAM byte past the code the test copies there (power-on RAM);
+  the synthetics `dma-fetch` and `dma-read` stop on such bytes too.
+- **Interrupt dispatch** (`sameboy-compare` synthetics `dispatch-vector`,
+  `dispatch-pcl-if`, `dispatch-same-source`): docboy jumps to another
+  vector, or reads another `IF`, when the request changes during the
+  dispatch. gb-c follows SameBoy, which takes the request inside the PCL
+  push (PR #56; `docs/research/phase-4.md`).
+- **OAM DMA during `HALT`** (synthetics `dma-halt`, `dma-halt-ime`): docboy
+  does not freeze the DMA while halted; gb-c does, as SameBoy
+  (`docs/research/phase-4.md`, Q8).
+- **OAM corruption bug** (Blargg `oam_bug/2-causes`): not modelled in gb-c
+  yet (phase 5).
+- **Mealybug `m3_scy_change`**, from frame 338: `SCY` reaches docboy's
+  fetcher 1 clock earlier (`docs/research/dmg-revisions.md`, difference 2).
