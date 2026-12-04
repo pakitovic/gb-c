@@ -64,5 +64,19 @@
 # OAM DMA against the PPU (D11's eighth change, second part) let Ashiepaws
 # strikethrough pass, the last of rung 7, which leaves the list. Every
 # phase 4 gate test now passes: the list is empty.
+#
+# Phase 4 closed with the list empty. Phase 5 registers its gate lists
+# (docs/research/phase-5.md, D5, first step): the core has no OAM
+# corruption yet. Blargg's oam_bug singles 1-lcd_sync, 3-non_causes and
+# 6-timing_no_bug need none and pass, so they are not listed; the others
+# and c-sp's aggregate wait for the write and IDU triggers (D5, third
+# step) and the read trigger (fourth step).
 
-set(GB_ROM_PENDING)
+set(GB_ROM_PENDING
+  # Write and IDU triggers (D5, third step).
+  blargg-oam-bug-4-scanline-timing
+  blargg-oam-bug-5-timing-bug
+  # Read trigger (D5, fourth step); the aggregate also needs the third.
+  blargg-oam-bug-2-causes
+  blargg-oam-bug-8-instr-effect
+  blargg-oam-bug)

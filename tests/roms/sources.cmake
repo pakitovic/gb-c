@@ -30,3 +30,6 @@ gb_rom_source(gbemu-shootout
       3a32e875d4cdc1defd28a601a64a9a3f1f7965a6679a8f16af45781520b57379
     daid/ppu_scanline_bgp_1.dmg.png
       a07067f06285f94180a246b04208223a01040014b750996de1bbed3eaf56b572)
+
+# docboy's oam_bug ROMs (phase 5 held-out) are fetched file by file the same
+# way; their 262 pins live beside their tests, in docboy.cmake.
