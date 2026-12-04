@@ -10,8 +10,8 @@ the pre-research notes `docs/research/phase-5-notes.md` (2026-12-03), which
 this change deletes; every note was checked against its source and is
 either confirmed below or corrected.
 
-**Status: draft, 2026-12-04.** D1–D5 are proposed for acceptance; Q1–Q6 are
-open and are put to the maintainer one at a time.
+**Status: draft, 2026-12-04.** D1–D5 are proposed for acceptance; Q1 is
+decided (D6); Q2–Q6 are open and are put to the maintainer one at a time.
 
 Phase 5 adds one CPU–PPU interaction: while the PPU scans OAM in mode 2, a
 CPU access to `$FE00-$FEFF`, or an IDU cycle whose 16-bit value is in that
@@ -358,6 +358,20 @@ it (gate criterion 5).
    them: `2`, `8`, the aggregate, the eight `sameboy-compare` runs.
 5. Unit tests per trigger (gate criterion 4), dossier review, held-out run.
 
+### D6. The read pattern is selected by the row, as SameBoy's
+
+Maintainer's decision (Q1, 2026-12-04). Every CPU read of `$FE00-$FEFF`
+during the scan takes the pattern of the row it lands on, as SameBoy and
+docboy model it (M3): no "read with IDU" kind, so the CPU contract stays as
+phase 2 left it (`LD A,[HL±]` is a read, `POP` two reads, a fetch from OAM a
+read). This amends the roadmap's "Pan Docs' three formulas first" for the
+read: the write pattern is Pan Docs' (all three oracles agree), the read
+starts from SameBoy's DMG-B function, and D4's rule still decides which of
+its row-specific formulas enter (Q2). Gate criterion 4's "read with IDU"
+unit test becomes a test that a read takes its row's pattern whether or not
+an IDU step shares its M-cycle. docboy's held-out `ld_a_hl`/`ld_a_hli`
+pairs are the evidence that can overturn it at closing.
+
 ## ROM test lists
 
 | Test | Source | Detector | Label |
@@ -378,7 +392,8 @@ need the boot ROM is settled when they are wired.
 
 ## Open questions (one at a time)
 
-1. **Q1 — What selects the complex read pattern.** Pan Docs: the IDU step in
+1. ~~**Q1 — What selects the complex read pattern.**~~ Decided (D6).
+   **Q1 as asked:** Pan Docs: the IDU step in
    the same M-cycle (`LD A,[HL±]`, `POP`, a fetch from OAM); it needs the CPU
    to report a new cycle kind, "read with IDU". SameBoy and docboy: the row,
    for every read; no new CPU kind. The gate cannot tell them apart (every
@@ -427,3 +442,4 @@ of the bug is ~120 lines; the phase should stay well inside both budgets.
 | Date | Change |
 |---|---|
 | 2026-12-04 | First draft: M1–M6, D1–D5 proposed, Q1–Q6 open. Absorbs `docs/research/phase-5-notes.md` (deleted). Findings: Pan Docs vs SameBoy/docboy on the read-with-IDU kind; SameBoy's row `$A0` writes past OAM; the gate needs SameBoy's base read and row `$20` (measured), nothing from the mode 2 edges; `7-timing_effect` overflows its 8 KiB text buffer into its own code. |
+| 2026-12-04 | D6 (Q1, maintainer's decision): the read pattern is selected by the row for every read, as SameBoy and docboy do; no read-with-IDU kind; the roadmap's deliverable and gate criterion 4 amended to match. |
