@@ -20,7 +20,11 @@
 # GB_ACTIVE_PHASE: up to the active phase the test is registered and must
 # pass; a later phase registers it DISABLED, listed by CTest as "Not Run
 # (Disabled)" and never red ("D3 refined for gate criterion 2"). The test
-# gets the label phase<n>, plus any LABELS.
+# gets the label phase<n>, plus any LABELS. A test that runs the real core
+# (not EMPTY_CORE) also gets the label rom, so a run can select or skip the
+# ROM tests as a whole (ctest -L '^rom$', ctest -LE '^rom$'; anchored,
+# because a bare rom also matches the label romtest): the cross CI jobs run
+# them in one preset only (.github/workflows/ci.yml, matrix.rom_preset).
 #
 # Pending tests (docs/research/phase-2.md, D10, applied to ROM tests when
 # phase 3 became active): a test named in GB_ROM_PENDING belongs to the
@@ -203,13 +207,15 @@ function(gb_rom_test name)
   endif()
 
   set(tool gb-romtest)
+  set(labels phase${arg_PHASE} rom ${arg_LABELS})
   if(arg_EMPTY_CORE)
     set(tool gb-romtest-empty-core)
+    list(REMOVE_ITEM labels rom)
   endif()
   add_test(NAME ${name} COMMAND ${tool} ${args})
   set_tests_properties(${name} PROPERTIES
     SKIP_RETURN_CODE 77
-    LABELS "phase${arg_PHASE};${arg_LABELS}")
+    LABELS "${labels}")
   if(arg_PHASE GREATER GB_ACTIVE_PHASE)
     set_tests_properties(${name} PROPERTIES DISABLED TRUE)
   endif()
