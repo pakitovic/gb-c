@@ -8,9 +8,9 @@
  * The first tests sample each mode well inside it; the exact dots of the
  * edges, SameBoy's, have their own section (rung 3), and the variable
  * mode 3 its own (rung 5). Timing tests leave SCX, the window and the
- * objects out, so mode 3 lasts its shortest, 172 dots. The picture is checked on the second
- * frame after the LCD is turned on: the first one is the panel's to hide
- * (M9, rung 4).
+ * objects out, so mode 3 lasts its shortest, 172 dots. The picture is
+ * checked on the second frame after the LCD is turned on: the first one is
+ * the panel's to hide (M9, rung 4).
  *
  * Video memory and registers are written through the bus with the LCD off
  * (Pan Docs, "Accessing VRAM and OAM": everything is accessible then), so
@@ -514,7 +514,7 @@ static void test_window_line_counter(gbt_ctx *t)
     bench_free(b);
 }
 
-/* --- Objects (M4, M5) ------------------------------------------------------ */
+/* --- Objects (M4, M5) ----------------------------------------------------- */
 
 /* An object at OAM (Y, X) covers screen (X - 8, Y - 16); colour 0 is
  * transparent; attribute bit 4 selects OBP1, bits 5 and 6 flip it (Pan
@@ -794,8 +794,9 @@ static void test_access_edges(gbt_ctx *t)
 
 /* The first line after turning the LCD on scans no OAM: STAT reads mode 0
  * and nothing is locked until 2 dots before its mode 3, when OAM writes
- * lock, which also blocks DMG OAM reads; mode 3 starts 2 dots later than on other lines (SameBoy
- * GB_display_run, display.c:1663-1712, measured at ea667ad7; M9). */
+ * lock, which also blocks DMG OAM reads; mode 3 starts 2 dots later than
+ * on other lines (SameBoy GB_display_run, display.c:1663-1712, measured at
+ * ea667ad7; M9). */
 static void test_access_first_line(gbt_ctx *t)
 {
     bench *b = bench_new();
@@ -816,7 +817,7 @@ static void test_access_first_line(gbt_ctx *t)
     bench_free(b);
 }
 
-/* --- STAT, LY and LYC edges (M1, M2, M8, rung 3) --------------------------- */
+/* --- STAT, LY and LYC edges (M1, M2, M8, rung 3) -------------------------- */
 
 /* The dots below are SameBoy's for a DMG (GB_display_run, display.c:
  * 1757-1860 and 2088-2240), measured dot by dot at ea667ad7: dot 0 is the
@@ -1553,7 +1554,7 @@ static void test_object_palette_writes_land_like_bgp(gbt_ctx *t)
     GBT_CHECK(t, ok);
 }
 
-/* --- The window in the fetcher (M5) ----------------------------------------- */
+/* --- The window in the fetcher (M5) --------------------------------------- */
 
 /* Window tests: the background is tile 0, colour 1 everywhere; the window
  * map ($9C00) is tile 1, colour 3, but its column 1 is tile 2, colour 2,
@@ -1882,7 +1883,8 @@ static void test_object_fetch_cost(gbt_ctx *t)
         o[0][0] = xs[i];
         o[0][1] = 1u;
         o[0][2] = 0u;
-        GBT_CHECK(t, objects_line_8(b, &o[0][0], 1u, 0u, OBJ_ON) == 256u + costs[i]);
+        GBT_CHECK(t, objects_line_8(b, &o[0][0], 1u, 0u, OBJ_ON)
+                         == 256u + costs[i]);
     }
     bench_free(b);
 }
@@ -1935,7 +1937,8 @@ static void test_objects_fetched_in_turn(gbt_ctx *t)
     }
     GBT_CHECK(t, objects_line_8(b, &two[0][0], 2u, 0u, OBJ_ON) == 256u + 17u);
     GBT_CHECK(t, objects_line_8(b, &ten[0][0], 10u, 0u, OBJ_ON) == 256u + 65u);
-    GBT_CHECK(t, objects_line_8(b, &spread[0][0], 11u, 0u, OBJ_ON) == 256u + 84u);
+    GBT_CHECK(t, objects_line_8(b, &spread[0][0], 11u, 0u, OBJ_ON)
+                     == 256u + 84u);
     GBT_CHECK(t, objects_line_8(b, &spread[0][0], 11u, 0u, 0u) == 256u);
     bench_free(b);
 }

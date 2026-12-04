@@ -9,7 +9,7 @@
 
 #include <string.h>
 
-/* --- serial ------------------------------------------------------------------ */
+/* --- serial --------------------------------------------------------------- */
 
 static void push_text(rt_serial *s, const char *text)
 {
@@ -71,7 +71,7 @@ static void test_serial(gbt_ctx *t)
     GBT_CHECK(t, s.text[RT_SERIAL_CAPACITY] == '\0');
 }
 
-/* --- mooneye-registers ---------------------------------------------------------- */
+/* --- mooneye-registers ---------------------------------------------------- */
 
 static void test_mooneye_registers(gbt_ctx *t)
 {
@@ -101,7 +101,7 @@ static void test_mooneye_registers(gbt_ctx *t)
     GBT_CHECK(t, rt_mooneye_verdict(&r) == RT_FAIL);
 }
 
-/* --- memory-byte ------------------------------------------------------------------ */
+/* --- memory-byte ---------------------------------------------------------- */
 
 static uint8_t memory[0x10000];
 
@@ -185,7 +185,7 @@ static void test_memory_byte_with_fail_values(gbt_ctx *t)
     GBT_CHECK(t, rt_memory_verdict(&spec, read_flat, memory) == RT_PASS);
 }
 
-/* --- framebuffer --------------------------------------------------------------- */
+/* --- framebuffer ---------------------------------------------------------- */
 
 /* Pillow's convert("L"); expected values computed with Pillow itself. */
 static void test_grey_matches_pillow(gbt_ctx *t)
@@ -291,7 +291,7 @@ static void test_framebuffer_compare(gbt_ctx *t)
     GBT_CHECK(t, rt_framebuffer_verdict(framebuffer, shades, NULL) == RT_FAIL);
 }
 
-/* --- Last complete frame (docs/research/phase-4.md, D3) ------------------------ */
+/* --- Last complete frame (docs/research/phase-4.md, D3) ------------------- */
 
 static int frame_is(const gb_pixel *frame, size_t from, size_t to,
                     gb_pixel value)
@@ -341,7 +341,7 @@ static void test_last_complete_frame(gbt_ctx *t)
                           RT_UNWRITTEN_PIXEL));
 }
 
-/* --- Stop signals and verdict names -------------------------------------------- */
+/* --- Stop signals and verdict names --------------------------------------- */
 
 static void test_illegal_opcodes(gbt_ctx *t)
 {

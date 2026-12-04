@@ -80,7 +80,7 @@ typedef struct gbsc_side {
     int (*next)(void *ctx, gbsc_entry *out);
 } gbsc_side;
 
-/* --- Comparison ------------------------------------------------------------ */
+/* --- Comparison ----------------------------------------------------------- */
 
 enum {
     GBSC_SAME = 0,     /* no divergence in the entries compared */

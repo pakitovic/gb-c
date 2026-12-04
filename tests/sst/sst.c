@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-/* --- Parsing --------------------------------------------------------------- */
+/* --- Parsing -------------------------------------------------------------- */
 
 static int key_is(const char *s, size_t len, const char *name)
 {
@@ -101,7 +101,10 @@ static int parse_state(sst_json *j, sst_state *s)
         else if (key_is(k, n, "l")) { bit = S_L; ok = parse_u8(j, &s->l); }
         else if (key_is(k, n, "sp")) { bit = S_SP; ok = parse_u16(j, &s->sp); }
         else if (key_is(k, n, "pc")) { bit = S_PC; ok = parse_u16(j, &s->pc); }
-        else if (key_is(k, n, "ime")) { bit = S_IME; ok = parse_flag(j, &s->ime); }
+        else if (key_is(k, n, "ime")) {
+            bit = S_IME;
+            ok = parse_flag(j, &s->ime);
+        }
         else if (key_is(k, n, "ei")) {
             bit = S_EI;
             ok = parse_flag(j, &s->ime_toggle);

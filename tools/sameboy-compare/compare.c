@@ -93,7 +93,7 @@ uint32_t gbsc_diff(const gbsc_entry *x, const gbsc_entry *y)
     return m;
 }
 
-/* --- Report ---------------------------------------------------------------- */
+/* --- Report --------------------------------------------------------------- */
 
 /* The last GBSC_HISTORY entries of one side; entry i is at i % size. */
 typedef struct history {
@@ -202,7 +202,7 @@ static void report(gbsc_emit_fn emit, void *user, const gbsc_side *left,
     }
 }
 
-/* --- Comparison ------------------------------------------------------------ */
+/* --- Comparison ----------------------------------------------------------- */
 
 gbsc_result gbsc_compare(const gbsc_side *left, const gbsc_side *right,
                          uint64_t max_entries, gbsc_emit_fn emit,

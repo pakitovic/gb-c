@@ -65,7 +65,7 @@ static void write_r(gb_cpu *cpu, unsigned n, uint8_t value)
         *reg8(cpu, n) = value;
 }
 
-/* --- Operand fetch --------------------------------------------------------- */
+/* --- Operand fetch -------------------------------------------------------- */
 
 /* Reads the byte at PC as an operand: one read M-cycle, PC + 1. */
 static uint8_t read_pc(gb_cpu *cpu)
@@ -818,19 +818,29 @@ static void dispatch(gb_cpu *cpu)
 
 #define I illegal
 
+/* Laid out by hand as the opcode map: each block is one row of 16. */
+/* clang-format off */
 static opcode_handler *const opcodes[256] = {
     /* 0x00 */
-    nop,      ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
-    ld_nn_sp, add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
+    nop,       ld_rr_nn,  ld_drr_a, inc_dec_rr,
+    inc_dec_r, inc_dec_r, ld_r_n,   rotate_a,
+    ld_nn_sp,  add_hl_rr, ld_a_drr, inc_dec_rr,
+    inc_dec_r, inc_dec_r, ld_r_n,   rotate_a,
     /* 0x10 */
-    stop,     ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
-    jr_e,     add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
+    stop,      ld_rr_nn,  ld_drr_a, inc_dec_rr,
+    inc_dec_r, inc_dec_r, ld_r_n,   rotate_a,
+    jr_e,      add_hl_rr, ld_a_drr, inc_dec_rr,
+    inc_dec_r, inc_dec_r, ld_r_n,   rotate_a,
     /* 0x20 */
-    jr_e,     ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, daa,
-    jr_e,     add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, cpl,
+    jr_e,      ld_rr_nn,  ld_drr_a, inc_dec_rr,
+    inc_dec_r, inc_dec_r, ld_r_n,   daa,
+    jr_e,      add_hl_rr, ld_a_drr, inc_dec_rr,
+    inc_dec_r, inc_dec_r, ld_r_n,   cpl,
     /* 0x30 */
-    jr_e,     ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, scf_ccf,
-    jr_e,     add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, scf_ccf,
+    jr_e,      ld_rr_nn,  ld_drr_a, inc_dec_rr,
+    inc_dec_r, inc_dec_r, ld_r_n,   scf_ccf,
+    jr_e,      add_hl_rr, ld_a_drr, inc_dec_rr,
+    inc_dec_r, inc_dec_r, ld_r_n,   scf_ccf,
     /* 0x40 */
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
@@ -844,9 +854,11 @@ static opcode_handler *const opcodes[256] = {
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, halt,   ld_r_r,
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
     /* 0x80-0xBF: ALU A,r */
-#define A8 alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r
+#define A4 alu_a_r, alu_a_r, alu_a_r, alu_a_r
+#define A8 A4, A4
     A8, A8, A8, A8, A8, A8, A8, A8,
 #undef A8
+#undef A4
     /* 0xC0; I marks the illegal opcodes */
     ret_cc,   pop_rr,   jp_nn,   jp_nn, call_nn, push_rr, alu_a_n, rst,
     ret_cc,   ret,      jp_nn,   cb_prefix, call_nn, call_nn, alu_a_n, rst,
@@ -860,6 +872,7 @@ static opcode_handler *const opcodes[256] = {
     ldh_n,    pop_rr,   ldh_c,   di,    I,       push_rr, alu_a_n, rst,
     ld_hl_sp_e, ld_sp_hl, ld_nn_a, ei,  I,       I,       alu_a_n, rst,
 };
+/* clang-format on */
 
 #undef I
 

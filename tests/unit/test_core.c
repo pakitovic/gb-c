@@ -81,7 +81,7 @@ static void steps(bench *b, unsigned n)
         gb_step(b->gb);
 }
 
-/* --- Lifecycle ------------------------------------------------------------- */
+/* --- Lifecycle ------------------------------------------------------------ */
 
 static void test_init_rejects_bad_arguments(gbt_ctx *t)
 {
@@ -257,7 +257,7 @@ static void test_reset_starts_at_0100(gbt_ctx *t)
     bench_free(b);
 }
 
-/* --- Execution ------------------------------------------------------------- */
+/* --- Execution ------------------------------------------------------------ */
 
 /* One instruction per gb_step, 4 clocks per M-cycle (cpu.h): NOP is 1
  * M-cycle, LD A,(nn) 4 (Pan Docs, "CPU Instruction Set"). */
@@ -322,7 +322,7 @@ static void test_request_stop_ends_the_frame(gbt_ctx *t)
     bench_free(b);
 }
 
-/* --- Memory map (phase-3.md, M2, M3, D5) ------------------------------------ */
+/* --- Memory map (phase-3.md, M2, M3, D5) ---------------------------------- */
 
 /* Writes $5A everywhere the map has storage, through the CPU, then checks
  * what reads back: WRAM and its echo, VRAM, OAM, HRAM and IE (Pan Docs,

@@ -214,7 +214,7 @@ static void emit_line(void *user, const char *line)
     fprintf(out, "%s\n", line);
 }
 
-/* --- compare ------------------------------------------------------------------ */
+/* --- compare -------------------------------------------------------------- */
 
 static int run_compare(const options *o)
 {
@@ -271,7 +271,7 @@ static int run_compare(const options *o)
     return rc;
 }
 
-/* --- frames ------------------------------------------------------------------ */
+/* --- frames --------------------------------------------------------------- */
 
 #define FRAME_PIXELS (160u * 144u)
 #define SHOWN_LINES 8u
@@ -351,7 +351,7 @@ static int run_frames(const options *o)
     return rc;
 }
 
-/* --- dump ---------------------------------------------------------------------- */
+/* --- dump ----------------------------------------------------------------- */
 
 static void write_dump(FILE *out, const gbsc_post_boot *p, uint8_t checksum)
 {
@@ -428,7 +428,7 @@ static int run_dump(const options *o)
     return rc;
 }
 
-/* --- make-rom ------------------------------------------------------------------ */
+/* --- make-rom ------------------------------------------------------------- */
 
 static int run_make_rom(const options *o)
 {

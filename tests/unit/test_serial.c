@@ -104,7 +104,7 @@ static const uint8_t two_transfers[] = {
     0x76,                   /* HALT */
 };
 
-/* --- Transfers ------------------------------------------------------------- */
+/* --- Transfers ------------------------------------------------------------ */
 
 /* A transfer started right after another ends 8 bits later, 4,096
  * clocks, on the free-running clock (Pan Docs, "Serial Data Transfer";

@@ -15,7 +15,7 @@
 
 #define TRACE_LEN 200u
 
-/* --- A side that replays an array ------------------------------------------ */
+/* --- A side that replays an array ----------------------------------------- */
 
 typedef struct trace {
     gbsc_entry entries[TRACE_LEN];
@@ -74,7 +74,7 @@ static gbsc_side side_of(trace *tr, const char *name)
     return s;
 }
 
-/* --- Report capture ------------------------------------------------------------ */
+/* --- Report capture ------------------------------------------------------- */
 
 #define REPORT_LINES 128u
 
@@ -118,7 +118,7 @@ static void entry_prefix(char *out, size_t size, size_t index)
     snprintf(out, size, "  %lu: ", (unsigned long)index);
 }
 
-/* --- Format ---------------------------------------------------------------- */
+/* --- Format --------------------------------------------------------------- */
 
 /* gameboy-doctor's line plus CY (docs/research/phase-1.md, D5). */
 static void test_format(gbt_ctx *t)
@@ -170,7 +170,7 @@ static void test_field_names(gbt_ctx *t)
                      == 0);
 }
 
-/* --- Comparison -------------------------------------------------------------- */
+/* --- Comparison ----------------------------------------------------------- */
 
 static trace left_tr, right_tr;
 static report rep;

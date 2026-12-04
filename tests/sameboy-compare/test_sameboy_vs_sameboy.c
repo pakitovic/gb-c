@@ -28,7 +28,7 @@ static uint8_t boot_rom[256];
 static size_t boot_size;
 static uint8_t rom[GBSC_ROM_SIZE];
 
-/* --- Fault injection through SameBoy's own API ----------------------------- */
+/* --- Fault injection through SameBoy's own API ---------------------------- */
 
 typedef struct alteration {
     uint64_t at;

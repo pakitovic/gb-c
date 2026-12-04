@@ -39,7 +39,7 @@ int rt_is_illegal_opcode(uint8_t opcode)
     }
 }
 
-/* --- serial ----------------------------------------------------------------- */
+/* --- serial --------------------------------------------------------------- */
 
 static int ends_with(const rt_serial *s, const char *word)
 {
@@ -86,7 +86,7 @@ rt_verdict rt_serial_verdict(const rt_serial *s)
     return contains(s, "Passed") ? RT_PASS : RT_FAIL;
 }
 
-/* --- mooneye-registers -------------------------------------------------------- */
+/* --- mooneye-registers ---------------------------------------------------- */
 
 rt_verdict rt_mooneye_verdict(const gb_cpu_regs *r)
 {
@@ -96,7 +96,7 @@ rt_verdict rt_mooneye_verdict(const gb_cpu_regs *r)
                : RT_FAIL;
 }
 
-/* --- memory-byte -------------------------------------------------------------- */
+/* --- memory-byte ---------------------------------------------------------- */
 
 static int signature_present(const rt_memory_spec *spec, rt_read_fn read,
                              const void *memory)
@@ -145,7 +145,7 @@ rt_verdict rt_memory_verdict(const rt_memory_spec *spec, rt_read_fn read,
     return read(memory, spec->address) == spec->pass ? RT_PASS : RT_FAIL;
 }
 
-/* --- framebuffer -------------------------------------------------------------- */
+/* --- framebuffer ---------------------------------------------------------- */
 
 uint8_t rt_grey(uint8_t r, uint8_t g, uint8_t b)
 {
@@ -233,7 +233,7 @@ rt_verdict rt_framebuffer_verdict(const gb_pixel *actual,
     return mismatches == 0 ? RT_PASS : RT_FAIL;
 }
 
-/* --- Last complete frame -------------------------------------------------------- */
+/* --- Last complete frame -------------------------------------------------- */
 
 static void clear_frame(gb_pixel *frame)
 {
@@ -267,7 +267,7 @@ const gb_pixel *rt_frames_complete(const rt_frames *f)
     return f->buffers[f->drawing ^ 1u];
 }
 
-/* --- Opcode events ------------------------------------------------------------ */
+/* --- Opcode events -------------------------------------------------------- */
 
 rt_event rt_opcode_event(uint8_t opcode, int stop_opcode)
 {

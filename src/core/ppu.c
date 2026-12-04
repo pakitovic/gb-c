@@ -62,7 +62,8 @@
 #define DOT_LCD_ON        6u
 #define DOT_FIRST_OAM_W   (DOT_MODE3)
 #define DOT_FIRST_MODE3   (DOT_MODE3 + 2u)
-#define DOT_FIRST_FIFO    (DOT_FIRST_MODE3 + FIFO_DELAY) /* display.c:1704-1712 */
+/* display.c:1704-1712 */
+#define DOT_FIRST_FIFO    (DOT_FIRST_MODE3 + FIFO_DELAY)
 
 /* The dots of lines 144-153 (display.c:2144-2238). */
 #define DOT_VBLANK_LY     2u
@@ -161,7 +162,7 @@ static void compare_ly(gb_core_t *gb, uint8_t value, uint8_t valid)
     stat_update(gb);
 }
 
-/* --- Mode 2: OAM scan (M4) ------------------------------------------------- */
+/* --- Mode 2: OAM scan (M4) ------------------------------------------------ */
 
 static uint8_t object_height(const gb_ppu *p)
 {
@@ -286,7 +287,7 @@ static uint8_t vram_read(gb_core_t *gb, unsigned off)
     return gb->vram[off];
 }
 
-/* --- Pixels (M5, M12) ------------------------------------------------------ */
+/* --- Pixels (M5, M12) ----------------------------------------------------- */
 
 /* Colour number (0-3) of pixel x (0 leftmost) of row y of the tile whose
  * data starts at addr in VRAM: two bytes per row, low bits first, bit 7
@@ -323,7 +324,7 @@ static uint8_t shade(uint8_t palette, uint8_t colour)
     return (uint8_t)((palette >> (2u * colour)) & 3u);
 }
 
-/* --- The window's WY condition (M5) ---------------------------------------- */
+/* --- The window's WY condition (M5) --------------------------------------- */
 
 /* WY is compared with the line the comparator sees (LY's value, or the
  * line when it sees none), with LCDC.5 set, and once it matches the
@@ -365,7 +366,7 @@ static void run_wy_check(gb_ppu *p, unsigned dots)
         wy_check(p);
 }
 
-/* --- Mode 3: background fetcher and FIFO (M5) ------------------------------ */
+/* --- Mode 3: background fetcher and FIFO (M5) ----------------------------- */
 
 /* The fetcher's steps: each VRAM read takes 2 dots, the address set on the
  * first and the byte read on the second ("VRAM reads take 2 T-cycles",
@@ -901,7 +902,7 @@ static void mode3_dot(gb_core_t *gb)
         mode3_end(gb);
 }
 
-/* --- Batched mode 3 (performance only) ------------------------------------- */
+/* --- Batched mode 3 (performance only) ------------------------------------ */
 
 /* Running the pipeline dot by dot costs as much as the CPU, so mode 3 is
  * batched as SameBoy batches it (mode3_batching_length, display.c:
@@ -1318,7 +1319,7 @@ uint8_t gb_ppu_oam_row(const gb_core_t *gb)
     return (uint8_t)(8u * ((p->scan_index - 1u) / 2u) + 8u);
 }
 
-/* --- Registers and lifecycle ----------------------------------------------- */
+/* --- Registers and lifecycle ---------------------------------------------- */
 
 /* The post-boot state of the registers the DMG boot ROM leaves (Pan Docs,
  * "Power Up Sequence"; tests/sameboy-compare/post-boot-dmg-*.txt): LCDC

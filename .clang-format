@@ -1,0 +1,10 @@
+# gb-c's C style: K&R / 1TBS with four-space indentation and the Linux
+# kernel's braces (a function's opening brace on its own line), 80 columns.
+# Based on LLVM; only the options that differ from it are listed.
+# CI checks it with clang-format 21.1.8 (pip install clang-format==21.1.8).
+BasedOnStyle: LLVM
+IndentWidth: 4
+BreakBeforeBraces: Linux
+AlignConsecutiveMacros: AcrossComments
+BreakBeforeBinaryOperators: NonAssignment
+AllowShortFunctionsOnASingleLine: None

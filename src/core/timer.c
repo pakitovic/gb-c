@@ -58,7 +58,8 @@ static void increment_tima(gb_timer *t)
 /* Re-evaluates the timer's input; a falling edge increments TIMA. */
 static void sample_input(gb_timer *t)
 {
-    uint8_t input = (t->tac & TAC_ENABLE) && (t->counter & selected_bit(t->tac));
+    uint8_t input =
+        (t->tac & TAC_ENABLE) && (t->counter & selected_bit(t->tac));
 
     if (t->input && !input)
         increment_tima(t);

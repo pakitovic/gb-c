@@ -151,6 +151,27 @@ jobs:
           fi
           echo "platform_sensitive=$verdict" >> "$GITHUB_OUTPUT"
 
+  # The C style is .clang-format's, checked with one pinned clang-format
+  # release: versions format differently, so the CI and every developer
+  # must run the same one (pip install clang-format==21.1.8 gives the same
+  # binary on Linux, macOS and Windows). Format before committing with
+  #   git ls-files '*.c' '*.h' | xargs clang-format -i
+  format:
+    name: Code format (clang-format 21.1.8)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install clang-format
+        run: pipx install clang-format==21.1.8
+      - name: Check the format of every C source and header
+        run: |
+          "$HOME/.local/bin/clang-format" --version
+          git ls-files -z '*.c' '*.h' \
+            | xargs -0 "$HOME/.local/bin/clang-format" --dry-run --Werror
+
   build-test:
     needs: changes
     # Informative jobs say so in their name, so the checks list tells them

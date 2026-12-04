@@ -19,7 +19,7 @@
  * size computed below fits a 32-bit size_t. */
 #define PNG_MAX_DIMENSION 4096u
 
-/* --- Errors ---------------------------------------------------------------- */
+/* --- Errors --------------------------------------------------------------- */
 
 typedef struct png_error {
     char *text;
@@ -38,7 +38,7 @@ static int fail(png_error *e, const char *fmt, ...)
     return 0;
 }
 
-/* --- Inflate (RFC 1951) ---------------------------------------------------- */
+/* --- Inflate (RFC 1951) --------------------------------------------------- */
 
 #define MAX_BITS 15u      /* longest Huffman code, RFC 1951 3.2.7 */
 #define MAX_LITLEN 288u   /* literal/length symbols, fixed code included */
@@ -377,7 +377,7 @@ static int zlib_inflate(const uint8_t *in, size_t in_len, uint8_t *out,
     return 1;
 }
 
-/* --- PNG ------------------------------------------------------------------- */
+/* --- PNG ------------------------------------------------------------------ */
 
 static uint32_t crc32_update(uint32_t crc, const uint8_t *data, size_t len)
 {

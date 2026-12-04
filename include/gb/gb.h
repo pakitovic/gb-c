@@ -63,7 +63,7 @@ extern "C" {
 /* Size of the DMG boot ROM in bytes (Pan Docs, "Power Up Sequence"). */
 #define GB_DMG_BOOT_ROM_SIZE 256u
 
-/* --- Status codes ---------------------------------------------------------- */
+/* --- Status codes --------------------------------------------------------- */
 
 typedef enum gb_status {
     GB_OK = 0,

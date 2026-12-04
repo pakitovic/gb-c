@@ -60,7 +60,7 @@ static void w(bench *b, uint16_t addr, uint8_t value)
     gb_cart_write(&b->cart, addr, value);
 }
 
-/* --- ROM banking ------------------------------------------------------------ */
+/* --- ROM banking ---------------------------------------------------------- */
 
 /* After power-on BANK1 is 1, BANK2 and MODE 0: bank 0 then bank 1. */
 static void test_power_on_maps_banks_0_and_1(gbt_ctx *t)
@@ -135,7 +135,7 @@ static void test_banks_wrap_on_rom_size(gbt_ctx *t)
     bench_free(b);
 }
 
-/* --- RAM ------------------------------------------------------------------------- */
+/* --- RAM ------------------------------------------------------------------ */
 
 /* RAMG enables RAM when its low nibble is $A, whatever the high nibble;
  * disabled RAM ignores writes and nothing drives the bus, $FF (GBCTR;

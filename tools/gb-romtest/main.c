@@ -64,7 +64,9 @@
 /* Largest file read: the largest cartridge ROM (MBC5, 8 MiB). */
 #define MAX_FILE_SIZE (8ul * 1024ul * 1024ul)
 
-enum detector { DET_NONE, DET_SERIAL, DET_MOONEYE, DET_MEMORY, DET_FRAMEBUFFER };
+enum detector {
+    DET_NONE, DET_SERIAL, DET_MOONEYE, DET_MEMORY, DET_FRAMEBUFFER
+};
 enum stop {
     STOP_NONE, STOP_SERIAL, STOP_LD_B_B, STOP_ED, STOP_MEMORY, STOP_FRAME
 };
@@ -299,7 +301,7 @@ static int parse_args(int argc, char **argv, options *o)
     return 0;
 }
 
-/* --- Files ----------------------------------------------------------------- */
+/* --- Files ---------------------------------------------------------------- */
 
 /* Reads a whole file. Returns 1 on success, 0 if it cannot be opened (the
  * caller reports skipped), -1 on a read error or an oversized file. */
@@ -359,7 +361,7 @@ static int hex_equal(const char *a, const char *b)
     return a[i] == '\0' && b[i] == '\0';
 }
 
-/* --- Callbacks ---------------------------------------------------------------- */
+/* --- Callbacks ------------------------------------------------------------ */
 
 static void stop_now(run *r)
 {
@@ -411,7 +413,7 @@ static uint8_t peek(const void *gb, uint16_t addr)
     return gb_peek(gb, addr);
 }
 
-/* --- Main -------------------------------------------------------------------- */
+/* --- Main ----------------------------------------------------------------- */
 
 static int finish(const options *o, rt_verdict v)
 {

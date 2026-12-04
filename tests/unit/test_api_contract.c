@@ -64,7 +64,7 @@ _Static_assert(sizeof(((gb_cpu_regs *)0)->sp) == 2u, "16-bit SP");
 _Static_assert(sizeof(((gb_cpu_regs *)0)->pc) == 2u, "16-bit PC");
 _Static_assert(sizeof(gb_cpu_regs) >= 12u, "all registers are present");
 
-/* --- Run-time checks -------------------------------------------------------- */
+/* --- Run-time checks ------------------------------------------------------ */
 
 /* A zero-initialised callbacks struct means "no callbacks": every member is
  * a null pointer, which gb_set_callbacks() treats as a disabled event. */

@@ -279,11 +279,12 @@ static void m_cycle(gb_core_t *gb)
  * of LCDC, 1 clock early. Of SameBoy's object fetch cases ("Hacks
  * ahead"), clearing LCDC.1 lands with the earlier write during an object
  * fetch or at pixel 0, a last-resort hack (docs/HACKS.md, H1). Rung 5
- * adds the scroll registers, which the fetcher reads: SCX 2 clocks before the M-cycle (GB_CONFLICT_SCX_DMG_AND_CGB_
- * DOUBLE, sm83_cpu.c:302-306) and SCY 1 clock before (GB_CONFLICT_READ_NEW,
- * sm83_cpu.c:137-141). WX lands as the M-cycle starts, but for its first
- * clock the window does not start on WX being 6 more than the pixel about
- * to leave (GB_CONFLICT_WX_DMG, wx_just_changed, sm83_cpu.c:263-269).
+ * adds the scroll registers, which the fetcher reads: SCX 2 clocks before
+ * the M-cycle (GB_CONFLICT_SCX_DMG_AND_CGB_DOUBLE, sm83_cpu.c:302-306) and
+ * SCY 1 clock before (GB_CONFLICT_READ_NEW, sm83_cpu.c:137-141). WX lands as
+ * the M-cycle starts, but for its first clock the window does not start on WX
+ * being 6 more than the pixel about to leave (GB_CONFLICT_WX_DMG,
+ * wx_just_changed, sm83_cpu.c:263-269).
  * An early write runs the PPU through the owed clocks but those it lands
  * before, and those clocks stay owed; nothing is owed only when a test
  * drives the bus with no M-cycle before, and the write then lands as the
