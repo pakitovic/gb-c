@@ -22,7 +22,22 @@
 # v7.0, age-test-roms/game-boy-test-roms-howto.md).
 set(gb_age_palette FFFFFF AAAAAA 555555 000000)
 
+# Known failures of the closed phase 4 held-out run (maintainer's decision,
+# 2026-12-04; docs/research/phase-4.md, "Held-out run"), registered EXPECT
+# fail: green while their verdict is fail, red the day they stop failing
+# (pass, timeout or hang); a different failure stays green. Both end with
+# the same result in SameBoy (GB_MODEL_DMG_B).
+#  - m3-bg-bgp: the first visible pixel of a line, column 0; gb-c keeps
+#    SameBoy's model (docs/research/dmg-revisions.md, 4).
+#  - oam-write-dmgC: the DMG OAM corruption bug, phase 5
+#    (docs/research/phase-5-notes.md).
+set(gb_age_known_fail m3-bg-bgp oam-write-dmgc)
+
 foreach(test m3-bg-bgp m3-bg-lcdc m3-bg-scx)
+  set(expect "")
+  if(test IN_LIST gb_age_known_fail)
+    set(expect EXPECT fail)
+  endif()
   gb_rom_test(age-${test} PHASE 4
     SOURCE game-boy-test-roms
     ROM age-test-roms/${test}/${test}.gb
@@ -30,6 +45,7 @@ foreach(test m3-bg-bgp m3-bg-lcdc m3-bg-scx)
     DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 514
     REFERENCE age-test-roms/${test}/${test}-dmgC.png
     PALETTE ${gb_age_palette}
+    ${expect}
     LABELS held-out)
 endforeach()
 
@@ -47,9 +63,14 @@ foreach(rom
     vram/vram-read-dmgC)
   get_filename_component(name "${rom}" NAME)
   string(TOLOWER "${name}" name)
+  set(expect "")
+  if(name IN_LIST gb_age_known_fail)
+    set(expect EXPECT fail)
+  endif()
   gb_rom_test(age-${name} PHASE 4
     SOURCE game-boy-test-roms
     ROM age-test-roms/${rom}.gb
     DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 180
+    ${expect}
     LABELS held-out)
 endforeach()

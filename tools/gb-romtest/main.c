@@ -39,9 +39,11 @@
  *   77  skipped: the ROM, boot ROM or reference is missing
  *       (SKIP_RETURN_CODE; with --expect skipped, 0)
  *
- * --expect exists for phase 1, where gb-romtest is linked with an empty
+ * --expect was added for phase 1, where gb-romtest is linked with an empty
  * core: it proves that each detector reports fail or timeout instead of
- * passing what it cannot have checked.
+ * passing what it cannot have checked. Since phase 4 closed it also
+ * registers the held-out failures kept by the maintainer's decision
+ * (EXPECT fail, cmake/GbRomTest.cmake).
  */
 #include "detect.h"
 #include "png.h"

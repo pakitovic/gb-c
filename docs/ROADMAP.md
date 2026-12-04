@@ -4,7 +4,7 @@ Each phase has a scope, deliverables and a **gate**: objective criteria that mus
 
 States: `[ ]` pending · `[~]` in progress · `[x]` closed
 
-> **Active phase: 4.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
+> **Active phase: 5.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
 
 Every phase follows the cycle in `AGENTS.md`: research dossier → development → dossier review → held-out run.
 
@@ -112,7 +112,7 @@ Every phase follows the cycle in `AGENTS.md`: research dossier → development �
 
 ---
 
-## Phase 4 — DMG PPU with Pixel FIFO `[~]`
+## Phase 4 — DMG PPU with Pixel FIFO `[x]`
 
 **Scope:** DMG PPU modelled as a state machine with fetcher and FIFOs, advanced in blocks. gb-c runs the official boot ROM itself from this phase on.
 
@@ -138,12 +138,12 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 - [x] `tools/sameboy-compare` finds no divergence on the official DMG boot ROM from `0x0000` (registers and `CY`).
 - [x] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on the whole of Blargg `cpu_instrs`, moved from phase 3 (`docs/research/phase-3.md`, D9).
 - [x] Dossier review done.
-- [ ] **Held-out** tests run at the end: failures are analysed by mechanism, not patched; debugged tests become normal gate tests.
+- [x] **Held-out** tests run at the end: failures are analysed by mechanism, not patched; debugged tests become normal gate tests. 27 of 38 pass; the two `m3_lcdc_obj_en_change` tests moved to rung 5, and the eleven failures are classified in `docs/research/phase-4.md`, "Held-out run".
 - [x] PPU within its line budget.
 
 ---
 
-## Phase 5 — DMG OAM corruption bug `[ ]`
+## Phase 5 — DMG OAM corruption bug `[~]`
 
 **Scope:** the DMG OAM corruption bug, a CPU–PPU interaction kept apart so phase 4 closes with a clean PPU. Two triggers (Pan Docs, "OAM Corruption Bug"): a CPU read or write to `$FE00–$FEFF` while the PPU scans OAM in mode 2, and an IDU cycle (`INC rr`/`DEC rr`, `[HL+]`/`[HL-]`, `PUSH`/`POP`, `CALL`/`RET`/`RST`, interrupt dispatch, `PC` inside OAM) whose 16-bit value is in that range. The corruption depends on the OAM row the PPU is reading and on the kind of access (read, write, read with IDU), per Pan Docs not on the address or the value (docboy disagrees on the address; see `docs/research/phase-5-notes.md`). DMG only: CGB and AGB are not affected, even in DMG mode.
 

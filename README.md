@@ -16,8 +16,11 @@ timing decision cites a hardware source. SameBoy is the reference oracle.
 |---|---|---|
 | 0 | Build, CI and public API, no emulation | Closed |
 | 1 | Test bench: ROM test runner, SingleStepTests runner, SameBoy comparison | Closed |
-| 2 | SM83 CPU in isolation | In progress |
-| 3+ | Bus and timer, PPU, APU, mappers, frontends | Not started |
+| 2 | SM83 CPU in isolation | Closed |
+| 3 | Bus, memory map, timer and interrupts | Closed |
+| 4 | DMG PPU with Pixel FIFO, OAM DMA, official boot ROM | Closed |
+| 5 | DMG OAM corruption bug | In progress |
+| 6+ | Joypad, mappers, APU, frontends and more | Not started |
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the full plan and each phase's gate.
 

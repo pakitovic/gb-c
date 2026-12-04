@@ -30,6 +30,27 @@ set(gb_mealybug_palette FFFFFF AAAAAA 555555 000000)
 
 set(gb_mealybug_dmg_b m3_lcdc_bg_en_change m3_lcdc_win_en_change_multiple_wx)
 
+# Known failures of the closed phase 4 held-out run (maintainer's decision,
+# 2026-12-04; docs/research/phase-4.md, "Held-out run"). Each fails the same
+# way in SameBoy (GB_MODEL_DMG_B), so it is registered EXPECT fail: green
+# while its verdict is fail, red the day it stops failing (pass, timeout or
+# hang). A picture that changes but still fails stays green: pinning these
+# against SameBoy with sameboy-compare frames is a possible later task.
+#  - Revision difference (docs/research/dmg-revisions.md): the blob
+#    references, most likely a DMG-C, land the fetcher's LCDC bits and SCY
+#    one clock earlier than the DMG-B gb-c and SameBoy model.
+#  - m3_lcdc_win_en_change_multiple_wx: 40 pixels off its DMG-B reference,
+#    as in SameBoy; not analysed further.
+#  - m3_lcdc_bg_en_change: the first visible pixel of a line, column 0;
+#    gb-c keeps SameBoy's model (dmg-revisions.md, 4).
+set(gb_mealybug_known_fail
+    m3_lcdc_bg_map_change
+    m3_lcdc_obj_size_change m3_lcdc_obj_size_change_scx
+    m3_lcdc_tile_sel_change m3_lcdc_tile_sel_win_change
+    m3_lcdc_win_map_change m3_scy_change
+    m3_lcdc_win_en_change_multiple_wx
+    m3_lcdc_bg_en_change)
+
 foreach(rom
     m2_win_en_toggle
     m3_bgp_change m3_bgp_change_sprites
@@ -47,6 +68,10 @@ foreach(rom
   else()
     set(reference ${rom}_dmg_blob.png)
   endif()
+  set(expect "")
+  if(rom IN_LIST gb_mealybug_known_fail)
+    set(expect EXPECT fail)
+  endif()
   string(REPLACE "_" "-" name "${rom}")
   gb_rom_test(mealybug-ppu-${name} PHASE 4
     SOURCE game-boy-test-roms
@@ -55,6 +80,7 @@ foreach(rom
     DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 364
     REFERENCE mealybug-tearoom-tests/ppu/${reference}
     PALETTE ${gb_mealybug_palette}
+    ${expect}
     LABELS held-out)
 endforeach()
 
