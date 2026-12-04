@@ -51,10 +51,11 @@
 # The background fetcher and FIFO (D11's seventh change, first part) let
 # hblank_ly_scx_timing-GS pass: mode 3 now ends SCX % 8 dots later. It
 # leaves the list.
+#
+# The DMG palette write conflict (D11's seventh change, fourth part) let
+# daid ppu_scanline_bgp pass, the last of rung 5, which leaves the list.
 
 set(GB_ROM_PENDING
-  # Rung 5: variable-length mode 3.
-  daid-ppu-scanline-bgp
   # Rung 6: OAM DMA and the CPU accesses timed with it (D7).
   mooneye-acceptance-oam-dma-basic
   mooneye-acceptance-oam-dma-reg-read

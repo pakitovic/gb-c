@@ -1399,6 +1399,82 @@ static void test_lcdc_bg_disable_lands_one_clock_early(gbt_ctx *t)
     bench_free(b);
 }
 
+/* A DMG palette write lands 2 clocks before its M-cycle, and for its
+ * first clock the PPU sees the OR of the old and the new value: SameBoy
+ * applies the previous M-cycle's clocks but 2, writes old | new, applies
+ * one more clock and writes the new value (GB_CONFLICT_PALETTE_DMG,
+ * sm83_cpu.c:195-203; docboy last_bgp, citing Mealybug m3_bgp_change;
+ * phase-4.md, M5, D8). With dots 137-140 owed, as above, pixels 40 and 41
+ * leave with the old BGP (colour 1 -> shade 1), 42 with the OR (shade 3)
+ * and 43 on with the new one (shade 2). */
+static void test_bgp_write_lands_early_through_the_or(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    unsigned x;
+    int ok = 1;
+
+    lcd_off_and_clear(b);
+    tile_solid(b, 0x8000u, 1u); /* every map entry is tile 0 */
+    draw_at(b, TILES_8000 | BG_ON, 8u, 136u);
+    gb_cpu_cycle_no_access(&b->gb->cpu);
+    gb_cpu_cycle_write(&b->gb->cpu, 0xFF47u, 0xE8u);
+    GBT_CHECK(t, peek(b, BGP) == 0xE8u);
+    while (b->gb->ppu.line != 9u)
+        gb_ppu_advance(b->gb, 1u);
+    for (x = 0; x < GB_SCREEN_WIDTH; x++)
+        ok &= pixel(b, x, 8u) == (x < 42u ? 1u : x == 42u ? 3u : 2u);
+    GBT_CHECK(t, ok);
+    bench_free(b);
+}
+
+/* OBP0 and OBP1 land the same way (the same SameBoy case for the three
+ * registers, dmg_conflict_map, sm83_cpu.c:62-64). An object of colour 1
+ * covers pixels 36-43; its attributes pick OBP0, OBP1, or put it behind
+ * the background, whose colour 1 then shows through BGP. Writing the
+ * palette those pixels use, at the same dot, gives the same object pixels
+ * each time: old shade 1, one pixel of the OR (shade 3), then the new
+ * shade 2. The write's M-cycle follows one that leaves dots 142-145 owed,
+ * after the object's fetch, so the OR pixel falls within the object (a
+ * pixel waiting for the fetch would leave no pixel on the OR's dot). */
+static void test_object_palette_writes_land_like_bgp(gbt_ctx *t)
+{
+    static const struct {
+        uint8_t attributes;
+        uint16_t reg;
+    } cases[] = {{0x80u, 0xFF47u}, {0x00u, 0xFF48u}, {0x10u, 0xFF49u}};
+    gb_pixel line[3][GB_SCREEN_WIDTH];
+    unsigned i, x, or_x = 0u, ors = 0u;
+    int ok = 1;
+
+    for (i = 0; i < 3u; i++) {
+        bench *b = bench_new();
+
+        lcd_off_and_clear(b);
+        tile_solid(b, 0x8000u, 1u); /* background: every entry tile 0 */
+        tile_solid(b, 0x8010u, 1u);
+        object(b, 0u, 16u + 8u, 8u + 36u, 1u, cases[i].attributes);
+        draw_at(b, TILES_8000 | OBJ_ON | BG_ON, 8u, 141u);
+        gb_cpu_cycle_no_access(&b->gb->cpu);
+        gb_cpu_cycle_write(&b->gb->cpu, cases[i].reg, 0xE8u);
+        while (b->gb->ppu.line != 9u)
+            gb_ppu_advance(b->gb, 1u);
+        for (x = 0; x < GB_SCREEN_WIDTH; x++)
+            line[i][x] = pixel(b, x, 8u);
+        bench_free(b);
+    }
+    for (x = 0; x < GB_SCREEN_WIDTH; x++)
+        if (line[0][x] == 3u) {
+            or_x = x;
+            ors++;
+        }
+    GBT_CHECK(t, ors == 1u && or_x >= 36u && or_x < 44u);
+    for (x = 36u; x < 44u; x++)
+        ok &= line[0][x] == (x < or_x ? 1u : x == or_x ? 3u : 2u);
+    for (x = 36u; x < 44u; x++)
+        ok &= line[1][x] == line[0][x] && line[2][x] == line[0][x];
+    GBT_CHECK(t, ok);
+}
+
 /* --- The window in the fetcher (M5) ----------------------------------------- */
 
 /* Window tests: the background is tile 0, colour 1 everywhere; the window
@@ -2069,6 +2145,10 @@ int main(void)
          test_lcdc_bg_enable_lands_two_clocks_early},
         {"LCDC BG disable lands one clock early",
          test_lcdc_bg_disable_lands_one_clock_early},
+        {"BGP write lands early through the OR",
+         test_bgp_write_lands_early_through_the_or},
+        {"object palette writes land like BGP",
+         test_object_palette_writes_land_like_bgp},
         {"window costs a fetch", test_window_costs_a_fetch},
         {"window at WX 0", test_window_at_wx_0},
         {"window at WX 166", test_window_at_wx_166},
