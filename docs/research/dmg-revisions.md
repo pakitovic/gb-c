@@ -200,3 +200,5 @@ gb-c does today.
   revision-suffixed tests.
 - **Oracles:** SameBoy models one DMG (`GB_MODEL_DMG_B`); docboy matches the
   Mealybug blob; neither models more than one DMG revision.
+  `tools/docboy-compare` runs docboy beside gb-c on demand, instruction by
+  instruction or frame by frame (informative only; its README).
