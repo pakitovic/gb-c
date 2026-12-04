@@ -152,6 +152,12 @@ typedef struct gb_ppu {
      * colour's low and high bits, OBP1 selected, behind the background;
      * obj_fifo_count entries left, transparent past the last pixel. */
     uint8_t obj_step;
+    /* obj_run_fetched: an object's high tile byte has been read since
+     * the last pixel left, so the objects stacked at the same X are
+     * fetched outside SameBoy's during_object_fetch, which that read
+     * clears and only the next pixel's dot sets again (display.c:1951,
+     * 2000, 2030): clearing LCDC.1 neither aborts them nor lands early. */
+    uint8_t obj_run_fetched;
     uint8_t obj_lo;
     uint8_t obj_fifo_lo, obj_fifo_hi, obj_fifo_pal, obj_fifo_behind;
     uint8_t obj_fifo_count;

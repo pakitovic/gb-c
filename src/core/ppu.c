@@ -669,6 +669,7 @@ static unsigned object_fetch(gb_core_t *gb)
         object_overlay(p, p->obj_lo,
                        vram_read(gb, object_row_addr(p) + 1u));
         p->object_count--;
+        p->obj_run_fetched = 1u;
         p->obj_step = PPU_OBJ_NEXT;
         return 1u;
     default: /* the second dot of a 2-dot read */
@@ -678,16 +679,19 @@ static unsigned object_fetch(gb_core_t *gb)
 }
 
 /* Clearing LCDC.1 on a DMG while an object is being fetched, from its
- * first dot until its high tile byte is read, aborts the fetch: the dots left
- * of the step under way are not spent and the pipeline resumes on the
- * next dot (SameBoy GB_write_memory, memory.c:1551-1557, with
+ * first dot until its high tile byte is read, aborts the fetch: the dots
+ * left of the step under way are not spent and the pipeline resumes on
+ * the next dot (SameBoy GB_write_memory, memory.c:1551-1557, with
  * during_object_fetch, display.c:1951-2000: the abort jumps to
  * abort_fetching_object, whose cycles_for_line correction is the part of
  * the sleep not run). The dot that reads the high byte is past it:
- * SameBoy clears during_object_fetch as that dot starts. */
+ * SameBoy clears during_object_fetch as that dot starts. So is an object
+ * stacked at the X of one fetched since the last pixel left
+ * (obj_run_fetched): SameBoy sets the flag again only on a pixel's dot. */
 static int object_fetching(const gb_ppu *p)
 {
-    return p->obj_step >= PPU_OBJ_WAIT && p->obj_step <= PPU_OBJ_HIGH;
+    return !p->obj_run_fetched && p->obj_step >= PPU_OBJ_WAIT
+           && p->obj_step <= PPU_OBJ_HIGH;
 }
 
 static void object_fetch_abort(gb_ppu *p, uint8_t value)
@@ -830,6 +834,7 @@ static void fifo_start(gb_ppu *p)
     p->obj_fifo_pal = 0u;
     p->obj_fifo_behind = 0u;
     p->obj_step = PPU_OBJ_NONE;
+    p->obj_run_fetched = 0u;
 }
 
 /* Mode 3 has drawn its 160th pixel (display.c:2044-2087). Columns the
@@ -889,6 +894,7 @@ static void mode3_dot(gb_core_t *gb)
     }
     if (object_fetch(gb))
         return;
+    p->obj_run_fetched = 0u;
     pop_pixel(gb);
     fetcher_step(gb);
     if (p->x_pos == GB_SCREEN_WIDTH)
