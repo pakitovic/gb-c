@@ -7,7 +7,9 @@
 # revisions"). Each ends with LD B,B.
 #
 #   - m3-*: background registers changed in mode 3, judged by their
-#     *-dmgC.png screenshot, the last complete frame (D3).
+#     *-dmgC.png screenshot, the last complete frame (D3). They run from
+#     the official DMG boot ROM, as bully and Mealybug do (D9): their
+#     references were taken after a real boot. Budget 180 + 334 frames.
 #   - The candidates phase 1 left open (docs/research/phase-1.md, open
 #     questions): HALT, LY, OAM, STAT and VRAM edges for DMG, judged by
 #     their Fibonacci registers. They are where gb-cycle had to patch.
@@ -24,7 +26,8 @@ foreach(test m3-bg-bgp m3-bg-lcdc m3-bg-scx)
   gb_rom_test(age-${test} PHASE 4
     SOURCE game-boy-test-roms
     ROM age-test-roms/${test}/${test}.gb
-    DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 180
+    BOOT_ROM dmg-boot-rom
+    DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 514
     REFERENCE age-test-roms/${test}/${test}-dmgC.png
     PALETTE ${gb_age_palette}
     LABELS held-out)
