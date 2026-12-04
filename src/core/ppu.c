@@ -1301,7 +1301,11 @@ unsigned gb_ppu_locks(const gb_core_t *gb)
  * (GB_lcd_off, display.c:587) and on the first line after turning it on,
  * which scans no OAM (M9). The entries are counted whether or not an OAM
  * DMA keeps the scan from reading them (M10), as SameBoy sets the row in
- * either case. With scan_index entries read, i = scan_index - 1. */
+ * either case. With scan_index entries read, i = scan_index - 1.
+ * Like gb_ppu_locks(), it reports the PPU as far as it has run: a trigger
+ * asks for it after the bus has paid the PPU its owed clocks and before
+ * the access's own 4, where the locks are checked, so the row is the one
+ * at the start of the access's M-cycle (phase-5.md, D3). */
 uint8_t gb_ppu_oam_row(const gb_core_t *gb)
 {
     const gb_ppu *p = &gb->ppu;

@@ -130,10 +130,10 @@ typedef struct gb_ppu {
     uint8_t stat_line;
 
     /* Mode 2 (M4): the OAM entry read next, 0-40 (the OAM row the
-     * corruption bug needs follows from it, gb_ppu_oam_row()), and the objects selected: their OAM index
-     * and the Y and X the scan read, sorted as SameBoy's visible_objs
-     * (display.c:611-651), the next to fetch last: smallest X, then
-     * earliest in OAM. Mode 3 drops each one once fetched or passed. */
+     * corruption bug needs follows from it, gb_ppu_oam_row()), and the
+     * objects selected: their OAM index and the Y and X the scan read,
+     * sorted as SameBoy's visible_objs (display.c:611-651), the next to
+     * fetch last: smallest X, then earliest in OAM. Mode 3 drops each one once fetched or passed. */
     uint8_t scan_index;
     uint8_t object_count;
     uint8_t object_index[10];
