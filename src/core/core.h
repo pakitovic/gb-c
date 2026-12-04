@@ -152,6 +152,12 @@ typedef struct gb_ppu {
      * colour's low and high bits, OBP1 selected, behind the background;
      * obj_fifo_count entries left, transparent past the last pixel. */
     uint8_t obj_step;
+    /* obj_run_fetched: an object's high tile byte has been read since
+     * the last pixel left, so the objects stacked at the same X are
+     * fetched outside SameBoy's during_object_fetch, which that read
+     * clears and only the next pixel's dot sets again (display.c:1951,
+     * 2000, 2030): clearing LCDC.1 neither aborts them nor lands early. */
+    uint8_t obj_run_fetched;
     uint8_t obj_lo;
     uint8_t obj_fifo_lo, obj_fifo_hi, obj_fifo_pal, obj_fifo_behind;
     uint8_t obj_fifo_count;
@@ -227,6 +233,9 @@ unsigned gb_ppu_locks(const gb_core_t *gb);
 /* $FF40-$FF4B, reg = $40-$4B. */
 uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg);
 void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value);
+/* HACK: (docs/HACKS.md, H1) whether clearing LCDC.1 now lands with the
+ * earlier of LCDC's two writes (bus.c, land_write). */
+int gb_ppu_obj_clear_lands_early(const gb_core_t *gb);
 
 /* --- OAM DMA (dma.c; phase-4.md, M10) ------------------------------------ */
 

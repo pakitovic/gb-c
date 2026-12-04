@@ -537,10 +537,12 @@ static unsigned window_check(gb_ppu *p)
  * of the pipeline; NEXT, a fetch has just ended, so only the next object
  * is checked; WAIT, the background fetcher runs on until its row is ready;
  * then the tile and attributes from OAM, the low and the high tile byte,
- * 2, 2 and 1 dots. */
+ * 2, 2 and 1 dots; ABORTED, LCDC.1 was cleared during the fetch
+ * (object_fetch_abort). */
 enum {
     PPU_OBJ_NONE, PPU_OBJ_NEXT, PPU_OBJ_WAIT,
-    PPU_OBJ_OAM, PPU_OBJ_OAM_2, PPU_OBJ_LOW, PPU_OBJ_LOW_2, PPU_OBJ_HIGH
+    PPU_OBJ_OAM, PPU_OBJ_OAM_2, PPU_OBJ_LOW, PPU_OBJ_LOW_2, PPU_OBJ_HIGH,
+    PPU_OBJ_ABORTED
 };
 
 /* The X an object must have to be fetched now: 8 more than the pixel
@@ -613,11 +615,13 @@ static void object_overlay(gb_ppu *p, uint8_t lo, uint8_t hi)
  * attributes from OAM, then the two tile bytes, and merges the row into
  * the OBJ FIFO. The next object at the same X is checked on the next dot
  * and finds the background fetcher ready, so it costs 6 dots.
- * SameBoy also holds the pixels while an object at X = 0 is pending
- * (display.c:660-665). Not modelled: every object at the match X is
- * fetched before a pixel leaves, so only the fetch aborted by LCDC.1
- * (memory.c:1551-1557, not modelled, docs/research/phase-4.md, D8) could
- * leave one pending; add the hold with that abort. */
+ * After an aborted fetch (object_fetch_abort) the next dot pops a pixel
+ * and steps the background fetcher, with no window or object check, and
+ * the object stays selected: dropped once its X has passed, fetched again
+ * if LCDC.1 is set while its X still matches.
+ * SameBoy also holds the pixels while an object at X = 0 is pending with
+ * LCDC.1 set (display.c:660-665), which only an aborted fetch can leave;
+ * not modelled: no test sees it (phase-4.md, D8). */
 static unsigned object_fetch(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
@@ -658,16 +662,58 @@ static unsigned object_fetch(gb_core_t *gb)
         p->obj_lo = vram_read(gb, object_row_addr(p));
         p->obj_step++;
         return 1u;
+    case PPU_OBJ_ABORTED:
+        p->obj_step = PPU_OBJ_NONE;
+        return 0u;
     case PPU_OBJ_HIGH:
         object_overlay(p, p->obj_lo,
                        vram_read(gb, object_row_addr(p) + 1u));
         p->object_count--;
+        p->obj_run_fetched = 1u;
         p->obj_step = PPU_OBJ_NEXT;
         return 1u;
     default: /* the second dot of a 2-dot read */
         p->obj_step++;
         return 1u;
     }
+}
+
+/* Clearing LCDC.1 on a DMG while an object is being fetched, from its
+ * first dot until its high tile byte is read, aborts the fetch: the dots
+ * left of the step under way are not spent and the pipeline resumes on
+ * the next dot (SameBoy GB_write_memory, memory.c:1551-1557, with
+ * during_object_fetch, display.c:1951-2000: the abort jumps to
+ * abort_fetching_object, whose cycles_for_line correction is the part of
+ * the sleep not run). The dot that reads the high byte is past it:
+ * SameBoy clears during_object_fetch as that dot starts. So is an object
+ * stacked at the X of one fetched since the last pixel left
+ * (obj_run_fetched): SameBoy sets the flag again only on a pixel's dot. */
+static int object_fetching(const gb_ppu *p)
+{
+    return !p->obj_run_fetched && p->obj_step >= PPU_OBJ_WAIT
+           && p->obj_step <= PPU_OBJ_HIGH;
+}
+
+static void object_fetch_abort(gb_ppu *p, uint8_t value)
+{
+    if ((p->lcdc & LCDC_OBJ_ON) && !(value & LCDC_OBJ_ON)
+        && object_fetching(p))
+        p->obj_step = PPU_OBJ_ABORTED;
+}
+
+/* HACK: a DMG LCDC write lands in two steps, 2 clocks and 1 clock before
+ * its M-cycle (bus.c, land_write); clearing LCDC.1 lands with the first
+ * one, not the second, while an object is being fetched or when the
+ * pixel about to leave is pixel 0. SameBoy ea667ad7 GB_CONFLICT_DMG_LCDC
+ * (sm83_cpu.c:218-235), which it calls "Hacks ahead": LCDC.1 is read both
+ * by the object fetch and by the pixel leaving the FIFO, "and both behave
+ * differently when it comes to access conflicts"; no mechanism is known.
+ * Motivated by Mealybug m3_lcdc_obj_en_change and _variant; guarded by
+ * sameboy_frames_objects-lcdc1-2, -3 and -e14 to -e20 (docs/HACKS.md,
+ * H1). */
+int gb_ppu_obj_clear_lands_early(const gb_core_t *gb)
+{
+    return gb->ppu.x_pos == 0u || object_fetching(&gb->ppu);
 }
 
 /* One entry leaves the OBJ FIFO with every background pixel, when it holds
@@ -788,6 +834,7 @@ static void fifo_start(gb_ppu *p)
     p->obj_fifo_pal = 0u;
     p->obj_fifo_behind = 0u;
     p->obj_step = PPU_OBJ_NONE;
+    p->obj_run_fetched = 0u;
 }
 
 /* Mode 3 has drawn its 160th pixel (display.c:2044-2087). Columns the
@@ -847,6 +894,7 @@ static void mode3_dot(gb_core_t *gb)
     }
     if (object_fetch(gb))
         return;
+    p->obj_run_fetched = 0u;
     pop_pixel(gb);
     fetcher_step(gb);
     if (p->x_pos == GB_SCREEN_WIDTH)
@@ -1371,7 +1419,8 @@ uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
  * first line, which scans no OAM, has no object selected (display.c:
  * 1688-1689).
  * Clearing LCDC.5 while the window is being fetched turns off the one-pixel
- * push for the rest of the line (sm83_cpu.c:241-243), and every LCDC write
+ * push for the rest of the line (sm83_cpu.c:241-243), clearing LCDC.1
+ * aborts an object fetch (object_fetch_abort), and every LCDC write
  * schedules a WY check (memory.c:1560). */
 static void write_lcdc(gb_core_t *gb, uint8_t value)
 {
@@ -1381,6 +1430,7 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
     if ((p->lcdc & LCDC_WIN_ON) && !(value & LCDC_WIN_ON)
         && p->window_fetching)
         p->no_insertion_glitch = 1u;
+    object_fetch_abort(p, value);
     p->lcdc = value;
     if (was_on == (value & LCDC_ON)) {
         schedule_wy_check(p);

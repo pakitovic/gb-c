@@ -124,12 +124,12 @@ Every phase follows the cycle in `AGENTS.md`: research dossier → development �
 | 2 | OAM access | Mooneye `acceptance/bits/mem_oam` |
 | 3 | STAT / LY / LYC with fixed-length mode 3 | Mooneye `intr_1_2_timing-GS`, `intr_2_0_timing`, `intr_2_mode3_timing`, `intr_2_oam_ok_timing`, `vblank_stat_intr-GS`, `stat_irq_blocking`, `stat_lyc_onoff`, `di_timing-GS`, `halt_ime0_ei`, `halt_ime0_nointr_timing`, `halt_ime1_timing2-GS`, `interrupts/ie_push` |
 | 4 | LCD off/on and restart | Mooneye `lcdon_timing-GS`, `lcdon_write_timing-GS` |
-| 5 | Variable-length mode 3 (FIFO: SCX discard, sprite penalties) | Mooneye `hblank_ly_scx_timing-GS`, `intr_2_mode0_timing`, `intr_2_mode0_timing_sprites`; daid `ppu_scanline_bgp` |
+| 5 | Variable-length mode 3 (FIFO: SCX discard, sprite penalties) | Mooneye `hblank_ly_scx_timing-GS`, `intr_2_mode0_timing`, `intr_2_mode0_timing_sprites`; daid `ppu_scanline_bgp`; Mealybug `m3_lcdc_obj_en_change`, `m3_lcdc_obj_en_change_variant` |
 | 6 | OAM DMA | Mooneye `oam_dma/basic`, `oam_dma/reg_read`, `oam_dma_start`, `oam_dma_timing`, `oam_dma_restart`, and the CPU accesses timed with it: `add_sp_e_timing`, `call_timing`, `call_timing2`, `call_cc_timing`, `call_cc_timing2`, `jp_timing`, `jp_cc_timing`, `ld_hl_sp_e_timing`, `push_timing`, `ret_timing`, `ret_cc_timing`, `reti_timing`, `rst_timing` |
 | 7 | OAM DMA conflict during mode 3 | Ashiepaws `strikethrough` |
 | 8 | Post-boot visible state (official boot ROM on gb-c, power-on RAM) | Ashiepaws `bully` |
 
-The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): daid `ppu_scanline_bgp` moved from rung 1 to rung 5, the Mooneye tests phase 3 left for this phase joined rungs 3 and 6, and `strikethrough` and `bully` follow the OAM DMA rung. Lists: `tests/roms/`, every gate test pending until its rung lands (`ctest -L rung<N>`).
+The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): daid `ppu_scanline_bgp` moved from rung 1 to rung 5, the Mooneye tests phase 3 left for this phase joined rungs 3 and 6, `strikethrough` and `bully` follow the OAM DMA rung, and Mealybug's two `LCDC.1` tests left the held-out for rung 5 (D8, amended 2026-12-04; `docs/HACKS.md`, H1). Lists: `tests/roms/`, every gate test pending until its rung lands (`ctest -L rung<N>`).
 
 **Held-out** (`docs/research/phase-4.md`, D10): Mealybug Tearoom (DMG), AGE `m3-*`, the candidates phase 1 left open (AGE for DMG, SameSuite `ei_delay_halt`, wilbertpol `timer_if`), local demos (Demotronic, Prehistorik Man…) compared frame by frame against SameBoy. When run, analyse in this order: FIFO core (`m3_scx_*`, `m3_scy_change`) → palettes (`m3_bgp_*`, `m3_obp0_change`) → LCDC toggles → window (`m2_win_en_toggle`, `m3_window_*`, `m3_wx_*`, `m3_lcdc_win_*`).
 

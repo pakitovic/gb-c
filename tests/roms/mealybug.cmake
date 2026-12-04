@@ -1,7 +1,8 @@
 # Mealybug Tearoom Tests in the phase 4 held-out (docs/research/phase-4.md,
-# D10): the 24 ppu/* ROMs with a DMG reference, the list GBEmulatorShootout
-# runs. Each changes a PPU register in the middle of mode 3 and shows where
-# the change lands; none is debugged while phase 4 is developed.
+# D10): 22 of the 24 ppu/* ROMs with a DMG reference, the list
+# GBEmulatorShootout runs; the two LCDC.1 ones moved to the gate (below).
+# Each changes a PPU register in the middle of mode 3 and shows where the
+# change lands; none is debugged while phase 4 is developed.
 #
 # Each ends with LD B,B, and the screenshot is the one shown when LD B,B is
 # encountered: the last complete frame (phase-4.md, D3). Budget: the
@@ -33,7 +34,6 @@ foreach(rom
     m2_win_en_toggle
     m3_bgp_change m3_bgp_change_sprites
     m3_lcdc_bg_en_change m3_lcdc_bg_map_change
-    m3_lcdc_obj_en_change m3_lcdc_obj_en_change_variant
     m3_lcdc_obj_size_change m3_lcdc_obj_size_change_scx
     m3_lcdc_tile_sel_change m3_lcdc_tile_sel_win_change
     m3_lcdc_win_en_change_multiple m3_lcdc_win_en_change_multiple_wx
@@ -56,4 +56,24 @@ foreach(rom
     REFERENCE mealybug-tearoom-tests/ppu/${reference}
     PALETTE ${gb_mealybug_palette}
     LABELS held-out)
+endforeach()
+
+# m3_lcdc_obj_en_change and m3_lcdc_obj_en_change_variant left the held-out
+# for the gate, rung 5 (maintainer's decision, 2026-12-04; phase-4.md,
+# decision log): LCDC.1 cleared during mode 3 aborts an object fetch (D8)
+# and lands one clock early during a fetch or at pixel 0 (docs/HACKS.md,
+# H1). Their tiles are the logo the boot ROM leaves in VRAM, so they run
+# from the official DMG boot ROM (D9) and report skipped without it. The
+# budget is BullyGB's (ashiepaws.cmake): 334 frames of boot ROM plus the
+# shootout's 30; LD B,B comes at frame 344.
+foreach(rom m3_lcdc_obj_en_change m3_lcdc_obj_en_change_variant)
+  string(REPLACE "_" "-" name "${rom}")
+  gb_rom_test(mealybug-ppu-${name} PHASE 4
+    SOURCE game-boy-test-roms
+    ROM mealybug-tearoom-tests/ppu/${rom}.gb
+    BOOT_ROM dmg-boot-rom
+    DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 364
+    REFERENCE mealybug-tearoom-tests/ppu/${rom}_dmg_blob.png
+    PALETTE ${gb_mealybug_palette}
+    LABELS gate rung5)
 endforeach()

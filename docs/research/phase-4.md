@@ -569,7 +569,8 @@ Maintainer's decision (Q4, 2026-12-03).
     and recorded.
 - **Not copied** (SameBoy's own words): the `display_state` 7 `STAT` case
   ("a hack to simulate this effect"), the `LCDC.1` object-fetch cases after
-  "Hacks ahead". Nor docboy's `update_stat_irq_for_oam_mode` rule
+  "Hacks ahead" (two of them later copied under rule 8 as hack H1, below).
+  Nor docboy's `update_stat_irq_for_oam_mode` rule
   ("bizarre").
 - **Adopted, amended** (maintainer's decision, 2026-12-04, review of rung
   5's fourth part): the DMG `LCDC` and palette writes landing 2 clocks
@@ -588,6 +589,15 @@ Maintainer's decision (Q4, 2026-12-03).
   pending (`display.c:660-665`); not modelled (maintainer's decision,
   2026-12-03, rung 5's third part), needed by no gate test, only by the
   held-out Mealybug `m3_lcdc_obj_en_change`.
+  **Amended** (maintainer's decision, 2026-12-04, after the held-out run):
+  the abort is modelled (`ppu.c`, `object_fetch_abort`), and Mealybug
+  `m3_lcdc_obj_en_change` and `_variant` move to the gate, rung 5. They
+  also need two of SameBoy's "Hacks ahead" cases (`sm83_cpu.c:230-235`):
+  clearing `LCDC.1` lands with `LCDC`'s earlier write during an object fetch
+  or at pixel 0. No mechanism explains them, so they enter as a rule 8
+  hack, approved by the maintainer (`docs/HACKS.md`, H1). The pixel hold
+  with an object at X = 0 pending stays out: no test, synthetic or
+  Mealybug, turns red without it.
 - **Last resort** (maintainer's decision, 2026-12-03, `AGENTS.md` anti-hack
   rule 8): after in-depth research and comparison with SameBoy, docboy and
   other open-source emulators, the maintainer may approve a hack shaped like
@@ -653,7 +663,9 @@ as in phase 3. None is debugged before the closing run.
   `m3_lcdc_win_map_change`, `m3_obp0_change`, `m3_scx_high_5_bits`,
   `m3_scx_low_3_bits`, `m3_scy_change`, `m3_window_timing`,
   `m3_window_timing_wx_0`, `m3_wx_4_change`, `m3_wx_4_change_sprites`,
-  `m3_wx_5_change`, `m3_wx_6_change`. Reference `*_dmg_b.png` where it
+  `m3_wx_5_change`, `m3_wx_6_change`. `m3_lcdc_obj_en_change` and
+  `_variant` later moved to the gate (D8, amended 2026-12-04), leaving 22.
+  Reference `*_dmg_b.png` where it
   exists (`m3_lcdc_bg_en_change`, `m3_lcdc_win_en_change_multiple_wx`, since
   gb-c is a DMG-B), `*_dmg_blob.png` otherwise; `ld-b-b`, 30 frames.
 - **AGE `m3-*`, 3 ROMs:** `m3-bg-bgp`, `m3-bg-lcdc`, `m3-bg-scx`, with their
@@ -742,7 +754,7 @@ open questions marked.
 | 7 | Ashiepaws `strikethrough` | c-sp | framebuffer, `strikethrough-dmg.png` | `frame`, 30 |
 | 8 | Ashiepaws `bully` (D6) | c-sp | framebuffer, `bully.png` | `frame`, 334 + 30 from power-on, boot ROM (D9) |
 
-Held-out: D10 (24 Mealybug, 3 AGE `m3-*`, 13 candidates from phase 1, and
+Held-out: D10 (22 Mealybug, after two moved to rung 5 (D8, amended), 3 AGE `m3-*`, 13 candidates from phase 1, and
 local demos compared frame by frame against SameBoy).
 
 ## Open questions (one at a time)
@@ -846,8 +858,9 @@ conditions of `STOP`, HDMA and the ICD pixel callback (phases 6, 17 and
 16, where the ICD is tested with a fake host, D4; seventh change, first part); CGB behaviour (phase 17, D4).
 
 **Not modelled, by decision:** the object fetch aborted by clearing
-`LCDC.1` (D8; only the held-out Mealybug `m3_lcdc_obj_en_change` needs it);
-SameBoy's and docboy's admitted hacks (D8); SameBoy's 300-dot batch of a
+`LCDC.1` (D8; only the held-out Mealybug `m3_lcdc_obj_en_change` needs it;
+modelled after this review, see the decision log, 2026-12-04, and hack
+H1); SameBoy's and docboy's admitted hacks (D8); SameBoy's 300-dot batch of a
 line with the window or an object, which gb-c runs dot by dot (seventh
 change, second and third parts).
 
@@ -1016,3 +1029,6 @@ outside phase 4:
 | 2026-12-04 | D11, eighth change, second part (rung 7): the OAM DMA against the PPU (M10), following SameBoy's DMG paths. Order: each M-cycle runs the PPU first and the DMA after it, as `GB_advance_cycles` does (`timing.c:555-558`); while a transfer is active the bus pays the PPU and the DMA what they are owed in pieces that end on M-cycle boundaries, so the DMA's step stays 2 clocks into its M-cycle, and before each mode 3 read of OAM or VRAM the PPU runs the DMA up to the dot that read starts at (`dma_sync`, `display.c:802-818`). Mode 3: an object's tile and attributes come from the word the DMA is writing while its destination is 1-`$9F` (`oam_read`, `display.c:595-609`); this is what `strikethrough` checks. Mode 2 (maintainer's decisions, SameBoy against Pan Docs): with the CPU running, the scan leaves its Y and X buses as they were, so a stale entry may be selected again, and `STAT` reads mode 0 until the transfer ends (`add_object_from_index`, `display.c:611-651`; `GB_STAT_update`, `display.c:526-528`; `memory.c:1889-1892`); with the CPU halted and the transfer frozen, the buses read OAM and nothing is selected on DMG. The buses are the same latches as the object fetch's tile and attribute reads (`gb.h:606-611`), so `obj_tile` and `obj_attr` become `oam_even` and `oam_odd`: a frozen bus at line 63 differed from SameBoy until they were merged. VRAM (maintainer's decision): when the DMA reads VRAM, a PPU VRAM read is ORed with the DMA's address, `(src - offset) & $1FFF`, offset 1, or 0 with the CPU halted, and the byte lands in OAM at `dest - offset` (`vram_read`, `display.c:824-860`, DMG branch); SameBoy can write `oam[$A0]` there, past OAM, which gb-c skips (nothing reads it). A line whose mode 3 starts during a transfer is not batched (`mode3_batching_length`, `display.c:1477`). The wake's sync now runs the halted M-cycle to its end with the CPU still halted (`sm83_cpu.c:1625-1634`), before `gb_cpu_woken()` gives the DMA its M-cycle (Q8). Seven synthetic ROMs (`tools/sameboy-compare/dma_ppu_rom.h`) start a transfer once a frame from ROM, WRAM or VRAM, with the CPU running or halted, at a delay swept one M-cycle at a time across a line full of objects: the six `dma-ppu-*` find no difference from SameBoy in 520 frames and `dma-stat`, reading `STAT` every 2 M-cycles of the transfer, none in 100,000 instructions; seven unit tests cover each mechanism. The first six diverged before; with the DMA's phase 0 instead of 2 they turn red. The seventh, `dma-ppu-halt-ime` (independent review), wakes from HALT with a dispatch; its source is VRAM only, because the vector's fetch from ROM would meet a transfer on the external bus and run its bytes (a WRAM variant did: both cores ran the same bytes until neither executed another instruction, and their pictures then differed, a state outside this rung). `strikethrough` passes and leaves `pending.cmake`, which is now empty: every ladder rung passes. PPU: 1,441 lines of 4,000; DMA 148 of 600; bus 526 of 1,000. |
 | 2026-12-04 | Closing review (gate criterion 4; D11's ninth and tenth changes, the held-out run excepted): M1–M13 implemented as mechanisms, no hack, `pending.cmake` empty, `bully` passes (ninth change), line budgets kept. Maintainer's decisions: Q8 deferred with SameBoy's model, docboy's disagreement recorded; the DMG-B rule for test revisions written in `AGENTS.md`; the open bus of a DMA from `$A0` with no cartridge RAM moved to phase 7 as an open question. docboy also backs SameBoy's `STAT` mode 0 during a transfer in mode 2. Details in "Closing review". |
 | 2026-12-04 | Held-out run (gate criterion 5, in progress; "Held-out run"): 27/40 pass once the picture tests run from the official boot ROM (maintainer's decision; 24/40 without it, three Mealybug tests failing on the boot logo alone). 11 failures are shared with SameBoy DMG-B; the two `m3_lcdc_obj_en_change` tests are gb-c's own. Maintainer's decisions: model D8's aborted object fetch as SameBoy does (its two tests join the gate when it lands); study docboy's model of the nine Mealybug tests SameBoy fails and docboy passes, and the two AGE failures, before closing. Local ROMs: 16 of 18 match SameBoy for 3,600 frames; Alleyway shows the OAM corruption bug (phase 5), Donkey Kong is blocked by `JOYP` and the APU (phases 6 and 8). |
+| 2026-12-04 | D8 amended after the held-out run (maintainer's decisions): the object fetch aborted by clearing `LCDC.1` is modelled as SameBoy does it (`memory.c:1551-1557`, `display.c:1951-2030`): from the fetch's first dot until its high tile byte is read, the clear cancels the dots left of the step under way, the next dot pops a pixel and steps the background fetcher with no window or object check, and the object stays selected. Clearing `LCDC.1` also lands with `LCDC`'s earlier write during an object fetch or at pixel 0 (`sm83_cpu.c:230-235`, SameBoy's "Hacks ahead"): a rule 8 hack, the project's first (`docs/HACKS.md`, H1). Mealybug `m3_lcdc_obj_en_change` and `_variant` leave the held-out for the gate, rung 5, run from the official boot ROM (their tiles are its logo, D9) with a 364-frame budget; with the abort alone they stay 2 and 18 pixels off, with the hack they pass. Ten synthetic ROMs (`sameboy_frames_objects-lcdc1-*`) clear and set `LCDC.1` mid-line and as mode 3 starts, 1,700 frames identical to SameBoy each; all ten fail without the abort, nine without the fetch case, five without the pixel 0 case. The pixel hold with an object at X = 0 pending (`display.c:660-665`) is not modelled: no test sees it. |
+| 2026-12-04 | Independent review of the `LCDC.1` abort (PR #60): SameBoy's `during_object_fetch` is set as each pipeline dot starts, cleared by the first object's high tile byte read and set again only on the next pixel's dot (`display.c:1951`, `2000`, `2030`), so an object stacked at the X of one already fetched is neither aborted nor subject to the early clear (H1). gb-c keeps the same bit (`obj_run_fetched`). The pictures did not show it: ten more synthetic ROMs (`sameboy_frames_objects-lcdc1-p21` to `-p30`) write `BGP` after the two `LCDC` writes, so where it lands measures mode 3's length; all ten failed before the fix, at frame 338, and pass after it. `HACKS.md` H1 records that SameBoy leaves the MGB out of the pixel 0 case (phase 15 must follow) and that the pixel 0 condition is not limited to mode 3, invisible in both emulators. |
+| 2026-12-04 | Rule 8 and the held-out (maintainer's decision, independent review of PR #60, D1): hack H1 is motivated by Mealybug `m3_lcdc_obj_en_change` and `_variant` as gate tests. They left the held-out for rung 5 by the maintainer's decision at the closing held-out run (`AGENTS.md`, phase cycle, step 4: a debugged held-out test becomes a normal gate test), and only then did H1 enter, so "a held-out test never motivates a hack before its phase closes" holds. `AGENTS.md` rule 8 is not changed. |
