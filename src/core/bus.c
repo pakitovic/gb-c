@@ -166,26 +166,70 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 
 /* --- Time ----------------------------------------------------------------- */
 
-/* The OAM DMA is owed clocks the same way (dma.c). */
-static void dma_sync(gb_core_t *gb)
+/* One stretch of owed time: the PPU runs it, then the DMA runs over the
+ * same clocks those the CPU was running in (dma_owed counts them from the
+ * stretch's start), as SameBoy's GB_advance_cycles runs GB_display_run and
+ * then GB_dma_run (timing.c:555-558). In mode 3 the PPU catches the DMA up
+ * before each read, as SameBoy's dma_sync does (ppu.c, gb_ppu_dma_sync);
+ * dma_due and dma_paid tell it how far it may go. */
+static void run_stretch(gb_core_t *gb, unsigned clocks)
 {
-    uint32_t owed = gb->dma_owed;
+    unsigned dma = clocks < gb->dma_owed ? clocks : gb->dma_owed;
 
-    gb->dma_owed = 0u;
-    gb_dma_advance(gb, owed);
+    gb->dma_owed -= dma;
+    gb->ppu_owed -= clocks;
+    gb->dma_due = dma;
+    gb->dma_paid = 0u;
+    gb_ppu_advance(gb, clocks);
+    gb_dma_advance(gb, gb->dma_due - gb->dma_paid);
+    gb->dma_due = 0u;
+    gb->dma_paid = 0u;
+}
+
+/* Runs the owed clocks but the last `early`. SameBoy advances its PPU and
+ * DMA M-cycle by M-cycle, as each access starts; gb-c owes the PPU the
+ * clocks since the last access, M-cycles with no access included. Without
+ * a transfer the PPU runs them in one go; with one, M-cycle by M-cycle, so
+ * the PPU sees the DMA after each, as SameBoy's does. The owed clocks end
+ * on an M-cycle boundary (m_cycle_rest), so the next boundary is
+ * ppu_owed % 4 clocks away. */
+static void run_owed(gb_core_t *gb, unsigned early)
+{
+    unsigned left;
+
+    if (early > gb->ppu_owed)
+        early = gb->ppu_owed;
+    left = gb->ppu_owed - early;
+    while (left > 0u) {
+        unsigned n = left;
+
+        if (gb_dma_active(gb)) {
+            n = gb->ppu_owed & 3u;
+            if (n == 0u || n > left)
+                n = left < 4u ? left : 4u;
+        }
+        run_stretch(gb, n);
+        left -= n;
+    }
 }
 
 void gb_bus_sync(gb_core_t *gb)
 {
-    uint32_t owed = gb->ppu_owed;
-
-    gb->ppu_owed = 0u;
-    gb_ppu_advance(gb, owed);
-    dma_sync(gb);
+    run_owed(gb, 0u);
 }
 
-/* The rest of the system after one M-cycle (D4), of which the PPU has
- * already run `done` clocks: the rest is owed to it.
+/* Clocks run at once, in the M-cycle under way, after a sync: the DMA
+ * runs them too unless the CPU is halted (m_cycle_rest). */
+static void run_now(gb_core_t *gb, unsigned clocks)
+{
+    gb->ppu_owed += clocks;
+    if (!gb->cpu.halted && !gb->cpu.stopped && !gb->cpu.locked)
+        gb->dma_owed += clocks;
+    run_owed(gb, 0u);
+}
+
+/* The rest of the system after one M-cycle (D4), of which the PPU and the
+ * DMA have already run `done` clocks (run_now): the rest is owed to them.
  *
  * The OAM DMA does not run while the CPU is halted (SameBoy GB_dma_run
  * returns when halted or stopped, memory.c:1882, and GB_advance_cycles
@@ -196,14 +240,16 @@ void gb_bus_sync(gb_core_t *gb)
  * M-cycle at once (GB_cpu_run, :1625-1634), so the fetch of HALT counts
  * and the M-cycles spent halted do not. A locked CPU, which SameBoy halts
  * with IE cleared (ill, :346-351), is treated the same. The M-cycle that
- * wakes the CPU is given back by gb_cpu_woken(). */
+ * wakes the CPU is given back by gb_cpu_woken(). A halted M-cycle syncs
+ * (gb_cpu_cycle_halted), so the clocks the DMA is owed are always the
+ * first of those the PPU is owed. */
 static void m_cycle_rest(gb_core_t *gb, unsigned done)
 {
     gb->clocks += 4u;
     gb_timer_m_cycle(gb);
     gb->ppu_owed += 4u - done;
     if (!gb->cpu.halted && !gb->cpu.stopped && !gb->cpu.locked)
-        gb->dma_owed += 4u;
+        gb->dma_owed += 4u - done;
 }
 
 static void m_cycle(gb_core_t *gb)
@@ -267,14 +313,11 @@ static unsigned lands_early(uint16_t addr)
     }
 }
 
-/* Runs the PPU up to `early` clocks before the end of what it is owed. */
+/* Runs the PPU (and the DMA) up to `early` clocks before the end of what
+ * it is owed. */
 static void sync_but(gb_core_t *gb, unsigned early)
 {
-    if (early > gb->ppu_owed)
-        early = gb->ppu_owed;
-    gb_ppu_advance(gb, gb->ppu_owed - early);
-    gb->ppu_owed = early;
-    dma_sync(gb);
+    run_owed(gb, early);
 }
 
 /* --- OAM DMA against the CPU (dma.c; phase-4.md, M10) ---------------------
@@ -331,20 +374,20 @@ static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
     }
     gb_bus_sync(gb);
     if (addr == 0xFF0Fu) {
-        gb_ppu_advance(gb, 1u);
+        run_now(gb, 1u);
         gb_bus_write(gb, addr, value);
         return 1u;
     }
     if (addr == 0xFF41u) {
         gb_bus_write(gb, addr, 0xFFu);
-        gb_ppu_advance(gb, 1u);
+        run_now(gb, 1u);
         gb_bus_write(gb, addr, value);
         return 1u;
     }
     if (addr == 0xFF4Bu) {
         gb_bus_write(gb, addr, value);
         gb->ppu.wx_just_changed = 1u;
-        gb_ppu_advance(gb, 1u);
+        run_now(gb, 1u);
         gb->ppu.wx_just_changed = 0u;
         return 1u;
     }
@@ -389,7 +432,7 @@ uint8_t gb_cpu_cycle_halted(gb_cpu *cpu)
     uint8_t flags;
 
     gb_bus_sync(gb);
-    gb_ppu_advance(gb, 2u);
+    run_now(gb, 2u);
     flags = gb->iflag;
     m_cycle_rest(gb, 2u);
     return flags;
@@ -451,7 +494,7 @@ uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
     pending = (unsigned)enabled & sampled & 0x1Fu;
     pending &= ~pending + 1u; /* the lowest bit */
     gb_bus_sync(gb);
-    gb_ppu_advance(gb, 2u - done);
+    run_now(gb, 2u - done);
     gb->iflag = (uint8_t)(gb->iflag & ~pending & 0x1Fu);
     m_cycle_rest(gb, 2u);
     return (uint8_t)pending;
@@ -460,10 +503,17 @@ uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
 /* SameBoy runs one M-cycle of OAM DMA as the CPU wakes or starts a
  * dispatch (GB_cpu_run, sm83_cpu.c:1640-1661): what HALT froze resumes
  * with a step at once, and a dispatch from a running CPU is one M-cycle
- * of DMA ahead after it (cpu.h). */
+ * of DMA ahead after it (cpu.h). SameBoy's PPU has run every clock but
+ * those of the M-cycles with no access before it; a halted CPU has none
+ * (GB_cpu_run advances each halted M-cycle at once, :1625-1634), and a
+ * running one has synced to sample the requests (gb_cpu_interrupt_flags),
+ * so the step runs after the PPU has caught up. */
 void gb_cpu_woken(gb_cpu *cpu)
 {
-    core_of(cpu)->dma_owed += 4u;
+    gb_core_t *gb = core_of(cpu);
+
+    gb_bus_sync(gb);
+    gb_dma_advance(gb, 4u);
 }
 
 /* gb.h's instruction callback, at SameBoy's execution callback point. */

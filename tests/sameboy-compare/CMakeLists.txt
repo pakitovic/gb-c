@@ -122,6 +122,22 @@ foreach(entry IN LISTS gb_sc_dma_roms)
 endforeach()
 list(APPEND gb_sc_tests ${gb_sc_dma_tests})
 
+# Rung 7 (docs/research/phase-4.md, M10): OAM DMA against the PPU, started
+# once a frame at a delay swept across a line with objects on it
+# (tools/sameboy-compare/dma_ppu_rom.h). The dma-ppu-* ROMs are judged
+# frame by frame from power-on: 520 frames cover the boot ROM (about 334)
+# and the 128-frame sweep. dma-stat is compared instruction by instruction
+# from the $0100 handoff: its setup takes about 60,000 instructions and
+# the sweep about 20,000.
+set(gb_sc_dma_ppu_roms
+  dma-ppu-rom dma-ppu-wram dma-ppu-vram dma-ppu-halt dma-ppu-halt-vram
+  dma-ppu-halt-ime)
+set(gb_sc_dma_ppu_tests sameboy_compare_dma-stat)
+foreach(rom IN LISTS gb_sc_dma_ppu_roms)
+  list(APPEND gb_sc_dma_ppu_tests sameboy_frames_${rom})
+endforeach()
+list(APPEND gb_sc_tests ${gb_sc_dma_ppu_tests})
+
 # Rung 6's 18 Mooneye ROMs (docs/research/phase-4.md, D7) agree with
 # SameBoy on every register and CY at every instruction for 1,000,000
 # instructions from the $0100 handoff, well past their end.
@@ -244,6 +260,21 @@ foreach(entry IN LISTS gb_sc_dma_roms)
     SKIP_RETURN_CODE 77)
 endforeach()
 
+foreach(rom IN LISTS gb_sc_dma_ppu_roms)
+  add_test(NAME sameboy_frames_${rom}
+    COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+            --synthetic ${rom} --frames 520)
+  set_tests_properties(sameboy_frames_${rom} PROPERTIES
+    PASS_REGULAR_EXPRESSION "^no difference in 520 frames"
+    SKIP_RETURN_CODE 77)
+endforeach()
+add_test(NAME sameboy_compare_dma-stat
+  COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+          --synthetic dma-stat --max-instructions 100000)
+set_tests_properties(sameboy_compare_dma-stat PROPERTIES
+  PASS_REGULAR_EXPRESSION "^no divergence in 100000 instructions"
+  SKIP_RETURN_CODE 77)
+
 set(gb_sc_mooneye_dir "${gb_sc_roms_dir}/mooneye-test-suite/acceptance")
 add_test(NAME sameboy_compare_mooneye_add_sp_e_timing
   COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
@@ -282,3 +313,5 @@ set_tests_properties(${gb_sc_window_tests} ${gb_sc_dispatch_tests}
   PROPERTIES LABELS "phase4;sameboy-compare")
 set_tests_properties(${gb_sc_dma_tests} ${gb_sc_mooneye_dma_tests}
   PROPERTIES LABELS "phase4;sameboy-compare;rung6")
+set_tests_properties(${gb_sc_dma_ppu_tests}
+  PROPERTIES LABELS "phase4;sameboy-compare;rung7")

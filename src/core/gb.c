@@ -147,6 +147,9 @@ static void power_on_reset(gb_core_t *gb)
     gb->clocks = 0u;
     gb->ppu_owed = 0u;
     gb->dma_owed = 0u;
+    gb->dma_due = 0u;
+    gb->dma_paid = 0u;
+    gb->stretch_clock = 0u;
     gb->stop_requested = 0u;
     gb->ie = 0u;
     gb->iflag = 0u;
@@ -181,6 +184,9 @@ void gb_reset(gb_core_t *gb)
     gb->clocks = 0u;
     gb->ppu_owed = 0u;
     gb->dma_owed = 0u;
+    gb->dma_due = 0u;
+    gb->dma_paid = 0u;
+    gb->stretch_clock = 0u;
     gb->stop_requested = 0u;
     gb->ie = 0u;
     gb->iflag = 0x01u;

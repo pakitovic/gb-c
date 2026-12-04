@@ -741,6 +741,10 @@ static void halt(gb_cpu *cpu, uint8_t opcode)
 {
     (void)opcode;
     cpu->just_halted = 1;
+    /* IF is read through the owner (gb_cpu_interrupt_flags()) before
+     * halted is set, so an owner that syncs on that read runs the HALT
+     * fetch's clocks with the CPU still running, as SameBoy flushes them
+     * before halting (halt, sm83_cpu.c:1034-1036). Keep this order. */
     if (!pending_interrupts(cpu))
         cpu->halted = 1;
     else if (cpu->ime)
@@ -873,7 +877,7 @@ static opcode_handler *const opcodes[256] = {
  *   - Locked: nothing else. Halted with IME clear: a request wakes it, with
  *     no dispatch and no fetch in this step. IME set and a request: the
  *     interrupt is dispatched, waking a halted CPU first. Either way the
- *     owner hears of it first (gb_cpu_woken()).
+ *     owner hears of it first, the CPU still halted (gb_cpu_woken()).
  *   - Otherwise, unless halted, one instruction: the opcode fetch, reported
  *     to the owner (sm83_cpu.c:1708-1710), undoing its PC increment if
  *     HALT left the HALT bug (sm83_cpu.c:1711-1714), then its handler.
@@ -907,13 +911,13 @@ void gb_cpu_run(gb_cpu *cpu)
     if (cpu->locked)
         return;
     if (pending && effective_ime) {
-        cpu->halted = 0;
         gb_cpu_woken(cpu);
+        cpu->halted = 0;
         dispatch(cpu);
     } else if (cpu->halted) {
         if (pending) {
-            cpu->halted = 0;
             gb_cpu_woken(cpu);
+            cpu->halted = 0;
         }
     } else {
         opcode = read_pc(cpu);
