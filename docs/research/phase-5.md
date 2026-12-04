@@ -329,6 +329,15 @@ before the scan and `$A0` after it, guarded by unit tests that sweep every
 dot of a line against SameBoy's value read with the local probe used in
 phase 4 (rung 3, a probe that steps SameBoy one clock at a time). Row `$A0` never writes outside OAM.
 
+Measured at `ea667ad7` (DMG-B, official boot ROM, two frames from `$0100`):
+all 288 visible lines, line 0 included, give the M2 table exactly, with dot
+4 where STAT reads mode 2. `gb_ppu_oam_row()` (`ppu.c`) derives it from the
+scan's entry count, so it also runs while an OAM DMA keeps the scan from
+reading OAM, as SameBoy's does (`display.c:1810-1816`). Unit tests in
+`tests/unit/test_ppu.c`: "OAM row by dot" (every dot of lines 1, 2, 143,
+VBlank and line 0), "OAM row with the LCD off and on its first line", "OAM
+row runs during DMA".
+
 ### D3. Trigger timing and order as SameBoy's
 
 The corruption is applied at the start of the access's M-cycle with the PPU
@@ -537,3 +546,4 @@ of the bug is ~120 lines; the phase should stay well inside both budgets.
 | 2026-12-04 | Q6 (maintainer's decision): D5's budgets confirmed (aggregate 1,500 frames from `$0100`, singles 1,200, `sameboy-compare` 10,000,000 instructions). No question open. |
 | 2026-12-04 | D1–D5 accepted at the review (maintainer's decision). Dossier reviewed: no question open; development can start with D5's first step. |
 | 2026-12-04 | D5's first step: the oam_bug singles and aggregate registered `PHASE 5` (`1`, `3`, `6` passing, the rest pending), `sameboy-compare` on the eight singles (`2`, `4`, `5`, `7`, `8` pending), docboy's 262 held-out ROMs fetched file by file and registered disabled; docboy's result byte confirmed, no boot ROM ("ROM test lists"). |
+| 2026-12-04 | D5's second step: the PPU reports the OAM row (`gb_ppu_oam_row()`), measured against SameBoy dot by dot (D2); no trigger yet, so no ROM test changes. |
