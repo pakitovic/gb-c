@@ -17,15 +17,19 @@ static int hash_is(const char *text, const char *expected)
 
 static void test_nist_vectors(gbt_ctx *t)
 {
-    GBT_CHECK(t, hash_is("", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca"
-                             "495991b7852b855"));
-    GBT_CHECK(t, hash_is("abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a"
-                                "9cb410ff61f20015ad"));
     /* 56 bytes: the length no longer fits the first block. */
-    GBT_CHECK(
-        t, hash_is("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
-                   "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419d"
-                   "b06c1"));
+    static const char long_text[] =
+        "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+    static const char empty_hash[] =
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    static const char abc_hash[] =
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    static const char long_hash[] =
+        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1";
+
+    GBT_CHECK(t, hash_is("", empty_hash));
+    GBT_CHECK(t, hash_is("abc", abc_hash));
+    GBT_CHECK(t, hash_is(long_text, long_hash));
 }
 
 /* One million 'a', fed in uneven pieces across block boundaries. */

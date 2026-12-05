@@ -91,7 +91,7 @@ These rules exist because passing tests with hacks produces an emulator that fai
 - **Test first.** No behaviour change without a test that failed before it.
 - **Small, reviewable changes.** One commit per idea; the message explains the *why* and the mechanism.
 - **When in doubt, ask** the maintainer instead of assuming.
-- **Format with clang-format 21.1.8** (`pip install clang-format==21.1.8`) and the repository's `.clang-format`: K&R with four-space indentation, the Linux kernel's braces and 80 columns. CI rejects C sources it would change, so reviews do not report layout. Hand-aligned tables may sit between `/* clang-format off */` and `/* clang-format on */`, and still keep to 80 columns.
+- **Format with clang-format 21.1.8** and the repository's `.clang-format`: K&R with four-space indentation, the Linux kernel's braces and 80 columns. Install that exact release from PyPI with `pipx install clang-format==21.1.8` (or `pip` inside a virtual environment; a bare `pip install` fails on Homebrew and Ubuntu 24.04, PEP 668), and check that `clang-format --version` says 21.1.8 before using it, since another release earlier on `PATH` formats differently. Run `git ls-files '*.c' '*.h' '*.cpp' | xargs clang-format -i` before committing. CI rejects any file it would change and any line over 80 columns, so reviews do not report layout. Hand-aligned tables may sit between `/* clang-format off */` and `/* clang-format on */`, and still keep to 80 columns.
 - **Never push or open PRs without the maintainer's explicit permission.**
 - No AI attribution of any kind: commits are authored and committed as the maintainer (never as Claude), no Co-Authored-By trailers, no "Generated with" footers or session links in PR descriptions.
 
