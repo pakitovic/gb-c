@@ -10,8 +10,9 @@ the pre-research notes `docs/research/phase-6-notes.md` (2026-12-03), which
 this change deletes; every note was checked against its source and is
 either confirmed below or corrected.
 
-**Status: draft, 2026-12-05.** D1–D8 are proposed; Q1–Q6 are put to the
-maintainer one at a time: Q1–Q6 are decided (D9–D14). D1–D8 wait for the maintainer's review.
+**Status: reviewed, 2026-12-05.** D1–D8 were accepted at the review; Q1–Q6
+were put to the maintainer one at a time and are decided (D9–D14).
+Development can start with D6's first step.
 
 Phase 6 adds the joypad behind `JOYP` (`$FF00`) and completes `STOP`: the
 branches with a button held, the `DIV` reset, the counter frozen while
@@ -535,4 +536,5 @@ PPU 1,541 of 4,000. Joypad: 250 (D14, new row in `AGENTS.md`).
 | 2026-12-05 | D11 (Q3, maintainer's decision): SameBoy's 4-clock `DIV` hold on STOP entry, with IME clear only; the IME-set branch recorded as untested by any listed test. |
 | 2026-12-05 | D12 (Q4, maintainer's decision): the bench's input script also fires after the next `LD B,B`/`LD C,C`, docboy's trigger, in the bench only; roadmap's bench deliverable amended. |
 | 2026-12-05 | D13 (Q5, maintainer's decision): Alleyway frame by frame against SameBoy, 4,000 frames from power-on, as a gate criterion checked locally; D8's 10,000,000 instructions for `7-timing_effect` written into gate criterion 7. |
-| 2026-12-05 | D14 (Q6, maintainer's decision): the joypad in `src/core/joypad.c`, budget 250 lines (new row in `AGENTS.md`); the bus only routes `$FF00`. No question open; D1–D8 wait for the review. |
+| 2026-12-05 | D14 (Q6, maintainer's decision): the joypad in `src/core/joypad.c`, budget 250 lines (new row in `AGENTS.md`); the bus only routes `$FF00`. No question open. |
+| 2026-12-05 | D1–D8 accepted at the review (maintainer's decision). Dossier reviewed: development can start with D6's first step. |
