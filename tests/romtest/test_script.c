@@ -40,7 +40,16 @@ static void test_parse(gbt_ctx *t)
     GBT_CHECK(t, !rt_script_add(&s, "0:x:press"));
     GBT_CHECK(t, !rt_script_add(&s, "0:A:press"));
     GBT_CHECK(t, !rt_script_add(&s, "0:a:pressed"));
+    GBT_CHECK(t, !rt_script_add(&s, "0:a:pressedx"));
+    GBT_CHECK(t, !rt_script_add(&s, "0:selectxx:press"));
+    GBT_CHECK(t, !rt_script_add(&s, "99999999999999999999999:a:press"));
     GBT_CHECK(t, s.count == 3u);
+
+    /* The longest fields that fit: a 7-letter action, a 6-letter button,
+     * the largest clock. */
+    GBT_CHECK(t, rt_script_add(&s, "18446744073709551615:select:release"));
+    GBT_CHECK(t, s.inputs[3].clock == UINT64_MAX);
+    GBT_CHECK(t, s.inputs[3].button == 6u && s.inputs[3].press == 0u);
 }
 
 static void test_full(gbt_ctx *t)
@@ -110,6 +119,24 @@ static void test_clock_inputs(gbt_ctx *t)
     GBT_CHECK(t, s.pressed == (GB_BUTTON_RIGHT | GB_BUTTON_B));
     GBT_CHECK(t, s.origin == 1000u);
     GBT_CHECK(t, !rt_script_boundary(&s, 0x0104u, 2000u));
+}
+
+/* An input lands once: out of time order, an earlier release is not undone
+ * by a press already landed. */
+static void test_out_of_order(gbt_ctx *t)
+{
+    static rt_script s;
+
+    rt_script_init(&s);
+    GBT_CHECK(t, rt_script_add(&s, "100:a:press"));
+    GBT_CHECK(t, rt_script_add(&s, "4:a:release"));
+    GBT_CHECK(t, !rt_script_boundary(&s, 0x0100u, 0u));
+    GBT_CHECK(t, !rt_script_boundary(&s, 0x0101u, 8u)); /* release: no-op */
+    GBT_CHECK(t, rt_script_boundary(&s, 0x0102u, 100u));
+    GBT_CHECK(t, s.pressed == GB_BUTTON_A);
+    /* Later boundaries leave A held: the release at 4 does not land again. */
+    GBT_CHECK(t, !rt_script_boundary(&s, 0x0103u, 104u));
+    GBT_CHECK(t, s.pressed == GB_BUTTON_A);
 }
 
 /* A press and a release of one button due at the same boundary land in
@@ -195,6 +222,7 @@ int main(void)
         {"button_bits", test_button_bits},
         {"clock_inputs", test_clock_inputs},
         {"same_boundary_order", test_same_boundary_order},
+        {"out_of_order", test_out_of_order},
         {"opcode_inputs", test_opcode_inputs},
         {"empty", test_empty},
     };

@@ -3,6 +3,7 @@
  */
 #include "script.h"
 
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -44,8 +45,9 @@ static int parse_when(const char *when, rt_input *in)
     }
     if (*when < '0' || *when > '9')
         return 0;
+    errno = 0;
     v = strtoull(when, &end, 10);
-    if (*end != '\0')
+    if (*end != '\0' || errno == ERANGE)
         return 0;
     in->trigger = RT_TRIGGER_CLOCK;
     in->clock = (uint64_t)v;

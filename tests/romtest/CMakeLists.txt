@@ -131,6 +131,33 @@ set_tests_properties(romtest_rejects_palette_far_from_reference PROPERTIES
   PASS_REGULAR_EXPRESSION "further than 50 grey levels")
 list(APPEND gb_romtest_self_tests romtest_rejects_palette_far_from_reference)
 
+# The input script reaches the core (docs/research/phase-6.md, D7): the
+# empty core reads the buttons last set back at $FF00, active low
+# (tools/gb-romtest/empty_core.c), and its CPU sits at the $0100 handoff
+# from clock 0. A press at 0 is read at the first frame's end; one at the
+# second frame's end is not there when the first frame is judged, and is
+# when the second is. The last case reads $FF as still running, so it is
+# judged at each frame's end until $EF shows: B, pressed and released at
+# the first frame's last clock, must not be seen there (it would read $DF
+# and fail), and A, due at the second frame's last instruction boundary
+# (the empty core steps 4 clocks at a time), must be.
+set(gb_input_memory
+  DETECTOR memory-byte STOP memory-result
+  MEMORY ADDRESS 0xFF00 PASS 0xEF FAIL 0xFF)
+gb_rom_test(romtest_empty_core_input_lands PHASE 6 EMPTY_CORE
+  ROM "${gb_nop_rom}" ${gb_input_memory} BUDGET_FRAMES 1
+  INPUTS 0:a:press)
+gb_rom_test(romtest_empty_core_input_waits_for_its_clock PHASE 6 EMPTY_CORE
+  ROM "${gb_nop_rom}" ${gb_input_memory} BUDGET_FRAMES 1
+  INPUTS 140448:a:press EXPECT fail)
+gb_rom_test(romtest_empty_core_input_lands_at_its_clock PHASE 6 EMPTY_CORE
+  ROM "${gb_nop_rom}" DETECTOR memory-byte STOP memory-result
+  MEMORY ADDRESS 0xFF00 PASS 0xEF RUNNING 0xFF BUDGET_FRAMES 2
+  INPUTS 70224:b:press 70224:b:release 140444:a:press)
+list(APPEND gb_romtest_self_tests romtest_empty_core_input_lands
+  romtest_empty_core_input_waits_for_its_clock
+  romtest_empty_core_input_lands_at_its_clock)
+
 foreach(test IN LISTS gb_romtest_self_tests)
   if(NOT test STREQUAL "romtest_make_nop_rom")
     set_tests_properties(${test} PROPERTIES FIXTURES_REQUIRED romtest_nop_rom)

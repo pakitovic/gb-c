@@ -587,6 +587,10 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
         if (clocks == 0)
             return run_error("the core ran no clocks", NULL);
         elapsed += clocks;
+        /* A core that ends no frame, such as a PPU frozen in STOP that
+         * hands over none, still meets the budget: one frame past it. */
+        if (elapsed >= budget + GB_CLOCKS_PER_FRAME)
+            break;
         if (!state.frame_ended)
             continue;
         state.frame_ended = 0;

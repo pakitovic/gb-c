@@ -226,18 +226,19 @@ list(APPEND gb_sc_tests ${gb_sc_oam_bug_synthetic_tests})
 # gb-c and SameBoy agree on every register and CY at every instruction from
 # the $0100 handoff on docboy's STOP and timer tests (tests/roms/docboy.cmake),
 # each core fed the test's input script at the same instruction boundaries
-# (D7; --input). "<ROM path>|<inputs, joined by commas>". 2,000,000
-# instructions run past each test's result, written within its first frames
-# after the last input (at most 262,144 clocks from $0100).
+# (D7; --input). "<ROM path>|<inputs, joined by commas>".
 #
-# stop_immediate_exit is the exception: STOP with A held takes the HALT
-# branch and its joypad interrupt is disabled, so the test ends asleep
-# forever by design (source/dmg/cpu/interactive_visual/
-# stop_immediate_exit.asm), and both cores stop giving entries. Its
-# comparison passes when both stop at the same entry ("no divergence in N
-# instructions", any N); a core that wakes on the press at 262,144 gives
-# one more entry and diverges. gb-c's minimal STOP never wakes either, so
-# it agrees already and is not pending.
+# Each test ends asleep for good, so a comparison ends when both cores stop
+# giving entries at the same one ("no divergence in N instructions", N the
+# entries both gave; compare.c), never at the 2,000,000 that bound a core
+# that keeps running. The timer and joypad tests end in a HALT that nothing
+# wakes, about 49,600 entries in on SameBoy; stop_immediate_exit executes
+# STOP with A held, which takes the HALT branch with the joypad interrupt
+# disabled (source/dmg/cpu/interactive_visual/stop_immediate_exit.asm),
+# 1,150 entries in. A core woken by a later input gives one entry more and
+# diverges: with a script, gb-c's side waits 600 frames for an entry, as
+# SameBoy's waits 10 s. gb-c's minimal STOP never wakes either, so
+# stop_immediate_exit agrees already and is not pending.
 #
 # The others are pending until the joypad and STOP land (D6, second and
 # fourth steps), as the oam_bug singles were: passing only on a reported
@@ -462,13 +463,9 @@ foreach(entry IN LISTS gb_sc_docboy_stop_roms)
   if(test IN_LIST gb_sc_docboy_stop_pending)
     set_tests_properties(${test} PROPERTIES
       PASS_REGULAR_EXPRESSION "divergence at entry [0-9]+:")
-  elseif(name STREQUAL "stop_immediate_exit")
-    set_tests_properties(${test} PROPERTIES
-      PASS_REGULAR_EXPRESSION "^no divergence in [0-9]+ instructions")
   else()
     set_tests_properties(${test} PROPERTIES
-      PASS_REGULAR_EXPRESSION
-      "^no divergence in ${gb_sc_docboy_stop_instructions} instructions")
+      PASS_REGULAR_EXPRESSION "^no divergence in [0-9]+ instructions")
   endif()
 endforeach()
 

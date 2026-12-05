@@ -4,8 +4,8 @@
  * boundaries, the same way to gb-c (gb-romtest, tools/sameboy-compare) and
  * to SameBoy (tools/sameboy-compare).
  *
- * An input is written WHEN:BUTTON:ACTION, as docboy's test runner
- * describes it (tests/config/dmg.json, "inputs"):
+ * An input is written WHEN:BUTTON:ACTION, with the fields of docboy's
+ * test runner (tests/config/dmg.json, "inputs"):
  *
  *   WHEN    a clock count from the $0100 handoff (docboy's trigger_at_tick
  *           with no boot ROM), or ld-b-b / ld-c-c: right after the next
@@ -20,7 +20,9 @@
  * boundary right after the instruction that fired it; each executed
  * trigger opcode fires the first input still waiting on it, so a script
  * can wait for the next LD B,B more than once. Inputs due at the same
- * boundary are applied in script order.
+ * boundary are applied together, in script order, where docboy's runner
+ * applies one per M-cycle (tests/testutils/testutils/runners.h): no listed
+ * test reads JOYP between two such inputs.
  *
  * The handoff is the first boundary where the CPU is about to fetch from
  * $0100: the boot ROM's code lies in $0000-$00FF and ends by unmapping
