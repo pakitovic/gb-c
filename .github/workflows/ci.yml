@@ -164,13 +164,18 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+      # In a venv of its own, run by full path: the runner image ships an
+      # older clang-format earlier on PATH, and pipx's bin directory is not
+      # ~/.local/bin there.
       - name: Install clang-format
-        run: pipx install clang-format==21.1.8
+        run: |
+          python3 -m venv "$RUNNER_TEMP/clang-format"
+          "$RUNNER_TEMP/clang-format/bin/pip" install --quiet clang-format==21.1.8
       - name: Check the format of every C source and header
         run: |
-          "$HOME/.local/bin/clang-format" --version
-          git ls-files -z '*.c' '*.h' \
-            | xargs -0 "$HOME/.local/bin/clang-format" --dry-run --Werror
+          cf="$RUNNER_TEMP/clang-format/bin/clang-format"
+          "$cf" --version
+          git ls-files -z '*.c' '*.h' | xargs -0 "$cf" --dry-run --Werror
 
   build-test:
     needs: changes
