@@ -20,7 +20,8 @@
 # Left out, read from the test sources: 004-* write their result only to
 # VRAM; halt_bug, halt_op_dupe* and is_if_set_during_ime0 use STAT or turn
 # the LCD off and on (phase 4); poweron_* check the post-boot state, which
-# gate criterion 5 and the phase 3 gate already compare.
+# gate criterion 5 and the phase 3 gate already compare, but for
+# poweron_joy_000, phase 6's (below).
 
 set(gb_gbmicrotest
   DETECTOR memory-byte STOP memory-result BUDGET_FRAMES 2
@@ -306,3 +307,13 @@ gb_rom_test(gbmicrotest-timer-tma-write-b PHASE 3
   SOURCE game-boy-test-roms
   ROM gbmicrotest/timer_tma_write_b.gb
   ${gb_gbmicrotest} LABELS held-out)
+
+# --- Phase 6: JOYP after the boot ROM ---
+
+# Gate criterion 1 (docs/ROADMAP.md, phase 6): JOYP reads $CF at the
+# handoff (docs/research/phase-6.md, "What SameBoy does on the gate
+# tests"). A gate test, pending until the joypad lands (pending.cmake).
+gb_rom_test(gbmicrotest-poweron-joy-000 PHASE 6
+  SOURCE game-boy-test-roms
+  ROM gbmicrotest/poweron_joy_000.gb
+  ${gb_gbmicrotest} LABELS gate)

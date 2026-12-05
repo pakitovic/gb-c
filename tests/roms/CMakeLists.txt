@@ -17,7 +17,8 @@ option(GB_RUN_HELD_OUT
   "Run the held-out ROM tests of the active phase (phase closing)" OFF)
 
 foreach(list pending sources bootroms blargg mooneye gbmicrotest acid
-             shootout ashiepaws mealybug age same-suite wilbertpol docboy)
+             shootout ashiepaws mealybug age same-suite wilbertpol docboy
+             little-things-gb)
   include("${CMAKE_CURRENT_SOURCE_DIR}/${list}.cmake")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/${list}.cmake")
