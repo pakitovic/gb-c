@@ -159,7 +159,11 @@ uint8_t gb_bus_read(const gb_core_t *gb, uint16_t addr)
 
 void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
+    /* ROM ($0000-$7FFF) and external RAM ($A000-$BFFF) are two separate
+     * ranges of the map that both reach the cartridge (Pan Docs, "Memory
+     * Map"), with VRAM between them. */
     if (addr < 0x8000u)
+        /* NOLINTNEXTLINE(bugprone-branch-clone): see the comment above. */
         gb_cart_write(&gb->cart, addr, value);
     else if (addr < 0xA000u) {
         if (!(gb_ppu_locks(gb) & GB_LOCK_VRAM_WRITE))
@@ -328,8 +332,7 @@ static unsigned lands_early(uint16_t addr)
         return 2u; /* LCDC: setting bit 0; the rest 1 */
     case 0xFF42u:
         return 1u; /* SCY */
-    case 0xFF43u:
-        return 2u; /* SCX */
+    case 0xFF43u:  /* SCX */
     case 0xFF47u:  /* BGP */
     case 0xFF48u:  /* OBP0 */
     case 0xFF49u:
