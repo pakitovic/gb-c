@@ -11,7 +11,7 @@ this change deletes; every note was checked against its source and is
 either confirmed below or corrected.
 
 **Status: draft, 2026-12-05.** D1–D8 are proposed; Q1–Q6 are put to the
-maintainer one at a time: Q1 is decided (D9), Q2–Q6 are open.
+maintainer one at a time: Q1 and Q2 are decided (D9, D10), Q3–Q6 are open.
 
 Phase 6 adds the joypad behind `JOYP` (`$FF00`) and completes `STOP`: the
 branches with a button held, the `DIV` reset, the counter frozen while
@@ -391,6 +391,15 @@ the alternative a hardware capture could bring back. Unit tests: the PPU
 position and `STAT`/`LY` unchanged across a STOP with the LCD on, and the
 frame handed over while stopped.
 
+### D10. `stop_immediate_exit_joypad_interrupt` leaves gate criterion 3
+
+Maintainer's decision (Q2, 2026-12-05). The test needs a joypad interrupt
+while A stays held (see "What SameBoy does on the gate tests"), which only
+switch bounce or docboy's release rule gives; bounce stays out of the core
+(roadmap, D3). It leaves gate criterion 3, as the two `_release` tests left
+criterion 2, and is registered `EXPECT timeout`, so a change of behaviour
+shows. The roadmap's criterion 3 is amended to match.
+
 ## ROM test lists
 
 | Test | Source | Detector | Label |
@@ -401,7 +410,7 @@ frame handed over while stopped.
 | docboy `joypad_buttons_interrupt_release`, `joypad_dpad_interrupt_release` | docboy | `$FFF0` | `EXPECT fail` (bounce; roadmap) |
 | docboy `joypad/interactive_visual/*`, 24 cases | docboy, ROMs and PNGs | `framebuffer` | gate (2) |
 | docboy `cpu/interactive/stop_joypad{0,1}_interrupt{0,1}`, `cpu/interactive_visual/stop_immediate_exit` | docboy | `$FFF0`, `framebuffer` | gate (3) |
-| docboy `cpu/interactive_visual/stop_immediate_exit_joypad_interrupt` | docboy | `$FFF0` | gate (3) or `EXPECT timeout` (Q2) |
+| docboy `cpu/interactive_visual/stop_immediate_exit_joypad_interrupt` | docboy | `$FFF0` | `EXPECT timeout` (D10) |
 | docboy `timers/interactive/stop_read_tima_round1/2`, `stop_tima_falling_edge` | docboy | `$FFF0` | gate (4) |
 | little-things-gb `tellinglys` | c-sp v7.0 | `framebuffer`, `tellinglys-dmg.png` | gate (5) |
 | `sameboy-compare` on the STOP and timer tests above, same script | — | no divergence from `$0100` | gate (7) |
@@ -421,8 +430,7 @@ or `STOP` test (the notes; confirmed).
   10,000,000 instructions (D8), and, if Q5 says so, Alleyway frame by frame.
 - The bench deliverable's script takes an opcode trigger besides clock times,
   if Q4 says so.
-- Gate criterion 3 without `stop_immediate_exit_joypad_interrupt`, if Q2 says
-  so.
+- Gate criterion 3 without `stop_immediate_exit_joypad_interrupt` (D10, done).
 
 ## Open questions (one at a time)
 
@@ -436,7 +444,8 @@ or `STOP` test (the notes; confirmed).
    of BGP's colour 0 handed over every frame period while stopped, recorded
    as unverified on hardware; docboy's 60,852-clock run-on stays the
    alternative until a capture settles it.
-2. **Q2 — `stop_immediate_exit_joypad_interrupt`.** It needs an interrupt
+2. ~~**Q2 — `stop_immediate_exit_joypad_interrupt`.**~~ Decided (D10).
+   **Q2 as asked:** It needs an interrupt
    while A stays held, which only bounce or docboy's release rule gives;
    SameBoy without bounce never finishes it. Recommended: take it out of gate
    criterion 3 like the two `_release` tests (bounce stays out of the core),
@@ -475,3 +484,4 @@ PPU 1,541 of 4,000. Q6 proposes the joypad's row.
 |---|---|
 | 2026-12-05 | First draft: M1–M8, D1–D8 proposed, Q1–Q6 open. Absorbs `docs/research/phase-6-notes.md` (deleted). Findings, measured on SameBoy: it passes every gate test but the three that need bounce (the two `_release` and `stop_immediate_exit_joypad_interrupt`); the `DIV` reset, the 4-clock hold with IME clear and the 8 wake clocks are each needed by a gate test; the selection switch delay by none; the docboy STOP and timer tests keep the LCD on, so `sameboy-compare` on them needs SameBoy's PPU freeze; `tellinglys` passes with docboy's script; SameBoy fails all ten of docboy's LCD-on STOP tests. |
 | 2026-12-05 | D9 (Q1, maintainer's decision): the DMG PPU is frozen while stopped, as SameBoy's, with frames of BGP's colour 0 handed over; unverified on hardware, the picture stays outside the gate. |
+| 2026-12-05 | D10 (Q2, maintainer's decision): `stop_immediate_exit_joypad_interrupt` leaves gate criterion 3 (it needs bounce) and is registered `EXPECT timeout`; roadmap amended. |

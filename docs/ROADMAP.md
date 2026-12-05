@@ -187,7 +187,7 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 **Gate**
 - [ ] Post-boot `JOYP`: gbmicrotest `poweron_joy_000` and docboy `boot/boot_regs_joypad`.
 - [ ] docboy `joypad/interactive/*` except the two `*_release` tests (an interrupt on release needs switch bounce), and `joypad/interactive_visual/*`.
-- [ ] docboy `STOP` branches: `cpu/interactive/stop_joypad{0,1}_interrupt{0,1}`, `cpu/interactive_visual/stop_immediate_exit` and `stop_immediate_exit_joypad_interrupt`.
+- [ ] docboy `STOP` branches: `cpu/interactive/stop_joypad{0,1}_interrupt{0,1}` and `cpu/interactive_visual/stop_immediate_exit`. `stop_immediate_exit_joypad_interrupt` needs an interrupt while its button stays held, which only switch bounce gives: it is registered `EXPECT timeout` (maintainer's decision, `docs/research/phase-6.md`, D10).
 - [ ] docboy `DIV` and timer in `STOP`: `timers/interactive/stop_read_tima_round1`, `stop_read_tima_round2`, `stop_tima_falling_edge`.
 - [ ] little-things-gb `tellinglys` matches `tellinglys-dmg.png` with the eight presses spread over the frame.
 - [ ] Unit tests for the matrix (each row, both, none), the edge on a selection write, no interrupt from an unselected row, the selection switch delay, the four `STOP` branches, the `DIV` reset, the frozen counter and the wake-up, each citing its source.
