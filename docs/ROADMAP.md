@@ -172,29 +172,30 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 **Scope:** the DMG joypad behind `JOYP` (`$FF00`) and the `STOP` instruction in full. `JOYP` is a 2×4 matrix: bits 5–4 select the rows, bits 3–0 show the selected buttons, active low (Pan Docs, "Joypad Input"; GBCTR, "Port P1"). The joypad interrupt is a high-to-low edge on those four visible lines (Pan Docs, "INT $60"). `STOP` follows Pan Docs' chart ("Using the STOP Instruction"): a held, selected button changes its length and mode; otherwise it enters STOP mode, resets `DIV` and freezes the counter until a selected line goes low. This closes what phases 2 and 3 deferred: the branches with a button held, the wake-up, the `DIV` reset and the frozen counter (`docs/research/phase-2.md`, D7; `docs/research/phase-3.md`, closing review). DMG only: the CGB speed switch through `KEY1` is phase 17.
 
-**Depends on phase 4:** what the PPU and the LCD do during `STOP` with the LCD on. SameBoy, docboy, daid and Pan Docs disagree and no hardware capture was found, so it stays out of this gate as an open question (`docs/research/phase-6-notes.md`).
+**Depends on phase 4:** what the PPU and the LCD do during `STOP` with the LCD on. SameBoy, docboy, daid and Pan Docs disagree and no hardware capture was found, so it stays out of this gate as an open question (`docs/research/phase-6.md`, M8).
 
 **Deliverables**
-- Research dossier `docs/research/phase-6.md`, written when the phase starts (`AGENTS.md`, phase cycle), seeded with the pre-research notes in `docs/research/phase-6-notes.md`, which the dossier absorbs and replaces.
+- Research dossier `docs/research/phase-6.md`, written when the phase starts (`AGENTS.md`, phase cycle), seeded with the pre-research notes `docs/research/phase-6-notes.md`, which the dossier absorbed and replaced (the file is deleted; git history keeps it).
 - `JOYP` built from the matrix: the frontend sets the buttons with `gb_set_joypad()` and the core derives the visible lines from them and the row selection on every read; post-boot value `$CF`.
 - The joypad interrupt raised by the visible edge, whether a button or a selection write causes it (SameBoy `GB_update_joyp()`, `Core/joypad.c`), never by a "button changed" event.
 - SameBoy's DMG selection switch delay (`Core/memory.c`, `JOYP` write), with a unit test citing its line.
 - `STOP`'s four DMG branches, the `DIV` reset on entry, the counter frozen while stopped (timer, serial clock) and the wake-up by a selected line.
 - Switch bounce stays out of the core: it belongs to the mechanical switch, not the chip, and SameBoy is compared with its bouncing turned off (`GB_set_emulate_joypad_bouncing()`).
-- Bench: `gb-romtest` gains an input script (button presses and releases at T-cycle times), and `tools/sameboy-compare` feeds the same script to both cores.
+- Bench: `gb-romtest` gains an input script (button presses and releases at T-cycle times, or right after the next `LD B,B`/`LD C,C`, docboy's trigger; maintainer's decision, `docs/research/phase-6.md`, D12), and `tools/sameboy-compare` feeds the same script to both cores.
 - Test lists: docboy's joypad and `STOP` ROMs fetched file by file from a pinned docboy commit with SHA-256, gbmicrotest `poweron_joy_000`, little-things-gb `tellinglys`. Alleyway (local ROM, `skipped` when missing) compared frame by frame against SameBoy from power-on, the commercial case of the OAM corruption bug that needs `JOYP` to run the same code on both cores (`docs/research/phase-5.md`, D10).
 
 **Gate**
 - [ ] Post-boot `JOYP`: gbmicrotest `poweron_joy_000` and docboy `boot/boot_regs_joypad`.
 - [ ] docboy `joypad/interactive/*` except the two `*_release` tests (an interrupt on release needs switch bounce), and `joypad/interactive_visual/*`.
-- [ ] docboy `STOP` branches: `cpu/interactive/stop_joypad{0,1}_interrupt{0,1}`, `cpu/interactive_visual/stop_immediate_exit` and `stop_immediate_exit_joypad_interrupt`.
+- [ ] docboy `STOP` branches: `cpu/interactive/stop_joypad{0,1}_interrupt{0,1}` and `cpu/interactive_visual/stop_immediate_exit`. `stop_immediate_exit_joypad_interrupt` needs an interrupt while its button stays held, which only switch bounce gives: it is registered `EXPECT timeout` (maintainer's decision, `docs/research/phase-6.md`, D10).
 - [ ] docboy `DIV` and timer in `STOP`: `timers/interactive/stop_read_tima_round1`, `stop_read_tima_round2`, `stop_tima_falling_edge`.
 - [ ] little-things-gb `tellinglys` matches `tellinglys-dmg.png` with the eight presses spread over the frame.
 - [ ] Unit tests for the matrix (each row, both, none), the edge on a selection write, no interrupt from an unselected row, the selection switch delay, the four `STOP` branches, the `DIV` reset, the frozen counter and the wake-up, each citing its source.
-- [ ] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on the docboy `STOP` and timer tests above, with the same input script on both cores.
+- [ ] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on the docboy `STOP` and timer tests above, with the same input script on both cores, and on Blargg `oam_bug/7-timing_effect` for 10,000,000 instructions, the limit phase 5 lowered until `JOYP` reads as SameBoy's (`docs/research/phase-6.md`, D8).
+- [ ] `tools/sameboy-compare frames` finds no differing frame on Alleyway in 4,000 frames from power-on, past its OAM corruption at frame 3,245; a local ROM, `skipped` in CI and checked on the maintainer's machine (maintainer's decision, `docs/research/phase-6.md`, D13).
 - [ ] Dossier review done.
 - [ ] **Held-out** tests run at the end: docboy `interrupts/joypad_interrupt_timing_manual_round1`, `_round2`, `_ei_round1`, `_ei_round2` and `dma/interactive/dma_stop_during_transfer_timing_round1`, `_round2`. Failures are analysed by mechanism; debugged tests become normal gate tests.
-- [ ] Joypad within a line budget agreed when the phase starts (`AGENTS.md` has no joypad row yet).
+- [ ] Joypad (`src/core/joypad.c`) within its budget of 250 lines (`AGENTS.md`; maintainer's decision, `docs/research/phase-6.md`, D14).
 
 ---
 
