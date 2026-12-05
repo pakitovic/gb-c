@@ -1,7 +1,19 @@
 # gb_fetch_sameboy(<url> <commit> <dest> <result_var>)
 #
 # Fetches SameBoy's source tree at a pinned commit for tools/sameboy-compare
-# (docs/research/phase-1.md, "D5 refined for gate criteria 4 and 5").
+# (docs/research/phase-1.md, "D5 refined for gate criteria 4 and 5"). A
+# wrapper around gb_fetch_git_commit() below, which tools/docboy-compare
+# uses for docboy.
+#
+# gb_fetch_git_commit(<name> <url> <commit> <dest> <result_var>
+#                     [SPARSE <dir>...])
+#
+# Fetches a git repository's tree at a pinned commit. <name> only labels
+# the marker file and the messages. With SPARSE, only the top-level files
+# and the listed directories are checked out, and only their file contents
+# are downloaded (a partial fetch, --filter=blob:none, with a sparse
+# checkout; git 2.25 or later): for a repository whose test data dwarfs
+# the sources a tool builds.
 #
 # The commit is fetched by its full 40-character hash with `git fetch`, so
 # git itself verifies every object it receives against that hash: the tree
@@ -14,7 +26,7 @@
 #   OK       <dest> holds the tree of <commit> (fetched now or before).
 #   MISSING  git is not available, the fetch failed, or GB_DOWNLOAD_ASSETS
 #            is OFF and the tree is not already there. The tests that need
-#            SameBoy report skipped (AGENTS.md, rule 10).
+#            the tree report skipped (AGENTS.md, rule 10).
 #
 # A marker holding the commit is written last, so an interrupted fetch is
 # redone and a complete one is not repeated. A tree whose HEAD is another
@@ -24,17 +36,23 @@
 # Plain CMake, usable from CMakeLists.txt and from cmake -P scripts. Reads
 # GB_DOWNLOAD_ASSETS (ON when unset).
 function(gb_fetch_sameboy url commit dest result_var)
+  gb_fetch_git_commit(sameboy "${url}" "${commit}" "${dest}" result)
+  set(${result_var} ${result} PARENT_SCOPE)
+endfunction()
+
+function(gb_fetch_git_commit name url commit dest result_var)
+  cmake_parse_arguments(PARSE_ARGV 5 arg "" "" "SPARSE")
   string(TOLOWER "${commit}" commit)
   if(NOT commit MATCHES "^[0-9a-f]+$")
-    message(FATAL_ERROR "gb_fetch_sameboy: '${commit}' is not a commit hash")
+    message(FATAL_ERROR "gb_fetch_${name}: '${commit}' is not a commit hash")
   endif()
   string(LENGTH "${commit}" length)
   if(NOT length EQUAL 40)
-    message(FATAL_ERROR "gb_fetch_sameboy: pin the full 40-character "
+    message(FATAL_ERROR "gb_fetch_${name}: pin the full 40-character "
                         "commit hash, not '${commit}'")
   endif()
 
-  set(marker "${dest}/.gb-sameboy")
+  set(marker "${dest}/.gb-${name}")
   if(EXISTS "${marker}")
     file(READ "${marker}" done)
     string(STRIP "${done}" done)
@@ -50,18 +68,34 @@ function(gb_fetch_sameboy url commit dest result_var)
   endif()
   find_package(Git QUIET)
   if(NOT GIT_FOUND)
-    message(STATUS "gb_fetch_sameboy: git not found")
+    message(STATUS "gb_fetch_${name}: git not found")
     set(${result_var} MISSING PARENT_SCOPE)
     return()
   endif()
 
   file(REMOVE_RECURSE "${dest}")
   file(MAKE_DIRECTORY "${dest}")
-  foreach(step init fetch checkout)
+  if(arg_SPARSE)
+    # The skipped contents are fetched on demand from the promisor remote,
+    # so the remote is named; git still checks every object against the
+    # commit's hash.
+    set(steps init remote partial fetch sparse checkout)
+  else()
+    set(steps init fetch checkout)
+  endif()
+  foreach(step IN LISTS steps)
     if(step STREQUAL "init")
       set(args init --quiet)
+    elseif(step STREQUAL "remote")
+      set(args remote add origin "${url}")
+    elseif(step STREQUAL "partial")
+      set(args config extensions.partialClone origin)
+    elseif(step STREQUAL "fetch" AND arg_SPARSE)
+      set(args fetch --quiet --depth 1 --filter=blob:none origin "${commit}")
     elseif(step STREQUAL "fetch")
       set(args fetch --quiet --depth 1 "${url}" "${commit}")
+    elseif(step STREQUAL "sparse")
+      set(args sparse-checkout set ${arg_SPARSE})
     else()
       set(args -c advice.detachedHead=false checkout --quiet FETCH_HEAD)
     endif()
@@ -72,7 +106,7 @@ function(gb_fetch_sameboy url commit dest result_var)
                     ERROR_VARIABLE out)
     if(NOT rc EQUAL 0)
       string(STRIP "${out}" out)
-      message(STATUS "gb_fetch_sameboy: cannot ${step} ${commit} from "
+      message(STATUS "gb_fetch_${name}: cannot ${step} ${commit} from "
                      "${url}: ${out}")
       file(REMOVE_RECURSE "${dest}")
       set(${result_var} MISSING PARENT_SCOPE)
@@ -86,7 +120,7 @@ function(gb_fetch_sameboy url commit dest result_var)
                   OUTPUT_STRIP_TRAILING_WHITESPACE)
   if(NOT head STREQUAL commit)
     file(REMOVE_RECURSE "${dest}")
-    message(FATAL_ERROR "gb_fetch_sameboy: ${url} gave commit '${head}', "
+    message(FATAL_ERROR "gb_fetch_${name}: ${url} gave commit '${head}', "
                         "expected ${commit}")
   endif()
 
