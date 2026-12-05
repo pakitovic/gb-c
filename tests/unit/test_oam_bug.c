@@ -1,7 +1,7 @@
 /*
  * The DMG OAM corruption bug's write, IDU and read triggers
- * (docs/ROADMAP.md, phase 5; docs/research/phase-5.md, M1-M4, M6, D1, D3,
- * D6, D7, D5's third and fourth steps).
+ * (docs/ROADMAP.md, phase 5; docs/research/phase-5.md, M1-M6, D1, D3,
+ * D6, D7, D5's third to fifth steps).
  *
  * While the PPU scans OAM in mode 2, a CPU write to $FE00-$FEFF, or an IDU
  * cycle whose 16-bit value is in that range, corrupts the 8-byte row the
@@ -38,14 +38,18 @@ typedef struct bench {
     uint8_t before[0xA0];
 } bench;
 
-static bench *bench_new(void)
+/* A DMG-B with `code` at $0100, where the CPU starts (the post-boot
+ * state), followed by JR -2. */
+static bench *bench_new_code(const uint8_t *code, size_t size)
 {
     bench *b = calloc(1, sizeof *b);
 
     if (b == NULL)
         abort();
-    b->rom[0x0100] = 0x18u; /* JR -2 */
-    b->rom[0x0101] = 0xFEu;
+    if (size != 0)
+        memcpy(&b->rom[0x0100], code, size);
+    b->rom[0x0100 + size] = 0x18u; /* JR -2 */
+    b->rom[0x0101 + size] = 0xFEu;
     b->memory = malloc(gb_core_size());
     if (b->memory == NULL
         || gb_init(b->memory, gb_core_size(), GB_MODEL_DMG_B, &b->gb) != GB_OK
@@ -53,6 +57,11 @@ static bench *bench_new(void)
         abort();
     gb_reset(b->gb);
     return b;
+}
+
+static bench *bench_new(void)
+{
+    return bench_new_code(NULL, 0);
 }
 
 static void bench_free(bench *b)
@@ -322,10 +331,8 @@ static void test_every_row_from_08_to_98(gbt_ctx *t)
  * writes 8 bytes beyond its OAM array, into CGB palette memory a DMG does
  * not use, and changes no OAM byte; gb-c changes nothing (phase-5.md,
  * M2). Only the IDU cycle is tested here: a CPU write at rows $00 and $A0
- * is not blocked and lands, where SameBoy also corrupts a row chosen by
- * the write's address (memory.c:1390-1417). That address-dependent case
- * is one of M5's, kept out until a gate test needs it (D4), so "untouched"
- * here is gb-c's behaviour, not SameBoy's. */
+ * is not blocked and lands, and corrupts a row chosen by the write's
+ * address (memory.c:1390-1417; "write edge at row $00" and "... $A0"). */
 static void test_rows_00_and_a0_untouched(gbt_ctx *t)
 {
     static const unsigned dots[] = {0u, 2u, 5u, 82u, 83u};
@@ -523,10 +530,12 @@ static void test_read_rows_20_40_60_80(gbt_ctx *t)
         }
 }
 
-/* A read corrupts only under the write lock: at dots 80-83 (rows $98 and
- * $A0) SameBoy has lifted it and runs only its address-dependent cases
- * below $FEA0 (memory.c:561-614), which stay out (phase-5.md, M5, D4);
- * row $00 at dots 0-5 is below $08; outside the scan there is no row. */
+/* The row's read pattern needs the write lock: at dots 80-83 (rows $98
+ * and $A0) SameBoy has lifted it and runs only its address-dependent
+ * cases below $FEA0 (memory.c:561-614; "read edge at row $A0"), which a
+ * read at $FEA0 does not reach; row $00 at dots 0-5 is below $08, and
+ * its own edge case is below $FEA0 too; outside the scan there is no
+ * row. */
 static void test_read_outside_the_write_lock(gbt_ctx *t)
 {
     static const unsigned dots[] = {0u, 5u, 80u, 83u, 84u, 200u};
@@ -542,6 +551,426 @@ static void test_read_outside_the_write_lock(gbt_ctx *t)
         GBT_CHECK(t, untouched(b));
         bench_free(b);
     }
+}
+
+/* The read pattern is the row's whether or not an IDU step shares the
+ * read's M-cycle: LD A,(HL+) and LD A,(HL-) read [HL] as LD A,(HL) does,
+ * with HL stepped beside it and no IDU cycle of their own (SameBoy
+ * ld_a_dhli and ld_a_dhld, cycle_read(gb, gb->hl++), sm83_cpu.c:770-780;
+ * phase-5.md, D6, which leaves out Pan Docs' "read with IDU" kind). Each
+ * instruction runs on the CPU from $0100 with its opcode fetch on dot
+ * `dot - 4`, so its read's M-cycle starts on `dot`: row $28 (base read),
+ * $30 (secondary) and $20 (tertiary) at dots 22, 26 and 18 (M2). */
+static void test_read_with_and_without_an_idu_step(gbt_ctx *t)
+{
+    static const struct {
+        uint8_t opcode;
+        uint16_t hl_after;
+    } ops[] = {{0x7Eu, 0xFE10u}, {0x2Au, 0xFE11u}, {0x3Au, 0xFE0Fu}};
+    static const unsigned rows[] = {0x28u, 0x30u, 0x20u};
+    size_t i, j;
+
+    for (i = 0; i < GBT_COUNT(ops); i++)
+        for (j = 0; j < GBT_COUNT(rows); j++) {
+            bench *b = bench_new_code(&ops[i].opcode, 1u);
+            int ok;
+
+            fill_oam(b);
+            b->gb->cpu.h = 0xFEu;
+            b->gb->cpu.l = 0x10u;
+            at(b, 1u, 6u + (rows[j] - 8u) / 2u - 4u);
+            snapshot(b);
+            gb_step(b->gb);
+            gb_bus_sync(b->gb);
+            if (rows[j] == 0x28u)
+                ok = corrupted_by_base_read(b, rows[j]);
+            else if (rows[j] == 0x30u)
+                ok = corrupted_by_secondary_read(b, rows[j]);
+            else
+                ok = corrupted_by_tertiary_read(b, rows[j]);
+            GBT_CHECK(t, ok);
+            GBT_CHECK(t, b->gb->cpu.a == 0xFFu);
+            GBT_CHECK(t, (uint16_t)(b->gb->cpu.h << 8 | b->gb->cpu.l)
+                             == ops[i].hl_after);
+            bench_free(b);
+        }
+}
+
+/* No read corrupts where there is no scan: with the LCD off, on the
+ * first line after the LCD is turned on (no row, accessed_oam_row $FF),
+ * in VBlank and in HBlank (Pan Docs: the bug happens only while the PPU
+ * is in mode 2; SameBoy read_high_memory triggers only under
+ * oam_write_blocked, memory.c:546-552; phase-5.md, M2). Mode 3 and the
+ * dots past the write lock are in "read outside the write lock". */
+static void test_no_read_corruption_without_the_scan(gbt_ctx *t)
+{
+    static const struct {
+        unsigned line, dot;
+    } where[] = {{1u, 300u}, {143u, 400u}, {144u, 22u}, {150u, 22u}};
+    size_t i;
+    bench *b;
+
+    for (i = 0; i < GBT_COUNT(where); i++) {
+        b = bench_new();
+        fill_oam(b);
+        at(b, where[i].line, where[i].dot);
+        snapshot(b);
+        (void)cpu_read(b, 0xFE00u);
+        (void)cpu_read(b, 0xFEA0u);
+        GBT_CHECK(t, untouched(b));
+        bench_free(b);
+    }
+
+    b = bench_new();
+    fill_oam(b);
+    gb_bus_write(b->gb, 0xFF40u, 0x00u);
+    snapshot(b);
+    GBT_CHECK(t, cpu_read(b, 0xFE28u) == b->before[0x28]);
+    (void)cpu_read(b, 0xFEA0u);
+    GBT_CHECK(t, untouched(b));
+    gb_bus_write(b->gb, 0xFF40u, LCD_ON);
+    while (b->gb->ppu.dot != 22u)
+        gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, b->gb->ppu.first_line);
+    (void)cpu_read(b, 0xFE00u);
+    (void)cpu_read(b, 0xFEA0u);
+    GBT_CHECK(t, untouched(b));
+    bench_free(b);
+}
+
+/* A CPU read in mode 2 corrupts with an OAM DMA running and still reads
+ * $FF: SameBoy checks the PPU's write lock before the DMA
+ * (read_high_memory, memory.c:546-557; phase-5.md, M6, D3). As for the
+ * write, gb-c cannot tell the order of the two checks apart at $FE00 and
+ * up (bus.c, cpu_read); this tests that the DMA does not stop the
+ * corruption. */
+static void test_read_corrupts_during_oam_dma(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    fill_oam(b);
+    at(b, 1u, 6u);
+    cpu_write(b, 0xFF46u, 0xC0u); /* dot 6: from $C000 */
+    gb_cpu_cycle_no_access(&b->gb->cpu);
+    gb_cpu_cycle_no_access(&b->gb->cpu);
+    gb_cpu_cycle_no_access(&b->gb->cpu);
+    gb_bus_sync(b->gb);
+    GBT_CHECK(t, gb_dma_active(b->gb));
+    GBT_CHECK(t, b->gb->ppu.dot == 22u);
+    snapshot(b);
+    GBT_CHECK(t, cpu_read(b, 0xFE10u) == 0xFFu);
+    GBT_CHECK(t, gb_dma_active(b->gb));
+    /* Only the DMA's own bytes, below $08, may differ from the pattern. */
+    memcpy(b->before, b->gb->oam, 8u);
+    GBT_CHECK(t, corrupted_by_base_read(b, 0x28u));
+    bench_free(b);
+}
+
+/* The triggers reached through instructions on the CPU, each with its
+ * access's M-cycle starting on dot 22 (row $28): LD (HL),A writes in its
+ * second M-cycle (SameBoy ld_dhl_r, cycle_write), and INC rr and DEC rr
+ * put rr on the address bus before stepping it, so the value before the
+ * step selects (SameBoy inc_rr and dec_rr, cycle_oam_bug(register_id)
+ * before gb->registers[register_id]++, sm83_cpu.c:483-488, 593-598; Pan
+ * Docs: "INC rr / DEC rr ... if rr is in $FE00-$FEFF"). INC BC from $FDFF
+ * reaches $FE00 and corrupts nothing; DEC BC from $FE00 corrupts. */
+static void test_triggers_through_instructions(gbt_ctx *t)
+{
+    static const struct {
+        uint8_t opcode;
+        uint16_t rr;
+        int corrupts;
+    } ops[] = {
+        {0x77u, 0xFE00u, 1},                      /* LD (HL),A, HL */
+        {0x03u, 0xFEFFu, 1},                      /* INC BC */
+        {0x03u, 0xFDFFu, 0}, {0x0Bu, 0xFE00u, 1}, /* DEC BC */
+        {0x0Bu, 0xFF00u, 0}, {0x23u, 0xFE80u, 1}, /* INC HL */
+    };
+    size_t i;
+
+    for (i = 0; i < GBT_COUNT(ops); i++) {
+        bench *b = bench_new_code(&ops[i].opcode, 1u);
+
+        fill_oam(b);
+        b->gb->cpu.b = b->gb->cpu.h = (uint8_t)(ops[i].rr >> 8);
+        b->gb->cpu.c = b->gb->cpu.l = (uint8_t)ops[i].rr;
+        at(b, 1u, 18u);
+        snapshot(b);
+        gb_step(b->gb);
+        gb_bus_sync(b->gb);
+        GBT_CHECK(t, ops[i].corrupts ? corrupted_by_write(b, 0x28u)
+                                     : untouched(b));
+        bench_free(b);
+    }
+}
+
+/* --- The mode 2 edges (phase-5.md, M5) -----------------------------------
+ *
+ * Outside the write lock the scan still reports row $00 (dots 0-5) or row
+ * $A0 (dots 82-83), and there SameBoy's DMG corrupts OAM by the CPU's
+ * address, against Pan Docs' "the actual read/write address ... ha[s] no
+ * effect" (read_high_memory, memory.c:561-614; write_high_memory,
+ * memory.c:1390-1417). docboy's held-out oam_bug ROMs, verified on a DMG,
+ * fail without them where SameBoy passes (phase-5.md, "Held-out run").
+ * The expected OAM below is computed from the snapshot with SameBoy's
+ * statements in their order, byte by byte (each formula is bitwise). */
+
+static uint8_t majority(uint8_t a, uint8_t b, uint8_t c)
+{
+    return (uint8_t)((a & b) | (a & c) | (b & c));
+}
+
+/* A read at dot 3 of a visible line, where only reads are locked and the
+ * row is $00 (gb_ppu_locks; M2), below $FEA0: the first word of OAM and
+ * the first word of the address's row become
+ * row[0] | (oam[0] & word at the address) (bitwise_glitch_read), and the
+ * rest of the address's row is copied over row 0 (memory.c:565-573). At
+ * $FEA0 and up nothing happens. */
+static void test_read_edge_at_row_00(gbt_ctx *t)
+{
+    static const uint16_t addrs[] = {0xFE00u, 0xFE13u, 0xFE5Eu, 0xFE9Fu,
+                                     0xFEA0u};
+    size_t i;
+
+    for (i = 0; i < GBT_COUNT(addrs); i++) {
+        bench *b = bench_new();
+        unsigned a = addrs[i] & 0xFFu, r = a & 0xF8u, w = a & 0xFEu, j;
+        uint8_t want[0xA0];
+
+        fill_oam(b);
+        at(b, 1u, 3u);
+        GBT_CHECK(t, gb_ppu_oam_row(b->gb) == 0x00u);
+        GBT_CHECK(t, gb_ppu_locks(b->gb) == GB_LOCK_OAM_READ);
+        snapshot(b);
+        memcpy(want, b->before, sizeof want);
+        if (addrs[i] < 0xFEA0u) {
+            for (j = 0; j < 2u; j++)
+                want[r + j] = want[j] =
+                    (uint8_t)(want[r + j] | (want[j] & want[w + j]));
+            for (j = 2; j < 8u; j++)
+                want[j] = want[r + j];
+        }
+        GBT_CHECK(t, cpu_read(b, addrs[i]) == 0xFFu);
+        GBT_CHECK(t, memcmp(want, b->gb->oam, sizeof want) == 0);
+        bench_free(b);
+    }
+}
+
+/* A read at dots 82-83, where only reads are locked and the row is $A0,
+ * below $FEA0: with T = $98 | (address & 6), a the word at $9C, b the word
+ * at T and c the word at the address's row, the word at T becomes, by the
+ * address's bits 2-1, the majority of a, b and c (0-1, DMG), the majority
+ * with c the word at the address (2-3), nothing (4-5) or b | (a & c)
+ * (6-7); then row $98 is copied over the address's row (memory.c:574-611).
+ */
+static void test_read_edge_at_row_a0(gbt_ctx *t)
+{
+    static const uint16_t addrs[] = {0xFE00u, 0xFE21u, 0xFE42u,
+                                     0xFE6Bu, 0xFE74u, 0xFE9Du,
+                                     0xFE9Eu, 0xFE57u, 0xFEA0u};
+    static const unsigned dots[] = {82u, 83u};
+    size_t i, d;
+
+    for (d = 0; d < GBT_COUNT(dots); d++)
+        for (i = 0; i < GBT_COUNT(addrs); i++) {
+            bench *b = bench_new();
+            unsigned addr = addrs[i] & 0xFFu, j;
+            unsigned tgt = 0x98u | (addr & 6u), r = addr & 0xF8u;
+            uint8_t want[0xA0];
+
+            fill_oam(b);
+            at(b, 1u, dots[d]);
+            GBT_CHECK(t, gb_ppu_oam_row(b->gb) == 0xA0u);
+            GBT_CHECK(t, gb_ppu_locks(b->gb) & GB_LOCK_OAM_READ);
+            GBT_CHECK(t, !(gb_ppu_locks(b->gb) & GB_LOCK_OAM_WRITE));
+            snapshot(b);
+            memcpy(want, b->before, sizeof want);
+            if (addrs[i] < 0xFEA0u) {
+                for (j = 0; j < 2u; j++) {
+                    uint8_t a = want[0x9Cu + j], bb = want[tgt + j];
+                    uint8_t c = want[r + j];
+
+                    switch (addr & 6u) {
+                    case 0u:
+                        want[tgt + j] = majority(a, bb, c);
+                        break;
+                    case 2u:
+                        want[tgt + j] =
+                            majority(a, bb, want[(addr & 0xFEu) + j]);
+                        break;
+                    case 4u:
+                        break;
+                    default:
+                        want[tgt + j] = (uint8_t)(bb | (a & c));
+                        break;
+                    }
+                }
+                for (j = 0; j < 8u; j++)
+                    want[r + j] = want[0x98u + j];
+            }
+            GBT_CHECK(t, cpu_read(b, addrs[i]) == 0xFFu);
+            GBT_CHECK(t, memcmp(want, b->gb->oam, sizeof want) == 0);
+            bench_free(b);
+        }
+}
+
+/* A write that goes through (no write lock, no OAM DMA) at row $00, dots
+ * 0-3: below $FEA0 it lands, then the first two bytes of OAM become the
+ * majority of themselves and the bytes at the address's row and at the
+ * address (rounded to a word), and the rest of the address's row is
+ * copied over row 0; at $FEA0 and up it lands at OAM byte address & 7
+ * (memory.c:1403-1416). */
+static void test_write_edge_at_row_00(gbt_ctx *t)
+{
+    static const uint16_t addrs[] = {0xFE00u, 0xFE13u, 0xFE5Eu,
+                                     0xFE9Fu, 0xFEA5u, 0xFEFFu};
+    static const unsigned dots[] = {0u, 3u};
+    size_t i, d;
+
+    for (d = 0; d < GBT_COUNT(dots); d++)
+        for (i = 0; i < GBT_COUNT(addrs); i++) {
+            bench *b = bench_new();
+            unsigned a = addrs[i] & 0xFFu, r = a & 0xF8u, j;
+            uint8_t want[0xA0];
+
+            fill_oam(b);
+            at(b, 1u, dots[d]);
+            GBT_CHECK(t, gb_ppu_oam_row(b->gb) == 0x00u);
+            GBT_CHECK(t, !(gb_ppu_locks(b->gb) & GB_LOCK_OAM_WRITE));
+            snapshot(b);
+            memcpy(want, b->before, sizeof want);
+            if (addrs[i] < 0xFEA0u) {
+                want[a] = 0x5Au;
+                want[0] = majority(want[0], want[r], want[a & 0xFEu]);
+                want[1] =
+                    majority(want[1], want[r + 1u], want[(a & 0xFEu) | 1u]);
+                for (j = 2; j < 8u; j++)
+                    want[j] = want[r + j];
+            } else {
+                want[a & 7u] = 0x5Au;
+            }
+            cpu_write(b, addrs[i], 0x5Au);
+            GBT_CHECK(t, memcmp(want, b->gb->oam, sizeof want) == 0);
+            bench_free(b);
+        }
+}
+
+/* A write that goes through at row $A0, dots 82-83, below $FEA0: before
+ * it lands, each byte i of the address's row becomes byte $98 + i, except
+ * the two bytes of the address's word, which become the majority of
+ * themselves, byte $9C and byte $98 + i, in that order of i (byte $9C can
+ * change on the way when the address is in row $98); at $FEA0 and up
+ * nothing happens (memory.c:1390-1401). */
+static void test_write_edge_at_row_a0(gbt_ctx *t)
+{
+    static const uint16_t addrs[] = {0xFE00u, 0xFE21u, 0xFE46u, 0xFE6Bu,
+                                     0xFE9Cu, 0xFE99u, 0xFEC0u};
+    size_t i;
+
+    for (i = 0; i < GBT_COUNT(addrs); i++) {
+        bench *b = bench_new();
+        unsigned a = addrs[i] & 0xFFu, r = a & 0xF8u, j;
+        uint8_t want[0xA0];
+
+        fill_oam(b);
+        at(b, 1u, 82u);
+        GBT_CHECK(t, gb_ppu_oam_row(b->gb) == 0xA0u);
+        snapshot(b);
+        memcpy(want, b->before, sizeof want);
+        if (addrs[i] < 0xFEA0u) {
+            for (j = 0; j < 8u; j++)
+                want[r + j] =
+                    (j & 6u) != (a & 6u)
+                        ? want[0x98u + j]
+                        : majority(want[r + j], want[0x9Cu], want[0x98u + j]);
+            want[a] = 0x5Au;
+        }
+        cpu_write(b, addrs[i], 0x5Au);
+        GBT_CHECK(t, memcmp(want, b->gb->oam, sizeof want) == 0);
+        bench_free(b);
+    }
+}
+
+/* The edges need the scan's row: in VBlank a read or a write at the same
+ * addresses changes nothing but the written byte (M2: no row there; the
+ * first line after the LCD is turned on reports none either, "OAM row
+ * with the LCD off and on its first line" in test_ppu.c). */
+static void test_no_edge_without_the_scan(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    fill_oam(b);
+    at(b, 150u, 3u);
+    snapshot(b);
+    (void)cpu_read(b, 0xFE13u);
+    cpu_write(b, 0xFE13u, 0x5Au);
+    cpu_write(b, 0xFEA5u, 0x5Au);
+    b->before[0x13] = 0x5Au;
+    GBT_CHECK(t, untouched(b));
+    bench_free(b);
+}
+
+/* The read edge needs the read lock, which comes three clocks after the
+ * row turns $00 at the line's start (SameBoy display.c:1768-1775): at
+ * dots 0-2 a read below $FEA0 reads OAM and changes nothing; at dot 3 it
+ * takes the edge ("read edge at row $00"). */
+static void test_no_read_edge_before_the_read_lock(gbt_ctx *t)
+{
+    static const unsigned dots[] = {0u, 1u, 2u};
+    size_t i;
+
+    for (i = 0; i < GBT_COUNT(dots); i++) {
+        bench *b = bench_new();
+
+        fill_oam(b);
+        at(b, 1u, dots[i]);
+        GBT_CHECK(t, gb_ppu_oam_row(b->gb) == 0x00u);
+        GBT_CHECK(t, !(gb_ppu_locks(b->gb) & GB_LOCK_OAM_READ));
+        snapshot(b);
+        GBT_CHECK(t, cpu_read(b, 0xFE13u) == b->before[0x13]);
+        GBT_CHECK(t, untouched(b));
+        bench_free(b);
+    }
+}
+
+/* With an OAM DMA running the edges do nothing: a read gets the DMA's
+ * $FF before the read lock is considered (memory.c:555-558) and a write
+ * is dropped (:1380-1383). The transfer starts 16 dots before the access
+ * (the write and the three M-cycles before its first copy, as in "write
+ * corrupts during OAM DMA"), so it has copied a byte or two to the start
+ * of OAM, which the check leaves out; the edges would change the bytes of
+ * row $10 ($FE13) or row $98 at the other end. */
+static void test_no_edge_during_oam_dma(gbt_ctx *t)
+{
+    static const struct {
+        unsigned line, dot, access_dot;
+    } where[] = {{0u, 443u, 3u}, {1u, 66u, 82u}};
+    size_t i, k;
+
+    for (i = 0; i < GBT_COUNT(where); i++)
+        for (k = 0; k < 2u; k++) {
+            bench *b = bench_new();
+            unsigned d;
+
+            fill_oam(b);
+            at(b, where[i].line, where[i].dot);
+            cpu_write(b, 0xFF46u, 0xC0u);
+            gb_cpu_cycle_no_access(&b->gb->cpu);
+            gb_cpu_cycle_no_access(&b->gb->cpu);
+            gb_cpu_cycle_no_access(&b->gb->cpu);
+            gb_bus_sync(b->gb);
+            GBT_CHECK(t, b->gb->ppu.dot == where[i].access_dot);
+            GBT_CHECK(t, gb_dma_blocks_oam_read(b->gb));
+            snapshot(b);
+            if (k == 0)
+                GBT_CHECK(t, cpu_read(b, 0xFE13u) == 0xFFu);
+            else
+                cpu_write(b, 0xFE13u, 0x5Au);
+            d = b->gb->dma.dest;
+            GBT_CHECK(t, d < 0x10u);
+            GBT_CHECK(t, memcmp(b->before + d, b->gb->oam + d, 0xA0u - d) == 0);
+            bench_free(b);
+        }
 }
 
 int main(void)
@@ -561,6 +990,20 @@ int main(void)
         {"read takes its row's pattern", test_read_takes_its_rows_pattern},
         {"read rows $20, $40, $60 and $80", test_read_rows_20_40_60_80},
         {"read outside the write lock", test_read_outside_the_write_lock},
+        {"read with and without an IDU step",
+         test_read_with_and_without_an_idu_step},
+        {"no read corruption without the scan",
+         test_no_read_corruption_without_the_scan},
+        {"read corrupts during OAM DMA", test_read_corrupts_during_oam_dma},
+        {"triggers through instructions", test_triggers_through_instructions},
+        {"read edge at row $00", test_read_edge_at_row_00},
+        {"read edge at row $A0", test_read_edge_at_row_a0},
+        {"write edge at row $00", test_write_edge_at_row_00},
+        {"write edge at row $A0", test_write_edge_at_row_a0},
+        {"no edge without the scan", test_no_edge_without_the_scan},
+        {"no read edge before the read lock",
+         test_no_read_edge_before_the_read_lock},
+        {"no edge during OAM DMA", test_no_edge_during_oam_dma},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

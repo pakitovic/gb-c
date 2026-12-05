@@ -209,9 +209,12 @@ list(APPEND gb_sc_tests ${gb_sc_oam_bug_tests})
 # iterations, about 330,000 instructions. Each of SameBoy's DMG-B read
 # formulas turns the read ROMs red when it is removed. The two read ROMs
 # were pending until the read trigger landed (D5, fourth step), as the
-# singles above were; the list is empty.
+# singles above were; the list is empty. The two edge ROMs access OAM
+# below $FEA0, so the sweep's first and last steps also run SameBoy's mode
+# 2 edge cases (D11).
 set(gb_sc_oam_bug_synthetic_pending "")
-set(gb_sc_oam_bug_synthetic_roms oam-bug-read oam-bug-read-inc oam-bug-inc-bc)
+set(gb_sc_oam_bug_synthetic_roms oam-bug-read oam-bug-read-inc oam-bug-inc-bc
+  oam-bug-read-edge oam-bug-write-edge)
 set(gb_sc_oam_bug_synthetic_instructions 350000)
 set(gb_sc_oam_bug_synthetic_tests "")
 foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
