@@ -172,10 +172,10 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 **Scope:** the DMG joypad behind `JOYP` (`$FF00`) and the `STOP` instruction in full. `JOYP` is a 2×4 matrix: bits 5–4 select the rows, bits 3–0 show the selected buttons, active low (Pan Docs, "Joypad Input"; GBCTR, "Port P1"). The joypad interrupt is a high-to-low edge on those four visible lines (Pan Docs, "INT $60"). `STOP` follows Pan Docs' chart ("Using the STOP Instruction"): a held, selected button changes its length and mode; otherwise it enters STOP mode, resets `DIV` and freezes the counter until a selected line goes low. This closes what phases 2 and 3 deferred: the branches with a button held, the wake-up, the `DIV` reset and the frozen counter (`docs/research/phase-2.md`, D7; `docs/research/phase-3.md`, closing review). DMG only: the CGB speed switch through `KEY1` is phase 17.
 
-**Depends on phase 4:** what the PPU and the LCD do during `STOP` with the LCD on. SameBoy, docboy, daid and Pan Docs disagree and no hardware capture was found, so it stays out of this gate as an open question (`docs/research/phase-6-notes.md`).
+**Depends on phase 4:** what the PPU and the LCD do during `STOP` with the LCD on. SameBoy, docboy, daid and Pan Docs disagree and no hardware capture was found, so it stays out of this gate as an open question (`docs/research/phase-6.md`, M8).
 
 **Deliverables**
-- Research dossier `docs/research/phase-6.md`, written when the phase starts (`AGENTS.md`, phase cycle), seeded with the pre-research notes in `docs/research/phase-6-notes.md`, which the dossier absorbs and replaces.
+- Research dossier `docs/research/phase-6.md`, written when the phase starts (`AGENTS.md`, phase cycle), seeded with the pre-research notes `docs/research/phase-6-notes.md`, which the dossier absorbed and replaced (the file is deleted; git history keeps it).
 - `JOYP` built from the matrix: the frontend sets the buttons with `gb_set_joypad()` and the core derives the visible lines from them and the row selection on every read; post-boot value `$CF`.
 - The joypad interrupt raised by the visible edge, whether a button or a selection write causes it (SameBoy `GB_update_joyp()`, `Core/joypad.c`), never by a "button changed" event.
 - SameBoy's DMG selection switch delay (`Core/memory.c`, `JOYP` write), with a unit test citing its line.

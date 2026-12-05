@@ -1,0 +1,460 @@
+# Phase 6 research dossier — Joypad and STOP
+
+This is the phase 6 dossier required by the phase cycle in `AGENTS.md`. It is
+written before any phase 6 code and reviewed by the maintainer first. It
+lists the hardware mechanisms in scope, how SameBoy and docboy model them and
+where they differ, the pitfalls gb-cycle hit, what SameBoy does on the gate
+tests (measured, not assumed), the test lists, and the decisions proposed to
+the maintainer (D-numbers, decision log at the end). It absorbs and replaces
+the pre-research notes `docs/research/phase-6-notes.md` (2026-12-03), which
+this change deletes; every note was checked against its source and is
+either confirmed below or corrected.
+
+**Status: draft, 2026-12-05.** D1–D8 are proposed; Q1–Q6 are open and are
+put to the maintainer one at a time.
+
+Phase 6 adds the joypad behind `JOYP` (`$FF00`) and completes `STOP`: the
+branches with a button held, the `DIV` reset, the counter frozen while
+stopped and the wake-up. DMG only; gb-c is a DMG-B (`AGENTS.md`).
+
+Metaphor: the joypad is a doorbell panel with two rows of four buttons and
+one shared set of four wires to the CPU. `JOYP`'s bits 5–4 choose which rows
+are wired up; the four wires read low where a wired button is pressed. The
+interrupt is a chime on the wires, not on the buttons: it sounds when a wire
+goes from high to low, whether a finger or a change of rows caused it. `STOP`
+puts the house to sleep with the clocks stopped; a wire going low wakes it.
+
+## Sources (pinned)
+
+| Source | Version | Read |
+|---|---|---|
+| Pan Docs | `gbdev/pandocs` `190746a8` (2026-12-03) | `Joypad_Input.md`, `Interrupt_Sources.md` ("INT $60"), `Reducing_Power_Consumption.md` ("Using the STOP Instruction", `stop_diagram`), `Timer_and_Divider_Registers.md`, `Timer_Obscure_Behaviour.md` |
+| GBCTR | `8a7a0128` (as the notes) | `peripherals/p1.typ`; `STOP` is still `TODO` in `cpu/instruction-set.typ` |
+| SameBoy | commit `ea667ad79aa28409f034b1fd6da7304e1844750d` (the one `tools/sameboy-compare` pins) | `Core/joypad.c`, `Core/memory.c` (`JOYP` read `:647-653`, write `:1592-1626`, `GB_dma_run` `:1880-1882`), `Core/sm83_cpu.c` (`enter_stop_mode` `:357`, `leave_stop_mode` `:370`, `stop` `:385`, `GB_cpu_run` `:1606-1619`), `Core/timing.c` (`timers_run` `:297-303`, `GB_advance_cycles` `:553-558`), `Core/display.c` (`:221-232`, `:1593-1599`), `Core/gb.c` (`:1725`) |
+| docboy | commit `63fba7b07d8e7f5331bd1d61e18ddb89febcbb9b` | `src/docboy/docboy/joypad/joypad.cpp`, `stop/stopcontroller.cpp`, `cpu/cpu.cpp` (`stop_m0`), `tests/config/dmg.json`, `tests/testutils/testutils/runners.h` |
+| docboy-test-suite | commit `e417e4e7cf1bf9f978b028a8f72204c7e1bfc5dd` | sources of the docboy ROMs (`source/dmg/...`, `inc/test.inc`) |
+| little-things-gb | `pinobatch/little-things-gb`, `master` of 2026-12-05 | `tellinglys/src/main.z80` (pass rule); ROM and `tellinglys-dmg.png` from c-sp v7.0 |
+| gbmicrotest | c-sp v7.0 | `poweron_joy_000.gb` (`$FF82` = `$01` pass) |
+| gb-cycle | `fca4fb1f` | `docs/hardware/JOYPAD.md`, `INTERRUPTS.md`: lessons only (`AGENTS.md`, oracles) |
+
+## Mechanisms in scope
+
+### M1. `JOYP` and the matrix
+
+- Bits 7–6 unused, read 1. Bits 5–4 select the buttons (bit 5) and the
+  d-pad (bit 4), 0 = selected, read/write. Bits 3–0 read-only, active low
+  (Pan Docs, GBCTR). With both rows selected a line reads low if either row
+  pulls it low (SameBoy `GB_update_joyp()`, `joypad.c:126-130`, case 0;
+  docboy `read_keys()`); with neither, `$F`.
+- Power-on and post-boot value `$CF`: both rows selected, nothing pressed.
+  SameBoy sets `$CF` at reset (`gb.c:1725`) and the boot ROM does not write
+  `JOYP`; gbmicrotest `poweron_joy_000` and docboy `boot_regs_joypad` check
+  it. gb-c reads `$FF` today (`docs/research/phase-3.md`, D5) and
+  `gb_set_joypad()` is a no-op (`gb.c`).
+- **Opposing directions.** SameBoy releases Right when Left is pressed and
+  Down when Up is (`joypad.c:108-117`) unless `illegal_inputs_allowed`: a
+  frontend policy against games that break, not hardware (its comment:
+  "somewhat possible"). It stays out of the core (D3).
+
+### M2. The joypad interrupt
+
+- Pan Docs ("INT $60"): requested when any of bits 3–0 goes from high to
+  low. SameBoy compares the visible nibble before and after every update and
+  sets `IF` bit 4 on any 1→0 bit (`joypad.c:136-141`), so a `JOYP` write that
+  exposes a held button raises it too. gb-cycle's notes say the same.
+- **docboy disagrees:** it raises the interrupt on any change of a selected
+  button, press or release, and never on a selection write
+  (`joypad.cpp`, `set_key_state()`); its comment justifies the release by
+  switch bounce. The roadmap already chose SameBoy's edge and kept bounce out
+  of the core (phase 6 deliverables).
+- **Switch bounce** is in SameBoy, on by default on DMG: a change opens a
+  window of up to `$FFF` clocks (`$1FFF` for Start and Select) in which the
+  line flips by a pseudo-random function of `DIV` and the PPU position
+  (`joypad.c:5-78`); `GB_set_emulate_joypad_bouncing()` turns it off. It
+  belongs to the mechanical switch, not the chip. See Q2 for the one gate test
+  it touches.
+
+### M3. The selection switch delay (SameBoy, DMG only)
+
+A `JOYP` write that changes bits 5–4 does not switch the rows at once
+(`memory.c:1597-1625`, `joypad.c:223-231`). With `old` and `new` the two-bit
+selections:
+
+| `old` → `new` (bits 5–4) | Delay (clocks) |
+|---|---|
+| `00` → `01`, `10` → `01`, `00` → `11`, `10` → `11` | 48 |
+| `00` → `10`, `01` → `10`, `01` → `11` | 24 |
+| any → `00`, `11` → `01`, `11` → `10` | 0 |
+
+During the delay the rows wired are `old AND new` (each row selected by
+either), reads show `new` in bits 5–4, and when it ends the rows become
+`new` (`joyp_switch_value`); each change re-evaluates the lines and so can
+raise the interrupt. A second write during the delay first completes the
+pending switch. MGB has its own values (phase 15); SGB and CGB have none.
+A write that leaves bits 5–4 alone does nothing. Pan Docs only says programs
+read `JOYP` several times "allowing the inputs to stabilize". No ROM test
+needs it (measured below); it is the delay of the matrix lines settling, so
+it stays, as the roadmap asks, with a unit test and a synthetic
+`sameboy-compare` ROM (D1).
+
+### M4. When an input lands
+
+The frontend changes buttons between `gb_step` calls (the public API has no
+other input point). SameBoy does the same (`GB_set_key_state()` between
+`GB_run()` calls) and applies the change at the next clock advance, in
+`GB_joypad_run()` from `GB_advance_cycles()` (`timing.c:553`), not at the
+call. The difference is observable: SameBoy samples `IE & IF` at the start of
+`GB_cpu_run()`, before any advance, so a press made before an instruction
+raises `IF` during it and is dispatched one instruction later than if `IF`
+were set at the call. A halted DMG CPU advances 2 clocks before sampling
+(`sm83_cpu.c:1625-1634`, what gb-c's `gb_cpu_cycle_halted()` models), so it
+sees the press in the same step. gb-c follows SameBoy (D2).
+
+### M5. `STOP`: the four DMG branches and the entry
+
+Pan Docs' chart (Lior Halphon), DMG branches, equal to SameBoy's `stop()`
+(`sm83_cpu.c:385-452`) and docboy's `stop_m0()` table:
+
+| Selected line low | `IE & IF` | Result |
+|---|---|---|
+| no | no | STOP mode, `DIV` reset, 2 bytes |
+| no | yes | STOP mode, `DIV` reset, 1 byte |
+| yes | no | HALT mode, `DIV` not reset, 2 bytes |
+| yes | yes | nothing (a 1-byte NOP), `DIV` not reset |
+
+"Selected line low" is `JOYP`'s visible nibble `!= $F` (SameBoy
+`exit_by_joyp`; docboy `read_keys() != $F`), so it follows the selection and,
+during M3's delay, the rows wired. Phase 2 built the first two rows without
+the reset (`docs/research/phase-2.md`, D7). SameBoy's order on entry, each
+step needed by a gate test (see "What SameBoy does on the gate tests"):
+
+1. the OAM DMA is caught up (`GB_dma_run`);
+2. `DIV` is written through the ordinary `DIV` write (`GB_write_memory`),
+   so a falling edge of the timer's selected bit increments `TIMA`, as any
+   `DIV` write does (Pan Docs, "Timer Obscure Behaviour");
+3. with IME clear, the counter stays held 4 more clocks (`div_cycles = -4`,
+   "Emulate the CPU-side DIV-reset signal being held", "TODO: I don't trust
+   this if", `sm83_cpu.c:360-362`); see Q3;
+4. `stopped` is set, and only then is the second byte read (no request
+   pending), so its M-cycle already runs frozen (M6).
+
+In the HALT branch the CPU is halted with `just_halted`, as `HALT` leaves it.
+SameBoy also reads `[PC]` untimed on entry, which only matters for the OAM
+bug with `PC` in OAM; gb-c keeps it not emitted (`docs/research/phase-5.md`,
+D3, M6). CGB's speed-switch branches are phase 17.
+
+### M6. While stopped
+
+- **Counter frozen:** `timers_run()` returns at once (`timing.c:299-304`), so
+  `DIV`, `TIMA` and every edge of the 16-bit counter stop (Pan Docs: `DIV`
+  "only begins ticking again once `stop` mode ends"). gb-c's serial clock is
+  an edge of that counter (`gb_serial_counter_edge()`, phase 3, D3), so it
+  stops with it, as in SameBoy. The APU's frame sequencer is phase 8; the
+  RTC (docboy keeps it running) is phase 7.
+- **OAM DMA frozen:** `GB_dma_run()` returns while stopped (`memory.c:1882`)
+  and is not called (`timing.c:556`, "TODO: Verify what happens in STOP
+  mode"); gb-c's DMA already stops while `cpu.stopped` (`bus.c`). docboy's
+  `dma_stop_during_transfer_timing_round1/2` are held-out.
+- **PPU frozen (DMG):** "The PPU does not advance while in STOP mode on the
+  DMG" (`display.c:1593-1599`): it keeps its state, and at every
+  `LCDC_PERIOD` with the LCD on SameBoy hands over an artificial frame
+  filled with BGP's colour 0 (`display.c:221-232`). docboy instead runs the
+  PPU 60,852 more clocks, then clears the LCD and keeps the PPU state
+  (`stopcontroller.cpp`, "TODO: understand what really happens"). See Q1.
+- **The joypad keeps running:** SameBoy calls `GB_joypad_run()` on every
+  advance, stopped or not, so M3's delay ends and inputs land (M4) while
+  stopped.
+- gb-c today advances everything during a stopped M-cycle
+  (`gb_cpu_cycle_no_access()`): the timer and the PPU run on.
+
+### M7. Wake-up
+
+SameBoy, each `GB_cpu_run()` while stopped (`sm83_cpu.c:1608-1619`): advance
+4 clocks (frozen), then if the visible nibble is not `$F`, leave STOP mode and
+advance 8 more clocks, now unfrozen; the next instruction follows. Leaving
+gives the OAM DMA 4 clocks at once (`leave_stop_mode`, `dma_cycles = 4`,
+"TODO: verify this"). No interrupt is needed: `IE` and `IME` play no part in
+the wake; a joypad interrupt raised by the same edge is dispatched afterwards
+by the ordinary path. docboy checks once per M-cycle and ticks the timer on
+the waking M-cycle. Pan Docs: "STOP is terminated by one of the P10 to P13
+lines going low."
+
+gb-cycle's notes describe a "STOP wake glitch" dispatching to `$0000` with
+`IME` set (`INTERRUPTS.md`). Pan Docs, SameBoy and docboy have nothing of the
+kind for DMG; it has no source and is not modelled (see pitfalls).
+
+### M8. `STOP` with the LCD on (open, outside the gate)
+
+Pan Docs: on DMG, `STOP` with the LCD on draws a black line and can damage
+the hardware; on CGB the screen goes black. SameBoy freezes the PPU (M6);
+docboy runs it 60,852 clocks then clears the LCD; daid `stop_instr` expects
+white with an emulator-made reference. SameBoy fails all ten of docboy's
+LCD-on `STOP` tests (`ppu/interactive/stop_read_ly*`, `stop_read_stat*`,
+`stop_trigger_interrupt`; measured below). No hardware capture was found. The
+roadmap keeps this out of the gate; Q1 is only about which model gb-c runs
+meanwhile.
+
+## How SameBoy and docboy are built
+
+- **SameBoy:** `joypad.c` holds the keys and computes `JOYP`'s nibble
+  (`GB_update_joyp()`) whenever an advance finds the inputs changed or a
+  delay or bounce running (`GB_joypad_run()`); the `JOYP` write in
+  `memory.c` starts the delay. `stop()` and `GB_cpu_run()` in `sm83_cpu.c`
+  own STOP; the timer, PPU and DMA check `gb->stopped`. About 150 lines for
+  the DMG part, faux analog and bounce excluded.
+- **docboy:** lockstep; a `Joypad` object with the selection and keys, and a
+  `StopController` ticked instead of the system while stopped.
+- **gb-c** fits SameBoy's shape (D1): a joypad unit with its own state in
+  `gb_core_t`, advanced in the same block calls as the timer, the bus routing
+  `$FF00` to it, and the CPU asking it for the visible nibble on `STOP`.
+
+## Pitfalls gb-cycle hit (lessons only)
+
+- It made the selection write take effect "on the access T-cycle"
+  (`JOYPAD.md`, "Timing / accuracy requirements"), with no source, against
+  SameBoy's delay (M3).
+- It modelled a "STOP wake glitch" that dispatches to `$0000` with `IME`
+  set, with no source (M7). A claim from its notes in CPU timing needs Pan
+  Docs, GBCTR, SameBoy or docboy behind it (`AGENTS.md`, oracles); none has it.
+- It routed input through a lockstep scheduler phase ("ExternalEventIngress"),
+  which gb-c does not have and does not need: M4 gives the same ordering from
+  the block advance.
+- `tellinglys` failed for it when the presses landed at nearly the same `LY`
+  (`docs/TODO.md`, `TELLINGLYS-IRQ-ENTROPY`). The ROM passes when the bits
+  that differ between the bitwise AND and OR of the eight `LY` values are 5
+  or more (`main.z80`, "Fewer than 5 bits of entropy"), so the input script
+  must spread the presses over the frame (D7).
+- What holds from its notes, all confirmed above by Pan Docs or SameBoy: the
+  edge is on the visible nibble, a selection write can raise it, the
+  frontend sets a button state and never writes `JOYP`.
+
+## What SameBoy does on the gate tests
+
+Measured on 2026-12-05 with SameBoy `ea667ad7` (`GB_MODEL_DMG_B`, official
+boot ROM, power-on seed 0 as `tools/sameboy-compare` sets it, bouncing off
+unless stated) through a scratch harness kept outside the repository, which
+runs to the `$0100` handoff, clears `$FFF0`, then applies docboy's input
+script from `tests/config/dmg.json` with times counted in clocks from
+`$0100` (docboy's runner counts from `$0100` too when it runs with no boot
+ROM, its default). The held-out ROMs were not run on either core.
+
+| Test | Input (clocks from `$0100`, or after an opcode) | SameBoy |
+|---|---|---|
+| docboy `boot/boot_regs_joypad` | — | pass |
+| gbmicrotest `poweron_joy_000` | — | pass (`$FF82` = `$01`, `JOYP` `$CF`) |
+| docboy `joypad/interactive/*`, the six without `_release` | press after `LD B,B` | pass |
+| docboy `joypad_buttons_interrupt_release`, `joypad_dpad_interrupt_release` | press after `LD B,B`, release after `LD C,C` | fail (`$02`); pass with bouncing on |
+| docboy `joypad/interactive_visual/*` (4 ROMs, 24 input cases) | at 0 and 4 | all 24 match docboy's PNGs |
+| docboy `cpu/interactive/stop_joypad{0,1}_interrupt{0,1}` | up at 8,192 or at 0 | pass |
+| docboy `cpu/interactive_visual/stop_immediate_exit` | A at 0, release at 131,072, A at 262,144 | matches docboy's PNG |
+| docboy `cpu/interactive_visual/stop_immediate_exit_joypad_interrupt` | A at 0, release at 131,072 | never finishes; passes with bouncing on (Q2) |
+| docboy `timers/interactive/stop_read_tima_round1/2`, `stop_tima_falling_edge` | A at 65,536 | pass |
+| little-things-gb `tellinglys` | docboy's eight presses, 2,621,440 to 24,903,680 | matches `tellinglys-dmg.png` at 50,000,000 |
+| docboy `ppu/interactive/stop_*` (10, LCD on; not listed) | A at 65,536 | all fail |
+
+**Which of SameBoy's details the gate needs.** SameBoy rebuilt with one
+detail removed at a time, against the STOP and timer tests above:
+
+| Removed | Turns red |
+|---|---|
+| the `DIV` reset on entry (M5, step 2) | `stop_tima_falling_edge`, `stop_read_tima_round2`, `stop_joypad0_interrupt0`, `stop_joypad0_interrupt1` |
+| the 4-clock hold with IME clear (M5, step 3) | `stop_read_tima_round1` |
+| the 8 clocks after waking (M7) | `stop_read_tima_round2` |
+| the selection switch delay (M3) | none |
+
+Every listed STOP and timer test runs with IME clear, so none of them tells
+SameBoy's `if (!ime)` from an unconditional hold (Q3).
+
+**The docboy STOP and timer tests keep the LCD on.** They are run from the
+post-boot state with the LCD on, and their success path waits for VBlank
+(`TestPrepareEnd`, `inc/test.inc`), so the number of instructions after the
+wake depends on where the PPU stands. `tools/sameboy-compare` on them (gate
+criterion 7) therefore agrees only if gb-c's PPU does during STOP what
+SameBoy's does (Q1).
+
+**`stop_immediate_exit_joypad_interrupt` needs bounce.** Its source
+(`source/dmg/cpu/interactive_visual/`) presses A before `STOP` with the
+joypad interrupt enabled and IME clear: `STOP` takes the HALT branch, and
+only an interrupt request can end the HALT. With A held and no other input,
+the visible nibble never goes from high to low again until A is released and
+pressed again, and the script only releases it. docboy raises the interrupt
+on the release (M2); SameBoy raises it only with bouncing on, where the
+press's own bounce ends the HALT at clock 9,264, before the release. It is
+the same case as the two `_release` tests (Q2).
+
+## Decisions
+
+### D1. A joypad unit, routed by the bus
+
+The joypad owns the button state set by `gb_set_joypad()`, the selection
+bits, M3's delay and the visible nibble; it raises `IF` bit 4 on a 1→0 bit of
+the nibble, whatever changed it (a button, a selection write, the end of a
+delay), never on a "button changed" event (roadmap; SameBoy
+`GB_update_joyp()`). It is advanced in the block calls with the timer, and
+only does work while an input change or a delay is pending. The bus routes
+`$FF00` reads and writes to it (a read catches it up first, as SameBoy's
+`GB_timing_sync`). The CPU asks it for the nibble on `STOP` and while
+stopped. Unit tests: each row, both, none; the edge from a button and from a
+selection write; no interrupt from an unselected row; the delay for every
+transition in M3's table with a read in it, at its end and after; post-boot
+`$CF`. The delay is also guarded by a synthetic `sameboy-compare` ROM that
+holds a button and reads `JOYP` at every M-cycle after each selection change,
+folding the reads into registers, as phase 5's sweep ROMs do, because no ROM
+test turns red without it (measured).
+
+### D2. Inputs land at the next clock, as SameBoy's
+
+`gb_set_joypad()` stores the buttons; the joypad applies them at the first
+clock the core advances after the call (M4), so the interrupt is taken at the
+instruction SameBoy takes it. No new API: the frontend's granularity is the
+`gb_step` it already has.
+
+### D3. No bounce, no opposing-direction mask in the core
+
+Bounce is the switch's, not the chip's (roadmap). The opposing-direction mask
+is SameBoy's frontend policy (M1); a frontend can apply it before
+`gb_set_joypad()` (phase 9). `tools/sameboy-compare` turns both off on
+SameBoy (`GB_set_emulate_joypad_bouncing(false)`,
+`GB_set_allow_illegal_inputs(true)`).
+
+### D4. `STOP` as SameBoy's, step by step
+
+The four branches of M5 from the visible nibble and `IE & IF`; on entry to
+STOP mode the order of M5 (DMA caught up, `DIV` reset through the timer's
+`DIV` write path, the 4-clock hold under Q3's answer, `stopped` set before
+the second byte's M-cycle); the HALT branch leaves the CPU as `HALT` does.
+The `[PC]` entry read stays not emitted. Each step cites its SameBoy line and
+has the gate test that turns red without it (table above) plus a unit test.
+
+### D5. While stopped and on waking, as SameBoy's
+
+The counter (`DIV`, `TIMA`, the serial clock) and the OAM DMA are frozen; the
+joypad runs. Each stopped step is one M-cycle; when the visible nibble is not
+`$F` after it, the CPU leaves STOP mode, the OAM DMA gets its 4 clocks, and 8
+unfrozen clocks pass before the next instruction (M7). The PPU follows Q1.
+Unit tests: the `DIV` reset, the frozen counter over a long STOP, no serial
+bit while stopped, the wake by a selected line only, the wake with IME clear.
+
+### D6. Order of the work
+
+1. Lists and bench: the input script in `gb-romtest` and `sameboy-compare`
+   (D7), every list registered `PHASE 6` pending, the held-out ROMs fetched
+   and disabled.
+2. The joypad (D1, D2): post-boot `$CF`, the matrix, the edge; gate criteria
+   1, 2 and 5, and Blargg `oam_bug/7-timing_effect`'s comparison back to
+   10,000,000 instructions (D8).
+3. The selection switch delay (D1) with its unit test and sweep ROM.
+4. `STOP` (D4, D5): criteria 3, 4 and 7.
+5. Alleyway (Q5), the remaining unit tests, the dossier review and the
+   held-out run.
+
+### D7. The bench: an input script
+
+- **Times:** a press or release at a clock count from the `$0100` handoff
+  (docboy's `trigger_at_tick` with no boot ROM), applied at the first
+  instruction boundary at or after it: the granularity of `gb_step` on gb-c
+  and of `GB_run()` on SameBoy, so both cores get the same script.
+- **Opcode trigger:** docboy's eight `joypad/interactive` tests press "at
+  instruction" `LD B,B` (and release at `LD C,C`); see Q4.
+- **Scripts:** docboy's from `tests/config/dmg.json`; `tellinglys` with
+  docboy's eight presses (2,621,440 clocks, then every 1,310,720 to
+  24,903,680, each released 1,310,720 later), which give `LY`s with enough
+  differing bits, and a budget of 800 frames (SameBoy matches at
+  50,000,000 clocks, ~712 frames).
+- **Judging:** docboy's `$FFF0` byte (`$01` pass, `$02` fail, as phase 5),
+  and `framebuffer` on the last complete frame (phase 4, D3) for the visual
+  ones, against docboy's PNGs with docboy's palette declared per suite
+  (phase 4, D2); each of the 24 input cases of `joypad/interactive_visual`
+  is one test. Budgets: docboy's 1,424 frames.
+
+### D8. Blargg `oam_bug/7-timing_effect` gets its 10,000,000 instructions back
+
+Its `sameboy-compare` run stops at 6,600,000 instructions because its runaway
+code reads `JOYP` at instruction 6,657,764, where SameBoy reads `$CF` and gb-c
+`$FF` (`docs/research/phase-5.md`, D5; `gb_sc_oam_bug_7_instructions`,
+`tests/sameboy-compare/CMakeLists.txt`). Once `JOYP` reads as SameBoy's (D6,
+step 2) the limit goes and the run takes the other singles' 10,000,000. It
+joins gate criterion 7 (proposed amendment below).
+
+## ROM test lists
+
+| Test | Source | Detector | Label |
+|---|---|---|---|
+| gbmicrotest `poweron_joy_000` | c-sp v7.0 | `$FF82` (`gb_gbmicrotest`) | gate (criterion 1) |
+| docboy `boot/boot_regs_joypad` | docboy `63fba7b`, file by file, SHA-256 each | `memory-byte` `$FFF0` | gate (1) |
+| docboy `joypad/interactive/*` except the two `_release` | docboy | `$FFF0`, opcode-triggered script (Q4) | gate (2) |
+| docboy `joypad_buttons_interrupt_release`, `joypad_dpad_interrupt_release` | docboy | `$FFF0` | `EXPECT fail` (bounce; roadmap) |
+| docboy `joypad/interactive_visual/*`, 24 cases | docboy, ROMs and PNGs | `framebuffer` | gate (2) |
+| docboy `cpu/interactive/stop_joypad{0,1}_interrupt{0,1}`, `cpu/interactive_visual/stop_immediate_exit` | docboy | `$FFF0`, `framebuffer` | gate (3) |
+| docboy `cpu/interactive_visual/stop_immediate_exit_joypad_interrupt` | docboy | `$FFF0` | gate (3) or `EXPECT timeout` (Q2) |
+| docboy `timers/interactive/stop_read_tima_round1/2`, `stop_tima_falling_edge` | docboy | `$FFF0` | gate (4) |
+| little-things-gb `tellinglys` | c-sp v7.0 | `framebuffer`, `tellinglys-dmg.png` | gate (5) |
+| `sameboy-compare` on the STOP and timer tests above, same script | — | no divergence from `$0100` | gate (7) |
+| `sameboy-compare` on Blargg `oam_bug/7-timing_effect` | c-sp v7.0 | no divergence, 10,000,000 instructions | gate (7, D8) |
+| `sameboy-compare --synthetic` `JOYP` switch sweep (D1) | generated by the tool | no divergence | gate (6, beside the unit tests) |
+| Alleyway, `sameboy-compare frames` from power-on | local (`GB_LOCAL_ROMS`), SHA-256 | no frame differs, past frame 3,245 | Q5 |
+| docboy `interrupts/joypad_interrupt_timing_manual_round1`, `_round2`, `_ei_round1`, `_ei_round2`; `dma/interactive/dma_stop_during_transfer_timing_round1`, `_round2` | docboy | `$FFF0` | held-out |
+
+Not listed: docboy's LCD-on `ppu/*/stop_*` (M8, outside the gate), daid
+`stop_instr` (an emulator-made reference), docboy's `mbc3_rtc_*stopped*`
+(phase 7). Mooneye, Blargg, wilbertpol, SameSuite and AGE have no DMG joypad
+or `STOP` test (the notes; confirmed).
+
+## Proposed amendments to the roadmap
+
+- Gate criterion 7 also covers Blargg `oam_bug/7-timing_effect` for
+  10,000,000 instructions (D8), and, if Q5 says so, Alleyway frame by frame.
+- The bench deliverable's script takes an opcode trigger besides clock times,
+  if Q4 says so.
+- Gate criterion 3 without `stop_immediate_exit_joypad_interrupt`, if Q2 says
+  so.
+
+## Open questions (one at a time)
+
+1. **Q1 — The PPU while stopped with the LCD on.** The picture is an open
+   question the roadmap keeps outside the gate (M8), but gb-c has to run some
+   model meanwhile, and gate criterion 7 needs it: the docboy STOP and timer
+   tests stop with the LCD on and wait for VBlank afterwards, so
+   `sameboy-compare` agrees only if gb-c's PPU stands where SameBoy's does.
+   Recommended: SameBoy's model, the PPU frozen with its state and a frame
+   of BGP's colour 0 handed over every frame period while stopped, recorded
+   as unverified on hardware; docboy's 60,852-clock run-on stays the
+   alternative until a capture settles it.
+2. **Q2 — `stop_immediate_exit_joypad_interrupt`.** It needs an interrupt
+   while A stays held, which only bounce or docboy's release rule gives;
+   SameBoy without bounce never finishes it. Recommended: take it out of gate
+   criterion 3 like the two `_release` tests (bounce stays out of the core),
+   registered `EXPECT timeout` so a change shows.
+3. **Q3 — SameBoy's 4-clock hold "if IME is clear".** The hold is needed
+   (`stop_read_tima_round1`), but its condition is marked "I don't trust this
+   if" by its author and no listed test runs `STOP` with IME set.
+   Recommended: SameBoy's condition as written (the default oracle),
+   recorded as untested with IME set.
+4. **Q4 — docboy's opcode trigger.** Eight gate tests press "after `LD
+   B,B`", not at a time. Recommended: the bench's script accepts "after the
+   next `LD B,B`/`LD C,C`" besides clock times, through the opcode hook the
+   bench already has; it lives in the bench, never in the core (anti-hack
+   rule 3 is about the core changing behaviour). The alternative, a clock
+   time measured on SameBoy per test, ties the script to one emulator.
+5. **Q5 — Alleyway in the gate.** Phase 5 moved it here (D10 there): frame by
+   frame against SameBoy from power-on, through the OAM corruption at frame
+   3,245, local only (`skipped` in CI). Recommended: a gate criterion run on
+   the maintainer's machine, 4,000 frames.
+6. **Q6 — Where the joypad lives and its budget.** The bus has 23 lines left
+   (977 of 1,000, `docs/research/phase-5.md`, "Line budget"), and phase 7's
+   mappers will need them. Recommended: `src/core/joypad.c` with a budget of
+   250 lines (SameBoy's DMG part is ~150), the bus only routing `$FF00` (a
+   few lines); STOP's changes count in the CPU (964 of 2,000) and the timer
+   (170 of 500).
+
+## Line budget
+
+`AGENTS.md` has no joypad row. At `3a36d00` (phase 6 start): CPU 1,149
+(`cpu.c` 964, `cpu.h` 185) of 2,000; timer 170 of 500; bus 977 of 1,000;
+PPU 1,541 of 4,000. Q6 proposes the joypad's row.
+
+## Decision log
+
+| Date | Change |
+|---|---|
+| 2026-12-05 | First draft: M1–M8, D1–D8 proposed, Q1–Q6 open. Absorbs `docs/research/phase-6-notes.md` (deleted). Findings, measured on SameBoy: it passes every gate test but the three that need bounce (the two `_release` and `stop_immediate_exit_joypad_interrupt`); the `DIV` reset, the 4-clock hold with IME clear and the 8 wake clocks are each needed by a gate test; the selection switch delay by none; the docboy STOP and timer tests keep the LCD on, so `sameboy-compare` on them needs SameBoy's PPU freeze; `tellinglys` passes with docboy's script; SameBoy fails all ten of docboy's LCD-on STOP tests. |
