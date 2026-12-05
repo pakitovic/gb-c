@@ -24,15 +24,19 @@
  *   - oam-bug-read: LD A,(HL) with HL = $FEC4, a read (D7);
  *   - oam-bug-read-inc: LD A,(HL+) with HL = $FEF0, a read with an IDU
  *     step in its M-cycle, which D6 reads as a plain read;
- *   - oam-bug-inc-bc: INC BC with BC = $FEDF, Alleyway's IDU cycle (D10).
- * The reads use addresses past the 160 bytes of OAM, which trigger the
- * bug as any other in $FE00-$FEFF (Pan Docs; M6), so that the steps at
- * the scan's edges, where SameBoy's read depends on the address and only
- * below $FEA0 (read_high_memory, memory.c:561-614; M5), change nothing on
- * either core: the edges stay out (D4, D7). A write has an edge case at
- * every address (write_high_memory, memory.c:1390-1417), so writes are
- * left to Blargg's singles. None dispatches an interrupt or takes a JR cc
- * with an OAM address (D9).
+ *   - oam-bug-inc-bc: INC BC with BC = $FEDF, Alleyway's IDU cycle (D10);
+ *   - oam-bug-read-edge: LD A,(HL) with HL = $FE13, a read below $FEA0;
+ *   - oam-bug-write-edge: LD (HL),A with HL = $FE5E, a write below $FEA0.
+ * The first two reads use addresses past the 160 bytes of OAM, which
+ * trigger the bug as any other in $FE00-$FEFF (Pan Docs; M6) but reach
+ * none of SameBoy's mode 2 edge cases, which hang on the address and
+ * exist only below $FEA0 (read_high_memory, memory.c:561-614): they
+ * compare the row's patterns alone. The two edge ROMs take addresses below
+ * $FEA0, so the steps at the scan's edges also run SameBoy's edge cases
+ * (memory.c:561-614, 1390-1417; M5, D11): $FE13 takes the row $00 read and
+ * the row $A0 read whose bits 2-1 are 01, $FE5E the row $00 and row $A0
+ * writes whose bits 2-1 are 11. None dispatches an interrupt or takes a
+ * JR cc with an OAM address (D9).
  */
 #include "oam_bug_rom.h"
 
@@ -52,6 +56,8 @@ static const oam_bug_rom roms[GBSC_OAM_BUG_ROM_COUNT] = {
     {"oam-bug-read", 0x21u, 0xFEC4u, 0x7Eu},
     {"oam-bug-read-inc", 0x21u, 0xFEF0u, 0x2Au},
     {"oam-bug-inc-bc", 0x01u, 0xFEDFu, 0x03u},
+    {"oam-bug-read-edge", 0x21u, 0xFE13u, 0x7Eu},
+    {"oam-bug-write-edge", 0x21u, 0xFE5Eu, 0x77u},
 };
 
 #define STEPS     32u     /* the sweep, in M-cycles */

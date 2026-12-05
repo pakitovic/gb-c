@@ -891,9 +891,10 @@ static void test_write_edge_at_row_a0(gbt_ctx *t)
     }
 }
 
-/* The edges need the scan's row: at dot 3 of the first line after the
- * LCD is turned on, and in VBlank, a read or a write at the same
- * addresses changes nothing but the written byte (M2: no row there). */
+/* The edges need the scan's row: in VBlank a read or a write at the same
+ * addresses changes nothing but the written byte (M2: no row there; the
+ * first line after the LCD is turned on reports none either, "OAM row
+ * with the LCD off and on its first line" in test_ppu.c). */
 static void test_no_edge_without_the_scan(gbt_ctx *t)
 {
     bench *b = bench_new();
@@ -907,6 +908,69 @@ static void test_no_edge_without_the_scan(gbt_ctx *t)
     b->before[0x13] = 0x5Au;
     GBT_CHECK(t, untouched(b));
     bench_free(b);
+}
+
+/* The read edge needs the read lock, which comes three clocks after the
+ * row turns $00 at the line's start (SameBoy display.c:1768-1775): at
+ * dots 0-2 a read below $FEA0 reads OAM and changes nothing; at dot 3 it
+ * takes the edge ("read edge at row $00"). */
+static void test_no_read_edge_before_the_read_lock(gbt_ctx *t)
+{
+    static const unsigned dots[] = {0u, 1u, 2u};
+    size_t i;
+
+    for (i = 0; i < GBT_COUNT(dots); i++) {
+        bench *b = bench_new();
+
+        fill_oam(b);
+        at(b, 1u, dots[i]);
+        GBT_CHECK(t, gb_ppu_oam_row(b->gb) == 0x00u);
+        GBT_CHECK(t, !(gb_ppu_locks(b->gb) & GB_LOCK_OAM_READ));
+        snapshot(b);
+        GBT_CHECK(t, cpu_read(b, 0xFE13u) == b->before[0x13]);
+        GBT_CHECK(t, untouched(b));
+        bench_free(b);
+    }
+}
+
+/* With an OAM DMA running the edges do nothing: a read gets the DMA's
+ * $FF before the read lock is considered (memory.c:555-558) and a write
+ * is dropped (:1380-1383). The transfer starts 16 dots before the access
+ * (the write and the three M-cycles before its first copy, as in "write
+ * corrupts during OAM DMA"), so it has copied a byte or two to the start
+ * of OAM, which the check leaves out; the edges would change the bytes of
+ * row $10 ($FE13) or row $98 at the other end. */
+static void test_no_edge_during_oam_dma(gbt_ctx *t)
+{
+    static const struct {
+        unsigned line, dot, access_dot;
+    } where[] = {{0u, 443u, 3u}, {1u, 66u, 82u}};
+    size_t i, k;
+
+    for (i = 0; i < GBT_COUNT(where); i++)
+        for (k = 0; k < 2u; k++) {
+            bench *b = bench_new();
+            unsigned d;
+
+            fill_oam(b);
+            at(b, where[i].line, where[i].dot);
+            cpu_write(b, 0xFF46u, 0xC0u);
+            gb_cpu_cycle_no_access(&b->gb->cpu);
+            gb_cpu_cycle_no_access(&b->gb->cpu);
+            gb_cpu_cycle_no_access(&b->gb->cpu);
+            gb_bus_sync(b->gb);
+            GBT_CHECK(t, b->gb->ppu.dot == where[i].access_dot);
+            GBT_CHECK(t, gb_dma_blocks_oam_read(b->gb));
+            snapshot(b);
+            if (k == 0)
+                GBT_CHECK(t, cpu_read(b, 0xFE13u) == 0xFFu);
+            else
+                cpu_write(b, 0xFE13u, 0x5Au);
+            d = b->gb->dma.dest;
+            GBT_CHECK(t, d < 0x10u);
+            GBT_CHECK(t, memcmp(b->before + d, b->gb->oam + d, 0xA0u - d) == 0);
+            bench_free(b);
+        }
 }
 
 int main(void)
@@ -937,6 +1001,9 @@ int main(void)
         {"write edge at row $00", test_write_edge_at_row_00},
         {"write edge at row $A0", test_write_edge_at_row_a0},
         {"no edge without the scan", test_no_edge_without_the_scan},
+        {"no read edge before the read lock",
+         test_no_read_edge_before_the_read_lock},
+        {"no edge during OAM DMA", test_no_edge_during_oam_dma},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
