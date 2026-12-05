@@ -1,10 +1,14 @@
 # Debug layers — hiding BG, window and objects
 
 **This is a design note, not a dossier decision.** The maintainer took the
-decision below on 2026-12-03, outside a dossier review, so that phase 4 can
-leave room for it when the FIFO lands (rung 5, `docs/research/phase-4.md`,
-D11 change 7) and phase 9 (SDL3 frontend) can build the switches on it. The
-phase 9 dossier confirms the frontend part against its sources when that
+decision below on 2026-12-03, outside a dossier review. Phase 4 added no
+debug state; its window fetcher only keeps the property point 3 relies on
+(`docs/research/phase-4.md`, D11 change 7). On 2026-12-06 the maintainer
+placed the whole work in phase 9 (SDL3 frontend), core and UI together: the
+three layer switches and a mute switch for each of the four audio channels.
+Phase 8 (APU) builds no switch; it only keeps each channel's output a
+separate value up to the mix, where the mute masks it (see "Audio channels"
+below). The phase 9 dossier confirms both against their sources when that
 phase starts.
 
 Sources read: SameBoy `ea667ad7` (`Core/display.h`, `Core/display.c`);
@@ -80,12 +84,27 @@ mGBA `134f589` (`src/gb/core.c`, `include/mgba/internal/gb/video.h`,
   not reveal an object that was behind it.
 - **docboy** has no layer switches.
 
+## Audio channels
+
+The same rule holds for sound: a muted channel is masked where its output
+enters the mix, and nothing else changes. SameBoy's
+`GB_set_channel_muted()` (`Core/apu.c:2705-2709`) sets a flag read only in
+`update_sample()`, which zeroes the channel's stereo sample just before it
+reaches the band-limited mixer (`apu.c:222-224`, `258-260`); the value the
+channel produced is still stored (`gb->apu.samples`), and the channel keeps
+running, so its length counter, envelope, sweep and `NR52` status bits are
+those of an unmuted channel. gb-c has four switches,
+one per channel, landing in phase 9 with the layer switches (maintainer's
+decision, 2026-12-06). Phase 8 leaves the point: each channel's output stays
+a separate value until it is mixed. The API shape is settled with the layer
+flags in phase 9.
+
 ## Open, to settle when the work starts
 
-- **When it lands (decided, maintainer, 2026-12-03):** the window flag,
-  the mask and the three switches land together with the public API, in
-  phase 9. Phase 4 adds no debug state; rung 5's window fetcher only keeps
-  the property point 3 relies on.
+- **When it lands (decided, maintainer, 2026-12-03; confirmed
+  2026-12-06):** the window flag, the mask and the three switches land
+  together with the public API, in phase 9, with the four audio channel
+  mutes.
 - The public API for the three flags (`include/gb/gb.h`, reviewed in
   phase 0): its shape, settled in phase 9.
 - Whether the window flag is always present or compiled in with `#if`
