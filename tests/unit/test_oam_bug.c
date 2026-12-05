@@ -38,14 +38,18 @@ typedef struct bench {
     uint8_t before[0xA0];
 } bench;
 
-static bench *bench_new(void)
+/* A DMG-B with `code` at $0100, where the CPU starts (the post-boot
+ * state), followed by JR -2. */
+static bench *bench_new_code(const uint8_t *code, size_t size)
 {
     bench *b = calloc(1, sizeof *b);
 
     if (b == NULL)
         abort();
-    b->rom[0x0100] = 0x18u; /* JR -2 */
-    b->rom[0x0101] = 0xFEu;
+    if (size != 0)
+        memcpy(&b->rom[0x0100], code, size);
+    b->rom[0x0100 + size] = 0x18u; /* JR -2 */
+    b->rom[0x0101 + size] = 0xFEu;
     b->memory = malloc(gb_core_size());
     if (b->memory == NULL
         || gb_init(b->memory, gb_core_size(), GB_MODEL_DMG_B, &b->gb) != GB_OK
@@ -53,6 +57,11 @@ static bench *bench_new(void)
         abort();
     gb_reset(b->gb);
     return b;
+}
+
+static bench *bench_new(void)
+{
+    return bench_new_code(NULL, 0);
 }
 
 static void bench_free(bench *b)
@@ -544,6 +553,157 @@ static void test_read_outside_the_write_lock(gbt_ctx *t)
     }
 }
 
+/* The read pattern is the row's whether or not an IDU step shares the
+ * read's M-cycle: LD A,(HL+) and LD A,(HL-) read [HL] as LD A,(HL) does,
+ * with HL stepped beside it and no IDU cycle of their own (SameBoy
+ * ld_a_dhli and ld_a_dhld, cycle_read(gb, gb->hl++), sm83_cpu.c:770-780;
+ * phase-5.md, D6, which leaves out Pan Docs' "read with IDU" kind). Each
+ * instruction runs on the CPU from $0100 with its opcode fetch on dot
+ * `dot - 4`, so its read's M-cycle starts on `dot`: row $28 (base read),
+ * $30 (secondary) and $20 (tertiary) at dots 22, 26 and 18 (M2). */
+static void test_read_with_and_without_an_idu_step(gbt_ctx *t)
+{
+    static const struct {
+        uint8_t opcode;
+        uint16_t hl_after;
+    } ops[] = {{0x7Eu, 0xFE10u}, {0x2Au, 0xFE11u}, {0x3Au, 0xFE0Fu}};
+    static const unsigned rows[] = {0x28u, 0x30u, 0x20u};
+    size_t i, j;
+
+    for (i = 0; i < GBT_COUNT(ops); i++)
+        for (j = 0; j < GBT_COUNT(rows); j++) {
+            bench *b = bench_new_code(&ops[i].opcode, 1u);
+            int ok;
+
+            fill_oam(b);
+            b->gb->cpu.h = 0xFEu;
+            b->gb->cpu.l = 0x10u;
+            at(b, 1u, 6u + (rows[j] - 8u) / 2u - 4u);
+            snapshot(b);
+            gb_step(b->gb);
+            gb_bus_sync(b->gb);
+            if (rows[j] == 0x28u)
+                ok = corrupted_by_base_read(b, rows[j]);
+            else if (rows[j] == 0x30u)
+                ok = corrupted_by_secondary_read(b, rows[j]);
+            else
+                ok = corrupted_by_tertiary_read(b, rows[j]);
+            GBT_CHECK(t, ok);
+            GBT_CHECK(t, b->gb->cpu.a == 0xFFu);
+            GBT_CHECK(t, (uint16_t)(b->gb->cpu.h << 8 | b->gb->cpu.l)
+                             == ops[i].hl_after);
+            bench_free(b);
+        }
+}
+
+/* No read corrupts where there is no scan: with the LCD off, on the
+ * first line after the LCD is turned on (no row, accessed_oam_row $FF),
+ * in VBlank and in HBlank (Pan Docs: the bug happens only while the PPU
+ * is in mode 2; SameBoy read_high_memory triggers only under
+ * oam_write_blocked, memory.c:546-552; phase-5.md, M2). Mode 3 and the
+ * dots past the write lock are in "read outside the write lock". */
+static void test_no_read_corruption_without_the_scan(gbt_ctx *t)
+{
+    static const struct {
+        unsigned line, dot;
+    } where[] = {{1u, 300u}, {143u, 400u}, {144u, 22u}, {150u, 22u}};
+    size_t i;
+    bench *b;
+
+    for (i = 0; i < GBT_COUNT(where); i++) {
+        b = bench_new();
+        fill_oam(b);
+        at(b, where[i].line, where[i].dot);
+        snapshot(b);
+        (void)cpu_read(b, 0xFE00u);
+        (void)cpu_read(b, 0xFEA0u);
+        GBT_CHECK(t, untouched(b));
+        bench_free(b);
+    }
+
+    b = bench_new();
+    fill_oam(b);
+    gb_bus_write(b->gb, 0xFF40u, 0x00u);
+    snapshot(b);
+    GBT_CHECK(t, cpu_read(b, 0xFE28u) == b->before[0x28]);
+    (void)cpu_read(b, 0xFEA0u);
+    GBT_CHECK(t, untouched(b));
+    gb_bus_write(b->gb, 0xFF40u, LCD_ON);
+    while (b->gb->ppu.dot != 22u)
+        gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, b->gb->ppu.first_line);
+    (void)cpu_read(b, 0xFE00u);
+    (void)cpu_read(b, 0xFEA0u);
+    GBT_CHECK(t, untouched(b));
+    bench_free(b);
+}
+
+/* A CPU read in mode 2 corrupts with an OAM DMA running and still reads
+ * $FF: SameBoy checks the PPU's write lock before the DMA
+ * (read_high_memory, memory.c:546-557; phase-5.md, M6, D3). As for the
+ * write, gb-c cannot tell the order of the two checks apart at $FE00 and
+ * up (bus.c, cpu_read); this tests that the DMA does not stop the
+ * corruption. */
+static void test_read_corrupts_during_oam_dma(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    fill_oam(b);
+    at(b, 1u, 6u);
+    cpu_write(b, 0xFF46u, 0xC0u); /* dot 6: from $C000 */
+    gb_cpu_cycle_no_access(&b->gb->cpu);
+    gb_cpu_cycle_no_access(&b->gb->cpu);
+    gb_cpu_cycle_no_access(&b->gb->cpu);
+    gb_bus_sync(b->gb);
+    GBT_CHECK(t, gb_dma_active(b->gb));
+    GBT_CHECK(t, b->gb->ppu.dot == 22u);
+    snapshot(b);
+    GBT_CHECK(t, cpu_read(b, 0xFE10u) == 0xFFu);
+    GBT_CHECK(t, gb_dma_active(b->gb));
+    /* Only the DMA's own bytes, below $08, may differ from the pattern. */
+    memcpy(b->before, b->gb->oam, 8u);
+    GBT_CHECK(t, corrupted_by_base_read(b, 0x28u));
+    bench_free(b);
+}
+
+/* The triggers reached through instructions on the CPU, each with its
+ * access's M-cycle starting on dot 22 (row $28): LD (HL),A writes in its
+ * second M-cycle (SameBoy ld_dhl_r, cycle_write), and INC rr and DEC rr
+ * put rr on the address bus before stepping it, so the value before the
+ * step selects (SameBoy inc_rr and dec_rr, cycle_oam_bug(register_id)
+ * before gb->registers[register_id]++, sm83_cpu.c:483-488, 593-598; Pan
+ * Docs: "INC rr / DEC rr ... if rr is in $FE00-$FEFF"). INC BC from $FDFF
+ * reaches $FE00 and corrupts nothing; DEC BC from $FE00 corrupts. */
+static void test_triggers_through_instructions(gbt_ctx *t)
+{
+    static const struct {
+        uint8_t opcode;
+        uint16_t rr;
+        int corrupts;
+    } ops[] = {
+        {0x77u, 0xFE00u, 1},                      /* LD (HL),A, HL */
+        {0x03u, 0xFEFFu, 1},                      /* INC BC */
+        {0x03u, 0xFDFFu, 0}, {0x0Bu, 0xFE00u, 1}, /* DEC BC */
+        {0x0Bu, 0xFF00u, 0}, {0x23u, 0xFE80u, 1}, /* INC HL */
+    };
+    size_t i;
+
+    for (i = 0; i < GBT_COUNT(ops); i++) {
+        bench *b = bench_new_code(&ops[i].opcode, 1u);
+
+        fill_oam(b);
+        b->gb->cpu.b = b->gb->cpu.h = (uint8_t)(ops[i].rr >> 8);
+        b->gb->cpu.c = b->gb->cpu.l = (uint8_t)ops[i].rr;
+        at(b, 1u, 18u);
+        snapshot(b);
+        gb_step(b->gb);
+        gb_bus_sync(b->gb);
+        GBT_CHECK(t, ops[i].corrupts ? corrupted_by_write(b, 0x28u)
+                                     : untouched(b));
+        bench_free(b);
+    }
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -561,6 +721,12 @@ int main(void)
         {"read takes its row's pattern", test_read_takes_its_rows_pattern},
         {"read rows $20, $40, $60 and $80", test_read_rows_20_40_60_80},
         {"read outside the write lock", test_read_outside_the_write_lock},
+        {"read with and without an IDU step",
+         test_read_with_and_without_an_idu_step},
+        {"no read corruption without the scan",
+         test_no_read_corruption_without_the_scan},
+        {"read corrupts during OAM DMA", test_read_corrupts_during_oam_dma},
+        {"triggers through instructions", test_triggers_through_instructions},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
