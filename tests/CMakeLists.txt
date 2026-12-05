@@ -120,6 +120,12 @@ gb_add_test(test_dma unit/test_dma.c)
 target_include_directories(test_dma PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 set_tests_properties(test_dma PROPERTIES LABELS "phase4;core;rung6")
 
+# The DMG OAM corruption bug's triggers (docs/research/phase-5.md, M1-M4,
+# D1, D3), through the CPU's owner functions: reads the private header.
+gb_add_test(test_oam_bug unit/test_oam_bug.c)
+target_include_directories(test_oam_bug PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_oam_bug PROPERTIES LABELS "phase5;core")
+
 # --- Harness self-tests ---------------------------------------------------
 # A harness that cannot fail proves nothing: this test contains a false check
 # and must make the process exit non-zero.
