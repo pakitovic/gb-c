@@ -11,6 +11,7 @@
 #include "dma_ppu_rom.h"
 #include "dma_rom.h"
 #include "gbt.h"
+#include "oam_bug_rom.h"
 #include "ppu_rom.h"
 #include "rom.h"
 
@@ -259,6 +260,49 @@ static void test_dma_ppu_roms(gbt_ctx *t)
     GBT_CHECK(t, gbsc_make_dma_ppu_rom(x, "checksum-zero") == -1);
 }
 
+/* The OAM corruption bug ROMs (oam_bug_rom.c): the same header rules and
+ * entry point, every name distinct, the bytes the same on every call, the
+ * DMA routine HRAM runs, 64 pattern pages that differ from each other,
+ * the access loaded with an address in $FE00-$FEFF, and an unknown name
+ * refused. */
+static void test_oam_bug_roms(gbt_ctx *t)
+{
+    static const uint8_t routine[] = {0xE0u, 0x46u, 0x3Eu, 0x28u,
+                                      0x3Du, 0x20u, 0xFDu, 0xC9u};
+    static uint8_t x[GBSC_ROM_SIZE], y[GBSC_ROM_SIZE];
+    unsigned i, j;
+
+    GBT_CHECK(t, gbsc_oam_bug_rom_name(GBSC_OAM_BUG_ROM_COUNT) == NULL);
+    for (i = 0; i < GBSC_OAM_BUG_ROM_COUNT; i++) {
+        const char *name = gbsc_oam_bug_rom_name(i);
+        unsigned access = 0x1000u + 28u + 31u; /* after the sled */
+
+        for (j = 0; j < i; j++)
+            GBT_CHECK(t, strcmp(name, gbsc_oam_bug_rom_name(j)) != 0);
+        memset(x, 0x55, sizeof x);
+        memset(y, 0xAA, sizeof y);
+        GBT_CHECK(t, gbsc_make_oam_bug_rom(x, name) == 0);
+        GBT_CHECK(t, gbsc_make_oam_bug_rom(y, name) == 0);
+        GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
+        GBT_CHECK(t, x[0x0100] == 0x00u && x[0x0101] == 0xC3u);
+        GBT_CHECK(t, x[0x0102] == 0x50u && x[0x0103] == 0x01u);
+        GBT_CHECK(t,
+                  memcmp(x + 0x0104, nintendo_logo, sizeof nintendo_logo) == 0);
+        GBT_CHECK(t, x[0x014D] == header_checksum(x));
+        GBT_CHECK(t,
+                  ((unsigned)x[0x014E] << 8 | x[0x014F]) == global_checksum(x));
+        GBT_CHECK(t, memcmp(x + 0x0F00, routine, sizeof routine) == 0);
+        for (j = 1; j < 64u; j++)
+            GBT_CHECK(t, memcmp(x + 0x4000u + 0x100u * j,
+                                x + 0x4000u + 0x100u * (j - 1u), 160u)
+                             != 0);
+        GBT_CHECK(t, x[access] == 0x21u || x[access] == 0x01u);
+        GBT_CHECK(t, x[access + 2u] == 0xFEu);
+    }
+    GBT_CHECK(t, gbsc_make_oam_bug_rom(x, "dma-read") == -1);
+    GBT_CHECK(t, gbsc_make_oam_bug_rom(x, "checksum-zero") == -1);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -269,6 +313,7 @@ int main(void)
         {"dispatch_roms", test_dispatch_roms},
         {"dma_roms", test_dma_roms},
         {"dma_ppu_roms", test_dma_ppu_roms},
+        {"oam_bug_roms", test_oam_bug_roms},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

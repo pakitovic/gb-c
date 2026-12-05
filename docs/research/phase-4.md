@@ -1023,6 +1023,11 @@ fails stays green; pinning the ten picture tests against SameBoy with
 `sameboy-compare frames` (gb-c matches it pixel for pixel on them) is a
 possible later task (independent review of PR #66).
 
+Phase 5's read trigger (2026-12-05) made AGE `oam-read-dmgC-cgbBC` fail
+too, as it fails on SameBoy DMG-B, with which gb-c agrees at every
+instruction: it joined the `EXPECT fail` list (`docs/research/phase-5.md`,
+D5, "Fourth step").
+
 **Local ROMs against SameBoy, frame by frame.** The maintainer's local
 folder holds no DMG demo (its demos are CGB-only), so the run used
 Prehistorik Man and 17 DMG ROMs without a mapper or with MBC1 (SHA-256

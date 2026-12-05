@@ -1,6 +1,7 @@
 /*
- * The DMG OAM corruption bug's write and IDU triggers (docs/ROADMAP.md,
- * phase 5; docs/research/phase-5.md, M1-M4, M6, D1, D3, D5's third step).
+ * The DMG OAM corruption bug's write, IDU and read triggers
+ * (docs/ROADMAP.md, phase 5; docs/research/phase-5.md, M1-M4, M6, D1, D3,
+ * D6, D7, D5's third and fourth steps).
  *
  * While the PPU scans OAM in mode 2, a CPU write to $FE00-$FEFF, or an IDU
  * cycle whose 16-bit value is in that range, corrupts the 8-byte row the
@@ -9,7 +10,12 @@
  * before, and its other three words are copied from the row before. Rows
  * below $08 are not affected. The row is SameBoy's accessed_oam_row
  * (gb_ppu_oam_row(), D2) and the pattern SameBoy's GB_trigger_oam_bug()
- * (Core/memory.c:93-108, ea667ad7), which Pan Docs and docboy share.
+ * (Core/memory.c:93-108, ea667ad7), which Pan Docs and docboy share. A
+ * read takes the pattern of its row instead, SameBoy's DMG-B
+ * GB_trigger_oam_bug_read() (memory.c:196-250; D6, D7); its row-specific
+ * formulas for rows $20, $40, $60 and $80 are checked here as well as
+ * against SameBoy by the synthetic sweep ROMs
+ * (tools/sameboy-compare/oam_bug_rom.h).
  *
  * Each case drives the bus through the CPU's owner functions, with the
  * PPU placed so the access's M-cycle starts on a chosen dot of line 1
@@ -55,15 +61,24 @@ static void bench_free(bench *b)
     free(b);
 }
 
-/* OAM written directly, so filling it triggers nothing: every byte
- * differs from its neighbours in each row and from the same byte of the
- * other rows. */
-static void fill_oam(bench *b)
+/* OAM written directly, so filling it triggers nothing: bytes from a
+ * 32-bit linear congruential generator (Numerical Recipes' constants), so
+ * that no two rows a formula reads hold related values and a wrong formula
+ * changes the result. */
+static void fill_oam_from(bench *b, uint32_t seed)
 {
     unsigned i;
+    uint32_t x = seed;
 
-    for (i = 0; i < 0xA0u; i++)
-        b->gb->oam[i] = (uint8_t)(i * 0x3Bu + 0x5Cu);
+    for (i = 0; i < 0xA0u; i++) {
+        x = x * 1664525u + 1013904223u;
+        b->gb->oam[i] = (uint8_t)(x >> 24);
+    }
+}
+
+static void fill_oam(bench *b)
+{
+    fill_oam_from(b, 0x12345678u);
 }
 
 /* LCD restarted, then the PPU advanced to `dot` of `line`, with nothing
@@ -113,6 +128,110 @@ static int corrupted_by_write(const bench *b, unsigned row)
     }
     for (i = 2; i < 8u; i++)
         want[row + i] = b->before[row - 8u + i];
+    return memcmp(want, b->gb->oam, sizeof want) == 0;
+}
+
+static uint8_t cpu_read(bench *b, uint16_t addr)
+{
+    uint8_t value = gb_cpu_cycle_read(&b->gb->cpu, addr);
+
+    gb_bus_sync(b->gb);
+    return value;
+}
+
+/* Whether OAM is the snapshot after a read at a row whose offset has bit
+ * 3 set ($08, $18 ... $98): the row's first word and the first word of
+ * the row before both become prev[0] | (row[0] & prev[2]), then the row
+ * before is copied over the row (SameBoy bitwise_glitch_read and
+ * GB_trigger_oam_bug_read, memory.c:34-37, 235-243; Pan Docs' read
+ * formula, which writes only the row). */
+static int corrupted_by_base_read(const bench *b, unsigned row)
+{
+    uint8_t want[0xA0];
+    unsigned i;
+
+    memcpy(want, b->before, sizeof want);
+    for (i = 0; i < 2u; i++) {
+        uint8_t a = b->before[row + i];
+        uint8_t p0 = b->before[row - 8u + i];
+        uint8_t p2 = b->before[row - 4u + i];
+
+        want[row - 8u + i] = (uint8_t)(p0 | (a & p2));
+    }
+    for (i = 0; i < 8u; i++)
+        want[row + i] = want[row - 8u + i];
+    return memcmp(want, b->gb->oam, sizeof want) == 0;
+}
+
+/* Whether OAM is the snapshot after a read at a row whose offset's bits
+ * 4-3 are 10 ($10, $30 ... $90): the first word of the row before becomes
+ * (p0 & (q0 | a | p2)) | (q0 & a & p2), with q the row two before, then
+ * the row before is copied over the row two before and over the row
+ * (SameBoy bitwise_glitch_read_secondary and
+ * oam_bug_secondary_read_corruption, memory.c:39-42, 111-122; Pan Docs'
+ * "read with IDU" formula, D6). */
+static int corrupted_by_secondary_read(const bench *b, unsigned row)
+{
+    uint8_t want[0xA0];
+    unsigned i;
+
+    memcpy(want, b->before, sizeof want);
+    for (i = 0; i < 2u; i++) {
+        uint8_t a = b->before[row + i];
+        uint8_t p0 = b->before[row - 8u + i];
+        uint8_t p2 = b->before[row - 4u + i];
+        uint8_t q0 = b->before[row - 16u + i];
+
+        want[row - 8u + i] = (uint8_t)((p0 & (q0 | a | p2)) | (q0 & a & p2));
+    }
+    for (i = 0; i < 8u; i++)
+        want[row - 16u + i] = want[row + i] = want[row - 8u + i];
+    return memcmp(want, b->gb->oam, sizeof want) == 0;
+}
+
+/* Whether OAM is the snapshot after a read at row $20, $40, $60 or $80
+ * (bits 4-3 = 00), with SameBoy's DMG-B formula for each row
+ * (GB_trigger_oam_bug_read, memory.c:204-226): with a = row[0], b =
+ * prev[2], c = prev[0], d = prev2[0], e = the first word of the row four
+ * before, and, for $40, f = prev[1] and g = prev2[1],
+ *   $20 tertiary_read_2   (c & (a | b | d | e)) | (a & b & d & e)
+ *   $40 quaternary (DMG)  (c & (e | d | (~f & g) | b | a)) | (b & d & e)
+ *   $60 tertiary_read_3   (c & (a | b | d | e)) | (b & d & e)
+ *   $80 tertiary_read_1   c | (a & b & d & e)
+ * which becomes prev[0]; then the row before is copied over the rows two
+ * and four before and over the row (memory.c:186-192, 239-241), and row
+ * $80 over row $00 (:242-244). */
+static int corrupted_by_tertiary_read(const bench *b, unsigned row)
+{
+    uint8_t want[0xA0];
+    unsigned i;
+
+    memcpy(want, b->before, sizeof want);
+    for (i = 0; i < 2u; i++) {
+        unsigned a = b->before[row + i];
+        unsigned bb = b->before[row - 4u + i];
+        unsigned c = b->before[row - 8u + i];
+        unsigned d = b->before[row - 16u + i];
+        unsigned e = b->before[row - 32u + i];
+        unsigned f = b->before[row - 6u + i];
+        unsigned g = b->before[row - 14u + i];
+        unsigned v;
+
+        if (row == 0x20u)
+            v = (c & (a | bb | d | e)) | (a & bb & d & e);
+        else if (row == 0x40u)
+            v = (c & (e | d | (~f & g) | bb | a)) | (bb & d & e);
+        else if (row == 0x60u)
+            v = (c & (a | bb | d | e)) | (bb & d & e);
+        else
+            v = c | (a & bb & d & e);
+        want[row - 8u + i] = (uint8_t)v;
+    }
+    for (i = 0; i < 8u; i++)
+        want[row - 32u + i] = want[row - 16u + i] = want[row + i] =
+            want[row - 8u + i];
+    if (row == 0x80u)
+        memcpy(want, want + 0x80, 8u);
     return memcmp(want, b->gb->oam, sizeof want) == 0;
 }
 
@@ -348,6 +467,83 @@ static void test_write_corrupts_during_oam_dma(gbt_ctx *t)
     bench_free(b);
 }
 
+/* A CPU read anywhere in $FE00-$FEFF while the scan holds OAM's write
+ * lock reads $FF and corrupts with the pattern of the row being read,
+ * whatever the address (SameBoy read_high_memory, memory.c:546-552;
+ * phase-5.md, M1, D6). Dot 22 is on row $28 (bits 4-3 = 01, the base
+ * read) and dot 26 on row $30 (10, the secondary read). */
+static void test_read_takes_its_rows_pattern(gbt_ctx *t)
+{
+    static const uint16_t addrs[] = {0xFE00u, 0xFE28u, 0xFE9Fu, 0xFEA0u,
+                                     0xFEFFu};
+    size_t i;
+
+    for (i = 0; i < GBT_COUNT(addrs); i++) {
+        bench *b = bench_new();
+
+        fill_oam(b);
+        at(b, 1u, 22u);
+        snapshot(b);
+        GBT_CHECK(t, cpu_read(b, addrs[i]) == 0xFFu);
+        GBT_CHECK(t, corrupted_by_base_read(b, 0x28u));
+        bench_free(b);
+
+        b = bench_new();
+        fill_oam(b);
+        at(b, 1u, 26u);
+        GBT_CHECK(t, gb_ppu_oam_row(b->gb) == 0x30u);
+        snapshot(b);
+        GBT_CHECK(t, cpu_read(b, addrs[i]) == 0xFFu);
+        GBT_CHECK(t, corrupted_by_secondary_read(b, 0x30u));
+        bench_free(b);
+    }
+}
+
+/* Rows $20, $40, $60 and $80 take SameBoy's DMG-B tertiary and
+ * quaternary formulas (D7), each at the M-cycle starting on dot 6 + 4k
+ * that finds row $08 + 8k (M2). The formulas differ from each other only
+ * on a few combinations of bits, so each row is read over 16 fills. */
+static void test_read_rows_20_40_60_80(gbt_ctx *t)
+{
+    static const unsigned rows[] = {0x20u, 0x40u, 0x60u, 0x80u};
+    size_t i;
+    uint32_t seed;
+
+    for (i = 0; i < GBT_COUNT(rows); i++)
+        for (seed = 0; seed < 16u; seed++) {
+            bench *b = bench_new();
+
+            fill_oam_from(b, seed);
+            at(b, 1u, 6u + (rows[i] - 8u) / 2u);
+            GBT_CHECK(t, gb_ppu_oam_row(b->gb) == rows[i]);
+            snapshot(b);
+            GBT_CHECK(t, cpu_read(b, 0xFEA0u) == 0xFFu);
+            GBT_CHECK(t, corrupted_by_tertiary_read(b, rows[i]));
+            bench_free(b);
+        }
+}
+
+/* A read corrupts only under the write lock: at dots 80-83 (rows $98 and
+ * $A0) SameBoy has lifted it and runs only its address-dependent cases
+ * below $FEA0 (memory.c:561-614), which stay out (phase-5.md, M5, D4);
+ * row $00 at dots 0-5 is below $08; outside the scan there is no row. */
+static void test_read_outside_the_write_lock(gbt_ctx *t)
+{
+    static const unsigned dots[] = {0u, 5u, 80u, 83u, 84u, 200u};
+    size_t i;
+
+    for (i = 0; i < GBT_COUNT(dots); i++) {
+        bench *b = bench_new();
+
+        fill_oam(b);
+        at(b, 1u, dots[i]);
+        snapshot(b);
+        (void)cpu_read(b, 0xFEA0u);
+        GBT_CHECK(t, untouched(b));
+        bench_free(b);
+    }
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -362,6 +558,9 @@ int main(void)
         {"row at the start of the M-cycle",
          test_row_at_the_start_of_the_m_cycle},
         {"write corrupts during OAM DMA", test_write_corrupts_during_oam_dma},
+        {"read takes its row's pattern", test_read_takes_its_rows_pattern},
+        {"read rows $20, $40, $60 and $80", test_read_rows_20_40_60_80},
+        {"read outside the write lock", test_read_outside_the_write_lock},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
