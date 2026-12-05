@@ -63,7 +63,7 @@ extern "C" {
 /* Size of the DMG boot ROM in bytes (Pan Docs, "Power Up Sequence"). */
 #define GB_DMG_BOOT_ROM_SIZE 256u
 
-/* --- Status codes ---------------------------------------------------------- */
+/* --- Status codes --------------------------------------------------------- */
 
 typedef enum gb_status {
     GB_OK = 0,
@@ -181,8 +181,7 @@ void gb_reset(gb_core_t *gb);
 gb_status gb_load_rom(gb_core_t *gb, const uint8_t *rom, size_t size);
 
 /* Copies the boot ROM into the core (it is small). NULL removes it. */
-gb_status gb_load_boot_rom(gb_core_t *gb, const uint8_t *boot_rom,
-                           size_t size);
+gb_status gb_load_boot_rom(gb_core_t *gb, const uint8_t *boot_rom, size_t size);
 
 /* Replaces every callback at once. NULL clears them all. */
 void gb_set_callbacks(gb_core_t *gb, const gb_callbacks *callbacks);

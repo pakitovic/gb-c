@@ -28,9 +28,9 @@
 typedef struct gbsc_entry {
     uint8_t a, f, b, c, d, e, h, l;
     uint16_t sp;
-    uint16_t pc;       /* address of the fetched opcode */
-    uint8_t pcmem[4];  /* bytes at pc..pc+3, as the CPU would read them */
-    uint64_t cy;       /* T-cycles completed at the end of the fetch */
+    uint16_t pc;      /* address of the fetched opcode */
+    uint8_t pcmem[4]; /* bytes at pc..pc+3, as the CPU would read them */
+    uint64_t cy;      /* T-cycles completed at the end of the fetch */
 } gbsc_entry;
 
 /* Fields of an entry, as bits of a mask, in display order. */
@@ -80,7 +80,7 @@ typedef struct gbsc_side {
     int (*next)(void *ctx, gbsc_entry *out);
 } gbsc_side;
 
-/* --- Comparison ------------------------------------------------------------ */
+/* --- Comparison ----------------------------------------------------------- */
 
 enum {
     GBSC_SAME = 0,     /* no divergence in the entries compared */
@@ -107,7 +107,6 @@ typedef void (*gbsc_emit_fn)(void *user, const char *line);
  * fewer) and the divergent entry of each side, with a marker under the
  * differing fields. */
 gbsc_result gbsc_compare(const gbsc_side *left, const gbsc_side *right,
-                         uint64_t max_entries, gbsc_emit_fn emit,
-                         void *user);
+                         uint64_t max_entries, gbsc_emit_fn emit, void *user);
 
 #endif /* GBSC_COMPARE_H */

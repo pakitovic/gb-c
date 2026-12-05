@@ -81,7 +81,7 @@ static void steps(bench *b, unsigned n)
         gb_step(b->gb);
 }
 
-/* --- Lifecycle ------------------------------------------------------------- */
+/* --- Lifecycle ------------------------------------------------------------ */
 
 static void test_init_rejects_bad_arguments(gbt_ctx *t)
 {
@@ -94,15 +94,14 @@ static void test_init_rejects_bad_arguments(gbt_ctx *t)
     if (memory == NULL)
         return;
     GBT_CHECK(t, gb_init(NULL, size, GB_MODEL_DMG_B, &gb)
-                 == GB_ERR_INVALID_ARGUMENT);
+                     == GB_ERR_INVALID_ARGUMENT);
     GBT_CHECK(t, gb_init(memory, size - 1u, GB_MODEL_DMG_B, &gb)
-                 == GB_ERR_INVALID_ARGUMENT);
+                     == GB_ERR_INVALID_ARGUMENT);
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_DMG_B, NULL)
-                 == GB_ERR_INVALID_ARGUMENT);
+                     == GB_ERR_INVALID_ARGUMENT);
     GBT_CHECK(t, gb_init(memory + 1, size, GB_MODEL_DMG_B, &gb)
-                 == GB_ERR_INVALID_ARGUMENT);
-    GBT_CHECK(t, gb_init(memory, size, (gb_model)0, &gb)
-                 == GB_ERR_UNSUPPORTED);
+                     == GB_ERR_INVALID_ARGUMENT);
+    GBT_CHECK(t, gb_init(memory, size, (gb_model)0, &gb) == GB_ERR_UNSUPPORTED);
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_DMG_B, &gb) == GB_OK);
     GBT_CHECK(t, gb == (gb_core_t *)(void *)memory);
     free(memory);
@@ -169,8 +168,8 @@ static void test_reset_with_a_boot_rom_powers_on_at_0000(gbt_ctx *t)
     gb_reset(b->gb);
     gb_get_cpu_regs(b->gb, &r);
     GBT_CHECK(t, r.pc == 0x0000u && r.sp == 0x0000u);
-    GBT_CHECK(t, r.a == 0u && r.f == 0u && r.b == 0u && r.c == 0u
-                 && r.d == 0u && r.e == 0u && r.h == 0u && r.l == 0u);
+    GBT_CHECK(t, r.a == 0u && r.f == 0u && r.b == 0u && r.c == 0u && r.d == 0u
+                     && r.e == 0u && r.h == 0u && r.l == 0u);
     GBT_CHECK(t, gb_clock_count(b->gb) == 0u);
     GBT_CHECK(t, gb_peek(b->gb, 0xFF50u) == 0xFEu);
     GBT_CHECK(t, gb_peek(b->gb, 0xFF40u) == 0x00u);
@@ -193,12 +192,12 @@ static void test_ff50_unmaps_the_boot_rom_for_good(gbt_ctx *t)
 {
     static const uint8_t nop[] = {0x00};
     static const uint8_t code[] = {
-        0x3E, 0xFE,       /* LD A,$FE: bit 0 clear */
-        0xE0, 0x50,       /* LDH ($FF50),A: still mapped */
-        0x3C,             /* INC A: $FF */
-        0xE0, 0x50,       /* LDH ($FF50),A: unmapped */
-        0xAF,             /* XOR A */
-        0xE0, 0x50,       /* LDH ($FF50),A: stays unmapped */
+        0x3E, 0xFE, /* LD A,$FE: bit 0 clear */
+        0xE0, 0x50, /* LDH ($FF50),A: still mapped */
+        0x3C,       /* INC A: $FF */
+        0xE0, 0x50, /* LDH ($FF50),A: unmapped */
+        0xAF,       /* XOR A */
+        0xE0, 0x50, /* LDH ($FF50),A: stays unmapped */
     };
     uint8_t boot[GB_DMG_BOOT_ROM_SIZE];
     bench *b = bench_new(nop, 1u);
@@ -257,7 +256,7 @@ static void test_reset_starts_at_0100(gbt_ctx *t)
     bench_free(b);
 }
 
-/* --- Execution ------------------------------------------------------------- */
+/* --- Execution ------------------------------------------------------------ */
 
 /* One instruction per gb_step, 4 clocks per M-cycle (cpu.h): NOP is 1
  * M-cycle, LD A,(nn) 4 (Pan Docs, "CPU Instruction Set"). */
@@ -301,9 +300,9 @@ static void test_run_frame_runs_a_frame(gbt_ctx *t)
     GBT_CHECK(t, gb_clock_count(b->gb) == (uint64_t)first + second + third);
     GBT_CHECK(t, second > GB_CLOCKS_PER_FRAME - 12u
                      && second < GB_CLOCKS_PER_FRAME + 12u);
-    GBT_CHECK(t, (uint64_t)second + third > 2u * GB_CLOCKS_PER_FRAME - 12u
-                     && (uint64_t)second + third
-                            < 2u * GB_CLOCKS_PER_FRAME + 12u);
+    GBT_CHECK(t,
+              (uint64_t)second + third > 2u * GB_CLOCKS_PER_FRAME - 12u
+                  && (uint64_t)second + third < 2u * GB_CLOCKS_PER_FRAME + 12u);
     bench_free(b);
 }
 
@@ -322,7 +321,7 @@ static void test_request_stop_ends_the_frame(gbt_ctx *t)
     bench_free(b);
 }
 
-/* --- Memory map (phase-3.md, M2, M3, D5) ------------------------------------ */
+/* --- Memory map (phase-3.md, M2, M3, D5) ---------------------------------- */
 
 /* Writes $5A everywhere the map has storage, through the CPU, then checks
  * what reads back: WRAM and its echo, VRAM, OAM, HRAM and IE (Pan Docs,
@@ -386,12 +385,12 @@ static void test_rom_is_read_only_and_absent_ram_reads_ff(gbt_ctx *t)
 static void test_absent_registers_read_ff(gbt_ctx *t)
 {
     static const uint16_t absent[] = {
-        0xFF00u, 0xFF10u, 0xFF26u, 0xFF30u, 0xFF3Fu, 0xFF4Cu,
-        0xFF50u, 0xFF7Fu,
+        0xFF00u, 0xFF10u, 0xFF26u, 0xFF30u, 0xFF3Fu, 0xFF4Cu, 0xFF50u, 0xFF7Fu,
     };
     static const uint8_t code[] = {
-        0xAF,             /* XOR A */
-        0xE0, 0x00,       /* LDH ($FF00),A: P1 */
+        0xAF, /* XOR A */
+        0xE0,
+        0x00, /* LDH ($FF00),A: P1 */
     };
     bench *b = bench_new(code, sizeof code);
     size_t i;

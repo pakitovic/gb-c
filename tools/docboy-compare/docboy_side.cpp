@@ -42,7 +42,8 @@
 
 extern "C" const char gbdc_docboy_commit[] = GBDC_DOCBOY_COMMIT;
 
-namespace {
+namespace
+{
 
 constexpr uint64_t CLOCK_HZ = 4194304u; /* Pan Docs, "Timing" */
 /* One frame: 154 lines of 456 dots (Pan Docs, "Rendering overview"). */
@@ -53,33 +54,37 @@ constexpr uint64_t DEFAULT_BUDGET = CLOCK_HZ * 10u;
 constexpr uint8_t OPCODE_HALT = 0x76;
 constexpr uint16_t CARTRIDGE_ENTRY = 0x0100;
 
-struct Tag {};
+struct Tag {
+};
 
 } // namespace
 
 /* The class docboy befriends under ENABLE_TESTS (TESTABLE_CLASS). */
-template <typename T>
-class Runner;
+template <typename T> class Runner;
 
-template <>
-class Runner<Tag> {
-public:
-    static bool fetching(const Cpu& cpu) {
+template <> class Runner<Tag>
+{
+  public:
+    static bool fetching(const Cpu &cpu)
+    {
         return cpu.fetching;
     }
 
     /* The opcode a fetch read, once its M-cycle has ended. */
-    static uint8_t fetched_opcode(const Cpu& cpu) {
+    static uint8_t fetched_opcode(const Cpu &cpu)
+    {
         return cpu.io.data;
     }
 
     /* The selector points past the first micro-operation of `opcode`:
      * tick_microop has just started that opcode. */
-    static bool started(const Cpu& cpu, uint8_t opcode) {
+    static bool started(const Cpu &cpu, uint8_t opcode)
+    {
         return cpu.instruction.microop.selector == &cpu.instructions[opcode][1];
     }
 
-    static void registers(const Cpu& cpu, gbsc_entry* e) {
+    static void registers(const Cpu &cpu, gbsc_entry *e)
+    {
         e->a = static_cast<uint8_t>(cpu.af >> 8);
         e->f = static_cast<uint8_t>(cpu.af & 0xFFu);
         e->b = static_cast<uint8_t>(cpu.bc >> 8);
@@ -94,7 +99,8 @@ public:
     /* What the CPU would read at `address`, without side effects: the debug
      * read of the bus the CPU's accesses are routed to (boot ROM included
      * until it is unmapped). */
-    static uint8_t peek(const Mmu& mmu, uint16_t address) {
+    static uint8_t peek(const Mmu &mmu, uint16_t address)
+    {
         return mmu.bus_accessors[Device::Cpu][address].read_bus(address);
     }
 };
@@ -104,20 +110,22 @@ using Access = Runner<Tag>;
 struct gbdc_docboy {
     std::unique_ptr<GameBoy> gb;
     std::unique_ptr<Core> core;
-    uint64_t clocks {};     /* T-cycles since power-on */
-    uint64_t origin {};     /* T-cycles at the start of the $0100 fetch */
-    uint64_t budget {DEFAULT_BUDGET};
-    uint64_t since_boundary {}; /* T-cycles since the last frame boundary */
-    uint16_t fetch_address {};
-    bool from_power_on {};
-    bool handed_off {};
+    uint64_t clocks{}; /* T-cycles since power-on */
+    uint64_t origin{}; /* T-cycles at the start of the $0100 fetch */
+    uint64_t budget{DEFAULT_BUDGET};
+    uint64_t since_boundary{}; /* T-cycles since the last frame boundary */
+    uint16_t fetch_address{};
+    bool from_power_on{};
+    bool handed_off{};
 };
 
-namespace {
+namespace
+{
 
 /* One M-cycle, keeping track of the address of the latest fetch. */
-void cycle(gbdc_docboy* d) {
-    Cpu& cpu = d->gb->cpu;
+void cycle(gbdc_docboy *d)
+{
+    Cpu &cpu = d->gb->cpu;
     const bool halted_before = cpu.halted;
 
     d->core->cycle();
@@ -127,11 +135,13 @@ void cycle(gbdc_docboy* d) {
      * through it (it then keeps the fetch HALT issued). */
     if (Access::fetching(cpu) && !(halted_before && cpu.halted)) {
         const bool halt_bug = Access::started(cpu, OPCODE_HALT) && !cpu.halted;
-        d->fetch_address = halt_bug ? cpu.pc : static_cast<uint16_t>(cpu.pc - 1u);
+        d->fetch_address =
+            halt_bug ? cpu.pc : static_cast<uint16_t>(cpu.pc - 1u);
     }
 }
 
-void capture(gbdc_docboy* d, gbsc_entry* e) {
+void capture(gbdc_docboy *d, gbsc_entry *e)
+{
     const uint16_t pc = d->fetch_address;
 
     Access::registers(d->gb->cpu, e);
@@ -144,7 +154,9 @@ void capture(gbdc_docboy* d, gbsc_entry* e) {
 
 } // namespace
 
-extern "C" gbdc_docboy* gbdc_docboy_new(const char* boot_rom_path, const char* rom_path) {
+extern "C" gbdc_docboy *gbdc_docboy_new(const char *boot_rom_path,
+                                        const char *rom_path)
+{
     try {
         auto d = std::make_unique<gbdc_docboy>();
         d->gb = std::make_unique<GameBoy>();
@@ -152,7 +164,7 @@ extern "C" gbdc_docboy* gbdc_docboy_new(const char* boot_rom_path, const char* r
 
         /* The LCD's colours are the shades themselves, so the picture is
          * read back as 0 (white) to 3 (black); the blank LCD is white. */
-        Appearance appearance {};
+        Appearance appearance{};
         appearance.default_color = 0;
         for (uint16_t i = 0; i < Appearance::NUM_COLORS; i++) {
             appearance.palette[i] = i;
@@ -162,27 +174,32 @@ extern "C" gbdc_docboy* gbdc_docboy_new(const char* boot_rom_path, const char* r
         d->core->load_boot_rom(boot_rom_path);
         d->core->load_rom(rom_path); /* resets: power-on with the boot ROM */
         return d.release();
-    } catch (const std::exception& e) {
-        std::fprintf(stderr, "docboy-compare: docboy refused the ROMs: %s\n", e.what());
+    } catch (const std::exception &e) {
+        std::fprintf(stderr, "docboy-compare: docboy refused the ROMs: %s\n",
+                     e.what());
         return nullptr;
     }
 }
 
-extern "C" void gbdc_docboy_free(gbdc_docboy* d) {
+extern "C" void gbdc_docboy_free(gbdc_docboy *d)
+{
     delete d;
 }
 
-extern "C" void gbdc_docboy_set_from_power_on(gbdc_docboy* d) {
+extern "C" void gbdc_docboy_set_from_power_on(gbdc_docboy *d)
+{
     d->from_power_on = true;
 }
 
-extern "C" void gbdc_docboy_set_budget(gbdc_docboy* d, uint64_t budget) {
+extern "C" void gbdc_docboy_set_budget(gbdc_docboy *d, uint64_t budget)
+{
     d->budget = budget;
 }
 
-extern "C" int gbdc_docboy_next(void* ctx, gbsc_entry* out) {
-    auto* d = static_cast<gbdc_docboy*>(ctx);
-    Cpu& cpu = d->gb->cpu;
+extern "C" int gbdc_docboy_next(void *ctx, gbsc_entry *out)
+{
+    auto *d = static_cast<gbdc_docboy *>(ctx);
+    Cpu &cpu = d->gb->cpu;
     const uint64_t start = d->clocks;
 
     try {
@@ -196,7 +213,7 @@ extern "C" int gbdc_docboy_next(void* ctx, gbsc_entry* out) {
             const bool pending = Access::fetching(cpu);
             const uint8_t opcode = Access::fetched_opcode(cpu);
             const bool halted_before = cpu.halted;
-            gbsc_entry e {};
+            gbsc_entry e{};
             if (pending) {
                 capture(d, &e);
             }
@@ -206,7 +223,8 @@ extern "C" int gbdc_docboy_next(void* ctx, gbsc_entry* out) {
             /* A CPU halted through the whole M-cycle started nothing, even
              * if its selector still points into HALT and the pending
              * opcode is another HALT. */
-            if (!pending || (halted_before && cpu.halted) || !Access::started(cpu, opcode)) {
+            if (!pending || (halted_before && cpu.halted)
+                || !Access::started(cpu, opcode)) {
                 continue;
             }
             /* The boot ROM is 256 bytes, so the first fetch at $0100 is the
@@ -224,14 +242,15 @@ extern "C" int gbdc_docboy_next(void* ctx, gbsc_entry* out) {
             *out = e;
             return GBSC_NEXT_ENTRY;
         }
-    } catch (const std::exception& e) {
+    } catch (const std::exception &e) {
         std::fprintf(stderr, "docboy-compare: docboy stopped: %s\n", e.what());
         return GBSC_NEXT_ERROR;
     }
 }
 
-extern "C" int gbdc_docboy_frame(gbdc_docboy* d, uint8_t* shades) {
-    Ppu& ppu = d->gb->ppu;
+extern "C" int gbdc_docboy_frame(gbdc_docboy *d, uint8_t *shades)
+{
+    Ppu &ppu = d->gb->ppu;
     const uint64_t start = d->clocks;
 
     /* Frame boundaries follow gb.h's vblank callback, itself SameBoy's
@@ -243,7 +262,8 @@ extern "C" int gbdc_docboy_frame(gbdc_docboy* d, uint8_t* shades) {
     try {
         for (;;) {
             const bool on_before = ppu.lcdc.enable;
-            const bool vblank_before = on_before && ppu.stat.mode == Specs::Ppu::Modes::VBLANK;
+            const bool vblank_before =
+                on_before && ppu.stat.mode == Specs::Ppu::Modes::VBLANK;
 
             if (d->clocks - start > d->budget) {
                 return -1;
@@ -260,17 +280,18 @@ extern "C" int gbdc_docboy_frame(gbdc_docboy* d, uint8_t* shades) {
                     d->since_boundary = 0;
                     break;
                 }
-            } else if (!vblank_before && ppu.stat.mode == Specs::Ppu::Modes::VBLANK) {
+            } else if (!vblank_before
+                       && ppu.stat.mode == Specs::Ppu::Modes::VBLANK) {
                 d->since_boundary = 0;
                 break;
             }
         }
-    } catch (const std::exception& e) {
+    } catch (const std::exception &e) {
         std::fprintf(stderr, "docboy-compare: docboy stopped: %s\n", e.what());
         return -1;
     }
 
-    const PixelRgb565* pixels = d->gb->lcd.get_pixels();
+    const PixelRgb565 *pixels = d->gb->lcd.get_pixels();
     for (unsigned i = 0; i < Lcd::PIXEL_COUNT; i++) {
         shades[i] = static_cast<uint8_t>(pixels[i] & 3u);
     }

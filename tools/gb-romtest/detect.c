@@ -6,9 +6,8 @@
 #include <stdio.h>
 #include <string.h>
 
-static const char *const verdict_names[] = {
-    "pass", "fail", "timeout", "hang", "skipped"
-};
+static const char *const verdict_names[] = {"pass", "fail", "timeout", "hang",
+                                            "skipped"};
 
 const char *rt_verdict_name(rt_verdict v)
 {
@@ -31,15 +30,24 @@ int rt_verdict_parse(const char *name, rt_verdict *out)
 int rt_is_illegal_opcode(uint8_t opcode)
 {
     switch (opcode) {
-    case 0xD3: case 0xDB: case 0xDD: case 0xE3: case 0xE4: case 0xEB:
-    case 0xEC: case 0xED: case 0xF4: case 0xFC: case 0xFD:
+    case 0xD3:
+    case 0xDB:
+    case 0xDD:
+    case 0xE3:
+    case 0xE4:
+    case 0xEB:
+    case 0xEC:
+    case 0xED:
+    case 0xF4:
+    case 0xFC:
+    case 0xFD:
         return 1;
     default:
         return 0;
     }
 }
 
-/* --- serial ----------------------------------------------------------------- */
+/* --- serial --------------------------------------------------------------- */
 
 static int ends_with(const rt_serial *s, const char *word)
 {
@@ -86,17 +94,17 @@ rt_verdict rt_serial_verdict(const rt_serial *s)
     return contains(s, "Passed") ? RT_PASS : RT_FAIL;
 }
 
-/* --- mooneye-registers -------------------------------------------------------- */
+/* --- mooneye-registers ---------------------------------------------------- */
 
 rt_verdict rt_mooneye_verdict(const gb_cpu_regs *r)
 {
-    return r->b == 3u && r->c == 5u && r->d == 8u && r->e == 13u
-                   && r->h == 21u && r->l == 34u
+    return r->b == 3u && r->c == 5u && r->d == 8u && r->e == 13u && r->h == 21u
+                   && r->l == 34u
                ? RT_PASS
                : RT_FAIL;
 }
 
-/* --- memory-byte -------------------------------------------------------------- */
+/* --- memory-byte ---------------------------------------------------------- */
 
 static int signature_present(const rt_memory_spec *spec, rt_read_fn read,
                              const void *memory)
@@ -145,12 +153,12 @@ rt_verdict rt_memory_verdict(const rt_memory_spec *spec, rt_read_fn read,
     return read(memory, spec->address) == spec->pass ? RT_PASS : RT_FAIL;
 }
 
-/* --- framebuffer -------------------------------------------------------------- */
+/* --- framebuffer ---------------------------------------------------------- */
 
 uint8_t rt_grey(uint8_t r, uint8_t g, uint8_t b)
 {
     uint32_t l = (uint32_t)r * 19595u + (uint32_t)g * 38470u
-               + (uint32_t)b * 7471u + 0x8000u;
+                 + (uint32_t)b * 7471u + 0x8000u;
     return (uint8_t)(l >> 16);
 }
 
@@ -159,8 +167,8 @@ static unsigned distance(unsigned a, unsigned b)
     return a > b ? a - b : b - a;
 }
 
-int rt_reference_to_shades(const uint8_t *rgba, uint32_t width,
-                           uint32_t height, const uint32_t palette[4],
+int rt_reference_to_shades(const uint8_t *rgba, uint32_t width, uint32_t height,
+                           const uint32_t palette[4],
                            uint8_t shades[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT],
                            char *err, size_t errlen)
 {
@@ -170,8 +178,8 @@ int rt_reference_to_shades(const uint8_t *rgba, uint32_t width,
 
     if (width != GB_SCREEN_WIDTH || height != GB_SCREEN_HEIGHT) {
         snprintf(err, errlen, "reference is %lux%lu, expected %ux%u",
-                 (unsigned long)width, (unsigned long)height,
-                 GB_SCREEN_WIDTH, GB_SCREEN_HEIGHT);
+                 (unsigned long)width, (unsigned long)height, GB_SCREEN_WIDTH,
+                 GB_SCREEN_HEIGHT);
         return 0;
     }
     for (s = 0; s < 4u; s++) {
@@ -200,8 +208,8 @@ int rt_reference_to_shades(const uint8_t *rgba, uint32_t width,
                      "reference pixel (%lu,%lu) #%02X%02X%02X (grey %u) %s "
                      "of the declared palette",
                      (unsigned long)(i % GB_SCREEN_WIDTH),
-                     (unsigned long)(i / GB_SCREEN_WIDTH), px[0], px[1],
-                     px[2], g,
+                     (unsigned long)(i / GB_SCREEN_WIDTH), px[0], px[1], px[2],
+                     g,
                      tie ? "is equally near two shades"
                          : "is further than 50 grey levels from every shade");
             return 0;
@@ -233,7 +241,7 @@ rt_verdict rt_framebuffer_verdict(const gb_pixel *actual,
     return mismatches == 0 ? RT_PASS : RT_FAIL;
 }
 
-/* --- Last complete frame -------------------------------------------------------- */
+/* --- Last complete frame -------------------------------------------------- */
 
 static void clear_frame(gb_pixel *frame)
 {
@@ -267,7 +275,7 @@ const gb_pixel *rt_frames_complete(const rt_frames *f)
     return f->buffers[f->drawing ^ 1u];
 }
 
-/* --- Opcode events ------------------------------------------------------------ */
+/* --- Opcode events -------------------------------------------------------- */
 
 rt_event rt_opcode_event(uint8_t opcode, int stop_opcode)
 {

@@ -131,8 +131,7 @@ int main(int argc, char **argv)
     if (!sst_json_ok(&j)) {
         unsigned long line, column;
         sst_json_error_location(&j, &line, &column);
-        fprintf(stderr, "error: %s:%lu:%lu: %s\n", path, line, column,
-                j.error);
+        fprintf(stderr, "error: %s:%lu:%lu: %s\n", path, line, column, j.error);
         return EXIT_ERROR;
     }
     if (total == 0) {

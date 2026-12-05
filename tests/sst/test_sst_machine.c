@@ -62,8 +62,8 @@ static void test_dispatch_push_takes_nothing(gbt_ctx *t)
 {
     reset();
     machine.memory[0xFF0Fu] = 0x1Fu;
-    GBT_CHECK(t, gb_cpu_cycle_dispatch_push(&machine.cpu, 0xC000u, 0x12u,
-                                            0x1Fu) == 0u);
+    GBT_CHECK(t, gb_cpu_cycle_dispatch_push(&machine.cpu, 0xC000u, 0x12u, 0x1Fu)
+                     == 0u);
     GBT_CHECK(t, machine.memory[0xC000u] == 0x12u);
     GBT_CHECK(t, machine.memory[0xFF0Fu] == 0x1Fu);
     GBT_CHECK(t, machine.cycle_count == 1u);
@@ -100,8 +100,7 @@ int main(void)
          test_idu_is_one_cycle_carrying_its_address},
         {"interrupt inputs read zero without a cycle",
          test_interrupt_inputs_read_zero_without_a_cycle},
-        {"dispatch push takes nothing",
-         test_dispatch_push_takes_nothing},
+        {"dispatch push takes nothing", test_dispatch_push_takes_nothing},
         {"case starts with clear cpu flags",
          test_case_starts_with_clear_cpu_flags},
     };

@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-/* --- Parsing --------------------------------------------------------------- */
+/* --- Parsing -------------------------------------------------------------- */
 
 static int key_is(const char *s, size_t len, const char *name)
 {
@@ -48,9 +48,9 @@ static int parse_ram(sst_json *j, sst_state *s)
         if (entries > SST_MAX_RAM)
             return sst_json_fail(j, "too many ram entries");
         r = &s->ram[entries - 1u];
-        if (!sst_json_expect(j, '[') || !parse_u16(j, &r->addr) ||
-            !sst_json_expect(j, ',') || !parse_u8(j, &r->value) ||
-            !sst_json_expect(j, ']'))
+        if (!sst_json_expect(j, '[') || !parse_u16(j, &r->addr)
+            || !sst_json_expect(j, ',') || !parse_u8(j, &r->value)
+            || !sst_json_expect(j, ']'))
             return 0;
     }
     s->ram_count = entries;
@@ -58,21 +58,21 @@ static int parse_ram(sst_json *j, sst_state *s)
 }
 
 /* Bits recording which members of a state object were present. */
-#define S_A    0x0001u
-#define S_F    0x0002u
-#define S_B    0x0004u
-#define S_C    0x0008u
-#define S_D    0x0010u
-#define S_E    0x0020u
-#define S_H    0x0040u
-#define S_L    0x0080u
-#define S_SP   0x0100u
-#define S_PC   0x0200u
-#define S_IME  0x0400u
-#define S_RAM  0x0800u
-#define S_ALL  0x0FFFu
-#define S_EI   0x1000u
-#define S_IE   0x2000u
+#define S_A   0x0001u
+#define S_F   0x0002u
+#define S_B   0x0004u
+#define S_C   0x0008u
+#define S_D   0x0010u
+#define S_E   0x0020u
+#define S_H   0x0040u
+#define S_L   0x0080u
+#define S_SP  0x0100u
+#define S_PC  0x0200u
+#define S_IME 0x0400u
+#define S_RAM 0x0800u
+#define S_ALL 0x0FFFu
+#define S_EI  0x1000u
+#define S_IE  0x2000u
 
 static int parse_state(sst_json *j, sst_state *s)
 {
@@ -91,18 +91,40 @@ static int parse_state(sst_json *j, sst_state *s)
 
         if (!sst_json_key(j, &k, &n))
             return 0;
-        if (key_is(k, n, "a")) { bit = S_A; ok = parse_u8(j, &s->a); }
-        else if (key_is(k, n, "f")) { bit = S_F; ok = parse_u8(j, &s->f); }
-        else if (key_is(k, n, "b")) { bit = S_B; ok = parse_u8(j, &s->b); }
-        else if (key_is(k, n, "c")) { bit = S_C; ok = parse_u8(j, &s->c); }
-        else if (key_is(k, n, "d")) { bit = S_D; ok = parse_u8(j, &s->d); }
-        else if (key_is(k, n, "e")) { bit = S_E; ok = parse_u8(j, &s->e); }
-        else if (key_is(k, n, "h")) { bit = S_H; ok = parse_u8(j, &s->h); }
-        else if (key_is(k, n, "l")) { bit = S_L; ok = parse_u8(j, &s->l); }
-        else if (key_is(k, n, "sp")) { bit = S_SP; ok = parse_u16(j, &s->sp); }
-        else if (key_is(k, n, "pc")) { bit = S_PC; ok = parse_u16(j, &s->pc); }
-        else if (key_is(k, n, "ime")) { bit = S_IME; ok = parse_flag(j, &s->ime); }
-        else if (key_is(k, n, "ei")) {
+        if (key_is(k, n, "a")) {
+            bit = S_A;
+            ok = parse_u8(j, &s->a);
+        } else if (key_is(k, n, "f")) {
+            bit = S_F;
+            ok = parse_u8(j, &s->f);
+        } else if (key_is(k, n, "b")) {
+            bit = S_B;
+            ok = parse_u8(j, &s->b);
+        } else if (key_is(k, n, "c")) {
+            bit = S_C;
+            ok = parse_u8(j, &s->c);
+        } else if (key_is(k, n, "d")) {
+            bit = S_D;
+            ok = parse_u8(j, &s->d);
+        } else if (key_is(k, n, "e")) {
+            bit = S_E;
+            ok = parse_u8(j, &s->e);
+        } else if (key_is(k, n, "h")) {
+            bit = S_H;
+            ok = parse_u8(j, &s->h);
+        } else if (key_is(k, n, "l")) {
+            bit = S_L;
+            ok = parse_u8(j, &s->l);
+        } else if (key_is(k, n, "sp")) {
+            bit = S_SP;
+            ok = parse_u16(j, &s->sp);
+        } else if (key_is(k, n, "pc")) {
+            bit = S_PC;
+            ok = parse_u16(j, &s->pc);
+        } else if (key_is(k, n, "ime")) {
+            bit = S_IME;
+            ok = parse_flag(j, &s->ime);
+        } else if (key_is(k, n, "ei")) {
             bit = S_EI;
             ok = parse_flag(j, &s->ime_toggle);
         } else if (key_is(k, n, "ie")) {
@@ -111,8 +133,11 @@ static int parse_state(sst_json *j, sst_state *s)
              * itself is the byte at 0xFFFF of the flat RAM. */
             bit = S_IE;
             ok = parse_flag(j, &ignored);
-        } else if (key_is(k, n, "ram")) { bit = S_RAM; ok = parse_ram(j, s); }
-        else return sst_json_fail(j, "unknown state member");
+        } else if (key_is(k, n, "ram")) {
+            bit = S_RAM;
+            ok = parse_ram(j, s);
+        } else
+            return sst_json_fail(j, "unknown state member");
 
         if (!ok)
             return 0;
@@ -374,9 +399,12 @@ static void check_u16(checker *k, const char *what, unsigned expected,
 static const char *kind_name(uint8_t kind)
 {
     switch (kind) {
-    case SST_CYCLE_READ: return "read";
-    case SST_CYCLE_WRITE: return "write";
-    default: return "no access";
+    case SST_CYCLE_READ:
+        return "read";
+    case SST_CYCLE_WRITE:
+        return "write";
+    default:
+        return "no access";
     }
 }
 
@@ -419,8 +447,8 @@ static int cycle_matches(const sst_cycle *expected, const sst_cycle *actual)
 static void check_cycles(checker *k, const sst_case *c, const sst_machine *m)
 {
     size_t i;
-    size_t recorded = m->cycle_count < SST_MAX_CYCLES ? m->cycle_count
-                                                      : SST_MAX_CYCLES;
+    size_t recorded =
+        m->cycle_count < SST_MAX_CYCLES ? m->cycle_count : SST_MAX_CYCLES;
     size_t n = c->cycle_count > recorded ? c->cycle_count : recorded;
 
     if (m->cycle_count != c->cycle_count) {

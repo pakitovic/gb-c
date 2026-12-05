@@ -59,11 +59,7 @@ int rt_is_illegal_opcode(uint8_t opcode);
  * illegal opcode hangs the run. */
 #define RT_NO_STOP_OPCODE (-1)
 
-typedef enum rt_event {
-    RT_EVENT_NONE,
-    RT_EVENT_STOP,
-    RT_EVENT_HANG
-} rt_event;
+typedef enum rt_event { RT_EVENT_NONE, RT_EVENT_STOP, RT_EVENT_HANG } rt_event;
 
 rt_event rt_opcode_event(uint8_t opcode, int stop_opcode);
 
@@ -98,7 +94,7 @@ rt_verdict rt_mooneye_verdict(const gb_cpu_regs *regs);
  * optional signature that must be present before the byte is trusted (D1;
  * Blargg, mem_timing-2/readme.txt, "Output to memory": $A001-$A003 hold
  * $DE $B0 $61, $A000 holds $80 while running and the result code after). */
-#define RT_MEMORY_MAX_FAIL 16u
+#define RT_MEMORY_MAX_FAIL      16u
 #define RT_MEMORY_MAX_SIGNATURE 16u
 
 typedef struct rt_memory_spec {
@@ -144,16 +140,16 @@ uint8_t rt_grey(uint8_t r, uint8_t g, uint8_t b);
  * four declared colours as 0xRRGGBB. Returns 1 on success; returns 0 and
  * writes a message into err if the size is not 160x144, if a pixel has no
  * shade within the tolerance, or if two shades are equally near. */
-int rt_reference_to_shades(const uint8_t *rgba, uint32_t width,
-                           uint32_t height, const uint32_t palette[4],
+int rt_reference_to_shades(const uint8_t *rgba, uint32_t width, uint32_t height,
+                           const uint32_t palette[4],
                            uint8_t shades[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT],
                            char *err, size_t errlen);
 
 typedef struct rt_framebuffer_diff {
     unsigned long mismatches;
-    unsigned x, y;      /* first mismatching pixel */
-    gb_pixel actual;    /* its value in the framebuffer */
-    uint8_t expected;   /* its shade in the reference */
+    unsigned x, y;    /* first mismatching pixel */
+    gb_pixel actual;  /* its value in the framebuffer */
+    uint8_t expected; /* its shade in the reference */
 } rt_framebuffer_diff;
 
 /* Exact comparison, shade by shade (D1). A pixel the core never wrote

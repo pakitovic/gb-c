@@ -34,8 +34,8 @@ static uint32_t rom_mask_for(size_t size)
  * 128 KiB codes are capped there: the rest could never be addressed. */
 static uint32_t ram_size_for(uint8_t code)
 {
-    static const uint32_t sizes[6] = {0u, 0x800u, 0x2000u, 0x8000u,
-                                      0x20000u, 0x10000u};
+    static const uint32_t sizes[6] = {0u,      0x800u,   0x2000u,
+                                      0x8000u, 0x20000u, 0x10000u};
     uint32_t size = code < 6u ? sizes[code] : 0u;
 
     return size < GB_CART_RAM_MAX ? size : GB_CART_RAM_MAX;
@@ -125,8 +125,8 @@ uint8_t gb_cart_read(const gb_cart *cart, uint16_t addr)
     if (addr < 0x8000u) {
         if (cart->mapper == GB_MAPPER_NONE)
             return rom_byte(cart, addr);
-        return rom_byte(cart, mbc1_rom_bank(cart, addr) * 0x4000u
-                                  + (addr & 0x3FFFu));
+        return rom_byte(cart,
+                        mbc1_rom_bank(cart, addr) * 0x4000u + (addr & 0x3FFFu));
     }
     return ram_on(cart) ? cart->ram[ram_address(cart, addr)] : 0xFFu;
 }

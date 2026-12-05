@@ -13,7 +13,7 @@ static void test_false_check_fails(gbt_ctx *t)
 int main(void)
 {
     static const gbt_case cases[] = {
-        { "false_check_fails", test_false_check_fails },
+        {"false_check_fails", test_false_check_fails},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

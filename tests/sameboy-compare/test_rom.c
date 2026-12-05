@@ -7,12 +7,12 @@
  * zero (Pan Docs, "Power Up Sequence"), so both ROMs are checked here
  * against the header rules, not against SameBoy.
  */
-#include "gbt.h"
-#include "rom.h"
-#include "ppu_rom.h"
 #include "dispatch_rom.h"
-#include "dma_rom.h"
 #include "dma_ppu_rom.h"
+#include "dma_rom.h"
+#include "gbt.h"
+#include "ppu_rom.h"
+#include "rom.h"
 
 #include <string.h>
 
@@ -49,8 +49,8 @@ static void check_common(gbt_ctx *t, const uint8_t *rom)
     GBT_CHECK(t, rom[0x0100] == 0x00u);
     GBT_CHECK(t, rom[0x0101] == 0xC3u);
     GBT_CHECK(t, rom[0x0102] == 0x50u && rom[0x0103] == 0x01u);
-    GBT_CHECK(t, memcmp(rom + 0x0104, nintendo_logo, sizeof nintendo_logo)
-                     == 0);
+    GBT_CHECK(t,
+              memcmp(rom + 0x0104, nintendo_logo, sizeof nintendo_logo) == 0);
     /* DMG only, no SGB, ROM only, 32 KiB, no RAM. */
     GBT_CHECK(t, rom[0x0143] == 0x00u);
     GBT_CHECK(t, rom[0x0146] == 0x00u);
@@ -122,13 +122,13 @@ static void test_ppu_roms(gbt_ctx *t)
         GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
         GBT_CHECK(t, x[0x0100] == 0x00u && x[0x0101] == 0xC3u);
         GBT_CHECK(t, x[0x0102] == 0x50u && x[0x0103] == 0x01u);
-        GBT_CHECK(t, memcmp(x + 0x0104, nintendo_logo,
-                            sizeof nintendo_logo) == 0);
+        GBT_CHECK(t,
+                  memcmp(x + 0x0104, nintendo_logo, sizeof nintendo_logo) == 0);
         GBT_CHECK(t, x[0x0143] == 0x00u && x[0x0147] == 0x00u);
         GBT_CHECK(t, x[0x0148] == 0x00u && x[0x0149] == 0x00u);
         GBT_CHECK(t, x[0x014D] == header_checksum(x));
-        GBT_CHECK(t, ((unsigned)x[0x014E] << 8 | x[0x014F])
-                         == global_checksum(x));
+        GBT_CHECK(t,
+                  ((unsigned)x[0x014E] << 8 | x[0x014F]) == global_checksum(x));
         if (strncmp(name, "objects-lcdc1-e", 15) == 0
             || strncmp(name, "objects-lcdc1-p", 15) == 0) {
             /* The handler at the vector: NOPs, LD (HL),$91 ... RETI,
@@ -143,8 +143,7 @@ static void test_ppu_roms(gbt_ctx *t)
             GBT_CHECK(t, k < 0x0100u);
         } else {
             GBT_CHECK(t, x[0x0048] == 0xC3u); /* JP handler */
-            GBT_CHECK(t, ((unsigned)x[0x004A] << 8 | x[0x0049])
-                             >= 0x0150u);
+            GBT_CHECK(t, ((unsigned)x[0x004A] << 8 | x[0x0049]) >= 0x0150u);
         }
         if (strncmp(name, "objects-", 8) == 0) {
             GBT_CHECK(t, x[0x0040] == 0xC3u);
@@ -177,11 +176,11 @@ static void test_dispatch_roms(gbt_ctx *t)
         GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
         GBT_CHECK(t, x[0x0100] == 0x00u && x[0x0101] == 0xC3u);
         GBT_CHECK(t, x[0x0102] == 0x50u && x[0x0103] == 0x01u);
-        GBT_CHECK(t, memcmp(x + 0x0104, nintendo_logo,
-                            sizeof nintendo_logo) == 0);
+        GBT_CHECK(t,
+                  memcmp(x + 0x0104, nintendo_logo, sizeof nintendo_logo) == 0);
         GBT_CHECK(t, x[0x014D] == header_checksum(x));
-        GBT_CHECK(t, ((unsigned)x[0x014E] << 8 | x[0x014F])
-                         == global_checksum(x));
+        GBT_CHECK(t,
+                  ((unsigned)x[0x014E] << 8 | x[0x014F]) == global_checksum(x));
         for (vec = 0x40u; vec <= 0x60u; vec += 8u) {
             GBT_CHECK(t, x[vec] == 0xF0u && x[vec + 1u] == 0x0Fu);
             GBT_CHECK(t, x[vec + 4u] == 0xC3u);
@@ -212,11 +211,11 @@ static void test_dma_roms(gbt_ctx *t)
         GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
         GBT_CHECK(t, x[0x0100] == 0x00u && x[0x0101] == 0xC3u);
         GBT_CHECK(t, x[0x0102] == 0x50u && x[0x0103] == 0x01u);
-        GBT_CHECK(t, memcmp(x + 0x0104, nintendo_logo,
-                            sizeof nintendo_logo) == 0);
+        GBT_CHECK(t,
+                  memcmp(x + 0x0104, nintendo_logo, sizeof nintendo_logo) == 0);
         GBT_CHECK(t, x[0x014D] == header_checksum(x));
-        GBT_CHECK(t, ((unsigned)x[0x014E] << 8 | x[0x014F])
-                         == global_checksum(x));
+        GBT_CHECK(t,
+                  ((unsigned)x[0x014E] << 8 | x[0x014F]) == global_checksum(x));
         for (j = 0; j < 0x100u; j++)
             GBT_CHECK(t, x[0x4000u + j] == (uint8_t)(j ^ 0xC3u));
     }
@@ -246,11 +245,11 @@ static void test_dma_ppu_roms(gbt_ctx *t)
         GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
         GBT_CHECK(t, x[0x0100] == 0x00u && x[0x0101] == 0xC3u);
         GBT_CHECK(t, x[0x0102] == 0x50u && x[0x0103] == 0x01u);
-        GBT_CHECK(t, memcmp(x + 0x0104, nintendo_logo,
-                            sizeof nintendo_logo) == 0);
+        GBT_CHECK(t,
+                  memcmp(x + 0x0104, nintendo_logo, sizeof nintendo_logo) == 0);
         GBT_CHECK(t, x[0x014D] == header_checksum(x));
-        GBT_CHECK(t, ((unsigned)x[0x014E] << 8 | x[0x014F])
-                         == global_checksum(x));
+        GBT_CHECK(t,
+                  ((unsigned)x[0x014E] << 8 | x[0x014F]) == global_checksum(x));
         for (j = 0; j < 40u; j++) {
             GBT_CHECK(t, x[0x4000u + 4u * j] == 75u + (j & 7u));
             GBT_CHECK(t, x[0x4001u + 4u * j] == 8u + 4u * j);

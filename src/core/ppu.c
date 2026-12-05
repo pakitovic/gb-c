@@ -35,42 +35,43 @@
 
 #include <string.h>
 
-#define LINE_DOTS    456u /* GB_CLOCKS_PER_LINE */
+#define LINE_DOTS     456u /* GB_CLOCKS_PER_LINE */
 #define VISIBLE_LINES 144u
-#define FRAME_LINES  154u /* GB_LINES_PER_FRAME */
-#define MODE2_DOTS   80u
+#define FRAME_LINES   154u /* GB_LINES_PER_FRAME */
+#define MODE2_DOTS    80u
 
 /* The dots of a visible line (display.c:1757-1860, 2088-2140). */
-#define DOT_LY        3u  /* LY changes; the mode 2 interrupt, but line 0 */
-#define DOT_MODE2     4u  /* STAT reads mode 2; the scan starts */
-#define DOT_MODE3     (DOT_MODE2 + MODE2_DOTS)
-#define DOT_NEXT_OAM  (LINE_DOTS - 2u) /* the mode 2 condition, line 143 not */
+#define DOT_LY       3u /* LY changes; the mode 2 interrupt, but line 0 */
+#define DOT_MODE2    4u /* STAT reads mode 2; the scan starts */
+#define DOT_MODE3    (DOT_MODE2 + MODE2_DOTS)
+#define DOT_NEXT_OAM (LINE_DOTS - 2u) /* the mode 2 condition, line 143 not */
 
 /* The fetch starts 5 dots after STAT reads mode 3 (display.c:1838-1845),
  * with the FIFO holding 8 pixels of junk that are thrown away (display.c:
  * 1848-1851); with nothing else to wait for, the 160th pixel leaves 167 +
  * SCX % 8 dots later (mode3_batching_length, display.c:1492-1493), so
  * STAT reads mode 0 from dot 256 + SCX % 8. */
-#define FIFO_DELAY    5u
-#define DOT_FIFO      (DOT_MODE3 + FIFO_DELAY)
+#define FIFO_DELAY 5u
+#define DOT_FIFO   (DOT_MODE3 + FIFO_DELAY)
 
 /* The first line after the LCD is turned on starts 6 dots in, scans no
  * OAM, so STAT reads mode 0 until mode 3, which starts 2 dots later than
  * on other lines (SameBoy GB_display_run, display.c:1663-1712, measured
  * from the LCDC write at commit ea667ad7; phase-4.md, M9). The write's own
  * place inside its M-cycle is rung 4's. */
-#define DOT_LCD_ON        6u
-#define DOT_FIRST_OAM_W   (DOT_MODE3)
-#define DOT_FIRST_MODE3   (DOT_MODE3 + 2u)
-#define DOT_FIRST_FIFO    (DOT_FIRST_MODE3 + FIFO_DELAY) /* display.c:1704-1712 */
+#define DOT_LCD_ON      6u
+#define DOT_FIRST_OAM_W (DOT_MODE3)
+#define DOT_FIRST_MODE3 (DOT_MODE3 + 2u)
+/* display.c:1704-1712 */
+#define DOT_FIRST_FIFO  (DOT_FIRST_MODE3 + FIFO_DELAY)
 
 /* The dots of lines 144-153 (display.c:2144-2238). */
-#define DOT_VBLANK_LY     2u
-#define DOT_VBLANK_CMP    4u
-#define DOT_VBLANK        5u  /* line 144: mode 1, the VBlank interrupt */
-#define DOT_153_LY_0      6u  /* line 153: LY reads 0 */
-#define DOT_153_CMP_GAP   8u
-#define DOT_153_CMP_0     12u
+#define DOT_VBLANK_LY   2u
+#define DOT_VBLANK_CMP  4u
+#define DOT_VBLANK      5u /* line 144: mode 1, the VBlank interrupt */
+#define DOT_153_LY_0    6u /* line 153: LY reads 0 */
+#define DOT_153_CMP_GAP 8u
+#define DOT_153_CMP_0   12u
 
 _Static_assert(LINE_DOTS == GB_CLOCKS_PER_LINE, "a line is 456 dots");
 _Static_assert(FRAME_LINES == GB_LINES_PER_FRAME, "a frame is 154 lines");
@@ -79,19 +80,18 @@ _Static_assert(FRAME_LINES == GB_LINES_PER_FRAME, "a frame is 154 lines");
  * (the FIFO emptied, a fetch of 6 dots, WX = 0's extra dot) and each of
  * the 10 objects at most 11 (a wait of up to 5 dots for the background
  * fetcher, then 6); mode 0 must follow on every line. */
-_Static_assert(DOT_FIRST_FIFO + 167u + 7u + 8u + 10u * 11u + 1u
-                   < DOT_NEXT_OAM,
+_Static_assert(DOT_FIRST_FIFO + 167u + 7u + 8u + 10u * 11u + 1u < DOT_NEXT_OAM,
                "mode 0 follows mode 3 on every line");
 
 /* LCDC bits (Pan Docs, "LCDC"). */
-#define LCDC_ON        0x80u
-#define LCDC_WIN_MAP   0x40u
-#define LCDC_WIN_ON    0x20u
+#define LCDC_ON         0x80u
+#define LCDC_WIN_MAP    0x40u
+#define LCDC_WIN_ON     0x20u
 #define LCDC_TILES_8000 0x10u
-#define LCDC_BG_MAP    0x08u
-#define LCDC_OBJ_TALL  0x04u
-#define LCDC_OBJ_ON    0x02u
-#define LCDC_BG_ON     0x01u
+#define LCDC_BG_MAP     0x08u
+#define LCDC_OBJ_TALL   0x04u
+#define LCDC_OBJ_ON     0x02u
+#define LCDC_BG_ON      0x01u
 
 /* STAT: bits 6-3 select the interrupt conditions, bit 2 reads LYC == LY,
  * bits 1-0 the mode (Pan Docs, "LCD Status Registers"). */
@@ -141,13 +141,11 @@ static void stat_update(gb_core_t *gb)
     if (p->ly_cmp_valid)
         p->lyc_line = (uint8_t)(p->ly_cmp == p->lyc);
     p->lyc_flag = (uint8_t)(p->ly_cmp_valid && p->lyc_line);
-    line = (uint8_t)(((p->stat & STAT_LYC) && p->lyc_line)
-                     || ((p->stat & STAT_MODE0)
-                         && p->irq_mode == PPU_IRQ_MODE0)
-                     || ((p->stat & STAT_MODE1)
-                         && p->irq_mode == PPU_IRQ_MODE1)
-                     || ((p->stat & STAT_MODE2)
-                         && p->irq_mode == PPU_IRQ_MODE2));
+    line =
+        (uint8_t)(((p->stat & STAT_LYC) && p->lyc_line)
+                  || ((p->stat & STAT_MODE0) && p->irq_mode == PPU_IRQ_MODE0)
+                  || ((p->stat & STAT_MODE1) && p->irq_mode == PPU_IRQ_MODE1)
+                  || ((p->stat & STAT_MODE2) && p->irq_mode == PPU_IRQ_MODE2));
     if (line && !p->stat_line)
         gb->iflag = (uint8_t)(gb->iflag | IF_STAT);
     p->stat_line = line;
@@ -161,7 +159,7 @@ static void compare_ly(gb_core_t *gb, uint8_t value, uint8_t valid)
     stat_update(gb);
 }
 
-/* --- Mode 2: OAM scan (M4) ------------------------------------------------- */
+/* --- Mode 2: OAM scan (M4) ------------------------------------------------ */
 
 static uint8_t object_height(const gb_ppu *p)
 {
@@ -215,8 +213,7 @@ static void scan_oam(gb_core_t *gb, unsigned dot)
     int dma = gb_dma_active(gb);
     int halted = cpu_halted(gb);
 
-    while (p->scan_index < 40u
-           && DOT_MODE2 + 2u * p->scan_index + 2u <= dot) {
+    while (p->scan_index < 40u && DOT_MODE2 + 2u * p->scan_index + 2u <= dot) {
         uint8_t y, x;
 
         if (!dma || halted) {
@@ -286,7 +283,7 @@ static uint8_t vram_read(gb_core_t *gb, unsigned off)
     return gb->vram[off];
 }
 
-/* --- Pixels (M5, M12) ------------------------------------------------------ */
+/* --- Pixels (M5, M12) ----------------------------------------------------- */
 
 /* Colour number (0-3) of pixel x (0 leftmost) of row y of the tile whose
  * data starts at addr in VRAM: two bytes per row, low bits first, bit 7
@@ -304,8 +301,8 @@ static uint8_t tile_pixel(const gb_core_t *gb, uint16_t addr, unsigned y,
 /* Colour of (x, y) of the 256x256 background or window plane whose map
  * starts at $9800 or $9C00. LCDC.4 set: unsigned tile numbers from $8000;
  * clear: signed ones from $9000 (Pan Docs, "Tile Maps", "LCDC.4"). */
-static uint8_t plane_pixel(const gb_core_t *gb, unsigned map_9c00,
-                           unsigned x, unsigned y)
+static uint8_t plane_pixel(const gb_core_t *gb, unsigned map_9c00, unsigned x,
+                           unsigned y)
 {
     unsigned map = (map_9c00 ? 0x1C00u : 0x1800u) + (y / 8u) * 32u + x / 8u;
     unsigned tile = gb->vram[map];
@@ -323,7 +320,7 @@ static uint8_t shade(uint8_t palette, uint8_t colour)
     return (uint8_t)((palette >> (2u * colour)) & 3u);
 }
 
-/* --- The window's WY condition (M5) ---------------------------------------- */
+/* --- The window's WY condition (M5) --------------------------------------- */
 
 /* WY is compared with the line the comparator sees (LY's value, or the
  * line when it sees none), with LCDC.5 set, and once it matches the
@@ -365,15 +362,18 @@ static void run_wy_check(gb_ppu *p, unsigned dots)
         wy_check(p);
 }
 
-/* --- Mode 3: background fetcher and FIFO (M5) ------------------------------ */
+/* --- Mode 3: background fetcher and FIFO (M5) ----------------------------- */
 
 /* The fetcher's steps: each VRAM read takes 2 dots, the address set on the
  * first and the byte read on the second ("VRAM reads take 2 T-cycles",
  * SameBoy fetcher_step_t, display.c:862-872). */
 enum {
-    FETCH_MAP_ADDR, FETCH_MAP_READ,
-    FETCH_LOW_ADDR, FETCH_LOW_READ,
-    FETCH_HIGH_ADDR, FETCH_HIGH_READ,
+    FETCH_MAP_ADDR,
+    FETCH_MAP_READ,
+    FETCH_LOW_ADDR,
+    FETCH_LOW_READ,
+    FETCH_HIGH_ADDR,
+    FETCH_HIGH_READ,
     FETCH_PUSH
 };
 
@@ -540,8 +540,14 @@ static unsigned window_check(gb_ppu *p)
  * 2, 2 and 1 dots; ABORTED, LCDC.1 was cleared during the fetch
  * (object_fetch_abort). */
 enum {
-    PPU_OBJ_NONE, PPU_OBJ_NEXT, PPU_OBJ_WAIT,
-    PPU_OBJ_OAM, PPU_OBJ_OAM_2, PPU_OBJ_LOW, PPU_OBJ_LOW_2, PPU_OBJ_HIGH,
+    PPU_OBJ_NONE,
+    PPU_OBJ_NEXT,
+    PPU_OBJ_WAIT,
+    PPU_OBJ_OAM,
+    PPU_OBJ_OAM_2,
+    PPU_OBJ_LOW,
+    PPU_OBJ_LOW_2,
+    PPU_OBJ_HIGH,
     PPU_OBJ_ABORTED
 };
 
@@ -601,8 +607,7 @@ static void object_overlay(gb_ppu *p, uint8_t lo, uint8_t hi)
     p->obj_fifo_pal = (uint8_t)((p->obj_fifo_pal & ~put)
                                 | ((p->oam_odd & OBJ_OBP1) ? put : 0u));
     p->obj_fifo_behind = (uint8_t)((p->obj_fifo_behind & ~put)
-                                   | ((p->oam_odd & OBJ_BEHIND_BG) ? put
-                                                                    : 0u));
+                                   | ((p->oam_odd & OBJ_BEHIND_BG) ? put : 0u));
 }
 
 /* One dot of the object fetch, if one runs; returns 1 when it takes the
@@ -640,8 +645,8 @@ static unsigned object_fetch(gb_core_t *gb)
         p->obj_step = PPU_OBJ_WAIT;
         /* fall through */
     case PPU_OBJ_WAIT: {
-        unsigned waiting = p->fetch_step < FETCH_HIGH_READ
-                           || p->fifo_count == 0u;
+        unsigned waiting =
+            p->fetch_step < FETCH_HIGH_READ || p->fifo_count == 0u;
 
         fetcher_step(gb);
         if (!waiting)
@@ -666,8 +671,7 @@ static unsigned object_fetch(gb_core_t *gb)
         p->obj_step = PPU_OBJ_NONE;
         return 0u;
     case PPU_OBJ_HIGH:
-        object_overlay(p, p->obj_lo,
-                       vram_read(gb, object_row_addr(p) + 1u));
+        object_overlay(p, p->obj_lo, vram_read(gb, object_row_addr(p) + 1u));
         p->object_count--;
         p->obj_run_fetched = 1u;
         p->obj_step = PPU_OBJ_NEXT;
@@ -696,8 +700,7 @@ static int object_fetching(const gb_ppu *p)
 
 static void object_fetch_abort(gb_ppu *p, uint8_t value)
 {
-    if ((p->lcdc & LCDC_OBJ_ON) && !(value & LCDC_OBJ_ON)
-        && object_fetching(p))
+    if ((p->lcdc & LCDC_OBJ_ON) && !(value & LCDC_OBJ_ON) && object_fetching(p))
         p->obj_step = PPU_OBJ_ABORTED;
 }
 
@@ -761,8 +764,7 @@ static void pop_pixel(gb_core_t *gb)
         p->insert_pixel = 0u;
         colour = 0u;
     } else {
-        colour = (uint8_t)(((p->fifo_lo >> 7) & 1u)
-                           | ((p->fifo_hi >> 6) & 2u));
+        colour = (uint8_t)(((p->fifo_lo >> 7) & 1u) | ((p->fifo_hi >> 6) & 2u));
         p->fifo_lo = (uint8_t)(p->fifo_lo << 1);
         p->fifo_hi = (uint8_t)(p->fifo_hi << 1);
         p->fifo_count--;
@@ -901,7 +903,7 @@ static void mode3_dot(gb_core_t *gb)
         mode3_end(gb);
 }
 
-/* --- Batched mode 3 (performance only) ------------------------------------- */
+/* --- Batched mode 3 (performance only) ------------------------------------ */
 
 /* Running the pipeline dot by dot costs as much as the CPU, so mode 3 is
  * batched as SameBoy batches it (mode3_batching_length, display.c:
@@ -934,8 +936,7 @@ static void batch_start(gb_core_t *gb)
 
     if (gb_dma_active(gb) || p->object_count != 0u || p->wx_triggered
         || p->wy_check_in != 0u
-        || (p->wy_triggered
-            && ((p->lcdc & LCDC_WIN_ON) || p->wx < 167u)))
+        || (p->wy_triggered && ((p->lcdc & LCDC_WIN_ON) || p->wx < 167u)))
         return;
     p->batched = 1u;
     p->batch_start = p->dot;
@@ -1007,12 +1008,12 @@ static void end_frame(gb_core_t *gb, int blank)
 
 /* The dots at which something happens on each kind of line, in order; the
  * last one ends the line. */
-static const uint16_t visible_events[] = {
-    DOT_LY, DOT_MODE2, DOT_MODE3, DOT_FIFO, DOT_NEXT_OAM, LINE_DOTS};
-static const uint16_t first_line_events[] = {
-    DOT_FIRST_MODE3, DOT_FIRST_FIFO, DOT_NEXT_OAM, LINE_DOTS};
-static const uint16_t vblank_events[] = {
-    DOT_VBLANK_LY, DOT_VBLANK_CMP, DOT_VBLANK, LINE_DOTS};
+static const uint16_t visible_events[] = {DOT_LY,   DOT_MODE2,    DOT_MODE3,
+                                          DOT_FIFO, DOT_NEXT_OAM, LINE_DOTS};
+static const uint16_t first_line_events[] = {DOT_FIRST_MODE3, DOT_FIRST_FIFO,
+                                             DOT_NEXT_OAM, LINE_DOTS};
+static const uint16_t vblank_events[] = {DOT_VBLANK_LY, DOT_VBLANK_CMP,
+                                         DOT_VBLANK, LINE_DOTS};
 static const uint16_t last_line_events[] = {
     DOT_VBLANK_LY, DOT_153_LY_0, DOT_153_CMP_GAP, DOT_153_CMP_0, LINE_DOTS};
 
@@ -1020,10 +1021,10 @@ static const uint16_t last_line_events[] = {
  * every dot is one (gb_ppu_advance). */
 static unsigned next_event(const gb_ppu *p)
 {
-    const uint16_t *e = p->first_line ? first_line_events
-        : p->line < VISIBLE_LINES ? visible_events
-        : p->line < FRAME_LINES - 1u ? vblank_events
-                                     : last_line_events;
+    const uint16_t *e = p->first_line                ? first_line_events
+                        : p->line < VISIBLE_LINES    ? visible_events
+                        : p->line < FRAME_LINES - 1u ? vblank_events
+                                                     : last_line_events;
 
     while (*e <= p->dot)
         e++;
@@ -1149,8 +1150,7 @@ static void vblank_event(gb_core_t *gb)
         /* Entering line 144, the mode 2 select bit requests the STAT
          * interrupt if the line is low, as the OAM scan would
          * (display.c:2149-2151; Mooneye vblank_stat_intr-GS). */
-        if (p->line == VISIBLE_LINES && !p->stat_line
-            && (p->stat & STAT_MODE2))
+        if (p->line == VISIBLE_LINES && !p->stat_line && (p->stat & STAT_MODE2))
             gb->iflag = (uint8_t)(gb->iflag | IF_STAT);
         break;
     case DOT_VBLANK_CMP:
@@ -1280,7 +1280,8 @@ unsigned gb_ppu_locks(const gb_core_t *gb)
         return 0u;
     if (p->first_line && p->mode != 3u)
         return p->dot >= DOT_FIRST_OAM_W && p->dot < DOT_FIRST_MODE3
-                   ? GB_LOCK_OAM_WRITE : 0u;
+                   ? GB_LOCK_OAM_WRITE
+                   : 0u;
     if (p->mode == 3u)
         return GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE | GB_LOCK_VRAM_READ
                | GB_LOCK_VRAM_WRITE;
@@ -1318,7 +1319,7 @@ uint8_t gb_ppu_oam_row(const gb_core_t *gb)
     return (uint8_t)(8u * ((p->scan_index - 1u) / 2u) + 8u);
 }
 
-/* --- Registers and lifecycle ----------------------------------------------- */
+/* --- Registers and lifecycle ---------------------------------------------- */
 
 /* The post-boot state of the registers the DMG boot ROM leaves (Pan Docs,
  * "Power Up Sequence"; tests/sameboy-compare/post-boot-dmg-*.txt): LCDC
@@ -1412,20 +1413,30 @@ uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
     const gb_ppu *p = &gb->ppu;
 
     switch (reg) {
-    case 0x40: return p->lcdc;
+    case 0x40:
+        return p->lcdc;
     case 0x41: /* bit 7 reads 1 */
-        return (uint8_t)(0x80u | p->stat | (p->lyc_flag << 2)
-                         | stat_mode(gb));
-    case 0x42: return p->scy;
-    case 0x43: return p->scx;
-    case 0x44: return p->ly;
-    case 0x45: return p->lyc;
-    case 0x47: return p->bgp;
-    case 0x48: return p->obp0;
-    case 0x49: return p->obp1;
-    case 0x4A: return p->wy;
-    case 0x4B: return p->wx;
-    default: return 0xFFu;
+        return (uint8_t)(0x80u | p->stat | (p->lyc_flag << 2) | stat_mode(gb));
+    case 0x42:
+        return p->scy;
+    case 0x43:
+        return p->scx;
+    case 0x44:
+        return p->ly;
+    case 0x45:
+        return p->lyc;
+    case 0x47:
+        return p->bgp;
+    case 0x48:
+        return p->obp0;
+    case 0x49:
+        return p->obp1;
+    case 0x4A:
+        return p->wy;
+    case 0x4B:
+        return p->wx;
+    default:
+        return 0xFFu;
     }
 }
 
@@ -1452,8 +1463,7 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
     gb_ppu *p = &gb->ppu;
     uint8_t was_on = p->lcdc & LCDC_ON;
 
-    if ((p->lcdc & LCDC_WIN_ON) && !(value & LCDC_WIN_ON)
-        && p->window_fetching)
+    if ((p->lcdc & LCDC_WIN_ON) && !(value & LCDC_WIN_ON) && p->window_fetching)
         p->no_insertion_glitch = 1u;
     object_fetch_abort(p, value);
     p->lcdc = value;
@@ -1492,25 +1502,40 @@ void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
     batch_replay(gb);
 
     switch (reg) {
-    case 0x40: write_lcdc(gb, value); break;
+    case 0x40:
+        write_lcdc(gb, value);
+        break;
     case 0x41:
         p->stat = (uint8_t)(value & STAT_SELECT);
         stat_update(gb);
         break;
-    case 0x42: p->scy = value; break;
-    case 0x43: p->scx = value; break;
+    case 0x42:
+        p->scy = value;
+        break;
+    case 0x43:
+        p->scx = value;
+        break;
     case 0x45:
         p->lyc = value;
         stat_update(gb);
         break;
-    case 0x47: p->bgp = value; break;
-    case 0x48: p->obp0 = value; break;
-    case 0x49: p->obp1 = value; break;
+    case 0x47:
+        p->bgp = value;
+        break;
+    case 0x48:
+        p->obp0 = value;
+        break;
+    case 0x49:
+        p->obp1 = value;
+        break;
     case 0x4A: /* memory.c:1458-1461 */
         p->wy = value;
         schedule_wy_check(p);
         break;
-    case 0x4B: p->wx = value; break;
-    default: break; /* LY is read-only; DMA ($FF46) is rung 6's */
+    case 0x4B:
+        p->wx = value;
+        break;
+    default:
+        break; /* LY is read-only; DMA ($FF46) is rung 6's */
     }
 }

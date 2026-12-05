@@ -52,10 +52,10 @@ int main(void)
 {
     static const gbt_case cases[] = {
 #if defined(GB_EXPECT_LONG_BITS)
-        { "data_model", test_data_model },
+        {"data_model", test_data_model},
 #endif
 #if defined(GB_EXPECT_CHAR_SIGNED)
-        { "plain_char_signedness", test_plain_char_signedness },
+        {"plain_char_signedness", test_plain_char_signedness},
 #endif
     };
     return gbt_run(cases, GBT_COUNT(cases));

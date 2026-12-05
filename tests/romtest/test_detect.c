@@ -9,7 +9,7 @@
 
 #include <string.h>
 
-/* --- serial ------------------------------------------------------------------ */
+/* --- serial --------------------------------------------------------------- */
 
 static void push_text(rt_serial *s, const char *text)
 {
@@ -71,7 +71,7 @@ static void test_serial(gbt_ctx *t)
     GBT_CHECK(t, s.text[RT_SERIAL_CAPACITY] == '\0');
 }
 
-/* --- mooneye-registers ---------------------------------------------------------- */
+/* --- mooneye-registers ---------------------------------------------------- */
 
 static void test_mooneye_registers(gbt_ctx *t)
 {
@@ -80,18 +80,28 @@ static void test_mooneye_registers(gbt_ctx *t)
     unsigned i;
 
     memset(&r, 0, sizeof r);
-    r.b = 3; r.c = 5; r.d = 8; r.e = 13; r.h = 21; r.l = 34;
+    r.b = 3;
+    r.c = 5;
+    r.d = 8;
+    r.e = 13;
+    r.h = 21;
+    r.l = 34;
     GBT_CHECK(t, rt_mooneye_verdict(&r) == RT_PASS);
 
     /* Each register one off: fail. A and F are not part of the protocol. */
-    field[0] = &r.b; field[1] = &r.c; field[2] = &r.d;
-    field[3] = &r.e; field[4] = &r.h; field[5] = &r.l;
+    field[0] = &r.b;
+    field[1] = &r.c;
+    field[2] = &r.d;
+    field[3] = &r.e;
+    field[4] = &r.h;
+    field[5] = &r.l;
     for (i = 0; i < 6u; i++) {
         (*field[i])++;
         GBT_CHECK(t, rt_mooneye_verdict(&r) == RT_FAIL);
         (*field[i])--;
     }
-    r.a = 0x42; r.f = 0xF0;
+    r.a = 0x42;
+    r.f = 0xF0;
     GBT_CHECK(t, rt_mooneye_verdict(&r) == RT_PASS);
 
     /* Mooneye's fail pattern, and a core that never set anything. */
@@ -101,7 +111,7 @@ static void test_mooneye_registers(gbt_ctx *t)
     GBT_CHECK(t, rt_mooneye_verdict(&r) == RT_FAIL);
 }
 
-/* --- memory-byte ------------------------------------------------------------------ */
+/* --- memory-byte ---------------------------------------------------------- */
 
 static uint8_t memory[0x10000];
 
@@ -185,7 +195,7 @@ static void test_memory_byte_with_fail_values(gbt_ctx *t)
     GBT_CHECK(t, rt_memory_verdict(&spec, read_flat, memory) == RT_PASS);
 }
 
-/* --- framebuffer --------------------------------------------------------------- */
+/* --- framebuffer ---------------------------------------------------------- */
 
 /* Pillow's convert("L"); expected values computed with Pillow itself. */
 static void test_grey_matches_pillow(gbt_ctx *t)
@@ -203,8 +213,7 @@ static uint8_t rgba[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT * 4u];
 static uint8_t shades[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
 static gb_pixel framebuffer[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
 
-static const uint32_t greys[4] = { 0xFFFFFFu, 0xAAAAAAu, 0x555555u,
-                                   0x000000u };
+static const uint32_t greys[4] = {0xFFFFFFu, 0xAAAAAAu, 0x555555u, 0x000000u};
 
 static void fill_rgba(uint8_t r, uint8_t g, uint8_t b)
 {
@@ -225,46 +234,44 @@ static void test_reference_mapping(gbt_ctx *t)
     /* Each declared colour maps to its shade. */
     fill_rgba(0xAA, 0xAA, 0xAA);
     rgba[0] = rgba[1] = rgba[2] = 0x00;
-    GBT_CHECK(t, rt_reference_to_shades(rgba, GB_SCREEN_WIDTH,
-                                        GB_SCREEN_HEIGHT, greys, shades, err,
-                                        sizeof err));
+    GBT_CHECK(t, rt_reference_to_shades(rgba, GB_SCREEN_WIDTH, GB_SCREEN_HEIGHT,
+                                        greys, shades, err, sizeof err));
     GBT_CHECK(t, shades[0] == 3 && shades[1] == 1);
 
     /* A screenshot in other colours maps to the nearest shade within 50
      * grey levels: 0xD0 is 43 from 0xFF and 39 from 0xAA. */
     fill_rgba(0xD0, 0xD0, 0xD0);
-    GBT_CHECK(t, rt_reference_to_shades(rgba, GB_SCREEN_WIDTH,
-                                        GB_SCREEN_HEIGHT, greys, shades, err,
-                                        sizeof err));
+    GBT_CHECK(t, rt_reference_to_shades(rgba, GB_SCREEN_WIDTH, GB_SCREEN_HEIGHT,
+                                        greys, shades, err, sizeof err));
     GBT_CHECK(t, shades[0] == 1);
 
     /* Further than 50 from every shade: configuration error. */
     {
-        static const uint32_t far[4] = { 0x000000u, 0x101010u, 0x202020u,
-                                         0x303030u };
+        static const uint32_t far[4] = {0x000000u, 0x101010u, 0x202020u,
+                                        0x303030u};
         fill_rgba(0xFF, 0xFF, 0xFF);
         GBT_CHECK(t, !rt_reference_to_shades(rgba, GB_SCREEN_WIDTH,
-                                             GB_SCREEN_HEIGHT, far, shades,
-                                             err, sizeof err));
+                                             GB_SCREEN_HEIGHT, far, shades, err,
+                                             sizeof err));
         GBT_CHECK(t, strstr(err, "further than 50") != NULL);
     }
 
     /* Equally near two shades: ambiguous, configuration error. */
     {
-        static const uint32_t tie[4] = { 0x000000u, 0x404040u, 0x808080u,
-                                         0xC0C0C0u };
+        static const uint32_t tie[4] = {0x000000u, 0x404040u, 0x808080u,
+                                        0xC0C0C0u};
         fill_rgba(0x60, 0x60, 0x60);
         GBT_CHECK(t, !rt_reference_to_shades(rgba, GB_SCREEN_WIDTH,
-                                             GB_SCREEN_HEIGHT, tie, shades,
-                                             err, sizeof err));
+                                             GB_SCREEN_HEIGHT, tie, shades, err,
+                                             sizeof err));
         GBT_CHECK(t, strstr(err, "equally near") != NULL);
     }
 
     /* Only 160x144 references. */
     fill_rgba(0xFF, 0xFF, 0xFF);
     GBT_CHECK(t, !rt_reference_to_shades(rgba, GB_SCREEN_WIDTH - 1u,
-                                         GB_SCREEN_HEIGHT, greys, shades,
-                                         err, sizeof err));
+                                         GB_SCREEN_HEIGHT, greys, shades, err,
+                                         sizeof err));
 }
 
 static void test_framebuffer_compare(gbt_ctx *t)
@@ -291,7 +298,7 @@ static void test_framebuffer_compare(gbt_ctx *t)
     GBT_CHECK(t, rt_framebuffer_verdict(framebuffer, shades, NULL) == RT_FAIL);
 }
 
-/* --- Last complete frame (docs/research/phase-4.md, D3) ------------------------ */
+/* --- Last complete frame (docs/research/phase-4.md, D3) ------------------- */
 
 static int frame_is(const gb_pixel *frame, size_t from, size_t to,
                     gb_pixel value)
@@ -317,8 +324,8 @@ static void test_last_complete_frame(gbt_ctx *t)
     for (i = 0; i < n; i++)
         drawing[i] = 1u;
     GBT_CHECK(t, rt_frames_complete(&frames) != drawing);
-    GBT_CHECK(t, frame_is(rt_frames_complete(&frames), 0, n,
-                          RT_UNWRITTEN_PIXEL));
+    GBT_CHECK(t,
+              frame_is(rt_frames_complete(&frames), 0, n, RT_UNWRITTEN_PIXEL));
 
     /* VBlank: that frame is complete, and the core gets the other buffer. */
     drawing = rt_frames_vblank(&frames);
@@ -341,12 +348,12 @@ static void test_last_complete_frame(gbt_ctx *t)
                           RT_UNWRITTEN_PIXEL));
 }
 
-/* --- Stop signals and verdict names -------------------------------------------- */
+/* --- Stop signals and verdict names --------------------------------------- */
 
 static void test_illegal_opcodes(gbt_ctx *t)
 {
-    static const uint8_t illegal[11] = { 0xD3, 0xDB, 0xDD, 0xE3, 0xE4, 0xEB,
-                                         0xEC, 0xED, 0xF4, 0xFC, 0xFD };
+    static const uint8_t illegal[11] = {0xD3, 0xDB, 0xDD, 0xE3, 0xE4, 0xEB,
+                                        0xEC, 0xED, 0xF4, 0xFC, 0xFD};
     unsigned op, count = 0, i;
 
     for (op = 0; op < 256u; op++)
@@ -362,22 +369,22 @@ static void test_opcode_events(gbt_ctx *t)
 {
     /* Mooneye, AGE, SameSuite, Mealybug: LD B,B stops; $ED is illegal. */
     GBT_CHECK(t, rt_opcode_event(RT_OPCODE_LD_B_B, RT_OPCODE_LD_B_B)
-                 == RT_EVENT_STOP);
+                     == RT_EVENT_STOP);
     GBT_CHECK(t, rt_opcode_event(0xEDu, RT_OPCODE_LD_B_B) == RT_EVENT_HANG);
     GBT_CHECK(t, rt_opcode_event(0x00u, RT_OPCODE_LD_B_B) == RT_EVENT_NONE);
 
     /* wilbertpol's Mooneye fork: $ED is the 2016 exit, not a hang, and
      * LD B,B is just a no-op. */
     GBT_CHECK(t, rt_opcode_event(RT_OPCODE_ED, RT_OPCODE_ED) == RT_EVENT_STOP);
-    GBT_CHECK(t, rt_opcode_event(RT_OPCODE_LD_B_B, RT_OPCODE_ED)
-                 == RT_EVENT_NONE);
+    GBT_CHECK(t,
+              rt_opcode_event(RT_OPCODE_LD_B_B, RT_OPCODE_ED) == RT_EVENT_NONE);
     GBT_CHECK(t, rt_opcode_event(0xD3u, RT_OPCODE_ED) == RT_EVENT_HANG);
 
     /* No stop opcode (serial, memory-result, frame): only hangs. */
     GBT_CHECK(t, rt_opcode_event(RT_OPCODE_LD_B_B, RT_NO_STOP_OPCODE)
-                 == RT_EVENT_NONE);
+                     == RT_EVENT_NONE);
     GBT_CHECK(t, rt_opcode_event(RT_OPCODE_ED, RT_NO_STOP_OPCODE)
-                 == RT_EVENT_HANG);
+                     == RT_EVENT_HANG);
 }
 
 static void test_verdict_names(gbt_ctx *t)
@@ -395,17 +402,17 @@ static void test_verdict_names(gbt_ctx *t)
 int main(void)
 {
     static const gbt_case cases[] = {
-        { "serial", test_serial },
-        { "mooneye_registers", test_mooneye_registers },
-        { "memory_byte_with_signature", test_memory_byte_with_signature },
-        { "memory_byte_with_fail_values", test_memory_byte_with_fail_values },
-        { "grey_matches_pillow", test_grey_matches_pillow },
-        { "reference_mapping", test_reference_mapping },
-        { "framebuffer_compare", test_framebuffer_compare },
-        { "last_complete_frame", test_last_complete_frame },
-        { "illegal_opcodes", test_illegal_opcodes },
-        { "opcode_events", test_opcode_events },
-        { "verdict_names", test_verdict_names },
+        {"serial", test_serial},
+        {"mooneye_registers", test_mooneye_registers},
+        {"memory_byte_with_signature", test_memory_byte_with_signature},
+        {"memory_byte_with_fail_values", test_memory_byte_with_fail_values},
+        {"grey_matches_pillow", test_grey_matches_pillow},
+        {"reference_mapping", test_reference_mapping},
+        {"framebuffer_compare", test_framebuffer_compare},
+        {"last_complete_frame", test_last_complete_frame},
+        {"illegal_opcodes", test_illegal_opcodes},
+        {"opcode_events", test_opcode_events},
+        {"verdict_names", test_verdict_names},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

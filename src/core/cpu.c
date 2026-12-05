@@ -40,13 +40,20 @@ static void set_hl(gb_cpu *cpu, uint16_t value)
 static uint8_t *reg8(gb_cpu *cpu, unsigned n)
 {
     switch (n) {
-    case 0: return &cpu->b;
-    case 1: return &cpu->c;
-    case 2: return &cpu->d;
-    case 3: return &cpu->e;
-    case 4: return &cpu->h;
-    case 5: return &cpu->l;
-    default: return &cpu->a; /* 7; 6 never reaches here */
+    case 0:
+        return &cpu->b;
+    case 1:
+        return &cpu->c;
+    case 2:
+        return &cpu->d;
+    case 3:
+        return &cpu->e;
+    case 4:
+        return &cpu->h;
+    case 5:
+        return &cpu->l;
+    default:
+        return &cpu->a; /* 7; 6 never reaches here */
     }
 }
 
@@ -65,7 +72,7 @@ static void write_r(gb_cpu *cpu, unsigned n, uint8_t value)
         *reg8(cpu, n) = value;
 }
 
-/* --- Operand fetch --------------------------------------------------------- */
+/* --- Operand fetch -------------------------------------------------------- */
 
 /* Reads the byte at PC as an operand: one read M-cycle, PC + 1. */
 static uint8_t read_pc(gb_cpu *cpu)
@@ -116,8 +123,10 @@ static uint16_t indirect_address(gb_cpu *cpu, uint8_t opcode)
     uint16_t hl;
 
     switch ((opcode >> 4) & 3u) {
-    case 0: return (uint16_t)((unsigned)cpu->b << 8 | cpu->c);
-    case 1: return (uint16_t)((unsigned)cpu->d << 8 | cpu->e);
+    case 0:
+        return (uint16_t)((unsigned)cpu->b << 8 | cpu->c);
+    case 1:
+        return (uint16_t)((unsigned)cpu->d << 8 | cpu->e);
     case 2:
         hl = get_hl(cpu);
         set_hl(cpu, (uint16_t)(hl + 1u));
@@ -184,9 +193,12 @@ static void ld_nn_a(gb_cpu *cpu, uint8_t opcode)
 static uint16_t get_rr(const gb_cpu *cpu, unsigned n, int af)
 {
     switch (n) {
-    case 0: return (uint16_t)((unsigned)cpu->b << 8 | cpu->c);
-    case 1: return (uint16_t)((unsigned)cpu->d << 8 | cpu->e);
-    case 2: return get_hl(cpu);
+    case 0:
+        return (uint16_t)((unsigned)cpu->b << 8 | cpu->c);
+    case 1:
+        return (uint16_t)((unsigned)cpu->d << 8 | cpu->e);
+    case 2:
+        return get_hl(cpu);
     default:
         return af ? (uint16_t)((unsigned)cpu->a << 8 | cpu->f) : cpu->sp;
     }
@@ -198,9 +210,18 @@ static void set_rr(gb_cpu *cpu, unsigned n, int af, uint16_t value)
     uint8_t low = (uint8_t)(value & 0xFFu);
 
     switch (n) {
-    case 0: cpu->b = high; cpu->c = low; break;
-    case 1: cpu->d = high; cpu->e = low; break;
-    case 2: cpu->h = high; cpu->l = low; break;
+    case 0:
+        cpu->b = high;
+        cpu->c = low;
+        break;
+    case 1:
+        cpu->d = high;
+        cpu->e = low;
+        break;
+    case 2:
+        cpu->h = high;
+        cpu->l = low;
+        break;
     default:
         if (af) {
             /* Bits 3-0 of F do not exist and always read 0 (Pan Docs,
@@ -306,18 +327,18 @@ static void alu(gb_cpu *cpu, unsigned op, uint8_t value)
     switch (op) {
     case 1: /* ADC */
         result = a + v + carry;
-        f = ((a & 0xFu) + (v & 0xFu) + carry > 0xFu ? FLAG_H : 0u) |
-            (result > 0xFFu ? FLAG_C : 0u);
+        f = ((a & 0xFu) + (v & 0xFu) + carry > 0xFu ? FLAG_H : 0u)
+            | (result > 0xFFu ? FLAG_C : 0u);
         break;
     case 0: /* ADD */
         result = a + v;
-        f = ((a & 0xFu) + (v & 0xFu) > 0xFu ? FLAG_H : 0u) |
-            (result > 0xFFu ? FLAG_C : 0u);
+        f = ((a & 0xFu) + (v & 0xFu) > 0xFu ? FLAG_H : 0u)
+            | (result > 0xFFu ? FLAG_C : 0u);
         break;
     case 3: /* SBC */
         result = a - v - carry;
-        f = FLAG_N | ((a & 0xFu) < (v & 0xFu) + carry ? FLAG_H : 0u) |
-            (a < v + carry ? FLAG_C : 0u);
+        f = FLAG_N | ((a & 0xFu) < (v & 0xFu) + carry ? FLAG_H : 0u)
+            | (a < v + carry ? FLAG_C : 0u);
         break;
     case 4: /* AND */
         result = a & v;
@@ -333,8 +354,8 @@ static void alu(gb_cpu *cpu, unsigned op, uint8_t value)
         break;
     default: /* 2 SUB, 7 CP */
         result = a - v;
-        f = FLAG_N | ((a & 0xFu) < (v & 0xFu) ? FLAG_H : 0u) |
-            (a < v ? FLAG_C : 0u);
+        f = FLAG_N | ((a & 0xFu) < (v & 0xFu) ? FLAG_H : 0u)
+            | (a < v ? FLAG_C : 0u);
         break;
     }
     result &= 0xFFu;
@@ -474,9 +495,9 @@ static void add_hl_rr(gb_cpu *cpu, uint8_t opcode)
     unsigned sum = hl + rr;
 
     gb_cpu_cycle_no_access(cpu);
-    cpu->f = (uint8_t)((cpu->f & FLAG_Z) |
-                       ((hl & 0xFFFu) + (rr & 0xFFFu) > 0xFFFu ? FLAG_H : 0u) |
-                       (sum > 0xFFFFu ? FLAG_C : 0u));
+    cpu->f = (uint8_t)((cpu->f & FLAG_Z)
+                       | ((hl & 0xFFFu) + (rr & 0xFFFu) > 0xFFFu ? FLAG_H : 0u)
+                       | (sum > 0xFFFFu ? FLAG_C : 0u));
     set_hl(cpu, (uint16_t)(sum & 0xFFFFu));
 }
 
@@ -490,8 +511,8 @@ static uint16_t sp_plus_e(gb_cpu *cpu, unsigned e)
     unsigned sp = cpu->sp;
     unsigned offset = (e & 0x80u) ? e | 0xFF00u : e;
 
-    cpu->f = (uint8_t)(((sp & 0xFu) + (e & 0xFu) > 0xFu ? FLAG_H : 0u) |
-                       ((sp & 0xFFu) + e > 0xFFu ? FLAG_C : 0u));
+    cpu->f = (uint8_t)(((sp & 0xFu) + (e & 0xFu) > 0xFu ? FLAG_H : 0u)
+                       | ((sp & 0xFFu) + e > 0xFFu ? FLAG_C : 0u));
     return (uint16_t)((sp + offset) & 0xFFFFu);
 }
 
@@ -565,8 +586,8 @@ static void jr_e(gb_cpu *cpu, uint8_t opcode)
 
     if (opcode == 0x18u || condition(cpu, opcode)) {
         gb_cpu_cycle_idu(cpu, cpu->pc);
-        cpu->pc = (uint16_t)((cpu->pc + ((e & 0x80u) ? e | 0xFF00u : e)) &
-                             0xFFFFu);
+        cpu->pc =
+            (uint16_t)((cpu->pc + ((e & 0x80u) ? e | 0xFF00u : e)) & 0xFFFFu);
     }
 }
 
@@ -663,8 +684,7 @@ static uint8_t shift_op(gb_cpu *cpu, unsigned op, unsigned value)
         break;
     }
     result &= 0xFFu;
-    cpu->f = (uint8_t)((result == 0 ? FLAG_Z : 0u) |
-                       (carry_out ? FLAG_C : 0u));
+    cpu->f = (uint8_t)((result == 0 ? FLAG_Z : 0u) | (carry_out ? FLAG_C : 0u));
     return (uint8_t)result;
 }
 
@@ -686,8 +706,8 @@ static void cb_prefix(gb_cpu *cpu, uint8_t opcode)
         write_r(cpu, n, shift_op(cpu, bit, value));
         break;
     case 1: /* BIT: Z is the complement of the bit, N cleared, H set */
-        cpu->f = (uint8_t)((cpu->f & FLAG_C) | FLAG_H |
-                           ((value >> bit) & 1u ? 0u : FLAG_Z));
+        cpu->f = (uint8_t)((cpu->f & FLAG_C) | FLAG_H
+                           | ((value >> bit) & 1u ? 0u : FLAG_Z));
         break;
     case 2: /* RES */
         write_r(cpu, n, (uint8_t)(value & ~(1u << bit) & 0xFFu));
@@ -706,8 +726,8 @@ static void cb_prefix(gb_cpu *cpu, uint8_t opcode)
  * owner answers without an M-cycle (phase-2.md, D3). */
 static unsigned pending_interrupts(gb_cpu *cpu)
 {
-    return (unsigned)gb_cpu_interrupt_enable(cpu) &
-           gb_cpu_interrupt_flags(cpu) & 0x1Fu;
+    return (unsigned)gb_cpu_interrupt_enable(cpu) & gb_cpu_interrupt_flags(cpu)
+           & 0x1Fu;
 }
 
 /* DI (F3): IME cleared at once, with no delay (SameBoy di, "DI is NOT
@@ -802,8 +822,8 @@ static void dispatch(gb_cpu *cpu)
     gb_cpu_cycle_write(cpu, cpu->sp, (uint8_t)(cpu->pc >> 8));
     enabled = gb_cpu_interrupt_enable(cpu);
     cpu->sp = (uint16_t)(cpu->sp - 1u);
-    taken = gb_cpu_cycle_dispatch_push(cpu, cpu->sp,
-                                       (uint8_t)(cpu->pc & 0xFFu), enabled);
+    taken = gb_cpu_cycle_dispatch_push(cpu, cpu->sp, (uint8_t)(cpu->pc & 0xFFu),
+                                       enabled);
     if (taken) {
         while (!((taken >> bit) & 1u))
             bit++;
@@ -818,19 +838,29 @@ static void dispatch(gb_cpu *cpu)
 
 #define I illegal
 
+/* Laid out by hand as the opcode map: each block is one row of 16. */
+/* clang-format off */
 static opcode_handler *const opcodes[256] = {
     /* 0x00 */
-    nop,      ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
-    ld_nn_sp, add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
+    nop,       ld_rr_nn,  ld_drr_a, inc_dec_rr,
+    inc_dec_r, inc_dec_r, ld_r_n,   rotate_a,
+    ld_nn_sp,  add_hl_rr, ld_a_drr, inc_dec_rr,
+    inc_dec_r, inc_dec_r, ld_r_n,   rotate_a,
     /* 0x10 */
-    stop,     ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
-    jr_e,     add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, rotate_a,
+    stop,      ld_rr_nn,  ld_drr_a, inc_dec_rr,
+    inc_dec_r, inc_dec_r, ld_r_n,   rotate_a,
+    jr_e,      add_hl_rr, ld_a_drr, inc_dec_rr,
+    inc_dec_r, inc_dec_r, ld_r_n,   rotate_a,
     /* 0x20 */
-    jr_e,     ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, daa,
-    jr_e,     add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, cpl,
+    jr_e,      ld_rr_nn,  ld_drr_a, inc_dec_rr,
+    inc_dec_r, inc_dec_r, ld_r_n,   daa,
+    jr_e,      add_hl_rr, ld_a_drr, inc_dec_rr,
+    inc_dec_r, inc_dec_r, ld_r_n,   cpl,
     /* 0x30 */
-    jr_e,     ld_rr_nn,  ld_drr_a, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, scf_ccf,
-    jr_e,     add_hl_rr, ld_a_drr, inc_dec_rr, inc_dec_r, inc_dec_r, ld_r_n, scf_ccf,
+    jr_e,      ld_rr_nn,  ld_drr_a, inc_dec_rr,
+    inc_dec_r, inc_dec_r, ld_r_n,   scf_ccf,
+    jr_e,      add_hl_rr, ld_a_drr, inc_dec_rr,
+    inc_dec_r, inc_dec_r, ld_r_n,   scf_ccf,
     /* 0x40 */
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
@@ -844,9 +874,11 @@ static opcode_handler *const opcodes[256] = {
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, halt,   ld_r_r,
     ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r, ld_r_r,
     /* 0x80-0xBF: ALU A,r */
-#define A8 alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r, alu_a_r
+#define A4 alu_a_r, alu_a_r, alu_a_r, alu_a_r
+#define A8 A4, A4
     A8, A8, A8, A8, A8, A8, A8, A8,
 #undef A8
+#undef A4
     /* 0xC0; I marks the illegal opcodes */
     ret_cc,   pop_rr,   jp_nn,   jp_nn, call_nn, push_rr, alu_a_n, rst,
     ret_cc,   ret,      jp_nn,   cb_prefix, call_nn, call_nn, alu_a_n, rst,
@@ -860,6 +892,7 @@ static opcode_handler *const opcodes[256] = {
     ldh_n,    pop_rr,   ldh_c,   di,    I,       push_rr, alu_a_n, rst,
     ld_hl_sp_e, ld_sp_hl, ld_nn_a, ei,  I,       I,       alu_a_n, rst,
 };
+/* clang-format on */
 
 #undef I
 

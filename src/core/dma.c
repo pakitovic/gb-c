@@ -52,8 +52,8 @@ int gb_dma_active(const gb_core_t *gb)
  * oam_dma_restart). */
 void gb_dma_write(gb_core_t *gb, uint8_t value)
 {
-    gb->dma.restarting = (uint8_t)(gb->dma.dest != DEST_IDLE
-                                   && gb->dma.dest != DEST_LAST);
+    gb->dma.restarting =
+        (uint8_t)(gb->dma.dest != DEST_IDLE && gb->dma.dest != DEST_LAST);
     gb->dma.phase = 2u;
     gb->dma.dest = DEST_WARM_UP;
     gb->dma.src = (uint16_t)(value << 8);
@@ -143,6 +143,5 @@ int gb_dma_conflict(const gb_core_t *gb, uint16_t addr)
  * it cannot write OAM at all while one is active (:1380-1383). */
 int gb_dma_blocks_oam_read(const gb_core_t *gb)
 {
-    return gb_dma_active(gb)
-           && (gb->dma.dest != 0u || gb->dma.restarting);
+    return gb_dma_active(gb) && (gb->dma.dest != 0u || gb->dma.restarting);
 }

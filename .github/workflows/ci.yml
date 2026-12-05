@@ -151,6 +151,44 @@ jobs:
           fi
           echo "platform_sensitive=$verdict" >> "$GITHUB_OUTPUT"
 
+  # The C style is .clang-format's, checked with one pinned clang-format
+  # release: versions format differently, so the CI and every developer
+  # must run the same one (the PyPI wheel, clang-format==21.1.8, is the same
+  # binary on Linux, macOS and Windows; AGENTS.md says how to install it).
+  # Format before committing with
+  #   git ls-files '*.c' '*.h' '*.cpp' | xargs clang-format -i
+  format:
+    name: Code format (clang-format 21.1.8)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      # In a venv of its own, run by full path: the runner image ships an
+      # older clang-format earlier on PATH, and pipx's bin directory is not
+      # ~/.local/bin there.
+      - name: Install clang-format
+        run: |
+          python3 -m venv "$RUNNER_TEMP/clang-format"
+          "$RUNNER_TEMP/clang-format/bin/pip" install --quiet clang-format==21.1.8
+      # Every tracked C source and header, and the C++ of the tools. The
+      # column check also covers the hand-aligned regions between
+      # clang-format off and on, which clang-format does not look at.
+      - name: Check the format of every C source and header
+        run: |
+          cf="$RUNNER_TEMP/clang-format/bin/clang-format"
+          "$cf" --version | grep -F 'clang-format version 21.1.8'
+          git ls-files -z '*.c' '*.h' '*.cpp' \
+            | xargs -0 "$cf" --dry-run --Werror
+          git ls-files -z '*.c' '*.h' '*.cpp' \
+            | xargs -0 awk 'length($0) > 80 {
+                  printf "%s:%d: %d columns, limit 80\n", FILENAME, FNR,
+                      length($0)
+                  bad = 1
+              }
+              END { exit bad }'
+
   build-test:
     needs: changes
     # Informative jobs say so in their name, so the checks list tells them

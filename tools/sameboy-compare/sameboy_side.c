@@ -44,9 +44,9 @@ struct gbsc_sameboy {
     uint32_t pixels[256 * 224]; /* SameBoy writes pixels unconditionally */
     uint64_t ticks;             /* sum of GB_run results, 8 MHz units */
     uint64_t budget;
-    uint64_t index;             /* entries recorded so far */
-    uint64_t origin;            /* T-cycles at the handoff fetch's start */
-    unsigned callbacks;         /* execution callbacks in this GB_run */
+    uint64_t index;     /* entries recorded so far */
+    uint64_t origin;    /* T-cycles at the handoff fetch's start */
+    unsigned callbacks; /* execution callbacks in this GB_run */
     int handed_off;
     int from_power_on; /* record the boot ROM's entries too */
     int have_entry;
@@ -54,8 +54,8 @@ struct gbsc_sameboy {
     gbsc_post_boot post_boot;
     gbsc_sameboy_hook hook;
     void *hook_user;
-    uint64_t frames;   /* vblank callbacks so far */
-    int frames_mode;   /* frame() called: no trace entries */
+    uint64_t frames; /* vblank callbacks so far */
+    int frames_mode; /* frame() called: no trace entries */
 };
 
 static uint32_t rgb_encode(GB_gameboy_t *gb, uint8_t r, uint8_t g, uint8_t b)
@@ -86,8 +86,7 @@ static void log_nothing(GB_gameboy_t *gb, const char *string,
     (void)attributes;
 }
 
-static void capture(GB_gameboy_t *gb, uint16_t pc, gbsc_entry *e,
-                    uint64_t cy)
+static void capture(GB_gameboy_t *gb, uint16_t pc, gbsc_entry *e, uint64_t cy)
 {
     const GB_registers_t *r = GB_get_registers(gb);
     unsigned i;
@@ -181,8 +180,7 @@ void gbsc_sameboy_free(gbsc_sameboy *s)
     free(s);
 }
 
-void gbsc_sameboy_set_hook(gbsc_sameboy *s, gbsc_sameboy_hook hook,
-                           void *user)
+void gbsc_sameboy_set_hook(gbsc_sameboy *s, gbsc_sameboy_hook hook, void *user)
 {
     s->hook = hook;
     s->hook_user = user;
@@ -210,9 +208,10 @@ int gbsc_sameboy_next(void *ctx, gbsc_entry *out)
         s->callbacks = 0;
         s->ticks += GB_run(&s->gb);
         if (s->callbacks > 1u) {
-            fprintf(stderr, "sameboy-compare: SameBoy called its execution "
-                            "callback %u times in one GB_run(); CY cannot "
-                            "be derived from GB_run's results\n",
+            fprintf(stderr,
+                    "sameboy-compare: SameBoy called its execution "
+                    "callback %u times in one GB_run(); CY cannot "
+                    "be derived from GB_run's results\n",
                     s->callbacks);
             return GBSC_NEXT_ERROR;
         }

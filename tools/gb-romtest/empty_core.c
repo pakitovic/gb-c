@@ -56,8 +56,7 @@ gb_status gb_load_rom(gb_core_t *gb, const uint8_t *rom, size_t size)
     return GB_OK;
 }
 
-gb_status gb_load_boot_rom(gb_core_t *gb, const uint8_t *boot_rom,
-                           size_t size)
+gb_status gb_load_boot_rom(gb_core_t *gb, const uint8_t *boot_rom, size_t size)
 {
     (void)gb;
     if (boot_rom != NULL && size != GB_DMG_BOOT_ROM_SIZE)

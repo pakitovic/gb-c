@@ -35,9 +35,9 @@ typedef struct entry {
 typedef struct machine {
     gb_cpu cpu;
     uint8_t memory[0x10000];
-    uint8_t ie;     /* IE, $FFFF */
-    uint8_t iflag;  /* IF, $FF0F, bits 4-0 */
-    size_t count;   /* M-cycles since the last mark */
+    uint8_t ie;    /* IE, $FFFF */
+    uint8_t iflag; /* IF, $FF0F, bits 4-0 */
+    size_t count;  /* M-cycles since the last mark */
     entry log[MAX_LOG];
     /* gb_cpu_opcode_fetched() calls since the last mark, and the last
      * one's arguments and M-cycle (its value of count). */
@@ -173,7 +173,7 @@ void gb_cpu_opcode_fetched(gb_cpu *cpu, uint16_t pc, uint8_t opcode)
     x->fetched_at = x->count;
 }
 
-/* --- Helpers --------------------------------------------------------------- */
+/* --- Helpers -------------------------------------------------------------- */
 
 /* A running CPU at pc with SP at $D000, the given code at pc, IE and IF. */
 static void setup(uint16_t pc, const uint8_t *code, size_t len, uint8_t ime,
@@ -204,8 +204,8 @@ static size_t run(void)
 
 static int is(size_t i, uint8_t kind, uint16_t addr, uint8_t data)
 {
-    return i < m.count && i < MAX_LOG && m.log[i].kind == kind &&
-           m.log[i].addr == addr && m.log[i].data == data;
+    return i < m.count && i < MAX_LOG && m.log[i].kind == kind
+           && m.log[i].addr == addr && m.log[i].data == data;
 }
 
 /* At most one of halted, stopped and locked is set (phase-2.md, D8). */
@@ -219,22 +219,22 @@ static int flags_exclusive(void)
  * D5): the aborted fetch of [pc], an IDU cycle with pc + 1 on the bus
  * while PC is decremented back, an IDU cycle with SP on the bus, then PCH
  * at SP - 1 and PCL at SP - 2. The log starts at first. */
-static void check_dispatch(gbt_ctx *t, size_t first, uint16_t pc,
-                           uint16_t sp, uint16_t vector)
+static void check_dispatch(gbt_ctx *t, size_t first, uint16_t pc, uint16_t sp,
+                           uint16_t vector)
 {
     GBT_CHECK(t, is(first, READ, pc, m.memory[pc]));
     GBT_CHECK(t, is(first + 1u, IDU, (uint16_t)(pc + 1u), 0));
     GBT_CHECK(t, is(first + 2u, IDU, sp, 0));
-    GBT_CHECK(t, is(first + 3u, WRITE, (uint16_t)(sp - 1u),
-                    (uint8_t)(pc >> 8)));
-    GBT_CHECK(t, is(first + 4u, WRITE, (uint16_t)(sp - 2u),
-                    (uint8_t)(pc & 0xFFu)));
+    GBT_CHECK(t,
+              is(first + 3u, WRITE, (uint16_t)(sp - 1u), (uint8_t)(pc >> 8)));
+    GBT_CHECK(
+        t, is(first + 4u, WRITE, (uint16_t)(sp - 2u), (uint8_t)(pc & 0xFFu)));
     GBT_CHECK(t, m.cpu.pc == vector);
     GBT_CHECK(t, m.cpu.sp == (uint16_t)(sp - 2u));
     GBT_CHECK(t, m.cpu.ime == 0u);
 }
 
-/* --- Interrupt dispatch ---------------------------------------------------- */
+/* --- Interrupt dispatch --------------------------------------------------- */
 
 /* An enabled, requested interrupt with IME set is dispatched instead of
  * fetching the next instruction: 5 M-cycles, IME cleared, its IF bit
@@ -357,7 +357,7 @@ static void test_no_dispatch_with_ime_clear(gbt_ctx *t)
     GBT_CHECK(t, m.iflag == 0x01u);
 }
 
-/* --- EI, DI, RETI ------------------------------------------------------------ */
+/* --- EI, DI, RETI --------------------------------------------------------- */
 
 /* EI sets IME only after the next instruction: EI; NOP with a request
  * pending dispatches after the NOP, returning past it (Pan Docs,
@@ -439,7 +439,7 @@ static void test_reti_is_immediate(gbt_ctx *t)
     check_dispatch(t, 0u, 0x1234u, 0xD002u, 0x0040u);
 }
 
-/* --- HALT ------------------------------------------------------------------ */
+/* --- HALT ----------------------------------------------------------------- */
 
 /* No request pending: the CPU halts. HALT is its fetch alone, 1 M-cycle:
  * SameBoy's untimed read of [PC] on entry is not emitted (phase-2.md, D6;
@@ -507,8 +507,8 @@ static void test_halt_samples_mid_cycle(gbt_ctx *t)
     static const uint8_t code[] = {0x76, 0x00};
 
     setup(0x0200u, code, sizeof code, 0u, 0x01u, 0x00u);
-    (void)run();               /* HALT */
-    m.raise_early = 0x01u;     /* not raised: the first step samples first */
+    (void)run();           /* HALT */
+    m.raise_early = 0x01u; /* not raised: the first step samples first */
     GBT_CHECK(t, run() == 1u);
     GBT_CHECK(t, m.cpu.halted == 1u && m.raise_early == 0x01u);
     m.raise_early = 0x00u;
@@ -596,7 +596,7 @@ static void test_halt_bug_rst_pushes_its_own_address(gbt_ctx *t)
     GBT_CHECK(t, m.cpu.pc == 0x0008u && m.cpu.sp == 0xCFFEu);
 }
 
-/* --- STOP (phase-2.md, D7) ------------------------------------------------- */
+/* --- STOP (phase-2.md, D7) ------------------------------------------------ */
 
 /* No request pending: STOP is 2 bytes, its second byte read like an
  * operand, and the CPU enters STOP mode, where each call is one M-cycle
@@ -633,7 +633,7 @@ static void test_stop_with_pending_is_one_byte(gbt_ctx *t)
     GBT_CHECK(t, flags_exclusive());
 }
 
-/* --- Illegal opcodes ------------------------------------------------------- */
+/* --- Illegal opcodes ------------------------------------------------------ */
 
 /* Each of the eleven illegal opcodes hangs the CPU (Pan Docs, "CPU
  * Instruction Set"; SameBoy ill, sm83_cpu.c:346-351): the fetch, then
@@ -658,7 +658,7 @@ static void test_illegal_opcodes_lock(gbt_ctx *t)
     }
 }
 
-/* --- Opcode fetch report (phase-3.md, M9) ------------------------------------ */
+/* --- Opcode fetch report (phase-3.md, M9) --------------------------------- */
 
 /* The owner learns of each instruction's opcode fetch once that read
  * M-cycle has ended and before the instruction's other M-cycles, with the
@@ -718,7 +718,7 @@ static void test_owner_hears_the_wake(gbt_ctx *t)
     static const uint8_t nop[] = {0x00};
 
     setup(0x0200u, code, sizeof code, 0u, 0x01u, 0x00u);
-    (void)run();               /* HALT */
+    (void)run(); /* HALT */
     GBT_CHECK(t, m.woken == 0u);
     GBT_CHECK(t, run() == 1u); /* still halted */
     GBT_CHECK(t, m.woken == 0u);

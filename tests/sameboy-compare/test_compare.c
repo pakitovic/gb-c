@@ -15,7 +15,7 @@
 
 #define TRACE_LEN 200u
 
-/* --- A side that replays an array ------------------------------------------ */
+/* --- A side that replays an array ----------------------------------------- */
 
 typedef struct trace {
     gbsc_entry entries[TRACE_LEN];
@@ -74,7 +74,7 @@ static gbsc_side side_of(trace *tr, const char *name)
     return s;
 }
 
-/* --- Report capture ------------------------------------------------------------ */
+/* --- Report capture ------------------------------------------------------- */
 
 #define REPORT_LINES 128u
 
@@ -118,7 +118,7 @@ static void entry_prefix(char *out, size_t size, size_t index)
     snprintf(out, size, "  %lu: ", (unsigned long)index);
 }
 
-/* --- Format ---------------------------------------------------------------- */
+/* --- Format --------------------------------------------------------------- */
 
 /* gameboy-doctor's line plus CY (docs/research/phase-1.md, D5). */
 static void test_format(gbt_ctx *t)
@@ -146,11 +146,11 @@ static void test_format(gbt_ctx *t)
                               "SP:FFFE PC:0100 PCMEM:00,C3,13,02 CY:0")
                      == 0);
     GBT_CHECK(t, len == strlen(line));
-    GBT_CHECK(t, columns[0] == 0u);                     /* A */
-    GBT_CHECK(t, columns[2] == 10u);                    /* B */
-    GBT_CHECK(t, columns[8] == 40u);                    /* SP */
-    GBT_CHECK(t, columns[10] == 56u);                   /* PCMEM */
-    GBT_CHECK(t, columns[11] == 74u);                   /* CY */
+    GBT_CHECK(t, columns[0] == 0u);                      /* A */
+    GBT_CHECK(t, columns[2] == 10u);                     /* B */
+    GBT_CHECK(t, columns[8] == 40u);                     /* SP */
+    GBT_CHECK(t, columns[10] == 56u);                    /* PCMEM */
+    GBT_CHECK(t, columns[11] == 74u);                    /* CY */
     GBT_CHECK(t, columns[GBSC_FIELD_COUNT] == len + 1u); /* past the end */
 
     /* The widest CY still fits. */
@@ -166,11 +166,10 @@ static void test_field_names(gbt_ctx *t)
     GBT_CHECK(t, strcmp(gbsc_field_name(GBSC_FIELD_SP), "SP") == 0);
     GBT_CHECK(t, strcmp(gbsc_field_name(GBSC_FIELD_PCMEM), "PCMEM") == 0);
     GBT_CHECK(t, strcmp(gbsc_field_name(GBSC_FIELD_CY), "CY") == 0);
-    GBT_CHECK(t, strcmp(gbsc_field_name(GBSC_FIELD_MISSING), "missing")
-                     == 0);
+    GBT_CHECK(t, strcmp(gbsc_field_name(GBSC_FIELD_MISSING), "missing") == 0);
 }
 
-/* --- Comparison -------------------------------------------------------------- */
+/* --- Comparison ----------------------------------------------------------- */
 
 static trace left_tr, right_tr;
 static report rep;
@@ -207,19 +206,44 @@ static void alter(trace *tr, size_t n, uint32_t field)
     gbsc_entry *e = &tr->entries[n];
 
     switch (field) {
-    case GBSC_FIELD_A: e->a ^= 0x01u; break;
-    case GBSC_FIELD_F: e->f ^= 0x10u; break;
-    case GBSC_FIELD_B: e->b ^= 0x01u; break;
-    case GBSC_FIELD_C: e->c ^= 0x01u; break;
-    case GBSC_FIELD_D: e->d ^= 0x01u; break;
-    case GBSC_FIELD_E: e->e ^= 0x01u; break;
-    case GBSC_FIELD_H: e->h ^= 0x01u; break;
-    case GBSC_FIELD_L: e->l ^= 0x01u; break;
-    case GBSC_FIELD_SP: e->sp ^= 0x0100u; break;
-    case GBSC_FIELD_PC: e->pc ^= 0x0001u; break;
-    case GBSC_FIELD_PCMEM: e->pcmem[3] ^= 0x80u; break;
-    case GBSC_FIELD_CY: e->cy += 4u; break;
-    default: break;
+    case GBSC_FIELD_A:
+        e->a ^= 0x01u;
+        break;
+    case GBSC_FIELD_F:
+        e->f ^= 0x10u;
+        break;
+    case GBSC_FIELD_B:
+        e->b ^= 0x01u;
+        break;
+    case GBSC_FIELD_C:
+        e->c ^= 0x01u;
+        break;
+    case GBSC_FIELD_D:
+        e->d ^= 0x01u;
+        break;
+    case GBSC_FIELD_E:
+        e->e ^= 0x01u;
+        break;
+    case GBSC_FIELD_H:
+        e->h ^= 0x01u;
+        break;
+    case GBSC_FIELD_L:
+        e->l ^= 0x01u;
+        break;
+    case GBSC_FIELD_SP:
+        e->sp ^= 0x0100u;
+        break;
+    case GBSC_FIELD_PC:
+        e->pc ^= 0x0001u;
+        break;
+    case GBSC_FIELD_PCMEM:
+        e->pcmem[3] ^= 0x80u;
+        break;
+    case GBSC_FIELD_CY:
+        e->cy += 4u;
+        break;
+    default:
+        break;
     }
 }
 
@@ -328,9 +352,9 @@ static void test_several_fields(gbt_ctx *t)
     GBT_CHECK(t, res.status == GBSC_DIVERGED);
     GBT_CHECK(t, res.index == 30u);
     GBT_CHECK(t, res.fields == (GBSC_FIELD_B | GBSC_FIELD_CY));
-    GBT_CHECK(t, rep.count > 0u
-                     && strcmp(rep.lines[0], "divergence at entry 30: B CY")
-                            == 0);
+    GBT_CHECK(t,
+              rep.count > 0u
+                  && strcmp(rep.lines[0], "divergence at entry 30: B CY") == 0);
 }
 
 /* A side with no entry within its budget (gb-c's empty core never fetches)
@@ -360,8 +384,7 @@ static void test_missing_entry(gbt_ctx *t)
     GBT_CHECK(t, res.index == 42u);
     GBT_CHECK(t, res.fields == GBSC_FIELD_MISSING);
     GBT_CHECK(t, rep.count > 0u
-                     && strcmp(rep.lines[0],
-                               "divergence at entry 42: missing")
+                     && strcmp(rep.lines[0], "divergence at entry 42: missing")
                             == 0);
     GBT_CHECK(t, find_line(&rep, "  42: (no entry)") >= 0);
 }

@@ -49,7 +49,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define V1_LY 0x1FFu    /* v1: write LY's value */
+#define V1_LY    0x1FFu /* v1: write LY's value */
 #define V1_FRAME 0x2FFu /* v1: write the frame counter $FF80 */
 
 typedef enum wx_mode {
@@ -97,10 +97,8 @@ static const window_rom roms[WINDOW_ROM_COUNT] = {
     {"window-wy-2", 0, 0x4Au, V1_LY, 0x00, 3u, 0xF1u, 200u, WX_47},
     {"window-wy-3", 0, 0x4Au, V1_LY, -1, 0u, 0xF1u, 200u, WX_FRAME},
     /* WX moved to a start position, then to 166 (the WX write conflict). */
-    {"window-wx-conflict-1", 0, 0x4Bu, V1_FRAME, 0xA6, 4u, 0xF1u, 16u,
-     WX_166},
-    {"window-wx-conflict-2", 0, 0x4Bu, V1_FRAME, 0xA6, 1u, 0xF1u, 16u,
-     WX_166},
+    {"window-wx-conflict-1", 0, 0x4Bu, V1_FRAME, 0xA6, 4u, 0xF1u, 16u, WX_166},
+    {"window-wx-conflict-2", 0, 0x4Bu, V1_FRAME, 0xA6, 1u, 0xF1u, 16u, WX_166},
     /* WX = 0 against every SCX % 8. */
     {"window-wx0-1", 0, 0x40u, 0xF1u, 0xD1, 3u, 0xD1u, 16u, WX_0},
     {"window-wx0-2", 0, 0x40u, 0xF1u, 0xD1, 0u, 0xD1u, 16u, WX_0},
@@ -250,16 +248,16 @@ static void fill_map(as *a, uint8_t addr_hi, uint8_t mask, uint8_t tile)
     db(a, 0x01u); /* LD BC,$0400 */
     db2(a, 0x00u, 0x04u);
     loop = a->pc;
-    db(a, 0x7Du);          /* LD A,L */
-    db2(a, 0xE6u, mask);   /* AND mask */
-    db2(a, 0x3Eu, tile);   /* LD A,tile (flags kept) */
+    db(a, 0x7Du);        /* LD A,L */
+    db2(a, 0xE6u, mask); /* AND mask */
+    db2(a, 0x3Eu, tile); /* LD A,tile (flags kept) */
     skip = jr_forward(a, 0x20u);
-    db2(a, 0x3Eu, 0x03u);  /* LD A,3 */
+    db2(a, 0x3Eu, 0x03u); /* LD A,3 */
     jr_here(a, skip);
-    db(a, 0x22u);          /* LD (HL+),A */
-    db(a, 0x0Bu);          /* DEC BC */
-    db(a, 0x78u);          /* LD A,B */
-    db(a, 0xB1u);          /* OR C */
+    db(a, 0x22u); /* LD (HL+),A */
+    db(a, 0x0Bu); /* DEC BC */
+    db(a, 0x78u); /* LD A,B */
+    db(a, 0xB1u); /* OR C */
     jr_back(a, 0x20u, loop);
 }
 
@@ -343,7 +341,7 @@ static void count_frame(as *a)
     nowrap = jr_forward(a, 0x20u);
     db2(a, 0xF0u, 0x81u); /* LDH A,($FF81) */
     db(a, 0x3Cu);
-    db2(a, 0xE6u, 7u);    /* AND 7 */
+    db2(a, 0xE6u, 7u); /* AND 7 */
     db2(a, 0xE0u, 0x81u);
     db2(a, 0xE0u, 0x43u); /* SCX */
     db(a, 0xAFu);
@@ -506,18 +504,18 @@ static void object_vblank_handler(as *a, const object_rom *r)
     count_frame(a);
     if (r->wx_frame)
         db2(a, 0xE0u, 0x4Bu); /* WX = frame counter */
-    db(a, 0x21u); /* LD HL,$FE01 */
+    db(a, 0x21u);             /* LD HL,$FE01 */
     db2(a, 0x01u, 0xFEu);
     for (g = 0; g < 4u; g++) {
         db2(a, 0xF0u, 0x80u); /* LDH A,($FF80) */
         for (k = 0; k < 10u; k++) {
-            db(a, 0x77u);                    /* LD (HL),A */
-            db2(a, 0xC6u, group_step[g]);    /* ADD A,step */
-            db(a, 0x47u);                    /* LD B,A */
-            db(a, 0x7Du);                    /* LD A,L */
-            db2(a, 0xC6u, 4u);               /* ADD A,4 */
-            db(a, 0x6Fu);                    /* LD L,A */
-            db(a, 0x78u);                    /* LD A,B */
+            db(a, 0x77u);                 /* LD (HL),A */
+            db2(a, 0xC6u, group_step[g]); /* ADD A,step */
+            db(a, 0x47u);                 /* LD B,A */
+            db(a, 0x7Du);                 /* LD A,L */
+            db2(a, 0xC6u, 4u);            /* ADD A,4 */
+            db(a, 0x6Fu);                 /* LD L,A */
+            db(a, 0x78u);                 /* LD A,B */
         }
     }
     db(a, 0xE1u); /* POP HL */
@@ -571,7 +569,7 @@ static void make_object_rom(as *a, const object_rom *r)
             db2(a, 0x3Eu, 0xE4u); /* LD A,$E4 */
             db2(a, 0xE0u, 0x47u); /* LDH (BGP),A */
         }
-        db(a, 0xD9u);         /* RETI */
+        db(a, 0xD9u); /* RETI */
         return;
     }
     jp(a, stat);

@@ -77,23 +77,34 @@ uint32_t gbsc_diff(const gbsc_entry *x, const gbsc_entry *y)
 {
     uint32_t m = 0;
 
-    if (x->a != y->a) m |= GBSC_FIELD_A;
-    if (x->f != y->f) m |= GBSC_FIELD_F;
-    if (x->b != y->b) m |= GBSC_FIELD_B;
-    if (x->c != y->c) m |= GBSC_FIELD_C;
-    if (x->d != y->d) m |= GBSC_FIELD_D;
-    if (x->e != y->e) m |= GBSC_FIELD_E;
-    if (x->h != y->h) m |= GBSC_FIELD_H;
-    if (x->l != y->l) m |= GBSC_FIELD_L;
-    if (x->sp != y->sp) m |= GBSC_FIELD_SP;
-    if (x->pc != y->pc) m |= GBSC_FIELD_PC;
+    if (x->a != y->a)
+        m |= GBSC_FIELD_A;
+    if (x->f != y->f)
+        m |= GBSC_FIELD_F;
+    if (x->b != y->b)
+        m |= GBSC_FIELD_B;
+    if (x->c != y->c)
+        m |= GBSC_FIELD_C;
+    if (x->d != y->d)
+        m |= GBSC_FIELD_D;
+    if (x->e != y->e)
+        m |= GBSC_FIELD_E;
+    if (x->h != y->h)
+        m |= GBSC_FIELD_H;
+    if (x->l != y->l)
+        m |= GBSC_FIELD_L;
+    if (x->sp != y->sp)
+        m |= GBSC_FIELD_SP;
+    if (x->pc != y->pc)
+        m |= GBSC_FIELD_PC;
     if (memcmp(x->pcmem, y->pcmem, sizeof x->pcmem) != 0)
         m |= GBSC_FIELD_PCMEM;
-    if (x->cy != y->cy) m |= GBSC_FIELD_CY;
+    if (x->cy != y->cy)
+        m |= GBSC_FIELD_CY;
     return m;
 }
 
-/* --- Report ---------------------------------------------------------------- */
+/* --- Report --------------------------------------------------------------- */
 
 /* The last GBSC_HISTORY entries of one side; entry i is at i % size. */
 typedef struct history {
@@ -150,18 +161,16 @@ static void emit_current(gbsc_emit_fn emit, void *user, const char *name,
 }
 
 static void report(gbsc_emit_fn emit, void *user, const gbsc_side *left,
-                   const gbsc_side *right, const history *hl,
-                   const history *hr, uint64_t index, uint32_t fields,
-                   int has_l, const gbsc_entry *el, int has_r,
-                   const gbsc_entry *er)
+                   const gbsc_side *right, const history *hl, const history *hr,
+                   uint64_t index, uint32_t fields, int has_l,
+                   const gbsc_entry *el, int has_r, const gbsc_entry *er)
 {
     char line[GBSC_LINE_MAX + 64];
     size_t columns[GBSC_FIELD_COUNT + 1], prefix = 0, len;
     unsigned i;
     int n;
 
-    n = snprintf(line, sizeof line, "divergence at entry %" PRIu64 ":",
-                 index);
+    n = snprintf(line, sizeof line, "divergence at entry %" PRIu64 ":", index);
     len = n > 0 ? (size_t)n : 0u;
     for (i = 0; i <= GBSC_FIELD_COUNT; i++) {
         uint32_t bit = 1u << i;
@@ -176,8 +185,7 @@ static void report(gbsc_emit_fn emit, void *user, const gbsc_side *left,
     emit_history(emit, user, left->name, hl, index);
     emit_history(emit, user, right->name, hr, index);
     emit_current(emit, user, left->name, index, has_l, el, NULL, NULL);
-    emit_current(emit, user, right->name, index, has_r, er, columns,
-                 &prefix);
+    emit_current(emit, user, right->name, index, has_r, er, columns, &prefix);
 
     /* Marker under the differing fields of the right entry. */
     if (has_l && has_r) {
@@ -202,11 +210,10 @@ static void report(gbsc_emit_fn emit, void *user, const gbsc_side *left,
     }
 }
 
-/* --- Comparison ------------------------------------------------------------ */
+/* --- Comparison ----------------------------------------------------------- */
 
 gbsc_result gbsc_compare(const gbsc_side *left, const gbsc_side *right,
-                         uint64_t max_entries, gbsc_emit_fn emit,
-                         void *user)
+                         uint64_t max_entries, gbsc_emit_fn emit, void *user)
 {
     history hl, hr;
     gbsc_result res;
