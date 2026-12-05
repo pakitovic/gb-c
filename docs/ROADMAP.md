@@ -199,11 +199,44 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 ---
 
+## Phase 7 — Mappers and `.sav` `[ ]`
+
+**Scope:** the cartridge mappers of the DMG library: MBC2, MBC3 with its real-time clock, MBC5 with rumble, and ROM+RAM (header types `$08`, `$09`), beside the no-mapper and MBC1 cartridges phase 3 built (Pan Docs, "MBC2", "MBC3", "MBC5"; GBCTR, "MBC2 mapper chip", "MBC5 mapper chip"). Battery-backed RAM and the RTC reach the frontend as a buffer in the standard `.sav` layout, defined in this phase: the raw cartridge RAM followed, for MBC3 with RTC, by the 48-byte RTC footer of BGB and VBA-M, as SameBoy writes it (`GB_save_battery_to_buffer()`, `Core/gb.c`); no other save format is read or converted (maintainer's decision, 2026-12-03). MBC1M multicarts, which cannot be told from the header (GBCTR, "MBC1 multicarts"), and MBC30 move to phase 20 (maintainer's decision, 2026-12-06). Pre-research: `docs/research/phase-7-notes.md`.
+
+**Depends on phase 6:** the RTC keeps counting while the CPU is in `STOP`, since it runs on the cartridge's own crystal (docboy `mbc3_rtc_gb_stopped_recover`), and `rtc3test` picks its subtests with buttons, through phase 6's input script.
+
+**Deliverables**
+- Research dossier `docs/research/phase-7.md`, written when the phase starts (`AGENTS.md`, phase cycle), seeded with the pre-research notes `docs/research/phase-7-notes.md`, which the dossier absorbs and replaces.
+- Mappers outside the bus: the bus only calls `gb_cart_read()` and `gb_cart_write()`; `src/core/cart.c` keeps the header, ROM, RAM, the `.sav` buffer and the dispatch to one file per mapper (`mbc1.c`, `mbc2.c`, `mbc3.c` with the RTC, `mbc5.c`) (maintainer's decision, 2026-12-05).
+- Cartridge RAM stays inside `gb_core_t`, its cap raised from 32 to 128 KiB for MBC5 (`GB_CART_RAM_MAX`; maintainer's decision, 2026-12-06).
+- MBC2: register chosen by address bit 8, 4-bit ROM bank, built-in 512 × 4-bit RAM echoed over `$A000–$BFFF`.
+- MBC3: 7-bit ROM bank, four RAM banks, the RTC registers S, M, H, DL, DH with halt and day carry, the latch, and the sub-second counter cleared by a write to S. The latch starts from SameBoy's model (any write to `$6000–$7FFF`, `write_mbc()`, `Core/memory.c`); docboy (a rising edge of bit 0) and Pan Docs (`$00` then `$01`) disagree, and the gate's latch tests settle it, each disagreement documented in the dossier (maintainer's decision, 2026-12-06).
+- RTC time source: the RTC counts emulated clocks, as SameBoy's `GB_RTC_MODE_ACCURATE` does (`rtc_run()`, `Core/timing.c`), never a host clock (`AGENTS.md`, rule 7). The frontend passes the Unix time when it saves and loads the `.sav`: the core writes it in the footer and, on load, advances the RTC by the time elapsed since the footer's time (maintainer's decision, 2026-12-06).
+- MBC5: 9-bit ROM bank with bank 0 valid in `$4000–$7FFF`, 16 RAM banks; with rumble, bit 3 of the RAM bank register drives the motor. The core reports each change of the motor line through a callback with the clock of the change; averaging it into a strength is the frontend's (maintainer's decision, 2026-12-06).
+- The loader refuses a header type it does not support (`GB_ERR_UNSUPPORTED`), with no fallback to a nearby mapper and no detection of the ROM's content (`AGENTS.md`, rule 3).
+- Test lists: Mooneye's MBC2 and MBC5 ROMs and `oam_dma/sources-GS` (c-sp v7.0, already fetched), gbmicrotest `mbc1_*`, docboy's MBC ROMs fetched file by file from its pinned commit with SHA-256, CasualPokePlayer's three MBC3 ROMs fetched file by file from GBEmulatorShootout's pinned commit, and three local commercial ROMs (`skipped` when missing).
+- A cartridge budget row in `AGENTS.md` (below).
+
+**Open question carried from phase 4** (closing review): reads of disabled or absent cartridge RAM, and an OAM DMA from `$A0`–`$BF` with no RAM, return in SameBoy the external data bus's last value for 12 clocks (open bus, `read_mbc_ram()`, `GB_read_memory()`, `Core/memory.c`), which SameBoy itself calls naïve; gb-c reads `$FF` (`docs/research/phase-3.md`, D5). Settled with a test in this phase, or deferred explicitly in the dossier.
+
+**Gate**
+- [ ] Mooneye `emulator-only/mbc2/*` (7) and `emulator-only/mbc5/*` (8), verified on genuine MBC2A and MBC5 chips, and `acceptance/oam_dma/sources-GS` (`docs/research/phase-4.md`, D7).
+- [ ] gbmicrotest `mbc1_rom_banks` and `mbc1_ram_banks`.
+- [ ] docboy `mbc/mbc1/*` (12), `mbc/mbc3/*` (20) with `mbc/mbc3/interactive/mbc3_rtc_gb_stopped_recover`, and `mbc/mbc5/mbc5_8mb_banks` (result byte `$FFF0`).
+- [ ] CasualPokePlayer `latch-rtc-test`, `ramg-mbc3-test` and `rtc-invalid-banks-test` match their reference pictures (`framebuffer`; GBEmulatorShootout `testroms/cpp/`, results photographed on hardware by their author).
+- [ ] Unit tests for each mapper's registers and banking, the RTC (counting, halt, day carry, latch, the sub-second reset, counting in `STOP`), the time elapsed between saving and loading, the motor callback and the loader's refusal of unsupported types, each citing its source.
+- [ ] The `.sav` buffer is identical byte for byte to SameBoy's `GB_save_battery_to_buffer()` after the same ROM tests, and loading it back restores the same state.
+- [ ] `tools/sameboy-compare frames` finds no differing frame from power-on on three local commercial ROMs, one per mapper: F-1 Race (MBC2), Pokémon Gold (MBC3 with RTC) and Pokémon Pinball (MBC5 with rumble); `skipped` in CI and checked on the maintainer's machine (maintainer's decision, 2026-12-06). The frame count is fixed in the dossier.
+- [ ] Dossier review done.
+- [ ] **Held-out** tests run at the end: c-sp `rtc3test` (its three subtests, picked through the input script) and Mealybug `mbc/mbc3_rtc`. Failures are analysed by mechanism; debugged tests become normal gate tests.
+- [ ] Cartridge and mappers (`src/core/cart.c` and the mapper files) within their budget of 1,000 lines, a row of its own in `AGENTS.md`; the bus row no longer counts `cart.c` (maintainer's decision, 2026-12-06).
+
+---
+
 ## Later phases (detailed when reached)
 
 One feature per phase, however small. Phases 5–22 were numbered on 2026-12-03 to keep whole numbers in order (old 4b → 5, 5 → 8, 6 → 7, 7 → 9, 8 → 17, 9 → 21, 10 → 22); the documents were updated to match.
 
-- **Phase 7 — Mappers:** MBC2, MBC3 with RTC, MBC5 with rumble, MBC1M (`docs/research/phase-3.md`, D7); battery-backed RAM and RTC exposed to the frontend as a buffer in the standard `.sav` layout, defined in this phase: the raw cartridge RAM followed, for MBC3 with RTC, by the 48-byte RTC footer of BGB and VBA-M, as SameBoy writes it (`GB_save_battery_to_buffer()`, `Core/gb.c`); no other save format is read or converted; Mooneye `oam_dma/sources-GS` (`docs/research/phase-4.md`, D7). Open question carried from phase 4 (closing review): an OAM DMA from `$A0`-`$BF` with no cartridge RAM reads what SameBoy models as the external data bus's last value for a few clocks (open bus, `read_mbc_ram`, `Core/memory.c:430-433`, `806-818`), which gb-c does not model (`docs/research/phase-3.md`, D5); settled with a test when cartridge RAM is modelled per mapper.
 - **Phase 8 — DMG APU**, with Blargg `oam_bug/7-timing_effect`'s `sameboy-compare` run back to 10,000,000 instructions, cut at 6,657,800 by its runaway read of `NR10` (`docs/research/phase-6.md`, D8), Mooneye `bits/unused_hwio-GS` and `boot_hwio-dmgABCmgb` (`docs/research/phase-4.md`, D7), Blargg `dmg_sound` (the twelve singles and the combined ROM; c-sp v7.0 verified it on a DMG-C, but on hardware it repeats forever, so the combined ROM's reference image is SameBoy's). The per-channel mute switch is not built here but in phase 9: this phase only keeps each channel's output a separate value up to the mix, the point where SameBoy masks a muted channel (`GB_set_channel_muted()`, `update_sample()`, `Core/apu.c`), so the switch can later mask it there without touching emulated state or timing (maintainer's decision, 2026-12-06; `docs/research/debug-layers.md`).
 - **Phase 9 — SDL3 frontend** for day-to-day use, with rewind and fast forward, and the debug switches, core and UI together (maintainer's decision, 2026-12-06; `docs/research/debug-layers.md`): the BG, window and object layer switches (the debug-only window flag per FIFO load, the mask as a pixel leaves the FIFO and their public API) and a mute switch for each of the four audio channels, masking the channel at the output point phase 8 leaves, as SameBoy does (`GB_set_channel_muted()`, `Core/apu.c`). Neither changes emulated state or timing. Later phases add their own frontend parts (link sessions, printer output, camera input).
 - **Phase 10 — Game Link:** the serial port with an external clock, and two `gb_core_t` instances linked through the public API with a bit-level endpoint (`docs/research/phase-3.md`, D3).
@@ -216,7 +249,7 @@ One feature per phase, however small. Phases 5–22 were numbered on 2026-12-03 
 - **Phase 17 — CGB:** double speed, HDMA, palettes, VRAM and WRAM banks, high-speed serial (`SC` bit 1), and the CGB APU differences (wave RAM access, length counters at power-off, `PCM12`/`PCM34`, the frame sequencer in double speed), with Blargg `cgb_sound` (the twelve singles and the combined ROM) and `interrupt_time`, both CGB-only: `interrupt_time` fails on a DMG-C by design (c-sp v7.0, `blargg/game-boy-test-roms-howto.md`).
 - **Phase 18 — AGB:** the Game Boy Advance in GB/CGB mode and its boot ROM.
 - **Phase 19 — CGB infrared port** (`RP`), with CGB-to-CGB sessions and IR peripherals such as Pokémon Pikachu 2 GS and the Mystery Gift sender.
-- **Phase 20 — Uncommon mappers:** MBC30, MBC6 (flash), MBC7 (EEPROM and accelerometer), MMM01, M161, HuC1 and HuC3 (infrared and RTC); after CGB and infrared because MBC7 cartridges are CGB-only and HuC1/HuC3 carry an IR port.
+- **Phase 20 — Uncommon mappers:** MBC1M multicarts (Mooneye `emulator-only/mbc1/multicart_rom_8Mb`), MBC30 (c-sp `mbc3-tester`, docboy `zoomten/mbc30`), MBC6 (flash), MBC7 (EEPROM and accelerometer), MMM01, M161, HuC1 and HuC3 (infrared and RTC); after CGB and infrared because MBC7 cartridges are CGB-only and HuC1/HuC3 carry an IR port.
 - **Phase 21 — Integrations:** libretro core and bsnes plugin in `NO_SFC` mode for SGB and SGB2 via LLE.
 - **Phase 22 — Homebrew:** 3DS, Switch, Wii U; performance measurement and compile-time configurable precision.
 
