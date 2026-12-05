@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 typedef struct gbsc_gbc gbsc_gbc;
+typedef struct rt_script rt_script;
 
 /* A DMG-B gb-c core with the given ROM (copied). Without a boot ROM
  * (boot_rom NULL) it starts at $0100 in the post-boot state the core
@@ -23,6 +24,12 @@ void gbsc_gbc_free(gbsc_gbc *g);
 /* At most budget T-cycles may pass without an entry before next() reports
  * GBSC_NEXT_END (the empty core never fetches an opcode). */
 void gbsc_gbc_set_budget(gbsc_gbc *g, uint64_t budget);
+
+/* Feeds gb-c the input script (copied) from the next next() on: each input
+ * lands at the instruction boundary it names, between two gb_step()
+ * calls, through gb_set_joypad() (tools/gb-romtest/script.h;
+ * docs/research/phase-6.md, D7). */
+void gbsc_gbc_set_script(gbsc_gbc *g, const rt_script *script);
 
 /* gbsc_side.next: one entry per opcode fetched, at gb-c's instruction
  * callback; CY is gb_clock_count() there. */

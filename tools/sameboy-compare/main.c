@@ -6,6 +6,7 @@
  *
  *   sameboy-compare compare --boot-rom FILE (--rom FILE | --synthetic KIND)
  *                           [--max-instructions N] [--from 0000|0100]
+ *                           [--input WHEN:BUTTON:press|release]...
  *   sameboy-compare frames --boot-rom FILE (--rom FILE | --synthetic KIND)
  *                          --frames N
  *   sameboy-compare dump --boot-rom FILE --synthetic KIND [--output FILE]
@@ -20,6 +21,12 @@
  * With --from 0000 both run the boot ROM from power-on and every entry is
  * compared, CY counted from power-on (docs/research/phase-4.md, M11;
  * phase 4 gate, criterion 2).
+ *
+ * --input adds one input to the script both cores get, at the same
+ * instruction boundaries (tools/gb-romtest/script.h; docs/research/
+ * phase-6.md, D7 and D12): a button pressed or released at a clock count
+ * from each core's $0100 handoff, or right after the next LD B,B or LD C,C
+ * it executes. SameBoy's switch bounce is off, as gb-c has none (D3).
  *
  * frames runs both cores with the boot ROM from power-on and compares the
  * picture at every frame boundary for N frames, stopping at the first
@@ -41,6 +48,7 @@
 #include "ppu_rom.h"
 #include "rom.h"
 #include "sameboy_side.h"
+#include "script.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -64,6 +72,7 @@ typedef struct options {
     uint64_t max_instructions;
     uint64_t frames;
     int from_power_on;
+    rt_script script;
 } options;
 
 static void usage(void)
@@ -71,7 +80,8 @@ static void usage(void)
     fputs("usage:\n"
           "  sameboy-compare compare --boot-rom FILE "
           "(--rom FILE | --synthetic KIND) [--max-instructions N]\n"
-          "                          [--from 0000|0100]\n"
+          "                          [--from 0000|0100] "
+          "[--input WHEN:BUTTON:press|release]...\n"
           "  sameboy-compare frames --boot-rom FILE "
           "(--rom FILE | --synthetic KIND) --frames N\n"
           "  sameboy-compare dump --boot-rom FILE --synthetic KIND "
@@ -139,6 +149,7 @@ static int parse_options(int argc, char **argv, options *o)
     int i;
 
     memset(o, 0, sizeof *o);
+    rt_script_init(&o->script);
     o->max_instructions = UINT64_MAX;
     if (argc < 2)
         return -1;
@@ -157,6 +168,11 @@ static int parse_options(int argc, char **argv, options *o)
             o->synthetic = value;
         } else if (strcmp(arg, "--output") == 0) {
             o->output = value;
+        } else if (strcmp(arg, "--input") == 0) {
+            if (!rt_script_add(&o->script, value)) {
+                fprintf(stderr, "sameboy-compare: bad --input '%s'\n", value);
+                return -1;
+            }
         } else if (strcmp(arg, "--from") == 0) {
             if (strcmp(value, "0000") == 0)
                 o->from_power_on = 1;
@@ -246,8 +262,11 @@ static int run_compare(const options *o)
         if (sb == NULL || gc == NULL) {
             fputs("sameboy-compare: cannot start both sides\n", stderr);
             rc = EXIT_USAGE;
-        } else if (o->from_power_on) {
-            gbsc_sameboy_set_from_power_on(sb);
+        } else {
+            if (o->from_power_on)
+                gbsc_sameboy_set_from_power_on(sb);
+            gbsc_sameboy_set_script(sb, &o->script);
+            gbsc_gbc_set_script(gc, &o->script);
         }
     }
     if (rc == 0) {
@@ -317,6 +336,10 @@ static int run_frames(const options *o)
     if (o->boot_rom == NULL || o->frames == 0) {
         fputs("sameboy-compare: frames needs --boot-rom and --frames\n",
               stderr);
+        return EXIT_USAGE;
+    }
+    if (o->script.count > 0u) {
+        fputs("sameboy-compare: frames takes no --input\n", stderr);
         return EXIT_USAGE;
     }
     rc = read_file(o->boot_rom, &boot, &boot_size);

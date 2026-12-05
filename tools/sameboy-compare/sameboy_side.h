@@ -17,6 +17,7 @@
 extern const char gbsc_sameboy_commit[];
 
 typedef struct gbsc_sameboy gbsc_sameboy;
+typedef struct rt_script rt_script;
 
 /* SameBoy's state at the $0100 handoff, sampled at the execution callback
  * of the opcode there, as every trace entry is. */
@@ -49,6 +50,12 @@ void gbsc_sameboy_set_hook(gbsc_sameboy *s, gbsc_sameboy_hook hook, void *user);
 void gbsc_sameboy_set_from_power_on(gbsc_sameboy *s);
 
 void gbsc_sameboy_set_budget(gbsc_sameboy *s, uint64_t budget);
+
+/* Feeds SameBoy the input script (copied) from the next next() on: each
+ * input lands at the instruction boundary it names, between two GB_run()
+ * calls, through GB_set_key_state() (tools/gb-romtest/script.h;
+ * docs/research/phase-6.md, D7). */
+void gbsc_sameboy_set_script(gbsc_sameboy *s, const rt_script *script);
 
 /* gbsc_side.next: the first entry is the opcode at the $0100 handoff, after
  * the boot ROM, and CY is counted as if power-on had been at the handoff:

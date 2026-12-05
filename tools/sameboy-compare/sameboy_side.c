@@ -17,12 +17,17 @@
  * the callback CY = (sum of earlier GB_run results) / 2 + 4. The one
  * assumption that can be observed, one callback per GB_run() at most, is
  * checked on every call.
+ *
+ * Joypad (docs/research/phase-6.md, D3): SameBoy's switch bounce and its
+ * mask of opposing directions are turned off, as gb-c's core has neither;
+ * bounce belongs to the switch, the mask to a frontend.
  */
 #include "sameboy_side.h"
 
 #include <Core/gb.h>
 
 #include "power_on.h"
+#include "script.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,6 +61,7 @@ struct gbsc_sameboy {
     void *hook_user;
     uint64_t frames; /* vblank callbacks so far */
     int frames_mode; /* frame() called: no trace entries */
+    rt_script script;
 };
 
 static uint32_t rgb_encode(GB_gameboy_t *gb, uint8_t r, uint8_t g, uint8_t b)
@@ -113,8 +119,8 @@ static void on_execution(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
     uint64_t now = s->ticks / 2u + 4u; /* T-cycles since power-on */
     unsigned i;
 
-    (void)opcode;
     s->callbacks++;
+    rt_script_fetched(&s->script, opcode);
 
     /* The boot ROM is 256 bytes, so the first fetch at $0100 is the
      * handoff to the cartridge. From power-on, CY counts from power-on
@@ -162,6 +168,8 @@ gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
     GB_set_pixels_output(&s->gb, s->pixels);
     GB_set_palette(&s->gb, &shade_palette);
     GB_set_vblank_callback(&s->gb, on_vblank);
+    GB_set_emulate_joypad_bouncing(&s->gb, false);
+    GB_set_allow_illegal_inputs(&s->gb, true);
     GB_load_boot_rom_from_buffer(&s->gb, boot_rom, boot_size);
     GB_load_rom_from_buffer(&s->gb, rom, rom_size);
     GB_random_set_enabled(true);
@@ -169,6 +177,7 @@ gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
     GB_reset(&s->gb);
     GB_set_execution_callback(&s->gb, on_execution);
     s->budget = DEFAULT_BUDGET;
+    rt_script_init(&s->script);
     return s;
 }
 
@@ -196,6 +205,27 @@ void gbsc_sameboy_set_budget(gbsc_sameboy *s, uint64_t budget)
     s->budget = budget;
 }
 
+void gbsc_sameboy_set_script(gbsc_sameboy *s, const rt_script *script)
+{
+    s->script = *script;
+}
+
+/* An instruction boundary: the next GB_run() fetches at r->pc. SameBoy's
+ * clock is the sum of GB_run() results, in T-cycles; the script counts
+ * from the boundary where PC reaches $0100. */
+static void feed_script(gbsc_sameboy *s)
+{
+    unsigned key;
+
+    if (s->script.count == 0u
+        || !rt_script_boundary(&s->script, GB_get_registers(&s->gb)->pc,
+                               s->ticks / 2u))
+        return;
+    for (key = 0; key < 8u; key++)
+        GB_set_key_state(&s->gb, (GB_key_t)key,
+                         (s->script.pressed >> key) & 1u);
+}
+
 int gbsc_sameboy_next(void *ctx, gbsc_entry *out)
 {
     gbsc_sameboy *s = ctx;
@@ -206,6 +236,7 @@ int gbsc_sameboy_next(void *ctx, gbsc_entry *out)
         if ((s->ticks - start) / 2u > s->budget)
             return GBSC_NEXT_END;
         s->callbacks = 0;
+        feed_script(s);
         s->ticks += GB_run(&s->gb);
         if (s->callbacks > 1u) {
             fprintf(stderr,
