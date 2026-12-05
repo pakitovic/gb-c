@@ -1,0 +1,41 @@
+# Static analysis for gb-c, checked in CI with one pinned clang-tidy
+# release (21.1.6 from PyPI): versions disagree on what they report.
+#
+# Started small on purpose: bugprone, the Clang static analyser and three
+# CERT C rules with no findings, minus the checks that only made noise on
+# this code base (first measurement: 487 warnings, no real bug):
+#
+#   bugprone-easily-swappable-parameters
+#       Fires on any (gb_core_t *, uint16_t, uint8_t) signature.
+#   bugprone-casting-through-void
+#       Its advice is C++'s reinterpret_cast; converting a pointer to a
+#       struct's first member through void * is well-defined C (C17
+#       6.7.2.1p15), and the core relies on it (gb_cpu inside gb_core_t).
+#   bugprone-implicit-widening-of-multiplication-result
+#       Every product it found is bounded far below UINT_MAX (line * 160).
+#   bugprone-assignment-in-if-condition
+#       Style; -Wall already warns about an unparenthesised `if (a = b)`.
+#   clang-analyzer-security.insecureAPI.*
+#       Asks for C11 Annex K (memset_s, fprintf_s), which glibc and macOS
+#       do not provide.
+#   clang-analyzer-optin.*
+#       Opt-in checkers (struct padding, enum ranges): advice, not bugs.
+#
+# Every warning is an error. A finding that is a false positive is
+# silenced at its line with NOLINT(<check>) and the reason beside it.
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  cert-env33-c,
+  cert-flp30-c,
+  cert-msc30-c,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-casting-through-void,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-assignment-in-if-condition,
+  -clang-analyzer-security.insecureAPI.*,
+  -clang-analyzer-optin.*
+WarningsAsErrors: '*'
+# Headers of the repository; SameBoy's are included as system headers.
+HeaderFilterRegex: '.*/(include|src|tests|tools)/.*'

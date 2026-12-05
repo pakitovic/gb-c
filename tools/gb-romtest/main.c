@@ -323,7 +323,7 @@ static int read_file(const char *path, uint8_t **data, size_t *len)
     if (f == NULL)
         return 0;
     for (;;) {
-        size_t n;
+        size_t n, want;
         if (size == cap) {
             uint8_t *grown;
             cap = cap == 0 ? 65536u : cap * 2u;
@@ -336,9 +336,12 @@ static int read_file(const char *path, uint8_t **data, size_t *len)
                 break;
             buf = grown;
         }
-        n = fread(buf + size, 1, cap - size, f);
+        want = cap - size;
+        n = fread(buf + size, 1, want, f);
         size += n;
-        if (n == 0)
+        /* A short read means end of file or an error (C17 7.21.8.1):
+         * reading again would only hit that state a second time. */
+        if (n < want)
             break;
     }
     if (ferror(f) || size > MAX_FILE_SIZE || !feof(f)) {

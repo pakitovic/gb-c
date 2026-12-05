@@ -3,8 +3,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-int gbt_check_(gbt_ctx *t, int cond, const char *expr, const char *file,
-               int line)
+void gbt_record_(gbt_ctx *t, int cond, const char *expr, const char *file,
+                 int line)
 {
     t->checks++;
     if (!cond) {
@@ -12,7 +12,6 @@ int gbt_check_(gbt_ctx *t, int cond, const char *expr, const char *file,
         fprintf(stderr, "%s:%d: [%s] check failed: %s\n", file, line,
                 t->test_name, expr);
     }
-    return cond;
 }
 
 int gbt_run(const gbt_case *cases, size_t count)
