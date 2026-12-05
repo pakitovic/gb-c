@@ -168,9 +168,10 @@ gb_rom_test(blargg-halt-bug PHASE 4
 # SameBoy as on any faithful model. It is covered by the aggregate below
 # and by sameboy-compare on the single (tests/sameboy-compare).
 #
-# PHASE 5: 2, 4, 5 and 8 are pending (pending.cmake) until the triggers
-# land (D5); 1, 3 and 6 need no corruption and pass already, so they are
-# gate tests from the start and the triggers cannot break them.
+# PHASE 5: 2 and 8 are pending (pending.cmake) until the read trigger
+# lands (D5, fourth step); 4 and 5 pass since the write and IDU triggers
+# (third step); 1, 3 and 6 need no corruption and passed from the start,
+# so the triggers cannot break them.
 foreach(rom 1-lcd_sync 2-causes 3-non_causes 4-scanline_timing
             5-timing_bug 6-timing_no_bug 8-instr_effect)
   string(REPLACE "_" "-" name "${rom}")
