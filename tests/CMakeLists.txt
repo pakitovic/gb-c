@@ -75,10 +75,10 @@ if(gb_data_model_defs)
 endif()
 
 # CPU control (docs/research/phase-2.md, D2): interrupt dispatch, EI, DI,
-# RETI, HALT, the HALT bug, minimal STOP and illegal opcodes, which
-# SingleStepTests does not cover. The CPU is linked with the test's own fake
-# memory, which owns IE and IF (D3), as the SingleStepTests runner links it
-# with its flat machine (src/core/cpu.h).
+# RETI, HALT, the HALT bug, STOP (phase-6.md, M5, M7) and illegal opcodes,
+# which SingleStepTests does not cover. The CPU is linked with the test's
+# own fake memory, which owns IE and IF (D3), as the SingleStepTests runner
+# links it with its flat machine (src/core/cpu.h).
 add_executable(test_cpu_control unit/test_cpu_control.c
   "${PROJECT_SOURCE_DIR}/src/core/cpu.c")
 target_include_directories(test_cpu_control PRIVATE
@@ -105,6 +105,12 @@ set_tests_properties(test_serial PROPERTIES LABELS "phase3;core")
 # The joypad behind JOYP (phase-6.md, M1, M2, M4, D1, D2).
 gb_add_test(test_joypad unit/test_joypad.c)
 set_tests_properties(test_joypad PROPERTIES LABELS "phase6;core")
+
+# STOP on the whole core (phase-6.md, M5-M7, D4, D5, D9, D11): reads the
+# private header.
+gb_add_test(test_stop unit/test_stop.c)
+target_include_directories(test_stop PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_stop PROPERTIES LABELS "phase6;core")
 
 # The timer on the system counter (phase-3.md, M4, D1, D2), M-cycle by
 # M-cycle through the CPU's owner functions: reads the private header.

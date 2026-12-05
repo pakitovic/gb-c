@@ -339,6 +339,20 @@ void gb_cpu_woken(gb_cpu *cpu)
     (void)cpu;
 }
 
+/* SingleStepTests does not run STOP (10.json; phase-2.md, D7), and has no
+ * joypad or timer: no line low, nothing to reset. */
+uint8_t gb_cpu_joypad_lines(gb_cpu *cpu)
+{
+    (void)cpu;
+    return 0x0Fu;
+}
+
+void gb_cpu_div_reset(gb_cpu *cpu, unsigned held)
+{
+    (void)cpu;
+    (void)held;
+}
+
 /* SingleStepTests has no instruction boundary event to compare. */
 void gb_cpu_opcode_fetched(gb_cpu *cpu, uint16_t pc, uint8_t opcode)
 {

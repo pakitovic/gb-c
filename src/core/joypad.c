@@ -147,3 +147,15 @@ void gb_joypad_write(gb_core_t *gb, uint8_t value)
     j->wired = j->delay ? (uint8_t)(select & j->wired) : select;
     update_lines(gb);
 }
+
+/* STOP's view of the lines (cpu.h): the clocks run so far first, as
+ * SameBoy flushes them before reading JOYP (sm83_cpu.c:387, 1609-1614),
+ * so a button set by gb_set_joypad() or a switch running out is seen. The
+ * CPU is the core's first member (core.h). */
+uint8_t gb_cpu_joypad_lines(gb_cpu *cpu)
+{
+    gb_core_t *gb = (gb_core_t *)(void *)cpu;
+
+    gb_bus_sync(gb);
+    return gb->joypad.lines;
+}

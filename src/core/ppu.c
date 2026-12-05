@@ -989,15 +989,20 @@ static void batch_finish(gb_core_t *gb)
 /* A frame boundary for the frontend (gb.h): the vblank callback, and
  * gb_run_frame() returns. A frame the panel does not show is handed over
  * blank, shade 0, as SameBoy fills its screen with white when the LCD is
- * off or was just turned on (GB_display_vblank, display.c:221-247). */
+ * off or was just turned on; with the LCD on in STOP mode, with BGP's
+ * colour 0 (GB_display_vblank, display.c:221-247; phase-6.md, D9). */
 static void end_frame(gb_core_t *gb, int blank)
 {
     gb_ppu *p = &gb->ppu;
+    gb_pixel fill = 0u;
+    size_t i;
 
-    if (blank && gb->framebuffer != NULL)
-        memset(gb->framebuffer, 0,
-               (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT
-                   * sizeof gb->framebuffer[0]);
+    if ((p->lcdc & LCDC_ON) && gb->cpu.stopped)
+        fill = shade(p->bgp, 0u);
+    for (i = 0; blank && gb->framebuffer != NULL
+                && i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT;
+         i++)
+        gb->framebuffer[i] = fill;
     p->frame_ended = 1u;
     p->clocks_since_vblank = 0u;
     if (gb->callbacks.vblank != NULL)
@@ -1195,11 +1200,12 @@ void gb_ppu_advance(gb_core_t *gb, unsigned clocks)
     unsigned total = clocks;
 
     p->clocks_since_vblank += clocks;
-    if (!(p->lcdc & LCDC_ON)) {
+    if (!(p->lcdc & LCDC_ON) || gb->cpu.stopped) {
         /* No VBlank with the LCD off: a blank frame ends when one frame's
          * clocks have passed since the last one, as SameBoy's artificial
          * VBlank does (cycles_since_vblank_callback, display.c:1595,
-         * 1648-1655). */
+         * 1648-1655). Nor in STOP mode, where the DMG PPU does not advance
+         * and keeps its state (display.c:1593-1599; phase-6.md, D9). */
         if (p->clocks_since_vblank >= GB_CLOCKS_PER_FRAME) {
             uint32_t late = p->clocks_since_vblank - GB_CLOCKS_PER_FRAME;
 

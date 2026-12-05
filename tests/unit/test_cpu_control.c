@@ -1,7 +1,7 @@
 /*
  * Unit tests for what SingleStepTests does not cover (docs/research/
  * phase-2.md, D2): interrupt dispatch, EI, DI, RETI, HALT and its exits,
- * the HALT bug, minimal STOP and illegal opcodes.
+ * the HALT bug, STOP's four branches and its wake-up, and illegal opcodes.
  *
  * The CPU runs on a flat fake memory, like the SingleStepTests one, that
  * also owns IE and IF (phase-2.md, D3): a test sets them, a write to $FFFF
@@ -54,6 +54,13 @@ typedef struct machine {
      * last one (its value of count). */
     size_t woken;
     size_t woken_at;
+    /* JOYP's input lines P10-P13 as gb_cpu_joypad_lines() answers, $F with
+     * none low; and the gb_cpu_div_reset() calls since the last mark, the
+     * last one's held clocks and M-cycle (its value of count). */
+    uint8_t lines;
+    size_t div_resets;
+    unsigned div_held;
+    size_t div_reset_at;
 } machine;
 
 static machine m;
@@ -163,6 +170,20 @@ void gb_cpu_woken(gb_cpu *cpu)
     x->woken_at = x->count;
 }
 
+uint8_t gb_cpu_joypad_lines(gb_cpu *cpu)
+{
+    return machine_of(cpu)->lines;
+}
+
+void gb_cpu_div_reset(gb_cpu *cpu, unsigned held)
+{
+    machine *x = machine_of(cpu);
+
+    x->div_resets++;
+    x->div_held = held;
+    x->div_reset_at = x->count;
+}
+
 void gb_cpu_opcode_fetched(gb_cpu *cpu, uint16_t pc, uint8_t opcode)
 {
     machine *x = machine_of(cpu);
@@ -187,6 +208,7 @@ static void setup(uint16_t pc, const uint8_t *code, size_t len, uint8_t ime,
     m.cpu.ime = ime;
     m.ie = ie;
     m.iflag = iflag;
+    m.lines = 0x0Fu;
     for (i = 0; i < len; i++)
         m.memory[(uint16_t)(pc + i)] = code[i];
 }
@@ -198,6 +220,7 @@ static size_t run(void)
     m.count = 0;
     m.fetched = 0;
     m.woken = 0;
+    m.div_resets = 0;
     gb_cpu_run(&m.cpu);
     return m.count;
 }
@@ -596,13 +619,20 @@ static void test_halt_bug_rst_pushes_its_own_address(gbt_ctx *t)
     GBT_CHECK(t, m.cpu.pc == 0x0008u && m.cpu.sp == 0xCFFEu);
 }
 
-/* --- STOP (phase-2.md, D7) ------------------------------------------------ */
+/* --- STOP (phase-2.md, D7; phase-6.md, M5, M7, D4, D5, D11) -------------
+ *
+ * Pan Docs' chart ("Using the STOP Instruction") for DMG, as SameBoy's
+ * stop() (sm83_cpu.c:385-452): whether a selected JOYP line is low and
+ * whether a request is pending choose among STOP mode with the DIV reset
+ * (2 bytes, or 1 with a request), HALT mode (2 bytes) and nothing (1
+ * byte). The lines are $F with none low. */
 
-/* No request pending: STOP is 2 bytes, its second byte read like an
- * operand, and the CPU enters STOP mode, where each call is one M-cycle
- * with no access and nothing wakes it in phase 2, not even an interrupt
- * (Pan Docs, "Reducing Power Consumption", STOP; SameBoy stop, sm83_cpu.c:
- * 385-453, and GB_cpu_run while stopped, :1608-1619). */
+/* No line low, no request: STOP is 2 bytes, its second byte read like an
+ * operand, and the CPU enters STOP mode after resetting DIV; with IME
+ * clear the reset signal is held 4 clocks more (SameBoy enter_stop_mode,
+ * sm83_cpu.c:357-368; D11). Stopped, each call is one M-cycle with no
+ * access, and an interrupt request does not wake it (Pan Docs: only a
+ * P10-P13 line going low ends STOP; SameBoy GB_cpu_run, :1608-1619). */
 static void test_stop_without_pending_is_two_bytes(gbt_ctx *t)
 {
     static const uint8_t code[] = {0x10, 0x00};
@@ -611,17 +641,31 @@ static void test_stop_without_pending_is_two_bytes(gbt_ctx *t)
     GBT_CHECK(t, run() == 2u);
     GBT_CHECK(t, is(0u, READ, 0x0200u, 0x10u));
     GBT_CHECK(t, is(1u, READ, 0x0201u, 0x00u));
+    GBT_CHECK(t, m.div_resets == 1u && m.div_held == 0u);
+    GBT_CHECK(t, m.div_reset_at == 1u); /* before the second byte */
     GBT_CHECK(t, m.cpu.stopped == 1u && m.cpu.pc == 0x0202u);
     m.iflag = 0x01u;
     GBT_CHECK(t, run() == 1u);
     GBT_CHECK(t, is(0u, NO_ACCESS, 0, 0));
     GBT_CHECK(t, m.cpu.stopped == 1u && m.cpu.pc == 0x0202u);
-    GBT_CHECK(t, flags_exclusive());
+    GBT_CHECK(t, m.woken == 0u && flags_exclusive());
 }
 
-/* A request pending: STOP is 1 byte, the second byte is not read, and the
- * CPU still enters STOP mode (SameBoy stop, sm83_cpu.c:398-410; Pan Docs,
- * "Reducing Power Consumption"). */
+/* With IME clear the CPU-side DIV reset is held 4 clocks more (SameBoy
+ * enter_stop_mode, div_cycles = -4, sm83_cpu.c:360-362; D11). */
+static void test_stop_ime_clear_holds_div_reset(gbt_ctx *t)
+{
+    static const uint8_t code[] = {0x10, 0x00};
+
+    setup(0x0200u, code, sizeof code, 0u, 0x00u, 0x00u);
+    GBT_CHECK(t, run() == 2u);
+    GBT_CHECK(t, m.div_resets == 1u && m.div_held == 4u);
+    GBT_CHECK(t, m.cpu.stopped == 1u);
+}
+
+/* A request pending, no line low: STOP is 1 byte, the second byte is not
+ * read, and the CPU still enters STOP mode with the DIV reset (SameBoy
+ * stop, sm83_cpu.c:398-410; Pan Docs' chart). */
 static void test_stop_with_pending_is_one_byte(gbt_ctx *t)
 {
     static const uint8_t code[] = {0x10, 0x00};
@@ -629,8 +673,63 @@ static void test_stop_with_pending_is_one_byte(gbt_ctx *t)
     setup(0x0200u, code, sizeof code, 0u, 0x01u, 0x01u);
     GBT_CHECK(t, run() == 1u);
     GBT_CHECK(t, is(0u, READ, 0x0200u, 0x10u));
+    GBT_CHECK(t, m.div_resets == 1u);
     GBT_CHECK(t, m.cpu.stopped == 1u && m.cpu.pc == 0x0201u);
     GBT_CHECK(t, flags_exclusive());
+}
+
+/* A selected line low, no request: STOP is 2 bytes and leaves the CPU in
+ * HALT mode, as HALT does (just_halted), with no DIV reset; SameBoy calls
+ * leave_stop_mode there, which runs 4 clocks of OAM DMA (sm83_cpu.c:
+ * 441-449, 370-382): gb_cpu_woken() (Pan Docs' chart; M5). */
+static void test_stop_line_low_halts(gbt_ctx *t)
+{
+    static const uint8_t code[] = {0x10, 0x00};
+
+    setup(0x0200u, code, sizeof code, 0u, 0x10u, 0x00u);
+    m.lines = 0x0Eu;
+    GBT_CHECK(t, run() == 2u);
+    GBT_CHECK(t, is(1u, READ, 0x0201u, 0x00u));
+    GBT_CHECK(t, m.div_resets == 0u);
+    GBT_CHECK(t, m.woken == 1u && m.woken_at == 2u);
+    GBT_CHECK(t, m.cpu.halted == 1u && m.cpu.just_halted == 1u);
+    GBT_CHECK(t, m.cpu.stopped == 0u && m.cpu.pc == 0x0202u);
+    GBT_CHECK(t, flags_exclusive());
+}
+
+/* A selected line low and a request pending: STOP is a 1-byte NOP, with no
+ * DIV reset and no mode (Pan Docs' chart; SameBoy stop, sm83_cpu.c:
+ * 398-410, 441-452). */
+static void test_stop_line_low_pending_is_nop(gbt_ctx *t)
+{
+    static const uint8_t code[] = {0x10, 0x00};
+
+    setup(0x0200u, code, sizeof code, 0u, 0x01u, 0x01u);
+    m.lines = 0x07u;
+    GBT_CHECK(t, run() == 1u);
+    GBT_CHECK(t, m.div_resets == 0u && m.woken == 1u);
+    GBT_CHECK(t, !m.cpu.stopped && !m.cpu.halted && m.cpu.pc == 0x0201u);
+}
+
+/* Stopped, a line going low wakes the CPU with IME clear and no request:
+ * the stopped M-cycle, then the OAM DMA's 4 clocks (gb_cpu_woken(); SameBoy
+ * leave_stop_mode, sm83_cpu.c:376-378) and 8 more clocks, unfrozen, before
+ * the next instruction (GB_cpu_run, :1615-1617; M7, D5). */
+static void test_stop_woken_by_line(gbt_ctx *t)
+{
+    static const uint8_t code[] = {0x10, 0x00, 0x00};
+
+    setup(0x0200u, code, sizeof code, 0u, 0x00u, 0x00u);
+    (void)run();
+    GBT_CHECK(t, m.cpu.stopped == 1u);
+    m.lines = 0x0Bu;
+    GBT_CHECK(t, run() == 3u);
+    GBT_CHECK(t, is(0u, NO_ACCESS, 0, 0));
+    GBT_CHECK(t, is(1u, NO_ACCESS, 0, 0) && is(2u, NO_ACCESS, 0, 0));
+    GBT_CHECK(t, m.woken == 1u && m.woken_at == 1u);
+    GBT_CHECK(t, m.cpu.stopped == 0u && m.cpu.pc == 0x0202u);
+    GBT_CHECK(t, m.div_resets == 0u && flags_exclusive());
+    GBT_CHECK(t, run() == 1u && is(0u, READ, 0x0202u, 0x00u));
 }
 
 /* --- Illegal opcodes ------------------------------------------------------ */
@@ -780,6 +879,12 @@ int main(void)
         {"STOP without pending is two bytes",
          test_stop_without_pending_is_two_bytes},
         {"STOP with pending is one byte", test_stop_with_pending_is_one_byte},
+        {"STOP with IME clear holds the DIV reset",
+         test_stop_ime_clear_holds_div_reset},
+        {"STOP with a line low halts", test_stop_line_low_halts},
+        {"STOP with a line low and pending is a NOP",
+         test_stop_line_low_pending_is_nop},
+        {"STOP is woken by a line", test_stop_woken_by_line},
         {"illegal opcodes lock", test_illegal_opcodes_lock},
     };
     return gbt_run(cases, GBT_COUNT(cases));

@@ -91,14 +91,9 @@
 # lets criteria 1, 2 and 5 pass: the post-boot $CF, docboy's joypad tests
 # and their 22 visual cases, and tellinglys. They leave the list.
 
-set(GB_ROM_PENDING
-  # Criterion 3: STOP's branches.
-  docboy-stop-joypad0-interrupt0
-  docboy-stop-joypad0-interrupt1
-  docboy-stop-joypad1-interrupt0
-  docboy-stop-joypad1-interrupt1
-  # Criterion 4: DIV and the timer in STOP.
-  docboy-stop-read-tima-round1
-  docboy-stop-read-tima-round2
-  docboy-stop-tima-falling-edge
-)
+#
+# STOP (D6, fourth step: its four branches, the DIV reset, the frozen
+# counter and the wake-up) lets criteria 3 and 4 pass: docboy's four
+# stop_joypad tests and its three timer tests in STOP. The list is empty.
+
+set(GB_ROM_PENDING "")

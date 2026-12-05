@@ -230,14 +230,11 @@ list(APPEND gb_sc_tests ${gb_sc_oam_bug_synthetic_tests})
 # disabled (source/dmg/cpu/interactive_visual/stop_immediate_exit.asm),
 # 1,150 entries in. A core woken by a later input gives one entry more and
 # diverges: with a script, gb-c's side waits 600 frames for an entry, as
-# SameBoy's waits 10 s. gb-c's minimal STOP never wakes either, so
-# stop_immediate_exit agrees already and is not pending.
+# SameBoy's waits 10 s.
 #
-# The others are pending until the joypad and STOP land (D6, second and
-# fourth steps), as the oam_bug singles were: passing only on a reported
-# divergence, so a crash or a tool error stays red, and so does "no
-# divergence" the day it agrees. The change that makes one agree removes it
-# from gb_sc_docboy_stop_pending in the same commit.
+# They were pending until the joypad and STOP landed (D6, second and
+# fourth steps), passing only on a reported divergence; STOP (fourth step)
+# makes all eight agree, and none is pending.
 set(gb_sc_docboy_stop_roms
   "cpu/interactive/stop_joypad0_interrupt0|8192:up:press"
   "cpu/interactive/stop_joypad0_interrupt1|8192:up:press"
@@ -249,15 +246,11 @@ set(gb_sc_docboy_stop_roms
   "timers/interactive/stop_tima_falling_edge|65536:a:press")
 set(gb_sc_docboy_stop_instructions 2000000)
 set(gb_sc_docboy_stop_tests "")
-set(gb_sc_docboy_stop_pending "")
 foreach(entry IN LISTS gb_sc_docboy_stop_roms)
   string(REPLACE "|" ";" entry "${entry}")
   list(GET entry 0 rom)
   get_filename_component(name "${rom}" NAME)
   list(APPEND gb_sc_docboy_stop_tests sameboy_compare_docboy_${name})
-  if(NOT name STREQUAL "stop_immediate_exit")
-    list(APPEND gb_sc_docboy_stop_pending sameboy_compare_docboy_${name})
-  endif()
 endforeach()
 list(APPEND gb_sc_tests ${gb_sc_docboy_stop_tests})
 # The joypad's synthetic ROMs (joypad_rom.h).
@@ -490,14 +483,8 @@ foreach(entry IN LISTS gb_sc_docboy_stop_roms)
             --rom "${gb_sc_docboy_dir}/${rom}.gb"
             --max-instructions ${gb_sc_docboy_stop_instructions}
             ${input_args})
-  set_tests_properties(${test} PROPERTIES SKIP_RETURN_CODE 77)
-  if(test IN_LIST gb_sc_docboy_stop_pending)
-    set_tests_properties(${test} PROPERTIES
-      PASS_REGULAR_EXPRESSION "divergence at entry [0-9]+:")
-  else()
-    set_tests_properties(${test} PROPERTIES
-      PASS_REGULAR_EXPRESSION "^no divergence in [0-9]+ instructions")
-  endif()
+  set_tests_properties(${test} PROPERTIES SKIP_RETURN_CODE 77
+    PASS_REGULAR_EXPRESSION "^no divergence in [0-9]+ instructions")
 endforeach()
 
 # gb-c's power-on WRAM, HRAM and OAM against SameBoy's, both drawn from the
