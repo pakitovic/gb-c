@@ -33,19 +33,20 @@ _Static_assert(GB_DMG_BOOT_ROM_SIZE == 256u, "DMG boot ROM is 256 bytes");
 _Static_assert(GB_CLOCKS_PER_FRAME < UINT32_MAX / 2u,
                "a frame fits the execution API's uint32_t clock counts");
 
-
 /* --- Joypad bits ----------------------------------------------------------
  * Eight distinct single-bit masks that fill the uint8_t of gb_set_joypad(). */
 #define GB_IS_ONE_BIT(x) ((x) != 0u && ((x) & ((x) - 1u)) == 0u)
 _Static_assert(GB_IS_ONE_BIT(GB_BUTTON_RIGHT) && GB_IS_ONE_BIT(GB_BUTTON_LEFT)
-               && GB_IS_ONE_BIT(GB_BUTTON_UP) && GB_IS_ONE_BIT(GB_BUTTON_DOWN)
-               && GB_IS_ONE_BIT(GB_BUTTON_A) && GB_IS_ONE_BIT(GB_BUTTON_B)
-               && GB_IS_ONE_BIT(GB_BUTTON_SELECT)
-               && GB_IS_ONE_BIT(GB_BUTTON_START),
+                   && GB_IS_ONE_BIT(GB_BUTTON_UP)
+                   && GB_IS_ONE_BIT(GB_BUTTON_DOWN)
+                   && GB_IS_ONE_BIT(GB_BUTTON_A) && GB_IS_ONE_BIT(GB_BUTTON_B)
+                   && GB_IS_ONE_BIT(GB_BUTTON_SELECT)
+                   && GB_IS_ONE_BIT(GB_BUTTON_START),
                "each button is a single bit");
 _Static_assert((GB_BUTTON_RIGHT | GB_BUTTON_LEFT | GB_BUTTON_UP | GB_BUTTON_DOWN
                 | GB_BUTTON_A | GB_BUTTON_B | GB_BUTTON_SELECT
-                | GB_BUTTON_START) == 0xFFu,
+                | GB_BUTTON_START)
+                   == 0xFFu,
                "the eight buttons are distinct and fill one byte");
 
 /* --- Status codes and models ---------------------------------------------- */
@@ -70,7 +71,7 @@ _Static_assert(sizeof(gb_cpu_regs) >= 12u, "all registers are present");
  * a null pointer, which gb_set_callbacks() treats as a disabled event. */
 static void test_zeroed_callbacks_are_empty(gbt_ctx *t)
 {
-    static const gb_callbacks none = { 0 };
+    static const gb_callbacks none = {0};
 
     GBT_CHECK(t, none.user == NULL);
     GBT_CHECK(t, none.vblank == NULL);
@@ -86,7 +87,7 @@ static void test_zeroed_callbacks_are_empty(gbt_ctx *t)
 int main(void)
 {
     static const gbt_case cases[] = {
-        { "zeroed_callbacks_are_empty", test_zeroed_callbacks_are_empty },
+        {"zeroed_callbacks_are_empty", test_zeroed_callbacks_are_empty},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

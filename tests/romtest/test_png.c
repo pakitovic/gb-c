@@ -129,15 +129,18 @@ static void check_fixture(gbt_ctx *t, const char *name, unsigned type,
  * filter y % 5), fixed-Huffman blocks and two IDAT chunks. */
 static void test_decodes_every_colour_type_and_depth(gbt_ctx *t)
 {
-    static const struct { const char *name; unsigned type, depth; } cases[] = {
-        { "type0-depth1.png", 0, 1 },  { "type0-depth2.png", 0, 2 },
-        { "type0-depth4.png", 0, 4 },  { "type0-depth8.png", 0, 8 },
-        { "type0-depth16.png", 0, 16 }, { "type2-depth8.png", 2, 8 },
-        { "type2-depth16.png", 2, 16 }, { "type3-depth1.png", 3, 1 },
-        { "type3-depth2.png", 3, 2 },  { "type3-depth4.png", 3, 4 },
-        { "type3-depth8.png", 3, 8 },  { "type4-depth8.png", 4, 8 },
-        { "type4-depth16.png", 4, 16 }, { "type6-depth8.png", 6, 8 },
-        { "type6-depth16.png", 6, 16 },
+    static const struct {
+        const char *name;
+        unsigned type, depth;
+    } cases[] = {
+        {"type0-depth1.png", 0, 1},   {"type0-depth2.png", 0, 2},
+        {"type0-depth4.png", 0, 4},   {"type0-depth8.png", 0, 8},
+        {"type0-depth16.png", 0, 16}, {"type2-depth8.png", 2, 8},
+        {"type2-depth16.png", 2, 16}, {"type3-depth1.png", 3, 1},
+        {"type3-depth2.png", 3, 2},   {"type3-depth4.png", 3, 4},
+        {"type3-depth8.png", 3, 8},   {"type4-depth8.png", 4, 8},
+        {"type4-depth16.png", 4, 16}, {"type6-depth8.png", 6, 8},
+        {"type6-depth16.png", 6, 16},
     };
     size_t i;
 
@@ -210,8 +213,7 @@ static void test_rejects_interlaced(gbt_ctx *t)
 
 /* --- The framebuffer detector on a real reference file ------------------- */
 
-static const uint32_t greens[4] = { 0xE0F8D0u, 0x88C070u, 0x346856u,
-                                    0x081820u };
+static const uint32_t greens[4] = {0xE0F8D0u, 0x88C070u, 0x346856u, 0x081820u};
 
 static uint8_t shades[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
 static gb_pixel framebuffer[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
@@ -234,8 +236,8 @@ static void test_reference_equal_and_one_pixel_off(gbt_ctx *t)
         free(data);
         return;
     }
-    GBT_CHECK(t, rt_reference_to_shades(img.rgba, img.width, img.height,
-                                        greens, shades, err, sizeof err));
+    GBT_CHECK(t, rt_reference_to_shades(img.rgba, img.width, img.height, greens,
+                                        shades, err, sizeof err));
     for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++) {
         unsigned x = (unsigned)(i % GB_SCREEN_WIDTH);
         unsigned y = (unsigned)(i / GB_SCREEN_WIDTH);
@@ -249,8 +251,7 @@ static void test_reference_equal_and_one_pixel_off(gbt_ctx *t)
     /* One pixel, at the far corner, one shade off. */
     i = (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT - 1u;
     framebuffer[i] = (gb_pixel)((framebuffer[i] + 1u) % 4u);
-    GBT_CHECK(t, rt_framebuffer_verdict(framebuffer, shades, &diff)
-                     == RT_FAIL);
+    GBT_CHECK(t, rt_framebuffer_verdict(framebuffer, shades, &diff) == RT_FAIL);
     GBT_CHECK(t, diff.mismatches == 1);
     GBT_CHECK(t, diff.x == GB_SCREEN_WIDTH - 1u
                      && diff.y == GB_SCREEN_HEIGHT - 1u);
@@ -258,11 +259,10 @@ static void test_reference_equal_and_one_pixel_off(gbt_ctx *t)
     /* A palette that does not describe the reference is a configuration
      * error, not a fail. */
     {
-        static const uint32_t dark[4] = { 0x000000u, 0x101010u, 0x202020u,
-                                          0x303030u };
-        GBT_CHECK(t, !rt_reference_to_shades(img.rgba, img.width,
-                                             img.height, dark, shades, err,
-                                             sizeof err));
+        static const uint32_t dark[4] = {0x000000u, 0x101010u, 0x202020u,
+                                         0x303030u};
+        GBT_CHECK(t, !rt_reference_to_shades(img.rgba, img.width, img.height,
+                                             dark, shades, err, sizeof err));
     }
     png_free(&img);
     free(data);
@@ -271,13 +271,13 @@ static void test_reference_equal_and_one_pixel_off(gbt_ctx *t)
 int main(void)
 {
     static const gbt_case cases[] = {
-        { "decodes_every_colour_type_and_depth",
-          test_decodes_every_colour_type_and_depth },
-        { "decodes_stored_blocks", test_decodes_stored_blocks },
-        { "rejects_damaged_files", test_rejects_damaged_files },
-        { "rejects_interlaced", test_rejects_interlaced },
-        { "reference_equal_and_one_pixel_off",
-          test_reference_equal_and_one_pixel_off },
+        {"decodes_every_colour_type_and_depth",
+         test_decodes_every_colour_type_and_depth},
+        {"decodes_stored_blocks", test_decodes_stored_blocks},
+        {"rejects_damaged_files", test_rejects_damaged_files},
+        {"rejects_interlaced", test_rejects_interlaced},
+        {"reference_equal_and_one_pixel_off",
+         test_reference_equal_and_one_pixel_off},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

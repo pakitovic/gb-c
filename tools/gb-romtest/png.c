@@ -40,9 +40,9 @@ static int fail(png_error *e, const char *fmt, ...)
 
 /* --- Inflate (RFC 1951) --------------------------------------------------- */
 
-#define MAX_BITS 15u      /* longest Huffman code, RFC 1951 3.2.7 */
-#define MAX_LITLEN 288u   /* literal/length symbols, fixed code included */
-#define MAX_DIST 30u      /* distance symbols */
+#define MAX_BITS   15u  /* longest Huffman code, RFC 1951 3.2.7 */
+#define MAX_LITLEN 288u /* literal/length symbols, fixed code included */
+#define MAX_DIST   30u  /* distance symbols */
 
 typedef struct huffman {
     uint16_t count[MAX_BITS + 1u]; /* codes of each length */
@@ -139,22 +139,18 @@ static int put_byte(inflater *s, uint8_t byte)
 
 /* Literal/length and distance symbols to values (RFC 1951 3.2.5). */
 static const uint16_t length_base[29] = {
-    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31,
-    35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258
-};
-static const uint8_t length_extra[29] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2,
-    3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0
-};
+    3,  4,  5,  6,  7,  8,  9,  10, 11,  13,  15,  17,  19,  23, 27,
+    31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258};
+static const uint8_t length_extra[29] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1,
+                                         1, 1, 2, 2, 2, 2, 3, 3, 3, 3,
+                                         4, 4, 4, 4, 5, 5, 5, 5, 0};
 static const uint16_t dist_base[30] = {
-    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193,
-    257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145,
-    8193, 12289, 16385, 24577
-};
-static const uint8_t dist_extra[30] = {
-    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6,
-    7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13
-};
+    1,    2,    3,    4,    5,    7,    9,    13,    17,    25,
+    33,   49,   65,   97,   129,  193,  257,  385,   513,   769,
+    1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577};
+static const uint8_t dist_extra[30] = {0, 0, 0,  0,  1,  1,  2,  2,  3,  3,
+                                       4, 4, 5,  5,  6,  6,  7,  7,  8,  8,
+                                       9, 9, 10, 10, 11, 11, 12, 12, 13, 13};
 
 static int inflate_codes(inflater *s, const huffman *litlen,
                          const huffman *dist)
@@ -246,9 +242,8 @@ static int inflate_fixed(inflater *s)
 static int inflate_dynamic(inflater *s)
 {
     /* Order of the code length code lengths (RFC 1951 3.2.7). */
-    static const uint8_t order[19] = {
-        16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15
-    };
+    static const uint8_t order[19] = {16, 17, 18, 0, 8,  7, 9,  6, 10, 5,
+                                      11, 4,  12, 3, 13, 2, 14, 1, 15};
     uint8_t length[MAX_LITLEN + MAX_DIST];
     huffman lencode, litlen, dist;
     unsigned nlen, ndist, ncode, i, v;
@@ -325,8 +320,8 @@ static uint32_t adler32(const uint8_t *data, size_t len)
 
 static uint32_t be32(const uint8_t *p)
 {
-    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16
-         | (uint32_t)p[2] << 8 | (uint32_t)p[3];
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8
+           | (uint32_t)p[3];
 }
 
 /* Inflates a zlib stream (RFC 1950) into exactly out_len bytes. */
@@ -339,8 +334,7 @@ static int zlib_inflate(const uint8_t *in, size_t in_len, uint8_t *out,
     if (in_len < 2u)
         return fail(e, "zlib stream too short");
     if ((in[0] & 0x0Fu) != 8u || (in[0] >> 4) > 7u
-        || ((unsigned)in[0] * 256u + in[1]) % 31u != 0
-        || (in[1] & 0x20u) != 0)
+        || ((unsigned)in[0] * 256u + in[1]) % 31u != 0 || (in[1] & 0x20u) != 0)
         return fail(e, "not a deflate zlib stream without dictionary");
 
     s.in = in;
@@ -398,8 +392,7 @@ static unsigned paeth(unsigned a, unsigned b, unsigned c)
 {
     /* PNG specification, 9.4: predictor closest to a + b - c. */
     long p = (long)a + (long)b - (long)c;
-    long pa = labs(p - (long)a), pb = labs(p - (long)b),
-         pc = labs(p - (long)c);
+    long pa = labs(p - (long)a), pb = labs(p - (long)b), pc = labs(p - (long)c);
 
     if (pa <= pb && pa <= pc)
         return a;
@@ -426,11 +419,21 @@ static int unfilter(uint8_t *raw, uint32_t height, size_t stride, size_t bpp,
             unsigned pred;
 
             switch (filter) {
-            case 0: pred = 0; break;
-            case 1: pred = a; break;
-            case 2: pred = b; break;
-            case 3: pred = (a + b) / 2u; break;
-            case 4: pred = paeth(a, b, c); break;
+            case 0:
+                pred = 0;
+                break;
+            case 1:
+                pred = a;
+                break;
+            case 2:
+                pred = b;
+                break;
+            case 3:
+                pred = (a + b) / 2u;
+                break;
+            case 4:
+                pred = paeth(a, b, c);
+                break;
             default:
                 return fail(e, "row %lu has unknown filter type %u",
                             (unsigned long)y, filter);
@@ -470,8 +473,7 @@ static int read_header(const uint8_t *p, uint32_t len, png_header *h,
     switch (color) {
     case 0:
         h->channels = 1;
-        if (depth != 1 && depth != 2 && depth != 4 && depth != 8
-            && depth != 16)
+        if (depth != 1 && depth != 2 && depth != 4 && depth != 8 && depth != 16)
             break;
         return 1;
     case 3:
@@ -489,8 +491,7 @@ static int read_header(const uint8_t *p, uint32_t len, png_header *h,
     default:
         return fail(e, "unknown colour type %u", color);
     }
-    return fail(e, "bit depth %u not allowed for colour type %u", depth,
-                color);
+    return fail(e, "bit depth %u not allowed for colour type %u", depth, color);
 }
 
 /* Sample c of pixel x of a row, as stored (0 to 2^depth - 1). */
@@ -520,8 +521,8 @@ static uint8_t to8(unsigned v, unsigned depth)
 }
 
 static int convert(const uint8_t *raw, const png_header *h, size_t stride,
-                   const uint8_t *palette, unsigned palette_size,
-                   uint8_t *rgba, png_error *e)
+                   const uint8_t *palette, unsigned palette_size, uint8_t *rgba,
+                   png_error *e)
 {
     uint32_t x, y;
 
@@ -569,9 +570,8 @@ static int convert(const uint8_t *raw, const png_header *h, size_t stride,
 static int decode_png(const uint8_t *data, size_t len, png_image *out,
                       png_error *e, uint8_t **idat_out, uint8_t **raw_out)
 {
-    static const uint8_t signature[8] = {
-        0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'
-    };
+    static const uint8_t signature[8] = {0x89, 'P',  'N',  'G',
+                                         '\r', '\n', 0x1A, '\n'};
     png_header h;
     uint8_t palette[3u * 256u];
     unsigned palette_size = 0;
@@ -596,7 +596,7 @@ static int decode_png(const uint8_t *data, size_t len, png_image *out,
         type = data + pos + 4u;
         body = type + 4;
         crc = crc32_update(0xFFFFFFFFu, type, 4u + (size_t)chunk_len)
-            ^ 0xFFFFFFFFu;
+              ^ 0xFFFFFFFFu;
         if (crc != be32(body + chunk_len))
             return fail(e, "CRC mismatch in chunk %.4s", (const char *)type);
         pos += 12u + (size_t)chunk_len;
@@ -612,8 +612,7 @@ static int decode_png(const uint8_t *data, size_t len, png_image *out,
         } else if (memcmp(type, "PLTE", 4) == 0) {
             if (chunk_len % 3u != 0 || chunk_len > sizeof palette
                 || chunk_len == 0)
-                return fail(e, "PLTE has length %lu",
-                            (unsigned long)chunk_len);
+                return fail(e, "PLTE has length %lu", (unsigned long)chunk_len);
             memcpy(palette, body, chunk_len);
             palette_size = (unsigned)(chunk_len / 3u);
         } else if (memcmp(type, "IDAT", 4) == 0) {
@@ -629,8 +628,7 @@ static int decode_png(const uint8_t *data, size_t len, png_image *out,
         } else if ((type[0] & 0x20u) == 0) {
             /* Bit 5 of the first byte clear: a critical chunk, which a
              * decoder must understand (PNG specification, 5.4). */
-            return fail(e, "unknown critical chunk %.4s",
-                        (const char *)type);
+            return fail(e, "unknown critical chunk %.4s", (const char *)type);
         }
     }
     if (idat == NULL)
@@ -646,8 +644,7 @@ static int decode_png(const uint8_t *data, size_t len, png_image *out,
     *raw_out = raw;
     if (!zlib_inflate(idat, idat_len, raw, raw_len, e))
         return 0;
-    if (!unfilter(raw, h.height, stride,
-                  (h.channels * h.depth + 7u) / 8u, e))
+    if (!unfilter(raw, h.height, stride, (h.channels * h.depth + 7u) / 8u, e))
         return 0;
 
     out->rgba = malloc((size_t)h.width * h.height * 4u);

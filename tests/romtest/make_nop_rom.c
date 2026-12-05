@@ -11,7 +11,7 @@
 
 int main(int argc, char **argv)
 {
-    static const unsigned char rom[32768] = { 0 };
+    static const unsigned char rom[32768] = {0};
     FILE *f;
 
     if (argc != 2) {

@@ -49,8 +49,8 @@ static void test_conforming_mode(gbt_ctx *t)
 int main(void)
 {
     static const gbt_case cases[] = {
-        { "iso_standard_version", test_iso_standard_version },
-        { "conforming_mode", test_conforming_mode },
+        {"iso_standard_version", test_iso_standard_version},
+        {"conforming_mode", test_conforming_mode},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

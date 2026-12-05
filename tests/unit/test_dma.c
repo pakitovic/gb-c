@@ -19,7 +19,7 @@
 #include <string.h>
 
 #define ROM_SIZE 0x8000u
-#define DMA 0xFF46u
+#define DMA      0xFF46u
 
 typedef struct bench {
     void *memory;
@@ -107,14 +107,14 @@ static void test_transfer_timing(gbt_ctx *t)
     bench *b = bench_new();
     unsigned i;
 
-    start(b, 0xC0u);                /* W */
-    (void)rd(b, 0xFF80u);           /* W+1 */
+    start(b, 0xC0u);      /* W */
+    (void)rd(b, 0xFF80u); /* W+1 */
     GBT_CHECK(t, b->gb->oam[0] == 0x00u);
-    (void)rd(b, 0xFF80u);           /* W+2 */
+    (void)rd(b, 0xFF80u); /* W+2 */
     GBT_CHECK(t, b->gb->oam[0] == (uint8_t)(0x00u ^ 0xA5u));
     GBT_CHECK(t, b->gb->oam[1] == 0x00u);
-    idle(b, 158u);                  /* W+3 to W+160 */
-    (void)rd(b, 0xFF80u);           /* W+161 */
+    idle(b, 158u);        /* W+3 to W+160 */
+    (void)rd(b, 0xFF80u); /* W+161 */
     for (i = 0; i < 0xA0u; i++)
         GBT_CHECK(t, b->gb->oam[i] == (uint8_t)(i ^ 0xA5u));
     bench_free(b);
@@ -131,9 +131,9 @@ static void test_cpu_oam_reads(gbt_ctx *t)
 
     b->gb->oam[0x10] = 0x77u;
     start(b, 0xC0u);
-    GBT_CHECK(t, rd(b, 0xFE10u) == 0x77u);           /* W+1 */
+    GBT_CHECK(t, rd(b, 0xFE10u) == 0x77u); /* W+1 */
     for (i = 2; i <= 161u; i++)
-        GBT_CHECK(t, rd(b, 0xFE10u) == 0xFFu);       /* W+2 to W+161 */
+        GBT_CHECK(t, rd(b, 0xFE10u) == 0xFFu);                /* W+2 to W+161 */
     GBT_CHECK(t, rd(b, 0xFE10u) == (uint8_t)(0x10u ^ 0xA5u)); /* W+162 */
     GBT_CHECK(t, rd(b, 0xFEA0u) == 0x00u); /* $FEA0 reads $00 once idle */
     bench_free(b);
@@ -146,12 +146,12 @@ static void test_cpu_oam_writes(gbt_ctx *t)
     bench *b = bench_new();
 
     start(b, 0xC0u);
-    wr(b, 0xFE9Fu, 0x11u);                     /* W+1 */
+    wr(b, 0xFE9Fu, 0x11u); /* W+1 */
     idle(b, 159u);
-    wr(b, 0xFE9Fu, 0x22u);                     /* W+161 */
+    wr(b, 0xFE9Fu, 0x22u); /* W+161 */
     gb_bus_sync(b->gb);
     GBT_CHECK(t, b->gb->oam[0x9F] == (uint8_t)(0x9Fu ^ 0xA5u));
-    wr(b, 0xFE9Fu, 0x33u);                     /* W+162 */
+    wr(b, 0xFE9Fu, 0x33u); /* W+162 */
     GBT_CHECK(t, b->gb->oam[0x9F] == 0x33u);
     bench_free(b);
 }
@@ -165,8 +165,11 @@ static void test_sources(gbt_ctx *t)
     static const struct {
         uint8_t page;
         uint8_t xor;
-    } cases[] = {{0x40u, 0xC3u}, {0x80u, 0x5Au}, {0xC0u, 0xA5u},
-                 {0xFEu, 0x3Cu}, {0xDEu, 0x3Cu}};
+    } cases[] = {{0x40u, 0xC3u},
+                 {0x80u, 0x5Au},
+                 {0xC0u, 0xA5u},
+                 {0xFEu, 0x3Cu},
+                 {0xDEu, 0x3Cu}};
     unsigned c, i;
 
     for (c = 0; c < sizeof cases / sizeof cases[0]; c++) {
@@ -191,7 +194,7 @@ static void test_cpu_read_conflicts(gbt_ctx *t)
 {
     bench *b = bench_new();
 
-    start(b, 0xC0u);                              /* W */
+    start(b, 0xC0u);                                 /* W */
     GBT_CHECK(t, rd(b, 0x4050u) == (0x50u ^ 0xC3u)); /* W+1: no copy yet */
     GBT_CHECK(t, rd(b, 0x4050u) == (0x00u ^ 0xA5u)); /* W+2: $C000 */
     GBT_CHECK(t, rd(b, 0xD123u) == (0x01u ^ 0xA5u)); /* W+3: $C001 */
@@ -211,10 +214,10 @@ static void test_cpu_read_conflicts(gbt_ctx *t)
     bench_free(b);
 
     b = bench_new();
-    start(b, 0xFEu);                 /* reads $DE00 */
+    start(b, 0xFEu); /* reads $DE00 */
     idle(b, 3u);
     GBT_CHECK(t, rd(b, 0xDE03u) == (0x03u ^ 0x3Cu)); /* the next read */
-    GBT_CHECK(t, rd(b, 0xC000u) == 0xFFu); /* src - 1 is in OAM */
+    GBT_CHECK(t, rd(b, 0xC000u) == 0xFFu);           /* src - 1 is in OAM */
     bench_free(b);
 }
 
@@ -227,9 +230,9 @@ static void test_cpu_write_conflicts(gbt_ctx *t)
     bench *b = bench_new();
     uint8_t before;
 
-    start(b, 0x80u);                          /* W */
-    idle(b, 4u);                              /* W+1 to W+4 */
-    wr(b, 0x9000u, 0x11u);                    /* W+5: $8003 copied */
+    start(b, 0x80u);       /* W */
+    idle(b, 4u);           /* W+1 to W+4 */
+    wr(b, 0x9000u, 0x11u); /* W+5: $8003 copied */
     gb_bus_sync(b->gb);
     GBT_CHECK(t, b->gb->vram[0x1000] == 0x00u);
     GBT_CHECK(t, b->gb->vram[0x0003] == 0x11u);
@@ -239,7 +242,7 @@ static void test_cpu_write_conflicts(gbt_ctx *t)
     before = b->gb->wram[0x1000];
     start(b, 0xC0u);
     idle(b, 4u);
-    wr(b, 0xD000u, 0x0Fu);                    /* W+5: $C003 copied */
+    wr(b, 0xD000u, 0x0Fu); /* W+5: $C003 copied */
     gb_bus_sync(b->gb);
     GBT_CHECK(t, b->gb->wram[0x1000] == before);
     GBT_CHECK(t, b->gb->wram[0x0003] == (0x03u ^ 0xA5u));
@@ -258,8 +261,8 @@ static void test_restart(gbt_ctx *t)
     b->gb->oam[0x50] = 0x77u;
     start(b, 0xC0u);
     idle(b, 10u);
-    start(b, 0x80u);                                 /* W' */
-    GBT_CHECK(t, rd(b, 0xFE50u) == 0xFFu);           /* W'+1 */
+    start(b, 0x80u);                       /* W' */
+    GBT_CHECK(t, rd(b, 0xFE50u) == 0xFFu); /* W'+1 */
     idle(b, 160u);
     gb_bus_sync(b->gb);
     GBT_CHECK(t, b->gb->oam[0] == (0x00u ^ 0x5Au));
@@ -286,16 +289,16 @@ static void test_halt_freezes_the_dma(gbt_ctx *t)
     bench *b = bench_new();
     gb_cpu *cpu = &b->gb->cpu;
 
-    start(b, 0xC0u);                          /* W */
-    (void)rd(b, 0xFF80u);                     /* W+1, running */
+    start(b, 0xC0u);      /* W */
+    (void)rd(b, 0xFF80u); /* W+1, running */
     cpu->halted = 1u;
-    (void)gb_cpu_cycle_halted(cpu);           /* frozen */
-    gb_cpu_cycle_no_access(cpu);              /* frozen */
+    (void)gb_cpu_cycle_halted(cpu); /* frozen */
+    gb_cpu_cycle_no_access(cpu);    /* frozen */
     gb_bus_sync(b->gb);
     GBT_CHECK(t, b->gb->oam[0] == (0x00u ^ 0xA5u)); /* W+1's copy */
     GBT_CHECK(t, b->gb->oam[1] == 0x00u);
     cpu->halted = 0u;
-    gb_cpu_woken(cpu);                        /* one M-cycle at once */
+    gb_cpu_woken(cpu); /* one M-cycle at once */
     gb_bus_sync(b->gb);
     GBT_CHECK(t, b->gb->oam[1] == (0x01u ^ 0xA5u));
     GBT_CHECK(t, b->gb->oam[2] == 0x00u);

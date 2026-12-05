@@ -42,14 +42,14 @@
 #include <string.h>
 
 #define EXIT_DIVERGED 1
-#define EXIT_USAGE 2
-#define EXIT_SKIPPED 77
+#define EXIT_USAGE    2
+#define EXIT_SKIPPED  77
 
 /* The largest ROM accepted: 8 MiB, MBC5's maximum (Pan Docs, "MBC5"). */
 #define MAX_ROM_SIZE (8u * 1024u * 1024u)
 
 #define FRAME_PIXELS (160u * 144u)
-#define SHOWN_LINES 8u
+#define SHOWN_LINES  8u
 
 typedef struct options {
     const char *command;
@@ -99,8 +99,10 @@ static int read_file(const char *path, uint8_t **data, size_t *size)
     if (ferror(f) || n == 0 || n > MAX_ROM_SIZE) {
         fclose(f);
         free(buf);
-        fprintf(stderr, "docboy-compare: %s is empty, unreadable or "
-                        "larger than 8 MiB\n", path);
+        fprintf(stderr,
+                "docboy-compare: %s is empty, unreadable or "
+                "larger than 8 MiB\n",
+                path);
         return EXIT_USAGE;
     }
     fclose(f);
@@ -248,15 +250,16 @@ static int run_compare(const options *o)
             right.ctx = &right_blanked;
             right.next = next_blanked;
         }
-        res = gbsc_compare(&left, &right, o->max_instructions, emit_line,
-                           stdout);
+        res =
+            gbsc_compare(&left, &right, o->max_instructions, emit_line, stdout);
         if (res.status == GBSC_SAME) {
             printf("no divergence in %" PRIu64 " instructions\n", res.index);
         } else if (res.status == GBSC_DIVERGED) {
             rc = EXIT_DIVERGED;
         } else {
-            fprintf(stderr, "docboy-compare: a side failed at entry %"
-                            PRIu64 "\n", res.index);
+            fprintf(stderr,
+                    "docboy-compare: a side failed at entry %" PRIu64 "\n",
+                    res.index);
             rc = EXIT_USAGE;
         }
     }
@@ -330,8 +333,8 @@ static int run_frames(const options *o)
     }
     for (f = 0; rc == 0 && f < o->frames; f++) {
         if (gbdc_docboy_frame(s.db, db_px) != 0) {
-            fprintf(stderr, "docboy-compare: docboy gave no frame %" PRIu64
-                            "\n", f);
+            fprintf(stderr,
+                    "docboy-compare: docboy gave no frame %" PRIu64 "\n", f);
             rc = EXIT_USAGE;
             break;
         }

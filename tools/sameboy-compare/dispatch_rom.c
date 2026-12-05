@@ -60,7 +60,7 @@ static const dispatch_rom roms[GBSC_DISPATCH_ROM_COUNT] = {
 
 /* The sled of 15 NOPs, then EI at $0407, NOP at $0408: the dispatch
  * pushes $0409, so dispatch-pcl-if writes $09 to IF. */
-#define SLED 0x03F8u
+#define SLED  0x03F8u
 #define EI_AT 0x0407u
 
 typedef struct as {
@@ -122,13 +122,13 @@ static void make(as *a, const dispatch_rom *r)
         db(a, 0x00u);
     db16(a, 0x31u, r->sp); /* LD SP,sp */
     /* JP SLED + 15 - ((E >> 3) & 15): (E >> 3) & 15 NOPs. */
-    db(a, 0x7Bu);         /* LD A,E */
-    db(a, 0x0Fu);         /* RRCA */
+    db(a, 0x7Bu); /* LD A,E */
+    db(a, 0x0Fu); /* RRCA */
     db(a, 0x0Fu);
     db(a, 0x0Fu);
-    db2(a, 0xE6u, 0x0Fu); /* AND 15 */
-    db(a, 0x2Fu);         /* CPL */
-    db2(a, 0xE6u, 0x0Fu); /* AND 15 */
+    db2(a, 0xE6u, 0x0Fu);                   /* AND 15 */
+    db(a, 0x2Fu);                           /* CPL */
+    db2(a, 0xE6u, 0x0Fu);                   /* AND 15 */
     db2(a, 0xC6u, (uint8_t)(SLED & 0xFFu)); /* ADD A,low(SLED) */
     db(a, 0x6Fu);                           /* LD L,A */
     db2(a, 0x3Eu, (uint8_t)(SLED >> 8));    /* LD A,high(SLED) */
@@ -142,8 +142,8 @@ static void make(as *a, const dispatch_rom *r)
         db(a, 0x00u);
     if (a->pc != EI_AT)
         abort();
-    db(a, 0xFBu); /* EI */
-    db(a, 0x00u); /* NOP; the dispatch pushes the next address */
+    db(a, 0xFBu);         /* EI */
+    db(a, 0x00u);         /* NOP; the dispatch pushes the next address */
     db16(a, 0xC3u, loop); /* never run: JP loop */
     common = a->pc;
     db16(a, 0x31u, 0xDFFEu); /* LD SP,$DFFE */

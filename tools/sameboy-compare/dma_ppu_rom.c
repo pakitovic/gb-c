@@ -63,14 +63,14 @@ static const dma_ppu_rom roms[GBSC_DMA_PPU_ROM_COUNT] = {
     {"dma-stat", BODY_STAT, 0xC0u},
 };
 
-#define LINE 62u           /* the line whose start the delay counts from */
-#define ROUTINE 0xFF80u
-#define SLED_END 0xFF88u
-#define VARS 0xD000u       /* d: a WRAM page no DMA reads */
-#define DELAYS 128u
-#define IMAGE 0x4000u      /* the OAM image in the ROM */
+#define LINE        62u /* the line whose start the delay counts from */
+#define ROUTINE     0xFF80u
+#define SLED_END    0xFF88u
+#define VARS        0xD000u /* d: a WRAM page no DMA reads */
+#define DELAYS      128u
+#define IMAGE       0x4000u /* the OAM image in the ROM */
 #define ROUTINE_ROM 0x0700u
-#define STAT_READS 90u
+#define STAT_READS  90u
 
 typedef struct as {
     uint8_t *rom;
@@ -154,10 +154,10 @@ static unsigned make_routine(as *a, const dma_ppu_rom *r)
         break;
     case BODY_STAT:
         for (i = 0; i < STAT_READS; i++)
-            db(a, 0xF2u);     /* LDH A,(C) */
+            db(a, 0xF2u); /* LDH A,(C) */
         break;
     }
-    db(a, 0xC9u);             /* RET */
+    db(a, 0xC9u);                            /* RET */
     if (ROUTINE + (a->pc - start) > 0xFFF0u) /* clear of the stack */
         abort();
     return a->pc - start;
@@ -177,12 +177,12 @@ static void make(as *a, const dma_ppu_rom *r)
     len = make_routine(a, r);
 
     a->pc = 0x0150u;
-    db16(a, 0x31u, 0xFFFEu);    /* LD SP,$FFFE */
-    db2(a, 0xF0u, 0x44u);       /* LDH A,(LY) */
-    db2(a, 0xFEu, 0x90u);       /* CP 144 */
-    db2(a, 0x20u, 0xFAu);       /* JR NZ,-6 */
-    db(a, 0xAFu);               /* XOR A */
-    db2(a, 0xE0u, 0x40u);       /* LDH (LCDC),A: the LCD off */
+    db16(a, 0x31u, 0xFFFEu); /* LD SP,$FFFE */
+    db2(a, 0xF0u, 0x44u);    /* LDH A,(LY) */
+    db2(a, 0xFEu, 0x90u);    /* CP 144 */
+    db2(a, 0x20u, 0xFAu);    /* JR NZ,-6 */
+    db(a, 0xAFu);            /* XOR A */
+    db2(a, 0xE0u, 0x40u);    /* LDH (LCDC),A: the LCD off */
     /* VRAM: L ^ H. LD HL,$8000; LD A,L; XOR H; LD (HL+),A; LD A,H;
      * CP $A0; JR NZ,-8. */
     db16(a, 0x21u, 0x8000u);
@@ -195,44 +195,44 @@ static void make(as *a, const dma_ppu_rom *r)
     copy_image(a, 0xC000u);
     copy_image(a, 0x8800u);
     copy_image(a, 0xFE00u);
-    db16(a, 0x21u, ROUTINE_ROM); /* LD HL,routine */
+    db16(a, 0x21u, ROUTINE_ROM);               /* LD HL,routine */
     db2(a, 0x0Eu, (uint8_t)(ROUTINE & 0xFFu)); /* LD C,$80 */
     db2(a, 0x06u, (uint8_t)len);               /* LD B,len */
-    db(a, 0x2Au);         /* LD A,(HL+) */
-    db(a, 0xE2u);         /* LDH (C),A */
-    db(a, 0x0Cu);         /* INC C */
-    db(a, 0x05u);         /* DEC B */
-    db2(a, 0x20u, 0xFAu); /* JR NZ,-6 */
-    ldh_write(a, 0x42u, 0x00u); /* SCY */
-    ldh_write(a, 0x43u, 0x00u); /* SCX */
-    ldh_write(a, 0x47u, 0xE4u); /* BGP */
-    ldh_write(a, 0x48u, 0xD2u); /* OBP0 */
-    ldh_write(a, 0x49u, 0x1Eu); /* OBP1 */
-    ldh_write(a, 0x45u, (uint8_t)LINE); /* LYC */
-    ldh_write(a, 0x41u, 0x40u); /* STAT: the LYC interrupt */
-    ldh_write(a, 0xFFu, 0x02u); /* IE: STAT */
-    db(a, 0xAFu);               /* XOR A */
-    db16(a, 0xEAu, VARS);       /* d = 0 */
-    ldh_write(a, 0x40u, 0x93u); /* LCDC: on */
+    db(a, 0x2Au);                              /* LD A,(HL+) */
+    db(a, 0xE2u);                              /* LDH (C),A */
+    db(a, 0x0Cu);                              /* INC C */
+    db(a, 0x05u);                              /* DEC B */
+    db2(a, 0x20u, 0xFAu);                      /* JR NZ,-6 */
+    ldh_write(a, 0x42u, 0x00u);                /* SCY */
+    ldh_write(a, 0x43u, 0x00u);                /* SCX */
+    ldh_write(a, 0x47u, 0xE4u);                /* BGP */
+    ldh_write(a, 0x48u, 0xD2u);                /* OBP0 */
+    ldh_write(a, 0x49u, 0x1Eu);                /* OBP1 */
+    ldh_write(a, 0x45u, (uint8_t)LINE);        /* LYC */
+    ldh_write(a, 0x41u, 0x40u);                /* STAT: the LYC interrupt */
+    ldh_write(a, 0xFFu, 0x02u);                /* IE: STAT */
+    db(a, 0xAFu);                              /* XOR A */
+    db16(a, 0xEAu, VARS);                      /* d = 0 */
+    ldh_write(a, 0x40u, 0x93u);                /* LCDC: on */
 
     loop = a->pc;
     db(a, 0xAFu);
-    db2(a, 0xE0u, 0x0Fu);  /* IF = 0 */
-    db2(a, 0x76u, 0x00u);  /* HALT; NOP: line 62 starts */
+    db2(a, 0xE0u, 0x0Fu); /* IF = 0 */
+    db2(a, 0x76u, 0x00u); /* HALT; NOP: line 62 starts */
     /* The delay: B = (d >> 2) + 1 and HL = SLED_END - (d & 3). */
-    db16(a, 0xFAu, VARS);  /* LD A,(d) */
-    db(a, 0x4Fu);          /* LD C,A */
-    db2(a, 0xE6u, 0x03u);  /* AND 3 */
-    db(a, 0x5Fu);          /* LD E,A */
+    db16(a, 0xFAu, VARS); /* LD A,(d) */
+    db(a, 0x4Fu);         /* LD C,A */
+    db2(a, 0xE6u, 0x03u); /* AND 3 */
+    db(a, 0x5Fu);         /* LD E,A */
     db2(a, 0x3Eu, (uint8_t)(SLED_END & 0xFFu));
-    db(a, 0x93u);          /* SUB E */
-    db(a, 0x6Fu);          /* LD L,A */
-    db2(a, 0x26u, 0xFFu);  /* LD H,$FF */
-    db(a, 0x79u);          /* LD A,C */
-    db2(a, 0xCBu, 0x3Fu);  /* SRL A */
-    db2(a, 0xCBu, 0x3Fu);  /* SRL A */
-    db(a, 0x3Cu);          /* INC A */
-    db(a, 0x47u);          /* LD B,A */
+    db(a, 0x93u);             /* SUB E */
+    db(a, 0x6Fu);             /* LD L,A */
+    db2(a, 0x26u, 0xFFu);     /* LD H,$FF */
+    db(a, 0x79u);             /* LD A,C */
+    db2(a, 0xCBu, 0x3Fu);     /* SRL A */
+    db2(a, 0xCBu, 0x3Fu);     /* SRL A */
+    db(a, 0x3Cu);             /* INC A */
+    db(a, 0x47u);             /* LD B,A */
     db2(a, 0x16u, r->source); /* LD D,source */
     if (r->body == BODY_HALT || r->body == BODY_HALT_IME) {
         ldh_write(a, 0x45u, (uint8_t)(LINE + 2u)); /* LYC: the wake */
@@ -245,11 +245,11 @@ static void make(as *a, const dma_ppu_rom *r)
     if (r->body == BODY_HALT || r->body == BODY_HALT_IME)
         ldh_write(a, 0x45u, (uint8_t)LINE);
     /* d = (d + 1) % DELAYS */
-    db16(a, 0x21u, VARS);  /* LD HL,d */
-    db(a, 0x7Eu);          /* LD A,(HL) */
-    db(a, 0x3Cu);          /* INC A */
+    db16(a, 0x21u, VARS);                  /* LD HL,d */
+    db(a, 0x7Eu);                          /* LD A,(HL) */
+    db(a, 0x3Cu);                          /* INC A */
     db2(a, 0xE6u, (uint8_t)(DELAYS - 1u)); /* AND 127 */
-    db(a, 0x77u);          /* LD (HL),A */
+    db(a, 0x77u);                          /* LD (HL),A */
     db16(a, 0xC3u, loop);
     if (a->pc > ROUTINE_ROM)
         abort();

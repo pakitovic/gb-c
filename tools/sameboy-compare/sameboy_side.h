@@ -21,7 +21,7 @@ typedef struct gbsc_sameboy gbsc_sameboy;
 /* SameBoy's state at the $0100 handoff, sampled at the execution callback
  * of the opcode there, as every trace entry is. */
 typedef struct gbsc_post_boot {
-    gbsc_entry cpu;       /* cy: T-cycles since power-on, boot ROM included */
+    gbsc_entry cpu; /* cy: T-cycles since power-on, boot ROM included */
     uint8_t ime;
     uint16_t div_counter; /* internal 16-bit DIV counter (GB_INTERNAL) */
     uint8_t io[0x80];     /* $FF00-$FF7F as the CPU would read them */
@@ -39,8 +39,7 @@ gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
                                const uint8_t *rom, size_t rom_size);
 void gbsc_sameboy_free(gbsc_sameboy *s);
 
-void gbsc_sameboy_set_hook(gbsc_sameboy *s, gbsc_sameboy_hook hook,
-                           void *user);
+void gbsc_sameboy_set_hook(gbsc_sameboy *s, gbsc_sameboy_hook hook, void *user);
 
 /* At most budget T-cycles may pass without an entry before next() reports
  * GBSC_NEXT_END. The default (10 s of emulated time) covers the boot ROM. */

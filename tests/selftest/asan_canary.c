@@ -13,7 +13,7 @@
 
 int main(void)
 {
-    unsigned char buf[4] = { 0, 0, 0, 0 };
+    unsigned char buf[4] = {0, 0, 0, 0};
     volatile unsigned char *p = buf;
     volatile size_t index = sizeof(buf);
     p[index] = 1;

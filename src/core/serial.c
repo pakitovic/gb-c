@@ -65,8 +65,8 @@ static void clock_falls_or_rises(gb_core_t *gb)
     gb_serial *s = &gb->serial;
 
     s->clock = (uint8_t)(s->clock ^ 1u);
-    if (!s->clock && (s->sc & (SC_START | SC_INTERNAL))
-                         == (SC_START | SC_INTERNAL))
+    if (!s->clock
+        && (s->sc & (SC_START | SC_INTERNAL)) == (SC_START | SC_INTERNAL))
         shift(gb);
 }
 

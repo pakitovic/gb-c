@@ -30,8 +30,8 @@ int gbt_run(const gbt_case *cases, size_t count)
 
         if (t.failures != 0) {
             failed_cases++;
-            printf("FAIL %s (%lu/%lu checks failed)\n", t.test_name,
-                   t.failures, t.checks);
+            printf("FAIL %s (%lu/%lu checks failed)\n", t.test_name, t.failures,
+                   t.checks);
         } else {
             printf("PASS %s (%lu checks)\n", t.test_name, t.checks);
         }

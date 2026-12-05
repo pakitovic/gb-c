@@ -51,25 +51,25 @@ static int read_dump(const char *path, dump *out)
         unsigned base, i;
         int pos = 0;
 
-        if (sscanf(line, "CPU A:%2x F:%2x B:%2x C:%2x D:%2x E:%2x H:%2x "
-                         "L:%2x SP:%4x PC:%4x",
+        if (sscanf(line,
+                   "CPU A:%2x F:%2x B:%2x C:%2x D:%2x E:%2x H:%2x "
+                   "L:%2x SP:%4x PC:%4x",
                    &out->a, &out->f, &out->b, &out->c, &out->d, &out->e,
-                   &out->h, &out->l, &out->sp, &out->pc) == 10) {
+                   &out->h, &out->l, &out->sp, &out->pc)
+            == 10) {
             found |= 1u;
         } else if (sscanf(line, "IME %u", &out->ime) == 1) {
             found |= 2u;
         } else if (sscanf(line, "DIV_COUNTER %4x", &out->div_counter) == 1) {
             found |= 4u;
-        } else if (sscanf(line, "IO %4x%n", &base, &pos) == 1
-                   && base >= 0xFF00u && base <= 0xFF70u
-                   && (base & 0x0Fu) == 0u) {
+        } else if (sscanf(line, "IO %4x%n", &base, &pos) == 1 && base >= 0xFF00u
+                   && base <= 0xFF70u && (base & 0x0Fu) == 0u) {
             const char *p = line + pos;
 
             for (i = 0; i < 16u; i++) {
                 int n = 0;
 
-                if (sscanf(p, " %2x%n", &out->io[base - 0xFF00u + i], &n)
-                    != 1)
+                if (sscanf(p, " %2x%n", &out->io[base - 0xFF00u + i], &n) != 1)
                     break;
                 p += n;
             }

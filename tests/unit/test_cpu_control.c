@@ -35,9 +35,9 @@ typedef struct entry {
 typedef struct machine {
     gb_cpu cpu;
     uint8_t memory[0x10000];
-    uint8_t ie;     /* IE, $FFFF */
-    uint8_t iflag;  /* IF, $FF0F, bits 4-0 */
-    size_t count;   /* M-cycles since the last mark */
+    uint8_t ie;    /* IE, $FFFF */
+    uint8_t iflag; /* IF, $FF0F, bits 4-0 */
+    size_t count;  /* M-cycles since the last mark */
     entry log[MAX_LOG];
     /* gb_cpu_opcode_fetched() calls since the last mark, and the last
      * one's arguments and M-cycle (its value of count). */
@@ -204,8 +204,8 @@ static size_t run(void)
 
 static int is(size_t i, uint8_t kind, uint16_t addr, uint8_t data)
 {
-    return i < m.count && i < MAX_LOG && m.log[i].kind == kind &&
-           m.log[i].addr == addr && m.log[i].data == data;
+    return i < m.count && i < MAX_LOG && m.log[i].kind == kind
+           && m.log[i].addr == addr && m.log[i].data == data;
 }
 
 /* At most one of halted, stopped and locked is set (phase-2.md, D8). */
@@ -219,16 +219,16 @@ static int flags_exclusive(void)
  * D5): the aborted fetch of [pc], an IDU cycle with pc + 1 on the bus
  * while PC is decremented back, an IDU cycle with SP on the bus, then PCH
  * at SP - 1 and PCL at SP - 2. The log starts at first. */
-static void check_dispatch(gbt_ctx *t, size_t first, uint16_t pc,
-                           uint16_t sp, uint16_t vector)
+static void check_dispatch(gbt_ctx *t, size_t first, uint16_t pc, uint16_t sp,
+                           uint16_t vector)
 {
     GBT_CHECK(t, is(first, READ, pc, m.memory[pc]));
     GBT_CHECK(t, is(first + 1u, IDU, (uint16_t)(pc + 1u), 0));
     GBT_CHECK(t, is(first + 2u, IDU, sp, 0));
-    GBT_CHECK(t, is(first + 3u, WRITE, (uint16_t)(sp - 1u),
-                    (uint8_t)(pc >> 8)));
-    GBT_CHECK(t, is(first + 4u, WRITE, (uint16_t)(sp - 2u),
-                    (uint8_t)(pc & 0xFFu)));
+    GBT_CHECK(t,
+              is(first + 3u, WRITE, (uint16_t)(sp - 1u), (uint8_t)(pc >> 8)));
+    GBT_CHECK(
+        t, is(first + 4u, WRITE, (uint16_t)(sp - 2u), (uint8_t)(pc & 0xFFu)));
     GBT_CHECK(t, m.cpu.pc == vector);
     GBT_CHECK(t, m.cpu.sp == (uint16_t)(sp - 2u));
     GBT_CHECK(t, m.cpu.ime == 0u);
@@ -507,8 +507,8 @@ static void test_halt_samples_mid_cycle(gbt_ctx *t)
     static const uint8_t code[] = {0x76, 0x00};
 
     setup(0x0200u, code, sizeof code, 0u, 0x01u, 0x00u);
-    (void)run();               /* HALT */
-    m.raise_early = 0x01u;     /* not raised: the first step samples first */
+    (void)run();           /* HALT */
+    m.raise_early = 0x01u; /* not raised: the first step samples first */
     GBT_CHECK(t, run() == 1u);
     GBT_CHECK(t, m.cpu.halted == 1u && m.raise_early == 0x01u);
     m.raise_early = 0x00u;
@@ -718,7 +718,7 @@ static void test_owner_hears_the_wake(gbt_ctx *t)
     static const uint8_t nop[] = {0x00};
 
     setup(0x0200u, code, sizeof code, 0u, 0x01u, 0x00u);
-    (void)run();               /* HALT */
+    (void)run(); /* HALT */
     GBT_CHECK(t, m.woken == 0u);
     GBT_CHECK(t, run() == 1u); /* still halted */
     GBT_CHECK(t, m.woken == 0u);

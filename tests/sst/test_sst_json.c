@@ -91,7 +91,7 @@ static void test_rejects_out_of_range_integer(gbt_ctx *t)
 
 static void test_rejects_non_integer_numbers(gbt_ctx *t)
 {
-    static const char *const bad[] = { "-1", "1.5", "1e3", "01", "", "x" };
+    static const char *const bad[] = {"-1", "1.5", "1e3", "01", "", "x"};
     size_t i;
 
     for (i = 0; i < GBT_COUNT(bad); i++) {
@@ -172,17 +172,15 @@ static void test_null_only_matches_null(gbt_ctx *t)
 int main(void)
 {
     static const gbt_case cases[] = {
-        { "reads_object_with_array", test_reads_object_with_array },
-        { "empty_containers", test_empty_containers },
-        { "rejects_out_of_range_integer", test_rejects_out_of_range_integer },
-        { "rejects_non_integer_numbers", test_rejects_non_integer_numbers },
-        { "missing_separator_is_an_error",
-          test_missing_separator_is_an_error },
-        { "unterminated_string_is_an_error",
-          test_unterminated_string_is_an_error },
-        { "errors_are_sticky_and_located",
-          test_errors_are_sticky_and_located },
-        { "null_only_matches_null", test_null_only_matches_null },
+        {"reads_object_with_array", test_reads_object_with_array},
+        {"empty_containers", test_empty_containers},
+        {"rejects_out_of_range_integer", test_rejects_out_of_range_integer},
+        {"rejects_non_integer_numbers", test_rejects_non_integer_numbers},
+        {"missing_separator_is_an_error", test_missing_separator_is_an_error},
+        {"unterminated_string_is_an_error",
+         test_unterminated_string_is_an_error},
+        {"errors_are_sticky_and_located", test_errors_are_sticky_and_located},
+        {"null_only_matches_null", test_null_only_matches_null},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

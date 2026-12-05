@@ -31,7 +31,7 @@ int gbt_run(const gbt_case *cases, size_t count);
 int gbt_check_(gbt_ctx *t, int cond, const char *expr, const char *file,
                int line);
 
-#define GBT_CHECK(t, cond) \
+#define GBT_CHECK(t, cond)                                                     \
     gbt_check_((t), (cond) ? 1 : 0, #cond, __FILE__, __LINE__)
 
 #define GBT_COUNT(array) (sizeof(array) / sizeof((array)[0]))

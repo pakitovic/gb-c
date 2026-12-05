@@ -104,14 +104,14 @@ typedef struct gb_ppu {
     uint8_t lcdc;
     uint8_t stat; /* bits 6-3, the interrupt selects */
     uint8_t scy, scx;
-    uint8_t ly;   /* what LY reads */
+    uint8_t ly; /* what LY reads */
     uint8_t lyc;
     uint8_t bgp, obp0, obp1;
     uint8_t wy, wx;
 
-    uint8_t line;  /* 0-153 */
-    uint16_t dot;  /* 0-456 into the line */
-    uint8_t mode;  /* what STAT bits 1-0 read */
+    uint8_t line;       /* 0-153 */
+    uint16_t dot;       /* 0-456 into the line */
+    uint8_t mode;       /* what STAT bits 1-0 read */
     uint8_t first_line; /* the first line after turning the LCD on (M9) */
 
     /* The STAT interrupt line (M1, M2), as SameBoy splits it
@@ -133,7 +133,8 @@ typedef struct gb_ppu {
      * corruption bug needs follows from it, gb_ppu_oam_row()), and the
      * objects selected: their OAM index and the Y and X the scan read,
      * sorted as SameBoy's visible_objs (display.c:611-651), the next to
-     * fetch last: smallest X, then earliest in OAM. Mode 3 drops each one once fetched or passed. */
+     * fetch last: smallest X, then earliest in OAM. Mode 3 drops each one once
+     * fetched or passed. */
     uint8_t scan_index;
     uint8_t object_count;
     uint8_t object_index[10];
@@ -246,7 +247,7 @@ int gb_ppu_obj_clear_lands_early(const gb_core_t *gb);
 /* --- OAM DMA (dma.c; phase-4.md, M10) ------------------------------------ */
 
 typedef struct gb_dma {
-    uint8_t reg;  /* what DMA ($FF46) reads: the last value written */
+    uint8_t reg; /* what DMA ($FF46) reads: the last value written */
     /* SameBoy's dma_current_dest (Core/memory.c:1879-1917): $FF for the
      * warm-up after a write, $00-$9F the OAM byte copied next, $A0 once
      * all 160 are copied, $A1 idle. */

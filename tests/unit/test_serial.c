@@ -16,7 +16,7 @@
 
 #include "gbt.h"
 
-#define ROM_SIZE 0x8000u
+#define ROM_SIZE   0x8000u
 #define BIT_CLOCKS 512u /* 2 falling edges of counter bit 7 (Pan Docs) */
 
 typedef struct bench {

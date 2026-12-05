@@ -205,8 +205,7 @@ gb_status gb_load_rom(gb_core_t *gb, const uint8_t *rom, size_t size)
 
 /* gb-c runs the boot ROM itself from phase 4 on (docs/ROADMAP.md;
  * phase-4.md, M11). It takes effect at the next gb_reset(). */
-gb_status gb_load_boot_rom(gb_core_t *gb, const uint8_t *boot_rom,
-                           size_t size)
+gb_status gb_load_boot_rom(gb_core_t *gb, const uint8_t *boot_rom, size_t size)
 {
     if (boot_rom == NULL) {
         gb->boot_rom_loaded = 0u;

@@ -32,13 +32,13 @@
  * reports it).
  */
 #include "compare.h"
+#include "dispatch_rom.h"
+#include "dma_ppu_rom.h"
+#include "dma_rom.h"
 #include "gbc_side.h"
+#include "ppu_rom.h"
 #include "rom.h"
 #include "sameboy_side.h"
-#include "ppu_rom.h"
-#include "dispatch_rom.h"
-#include "dma_rom.h"
-#include "dma_ppu_rom.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -47,8 +47,8 @@
 #include <string.h>
 
 #define EXIT_DIVERGED 1
-#define EXIT_USAGE 2
-#define EXIT_SKIPPED 77
+#define EXIT_USAGE    2
+#define EXIT_SKIPPED  77
 
 /* The largest ROM accepted: 8 MiB, MBC5's maximum (Pan Docs, "MBC5"). */
 #define MAX_ROM_SIZE (8u * 1024u * 1024u)
@@ -106,8 +106,10 @@ static int read_file(const char *path, uint8_t **data, size_t *size)
     if (ferror(f) || n == 0 || n > MAX_ROM_SIZE) {
         fclose(f);
         free(buf);
-        fprintf(stderr, "sameboy-compare: %s is empty, unreadable or "
-                        "larger than 8 MiB\n", path);
+        fprintf(stderr,
+                "sameboy-compare: %s is empty, unreadable or "
+                "larger than 8 MiB\n",
+                path);
         return EXIT_USAGE;
     }
     fclose(f);
@@ -185,7 +187,8 @@ static int load_rom(const options *o, uint8_t **rom, size_t *size)
 
     if ((o->rom == NULL) == (o->synthetic == NULL)) {
         fputs("sameboy-compare: give exactly one of --rom and "
-              "--synthetic\n", stderr);
+              "--synthetic\n",
+              stderr);
         return EXIT_USAGE;
     }
     if (o->rom != NULL)
@@ -235,9 +238,8 @@ static int run_compare(const options *o)
         rc = load_rom(o, &rom, &rom_size);
     if (rc == 0) {
         sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
-        gc = o->from_power_on
-                 ? gbsc_gbc_new(rom, rom_size, boot, boot_size)
-                 : gbsc_gbc_new(rom, rom_size, NULL, 0u);
+        gc = o->from_power_on ? gbsc_gbc_new(rom, rom_size, boot, boot_size)
+                              : gbsc_gbc_new(rom, rom_size, NULL, 0u);
         if (sb == NULL || gc == NULL) {
             fputs("sameboy-compare: cannot start both sides\n", stderr);
             rc = EXIT_USAGE;
@@ -252,15 +254,16 @@ static int run_compare(const options *o)
         right.name = "gb-c";
         right.ctx = gc;
         right.next = gbsc_gbc_next;
-        res = gbsc_compare(&left, &right, o->max_instructions, emit_line,
-                           stdout);
+        res =
+            gbsc_compare(&left, &right, o->max_instructions, emit_line, stdout);
         if (res.status == GBSC_SAME) {
             printf("no divergence in %" PRIu64 " instructions\n", res.index);
         } else if (res.status == GBSC_DIVERGED) {
             rc = EXIT_DIVERGED;
         } else {
-            fprintf(stderr, "sameboy-compare: a side failed at entry %"
-                            PRIu64 "\n", res.index);
+            fprintf(stderr,
+                    "sameboy-compare: a side failed at entry %" PRIu64 "\n",
+                    res.index);
             rc = EXIT_USAGE;
         }
     }
@@ -274,7 +277,7 @@ static int run_compare(const options *o)
 /* --- frames --------------------------------------------------------------- */
 
 #define FRAME_PIXELS (160u * 144u)
-#define SHOWN_LINES 8u
+#define SHOWN_LINES  8u
 
 /* Prints the first SHOWN_LINES lines that differ: SameBoy's shades, then
  * gb-c's with the pixels equal to SameBoy's as spaces. */
@@ -328,8 +331,8 @@ static int run_frames(const options *o)
     }
     for (f = 0; rc == 0 && f < o->frames; f++) {
         if (gbsc_sameboy_frame(sb, sb_px) != 0) {
-            fprintf(stderr, "sameboy-compare: SameBoy gave no frame %"
-                            PRIu64 "\n", f);
+            fprintf(stderr,
+                    "sameboy-compare: SameBoy gave no frame %" PRIu64 "\n", f);
             rc = EXIT_USAGE;
             break;
         }
@@ -359,9 +362,12 @@ static void write_dump(FILE *out, const gbsc_post_boot *p, uint8_t checksum)
     unsigned i, j;
 
     fputs("# SameBoy's post-boot state at the $0100 handoff "
-          "(docs/research/phase-1.md, D5).\n", out);
-    fprintf(out, "# DMG-B, official dmg_boot.bin, synthetic ROM with header "
-                 "checksum $%02X.\n", (unsigned)checksum);
+          "(docs/research/phase-1.md, D5).\n",
+          out);
+    fprintf(out,
+            "# DMG-B, official dmg_boot.bin, synthetic ROM with header "
+            "checksum $%02X.\n",
+            (unsigned)checksum);
     fputs("# Sampled at the execution callback of the opcode at $0100, the "
           "point of\n"
           "# every trace entry. CY: T-cycles since power-on, boot ROM "
@@ -369,7 +375,8 @@ static void write_dump(FILE *out, const gbsc_post_boot *p, uint8_t checksum)
           "# IO, IE and DIV_COUNTER: SameBoy's state when that opcode was "
           "read,\n"
           "# before the fetch's 4 T-cycles are applied (cycle_read leaves "
-          "them pending).\n", out);
+          "them pending).\n",
+          out);
     gbsc_format(&p->cpu, line, NULL);
     fprintf(out, "CPU %s\n", line);
     fprintf(out, "IME %u\n", (unsigned)p->ime);
@@ -406,7 +413,8 @@ static int run_dump(const options *o)
     }
     if (rc == 0 && gbsc_sameboy_next(sb, &first) != GBSC_NEXT_ENTRY) {
         fputs("sameboy-compare: SameBoy never reached $0100 (did the boot "
-              "ROM lock up?)\n", stderr);
+              "ROM lock up?)\n",
+              stderr);
         rc = EXIT_USAGE;
     }
     if (rc == 0) {

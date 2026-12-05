@@ -33,7 +33,7 @@ static void test_runtime_byte_order(gbt_ctx *t)
 int main(void)
 {
     static const gbt_case cases[] = {
-        { "runtime_byte_order", test_runtime_byte_order },
+        {"runtime_byte_order", test_runtime_byte_order},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

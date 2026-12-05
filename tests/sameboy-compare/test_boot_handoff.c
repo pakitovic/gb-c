@@ -81,11 +81,11 @@ static void bench_free(bench *b)
     free(b);
 }
 
-#define SAME(t, field) \
-    do { \
-        if (!GBT_CHECK(t, booted->field == reset->field)) \
-            fprintf(stderr, "  %s: boot ROM %ld, reset %ld\n", #field, \
-                    (long)booted->field, (long)reset->field); \
+#define SAME(t, field)                                                         \
+    do {                                                                       \
+        if (!GBT_CHECK(t, booted->field == reset->field))                      \
+            fprintf(stderr, "  %s: boot ROM %ld, reset %ld\n", #field,         \
+                    (long)booted->field, (long)reset->field);                  \
     } while (0)
 
 static void check_handoff(gbt_ctx *t, gbsc_rom_kind kind)

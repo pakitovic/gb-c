@@ -51,14 +51,22 @@ int sst_json_expect(sst_json *j, char c)
 {
     if (sst_json_peek(j) != (unsigned char)c) {
         switch (c) {
-        case '{': return sst_json_fail(j, "expected '{'");
-        case '}': return sst_json_fail(j, "expected '}'");
-        case '[': return sst_json_fail(j, "expected '['");
-        case ']': return sst_json_fail(j, "expected ']'");
-        case ':': return sst_json_fail(j, "expected ':'");
-        case ',': return sst_json_fail(j, "expected ','");
-        case '"': return sst_json_fail(j, "expected a string");
-        default: return sst_json_fail(j, "unexpected character");
+        case '{':
+            return sst_json_fail(j, "expected '{'");
+        case '}':
+            return sst_json_fail(j, "expected '}'");
+        case '[':
+            return sst_json_fail(j, "expected '['");
+        case ']':
+            return sst_json_fail(j, "expected ']'");
+        case ':':
+            return sst_json_fail(j, "expected ':'");
+        case ',':
+            return sst_json_fail(j, "expected ','");
+        case '"':
+            return sst_json_fail(j, "expected a string");
+        default:
+            return sst_json_fail(j, "unexpected character");
         }
     }
     j->pos++;

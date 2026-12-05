@@ -193,8 +193,8 @@ static void tile_solid(bench *b, uint16_t addr, uint8_t colour)
     tile_row_pattern(b, addr, row);
 }
 
-static void object(bench *b, unsigned index, uint8_t y, uint8_t x,
-                   uint8_t tile, uint8_t attributes)
+static void object(bench *b, unsigned index, uint8_t y, uint8_t x, uint8_t tile,
+                   uint8_t attributes)
 {
     uint16_t addr = (uint16_t)(0xFE00u + 4u * index);
 
@@ -241,24 +241,24 @@ static void test_line_and_frame_timing(gbt_ctx *t)
 
     wr(b, LCDC, 0x00u);
     GBT_CHECK(t, peek(b, LY) == 0u && mode(b) == 0u);
-    wr(b, LCDC, LCD_ON);      /* the PPU is at dot 4 of line 0 after it */
-    idle(b, 113u);            /* dot 456: line 1, dot 0 */
+    wr(b, LCDC, LCD_ON); /* the PPU is at dot 4 of line 0 after it */
+    idle(b, 113u);       /* dot 456: line 1, dot 0 */
     GBT_CHECK(t, peek(b, LY) == 1u);
-    idle(b, 10u);             /* dot 40 */
+    idle(b, 10u); /* dot 40 */
     GBT_CHECK(t, mode(b) == 2u);
-    idle(b, 30u);             /* dot 160 */
+    idle(b, 30u); /* dot 160 */
     GBT_CHECK(t, mode(b) == 3u);
-    idle(b, 48u);             /* dot 352 */
+    idle(b, 48u); /* dot 352 */
     GBT_CHECK(t, mode(b) == 0u);
-    idle(b, 26u);             /* line 2, dot 0 */
+    idle(b, 26u); /* line 2, dot 0 */
     GBT_CHECK(t, peek(b, LY) == 2u);
     for (line = 2u; line < 144u; line++)
         idle(b, 114u);
-    idle(b, 10u);             /* line 144, dot 40 */
+    idle(b, 10u); /* line 144, dot 40 */
     GBT_CHECK(t, peek(b, LY) == 144u && mode(b) == 1u);
     idle(b, 104u + 8u * 114u + 10u); /* line 153, dot 40 */
     GBT_CHECK(t, mode(b) == 1u);
-    idle(b, 114u);            /* line 0 of the next frame, dot 40 */
+    idle(b, 114u); /* line 0 of the next frame, dot 40 */
     GBT_CHECK(t, peek(b, LY) == 0u && mode(b) == 2u);
     bench_free(b);
 }
@@ -328,7 +328,7 @@ static void test_lyc_interrupt(gbt_ctx *t)
     GBT_CHECK(t, peek(b, LY) == 4u);
     GBT_CHECK(t, (peek(b, IF) & IF_STAT) == 0u);
     GBT_CHECK(t, (peek(b, STAT) & 0x04u) == 0u);
-    idle(b, 114u);            /* line 5, dot 80 */
+    idle(b, 114u); /* line 5, dot 80 */
     GBT_CHECK(t, peek(b, LY) == 5u);
     GBT_CHECK(t, (peek(b, IF) & IF_STAT) != 0u);
     GBT_CHECK(t, (peek(b, STAT) & 0x04u) != 0u);
@@ -343,26 +343,26 @@ static void test_mode_interrupts(gbt_ctx *t)
     bench *b = bench_new();
 
     wr(b, LCDC, 0x00u);
-    wr(b, LYC, 200u);         /* never matches */
-    wr(b, STAT, 0x08u);       /* mode 0 */
+    wr(b, LYC, 200u);   /* never matches */
+    wr(b, STAT, 0x08u); /* mode 0 */
     wr(b, LCDC, LCD_ON);
-    idle(b, 114u + 20u);      /* line 1, dot 80: mode 3 */
+    idle(b, 114u + 20u); /* line 1, dot 80: mode 3 */
     wr(b, IF, 0x00u);
-    idle(b, 30u);             /* dot 204: mode 3 */
+    idle(b, 30u); /* dot 204: mode 3 */
     GBT_CHECK(t, (peek(b, IF) & IF_STAT) == 0u);
-    idle(b, 40u);             /* dot 364: mode 0 */
+    idle(b, 40u); /* dot 364: mode 0 */
     GBT_CHECK(t, (peek(b, IF) & IF_STAT) != 0u);
 
-    wr(b, STAT, 0x20u);       /* mode 2 */
+    wr(b, STAT, 0x20u); /* mode 2 */
     wr(b, IF, 0x00u);
-    idle(b, 21u);             /* line 2, dot 40 */
+    idle(b, 21u); /* line 2, dot 40 */
     GBT_CHECK(t, (peek(b, IF) & IF_STAT) != 0u);
 
-    wr(b, STAT, 0x10u);       /* mode 1 */
+    wr(b, STAT, 0x10u); /* mode 1 */
     wr(b, IF, 0x00u);
-    idle(b, 112u);            /* line 3, dot 40 */
+    idle(b, 112u); /* line 3, dot 40 */
     GBT_CHECK(t, (peek(b, IF) & IF_STAT) == 0u);
-    idle(b, 141u * 114u);     /* line 144, dot 40 */
+    idle(b, 141u * 114u); /* line 144, dot 40 */
     GBT_CHECK(t, (peek(b, IF) & IF_STAT) != 0u);
     bench_free(b);
 }
@@ -378,11 +378,11 @@ static void test_background(gbt_ctx *t)
     bench *b = bench_new();
 
     lcd_off_and_clear(b);
-    tile_row_pattern(b, 0x8010u, ramp);  /* tile 1 */
-    tile_solid(b, 0x8020u, 3u);          /* tile 2 */
-    poke(b, 0x9800u, 0x01u);             /* row 0, column 0 */
-    poke(b, 0x9800u + 32u + 2u, 0x02u);  /* row 1, column 2 */
-    wr(b, BGP, 0x1Bu);                   /* colours 0-3 -> shades 3-0 */
+    tile_row_pattern(b, 0x8010u, ramp); /* tile 1 */
+    tile_solid(b, 0x8020u, 3u);         /* tile 2 */
+    poke(b, 0x9800u, 0x01u);            /* row 0, column 0 */
+    poke(b, 0x9800u + 32u + 2u, 0x02u); /* row 1, column 2 */
+    wr(b, BGP, 0x1Bu);                  /* colours 0-3 -> shades 3-0 */
     draw(b, TILES_8000 | BG_ON);
 
     GBT_CHECK(t, pixel(b, 0, 0) == 3u);
@@ -408,10 +408,10 @@ static void test_background_scroll(gbt_ctx *t)
     wr(b, SCY, 250u);
     draw(b, TILES_8000 | BG_ON);
 
-    GBT_CHECK(t, pixel(b, 0, 0) == 3u);  /* map (252, 250) */
-    GBT_CHECK(t, pixel(b, 3, 5) == 3u);  /* map (255, 255) */
-    GBT_CHECK(t, pixel(b, 4, 0) == 0u);  /* map (0, 250) */
-    GBT_CHECK(t, pixel(b, 0, 6) == 0u);  /* map (252, 0) */
+    GBT_CHECK(t, pixel(b, 0, 0) == 3u); /* map (252, 250) */
+    GBT_CHECK(t, pixel(b, 3, 5) == 3u); /* map (255, 255) */
+    GBT_CHECK(t, pixel(b, 4, 0) == 0u); /* map (0, 250) */
+    GBT_CHECK(t, pixel(b, 0, 6) == 0u); /* map (252, 0) */
     bench_free(b);
 }
 
@@ -422,9 +422,9 @@ static void test_background_addressing(gbt_ctx *t)
     bench *b = bench_new();
 
     lcd_off_and_clear(b);
-    tile_solid(b, 0x8800u, 1u);          /* tile $80 in $8800 mode */
-    tile_solid(b, 0x9000u, 2u);          /* tile $00 in $8800 mode */
-    tile_solid(b, 0x8000u, 3u);          /* tile $00 in $8000 mode */
+    tile_solid(b, 0x8800u, 1u); /* tile $80 in $8800 mode */
+    tile_solid(b, 0x9000u, 2u); /* tile $00 in $8800 mode */
+    tile_solid(b, 0x8000u, 3u); /* tile $00 in $8000 mode */
     poke(b, 0x9C00u, 0x80u);
     draw(b, BG_MAP | BG_ON);
 
@@ -441,7 +441,7 @@ static void test_background_off(gbt_ctx *t)
 
     lcd_off_and_clear(b);
     tile_solid(b, 0x8000u, 3u);
-    wr(b, BGP, 0xE6u);                   /* colour 0 -> shade 2 */
+    wr(b, BGP, 0xE6u); /* colour 0 -> shade 2 */
     draw(b, TILES_8000);
 
     GBT_CHECK(t, pixel(b, 0, 0) == 2u);
@@ -462,10 +462,10 @@ static void test_window(gbt_ctx *t)
     lcd_off_and_clear(b);
     tile_solid(b, 0x8010u, 3u);
     tile_row_pattern(b, 0x8020u, stripes);
-    poke(b, 0x9C00u, 0x02u);             /* window map, row 0 col 0 */
-    poke(b, 0x9C00u + 32u, 0x01u);       /* window map, row 1 col 0 */
+    poke(b, 0x9C00u, 0x02u);       /* window map, row 0 col 0 */
+    poke(b, 0x9C00u + 32u, 0x01u); /* window map, row 1 col 0 */
     wr(b, WY, 10u);
-    wr(b, WX, 27u);                      /* screen x 20 */
+    wr(b, WX, 27u); /* screen x 20 */
     draw(b, WIN_MAP | WIN_ON | TILES_8000 | BG_ON);
 
     GBT_CHECK(t, pixel(b, 20, 9) == 0u);  /* above WY: background */
@@ -489,7 +489,7 @@ static void test_window_line_counter(gbt_ctx *t)
     unsigned row;
 
     lcd_off_and_clear(b);
-    for (row = 0; row < 8u; row++) {     /* tile 1: row r has colour r & 3 */
+    for (row = 0; row < 8u; row++) { /* tile 1: row r has colour r & 3 */
         poke(b, (uint16_t)(0x8010u + 2u * row),
              (uint8_t)((row & 1u) ? 0xFFu : 0x00u));
         poke(b, (uint16_t)(0x8011u + 2u * row),
@@ -499,18 +499,18 @@ static void test_window_line_counter(gbt_ctx *t)
     wr(b, WY, 10u);
     wr(b, WX, 7u);
     wr(b, LCDC, lcdc);
-    gb_run_frame(b->gb);                 /* now at line 144 */
+    gb_run_frame(b->gb);                    /* now at line 144 */
     idle(b, 10u * 114u + 11u * 114u + 80u); /* line 11, dot ~320 */
     wr(b, LCDC, (uint8_t)(lcdc & ~WIN_ON));
-    idle(b, 4u * 114u);                  /* line 15, dot ~324 */
+    idle(b, 4u * 114u); /* line 15, dot ~324 */
     wr(b, LCDC, lcdc);
     gb_run_frame(b->gb);
 
-    GBT_CHECK(t, pixel(b, 0, 10) == 0u);  /* window rows 0, 1 */
+    GBT_CHECK(t, pixel(b, 0, 10) == 0u); /* window rows 0, 1 */
     GBT_CHECK(t, pixel(b, 0, 11) == 1u);
-    GBT_CHECK(t, pixel(b, 0, 12) == 0u);  /* background on lines 12-15 */
-    GBT_CHECK(t, pixel(b, 0, 16) == 2u);  /* window row 2 */
-    GBT_CHECK(t, pixel(b, 0, 17) == 3u);  /* window row 3 */
+    GBT_CHECK(t, pixel(b, 0, 12) == 0u); /* background on lines 12-15 */
+    GBT_CHECK(t, pixel(b, 0, 16) == 2u); /* window row 2 */
+    GBT_CHECK(t, pixel(b, 0, 17) == 3u); /* window row 3 */
     bench_free(b);
 }
 
@@ -526,25 +526,25 @@ static void test_objects(gbt_ctx *t)
 
     lcd_off_and_clear(b);
     tile_row_pattern(b, 0x8010u, ramp);
-    poke(b, 0x8010u, 0x00u);             /* row 0 transparent */
+    poke(b, 0x8010u, 0x00u); /* row 0 transparent */
     poke(b, 0x8011u, 0x00u);
-    wr(b, BGP, 0x00u);                   /* background: shade 0 */
-    wr(b, OBP1, 0x9Cu);                  /* colours 1, 2, 3 -> 3, 1, 2 */
+    wr(b, BGP, 0x00u);  /* background: shade 0 */
+    wr(b, OBP1, 0x9Cu); /* colours 1, 2, 3 -> 3, 1, 2 */
     object(b, 0, 16u + 20u, 8u + 30u, 0x01u, 0x00u);
     object(b, 1, 16u + 40u, 8u + 30u, 0x01u, 0x10u | 0x20u); /* OBP1, X flip */
     object(b, 2, 16u + 60u, 8u + 30u, 0x01u, 0x40u);         /* Y flip */
     draw(b, TILES_8000 | OBJ_ON | BG_ON);
 
-    GBT_CHECK(t, pixel(b, 33, 20) == 0u);  /* row 0: transparent */
-    GBT_CHECK(t, pixel(b, 30, 21) == 0u);  /* colour 0: transparent */
+    GBT_CHECK(t, pixel(b, 33, 20) == 0u); /* row 0: transparent */
+    GBT_CHECK(t, pixel(b, 30, 21) == 0u); /* colour 0: transparent */
     GBT_CHECK(t, pixel(b, 31, 21) == 1u);
     GBT_CHECK(t, pixel(b, 33, 21) == 3u);
-    GBT_CHECK(t, pixel(b, 29, 21) == 0u);  /* left of the object */
-    GBT_CHECK(t, pixel(b, 38, 21) == 0u);  /* right of it */
-    GBT_CHECK(t, pixel(b, 37, 41) == 0u);  /* flipped: colour 0 */
-    GBT_CHECK(t, pixel(b, 36, 41) == 3u);  /* flipped: colour 1, OBP1 */
-    GBT_CHECK(t, pixel(b, 30, 41) == 2u);  /* flipped: colour 3, OBP1 */
-    GBT_CHECK(t, pixel(b, 33, 67) == 0u);  /* Y flip: row 0 at the bottom */
+    GBT_CHECK(t, pixel(b, 29, 21) == 0u); /* left of the object */
+    GBT_CHECK(t, pixel(b, 38, 21) == 0u); /* right of it */
+    GBT_CHECK(t, pixel(b, 37, 41) == 0u); /* flipped: colour 0 */
+    GBT_CHECK(t, pixel(b, 36, 41) == 3u); /* flipped: colour 1, OBP1 */
+    GBT_CHECK(t, pixel(b, 30, 41) == 2u); /* flipped: colour 3, OBP1 */
+    GBT_CHECK(t, pixel(b, 33, 67) == 0u); /* Y flip: row 0 at the bottom */
     GBT_CHECK(t, pixel(b, 33, 60) == 3u);
     bench_free(b);
 }
@@ -573,12 +573,12 @@ static void test_object_behind_background(gbt_ctx *t)
     bench *b = bench_new();
 
     lcd_off_and_clear(b);
-    tile_row_pattern(b, 0x8000u, half);  /* background tile 0 */
+    tile_row_pattern(b, 0x8000u, half); /* background tile 0 */
     tile_solid(b, 0x8010u, 3u);
     object(b, 0, 16u, 8u, 0x01u, 0x80u);
     draw(b, TILES_8000 | OBJ_ON | BG_ON);
-    GBT_CHECK(t, pixel(b, 0, 0) == 3u);  /* over colour 0 */
-    GBT_CHECK(t, pixel(b, 4, 0) == 1u);  /* behind colour 1 */
+    GBT_CHECK(t, pixel(b, 0, 0) == 3u); /* over colour 0 */
+    GBT_CHECK(t, pixel(b, 4, 0) == 1u); /* behind colour 1 */
 
     wr(b, LCDC, 0x00u);
     draw(b, TILES_8000 | OBJ_ON);
@@ -612,9 +612,9 @@ static void test_object_priority(gbt_ctx *t)
     GBT_CHECK(t, pixel(b, 5, 0) == 2u);
     GBT_CHECK(t, pixel(b, 10, 0) == 1u);
     GBT_CHECK(t, pixel(b, 3, 8) == 2u);
-    GBT_CHECK(t, pixel(b, 1, 16) == 0u);  /* both transparent */
-    GBT_CHECK(t, pixel(b, 2, 16) == 1u);  /* object 5 through object 4 */
-    GBT_CHECK(t, pixel(b, 5, 16) == 2u);  /* object 4 */
+    GBT_CHECK(t, pixel(b, 1, 16) == 0u); /* both transparent */
+    GBT_CHECK(t, pixel(b, 2, 16) == 1u); /* object 5 through object 4 */
+    GBT_CHECK(t, pixel(b, 5, 16) == 2u); /* object 4 */
     bench_free(b);
 }
 
@@ -633,8 +633,8 @@ static void test_ten_objects_per_line(gbt_ctx *t)
         object(b, i, 16u, (uint8_t)(8u + 8u * i), 0x01u, 0x00u);
     draw(b, TILES_8000 | OBJ_ON | BG_ON);
 
-    GBT_CHECK(t, pixel(b, 8u * 9u, 0) == 3u);   /* object 9 */
-    GBT_CHECK(t, pixel(b, 8u * 10u, 0) == 0u);  /* object 10: 11th */
+    GBT_CHECK(t, pixel(b, 8u * 9u, 0) == 3u);  /* object 9 */
+    GBT_CHECK(t, pixel(b, 8u * 10u, 0) == 0u); /* object 10: 11th */
     GBT_CHECK(t, pixel(b, 8u * 11u, 0) == 0u);
     bench_free(b);
 }
@@ -647,8 +647,8 @@ static void test_tall_objects(gbt_ctx *t)
     bench *b = bench_new();
 
     lcd_off_and_clear(b);
-    tile_solid(b, 0x8020u, 1u);          /* tile 2 */
-    tile_solid(b, 0x8030u, 2u);          /* tile 3 */
+    tile_solid(b, 0x8020u, 1u); /* tile 2 */
+    tile_solid(b, 0x8030u, 2u); /* tile 3 */
     object(b, 0, 16u, 8u, 0x03u, 0x00u);
     object(b, 1, 16u, 8u + 16u, 0x02u, 0x40u);
     draw(b, TILES_8000 | OBJ_TALL | OBJ_ON | BG_ON);
@@ -719,9 +719,9 @@ static void test_access_by_mode(gbt_ctx *t)
         unsigned line, dot;
         int vram_free, oam_free;
     } when[] = {
-        {1u, 40u, 1, 0},   /* mode 2 */
-        {1u, 160u, 0, 0},  /* mode 3 */
-        {1u, 360u, 1, 1},  /* mode 0 */
+        {1u, 40u, 1, 0},    /* mode 2 */
+        {1u, 160u, 0, 0},   /* mode 3 */
+        {1u, 360u, 1, 1},   /* mode 0 */
         {150u, 200u, 1, 1}, /* mode 1 */
     };
     bench *b = bench_new();
@@ -762,21 +762,21 @@ static void test_access_edges(gbt_ctx *t)
 
     at(b, 1u, 2u);
     GBT_CHECK(t, readable(b, 0xFE00u) && writable(b, 0xFE00u));
-    at(b, 1u, 3u);   /* OAM read lock, one dot before mode 2 */
+    at(b, 1u, 3u); /* OAM read lock, one dot before mode 2 */
     GBT_CHECK(t, mode(b) == 0u);
     GBT_CHECK(t, !readable(b, 0xFE00u) && writable(b, 0xFE00u));
     GBT_CHECK(t, readable(b, 0x8000u) && writable(b, 0x8000u));
-    at(b, 2u, 4u);   /* mode 2 */
+    at(b, 2u, 4u); /* mode 2 */
     GBT_CHECK(t, mode(b) == 2u);
     GBT_CHECK(t, !readable(b, 0xFE00u) && !writable(b, 0xFE00u));
     at(b, 2u, 79u);
     GBT_CHECK(t, !writable(b, 0xFE00u));
     GBT_CHECK(t, readable(b, 0x8000u) && writable(b, 0x8000u));
-    at(b, 2u, 80u);  /* entry 37 read: VRAM read lock, OAM write free */
+    at(b, 2u, 80u); /* entry 37 read: VRAM read lock, OAM write free */
     GBT_CHECK(t, mode(b) == 2u);
     GBT_CHECK(t, !readable(b, 0xFE00u) && writable(b, 0xFE00u));
     GBT_CHECK(t, !readable(b, 0x8000u) && writable(b, 0x8000u));
-    at(b, 2u, 84u);  /* mode 3 */
+    at(b, 2u, 84u); /* mode 3 */
     GBT_CHECK(t, mode(b) == 3u);
     GBT_CHECK(t, !writable(b, 0xFE00u) && !writable(b, 0x8000u));
     at(b, 2u, 255u); /* last dot of the shortest mode 3 */
@@ -787,7 +787,7 @@ static void test_access_edges(gbt_ctx *t)
     GBT_CHECK(t, readable(b, 0xFE00u) && writable(b, 0xFE00u));
     at(b, 144u, 3u); /* VBlank: no lock */
     GBT_CHECK(t, readable(b, 0xFE00u));
-    at(b, 0u, 3u);   /* line 0 after VBlank locks as any other line */
+    at(b, 0u, 3u); /* line 0 after VBlank locks as any other line */
     GBT_CHECK(t, !readable(b, 0xFE00u) && writable(b, 0xFE00u));
     bench_free(b);
 }
@@ -801,7 +801,7 @@ static void test_access_first_line(gbt_ctx *t)
 {
     bench *b = bench_new();
 
-    at(b, 0u, 83u);  /* at() turns the LCD on: this is its first line */
+    at(b, 0u, 83u); /* at() turns the LCD on: this is its first line */
     GBT_CHECK(t, mode(b) == 0u);
     GBT_CHECK(t, readable(b, 0xFE00u) && writable(b, 0xFE00u));
     at(b, 0u, 84u);
@@ -1035,10 +1035,10 @@ static void test_if_write_one_clock_in(gbt_ctx *t)
 
     poke(b, 0xFF45u, 200u);
     poke(b, 0xFF41u, 0x20u);
-    at(b, 5u, 2u);           /* the M-cycle covers dots 3-6 */
+    at(b, 5u, 2u); /* the M-cycle covers dots 3-6 */
     wr(b, IF, 0x00u);
     GBT_CHECK(t, (b->gb->iflag & IF_STAT) == 0u);
-    at(b, 5u, 1u);           /* the write lands on dot 2, before it */
+    at(b, 5u, 1u); /* the write lands on dot 2, before it */
     wr(b, IF, 0x00u);
     GBT_CHECK(t, (b->gb->iflag & IF_STAT) != 0u);
     bench_free(b);
@@ -1049,8 +1049,8 @@ static void test_if_write_one_clock_in(gbt_ctx *t)
 static uint8_t dispatch_push(bench *b, uint16_t addr, uint8_t value,
                              uint8_t enabled)
 {
-    uint8_t taken = gb_cpu_cycle_dispatch_push(&b->gb->cpu, addr, value,
-                                               enabled);
+    uint8_t taken =
+        gb_cpu_cycle_dispatch_push(&b->gb->cpu, addr, value, enabled);
 
     gb_bus_sync(b->gb);
     return taken;
@@ -1150,7 +1150,7 @@ static void test_unusable_oam_range(gbt_ctx *t)
     poke(b, 0xFEA0u, 0x12u);
     GBT_CHECK(t, gb_bus_read(b->gb, 0xFEA0u) == 0x00u);
     GBT_CHECK(t, gb_bus_read(b->gb, 0xFEFFu) == 0x00u);
-    at(b, 2u, 40u);  /* mode 2 */
+    at(b, 2u, 40u); /* mode 2 */
     GBT_CHECK(t, gb_bus_read(b->gb, 0xFEA0u) == 0xFFu);
     at(b, 2u, 160u); /* mode 3 */
     GBT_CHECK(t, gb_bus_read(b->gb, 0xFEFFu) == 0xFFu);
@@ -1263,11 +1263,11 @@ static void test_lcd_on_ends_a_long_frame(gbt_ctx *t)
     gb_run_frame(b->gb);
     wr(b, LCDC, 0x00u);
     vblanks = b->vblanks;
-    idle(b, 5u * 114u);  /* 5 lines since the VBlank */
+    idle(b, 5u * 114u); /* 5 lines since the VBlank */
     wr(b, LCDC, LCD_ON);
     GBT_CHECK(t, b->vblanks == vblanks);
     wr(b, LCDC, 0x00u);
-    idle(b, 6u * 114u);  /* 11 lines */
+    idle(b, 6u * 114u); /* 11 lines */
     wr(b, LCDC, LCD_ON);
     GBT_CHECK(t, b->vblanks == vblanks + 1u);
     bench_free(b);
@@ -1666,7 +1666,10 @@ static void test_window_off_mid_line(gbt_ctx *t)
     GBT_CHECK(t, run_mode3(b) == 262u);
     for (x = 0; x < GB_SCREEN_WIDTH; x++)
         ok &= pixel(b, x, 8u)
-              == (x < 8u ? 3u : x < 16u ? 2u : x < 56u ? 3u : 1u);
+              == (x < 8u    ? 3u
+                  : x < 16u ? 2u
+                  : x < 56u ? 3u
+                            : 1u);
     GBT_CHECK(t, ok);
     bench_free(b);
 }
@@ -1695,7 +1698,9 @@ static void test_window_off_inserts_a_pixel(gbt_ctx *t)
     GBT_CHECK(t, run_mode3(b) == 256u);
     for (x = 0; x < GB_SCREEN_WIDTH; x++)
         ok &= pixel(b, x, 8u)
-              == (x == 80u ? 0u : (x < 80u) == !(x & 1u) ? 1u : 2u);
+              == (x == 80u                 ? 0u
+                  : (x < 80u) == !(x & 1u) ? 1u
+                                           : 2u);
     GBT_CHECK(t, ok);
     bench_free(b);
 }
@@ -1841,8 +1846,8 @@ static void test_reset_clears_the_window_fetch(gbt_ctx *t)
  * their Y covers lines 8-15. Background tile 0 is colour 1, object tiles
  * 1 and 2 colours 3 and 2; LCDC = LCD_ON | TILES_8000 | BG_ON | lcdc.
  * Returns the dot at which line 8's STAT reads mode 0. */
-static unsigned objects_line_8(bench *b, const uint8_t *objects,
-                               unsigned count, uint8_t scx, uint8_t lcdc)
+static unsigned objects_line_8(bench *b, const uint8_t *objects, unsigned count,
+                               uint8_t scx, uint8_t lcdc)
 {
     unsigned i;
 
@@ -1870,10 +1875,10 @@ static unsigned objects_line_8(bench *b, const uint8_t *objects,
  * clock on SameBoy ea667ad7 (DMG-B), as STAT's mode 3 length on line 8. */
 static void test_object_fetch_cost(gbt_ctx *t)
 {
-    static const uint8_t xs[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 13, 16,
-                                 40, 160, 161, 166, 167, 168, 255};
-    static const uint8_t costs[] = {11, 10, 9, 8, 7, 6, 6, 6, 11, 10, 6,
-                                    11, 11, 11, 10, 6, 6, 0, 0};
+    static const uint8_t xs[] = {0,  1,  2,  3,   4,   5,   6,   7,   8,  9,
+                                 13, 16, 40, 160, 161, 166, 167, 168, 255};
+    static const uint8_t costs[] = {11, 10, 9,  8,  7,  6, 6, 6, 11, 10,
+                                    6,  11, 11, 11, 10, 6, 6, 0, 0};
     bench *b = bench_new();
     unsigned i;
 
@@ -1895,10 +1900,11 @@ static void test_object_fetch_cost(gbt_ctx *t)
  * the object's cost). */
 static void test_object_fetch_cost_with_scx(gbt_ctx *t)
 {
-    static const uint8_t cases[][3] = { /* X, SCX, cost */
-        {0, 3, 11}, {8, 3, 8}, {9, 3, 7}, {12, 5, 10}, {13, 7, 7},
-        {16, 7, 6}, {40, 1, 10}, {41, 2, 8}, {42, 3, 6}, {43, 4, 6},
-        {44, 5, 10}, {45, 6, 8}, {46, 7, 6}};
+    static const uint8_t cases[][3] = {
+        /* X, SCX, cost */
+        {0, 3, 11},  {8, 3, 8},   {9, 3, 7},  {12, 5, 10}, {13, 7, 7},
+        {16, 7, 6},  {40, 1, 10}, {41, 2, 8}, {42, 3, 6},  {43, 4, 6},
+        {44, 5, 10}, {45, 6, 8},  {46, 7, 6}};
     bench *b = bench_new();
     unsigned i;
 
@@ -1922,10 +1928,10 @@ static void test_object_fetch_cost_with_scx(gbt_ctx *t)
 static void test_objects_fetched_in_turn(gbt_ctx *t)
 {
     static const uint8_t two[2][3] = {{40, 1, 0}, {40, 2, 0}};
-    static const uint8_t spread[11][3] = {
-        {8, 1, 0}, {20, 2, 0}, {33, 1, 0}, {47, 2, 0}, {60, 1, 0},
-        {74, 2, 0}, {89, 1, 0}, {100, 2, 0}, {120, 1, 0}, {150, 2, 0},
-        {12, 1, 0}};
+    static const uint8_t spread[11][3] = {{8, 1, 0},   {20, 2, 0},  {33, 1, 0},
+                                          {47, 2, 0},  {60, 1, 0},  {74, 2, 0},
+                                          {89, 1, 0},  {100, 2, 0}, {120, 1, 0},
+                                          {150, 2, 0}, {12, 1, 0}};
     uint8_t ten[10][3];
     bench *b = bench_new();
     unsigned i;
@@ -1937,8 +1943,8 @@ static void test_objects_fetched_in_turn(gbt_ctx *t)
     }
     GBT_CHECK(t, objects_line_8(b, &two[0][0], 2u, 0u, OBJ_ON) == 256u + 17u);
     GBT_CHECK(t, objects_line_8(b, &ten[0][0], 10u, 0u, OBJ_ON) == 256u + 65u);
-    GBT_CHECK(t, objects_line_8(b, &spread[0][0], 11u, 0u, OBJ_ON)
-                     == 256u + 84u);
+    GBT_CHECK(t,
+              objects_line_8(b, &spread[0][0], 11u, 0u, OBJ_ON) == 256u + 84u);
     GBT_CHECK(t, objects_line_8(b, &spread[0][0], 11u, 0u, 0u) == 256u);
     bench_free(b);
 }
@@ -2019,8 +2025,8 @@ static void test_object_position_read_by_the_scan(gbt_ctx *t)
     gb_run_frame(b->gb);
     while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 88u)
         gb_ppu_advance(b->gb, 1u);
-    b->gb->oam[1] = 80u;  /* X */
-    b->gb->oam[2] = 2u;   /* tile */
+    b->gb->oam[1] = 80u; /* X */
+    b->gb->oam[2] = 2u;  /* tile */
     GBT_CHECK(t, run_mode3(b) == 256u + 11u);
     GBT_CHECK(t, pixel(b, 32u, 8u) == 2u && pixel(b, 72u, 8u) == 1u);
     bench_free(b);
@@ -2069,8 +2075,8 @@ static unsigned draw_line_8(bench *b, uint8_t lcdc, uint8_t scx, int per_dot)
  * can reach and lines with an object are not batched (next tests). */
 static void test_batched_mode3(gbt_ctx *t)
 {
-    static const uint8_t lcdcs[4] = {
-        TILES_8000, 0u, TILES_8000 | BG_MAP, BG_MAP};
+    static const uint8_t lcdcs[4] = {TILES_8000, 0u, TILES_8000 | BG_MAP,
+                                     BG_MAP};
     static const uint8_t scys[3] = {0u, 3u, 0xF5u};
     bench *b = bench_new();
     gb_pixel row[GB_SCREEN_WIDTH];
@@ -2079,8 +2085,7 @@ static void test_batched_mode3(gbt_ctx *t)
 
     lcd_off_and_clear(b);
     for (i = 0; i < 0x1800u; i++) /* tile data, no 256-byte period */
-        poke(b, (uint16_t)(0x8000u + i),
-             (uint8_t)(i * 37u + (i >> 8) * 101u));
+        poke(b, (uint16_t)(0x8000u + i), (uint8_t)(i * 37u + (i >> 8) * 101u));
     for (i = 0; i < 0x800u; i++) /* both maps: varied tile numbers */
         poke(b, (uint16_t)(0x9800u + i), (uint8_t)(i * 7u + (i >> 5)));
     wr(b, WY, 200u);
@@ -2096,13 +2101,12 @@ static void test_batched_mode3(gbt_ctx *t)
                 memcpy(row, &b->screen[8u * GB_SCREEN_WIDTH], sizeof row);
                 ok &= draw_line_8(b, lcdcs[l], (uint8_t)scx, 1) == end;
                 ok &= end == 256u + (scx & 7u);
-                ok &= memcmp(row, &b->screen[8u * GB_SCREEN_WIDTH],
-                             sizeof row) == 0;
+                ok &= memcmp(row, &b->screen[8u * GB_SCREEN_WIDTH], sizeof row)
+                      == 0;
             }
     GBT_CHECK(t, ok);
     bench_free(b);
 }
-
 
 /* Draws line 8 to the dot after the fetch starts and returns whether its
  * mode 3 is batched. */
@@ -2209,7 +2213,7 @@ static void test_object_reads_the_dma_word(gbt_ctx *t)
     bench *b = bench_new();
 
     objects_line_8(b, &one[0][0], 1u, 0u, OBJ_ON);
-    b->gb->oam[0x10] = 2u;    /* the DMA's word: tile 2, no attributes */
+    b->gb->oam[0x10] = 2u; /* the DMA's word: tile 2, no attributes */
     b->gb->oam[0x11] = 0x00u;
     gb_run_frame(b->gb);
     while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 88u)
@@ -2263,7 +2267,7 @@ static void test_scan_holds_its_buses_during_dma(gbt_ctx *t)
     while (b->gb->ppu.line != 9u || b->gb->ppu.dot != 88u)
         gb_ppu_advance(b->gb, 1u);
     GBT_CHECK(t, b->gb->ppu.object_count == 1u
-                 && b->gb->ppu.object_index[0] == 39u);
+                     && b->gb->ppu.object_index[0] == 39u);
     bench_free(b);
 }
 
@@ -2287,7 +2291,7 @@ static void test_halted_dma_selects_no_object(gbt_ctx *t)
     while (b->gb->ppu.line != 9u || b->gb->ppu.dot != 88u)
         gb_ppu_advance(b->gb, 1u);
     GBT_CHECK(t, b->gb->ppu.object_count == 1u
-                 && b->gb->ppu.object_index[0] == 20u);
+                     && b->gb->ppu.object_index[0] == 20u);
     b->gb->cpu.halted = 0u;
     bench_free(b);
 }
@@ -2386,7 +2390,7 @@ static void test_dma_runs_after_the_ppu_each_m_cycle(gbt_ctx *t)
     gb_bus_sync(b->gb);
     GBT_CHECK(t, !gb_dma_active(b->gb));
     GBT_CHECK(t, b->gb->ppu.object_count == 1u
-                 && b->gb->ppu.object_index[0] == 38u);
+                     && b->gb->ppu.object_index[0] == 38u);
     bench_free(b);
 }
 
@@ -2408,10 +2412,16 @@ static const struct {
     uint16_t dot;
     uint8_t row;
 } oam_row_edges[] = {
-    {0u, 0x00u},  {6u, 0x08u},  {10u, 0x10u}, {14u, 0x18u}, {18u, 0x20u},
-    {22u, 0x28u}, {26u, 0x30u}, {30u, 0x38u}, {34u, 0x40u}, {38u, 0x48u},
-    {42u, 0x50u}, {46u, 0x58u}, {50u, 0x60u}, {54u, 0x68u}, {58u, 0x70u},
-    {62u, 0x78u}, {66u, 0x80u}, {70u, 0x88u}, {74u, 0x90u}, {78u, 0x98u},
+    {0u, 0x00u},  {6u, 0x08u},
+    {10u, 0x10u}, {14u, 0x18u},
+    {18u, 0x20u}, {22u, 0x28u},
+    {26u, 0x30u}, {30u, 0x38u},
+    {34u, 0x40u}, {38u, 0x48u},
+    {42u, 0x50u}, {46u, 0x58u},
+    {50u, 0x60u}, {54u, 0x68u},
+    {58u, 0x70u}, {62u, 0x78u},
+    {66u, 0x80u}, {70u, 0x88u},
+    {74u, 0x90u}, {78u, 0x98u},
     {82u, 0xA0u}, {84u, GB_OAM_ROW_NONE},
 };
 
@@ -2555,8 +2565,7 @@ int main(void)
         {"mode 3 SCX penalty", test_mode3_scx_penalty},
         {"fetcher reads SCX per tile", test_fetcher_reads_scx_per_tile},
         {"palette read per pixel", test_palette_read_per_pixel},
-        {"fine scroll compared per pixel",
-         test_fine_scroll_compared_per_pixel},
+        {"fine scroll compared per pixel", test_fine_scroll_compared_per_pixel},
         {"scroll writes land early", test_scroll_writes_land_early},
         {"LCDC BG enable lands two clocks early",
          test_lcdc_bg_enable_lands_two_clocks_early},

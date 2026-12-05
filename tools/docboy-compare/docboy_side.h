@@ -26,8 +26,7 @@ typedef struct gbdc_docboy gbdc_docboy;
 
 /* Powers on a DMG with the boot ROM and the cartridge ROM read from these
  * files. Returns NULL, after printing why, if docboy rejects them. */
-gbdc_docboy *gbdc_docboy_new(const char *boot_rom_path,
-                             const char *rom_path);
+gbdc_docboy *gbdc_docboy_new(const char *boot_rom_path, const char *rom_path);
 void gbdc_docboy_free(gbdc_docboy *d);
 
 /* Records the boot ROM's entries too, CY counted from power-on. By default

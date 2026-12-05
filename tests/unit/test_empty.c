@@ -13,7 +13,7 @@ static void test_harness_is_wired(gbt_ctx *t)
 int main(void)
 {
     static const gbt_case cases[] = {
-        { "harness_is_wired", test_harness_is_wired },
+        {"harness_is_wired", test_harness_is_wired},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

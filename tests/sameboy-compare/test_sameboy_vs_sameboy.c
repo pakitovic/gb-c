@@ -45,9 +45,15 @@ static void alter(void *user, uint64_t index, void *gameboy)
         return;
     r = GB_get_registers((GB_gameboy_t *)gameboy);
     switch (a->reg) {
-    case 'A': r->a ^= 0x01; break;
-    case 'B': r->b ^= 0x80; break;
-    default: r->sp -= 2; break;
+    case 'A':
+        r->a ^= 0x01;
+        break;
+    case 'B':
+        r->b ^= 0x80;
+        break;
+    default:
+        r->sp -= 2;
+        break;
     }
     a->fired++;
 }
@@ -92,9 +98,9 @@ static void test_altered_at_n(gbt_ctx *t)
         char reg;
         uint32_t field;
     } cases[] = {
-        {0u, 'B', GBSC_FIELD_B},     /* the handoff itself */
-        {7u, 'A', GBSC_FIELD_A},     /* fewer than 20 entries before it */
-        {1000u, 'B', GBSC_FIELD_B},  /* a full window */
+        {0u, 'B', GBSC_FIELD_B},    /* the handoff itself */
+        {7u, 'A', GBSC_FIELD_A},    /* fewer than 20 entries before it */
+        {1000u, 'B', GBSC_FIELD_B}, /* a full window */
         {2345u, 'S', GBSC_FIELD_SP},
     };
     size_t i;

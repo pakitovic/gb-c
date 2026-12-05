@@ -52,8 +52,17 @@ static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
         return gb_timer_read(gb, reg);
     case 0x0F: /* IF: bits 7-5 read 1 (Pan Docs, "Interrupts") */
         return (uint8_t)(gb->iflag | 0xE0u);
-    case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45:
-    case 0x47: case 0x48: case 0x49: case 0x4A: case 0x4B:
+    case 0x40:
+    case 0x41:
+    case 0x42:
+    case 0x43:
+    case 0x44:
+    case 0x45:
+    case 0x47:
+    case 0x48:
+    case 0x49:
+    case 0x4A:
+    case 0x4B:
         return gb_ppu_read(gb, reg);
     case 0x46: /* DMA */
         return gb_dma_read(gb);
@@ -82,8 +91,17 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
     case 0x0F:
         gb->iflag = (uint8_t)(value & 0x1Fu);
         break;
-    case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45:
-    case 0x47: case 0x48: case 0x49: case 0x4A: case 0x4B:
+    case 0x40:
+    case 0x41:
+    case 0x42:
+    case 0x43:
+    case 0x44:
+    case 0x45:
+    case 0x47:
+    case 0x48:
+    case 0x49:
+    case 0x4A:
+    case 0x4B:
         gb_ppu_write(gb, reg, value);
         break;
     case 0x46: /* DMA: a new transfer starts (dma.c) */
@@ -124,7 +142,8 @@ uint8_t gb_bus_read(const gb_core_t *gb, uint16_t addr)
         return gb_cart_read(&gb->cart, addr);
     if (addr < 0xA000u) /* VRAM: a locked read is $FF (M7) */
         return (gb_ppu_locks(gb) & GB_LOCK_VRAM_READ)
-                   ? 0xFFu : gb->vram[addr - 0x8000u];
+                   ? 0xFFu
+                   : gb->vram[addr - 0x8000u];
     if (addr < 0xC000u)
         return gb_cart_read(&gb->cart, addr);
     if (addr < 0xFE00u) /* WRAM, and its echo at $E000-$FDFF */
@@ -305,13 +324,18 @@ static void m_cycle(gb_core_t *gb)
 static unsigned lands_early(uint16_t addr)
 {
     switch (addr) {
-    case 0xFF40u: return 2u; /* LCDC: setting bit 0; the rest 1 */
-    case 0xFF42u: return 1u; /* SCY */
-    case 0xFF43u: return 2u; /* SCX */
-    case 0xFF47u:            /* BGP */
-    case 0xFF48u:            /* OBP0 */
-    case 0xFF49u: return 2u; /* OBP1 */
-    default: return 0u;
+    case 0xFF40u:
+        return 2u; /* LCDC: setting bit 0; the rest 1 */
+    case 0xFF42u:
+        return 1u; /* SCY */
+    case 0xFF43u:
+        return 2u; /* SCX */
+    case 0xFF47u:  /* BGP */
+    case 0xFF48u:  /* OBP0 */
+    case 0xFF49u:
+        return 2u; /* OBP1 */
+    default:
+        return 0u;
     }
 }
 

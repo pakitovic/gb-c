@@ -65,10 +65,19 @@
 #define MAX_FILE_SIZE (8ul * 1024ul * 1024ul)
 
 enum detector {
-    DET_NONE, DET_SERIAL, DET_MOONEYE, DET_MEMORY, DET_FRAMEBUFFER
+    DET_NONE,
+    DET_SERIAL,
+    DET_MOONEYE,
+    DET_MEMORY,
+    DET_FRAMEBUFFER
 };
 enum stop {
-    STOP_NONE, STOP_SERIAL, STOP_LD_B_B, STOP_ED, STOP_MEMORY, STOP_FRAME
+    STOP_NONE,
+    STOP_SERIAL,
+    STOP_LD_B_B,
+    STOP_ED,
+    STOP_MEMORY,
+    STOP_FRAME
 };
 
 typedef struct options {
@@ -125,8 +134,8 @@ static int error(const char *what, const char *arg)
 }
 
 /* Parses a number in C syntax (decimal, or 0x hexadecimal) up to max. */
-static int parse_number(const char *text, unsigned long max,
-                        unsigned long *out, const char **end)
+static int parse_number(const char *text, unsigned long max, unsigned long *out,
+                        const char **end)
 {
     char *endp;
     unsigned long v;
@@ -335,8 +344,10 @@ static int read_file(const char *path, uint8_t **data, size_t *len)
     if (ferror(f) || size > MAX_FILE_SIZE || !feof(f)) {
         fclose(f);
         free(buf);
-        fprintf(stderr, "gb-romtest: %s: unreadable or larger than %lu "
-                        "bytes\n", path, MAX_FILE_SIZE);
+        fprintf(stderr,
+                "gb-romtest: %s: unreadable or larger than %lu "
+                "bytes\n",
+                path, MAX_FILE_SIZE);
         return -1;
     }
     fclose(f);
@@ -427,11 +438,16 @@ static int finish(const options *o, rt_verdict v)
         return EXIT_FAIL;
     }
     switch (v) {
-    case RT_PASS: return EXIT_SUCCESS;
-    case RT_FAIL: return EXIT_FAIL;
-    case RT_TIMEOUT: return EXIT_TIMEOUT;
-    case RT_HANG: return EXIT_HANG;
-    default: return EXIT_SKIPPED;
+    case RT_PASS:
+        return EXIT_SUCCESS;
+    case RT_FAIL:
+        return EXIT_FAIL;
+    case RT_TIMEOUT:
+        return EXIT_TIMEOUT;
+    case RT_HANG:
+        return EXIT_HANG;
+    default:
+        return EXIT_SKIPPED;
     }
 }
 
@@ -462,14 +478,13 @@ static void print_details(const options *o, const run *r)
     }
     if (o->detector == DET_MEMORY || o->stop == STOP_MEMORY) {
         size_t i;
-        printf("memory: [$%04X] = $%02X (pass $%02X)",
-               o->memory.address, gb_peek(r->gb, o->memory.address),
-               o->memory.pass);
+        printf("memory: [$%04X] = $%02X (pass $%02X)", o->memory.address,
+               gb_peek(r->gb, o->memory.address), o->memory.pass);
         if (o->memory.signature_len > 0) {
             printf(", signature at $%04X:", o->memory.signature_address);
             for (i = 0; i < o->memory.signature_len; i++) {
-                uint16_t a = (uint16_t)((o->memory.signature_address + i)
-                                        & 0xFFFFu);
+                uint16_t a =
+                    (uint16_t)((o->memory.signature_address + i) & 0xFFFFu);
                 printf(" $%02X", gb_peek(r->gb, a));
             }
         }
@@ -520,7 +535,7 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
 
     state.stop = o->stop;
     state.stop_opcode = o->stop == STOP_LD_B_B ? (int)RT_OPCODE_LD_B_B
-                      : o->stop == STOP_ED     ? (int)RT_OPCODE_ED
+                        : o->stop == STOP_ED   ? (int)RT_OPCODE_ED
                                                : RT_NO_STOP_OPCODE;
     rt_serial_init(&state.serial);
     memset(&callbacks, 0, sizeof callbacks);
@@ -572,8 +587,7 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
         if (v != RT_PASS)
             printf("framebuffer: %lu pixels differ, first at (%u,%u): %u, "
                    "expected shade %u\n",
-                   diff.mismatches, diff.x, diff.y, diff.actual,
-                   diff.expected);
+                   diff.mismatches, diff.x, diff.y, diff.actual, diff.expected);
         return v;
     }
     }
@@ -607,8 +621,9 @@ int main(int argc, char **argv)
         char hex[65];
         sha256_hex(rom, rom_len, hex);
         if (!hex_equal(hex, o.rom_sha256)) {
-            fprintf(stderr, "gb-romtest: %s has SHA-256 %s, expected %s: "
-                            "refusing to use it\n",
+            fprintf(stderr,
+                    "gb-romtest: %s has SHA-256 %s, expected %s: "
+                    "refusing to use it\n",
                     o.rom, hex, o.rom_sha256);
             goto done;
         }
