@@ -260,6 +260,8 @@ foreach(entry IN LISTS gb_sc_docboy_stop_roms)
   endif()
 endforeach()
 list(APPEND gb_sc_tests ${gb_sc_docboy_stop_tests})
+# The joypad interrupt's synthetic ROM (joypad_rom.h).
+list(APPEND gb_sc_tests sameboy_compare_joypad-dispatch)
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
   # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds, and the CI
@@ -372,6 +374,21 @@ foreach(rom IN LISTS gb_sc_dma_ppu_roms)
     PASS_REGULAR_EXPRESSION "^no difference in 520 frames"
     SKIP_RETURN_CODE 77)
 endforeach()
+# The joypad interrupt (docs/research/phase-6.md, M2, M4, D2): presses from
+# the script land at the same boundary on both cores, so the interrupt is
+# taken at the same instruction, running or halted, and a JOYP selection
+# write raises it as SameBoy's does (tools/sameboy-compare/joypad_rom.c).
+# The ROM ends in a loop, so the comparison reaches its bound.
+add_test(NAME sameboy_compare_joypad-dispatch
+  COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+          --synthetic joypad-dispatch --max-instructions 3000
+          --input ld-b-b:a:press --input ld-c-c:a:release
+          --input 100000:down:press --input 150000:down:release
+          --input 200000:start:press)
+set_tests_properties(sameboy_compare_joypad-dispatch PROPERTIES
+  PASS_REGULAR_EXPRESSION "^no divergence in 3000 instructions"
+  SKIP_RETURN_CODE 77)
+
 add_test(NAME sameboy_compare_dma-stat
   COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
           --synthetic dma-stat --max-instructions 100000)
@@ -492,3 +509,5 @@ set_tests_properties(${gb_sc_oam_bug_tests} ${gb_sc_oam_bug_synthetic_tests}
   PROPERTIES LABELS "phase5;sameboy-compare;gate")
 set_tests_properties(${gb_sc_docboy_stop_tests}
   PROPERTIES LABELS "phase6;sameboy-compare;gate")
+set_tests_properties(sameboy_compare_joypad-dispatch
+  PROPERTIES LABELS "phase6;sameboy-compare")

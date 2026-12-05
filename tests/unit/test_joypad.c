@@ -185,6 +185,37 @@ static void test_input_lands_at_next_clock(gbt_ctx *t)
     bench_free(b);
 }
 
+/* gb_reset() leaves $CF however JOYP was left, and does not drive the
+ * lines from a button held across it: SameBoy's reset writes $CF
+ * (gb.c:1725) and keeps the keys and inputs_changed, which sit in the
+ * state it does not clear (gb.h:684-701, gb.c:1715). The held button
+ * shows again when the selection changes, here by the program's own
+ * JOYP write after the reset. */
+static void test_reset_keeps_buttons_not_lines(gbt_ctx *t)
+{
+    bench *b = bench_select(SELECT_BUTTONS);
+
+    gb_set_joypad(b->gb, GB_BUTTON_A);
+    steps(b, 2u);
+    GBT_CHECK(t, joyp(b) == 0xDEu);
+    gb_reset(b->gb);
+    GBT_CHECK(t, joyp(b) == 0xCFu);
+    steps(b, 4u); /* LD A,$10; LDH (JOYP),A; ... */
+    GBT_CHECK(t, joyp(b) == 0xDEu);
+    bench_free(b);
+}
+
+/* Neither row selected before the reset: $CF after it all the same. */
+static void test_reset_selects_both_rows(gbt_ctx *t)
+{
+    bench *b = bench_select(SELECT_NONE);
+
+    GBT_CHECK(t, joyp(b) == 0xFFu);
+    gb_reset(b->gb);
+    GBT_CHECK(t, joyp(b) == 0xCFu);
+    bench_free(b);
+}
+
 /* --- The interrupt -------------------------------------------------------- */
 
 /* IF bit 4 is set when a visible line goes from high to low (Pan Docs,
@@ -344,6 +375,8 @@ int main(void)
         {"no_row", test_no_row},
         {"lines_read_only", test_lines_read_only},
         {"input_lands_at_next_clock", test_input_lands_at_next_clock},
+        {"reset_keeps_buttons_not_lines", test_reset_keeps_buttons_not_lines},
+        {"reset_selects_both_rows", test_reset_selects_both_rows},
         {"press_raises", test_press_raises},
         {"release_raises_nothing", test_release_raises_nothing},
         {"unselected_row_raises_nothing", test_unselected_row_raises_nothing},
