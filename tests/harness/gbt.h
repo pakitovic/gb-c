@@ -27,9 +27,20 @@ typedef struct gbt_case {
 /* Runs every case, prints a summary and returns 0 if all checks passed. */
 int gbt_run(const gbt_case *cases, size_t count);
 
-/* Implementation detail of GBT_CHECK; returns cond so callers can bail out. */
-int gbt_check_(gbt_ctx *t, int cond, const char *expr, const char *file,
-               int line);
+/* Implementation detail of GBT_CHECK: records one check. */
+void gbt_record_(gbt_ctx *t, int cond, const char *expr, const char *file,
+                 int line);
+
+/* Implementation detail of GBT_CHECK; returns cond so callers can bail out.
+ * Inline in the header so that a static analyser reading one file at a
+ * time (clang-tidy) sees that the result is cond: on the path where cond
+ * held, the check passed. */
+static inline int gbt_check_(gbt_ctx *t, int cond, const char *expr,
+                             const char *file, int line)
+{
+    gbt_record_(t, cond, expr, file, line);
+    return cond;
+}
 
 #define GBT_CHECK(t, cond)                                                     \
     gbt_check_((t), (cond) ? 1 : 0, #cond, __FILE__, __LINE__)

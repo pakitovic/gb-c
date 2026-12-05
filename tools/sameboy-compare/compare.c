@@ -26,10 +26,13 @@ const char *gbsc_field_name(uint32_t field)
 /* Appends to out at *len, bounded by GBSC_LINE_MAX. */
 static void append(char *out, size_t *len, const char *text)
 {
-    size_t n = strlen(text);
+    size_t n = strlen(text), room;
 
-    if (*len + n >= GBSC_LINE_MAX)
-        n = GBSC_LINE_MAX - 1u - *len;
+    if (*len >= GBSC_LINE_MAX - 1u)
+        return; /* full: out[*len] is already the terminator */
+    room = GBSC_LINE_MAX - 1u - *len;
+    if (n > room)
+        n = room;
     memcpy(out + *len, text, n);
     *len += n;
     out[*len] = '\0';
