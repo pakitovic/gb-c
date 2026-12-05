@@ -17,6 +17,10 @@
  * a halted CPU is woken by the next VBlank at the latest when it is on. */
 #define DEFAULT_BUDGET ((uint64_t)GB_CLOCKS_PER_FRAME)
 
+/* With an input script a stopped or halted CPU may wait for an input far
+ * later than a frame: SameBoy's side's budget, 10 s of emulated time. */
+#define SCRIPT_BUDGET ((uint64_t)GB_CLOCKS_PER_FRAME * 600u)
+
 struct gbsc_gbc {
     gb_core_t *gb;
     void *memory;
@@ -101,6 +105,8 @@ void gbsc_gbc_set_budget(gbsc_gbc *g, uint64_t budget)
 void gbsc_gbc_set_script(gbsc_gbc *g, const rt_script *script)
 {
     g->script = *script;
+    if (script->count > 0u && g->budget < SCRIPT_BUDGET)
+        g->budget = SCRIPT_BUDGET;
 }
 
 /* An instruction boundary: the next gb_step() fetches at the CPU's PC. */

@@ -230,7 +230,16 @@ list(APPEND gb_sc_tests ${gb_sc_oam_bug_synthetic_tests})
 # instructions run past each test's result, written within its first frames
 # after the last input (at most 262,144 clocks from $0100).
 #
-# Every one is pending until the joypad and STOP land (D6, second and
+# stop_immediate_exit is the exception: STOP with A held takes the HALT
+# branch and its joypad interrupt is disabled, so the test ends asleep
+# forever by design (source/dmg/cpu/interactive_visual/
+# stop_immediate_exit.asm), and both cores stop giving entries. Its
+# comparison passes when both stop at the same entry ("no divergence in N
+# instructions", any N); a core that wakes on the press at 262,144 gives
+# one more entry and diverges. gb-c's minimal STOP never wakes either, so
+# it agrees already and is not pending.
+#
+# The others are pending until the joypad and STOP land (D6, second and
 # fourth steps), as the oam_bug singles were: passing only on a reported
 # divergence, so a crash or a tool error stays red, and so does "no
 # divergence" the day it agrees. The change that makes one agree removes it
@@ -252,7 +261,9 @@ foreach(entry IN LISTS gb_sc_docboy_stop_roms)
   list(GET entry 0 rom)
   get_filename_component(name "${rom}" NAME)
   list(APPEND gb_sc_docboy_stop_tests sameboy_compare_docboy_${name})
-  list(APPEND gb_sc_docboy_stop_pending sameboy_compare_docboy_${name})
+  if(NOT name STREQUAL "stop_immediate_exit")
+    list(APPEND gb_sc_docboy_stop_pending sameboy_compare_docboy_${name})
+  endif()
 endforeach()
 list(APPEND gb_sc_tests ${gb_sc_docboy_stop_tests})
 
@@ -451,6 +462,9 @@ foreach(entry IN LISTS gb_sc_docboy_stop_roms)
   if(test IN_LIST gb_sc_docboy_stop_pending)
     set_tests_properties(${test} PROPERTIES
       PASS_REGULAR_EXPRESSION "divergence at entry [0-9]+:")
+  elseif(name STREQUAL "stop_immediate_exit")
+    set_tests_properties(${test} PROPERTIES
+      PASS_REGULAR_EXPRESSION "^no divergence in [0-9]+ instructions")
   else()
     set_tests_properties(${test} PROPERTIES
       PASS_REGULAR_EXPRESSION
