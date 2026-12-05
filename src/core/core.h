@@ -96,6 +96,23 @@ void gb_serial_counter_edge(gb_core_t *gb);
 uint8_t gb_serial_read(const gb_core_t *gb, uint8_t reg);
 void gb_serial_write(gb_core_t *gb, uint8_t reg, uint8_t value);
 
+/* --- Joypad (joypad.c; phase-6.md, M1, M2, M4, D1, D2) ------------------ */
+
+typedef struct gb_joypad {
+    uint8_t buttons; /* GB_BUTTON_* as gb_set_joypad() last set them */
+    uint8_t changed; /* the buttons changed since they last reached lines */
+    uint8_t select;  /* JOYP bits 5-4 */
+    uint8_t lines;   /* JOYP bits 3-0, the visible lines, low = pressed */
+} gb_joypad;
+
+/* $CF: both rows selected, every line high. The buttons are kept. */
+void gb_joypad_reset(gb_core_t *gb);
+void gb_joypad_set_buttons(gb_core_t *gb, uint8_t pressed);
+/* The clocks advance: changed buttons reach the lines. */
+void gb_joypad_advance(gb_core_t *gb);
+uint8_t gb_joypad_read(const gb_core_t *gb);
+void gb_joypad_write(gb_core_t *gb, uint8_t value);
+
 /* --- PPU (ppu.c; phase-4.md, M1-M6, M9, M12, D1) ------------------------ */
 
 typedef struct gb_ppu {
@@ -312,6 +329,7 @@ struct gb_core {
     gb_cart cart;
     gb_timer timer;
     gb_serial serial;
+    gb_joypad joypad;
     gb_ppu ppu;
     gb_dma dma;
 

@@ -1,0 +1,357 @@
+/*
+ * The joypad behind JOYP ($FF00): the post-boot value, the 2x4 matrix and
+ * the interrupt on the visible lines (docs/research/phase-6.md, M1, M2, M4,
+ * D1, D2), through the public API.
+ *
+ * Each case runs a few instructions from $0100 with no boot ROM, sets the
+ * buttons between gb_step() calls as a frontend does, and reads JOYP and
+ * IF with gb_peek().
+ */
+#include "gb/gb.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "gbt.h"
+
+#define ROM_SIZE  0x8000u
+#define IF_JOYPAD 0x10u
+
+/* JOYP bits 5-4: 0 selects a row (Pan Docs, "Joypad Input"). */
+#define SELECT_BOTH    0x00u
+#define SELECT_DPAD    0x20u /* bit 4 clear: Right, Left, Up, Down */
+#define SELECT_BUTTONS 0x10u /* bit 5 clear: A, B, Select, Start */
+#define SELECT_NONE    0x30u
+
+typedef struct bench {
+    void *memory;
+    gb_core_t *gb;
+    uint8_t rom[ROM_SIZE];
+} bench;
+
+/* code at $0100; $0060, the joypad vector, loops on itself. */
+static bench *bench_new(const uint8_t *code, size_t len)
+{
+    bench *b = calloc(1, sizeof *b);
+
+    if (b == NULL)
+        abort();
+    b->rom[0x0060] = 0x18; /* JR -2 */
+    b->rom[0x0061] = 0xFE;
+    memcpy(b->rom + 0x0100, code, len);
+    b->memory = malloc(gb_core_size());
+    if (b->memory == NULL
+        || gb_init(b->memory, gb_core_size(), GB_MODEL_DMG_B, &b->gb) != GB_OK
+        || gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
+        abort();
+    gb_reset(b->gb);
+    return b;
+}
+
+static void bench_free(bench *b)
+{
+    free(b->memory);
+    free(b);
+}
+
+static uint16_t pc_of(const bench *b)
+{
+    gb_cpu_regs regs;
+
+    gb_get_cpu_regs(b->gb, &regs);
+    return regs.pc;
+}
+
+static void steps(bench *b, unsigned n)
+{
+    while (n-- > 0u)
+        gb_step(b->gb);
+}
+
+static uint8_t joyp(const bench *b)
+{
+    return gb_peek(b->gb, 0xFF00u);
+}
+
+static int joypad_requested(const bench *b)
+{
+    return (gb_peek(b->gb, 0xFF0Fu) & IF_JOYPAD) != 0u;
+}
+
+/* Writes select to JOYP, clears IF, then loops at $0106. */
+static bench *bench_select(uint8_t select)
+{
+    const uint8_t code[] = {
+        0x3E, select, 0xE0, 0x00, /* LD A,select; LDH (JOYP),A */
+        0xAF, 0xE0,   0x0F,       /* XOR A; LDH (IF),A */
+        0x18, 0xFE,               /* JR -2 */
+    };
+    bench *b = bench_new(code, sizeof code);
+
+    steps(b, 4u);
+    return b;
+}
+
+/* The value JOYP reads with select written and pressed held. */
+static uint8_t joyp_with(uint8_t select, uint8_t pressed)
+{
+    bench *b = bench_select(select);
+    uint8_t value;
+
+    gb_set_joypad(b->gb, pressed);
+    steps(b, 2u);
+    value = joyp(b);
+    bench_free(b);
+    return value;
+}
+
+/* --- JOYP ----------------------------------------------------------------- */
+
+/* Both rows selected, nothing pressed, bits 7-6 read 1: $CF, as SameBoy's
+ * reset leaves it (gb.c:1725) and the boot ROM never writes it
+ * (gbmicrotest poweron_joy_000; docboy boot_regs_joypad; phase-6.md, M1). */
+static void test_post_boot_value(gbt_ctx *t)
+{
+    const uint8_t code[] = {0x18, 0xFE};
+    bench *b = bench_new(code, sizeof code);
+
+    GBT_CHECK(t, joyp(b) == 0xCFu);
+    steps(b, 4u);
+    GBT_CHECK(t, joyp(b) == 0xCFu);
+    bench_free(b);
+}
+
+/* Bits 3-0 read low where a button of a selected row is pressed: the
+ * d-pad row maps Right, Left, Up, Down and the button row A, B, Select,
+ * Start onto bits 0-3 (Pan Docs, "Joypad Input"; GBCTR, "Port P1"). Bits
+ * 5-4 read back as written (SameBoy GB_update_joyp, joypad.c:85-134). */
+static void test_each_row(gbt_ctx *t)
+{
+    GBT_CHECK(t, joyp_with(SELECT_DPAD, 0u) == 0xEFu);
+    GBT_CHECK(t,
+              joyp_with(SELECT_DPAD, GB_BUTTON_RIGHT | GB_BUTTON_A) == 0xEEu);
+    GBT_CHECK(t, joyp_with(SELECT_DPAD, GB_BUTTON_DOWN) == 0xE7u);
+    GBT_CHECK(t,
+              joyp_with(SELECT_DPAD, GB_BUTTON_LEFT | GB_BUTTON_UP) == 0xE9u);
+    GBT_CHECK(t, joyp_with(SELECT_BUTTONS, 0u) == 0xDFu);
+    GBT_CHECK(t, joyp_with(SELECT_BUTTONS, GB_BUTTON_RIGHT | GB_BUTTON_A)
+                     == 0xDEu);
+    GBT_CHECK(t, joyp_with(SELECT_BUTTONS, GB_BUTTON_START) == 0xD7u);
+    GBT_CHECK(t, joyp_with(SELECT_BUTTONS, GB_BUTTON_B | GB_BUTTON_SELECT)
+                     == 0xD9u);
+}
+
+/* With both rows selected a line is low if either row pulls it low
+ * (SameBoy joypad.c:126-130, case 0; docboy read_keys()). */
+static void test_both_rows(gbt_ctx *t)
+{
+    GBT_CHECK(t, joyp_with(SELECT_BOTH, 0u) == 0xCFu);
+    GBT_CHECK(t,
+              joyp_with(SELECT_BOTH, GB_BUTTON_RIGHT | GB_BUTTON_B) == 0xCCu);
+    GBT_CHECK(t,
+              joyp_with(SELECT_BOTH, GB_BUTTON_UP | GB_BUTTON_SELECT) == 0xCBu);
+    GBT_CHECK(t, joyp_with(SELECT_BOTH, 0xFFu) == 0xC0u);
+}
+
+/* With neither row selected nothing is wired: $F (SameBoy joypad.c:93-
+ * 101, case 3, with no SGB). */
+static void test_no_row(gbt_ctx *t)
+{
+    GBT_CHECK(t, joyp_with(SELECT_NONE, 0u) == 0xFFu);
+    GBT_CHECK(t, joyp_with(SELECT_NONE, 0xFFu) == 0xFFu);
+}
+
+/* Bits 3-0 are read-only: a write sets bits 5-4 only (Pan Docs). */
+static void test_lines_read_only(gbt_ctx *t)
+{
+    GBT_CHECK(t, joyp_with(0xC0u | SELECT_DPAD, 0u) == 0xEFu);
+    GBT_CHECK(t, joyp_with(0x0Fu | SELECT_BUTTONS, GB_BUTTON_A) == 0xDEu);
+}
+
+/* gb_set_joypad() stores the buttons; they reach the lines at the next
+ * clock the core runs, as SameBoy's GB_set_key_state() leaves them for
+ * GB_joypad_run() (joypad.c:144-152, 200-206; timing.c:553; phase-6.md,
+ * M4, D2). */
+static void test_input_lands_at_next_clock(gbt_ctx *t)
+{
+    bench *b = bench_select(SELECT_BUTTONS);
+
+    gb_set_joypad(b->gb, GB_BUTTON_A);
+    GBT_CHECK(t, joyp(b) == 0xDFu);
+    GBT_CHECK(t, !joypad_requested(b));
+    gb_step(b->gb);
+    GBT_CHECK(t, joyp(b) == 0xDEu);
+    GBT_CHECK(t, joypad_requested(b));
+    bench_free(b);
+}
+
+/* --- The interrupt -------------------------------------------------------- */
+
+/* IF bit 4 is set when a visible line goes from high to low (Pan Docs,
+ * "INT $60"; SameBoy joypad.c:136-141). */
+static void test_press_raises(gbt_ctx *t)
+{
+    bench *b = bench_select(SELECT_DPAD);
+
+    GBT_CHECK(t, !joypad_requested(b));
+    gb_set_joypad(b->gb, GB_BUTTON_LEFT);
+    steps(b, 2u);
+    GBT_CHECK(t, joyp(b) == 0xEDu);
+    GBT_CHECK(t, joypad_requested(b));
+    bench_free(b);
+}
+
+/* A release raises nothing: the edge is only high to low. */
+static void test_release_raises_nothing(gbt_ctx *t)
+{
+    const uint8_t code[] = {
+        0x18, 0x06,       /* JR +6: wait at $0108 for the press */
+        0xAF, 0xE0, 0x0F, /* $0102: XOR A; LDH (IF),A */
+        0x18, 0xFE,       /* JR -2 */
+        0x00, 0x18, 0xF8, /* $0107: NOP; $0108: JR -8, to $0102 */
+    };
+    bench *b = bench_new(code, sizeof code);
+
+    gb_set_joypad(b->gb, GB_BUTTON_A);
+    steps(b, 6u); /* the press lands, then IF is cleared */
+    GBT_CHECK(t, pc_of(b) == 0x0105u);
+    GBT_CHECK(t, joyp(b) == 0xCEu);
+    GBT_CHECK(t, !joypad_requested(b));
+    gb_set_joypad(b->gb, 0u);
+    steps(b, 2u);
+    GBT_CHECK(t, joyp(b) == 0xCFu);
+    GBT_CHECK(t, !joypad_requested(b));
+    bench_free(b);
+}
+
+/* A button of an unselected row moves no visible line, so it raises
+ * nothing (docboy joypad_buttons_dpad_interrupt). */
+static void test_unselected_row_raises_nothing(gbt_ctx *t)
+{
+    bench *b = bench_select(SELECT_DPAD);
+
+    gb_set_joypad(b->gb, GB_BUTTON_A | GB_BUTTON_START);
+    steps(b, 2u);
+    GBT_CHECK(t, joyp(b) == 0xEFu);
+    GBT_CHECK(t, !joypad_requested(b));
+    bench_free(b);
+}
+
+/* A second button on a line already low moves nothing either: the edge
+ * is on the line, not on the button (phase-6.md, D1). */
+static void test_line_already_low(gbt_ctx *t)
+{
+    const uint8_t code[] = {
+        0x18, 0x06,       /* JR +6 */
+        0xAF, 0xE0, 0x0F, /* $0102: XOR A; LDH (IF),A */
+        0x18, 0xFE,       /* JR -2 */
+        0x00, 0x18, 0xF8, /* $0107: NOP; JR -8 */
+    };
+    bench *b = bench_new(code, sizeof code);
+
+    gb_set_joypad(b->gb, GB_BUTTON_A); /* line 0, both rows selected */
+    steps(b, 6u);
+    GBT_CHECK(t, !joypad_requested(b));
+    gb_set_joypad(b->gb, GB_BUTTON_A | GB_BUTTON_RIGHT); /* line 0 too */
+    steps(b, 2u);
+    GBT_CHECK(t, joyp(b) == 0xCEu);
+    GBT_CHECK(t, !joypad_requested(b));
+    bench_free(b);
+}
+
+/* A JOYP write that selects the row of a held button pulls its line low
+ * and so raises the interrupt, with no button changing (SameBoy
+ * GB_update_joyp() from the JOYP write, memory.c:1626; phase-6.md, M2). */
+static void test_selection_write_raises(gbt_ctx *t)
+{
+    const uint8_t code[] = {
+        0x3E, SELECT_DPAD,    0xE0, 0x00, /* LD A,$20; LDH (JOYP),A */
+        0xAF, 0xE0,           0x0F,       /* XOR A; LDH (IF),A */
+        0x06, 0x10,                       /* LD B,16 */
+        0x05, 0x20,           0xFD,       /* DEC B; JR NZ,-3 */
+        0x3E, SELECT_BUTTONS, 0xE0, 0x00, /* LD A,$10; LDH (JOYP),A */
+        0x18, 0xFE,                       /* JR -2 */
+    };
+    bench *b = bench_new(code, sizeof code);
+
+    steps(b, 4u);
+    gb_set_joypad(b->gb, GB_BUTTON_A);
+    steps(b, 4u);
+    GBT_CHECK(t, joyp(b) == 0xEFu);
+    GBT_CHECK(t, !joypad_requested(b));
+    while (pc_of(b) != 0x0110u)
+        gb_step(b->gb);
+    GBT_CHECK(t, joyp(b) == 0xDEu);
+    GBT_CHECK(t, joypad_requested(b));
+    bench_free(b);
+}
+
+/* A press made between two instructions sets IF during the next one, so
+ * the interrupt is dispatched one instruction later than if IF were set
+ * at the call: SameBoy samples IE & IF before the instruction's first
+ * clock (GB_cpu_run, sm83_cpu.c:1606-1640; phase-6.md, M4). */
+static void test_dispatch_one_instruction_later(gbt_ctx *t)
+{
+    const uint8_t code[] = {
+        0x3E, IF_JOYPAD, 0xE0, 0xFF, /* LD A,$10; LDH (IE),A */
+        0xAF, 0xE0,      0x0F,       /* XOR A; LDH (IF),A */
+        0xFB,                        /* EI */
+        0x00, 0x00,      0x00, 0x00, /* $0108: NOPs */
+        0x18, 0xFE,                  /* JR -2 */
+    };
+    bench *b = bench_new(code, sizeof code);
+
+    steps(b, 6u); /* through EI and the first NOP: IME is set */
+    GBT_CHECK(t, pc_of(b) == 0x0109u);
+    gb_set_joypad(b->gb, GB_BUTTON_START);
+    gb_step(b->gb); /* the NOP at $0109 runs; IF is set during it */
+    GBT_CHECK(t, pc_of(b) == 0x010Au);
+    GBT_CHECK(t, joypad_requested(b));
+    gb_step(b->gb); /* the dispatch */
+    GBT_CHECK(t, pc_of(b) == 0x0060u);
+    GBT_CHECK(t, !joypad_requested(b));
+    bench_free(b);
+}
+
+/* A halted DMG CPU runs 2 clocks of its M-cycle before it samples IF
+ * (SameBoy GB_cpu_run, sm83_cpu.c:1625-1634), so a press made while it
+ * is halted is seen, and dispatched, in the very next step. */
+static void test_halted_sees_press_in_same_step(gbt_ctx *t)
+{
+    const uint8_t code[] = {
+        0x3E, IF_JOYPAD, 0xE0, 0xFF, /* LD A,$10; LDH (IE),A */
+        0xAF, 0xE0,      0x0F,       /* XOR A; LDH (IF),A */
+        0xFB,                        /* EI */
+        0x76,                        /* $0108: HALT */
+        0x18, 0xFE,                  /* JR -2 */
+    };
+    bench *b = bench_new(code, sizeof code);
+
+    steps(b, 10u);
+    GBT_CHECK(t, pc_of(b) == 0x0109u); /* halted */
+    gb_set_joypad(b->gb, GB_BUTTON_DOWN);
+    gb_step(b->gb);
+    GBT_CHECK(t, pc_of(b) == 0x0060u);
+    bench_free(b);
+}
+
+int main(void)
+{
+    static const gbt_case cases[] = {
+        {"post_boot_value", test_post_boot_value},
+        {"each_row", test_each_row},
+        {"both_rows", test_both_rows},
+        {"no_row", test_no_row},
+        {"lines_read_only", test_lines_read_only},
+        {"input_lands_at_next_clock", test_input_lands_at_next_clock},
+        {"press_raises", test_press_raises},
+        {"release_raises_nothing", test_release_raises_nothing},
+        {"unselected_row_raises_nothing", test_unselected_row_raises_nothing},
+        {"line_already_low", test_line_already_low},
+        {"selection_write_raises", test_selection_write_raises},
+        {"dispatch_one_instruction_later", test_dispatch_one_instruction_later},
+        {"halted_sees_press_in_same_step", test_halted_sees_press_in_same_step},
+    };
+
+    return gbt_run(cases, GBT_COUNT(cases));
+}

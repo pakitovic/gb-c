@@ -463,12 +463,12 @@ endforeach()
 # these tests do here. The result byte and the budget are the oam_bug
 # suite's above, as dmg.json gives every one of them.
 #
-# PHASE 6: the tests the joypad and STOP make pass are pending
-# (pending.cmake). The others already pass and stay gate tests, so the
-# joypad cannot break them: an unselected row raises no interrupt
-# (joypad_buttons_dpad_interrupt, joypad_dpad_buttons_interrupt), nothing
-# is shown with neither row selected (joypad_none) and stop_immediate_exit
-# ends on a blank screen.
+# PHASE 6: the tests STOP makes pass are pending (pending.cmake); the
+# joypad's pass since it landed (D6, second step). The others passed from
+# the start and stay gate tests, so the joypad cannot break them: an
+# unselected row raises no interrupt (joypad_buttons_dpad_interrupt,
+# joypad_dpad_buttons_interrupt), nothing is shown with neither row
+# selected (joypad_none) and stop_immediate_exit ends on a blank screen.
 set(gb_docboy_result
   DETECTOR memory-byte STOP memory-result
   MEMORY ADDRESS 0xFFF0 PASS 0x01 FAIL 0x02

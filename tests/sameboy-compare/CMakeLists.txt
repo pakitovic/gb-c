@@ -189,13 +189,6 @@ set(gb_sc_oam_bug_roms
 # agree: every single now does, and the list is empty.
 set(gb_sc_oam_bug_pending "")
 set(gb_sc_oam_bug_tests "")
-# 7-timing_effect, once crashed, runs away through copy_to_wram_then_run
-# (common/shell.s) from an address past $FE00 and reads JOYP ($FF00) at
-# instruction 6,657,764, where SameBoy reads $CF and gb-c $FF: JOYP is
-# phase 6's (docs/ROADMAP.md). Until then its comparison stops short of
-# that read, past the corruption, the overflow and the crash; phase 6
-# gives it back the 10,000,000 instructions of the others.
-set(gb_sc_oam_bug_7_instructions 6600000)
 foreach(rom IN LISTS gb_sc_oam_bug_roms)
   list(APPEND gb_sc_oam_bug_tests sameboy_compare_blargg_oam_bug_${rom})
 endforeach()
@@ -407,10 +400,10 @@ set_tests_properties(${gb_sc_mooneye_dma_tests} PROPERTIES
 
 foreach(rom IN LISTS gb_sc_oam_bug_roms)
   set(test sameboy_compare_blargg_oam_bug_${rom})
+  # 7-timing_effect, once crashed, runs away and reads JOYP at
+  # instruction 6,657,764: it ran 6,600,000 until the joypad gave JOYP
+  # SameBoy's $CF (docs/research/phase-6.md, D8).
   set(instructions 10000000)
-  if(rom STREQUAL "7-timing_effect")
-    set(instructions ${gb_sc_oam_bug_7_instructions})
-  endif()
   add_test(NAME ${test}
     COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
             --rom "${gb_sc_roms_dir}/blargg/oam_bug/rom_singles/${rom}.gb"

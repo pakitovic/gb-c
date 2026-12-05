@@ -18,7 +18,7 @@
 # 5 seconds after the last press is enough (c-sp,
 # little-things-gb/game-boy-test-roms-howto.md, "Exit Condition").
 #
-# PHASE 6: pending (pending.cmake) until the joypad lands.
+# PHASE 6: a gate test (criterion 5) since the joypad landed.
 
 set(gb_little_things_palette FFFFFF AAAAAA 555555 000000)
 

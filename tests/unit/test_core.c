@@ -379,18 +379,18 @@ static void test_rom_is_read_only_and_absent_ram_reads_ff(gbt_ctx *t)
 }
 
 /* Registers of subsystems not built yet read $FF and ignore writes
- * (phase-3.md, D5): joypad, APU and wave RAM; so do unused I/O addresses.
- * $FEA0-$FEFF is the PPU's (test_ppu.c), OAM DMA ($FF46) phase 4's
- * (test_dma.c). */
+ * (phase-3.md, D5): APU and wave RAM; so do unused I/O addresses. The
+ * joypad's JOYP is phase 6's (test_joypad.c), $FEA0-$FEFF the PPU's
+ * (test_ppu.c), OAM DMA ($FF46) phase 4's (test_dma.c). */
 static void test_absent_registers_read_ff(gbt_ctx *t)
 {
     static const uint16_t absent[] = {
-        0xFF00u, 0xFF10u, 0xFF26u, 0xFF30u, 0xFF3Fu, 0xFF4Cu, 0xFF50u, 0xFF7Fu,
+        0xFF10u, 0xFF26u, 0xFF30u, 0xFF3Fu, 0xFF4Cu, 0xFF50u, 0xFF7Fu,
     };
     static const uint8_t code[] = {
         0xAF, /* XOR A */
         0xE0,
-        0x00, /* LDH ($FF00),A: P1 */
+        0x10, /* LDH ($FF10),A: NR10 */
     };
     bench *b = bench_new(code, sizeof code);
     size_t i;

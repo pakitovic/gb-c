@@ -102,6 +102,10 @@ set_tests_properties(test_mbc1 PROPERTIES LABELS "phase3;core")
 gb_add_test(test_serial unit/test_serial.c)
 set_tests_properties(test_serial PROPERTIES LABELS "phase3;core")
 
+# The joypad behind JOYP (phase-6.md, M1, M2, M4, D1, D2).
+gb_add_test(test_joypad unit/test_joypad.c)
+set_tests_properties(test_joypad PROPERTIES LABELS "phase6;core")
+
 # The timer on the system counter (phase-3.md, M4, D1, D2), M-cycle by
 # M-cycle through the CPU's owner functions: reads the private header.
 gb_add_test(test_timer unit/test_timer.c)

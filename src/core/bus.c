@@ -34,14 +34,16 @@ static gb_core_t *core_of(gb_cpu *cpu)
 
 /* --- Memory map (Pan Docs, "Memory Map"; GBCTR, memory map appendix) ----- */
 
-/* $FF00-$FF7F. Only the registers phases 3 and 4 build are mapped; every
- * other address, including the joypad, APU and wave RAM registers until
+/* $FF00-$FF7F. Only the registers phases 3, 4 and 6 build are mapped; every
+ * other address, including the APU and wave RAM registers until
  * their phases, is driven by nothing and reads $FF, because the internal
  * bus is precharged at the start of each M-cycle (GBCTR, "Undriven bus
  * values"; D5). */
 static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
 {
     switch (reg) {
+    case 0x00: /* JOYP */
+        return gb_joypad_read(gb);
     case 0x01: /* SB */
     case 0x02: /* SC */
         return gb_serial_read(gb, reg);
@@ -78,6 +80,9 @@ static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
 static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
 {
     switch (reg) {
+    case 0x00:
+        gb_joypad_write(gb, value);
+        break;
     case 0x01:
     case 0x02:
         gb_serial_write(gb, reg, value);
@@ -194,11 +199,14 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
  * stretch's start), as SameBoy's GB_advance_cycles runs GB_display_run and
  * then GB_dma_run (timing.c:555-558). In mode 3 the PPU catches the DMA up
  * before each read, as SameBoy's dma_sync does (ppu.c, gb_ppu_dma_sync);
- * dma_due and dma_paid tell it how far it may go. */
+ * dma_due and dma_paid tell it how far it may go. The joypad comes first,
+ * as SameBoy's GB_joypad_run (timing.c:553): buttons the frontend set land
+ * at the first clock run after the call (phase-6.md, M4, D2). */
 static void run_stretch(gb_core_t *gb, unsigned clocks)
 {
     unsigned dma = clocks < gb->dma_owed ? clocks : gb->dma_owed;
 
+    gb_joypad_advance(gb);
     gb->dma_owed -= dma;
     gb->ppu_owed -= clocks;
     gb->dma_due = dma;
