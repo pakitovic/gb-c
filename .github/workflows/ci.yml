@@ -195,7 +195,7 @@ jobs:
   # configured with Clang and never built; SameBoy is fetched (from the
   # shared asset cache) so the files that include it are analysed too.
   # Run it locally with
-  #   jq -r '.[].file' build/dev/compile_commands.json | grep -v /build/ \
+  #   jq -r '.[].file' build/dev/compile_commands.json | grep -v /assets/ \
   #     | sort -u | xargs clang-tidy -p build/dev --quiet
   tidy:
     name: Static analysis (clang-tidy 21.1.6)
@@ -220,14 +220,17 @@ jobs:
         env:
           CC: clang
         run: cmake --preset dev
-      # Every translation unit of the repository; the build tree only holds
-      # SameBoy, which is the oracle and not analysed.
+      # Every translation unit tracked by git: SameBoy's sources, which sit
+      # in the asset cache, are the oracle and not analysed.
       - name: Analyse every translation unit
         run: |
           ct="$RUNNER_TEMP/clang-tidy/bin/clang-tidy"
           "$ct" --version | grep -F 'LLVM version 21.1.6'
-          jq -r '.[].file' build/dev/compile_commands.json \
-            | grep -v "^$GITHUB_WORKSPACE/build/" | sort -u \
+          jq -r '.[].file' build/dev/compile_commands.json | sort -u \
+            > "$RUNNER_TEMP/compiled"
+          git ls-files '*.c' | sed "s|^|$PWD/|" | sort \
+            > "$RUNNER_TEMP/tracked"
+          comm -12 "$RUNNER_TEMP/compiled" "$RUNNER_TEMP/tracked" \
             | xargs -P "$(nproc)" -n 1 "$ct" -p build/dev --quiet
 
   build-test:
