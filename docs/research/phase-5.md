@@ -13,7 +13,7 @@ either confirmed below or corrected.
 **Status: reviewed, 2026-12-04; closing review done, 2026-12-05.** D1–D5
 were accepted at the review; Q1–Q6 were put to the maintainer one at a time
 and are decided (D6–D10, Q6 confirming D5's budgets). D5's five steps are
-done; the held-out run brought M5 in (D11). See "Closing review" and
+done; the held-out run brought M5 in (D11, maintainer's decision). See "Closing review" and
 "Held-out run"; closing the phase is the maintainer's decision.
 
 Phase 5 adds one CPU–PPU interaction: while the PPU scans OAM in mode 2, a
@@ -536,7 +536,7 @@ joins phase 6's test lists, where `JOYP` lets both cores run the same code
 
 ### D11. SameBoy's mode 2 edge cases enter with the held-out run
 
-Recommended at closing (2026-12-05), maintainer's decision pending. The
+Maintainer's decision (2026-12-05), recommended at closing. The
 held-out run (below) failed 81 of docboy's ROMs that SameBoy passes, and a
 SameBoy rebuilt without its four mode 2 edge cases (M5) gives gb-c's 262
 verdicts exactly: those cases are the whole difference. docboy verified its
@@ -559,6 +559,9 @@ as D7's row `$40`, so they are not the non-deterministic cases the roadmap
 excludes. Each statement keeps SameBoy's order on OAM in place, byte by
 byte. This amends D4 (no M5 case until a gate test fails for it): by the
 phase cycle, a debugged held-out test becomes a gate test, and these 81 do.
+The roadmap's phase 5 scope and deliverables were amended to match (the
+address matters at the edges; a debugged held-out test can bring a case in;
+SameBoy's fixed "instance specific" formulas may enter).
 Unit tests: "read edge at row `$00`", "read edge at row `$A0`", "write edge
 at row `$00`", "write edge at row `$A0`", "no edge without the scan", each
 red before the change, and "no read edge before the read lock" and "no edge
@@ -766,4 +769,4 @@ budget, or where the mappers count, is a question for phase 7's start.
 | 2026-12-05 | D5's fourth step: the read trigger, SameBoy's whole DMG-B read (D6, D7); `2`, `8` and the aggregate pass, `sameboy-compare` agrees on the eight singles and on D7's and D10's synthetic sweep ROMs; each read formula listed under D7 with the removal that turns the sweep red. |
 | 2026-12-05 | AGE `oam-read-dmgC-cgbBC`, a phase 4 held-out test verified on a DMG-C, fails since the read trigger, with the registers SameBoy DMG-B ends with (`sameboy-compare`, no divergence to its `LD B,B`): registered `EXPECT fail` beside `oam-write-dmgC` under `AGENTS.md`'s revision rule. The formulas behind it are the ones SameBoy calls "*extremely* revision and instance specific", adopted by D7; a DMG-B hardware result would reopen it. |
 | 2026-12-05 | D5's fifth step: unit tests per trigger through the CPU (read with and without an IDU step, no read without the scan, read during an OAM DMA, `LD (HL),A`/`INC rr`/`DEC rr`). |
-| 2026-12-05 | Held-out run: docboy 161/262, SameBoy 242/262; SameBoy without its mode 2 edge cases gives gb-c's verdicts exactly. D11 (recommended, maintainer's decision pending): SameBoy's four edge cases enter, with unit tests and two edge sweep ROMs; docboy 242/262, ROM by ROM as SameBoy, the twenty shared failures `EXPECT fail`. Closing review done ("Closing review"). |
+| 2026-12-05 | Held-out run: docboy 161/262, SameBoy 242/262; SameBoy without its mode 2 edge cases gives gb-c's verdicts exactly. D11 (maintainer's decision): SameBoy's four edge cases enter, with unit tests and two edge sweep ROMs; docboy 242/262, ROM by ROM as SameBoy, the twenty shared failures `EXPECT fail`. Closing review done ("Closing review"). |
