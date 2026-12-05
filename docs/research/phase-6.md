@@ -10,8 +10,8 @@ the pre-research notes `docs/research/phase-6-notes.md` (2026-12-03), which
 this change deletes; every note was checked against its source and is
 either confirmed below or corrected.
 
-**Status: draft, 2026-12-05.** D1–D8 are proposed; Q1–Q6 are open and are
-put to the maintainer one at a time.
+**Status: draft, 2026-12-05.** D1–D8 are proposed; Q1–Q6 are put to the
+maintainer one at a time: Q1 is decided (D9), Q2–Q6 are open.
 
 Phase 6 adds the joypad behind `JOYP` (`$FF00`) and completes `STOP`: the
 branches with a button held, the `DIV` reset, the counter frozen while
@@ -331,7 +331,8 @@ has the gate test that turns red without it (table above) plus a unit test.
 The counter (`DIV`, `TIMA`, the serial clock) and the OAM DMA are frozen; the
 joypad runs. Each stopped step is one M-cycle; when the visible nibble is not
 `$F` after it, the CPU leaves STOP mode, the OAM DMA gets its 4 clocks, and 8
-unfrozen clocks pass before the next instruction (M7). The PPU follows Q1.
+unfrozen clocks pass before the next instruction (M7). The PPU is frozen
+(D9).
 Unit tests: the `DIV` reset, the frozen counter over a long STOP, no serial
 bit while stopped, the wake by a selected line only, the wake with IME clear.
 
@@ -376,6 +377,20 @@ code reads `JOYP` at instruction 6,657,764, where SameBoy reads `$CF` and gb-c
 step 2) the limit goes and the run takes the other singles' 10,000,000. It
 joins gate criterion 7 (proposed amendment below).
 
+### D9. The DMG PPU is frozen while stopped, as SameBoy's
+
+Maintainer's decision (Q1, 2026-12-05). While the CPU is stopped the PPU
+does not advance and keeps its state (SameBoy `display.c:1593-1599`); with
+the LCD on, the core hands over a frame of BGP's colour 0 every frame period
+(`display.c:221-232`), as it hands over blank frames with the LCD off
+(phase 4, rung 4). This is what gate criterion 7 needs: the docboy STOP and
+timer tests keep the LCD on and wait for VBlank after waking. It is recorded
+as unverified on hardware; the picture during STOP stays the open question
+the roadmap keeps outside the gate (M8), and docboy's 60,852-clock run-on is
+the alternative a hardware capture could bring back. Unit tests: the PPU
+position and `STAT`/`LY` unchanged across a STOP with the LCD on, and the
+frame handed over while stopped.
+
 ## ROM test lists
 
 | Test | Source | Detector | Label |
@@ -411,7 +426,8 @@ or `STOP` test (the notes; confirmed).
 
 ## Open questions (one at a time)
 
-1. **Q1 — The PPU while stopped with the LCD on.** The picture is an open
+1. ~~**Q1 — The PPU while stopped with the LCD on.**~~ Decided (D9).
+   **Q1 as asked:** The picture is an open
    question the roadmap keeps outside the gate (M8), but gb-c has to run some
    model meanwhile, and gate criterion 7 needs it: the docboy STOP and timer
    tests stop with the LCD on and wait for VBlank afterwards, so
@@ -458,3 +474,4 @@ PPU 1,541 of 4,000. Q6 proposes the joypad's row.
 | Date | Change |
 |---|---|
 | 2026-12-05 | First draft: M1–M8, D1–D8 proposed, Q1–Q6 open. Absorbs `docs/research/phase-6-notes.md` (deleted). Findings, measured on SameBoy: it passes every gate test but the three that need bounce (the two `_release` and `stop_immediate_exit_joypad_interrupt`); the `DIV` reset, the 4-clock hold with IME clear and the 8 wake clocks are each needed by a gate test; the selection switch delay by none; the docboy STOP and timer tests keep the LCD on, so `sameboy-compare` on them needs SameBoy's PPU freeze; `tellinglys` passes with docboy's script; SameBoy fails all ten of docboy's LCD-on STOP tests. |
+| 2026-12-05 | D9 (Q1, maintainer's decision): the DMG PPU is frozen while stopped, as SameBoy's, with frames of BGP's colour 0 handed over; unverified on hardware, the picture stays outside the gate. |
