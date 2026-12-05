@@ -189,6 +189,47 @@ jobs:
               }
               END { exit bad }'
 
+  # Static analysis with .clang-tidy's checks, every warning an error. One
+  # pinned release (the PyPI wheel, clang-tidy==21.1.6): versions disagree
+  # on what they report. It reads the compile commands of the dev preset,
+  # configured with Clang and never built; SameBoy is fetched (from the
+  # shared asset cache) so the files that include it are analysed too.
+  # Run it locally with
+  #   jq -r '.[].file' build/dev/compile_commands.json | grep -v /build/ \
+  #     | sort -u | xargs clang-tidy -p build/dev --quiet
+  tidy:
+    name: Static analysis (clang-tidy 21.1.6)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      GB_ASSET_CACHE_DIR: ${{ github.workspace }}/.cache/gb-assets
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cache downloaded test assets
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.cache/gb-assets
+          key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake', 'tests/roms/*.cmake', 'tools/sameboy-compare/sameboy.cmake') }}
+      - name: Install clang-tidy
+        run: |
+          python3 -m venv "$RUNNER_TEMP/clang-tidy"
+          "$RUNNER_TEMP/clang-tidy/bin/pip" install --quiet clang-tidy==21.1.6
+      - name: Configure the dev preset with Clang
+        env:
+          CC: clang
+        run: cmake --preset dev
+      # Every translation unit of the repository; the build tree only holds
+      # SameBoy, which is the oracle and not analysed.
+      - name: Analyse every translation unit
+        run: |
+          ct="$RUNNER_TEMP/clang-tidy/bin/clang-tidy"
+          "$ct" --version | grep -F 'LLVM version 21.1.6'
+          jq -r '.[].file' build/dev/compile_commands.json \
+            | grep -v "^$GITHUB_WORKSPACE/build/" | sort -u \
+            | xargs -P "$(nproc)" -n 1 "$ct" -p build/dev --quiet
+
   build-test:
     needs: changes
     # Informative jobs say so in their name, so the checks list tells them
