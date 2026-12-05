@@ -19,8 +19,9 @@ timing decision cites a hardware source. SameBoy is the reference oracle.
 | 2 | SM83 CPU in isolation | Closed |
 | 3 | Bus, memory map, timer and interrupts | Closed |
 | 4 | DMG PPU with Pixel FIFO, OAM DMA, official boot ROM | Closed |
-| 5 | DMG OAM corruption bug | In progress |
-| 6+ | Joypad, mappers, APU, frontends and more | Not started |
+| 5 | DMG OAM corruption bug | Closed |
+| 6 | Joypad and STOP | In progress |
+| 7+ | Mappers, APU, frontends and more | Not started |
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the full plan and each phase's gate.
 

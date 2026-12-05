@@ -4,7 +4,7 @@ Each phase has a scope, deliverables and a **gate**: objective criteria that mus
 
 States: `[ ]` pending · `[~]` in progress · `[x]` closed
 
-> **Active phase: 5.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
+> **Active phase: 6.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
 
 Every phase follows the cycle in `AGENTS.md`: research dossier → development → dossier review → held-out run.
 
@@ -143,7 +143,7 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 ---
 
-## Phase 5 — DMG OAM corruption bug `[~]`
+## Phase 5 — DMG OAM corruption bug `[x]`
 
 **Scope:** the DMG OAM corruption bug, a CPU–PPU interaction kept apart so phase 4 closes with a clean PPU. Two triggers (Pan Docs, "OAM Corruption Bug"): a CPU read or write to `$FE00–$FEFF` while the PPU scans OAM in mode 2, and an IDU cycle (`INC rr`/`DEC rr`, `[HL+]`/`[HL-]`, `PUSH`/`POP`, `CALL`/`RET`/`RST`, interrupt dispatch, `PC` inside OAM) whose 16-bit value is in that range. The corruption depends on the OAM row the PPU is reading and on the kind of access (read, write), not on the value; per Pan Docs not on the address either, but SameBoy and docboy make the CPU's address matter at the edges of mode 2 (rows `$00` and `$A0`, outside the write lock), and docboy's hardware-verified ROMs follow them there (`docs/research/phase-5.md`, M3, M5, D11). DMG only: CGB and AGB are not affected, even in DMG mode.
 
@@ -156,19 +156,19 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 - Test lists: Blargg `oam_bug` singles and c-sp's aggregate ROM (gate), docboy's `oam_bug` suite (held-out).
 
 **Gate**
-- [ ] Blargg `oam_bug/1-lcd_sync` to `8-instr_effect` **except `7-timing_effect`**, judged by `memory-byte` on Blargg's `$A000` protocol (`docs/research/phase-1.md`, D1). `7-timing_effect` prints the whole OAM at every timing it corrupts, with no bound: its text fills the 8 KiB of cartridge RAM and runs on into the WRAM its own code runs from, so on SameBoy, and on any faithful model, it crashes before writing a result (most likely the shootout's "broken"). It stays covered by the aggregate, which runs it to "07:ok", and by `sameboy-compare` on the single (maintainer's decision, `docs/research/phase-5.md`, D8).
-- [ ] c-sp's aggregate `blargg/oam_bug/oam_bug.gb` matches its hardware-verified `oam_bug-dmg.png` (`framebuffer`).
-- [ ] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on the eight singles.
-- [ ] `tools/sameboy-compare` finds no divergence on a synthetic ROM that reads OAM and runs IDU cycles at every M-cycle of mode 2, so each of SameBoy's DMG-B read formulas has a test that turns red without it (`docs/research/phase-5.md`, D7).
-- [ ] Unit tests for each trigger (CPU read and write in mode 2, IDU cycle, a read taking its row's pattern with or without an IDU step in its M-cycle, row 0 untouched, no corruption with the LCD off or outside mode 2), each citing its source.
-- [ ] Every SameBoy row- or revision-specific case added is listed in the dossier with the test that needed it.
-- [ ] Dossier review done.
-- [ ] **Held-out** tests run at the end: docboy's `oam_bug` ROMs except the `*_noisy` ones, which are not deterministic on hardware (result byte `$FFF0`: `$01` pass, `$02` fail, from docboy's `tests/config/dmg.json`). Failures are analysed by mechanism; debugged tests become normal gate tests.
-- [ ] PPU and bus within their line budgets.
+- [x] Blargg `oam_bug/1-lcd_sync` to `8-instr_effect` **except `7-timing_effect`**, judged by `memory-byte` on Blargg's `$A000` protocol (`docs/research/phase-1.md`, D1). `7-timing_effect` prints the whole OAM at every timing it corrupts, with no bound: its text fills the 8 KiB of cartridge RAM and runs on into the WRAM its own code runs from, so on SameBoy, and on any faithful model, it crashes before writing a result (most likely the shootout's "broken"). It stays covered by the aggregate, which runs it to "07:ok", and by `sameboy-compare` on the single (maintainer's decision, `docs/research/phase-5.md`, D8).
+- [x] c-sp's aggregate `blargg/oam_bug/oam_bug.gb` matches its hardware-verified `oam_bug-dmg.png` (`framebuffer`).
+- [x] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on the eight singles.
+- [x] `tools/sameboy-compare` finds no divergence on a synthetic ROM that reads OAM and runs IDU cycles at every M-cycle of mode 2, so each of SameBoy's DMG-B read formulas has a test that turns red without it (`docs/research/phase-5.md`, D7).
+- [x] Unit tests for each trigger (CPU read and write in mode 2, IDU cycle, a read taking its row's pattern with or without an IDU step in its M-cycle, row 0 untouched, no corruption with the LCD off or outside mode 2), each citing its source.
+- [x] Every SameBoy row- or revision-specific case added is listed in the dossier with the test that needed it.
+- [x] Dossier review done.
+- [x] **Held-out** tests run at the end: docboy's `oam_bug` ROMs except the `*_noisy` ones, which are not deterministic on hardware (result byte `$FFF0`: `$01` pass, `$02` fail, from docboy's `tests/config/dmg.json`). Failures are analysed by mechanism; debugged tests become normal gate tests. 161 of 262 passed on the first run; SameBoy's mode 2 edge cases (D11) brought 242, ROM by ROM as SameBoy, and the twenty failures shared with SameBoy are classified in `docs/research/phase-5.md`, "Held-out run".
+- [x] PPU and bus within their line budgets.
 
 ---
 
-## Phase 6 — Joypad and STOP `[ ]`
+## Phase 6 — Joypad and STOP `[~]`
 
 **Scope:** the DMG joypad behind `JOYP` (`$FF00`) and the `STOP` instruction in full. `JOYP` is a 2×4 matrix: bits 5–4 select the rows, bits 3–0 show the selected buttons, active low (Pan Docs, "Joypad Input"; GBCTR, "Port P1"). The joypad interrupt is a high-to-low edge on those four visible lines (Pan Docs, "INT $60"). `STOP` follows Pan Docs' chart ("Using the STOP Instruction"): a held, selected button changes its length and mode; otherwise it enters STOP mode, resets `DIV` and freezes the counter until a selected line goes low. This closes what phases 2 and 3 deferred: the branches with a button held, the wake-up, the `DIV` reset and the frozen counter (`docs/research/phase-2.md`, D7; `docs/research/phase-3.md`, closing review). DMG only: the CGB speed switch through `KEY1` is phase 17.
 
