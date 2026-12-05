@@ -9,6 +9,7 @@
  *              [--memory-address ADDR --memory-pass V [--memory-running V]
  *               [--memory-fail V,V...] [--memory-signature ADDR=V,V...]]
  *              [--reference PNG --palette RRGGBB,RRGGBB,RRGGBB,RRGGBB]
+ *              [--input WHEN:BUTTON:press|release]...
  *              [--expect pass|fail|timeout|hang|skipped]
  *
  * Stop conditions (D2), checked together with the budget, which always
@@ -22,6 +23,14 @@
  *   frame          the budget itself is the stop point: demos and
  *                  commercial ROMs are judged at a fixed, documented frame
  * Fetching any other illegal opcode stops the run with the verdict hang.
+ *
+ * --input adds one input to the run's script (script.h; docs/research/
+ * phase-6.md, D7 and D12): a button pressed or released at a clock count
+ * from the $0100 handoff, or right after the next LD B,B or LD C,C. The
+ * run steps the core one instruction at a time (gb_step), so an input
+ * lands at the instruction boundary the script names, the point where
+ * tools/sameboy-compare feeds the same script to SameBoy. A frame ends at
+ * the vblank callback, the point where gb_run_frame() would return.
  *
  * The detector judges once, at the stop point. A run that ends its budget
  * without its stop condition is a timeout, whatever the detector would
@@ -47,6 +56,7 @@
  */
 #include "detect.h"
 #include "png.h"
+#include "script.h"
 #include "sha256.h"
 
 #include "gb/gb.h"
@@ -92,6 +102,7 @@ typedef struct options {
     rt_memory_spec memory;
     uint32_t palette[4];
     rt_verdict expect;
+    rt_script script;
 } options;
 
 /* State the callbacks reach through their user pointer. gb-romtest is a
@@ -101,10 +112,12 @@ typedef struct run {
     enum stop stop;
     int stop_opcode; /* RT_NO_STOP_OPCODE unless the stop is an opcode */
     int stopped;
+    int frame_ended; /* the vblank callback ran since the last check */
     int hang;
     uint16_t hang_pc;
     uint8_t hang_opcode;
     rt_serial serial;
+    rt_script script;
 } run;
 
 static rt_frames frames;
@@ -123,7 +136,8 @@ static void usage_message(void)
             "[--memory-running V] [--memory-fail V,...]\n"
             "          [--memory-signature ADDR=V,...]]\n"
             "         [--reference PNG --palette RRGGBB,RRGGBB,RRGGBB,RRGGBB]\n"
-            "         [--expect VERDICT]\n");
+            "         [--input WHEN:BUTTON:press|release]... "
+            "[--expect VERDICT]\n");
 }
 
 static int error(const char *what, const char *arg)
@@ -205,6 +219,7 @@ static int parse_args(int argc, char **argv, options *o)
     int i;
 
     memset(o, 0, sizeof *o);
+    rt_script_init(&o->script);
     for (i = 1; i < argc; i++) {
         const char *opt = argv[i];
         const char *val;
@@ -284,6 +299,9 @@ static int parse_args(int argc, char **argv, options *o)
             if (!parse_palette(val, o->palette))
                 return error("bad --palette", val);
             o->has_palette = 1;
+        } else if (strcmp(opt, "--input") == 0) {
+            if (!rt_script_add(&o->script, val))
+                return error("bad --input", val);
         } else if (strcmp(opt, "--expect") == 0) {
             if (!rt_verdict_parse(val, &o->expect))
                 return error("unknown verdict", val);
@@ -389,6 +407,7 @@ static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
 
     if (r->stopped)
         return;
+    rt_script_fetched(&r->script, opcode);
     switch (rt_opcode_event(opcode, r->stop_opcode)) {
     case RT_EVENT_HANG:
         r->hang = 1;
@@ -409,6 +428,7 @@ static void on_vblank(void *user)
 {
     run *r = user;
 
+    r->frame_ended = 1;
     gb_set_framebuffer(r->gb, rt_frames_vblank(&frames));
 }
 
@@ -541,6 +561,7 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
                         : o->stop == STOP_ED   ? (int)RT_OPCODE_ED
                                                : RT_NO_STOP_OPCODE;
     rt_serial_init(&state.serial);
+    state.script = o->script;
     memset(&callbacks, 0, sizeof callbacks);
     callbacks.user = &state;
     callbacks.vblank = on_vblank;
@@ -551,14 +572,33 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
 
     printf("rom: %s\n", o->rom);
     budget = (uint64_t)o->budget_frames * GB_CLOCKS_PER_FRAME;
-    while (!state.stopped && elapsed < budget) {
-        uint32_t clocks = gb_run_frame(state.gb);
+    /* Whole frames, as gb_run_frame() runs them: the budget and the
+     * memory-result stop are checked where a frame ends (D2). */
+    while (!state.stopped) {
+        uint32_t clocks;
+        if (state.script.count > 0u) {
+            gb_cpu_regs regs;
+            gb_get_cpu_regs(state.gb, &regs);
+            if (rt_script_boundary(&state.script, regs.pc,
+                                   gb_clock_count(state.gb)))
+                gb_set_joypad(state.gb, state.script.pressed);
+        }
+        clocks = gb_step(state.gb);
         if (clocks == 0)
             return run_error("the core ran no clocks", NULL);
         elapsed += clocks;
+        /* A core that ends no frame, such as a PPU frozen in STOP that
+         * hands over none, still meets the budget: one frame past it. */
+        if (elapsed >= budget + GB_CLOCKS_PER_FRAME)
+            break;
+        if (!state.frame_ended)
+            continue;
+        state.frame_ended = 0;
         if (o->stop == STOP_MEMORY
             && rt_memory_finished(&o->memory, peek, state.gb))
             state.stopped = 1;
+        if (elapsed >= budget)
+            break;
     }
     if (o->stop == STOP_FRAME && !state.hang)
         state.stopped = 1;

@@ -2,7 +2,11 @@
  * The empty core: the phase 1 stand-in for gb-c behind include/gb/gb.h, as
  * tests/sst/empty_cpu.c is for the CPU. It accepts a ROM, lets emulated
  * time pass and emulates nothing: no instruction runs, no pixel is drawn,
- * no serial byte is sent and every address reads $FF.
+ * no serial byte is sent and every address reads $FF. Two things let the
+ * benches' self-tests see their own work: the CPU sits at $0100, the
+ * handoff an input script counts from, and $FF00 reads back the buttons
+ * last set with gb_set_joypad(), active low, one bit each (not JOYP's
+ * matrix: $FF with none pressed).
  *
  * gb-romtest is linked with it in phase 1 to show that every detector
  * reports fail or timeout when the core does nothing, instead of passing
@@ -21,6 +25,7 @@ struct gb_core {
     const uint8_t *rom;
     size_t rom_size;
     uint64_t clocks;
+    uint8_t pressed;
 };
 
 size_t gb_core_size(void)
@@ -45,6 +50,7 @@ gb_status gb_init(void *memory, size_t memory_size, gb_model model,
 void gb_reset(gb_core_t *gb)
 {
     gb->clocks = 0;
+    gb->pressed = 0;
 }
 
 gb_status gb_load_rom(gb_core_t *gb, const uint8_t *rom, size_t size)
@@ -72,18 +78,32 @@ void gb_set_callbacks(gb_core_t *gb, const gb_callbacks *callbacks)
         memset(&gb->callbacks, 0, sizeof gb->callbacks);
 }
 
+/* The LCD is off: a frame ends every GB_CLOCKS_PER_FRAME clocks, with the
+ * vblank event and a blank frame (gb.h), which the empty core never draws.
+ * gb-romtest steps the core and ends its frames there. */
+static void end_frame_if_due(gb_core_t *gb)
+{
+    if (gb->clocks % GB_CLOCKS_PER_FRAME == 0u && gb->callbacks.vblank != NULL)
+        gb->callbacks.vblank(gb->callbacks.user);
+}
+
 /* One M-cycle with nothing in it. */
 uint32_t gb_step(gb_core_t *gb)
 {
     gb->clocks += 4u;
+    end_frame_if_due(gb);
     return 4u;
 }
 
-/* A frame's worth of clocks, as gb.h specifies while the LCD is off. */
+/* To the end of the frame, as gb.h specifies while the LCD is off. */
 uint32_t gb_run_frame(gb_core_t *gb)
 {
-    gb->clocks += GB_CLOCKS_PER_FRAME;
-    return GB_CLOCKS_PER_FRAME;
+    uint32_t n =
+        (uint32_t)(GB_CLOCKS_PER_FRAME - gb->clocks % GB_CLOCKS_PER_FRAME);
+
+    gb->clocks += n;
+    end_frame_if_due(gb);
+    return n;
 }
 
 void gb_request_stop(gb_core_t *gb)
@@ -93,8 +113,7 @@ void gb_request_stop(gb_core_t *gb)
 
 void gb_set_joypad(gb_core_t *gb, uint8_t pressed)
 {
-    (void)gb;
-    (void)pressed;
+    gb->pressed = pressed;
 }
 
 void gb_set_framebuffer(gb_core_t *gb, gb_pixel *pixels)
@@ -106,12 +125,13 @@ void gb_get_cpu_regs(const gb_core_t *gb, gb_cpu_regs *out)
 {
     (void)gb;
     memset(out, 0, sizeof *out);
+    out->pc = 0x0100u;
 }
 
 uint8_t gb_peek(const gb_core_t *gb, uint16_t addr)
 {
-    (void)gb;
-    (void)addr;
+    if (addr == 0xFF00u)
+        return (uint8_t)~gb->pressed;
     return 0xFFu;
 }
 

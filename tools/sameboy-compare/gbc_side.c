@@ -6,6 +6,7 @@
  * has ended (docs/research/phase-1.md, D5).
  */
 #include "gbc_side.h"
+#include "script.h"
 
 #include "gb/gb.h"
 
@@ -16,6 +17,10 @@
  * a halted CPU is woken by the next VBlank at the latest when it is on. */
 #define DEFAULT_BUDGET ((uint64_t)GB_CLOCKS_PER_FRAME)
 
+/* With an input script a stopped or halted CPU may wait for an input far
+ * later than a frame: SameBoy's side's budget, 10 s of emulated time. */
+#define SCRIPT_BUDGET ((uint64_t)GB_CLOCKS_PER_FRAME * 600u)
+
 struct gbsc_gbc {
     gb_core_t *gb;
     void *memory;
@@ -23,6 +28,7 @@ struct gbsc_gbc {
     uint64_t budget;
     int have_entry;
     gbsc_entry entry;
+    rt_script script;
     gb_pixel pixels[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
 };
 
@@ -32,7 +38,7 @@ static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
     gb_cpu_regs r;
     unsigned i;
 
-    (void)opcode;
+    rt_script_fetched(&g->script, opcode);
     gb_get_cpu_regs(g->gb, &r);
     g->entry.a = r.a;
     g->entry.f = r.f;
@@ -78,6 +84,7 @@ gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size,
     gb_set_callbacks(g->gb, &cb);
     gb_reset(g->gb);
     g->budget = DEFAULT_BUDGET;
+    rt_script_init(&g->script);
     return g;
 }
 
@@ -95,6 +102,25 @@ void gbsc_gbc_set_budget(gbsc_gbc *g, uint64_t budget)
     g->budget = budget;
 }
 
+void gbsc_gbc_set_script(gbsc_gbc *g, const rt_script *script)
+{
+    g->script = *script;
+    if (script->count > 0u && g->budget < SCRIPT_BUDGET)
+        g->budget = SCRIPT_BUDGET;
+}
+
+/* An instruction boundary: the next gb_step() fetches at the CPU's PC. */
+static void feed_script(gbsc_gbc *g)
+{
+    gb_cpu_regs r;
+
+    if (g->script.count == 0u)
+        return;
+    gb_get_cpu_regs(g->gb, &r);
+    if (rt_script_boundary(&g->script, r.pc, gb_clock_count(g->gb)))
+        gb_set_joypad(g->gb, g->script.pressed);
+}
+
 int gbsc_gbc_next(void *ctx, gbsc_entry *out)
 {
     gbsc_gbc *g = ctx;
@@ -104,6 +130,7 @@ int gbsc_gbc_next(void *ctx, gbsc_entry *out)
     while (!g->have_entry) {
         if (gb_clock_count(g->gb) - start > g->budget)
             return GBSC_NEXT_END;
+        feed_script(g);
         gb_step(g->gb);
     }
     *out = g->entry;

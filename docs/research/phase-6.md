@@ -366,8 +366,8 @@ bit while stopped, the wake by a selected line only, the wake with IME clear.
 - **Judging:** docboy's `$FFF0` byte (`$01` pass, `$02` fail, as phase 5),
   and `framebuffer` on the last complete frame (phase 4, D3) for the visual
   ones, against docboy's PNGs with docboy's palette declared per suite
-  (phase 4, D2); each of the 24 input cases of `joypad/interactive_visual`
-  is one test. Budgets: docboy's 1,424 frames.
+  (phase 4, D2); each of the 26 input cases of `joypad/interactive_visual`
+  is one test (the first draft counted 24; `dmg.json` lists 26). Budgets: docboy's 1,424 frames.
 
 ### D8. Blargg `oam_bug/7-timing_effect` gets its 10,000,000 instructions back
 
@@ -451,7 +451,7 @@ has left before phase 7's mappers; STOP's changes count in the CPU (1,149 of
 | docboy `boot/boot_regs_joypad` | docboy `63fba7b`, file by file, SHA-256 each | `memory-byte` `$FFF0` | gate (1) |
 | docboy `joypad/interactive/*` except the two `_release` | docboy | `$FFF0`, opcode-triggered script (D12) | gate (2) |
 | docboy `joypad_buttons_interrupt_release`, `joypad_dpad_interrupt_release` | docboy | `$FFF0` | `EXPECT fail` (bounce; roadmap) |
-| docboy `joypad/interactive_visual/*`, 24 cases | docboy, ROMs and PNGs | `framebuffer` | gate (2) |
+| docboy `joypad/interactive_visual/*`, 26 cases | docboy, ROMs and PNGs | `framebuffer` | gate (2) |
 | docboy `cpu/interactive/stop_joypad{0,1}_interrupt{0,1}`, `cpu/interactive_visual/stop_immediate_exit` | docboy | `$FFF0`, `framebuffer` | gate (3) |
 | docboy `cpu/interactive_visual/stop_immediate_exit_joypad_interrupt` | docboy | `$FFF0` | `EXPECT timeout` (D10) |
 | docboy `timers/interactive/stop_read_tima_round1/2`, `stop_tima_falling_edge` | docboy | `$FFF0` | gate (4) |
@@ -538,3 +538,5 @@ PPU 1,541 of 4,000. Joypad: 250 (D14, new row in `AGENTS.md`).
 | 2026-12-05 | D13 (Q5, maintainer's decision): Alleyway frame by frame against SameBoy, 4,000 frames from power-on, as a gate criterion checked locally; D8's 10,000,000 instructions for `7-timing_effect` written into gate criterion 7. |
 | 2026-12-05 | D14 (Q6, maintainer's decision): the joypad in `src/core/joypad.c`, budget 250 lines (new row in `AGENTS.md`); the bus only routes `$FF00`. No question open. |
 | 2026-12-05 | D1–D8 accepted at the review (maintainer's decision). Dossier reviewed: development can start with D6's first step. |
+| 2026-12-05 | D6, first step: lists and bench. `gb-romtest --input` and `sameboy-compare compare --input` take the D7 script (`tools/gb-romtest/script.h`, unit-tested): clock inputs from the `$0100` handoff at the first instruction boundary at or after them, `ld-b-b`/`ld-c-c` inputs at the boundary after the opcode (D12). `gb-romtest` now steps the core with `gb_step` and ends its frames at the vblank callback, where `gb_run_frame` returned (every earlier ROM test unchanged); the empty core signals its LCD-off frames. `sameboy-compare` turns SameBoy's bounce off and allows opposing directions (D3). Lists: docboy's phase 6 ROMs and the visual tests' PNGs (a second source, `docboy-results`) file by file at `63fba7b`; gbmicrotest `poweron_joy_000`; c-sp's `little-things-gb` folder for `tellinglys`. 36 gate tests pending; 10 pass already and stay gate tests (`joypad_buttons_dpad_interrupt`, `joypad_dpad_buttons_interrupt`, the four `joypad_none` cases, `stop_immediate_exit`, and the two `_release` and `stop_immediate_exit_joypad_interrupt` with their `EXPECT`); the six held-out ROMs fetched and disabled; seven of the eight criterion 7 comparisons registered pending (they pass only on a divergence); `stop_immediate_exit` ends asleep by design (STOP with A held takes the HALT branch, its interrupt disabled), so both cores stop giving entries at the same one and it agrees already, gb-c's minimal STOP never waking either. With a script, gb-c's side of `sameboy-compare` waits up to 600 frames for an entry, about SameBoy's side's 10 s, so a core woken by a later input is seen. docboy's palette: its `DEFAULT_APPEARANCE` greens. `joypad/interactive_visual` has 26 cases, not 24. |
+| 2026-12-05 | D6, first step, independent review: the eight criterion 7 comparisons can never print a divergence-free run to their instruction bound, since every docboy STOP and timer ROM ends asleep about 49,600 entries in (`stop_immediate_exit` at 1,150), so those that are not pending pass on `no divergence in N instructions`; `gb-romtest` also stops one frame past its budget when the core ends no frame (a PPU frozen in STOP); three empty-core tests turn red if the script's inputs do not reach `gb_set_joypad()` at their clock (the empty core reads the buttons back at `$FF00`); the parser rejects out-of-range clocks and trailing text. `stop_immediate_exit` and the four `joypad_none` cases pass with or without a working joypad, so they are not evidence for criteria 2 and 3 on their own: those criteria rest on the tests that press. |

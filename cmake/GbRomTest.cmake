@@ -11,7 +11,9 @@
 #     BUDGET_FRAMES <n>
 #     [MEMORY ADDRESS <addr> PASS <value> [RUNNING <value>]
 #             [FAIL <value>...] [SIGNATURE <addr> <byte>...]]
-#     [REFERENCE <png> PALETTE <RRGGBB> <RRGGBB> <RRGGBB> <RRGGBB>]
+#     [REFERENCE <png> [REFERENCE_SOURCE <source>]
+#      PALETTE <RRGGBB> <RRGGBB> <RRGGBB> <RRGGBB>]
+#     [INPUTS <when>:<button>:press|release...]
 #     [EXPECT pass|fail|timeout|hang|skipped]
 #     [EMPTY_CORE]
 #     [LABELS <label>...])
@@ -40,7 +42,9 @@
 # result while the phase is developed. Closing the phase configures with
 # GB_RUN_HELD_OUT=ON to run them. Those of closed phases run as gate tests.
 #
-# With SOURCE, ROM and REFERENCE are relative to that gb_rom_source(). When
+# With SOURCE, ROM and REFERENCE are relative to that gb_rom_source();
+# REFERENCE_SOURCE names another one for REFERENCE, when a suite keeps its
+# pictures apart from its ROMs (docboy). When
 # the source was verified, a path missing from it is a typo and stops the
 # configure: gb-romtest would report it skipped, and a skip never turns
 # anything red. When the source is missing, the test reports skipped.
@@ -65,6 +69,11 @@
 # kept by the maintainer's decision: it is registered EXPECT fail, with its
 # reason beside it in the test list. EMPTY_CORE runs gb-romtest-empty-core,
 # the phase 1 stand-in that emulates nothing.
+#
+# INPUTS is the run's input script, one gb-romtest --input each: a button
+# pressed or released at a clock count from the $0100 handoff, or right
+# after the next ld-b-b or ld-c-c (tools/gb-romtest/script.h;
+# docs/research/phase-6.md, D7 and D12).
 
 include("${CMAKE_CURRENT_LIST_DIR}/GbRomSource.cmake")
 
@@ -95,8 +104,8 @@ endfunction()
 
 function(gb_rom_test name)
   cmake_parse_arguments(PARSE_ARGV 1 arg "LOCAL;EMPTY_CORE"
-    "PHASE;ROM;SOURCE;SHA256;BOOT_ROM;MODEL;DETECTOR;STOP;BUDGET_FRAMES;REFERENCE;EXPECT"
-    "MEMORY;PALETTE;LABELS")
+    "PHASE;ROM;SOURCE;SHA256;BOOT_ROM;MODEL;DETECTOR;STOP;BUDGET_FRAMES;REFERENCE;REFERENCE_SOURCE;EXPECT"
+    "MEMORY;PALETTE;INPUTS;LABELS")
   if(arg_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR
       "gb_rom_test(${name}): unknown arguments ${arg_UNPARSED_ARGUMENTS}")
@@ -194,13 +203,33 @@ function(gb_rom_test name)
       message(FATAL_ERROR "gb_rom_test(${name}): REFERENCE needs a PALETTE "
                           "of four colours, shade 0 to 3")
     endif()
-    _gb_rom_path(reference "${arg_REFERENCE}" "${root}")
-    if(verified)
-      _gb_rom_check_in_source(${name} "${reference}" ${arg_SOURCE})
+    set(reference_root "${root}")
+    set(reference_verified ${verified})
+    set(reference_source ${arg_SOURCE})
+    if(DEFINED arg_REFERENCE_SOURCE)
+      set(reference_source ${arg_REFERENCE_SOURCE})
+      gb_rom_source_status(${reference_source} reference_root status)
+      if(NOT status)
+        message(FATAL_ERROR "gb_rom_test(${name}): there is no "
+                            "gb_rom_source(${reference_source}) before this "
+                            "test")
+      endif()
+      set(reference_verified OFF)
+      if(status STREQUAL "VERIFIED")
+        set(reference_verified ON)
+      endif()
+    endif()
+    _gb_rom_path(reference "${arg_REFERENCE}" "${reference_root}")
+    if(reference_verified)
+      _gb_rom_check_in_source(${name} "${reference}" ${reference_source})
     endif()
     list(JOIN arg_PALETTE "," palette)
     list(APPEND args --reference "${reference}" --palette ${palette})
   endif()
+
+  foreach(input IN LISTS arg_INPUTS)
+    list(APPEND args --input ${input})
+  endforeach()
 
   if(arg_EXPECT)
     list(APPEND args --expect ${arg_EXPECT})

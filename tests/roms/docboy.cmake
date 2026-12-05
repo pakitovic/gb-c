@@ -1,5 +1,6 @@
-# docboy's oam_bug suite in the phase 5 held-out (docs/research/phase-5.md,
-# "ROM test lists"; docs/ROADMAP.md, phase 5 gate).
+# docboy's test ROMs: the oam_bug suite in the phase 5 held-out
+# (docs/research/phase-5.md, "ROM test lists"; docs/ROADMAP.md, phase 5
+# gate), and the joypad, STOP and timer tests of phase 6, at the end.
 #
 # docboy publishes its test ROMs in its repository with no sources and no
 # release archive, so they are fetched file by file at a pinned commit, one
@@ -309,9 +310,114 @@ foreach(i RANGE 0 ${gb_docboy_last} 2)
   list(APPEND gb_docboy_names ${rom})
 endforeach()
 
+# The phase 6 ROMs (docs/research/phase-6.md, "ROM test lists"), at the
+# same commit, <path> <SHA-256> pairs: the gate's joypad, STOP and timer
+# tests and the held-out's.
+list(APPEND gb_docboy_files
+  boot/boot_regs_joypad.gb
+    5aac05fa9c34858fd512d3c4691490681e217e68ee3bcd95922c9a8997a9a9f2
+  joypad/interactive/joypad_buttons_buttons_interrupt.gb
+    91b548aaab1ae30f3ece63ea4668226606e3d2070e3b78a0e4f573a3839659b3
+  joypad/interactive/joypad_buttons_dpad_interrupt.gb
+    b5a620d582f30416645ffc03fe5d3a2305117538935fbdf91b8778bc292ba9d9
+  joypad/interactive/joypad_buttons_interrupt_release.gb
+    1bb4c6ca1c1b1698a19a9ed5e4a0d1c36659e50edbd9badfd0aedfd7bbd23b29
+  joypad/interactive/joypad_dpad_buttons_interrupt.gb
+    d0169fffb110cc1696bceb40b85a61fa663c6bd0f5489d106299b7db4e5cdffa
+  joypad/interactive/joypad_dpad_dpad_interrupt.gb
+    e4733a58b889e67aa74eb518e08639451dc94385779ce35461cd24fde6effa77
+  joypad/interactive/joypad_dpad_interrupt_release.gb
+    a518509a15743b72336f7253dab84a65219d7176018db729df4d759298a4f369
+  joypad/interactive/joypad_keep_pressed_interrupt.gb
+    93732e6e68416c05c9c977bd78f4fecc10bafff42eb3a268c9594f63db1635c5
+  joypad/interactive/joypad_press_while_disabled_read_while_enabled.gb
+    a81c3c08ca5f57aab5fe4a7520efc8f1f28d18318c10e07650206f023e6c031c
+  joypad/interactive_visual/joypad_buttons.gb
+    4d1b7262f9fc4071d3e8ddfd1ce38b5fdea35e054b41290f40fe726208bd0498
+  joypad/interactive_visual/joypad_buttons_dpad.gb
+    1852ddef70a5d6c20289fb6a23e2cc6a57b16244f401fefdc000628905ae3f38
+  joypad/interactive_visual/joypad_dpad.gb
+    5831e0194d929c927cd7b42ae9aa99469596474472f1fa97d6b123a6194a5253
+  joypad/interactive_visual/joypad_none.gb
+    998af605b2db829ddf0b24f9e5c56dd808befe6e0338ffa833cb635ba72a89f1
+  cpu/interactive/stop_joypad0_interrupt0.gb
+    630598b8dd91df0158e20e28e8123263070c934f32e4cbeb028946351eb4aac3
+  cpu/interactive/stop_joypad0_interrupt1.gb
+    f6fb0d57e06e8156c678d723a4f821f64cc02d914b1d73e4eadd588454a8f9f1
+  cpu/interactive/stop_joypad1_interrupt0.gb
+    9520189431859d6638f5a1825bf649ac17e8fefaf4df6cb71b9b006593b029b3
+  cpu/interactive/stop_joypad1_interrupt1.gb
+    796cdf70e00f03929c2629ec5789d80d1b16ae07dc87fc2dfde6de23d0f1d9ff
+  cpu/interactive_visual/stop_immediate_exit.gb
+    b3583457d1a6b84e34ff654e2d264004ba76b3723d381687531ccb2d093dabbb
+  cpu/interactive_visual/stop_immediate_exit_joypad_interrupt.gb
+    5f458b3f8465f0939e4e491c2235638c3f1ed19fc8560aab5b11668e77ae24bb
+  timers/interactive/stop_read_tima_round1.gb
+    721dd1cbb2257cb97ab061174cce3c5da09a5a4d477a1503061c8a0ca16b2a9f
+  timers/interactive/stop_read_tima_round2.gb
+    fa37286bf52f26c7bce00124c5d47dc14105ce968b8b032e21b71a1a442dabf2
+  timers/interactive/stop_tima_falling_edge.gb
+    85e7c52f89c83e66d387db44fd6c48028acc9d822a7aec8151ddde0860984d44
+  interrupts/joypad_interrupt_timing_manual_ei_round1.gb
+    d0a1299986c3f251e64472f3b692c2c75e12f5414e276854170a88ebea5aa706
+  interrupts/joypad_interrupt_timing_manual_ei_round2.gb
+    35d168c0e6e714588d0ea8bd51f9b34874e0254456280a7046b5f7a3338767b0
+  interrupts/joypad_interrupt_timing_manual_round1.gb
+    1b3170fbab4166ec1d31b3f7c199edf02ca7cb2a089ac282063944a5b0ecffb7
+  interrupts/joypad_interrupt_timing_manual_round2.gb
+    64998fe3783befc14d14e35144a748a26f546b01778c66ea2f9ece0f1616133f
+  dma/interactive/dma_stop_during_transfer_timing_round1.gb
+    87166e40ce4f3dbdd21b1594254c4b4cb6a42b794bd5ed73739df671a1ceb01d
+  dma/interactive/dma_stop_during_transfer_timing_round2.gb
+    a96c0d46c2617d3a579cf1d52dea6b17a8599d9073353370713e8d9e5f404205)
+
 gb_rom_source(docboy
   URL https://raw.githubusercontent.com/Docheinstein/docboy/63fba7b07d8e7f5331bd1d61e18ddb89febcbb9b/tests/roms/dmg/docboy
   FILES ${gb_docboy_files})
+
+# The reference pictures of docboy's visual phase 6 tests, from its results
+# folder at the same commit (tests/config/dmg.json names them).
+gb_rom_source(docboy-results
+  URL https://raw.githubusercontent.com/Docheinstein/docboy/63fba7b07d8e7f5331bd1d61e18ddb89febcbb9b/tests/results/dmg/docboy
+  FILES
+    cpu/stop_immediate_exit.png
+      3dfdc40eb86c5d953e379ac55bca5c4695aaa14aed0ae8c6e1aff48424efa15e
+    joypad/joypad_buttons_a.png
+      ddca607c05a788cb852502f7b41849a909a7aae4a05232254908fcb4d8957428
+    joypad/joypad_buttons_b.png
+      d0c391d4782fd36d0b52754d4c17108c8768db65b6e4b7bd0674b5b1a2ed3b72
+    joypad/joypad_buttons_dpad_a.png
+      b0cda120a731136ff7d7390ba23a369e8302bfe6f827353b9f5853d74b9dffb3
+    joypad/joypad_buttons_dpad_a_right.png
+      b0cda120a731136ff7d7390ba23a369e8302bfe6f827353b9f5853d74b9dffb3
+    joypad/joypad_buttons_dpad_idle.png
+      ce5f2e76c53ad2dc4d5dde6f313d6780d1683055a7aff916133fc611c7363745
+    joypad/joypad_buttons_dpad_right.png
+      b0cda120a731136ff7d7390ba23a369e8302bfe6f827353b9f5853d74b9dffb3
+    joypad/joypad_buttons_idle.png
+      9fa2d24f757735e4862cc251d2559624c8fb5bc1cdf0f4e66a0834d841cc5d54
+    joypad/joypad_buttons_select.png
+      7ca95b31e80732439f9a6afd63160a90304469d77702e220a2a9d318041b1b26
+    joypad/joypad_buttons_start.png
+      211d2bb9d0ee291789fc2a0990eb02831f6f76e21338d75766ffced9abf1d26b
+    joypad/joypad_dpad_down.png
+      beb37a5fb0f835ed01868a053e88511ca998580bb2c2ed81628037b7e45c72bf
+    joypad/joypad_dpad_idle.png
+      b63f231f5b633f95cfee1434cb0271cdf8a88a729dec0130661c863d78f02fb8
+    joypad/joypad_dpad_left.png
+      97d8a8b57c1fe3cc24f81e34d9ef211cecad547a5f3004c3b6e1b4dafe38be33
+    joypad/joypad_dpad_right.png
+      01ca9cfaec6828f8f3c4a7055ba6ad1106ab95ef1d389bd8382c1b99affbd826
+    joypad/joypad_dpad_up.png
+      6f390b301e8abf0ce051449fa64ffbe3a689f44112f82b8ee76cd00a092ac3b4
+    joypad/joypad_none_a.png
+      0bdf80c7114b846719ae0e4484db94c4daae1e778e5c3ce391fd26602673cd6d
+    joypad/joypad_none_a_right.png
+      0bdf80c7114b846719ae0e4484db94c4daae1e778e5c3ce391fd26602673cd6d
+    joypad/joypad_none_idle.png
+      0bdf80c7114b846719ae0e4484db94c4daae1e778e5c3ce391fd26602673cd6d
+    joypad/joypad_none_right.png
+      0bdf80c7114b846719ae0e4484db94c4daae1e778e5c3ce391fd26602673cd6d)
 
 # Known failures of the phase 5 held-out run (docs/research/phase-5.md,
 # "Held-out run"), registered EXPECT fail: green while their verdict is
@@ -346,5 +452,203 @@ foreach(rom IN LISTS gb_docboy_names)
     MEMORY ADDRESS 0xFFF0 PASS 0x01 FAIL 0x02
     BUDGET_FRAMES 1424
     ${expect}
+    LABELS held-out)
+endforeach()
+
+# --- Phase 6: joypad and STOP ---
+
+# docs/research/phase-6.md, "ROM test lists" and D7. Each test takes
+# docboy's input script from tests/config/dmg.json, with times counted in
+# clocks from $0100: docboy's runner starts there with no boot ROM, as
+# these tests do here. The result byte and the budget are the oam_bug
+# suite's above, as dmg.json gives every one of them.
+#
+# PHASE 6: the tests the joypad and STOP make pass are pending
+# (pending.cmake). The others already pass and stay gate tests, so the
+# joypad cannot break them: an unselected row raises no interrupt
+# (joypad_buttons_dpad_interrupt, joypad_dpad_buttons_interrupt), nothing
+# is shown with neither row selected (joypad_none) and stop_immediate_exit
+# ends on a blank screen.
+set(gb_docboy_result
+  DETECTOR memory-byte STOP memory-result
+  MEMORY ADDRESS 0xFFF0 PASS 0x01 FAIL 0x02
+  BUDGET_FRAMES 1424)
+
+# The visual tests are judged at the end of the same budget on the last
+# complete frame (docs/research/phase-4.md, D3): docboy checks its picture
+# about every 1.4 frames until it matches, which gb-romtest never does
+# (phase-1.md, D2). docboy draws them with its default DMG palette,
+# DEFAULT_APPEARANCE (src/docboy/docboy/lcd/colormap.h, RGB565 $84A0,
+# $4B40, $2AA0, $1200), saved as RGB888 by scaling each channel to 255
+# and rounding down (tests/testutils/testutils/framebuffers.cpp).
+set(gb_docboy_palette 839500 4A6900 295500 104000)
+set(gb_docboy_picture
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 1424)
+
+# Gate criterion 1: JOYP after the boot ROM.
+gb_rom_test(docboy-boot-regs-joypad PHASE 6
+  SOURCE docboy ROM "boot/boot_regs_joypad.gb"
+  ${gb_docboy_result} LABELS gate)
+
+# Gate criterion 2: the interrupt, pressed right after the test's LD B,B
+# (D12). <ROM> <button> pairs, from dmg.json.
+set(gb_docboy_joypad_interrupt
+  buttons_buttons_interrupt a
+  buttons_dpad_interrupt up
+  dpad_buttons_interrupt a
+  dpad_dpad_interrupt up
+  keep_pressed_interrupt a
+  press_while_disabled_read_while_enabled a)
+list(LENGTH gb_docboy_joypad_interrupt gb_docboy_len)
+math(EXPR gb_docboy_last "${gb_docboy_len} - 1")
+foreach(i RANGE 0 ${gb_docboy_last} 2)
+  math(EXPR j "${i} + 1")
+  list(GET gb_docboy_joypad_interrupt ${i} rom)
+  list(GET gb_docboy_joypad_interrupt ${j} button)
+  string(REPLACE "_" "-" name "${rom}")
+  gb_rom_test(docboy-joypad-${name} PHASE 6
+    SOURCE docboy ROM "joypad/interactive/joypad_${rom}.gb"
+    ${gb_docboy_result}
+    INPUTS ld-b-b:${button}:press
+    LABELS gate)
+endforeach()
+
+# Released after the test's LD C,C, they wait for an interrupt on the
+# release, which only switch bounce raises (SameBoy with its bouncing on;
+# docboy raises it on the release itself). Bounce stays out of the core
+# (docs/ROADMAP.md, phase 6; phase-6.md, D3): EXPECT fail, which SameBoy
+# without bouncing reports too ("What SameBoy does on the gate tests").
+foreach(button_rom a/buttons up/dpad)
+  string(REPLACE "/" ";" button_rom "${button_rom}")
+  list(GET button_rom 0 button)
+  list(GET button_rom 1 rom)
+  gb_rom_test(docboy-joypad-${rom}-interrupt-release PHASE 6
+    SOURCE docboy ROM "joypad/interactive/joypad_${rom}_interrupt_release.gb"
+    ${gb_docboy_result}
+    INPUTS ld-b-b:${button}:press ld-c-c:${button}:release
+    EXPECT fail)
+endforeach()
+
+# Gate criterion 2, visual: each of dmg.json's 26 input cases is one test,
+# "<ROM>/<picture>/<inputs, joined by commas, or ->". A press at 0 and its
+# release at 4 shows the idle picture again.
+set(gb_docboy_joypad_visual
+  "buttons/idle/-"
+  "buttons/a/0:a:press"
+  "buttons/b/0:b:press"
+  "buttons/select/0:select:press"
+  "buttons/start/0:start:press"
+  "buttons/idle/0:a:press,4:a:release"
+  "buttons/idle/0:b:press,4:b:release"
+  "buttons/idle/0:select:press,4:select:release"
+  "buttons/idle/0:start:press,4:start:release"
+  "buttons_dpad/idle/-"
+  "buttons_dpad/a/0:a:press"
+  "buttons_dpad/right/0:right:press"
+  "buttons_dpad/a_right/0:a:press,0:right:press"
+  "dpad/idle/-"
+  "dpad/right/0:right:press"
+  "dpad/left/0:left:press"
+  "dpad/up/0:up:press"
+  "dpad/down/0:down:press"
+  "dpad/idle/0:right:press,4:right:release"
+  "dpad/idle/0:left:press,4:left:release"
+  "dpad/idle/0:up:press,4:up:release"
+  "dpad/idle/0:down:press,4:down:release"
+  "none/idle/-"
+  "none/a/0:a:press"
+  "none/right/0:right:press"
+  "none/a_right/0:a:press,4:right:press")
+foreach(case IN LISTS gb_docboy_joypad_visual)
+  string(REPLACE "/" ";" case "${case}")
+  list(GET case 0 rom)
+  list(GET case 1 picture)
+  list(GET case 2 inputs)
+  set(name "${rom}-${picture}")
+  if(inputs STREQUAL "-")
+    set(inputs "")
+  else()
+    string(REPLACE "," ";" inputs "${inputs}")
+    if(picture STREQUAL "idle")
+      # The press-and-release cases: named after the button released.
+      list(GET inputs 0 first)
+      string(REGEX REPLACE "^[0-9]+:([a-z]+):press$" "\\1" button "${first}")
+      set(name "${rom}-${button}-released")
+    endif()
+  endif()
+  string(REPLACE "_" "-" name "${name}")
+  gb_rom_test(docboy-joypad-visual-${name} PHASE 6
+    SOURCE docboy ROM "joypad/interactive_visual/joypad_${rom}.gb"
+    ${gb_docboy_picture}
+    REFERENCE "joypad/joypad_${rom}_${picture}.png"
+    REFERENCE_SOURCE docboy-results PALETTE ${gb_docboy_palette}
+    INPUTS ${inputs}
+    LABELS gate)
+endforeach()
+
+# Gate criterion 3: STOP's branches, with docboy's clock inputs.
+foreach(rom_input
+    stop_joypad0_interrupt0/8192 stop_joypad0_interrupt1/8192
+    stop_joypad1_interrupt0/0 stop_joypad1_interrupt1/0)
+  string(REPLACE "/" ";" rom_input "${rom_input}")
+  list(GET rom_input 0 rom)
+  list(GET rom_input 1 at)
+  string(REPLACE "_" "-" name "${rom}")
+  gb_rom_test(docboy-${name} PHASE 6
+    SOURCE docboy ROM "cpu/interactive/${rom}.gb"
+    ${gb_docboy_result}
+    INPUTS ${at}:up:press
+    LABELS gate)
+endforeach()
+
+gb_rom_test(docboy-stop-immediate-exit PHASE 6
+  SOURCE docboy ROM "cpu/interactive_visual/stop_immediate_exit.gb"
+  ${gb_docboy_picture}
+  REFERENCE "cpu/stop_immediate_exit.png"
+  REFERENCE_SOURCE docboy-results PALETTE ${gb_docboy_palette}
+  INPUTS 0:a:press 131072:a:release 262144:a:press
+  LABELS gate)
+
+# It needs a joypad interrupt while A stays held, which only switch bounce
+# gives: out of gate criterion 3, registered EXPECT timeout so a change of
+# behaviour shows (maintainer's decision, phase-6.md, D10).
+gb_rom_test(docboy-stop-immediate-exit-joypad-interrupt PHASE 6
+  SOURCE docboy
+  ROM "cpu/interactive_visual/stop_immediate_exit_joypad_interrupt.gb"
+  ${gb_docboy_result}
+  INPUTS 0:a:press 131072:a:release
+  EXPECT timeout)
+
+# Gate criterion 4: DIV and the timer in STOP.
+foreach(rom stop_read_tima_round1 stop_read_tima_round2
+            stop_tima_falling_edge)
+  string(REPLACE "_" "-" name "${rom}")
+  gb_rom_test(docboy-${name} PHASE 6
+    SOURCE docboy ROM "timers/interactive/${rom}.gb"
+    ${gb_docboy_result}
+    INPUTS 65536:a:press
+    LABELS gate)
+endforeach()
+
+# Held-out (docs/ROADMAP.md, phase 6): disabled until phase 6 closes
+# (GB_RUN_HELD_OUT=ON). dmg.json gives the joypad_interrupt_timing_manual
+# tests no input.
+foreach(rom joypad_interrupt_timing_manual_round1
+            joypad_interrupt_timing_manual_round2
+            joypad_interrupt_timing_manual_ei_round1
+            joypad_interrupt_timing_manual_ei_round2)
+  string(REPLACE "_" "-" name "${rom}")
+  gb_rom_test(docboy-${name} PHASE 6
+    SOURCE docboy ROM "interrupts/${rom}.gb"
+    ${gb_docboy_result}
+    LABELS held-out)
+endforeach()
+foreach(rom dma_stop_during_transfer_timing_round1
+            dma_stop_during_transfer_timing_round2)
+  string(REPLACE "_" "-" name "${rom}")
+  gb_rom_test(docboy-${name} PHASE 6
+    SOURCE docboy ROM "dma/interactive/${rom}.gb"
+    ${gb_docboy_result}
+    INPUTS 65536:a:press
     LABELS held-out)
 endforeach()

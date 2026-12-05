@@ -5,7 +5,7 @@
 
 set(gb_romtest_data "${CMAKE_CURRENT_SOURCE_DIR}/data")
 
-# --- Unit tests: detectors, PNG decoder, SHA-256 ------------------------------
+# --- Unit tests: detectors, input script, PNG decoder, SHA-256 ------------
 
 gb_add_test(test_romtest_detect test_detect.c)
 target_link_libraries(test_romtest_detect PRIVATE romtest)
@@ -14,6 +14,9 @@ gb_add_test(test_romtest_png test_png.c)
 target_link_libraries(test_romtest_png PRIVATE romtest)
 target_compile_definitions(test_romtest_png PRIVATE
   GB_ROMTEST_DATA_DIR="${gb_romtest_data}")
+
+gb_add_test(test_romtest_script test_script.c)
+target_link_libraries(test_romtest_script PRIVATE romtest)
 
 gb_add_test(test_romtest_sha256 test_sha256.c)
 target_link_libraries(test_romtest_sha256 PRIVATE romtest)
@@ -127,6 +130,33 @@ gb_rom_test(romtest_rejects_palette_far_from_reference PHASE 1 EMPTY_CORE
 set_tests_properties(romtest_rejects_palette_far_from_reference PROPERTIES
   PASS_REGULAR_EXPRESSION "further than 50 grey levels")
 list(APPEND gb_romtest_self_tests romtest_rejects_palette_far_from_reference)
+
+# The input script reaches the core (docs/research/phase-6.md, D7): the
+# empty core reads the buttons last set back at $FF00, active low
+# (tools/gb-romtest/empty_core.c), and its CPU sits at the $0100 handoff
+# from clock 0. A press at 0 is read at the first frame's end; one at the
+# second frame's end is not there when the first frame is judged, and is
+# when the second is. The last case reads $FF as still running, so it is
+# judged at each frame's end until $EF shows: B, pressed and released at
+# the first frame's last clock, must not be seen there (it would read $DF
+# and fail), and A, due at the second frame's last instruction boundary
+# (the empty core steps 4 clocks at a time), must be.
+set(gb_input_memory
+  DETECTOR memory-byte STOP memory-result
+  MEMORY ADDRESS 0xFF00 PASS 0xEF FAIL 0xFF)
+gb_rom_test(romtest_empty_core_input_lands PHASE 6 EMPTY_CORE
+  ROM "${gb_nop_rom}" ${gb_input_memory} BUDGET_FRAMES 1
+  INPUTS 0:a:press)
+gb_rom_test(romtest_empty_core_input_waits_for_its_clock PHASE 6 EMPTY_CORE
+  ROM "${gb_nop_rom}" ${gb_input_memory} BUDGET_FRAMES 1
+  INPUTS 140448:a:press EXPECT fail)
+gb_rom_test(romtest_empty_core_input_lands_at_its_clock PHASE 6 EMPTY_CORE
+  ROM "${gb_nop_rom}" DETECTOR memory-byte STOP memory-result
+  MEMORY ADDRESS 0xFF00 PASS 0xEF RUNNING 0xFF BUDGET_FRAMES 2
+  INPUTS 70224:b:press 70224:b:release 140444:a:press)
+list(APPEND gb_romtest_self_tests romtest_empty_core_input_lands
+  romtest_empty_core_input_waits_for_its_clock
+  romtest_empty_core_input_lands_at_its_clock)
 
 foreach(test IN LISTS gb_romtest_self_tests)
   if(NOT test STREQUAL "romtest_make_nop_rom")

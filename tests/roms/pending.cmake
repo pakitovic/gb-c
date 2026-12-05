@@ -77,5 +77,56 @@
 #
 # The read trigger (D5, fourth step) lets 2-causes, 8-instr_effect and
 # the aggregate pass: the list is empty again.
+#
+# Phase 5 closed with the list empty. Phase 6 registers its gate lists
+# (docs/research/phase-6.md, D6, first step): the core has no joypad and
+# STOP only in its minimal form, and JOYP reads $FF. The gate tests that
+# pass already are not listed: an unselected row raises no interrupt
+# (joypad_buttons_dpad_interrupt, joypad_dpad_buttons_interrupt), nothing
+# shows with neither row selected (the four joypad_none cases) and
+# stop_immediate_exit ends on a blank screen. Grouped by gate criterion
+# (docs/ROADMAP.md, phase 6).
 
-set(GB_ROM_PENDING "")
+set(GB_ROM_PENDING
+  # Criterion 1: JOYP after the boot ROM.
+  gbmicrotest-poweron-joy-000
+  docboy-boot-regs-joypad
+  # Criterion 2: the matrix and its interrupt.
+  docboy-joypad-buttons-buttons-interrupt
+  docboy-joypad-dpad-dpad-interrupt
+  docboy-joypad-keep-pressed-interrupt
+  docboy-joypad-press-while-disabled-read-while-enabled
+  docboy-joypad-visual-buttons-a
+  docboy-joypad-visual-buttons-a-released
+  docboy-joypad-visual-buttons-b
+  docboy-joypad-visual-buttons-b-released
+  docboy-joypad-visual-buttons-dpad-a
+  docboy-joypad-visual-buttons-dpad-a-right
+  docboy-joypad-visual-buttons-dpad-idle
+  docboy-joypad-visual-buttons-dpad-right
+  docboy-joypad-visual-buttons-idle
+  docboy-joypad-visual-buttons-select
+  docboy-joypad-visual-buttons-select-released
+  docboy-joypad-visual-buttons-start
+  docboy-joypad-visual-buttons-start-released
+  docboy-joypad-visual-dpad-down
+  docboy-joypad-visual-dpad-down-released
+  docboy-joypad-visual-dpad-idle
+  docboy-joypad-visual-dpad-left
+  docboy-joypad-visual-dpad-left-released
+  docboy-joypad-visual-dpad-right
+  docboy-joypad-visual-dpad-right-released
+  docboy-joypad-visual-dpad-up
+  docboy-joypad-visual-dpad-up-released
+  # Criterion 3: STOP's branches.
+  docboy-stop-joypad0-interrupt0
+  docboy-stop-joypad0-interrupt1
+  docboy-stop-joypad1-interrupt0
+  docboy-stop-joypad1-interrupt1
+  # Criterion 4: DIV and the timer in STOP.
+  docboy-stop-read-tima-round1
+  docboy-stop-read-tima-round2
+  docboy-stop-tima-falling-edge
+  # Criterion 5: the interrupt across the frame.
+  little-things-gb-tellinglys
+)

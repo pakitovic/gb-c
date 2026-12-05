@@ -222,6 +222,52 @@ foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
 endforeach()
 list(APPEND gb_sc_tests ${gb_sc_oam_bug_synthetic_tests})
 
+# Phase 6 gate, criterion 7 (docs/research/phase-6.md, "ROM test lists"):
+# gb-c and SameBoy agree on every register and CY at every instruction from
+# the $0100 handoff on docboy's STOP and timer tests (tests/roms/docboy.cmake),
+# each core fed the test's input script at the same instruction boundaries
+# (D7; --input). "<ROM path>|<inputs, joined by commas>".
+#
+# Each test ends asleep for good, so a comparison ends when both cores stop
+# giving entries at the same one ("no divergence in N instructions", N the
+# entries both gave; compare.c), never at the 2,000,000 that bound a core
+# that keeps running. The timer and joypad tests end in a HALT that nothing
+# wakes, about 49,600 entries in on SameBoy; stop_immediate_exit executes
+# STOP with A held, which takes the HALT branch with the joypad interrupt
+# disabled (source/dmg/cpu/interactive_visual/stop_immediate_exit.asm),
+# 1,150 entries in. A core woken by a later input gives one entry more and
+# diverges: with a script, gb-c's side waits 600 frames for an entry, as
+# SameBoy's waits 10 s. gb-c's minimal STOP never wakes either, so
+# stop_immediate_exit agrees already and is not pending.
+#
+# The others are pending until the joypad and STOP land (D6, second and
+# fourth steps), as the oam_bug singles were: passing only on a reported
+# divergence, so a crash or a tool error stays red, and so does "no
+# divergence" the day it agrees. The change that makes one agree removes it
+# from gb_sc_docboy_stop_pending in the same commit.
+set(gb_sc_docboy_stop_roms
+  "cpu/interactive/stop_joypad0_interrupt0|8192:up:press"
+  "cpu/interactive/stop_joypad0_interrupt1|8192:up:press"
+  "cpu/interactive/stop_joypad1_interrupt0|0:up:press"
+  "cpu/interactive/stop_joypad1_interrupt1|0:up:press"
+  "cpu/interactive_visual/stop_immediate_exit|0:a:press,131072:a:release,262144:a:press"
+  "timers/interactive/stop_read_tima_round1|65536:a:press"
+  "timers/interactive/stop_read_tima_round2|65536:a:press"
+  "timers/interactive/stop_tima_falling_edge|65536:a:press")
+set(gb_sc_docboy_stop_instructions 2000000)
+set(gb_sc_docboy_stop_tests "")
+set(gb_sc_docboy_stop_pending "")
+foreach(entry IN LISTS gb_sc_docboy_stop_roms)
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  get_filename_component(name "${rom}" NAME)
+  list(APPEND gb_sc_docboy_stop_tests sameboy_compare_docboy_${name})
+  if(NOT name STREQUAL "stop_immediate_exit")
+    list(APPEND gb_sc_docboy_stop_pending sameboy_compare_docboy_${name})
+  endif()
+endforeach()
+list(APPEND gb_sc_tests ${gb_sc_docboy_stop_tests})
+
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
   # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds, and the CI
   # presets other than asan-ubsan): not even listed. Enabled but not downloaded: listed and skipped.
@@ -396,6 +442,33 @@ foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
   endif()
 endforeach()
 
+gb_rom_source_status(docboy gb_sc_docboy_dir gb_sc_docboy_status)
+foreach(entry IN LISTS gb_sc_docboy_stop_roms)
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 inputs)
+  get_filename_component(name "${rom}" NAME)
+  set(test sameboy_compare_docboy_${name})
+  string(REPLACE "," ";" inputs "${inputs}")
+  set(input_args "")
+  foreach(input IN LISTS inputs)
+    list(APPEND input_args --input ${input})
+  endforeach()
+  add_test(NAME ${test}
+    COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+            --rom "${gb_sc_docboy_dir}/${rom}.gb"
+            --max-instructions ${gb_sc_docboy_stop_instructions}
+            ${input_args})
+  set_tests_properties(${test} PROPERTIES SKIP_RETURN_CODE 77)
+  if(test IN_LIST gb_sc_docboy_stop_pending)
+    set_tests_properties(${test} PROPERTIES
+      PASS_REGULAR_EXPRESSION "divergence at entry [0-9]+:")
+  else()
+    set_tests_properties(${test} PROPERTIES
+      PASS_REGULAR_EXPRESSION "^no divergence in [0-9]+ instructions")
+  endif()
+endforeach()
+
 # gb-c's power-on WRAM, HRAM and OAM against SameBoy's, both drawn from the
 # same seed (docs/research/phase-4.md, D6).
 add_executable(test_power_on_ram test_power_on_ram.c)
@@ -419,3 +492,5 @@ set_tests_properties(${gb_sc_dma_ppu_tests}
   PROPERTIES LABELS "phase4;sameboy-compare;rung7")
 set_tests_properties(${gb_sc_oam_bug_tests} ${gb_sc_oam_bug_synthetic_tests}
   PROPERTIES LABELS "phase5;sameboy-compare;gate")
+set_tests_properties(${gb_sc_docboy_stop_tests}
+  PROPERTIES LABELS "phase6;sameboy-compare;gate")
