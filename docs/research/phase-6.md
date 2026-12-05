@@ -11,7 +11,7 @@ this change deletes; every note was checked against its source and is
 either confirmed below or corrected.
 
 **Status: draft, 2026-12-05.** D1–D8 are proposed; Q1–Q6 are put to the
-maintainer one at a time: Q1–Q3 are decided (D9–D11), Q4–Q6 are open.
+maintainer one at a time: Q1–Q4 are decided (D9–D12), Q5 and Q6 are open.
 
 Phase 6 adds the joypad behind `JOYP` (`$FF00`) and completes `STOP`: the
 branches with a button held, the `DIV` reset, the counter frozen while
@@ -411,13 +411,25 @@ the one SameBoy's author marks "I don't trust this if", and no listed test
 runs `STOP` with IME set, so the IME-set branch is recorded as untested. A
 unit test pins both branches; a hardware test with IME set would reopen it.
 
+### D12. The input script takes docboy's opcode trigger
+
+Maintainer's decision (Q4, 2026-12-05). Besides a clock count from `$0100`,
+a script entry can fire right after the next `LD B,B` or `LD C,C` executed,
+as docboy's `trigger_at_instruction` does for its eight `joypad/interactive`
+tests. It lives in the bench (`gb-romtest`, `tools/sameboy-compare`), which
+watches the opcode through the hook it already has; the core never sees it,
+so anti-hack rule 3 (no detection of code patterns to change behaviour) is
+untouched. A clock time measured on SameBoy per test was the alternative,
+rejected because it ties the script to one emulator. The roadmap's bench
+deliverable is amended to match.
+
 ## ROM test lists
 
 | Test | Source | Detector | Label |
 |---|---|---|---|
 | gbmicrotest `poweron_joy_000` | c-sp v7.0 | `$FF82` (`gb_gbmicrotest`) | gate (criterion 1) |
 | docboy `boot/boot_regs_joypad` | docboy `63fba7b`, file by file, SHA-256 each | `memory-byte` `$FFF0` | gate (1) |
-| docboy `joypad/interactive/*` except the two `_release` | docboy | `$FFF0`, opcode-triggered script (Q4) | gate (2) |
+| docboy `joypad/interactive/*` except the two `_release` | docboy | `$FFF0`, opcode-triggered script (D12) | gate (2) |
 | docboy `joypad_buttons_interrupt_release`, `joypad_dpad_interrupt_release` | docboy | `$FFF0` | `EXPECT fail` (bounce; roadmap) |
 | docboy `joypad/interactive_visual/*`, 24 cases | docboy, ROMs and PNGs | `framebuffer` | gate (2) |
 | docboy `cpu/interactive/stop_joypad{0,1}_interrupt{0,1}`, `cpu/interactive_visual/stop_immediate_exit` | docboy | `$FFF0`, `framebuffer` | gate (3) |
@@ -439,8 +451,8 @@ or `STOP` test (the notes; confirmed).
 
 - Gate criterion 7 also covers Blargg `oam_bug/7-timing_effect` for
   10,000,000 instructions (D8), and, if Q5 says so, Alleyway frame by frame.
-- The bench deliverable's script takes an opcode trigger besides clock times,
-  if Q4 says so.
+- The bench deliverable's script takes an opcode trigger besides clock times
+  (D12, done).
 - Gate criterion 3 without `stop_immediate_exit_joypad_interrupt` (D10, done).
 
 ## Open questions (one at a time)
@@ -467,7 +479,8 @@ or `STOP` test (the notes; confirmed).
    if" by its author and no listed test runs `STOP` with IME set.
    Recommended: SameBoy's condition as written (the default oracle),
    recorded as untested with IME set.
-4. **Q4 — docboy's opcode trigger.** Eight gate tests press "after `LD
+4. ~~**Q4 — docboy's opcode trigger.**~~ Decided (D12).
+   **Q4 as asked:** Eight gate tests press "after `LD
    B,B`", not at a time. Recommended: the bench's script accepts "after the
    next `LD B,B`/`LD C,C`" besides clock times, through the opcode hook the
    bench already has; it lives in the bench, never in the core (anti-hack
@@ -498,3 +511,4 @@ PPU 1,541 of 4,000. Q6 proposes the joypad's row.
 | 2026-12-05 | D9 (Q1, maintainer's decision): the DMG PPU is frozen while stopped, as SameBoy's, with frames of BGP's colour 0 handed over; unverified on hardware, the picture stays outside the gate. |
 | 2026-12-05 | D10 (Q2, maintainer's decision): `stop_immediate_exit_joypad_interrupt` leaves gate criterion 3 (it needs bounce) and is registered `EXPECT timeout`; roadmap amended. |
 | 2026-12-05 | D11 (Q3, maintainer's decision): SameBoy's 4-clock `DIV` hold on STOP entry, with IME clear only; the IME-set branch recorded as untested by any listed test. |
+| 2026-12-05 | D12 (Q4, maintainer's decision): the bench's input script also fires after the next `LD B,B`/`LD C,C`, docboy's trigger, in the bench only; roadmap's bench deliverable amended. |

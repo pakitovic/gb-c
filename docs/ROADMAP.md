@@ -181,7 +181,7 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 - SameBoy's DMG selection switch delay (`Core/memory.c`, `JOYP` write), with a unit test citing its line.
 - `STOP`'s four DMG branches, the `DIV` reset on entry, the counter frozen while stopped (timer, serial clock) and the wake-up by a selected line.
 - Switch bounce stays out of the core: it belongs to the mechanical switch, not the chip, and SameBoy is compared with its bouncing turned off (`GB_set_emulate_joypad_bouncing()`).
-- Bench: `gb-romtest` gains an input script (button presses and releases at T-cycle times), and `tools/sameboy-compare` feeds the same script to both cores.
+- Bench: `gb-romtest` gains an input script (button presses and releases at T-cycle times, or right after the next `LD B,B`/`LD C,C`, docboy's trigger; maintainer's decision, `docs/research/phase-6.md`, D12), and `tools/sameboy-compare` feeds the same script to both cores.
 - Test lists: docboy's joypad and `STOP` ROMs fetched file by file from a pinned docboy commit with SHA-256, gbmicrotest `poweron_joy_000`, little-things-gb `tellinglys`. Alleyway (local ROM, `skipped` when missing) compared frame by frame against SameBoy from power-on, the commercial case of the OAM corruption bug that needs `JOYP` to run the same code on both cores (`docs/research/phase-5.md`, D10).
 
 **Gate**
