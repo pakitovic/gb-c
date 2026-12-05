@@ -428,6 +428,10 @@ static void oam_bug_read(gb_core_t *gb)
     uint8_t *oam = gb->oam;
     unsigned kind, i;
 
+    /* Row $A0 never comes under the write lock, which lifts while the row
+     * is still $98 (display.c:1815-1822); were it reached, SameBoy would
+     * copy past its OAM array (memory.c:239-240), so it stays excluded as
+     * in oam_bug_write(). */
     if (row < 0x08u || row >= 0xA0u) /* also GB_OAM_ROW_NONE */
         return;
     kind = row & 0x18u;

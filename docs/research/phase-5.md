@@ -400,8 +400,10 @@ locked (dots 80-83, rows `$98` and `$A0`) nothing happens: SameBoy's
 address-dependent cases there stay out (M5, D4). Blargg `2-causes`,
 `8-instr_effect` and the aggregate pass, and `sameboy-compare` agrees on
 all eight singles (`7` to its JOYP limit). Unit tests: "read takes its
-row's pattern" (base and secondary rows, any address in the range) and
-"read outside the write lock" (`tests/unit/test_oam_bug.c`). D7's sweep
+row's pattern" (base and secondary rows, any address in the range), "read
+rows $20, $40, $60 and $80" (16 OAM fills each) and "read outside the
+write lock" (`tests/unit/test_oam_bug.c`); each removal in D7's table
+turns them red too. D7's sweep
 is three synthetic ROMs (`tools/sameboy-compare/oam_bug_rom.h`):
 `oam-bug-read` (`LD A,(HL)`), `oam-bug-read-inc` (`LD A,(HL+)`, D6's read
 with an IDU step) and `oam-bug-inc-bc` (D10). Each runs its access at 32
@@ -627,3 +629,4 @@ PPU 1,541 (`ppu.c`).
 | 2026-12-04 | D5's second step: the PPU reports the OAM row (`gb_ppu_oam_row()`), measured against SameBoy dot by dot (D2); no trigger yet, so no ROM test changes. |
 | 2026-12-05 | D5's third step: the write and IDU triggers (write pattern); `4` and `5` pass, `sameboy-compare` agrees on `4`, `5` and `7` (`7` limited to 6,600,000 instructions until phase 6 models `JOYP`, maintainer's decision). |
 | 2026-12-05 | D5's fourth step: the read trigger, SameBoy's whole DMG-B read (D6, D7); `2`, `8` and the aggregate pass, `sameboy-compare` agrees on the eight singles and on D7's and D10's synthetic sweep ROMs; each read formula listed under D7 with the removal that turns the sweep red. |
+| 2026-12-05 | AGE `oam-read-dmgC-cgbBC`, a phase 4 held-out test verified on a DMG-C, fails since the read trigger, with the registers SameBoy DMG-B ends with (`sameboy-compare`, no divergence to its `LD B,B`): registered `EXPECT fail` beside `oam-write-dmgC` under `AGENTS.md`'s revision rule. The formulas behind it are the ones SameBoy calls "*extremely* revision and instance specific", adopted by D7; a DMG-B hardware result would reopen it. |
