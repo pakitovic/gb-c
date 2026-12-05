@@ -2,13 +2,13 @@
 # (docs/research/phase-1.md, D1-D4). Registered as CTest tests with
 # gb_rom_test() (cmake/GbRomTest.cmake).
 
-# Detectors, PNG decoder and SHA-256: pure code, unit-tested on their own
+# Detectors, input script, PNG decoder and SHA-256: pure code, unit-tested on their own
 # (tests/romtest/). They need the API's types (detect.h includes gb/gb.h),
 # not the core's code: gb-romtest chooses which core it links below.
 # Linking gb::core here also put libgb_core.a twice on the link line of
 # tests that link gb::core themselves, which Apple's linker reports as
 # "ignoring duplicate libraries".
-add_library(romtest STATIC detect.c png.c sha256.c)
+add_library(romtest STATIC detect.c png.c script.c sha256.c)
 target_include_directories(romtest PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(romtest PUBLIC gb_compile_options gb::headers)
 if(MSVC)

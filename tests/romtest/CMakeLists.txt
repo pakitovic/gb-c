@@ -5,7 +5,7 @@
 
 set(gb_romtest_data "${CMAKE_CURRENT_SOURCE_DIR}/data")
 
-# --- Unit tests: detectors, PNG decoder, SHA-256 ------------------------------
+# --- Unit tests: detectors, input script, PNG decoder, SHA-256 ------------
 
 gb_add_test(test_romtest_detect test_detect.c)
 target_link_libraries(test_romtest_detect PRIVATE romtest)
@@ -14,6 +14,9 @@ gb_add_test(test_romtest_png test_png.c)
 target_link_libraries(test_romtest_png PRIVATE romtest)
 target_compile_definitions(test_romtest_png PRIVATE
   GB_ROMTEST_DATA_DIR="${gb_romtest_data}")
+
+gb_add_test(test_romtest_script test_script.c)
+target_link_libraries(test_romtest_script PRIVATE romtest)
 
 gb_add_test(test_romtest_sha256 test_sha256.c)
 target_link_libraries(test_romtest_sha256 PRIVATE romtest)

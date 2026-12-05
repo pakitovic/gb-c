@@ -72,18 +72,32 @@ void gb_set_callbacks(gb_core_t *gb, const gb_callbacks *callbacks)
         memset(&gb->callbacks, 0, sizeof gb->callbacks);
 }
 
+/* The LCD is off: a frame ends every GB_CLOCKS_PER_FRAME clocks, with the
+ * vblank event and a blank frame (gb.h), which the empty core never draws.
+ * gb-romtest steps the core and ends its frames there. */
+static void end_frame_if_due(gb_core_t *gb)
+{
+    if (gb->clocks % GB_CLOCKS_PER_FRAME == 0u && gb->callbacks.vblank != NULL)
+        gb->callbacks.vblank(gb->callbacks.user);
+}
+
 /* One M-cycle with nothing in it. */
 uint32_t gb_step(gb_core_t *gb)
 {
     gb->clocks += 4u;
+    end_frame_if_due(gb);
     return 4u;
 }
 
-/* A frame's worth of clocks, as gb.h specifies while the LCD is off. */
+/* To the end of the frame, as gb.h specifies while the LCD is off. */
 uint32_t gb_run_frame(gb_core_t *gb)
 {
-    gb->clocks += GB_CLOCKS_PER_FRAME;
-    return GB_CLOCKS_PER_FRAME;
+    uint32_t n =
+        (uint32_t)(GB_CLOCKS_PER_FRAME - gb->clocks % GB_CLOCKS_PER_FRAME);
+
+    gb->clocks += n;
+    end_frame_if_due(gb);
+    return n;
 }
 
 void gb_request_stop(gb_core_t *gb)
