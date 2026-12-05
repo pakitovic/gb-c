@@ -186,6 +186,7 @@ set(gb_sc_oam_bug_roms
   6-timing_no_bug 7-timing_effect 8-instr_effect)
 set(gb_sc_oam_bug_pending
   2-causes 8-instr_effect)
+set(gb_sc_oam_bug_tests "")
 # 7-timing_effect, once crashed, runs away through copy_to_wram_then_run
 # (common/shell.s) from an address past $FE00 and reads JOYP ($FF00) at
 # instruction 6,657,764, where SameBoy reads $CF and gb-c $FF: JOYP is
@@ -193,11 +194,28 @@ set(gb_sc_oam_bug_pending
 # that read, past the corruption, the overflow and the crash; phase 6
 # gives it back the 10,000,000 instructions of the others.
 set(gb_sc_oam_bug_7_instructions 6600000)
-set(gb_sc_oam_bug_tests "")
 foreach(rom IN LISTS gb_sc_oam_bug_roms)
   list(APPEND gb_sc_oam_bug_tests sameboy_compare_blargg_oam_bug_${rom})
 endforeach()
 list(APPEND gb_sc_tests ${gb_sc_oam_bug_tests})
+
+# Phase 5 gate, criterion 4 (docs/research/phase-5.md, D7, D10): the
+# synthetic sweep ROMs (tools/sameboy-compare/oam_bug_rom.h) run a read,
+# a read with an IDU step and Alleyway's INC BC at every M-cycle of a
+# line's mode 2 and its edges, each on 32 OAM patterns, and read OAM back
+# through the registers. 350,000 instructions run each ROM's 1,024
+# iterations, about 330,000 instructions. Each of SameBoy's DMG-B read
+# formulas turns the read ROMs red when it is removed. The two read ROMs
+# are pending until the read trigger lands (D5, fourth step), as the
+# singles above are.
+set(gb_sc_oam_bug_synthetic_pending oam-bug-read oam-bug-read-inc)
+set(gb_sc_oam_bug_synthetic_roms oam-bug-read oam-bug-read-inc oam-bug-inc-bc)
+set(gb_sc_oam_bug_synthetic_instructions 350000)
+set(gb_sc_oam_bug_synthetic_tests "")
+foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
+  list(APPEND gb_sc_oam_bug_synthetic_tests sameboy_compare_${rom})
+endforeach()
+list(APPEND gb_sc_tests ${gb_sc_oam_bug_synthetic_tests})
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
   # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds, and the CI
@@ -356,6 +374,23 @@ foreach(rom IN LISTS gb_sc_oam_bug_roms)
   endif()
 endforeach()
 
+foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
+  add_test(NAME sameboy_compare_${rom}
+    COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+            --synthetic ${rom}
+            --max-instructions ${gb_sc_oam_bug_synthetic_instructions})
+  set_tests_properties(sameboy_compare_${rom} PROPERTIES
+    SKIP_RETURN_CODE 77)
+  if(rom IN_LIST gb_sc_oam_bug_synthetic_pending)
+    set_tests_properties(sameboy_compare_${rom} PROPERTIES
+      PASS_REGULAR_EXPRESSION "divergence at entry [0-9]+:")
+  else()
+    set_tests_properties(sameboy_compare_${rom} PROPERTIES
+      PASS_REGULAR_EXPRESSION
+      "^no divergence in ${gb_sc_oam_bug_synthetic_instructions} instructions")
+  endif()
+endforeach()
+
 # gb-c's power-on WRAM, HRAM and OAM against SameBoy's, both drawn from the
 # same seed (docs/research/phase-4.md, D6).
 add_executable(test_power_on_ram test_power_on_ram.c)
@@ -377,5 +412,5 @@ set_tests_properties(${gb_sc_dma_tests} ${gb_sc_mooneye_dma_tests}
   PROPERTIES LABELS "phase4;sameboy-compare;rung6")
 set_tests_properties(${gb_sc_dma_ppu_tests}
   PROPERTIES LABELS "phase4;sameboy-compare;rung7")
-set_tests_properties(${gb_sc_oam_bug_tests}
+set_tests_properties(${gb_sc_oam_bug_tests} ${gb_sc_oam_bug_synthetic_tests}
   PROPERTIES LABELS "phase5;sameboy-compare;gate")
