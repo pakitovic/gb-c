@@ -191,7 +191,8 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 - [ ] docboy `DIV` and timer in `STOP`: `timers/interactive/stop_read_tima_round1`, `stop_read_tima_round2`, `stop_tima_falling_edge`.
 - [ ] little-things-gb `tellinglys` matches `tellinglys-dmg.png` with the eight presses spread over the frame.
 - [ ] Unit tests for the matrix (each row, both, none), the edge on a selection write, no interrupt from an unselected row, the selection switch delay, the four `STOP` branches, the `DIV` reset, the frozen counter and the wake-up, each citing its source.
-- [ ] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on the docboy `STOP` and timer tests above, with the same input script on both cores.
+- [ ] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on the docboy `STOP` and timer tests above, with the same input script on both cores, and on Blargg `oam_bug/7-timing_effect` for 10,000,000 instructions, the limit phase 5 lowered until `JOYP` reads as SameBoy's (`docs/research/phase-6.md`, D8).
+- [ ] `tools/sameboy-compare frames` finds no differing frame on Alleyway in 4,000 frames from power-on, past its OAM corruption at frame 3,245; a local ROM, `skipped` in CI and checked on the maintainer's machine (maintainer's decision, `docs/research/phase-6.md`, D13).
 - [ ] Dossier review done.
 - [ ] **Held-out** tests run at the end: docboy `interrupts/joypad_interrupt_timing_manual_round1`, `_round2`, `_ei_round1`, `_ei_round2` and `dma/interactive/dma_stop_during_transfer_timing_round1`, `_round2`. Failures are analysed by mechanism; debugged tests become normal gate tests.
 - [ ] Joypad within a line budget agreed when the phase starts (`AGENTS.md` has no joypad row yet).
