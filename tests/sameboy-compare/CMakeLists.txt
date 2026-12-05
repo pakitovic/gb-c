@@ -400,10 +400,15 @@ set_tests_properties(${gb_sc_mooneye_dma_tests} PROPERTIES
 
 foreach(rom IN LISTS gb_sc_oam_bug_roms)
   set(test sameboy_compare_blargg_oam_bug_${rom})
-  # 7-timing_effect, once crashed, runs away and reads JOYP at
-  # instruction 6,657,764: it ran 6,600,000 until the joypad gave JOYP
-  # SameBoy's $CF (docs/research/phase-6.md, D8).
+  # 7-timing_effect, once crashed, runs away up through I/O: it reads
+  # JOYP at entry 6,657,764 (SameBoy's $CF since phase 6's joypad) and
+  # NR10 at 6,657,828, where SameBoy reads $80 and gb-c, with no APU,
+  # $FF. It stops between the two until phase 8, the DMG APU, gives it
+  # the others' 10,000,000 (docs/research/phase-6.md, D8, amended).
   set(instructions 10000000)
+  if(rom STREQUAL "7-timing_effect")
+    set(instructions 6657800)
+  endif()
   add_test(NAME ${test}
     COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
             --rom "${gb_sc_roms_dir}/blargg/oam_bug/rom_singles/${rom}.gb"
