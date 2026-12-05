@@ -71,12 +71,12 @@
 # 6-timing_no_bug need none and pass, so they are not listed; the others
 # and c-sp's aggregate wait for the write and IDU triggers (D5, third
 # step) and the read trigger (fourth step).
+#
+# The write and IDU triggers (D5, third step) let 4-scanline_timing and
+# 5-timing_bug pass, which leave the list.
 
 set(GB_ROM_PENDING
-  # Write and IDU triggers (D5, third step).
-  blargg-oam-bug-4-scanline-timing
-  blargg-oam-bug-5-timing-bug
-  # Read trigger (D5, fourth step); the aggregate also needs the third.
+  # Read trigger (D5, fourth step).
   blargg-oam-bug-2-causes
   blargg-oam-bug-8-instr-effect
   blargg-oam-bug)

@@ -368,6 +368,28 @@ it (gate criterion 5).
    them: `2`, `8`, the aggregate, the eight `sameboy-compare` runs.
 5. Unit tests per trigger (gate criterion 4), dossier review, held-out run.
 
+**Third step, done (2026-12-05).** The bus applies the write pattern
+(`oam_bug_write()`, `bus.c`) from two places: a CPU write to `$FE00-$FEFF`
+that the PPU's OAM write lock drops, checked before the OAM DMA
+(`cpu_write()`; SameBoy `write_high_memory`, `memory.c:1373-1383`), and an
+IDU cycle with its value in that range, whatever the locks and the DMA
+(`gb_cpu_cycle_idu()`; SameBoy `cycle_oam_bug`, `GB_trigger_oam_bug`). Both
+take the row with the PPU caught up to the start of the M-cycle (D3). Rows
+`$00` and `$A0` change nothing (M2); no SameBoy special case entered (D4).
+Unit tests: `tests/unit/test_oam_bug.c` (the pattern on every row `$08`-`$98`,
+any address in the range, the IDU cycle, rows `$00` and `$A0`, nothing
+outside the scan or with the LCD off, the row at the start of the M-cycle,
+a write during an OAM DMA). Blargg `4-scanline_timing` and `5-timing_bug`
+pass on `$A000`; `sameboy-compare` agrees on `4`, `5` and `7`. The
+aggregate, `2` and `8` wait for the read trigger.
+
+`7-timing_effect` agrees with SameBoy for 6,657,763 instructions, through
+the corruption, the text overflow and the crash, until its runaway code
+(`copy_to_wram_then_run`, `common/shell.s`, from an address past `$FE00`)
+reads `JOYP`: SameBoy reads `$CF` and gb-c, with no joypad until phase 6,
+`$FF`. Its comparison runs 6,600,000 instructions until phase 6 models
+`JOYP` and gives it the others' 10,000,000.
+
 ### D6. The read pattern is selected by the row, as SameBoy's
 
 Maintainer's decision (Q1, 2026-12-04). Every CPU read of `$FE00-$FEFF`

@@ -122,8 +122,8 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
  * $FF (SameBoy read_high_memory, memory.c:548-560); $FEA0-$FEFF, past the
  * 160 bytes of OAM, reads $00 when not blocked (Pan Docs, "FEA0-FEFF
  * range"; SameBoy GB_read_oam, memory.c:502, DMG-B). An OAM DMA reads
- * $FF over the whole range too (dma.c). The OAM corruption these accesses
- * trigger is phase 5's. */
+ * $FF over the whole range too (dma.c). The OAM corruption a read
+ * triggers is D5's fourth step; a write's is cpu_write()'s. */
 static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
 {
     if ((gb_ppu_locks(gb) & (GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE))
@@ -346,6 +346,52 @@ static void sync_but(gb_core_t *gb, unsigned early)
     run_owed(gb, early);
 }
 
+/* --- The DMG OAM corruption bug (phase-5.md, M1-M4, M6, D1, D3) ----------
+ *
+ * While the PPU scans OAM in mode 2, an address in $FE00-$FEFF on the bus
+ * shorts the row the scan is reading with the row before (Pan Docs, "OAM
+ * Corruption Bug"). Two triggers reach it: a CPU access to that range,
+ * and an IDU cycle, whose 16-bit value the IDU drives on the address bus
+ * (GBCTR; cpu.h). The PPU owns the row (gb_ppu_oam_row(), D2); which
+ * instruction caused the access does not matter (docs/ROADMAP.md: "never
+ * from a list of opcodes"). Each trigger asks for the row with the PPU
+ * caught up to the start of its M-cycle, as SameBoy's cycle_write and
+ * cycle_oam_bug apply their pending clocks first (sm83_cpu.c:113-135,
+ * 326-333; D3). DMG only: gb_core_t holds a DMG-B (D1).
+ *
+ * The write pattern, which the IDU cycle shares (Pan Docs; SameBoy
+ * GB_trigger_oam_bug, memory.c:93-108; docboy oam_bug_write): the row's
+ * first word becomes ((a ^ c) & (b ^ c)) ^ c, the bitwise majority of
+ * itself (a) and the first (b) and third (c) words of the row before, and
+ * its other three words are copied from the row before. The words are
+ * read byte by byte: each bit only meets the same bit of the other words.
+ * Row $00 is not affected (Pan Docs: "objects 0 and 1"), and row $A0,
+ * which SameBoy reports after the scan's last entry, is past OAM: there
+ * SameBoy writes beyond its OAM array, into CGB palette memory, and no
+ * OAM byte changes, so gb-c changes nothing (M2). */
+static void oam_bug_write(gb_core_t *gb)
+{
+    uint8_t row = gb_ppu_oam_row(gb);
+    uint8_t *cur;
+    const uint8_t *prev;
+    unsigned i;
+
+    if (row < 0x08u || row >= 0xA0u) /* also GB_OAM_ROW_NONE */
+        return;
+    cur = &gb->oam[row];
+    prev = cur - 8;
+    for (i = 0; i < 2u; i++)
+        cur[i] = (uint8_t)(((cur[i] ^ prev[4u + i]) & (prev[i] ^ prev[4u + i]))
+                           ^ prev[4u + i]);
+    for (i = 2; i < 8u; i++)
+        cur[i] = prev[i];
+}
+
+static int in_oam_range(uint16_t addr)
+{
+    return addr >= 0xFE00u && addr < 0xFF00u;
+}
+
 /* --- OAM DMA against the CPU (dma.c; phase-4.md, M10) ---------------------
  *
  * While a byte is being copied, a CPU access below $FE00 on the bus the
@@ -367,6 +413,17 @@ static uint8_t cpu_read(const gb_core_t *gb, uint16_t addr)
 
 static void cpu_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
+    /* A write the PPU's OAM lock drops corrupts the row being read, checked
+     * before the OAM DMA as SameBoy does (write_high_memory,
+     * memory.c:1373-1383; M6, D3). Here the order changes nothing: the DMA
+     * never claims $FE00 and up (gb_dma_conflict) and a blocked write never
+     * reaches gb_bus_write. The lock is SameBoy's oam_write_blocked (rung
+     * 2), lifted from dot 80 while the row is still $98, where only an IDU
+     * cycle corrupts; the row is none in mode 3. */
+    if (in_oam_range(addr) && (gb_ppu_locks(gb) & GB_LOCK_OAM_WRITE)) {
+        oam_bug_write(gb);
+        return;
+    }
     if (gb_dma_conflict(gb, addr)) {
         addr = (uint16_t)(gb->dma.src - 1u);
         if (addr >= 0xA000u) {
@@ -471,11 +528,20 @@ uint8_t gb_cpu_cycle_halted(gb_cpu *cpu)
     return flags;
 }
 
-/* The IDU's address matters for the OAM corruption bug only (phase 5). */
+/* The IDU's address matters for the OAM corruption bug only: with the PPU
+ * caught up to the start of the M-cycle, a value in $FE00-$FEFF corrupts
+ * as a write does, whatever the locks and the OAM DMA (SameBoy
+ * cycle_oam_bug, sm83_cpu.c:326-333, and GB_trigger_oam_bug,
+ * memory.c:93-108, which checks neither). */
 void gb_cpu_cycle_idu(gb_cpu *cpu, uint16_t addr)
 {
-    (void)addr;
-    m_cycle(core_of(cpu));
+    gb_core_t *gb = core_of(cpu);
+
+    if (in_oam_range(addr)) {
+        gb_bus_sync(gb);
+        oam_bug_write(gb);
+    }
+    m_cycle(gb);
 }
 
 uint8_t gb_cpu_interrupt_enable(gb_cpu *cpu)
