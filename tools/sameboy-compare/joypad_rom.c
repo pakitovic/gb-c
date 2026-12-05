@@ -102,7 +102,11 @@ const char *gbsc_joypad_rom_name(unsigned i)
  * write that completes the pending switch, one that rewrites the pending
  * value, one equal to the rows wired during the delay, and a short switch
  * started while a longer one has more left, which keeps the longer
- * (memory.c:1597-1625).
+ * (memory.c:1597-1625). The last two cases change a button inside the
+ * delay, where the switch landing and the buttons reaching the lines meet
+ * (GB_joypad_run, joypad.c:212-251): the script presses and releases
+ * Start, of the button row, while 00 -> 30 lets both rows go, then
+ * releases and presses Left, of the d-pad row, while 00 -> 10 lets it go.
  */
 
 /* clang-format off */
@@ -116,7 +120,9 @@ static const uint8_t select_start[] = {
 };
 
 /* {first, second, third, gap}: third 0xFF, no third write; gap 1, the
- * third write 2 M-cycles after the second, else 4. */
+ * third write 2 M-cycles after the second, else 4; gap 2, no third write
+ * but an LD B,B 2 M-cycles after the second, for the next input of the
+ * script to land inside the delay. */
 static const uint8_t select_cases[][4] = {
     {0x00, 0x10, 0xFF, 0}, {0x00, 0x20, 0xFF, 0}, {0x00, 0x30, 0xFF, 0},
     {0x10, 0x00, 0xFF, 0}, {0x10, 0x20, 0xFF, 0}, {0x10, 0x30, 0xFF, 0},
@@ -125,6 +131,7 @@ static const uint8_t select_cases[][4] = {
     {0x00, 0x30, 0x10, 0}, {0x00, 0x10, 0x20, 0}, {0x10, 0x20, 0x30, 0},
     {0x20, 0x30, 0x00, 0}, {0x00, 0x30, 0x30, 0}, {0x00, 0x30, 0x00, 0},
     {0x00, 0x10, 0x30, 1}, {0x20, 0x10, 0x30, 1}, {0x00, 0x20, 0x10, 1},
+    {0x00, 0x30, 0xFF, 2}, {0x00, 0x10, 0xFF, 2},
 };
 /* clang-format on */
 
@@ -150,7 +157,9 @@ static size_t emit_select_case(uint8_t *rom, size_t at, const uint8_t *c,
     unsigned i;
 
     at = emit(rom, at, first, sizeof first);
-    if (c[2] != 0xFFu && c[3])
+    if (c[3] == 2u)
+        rom[at++] = 0x40; /* LD B,B: the next input lands after it */
+    else if (c[2] != 0xFFu && c[3])
         rom[at++] = 0x72; /* LD (HL),D */
     else if (c[2] != 0xFFu)
         at = emit(rom, at, third, sizeof third);

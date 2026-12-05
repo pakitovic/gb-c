@@ -433,6 +433,30 @@ static void test_switch_delay_buttons(gbt_ctx *t)
     GBT_CHECK(t, joyp_after(SELECT_BUTTONS, SELECT_NONE, LEFT_A, 1u) == 0xFFu);
 }
 
+/* The buttons' 12 clocks exactly: read with NOPs 4, 8 and 12 clocks after
+ * 00 -> 20, the switch has landed at 12 and not at 8. */
+static void test_switch_delay_buttons_end(gbt_ctx *t)
+{
+    const uint8_t code[] = {
+        0x06, 0x10,                    /* LD B,16: the post-boot 00 settles */
+        0x05, 0x20,        0xFD,       /* DEC B; JR NZ,-3 */
+        0x3E, SELECT_DPAD, 0xE0, 0x00, /* LD A,$20; LDH (JOYP),A */
+        0x00, 0x00,                    /* $0109: NOPs */
+        0x18, 0xFE,                    /* $010B: JR -2 */
+    };
+    bench *b = bench_new(code, sizeof code);
+
+    gb_set_joypad(b->gb, LEFT_A);
+    while (pc_of(b) != 0x0109u)
+        gb_step(b->gb);
+    GBT_CHECK(t, joyp(b) == 0xECu); /* 4 clocks */
+    gb_step(b->gb);
+    GBT_CHECK(t, joyp(b) == 0xECu); /* 8 */
+    gb_step(b->gb);
+    GBT_CHECK(t, joyp(b) == 0xEDu); /* 12 */
+    bench_free(b);
+}
+
 /* Stopping both rows (00 -> 30) takes the d-pad's 24 clocks. */
 static void test_switch_delay_both(gbt_ctx *t)
 {
@@ -566,6 +590,7 @@ int main(void)
         {"halted_sees_press_in_same_step", test_halted_sees_press_in_same_step},
         {"switch_delay_dpad", test_switch_delay_dpad},
         {"switch_delay_buttons", test_switch_delay_buttons},
+        {"switch_delay_buttons_end", test_switch_delay_buttons_end},
         {"switch_delay_both", test_switch_delay_both},
         {"switch_select_at_once", test_switch_select_at_once},
         {"switch_swap_rows", test_switch_swap_rows},
