@@ -1,0 +1,6 @@
+# Commits that only change layout, for git blame to skip:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# GitHub's blame view reads this file on its own.
+
+# chore: check the C format in CI with a pinned clang-format (#72)
+7710ad833bea766d6658f02ea79f3f379dad6d93
