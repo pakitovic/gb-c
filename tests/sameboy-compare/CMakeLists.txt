@@ -189,13 +189,6 @@ set(gb_sc_oam_bug_roms
 # agree: every single now does, and the list is empty.
 set(gb_sc_oam_bug_pending "")
 set(gb_sc_oam_bug_tests "")
-# 7-timing_effect, once crashed, runs away through copy_to_wram_then_run
-# (common/shell.s) from an address past $FE00 and reads JOYP ($FF00) at
-# instruction 6,657,764, where SameBoy reads $CF and gb-c $FF: JOYP is
-# phase 6's (docs/ROADMAP.md). Until then its comparison stops short of
-# that read, past the corruption, the overflow and the crash; phase 6
-# gives it back the 10,000,000 instructions of the others.
-set(gb_sc_oam_bug_7_instructions 6600000)
 foreach(rom IN LISTS gb_sc_oam_bug_roms)
   list(APPEND gb_sc_oam_bug_tests sameboy_compare_blargg_oam_bug_${rom})
 endforeach()
@@ -267,6 +260,8 @@ foreach(entry IN LISTS gb_sc_docboy_stop_roms)
   endif()
 endforeach()
 list(APPEND gb_sc_tests ${gb_sc_docboy_stop_tests})
+# The joypad interrupt's synthetic ROM (joypad_rom.h).
+list(APPEND gb_sc_tests sameboy_compare_joypad-dispatch)
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
   # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds, and the CI
@@ -379,6 +374,21 @@ foreach(rom IN LISTS gb_sc_dma_ppu_roms)
     PASS_REGULAR_EXPRESSION "^no difference in 520 frames"
     SKIP_RETURN_CODE 77)
 endforeach()
+# The joypad interrupt (docs/research/phase-6.md, M2, M4, D2): presses from
+# the script land at the same boundary on both cores, so the interrupt is
+# taken at the same instruction, running or halted, and a JOYP selection
+# write raises it as SameBoy's does (tools/sameboy-compare/joypad_rom.c).
+# The ROM ends in a loop, so the comparison reaches its bound.
+add_test(NAME sameboy_compare_joypad-dispatch
+  COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+          --synthetic joypad-dispatch --max-instructions 3000
+          --input ld-b-b:a:press --input ld-c-c:a:release
+          --input 100000:down:press --input 150000:down:release
+          --input 200000:start:press)
+set_tests_properties(sameboy_compare_joypad-dispatch PROPERTIES
+  PASS_REGULAR_EXPRESSION "^no divergence in 3000 instructions"
+  SKIP_RETURN_CODE 77)
+
 add_test(NAME sameboy_compare_dma-stat
   COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
           --synthetic dma-stat --max-instructions 100000)
@@ -407,9 +417,14 @@ set_tests_properties(${gb_sc_mooneye_dma_tests} PROPERTIES
 
 foreach(rom IN LISTS gb_sc_oam_bug_roms)
   set(test sameboy_compare_blargg_oam_bug_${rom})
+  # 7-timing_effect, once crashed, runs away up through I/O: it reads
+  # JOYP at entry 6,657,764 (SameBoy's $CF since phase 6's joypad) and
+  # NR10 at 6,657,828, where SameBoy reads $80 and gb-c, with no APU,
+  # $FF. It stops between the two until phase 8, the DMG APU, gives it
+  # the others' 10,000,000 (docs/research/phase-6.md, D8, amended).
   set(instructions 10000000)
   if(rom STREQUAL "7-timing_effect")
-    set(instructions ${gb_sc_oam_bug_7_instructions})
+    set(instructions 6657800)
   endif()
   add_test(NAME ${test}
     COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
@@ -494,3 +509,5 @@ set_tests_properties(${gb_sc_oam_bug_tests} ${gb_sc_oam_bug_synthetic_tests}
   PROPERTIES LABELS "phase5;sameboy-compare;gate")
 set_tests_properties(${gb_sc_docboy_stop_tests}
   PROPERTIES LABELS "phase6;sameboy-compare;gate")
+set_tests_properties(sameboy_compare_joypad-dispatch
+  PROPERTIES LABELS "phase6;sameboy-compare")

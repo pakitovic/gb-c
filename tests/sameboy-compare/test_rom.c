@@ -11,6 +11,7 @@
 #include "dma_ppu_rom.h"
 #include "dma_rom.h"
 #include "gbt.h"
+#include "joypad_rom.h"
 #include "oam_bug_rom.h"
 #include "ppu_rom.h"
 #include "rom.h"
@@ -303,6 +304,35 @@ static void test_oam_bug_roms(gbt_ctx *t)
     GBT_CHECK(t, gbsc_make_oam_bug_rom(x, "checksum-zero") == -1);
 }
 
+/* The joypad ROM (joypad_rom.c): the same header rules and entry point,
+ * IE set to the joypad alone, LD B,B and LD C,C present for the script,
+ * the joypad vector a handler that reads IF, the bytes the same on every
+ * call, and an unknown name refused. */
+static void test_joypad_roms(gbt_ctx *t)
+{
+    static const uint8_t ie[] = {0x3Eu, 0x10u, 0xE0u, 0xFFu};
+    static uint8_t x[GBSC_ROM_SIZE], y[GBSC_ROM_SIZE];
+    const char *name = gbsc_joypad_rom_name(0);
+
+    GBT_CHECK(t, gbsc_joypad_rom_name(GBSC_JOYPAD_ROM_COUNT) == NULL);
+    memset(x, 0x55, sizeof x);
+    memset(y, 0xAA, sizeof y);
+    GBT_CHECK(t, gbsc_make_joypad_rom(x, name) == 0);
+    GBT_CHECK(t, gbsc_make_joypad_rom(y, name) == 0);
+    GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
+    GBT_CHECK(t, x[0x0100] == 0x00u && x[0x0101] == 0xC3u);
+    GBT_CHECK(t, x[0x0102] == 0x50u && x[0x0103] == 0x01u);
+    GBT_CHECK(t, memcmp(x + 0x0104, nintendo_logo, sizeof nintendo_logo) == 0);
+    GBT_CHECK(t, x[0x014D] == header_checksum(x));
+    GBT_CHECK(t, ((unsigned)x[0x014E] << 8 | x[0x014F]) == global_checksum(x));
+    GBT_CHECK(t, memcmp(x + 0x0156, ie, sizeof ie) == 0);
+    GBT_CHECK(t, memchr(x + 0x0150, 0x40, 0x40) != NULL);
+    GBT_CHECK(t, memchr(x + 0x0150, 0x49, 0x40) != NULL);
+    GBT_CHECK(t, x[0x0060] == 0xF0u && x[0x0061] == 0x0Fu);
+    GBT_CHECK(t, gbsc_make_joypad_rom(x, "dispatch-vector") == -1);
+    GBT_CHECK(t, gbsc_make_joypad_rom(x, "checksum-zero") == -1);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -314,6 +344,7 @@ int main(void)
         {"dma_roms", test_dma_roms},
         {"dma_ppu_roms", test_dma_ppu_roms},
         {"oam_bug_roms", test_oam_bug_roms},
+        {"joypad_roms", test_joypad_roms},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

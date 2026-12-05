@@ -156,6 +156,7 @@ static void power_on_reset(gb_core_t *gb)
     gb->boot_rom_mapped = 1u;
     gb_timer_reset(gb, 1);
     gb_serial_reset(gb, 1);
+    gb_joypad_reset(gb);
     gb_ppu_reset(gb, 1);
     gb_dma_reset(gb);
     memset(gb->vram, 0, sizeof gb->vram);
@@ -192,6 +193,7 @@ void gb_reset(gb_core_t *gb)
     gb->iflag = 0x01u;
     gb_timer_reset(gb, 0);
     gb_serial_reset(gb, 0);
+    gb_joypad_reset(gb);
     gb_ppu_reset(gb, 0);
     gb_dma_reset(gb);
     memset(gb->vram, 0, sizeof gb->vram);
@@ -264,11 +266,9 @@ void gb_request_stop(gb_core_t *gb)
     gb->stop_requested = 1u;
 }
 
-/* The joypad comes with its own phase (phase-3.md, D5). */
 void gb_set_joypad(gb_core_t *gb, uint8_t pressed)
 {
-    (void)gb;
-    (void)pressed;
+    gb_joypad_set_buttons(gb, pressed);
 }
 
 void gb_set_framebuffer(gb_core_t *gb, gb_pixel *pixels)

@@ -312,7 +312,7 @@ gb_rom_test(gbmicrotest-timer-tma-write-b PHASE 3
 
 # Gate criterion 1 (docs/ROADMAP.md, phase 6): JOYP reads $CF at the
 # handoff (docs/research/phase-6.md, "What SameBoy does on the gate
-# tests"). A gate test, pending until the joypad lands (pending.cmake).
+# tests"). A gate test since the joypad landed.
 gb_rom_test(gbmicrotest-poweron-joy-000 PHASE 6
   SOURCE game-boy-test-roms
   ROM gbmicrotest/poweron_joy_000.gb
