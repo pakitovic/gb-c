@@ -174,8 +174,8 @@ list(APPEND gb_sc_tests ${gb_sc_mooneye_dma_tests})
 # 1-lcd_sync, 3-non_causes and 6-timing_no_bug already agree: SameBoy's
 # corruption reaches no register there. 4-scanline_timing, 5-timing_bug and
 # 7-timing_effect agree since the write and IDU triggers (D5, third step),
-# 7 up to the JOYP read below. The others are pending until the
-# OAM corruption lands (D5, third and fourth steps), as pending ROM tests
+# 7 up to the JOYP read below. The others were pending until the
+# OAM corruption landed (D5, third and fourth steps), as pending ROM tests
 # are (tests/roms/pending.cmake), but stricter than WILL_FAIL: a pending
 # test passes only on a reported divergence, so a sanitizer abort, a tool
 # error or a crash in 7-timing_effect's runaway code stays red, and so does
@@ -184,8 +184,10 @@ list(APPEND gb_sc_tests ${gb_sc_mooneye_dma_tests})
 set(gb_sc_oam_bug_roms
   1-lcd_sync 2-causes 3-non_causes 4-scanline_timing 5-timing_bug
   6-timing_no_bug 7-timing_effect 8-instr_effect)
-set(gb_sc_oam_bug_pending
-  2-causes 8-instr_effect)
+#
+# The read trigger (D5, fourth step) lets 2-causes and 8-instr_effect
+# agree: every single now does, and the list is empty.
+set(gb_sc_oam_bug_pending "")
 set(gb_sc_oam_bug_tests "")
 # 7-timing_effect, once crashed, runs away through copy_to_wram_then_run
 # (common/shell.s) from an address past $FE00 and reads JOYP ($FF00) at
@@ -206,9 +208,9 @@ list(APPEND gb_sc_tests ${gb_sc_oam_bug_tests})
 # through the registers. 350,000 instructions run each ROM's 1,024
 # iterations, about 330,000 instructions. Each of SameBoy's DMG-B read
 # formulas turns the read ROMs red when it is removed. The two read ROMs
-# are pending until the read trigger lands (D5, fourth step), as the
-# singles above are.
-set(gb_sc_oam_bug_synthetic_pending oam-bug-read oam-bug-read-inc)
+# were pending until the read trigger landed (D5, fourth step), as the
+# singles above were; the list is empty.
+set(gb_sc_oam_bug_synthetic_pending "")
 set(gb_sc_oam_bug_synthetic_roms oam-bug-read oam-bug-read-inc oam-bug-inc-bc)
 set(gb_sc_oam_bug_synthetic_instructions 350000)
 set(gb_sc_oam_bug_synthetic_tests "")

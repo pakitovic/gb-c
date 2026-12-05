@@ -74,9 +74,8 @@
 #
 # The write and IDU triggers (D5, third step) let 4-scanline_timing and
 # 5-timing_bug pass, which leave the list.
+#
+# The read trigger (D5, fourth step) lets 2-causes, 8-instr_effect and
+# the aggregate pass: the list is empty again.
 
-set(GB_ROM_PENDING
-  # Read trigger (D5, fourth step).
-  blargg-oam-bug-2-causes
-  blargg-oam-bug-8-instr-effect
-  blargg-oam-bug)
+set(GB_ROM_PENDING "")

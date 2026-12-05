@@ -123,7 +123,7 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
  * 160 bytes of OAM, reads $00 when not blocked (Pan Docs, "FEA0-FEFF
  * range"; SameBoy GB_read_oam, memory.c:502, DMG-B). An OAM DMA reads
  * $FF over the whole range too (dma.c). The OAM corruption a read
- * triggers is D5's fourth step; a write's is cpu_write()'s. */
+ * triggers is cpu_read()'s; a write's is cpu_write()'s. */
 static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
 {
     if ((gb_ppu_locks(gb) & (GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE))
@@ -387,6 +387,90 @@ static void oam_bug_write(gb_core_t *gb)
         cur[i] = prev[i];
 }
 
+/* The read pattern, SameBoy's DMG-B GB_trigger_oam_bug_read (memory.c:
+ * 196-250; phase-5.md, M3, D6, D7): selected by the row's bits 4-3, never
+ * by the instruction (no "read with IDU" kind, D6). As in the write
+ * pattern, every formula is bitwise, so each word is two independent
+ * bytes. With `row` the row's first word, `prev` and `prev2` the rows one
+ * and two before (`[n]` their n-th word) and `prev4` the row four before:
+ *   - bits 4-3 = 01 or 11 (rows $08, $18, $28 ... $98), the base read
+ *     (bitwise_glitch_read): row[0] and prev[0] become
+ *     prev[0] | (row[0] & prev[2]);
+ *   - 10 (rows $10, $30 ... $90), the secondary read (bitwise_glitch_read_
+ *     secondary): prev[0] = (prev[0] & (prev2[0] | row[0] | prev[2]))
+ *     | (prev2[0] & row[0] & prev[2]), then prev is copied over prev2;
+ *   - 00 (rows $20, $40, $60, $80), the tertiary and quaternary reads,
+ *     which SameBoy calls "*extremely* revision and instance specific":
+ *     prev[0] takes the DMG-B formula of its row (below), then prev is
+ *     copied over prev2 and prev4;
+ * and then prev is copied over the row, and row $80 over row $00. The
+ * MGB and SGB2 branches wait for their phases (D7). */
+static uint8_t oam_bug_tertiary(uint8_t row, uint8_t a, uint8_t b, uint8_t c,
+                                uint8_t d, uint8_t e)
+{
+    /* a = row[0], b = prev[2], c = prev[0], d = prev2[0], e = prev4[0]. */
+    switch (row) {
+    case 0x20u: /* bitwise_glitch_tertiary_read_2 */
+        return (uint8_t)((c & (a | b | d | e)) | (a & b & d & e));
+    case 0x60u: /* bitwise_glitch_tertiary_read_3 */
+        return (uint8_t)((c & (a | b | d | e)) | (b & d & e));
+    default: /* $80: bitwise_glitch_tertiary_read_1 */
+        return (uint8_t)(c | (a & b & d & e));
+    }
+}
+
+static void oam_bug_read(gb_core_t *gb)
+{
+    uint8_t row = gb_ppu_oam_row(gb);
+    uint8_t *oam = gb->oam;
+    unsigned kind, i;
+
+    if (row < 0x08u || row >= 0xA0u) /* also GB_OAM_ROW_NONE */
+        return;
+    kind = row & 0x18u;
+    for (i = 0; i < 2u; i++) {
+        uint8_t cur = oam[row + i];
+        uint8_t prev = oam[row - 8u + i];
+        uint8_t prev_2 = oam[row - 4u + i]; /* prev[2] */
+
+        if (kind == 0x10u) {
+            uint8_t prev2 = oam[row - 16u + i];
+
+            oam[row - 8u + i] = (uint8_t)((prev & (prev2 | cur | prev_2))
+                                          | (prev2 & cur & prev_2));
+        } else if (kind == 0x00u && row == 0x40u) {
+            /* bitwise_glitch_quaternary_read_dmg, which SameBoy's author
+             * found non-deterministic on their DMG and takes from "the
+             * DMGs that output zeros": with prev[1] and prev2[1]. */
+            uint8_t prev_1 = oam[row - 6u + i];
+            uint8_t prev2 = oam[row - 16u + i];
+            uint8_t prev2_1 = oam[row - 14u + i];
+            uint8_t prev4 = oam[row - 32u + i];
+
+            oam[row - 8u + i] =
+                (uint8_t)((prev
+                           & (prev4 | prev2 | (~prev_1 & prev2_1) | prev_2
+                              | cur))
+                          | (prev_2 & prev2 & prev4));
+        } else if (kind == 0x00u) {
+            oam[row - 8u + i] = oam_bug_tertiary(
+                row, cur, prev_2, prev, oam[row - 16u + i], oam[row - 32u + i]);
+        } else {
+            oam[row + i] = oam[row - 8u + i] = (uint8_t)(prev | (cur & prev_2));
+        }
+    }
+    for (i = 0; i < 8u; i++) {
+        if (kind == 0x10u || kind == 0x00u)
+            oam[row - 16u + i] = oam[row - 8u + i];
+        if (kind == 0x00u)
+            oam[row - 32u + i] = oam[row - 8u + i];
+        oam[row + i] = oam[row - 8u + i];
+    }
+    if (row == 0x80u)
+        for (i = 0; i < 8u; i++)
+            oam[i] = oam[0x80u + i];
+}
+
 static int in_oam_range(uint16_t addr)
 {
     return addr >= 0xFE00u && addr < 0xFF00u;
@@ -404,8 +488,17 @@ static int in_oam_range(uint16_t addr)
  *     there; at $A000 or above it does not reach memory, and the byte the
  *     DMA has just copied to OAM is ANDed with the value instead.
  * HRAM and I/O are on neither bus and stay free. */
-static uint8_t cpu_read(const gb_core_t *gb, uint16_t addr)
+static uint8_t cpu_read(gb_core_t *gb, uint16_t addr)
 {
+    /* A read the PPU's OAM write lock covers corrupts the row being read
+     * and returns $FF, before the OAM DMA is considered (SameBoy
+     * read_high_memory, memory.c:546-552; M6, D3). Where only reads are
+     * locked (dot 80 on, row $98 or $A0) SameBoy runs address-dependent
+     * cases that no gate test reaches (M5, D4): none here. */
+    if (in_oam_range(addr) && (gb_ppu_locks(gb) & GB_LOCK_OAM_WRITE)) {
+        oam_bug_read(gb);
+        return 0xFFu;
+    }
     if (gb_dma_conflict(gb, addr))
         addr = (uint16_t)(gb->dma.src - 1u);
     return gb_bus_read(gb, addr);

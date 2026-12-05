@@ -1,6 +1,7 @@
 /*
- * The DMG OAM corruption bug's write and IDU triggers (docs/ROADMAP.md,
- * phase 5; docs/research/phase-5.md, M1-M4, M6, D1, D3, D5's third step).
+ * The DMG OAM corruption bug's write, IDU and read triggers
+ * (docs/ROADMAP.md, phase 5; docs/research/phase-5.md, M1-M4, M6, D1, D3,
+ * D6, D7, D5's third and fourth steps).
  *
  * While the PPU scans OAM in mode 2, a CPU write to $FE00-$FEFF, or an IDU
  * cycle whose 16-bit value is in that range, corrupts the 8-byte row the
@@ -9,7 +10,12 @@
  * before, and its other three words are copied from the row before. Rows
  * below $08 are not affected. The row is SameBoy's accessed_oam_row
  * (gb_ppu_oam_row(), D2) and the pattern SameBoy's GB_trigger_oam_bug()
- * (Core/memory.c:93-108, ea667ad7), which Pan Docs and docboy share.
+ * (Core/memory.c:93-108, ea667ad7), which Pan Docs and docboy share. A
+ * read takes the pattern of its row instead, SameBoy's DMG-B
+ * GB_trigger_oam_bug_read() (memory.c:196-250; D6, D7); its row-specific
+ * formulas for rows $20, $40, $60 and $80 are compared with SameBoy by
+ * the synthetic sweep ROMs (tools/sameboy-compare/oam_bug_rom.h), and
+ * the base and secondary patterns are checked here.
  *
  * Each case drives the bus through the CPU's owner functions, with the
  * PPU placed so the access's M-cycle starts on a chosen dot of line 1
@@ -113,6 +119,64 @@ static int corrupted_by_write(const bench *b, unsigned row)
     }
     for (i = 2; i < 8u; i++)
         want[row + i] = b->before[row - 8u + i];
+    return memcmp(want, b->gb->oam, sizeof want) == 0;
+}
+
+static uint8_t cpu_read(bench *b, uint16_t addr)
+{
+    uint8_t value = gb_cpu_cycle_read(&b->gb->cpu, addr);
+
+    gb_bus_sync(b->gb);
+    return value;
+}
+
+/* Whether OAM is the snapshot after a read at a row whose offset has bit
+ * 3 set ($08, $18 ... $98): the row's first word and the first word of
+ * the row before both become prev[0] | (row[0] & prev[2]), then the row
+ * before is copied over the row (SameBoy bitwise_glitch_read and
+ * GB_trigger_oam_bug_read, memory.c:34-37, 235-243; Pan Docs' read
+ * formula, which writes only the row). */
+static int corrupted_by_base_read(const bench *b, unsigned row)
+{
+    uint8_t want[0xA0];
+    unsigned i;
+
+    memcpy(want, b->before, sizeof want);
+    for (i = 0; i < 2u; i++) {
+        uint8_t a = b->before[row + i];
+        uint8_t p0 = b->before[row - 8u + i];
+        uint8_t p2 = b->before[row - 4u + i];
+
+        want[row - 8u + i] = (uint8_t)(p0 | (a & p2));
+    }
+    for (i = 0; i < 8u; i++)
+        want[row + i] = want[row - 8u + i];
+    return memcmp(want, b->gb->oam, sizeof want) == 0;
+}
+
+/* Whether OAM is the snapshot after a read at a row whose offset's bits
+ * 4-3 are 10 ($10, $30 ... $90): the first word of the row before becomes
+ * (p0 & (q0 | a | p2)) | (q0 & a & p2), with q the row two before, then
+ * the row before is copied over the row two before and over the row
+ * (SameBoy bitwise_glitch_read_secondary and
+ * oam_bug_secondary_read_corruption, memory.c:39-42, 111-122; Pan Docs'
+ * "read with IDU" formula, D6). */
+static int corrupted_by_secondary_read(const bench *b, unsigned row)
+{
+    uint8_t want[0xA0];
+    unsigned i;
+
+    memcpy(want, b->before, sizeof want);
+    for (i = 0; i < 2u; i++) {
+        uint8_t a = b->before[row + i];
+        uint8_t p0 = b->before[row - 8u + i];
+        uint8_t p2 = b->before[row - 4u + i];
+        uint8_t q0 = b->before[row - 16u + i];
+
+        want[row - 8u + i] = (uint8_t)((p0 & (q0 | a | p2)) | (q0 & a & p2));
+    }
+    for (i = 0; i < 8u; i++)
+        want[row - 16u + i] = want[row + i] = want[row - 8u + i];
     return memcmp(want, b->gb->oam, sizeof want) == 0;
 }
 
@@ -348,6 +412,59 @@ static void test_write_corrupts_during_oam_dma(gbt_ctx *t)
     bench_free(b);
 }
 
+/* A CPU read anywhere in $FE00-$FEFF while the scan holds OAM's write
+ * lock reads $FF and corrupts with the pattern of the row being read,
+ * whatever the address (SameBoy read_high_memory, memory.c:546-552;
+ * phase-5.md, M1, D6). Dot 22 is on row $28 (bits 4-3 = 01, the base
+ * read) and dot 26 on row $30 (10, the secondary read). */
+static void test_read_takes_its_rows_pattern(gbt_ctx *t)
+{
+    static const uint16_t addrs[] = {0xFE00u, 0xFE28u, 0xFE9Fu, 0xFEA0u,
+                                     0xFEFFu};
+    size_t i;
+
+    for (i = 0; i < GBT_COUNT(addrs); i++) {
+        bench *b = bench_new();
+
+        fill_oam(b);
+        at(b, 1u, 22u);
+        snapshot(b);
+        GBT_CHECK(t, cpu_read(b, addrs[i]) == 0xFFu);
+        GBT_CHECK(t, corrupted_by_base_read(b, 0x28u));
+        bench_free(b);
+
+        b = bench_new();
+        fill_oam(b);
+        at(b, 1u, 26u);
+        GBT_CHECK(t, gb_ppu_oam_row(b->gb) == 0x30u);
+        snapshot(b);
+        GBT_CHECK(t, cpu_read(b, addrs[i]) == 0xFFu);
+        GBT_CHECK(t, corrupted_by_secondary_read(b, 0x30u));
+        bench_free(b);
+    }
+}
+
+/* A read corrupts only under the write lock: at dots 80-83 (rows $98 and
+ * $A0) SameBoy has lifted it and runs only its address-dependent cases
+ * below $FEA0 (memory.c:561-614), which stay out (phase-5.md, M5, D4);
+ * row $00 at dots 0-5 is below $08; outside the scan there is no row. */
+static void test_read_outside_the_write_lock(gbt_ctx *t)
+{
+    static const unsigned dots[] = {0u, 5u, 80u, 83u, 84u, 200u};
+    size_t i;
+
+    for (i = 0; i < GBT_COUNT(dots); i++) {
+        bench *b = bench_new();
+
+        fill_oam(b);
+        at(b, 1u, dots[i]);
+        snapshot(b);
+        (void)cpu_read(b, 0xFEA0u);
+        GBT_CHECK(t, untouched(b));
+        bench_free(b);
+    }
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -362,6 +479,8 @@ int main(void)
         {"row at the start of the M-cycle",
          test_row_at_the_start_of_the_m_cycle},
         {"write corrupts during OAM DMA", test_write_corrupts_during_oam_dma},
+        {"read takes its row's pattern", test_read_takes_its_rows_pattern},
+        {"read outside the write lock", test_read_outside_the_write_lock},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
