@@ -413,11 +413,13 @@ static uint8_t cpu_read(const gb_core_t *gb, uint16_t addr)
 
 static void cpu_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
-    /* A write the PPU's OAM lock drops corrupts the row being read, before
-     * the OAM DMA is considered (SameBoy write_high_memory,
-     * memory.c:1373-1383; M6, D3). The lock is SameBoy's
-     * oam_write_blocked (rung 2), which covers the scan from row $08 on;
-     * the row is none in mode 3. */
+    /* A write the PPU's OAM lock drops corrupts the row being read, checked
+     * before the OAM DMA as SameBoy does (write_high_memory,
+     * memory.c:1373-1383; M6, D3). Here the order changes nothing: the DMA
+     * never claims $FE00 and up (gb_dma_conflict) and a blocked write never
+     * reaches gb_bus_write. The lock is SameBoy's oam_write_blocked (rung
+     * 2), lifted from dot 80 while the row is still $98, where only an IDU
+     * cycle corrupts; the row is none in mode 3. */
     if (in_oam_range(addr) && (gb_ppu_locks(gb) & GB_LOCK_OAM_WRITE)) {
         oam_bug_write(gb);
         return;

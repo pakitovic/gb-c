@@ -202,7 +202,11 @@ static void test_every_row_from_08_to_98(gbt_ctx *t)
  * scan's last entry (dots 82-83), is past OAM: SameBoy's pattern there
  * writes 8 bytes beyond its OAM array, into CGB palette memory a DMG does
  * not use, and changes no OAM byte; gb-c changes nothing (phase-5.md,
- * M2). */
+ * M2). Only the IDU cycle is tested here: a CPU write at rows $00 and $A0
+ * is not blocked and lands, where SameBoy also corrupts a row chosen by
+ * the write's address (memory.c:1390-1417). That address-dependent case
+ * is one of M5's, kept out until a gate test needs it (D4), so "untouched"
+ * here is gb-c's behaviour, not SameBoy's. */
 static void test_rows_00_and_a0_untouched(gbt_ctx *t)
 {
     static const unsigned dots[] = {0u, 2u, 5u, 82u, 83u};
@@ -218,6 +222,35 @@ static void test_rows_00_and_a0_untouched(gbt_ctx *t)
         GBT_CHECK(t, untouched(b));
         bench_free(b);
     }
+}
+
+/* Dots 80-81: SameBoy reports row $98 (oam_search_index 37) but has
+ * already cleared oam_write_blocked on DMG (display.c:1815-1822). An IDU
+ * cycle there corrupts row $98, since GB_trigger_oam_bug checks no lock;
+ * a CPU write is not blocked, lands, and corrupts nothing (memory.c:
+ * 1373-1378 trigger only on a blocked write). */
+static void test_row_98_after_the_write_lock(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    fill_oam(b);
+    at(b, 1u, 80u);
+    GBT_CHECK(t, gb_ppu_oam_row(b->gb) == 0x98u);
+    GBT_CHECK(t, !(gb_ppu_locks(b->gb) & GB_LOCK_OAM_WRITE));
+    snapshot(b);
+    idu(b, 0xFE00u);
+    GBT_CHECK(t, corrupted_by_write(b, 0x98u));
+    bench_free(b);
+
+    b = bench_new();
+    fill_oam(b);
+    at(b, 1u, 80u);
+    snapshot(b);
+    cpu_write(b, 0xFE40u, 0xAAu);
+    GBT_CHECK(t, b->gb->oam[0x40] == 0xAAu);
+    b->gb->oam[0x40] = b->before[0x40];
+    GBT_CHECK(t, untouched(b));
+    bench_free(b);
 }
 
 /* Outside the scan nothing is corrupted: with the LCD off, in mode 3, in
@@ -287,10 +320,12 @@ static void test_row_at_the_start_of_the_m_cycle(gbt_ctx *t)
     bench_free(b);
 }
 
-/* SameBoy checks the PPU's write lock before the OAM DMA, so a CPU write
- * in mode 2 corrupts with a transfer running (write_high_memory,
- * memory.c:1373-1383; phase-5.md, M6, D3). The transfer here is two bytes
- * in, far from rows $20 and $28. */
+/* A CPU write in mode 2 corrupts with an OAM DMA running: SameBoy checks
+ * the PPU's write lock before the DMA (write_high_memory,
+ * memory.c:1373-1383; phase-5.md, M6, D3). This tests that the corruption
+ * happens with the DMA active, not the order of the two checks, which
+ * gb-c cannot tell apart (bus.c, cpu_write). The transfer here is two
+ * bytes in, far from rows $20 and $28. */
 static void test_write_corrupts_during_oam_dma(gbt_ctx *t)
 {
     bench *b = bench_new();
@@ -322,6 +357,7 @@ int main(void)
          test_idu_cycle_corrupts_like_a_write},
         {"every row from $08 to $98", test_every_row_from_08_to_98},
         {"rows $00 and $A0 untouched", test_rows_00_and_a0_untouched},
+        {"row $98 after the write lock", test_row_98_after_the_write_lock},
         {"no corruption outside the scan", test_no_corruption_outside_the_scan},
         {"row at the start of the M-cycle",
          test_row_at_the_start_of_the_m_cycle},
