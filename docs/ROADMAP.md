@@ -195,7 +195,7 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 - [ ] `tools/sameboy-compare frames` finds no differing frame on Alleyway in 4,000 frames from power-on, past its OAM corruption at frame 3,245; a local ROM, `skipped` in CI and checked on the maintainer's machine (maintainer's decision, `docs/research/phase-6.md`, D13).
 - [ ] Dossier review done.
 - [ ] **Held-out** tests run at the end: docboy `interrupts/joypad_interrupt_timing_manual_round1`, `_round2`, `_ei_round1`, `_ei_round2` and `dma/interactive/dma_stop_during_transfer_timing_round1`, `_round2`. Failures are analysed by mechanism; debugged tests become normal gate tests.
-- [ ] Joypad within a line budget agreed when the phase starts (`AGENTS.md` has no joypad row yet).
+- [ ] Joypad (`src/core/joypad.c`) within its budget of 250 lines (`AGENTS.md`; maintainer's decision, `docs/research/phase-6.md`, D14).
 
 ---
 

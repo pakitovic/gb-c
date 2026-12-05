@@ -67,6 +67,7 @@ These rules exist because passing tests with hacks produces an emulator that fai
 | APU | 2,500 |
 | Timer + interrupts | 500 |
 | DMA (OAM + HDMA) | 600 |
+| Joypad | 250 |
 | Bus + memory map | 1,000 |
 
 8. **Last-resort exception.** A test that stays red after its mechanism has been researched in depth (Pan Docs, GBCTR, hardware tests) and compared against SameBoy, docboy and other open-source emulators may be made to pass with a hack, only with the maintainer's explicit approval, recorded in the phase's decision log. The hack must:

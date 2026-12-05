@@ -11,7 +11,7 @@ this change deletes; every note was checked against its source and is
 either confirmed below or corrected.
 
 **Status: draft, 2026-12-05.** D1–D8 are proposed; Q1–Q6 are put to the
-maintainer one at a time: Q1–Q5 are decided (D9–D13), Q6 is open.
+maintainer one at a time: Q1–Q6 are decided (D9–D14). D1–D8 wait for the maintainer's review.
 
 Phase 6 adds the joypad behind `JOYP` (`$FF00`) and completes `STOP`: the
 branches with a button held, the `DIV` reset, the counter frozen while
@@ -433,6 +433,15 @@ finds no differing frame in 4,000 frames, past its OAM corruption at frame
 `skipped` and the criterion is checked on the maintainer's machine. It is a
 new gate criterion in the roadmap.
 
+### D14. `src/core/joypad.c`, 250 lines
+
+Maintainer's decision (Q6, 2026-12-05). The joypad lives in its own file,
+`src/core/joypad.c`, with a budget of 250 lines, a new row in `AGENTS.md`'s
+line budgets (SameBoy's DMG part is ~150 lines; the rest is the delay and
+its comments). The bus only routes `$FF00` to it, a few of the 23 lines it
+has left before phase 7's mappers; STOP's changes count in the CPU (1,149 of
+2,000) and the timer (170 of 500).
+
 ## ROM test lists
 
 | Test | Source | Detector | Label |
@@ -502,7 +511,8 @@ or `STOP` test (the notes; confirmed).
    frame against SameBoy from power-on, through the OAM corruption at frame
    3,245, local only (`skipped` in CI). Recommended: a gate criterion run on
    the maintainer's machine, 4,000 frames.
-6. **Q6 — Where the joypad lives and its budget.** The bus has 23 lines left
+6. ~~**Q6 — Where the joypad lives and its budget.**~~ Decided (D14).
+   **Q6 as asked:** The bus has 23 lines left
    (977 of 1,000, `docs/research/phase-5.md`, "Line budget"), and phase 7's
    mappers will need them. Recommended: `src/core/joypad.c` with a budget of
    250 lines (SameBoy's DMG part is ~150), the bus only routing `$FF00` (a
@@ -513,7 +523,7 @@ or `STOP` test (the notes; confirmed).
 
 `AGENTS.md` has no joypad row. At `3a36d00` (phase 6 start): CPU 1,149
 (`cpu.c` 964, `cpu.h` 185) of 2,000; timer 170 of 500; bus 977 of 1,000;
-PPU 1,541 of 4,000. Q6 proposes the joypad's row.
+PPU 1,541 of 4,000. Joypad: 250 (D14, new row in `AGENTS.md`).
 
 ## Decision log
 
@@ -525,3 +535,4 @@ PPU 1,541 of 4,000. Q6 proposes the joypad's row.
 | 2026-12-05 | D11 (Q3, maintainer's decision): SameBoy's 4-clock `DIV` hold on STOP entry, with IME clear only; the IME-set branch recorded as untested by any listed test. |
 | 2026-12-05 | D12 (Q4, maintainer's decision): the bench's input script also fires after the next `LD B,B`/`LD C,C`, docboy's trigger, in the bench only; roadmap's bench deliverable amended. |
 | 2026-12-05 | D13 (Q5, maintainer's decision): Alleyway frame by frame against SameBoy, 4,000 frames from power-on, as a gate criterion checked locally; D8's 10,000,000 instructions for `7-timing_effect` written into gate criterion 7. |
+| 2026-12-05 | D14 (Q6, maintainer's decision): the joypad in `src/core/joypad.c`, budget 250 lines (new row in `AGENTS.md`); the bus only routes `$FF00`. No question open; D1–D8 wait for the review. |
