@@ -10,9 +10,11 @@ the pre-research notes `docs/research/phase-5-notes.md` (2026-12-03), which
 this change deletes; every note was checked against its source and is
 either confirmed below or corrected.
 
-**Status: reviewed, 2026-12-04.** D1–D5 were accepted at the review; Q1–Q6
-were put to the maintainer one at a time and are decided (D6–D10, Q6
-confirming D5's budgets). Development can start with D5's first step.
+**Status: reviewed, 2026-12-04; closing review done, 2026-12-05.** D1–D5
+were accepted at the review; Q1–Q6 were put to the maintainer one at a time
+and are decided (D6–D10, Q6 confirming D5's budgets). D5's five steps are
+done; the held-out run brought M5 in (D11). See "Closing review" and
+"Held-out run"; closing the phase is the maintainer's decision.
 
 Phase 5 adds one CPU–PPU interaction: while the PPU scans OAM in mode 2, a
 CPU access to `$FE00-$FEFF`, or an IDU cycle whose 16-bit value is in that
@@ -187,8 +189,8 @@ docboy has its own address-dependent cases at the PPU's addresses `$00` and
 `$9C` (`oam_bug_write_00_*`, `oam_bug_read_9c_*`, `oam_bug_write_9c_*`), and
 its own suite tests them (`*_fe5b`, `*_noisy`). The two emulators do not agree
 with each other here. No gate test reaches these cases (see "What the oracles
-do on the gate tests"); the roadmap's rule keeps them out until one does
-(D4).
+do on the gate tests"); the roadmap's rule kept them out until one did (D4).
+The held-out run did: SameBoy's four cases entered at closing (D11).
 
 ### M6. Interactions
 
@@ -425,6 +427,18 @@ difference is read as a revision's (`AGENTS.md`) and the test joins
 `oam-write-dmgC` as `EXPECT fail` (`tests/roms/age.cmake`), as phase 4's
 closing did for the failures SameBoy shares.
 
+**Fifth step, done (2026-12-05).** Unit tests per trigger (gate criterion
+4) in `tests/unit/test_oam_bug.c`, beside the owner-function cases of the
+third and fourth steps: "read with and without an IDU step" (`LD A,(HL)`,
+`LD A,(HL+)` and `LD A,(HL-)` run on the CPU and leave the same OAM at rows
+`$28`, `$30` and `$20`; D6), "no read corruption without the scan" (LCD
+off, the first line after LCD on, VBlank, HBlank), "read corrupts during
+OAM DMA" (D3) and "triggers through instructions" (`LD (HL),A`, `INC rr`,
+`DEC rr`, the IDU value being `rr` before the step). Each new case turns
+red under a mutation of the core (the read skipped during a DMA,
+`INC`/`DEC` reporting the stepped value). Then the closing review and the
+held-out run (below), which brought D11.
+
 ### D6. The read pattern is selected by the row, as SameBoy's
 
 Maintainer's decision (Q1, 2026-12-04). Every CPU read of `$FE00-$FEFF`
@@ -516,6 +530,36 @@ frame against SameBoy from power-on (local asset, `skipped` when missing),
 joins phase 6's test lists, where `JOYP` lets both cores run the same code
 (`AGENTS.md`: one phase at a time; anti-hack rule 6).
 
+### D11. SameBoy's mode 2 edge cases enter with the held-out run
+
+Recommended at closing (2026-12-05), maintainer's decision pending. The
+held-out run (below) failed 81 of docboy's ROMs that SameBoy passes, and a
+SameBoy rebuilt without its four mode 2 edge cases (M5) gives gb-c's 262
+verdicts exactly: those cases are the whole difference. docboy verified its
+ROMs on a DMG, so the hardware does depend on the CPU's address at the
+edges, against Pan Docs' prose; SameBoy is the default oracle. gb-c takes
+SameBoy's four cases (`oam_edge_read()`, `oam_edge_write()`, `bus.c`):
+
+- a read where only reads are locked, below `$FEA0`: at row `$00` (dot 3)
+  `read_high_memory`'s row 0 formula, at row `$A0` (dots 82–83) its four
+  formulas by the address's bits 2–1, the DMG one for bits 0–1
+  (`memory.c:561-614`), after the OAM DMA's own `$FF` (`:555-558`);
+- a write that goes through (no write lock, no OAM DMA): below `$FEA0` the
+  address's row corrupted before the write at row `$A0` and row 0 after it
+  at row `$00`; at `$FEA0` and up, row `$00` takes the value at byte
+  `addr & 7` (`memory.c:1390-1417`).
+
+They depend only on the row, the address and the model, which the hardware
+sees; SameBoy's "Probably instance specific" sub-cases are fixed formulas,
+as D7's row `$40`, so they are not the non-deterministic cases the roadmap
+excludes. Each statement keeps SameBoy's order on OAM in place, byte by
+byte. This amends D4 (no M5 case until a gate test fails for it): by the
+phase cycle, a debugged held-out test becomes a gate test, and these 81 do.
+Unit tests: "read edge at row `$00`", "read edge at row `$A0`", "write edge
+at row `$00`", "write edge at row `$A0`", "no edge without the scan", each
+red before the change. docboy's own address cases (at its PPU addresses
+`$00` and `$9C`) stay out where they differ from SameBoy's.
+
 ## ROM test lists
 
 | Test | Source | Detector | Label |
@@ -605,13 +649,92 @@ D10) are registered with their generator, in D5's fourth step.
    instructions, past every single's end). Recommended as written in D5.
 
 
+## Held-out run
+
+Run on 2026-12-05, at closing, with `GB_RUN_HELD_OUT=ON` (`asan-ubsan`,
+clang, SameBoy on): docboy's 262 `oam_bug` ROMs other than the six
+`*_noisy`, judged on `$FFF0`. SameBoy (`ea667ad7`, `GB_MODEL_DMG_B`,
+official boot ROM, seed 0, `$FFF0` cleared at the handoff) was run on the
+same ROMs through a scratch harness outside the repository.
+
+| | gb-c, first run | SameBoy | SameBoy without M5 | gb-c with D11 |
+|---|---|---|---|---|
+| pass | 161 | 242 | 161 | 242 |
+| fail | 101 | 20 | 101 | 20 |
+
+The verdicts of "SameBoy without M5" (SameBoy with its read and write edge
+cases removed from `read_high_memory` and `write_high_memory`) equal gb-c's
+first run ROM by ROM, and gb-c with D11 equals SameBoy ROM by ROM.
+`tools/sameboy-compare` from `$0100` finds no divergence on the 242 passing
+ROMs in 1,500,000 instructions, and on the twenty failing ones none until
+their failure path reads `JOYP` (SameBoy `$CF`, gb-c `$FF` until phase 6):
+both cores fail them with the same OAM.
+
+**The 81 first-run failures SameBoy passes, by mechanism:** M5's four
+edge cases, all of them: `ld_a_hl`/`ld_a_hli` at rounds 3 and 23 (reads at rows `$00` and
+`$A0`), `ld_hl_a`/`ld_hli_a` at rounds 3 and 23 (writes at the edges, by
+address), `pop` at rounds 2, 3, 22 and 23, `push` at rounds 1, 2 and 21.
+None was a fault in the row, the patterns or the timing of the triggers.
+
+**The twenty shared failures**, registered `EXPECT fail`
+(`tests/roms/docboy.cmake`), all in SameBoy's formulas that its author marks
+revision- or instance-specific, where docboy's DMG (a DMG-C-like unit,
+"tested on a real DMG") differs from SameBoy's DMG-B:
+
+- reads at row `$40` (`quaternary_read_dmg`, SameBoy's "DMGs that output
+  zeros"): `ld_a_hl_round11`, `ld_a_hli_round11`, `pop_round10`,
+  `pop_round11`;
+- reads at row `$80` (`tertiary_read_1` and its copy over row 0):
+  `ld_a_hl_round19`, `ld_a_hli_round19`, `pop_round19`;
+- writes at row `$A0` with the address's bits 2–1 equal to 0 or 3:
+  `ld_hl_a_round23_fe40`, `_fe46`, `_fe47`, `_fe48`, the same four of
+  `ld_hli_a`, and `push_round22` (at `$FE60`);
+- writes at row `$00` with bits 2–1 equal to 2 or 3: `ld_hl_a_round3_fe5c`,
+  `_fe5f`, and the same two of `ld_hli_a`.
+
+D6 holds: every `ld_a_hl` ROM has the verdict of its `ld_a_hli` twin, as a
+row-keyed read predicts. AGE `oam-write-dmgC` and `oam-read-dmgC-cgbBC`
+(phase 4) still fail as SameBoy does, and the rest of the closed phases'
+held-out tests still pass (96 tests).
+
+## Closing review
+
+Every mechanism in this dossier against the code, 2026-12-05:
+
+| Mechanism | Where | State |
+|---|---|---|
+| M1, triggers and kinds | `cpu_read()`, `cpu_write()`, `gb_cpu_cycle_idu()` (`bus.c`) | implemented from the cycle kind and the row; no opcode list; no read-with-IDU kind (D6) |
+| M2, the row | `gb_ppu_oam_row()` (`ppu.c`) | SameBoy's `accessed_oam_row`, measured dot by dot (D2); row `$A0` never writes past OAM |
+| M3, the patterns | `oam_bug_write()`, `oam_bug_read()` | write pattern of the three oracles; SameBoy's whole DMG-B read (D7) |
+| M4, timing | the bus syncs the PPU to the start of the M-cycle | as SameBoy (D3); dispatch and `JR cc` differences recorded (D9) |
+| M5, the edges | `oam_edge_read()`, `oam_edge_write()` | SameBoy's four cases (D11) |
+| M6, interactions | lock checked before the OAM DMA; HALT/STOP entry reads not emitted | as SameBoy for the DMA (D3); the entry reads are unobservable by any listed test |
+
+Open questions and loose ends, each resolved or deferred:
+
+- Q1–Q6: decided (D6–D10).
+- SameBoy's MGB and SGB2 branches: phases 15 and 16 (D7).
+- `7-timing_effect`'s `sameboy-compare` run is limited to 6,600,000
+  instructions until phase 6 models `JOYP` (D5, third step); phase 6 gives
+  it back 10,000,000.
+- Alleyway frame by frame against SameBoy: phase 6's lists (D10).
+- The dispatch's and `JR cc`'s IDU timing against SameBoy (D9) and the
+  HALT/STOP entry reads (M6): unobserved by any listed test; deferred until
+  a test separates them.
+- docboy's own address cases where they differ from SameBoy's (M5): out,
+  with the twenty shared failures as their record; a DMG-B hardware result
+  would reopen them, as it would AGE's two `dmgC` tests.
+
 ## Line budget
 
 `AGENTS.md`: bus and memory map 1,000, PPU 4,000. At `fc88432`: bus 694
 (`bus.c` 534, `cart.c` 160), PPU 1,491 (`ppu.c`). SameBoy's DMG-only share
 of the bug is ~120 lines; the phase should stay well inside both budgets.
 After D5's fourth step (2026-12-05): bus 880 (`bus.c` 720, `cart.c` 160),
-PPU 1,541 (`ppu.c`).
+PPU 1,541 (`ppu.c`). At closing, with D11 (2026-12-05): bus 977 (`bus.c`
+817, `cart.c` 160) of 1,000, PPU 1,541 of 4,000. Both are within budget,
+but the bus has 23 lines left and phase 7's mappers grow `cart.c`: the
+budget, or where the mappers count, is a question for phase 7's start.
 
 ## Decision log
 
@@ -630,3 +753,5 @@ PPU 1,541 (`ppu.c`).
 | 2026-12-05 | D5's third step: the write and IDU triggers (write pattern); `4` and `5` pass, `sameboy-compare` agrees on `4`, `5` and `7` (`7` limited to 6,600,000 instructions until phase 6 models `JOYP`, maintainer's decision). |
 | 2026-12-05 | D5's fourth step: the read trigger, SameBoy's whole DMG-B read (D6, D7); `2`, `8` and the aggregate pass, `sameboy-compare` agrees on the eight singles and on D7's and D10's synthetic sweep ROMs; each read formula listed under D7 with the removal that turns the sweep red. |
 | 2026-12-05 | AGE `oam-read-dmgC-cgbBC`, a phase 4 held-out test verified on a DMG-C, fails since the read trigger, with the registers SameBoy DMG-B ends with (`sameboy-compare`, no divergence to its `LD B,B`): registered `EXPECT fail` beside `oam-write-dmgC` under `AGENTS.md`'s revision rule. The formulas behind it are the ones SameBoy calls "*extremely* revision and instance specific", adopted by D7; a DMG-B hardware result would reopen it. |
+| 2026-12-05 | D5's fifth step: unit tests per trigger through the CPU (read with and without an IDU step, no read without the scan, read during an OAM DMA, `LD (HL),A`/`INC rr`/`DEC rr`). |
+| 2026-12-05 | Held-out run: docboy 161/262, SameBoy 242/262; SameBoy without its mode 2 edge cases gives gb-c's verdicts exactly. D11 (recommended, maintainer's decision pending): SameBoy's four edge cases enter; docboy 242/262, ROM by ROM as SameBoy, the twenty shared failures `EXPECT fail`. Closing review done ("Closing review"). |
