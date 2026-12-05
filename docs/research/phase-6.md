@@ -11,7 +11,7 @@ this change deletes; every note was checked against its source and is
 either confirmed below or corrected.
 
 **Status: draft, 2026-12-05.** D1–D8 are proposed; Q1–Q6 are put to the
-maintainer one at a time: Q1 and Q2 are decided (D9, D10), Q3–Q6 are open.
+maintainer one at a time: Q1–Q3 are decided (D9–D11), Q4–Q6 are open.
 
 Phase 6 adds the joypad behind `JOYP` (`$FF00`) and completes `STOP`: the
 branches with a button held, the `DIV` reset, the counter frozen while
@@ -321,7 +321,7 @@ SameBoy (`GB_set_emulate_joypad_bouncing(false)`,
 
 The four branches of M5 from the visible nibble and `IE & IF`; on entry to
 STOP mode the order of M5 (DMA caught up, `DIV` reset through the timer's
-`DIV` write path, the 4-clock hold under Q3's answer, `stopped` set before
+`DIV` write path, the 4-clock hold with IME clear (D11), `stopped` set before
 the second byte's M-cycle); the HALT branch leaves the CPU as `HALT` does.
 The `[PC]` entry read stays not emitted. Each step cites its SameBoy line and
 has the gate test that turns red without it (table above) plus a unit test.
@@ -400,6 +400,17 @@ switch bounce or docboy's release rule gives; bounce stays out of the core
 criterion 2, and is registered `EXPECT timeout`, so a change of behaviour
 shows. The roadmap's criterion 3 is amended to match.
 
+### D11. SameBoy's 4-clock `DIV` hold, with IME clear only
+
+Maintainer's decision (Q3, 2026-12-05). On entry to STOP mode with IME
+clear the counter stays held 4 clocks more than the `DIV` write alone holds
+it, as SameBoy's `enter_stop_mode()` does (`div_cycles = -4`,
+`sm83_cpu.c:360-362`, "Emulate the CPU-side DIV-reset signal being held").
+The hold is needed by `stop_read_tima_round1` (measured); its condition is
+the one SameBoy's author marks "I don't trust this if", and no listed test
+runs `STOP` with IME set, so the IME-set branch is recorded as untested. A
+unit test pins both branches; a hardware test with IME set would reopen it.
+
 ## ROM test lists
 
 | Test | Source | Detector | Label |
@@ -450,7 +461,8 @@ or `STOP` test (the notes; confirmed).
    SameBoy without bounce never finishes it. Recommended: take it out of gate
    criterion 3 like the two `_release` tests (bounce stays out of the core),
    registered `EXPECT timeout` so a change shows.
-3. **Q3 — SameBoy's 4-clock hold "if IME is clear".** The hold is needed
+3. ~~**Q3 — SameBoy's 4-clock hold "if IME is clear".**~~ Decided (D11).
+   **Q3 as asked:** The hold is needed
    (`stop_read_tima_round1`), but its condition is marked "I don't trust this
    if" by its author and no listed test runs `STOP` with IME set.
    Recommended: SameBoy's condition as written (the default oracle),
@@ -485,3 +497,4 @@ PPU 1,541 of 4,000. Q6 proposes the joypad's row.
 | 2026-12-05 | First draft: M1–M8, D1–D8 proposed, Q1–Q6 open. Absorbs `docs/research/phase-6-notes.md` (deleted). Findings, measured on SameBoy: it passes every gate test but the three that need bounce (the two `_release` and `stop_immediate_exit_joypad_interrupt`); the `DIV` reset, the 4-clock hold with IME clear and the 8 wake clocks are each needed by a gate test; the selection switch delay by none; the docboy STOP and timer tests keep the LCD on, so `sameboy-compare` on them needs SameBoy's PPU freeze; `tellinglys` passes with docboy's script; SameBoy fails all ten of docboy's LCD-on STOP tests. |
 | 2026-12-05 | D9 (Q1, maintainer's decision): the DMG PPU is frozen while stopped, as SameBoy's, with frames of BGP's colour 0 handed over; unverified on hardware, the picture stays outside the gate. |
 | 2026-12-05 | D10 (Q2, maintainer's decision): `stop_immediate_exit_joypad_interrupt` leaves gate criterion 3 (it needs bounce) and is registered `EXPECT timeout`; roadmap amended. |
+| 2026-12-05 | D11 (Q3, maintainer's decision): SameBoy's 4-clock `DIV` hold on STOP entry, with IME clear only; the IME-set branch recorded as untested by any listed test. |
