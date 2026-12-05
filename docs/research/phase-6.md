@@ -83,15 +83,29 @@ selections:
 
 | `old` → `new` (bits 5–4) | Delay (clocks) |
 |---|---|
-| `00` → `01`, `10` → `01`, `00` → `11`, `10` → `11` | 48 |
-| `00` → `10`, `01` → `10`, `01` → `11` | 24 |
+| `00` → `01`, `10` → `01`, `00` → `11`, `10` → `11` | 24 |
+| `00` → `10`, `01` → `10`, `01` → `11` | 12 |
 | any → `00`, `11` → `01`, `11` → `10` | 0 |
+
+SameBoy writes these as 48 and 24, in its 8 MiHz units: `GB_advance_cycles`
+doubles the clocks of a single-speed DMG before `GB_joypad_run` counts them
+(`timing.c:518-520`, `553`). The first draft of this table copied SameBoy's
+numbers as clocks; the synthetic comparison (D1) showed the rows switching
+after 24 clocks, not 48 (D6's third step). The rule behind the table: a
+change that stops selecting the d-pad (bit 4 set) waits 24 clocks, one that
+stops selecting only the buttons (bit 5) 12, and one that only starts
+selecting rows none; gb-c reads it as a select line let go of rising back
+slowly while one pulled low switches at once (no hardware source found).
 
 During the delay the rows wired are `old AND new` (each row selected by
 either), reads show `new` in bits 5–4, and when it ends the rows become
 `new` (`joyp_switch_value`); each change re-evaluates the lines and so can
 raise the interrupt. A second write during the delay first completes the
-pending switch. MGB has its own values (phase 15); SGB and CGB have none.
+pending switch, and keeps what is left of the delay if that is longer than
+its own (`MAX`). A write is compared with the rows wired, not with what bits
+5–4 read, so writing the rows wired meanwhile does nothing, and writing the
+pending selection again wires it at once (`memory.c:1597`). MGB has its own
+values (phase 15); SGB and CGB have none.
 A write that leaves bits 5–4 alone does nothing. Pan Docs only says programs
 read `JOYP` several times "allowing the inputs to stabilize". No ROM test
 needs it (measured below); it is the delay of the matrix lines settling, so
@@ -537,7 +551,8 @@ or `STOP` test (the notes; confirmed).
 (`cpu.c` 964, `cpu.h` 185) of 2,000; timer 170 of 500; bus 977 of 1,000;
 PPU 1,541 of 4,000. Joypad: 250 (D14, new row in `AGENTS.md`).
 After D6's second step: joypad 99 (`joypad.c`) of 250; bus 985 (`bus.c`
-825, `cart.c` 160) of 1,000.
+825, `cart.c` 160) of 1,000. After the third: joypad 149 of 250; bus 986
+(`bus.c` 826) of 1,000.
 
 ## Decision log
 
@@ -556,3 +571,5 @@ After D6's second step: joypad 99 (`joypad.c`) of 250; bus 985 (`bus.c`
 | 2026-12-05 | D6, second step: the joypad (D1 without M3's delay, D2). `src/core/joypad.c` keeps the buttons, the selection and the visible lines as SameBoy's `GB_update_joyp()` computes them; a JOYP write that changes bits 5–4 drives the lines again at once, and buttons set by `gb_set_joypad()` reach them when the bus next runs clocks (`run_stretch`, where SameBoy's `GB_advance_cycles` calls `GB_joypad_run` first), so a halted CPU sees a press within its 2 clocks before sampling `IF`; any 1→0 line sets `IF` bit 4. Post-boot and power-on `$CF`; the buttons survive `gb_reset()` as SameBoy's keys do. `tests/unit/test_joypad.c` (13 cases, 12 red before the change) pins the rows, both, none, the read-only lines, the edge from a button and from a selection write, no edge from an unselected row or a line already low, and when a press is dispatched (one instruction later when running, the same step when halted). Criteria 1, 2 and 5 pass and leave the pending list (29 tests). |
 | 2026-12-05 | D8 amended (maintainer's decision): with `JOYP` as SameBoy's, `7-timing_effect`'s comparison passes the `JOYP` read and diverges at entry 6,657,828 on a read of `NR10` (`$FF10`), the APU's; its limit becomes 6,657,800 and the 10,000,000 instructions move to phase 8 (roadmap criterion 7 and phase 8 amended). |
 | 2026-12-05 | D6, second step, independent review: no blocker. Applied: `gb_reset()` and the joypad pinned by two unit tests (`$CF` from any selection; a held button kept but not driven onto the lines until the selection changes), which three reset mutants survived; and `sameboy_compare_joypad-dispatch`, a synthetic ROM (`tools/sameboy-compare/joypad_rom.c`) compared with SameBoy under a script, so a press landing at once instead of at the next clock, or a selection write that raises nothing, diverges from the oracle and not only from the unit tests. The review also found `JOYP` read inside SameBoy's selection switch delay diverging (5 of 24 transitions): D6's third step. |
+| 2026-12-05 | D6, third step: the selection switch delay (M3). `src/core/joypad.c` keeps the selection as written, which reads return, apart from the rows wired: a write that stops selecting a row wires the rows of both selections until the select line it let go of has risen, 24 clocks for P14 and 12 for P15, as SameBoy's `memory.c:1597-1625` and `joypad.c:223-231`, whose 48 and 24 are 8 MiHz units (M3 corrected: the first draft read them as clocks). `run_stretch` passes its clocks to the joypad. Red first: `sameboy_compare_joypad-select`, a synthetic ROM that holds A and Left and reads `JOYP` at every M-cycle after every selection change and nine chained ones (`tools/sameboy-compare/joypad_rom.c`), diverged at its first read inside a delay; with the change, none in 3,000 instructions (substitute boot ROM in the cloud, where the official one does not download). Eight unit cases in `tests/unit/test_joypad.c` (six red before): each delay and its end, selecting at once, a swap whose end raises nothing, a write completing the pending switch, the longer delay kept, a write of the rows wired ignored. Each of ten mutants of the delay turns the comparison red. No gate ROM test depends on it (measured at the dossier). |
+| 2026-12-05 | D6, third step, independent review: no blocker. Applied: a unit read 12 clocks after a button-row switch (`switch_delay_buttons_end`), since a P15 delay of 14 or 16 clocks passed every unit case and only the SameBoy comparison, skipped without the official boot ROM, caught it; and four `joypad-select` cases that press or release a button inside the delay (Start while `00 -> 30` lets both rows go, Left while `00 -> 10` lets the d-pad go), where the switch landing and the buttons reaching the lines meet. A delay of 22 or 10 clocks stays indistinguishable from 24 or 12, both cores landing the switch at the start of the stretch of clocks it runs out in. For the fourth step: SameBoy's `GB_joypad_run` keeps running while stopped (`timing.c:553`, before its `!gb->stopped` check), so the delay runs out during `STOP` too; gb-c's stopped clocks must reach `gb_joypad_advance()`. |

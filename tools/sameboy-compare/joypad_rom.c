@@ -34,7 +34,8 @@
 
 #include <string.h>
 
-static const char *const names[GBSC_JOYPAD_ROM_COUNT] = {"joypad-dispatch"};
+static const char *const names[GBSC_JOYPAD_ROM_COUNT] = {"joypad-dispatch",
+                                                         "joypad-select"};
 
 /* clang-format off */
 static const uint8_t code[] = {
@@ -83,16 +84,122 @@ const char *gbsc_joypad_rom_name(unsigned i)
     return i < GBSC_JOYPAD_ROM_COUNT ? names[i] : NULL;
 }
 
+/* --- joypad-select: the selection switch delay (phase-6.md, M3, D1) ------
+ *
+ * Its script holds A and Left, pressed after the first two LD B,B: Left
+ * is line 1 of the d-pad row and A line 0 of the button row, so each of
+ * the four selections reads its own nibble (d-pad $D, buttons $E, both
+ * $C, none $F). Each case writes its first selection to JOYP and waits
+ * 128 clocks, more than SameBoy's longest delay (24), so the rows have
+ * settled; clears IF; writes its second selection, and for a chained case
+ * a third one 4 M-cycles later (LD A,D; LDH), or 2 (LD (HL),D), inside
+ * the delay the second one started; then reads JOYP with LDH A,(C) every
+ * 2 M-cycles for 32 M-cycles, and IF once. Each case runs twice, the
+ * second time with a NOP before the reads, so every M-cycle after the
+ * write is read: when the rows switch, what bits 5-4 read and whether the
+ * change raised the interrupt are compared at every instruction. The
+ * twelve changes cover every row of M3's table; the chained ones a second
+ * write that completes the pending switch, one that rewrites the pending
+ * value, one equal to the rows wired during the delay, and a short switch
+ * started while a longer one has more left, which keeps the longer
+ * (memory.c:1597-1625). The last two cases change a button inside the
+ * delay, where the switch landing and the buttons reaching the lines meet
+ * (GB_joypad_run, joypad.c:212-251): the script presses and releases
+ * Start, of the button row, while 00 -> 30 lets both rows go, then
+ * releases and presses Left, of the d-pad row, while 00 -> 10 lets it go.
+ */
+
+/* clang-format off */
+static const uint8_t select_start[] = {
+    0x31, 0xFE, 0xDF,       /* LD SP,$DFFE */
+    0xAF, 0xE0, 0x40,       /* XOR A; LDH (LCDC),A: the LCD off */
+    0xE0, 0xFF,             /* LDH (IE),A: no interrupt is taken */
+    0x0E, 0x00,             /* LD C,$00: LDH A,(C) reads JOYP */
+    0x21, 0x00, 0xFF,       /* LD HL,$FF00: LD (HL),D writes it */
+    0x40, 0x40, 0x00,       /* LD B,B; LD B,B: A, then Left; NOP */
+};
+
+/* {first, second, third, gap}: third 0xFF, no third write; gap 1, the
+ * third write 2 M-cycles after the second, else 4; gap 2, no third write
+ * but an LD B,B 2 M-cycles after the second, for the next input of the
+ * script to land inside the delay. */
+static const uint8_t select_cases[][4] = {
+    {0x00, 0x10, 0xFF, 0}, {0x00, 0x20, 0xFF, 0}, {0x00, 0x30, 0xFF, 0},
+    {0x10, 0x00, 0xFF, 0}, {0x10, 0x20, 0xFF, 0}, {0x10, 0x30, 0xFF, 0},
+    {0x20, 0x00, 0xFF, 0}, {0x20, 0x10, 0xFF, 0}, {0x20, 0x30, 0xFF, 0},
+    {0x30, 0x00, 0xFF, 0}, {0x30, 0x10, 0xFF, 0}, {0x30, 0x20, 0xFF, 0},
+    {0x00, 0x30, 0x10, 0}, {0x00, 0x10, 0x20, 0}, {0x10, 0x20, 0x30, 0},
+    {0x20, 0x30, 0x00, 0}, {0x00, 0x30, 0x30, 0}, {0x00, 0x30, 0x00, 0},
+    {0x00, 0x10, 0x30, 1}, {0x20, 0x10, 0x30, 1}, {0x00, 0x20, 0x10, 1},
+    {0x00, 0x30, 0xFF, 2}, {0x00, 0x10, 0xFF, 2},
+};
+/* clang-format on */
+
+static size_t emit(uint8_t *rom, size_t at, const uint8_t *bytes, size_t n)
+{
+    memcpy(rom + at, bytes, n);
+    return at + n;
+}
+
+static size_t emit_select_case(uint8_t *rom, size_t at, const uint8_t *c,
+                               unsigned nops)
+{
+    /* clang-format off */
+    const uint8_t first[] = {
+        0x3E, c[0], 0xE0, 0x00,       /* LD A,first; LDH (JOYP),A */
+        0x1E, 0x08, 0x1D, 0x20, 0xFD, /* LD E,8; DEC E; JR NZ,-3 */
+        0xAF, 0xE0, 0x0F,             /* XOR A; LDH (IF),A */
+        0x3E, c[1], 0x16, c[2],       /* LD A,second; LD D,third */
+        0xE0, 0x00,                   /* LDH (JOYP),A */
+    };
+    const uint8_t third[] = {0x7A, 0xE0, 0x00}; /* LD A,D; LDH (JOYP),A */
+    /* clang-format on */
+    unsigned i;
+
+    at = emit(rom, at, first, sizeof first);
+    if (c[3] == 2u)
+        rom[at++] = 0x40; /* LD B,B: the next input lands after it */
+    else if (c[2] != 0xFFu && c[3])
+        rom[at++] = 0x72; /* LD (HL),D */
+    else if (c[2] != 0xFFu)
+        at = emit(rom, at, third, sizeof third);
+    for (i = 0; i < nops; i++)
+        rom[at++] = 0x00; /* NOP */
+    for (i = 0; i < 16u; i++)
+        rom[at++] = 0xF2; /* LDH A,(C) */
+    rom[at++] = 0xF0;     /* LDH A,(IF) */
+    rom[at++] = 0x0F;
+    return at;
+}
+
+static void make_select_rom(uint8_t *rom)
+{
+    size_t at = 0x0150u;
+    size_t i;
+    unsigned nops;
+
+    at = emit(rom, at, select_start, sizeof select_start);
+    for (i = 0; i < sizeof select_cases / sizeof select_cases[0]; i++)
+        for (nops = 0; nops < 2u; nops++)
+            at = emit_select_case(rom, at, select_cases[i], nops);
+    rom[at++] = 0x18; /* JR -2: the comparison reaches its bound */
+    rom[at] = 0xFE;
+}
+
 int gbsc_make_joypad_rom(uint8_t *rom, const char *name)
 {
     static const uint8_t entry[] = {0x00, 0xC3, 0x50, 0x01}; /* JP $0150 */
 
-    if (strcmp(name, names[0]) != 0)
+    if (strcmp(name, names[0]) != 0 && strcmp(name, names[1]) != 0)
         return -1;
     memset(rom, 0x00, GBSC_ROM_SIZE);
-    memcpy(rom + 0x0060u, handler, sizeof handler);
     memcpy(rom + 0x0100u, entry, sizeof entry);
-    memcpy(rom + 0x0150u, code, sizeof code);
+    if (strcmp(name, names[0]) == 0) {
+        memcpy(rom + 0x0060u, handler, sizeof handler);
+        memcpy(rom + 0x0150u, code, sizeof code);
+    } else {
+        make_select_rom(rom);
+    }
     gbsc_rom_finish(rom, "GB-C JOYPAD");
     return 0;
 }

@@ -16,12 +16,31 @@
  * timing.c:553). A read returns the stored value after catching the
  * clocks up (GB_timing_sync, memory.c:647-653), which the bus does for
  * gb-c. Switch bounce and the opposing-direction mask stay out (D3).
+ *
+ * A write that stops selecting a row switches late (M3; SameBoy
+ * memory.c:1597-1625, joypad.c:223-231, DMG only): bits 5-4 read the new
+ * selection at once, but for a while the rows wired are those the old or
+ * the new selection picks, and only then the new ones. A row the CPU
+ * selects is pulled low at once; one it stops selecting is let go, and
+ * its select line takes time to rise back, which is how gb-c reads
+ * SameBoy's timings (no hardware source found): 24 clocks for the d-pad's
+ * P14, 12 for the buttons' P15.
  */
 #include "core.h"
 
 #define IF_JOYPAD 0x10u
 #define SELECT    0x30u
 #define LINES     0x0Fu
+#define P14       0x10u /* bit 4: 0 selects the d-pad */
+#define P15       0x20u /* bit 5: 0 selects the buttons */
+
+/* The clocks a select line let go of takes to rise (memory.c:1605-1613:
+ * any change setting bit 4 waits 48, one setting only bit 5 waits 24, in
+ * SameBoy's 8 MiHz units, which GB_advance_cycles doubles from clocks on a
+ * single-speed DMG before GB_joypad_run counts them, timing.c:518-520,
+ * 553). */
+#define P14_RISE 24u
+#define P15_RISE 12u
 
 /* The lines as the matrix drives them now (SameBoy GB_update_joyp,
  * joypad.c:85-134, with no SGB): each selected row pulls low the lines of
@@ -30,9 +49,9 @@ static uint8_t matrix_lines(const gb_joypad *j)
 {
     unsigned low = 0u;
 
-    if (!(j->select & 0x10u)) /* the d-pad: Right, Left, Up, Down */
+    if (!(j->wired & P14)) /* the d-pad: Right, Left, Up, Down */
         low |= j->buttons & 0x0Fu;
-    if (!(j->select & 0x20u)) /* A, B, Select, Start */
+    if (!(j->wired & P15)) /* A, B, Select, Start */
         low |= (unsigned)j->buttons >> 4;
     return (uint8_t)(~low & LINES);
 }
@@ -58,6 +77,8 @@ static void update_lines(gb_core_t *gb)
 void gb_joypad_reset(gb_core_t *gb)
 {
     gb->joypad.select = 0x00u;
+    gb->joypad.wired = 0x00u;
+    gb->joypad.delay = 0u;
     gb->joypad.lines = LINES;
 }
 
@@ -70,12 +91,25 @@ void gb_joypad_set_buttons(gb_core_t *gb, uint8_t pressed)
     gb->joypad.changed = 1u;
 }
 
-/* The clocks advance: buttons the frontend changed reach the lines
- * (SameBoy GB_joypad_run, joypad.c:200-206). */
-void gb_joypad_advance(gb_core_t *gb)
+/* The clocks advance: a selection switch that runs out within them wires
+ * the new rows, and buttons the frontend changed reach the lines, both
+ * at the start of the clocks (SameBoy GB_joypad_run, joypad.c:212-251). */
+void gb_joypad_advance(gb_core_t *gb, unsigned clocks)
 {
-    if (gb->joypad.changed) {
-        gb->joypad.changed = 0u;
+    gb_joypad *j = &gb->joypad;
+    int update = j->changed;
+
+    if (j->delay) {
+        if (j->delay > clocks) {
+            j->delay = (uint8_t)(j->delay - clocks);
+        } else {
+            j->delay = 0u;
+            j->wired = j->select;
+            update = 1;
+        }
+    }
+    if (update) {
+        j->changed = 0u;
         update_lines(gb);
     }
 }
@@ -86,14 +120,30 @@ uint8_t gb_joypad_read(const gb_core_t *gb)
     return (uint8_t)(0xC0u | gb->joypad.select | gb->joypad.lines);
 }
 
-/* Only bits 5-4 are written; a write that changes them drives the lines
- * again at once (SameBoy memory.c:1595-1626). */
+/* Only bits 5-4 are written; a write that changes the rows wired drives
+ * the lines again at once (SameBoy memory.c:1595-1626). As SameBoy's, it
+ * compares with the rows wired, not with what bits 5-4 read: during a
+ * switch, writing the rows wired meanwhile does nothing, and writing the
+ * pending selection again wires it at once. A switch under way first
+ * lands; the new one waits for the select lines it lets go of, or for
+ * what is left of the old one if longer, and meanwhile wires the rows
+ * either selection picks (memory.c:1599-1621). */
 void gb_joypad_write(gb_core_t *gb, uint8_t value)
 {
+    gb_joypad *j = &gb->joypad;
     uint8_t select = (uint8_t)(value & SELECT);
+    unsigned rising;
 
-    if (select == gb->joypad.select)
+    if (select == j->wired)
         return;
-    gb->joypad.select = select;
+    if (j->delay)
+        j->wired = j->select;
+    rising = select & ~j->wired & SELECT;
+    if (rising & P14) /* no switch left can be longer */
+        j->delay = P14_RISE;
+    else if (rising && j->delay < P15_RISE)
+        j->delay = P15_RISE;
+    j->select = select;
+    j->wired = j->delay ? (uint8_t)(select & j->wired) : select;
     update_lines(gb);
 }

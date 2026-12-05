@@ -8,8 +8,10 @@
  * with IME set and halted with IME clear, then exposes a held button with
  * a JOYP selection write, and reads IF and JOYP into registers after each:
  * when a press lands, and so which instruction the interrupt is taken
- * at, is compared at every instruction. Its script is
- * GBSC_JOYPAD_ROM_SCRIPT.
+ * at, is compared at every instruction (joypad-dispatch). A second ROM
+ * holds two buttons and changes the JOYP selection, reading JOYP at every
+ * M-cycle after each change (joypad-select, SameBoy's selection switch
+ * delay, M3). Their scripts are in tests/sameboy-compare/CMakeLists.txt.
  */
 #ifndef GBSC_JOYPAD_ROM_H
 #define GBSC_JOYPAD_ROM_H
@@ -18,7 +20,7 @@
 
 /* The number of joypad ROMs, and the name of the i-th (i < the count),
  * which --synthetic takes. */
-#define GBSC_JOYPAD_ROM_COUNT 1u
+#define GBSC_JOYPAD_ROM_COUNT 2u
 const char *gbsc_joypad_rom_name(unsigned i);
 
 /* Writes the named joypad ROM into rom (GBSC_ROM_SIZE bytes). Returns 0,

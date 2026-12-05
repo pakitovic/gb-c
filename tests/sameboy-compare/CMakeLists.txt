@@ -260,8 +260,9 @@ foreach(entry IN LISTS gb_sc_docboy_stop_roms)
   endif()
 endforeach()
 list(APPEND gb_sc_tests ${gb_sc_docboy_stop_tests})
-# The joypad interrupt's synthetic ROM (joypad_rom.h).
-list(APPEND gb_sc_tests sameboy_compare_joypad-dispatch)
+# The joypad's synthetic ROMs (joypad_rom.h).
+list(APPEND gb_sc_tests sameboy_compare_joypad-dispatch
+  sameboy_compare_joypad-select)
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
   # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds, and the CI
@@ -388,6 +389,21 @@ add_test(NAME sameboy_compare_joypad-dispatch
 set_tests_properties(sameboy_compare_joypad-dispatch PROPERTIES
   PASS_REGULAR_EXPRESSION "^no divergence in 3000 instructions"
   SKIP_RETURN_CODE 77)
+# The selection switch delay (docs/research/phase-6.md, M3, D1): with A and
+# Left held, every JOYP selection change, nine chained ones and four with
+# a button changed inside the delay, is read at every M-cycle after the
+# write (tools/sameboy-compare/joypad_rom.c), so when the rows switch and
+# what JOYP reads meanwhile are compared with SameBoy's delay. The ROM
+# ends in a loop.
+add_test(NAME sameboy_compare_joypad-select
+  COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+          --synthetic joypad-select --max-instructions 3000
+          --input ld-b-b:a:press --input ld-b-b:left:press
+          --input ld-b-b:start:press --input ld-b-b:start:release
+          --input ld-b-b:left:release --input ld-b-b:left:press)
+set_tests_properties(sameboy_compare_joypad-select PROPERTIES
+  PASS_REGULAR_EXPRESSION "^no divergence in 3000 instructions"
+  SKIP_RETURN_CODE 77)
 
 add_test(NAME sameboy_compare_dma-stat
   COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
@@ -510,4 +526,4 @@ set_tests_properties(${gb_sc_oam_bug_tests} ${gb_sc_oam_bug_synthetic_tests}
 set_tests_properties(${gb_sc_docboy_stop_tests}
   PROPERTIES LABELS "phase6;sameboy-compare;gate")
 set_tests_properties(sameboy_compare_joypad-dispatch
-  PROPERTIES LABELS "phase6;sameboy-compare")
+  sameboy_compare_joypad-select PROPERTIES LABELS "phase6;sameboy-compare")

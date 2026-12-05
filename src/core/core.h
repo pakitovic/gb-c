@@ -101,15 +101,18 @@ void gb_serial_write(gb_core_t *gb, uint8_t reg, uint8_t value);
 typedef struct gb_joypad {
     uint8_t buttons; /* GB_BUTTON_* as gb_set_joypad() last set them */
     uint8_t changed; /* the buttons changed since they last reached lines */
-    uint8_t select;  /* JOYP bits 5-4 */
+    uint8_t select;  /* JOYP bits 5-4 as written, which reads return */
+    uint8_t wired;   /* the rows wired: select, or more during a switch */
+    uint8_t delay;   /* clocks left of the selection switch (M3), or 0 */
     uint8_t lines;   /* JOYP bits 3-0, the visible lines, low = pressed */
 } gb_joypad;
 
 /* $CF: both rows selected, every line high. The buttons are kept. */
 void gb_joypad_reset(gb_core_t *gb);
 void gb_joypad_set_buttons(gb_core_t *gb, uint8_t pressed);
-/* The clocks advance: changed buttons reach the lines. */
-void gb_joypad_advance(gb_core_t *gb);
+/* `clocks` clocks advance: a selection switch under way may end, and
+ * changed buttons reach the lines. */
+void gb_joypad_advance(gb_core_t *gb, unsigned clocks);
 uint8_t gb_joypad_read(const gb_core_t *gb);
 void gb_joypad_write(gb_core_t *gb, uint8_t value);
 

@@ -78,7 +78,8 @@ static int joypad_requested(const bench *b)
     return (gb_peek(b->gb, 0xFF0Fu) & IF_JOYPAD) != 0u;
 }
 
-/* Writes select to JOYP, clears IF, then loops at $0106. */
+/* Writes select to JOYP, clears IF, then loops at $0107, past SameBoy's
+ * selection switch delay (24 clocks at most; phase-6.md, M3). */
 static bench *bench_select(uint8_t select)
 {
     const uint8_t code[] = {
@@ -88,7 +89,7 @@ static bench *bench_select(uint8_t select)
     };
     bench *b = bench_new(code, sizeof code);
 
-    steps(b, 4u);
+    steps(b, 6u); /* 16 clocks after the write, then 2 JRs of 12 */
     return b;
 }
 
@@ -366,6 +367,209 @@ static void test_halted_sees_press_in_same_step(gbt_ctx *t)
     bench_free(b);
 }
 
+/* --- The selection switch delay (phase-6.md, M3, D1) --------------------
+ *
+ * SameBoy's DMG JOYP write (memory.c:1597-1625, joypad.c:223-231): a
+ * write that stops selecting a row does not switch at once. For 24 clocks
+ * if it stops selecting the d-pad (bit 4 set), 12 if only the buttons
+ * (bit 5), the rows wired are those either selection picks, while bits
+ * 5-4 read the new one; then the rows become the new selection. A write
+ * that only starts selecting rows switches at once. SameBoy counts 48 and
+ * 24 in 8 MiHz units, twice the DMG's clocks (timing.c:518-520). */
+
+/* Holds pressed, settles on from, writes to and stops at the JR after it:
+ * the write's own M-cycle has run, 4 clocks after it landed. Each
+ * further step is a JR of 12 clocks. */
+static bench *bench_switch(uint8_t from, uint8_t to, uint8_t pressed)
+{
+    const uint8_t code[] = {
+        0x3E, from, 0xE0, 0x00, /* LD A,from; LDH (JOYP),A */
+        0x06, 0x10,             /* LD B,16 */
+        0x05, 0x20, 0xFD,       /* DEC B; JR NZ,-3 */
+        0x3E, to,   0xE0, 0x00, /* LD A,to; LDH (JOYP),A */
+        0x18, 0xFE,             /* $010D: JR -2 */
+    };
+    bench *b = bench_new(code, sizeof code);
+
+    gb_set_joypad(b->gb, pressed);
+    while (pc_of(b) != 0x010Du)
+        gb_step(b->gb);
+    return b;
+}
+
+/* JOYP read k JRs after the write in bench_switch(), 4 + 12k clocks. */
+static uint8_t joyp_after(uint8_t from, uint8_t to, uint8_t pressed, unsigned k)
+{
+    bench *b = bench_switch(from, to, pressed);
+    uint8_t value;
+
+    steps(b, k);
+    value = joyp(b);
+    bench_free(b);
+    return value;
+}
+
+/* Left pulls line 1 of the d-pad row and A line 0 of the button row. */
+#define LEFT_A (GB_BUTTON_LEFT | GB_BUTTON_A)
+
+/* Stopping the d-pad (00 -> 10): both rows for 24 clocks, lines $C, with
+ * bits 5-4 already $10; then the buttons only, $E. */
+static void test_switch_delay_dpad(gbt_ctx *t)
+{
+    GBT_CHECK(t, joyp_after(SELECT_BOTH, SELECT_BUTTONS, LEFT_A, 0u) == 0xDCu);
+    GBT_CHECK(t, joyp_after(SELECT_BOTH, SELECT_BUTTONS, LEFT_A, 1u) == 0xDCu);
+    GBT_CHECK(t, joyp_after(SELECT_BOTH, SELECT_BUTTONS, LEFT_A, 2u) == 0xDEu);
+    /* 20 -> 30 stops the d-pad too: 24 clocks of the d-pad row. */
+    GBT_CHECK(t, joyp_after(SELECT_DPAD, SELECT_NONE, LEFT_A, 1u) == 0xFDu);
+    GBT_CHECK(t, joyp_after(SELECT_DPAD, SELECT_NONE, LEFT_A, 2u) == 0xFFu);
+}
+
+/* Stopping the buttons only (00 -> 20, 10 -> 30): 12 clocks. */
+static void test_switch_delay_buttons(gbt_ctx *t)
+{
+    GBT_CHECK(t, joyp_after(SELECT_BOTH, SELECT_DPAD, LEFT_A, 0u) == 0xECu);
+    GBT_CHECK(t, joyp_after(SELECT_BOTH, SELECT_DPAD, LEFT_A, 1u) == 0xEDu);
+    GBT_CHECK(t, joyp_after(SELECT_BUTTONS, SELECT_NONE, LEFT_A, 0u) == 0xFEu);
+    GBT_CHECK(t, joyp_after(SELECT_BUTTONS, SELECT_NONE, LEFT_A, 1u) == 0xFFu);
+}
+
+/* The buttons' 12 clocks exactly: read with NOPs 4, 8 and 12 clocks after
+ * 00 -> 20, the switch has landed at 12 and not at 8. */
+static void test_switch_delay_buttons_end(gbt_ctx *t)
+{
+    const uint8_t code[] = {
+        0x06, 0x10,                    /* LD B,16: the post-boot 00 settles */
+        0x05, 0x20,        0xFD,       /* DEC B; JR NZ,-3 */
+        0x3E, SELECT_DPAD, 0xE0, 0x00, /* LD A,$20; LDH (JOYP),A */
+        0x00, 0x00,                    /* $0109: NOPs */
+        0x18, 0xFE,                    /* $010B: JR -2 */
+    };
+    bench *b = bench_new(code, sizeof code);
+
+    gb_set_joypad(b->gb, LEFT_A);
+    while (pc_of(b) != 0x0109u)
+        gb_step(b->gb);
+    GBT_CHECK(t, joyp(b) == 0xECu); /* 4 clocks */
+    gb_step(b->gb);
+    GBT_CHECK(t, joyp(b) == 0xECu); /* 8 */
+    gb_step(b->gb);
+    GBT_CHECK(t, joyp(b) == 0xEDu); /* 12 */
+    bench_free(b);
+}
+
+/* Stopping both rows (00 -> 30) takes the d-pad's 24 clocks. */
+static void test_switch_delay_both(gbt_ctx *t)
+{
+    GBT_CHECK(t, joyp_after(SELECT_BOTH, SELECT_NONE, LEFT_A, 1u) == 0xFCu);
+    GBT_CHECK(t, joyp_after(SELECT_BOTH, SELECT_NONE, LEFT_A, 2u) == 0xFFu);
+}
+
+/* Only starting to select rows (30 -> 00, 30 -> 10) switches at once. */
+static void test_switch_select_at_once(gbt_ctx *t)
+{
+    GBT_CHECK(t, joyp_after(SELECT_NONE, SELECT_BOTH, LEFT_A, 0u) == 0xCCu);
+    GBT_CHECK(t, joyp_after(SELECT_NONE, SELECT_BUTTONS, LEFT_A, 0u) == 0xDEu);
+}
+
+/* Swapping rows (20 -> 10) stops the d-pad and starts the buttons: for 24
+ * clocks both rows, so A's line falls and the write raises the interrupt;
+ * the end of the delay only lets Left's line rise, which raises nothing
+ * (Pan Docs, "INT $60": a high-to-low edge). IF is cleared inside the
+ * delay, 16 clocks after the write. */
+static void test_switch_swap_rows(gbt_ctx *t)
+{
+    const uint8_t code[] = {
+        0x3E, SELECT_DPAD,    0xE0, 0x00, /* LD A,$20; LDH (JOYP),A */
+        0x06, 0x10,                       /* LD B,16 */
+        0x05, 0x20,           0xFD,       /* DEC B; JR NZ,-3 */
+        0x3E, SELECT_BUTTONS, 0xE0, 0x00, /* LD A,$10; LDH (JOYP),A */
+        0xAF, 0xE0,           0x0F,       /* $010D: XOR A; LDH (IF),A */
+        0x18, 0xFE,                       /* $0110: JR -2 */
+    };
+    bench *b = bench_new(code, sizeof code);
+
+    gb_set_joypad(b->gb, LEFT_A);
+    while (pc_of(b) != 0x010Du)
+        gb_step(b->gb);
+    GBT_CHECK(t, joyp(b) == 0xDCu);
+    GBT_CHECK(t, joypad_requested(b));
+    while (pc_of(b) != 0x0110u)
+        gb_step(b->gb);
+    GBT_CHECK(t, joyp(b) == 0xDCu);
+    GBT_CHECK(t, !joypad_requested(b));
+    steps(b, 1u);
+    GBT_CHECK(t, joyp(b) == 0xDEu);
+    GBT_CHECK(t, !joypad_requested(b));
+    bench_free(b);
+}
+
+/* A write during the delay first lands the pending switch, then switches
+ * from it (memory.c:1599-1601): 00 -> 30 -> 10 wires the buttons at once,
+ * $E, where switching from the rows wired meanwhile (00) would read $C. */
+static void test_switch_write_during_delay(gbt_ctx *t)
+{
+    const uint8_t code[] = {
+        0x3E, SELECT_NONE,    0xE0, 0x00, /* LD A,$30; LDH (JOYP),A */
+        0x3E, SELECT_BUTTONS, 0xE0, 0x00, /* LD A,$10; LDH (JOYP),A */
+        0x18, 0xFE,                       /* $0108: JR -2 */
+    };
+    bench *b = bench_new(code, sizeof code);
+
+    gb_set_joypad(b->gb, LEFT_A);
+    while (pc_of(b) != 0x0108u)
+        gb_step(b->gb);
+    GBT_CHECK(t, joyp(b) == 0xDEu);
+    bench_free(b);
+}
+
+/* A switch started during a longer one keeps what is left of the longer
+ * (memory.c:1617, MAX): 00 -> 10 waits 24 clocks for P14; 10 -> 30, 8
+ * clocks later, would wait 12 for P15 but keeps the 16 left, so 12 clocks
+ * on the buttons are still wired, $E, and 16 clocks on none is, $F. */
+static void test_switch_keeps_longer(gbt_ctx *t)
+{
+    const uint8_t code[] = {
+        0x21, 0x00,           0xFF, /* LD HL,$FF00 */
+        0x3E, SELECT_BUTTONS,       /* LD A,$10 */
+        0x16, SELECT_NONE,          /* LD D,$30 */
+        0xE0, 0x00,                 /* LDH (JOYP),A */
+        0x72,                       /* LD (HL),D: 8 clocks later */
+        0x00, 0x00,           0x00, /* $010A: NOPs */
+        0x18, 0xFE,                 /* JR -2 */
+    };
+    bench *b = bench_new(code, sizeof code);
+
+    gb_set_joypad(b->gb, LEFT_A);
+    while (pc_of(b) != 0x010Au)
+        gb_step(b->gb);
+    GBT_CHECK(t, joyp(b) == 0xFEu); /* 4 clocks after the second write */
+    steps(b, 2u);
+    GBT_CHECK(t, joyp(b) == 0xFEu); /* 12 */
+    gb_step(b->gb);
+    GBT_CHECK(t, joyp(b) == 0xFFu); /* 16 */
+    bench_free(b);
+}
+
+/* A write compares with the rows wired, not with what bits 5-4 read
+ * (memory.c:1597): during 00 -> 30, writing 00, the rows wired meanwhile,
+ * does nothing, so the switch to 30 still lands. */
+static void test_switch_write_wired_ignored(gbt_ctx *t)
+{
+    const uint8_t code[] = {
+        0x3E, SELECT_NONE, 0xE0, 0x00, /* LD A,$30; LDH (JOYP),A */
+        0x3E, SELECT_BOTH, 0xE0, 0x00, /* LD A,$00; LDH (JOYP),A */
+        0x18, 0xFE,                    /* $0108: JR -2 */
+    };
+    bench *b = bench_new(code, sizeof code);
+
+    gb_set_joypad(b->gb, LEFT_A);
+    while (pc_of(b) != 0x0108u)
+        gb_step(b->gb);
+    gb_step(b->gb);
+    GBT_CHECK(t, joyp(b) == 0xFFu);
+    bench_free(b);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -384,6 +588,15 @@ int main(void)
         {"selection_write_raises", test_selection_write_raises},
         {"dispatch_one_instruction_later", test_dispatch_one_instruction_later},
         {"halted_sees_press_in_same_step", test_halted_sees_press_in_same_step},
+        {"switch_delay_dpad", test_switch_delay_dpad},
+        {"switch_delay_buttons", test_switch_delay_buttons},
+        {"switch_delay_buttons_end", test_switch_delay_buttons_end},
+        {"switch_delay_both", test_switch_delay_both},
+        {"switch_select_at_once", test_switch_select_at_once},
+        {"switch_swap_rows", test_switch_swap_rows},
+        {"switch_write_during_delay", test_switch_write_during_delay},
+        {"switch_keeps_longer", test_switch_keeps_longer},
+        {"switch_write_wired_ignored", test_switch_write_wired_ignored},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

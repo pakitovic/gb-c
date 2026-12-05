@@ -201,12 +201,13 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
  * before each read, as SameBoy's dma_sync does (ppu.c, gb_ppu_dma_sync);
  * dma_due and dma_paid tell it how far it may go. The joypad comes first,
  * as SameBoy's GB_joypad_run (timing.c:553): buttons the frontend set land
- * at the first clock run after the call (phase-6.md, M4, D2). */
+ * at the first clock run after the call (phase-6.md, M4, D2), and a JOYP
+ * selection switch ends within the stretch it runs out in (M3). */
 static void run_stretch(gb_core_t *gb, unsigned clocks)
 {
     unsigned dma = clocks < gb->dma_owed ? clocks : gb->dma_owed;
 
-    gb_joypad_advance(gb);
+    gb_joypad_advance(gb, clocks);
     gb->dma_owed -= dma;
     gb->ppu_owed -= clocks;
     gb->dma_due = dma;
