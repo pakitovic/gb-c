@@ -49,7 +49,8 @@ typedef struct gb_mbc2 {
 typedef struct gb_mbc5 {
     uint8_t ramg;  /* 1 when $0A was last written to $0000-$1FFF */
     uint16_t romb; /* 9 bits */
-    uint8_t ramb;  /* 4 bits; with a motor, bit 3 drives it */
+    uint8_t ramb;  /* 4 bits, or 3 with a motor */
+    uint8_t motor; /* the motor line, RAMB's bit 3 on $1C-$1E (M10) */
 } gb_mbc5;
 
 typedef struct gb_cart {

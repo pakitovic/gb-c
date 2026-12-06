@@ -19,6 +19,7 @@ void gb_mbc5_reset(gb_cart *cart)
     m->ramg = 0u;
     m->romb = 1u;
     m->ramb = 0u;
+    m->motor = 0u;
 }
 
 /* $0000-$3FFF maps bank 0; $4000-$7FFF maps ROMB's 9 bits, bank 0
@@ -31,12 +32,11 @@ uint8_t gb_mbc5_read_rom(const gb_cart *cart, uint16_t addr)
     return gb_cart_rom_byte(cart, bank * 0x4000u + (addr & 0x3FFFu));
 }
 
-/* RAMB picks an 8 KiB bank; with a motor its bit 3 is the motor's, not a
- * bank bit (SameBoy value &= 7 when has_rumble, memory.c:878-883). A RAM
- * smaller than the banks reach wraps on its size, as in SameBoy. */
+/* RAMB picks an 8 KiB bank. A RAM smaller than the banks reach wraps on
+ * its size, as in SameBoy. */
 static uint32_t ram_address(const gb_cart *cart, uint16_t addr)
 {
-    uint32_t bank = cart->regs.mbc5.ramb & (cart->rumble ? 0x07u : 0x0Fu);
+    uint32_t bank = cart->regs.mbc5.ramb;
 
     return (bank * 0x2000u + (addr & 0x1FFFu)) & (cart->ram_size - 1u);
 }
@@ -77,7 +77,15 @@ void gb_mbc5_write_reg(gb_cart *cart, uint16_t addr, uint8_t value)
         break;
     case 0x4000u:
     case 0x5000u:
-        m->ramb = (uint8_t)(value & 0x0Fu);
+        /* With a motor, bit 3 drives it and is no bank bit: RAMB keeps
+         * bits 0-2 and the line is held apart, as SameBoy's ram_bank and
+         * rumble_strength (memory.c:877-884). */
+        if (cart->rumble) {
+            m->motor = (uint8_t)((value >> 3) & 1u);
+            m->ramb = (uint8_t)(value & 0x07u);
+        } else {
+            m->ramb = (uint8_t)(value & 0x0Fu);
+        }
         break;
     default:
         break;

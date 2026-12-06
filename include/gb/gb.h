@@ -140,8 +140,9 @@ typedef struct gb_callbacks {
      * Docs, "MBC5"). Called once per change, never for a write that
      * leaves the line as it was. Games pulse the line to set the motor's
      * strength; averaging the pulses is the frontend's (SameBoy's
-     * Core/rumble.c does it inside the core). The line is off after
-     * gb_load_rom() and gb_reset(), which call nothing.
+     * Core/rumble.c does it inside the core). gb_reset() and a successful
+     * gb_load_rom() turn the line off: if it was on, they call this with
+     * on 0 and the clock count they leave (0 after a reset).
      * docs/research/phase-7.md, D9, D16. */
     void (*rumble)(void *user, int on, uint64_t clock);
 

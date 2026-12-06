@@ -163,7 +163,17 @@ static void power_on_reset(gb_core_t *gb)
     power_on_ram(gb);
 }
 
-void gb_reset(gb_core_t *gb)
+/* gb_reset() and gb_load_rom() turn the cartridge's motor line off; a
+ * frontend following the rumble callback hears of it, as SameBoy's reset
+ * zeroes rumble_strength and its next report is 0 (Core/rumble.c;
+ * docs/research/phase-7.md, D16). */
+static void report_motor_off(const gb_core_t *gb, uint8_t was_on)
+{
+    if (was_on && gb->callbacks.rumble != NULL)
+        gb->callbacks.rumble(gb->callbacks.user, 0, gb->clocks);
+}
+
+static void reset(gb_core_t *gb)
 {
     gb_cart_reset(&gb->cart);
     if (gb->boot_rom_loaded) {
@@ -200,9 +210,22 @@ void gb_reset(gb_core_t *gb)
     power_on_ram(gb);
 }
 
+void gb_reset(gb_core_t *gb)
+{
+    uint8_t motor = gb_cart_motor(&gb->cart);
+
+    reset(gb);
+    report_motor_off(gb, motor);
+}
+
 gb_status gb_load_rom(gb_core_t *gb, const uint8_t *rom, size_t size)
 {
-    return gb_cart_load(&gb->cart, rom, size);
+    uint8_t motor = gb_cart_motor(&gb->cart);
+    gb_status status = gb_cart_load(&gb->cart, rom, size);
+
+    if (status == GB_OK)
+        report_motor_off(gb, motor);
+    return status;
 }
 
 /* gb-c runs the boot ROM itself from phase 4 on (docs/ROADMAP.md;

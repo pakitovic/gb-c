@@ -170,6 +170,20 @@ foreach(rom IN LISTS gb_sc_mooneye_dma_roms)
 endforeach()
 list(APPEND gb_sc_tests ${gb_sc_mooneye_dma_tests})
 
+# Phase 7, MBC5 (docs/research/phase-7.md, D18, fourth step): Mooneye's
+# largest MBC5 ROM, rom_64Mb (8 MiB, all 9 ROMB bits), and
+# oam_dma/sources-GS (MBC5 with RAM as an OAM DMA source) agree with
+# SameBoy on every register and CY at every instruction from power-on:
+# the boot ROM reaches $0100 at instruction 2,205,106, and 3,300,000 leave
+# over a million after it, well past each ROM's end.
+set(gb_sc_mbc5_roms emulator-only/mbc5/rom_64Mb acceptance/oam_dma/sources-GS)
+set(gb_sc_mbc5_tests "")
+foreach(rom IN LISTS gb_sc_mbc5_roms)
+  get_filename_component(name "${rom}" NAME)
+  list(APPEND gb_sc_mbc5_tests sameboy_compare_mooneye_mbc5_${name})
+endforeach()
+list(APPEND gb_sc_tests ${gb_sc_mbc5_tests})
+
 # Phase 5 gate, criterion 3 (docs/research/phase-5.md, "ROM test lists"):
 # gb-c and SameBoy agree on every register and CY at every instruction on
 # Blargg's eight oam_bug singles from the $0100 handoff, 7-timing_effect
@@ -575,6 +589,16 @@ foreach(rom IN LISTS gb_sc_mooneye_dma_roms)
 endforeach()
 set_tests_properties(${gb_sc_mooneye_dma_tests} PROPERTIES
   SKIP_RETURN_CODE 77)
+foreach(rom IN LISTS gb_sc_mbc5_roms)
+  get_filename_component(name "${rom}" NAME)
+  add_test(NAME sameboy_compare_mooneye_mbc5_${name}
+    COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+            --rom "${gb_sc_roms_dir}/mooneye-test-suite/${rom}.gb"
+            --from 0000 --max-instructions 3300000)
+  set_tests_properties(sameboy_compare_mooneye_mbc5_${name} PROPERTIES
+    PASS_REGULAR_EXPRESSION "^no divergence in 3300000 instructions"
+    SKIP_RETURN_CODE 77)
+endforeach()
 
 foreach(rom IN LISTS gb_sc_oam_bug_roms)
   set(test sameboy_compare_blargg_oam_bug_${rom})
@@ -702,6 +726,8 @@ set_tests_properties(${gb_sc_docboy_stop_tests}
   PROPERTIES LABELS "phase6;sameboy-compare;gate")
 set_tests_properties(${gb_sc_battery_tests}
   PROPERTIES LABELS "phase7;sameboy-compare;gate")
+set_tests_properties(${gb_sc_mbc5_tests}
+  PROPERTIES LABELS "phase7;sameboy-compare")
 set_tests_properties(sameboy_compare_joypad-dispatch
   sameboy_compare_joypad-select sameboy_compare_stop-wake
   sameboy_compare_stop-halt-dma sameboy_frames_stop-frames

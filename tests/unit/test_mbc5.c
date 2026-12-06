@@ -281,6 +281,10 @@ static void test_rumble_bit_3_is_the_motor(gbt_ctx *t)
     w(b, 0xA000u, 0x22);
     w(b, 0x4000u, 0x0A); /* bank 2, motor on */
     GBT_CHECK(t, gb_cart_motor(&b->cart) == 1u);
+    /* RAMB keeps bits 0-2 and the motor is held apart, as SameBoy's
+     * ram_bank and rumble_strength (memory.c:878-884). */
+    GBT_CHECK(t, b->cart.regs.mbc5.ramb == 2u);
+    GBT_CHECK(t, b->cart.regs.mbc5.motor == 1u);
     GBT_CHECK(t, r(b, 0xA000u) == 0x22u);
     w(b, 0xA000u, 0x33);
     w(b, 0x4000u, 0x02); /* motor off */
@@ -408,6 +412,38 @@ static void test_motor_changes_call_back(gbt_ctx *t)
     core_bench_free(b);
 }
 
+/* gb_reset() and gb_load_rom() turn the line off: with the motor on, each
+ * calls back once with 0, at the clock the core is then at (0 after a
+ * reset), so a frontend that follows the calls stops the motor, as
+ * SameBoy's reset zeroes rumble_strength and its next report is 0
+ * (Core/rumble.c). With the motor off, or for a refused ROM, which keeps
+ * the cartridge, nothing is called. */
+static void test_reset_and_load_turn_the_motor_off(gbt_ctx *t)
+{
+    core_bench *b = core_bench_new(0x1C);
+    uint64_t clock;
+
+    gb_step(b->gb);
+    gb_step(b->gb); /* motor on */
+    GBT_CHECK(t, b->calls == 1u && b->on[0] == 1);
+    gb_reset(b->gb);
+    GBT_CHECK(t, b->calls == 2u);
+    GBT_CHECK(t, b->on[1] == 0 && b->clock[1] == 0u);
+    gb_reset(b->gb);
+    GBT_CHECK(t, b->calls == 2u);
+
+    gb_step(b->gb);
+    gb_step(b->gb); /* motor on again */
+    GBT_CHECK(t, b->calls == 3u && b->on[2] == 1);
+    clock = gb_clock_count(b->gb);
+    GBT_CHECK(t, gb_load_rom(b->gb, b->rom, 0x14Fu) == GB_ERR_BAD_ROM);
+    GBT_CHECK(t, b->calls == 3u);
+    GBT_CHECK(t, gb_load_rom(b->gb, b->rom, sizeof b->rom) == GB_OK);
+    GBT_CHECK(t, b->calls == 4u);
+    GBT_CHECK(t, b->on[3] == 0 && b->clock[3] == clock);
+    core_bench_free(b);
+}
+
 /* An MBC5 without a motor never calls back (D16). */
 static void test_no_callback_without_rumble(gbt_ctx *t)
 {
@@ -439,6 +475,8 @@ int main(void)
         {"no motor without rumble", test_no_motor_without_rumble},
         {"reset restores the registers", test_reset_restores_the_registers},
         {"motor changes call back", test_motor_changes_call_back},
+        {"reset and load turn the motor off",
+         test_reset_and_load_turn_the_motor_off},
         {"no callback without rumble", test_no_callback_without_rumble},
     };
     return gbt_run(cases, GBT_COUNT(cases));

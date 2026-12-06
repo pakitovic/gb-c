@@ -142,9 +142,7 @@ void gb_cart_reset(gb_cart *cart)
 /* Only MBC5 types $1C-$1E carry a motor (Pan Docs, "MBC5"; M10). */
 uint8_t gb_cart_motor(const gb_cart *cart)
 {
-    if (cart->mapper != GB_MAPPER_MBC5 || !cart->rumble)
-        return 0u;
-    return (uint8_t)((cart->regs.mbc5.ramb >> 3) & 1u);
+    return cart->mapper == GB_MAPPER_MBC5 ? cart->regs.mbc5.motor : 0u;
 }
 
 uint8_t gb_cart_rom_byte(const gb_cart *cart, uint32_t addr)
