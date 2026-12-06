@@ -107,15 +107,11 @@
 # edge-only latch ROMs are listed too: registered EXPECT fail (D20), they
 # turn green only once MBC3 runs them to their failure.
 
+#
+# MBC2 (D18, third step) lets Mooneye's seven emulator-only/mbc2 ROMs
+# pass: they leave the list.
+
 set(GB_ROM_PENDING
-  # MBC2 (D18, third step).
-  mooneye-emulator-only-mbc2-bits-ramg
-  mooneye-emulator-only-mbc2-bits-romb
-  mooneye-emulator-only-mbc2-bits-unused
-  mooneye-emulator-only-mbc2-ram
-  mooneye-emulator-only-mbc2-rom-512kb
-  mooneye-emulator-only-mbc2-rom-1mb
-  mooneye-emulator-only-mbc2-rom-2mb
   # MBC5 (D18, fourth step).
   mooneye-emulator-only-mbc5-rom-512kb
   mooneye-emulator-only-mbc5-rom-1mb
