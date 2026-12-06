@@ -1,13 +1,10 @@
 /*
- * cart.c - the cartridge: ROM with no mapper and MBC1 (docs/research/
- * phase-3.md, M5; GBCTR, "MBC1 mapper chip"; Pan Docs, "MBC1"). The ROM
- * is the frontend's, lent and never copied (gb.h); cartridge RAM lives in
- * the core.
- *
- * MBC1 bank arithmetic follows SameBoy's GB_update_mbc_mappings()
- * (mbc.c:49-64, standard wiring) and GBCTR. MBC1M multicarts are phase
- * 20 (D7, moved by the phase 7 roadmap). Battery-backed RAM is not
- * persisted yet (phase 7).
+ * cart.c - the cartridge: the header, the ROM, the RAM and the dispatch to
+ * one file per mapper (docs/research/phase-7.md, D2, D11). The ROM is the
+ * frontend's, lent and never copied (gb.h); cartridge RAM lives in the
+ * core. A cartridge with no mapper, ROM only or ROM+RAM, is handled here
+ * (Pan Docs, "No MBC"); MBC1 is mbc1.c. Battery-backed RAM is not persisted yet
+ * (phase 7, D15).
  */
 #include "core.h"
 
@@ -30,46 +27,81 @@ static uint32_t rom_mask_for(size_t size)
     return rounded - 1u;
 }
 
-/* RAM size code at $0149 (Pan Docs, "The Cartridge Header"; SameBoy's
- * ram_sizes[], mbc.c). MBC1 reaches 4 banks of 8 KiB, so the 64 and
- * 128 KiB codes are capped there: the rest could never be addressed. */
+/* RAM size code at $0149: 0, 2, 8, 32, 128 and 64 KiB for codes 0-5, and
+ * nothing for an undefined code (Pan Docs, "The Cartridge Header"; SameBoy
+ * ram_sizes[], mbc.c:223). No cap below the largest code (D5): a mapper
+ * whose bank bits reach less addresses part of it, as in SameBoy. */
+#define RAM_2K   0x800u
+#define RAM_8K   0x2000u
+#define RAM_32K  0x8000u
+#define RAM_64K  0x10000u
+#define RAM_128K 0x20000u
+
+_Static_assert(RAM_2K <= GB_CART_RAM_MAX && RAM_8K <= GB_CART_RAM_MAX
+                   && RAM_32K <= GB_CART_RAM_MAX && RAM_64K <= GB_CART_RAM_MAX
+                   && RAM_128K <= GB_CART_RAM_MAX,
+               "gb_cart holds every RAM size a header declares (D5)");
+
 static uint32_t ram_size_for(uint8_t code)
 {
-    static const uint32_t sizes[6] = {0u,      0x800u,   0x2000u,
-                                      0x8000u, 0x20000u, 0x10000u};
-    uint32_t size = code < 6u ? sizes[code] : 0u;
+    static const uint32_t sizes[6] = {0u,      RAM_2K,   RAM_8K,
+                                      RAM_32K, RAM_128K, RAM_64K};
 
-    return size < GB_CART_RAM_MAX ? size : GB_CART_RAM_MAX;
+    return code < 6u ? sizes[code] : 0u;
+}
+
+/* What the type byte at $0147 says (Pan Docs, "The Cartridge Header";
+ * SameBoy GB_cart_defs, mbc.c). */
+typedef struct cart_type {
+    uint8_t mapper;  /* GB_MAPPER_* */
+    uint8_t ram;     /* 1 when the type wires RAM */
+    uint8_t battery; /* 1 when the type keeps it with a battery */
+} cart_type;
+
+/* The loader is strict (docs/research/phase-7.md, D10): a type maps to
+ * its mapper or is refused, never to a nearby one, and none of SameBoy's
+ * header repairs (mbc.c:189-206, M8) enters, since they read the ROM's
+ * size or contents (AGENTS.md, rule 3). One row per type, as Pan Docs'
+ * table: mapper, RAM, battery. */
+static int decode_type(uint8_t type, cart_type *out)
+{
+    /* clang-format off */
+    static const struct { uint8_t type; cart_type def; } types[] = {
+        {0x00, {GB_MAPPER_NONE, 0u, 0u}}, /* ROM only */
+        {0x01, {GB_MAPPER_MBC1, 0u, 0u}}, /* MBC1 */
+        {0x02, {GB_MAPPER_MBC1, 1u, 0u}}, /* MBC1+RAM */
+        {0x03, {GB_MAPPER_MBC1, 1u, 1u}}, /* MBC1+RAM+BATTERY */
+        {0x08, {GB_MAPPER_NONE, 1u, 0u}}, /* ROM+RAM */
+        {0x09, {GB_MAPPER_NONE, 1u, 1u}}, /* ROM+RAM+BATTERY */
+    };
+    /* clang-format on */
+    size_t i;
+
+    for (i = 0; i < sizeof types / sizeof types[0]; i++) {
+        if (types[i].type == type) {
+            *out = types[i].def;
+            return 1;
+        }
+    }
+    return 0;
 }
 
 gb_status gb_cart_load(gb_cart *cart, const uint8_t *rom, size_t size)
 {
-    int has_ram;
+    cart_type type;
 
     if (rom == NULL)
         return GB_ERR_INVALID_ARGUMENT;
     if (size < HEADER_END)
         return GB_ERR_BAD_ROM;
-    has_ram = 0;
-    switch (rom[HEADER_TYPE]) {
-    case 0x00: /* ROM only */
-        cart->mapper = GB_MAPPER_NONE;
-        break;
-    case 0x01: /* MBC1 */
-        cart->mapper = GB_MAPPER_MBC1;
-        break;
-    case 0x02: /* MBC1+RAM */
-    case 0x03: /* MBC1+RAM+BATTERY */
-        cart->mapper = GB_MAPPER_MBC1;
-        has_ram = 1;
-        break;
-    default:
+    if (!decode_type(rom[HEADER_TYPE], &type))
         return GB_ERR_UNSUPPORTED;
-    }
     cart->rom = rom;
     cart->rom_size = size;
     cart->rom_mask = rom_mask_for(size);
-    cart->ram_size = has_ram ? ram_size_for(rom[HEADER_RAMSIZE]) : 0u;
+    cart->mapper = type.mapper;
+    cart->battery = type.battery;
+    cart->ram_size = type.ram ? ram_size_for(rom[HEADER_RAMSIZE]) : 0u;
     memset(cart->ram, 0xFF, sizeof cart->ram);
     gb_cart_reset(cart);
     return GB_OK;
@@ -77,85 +109,61 @@ gb_status gb_cart_load(gb_cart *cart, const uint8_t *rom, size_t size)
 
 void gb_cart_reset(gb_cart *cart)
 {
-    cart->ramg = 0u;
-    cart->bank1 = 0u; /* reads as 1 (SameBoy zeroes it, mbc.c) */
-    cart->bank2 = 0u;
-    cart->mode = 0u;
+    switch (cart->mapper) {
+    case GB_MAPPER_MBC1:
+        gb_mbc1_reset(cart);
+        break;
+    default:
+        break;
+    }
 }
 
-/* A byte of the ROM at a physical address; $FF past its end. */
-static uint8_t rom_byte(const gb_cart *cart, uint32_t addr)
+uint8_t gb_cart_rom_byte(const gb_cart *cart, uint32_t addr)
 {
     addr &= cart->rom_mask;
     return addr < cart->rom_size ? cart->rom[addr] : 0xFFu;
 }
 
-/* MBC1 (GBCTR; SameBoy mbc.c:49-64): $0000-$3FFF maps bank 0, or in
- * MODE 1 bank BANK2 << 5; $4000-$7FFF maps BANK2 << 5 | BANK1, where a
- * BANK1 of 0 counts as 1 (checked on its 5 bits); RAM maps bank 0, or in
- * MODE 1 bank BANK2. */
-static uint32_t mbc1_rom_bank(const gb_cart *cart, uint16_t addr)
-{
-    uint32_t high = (uint32_t)cart->bank2 << 5;
-
-    if (addr < 0x4000u)
-        return cart->mode ? high : 0u;
-    return high | (cart->bank1 != 0u ? cart->bank1 : 1u);
-}
-
+/* With no mapper, RAM is ROM+RAM's ($08, $09): a discrete decoder wires
+ * it to $A000-$BFFF with no gate, always on (Pan Docs, "No MBC"; docboy
+ * nombc.tpp:27-44). SameBoy never enables it (memory.c:843); gb-c does
+ * not follow it (docs/research/phase-7.md, M6, D23). A RAM smaller than
+ * the window wraps, as SameBoy masks with mbc_ram_size - 1. Type $00 has
+ * no RAM, whatever $0149 says (D10). */
 static uint32_t ram_address(const gb_cart *cart, uint16_t addr)
 {
-    uint32_t bank = cart->mode ? cart->bank2 : 0u;
-
-    return ((addr & 0x1FFFu) + bank * 0x2000u) & (cart->ram_size - 1u);
-}
-
-/* RAM answers only when present and enabled; otherwise nothing drives the
- * external bus (GBCTR, "Undriven bus values"). SameBoy returns its
- * decaying data bus there (memory.c:400-406); no phase 3 test reads it, and
- * Mooneye bits_ramg expects $FF (phase-3.md, M2). */
-static int ram_on(const gb_cart *cart)
-{
-    return cart->ram_size != 0u && cart->ramg;
+    return (addr & 0x1FFFu) & (cart->ram_size - 1u);
 }
 
 uint8_t gb_cart_read(const gb_cart *cart, uint16_t addr)
 {
     if (cart->rom == NULL)
         return 0xFFu;
-    if (addr < 0x8000u) {
-        if (cart->mapper == GB_MAPPER_NONE)
-            return rom_byte(cart, addr);
-        return rom_byte(cart,
-                        mbc1_rom_bank(cart, addr) * 0x4000u + (addr & 0x3FFFu));
+    switch (cart->mapper) {
+    case GB_MAPPER_MBC1:
+        return addr < 0x8000u ? gb_mbc1_read_rom(cart, addr)
+                              : gb_mbc1_read_ram(cart, addr);
+    default:
+        if (addr < 0x8000u)
+            return gb_cart_rom_byte(cart, addr);
+        return cart->ram_size != 0u ? cart->ram[ram_address(cart, addr)]
+                                    : 0xFFu;
     }
-    return ram_on(cart) ? cart->ram[ram_address(cart, addr)] : 0xFFu;
 }
 
-/* MBC1 registers are write-only and decoded from A15-A13 only (GBCTR):
- * RAMG, BANK1, BANK2 and MODE each fill an 8 KiB range. With no mapper
- * writes go nowhere (Pan Docs, "No MBC"). */
+/* With no mapper, writes to $0000-$7FFF go nowhere (Pan Docs, "No MBC"). */
 void gb_cart_write(gb_cart *cart, uint16_t addr, uint8_t value)
 {
-    if (cart->mapper == GB_MAPPER_NONE)
-        return;
-    if (addr >= 0x8000u) {
-        if (ram_on(cart))
-            cart->ram[ram_address(cart, addr)] = value;
-        return;
-    }
-    switch (addr >> 13) {
-    case 0: /* RAMG: $xA enables (GBCTR, SameBoy memory.c:846) */
-        cart->ramg = (uint8_t)((value & 0x0Fu) == 0x0Au);
-        break;
-    case 1:
-        cart->bank1 = (uint8_t)(value & 0x1Fu);
-        break;
-    case 2:
-        cart->bank2 = (uint8_t)(value & 0x03u);
+    switch (cart->mapper) {
+    case GB_MAPPER_MBC1:
+        if (addr < 0x8000u)
+            gb_mbc1_write_reg(cart, addr, value);
+        else
+            gb_mbc1_write_ram(cart, addr, value);
         break;
     default:
-        cart->mode = (uint8_t)(value & 0x01u);
+        if (addr >= 0x8000u && cart->ram_size != 0u)
+            cart->ram[ram_address(cart, addr)] = value;
         break;
     }
 }

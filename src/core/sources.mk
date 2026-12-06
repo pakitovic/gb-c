@@ -16,6 +16,7 @@ GB_CORE_SOURCES += cart.c
 GB_CORE_SOURCES += dma.c
 GB_CORE_SOURCES += gb.c
 GB_CORE_SOURCES += joypad.c
+GB_CORE_SOURCES += mbc1.c
 GB_CORE_SOURCES += ppu.c
 GB_CORE_SOURCES += serial.c
 GB_CORE_SOURCES += timer.c

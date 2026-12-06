@@ -17,15 +17,25 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* --- Cartridge (cart.c; docs/research/phase-3.md, M5) --------------------- */
+/* --- Cartridge (cart.c, mbc1.c; docs/research/phase-7.md, D2, D11) ------- */
 
-/* Mappers this build supports. Stored as a uint8_t, never as an enum. */
+/* Mappers this build supports. Stored as a uint8_t, never as an enum.
+ * GB_MAPPER_NONE covers ROM only and ROM+RAM: no chip decodes $0000-$7FFF,
+ * and RAM, when the header gives some, is wired to $A000-$BFFF. */
 #define GB_MAPPER_NONE 0u
 #define GB_MAPPER_MBC1 1u
 
-/* Largest cartridge RAM of a supported mapper: MBC1, 4 banks of 8 KiB
- * (Pan Docs, "MBC1"; header code $03). */
-#define GB_CART_RAM_MAX 0x8000u
+/* Largest cartridge RAM a header can declare: code $04, 128 KiB (Pan Docs,
+ * "The Cartridge Header", $0149; phase-7.md, D5), MBC5's 16 banks. */
+#define GB_CART_RAM_MAX 0x20000u
+
+/* MBC1 registers (GBCTR, "MBC1 mapper chip"). */
+typedef struct gb_mbc1 {
+    uint8_t ramg;  /* 1 when $xA was last written to $0000-$1FFF */
+    uint8_t bank1; /* 5 bits */
+    uint8_t bank2; /* 2 bits */
+    uint8_t mode;  /* 1 bit */
+} gb_mbc1;
 
 typedef struct gb_cart {
     const uint8_t *rom; /* lent by the frontend, never copied */
@@ -37,11 +47,11 @@ typedef struct gb_cart {
     uint32_t rom_mask;
     uint32_t ram_size; /* from the header, $0149; 0 if none */
     uint8_t mapper;    /* GB_MAPPER_* */
-    /* MBC1 registers (GBCTR, "MBC1 mapper chip"). */
-    uint8_t ramg;  /* 1 when $xA was last written to $0000-$1FFF */
-    uint8_t bank1; /* 5 bits */
-    uint8_t bank2; /* 2 bits */
-    uint8_t mode;  /* 1 bit */
+    uint8_t battery;   /* 1 for a battery type, $03 or $09 (phase-7.md, M8) */
+    /* One mapper per cartridge: its registers (phase-7.md, D11). */
+    union {
+        gb_mbc1 mbc1;
+    } regs;
     uint8_t ram[GB_CART_RAM_MAX];
 } gb_cart;
 
@@ -52,6 +62,18 @@ void gb_cart_reset(gb_cart *cart);
 /* $0000-$7FFF and $A000-$BFFF. */
 uint8_t gb_cart_read(const gb_cart *cart, uint16_t addr);
 void gb_cart_write(gb_cart *cart, uint16_t addr, uint8_t value);
+
+/* For the mappers: a byte of the ROM at a physical address, wrapped on
+ * rom_mask; $FF past its end. */
+uint8_t gb_cart_rom_byte(const gb_cart *cart, uint32_t addr);
+
+/* MBC1 (mbc1.c): $0000-$7FFF, $A000-$BFFF, a register write to
+ * $0000-$7FFF and the power-on registers. */
+uint8_t gb_mbc1_read_rom(const gb_cart *cart, uint16_t addr);
+uint8_t gb_mbc1_read_ram(const gb_cart *cart, uint16_t addr);
+void gb_mbc1_write_ram(gb_cart *cart, uint16_t addr, uint8_t value);
+void gb_mbc1_write_reg(gb_cart *cart, uint16_t addr, uint8_t value);
+void gb_mbc1_reset(gb_cart *cart);
 
 /* --- System counter and timer (timer.c; phase-3.md, M4, D1, D2) --------- */
 
