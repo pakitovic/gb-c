@@ -31,16 +31,24 @@ static uint32_t rom_mask_for(size_t size)
  * nothing for an undefined code (Pan Docs, "The Cartridge Header"; SameBoy
  * ram_sizes[], mbc.c:223). No cap below the largest code (D5): a mapper
  * whose bank bits reach less addresses part of it, as in SameBoy. */
+#define RAM_2K   0x800u
+#define RAM_8K   0x2000u
+#define RAM_32K  0x8000u
+#define RAM_64K  0x10000u
+#define RAM_128K 0x20000u
+
+_Static_assert(RAM_2K <= GB_CART_RAM_MAX && RAM_8K <= GB_CART_RAM_MAX
+                   && RAM_32K <= GB_CART_RAM_MAX && RAM_64K <= GB_CART_RAM_MAX
+                   && RAM_128K <= GB_CART_RAM_MAX,
+               "gb_cart holds every RAM size a header declares (D5)");
+
 static uint32_t ram_size_for(uint8_t code)
 {
-    static const uint32_t sizes[6] = {0u,      0x800u,   0x2000u,
-                                      0x8000u, 0x20000u, 0x10000u};
+    static const uint32_t sizes[6] = {0u,      RAM_2K,   RAM_8K,
+                                      RAM_32K, RAM_128K, RAM_64K};
 
     return code < 6u ? sizes[code] : 0u;
 }
-
-_Static_assert(GB_CART_RAM_MAX == 0x20000u,
-               "gb_cart holds the largest RAM code, $04: 128 KiB (D5)");
 
 /* What the type byte at $0147 says (Pan Docs, "The Cartridge Header";
  * SameBoy GB_cart_defs, mbc.c). */
@@ -53,27 +61,29 @@ typedef struct cart_type {
 /* The loader is strict (docs/research/phase-7.md, D10): a type maps to
  * its mapper or is refused, never to a nearby one, and none of SameBoy's
  * header repairs (mbc.c:189-206, M8) enters, since they read the ROM's
- * size or contents (AGENTS.md, rule 3). */
+ * size or contents (AGENTS.md, rule 3). One row per type, as Pan Docs'
+ * table: mapper, RAM, battery. */
 static int decode_type(uint8_t type, cart_type *out)
 {
-    switch (type) {
-    case 0x00: /* ROM only */
-    case 0x08: /* ROM+RAM */
-    case 0x09: /* ROM+RAM+BATTERY */
-        out->mapper = GB_MAPPER_NONE;
-        break;
-    case 0x01: /* MBC1 */
-    case 0x02: /* MBC1+RAM */
-    case 0x03: /* MBC1+RAM+BATTERY */
-        out->mapper = GB_MAPPER_MBC1;
-        break;
-    default:
-        return 0;
+    /* clang-format off */
+    static const struct { uint8_t type; cart_type def; } types[] = {
+        {0x00, {GB_MAPPER_NONE, 0u, 0u}}, /* ROM only */
+        {0x01, {GB_MAPPER_MBC1, 0u, 0u}}, /* MBC1 */
+        {0x02, {GB_MAPPER_MBC1, 1u, 0u}}, /* MBC1+RAM */
+        {0x03, {GB_MAPPER_MBC1, 1u, 1u}}, /* MBC1+RAM+BATTERY */
+        {0x08, {GB_MAPPER_NONE, 1u, 0u}}, /* ROM+RAM */
+        {0x09, {GB_MAPPER_NONE, 1u, 1u}}, /* ROM+RAM+BATTERY */
+    };
+    /* clang-format on */
+    size_t i;
+
+    for (i = 0; i < sizeof types / sizeof types[0]; i++) {
+        if (types[i].type == type) {
+            *out = types[i].def;
+            return 1;
+        }
     }
-    out->ram =
-        (uint8_t)(type == 0x02 || type == 0x03 || type == 0x08 || type == 0x09);
-    out->battery = (uint8_t)(type == 0x03 || type == 0x09);
-    return 1;
+    return 0;
 }
 
 gb_status gb_cart_load(gb_cart *cart, const uint8_t *rom, size_t size)

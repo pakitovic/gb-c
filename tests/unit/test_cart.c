@@ -128,6 +128,64 @@ static void test_ram_size_comes_from_the_header(gbt_ctx *t)
     bench_free(b);
 }
 
+/* No RAM code, defined or not, gives more than gb_cart holds (D5). */
+static void test_no_ram_size_exceeds_the_buffer(gbt_ctx *t)
+{
+    bench *b = bench_alloc(0x8000u, 0x03, 0x00);
+    unsigned code;
+
+    for (code = 0; code < 0x100u; code++) {
+        b->rom[0x0149] = (uint8_t)code;
+        GBT_CHECK(t, gb_cart_load(&b->cart, b->rom, b->size) == GB_OK);
+        if (!GBT_CHECK(t, b->cart.ram_size <= sizeof b->cart.ram))
+            break;
+    }
+    bench_free(b);
+}
+
+/* A refused ROM leaves the cartridge loaded before it as it was: its ROM,
+ * its RAM and its mapper registers (gb.h, gb_load_rom()). */
+static void test_refused_load_keeps_the_cartridge(gbt_ctx *t)
+{
+    bench *b = bench_new(0x10000u, 0x03, 0x02);
+    bench *other = bench_alloc(0x8000u, 0x05, 0x00); /* MBC2: not yet */
+
+    gb_cart_write(&b->cart, 0x0000u, 0x0A);
+    gb_cart_write(&b->cart, 0x2000u, 0x03);
+    gb_cart_write(&b->cart, 0xA000u, 0x42);
+    GBT_CHECK(t, gb_cart_load(&b->cart, other->rom, other->size)
+                     == GB_ERR_UNSUPPORTED);
+    GBT_CHECK(t, gb_cart_load(&b->cart, other->rom, 0x14Fu) == GB_ERR_BAD_ROM);
+    GBT_CHECK(t, b->cart.rom == b->rom);
+    GBT_CHECK(t, r(b, 0x4000u) == 3u);
+    GBT_CHECK(t, r(b, 0xA000u) == 0x42u);
+    bench_free(b);
+    bench_free(other);
+}
+
+/* --- Reset ---------------------------------------------------------------- */
+
+/* gb_reset() puts every mapper's registers back to power-on, as SameBoy's
+ * GB_reset() calls GB_reset_mbc() (mbc.c), and keeps the RAM. One case per
+ * mapper: MBC1 maps banks 0 and 1 again with its RAM disabled. */
+static void test_reset_restores_the_mapper_registers(gbt_ctx *t)
+{
+    bench *b = bench_new(0x80000u, 0x03, 0x03);
+
+    w(b, 0x0000u, 0x0A);
+    w(b, 0xA000u, 0x42);
+    w(b, 0x2000u, 0x05);
+    w(b, 0x4000u, 0x01);
+    w(b, 0x6000u, 0x01);
+    gb_cart_reset(&b->cart);
+    GBT_CHECK(t, r(b, 0x0000u) == 0u);
+    GBT_CHECK(t, r(b, 0x4000u) == 1u);
+    GBT_CHECK(t, r(b, 0xA000u) == 0xFFu);
+    w(b, 0x0000u, 0x0A);
+    GBT_CHECK(t, r(b, 0xA000u) == 0x42u);
+    bench_free(b);
+}
+
 /* No header is repaired (D10, against SameBoy mbc.c:189-206): a type
  * without RAM keeps none whatever $0149 says, and a type $00 ROM over
  * 32 KiB stays without a mapper, where SameBoy would make it an MBC3. */
@@ -204,6 +262,11 @@ int main(void)
          test_loader_refuses_every_other_type},
         {"battery follows the type", test_battery_follows_the_type},
         {"RAM size comes from the header", test_ram_size_comes_from_the_header},
+        {"no RAM size exceeds the buffer", test_no_ram_size_exceeds_the_buffer},
+        {"refused load keeps the cartridge",
+         test_refused_load_keeps_the_cartridge},
+        {"reset restores the mapper registers",
+         test_reset_restores_the_mapper_registers},
         {"loader repairs no header", test_loader_repairs_no_header},
         {"ROM+RAM needs no enable", test_rom_ram_needs_no_enable},
         {"ROM+RAM ignores register writes",
