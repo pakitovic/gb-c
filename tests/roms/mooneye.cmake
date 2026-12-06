@@ -15,11 +15,11 @@
 #
 # Budget: gb-cycle's timeout_frames for mooneye-acceptance (data, not logic).
 #
-# PHASE 3: closed. PHASE 4: pending (pending.cmake) until each mechanism
-# lands.
+# PHASE 3 and 4: closed. PHASE 7 (MBC2, MBC5): pending (pending.cmake)
+# until each mapper lands.
 #
 # Left out, read from the test sources at mooneye-test-suite master:
-#   - oam_dma/sources-GS needs an MBC5 cartridge: phase 7 (phase-4.md, D4);
+#   - oam_dma/sources-GS needs an MBC5 cartridge: phase 7 (below);
 #   - bits/unused_hwio-GS and boot_hwio-dmgABCmgb read APU registers:
 #     phase 8 (phase-4.md, D7);
 #   - other models: *-dmg0, *-mgb, *-S, *-sgb, *-sgb2, *-C.
@@ -253,3 +253,39 @@ gb_mooneye_phase4(rung6
   add_sp_e_timing call_timing call_timing2 call_cc_timing call_cc_timing2
   jp_timing jp_cc_timing ld_hl_sp_e_timing push_timing ret_timing
   ret_cc_timing reti_timing rst_timing)
+
+# --- Phase 7 -----------------------------------------------------------------
+
+# Gate criterion 1 (docs/ROADMAP.md, phase 7; docs/research/phase-7.md,
+# D17): emulator-only/mbc2 and mbc5, verified by their author on genuine
+# MBC2A and MBC5 chips, and acceptance/oam_dma/sources-GS, which needs an
+# MBC5 cartridge with RAM (header $1B; phase-4.md, D4). Pending
+# (pending.cmake) until MBC2 and MBC5 land (D18): the loader refuses
+# their header types today.
+#
+# Budgets: about twice the frames SameBoy ea667ad7 (GB_MODEL_DMG_B, boot
+# ROM, then from $0100) takes to reach LD B,B, rounded up to the mbc1
+# list's steps: bits_ramg 356 frames, bits_romb 187, bits_unused 175,
+# ram 29, sources-GS 37, the rom_* ones 14 at most.
+set(gb_mooneye_phase7
+  mbc2/bits_ramg 780  mbc2/bits_romb 420  mbc2/bits_unused 420
+  mbc2/ram 180        mbc2/rom_512kb 180  mbc2/rom_1Mb 180
+  mbc2/rom_2Mb 180
+  mbc5/rom_512kb 180  mbc5/rom_1Mb 180    mbc5/rom_2Mb 180
+  mbc5/rom_4Mb 180    mbc5/rom_8Mb 180    mbc5/rom_16Mb 180
+  mbc5/rom_32Mb 180   mbc5/rom_64Mb 180)
+while(gb_mooneye_phase7)
+  list(POP_FRONT gb_mooneye_phase7 rom frames)
+  string(TOLOWER "${rom}" name)
+  string(REGEX REPLACE "[/_]" "-" name "${name}")
+  gb_rom_test(mooneye-emulator-only-${name} PHASE 7
+    SOURCE game-boy-test-roms
+    ROM mooneye-test-suite/emulator-only/${rom}.gb
+    DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES ${frames}
+    LABELS gate)
+endwhile()
+
+gb_rom_test(mooneye-acceptance-oam-dma-sources-gs PHASE 7
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/oam_dma/sources-GS.gb
+  ${gb_mooneye} LABELS gate)

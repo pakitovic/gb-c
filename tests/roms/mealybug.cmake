@@ -103,3 +103,17 @@ foreach(rom m3_lcdc_obj_en_change m3_lcdc_obj_en_change_variant)
     PALETTE ${gb_mealybug_palette}
     LABELS gate rung5)
 endforeach()
+
+# mbc/mbc3_rtc, in the phase 7 held-out (docs/ROADMAP.md, phase 7;
+# docs/research/phase-7.md, D17): the MBC3 real-time clock, judged by
+# Mooneye's registers at LD B,B (c-sp v7.0,
+# mealybug-tearoom-tests/game-boy-test-roms-howto.md). SameBoy ea667ad7
+# (GB_MODEL_DMG_B, RTC on emulated clocks) passes it 1,160 frames after
+# $0100; the budget is about twice that.
+#
+# PHASE 7, held-out: disabled until phase 7 closes (GB_RUN_HELD_OUT=ON).
+gb_rom_test(mealybug-mbc-mbc3-rtc PHASE 7
+  SOURCE game-boy-test-roms
+  ROM mealybug-tearoom-tests/mbc/mbc3_rtc.gb
+  DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 2400
+  LABELS held-out)

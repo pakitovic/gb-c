@@ -1,5 +1,5 @@
-# GBEmulatorShootout's daid tests in the phase 4 gate
-# (docs/research/phase-4.md, D5).
+# GBEmulatorShootout's daid test in the phase 4 gate (docs/research/phase-4.md,
+# D5) and CasualPokePlayer's MBC3 tests in the phase 7 gate (below).
 #
 # daid ppu_scanline_bgp, rung 5: BGP written in the middle of lines. For one
 # pixel the PPU sees the old palette, the new one, or the OR of both (M8),
@@ -24,3 +24,22 @@ gb_rom_test(daid-ppu-scanline-bgp PHASE 4
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 30
   REFERENCE daid/ppu_scanline_bgp_1.dmg.png PALETTE ${gb_shootout_palette}
   LABELS gate rung5)
+
+# CasualPokePlayer's three MBC3 ROMs, phase 7 gate criterion 4
+# (docs/ROADMAP.md, phase 7; docs/research/phase-7.md, D17, M4): the RTC
+# latch, the width of the RAM gate register and the RTC's invalid banks
+# (testroms/cpp.py). The references are the shootout's own pictures, whose
+# origin is not stated; latch-rtc-test's is the one that matches SameBoy's
+# latch on any write, which gb-c follows (D20). Each passes on SameBoy
+# ea667ad7 (GB_MODEL_DMG_B). No end signal: judged at the shootout's
+# runtime, 0.5 s, 30 frames, on the last complete frame, as daid's above.
+#
+# PHASE 7: pending (pending.cmake) until MBC3 lands (D18).
+foreach(rom latch-rtc-test ramg-mbc3-test rtc-invalid-banks-test)
+  gb_rom_test(cpp-${rom} PHASE 7
+    SOURCE gbemu-shootout
+    ROM cpp/${rom}.gb
+    DETECTOR framebuffer STOP frame BUDGET_FRAMES 30
+    REFERENCE cpp/${rom}.png PALETTE ${gb_shootout_palette}
+    LABELS gate)
+endforeach()

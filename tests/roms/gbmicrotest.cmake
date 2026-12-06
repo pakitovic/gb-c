@@ -317,3 +317,18 @@ gb_rom_test(gbmicrotest-poweron-joy-000 PHASE 6
   SOURCE game-boy-test-roms
   ROM gbmicrotest/poweron_joy_000.gb
   ${gb_gbmicrotest} LABELS gate)
+
+# --- Phase 7: MBC1 banking ---
+
+# Gate criterion 2 (docs/ROADMAP.md, phase 7; docs/research/phase-7.md,
+# D17): ROM and RAM bank switching on an MBC1 with RAM and battery (header
+# $03), never registered before. Same result byte as above. Their budget
+# is the suite's: SameBoy ea667ad7 writes $FF82 within 11,000 clocks of
+# $0100.
+foreach(rom mbc1_rom_banks mbc1_ram_banks)
+  string(REPLACE "_" "-" name "${rom}")
+  gb_rom_test(gbmicrotest-${name} PHASE 7
+    SOURCE game-boy-test-roms
+    ROM gbmicrotest/${rom}.gb
+    ${gb_gbmicrotest} LABELS gate)
+endforeach()

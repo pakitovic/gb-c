@@ -371,6 +371,78 @@ list(APPEND gb_docboy_files
   dma/interactive/dma_stop_during_transfer_timing_round2.gb
     a96c0d46c2617d3a579cf1d52dea6b17a8599d9073353370713e8d9e5f404205)
 
+# The phase 7 ROMs (docs/research/phase-7.md, D17), at the same commit,
+# <path> <SHA-256> pairs: the gate's MBC1, MBC3 and MBC5 tests.
+list(APPEND gb_docboy_files
+  mbc/mbc1/mbc1_1mb_rom_bank_mapping_20.gb
+    1882e05a77db131b21e2f2c20600a2ae5ff9354375c7e4432732110c65eb867d
+  mbc/mbc1/mbc1_1mb_rom_bank_mapping_20_bank_mode.gb
+    1f1d40ec69d330545ecad68a210936a81e44b62f49966e6a8a028aa60e337b51
+  mbc/mbc1/mbc1_1mb_rom_bank_mapping_21.gb
+    ffce8ac3efb17ee50c2f5448170d5f7b53dda7aa6d64502afa212f53b296d03e
+  mbc/mbc1/mbc1_1mb_rom_bank_mapping_21_bank_mode.gb
+    b794ff929250ebc1e6da5fe0e24bbbd7c21a084680836dd1954a2972b4c32cde
+  mbc/mbc1/mbc1_1mb_rom_bank_mapping_21_lower_selector_only.gb
+    da68365167414c1bc562cc3704c872a3fe804eb2dcd54a55bee27a800bdf3fdb
+  mbc/mbc1/mbc1_32kb_rom_bank_mapping_00.gb
+    2fb6444981cab0dbb99328d16a3c949ee15cbefe36566ef902f31ba14dbc64c7
+  mbc/mbc1/mbc1_32kb_rom_bank_mapping_10.gb
+    ba777a9bd24c95e196d1af29e1ff4fe0dfb0a00cbd8d286ba04938ef3376cf0b
+  mbc/mbc1/mbc1_32kb_rom_bank_mapping_e1.gb
+    32a19cf70a9c7ea36b3d4041f336b670261af7fb9118c7510951cac72d1d9c45
+  mbc/mbc1/mbc1_initial_ram.gb
+    18d2eb6f82a9e2eced21d845d7e3f4c378ea12889ae65e849e7ef2406bba42a0
+  mbc/mbc1/mbc1_ram_banks.gb
+    60e10bc4e65b86633333e38577b3d766154e0b6e3ee6bafdaf9735d13ded5ef2
+  mbc/mbc1/mbc1_ram_banks_bank_mode.gb
+    383bf60b875f65175d309c318d20a69f585dd1dc17b90aba45d15d4122846ebe
+  mbc/mbc1/mbc1_write_ram_while_disabled.gb
+    27d6f826a98b39ec2391b8f576ce36fa7ed5d9392de54817833e7430739468b9
+  mbc/mbc3/mbc3_rtc_initial_values.gb
+    d093fd0e94dc160f641b62b613983fac2da99048e2e4d9aa8bf30edf9c5e5074
+  mbc/mbc3/mbc3_rtc_latch_0_to_1.gb
+    eac919bd5f66d9cce3260a5868092ffebe07c5292cf845e4505e5c122128db65
+  mbc/mbc3/mbc3_rtc_latch_0_to_2.gb
+    ab6be596fdab9855ffe48a854aba0fbf48f1d19329f32756475ee53e132f1c93
+  mbc/mbc3/mbc3_rtc_latch_0_to_3.gb
+    4df23557479ee7fb354ad9796a8d73f415a19811a7255384beeebc28aae2bacb
+  mbc/mbc3/mbc3_rtc_latch_1_to_0.gb
+    ea3d926af43c97794993d529191871e4c9ecca82bd00b61f5656d702066fedbf
+  mbc/mbc3/mbc3_rtc_latch_1_to_1.gb
+    8093dc9c6bbc6ecacafb8017182eb0a7d45ae71a060dc9acc6cf625d49c3a9de
+  mbc/mbc3/mbc3_rtc_latch_4_to_3.gb
+    33b8d84dfe0259923637a4730a78e386aa460fa9c88e1df10f3606a0163f7852
+  mbc/mbc3/mbc3_rtc_reset_on_write_minutes_multiple.gb
+    de41043ad4806a2afe3bc4a330e0b14f8f11df46d542a4778430699199e0debf
+  mbc/mbc3/mbc3_rtc_reset_on_write_seconds_multiple.gb
+    7b256ea1271253932c9e7f2e7eab84e558c621b5200cd96a996887ec4b2cadd8
+  mbc/mbc3/mbc3_rtc_reset_on_write_seconds_round1.gb
+    3b38617711967834b0f12af4a9c0588ee64e24ea085ae74b389be527e697354f
+  mbc/mbc3/mbc3_rtc_reset_on_write_seconds_round2.gb
+    112b8b1f04b3858f85a43977570c9fdc07dfb4dfc00bbe2549570fe5fbd981a7
+  mbc/mbc3/mbc3_rtc_stopped.gb
+    02fe75c39016d3bed3c8493c02e8ba7c331bfffbd147118ac15faf008f53d3dd
+  mbc/mbc3/mbc3_rtc_stopped_recover.gb
+    db43e07ffd2aea8b728882b904fe1457f1d756b38cb9885f68b84618dc5084b0
+  mbc/mbc3/mbc3_rtc_unmap_tick_then_map.gb
+    6070ab22f50bd1b4e0da8682fa29d2a5b090a039d90d4fc782129dc1a8b23694
+  mbc/mbc3/mbc3_rtc_write_latch_read.gb
+    14b7ea95aaf4aaace3ff85d30eec27db96e5c769396c9ee8abdfad501347265b
+  mbc/mbc3/mbc3_rtc_write_latch_read_without_reload.gb
+    2dcc32ba0092055b7a4ffe7b901c22910d2e19f0e5b618c7d7d5b914516c3f6f
+  mbc/mbc3/mbc3_rtc_write_out_of_range_tick.gb
+    505857bba096b33125eeee32cf2a3df6735480f35bc238fc203f3bf24df050d6
+  mbc/mbc3/mbc3_rtc_write_read_out_of_range.gb
+    6c3d11e2847b1283fd39fbd7ff272f5fd0cd287fc9d0a4e138e5ec5bb919ed9c
+  mbc/mbc3/mbc3_rtc_write_read_out_of_range_unused_bits.gb
+    30e7185fdc824495ab82393cb6760b76967399c5623a5d271564482d5273e030
+  mbc/mbc3/mbc3_without_rtc_tick.gb
+    5b1091cf88b27c00e3320d6c69d940a7300f29b6a2d02ec04b18d61513f1c84d
+  mbc/mbc3/interactive/mbc3_rtc_gb_stopped_recover.gb
+    f63ee5704994baa7e76c35bfdfdd96dbd8aef83b35e6030c3ff57913ad7e705f
+  mbc/mbc5/mbc5_8mb_banks.gb
+    911be31a258166f68437eb4bf8f531b117e520cee439248a58d53c828452ec9e)
+
 gb_rom_source(docboy
   URL https://raw.githubusercontent.com/Docheinstein/docboy/63fba7b07d8e7f5331bd1d61e18ddb89febcbb9b/tests/roms/dmg/docboy
   FILES ${gb_docboy_files})
@@ -652,3 +724,66 @@ foreach(rom dma_stop_during_transfer_timing_round1
     INPUTS 65536:a:press
     LABELS held-out)
 endforeach()
+
+# --- Phase 7: mappers ---
+
+# docs/research/phase-7.md, D17, "ROM test lists". dmg.json gives every
+# one of them the result byte and budget above, and no boot ROM.
+#
+# Gate criterion 3: MBC1, MBC3 and MBC5. The twelve MBC1 ROMs pass on the
+# MBC1 phase 3 built and are gate tests at once. The MBC3 and MBC5 ones
+# are pending (pending.cmake) until their mappers land (D18).
+foreach(rom
+    mbc1_1mb_rom_bank_mapping_20 mbc1_1mb_rom_bank_mapping_20_bank_mode
+    mbc1_1mb_rom_bank_mapping_21 mbc1_1mb_rom_bank_mapping_21_bank_mode
+    mbc1_1mb_rom_bank_mapping_21_lower_selector_only
+    mbc1_32kb_rom_bank_mapping_00 mbc1_32kb_rom_bank_mapping_10
+    mbc1_32kb_rom_bank_mapping_e1 mbc1_initial_ram mbc1_ram_banks
+    mbc1_ram_banks_bank_mode mbc1_write_ram_while_disabled)
+  string(REPLACE "_" "-" name "${rom}")
+  gb_rom_test(docboy-${name} PHASE 7
+    SOURCE docboy ROM "mbc/mbc1/${rom}.gb"
+    ${gb_docboy_result} LABELS gate)
+endforeach()
+
+# docboy's edge-only latch: a write to $6000-$7FFF latches only when bit 0
+# rises. gb-c latches on any write, as SameBoy (memory.c:866-869), and
+# these three fail on SameBoy too: EXPECT fail (maintainer's decision,
+# phase-7.md, D20, M4).
+set(gb_docboy_mbc3_edge_latch
+  mbc3_rtc_latch_0_to_2 mbc3_rtc_latch_1_to_0 mbc3_rtc_latch_1_to_1)
+foreach(rom
+    mbc3_rtc_initial_values mbc3_rtc_latch_0_to_1 mbc3_rtc_latch_0_to_2
+    mbc3_rtc_latch_0_to_3 mbc3_rtc_latch_1_to_0 mbc3_rtc_latch_1_to_1
+    mbc3_rtc_latch_4_to_3 mbc3_rtc_reset_on_write_minutes_multiple
+    mbc3_rtc_reset_on_write_seconds_multiple
+    mbc3_rtc_reset_on_write_seconds_round1
+    mbc3_rtc_reset_on_write_seconds_round2 mbc3_rtc_stopped
+    mbc3_rtc_stopped_recover mbc3_rtc_unmap_tick_then_map
+    mbc3_rtc_write_latch_read mbc3_rtc_write_latch_read_without_reload
+    mbc3_rtc_write_out_of_range_tick mbc3_rtc_write_read_out_of_range
+    mbc3_rtc_write_read_out_of_range_unused_bits mbc3_without_rtc_tick)
+  string(REPLACE "_" "-" name "${rom}")
+  set(expect "")
+  set(labels LABELS gate)
+  if(rom IN_LIST gb_docboy_mbc3_edge_latch)
+    set(expect EXPECT fail)
+    set(labels "")
+  endif()
+  gb_rom_test(docboy-${name} PHASE 7
+    SOURCE docboy ROM "mbc/mbc3/${rom}.gb"
+    ${gb_docboy_result} ${expect} ${labels})
+endforeach()
+
+# The RTC runs on the cartridge's crystal while the CPU is in STOP; B,
+# pressed at dmg.json's trigger_at_tick, 22,020,188 clocks from $0100,
+# wakes it.
+gb_rom_test(docboy-mbc3-rtc-gb-stopped-recover PHASE 7
+  SOURCE docboy ROM "mbc/mbc3/interactive/mbc3_rtc_gb_stopped_recover.gb"
+  ${gb_docboy_result}
+  INPUTS 22020188:b:press
+  LABELS gate)
+
+gb_rom_test(docboy-mbc5-8mb-banks PHASE 7
+  SOURCE docboy ROM "mbc/mbc5/mbc5_8mb_banks.gb"
+  ${gb_docboy_result} LABELS gate)
