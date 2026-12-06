@@ -49,7 +49,9 @@
  * apart (gb-c's is the time the tool passed in, SameBoy's its host clock,
  * Core/gb.c:879). Being equal, they are then one buffer: it is loaded,
  * with its footer's time set to now, into a fresh SameBoy and a fresh
- * gb-c, which are compared instruction by instruction from power-on for
+ * gb-c; each saves it back at once and must give the same bytes, the
+ * time aside, so a load that drops the RAM or the clock shows; then they
+ * are compared instruction by instruction from power-on for up to
  * --max-instructions entries, so the ROM reads back the same RAM and
  * clock on both. SameBoy advances a loaded clock by the host time since
  * the footer's (gb.c:1066), so the load is retried until it falls within
@@ -555,6 +557,60 @@ static int load_both(const uint8_t *boot, size_t boot_size, const uint8_t *rom,
     return EXIT_USAGE;
 }
 
+/* Saves both freshly loaded cores again, before they run: each .sav must
+ * be the buffer they loaded, the footer's time aside, so a load that
+ * drops the RAM or the clock shows even when the ROM writes before it
+ * reads. SameBoy's round trip is exact on every battery ROM of the gate
+ * (measured at the independent review of D18's first step). */
+static int check_round_trip(gbsc_sameboy *sb, gbsc_gbc *gc,
+                            const uint8_t *loaded, size_t size, int has_rtc)
+{
+    size_t gc_size = gbsc_gbc_battery_size(gc);
+    uint8_t *sb_again = malloc(size);
+    uint8_t *gc_again = malloc(gc_size > 0u ? gc_size : 1u);
+    uint64_t unix_time = has_rtc ? gbsc_battery_time(loaded, size) : 0u;
+    gbsc_battery_diff d;
+    int rc = 0, status = 0;
+
+    if (sb_again == NULL || gc_again == NULL) {
+        rc = EXIT_USAGE;
+    } else if (gbsc_sameboy_battery_size(sb) != size
+               || gbsc_sameboy_save_battery(sb, sb_again, size) != 0
+               || gbsc_battery_compare(loaded, size, sb_again, size, has_rtc)
+                          .status
+                      != GBSC_BATTERY_SAME) {
+        fputs("sameboy-compare: SameBoy does not save back the battery it "
+              "loaded\n",
+              stderr);
+        rc = EXIT_USAGE;
+    } else {
+        status = gbsc_gbc_save_battery(gc, gc_again, gc_size, unix_time);
+        if (status != 0) {
+            printf("battery differs: gb-c cannot save the battery it loaded "
+                   "(status %d)\n",
+                   status);
+            rc = EXIT_DIVERGED;
+        }
+    }
+    if (rc == 0) {
+        d = gbsc_battery_compare(loaded, size, gc_again, gc_size, has_rtc);
+        if (d.status == GBSC_BATTERY_SIZE) {
+            printf("battery differs: gb-c saves back %zu bytes of the %zu it "
+                   "loaded\n",
+                   gc_size, size);
+            rc = EXIT_DIVERGED;
+        } else if (d.status == GBSC_BATTERY_BYTE) {
+            printf("battery differs: gb-c saves back byte %zu as $%02X, "
+                   "loaded $%02X\n",
+                   d.offset, (unsigned)d.right, (unsigned)d.left);
+            rc = EXIT_DIVERGED;
+        }
+    }
+    free(sb_again);
+    free(gc_again);
+    return rc;
+}
+
 static int run_battery(const options *o)
 {
     uint8_t *boot = NULL, *rom = NULL, *sb_sav = NULL, *gc_sav = NULL;
@@ -562,7 +618,7 @@ static int run_battery(const options *o)
     gbsc_sameboy *sb = NULL;
     gbsc_gbc *gc = NULL;
     gbsc_side left, right;
-    gbsc_result res;
+    gbsc_result res = {0, 0u, 0u};
     uint64_t unix_time = 0;
     int has_rtc = 0, rc;
 
@@ -587,6 +643,13 @@ static int run_battery(const options *o)
         if (sb == NULL) {
             fputs("sameboy-compare: cannot start SameBoy\n", stderr);
             rc = EXIT_USAGE;
+        } else if (gbsc_sameboy_battery_size(sb) == 0u) {
+            /* Checked first, so a test pending on gb-c's refusal below
+             * still proves the cartridge has something to save. */
+            fputs("sameboy-compare: SameBoy keeps no battery for this "
+                  "cartridge\n",
+                  stderr);
+            rc = EXIT_USAGE;
         } else if (gc == NULL) {
             /* A mapper the core lacks is refused (gb_load_rom()): until
              * it lands, its battery cannot match. */
@@ -605,17 +668,10 @@ static int run_battery(const options *o)
 
         sb_size = gbsc_sameboy_battery_size(sb);
         gc_size = gbsc_gbc_battery_size(gc);
-        if (sb_size == 0u) {
-            fputs("sameboy-compare: SameBoy keeps no battery for this "
-                  "cartridge\n",
-                  stderr);
+        sb_sav = malloc(sb_size);
+        gc_sav = malloc(gc_size > 0u ? gc_size : 1u);
+        if (sb_sav == NULL || gc_sav == NULL)
             rc = EXIT_USAGE;
-        } else {
-            sb_sav = malloc(sb_size);
-            gc_sav = malloc(gc_size > 0u ? gc_size : 1u);
-            if (sb_sav == NULL || gc_sav == NULL)
-                rc = EXIT_USAGE;
-        }
         if (rc == 0) {
             before = time(NULL);
             if (gbsc_sameboy_save_battery(sb, sb_sav, sb_size) != 0) {
@@ -655,6 +711,8 @@ static int run_battery(const options *o)
     if (rc == 0)
         rc = load_both(boot, boot_size, rom, rom_size, sb_sav, sb_size, has_rtc,
                        &sb, &gc);
+    if (rc == 0)
+        rc = check_round_trip(sb, gc, sb_sav, sb_size, has_rtc);
     if (rc == 0) {
         left.name = "SameBoy";
         left.ctx = sb;
@@ -677,7 +735,7 @@ static int run_battery(const options *o)
     if (rc == 0)
         printf("no battery difference after %" PRIu64 " frames (%zu bytes); "
                "reloaded, no divergence in %" PRIu64 " instructions\n",
-               o->frames, sb_size, o->max_instructions);
+               o->frames, sb_size, res.index);
     gbsc_sameboy_free(sb);
     gbsc_gbc_free(gc);
     free(sb_sav);

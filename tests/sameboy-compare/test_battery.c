@@ -94,6 +94,22 @@ static void test_footer_time_is_skipped_only_with_an_rtc(gbt_ctx *t)
     }
 }
 
+/* MBC3+TIMER+BATTERY without RAM ($0F, as rtc3test): the .sav is the
+ * 48-byte footer alone, and its time is still skipped. */
+static void test_footer_alone(gbt_ctx *t)
+{
+    gbsc_battery_diff d;
+    uint8_t *a = left + RAM_SIZE, *b = right + RAM_SIZE;
+
+    fill();
+    b[GBSC_RTC_FOOTER - 1u] ^= 0x01u;
+    d = gbsc_battery_compare(a, GBSC_RTC_FOOTER, b, GBSC_RTC_FOOTER, 1);
+    GBT_CHECK(t, d.status == GBSC_BATTERY_SAME);
+    b[0] ^= 0x01u;
+    d = gbsc_battery_compare(a, GBSC_RTC_FOOTER, b, GBSC_RTC_FOOTER, 1);
+    GBT_CHECK(t, d.status == GBSC_BATTERY_BYTE && d.offset == 0u);
+}
+
 /* The time is a little-endian 64-bit word (SameBoy, rtc_save_t, vba64). */
 static void test_footer_time_is_little_endian(gbt_ctx *t)
 {
@@ -119,6 +135,7 @@ int main(void)
         {"sizes must match", test_sizes_must_match},
         {"footer time is skipped only with an RTC",
          test_footer_time_is_skipped_only_with_an_rtc},
+        {"footer alone", test_footer_alone},
         {"footer time is little-endian", test_footer_time_is_little_endian},
     };
     return gbt_run(cases, GBT_COUNT(cases));
