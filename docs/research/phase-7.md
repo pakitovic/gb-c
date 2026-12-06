@@ -12,7 +12,7 @@ either confirmed below or corrected.
 
 **Status: draft, 2026-12-06.** D1–D9 were taken by the maintainer while the
 roadmap was refined (PR #85). D10–D19 are proposed for the review. Q1–Q6
-are put to the maintainer one at a time; Q1–Q3 are decided (D20–D22).
+are put to the maintainer one at a time; Q1–Q4 are decided (D20–D23).
 
 Phase 7 adds the mappers of the DMG library beside the no-mapper and MBC1
 cartridges phase 3 built: MBC2, MBC3 with its real-time clock, MBC5 with
@@ -190,7 +190,8 @@ logic decoder in place of a full MBC chip": no gate, always on. docboy
 agrees (`nombc.tpp:27-44`). SameBoy never enables it: `GB_NO_MBC` returns
 from `write_mbc` and `mbc_ram_enable` stays false, so every read is open
 bus and every write is lost (`memory.c:843`, `:401-406`,
-`:1271-1272`). No commercial game and no test uses these types. Q4.
+`:1271-1272`). No commercial game and no test uses these types. Decided
+by Q4 (D23).
 
 ### M7. Open bus at `$A000–$BFFF`
 
@@ -452,7 +453,7 @@ at that write. Nothing is called for a write that leaves the bit as it was
 1. Lists and bench: D17's lists, the `sameboy-compare` hooks for the
    `.sav` (D22) and the battery API stubs returning `GB_ERR_UNSUPPORTED`.
 2. `cart.c` split: `mbc1.c` out of `cart.c`, the strict loader (D10),
-   `GB_CART_RAM_MAX` 128 KiB with a `_Static_assert`, ROM+RAM (Q4). No
+   `GB_CART_RAM_MAX` 128 KiB with a `_Static_assert`, ROM+RAM (D23). No
    behaviour change for MBC1 (its tests stay green).
 3. MBC2 (M1).
 4. MBC5 and the rumble callback (M5, D16).
@@ -502,6 +503,16 @@ into both cores and compares what the ROM reads. Wrapping SameBoy's
 `time()` at link time was set aside: Apple's linker has no `--wrap`
 (maintainer's decision, 2026-12-06).
 
+### D23. ROM+RAM: RAM always on (Q4)
+
+Header types `$08` and `$09` map up to 8 KiB of RAM at `$A000–$BFFF`
+with no gate and ignore writes to `$0000–$7FFF`, as Pan Docs' discrete
+decoder and docboy (`nombc.tpp:27-44`). SameBoy, which never enables
+that RAM (M6), is not followed: its type table gives the RAM and nothing
+reaches it, which reads as an omission rather than a model. A unit test
+pins it; no ROM test or game tells them apart (maintainer's decision,
+2026-12-06).
+
 ## ROM test lists
 
 | List | Tests | Judged by | Phase 7 role |
@@ -527,11 +538,6 @@ SameSuite, AGE, wilbertpol and gambatte have no mapper test for this phase
 
 ## Open questions (one at a time)
 
-- **Q4. ROM+RAM.** (a) Pan Docs and docboy: RAM always on; or (b) SameBoy:
-  never reachable (M6). Recommended: (a). SameBoy's case reads as an
-  omission rather than a model (its type table gives the RAM, then nothing
-  enables it), no test or game tells them apart, and the roadmap lists
-  ROM+RAM as a supported type.
 - **Q5. Open bus.** Recommended: keep `$FF` and defer SameBoy's decaying
   bus: no gate test sees anything else (M7), SameBoy calls its model naïve
   and GBCTR calls the real one non-deterministic. If a commercial ROM's
@@ -556,4 +562,5 @@ SameSuite, AGE, wilbertpol and gambatte have no mapper test for this phase
 | 2026-12-06 | D20 (Q1, maintainer's decision): the latch as SameBoy's; docboy's three edge-only latch ROMs `EXPECT fail`. |
 | 2026-12-06 | D21 (Q2, maintainer's decision): RTC writes keep only each register's bits, as docboy's. |
 | 2026-12-06 | D22 (Q3, maintainer's decision): the `.sav` compared byte for byte with SameBoy's but for the footer's time, checked apart. |
+| 2026-12-06 | D23 (Q4, maintainer's decision): ROM+RAM's RAM always on, as Pan Docs and docboy. |
 | 2026-12-06 | Draft: SameBoy measured on the gate (M4, "What SameBoy does on the gate tests"); D10–D19 proposed; Q1–Q6 open. The pre-research notes are absorbed and deleted. |
