@@ -14,6 +14,10 @@ target_link_libraries(test_sameboy_compare PRIVATE gbsc)
 gb_add_test(test_sameboy_compare_rom test_rom.c)
 target_link_libraries(test_sameboy_compare_rom PRIVATE gbsc)
 
+# The .sav comparison (docs/research/phase-7.md, D22).
+gb_add_test(test_sameboy_compare_battery test_battery.c)
+target_link_libraries(test_sameboy_compare_battery PRIVATE gbsc)
+
 # gb-c's post-boot state against the committed dumps (docs/research/
 # phase-3.md, D6): reads the core's private header for the system counter.
 gb_add_test(test_post_boot test_post_boot.c)
@@ -56,6 +60,8 @@ endif()
 
 set_tests_properties(test_sameboy_compare test_sameboy_compare_rom
   ${gb_sc_fetch_test} PROPERTIES LABELS "${gb_sc_labels}")
+set_tests_properties(test_sameboy_compare_battery PROPERTIES
+  LABELS "phase7;sameboy-compare")
 
 # --- Tests that run SameBoy: native GCC and Clang jobs ---------------------------
 
@@ -259,6 +265,79 @@ list(APPEND gb_sc_tests sameboy_compare_joypad-dispatch
 # STOP's synthetic ROMs (stop_rom.h).
 list(APPEND gb_sc_tests sameboy_compare_stop-wake
   sameboy_compare_stop-halt-dma sameboy_frames_stop-frames)
+
+# Phase 7 gate, criterion 6 (docs/research/phase-7.md, D22): the .sav
+# gb-c saves after a gate ROM is SameBoy's byte for byte, but for an RTC
+# footer's Unix time, which is checked apart; and loaded back, both cores
+# read the same (sameboy-compare battery). "<suite>|<ROM>|<frames>": both
+# run the boot ROM from power-on, about 334 frames, for long enough to
+# reach the ROM's end (measured on SameBoy), then compare the reloaded
+# cores for 2,300,000 instructions, past the boot ROM's 2,205,106.
+#
+# Every gate ROM whose cartridge has a battery and something to save,
+# except five that leave unused RTC bits in SameBoy's footer, where D21's
+# write mask makes gb-c's differ: docboy's mbc3_rtc_write_out_of_range_tick,
+# write_read_out_of_range and write_read_out_of_range_unused_bits, and
+# CasualPokePlayer's latch-rtc-test and rtc-invalid-banks-test (measured:
+# SameBoy's live or latched S, M, H or DH words hold bits outside each
+# register's width). Also left out: mbc5_8mb_banks, a battery with no RAM
+# and no RTC, which SameBoy saves nothing for (GB_save_battery_size(),
+# Core/gb.c:827-844), and docboy's interactive mbc3_rtc_gb_stopped_recover,
+# whose wake-up needs an input that battery does not take.
+#
+# Pending until the .sav lands (D18, sixth step), as the oam_bug singles
+# were: they pass only on a reported difference ("battery differs"), so a
+# tool error stays red, and so does "no battery difference" the day one
+# agrees. That change empties gb_sc_battery_pending.
+set(gb_sc_battery_roms
+  "mooneye|emulator-only/mbc2/bits_ramg|800"
+  "mooneye|emulator-only/mbc2/bits_romb|600"
+  "mooneye|emulator-only/mbc2/bits_unused|600"
+  "mooneye|emulator-only/mbc2/ram|400"
+  "mooneye|acceptance/oam_dma/sources-GS|400"
+  "gbmicrotest|mbc1_rom_banks|400"
+  "gbmicrotest|mbc1_ram_banks|400"
+  "docboy|mbc1/mbc1_1mb_rom_bank_mapping_20|400"
+  "docboy|mbc1/mbc1_1mb_rom_bank_mapping_20_bank_mode|400"
+  "docboy|mbc1/mbc1_1mb_rom_bank_mapping_21|400"
+  "docboy|mbc1/mbc1_1mb_rom_bank_mapping_21_bank_mode|400"
+  "docboy|mbc1/mbc1_1mb_rom_bank_mapping_21_lower_selector_only|400"
+  "docboy|mbc1/mbc1_32kb_rom_bank_mapping_00|400"
+  "docboy|mbc1/mbc1_32kb_rom_bank_mapping_10|400"
+  "docboy|mbc1/mbc1_32kb_rom_bank_mapping_e1|400"
+  "docboy|mbc1/mbc1_initial_ram|400"
+  "docboy|mbc1/mbc1_ram_banks|400"
+  "docboy|mbc1/mbc1_ram_banks_bank_mode|400"
+  "docboy|mbc1/mbc1_write_ram_while_disabled|400"
+  "docboy|mbc3/mbc3_rtc_initial_values|700"
+  "docboy|mbc3/mbc3_rtc_latch_0_to_1|700"
+  "docboy|mbc3/mbc3_rtc_latch_0_to_2|700"
+  "docboy|mbc3/mbc3_rtc_latch_0_to_3|700"
+  "docboy|mbc3/mbc3_rtc_latch_1_to_0|700"
+  "docboy|mbc3/mbc3_rtc_latch_1_to_1|700"
+  "docboy|mbc3/mbc3_rtc_latch_4_to_3|700"
+  "docboy|mbc3/mbc3_rtc_reset_on_write_minutes_multiple|700"
+  "docboy|mbc3/mbc3_rtc_reset_on_write_seconds_multiple|700"
+  "docboy|mbc3/mbc3_rtc_reset_on_write_seconds_round1|700"
+  "docboy|mbc3/mbc3_rtc_reset_on_write_seconds_round2|700"
+  "docboy|mbc3/mbc3_rtc_stopped|700"
+  "docboy|mbc3/mbc3_rtc_stopped_recover|700"
+  "docboy|mbc3/mbc3_rtc_unmap_tick_then_map|700"
+  "docboy|mbc3/mbc3_rtc_write_latch_read|700"
+  "docboy|mbc3/mbc3_rtc_write_latch_read_without_reload|700"
+  "docboy|mbc3/mbc3_without_rtc_tick|700"
+  "shootout|cpp/ramg-mbc3-test|400")
+set(gb_sc_battery_instructions 2300000)
+set(gb_sc_battery_tests "")
+foreach(entry IN LISTS gb_sc_battery_roms)
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 suite)
+  list(GET entry 1 rom)
+  get_filename_component(name "${rom}" NAME)
+  list(APPEND gb_sc_battery_tests sameboy_battery_${suite}_${name})
+endforeach()
+set(gb_sc_battery_pending ${gb_sc_battery_tests})
+list(APPEND gb_sc_tests ${gb_sc_battery_tests})
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
   # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds, and the CI
@@ -553,6 +632,37 @@ foreach(entry IN LISTS gb_sc_docboy_stop_roms)
     PASS_REGULAR_EXPRESSION "^no divergence in [0-9]+ instructions")
 endforeach()
 
+gb_rom_source_status(gbemu-shootout gb_sc_shootout_dir gb_sc_shootout_status)
+foreach(entry IN LISTS gb_sc_battery_roms)
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 suite)
+  list(GET entry 1 rom)
+  list(GET entry 2 frames)
+  get_filename_component(name "${rom}" NAME)
+  set(test sameboy_battery_${suite}_${name})
+  if(suite STREQUAL "mooneye")
+    set(dir "${gb_sc_roms_dir}/mooneye-test-suite")
+  elseif(suite STREQUAL "gbmicrotest")
+    set(dir "${gb_sc_roms_dir}/gbmicrotest")
+  elseif(suite STREQUAL "docboy")
+    set(dir "${gb_sc_docboy_dir}/mbc")
+  else()
+    set(dir "${gb_sc_shootout_dir}")
+  endif()
+  add_test(NAME ${test}
+    COMMAND sameboy-compare battery --boot-rom "${gb_sc_boot_rom}"
+            --rom "${dir}/${rom}.gb" --frames ${frames}
+            --max-instructions ${gb_sc_battery_instructions})
+  set_tests_properties(${test} PROPERTIES SKIP_RETURN_CODE 77)
+  if(test IN_LIST gb_sc_battery_pending)
+    set_tests_properties(${test} PROPERTIES
+      PASS_REGULAR_EXPRESSION "battery differs")
+  else()
+    set_tests_properties(${test} PROPERTIES
+      PASS_REGULAR_EXPRESSION "^no battery difference after ${frames} frames")
+  endif()
+endforeach()
+
 # gb-c's power-on WRAM, HRAM and OAM against SameBoy's, both drawn from the
 # same seed (docs/research/phase-4.md, D6).
 add_executable(test_power_on_ram test_power_on_ram.c)
@@ -578,6 +688,8 @@ set_tests_properties(${gb_sc_oam_bug_tests} ${gb_sc_oam_bug_synthetic_tests}
   PROPERTIES LABELS "phase5;sameboy-compare;gate")
 set_tests_properties(${gb_sc_docboy_stop_tests}
   PROPERTIES LABELS "phase6;sameboy-compare;gate")
+set_tests_properties(${gb_sc_battery_tests}
+  PROPERTIES LABELS "phase7;sameboy-compare;gate")
 set_tests_properties(sameboy_compare_joypad-dispatch
   sameboy_compare_joypad-select sameboy_compare_stop-wake
   sameboy_compare_stop-halt-dma sameboy_frames_stop-frames

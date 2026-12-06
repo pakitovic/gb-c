@@ -18,6 +18,10 @@
  * assumption that can be observed, one callback per GB_run() at most, is
  * checked on every call.
  *
+ * RTC (docs/research/phase-7.md, D3): SameBoy's MBC3 clock counts emulated
+ * clocks (GB_RTC_MODE_ACCURATE, rtc_run(), Core/timing.c), never the host
+ * clock, as gb-c's does.
+ *
  * Joypad (docs/research/phase-6.md, D3): SameBoy's switch bounce and its
  * mask of opposing directions are turned off, as gb-c's core has neither;
  * bounce belongs to the switch, the mask to a frontend.
@@ -170,6 +174,7 @@ gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
     GB_set_vblank_callback(&s->gb, on_vblank);
     GB_set_emulate_joypad_bouncing(&s->gb, false);
     GB_set_allow_illegal_inputs(&s->gb, true);
+    GB_set_rtc_mode(&s->gb, GB_RTC_MODE_ACCURATE);
     GB_load_boot_rom_from_buffer(&s->gb, boot_rom, boot_size);
     GB_load_rom_from_buffer(&s->gb, rom, rom_size);
     GB_random_set_enabled(true);
@@ -271,6 +276,24 @@ int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades)
             shades[y * 160u + x] =
                 (uint8_t)((s->pixels[y * 160u + x] >> 16) & 3u);
     return 0;
+}
+
+size_t gbsc_sameboy_battery_size(gbsc_sameboy *s)
+{
+    int size = GB_save_battery_size(&s->gb);
+
+    return size > 0 ? (size_t)size : 0u;
+}
+
+int gbsc_sameboy_save_battery(gbsc_sameboy *s, uint8_t *buffer, size_t size)
+{
+    return GB_save_battery_to_buffer(&s->gb, buffer, size) == 0 ? 0 : -1;
+}
+
+void gbsc_sameboy_load_battery(gbsc_sameboy *s, const uint8_t *buffer,
+                               size_t size)
+{
+    GB_load_battery_from_buffer(&s->gb, buffer, size);
 }
 
 uint8_t gbsc_sameboy_peek(gbsc_sameboy *s, uint16_t addr)

@@ -34,8 +34,9 @@ typedef struct gbsc_post_boot {
  * through its own API; the tool itself never sets one. */
 typedef void (*gbsc_sameboy_hook)(void *user, uint64_t index, void *gameboy);
 
-/* A DMG-B SameBoy with the given boot ROM and ROM (both copied), at power-on.
- * NULL if out of memory. */
+/* A DMG-B SameBoy with the given boot ROM and ROM (both copied), at power-on,
+ * its MBC3 real-time clock counting emulated clocks (GB_RTC_MODE_ACCURATE),
+ * as gb-c's does (docs/research/phase-7.md, D3). NULL if out of memory. */
 gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
                                const uint8_t *rom, size_t rom_size);
 void gbsc_sameboy_free(gbsc_sameboy *s);
@@ -70,6 +71,17 @@ int gbsc_sameboy_next(void *ctx, gbsc_entry *out);
  * next() must not be. Returns 0, or -1 if no frame comes within the
  * budget. */
 int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades);
+
+/* The battery-backed .sav (docs/research/phase-7.md, D22), through
+ * SameBoy's own GB_save_battery_size(), GB_save_battery_to_buffer() and
+ * GB_load_battery_from_buffer() (Core/gb.c:827-1072). Saving writes the
+ * host clock, time(NULL), into an RTC footer (gb.c:879); loading advances
+ * the RTC from the footer's time to time(NULL). save returns 0, or -1 if
+ * SameBoy refuses. */
+size_t gbsc_sameboy_battery_size(gbsc_sameboy *s);
+int gbsc_sameboy_save_battery(gbsc_sameboy *s, uint8_t *buffer, size_t size);
+void gbsc_sameboy_load_battery(gbsc_sameboy *s, const uint8_t *buffer,
+                               size_t size);
 
 /* What SameBoy's CPU would read at addr now (GB_safe_read_memory). */
 uint8_t gbsc_sameboy_peek(gbsc_sameboy *s, uint16_t addr);

@@ -146,3 +146,20 @@ void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades)
     for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
         shades[i] = (uint8_t)(g->pixels[i] & 3u);
 }
+
+size_t gbsc_gbc_battery_size(const gbsc_gbc *g)
+{
+    return gb_battery_size(g->gb);
+}
+
+int gbsc_gbc_save_battery(const gbsc_gbc *g, uint8_t *buffer, size_t size,
+                          uint64_t unix_time)
+{
+    return (int)gb_save_battery(g->gb, buffer, size, unix_time);
+}
+
+int gbsc_gbc_load_battery(gbsc_gbc *g, const uint8_t *buffer, size_t size,
+                          uint64_t unix_time)
+{
+    return (int)gb_load_battery(g->gb, buffer, size, unix_time);
+}
