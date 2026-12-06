@@ -274,13 +274,15 @@ list(APPEND gb_sc_tests sameboy_compare_stop-wake
 # reach the ROM's end (measured on SameBoy), then compare the reloaded
 # cores for 2,300,000 instructions, past the boot ROM's 2,205,106.
 #
-# Every gate ROM whose cartridge has a battery and something to save,
-# except five that leave unused RTC bits in SameBoy's footer, where D21's
-# write mask makes gb-c's differ: docboy's mbc3_rtc_write_out_of_range_tick,
+# Every gate ROM whose cartridge has a battery and something to save. Five
+# leave unused RTC bits in SameBoy's footer, where D21's write mask makes
+# gb-c's differ: docboy's mbc3_rtc_write_out_of_range_tick,
 # write_read_out_of_range and write_read_out_of_range_unused_bits, and
 # CasualPokePlayer's latch-rtc-test and rtc-invalid-banks-test (measured:
 # SameBoy's live or latched S, M, H or DH words hold bits outside each
-# register's width). Also left out: mbc5_8mb_banks, a battery with no RAM
+# register's width). They are compared with both footers' RTC words cut to
+# each register's width ("|mask", --rtc-width-mask), so their RAM and the
+# rest still count. Left out: mbc5_8mb_banks, a battery with no RAM
 # and no RTC, which SameBoy saves nothing for (GB_save_battery_size(),
 # Core/gb.c:827-844), and docboy's interactive mbc3_rtc_gb_stopped_recover,
 # whose wake-up needs an input that battery does not take.
@@ -326,7 +328,12 @@ set(gb_sc_battery_roms
   "docboy|mbc3/mbc3_rtc_write_latch_read|700"
   "docboy|mbc3/mbc3_rtc_write_latch_read_without_reload|700"
   "docboy|mbc3/mbc3_without_rtc_tick|700"
-  "shootout|cpp/ramg-mbc3-test|400")
+  "docboy|mbc3/mbc3_rtc_write_out_of_range_tick|700|mask"
+  "docboy|mbc3/mbc3_rtc_write_read_out_of_range|700|mask"
+  "docboy|mbc3/mbc3_rtc_write_read_out_of_range_unused_bits|700|mask"
+  "shootout|cpp/ramg-mbc3-test|400"
+  "shootout|cpp/latch-rtc-test|400|mask"
+  "shootout|cpp/rtc-invalid-banks-test|400|mask")
 set(gb_sc_battery_instructions 2300000)
 set(gb_sc_battery_tests "")
 foreach(entry IN LISTS gb_sc_battery_roms)
@@ -638,6 +645,11 @@ foreach(entry IN LISTS gb_sc_battery_roms)
   list(GET entry 0 suite)
   list(GET entry 1 rom)
   list(GET entry 2 frames)
+  list(LENGTH entry fields)
+  set(mask "")
+  if(fields GREATER 3)
+    set(mask --rtc-width-mask)
+  endif()
   get_filename_component(name "${rom}" NAME)
   set(test sameboy_battery_${suite}_${name})
   if(suite STREQUAL "mooneye")
@@ -652,7 +664,7 @@ foreach(entry IN LISTS gb_sc_battery_roms)
   add_test(NAME ${test}
     COMMAND sameboy-compare battery --boot-rom "${gb_sc_boot_rom}"
             --rom "${dir}/${rom}.gb" --frames ${frames}
-            --max-instructions ${gb_sc_battery_instructions})
+            --max-instructions ${gb_sc_battery_instructions} ${mask})
   set_tests_properties(${test} PROPERTIES SKIP_RETURN_CODE 77)
   if(test IN_LIST gb_sc_battery_pending)
     set_tests_properties(${test} PROPERTIES

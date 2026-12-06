@@ -110,6 +110,28 @@ static void test_footer_alone(gbt_ctx *t)
     GBT_CHECK(t, d.status == GBSC_BATTERY_BYTE && d.offset == 0u);
 }
 
+/* D21's widths, in both the live and the latched set; the RAM and the
+ * time are left alone. */
+static void test_rtc_mask(gbt_ctx *t)
+{
+    static const uint8_t width[5] = {0x3F, 0x3F, 0x1F, 0xFF, 0xC1};
+    uint8_t *footer = left + RAM_SIZE;
+    unsigned set, reg;
+
+    fill();
+    memset(footer, 0xFF, 40u);
+    gbsc_battery_mask_rtc(left, SAV_SIZE);
+    for (set = 0; set < 2u; set++) {
+        for (reg = 0; reg < 5u; reg++) {
+            const uint8_t *word = footer + set * 20u + reg * 4u;
+            GBT_CHECK(t, word[0] == width[reg]);
+            GBT_CHECK(t, word[1] == 0u && word[2] == 0u && word[3] == 0u);
+        }
+    }
+    GBT_CHECK(t, memcmp(left, right, RAM_SIZE) == 0);
+    GBT_CHECK(t, memcmp(left + SAV_SIZE - 8u, right + SAV_SIZE - 8u, 8u) == 0);
+}
+
 /* The time is a little-endian 64-bit word (SameBoy, rtc_save_t, vba64). */
 static void test_footer_time_is_little_endian(gbt_ctx *t)
 {
@@ -136,6 +158,7 @@ int main(void)
         {"footer time is skipped only with an RTC",
          test_footer_time_is_skipped_only_with_an_rtc},
         {"footer alone", test_footer_alone},
+        {"RTC mask", test_rtc_mask},
         {"footer time is little-endian", test_footer_time_is_little_endian},
     };
     return gbt_run(cases, GBT_COUNT(cases));

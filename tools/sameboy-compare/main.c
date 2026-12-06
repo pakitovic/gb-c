@@ -12,6 +12,7 @@
  *                          [--rom-sha256 HEX] --frames N
  *   sameboy-compare battery --boot-rom FILE --rom FILE [--rom-sha256 HEX]
  *                           --frames N --max-instructions N
+ *                           [--rtc-width-mask]
  *   sameboy-compare dump --boot-rom FILE --synthetic KIND [--output FILE]
  *   sameboy-compare make-rom --synthetic KIND --output FILE
  *
@@ -55,7 +56,10 @@
  * --max-instructions entries, so the ROM reads back the same RAM and
  * clock on both. SameBoy advances a loaded clock by the host time since
  * the footer's (gb.c:1066), so the load is retried until it falls within
- * one second of time(). The first difference is reported on a line that
+ * one second of time(). With --rtc-width-mask, both footers' RTC words
+ * are first cut to each register's width (battery.h), for the ROMs that
+ * write bits a register lacks, which gb-c drops and SameBoy keeps (D21).
+ * The first difference is reported on a line that
  * starts "battery differs".
  *
  * Exit codes: 0 no divergence (or file written), 1 divergence (or a frame
@@ -103,6 +107,7 @@ typedef struct options {
     uint64_t max_instructions;
     uint64_t frames;
     int from_power_on;
+    int rtc_width_mask; /* battery: mask the RTC words to D21's widths */
     rt_script script;
 } options;
 
@@ -119,7 +124,8 @@ static void usage(void)
           "                         --frames N\n"
           "  sameboy-compare battery --boot-rom FILE --rom FILE "
           "[--rom-sha256 HEX]\n"
-          "                          --frames N --max-instructions N\n"
+          "                          --frames N --max-instructions N "
+          "[--rtc-width-mask]\n"
           "  sameboy-compare dump --boot-rom FILE --synthetic KIND "
           "[--output FILE]\n"
           "  sameboy-compare make-rom --synthetic KIND --output FILE\n"
@@ -194,6 +200,11 @@ static int parse_options(int argc, char **argv, options *o)
         const char *arg = argv[i];
         const char *value = i + 1 < argc ? argv[i + 1] : NULL;
 
+        if (strcmp(arg, "--rtc-width-mask") == 0) {
+            o->rtc_width_mask = 1;
+            i--; /* a flag: no value follows */
+            continue;
+        }
         if (value == NULL)
             return -1;
         if (strcmp(arg, "--boot-rom") == 0) {
@@ -696,6 +707,11 @@ static int run_battery(const options *o)
                        status);
                 rc = EXIT_DIVERGED;
             }
+        }
+        if (rc == 0 && o->rtc_width_mask && has_rtc) {
+            gbsc_battery_mask_rtc(sb_sav, sb_size);
+            if (gc_size >= GBSC_RTC_FOOTER)
+                gbsc_battery_mask_rtc(gc_sav, gc_size);
         }
         if (rc == 0)
             rc = report_battery_diff(sb_sav, sb_size, gc_sav, gc_size, has_rtc,

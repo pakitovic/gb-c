@@ -52,3 +52,18 @@ void gbsc_battery_set_time(uint8_t *buffer, size_t size, uint64_t unix_time)
     for (i = 0; i < GBSC_RTC_FOOTER_TIME; i++)
         p[i] = (uint8_t)(unix_time >> (8u * i));
 }
+
+void gbsc_battery_mask_rtc(uint8_t *buffer, size_t size)
+{
+    static const uint8_t width[5] = {0x3Fu, 0x3Fu, 0x1Fu, 0xFFu, 0xC1u};
+    uint8_t *footer = buffer + size - GBSC_RTC_FOOTER;
+    unsigned set, reg;
+
+    for (set = 0; set < 2u; set++) {
+        for (reg = 0; reg < 5u; reg++) {
+            uint8_t *word = footer + set * 20u + reg * 4u;
+            word[0] = (uint8_t)(word[0] & width[reg]);
+            word[1] = word[2] = word[3] = 0u;
+        }
+    }
+}

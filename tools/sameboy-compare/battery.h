@@ -43,6 +43,14 @@ gbsc_battery_diff gbsc_battery_compare(const uint8_t *left, size_t left_size,
                                        const uint8_t *right, size_t right_size,
                                        int has_rtc);
 
+/* Keeps only each RTC register's bits in both register sets of a footer:
+ * S and M 6 bits, H 5, DL 8, DH bits 0, 6 and 7 (docs/research/phase-7.md,
+ * D21: gb-c keeps no bit a register lacks, SameBoy stores the byte
+ * written), and clears the upper three bytes of each word. For the gate
+ * ROMs that write unused RTC bits. buffer holds at least GBSC_RTC_FOOTER
+ * bytes. */
+void gbsc_battery_mask_rtc(uint8_t *buffer, size_t size);
+
 /* The footer's Unix time, and setting it, in a buffer of at least
  * GBSC_RTC_FOOTER bytes. */
 uint64_t gbsc_battery_time(const uint8_t *buffer, size_t size);
