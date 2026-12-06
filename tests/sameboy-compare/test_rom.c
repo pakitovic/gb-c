@@ -15,6 +15,7 @@
 #include "oam_bug_rom.h"
 #include "ppu_rom.h"
 #include "rom.h"
+#include "stop_rom.h"
 
 #include <string.h>
 
@@ -333,6 +334,40 @@ static void test_joypad_roms(gbt_ctx *t)
     GBT_CHECK(t, gbsc_make_joypad_rom(x, "checksum-zero") == -1);
 }
 
+/* The STOP ROMs (stop_rom.c): the same header rules and entry point, a
+ * STOP at $0150 or past it, the bytes the same on every call, and an
+ * unknown name refused. */
+static void test_stop_roms(gbt_ctx *t)
+{
+    static const char *const names[] = {"stop-wake", "stop-halt-dma",
+                                        "stop-frames"};
+    static const uint8_t stop[] = {0x10u, 0x00u};
+    static uint8_t x[GBSC_ROM_SIZE], y[GBSC_ROM_SIZE];
+    unsigned i;
+    size_t at;
+    int found;
+
+    for (i = 0; i < 3u; i++) {
+        memset(x, 0x55, sizeof x);
+        memset(y, 0xAA, sizeof y);
+        GBT_CHECK(t, gbsc_make_stop_rom(x, names[i]) == 0);
+        GBT_CHECK(t, gbsc_make_stop_rom(y, names[i]) == 0);
+        GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
+        GBT_CHECK(t, x[0x0101] == 0xC3u && x[0x0102] == 0x50u);
+        GBT_CHECK(t,
+                  memcmp(x + 0x0104, nintendo_logo, sizeof nintendo_logo) == 0);
+        GBT_CHECK(t, x[0x014D] == header_checksum(x));
+        GBT_CHECK(t,
+                  ((unsigned)x[0x014E] << 8 | x[0x014F]) == global_checksum(x));
+        found = 0;
+        for (at = 0x0150u; at + 1u < 0x0200u; at++)
+            found = found || memcmp(x + at, stop, sizeof stop) == 0;
+        GBT_CHECK(t, found);
+    }
+    GBT_CHECK(t, gbsc_make_stop_rom(x, "joypad-select") == -1);
+    GBT_CHECK(t, gbsc_make_stop_rom(x, "checksum-zero") == -1);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -345,6 +380,7 @@ int main(void)
         {"dma_ppu_roms", test_dma_ppu_roms},
         {"oam_bug_roms", test_oam_bug_roms},
         {"joypad_roms", test_joypad_roms},
+        {"stop_roms", test_stop_roms},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }
