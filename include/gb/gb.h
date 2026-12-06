@@ -133,6 +133,19 @@ typedef struct gb_callbacks {
      * (docs/research/phase-1.md, D2 and D5). */
     void (*instruction)(void *user, uint16_t pc, uint8_t opcode);
 
+    /* The cartridge's rumble motor line changed: on is 1 when the motor is
+     * driven, 0 when it stops, and clock is gb_clock_count() at the write
+     * that changed it. Only MBC5 cartridges with a motor (header types
+     * $1C-$1E) drive the line, with bit 3 of the RAM bank register (Pan
+     * Docs, "MBC5"). Called once per change, never for a write that
+     * leaves the line as it was. Games pulse the line to set the motor's
+     * strength; averaging the pulses is the frontend's (SameBoy's
+     * Core/rumble.c does it inside the core). gb_reset() and a successful
+     * gb_load_rom() turn the line off: if it was on, they call this with
+     * on 0 and the clock count they leave (0 after a reset).
+     * docs/research/phase-7.md, D9, D16. */
+    void (*rumble)(void *user, int on, uint64_t clock);
+
     /* --- ICD (Super Game Boy) interface, reserved for the bsnes plugin -----
      * Mirrors SameBoy's GB_icd_*_callback_t (Core/gb.h). Not implemented
      * before phase 16; setting them earlier has no effect. */

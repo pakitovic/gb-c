@@ -731,8 +731,9 @@ endforeach()
 # one of them the result byte and budget above, and no boot ROM.
 #
 # Gate criterion 3: MBC1, MBC3 and MBC5. The twelve MBC1 ROMs pass on the
-# MBC1 phase 3 built and are gate tests at once. The MBC3 and MBC5 ones
-# are pending (pending.cmake) until their mappers land (D18).
+# MBC1 phase 3 built and are gate tests at once; the MBC5 one runs since
+# D18's fourth step. The MBC3 ones are pending (pending.cmake) until MBC3
+# lands (D18).
 foreach(rom
     mbc1_1mb_rom_bank_mapping_20 mbc1_1mb_rom_bank_mapping_20_bank_mode
     mbc1_1mb_rom_bank_mapping_21 mbc1_1mb_rom_bank_mapping_21_bank_mode

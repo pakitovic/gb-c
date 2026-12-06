@@ -103,6 +103,12 @@ gb_add_test(test_mbc2 unit/test_mbc2.c)
 target_include_directories(test_mbc2 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 set_tests_properties(test_mbc2 PROPERTIES LABELS "phase7;core")
 
+# MBC5 and its rumble motor (docs/research/phase-7.md, M5, D13, D16), on
+# the cartridge unit, and the motor callback through the public API.
+gb_add_test(test_mbc5 unit/test_mbc5.c)
+target_include_directories(test_mbc5 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_mbc5 PROPERTIES LABELS "phase7;core")
+
 # The cartridge loader and the cartridges without a mapper chip
 # (docs/research/phase-7.md, M6, M8, D10, D23), on the cartridge unit.
 gb_add_test(test_cart unit/test_cart.c)

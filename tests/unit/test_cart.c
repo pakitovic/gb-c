@@ -69,14 +69,14 @@ static uint8_t r(const bench *b, uint16_t addr)
 
 /* --- The loader (D10) ----------------------------------------------------- */
 
-/* The types this build runs: no MBC, MBC1, MBC2 and ROM+RAM, each with
- * or without RAM and battery (Pan Docs, $0147). Every other byte is refused
- * as unsupported, the mappers phase 7 has still to land among them, with
- * no fallback to a nearby mapper. */
+/* The types this build runs: no MBC, MBC1, MBC2, ROM+RAM and MBC5, each
+ * with or without RAM and battery, MBC5 with or without a motor (Pan Docs,
+ * $0147). Every other byte is refused as unsupported, the mappers phase 7
+ * has still to land among them, with no fallback to a nearby mapper. */
 static int supported(unsigned type)
 {
     return type <= 0x03u || type == 0x05u || type == 0x06u || type == 0x08u
-           || type == 0x09u;
+           || type == 0x09u || (type >= 0x19u && type <= 0x1Eu);
 }
 
 static void test_loader_refuses_every_other_type(gbt_ctx *t)
@@ -94,12 +94,12 @@ static void test_loader_refuses_every_other_type(gbt_ctx *t)
     bench_free(b);
 }
 
-/* The battery comes from the type alone: $03, $06 and $09 (Pan Docs,
- * $0147; SameBoy GB_cart_defs). */
+/* The battery comes from the type alone: $03, $06, $09, $1B and $1E (Pan
+ * Docs, $0147; SameBoy GB_cart_defs). */
 static void test_battery_follows_the_type(gbt_ctx *t)
 {
-    static const uint8_t types[] = {0x00, 0x01, 0x02, 0x03,
-                                    0x05, 0x06, 0x08, 0x09};
+    static const uint8_t types[] = {0x00, 0x01, 0x02, 0x03, 0x05, 0x06, 0x08,
+                                    0x09, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E};
     bench *b = bench_alloc(0x8000u, 0x00, 0x02);
     size_t i;
 
@@ -108,7 +108,8 @@ static void test_battery_follows_the_type(gbt_ctx *t)
         GBT_CHECK(t, gb_cart_load(&b->cart, b->rom, b->size) == GB_OK);
         GBT_CHECK(t, b->cart.battery
                          == (types[i] == 0x03 || types[i] == 0x06
-                             || types[i] == 0x09));
+                             || types[i] == 0x09 || types[i] == 0x1B
+                             || types[i] == 0x1E));
     }
     bench_free(b);
 }
@@ -152,7 +153,7 @@ static void test_no_ram_size_exceeds_the_buffer(gbt_ctx *t)
 static void test_refused_load_keeps_the_cartridge(gbt_ctx *t)
 {
     bench *b = bench_new(0x10000u, 0x03, 0x02);
-    bench *other = bench_alloc(0x8000u, 0x19, 0x00); /* MBC5: not yet */
+    bench *other = bench_alloc(0x8000u, 0x13, 0x00); /* MBC3: not yet */
 
     gb_cart_write(&b->cart, 0x0000u, 0x0A);
     gb_cart_write(&b->cart, 0x2000u, 0x03);
