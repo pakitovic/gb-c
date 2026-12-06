@@ -431,6 +431,19 @@ set_tests_properties(sameboy_frames_stop-frames PROPERTIES
   PASS_REGULAR_EXPRESSION "^no difference in 400 frames"
   SKIP_RETURN_CODE 77)
 
+# A ROM given with --rom-sha256 is hashed before either core runs, and
+# one with another SHA-256 is refused, as gb-romtest refuses it (AGENTS.md,
+# rule 10): the local commercial ROMs below are named by their hash. The
+# boot ROM stands in for a cartridge with a hash it cannot have.
+add_test(NAME sameboy_compare_rom_sha256_mismatch
+  COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+          --rom "${gb_sc_boot_rom}" --frames 1
+          --rom-sha256
+          0000000000000000000000000000000000000000000000000000000000000000)
+set_tests_properties(sameboy_compare_rom_sha256_mismatch PROPERTIES
+  PASS_REGULAR_EXPRESSION "refusing to use it" SKIP_RETURN_CODE 77
+  LABELS "phase6;sameboy-compare")
+
 add_test(NAME sameboy_compare_dma-stat
   COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
           --synthetic dma-stat --max-instructions 100000)
