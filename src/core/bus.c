@@ -162,14 +162,25 @@ uint8_t gb_bus_read(const gb_core_t *gb, uint16_t addr)
     return gb->ie;
 }
 
+/* A write to the cartridge's registers, which may change its motor line
+ * (MBC5's RAMB bit 3): the frontend hears of each change, with the clock
+ * of the write (gb.h, rumble; docs/research/phase-7.md, D16). */
+static void write_cart_register(gb_core_t *gb, uint16_t addr, uint8_t value)
+{
+    uint8_t motor = gb_cart_motor(&gb->cart);
+
+    gb_cart_write(&gb->cart, addr, value);
+    if (gb_cart_motor(&gb->cart) != motor && gb->callbacks.rumble != NULL)
+        gb->callbacks.rumble(gb->callbacks.user, !motor, gb->clocks);
+}
+
 void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
     /* ROM ($0000-$7FFF) and external RAM ($A000-$BFFF) are two separate
      * ranges of the map that both reach the cartridge (Pan Docs, "Memory
      * Map"), with VRAM between them. */
     if (addr < 0x8000u)
-        /* NOLINTNEXTLINE(bugprone-branch-clone): see the comment above. */
-        gb_cart_write(&gb->cart, addr, value);
+        write_cart_register(gb, addr, value);
     else if (addr < 0xA000u) {
         if (!(gb_ppu_locks(gb) & GB_LOCK_VRAM_WRITE))
             gb->vram[addr - 0x8000u] = value;

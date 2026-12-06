@@ -15,11 +15,12 @@
 #
 # Budget: gb-cycle's timeout_frames for mooneye-acceptance (data, not logic).
 #
-# PHASE 3 and 4: closed. PHASE 7 (MBC2, MBC5): pending (pending.cmake)
-# until each mapper lands.
+# PHASE 3 and 4: closed. PHASE 7 (MBC2, MBC5): run since D18's third and
+# fourth steps.
 #
 # Left out, read from the test sources at mooneye-test-suite master:
-#   - oam_dma/sources-GS needs an MBC5 cartridge: phase 7 (below);
+#   - oam_dma/sources-GS needs an MBC5 cartridge: phase 7 (below, run
+#     since D18's fourth step);
 #   - bits/unused_hwio-GS and boot_hwio-dmgABCmgb read APU registers:
 #     phase 8 (phase-4.md, D7);
 #   - other models: *-dmg0, *-mgb, *-S, *-sgb, *-sgb2, *-C.
@@ -260,8 +261,7 @@ gb_mooneye_phase4(rung6
 # D17): emulator-only/mbc2 and mbc5, verified by their author on genuine
 # MBC2A and MBC5 chips, and acceptance/oam_dma/sources-GS, which needs an
 # MBC5 cartridge with RAM (header $1B; phase-4.md, D4). The MBC2 ROMs run
-# since D18's third step; the MBC5 ones and sources-GS are pending
-# (pending.cmake) until MBC5 lands, the loader refusing their header type.
+# since D18's third step, the MBC5 ones and sources-GS since its fourth.
 #
 # Budgets: about twice the frames SameBoy ea667ad7 (GB_MODEL_DMG_B, boot
 # ROM, then from $0100) takes to reach LD B,B, rounded up to the mbc1

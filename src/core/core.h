@@ -25,6 +25,7 @@
 #define GB_MAPPER_NONE 0u
 #define GB_MAPPER_MBC1 1u
 #define GB_MAPPER_MBC2 2u
+#define GB_MAPPER_MBC5 5u
 
 /* Largest cartridge RAM a header can declare: code $04, 128 KiB (Pan Docs,
  * "The Cartridge Header", $0149; phase-7.md, D5), MBC5's 16 banks. */
@@ -44,6 +45,13 @@ typedef struct gb_mbc2 {
     uint8_t romb; /* 4 bits */
 } gb_mbc2;
 
+/* MBC5 registers (GBCTR, "MBC5 mapper chip"). */
+typedef struct gb_mbc5 {
+    uint8_t ramg;  /* 1 when $0A was last written to $0000-$1FFF */
+    uint16_t romb; /* 9 bits */
+    uint8_t ramb;  /* 4 bits; with a motor, bit 3 drives it */
+} gb_mbc5;
+
 typedef struct gb_cart {
     const uint8_t *rom; /* lent by the frontend, never copied */
     size_t rom_size;
@@ -54,11 +62,13 @@ typedef struct gb_cart {
     uint32_t rom_mask;
     uint32_t ram_size; /* $0149, or MBC2's 512 cells; 0 if none */
     uint8_t mapper;    /* GB_MAPPER_* */
-    uint8_t battery;   /* 1 for $03, $06 or $09 (phase-7.md, M8) */
+    uint8_t battery;   /* 1 for $03, $06, $09, $1B or $1E (phase-7.md, M8) */
+    uint8_t rumble;    /* 1 for $1C-$1E: MBC5 with a motor (M10) */
     /* One mapper per cartridge: its registers (phase-7.md, D11). */
     union {
         gb_mbc1 mbc1;
         gb_mbc2 mbc2;
+        gb_mbc5 mbc5;
     } regs;
     uint8_t ram[GB_CART_RAM_MAX];
 } gb_cart;
@@ -70,6 +80,10 @@ void gb_cart_reset(gb_cart *cart);
 /* $0000-$7FFF and $A000-$BFFF. */
 uint8_t gb_cart_read(const gb_cart *cart, uint16_t addr);
 void gb_cart_write(gb_cart *cart, uint16_t addr, uint8_t value);
+
+/* The cartridge's motor line: 1 while it drives the rumble motor (MBC5's
+ * RAMB bit 3 on a type with a motor; phase-7.md, M10, D9), else 0. */
+uint8_t gb_cart_motor(const gb_cart *cart);
 
 /* For the mappers: a byte of the ROM at a physical address, wrapped on
  * rom_mask; $FF past its end. */
@@ -89,6 +103,13 @@ uint8_t gb_mbc2_read_ram(const gb_cart *cart, uint16_t addr);
 void gb_mbc2_write_ram(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc2_write_reg(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc2_reset(gb_cart *cart);
+
+/* MBC5 (mbc5.c), the same five. */
+uint8_t gb_mbc5_read_rom(const gb_cart *cart, uint16_t addr);
+uint8_t gb_mbc5_read_ram(const gb_cart *cart, uint16_t addr);
+void gb_mbc5_write_ram(gb_cart *cart, uint16_t addr, uint8_t value);
+void gb_mbc5_write_reg(gb_cart *cart, uint16_t addr, uint8_t value);
+void gb_mbc5_reset(gb_cart *cart);
 
 /* --- System counter and timer (timer.c; phase-3.md, M4, D1, D2) --------- */
 

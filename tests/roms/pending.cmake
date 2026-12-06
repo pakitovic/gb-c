@@ -111,18 +111,12 @@
 # MBC2 (D18, third step) lets Mooneye's seven emulator-only/mbc2 ROMs
 # pass: they leave the list.
 
+#
+# MBC5 (D18, fourth step) lets Mooneye's eight emulator-only/mbc5 ROMs,
+# acceptance/oam_dma/sources-GS and docboy's mbc5_8mb_banks pass: they
+# leave the list.
+
 set(GB_ROM_PENDING
-  # MBC5 (D18, fourth step).
-  mooneye-emulator-only-mbc5-rom-512kb
-  mooneye-emulator-only-mbc5-rom-1mb
-  mooneye-emulator-only-mbc5-rom-2mb
-  mooneye-emulator-only-mbc5-rom-4mb
-  mooneye-emulator-only-mbc5-rom-8mb
-  mooneye-emulator-only-mbc5-rom-16mb
-  mooneye-emulator-only-mbc5-rom-32mb
-  mooneye-emulator-only-mbc5-rom-64mb
-  mooneye-acceptance-oam-dma-sources-gs
-  docboy-mbc5-8mb-banks
   # MBC3 and its RTC (D18, fifth step).
   cpp-latch-rtc-test
   cpp-ramg-mbc3-test
