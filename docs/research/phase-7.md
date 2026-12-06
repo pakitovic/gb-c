@@ -12,7 +12,7 @@ either confirmed below or corrected.
 
 **Status: draft, 2026-12-06.** D1–D9 were taken by the maintainer while the
 roadmap was refined (PR #85). D10–D19 are proposed for the review. Q1–Q6
-are put to the maintainer one at a time; Q1 and Q2 are decided (D20, D21).
+are put to the maintainer one at a time; Q1–Q3 are decided (D20–D22).
 
 Phase 7 adds the mappers of the DMG library beside the no-mapper and MBC1
 cartridges phase 3 built: MBC2, MBC3 with its real-time clock, MBC5 with
@@ -250,7 +250,7 @@ Forcing every open-bus read to `$FF` changes no verdict. Q5.
 - **Comparing with SameBoy.** The footer's time is the one field that
   cannot match byte for byte, since SameBoy writes the host clock. And as
   gb-c masks RTC writes (D21), a ROM that writes unused RTC bits leaves
-  different register words in the two footers. Q3.
+  different register words in the two footers. Decided by Q3 (D22).
 
 ### M10. Rumble
 
@@ -450,7 +450,7 @@ at that write. Nothing is called for a write that leaves the bit as it was
 ### D18. Order of the work
 
 1. Lists and bench: D17's lists, the `sameboy-compare` hooks for the
-   `.sav` (Q3) and the battery API stubs returning `GB_ERR_UNSUPPORTED`.
+   `.sav` (D22) and the battery API stubs returning `GB_ERR_UNSUPPORTED`.
 2. `cart.c` split: `mbc1.c` out of `cart.c`, the strict loader (D10),
    `GB_CART_RAM_MAX` 128 KiB with a `_Static_assert`, ROM+RAM (Q4). No
    behaviour change for MBC1 (its tests stay green).
@@ -489,7 +489,18 @@ which rolls to 0 a second later (docboy `write_out_of_range_tick`, which
 SameBoy fails). Counting then wraps at each register's width. Grafted
 onto SameBoy, the mask changes no other gate verdict (measured). It
 departs from SameBoy only after a write of unused bits, where the `.sav`
-footer's register words differ (Q3) (maintainer's decision, 2026-12-06).
+footer's register words differ (D22) (maintainer's decision, 2026-12-06).
+
+### D22. Comparing the `.sav` with SameBoy (Q3)
+
+`tools/sameboy-compare` saves both batteries after the same ROM and
+compares the RAM and the footer's 40 register bytes byte for byte; the
+footer's 8-byte time is checked apart (gb-c's equals the time passed in;
+SameBoy's is its host clock, `gb.c:879`). It runs after the gate's battery
+ROMs that write no unused RTC bit (D21), and then loads each buffer back
+into both cores and compares what the ROM reads. Wrapping SameBoy's
+`time()` at link time was set aside: Apple's linker has no `--wrap`
+(maintainer's decision, 2026-12-06).
 
 ## ROM test lists
 
@@ -516,13 +527,6 @@ SameSuite, AGE, wilbertpol and gambatte have no mapper test for this phase
 
 ## Open questions (one at a time)
 
-- **Q3. Comparing the `.sav` with SameBoy.** Recommended: compare the RAM
-  and the 40 register bytes of the footer byte for byte, and check the
-  8-byte time apart (gb-c's equals the time passed; SameBoy's is the host
-  clock), after the docboy MBC3 ROMs that write no unused RTC bit and
-  after the battery ROMs of the gate; then load each buffer back into both
-  and compare what the ROM reads. The other option, wrapping SameBoy's
-  `time()` at link time, works with GNU ld and lld but not Apple's linker.
 - **Q4. ROM+RAM.** (a) Pan Docs and docboy: RAM always on; or (b) SameBoy:
   never reachable (M6). Recommended: (a). SameBoy's case reads as an
   omission rather than a model (its type table gives the RAM, then nothing
@@ -551,4 +555,5 @@ SameSuite, AGE, wilbertpol and gambatte have no mapper test for this phase
 | 2026-12-06 | D4–D9 (maintainer, roadmap refinement, PR #85). |
 | 2026-12-06 | D20 (Q1, maintainer's decision): the latch as SameBoy's; docboy's three edge-only latch ROMs `EXPECT fail`. |
 | 2026-12-06 | D21 (Q2, maintainer's decision): RTC writes keep only each register's bits, as docboy's. |
+| 2026-12-06 | D22 (Q3, maintainer's decision): the `.sav` compared byte for byte with SameBoy's but for the footer's time, checked apart. |
 | 2026-12-06 | Draft: SameBoy measured on the gate (M4, "What SameBoy does on the gate tests"); D10–D19 proposed; Q1–Q6 open. The pre-research notes are absorbed and deleted. |
