@@ -20,8 +20,9 @@ timing decision cites a hardware source. SameBoy is the reference oracle.
 | 3 | Bus, memory map, timer and interrupts | Closed |
 | 4 | DMG PPU with Pixel FIFO, OAM DMA, official boot ROM | Closed |
 | 5 | DMG OAM corruption bug | Closed |
-| 6 | Joypad and STOP | In progress |
-| 7+ | Mappers, APU, frontends and more | Not started |
+| 6 | Joypad and STOP | Closed |
+| 7 | Mappers and `.sav` | In progress |
+| 8+ | APU, frontends and more | Not started |
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the full plan and each phase's gate.
 

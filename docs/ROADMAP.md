@@ -4,7 +4,7 @@ Each phase has a scope, deliverables and a **gate**: objective criteria that mus
 
 States: `[ ]` pending · `[~]` in progress · `[x]` closed
 
-> **Active phase: 6.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
+> **Active phase: 7.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
 
 Every phase follows the cycle in `AGENTS.md`: research dossier → development → dossier review → held-out run.
 
@@ -168,7 +168,7 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 ---
 
-## Phase 6 — Joypad and STOP `[~]`
+## Phase 6 — Joypad and STOP `[x]`
 
 **Scope:** the DMG joypad behind `JOYP` (`$FF00`) and the `STOP` instruction in full. `JOYP` is a 2×4 matrix: bits 5–4 select the rows, bits 3–0 show the selected buttons, active low (Pan Docs, "Joypad Input"; GBCTR, "Port P1"). The joypad interrupt is a high-to-low edge on those four visible lines (Pan Docs, "INT $60"). `STOP` follows Pan Docs' chart ("Using the STOP Instruction"): a held, selected button changes its length and mode; otherwise it enters STOP mode, resets `DIV` and freezes the counter until a selected line goes low. This closes what phases 2 and 3 deferred: the branches with a button held, the wake-up, the `DIV` reset and the frozen counter (`docs/research/phase-2.md`, D7; `docs/research/phase-3.md`, closing review). DMG only: the CGB speed switch through `KEY1` is phase 17.
 
@@ -185,21 +185,21 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 - Test lists: docboy's joypad and `STOP` ROMs fetched file by file from a pinned docboy commit with SHA-256, gbmicrotest `poweron_joy_000`, little-things-gb `tellinglys`. Alleyway (local ROM, `skipped` when missing) compared frame by frame against SameBoy from power-on, the commercial case of the OAM corruption bug that needs `JOYP` to run the same code on both cores (`docs/research/phase-5.md`, D10).
 
 **Gate**
-- [ ] Post-boot `JOYP`: gbmicrotest `poweron_joy_000` and docboy `boot/boot_regs_joypad`.
-- [ ] docboy `joypad/interactive/*` except the two `*_release` tests (an interrupt on release needs switch bounce), and `joypad/interactive_visual/*`.
-- [ ] docboy `STOP` branches: `cpu/interactive/stop_joypad{0,1}_interrupt{0,1}` and `cpu/interactive_visual/stop_immediate_exit`. `stop_immediate_exit_joypad_interrupt` needs an interrupt while its button stays held, which only switch bounce gives: it is registered `EXPECT timeout` (maintainer's decision, `docs/research/phase-6.md`, D10).
-- [ ] docboy `DIV` and timer in `STOP`: `timers/interactive/stop_read_tima_round1`, `stop_read_tima_round2`, `stop_tima_falling_edge`.
-- [ ] little-things-gb `tellinglys` matches `tellinglys-dmg.png` with the eight presses spread over the frame.
-- [ ] Unit tests for the matrix (each row, both, none), the edge on a selection write, no interrupt from an unselected row, the selection switch delay, the four `STOP` branches, the `DIV` reset, the frozen counter and the wake-up, each citing its source.
-- [ ] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on the docboy `STOP` and timer tests above, with the same input script on both cores, and on Blargg `oam_bug/7-timing_effect` for 6,657,800 instructions, past the `JOYP` read that made phase 5 stop at 6,600,000 and before its first read of an APU register, `NR10` at entry 6,657,828; the 10,000,000 move to phase 8 (`docs/research/phase-6.md`, D8, amended).
-- [ ] `tools/sameboy-compare frames` finds no differing frame on Alleyway in 4,000 frames from power-on, past its OAM corruption at frame 3,245; a local ROM, `skipped` in CI and checked on the maintainer's machine (maintainer's decision, `docs/research/phase-6.md`, D13).
-- [ ] Dossier review done.
-- [ ] **Held-out** tests run at the end: docboy `interrupts/joypad_interrupt_timing_manual_round1`, `_round2`, `_ei_round1`, `_ei_round2` and `dma/interactive/dma_stop_during_transfer_timing_round1`, `_round2`. Failures are analysed by mechanism; debugged tests become normal gate tests.
-- [ ] Joypad (`src/core/joypad.c`) within its budget of 250 lines (`AGENTS.md`; maintainer's decision, `docs/research/phase-6.md`, D14).
+- [x] Post-boot `JOYP`: gbmicrotest `poweron_joy_000` and docboy `boot/boot_regs_joypad`.
+- [x] docboy `joypad/interactive/*` except the two `*_release` tests (an interrupt on release needs switch bounce), and `joypad/interactive_visual/*`.
+- [x] docboy `STOP` branches: `cpu/interactive/stop_joypad{0,1}_interrupt{0,1}` and `cpu/interactive_visual/stop_immediate_exit`. `stop_immediate_exit_joypad_interrupt` needs an interrupt while its button stays held, which only switch bounce gives: it is registered `EXPECT timeout` (maintainer's decision, `docs/research/phase-6.md`, D10).
+- [x] docboy `DIV` and timer in `STOP`: `timers/interactive/stop_read_tima_round1`, `stop_read_tima_round2`, `stop_tima_falling_edge`.
+- [x] little-things-gb `tellinglys` matches `tellinglys-dmg.png` with the eight presses spread over the frame.
+- [x] Unit tests for the matrix (each row, both, none), the edge on a selection write, no interrupt from an unselected row, the selection switch delay, the four `STOP` branches, the `DIV` reset, the frozen counter and the wake-up, each citing its source.
+- [x] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on the docboy `STOP` and timer tests above, with the same input script on both cores, and on Blargg `oam_bug/7-timing_effect` for 6,657,800 instructions, past the `JOYP` read that made phase 5 stop at 6,600,000 and before its first read of an APU register, `NR10` at entry 6,657,828; the 10,000,000 move to phase 8 (`docs/research/phase-6.md`, D8, amended).
+- [x] `tools/sameboy-compare frames` finds no differing frame on Alleyway in 4,000 frames from power-on, past its OAM corruption at frame 3,245; a local ROM, `skipped` in CI and checked on the maintainer's machine (maintainer's decision, `docs/research/phase-6.md`, D13).
+- [x] Dossier review done.
+- [x] **Held-out** tests run at the end: docboy `interrupts/joypad_interrupt_timing_manual_round1`, `_round2`, `_ei_round1`, `_ei_round2` and `dma/interactive/dma_stop_during_transfer_timing_round1`, `_round2`. Failures are analysed by mechanism; debugged tests become normal gate tests. Five of six passed on the first run; `dma_stop_during_transfer_timing_round1` failed as SameBoy does, and D15 (the OAM DMA frozen through the 8 wake clocks, maintainer's decision) brought all six (`docs/research/phase-6.md`, "Held-out run").
+- [x] Joypad (`src/core/joypad.c`) within its budget of 250 lines (`AGENTS.md`; maintainer's decision, `docs/research/phase-6.md`, D14).
 
 ---
 
-## Phase 7 — Mappers and `.sav` `[ ]`
+## Phase 7 — Mappers and `.sav` `[~]`
 
 **Scope:** the cartridge mappers of the DMG library: MBC2, MBC3 with its real-time clock, MBC5 with rumble, and ROM+RAM (header types `$08`, `$09`), beside the no-mapper and MBC1 cartridges phase 3 built (Pan Docs, "MBC2", "MBC3", "MBC5"; GBCTR, "MBC2 mapper chip", "MBC5 mapper chip"). Battery-backed RAM and the RTC reach the frontend as a buffer in the standard `.sav` layout, defined in this phase: the raw cartridge RAM followed, for MBC3 with RTC, by the 48-byte RTC footer of BGB and VBA-M, as SameBoy writes it (`GB_save_battery_to_buffer()`, `Core/gb.c`); no other save format is read or converted (maintainer's decision, 2026-12-03). MBC1M multicarts, which cannot be told from the header (GBCTR, "MBC1 multicarts"), and MBC30 move to phase 20 (maintainer's decision, 2026-12-06). Pre-research: `docs/research/phase-7-notes.md`.
 
