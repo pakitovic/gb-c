@@ -25,6 +25,13 @@
  *   steps the same states before the counter in each M-cycle
  *   (advance_tima_state_machine, timing.c:195-213), as docboy does
  *   (Timers::tick).
+ *
+ * STOP (phase-6.md, M5, M6, D4, D5, D11): while the CPU is stopped the
+ * counter does not count, so neither the timer nor the serial clock moves
+ * (SameBoy timers_run, timing.c:297-305). Entering STOP mode resets DIV as
+ * a DIV write does, and with IME clear the CPU holds that reset 4 clocks
+ * more: the counter and the reload state wait one M-cycle once the CPU
+ * runs again (enter_stop_mode, div_cycles = -4, sm83_cpu.c:360-362).
  */
 #include "core.h"
 
@@ -91,6 +98,7 @@ void gb_timer_reset(gb_core_t *gb, int power_on)
     t->tac = 0u;
     t->input = 0u;
     t->reload = TIMA_RUNNING;
+    t->held = 0u;
 }
 
 void gb_timer_set_counter(gb_core_t *gb, uint16_t value)
@@ -105,10 +113,18 @@ void gb_timer_set_counter(gb_core_t *gb, uint16_t value)
 }
 
 /* The end of cycle A loads TMA and requests the interrupt; the end of
- * cycle B frees TIMA. Then the counter steps. */
+ * cycle B frees TIMA. Then the counter steps. Nothing moves while the CPU
+ * is stopped or holds the DIV reset. */
 void gb_timer_m_cycle(gb_core_t *gb)
 {
     gb_timer *t = &gb->timer;
+
+    if (gb->cpu.stopped)
+        return;
+    if (t->held > 0u) {
+        t->held = (uint8_t)(t->held - 4u);
+        return;
+    }
 
     if (t->reload == TIMA_RELOADED) {
         t->reload = TIMA_RUNNING;
@@ -167,4 +183,14 @@ void gb_timer_write(gb_core_t *gb, uint8_t reg, uint8_t value)
         sample_input(t);
         break;
     }
+}
+
+/* STOP mode is entered (cpu.h): the DIV write's reset, held `held` clocks
+ * more, a multiple of 4. */
+void gb_cpu_div_reset(gb_cpu *cpu, unsigned held)
+{
+    gb_core_t *gb = (gb_core_t *)(void *)cpu;
+
+    gb_timer_write(gb, 0x04u, 0x00u);
+    gb->timer.held = (uint8_t)held;
 }

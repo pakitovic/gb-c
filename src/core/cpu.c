@@ -773,18 +773,38 @@ static void halt(gb_cpu *cpu, uint8_t opcode)
         cpu->halt_bug = 1;
 }
 
-/* STOP (10), minimal (phase-2.md, D7): SameBoy's DMG branch with no button
- * pressed and no speed switch. With no request pending, the second byte is
- * read like an operand (2 bytes, 2 M-cycles); with one pending it is not
- * (1 byte). Either way the CPU enters STOP mode (Pan Docs, "Reducing Power
- * Consumption"; SameBoy stop, sm83_cpu.c:385-453). The DIV reset and the
- * joypad wake-up come with the timer and the joypad. */
+/* STOP (10), DMG (phase-6.md, M5, D4; Pan Docs, "Using the STOP
+ * Instruction"; SameBoy stop, sm83_cpu.c:385-452). The branch depends on
+ * JOYP's lines (a selected one low) and on a request pending, both seen
+ * after the fetch's clocks (flush_pending_cycles):
+ *   - no line low: STOP mode, entered with the DIV reset, held 4 clocks
+ *     more with IME clear (enter_stop_mode, :357-362; D11), before the
+ *     second byte is read, so its M-cycle already runs frozen;
+ *   - a line low: no STOP mode; leave_stop_mode's 4 clocks of OAM DMA
+ *     (gb_cpu_woken()) after the second byte, then HALT mode as HALT
+ *     leaves it, or nothing with a request pending (:441-452).
+ * The second byte is read only with no request pending (2 bytes, else 1).
+ * In the HALT branch the CPU is halted before that read: SameBoy flushes
+ * its clocks halted, so they run no OAM DMA (GB_dma_run, memory.c:1882).
+ * SameBoy's untimed read of [PC] on entry is not emitted (phase-5.md,
+ * D3). CGB's speed switch is phase 17. */
 static void stop(gb_cpu *cpu, uint8_t opcode)
 {
+    int line_low = gb_cpu_joypad_lines(cpu) != 0x0Fu;
+    unsigned pending = pending_interrupts(cpu);
+
     (void)opcode;
-    if (!pending_interrupts(cpu))
+    if (!line_low) {
+        gb_cpu_div_reset(cpu, cpu->ime ? 0u : 4u);
+        cpu->stopped = 1;
+    } else if (!pending) {
+        cpu->halted = 1;
+        cpu->just_halted = 1;
+    }
+    if (!pending)
         (void)read_pc(cpu);
-    cpu->stopped = 1;
+    if (line_low)
+        gb_cpu_woken(cpu);
 }
 
 /* The illegal opcodes D3 DB DD E3 E4 EB EC ED F4 FC FD hang the CPU (Pan
@@ -899,8 +919,10 @@ static opcode_handler *const opcodes[256] = {
 /*
  * One step, in the order of SameBoy's GB_cpu_run() (sm83_cpu.c:1606-1719):
  *
- *   - Stopped: one M-cycle with no access; nothing wakes the CPU in phase 2
- *     (phase-2.md, D7).
+ *   - Stopped: one M-cycle with no access, frozen; then, if a JOYP line is
+ *     low, STOP mode ends, the OAM DMA gets its 4 clocks and 8 more
+ *     clocks run before the next step (sm83_cpu.c:1608-1619; phase-6.md,
+ *     M7). No interrupt is needed and IME plays no part.
  *   - The pending requests are sampled; a halted or locked CPU then spends
  *     its M-cycle with no access. A halted CPU after its first step
  *     samples them in the middle of that M-cycle instead, as SameBoy does
@@ -923,6 +945,12 @@ void gb_cpu_run(gb_cpu *cpu)
 
     if (cpu->stopped) {
         gb_cpu_cycle_no_access(cpu);
+        if (gb_cpu_joypad_lines(cpu) != 0x0Fu) {
+            cpu->stopped = 0;
+            gb_cpu_woken(cpu);
+            gb_cpu_cycle_no_access(cpu);
+            gb_cpu_cycle_no_access(cpu);
+        }
         return;
     }
     if (cpu->halted && !cpu->just_halted) {

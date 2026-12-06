@@ -173,7 +173,10 @@ D3, M6). CGB's speed-switch branches are phase 17.
 - **PPU frozen (DMG):** "The PPU does not advance while in STOP mode on the
   DMG" (`display.c:1593-1599`): it keeps its state, and at every
   `LCDC_PERIOD` with the LCD on SameBoy hands over an artificial frame
-  filled with BGP's colour 0 (`display.c:221-232`). docboy instead runs the
+  filled with its DMG palette's entry 0, the raw shade 0, which BGP does
+  not reach (`display.c:221-232`, `13-28`; BGP is applied per pixel,
+  `:1243`; corrected at the PR #83 review, the first draft read "BGP's
+  colour 0"). docboy instead runs the
   PPU 60,852 more clocks, then clears the LCD and keeps the PPU state
   (`stopcontroller.cpp`, "TODO: understand what really happens"). See Q1.
 - **The joypad keeps running:** SameBoy calls `GB_joypad_run()` on every
@@ -405,10 +408,15 @@ I/O, so every APU register follows. The limit becomes 6,657,800: past the
 
 Maintainer's decision (Q1, 2026-12-05). While the CPU is stopped the PPU
 does not advance and keeps its state (SameBoy `display.c:1593-1599`); with
-the LCD on, the core hands over a frame of BGP's colour 0 every frame period
-(`display.c:221-232`), as it hands over blank frames with the LCD off
-(phase 4, rung 4). This is what gate criterion 7 needs: the docboy STOP and
-timer tests keep the LCD on and wait for VBlank after waking. It is recorded
+the LCD on, the core hands over a frame of shade 0 every frame period, as it
+hands over blank frames with the LCD off (phase 4, rung 4): SameBoy's
+artificial frame is its DMG palette's entry 0, the raw shade, which BGP does
+not reach (`display.c:221-232`, `13-28`). The decision as first written said
+"BGP's colour 0", a misreading the PR #83 review found by comparing frames
+with SameBoy. The docboy STOP and timer tests keep the LCD on and wait for
+VBlank after waking; the criterion 7 comparisons on them do not see the
+PPU's position, but `stop-wake`, which reads `LY` and `STAT` right after
+the wake, does (D6, fourth step). It is recorded
 as unverified on hardware; the picture during STOP stays the open question
 the roadmap keeps outside the gate (M8), and docboy's 60,852-clock run-on is
 the alternative a hardware capture could bring back. Unit tests: the PPU
@@ -552,7 +560,10 @@ or `STOP` test (the notes; confirmed).
 PPU 1,541 of 4,000. Joypad: 250 (D14, new row in `AGENTS.md`).
 After D6's second step: joypad 99 (`joypad.c`) of 250; bus 985 (`bus.c`
 825, `cart.c` 160) of 1,000. After the third: joypad 149 of 250; bus 986
-(`bus.c` 826) of 1,000.
+(`bus.c` 826) of 1,000. After the fourth: CPU 1,202 (`cpu.c` 992, `cpu.h`
+210) of 2,000; timer 196 of 500; joypad 161 of 250; PPU 1,547 of 4,000; bus
+unchanged, 986 of 1,000 (the STOP owner functions live in `joypad.c` and
+`timer.c`, not in `bus.c`).
 
 ## Decision log
 
@@ -573,3 +584,5 @@ After D6's second step: joypad 99 (`joypad.c`) of 250; bus 985 (`bus.c`
 | 2026-12-05 | D6, second step, independent review: no blocker. Applied: `gb_reset()` and the joypad pinned by two unit tests (`$CF` from any selection; a held button kept but not driven onto the lines until the selection changes), which three reset mutants survived; and `sameboy_compare_joypad-dispatch`, a synthetic ROM (`tools/sameboy-compare/joypad_rom.c`) compared with SameBoy under a script, so a press landing at once instead of at the next clock, or a selection write that raises nothing, diverges from the oracle and not only from the unit tests. The review also found `JOYP` read inside SameBoy's selection switch delay diverging (5 of 24 transitions): D6's third step. |
 | 2026-12-05 | D6, third step: the selection switch delay (M3). `src/core/joypad.c` keeps the selection as written, which reads return, apart from the rows wired: a write that stops selecting a row wires the rows of both selections until the select line it let go of has risen, 24 clocks for P14 and 12 for P15, as SameBoy's `memory.c:1597-1625` and `joypad.c:223-231`, whose 48 and 24 are 8 MiHz units (M3 corrected: the first draft read them as clocks). `run_stretch` passes its clocks to the joypad. Red first: `sameboy_compare_joypad-select`, a synthetic ROM that holds A and Left and reads `JOYP` at every M-cycle after every selection change and nine chained ones (`tools/sameboy-compare/joypad_rom.c`), diverged at its first read inside a delay; with the change, none in 3,000 instructions (substitute boot ROM in the cloud, where the official one does not download). Eight unit cases in `tests/unit/test_joypad.c` (six red before): each delay and its end, selecting at once, a swap whose end raises nothing, a write completing the pending switch, the longer delay kept, a write of the rows wired ignored. Each of ten mutants of the delay turns the comparison red. No gate ROM test depends on it (measured at the dossier). |
 | 2026-12-05 | D6, third step, independent review: no blocker. Applied: a unit read 12 clocks after a button-row switch (`switch_delay_buttons_end`), since a P15 delay of 14 or 16 clocks passed every unit case and only the SameBoy comparison, skipped without the official boot ROM, caught it; and four `joypad-select` cases that press or release a button inside the delay (Start while `00 -> 30` lets both rows go, Left while `00 -> 10` lets the d-pad go), where the switch landing and the buttons reaching the lines meet. A delay of 22 or 10 clocks stays indistinguishable from 24 or 12, both cores landing the switch at the start of the stretch of clocks it runs out in. For the fourth step: SameBoy's `GB_joypad_run` keeps running while stopped (`timing.c:553`, before its `!gb->stopped` check), so the delay runs out during `STOP` too; gb-c's stopped clocks must reach `gb_joypad_advance()`. |
+| 2026-12-05 | D6, fourth step: `STOP` (D4, D5, D9, D11). The CPU asks its owner for JOYP's lines (`gb_cpu_joypad_lines()`, `joypad.c`, after syncing the clocks run so far, as SameBoy flushes before reading `JOYP`) and takes Pan Docs' four DMG branches; entering STOP mode drives the DIV reset (`gb_cpu_div_reset()`, `timer.c`: the ordinary `DIV` write, so a falling edge increments `TIMA`, held 4 clocks more with IME clear) before the second byte, whose M-cycle already runs frozen. With a line low SameBoy calls `leave_stop_mode` too, so both line-low branches give the OAM DMA its 4 clocks (`gb_cpu_woken()`); the HALT branch halts the CPU before its second byte, whose clocks SameBoy flushes halted, so they run no DMA. Stopped, each step is a frozen M-cycle; a line low then ends STOP mode, the DMA gets 4 clocks and 8 unfrozen clocks follow. While stopped the timer (and with it the serial clock) and the DMA do not move, the PPU keeps its state and hands over a frame of shade 0 every frame's clocks, and the joypad keeps running, so a selection switch runs out during `STOP` (the PR #82 review's note). Red first: five `test_cpu_control` cases (the branches, the hold, the wake) and nine in the new `tests/unit/test_stop.c`. Criteria 3 and 4: docboy's seven STOP and timer ROMs leave the pending list, and the eight criterion 7 comparisons agree with SameBoy (official boot ROM, asan-ubsan), none pending. Each SameBoy detail turns tests red when removed: the DIV reset (four ROMs, four comparisons), the hold (`stop_read_tima_round1` and its comparison), the 8 wake clocks (`stop_read_tima_round2`, five comparisons), the frozen timer (all seven ROMs), the joypad frozen in STOP (all seven). **Finding:** freezing the PPU turns no docboy comparison red, since `sameboy-compare` sees registers and each instruction's clocks, and those ROMs read nothing of the PPU after the wake; `stop-wake` does (below). **Open (for the held-out run):** a synthetic ROM that starts an OAM DMA from VRAM and executes `STOP` in the next instruction, during the DMA's warm-up, diverges from SameBoy after the wake: SameBoy then reads `$FC` from `$FE00` where gb-c reads `$00`. One or more instructions between the DMA write and `STOP` agree (five cases, four wake times each). SameBoy marks DMA in STOP "TODO: Verify" (`timing.c:556`, `sm83_cpu.c:376`); docboy's held-out `dma_stop_during_transfer_timing_round1/2` cover DMA in STOP, so it is left for that run rather than debugged now. |
+| 2026-12-05 | D6, fourth step, independent review. Blocker applied: with the LCD on in STOP, SameBoy hands over its DMG palette's entry 0, the raw shade 0, not BGP's colour 0 (`GB_update_dmg_palette`, `display.c:13-28`; BGP applied per pixel, `:1243`); the frames now match from frame 334 with BGP `$1B` (`sameboy_frames_stop-frames`), D9 and M6 are corrected, and `test_ppu_frozen` uses BGP `$1B` over a pre-filled frame. Suggestions applied: three synthetic ROMs in `tools/sameboy-compare/stop_rom.c` (designs from the review), compared with SameBoy: `stop-wake` reads `LY`, `STAT`, `DIV`, `TIMA`, `IF` and `JOYP` right after three wakes (IME clear, set, set by the `EI` before `STOP`), which a PPU running in STOP, the hold with IME set and the frozen counter each turn red; `stop-halt-dma` reads `$FE00` at every NOP from 144 to 163 after an OAM DMA that STOP's HALT branch interrupts, which the missing line-low DMA step and halting after the second byte each turn red. The DMA step of the wake from STOP mode is still pinned only by the unit tests: DMA in STOP is the open item above, for the held-out run. |

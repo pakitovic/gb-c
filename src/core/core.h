@@ -67,6 +67,7 @@ typedef struct gb_timer {
     uint8_t tac;    /* bits 2-0 */
     uint8_t input;  /* the latch: last TAC.enable AND counter[bit] (D2) */
     uint8_t reload; /* overflow state, TIMA_* in timer.c (D2) */
+    uint8_t held;   /* clocks STOP's DIV reset is still held (timer.c) */
 } gb_timer;
 
 /* Power-on state if power_on, else the DMG boot ROM's handoff at $0100

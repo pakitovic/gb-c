@@ -75,8 +75,8 @@ typedef struct gb_cpu {
      * that fetch. Same role as SameBoy's halt_bug. */
     uint8_t halt_bug;
     /* 1 while STOP mode holds the CPU (Pan Docs, "Reducing Power
-     * Consumption", STOP). Same role as SameBoy's stopped. Phase 2 has no
-     * joypad, so nothing clears it yet (phase-2.md, D7). */
+     * Consumption", STOP), until a selected JOYP line goes low (phase-6.md,
+     * M7). Same role as SameBoy's stopped. */
     uint8_t stopped;
     /* 1 after an illegal opcode ($D3 $DB $DD $E3 $E4 $EB $EC $ED $F4 $FC
      * $FD) hung the CPU (Pan Docs, "CPU Instruction Set"). Like halted, but
@@ -162,7 +162,10 @@ uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
                                    uint8_t enabled);
 
 /* A pending request ends HALT with IME clear, or starts an interrupt
- * dispatch (halted or not), before the dispatch's first M-cycle. SameBoy
+ * dispatch (halted or not), before the dispatch's first M-cycle; or STOP
+ * leaves STOP mode, or takes a branch with a JOYP line low, after its
+ * last M-cycle (SameBoy leave_stop_mode, "TODO: verify this", sm83_cpu.c:
+ * 370-382; phase-6.md, M7). SameBoy
  * runs one M-cycle of OAM DMA there, which a halted CPU had frozen
  * (GB_cpu_run, sm83_cpu.c:1640-1661, "TODO: verify the timing!";
  * docs/research/phase-4.md, M10). It costs no M-cycle. A halted CPU is
@@ -170,6 +173,28 @@ uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
  * its end with the CPU halted (:1625-1634). Owners with no DMA implement
  * it empty. */
 void gb_cpu_woken(gb_cpu *cpu);
+
+/*
+ * STOP (docs/research/phase-6.md, M5, M7, D4, D5). The CPU asks its owner
+ * for JOYP's input lines and drives the DIV reset; while stopped the owner
+ * freezes what counts clocks, the CPU's cpu->stopped telling it so.
+ */
+
+/* JOYP's input lines P10-P13 in bits 3-0, low where a selected button is
+ * pressed, $F with none low (Pan Docs, "Joypad Input"), as they stand at
+ * the end of the M-cycles run so far. STOP's branch and its wake-up read
+ * them (SameBoy stop and GB_cpu_run read io_registers[GB_IO_JOYP] & $F
+ * after flushing their clocks, sm83_cpu.c:385-397, 1608-1614). Costs no
+ * M-cycle. */
+uint8_t gb_cpu_joypad_lines(gb_cpu *cpu);
+
+/* STOP mode is entered: the CPU resets DIV as a write to it does (Pan
+ * Docs, "Reducing Power Consumption"; a falling edge of the timer's bit
+ * increments TIMA, "Timer Obscure Behaviour"), and holds the reset signal
+ * `held` clocks more, which keeps the counter at 0 that long once it runs
+ * again (SameBoy enter_stop_mode, sm83_cpu.c:357-362; D11). Costs no
+ * M-cycle. */
+void gb_cpu_div_reset(gb_cpu *cpu, unsigned held);
 
 /*
  * Opcode fetch report (docs/research/phase-3.md, M9). Called once the read

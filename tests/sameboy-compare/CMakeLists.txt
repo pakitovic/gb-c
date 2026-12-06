@@ -230,14 +230,11 @@ list(APPEND gb_sc_tests ${gb_sc_oam_bug_synthetic_tests})
 # disabled (source/dmg/cpu/interactive_visual/stop_immediate_exit.asm),
 # 1,150 entries in. A core woken by a later input gives one entry more and
 # diverges: with a script, gb-c's side waits 600 frames for an entry, as
-# SameBoy's waits 10 s. gb-c's minimal STOP never wakes either, so
-# stop_immediate_exit agrees already and is not pending.
+# SameBoy's waits 10 s.
 #
-# The others are pending until the joypad and STOP land (D6, second and
-# fourth steps), as the oam_bug singles were: passing only on a reported
-# divergence, so a crash or a tool error stays red, and so does "no
-# divergence" the day it agrees. The change that makes one agree removes it
-# from gb_sc_docboy_stop_pending in the same commit.
+# They were pending until the joypad and STOP landed (D6, second and
+# fourth steps), passing only on a reported divergence; STOP (fourth step)
+# makes all eight agree, and none is pending.
 set(gb_sc_docboy_stop_roms
   "cpu/interactive/stop_joypad0_interrupt0|8192:up:press"
   "cpu/interactive/stop_joypad0_interrupt1|8192:up:press"
@@ -249,20 +246,19 @@ set(gb_sc_docboy_stop_roms
   "timers/interactive/stop_tima_falling_edge|65536:a:press")
 set(gb_sc_docboy_stop_instructions 2000000)
 set(gb_sc_docboy_stop_tests "")
-set(gb_sc_docboy_stop_pending "")
 foreach(entry IN LISTS gb_sc_docboy_stop_roms)
   string(REPLACE "|" ";" entry "${entry}")
   list(GET entry 0 rom)
   get_filename_component(name "${rom}" NAME)
   list(APPEND gb_sc_docboy_stop_tests sameboy_compare_docboy_${name})
-  if(NOT name STREQUAL "stop_immediate_exit")
-    list(APPEND gb_sc_docboy_stop_pending sameboy_compare_docboy_${name})
-  endif()
 endforeach()
 list(APPEND gb_sc_tests ${gb_sc_docboy_stop_tests})
 # The joypad's synthetic ROMs (joypad_rom.h).
 list(APPEND gb_sc_tests sameboy_compare_joypad-dispatch
   sameboy_compare_joypad-select)
+# STOP's synthetic ROMs (stop_rom.h).
+list(APPEND gb_sc_tests sameboy_compare_stop-wake
+  sameboy_compare_stop-halt-dma sameboy_frames_stop-frames)
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
   # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds, and the CI
@@ -405,6 +401,36 @@ set_tests_properties(sameboy_compare_joypad-select PROPERTIES
   PASS_REGULAR_EXPRESSION "^no divergence in 3000 instructions"
   SKIP_RETURN_CODE 77)
 
+# STOP (docs/research/phase-6.md, M5-M7, D4, D5, D9, D11; the PR #83
+# review): stop-wake reads LY, STAT, DIV, TIMA, IF and JOYP right after
+# three wakes from STOP mode with the LCD on (IME clear, set, and set by
+# the EI before STOP), so the PPU frozen in STOP, the DIV reset, its hold
+# and the 8 wake clocks are compared; stop-halt-dma reads $FE00 at every
+# NOP around the end of an OAM DMA that STOP's HALT branch interrupts, so
+# the DMA clocks that branch runs are compared; stop-frames compares the
+# frames handed over in STOP with the LCD on, past the boot ROM's 334
+# (tools/sameboy-compare/stop_rom.c). The wake from STOP mode's DMA step
+# is compared by no ROM: DMA in STOP is left for the held-out run.
+add_test(NAME sameboy_compare_stop-wake
+  COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+          --synthetic stop-wake --max-instructions 30000
+          --input 20001:a:press --input 60000:a:release
+          --input 123457:a:press --input 200000:a:release
+          --input 300003:a:press)
+add_test(NAME sameboy_compare_stop-halt-dma
+  COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+          --synthetic stop-halt-dma --max-instructions 30000
+          --input 0:a:press)
+set_tests_properties(sameboy_compare_stop-wake sameboy_compare_stop-halt-dma
+  PROPERTIES PASS_REGULAR_EXPRESSION "^no divergence in 30000 instructions"
+  SKIP_RETURN_CODE 77)
+add_test(NAME sameboy_frames_stop-frames
+  COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+          --synthetic stop-frames --frames 400)
+set_tests_properties(sameboy_frames_stop-frames PROPERTIES
+  PASS_REGULAR_EXPRESSION "^no difference in 400 frames"
+  SKIP_RETURN_CODE 77)
+
 add_test(NAME sameboy_compare_dma-stat
   COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
           --synthetic dma-stat --max-instructions 100000)
@@ -490,14 +516,8 @@ foreach(entry IN LISTS gb_sc_docboy_stop_roms)
             --rom "${gb_sc_docboy_dir}/${rom}.gb"
             --max-instructions ${gb_sc_docboy_stop_instructions}
             ${input_args})
-  set_tests_properties(${test} PROPERTIES SKIP_RETURN_CODE 77)
-  if(test IN_LIST gb_sc_docboy_stop_pending)
-    set_tests_properties(${test} PROPERTIES
-      PASS_REGULAR_EXPRESSION "divergence at entry [0-9]+:")
-  else()
-    set_tests_properties(${test} PROPERTIES
-      PASS_REGULAR_EXPRESSION "^no divergence in [0-9]+ instructions")
-  endif()
+  set_tests_properties(${test} PROPERTIES SKIP_RETURN_CODE 77
+    PASS_REGULAR_EXPRESSION "^no divergence in [0-9]+ instructions")
 endforeach()
 
 # gb-c's power-on WRAM, HRAM and OAM against SameBoy's, both drawn from the
@@ -526,4 +546,6 @@ set_tests_properties(${gb_sc_oam_bug_tests} ${gb_sc_oam_bug_synthetic_tests}
 set_tests_properties(${gb_sc_docboy_stop_tests}
   PROPERTIES LABELS "phase6;sameboy-compare;gate")
 set_tests_properties(sameboy_compare_joypad-dispatch
-  sameboy_compare_joypad-select PROPERTIES LABELS "phase6;sameboy-compare")
+  sameboy_compare_joypad-select sameboy_compare_stop-wake
+  sameboy_compare_stop-halt-dma sameboy_frames_stop-frames
+  PROPERTIES LABELS "phase6;sameboy-compare")
