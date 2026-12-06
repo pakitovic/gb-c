@@ -14,7 +14,9 @@ void gb_mbc2_reset(gb_cart *cart)
     gb_mbc2 *m = &cart->regs.mbc2;
 
     m->ramg = 0u;
-    m->romb = 1u; /* SameBoy GB_reset_mbc(), mbc.c:289-291 */
+    /* ROMB powers on at 0, as SameBoy's memset in GB_reset() (gb.c:1716)
+     * leaves mbc2.rom_bank; 0 maps bank 1 (gb_mbc2_read_rom()). */
+    m->romb = 0u;
 }
 
 /* $0000-$3FFF maps bank 0; $4000-$7FFF maps ROMB, where 0 counts as 1

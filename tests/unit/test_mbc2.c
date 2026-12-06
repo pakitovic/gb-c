@@ -78,11 +78,12 @@ static void test_header_gives_512_cells(gbt_ctx *t)
 /* --- ROM banking ---------------------------------------------------------- */
 
 /* After power-on ROMB maps bank 1; $0000-$3FFF is always bank 0 (GBCTR;
- * SameBoy GB_reset_mbc(), mbc.c:289-291). */
+ * SameBoy's ROMB of 0 after GB_reset(), read as 1 by mbc.c:82-87). */
 static void test_power_on_maps_banks_0_and_1(gbt_ctx *t)
 {
     bench *b = bench_new(0x40000u, 0x05, 0x00);
 
+    GBT_CHECK(t, b->cart.regs.mbc2.romb == 0u); /* the raw register */
     GBT_CHECK(t, r(b, 0x0000u) == 0u);
     GBT_CHECK(t, r(b, 0x4000u) == 1u);
     w(b, 0x2100u, 0x0F);
