@@ -239,9 +239,12 @@ static void test_wake_hold_with_ime_clear(gbt_ctx *t)
 /* An OAM DMA does not run while stopped (SameBoy GB_dma_run returns,
  * memory.c:1882, and GB_advance_cycles does not call it, timing.c:556; M6).
  * Leaving STOP mode runs 4 of its clocks at once (leave_stop_mode,
- * "TODO: verify this", sm83_cpu.c:376-378) and the 8 clocks after it 8
- * more: 3 bytes copied by the step that wakes. The source is VRAM, off
- * the bus the CPU fetches the code from. */
+ * "TODO: verify this", sm83_cpu.c:376-378), but not the 8 wake clocks
+ * after it, which SameBoy runs it through: docboy's hardware-verified
+ * dma_stop_during_transfer_timing_round1/2 put the end of the transfer
+ * two M-cycles after SameBoy's (phase-6.md, D15). 1 byte copied by the
+ * step that wakes. The source is VRAM, off the bus the CPU fetches the
+ * code from. */
 static void test_dma_frozen_and_woken(gbt_ctx *t)
 {
     static const uint8_t code[] = {
@@ -261,7 +264,7 @@ static void test_dma_frozen_and_woken(gbt_ctx *t)
     steps(b, 1u);
     gb_bus_sync(b->gb);
     GBT_CHECK(t, !b->gb->cpu.stopped);
-    GBT_CHECK(t, b->gb->dma.dest == (uint8_t)(dest + 3u));
+    GBT_CHECK(t, b->gb->dma.dest == (uint8_t)(dest + 1u));
     bench_free(b);
 }
 
