@@ -144,25 +144,29 @@ static void test_serial_frozen(gbt_ctx *t)
 
 /* With the LCD on, the DMG PPU does not advance while stopped: LY, the
  * dot and STAT keep their values (SameBoy display.c:1593-1599; D9). The
- * core hands over a frame of BGP's colour 0 every frame's clocks instead
- * (GB_display_vblank, display.c:221-232). BGP = $E7: colour 0 is shade 3. */
+ * core hands over a frame of shade 0 every frame's clocks instead, SameBoy's
+ * DMG palette entry 0, which BGP does not reach (GB_display_vblank,
+ * display.c:221-232; GB_update_dmg_palette, :13-28): BGP = $1B maps
+ * colour 0 to shade 3 and is not applied. */
 static void test_ppu_frozen(gbt_ctx *t)
 {
     static const uint8_t code[] = {
-        0x3E, 0xE7, 0xE0, 0x47, /* LD A,$E7; LDH (BGP),A */
+        0x3E, 0x1B, 0xE0, 0x47, /* LD A,$1B; LDH (BGP),A */
         0x10, 0x00,             /* STOP */
     };
     bench *b = bench_new(code, sizeof code);
     uint8_t ly, stat;
     uint16_t dot;
     unsigned i;
-    int all_shade_3 = 1;
+    int all_shade_0 = 1;
 
     GBT_CHECK(t, run_to_stop(b));
     gb_bus_sync(b->gb);
     ly = gb_peek(b->gb, 0xFF44u);
     stat = gb_peek(b->gb, 0xFF41u);
     dot = b->gb->ppu.dot;
+    for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
+        b->frame[i] = 2u; /* overwritten by the frames handed over */
     b->frames = 0u;
     steps(b, 2u * GB_CLOCKS_PER_FRAME / 4u + 16u);
     gb_bus_sync(b->gb);
@@ -171,8 +175,8 @@ static void test_ppu_frozen(gbt_ctx *t)
     GBT_CHECK(t, b->gb->ppu.dot == dot);
     GBT_CHECK(t, b->frames == 2u);
     for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
-        all_shade_3 = all_shade_3 && b->frame[i] == 3u;
-    GBT_CHECK(t, all_shade_3);
+        all_shade_0 = all_shade_0 && b->frame[i] == 0u;
+    GBT_CHECK(t, all_shade_0);
     bench_free(b);
 }
 

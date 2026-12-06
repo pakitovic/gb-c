@@ -989,20 +989,18 @@ static void batch_finish(gb_core_t *gb)
 /* A frame boundary for the frontend (gb.h): the vblank callback, and
  * gb_run_frame() returns. A frame the panel does not show is handed over
  * blank, shade 0, as SameBoy fills its screen with white when the LCD is
- * off or was just turned on; with the LCD on in STOP mode, with BGP's
- * colour 0 (GB_display_vblank, display.c:221-247; phase-6.md, D9). */
+ * off or was just turned on, and with its DMG palette's entry 0 in STOP
+ * mode with the LCD on, the raw shade 0, which BGP does not reach
+ * (GB_display_vblank, display.c:221-247; GB_update_dmg_palette, :13-28;
+ * phase-6.md, D9). */
 static void end_frame(gb_core_t *gb, int blank)
 {
     gb_ppu *p = &gb->ppu;
-    gb_pixel fill = 0u;
-    size_t i;
 
-    if ((p->lcdc & LCDC_ON) && gb->cpu.stopped)
-        fill = shade(p->bgp, 0u);
-    for (i = 0; blank && gb->framebuffer != NULL
-                && i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT;
-         i++)
-        gb->framebuffer[i] = fill;
+    if (blank && gb->framebuffer != NULL)
+        memset(gb->framebuffer, 0,
+               (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT
+                   * sizeof gb->framebuffer[0]);
     p->frame_ended = 1u;
     p->clocks_since_vblank = 0u;
     if (gb->callbacks.vblank != NULL)
