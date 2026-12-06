@@ -10,9 +10,10 @@ the pre-research notes `docs/research/phase-7-notes.md` (2026-12-05), which
 this change deletes; every note was checked against its source and is
 either confirmed below or corrected.
 
-**Status: draft, 2026-12-06.** D1–D9 were taken by the maintainer while the
-roadmap was refined (PR #85). D10–D19 are proposed for the review. Q1–Q6
-were put to the maintainer one at a time and are decided (D20–D25).
+**Status: reviewed, 2026-12-06.** D1–D9 were taken by the maintainer while
+the roadmap was refined (PR #85). D10–D19 were accepted at the review.
+Q1–Q6 were put to the maintainer one at a time and are decided (D20–D25).
+Development can start with D18's first step.
 
 Phase 7 adds the mappers of the DMG library beside the no-mapper and MBC1
 cartridges phase 3 built: MBC2, MBC3 with its real-time clock, MBC5 with
@@ -348,7 +349,7 @@ D1–D9 were taken by the maintainer while the roadmap was refined
 9. **D9.** Rumble: a callback with the motor line and the clock of each
    change; any averaging is the frontend's.
 
-Proposed for the review:
+Proposed for the review and accepted (2026-12-06):
 
 ### D10. A strict loader
 
@@ -589,3 +590,4 @@ Applied to `docs/ROADMAP.md` in the same change as D20–D25:
 | 2026-12-06 | D24 (Q5, maintainer's decision): open bus stays `$FF`, SameBoy's decaying bus deferred; phase 4's open question settled. |
 | 2026-12-06 | D25 (Q6, maintainer's decision): the commercial ROMs run with an input script that reaches play; frame counts fixed at closing. Roadmap amended (D20–D25). |
 | 2026-12-06 | Draft: SameBoy measured on the gate (M4, "What SameBoy does on the gate tests"); D10–D19 proposed; Q1–Q6 open. The pre-research notes are absorbed and deleted. |
+| 2026-12-06 | Review (maintainer): D10–D19 accepted; the dossier is reviewed. |
