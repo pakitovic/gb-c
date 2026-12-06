@@ -25,9 +25,9 @@
 #define GB_MAPPER_NONE 0u
 #define GB_MAPPER_MBC1 1u
 
-/* Largest cartridge RAM of a supported mapper: MBC1, 4 banks of 8 KiB
- * (Pan Docs, "MBC1"; header code $03). */
-#define GB_CART_RAM_MAX 0x8000u
+/* Largest cartridge RAM a header can declare: code $04, 128 KiB (Pan Docs,
+ * "The Cartridge Header", $0149; phase-7.md, D5), MBC5's 16 banks. */
+#define GB_CART_RAM_MAX 0x20000u
 
 /* MBC1 registers (GBCTR, "MBC1 mapper chip"). */
 typedef struct gb_mbc1 {
@@ -47,6 +47,7 @@ typedef struct gb_cart {
     uint32_t rom_mask;
     uint32_t ram_size; /* from the header, $0149; 0 if none */
     uint8_t mapper;    /* GB_MAPPER_* */
+    uint8_t battery;   /* 1 for a battery type, $03 or $09 (phase-7.md, M8) */
     /* One mapper per cartridge: its registers (phase-7.md, D11). */
     union {
         gb_mbc1 mbc1;

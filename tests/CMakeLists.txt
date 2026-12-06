@@ -98,6 +98,12 @@ gb_add_test(test_mbc1 unit/test_mbc1.c)
 target_include_directories(test_mbc1 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 set_tests_properties(test_mbc1 PROPERTIES LABELS "phase3;core")
 
+# The cartridge loader and the cartridges without a mapper chip
+# (docs/research/phase-7.md, M6, M8, D10, D23), on the cartridge unit.
+gb_add_test(test_cart unit/test_cart.c)
+target_include_directories(test_cart PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_cart PROPERTIES LABELS "phase7;core")
+
 # The battery-backed .sav buffer behind gb.h (docs/research/phase-7.md,
 # M9, D15).
 gb_add_test(test_battery unit/test_battery.c)
