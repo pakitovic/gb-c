@@ -12,7 +12,7 @@ either confirmed below or corrected.
 
 **Status: draft, 2026-12-06.** D1–D9 were taken by the maintainer while the
 roadmap was refined (PR #85). D10–D19 are proposed for the review. Q1–Q6
-are put to the maintainer one at a time; Q1–Q5 are decided (D20–D24).
+were put to the maintainer one at a time and are decided (D20–D25).
 
 Phase 7 adds the mappers of the DMG library beside the no-mapper and MBC1
 cartridges phase 3 built: MBC2, MBC3 with its real-time clock, MBC5 with
@@ -339,10 +339,10 @@ D1–D9 were taken by the maintainer while the roadmap was refined
    gate.
 5. **D5.** Cartridge RAM stays in `gb_core_t`, `GB_CART_RAM_MAX` 128 KiB.
 6. **D6.** RTC latch: SameBoy's model to start with; the gate's latch tests
-   settle the disagreement, each one documented (measured in M4; Q1).
+   settle the disagreement, each one documented (measured in M4; D20).
 7. **D7.** Gate and held-out as the roadmap lists them, with F-1 Race,
    Pokémon Gold and Pokémon Pinball compared frame by frame with SameBoy on
-   the maintainer's machine (frame count: Q6).
+   the maintainer's machine (frame count and input: D25).
 8. **D8.** One `AGENTS.md` row "Cartridge + mappers", 1,000 lines; the bus
    row no longer counts `cart.c`.
 9. **D9.** Rumble: a callback with the motor line and the clock of each
@@ -525,6 +525,16 @@ ROM's frames diverge because of it, it enters then, cited, with a test
 that turns red without it, as phase 5's D11. This settles the open
 question phase 4 carried (maintainer's decision, 2026-12-06).
 
+### D25. The commercial ROMs play (Q6)
+
+F-1 Race, Pokémon Gold and Pokémon Pinball are compared frame by frame
+with SameBoy from power-on with an input script each that reaches play
+(phase 6's bench): F-1 Race starts a race, Pokémon Gold sets the clock and
+walks, Pokémon Pinball launches a ball so the motor runs. The script sits
+beside the test, and each ROM's frame count, at least 4,000 as Alleyway's,
+is fixed in this dossier after both cores are measured on the
+maintainer's Mac at closing (maintainer's decision, 2026-12-06).
+
 ## ROM test lists
 
 | List | Tests | Judged by | Phase 7 role |
@@ -539,7 +549,7 @@ question phase 4 carried (maintainer's decision, 2026-12-06).
 | CasualPokePlayer (shootout) | 3 | `framebuffer` | gate |
 | c-sp `rtc3test` | 3 subtests | `framebuffer` | held-out |
 | Mealybug `mbc/mbc3_rtc` | 1 | registers | held-out |
-| F-1 Race, Pokémon Gold, Pokémon Pinball | 3 | frames against SameBoy | gate, local (Q6) |
+| F-1 Race, Pokémon Gold, Pokémon Pinball | 3 | frames against SameBoy | gate, local (D25) |
 
 Outside this phase: c-sp `mbc3-tester` and docboy `zoomten/mbc30` need
 MBC30, docboy `mbc/huc3/*` needs HuC3, Mooneye `multicart_rom_8Mb` needs
@@ -548,15 +558,21 @@ with the subtest preselected, the same ROM as the held-out. Blargg,
 SameSuite, AGE, wilbertpol and gambatte have no mapper test for this phase
 (gambatte's `sram` and `srambankchange` are about OAM DMA from RAM).
 
-## Open questions (one at a time)
+## Proposed amendments to the roadmap
 
-- **Q6. The commercial ROMs.** How many frames, and with what input?
-  Without input F-1 Race and Pokémon Gold stay in their title and
-  intro, and Pokémon Pinball never starts the motor. Recommended: an input
-  script per ROM that reaches play (Pokémon Gold: set the clock and walk;
-  Pinball: launch a ball), recorded beside the test, and a frame count per
-  ROM fixed after measuring both cores on the Mac, at least 4,000 as
-  Alleyway's.
+Applied to `docs/ROADMAP.md` in the same change as D20–D25:
+
+- Gate criterion 3: docboy's `latch_0_to_2`, `latch_1_to_0` and
+  `latch_1_to_1` registered `EXPECT fail` (D20).
+- Gate criterion 4: GBEmulatorShootout's pictures are the reference, not
+  "photographed on hardware": nothing in the shootout or the author's
+  branches says so (M4).
+- Gate criterion 6: the `.sav` compared byte for byte but for the footer's
+  time, checked apart (D22).
+- Gate criterion 7: an input script per ROM and a frame count per ROM
+  fixed after measuring (D25).
+- The MBC3 deliverable records D20 and D21; the open question from phase 4
+  is settled by D24; ROM+RAM's RAM is always on (D23).
 
 ## Decision log
 
@@ -571,4 +587,5 @@ SameSuite, AGE, wilbertpol and gambatte have no mapper test for this phase
 | 2026-12-06 | D22 (Q3, maintainer's decision): the `.sav` compared byte for byte with SameBoy's but for the footer's time, checked apart. |
 | 2026-12-06 | D23 (Q4, maintainer's decision): ROM+RAM's RAM always on, as Pan Docs and docboy. |
 | 2026-12-06 | D24 (Q5, maintainer's decision): open bus stays `$FF`, SameBoy's decaying bus deferred; phase 4's open question settled. |
+| 2026-12-06 | D25 (Q6, maintainer's decision): the commercial ROMs run with an input script that reaches play; frame counts fixed at closing. Roadmap amended (D20–D25). |
 | 2026-12-06 | Draft: SameBoy measured on the gate (M4, "What SameBoy does on the gate tests"); D10–D19 proposed; Q1–Q6 open. The pre-research notes are absorbed and deleted. |
