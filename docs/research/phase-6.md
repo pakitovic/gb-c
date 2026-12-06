@@ -623,7 +623,7 @@ D15 has one visible consequence beyond the two ROMs: the same ROM with
 the DMA from `$C000` (WRAM, on the external bus the CPU fetches ROM from,
 so every fetch during the transfer conflicts) diverges from SameBoy at
 the first instruction after the wake, whose opcode is the DMA's byte at
-that moment and so one byte later on SameBoy. It is the bus conflict of
+that moment, two bytes further on in SameBoy. It is the bus conflict of
 phase 4 (M10) applied to D15's DMA position, not a new mechanism.
 
 ## Closing review

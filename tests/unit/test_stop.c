@@ -243,8 +243,9 @@ static void test_wake_hold_with_ime_clear(gbt_ctx *t)
  * after it, which SameBoy runs it through: docboy's hardware-verified
  * dma_stop_during_transfer_timing_round1/2 put the end of the transfer
  * two M-cycles after SameBoy's (phase-6.md, D15). 1 byte copied by the
- * step that wakes. The source is VRAM, off the bus the CPU fetches the
- * code from. */
+ * step that wakes: the ROMs pin the total, not its split between the step
+ * and the 8 clocks, which is a choice (D15; closing review). The source
+ * is VRAM, off the bus the CPU fetches the code from. */
 static void test_dma_frozen_and_woken(gbt_ctx *t)
 {
     static const uint8_t code[] = {
