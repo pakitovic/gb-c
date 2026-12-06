@@ -12,7 +12,7 @@ either confirmed below or corrected.
 
 **Status: draft, 2026-12-06.** D1–D9 were taken by the maintainer while the
 roadmap was refined (PR #85). D10–D19 are proposed for the review. Q1–Q6
-are put to the maintainer one at a time; Q1–Q4 are decided (D20–D23).
+are put to the maintainer one at a time; Q1–Q5 are decided (D20–D24).
 
 Phase 7 adds the mappers of the DMG library beside the no-mapper and MBC1
 cartridges phase 3 built: MBC2, MBC3 with its real-time clock, MBC5 with
@@ -209,7 +209,8 @@ Measured: on every gate ROM, each open-bus read SameBoy answers is `$FF`.
 Mooneye `mbc2/bits_ramg` makes 139,008 of them, `mbc2/ram` 32,
 `ramg-mbc3-test` 240, `rtc-invalid-banks-test` 48, all `$FF`: the reading
 instruction's last driven byte is more than 12 clocks old, or was `$FF`.
-Forcing every open-bus read to `$FF` changes no verdict. Q5.
+Forcing every open-bus read to `$FF` changes no verdict. Decided by Q5
+(D24).
 
 ### M8. The header
 
@@ -379,7 +380,7 @@ MBC2 as M1, keeping the whole byte written in its RAM and reading
 holds). MBC3 as SameBoy's (M2): RAMG low nibble, ROMB 7 bits with 0 → 1,
 RAMB 3 bits plus the RTC bit, banks 4–7 reading `$FF` with an RTC and
 aliasing without one, selectors `$0D`–`$0F` reading as disabled RAM does
-(`$FF` today; Q5).
+(`$FF`, D24).
 
 ### D13. MBC5 as GBCTR and SameBoy
 
@@ -513,6 +514,17 @@ reaches it, which reads as an omission rather than a model. A unit test
 pins it; no ROM test or game tells them apart (maintainer's decision,
 2026-12-06).
 
+### D24. Open bus stays `$FF`, deferred (Q5)
+
+Disabled or absent cartridge RAM, MBC3 selectors `$0D`–`$0F`, and an OAM
+DMA from `$A0`–`$BF` with no RAM keep reading `$FF`
+(`docs/research/phase-3.md`, D5). SameBoy's decaying bus is deferred: no
+gate test sees anything but `$FF` (M7, measured), SameBoy calls its model
+naïve and GBCTR calls the real bus non-deterministic. If a commercial
+ROM's frames diverge because of it, it enters then, cited, with a test
+that turns red without it, as phase 5's D11. This settles the open
+question phase 4 carried (maintainer's decision, 2026-12-06).
+
 ## ROM test lists
 
 | List | Tests | Judged by | Phase 7 role |
@@ -538,11 +550,6 @@ SameSuite, AGE, wilbertpol and gambatte have no mapper test for this phase
 
 ## Open questions (one at a time)
 
-- **Q5. Open bus.** Recommended: keep `$FF` and defer SameBoy's decaying
-  bus: no gate test sees anything else (M7), SameBoy calls its model naïve
-  and GBCTR calls the real one non-deterministic. If a commercial ROM's
-  frames diverge because of it, it enters then, cited, as phase 5's D11.
-  The OAM DMA from `$A0`–`$BF` without RAM is the same question.
 - **Q6. The commercial ROMs.** How many frames, and with what input?
   Without input F-1 Race and Pokémon Gold stay in their title and
   intro, and Pokémon Pinball never starts the motor. Recommended: an input
@@ -563,4 +570,5 @@ SameSuite, AGE, wilbertpol and gambatte have no mapper test for this phase
 | 2026-12-06 | D21 (Q2, maintainer's decision): RTC writes keep only each register's bits, as docboy's. |
 | 2026-12-06 | D22 (Q3, maintainer's decision): the `.sav` compared byte for byte with SameBoy's but for the footer's time, checked apart. |
 | 2026-12-06 | D23 (Q4, maintainer's decision): ROM+RAM's RAM always on, as Pan Docs and docboy. |
+| 2026-12-06 | D24 (Q5, maintainer's decision): open bus stays `$FF`, SameBoy's decaying bus deferred; phase 4's open question settled. |
 | 2026-12-06 | Draft: SameBoy measured on the gate (M4, "What SameBoy does on the gate tests"); D10–D19 proposed; Q1–Q6 open. The pre-research notes are absorbed and deleted. |
