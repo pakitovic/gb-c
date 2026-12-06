@@ -186,6 +186,33 @@ gb_status gb_load_boot_rom(gb_core_t *gb, const uint8_t *boot_rom, size_t size);
 /* Replaces every callback at once. NULL clears them all. */
 void gb_set_callbacks(gb_core_t *gb, const gb_callbacks *callbacks);
 
+/* --- Battery-backed save (.sav) --------------------------------------------
+ * Cartridge RAM kept by its battery, and for MBC3 the real-time clock, in
+ * the .sav layout of BGB, VBA-M and SameBoy: the raw cartridge RAM, then
+ * for MBC3 with RTC a 48-byte footer of the live and latched registers and
+ * the Unix time of the save (docs/research/phase-7.md, M9, D1, D15). The
+ * core reads no clock: the frontend passes the Unix time (seconds since
+ * 1970-01-01 UTC) when it saves and loads, and loading advances the RTC
+ * by the time elapsed in between (D3).
+ *
+ * Not implemented yet (phase 7, D18): the size is 0, and saving and
+ * loading return GB_ERR_UNSUPPORTED. */
+
+/* Bytes of the .sav buffer for the loaded cartridge; 0 when it keeps
+ * nothing (no battery, or a battery with neither RAM nor RTC). */
+size_t gb_battery_size(const gb_core_t *gb);
+
+/* Writes the .sav into buffer, of at least gb_battery_size() bytes, with
+ * unix_time in the RTC footer. */
+gb_status gb_save_battery(const gb_core_t *gb, uint8_t *buffer, size_t size,
+                          uint64_t unix_time);
+
+/* Restores the cartridge RAM, and the RTC advanced from the footer's time
+ * to unix_time, from a .sav buffer. Called after gb_load_rom() and
+ * gb_reset(). */
+gb_status gb_load_battery(gb_core_t *gb, const uint8_t *buffer, size_t size,
+                          uint64_t unix_time);
+
 /* --- Execution -------------------------------------------------------------
  * Each function returns the number of clocks it actually ran. */
 

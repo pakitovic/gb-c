@@ -42,4 +42,14 @@ int gbsc_gbc_next(void *ctx, gbsc_entry *out);
  * (black), into shades. Once frame() is called, next() must not be. */
 void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades);
 
+/* The battery-backed .sav through gb.h (docs/research/phase-7.md, D15,
+ * D22): gb_battery_size(), gb_save_battery() and gb_load_battery(), with
+ * the Unix time the tool passes. save and load return the core's
+ * gb_status, 0 on success. */
+size_t gbsc_gbc_battery_size(const gbsc_gbc *g);
+int gbsc_gbc_save_battery(const gbsc_gbc *g, uint8_t *buffer, size_t size,
+                          uint64_t unix_time);
+int gbsc_gbc_load_battery(gbsc_gbc *g, const uint8_t *buffer, size_t size,
+                          uint64_t unix_time);
+
 #endif /* GBSC_GBC_SIDE_H */

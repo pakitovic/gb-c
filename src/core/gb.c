@@ -228,6 +228,34 @@ void gb_set_callbacks(gb_core_t *gb, const gb_callbacks *callbacks)
         memset(&gb->callbacks, 0, sizeof gb->callbacks);
 }
 
+/* The .sav buffer: phase 7, sixth step of D18 (docs/research/phase-7.md,
+ * D15). */
+size_t gb_battery_size(const gb_core_t *gb)
+{
+    (void)gb;
+    return 0u;
+}
+
+gb_status gb_save_battery(const gb_core_t *gb, uint8_t *buffer, size_t size,
+                          uint64_t unix_time)
+{
+    (void)gb;
+    (void)buffer;
+    (void)size;
+    (void)unix_time;
+    return GB_ERR_UNSUPPORTED;
+}
+
+gb_status gb_load_battery(gb_core_t *gb, const uint8_t *buffer, size_t size,
+                          uint64_t unix_time)
+{
+    (void)gb;
+    (void)buffer;
+    (void)size;
+    (void)unix_time;
+    return GB_ERR_UNSUPPORTED;
+}
+
 /* One instruction, with every clock handed to the PPU, as SameBoy flushes
  * its pending cycles at the end of every step (flush_pending_cycles,
  * sm83_cpu.c:1718). */

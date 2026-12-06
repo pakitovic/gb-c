@@ -78,6 +78,35 @@ void gb_set_callbacks(gb_core_t *gb, const gb_callbacks *callbacks)
         memset(&gb->callbacks, 0, sizeof gb->callbacks);
 }
 
+/* The .sav buffer (gb.h): the empty core emulates no cartridge, so it
+ * keeps nothing, as the real core does until D18's sixth step
+ * (docs/research/phase-7.md). */
+size_t gb_battery_size(const gb_core_t *gb)
+{
+    (void)gb;
+    return 0u;
+}
+
+gb_status gb_save_battery(const gb_core_t *gb, uint8_t *buffer, size_t size,
+                          uint64_t unix_time)
+{
+    (void)gb;
+    (void)buffer;
+    (void)size;
+    (void)unix_time;
+    return GB_ERR_UNSUPPORTED;
+}
+
+gb_status gb_load_battery(gb_core_t *gb, const uint8_t *buffer, size_t size,
+                          uint64_t unix_time)
+{
+    (void)gb;
+    (void)buffer;
+    (void)size;
+    (void)unix_time;
+    return GB_ERR_UNSUPPORTED;
+}
+
 /* The LCD is off: a frame ends every GB_CLOCKS_PER_FRAME clocks, with the
  * vblank event and a blank frame (gb.h), which the empty core never draws.
  * gb-romtest steps the core and ends its frames there. */

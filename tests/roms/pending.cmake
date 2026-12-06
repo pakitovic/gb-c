@@ -96,4 +96,59 @@
 # counter and the wake-up) lets criteria 3 and 4 pass: docboy's four
 # stop_joypad tests and its three timer tests in STOP. The list is empty.
 
-set(GB_ROM_PENDING "")
+#
+# Phase 6 closed with the list empty. Phase 7 registers its gate lists
+# (docs/research/phase-7.md, D18, first step): the loader refuses every
+# header type but no mapper and MBC1 ($00-$03), so the MBC2, MBC3 and MBC5
+# ROMs are rejected before they run. The gate tests that pass already are
+# not listed: docboy's twelve MBC1 ROMs and gbmicrotest's mbc1_rom_banks
+# and mbc1_ram_banks run on the phase 3 MBC1. Grouped by the mapper whose
+# change removes them (D18, third to fifth steps). docboy's three
+# edge-only latch ROMs are listed too: registered EXPECT fail (D20), they
+# turn green only once MBC3 runs them to their failure.
+
+set(GB_ROM_PENDING
+  # MBC2 (D18, third step).
+  mooneye-emulator-only-mbc2-bits-ramg
+  mooneye-emulator-only-mbc2-bits-romb
+  mooneye-emulator-only-mbc2-bits-unused
+  mooneye-emulator-only-mbc2-ram
+  mooneye-emulator-only-mbc2-rom-512kb
+  mooneye-emulator-only-mbc2-rom-1mb
+  mooneye-emulator-only-mbc2-rom-2mb
+  # MBC5 (D18, fourth step).
+  mooneye-emulator-only-mbc5-rom-512kb
+  mooneye-emulator-only-mbc5-rom-1mb
+  mooneye-emulator-only-mbc5-rom-2mb
+  mooneye-emulator-only-mbc5-rom-4mb
+  mooneye-emulator-only-mbc5-rom-8mb
+  mooneye-emulator-only-mbc5-rom-16mb
+  mooneye-emulator-only-mbc5-rom-32mb
+  mooneye-emulator-only-mbc5-rom-64mb
+  mooneye-acceptance-oam-dma-sources-gs
+  docboy-mbc5-8mb-banks
+  # MBC3 and its RTC (D18, fifth step).
+  cpp-latch-rtc-test
+  cpp-ramg-mbc3-test
+  cpp-rtc-invalid-banks-test
+  docboy-mbc3-rtc-initial-values
+  docboy-mbc3-rtc-latch-0-to-1
+  docboy-mbc3-rtc-latch-0-to-2
+  docboy-mbc3-rtc-latch-0-to-3
+  docboy-mbc3-rtc-latch-1-to-0
+  docboy-mbc3-rtc-latch-1-to-1
+  docboy-mbc3-rtc-latch-4-to-3
+  docboy-mbc3-rtc-reset-on-write-minutes-multiple
+  docboy-mbc3-rtc-reset-on-write-seconds-multiple
+  docboy-mbc3-rtc-reset-on-write-seconds-round1
+  docboy-mbc3-rtc-reset-on-write-seconds-round2
+  docboy-mbc3-rtc-stopped
+  docboy-mbc3-rtc-stopped-recover
+  docboy-mbc3-rtc-unmap-tick-then-map
+  docboy-mbc3-rtc-write-latch-read
+  docboy-mbc3-rtc-write-latch-read-without-reload
+  docboy-mbc3-rtc-write-out-of-range-tick
+  docboy-mbc3-rtc-write-read-out-of-range
+  docboy-mbc3-rtc-write-read-out-of-range-unused-bits
+  docboy-mbc3-without-rtc-tick
+  docboy-mbc3-rtc-gb-stopped-recover)

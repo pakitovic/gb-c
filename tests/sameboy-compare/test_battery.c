@@ -1,0 +1,165 @@
+/*
+ * Unit tests for the .sav comparison of tools/sameboy-compare
+ * (tools/sameboy-compare/battery.c; docs/research/phase-7.md, D22).
+ * Synthetic buffers, no SameBoy: equal buffers are the same, one byte off
+ * is reported at its offset, a different size is reported as such, and
+ * the footer's Unix time is skipped only when the cartridge has an RTC.
+ */
+#include "battery.h"
+#include "gbt.h"
+
+#include <string.h>
+
+#define RAM_SIZE 0x2000u
+#define SAV_SIZE (RAM_SIZE + GBSC_RTC_FOOTER)
+
+static uint8_t left[SAV_SIZE], right[SAV_SIZE];
+
+static void fill(void)
+{
+    size_t i;
+
+    for (i = 0; i < SAV_SIZE; i++)
+        left[i] = (uint8_t)(i * 7u + 3u);
+    memcpy(right, left, sizeof right);
+}
+
+/* MBC3 with RTC: $0F and $10 (Pan Docs, "The Cartridge Header"); $11-$13
+ * are MBC3 without one. */
+static void test_rtc_types(gbt_ctx *t)
+{
+    GBT_CHECK(t, gbsc_cart_has_rtc(0x0Fu));
+    GBT_CHECK(t, gbsc_cart_has_rtc(0x10u));
+    GBT_CHECK(t, !gbsc_cart_has_rtc(0x11u));
+    GBT_CHECK(t, !gbsc_cart_has_rtc(0x13u));
+    GBT_CHECK(t, !gbsc_cart_has_rtc(0x03u));
+    GBT_CHECK(t, !gbsc_cart_has_rtc(0x1Bu));
+}
+
+static void test_equal_buffers_are_the_same(gbt_ctx *t)
+{
+    gbsc_battery_diff d;
+
+    fill();
+    d = gbsc_battery_compare(left, SAV_SIZE, right, SAV_SIZE, 1);
+    GBT_CHECK(t, d.status == GBSC_BATTERY_SAME);
+    d = gbsc_battery_compare(left, RAM_SIZE, right, RAM_SIZE, 0);
+    GBT_CHECK(t, d.status == GBSC_BATTERY_SAME);
+}
+
+static void test_a_byte_off_is_reported_at_its_offset(gbt_ctx *t)
+{
+    static const size_t offsets[] = {0u, 1u, RAM_SIZE - 1u, RAM_SIZE,
+                                     SAV_SIZE - GBSC_RTC_FOOTER_TIME - 1u};
+    size_t i;
+
+    for (i = 0; i < sizeof offsets / sizeof offsets[0]; i++) {
+        gbsc_battery_diff d;
+
+        fill();
+        right[offsets[i]] ^= 0x10u;
+        d = gbsc_battery_compare(left, SAV_SIZE, right, SAV_SIZE, 1);
+        GBT_CHECK(t, d.status == GBSC_BATTERY_BYTE);
+        GBT_CHECK(t, d.offset == offsets[i]);
+        GBT_CHECK(t, d.left == left[offsets[i]]);
+        GBT_CHECK(t, d.right == right[offsets[i]]);
+    }
+}
+
+static void test_sizes_must_match(gbt_ctx *t)
+{
+    gbsc_battery_diff d;
+
+    fill();
+    d = gbsc_battery_compare(left, SAV_SIZE, right, RAM_SIZE, 1);
+    GBT_CHECK(t, d.status == GBSC_BATTERY_SIZE);
+    d = gbsc_battery_compare(left, 0u, right, RAM_SIZE, 0);
+    GBT_CHECK(t, d.status == GBSC_BATTERY_SIZE);
+}
+
+/* The footer's last 8 bytes are skipped with an RTC, and only then: a
+ * cartridge without one has no footer, so its last bytes are RAM. */
+static void test_footer_time_is_skipped_only_with_an_rtc(gbt_ctx *t)
+{
+    gbsc_battery_diff d;
+    size_t i;
+
+    for (i = SAV_SIZE - GBSC_RTC_FOOTER_TIME; i < SAV_SIZE; i++) {
+        fill();
+        right[i] ^= 0xFFu;
+        d = gbsc_battery_compare(left, SAV_SIZE, right, SAV_SIZE, 1);
+        GBT_CHECK(t, d.status == GBSC_BATTERY_SAME);
+        d = gbsc_battery_compare(left, SAV_SIZE, right, SAV_SIZE, 0);
+        GBT_CHECK(t, d.status == GBSC_BATTERY_BYTE && d.offset == i);
+    }
+}
+
+/* MBC3+TIMER+BATTERY without RAM ($0F, as rtc3test): the .sav is the
+ * 48-byte footer alone, and its time is still skipped. */
+static void test_footer_alone(gbt_ctx *t)
+{
+    gbsc_battery_diff d;
+    uint8_t *a = left + RAM_SIZE, *b = right + RAM_SIZE;
+
+    fill();
+    b[GBSC_RTC_FOOTER - 1u] ^= 0x01u;
+    d = gbsc_battery_compare(a, GBSC_RTC_FOOTER, b, GBSC_RTC_FOOTER, 1);
+    GBT_CHECK(t, d.status == GBSC_BATTERY_SAME);
+    b[0] ^= 0x01u;
+    d = gbsc_battery_compare(a, GBSC_RTC_FOOTER, b, GBSC_RTC_FOOTER, 1);
+    GBT_CHECK(t, d.status == GBSC_BATTERY_BYTE && d.offset == 0u);
+}
+
+/* D21's widths, in both the live and the latched set; the RAM and the
+ * time are left alone. */
+static void test_rtc_mask(gbt_ctx *t)
+{
+    static const uint8_t width[5] = {0x3F, 0x3F, 0x1F, 0xFF, 0xC1};
+    uint8_t *footer = left + RAM_SIZE;
+    unsigned set, reg;
+
+    fill();
+    memset(footer, 0xFF, 40u);
+    gbsc_battery_mask_rtc(left, SAV_SIZE);
+    for (set = 0; set < 2u; set++) {
+        for (reg = 0; reg < 5u; reg++) {
+            const uint8_t *word = footer + set * 20u + reg * 4u;
+            GBT_CHECK(t, word[0] == width[reg]);
+            GBT_CHECK(t, word[1] == 0u && word[2] == 0u && word[3] == 0u);
+        }
+    }
+    GBT_CHECK(t, memcmp(left, right, RAM_SIZE) == 0);
+    GBT_CHECK(t, memcmp(left + SAV_SIZE - 8u, right + SAV_SIZE - 8u, 8u) == 0);
+}
+
+/* The time is a little-endian 64-bit word (SameBoy, rtc_save_t, vba64). */
+static void test_footer_time_is_little_endian(gbt_ctx *t)
+{
+    static const uint8_t expected[8] = {0x80, 0xA5, 0x14, 0x6B,
+                                        0x00, 0x00, 0x00, 0x00};
+
+    fill();
+    gbsc_battery_set_time(left, SAV_SIZE, UINT64_C(1796515200));
+    GBT_CHECK(t, memcmp(left + SAV_SIZE - 8u, expected, 8u) == 0);
+    GBT_CHECK(t, gbsc_battery_time(left, SAV_SIZE) == UINT64_C(1796515200));
+    GBT_CHECK(t, left[SAV_SIZE - 9u] == right[SAV_SIZE - 9u]);
+    gbsc_battery_set_time(left, SAV_SIZE, UINT64_C(0x0102030405060708));
+    GBT_CHECK(t, left[SAV_SIZE - 8u] == 0x08u && left[SAV_SIZE - 1u] == 0x01u);
+}
+
+int main(void)
+{
+    static const gbt_case cases[] = {
+        {"RTC types", test_rtc_types},
+        {"equal buffers are the same", test_equal_buffers_are_the_same},
+        {"a byte off is reported at its offset",
+         test_a_byte_off_is_reported_at_its_offset},
+        {"sizes must match", test_sizes_must_match},
+        {"footer time is skipped only with an RTC",
+         test_footer_time_is_skipped_only_with_an_rtc},
+        {"footer alone", test_footer_alone},
+        {"RTC mask", test_rtc_mask},
+        {"footer time is little-endian", test_footer_time_is_little_endian},
+    };
+    return gbt_run(cases, GBT_COUNT(cases));
+}
