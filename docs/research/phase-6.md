@@ -612,7 +612,19 @@ with `STOP` in the next instruction, where SameBoy reads `$FC` from
 `$FE00` after the wake and gb-c `$00`) is not what these ROMs run: their
 source is WRAM, and on them gb-c agreed with SameBoy before D15. It stays
 open, unobserved by any listed test, with SameBoy's own "TODO: Verify" on
-DMA in STOP (`timing.c:556`).
+DMA in STOP (`timing.c:556`). D15 does not settle it: a ROM rebuilt from
+its description (DMA from `$8000`, `STOP` in the next instruction, then
+0 to 160 NOPs before reading `$FE00`) agrees with SameBoy with and without
+D15, so the divergence depends on something that description leaves out
+(the wake time, or the code around it), and it is deferred until a test
+reproduces it, a hardware one settling it.
+
+D15 has one visible consequence beyond the two ROMs: the same ROM with
+the DMA from `$C000` (WRAM, on the external bus the CPU fetches ROM from,
+so every fetch during the transfer conflicts) diverges from SameBoy at
+the first instruction after the wake, whose opcode is the DMA's byte at
+that moment and so one byte later on SameBoy. It is the bus conflict of
+phase 4 (M10) applied to D15's DMA position, not a new mechanism.
 
 ## Closing review
 
