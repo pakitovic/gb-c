@@ -250,12 +250,19 @@ void gb_bus_sync(gb_core_t *gb)
     run_owed(gb, 0u);
 }
 
+/* Whether the OAM DMA runs the clocks of this M-cycle (m_cycle_rest). */
+static int dma_runs(const gb_core_t *gb)
+{
+    return !gb->cpu.halted && !gb->cpu.stopped && !gb->cpu.waking
+           && !gb->cpu.locked;
+}
+
 /* Clocks run at once, in the M-cycle under way, after a sync: the DMA
  * runs them too unless the CPU is halted (m_cycle_rest). */
 static void run_now(gb_core_t *gb, unsigned clocks)
 {
     gb->ppu_owed += clocks;
-    if (!gb->cpu.halted && !gb->cpu.stopped && !gb->cpu.locked)
+    if (dma_runs(gb))
         gb->dma_owed += clocks;
     run_owed(gb, 0u);
 }
@@ -274,13 +281,16 @@ static void run_now(gb_core_t *gb, unsigned clocks)
  * with IE cleared (ill, :346-351), is treated the same. The M-cycle that
  * wakes the CPU is given back by gb_cpu_woken(). A halted M-cycle syncs
  * (gb_cpu_cycle_halted), so the clocks the DMA is owed are always the
- * first of those the PPU is owed. */
+ * first of those the PPU is owed. Nor does it run in the 8 clocks after
+ * STOP mode ends (waking; phase-6.md, D15), where SameBoy runs it
+ * (GB_cpu_run, sm83_cpu.c:1614-1617) and docboy's hardware-verified
+ * dma_stop_during_transfer_timing_round1/2 do not. */
 static void m_cycle_rest(gb_core_t *gb, unsigned done)
 {
     gb->clocks += 4u;
     gb_timer_m_cycle(gb);
     gb->ppu_owed += 4u - done;
-    if (!gb->cpu.halted && !gb->cpu.stopped && !gb->cpu.locked)
+    if (dma_runs(gb))
         gb->dma_owed += 4u - done;
 }
 

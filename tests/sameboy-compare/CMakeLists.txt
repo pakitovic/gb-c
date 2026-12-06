@@ -431,6 +431,39 @@ set_tests_properties(sameboy_frames_stop-frames PROPERTIES
   PASS_REGULAR_EXPRESSION "^no difference in 400 frames"
   SKIP_RETURN_CODE 77)
 
+# A ROM given with --rom-sha256 is hashed before either core runs, and
+# one with another SHA-256 is refused, as gb-romtest refuses it (AGENTS.md,
+# rule 10): the local commercial ROMs below are named by their hash. The
+# boot ROM stands in for a cartridge with a hash it cannot have.
+add_test(NAME sameboy_compare_rom_sha256_mismatch
+  COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+          --rom "${gb_sc_boot_rom}" --frames 1
+          --rom-sha256
+          0000000000000000000000000000000000000000000000000000000000000000)
+set_tests_properties(sameboy_compare_rom_sha256_mismatch PROPERTIES
+  PASS_REGULAR_EXPRESSION "refusing to use it" SKIP_RETURN_CODE 77
+  LABELS "phase6;sameboy-compare")
+
+# Alleyway frame by frame from power-on, past its OAM corruption at frame
+# 3,245 (docs/research/phase-5.md, D10): a local commercial ROM, named by
+# its SHA-256 and never downloaded (AGENTS.md, rule 10), so it reports
+# skipped without GB_LOCAL_ROMS and is checked on the maintainer's machine
+# (phase 6 gate; docs/research/phase-6.md, D13).
+if(GB_LOCAL_ROMS STREQUAL "")
+  set(gb_sc_alleyway "GB_LOCAL_ROMS-is-not-set/Alleyway (W) [!].gb")
+else()
+  set(gb_sc_alleyway "${GB_LOCAL_ROMS}/Alleyway (W) [!].gb")
+endif()
+add_test(NAME sameboy_frames_alleyway
+  COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+          --rom "${gb_sc_alleyway}"
+          --rom-sha256
+          ed8070e011713527bdc03e2b9cec9f9c4a7e3aaa00e57e8786a186b265da1bb2
+          --frames 4000)
+set_tests_properties(sameboy_frames_alleyway PROPERTIES
+  PASS_REGULAR_EXPRESSION "^no difference in 4000 frames"
+  SKIP_RETURN_CODE 77 LABELS "phase6;sameboy-compare;gate;local")
+
 add_test(NAME sameboy_compare_dma-stat
   COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
           --synthetic dma-stat --max-instructions 100000)

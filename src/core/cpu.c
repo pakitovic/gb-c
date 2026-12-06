@@ -922,7 +922,9 @@ static opcode_handler *const opcodes[256] = {
  *   - Stopped: one M-cycle with no access, frozen; then, if a JOYP line is
  *     low, STOP mode ends, the OAM DMA gets its 4 clocks and 8 more
  *     clocks run before the next step (sm83_cpu.c:1608-1619; phase-6.md,
- *     M7). No interrupt is needed and IME plays no part.
+ *     M7), the DMA frozen through them (waking; D15: docboy's
+ *     hardware-verified dma_stop_during_transfer_timing_round1/2, where
+ *     SameBoy runs it). No interrupt is needed and IME plays no part.
  *   - The pending requests are sampled; a halted or locked CPU then spends
  *     its M-cycle with no access. A halted CPU after its first step
  *     samples them in the middle of that M-cycle instead, as SameBoy does
@@ -948,8 +950,10 @@ void gb_cpu_run(gb_cpu *cpu)
         if (gb_cpu_joypad_lines(cpu) != 0x0Fu) {
             cpu->stopped = 0;
             gb_cpu_woken(cpu);
+            cpu->waking = 1;
             gb_cpu_cycle_no_access(cpu);
             gb_cpu_cycle_no_access(cpu);
+            cpu->waking = 0;
         }
         return;
     }

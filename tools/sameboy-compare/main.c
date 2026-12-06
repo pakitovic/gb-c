@@ -5,10 +5,11 @@
  * criteria 4 and 5").
  *
  *   sameboy-compare compare --boot-rom FILE (--rom FILE | --synthetic KIND)
- *                           [--max-instructions N] [--from 0000|0100]
+ *                           [--rom-sha256 HEX] [--max-instructions N]
+ *                           [--from 0000|0100]
  *                           [--input WHEN:BUTTON:press|release]...
  *   sameboy-compare frames --boot-rom FILE (--rom FILE | --synthetic KIND)
- *                          --frames N
+ *                          [--rom-sha256 HEX] --frames N
  *   sameboy-compare dump --boot-rom FILE --synthetic KIND [--output FILE]
  *   sameboy-compare make-rom --synthetic KIND --output FILE
  *
@@ -28,6 +29,10 @@
  * phase-6.md, D7 and D12): a button pressed or released at a clock count
  * from each core's $0100 handoff, or right after the next LD B,B or LD C,C
  * it executes. SameBoy's switch bounce is off, as gb-c has none (D3).
+ *
+ * --rom-sha256 names the ROM file's SHA-256: a file with another one is
+ * refused before either core runs, as gb-romtest refuses it, so a local
+ * commercial ROM is the one its test names (AGENTS.md, rule 10).
  *
  * frames runs both cores with the boot ROM from power-on and compares the
  * picture at every frame boundary for N frames, stopping at the first
@@ -51,8 +56,10 @@
 #include "rom.h"
 #include "sameboy_side.h"
 #include "script.h"
+#include "sha256.h"
 #include "stop_rom.h"
 
+#include <ctype.h>
 #include <errno.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -70,6 +77,7 @@ typedef struct options {
     const char *command;
     const char *boot_rom;
     const char *rom;
+    const char *rom_sha256;
     const char *synthetic;
     const char *output;
     uint64_t max_instructions;
@@ -82,11 +90,13 @@ static void usage(void)
 {
     fputs("usage:\n"
           "  sameboy-compare compare --boot-rom FILE "
-          "(--rom FILE | --synthetic KIND) [--max-instructions N]\n"
+          "(--rom FILE | --synthetic KIND) [--rom-sha256 HEX]\n"
+          "                          [--max-instructions N]\n"
           "                          [--from 0000|0100] "
           "[--input WHEN:BUTTON:press|release]...\n"
           "  sameboy-compare frames --boot-rom FILE "
-          "(--rom FILE | --synthetic KIND) --frames N\n"
+          "(--rom FILE | --synthetic KIND) [--rom-sha256 HEX]\n"
+          "                         --frames N\n"
           "  sameboy-compare dump --boot-rom FILE --synthetic KIND "
           "[--output FILE]\n"
           "  sameboy-compare make-rom --synthetic KIND --output FILE\n"
@@ -167,6 +177,8 @@ static int parse_options(int argc, char **argv, options *o)
             o->boot_rom = value;
         } else if (strcmp(arg, "--rom") == 0) {
             o->rom = value;
+        } else if (strcmp(arg, "--rom-sha256") == 0) {
+            o->rom_sha256 = value;
         } else if (strcmp(arg, "--synthetic") == 0) {
             o->synthetic = value;
         } else if (strcmp(arg, "--output") == 0) {
@@ -201,6 +213,38 @@ static int parse_options(int argc, char **argv, options *o)
     return 0;
 }
 
+/* Whether two hexadecimal digests are equal, whatever their case. */
+static int hex_equal(const char *a, const char *b)
+{
+    size_t i;
+
+    for (i = 0; a[i] != '\0' && b[i] != '\0'; i++) {
+        if (tolower((unsigned char)a[i]) != tolower((unsigned char)b[i]))
+            return 0;
+    }
+    return a[i] == b[i];
+}
+
+/* The ROM file, refused when --rom-sha256 names another hash. */
+static int read_rom_file(const options *o, uint8_t **rom, size_t *size)
+{
+    char hex[65];
+    int rc = read_file(o->rom, rom, size);
+
+    if (rc != 0 || o->rom_sha256 == NULL)
+        return rc;
+    sha256_hex(*rom, *size, hex);
+    if (hex_equal(hex, o->rom_sha256))
+        return 0;
+    fprintf(stderr,
+            "sameboy-compare: %s has SHA-256 %s, expected %s: refusing to "
+            "use it\n",
+            o->rom, hex, o->rom_sha256);
+    free(*rom);
+    *rom = NULL;
+    return EXIT_USAGE;
+}
+
 /* The cartridge ROM: a file or a synthetic ROM. */
 static int load_rom(const options *o, uint8_t **rom, size_t *size)
 {
@@ -213,7 +257,11 @@ static int load_rom(const options *o, uint8_t **rom, size_t *size)
         return EXIT_USAGE;
     }
     if (o->rom != NULL)
-        return read_file(o->rom, rom, size);
+        return read_rom_file(o, rom, size);
+    if (o->rom_sha256 != NULL) {
+        fputs("sameboy-compare: --rom-sha256 needs --rom\n", stderr);
+        return EXIT_USAGE;
+    }
     *rom = malloc(GBSC_ROM_SIZE);
     if (*rom == NULL)
         return EXIT_USAGE;

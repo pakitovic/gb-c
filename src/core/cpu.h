@@ -78,6 +78,10 @@ typedef struct gb_cpu {
      * Consumption", STOP), until a selected JOYP line goes low (phase-6.md,
      * M7). Same role as SameBoy's stopped. */
     uint8_t stopped;
+    /* 1 for the 8 clocks that follow the end of STOP mode, in which the
+     * OAM DMA stays frozen while the timer and the PPU run (phase-6.md,
+     * D15). SameBoy has no such state: it runs the DMA through them. */
+    uint8_t waking;
     /* 1 after an illegal opcode ($D3 $DB $DD $E3 $E4 $EB $EC $ED $F4 $FC
      * $FD) hung the CPU (Pan Docs, "CPU Instruction Set"). Like halted, but
      * no interrupt wakes it. SameBoy clears IE instead; gb-c cannot, since
