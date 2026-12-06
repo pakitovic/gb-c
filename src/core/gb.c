@@ -145,6 +145,7 @@ static void power_on_reset(gb_core_t *gb)
 {
     memset(&gb->cpu, 0, sizeof gb->cpu);
     gb->clocks = 0u;
+    gb->cart_clock = 0u;
     gb->ppu_owed = 0u;
     gb->dma_owed = 0u;
     gb->dma_due = 0u;
@@ -193,6 +194,7 @@ static void reset(gb_core_t *gb)
     gb->cpu.pc = 0x0100u;
     gb->cpu.sp = 0xFFFEu;
     gb->clocks = 0u;
+    gb->cart_clock = 0u;
     gb->ppu_owed = 0u;
     gb->dma_owed = 0u;
     gb->dma_due = 0u;
@@ -223,8 +225,10 @@ gb_status gb_load_rom(gb_core_t *gb, const uint8_t *rom, size_t size)
     uint8_t motor = gb_cart_motor(&gb->cart);
     gb_status status = gb_cart_load(&gb->cart, rom, size);
 
-    if (status == GB_OK)
+    if (status == GB_OK) {
+        gb->cart_clock = gb->clocks; /* the new clock starts now (D14) */
         report_motor_off(gb, motor);
+    }
     return status;
 }
 

@@ -25,6 +25,7 @@
 #define GB_MAPPER_NONE 0u
 #define GB_MAPPER_MBC1 1u
 #define GB_MAPPER_MBC2 2u
+#define GB_MAPPER_MBC3 3u
 #define GB_MAPPER_MBC5 5u
 
 /* Largest cartridge RAM a header can declare: code $04, 128 KiB (Pan Docs,
@@ -45,6 +46,20 @@ typedef struct gb_mbc2 {
     uint8_t romb; /* 4 bits */
 } gb_mbc2;
 
+/* MBC3 registers and its real-time clock (Pan Docs, "MBC3"; phase-7.md,
+ * M2, M3). The clock's five registers, S, M, H, DL and DH, are kept live
+ * and latched, each holding only its own bits (D21). */
+#define GB_RTC_REGS 5u
+typedef struct gb_mbc3 {
+    uint8_t ramg;       /* 1 when $xA was last written to $0000-$1FFF */
+    uint8_t romb;       /* 7 bits */
+    uint8_t ramb;       /* 3 bits */
+    uint8_t rtc_mapped; /* RAMB bit 3: $A000-$BFFF shows a clock register */
+    uint8_t live[GB_RTC_REGS];
+    uint8_t latched[GB_RTC_REGS];
+    uint32_t sub_second; /* clocks into the current second */
+} gb_mbc3;
+
 /* MBC5 registers (GBCTR, "MBC5 mapper chip"). */
 typedef struct gb_mbc5 {
     uint8_t ramg;  /* 1 when $0A was last written to $0000-$1FFF */
@@ -63,12 +78,14 @@ typedef struct gb_cart {
     uint32_t rom_mask;
     uint32_t ram_size; /* $0149, or MBC2's 512 cells; 0 if none */
     uint8_t mapper;    /* GB_MAPPER_* */
-    uint8_t battery;   /* 1 for $03, $06, $09, $1B or $1E (phase-7.md, M8) */
+    uint8_t battery;   /* $03, $06, $09, $0F, $10, $13, $1B, $1E (M8) */
     uint8_t rumble;    /* 1 for $1C-$1E: MBC5 with a motor (M10) */
+    uint8_t rtc;       /* 1 for $0F and $10: MBC3 with its clock (M3) */
     /* One mapper per cartridge: its registers (phase-7.md, D11). */
     union {
         gb_mbc1 mbc1;
         gb_mbc2 mbc2;
+        gb_mbc3 mbc3;
         gb_mbc5 mbc5;
     } regs;
     uint8_t ram[GB_CART_RAM_MAX];
@@ -85,6 +102,11 @@ void gb_cart_write(gb_cart *cart, uint16_t addr, uint8_t value);
 /* The cartridge's motor line: 1 while it drives the rumble motor (MBC5's
  * RAMB bit 3 on a type with a motor; phase-7.md, M10, D9), else 0. */
 uint8_t gb_cart_motor(const gb_cart *cart);
+
+/* Runs the cartridge's own clock for `clocks` clocks of the system's
+ * (phase-7.md, D11, D14): the MBC3's RTC, on its own crystal, so
+ * whatever the CPU does, STOP included (M3). */
+void gb_cart_advance(gb_cart *cart, uint64_t clocks);
 
 /* For the mappers: a byte of the ROM at a physical address, wrapped on
  * rom_mask; $FF past its end. */
@@ -104,6 +126,14 @@ uint8_t gb_mbc2_read_ram(const gb_cart *cart, uint16_t addr);
 void gb_mbc2_write_ram(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc2_write_reg(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc2_reset(gb_cart *cart);
+
+/* MBC3 (mbc3.c), the same five and its clock's advance. */
+uint8_t gb_mbc3_read_rom(const gb_cart *cart, uint16_t addr);
+uint8_t gb_mbc3_read_ram(const gb_cart *cart, uint16_t addr);
+void gb_mbc3_write_ram(gb_cart *cart, uint16_t addr, uint8_t value);
+void gb_mbc3_write_reg(gb_cart *cart, uint16_t addr, uint8_t value);
+void gb_mbc3_reset(gb_cart *cart);
+void gb_mbc3_advance(gb_cart *cart, uint64_t clocks);
 
 /* MBC5 (mbc5.c), the same five. */
 uint8_t gb_mbc5_read_rom(const gb_cart *cart, uint16_t addr);
@@ -361,6 +391,9 @@ struct gb_core {
     gb_pixel *framebuffer;
 
     uint64_t clocks; /* since gb_reset() */
+    /* The clock up to which the cartridge's own clock has run: the bus
+     * runs it lazily, before each write to the cartridge (bus.c). */
+    uint64_t cart_clock;
     /* Clocks of past M-cycles the bus has not handed the PPU yet (bus.c):
      * those of the M-cycles since the last access. */
     uint32_t ppu_owed;

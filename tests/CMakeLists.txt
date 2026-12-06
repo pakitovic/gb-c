@@ -103,6 +103,13 @@ gb_add_test(test_mbc2 unit/test_mbc2.c)
 target_include_directories(test_mbc2 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 set_tests_properties(test_mbc2 PROPERTIES LABELS "phase7;core")
 
+# MBC3 and its real-time clock (docs/research/phase-7.md, M2-M4, D12, D14,
+# D20, D21), on the cartridge unit, and the clock in STOP through the
+# public API.
+gb_add_test(test_mbc3 unit/test_mbc3.c)
+target_include_directories(test_mbc3 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_mbc3 PROPERTIES LABELS "phase7;core")
+
 # MBC5 and its rumble motor (docs/research/phase-7.md, M5, D13, D16), on
 # the cartridge unit, and the motor callback through the public API.
 gb_add_test(test_mbc5 unit/test_mbc5.c)

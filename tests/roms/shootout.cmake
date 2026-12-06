@@ -33,8 +33,6 @@ gb_rom_test(daid-ppu-scanline-bgp PHASE 4
 # latch on any write, which gb-c follows (D20). Each passes on SameBoy
 # ea667ad7 (GB_MODEL_DMG_B). No end signal: judged at the shootout's
 # runtime, 0.5 s, 30 frames, on the last complete frame, as daid's above.
-#
-# PHASE 7: pending (pending.cmake) until MBC3 lands (D18).
 foreach(rom latch-rtc-test ramg-mbc3-test rtc-invalid-banks-test)
   gb_rom_test(cpp-${rom} PHASE 7
     SOURCE gbemu-shootout

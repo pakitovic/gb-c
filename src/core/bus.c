@@ -162,6 +162,19 @@ uint8_t gb_bus_read(const gb_core_t *gb, uint16_t addr)
     return gb->ie;
 }
 
+/* A write to the cartridge, after its own clock has run up to now. Only
+ * a write can see that clock: one to a clock register, its halt bit or
+ * the latch; a read shows the latched copy, which only the latch fills.
+ * So the clock runs in one block per write, however long the program
+ * left the cartridge alone, as SameBoy's runs every clock (rtc_run(),
+ * timing.c:560), STOP and HALT included (phase-7.md, M3, D11). */
+static void write_cart(gb_core_t *gb, uint16_t addr, uint8_t value)
+{
+    gb_cart_advance(&gb->cart, gb->clocks - gb->cart_clock);
+    gb->cart_clock = gb->clocks;
+    gb_cart_write(&gb->cart, addr, value);
+}
+
 /* A write to the cartridge's registers, which may change its motor line
  * (MBC5's RAMB bit 3): the frontend hears of each change, with the clock
  * of the write (gb.h, rumble; docs/research/phase-7.md, D16). */
@@ -169,7 +182,7 @@ static void write_cart_register(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
     uint8_t motor = gb_cart_motor(&gb->cart);
 
-    gb_cart_write(&gb->cart, addr, value);
+    write_cart(gb, addr, value);
     if (gb_cart_motor(&gb->cart) != motor && gb->callbacks.rumble != NULL)
         gb->callbacks.rumble(gb->callbacks.user, !motor, gb->clocks);
 }
@@ -185,7 +198,7 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
         if (!(gb_ppu_locks(gb) & GB_LOCK_VRAM_WRITE))
             gb->vram[addr - 0x8000u] = value;
     } else if (addr < 0xC000u)
-        gb_cart_write(&gb->cart, addr, value);
+        write_cart(gb, addr, value);
     else if (addr < 0xFE00u)
         gb->wram[addr & 0x1FFFu] = value;
     else if (addr < 0xFEA0u) {

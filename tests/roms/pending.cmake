@@ -116,29 +116,9 @@
 # acceptance/oam_dma/sources-GS and docboy's mbc5_8mb_banks pass: they
 # leave the list.
 
-set(GB_ROM_PENDING
-  # MBC3 and its RTC (D18, fifth step).
-  cpp-latch-rtc-test
-  cpp-ramg-mbc3-test
-  cpp-rtc-invalid-banks-test
-  docboy-mbc3-rtc-initial-values
-  docboy-mbc3-rtc-latch-0-to-1
-  docboy-mbc3-rtc-latch-0-to-2
-  docboy-mbc3-rtc-latch-0-to-3
-  docboy-mbc3-rtc-latch-1-to-0
-  docboy-mbc3-rtc-latch-1-to-1
-  docboy-mbc3-rtc-latch-4-to-3
-  docboy-mbc3-rtc-reset-on-write-minutes-multiple
-  docboy-mbc3-rtc-reset-on-write-seconds-multiple
-  docboy-mbc3-rtc-reset-on-write-seconds-round1
-  docboy-mbc3-rtc-reset-on-write-seconds-round2
-  docboy-mbc3-rtc-stopped
-  docboy-mbc3-rtc-stopped-recover
-  docboy-mbc3-rtc-unmap-tick-then-map
-  docboy-mbc3-rtc-write-latch-read
-  docboy-mbc3-rtc-write-latch-read-without-reload
-  docboy-mbc3-rtc-write-out-of-range-tick
-  docboy-mbc3-rtc-write-read-out-of-range
-  docboy-mbc3-rtc-write-read-out-of-range-unused-bits
-  docboy-mbc3-without-rtc-tick
-  docboy-mbc3-rtc-gb-stopped-recover)
+#
+# MBC3 and its clock (D18, fifth step) let docboy's twenty-one MBC3 ROMs
+# run (three of them to their EXPECT fail, D20) and CasualPokePlayer's
+# three MBC3 ROMs pass: they leave the list, which is empty again.
+
+set(GB_ROM_PENDING "")
