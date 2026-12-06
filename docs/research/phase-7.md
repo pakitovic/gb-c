@@ -12,7 +12,7 @@ either confirmed below or corrected.
 
 **Status: draft, 2026-12-06.** D1–D9 were taken by the maintainer while the
 roadmap was refined (PR #85). D10–D19 are proposed for the review. Q1–Q6
-are put to the maintainer one at a time; Q1 is decided (D20).
+are put to the maintainer one at a time; Q1 and Q2 are decided (D20, D21).
 
 Phase 7 adds the mappers of the DMG library beside the no-mapper and MBC1
 cartridges phase 3 built: MBC2, MBC3 with its real-time clock, MBC5 with
@@ -108,7 +108,7 @@ mid-read, the reader asks the librarian for a photograph (the latch).
   `mbc3_rtc_write_out_of_range_tick` writes `$7B` to S and expects 0 one
   second later (6 bits keep `$3B` = 59, which rolls to 0); SameBoy counts
   `$7B` → `$7C` and reads `$3C` = 60, and fails. Pan Docs gives the ranges,
-  not the widths of the cells. Q2.
+  not the widths of the cells. Decided by Q2 (D21).
 - **Counting.** One second is 4,194,304 clocks (SameBoy
   `rtc_second_length = clock_rate × 2` in its 8 MiHz units, `timing.c:425`;
   docboy `Specs::Frequencies::CPU`). Each second increments S; S = 60 rolls
@@ -116,7 +116,7 @@ mid-read, the reader asks the librarian for a photograph (the latch).
   sets the carry, which stays until the program clears it (Pan Docs;
   SameBoy `GB_rtc_set_time`, `timing.c:388-417`; docboy `tick_rtc`). An
   out-of-range value counts up until it wraps at the width (SameBoy at 8
-  bits, docboy at the register's bits after its write mask; Q2).
+  bits, docboy and gb-c at the register's bits after the write mask; D21).
 - **Halt.** With DH bit 6 set nothing counts and the sub-second counter
   holds (SameBoy `timing.c:435-438`; docboy `on_tick`). docboy's
   `mbc3_rtc_stopped` and `_stopped_recover` check it.
@@ -248,8 +248,8 @@ Forcing every open-bus read to `$FF` changes no verdict. Q5.
   a 44-byte VBA footer and its own legacy one; D1 reads only the 48-byte
   one.
 - **Comparing with SameBoy.** The footer's time is the one field that
-  cannot match byte for byte, since SameBoy writes the host clock. And if
-  gb-c masks RTC writes (Q2), a ROM that writes unused RTC bits leaves
+  cannot match byte for byte, since SameBoy writes the host clock. And as
+  gb-c masks RTC writes (D21), a ROM that writes unused RTC bits leaves
   different register words in the two footers. Q3.
 
 ### M10. Rumble
@@ -479,6 +479,18 @@ it would test; docboy's `mbc3_rtc_latch_0_to_2`, `latch_1_to_0` and
 `EXPECT fail` with M4's analysis (maintainer's decision, 2026-12-06).
 Hardware evidence for either model would reopen it.
 
+### D21. The RTC keeps only its registers' bits (Q2)
+
+A write to S or M keeps 6 bits, to H 5, to DH bits 0, 6 and 7; DL keeps 8
+(docboy `mbc3.tpp:116-130`). The registers are that wide in every source
+(Pan Docs' ranges; SameBoy's and docboy's read masks), and a cell that
+does not exist cannot hold a bit: so a write of `$7B` to S leaves 59,
+which rolls to 0 a second later (docboy `write_out_of_range_tick`, which
+SameBoy fails). Counting then wraps at each register's width. Grafted
+onto SameBoy, the mask changes no other gate verdict (measured). It
+departs from SameBoy only after a write of unused bits, where the `.sav`
+footer's register words differ (Q3) (maintainer's decision, 2026-12-06).
+
 ## ROM test lists
 
 | List | Tests | Judged by | Phase 7 role |
@@ -488,9 +500,9 @@ Hardware evidence for either model would reopen it.
 | Mooneye `acceptance/oam_dma/sources-GS` | 1 | registers | gate |
 | gbmicrotest `mbc1_rom_banks`, `mbc1_ram_banks` | 2 | `$FF82` | gate |
 | docboy `mbc/mbc1` | 12 | `$FFF0` | gate |
-| docboy `mbc/mbc3` + interactive | 21 | `$FFF0` | gate (Q1, Q2) |
+| docboy `mbc/mbc3` + interactive | 21 | `$FFF0` | gate; three latch ROMs `EXPECT fail` (D20) |
 | docboy `mbc/mbc5/mbc5_8mb_banks` | 1 | `$FFF0` | gate |
-| CasualPokePlayer (shootout) | 3 | `framebuffer` | gate (Q1) |
+| CasualPokePlayer (shootout) | 3 | `framebuffer` | gate |
 | c-sp `rtc3test` | 3 subtests | `framebuffer` | held-out |
 | Mealybug `mbc/mbc3_rtc` | 1 | registers | held-out |
 | F-1 Race, Pokémon Gold, Pokémon Pinball | 3 | frames against SameBoy | gate, local (Q6) |
@@ -504,13 +516,6 @@ SameSuite, AGE, wilbertpol and gambatte have no mapper test for this phase
 
 ## Open questions (one at a time)
 
-- **Q2. The RTC's width on write.** (a) SameBoy: keep the byte, mask on
-  read; `write_out_of_range_tick` `EXPECT fail`. (b) docboy: keep only the
-  register's bits, as cells of those widths would. Recommended: (b): the
-  registers are 6, 6, 5, 8 and 3 bits wide in every source, a cell that
-  does not exist cannot hold a bit, and no other gate test changes
-  (measured); the `.sav` footer then differs from SameBoy's only after a
-  write of unused bits (Q3).
 - **Q3. Comparing the `.sav` with SameBoy.** Recommended: compare the RAM
   and the 40 register bytes of the footer byte for byte, and check the
   8-byte time apart (gb-c's equals the time passed; SameBoy's is the host
@@ -545,4 +550,5 @@ SameSuite, AGE, wilbertpol and gambatte have no mapper test for this phase
 | 2026-12-05 | D3 (maintainer): RTC on emulated clocks, Unix time from the frontend at save and load. |
 | 2026-12-06 | D4–D9 (maintainer, roadmap refinement, PR #85). |
 | 2026-12-06 | D20 (Q1, maintainer's decision): the latch as SameBoy's; docboy's three edge-only latch ROMs `EXPECT fail`. |
+| 2026-12-06 | D21 (Q2, maintainer's decision): RTC writes keep only each register's bits, as docboy's. |
 | 2026-12-06 | Draft: SameBoy measured on the gate (M4, "What SameBoy does on the gate tests"); D10–D19 proposed; Q1–Q6 open. The pre-research notes are absorbed and deleted. |
