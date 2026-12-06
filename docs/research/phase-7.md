@@ -12,7 +12,7 @@ either confirmed below or corrected.
 
 **Status: draft, 2026-12-06.** D1–D9 were taken by the maintainer while the
 roadmap was refined (PR #85). D10–D19 are proposed for the review. Q1–Q6
-are put to the maintainer one at a time.
+are put to the maintainer one at a time; Q1 is decided (D20).
 
 Phase 7 adds the mappers of the DMG library beside the no-mapper and MBC1
 cartridges phase 3 built: MBC2, MBC3 with its real-time clock, MBC5 with
@@ -164,7 +164,8 @@ reads the latched copy back and latches with one random write, 52 times
 docboy used the same picture until `f42b3b2` (2025-10-17, "improve
 emulation of RTC"), which replaced it with its own model's output together
 with its new latch ROMs. Neither picture nor any docboy ROM is said to come
-from hardware, and Pan Docs' sequence fails both sets. Q1.
+from hardware, and Pan Docs' sequence fails both sets. Decided by Q1
+(D20).
 
 ### M5. MBC5
 
@@ -309,7 +310,7 @@ With docboy's rising-edge latch and its write mask grafted onto SameBoy
 `latch-rtc-test` no longer matches the shootout's picture (it matches
 docboy's). The write mask alone changes nothing but
 `write_out_of_range_tick`. So the gate as the roadmap lists it cannot pass
-whole on any of the three latch models: Q1 decides which side is
+whole on any of the three latch models: Q1 (D20) decided which side is
 registered `EXPECT fail`.
 
 The docboy ROMs are judged without a boot ROM in gb-c (docboy's runner
@@ -387,9 +388,8 @@ docboy's nibble compare is not followed (M5).
 
 ### D14. The RTC counts from power-on
 
-The RTC's registers, latched copy, sub-second counter and (with Q1's edge
-model) latch register start at 0 when the cartridge is loaded or reset, and
-count every clock from then, the boot ROM's included. Without a boot ROM
+The RTC's registers, latched copy and sub-second counter start at 0 when
+the cartridge is loaded or reset, and count every clock from then, the boot ROM's included. Without a boot ROM
 the core starts at the post-boot state with the sub-second counter at 0;
 no gate ROM sees the difference (above). The counter is part of
 `gb_cart` and of the save state of phase 14, not of the `.sav`.
@@ -469,6 +469,16 @@ Estimate: `cart.c` about 250 (header, loader, `.sav`, dispatch), `mbc1.c`
 60, `mbc2.c` 50, `mbc3.c` about 300 with the RTC, `mbc5.c` 70: about 730
 of 1,000. Bus unchanged at 836 of 1,000.
 
+### D20. The latch as SameBoy's (Q1)
+
+Any write to `$6000–$7FFF` copies the live registers into the latched
+ones (SameBoy `memory.c:866-869`). `latch-rtc-test` is judged against
+GBEmulatorShootout's picture, the only reference that predates the model
+it would test; docboy's `mbc3_rtc_latch_0_to_2`, `latch_1_to_0` and
+`latch_1_to_1`, which need a rising edge of bit 0, are registered
+`EXPECT fail` with M4's analysis (maintainer's decision, 2026-12-06).
+Hardware evidence for either model would reopen it.
+
 ## ROM test lists
 
 | List | Tests | Judged by | Phase 7 role |
@@ -494,14 +504,6 @@ SameSuite, AGE, wilbertpol and gambatte have no mapper test for this phase
 
 ## Open questions (one at a time)
 
-- **Q1. The latch.** The gate holds two sets of tests that no latch model
-  passes together (M4). (a) SameBoy's "any write latches", the shootout's
-  picture since 2021, and docboy's `latch_0_to_2`, `latch_1_to_0`,
-  `latch_1_to_1` registered `EXPECT fail`; or (b) docboy's rising edge of
-  bit 0, its six latch ROMs, and `latch-rtc-test` judged against docboy's
-  picture or registered `EXPECT fail` against the shootout's. Recommended:
-  (a), SameBoy by default, and the only reference that predates the model
-  it would test; the three docboy ROMs stay as the analysed disagreement.
 - **Q2. The RTC's width on write.** (a) SameBoy: keep the byte, mask on
   read; `write_out_of_range_tick` `EXPECT fail`. (b) docboy: keep only the
   register's bits, as cells of those widths would. Recommended: (b): the
@@ -542,4 +544,5 @@ SameSuite, AGE, wilbertpol and gambatte have no mapper test for this phase
 | 2026-12-05 | D2 (maintainer): mappers outside the bus. |
 | 2026-12-05 | D3 (maintainer): RTC on emulated clocks, Unix time from the frontend at save and load. |
 | 2026-12-06 | D4–D9 (maintainer, roadmap refinement, PR #85). |
+| 2026-12-06 | D20 (Q1, maintainer's decision): the latch as SameBoy's; docboy's three edge-only latch ROMs `EXPECT fail`. |
 | 2026-12-06 | Draft: SameBoy measured on the gate (M4, "What SameBoy does on the gate tests"); D10–D19 proposed; Q1–Q6 open. The pre-research notes are absorbed and deleted. |
