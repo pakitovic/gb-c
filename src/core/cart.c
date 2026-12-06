@@ -3,8 +3,8 @@
  * one file per mapper (docs/research/phase-7.md, D2, D11). The ROM is the
  * frontend's, lent and never copied (gb.h); cartridge RAM lives in the
  * core. A cartridge with no mapper, ROM only or ROM+RAM, is handled here
- * (Pan Docs, "No MBC"); MBC1 is mbc1.c. Battery-backed RAM is not persisted yet
- * (phase 7, D15).
+ * (Pan Docs, "No MBC"); MBC1 is mbc1.c, MBC2 mbc2.c. Battery-backed RAM is not
+ * persisted yet (phase 7, D15).
  */
 #include "core.h"
 
@@ -36,6 +36,7 @@ static uint32_t rom_mask_for(size_t size)
 #define RAM_32K  0x8000u
 #define RAM_64K  0x10000u
 #define RAM_128K 0x20000u
+#define MBC2_RAM 0x200u
 
 _Static_assert(RAM_2K <= GB_CART_RAM_MAX && RAM_8K <= GB_CART_RAM_MAX
                    && RAM_32K <= GB_CART_RAM_MAX && RAM_64K <= GB_CART_RAM_MAX
@@ -71,6 +72,8 @@ static int decode_type(uint8_t type, cart_type *out)
         {0x01, {GB_MAPPER_MBC1, 0u, 0u}}, /* MBC1 */
         {0x02, {GB_MAPPER_MBC1, 1u, 0u}}, /* MBC1+RAM */
         {0x03, {GB_MAPPER_MBC1, 1u, 1u}}, /* MBC1+RAM+BATTERY */
+        {0x05, {GB_MAPPER_MBC2, 1u, 0u}}, /* MBC2 */
+        {0x06, {GB_MAPPER_MBC2, 1u, 1u}}, /* MBC2+BATTERY */
         {0x08, {GB_MAPPER_NONE, 1u, 0u}}, /* ROM+RAM */
         {0x09, {GB_MAPPER_NONE, 1u, 1u}}, /* ROM+RAM+BATTERY */
     };
@@ -102,6 +105,10 @@ gb_status gb_cart_load(gb_cart *cart, const uint8_t *rom, size_t size)
     cart->mapper = type.mapper;
     cart->battery = type.battery;
     cart->ram_size = type.ram ? ram_size_for(rom[HEADER_RAMSIZE]) : 0u;
+    /* MBC2's RAM is the chip's own 512 cells, whatever $0149 says (Pan
+     * Docs, "MBC2"; SameBoy mbc.c:211-212). */
+    if (type.mapper == GB_MAPPER_MBC2)
+        cart->ram_size = MBC2_RAM;
     memset(cart->ram, 0xFF, sizeof cart->ram);
     gb_cart_reset(cart);
     return GB_OK;
@@ -112,6 +119,9 @@ void gb_cart_reset(gb_cart *cart)
     switch (cart->mapper) {
     case GB_MAPPER_MBC1:
         gb_mbc1_reset(cart);
+        break;
+    case GB_MAPPER_MBC2:
+        gb_mbc2_reset(cart);
         break;
     default:
         break;
@@ -143,6 +153,9 @@ uint8_t gb_cart_read(const gb_cart *cart, uint16_t addr)
     case GB_MAPPER_MBC1:
         return addr < 0x8000u ? gb_mbc1_read_rom(cart, addr)
                               : gb_mbc1_read_ram(cart, addr);
+    case GB_MAPPER_MBC2:
+        return addr < 0x8000u ? gb_mbc2_read_rom(cart, addr)
+                              : gb_mbc2_read_ram(cart, addr);
     default:
         if (addr < 0x8000u)
             return gb_cart_rom_byte(cart, addr);
@@ -160,6 +173,12 @@ void gb_cart_write(gb_cart *cart, uint16_t addr, uint8_t value)
             gb_mbc1_write_reg(cart, addr, value);
         else
             gb_mbc1_write_ram(cart, addr, value);
+        break;
+    case GB_MAPPER_MBC2:
+        if (addr < 0x8000u)
+            gb_mbc2_write_reg(cart, addr, value);
+        else
+            gb_mbc2_write_ram(cart, addr, value);
         break;
     default:
         if (addr >= 0x8000u && cart->ram_size != 0u)

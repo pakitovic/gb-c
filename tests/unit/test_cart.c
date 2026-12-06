@@ -69,13 +69,14 @@ static uint8_t r(const bench *b, uint16_t addr)
 
 /* --- The loader (D10) ----------------------------------------------------- */
 
-/* The types this build runs: no MBC, MBC1 and ROM+RAM, each with or
- * without RAM and battery (Pan Docs, $0147). Every other byte is refused
+/* The types this build runs: no MBC, MBC1, MBC2 and ROM+RAM, each with
+ * or without RAM and battery (Pan Docs, $0147). Every other byte is refused
  * as unsupported, the mappers phase 7 has still to land among them, with
  * no fallback to a nearby mapper. */
 static int supported(unsigned type)
 {
-    return type <= 0x03u || type == 0x08u || type == 0x09u;
+    return type <= 0x03u || type == 0x05u || type == 0x06u || type == 0x08u
+           || type == 0x09u;
 }
 
 static void test_loader_refuses_every_other_type(gbt_ctx *t)
@@ -93,18 +94,21 @@ static void test_loader_refuses_every_other_type(gbt_ctx *t)
     bench_free(b);
 }
 
-/* The battery comes from the type alone: $03 and $09 (Pan Docs, $0147;
- * SameBoy GB_cart_defs). */
+/* The battery comes from the type alone: $03, $06 and $09 (Pan Docs,
+ * $0147; SameBoy GB_cart_defs). */
 static void test_battery_follows_the_type(gbt_ctx *t)
 {
-    static const uint8_t types[] = {0x00, 0x01, 0x02, 0x03, 0x08, 0x09};
+    static const uint8_t types[] = {0x00, 0x01, 0x02, 0x03,
+                                    0x05, 0x06, 0x08, 0x09};
     bench *b = bench_alloc(0x8000u, 0x00, 0x02);
     size_t i;
 
     for (i = 0; i < sizeof types; i++) {
         b->rom[0x0147] = types[i];
         GBT_CHECK(t, gb_cart_load(&b->cart, b->rom, b->size) == GB_OK);
-        GBT_CHECK(t, b->cart.battery == (types[i] == 0x03 || types[i] == 0x09));
+        GBT_CHECK(t, b->cart.battery
+                         == (types[i] == 0x03 || types[i] == 0x06
+                             || types[i] == 0x09));
     }
     bench_free(b);
 }
@@ -148,7 +152,7 @@ static void test_no_ram_size_exceeds_the_buffer(gbt_ctx *t)
 static void test_refused_load_keeps_the_cartridge(gbt_ctx *t)
 {
     bench *b = bench_new(0x10000u, 0x03, 0x02);
-    bench *other = bench_alloc(0x8000u, 0x05, 0x00); /* MBC2: not yet */
+    bench *other = bench_alloc(0x8000u, 0x19, 0x00); /* MBC5: not yet */
 
     gb_cart_write(&b->cart, 0x0000u, 0x0A);
     gb_cart_write(&b->cart, 0x2000u, 0x03);
@@ -167,10 +171,11 @@ static void test_refused_load_keeps_the_cartridge(gbt_ctx *t)
 
 /* gb_reset() puts every mapper's registers back to power-on, as SameBoy's
  * GB_reset() calls GB_reset_mbc() (mbc.c), and keeps the RAM. One case per
- * mapper: MBC1 maps banks 0 and 1 again with its RAM disabled. */
+ * mapper: MBC1 and MBC2 map banks 0 and 1 again with their RAM disabled. */
 static void test_reset_restores_the_mapper_registers(gbt_ctx *t)
 {
     bench *b = bench_new(0x80000u, 0x03, 0x03);
+    bench *mbc2 = bench_new(0x40000u, 0x06, 0x00);
 
     w(b, 0x0000u, 0x0A);
     w(b, 0xA000u, 0x42);
@@ -184,6 +189,16 @@ static void test_reset_restores_the_mapper_registers(gbt_ctx *t)
     w(b, 0x0000u, 0x0A);
     GBT_CHECK(t, r(b, 0xA000u) == 0x42u);
     bench_free(b);
+
+    w(mbc2, 0x0000u, 0x0A);
+    w(mbc2, 0xA000u, 0x06);
+    w(mbc2, 0x0100u, 0x05);
+    gb_cart_reset(&mbc2->cart);
+    GBT_CHECK(t, r(mbc2, 0x4000u) == 1u);
+    GBT_CHECK(t, r(mbc2, 0xA000u) == 0xFFu);
+    w(mbc2, 0x0000u, 0x0A);
+    GBT_CHECK(t, r(mbc2, 0xA000u) == 0xF6u);
+    bench_free(mbc2);
 }
 
 /* No header is repaired (D10, against SameBoy mbc.c:189-206): a type

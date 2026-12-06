@@ -259,9 +259,9 @@ gb_mooneye_phase4(rung6
 # Gate criterion 1 (docs/ROADMAP.md, phase 7; docs/research/phase-7.md,
 # D17): emulator-only/mbc2 and mbc5, verified by their author on genuine
 # MBC2A and MBC5 chips, and acceptance/oam_dma/sources-GS, which needs an
-# MBC5 cartridge with RAM (header $1B; phase-4.md, D4). Pending
-# (pending.cmake) until MBC2 and MBC5 land (D18): the loader refuses
-# their header types today.
+# MBC5 cartridge with RAM (header $1B; phase-4.md, D4). The MBC2 ROMs run
+# since D18's third step; the MBC5 ones and sources-GS are pending
+# (pending.cmake) until MBC5 lands, the loader refusing their header type.
 #
 # Budgets: about twice the frames SameBoy ea667ad7 (GB_MODEL_DMG_B, boot
 # ROM, then from $0100) takes to reach LD B,B, rounded up to the mbc1

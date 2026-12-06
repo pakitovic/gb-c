@@ -17,13 +17,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* --- Cartridge (cart.c, mbc1.c; docs/research/phase-7.md, D2, D11) ------- */
+/* --- Cartridge (cart.c, mbc*.c; docs/research/phase-7.md, D2, D11) ----- */
 
 /* Mappers this build supports. Stored as a uint8_t, never as an enum.
  * GB_MAPPER_NONE covers ROM only and ROM+RAM: no chip decodes $0000-$7FFF,
  * and RAM, when the header gives some, is wired to $A000-$BFFF. */
 #define GB_MAPPER_NONE 0u
 #define GB_MAPPER_MBC1 1u
+#define GB_MAPPER_MBC2 2u
 
 /* Largest cartridge RAM a header can declare: code $04, 128 KiB (Pan Docs,
  * "The Cartridge Header", $0149; phase-7.md, D5), MBC5's 16 banks. */
@@ -37,6 +38,12 @@ typedef struct gb_mbc1 {
     uint8_t mode;  /* 1 bit */
 } gb_mbc1;
 
+/* MBC2 registers (GBCTR, "MBC2 mapper chip"). */
+typedef struct gb_mbc2 {
+    uint8_t ramg; /* 1 when $xA was last written with A8 = 0 */
+    uint8_t romb; /* 4 bits */
+} gb_mbc2;
+
 typedef struct gb_cart {
     const uint8_t *rom; /* lent by the frontend, never copied */
     size_t rom_size;
@@ -45,12 +52,13 @@ typedef struct gb_cart {
      * read_mbc_rom, memory.c). Bytes past rom_size read $FF, the value
      * SameBoy pads its copy with. */
     uint32_t rom_mask;
-    uint32_t ram_size; /* from the header, $0149; 0 if none */
+    uint32_t ram_size; /* $0149, or MBC2's 512 cells; 0 if none */
     uint8_t mapper;    /* GB_MAPPER_* */
-    uint8_t battery;   /* 1 for a battery type, $03 or $09 (phase-7.md, M8) */
+    uint8_t battery;   /* 1 for $03, $06 or $09 (phase-7.md, M8) */
     /* One mapper per cartridge: its registers (phase-7.md, D11). */
     union {
         gb_mbc1 mbc1;
+        gb_mbc2 mbc2;
     } regs;
     uint8_t ram[GB_CART_RAM_MAX];
 } gb_cart;
@@ -74,6 +82,13 @@ uint8_t gb_mbc1_read_ram(const gb_cart *cart, uint16_t addr);
 void gb_mbc1_write_ram(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc1_write_reg(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc1_reset(gb_cart *cart);
+
+/* MBC2 (mbc2.c), the same five. */
+uint8_t gb_mbc2_read_rom(const gb_cart *cart, uint16_t addr);
+uint8_t gb_mbc2_read_ram(const gb_cart *cart, uint16_t addr);
+void gb_mbc2_write_ram(gb_cart *cart, uint16_t addr, uint8_t value);
+void gb_mbc2_write_reg(gb_cart *cart, uint16_t addr, uint8_t value);
+void gb_mbc2_reset(gb_cart *cart);
 
 /* --- System counter and timer (timer.c; phase-3.md, M4, D1, D2) --------- */
 

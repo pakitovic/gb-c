@@ -98,6 +98,11 @@ gb_add_test(test_mbc1 unit/test_mbc1.c)
 target_include_directories(test_mbc1 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 set_tests_properties(test_mbc1 PROPERTIES LABELS "phase3;core")
 
+# MBC2 on the cartridge unit (docs/research/phase-7.md, M1, D12).
+gb_add_test(test_mbc2 unit/test_mbc2.c)
+target_include_directories(test_mbc2 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_mbc2 PROPERTIES LABELS "phase7;core")
+
 # The cartridge loader and the cartridges without a mapper chip
 # (docs/research/phase-7.md, M6, M8, D10, D23), on the cartridge unit.
 gb_add_test(test_cart unit/test_cart.c)
