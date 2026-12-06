@@ -177,7 +177,10 @@ gb_status gb_init(void *memory, size_t memory_size, gb_model model,
 void gb_reset(gb_core_t *gb);
 
 /* Lends the cartridge ROM to the core. It is not copied: it must stay valid
- * and unchanged until another ROM is loaded or the core is discarded. */
+ * and unchanged until another ROM loads with GB_OK or the core is
+ * discarded. A ROM that is refused (any other status) leaves the previous
+ * cartridge loaded as it was, ROM, RAM and mapper state, so its ROM must
+ * stay valid too. */
 gb_status gb_load_rom(gb_core_t *gb, const uint8_t *rom, size_t size);
 
 /* Copies the boot ROM into the core (it is small). NULL removes it. */
