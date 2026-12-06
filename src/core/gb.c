@@ -176,6 +176,11 @@ static void report_motor_off(const gb_core_t *gb, uint8_t was_on)
 
 static void reset(gb_core_t *gb)
 {
+    /* The cartridge's clock runs on its own battery and crystal: a reset
+     * neither stops nor clears it (SameBoy keeps its rtc section through
+     * GB_reset(), gb.c:1713-1716; phase-7.md, D14). It runs up to now,
+     * then counts on from clock 0 with the system. */
+    gb_cart_advance(&gb->cart, gb->clocks - gb->cart_clock);
     gb_cart_reset(&gb->cart);
     if (gb->boot_rom_loaded) {
         power_on_reset(gb);

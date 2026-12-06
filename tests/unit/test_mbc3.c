@@ -494,9 +494,11 @@ static void test_no_clock_without_the_timer(gbt_ctx *t)
     bench_free(b);
 }
 
-/* gb_cart_reset() returns the registers and the clock to power-on, the
- * sub-second counter included (D14); RAM is kept. */
-static void test_reset_restores_the_registers(gbt_ctx *t)
+/* gb_cart_reset() returns the mapper registers to power-on but keeps
+ * RAM and the clock, latched copy and sub-second counter included, which
+ * run on the cartridge's battery (SameBoy keeps its rtc section through
+ * GB_reset(), gb.c:1713-1716; D14). */
+static void test_reset_keeps_the_clock(gbt_ctx *t)
 {
     bench *b = rtc_bench();
 
@@ -504,14 +506,32 @@ static void test_reset_restores_the_registers(gbt_ctx *t)
     w(b, 0x4000u, 0x00);
     w(b, 0xA000u, 0x66);
     set_reg(b, RTC_H, 5);
+    set_reg(b, RTC_DH, 0x01);
     gb_cart_advance(&b->cart, SECOND * 3u / 4u);
-    w(b, 0x6000u, 0x00);
     gb_cart_reset(&b->cart);
     GBT_CHECK(t, r(b, 0x4000u) == 1u);
     GBT_CHECK(t, r(b, 0xA000u) == 0xFFu); /* RAMG off */
     w(b, 0x0000u, 0x0A);
-    GBT_CHECK(t, r(b, 0xA000u) == 0x66u);
-    GBT_CHECK(t, get_reg(b, RTC_H) == 0u);
+    GBT_CHECK(t, r(b, 0xA000u) == 0x66u); /* RAMB 0, RTC unmapped */
+    GBT_CHECK(t, get_reg(b, RTC_H) == 5u);
+    GBT_CHECK(t, get_reg(b, RTC_DH) == 0x01u);
+    gb_cart_advance(&b->cart, SECOND / 4u - 1u);
+    GBT_CHECK(t, get_reg(b, RTC_S) == 0u);
+    gb_cart_advance(&b->cart, 1u);
+    GBT_CHECK(t, get_reg(b, RTC_S) == 1u);
+    bench_free(b);
+}
+
+/* Loading a cartridge starts its registers and clock at 0 (D14). */
+static void test_load_clears_the_clock(gbt_ctx *t)
+{
+    bench *b = rtc_bench();
+
+    set_reg(b, RTC_M, 9);
+    gb_cart_advance(&b->cart, SECOND * 3u / 4u);
+    GBT_CHECK(t, gb_cart_load(&b->cart, b->rom, b->size) == GB_OK);
+    w(b, 0x0000u, 0x0A);
+    GBT_CHECK(t, get_reg(b, RTC_M) == 0u);
     gb_cart_advance(&b->cart, SECOND - 1u);
     GBT_CHECK(t, get_reg(b, RTC_S) == 0u);
     bench_free(b);
@@ -594,6 +614,47 @@ static void test_the_clock_counts_in_stop(gbt_ctx *t)
     core_bench_free(b);
 }
 
+/* Runs the core until gb_clock_count() reaches clock. */
+static void run_to(core_bench *b, uint64_t clock)
+{
+    while (gb_clock_count(b->gb) < clock)
+        gb_step(b->gb);
+}
+
+/* gb_reset() keeps the clock: it runs it up to the reset, then counts on
+ * from the system's clock 0 (SameBoy gb.c:1713-1716; D14). 1.5 s, a
+ * reset, then 0.75 s: 2 s on the clock. */
+static void test_gb_reset_keeps_the_clock(gbt_ctx *t)
+{
+    core_bench *b = core_bench_new();
+    const gb_mbc3 *m = &b->gb->cart.regs.mbc3;
+
+    run_to(b, SECOND * 3u / 2u);
+    gb_reset(b->gb);
+    GBT_CHECK(t, m->live[0] == 1u);
+    run_to(b, SECOND * 3u / 4u);
+    gb_reset(b->gb);
+    GBT_CHECK(t, m->live[0] == 2u);
+    core_bench_free(b);
+}
+
+/* gb_load_rom() starts the new cartridge's clock at the current clock:
+ * 0.9 s after a load at 1.5 s, the clock has not reached a second. */
+static void test_gb_load_rom_starts_the_clock_now(gbt_ctx *t)
+{
+    core_bench *b = core_bench_new();
+    const gb_mbc3 *m = &b->gb->cart.regs.mbc3;
+    uint64_t loaded;
+
+    run_to(b, SECOND * 3u / 2u);
+    GBT_CHECK(t, gb_load_rom(b->gb, b->rom, sizeof b->rom) == GB_OK);
+    loaded = gb_clock_count(b->gb);
+    run_to(b, loaded + SECOND * 9u / 10u);
+    gb_reset(b->gb); /* runs the clock up to now */
+    GBT_CHECK(t, m->live[0] == 0u);
+    core_bench_free(b);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -622,8 +683,12 @@ int main(void)
         {"a long stretch counts every second",
          test_a_long_stretch_counts_every_second},
         {"no clock without the timer", test_no_clock_without_the_timer},
-        {"reset restores the registers", test_reset_restores_the_registers},
+        {"reset keeps the clock", test_reset_keeps_the_clock},
+        {"load clears the clock", test_load_clears_the_clock},
         {"the clock counts in STOP", test_the_clock_counts_in_stop},
+        {"gb_reset keeps the clock", test_gb_reset_keeps_the_clock},
+        {"gb_load_rom starts the clock now",
+         test_gb_load_rom_starts_the_clock_now},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

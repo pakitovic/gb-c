@@ -125,6 +125,9 @@ gb_status gb_cart_load(gb_cart *cart, const uint8_t *rom, size_t size)
     if (type.mapper == GB_MAPPER_MBC2)
         cart->ram_size = MBC2_RAM;
     memset(cart->ram, 0xFF, sizeof cart->ram);
+    /* A new cartridge's registers and clock start at 0 (D14); a reset
+     * later keeps the clock (gb_cart_reset()). */
+    memset(&cart->regs, 0, sizeof cart->regs);
     gb_cart_reset(cart);
     return GB_OK;
 }

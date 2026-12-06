@@ -93,7 +93,8 @@ typedef struct gb_cart {
 
 /* Checks the header and sets the cartridge up for rom. */
 gb_status gb_cart_load(gb_cart *cart, const uint8_t *rom, size_t size);
-/* Power-on state of the mapper registers. Cartridge RAM is kept. */
+/* Power-on state of the mapper registers. Cartridge RAM and the MBC3's
+ * clock are kept: gb_cart_load() alone clears them. */
 void gb_cart_reset(gb_cart *cart);
 /* $0000-$7FFF and $A000-$BFFF. */
 uint8_t gb_cart_read(const gb_cart *cart, uint16_t addr);

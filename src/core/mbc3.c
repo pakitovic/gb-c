@@ -7,7 +7,7 @@
  * GB_update_mbc_mappings() (mbc.c:88-97) and read_mbc_ram() and
  * write_mbc_ram() (memory.c:414-452, :1286-1314), never as MBC30 (D10).
  * The clock counts emulated clocks, as SameBoy's GB_RTC_MODE_ACCURATE
- * (rtc_run(), timing.c:420-445), from power-on (D14). Two departures from
+ * (rtc_run(), timing.c:420-445), from the load (D14). Two departures from
  * SameBoy, both decided by the maintainer: a register keeps only its own
  * bits on a write, as docboy's (D21), and counts wrap at that width; and
  * any write to $6000-$7FFF latches, as SameBoy's (D20), which docboy's
@@ -41,14 +41,19 @@
 static const uint8_t rtc_bits[GB_RTC_REGS] = {0x3Fu, 0x3Fu, 0x1Fu, 0xFFu,
                                               0xC1u};
 
+/* SameBoy zeroes the mapper registers on reset (its mbc section,
+ * mbc.c:159): ROMB 0 maps bank 1. The clock, latched copy and sub-second
+ * counter are kept, as SameBoy keeps its rtc section (gb.c:1713-1716):
+ * they run on the cartridge's battery. gb_cart_load() starts them at 0
+ * (D14; docboy mbc3_rtc_initial_values). */
 void gb_mbc3_reset(gb_cart *cart)
 {
     gb_mbc3 *m = &cart->regs.mbc3;
 
-    /* SameBoy zeroes the registers (GB_reset's memset, gb.c:1716): ROMB 0
-     * maps bank 1. The clock starts at 0 with halt clear (D14; docboy
-     * mbc3_rtc_initial_values). */
-    memset(m, 0, sizeof *m);
+    m->ramg = 0u;
+    m->romb = 0u;
+    m->ramb = 0u;
+    m->rtc_mapped = 0u;
 }
 
 /* $0000-$3FFF maps bank 0; $4000-$7FFF maps ROMB, where 0 counts as 1
