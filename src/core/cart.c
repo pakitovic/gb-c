@@ -1,13 +1,9 @@
 /*
- * cart.c - the cartridge: ROM with no mapper and MBC1 (docs/research/
- * phase-3.md, M5; GBCTR, "MBC1 mapper chip"; Pan Docs, "MBC1"). The ROM
- * is the frontend's, lent and never copied (gb.h); cartridge RAM lives in
- * the core.
- *
- * MBC1 bank arithmetic follows SameBoy's GB_update_mbc_mappings()
- * (mbc.c:49-64, standard wiring) and GBCTR. MBC1M multicarts are phase
- * 20 (D7, moved by the phase 7 roadmap). Battery-backed RAM is not
- * persisted yet (phase 7).
+ * cart.c - the cartridge: the header, the ROM, the RAM and the dispatch to
+ * one file per mapper (docs/research/phase-7.md, D2, D11). The ROM is the
+ * frontend's, lent and never copied (gb.h); cartridge RAM lives in the
+ * core. A ROM with no mapper is handled here (Pan Docs, "No MBC"); MBC1
+ * is mbc1.c. Battery-backed RAM is not persisted yet (phase 7, D15).
  */
 #include "core.h"
 
@@ -77,85 +73,45 @@ gb_status gb_cart_load(gb_cart *cart, const uint8_t *rom, size_t size)
 
 void gb_cart_reset(gb_cart *cart)
 {
-    cart->ramg = 0u;
-    cart->bank1 = 0u; /* reads as 1 (SameBoy zeroes it, mbc.c) */
-    cart->bank2 = 0u;
-    cart->mode = 0u;
+    switch (cart->mapper) {
+    case GB_MAPPER_MBC1:
+        gb_mbc1_reset(cart);
+        break;
+    default:
+        break;
+    }
 }
 
-/* A byte of the ROM at a physical address; $FF past its end. */
-static uint8_t rom_byte(const gb_cart *cart, uint32_t addr)
+uint8_t gb_cart_rom_byte(const gb_cart *cart, uint32_t addr)
 {
     addr &= cart->rom_mask;
     return addr < cart->rom_size ? cart->rom[addr] : 0xFFu;
-}
-
-/* MBC1 (GBCTR; SameBoy mbc.c:49-64): $0000-$3FFF maps bank 0, or in
- * MODE 1 bank BANK2 << 5; $4000-$7FFF maps BANK2 << 5 | BANK1, where a
- * BANK1 of 0 counts as 1 (checked on its 5 bits); RAM maps bank 0, or in
- * MODE 1 bank BANK2. */
-static uint32_t mbc1_rom_bank(const gb_cart *cart, uint16_t addr)
-{
-    uint32_t high = (uint32_t)cart->bank2 << 5;
-
-    if (addr < 0x4000u)
-        return cart->mode ? high : 0u;
-    return high | (cart->bank1 != 0u ? cart->bank1 : 1u);
-}
-
-static uint32_t ram_address(const gb_cart *cart, uint16_t addr)
-{
-    uint32_t bank = cart->mode ? cart->bank2 : 0u;
-
-    return ((addr & 0x1FFFu) + bank * 0x2000u) & (cart->ram_size - 1u);
-}
-
-/* RAM answers only when present and enabled; otherwise nothing drives the
- * external bus (GBCTR, "Undriven bus values"). SameBoy returns its
- * decaying data bus there (memory.c:400-406); no phase 3 test reads it, and
- * Mooneye bits_ramg expects $FF (phase-3.md, M2). */
-static int ram_on(const gb_cart *cart)
-{
-    return cart->ram_size != 0u && cart->ramg;
 }
 
 uint8_t gb_cart_read(const gb_cart *cart, uint16_t addr)
 {
     if (cart->rom == NULL)
         return 0xFFu;
-    if (addr < 0x8000u) {
-        if (cart->mapper == GB_MAPPER_NONE)
-            return rom_byte(cart, addr);
-        return rom_byte(cart,
-                        mbc1_rom_bank(cart, addr) * 0x4000u + (addr & 0x3FFFu));
+    switch (cart->mapper) {
+    case GB_MAPPER_MBC1:
+        return addr < 0x8000u ? gb_mbc1_read_rom(cart, addr)
+                              : gb_mbc1_read_ram(cart, addr);
+    default:
+        return addr < 0x8000u ? gb_cart_rom_byte(cart, addr) : 0xFFu;
     }
-    return ram_on(cart) ? cart->ram[ram_address(cart, addr)] : 0xFFu;
 }
 
-/* MBC1 registers are write-only and decoded from A15-A13 only (GBCTR):
- * RAMG, BANK1, BANK2 and MODE each fill an 8 KiB range. With no mapper
- * writes go nowhere (Pan Docs, "No MBC"). */
+/* With no mapper, writes go nowhere (Pan Docs, "No MBC"). */
 void gb_cart_write(gb_cart *cart, uint16_t addr, uint8_t value)
 {
-    if (cart->mapper == GB_MAPPER_NONE)
-        return;
-    if (addr >= 0x8000u) {
-        if (ram_on(cart))
-            cart->ram[ram_address(cart, addr)] = value;
-        return;
-    }
-    switch (addr >> 13) {
-    case 0: /* RAMG: $xA enables (GBCTR, SameBoy memory.c:846) */
-        cart->ramg = (uint8_t)((value & 0x0Fu) == 0x0Au);
-        break;
-    case 1:
-        cart->bank1 = (uint8_t)(value & 0x1Fu);
-        break;
-    case 2:
-        cart->bank2 = (uint8_t)(value & 0x03u);
+    switch (cart->mapper) {
+    case GB_MAPPER_MBC1:
+        if (addr < 0x8000u)
+            gb_mbc1_write_reg(cart, addr, value);
+        else
+            gb_mbc1_write_ram(cart, addr, value);
         break;
     default:
-        cart->mode = (uint8_t)(value & 0x01u);
         break;
     }
 }
