@@ -225,6 +225,26 @@ void gb_joypad_advance(gb_core_t *gb, unsigned clocks);
 uint8_t gb_joypad_read(const gb_core_t *gb);
 void gb_joypad_write(gb_core_t *gb, uint8_t value);
 
+/* --- APU (apu.c; phase-8.md) --------------------------------------------- */
+
+/* $FF10-$FF3F: 48 addresses, wave RAM the last 16. */
+#define GB_APU_REGS 0x30u
+
+typedef struct gb_apu {
+    /* $FF10-$FF3F as last written, wave RAM included: SameBoy's
+     * io_registers[] (Core/apu.c). Reads OR in the bits that read 1. */
+    uint8_t regs[GB_APU_REGS];
+    uint8_t enabled;   /* NR52 bit 7: the APU is powered (M2) */
+    uint8_t active[4]; /* NR52 bits 3-0: each channel is enabled */
+} gb_apu;
+
+/* Power-on state if power_on, else the DMG boot ROM's handoff at $0100
+ * (D14, D15). Wave RAM is left to power_on_ram() (gb.c). */
+void gb_apu_reset(gb_core_t *gb, int power_on);
+/* $FF10-$FF3F, reg = $10-$3F. */
+uint8_t gb_apu_read(const gb_core_t *gb, uint8_t reg);
+void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value);
+
 /* --- PPU (ppu.c; phase-4.md, M1-M6, M9, M12, D1) ------------------------ */
 
 typedef struct gb_ppu {
@@ -451,6 +471,7 @@ struct gb_core {
     gb_joypad joypad;
     gb_ppu ppu;
     gb_dma dma;
+    gb_apu apu;
 
     uint8_t vram[0x2000];
     uint8_t wram[0x2000];

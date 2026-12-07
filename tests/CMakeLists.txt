@@ -166,6 +166,11 @@ gb_add_test(test_oam_bug unit/test_oam_bug.c)
 target_include_directories(test_oam_bug PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 set_tests_properties(test_oam_bug PROPERTIES LABELS "phase5;core")
 
+# The APU's registers and power (docs/research/phase-8.md, M2, D22 second
+# step), through the public API.
+gb_add_test(test_apu unit/test_apu.c)
+set_tests_properties(test_apu PROPERTIES LABELS "phase8;core")
+
 # --- Harness self-tests ---------------------------------------------------
 # A harness that cannot fail proves nothing: this test contains a false check
 # and must make the process exit non-zero.

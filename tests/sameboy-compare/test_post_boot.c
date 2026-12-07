@@ -10,7 +10,9 @@
  * point: the dump's IO and DIV_COUNTER are SameBoy's state when the opcode
  * at $0100 was read, before that fetch's 4 T-cycles, which is gb-c's state
  * right after gb_reset() (D4). PPU, APU, P1 and wave RAM are left to the
- * phases that build them (D5).
+ * phases that build them (D5): the PPU registers came with phase 4 (D9),
+ * and the APU's $FF10-$FF3F, wave RAM included, with phase 8
+ * (docs/research/phase-8.md, D14, D15).
  *
  * Needs no SameBoy and no boot ROM, so it runs on every CI job; the dumps
  * themselves are regenerated from SameBoy by sameboy_post_boot_dmg_*.
@@ -171,6 +173,13 @@ static void check_against(gbt_ctx *t, gbsc_rom_kind kind, const char *file)
             fprintf(stderr, "  $%04X: gb-c $%02X, SameBoy $%02X\n",
                     (unsigned)addr, (unsigned)gb_peek(b->gb, addr),
                     want.io[compared_io[i]]);
+    }
+    for (i = 0x10u; i <= 0x3Fu; i++) {
+        uint16_t addr = (uint16_t)(0xFF00u | i);
+
+        if (!GBT_CHECK(t, gb_peek(b->gb, addr) == want.io[i]))
+            fprintf(stderr, "  $%04X: gb-c $%02X, SameBoy $%02X\n",
+                    (unsigned)addr, (unsigned)gb_peek(b->gb, addr), want.io[i]);
     }
     GBT_CHECK(t, gb_peek(b->gb, 0xFFFFu) == want.ie);
     bench_free(b);

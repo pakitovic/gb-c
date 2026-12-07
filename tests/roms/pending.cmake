@@ -137,26 +137,42 @@
 # APU and are listed with the fourth step. CH4 has no gate ROM that fails yet
 # (docboy's two ch4 length ROMs sit with the third step), so the seventh step
 # has no group. Grouped by the D22 step that removes them.
+#
+# The registers and NR52's power (D22, second step: decode, read masks,
+# NR52 and its channel flags, the DMG length writes while off, the
+# power-on wave RAM and the post-boot state) let Blargg's 01-registers,
+# docboy's boot_regs_audio and _off and Mooneye's boot_hwio-dmgABCmgb
+# (the boot ROM's chime turns CH1 on) pass: they leave the list. 11-regs after power needs more than registers
+# and moves to the step that lands its last mechanism: it checks that NR12
+# and NR13 were cleared through what a trigger, the sweep and CH4's length
+# then do (its source, set_test 2-4), and the sweep is the last of those
+# (fifth step).
+#
+# The same mechanisms let docboy's ch1_turn_off_disable_dac,
+# ch1_write_nr12_turns_off_channel (a DAC turned off stops its channel) and
+# ch3_read_wave_ch_off_dac_off and _dac_on (wave RAM reads as stored while
+# CH3 is off) pass. A trigger now turns its channel on when its DAC is on,
+# and nothing turns it off but its DAC or NR52: no length, sweep or
+# delayed start yet. So 91 more docboy ROMs that read a channel's flag
+# where the hardware still has it on pass before their mechanism lands,
+# the first round of a pair whose second round expects it off (84 CH1
+# sweep, seven length timer), and so do sixteen CH3 ROMs that find wave RAM
+# as the bus pulled high while CH3 plays leaves it (ch3_corrupt_wave_*,
+# ch3_write_wave_*). All of them leave the list and stay gate tests, as
+# timer/div_write did in phase 3, so the steps that turn the channels off
+# cannot break them. Seven of D25's eleven EXPECT fail ROMs stop failing
+# the same way until the sweep lands (docboy.cmake): six pass, and
+# step7_period247, which waits for CH1 to stop, runs out of frames and is
+# listed with the fifth step.
 set(GB_ROM_PENDING
-  # Registers and power (D22, second step): decode, read masks, NR52,
-  # the post-boot state.
-  blargg-dmg-sound-01-registers
-  blargg-dmg-sound-11-regs-after-power
-  docboy-boot-regs-audio
-  docboy-boot-regs-audio-off
-  mooneye-acceptance-boot-hwio-dmgabcmgb
   # Frame sequencer and length (third step): DIV-APU, extra length
   # clocking, the length timers.
   blargg-dmg-sound-02-len-ctr
   blargg-dmg-sound-03-trigger
   blargg-dmg-sound-08-len-ctr-during-power
-  docboy-apu-ch1-change-length-timer-apu-off-round1
   docboy-apu-ch1-change-length-timer-apu-off-round2
-  docboy-apu-ch1-change-length-timer-apu-on-ch-off-dac-off-round1
   docboy-apu-ch1-change-length-timer-apu-on-ch-off-dac-off-round2
-  docboy-apu-ch1-change-length-timer-apu-on-ch-off-dac-on-round1
   docboy-apu-ch1-change-length-timer-apu-on-ch-off-dac-on-round2
-  docboy-apu-ch1-change-length-timer-apu-on-ch-on-dac-on-round1
   docboy-apu-ch1-change-length-timer-apu-on-ch-on-dac-on-round2
   docboy-apu-ch1-length-timer-delay0
   docboy-apu-ch1-length-timer-delay1024
@@ -173,11 +189,8 @@ set(GB_ROM_PENDING
   docboy-apu-ch1-length-timer-while-off-delay5120
   docboy-apu-ch1-turn-on-div-0F
   docboy-apu-ch1-turn-on-div-10
-  docboy-apu-ch2-change-length-timer-apu-off-round1
   docboy-apu-ch2-change-length-timer-apu-off-round2
-  docboy-apu-ch3-change-length-timer-apu-off-round1
   docboy-apu-ch3-change-length-timer-apu-off-round2
-  docboy-apu-ch4-change-length-timer-apu-off-round1
   docboy-apu-ch4-change-length-timer-apu-off-round2
   gambatte-ch2-init-reset-length-counter-timing-1
   gambatte-ch2-init-reset-length-counter-timing-1-boot
@@ -189,8 +202,6 @@ set(GB_ROM_PENDING
   gambatte-ch2-init-reset-length-counter-timing-6-boot
   # Pulse channels and envelope (fourth step): duty, the envelope and its
   # DAC, Gambatte's CH1 and CH2 output, SameSuite's div_write_trigger.
-  docboy-apu-ch1-turn-off-disable-dac
-  docboy-apu-ch1-write-nr12-turns-off-channel
   gambatte-ch1-duty0-pattern-pos7
   gambatte-ch1-duty0-pattern-pos7-boot
   gambatte-ch1-duty0-pos6-to-pos7-timing-2
@@ -258,106 +269,60 @@ set(GB_ROM_PENDING
   same-suite-apu-div-write-trigger
   same-suite-apu-div-write-trigger-10
   # CH1 sweep (fifth step).
+  blargg-dmg-sound-11-regs-after-power
+  docboy-apu-ch1-period-sweep-step7-period247
   blargg-dmg-sound-04-sweep
   blargg-dmg-sound-05-sweep-details
   blargg-dmg-sound-06-overflow-on-trigger
   blargg-dmg-sound-07-len-sweep-period-sync
-  docboy-apu-ch1-period-sweep-change-direction-to-decrease-during-recalc-round0
-  docboy-apu-ch1-period-sweep-change-direction-to-decrease-during-recalc-round1
   docboy-apu-ch1-period-sweep-change-direction-to-decrease-during-recalc-round2
-  docboy-apu-ch1-period-sweep-change-direction-to-decrease-on-trigger-round1
   docboy-apu-ch1-period-sweep-change-direction-to-decrease-on-trigger-round2
   docboy-apu-ch1-period-sweep-change-direction-to-increase-step0-after-recalc
   docboy-apu-ch1-period-sweep-change-direction-to-increase-step0-after-recalc-period2048
-  docboy-apu-ch1-period-sweep-change-direction-to-increase-step0-after-recalc-retrigger-period2048
-  docboy-apu-ch1-period-sweep-change-direction-to-increase-step0-round1
   docboy-apu-ch1-period-sweep-change-direction-to-increase-step0-round2
-  docboy-apu-ch1-period-sweep-change-direction-to-increase-step6-period256-round1
   docboy-apu-ch1-period-sweep-change-direction-to-increase-step6-period256-round2
-  docboy-apu-ch1-period-sweep-change-direction-to-increase-step6-round1-1
   docboy-apu-ch1-period-sweep-change-direction-to-increase-step6-round1-2
   docboy-apu-ch1-period-sweep-change-direction-to-increase-step6-round2
-  docboy-apu-ch1-period-sweep-change-direction-to-increase-step7-round1-1
   docboy-apu-ch1-period-sweep-change-direction-to-increase-step7-round1-2
   docboy-apu-ch1-period-sweep-change-direction-to-increase-step7-round2
-  docboy-apu-ch1-period-sweep-change-direction-twice-period-not-overflow-round1-1
   docboy-apu-ch1-period-sweep-change-direction-twice-period-not-overflow-round1-2
-  docboy-apu-ch1-period-sweep-change-direction-twice-period-not-overflow-round2-1
   docboy-apu-ch1-period-sweep-change-direction-twice-period-not-overflow-round2-2
-  docboy-apu-ch1-period-sweep-change-direction-twice-period-overflow-round1-1
   docboy-apu-ch1-period-sweep-change-direction-twice-period-overflow-round2
-  docboy-apu-ch1-period-sweep-change-pace-0-to-0-step0
   docboy-apu-ch1-period-sweep-change-pace-0-to-2-step0
-  docboy-apu-ch1-period-sweep-change-pace-0-to-2-step0-delayed-more-round1
   docboy-apu-ch1-period-sweep-change-pace-0-to-2-step0-delayed-more-round2
   docboy-apu-ch1-period-sweep-change-pace-0-to-2-step0-delayed-round1
-  docboy-apu-ch1-period-sweep-change-pace-0-to-2-step0-delayed-round2
-  docboy-apu-ch1-period-sweep-change-pace-0-to-2-step6-round1
   docboy-apu-ch1-period-sweep-change-pace-0-to-2-step6-round2
-  docboy-apu-ch1-period-sweep-change-pace-0-to-4-step-0-to-2
-  docboy-apu-ch1-period-sweep-change-pace-0-to-4-then-step-0-to-2-round1
   docboy-apu-ch1-period-sweep-change-pace-0-to-4-then-step-0-to-2-round2
   docboy-apu-ch1-period-sweep-change-pace-1-to-0-during-recalc-round1
   docboy-apu-ch1-period-sweep-change-pace-1-to-0-during-recalc-round2
-  docboy-apu-ch1-period-sweep-change-period-nr13-during-recalc-round1-1
   docboy-apu-ch1-period-sweep-change-period-nr13-during-recalc-round1-2
-  docboy-apu-ch1-period-sweep-change-period-nr13-during-recalc-round2-1
   docboy-apu-ch1-period-sweep-change-period-nr13-during-recalc-round2-2
-  docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-delay14277-round1
   docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-delay14277-round2
-  docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-delay14278-round1
   docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-delay14278-round2
-  docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-delay14285-round1
-  docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-delay14286-round1
   docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-delay14286-round2
-  docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-step0-delay14277-round1
   docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-step0-delay14277-round2
-  docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-step0-delay14278-round1
   docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-step0-delay14278-round2
-  docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-step0-delay14279-round1
   docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-step0-delay14279-round2
-  docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-step0-delay14280-round1
   docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-step0-delay14280-round2
-  docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-step0-delay14283-round1
   docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-step0-delay14283-round2
   docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-step0-delay14284-round1
-  docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-step0-delay14285-round1
   docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-step0-delay14285-round2
-  docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-step0-delay14286-round1
   docboy-apu-ch1-period-sweep-change-period-nr14-during-recalc-step0-delay14286-round2
-  docboy-apu-ch1-period-sweep-change-step-0-to-0-pace4-delay16-round1
   docboy-apu-ch1-period-sweep-change-step-0-to-0-pace4-delay16-round2
-  docboy-apu-ch1-period-sweep-change-step-0-to-0-pace4-delay16384-round1
   docboy-apu-ch1-period-sweep-change-step-0-to-0-pace4-delay16384-round2
-  docboy-apu-ch1-period-sweep-change-step-0-to-1-pace0
-  docboy-apu-ch1-period-sweep-change-step-0-to-1-pace4-delay16
-  docboy-apu-ch1-period-sweep-change-step-0-to-1-pace4-delay16384
   docboy-apu-ch1-period-sweep-change-step-6-to-4-period32-round1
-  docboy-apu-ch1-period-sweep-change-step-6-to-5-period128-round1
   docboy-apu-ch1-period-sweep-change-step-6-to-5-period128-round2
-  docboy-apu-ch1-period-sweep-change-step-6-to-5-period151-round1
   docboy-apu-ch1-period-sweep-change-step-6-to-5-period151-round2
-  docboy-apu-ch1-period-sweep-change-step-6-to-5-period152-round1
-  docboy-apu-ch1-period-sweep-change-step-6-to-5-period154-round1
   docboy-apu-ch1-period-sweep-change-step-6-to-5-period154-round2
-  docboy-apu-ch1-period-sweep-change-step-6-to-5-period155-round1
   docboy-apu-ch1-period-sweep-change-step-6-to-5-period155-round2
-  docboy-apu-ch1-period-sweep-change-step-6-to-5-period180-round1
   docboy-apu-ch1-period-sweep-change-step-6-to-5-period180-round2
-  docboy-apu-ch1-period-sweep-change-step-6-to-5-period224-round1
   docboy-apu-ch1-period-sweep-change-step-6-to-5-period224-round2
-  docboy-apu-ch1-period-sweep-change-step-6-to-5-period256-round1
   docboy-apu-ch1-period-sweep-change-step-6-to-5-period256-round2
   docboy-apu-ch1-period-sweep-change-step-6-to-5-period32-round1
-  docboy-apu-ch1-period-sweep-change-step-6-to-5-period63-round1
   docboy-apu-ch1-period-sweep-change-step-6-to-5-period63-round2
-  docboy-apu-ch1-period-sweep-change-step-6-to-5-period96-round1
   docboy-apu-ch1-period-sweep-change-step-6-to-5-period96-round2
-  docboy-apu-ch1-period-sweep-change-step-7-to-0-during-recalc-round1
   docboy-apu-ch1-period-sweep-change-step-7-to-0-during-recalc-round2
-  docboy-apu-ch1-period-sweep-change-step-7-to-0-during-recalc-then-7-delayed-round1
   docboy-apu-ch1-period-sweep-change-step-7-to-0-during-recalc-then-7-delayed-round2
-  docboy-apu-ch1-period-sweep-change-step-7-to-0-during-recalc-then-7-round1
   docboy-apu-ch1-period-sweep-change-step-7-to-0-during-recalc-then-7-round2
   docboy-apu-ch1-period-sweep-change-step-7-to-0-during-recalc-twice-delayed-round1
   docboy-apu-ch1-period-sweep-change-step-7-to-0-during-recalc-twice-round1
@@ -369,71 +334,38 @@ set(GB_ROM_PENDING
   docboy-apu-ch1-period-sweep-delay5120
   docboy-apu-ch1-period-sweep-disable-on-double-trigger-step1-delay0-round2
   docboy-apu-ch1-period-sweep-disable-on-double-trigger-step1-delay1-round2
-  docboy-apu-ch1-period-sweep-disable-on-double-trigger-step1-delay2-round1
   docboy-apu-ch1-period-sweep-disable-on-double-trigger-step1-delay2-round2
-  docboy-apu-ch1-period-sweep-disable-on-double-trigger-step1-delay3-round1
   docboy-apu-ch1-period-sweep-disable-on-double-trigger-step1-delay3-round2
-  docboy-apu-ch1-period-sweep-disable-on-double-trigger-step6-delay0-round1
   docboy-apu-ch1-period-sweep-disable-on-double-trigger-step6-delay0-round2
   docboy-apu-ch1-period-sweep-disable-on-double-trigger-step6-delay00-round2
-  docboy-apu-ch1-period-sweep-disable-on-double-trigger-step6-delay1-round1
   docboy-apu-ch1-period-sweep-disable-on-double-trigger-step6-delay1-round2
-  docboy-apu-ch1-period-sweep-disable-on-double-trigger-step6-delay2-round1
   docboy-apu-ch1-period-sweep-disable-on-double-trigger-step6-delay2-round2
-  docboy-apu-ch1-period-sweep-disable-on-double-trigger-step6-delay3-round1
   docboy-apu-ch1-period-sweep-disable-on-double-trigger-step6-delay3-round2
-  docboy-apu-ch1-period-sweep-disable-on-double-trigger-step6-delay4-round1
   docboy-apu-ch1-period-sweep-disable-on-double-trigger-step6-delay4-round2
   docboy-apu-ch1-period-sweep-disable-on-double-trigger-step6-delay5-round2
-  docboy-apu-ch1-period-sweep-disable-on-double-trigger-step6-delay6-round1
   docboy-apu-ch1-period-sweep-disable-on-double-trigger-step6-delay6-round2
-  docboy-apu-ch1-period-sweep-disable-on-trigger-direction-decrease
-  docboy-apu-ch1-period-sweep-disable-on-trigger-step0-period1792
-  docboy-apu-ch1-period-sweep-disable-on-trigger-step0-round1
   docboy-apu-ch1-period-sweep-disable-on-trigger-step0-round2
-  docboy-apu-ch1-period-sweep-disable-on-trigger-step1-round1
   docboy-apu-ch1-period-sweep-disable-on-trigger-step1-round2
-  docboy-apu-ch1-period-sweep-disable-on-trigger-step2-round1
   docboy-apu-ch1-period-sweep-disable-on-trigger-step2-round2
-  docboy-apu-ch1-period-sweep-disable-on-trigger-step3-round1
   docboy-apu-ch1-period-sweep-disable-on-trigger-step3-round2
-  docboy-apu-ch1-period-sweep-disable-on-trigger-step4-round1
   docboy-apu-ch1-period-sweep-disable-on-trigger-step4-round2
-  docboy-apu-ch1-period-sweep-disable-on-trigger-step5-round1
   docboy-apu-ch1-period-sweep-disable-on-trigger-step5-round2
-  docboy-apu-ch1-period-sweep-disable-on-trigger-step6-period2016-round1-1
   docboy-apu-ch1-period-sweep-disable-on-trigger-step6-period2016-round1-2
-  docboy-apu-ch1-period-sweep-disable-on-trigger-step6-period2017-round1-1
   docboy-apu-ch1-period-sweep-disable-on-trigger-step6-period2017-round1-2
-  docboy-apu-ch1-period-sweep-disable-on-trigger-step6-round1
   docboy-apu-ch1-period-sweep-disable-on-trigger-step6-round2
-  docboy-apu-ch1-period-sweep-disable-on-trigger-step7-round1
   docboy-apu-ch1-period-sweep-disable-on-trigger-step7-round2
-  docboy-apu-ch1-period-sweep-retrigger-round1
   docboy-apu-ch1-period-sweep-retrigger-round2
-  docboy-apu-ch1-period-sweep-step0-period1792
-  docboy-apu-ch1-period-sweep-step0-round1
   docboy-apu-ch1-period-sweep-step0-round2
-  docboy-apu-ch1-period-sweep-step1-round1
   docboy-apu-ch1-period-sweep-step1-round2
-  docboy-apu-ch1-period-sweep-step2-round1
   docboy-apu-ch1-period-sweep-step2-round2
-  docboy-apu-ch1-period-sweep-step3-round1
   docboy-apu-ch1-period-sweep-step3-round2
-  docboy-apu-ch1-period-sweep-step4-round1
   docboy-apu-ch1-period-sweep-step4-round2
-  docboy-apu-ch1-period-sweep-step5-round1
   docboy-apu-ch1-period-sweep-step5-round2
-  docboy-apu-ch1-period-sweep-step6-period92-round1
   docboy-apu-ch1-period-sweep-step6-period92-round2
-  docboy-apu-ch1-period-sweep-step6-period93-round1
-  docboy-apu-ch1-period-sweep-step6-period94-round1
   docboy-apu-ch1-period-sweep-step6-period94-round2
-  docboy-apu-ch1-period-sweep-step6-round1
   docboy-apu-ch1-period-sweep-step6-round2
   docboy-apu-ch1-period-sweep-step7-period248
   docboy-apu-ch1-period-sweep-step7-period448
-  docboy-apu-ch1-period-sweep-step7-round1
   docboy-apu-ch1-period-sweep-step7-round2
   docboy-apu-ch1-period-sweep-while-off-delay0
   docboy-apu-ch1-period-sweep-while-off-delay1024
@@ -444,12 +376,9 @@ set(GB_ROM_PENDING
   docboy-apu-ch1-period-sweep-while-off-delay5120
   docboy-apu-ch1-period-sweep-write-nr10-overflow-period15-step7
   docboy-apu-ch1-period-sweep-write-nr10-overflow-period16-step7
-  docboy-apu-ch1-period-sweep-write-nr10-overflow-period16-step7-round1
   docboy-apu-ch1-period-sweep-write-nr10-overflow-period16-step7-round2
-  docboy-apu-ch1-period-sweep-write-nr10-overflow-period17-step7
   docboy-apu-ch1-period-sweep-write-nr10-overflow-period31-step6
   docboy-apu-ch1-period-sweep-write-nr10-overflow-period32-step6
-  docboy-apu-ch1-period-sweep-write-nr10-overflow-period33-step6
   gambatte-ch1-init-reset-sweep-counter-timing-1
   gambatte-ch1-init-reset-sweep-counter-timing-1-boot
   gambatte-ch1-init-reset-sweep-counter-timing-7
@@ -463,30 +392,18 @@ set(GB_ROM_PENDING
   blargg-dmg-sound-09-wave-read-while-on
   blargg-dmg-sound-10-wave-trigger-while-on
   blargg-dmg-sound-12-wave-write-while-on
-  docboy-apu-ch3-corrupt-wave-period7-delay1
-  docboy-apu-ch3-corrupt-wave-period7-delay10
-  docboy-apu-ch3-corrupt-wave-period7-delay11
   docboy-apu-ch3-corrupt-wave-period7-delay12
   docboy-apu-ch3-corrupt-wave-period7-delay19
-  docboy-apu-ch3-corrupt-wave-period7-delay2
   docboy-apu-ch3-corrupt-wave-period7-delay26
-  docboy-apu-ch3-corrupt-wave-period7-delay3
   docboy-apu-ch3-corrupt-wave-period7-delay33
-  docboy-apu-ch3-corrupt-wave-period7-delay4
   docboy-apu-ch3-corrupt-wave-period7-delay40
   docboy-apu-ch3-corrupt-wave-period7-delay47
   docboy-apu-ch3-corrupt-wave-period7-delay5
   docboy-apu-ch3-corrupt-wave-period7-delay54
-  docboy-apu-ch3-corrupt-wave-period7-delay6
   docboy-apu-ch3-corrupt-wave-period7-delay61
   docboy-apu-ch3-corrupt-wave-period7-delay68
-  docboy-apu-ch3-corrupt-wave-period7-delay7
   docboy-apu-ch3-corrupt-wave-period7-delay75
-  docboy-apu-ch3-corrupt-wave-period7-delay8
   docboy-apu-ch3-corrupt-wave-period7-delay82
-  docboy-apu-ch3-corrupt-wave-period7-delay9
-  docboy-apu-ch3-read-wave-ch-off-dac-off
-  docboy-apu-ch3-read-wave-ch-off-dac-on
   docboy-apu-ch3-read-wave-period1-delay0
   docboy-apu-ch3-read-wave-period1-delay1
   docboy-apu-ch3-read-wave-period1-delay2
@@ -506,13 +423,7 @@ set(GB_ROM_PENDING
   docboy-apu-ch3-retrigger-read-wave-period5-delay12-6
   docboy-apu-ch3-retrigger-read-wave-period5-delay9-1
   docboy-apu-ch3-retrigger-read-wave-period5-delay9-6
-  docboy-apu-ch3-write-wave-period5-delay0
   docboy-apu-ch3-write-wave-period5-delay1
-  docboy-apu-ch3-write-wave-period5-delay2
-  docboy-apu-ch3-write-wave-period5-delay3
-  docboy-apu-ch3-write-wave-period5-delay4
-  docboy-apu-ch3-write-wave-period5-delay5
   docboy-apu-ch3-write-wave-period5-delay6
-  docboy-apu-ch3-write-wave-period5-delay7
   # Mix (eighth step): Blargg's combined ROM against SameBoy's image.
   blargg-dmg-sound)
