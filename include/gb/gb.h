@@ -102,6 +102,23 @@ typedef enum gb_model {
  * screen shows it. */
 typedef uint16_t gb_pixel;
 
+/* --- Audio ----------------------------------------------------------------
+ * The values the APU's mixer reads, reported through gb_callbacks.audio:
+ * the four channel levels (0-15), NR50 ($FF24), NR51 ($FF25) and the mask of
+ * enabled DACs (bit 0 CH1 to bit 3 CH4). Pan Docs, "Audio Details",
+ * "Mixer"; docs/research/phase-8.md, D13. */
+typedef enum gb_audio_what {
+    GB_AUDIO_CH1,
+    GB_AUDIO_CH2,
+    GB_AUDIO_CH3,
+    GB_AUDIO_CH4,
+    GB_AUDIO_NR50,
+    GB_AUDIO_NR51,
+    GB_AUDIO_DACS
+} gb_audio_what;
+
+#define GB_AUDIO_WHAT_COUNT 7
+
 /* --- Callbacks -------------------------------------------------------------
  * Every member may be NULL, which disables that event. Inside a callback the
  * frontend may only call gb_request_stop(), gb_set_framebuffer() and the
@@ -117,10 +134,21 @@ typedef struct gb_callbacks {
      * too, because the LCD does not show it. */
     void (*vblank)(void *user);
 
-    /* One stereo audio sample. Sample rate and resampling are decided in
-     * phase 8 (DMG APU); SameBoy's bsnes and libretro integrations both take
-     * audio this way (GB_apu_set_sample_callback). */
-    void (*audio_sample)(void *user, int16_t left, int16_t right);
+    /* What the APU's mixer sees changed (docs/research/phase-8.md, D13):
+     * what names the value (gb_audio_what) and value is its new value.
+     * clock is gb_clock_count() at the change, counted to the APU cycle
+     * (2 clocks) inside the instruction that caused it, so a frontend can
+     * place it in time; calls come in clock order. Called only when the
+     * value changes. A channel's level is the 0-15 its DAC is fed, the
+     * value SameBoy passes to update_sample() (Core/apu.c), held while
+     * its DAC is off; NR50 and NR51 are the registers' values; the DAC
+     * mask has bit n set while channel n + 1's DAC is on. The core keeps
+     * no sample buffer and knows no host rate: turning these changes into
+     * PCM (high-pass filter, DAC fade, resampling) is the output module's,
+     * include/gb/gb_audio.h (D20, D28). Until the first call every value
+     * is 0. */
+    void (*audio)(void *user, uint64_t clock, gb_audio_what what,
+                  uint8_t value);
 
     /* A serial transfer driven by the internal clock has shifted out its
      * eighth bit. Returns the byte shifted in from the other side; 0xFF means
