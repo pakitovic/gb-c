@@ -13,7 +13,7 @@ corrected.
 
 **Status: draft, 2026-12-07.** D1–D10 were taken by the maintainer while the
 roadmap was refined (PR #94). D11–D24 are proposed. Q1–Q4 are put to the
-maintainer one at a time; Q1–Q3 are decided (D25–D27).
+maintainer one at a time; Q1–Q4 are decided (D25–D28).
 
 Phase 8 adds the DMG audio processing unit behind `$FF10`–`$FF3F`: the frame
 sequencer, `NR52` power, the two pulse channels with length, envelope and
@@ -546,7 +546,7 @@ stereo at a rate the caller sets. Resampling, Pan Docs' high-pass filter
 (charge factor per DMG clock, fixed point), the DAC fade and the DMG mixer
 disconnect as SameBoy models them, and D18's delay. Its unit tests compare
 the filter with Pan Docs' formula and check that its output does not depend
-on how the core's run is split. Where it lives and its header: Q4. It is
+on how the core's run is split. Where it lives and its header: D28. It is
 built after the channels match SameBoy (D22), so a channel difference never
 hides behind it.
 
@@ -643,15 +643,25 @@ test feeds a DAC switching on together with a level change and checks that
 both come out at the same output sample. The core reports every DAC change
 at its real clock (D13) and holds no delay.
 
+### D28. The output module is a library of its own (Q4)
+
+Maintainer's decision (2026-12-07). The output module of D20 lives in
+`src/audio/`, a library outside `src/core` and outside every frontend, as
+the persistence layer will (`docs/research/persistence-layer.md`), with its
+own header `include/gb/gb_audio.h`; `include/gb/gb.h` stays the core's one
+public header (`AGENTS.md`, rule 8). It is built in phase 8 (D22, ninth
+step) and tested in CI on every target without SDL, so the SDL3 frontend
+(phase 9), libretro and the bsnes plugin (phase 21) and the tools share it.
+It follows the core's portability rules (C17, no `malloc`, no clock, no
+global state, endianness-independent). Its line budget gets a row of its
+own in `AGENTS.md` at the dossier review (D24).
+
 ## Open questions (one at a time)
 
 1. (Decided, D25.) docboy's eleven CH1 sweep failures.
 2. (Decided, D26.) Super Mario Land needs Start.
 3. (Decided, D27.) SameBoy's DAC delay.
-4. **Where the output module lives.** A library of its own beside the
-   persistence layer, `src/audio/` with `include/gb/gb_audio.h`, built and
-   tested in CI without SDL (recommended), or inside the SDL3 frontend in
-   phase 9.
+4. (Decided, D28.) Where the output module lives.
 
 ## ROM test lists
 
@@ -694,3 +704,4 @@ APU 2,500 (`src/core/apu.c`); measured at each step and at closing.
 | D25 | docboy's eleven CH1 sweep ROMs `EXPECT fail`, as SameBoy (Q1) | Maintainer, 2026-12-07 |
 | D26 | Super Mario Land with one Start press at frame 700 (Q2) | Maintainer, 2026-12-07 |
 | D27 | The DAC delay is the output module's own resampler latency (Q3) | Maintainer, 2026-12-07 |
+| D28 | The output module is a library of its own, `src/audio/` (Q4) | Maintainer, 2026-12-07 |
