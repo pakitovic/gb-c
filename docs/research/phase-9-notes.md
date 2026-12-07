@@ -84,6 +84,11 @@ in its decision log:
     `if` in the hot loop) holds and every build has them; their cost is
     measured in phase 22. The proposed API, settled in the dossier: one
     mask of hidden layers and one of muted channels (2026-12-07, Q6).
+11. Picture: integer scaling with no filter, SameBoy's four DMG palettes
+    (`GB_PALETTE_GREY`, `_DMG`, `_MGB`, `_GBL`, `Core/gb.h`) and simple
+    frame blending, the average with the previous frame as SameBoy's
+    `GB_FRAME_BLENDING_MODE_SIMPLE` (`SDL/shader.h`), which smooths the
+    flicker games use for transparency. No LCD shaders (2026-12-07, Q7).
 
 ## Where gb-c stands
 
@@ -155,6 +160,6 @@ Q1–Q8, asked one at a time; each answer becomes a decision above.
 - **Q4. Gate:** decided, decision 8.
 - **Q5. Budget:** decided, decision 9.
 - **Q6. Debug switches:** decided, decision 10.
-- **Q7. Picture:** DMG palettes, scaling and frame blending.
+- **Q7. Picture:** decided, decision 11.
 - **Q8. CI:** where the SDL3 frontend is built, given which runners ship
   SDL3.
