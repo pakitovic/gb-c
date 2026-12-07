@@ -265,11 +265,42 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 ---
 
+## Phase 9 — SDL3 frontend `[ ]`
+
+**Scope:** a frontend for day-to-day use on PC, built on SDL3, with rewind and fast forward; the debug switches, core and UI together; and the persistence layer's first library. The frontend drives emulated time itself, since the core never paces itself (`AGENTS.md`, rule 7), and it reaches the core only through `include/gb/gb.h` and phase 8's output module (`include/gb/gb_audio.h`). Research notes: `docs/research/phase-9-notes.md`.
+
+**Depends on phase 8:** sound reaches the host through `src/audio/` (`docs/research/phase-8.md`, D13, D27, D28), and the mute switches mask each channel at the point phase 8 leaves before the mix. On phase 7: the `.sav` and the time elapsed off-session enter only through `gb_save_battery()` and `gb_load_battery()` with the Unix time passed in; the frontend never feeds host time into the running core, as gb-cycle's did (`docs/research/phase-9-notes.md`).
+
+**Deliverables**
+- Research dossier `docs/research/phase-9.md`, written when the phase starts (`AGENTS.md`, phase cycle), seeded with the pre-research notes `docs/research/phase-9-notes.md`, which the dossier absorbs and replaces (the file is deleted; git history keeps it).
+- The frontend in two parts (maintainer's decision, 2026-12-07): a loop with no SDL (pacing against an abstract audio queue, rewind, the input script, a headless mode), and a thin SDL3 layer (window, audio device, keyboard and gamepad, file dialog, rumble), both under `src/frontends/sdl3/`.
+- Pacing by the audio device: the loop runs the core until the audio queue holds its target latency and presents the last complete frame; fast forward runs unthrottled and thins the audio, as SameBoy does (maintainer's decision, 2026-12-07).
+- Rewind on an in-process snapshot: the frontend copies `gb_core_t` into memory it owns, with frames stored as differences from the previous one as SameBoy's `Core/rewind.c` does; valid only in the same running binary and never written to disk. Portable save states stay in phase 14 (maintainer's decision, 2026-12-07).
+- User interface by hotkeys: a command line, SDL3's native file dialog to open a ROM, keyboard and gamepad hotkeys with brief on-screen text, and a plain settings file; no in-window menu and no Dear ImGui (maintainer's decision, 2026-12-07).
+- Picture: integer scaling, SameBoy's four DMG palettes (`GB_PALETTE_GREY`, `_DMG`, `_MGB`, `_GBL`) and its simple frame blending; no LCD shaders (maintainer's decision, 2026-12-07).
+- The debug switches (`docs/research/debug-layers.md`): BG, window and object layers, masked as a pixel leaves the FIFO, with the debug-only window flag per FIFO load; and a mute switch for each of the four audio channels at the mix, as SameBoy's `GB_set_channel_muted()` (`Core/apu.c`). Neither changes emulated state or timing. Always compiled in and applied as masks with no branch in the hot loop, so every build has them; the API, one mask of hidden layers and one of muted channels, is settled in the dossier (maintainer's decisions, 2026-12-03, 2026-12-06 and 2026-12-07).
+- The persistence layer (`docs/research/persistence-layer.md`): a library of its own, outside the core and the frontends, in two levels, buffer-to-buffer codecs with no I/O and no clock, and files with atomic writes. It never changes the core. Save files in other layouts, such as mGBA's MBC2 RAM packed two cells to a byte in 256 bytes against the 512 of BGB, VBA-M, Gambatte and SameBoy, are converted there, never by the core, which reads only phase 7's `.sav`; further cases are placed when they appear. When to save is the frontend's policy, which compares copies of the `.sav` about once a second (maintainer's decisions, 2026-12-07).
+- CI: the loop with no SDL, the codecs and the headless mode build and run on all seven targets, big-endian and ILP32 included; the SDL3 layer builds on the native Linux, macOS and Windows jobs against an SDL3 release pinned by commit and SHA-256 and cached outside the repository (maintainer's decision, 2026-12-07).
+- A budget row for the SDL3 frontend in `AGENTS.md`: 2,000 lines without tests (maintainer's decision, 2026-12-07).
+
+Later phases add their own frontend parts (link sessions, printer output, camera input).
+
+**Gate** (judged by the headless mode in CI, plus a written checklist on the maintainer's machine; maintainer's decision, 2026-12-07)
+- [ ] The headless mode runs the frontend's own loop with no window and no audio device, fed by `gb-romtest`'s input script, and its frame and audio hashes match `gb-romtest` on the ROMs the dossier lists.
+- [ ] Rewind: running, rewinding and replaying the same input gives the same frame and audio hashes as the run without rewind, in the headless mode.
+- [ ] Unit tests for the debug switches: a hidden layer and a muted channel change no timing and no emulated state (`STAT`, `LY`, interrupts, `NR52`, the channel's own counters), each mask hides what `docs/research/debug-layers.md` says, and the BG and window switches together match SameBoy's background switch.
+- [ ] Unit tests for the persistence codecs (mGBA's packed MBC2 RAM both ways) and for atomic file writes.
+- [ ] The SDL3 frontend builds warning-free on the native Linux, macOS and Windows jobs against the pinned SDL3.
+- [ ] Day-to-day use checked on the maintainer's machine against the dossier's checklist: opening a ROM, input from keyboard and gamepad, sound with no breaks, rewind, fast forward, palettes and frame blending, the layer and channel switches, rumble, and the `.sav` with the RTC across sessions.
+- [ ] Dossier review done.
+- [ ] SDL3 frontend within its budget of 2,000 lines, and the persistence codecs and files within their 300 each (`AGENTS.md`).
+
+---
+
 ## Later phases (detailed when reached)
 
 One feature per phase, however small. Phases 5–22 were numbered on 2026-12-03 to keep whole numbers in order (old 4b → 5, 5 → 8, 6 → 7, 7 → 9, 8 → 17, 9 → 21, 10 → 22); the documents were updated to match.
 
-- **Phase 9 — SDL3 frontend** for day-to-day use, with rewind and fast forward, and the debug switches, core and UI together (maintainer's decision, 2026-12-06; `docs/research/debug-layers.md`): the BG, window and object layer switches (the debug-only window flag per FIFO load, the mask as a pixel leaves the FIFO and their public API) and a mute switch for each of the four audio channels, masking the channel at the output point phase 8 leaves, as SameBoy does (`GB_set_channel_muted()`, `Core/apu.c`). Neither changes emulated state or timing. Save files in other layouts, such as mGBA's MBC2 RAM packed two cells to a byte in 256 bytes against the 512 of BGB, VBA-M, Gambatte and SameBoy, are converted by the frontend or a persistence layer shared by the frontends, never by the core, which reads only phase 7's `.sav` (maintainer's decision, 2026-12-07); further cases are placed when they appear. That persistence layer is a library of its own, outside the core and the frontends, in two levels: buffer-to-buffer codecs with no I/O and no clock, and files with atomic writes; it never changes the core, and when to save stays the frontend's policy, which compares copies of the `.sav` (maintainer's decisions, 2026-12-07; `docs/research/persistence-layer.md`). Later phases add their own frontend parts (link sessions, printer output, camera input).
 - **Phase 10 — Game Link:** the serial port with an external clock, and two `gb_core_t` instances linked through the public API with a bit-level endpoint (`docs/research/phase-3.md`, D3).
 - **Phase 11 — Four Player Adapter (DMG-07)** on the link port, for two to four players.
 - **Phase 12 — Game Boy Printer** on the link port.
