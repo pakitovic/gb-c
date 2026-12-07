@@ -12,7 +12,8 @@
  * right after gb_reset() (D4). PPU, APU, P1 and wave RAM are left to the
  * phases that build them (D5): the PPU registers came with phase 4 (D9),
  * and the APU's $FF10-$FF3F, wave RAM included, with phase 8
- * (docs/research/phase-8.md, D14, D15).
+ * (docs/research/phase-8.md, D14, D15), together with the APU fields each
+ * phase 8 step models (the dump's "APU" lines).
  *
  * Needs no SameBoy and no boot ROM, so it runs on every CI job; the dumps
  * themselves are regenerated from SameBoy by sameboy_post_boot_dmg_*.
@@ -29,6 +30,22 @@
 #error "GB_POST_BOOT_DIR must name tests/sameboy-compare"
 #endif
 
+/* The APU fields of the dump gb-c holds (docs/research/phase-8.md, D15),
+ * named as SameBoy's GB_apu_t names them. */
+static const char *const apu_names[] = {
+    "div_divider",
+    "skip_div_event",
+    "square_channels[0].pulse_length",
+    "square_channels[1].pulse_length",
+    "wave_channel.pulse_length",
+    "noise_channel.pulse_length",
+    "square_channels[0].length_enabled",
+    "square_channels[1].length_enabled",
+    "wave_channel.length_enabled",
+    "noise_channel.length_enabled",
+};
+#define APU_FIELDS (sizeof apu_names / sizeof apu_names[0])
+
 /* The fields of one dump that D6 compares. */
 typedef struct dump {
     unsigned a, f, b, c, d, e, h, l, sp, pc;
@@ -36,6 +53,9 @@ typedef struct dump {
     unsigned div_counter;
     unsigned io[0x80];
     unsigned ie;
+    /* The APU fields gb-c models so far, by SameBoy's names (D15). */
+    unsigned apu[APU_FIELDS];
+    unsigned apu_found;
 } dump;
 
 /* Parses a dump written by sameboy-compare's dump command. Returns 0 if
@@ -79,9 +99,21 @@ static int read_dump(const char *path, dump *out)
                 found |= 8u << ((base - 0xFF00u) >> 4);
         } else if (sscanf(line, "IE %2x", &out->ie) == 1) {
             found |= 0x800u;
+        } else {
+            char name[64];
+            unsigned value;
+
+            if (sscanf(line, "APU %63s %x", name, &value) == 2)
+                for (i = 0; i < APU_FIELDS; i++)
+                    if (strcmp(name, apu_names[i]) == 0) {
+                        out->apu[i] = value;
+                        out->apu_found |= 1u << i;
+                    }
         }
     }
     fclose(f);
+    if (out->apu_found != (1u << APU_FIELDS) - 1u)
+        return -1;
     return found == 0xFFFu ? 0 : -1;
 }
 
@@ -182,6 +214,21 @@ static void check_against(gbt_ctx *t, gbsc_rom_kind kind, const char *file)
                     (unsigned)addr, (unsigned)gb_peek(b->gb, addr), want.io[i]);
     }
     GBT_CHECK(t, gb_peek(b->gb, 0xFFFFu) == want.ie);
+    /* The frame sequencer and the lengths (D15; D22, third step). */
+    {
+        const gb_apu *apu = &b->gb->apu;
+        const unsigned have[APU_FIELDS] = {
+            apu->div_divider,       apu->skip_div_event,
+            apu->length[0],         apu->length[1],
+            apu->length[2],         apu->length[3],
+            apu->length_enabled[0], apu->length_enabled[1],
+            apu->length_enabled[2], apu->length_enabled[3]};
+
+        for (i = 0; i < APU_FIELDS; i++)
+            if (!GBT_CHECK(t, have[i] == want.apu[i]))
+                fprintf(stderr, "  APU %s: gb-c %X, SameBoy %X\n", apu_names[i],
+                        have[i], want.apu[i]);
+    }
     bench_free(b);
 }
 

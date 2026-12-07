@@ -779,8 +779,14 @@ Left to their steps: the secondary event (the rising edge of bit 12) only
 arms the envelope, so it comes with the envelope (fourth step); the APU
 cycle count and `lf_div` with the first channel that counts them (fourth
 step); CH4's trigger reloads its length at once, and moves with its DMG
-delayed start (seventh step). The `NR31`/`NR41` writes while off now have
-their unit test (PR #103 review, S1).
+delayed start (seventh step): SameBoy writes `NR44` again six APU cycles
+after the trigger (`GB_apu_run()`, `start_ch4`), so the reload and the
+extra clock can fall on the other side of a DIV-APU event (independent
+review of PR #105, S3). The `NR31`/`NR41` writes while off now have their
+unit test (PR #103 review, S1). `test_post_boot` compares the divider, the
+skip state and the four lengths with the committed SameBoy dumps' "APU"
+lines, and a unit test checks that power-off clears the lengths (PR #105
+review, S1, S2).
 
 Passing: Blargg `02-len ctr`, `03-trigger`, `08-len ctr during power`,
 docboy's `ch1_length_timer*`, the second rounds of the four

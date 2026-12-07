@@ -469,6 +469,26 @@ static void test_power_on_skips_first_event(gbt_ctx *t)
     bench_free(b);
 }
 
+/* Turning the APU off clears the lengths with the rest of its state
+ * (SameBoy GB_apu_write(), NR52 case: the memset at 1837 runs before the
+ * DMG restore, which only a write with bit 7 set takes). CH2's length 1,
+ * written while on, is gone after off and on: the trigger finds 0 and
+ * loads 64, and CH2 plays past the first event, which makes the divider
+ * odd. Kept, it would stop there. */
+static void test_power_off_clears_lengths(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    static const op o[] = {{0, 0x16u, 0x3Fu},
+                           {0, 0x26u, 0x00u},
+                           {0, 0x26u, 0x80u},
+                           {0, 0x17u, 0xF0u},
+                           {0, 0x19u, 0xC0u}};
+
+    run_ops(b, o, 5, 1300u);
+    GBT_CHECK(t, gb_peek(b->gb, NR52) == 0xF2u);
+    bench_free(b);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -501,6 +521,7 @@ int main(void)
          test_length_written_while_off},
         {"powered on with bit 12 set, the first event is skipped",
          test_power_on_skips_first_event},
+        {"power-off clears the lengths", test_power_off_clears_lengths},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
