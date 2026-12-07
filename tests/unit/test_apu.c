@@ -250,6 +250,38 @@ static void test_wave_ram_while_ch3_plays(gbt_ctx *t)
     bench_free(b);
 }
 
+/* CH3's DAC is NR30 bit 7 alone: $7F turns a playing CH3 off, and a
+ * trigger after it leaves CH3 off (Pan Docs, "NR30"; SameBoy
+ * GB_apu_is_DAC_enabled(), NR30 case). */
+static void test_ch3_dac_is_bit_7(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    static const write w[] = {{0x1Au, 0x80u}, {0x1Eu, 0x80u}, {0x1Au, 0x7Fu}};
+    static const write again[] = {{0x1Au, 0x7Fu}, {0x1Eu, 0x80u}};
+
+    run(b, w, 3);
+    GBT_CHECK(t, gb_peek(b->gb, NR52) == 0xF1u);
+    run(b, again, 2);
+    GBT_CHECK(t, gb_peek(b->gb, NR52) == 0xF1u);
+    bench_free(b);
+}
+
+/* SameBoy draws wave RAM's bytes 0-14 only and leaves $FF3F at the 0 of
+ * its reset, which zeroes io_registers (Core/gb.c:1612, the loop's bound,
+ * and :1715, GB_reset()'s memset): a byte written there does not survive
+ * gb_reset(). */
+static void test_reset_clears_last_wave_byte(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    static const write w[] = {{0x3Fu, 0x5Au}};
+
+    run(b, w, 1);
+    GBT_CHECK(t, peek(b, 0x3Fu) == 0x5Au);
+    gb_reset(b->gb);
+    GBT_CHECK(t, peek(b, 0x3Fu) == 0x00u);
+    bench_free(b);
+}
+
 /* With a boot ROM, gb_reset() is a power-on: the APU starts off and every
  * register 0 (SameBoy GB_reset(), a memset of its state; docs/research/
  * phase-8.md, D14). The boot ROM here only loops. */
@@ -286,6 +318,9 @@ int main(void)
         {"wave RAM reads $FF and drops writes while CH3 plays",
          test_wave_ram_while_ch3_plays},
         {"a power-on starts the APU off and cleared", test_power_on_state},
+        {"CH3's DAC is NR30 bit 7 alone", test_ch3_dac_is_bit_7},
+        {"gb_reset() clears $FF3F, which power-on does not draw",
+         test_reset_clears_last_wave_byte},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
