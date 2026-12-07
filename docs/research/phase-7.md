@@ -13,7 +13,9 @@ either confirmed below or corrected.
 **Status: reviewed, 2026-12-06.** D1–D9 were taken by the maintainer while
 the roadmap was refined (PR #85). D10–D19 were accepted at the review.
 Q1–Q6 were put to the maintainer one at a time and are decided (D20–D25).
-Development can start with D18's first step.
+Development can start with D18's first step. Closing (D18, seventh step,
+2026-12-07): the commercial ROMs, the held-out run, D26 and the closing
+review are recorded below. **Phase 7 closed by the maintainer, 2026-12-07.**
 
 Phase 7 adds the mappers of the DMG library beside the no-mapper and MBC1
 cartridges phase 3 built: MBC2, MBC3 with its real-time clock, MBC5 with
@@ -735,3 +737,5 @@ Cartridge and mappers at closing (2026-12-07): 833 of 1,000 (`cart.c`
 | 2026-12-07 | D18, sixth step, independent review: no blockers. s1: a unit case pins SameBoy's split of an exact number of days into one day fewer and 86,400 seconds, visible only with S, M or H out of range (D21); the mutant `elapsed / DAY` it kills had survived. s2 (compare the elapsed-time path with SameBoy in `sameboy-compare battery`) is left optional: the review's differential harness found no mismatch in 200,000 cases. s3 is D1; s4, SameBoy's promotion of a type without RAM, is already ruled out in M8 and D10. |
 | 2026-12-07 | D18, seventh step: closing. `sameboy-compare frames` takes an input script (`--input`, `--input-file`; clock inputs only); D25's frame counts fixed. Pokémon Gold (10,000 frames) and Pokémon Pinball (6,000) match SameBoy frame by frame on the maintainer's machine; F-1 Race differs at frame 914 on a DMG `STAT` write at the HBlank to OAM edge (SameBoy's `display_state` 7 case, not copied by phase 4's D8). Held-out run: all four pass on the first run. Dossier review done (above). |
 | 2026-12-07 | D26 (maintainer's decision): F-1 Race's `STAT` write at the HBlank to OAM edge takes SameBoy's `display_state` 7 case as hack H2 (`docs/HACKS.md`), guarded by `sameboy_compare_stat-write-edge`; F-1 Race then matches SameBoy for 5,000 frames with its script. |
+| 2026-12-07 | PR #98 independent review: B1 applied (H2's guard gains two passes with LYC matching the next line, so H2 applied with the mode 2 select set diverges), S1 (the `$58` pass pins the select test), S2 and S3 noted in `docs/HACKS.md`. |
+| 2026-12-07 | Phase 7 closed by the maintainer: every gate criterion met (PR #98); phase 8 active. `rtc3test`'s three subtests and Mealybug `mbc/mbc3_rtc` now run as gate tests. |
