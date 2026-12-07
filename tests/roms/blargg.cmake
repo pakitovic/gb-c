@@ -192,3 +192,40 @@ gb_rom_test(blargg-oam-bug PHASE 5
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 1500
   REFERENCE "blargg/oam_bug/oam_bug-dmg.png" PALETTE ${gb_blargg_palette}
   LABELS gate)
+
+# --- dmg_sound (phase 8) ---
+
+# The DMG APU (docs/research/phase-8.md, "ROM test lists"; decision 4).
+# The singles have cartridge RAM and report on $A000, as the oam_bug
+# singles do. They run with the boot ROM, so the APU starts as the boot
+# ROM leaves it; SameBoy (DMG-B, from power-on) writes each result between
+# frames 370 and 1,344 (03-trigger), so 2,000 frames.
+#
+# The combined ROM repeats its cases forever on hardware; its reference is
+# SameBoy's picture, which stops (c-sp v7.0,
+# blargg/game-boy-test-roms-howto.md, note 3). SameBoy from power-on
+# matches it from about frame 2,450 on, still at 4,000: judged at 2,700
+# on the last complete frame (phase-4.md, D3).
+#
+# PHASE 8: pending (pending.cmake) until each mechanism lands (D22).
+foreach(rom "01-registers" "02-len ctr" "03-trigger" "04-sweep"
+            "05-sweep details" "06-overflow on trigger"
+            "07-len sweep period sync" "08-len ctr during power"
+            "09-wave read while on" "10-wave trigger while on"
+            "11-regs after power" "12-wave write while on")
+  string(REPLACE " " "-" name "${rom}")
+  string(REPLACE "_" "-" name "${name}")
+  gb_rom_test(blargg-dmg-sound-${name} PHASE 8
+    SOURCE game-boy-test-roms
+    ROM "blargg/dmg_sound/rom_singles/${rom}.gb"
+    BOOT_ROM dmg-boot-rom
+    ${gb_blargg_memory} BUDGET_FRAMES 2000 LABELS gate)
+endforeach()
+
+gb_rom_test(blargg-dmg-sound PHASE 8
+  SOURCE game-boy-test-roms
+  ROM "blargg/dmg_sound/dmg_sound.gb"
+  BOOT_ROM dmg-boot-rom
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 2700
+  REFERENCE "blargg/dmg_sound/dmg_sound-dmg.png" PALETTE ${gb_blargg_palette}
+  LABELS gate)

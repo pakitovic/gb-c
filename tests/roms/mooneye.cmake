@@ -16,13 +16,14 @@
 # Budget: gb-cycle's timeout_frames for mooneye-acceptance (data, not logic).
 #
 # PHASE 3 and 4: closed. PHASE 7 (MBC2, MBC5): run since D18's third and
-# fourth steps.
+# fourth steps. PHASE 8: the two APU register tests, pending until the APU
+# lands (docs/research/phase-8.md, D22).
 #
 # Left out, read from the test sources at mooneye-test-suite master:
 #   - oam_dma/sources-GS needs an MBC5 cartridge: phase 7 (below, run
 #     since D18's fourth step);
 #   - bits/unused_hwio-GS and boot_hwio-dmgABCmgb read APU registers:
-#     phase 8 (phase-4.md, D7);
+#     phase 8 (phase-4.md, D7; below);
 #   - other models: *-dmg0, *-mgb, *-S, *-sgb, *-sgb2, *-C.
 
 # Reference palette of this suite (phase-4.md, D2): c-sp's
@@ -289,3 +290,19 @@ gb_rom_test(mooneye-acceptance-oam-dma-sources-gs PHASE 7
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/oam_dma/sources-GS.gb
   ${gb_mooneye} LABELS gate)
+
+# --- Phase 8: APU registers (docs/research/phase-8.md, "ROM test lists") ---
+#
+# Both read the APU registers' unused bits and post-boot values, so they
+# run with the boot ROM. SameBoy ea667ad7 (GB_MODEL_DMG_B) reaches LD B,B
+# at frame 345 from power-on; 600 frames leaves room.
+foreach(rom bits/unused_hwio-GS boot_hwio-dmgABCmgb)
+  string(TOLOWER "${rom}" name)
+  string(REGEX REPLACE "[/_]" "-" name "${name}")
+  gb_rom_test(mooneye-acceptance-${name} PHASE 8
+    SOURCE game-boy-test-roms
+    ROM mooneye-test-suite/acceptance/${rom}.gb
+    BOOT_ROM dmg-boot-rom
+    DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 600
+    LABELS gate)
+endforeach()
