@@ -188,4 +188,57 @@ gb_pixel *rt_frames_vblank(rt_frames *f);
 /* The last complete frame: the one judged. */
 const gb_pixel *rt_frames_complete(const rt_frames *f);
 
+/* --- outaudio (Gambatte's audio tests) --------------------------------------
+ * A Gambatte test named *_outaudio0 passes if the sound output stays
+ * constant over the last frame of its run, *_outaudio1 if it changes
+ * (gambatte-core d819bad196, test/testrunner.cpp, evaluateStrTestResults():
+ * every 2 MiHz sample of that frame equal to the first, or not). gb-c
+ * judges the core's own mix, with no filter, as Gambatte's raw samples are
+ * (docs/research/phase-8.md, D21): the changes the core reports through
+ * gb_callbacks.audio (D13) are folded into one stereo pair, SameBoy's DMG
+ * mix (Core/apu.c, update_sample_internal()): a channel routed to a side by
+ * NR51 adds (15 - 2 * level) * (side volume + 1) there while its DAC is
+ * on, nothing while it is off (Pan Docs, "Audio Details", "DAC" and
+ * "Mixer"). Changes at the same clock are settled together, so two that
+ * cancel out leave the output constant, as a 2 MiHz sample would. */
+typedef struct rt_outaudio {
+    uint8_t values[GB_AUDIO_WHAT_COUNT]; /* 0 until reported (gb.h) */
+    uint64_t window_start;               /* the judged frame starts here */
+    uint64_t clock;                      /* clock of the unsettled changes */
+    int unsettled; /* values changed at clock, not compared yet */
+    int has_start; /* start_left and start_right hold the window's first */
+    int32_t start_left, start_right;
+    int changed; /* the mix changed inside the window */
+} rt_outaudio;
+
+/* The stereo mix of the values, gb_audio_what-indexed. */
+void rt_audio_mix(const uint8_t values[GB_AUDIO_WHAT_COUNT], int32_t *left,
+                  int32_t *right);
+
+/* Judges the window from window_start (a clock count) to the end. */
+void rt_outaudio_init(rt_outaudio *a, uint64_t window_start);
+
+/* One change, as gb_callbacks.audio reports it, in clock order. */
+void rt_outaudio_change(rt_outaudio *a, uint64_t clock, gb_audio_what what,
+                        uint8_t value);
+
+/* pass if the output changed inside the window and sound is 1, or stayed
+ * constant and sound is 0; fail otherwise. */
+rt_verdict rt_outaudio_verdict(rt_outaudio *a, int sound);
+
+/* --- Gambatte's hexadecimal result
+ * -------------------------------------------- A Gambatte test named *_out<hex>
+ * passes if its screen starts with those digits, drawn in Gambatte's 8x8 font
+ * from the top-left corner, one tile per digit (testrunner.cpp, tileFromChar(),
+ * frameBufferMatchesOut()). A font pixel is white or black, which with
+ * Gambatte's DMG palette (shade n as (3 - n) * 85 grey, compared through the
+ * mask $F8F8F8) only shades 0 and 3 match. Judged on the last complete frame.
+ * Returns RT_PASS or RT_FAIL; digits holds 1 to RT_HEX_MAX_DIGITS characters
+ * 0-9, A-F. */
+#define RT_HEX_MAX_DIGITS 8u
+
+int rt_hex_digits_valid(const char *digits);
+
+rt_verdict rt_hex_verdict(const gb_pixel *frame, const char *digits);
+
 #endif /* GB_ROMTEST_DETECT_H */

@@ -5,10 +5,12 @@
  *   gb-romtest --rom FILE [--rom-sha256 HEX] [--boot-rom FILE]
  *              [--model dmg-b] --budget-frames N
  *              --detector serial|mooneye-registers|memory-byte|framebuffer
+ *                         |outaudio|gambatte-hex
  *              --stop serial|ld-b-b|ed|memory-result|frame
  *              [--memory-address ADDR --memory-pass V [--memory-running V]
  *               [--memory-fail V,V...] [--memory-signature ADDR=V,V...]]
  *              [--reference PNG --palette RRGGBB,RRGGBB,RRGGBB,RRGGBB]
+ *              [--sound 0|1] [--hex DIGITS]
  *              [--input WHEN:BUTTON:press|release]...
  *              [--expect pass|fail|timeout|hang|skipped]
  *
@@ -31,6 +33,14 @@
  * lands at the instruction boundary the script names, the point where
  * tools/sameboy-compare feeds the same script to SameBoy. A frame ends at
  * the vblank callback, the point where gb_run_frame() would return.
+ *
+ * outaudio (--sound 0 or 1) judges whether the core's mix changed over
+ * the last frame of the budget, Gambatte's *_outaudio0 and *_outaudio1;
+ * gambatte-hex (--hex DIGITS) whether the last complete frame starts with
+ * those digits in Gambatte's font, its *_out<hex> (detect.h;
+ * docs/research/phase-8.md, D21). Both are judged at the stop point, as
+ * every detector is; Gambatte's tests run a fixed number of frames, so
+ * they stop at frame.
  *
  * The detector judges once, at the stop point. A run that ends its budget
  * without its stop condition is a timeout, whatever the detector would
@@ -79,7 +89,9 @@ enum detector {
     DET_SERIAL,
     DET_MOONEYE,
     DET_MEMORY,
-    DET_FRAMEBUFFER
+    DET_FRAMEBUFFER,
+    DET_OUTAUDIO,
+    DET_HEX
 };
 enum stop {
     STOP_NONE,
@@ -99,6 +111,8 @@ typedef struct options {
     enum detector detector;
     enum stop stop;
     int has_memory_address, has_memory_pass, has_palette, has_expect;
+    int sound; /* outaudio: 1 expects sound, 0 silence, -1 not given */
+    const char *hex;
     rt_memory_spec memory;
     uint32_t palette[4];
     rt_verdict expect;
@@ -118,6 +132,7 @@ typedef struct run {
     uint8_t hang_opcode;
     rt_serial serial;
     rt_script script;
+    rt_outaudio outaudio;
 } run;
 
 static rt_frames frames;
@@ -136,6 +151,7 @@ static void usage_message(void)
             "[--memory-running V] [--memory-fail V,...]\n"
             "          [--memory-signature ADDR=V,...]]\n"
             "         [--reference PNG --palette RRGGBB,RRGGBB,RRGGBB,RRGGBB]\n"
+            "         [--sound 0|1] [--hex DIGITS]\n"
             "         [--input WHEN:BUTTON:press|release]... "
             "[--expect VERDICT]\n");
 }
@@ -219,6 +235,7 @@ static int parse_args(int argc, char **argv, options *o)
     int i;
 
     memset(o, 0, sizeof *o);
+    o->sound = -1;
     rt_script_init(&o->script);
     for (i = 1; i < argc; i++) {
         const char *opt = argv[i];
@@ -251,6 +268,10 @@ static int parse_args(int argc, char **argv, options *o)
                 o->detector = DET_MEMORY;
             else if (strcmp(val, "framebuffer") == 0)
                 o->detector = DET_FRAMEBUFFER;
+            else if (strcmp(val, "outaudio") == 0)
+                o->detector = DET_OUTAUDIO;
+            else if (strcmp(val, "gambatte-hex") == 0)
+                o->detector = DET_HEX;
             else
                 return error("unknown detector", val);
         } else if (strcmp(opt, "--stop") == 0) {
@@ -299,6 +320,14 @@ static int parse_args(int argc, char **argv, options *o)
             if (!parse_palette(val, o->palette))
                 return error("bad --palette", val);
             o->has_palette = 1;
+        } else if (strcmp(opt, "--sound") == 0) {
+            if (strcmp(val, "0") != 0 && strcmp(val, "1") != 0)
+                return error("--sound needs 0 or 1", val);
+            o->sound = val[0] - '0';
+        } else if (strcmp(opt, "--hex") == 0) {
+            if (!rt_hex_digits_valid(val))
+                return error("--hex needs 1 to 8 hexadecimal digits", val);
+            o->hex = val;
         } else if (strcmp(opt, "--input") == 0) {
             if (!rt_script_add(&o->script, val))
                 return error("bad --input", val);
@@ -325,6 +354,10 @@ static int parse_args(int argc, char **argv, options *o)
     if (o->detector == DET_FRAMEBUFFER
         && (o->reference == NULL || !o->has_palette))
         return error("framebuffer needs --reference and --palette", NULL);
+    if (o->detector == DET_OUTAUDIO && o->sound < 0)
+        return error("outaudio needs --sound", NULL);
+    if (o->detector == DET_HEX && o->hex == NULL)
+        return error("gambatte-hex needs --hex", NULL);
     return 0;
 }
 
@@ -440,6 +473,14 @@ static uint8_t on_serial_byte(void *user, uint8_t sent)
     if (!r->stopped && r->stop == STOP_SERIAL && r->serial.finished)
         stop_now(r);
     return 0xFFu; /* nothing connected */
+}
+
+static void on_audio(void *user, uint64_t clock, gb_audio_what what,
+                     uint8_t value)
+{
+    run *r = user;
+
+    rt_outaudio_change(&r->outaudio, clock, what, value);
 }
 
 static uint8_t peek(const void *gb, uint16_t addr)
@@ -567,11 +608,14 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
     callbacks.vblank = on_vblank;
     callbacks.instruction = on_instruction;
     callbacks.serial_byte = on_serial_byte;
+    callbacks.audio = on_audio;
+    budget = (uint64_t)o->budget_frames * GB_CLOCKS_PER_FRAME;
+    /* The last frame of the budget, counted from the reset (gb.h). */
+    rt_outaudio_init(&state.outaudio, budget - GB_CLOCKS_PER_FRAME);
     gb_set_callbacks(state.gb, &callbacks);
     gb_reset(state.gb);
 
     printf("rom: %s\n", o->rom);
-    budget = (uint64_t)o->budget_frames * GB_CLOCKS_PER_FRAME;
     /* Whole frames, as gb_run_frame() runs them: the budget and the
      * memory-result stop are checked where a frame ends (D2). */
     while (!state.stopped) {
@@ -623,6 +667,15 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
     }
     case DET_MEMORY:
         return rt_memory_verdict(&o->memory, peek, state.gb);
+    case DET_OUTAUDIO: {
+        rt_verdict v = rt_outaudio_verdict(&state.outaudio, o->sound);
+        printf("outaudio: the mix %s over the last frame (expected %s)\n",
+               state.outaudio.changed ? "changed" : "stayed constant",
+               o->sound ? "sound" : "silence");
+        return v;
+    }
+    case DET_HEX:
+        return rt_hex_verdict(rt_frames_complete(&frames), o->hex);
     default: {
         rt_framebuffer_diff diff;
         rt_verdict v = rt_framebuffer_verdict(rt_frames_complete(&frames),

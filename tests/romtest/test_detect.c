@@ -399,6 +399,158 @@ static void test_verdict_names(gbt_ctx *t)
     GBT_CHECK(t, !rt_verdict_parse("passed", &v));
 }
 
+/* --- outaudio ---------------------------------------------------------------
+ */
+
+/* SameBoy's DMG mix (Core/apu.c, update_sample_internal()): (15 - 2 *
+ * level) * (volume + 1) per routed side while the DAC is on. */
+static void test_audio_mix(gbt_ctx *t)
+{
+    uint8_t v[GB_AUDIO_WHAT_COUNT] = {0};
+    int32_t l, r;
+
+    rt_audio_mix(v, &l, &r);
+    GBT_CHECK(t, l == 0 && r == 0);
+    v[GB_AUDIO_DACS] = 0x01u; /* CH1's DAC on, routed nowhere */
+    rt_audio_mix(v, &l, &r);
+    GBT_CHECK(t, l == 0 && r == 0);
+    v[GB_AUDIO_NR51] = 0x11u; /* CH1 left and right */
+    v[GB_AUDIO_NR50] = 0x70u; /* left volume 7, right 0 */
+    rt_audio_mix(v, &l, &r);
+    GBT_CHECK(t, l == 15 * 8 && r == 15 * 1);
+    v[GB_AUDIO_CH1] = 15;
+    rt_audio_mix(v, &l, &r);
+    GBT_CHECK(t, l == -15 * 8 && r == -15 * 1);
+    /* CH4 routed left only; its DAC off leaves its level out. */
+    v[GB_AUDIO_NR51] = 0x81u;
+    v[GB_AUDIO_CH4] = 4;
+    rt_audio_mix(v, &l, &r);
+    GBT_CHECK(t, l == 0 && r == -15);
+    v[GB_AUDIO_DACS] = 0x09u;
+    rt_audio_mix(v, &l, &r);
+    GBT_CHECK(t, l == 7 * 8 && r == -15);
+}
+
+static void silent_then_on(rt_outaudio *a, uint64_t at)
+{
+    rt_outaudio_change(a, 10, GB_AUDIO_NR50, 0x77u);
+    rt_outaudio_change(a, 10, GB_AUDIO_NR51, 0xFFu);
+    rt_outaudio_change(a, at, GB_AUDIO_DACS, 0x02u);
+}
+
+static void test_outaudio(gbt_ctx *t)
+{
+    rt_outaudio a;
+
+    /* Nothing reported: silent. */
+    rt_outaudio_init(&a, 1000);
+    GBT_CHECK(t, rt_outaudio_verdict(&a, 0) == RT_PASS);
+    rt_outaudio_init(&a, 1000);
+    GBT_CHECK(t, rt_outaudio_verdict(&a, 1) == RT_FAIL);
+
+    /* A DAC turned on before the window: constant inside it. */
+    rt_outaudio_init(&a, 1000);
+    silent_then_on(&a, 999);
+    GBT_CHECK(t, rt_outaudio_verdict(&a, 0) == RT_PASS);
+    /* ... and at its first clock: a change. */
+    rt_outaudio_init(&a, 1000);
+    silent_then_on(&a, 1000);
+    GBT_CHECK(t, rt_outaudio_verdict(&a, 1) == RT_PASS);
+    rt_outaudio_init(&a, 1000);
+    silent_then_on(&a, 1000);
+    GBT_CHECK(t, rt_outaudio_verdict(&a, 0) == RT_FAIL);
+
+    /* A level that changes and comes back inside the window is sound. */
+    rt_outaudio_init(&a, 1000);
+    silent_then_on(&a, 0);
+    rt_outaudio_change(&a, 1500, GB_AUDIO_CH2, 9);
+    rt_outaudio_change(&a, 1502, GB_AUDIO_CH2, 0);
+    GBT_CHECK(t, rt_outaudio_verdict(&a, 1) == RT_PASS);
+
+    /* A level that moves while its DAC is off is not heard. */
+    rt_outaudio_init(&a, 1000);
+    rt_outaudio_change(&a, 10, GB_AUDIO_NR51, 0xFFu);
+    rt_outaudio_change(&a, 1500, GB_AUDIO_CH3, 9);
+    GBT_CHECK(t, rt_outaudio_verdict(&a, 0) == RT_PASS);
+
+    /* Two changes at one clock that cancel out leave it constant: CH1
+     * level 0 on the left at volume 1 equals CH2 level 0 there. */
+    rt_outaudio_init(&a, 1000);
+    rt_outaudio_change(&a, 10, GB_AUDIO_NR51, 0x30u);
+    rt_outaudio_change(&a, 10, GB_AUDIO_DACS, 0x01u);
+    rt_outaudio_change(&a, 1500, GB_AUDIO_DACS, 0x02u);
+    GBT_CHECK(t, rt_outaudio_verdict(&a, 0) == RT_PASS);
+    /* At two clocks they do not. */
+    rt_outaudio_init(&a, 1000);
+    rt_outaudio_change(&a, 10, GB_AUDIO_NR51, 0x30u);
+    rt_outaudio_change(&a, 10, GB_AUDIO_DACS, 0x01u);
+    rt_outaudio_change(&a, 1500, GB_AUDIO_DACS, 0x00u);
+    rt_outaudio_change(&a, 1502, GB_AUDIO_DACS, 0x02u);
+    GBT_CHECK(t, rt_outaudio_verdict(&a, 1) == RT_PASS);
+
+    /* A value out of range is ignored. */
+    rt_outaudio_init(&a, 0);
+    rt_outaudio_change(&a, 5, (gb_audio_what)GB_AUDIO_WHAT_COUNT, 1);
+    GBT_CHECK(t, rt_outaudio_verdict(&a, 0) == RT_PASS);
+}
+
+/* --- Gambatte's hexadecimal result ------------------------------------------
+ */
+
+/* Draws Gambatte's glyph for "0" (a box) and "1" (a bar) with shades 0
+ * and 3. */
+static void draw_01(gb_pixel *frame)
+{
+    unsigned x, y;
+
+    for (y = 0; y < 8u; y++) {
+        for (x = 0; x < 8u; x++) {
+            int box = y >= 1u && x >= 1u
+                      && (y == 1u || y == 7u || x == 1u || x == 7u);
+            frame[y * GB_SCREEN_WIDTH + x] = box ? 3 : 0;
+            frame[y * GB_SCREEN_WIDTH + 8u + x] = (y >= 1u && x == 4u) ? 3 : 0;
+        }
+    }
+}
+
+static void test_hex(gbt_ctx *t)
+{
+    static gb_pixel frame[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
+
+    memset(frame, 0, sizeof frame);
+    draw_01(frame);
+    GBT_CHECK(t, rt_hex_verdict(frame, "01") == RT_PASS);
+    GBT_CHECK(t, rt_hex_verdict(frame, "0") == RT_PASS);
+    GBT_CHECK(t, rt_hex_verdict(frame, "10") == RT_FAIL);
+    GBT_CHECK(t, rt_hex_verdict(frame, "00") == RT_FAIL);
+    /* The third tile is blank, which no glyph is. */
+    GBT_CHECK(t, rt_hex_verdict(frame, "011") == RT_FAIL);
+
+    /* One pixel off, and a pixel in shade 1 or 2 instead of 0 or 3. */
+    frame[1u * GB_SCREEN_WIDTH + 1u] = 0;
+    GBT_CHECK(t, rt_hex_verdict(frame, "01") == RT_FAIL);
+    draw_01(frame);
+    frame[0] = 1;
+    GBT_CHECK(t, rt_hex_verdict(frame, "01") == RT_FAIL);
+    draw_01(frame);
+    frame[1u * GB_SCREEN_WIDTH + 12u] = 2;
+    GBT_CHECK(t, rt_hex_verdict(frame, "01") == RT_FAIL);
+
+    /* A frame never drawn. */
+    {
+        size_t i;
+        for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
+            frame[i] = RT_UNWRITTEN_PIXEL;
+    }
+    GBT_CHECK(t, rt_hex_verdict(frame, "0") == RT_FAIL);
+
+    GBT_CHECK(t, rt_hex_digits_valid("F0"));
+    GBT_CHECK(t, rt_hex_digits_valid("0123abcd"));
+    GBT_CHECK(t, !rt_hex_digits_valid(""));
+    GBT_CHECK(t, !rt_hex_digits_valid("G"));
+    GBT_CHECK(t, !rt_hex_digits_valid("012345678"));
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -413,6 +565,9 @@ int main(void)
         {"illegal_opcodes", test_illegal_opcodes},
         {"opcode_events", test_opcode_events},
         {"verdict_names", test_verdict_names},
+        {"audio_mix", test_audio_mix},
+        {"outaudio", test_outaudio},
+        {"hex", test_hex},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

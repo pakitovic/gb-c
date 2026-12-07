@@ -6,13 +6,15 @@
 #     ROM <path> [SOURCE <source> | LOCAL] [SHA256 <hex>]
 #     [BOOT_ROM <source>]
 #     [MODEL dmg-b]
-#     DETECTOR serial|mooneye-registers|memory-byte|framebuffer
+#     DETECTOR serial|mooneye-registers|memory-byte|framebuffer|outaudio
+#              |gambatte-hex
 #     STOP serial|ld-b-b|ed|memory-result|frame
 #     BUDGET_FRAMES <n>
 #     [MEMORY ADDRESS <addr> PASS <value> [RUNNING <value>]
 #             [FAIL <value>...] [SIGNATURE <addr> <byte>...]]
 #     [REFERENCE <png> [REFERENCE_SOURCE <source>]
 #      PALETTE <RRGGBB> <RRGGBB> <RRGGBB> <RRGGBB>]
+#     [SOUND 0|1] [HEX <digits>]
 #     [INPUTS <when>:<button>:press|release...]
 #     [EXPECT pass|fail|timeout|hang|skipped]
 #     [EMPTY_CORE]
@@ -70,6 +72,11 @@
 # reason beside it in the test list. EMPTY_CORE runs gb-romtest-empty-core,
 # the phase 1 stand-in that emulates nothing.
 #
+# SOUND is outaudio's expectation, 1 for sound and 0 for silence over the
+# last frame of the budget, and HEX gambatte-hex's digits: Gambatte's
+# *_outaudio<n> and *_out<hex> (tools/gb-romtest/detect.h;
+# docs/research/phase-8.md, D21).
+#
 # INPUTS is the run's input script, one gb-romtest --input each: a button
 # pressed or released at a clock count from the $0100 handoff, or right
 # after the next ld-b-b or ld-c-c (tools/gb-romtest/script.h;
@@ -104,7 +111,7 @@ endfunction()
 
 function(gb_rom_test name)
   cmake_parse_arguments(PARSE_ARGV 1 arg "LOCAL;EMPTY_CORE"
-    "PHASE;ROM;SOURCE;SHA256;BOOT_ROM;MODEL;DETECTOR;STOP;BUDGET_FRAMES;REFERENCE;REFERENCE_SOURCE;EXPECT"
+    "PHASE;ROM;SOURCE;SHA256;BOOT_ROM;MODEL;DETECTOR;STOP;BUDGET_FRAMES;REFERENCE;REFERENCE_SOURCE;EXPECT;SOUND;HEX"
     "MEMORY;PALETTE;INPUTS;LABELS")
   if(arg_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR
@@ -225,6 +232,13 @@ function(gb_rom_test name)
     endif()
     list(JOIN arg_PALETTE "," palette)
     list(APPEND args --reference "${reference}" --palette ${palette})
+  endif()
+
+  if(DEFINED arg_SOUND)
+    list(APPEND args --sound ${arg_SOUND})
+  endif()
+  if(DEFINED arg_HEX)
+    list(APPEND args --hex ${arg_HEX})
   endif()
 
   foreach(input IN LISTS arg_INPUTS)
