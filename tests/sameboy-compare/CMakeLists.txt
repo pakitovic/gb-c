@@ -546,16 +546,18 @@ set_tests_properties(sameboy_frames_stop-frames PROPERTIES
   SKIP_RETURN_CODE 77)
 
 # Hack H2 (docs/HACKS.md; docs/research/phase-7.md, D26): stat-write-edge
-# writes STAT = $40 one M-cycle later on each pass across the start of a
-# visible line, with the mode 0 select alone (where SameBoy's DMG write
-# conflict leaves the mode 2 select clear) and with modes 0 and 2 (where
-# it does not), and reads IF after each write. Without H2 gb-c diverges at
-# entry 2215; 40,000 instructions cover both selections' sweeps.
+# writes STAT = $40 one M-cycle later on each step across the start of a
+# visible line and reads IF after each write, in four passes (stat_rom.c):
+# selects $58 and $28 with LYC never matched, $48 and $68 with LYC
+# matching the next line. Without H2 gb-c diverges at entry 2,097, with
+# the case narrowed to leave out the LYC or mode 1 select too, and at
+# 11,265 with it applied whenever mode 0 is selected; 20,000 instructions
+# cover the four passes (about 14,100).
 add_test(NAME sameboy_compare_stat-write-edge
   COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
-          --synthetic stat-write-edge --max-instructions 40000)
+          --synthetic stat-write-edge --max-instructions 20000)
 set_tests_properties(sameboy_compare_stat-write-edge PROPERTIES
-  PASS_REGULAR_EXPRESSION "^no divergence in 40000 instructions"
+  PASS_REGULAR_EXPRESSION "^no divergence in 20000 instructions"
   LABELS "phase7;sameboy-compare;gate"
   SKIP_RETURN_CODE 77)
 

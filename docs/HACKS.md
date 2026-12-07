@@ -111,10 +111,18 @@ Copy this block for each new hack, newest last.
   (`Ppu::update_stat_irq_for_oam_mode`, `ppu.cpp:751-771`), so the `$FF`
   clock finds the line already high.
 - **Guard test:** `sameboy_compare_stat-write-edge`
-  (`tools/sameboy-compare/stat_rom.c`) diverges at entry 2,215 without
-  the case; its passes with modes 0 and 2 selected turn red if the case
-  is applied there too. `sameboy_frames_f1_race` (local) differs again at
-  frame 914.
+  (`tools/sameboy-compare/stat_rom.c`) diverges at entry 2,097 without
+  the case, and so it does with the select test narrowed to leave out
+  the LYC or the mode 1 select (its `$58` pass). Its `$68` pass, with
+  LYC matching the next line so that the STAT line rises again after
+  the dropped clock, diverges at entry 11,265 if the case is applied
+  with the mode 2 select set too (the PR #98 review, B1, S1).
+  `sameboy_frames_f1_race` (local) differs again at frame 914. Not
+  pinned by any test, and equivalent by reading the PPU (the review,
+  S2, S3): `line < VISIBLE_LINES` (on lines 144-153 the mode 1 select
+  keeps the line up in both values), `!first_line` (that line starts at
+  dot 6, so `DOT_LY` never comes on it) and line 0, which the sweep
+  never reaches; they stay for parity with SameBoy's `display_state` 7.
 - **What would remove it:** a T-cycle account of the STAT line at the
   start of a visible line (for example docboy's, whose line is not
   lowered there) that yields SameBoy's case and the other STAT write

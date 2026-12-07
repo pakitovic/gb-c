@@ -575,9 +575,11 @@ the mode 2 select clear, the write's first clock is `~$20` instead of
 `$FF`, as `GB_CONFLICT_STAT_DMG` at `display_state` 7 (`sm83_cpu.c:153-159`),
 which SameBoy itself calls a hack. It is guarded by
 `sameboy_compare_stat-write-edge`, a synthetic ROM that sweeps the write
-across that clock with the mode 0 select alone and with modes 0 and 2
-(`tools/sameboy-compare/stat_rom.c`); without H2 it diverges at entry
-2,215. No other listed test reaches that clock (maintainer's decision,
+across that clock with four sets of selects, two of them with LYC
+matching the next line (`tools/sameboy-compare/stat_rom.c`); without H2
+it diverges at entry 2,097, and with the case applied whenever mode 0
+is selected at 11,265 (the PR #98 review, B1). No other listed test
+reaches that clock (maintainer's decision,
 2026-12-07).
 
 ## ROM test lists

@@ -4,8 +4,9 @@
  * mode (docs/research/phase-7.md, "Commercial ROMs"; docs/HACKS.md, H2).
  *
  * 32 KiB, no mapper, generated and deterministic like rom.h's ROMs:
- *   - stat-write-edge: STAT selects mode 0, or modes 0 and 2, then $40 is
- *     written to STAT at every M-cycle across the start of the next line,
+ *   - stat-write-edge: STAT selects $58, $28, $48 or $68, LYC never
+ *     matched or matching the next line, then $40 is written to STAT
+ *     at every M-cycle across the start of the next line,
  *     and IF is read right after into a register, so whether that write
  *     requests a STAT interrupt is compared at every instruction.
  */
