@@ -49,6 +49,12 @@ in its decision log:
    enables, identical to SameBoy's and stopping at the first difference;
    the final PCM is written for listening and measured, with no threshold
    (2026-12-07).
+7. Gate and held-out: the gate takes Blargg `dmg_sound` (singles and
+   combined), docboy's APU ROMs with its two `boot_regs_audio` ROMs, Gambatte's
+   89 DMG `outaudio` ROMs, SameSuite `div_write_trigger` and `_10`, Mooneye's
+   two `hwio` ROMs and `7-timing_effect` at 10,000,000 instructions; the
+   held-out is Gambatte's 50 DMG ROMs judged on screen (`_out<hex>`)
+   (2026-12-07).
 
 ## Where gb-c stands
 
@@ -266,7 +272,7 @@ A first cut for the dossier, one step per pull request:
 
 1. (Decided, decision 5.)
 2. (Decided, decision 6.)
-3. Which suites form the gate and which are held out.
+3. (Decided, decision 7.)
 4. Which commercial ROMs, how many frames, with what input.
 5. SameBoy's DMG `NR43` and `NRx2` glitches, which SameBoy calls partly
    non-deterministic: follow its deterministic variant (phase 5, D7, D11)?
