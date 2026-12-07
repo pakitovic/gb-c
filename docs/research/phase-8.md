@@ -721,8 +721,11 @@ built from the power bit and four channel flags, power-off clears
 `NR10`–`NR51` and the flags and keeps wave RAM, and a DMG powered off
 still takes `NR11`, `NR21`, `NR31` and `NR41`, minus the duty bits
 (`GB_apu_write()`). Wave RAM is drawn after OAM (D14): bytes 0–14 only,
-since SameBoy's loop (`Core/gb.c`, `reset_ram()`) stops one short and
-`$FF3F` keeps the 0 of its reset, as the committed dumps show. The
+since SameBoy's loop (`Core/gb.c:1612`, `reset_ram()`, bound
+`GB_IO_WAV_END - GB_IO_WAV_START`) stops one short and `$FF3F` keeps the 0
+of `GB_reset()`'s memset (`:1715`). The committed dumps cannot show it: with
+seed 0 a drawn byte 15 would be `$00` too. A unit test writes `$FF3F` and
+checks that `gb_reset()` clears it. The
 post-boot registers are the boot ROM's writes (`NR52 = $80`,
 `NR11 = $80`, `NR12 = NR51 = $F3`, `NR50 = $77`, `NR13 = $C1`,
 `NR14 = $87`), CH1 on (D15).
@@ -746,6 +749,11 @@ leave the pending list and stay gate tests, as phase 3's `timer/div_write`
 did. Seven of D25's eleven stop failing the same way until the sweep lands
 and are not `EXPECT fail` until the fifth step (`tests/roms/docboy.cmake`).
 Maintainer's decision (2026-12-07, D29).
+
+`NR31` and `NR41` written while powered off cannot be observed yet (both
+read `$FF`): the length step adds a unit test that powers off, writes them,
+powers on and triggers with length enabled, and turns red if the DMG
+exception is removed (independent review of PR #103, S1).
 
 `$FF10`–`$FF3F` in `src/core/apu.c`: 188 lines of 2,500. The bus row:
 874 of 1,000.
