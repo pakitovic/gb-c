@@ -279,6 +279,8 @@ list(APPEND gb_sc_tests sameboy_compare_joypad-dispatch
 # STOP's synthetic ROMs (stop_rom.h).
 list(APPEND gb_sc_tests sameboy_compare_stop-wake
   sameboy_compare_stop-halt-dma sameboy_frames_stop-frames)
+# The STAT write edge's synthetic ROM (stat_rom.h; docs/HACKS.md, H2).
+list(APPEND gb_sc_tests sameboy_compare_stat-write-edge)
 
 # Phase 7 gate, criterion 6 (docs/research/phase-7.md, D22): the .sav
 # gb-c saves after a gate ROM is SameBoy's byte for byte, but for an RTC
@@ -543,6 +545,22 @@ set_tests_properties(sameboy_frames_stop-frames PROPERTIES
   PASS_REGULAR_EXPRESSION "^no difference in 400 frames"
   SKIP_RETURN_CODE 77)
 
+# Hack H2 (docs/HACKS.md; docs/research/phase-7.md, D26): stat-write-edge
+# writes STAT = $40 one M-cycle later on each step across the start of a
+# visible line and reads IF after each write, in four passes (stat_rom.c):
+# selects $58 and $28 with LYC never matched, $48 and $68 with LYC
+# matching the next line. Without H2 gb-c diverges at entry 2,097, with
+# the case narrowed to leave out the LYC or mode 1 select too, and at
+# 11,265 with it applied whenever mode 0 is selected; 20,000 instructions
+# cover the four passes (about 14,100).
+add_test(NAME sameboy_compare_stat-write-edge
+  COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+          --synthetic stat-write-edge --max-instructions 20000)
+set_tests_properties(sameboy_compare_stat-write-edge PROPERTIES
+  PASS_REGULAR_EXPRESSION "^no divergence in 20000 instructions"
+  LABELS "phase7;sameboy-compare;gate"
+  SKIP_RETURN_CODE 77)
+
 # A ROM given with --rom-sha256 is hashed before either core runs, and
 # one with another SHA-256 is refused, as gb-romtest refuses it (AGENTS.md,
 # rule 10): the local commercial ROMs below are named by their hash. The
@@ -575,6 +593,68 @@ add_test(NAME sameboy_frames_alleyway
 set_tests_properties(sameboy_frames_alleyway PROPERTIES
   PASS_REGULAR_EXPRESSION "^no difference in 4000 frames"
   SKIP_RETURN_CODE 77 LABELS "phase6;sameboy-compare;gate;local")
+
+# The three phase 7 commercial ROMs, one per mapper, frame by frame from
+# power-on with an input script that plays each one (phase 7 gate;
+# docs/research/phase-7.md, D25): F-1 Race (MBC2) into a race, Pokemon
+# Gold (MBC3 with RTC) through the clock setting to walking, Pokemon
+# Pinball (MBC5 with rumble) with a ball in play. The scripts and their
+# plans are in scripts/; each frame count was fixed on the maintainer's
+# machine. Local ROMs named by their SHA-256, skipped without
+# GB_LOCAL_ROMS (AGENTS.md, rule 10).
+function(gb_sc_local_frames name file sha frames script)
+  if(GB_LOCAL_ROMS STREQUAL "")
+    set(rom "GB_LOCAL_ROMS-is-not-set/${file}")
+  else()
+    set(rom "${GB_LOCAL_ROMS}/${file}")
+  endif()
+  add_test(NAME sameboy_frames_${name}
+    COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+            --rom "${rom}" --rom-sha256 ${sha} --frames ${frames}
+            --input-file "${CMAKE_CURRENT_SOURCE_DIR}/scripts/${script}")
+  set_tests_properties(sameboy_frames_${name} PROPERTIES
+    PASS_REGULAR_EXPRESSION "^no difference in ${frames} frames"
+    SKIP_RETURN_CODE 77 LABELS "phase7;sameboy-compare;gate;local")
+endfunction()
+gb_sc_local_frames(f1_race
+  "F-1 Race (World) (Rev 1).gb"
+  32ff6a1b3e5a53584dfe9e90ce5311b5afac48c9e0d2c0a3ac81fc39d333a961
+  5000 f1-race.txt)
+gb_sc_local_frames(pokemon_gold
+  "Pokemon - Edicion Oro (Spain) (SGB Enhanced) (GB Compatible).gbc"
+  7b78e33a348a0729e38ee0fd778cf49b3e07c35d2175ebc74d8f9be41f41455b
+  10000 pokemon-gold.txt)
+gb_sc_local_frames(pokemon_pinball
+  "Pokemon Pinball (Europe) (En,Fr,De,Es,It) (Rumble Version) (SGB Enhanced) (GB Compatible).gbc"
+  6c98bfb838beb284be3665b3bc60db33fdce8fbd60544f6ee203ef0ba06d571e
+  6000 pokemon-pinball.txt)
+
+# frames with an input script (docs/research/phase-7.md, D25): Telling LYs
+# with its gate script (tests/roms/little-things-gb.cmake), whose picture
+# shows where in the frame each press landed, so a core that dropped or
+# moved an input shows a differing frame. frames takes clock inputs only:
+# SameBoy runs it without the execution callback that sees LD B,B.
+add_test(NAME sameboy_frames_tellinglys
+  COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+          --rom "${gb_sc_roms_dir}/little-things-gb/tellinglys.gb"
+          --frames 800
+          --input 2621440:a:press --input 3932160:a:release
+          --input 6553600:b:press --input 7864320:b:release
+          --input 9175040:start:press --input 10485760:start:release
+          --input 11796480:select:press --input 13107200:select:release
+          --input 14417920:left:press --input 15728640:left:release
+          --input 17039360:right:press --input 19660800:right:release
+          --input 22282240:up:press --input 23592960:up:release
+          --input 24903680:down:press --input 26214400:down:release)
+set_tests_properties(sameboy_frames_tellinglys PROPERTIES
+  PASS_REGULAR_EXPRESSION "^no difference in 800 frames"
+  SKIP_RETURN_CODE 77 LABELS "phase7;sameboy-compare")
+add_test(NAME sameboy_frames_refuses_opcode_input
+  COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+          --synthetic checksum-zero --frames 1 --input ld-b-b:a:press)
+set_tests_properties(sameboy_frames_refuses_opcode_input PROPERTIES
+  PASS_REGULAR_EXPRESSION "frames takes clock inputs only"
+  SKIP_RETURN_CODE 77 LABELS "phase7;sameboy-compare")
 
 add_test(NAME sameboy_compare_dma-stat
   COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"

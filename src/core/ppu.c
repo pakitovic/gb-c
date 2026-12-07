@@ -719,6 +719,30 @@ int gb_ppu_obj_clear_lands_early(const gb_core_t *gb)
     return gb->ppu.x_pos == 0u || object_fetching(&gb->ppu);
 }
 
+/* HACK: a DMG STAT write is $FF for one clock and then the value (bus.c,
+ * land_write; Pan Docs, "Spurious STAT interrupts"). In the dot where a
+ * visible line's LY has changed and STAT still reads mode 0, the mode 2
+ * condition is already evaluated (DOT_LY); there, with the mode 0 select
+ * set and the mode 2 select clear, that clock leaves the mode 2 select
+ * clear, so the line, dropped by the mode 2 condition, does not rise.
+ * SameBoy ea667ad7 GB_CONFLICT_STAT_DMG (sm83_cpu.c:153-159) writes ~$20
+ * at display_state 7 when STAT & $28 is $08: "The OAM interrupt seems to
+ * be blocked by HBlank interrupts in that case, despite the timing not
+ * making much sense for that. This is a hack to simulate this effect."
+ * docboy does not lower the STAT line at the OAM transition unless LYC
+ * matches the next line (Ppu::update_stat_irq_for_oam_mode), which gives
+ * the same result. Motivated by F-1 Race (phase 7 gate, criterion 7);
+ * guarded by sameboy_compare_stat-write-edge (docs/HACKS.md, H2). */
+uint8_t gb_ppu_stat_write_conflict(const gb_core_t *gb)
+{
+    const gb_ppu *p = &gb->ppu;
+
+    if (p->dot == DOT_LY && p->line < VISIBLE_LINES && !p->first_line
+        && (p->stat & (STAT_MODE0 | STAT_MODE2)) == STAT_MODE0)
+        return (uint8_t)(0xFFu & ~STAT_MODE2);
+    return 0xFFu;
+}
+
 /* One entry leaves the OBJ FIFO with every background pixel, when it holds
  * one (render_pixel_if_possible, display.c:678-684): bits 1-0 the colour,
  * bit 2 OBP1, bit 3 behind the background; 0 for none. */

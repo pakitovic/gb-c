@@ -29,6 +29,7 @@ struct gbsc_gbc {
     int have_entry;
     gbsc_entry entry;
     rt_script script;
+    int frame_ended; /* the vblank callback ran */
     gb_pixel pixels[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
 };
 
@@ -56,6 +57,13 @@ static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
     g->have_entry = 1;
 }
 
+static void on_vblank(void *user)
+{
+    gbsc_gbc *g = user;
+
+    g->frame_ended = 1;
+}
+
 gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size,
                        const uint8_t *boot_rom, size_t boot_size)
 {
@@ -81,6 +89,7 @@ gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size,
     memset(&cb, 0, sizeof cb);
     cb.user = g;
     cb.instruction = on_instruction;
+    cb.vblank = on_vblank;
     gb_set_callbacks(g->gb, &cb);
     gb_reset(g->gb);
     g->budget = DEFAULT_BUDGET;
@@ -142,7 +151,18 @@ void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades)
     size_t i;
 
     gb_set_framebuffer(g->gb, g->pixels);
-    gb_run_frame(g->gb);
+    if (g->script.count == 0u) {
+        gb_run_frame(g->gb);
+    } else {
+        /* Instruction by instruction, so an input lands at the boundary
+         * it names, up to the vblank event where gb_run_frame() returns
+         * (gb/gb.h; tools/gb-romtest/main.c runs its frames the same way). */
+        g->frame_ended = 0;
+        while (!g->frame_ended) {
+            feed_script(g);
+            gb_step(g->gb);
+        }
+    }
     for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
         shades[i] = (uint8_t)(g->pixels[i] & 3u);
 }

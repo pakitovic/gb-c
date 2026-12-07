@@ -201,6 +201,37 @@ static void test_opcode_inputs(gbt_ctx *t)
     GBT_CHECK(t, !rt_script_boundary(&s, 0x0105u, 1000016u));
 }
 
+/* A boundary between inputs skips the scan, but an input added late, an
+ * input due earlier than the others, or one an opcode fired while a clock
+ * input still waits all land at the boundary they are due at. */
+static void test_pending_bookkeeping(gbt_ctx *t)
+{
+    static rt_script s;
+
+    rt_script_init(&s);
+    GBT_CHECK(t, rt_script_add(&s, "1000:a:press"));
+    GBT_CHECK(t, rt_script_add(&s, "ld-b-b:up:press"));
+    GBT_CHECK(t, !rt_script_boundary(&s, 0x0100u, 0u));
+    GBT_CHECK(t, s.next_due == 1000u);
+    GBT_CHECK(t, !rt_script_boundary(&s, 0x0101u, 40u));
+
+    /* Added after a scan, due before the input at 1000. */
+    GBT_CHECK(t, rt_script_add(&s, "60:b:press"));
+    GBT_CHECK(t, rt_script_boundary(&s, 0x0102u, 64u));
+    GBT_CHECK(t, s.pressed == GB_BUTTON_B);
+    GBT_CHECK(t, s.next_due == 1000u);
+
+    /* An LD B,B fires its input with the clock input still waiting. */
+    rt_script_fetched(&s, RT_OPCODE_LD_B_B);
+    GBT_CHECK(t, rt_script_boundary(&s, 0x0103u, 68u));
+    GBT_CHECK(t, s.pressed == (GB_BUTTON_B | GB_BUTTON_UP));
+
+    GBT_CHECK(t, !rt_script_boundary(&s, 0x0104u, 996u));
+    GBT_CHECK(t, rt_script_boundary(&s, 0x0105u, 1000u));
+    GBT_CHECK(t, s.pressed == (GB_BUTTON_A | GB_BUTTON_B | GB_BUTTON_UP));
+    GBT_CHECK(t, s.next_due == UINT64_MAX);
+}
+
 /* An empty script never changes the buttons. */
 static void test_empty(gbt_ctx *t)
 {
@@ -224,6 +255,7 @@ int main(void)
         {"same_boundary_order", test_same_boundary_order},
         {"out_of_order", test_out_of_order},
         {"opcode_inputs", test_opcode_inputs},
+        {"pending_bookkeeping", test_pending_bookkeeping},
         {"empty", test_empty},
     };
     return gbt_run(cases, GBT_COUNT(cases));

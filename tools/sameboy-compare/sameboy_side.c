@@ -269,6 +269,7 @@ int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades)
     while (s->frames == frames) {
         if ((s->ticks - start) / 2u > s->budget)
             return -1;
+        feed_script(s);
         s->ticks += GB_run(&s->gb);
     }
     for (y = 0; y < 144u; y++)

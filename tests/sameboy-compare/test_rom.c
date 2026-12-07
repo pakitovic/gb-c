@@ -15,6 +15,7 @@
 #include "oam_bug_rom.h"
 #include "ppu_rom.h"
 #include "rom.h"
+#include "stat_rom.h"
 #include "stop_rom.h"
 
 #include <string.h>
@@ -368,6 +369,32 @@ static void test_stop_roms(gbt_ctx *t)
     GBT_CHECK(t, gbsc_make_stop_rom(x, "checksum-zero") == -1);
 }
 
+/* The STAT write ROM (stat_rom.c): the same header rules and entry point,
+ * an LDH (STAT),A after the sled, the bytes the same on every call, and an
+ * unknown name refused. */
+static void test_stat_rom(gbt_ctx *t)
+{
+    static const uint8_t stat_40[] = {0x3Eu, 0x40u, 0xE0u, 0x41u};
+    static uint8_t x[GBSC_ROM_SIZE], y[GBSC_ROM_SIZE];
+    size_t at;
+    int found = 0;
+
+    memset(x, 0x55, sizeof x);
+    memset(y, 0xAA, sizeof y);
+    GBT_CHECK(t, gbsc_make_stat_rom(x, "stat-write-edge") == 0);
+    GBT_CHECK(t, gbsc_make_stat_rom(y, "stat-write-edge") == 0);
+    GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
+    GBT_CHECK(t, x[0x0101] == 0xC3u && x[0x0102] == 0x50u);
+    GBT_CHECK(t, memcmp(x + 0x0104, nintendo_logo, sizeof nintendo_logo) == 0);
+    GBT_CHECK(t, x[0x014D] == header_checksum(x));
+    GBT_CHECK(t, ((unsigned)x[0x014E] << 8 | x[0x014F]) == global_checksum(x));
+    for (at = 0x0200u; at + sizeof stat_40 < 0x0300u; at++)
+        found = found || memcmp(x + at, stat_40, sizeof stat_40) == 0;
+    GBT_CHECK(t, found);
+    GBT_CHECK(t, gbsc_make_stat_rom(x, "stop-wake") == -1);
+    GBT_CHECK(t, gbsc_make_stat_rom(x, "checksum-zero") == -1);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -381,6 +408,7 @@ int main(void)
         {"oam_bug_roms", test_oam_bug_roms},
         {"joypad_roms", test_joypad_roms},
         {"stop_roms", test_stop_roms},
+        {"stat_rom", test_stat_rom},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }
