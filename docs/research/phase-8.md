@@ -13,7 +13,7 @@ corrected.
 
 **Status: draft, 2026-12-07.** D1–D10 were taken by the maintainer while the
 roadmap was refined (PR #94). D11–D24 are proposed. Q1–Q4 are put to the
-maintainer one at a time; Q1 and Q2 are decided (D25, D26).
+maintainer one at a time; Q1–Q3 are decided (D25–D27).
 
 Phase 8 adds the DMG audio processing unit behind `$FF10`–`$FF3F`: the frame
 sequencer, `NR52` power, the two pulse channels with length, envelope and
@@ -529,7 +529,7 @@ delay comes from the 64-tap synthesizer, not a hardware fit". It is a
 property of SameBoy's resampler, not of the DMG. The output module delays
 DAC gain and mask changes by its own resampler's latency, whatever that is
 (zero for a resampler with none), so gain and waveform stay aligned. The
-core reports DAC changes at the clock they happen (D13). See Q3.
+core reports DAC changes at the clock they happen (D13). Decided: D27.
 
 ### D19. Tests SameBoy fails
 
@@ -633,12 +633,21 @@ at frame 1,200, during the title screen's demo, does not), for 4,000
 frames. The three other ROMs keep no input. Measured on SameBoy, by frame
 3,000: 1,540,630 CH4 level changes, 230 `NR43` writes, 111 delayed starts.
 
+### D27. The DAC delay is the resampler's latency (Q3)
+
+Maintainer's decision (2026-12-07), as D18 proposes. SameBoy's fixed
+half-kernel delay is not copied: the output module delays DAC gain and
+enable-mask changes by the latency of its own resampler, so a DAC change
+never reaches the speaker before or after the waveform it gates. Its unit
+test feeds a DAC switching on together with a level change and checks that
+both come out at the same output sample. The core reports every DAC change
+at its real clock (D13) and holds no delay.
+
 ## Open questions (one at a time)
 
 1. (Decided, D25.) docboy's eleven CH1 sweep failures.
 2. (Decided, D26.) Super Mario Land needs Start.
-3. **SameBoy's DAC delay.** In the output module as its own resampler's
-   latency (recommended, D18), or copied as SameBoy's fixed half-kernel.
+3. (Decided, D27.) SameBoy's DAC delay.
 4. **Where the output module lives.** A library of its own beside the
    persistence layer, `src/audio/` with `include/gb/gb_audio.h`, built and
    tested in CI without SDL (recommended), or inside the SDL3 frontend in
@@ -684,3 +693,4 @@ APU 2,500 (`src/core/apu.c`); measured at each step and at closing.
 | D11–D24 | Proposed | Draft, 2026-12-07 |
 | D25 | docboy's eleven CH1 sweep ROMs `EXPECT fail`, as SameBoy (Q1) | Maintainer, 2026-12-07 |
 | D26 | Super Mario Land with one Start press at frame 700 (Q2) | Maintainer, 2026-12-07 |
+| D27 | The DAC delay is the output module's own resampler latency (Q3) | Maintainer, 2026-12-07 |
