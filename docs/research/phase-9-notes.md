@@ -45,6 +45,13 @@ in its decision log:
    valid only in the same running binary with the same ROM, framebuffer and
    callbacks, and is never written to disk; portable save states stay in
    phase 14, which may later rebuild rewind on them (2026-12-07, Q1).
+6. The audio device paces the loop: the frontend runs the core until the
+   audio queue holds its target latency and presents the last complete
+   frame, so sound never breaks and a frame is repeated or skipped about
+   every four seconds on a 60 Hz display. Fast forward runs the core
+   unthrottled and thins the audio, as SameBoy does. Vsync with dynamic
+   rate control (RetroArch's way) may come later as an option
+   (2026-12-07, Q2).
 
 ## Where gb-c stands
 
@@ -112,7 +119,7 @@ question Q5.
 Q1–Q8, asked one at a time; each answer becomes a decision above.
 
 - **Q1. Rewind's foundation:** decided, decision 5.
-- **Q2. Pacing:** which clock drives the loop (audio, vsync or a timer).
+- **Q2. Pacing:** decided, decision 6.
 - **Q3. User interface:** hotkeys and on-screen text only, or menus.
 - **Q4. Gate:** how a frontend is judged objectively (a headless mode with
   frame and audio hashes, rewind determinism, codec tests).
