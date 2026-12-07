@@ -19,8 +19,8 @@ its PRs #52, #89, #91, #120, #139; gb-c's own notes
 ## Decisions
 
 Maintainer's decisions, 2026-12-03 to 2026-12-07: 1–4 before this
-refinement, 5–12 while refining the roadmap (questions Q1–Q8). The dossier
-records them in its decision log:
+refinement, 5–13 while refining the roadmap (questions Q1–Q8 and the
+basic options). The dossier records them in its decision log:
 
 1. The SDL3 frontend is for day-to-day use, with rewind and fast forward
    (ROADMAP, 2026-12-03).
@@ -53,16 +53,18 @@ records them in its decision log:
    unthrottled and thins the audio, as SameBoy does. Vsync with dynamic
    rate control (RetroArch's way) may come later as an option
    (2026-12-07, Q2).
-7. The user interface is hotkeys and short on-screen text: a command line,
-   SDL3's native file dialog to open a ROM, keyboard and gamepad hotkeys
-   (rewind, fast forward, the layer and channel switches, reset, pause) with
-   a brief on-screen notice for each, and settings in a plain text file.
-   Not a menu drawn in the window, as SameBoy's SDL frontend has
-   (`SDL/gui.c` and `SDL/font.c`, about 4,000 lines), and not Dear ImGui,
-   which would bring C++ into a C project; gb-cycle's desktop frontend grew
-   to 52,357 lines largely through menus and settings. The on-screen text
-   needs a small bitmap font: its origin and licence are settled in the
-   dossier (2026-12-07, Q3).
+7. The user interface is a simple menu drawn over the picture inside the
+   SDL3 window, driven by keyboard or gamepad (up, down, confirm, cancel),
+   as gb-cycle's desktop frontend has (`crates/gb-desktop/src/menu.rs`,
+   lessons only) and SameBoy's SDL frontend (`SDL/gui.c`, with its bitmap
+   font in `SDL/font.c`); with SDL3's native file dialog to open a ROM,
+   hotkeys with brief on-screen text, and a plain settings file. Not Dear
+   ImGui, which would bring C++ into a C project. SameBoy is under the
+   Expat licence, but its code is read and rewritten, not copied
+   (`AGENTS.md`, oracles); the font's origin and licence are settled in the
+   dossier. First decided as hotkeys only, then amended the same evening
+   after comparing with gb-cycle's daily use (2026-12-07, Q3 and its
+   amendment).
 8. The gate is judged by a headless mode of the frontend, run in CI: the
    same loop with no window and no audio device, fed by an input script,
    whose frame and audio hashes match `gb-romtest` on the same ROM; a
@@ -71,13 +73,15 @@ records them in its decision log:
    switches (a hidden layer or a muted channel changes no timing or
    emulated state). Day-to-day use is checked on the maintainer's machine
    against a written checklist (2026-12-07, Q4).
-9. The SDL3 frontend, `src/frontends/sdl3/`, has a budget of 2,000 lines
+9. The SDL3 frontend, `src/frontends/sdl3/`, has a budget of 3,000 lines
    without tests, a row of its own in `AGENTS.md`: the loop, keyboard and
    gamepad input, video, audio through `src/audio/`, rewind with
    differences, on-screen text with its font, settings and the headless
-   mode. SameBoy's SDL frontend without its menu, debugger console and
-   shaders is about 1,650 lines. The debug switches inside the core count
-   in the PPU and APU rows (2026-12-07, Q5).
+   mode in about 2,000 (SameBoy's SDL frontend without its menu, debugger
+   console and shaders is about 1,650 lines), and about 1,000 for the menu
+   of decision 7, well under gb-cycle's 3,633-line `menu.rs`. The debug
+   switches inside the core count in the PPU and APU rows (2026-12-07, Q5,
+   raised from 2,000 with decision 7's amendment).
 10. The layer and channel switches are always compiled in, applied with no
     branch in the hot loop: a pixel leaving the FIFO is ANDed with its
     layer's mask (3 or 0) and a channel's level with its own (15 or 0), so
@@ -97,6 +101,30 @@ records them in its decision log:
     the native Linux, macOS and Windows jobs against an SDL3 release pinned
     by commit and SHA-256 and cached outside the repository, as the
     project's other assets are (2026-12-07, Q8).
+13. The basic options, checked against gb-cycle's desktop settings
+    (`crates/gb-desktop/src/config.rs`, `menu.rs`; lessons only), leaving
+    out what later phases bring (save states, link, printer, camera,
+    infrared, other models):
+    - Hotkeys: pause, reset, rewind, fast forward, fullscreen, a
+      screenshot to PNG, saving the `.sav` now, and the layer and channel
+      switches; all remappable.
+    - Picture: window scale and fullscreen, beside decision 11.
+    - Sound: master volume and mute.
+    - Input: keyboard and gamepad bindings remappable in the settings
+      file and the menu; directions from the D-pad, the left stick or
+      both; rumble off, weak or strong.
+    - Fast forward: a speed cap (x2, x4 or none). Rewind: seconds of
+      history and a memory cap.
+    - Boot ROM: its folder, a SHA-256 check (off, warn or strict), and
+      starting through it or in the post-boot state.
+    - Saves: their folder (beside the ROM or a chosen one); the policy of
+      the persistence note decides when they are written.
+    - Recent ROMs, in the menu.
+
+    Left out: the performance HUD (phase 22), audio recording (phase 8's
+    bench already writes PCM), vsync (decision 6) and a linear filter
+    (integer scaling). Foreign save layouts are imported and exported
+    through the persistence codecs (2026-12-07).
 
 ## Where gb-c stands
 
