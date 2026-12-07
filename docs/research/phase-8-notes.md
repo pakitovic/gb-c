@@ -39,6 +39,11 @@ in its decision log:
 4. Blargg `dmg_sound`: the twelve singles and the combined ROM, whose
    reference image is SameBoy's because on hardware it repeats forever
    (c-sp v7.0 howto).
+5. Output contract: the core hands over each channel's exact level (0–15)
+   and the integer mix through `NR51` and `NR50`, with the clock of each
+   change; the high-pass filter, the DAC fade and the resampling to the
+   host rate live in a separate output module, portable and in integer
+   arithmetic, outside the emulated state (2026-12-07).
 
 ## Where gb-c stands
 
@@ -254,8 +259,7 @@ A first cut for the dossier, one step per pull request:
 
 ## Open questions
 
-1. What the core hands the frontend: exact levels and mix only, or the
-   final PCM; where the high-pass filter and resampling live.
+1. (Decided, decision 5.)
 2. The comparison and its threshold: exact channel streams as the gate,
    PCM informative only.
 3. Which suites form the gate and which are held out.
