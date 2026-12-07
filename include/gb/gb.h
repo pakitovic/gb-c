@@ -138,15 +138,20 @@ typedef struct gb_callbacks {
      * what names the value (gb_audio_what) and value is its new value.
      * clock is gb_clock_count() at the change, counted to the APU cycle
      * (2 clocks) inside the instruction that caused it, so a frontend can
-     * place it in time; calls come in clock order. Called only when the
-     * value changes. A channel's level is the 0-15 its DAC is fed, the
-     * value SameBoy passes to update_sample() (Core/apu.c), held while
-     * its DAC is off; NR50 and NR51 are the registers' values; the DAC
-     * mask has bit n set while channel n + 1's DAC is on. The core keeps
-     * no sample buffer and knows no host rate: turning these changes into
-     * PCM (high-pass filter, DAC fade, resampling) is the output module's,
-     * include/gb/gb_audio.h (D20, D28). Until the first call every value
-     * is 0. */
+     * place it in time; calls come in clock order. Within one clock their
+     * order is not defined and a value may be reported more than once, the
+     * last call holding. Called only when the value changes. A channel's level
+     * is the 0-15 its DAC is fed, the value SameBoy passes to update_sample()
+     * (Core/apu.c), held while its DAC is off; NR50 and NR51 are the registers'
+     * values; the DAC mask has bit n set while channel n + 1's DAC is on. The
+     * core keeps no sample buffer and knows no host rate: turning these changes
+     * into PCM (high-pass filter, DAC fade, resampling) is the output module's,
+     * include/gb/gb_audio.h (D20, D28). Every value starts at 0: gb_reset()
+     * and a successful gb_load_rom() start them at 0 again and report,
+     * with their first clock, each one their state holds otherwise (the
+     * post-boot state without a boot ROM has NR50 $77, NR51 $F3 and CH1's
+     * DAC on; D15), so a frontend sets its copies to 0 when it calls
+     * them. */
     void (*audio)(void *user, uint64_t clock, gb_audio_what what,
                   uint8_t value);
 
