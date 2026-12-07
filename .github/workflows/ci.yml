@@ -320,7 +320,11 @@ jobs:
     # GitHub's default limit is 6 hours. The slowest jobs take about 10
     # minutes with a warm asset cache, and a cold one adds the 161 MB
     # SingleStepTests download; anything slower than this is stuck, not busy.
-    timeout-minutes: 45
+    # The nightly run compares with SameBoy in every preset, not only in
+    # sameboy_preset, which takes about 50 minutes on the Linux jobs
+    # (2026-12-07: dev 10, dev-c11 10, asan-ubsan 21.5, then release), so it
+    # gets 90.
+    timeout-minutes: ${{ github.event_name == 'schedule' && 90 || 45 }}
     defaults:
       run:
         shell: ${{ matrix.shell || 'bash' }}
