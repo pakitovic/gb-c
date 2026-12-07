@@ -60,6 +60,10 @@ in its decision log:
    Awakening (its intro), Donkey Kong (its `NR51` read at frame 355),
    Super Mario Land and Metroid II (their title music); each ROM's frame
    count is fixed in the dossier after measuring (2026-12-07).
+9. DMG `NR43` and `NRx2` glitches: SameBoy's fixed, deterministic variant
+   enters, as in phase 5 (D7, D11): it depends only on hardware state,
+   cites its SameBoy line and has a test that turns red without it
+   (2026-12-07).
 
 ## Where gb-c stands
 
@@ -279,6 +283,5 @@ A first cut for the dossier, one step per pull request:
 2. (Decided, decision 6.)
 3. (Decided, decision 7.)
 4. (Decided, decision 8.)
-5. SameBoy's DMG `NR43` and `NRx2` glitches, which SameBoy calls partly
-   non-deterministic: follow its deterministic variant (phase 5, D7, D11)?
+5. (Decided, decision 9.)
 6. SameBoy's analog guesses (DAC fade, DAC delay, interference): in or out.
