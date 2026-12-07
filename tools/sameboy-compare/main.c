@@ -974,6 +974,15 @@ static void write_dump(FILE *out, const gbsc_post_boot *p, uint8_t checksum)
         fputc('\n', out);
     }
     fprintf(out, "IE %02X\n", (unsigned)p->ie);
+    if (p->apu[0] != '\0') {
+        fputs("# APU: every field of SameBoy's APU state (GB_apu_t, "
+              "Core/apu.h), caught up\n"
+              "# to the handoff as an APU register read would catch it up "
+              "(docs/research/\n"
+              "# phase-8.md, D15). Values in hexadecimal.\n",
+              out);
+        fputs(p->apu, out);
+    }
 }
 
 static int run_dump(const options *o)
@@ -996,6 +1005,8 @@ static int run_dump(const options *o)
         sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
         if (sb == NULL)
             rc = EXIT_USAGE;
+        else
+            gbsc_sameboy_capture_apu(sb);
     }
     if (rc == 0 && gbsc_sameboy_next(sb, &first) != GBSC_NEXT_ENTRY) {
         fputs("sameboy-compare: SameBoy never reached $0100 (did the boot "

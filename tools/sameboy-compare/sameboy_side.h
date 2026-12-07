@@ -28,6 +28,10 @@ typedef struct gbsc_post_boot {
     uint16_t div_counter; /* internal 16-bit DIV counter (GB_INTERNAL) */
     uint8_t io[0x80];     /* $FF00-$FF7F as the CPU would read them */
     uint8_t ie;           /* $FFFF */
+    /* With gbsc_sameboy_capture_apu(): every field of SameBoy's APU
+     * state, one "APU <field> <hex>" line each, NUL-terminated; empty
+     * otherwise (docs/research/phase-8.md, D15). */
+    char apu[4096];
 } gbsc_post_boot;
 
 /* Called before each entry is recorded, with the entry's index (0 at the
@@ -86,6 +90,12 @@ void gbsc_sameboy_load_battery(gbsc_sameboy *s, const uint8_t *buffer,
 
 /* What SameBoy's CPU would read at addr now (GB_safe_read_memory). */
 uint8_t gbsc_sameboy_peek(gbsc_sameboy *s, uint16_t addr);
+
+/* At the handoff, also capture SameBoy's APU state into post_boot.apu,
+ * caught up to that point as an APU register read would catch it up
+ * (GB_apu_run(gb, true), Core/apu.c). Only for the dump: catching up
+ * there changes when SameBoy runs its APU afterwards. */
+void gbsc_sameboy_capture_apu(gbsc_sameboy *s);
 
 /* Audio comparison (main.c, audio): from now on, SameBoy renders one
  * sample per APU cycle (GB_set_sample_rate_by_clocks(gb, 4), 8 MHz units),
