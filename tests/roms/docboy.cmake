@@ -557,6 +557,19 @@ set(gb_docboy_palette 839500 4A6900 295500 104000)
 set(gb_docboy_picture
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 1424)
 
+# The joypad pictures are judged at frame 60 instead. Their inputs land at
+# clocks 0 and 4, and every case matches its picture from frame 4 on, at
+# every frame to 40 and at 60, 120, 240 and 480 (dev preset, measured
+# 2026-12-07), while a case run without its input still fails at 60; docboy
+# itself stops at the first match. The full budget cost about 185 s per
+# test under QEMU with ASan, 26 tests and over half of the ARM 32-bit job's
+# test time, and pushed it past its timeout on a slow runner (run
+# 47757159385). stop_immediate_exit keeps the full budget: its last input
+# lands near frame 4 and it ends on a blank screen, which an early frame
+# would match without proving anything.
+set(gb_docboy_joypad_picture
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 60)
+
 # Gate criterion 1: JOYP after the boot ROM.
 gb_rom_test(docboy-boot-regs-joypad PHASE 6
   SOURCE docboy ROM "boot/boot_regs_joypad.gb"
@@ -651,7 +664,7 @@ foreach(case IN LISTS gb_docboy_joypad_visual)
   string(REPLACE "_" "-" name "${name}")
   gb_rom_test(docboy-joypad-visual-${name} PHASE 6
     SOURCE docboy ROM "joypad/interactive_visual/joypad_${rom}.gb"
-    ${gb_docboy_picture}
+    ${gb_docboy_joypad_picture}
     REFERENCE "joypad/joypad_${rom}_${picture}.png"
     REFERENCE_SOURCE docboy-results PALETTE ${gb_docboy_palette}
     INPUTS ${inputs}
