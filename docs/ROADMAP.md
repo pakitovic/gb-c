@@ -4,7 +4,7 @@ Each phase has a scope, deliverables and a **gate**: objective criteria that mus
 
 States: `[ ]` pending · `[~]` in progress · `[x]` closed
 
-> **Active phase: 7.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
+> **Active phase: 8.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
 
 Every phase follows the cycle in `AGENTS.md`: research dossier → development → dossier review → held-out run.
 
@@ -199,7 +199,7 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 ---
 
-## Phase 7 — Mappers and `.sav` `[~]`
+## Phase 7 — Mappers and `.sav` `[x]`
 
 **Scope:** the cartridge mappers of the DMG library: MBC2, MBC3 with its real-time clock, MBC5 with rumble, and ROM+RAM (header types `$08`, `$09`), beside the no-mapper and MBC1 cartridges phase 3 built (Pan Docs, "MBC2", "MBC3", "MBC5"; GBCTR, "MBC2 mapper chip", "MBC5 mapper chip"). Battery-backed RAM and the RTC reach the frontend as a buffer in the standard `.sav` layout, defined in this phase: the raw cartridge RAM followed, for MBC3 with RTC, by the 48-byte RTC footer of BGB and VBA-M, as SameBoy writes it (`GB_save_battery_to_buffer()`, `Core/gb.c`); no other save format is read or converted (maintainer's decision, 2026-12-03). MBC1M multicarts, which cannot be told from the header (GBCTR, "MBC1 multicarts"), and MBC30 move to phase 20 (maintainer's decision, 2026-12-06). Research dossier: `docs/research/phase-7.md`.
 
@@ -221,20 +221,20 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 **Open question carried from phase 4** (closing review): reads of disabled or absent cartridge RAM, and an OAM DMA from `$A0`–`$BF` with no RAM, return in SameBoy the external data bus's last value for 12 clocks (open bus, `read_mbc_ram()`, `GB_read_memory()`, `Core/memory.c`), which SameBoy itself calls naïve; gb-c reads `$FF` (`docs/research/phase-3.md`, D5). Settled: gb-c keeps `$FF`, since no gate test sees anything else, and SameBoy's decaying bus is deferred until a commercial ROM needs it (maintainer's decision, `docs/research/phase-7.md`, D24).
 
 **Gate**
-- [ ] Mooneye `emulator-only/mbc2/*` (7) and `emulator-only/mbc5/*` (8), verified on genuine MBC2A and MBC5 chips, and `acceptance/oam_dma/sources-GS` (`docs/research/phase-4.md`, D7).
-- [ ] gbmicrotest `mbc1_rom_banks` and `mbc1_ram_banks`.
-- [ ] docboy `mbc/mbc1/*` (12), `mbc/mbc3/*` (20) with `mbc/mbc3/interactive/mbc3_rtc_gb_stopped_recover`, and `mbc/mbc5/mbc5_8mb_banks` (result byte `$FFF0`). `mbc3_rtc_latch_0_to_2`, `latch_1_to_0` and `latch_1_to_1` need docboy's edge latch and are registered `EXPECT fail` (`docs/research/phase-7.md`, D20).
-- [ ] CasualPokePlayer `latch-rtc-test`, `ramg-mbc3-test` and `rtc-invalid-banks-test` match their reference pictures (`framebuffer`; GBEmulatorShootout `testroms/cpp/` pictures, whose origin is not stated; docboy replaced its copy of `latch-rtc-test`'s with its own model's output, `docs/research/phase-7.md`, M4).
-- [ ] Unit tests for each mapper's registers and banking, the RTC (counting, halt, day carry, latch, the sub-second reset, counting in `STOP`), the time elapsed between saving and loading, the motor callback and the loader's refusal of unsupported types, each citing its source.
-- [ ] The `.sav` buffer is identical byte for byte to SameBoy's `GB_save_battery_to_buffer()` after the same ROM tests, but for the footer's 8-byte time, which SameBoy takes from the host clock and is checked apart, and loading it back restores the same state (maintainer's decision, `docs/research/phase-7.md`, D22).
-- [ ] `tools/sameboy-compare frames` finds no differing frame from power-on on three local commercial ROMs, one per mapper: F-1 Race (MBC2), Pokémon Gold (MBC3 with RTC) and Pokémon Pinball (MBC5 with rumble); `skipped` in CI and checked on the maintainer's machine (maintainer's decision, 2026-12-06), each with an input script that reaches play; each ROM's frame count, at least 4,000, is fixed in the dossier after measuring (D25).
-- [ ] Dossier review done.
-- [ ] **Held-out** tests run at the end: c-sp `rtc3test` (its three subtests, picked through the input script) and Mealybug `mbc/mbc3_rtc`. Failures are analysed by mechanism; debugged tests become normal gate tests.
-- [ ] Cartridge and mappers (`src/core/cart.c` and the mapper files) within their budget of 1,000 lines, a row of its own in `AGENTS.md`; the bus row no longer counts `cart.c` (maintainer's decision, 2026-12-06).
+- [x] Mooneye `emulator-only/mbc2/*` (7) and `emulator-only/mbc5/*` (8), verified on genuine MBC2A and MBC5 chips, and `acceptance/oam_dma/sources-GS` (`docs/research/phase-4.md`, D7).
+- [x] gbmicrotest `mbc1_rom_banks` and `mbc1_ram_banks`.
+- [x] docboy `mbc/mbc1/*` (12), `mbc/mbc3/*` (20) with `mbc/mbc3/interactive/mbc3_rtc_gb_stopped_recover`, and `mbc/mbc5/mbc5_8mb_banks` (result byte `$FFF0`). `mbc3_rtc_latch_0_to_2`, `latch_1_to_0` and `latch_1_to_1` need docboy's edge latch and are registered `EXPECT fail` (`docs/research/phase-7.md`, D20).
+- [x] CasualPokePlayer `latch-rtc-test`, `ramg-mbc3-test` and `rtc-invalid-banks-test` match their reference pictures (`framebuffer`; GBEmulatorShootout `testroms/cpp/` pictures, whose origin is not stated; docboy replaced its copy of `latch-rtc-test`'s with its own model's output, `docs/research/phase-7.md`, M4).
+- [x] Unit tests for each mapper's registers and banking, the RTC (counting, halt, day carry, latch, the sub-second reset, counting in `STOP`), the time elapsed between saving and loading, the motor callback and the loader's refusal of unsupported types, each citing its source.
+- [x] The `.sav` buffer is identical byte for byte to SameBoy's `GB_save_battery_to_buffer()` after the same ROM tests, but for the footer's 8-byte time, which SameBoy takes from the host clock and is checked apart, and loading it back restores the same state (maintainer's decision, `docs/research/phase-7.md`, D22).
+- [x] `tools/sameboy-compare frames` finds no differing frame from power-on on three local commercial ROMs, one per mapper: F-1 Race (MBC2), Pokémon Gold (MBC3 with RTC) and Pokémon Pinball (MBC5 with rumble); `skipped` in CI and checked on the maintainer's machine (maintainer's decision, 2026-12-06), each with an input script that reaches play; each ROM's frame count, at least 4,000, is fixed in the dossier after measuring (D25). F-1 Race (5,000 frames), Pokémon Gold (10,000) and Pokémon Pinball (6,000) match; F-1 Race needed SameBoy's DMG `STAT` write case at the HBlank to OAM edge, hack H2 (`docs/HACKS.md`; maintainer's decision, `docs/research/phase-7.md`, D26).
+- [x] Dossier review done.
+- [x] **Held-out** tests run at the end: c-sp `rtc3test` (its three subtests, picked through the input script) and Mealybug `mbc/mbc3_rtc`. Failures are analysed by mechanism; debugged tests become normal gate tests. All four passed on the first run (`docs/research/phase-7.md`, "Held-out run").
+- [x] Cartridge and mappers (`src/core/cart.c` and the mapper files) within their budget of 1,000 lines, a row of its own in `AGENTS.md`; the bus row no longer counts `cart.c` (maintainer's decision, 2026-12-06): 833 of 1,000 at closing.
 
 ---
 
-## Phase 8 — DMG APU `[ ]`
+## Phase 8 — DMG APU `[~]`
 
 **Scope:** the DMG audio processing unit behind `$FF10`–`$FF3F`: the frame sequencer driven by the system counter's `DIV` bit 4 (DIV-APU), `NR52` power, the two pulse channels with length, envelope and CH1's sweep, the wave channel and its RAM, the noise channel and its LFSR, the DACs and the `NR51`/`NR50` mix (Pan Docs, "Audio", "Audio Registers", "Audio Details"; GBCTR has no APU chapter). SameBoy is the model (`Core/apu.c`), DMG-B only; `PCM12`/`PCM34` and the CGB differences are phase 17. The APU runs in SameBoy's clock domain, 2 MiHz APU cycles with its `lf_div` and CH4 `alignment` as state, advanced in blocks from the same counter as the timer: gb-cycle's channel 4 never matched SameBoy on Zelda after translating that bookkeeping to T-cycles by hand (`docs/research/phase-8-notes.md`). Pre-research notes: `docs/research/phase-8-notes.md`.
 
