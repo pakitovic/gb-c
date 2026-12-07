@@ -332,7 +332,8 @@ static void m_cycle(gb_core_t *gb)
  *     (GB_CONFLICT_STAT_DMG; Pan Docs, "Spurious STAT interrupts"): every
  *     select bit is set for that clock, so the line rises if any condition
  *     holds. SameBoy's special case at display_state 7, which it calls "a
- *     hack" (sm83_cpu.c:135-141), is not copied (D8).
+ *     hack" (sm83_cpu.c:153-159), was not copied by D8; F-1 Race needs
+ *     it, and it is hack H2 (docs/HACKS.md; phase-7.md).
  * Rung 4 adds LCDC, on DMG one clock BEFORE the M-cycle starts
  * (GB_CONFLICT_DMG_LCDC, sm83_cpu.c:218-243: it applies the pending clocks
  * but 2, writes the old value with the new BG enable bit, applies one
@@ -704,7 +705,9 @@ static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
         return 1u;
     }
     if (addr == 0xFF41u) {
-        gb_bus_write(gb, addr, 0xFFu);
+        /* HACK: (docs/HACKS.md, H2; gb_ppu_stat_write_conflict) not $FF
+         * at the HBlank to OAM edge with the mode 0 select alone. */
+        gb_bus_write(gb, addr, gb_ppu_stat_write_conflict(gb));
         run_now(gb, 1u);
         gb_bus_write(gb, addr, value);
         return 1u;

@@ -279,6 +279,8 @@ list(APPEND gb_sc_tests sameboy_compare_joypad-dispatch
 # STOP's synthetic ROMs (stop_rom.h).
 list(APPEND gb_sc_tests sameboy_compare_stop-wake
   sameboy_compare_stop-halt-dma sameboy_frames_stop-frames)
+# The STAT write edge's synthetic ROM (stat_rom.h; docs/HACKS.md, H2).
+list(APPEND gb_sc_tests sameboy_compare_stat-write-edge)
 
 # Phase 7 gate, criterion 6 (docs/research/phase-7.md, D22): the .sav
 # gb-c saves after a gate ROM is SameBoy's byte for byte, but for an RTC
@@ -541,6 +543,20 @@ add_test(NAME sameboy_frames_stop-frames
           --synthetic stop-frames --frames 400)
 set_tests_properties(sameboy_frames_stop-frames PROPERTIES
   PASS_REGULAR_EXPRESSION "^no difference in 400 frames"
+  SKIP_RETURN_CODE 77)
+
+# Hack H2 (docs/HACKS.md; docs/research/phase-7.md, D26): stat-write-edge
+# writes STAT = $40 one M-cycle later on each pass across the start of a
+# visible line, with the mode 0 select alone (where SameBoy's DMG write
+# conflict leaves the mode 2 select clear) and with modes 0 and 2 (where
+# it does not), and reads IF after each write. Without H2 gb-c diverges at
+# entry 2215; 40,000 instructions cover both selections' sweeps.
+add_test(NAME sameboy_compare_stat-write-edge
+  COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
+          --synthetic stat-write-edge --max-instructions 40000)
+set_tests_properties(sameboy_compare_stat-write-edge PROPERTIES
+  PASS_REGULAR_EXPRESSION "^no divergence in 40000 instructions"
+  LABELS "phase7;sameboy-compare;gate"
   SKIP_RETURN_CODE 77)
 
 # A ROM given with --rom-sha256 is hashed before either core runs, and

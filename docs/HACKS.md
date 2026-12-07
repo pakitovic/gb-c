@@ -6,7 +6,7 @@ depth and compared against SameBoy, docboy and other open-source emulators,
 and only with the maintainer's explicit approval. This register exists so
 that someone can remove each hack once the real mechanism is understood.
 
-**Current hacks: 1** (H1).
+**Current hacks: 2** (H1, H2).
 
 ## Template
 
@@ -75,3 +75,48 @@ Copy this block for each new hack, newest last.
   and the pixel mixer sample `LCDC.1` (for example from docboy's model or
   a die-level reading of the DMG PPU) that yields both cases as one
   latch timing.
+
+### H2. A DMG STAT write leaves the mode 2 select clear at the HBlank to OAM edge
+
+- **Where:** `src/core/ppu.c:gb_ppu_stat_write_conflict`, used by
+  `src/core/bus.c:land_write` (both carry a `HACK:` comment).
+- **Motivating test:** `sameboy_frames_f1_race` (F-1 Race, a local
+  commercial ROM of the phase 7 gate), which differed from SameBoy at
+  frame 914 with its script and at frame 1,459 with no input.
+- **Approved:** 2026-12-07, by the maintainer; decision log of
+  `docs/research/phase-7.md` (D26).
+- **Behaviour:** a DMG `STAT` write is `$FF` for one clock and then the
+  value (Pan Docs, "Spurious STAT interrupts"; `phase-4.md`, D8). In the
+  dot where a visible line's LY has changed and STAT still reads mode 0,
+  after the mode 2 condition has been evaluated, that first clock keeps
+  the mode 2 select clear when the mode 0 select is set and the mode 2
+  select is clear, so the STAT line, which the mode 2 condition dropped,
+  does not rise and no STAT interrupt is requested. Only visible lines
+  take it, and not the first line after the LCD is turned on, which
+  SameBoy runs apart from `display_state` 7.
+- **Source it follows:** SameBoy `ea667ad7`, `Core/sm83_cpu.c:153-159`
+  (`GB_CONFLICT_STAT_DMG`): at `display_state` 7 with `STAT & $28` equal
+  to `$08` it writes `~$20` instead of `$FF`. Its comment: "The OAM
+  interrupt seems to be blocked by HBlank interrupts in that case, despite
+  the timing not making much sense for that. This is a hack to simulate
+  this effect."
+- **What was tried:** phase 4's D8 copied the conflict's `$FF` clock and
+  none of SameBoy's per-state cases; F-1 Race was the first listed ROM to
+  write STAT at that clock. No hardware account of why the mode 0 select
+  would block the mode 2 one there was found in Pan Docs, GBCTR or the
+  dossiers' sources.
+- **Emulators read:** SameBoy (the case above); docboy gets the same
+  result with another model: it does not lower the STAT line at the OAM
+  transition unless LYC matches the next line
+  (`Ppu::update_stat_irq_for_oam_mode`, `ppu.cpp:751-771`), so the `$FF`
+  clock finds the line already high.
+- **Guard test:** `sameboy_compare_stat-write-edge`
+  (`tools/sameboy-compare/stat_rom.c`) diverges at entry 2,215 without
+  the case; its passes with modes 0 and 2 selected turn red if the case
+  is applied there too. `sameboy_frames_f1_race` (local) differs again at
+  frame 914.
+- **What would remove it:** a T-cycle account of the STAT line at the
+  start of a visible line (for example docboy's, whose line is not
+  lowered there) that yields SameBoy's case and the other STAT write
+  conflicts as one mechanism, or a hardware test of a STAT write at that
+  clock.
