@@ -70,6 +70,13 @@ in its decision log:
    switches (a hidden layer or a muted channel changes no timing or
    emulated state). Day-to-day use is checked on the maintainer's machine
    against a written checklist (2026-12-07, Q4).
+9. The SDL3 frontend, `src/frontends/sdl3/`, has a budget of 2,000 lines
+   without tests, a row of its own in `AGENTS.md`: the loop, keyboard and
+   gamepad input, video, audio through `src/audio/`, rewind with
+   differences, on-screen text with its font, settings and the headless
+   mode. SameBoy's SDL frontend without its menu, debugger console and
+   shaders is about 1,650 lines. The debug switches inside the core count
+   in the PPU and APU rows (2026-12-07, Q5).
 
 ## Where gb-c stands
 
@@ -129,8 +136,7 @@ in its decision log:
 gb-cycle's desktop frontend is 52,357 lines of Rust with tests
 (`crates/gb-desktop`), with menus, settings migrations, recent files,
 profilers and HUDs, link sessions, camera and printer; about thirty of its
-PRs are frontend fixes. A budget row for the SDL3 frontend is proposed in
-question Q5.
+PRs are frontend fixes. Hence decision 9's budget.
 
 ## Open questions
 
@@ -140,7 +146,7 @@ Q1–Q8, asked one at a time; each answer becomes a decision above.
 - **Q2. Pacing:** decided, decision 6.
 - **Q3. User interface:** decided, decision 7.
 - **Q4. Gate:** decided, decision 8.
-- **Q5. Budget:** a line budget for `src/frontends/sdl3/`.
+- **Q5. Budget:** decided, decision 9.
 - **Q6. Debug switches' API:** the shape of the layer and mute calls, and
   whether the window flag is always compiled in or behind `#if`.
 - **Q7. Picture:** DMG palettes, scaling and frame blending.
