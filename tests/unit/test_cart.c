@@ -69,14 +69,16 @@ static uint8_t r(const bench *b, uint16_t addr)
 
 /* --- The loader (D10) ----------------------------------------------------- */
 
-/* The types this build runs: no MBC, MBC1, MBC2, ROM+RAM and MBC5, each
- * with or without RAM and battery, MBC5 with or without a motor (Pan Docs,
- * $0147). Every other byte is refused as unsupported, the mappers phase 7
- * has still to land among them, with no fallback to a nearby mapper. */
+/* The types this build runs: no MBC, MBC1, MBC2, ROM+RAM, MBC3 and MBC5,
+ * each with or without RAM and battery, MBC3 with or without its clock,
+ * MBC5 with or without a motor (Pan Docs, $0147; test_mbc3 checks the
+ * MBC3 rows). Every other byte is refused as unsupported, with no fallback
+ * to a nearby mapper. */
 static int supported(unsigned type)
 {
     return type <= 0x03u || type == 0x05u || type == 0x06u || type == 0x08u
-           || type == 0x09u || (type >= 0x19u && type <= 0x1Eu);
+           || type == 0x09u || (type >= 0x0Fu && type <= 0x13u)
+           || (type >= 0x19u && type <= 0x1Eu);
 }
 
 static void test_loader_refuses_every_other_type(gbt_ctx *t)
@@ -153,7 +155,7 @@ static void test_no_ram_size_exceeds_the_buffer(gbt_ctx *t)
 static void test_refused_load_keeps_the_cartridge(gbt_ctx *t)
 {
     bench *b = bench_new(0x10000u, 0x03, 0x02);
-    bench *other = bench_alloc(0x8000u, 0x13, 0x00); /* MBC3: not yet */
+    bench *other = bench_alloc(0x8000u, 0x20, 0x00); /* MBC6: phase 20 */
 
     gb_cart_write(&b->cart, 0x0000u, 0x0A);
     gb_cart_write(&b->cart, 0x2000u, 0x03);

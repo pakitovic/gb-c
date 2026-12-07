@@ -145,6 +145,7 @@ static void power_on_reset(gb_core_t *gb)
 {
     memset(&gb->cpu, 0, sizeof gb->cpu);
     gb->clocks = 0u;
+    gb->cart_clock = 0u;
     gb->ppu_owed = 0u;
     gb->dma_owed = 0u;
     gb->dma_due = 0u;
@@ -175,6 +176,11 @@ static void report_motor_off(const gb_core_t *gb, uint8_t was_on)
 
 static void reset(gb_core_t *gb)
 {
+    /* The cartridge's clock runs on its own battery and crystal: a reset
+     * neither stops nor clears it (SameBoy keeps its rtc section through
+     * GB_reset(), gb.c:1713-1716; phase-7.md, D14). It runs up to now,
+     * then counts on from clock 0 with the system. */
+    gb_cart_advance(&gb->cart, gb->clocks - gb->cart_clock);
     gb_cart_reset(&gb->cart);
     if (gb->boot_rom_loaded) {
         power_on_reset(gb);
@@ -193,6 +199,7 @@ static void reset(gb_core_t *gb)
     gb->cpu.pc = 0x0100u;
     gb->cpu.sp = 0xFFFEu;
     gb->clocks = 0u;
+    gb->cart_clock = 0u;
     gb->ppu_owed = 0u;
     gb->dma_owed = 0u;
     gb->dma_due = 0u;
@@ -223,8 +230,10 @@ gb_status gb_load_rom(gb_core_t *gb, const uint8_t *rom, size_t size)
     uint8_t motor = gb_cart_motor(&gb->cart);
     gb_status status = gb_cart_load(&gb->cart, rom, size);
 
-    if (status == GB_OK)
+    if (status == GB_OK) {
+        gb->cart_clock = gb->clocks; /* the new clock starts now (D14) */
         report_motor_off(gb, motor);
+    }
     return status;
 }
 
