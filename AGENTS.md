@@ -70,6 +70,7 @@ These rules exist because passing tests with hacks produces an emulator that fai
 | Joypad | 250 |
 | Bus + memory map (without the cartridge) | 1,000 |
 | Cartridge + mappers (`cart.c`, one file per mapper, RTC, `.sav`) | 1,000 |
+| Audio output module (outside the core, `src/audio/`; `docs/research/phase-8.md`, D28) | 600 |
 | Persistence codecs (outside the core; `docs/research/persistence-layer.md`) | 300 |
 | Persistence files (outside the core; same note) | 300 |
 
