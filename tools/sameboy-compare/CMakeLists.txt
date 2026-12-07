@@ -7,8 +7,8 @@
 # rest of the repository, no SameBoy, unit-tested (tests/sameboy-compare/)
 # on every CI job.
 add_library(gbsc STATIC compare.c rom.c ppu_rom.c dispatch_rom.c dma_rom.c
-  dma_ppu_rom.c oam_bug_rom.c joypad_rom.c stop_rom.c stat_rom.c battery.c
-  audio.c)
+  dma_ppu_rom.c oam_bug_rom.c joypad_rom.c stop_rom.c stat_rom.c apu_rom.c
+  battery.c audio.c)
 target_include_directories(gbsc PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(gbsc PUBLIC gb_compile_options)
 if(MSVC)

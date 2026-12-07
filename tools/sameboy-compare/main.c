@@ -92,6 +92,7 @@
  * other error, 77 skipped (a ROM or the boot ROM is missing, as gb-romtest
  * reports it).
  */
+#include "apu_rom.h"
 #include "battery.h"
 #include "compare.h"
 #include "dispatch_rom.h"
@@ -382,7 +383,8 @@ static int load_rom(const options *o, uint8_t **rom, size_t *size)
         || gbsc_make_oam_bug_rom(*rom, o->synthetic) == 0
         || gbsc_make_joypad_rom(*rom, o->synthetic) == 0
         || gbsc_make_stop_rom(*rom, o->synthetic) == 0
-        || gbsc_make_stat_rom(*rom, o->synthetic) == 0)
+        || gbsc_make_stat_rom(*rom, o->synthetic) == 0
+        || gbsc_make_apu_rom(*rom, o->synthetic) == 0)
         return 0;
     if (parse_kind(o->synthetic, &kind) != 0) {
         free(*rom);
@@ -1050,7 +1052,8 @@ static int run_make_rom(const options *o)
         && gbsc_make_oam_bug_rom(rom, o->synthetic) != 0
         && gbsc_make_joypad_rom(rom, o->synthetic) != 0
         && gbsc_make_stop_rom(rom, o->synthetic) != 0
-        && gbsc_make_stat_rom(rom, o->synthetic) != 0) {
+        && gbsc_make_stat_rom(rom, o->synthetic) != 0
+        && gbsc_make_apu_rom(rom, o->synthetic) != 0) {
         if (parse_kind(o->synthetic, &kind) != 0)
             return EXIT_USAGE;
         gbsc_make_rom(rom, kind);

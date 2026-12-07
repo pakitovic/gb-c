@@ -245,7 +245,8 @@ static void collect(void *user, const char *line)
 }
 
 /* The writes before the differing change, oldest first, the last
- * GBSC_AUDIO_WRITES of them. */
+ * GBSC_AUDIO_SHOWN of them, however many came after it in the frame
+ * being compared. */
 static void test_writes(gbt_ctx *t)
 {
     static char out[4096];
@@ -253,12 +254,12 @@ static void test_writes(gbt_ctx *t)
     unsigned i;
 
     gbsc_audio_log_init(&a);
-    for (i = 0; i < 20u; i++)
+    for (i = 0; i < 40u; i++)
         gbsc_audio_log_write(&a, 100u + i, (uint16_t)(0xFF10u + i), (uint8_t)i);
     out[0] = '\0';
     gbsc_audio_report_writes(&a, 118u, collect, out);
-    GBT_CHECK(t, strstr(out, "$FF13") == NULL);
-    GBT_CHECK(t, strstr(out, "  $FF14 <- $04 at 104\n") == out);
+    GBT_CHECK(t, strstr(out, "$FF11") == NULL);
+    GBT_CHECK(t, strstr(out, "  $FF12 <- $02 at 102\n") == out);
     GBT_CHECK(t, strstr(out, "$FF21 <- $11 at 117\n") != NULL);
     GBT_CHECK(t, strstr(out, "$FF22") == NULL);
     GBT_CHECK(t, strcmp(gbsc_audio_what_name(5u), "NR51") == 0);
