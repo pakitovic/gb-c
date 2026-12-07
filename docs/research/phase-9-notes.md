@@ -77,6 +77,13 @@ in its decision log:
    mode. SameBoy's SDL frontend without its menu, debugger console and
    shaders is about 1,650 lines. The debug switches inside the core count
    in the PPU and APU rows (2026-12-07, Q5).
+10. The layer and channel switches are always compiled in, applied with no
+    branch in the hot loop: a pixel leaving the FIFO is ANDed with its
+    layer's mask (3 or 0) and a channel's level with its own (15 or 0), so
+    `AGENTS.md`'s rule (precision configurable at compile time, never an
+    `if` in the hot loop) holds and every build has them; their cost is
+    measured in phase 22. The proposed API, settled in the dossier: one
+    mask of hidden layers and one of muted channels (2026-12-07, Q6).
 
 ## Where gb-c stands
 
@@ -147,8 +154,7 @@ Q1–Q8, asked one at a time; each answer becomes a decision above.
 - **Q3. User interface:** decided, decision 7.
 - **Q4. Gate:** decided, decision 8.
 - **Q5. Budget:** decided, decision 9.
-- **Q6. Debug switches' API:** the shape of the layer and mute calls, and
-  whether the window flag is always compiled in or behind `#if`.
+- **Q6. Debug switches:** decided, decision 10.
 - **Q7. Picture:** DMG palettes, scaling and frame blending.
 - **Q8. CI:** where the SDL3 frontend is built, given which runners ship
   SDL3.

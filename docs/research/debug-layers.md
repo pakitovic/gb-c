@@ -109,6 +109,8 @@ flags in phase 9.
   phase 0): its shape, settled in phase 9.
 - Whether the window flag is always present or compiled in with `#if`
   (`AGENTS.md`, timing model: configurable precision at compile time, never
-  an `if` in the hot loop), settled with the API in phase 9.
+  an `if` in the hot loop). Decided (maintainer, 2026-12-07): always
+  compiled in, applied as a mask with no branch
+  (`docs/research/phase-9-notes.md`, decision 10).
 - Whether the mask also reaches the ICD pixel output for the bsnes plugin
   (phase 21), as SameBoy's does (`display.c:755-758`).
