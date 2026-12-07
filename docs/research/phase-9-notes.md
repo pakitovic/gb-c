@@ -1,0 +1,124 @@
+# Phase 9 pre-research notes — SDL3 frontend
+
+**This is not the phase 9 dossier.** These are notes gathered on 2026-12-07,
+while refining phase 9 in `docs/ROADMAP.md`, during phase 8. Nothing here
+has been reviewed as a decision except the list below. When phase 9 starts,
+its research dossier `docs/research/phase-9.md` confirms each point against
+its source, absorbs what holds, and this file is deleted (git history keeps
+it).
+
+Sources read: SameBoy `f94e607` (`SDL/main.c`, `SDL/audio.c`,
+`Core/rewind.c`, `Core/timing.c`); gb-cycle `fca4fb1f` (lessons only,
+`AGENTS.md`): `crates/gb-desktop` (`frontend/runtime.rs`,
+`frontend/timing.rs`), `crates/gb-core/src/rewind.rs` and the history of
+its PRs #52, #89, #91, #120, #139; gb-c's own notes
+`docs/research/debug-layers.md`, `docs/research/persistence-layer.md` and
+`docs/research/phase-8.md` (D13, D27, D28); the gb-cycle layers report of
+2026-12-03.
+
+## Decisions taken before this refinement
+
+Maintainer's decisions, 2026-12-03 to 2026-12-07; the dossier records them
+in its decision log:
+
+1. The SDL3 frontend is for day-to-day use, with rewind and fast forward
+   (ROADMAP, 2026-12-03).
+2. The debug switches land in phase 9, core and UI together: BG, window
+   and object layers, masked as a pixel leaves the FIFO, with a debug-only
+   window flag per FIFO load; and a mute switch per audio channel at the
+   mix, as SameBoy's `GB_set_channel_muted()`. Neither changes emulated
+   state or timing (`docs/research/debug-layers.md`; 2026-12-03 and
+   2026-12-06).
+3. The persistence layer is a library of its own from phase 9, outside the
+   core and the frontends, in two levels (codecs, files), with 300 lines
+   each; the frontend decides when to save by comparing copies of the
+   `.sav`; foreign save layouts, such as mGBA's packed MBC2 RAM, are
+   converted there, never in the core (`docs/research/persistence-layer.md`;
+   2026-12-07).
+4. Audio reaches the frontend through phase 8's output module, `src/audio/`
+   with `include/gb/gb_audio.h`: high-pass filter, DAC fade and resampling
+   in integer arithmetic, outside the emulated state (`docs/research/
+   phase-8.md`, D13, D27, D28).
+5. Rewind is built in phase 9 on an in-process snapshot: the frontend
+   copies `gb_core_t` into memory it owns, storing frames as differences
+   from the previous one, as SameBoy's `Core/rewind.c` does. A snapshot is
+   valid only in the same running binary with the same ROM, framebuffer and
+   callbacks, and is never written to disk; portable save states stay in
+   phase 14, which may later rebuild rewind on them (2026-12-07, Q1).
+
+## Where gb-c stands
+
+- The core has no frontend and no self-sync: it never paces itself against
+  wall-clock time (`AGENTS.md`, rule 7; ROADMAP, phase 0). The frontend
+  drives emulated time with `gb_run_frame()` or `gb_step()` and must pace
+  itself. SameBoy's core paces itself (`GB_timing_sync_turbo()`,
+  `Core/timing.c`), so its SDL loop is not a model for this part.
+- The public API already has what a player needs: the framebuffer
+  (`gb_set_framebuffer()`, 2-bit shades in `gb_pixel`), the joypad
+  (`gb_set_joypad()`), the `vblank`, `audio` and `rumble` callbacks, the
+  `.sav` (`gb_save_battery()`, `gb_load_battery()`, with the Unix time
+  passed in) and the boot ROM (`gb_load_boot_rom()`; without one the core
+  starts in the post-boot state, `docs/research/phase-3.md`, D6).
+- `gb_core_t` is one flat block the frontend allocates: 148,400 bytes on
+  x86-64 at `f33a0b6`, 128 KiB of it cartridge RAM. Its only pointers are
+  the ROM the frontend lends, the framebuffer and the callbacks with their
+  `user` pointer.
+- There are no save states: they are phase 14 ("the whole core state
+  serialised byte by byte, independent of endianness and data model").
+
+## Rewind and fast forward
+
+- **SameBoy** builds rewind inside the core on its save states
+  (`Core/rewind.c`): a key state every 255 frames
+  (`GB_REWIND_FRAMES_PER_KEY`) and, between keys, each frame as a
+  difference from the previous one, run-length compressed; the length is
+  set in seconds (`GB_set_rewind_length()`). Fast forward is the core's
+  turbo mode, with audio thinned (`SDL/main.c`, `gb_audio_callback()`).
+- **gb-cycle** (lessons only) built rewind on its save states too, in the
+  same PR that finished them (#89, its "phase 8"), with full snapshots
+  bounded by a memory cap (64–512 MiB options), subframe captures and
+  speed multipliers. Its fast forward first shipped with optimisation
+  paths that were removed in the same PR (#91).
+- **The tension in gb-c:** rewind needs the state kept and restored, and
+  portable save states are phase 14. Two ways are possible (question Q1):
+  an in-process snapshot (a copy of `gb_core_t` the frontend owns, valid
+  only in the same running binary, never written to disk), or rewind moved
+  to phase 14, built on its serialisation.
+
+## Pacing
+
+- With no self-sync, the frontend owns the clock. gb-cycle's pacer slept to
+  a frame deadline and corrected it from the audio queue's length
+  (`frontend/timing.rs`, `FramePacer`, PR #52), and needed further fixes
+  (#120); it also fed wall-clock ticks into the cartridge RTC
+  (`HostRtcSync`, #139), which phase 7 forbids: the RTC counts emulated
+  clocks and the time elapsed off-session enters only through the `.sav`
+  (`docs/research/phase-7.md`).
+- The choice is which clock is the master: the audio device (run the core
+  until the queue holds a target latency, present the last frame), the
+  display's vsync (one frame per refresh, resample audio to absorb the
+  59.73 Hz against 60 Hz drift), or a timer (question Q2).
+
+## Size
+
+gb-cycle's desktop frontend is 52,357 lines of Rust with tests
+(`crates/gb-desktop`), with menus, settings migrations, recent files,
+profilers and HUDs, link sessions, camera and printer; about thirty of its
+PRs are frontend fixes. A budget row for the SDL3 frontend is proposed in
+question Q5.
+
+## Open questions
+
+Q1–Q8, asked one at a time; each answer becomes a decision above.
+
+- **Q1. Rewind's foundation:** decided, decision 5.
+- **Q2. Pacing:** which clock drives the loop (audio, vsync or a timer).
+- **Q3. User interface:** hotkeys and on-screen text only, or menus.
+- **Q4. Gate:** how a frontend is judged objectively (a headless mode with
+  frame and audio hashes, rewind determinism, codec tests).
+- **Q5. Budget:** a line budget for `src/frontends/sdl3/`.
+- **Q6. Debug switches' API:** the shape of the layer and mute calls, and
+  whether the window flag is always compiled in or behind `#if`.
+- **Q7. Picture:** DMG palettes, scaling and frame blending.
+- **Q8. CI:** where the SDL3 frontend is built, given which runners ship
+  SDL3.
