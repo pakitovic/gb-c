@@ -13,7 +13,7 @@ corrected.
 
 **Status: draft, 2026-12-07.** D1–D10 were taken by the maintainer while the
 roadmap was refined (PR #94). D11–D24 are proposed. Q1–Q4 are put to the
-maintainer one at a time; Q1 is decided (D25).
+maintainer one at a time; Q1 and Q2 are decided (D25, D26).
 
 Phase 8 adds the DMG audio processing unit behind `$FF10`–`$FF3F`: the frame
 sequencer, `NR52` power, the two pulse channels with length, envelope and
@@ -399,12 +399,12 @@ CH4's events (`sbmusic.c`):
 | Zelda: Link's Awakening (USA, Europe) (Rev 2) | intro (storm at sea, frames ~1,500–4,000, CH4 heavy), then the title tune (frames ~4,000–6,500, no CH4); the attract cycle repeats from frame ~7,000 | 787,782 changes, 76 `NR43` writes, 18 delayed starts by frame 4,000 | 6,500 |
 | Donkey Kong (World) (Rev 1) (SGB Enhanced) | title and attract demos, no repeat in 10,700 frames | 1,030,368 changes, 595 `NR43` writes, 262 delayed starts by frame 4,000 | 4,000 |
 | Metroid II: Return of Samus (World) | title tune (CH1–CH3 from frame ~1,500), then the intro demo with CH4 (frames ~5,500–8,000); the cycle repeats from frame ~8,500 | 20,708 changes, 96 `NR43` writes by frame 8,000 | 8,000 |
-| Super Mario Land (W) (V1.1) | **nothing without input**: the boot chime, then a silent title screen; with Start pressed at frame 700, world 1-1's music until time runs out | with Start: 1,540,630 changes, 230 `NR43` writes, 111 delayed starts by frame 3,000 | 4,000 with one Start press (Q2) |
+| Super Mario Land (W) (V1.1) | **nothing without input**: the boot chime, then a silent title screen; with Start pressed at frame 700, world 1-1's music until time runs out | with Start: 1,540,630 changes, 230 `NR43` writes, 111 delayed starts by frame 3,000 | 4,000 with one Start press (D26) |
 
 The counts are SameBoy's; gb-c's run is the gate, compared change by
 change (decision 6). Zelda's intro is still the sharpest CH4 case, as the
 notes found; Donkey Kong takes the most `NR43` writes and delayed starts.
-Super Mario Land contradicts decision 8's "no input": see Q2.
+Super Mario Land contradicts decision 8's "no input": D26.
 
 ## Decisions
 
@@ -623,12 +623,20 @@ D20 did with docboy's latch ROMs. docboy's sweep model is not taken. If one
 of them passes during development, gb-c has left SameBoy's model and the
 change is analysed before the expectation is touched.
 
+### D26. Super Mario Land with one Start press (Q2)
+
+Maintainer's decision (2026-12-07). With no input Super Mario Land plays
+only the boot chime and a silent title screen, so it would test nothing
+but CH1's chime. Its comparison runs the phase 6 input script with Start
+held for 10 frames from frame 700, which reaches world 1-1's music (a press
+at frame 1,200, during the title screen's demo, does not), for 4,000
+frames. The three other ROMs keep no input. Measured on SameBoy, by frame
+3,000: 1,540,630 CH4 level changes, 230 `NR43` writes, 111 delayed starts.
+
 ## Open questions (one at a time)
 
 1. (Decided, D25.) docboy's eleven CH1 sweep failures.
-2. **Super Mario Land needs Start.** With no input it plays only the boot
-   chime. Press Start once at frame 700 through the input script, as phase
-   7's ROMs did (recommended), or replace it with another title-music ROM.
+2. (Decided, D26.) Super Mario Land needs Start.
 3. **SameBoy's DAC delay.** In the output module as its own resampler's
    latency (recommended, D18), or copied as SameBoy's fixed half-kernel.
 4. **Where the output module lives.** A library of its own beside the
@@ -646,7 +654,7 @@ change is analysed before the expectation is touched.
 | `same-suite.cmake` | `apu/div_write_trigger`, `_10` | yes | `mooneye-registers` | |
 | `mooneye.cmake` | `bits/unused_hwio-GS`, `boot_hwio-dmgABCmgb` | yes | `mooneye-registers` | |
 | `sameboy-compare` | `7-timing_effect` 10,000,000; synthetic `NR43`/`NR42` and CH3 retrigger ROMs; `dmg_sound` singles (`audio`) | | | |
-| local | Zelda 6,500, Donkey Kong 4,000, Metroid II 8,000, Super Mario Land 4,000 (Q2) | yes | `sameboy-compare audio` | `skipped` in CI |
+| local | Zelda 6,500, Donkey Kong 4,000, Metroid II 8,000, Super Mario Land 4,000 with Start at frame 700 (D26) | yes | `sameboy-compare audio` | `skipped` in CI |
 | held-out | Gambatte `sound/*dmg08*_out<hex>` with a DMG screen result | as Gambatte | `framebuffer` against Gambatte's digit patterns | disabled until closing |
 
 The held-out count is fixed when the list is written: the roadmap says 50,
@@ -655,8 +663,9 @@ screen result.
 
 ## Proposed amendments to the roadmap
 
-- Commercial ROMs: Super Mario Land with one Start press, if Q2 is decided
-  so ("no input" becomes "no input but Start for Super Mario Land").
+- Commercial ROMs: Super Mario Land with one Start press at frame 700
+  (D26): "no input" becomes "no input but one Start press for Super Mario
+  Land".
 - Frame counts: Zelda 6,500, Donkey Kong 4,000, Metroid II 8,000, Super
   Mario Land 4,000.
 - docboy: the eleven are named `EXPECT fail` (D25).
@@ -674,3 +683,4 @@ APU 2,500 (`src/core/apu.c`); measured at each step and at closing.
 | D1–D10 | As listed above | Maintainer, 2026-12-03 to 2026-12-07 (PR #94) |
 | D11–D24 | Proposed | Draft, 2026-12-07 |
 | D25 | docboy's eleven CH1 sweep ROMs `EXPECT fail`, as SameBoy (Q1) | Maintainer, 2026-12-07 |
+| D26 | Super Mario Land with one Start press at frame 700 (Q2) | Maintainer, 2026-12-07 |
