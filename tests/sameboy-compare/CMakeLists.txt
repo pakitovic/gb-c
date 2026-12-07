@@ -234,13 +234,6 @@ set(gb_sc_oam_bug_synthetic_roms oam-bug-read oam-bug-read-inc oam-bug-inc-bc
   oam-bug-read-edge oam-bug-write-edge)
 set(gb_sc_oam_bug_synthetic_instructions 350000)
 set(gb_sc_oam_bug_synthetic_tests "")
-add_test(NAME sameboy_audio_apu-pulse
-  COMMAND sameboy-compare audio --boot-rom "${gb_sc_boot_rom}"
-          --synthetic apu-pulse --frames 650)
-set_tests_properties(sameboy_audio_apu-pulse PROPERTIES
-  SKIP_RETURN_CODE 77
-  PASS_REGULAR_EXPRESSION "^no difference in 650 frames")
-
 foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
   list(APPEND gb_sc_oam_bug_synthetic_tests sameboy_compare_${rom})
 endforeach()
@@ -784,6 +777,13 @@ foreach(entry IN LISTS gb_sc_audio_roms)
       PASS_REGULAR_EXPRESSION "^no difference in ${frames} frames")
   endif()
 endforeach()
+
+add_test(NAME sameboy_audio_apu-pulse
+  COMMAND sameboy-compare audio --boot-rom "${gb_sc_boot_rom}"
+          --synthetic apu-pulse --frames 650)
+set_tests_properties(sameboy_audio_apu-pulse PROPERTIES
+  SKIP_RETURN_CODE 77
+  PASS_REGULAR_EXPRESSION "^no difference in 650 frames")
 
 foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
   add_test(NAME sameboy_compare_${rom}
