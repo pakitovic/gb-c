@@ -711,6 +711,45 @@ Written in D22's first step (measured on SameBoy ea667ad7,
   native jobs run them in every preset, not only `asan-ubsan`, since
   natively they take seconds, and the nightly run keeps them everywhere.
 
+## Development log
+
+### Step 2: registers and power
+
+`src/core/apu.c` holds `$FF10`–`$FF3F` as SameBoy's `io_registers[]` do,
+wave RAM included: reads OR in the read masks (`GB_apu_read()`), `NR52` is
+built from the power bit and four channel flags, power-off clears
+`NR10`–`NR51` and the flags and keeps wave RAM, and a DMG powered off
+still takes `NR11`, `NR21`, `NR31` and `NR41`, minus the duty bits
+(`GB_apu_write()`). Wave RAM is drawn after OAM (D14): bytes 0–14 only,
+since SameBoy's loop (`Core/gb.c`, `reset_ram()`) stops one short and
+`$FF3F` keeps the 0 of its reset, as the committed dumps show. The
+post-boot registers are the boot ROM's writes (`NR52 = $80`,
+`NR11 = $80`, `NR12 = NR51 = $F3`, `NR50 = $77`, `NR13 = $C1`,
+`NR14 = $87`), CH1 on (D15).
+
+`NR52`'s flags need the two register-level edges that set and clear them:
+a DAC turned off turns its channel off, and a trigger turns its channel on
+when its DAC is on. The rest of each trigger, and everything else that
+turns a channel off (length, sweep overflow, CH4's delayed start), comes
+with its channel's step. While CH3 plays, wave RAM reads `$FF` and drops
+writes: the DMG window on CH3's own fetch comes with CH3.
+
+Passing: Blargg `01-registers`, docboy `boot_regs_audio` and `_off`,
+Mooneye `boot_hwio-dmgABCmgb` (the chime's trigger turns CH1 on), the
+post-boot dump's `$FF10`–`$FF3F` and the power-on wave RAM against
+SameBoy. `11-regs after power` needs a trigger, the sweep and CH4's length
+(its source, `set_test` 2–4) and moves to the fifth step. With channels
+that only a DAC or `NR52` turns off, 91 docboy ROMs that read a flag where
+the hardware still has the channel on, and sixteen CH3 ROMs that find wave
+RAM as the bus pulled high leaves it, pass before their mechanism: they
+leave the pending list and stay gate tests, as phase 3's `timer/div_write`
+did. Seven of D25's eleven stop failing the same way until the sweep lands
+and are not `EXPECT fail` until the fifth step (`tests/roms/docboy.cmake`).
+Maintainer's decision (2026-12-07, D29).
+
+`$FF10`–`$FF3F` in `src/core/apu.c`: 188 lines of 2,500. The bus row:
+874 of 1,000.
+
 ## Amendments to the roadmap (made with this dossier)
 
 - Commercial ROMs: Super Mario Land with one Start press at frame 700
@@ -741,3 +780,4 @@ at each step and at closing.
 | D26 | Super Mario Land with one Start press at frame 700 (Q2) | Maintainer, 2026-12-07 |
 | D27 | The DAC delay is the output module's own resampler latency (Q3) | Maintainer, 2026-12-07 |
 | D28 | The output module is a library of its own, `src/audio/` (Q4) | Maintainer, 2026-12-07 |
+| D29 | Tests a step makes pass before their mechanism leave the pending list and stay gate tests (precedent: phase 3's `timer/div_write`); D25's ROMs that stop failing that way are not `EXPECT fail` until the sweep lands (step 2) | Maintainer, 2026-12-07 |
