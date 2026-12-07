@@ -4,9 +4,13 @@
  *
  * Each core's output is the list of changes its mixer sees: a channel's
  * level (0-15), NR50, NR51 or the mask of enabled DACs, each with the
- * clock it changed at (include/gb/gb.h, gb_callbacks.audio; D13). The two
- * lists must be equal, entry by entry; the first entry that differs is
- * reported with the APU writes the program made before it.
+ * clock it changed at (include/gb/gb.h, gb_callbacks.audio; D13). Within
+ * one clock only the net value of each counts: the order the changes came
+ * in and a change undone at the same clock are not seen, since gb.h fixes
+ * neither and SameBoy, sampled once per APU cycle, cannot show them. The
+ * two lists, ordered by clock and then by what, must be equal entry by
+ * entry; the first entry that differs is reported with the APU writes the
+ * program made before it.
  *
  * Pure strict C17 with no SameBoy and no core, unit-tested on synthetic
  * streams (tests/sameboy-compare/test_audio.c), as the trace comparator
@@ -43,9 +47,11 @@ typedef struct gbsc_audio_write {
 typedef struct gbsc_audio_log {
     gbsc_audio_event *events;
     size_t count, capacity;
-    uint8_t values[GBSC_AUDIO_WHAT_COUNT]; /* current value of each */
-    uint64_t total;                        /* changes recorded, ever */
-    uint64_t hash; /* FNV-1a 64 over every change, ever */
+    uint8_t values[GBSC_AUDIO_WHAT_COUNT];    /* current value of each */
+    uint64_t open_clock;                      /* clock of the latest change */
+    uint8_t open_from[GBSC_AUDIO_WHAT_COUNT]; /* values before open_clock */
+    uint64_t total; /* changes compared equal and dropped, ever */
+    uint64_t hash;  /* FNV-1a 64 over those changes */
     int out_of_memory;
     gbsc_audio_write writes[GBSC_AUDIO_WRITES]; /* ring of the last ones */
     unsigned write_count;                       /* ever, mod 2^32 */
@@ -56,7 +62,10 @@ void gbsc_audio_log_free(gbsc_audio_log *log);
 
 /* Records a change. A value equal to the current one is not a change and
  * is dropped (SameBoy re-mixes on some calls that change nothing,
- * Core/apu.c, update_sample_internal(); D13), as is a what out of range. */
+ * Core/apu.c, update_sample_internal(); D13), as is a what out of range.
+ * Clocks must not go back. A second change of the same what at the same
+ * clock replaces the first, and removes it if the value is back to the
+ * one before that clock; changes at one clock are kept ordered by what. */
 void gbsc_audio_log_push(gbsc_audio_log *log, uint64_t clock, unsigned what,
                          uint8_t value);
 

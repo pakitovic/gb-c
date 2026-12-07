@@ -31,35 +31,61 @@ static uint64_t fnv_byte(uint64_t hash, uint8_t byte)
     return (hash ^ byte) * FNV_PRIME;
 }
 
-void gbsc_audio_log_push(gbsc_audio_log *log, uint64_t clock, unsigned what,
-                         uint8_t value)
+static int reserve(gbsc_audio_log *log)
 {
-    gbsc_audio_event *e;
-    unsigned i;
-
-    if (what >= GBSC_AUDIO_WHAT_COUNT || log->values[what] == value)
-        return;
-    log->values[what] = value;
     if (log->count == log->capacity) {
         size_t cap = log->capacity == 0 ? 4096u : log->capacity * 2u;
         gbsc_audio_event *grown = realloc(log->events, cap * sizeof *grown);
         if (grown == NULL) {
             log->out_of_memory = 1;
-            return;
+            return 0;
         }
         log->events = grown;
         log->capacity = cap;
     }
-    e = &log->events[log->count++];
-    e->clock = clock;
-    e->what = (uint8_t)what;
-    e->value = value;
-    log->total++;
-    /* Byte by byte, so the hash does not depend on byte order. */
-    for (i = 0; i < 8u; i++)
-        log->hash = fnv_byte(log->hash, (uint8_t)(clock >> (8u * i)));
-    log->hash = fnv_byte(log->hash, (uint8_t)what);
-    log->hash = fnv_byte(log->hash, value);
+    return 1;
+}
+
+void gbsc_audio_log_push(gbsc_audio_log *log, uint64_t clock, unsigned what,
+                         uint8_t value)
+{
+    size_t i;
+
+    if (what >= GBSC_AUDIO_WHAT_COUNT)
+        return;
+    if (clock != log->open_clock) {
+        log->open_clock = clock;
+        memcpy(log->open_from, log->values, sizeof log->open_from);
+    }
+    if (log->values[what] == value)
+        return;
+    log->values[what] = value;
+    /* The changes of the open clock sit at the tail, ordered by what: the
+     * net value of each what at this clock replaces an earlier one, and a
+     * value back to where the clock started is no change at all. */
+    i = log->count;
+    while (i > 0 && log->events[i - 1].clock == clock
+           && log->events[i - 1].what > what)
+        i--;
+    if (i > 0 && log->events[i - 1].clock == clock
+        && log->events[i - 1].what == what) {
+        if (value == log->open_from[what]) {
+            memmove(&log->events[i - 1], &log->events[i],
+                    (log->count - i) * sizeof *log->events);
+            log->count--;
+        } else {
+            log->events[i - 1].value = value;
+        }
+        return;
+    }
+    if (!reserve(log))
+        return;
+    memmove(&log->events[i + 1], &log->events[i],
+            (log->count - i) * sizeof *log->events);
+    log->events[i].clock = clock;
+    log->events[i].what = (uint8_t)what;
+    log->events[i].value = value;
+    log->count++;
 }
 
 void gbsc_audio_log_write(gbsc_audio_log *log, uint64_t clock, uint16_t address,
@@ -77,8 +103,20 @@ static void drop(gbsc_audio_log *log, size_t n)
 {
     /* An empty log has no buffer yet: memmove() must not see NULL even
      * for zero bytes (C17 7.24.1p2). */
+    size_t i;
+    unsigned k;
+
     if (n == 0)
         return;
+    for (i = 0; i < n; i++) {
+        const gbsc_audio_event *e = &log->events[i];
+        /* Byte by byte, so the hash does not depend on byte order. */
+        for (k = 0; k < 8u; k++)
+            log->hash = fnv_byte(log->hash, (uint8_t)(e->clock >> (8u * k)));
+        log->hash = fnv_byte(log->hash, e->what);
+        log->hash = fnv_byte(log->hash, e->value);
+    }
+    log->total += n;
     memmove(log->events, log->events + n,
             (log->count - n) * sizeof *log->events);
     log->count -= n;
@@ -113,7 +151,7 @@ gbsc_audio_status gbsc_audio_compare(gbsc_audio_log *a, gbsc_audio_log *b,
             break;
     }
     if (i < n || na != nb) {
-        *index = a->total - a->count + i;
+        *index = a->total + i;
         *a_event = i < na ? a->events[i] : none;
         *b_event = i < nb ? b->events[i] : none;
         return GBSC_AUDIO_DIFFERS;

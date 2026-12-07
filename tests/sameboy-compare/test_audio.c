@@ -37,10 +37,11 @@ static void test_identical_streams(gbt_ctx *t)
     gbsc_audio_log_init(&b);
     feed(&a, 1000u, 1000u);
     feed(&b, 1000u, 1000u);
-    GBT_CHECK(t, a.total == 1000u);
+    GBT_CHECK(t, a.count == 1000u);
     GBT_CHECK(t, gbsc_audio_compare(&a, &b, UINT64_MAX, &index, &x, &y)
                      == GBSC_AUDIO_SAME);
     GBT_CHECK(t, a.count == 0u && b.count == 0u);
+    GBT_CHECK(t, a.total == 1000u && b.total == 1000u);
     GBT_CHECK(t, a.hash == b.hash);
     gbsc_audio_log_free(&a);
     gbsc_audio_log_free(&b);
@@ -130,7 +131,7 @@ static void test_no_change(gbt_ctx *t)
     gbsc_audio_log_push(&a, 6u, 2u, 3u);
     gbsc_audio_log_push(&a, 8u, 2u, 3u);
     gbsc_audio_log_push(&a, 8u, GBSC_AUDIO_WHAT_COUNT, 3u);
-    GBT_CHECK(t, a.total == 1u && a.count == 1u);
+    GBT_CHECK(t, a.count == 1u);
     GBT_CHECK(t, a.events[0].clock == 6u && a.events[0].value == 3u);
     gbsc_audio_log_free(&a);
 }
@@ -153,21 +154,86 @@ static void test_empty_streams(gbt_ctx *t)
     gbsc_audio_log_free(&b);
 }
 
-/* The hash depends on every field of every change. */
-static void test_hash(gbt_ctx *t)
+/* The hash of one change, once compared equal with its twin. */
+static uint64_t hash_of(uint64_t clock, unsigned what, uint8_t value)
 {
-    gbsc_audio_log a, b, c;
+    gbsc_audio_log a, b;
+    gbsc_audio_event x, y;
+    uint64_t index = 0, hash;
 
     gbsc_audio_log_init(&a);
     gbsc_audio_log_init(&b);
-    gbsc_audio_log_init(&c);
-    gbsc_audio_log_push(&a, 10u, 0u, 5u);
-    gbsc_audio_log_push(&b, 12u, 0u, 5u);
-    gbsc_audio_log_push(&c, 10u, 1u, 5u);
-    GBT_CHECK(t, a.hash != b.hash && a.hash != c.hash && b.hash != c.hash);
+    gbsc_audio_log_push(&a, clock, what, value);
+    gbsc_audio_log_push(&b, clock, what, value);
+    (void)gbsc_audio_compare(&a, &b, UINT64_MAX, &index, &x, &y);
+    hash = a.hash;
     gbsc_audio_log_free(&a);
     gbsc_audio_log_free(&b);
-    gbsc_audio_log_free(&c);
+    return hash;
+}
+
+/* The hash depends on every field of every change. */
+static void test_hash(gbt_ctx *t)
+{
+    uint64_t a = hash_of(10u, 0u, 5u), b = hash_of(12u, 0u, 5u),
+             c = hash_of(10u, 1u, 5u), d = hash_of(10u, 0u, 6u);
+
+    GBT_CHECK(t, a != b && a != c && a != d && b != c && b != d && c != d);
+}
+
+/* Changes at one clock count by their net value: neither the order they
+ * came in (an NR52 power-off clears NR50, NR51 and the DACs at once, Blargg
+ * dmg_sound 08 and 11) nor a change undone at that clock shows, since gb.h
+ * fixes neither and SameBoy, sampled once per APU cycle, cannot see them
+ * (sameboy_side.h). */
+static void test_same_clock(gbt_ctx *t)
+{
+    gbsc_audio_log a, b;
+    gbsc_audio_event x = {0, 0, 0}, y = {0, 0, 0};
+    uint64_t index = 0;
+
+    /* Another order at one clock. */
+    gbsc_audio_log_init(&a);
+    gbsc_audio_log_init(&b);
+    gbsc_audio_log_push(&a, 10u, 5u, 0xF3u);
+    gbsc_audio_log_push(&a, 10u, 4u, 0x77u);
+    gbsc_audio_log_push(&a, 10u, 0u, 8u);
+    gbsc_audio_log_push(&b, 10u, 0u, 8u);
+    gbsc_audio_log_push(&b, 10u, 4u, 0x77u);
+    gbsc_audio_log_push(&b, 10u, 5u, 0xF3u);
+    GBT_CHECK(t, gbsc_audio_compare(&a, &b, UINT64_MAX, &index, &x, &y)
+                     == GBSC_AUDIO_SAME);
+    GBT_CHECK(t, a.total == 3u);
+    gbsc_audio_log_free(&a);
+    gbsc_audio_log_free(&b);
+
+    /* Two values at one clock: the last counts. A change undone at its
+     * clock is none, even after a change of another what. */
+    gbsc_audio_log_init(&a);
+    gbsc_audio_log_init(&b);
+    gbsc_audio_log_push(&a, 10u, 0u, 5u);
+    gbsc_audio_log_push(&a, 10u, 0u, 7u);
+    gbsc_audio_log_push(&a, 12u, 1u, 3u);
+    gbsc_audio_log_push(&a, 12u, 2u, 4u);
+    gbsc_audio_log_push(&a, 12u, 1u, 0u);
+    gbsc_audio_log_push(&b, 10u, 0u, 7u);
+    gbsc_audio_log_push(&b, 12u, 2u, 4u);
+    GBT_CHECK(t, gbsc_audio_compare(&a, &b, UINT64_MAX, &index, &x, &y)
+                     == GBSC_AUDIO_SAME);
+    GBT_CHECK(t, a.total == 2u);
+    gbsc_audio_log_free(&a);
+    gbsc_audio_log_free(&b);
+
+    /* Undone at a later clock, it is two changes. */
+    gbsc_audio_log_init(&a);
+    gbsc_audio_log_init(&b);
+    gbsc_audio_log_push(&a, 10u, 0u, 5u);
+    gbsc_audio_log_push(&a, 12u, 0u, 0u);
+    GBT_CHECK(t, gbsc_audio_compare(&a, &b, UINT64_MAX, &index, &x, &y)
+                     == GBSC_AUDIO_DIFFERS);
+    GBT_CHECK(t, index == 0u && x.clock == 10u && y.clock == UINT64_MAX);
+    gbsc_audio_log_free(&a);
+    gbsc_audio_log_free(&b);
 }
 
 static void collect(void *user, const char *line)
@@ -209,6 +275,7 @@ int main(void)
         {"no_change", test_no_change},
         {"empty_streams", test_empty_streams},
         {"hash", test_hash},
+        {"same_clock", test_same_clock},
         {"writes", test_writes},
     };
     return gbt_run(cases, GBT_COUNT(cases));
