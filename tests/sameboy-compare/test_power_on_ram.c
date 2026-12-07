@@ -1,7 +1,9 @@
 /*
  * gb-c's power-on RAM against SameBoy's (docs/research/phase-4.md, M13,
  * D6): both sides are powered on from the same seed, and every byte of
- * WRAM, HRAM and OAM must match. SameBoy is read right after its power-on
+ * WRAM, HRAM, OAM and wave RAM must match (wave RAM: docs/research/
+ * phase-8.md, D14; CH3 plays on neither side, so wave RAM reads as
+ * stored). SameBoy is read right after its power-on
  * reset, before its boot ROM runs, and gb-c right after gb_reset(). gb-c
  * starts with the LCD on, as the boot ROM leaves it, in VBlank (D9), where
  * the PPU locks no OAM (M7).
@@ -55,6 +57,7 @@ static void test_power_on_ram_matches_sameboy(gbt_ctx *t)
     compare_range(t, s, gb, 0xC000u, 0xDFFFu); /* WRAM */
     compare_range(t, s, gb, 0xFF80u, 0xFFFEu); /* HRAM */
     compare_range(t, s, gb, 0xFE00u, 0xFE9Fu); /* OAM */
+    compare_range(t, s, gb, 0xFF30u, 0xFF3Fu); /* wave RAM */
 
     gbsc_sameboy_free(s);
     free(memory);

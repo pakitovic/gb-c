@@ -49,9 +49,11 @@ static uint8_t power_on_random(uint64_t *state)
  * order, from the seed the core holds: WRAM ANDs or ORs two bytes by bit 8
  * of the address, HRAM and OAM AND or OR three by bit 0 and bit 1. The
  * operands of & and | commute, so SameBoy's unspecified evaluation order
- * does not change the result. Wave RAM, drawn next, is the APU's (phase 8);
- * nothing gb-c fills is drawn after it. VRAM stays zero, as SameBoy leaves
- * it. */
+ * does not change the result. Wave RAM is drawn next (gb.c:1605-1619;
+ * docs/research/phase-8.md, D14): three draws ANDed on odd bytes, ORed on
+ * even ones, for bytes 0-14 only, since SameBoy's loop stops one short of
+ * $FF3F, which keeps the 0 of its reset; nothing gb-c fills is drawn after
+ * it. VRAM stays zero, as SameBoy leaves it. */
 static void power_on_ram(gb_core_t *gb)
 {
     uint64_t state = gb->power_on_seed;
@@ -90,6 +92,19 @@ static void power_on_ram(gb_core_t *gb)
         }
         gb->oam[i] = v;
     }
+    for (i = 0; i < 15u; i++) {
+        uint8_t v = power_on_random(&state);
+
+        if (i & 1u) {
+            v = (uint8_t)(v & power_on_random(&state));
+            v = (uint8_t)(v & power_on_random(&state));
+        } else {
+            v = (uint8_t)(v | power_on_random(&state));
+            v = (uint8_t)(v | power_on_random(&state));
+        }
+        gb->apu.regs[GB_APU_REGS - 16u + i] = v;
+    }
+    gb->apu.regs[GB_APU_REGS - 1u] = 0u;
 }
 
 /* F after the DMG boot ROM's last arithmetic instruction: its header
@@ -160,6 +175,7 @@ static void power_on_reset(gb_core_t *gb)
     gb_joypad_reset(gb);
     gb_ppu_reset(gb, 1);
     gb_dma_reset(gb);
+    gb_apu_reset(gb, 1);
     memset(gb->vram, 0, sizeof gb->vram);
     power_on_ram(gb);
 }
@@ -213,6 +229,7 @@ static void reset(gb_core_t *gb)
     gb_joypad_reset(gb);
     gb_ppu_reset(gb, 0);
     gb_dma_reset(gb);
+    gb_apu_reset(gb, 0);
     memset(gb->vram, 0, sizeof gb->vram);
     power_on_ram(gb);
 }

@@ -34,13 +34,20 @@ static gb_core_t *core_of(gb_cpu *cpu)
 
 /* --- Memory map (Pan Docs, "Memory Map"; GBCTR, memory map appendix) ----- */
 
-/* $FF00-$FF7F. Only the registers phases 3, 4 and 6 build are mapped; every
- * other address, including the APU and wave RAM registers until
- * their phases, is driven by nothing and reads $FF, because the internal
- * bus is precharged at the start of each M-cycle (GBCTR, "Undriven bus
- * values"; D5). */
+/* $FF00-$FF7F. Only the registers phases 3, 4, 6 and 8 build are mapped;
+ * every other address is driven by nothing and reads $FF, because the
+ * internal bus is precharged at the start of each M-cycle (GBCTR,
+ * "Undriven bus values"; D5). $FF10-$FF3F are the APU's (SameBoy
+ * memory.c:741-742, 1780-1782). */
+static int is_apu(uint8_t reg)
+{
+    return reg >= 0x10u && reg <= 0x3Fu;
+}
+
 static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
 {
+    if (is_apu(reg))
+        return gb_apu_read(gb, reg);
     switch (reg) {
     case 0x00: /* JOYP */
         return gb_joypad_read(gb);
@@ -79,6 +86,10 @@ static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
 
 static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
 {
+    if (is_apu(reg)) {
+        gb_apu_write(gb, reg, value);
+        return;
+    }
     switch (reg) {
     case 0x00:
         gb_joypad_write(gb, value);

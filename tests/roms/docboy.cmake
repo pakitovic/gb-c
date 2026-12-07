@@ -1167,6 +1167,22 @@ set(gb_docboy_apu_expect_fail
   ch1_period_sweep_disable_on_double_trigger_step1_delay1_round1
   ch1_period_sweep_disable_on_double_trigger_step6_delay00_round1
   ch1_period_sweep_disable_on_double_trigger_step6_delay5_round1)
+# Until the sweep lands (D22, fifth step), seven of the eleven do not fail:
+# each expects CH1 still on where SameBoy's delayed calculation has turned
+# it off, and gb-c, with no sweep yet, never turns it off. Six then pass,
+# and step7_period247, which waits for the channel to stop, runs out of
+# frames: it is pending (pending.cmake). That is the sweep missing, not
+# gb-c leaving SameBoy's model (D25), so they are not EXPECT fail until
+# then; the fifth step takes this list out and they fail again with
+# SameBoy.
+set(gb_docboy_apu_until_sweep
+  ch1_period_sweep_step7_period247
+  ch1_period_sweep_change_period_nr14_during_recalc_delay14279
+  ch1_period_sweep_change_period_nr14_during_recalc_delay14284
+  ch1_period_sweep_disable_on_double_trigger_step1_delay0_round1
+  ch1_period_sweep_disable_on_double_trigger_step1_delay1_round1
+  ch1_period_sweep_disable_on_double_trigger_step6_delay00_round1
+  ch1_period_sweep_disable_on_double_trigger_step6_delay5_round1)
 set(gb_docboy_apu_result
   DETECTOR memory-byte STOP memory-result
   MEMORY ADDRESS 0xFFF0 PASS 0x01 FAIL 0x02
@@ -1174,7 +1190,10 @@ set(gb_docboy_apu_result
 foreach(i RANGE 0 639 2)
   list(GET gb_docboy_apu_roms ${i} rom)
   string(REPLACE "_" "-" name "${rom}")
-  if(rom IN_LIST gb_docboy_apu_expect_fail)
+  if(rom IN_LIST gb_docboy_apu_until_sweep)
+    set(expect)
+    set(labels)
+  elseif(rom IN_LIST gb_docboy_apu_expect_fail)
     set(expect EXPECT fail)
     set(labels)
   else()
