@@ -55,6 +55,11 @@ in its decision log:
    two `hwio` ROMs and `7-timing_effect` at 10,000,000 instructions; the
    held-out is Gambatte's 50 DMG ROMs judged on screen (`_out<hex>`)
    (2026-12-07).
+8. Commercial ROMs, compared with SameBoy at the channel level from
+   power-on with no input, local and `skipped` in CI: Zelda: Link's
+   Awakening (its intro), Donkey Kong (its `NR51` read at frame 355),
+   Super Mario Land and Metroid II (their title music); each ROM's frame
+   count is fixed in the dossier after measuring (2026-12-07).
 
 ## Where gb-c stands
 
@@ -273,7 +278,7 @@ A first cut for the dossier, one step per pull request:
 1. (Decided, decision 5.)
 2. (Decided, decision 6.)
 3. (Decided, decision 7.)
-4. Which commercial ROMs, how many frames, with what input.
+4. (Decided, decision 8.)
 5. SameBoy's DMG `NR43` and `NRx2` glitches, which SameBoy calls partly
    non-deterministic: follow its deterministic variant (phase 5, D7, D11)?
 6. SameBoy's analog guesses (DAC fade, DAC delay, interference): in or out.
