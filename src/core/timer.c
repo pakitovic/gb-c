@@ -8,7 +8,8 @@
  * upper byte. Every change of it goes through gb_timer_set_counter(),
  * which reports falling edges as SameBoy's GB_set_internal_div_counter()
  * does (timing.c:271-295): the serial clock is bit 7 (SameBoy serial_mask
- * = $80, gb.c:1742), and the timer watches its own input below.
+ * = $80, gb.c:1742), the APU's DIV-APU event bit 12 (phase-8.md, M1),
+ * and the timer watches its own input below.
  *
  * The timer is one edge detector and an explicit reload state (D2):
  *
@@ -36,6 +37,7 @@
 #include "core.h"
 
 #define SERIAL_CLOCK_BIT 0x0080u /* Pan Docs, "Serial Data Transfer" */
+#define DIV_APU_BIT      0x1000u /* Pan Docs, "DIV-APU": DIV bit 4 */
 
 #define TAC_ENABLE 0x04u
 #define TAC_SELECT 0x03u
@@ -110,6 +112,10 @@ void gb_timer_set_counter(gb_core_t *gb, uint16_t value)
     sample_input(t);
     if (falling & SERIAL_CLOCK_BIT)
         gb_serial_counter_edge(gb);
+    /* DIV bit 4 falling is the APU's DIV-APU event (Pan Docs, "DIV-APU";
+     * SameBoy GB_set_internal_div_counter(), Core/timing.c:283-287). */
+    if (falling & DIV_APU_BIT)
+        gb_apu_div_event(gb);
 }
 
 /* The end of cycle A loads TMA and requests the interrupt; the end of
