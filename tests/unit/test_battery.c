@@ -341,6 +341,29 @@ static void test_load_steps_whole_days(gbt_ctx *t)
     bench_free(b);
 }
 
+/* The split between days and seconds is SameBoy's: exactly two days are
+ * one whole day, then 86,400 seconds. With S out of range, at 62, the
+ * seconds show it: S wraps at its width with no carry (D21), 62, 63, then
+ * 0, so the 86,400 seconds end 2 s short of a day on, at 23:59:58 of day
+ * 1; two whole days would leave 00:00:62 on day 2. */
+static void test_load_splits_days_as_sameboy(gbt_ctx *t)
+{
+    static const uint8_t live[5] = {62, 0, 0, 0, 0x00};
+    static const uint8_t latched[5] = {0, 0, 0, 0, 0};
+    static uint8_t buffer[RTC_SAVE];
+    bench *b = rtc_bench();
+
+    set_footer(buffer + RTC_RAM, live, latched, UNIX_TIME);
+    GBT_CHECK(
+        t, gb_load_battery(b->gb, buffer, sizeof buffer, UNIX_TIME + 2u * DAY)
+               == GB_OK);
+    GBT_CHECK(t, rtc(b)->live[RTC_S] == 58u);
+    GBT_CHECK(t, rtc(b)->live[RTC_M] == 59u);
+    GBT_CHECK(t, rtc(b)->live[RTC_H] == 23u);
+    GBT_CHECK(t, rtc(b)->live[RTC_DL] == 1u);
+    bench_free(b);
+}
+
 /* However long ago the footer was written, the load is bounded: the days
  * are counted at once, not one by one, and land where SameBoy's loop
  * would. 1,000 years from day 0 at 00:00:00: 365,250 days, which is
@@ -537,6 +560,7 @@ int main(void)
          test_load_advances_by_the_elapsed_time},
         {"load carries the seconds", test_load_carries_the_seconds},
         {"load steps whole days", test_load_steps_whole_days},
+        {"load splits days as SameBoy", test_load_splits_days_as_sameboy},
         {"load is bounded", test_load_is_bounded},
         {"load keeps a halted clock", test_load_keeps_a_halted_clock},
         {"load distrusts a bad time", test_load_distrusts_a_bad_time},
