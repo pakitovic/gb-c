@@ -52,6 +52,16 @@ in its decision log:
    unthrottled and thins the audio, as SameBoy does. Vsync with dynamic
    rate control (RetroArch's way) may come later as an option
    (2026-12-07, Q2).
+7. The user interface is hotkeys and short on-screen text: a command line,
+   SDL3's native file dialog to open a ROM, keyboard and gamepad hotkeys
+   (rewind, fast forward, the layer and channel switches, reset, pause) with
+   a brief on-screen notice for each, and settings in a plain text file.
+   Not a menu drawn in the window, as SameBoy's SDL frontend has
+   (`SDL/gui.c` and `SDL/font.c`, about 4,000 lines), and not Dear ImGui,
+   which would bring C++ into a C project; gb-cycle's desktop frontend grew
+   to 52,357 lines largely through menus and settings. The on-screen text
+   needs a small bitmap font: its origin and licence are settled in the
+   dossier (2026-12-07, Q3).
 
 ## Where gb-c stands
 
@@ -120,7 +130,7 @@ Q1–Q8, asked one at a time; each answer becomes a decision above.
 
 - **Q1. Rewind's foundation:** decided, decision 5.
 - **Q2. Pacing:** decided, decision 6.
-- **Q3. User interface:** hotkeys and on-screen text only, or menus.
+- **Q3. User interface:** decided, decision 7.
 - **Q4. Gate:** how a frontend is judged objectively (a headless mode with
   frame and audio hashes, rewind determinism, codec tests).
 - **Q5. Budget:** a line budget for `src/frontends/sdl3/`.
