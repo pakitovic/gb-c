@@ -47,6 +47,12 @@ set(gb_framebuffer
 set(gb_blargg_memory
   MEMORY ADDRESS 0xA000 PASS 0x00 RUNNING 0x80 SIGNATURE 0xA001 0xDE 0xB0 0x61)
 
+# Gambatte's two kinds of result (docs/research/phase-8.md, D21): sound
+# expected, which the empty core never makes, and a hexadecimal result,
+# which it never draws.
+set(gb_outaudio SOUND 1)
+set(gb_hex HEX F0)
+
 set(gb_romtest_self_tests romtest_make_nop_rom)
 
 # Each detector with its own stop condition: the signal never comes, so
@@ -56,7 +62,9 @@ foreach(case
     "mooneye-registers;ld-b-b;"
     "mooneye-registers;ed;"
     "memory-byte;memory-result;gb_blargg_memory"
-    "framebuffer;ld-b-b;gb_framebuffer")
+    "framebuffer;ld-b-b;gb_framebuffer"
+    "outaudio;ld-b-b;gb_outaudio"
+    "gambatte-hex;ld-b-b;gb_hex")
   list(GET case 0 detector)
   list(GET case 1 stop)
   list(GET case 2 extra)
@@ -73,7 +81,9 @@ foreach(case
     "serial;"
     "mooneye-registers;"
     "memory-byte;gb_blargg_memory"
-    "framebuffer;gb_framebuffer")
+    "framebuffer;gb_framebuffer"
+    "outaudio;gb_outaudio"
+    "gambatte-hex;gb_hex")
   list(GET case 0 detector)
   list(GET case 1 extra)
   set(test romtest_empty_core_${detector}_fail)
@@ -82,6 +92,14 @@ foreach(case
     EXPECT fail)
   list(APPEND gb_romtest_self_tests ${test})
 endforeach()
+
+# Silence is outaudio's pass when silence is expected: the empty core
+# reports no change, so its mix stays at 0 over the last frame.
+gb_rom_test(romtest_empty_core_outaudio_silence_passes PHASE 1 EMPTY_CORE
+  ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
+  DETECTOR outaudio STOP frame BUDGET_FRAMES 15 SOUND 0
+  EXPECT pass)
+list(APPEND gb_romtest_self_tests romtest_empty_core_outaudio_silence_passes)
 
 # A blank reference, all shade 0: a core that drew nothing must not pass
 # it because the buffer happened to start zeroed.

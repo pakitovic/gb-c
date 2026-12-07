@@ -65,6 +65,14 @@ _Static_assert(sizeof(((gb_cpu_regs *)0)->sp) == 2u, "16-bit SP");
 _Static_assert(sizeof(((gb_cpu_regs *)0)->pc) == 2u, "16-bit PC");
 _Static_assert(sizeof(gb_cpu_regs) >= 12u, "all registers are present");
 
+/* --- Audio changes (docs/research/phase-8.md, D13) -------------------------
+ * Four channel levels, NR50, NR51 and the DAC mask, numbered from 0 so a
+ * frontend can index its own state with them. */
+_Static_assert(GB_AUDIO_CH1 == 0 && GB_AUDIO_CH4 == 3,
+               "channel n is GB_AUDIO_CH1 + n - 1");
+_Static_assert(GB_AUDIO_DACS + 1 == GB_AUDIO_WHAT_COUNT,
+               "GB_AUDIO_WHAT_COUNT counts every value reported");
+
 /* --- Run-time checks ------------------------------------------------------ */
 
 /* A zero-initialised callbacks struct means "no callbacks": every member is
@@ -75,7 +83,7 @@ static void test_zeroed_callbacks_are_empty(gbt_ctx *t)
 
     GBT_CHECK(t, none.user == NULL);
     GBT_CHECK(t, none.vblank == NULL);
-    GBT_CHECK(t, none.audio_sample == NULL);
+    GBT_CHECK(t, none.audio == NULL);
     GBT_CHECK(t, none.serial_byte == NULL);
     GBT_CHECK(t, none.instruction == NULL);
     GBT_CHECK(t, none.icd_pixel == NULL);

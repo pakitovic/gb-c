@@ -66,6 +66,9 @@ struct gbsc_sameboy {
     uint64_t frames; /* vblank callbacks so far */
     int frames_mode; /* frame() called: no trace entries */
     rt_script script;
+    int capture_apu;       /* capture_apu(): dump the APU at handoff */
+    gbsc_audio_log *audio; /* set_audio(): where the changes go */
+    uint64_t samples;      /* samples rendered since set_audio() */
 };
 
 static uint32_t rgb_encode(GB_gameboy_t *gb, uint8_t r, uint8_t g, uint8_t b)
@@ -117,6 +120,205 @@ static void capture(GB_gameboy_t *gb, uint16_t pc, gbsc_entry *e, uint64_t cy)
     e->cy = cy;
 }
 
+/* --- APU dump (docs/research/phase-8.md, D15) ------------------------------
+ * Every field of GB_apu_t (Core/apu.h) and the one emulation field SameBoy
+ * keeps in GB_apu_output_t, by name: a pinned commit that renames or drops
+ * one fails to build here. */
+typedef struct dump_buf {
+    char *text;
+    size_t size, len;
+} dump_buf;
+
+static void dump_field(dump_buf *d, const char *name, unsigned value)
+{
+    int n;
+
+    if (d->len >= d->size)
+        return;
+    n = snprintf(d->text + d->len, d->size - d->len, "APU %s %X\n", name,
+                 value);
+    if (n > 0)
+        d->len += (size_t)n;
+}
+
+static void dump_envelope(dump_buf *d, const char *prefix,
+                          const GB_envelope_clock_t *e)
+{
+    char name[64];
+
+    snprintf(name, sizeof name, "%s.envelope_clock.locked", prefix);
+    dump_field(d, name, e->locked);
+    snprintf(name, sizeof name, "%s.envelope_clock.clock", prefix);
+    dump_field(d, name, e->clock);
+    snprintf(name, sizeof name, "%s.envelope_clock.should_lock", prefix);
+    dump_field(d, name, e->should_lock);
+}
+
+#define FIELD(name, expr) dump_field(&d, name, (unsigned)(expr))
+
+static void capture_apu_state(GB_gameboy_t *gb, char *text, size_t size)
+{
+    const GB_apu_t *a = &gb->apu;
+    dump_buf d = {text, size, 0};
+    char name[64];
+    unsigned i;
+
+    text[0] = '\0';
+    FIELD("global_enable", a->global_enable);
+    FIELD("apu_cycles", a->apu_cycles);
+    for (i = 0; i < 4u; i++) {
+        snprintf(name, sizeof name, "samples[%u]", i);
+        FIELD(name, a->samples[i]);
+    }
+    for (i = 0; i < 4u; i++) {
+        snprintf(name, sizeof name, "is_active[%u]", i);
+        FIELD(name, a->is_active[i]);
+    }
+    FIELD("div_divider", a->div_divider);
+    FIELD("lf_div", a->lf_div);
+    FIELD("square_sweep_countdown", a->square_sweep_countdown);
+    FIELD("square_sweep_calculate_countdown",
+          a->square_sweep_calculate_countdown);
+    FIELD("square_sweep_calculate_countdown_reload_timer",
+          a->square_sweep_calculate_countdown_reload_timer);
+    FIELD("sweep_length_addend", a->sweep_length_addend);
+    FIELD("shadow_sweep_sample_length", a->shadow_sweep_sample_length);
+    FIELD("unshifted_sweep", a->unshifted_sweep);
+    FIELD("square_sweep_instant_calculation_done",
+          a->square_sweep_instant_calculation_done);
+    FIELD("channel_1_restart_hold", a->channel_1_restart_hold);
+    FIELD("channel1_completed_addend", a->channel1_completed_addend);
+    for (i = 0; i < 2u; i++) {
+        char p[32];
+#define SQ(field)                                                              \
+    do {                                                                       \
+        snprintf(name, sizeof name, "%s.%s", p, #field);                       \
+        FIELD(name, a->square_channels[i].field);                              \
+    } while (0)
+        snprintf(p, sizeof p, "square_channels[%u]", i);
+        SQ(pulse_length);
+        SQ(current_volume);
+        SQ(volume_countdown);
+        SQ(current_sample_index);
+        SQ(sample_surpressed);
+        SQ(sample_countdown);
+        SQ(sample_length);
+        SQ(length_enabled);
+        dump_envelope(&d, p, &a->square_channels[i].envelope_clock);
+        SQ(delay);
+        SQ(did_tick);
+        SQ(just_reloaded);
+#undef SQ
+    }
+#define WAVE(field) FIELD("wave_channel." #field, a->wave_channel.field)
+    WAVE(enable);
+    WAVE(pulse_length);
+    WAVE(shift);
+    WAVE(sample_length);
+    WAVE(length_enabled);
+    WAVE(sample_countdown);
+    WAVE(current_sample_index);
+    WAVE(current_sample_byte);
+    WAVE(wave_form_just_read);
+    WAVE(pulsed);
+    WAVE(bugged_read_countdown);
+#undef WAVE
+#define NOISE(field) FIELD("noise_channel." #field, a->noise_channel.field)
+    NOISE(pulse_length);
+    NOISE(current_volume);
+    NOISE(volume_countdown);
+    NOISE(lfsr);
+    NOISE(narrow);
+    NOISE(counter_countdown);
+    NOISE(counter);
+    NOISE(length_enabled);
+    NOISE(alignment);
+    NOISE(current_lfsr_sample);
+    NOISE(did_step_counter);
+    NOISE(countdown_reloaded);
+    NOISE(dmg_delayed_start);
+#undef NOISE
+    dump_envelope(&d, "noise_channel", &a->noise_channel.envelope_clock);
+    FIELD("skip_div_event", a->skip_div_event);
+    FIELD("pcm_mask[0]", a->pcm_mask[0]);
+    FIELD("pcm_mask[1]", a->pcm_mask[1]);
+    FIELD("apu_cycles_in_2mhz", a->apu_cycles_in_2mhz);
+    FIELD("pending_envelope_tick", a->pending_envelope_tick);
+    FIELD("noise_counter_active", a->noise_counter_active);
+    FIELD("noise_background_counter_active",
+          a->noise_background_counter_active);
+    FIELD("lfsr_stepped_in_narrow", a->lfsr_stepped_in_narrow);
+    FIELD("lfsr_bit_7_before_step", a->lfsr_bit_7_before_step);
+    FIELD("noise_started_with_dac_disabled",
+          a->noise_started_with_dac_disabled);
+    FIELD("noise_feedback_latch", a->noise_feedback_latch);
+    FIELD("square_clock_active[0]", a->square_clock_active[0]);
+    FIELD("square_clock_active[1]", a->square_clock_active[1]);
+    FIELD("square_duty_output[0]", a->square_duty_output[0]);
+    FIELD("square_duty_output[1]", a->square_duty_output[1]);
+    FIELD("square_sweep_disable_stepping",
+          gb->apu_output.square_sweep_disable_stepping);
+    /* The wave RAM, $FF30-$FF3F, as SameBoy holds it (io_registers). */
+    for (i = 0; i < 16u; i++) {
+        snprintf(name, sizeof name, "wave_ram[%u]", i);
+        FIELD(name, gb->io_registers[GB_IO_WAV_START + i]);
+    }
+}
+
+#undef FIELD
+
+/* --- Audio recording ---------------------------------------------------- */
+
+static void on_sample(GB_gameboy_t *gb, GB_sample_t *sample)
+{
+    gbsc_sameboy *s = GB_get_user_data(gb);
+    uint64_t clock = 2u * s->samples;
+    uint8_t dacs = 0;
+    unsigned i;
+
+    (void)sample;
+    s->samples++;
+    if (s->audio == NULL)
+        return;
+    for (i = 0; i < 4u; i++) {
+        gbsc_audio_log_push(s->audio, clock, i, gb->apu.samples[i]);
+        if (GB_apu_is_DAC_enabled(gb, (GB_channel_t)i))
+            dacs |= (uint8_t)(1u << i);
+    }
+    gbsc_audio_log_push(s->audio, clock, 4u, gb->io_registers[GB_IO_NR50]);
+    gbsc_audio_log_push(s->audio, clock, 5u, gb->io_registers[GB_IO_NR51]);
+    gbsc_audio_log_push(s->audio, clock, 6u, dacs);
+}
+
+static bool on_write(GB_gameboy_t *gb, uint16_t addr, uint8_t data)
+{
+    gbsc_sameboy *s = GB_get_user_data(gb);
+
+    if (s->audio != NULL && addr >= 0xFF10u && addr <= 0xFF3Fu)
+        gbsc_audio_log_write(s->audio, s->ticks / 2u, addr, data);
+    return true;
+}
+
+void gbsc_sameboy_set_audio(gbsc_sameboy *s, gbsc_audio_log *log)
+{
+    s->audio = log;
+    s->samples = 0;
+    GB_set_sample_rate_by_clocks(&s->gb, 4);
+    GB_set_highpass_filter_mode(&s->gb, GB_HIGHPASS_OFF);
+    GB_apu_set_sample_callback(&s->gb, on_sample);
+    GB_set_write_memory_callback(&s->gb, on_write);
+}
+
+uint64_t gbsc_sameboy_clock(const gbsc_sameboy *s)
+{
+    return s->ticks / 2u;
+}
+
+void gbsc_sameboy_capture_apu(gbsc_sameboy *s)
+{
+    s->capture_apu = 1;
+}
+
 static void on_execution(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
 {
     gbsc_sameboy *s = GB_get_user_data(gb);
@@ -142,6 +344,10 @@ static void on_execution(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
             s->post_boot.io[i] =
                 GB_safe_read_memory(gb, (uint16_t)(0xFF00u + i));
         s->post_boot.ie = GB_safe_read_memory(gb, 0xFFFFu);
+        if (s->capture_apu) {
+            GB_apu_run(gb, true);
+            capture_apu_state(gb, s->post_boot.apu, sizeof s->post_boot.apu);
+        }
     }
     if (!s->handed_off && !s->from_power_on)
         return;

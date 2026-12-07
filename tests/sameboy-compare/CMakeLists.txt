@@ -18,6 +18,10 @@ target_link_libraries(test_sameboy_compare_rom PRIVATE gbsc)
 gb_add_test(test_sameboy_compare_battery test_battery.c)
 target_link_libraries(test_sameboy_compare_battery PRIVATE gbsc)
 
+# The audio stream comparison (docs/research/phase-8.md, D21).
+gb_add_test(test_sameboy_compare_audio test_audio.c)
+target_link_libraries(test_sameboy_compare_audio PRIVATE gbsc)
+
 # gb-c's post-boot state against the committed dumps (docs/research/
 # phase-3.md, D6): reads the core's private header for the system counter.
 gb_add_test(test_post_boot test_post_boot.c)
@@ -374,6 +378,33 @@ endforeach()
 set(gb_sc_battery_pending "")
 list(APPEND gb_sc_tests ${gb_sc_battery_tests})
 
+# Phase 8 gate (docs/research/phase-8.md, D21): gb-c and SameBoy report the
+# same mixer changes (each channel's level, NR50, NR51 and the DAC mask,
+# at the same clock) on Blargg's twelve dmg_sound singles, from power-on
+# through the boot ROM, up to the frame where SameBoy ea667ad7
+# (GB_MODEL_DMG_B) writes the single's result, rounded up to 50.
+#
+# Every one is pending until the APU lands, as the oam_bug singles were
+# (above): it passes only on a reported difference ("audio differs"), so
+# a tool error or a crash stays red, and so does "no difference" the day
+# it agrees. The change that makes one agree removes it from
+# gb_sc_audio_pending in the same commit.
+set(gb_sc_audio_roms
+  "01-registers|400" "02-len ctr|900" "03-trigger|1350" "04-sweep|450"
+  "05-sweep details|450" "06-overflow on trigger|400"
+  "07-len sweep period sync|400" "08-len ctr during power|450"
+  "09-wave read while on|400" "10-wave trigger while on|600"
+  "11-regs after power|400" "12-wave write while on|600")
+set(gb_sc_audio_tests "")
+foreach(entry IN LISTS gb_sc_audio_roms)
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  string(REGEX MATCH "^[0-9]+" number "${rom}")
+  list(APPEND gb_sc_audio_tests sameboy_audio_blargg_dmg_sound_${number})
+endforeach()
+set(gb_sc_audio_pending ${gb_sc_audio_tests})
+list(APPEND gb_sc_tests ${gb_sc_audio_tests})
+
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
   # Disabled by GB_SAMEBOY_COMPARE (MSVC, MinGW, cross builds, and the CI
   # presets other than asan-ubsan): not even listed. Enabled but not downloaded: listed and skipped.
@@ -717,6 +748,26 @@ foreach(rom IN LISTS gb_sc_oam_bug_roms)
   endif()
 endforeach()
 
+foreach(entry IN LISTS gb_sc_audio_roms)
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 frames)
+  string(REGEX MATCH "^[0-9]+" number "${rom}")
+  set(test sameboy_audio_blargg_dmg_sound_${number})
+  add_test(NAME ${test}
+    COMMAND sameboy-compare audio --boot-rom "${gb_sc_boot_rom}"
+            --rom "${gb_sc_roms_dir}/blargg/dmg_sound/rom_singles/${rom}.gb"
+            --frames ${frames})
+  set_tests_properties(${test} PROPERTIES SKIP_RETURN_CODE 77)
+  if(test IN_LIST gb_sc_audio_pending)
+    set_tests_properties(${test} PROPERTIES
+      PASS_REGULAR_EXPRESSION "^audio differs at change [0-9]+")
+  else()
+    set_tests_properties(${test} PROPERTIES
+      PASS_REGULAR_EXPRESSION "^no difference in ${frames} frames")
+  endif()
+endforeach()
+
 foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
   add_test(NAME sameboy_compare_${rom}
     COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
@@ -805,6 +856,8 @@ set_tests_properties(sameboy_vs_sameboy sameboy_compare_empty_core
   sameboy_compare_cpu_instrs sameboy_power_on_ram
   PROPERTIES SKIP_RETURN_CODE 77)
 set_tests_properties(${gb_sc_tests} PROPERTIES LABELS "${gb_sc_labels}")
+set_tests_properties(${gb_sc_audio_tests} PROPERTIES
+  LABELS "phase8;sameboy-compare;gate")
 set_tests_properties(sameboy_compare_cpu_instrs
   sameboy_compare_dmg_boot_rom_checksum_zero
   sameboy_compare_dmg_boot_rom_checksum_nonzero PROPERTIES

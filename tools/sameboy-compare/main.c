@@ -15,6 +15,10 @@
  *   sameboy-compare battery --boot-rom FILE --rom FILE [--rom-sha256 HEX]
  *                           --frames N --max-instructions N
  *                           [--rtc-width-mask]
+ *   sameboy-compare audio --boot-rom FILE (--rom FILE | --synthetic KIND)
+ *                         [--rom-sha256 HEX] --frames N
+ *                         [--input CLOCK:BUTTON:press|release]...
+ *                         [--input-file FILE]
  *   sameboy-compare dump --boot-rom FILE --synthetic KIND [--output FILE]
  *   sameboy-compare make-rom --synthetic KIND --output FILE
  *
@@ -70,6 +74,18 @@
  * write bits a register lacks, which gb-c drops and SameBoy keeps (D21).
  * The first difference is reported on a line that
  * starts "battery differs".
+ *
+ * audio compares what each core's mixer sees (docs/research/phase-8.md,
+ * D21, decision 6): both run the boot ROM from power-on for N frames, as
+ * frames does, with the same clock inputs, and record every change of a
+ * channel's level, NR50, NR51 and the DAC mask with its clock (audio.h;
+ * gb-c through gb_callbacks.audio, D13; SameBoy one sample per APU cycle,
+ * sameboy_side.h). After each frame the changes both cores have reached
+ * are compared; the first that differs is reported with its clock, both
+ * sides' values and the last APU writes SameBoy saw before it, on a line
+ * that starts "audio differs". At the end each stream's change count and
+ * hash are printed. The PCM for listening (D21) waits for the output
+ * module (D20).
  *
  * Exit codes: 0 no divergence (or file written), 1 divergence (or a frame
  * that differs), 2 usage or
@@ -138,6 +154,11 @@ static void usage(void)
           "[--rom-sha256 HEX]\n"
           "                          --frames N --max-instructions N "
           "[--rtc-width-mask]\n"
+          "  sameboy-compare audio --boot-rom FILE "
+          "(--rom FILE | --synthetic KIND) [--rom-sha256 HEX]\n"
+          "                        --frames N "
+          "[--input CLOCK:BUTTON:press|release]... "
+          "[--input-file FILE]\n"
           "  sameboy-compare dump --boot-rom FILE --synthetic KIND "
           "[--output FILE]\n"
           "  sameboy-compare make-rom --synthetic KIND --output FILE\n"
@@ -528,6 +549,103 @@ static int run_frames(const options *o)
     return rc;
 }
 
+/* --- audio ---------------------------------------------------------------- */
+
+static void print_event(const char *side, const gbsc_audio_event *e)
+{
+    if (e->clock == UINT64_MAX)
+        printf("  %-7s no change\n", side);
+    else
+        printf("  %-7s %s = %u at clock %" PRIu64 "\n", side,
+               gbsc_audio_what_name(e->what), (unsigned)e->value, e->clock);
+}
+
+static int run_audio(const options *o)
+{
+    uint8_t *boot = NULL, *rom = NULL, *px = NULL;
+    size_t boot_size = 0, rom_size = 0, i;
+    gbsc_sameboy *sb = NULL;
+    gbsc_gbc *gc = NULL;
+    gbsc_audio_log sb_log, gc_log;
+    uint64_t f;
+    int rc;
+
+    if (o->boot_rom == NULL || o->frames == 0) {
+        fputs("sameboy-compare: audio needs --boot-rom and --frames\n", stderr);
+        return EXIT_USAGE;
+    }
+    for (i = 0; i < o->script.count; i++) {
+        if (o->script.inputs[i].trigger != RT_TRIGGER_CLOCK) {
+            fputs("sameboy-compare: audio takes clock inputs only\n", stderr);
+            return EXIT_USAGE;
+        }
+    }
+    gbsc_audio_log_init(&sb_log);
+    gbsc_audio_log_init(&gc_log);
+    rc = read_file(o->boot_rom, &boot, &boot_size);
+    if (rc == 0)
+        rc = load_rom(o, &rom, &rom_size);
+    if (rc == 0) {
+        sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
+        gc = gbsc_gbc_new(rom, rom_size, boot, boot_size);
+        px = malloc(FRAME_PIXELS);
+        if (sb == NULL || gc == NULL || px == NULL) {
+            fputs("sameboy-compare: cannot start both sides\n", stderr);
+            rc = EXIT_USAGE;
+        } else {
+            gbsc_sameboy_set_script(sb, &o->script);
+            gbsc_gbc_set_script(gc, &o->script);
+            gbsc_sameboy_set_audio(sb, &sb_log);
+            gbsc_gbc_set_audio(gc, &gc_log);
+        }
+    }
+    for (f = 0; rc == 0 && f < o->frames; f++) {
+        uint64_t end, index;
+        gbsc_audio_event a = {0, 0, 0}, b = {0, 0, 0};
+        gbsc_audio_status st;
+
+        if (gbsc_sameboy_frame(sb, px) != 0) {
+            fprintf(stderr,
+                    "sameboy-compare: SameBoy gave no frame %" PRIu64 "\n", f);
+            rc = EXIT_USAGE;
+            break;
+        }
+        gbsc_gbc_frame(gc, px);
+        end = gbsc_sameboy_clock(sb);
+        if (gbsc_gbc_clock(gc) < end)
+            end = gbsc_gbc_clock(gc);
+        st = gbsc_audio_compare(&sb_log, &gc_log, end, &index, &a, &b);
+        if (st == GBSC_AUDIO_FAILED) {
+            fputs("sameboy-compare: out of memory\n", stderr);
+            rc = EXIT_USAGE;
+        } else if (st == GBSC_AUDIO_DIFFERS) {
+            printf("audio differs at change %" PRIu64 ", frame %" PRIu64 "\n",
+                   index, f);
+            print_event("SameBoy", &a);
+            print_event("gb-c", &b);
+            printf("APU writes before it (SameBoy):\n");
+            gbsc_audio_report_writes(&sb_log,
+                                     a.clock < b.clock ? a.clock : b.clock,
+                                     emit_line, stdout);
+            rc = EXIT_DIVERGED;
+        }
+    }
+    if (rc == 0)
+        printf("no difference in %" PRIu64 " frames\n", o->frames);
+    if (rc == 0 || rc == EXIT_DIVERGED)
+        printf("SameBoy: %" PRIu64 " changes, hash %016" PRIX64 "\n"
+               "gb-c:    %" PRIu64 " changes, hash %016" PRIX64 "\n",
+               sb_log.total, sb_log.hash, gc_log.total, gc_log.hash);
+    gbsc_audio_log_free(&sb_log);
+    gbsc_audio_log_free(&gc_log);
+    gbsc_sameboy_free(sb);
+    gbsc_gbc_free(gc);
+    free(px);
+    free(boot);
+    free(rom);
+    return rc;
+}
+
 /* --- battery -------------------------------------------------------------- */
 
 /* Times a load is retried when time() moves on during it. */
@@ -856,6 +974,15 @@ static void write_dump(FILE *out, const gbsc_post_boot *p, uint8_t checksum)
         fputc('\n', out);
     }
     fprintf(out, "IE %02X\n", (unsigned)p->ie);
+    if (p->apu[0] != '\0') {
+        fputs("# APU: every field of SameBoy's APU state (GB_apu_t, "
+              "Core/apu.h), caught up\n"
+              "# to the handoff as an APU register read would catch it up "
+              "(docs/research/\n"
+              "# phase-8.md, D15). Values in hexadecimal.\n",
+              out);
+        fputs(p->apu, out);
+    }
 }
 
 static int run_dump(const options *o)
@@ -878,6 +1005,8 @@ static int run_dump(const options *o)
         sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
         if (sb == NULL)
             rc = EXIT_USAGE;
+        else
+            gbsc_sameboy_capture_apu(sb);
     }
     if (rc == 0 && gbsc_sameboy_next(sb, &first) != GBSC_NEXT_ENTRY) {
         fputs("sameboy-compare: SameBoy never reached $0100 (did the boot "
@@ -950,6 +1079,8 @@ int main(int argc, char **argv)
         return run_frames(&o);
     if (strcmp(o.command, "battery") == 0)
         return run_battery(&o);
+    if (strcmp(o.command, "audio") == 0)
+        return run_audio(&o);
     if (strcmp(o.command, "dump") == 0)
         return run_dump(&o);
     if (strcmp(o.command, "make-rom") == 0)

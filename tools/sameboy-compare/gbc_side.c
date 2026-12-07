@@ -29,7 +29,8 @@ struct gbsc_gbc {
     int have_entry;
     gbsc_entry entry;
     rt_script script;
-    int frame_ended; /* the vblank callback ran */
+    int frame_ended;       /* the vblank callback ran */
+    gbsc_audio_log *audio; /* set_audio(): where the changes go */
     gb_pixel pixels[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
 };
 
@@ -64,6 +65,15 @@ static void on_vblank(void *user)
     g->frame_ended = 1;
 }
 
+static void on_audio(void *user, uint64_t clock, gb_audio_what what,
+                     uint8_t value)
+{
+    gbsc_gbc *g = user;
+
+    if (g->audio != NULL)
+        gbsc_audio_log_push(g->audio, clock, (unsigned)what, value);
+}
+
 gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size,
                        const uint8_t *boot_rom, size_t boot_size)
 {
@@ -90,6 +100,7 @@ gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size,
     cb.user = g;
     cb.instruction = on_instruction;
     cb.vblank = on_vblank;
+    cb.audio = on_audio;
     gb_set_callbacks(g->gb, &cb);
     gb_reset(g->gb);
     g->budget = DEFAULT_BUDGET;
@@ -104,6 +115,16 @@ void gbsc_gbc_free(gbsc_gbc *g)
     free(g->memory);
     free(g->rom);
     free(g);
+}
+
+void gbsc_gbc_set_audio(gbsc_gbc *g, gbsc_audio_log *log)
+{
+    g->audio = log;
+}
+
+uint64_t gbsc_gbc_clock(const gbsc_gbc *g)
+{
+    return gb_clock_count(g->gb);
 }
 
 void gbsc_gbc_set_budget(gbsc_gbc *g, uint64_t budget)

@@ -283,3 +283,151 @@ rt_event rt_opcode_event(uint8_t opcode, int stop_opcode)
         return RT_EVENT_STOP;
     return rt_is_illegal_opcode(opcode) ? RT_EVENT_HANG : RT_EVENT_NONE;
 }
+
+/* --- outaudio ------------------------------------------------------------- */
+
+void rt_audio_mix(const uint8_t values[GB_AUDIO_WHAT_COUNT], int32_t *left,
+                  int32_t *right)
+{
+    unsigned nr50 = values[GB_AUDIO_NR50], nr51 = values[GB_AUDIO_NR51];
+    int32_t left_volume = (int32_t)((nr50 >> 4) & 7u) + 1;
+    int32_t right_volume = (int32_t)(nr50 & 7u) + 1;
+    unsigned ch;
+
+    *left = 0;
+    *right = 0;
+    for (ch = 0; ch < 4u; ch++) {
+        int32_t dac;
+        if (!(values[GB_AUDIO_DACS] & (1u << ch)))
+            continue;
+        dac = 15 - 2 * (int32_t)(values[GB_AUDIO_CH1 + ch] & 0x0Fu);
+        if (nr51 & (0x10u << ch))
+            *left += dac * left_volume;
+        if (nr51 & (1u << ch))
+            *right += dac * right_volume;
+    }
+}
+
+void rt_outaudio_init(rt_outaudio *a, uint64_t window_start,
+                      uint64_t window_end)
+{
+    memset(a, 0, sizeof *a);
+    a->window_start = window_start;
+    a->window_end = window_end;
+}
+
+/* Compares the mix after every change at a->clock with the window's
+ * first. */
+static void outaudio_settle(rt_outaudio *a)
+{
+    int32_t left, right;
+
+    if (!a->unsettled)
+        return;
+    a->unsettled = 0;
+    if (a->clock <= a->window_start || a->clock >= a->window_end)
+        return;
+    rt_audio_mix(a->values, &left, &right);
+    if (left != a->start_left || right != a->start_right)
+        a->changed = 1;
+}
+
+/* The mix as the window opens, before any change inside it. */
+static void outaudio_open(rt_outaudio *a)
+{
+    if (a->has_start)
+        return;
+    rt_audio_mix(a->values, &a->start_left, &a->start_right);
+    a->has_start = 1;
+}
+
+void rt_outaudio_change(rt_outaudio *a, uint64_t clock, gb_audio_what what,
+                        uint8_t value)
+{
+    if ((unsigned)what >= GB_AUDIO_WHAT_COUNT || clock >= a->window_end)
+        return;
+    if (a->unsettled && clock != a->clock)
+        outaudio_settle(a);
+    if (clock > a->window_start)
+        outaudio_open(a);
+    a->values[what] = value;
+    a->clock = clock;
+    a->unsettled = 1;
+}
+
+rt_verdict rt_outaudio_verdict(rt_outaudio *a, int sound)
+{
+    outaudio_settle(a);
+    return (a->changed != 0) == (sound != 0) ? RT_PASS : RT_FAIL;
+}
+
+/* --- Gambatte's hexadecimal result ------------------------------------------
+ */
+
+/* Gambatte's font, row by row, bit 7 the leftmost pixel, a set bit black
+ * (testrunner.cpp, tileFromChar(), transcribed). The test protocol's
+ * glyphs, not observed results. */
+/* clang-format off */
+static const uint8_t hex_font[16][8] = {
+    {0x00, 0x7F, 0x41, 0x41, 0x41, 0x41, 0x41, 0x7F}, /* 0 */
+    {0x00, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08}, /* 1 */
+    {0x00, 0x7F, 0x01, 0x01, 0x7F, 0x40, 0x40, 0x7F}, /* 2 */
+    {0x00, 0x7F, 0x01, 0x01, 0x3F, 0x01, 0x01, 0x7F}, /* 3 */
+    {0x00, 0x41, 0x41, 0x41, 0x7F, 0x01, 0x01, 0x01}, /* 4 */
+    {0x00, 0x7F, 0x40, 0x40, 0x7E, 0x01, 0x01, 0x7E}, /* 5 */
+    {0x00, 0x7F, 0x40, 0x40, 0x7F, 0x41, 0x41, 0x7F}, /* 6 */
+    {0x00, 0x7F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x10}, /* 7 */
+    {0x00, 0x3E, 0x41, 0x41, 0x3E, 0x41, 0x41, 0x3E}, /* 8 */
+    {0x00, 0x7F, 0x41, 0x41, 0x7F, 0x01, 0x01, 0x7F}, /* 9 */
+    {0x00, 0x08, 0x22, 0x41, 0x7F, 0x41, 0x41, 0x41}, /* A */
+    {0x00, 0x7E, 0x41, 0x41, 0x7E, 0x41, 0x41, 0x7E}, /* B */
+    {0x00, 0x3E, 0x41, 0x40, 0x40, 0x40, 0x41, 0x3E}, /* C */
+    {0x00, 0x7E, 0x41, 0x41, 0x41, 0x41, 0x41, 0x7E}, /* D */
+    {0x00, 0x7F, 0x40, 0x40, 0x7F, 0x40, 0x40, 0x7F}, /* E */
+    {0x00, 0x7F, 0x40, 0x40, 0x7F, 0x40, 0x40, 0x40}, /* F */
+};
+/* clang-format on */
+
+static int hex_digit(char c)
+{
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'A' && c <= 'F')
+        return c - 'A' + 10;
+    if (c >= 'a' && c <= 'f')
+        return c - 'a' + 10;
+    return -1;
+}
+
+int rt_hex_digits_valid(const char *digits)
+{
+    size_t n = 0;
+
+    while (digits[n] != '\0') {
+        if (hex_digit(digits[n]) < 0)
+            return 0;
+        n++;
+    }
+    return n >= 1u && n <= RT_HEX_MAX_DIGITS;
+}
+
+rt_verdict rt_hex_verdict(const gb_pixel *frame, const char *digits)
+{
+    size_t i;
+
+    for (i = 0; digits[i] != '\0'; i++) {
+        int d = hex_digit(digits[i]);
+        unsigned x, y;
+        if (d < 0)
+            return RT_FAIL;
+        for (y = 0; y < 8u; y++) {
+            for (x = 0; x < 8u; x++) {
+                gb_pixel want =
+                    (hex_font[d][y] & (0x80u >> x)) ? (gb_pixel)3 : 0;
+                if (frame[y * GB_SCREEN_WIDTH + i * 8u + x] != want)
+                    return RT_FAIL;
+            }
+        }
+    }
+    return RT_PASS;
+}
