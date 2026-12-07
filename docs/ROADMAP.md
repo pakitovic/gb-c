@@ -234,11 +234,41 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 ---
 
+## Phase 8 — DMG APU `[ ]`
+
+**Scope:** the DMG audio processing unit behind `$FF10`–`$FF3F`: the frame sequencer driven by the system counter's `DIV` bit 4 (DIV-APU), `NR52` power, the two pulse channels with length, envelope and CH1's sweep, the wave channel and its RAM, the noise channel and its LFSR, the DACs and the `NR51`/`NR50` mix (Pan Docs, "Audio", "Audio Registers", "Audio Details"; GBCTR has no APU chapter). SameBoy is the model (`Core/apu.c`), DMG-B only; `PCM12`/`PCM34` and the CGB differences are phase 17. The APU runs in SameBoy's clock domain, 2 MiHz APU cycles with its `lf_div` and CH4 `alignment` as state, advanced in blocks from the same counter as the timer: gb-cycle's channel 4 never matched SameBoy on Zelda after translating that bookkeeping to T-cycles by hand (`docs/research/phase-8-notes.md`). Pre-research notes: `docs/research/phase-8-notes.md`.
+
+**Depends on phase 6:** the DMG APU stops while the CPU is in `STOP` (SameBoy `timers_run()`, `Core/timing.c`), and a `DIV` write steps the frame sequencer through the counter phase 3 built.
+
+**Deliverables**
+- Research dossier `docs/research/phase-8.md`, written when the phase starts (`AGENTS.md`, phase cycle), seeded with `docs/research/phase-8-notes.md`, which the dossier absorbs and replaces (the file is deleted; git history keeps it).
+- `src/core/apu.c` within the APU budget; the bus only decodes `$FF10`–`$FF3F` and calls it.
+- Every DMG mechanism in the notes' table as SameBoy models it, each citing its SameBoy line: read masks, `NR52` power-off (wave RAM kept, DMG length writes accepted while off), the extra DIV-APU step from a `DIV` write, extra length clocking, the first duty step after power-on, the sweep's delayed calculation and negate lock, the envelope's trigger reload, CH3's sample buffer and DMG wave RAM access window and retrigger corruption, CH4's 14-bit counter, shift 14/15, DMG feedback latch and delayed start.
+- SameBoy's DMG `NR43` live-write and `NRx2` "zombie" glitches: SameBoy calls them partly non-deterministic and models a fixed variant of its own units; that variant enters as in phase 5 (D7, D11), depending only on hardware state, with its SameBoy line cited and a test that turns red without it (maintainer's decision, 2026-12-07).
+- Wave RAM's power-on contents drawn after OAM from the same seed, as SameBoy's `reset_ram()` for DMG-B (`src/core/gb.c`, `power_on_ram()`).
+- Output contract: the core hands over each channel's level (0–15) and the integer mix through `NR51` and `NR50`, with the clock of each change; each channel stays a separate value up to the mix, where phase 9's mute switch will mask it (`GB_set_channel_muted()`, `update_sample()`; `docs/research/debug-layers.md`). The high-pass filter (Pan Docs' charge factor), the DAC fade as SameBoy models it and the resampling to the host rate live in a separate output module, portable and in integer arithmetic, outside the emulated state; SameBoy's "interference" noise, tuned by ear, stays out (maintainer's decisions, 2026-12-07). `gb_callbacks.audio_sample` is settled accordingly.
+- Bench: `tools/sameboy-compare audio` records every change of each channel's level (clock, channel, value) and of `NR50`, `NR51` and the DAC enables on both cores from power-on, and stops at the first difference with the APU writes before it; `gb-romtest` gains Gambatte's `outaudio` detector (output constant or not over the last frame, on the core's mix, no filter). The final PCM of both is written for listening and measured, with no threshold (maintainer's decision, 2026-12-07).
+- Test lists: Blargg `dmg_sound` (c-sp v7.0, already fetched), docboy's APU ROMs fetched file by file from its pinned commit with SHA-256, c-sp's Gambatte `sound/` ROMs with a DMG result, SameSuite and Mooneye from c-sp v7.0, four local commercial ROMs (`skipped` when missing).
+
+**Gate**
+- [ ] Blargg `dmg_sound`: the twelve singles (`$A000`) and the combined ROM against SameBoy's image (c-sp v7.0: on hardware it repeats forever).
+- [ ] docboy `apu/*` (320) and `boot/boot_regs_audio`, `boot_regs_audio_off` (result byte `$FFF0`). SameBoy fails eleven `ch1_period_sweep_*`; each is read in the dossier against docboy's model before it is registered `EXPECT fail`.
+- [ ] Gambatte `sound/` with a DMG `outaudio` result (89; DMG-CPU-08, revision unknown, so failures are compared with SameBoy first, `AGENTS.md`). SameBoy misses three, read in the dossier the same way.
+- [ ] SameSuite `apu/div_write_trigger` and `div_write_trigger_10` (verified on a DMG-B), Mooneye `bits/unused_hwio-GS` and `boot_hwio-dmgABCmgb` (`docs/research/phase-4.md`, D7).
+- [ ] `tools/sameboy-compare` finds no divergence from the `0x0100` handoff (registers and `CY`) on Blargg `oam_bug/7-timing_effect` for 10,000,000 instructions, cut at 6,657,800 in phase 6 by its read of `NR10` (`docs/research/phase-6.md`, D8).
+- [ ] `tools/sameboy-compare audio` finds no difference on the `dmg_sound` singles and on a synthetic ROM that writes `NR43` and `NR42` at every APU cycle phase of a running CH4, so each glitch case has a test that turns red without it.
+- [ ] `tools/sameboy-compare audio` finds no difference from power-on, with no input, on four local commercial ROMs: Zelda: Link's Awakening (its intro, which writes `NR43` with CH4 playing and takes the DMG delayed start), Donkey Kong (phase 4's frame comparison stopped on its `NR51` read at frame 355), Super Mario Land and Metroid II (their title music); `skipped` in CI and checked on the maintainer's machine, each ROM's frame count fixed in the dossier after measuring (maintainer's decision, 2026-12-07).
+- [ ] Unit tests for each mechanism of the deliverables, each citing its source, and for the output module (high-pass filter against Pan Docs' formula, resampling independent of the emulated state).
+- [ ] Dossier review done.
+- [ ] **Held-out** tests run at the end: Gambatte's 50 `sound/` ROMs with a DMG screen result (`_out<hex>`, judged against Gambatte's digit patterns). Failures are analysed by mechanism; debugged tests become normal gate tests (maintainer's decision, 2026-12-07).
+- [ ] APU (`src/core/apu.c`) within its budget of 2,500 lines (`AGENTS.md`).
+
+---
+
 ## Later phases (detailed when reached)
 
 One feature per phase, however small. Phases 5–22 were numbered on 2026-12-03 to keep whole numbers in order (old 4b → 5, 5 → 8, 6 → 7, 7 → 9, 8 → 17, 9 → 21, 10 → 22); the documents were updated to match.
 
-- **Phase 8 — DMG APU**, with Blargg `oam_bug/7-timing_effect`'s `sameboy-compare` run back to 10,000,000 instructions, cut at 6,657,800 by its runaway read of `NR10` (`docs/research/phase-6.md`, D8), Mooneye `bits/unused_hwio-GS` and `boot_hwio-dmgABCmgb` (`docs/research/phase-4.md`, D7), Blargg `dmg_sound` (the twelve singles and the combined ROM; c-sp v7.0 verified it on a DMG-C, but on hardware it repeats forever, so the combined ROM's reference image is SameBoy's). The per-channel mute switch is not built here but in phase 9: this phase only keeps each channel's output a separate value up to the mix, the point where SameBoy masks a muted channel (`GB_set_channel_muted()`, `update_sample()`, `Core/apu.c`), so the switch can later mask it there without touching emulated state or timing (maintainer's decision, 2026-12-06; `docs/research/debug-layers.md`).
 - **Phase 9 — SDL3 frontend** for day-to-day use, with rewind and fast forward, and the debug switches, core and UI together (maintainer's decision, 2026-12-06; `docs/research/debug-layers.md`): the BG, window and object layer switches (the debug-only window flag per FIFO load, the mask as a pixel leaves the FIFO and their public API) and a mute switch for each of the four audio channels, masking the channel at the output point phase 8 leaves, as SameBoy does (`GB_set_channel_muted()`, `Core/apu.c`). Neither changes emulated state or timing. Later phases add their own frontend parts (link sessions, printer output, camera input).
 - **Phase 10 — Game Link:** the serial port with an external clock, and two `gb_core_t` instances linked through the public API with a bit-level endpoint (`docs/research/phase-3.md`, D3).
 - **Phase 11 — Four Player Adapter (DMG-07)** on the link port, for two to four players.
