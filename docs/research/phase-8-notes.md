@@ -44,6 +44,11 @@ in its decision log:
    change; the high-pass filter, the DAC fade and the resampling to the
    host rate live in a separate output module, portable and in integer
    arithmetic, outside the emulated state (2026-12-07).
+6. Comparison: the gate is the exact stream of each channel's level
+   changes (clock, channel, value) and of `NR50`, `NR51` and the DAC
+   enables, identical to SameBoy's and stopping at the first difference;
+   the final PCM is written for listening and measured, with no threshold
+   (2026-12-07).
 
 ## Where gb-c stands
 
@@ -260,8 +265,7 @@ A first cut for the dossier, one step per pull request:
 ## Open questions
 
 1. (Decided, decision 5.)
-2. The comparison and its threshold: exact channel streams as the gate,
-   PCM informative only.
+2. (Decided, decision 6.)
 3. Which suites form the gate and which are held out.
 4. Which commercial ROMs, how many frames, with what input.
 5. SameBoy's DMG `NR43` and `NRx2` glitches, which SameBoy calls partly
