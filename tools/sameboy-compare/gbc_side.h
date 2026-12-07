@@ -5,6 +5,7 @@
 #ifndef GBSC_GBC_SIDE_H
 #define GBSC_GBC_SIDE_H
 
+#include "audio.h"
 #include "compare.h"
 
 #include <stddef.h>
@@ -41,6 +42,14 @@ int gbsc_gbc_next(void *ctx, gbsc_entry *out);
  * boundary (gb_run_frame) and writes its 160x144 shades, 0 (white) to 3
  * (black), into shades. Once frame() is called, next() must not be. */
 void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades);
+
+/* Audio comparison (main.c, audio): from now on every change the core
+ * reports through gb_callbacks.audio is recorded in log, with its clock
+ * (docs/research/phase-8.md, D13, D21). NULL stops recording. */
+void gbsc_gbc_set_audio(gbsc_gbc *g, gbsc_audio_log *log);
+
+/* gb_clock_count(): T-cycles since power-on with a boot ROM. */
+uint64_t gbsc_gbc_clock(const gbsc_gbc *g);
 
 /* The battery-backed .sav through gb.h (docs/research/phase-7.md, D15,
  * D22): gb_battery_size(), gb_save_battery() and gb_load_battery(), with

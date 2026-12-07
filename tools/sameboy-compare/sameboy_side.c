@@ -66,6 +66,8 @@ struct gbsc_sameboy {
     uint64_t frames; /* vblank callbacks so far */
     int frames_mode; /* frame() called: no trace entries */
     rt_script script;
+    gbsc_audio_log *audio; /* set_audio(): where the changes go */
+    uint64_t samples;      /* samples rendered since set_audio() */
 };
 
 static uint32_t rgb_encode(GB_gameboy_t *gb, uint8_t r, uint8_t g, uint8_t b)
@@ -115,6 +117,53 @@ static void capture(GB_gameboy_t *gb, uint16_t pc, gbsc_entry *e, uint64_t cy)
     for (i = 0; i < 4u; i++)
         e->pcmem[i] = GB_safe_read_memory(gb, (uint16_t)(pc + i));
     e->cy = cy;
+}
+
+/* --- Audio recording ---------------------------------------------------- */
+
+static void on_sample(GB_gameboy_t *gb, GB_sample_t *sample)
+{
+    gbsc_sameboy *s = GB_get_user_data(gb);
+    uint64_t clock = 2u * s->samples;
+    uint8_t dacs = 0;
+    unsigned i;
+
+    (void)sample;
+    s->samples++;
+    if (s->audio == NULL)
+        return;
+    for (i = 0; i < 4u; i++) {
+        gbsc_audio_log_push(s->audio, clock, i, gb->apu.samples[i]);
+        if (GB_apu_is_DAC_enabled(gb, (GB_channel_t)i))
+            dacs |= (uint8_t)(1u << i);
+    }
+    gbsc_audio_log_push(s->audio, clock, 4u, gb->io_registers[GB_IO_NR50]);
+    gbsc_audio_log_push(s->audio, clock, 5u, gb->io_registers[GB_IO_NR51]);
+    gbsc_audio_log_push(s->audio, clock, 6u, dacs);
+}
+
+static bool on_write(GB_gameboy_t *gb, uint16_t addr, uint8_t data)
+{
+    gbsc_sameboy *s = GB_get_user_data(gb);
+
+    if (s->audio != NULL && addr >= 0xFF10u && addr <= 0xFF3Fu)
+        gbsc_audio_log_write(s->audio, s->ticks / 2u, addr, data);
+    return true;
+}
+
+void gbsc_sameboy_set_audio(gbsc_sameboy *s, gbsc_audio_log *log)
+{
+    s->audio = log;
+    s->samples = 0;
+    GB_set_sample_rate_by_clocks(&s->gb, 4);
+    GB_set_highpass_filter_mode(&s->gb, GB_HIGHPASS_OFF);
+    GB_apu_set_sample_callback(&s->gb, on_sample);
+    GB_set_write_memory_callback(&s->gb, on_write);
+}
+
+uint64_t gbsc_sameboy_clock(const gbsc_sameboy *s)
+{
+    return s->ticks / 2u;
 }
 
 static void on_execution(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)

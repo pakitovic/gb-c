@@ -8,6 +8,7 @@
 #ifndef GBSC_SAMEBOY_SIDE_H
 #define GBSC_SAMEBOY_SIDE_H
 
+#include "audio.h"
 #include "compare.h"
 
 #include <stddef.h>
@@ -85,6 +86,21 @@ void gbsc_sameboy_load_battery(gbsc_sameboy *s, const uint8_t *buffer,
 
 /* What SameBoy's CPU would read at addr now (GB_safe_read_memory). */
 uint8_t gbsc_sameboy_peek(gbsc_sameboy *s, uint16_t addr);
+
+/* Audio comparison (main.c, audio): from now on, SameBoy renders one
+ * sample per APU cycle (GB_set_sample_rate_by_clocks(gb, 4), 8 MHz units),
+ * which also makes it catch its APU up at every M-cycle; at each sample
+ * the four channels' levels (gb->apu.samples, the values update_sample()
+ * last took, held while a DAC is off), NR50, NR51 and the DAC mask
+ * (GB_apu_is_DAC_enabled()) are recorded in log as changes, at clock 2 *
+ * (samples rendered before this one), the start of the APU cycle the
+ * sample ends. Writes to $FF10-$FF3F are recorded too, at the clock of
+ * the instruction that made them. Changes SameBoy makes and undoes inside
+ * one APU cycle are not seen. */
+void gbsc_sameboy_set_audio(gbsc_sameboy *s, gbsc_audio_log *log);
+
+/* T-cycles since power-on: the sum of GB_run() results, halved. */
+uint64_t gbsc_sameboy_clock(const gbsc_sameboy *s);
 
 /* The state captured at the handoff. Valid once next() has returned the
  * first entry; NULL before. */
