@@ -684,6 +684,30 @@ The held-out count is fixed when the list is written: the roadmap says 50,
 the notes "about 53"; the list takes every ROM whose name gives a DMG
 screen result.
 
+Written in D22's first step (measured on SameBoy ea667ad7,
+`GB_MODEL_DMG_B`):
+
+- Gambatte: 89 `outaudio` ROMs with a DMG result, two of them with a CGB
+  `xout` result beside it (`ch1_init_reset_sweep_counter_timing_8`, `_11`);
+  50 held-out `_out<hex>` ROMs. With this detector SameBoy passes 86 of the
+  89 through the boot ROM; the three failures are D19's.
+- docboy: 320 `apu/` ROMs, of which `tests/config/dmg.json` lists 307; the
+  thirteen `ch1_period_sweep_delay*` and `*_while_off_delay*` ROMs have no
+  entry but write the same result byte, and SameBoy passes them. SameBoy
+  passes 311 of the 322 with the two `boot_regs_audio` ROMs; the eleven are
+  D25's. Each writes its result at most 62 frames after the handoff, so the
+  budget is 180 frames, not the 1,424 of the other docboy suites.
+- Blargg: the singles write their result between frames 370 and 1,344 from
+  power-on; the combined ROM matches SameBoy's image from about frame
+  2,450, so it is judged at 2,700. `sameboy-compare audio` compares each
+  single up to its result frame, rounded up to 50.
+- SameSuite `div_write_trigger*` reach `LD B,B` at frames 396 and 397,
+  Mooneye's two `hwio` ROMs at 345: 600 frames.
+- Before the APU, the gate tests that pass already (Gambatte's
+  `outaudio0` ROMs, Mooneye `unused_hwio-GS`, 39 docboy `ch3_read_wave*`
+  ROMs that expect `$FF`) stay gate tests; the other 368 are pending,
+  grouped by the D22 step that lands them (`tests/roms/pending.cmake`).
+
 ## Amendments to the roadmap (made with this dossier)
 
 - Commercial ROMs: Super Mario Land with one Start press at frame 700
