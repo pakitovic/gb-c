@@ -60,6 +60,13 @@
 # 47385115004: 526 s of 625 in arm32, summed over tests), and the cross jobs
 # grew from 6-7 to 12-17 minutes.
 #
+# Phase 8 registers Gambatte's sound ROMs twice (tests/roms/gambatte.cmake;
+# docs/research/phase-8.md, D23): from the post-boot state for 15 frames,
+# and through the official boot ROM for 349 frames (label boot-variant),
+# which proves the post-boot APU state on them. The cross jobs skip the
+# boot-variant copies, about 45 s each under QEMU and ASan, 89 of them;
+# the native jobs and the nightly run keep them.
+#
 # Windows has two jobs on purpose: MSVC is the only supported compiler
 # outside the GNU family, so it catches extensions GCC and Clang accept;
 # MinGW-w64 is the GCC toolchain most Windows builds of libretro cores use.
@@ -451,11 +458,16 @@ jobs:
             # ROM tests in one preset only on the cross jobs (see the
             # header), except in the nightly run. Jobs without
             # matrix.rom_preset run them in every preset.
+            # The boot-variant ROM tests (the same ROMs again through the
+            # boot ROM) are left to the native jobs, nightly aside.
             ctest_args=
             if [ -n "${{ matrix.rom_preset }}" ] \
-                && [ "$preset" != "${{ matrix.rom_preset }}" ] \
                 && [ "$GITHUB_EVENT_NAME" != schedule ]; then
-              ctest_args="-LE ^rom$"
+              if [ "$preset" != "${{ matrix.rom_preset }}" ]; then
+                ctest_args="-LE ^rom$"
+              else
+                ctest_args="-LE ^boot-variant$"
+              fi
             fi
             cmake --preset "$preset" $abi_args $sameboy_args
             cmake --build --preset "$preset" --parallel
