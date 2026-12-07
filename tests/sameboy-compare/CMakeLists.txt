@@ -576,6 +576,33 @@ set_tests_properties(sameboy_frames_alleyway PROPERTIES
   PASS_REGULAR_EXPRESSION "^no difference in 4000 frames"
   SKIP_RETURN_CODE 77 LABELS "phase6;sameboy-compare;gate;local")
 
+# frames with an input script (docs/research/phase-7.md, D25): Telling LYs
+# with its gate script (tests/roms/little-things-gb.cmake), whose picture
+# shows where in the frame each press landed, so a core that dropped or
+# moved an input shows a differing frame. frames takes clock inputs only:
+# SameBoy runs it without the execution callback that sees LD B,B.
+add_test(NAME sameboy_frames_tellinglys
+  COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+          --rom "${gb_sc_roms_dir}/little-things-gb/tellinglys.gb"
+          --frames 800
+          --input 2621440:a:press --input 3932160:a:release
+          --input 6553600:b:press --input 7864320:b:release
+          --input 9175040:start:press --input 10485760:start:release
+          --input 11796480:select:press --input 13107200:select:release
+          --input 14417920:left:press --input 15728640:left:release
+          --input 17039360:right:press --input 19660800:right:release
+          --input 22282240:up:press --input 23592960:up:release
+          --input 24903680:down:press --input 26214400:down:release)
+set_tests_properties(sameboy_frames_tellinglys PROPERTIES
+  PASS_REGULAR_EXPRESSION "^no difference in 800 frames"
+  SKIP_RETURN_CODE 77 LABELS "phase7;sameboy-compare")
+add_test(NAME sameboy_frames_refuses_opcode_input
+  COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+          --synthetic checksum-zero --frames 1 --input ld-b-b:a:press)
+set_tests_properties(sameboy_frames_refuses_opcode_input PROPERTIES
+  PASS_REGULAR_EXPRESSION "frames takes clock inputs only"
+  SKIP_RETURN_CODE 77 LABELS "phase7;sameboy-compare")
+
 add_test(NAME sameboy_compare_dma-stat
   COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
           --synthetic dma-stat --max-instructions 100000)

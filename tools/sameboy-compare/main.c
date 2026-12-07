@@ -10,6 +10,8 @@
  *                           [--input WHEN:BUTTON:press|release]...
  *   sameboy-compare frames --boot-rom FILE (--rom FILE | --synthetic KIND)
  *                          [--rom-sha256 HEX] --frames N
+ *                          [--input CLOCK:BUTTON:press|release]...
+ *                          [--input-file FILE]
  *   sameboy-compare battery --boot-rom FILE --rom FILE [--rom-sha256 HEX]
  *                           --frames N --max-instructions N
  *                           [--rtc-width-mask]
@@ -42,6 +44,12 @@
  * frame that differs and printing its first differing lines (SameBoy's
  * row, then gb-c's with the equal pixels blanked). For mechanisms seen in
  * the picture rather than in the registers (docs/research/phase-4.md, M5).
+ * Its --input takes clock inputs only, fed at every instruction boundary
+ * as compare feeds them, so a commercial ROM can be played past its title
+ * screen (docs/research/phase-7.md, D25); SameBoy runs frames without its
+ * execution callback, so an LD B,B or LD C,C trigger is refused.
+ * --input-file reads such inputs from a file, one per line ('#' starts a
+ * comment line), for the scripts too long for a command line.
  *
  * battery compares the battery-backed .sav (docs/research/phase-7.md,
  * D22). Both cores run the boot ROM from power-on for N frames, as frames
@@ -121,7 +129,9 @@ static void usage(void)
           "[--input WHEN:BUTTON:press|release]...\n"
           "  sameboy-compare frames --boot-rom FILE "
           "(--rom FILE | --synthetic KIND) [--rom-sha256 HEX]\n"
-          "                         --frames N\n"
+          "                         --frames N "
+          "[--input CLOCK:BUTTON:press|release]... "
+          "[--input-file FILE]\n"
           "  sameboy-compare battery --boot-rom FILE --rom FILE "
           "[--rom-sha256 HEX]\n"
           "                          --frames N --max-instructions N "
@@ -132,6 +142,45 @@ static void usage(void)
           "KIND: checksum-zero, checksum-nonzero or a PPU ROM "
           "(window-sweep-8, objects-tall, ...)\n",
           stderr);
+}
+
+/* Adds the inputs of a script file: one WHEN:BUTTON:ACTION per line, as
+ * --input takes it; blank lines and lines starting with '#' are skipped,
+ * so a long script can sit beside its test with its plan in comments
+ * (docs/research/phase-7.md, D25). Returns 0, or -1 on a bad line. */
+static int add_input_file(rt_script *script, const char *path)
+{
+    FILE *f = fopen(path, "r");
+    char line[128];
+    unsigned long n = 0;
+
+    if (f == NULL) {
+        fprintf(stderr, "sameboy-compare: cannot open %s\n", path);
+        return -1;
+    }
+    while (fgets(line, sizeof line, f) != NULL) {
+        size_t len = strcspn(line, "\r\n");
+        char *start = line;
+
+        n++;
+        if (line[len] == '\0' && !feof(f)) {
+            fprintf(stderr, "sameboy-compare: %s:%lu is too long\n", path, n);
+            fclose(f);
+            return -1;
+        }
+        line[len] = '\0';
+        while (*start == ' ' || *start == '\t')
+            start++;
+        if (*start == '\0' || *start == '#')
+            continue;
+        if (!rt_script_add(script, start)) {
+            fprintf(stderr, "sameboy-compare: bad input at %s:%lu\n", path, n);
+            fclose(f);
+            return -1;
+        }
+    }
+    fclose(f);
+    return 0;
 }
 
 /* Reads a whole file. Returns 0, or EXIT_SKIPPED if it does not exist, or
@@ -222,6 +271,9 @@ static int parse_options(int argc, char **argv, options *o)
                 fprintf(stderr, "sameboy-compare: bad --input '%s'\n", value);
                 return -1;
             }
+        } else if (strcmp(arg, "--input-file") == 0) {
+            if (add_input_file(&o->script, value) != 0)
+                return -1;
         } else if (strcmp(arg, "--from") == 0) {
             if (strcmp(value, "0000") == 0)
                 o->from_power_on = 1;
@@ -418,6 +470,7 @@ static int run_frames(const options *o)
     gbsc_gbc *gc = NULL;
     uint8_t *sb_px = NULL, *gc_px = NULL;
     uint64_t f;
+    size_t i;
     int rc;
 
     if (o->boot_rom == NULL || o->frames == 0) {
@@ -425,9 +478,11 @@ static int run_frames(const options *o)
               stderr);
         return EXIT_USAGE;
     }
-    if (o->script.count > 0u) {
-        fputs("sameboy-compare: frames takes no --input\n", stderr);
-        return EXIT_USAGE;
+    for (i = 0; i < o->script.count; i++) {
+        if (o->script.inputs[i].trigger != RT_TRIGGER_CLOCK) {
+            fputs("sameboy-compare: frames takes clock inputs only\n", stderr);
+            return EXIT_USAGE;
+        }
     }
     rc = read_file(o->boot_rom, &boot, &boot_size);
     if (rc == 0)
@@ -440,6 +495,9 @@ static int run_frames(const options *o)
         if (sb == NULL || gc == NULL || sb_px == NULL || gc_px == NULL) {
             fputs("sameboy-compare: cannot start both sides\n", stderr);
             rc = EXIT_USAGE;
+        } else {
+            gbsc_sameboy_set_script(sb, &o->script);
+            gbsc_gbc_set_script(gc, &o->script);
         }
     }
     for (f = 0; rc == 0 && f < o->frames; f++) {

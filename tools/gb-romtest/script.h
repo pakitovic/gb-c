@@ -41,8 +41,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Inputs in one script: docboy's longest is tellinglys' 16. */
-#define RT_SCRIPT_MAX 32u
+/* Inputs in one script: docboy's longest is tellinglys' 16; playing a
+ * commercial ROM past its title screen takes a few hundred
+ * (docs/research/phase-7.md, D25). */
+#define RT_SCRIPT_MAX 512u
 
 #define RT_SCRIPT_HANDOFF_PC 0x0100u
 
@@ -79,6 +81,12 @@ typedef struct rt_script {
     int handed_off;
     uint64_t origin; /* the core's clock count at the handoff boundary */
     uint8_t pressed; /* buttons held, one GB_BUTTON_* bit each */
+    /* Bookkeeping that keeps a boundary O(1) between inputs: the earliest
+     * clock a waiting clock input is due at (from the handoff), and
+     * whether the inputs must be scanned anyway (one was added or fired
+     * since the last scan). */
+    uint64_t next_due;
+    int rescan;
 } rt_script;
 
 void rt_script_init(rt_script *s);

@@ -85,6 +85,7 @@ int rt_script_add(rt_script *s, const char *text)
         return 0;
     in.state = RT_INPUT_WAITING;
     s->inputs[s->count++] = in;
+    s->rescan = 1;
     return 1;
 }
 
@@ -98,7 +99,13 @@ int rt_script_boundary(rt_script *s, uint16_t pc, uint64_t clock)
             return 0;
         s->handed_off = 1;
         s->origin = clock;
+        s->rescan = 1;
     }
+    /* Nothing fired and no clock input is due: nothing lands here. */
+    if (!s->rescan && clock - s->origin < s->next_due)
+        return 0;
+    s->rescan = 0;
+    s->next_due = UINT64_MAX;
     for (i = 0; i < s->count; i++) {
         rt_input *in = &s->inputs[i];
         uint8_t bit = (uint8_t)(1u << in->button);
@@ -107,8 +114,11 @@ int rt_script_boundary(rt_script *s, uint16_t pc, uint64_t clock)
             continue;
         if (in->state != RT_INPUT_FIRED
             && !(in->trigger == RT_TRIGGER_CLOCK
-                 && clock - s->origin >= in->clock))
+                 && clock - s->origin >= in->clock)) {
+            if (in->trigger == RT_TRIGGER_CLOCK && in->clock < s->next_due)
+                s->next_due = in->clock;
             continue;
+        }
         if (in->press)
             s->pressed = (uint8_t)(s->pressed | bit);
         else
@@ -135,6 +145,7 @@ void rt_script_fetched(rt_script *s, uint8_t opcode)
         rt_input *in = &s->inputs[i];
         if (in->trigger == trigger && in->state == RT_INPUT_WAITING) {
             in->state = RT_INPUT_FIRED;
+            s->rescan = 1;
             return;
         }
     }
