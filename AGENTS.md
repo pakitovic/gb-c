@@ -70,6 +70,8 @@ These rules exist because passing tests with hacks produces an emulator that fai
 | Joypad | 250 |
 | Bus + memory map (without the cartridge) | 1,000 |
 | Cartridge + mappers (`cart.c`, one file per mapper, RTC, `.sav`) | 1,000 |
+| Persistence codecs (outside the core; `docs/research/persistence-layer.md`) | 300 |
+| Persistence files (outside the core; same note) | 300 |
 
 8. **Last-resort exception.** A test that stays red after its mechanism has been researched in depth (Pan Docs, GBCTR, hardware tests) and compared against SameBoy, docboy and other open-source emulators may be made to pass with a hack, only with the maintainer's explicit approval, recorded in the phase's decision log. The hack must:
    - be shaped like a mechanism: state the core can hold (a latch, a delay, a phase) and that reacts only to what the hardware sees. Following SameBoy's or docboy's own model of the case is allowed;
