@@ -170,6 +170,8 @@ set_tests_properties(test_oam_bug PROPERTIES LABELS "phase5;core")
 # step), through the public API.
 gb_add_test(test_apu unit/test_apu.c)
 set_tests_properties(test_apu PROPERTIES LABELS "phase8;core")
+gb_add_test(test_apu_pulse unit/test_apu_pulse.c)
+set_tests_properties(test_apu_pulse PROPERTIES LABELS "phase8;core")
 
 # --- Harness self-tests ---------------------------------------------------
 # A harness that cannot fail proves nothing: this test contains a false check

@@ -177,82 +177,21 @@
 # sweep lands; they stay gate tests (D29). Gambatte's four
 # ch2_init_reset_length_counter_timing ROMs that expect sound need CH2's
 # output first and move to the fourth step.
+#
+# The pulse channels and their envelope (D22, fourth step: the APU cycles,
+# the duty clock and its DMG latch, the trigger's delay, the envelope and
+# its secondary event, the DMG NRx2 writes, and the mix reported through
+# the audio callback) let the fourth step's 36 Gambatte ROMs pass, each in
+# its two runs: they leave the list. Two of them,
+# ch2_init_reset_env_counter_timing_5 and _11, now fail as SameBoy does,
+# as their EXPECT fail says (D19). CH1 sounding moves five
+# ch1_init_reset_sweep_counter_timing ROMs the other way: 3, 6, 10, 11
+# and 12 expect silence, which only the sweep's overflow gives, and passed
+# while nothing sounded; they join the fifth step's group. Their
+# neighbours 1, 7, 8 and 9 expect sound and pass before the sweep: they
+# leave the list and stay gate tests (D29), as does SameBoy's EXPECT fail
+# 4, which is not EXPECT fail until the sweep lands (gambatte.cmake).
 set(GB_ROM_PENDING
-  # Pulse channels and envelope (fourth step): duty, the envelope and its
-  # DAC, Gambatte's CH1 and CH2 output, among them the four length ROMs
-  # that need CH2 to sound before its length can silence it.
-  gambatte-ch2-init-reset-length-counter-timing-1
-  gambatte-ch2-init-reset-length-counter-timing-1-boot
-  gambatte-ch2-init-reset-length-counter-timing-3
-  gambatte-ch2-init-reset-length-counter-timing-3-boot
-  gambatte-ch2-init-reset-length-counter-timing-5
-  gambatte-ch2-init-reset-length-counter-timing-5-boot
-  gambatte-ch2-init-reset-length-counter-timing-6
-  gambatte-ch2-init-reset-length-counter-timing-6-boot
-  gambatte-ch1-duty0-pattern-pos7
-  gambatte-ch1-duty0-pattern-pos7-boot
-  gambatte-ch1-duty0-pos6-to-pos7-timing-2
-  gambatte-ch1-duty0-pos6-to-pos7-timing-2-boot
-  gambatte-ch1-duty0-to-duty3-pos3-0
-  gambatte-ch1-duty0-to-duty3-pos3-0-boot
-  gambatte-ch1-duty1-pattern-pos7
-  gambatte-ch1-duty1-pattern-pos7-boot
-  gambatte-ch1-duty1-pattern-pos8
-  gambatte-ch1-duty1-pattern-pos8-boot
-  gambatte-ch1-duty2-pattern-pos5
-  gambatte-ch1-duty2-pattern-pos5-boot
-  gambatte-ch1-duty2-pattern-pos6
-  gambatte-ch1-duty2-pattern-pos6-boot
-  gambatte-ch1-duty2-pattern-pos7
-  gambatte-ch1-duty2-pattern-pos7-boot
-  gambatte-ch1-duty2-pattern-pos8
-  gambatte-ch1-duty2-pattern-pos8-boot
-  gambatte-ch1-duty3-pattern-pos1
-  gambatte-ch1-duty3-pattern-pos1-boot
-  gambatte-ch1-duty3-pattern-pos2
-  gambatte-ch1-duty3-pattern-pos2-boot
-  gambatte-ch1-duty3-pattern-pos3
-  gambatte-ch1-duty3-pattern-pos3-boot
-  gambatte-ch1-duty3-pattern-pos4
-  gambatte-ch1-duty3-pattern-pos4-boot
-  gambatte-ch1-duty3-pattern-pos5
-  gambatte-ch1-duty3-pattern-pos5-boot
-  gambatte-ch1-duty3-pattern-pos6
-  gambatte-ch1-duty3-pattern-pos6-boot
-  gambatte-ch1-init-pos-2
-  gambatte-ch1-init-pos-2-boot
-  gambatte-ch1-init-pos-3
-  gambatte-ch1-init-pos-3-boot
-  gambatte-ch1-init-pos-4
-  gambatte-ch1-init-pos-4-boot
-  gambatte-ch1-init-pos-5
-  gambatte-ch1-init-pos-5-boot
-  gambatte-ch2-init-env-counter-timing-2
-  gambatte-ch2-init-env-counter-timing-2-boot
-  gambatte-ch2-init-env-counter-timing-3
-  gambatte-ch2-init-env-counter-timing-3-boot
-  gambatte-ch2-init-env-counter-timing-4
-  gambatte-ch2-init-env-counter-timing-4-boot
-  gambatte-ch2-init-reset-env-counter-timing-10
-  gambatte-ch2-init-reset-env-counter-timing-10-boot
-  gambatte-ch2-init-reset-env-counter-timing-11
-  gambatte-ch2-init-reset-env-counter-timing-11-boot
-  gambatte-ch2-init-reset-env-counter-timing-12
-  gambatte-ch2-init-reset-env-counter-timing-12-boot
-  gambatte-ch2-init-reset-env-counter-timing-15
-  gambatte-ch2-init-reset-env-counter-timing-15-boot
-  gambatte-ch2-init-reset-env-counter-timing-16
-  gambatte-ch2-init-reset-env-counter-timing-16-boot
-  gambatte-ch2-init-reset-env-counter-timing-2
-  gambatte-ch2-init-reset-env-counter-timing-2-boot
-  gambatte-ch2-init-reset-env-counter-timing-5
-  gambatte-ch2-init-reset-env-counter-timing-5-boot
-  gambatte-ch2-init-reset-env-counter-timing-6
-  gambatte-ch2-init-reset-env-counter-timing-6-boot
-  gambatte-ch2-init-reset-env-counter-timing-7
-  gambatte-ch2-init-reset-env-counter-timing-7-boot
-  gambatte-ch2-init-reset-env-counter-timing-8
-  gambatte-ch2-init-reset-env-counter-timing-8-boot
   # CH1 sweep (fifth step).
   docboy-apu-ch1-period-sweep-step7-period247
   blargg-dmg-sound-04-sweep
@@ -363,14 +302,16 @@ set(GB_ROM_PENDING
   docboy-apu-ch1-period-sweep-write-nr10-overflow-period16-step7-round2
   docboy-apu-ch1-period-sweep-write-nr10-overflow-period31-step6
   docboy-apu-ch1-period-sweep-write-nr10-overflow-period32-step6
-  gambatte-ch1-init-reset-sweep-counter-timing-1
-  gambatte-ch1-init-reset-sweep-counter-timing-1-boot
-  gambatte-ch1-init-reset-sweep-counter-timing-7
-  gambatte-ch1-init-reset-sweep-counter-timing-7-boot
-  gambatte-ch1-init-reset-sweep-counter-timing-8
-  gambatte-ch1-init-reset-sweep-counter-timing-8-boot
-  gambatte-ch1-init-reset-sweep-counter-timing-9
-  gambatte-ch1-init-reset-sweep-counter-timing-9-boot
+  gambatte-ch1-init-reset-sweep-counter-timing-10
+  gambatte-ch1-init-reset-sweep-counter-timing-10-boot
+  gambatte-ch1-init-reset-sweep-counter-timing-11
+  gambatte-ch1-init-reset-sweep-counter-timing-11-boot
+  gambatte-ch1-init-reset-sweep-counter-timing-12
+  gambatte-ch1-init-reset-sweep-counter-timing-12-boot
+  gambatte-ch1-init-reset-sweep-counter-timing-3
+  gambatte-ch1-init-reset-sweep-counter-timing-3-boot
+  gambatte-ch1-init-reset-sweep-counter-timing-6
+  gambatte-ch1-init-reset-sweep-counter-timing-6-boot
   # CH3 (sixth step): sample buffer, wave RAM access and retrigger
   # corruption.
   blargg-dmg-sound-09-wave-read-while-on
