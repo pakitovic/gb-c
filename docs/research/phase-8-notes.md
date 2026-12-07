@@ -64,6 +64,10 @@ in its decision log:
    enters, as in phase 5 (D7, D11): it depends only on hardware state,
    cites its SameBoy line and has a test that turns red without it
    (2026-12-07).
+10. Output module: besides resampling, Pan Docs' high-pass filter (charge
+    factor `0.999958` per DMG clock) and the DAC fade when a DAC turns off,
+    as SameBoy models it; SameBoy's "interference" (LCD, `HALT`, `rand()`,
+    tuned by ear) stays out (2026-12-07).
 
 ## Where gb-c stands
 
@@ -196,7 +200,7 @@ interleaving of changes across channels and the final PCM differ. Layers 1
 and 2 can be compared exactly; layer 3 cannot be compared byte for byte
 across hosts or sample rates.
 
-Proposed comparison, to settle with the maintainer (open question 1):
+The comparison (decision 6):
 
 - `tools/sameboy-compare audio`: both cores run the same ROM from power-on
   (with the input script when needed); each records every change of each
@@ -273,8 +277,9 @@ A first cut for the dossier, one step per pull request:
 6. CH3: Blargg `09`, `10`, `12`, docboy `ch3_*`.
 7. CH4 in SameBoy's domain: counter, LFSR, feedback latch, delayed start,
    live `NR43` writes; Zelda's intro at the channel level.
-8. Mix and output: `NR50`/`NR51`, the DACs, the core's output contract
-   (open question 1), `7-timing_effect` to 10,000,000 instructions.
+8. Mix and output: `NR50`/`NR51`, the DACs and the core's output contract
+   (decision 5), the output module (decision 10), `7-timing_effect` to
+   10,000,000 instructions.
 9. Closing: dossier review, held-out run, commercial ROMs.
 
 ## Open questions
@@ -284,4 +289,6 @@ A first cut for the dossier, one step per pull request:
 3. (Decided, decision 7.)
 4. (Decided, decision 8.)
 5. (Decided, decision 9.)
-6. SameBoy's analog guesses (DAC fade, DAC delay, interference): in or out.
+6. (Decided, decision 10.) Whether SameBoy's DAC delay, which aligns its
+   DAC gain with its band-limited synthesis, belongs to the chosen
+   resampler is the dossier's to settle.
