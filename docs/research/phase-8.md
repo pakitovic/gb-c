@@ -753,10 +753,58 @@ Maintainer's decision (2026-12-07, D29).
 `NR31` and `NR41` written while powered off cannot be observed yet (both
 read `$FF`): the length step adds a unit test that powers off, writes them,
 powers on and triggers with length enabled, and turns red if the DMG
-exception is removed (independent review of PR #103, S1).
+exception is removed (independent review of PR #103, S1). Done in the third step.
 
 `$FF10`–`$FF3F` in `src/core/apu.c`: 188 lines of 2,500. The bus row:
 874 of 1,000.
+
+### Step 3: frame sequencer and length
+
+The DIV-APU event is the falling edge of counter bit 12 that
+`gb_timer_set_counter()` already reports to the timer and the serial clock
+(SameBoy `GB_set_internal_div_counter()`, `timing.c:283-287`), so a `DIV`
+write and `STOP`'s reset step the sequencer on the same path (D12).
+`gb_apu_div_event()` is `GB_apu_div_event()`'s divider and length part: the
+divider counts the events, the first one skipped when the APU was turned on
+with bit 12 set (`GB_apu_init()`), and odd steps clock each enabled length,
+which stops its channel at 0. `NRx1` loads 64 − n (256 − n for `NR31`),
+powered off too; turning the APU on keeps the four lengths (DMG,
+`old_pulse_lengths`), turning it off clears them with the rest of the
+state. An `NRx4` write reloads an empty length on a trigger and clocks it
+once when it enables length on an odd step, reloading the maximum minus one
+if a trigger empties it that way. The post-boot divider is SameBoy's `$11`
+and CH1's length `$40` (D15).
+
+Left to their steps: the secondary event (the rising edge of bit 12) only
+arms the envelope, so it comes with the envelope (fourth step); the APU
+cycle count and `lf_div` with the first channel that counts them (fourth
+step); CH4's trigger reloads its length at once, and moves with its DMG
+delayed start (seventh step): SameBoy writes `NR44` again six APU cycles
+after the trigger (`GB_apu_run()`, `start_ch4`), so the reload and the
+extra clock can fall on the other side of a DIV-APU event (independent
+review of PR #105, S3). The `NR31`/`NR41` writes while off now have their
+unit test (PR #103 review, S1). `test_post_boot` compares the divider, the
+skip state and the four lengths with the committed SameBoy dumps' "APU"
+lines, and a unit test checks that power-off clears the lengths (PR #105
+review, S1, S2).
+
+Passing: Blargg `02-len ctr`, `03-trigger`, `08-len ctr during power`,
+docboy's `ch1_length_timer*`, the second rounds of the four
+`change_length_timer` pairs and `ch1_turn_on_div_0F`, `_10`. SameSuite's
+`div_write_trigger` and `_10`, grouped with the fourth step, check
+`NR52`'s CH1 flag after `DIV` writes clock its length (their source) and
+pass with this step; Blargg's `11-regs after power` passes before the sweep
+lands. All three leave the pending list (D29). Gambatte's four
+`ch2_init_reset_length_counter_timing` ROMs that expect sound need CH2's
+output and move to the fourth step's group.
+
+Mutations of `src/core/apu.c` (dev preset, phase 8 label): dropping the
+DMG `NR31`/`NR41` writes while off, the extra clock, the lengths kept
+through power-on, the trigger's maximum-minus-one or the post-boot divider
+each turns tests red; dropping the skipped first event did not until a unit
+test powered the APU on with bit 12 set.
+
+`src/core/apu.c`: 301 lines of 2,500. The bus row: 874 of 1,000.
 
 ## Amendments to the roadmap (made with this dossier)
 

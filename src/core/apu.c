@@ -8,9 +8,9 @@
  * read ORing in the bits that read 1 (GB_apu_read(), 1197-1207), and wave
  * RAM in the same array.
  *
- * D22, second step: the register file and NR52's power. The channels, the
- * frame sequencer and the mix come with the later steps, and each brings
- * the state it needs.
+ * D22, second step: the register file and NR52's power. Third step: the
+ * frame sequencer and the length counters (M1, M5). The channels and the
+ * mix come with the later steps, and each brings the state it needs.
  */
 #include "core.h"
 
@@ -33,6 +33,11 @@
 #define WAVE      0x20u /* $FF30, wave RAM's first byte */
 #define CH3       2u    /* the wave channel's index */
 #define POWER_BIT 0x80u /* NR52 bit 7 */
+#define TRIGGER   0x80u /* NRx4 bit 7 */
+#define LENGTH_ON 0x40u /* NRx4 bit 6 */
+
+/* GB_apu_t's skip_div_event (Core/apu.h:147-151). */
+enum { SKIP_INACTIVE, SKIP_SKIPPED, SKIP_SKIP };
 
 /* The bits of each register that read 1 whatever was written: unused bits
  * and write-only fields (Pan Docs, "Audio Registers"; SameBoy's read_mask,
@@ -68,19 +73,117 @@ static const uint8_t post_boot[WAVE] = {
 };
 /* clang-format on */
 
+/* Every field but the registers to 0, the APU off: SameBoy's memset of
+ * GB_apu_t (GB_reset(); NR52 off, 1835-1841). */
+static void clear_state(gb_apu *apu)
+{
+    memset(apu->active, 0, sizeof apu->active);
+    memset(apu->length, 0, sizeof apu->length);
+    memset(apu->length_enabled, 0, sizeof apu->length_enabled);
+    apu->enabled = 0u;
+    apu->div_divider = 0u;
+    apu->skip_div_event = SKIP_INACTIVE;
+}
+
 void gb_apu_reset(gb_core_t *gb, int power_on)
 {
     gb_apu *apu = &gb->apu;
 
     /* Wave RAM is power_on_ram()'s (gb.c), drawn after this. */
     memset(apu->regs, 0, WAVE);
-    memset(apu->active, 0, sizeof apu->active);
-    apu->enabled = 0u;
+    clear_state(apu);
     if (power_on)
         return;
     memcpy(apu->regs, post_boot, sizeof post_boot);
     apu->enabled = 1u;
     apu->active[0] = 1u;
+    /* SameBoy's state at the handoff (post-boot dump, "APU div_divider",
+     * "pulse_length"): eleven DIV-APU events since the boot ROM powered the
+     * APU, and CH1's length from its NR11 = $80. */
+    apu->div_divider = 0x11u;
+    apu->length[0] = 0x40u;
+}
+
+/* The length counters of the four channels: 64 steps, 256 for CH3 (Pan
+ * Docs, "Length timer"). */
+static uint16_t length_max(unsigned ch)
+{
+    return ch == CH3 ? 0x100u : 0x40u;
+}
+
+/* One length clock of a non-empty counter; returns 1 if it emptied. */
+static int clock_length(gb_apu *apu, unsigned ch)
+{
+    if (apu->length[ch] == 0u)
+        return 0;
+    apu->length[ch]--;
+    return apu->length[ch] == 0u;
+}
+
+/* GB_apu_div_event(), 704-797: the frame sequencer steps; odd steps clock
+ * the lengths (750-792), and a length that reaches 0 stops its channel.
+ * The envelope (step 4) and the sweep (step 5) come with their channels. */
+void gb_apu_div_event(gb_core_t *gb)
+{
+    gb_apu *apu = &gb->apu;
+    unsigned ch;
+
+    if (!apu->enabled)
+        return;
+    if (apu->skip_div_event == SKIP_SKIP) {
+        apu->skip_div_event = SKIP_SKIPPED;
+        return;
+    }
+    if (apu->skip_div_event == SKIP_SKIPPED)
+        apu->skip_div_event = SKIP_INACTIVE;
+    else
+        apu->div_divider++;
+    if (!(apu->div_divider & 1u))
+        return;
+    for (ch = 0; ch < 4u; ch++)
+        if (apu->length_enabled[ch] && clock_length(apu, ch))
+            apu->active[ch] = 0u;
+}
+
+/* Turning the APU on (GB_apu_init(), 1163-1177): every channel state
+ * cleared, and while counter bit 12 is set the first DIV-APU event is
+ * skipped with the divider at 1. A DMG keeps its four lengths through it
+ * (GB_apu_write(), NR52 case, old_pulse_lengths, 1825-1848). */
+static void power_on(gb_core_t *gb)
+{
+    gb_apu *apu = &gb->apu;
+    uint16_t length[4];
+
+    memcpy(length, apu->length, sizeof length);
+    clear_state(apu);
+    memcpy(apu->length, length, sizeof length);
+    if (gb->timer.counter & 0x1000u) {
+        apu->skip_div_event = SKIP_SKIP;
+        apu->div_divider = 1u;
+    }
+    apu->enabled = 1u;
+}
+
+/* An NRx4 write's length part (Pan Docs, "Length timer", "Obscure
+ * Behavior"; SameBoy GB_apu_write(), NR14/NR24 1987-2040, NR34
+ * 2128-2153, NR44 2254-2277). A trigger finding length 0 loads the
+ * maximum and disables length; then enabling length while the divider is
+ * odd clocks it once, and if that empties it a trigger loads the maximum
+ * minus one, anything else stops the channel. */
+static void write_length_enable(gb_apu *apu, unsigned ch, uint8_t value)
+{
+    if ((value & TRIGGER) && apu->length[ch] == 0u) {
+        apu->length[ch] = length_max(ch);
+        apu->length_enabled[ch] = 0u;
+    }
+    if ((value & LENGTH_ON) && !apu->length_enabled[ch]
+        && (apu->div_divider & 1u) && clock_length(apu, ch)) {
+        if (value & TRIGGER)
+            apu->length[ch] = (uint16_t)(length_max(ch) - 1u);
+        else
+            apu->active[ch] = 0u;
+    }
+    apu->length_enabled[ch] = (uint8_t)((value & LENGTH_ON) != 0u);
 }
 
 /* A channel's DAC is on while the top five bits of NRx2 are not all 0, or
@@ -141,20 +244,27 @@ void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
     }
     switch (off) {
     case NR52:
-        /* Off clears NR10-NR51 and stops every channel; wave RAM is kept
-         * (1821-1850). On from off starts from GB_apu_init(), 1163-1177,
-         * whose state comes with the steps that use it. */
-        if (!(value & POWER_BIT) && apu->enabled) {
+        /* Off clears NR10-NR51 and the whole APU state, lengths included;
+         * wave RAM is kept (1821-1850). On from off is GB_apu_init(). */
+        if ((value & POWER_BIT) && !apu->enabled) {
+            power_on(gb);
+        } else if (!(value & POWER_BIT) && apu->enabled) {
             memset(apu->regs, 0, WAVE);
-            memset(apu->active, 0, sizeof apu->active);
+            clear_state(apu);
         }
-        apu->enabled = (uint8_t)((value & POWER_BIT) != 0u);
         return;
     case NR11:
     case NR21:
-        /* Written while off, the duty bits are lost (1876-1878). */
-        if (!apu->enabled)
+    case NR41:
+        /* Length 64 - n (1871-1878, 2159-2161), taken while off too;
+         * written while off, NR11's and NR21's duty bits are lost
+         * (1876-1878). */
+        apu->length[channel_of(off)] = (uint16_t)(0x40u - (value & 0x3Fu));
+        if (!apu->enabled && off != NR41)
             value = (uint8_t)(value & 0x3Fu);
+        break;
+    case NR31: /* length 256 - n (2062-2064) */
+        apu->length[CH3] = (uint16_t)(0x100u - value);
         break;
     default:
         break;
@@ -179,8 +289,11 @@ void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
          * rest of each trigger comes with its channel's step (D22), and
          * with it what can hold the channel off: CH1's sweep overflow
          * (2035), CH4's DMG delayed start (2236-2238). */
-        if ((value & 0x80u) && dac_on(apu, channel_of(off)))
+        if ((value & TRIGGER) && dac_on(apu, channel_of(off)))
             apu->active[channel_of(off)] = 1u;
+        /* CH4's DMG delayed start (2236-2238) will move its trigger's
+         * length reload with it (step 7). */
+        write_length_enable(apu, channel_of(off), value);
         break;
     default:
         break;

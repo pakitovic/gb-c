@@ -164,10 +164,9 @@ void gb_mbc5_reset(gb_cart *cart);
 /* --- System counter and timer (timer.c; phase-3.md, M4, D1, D2) --------- */
 
 /* One 16-bit counter of clocks, stepped by 4 once per M-cycle. DIV is its
- * upper byte; the timer and the serial port watch its bits, the APU will
- * (phase 8). Every change goes through gb_timer_set_counter(), which
- * reports falling edges to them, as SameBoy's
- * GB_set_internal_div_counter() does (timing.c:271-295). */
+ * upper byte; the timer, the serial port and the APU watch its bits. Every
+ * change goes through gb_timer_set_counter(), which reports falling edges to
+ * them, as SameBoy's GB_set_internal_div_counter() does (timing.c:271-295). */
 typedef struct gb_timer {
     uint16_t counter;
     uint8_t tima;
@@ -236,6 +235,14 @@ typedef struct gb_apu {
     uint8_t regs[GB_APU_REGS];
     uint8_t enabled;   /* NR52 bit 7: the APU is powered (M2) */
     uint8_t active[4]; /* NR52 bits 3-0: each channel is enabled */
+    /* The frame sequencer's step count, SameBoy's div_divider: odd steps
+     * clock length (M1, M5). */
+    uint8_t div_divider;
+    uint8_t skip_div_event; /* GB_apu_init()'s skipped first event */
+    /* Each channel's length counter, counting down to 0 (SameBoy's
+     * pulse_length, up to 256 for CH3), and NRx4 bit 6 as last written. */
+    uint16_t length[4];
+    uint8_t length_enabled[4];
 } gb_apu;
 
 /* Power-on state if power_on, else the DMG boot ROM's handoff at $0100
@@ -244,6 +251,8 @@ void gb_apu_reset(gb_core_t *gb, int power_on);
 /* $FF10-$FF3F, reg = $10-$3F. */
 uint8_t gb_apu_read(const gb_core_t *gb, uint8_t reg);
 void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value);
+/* The DIV-APU event: a falling edge of counter bit 12 (timer.c). */
+void gb_apu_div_event(gb_core_t *gb);
 
 /* --- PPU (ppu.c; phase-4.md, M1-M6, M9, M12, D1) ------------------------ */
 

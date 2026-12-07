@@ -164,34 +164,23 @@
 # the same way until the sweep lands (docboy.cmake): six pass, and
 # step7_period247, which waits for CH1 to stop, runs out of frames and is
 # listed with the fifth step.
+#
+# The frame sequencer and the length counters (D22, third step: the
+# DIV-APU event from counter bit 12, the skipped first event, extra length
+# clocking, the trigger's reload, the DMG lengths kept through power-on)
+# let Blargg's 02, 03 and 08, docboy's length timer ROMs and the second
+# rounds of its change_length_timer pairs, and the two turn_on_div ROMs
+# pass: they leave the list. So do SameSuite's div_write_trigger and _10,
+# listed with the fourth step but checking NR52's CH1 flag after DIV writes
+# clock its length (their source, LIJI32/SameSuite apu/div_write_trigger.asm),
+# and 11-regs after power, which the length alone lets pass before the
+# sweep lands; they stay gate tests (D29). Gambatte's four
+# ch2_init_reset_length_counter_timing ROMs that expect sound need CH2's
+# output first and move to the fourth step.
 set(GB_ROM_PENDING
-  # Frame sequencer and length (third step): DIV-APU, extra length
-  # clocking, the length timers.
-  blargg-dmg-sound-02-len-ctr
-  blargg-dmg-sound-03-trigger
-  blargg-dmg-sound-08-len-ctr-during-power
-  docboy-apu-ch1-change-length-timer-apu-off-round2
-  docboy-apu-ch1-change-length-timer-apu-on-ch-off-dac-off-round2
-  docboy-apu-ch1-change-length-timer-apu-on-ch-off-dac-on-round2
-  docboy-apu-ch1-change-length-timer-apu-on-ch-on-dac-on-round2
-  docboy-apu-ch1-length-timer-delay0
-  docboy-apu-ch1-length-timer-delay1024
-  docboy-apu-ch1-length-timer-delay2048
-  docboy-apu-ch1-length-timer-delay3072
-  docboy-apu-ch1-length-timer-delay4096
-  docboy-apu-ch1-length-timer-delay5120
-  docboy-apu-ch1-length-timer-while-off-delay0
-  docboy-apu-ch1-length-timer-while-off-delay1024
-  docboy-apu-ch1-length-timer-while-off-delay2048
-  docboy-apu-ch1-length-timer-while-off-delay3072
-  docboy-apu-ch1-length-timer-while-off-delay4096
-  docboy-apu-ch1-length-timer-while-off-delay512
-  docboy-apu-ch1-length-timer-while-off-delay5120
-  docboy-apu-ch1-turn-on-div-0F
-  docboy-apu-ch1-turn-on-div-10
-  docboy-apu-ch2-change-length-timer-apu-off-round2
-  docboy-apu-ch3-change-length-timer-apu-off-round2
-  docboy-apu-ch4-change-length-timer-apu-off-round2
+  # Pulse channels and envelope (fourth step): duty, the envelope and its
+  # DAC, Gambatte's CH1 and CH2 output, among them the four length ROMs
+  # that need CH2 to sound before its length can silence it.
   gambatte-ch2-init-reset-length-counter-timing-1
   gambatte-ch2-init-reset-length-counter-timing-1-boot
   gambatte-ch2-init-reset-length-counter-timing-3
@@ -200,8 +189,6 @@ set(GB_ROM_PENDING
   gambatte-ch2-init-reset-length-counter-timing-5-boot
   gambatte-ch2-init-reset-length-counter-timing-6
   gambatte-ch2-init-reset-length-counter-timing-6-boot
-  # Pulse channels and envelope (fourth step): duty, the envelope and its
-  # DAC, Gambatte's CH1 and CH2 output, SameSuite's div_write_trigger.
   gambatte-ch1-duty0-pattern-pos7
   gambatte-ch1-duty0-pattern-pos7-boot
   gambatte-ch1-duty0-pos6-to-pos7-timing-2
@@ -266,10 +253,7 @@ set(GB_ROM_PENDING
   gambatte-ch2-init-reset-env-counter-timing-7-boot
   gambatte-ch2-init-reset-env-counter-timing-8
   gambatte-ch2-init-reset-env-counter-timing-8-boot
-  same-suite-apu-div-write-trigger
-  same-suite-apu-div-write-trigger-10
   # CH1 sweep (fifth step).
-  blargg-dmg-sound-11-regs-after-power
   docboy-apu-ch1-period-sweep-step7-period247
   blargg-dmg-sound-04-sweep
   blargg-dmg-sound-05-sweep-details
