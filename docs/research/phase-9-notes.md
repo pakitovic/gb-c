@@ -62,6 +62,14 @@ in its decision log:
    to 52,357 lines largely through menus and settings. The on-screen text
    needs a small bitmap font: its origin and licence are settled in the
    dossier (2026-12-07, Q3).
+8. The gate is judged by a headless mode of the frontend, run in CI: the
+   same loop with no window and no audio device, fed by an input script,
+   whose frame and audio hashes match `gb-romtest` on the same ROM; a
+   rewind test (run, rewind, replay the same input) that must give the
+   same hashes; unit tests for the persistence codecs and for the debug
+   switches (a hidden layer or a muted channel changes no timing or
+   emulated state). Day-to-day use is checked on the maintainer's machine
+   against a written checklist (2026-12-07, Q4).
 
 ## Where gb-c stands
 
@@ -131,8 +139,7 @@ Q1–Q8, asked one at a time; each answer becomes a decision above.
 - **Q1. Rewind's foundation:** decided, decision 5.
 - **Q2. Pacing:** decided, decision 6.
 - **Q3. User interface:** decided, decision 7.
-- **Q4. Gate:** how a frontend is judged objectively (a headless mode with
-  frame and audio hashes, rewind determinism, codec tests).
+- **Q4. Gate:** decided, decision 8.
 - **Q5. Budget:** a line budget for `src/frontends/sdl3/`.
 - **Q6. Debug switches' API:** the shape of the layer and mute calls, and
   whether the window flag is always compiled in or behind `#if`.
