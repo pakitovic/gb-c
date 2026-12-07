@@ -198,8 +198,11 @@ gb_rom_test(blargg-oam-bug PHASE 5
 # The DMG APU (docs/research/phase-8.md, "ROM test lists"; decision 4).
 # The singles have cartridge RAM and report on $A000, as the oam_bug
 # singles do. They run with the boot ROM, so the APU starts as the boot
-# ROM leaves it; SameBoy (DMG-B, from power-on) writes each result between
-# frames 370 and 1,344 (03-trigger), so 2,000 frames.
+# ROM leaves it. Budget: about 1.3 times the frame SameBoy (DMG-B, from
+# power-on) writes each result at, rounded up to 50 (measured: 385, 900,
+# 1,344, 409, 407, 390, 370, 417, 371, 569, 378, 569): a single that does
+# not report costs its whole budget, about 115 s for 2,000 frames under
+# QEMU and ASan (ARM 32-bit job, PR #102).
 #
 # The combined ROM repeats its cases forever on hardware; its reference is
 # SameBoy's picture, which stops (c-sp v7.0,
@@ -208,19 +211,23 @@ gb_rom_test(blargg-oam-bug PHASE 5
 # on the last complete frame (phase-4.md, D3).
 #
 # PHASE 8: pending (pending.cmake) until each mechanism lands (D22).
-foreach(rom "01-registers" "02-len ctr" "03-trigger" "04-sweep"
-            "05-sweep details" "06-overflow on trigger"
-            "07-len sweep period sync" "08-len ctr during power"
-            "09-wave read while on" "10-wave trigger while on"
-            "11-regs after power" "12-wave write while on")
+set(gb_blargg_dmg_sound
+  "01-registers" 550                "02-len ctr" 1200
+  "03-trigger" 1750                 "04-sweep" 550
+  "05-sweep details" 550            "06-overflow on trigger" 550
+  "07-len sweep period sync" 500    "08-len ctr during power" 550
+  "09-wave read while on" 500       "10-wave trigger while on" 750
+  "11-regs after power" 500         "12-wave write while on" 750)
+while(gb_blargg_dmg_sound)
+  list(POP_FRONT gb_blargg_dmg_sound rom frames)
   string(REPLACE " " "-" name "${rom}")
   string(REPLACE "_" "-" name "${name}")
   gb_rom_test(blargg-dmg-sound-${name} PHASE 8
     SOURCE game-boy-test-roms
     ROM "blargg/dmg_sound/rom_singles/${rom}.gb"
     BOOT_ROM dmg-boot-rom
-    ${gb_blargg_memory} BUDGET_FRAMES 2000 LABELS gate)
-endforeach()
+    ${gb_blargg_memory} BUDGET_FRAMES ${frames} LABELS gate)
+endwhile()
 
 gb_rom_test(blargg-dmg-sound PHASE 8
   SOURCE game-boy-test-roms
