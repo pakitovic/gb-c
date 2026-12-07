@@ -124,16 +124,19 @@
 #
 # Phase 7 closed with the list empty. Phase 8 registers its gate lists
 # (docs/research/phase-8.md, D22, first step): the core has no APU, so
-# $FF10-$FF3F read $FF and nothing reaches the audio callback. The gate
-# tests that pass already are not listed: Gambatte's outaudio0 ROMs, which
-# expect silence, Mooneye's bits/unused_hwio-GS, whose checks hold on
-# registers that read $FF, and 39 docboy ch3 read_wave ROMs that
-# expect $FF from wave RAM while CH3 plays. They stay gate tests, so the APU cannot break them.
-# docboy's eleven sweep ROMs and Gambatte's three, EXPECT fail (D25, D19),
-# fail already and are not listed either: if one of them starts passing,
-# gb-c has left SameBoy's model. CH4 has no gate ROM that fails yet
-# (docboy's two ch4 length ROMs sit with the third step), so the seventh
-# step has no group. Grouped by the D22 step that removes them.
+# $FF10-$FF3F read $FF and nothing reaches the audio callback. The gate tests
+# that pass already are not listed: Gambatte's outaudio0 ROMs, which expect
+# silence, Mooneye's bits/unused_hwio-GS, whose checks hold on registers that
+# read $FF, and 39 docboy ch3 read_wave ROMs that expect $FF from wave RAM
+# while CH3 plays. They stay gate tests, so the APU cannot break them, but
+# until it lands they prove nothing about sound. docboy's eleven sweep ROMs
+# and Gambatte's ch1_init_reset_sweep_counter_timing_4, EXPECT fail (D25,
+# D19), fail already and are not listed: if one of them starts passing, gb-c
+# has left SameBoy's model. Gambatte's other two EXPECT fail ROMs,
+# ch2_init_reset_env_counter_timing_5 and _11, expect silence, pass with no
+# APU and are listed with the fourth step. CH4 has no gate ROM that fails yet
+# (docboy's two ch4 length ROMs sit with the third step), so the seventh step
+# has no group. Grouped by the D22 step that removes them.
 set(GB_ROM_PENDING
   # Registers and power (D22, second step): decode, read masks, NR52,
   # the post-boot state.

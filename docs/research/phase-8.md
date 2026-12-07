@@ -707,6 +707,9 @@ Written in D22's first step (measured on SameBoy ea667ad7,
   `outaudio0` ROMs, Mooneye `unused_hwio-GS`, 39 docboy `ch3_read_wave*`
   ROMs that expect `$FF`) stay gate tests; the other 368 are pending,
   grouped by the D22 step that lands them (`tests/roms/pending.cmake`).
+- CI (D23): the cross jobs skip Gambatte's `boot-variant` copies; the
+  native jobs run them in every preset, not only `asan-ubsan`, since
+  natively they take seconds, and the nightly run keeps them everywhere.
 
 ## Amendments to the roadmap (made with this dossier)
 
