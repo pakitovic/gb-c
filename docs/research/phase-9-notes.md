@@ -16,10 +16,11 @@ its PRs #52, #89, #91, #120, #139; gb-c's own notes
 `docs/research/phase-8.md` (D13, D27, D28); the gb-cycle layers report of
 2026-12-03.
 
-## Decisions taken before this refinement
+## Decisions
 
-Maintainer's decisions, 2026-12-03 to 2026-12-07; the dossier records them
-in its decision log:
+Maintainer's decisions, 2026-12-03 to 2026-12-07: 1–4 before this
+refinement, 5–12 while refining the roadmap (questions Q1–Q8). The dossier
+records them in its decision log:
 
 1. The SDL3 frontend is for day-to-day use, with rewind and fast forward
    (ROADMAP, 2026-12-03).
@@ -89,6 +90,13 @@ in its decision log:
     frame blending, the average with the previous frame as SameBoy's
     `GB_FRAME_BLENDING_MODE_SIMPLE` (`SDL/shader.h`), which smooths the
     flicker games use for transparency. No LCD shaders (2026-12-07, Q7).
+12. The frontend splits in two: a loop with no SDL (pacing against an
+    abstract audio queue, rewind, input script, headless mode), built and
+    tested on all seven CI targets, big-endian and ILP32 included; and a
+    thin SDL3 layer (window, audio device, gamepad, file dialog), built on
+    the native Linux, macOS and Windows jobs against an SDL3 release pinned
+    by commit and SHA-256 and cached outside the repository, as the
+    project's other assets are (2026-12-07, Q8).
 
 ## Where gb-c stands
 
@@ -124,10 +132,9 @@ in its decision log:
   speed multipliers. Its fast forward first shipped with optimisation
   paths that were removed in the same PR (#91).
 - **The tension in gb-c:** rewind needs the state kept and restored, and
-  portable save states are phase 14. Two ways are possible (question Q1):
-  an in-process snapshot (a copy of `gb_core_t` the frontend owns, valid
-  only in the same running binary, never written to disk), or rewind moved
-  to phase 14, built on its serialisation.
+  portable save states are phase 14. Decision 5 settles it with an
+  in-process snapshot, valid only in the same running binary and never
+  written to disk; moving rewind to phase 14 was the alternative.
 
 ## Pacing
 
@@ -138,10 +145,10 @@ in its decision log:
   (`HostRtcSync`, #139), which phase 7 forbids: the RTC counts emulated
   clocks and the time elapsed off-session enters only through the `.sav`
   (`docs/research/phase-7.md`).
-- The choice is which clock is the master: the audio device (run the core
-  until the queue holds a target latency, present the last frame), the
-  display's vsync (one frame per refresh, resample audio to absorb the
-  59.73 Hz against 60 Hz drift), or a timer (question Q2).
+- The choice was which clock is the master: the audio device, the
+  display's vsync (one frame per refresh, resampling the audio to absorb
+  the 59.73 Hz against 60 Hz drift) or a timer. Decision 6 takes the audio
+  device.
 
 ## Size
 
@@ -150,16 +157,27 @@ gb-cycle's desktop frontend is 52,357 lines of Rust with tests
 profilers and HUDs, link sessions, camera and printer; about thirty of its
 PRs are frontend fixes. Hence decision 9's budget.
 
-## Open questions
+## To settle in the dossier
 
-Q1–Q8, asked one at a time; each answer becomes a decision above.
-
-- **Q1. Rewind's foundation:** decided, decision 5.
-- **Q2. Pacing:** decided, decision 6.
-- **Q3. User interface:** decided, decision 7.
-- **Q4. Gate:** decided, decision 8.
-- **Q5. Budget:** decided, decision 9.
-- **Q6. Debug switches:** decided, decision 10.
-- **Q7. Picture:** decided, decision 11.
-- **Q8. CI:** where the SDL3 frontend is built, given which runners ship
-  SDL3.
+- The public API of the debug switches (decision 10): names, the layer and
+  channel bit values, and whether the layer mask reaches the ICD pixel
+  output (`docs/research/debug-layers.md`).
+- The rewind buffer (decision 5): its length in seconds, how often a full
+  key frame is stored, the difference encoding (SameBoy's run-length of
+  equal bytes), and a memory cap.
+- The audio queue's target latency (decision 6) and how fast forward thins
+  the audio.
+- The input script format shared with `gb-romtest` (phase 6, D12) for the
+  headless mode, and which ROMs the gate's hash comparison runs.
+- The on-screen font's origin and licence (decision 7).
+- The `.sav` policy (persistence note, decision 2): comparison interval,
+  saving on exit and on ROM change, and the Unix time passed to
+  `gb_load_battery()`.
+- Rumble through SDL3's gamepad API: how the motor pulses of
+  `gb_callbacks.rumble` become a strength.
+- The boot ROM: a path from the settings, or the post-boot start when none
+  is given.
+- The SDL3 release to pin and how CI fetches it on each native job.
+- mGBA's packed MBC2 codec: its tests, with the gb-cycle saves on the
+  maintainer's machine as local fixtures (`docs/research/persistence-
+  layer.md`).
