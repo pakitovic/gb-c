@@ -739,7 +739,7 @@ uint8_t gb_ppu_stat_write_conflict(const gb_core_t *gb)
 
     if (p->dot == DOT_LY && p->line < VISIBLE_LINES && !p->first_line
         && (p->stat & (STAT_MODE0 | STAT_MODE2)) == STAT_MODE0)
-        return (uint8_t)~STAT_MODE2;
+        return (uint8_t)(0xFFu & ~STAT_MODE2);
     return 0xFFu;
 }
 
