@@ -576,6 +576,41 @@ set_tests_properties(sameboy_frames_alleyway PROPERTIES
   PASS_REGULAR_EXPRESSION "^no difference in 4000 frames"
   SKIP_RETURN_CODE 77 LABELS "phase6;sameboy-compare;gate;local")
 
+# The three phase 7 commercial ROMs, one per mapper, frame by frame from
+# power-on with an input script that plays each one (phase 7 gate;
+# docs/research/phase-7.md, D25): F-1 Race (MBC2) into a race, Pokemon
+# Gold (MBC3 with RTC) through the clock setting to walking, Pokemon
+# Pinball (MBC5 with rumble) with a ball in play. The scripts and their
+# plans are in scripts/; each frame count was fixed on the maintainer's
+# machine. Local ROMs named by their SHA-256, skipped without
+# GB_LOCAL_ROMS (AGENTS.md, rule 10).
+function(gb_sc_local_frames name file sha frames script)
+  if(GB_LOCAL_ROMS STREQUAL "")
+    set(rom "GB_LOCAL_ROMS-is-not-set/${file}")
+  else()
+    set(rom "${GB_LOCAL_ROMS}/${file}")
+  endif()
+  add_test(NAME sameboy_frames_${name}
+    COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+            --rom "${rom}" --rom-sha256 ${sha} --frames ${frames}
+            --input-file "${CMAKE_CURRENT_SOURCE_DIR}/scripts/${script}")
+  set_tests_properties(sameboy_frames_${name} PROPERTIES
+    PASS_REGULAR_EXPRESSION "^no difference in ${frames} frames"
+    SKIP_RETURN_CODE 77 LABELS "phase7;sameboy-compare;gate;local")
+endfunction()
+gb_sc_local_frames(f1_race
+  "F-1 Race (World) (Rev 1).gb"
+  32ff6a1b3e5a53584dfe9e90ce5311b5afac48c9e0d2c0a3ac81fc39d333a961
+  5000 f1-race.txt)
+gb_sc_local_frames(pokemon_gold
+  "Pokemon - Edicion Oro (Spain) (SGB Enhanced) (GB Compatible).gbc"
+  7b78e33a348a0729e38ee0fd778cf49b3e07c35d2175ebc74d8f9be41f41455b
+  10000 pokemon-gold.txt)
+gb_sc_local_frames(pokemon_pinball
+  "Pokemon Pinball (Europe) (En,Fr,De,Es,It) (Rumble Version) (SGB Enhanced) (GB Compatible).gbc"
+  6c98bfb838beb284be3665b3bc60db33fdce8fbd60544f6ee203ef0ba06d571e
+  6000 pokemon-pinball.txt)
+
 # frames with an input script (docs/research/phase-7.md, D25): Telling LYs
 # with its gate script (tests/roms/little-things-gb.cmake), whose picture
 # shows where in the frame each press landed, so a core that dropped or
