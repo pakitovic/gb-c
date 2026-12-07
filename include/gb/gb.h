@@ -209,23 +209,27 @@ void gb_set_callbacks(gb_core_t *gb, const gb_callbacks *callbacks);
  * the Unix time of the save (docs/research/phase-7.md, M9, D1, D15). The
  * core reads no clock: the frontend passes the Unix time (seconds since
  * 1970-01-01 UTC) when it saves and loads, and loading advances the RTC
- * by the time elapsed in between (D3).
- *
- * Not implemented yet (phase 7, D18): the size is 0, and saving and
- * loading return GB_ERR_UNSUPPORTED. */
+ * by the time elapsed in between (D3), as SameBoy's
+ * GB_load_battery_from_buffer() does with its host clock. */
 
 /* Bytes of the .sav buffer for the loaded cartridge; 0 when it keeps
  * nothing (no battery, or a battery with neither RAM nor RTC). */
 size_t gb_battery_size(const gb_core_t *gb);
 
 /* Writes the .sav into buffer, of at least gb_battery_size() bytes, with
- * unix_time in the RTC footer. */
+ * unix_time in the RTC footer. With nothing to keep it writes nothing and
+ * returns GB_OK; a NULL or shorter buffer is GB_ERR_INVALID_ARGUMENT. The
+ * core is not changed. */
 gb_status gb_save_battery(const gb_core_t *gb, uint8_t *buffer, size_t size,
                           uint64_t unix_time);
 
 /* Restores the cartridge RAM, and the RTC advanced from the footer's time
  * to unix_time, from a .sav buffer. Called after gb_load_rom() and
- * gb_reset(). */
+ * gb_reset(). A buffer shorter than the RAM fills what it holds. The RTC
+ * takes only a 48-byte footer right after the RAM; with none, or with a
+ * footer time after unix_time or before 1997-01-01, nothing elapses and
+ * the RTC's day-carry bit is set, as SameBoy hints at a lost clock. A NULL
+ * buffer with a non-zero size is GB_ERR_INVALID_ARGUMENT. */
 gb_status gb_load_battery(gb_core_t *gb, const uint8_t *buffer, size_t size,
                           uint64_t unix_time);
 

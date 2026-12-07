@@ -301,10 +301,22 @@ list(APPEND gb_sc_tests sameboy_compare_stop-wake
 # Core/gb.c:827-844), and docboy's interactive mbc3_rtc_gb_stopped_recover,
 # whose wake-up needs an input that battery does not take.
 #
-# Pending until the .sav lands (D18, sixth step), as the oam_bug singles
-# were: they pass only on a reported difference ("battery differs"), so a
-# tool error stays red, and so does "no battery difference" the day one
-# agrees. That change empties gb_sc_battery_pending.
+# They were pending until the .sav landed (D18, sixth step), passing only
+# on a reported difference ("battery differs"), as the oam_bug singles
+# were; none is pending now.
+#
+# One differs by D21 itself, not by unused bits: docboy's
+# mbc3_rtc_write_out_of_range_tick writes $7B to S ($0B3B). gb-c keeps
+# S's six bits, 59, which rolls to 0 a second later and carries into M;
+# SameBoy keeps 123 and counts on through 255 with no carry. Six seconds
+# on, at the save, S is 5 in gb-c and $81 in SameBoy, $01 cut to six bits
+# (measured). It is registered expecting that difference at the footer's
+# first byte, so any other turns it red (maintainer's decision D21,
+# docs/research/phase-7.md).
+set(gb_sc_battery_expected_diff
+  "sameboy_battery_docboy_mbc3_rtc_write_out_of_range_tick")
+set(gb_sc_battery_expected_regex
+  "^battery differs at byte 32768 of 32816: SameBoy [$]01, gb-c [$]05")
 set(gb_sc_battery_roms
   "mooneye|emulator-only/mbc2/bits_ramg|800"
   "mooneye|emulator-only/mbc2/bits_romb|600"
@@ -357,7 +369,7 @@ foreach(entry IN LISTS gb_sc_battery_roms)
   get_filename_component(name "${rom}" NAME)
   list(APPEND gb_sc_battery_tests sameboy_battery_${suite}_${name})
 endforeach()
-set(gb_sc_battery_pending ${gb_sc_battery_tests})
+set(gb_sc_battery_pending "")
 list(APPEND gb_sc_tests ${gb_sc_battery_tests})
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
@@ -693,6 +705,9 @@ foreach(entry IN LISTS gb_sc_battery_roms)
   if(test IN_LIST gb_sc_battery_pending)
     set_tests_properties(${test} PROPERTIES
       PASS_REGULAR_EXPRESSION "battery differs")
+  elseif(test IN_LIST gb_sc_battery_expected_diff)
+    set_tests_properties(${test} PROPERTIES
+      PASS_REGULAR_EXPRESSION "${gb_sc_battery_expected_regex}")
   else()
     set_tests_properties(${test} PROPERTIES
       PASS_REGULAR_EXPRESSION "^no battery difference after ${frames} frames")

@@ -4,7 +4,7 @@
  * frontend's, lent and never copied (gb.h); cartridge RAM lives in the
  * core. A cartridge with no mapper, ROM only or ROM+RAM, is handled here
  * (Pan Docs, "No MBC"); MBC1 is mbc1.c, MBC2 mbc2.c, MBC3 and its clock mbc3.c,
- * MBC5 mbc5.c. Battery-backed RAM is not persisted yet (phase 7, D15).
+ * MBC5 mbc5.c. The battery's .sav buffer is built and read here (D15).
  */
 #include "core.h"
 
@@ -156,6 +156,54 @@ void gb_cart_advance(gb_cart *cart, uint64_t clocks)
 {
     if (cart->mapper == GB_MAPPER_MBC3 && cart->rtc)
         gb_mbc3_advance(cart, clocks);
+}
+
+/* What the battery keeps: the RAM, and MBC3's clock in a 48-byte footer;
+ * nothing without a battery, or with a battery and neither (SameBoy
+ * GB_save_battery_size(), gb.c:827-844; D1). */
+size_t gb_cart_battery_size(const gb_cart *cart)
+{
+    if (cart->rom == NULL || !cart->battery)
+        return 0u;
+    return cart->ram_size + (cart->rtc ? GB_RTC_FOOTER : 0u);
+}
+
+/* The RAM as it is, then the footer (SameBoy GB_save_battery_to_buffer(),
+ * gb.c:846-890). A buffer shorter than the size is refused, as SameBoy's
+ * EIO; with nothing to keep, nothing is written. */
+gb_status gb_cart_save_battery(const gb_cart *cart, uint64_t pending,
+                               uint8_t *buffer, size_t size, uint64_t unix_time)
+{
+    size_t need = gb_cart_battery_size(cart);
+
+    if (need == 0u)
+        return GB_OK;
+    if (buffer == NULL || size < need)
+        return GB_ERR_INVALID_ARGUMENT;
+    memcpy(buffer, cart->ram, cart->ram_size);
+    if (cart->rtc)
+        gb_mbc3_save_footer(cart, pending, buffer + cart->ram_size, unix_time);
+    return GB_OK;
+}
+
+/* SameBoy's GB_load_battery_from_buffer() (gb.c:970-1075): as much RAM as
+ * the buffer holds, whatever the type says, then for MBC3's clock the
+ * footer when exactly 48 bytes follow the RAM, the only footer D1 reads. */
+gb_status gb_cart_load_battery(gb_cart *cart, const uint8_t *buffer,
+                               size_t size, uint64_t unix_time)
+{
+    if (buffer == NULL && size != 0u)
+        return GB_ERR_INVALID_ARGUMENT;
+    if (size != 0u)
+        memcpy(cart->ram, buffer,
+               size < cart->ram_size ? size : cart->ram_size);
+    if (cart->rtc)
+        gb_mbc3_load_footer(cart,
+                            size == cart->ram_size + GB_RTC_FOOTER
+                                ? buffer + cart->ram_size
+                                : NULL,
+                            unix_time);
+    return GB_OK;
 }
 
 /* Only MBC5 types $1C-$1E carry a motor (Pan Docs, "MBC5"; M10). */
