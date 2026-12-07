@@ -601,7 +601,7 @@ static int run_audio(const options *o)
     }
     for (f = 0; rc == 0 && f < o->frames; f++) {
         uint64_t end, index;
-        gbsc_audio_event a, b;
+        gbsc_audio_event a = {0, 0, 0}, b = {0, 0, 0};
         gbsc_audio_status st;
 
         if (gbsc_sameboy_frame(sb, px) != 0) {

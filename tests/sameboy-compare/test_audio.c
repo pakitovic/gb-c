@@ -30,7 +30,7 @@ static void feed(gbsc_audio_log *log, unsigned n, unsigned alter)
 static void test_identical_streams(gbt_ctx *t)
 {
     gbsc_audio_log a, b;
-    gbsc_audio_event x, y;
+    gbsc_audio_event x = {0, 0, 0}, y = {0, 0, 0};
     uint64_t index = 0;
 
     gbsc_audio_log_init(&a);
@@ -55,7 +55,7 @@ static void test_altered_entry(gbt_ctx *t)
 
     for (k = 0; k < sizeof at / sizeof at[0]; k++) {
         gbsc_audio_log a, b;
-        gbsc_audio_event x, y;
+        gbsc_audio_event x = {0, 0, 0}, y = {0, 0, 0};
         uint64_t index = 0, end;
         gbsc_audio_status st = GBSC_AUDIO_SAME;
 
@@ -80,7 +80,7 @@ static void test_altered_entry(gbt_ctx *t)
 static void test_shifted_missing_extra(gbt_ctx *t)
 {
     gbsc_audio_log a, b;
-    gbsc_audio_event x, y;
+    gbsc_audio_event x = {0, 0, 0}, y = {0, 0, 0};
     uint64_t index = 0;
 
     gbsc_audio_log_init(&a);
@@ -141,7 +141,7 @@ static void test_no_change(gbt_ctx *t)
 static void test_empty_streams(gbt_ctx *t)
 {
     gbsc_audio_log a, b;
-    gbsc_audio_event x, y;
+    gbsc_audio_event x = {0, 0, 0}, y = {0, 0, 0};
     uint64_t index = 0;
 
     gbsc_audio_log_init(&a);
