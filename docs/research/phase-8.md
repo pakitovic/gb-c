@@ -1,0 +1,669 @@
+# Phase 8 research dossier — DMG APU
+
+This is the phase 8 dossier required by the phase cycle in `AGENTS.md`. It is
+written before any phase 8 code and reviewed by the maintainer first. It
+lists the hardware mechanisms in scope, how SameBoy and docboy model them and
+where they differ, the pitfalls gb-cycle hit, what SameBoy does on the gate
+tests and on the four commercial ROMs (measured, not assumed), the test
+lists, and the decisions proposed to the maintainer (D-numbers, decision log
+at the end). It absorbs and replaces the pre-research notes
+`docs/research/phase-8-notes.md` (2026-12-06), which this change deletes;
+every note was checked against its source and is either confirmed below or
+corrected.
+
+**Status: draft, 2026-12-07.** D1–D10 were taken by the maintainer while the
+roadmap was refined (PR #94). D11–D24 are proposed. Q1–Q4 are put to the
+maintainer one at a time.
+
+Phase 8 adds the DMG audio processing unit behind `$FF10`–`$FF3F`: the frame
+sequencer, `NR52` power, the two pulse channels with length, envelope and
+CH1's sweep, the wave channel and its RAM, the noise channel and its LFSR,
+the DACs and the `NR51`/`NR50` mix; and, outside the core, the output module
+that turns the core's levels into host PCM. DMG only; gb-c is a DMG-B
+(`AGENTS.md`).
+
+Metaphor: the APU is a four-piece band with a drummer. The drummer is the
+frame sequencer: it does not keep its own time, it follows the system
+counter's `DIV` bit 4, so a `DIV` write is someone kicking the drum. Each
+player (channel) plays a note (its period counter), louder or softer (its
+envelope), for a while (its length). The mixer desk (`NR51`, `NR50`) decides
+who goes to which speaker. The core's job ends at the desk's output: it
+writes down, clock by clock, what each player plays. The PA system of the
+room (high-pass filter, DAC fade, resampling to 48 kHz) is a separate
+machine, the output module, because a recording of the band must not depend
+on the room it is played back in.
+
+## Sources (pinned)
+
+| Source | Version | Read |
+|---|---|---|
+| Pan Docs | `gbdev/pandocs` `ceaa9d2` | `Audio.md`, `Audio_Registers.md`, `Audio_details.md` |
+| GBCTR | `8a7a0128e6cf3ca59cdfdf802d08cf9c53c01d21` | no APU chapter: only the clock tree (`chapter/console/clocks.typ`) and the memory map |
+| SameBoy | commit `ea667ad79aa28409f034b1fd6da7304e1844750d` (the one `tools/sameboy-compare` pins) | `Core/apu.c` (all DMG paths), `Core/apu.h`, `Core/timing.c` (`GB_set_internal_div_counter()` `:271-295`, `timers_run()` `:297-322`), `Core/memory.c` (`$FF10`–`$FF3F` dispatch `:742`, `:1782`); history of `Core/apu.c` since 2026-02 (PR #790) |
+| docboy | commit `63fba7b07d8e7f5331bd1d61e18ddb89febcbb9b` | `src/docboy/docboy/audio/apu.cpp` (CH1 sweep `:1381-1512`, `:1660-1831`; `NRx2` glitch tables `:37-150`), `tests/config/dmg.json`, `tests/roms/dmg/docboy/apu/` (320 ROMs, no sources), history of the CH1 sweep (`f7aae7b`–`cac8d2e`, 2025-08/09) |
+| c-sp game-boy-test-roms | v7.0 (already fetched) | `blargg/dmg_sound`, `gambatte/sound` (164 ROMs), `same-suite/apu`, `mooneye-test-suite/acceptance/bits`, `gambatte/game-boy-test-roms-howto.md` |
+| Gambatte | `gambatte-core` `d819bad196` | `test/testrunner.cpp` (`runTestRom()`, `evaluateStrTestResults()`) |
+| gb-cycle | `fca4fb1f` | `docs/roadmap/07-audio.md`, `docs/hardware/APU.md`, `docs/TODO.md`, PRs #53, #78, #81 (lessons only, `AGENTS.md`) |
+
+Measurements were taken with a scratch probe outside the repository: SameBoy
+`ea667ad7` as `GB_MODEL_DMG_B`, from power-on through the official DMG boot
+ROM (SHA-256 `cf053ecc…`), with counters added to `apu.c` and switches that
+turn single mechanisms off (`/mnt/project-files/phase8-refine/`, `sbapu.c`
+for the test ROMs, `sbmusic.c` for the commercial ROMs). Commercial ROMs
+were run on the maintainer's machine only.
+
+## Where gb-c stands
+
+- No APU. `$FF10`–`$FF3F` read `$FF` from the precharged bus and writes are
+  dropped (`src/core/bus.c`, `read_io()`; `docs/research/phase-3.md`, D5).
+- The system counter is SameBoy's: one 16-bit counter stepped by 4 each
+  M-cycle, every change through `gb_timer_set_counter()`, which reports
+  falling edges to the timer and the serial clock (`src/core/timer.c:104`).
+  SameBoy's same function also raises the APU's two events: a falling edge
+  of bit 12 (`DIV` bit 4) is the DIV-APU event, and a rising edge of the
+  same bit, when there was no falling one, is the envelope's secondary event
+  (`timing.c:284-292`). The hook is there; the APU is not.
+- APU cycles: SameBoy adds 2 APU cycles (2 MiHz) at each counter step
+  (`timing.c:316`), none while a DMG is stopped (`:299-305`), and catches
+  the APU up (`GB_apu_run()`) before every APU read and write and at every
+  DIV-APU event. gb-c's counter steps at the same point of the M-cycle
+  (`docs/research/phase-3.md`, D2), so the APU can be caught up from it the
+  same way.
+- Power-on RAM: gb-c draws WRAM, HRAM and OAM as SameBoy's `reset_ram()`
+  does for DMG-B; wave RAM is drawn next and is left to this phase
+  (`src/core/gb.c:52`, `power_on_ram()`).
+- `STOP` (phase 6): SameBoy freezes the DMG APU while stopped
+  (`timers_run()` adds no APU cycles; `GB_apu_run()` skips CH4's delayed
+  start and counter under `!gb->stopped`, `apu.c:959`).
+- Public API: `gb_callbacks.audio_sample(user, left, right)` is a
+  placeholder whose rate and resampling were left to this phase
+  (`include/gb/gb.h:120-123`).
+- Line budget: APU 2,500 (`AGENTS.md`). SameBoy's `apu.c` is 2,772 lines:
+  about 450 of output stage (band-limited synthesis, DAC fade, high-pass
+  filter, interference), about 350 of recording and VGM logging, and the
+  rest emulation for every model. docboy's `apu.cpp` is 2,351 plus a
+  496-line header.
+
+## Mechanisms in scope
+
+Pan Docs is the prose source; SameBoy is the model to follow (maintainer's
+default). Line numbers are SameBoy `Core/apu.c` unless stated. "PR #790" marks
+a mechanism SameBoy added in October 2026 from recordings of one DMG (below,
+"SameBoy's recent DMG audio work").
+
+### M1. The APU clock and the DIV-APU events
+
+Pan Docs ("DIV-APU"): the frame sequencer steps on a falling edge of `DIV`
+bit 4 (bit 12 of the system counter), 512 Hz; length at 256 Hz, sweep at
+128 Hz, envelope at 64 Hz. A `DIV` write that clears a set bit 4 is a step.
+
+SameBoy: `GB_apu_div_event()` (706-797) increments `div_divider` and clocks
+the envelope countdown (`& 7 == 7`), the lengths (odd steps) and the sweep
+(`& 3 == 3`). The envelope tick itself happens in two halves: the countdown
+reload is armed on the secondary event, the rising edge of bit 12
+(`GB_apu_div_secondary_event()`, 799-822, `set_envelope_clock()` 498), and
+the volume steps at the next DIV-APU event (`tick_square_envelope()` 571,
+`tick_noise_envelope()` 615). Turning the APU on while bit 12 is set skips
+the first event (`GB_apu_init()` 1163-1177, `skip_div_event`).
+
+Inside the APU, time is counted in 2 MiHz APU cycles (`apu_cycles`), with
+`lf_div` the 1 MiHz phase (`GB_apu_run()`, 976) and CH4's `alignment` a
+free-running count (977). `lf_div` starts at 1 on power-on (`GB_apu_init()`).
+
+docboy: the same edges from its own DIV (`apu.cpp`).
+
+### M2. `NR52` power and the read masks
+
+Pan Docs ("`NR52`", "Audio Registers"): bit 7 powers the APU; off clears
+`NR10`–`NR51` and makes them read-only; wave RAM survives; bits 0–3 report
+the channels' active flags. Unused bits read 1.
+
+SameBoy: `NR52` write (1821-1850): on, `GB_apu_init()`; off, every channel's
+level to 0, the whole APU state and `NR10`–`NR51` zeroed. On a DMG the four
+length counters survive power-off (1843-1848), and `NR11`, `NR21`, `NR31`,
+`NR41` are still written while off (1779-1788), with the duty bits of `NR11`
+and `NR21` masked (1876-1878). Reads: `GB_apu_read()` (1179-1221), the mask
+table (1197-1207) and `NR52` built from the active flags (1182-1195). docboy
+models the same.
+
+### M3. Pulse channels: period, duty, triggers
+
+Pan Docs (CH1, CH2, "Obscure Behavior"): an 11-bit period counter clocked
+at 1 MiHz, an 8-step duty sequencer; a trigger reloads the counter but keeps
+its low two bits; the duty position is reset only on power-on.
+
+SameBoy: the square loop of `GB_apu_run()` (1016-1056); `NR13`/`NR23` writes
+take effect on the next reload unless the counter just reloaded
+(1901-1910); the trigger and its first-step delay in the `NRx4` case
+(1912-2043). Three PR #790 mechanisms, DMG-B only:
+
+- the duty clock keeps running after length expiry or sweep overflow until
+  the DAC or the APU is turned off (`square_clock_active`, 1016-1022,
+  "GEXU/BUTA" gates), so the next trigger starts at the right duty phase;
+- the duty output is latched between period clocks (`square_duty_output`,
+  1038, `update_square_sample()` 462-482, "DUWO/DOME" latches), so a duty
+  write lands at the next clock;
+- the sample index step-back hack on `NRx4` writes (1915-1929), see D17.
+
+### M4. CH1 sweep
+
+Pan Docs (CH1 sweep): a shadow period, a calculation every pace steps,
+overflow disables the channel, a calculation on trigger when the step is
+not 0, and negate mode locking out increase after a subtraction.
+
+SameBoy: `trigger_sweep_calculation()` (658-684) starts a calculation that
+lands `square_sweep_calculate_countdown` APU cycles later
+(`sweep_calculation_done()` 642-656, called from 978-1005);
+`channel_1_restart_hold` delays the trigger's own calculation (2019); the
+negate lock (`channel1_completed_addend`, 1853-1868); `nr10_write_glitch()`
+(1223-1291) for an `NR10` write while a calculation is pending. SameBoy
+marks one line a hack: the reload timer of the delayed calculation is
+`1 + lf_div`, or 1 during a `DIV` write, "because DIV write timing is
+inaccurate" (673-677), see D17. PR #790 left the sweep out ("excluding
+sweep", merge `78053a5`).
+
+docboy rewrote its sweep in August–September 2025 from its own ROMs (commits
+`f7aae7b`–`cac8d2e`): a separate reload countdown of 2 ticks, a restart
+countdown of 5, a trigger counter that selects when the trigger's
+calculation lands (`apu.cpp` 1390-1512, 1693-1831). More states than
+SameBoy's; the two models agree on all but eleven of docboy's 224 CH1 ROMs
+(below, "docboy's CH1 sweep ROMs").
+
+### M5. Length counters
+
+Pan Docs ("Length timer", "Obscure Behavior"): 6-bit (8-bit for CH3)
+counters clocked on odd frame sequencer steps; enabling length on an
+`NRx4` write while the next step does not clock length clocks it once
+("extra length clocking"); a trigger with length 0 loads the maximum, minus
+one in that same case.
+
+SameBoy: `GB_apu_div_event()` (750-792) and the `NRx4` cases (2026-2041,
+2140-2157, 2263-2280).
+
+### M6. Envelope and the DMG `NRx2` "zombie" writes
+
+Pan Docs ("Volume & envelope", "Obscure Behavior"): the envelope steps
+every pace × 64 Hz; a write to `NRx2` while the channel plays changes the
+volume in ways that depend on the old and new values ("zombie mode").
+
+SameBoy: `tick_square_envelope()` (571-613), the lock when the volume hits
+0 or 15 (`set_envelope_clock()` 498-509), and `nrx2_glitch()` (555-569):
+on a DMG the write goes through `$FF` first, so `_nrx2_glitch()` (511-553)
+runs twice, old → `$FF` → new. SameBoy says some of these are
+non-deterministic on pre-CGB models ("`$x0` writes seem to be
+non-deterministic while `$x8` always work as expected", 557-561); it
+emulates one fixed variant (decision 9). docboy models the same glitch with
+observed-result tables (`GLITCH_NRX2_NEGATE`, `GLITCH_NRX2_INCREMENT`,
+`apu.cpp` 37-150), which `AGENTS.md` rule 2 forbids here: gb-c follows
+SameBoy's state machine.
+
+### M7. CH3: wave RAM, sample buffer, DMG access window, retrigger corruption
+
+Pan Docs (CH3, "Obscure Behavior"): CH3 reads one wave RAM byte per two
+samples; on a DMG the CPU can access wave RAM while CH3 plays only on the
+clock CH3 fetches it, and then reaches the byte CH3 reads; elsewhere it
+reads `$FF` and writes are dropped. Retriggering CH3 while it reads a byte
+corrupts the first bytes of wave RAM.
+
+SameBoy: the wave loop (1060-1100); reads and writes while active
+(1209-1216, 1791-1796, `wave_form_just_read`); the inactive DMG wave bus
+pulled high (`read_wave_sample_bus()` 873-883, PR #790); the retrigger
+corruption in `NR34` (2086-2120) with DMG-B's majority variant (PR #790,
+commit `2fd3b1b`: "both plain block copy and source-byte corruption have
+been observed" on DMG-B; SameBoy picks the majority function it measured);
+`bugged_read_countdown` (944-956).
+
+### M8. CH4: counter, LFSR, feedback latch, delayed start, live `NR43` writes
+
+Pan Docs (CH4, "Obscure Behavior"): a 15-bit LFSR (7-bit in short mode)
+clocked from a divider and a 14-bit counter by `NR43`'s shift; shifts 14
+and 15 stop the clock.
+
+SameBoy: the counter loop (1102-1146) with its 14-bit `counter` and
+`counter_countdown`; the DMG feedback latch "JOTO", captured on the falling
+edge of the selected counter bit and shifted in on the rising edge
+(1120-1125, `clock_lfsr()` 865-871, PR #790, commit `3b0d5d4`); the DMG
+delayed start when `alignment & 3 != 0` at the trigger (`NR44`, 2236-2238;
+`dmg_delayed_start`, 960-973); `prepare_noise_start()` (1293); live `NR43`
+writes (`nr43_write()` 1441-1775), which on pre-CGB-D revisions go through
+`$FF` and three intermediate values and may step the LFSR. SameBoy says of
+it: "often non-deterministic, and they're revision and instance specific.
+This implementation is trying to emulate a simplified and deterministic
+'variant' of specific instances of revisions I own", and "currently only
+100% accurate in CGB-E mode" (1443-1460). Decision 9 admits that fixed
+variant.
+
+### M9. DACs and the mix
+
+Pan Docs ("DACs", "Mixer"): a channel's DAC is on when `NRx2 & $F8` is not
+0 (`NR30` bit 7 for CH3); the mixer sums the analog outputs routed by
+`NR51` and scales them by `NR50` (volume + 1).
+
+SameBoy: `GB_apu_is_DAC_enabled()` (148-174); `update_sample_internal()`
+(194-270): per channel `(0xF - 2 × value) × (volume + 1)` on each side
+routed by `NR51`; a channel whose DAC is off keeps its last value
+(`samples[]`, 244-249); `NR50`/`NR51` writes re-mix every channel
+(1810-1819). This is the core's output contract (decision 5): integer, from
+emulated state only.
+
+### M10. Post-boot APU state
+
+The boot ROM plays its chime on CH1 (`NR12 = $F3`, two triggers) and hands
+over at `$0100` with CH1 still sounding (`NR52` reads `$F1`; Pan Docs,
+"Power Up Sequence"). A core started without the boot ROM must start with
+the APU as the boot ROM leaves it: register values, `div_divider`,
+`lf_div`, CH1's period counter, duty position, volume and envelope
+countdown, CH4's `alignment`. docboy's runner starts its ROMs without a
+boot ROM by default (`tests/testutils/testutils/runners.h`), and so does
+gb-c's docboy list. See D15.
+
+### M11. Output stage (outside the core)
+
+Pan Docs ("Mixer", HPF code in "Obscure Behavior"): a capacitor high-pass
+filter, charge factor `0.999958` per DMG clock.
+
+SameBoy (`render()` 321-460, `band_limited_*` 9-130): a 64-tap band-limited
+synthesizer per channel (tables in `double`, built with `sin`/`cos`), the
+DAC fade (`DAC_DECAY_SPEED`, `DAC_ATTACK_SPEED`, `smooth()`), the high-pass
+filter in `double`, the DMG mixer disconnected while every DAC is off with
+the capacitor held (PR #790, `82c17ac`), and the "DAC delay" (346-352,
+PR #790, `af503ed`), see D18. Interference (282-315) stays out
+(decision 10).
+
+### Out of scope
+
+`PCM12`/`PCM34` (CGB only), the CGB, AGB and double-speed paths (phase 17),
+`VIN` (no DMG cartridge drives it), SameBoy's interference, the SGB intro
+mute, and SameBoy's VGM and WAV recording.
+
+## How SameBoy and docboy are built
+
+| | SameBoy | docboy |
+|---|---|---|
+| Advance | lazy: `apu_cycles` accumulates 2 per M-cycle; `GB_apu_run()` catches up on every APU access and DIV-APU event | lockstep, every T-cycle (`Apu::tick_t*`) |
+| Clock domain | 2 MiHz APU cycles, `lf_div` for the 1 MiHz phase | T-cycles with `apu_clock` parity |
+| Output | `update_sample()` per channel with a clock offset, then band-limited synthesis | samples at a host rate from the channel digital values |
+| Glitches | state machines (`_nrx2_glitch()`, `nr43_write()`) | `NRx2` from tables of observed results |
+| Revisions | `GB_MODEL_DMG_B` only for PR #790's mechanisms | one DMG (not stated) |
+
+gb-c follows SameBoy's advance model (`AGENTS.md`, "Timing model": blocks,
+no lockstep) and its clock domain: the bookkeeping that gb-cycle failed to
+translate to T-cycles by hand is kept as SameBoy keeps it (D12).
+
+## SameBoy's recent DMG audio work (PR #790)
+
+The pinned commit contains SameBoy PR #790 ("APU: improve DMG audio fidelity
+from hardware recordings (excluding sweep)", Jeff Lynn, merged 2026-11-01):
+nine commits that add DMG-B-only mechanisms measured from audio recordings
+of one physical DMG ("only measured on one DMG (CPU revision unconfirmed)",
+325, 390, 474, 867, 1020, 2285), some of them written with AI assistants
+(commit trailers). They are: the CH4 feedback latch, the pulse duty clock
+after expiry, the duty output latch, the DMG-B wave RAM majority
+corruption, the inactive wave bus, the CH4 background counter on DAC
+disable, the mixer disconnect, the DAC reconnect and the DAC delay. Nothing
+in `Core/apu.c` has changed upstream since (`git log ea667ad7..master`).
+
+They are SameBoy's model at the pin, and gb-c follows it (D11). Each is
+recorded here because a month-old mechanism from one unit is a weaker
+oracle than SameBoy's older ones: when a gate test disagrees with one of
+them, that is the first place to look, and the dossier review lists which
+ones a gate test exercised.
+
+## Pitfalls gb-cycle hit (lessons only)
+
+- gb-cycle built CH4 in its own T-cycle domain, then ported SameBoy's
+  hidden counter, alignment and delayed start piece by piece, translating
+  SameBoy's 2 MiHz bookkeeping by hand. Its notes record Zelda's CH4
+  "staircase" off by `+0x84`, then `-0x08`, then `+0x03`/`+0x04`,
+  "concentrated in the very first powered-on CH4 trigger / `NR52`-on
+  interaction", never zero (`docs/roadmap/07-audio.md`, last section).
+- It added "repo-local Zelda-tail suppression guards" and removed them
+  later: tuning against a commercial ROM by ear, which `AGENTS.md` rules 1
+  and 3 forbid.
+- Its own open item names the way out: "compare the explicit pass/action
+  trace against an isolated CH4 output oracle instead of retuning from
+  broad commercial-audio symptoms" (`docs/TODO.md`,
+  `CH4-NR43-OUTPUT-ORACLE`).
+- Its output stage (DAC fade, windowed-sinc resampler retuned when content
+  "sounds harsher") was tuned at the same time as the channels, so a
+  channel difference and an output difference could hide each other.
+- What carries over: CH4's hidden alignment keeps counting while `NR52` is
+  off; the frame sequencer comes from the shared counter, never from an
+  audio timer; the host sample rate never feeds back into emulated state.
+
+gb-c's answer to all four: SameBoy's clock domain kept as state (D12), CH4
+compared on its own against SameBoy's level stream from the first trigger
+(decision 6, D21), and the output module built and tested apart, after the
+channels match (D20).
+
+## What SameBoy does on the gate tests
+
+Measured with the probe (SameBoy DMG-B, boot ROM, `GB_random_seed(0)`):
+
+| Suite | ROMs | Judged by | SameBoy DMG-B |
+|---|---|---|---|
+| Blargg `dmg_sound` singles | 12 | `$A000` result byte | 12/12 |
+| Blargg `dmg_sound` combined | 1 | framebuffer, SameBoy's image | (its reference) |
+| docboy `apu/` | 320 (CH1 224, CH2 2, CH3 92, CH4 2) | `$FFF0` | 309/320 |
+| docboy `boot/boot_regs_audio`, `_off` | 2 | `$FFF0` | 2/2 |
+| Gambatte `sound/` with a DMG audio result | 89 `outaudio0/1` | output constant or not over the last frame of 349 | 86/89 |
+| SameSuite `apu/div_write_trigger`, `_10` | 2 | Fibonacci registers at `LD B,B` | 2/2 |
+| Mooneye `bits/unused_hwio-GS`, `boot_hwio-dmgABCmgb` | 2 | Fibonacci registers | 2/2 |
+| Blargg `oam_bug/7-timing_effect` | 1 | `sameboy-compare`, 10,000,000 instructions | (the oracle) |
+
+The docboy figures were measured again for this dossier (311/322 with the
+boot tests, all eleven failures in CH1's sweep); the rest are the notes'
+and were not repeated.
+
+### docboy's CH1 sweep ROMs
+
+docboy verified its ROMs on a DMG (`docs/research/phase-5.md`, D11), so
+these are hardware results SameBoy misses. Each failure is one side of a
+pair or a sweep across a parameter whose neighbours pass: a one-step edge,
+not a missing mechanism.
+
+| Family (passing siblings) | SameBoy fails | Edge |
+|---|---|---|
+| `step<N>[_period<P>]` (24 of 26) | `step6_period93_round2`, `step7_period247` | the delayed calculation lands one step late for those periods: `period92`, `period94`, `step6_period93_round1`, `step7_period248` pass |
+| `change_direction_twice_period_overflow` (6 of 7) | `_round1_2` | negate toggled twice during the calculation delay |
+| `change_period_nr14_during_recalc_delay<D>` (22 of 25) | `delay14279`, `delay14284`, `delay14285_round2` | an `NR14` write in the calculation delay; the `step0_` variants all pass |
+| `change_step_6_to_5` (36 of 37) | `_period152_round2` | an `NR10` step write in the calculation delay |
+| `disable_on_double_trigger_step<S>_delay<D>` (20 of 24) | `step1_delay0_round1`, `step1_delay1_round1`, `step6_delay00_round1`, `step6_delay5_round1` | a second trigger in the calculation delay of the first; every `_round2` passes |
+
+All eleven sit on the timing of SameBoy's delayed calculation: its reload
+timer (`1 + lf_div`, the line SameBoy calls a hack, 673-677) and
+`channel_1_restart_hold` (2019). docboy times the same calculation with a
+two-tick reload countdown and a trigger counter (`apu.cpp` 1422-1449,
+1787-1820). Reproducing docboy's edges would mean replacing SameBoy's sweep
+with docboy's, and `tools/sameboy-compare audio` would then differ from
+SameBoy on CH1 wherever those edges are reached. See Q1.
+
+### Gambatte's three
+
+`ch1_init_reset_sweep_counter_timing_4` (expects output, SameBoy silent),
+`ch2_init_reset_env_counter_timing_5` and `_11` (expect silence, SameBoy
+sounds). Their neighbours `_3`, `_8`, `_9` and `_4`, `_10`, `_14`, `_15`
+pass: one-cycle edges of when a trigger resets the sweep and envelope
+counters against the DIV-APU step. Gambatte's DMG is a DMG-CPU-08 of unknown
+revision (c-sp howto), so under `AGENTS.md` these are compared with SameBoy
+first: gb-c registers them `EXPECT fail` as SameBoy fails them (D19).
+
+## Commercial ROMs (decision 8)
+
+Measured on the maintainer's machine, SameBoy DMG-B from power-on with the
+boot ROM, no input unless stated, counting each channel's level changes and
+CH4's events (`sbmusic.c`):
+
+| ROM (SHA-256 prefix in D21) | What plays | CH4 | Proposed frames |
+|---|---|---|---|
+| Zelda: Link's Awakening (USA, Europe) (Rev 2) | intro (storm at sea, frames ~1,500–4,000, CH4 heavy), then the title tune (frames ~4,000–6,500, no CH4); the attract cycle repeats from frame ~7,000 | 787,782 changes, 76 `NR43` writes, 18 delayed starts by frame 4,000 | 6,500 |
+| Donkey Kong (World) (Rev 1) (SGB Enhanced) | title and attract demos, no repeat in 10,700 frames | 1,030,368 changes, 595 `NR43` writes, 262 delayed starts by frame 4,000 | 4,000 |
+| Metroid II: Return of Samus (World) | title tune (CH1–CH3 from frame ~1,500), then the intro demo with CH4 (frames ~5,500–8,000); the cycle repeats from frame ~8,500 | 20,708 changes, 96 `NR43` writes by frame 8,000 | 8,000 |
+| Super Mario Land (W) (V1.1) | **nothing without input**: the boot chime, then a silent title screen; with Start pressed at frame 700, world 1-1's music until time runs out | with Start: 1,540,630 changes, 230 `NR43` writes, 111 delayed starts by frame 3,000 | 4,000 with one Start press (Q2) |
+
+The counts are SameBoy's; gb-c's run is the gate, compared change by
+change (decision 6). Zelda's intro is still the sharpest CH4 case, as the
+notes found; Donkey Kong takes the most `NR43` writes and delayed starts.
+Super Mario Land contradicts decision 8's "no input": see Q2.
+
+## Decisions
+
+### D1–D10. Taken while refining the roadmap
+
+The maintainer's decisions of 2026-12-03 to 2026-12-07 (PR #94), as the
+notes listed them:
+
+1. The per-channel mute switch and its UI are phase 9; phase 8 only keeps
+   each channel's output a separate value up to the mix
+   (`GB_set_channel_muted()`, `update_sample()`;
+   `docs/research/debug-layers.md`).
+2. Blargg `oam_bug/7-timing_effect`'s `sameboy-compare` run returns to
+   10,000,000 instructions here (`docs/research/phase-6.md`, D8).
+3. Mooneye `bits/unused_hwio-GS` and `boot_hwio-dmgABCmgb` are phase 8
+   tests (`docs/research/phase-4.md`, D7).
+4. Blargg `dmg_sound`: the twelve singles and the combined ROM, whose
+   reference image is SameBoy's because on hardware it repeats forever.
+5. Output contract: the core hands over each channel's exact level (0–15)
+   and the integer mix through `NR51` and `NR50`, with the clock of each
+   change; the high-pass filter, the DAC fade and the resampling live in a
+   separate output module, portable and in integer arithmetic, outside the
+   emulated state.
+6. Comparison: the gate is the exact stream of each channel's level
+   changes (clock, channel, value) and of `NR50`, `NR51` and the DAC
+   enables, identical to SameBoy's, stopping at the first difference; the
+   final PCM is written for listening and measured, with no threshold.
+7. Gate and held-out: as the roadmap lists them; the held-out is
+   Gambatte's DMG ROMs judged on screen (`_out<hex>`).
+8. Commercial ROMs: Zelda's intro, Donkey Kong, Super Mario Land and
+   Metroid II, compared at the channel level from power-on with no input;
+   frame counts fixed in this dossier.
+9. DMG `NR43` and `NRx2` glitches: SameBoy's fixed variant enters, as in
+   phase 5 (D7, D11).
+10. Output module: resampling, Pan Docs' high-pass filter and the DAC fade
+    as SameBoy models it; SameBoy's interference stays out.
+
+### D11. SameBoy at the pin, PR #790 included
+
+gb-c models every DMG mechanism as SameBoy `ea667ad7` does for
+`GB_MODEL_DMG_B`, including PR #790's nine. No mechanism is taken from a
+later or earlier SameBoy, and none from docboy where SameBoy has one. Each
+function cites its SameBoy line. A gate test that fails on a PR #790
+mechanism is analysed against SameBoy's commit message and recording before
+anything else.
+
+### D12. An APU unit in SameBoy's clock domain
+
+- `src/core/apu.c` and its state in `gb_core_t` (`gb_apu`), with no
+  `malloc`; the bus only decodes `$FF10`–`$FF3F` and calls `gb_apu_read()`
+  and `gb_apu_write()`.
+- The APU counts 2 MiHz APU cycles: the counter step adds 2, none while the
+  CPU is stopped (`timing.c:297-316`). It is caught up (`gb_apu_run()`)
+  before every APU read and write and before each DIV-APU and secondary
+  event, as SameBoy's `GB_apu_run(gb, true)`; between them it is not
+  touched (no lockstep). `lf_div`, `alignment`, the countdowns and
+  `div_divider` are kept as SameBoy keeps them, so its arithmetic is read,
+  not re-derived in T-cycles.
+- The DIV-APU and secondary events come from `gb_timer_set_counter()`'s
+  edges of bit 12, so a `DIV` write and `STOP`'s reset step the sequencer
+  through the same path as phase 3's timer.
+
+### D13. The core's output: level changes with their clock
+
+The core reports every change of what the mixer sees through one callback,
+`gb_callbacks.audio(user, clock, what, value)`, called as the change
+happens with `clock` = `gb_clock_count()` plus SameBoy's offset of the
+change inside the caught-up run (`cycles_offset` × 2 T-cycles). `what` is a
+channel's level (0–15, the value SameBoy passes to `update_sample()`, held
+while its DAC is off), `NR50`, `NR51` or the mask of enabled DACs. It is
+called only when the value changes; SameBoy re-mixes on some calls that
+change nothing (`update_sample_internal()` 241), which the comparison
+ignores. `audio_sample` is removed from `gb_callbacks`:
+PCM is the output module's (decision 5). The core keeps no buffer and no
+host rate.
+
+### D14. Power-on wave RAM and register state
+
+Wave RAM is drawn right after OAM from the same seed, as SameBoy's
+`reset_ram()` does for DMG-B (`src/core/gb.c`, `power_on_ram()`). The APU
+starts off, `lf_div = 1`, as `GB_apu_init()` and SameBoy's reset leave it.
+
+### D15. The post-boot APU state is SameBoy's at `$0100`
+
+Without a boot ROM, gb-c starts the APU in the state SameBoy has at the
+`$0100` handoff: every field of the APU state, CH1 still sounding the
+chime. `tools/sameboy-compare` dumps it with the CPU state it already dumps
+(`docs/research/phase-1.md`, criterion 5), the dump is committed, and a
+test regenerates it from the pinned commit. This is the phase 3 and phase 4
+post-boot rule (`docs/research/phase-3.md`, D6; `phase-4.md`, D9) extended
+to the APU: the hardware's state, not a mechanism. With it, docboy's ROMs
+run without a boot ROM as docboy runs them, and every ROM test can run
+either way.
+
+### D16. Glitch variants as in phase 5
+
+The DMG `NRx2` and `NR43` glitches and the DMG-B wave RAM majority
+corruption enter as SameBoy's fixed variants (decision 9): each depends
+only on state the APU holds, cites its SameBoy line, and has a test that
+turns red without it: a synthetic ROM through `sameboy-compare audio` that
+writes `NR43` and `NR42` at every APU cycle phase of a running CH4 (roadmap
+gate), and one that retriggers CH3 at each phase of its fetch.
+
+### D17. SameBoy's two APU hacks are taken as its model, flagged
+
+SameBoy marks two lines a hack: the sweep reload timer during a `DIV` write
+(673-677) and the sample index step-back on an `NRx4` write that drops the
+period below `$700` (1915-1929). Both are state reacting to what the
+hardware sees, with no detection of ROMs or code. gb-c follows SameBoy's
+model (`AGENTS.md`, rule 8, "following SameBoy's model is allowed") only
+when a gate test fails without it, and then as a `HACK:` with an entry in
+`docs/HACKS.md` and the test that needs it, as H1 and H2 were. If no gate
+test needs one, it stays out and the dossier review says so.
+
+### D18. The DAC delay belongs to the resampler
+
+SameBoy's DAC delay (346-352, `af503ed`) holds each DAC's gain and the
+enabled mask for half the band-limited kernel (`GB_BAND_LIMITED_WIDTH / 2`
+samples) because the gain is applied after synthesis, so a DAC switching on
+would otherwise sound before its own waveform. Its commit says so: "the
+delay comes from the 64-tap synthesizer, not a hardware fit". It is a
+property of SameBoy's resampler, not of the DMG. The output module delays
+DAC gain and mask changes by its own resampler's latency, whatever that is
+(zero for a resampler with none), so gain and waveform stay aligned. The
+core reports DAC changes at the clock they happen (D13). See Q3.
+
+### D19. Tests SameBoy fails
+
+- Gambatte's three (above) are registered `EXPECT fail`, with the reason
+  in the list.
+- docboy's eleven: Q1.
+- No other gate test fails on SameBoy.
+
+### D20. The output module
+
+A library outside `src/core`, portable C17 in integer arithmetic, with no
+`malloc` and no clock: it consumes D13's changes and produces signed 16-bit
+stereo at a rate the caller sets. Resampling, Pan Docs' high-pass filter
+(charge factor per DMG clock, fixed point), the DAC fade and the DMG mixer
+disconnect as SameBoy models them, and D18's delay. Its unit tests compare
+the filter with Pan Docs' formula and check that its output does not depend
+on how the core's run is split. Where it lives and its header: Q4. It is
+built after the channels match SameBoy (D22), so a channel difference never
+hides behind it.
+
+### D21. The bench
+
+- `tools/sameboy-compare audio`: both cores run the same ROM from
+  power-on, with the input script when one is given; gb-c through D13's
+  callback, SameBoy through `update_sample_internal()`'s values and the
+  registers, read with `GB_INTERNAL` as the phase 5 harness did. Each side
+  records (clock, what, value); the first difference is reported with its
+  clock and the last APU writes before it, and a hash of each stream is
+  printed. A self-test on synthetic streams, as phase 1's comparator has.
+- `gb-romtest` gains Gambatte's `outaudio` detector: over the last frame,
+  whether the mix of D13 changes, with no filter (Gambatte's
+  `runTestRom()`, 2 MiHz, raw).
+- The PCM of both is written for listening (WAV) with the peak and RMS
+  difference per frame printed, never a gate (decision 6).
+- Commercial ROMs, local and `skipped` in CI, with their SHA-256 prefixes:
+  Zelda Rev 2 `ed42628d5cd8c73a`, Donkey Kong Rev 1, Metroid II and Super
+  Mario Land V1.1 (prefixes recorded when the list is written), at the
+  frame counts of the table above.
+
+### D22. Order of the work
+
+One step per pull request, each with its code review:
+
+1. Lists and bench: register the suites, `pending` until their step; D13's
+   callback; `sameboy-compare audio` and its self-test; the `outaudio`
+   detector; the post-boot APU dump (D15).
+2. Registers and power: decode, read masks, `NR52` on/off, DMG length
+   writes while off, wave RAM's power-on draw, the post-boot state. Mooneye
+   `hwio`, Blargg `01-registers`, `11-regs_after_power`, docboy
+   `boot_regs_audio*`.
+3. Frame sequencer and length: DIV-APU and secondary events, extra length
+   clocking. Blargg `02`, `03`, `08`; docboy `*_length_timer*`.
+4. Pulse channels and envelope, with the zombie writes and PR #790's duty
+   mechanisms: Gambatte CH1/CH2, SameSuite `div_write_trigger*`.
+5. CH1 sweep: Blargg `04`–`07`, docboy `ch1_period_sweep_*`.
+6. CH3: Blargg `09`, `10`, `12`, docboy `ch3_*`.
+7. CH4 in SameBoy's domain: counter, LFSR, feedback latch, delayed start,
+   live `NR43` writes, the synthetic `NR43`/`NR42` ROM (D16); Zelda's intro
+   at the channel level.
+8. Mix: `NR50`/`NR51` and the DAC mask through D13, the rest of
+   Gambatte's `outaudio`, Blargg's combined ROM, `7-timing_effect` to
+   10,000,000 instructions.
+9. Output module (D20).
+10. Closing: the four commercial ROMs, dossier review, held-out run.
+
+### D23. CI time
+
+docboy's ROMs stop at their result byte and Blargg's at `$A000`, so they
+cost little. Gambatte's `outaudio` ROMs run 349 frames each with the boot
+ROM (334 + 15, its runner), 89 of them: about 45 s each under QEMU and ASan
+on the ARM job (`docs/research/phase-6.md`; PR #96 measured 1,424 frames at
+about 185 s), about an hour of CPU. With D15 they run from the post-boot
+state for 15 frames, as the boot ROM leaves the same state; the native
+`asan-ubsan` job also runs them with the boot ROM to prove D15 on them.
+Step 1 measures the ARM job and reports it before step 2.
+
+### D24. Budget
+
+`src/core/apu.c` within 2,500 lines (`AGENTS.md`). SameBoy's emulation
+part, without the output stage and recording but with the CGB and AGB
+branches, is about 1,800 lines (462-2293). The output module is outside the core and gets a row of
+its own at the dossier review, as the persistence layer did (300).
+
+## Open questions (one at a time)
+
+1. **docboy's eleven CH1 sweep failures.** Register them `EXPECT fail` as
+   SameBoy fails them (recommended: SameBoy is the default oracle,
+   `sameboy-compare audio` stays exact on CH1, as phase 7's D20 did with
+   docboy's latch ROMs), or model docboy's sweep and accept a CH1 difference
+   from SameBoy on those edges.
+2. **Super Mario Land needs Start.** With no input it plays only the boot
+   chime. Press Start once at frame 700 through the input script, as phase
+   7's ROMs did (recommended), or replace it with another title-music ROM.
+3. **SameBoy's DAC delay.** In the output module as its own resampler's
+   latency (recommended, D18), or copied as SameBoy's fixed half-kernel.
+4. **Where the output module lives.** A library of its own beside the
+   persistence layer, `src/audio/` with `include/gb/gb_audio.h`, built and
+   tested in CI without SDL (recommended), or inside the SDL3 frontend in
+   phase 9.
+
+## ROM test lists
+
+| List | Tests | Boot ROM | Detector | Notes |
+|---|---|---|---|---|
+| `blargg.cmake` | `dmg_sound` 12 singles + combined | yes | `memory-byte` `$A000`; combined `framebuffer` (SameBoy's image) | |
+| `docboy.cmake` | `apu/*` 320 + `boot/boot_regs_audio`, `_off` | none (D15) | `memory-byte` `$FFF0` | 11 `EXPECT fail` or not (Q1) |
+| `gambatte.cmake` (new) | `sound/*dmg08*outaudio*` 89 | none (D15, D23); native also with | `outaudio` | 3 `EXPECT fail` (D19) |
+| `same-suite.cmake` | `apu/div_write_trigger`, `_10` | yes | `mooneye-registers` | |
+| `mooneye.cmake` | `bits/unused_hwio-GS`, `boot_hwio-dmgABCmgb` | yes | `mooneye-registers` | |
+| `sameboy-compare` | `7-timing_effect` 10,000,000; synthetic `NR43`/`NR42` and CH3 retrigger ROMs; `dmg_sound` singles (`audio`) | | | |
+| local | Zelda 6,500, Donkey Kong 4,000, Metroid II 8,000, Super Mario Land 4,000 (Q2) | yes | `sameboy-compare audio` | `skipped` in CI |
+| held-out | Gambatte `sound/*dmg08*_out<hex>` with a DMG screen result | as Gambatte | `framebuffer` against Gambatte's digit patterns | disabled until closing |
+
+The held-out count is fixed when the list is written: the roadmap says 50,
+the notes "about 53"; the list takes every ROM whose name gives a DMG
+screen result.
+
+## Proposed amendments to the roadmap
+
+- Commercial ROMs: Super Mario Land with one Start press, if Q2 is decided
+  so ("no input" becomes "no input but Start for Super Mario Land").
+- Frame counts: Zelda 6,500, Donkey Kong 4,000, Metroid II 8,000, Super
+  Mario Land 4,000.
+- docboy: the eleven are named `EXPECT fail` if Q1 is decided so.
+- Output contract: `gb_callbacks.audio_sample` replaced by D13's change
+  callback.
+
+## Line budget
+
+APU 2,500 (`src/core/apu.c`); measured at each step and at closing.
+
+## Decision log
+
+| # | Decision | Who, when |
+|---|---|---|
+| D1–D10 | As listed above | Maintainer, 2026-12-03 to 2026-12-07 (PR #94) |
+| D11–D24 | Proposed | Draft, 2026-12-07 |
