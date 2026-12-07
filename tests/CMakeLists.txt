@@ -125,6 +125,7 @@ set_tests_properties(test_cart PROPERTIES LABELS "phase7;core")
 # The battery-backed .sav buffer behind gb.h (docs/research/phase-7.md,
 # M9, D15).
 gb_add_test(test_battery unit/test_battery.c)
+target_include_directories(test_battery PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 set_tests_properties(test_battery PROPERTIES LABELS "phase7;core")
 
 # The serial port with its internal clock (phase-3.md, M6, D1, D3).

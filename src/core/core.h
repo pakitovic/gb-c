@@ -49,7 +49,9 @@ typedef struct gb_mbc2 {
 /* MBC3 registers and its real-time clock (Pan Docs, "MBC3"; phase-7.md,
  * M2, M3). The clock's five registers, S, M, H, DL and DH, are kept live
  * and latched, each holding only its own bits (D21). */
-#define GB_RTC_REGS 5u
+#define GB_RTC_REGS   5u
+/* Bytes of the RTC's .sav footer: BGB and VBA-M's (phase-7.md, M9, D1). */
+#define GB_RTC_FOOTER 48u
 typedef struct gb_mbc3 {
     uint8_t ramg;       /* 1 when $xA was last written to $0000-$1FFF */
     uint8_t romb;       /* 7 bits */
@@ -109,6 +111,17 @@ uint8_t gb_cart_motor(const gb_cart *cart);
  * whatever the CPU does, STOP included (M3). */
 void gb_cart_advance(gb_cart *cart, uint64_t clocks);
 
+/* The battery's .sav buffer (phase-7.md, M9, D1, D15): its size, saving
+ * with the clock `pending` clocks on from the cartridge's last run (it
+ * runs lazily, and saving leaves it alone), and loading, after which the
+ * clock has been run up to the load. */
+size_t gb_cart_battery_size(const gb_cart *cart);
+gb_status gb_cart_save_battery(const gb_cart *cart, uint64_t pending,
+                               uint8_t *buffer, size_t size,
+                               uint64_t unix_time);
+gb_status gb_cart_load_battery(gb_cart *cart, const uint8_t *buffer,
+                               size_t size, uint64_t unix_time);
+
 /* For the mappers: a byte of the ROM at a physical address, wrapped on
  * rom_mask; $FF past its end. */
 uint8_t gb_cart_rom_byte(const gb_cart *cart, uint32_t addr);
@@ -135,6 +148,11 @@ void gb_mbc3_write_ram(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc3_write_reg(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc3_reset(gb_cart *cart);
 void gb_mbc3_advance(gb_cart *cart, uint64_t clocks);
+/* The RTC's .sav footer (mbc3.c; phase-7.md, M9, D15). */
+void gb_mbc3_save_footer(const gb_cart *cart, uint64_t pending,
+                         uint8_t footer[GB_RTC_FOOTER], uint64_t unix_time);
+void gb_mbc3_load_footer(gb_cart *cart, const uint8_t *footer,
+                         uint64_t unix_time);
 
 /* MBC5 (mbc5.c), the same five. */
 uint8_t gb_mbc5_read_rom(const gb_cart *cart, uint16_t addr);

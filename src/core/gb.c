@@ -260,32 +260,27 @@ void gb_set_callbacks(gb_core_t *gb, const gb_callbacks *callbacks)
         memset(&gb->callbacks, 0, sizeof gb->callbacks);
 }
 
-/* The .sav buffer: phase 7, sixth step of D18 (docs/research/phase-7.md,
- * D15). */
+/* The .sav buffer (docs/research/phase-7.md, M9, D1, D15). The cartridge's
+ * clock runs lazily (bus.c): saving shows it as it is now without running
+ * it, and loading runs it up to now before the footer replaces it. */
 size_t gb_battery_size(const gb_core_t *gb)
 {
-    (void)gb;
-    return 0u;
+    return gb_cart_battery_size(&gb->cart);
 }
 
 gb_status gb_save_battery(const gb_core_t *gb, uint8_t *buffer, size_t size,
                           uint64_t unix_time)
 {
-    (void)gb;
-    (void)buffer;
-    (void)size;
-    (void)unix_time;
-    return GB_ERR_UNSUPPORTED;
+    return gb_cart_save_battery(&gb->cart, gb->clocks - gb->cart_clock, buffer,
+                                size, unix_time);
 }
 
 gb_status gb_load_battery(gb_core_t *gb, const uint8_t *buffer, size_t size,
                           uint64_t unix_time)
 {
-    (void)gb;
-    (void)buffer;
-    (void)size;
-    (void)unix_time;
-    return GB_ERR_UNSUPPORTED;
+    gb_cart_advance(&gb->cart, gb->clocks - gb->cart_clock);
+    gb->cart_clock = gb->clocks;
+    return gb_cart_load_battery(&gb->cart, buffer, size, unix_time);
 }
 
 /* One instruction, with every clock handed to the PPU, as SameBoy flushes
