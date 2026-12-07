@@ -73,7 +73,7 @@ These rules exist because passing tests with hacks produces an emulator that fai
 | Audio output module (outside the core, `src/audio/`; `docs/research/phase-8.md`, D28) | 600 |
 | Persistence codecs (outside the core; `docs/research/persistence-layer.md`) | 300 |
 | Persistence files (outside the core; same note) | 300 |
-| SDL3 frontend (outside the core, `src/frontends/sdl3/`; ROADMAP, phase 9) | 2,000 |
+| SDL3 frontend (outside the core, `src/frontends/sdl3/`; ROADMAP, phase 9) | 3,000 |
 
 8. **Last-resort exception.** A test that stays red after its mechanism has been researched in depth (Pan Docs, GBCTR, hardware tests) and compared against SameBoy, docboy and other open-source emulators may be made to pass with a hack, only with the maintainer's explicit approval, recorded in the phase's decision log. The hack must:
    - be shaped like a mechanism: state the core can hold (a latch, a delay, a phase) and that reacts only to what the hardware sees. Following SameBoy's or docboy's own model of the case is allowed;
