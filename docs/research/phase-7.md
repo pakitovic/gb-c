@@ -552,6 +552,34 @@ beside the test, and each ROM's frame count, at least 4,000 as Alleyway's,
 is fixed in this dossier after both cores are measured on the
 maintainer's Mac at closing (maintainer's decision, 2026-12-06).
 
+Fixed at closing (2026-12-07), from the handoff, in frames of 70,224
+clocks; the scripts and their plans are in `tests/sameboy-compare/scripts/`:
+
+| ROM | Script | Frames compared |
+|---|---|---|
+| F-1 Race | Start through the menus, a Grand Prix race with the accelerator held 4,000 frames and the wheel turned both ways | 5,000 |
+| Pokémon Gold (Spanish "Edición Oro", the maintainer's) | New game, the clock set at 10:00 (the RTC written), Oak's speech, a name, the player's room at about frame 7,800, then walking | 10,000 |
+| Pokémon Pinball (European rumble release) | English, the Red field, the ball launched and the flippers working | 6,000 |
+
+`sameboy-compare frames` takes the script (`--input-file`); it refuses
+`ld-b-b` and `ld-c-c` inputs, since SameBoy runs `frames` without the
+execution callback that sees those opcodes.
+
+### D26. SameBoy's STAT write case at the HBlank to OAM edge (hack H2)
+
+F-1 Race differs from SameBoy at frame 914 on a DMG `STAT` write at the
+clock where a visible line starts and STAT still reads mode 0 (see
+"Commercial ROMs (D25)" below). gb-c takes SameBoy's case as a rule 8
+hack, H2 (`docs/HACKS.md`): at that clock, with the mode 0 select set and
+the mode 2 select clear, the write's first clock is `~$20` instead of
+`$FF`, as `GB_CONFLICT_STAT_DMG` at `display_state` 7 (`sm83_cpu.c:153-159`),
+which SameBoy itself calls a hack. It is guarded by
+`sameboy_compare_stat-write-edge`, a synthetic ROM that sweeps the write
+across that clock with the mode 0 select alone and with modes 0 and 2
+(`tools/sameboy-compare/stat_rom.c`); without H2 it diverges at entry
+2,215. No other listed test reaches that clock (maintainer's decision,
+2026-12-07).
+
 ## ROM test lists
 
 | List | Tests | Judged by | Phase 7 role |
@@ -591,6 +619,91 @@ Applied to `docs/ROADMAP.md` in the same change as D20–D25:
 - The MBC3 deliverable records D20 and D21; the open question from phase 4
   is settled by D24; ROM+RAM's RAM is always on (D23).
 
+## Held-out run
+
+Run on 2026-12-07, at closing, with `GB_RUN_HELD_OUT=ON` (`asan-ubsan`,
+GCC, SameBoy `ea667ad7` on, official boot ROM):
+
+| ROM | gb-c, first run |
+|---|---|
+| c-sp `rtc3test`, basic tests | pass |
+| c-sp `rtc3test`, range tests | pass |
+| c-sp `rtc3test`, sub-second writes | pass |
+| Mealybug `mbc/mbc3_rtc` | pass |
+
+All four pass on the first run, with no change to the core; nothing was
+debugged. The 364 held-out tests of earlier phases, which run as gate
+tests, pass in the same run.
+
+## Commercial ROMs (D25)
+
+On the maintainer's machine, 2026-12-07, with the scripts above
+(`sameboy_frames_f1_race`, `_pokemon_gold`, `_pokemon_pinball`):
+
+- **Pokémon Gold:** no frame differs in 10,000. The clock is set and
+  written through the RTC registers about 4,000 frames from power-on,
+  and the game reads it back from then on.
+- **Pokémon Pinball:** no frame differs in 6,000. The motor line rises 43
+  times in gb-c's callback, and SameBoy reports a non-zero rumble
+  amplitude on 209 frames (measured with a scratch build, outside the
+  repository).
+- **F-1 Race:** frame 914 differs (frame 1,459 with no input, in its
+  attract mode). Not the mapper: the game writes `STAT` = `$40` with only
+  the mode 0 select set, at the clock where line 88 starts and STAT still
+  reads mode 0 while the mode 2 condition is already evaluated (gb-c's
+  line-start event, SameBoy's `display_state` 7). gb-c writes `$FF` for
+  that clock (`GB_CONFLICT_STAT_DMG`), the mode 2 select rises the line
+  and requests a STAT interrupt; SameBoy writes `~$20` at that state when
+  only the mode 0 select is set ("The OAM interrupt seems to be blocked by
+  HBlank interrupts in that case", `sm83_cpu.c:153-159`), which phase 4's
+  D8 did not copy as one of SameBoy's admitted hacks. docboy reaches
+  SameBoy's result its own way: the STAT line is not lowered at the OAM
+  transition unless LYC matches the next line (`update_stat_irq_for_oam_
+  mode`, `ppu.cpp:751-771`). With SameBoy's case, hack H2 (D26), no
+  frame differs in 8,000 (no input) or 5,000 (the script), and every
+  other test of the repository still passes: no listed test but H2's
+  guard reaches that clock.
+
+## Closing review
+
+Every mechanism in this dossier against the code, 2026-12-07:
+
+| Mechanism | Where | State |
+|---|---|---|
+| M1, MBC2 | `src/core/mbc2.c` | address bit 8 picks RAMG or ROMB, 4-bit ROMB with 0 as 1, 512 cells reading `value \| $F0` (D12) |
+| M2, MBC3 banking | `src/core/mbc3.c` | RAMG's low nibble, 7-bit ROMB, RAMB 3 bits plus the clock map, banks 4–7 by clock (D12) |
+| M3, the clock | `mbc3.c` | emulated clocks, 4,194,304 a second, halt, day carry, sub-second cleared by S, running through HALT and STOP, kept by `gb_reset()` (D14, amended) |
+| M4, the latch | `mbc3.c` | any write to `$6000–$7FFF`, as SameBoy's; docboy's three edge-only ROMs `EXPECT fail` (D20) |
+| M5, MBC5 | `src/core/mbc5.c` | full `$0A` RAMG, 9-bit ROMB with bank 0 valid, 4-bit RAMB, bit 3 the motor with rumble (D13) |
+| M6, ROM+RAM | `src/core/cart.c` | RAM always on, no decoder at `$0000–$7FFF` (D23) |
+| M7, open bus | `cart.c` | `$FF`, SameBoy's decay deferred (D24) |
+| M8, the header | `cart.c` | strict loader, `GB_ERR_UNSUPPORTED` for any other type, no repair (D10) |
+| M9, the `.sav` | `cart.c`, `mbc3.c` | RAM then SameBoy's 48-byte footer; load advances the clock by the elapsed time (D1, D15, D22) |
+| M10, rumble | `gb_callbacks.rumble` | each change of the line with its clock; averaging is the frontend's (D9, D16) |
+
+Open questions and loose ends, each resolved or deferred:
+
+- Q1–Q6: decided (D20–D25).
+- The latch model (M4): SameBoy's, until hardware evidence picks one of the
+  three models (D20).
+- The width of an RTC write (M3): docboy's, departing from SameBoy on one
+  docboy ROM, whose `.sav` comparison expects that difference (D21).
+- Open bus at `$A000–$BFFF` and an OAM DMA from absent RAM: `$FF`,
+  deferred until a commercial ROM needs SameBoy's decay (D24).
+- MBC1M and MBC30: phase 20, with Mooneye `multicart_rom_8Mb`, c-sp
+  `mbc3-tester` and docboy `zoomten/mbc30`.
+- The 4 µs RTC access delay Pan Docs recommends: no test and no model in
+  SameBoy or docboy; not emulated.
+- The STAT write at the HBlank to OAM edge (F-1 Race, above): a phase 4
+  mechanism the commercial ROM exposes, taken as SameBoy's case, hack H2
+  (D26).
+
+## Line budget
+
+Cartridge and mappers at closing (2026-12-07): 833 of 1,000 (`cart.c`
+290, `mbc1.c` 85, `mbc2.c` 71, `mbc3.c` 294, `mbc5.c` 93). Bus 860 of
+1,000. Both within budget.
+
 ## Decision log
 
 | Date | Decision |
@@ -618,3 +731,5 @@ Applied to `docs/ROADMAP.md` in the same change as D20–D25:
 | 2026-12-07 | D18, fifth step, independent review (h1, h2): `gb_reset()` cleared the clock, where SameBoy keeps its `rtc` section through `GB_reset()` (`gb.c:1713-1716`) and the hardware keeps it on the cartridge's battery. D14 amended (maintainer's decision): `gb_reset()` runs the clock up to the reset and keeps it, registers, latched copy and sub-second counter; only `gb_cart_load()` starts it at 0. New `test_mbc3` cases cover the reset and `gb_load_rom()` restarting the clock at the current clock, whose mutant had survived (h2). |
 | 2026-12-07 | D18, sixth step: the `.sav` (M9, D1, D15). `gb_battery_size()` is the RAM plus 48 bytes with MBC3's clock, 0 without a battery or with neither (SameBoy `GB_save_battery_size()`, `gb.c:827-844`). `gb_save_battery()` writes the RAM, then the live and latched registers as little-endian words and the time passed in (`gb.c:846-890`); a NULL or short buffer is `GB_ERR_INVALID_ARGUMENT`, as SameBoy's `EIO`. `gb_load_battery()` runs the lazy clock up to the load, copies as much RAM as the buffer holds (`gb.c:974`), and with exactly 48 bytes after the RAM takes both register sets, each to its bits (D21), and advances the live clock from the footer's time as `GB_rtc_set_time()` (`timing.c:345-417`), the days at once; with no such footer, or a time after the one passed in or before 1997, it sets DH's carry (`gb.c:1054-1069`). The core-level code is in `cart.c` and `mbc3.c`; cartridge and mappers: 833 of 1,000 lines. Unit tests: `test_battery` (19 cases). `sameboy-compare battery` leaves its pending list empty: 40 of the 41 battery ROMs give SameBoy's `.sav` byte for byte but the time, and reload to the same reads; docboy's `mbc3_rtc_write_out_of_range_tick` differs where D21 departs from SameBoy (S written `$7B`: gb-c keeps 59 and carries, SameBoy counts on from 123), registered expecting that one difference. |
 | 2026-12-07 | D18, sixth step, independent review: no blockers. s1: a unit case pins SameBoy's split of an exact number of days into one day fewer and 86,400 seconds, visible only with S, M or H out of range (D21); the mutant `elapsed / DAY` it kills had survived. s2 (compare the elapsed-time path with SameBoy in `sameboy-compare battery`) is left optional: the review's differential harness found no mismatch in 200,000 cases. s3 is D1; s4, SameBoy's promotion of a type without RAM, is already ruled out in M8 and D10. |
+| 2026-12-07 | D18, seventh step: closing. `sameboy-compare frames` takes an input script (`--input`, `--input-file`; clock inputs only); D25's frame counts fixed. Pokémon Gold (10,000 frames) and Pokémon Pinball (6,000) match SameBoy frame by frame on the maintainer's machine; F-1 Race differs at frame 914 on a DMG `STAT` write at the HBlank to OAM edge (SameBoy's `display_state` 7 case, not copied by phase 4's D8). Held-out run: all four pass on the first run. Dossier review done (above). |
+| 2026-12-07 | D26 (maintainer's decision): F-1 Race's `STAT` write at the HBlank to OAM edge takes SameBoy's `display_state` 7 case as hack H2 (`docs/HACKS.md`), guarded by `sameboy_compare_stat-write-edge`; F-1 Race then matches SameBoy for 5,000 frames with its script. |
