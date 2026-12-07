@@ -135,6 +135,24 @@ static void test_no_change(gbt_ctx *t)
     gbsc_audio_log_free(&a);
 }
 
+/* Two empty streams, as when neither core has changed anything yet (the
+ * first frames of a ROM with no boot ROM chime): the same, nothing
+ * dropped from logs that hold nothing. */
+static void test_empty_streams(gbt_ctx *t)
+{
+    gbsc_audio_log a, b;
+    gbsc_audio_event x, y;
+    uint64_t index = 0;
+
+    gbsc_audio_log_init(&a);
+    gbsc_audio_log_init(&b);
+    GBT_CHECK(t, gbsc_audio_compare(&a, &b, 70224u, &index, &x, &y)
+                     == GBSC_AUDIO_SAME);
+    GBT_CHECK(t, a.count == 0u && b.count == 0u);
+    gbsc_audio_log_free(&a);
+    gbsc_audio_log_free(&b);
+}
+
 /* The hash depends on every field of every change. */
 static void test_hash(gbt_ctx *t)
 {
@@ -189,6 +207,7 @@ int main(void)
         {"altered_entry", test_altered_entry},
         {"shifted_missing_extra", test_shifted_missing_extra},
         {"no_change", test_no_change},
+        {"empty_streams", test_empty_streams},
         {"hash", test_hash},
         {"writes", test_writes},
     };

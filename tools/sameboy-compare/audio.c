@@ -75,6 +75,10 @@ void gbsc_audio_log_write(gbsc_audio_log *log, uint64_t clock, uint16_t address,
 
 static void drop(gbsc_audio_log *log, size_t n)
 {
+    /* An empty log has no buffer yet: memmove() must not see NULL even
+     * for zero bytes (C17 7.24.1p2). */
+    if (n == 0)
+        return;
     memmove(log->events, log->events + n,
             (log->count - n) * sizeof *log->events);
     log->count -= n;
