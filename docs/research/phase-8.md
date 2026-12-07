@@ -11,9 +11,10 @@ at the end). It absorbs and replaces the pre-research notes
 every note was checked against its source and is either confirmed below or
 corrected.
 
-**Status: draft, 2026-12-07.** D1–D10 were taken by the maintainer while the
-roadmap was refined (PR #94). D11–D24 are proposed. Q1–Q4 are put to the
-maintainer one at a time; Q1–Q4 are decided (D25–D28).
+**Status: reviewed, 2026-12-07.** D1–D10 were taken by the maintainer while
+the roadmap was refined (PR #94). D11–D24 were accepted at the review, one
+by one. Q1–Q4 were put to the maintainer one at a time and are decided
+(D25–D28). Development can start with D22's first step.
 
 Phase 8 adds the DMG audio processing unit behind `$FF10`–`$FF3F`: the frame
 sequencer, `NR52` power, the two pulse channels with length, envelope and
@@ -610,8 +611,11 @@ Step 1 measures the ARM job and reports it before step 2.
 
 `src/core/apu.c` within 2,500 lines (`AGENTS.md`). SameBoy's emulation
 part, without the output stage and recording but with the CGB and AGB
-branches, is about 1,800 lines (462-2293). The output module is outside the core and gets a row of
-its own at the dossier review, as the persistence layer did (300).
+branches, is about 1,800 lines (462-2293). The output module (`src/audio/`,
+D28) is outside the core and has a row of its own in `AGENTS.md`: 600
+lines, an estimate for the resampler, the high-pass filter, the DAC fade,
+the mixer disconnect and D27's delay (SameBoy's output stage is about 450
+lines in floating point); maintainer's decision at the review.
 
 ### D25. docboy's CH1 sweep ROMs that SameBoy fails (Q1)
 
@@ -680,7 +684,7 @@ The held-out count is fixed when the list is written: the roadmap says 50,
 the notes "about 53"; the list takes every ROM whose name gives a DMG
 screen result.
 
-## Proposed amendments to the roadmap
+## Amendments to the roadmap (made with this dossier)
 
 - Commercial ROMs: Super Mario Land with one Start press at frame 700
   (D26): "no input" becomes "no input but one Start press for Super Mario
@@ -689,18 +693,23 @@ screen result.
   Mario Land 4,000.
 - docboy: the eleven are named `EXPECT fail` (D25).
 - Output contract: `gb_callbacks.audio_sample` replaced by D13's change
-  callback.
+  callback; the output module in `src/audio/` (D28) with its DAC delay
+  (D27).
+- Gambatte's three SameBoy misses `EXPECT fail` (D19).
+- Budget: the output module's 600 lines beside the APU's 2,500 (D24, and a
+  row in `AGENTS.md`).
 
 ## Line budget
 
-APU 2,500 (`src/core/apu.c`); measured at each step and at closing.
+APU 2,500 (`src/core/apu.c`) and audio output 600 (`src/audio/`); measured
+at each step and at closing.
 
 ## Decision log
 
 | # | Decision | Who, when |
 |---|---|---|
 | D1–D10 | As listed above | Maintainer, 2026-12-03 to 2026-12-07 (PR #94) |
-| D11–D24 | Proposed | Draft, 2026-12-07 |
+| D11–D24 | Accepted at the review (D13: a change callback, not an event buffer; D24: `src/audio/` budget 600) | Maintainer, 2026-12-07 |
 | D25 | docboy's eleven CH1 sweep ROMs `EXPECT fail`, as SameBoy (Q1) | Maintainer, 2026-12-07 |
 | D26 | Super Mario Land with one Start press at frame 700 (Q2) | Maintainer, 2026-12-07 |
 | D27 | The DAC delay is the output module's own resampler latency (Q3) | Maintainer, 2026-12-07 |
