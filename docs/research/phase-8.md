@@ -13,7 +13,7 @@ corrected.
 
 **Status: draft, 2026-12-07.** D1–D10 were taken by the maintainer while the
 roadmap was refined (PR #94). D11–D24 are proposed. Q1–Q4 are put to the
-maintainer one at a time.
+maintainer one at a time; Q1 is decided (D25).
 
 Phase 8 adds the DMG audio processing unit behind `$FF10`–`$FF3F`: the frame
 sequencer, `NR52` power, the two pulse channels with length, envelope and
@@ -376,7 +376,7 @@ timer (`1 + lf_div`, the line SameBoy calls a hack, 673-677) and
 two-tick reload countdown and a trigger counter (`apu.cpp` 1422-1449,
 1787-1820). Reproducing docboy's edges would mean replacing SameBoy's sweep
 with docboy's, and `tools/sameboy-compare audio` would then differ from
-SameBoy on CH1 wherever those edges are reached. See Q1.
+SameBoy on CH1 wherever those edges are reached. Decided: D25.
 
 ### Gambatte's three
 
@@ -535,7 +535,7 @@ core reports DAC changes at the clock they happen (D13). See Q3.
 
 - Gambatte's three (above) are registered `EXPECT fail`, with the reason
   in the list.
-- docboy's eleven: Q1.
+- docboy's eleven: `EXPECT fail` (D25).
 - No other gate test fails on SameBoy.
 
 ### D20. The output module
@@ -613,13 +613,19 @@ part, without the output stage and recording but with the CGB and AGB
 branches, is about 1,800 lines (462-2293). The output module is outside the core and gets a row of
 its own at the dossier review, as the persistence layer did (300).
 
+### D25. docboy's CH1 sweep ROMs that SameBoy fails (Q1)
+
+Maintainer's decision (2026-12-07). The eleven `ch1_period_sweep_*` ROMs
+SameBoy fails (above, "docboy's CH1 sweep ROMs") are registered `EXPECT
+fail`, each with its family and edge in the list. CH1's sweep follows
+SameBoy, so `tools/sameboy-compare audio` stays exact on CH1, as phase 7's
+D20 did with docboy's latch ROMs. docboy's sweep model is not taken. If one
+of them passes during development, gb-c has left SameBoy's model and the
+change is analysed before the expectation is touched.
+
 ## Open questions (one at a time)
 
-1. **docboy's eleven CH1 sweep failures.** Register them `EXPECT fail` as
-   SameBoy fails them (recommended: SameBoy is the default oracle,
-   `sameboy-compare audio` stays exact on CH1, as phase 7's D20 did with
-   docboy's latch ROMs), or model docboy's sweep and accept a CH1 difference
-   from SameBoy on those edges.
+1. (Decided, D25.) docboy's eleven CH1 sweep failures.
 2. **Super Mario Land needs Start.** With no input it plays only the boot
    chime. Press Start once at frame 700 through the input script, as phase
    7's ROMs did (recommended), or replace it with another title-music ROM.
@@ -635,7 +641,7 @@ its own at the dossier review, as the persistence layer did (300).
 | List | Tests | Boot ROM | Detector | Notes |
 |---|---|---|---|---|
 | `blargg.cmake` | `dmg_sound` 12 singles + combined | yes | `memory-byte` `$A000`; combined `framebuffer` (SameBoy's image) | |
-| `docboy.cmake` | `apu/*` 320 + `boot/boot_regs_audio`, `_off` | none (D15) | `memory-byte` `$FFF0` | 11 `EXPECT fail` or not (Q1) |
+| `docboy.cmake` | `apu/*` 320 + `boot/boot_regs_audio`, `_off` | none (D15) | `memory-byte` `$FFF0` | 11 `EXPECT fail` (D25) |
 | `gambatte.cmake` (new) | `sound/*dmg08*outaudio*` 89 | none (D15, D23); native also with | `outaudio` | 3 `EXPECT fail` (D19) |
 | `same-suite.cmake` | `apu/div_write_trigger`, `_10` | yes | `mooneye-registers` | |
 | `mooneye.cmake` | `bits/unused_hwio-GS`, `boot_hwio-dmgABCmgb` | yes | `mooneye-registers` | |
@@ -653,7 +659,7 @@ screen result.
   so ("no input" becomes "no input but Start for Super Mario Land").
 - Frame counts: Zelda 6,500, Donkey Kong 4,000, Metroid II 8,000, Super
   Mario Land 4,000.
-- docboy: the eleven are named `EXPECT fail` if Q1 is decided so.
+- docboy: the eleven are named `EXPECT fail` (D25).
 - Output contract: `gb_callbacks.audio_sample` replaced by D13's change
   callback.
 
@@ -667,3 +673,4 @@ APU 2,500 (`src/core/apu.c`); measured at each step and at closing.
 |---|---|---|
 | D1–D10 | As listed above | Maintainer, 2026-12-03 to 2026-12-07 (PR #94) |
 | D11–D24 | Proposed | Draft, 2026-12-07 |
+| D25 | docboy's eleven CH1 sweep ROMs `EXPECT fail`, as SameBoy (Q1) | Maintainer, 2026-12-07 |
