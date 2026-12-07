@@ -308,10 +308,12 @@ void rt_audio_mix(const uint8_t values[GB_AUDIO_WHAT_COUNT], int32_t *left,
     }
 }
 
-void rt_outaudio_init(rt_outaudio *a, uint64_t window_start)
+void rt_outaudio_init(rt_outaudio *a, uint64_t window_start,
+                      uint64_t window_end)
 {
     memset(a, 0, sizeof *a);
     a->window_start = window_start;
+    a->window_end = window_end;
 }
 
 /* Compares the mix after every change at a->clock with the window's
@@ -323,7 +325,7 @@ static void outaudio_settle(rt_outaudio *a)
     if (!a->unsettled)
         return;
     a->unsettled = 0;
-    if (a->clock < a->window_start)
+    if (a->clock <= a->window_start || a->clock >= a->window_end)
         return;
     rt_audio_mix(a->values, &left, &right);
     if (left != a->start_left || right != a->start_right)
@@ -342,11 +344,11 @@ static void outaudio_open(rt_outaudio *a)
 void rt_outaudio_change(rt_outaudio *a, uint64_t clock, gb_audio_what what,
                         uint8_t value)
 {
-    if ((unsigned)what >= GB_AUDIO_WHAT_COUNT)
+    if ((unsigned)what >= GB_AUDIO_WHAT_COUNT || clock >= a->window_end)
         return;
     if (a->unsettled && clock != a->clock)
         outaudio_settle(a);
-    if (clock >= a->window_start)
+    if (clock > a->window_start)
         outaudio_open(a);
     a->values[what] = value;
     a->clock = clock;

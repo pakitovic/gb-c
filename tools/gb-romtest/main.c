@@ -611,7 +611,7 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
     callbacks.audio = on_audio;
     budget = (uint64_t)o->budget_frames * GB_CLOCKS_PER_FRAME;
     /* The last frame of the budget, counted from the reset (gb.h). */
-    rt_outaudio_init(&state.outaudio, budget - GB_CLOCKS_PER_FRAME);
+    rt_outaudio_init(&state.outaudio, budget - GB_CLOCKS_PER_FRAME, budget);
     gb_set_callbacks(state.gb, &callbacks);
     gb_reset(state.gb);
 

@@ -204,6 +204,7 @@ const gb_pixel *rt_frames_complete(const rt_frames *f);
 typedef struct rt_outaudio {
     uint8_t values[GB_AUDIO_WHAT_COUNT]; /* 0 until reported (gb.h) */
     uint64_t window_start;               /* the judged frame starts here */
+    uint64_t window_end;                 /* and ends here, excluded */
     uint64_t clock;                      /* clock of the unsettled changes */
     int unsettled; /* values changed at clock, not compared yet */
     int has_start; /* start_left and start_right hold the window's first */
@@ -215,8 +216,13 @@ typedef struct rt_outaudio {
 void rt_audio_mix(const uint8_t values[GB_AUDIO_WHAT_COUNT], int32_t *left,
                   int32_t *right);
 
-/* Judges the window from window_start (a clock count) to the end. */
-void rt_outaudio_init(rt_outaudio *a, uint64_t window_start);
+/* Judges the window [window_start, window_end) (clock counts). The mix at
+ * window_start, after the changes at that clock, is the window's first
+ * sample, as in Gambatte's frame of 35,112 samples; a change after
+ * window_end - 1 is not judged, though the run goes on to the next
+ * VBlank. */
+void rt_outaudio_init(rt_outaudio *a, uint64_t window_start,
+                      uint64_t window_end);
 
 /* One change, as gb_callbacks.audio reports it, in clock order. */
 void rt_outaudio_change(rt_outaudio *a, uint64_t clock, gb_audio_what what,

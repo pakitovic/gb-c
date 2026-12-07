@@ -443,45 +443,58 @@ static void test_outaudio(gbt_ctx *t)
     rt_outaudio a;
 
     /* Nothing reported: silent. */
-    rt_outaudio_init(&a, 1000);
+    rt_outaudio_init(&a, 1000, 71224);
     GBT_CHECK(t, rt_outaudio_verdict(&a, 0) == RT_PASS);
-    rt_outaudio_init(&a, 1000);
+    rt_outaudio_init(&a, 1000, 71224);
     GBT_CHECK(t, rt_outaudio_verdict(&a, 1) == RT_FAIL);
 
     /* A DAC turned on before the window: constant inside it. */
-    rt_outaudio_init(&a, 1000);
+    rt_outaudio_init(&a, 1000, 71224);
     silent_then_on(&a, 999);
     GBT_CHECK(t, rt_outaudio_verdict(&a, 0) == RT_PASS);
-    /* ... and at its first clock: a change. */
-    rt_outaudio_init(&a, 1000);
+    /* ... and at its first clock, where Gambatte's first sample of the
+     * frame already holds it: constant too. */
+    rt_outaudio_init(&a, 1000, 71224);
     silent_then_on(&a, 1000);
+    GBT_CHECK(t, rt_outaudio_verdict(&a, 0) == RT_PASS);
+    /* At the next 2 MiHz sample: a change. */
+    rt_outaudio_init(&a, 1000, 71224);
+    silent_then_on(&a, 1002);
     GBT_CHECK(t, rt_outaudio_verdict(&a, 1) == RT_PASS);
-    rt_outaudio_init(&a, 1000);
-    silent_then_on(&a, 1000);
+    rt_outaudio_init(&a, 1000, 71224);
+    silent_then_on(&a, 1002);
     GBT_CHECK(t, rt_outaudio_verdict(&a, 0) == RT_FAIL);
+    /* The window ends where the budget does: a change at its end, as the
+     * run goes on to the next VBlank, is not judged. */
+    rt_outaudio_init(&a, 1000, 71224);
+    silent_then_on(&a, 71224);
+    GBT_CHECK(t, rt_outaudio_verdict(&a, 0) == RT_PASS);
+    rt_outaudio_init(&a, 1000, 71224);
+    silent_then_on(&a, 71223);
+    GBT_CHECK(t, rt_outaudio_verdict(&a, 1) == RT_PASS);
 
     /* A level that changes and comes back inside the window is sound. */
-    rt_outaudio_init(&a, 1000);
+    rt_outaudio_init(&a, 1000, 71224);
     silent_then_on(&a, 0);
     rt_outaudio_change(&a, 1500, GB_AUDIO_CH2, 9);
     rt_outaudio_change(&a, 1502, GB_AUDIO_CH2, 0);
     GBT_CHECK(t, rt_outaudio_verdict(&a, 1) == RT_PASS);
 
     /* A level that moves while its DAC is off is not heard. */
-    rt_outaudio_init(&a, 1000);
+    rt_outaudio_init(&a, 1000, 71224);
     rt_outaudio_change(&a, 10, GB_AUDIO_NR51, 0xFFu);
     rt_outaudio_change(&a, 1500, GB_AUDIO_CH3, 9);
     GBT_CHECK(t, rt_outaudio_verdict(&a, 0) == RT_PASS);
 
     /* Two changes at one clock that cancel out leave it constant: CH1
      * level 0 on the left at volume 1 equals CH2 level 0 there. */
-    rt_outaudio_init(&a, 1000);
+    rt_outaudio_init(&a, 1000, 71224);
     rt_outaudio_change(&a, 10, GB_AUDIO_NR51, 0x30u);
     rt_outaudio_change(&a, 10, GB_AUDIO_DACS, 0x01u);
     rt_outaudio_change(&a, 1500, GB_AUDIO_DACS, 0x02u);
     GBT_CHECK(t, rt_outaudio_verdict(&a, 0) == RT_PASS);
     /* At two clocks they do not. */
-    rt_outaudio_init(&a, 1000);
+    rt_outaudio_init(&a, 1000, 71224);
     rt_outaudio_change(&a, 10, GB_AUDIO_NR51, 0x30u);
     rt_outaudio_change(&a, 10, GB_AUDIO_DACS, 0x01u);
     rt_outaudio_change(&a, 1500, GB_AUDIO_DACS, 0x00u);
@@ -489,7 +502,7 @@ static void test_outaudio(gbt_ctx *t)
     GBT_CHECK(t, rt_outaudio_verdict(&a, 1) == RT_PASS);
 
     /* A value out of range is ignored. */
-    rt_outaudio_init(&a, 0);
+    rt_outaudio_init(&a, 0, 70224);
     rt_outaudio_change(&a, 5, (gb_audio_what)GB_AUDIO_WHAT_COUNT, 1);
     GBT_CHECK(t, rt_outaudio_verdict(&a, 0) == RT_PASS);
 }
