@@ -316,7 +316,14 @@ foreach(i RANGE ${last})
     if(pname STREQUAL "DISABLED")
       string(JSON disabled GET "${json}" tests ${i} properties ${j} value)
     elseif(pname STREQUAL "LABELS")
-      string(JSON labels GET "${json}" tests ${i} properties ${j} value 0)
+      # Every label, as a list: CTest reports them sorted, not in the
+      # order gb_rom_test() set them.
+      string(JSON nlabels LENGTH "${json}" tests ${i} properties ${j} value)
+      math(EXPR llast "${nlabels} - 1")
+      foreach(k RANGE ${llast})
+        string(JSON label GET "${json}" tests ${i} properties ${j} value ${k})
+        list(APPEND labels "${label}")
+      endforeach()
     endif()
   endforeach()
   set(disabled_${name} "${disabled}")
@@ -327,8 +334,25 @@ expect("${disabled_unverified}" OFF "a test of the active phase is disabled")
 if(NOT disabled_later_phase)
   message(FATAL_ERROR "a test of a later phase is not disabled")
 endif()
-expect("${label_open_phase}" phase1 "phase label")
-expect("${label_later_phase}" phase2 "phase label")
+function(expect_label name label present)
+  # list(FIND), not IN_LIST: a script run with -P has no policy CMP0057.
+  list(FIND label_${name} "${label}" at)
+  if(at GREATER -1)
+    set(found ON)
+  else()
+    set(found OFF)
+  endif()
+  if(NOT found STREQUAL present)
+    message(FATAL_ERROR "${name}: label ${label} expected ${present}, "
+                        "labels are '${label_${name}}'")
+  endif()
+endfunction()
+expect_label(open_phase phase1 ON)
+expect_label(later_phase phase2 ON)
+# The label active-phase marks the tests of GB_ACTIVE_PHASE only, which the
+# cross CI jobs run even when long (tests/roms/long.cmake).
+expect_label(open_phase active-phase ON)
+expect_label(later_phase active-phase OFF)
 
 configure(typo "
 gb_rom_test(typo PHASE 1 SOURCE suite ROM dir/tset.gb ${common})
