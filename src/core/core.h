@@ -532,6 +532,12 @@ typedef struct gb_dma {
 void gb_dma_reset(gb_core_t *gb);
 /* Runs the transfer for that many clocks. */
 void gb_dma_advance(gb_core_t *gb, unsigned clocks);
+/* The external data bus (bus.c): whether a read at addr is answered, the
+ * bus's value at clock, and a value driven on it at clock. */
+int gb_bus_answers(const gb_core_t *gb, uint16_t addr);
+uint8_t gb_ext_bus_at(const gb_core_t *gb, uint64_t clock);
+void gb_ext_bus_drive(gb_core_t *gb, uint16_t addr, uint8_t value,
+                      uint64_t clock);
 uint8_t gb_dma_read(const gb_core_t *gb);
 void gb_dma_write(gb_core_t *gb, uint8_t value);
 /* 1 while a transfer is active, its warm-up included. */
@@ -568,8 +574,12 @@ struct gb_core {
     uint32_t dma_due;
     uint32_t dma_paid;
     uint32_t stretch_clock;
+    /* The clock the PPU has run to (bus.c, run_stretch), and the clock
+     * the DMA's reads see and drive the external bus at (run_owed). */
+    uint64_t ppu_clock;
+    uint64_t dma_bus_clock;
     uint8_t stop_requested;
-    /* The external data bus (bus.c): the last value a CPU access drove on
+    /* The external data bus (bus.c): the last value an access drove on
      * it, and the clock it was driven at. */
     uint8_t ext_bus;
     uint64_t ext_bus_clock;
