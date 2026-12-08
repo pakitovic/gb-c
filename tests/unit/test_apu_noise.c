@@ -148,12 +148,10 @@ static void check_sequence(gbt_ctx *t, uint8_t nr43, unsigned length)
     GBT_CHECK(t, n >= 500u);
     for (i = 0; i < sizeof want; i++) {
         unsigned high = (lfsr ^ (lfsr >> 1) ^ 1u) & 1u;
+        uint16_t mask = (uint16_t)(length == 7u ? 0x4040u : 0x4000u);
 
         lfsr = (uint16_t)(lfsr >> 1);
-        if (high)
-            lfsr |= length == 7u ? 0x4040u : 0x4000u;
-        else
-            lfsr &= length == 7u ? (uint16_t)~0x4040u : (uint16_t)~0x4000u;
+        lfsr = (uint16_t)(high ? lfsr | mask : lfsr & (0xFFFFu ^ mask));
         want[i] = lfsr & 1u;
     }
     while (!want[first])
