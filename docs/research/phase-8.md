@@ -666,6 +666,10 @@ own in `AGENTS.md` at the dossier review (D24).
 2. (Decided, D26.) Super Mario Land needs Start.
 3. (Decided, D27.) SameBoy's DAC delay.
 4. (Decided, D28.) Where the output module lives.
+5. (Open, for the closing review.) With `STOP` and a channel playing,
+   gb-c reports the changes after the wake-up 4 clocks later than
+   SameBoy (independent review of PR #108, S4): the core, or the tool's
+   clock in `STOP`? Look at it before the commercial ROMs are compared.
 
 ## ROM test lists
 
@@ -844,10 +848,13 @@ Bench: `tools/sameboy-compare` gains a synthetic ROM, `apu-pulse`, which
 triggers, retriggers and writes `NRx1`, `NRx3` and `NRx4` at every M-cycle
 of a duty step on CH1 and CH2, restarts CH2 after its length expires, and
 writes `NR22` while CH2 plays for 16 envelopes against 16 at three
-delays. `sameboy_audio_apu-pulse` finds no difference in 650 frames
-(152,455 changes). Dropping the second glitch pass, the duty latch, the
-duty clock after expiry, the shorter retrigger delay, `just_reloaded` or
-the trigger's silence each turns it red. The write report shows the last
+delays, and across one 64 Hz period after pace 1 triggers, so some writes
+land while the envelope's step is armed. `sameboy_audio_apu-pulse` finds
+no difference in 780 frames (210,012 changes). Dropping the second glitch
+pass, the duty latch, the duty clock after expiry, the shorter retrigger
+delay, `just_reloaded`, the trigger's silence or the glitch's countdown
+reload while armed each turns it red (the last one only since the
+independent review of PR #108, S2). The write report shows the last
 16 APU writes before a difference, from a ring of 4,096.
 
 Passing: Gambatte's CH1 duty and position ROMs, CH2's envelope and length
@@ -865,6 +872,18 @@ differ where a later step's mechanism acts: the sweep (`01`, `04`–`07`,
 the duty waveforms, the envelope, a zombie write, the silent mix at
 power-off and the callback's clock order. Without the secondary event,
 Gambatte's CH2 envelope ROMs turn red.
+
+Independent review of PR #108: turning the APU off after a DAC was
+turned off left that channel's last level unreported, since a DAC that
+is off holds its level, while SameBoy's `memset` clears `samples[]`; the
+power-off now reports 0 for the four levels after clearing the state,
+with a unit test that failed before (B1). `test_post_boot` compares the
+pulse channels' and the envelope's fields, `lf_div`, `samples[]` and
+PR #790's latches with the dump (S1); a unit test checks that
+`gb_reset()` and `gb_load_rom()` report the mix again (S3). Open for the
+closing review (S4): with `STOP` and a channel playing, gb-c reports the
+changes after the wake-up 4 clocks later than SameBoy in the reviewer's
+ROM, which may be the tool's clock in `STOP` rather than the core.
 
 Left to their steps: `gb_apu_read()` is still `const` and runs nothing;
 reading CH3's wave RAM while it plays needs the APU up to date (sixth
