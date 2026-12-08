@@ -23,6 +23,10 @@
 #define NR32 0x1Cu
 #define NR33 0x1Du
 #define NR34 0x1Eu
+#define NR41 0x20u
+#define NR42 0x21u
+#define NR43 0x22u
+#define NR44 0x23u
 #define NR50 0x24u
 #define NR51 0x25u
 
@@ -348,6 +352,220 @@ static int make_wave_rom(uint8_t *rom)
     return 0;
 }
 
+/* --- apu-noise ------------------------------------------------------- */
+
+/* apu-noise first runs noise_quick()'s retriggers, then records of 8 bytes from
+ * NOISE_TABLE to an $FF: NR42, NR43 and NR44 are written (a trigger), then
+ * after a delay of d M-cycles (the sled's entry, $40 - d) one register takes a
+ * value, and 7 M-cycles later another one; then CH4 plays for NOISE_PLAY turns
+ * of 4 M-cycles. The loop takes the same time for every record but d, so the
+ * trigger meets both alignments of CH4's 2 MiHz clock (the DMG delayed start)
+ * and the write after it every phase of CH4's counter. */
+#define NOISE_MAIN      0x0400u
+#define NOISE_QUICK     0x0480u
+#define NOISE_TABLE     0x1000u
+#define NOISE_PLAY      40u
+/* The length sweep's delays after the DIV write: NOISE_LEN_BASE to
+ * NOISE_LEN_BASE + 15 M-cycles, across the DIV-APU length step. */
+#define NOISE_LEN_BASE  2038u
+#define NOISE_LEN_SWEEP 8u
+
+/* NR43 values: every shift class (0-3 the LFSR clocking fast, 7, 8 and
+ * 13 slow, 14 and 15 stopped), both widths, divisors 0-7. */
+static const uint8_t noise_nr43[] = {0x00, 0x01, 0x12, 0x18, 0x23, 0x37,
+                                     0x4A, 0x71, 0x8C, 0xD5, 0xE0, 0xF9};
+/* NR42 values: the DAC off ($00, $07), on with volume 0, 1, 8 and 15,
+ * both directions, paces 0, 1 and 7. */
+static const uint8_t noise_nr42[] = {0x00, 0x07, 0x08, 0x09, 0x10, 0x1F,
+                                     0x80, 0x87, 0xF0, 0xF1, 0xF8};
+/* NR43 values for retriggers: divisors 0-3 with shift 0, and divisors
+ * 0-2 with a shift (prepare_noise_start()'s divisor 1 case). */
+static const uint8_t noise_restart[] = {0x00, 0x01, 0x02, 0x03,
+                                        0x10, 0x11, 0x21};
+
+static size_t noise_record(uint8_t *rom, size_t t, const uint8_t r[8])
+{
+    memcpy(rom + t, r, 8u);
+    return t + 8u;
+}
+
+static size_t noise_cases(uint8_t *rom, size_t t)
+{
+    size_t a, b, d;
+
+    /* NR43 at every delay after a trigger with another NR43, then NR43
+     * $00: the LFSR clocking every 4 APU cycles shows its state. */
+    for (a = 0; a < sizeof noise_nr43; a++)
+        for (b = 0; b < sizeof noise_nr43; b++)
+            for (d = 0; d < 16u && a != b; d++) {
+                const uint8_t r[8] = {
+                    0xF0, noise_nr43[a], 0x80, (uint8_t)(0x40u - d),
+                    NR43, noise_nr43[b], NR43, 0x00};
+
+                t = noise_record(rom, t, r);
+            }
+    /* NR42 from one value to another while CH4 plays (the DMG zombie
+     * writes, a DAC turned off with its counter), then a retrigger, which
+     * finds the background counter as the write left it. */
+    for (a = 0; a < sizeof noise_nr42; a++)
+        for (b = 0; b < sizeof noise_nr42; b++)
+            for (d = 0; d < 8u && a != b; d++) {
+                const uint8_t r[8] = {
+                    noise_nr42[a], 0x00,          0x80, (uint8_t)(0x40u - d),
+                    NR42,          noise_nr42[b], NR44, 0x80};
+
+                t = noise_record(rom, t, r);
+            }
+    /* A retrigger at every delay after a trigger with the DAC on, and
+     * the DAC turned on then a retrigger after a trigger with it off. */
+    for (a = 0; a < sizeof noise_restart; a++)
+        for (d = 0; d < 24u; d++) {
+            const uint8_t on[8] = {0xF0, noise_restart[a],
+                                   0x80, (uint8_t)(0x40u - d),
+                                   NR44, 0x80,
+                                   NR51, 0xFF};
+            const uint8_t off[8] = {0x00, noise_restart[a],
+                                    0x80, (uint8_t)(0x40u - d),
+                                    NR42, 0xF0,
+                                    NR44, 0x80};
+
+            t = noise_record(rom, t, on);
+            t = noise_record(rom, t, off);
+        }
+    /* Length 1, enabled, with each trigger: the DMG delayed start moves
+     * the trigger's length reload (NR44, 2233-2277). */
+    for (d = 0; d < 24u; d++) {
+        const uint8_t r[8] = {0xF0, 0x00, 0x80, (uint8_t)(0x40u - d),
+                              NR41, 0x3F, NR44, 0xC0};
+
+        t = noise_record(rom, t, r);
+    }
+    return t;
+}
+
+/* clang-format off */
+/* The record loop (see NOISE_MAIN). */
+static const uint8_t noise_loop[] = {
+    0x11, NOISE_TABLE & 0xFF, NOISE_TABLE >> 8, /* LD DE,NOISE_TABLE */
+    0x1A, 0xFE, 0xFF,       /* loop: LD A,(DE); CP $FF */
+    0x28, 0x28,             /* JR Z,end */
+    0xE0, NR42, 0x13,       /* LDH (NR42),A; INC DE */
+    0x1A, 0xE0, NR43, 0x13, /* LD A,(DE); LDH (NR43),A; INC DE */
+    0x1A, 0xE0, NR44, 0x13, /* LD A,(DE); LDH (NR44),A; INC DE */
+    0x1A, 0x6F, 0x26, 0x02, /* LD A,(DE); LD L,A; LD H,$02 */
+    0x13,                   /* INC DE */
+    0x1A, 0x4F, 0x13,       /* LD A,(DE); LD C,A; INC DE */
+    0x1A, 0x47, 0x13,       /* LD A,(DE); LD B,A; INC DE */
+    0xCD, 0xF0, 0x01,       /* CALL $01F0: JP (HL) into the sled */
+    0x78, 0xE2,             /* LD A,B; LD ($FF00+C),A */
+    0x1A, 0x4F, 0x13,       /* LD A,(DE); LD C,A; INC DE */
+    0x1A, 0xE2, 0x13,       /* LD A,(DE); LD ($FF00+C),A; INC DE */
+    0x3E, NOISE_PLAY,       /* LD A,NOISE_PLAY */
+    0x3D, 0x20, 0xFD,       /* play: DEC A; JR NZ,play */
+    0x18, 0xD3,             /* JR loop */
+    0xC3, 0x00, 0x00,       /* end: JP noise_late(), patched */
+};
+/* clang-format on */
+
+/* Retriggers 0-7 M-cycles after a trigger, too soon for the records,
+ * each from both alignments (a NOP before the trigger or not): CH4's
+ * first counter step meets the retrigger (prepare_noise_start()'s
+ * did_step_counter and divisor 1 cases). Then the records. */
+static size_t noise_quick(uint8_t *rom, size_t at)
+{
+    static const uint8_t nr43[] = {0x00, 0x01, 0x02, 0x03, 0x11};
+    unsigned v, gap, nop;
+
+    for (v = 0; v < sizeof nr43; v++)
+        for (nop = 0; nop < 2u; nop++)
+            for (gap = 0; gap < 8u; gap++) {
+                at = write_reg(rom, at, NR43, nr43[v]);
+                at = write_reg(rom, at, NR42, 0xF0);
+                at = delay(rom, at, nop);
+                at = write_reg(rom, at, NR44, 0x80);
+                at = delay(rom, at, gap);
+                rom[at++] = 0xE0; /* LDH (NR44),A: A is still $80 */
+                rom[at++] = NR44;
+                at = delay(rom, at, 60u);
+            }
+    rom[at++] = 0xC3; /* JP NOISE_MAIN */
+    rom[at++] = (uint8_t)(NOISE_MAIN & 0xFFu);
+    rom[at++] = (uint8_t)(NOISE_MAIN >> 8);
+    return at;
+}
+
+/* Cases after the records, CH4 at a slow NR43 ($70) so its level is
+ * seen. A trigger with the envelope locked at 0 and at 15: the trigger
+ * unlocks it (NR44, 2235). A retrigger whose sample, the LFSR's bit 0,
+ * may be 1, then an NR42 write before the first shift: the trigger
+ * clears the sample (2245), and the write feeds it with the new volume
+ * ($A0 to $50, which the DMG glitch leaves nonzero). A length-0
+ * retrigger, enabled, swept across a DIV-APU length step from both
+ * alignments: the DMG delayed start reloads the length when CH4 starts,
+ * not at the write (960-973, 1157-1159), so a step in between counts
+ * the reload or not. */
+static size_t noise_late(uint8_t *rom, size_t at)
+{
+    static const uint8_t locks[] = {0x11, 0xE9};
+    unsigned i, k, nop;
+
+    for (i = 0; i < sizeof locks; i++) {
+        at = write_reg(rom, at, NR43, 0x70);
+        at = write_reg(rom, at, NR42, locks[i]);
+        at = write_reg(rom, at, NR44, 0x80);
+        at = delay(rom, at, 30000u); /* the envelope locks */
+        at = write_reg(rom, at, NR44, 0x80);
+        at = delay(rom, at, 30000u);
+    }
+    for (k = 0; k < 8u; k++) {
+        at = write_reg(rom, at, NR43, 0x00);
+        at = write_reg(rom, at, NR42, 0xA0);
+        at = write_reg(rom, at, NR44, 0x80);
+        at = delay(rom, at, 200u + 13u * k); /* bit 0 is 0 or 1 */
+        at = write_reg(rom, at, NR43, 0x70);
+        at = write_reg(rom, at, NR44, 0x80);
+        at = delay(rom, at, 4u);             /* past a delayed start */
+        at = write_reg(rom, at, NR42, 0x50); /* before the first shift */
+        at = delay(rom, at, 2000u);
+    }
+    at = write_reg(rom, at, NR43, 0x70);
+    for (nop = 0; nop < 2u; nop++)
+        for (k = 0; k < NOISE_LEN_SWEEP; k++) {
+            if (at + 64u > GBSC_ROM_SIZE)
+                return GBSC_ROM_SIZE + 1u;
+            at = write_reg(rom, at, NR41, 0x3F);
+            at = write_reg(rom, at, NR42, 0xF0);
+            at = write_reg(rom, at, NR44, 0x80);
+            at = write_reg(rom, at, NR44, 0x40); /* length 1 runs out */
+            at = delay(rom, at, 9000u);
+            at = write_reg(rom, at, 0x04u, 0x00); /* DIV */
+            at = delay(rom, at, NOISE_LEN_BASE + nop + 2u * k);
+            at = write_reg(rom, at, NR44, 0xC0);
+            at = delay(rom, at, 270000u); /* 64 length steps */
+            at = write_reg(rom, at, NR42, 0x00);
+        }
+    rom[at++] = 0x18; /* JR -2: the comparison reaches its bound */
+    rom[at++] = 0xFE;
+    return at;
+}
+
+static int make_noise_rom(uint8_t *rom)
+{
+    size_t t, end = NOISE_MAIN + sizeof noise_loop;
+
+    wave_routines(rom);
+    memcpy(rom + NOISE_MAIN, noise_loop, sizeof noise_loop);
+    if (noise_quick(rom, NOISE_QUICK) > NOISE_TABLE)
+        return -1;
+    t = noise_cases(rom, NOISE_TABLE);
+    rom[t++] = 0xFF;
+    rom[end - 2u] = (uint8_t)(t & 0xFFu);
+    rom[end - 1u] = (uint8_t)(t >> 8);
+    if (noise_late(rom, t) > GBSC_ROM_SIZE)
+        return -1;
+    return 0;
+}
+
 int gbsc_make_apu_rom(uint8_t *rom, const char *name)
 {
     static const uint8_t entry[] = {0x00, 0xC3, 0x50, 0x01}; /* JP $0150 */
@@ -364,6 +582,19 @@ int gbsc_make_apu_rom(uint8_t *rom, const char *name)
         if (make_wave_rom(rom) != 0)
             return -1;
         gbsc_rom_finish(rom, "GB-C APU WAVE");
+        return 0;
+    }
+    if (strcmp(name, "apu-noise") == 0) {
+        memset(rom, 0x00, GBSC_ROM_SIZE);
+        memcpy(rom + 0x0100u, entry, sizeof entry);
+        memcpy(rom + at, start, sizeof start);
+        at += sizeof start;
+        rom[at++] = 0xC3; /* JP NOISE_QUICK */
+        rom[at++] = (uint8_t)(NOISE_QUICK & 0xFFu);
+        rom[at] = (uint8_t)(NOISE_QUICK >> 8);
+        if (make_noise_rom(rom) != 0)
+            return -1;
+        gbsc_rom_finish(rom, "GB-C APU NOISE");
         return 0;
     }
     if (strcmp(name, "apu-pulse") != 0)

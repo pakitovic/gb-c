@@ -12,8 +12,8 @@
  * frame sequencer and the length counters (M1, M5). Fourth step: the APU
  * cycles, the pulse channels and their envelope (M3, M6), and the levels
  * and the mix reported through gb_callbacks.audio (D13). Fifth step: CH1's
- * sweep (M4). Sixth step: CH3, the wave channel (M7). CH4 and the rest of
- * the mix come with the later steps, and each brings the state it needs.
+ * sweep (M4). Sixth step: CH3, the wave channel (M7). Seventh step: CH4,
+ * the noise channel (M8). The rest of the mix comes with the later steps.
  */
 #include "core.h"
 
@@ -36,12 +36,14 @@
 #define NR34      0x0Eu
 #define NR41      0x10u
 #define NR42      0x11u
+#define NR43      0x12u
 #define NR44      0x13u
 #define NR50      0x14u
 #define NR51      0x15u
 #define NR52      0x16u
 #define WAVE      0x20u /* $FF30, wave RAM's first byte */
 #define CH3       2u    /* the wave channel's index */
+#define CH4       3u    /* the noise channel's index */
 #define POWER_BIT 0x80u /* NR52 bit 7 */
 #define TRIGGER   0x80u /* NRx4 bit 7 */
 #define LENGTH_ON 0x40u /* NRx4 bit 6 */
@@ -100,16 +102,22 @@ static const uint8_t wave_shifts[4] = {4, 0, 1, 2};
 
 /* --- Reporting the mix (D13) ---------------------------------------------- */
 
-/* A channel's DAC is on while the top five bits of NRx2 are not all 0, or
- * NR30 bit 7 for CH3 (Pan Docs, "Audio Details", "DACs";
- * GB_apu_is_DAC_enabled(), 148-174). ch is 0-3, CH1-CH4. */
-static int dac_on(const gb_apu *apu, unsigned ch)
+/* Channel ch's NRx2, NR30 for CH3. ch is 0-3, CH1-CH4. */
+static uint8_t nrx2_of(unsigned ch)
 {
     static const uint8_t reg[4] = {NR12, NR22, NR30, NR42};
 
+    return reg[ch];
+}
+
+/* A channel's DAC is on while the top five bits of NRx2 are not all 0, or
+ * NR30 bit 7 for CH3 (Pan Docs, "Audio Details", "DACs";
+ * GB_apu_is_DAC_enabled(), 148-174). */
+static int dac_on(const gb_apu *apu, unsigned ch)
+{
     if (ch == CH3)
         return (apu->regs[NR30] & 0x80u) != 0u;
-    return (apu->regs[reg[ch]] & 0xF8u) != 0u;
+    return (apu->regs[nrx2_of(ch)] & 0xF8u) != 0u;
 }
 
 static void report(gb_core_t *gb, gb_audio_what what, uint8_t value,
@@ -178,7 +186,7 @@ static void update_square_sample(gb_core_t *gb, unsigned ch, unsigned offset)
 
     if (sq->suppressed)
         return;
-    update_sample(gb, ch, sq->duty_output ? sq->volume : 0u, offset);
+    update_sample(gb, ch, sq->duty_output ? sq->env.volume : 0u, offset);
 }
 
 /* update_wave_sample(), 484-496: the sample buffer's high nibble for an
@@ -190,6 +198,32 @@ static void update_wave_sample(gb_core_t *gb, unsigned offset)
     unsigned nibble = w->index & 1u ? w->buffer & 0xFu : w->buffer >> 4;
 
     update_sample(gb, CH3, (uint8_t)(nibble >> w->shift), offset);
+}
+
+/* The envelope of CH1, CH2 or CH4. */
+static gb_apu_envelope *envelope_of(gb_apu *apu, unsigned ch)
+{
+    return ch == CH4 ? &apu->noise.env : &apu->square[ch].env;
+}
+
+/* CH4 feeds its volume while the LFSR's bit 0 is 1 (Pan Docs, "Noise
+ * channel"; update_lfsr(), 824-833). */
+static void update_noise_sample(gb_core_t *gb, unsigned bit, unsigned offset)
+{
+    update_sample(gb, CH4, bit ? gb->apu.noise.env.volume : 0u, offset);
+}
+
+/* An envelope step's new volume reaches its channel's DAC: a pulse
+ * channel through its latched duty bit, CH4 through the LFSR's bit 0 as
+ * it is now, not as its last step latched it (tick_noise_envelope(),
+ * 615-639). No DMG path leaves the two different while CH4 plays, so
+ * this follows SameBoy without a test that tells them apart. */
+static void update_channel_sample(gb_core_t *gb, unsigned ch, unsigned offset)
+{
+    if (ch == CH4)
+        update_noise_sample(gb, gb->apu.noise.lfsr & 1u, offset);
+    else
+        update_square_sample(gb, ch, offset);
 }
 
 /* A channel stops: length, a DAC turned off. */
@@ -211,6 +245,7 @@ static void clear_state(gb_apu *apu)
     memset(apu->length_enabled, 0, sizeof apu->length_enabled);
     memset(apu->square, 0, sizeof apu->square);
     memset(&apu->wave, 0, sizeof apu->wave);
+    memset(&apu->noise, 0, sizeof apu->noise);
     memset(apu->samples, 0, sizeof apu->samples);
     apu->sweep_countdown = 0u;
     apu->sweep_calc = 0u;
@@ -255,11 +290,16 @@ void gb_apu_reset(gb_core_t *gb, int power_on)
         ch1->period = 0x7C1u;
         ch1->countdown = 0x0Bu;
         ch1->index = 2u;
-        ch1->env_countdown = 1u;
-        ch1->env_locked = 1u;
-        ch1->env_lock_next = 1u;
+        ch1->env.countdown = 1u;
+        ch1->env.locked = 1u;
+        ch1->env.lock_next = 1u;
         ch1->clock_active = 1u;
-        apu->square[1].env_countdown = 6u;
+        apu->square[1].env.countdown = 6u;
+        /* CH4 never played: its envelope countdown run down as CH2's,
+         * and its alignment counting APU cycles since the boot ROM
+         * powered the APU. */
+        apu->noise.env.countdown = 6u;
+        apu->noise.alignment = 0xC6u;
         apu->square[1].countdown = 0xFFFFu;
         apu->wave.shift = 4u;
     }
@@ -310,19 +350,117 @@ static void step_wave(gb_core_t *gb, unsigned offset)
     update_wave_sample(gb, offset);
 }
 
-/* The countdown of channel ch, 0-1 the pulse channels, 2 CH3. */
-static uint16_t *countdown_of(gb_apu *apu, unsigned ch)
+/* --- CH4's LFSR and counter (M8) ----------------------------------------- */
+
+/* The LFSR's feedback: bit 0 XNOR bit 1 (Pan Docs, "Noise channel";
+ * lfsr_feedback(), 835-838). */
+static unsigned lfsr_feedback(const gb_apu_noise *n)
 {
-    return ch == CH3 ? &apu->wave.countdown : &apu->square[ch].countdown;
+    return (n->lfsr ^ (n->lfsr >> 1) ^ 1u) & 1u;
 }
 
-/* The pulse channels and CH3 through `cycles` APU cycles (GB_apu_run(),
- * 1016-1080). A pulse channel's duty clock runs while it plays, and on a
+/* shift_lfsr_with_feedback(), 840-856: the LFSR shifts right and takes
+ * `high` into bit 14, and into bit 6 too in the 7-bit mode; bit 0 is
+ * latched as the channel's sample and fed while it plays. */
+static void shift_lfsr(gb_core_t *gb, unsigned high, unsigned offset)
+{
+    gb_apu_noise *n = &gb->apu.noise;
+    uint16_t mask = n->narrow ? 0x4040u : 0x4000u;
+
+    n->lfsr = (uint16_t)(n->lfsr >> 1);
+    n->lfsr = (uint16_t)(high ? n->lfsr | mask : n->lfsr & ~mask);
+    n->sample = (uint8_t)(n->lfsr & 1u);
+    if (gb->apu.active[CH4])
+        update_noise_sample(gb, n->sample, offset);
+}
+
+/* step_lfsr(), 858-863: a shift with the feedback of this instant, which
+ * SameBoy keeps for the NR43 write glitches that act within a cycle. */
+static void step_lfsr(gb_core_t *gb, unsigned offset)
+{
+    shift_lfsr(gb, lfsr_feedback(&gb->apu.noise), offset);
+}
+
+/* clock_lfsr(), 865-871: a DMG shifts in its feedback latch, "JOTO",
+ * which took the feedback on the selected counter bit's last falling edge
+ * (PR #790, commit 3b0d5d4, measured on one DMG). */
+static void clock_lfsr(gb_core_t *gb, unsigned offset)
+{
+    shift_lfsr(gb, gb->apu.noise.feedback, offset);
+}
+
+/* NR43's divisor in APU cycles between counter steps: 4 per divisor
+ * unit, 2 for divisor 0 (Pan Docs, "NR43"; GB_apu_run(), 1104-1105). */
+static unsigned noise_divisor(const gb_apu *apu)
+{
+    unsigned divisor = (apu->regs[NR43] & 7u) << 2;
+
+    return divisor ? divisor : 2u;
+}
+
+/* A step of CH4's 14-bit counter (GB_apu_run(), 1110-1131): the countdown
+ * reloads from the divisor; the counter bit NR43's shift selects latches
+ * the feedback on its falling edge and clocks the LFSR on its rising edge,
+ * while CH4 plays. Shifts 14 and 15 select a bit the counter never sets,
+ * which stops the LFSR (Pan Docs, "NR43"). */
+static void step_noise(gb_core_t *gb, unsigned offset)
+{
+    gb_apu *apu = &gb->apu;
+    gb_apu_noise *n = &apu->noise;
+    unsigned mask = 1u << (apu->regs[NR43] >> 4);
+    unsigned old_bit = n->counter & mask;
+    unsigned new_bit;
+
+    n->countdown = (uint8_t)noise_divisor(apu);
+    n->counter = (uint16_t)((n->counter + 1u) & 0x3FFFu);
+    n->did_step = 1u;
+    new_bit = n->counter & mask;
+    /* The active[CH4] guards mirror SameBoy; on a DMG no test sees them,
+     * since the LFSR and the latch change only while CH4 is off and the
+     * next trigger clears both before CH4 plays. */
+    if (old_bit && !new_bit && apu->active[CH4])
+        n->feedback = (uint8_t)lfsr_feedback(n);
+    if (new_bit && !old_bit && apu->active[CH4])
+        clock_lfsr(gb, offset);
+}
+
+/* --- Running the channels ------------------------------------------------- */
+
+/* The APU cycles to channel ch's next event: a pulse channel's duty step
+ * or CH3's read come a cycle after their countdown runs out, CH4's
+ * counter step when its countdown does. */
+static uint32_t next_event(const gb_apu *apu, unsigned ch)
+{
+    if (ch == CH4)
+        return apu->noise.countdown;
+    if (ch == CH3)
+        return (uint32_t)apu->wave.countdown + 1u;
+    return (uint32_t)apu->square[ch].countdown + 1u;
+}
+
+/* Counts channel ch's countdown down by `cycles` without an event. */
+static void count_down(gb_apu *apu, unsigned ch, uint32_t cycles)
+{
+    if (ch == CH4)
+        apu->noise.countdown = (uint8_t)(apu->noise.countdown - cycles);
+    else if (ch == CH3)
+        apu->wave.countdown = (uint16_t)(apu->wave.countdown - cycles);
+    else
+        apu->square[ch].countdown =
+            (uint16_t)(apu->square[ch].countdown - cycles);
+}
+
+/* The four channels through `cycles` APU cycles (GB_apu_run(),
+ * 1016-1146). A pulse channel's duty clock runs while it plays, and on a
  * DMG past length expiry until its DAC or the APU is turned off (PR #790,
- * "GEXU/BUTA"); CH3 reads wave RAM while it plays. A step comes when a
- * countdown has run out. SameBoy runs one channel after the other; here
- * they are stepped in time order, from one step to the next, so the audio
- * callback is called in clock order (gb.h). */
+ * "GEXU/BUTA"); CH3 reads wave RAM while it plays; CH4's counter runs
+ * from a trigger until its DAC or the APU is turned off, and on a DMG
+ * past length expiry too (noise_counter_active and
+ * noise_background_counter_active, PR #790). A countdown of 0 at the
+ * start of a run is CH4's first, which loads the divisor (1103-1106).
+ * SameBoy runs one channel after the other; here they are stepped in time
+ * order, from one step to the next, so the audio callback is called in
+ * clock order (gb.h). */
 static void run_channels(gb_core_t *gb, uint16_t cycles)
 {
     /* No local arrays: under ASan every addressable local takes a fake
@@ -337,29 +475,35 @@ static void run_channels(gb_core_t *gb, uint16_t cycles)
             running |= 1u << ch;
     if (apu->active[CH3])
         running |= 1u << CH3;
+    if (apu->noise.counting || apu->noise.background) {
+        running |= 1u << CH4;
+        /* Mirrors SameBoy; never taken on a DMG, whose trigger loads a
+         * countdown of 2 or more before counting starts. */
+        if (apu->noise.countdown == 0u)
+            apu->noise.countdown = (uint8_t)noise_divisor(apu);
+    }
     for (;;) {
         uint32_t next = UINT32_MAX;
 
-        for (ch = 0; ch < 3u; ch++)
-            if ((running >> ch & 1u)
-                && (uint32_t)*countdown_of(apu, ch) + 1u < next)
-                next = (uint32_t)*countdown_of(apu, ch) + 1u;
+        for (ch = 0; ch < 4u; ch++)
+            if ((running >> ch & 1u) && next_event(apu, ch) < next)
+                next = next_event(apu, ch);
         if (next > cycles - done)
             break;
         done += next;
-        for (ch = 0; ch < 3u; ch++) {
-            uint16_t *countdown = countdown_of(apu, ch);
-
+        for (ch = 0; ch < 4u; ch++) {
             if (!(running >> ch & 1u))
                 continue;
-            if ((uint32_t)*countdown + 1u == next) {
-                if (ch == CH3)
+            if (next_event(apu, ch) == next) {
+                if (ch == CH4)
+                    step_noise(gb, (unsigned)done - 1u);
+                else if (ch == CH3)
                     step_wave(gb, (unsigned)done - 1u);
                 else
                     step_square(gb, ch, (unsigned)done - 1u);
                 stepped |= 1u << ch;
             } else {
-                *countdown = (uint16_t)(*countdown - next);
+                count_down(apu, ch, next);
                 stepped &= ~(1u << ch);
             }
         }
@@ -367,17 +511,18 @@ static void run_channels(gb_core_t *gb, uint16_t cycles)
     /* A step on the run's last cycle leaves the countdown reloaded; for
      * CH3 it opens the CPU's window on wave RAM until the next run. */
     apu->wave.just_read = 0u;
-    for (ch = 0; ch < 3u; ch++) {
-        int last = done == cycles && (stepped >> ch & 1u);
+    for (ch = 0; ch < 4u; ch++) {
+        uint8_t last = (uint8_t)(done == cycles && (stepped >> ch & 1u));
 
         if (!(running >> ch & 1u))
             continue;
-        if (ch == CH3)
-            apu->wave.just_read = (uint8_t)last;
+        if (ch == CH4)
+            apu->noise.just_reloaded = last;
+        else if (ch == CH3)
+            apu->wave.just_read = last;
         else
-            apu->square[ch].just_reloaded = (uint8_t)last;
-        *countdown_of(apu, ch) =
-            (uint16_t)(*countdown_of(apu, ch) - (cycles - done));
+            apu->square[ch].just_reloaded = last;
+        count_down(apu, ch, cycles - done);
     }
 }
 
@@ -524,16 +669,20 @@ static int sweep_busy(const gb_apu *apu)
                && ((apu->regs[NR10] & 7u) || apu->sweep_unshifted));
 }
 
+static void write_nr44(gb_core_t *gb, uint8_t value);
+
 /* GB_apu_run(gb, true), 885-1160: the owed cycles, the sweep before the
- * channels. While a sweep calculation or the trigger's hold is pending
- * SameBoy runs the APU at every advance (898, forced), so a calculation
- * that turns CH1 off silences the duty steps after it, not those before;
- * the run is cut into steps of 2 APU cycles, one counter step, to do the
- * same. A late read of the wave bus due on the run's second cycle cuts
- * the run there, an even count that leaves lf_div alone, so a level it
- * feeds is reported after the steps before it; one due on the first cycle
- * lands first. lf_div only changes on an odd count, which a single-speed
- * DMG never owes. */
+ * channels. A DMG CH4 trigger held back (dmg_delayed_start, 960-973)
+ * cuts the run where it lands, and starts CH4 after that part through
+ * NR44 as last written with its trigger bit, as SameBoy's write at the
+ * end of its run does (1157-1159). While a sweep calculation or the trigger's
+ * hold is pending SameBoy runs the APU at every advance (898, forced), so a
+ * calculation that turns CH1 off silences the duty steps after it, not those
+ * before; the run is cut into steps of 2 APU cycles, one counter step, to do
+ * the same. A late read of the wave bus due on the run's second cycle cuts the
+ * run there, an even count that leaves lf_div alone, so a level it feeds is
+ * reported after the steps before it; one due on the first cycle lands first.
+ * lf_div only changes on an odd count, which a single-speed DMG never owes. */
 void gb_apu_run(gb_core_t *gb)
 {
     gb_apu *apu = &gb->apu;
@@ -542,10 +691,12 @@ void gb_apu_run(gb_core_t *gb)
     apu->cycles = 0u;
     while (cycles > 0u) {
         uint16_t n = cycles;
-        int late = 0;
+        int late = 0, start = 0;
 
         if (sweep_busy(apu) && n > 2u)
             n = 2u;
+        if (apu->noise.delayed_start && n > apu->noise.delayed_start)
+            n = apu->noise.delayed_start;
         if (apu->wave.bugged_read == 1u) {
             /* Due on the run's first cycle: nothing reported before it. */
             land_bugged_read(gb, 0u);
@@ -558,7 +709,12 @@ void gb_apu_run(gb_core_t *gb)
              * late read is due within 2. */
             apu->wave.bugged_read = (uint8_t)(apu->wave.bugged_read - n);
         }
+        if (apu->noise.delayed_start) {
+            apu->noise.delayed_start = (uint8_t)(apu->noise.delayed_start - n);
+            start = apu->noise.delayed_start == 0u;
+        }
         apu->lf_div = (uint8_t)(apu->lf_div ^ (n & 1u));
+        apu->noise.alignment = (uint8_t)(apu->noise.alignment + n);
         run_sweep(gb, n);
         run_channels(gb, n);
         if (late)
@@ -566,6 +722,10 @@ void gb_apu_run(gb_core_t *gb)
         run_wave_bus(apu, n);
         apu->clock += 2u * (uint64_t)n;
         cycles = (uint16_t)(cycles - n);
+        if (start) {
+            apu->regs[NR44] = (uint8_t)(apu->regs[NR44] | TRIGGER);
+            write_nr44(gb, apu->regs[NR44]);
+        }
     }
 }
 
@@ -590,42 +750,42 @@ static int clock_length(gb_apu *apu, unsigned ch)
 /* set_envelope_clock(), 498-509: arming a step notes whether it will lock
  * the envelope (the volume already at the end it moves to); disarming
  * locks it then. */
-static void set_envelope_clock(gb_apu_square *sq, unsigned value, unsigned up)
+static void set_envelope_clock(gb_apu_envelope *e, unsigned value, unsigned up)
 {
-    if (sq->env_clock == (value != 0u))
+    if (e->clock == (value != 0u))
         return;
     if (value) {
-        sq->env_clock = 1u;
-        sq->env_lock_next =
-            (uint8_t)((sq->volume == 0xFu && up) || (sq->volume == 0u && !up));
+        e->clock = 1u;
+        e->lock_next =
+            (uint8_t)((e->volume == 0xFu && up) || (e->volume == 0u && !up));
     } else {
-        sq->env_clock = 0u;
-        sq->env_locked = (uint8_t)(sq->env_locked | sq->env_lock_next);
+        e->clock = 0u;
+        e->locked = (uint8_t)(e->locked | e->lock_next);
     }
 }
 
-/* tick_square_envelope(), 571-613: an armed step moves the volume one
- * unit in NRx2's direction unless it locked or NRx2's pace is 0. */
+/* tick_square_envelope(), 571-613, and tick_noise_envelope(), 615-639:
+ * an armed step moves the volume one unit in NRx2's direction unless it
+ * locked or NRx2's pace is 0. */
 static void tick_envelope(gb_core_t *gb, unsigned ch)
 {
     gb_apu *apu = &gb->apu;
-    gb_apu_square *sq = &apu->square[ch];
-    uint8_t nrx2 = apu->regs[ch == 0u ? NR12 : NR22];
+    gb_apu_envelope *e = envelope_of(apu, ch);
+    uint8_t nrx2 = apu->regs[nrx2_of(ch)];
 
-    set_envelope_clock(sq, 0u, 0u);
-    if (sq->env_locked || !(nrx2 & 7u))
+    set_envelope_clock(e, 0u, 0u);
+    if (e->locked || !(nrx2 & 7u))
         return;
-    sq->volume = (uint8_t)(nrx2 & 8u ? sq->volume + 1u : sq->volume - 1u);
+    e->volume = (uint8_t)(nrx2 & 8u ? e->volume + 1u : e->volume - 1u);
     if (apu->active[ch])
-        update_square_sample(gb, ch, 0u);
+        update_channel_sample(gb, ch, 0u);
 }
 
 /* GB_apu_div_event(), 704-797: the frame sequencer steps. Every eighth
  * step counts each unarmed envelope down (722-734); an armed envelope
  * steps (739-748); odd steps clock the lengths (750-792), and a length
  * that reaches 0 stops its channel; every fourth step counts the sweep's
- * pace and may start a calculation (792-796). CH4's envelope comes with
- * CH4 (step 7). */
+ * pace and may start a calculation (792-796). */
 void gb_apu_div_event(gb_core_t *gb)
 {
     gb_apu *apu = &gb->apu;
@@ -643,12 +803,12 @@ void gb_apu_div_event(gb_core_t *gb)
     else
         apu->div_divider++;
     if ((apu->div_divider & 7u) == 7u)
-        for (ch = 0; ch < 2u; ch++)
-            if (!apu->square[ch].env_clock)
-                apu->square[ch].env_countdown =
-                    (uint8_t)((apu->square[ch].env_countdown - 1u) & 7u);
-    for (ch = 0; ch < 2u; ch++)
-        if (apu->square[ch].env_clock)
+        for (ch = 0; ch < 4u; ch++)
+            if (ch != CH3 && !envelope_of(apu, ch)->clock)
+                envelope_of(apu, ch)->countdown =
+                    (uint8_t)((envelope_of(apu, ch)->countdown - 1u) & 7u);
+    for (ch = 0; ch < 4u; ch++)
+        if (ch != CH3 && envelope_of(apu, ch)->clock)
             tick_envelope(gb, ch);
     if (apu->div_divider & 1u)
         for (ch = 0; ch < 4u; ch++)
@@ -662,8 +822,7 @@ void gb_apu_div_event(gb_core_t *gb)
 
 /* GB_apu_div_secondary_event(), 799-822: on the rising edge of counter
  * bit 12, a playing channel whose envelope countdown ran out reloads it
- * from NRx2's pace and arms the envelope's step if the pace is not 0.
- * CH4's comes with CH4 (step 7). */
+ * from NRx2's pace and arms the envelope's step if the pace is not 0. */
 void gb_apu_div_secondary_event(gb_core_t *gb)
 {
     gb_apu *apu = &gb->apu;
@@ -672,13 +831,16 @@ void gb_apu_div_secondary_event(gb_core_t *gb)
     gb_apu_run(gb);
     if (!apu->enabled)
         return;
-    for (ch = 0; ch < 2u; ch++) {
-        gb_apu_square *sq = &apu->square[ch];
-        uint8_t nrx2 = apu->regs[ch == 0u ? NR12 : NR22];
+    for (ch = 0; ch < 4u; ch++) {
+        gb_apu_envelope *e;
+        uint8_t nrx2 = apu->regs[nrx2_of(ch)];
 
-        if (apu->active[ch] && sq->env_countdown == 0u) {
-            sq->env_countdown = (uint8_t)(nrx2 & 7u);
-            set_envelope_clock(sq, sq->env_countdown, nrx2 & 8u);
+        if (ch == CH3)
+            continue;
+        e = envelope_of(apu, ch);
+        if (apu->active[ch] && e->countdown == 0u) {
+            e->countdown = (uint8_t)(nrx2 & 7u);
+            set_envelope_clock(e, e->countdown, nrx2 & 8u);
         }
     }
 }
@@ -712,14 +874,16 @@ static void power_on(gb_core_t *gb)
 /* An NRx4 write's length part (Pan Docs, "Length timer", "Obscure
  * Behavior"; SameBoy GB_apu_write(), NR14/NR24 1987-2040, NR34
  * 2128-2153, NR44 2254-2277). A trigger finding length 0 loads the
- * maximum and disables length; then enabling length while the divider is
- * odd clocks it once, and if that empties it a trigger loads the maximum
- * minus one, anything else stops the channel. */
-static void write_length_enable(gb_core_t *gb, unsigned ch, uint8_t value)
+ * maximum and disables length, unless it is a DMG CH4 trigger held back,
+ * whose reload comes when it starts (`reload` 0); then enabling length
+ * while the divider is odd clocks it once, and if that empties it a
+ * trigger loads the maximum minus one, anything else stops the channel. */
+static void write_length_enable(gb_core_t *gb, unsigned ch, uint8_t value,
+                                int reload)
 {
     gb_apu *apu = &gb->apu;
 
-    if ((value & TRIGGER) && apu->length[ch] == 0u) {
+    if (reload && apu->length[ch] == 0u) {
         apu->length[ch] = length_max(ch);
         apu->length_enabled[ch] = 0u;
     }
@@ -735,30 +899,38 @@ static void write_length_enable(gb_core_t *gb, unsigned ch, uint8_t value)
 
 /* One pass of _nrx2_glitch(), 511-553: what writing NRx2 does to a
  * playing channel's envelope, from the old and the new value. */
-static void nrx2_glitch_pass(gb_apu_square *sq, uint8_t value, uint8_t old)
+static void nrx2_glitch_pass(gb_apu_envelope *e, uint8_t value, uint8_t old)
 {
-    int tick = (value & 7u) && !(old & 7u) && !sq->env_locked;
+    int tick = (value & 7u) && !(old & 7u) && !e->locked;
 
-    if (sq->env_clock)
-        sq->env_countdown = (uint8_t)(value & 7u);
-    if ((value & 0xFu) == 8u && (old & 0xFu) == 8u && !sq->env_locked)
+    if (e->clock)
+        e->countdown = (uint8_t)(value & 7u);
+    if ((value & 0xFu) == 8u && (old & 0xFu) == 8u && !e->locked)
         tick = 1;
     if ((value ^ old) & 8u) {
         if (value & 8u) {
-            if (!(old & 7u) && !sq->env_locked)
-                sq->volume ^= 0xFu;
+            if (!(old & 7u) && !e->locked)
+                e->volume ^= 0xFu;
             else
-                sq->volume = (uint8_t)((0xEu - sq->volume) & 0xFu);
+                e->volume = (uint8_t)((0xEu - e->volume) & 0xFu);
             tick = 0;
         } else {
-            sq->volume = (uint8_t)((0x10u - sq->volume) & 0xFu);
+            e->volume = (uint8_t)((0x10u - e->volume) & 0xFu);
         }
     }
     if (tick)
-        sq->volume =
-            (uint8_t)((value & 8u ? sq->volume + 1u : sq->volume - 1u) & 0xFu);
-    else if (!(value & 7u) && sq->env_clock)
-        set_envelope_clock(sq, 0u, 0u);
+        e->volume =
+            (uint8_t)((value & 8u ? e->volume + 1u : e->volume - 1u) & 0xFu);
+    else if (!(value & 7u) && e->clock)
+        set_envelope_clock(e, 0u, 0u);
+}
+
+/* nrx2_glitch(), 555-569: on a DMG a write to a playing channel's NRx2
+ * reaches the envelope through $FF first, old -> $FF -> new. */
+static void nrx2_glitch(gb_apu_envelope *e, uint8_t value, uint8_t old)
+{
+    nrx2_glitch_pass(e, 0xFFu, old);
+    nrx2_glitch_pass(e, value, 0xFFu);
 }
 
 /* NR12/NR22 (1880-1897; Pan Docs, "Obscure Behavior", "zombie mode"): a
@@ -777,8 +949,7 @@ static void write_nrx2(gb_core_t *gb, unsigned ch, uint8_t off, uint8_t value)
         sq->clock_active = 0u;
         stop_channel(gb, ch);
     } else if (apu->active[ch]) {
-        nrx2_glitch_pass(sq, 0xFFu, apu->regs[off]);
-        nrx2_glitch_pass(sq, value, 0xFFu);
+        nrx2_glitch(&sq->env, value, apu->regs[off]);
         update_square_sample(gb, ch, 0u);
     }
 }
@@ -808,13 +979,13 @@ static void trigger_square(gb_core_t *gb, unsigned ch)
     unsigned delay = apu->active[ch] ? 4u - apu->lf_div : 6u - apu->lf_div;
 
     sq->clock_active = (uint8_t)((nrx2 & 0xF8u) != 0u);
-    sq->env_locked = 0u;
-    sq->env_clock = 0u;
+    sq->env.locked = 0u;
+    sq->env.clock = 0u;
     sq->countdown = (uint16_t)((sq->period ^ 0x7FFu) * 2u + delay);
-    sq->volume = (uint8_t)(nrx2 >> 4);
+    sq->env.volume = (uint8_t)(nrx2 >> 4);
     if (apu->active[ch])
         update_square_sample(gb, ch, 0u);
-    sq->env_countdown = (uint8_t)(nrx2 & 7u);
+    sq->env.countdown = (uint8_t)(nrx2 & 7u);
     if ((nrx2 & 0xF8u) && !apu->active[ch]) {
         apu->active[ch] = 1u;
         update_sample(gb, ch, 0u, 0u);
@@ -953,6 +1124,227 @@ static void trigger_wave(gb_core_t *gb)
     w->countdown = (uint16_t)((w->period ^ 0x7FFu) + 3u);
 }
 
+/* --- CH4's writes (M8) ---------------------------------------------------- */
+
+/* prepare_noise_start(), 1293-1430, on a single-speed DMG: the feedback
+ * latch clears; the counter runs from now on, counting while the DAC is
+ * on and on in the background past length expiry; a trigger that finds
+ * the counter a cycle or two from its step steps it now, or with divisor
+ * 1 may clock the LFSR at once; and the first step comes after a
+ * countdown set by the divisor, the counter's last state and the 2 MiHz
+ * alignment. A single-speed DMG counts APU cycles in pairs, so its
+ * alignment and every countdown it loads are even, and it starts CH4 only
+ * on an alignment that is a multiple of 4 (write_nr44()): SameBoy's
+ * branches for an odd alignment, an alignment of 2 mod 4, a countdown of
+ * 1 (1314-1317) and double speed are the CGB's (phase 17) and are left
+ * out, and the LFSR starts at 0 (1424-1431). */
+static void prepare_noise(gb_core_t *gb)
+{
+    gb_apu *apu = &gb->apu;
+    gb_apu_noise *n = &apu->noise;
+    unsigned divisor = apu->regs[NR43] & 7u;
+    unsigned was_no_dac = n->started_no_dac;
+    unsigned was_background = n->background;
+    int instant = 0, div1 = 0;
+    unsigned countdown;
+
+    n->feedback = 0u;
+    n->counting = (uint8_t)((apu->regs[NR42] & 0xF8u) != 0u);
+    n->started_no_dac = (uint8_t)!n->counting;
+    n->background = 1u;
+    if (n->countdown == 2u && apu->active[CH4]) {
+        if (divisor == 0u) {
+            divisor = 8u;
+        } else if (divisor == 1u) {
+            unsigned mask = 1u << (apu->regs[NR43] >> 4);
+            unsigned old_bit = n->counter & mask;
+
+            div1 = !n->did_step;
+            n->counter = (uint16_t)((n->counter + 1u) & 0x3FFFu);
+            instant = (n->counter & mask) && !old_bit;
+        }
+    }
+    countdown = divisor == 0u ? 6u : divisor * 4u + 6u;
+    if (divisor > 1u
+        || (divisor == 1u && apu->active[CH4] && !(apu->regs[NR43] & 0xF0u)))
+        countdown -= 4u;
+    /* Background counting (1400-1415). */
+    if (divisor > 1u) {
+        if (!n->counting)
+            countdown += 4u;
+    } else if (was_background && !apu->active[CH4]) {
+        if (divisor == 1u)
+            countdown -= 4u;
+        else if (was_no_dac)
+            countdown += 28u;
+    }
+    if (div1)
+        countdown -= 4u;
+    n->countdown = (uint8_t)countdown;
+    n->lfsr = 0u;
+    if (instant)
+        step_lfsr(gb, 0u);
+}
+
+/* CH4's trigger after any DMG delay (NR44, 2233-2258): the volume and
+ * envelope countdown reload from NR42, the sample clears, and CH4 plays
+ * if its DAC is on, feeding 0 until the LFSR's first step; length 0
+ * loads the maximum. */
+static void start_noise(gb_core_t *gb)
+{
+    gb_apu *apu = &gb->apu;
+    gb_apu_noise *n = &apu->noise;
+    uint8_t nr42 = apu->regs[NR42];
+
+    n->lfsr = 0u;
+    prepare_noise(gb);
+    n->env.volume = (uint8_t)(nr42 >> 4);
+    n->sample = 0u;
+    n->env.countdown = (uint8_t)(nr42 & 7u);
+    /* Always 0 here: a DMG starts CH4 only at alignment 0 mod 4. */
+    n->did_step = (uint8_t)((n->alignment & 3u) == 2u);
+    if (nr42 & 0xF8u) {
+        apu->active[CH4] = 1u;
+        update_sample(gb, CH4, 0u, 0u);
+    }
+    if (apu->length[CH4] == 0u) {
+        apu->length[CH4] = length_max(CH4);
+        apu->length_enabled[CH4] = 0u;
+    }
+}
+
+/* NR44 (2233-2277): a trigger unlocks the envelope; on a DMG whose CH4
+ * alignment is not a multiple of 4 APU cycles the trigger is held back 6
+ * APU cycles (dmg_delayed_start; gb_apu_run() starts it), and starts now
+ * otherwise. */
+static void write_nr44(gb_core_t *gb, uint8_t value)
+{
+    gb_apu *apu = &gb->apu;
+    gb_apu_noise *n = &apu->noise;
+
+    if (value & TRIGGER) {
+        n->env.locked = 0u;
+        n->env.clock = 0u;
+        if (n->alignment & 3u)
+            n->delayed_start = 6u;
+        else
+            start_noise(gb);
+    }
+    write_length_enable(gb, CH4, value, 0);
+}
+
+/* NR42 (2164-2194): a write that turns the DAC off stops CH4 and its
+ * counter, in the background too on a DMG, which keeps its phase but
+ * stops counting until a trigger; if CH4 was playing with a divisor, a
+ * step a cycle or two away is taken now (SameBoy does not mask that
+ * step's counter to 14 bits). Otherwise a playing CH4's envelope takes
+ * the write as the pulse channels' does (nrx2_glitch()), and the new
+ * volume reaches the DAC through the LFSR's sample. */
+static void write_nr42(gb_core_t *gb, uint8_t value)
+{
+    gb_apu *apu = &gb->apu;
+    gb_apu_noise *n = &apu->noise;
+
+    if (!(value & 0xF8u)) {
+        if (apu->active[CH4] && (apu->regs[NR43] & 7u) && n->countdown <= 2u)
+            n->counter++;
+        n->background = 0u;
+        n->counting = 0u;
+        apu->regs[NR42] = value;
+        stop_channel(gb, CH4);
+    } else if (apu->active[CH4]) {
+        nrx2_glitch(&n->env, value, apu->regs[NR42]);
+        update_noise_sample(gb, n->sample, 0u);
+    }
+}
+
+/* nr43_write(), 1441-1775, for a DMG-B: NR43 takes the new value, and if
+ * the shift changed, the counter bit selected moves from the old shift's
+ * to the new one's through an intermediate selection, the old value with
+ * the new bit 7. Each edge that selection sees acts as the counter's own
+ * edges do: a falling edge latches the feedback, a rising edge clocks
+ * the LFSR. Just after a counter step the selected bit is ORed with the
+ * previous count's. SameBoy calls these glitches revision and instance
+ * specific, and emulates a fixed variant of units it owns (1443-1460;
+ * decision 9, D16). */
+static void nr43_glitch(gb_core_t *gb, uint8_t value)
+{
+    gb_apu *apu = &gb->apu;
+    gb_apu_noise *n = &apu->noise;
+    uint8_t old = apu->regs[NR43];
+    unsigned eff = n->counter, glitch, old_bit, glitch_bit, new_bit;
+    uint16_t high;
+
+    n->narrow = (uint8_t)((value & 8u) != 0u);
+    apu->regs[NR43] = value;
+    if ((old & 0xF0u) == (value & 0xF0u))
+        return;
+    if (n->just_reloaded)
+        eff |= (eff - 1u) & 0x3FFFu;
+    glitch = (old & 0x7Fu) | (value & 0x80u);
+    old_bit = eff >> (old >> 4) & 1u;
+    glitch_bit = eff >> (glitch >> 4) & 1u;
+    new_bit = eff >> (value >> 4) & 1u;
+    if (old_bit && !glitch_bit)
+        n->feedback = (uint8_t)lfsr_feedback(n);
+    if (old_bit == new_bit && new_bit != glitch_bit) {
+        /* Low, high, low: a pulse that clocks the LFSR. High, low, high
+         * does nothing on a DMG (SameBoy's category 1 is the CGB's). */
+        if (!new_bit)
+            clock_lfsr(gb, 0u);
+    } else if (!old_bit && new_bit) {
+        /* A rising edge clocks the LFSR as if it were 7 bits wide. With a
+         * low shift, a selection that went high through the intermediate
+         * one with counter bit 3 clear steps it again (SameBoy:
+         * "non-deterministic"). */
+        unsigned narrow = n->narrow;
+
+        n->narrow = 1u;
+        clock_lfsr(gb, 0u);
+        n->narrow = (uint8_t)narrow;
+        if ((value & 0xF0u) <= 0x20u && glitch_bit && !(eff & 8u)) {
+            step_lfsr(gb, 0u);
+            high = n->narrow ? 0x4040u : 0x4000u;
+            n->lfsr = (uint16_t)(n->lfsr & ~high);
+            n->lfsr =
+                (uint16_t)(n->lfsr
+                           | (n->lfsr & (n->narrow ? 0x2020u : 0x2000u)) << 1);
+        }
+    } else if ((value & 0xF0u) <= 0x20u && !glitch_bit && !new_bit && !old_bit
+               && (eff & 8u)) {
+        step_lfsr(gb, 0u);
+    }
+    if (glitch_bit && !new_bit)
+        n->feedback = (uint8_t)lfsr_feedback(n);
+}
+
+/* NR43 (2196-2231): written just as the counter stepped, the countdown
+ * reloads from the new divisor, offset by the alignment; and on a DMG a
+ * selection rising from the old shift to the new that fell between the
+ * previous count and this one clocks the LFSR first. Then the write goes
+ * through $FF, as a DMG's does (old -> $FF -> new). */
+static void write_nr43(gb_core_t *gb, uint8_t value)
+{
+    static const uint8_t offset[4] = {2u, 1u, 4u, 3u};
+    gb_apu *apu = &gb->apu;
+    gb_apu_noise *n = &apu->noise;
+    uint8_t old = apu->regs[NR43];
+
+    if (n->just_reloaded) {
+        unsigned divisor = (value & 7u) << 2;
+        unsigned c = n->counter, p = (n->counter - 1u) & 0x3FFFu;
+
+        n->countdown =
+            (uint8_t)(divisor ? divisor + offset[n->alignment & 3u] : 2u);
+        if (!(c >> (old >> 4) & 1u) && (c >> (value >> 4) & 1u) && (c >> 7 & 1u)
+            && (p >> (old >> 4) & 1u) && !(p >> (value >> 4) & 1u)
+            && (p >> 7 & 1u))
+            step_lfsr(gb, 0u);
+    }
+    nr43_glitch(gb, 0xFFu);
+    nr43_glitch(gb, value);
+}
+
 /* The channel an NRx2, NR30 or NRx4 address belongs to: the five
  * registers of each channel start at $FF10, $FF15, $FF1A, $FF1F. */
 static unsigned channel_of(uint8_t off)
@@ -1062,7 +1454,7 @@ void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
             if (ch == 0u)
                 trigger_sweep(gb, was_active);
         }
-        write_length_enable(gb, ch, value);
+        write_length_enable(gb, ch, value, (value & TRIGGER) != 0u);
         break;
     }
     case NR30:
@@ -1084,17 +1476,16 @@ void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
             (uint16_t)((apu->wave.period & 0xFFu) | ((value & 7u) << 8));
         if (value & TRIGGER)
             trigger_wave(gb);
-        write_length_enable(gb, ch, value);
+        write_length_enable(gb, ch, value, (value & TRIGGER) != 0u);
+        break;
+    case NR42:
+        write_nr42(gb, value);
+        break;
+    case NR43:
+        write_nr43(gb, value);
         break;
     case NR44:
-        /* A trigger turns its channel on if its DAC is on (Pan Docs,
-         * "NRx4", "Audio Details"; 2249-2252). The rest of the trigger
-         * comes with CH4 (D22, seventh step), and with it what can hold
-         * the channel off: the DMG delayed start (2236-2238), which will
-         * move its trigger's length reload with it. */
-        if ((value & TRIGGER) && dac_on(apu, ch))
-            apu->active[ch] = 1u;
-        write_length_enable(gb, ch, value);
+        write_nr44(gb, value);
         break;
     default:
         break;
