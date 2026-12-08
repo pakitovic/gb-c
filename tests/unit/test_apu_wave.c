@@ -15,15 +15,15 @@
 
 #include "gbt.h"
 
-#define ROM_SIZE   0x8000u
-#define MAX_EVENTS 32768u
-#define NR30       0x1Au
-#define NR31       0x1Bu
-#define NR32       0x1Cu
-#define NR33       0x1Du
-#define NR34       0x1Eu
-#define WAVE       0x30u
-#define NR52_ADDR  0xFF26u
+#define ROM_SIZE     0x8000u
+#define MAX_EVENTS   32768u
+#define NR30         0x1Au
+#define NR31         0x1Bu
+#define NR32         0x1Cu
+#define NR33         0x1Du
+#define NR34         0x1Eu
+#define WAVE         0x30u
+#define NR52_ADDR    0xFF26u
 /* One length clock: every second DIV-APU event, 256 Hz (Pan Docs,
  * "DIV-APU"), 16,384 clocks. */
 #define LENGTH_CLOCK 16384u
@@ -150,7 +150,6 @@ static void test_plays_wave_ram(gbt_ctx *t)
     size_t i, n = with_wave(w, ramp, play, 4);
     unsigned level = 1u;
     int ordered = 1, spaced = 1;
-
 
     run(b, w, n, 6000u);
     GBT_CHECK(t, ch3_on(b));
