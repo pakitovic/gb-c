@@ -43,6 +43,34 @@ static const char *const apu_names[] = {
     "square_channels[1].length_enabled",
     "wave_channel.length_enabled",
     "noise_channel.length_enabled",
+    /* The pulse channels and their envelope (D22, fourth step). */
+    "lf_div",
+    "samples[0]",
+    "samples[1]",
+    "square_clock_active[0]",
+    "square_clock_active[1]",
+    "square_duty_output[0]",
+    "square_duty_output[1]",
+    "square_channels[0].current_volume",
+    "square_channels[0].volume_countdown",
+    "square_channels[0].current_sample_index",
+    "square_channels[0].sample_surpressed",
+    "square_channels[0].sample_countdown",
+    "square_channels[0].sample_length",
+    "square_channels[0].envelope_clock.locked",
+    "square_channels[0].envelope_clock.clock",
+    "square_channels[0].envelope_clock.should_lock",
+    "square_channels[0].just_reloaded",
+    "square_channels[1].current_volume",
+    "square_channels[1].volume_countdown",
+    "square_channels[1].current_sample_index",
+    "square_channels[1].sample_surpressed",
+    "square_channels[1].sample_countdown",
+    "square_channels[1].sample_length",
+    "square_channels[1].envelope_clock.locked",
+    "square_channels[1].envelope_clock.clock",
+    "square_channels[1].envelope_clock.should_lock",
+    "square_channels[1].just_reloaded",
 };
 #define APU_FIELDS (sizeof apu_names / sizeof apu_names[0])
 
@@ -55,7 +83,7 @@ typedef struct dump {
     unsigned ie;
     /* The APU fields gb-c models so far, by SameBoy's names (D15). */
     unsigned apu[APU_FIELDS];
-    unsigned apu_found;
+    unsigned char apu_found[APU_FIELDS];
 } dump;
 
 /* Parses a dump written by sameboy-compare's dump command. Returns 0 if
@@ -65,6 +93,7 @@ static int read_dump(const char *path, dump *out)
     FILE *f = fopen(path, "r");
     char line[256];
     unsigned found = 0;
+    size_t k;
 
     if (f == NULL)
         return -1;
@@ -107,13 +136,14 @@ static int read_dump(const char *path, dump *out)
                 for (i = 0; i < APU_FIELDS; i++)
                     if (strcmp(name, apu_names[i]) == 0) {
                         out->apu[i] = value;
-                        out->apu_found |= 1u << i;
+                        out->apu_found[i] = 1u;
                     }
         }
     }
     fclose(f);
-    if (out->apu_found != (1u << APU_FIELDS) - 1u)
-        return -1;
+    for (k = 0; k < APU_FIELDS; k++)
+        if (!out->apu_found[k])
+            return -1;
     return found == 0xFFFu ? 0 : -1;
 }
 
@@ -214,15 +244,49 @@ static void check_against(gbt_ctx *t, gbsc_rom_kind kind, const char *file)
                     (unsigned)addr, (unsigned)gb_peek(b->gb, addr), want.io[i]);
     }
     GBT_CHECK(t, gb_peek(b->gb, 0xFFFFu) == want.ie);
-    /* The frame sequencer and the lengths (D15; D22, third step). */
+    /* The frame sequencer and the lengths (D15; D22, third step), the
+     * pulse channels and their envelope (fourth step). */
     {
         const gb_apu *apu = &b->gb->apu;
         const unsigned have[APU_FIELDS] = {
-            apu->div_divider,       apu->skip_div_event,
-            apu->length[0],         apu->length[1],
-            apu->length[2],         apu->length[3],
-            apu->length_enabled[0], apu->length_enabled[1],
-            apu->length_enabled[2], apu->length_enabled[3]};
+            apu->div_divider,
+            apu->skip_div_event,
+            apu->length[0],
+            apu->length[1],
+            apu->length[2],
+            apu->length[3],
+            apu->length_enabled[0],
+            apu->length_enabled[1],
+            apu->length_enabled[2],
+            apu->length_enabled[3],
+            apu->lf_div,
+            apu->samples[0],
+            apu->samples[1],
+            apu->square[0].clock_active,
+            apu->square[1].clock_active,
+            apu->square[0].duty_output,
+            apu->square[1].duty_output,
+            apu->square[0].volume,
+            apu->square[0].env_countdown,
+            apu->square[0].index,
+            apu->square[0].suppressed,
+            apu->square[0].countdown,
+            apu->square[0].period,
+            apu->square[0].env_locked,
+            apu->square[0].env_clock,
+            apu->square[0].env_lock_next,
+            apu->square[0].just_reloaded,
+            apu->square[1].volume,
+            apu->square[1].env_countdown,
+            apu->square[1].index,
+            apu->square[1].suppressed,
+            apu->square[1].countdown,
+            apu->square[1].period,
+            apu->square[1].env_locked,
+            apu->square[1].env_clock,
+            apu->square[1].env_lock_next,
+            apu->square[1].just_reloaded,
+        };
 
         for (i = 0; i < APU_FIELDS; i++)
             if (!GBT_CHECK(t, have[i] == want.apu[i]))
