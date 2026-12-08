@@ -246,6 +246,23 @@ typedef struct gb_apu_square {
     uint8_t duty_output;   /* PR #790: the duty bit latched at each step */
 } gb_apu_square;
 
+/* CH3, the wave channel, as SameBoy's GB_apu_t holds it (M7):
+ * wave_channel. Its DAC, NR30 bit 7, is read from the register. */
+typedef struct gb_apu_wave {
+    uint16_t period;     /* sample_length: NR33 and NR34 bits 2-0 */
+    uint16_t countdown;  /* sample_countdown, APU cycles to a read */
+    uint8_t index;       /* current_sample_index, the sample 0-31 */
+    uint8_t buffer;      /* current_sample_byte, the byte last read */
+    uint8_t shift;       /* shift, from NR32: 4, 0, 1 or 2 */
+    uint8_t just_read;   /* wave_form_just_read: the last run ended on a
+                            read */
+    uint8_t pulsed;      /* pulsed: triggered since NR30 last turned off */
+    uint8_t bugged_read; /* bugged_read_countdown, APU cycles to a late
+                            read of the wave bus */
+    uint8_t bus;         /* the low nibble of the last APU write's address:
+                            SameBoy's address_bus at a late read */
+} gb_apu_wave;
+
 typedef struct gb_apu {
     /* $FF10-$FF3F as last written, wave RAM included: SameBoy's
      * io_registers[] (Core/apu.c). Reads OR in the bits that read 1. */
@@ -268,6 +285,7 @@ typedef struct gb_apu {
     uint64_t clock;
     uint8_t lf_div; /* SameBoy's 1 MiHz phase, 1 from GB_apu_init() */
     gb_apu_square square[2];
+    gb_apu_wave wave;
     /* CH1's sweep (M4), by SameBoy's GB_apu_t names: the 128 Hz pace
      * count (square_sweep_countdown), the delayed calculation's countdown
      * in 1 MiHz steps and the timer before it (calculate_countdown and its

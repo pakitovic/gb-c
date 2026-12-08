@@ -12,8 +12,8 @@
  * frame sequencer and the length counters (M1, M5). Fourth step: the APU
  * cycles, the pulse channels and their envelope (M3, M6), and the levels
  * and the mix reported through gb_callbacks.audio (D13). Fifth step: CH1's
- * sweep (M4). CH3, CH4 and the rest of the mix come with the later steps,
- * and each brings the state it needs.
+ * sweep (M4). Sixth step: CH3, the wave channel (M7). CH4 and the rest of
+ * the mix come with the later steps, and each brings the state it needs.
  */
 #include "core.h"
 
@@ -31,6 +31,8 @@
 #define NR24      0x09u
 #define NR30      0x0Au
 #define NR31      0x0Bu
+#define NR32      0x0Cu
+#define NR33      0x0Du
 #define NR34      0x0Eu
 #define NR41      0x10u
 #define NR42      0x11u
@@ -91,6 +93,10 @@ static const uint8_t duties[4][8] = {
     {0, 1, 1, 1, 1, 1, 1, 0}
 };
 /* clang-format on */
+
+/* NR32 bits 6-5: the right shift of CH3's sample, mute, 100%, 50%, 25%
+ * (Pan Docs, "NR32"; SameBoy's NR32 case, 2066). */
+static const uint8_t wave_shifts[4] = {4, 0, 1, 2};
 
 /* --- Reporting the mix (D13) ---------------------------------------------- */
 
@@ -175,6 +181,17 @@ static void update_square_sample(gb_core_t *gb, unsigned ch, unsigned offset)
     update_sample(gb, ch, sq->duty_output ? sq->volume : 0u, offset);
 }
 
+/* update_wave_sample(), 484-496: the sample buffer's high nibble for an
+ * even index, its low nibble for an odd one, shifted right by NR32's
+ * shift. */
+static void update_wave_sample(gb_core_t *gb, unsigned offset)
+{
+    const gb_apu_wave *w = &gb->apu.wave;
+    unsigned nibble = w->index & 1u ? w->buffer & 0xFu : w->buffer >> 4;
+
+    update_sample(gb, CH3, (uint8_t)(nibble >> w->shift), offset);
+}
+
 /* A channel stops: length, a DAC turned off. */
 static void stop_channel(gb_core_t *gb, unsigned ch)
 {
@@ -193,6 +210,7 @@ static void clear_state(gb_apu *apu)
     memset(apu->length, 0, sizeof apu->length);
     memset(apu->length_enabled, 0, sizeof apu->length_enabled);
     memset(apu->square, 0, sizeof apu->square);
+    memset(&apu->wave, 0, sizeof apu->wave);
     memset(apu->samples, 0, sizeof apu->samples);
     apu->sweep_countdown = 0u;
     apu->sweep_calc = 0u;
@@ -243,6 +261,7 @@ void gb_apu_reset(gb_core_t *gb, int power_on)
         ch1->clock_active = 1u;
         apu->square[1].env_countdown = 6u;
         apu->square[1].countdown = 0xFFFFu;
+        apu->wave.shift = 4u;
     }
     gb_apu_report_all(gb);
 }
@@ -277,14 +296,34 @@ static void step_square(gb_core_t *gb, unsigned ch, unsigned offset)
         update_square_sample(gb, ch, offset);
 }
 
-/* The pulse channels through `cycles` APU cycles (GB_apu_run(),
- * 1016-1056). A channel's duty clock runs while it plays, and on a DMG
- * past length expiry until its DAC or the APU is turned off (PR #790,
- * "GEXU/BUTA"); a step comes when its countdown has run out. SameBoy runs
- * one channel after the other; both are stepped here in time order, from
- * one step to the next, so the audio callback is called in clock order
- * (gb.h). */
-static void run_squares(gb_core_t *gb, uint16_t cycles)
+/* CH3's read of wave RAM (GB_apu_run(), 1060-1080): the period reloads,
+ * the index steps to the next of the 32 samples and the byte holding it
+ * is read into the sample buffer, which feeds the DAC. */
+static void step_wave(gb_core_t *gb, unsigned offset)
+{
+    gb_apu *apu = &gb->apu;
+    gb_apu_wave *w = &apu->wave;
+
+    w->countdown = (uint16_t)(w->period ^ 0x7FFu);
+    w->index = (uint8_t)((w->index + 1u) & 0x1Fu);
+    w->buffer = apu->regs[WAVE + (w->index >> 1)];
+    update_wave_sample(gb, offset);
+}
+
+/* The countdown of channel ch, 0-1 the pulse channels, 2 CH3. */
+static uint16_t *countdown_of(gb_apu *apu, unsigned ch)
+{
+    return ch == CH3 ? &apu->wave.countdown : &apu->square[ch].countdown;
+}
+
+/* The pulse channels and CH3 through `cycles` APU cycles (GB_apu_run(),
+ * 1016-1080). A pulse channel's duty clock runs while it plays, and on a
+ * DMG past length expiry until its DAC or the APU is turned off (PR #790,
+ * "GEXU/BUTA"); CH3 reads wave RAM while it plays. A step comes when a
+ * countdown has run out. SameBoy runs one channel after the other; here
+ * they are stepped in time order, from one step to the next, so the audio
+ * callback is called in clock order (gb.h). */
+static void run_channels(gb_core_t *gb, uint16_t cycles)
 {
     /* No local arrays: under ASan every addressable local takes a fake
      * stack frame, which qemu-arm makes slow, and this runs at the end of
@@ -296,38 +335,93 @@ static void run_squares(gb_core_t *gb, uint16_t cycles)
     for (ch = 0; ch < 2u; ch++)
         if (apu->active[ch] || apu->square[ch].clock_active)
             running |= 1u << ch;
+    if (apu->active[CH3])
+        running |= 1u << CH3;
     for (;;) {
         uint32_t next = UINT32_MAX;
 
-        for (ch = 0; ch < 2u; ch++)
+        for (ch = 0; ch < 3u; ch++)
             if ((running >> ch & 1u)
-                && (uint32_t)apu->square[ch].countdown + 1u < next)
-                next = (uint32_t)apu->square[ch].countdown + 1u;
+                && (uint32_t)*countdown_of(apu, ch) + 1u < next)
+                next = (uint32_t)*countdown_of(apu, ch) + 1u;
         if (next > cycles - done)
             break;
         done += next;
-        for (ch = 0; ch < 2u; ch++) {
+        for (ch = 0; ch < 3u; ch++) {
+            uint16_t *countdown = countdown_of(apu, ch);
+
             if (!(running >> ch & 1u))
                 continue;
-            if ((uint32_t)apu->square[ch].countdown + 1u == next) {
-                step_square(gb, ch, (unsigned)done - 1u);
+            if ((uint32_t)*countdown + 1u == next) {
+                if (ch == CH3)
+                    step_wave(gb, (unsigned)done - 1u);
+                else
+                    step_square(gb, ch, (unsigned)done - 1u);
                 stepped |= 1u << ch;
             } else {
-                apu->square[ch].countdown =
-                    (uint16_t)(apu->square[ch].countdown - next);
+                *countdown = (uint16_t)(*countdown - next);
                 stepped &= ~(1u << ch);
             }
         }
     }
-    for (ch = 0; ch < 2u; ch++) {
-        gb_apu_square *sq = &apu->square[ch];
+    /* A step on the run's last cycle leaves the countdown reloaded; for
+     * CH3 it opens the CPU's window on wave RAM until the next run. */
+    apu->wave.just_read = 0u;
+    for (ch = 0; ch < 3u; ch++) {
+        int last = done == cycles && (stepped >> ch & 1u);
 
         if (!(running >> ch & 1u))
             continue;
-        /* A step on the run's last cycle leaves the countdown reloaded. */
-        sq->just_reloaded = (uint8_t)(done == cycles && (stepped >> ch & 1u));
-        sq->countdown = (uint16_t)(sq->countdown - (cycles - done));
+        if (ch == CH3)
+            apu->wave.just_read = (uint8_t)last;
+        else
+            apu->square[ch].just_reloaded = (uint8_t)last;
+        *countdown_of(apu, ch) =
+            (uint16_t)(*countdown_of(apu, ch) - (cycles - done));
     }
+}
+
+/* CH3 stopped by its length with its DAC on, a DMG (GB_apu_run(),
+ * 1081-1099; PR #790): until NR30 turns it off its reads go on, against
+ * the wave bus pulled high (read_wave_sample_bus(), 873-883), and feed
+ * nothing. A read on the run's last cycle, or due on the next, is left to
+ * the next run (bugged_read_countdown). */
+static void run_wave_bus(gb_apu *apu, uint16_t cycles)
+{
+    gb_apu_wave *w = &apu->wave;
+    uint32_t left = cycles;
+
+    if (apu->active[CH3] || !w->pulsed || !dac_on(apu, CH3))
+        return;
+    while (left > w->countdown) {
+        left -= (uint32_t)w->countdown + 1u;
+        w->countdown = (uint16_t)(w->period ^ 0x7FFu);
+        if (left)
+            w->buffer = 0xFFu;
+        else
+            w->bugged_read = 1u;
+    }
+    w->countdown = (uint16_t)(w->countdown - left);
+    if (w->countdown == 0u)
+        w->bugged_read = 2u;
+}
+
+/* The late read left by run_wave_bus() lands on its APU cycle, `offset`
+ * into the run (GB_apu_run(), 944-956): the bus still pulled high reads
+ * $FF; once a write has changed what holds it, the byte of wave RAM the
+ * last APU write's address selects, which a playing CH3 feeds at once. */
+static void land_bugged_read(gb_core_t *gb, unsigned offset)
+{
+    gb_apu *apu = &gb->apu;
+    gb_apu_wave *w = &apu->wave;
+
+    w->bugged_read = 0u;
+    if (!apu->active[CH3] && w->pulsed && dac_on(apu, CH3))
+        w->buffer = 0xFFu;
+    else
+        w->buffer = apu->regs[WAVE + w->bus];
+    if (apu->active[CH3])
+        update_wave_sample(gb, offset);
 }
 
 /* --- CH1's sweep (M4) ----------------------------------------------------- */
@@ -431,12 +525,13 @@ static int sweep_busy(const gb_apu *apu)
 }
 
 /* GB_apu_run(gb, true), 885-1160: the owed cycles, the sweep before the
- * pulse channels. While a sweep calculation or the trigger's hold is
- * pending SameBoy runs the APU at every advance (898, forced), so a
- * calculation that turns CH1 off silences the duty steps after it, not
- * those before; the run is cut into steps of 2 APU cycles, one counter
- * step, to do the same. lf_div only changes on an odd count, which a
- * single-speed DMG never owes. */
+ * channels. While a sweep calculation or the trigger's hold is pending
+ * SameBoy runs the APU at every advance (898, forced), so a calculation
+ * that turns CH1 off silences the duty steps after it, not those before;
+ * the run is cut into steps of 2 APU cycles, one counter step, to do the
+ * same. A late read of the wave bus cuts the run at its cycle, so a level
+ * it feeds is reported after the pulse steps before it. lf_div only
+ * changes on an odd count, which a single-speed DMG never owes. */
 void gb_apu_run(gb_core_t *gb)
 {
     gb_apu *apu = &gb->apu;
@@ -445,12 +540,22 @@ void gb_apu_run(gb_core_t *gb)
     apu->cycles = 0u;
     while (cycles > 0u) {
         uint16_t n = cycles;
+        int late = 0;
 
         if (sweep_busy(apu) && n > 2u)
             n = 2u;
+        if (apu->wave.bugged_read && n >= apu->wave.bugged_read) {
+            n = apu->wave.bugged_read;
+            late = 1;
+        } else if (apu->wave.bugged_read) {
+            apu->wave.bugged_read = (uint8_t)(apu->wave.bugged_read - n);
+        }
         apu->lf_div = (uint8_t)(apu->lf_div ^ (n & 1u));
         run_sweep(gb, n);
-        run_squares(gb, n);
+        run_channels(gb, n);
+        if (late)
+            land_bugged_read(gb, n - 1u);
+        run_wave_bus(apu, n);
         apu->clock += 2u * (uint64_t)n;
         cycles = (uint16_t)(cycles - n);
     }
@@ -586,6 +691,7 @@ static void power_on(gb_core_t *gb)
     apu->lf_div = 1u;
     apu->square[0].countdown = 0xFFFFu;
     apu->square[1].countdown = 0xFFFFu;
+    apu->wave.shift = 4u;
     if (gb->timer.counter & 0x1000u) {
         apu->skip_div_event = SKIP_SKIP;
         apu->div_divider = 1u;
@@ -772,6 +878,73 @@ static void write_nr10(gb_core_t *gb, uint8_t value)
     start_sweep(gb);
 }
 
+/* NR30 turning CH3's DAC off (2045-2061): CH3 stops and its trigger is
+ * forgotten. If it was playing, a pre-CGB DMG whose read is due on the
+ * next APU cycle reads the byte of wave RAM the CPU's PC selects, and one
+ * that has just read reads the byte NR30's own address selects, $FF1A.
+ * The stopped DAC keeps its level (stop_channel(), after the write). */
+static void write_nr30_off(gb_core_t *gb)
+{
+    gb_apu *apu = &gb->apu;
+    gb_apu_wave *w = &apu->wave;
+
+    w->pulsed = 0u;
+    if (!apu->active[CH3])
+        return;
+    if (w->countdown == 0u)
+        w->buffer = apu->regs[WAVE + (gb->cpu.pc & 0xFu)];
+    else if (w->just_read)
+        w->buffer = apu->regs[WAVE + 0xAu]; /* $FF1A & $F */
+}
+
+/* A DMG-B retriggering CH3 on the APU cycle before it reads wave RAM
+ * corrupts wave RAM's first bytes (Pan Docs, "Obscure Behavior";
+ * 2084-2117, PR #790): with the byte about to be read in bytes 0-3, byte
+ * 0 takes it; further on, the first byte of its block of 4 takes the
+ * bitwise majority of byte 0, itself and the byte about to be read, and
+ * that block is copied over bytes 0-3. SameBoy says DMG-B units differ and
+ * emulates the majority variant it measured (decision 9, D16). */
+static void corrupt_wave_ram(gb_apu *apu)
+{
+    uint8_t *ram = apu->regs + WAVE;
+    unsigned offset = ((apu->wave.index + 1u) >> 1) & 0xFu;
+    unsigned block = offset & ~3u;
+
+    if (offset < 4u) {
+        ram[0] = ram[offset];
+    } else {
+        uint8_t a = ram[0], b = ram[block], c = ram[offset];
+
+        ram[block] = (uint8_t)((a & b) | (a & c) | (b & c));
+        memmove(ram, ram + block, 4u);
+    }
+}
+
+/* CH3's trigger (2082-2133): a DMG playing CH3 with a read due on the
+ * next APU cycle corrupts wave RAM and reads byte 0 at once; the index
+ * restarts at 0 and, with the DAC on, CH3 plays and feeds the sample
+ * buffer's high nibble, which only the next read changes (Pan Docs,
+ * "Obscure Behavior"); the first read comes 3 APU cycles after a
+ * period. */
+static void trigger_wave(gb_core_t *gb)
+{
+    gb_apu *apu = &gb->apu;
+    gb_apu_wave *w = &apu->wave;
+    int due = apu->active[CH3] && w->countdown == 0u;
+
+    w->pulsed = 1u;
+    if (due)
+        corrupt_wave_ram(apu);
+    w->index = 0u;
+    if (due)
+        w->buffer = apu->regs[WAVE];
+    if (dac_on(apu, CH3)) {
+        apu->active[CH3] = 1u;
+        update_sample(gb, CH3, (uint8_t)((w->buffer >> 4) >> w->shift), 0u);
+    }
+    w->countdown = (uint16_t)((w->period ^ 0x7FFu) + 3u);
+}
+
 /* The channel an NRx2, NR30 or NRx4 address belongs to: the five
  * registers of each channel start at $FF10, $FF15, $FF1A, $FF1F. */
 static unsigned channel_of(uint8_t off)
@@ -792,12 +965,15 @@ uint8_t gb_apu_read(const gb_core_t *gb, uint8_t reg)
             value = (uint8_t)(value | (apu->active[i] << i));
         return apu->enabled ? (uint8_t)(value | POWER_BIT) : value;
     }
-    /* While CH3 plays, a DMG reaches wave RAM only on the clock CH3 reads
-     * it (1209-1216); that window comes with CH3's reads (D22, sixth
-     * step), so until then every read while it plays meets the bus pulled
-     * high. */
-    if (off >= WAVE && apu->active[CH3])
-        return 0xFFu;
+    /* While CH3 plays, a DMG reaches wave RAM only on the APU cycle CH3
+     * reads it, and then reaches the byte CH3 reads (Pan Docs, "Wave
+     * pattern RAM"; 1209-1218); otherwise it meets the bus pulled high.
+     * The bus has run the APU up to the read (bus.c). */
+    if (off >= WAVE && apu->active[CH3]) {
+        if (!apu->wave.just_read)
+            return 0xFFu;
+        off = (uint8_t)(WAVE + (apu->wave.index >> 1));
+    }
     return (uint8_t)(apu->regs[off] | read_mask[off]);
 }
 
@@ -813,9 +989,13 @@ void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
     if (!apu->enabled && off < WAVE && off != NR52 && off != NR11 && off != NR21
         && off != NR31 && off != NR41)
         return;
+    apu->wave.bus = (uint8_t)(reg & 0xFu);
     if (off >= WAVE) { /* as reads (1790-1796) */
-        if (!apu->active[CH3])
-            apu->regs[off] = value;
+        if (apu->active[CH3] && !apu->wave.just_read)
+            return;
+        if (apu->active[CH3])
+            off = (uint8_t)(WAVE + (apu->wave.index >> 1));
+        apu->regs[off] = value;
         return;
     }
     switch (off) {
@@ -877,14 +1057,33 @@ void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
         write_length_enable(gb, ch, value);
         break;
     }
+    case NR30:
+        if (!(value & 0x80u))
+            write_nr30_off(gb);
+        break;
+    case NR32: /* 2065-2069 */
+        apu->wave.shift = wave_shifts[(value >> 5) & 3u];
+        if (apu->active[CH3])
+            update_wave_sample(gb, 0u);
+        break;
+    case NR33: /* 2071-2078 */
+        apu->wave.period = (uint16_t)((apu->wave.period & 0x700u) | value);
+        if (apu->wave.bugged_read == 1u) /* a read just reloaded it */
+            apu->wave.countdown = (uint16_t)(apu->wave.period ^ 0x7FFu);
+        break;
     case NR34:
+        apu->wave.period =
+            (uint16_t)((apu->wave.period & 0xFFu) | ((value & 7u) << 8));
+        if (value & TRIGGER)
+            trigger_wave(gb);
+        write_length_enable(gb, ch, value);
+        break;
     case NR44:
         /* A trigger turns its channel on if its DAC is on (Pan Docs,
-         * "NRx4", "Audio Details"; 2123-2128, 2249-2252). The rest of
-         * each trigger comes with its channel's step (D22), and with it
-         * what can hold the channel off: CH4's DMG delayed start
-         * (2236-2238), which will move its trigger's length reload with it
-         * (step 7). */
+         * "NRx4", "Audio Details"; 2249-2252). The rest of the trigger
+         * comes with CH4 (D22, seventh step), and with it what can hold
+         * the channel off: the DMG delayed start (2236-2238), which will
+         * move its trigger's length reload with it. */
         if ((value & TRIGGER) && dac_on(apu, ch))
             apu->active[ch] = 1u;
         write_length_enable(gb, ch, value);

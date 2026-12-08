@@ -81,6 +81,17 @@ static const char *const apu_names[] = {
     "square_sweep_instant_calculation_done",
     "channel_1_restart_hold",
     "channel1_completed_addend",
+    /* CH3 (D22, sixth step). */
+    "samples[2]",
+    "wave_channel.enable",
+    "wave_channel.shift",
+    "wave_channel.sample_length",
+    "wave_channel.sample_countdown",
+    "wave_channel.current_sample_index",
+    "wave_channel.current_sample_byte",
+    "wave_channel.wave_form_just_read",
+    "wave_channel.pulsed",
+    "wave_channel.bugged_read_countdown",
 };
 #define APU_FIELDS (sizeof apu_names / sizeof apu_names[0])
 
@@ -256,7 +267,7 @@ static void check_against(gbt_ctx *t, gbsc_rom_kind kind, const char *file)
     GBT_CHECK(t, gb_peek(b->gb, 0xFFFFu) == want.ie);
     /* The frame sequencer and the lengths (D15; D22, third step), the
      * pulse channels and their envelope (fourth step), CH1's sweep (fifth
-     * step). */
+     * step), CH3 (sixth step). */
     {
         const gb_apu *apu = &b->gb->apu;
         const unsigned have[APU_FIELDS] = {
@@ -306,6 +317,16 @@ static void check_against(gbt_ctx *t, gbsc_rom_kind kind, const char *file)
             apu->sweep_instant,
             apu->restart_hold,
             apu->completed_addend,
+            apu->samples[2],
+            (unsigned)apu->regs[0x0Au] >> 7, /* NR30 bit 7 */
+            apu->wave.shift,
+            apu->wave.period,
+            apu->wave.countdown,
+            apu->wave.index,
+            apu->wave.buffer,
+            apu->wave.just_read,
+            apu->wave.pulsed,
+            apu->wave.bugged_read,
         };
 
         for (i = 0; i < APU_FIELDS; i++)
