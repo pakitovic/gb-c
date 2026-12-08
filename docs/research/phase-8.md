@@ -1125,13 +1125,18 @@ alignments; `NR43` written at each of 16 M-cycles after a trigger for
 the 132 ordered pairs of 12 values, then `NR43` `$00` so the LFSR's state
 shows; `NR42` at each of 8 M-cycles for the 110 pairs of 11 values, then
 a retrigger; retriggers at each of 24 M-cycles with the DAC on and off;
-and length 1 with each trigger: no difference in 420 frames (74,629
-changes). Unit tests (`test_apu_noise`) check the 15-bit and 7-bit
+length 1 with each trigger; then, at a slow `NR43`, a trigger with the
+envelope locked at 0 and at 15, a retrigger whose sample may be 1
+followed by an `NR42` write before the LFSR's first shift, and a length-0
+retrigger swept over 16 M-cycles across a DIV-APU length step: no
+difference in 700 frames (81,634 changes). Unit tests (`test_apu_noise`) check the 15-bit and 7-bit
 sequences against Pan Docs' XNOR LFSR, shifts 14 and 15, the DAC, the
 delayed start, the envelope and the length.
 
-Each mechanism turns a gate test red when taken out (21 mutations, each
-against `apu-noise` and Blargg `02`): the `NR43` glitch as a whole, its
+Each mechanism turns a gate test red when taken out (24 mutations, each
+against `apu-noise` and Blargg `02`): the trigger's envelope unlock, the
+sample the trigger clears, the length reload at the delayed start (the
+last three added after the independent review), the `NR43` glitch as a whole, its
 `$FF` pass, the intermediate selection's feedback latch after the write,
 the OR with the previous count, the narrow clock of a rising selection,
 both "step twice" cases, the reload's rising step across the previous
@@ -1140,10 +1145,14 @@ the delayed start (also Blargg `02`), the feedback latch, the divisor-0
 retrigger's countdown of 38, the divisor-1 retrigger's step and its two
 countdown corrections, the background counter stopped by `NR42` (also
 Blargg `02`), its three countdown corrections, and the step `NR42` takes
-when it turns the DAC off. Gambatte's six `ch4_*` ROMs and docboy's two
+when it turns the DAC off. docboy's two
 `ch4_change_length_timer_apu_off` ROMs passed before and still pass.
+Some code mirrors SameBoy but is dead or equivalent on a DMG (the
+`did_step` set at a start, the `active` guards on the counter's edges,
+the envelope feeding the LFSR's bit 0, the countdown load before
+counting); it carries a comment saying so.
 
-`src/core/apu.c`: 1,492 lines of 2,500.
+`src/core/apu.c`: 1,499 lines of 2,500.
 
 ## Amendments to the roadmap (made with this dossier)
 

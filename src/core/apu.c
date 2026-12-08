@@ -216,7 +216,8 @@ static void update_noise_sample(gb_core_t *gb, unsigned bit, unsigned offset)
 /* An envelope step's new volume reaches its channel's DAC: a pulse
  * channel through its latched duty bit, CH4 through the LFSR's bit 0 as
  * it is now, not as its last step latched it (tick_noise_envelope(),
- * 615-639). */
+ * 615-639). No DMG path leaves the two different while CH4 plays, so
+ * this follows SameBoy without a test that tells them apart. */
 static void update_channel_sample(gb_core_t *gb, unsigned ch, unsigned offset)
 {
     if (ch == CH4)
@@ -414,6 +415,9 @@ static void step_noise(gb_core_t *gb, unsigned offset)
     n->counter = (uint16_t)((n->counter + 1u) & 0x3FFFu);
     n->did_step = 1u;
     new_bit = n->counter & mask;
+    /* The active[CH4] guards mirror SameBoy; on a DMG no test sees them,
+     * since the LFSR and the latch change only while CH4 is off and the
+     * next trigger clears both before CH4 plays. */
     if (old_bit && !new_bit && apu->active[CH4])
         n->feedback = (uint8_t)lfsr_feedback(n);
     if (new_bit && !old_bit && apu->active[CH4])
@@ -473,6 +477,8 @@ static void run_channels(gb_core_t *gb, uint16_t cycles)
         running |= 1u << CH3;
     if (apu->noise.counting || apu->noise.background) {
         running |= 1u << CH4;
+        /* Mirrors SameBoy; never taken on a DMG, whose trigger loads a
+         * countdown of 2 or more before counting starts. */
         if (apu->noise.countdown == 0u)
             apu->noise.countdown = (uint8_t)noise_divisor(apu);
     }
@@ -1195,6 +1201,7 @@ static void start_noise(gb_core_t *gb)
     n->env.volume = (uint8_t)(nr42 >> 4);
     n->sample = 0u;
     n->env.countdown = (uint8_t)(nr42 & 7u);
+    /* Always 0 here: a DMG starts CH4 only at alignment 0 mod 4. */
     n->did_step = (uint8_t)((n->alignment & 3u) == 2u);
     if (nr42 & 0xF8u) {
         apu->active[CH4] = 1u;

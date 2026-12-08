@@ -810,10 +810,10 @@ set_tests_properties(sameboy_audio_apu-wave PROPERTIES
   PASS_REGULAR_EXPRESSION "^no difference in 450 frames")
 add_test(NAME sameboy_audio_apu-noise
   COMMAND sameboy-compare audio --boot-rom "${gb_sc_boot_rom}"
-          --synthetic apu-noise --frames 420)
+          --synthetic apu-noise --frames 700)
 set_tests_properties(sameboy_audio_apu-noise PROPERTIES
   SKIP_RETURN_CODE 77
-  PASS_REGULAR_EXPRESSION "^no difference in 420 frames")
+  PASS_REGULAR_EXPRESSION "^no difference in 700 frames")
 
 foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
   add_test(NAME sameboy_compare_${rom}

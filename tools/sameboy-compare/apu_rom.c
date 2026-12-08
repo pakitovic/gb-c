@@ -361,10 +361,14 @@ static int make_wave_rom(uint8_t *rom)
  * of 4 M-cycles. The loop takes the same time for every record but d, so the
  * trigger meets both alignments of CH4's 2 MiHz clock (the DMG delayed start)
  * and the write after it every phase of CH4's counter. */
-#define NOISE_MAIN  0x0400u
-#define NOISE_QUICK 0x0480u
-#define NOISE_TABLE 0x1000u
-#define NOISE_PLAY  40u
+#define NOISE_MAIN      0x0400u
+#define NOISE_QUICK     0x0480u
+#define NOISE_TABLE     0x1000u
+#define NOISE_PLAY      40u
+/* The length sweep's delays after the DIV write: NOISE_LEN_BASE to
+ * NOISE_LEN_BASE + 15 M-cycles, across the DIV-APU length step. */
+#define NOISE_LEN_BASE  2038u
+#define NOISE_LEN_SWEEP 8u
 
 /* NR43 values: every shift class (0-3 the LFSR clocking fast, 7, 8 and
  * 13 slow, 14 and 15 stopped), both widths, divisors 0-7. */
@@ -459,8 +463,7 @@ static const uint8_t noise_loop[] = {
     0x3E, NOISE_PLAY,       /* LD A,NOISE_PLAY */
     0x3D, 0x20, 0xFD,       /* play: DEC A; JR NZ,play */
     0x18, 0xD3,             /* JR loop */
-    0x3E, 0x00, 0xE0, NR42, /* end: LD A,$00; LDH (NR42),A */
-    0x18, 0xFE,             /* JR -2: the comparison reaches its bound */
+    0xC3, 0x00, 0x00,       /* end: JP noise_late(), patched */
 };
 /* clang-format on */
 
@@ -491,18 +494,75 @@ static size_t noise_quick(uint8_t *rom, size_t at)
     return at;
 }
 
+/* Cases after the records, CH4 at a slow NR43 ($70) so its level is
+ * seen. A trigger with the envelope locked at 0 and at 15: the trigger
+ * unlocks it (NR44, 2235). A retrigger whose sample, the LFSR's bit 0,
+ * may be 1, then an NR42 write before the first shift: the trigger
+ * clears the sample (2245), and the write feeds it with the new volume
+ * ($A0 to $50, which the DMG glitch leaves nonzero). A length-0
+ * retrigger, enabled, swept across a DIV-APU length step from both
+ * alignments: the DMG delayed start reloads the length when CH4 starts,
+ * not at the write (960-973, 1157-1159), so a step in between counts
+ * the reload or not. */
+static size_t noise_late(uint8_t *rom, size_t at)
+{
+    static const uint8_t locks[] = {0x11, 0xE9};
+    unsigned i, k, nop;
+
+    for (i = 0; i < sizeof locks; i++) {
+        at = write_reg(rom, at, NR43, 0x70);
+        at = write_reg(rom, at, NR42, locks[i]);
+        at = write_reg(rom, at, NR44, 0x80);
+        at = delay(rom, at, 30000u); /* the envelope locks */
+        at = write_reg(rom, at, NR44, 0x80);
+        at = delay(rom, at, 30000u);
+    }
+    for (k = 0; k < 8u; k++) {
+        at = write_reg(rom, at, NR43, 0x00);
+        at = write_reg(rom, at, NR42, 0xA0);
+        at = write_reg(rom, at, NR44, 0x80);
+        at = delay(rom, at, 200u + 13u * k); /* bit 0 is 0 or 1 */
+        at = write_reg(rom, at, NR43, 0x70);
+        at = write_reg(rom, at, NR44, 0x80);
+        at = delay(rom, at, 4u);             /* past a delayed start */
+        at = write_reg(rom, at, NR42, 0x50); /* before the first shift */
+        at = delay(rom, at, 2000u);
+    }
+    at = write_reg(rom, at, NR43, 0x70);
+    for (nop = 0; nop < 2u; nop++)
+        for (k = 0; k < NOISE_LEN_SWEEP; k++) {
+            if (at + 64u > GBSC_ROM_SIZE)
+                return GBSC_ROM_SIZE + 1u;
+            at = write_reg(rom, at, NR41, 0x3F);
+            at = write_reg(rom, at, NR42, 0xF0);
+            at = write_reg(rom, at, NR44, 0x80);
+            at = write_reg(rom, at, NR44, 0x40); /* length 1 runs out */
+            at = delay(rom, at, 9000u);
+            at = write_reg(rom, at, 0x04u, 0x00); /* DIV */
+            at = delay(rom, at, NOISE_LEN_BASE + nop + 2u * k);
+            at = write_reg(rom, at, NR44, 0xC0);
+            at = delay(rom, at, 270000u); /* 64 length steps */
+            at = write_reg(rom, at, NR42, 0x00);
+        }
+    rom[at++] = 0x18; /* JR -2: the comparison reaches its bound */
+    rom[at++] = 0xFE;
+    return at;
+}
+
 static int make_noise_rom(uint8_t *rom)
 {
-    size_t t;
+    size_t t, end = NOISE_MAIN + sizeof noise_loop;
 
     wave_routines(rom);
     memcpy(rom + NOISE_MAIN, noise_loop, sizeof noise_loop);
     if (noise_quick(rom, NOISE_QUICK) > NOISE_TABLE)
         return -1;
     t = noise_cases(rom, NOISE_TABLE);
-    if (t >= GBSC_ROM_SIZE)
+    rom[t++] = 0xFF;
+    rom[end - 2u] = (uint8_t)(t & 0xFFu);
+    rom[end - 1u] = (uint8_t)(t >> 8);
+    if (noise_late(rom, t) > GBSC_ROM_SIZE)
         return -1;
-    rom[t] = 0xFF;
     return 0;
 }
 

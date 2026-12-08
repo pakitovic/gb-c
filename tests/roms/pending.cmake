@@ -211,7 +211,7 @@
 # shows the same results with gb-c's partial CH4 (D29). The list is
 # empty.
 #
-# CH4 (D22, seventh step) has no gate ROM in this list: Gambatte's six
-# ch4 ROMs and docboy's two ch4 length ROMs passed before it and still
-# pass. It is judged by sameboy-compare audio (tests/sameboy-compare/).
+# CH4 (D22, seventh step) has no gate ROM in this list: docboy's two ch4
+# length ROMs passed before it and still pass. It is judged by
+# sameboy-compare audio (tests/sameboy-compare/).
 set(GB_ROM_PENDING)
