@@ -43,6 +43,16 @@ else()
 endif()
 add_library(gb::core ALIAS gb_core)
 
+# --- Output module (outside the core) -------------------------------------
+# From the mixer's inputs the core reports (gb_callbacks.audio) to host PCM:
+# include/gb/gb_audio.h, docs/research/phase-8.md, D20, D28. Shared by the
+# frontends and the tools; it follows the core's portability rules.
+add_library(gb_audio STATIC src/audio/audio.c)
+target_link_libraries(gb_audio
+  PUBLIC gb_headers
+  PRIVATE gb_compile_options)
+add_library(gb::audio ALIAS gb_audio)
+
 # --- Test assets (phase 1, D3) ----------------------------------------------
 # Downloaded assets (SingleStepTests, test ROMs, SameBoy) and local ones
 # (commercial ROMs, demos) are never committed (AGENTS.md, rule 10).

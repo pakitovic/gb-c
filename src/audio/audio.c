@@ -1,0 +1,225 @@
+/*
+ * The output module (include/gb/gb_audio.h; docs/research/phase-8.md, D20,
+ * D27, D28): from the mixer's inputs, as the core reports them, to host
+ * PCM. Outside the core: it reads no emulated state, only the changes it
+ * is given.
+ *
+ * Time is counted in units of 1 / (clock rate x sample rate) of a second:
+ * a clock lasts `rate` units and an output sample GB_AUDIO_CLOCK_RATE
+ * units, so both are whole and nothing is rounded between calls. That is
+ * what makes the output independent of how the calls are split.
+ */
+#include "gb/gb_audio.h"
+
+#include <string.h>
+
+#define CLOCK ((uint64_t)GB_AUDIO_CLOCK_RATE)
+
+/* SameBoy's per-channel step, MAX_CH_AMP / 0xF / 8 (Core/apu.h): a full
+ * mix of four channels at volume 8 stays inside 16 bits. */
+#define CH_STEP 34
+
+/* SameBoy's DAC_ATTACK_SPEED and DAC_DECAY_SPEED (Core/apu.h): a DAC
+ * charges or discharges fully in 1 / 20,000 s. */
+#define DAC_SPEED 20000u
+
+/* Pan Docs' charge factor per clock, 0.999958, as -ln(0.999958) x 4194304
+ * x 2^32: the charge per sample is exp(-CHARGE_LN / 2^32 / rate), that is
+ * 0.999958 ^ (4194304 / rate). */
+#define CHARGE_LN UINT64_C(756620626542)
+
+/* exp(-CHARGE_LN / rate / 2^32) as 2.30, by its series in 0.32. With rate
+ * at least GB_AUDIO_MIN_RATE, y < 0.18 and every term fits. */
+static uint32_t charge_per_sample(uint32_t rate)
+{
+    const uint64_t one = UINT64_C(1) << 32;
+    uint64_t y = CHARGE_LN / rate, term = one;
+    int64_t sum = (int64_t)one;
+    unsigned k;
+
+    for (k = 1; term != 0; k++) {
+        term = (term * y >> 32) / k;
+        sum += (k & 1u) ? -(int64_t)term : (int64_t)term;
+    }
+    return (uint32_t)(((uint64_t)sum + 2u) >> 2);
+}
+
+/* x x factor / 2^30, rounded toward zero, without shifting a negative
+ * value (C17 6.5.7). |x| stays below 2^33. */
+static int64_t mul_q30(int64_t x, uint32_t factor)
+{
+    uint64_t m = x < 0 ? (uint64_t)0 - (uint64_t)x : (uint64_t)x;
+
+    m = (m * factor) >> 30;
+    return x < 0 ? -(int64_t)m : (int64_t)m;
+}
+
+/* What channel ch puts on one side (0 left, 1 right) before its DAC's
+ * gain: 15 - 2 x level, routed by NR51 and scaled by NR50 (Pan Docs,
+ * "Mixer"; SameBoy update_sample_internal()). */
+static int32_t channel_out(const gb_audio_t *a, unsigned ch, unsigned side)
+{
+    unsigned routed = side == 0 ? 0x10u << ch : 1u << ch;
+    unsigned volume = (side == 0 ? a->nr50 >> 4 : a->nr50) & 7u;
+
+    if ((a->nr51 & routed) == 0)
+        return 0;
+    return (15 - 2 * (int32_t)a->level[ch]) * (int32_t)(volume + 1u);
+}
+
+/* A DAC's gain as 0.16: SameBoy's smooth(x) = 3x^2 - 2x^3 of its charge
+ * (render()). */
+static uint64_t dac_gain(const gb_audio_t *a, unsigned ch)
+{
+    uint64_t full = (uint64_t)a->rate * CLOCK;
+    uint64_t x = (a->dac[ch] << 16) / full;
+    uint64_t x2 = (x * x) >> 16, x3 = (x2 * x) >> 16;
+
+    return 3u * x2 - 2u * x3;
+}
+
+/* units within one output sample: the mix and the DACs' charge move on. */
+static void accumulate(gb_audio_t *a, uint64_t units)
+{
+    uint64_t full = (uint64_t)a->rate * CLOCK, delta = units * DAC_SPEED;
+    unsigned ch, side;
+
+    for (ch = 0; ch < 4u; ch++) {
+        for (side = 0; side < 2u; side++)
+            a->area[ch][side] +=
+                (int64_t)channel_out(a, ch, side) * (int64_t)units;
+        if (a->dacs & (1u << ch))
+            a->dac[ch] = full - a->dac[ch] > delta ? a->dac[ch] + delta : full;
+        else
+            a->dac[ch] = a->dac[ch] > delta ? a->dac[ch] - delta : 0;
+    }
+}
+
+static int16_t clamp16(int64_t v)
+{
+    if (v > INT16_MAX)
+        return INT16_MAX;
+    if (v < INT16_MIN)
+        return INT16_MIN;
+    return (int16_t)v;
+}
+
+/* One output sample: each channel's mean over the sample times its DAC's
+ * gain at the sample's end (SameBoy reads the gain once per sample too,
+ * render()), mixed, then filtered. While every DAC is off the DMG mixer is
+ * disconnected: silence, with the capacitor held (SameBoy render(), PR
+ * #790; Pan Docs' high_pass() with dacs_enabled false). */
+static void emit(gb_audio_t *a)
+{
+    int16_t out[2] = {0, 0};
+    unsigned ch, side;
+
+    for (side = 0; side < 2u; side++) {
+        int64_t sum = 0, in;
+
+        for (ch = 0; ch < 4u; ch++) {
+            sum += a->area[ch][side] * (int64_t)dac_gain(a, ch);
+            a->area[ch][side] = 0;
+        }
+        if (a->dacs == 0)
+            continue;
+        in = sum * CH_STEP / (int64_t)(CLOCK << 16);
+        if (a->highpass) {
+            /* Pan Docs: out = in - capacitor; capacitor = in - out x
+             * charge. 16.16. */
+            int64_t filtered = in * 65536 - a->capacitor[side];
+
+            a->capacitor[side] = in * 65536 - mul_q30(filtered, a->charge);
+            in = filtered / 65536;
+        }
+        out[side] = clamp16(in);
+    }
+    a->sample(a->user, out[0], out[1]);
+}
+
+static void run_units(gb_audio_t *a, uint64_t units)
+{
+    while (units != 0) {
+        uint64_t step = CLOCK - a->pos;
+
+        if (step > units)
+            step = units;
+        accumulate(a, step);
+        a->pos += (uint32_t)step;
+        units -= step;
+        if (a->pos == CLOCK) {
+            a->pos = 0;
+            emit(a);
+        }
+    }
+}
+
+int gb_audio_init(gb_audio_t *a, uint32_t rate, gb_audio_sample_fn sample,
+                  void *user)
+{
+    if (rate < GB_AUDIO_MIN_RATE || rate > GB_AUDIO_MAX_RATE || sample == NULL)
+        return -1;
+    memset(a, 0, sizeof *a);
+    a->sample = sample;
+    a->user = user;
+    a->rate = rate;
+    a->charge = charge_per_sample(rate);
+    a->highpass = 1;
+    return 0;
+}
+
+void gb_audio_reset(gb_audio_t *a, uint64_t clock)
+{
+    a->clock = clock;
+    a->pos = 0;
+    memset(a->area, 0, sizeof a->area);
+    memset(a->dac, 0, sizeof a->dac);
+    memset(a->capacitor, 0, sizeof a->capacitor);
+    memset(a->level, 0, sizeof a->level);
+    a->nr50 = 0;
+    a->nr51 = 0;
+    a->dacs = 0;
+}
+
+void gb_audio_set_highpass(gb_audio_t *a, int on)
+{
+    a->highpass = on != 0;
+    memset(a->capacitor, 0, sizeof a->capacitor);
+}
+
+void gb_audio_advance(gb_audio_t *a, uint64_t clock)
+{
+    /* Whole clocks at a time, at most 2^40 per run, so that clocks x rate
+     * fits. */
+    while (clock > a->clock) {
+        uint64_t clocks = clock - a->clock;
+
+        if (clocks > (UINT64_C(1) << 40))
+            clocks = UINT64_C(1) << 40;
+        run_units(a, clocks * a->rate);
+        a->clock += clocks;
+    }
+}
+
+void gb_audio_change(gb_audio_t *a, uint64_t clock, gb_audio_what what,
+                     uint8_t value)
+{
+    gb_audio_advance(a, clock);
+    switch (what) {
+    case GB_AUDIO_CH1:
+    case GB_AUDIO_CH2:
+    case GB_AUDIO_CH3:
+    case GB_AUDIO_CH4:
+        a->level[what - GB_AUDIO_CH1] = (uint8_t)(value & 0x0Fu);
+        break;
+    case GB_AUDIO_NR50:
+        a->nr50 = value;
+        break;
+    case GB_AUDIO_NR51:
+        a->nr51 = value;
+        break;
+    case GB_AUDIO_DACS:
+        a->dacs = (uint8_t)(value & 0x0Fu);
+        break;
+    }
+}
