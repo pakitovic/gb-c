@@ -1224,6 +1224,71 @@ pass.
 `src/core/apu.c`: 1,499 lines of 2,500 (unchanged); `src/core/bus.c`: 942
 of 1,000; cartridge and mappers: 880 of 1,000.
 
+### Step 9: the output module
+
+`src/audio/audio.c` with `include/gb/gb_audio.h` (D20, D28): a library of
+its own, `gb::audio`, built and tested on every CI target with the core's
+rules (C17, integer arithmetic, no `malloc`, no clock, no global state).
+The caller allocates `gb_audio_t`, feeds it every change of
+`gb_callbacks.audio` with `gb_audio_change()`, calls `gb_audio_advance()`
+with `gb_clock_count()` after each run of the core, and gets signed 16-bit
+stereo samples through a callback at the rate it chose (1,000 Hz to half
+the clock rate). Its stages, in order:
+
+- The mix, as SameBoy's `update_sample_internal()`: a DAC maps level `v`
+  to `15 - 2v`, `NR51` routes it to each side and that side's `NR50`
+  volume + 1 scales it, times SameBoy's `CH_STEP` (34, `Core/apu.h`), so
+  four channels at full volume stay inside 16 bits.
+- Each DAC's fade, as SameBoy's `render()`: the charge rises while the DAC
+  is on and falls while it is off by 20,000 per second
+  (`DAC_ATTACK_SPEED`, `DAC_DECAY_SPEED`), and the gain is `smooth(x) =
+  3x^2 - 2x^3` of it, read once per output sample at the sample's end.
+  The level a DAC holds while off comes from the core (D13).
+- Resampling by area (D31): each output sample is the exact mean of the
+  mix over its share of clocks. Time is counted in units of 1 / (clock
+  rate x sample rate) of a second, so a clock and a sample are both whole
+  numbers of units and nothing is rounded between calls: the samples do
+  not depend on how `gb_audio_change()` and `gb_audio_advance()` calls are
+  split. The resampler has no latency, so D27's DAC delay is zero: a DAC
+  change and the level change it gates fall in the same output sample.
+- Pan Docs' high-pass filter ("Audio Details", "Mixer"): `out = in -
+  capacitor; capacitor = in - out x charge`, with `charge = 0.999958 ^
+  (4194304 / rate)`, computed once as `exp(-y)` by its series in fixed
+  point from `-ln(0.999958) x 4194304` (D5: no floating point). It can be
+  turned off, as SameBoy's `GB_HIGHPASS_OFF`.
+- The DMG mixer disconnect (SameBoy `render()`, PR #790; Pan Docs'
+  `high_pass()` with no DAC enabled): while every DAC is off the output is
+  silence and the capacitor is held.
+
+Left out, as SameBoy's own resampler artefacts or as decided: the
+band-limited synthesis and its silence heuristic, the half-kernel DAC
+delay (D27), SameBoy's gain rounded to whole steps of `CH_STEP`, the
+interference (decision 10) and the per-channel mute (phase 9, decision 1).
+
+`test_audio` checks the mix (levels, routing, both volumes, two channels),
+the resampling by area (a change a quarter into a sample), the DAC fade
+on and off against SameBoy's curve computed in floating point (within 1),
+silence with every DAC off, D27 (a DAC and its level at one clock, in
+either order, start sounding in the sample that holds that clock), the
+filter against Pan Docs' formula in floating point on a pseudo-random
+stream of 2,000 changes with disconnects (within 1), the samples being
+identical when the module advances only at the end, at every change, or
+at every change and halfway between, and, fed by the core through
+`gb_callbacks.audio`, a CH2 tone giving the same samples whether the
+module advances after every instruction or after every frame. Fourteen
+mutations of the module turn it red (the disconnect, the capacitor held
+while disconnected, the fade's curve and speed, the charge factor off by
+1%, the DAC's mapping, the routing and volume bits, `CH_STEP`, the area
+weighting and the filter's charge).
+
+The PCM of both cores for listening (D21) is written with the closing
+step's commercial ROMs, where it is listened to: SameBoy's side needs a
+second run at a host rate, since the comparison runs it at one sample per
+APU cycle.
+
+`src/audio/audio.c`: 227 lines and `include/gb/gb_audio.h`: 97, 324 of
+600; `src/core/apu.c` unchanged at 1,499 of 2,500.
+
 ## Amendments to the roadmap (made with this dossier)
 
 - Commercial ROMs: Super Mario Land with one Start press at frame 700
@@ -1256,3 +1321,4 @@ at each step and at closing.
 | D28 | The output module is a library of its own, `src/audio/` (Q4) | Maintainer, 2026-12-07 |
 | D29 | Tests a step makes pass before their mechanism leave the pending list and stay gate tests (precedent: phase 3's `timer/div_write`); D25's ROMs that stop failing that way are not `EXPECT fail` until the sweep lands (step 2) | Maintainer, 2026-12-07 |
 | D30 | `7-timing_effect` runs from power-on with the boot ROM, 10,000,000 instructions past the handoff, and SameBoy's external data bus is modelled for CPU accesses and the OAM DMA's reads (step 8; phase 7's D24 reopened) | Maintainer, 2026-12-08 |
+| D31 | The output module resamples by area: the exact mean of the mix over each sample, integer, with no latency, so D27's DAC delay is zero (step 9) | Proposed, 2026-12-08 |
