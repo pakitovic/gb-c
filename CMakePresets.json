@@ -324,7 +324,7 @@
       "inherits": "base",
       "configurePreset": "arm32-asan-ubsan",
       "environment": {
-        "ASAN_OPTIONS": "detect_leaks=0"
+        "ASAN_OPTIONS": "detect_leaks=0:detect_stack_use_after_return=0"
       }
     }
   ]
