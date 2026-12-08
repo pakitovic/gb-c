@@ -949,7 +949,28 @@ starting a calculation (four `change_pace_0_to_*`), the 2-cycle steps
 docboy and Blargg coverage made a synthetic sweep ROM for `sameboy-compare
 audio` unnecessary at this step.
 
-`src/core/apu.c`: 888 lines of 2,500; `src/core/bus.c`: 879 of 1,000.
+Independent review of PR #110, no blocking findings. S1: random ROMs
+writing NR10–NR14 match SameBoy over 3,000 frames, but one that also
+writes `DIV` differs: a `DIV` write whose extra DIV-APU step lands on a
+sweep tick after a trigger with `NR10` `$90` turns CH1 off at clock
+40,724,100 on SameBoy and 40,724,104 on gb-c, SameBoy's timer of 1
+during a `DIV` write (673-677) against gb-c's `1 + lf_div`. D17 keeps
+it out while no gate test needs it; it is reachable by a game that
+writes `DIV` while a sweep plays, so it is the first candidate if a
+commercial ROM of the closing step differs after a `DIV` write. S2:
+three SameBoy details have no test that turns red without them, and no
+random ROM tells them apart: the hold's guard in `sweep_done()`, the
+hold's `2 - lf_div`, and the glitch landing at 1 or less. They follow
+SameBoy's base model, not a glitch variant (D16), and stay untested.
+S3: the odd-count branch and `sweep_unshifted` with a running
+countdown never act on a single-speed DMG; they are kept for the CGB
+(phase 17) and the comment says so. S4: a countdown paused by
+`NR10`'s shift cleared mid-calculation kept the 2-cycle steps until
+the next trigger (13 % slower in the reviewer's measure); the steps
+now run only while the sweep can change (`sweep_busy()`), which gives
+the same result.
+
+`src/core/apu.c`: 901 lines of 2,500; `src/core/bus.c`: 879 of 1,000.
 
 ## Amendments to the roadmap (made with this dossier)
 

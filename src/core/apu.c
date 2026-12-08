@@ -387,7 +387,10 @@ static void start_sweep(gb_core_t *gb)
 /* The sweep through `cycles` APU cycles (GB_apu_run(), 979-1014): the
  * timer counts 1 MiHz steps, then the calculation's countdown, paused
  * while NR10's shift is 0 unless the tick found it 0; whichever ends
- * lands the calculation. The trigger's hold counts APU cycles. */
+ * lands the calculation. The trigger's hold counts APU cycles. On a
+ * single-speed DMG two parts never act and are kept for the CGB (phase
+ * 17): an odd count (gb_apu_count() owes 2 a step), and sweep_unshifted
+ * with a countdown running (only double speed loads one with shift 0). */
 static void run_sweep(gb_core_t *gb, uint16_t cycles)
 {
     gb_apu *apu = &gb->apu;
@@ -415,6 +418,18 @@ static void run_sweep(gb_core_t *gb, uint16_t cycles)
         apu->restart_hold > cycles ? (uint8_t)(apu->restart_hold - cycles) : 0u;
 }
 
+/* Whether the sweep can change in the next cycles: a timer or the hold
+ * running, or a countdown that is not paused. SameBoy forces a run for
+ * any pending countdown (898), paused too; a paused one (NR10's shift
+ * cleared mid-calculation, until the next trigger with a shift or
+ * power-off) changes nothing, so the 2-cycle steps are skipped for it. */
+static int sweep_busy(const gb_apu *apu)
+{
+    return apu->sweep_reload || apu->restart_hold
+           || (apu->sweep_calc
+               && ((apu->regs[NR10] & 7u) || apu->sweep_unshifted));
+}
+
 /* GB_apu_run(gb, true), 885-1160: the owed cycles, the sweep before the
  * pulse channels. While a sweep calculation or the trigger's hold is
  * pending SameBoy runs the APU at every advance (898, forced), so a
@@ -431,8 +446,7 @@ void gb_apu_run(gb_core_t *gb)
     while (cycles > 0u) {
         uint16_t n = cycles;
 
-        if ((apu->sweep_calc || apu->sweep_reload || apu->restart_hold)
-            && n > 2u)
+        if (sweep_busy(apu) && n > 2u)
             n = 2u;
         apu->lf_div = (uint8_t)(apu->lf_div ^ (n & 1u));
         run_sweep(gb, n);
