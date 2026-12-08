@@ -268,6 +268,23 @@ typedef struct gb_apu {
     uint64_t clock;
     uint8_t lf_div; /* SameBoy's 1 MiHz phase, 1 from GB_apu_init() */
     gb_apu_square square[2];
+    /* CH1's sweep (M4), by SameBoy's GB_apu_t names: the 128 Hz pace
+     * count (square_sweep_countdown), the delayed calculation's countdown
+     * in 1 MiHz steps and the timer before it (calculate_countdown and its
+     * reload_timer), the shadow period and the addend, the trigger's hold
+     * in APU cycles (channel_1_restart_hold), the addend of the last
+     * calculation (channel1_completed_addend), and two flags: shift 0 at
+     * the last tick (unshifted_sweep) and a check due as soon as the timer
+     * ends (square_sweep_instant_calculation_done). */
+    uint8_t sweep_countdown;
+    uint8_t sweep_calc;
+    uint8_t sweep_reload;
+    uint8_t sweep_unshifted;
+    uint8_t sweep_instant;
+    uint8_t restart_hold;
+    uint16_t sweep_addend;
+    uint16_t sweep_shadow;
+    uint16_t completed_addend;
     /* The level each channel's DAC was last fed, held while the DAC is
      * off (SameBoy's samples[], update_sample_internal()). */
     uint8_t samples[4];

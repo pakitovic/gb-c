@@ -389,9 +389,10 @@ list(APPEND gb_sc_tests ${gb_sc_battery_tests})
 # a tool error or a crash stays red, and so does "no difference" the day
 # it agrees. The change that makes one agree removes it from
 # gb_sc_audio_pending in the same commit. The pulse channels and their
-# envelope (D22, fourth step) make 03 and 08 agree; the others differ
-# first where a later step's mechanism acts: the sweep (01, 04-07, 11;
-# 01 writes NR10 with CH1 on), CH4 (02) and CH3 (09, 10, 12).
+# envelope (D22, fourth step) make 03 and 08 agree, and CH1's sweep
+# (fifth step) 04 to 07; the others differ first where a later step's
+# mechanism acts: CH4 (02) and CH3 (01, 09, 10, 11, 12; 01 and 11 differed
+# at the sweep before it landed, and now at CH3's first level).
 set(gb_sc_audio_roms
   "01-registers|400" "02-len ctr|900" "03-trigger|1350" "04-sweep|450"
   "05-sweep details|450" "06-overflow on trigger|400"
@@ -407,6 +408,8 @@ foreach(entry IN LISTS gb_sc_audio_roms)
 endforeach()
 set(gb_sc_audio_pending ${gb_sc_audio_tests})
 list(REMOVE_ITEM gb_sc_audio_pending sameboy_audio_blargg_dmg_sound_03
+  sameboy_audio_blargg_dmg_sound_04 sameboy_audio_blargg_dmg_sound_05
+  sameboy_audio_blargg_dmg_sound_06 sameboy_audio_blargg_dmg_sound_07
   sameboy_audio_blargg_dmg_sound_08)
 # The pulse channels' synthetic ROM (apu_rom.h; D16, D22 fourth step): the
 # DMG NRx2 writes at armed, unarmed and locked envelopes, and NRx1, NRx3

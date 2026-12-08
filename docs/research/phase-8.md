@@ -892,6 +892,65 @@ CH4's envelope, the same unit, comes with CH4 (seventh step).
 
 `src/core/apu.c`: 691 lines of 2,500.
 
+### Step 5: CH1's sweep
+
+CH1's sweep follows SameBoy's model (M4) with SameBoy's state: the pace
+count, a delayed calculation whose timer (`1 + lf_div` 1 MiHz steps at a
+tick, 2 or 3 at a trigger and one more from off) runs before the shift's
+countdown, the shadow period and the addend, the trigger's hold of
+`2 - lf_div` APU cycles, and the addend of the last calculation for the
+negate lock (`sweep_calculation_done()`, 642-656;
+`trigger_sweep_calculation()`, 658-684; `GB_apu_run()`, 979-1014; the
+`NR14` trigger, 1995-2020; `NR10`, 1852-1869). A trigger with a shift
+checks for overflow; every fourth DIV-APU step counts the pace and a tick
+at 7 writes the new period and arms the next check; with shift 0 the
+period stays and the check lands as soon as the timer ends; clearing
+negate after a subtraction turns CH1 off, the old negate counting as set
+on a DMG. An `NR10` write while a calculation waits takes SameBoy's DMG
+single-speed glitch (`nr10_write_glitch()`, 1223-1291): with the shift at
+0, the countdown paused, it steps once and lands at 1 or less; the other
+cases are the CGB's double speed. SameBoy's sweep timer during a `DIV`
+write (673-677, the line it calls a hack) is not needed by any gate test
+and stays out (D17).
+
+Two changes outside the sweep's own code. While a calculation or the
+hold is pending, SameBoy runs the APU at every advance (898), so an
+overflow silences the duty steps after it and not those before:
+`gb_apu_run()` then runs in steps of 2 APU cycles, one counter step, and
+`sameboy-compare audio` differs on Blargg `04`–`07` without it. And a
+CPU read of `$FF10`–`$FF3F` runs the owed APU cycles first, as
+`GB_apu_read()` does (1181), so `NR52` shows a calculation that landed
+earlier in the same instruction (80 docboy sweep ROMs and the four
+`sameboy_audio` singles turn red without it). `gb_apu_read()` itself stays `const`; `gb_peek()` reads the state as
+the last run left it.
+
+Passing: Blargg `04-sweep`, `05-sweep details`, `06-overflow on
+trigger`, `07-len sweep period sync`, docboy's 104 sweep ROMs that waited
+in `pending`, and Gambatte's `ch1_init_reset_sweep_counter_timing` `3`,
+`6`, `10`, `11`, `12` (each with and without the boot ROM). D25's eleven
+docboy ROMs and Gambatte's `timing_4` fail again as SameBoy does: the
+temporary lists `gb_docboy_apu_until_sweep` and `gb_gambatte_until_sweep`
+(D29) are removed and their `EXPECT fail` stands. `sameboy-compare audio`
+finds no difference on `04`–`07`; `01` and `11` now first differ at
+CH3's first level (sixth step), not at the sweep. Unit tests
+(`test_apu_sweep`) check the overflow on trigger, a tick raising the
+period, the overflow at a tick, the check with shift 0 and the negate
+lock; `test_post_boot` compares the sweep's nine fields with the dump.
+
+Each mechanism turns a gate test red when taken out: the hold (docboy
+`change_period_nr14_during_recalc_step0_delay14285_round1`), the `NR10`
+glitch (four `change_step_7_to_0_during_recalc` ROMs), the countdown's
+pause at shift 0 (three more of them), the extra timer step from off
+(16 docboy ROMs), the instant check at shift 0 (52 tests: Blargg `04`,
+`05`, `07`, Gambatte's sweep counter ROMs, 33 docboy ROMs), the negate
+lock (16: Blargg `05`, 13 docboy ROMs), a pace written at count 7
+starting a calculation (four `change_pace_0_to_*`), the 2-cycle steps
+(the four `sameboy_audio` singles) and the run before a read (84). The
+docboy and Blargg coverage made a synthetic sweep ROM for `sameboy-compare
+audio` unnecessary at this step.
+
+`src/core/apu.c`: 888 lines of 2,500; `src/core/bus.c`: 879 of 1,000.
+
 ## Amendments to the roadmap (made with this dossier)
 
 - Commercial ROMs: Super Mario Land with one Start press at frame 700
