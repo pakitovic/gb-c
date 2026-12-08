@@ -29,6 +29,9 @@
 # ROM tests as a whole (ctest -L '^rom$', ctest -LE '^rom$'; anchored,
 # because a bare rom also matches the label romtest): the cross CI jobs run
 # them in one preset only (.github/workflows/ci.yml, matrix.rom_preset).
+# A test of the active phase also gets the label active-phase, and one named
+# in GB_ROM_LONG (tests/roms/long.cmake) the label long: on pull requests
+# the cross jobs skip the long tests of every phase but the active one.
 #
 # Pending tests (docs/research/phase-2.md, D10, applied to ROM tests when
 # phase 3 became active): a test named in GB_ROM_PENDING belongs to the
@@ -251,6 +254,12 @@ function(gb_rom_test name)
 
   set(tool gb-romtest)
   set(labels phase${arg_PHASE} rom ${arg_LABELS})
+  if(arg_PHASE EQUAL GB_ACTIVE_PHASE)
+    list(APPEND labels active-phase)
+  endif()
+  if(name IN_LIST GB_ROM_LONG)
+    list(APPEND labels long)
+  endif()
   if(arg_EMPTY_CORE)
     set(tool gb-romtest-empty-core)
     list(REMOVE_ITEM labels rom)
@@ -292,6 +301,18 @@ function(gb_rom_check_pending)
     if(NOT TEST ${name})
       message(FATAL_ERROR "${name} is pending but there is no gb_rom_test() "
                           "with that name (GB_ROM_PENDING)")
+    endif()
+  endforeach()
+endfunction()
+
+# gb_rom_check_long(): called once every list is read. A name in
+# GB_ROM_LONG with no test is a typo, or a test renamed or removed while its
+# name stayed behind (tests/roms/long.cmake).
+function(gb_rom_check_long)
+  foreach(name IN LISTS GB_ROM_LONG)
+    if(NOT TEST ${name})
+      message(FATAL_ERROR "${name} is long but there is no gb_rom_test() "
+                          "with that name (GB_ROM_LONG)")
     endif()
   endforeach()
 endfunction()
