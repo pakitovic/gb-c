@@ -40,6 +40,8 @@ typedef struct bench {
     uint8_t rom[ROM_SIZE];
     event events[MAX_EVENTS];
     size_t count;
+    uint64_t last_clock; /* of any change reported */
+    int backwards;       /* a change reported before an earlier one */
 } bench;
 
 typedef struct write {
@@ -52,6 +54,9 @@ static void on_audio(void *user, uint64_t clock, gb_audio_what what,
 {
     bench *b = user;
 
+    if (clock < b->last_clock)
+        b->backwards = 1;
+    b->last_clock = clock;
     if (what == GB_AUDIO_CH3 && b->count < MAX_EVENTS) {
         b->events[b->count].clock = clock;
         b->events[b->count].what = what;
@@ -104,6 +109,28 @@ static void run(bench *b, const write *w, size_t n, uint64_t clocks)
     gb_reset(b->gb);
     while (gb_clock_count(b->gb) < clocks)
         gb_step(b->gb);
+}
+
+/* Runs a ROM image already written from $0100 after a reset, until
+ * `clocks` have run. */
+static void run_rom(bench *b, uint64_t clocks)
+{
+    b->count = 0;
+    b->last_clock = 0u;
+    b->backwards = 0;
+    gb_reset(b->gb);
+    while (gb_clock_count(b->gb) < clocks)
+        gb_step(b->gb);
+}
+
+/* Writes LD A,value; LDH (reg),A at pc. */
+static size_t put_write(uint8_t *rom, size_t pc, uint8_t reg, uint8_t value)
+{
+    rom[pc++] = 0x3Eu;
+    rom[pc++] = value;
+    rom[pc++] = 0xE0u;
+    rom[pc++] = reg;
+    return pc;
 }
 
 static int ch3_on(const bench *b)
@@ -377,6 +404,103 @@ static void test_expired_reads_bus_high(gbt_ctx *t)
     bench_free(b);
 }
 
+/* A trigger with the DAC off leaves CH3 off but triggered; turning the
+ * DAC on then lets its reads go on against the wave bus pulled high
+ * (SameBoy GB_apu_run(), 1081-1099; read_wave_sample_bus(), 873-883),
+ * which fill the sample buffer with $FF. gb-c runs the APU after each
+ * instruction, so with 3-M-cycle instructions a run is 6 APU cycles. A
+ * read on a run's first cycle follows a run that ended with it due, and
+ * one on its last cycle is left to the next run: both become late reads.
+ * Periods $700, $701 and $702 put the first read on three neighbouring
+ * cycles, so at least one lands inside a run and must fill the buffer at
+ * once. Each retrigger, 50 instructions later and before the second read,
+ * feeds the buffer's high nibble, level 15, though wave RAM is all 0
+ * (independent review of PR #111, S3). */
+static void test_bus_read_inside_a_run(gbt_ctx *t)
+{
+    static const uint8_t zero[16] = {0};
+    bench *b = bench_new();
+    unsigned lo;
+
+    for (lo = 0; lo < 3u; lo++) {
+        const write w0[] = {{NR32, 0x20u},
+                            {NR30, 0x00u},
+                            {NR33, (uint8_t)lo},
+                            {NR34, 0x87u}, /* DAC off: triggered */
+                            {NR30, 0x80u}};
+        write w[21];
+        size_t i, pc = 0x0100u, n = with_wave(w, zero, w0, 5);
+        int high = 0;
+
+        memset(b->rom, 0, sizeof b->rom);
+        for (i = 0; i < n; i++)
+            pc = put_write(b->rom, pc, w[i].reg, w[i].value);
+        for (i = 0; i < 50u; i++) {
+            b->rom[pc++] = 0x21u; /* LD HL,$0000: 3 M-cycles, one run */
+            pc += 2u;
+        }
+        pc = put_write(b->rom, pc, NR34, 0x87u);
+        b->rom[pc++] = 0x18u; /* JR -2 */
+        b->rom[pc] = 0xFEu;
+        run_rom(b, 3000u);
+        GBT_CHECK(t, ch3_on(b));
+        for (i = 0; i < b->count; i++)
+            if (b->events[i].value == 15u)
+                high = 1;
+        GBT_CHECK(t, high);
+    }
+    bench_free(b);
+}
+
+/* The audio callback reports changes in clock order (gb.h), also when a
+ * late read of the wave bus feeds CH3 in the same run as CH1's duty steps.
+ * CH3 is put on the high bus with period $7FF, whose countdown is 0 after
+ * every read, so each retrigger leaves a late read due on the next run's
+ * second APU cycle (SameBoy GB_apu_run(), 944-956, 1097-1099); wave RAM
+ * byte 14, which NR34's address selects, holds $50, so the late read
+ * changes CH3's level. CH1 plays a 50% duty at period $7FF, a change every
+ * 4 M-cycles, and 0-7 NOPs move each retrigger across its phases
+ * (independent review of PR #111, S4). On a single-speed DMG the pulse
+ * steps fall on that same second cycle (lf_div is always 1), so the
+ * order of the two within a run shows in no clock; the check guards the
+ * order the run gives. */
+static void test_late_read_in_clock_order(gbt_ctx *t)
+{
+    static const uint8_t bytes[16] = {0, 0, 0, 0, 0, 0, 0,    0,
+                                      0, 0, 0, 0, 0, 0, 0x50, 0};
+    static const write w0[] = {
+        {0x11u, 0x80u},                 /* NR11: duty 50% */
+        {0x12u, 0xF0u},                 /* NR12: volume 15 */
+        {0x13u, 0xFFu}, {0x14u, 0x87u}, /* CH1, period $7FF */
+        {NR32, 0x20u},  {NR33, 0xFFu}};
+    bench *b = bench_new();
+    write w[22];
+    size_t i, pc = 0x0100u, n = with_wave(w, bytes, w0, 6);
+    unsigned d;
+    int late = 0;
+
+    memset(b->rom, 0, sizeof b->rom);
+    for (i = 0; i < n; i++)
+        pc = put_write(b->rom, pc, w[i].reg, w[i].value);
+    for (d = 0; d < 8u; d++) {
+        pc = put_write(b->rom, pc, NR30, 0x00u);
+        pc = put_write(b->rom, pc, NR34, 0x87u); /* DAC off: triggered */
+        pc = put_write(b->rom, pc, NR30, 0x80u); /* the high bus */
+        pc += d;                                 /* NOPs */
+        pc = put_write(b->rom, pc, NR34, 0x87u);
+        pc += 20u;
+    }
+    b->rom[pc++] = 0x18u; /* JR -2 */
+    b->rom[pc] = 0xFEu;
+    run_rom(b, 4000u);
+    for (i = 0; i < b->count; i++)
+        if (b->events[i].value == 5u)
+            late = 1;
+    GBT_CHECK(t, late);
+    GBT_CHECK(t, !b->backwards);
+    bench_free(b);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -389,6 +513,10 @@ int main(void)
         {"a retrigger corrupts wave RAM", test_retrigger_corrupts},
         {"CH3's length counts 256", test_length_256},
         {"an expired CH3 reads the bus high", test_expired_reads_bus_high},
+        {"a high-bus read inside a run fills the buffer",
+         test_bus_read_inside_a_run},
+        {"a late read is reported in clock order",
+         test_late_read_in_clock_order},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

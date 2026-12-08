@@ -529,9 +529,11 @@ static int sweep_busy(const gb_apu *apu)
  * SameBoy runs the APU at every advance (898, forced), so a calculation
  * that turns CH1 off silences the duty steps after it, not those before;
  * the run is cut into steps of 2 APU cycles, one counter step, to do the
- * same. A late read of the wave bus cuts the run at its cycle, so a level
- * it feeds is reported after the pulse steps before it. lf_div only
- * changes on an odd count, which a single-speed DMG never owes. */
+ * same. A late read of the wave bus due on the run's second cycle cuts
+ * the run there, an even count that leaves lf_div alone, so a level it
+ * feeds is reported after the steps before it; one due on the first cycle
+ * lands first. lf_div only changes on an odd count, which a single-speed
+ * DMG never owes. */
 void gb_apu_run(gb_core_t *gb)
 {
     gb_apu *apu = &gb->apu;
@@ -544,17 +546,23 @@ void gb_apu_run(gb_core_t *gb)
 
         if (sweep_busy(apu) && n > 2u)
             n = 2u;
-        if (apu->wave.bugged_read && n >= apu->wave.bugged_read) {
+        if (apu->wave.bugged_read == 1u) {
+            /* Due on the run's first cycle: nothing reported before it. */
+            land_bugged_read(gb, 0u);
+        } else if (apu->wave.bugged_read && n >= apu->wave.bugged_read) {
             n = apu->wave.bugged_read;
             late = 1;
         } else if (apu->wave.bugged_read) {
+            /* Only an odd count reaches here: the CGB's double speed
+             * (phase 17). A single-speed DMG owes 2 cycles a step and the
+             * late read is due within 2. */
             apu->wave.bugged_read = (uint8_t)(apu->wave.bugged_read - n);
         }
         apu->lf_div = (uint8_t)(apu->lf_div ^ (n & 1u));
         run_sweep(gb, n);
         run_channels(gb, n);
         if (late)
-            land_bugged_read(gb, n - 1u);
+            land_bugged_read(gb, 1u);
         run_wave_bus(apu, n);
         apu->clock += 2u * (uint64_t)n;
         cycles = (uint16_t)(cycles - n);

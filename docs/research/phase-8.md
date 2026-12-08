@@ -1034,7 +1034,36 @@ read window (Blargg `09`, docboy `ch3_read_wave_*` and
 `ch3_retrigger_read_wave_*`) and the write window (Blargg
 `12`, docboy `ch3_write_wave_*`).
 
-`src/core/apu.c`: 1,100 lines of 2,500.
+Independent review of PR #111, no blocking findings (29 mutations, 31
+random ROMs through `sameboy-compare audio --rom`). S1: with period
+`$7FF` and CH3 off but triggered with its DAC on (after its length ran
+out, or triggered with the DAC off and the DAC then turned on), the
+countdown is 0 after every read, so every run leaves a late read due on
+its next run's second cycle. SameBoy's result then depends on how it
+cuts its runs: `sameboy-compare` renders one sample per APU cycle, so
+SameBoy runs one cycle at a time, the late read is reloaded before it
+lands and the buffer keeps the last byte read while CH3 played; at 48 kHz
+its runs are 2 cycles, the late read lands and the buffer is `$FF`, as
+in gb-c. The reviewer's random ROMs differ there and only there (6 of
+31; none without `NR33` `$FF`). The sentence above ("what they decide
+depends only on where the last one ends") does not hold for SameBoy in
+that case; gb-c follows SameBoy at its usual rates, and a difference
+`sameboy-compare audio` reports with CH3 at period `$7FF` on the high bus
+is the bench's, not gb-c's (harness: `/mnt/project-files/pr111-review/`,
+`sb.c`, `gbc.c`). Period `$7FF` is an ultrasonic note, so no commercial
+ROM of the gate is expected to reach it. S2: the late read's countdown
+stepping by a shorter run is only reached with odd counts, the CGB's
+double speed; the code says so. S3: a unit test now puts the high bus's
+first read inside a run, which fills the buffer with `$FF` without the
+late read (it turns red without it). S4: a unit test checks that the
+callback's clocks never go back with a late read and CH1 stepping; on a
+single-speed DMG both fall on the second APU cycle of a counter step, so
+their order within a run shows in no clock and the reviewer's mutation
+that swaps it cannot turn red. While checking it, a late read due on a
+run's first cycle cut a 1-cycle run, which flips `lf_div` for the rest
+of it; it now lands before the channels without cutting.
+
+`src/core/apu.c`: 1,108 lines of 2,500.
 
 ## Amendments to the roadmap (made with this dossier)
 
