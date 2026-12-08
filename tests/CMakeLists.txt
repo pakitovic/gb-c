@@ -174,6 +174,8 @@ gb_add_test(test_apu_pulse unit/test_apu_pulse.c)
 set_tests_properties(test_apu_pulse PROPERTIES LABELS "phase8;core")
 gb_add_test(test_apu_sweep unit/test_apu_sweep.c)
 set_tests_properties(test_apu_sweep PROPERTIES LABELS "phase8;core")
+gb_add_test(test_apu_wave unit/test_apu_wave.c)
+set_tests_properties(test_apu_wave PROPERTIES LABELS "phase8;core")
 
 # --- Harness self-tests ---------------------------------------------------
 # A harness that cannot fail proves nothing: this test contains a false check

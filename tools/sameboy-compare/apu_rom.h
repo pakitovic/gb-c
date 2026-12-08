@@ -14,7 +14,14 @@
  *     CH2 is restarted after its length runs out, and NR22 is written
  *     across one 64 Hz period after pace 1 triggers, so some writes land
  *     while the envelope's step is armed (its countdown reload).
- * The comparison runs it for the frames tests/sameboy-compare/
+ *   - apu-wave: CH3 (M7; D22, sixth step). With reads every 1, 2 and 7
+ *     APU cycles, at each of 24 M-cycles after a trigger: a retrigger
+ *     (wave RAM's corruption, D16), a wave RAM read fed into NR32 and a
+ *     write (the DMG window on wave RAM), NR30 off and on before a
+ *     retrigger (the sample buffer NR30 leaves), and, after the length ran
+ *     out with the DAC on, an NR33 write and a retrigger (the reads
+ *     against the wave bus pulled high and the late read).
+ * The comparison runs them for the frames tests/sameboy-compare/
  * CMakeLists.txt gives.
  */
 #ifndef GBSC_APU_ROM_H

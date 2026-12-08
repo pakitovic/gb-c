@@ -201,44 +201,13 @@
 # ROMs and Gambatte's ch1_init_reset_sweep_counter_timing_4 fail again as
 # SameBoy does, so their EXPECT fail is back and the lists that held it
 # off (gb_docboy_apu_until_sweep, gb_gambatte_until_sweep) are gone.
-set(GB_ROM_PENDING
-  # CH3 (sixth step): sample buffer, wave RAM access and retrigger
-  # corruption.
-  blargg-dmg-sound-09-wave-read-while-on
-  blargg-dmg-sound-10-wave-trigger-while-on
-  blargg-dmg-sound-12-wave-write-while-on
-  docboy-apu-ch3-corrupt-wave-period7-delay12
-  docboy-apu-ch3-corrupt-wave-period7-delay19
-  docboy-apu-ch3-corrupt-wave-period7-delay26
-  docboy-apu-ch3-corrupt-wave-period7-delay33
-  docboy-apu-ch3-corrupt-wave-period7-delay40
-  docboy-apu-ch3-corrupt-wave-period7-delay47
-  docboy-apu-ch3-corrupt-wave-period7-delay5
-  docboy-apu-ch3-corrupt-wave-period7-delay54
-  docboy-apu-ch3-corrupt-wave-period7-delay61
-  docboy-apu-ch3-corrupt-wave-period7-delay68
-  docboy-apu-ch3-corrupt-wave-period7-delay75
-  docboy-apu-ch3-corrupt-wave-period7-delay82
-  docboy-apu-ch3-read-wave-period1-delay0
-  docboy-apu-ch3-read-wave-period1-delay1
-  docboy-apu-ch3-read-wave-period1-delay2
-  docboy-apu-ch3-read-wave-period3-delay0
-  docboy-apu-ch3-read-wave-period3-delay3
-  docboy-apu-ch3-read-wave-period3-delay6
-  docboy-apu-ch3-read-wave-period5-delay1
-  docboy-apu-ch3-read-wave-period5-delay11
-  docboy-apu-ch3-read-wave-period5-delay6
-  docboy-apu-ch3-retrigger-read-wave-period255-delay481-0
-  docboy-apu-ch3-retrigger-read-wave-period255-delay481-1
-  docboy-apu-ch3-retrigger-read-wave-period5-delay10-1
-  docboy-apu-ch3-retrigger-read-wave-period5-delay10-6
-  docboy-apu-ch3-retrigger-read-wave-period5-delay11-1
-  docboy-apu-ch3-retrigger-read-wave-period5-delay11-6
-  docboy-apu-ch3-retrigger-read-wave-period5-delay12-1
-  docboy-apu-ch3-retrigger-read-wave-period5-delay12-6
-  docboy-apu-ch3-retrigger-read-wave-period5-delay9-1
-  docboy-apu-ch3-retrigger-read-wave-period5-delay9-6
-  docboy-apu-ch3-write-wave-period5-delay1
-  docboy-apu-ch3-write-wave-period5-delay6
-  # Mix (eighth step): Blargg's combined ROM against SameBoy's image.
-  blargg-dmg-sound)
+#
+# CH3 (D22, sixth step: the wave channel's reads of wave RAM, the DMG
+# window on wave RAM while it plays, the retrigger corruption, NR32's
+# shift and the reads that go on against the wave bus pulled high after
+# its length runs out) lets Blargg's 09, 10 and 12 and docboy's 33 CH3
+# ROMs that waited pass: they leave the list. So does Blargg's combined
+# ROM, listed with the eighth step: its image is SameBoy's, whose CH4
+# shows the same results with gb-c's partial CH4 (D29). The list is
+# empty.
+set(GB_ROM_PENDING)
