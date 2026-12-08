@@ -71,6 +71,16 @@ static const char *const apu_names[] = {
     "square_channels[1].envelope_clock.clock",
     "square_channels[1].envelope_clock.should_lock",
     "square_channels[1].just_reloaded",
+    /* CH1's sweep (D22, fifth step). */
+    "square_sweep_countdown",
+    "square_sweep_calculate_countdown",
+    "square_sweep_calculate_countdown_reload_timer",
+    "sweep_length_addend",
+    "shadow_sweep_sample_length",
+    "unshifted_sweep",
+    "square_sweep_instant_calculation_done",
+    "channel_1_restart_hold",
+    "channel1_completed_addend",
 };
 #define APU_FIELDS (sizeof apu_names / sizeof apu_names[0])
 
@@ -245,7 +255,8 @@ static void check_against(gbt_ctx *t, gbsc_rom_kind kind, const char *file)
     }
     GBT_CHECK(t, gb_peek(b->gb, 0xFFFFu) == want.ie);
     /* The frame sequencer and the lengths (D15; D22, third step), the
-     * pulse channels and their envelope (fourth step). */
+     * pulse channels and their envelope (fourth step), CH1's sweep (fifth
+     * step). */
     {
         const gb_apu *apu = &b->gb->apu;
         const unsigned have[APU_FIELDS] = {
@@ -286,6 +297,15 @@ static void check_against(gbt_ctx *t, gbsc_rom_kind kind, const char *file)
             apu->square[1].env_clock,
             apu->square[1].env_lock_next,
             apu->square[1].just_reloaded,
+            apu->sweep_countdown,
+            apu->sweep_calc,
+            apu->sweep_reload,
+            apu->sweep_addend,
+            apu->sweep_shadow,
+            apu->sweep_unshifted,
+            apu->sweep_instant,
+            apu->restart_hold,
+            apu->completed_addend,
         };
 
         for (i = 0; i < APU_FIELDS; i++)

@@ -11,15 +11,16 @@
  * D22, second step: the register file and NR52's power. Third step: the
  * frame sequencer and the length counters (M1, M5). Fourth step: the APU
  * cycles, the pulse channels and their envelope (M3, M6), and the levels
- * and the mix reported through gb_callbacks.audio (D13). The sweep, CH3,
- * CH4 and the rest of the mix come with the later steps, and each brings
- * the state it needs.
+ * and the mix reported through gb_callbacks.audio (D13). Fifth step: CH1's
+ * sweep (M4). CH3, CH4 and the rest of the mix come with the later steps,
+ * and each brings the state it needs.
  */
 #include "core.h"
 
 #include <string.h>
 
 /* Register offsets from $FF10 (Pan Docs, "Audio Registers"). */
+#define NR10      0x00u
 #define NR11      0x01u
 #define NR12      0x02u
 #define NR13      0x03u
@@ -193,6 +194,15 @@ static void clear_state(gb_apu *apu)
     memset(apu->length_enabled, 0, sizeof apu->length_enabled);
     memset(apu->square, 0, sizeof apu->square);
     memset(apu->samples, 0, sizeof apu->samples);
+    apu->sweep_countdown = 0u;
+    apu->sweep_calc = 0u;
+    apu->sweep_reload = 0u;
+    apu->sweep_unshifted = 0u;
+    apu->sweep_instant = 0u;
+    apu->restart_hold = 0u;
+    apu->sweep_addend = 0u;
+    apu->sweep_shadow = 0u;
+    apu->completed_addend = 0u;
     apu->enabled = 0u;
     apu->div_divider = 0u;
     apu->skip_div_event = SKIP_INACTIVE;
@@ -217,10 +227,13 @@ void gb_apu_reset(gb_core_t *gb, int power_on)
         /* SameBoy's state at the handoff (post-boot dump, "APU" lines):
          * eleven DIV-APU events since the boot ROM powered the APU, CH1's
          * length from its NR11 = $80, and CH1 sounding the chime's second
-         * note, its envelope run down to 0 and locked there. */
+         * note, its envelope run down to 0 and locked there; with NR10
+         * $00 its trigger set the sweep's pace count to 7, and the ticks
+         * since have taken it round to 2. */
         apu->div_divider = 0x11u;
         apu->length[0] = 0x40u;
         apu->lf_div = 1u;
+        apu->sweep_countdown = 2u;
         ch1->period = 0x7C1u;
         ch1->countdown = 0x0Bu;
         ch1->index = 2u;
@@ -317,19 +330,130 @@ static void run_squares(gb_core_t *gb, uint16_t cycles)
     }
 }
 
-/* GB_apu_run(gb, true), 885-1160: the owed cycles at once. lf_div only
- * changes on an odd count, which a single-speed DMG never owes. */
+/* --- CH1's sweep (M4) ----------------------------------------------------- */
+
+/* sweep_calculation_done(), 642-656: the delayed calculation lands.
+ * Unless the trigger's hold is still on, the shadow period takes CH1's
+ * period; in negate mode the addend is complemented, so the next tick
+ * subtracts; in increase mode a sum past $7FF turns CH1 off (Pan Docs,
+ * "Frequency Sweep", the overflow check). The addend is kept for NR10's
+ * negate lock. */
+static void sweep_done(gb_core_t *gb)
+{
+    gb_apu *apu = &gb->apu;
+    uint8_t nr10 = apu->regs[NR10];
+
+    if (apu->restart_hold == 0u)
+        apu->sweep_shadow = apu->square[0].period;
+    if (nr10 & 8u)
+        apu->sweep_addend ^= 0x7FFu;
+    if (apu->sweep_shadow + apu->sweep_addend > 0x7FFu && !(nr10 & 8u))
+        stop_channel(gb, 0u);
+    apu->completed_addend = apu->sweep_addend;
+}
+
+/* trigger_sweep_calculation(), 658-684: a tick that finds the pace count
+ * at 7 with a pace set gives CH1, with a shift, the period the last
+ * calculation made (Pan Docs, "Frequency Sweep"); the addend becomes the
+ * new period shifted (unless the trigger's hold is on), and the next
+ * calculation is armed: a timer of 1 + lf_div 1 MiHz steps, then the
+ * shift's. With shift 0 the period stays and the check lands as soon as
+ * the timer ends. SameBoy sets the timer to 1 during a DIV write, a line
+ * it calls a hack (673-677); no gate test needs it, so it stays out
+ * (D17). */
+static void start_sweep(gb_core_t *gb)
+{
+    gb_apu *apu = &gb->apu;
+    gb_apu_square *ch1 = &apu->square[0];
+    uint8_t nr10 = apu->regs[NR10];
+    unsigned shift = nr10 & 7u;
+
+    if (!(nr10 & 0x70u) || apu->sweep_countdown != 7u)
+        return;
+    if (shift)
+        ch1->period = (uint16_t)((apu->sweep_addend + apu->sweep_shadow
+                                  + ((nr10 & 8u) != 0u))
+                                 & 0x7FFu);
+    if (apu->restart_hold == 0u)
+        apu->sweep_addend = (uint16_t)(ch1->period >> shift);
+    apu->sweep_calc = (uint8_t)shift;
+    apu->sweep_reload = (uint8_t)(1u + apu->lf_div);
+    apu->sweep_unshifted = (uint8_t)(shift == 0u);
+    apu->sweep_countdown = (uint8_t)(((nr10 >> 4) & 7u) ^ 7u);
+    if (shift == 0u)
+        apu->sweep_instant = 1u;
+}
+
+/* The sweep through `cycles` APU cycles (GB_apu_run(), 979-1014): the
+ * timer counts 1 MiHz steps, then the calculation's countdown, paused
+ * while NR10's shift is 0 unless the tick found it 0; whichever ends
+ * lands the calculation. The trigger's hold counts APU cycles. On a
+ * single-speed DMG two parts never act and are kept for the CGB (phase
+ * 17): an odd count (gb_apu_count() owes 2 a step), and sweep_unshifted
+ * with a countdown running (only double speed loads one with shift 0). */
+static void run_sweep(gb_core_t *gb, uint16_t cycles)
+{
+    gb_apu *apu = &gb->apu;
+    unsigned steps = cycles / 2u + ((cycles & 1u) && !apu->lf_div);
+
+    if (apu->sweep_reload > steps) {
+        apu->sweep_reload = (uint8_t)(apu->sweep_reload - steps);
+        steps = 0u;
+    } else {
+        if (apu->sweep_reload && !apu->sweep_calc && apu->sweep_instant)
+            sweep_done(gb);
+        apu->sweep_instant = 0u;
+        steps -= apu->sweep_reload;
+        apu->sweep_reload = 0u;
+    }
+    if (apu->sweep_calc && ((apu->regs[NR10] & 7u) || apu->sweep_unshifted)) {
+        if (apu->sweep_calc > steps) {
+            apu->sweep_calc = (uint8_t)(apu->sweep_calc - steps);
+        } else {
+            apu->sweep_calc = 0u;
+            sweep_done(gb);
+        }
+    }
+    apu->restart_hold =
+        apu->restart_hold > cycles ? (uint8_t)(apu->restart_hold - cycles) : 0u;
+}
+
+/* Whether the sweep can change in the next cycles: a timer or the hold
+ * running, or a countdown that is not paused. SameBoy forces a run for
+ * any pending countdown (898), paused too; a paused one (NR10's shift
+ * cleared mid-calculation, until the next trigger with a shift or
+ * power-off) changes nothing, so the 2-cycle steps are skipped for it. */
+static int sweep_busy(const gb_apu *apu)
+{
+    return apu->sweep_reload || apu->restart_hold
+           || (apu->sweep_calc
+               && ((apu->regs[NR10] & 7u) || apu->sweep_unshifted));
+}
+
+/* GB_apu_run(gb, true), 885-1160: the owed cycles, the sweep before the
+ * pulse channels. While a sweep calculation or the trigger's hold is
+ * pending SameBoy runs the APU at every advance (898, forced), so a
+ * calculation that turns CH1 off silences the duty steps after it, not
+ * those before; the run is cut into steps of 2 APU cycles, one counter
+ * step, to do the same. lf_div only changes on an odd count, which a
+ * single-speed DMG never owes. */
 void gb_apu_run(gb_core_t *gb)
 {
     gb_apu *apu = &gb->apu;
     uint16_t cycles = apu->cycles;
 
-    if (cycles == 0u)
-        return;
     apu->cycles = 0u;
-    apu->lf_div = (uint8_t)(apu->lf_div ^ (cycles & 1u));
-    run_squares(gb, cycles);
-    apu->clock += 2u * (uint64_t)cycles;
+    while (cycles > 0u) {
+        uint16_t n = cycles;
+
+        if (sweep_busy(apu) && n > 2u)
+            n = 2u;
+        apu->lf_div = (uint8_t)(apu->lf_div ^ (n & 1u));
+        run_sweep(gb, n);
+        run_squares(gb, n);
+        apu->clock += 2u * (uint64_t)n;
+        cycles = (uint16_t)(cycles - n);
+    }
 }
 
 /* --- The frame sequencer -------------------------------------------------- */
@@ -386,8 +510,9 @@ static void tick_envelope(gb_core_t *gb, unsigned ch)
 /* GB_apu_div_event(), 704-797: the frame sequencer steps. Every eighth
  * step counts each unarmed envelope down (722-734); an armed envelope
  * steps (739-748); odd steps clock the lengths (750-792), and a length
- * that reaches 0 stops its channel. CH4's envelope (step 7) and the sweep
- * (step 5) come with their channels. */
+ * that reaches 0 stops its channel; every fourth step counts the sweep's
+ * pace and may start a calculation (792-796). CH4's envelope comes with
+ * CH4 (step 7). */
 void gb_apu_div_event(gb_core_t *gb)
 {
     gb_apu *apu = &gb->apu;
@@ -412,11 +537,14 @@ void gb_apu_div_event(gb_core_t *gb)
     for (ch = 0; ch < 2u; ch++)
         if (apu->square[ch].env_clock)
             tick_envelope(gb, ch);
-    if (!(apu->div_divider & 1u))
-        return;
-    for (ch = 0; ch < 4u; ch++)
-        if (apu->length_enabled[ch] && clock_length(apu, ch))
-            stop_channel(gb, ch);
+    if (apu->div_divider & 1u)
+        for (ch = 0; ch < 4u; ch++)
+            if (apu->length_enabled[ch] && clock_length(apu, ch))
+                stop_channel(gb, ch);
+    if ((apu->div_divider & 3u) == 3u) {
+        apu->sweep_countdown = (uint8_t)((apu->sweep_countdown + 1u) & 7u);
+        start_sweep(gb);
+    }
 }
 
 /* GB_apu_div_secondary_event(), 799-822: on the rising edge of counter
@@ -557,7 +685,7 @@ static void write_period(gb_apu_square *sq, uint16_t period)
  * and the envelope countdown reload from NRx2, the envelope unlocks, and
  * a channel off with its DAC on turns on, feeding nothing new until its
  * first step. On a DMG the duty clock runs while the DAC is on (PR #790).
- * CH1's sweep comes with the fifth step. */
+ * CH1's sweep has its own part (trigger_sweep()). */
 static void trigger_square(gb_core_t *gb, unsigned ch)
 {
     gb_apu *apu = &gb->apu;
@@ -578,6 +706,70 @@ static void trigger_square(gb_core_t *gb, unsigned ch)
         update_sample(gb, ch, 0u, 0u);
         sq->suppressed = 1u;
     }
+}
+
+/* CH1's trigger, the sweep's part (1995-2020): the shadow period and the
+ * last addend clear; with a shift the trigger runs a calculation and its
+ * overflow check (Pan Docs, "Frequency Sweep"), 2 1 MiHz steps away (3
+ * with lf_div 0) and one more from off; the trigger's hold keeps the
+ * next tick's addend for 2 - lf_div APU cycles. */
+static void trigger_sweep(gb_core_t *gb, int was_active)
+{
+    gb_apu *apu = &gb->apu;
+    uint8_t nr10 = apu->regs[NR10];
+    unsigned shift = nr10 & 7u;
+
+    apu->sweep_instant = 0u;
+    apu->sweep_shadow = 0u;
+    apu->completed_addend = 0u;
+    apu->sweep_addend = 0u;
+    if (shift) {
+        apu->sweep_calc = (uint8_t)shift;
+        apu->sweep_reload = (uint8_t)(apu->lf_div ? 2u : 3u);
+        apu->sweep_unshifted = 0u;
+        if (!was_active)
+            apu->sweep_reload++;
+        apu->sweep_addend = (uint16_t)(apu->square[0].period >> shift);
+    }
+    apu->restart_hold = (uint8_t)(2u - apu->lf_div);
+    apu->sweep_countdown = (uint8_t)(((nr10 >> 4) & 7u) ^ 7u);
+}
+
+/* nr10_write_glitch(), 1223-1291, a DMG in single speed: an NR10 write
+ * while a calculation is pending, past its timer, with the shift at 0
+ * (the countdown paused) and lf_div 1, steps the countdown once, and
+ * lands the calculation if that leaves 1 or less. SameBoy's other cases
+ * are the CGB's double speed. */
+static void nr10_glitch(gb_core_t *gb)
+{
+    gb_apu *apu = &gb->apu;
+
+    if (apu->sweep_reload > 1u || (apu->sweep_reload == 1u && !apu->lf_div))
+        return;
+    if (apu->sweep_calc && !(apu->regs[NR10] & 7u) && apu->lf_div) {
+        apu->sweep_calc--;
+        if (apu->sweep_calc <= 1u) {
+            apu->sweep_calc = 0u;
+            sweep_done(gb);
+        }
+    }
+}
+
+/* NR10 (1852-1869): the glitch first, then the new value; leaving negate
+ * mode after a calculation subtracted turns CH1 off (Pan Docs, "Obscure
+ * Behavior"), the old negate counting as set on a DMG; and a pace written
+ * when the count is at 7 starts a calculation now. */
+static void write_nr10(gb_core_t *gb, uint8_t value)
+{
+    gb_apu *apu = &gb->apu;
+
+    if (apu->sweep_calc || apu->sweep_reload)
+        nr10_glitch(gb);
+    apu->regs[NR10] = value;
+    if (apu->sweep_shadow + apu->completed_addend + 1u > 0x7FFu
+        && !(value & 8u))
+        stop_channel(gb, 0u);
+    start_sweep(gb);
 }
 
 /* The channel an NRx2, NR30 or NRx4 address belongs to: the five
@@ -627,6 +819,9 @@ void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
         return;
     }
     switch (off) {
+    case NR10:
+        write_nr10(gb, value);
+        break;
     case NR52:
         /* Off feeds every DAC 0, then clears NR10-NR51 and the whole APU
          * state, lengths included; wave RAM is kept (1821-1850). On from
@@ -668,14 +863,20 @@ void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
                      (uint16_t)((apu->square[ch].period & 0x700u) | value));
         break;
     case NR14:
-    case NR24:
+    case NR24: {
+        int was_active = apu->active[ch];
+
         write_period(
             &apu->square[ch],
             (uint16_t)((apu->square[ch].period & 0xFFu) | ((value & 7u) << 8)));
-        if (value & TRIGGER)
+        if (value & TRIGGER) {
             trigger_square(gb, ch);
+            if (ch == 0u)
+                trigger_sweep(gb, was_active);
+        }
         write_length_enable(gb, ch, value);
         break;
+    }
     case NR34:
     case NR44:
         /* A trigger turns its channel on if its DAC is on (Pan Docs,

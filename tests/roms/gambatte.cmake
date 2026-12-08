@@ -30,11 +30,6 @@
 # EXPECT fail, as SameBoy fails them (D19).
 #
 # PHASE 8: pending (pending.cmake) until each mechanism lands (D22).
-# ch1_init_reset_sweep_counter_timing_4 expects sound, which SameBoy's
-# sweep silences: before the sweep lands (D22, fifth step) gb-c passes it,
-# so it is not EXPECT fail until then (gb_gambatte_until_sweep), as
-# docboy.cmake does with D25's ROMs (D29). The fifth step takes this list
-# out.
 #
 # Held-out (D10 of the roadmap, maintainer's decision of 2026-12-07): the
 # 50 ROMs with a DMG hexadecimal result, *_out<hex>, judged on the last
@@ -46,8 +41,6 @@ set(gb_gambatte_known_fail
   ch1_init_reset_sweep_counter_timing_4
   ch2_init_reset_env_counter_timing_11
   ch2_init_reset_env_counter_timing_5)
-
-set(gb_gambatte_until_sweep ch1_init_reset_sweep_counter_timing_4)
 
 # <ROM file>, under gambatte/sound/.
 set(gb_gambatte_outaudio
@@ -148,9 +141,7 @@ foreach(rom IN LISTS gb_gambatte_outaudio)
   string(REPLACE "_" "-" name "${stem}")
   set(expect "")
   set(labels gate)
-  if(stem IN_LIST gb_gambatte_until_sweep)
-    set(labels "")
-  elseif(stem IN_LIST gb_gambatte_known_fail)
+  if(stem IN_LIST gb_gambatte_known_fail)
     set(expect EXPECT fail)
     set(labels "")
   endif()

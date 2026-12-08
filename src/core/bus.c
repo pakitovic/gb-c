@@ -747,6 +747,11 @@ uint8_t gb_cpu_cycle_read(gb_cpu *cpu, uint16_t addr)
     uint8_t value;
 
     gb_bus_sync(gb);
+    /* The APU runs what it owes before a read of its registers (SameBoy
+     * GB_apu_read(), Core/apu.c:1181): NR52's channel flags see a sweep
+     * calculation that landed in this instruction. */
+    if (addr >= 0xFF10u && addr <= 0xFF3Fu)
+        gb_apu_run(gb);
     value = cpu_read(gb, addr);
     m_cycle(gb);
     return value;
