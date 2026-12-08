@@ -229,6 +229,23 @@ void gb_joypad_write(gb_core_t *gb, uint8_t value);
 /* $FF10-$FF3F: 48 addresses, wave RAM the last 16. */
 #define GB_APU_REGS 0x30u
 
+/* A pulse channel, CH1 or CH2, as SameBoy's GB_apu_t holds it (M3, M6):
+ * square_channels[], square_clock_active[], square_duty_output[]. */
+typedef struct gb_apu_square {
+    uint16_t period;       /* sample_length: NRx3 and NRx4 bits 2-0 */
+    uint16_t countdown;    /* sample_countdown, APU cycles to a duty step */
+    uint8_t index;         /* current_sample_index, the duty position 0-7 */
+    uint8_t volume;        /* current_volume */
+    uint8_t env_countdown; /* volume_countdown */
+    uint8_t env_clock;     /* envelope_clock.clock: a step is armed */
+    uint8_t env_locked;    /* envelope_clock.locked */
+    uint8_t env_lock_next; /* envelope_clock.should_lock */
+    uint8_t just_reloaded; /* the last run ended on a duty step */
+    uint8_t suppressed;    /* sample_surpressed: no step since a trigger */
+    uint8_t clock_active;  /* PR #790: the duty clock runs past expiry */
+    uint8_t duty_output;   /* PR #790: the duty bit latched at each step */
+} gb_apu_square;
+
 typedef struct gb_apu {
     /* $FF10-$FF3F as last written, wave RAM included: SameBoy's
      * io_registers[] (Core/apu.c). Reads OR in the bits that read 1. */
@@ -243,6 +260,19 @@ typedef struct gb_apu {
      * pulse_length, up to 256 for CH3), and NRx4 bit 6 as last written. */
     uint16_t length[4];
     uint8_t length_enabled[4];
+    /* APU cycles (2 MiHz) owed since the last gb_apu_run(), SameBoy's
+     * apu_cycles: the counter step adds 2 (timing.c:316), none while
+     * stopped. clock is the T-cycle they start at, so a change k cycles
+     * into a run is reported at clock + 2k (D12, D13). */
+    uint16_t cycles;
+    uint64_t clock;
+    uint8_t lf_div; /* SameBoy's 1 MiHz phase, 1 from GB_apu_init() */
+    gb_apu_square square[2];
+    /* The level each channel's DAC was last fed, held while the DAC is
+     * off (SameBoy's samples[], update_sample_internal()). */
+    uint8_t samples[4];
+    /* What gb_callbacks.audio last reported, by gb_audio_what (D13). */
+    uint8_t reported[GB_AUDIO_WHAT_COUNT];
 } gb_apu;
 
 /* Power-on state if power_on, else the DMG boot ROM's handoff at $0100
@@ -253,6 +283,14 @@ uint8_t gb_apu_read(const gb_core_t *gb, uint8_t reg);
 void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value);
 /* The DIV-APU event: a falling edge of counter bit 12 (timer.c). */
 void gb_apu_div_event(gb_core_t *gb);
+/* The secondary event: a rising edge of counter bit 12 (timer.c). */
+void gb_apu_div_secondary_event(gb_core_t *gb);
+/* The counter stepped: two APU cycles more are owed (timer.c). */
+void gb_apu_count(gb_core_t *gb);
+/* Runs the APU cycles owed (SameBoy's GB_apu_run(gb, true)). */
+void gb_apu_run(gb_core_t *gb);
+/* Reports every value of gb_audio_what again from 0 (gb.h, D13). */
+void gb_apu_report_all(gb_core_t *gb);
 
 /* --- PPU (ppu.c; phase-4.md, M1-M6, M9, M12, D1) ------------------------ */
 

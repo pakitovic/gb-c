@@ -388,7 +388,10 @@ list(APPEND gb_sc_tests ${gb_sc_battery_tests})
 # (above): it passes only on a reported difference ("audio differs"), so
 # a tool error or a crash stays red, and so does "no difference" the day
 # it agrees. The change that makes one agree removes it from
-# gb_sc_audio_pending in the same commit.
+# gb_sc_audio_pending in the same commit. The pulse channels and their
+# envelope (D22, fourth step) make 03 and 08 agree; the others differ
+# first where a later step's mechanism acts: the sweep (01, 04-07, 11;
+# 01 writes NR10 with CH1 on), CH4 (02) and CH3 (09, 10, 12).
 set(gb_sc_audio_roms
   "01-registers|400" "02-len ctr|900" "03-trigger|1350" "04-sweep|450"
   "05-sweep details|450" "06-overflow on trigger|400"
@@ -403,6 +406,13 @@ foreach(entry IN LISTS gb_sc_audio_roms)
   list(APPEND gb_sc_audio_tests sameboy_audio_blargg_dmg_sound_${number})
 endforeach()
 set(gb_sc_audio_pending ${gb_sc_audio_tests})
+list(REMOVE_ITEM gb_sc_audio_pending sameboy_audio_blargg_dmg_sound_03
+  sameboy_audio_blargg_dmg_sound_08)
+# The pulse channels' synthetic ROM (apu_rom.h; D16, D22 fourth step): the
+# DMG NRx2 writes at armed, unarmed and locked envelopes, and NRx1, NRx3
+# and NRx4 writes and retriggers at every M-cycle of a duty step. It
+# writes its last register before frame 732 (391 frames from $0100).
+list(APPEND gb_sc_audio_tests sameboy_audio_apu-pulse)
 list(APPEND gb_sc_tests ${gb_sc_audio_tests})
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
@@ -767,6 +777,13 @@ foreach(entry IN LISTS gb_sc_audio_roms)
       PASS_REGULAR_EXPRESSION "^no difference in ${frames} frames")
   endif()
 endforeach()
+
+add_test(NAME sameboy_audio_apu-pulse
+  COMMAND sameboy-compare audio --boot-rom "${gb_sc_boot_rom}"
+          --synthetic apu-pulse --frames 780)
+set_tests_properties(sameboy_audio_apu-pulse PROPERTIES
+  SKIP_RETURN_CODE 77
+  PASS_REGULAR_EXPRESSION "^no difference in 780 frames")
 
 foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
   add_test(NAME sameboy_compare_${rom}

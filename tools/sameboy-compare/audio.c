@@ -175,13 +175,19 @@ void gbsc_audio_report_writes(const gbsc_audio_log *log, uint64_t clock,
 {
     unsigned kept = log->write_count < GBSC_AUDIO_WRITES ? log->write_count
                                                          : GBSC_AUDIO_WRITES;
-    unsigned i;
+    unsigned before = 0, i;
 
+    for (i = 0; i < kept; i++)
+        if (log->writes[(log->write_count - kept + i) % GBSC_AUDIO_WRITES].clock
+            < clock)
+            before++;
     for (i = 0; i < kept; i++) {
         const gbsc_audio_write *w =
             &log->writes[(log->write_count - kept + i) % GBSC_AUDIO_WRITES];
         char line[64];
         if (w->clock >= clock)
+            continue;
+        if (before-- > GBSC_AUDIO_SHOWN)
             continue;
         snprintf(line, sizeof line, "  $%04X <- $%02X at %" PRIu64,
                  (unsigned)w->address, (unsigned)w->value, w->clock);

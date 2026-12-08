@@ -107,15 +107,19 @@ void gb_timer_set_counter(gb_core_t *gb, uint16_t value)
 {
     gb_timer *t = &gb->timer;
     unsigned falling = (unsigned)t->counter & ~(unsigned)value;
+    unsigned rising = ~(unsigned)t->counter & (unsigned)value;
 
     t->counter = value;
     sample_input(t);
     if (falling & SERIAL_CLOCK_BIT)
         gb_serial_counter_edge(gb);
-    /* DIV bit 4 falling is the APU's DIV-APU event (Pan Docs, "DIV-APU";
-     * SameBoy GB_set_internal_div_counter(), Core/timing.c:283-287). */
+    /* DIV bit 4 falling is the APU's DIV-APU event (Pan Docs, "DIV-APU");
+     * rising, its secondary event, which arms the envelopes (SameBoy
+     * GB_set_internal_div_counter(), Core/timing.c:283-292). */
     if (falling & DIV_APU_BIT)
         gb_apu_div_event(gb);
+    else if (rising & DIV_APU_BIT)
+        gb_apu_div_secondary_event(gb);
 }
 
 /* The end of cycle A loads TMA and requests the interrupt; the end of
@@ -140,6 +144,9 @@ void gb_timer_m_cycle(gb_core_t *gb)
         t->reload = TIMA_RELOADED;
     }
     gb_timer_set_counter(gb, (uint16_t)(t->counter + 4u));
+    /* Two APU cycles per counter step, after its events (SameBoy
+     * timers_run(), Core/timing.c:315-316; phase-8.md, D12). */
+    gb_apu_count(gb);
 }
 
 /* $FF04-$FF07. TAC's unused bits read 1 (Pan Docs; SameBoy reads
@@ -197,6 +204,9 @@ void gb_cpu_div_reset(gb_cpu *cpu, unsigned held)
 {
     gb_core_t *gb = (gb_core_t *)(void *)cpu;
 
+    /* The APU counts nothing while stopped (timing.c:299-305): what it is
+     * owed runs now, so its clock starts again with the counter. */
+    gb_apu_run(gb);
     gb_timer_write(gb, 0x04u, 0x00u);
     gb->timer.held = (uint8_t)held;
 }

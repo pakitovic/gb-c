@@ -250,6 +250,7 @@ gb_status gb_load_rom(gb_core_t *gb, const uint8_t *rom, size_t size)
     if (status == GB_OK) {
         gb->cart_clock = gb->clocks; /* the new clock starts now (D14) */
         report_motor_off(gb, motor);
+        gb_apu_report_all(gb); /* gb.h: the audio values start again */
     }
     return status;
 }
@@ -314,6 +315,7 @@ uint32_t gb_step(gb_core_t *gb)
     uint64_t start = gb->clocks;
 
     run_instruction(gb);
+    gb_apu_run(gb); /* the audio callback reaches the step's end (D13) */
     return (uint32_t)(gb->clocks - start);
 }
 
@@ -328,6 +330,7 @@ uint32_t gb_run_frame(gb_core_t *gb)
     gb->ppu.frame_ended = 0u;
     while (!gb->ppu.frame_ended && !gb->stop_requested)
         run_instruction(gb);
+    gb_apu_run(gb); /* the audio callback reaches the frame's end (D13) */
     gb->ppu.frame_ended = 0u;
     gb->stop_requested = 0u;
     return (uint32_t)(gb->clocks - start);

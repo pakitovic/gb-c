@@ -40,7 +40,11 @@ typedef struct gbsc_audio_write {
     uint8_t value;
 } gbsc_audio_write;
 
-#define GBSC_AUDIO_WRITES 16u
+/* The writes kept for the report: enough for the frame being compared,
+ * whose changes may come after many more writes (the comparison runs a
+ * frame at a time); the report shows the last GBSC_AUDIO_SHOWN. */
+#define GBSC_AUDIO_WRITES 4096u
+#define GBSC_AUDIO_SHOWN  16u
 
 /* One side's stream. Changes are kept until compared and dropped then, so
  * a long run holds only the changes of the frame in progress. */
@@ -93,8 +97,8 @@ gbsc_audio_status gbsc_audio_compare(gbsc_audio_log *a, gbsc_audio_log *b,
 /* The name of what: "CH1".."CH4", "NR50", "NR51", "DACS" or "?". */
 const char *gbsc_audio_what_name(unsigned what);
 
-/* Calls emit once per recorded write before clock, oldest first, as
- * "  $FFxx <- $vv at <clock>". */
+/* Calls emit once per recorded write of the last GBSC_AUDIO_SHOWN before
+ * clock, oldest first, as "  $FFxx <- $vv at <clock>". */
 void gbsc_audio_report_writes(const gbsc_audio_log *log, uint64_t clock,
                               void (*emit)(void *user, const char *line),
                               void *user);
