@@ -163,6 +163,29 @@ static size_t restart_cases(uint8_t *rom, size_t at)
     return at;
 }
 
+/* NR22 written while CH2's envelope step is armed: from the secondary
+ * event that finds the countdown run out (set_envelope_clock()) to the
+ * DIV-APU tick, about 4,096 clocks once per 64 Hz period. nrx2_glitch()
+ * then reloads the countdown from the new pace, which moves the next
+ * step a period or more away. Pace 1 envelopes are triggered and written
+ * every 500 M-cycles across one period, then left to run for 20,000
+ * M-cycles (80,000 clocks), past the next step. */
+static size_t armed_cases(uint8_t *rom, size_t at)
+{
+    static const uint8_t pairs[][2] = {{0xF1, 0xF3}, {0x11, 0x1A}};
+    unsigned p, d;
+
+    for (p = 0; p < sizeof pairs / sizeof pairs[0]; p++)
+        for (d = 0; d < 18000u; d += 500u) {
+            at = write_reg(rom, at, NR22, pairs[p][0]);
+            at = write_reg(rom, at, NR24, 0x87); /* trigger */
+            at = delay(rom, at, d + 1u);
+            at = write_reg(rom, at, NR22, pairs[p][1]);
+            at = delay(rom, at, 20000u);
+        }
+    return at;
+}
+
 /* clang-format off */
 static const uint8_t start[] = {
     0xF3,                   /* DI */
@@ -186,6 +209,7 @@ int gbsc_make_apu_rom(uint8_t *rom, const char *name)
     at += sizeof start;
     at = timing_cases(rom, at);
     at = restart_cases(rom, at);
+    at = armed_cases(rom, at);
     at = zombie_cases(rom, at);
     if (at + 2u > 0x4000u) /* the zombie table starts at $4000 */
         return -1;

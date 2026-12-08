@@ -411,7 +411,7 @@ list(REMOVE_ITEM gb_sc_audio_pending sameboy_audio_blargg_dmg_sound_03
 # The pulse channels' synthetic ROM (apu_rom.h; D16, D22 fourth step): the
 # DMG NRx2 writes at armed, unarmed and locked envelopes, and NRx1, NRx3
 # and NRx4 writes and retriggers at every M-cycle of a duty step. It
-# writes its last register before frame 613, past the boot ROM's 250.
+# writes its last register before frame 732 (391 frames from $0100).
 list(APPEND gb_sc_audio_tests sameboy_audio_apu-pulse)
 list(APPEND gb_sc_tests ${gb_sc_audio_tests})
 
@@ -780,10 +780,10 @@ endforeach()
 
 add_test(NAME sameboy_audio_apu-pulse
   COMMAND sameboy-compare audio --boot-rom "${gb_sc_boot_rom}"
-          --synthetic apu-pulse --frames 650)
+          --synthetic apu-pulse --frames 780)
 set_tests_properties(sameboy_audio_apu-pulse PROPERTIES
   SKIP_RETURN_CODE 77
-  PASS_REGULAR_EXPRESSION "^no difference in 650 frames")
+  PASS_REGULAR_EXPRESSION "^no difference in 780 frames")
 
 foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
   add_test(NAME sameboy_compare_${rom}

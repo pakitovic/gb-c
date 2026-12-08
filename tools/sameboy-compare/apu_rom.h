@@ -10,7 +10,10 @@
  *     writes (SameBoy nrx2_glitch(), Core/apu.c:555-569) meet armed,
  *     unarmed and locked envelopes; then CH1 and CH2 take NRx3, NRx4 and
  *     NRx1 writes and retriggers at every M-cycle of a duty step, so the
- *     period reload, the duty latch and the trigger delay are compared.
+ *     period reload, the duty latch and the trigger delay are compared;
+ *     CH2 is restarted after its length runs out, and NR22 is written
+ *     across one 64 Hz period after pace 1 triggers, so some writes land
+ *     while the envelope's step is armed (its countdown reload).
  * The comparison runs it for the frames tests/sameboy-compare/
  * CMakeLists.txt gives.
  */
