@@ -25,6 +25,7 @@
 #define NR23       0x18u
 #define NR24       0x19u
 #define NR50       0x24u
+#define NR51       0x25u
 #define NR52       0x26u
 
 typedef struct event {
@@ -136,6 +137,29 @@ static void test_reset_reports(gbt_ctx *t)
     GBT_CHECK(t, first(b, 0, GB_AUDIO_NR50, 0x77u) == 0u);
     GBT_CHECK(t, first(b, 0, GB_AUDIO_NR51, 0xF3u) == 0u);
     GBT_CHECK(t, first(b, 0, GB_AUDIO_DACS, 0x01u) == 0u);
+    bench_free(b);
+}
+
+/* gb.h: gb_reset() and a successful gb_load_rom() start every value at
+ * 0 again and report what is not 0, though the frontend saw the same
+ * values before: after a run that wrote NR50 $00 and NR51 $00, a reset
+ * reports the post-boot $77 and $F3, and loading a ROM after a reset
+ * reports them once more. */
+static void test_reset_and_load_report_again(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    static const write w[] = {{NR50, 0x00u}, {NR51, 0x00u}};
+
+    run(b, w, 2, 200u);
+    GBT_CHECK(t, first(b, 0, GB_AUDIO_NR50, 0x00u) != UINT64_MAX);
+    run(b, NULL, 0, 0);
+    GBT_CHECK(t, first(b, 0, GB_AUDIO_NR50, 0x77u) == 0u);
+    GBT_CHECK(t, first(b, 0, GB_AUDIO_NR51, 0xF3u) == 0u);
+    b->count = 0;
+    GBT_CHECK(t, gb_load_rom(b->gb, b->rom, sizeof b->rom) == GB_OK);
+    GBT_CHECK(t, first(b, 0, GB_AUDIO_NR50, 0x77u) != UINT64_MAX);
+    GBT_CHECK(t, first(b, 0, GB_AUDIO_NR51, 0xF3u) != UINT64_MAX);
+    GBT_CHECK(t, first(b, 0, GB_AUDIO_DACS, 0x01u) != UINT64_MAX);
     bench_free(b);
 }
 
@@ -303,6 +327,38 @@ static void test_power_off_reports(gbt_ctx *t)
     bench_free(b);
 }
 
+/* A DAC turned off holds its last level (SameBoy update_sample(): with
+ * the DAC off it feeds samples[] again), and turning the APU off then
+ * clears samples[] with the rest of the state (GB_apu_write(), NR52
+ * case, memset), so the level falls to 0 at the write even though the
+ * DAC was already off. The NR22 $00 write lands on a high duty step. */
+static void test_power_off_after_dac_off(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    static const write w[] = {{NR21, 0xC0u}, {NR22, 0xF0u}, {NR23, 0xFFu},
+                              {NR24, 0x87u}, {NR22, 0x00u}, {NR52, 0x00u}};
+    uint64_t dac_off, off;
+    size_t i;
+    uint8_t held = 0u;
+
+    run(b, w, 6, 1000u);
+    for (i = 0; i < b->count; i++) /* the first CH2 DAC on */
+        if (b->events[i].what == GB_AUDIO_DACS && b->events[i].value == 3u)
+            break;
+    dac_off = first(b, i, GB_AUDIO_DACS, 0x01u);
+    off = first(b, 0, GB_AUDIO_NR50, 0x00u);
+    for (i = 0; i < b->count; i++)
+        if (b->events[i].what == GB_AUDIO_CH2 && b->events[i].clock <= dac_off)
+            held = b->events[i].value;
+    GBT_CHECK(t, held == 15u);
+    GBT_CHECK(t, dac_off != UINT64_MAX && off > dac_off);
+    for (i = b->count; i-- > 0u;)
+        if (b->events[i].what == GB_AUDIO_CH2)
+            break;
+    GBT_CHECK(t, b->events[i].value == 0u && b->events[i].clock == off);
+    bench_free(b);
+}
+
 /* Both pulse channels playing at different periods: the callback is
  * called in clock order (gb.h), though one run of the APU steps both. */
 static void test_reports_in_clock_order(gbt_ctx *t)
@@ -322,7 +378,10 @@ int main(void)
 {
     static const gbt_case cases[] = {
         {"gb_reset() reports the post-boot mix", test_reset_reports},
+        {"gb_reset() and gb_load_rom() report the mix again",
+         test_reset_and_load_report_again},
         {"a trigger's first duty step", test_trigger_first_step},
+        {"power-off after a DAC off reports 0", test_power_off_after_dac_off},
         {"a retrigger's first step is 2 APU cycles sooner",
          test_retrigger_is_sooner},
         {"the duty waveforms", test_duty_waveforms},

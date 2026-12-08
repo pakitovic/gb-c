@@ -633,6 +633,10 @@ void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
                 update_sample(gb, ch, 0u, 0u);
             memset(apu->regs, 0, WAVE);
             clear_state(apu);
+            /* A DAC already off held its level through update_sample();
+             * the memset clears samples[] too, so every level is 0. */
+            for (ch = 4u; ch-- > 0u;)
+                report(gb, (gb_audio_what)(GB_AUDIO_CH1 + ch), 0u, 0u);
         }
         break;
     case NR11:
