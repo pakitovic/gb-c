@@ -229,17 +229,23 @@ void gb_joypad_write(gb_core_t *gb, uint8_t value);
 /* $FF10-$FF3F: 48 addresses, wave RAM the last 16. */
 #define GB_APU_REGS 0x30u
 
+/* The volume envelope of CH1, CH2 and CH4 (M6): SameBoy's
+ * current_volume, volume_countdown and GB_envelope_clock_t. */
+typedef struct gb_apu_envelope {
+    uint8_t volume;    /* current_volume */
+    uint8_t countdown; /* volume_countdown */
+    uint8_t clock;     /* envelope_clock.clock: a step is armed */
+    uint8_t locked;    /* envelope_clock.locked */
+    uint8_t lock_next; /* envelope_clock.should_lock */
+} gb_apu_envelope;
+
 /* A pulse channel, CH1 or CH2, as SameBoy's GB_apu_t holds it (M3, M6):
  * square_channels[], square_clock_active[], square_duty_output[]. */
 typedef struct gb_apu_square {
-    uint16_t period;       /* sample_length: NRx3 and NRx4 bits 2-0 */
-    uint16_t countdown;    /* sample_countdown, APU cycles to a duty step */
-    uint8_t index;         /* current_sample_index, the duty position 0-7 */
-    uint8_t volume;        /* current_volume */
-    uint8_t env_countdown; /* volume_countdown */
-    uint8_t env_clock;     /* envelope_clock.clock: a step is armed */
-    uint8_t env_locked;    /* envelope_clock.locked */
-    uint8_t env_lock_next; /* envelope_clock.should_lock */
+    uint16_t period;    /* sample_length: NRx3 and NRx4 bits 2-0 */
+    uint16_t countdown; /* sample_countdown, APU cycles to a duty step */
+    uint8_t index;      /* current_sample_index, the duty position 0-7 */
+    gb_apu_envelope env;
     uint8_t just_reloaded; /* the last run ended on a duty step */
     uint8_t suppressed;    /* sample_surpressed: no step since a trigger */
     uint8_t clock_active;  /* PR #790: the duty clock runs past expiry */
@@ -262,6 +268,27 @@ typedef struct gb_apu_wave {
     uint8_t bus;         /* the low nibble of the last APU write's address:
                             SameBoy's address_bus at a late read */
 } gb_apu_wave;
+
+/* CH4, the noise channel, as SameBoy's GB_apu_t holds it (M8):
+ * noise_channel and the noise_* flags of GB_apu_t. */
+typedef struct gb_apu_noise {
+    gb_apu_envelope env;
+    uint16_t lfsr;          /* lfsr, 15 bits */
+    uint16_t counter;       /* counter, the 14-bit clock counter */
+    uint8_t countdown;      /* counter_countdown, APU cycles to a step */
+    uint8_t alignment;      /* alignment, APU cycles counted mod 256 */
+    uint8_t narrow;         /* narrow: NR43 bit 3, the 7-bit LFSR */
+    uint8_t sample;         /* current_lfsr_sample: LFSR bit 0 */
+    uint8_t did_step;       /* did_step_counter */
+    uint8_t just_reloaded;  /* countdown_reloaded: the last run ended on
+                               a counter step */
+    uint8_t delayed_start;  /* dmg_delayed_start, APU cycles to a DMG
+                               trigger that was held back */
+    uint8_t counting;       /* noise_counter_active */
+    uint8_t background;     /* noise_background_counter_active */
+    uint8_t started_no_dac; /* noise_started_with_dac_disabled */
+    uint8_t feedback;       /* noise_feedback_latch, DMG "JOTO" */
+} gb_apu_noise;
 
 typedef struct gb_apu {
     /* $FF10-$FF3F as last written, wave RAM included: SameBoy's
@@ -286,6 +313,7 @@ typedef struct gb_apu {
     uint8_t lf_div; /* SameBoy's 1 MiHz phase, 1 from GB_apu_init() */
     gb_apu_square square[2];
     gb_apu_wave wave;
+    gb_apu_noise noise;
     /* CH1's sweep (M4), by SameBoy's GB_apu_t names: the 128 Hz pace
      * count (square_sweep_countdown), the delayed calculation's countdown
      * in 1 MiHz steps and the timer before it (calculate_countdown and its

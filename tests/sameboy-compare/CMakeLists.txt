@@ -391,8 +391,8 @@ list(APPEND gb_sc_tests ${gb_sc_battery_tests})
 # gb_sc_audio_pending in the same commit. The pulse channels and their
 # envelope (D22, fourth step) make 03 and 08 agree, CH1's sweep (fifth
 # step) 04 to 07, and CH3 (sixth step) 01 and 09 to 12 (01 and 11 differed
-# at the sweep before it landed, then at CH3's first level). 02 differs
-# first where CH4 (seventh step) acts.
+# at the sweep before it landed, then at CH3's first level), and CH4
+# (seventh step) 02, the last.
 set(gb_sc_audio_roms
   "01-registers|400" "02-len ctr|900" "03-trigger|1350" "04-sweep|450"
   "05-sweep details|450" "06-overflow on trigger|400"
@@ -412,7 +412,8 @@ list(REMOVE_ITEM gb_sc_audio_pending sameboy_audio_blargg_dmg_sound_03
   sameboy_audio_blargg_dmg_sound_06 sameboy_audio_blargg_dmg_sound_07
   sameboy_audio_blargg_dmg_sound_08 sameboy_audio_blargg_dmg_sound_01
   sameboy_audio_blargg_dmg_sound_09 sameboy_audio_blargg_dmg_sound_10
-  sameboy_audio_blargg_dmg_sound_11 sameboy_audio_blargg_dmg_sound_12)
+  sameboy_audio_blargg_dmg_sound_11 sameboy_audio_blargg_dmg_sound_12
+  sameboy_audio_blargg_dmg_sound_02)
 # The pulse channels' synthetic ROM (apu_rom.h; D16, D22 fourth step): the
 # DMG NRx2 writes at armed, unarmed and locked envelopes, and NRx1, NRx3
 # and NRx4 writes and retriggers at every M-cycle of a duty step. It
@@ -423,6 +424,13 @@ list(APPEND gb_sc_audio_tests sameboy_audio_apu-pulse)
 # an NR33 write and a retrigger, each at every M-cycle of 24 after a
 # trigger, for reads every 1, 2 and 7 APU cycles.
 list(APPEND gb_sc_audio_tests sameboy_audio_apu-wave)
+# CH4's synthetic ROM (apu_rom.h; D16, D22 seventh step): NR43 and NR42
+# written at every M-cycle of 16 (8 for NR42) after a trigger, for pairs
+# of values, so the DMG NR43 write glitches and NRx2 zombie writes meet
+# every phase of CH4's counter; retriggers at every M-cycle of 24 and
+# 0-7 after a trigger, from both alignments (the delayed start), with the
+# DAC on and off. It writes its last register before frame 380.
+list(APPEND gb_sc_audio_tests sameboy_audio_apu-noise)
 list(APPEND gb_sc_tests ${gb_sc_audio_tests})
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
@@ -800,6 +808,12 @@ add_test(NAME sameboy_audio_apu-wave
 set_tests_properties(sameboy_audio_apu-wave PROPERTIES
   SKIP_RETURN_CODE 77
   PASS_REGULAR_EXPRESSION "^no difference in 450 frames")
+add_test(NAME sameboy_audio_apu-noise
+  COMMAND sameboy-compare audio --boot-rom "${gb_sc_boot_rom}"
+          --synthetic apu-noise --frames 420)
+set_tests_properties(sameboy_audio_apu-noise PROPERTIES
+  SKIP_RETURN_CODE 77
+  PASS_REGULAR_EXPRESSION "^no difference in 420 frames")
 
 foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
   add_test(NAME sameboy_compare_${rom}

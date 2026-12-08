@@ -92,6 +92,26 @@ static const char *const apu_names[] = {
     "wave_channel.wave_form_just_read",
     "wave_channel.pulsed",
     "wave_channel.bugged_read_countdown",
+    /* CH4 (D22, seventh step). */
+    "samples[3]",
+    "noise_channel.current_volume",
+    "noise_channel.volume_countdown",
+    "noise_channel.envelope_clock.locked",
+    "noise_channel.envelope_clock.clock",
+    "noise_channel.envelope_clock.should_lock",
+    "noise_channel.lfsr",
+    "noise_channel.narrow",
+    "noise_channel.counter_countdown",
+    "noise_channel.counter",
+    "noise_channel.alignment",
+    "noise_channel.current_lfsr_sample",
+    "noise_channel.did_step_counter",
+    "noise_channel.countdown_reloaded",
+    "noise_channel.dmg_delayed_start",
+    "noise_counter_active",
+    "noise_background_counter_active",
+    "noise_started_with_dac_disabled",
+    "noise_feedback_latch",
 };
 #define APU_FIELDS (sizeof apu_names / sizeof apu_names[0])
 
@@ -267,7 +287,7 @@ static void check_against(gbt_ctx *t, gbsc_rom_kind kind, const char *file)
     GBT_CHECK(t, gb_peek(b->gb, 0xFFFFu) == want.ie);
     /* The frame sequencer and the lengths (D15; D22, third step), the
      * pulse channels and their envelope (fourth step), CH1's sweep (fifth
-     * step), CH3 (sixth step). */
+     * step), CH3 (sixth step), CH4 (seventh step). */
     {
         const gb_apu *apu = &b->gb->apu;
         const unsigned have[APU_FIELDS] = {
@@ -288,25 +308,25 @@ static void check_against(gbt_ctx *t, gbsc_rom_kind kind, const char *file)
             apu->square[1].clock_active,
             apu->square[0].duty_output,
             apu->square[1].duty_output,
-            apu->square[0].volume,
-            apu->square[0].env_countdown,
+            apu->square[0].env.volume,
+            apu->square[0].env.countdown,
             apu->square[0].index,
             apu->square[0].suppressed,
             apu->square[0].countdown,
             apu->square[0].period,
-            apu->square[0].env_locked,
-            apu->square[0].env_clock,
-            apu->square[0].env_lock_next,
+            apu->square[0].env.locked,
+            apu->square[0].env.clock,
+            apu->square[0].env.lock_next,
             apu->square[0].just_reloaded,
-            apu->square[1].volume,
-            apu->square[1].env_countdown,
+            apu->square[1].env.volume,
+            apu->square[1].env.countdown,
             apu->square[1].index,
             apu->square[1].suppressed,
             apu->square[1].countdown,
             apu->square[1].period,
-            apu->square[1].env_locked,
-            apu->square[1].env_clock,
-            apu->square[1].env_lock_next,
+            apu->square[1].env.locked,
+            apu->square[1].env.clock,
+            apu->square[1].env.lock_next,
             apu->square[1].just_reloaded,
             apu->sweep_countdown,
             apu->sweep_calc,
@@ -327,6 +347,25 @@ static void check_against(gbt_ctx *t, gbsc_rom_kind kind, const char *file)
             apu->wave.just_read,
             apu->wave.pulsed,
             apu->wave.bugged_read,
+            apu->samples[3],
+            apu->noise.env.volume,
+            apu->noise.env.countdown,
+            apu->noise.env.locked,
+            apu->noise.env.clock,
+            apu->noise.env.lock_next,
+            apu->noise.lfsr,
+            apu->noise.narrow,
+            apu->noise.countdown,
+            apu->noise.counter,
+            apu->noise.alignment,
+            apu->noise.sample,
+            apu->noise.did_step,
+            apu->noise.just_reloaded,
+            apu->noise.delayed_start,
+            apu->noise.counting,
+            apu->noise.background,
+            apu->noise.started_no_dac,
+            apu->noise.feedback,
         };
 
         for (i = 0; i < APU_FIELDS; i++)

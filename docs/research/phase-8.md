@@ -1065,6 +1065,86 @@ of it; it now lands before the channels without cutting.
 
 `src/core/apu.c`: 1,108 lines of 2,500.
 
+### Step 7: CH4
+
+CH4 follows SameBoy's model (M8) with SameBoy's state (`noise_channel`
+and the `noise_*` flags of `GB_apu_t`, now `gb_apu_noise`). Its envelope
+is the pulse channels' unit: the envelope fields moved into a shared
+`gb_apu_envelope`, so the DIV-APU countdown, the step, the secondary
+event's reload and the DMG `NRx2` zombie writes (`nrx2_glitch()`,
+555-569) act on CH4 as on CH1 and CH2 (`tick_noise_envelope()`,
+615-639; `GB_apu_div_event()`, 722-748; `GB_apu_div_secondary_event()`,
+812-821; `NR42`, 2184-2192). A step of CH4's envelope feeds the LFSR's
+bit 0 as it is, an `NR42` write the sample its last shift latched, as
+SameBoy does.
+
+The counter (`GB_apu_run()`, 1100-1146) is a 14-bit count stepped every
+`NR43` divisor × 4 APU cycles (2 for divisor 0), from a countdown that a
+run starting at 0 loads. It runs from a trigger while the DAC is on
+(`noise_counter_active`), and on a DMG in the background past length
+expiry until the DAC or the APU is turned off (PR #790). The bit
+`NR43`'s shift selects clocks the LFSR on its rising edge and, on a DMG,
+latches the feedback on its falling edge ("JOTO", `clock_lfsr()`,
+865-871, PR #790); shifts 14 and 15 select a bit the counter never sets.
+The LFSR (`shift_lfsr_with_feedback()`, 840-856) takes the latch into bit
+14, and bit 6 in the 7-bit mode. A run that ends on a counter step leaves
+`countdown_reloaded` set, as the pulse channels' `just_reloaded`.
+`run_channels()` steps CH4's counter with the other three channels in
+time order.
+
+The trigger (`NR44`, 2233-2277): on a DMG whose CH4 alignment, the 2 MiHz
+cycles counted since power-on mod 4, is not 0, it is held back 6 APU
+cycles (`dmg_delayed_start`), and `gb_apu_run()` cuts its run where the
+6 cycles end and writes `NR44` again with its trigger bit, as SameBoy's
+run does (960-973, 1157-1159); the trigger's length reload moves with it
+(the step 3 note). Then `prepare_noise_start()` (1293-1430) sets the
+counter's first countdown from the divisor, the counter's state and the
+background counting. A single-speed DMG counts APU cycles in pairs and
+starts CH4 only on an alignment of 0 mod 4, so SameBoy's branches for an
+odd alignment, an alignment of 2, a countdown of 1 and double speed are
+the CGB's and are left out (phase 17); the comment says so.
+
+The `NR43` write (2196-2231, `nr43_write()` 1441-1775) is SameBoy's
+fixed DMG variant (D16): just after a counter step the countdown reloads
+from the new divisor and the alignment, and a rising selection that fell
+across the previous count clocks the LFSR; then the write passes through
+`$FF`, and each pass moves the selected bit through an intermediate
+selection, the old value with the new bit 7, whose edges latch the
+feedback or clock the LFSR, with SameBoy's two "step twice" cases for low
+shifts. SameBoy's categories 1 and 2 for the CGB-D and CGB-E, and the
+AGB's, are left out. `NR42` turning the DAC off stops CH4 and its
+counter (and its background counting), taking a step due within 2 cycles
+(2164-2183).
+
+Passing: `sameboy-compare audio` finds no difference on Blargg's `02`,
+the last single, which leaves `gb_sc_audio_pending` (now empty).
+`test_post_boot` compares CH4's 19 fields with the dump (alignment `$C6`
+and the envelope countdown 6 at the handoff). A synthetic ROM,
+`apu-noise`, runs retriggers 0-7 M-cycles after a trigger from both
+alignments; `NR43` written at each of 16 M-cycles after a trigger for
+the 132 ordered pairs of 12 values, then `NR43` `$00` so the LFSR's state
+shows; `NR42` at each of 8 M-cycles for the 110 pairs of 11 values, then
+a retrigger; retriggers at each of 24 M-cycles with the DAC on and off;
+and length 1 with each trigger: no difference in 420 frames (74,629
+changes). Unit tests (`test_apu_noise`) check the 15-bit and 7-bit
+sequences against Pan Docs' XNOR LFSR, shifts 14 and 15, the DAC, the
+delayed start, the envelope and the length.
+
+Each mechanism turns a gate test red when taken out (21 mutations, each
+against `apu-noise` and Blargg `02`): the `NR43` glitch as a whole, its
+`$FF` pass, the intermediate selection's feedback latch after the write,
+the OR with the previous count, the narrow clock of a rising selection,
+both "step twice" cases, the reload's rising step across the previous
+count, the countdown reload just after a step, the `NR42` zombie writes,
+the delayed start (also Blargg `02`), the feedback latch, the divisor-0
+retrigger's countdown of 38, the divisor-1 retrigger's step and its two
+countdown corrections, the background counter stopped by `NR42` (also
+Blargg `02`), its three countdown corrections, and the step `NR42` takes
+when it turns the DAC off. Gambatte's six `ch4_*` ROMs and docboy's two
+`ch4_change_length_timer_apu_off` ROMs passed before and still pass.
+
+`src/core/apu.c`: 1,492 lines of 2,500.
+
 ## Amendments to the roadmap (made with this dossier)
 
 - Commercial ROMs: Super Mario Land with one Start press at frame 700

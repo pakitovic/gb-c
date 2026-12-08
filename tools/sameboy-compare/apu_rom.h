@@ -21,6 +21,16 @@
  *     retrigger (the sample buffer NR30 leaves), and, after the length ran
  *     out with the DAC on, an NR33 write and a retrigger (the reads
  *     against the wave bus pulled high and the late read).
+ *   - apu-noise: CH4 (M8; D22, seventh step). Retriggers 0-7 M-cycles
+ *     after a trigger from both alignments of CH4's 2 MiHz clock; then,
+ *     after a trigger, NR43 written at each of 16 M-cycles for every
+ *     ordered pair of a set of values (the DMG NR43 write glitches,
+ *     SameBoy nr43_write(), Core/apu.c:1441-1775, D16), followed by NR43
+ *     $00 so the LFSR's state shows; NR42 written at each of 8 M-cycles
+ *     for every pair of a set of values (the zombie writes, the DAC and
+ *     its counter turned off), then a retrigger; retriggers at each of 24
+ *     M-cycles with the DAC on and off; and length 1 with each trigger
+ *     (the DMG delayed start, dmg_delayed_start).
  * The comparison runs them for the frames tests/sameboy-compare/
  * CMakeLists.txt gives.
  */
