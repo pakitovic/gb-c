@@ -41,10 +41,16 @@ static uint32_t ram_address(const gb_cart *cart, uint16_t addr)
     return (bank * 0x2000u + (addr & 0x1FFFu)) & (cart->ram_size - 1u);
 }
 
-/* Disabled or absent RAM drives nothing and reads $FF (phase-7.md, D24). */
+/* Disabled or absent RAM drives nothing (SameBoy memory.c:400-406,
+ * 429-433); the bus answers (bus.c). */
+int gb_mbc5_ram_drives(const gb_cart *cart)
+{
+    return cart->regs.mbc5.ramg && cart->ram_size != 0u;
+}
+
 uint8_t gb_mbc5_read_ram(const gb_cart *cart, uint16_t addr)
 {
-    if (!cart->regs.mbc5.ramg || cart->ram_size == 0u)
+    if (!gb_mbc5_ram_drives(cart))
         return 0xFFu;
     return cart->ram[ram_address(cart, addr)];
 }

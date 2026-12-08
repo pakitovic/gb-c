@@ -100,6 +100,10 @@ gb_status gb_cart_load(gb_cart *cart, const uint8_t *rom, size_t size);
 void gb_cart_reset(gb_cart *cart);
 /* $0000-$7FFF and $A000-$BFFF. */
 uint8_t gb_cart_read(const gb_cart *cart, uint16_t addr);
+/* Whether the cartridge answers a read at addr: 0 where nothing drives
+ * the external bus, which then returns its last value (bus.c), and
+ * gb_cart_read() $FF. */
+int gb_cart_drives(const gb_cart *cart, uint16_t addr);
 void gb_cart_write(gb_cart *cart, uint16_t addr, uint8_t value);
 
 /* The cartridge's motor line: 1 while it drives the rumble motor (MBC5's
@@ -126,24 +130,27 @@ gb_status gb_cart_load_battery(gb_cart *cart, const uint8_t *buffer,
  * rom_mask; $FF past its end. */
 uint8_t gb_cart_rom_byte(const gb_cart *cart, uint32_t addr);
 
-/* MBC1 (mbc1.c): $0000-$7FFF, $A000-$BFFF, a register write to
- * $0000-$7FFF and the power-on registers. */
+/* MBC1 (mbc1.c): $0000-$7FFF, $A000-$BFFF, whether its RAM answers, a
+ * register write to $0000-$7FFF and the power-on registers. */
 uint8_t gb_mbc1_read_rom(const gb_cart *cart, uint16_t addr);
 uint8_t gb_mbc1_read_ram(const gb_cart *cart, uint16_t addr);
+int gb_mbc1_ram_drives(const gb_cart *cart);
 void gb_mbc1_write_ram(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc1_write_reg(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc1_reset(gb_cart *cart);
 
-/* MBC2 (mbc2.c), the same five. */
+/* MBC2 (mbc2.c), the same six. */
 uint8_t gb_mbc2_read_rom(const gb_cart *cart, uint16_t addr);
 uint8_t gb_mbc2_read_ram(const gb_cart *cart, uint16_t addr);
+int gb_mbc2_ram_drives(const gb_cart *cart);
 void gb_mbc2_write_ram(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc2_write_reg(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc2_reset(gb_cart *cart);
 
-/* MBC3 (mbc3.c), the same five and its clock's advance. */
+/* MBC3 (mbc3.c), the same six and its clock's advance. */
 uint8_t gb_mbc3_read_rom(const gb_cart *cart, uint16_t addr);
 uint8_t gb_mbc3_read_ram(const gb_cart *cart, uint16_t addr);
+int gb_mbc3_ram_drives(const gb_cart *cart);
 void gb_mbc3_write_ram(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc3_write_reg(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc3_reset(gb_cart *cart);
@@ -154,9 +161,10 @@ void gb_mbc3_save_footer(const gb_cart *cart, uint64_t pending,
 void gb_mbc3_load_footer(gb_cart *cart, const uint8_t *footer,
                          uint64_t unix_time);
 
-/* MBC5 (mbc5.c), the same five. */
+/* MBC5 (mbc5.c), the same six. */
 uint8_t gb_mbc5_read_rom(const gb_cart *cart, uint16_t addr);
 uint8_t gb_mbc5_read_ram(const gb_cart *cart, uint16_t addr);
+int gb_mbc5_ram_drives(const gb_cart *cart);
 void gb_mbc5_write_ram(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc5_write_reg(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc5_reset(gb_cart *cart);
@@ -561,6 +569,10 @@ struct gb_core {
     uint32_t dma_paid;
     uint32_t stretch_clock;
     uint8_t stop_requested;
+    /* The external data bus (bus.c): the last value a CPU access drove on
+     * it, and the clock it was driven at. */
+    uint8_t ext_bus;
+    uint64_t ext_bus_clock;
 
     /* Seed of the power-on RAM, set by gb_init() (power_on.h; phase-4.md,
      * D6). */

@@ -167,6 +167,8 @@ static void power_on_reset(gb_core_t *gb)
     gb->dma_paid = 0u;
     gb->stretch_clock = 0u;
     gb->stop_requested = 0u;
+    gb->ext_bus = 0xFFu;
+    gb->ext_bus_clock = 0u;
     gb->ie = 0u;
     gb->iflag = 0u;
     gb->boot_rom_mapped = 1u;

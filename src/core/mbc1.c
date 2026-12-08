@@ -43,22 +43,23 @@ static uint32_t ram_address(const gb_cart *cart, uint16_t addr)
 }
 
 /* RAM answers only when present and enabled; otherwise nothing drives the
- * external bus (GBCTR, "Undriven bus values"). SameBoy returns its
- * decaying data bus there (memory.c:400-406); gb-c reads $FF, as Mooneye
- * bits_ramg expects (phase-3.md, M2; phase-7.md, D24). */
-static int ram_on(const gb_cart *cart)
+ * external bus (GBCTR, "Undriven bus values"), and the bus returns its
+ * last value (bus.c; SameBoy memory.c:400-406, 429-433; phase-8.md,
+ * step 8, reopening phase-7.md's D24). */
+int gb_mbc1_ram_drives(const gb_cart *cart)
 {
     return cart->ram_size != 0u && cart->regs.mbc1.ramg;
 }
 
 uint8_t gb_mbc1_read_ram(const gb_cart *cart, uint16_t addr)
 {
-    return ram_on(cart) ? cart->ram[ram_address(cart, addr)] : 0xFFu;
+    return gb_mbc1_ram_drives(cart) ? cart->ram[ram_address(cart, addr)]
+                                    : 0xFFu;
 }
 
 void gb_mbc1_write_ram(gb_cart *cart, uint16_t addr, uint8_t value)
 {
-    if (ram_on(cart))
+    if (gb_mbc1_ram_drives(cart))
         cart->ram[ram_address(cart, addr)] = value;
 }
 
