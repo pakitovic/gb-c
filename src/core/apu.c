@@ -273,41 +273,46 @@ static void step_square(gb_core_t *gb, unsigned ch, unsigned offset)
  * (gb.h). */
 static void run_squares(gb_core_t *gb, uint16_t cycles)
 {
+    /* No local arrays: under ASan every addressable local takes a fake
+     * stack frame, which qemu-arm makes slow, and this runs at the end of
+     * every gb_step(). Bit ch of running and stepped is channel ch. */
     gb_apu *apu = &gb->apu;
     uint32_t done = 0u;
-    uint32_t last_step[2] = {0u, 0u};
-    unsigned ch;
-    int running[2];
+    unsigned ch, running = 0u, stepped = 0u;
 
     for (ch = 0; ch < 2u; ch++)
-        running[ch] = apu->active[ch] || apu->square[ch].clock_active;
+        if (apu->active[ch] || apu->square[ch].clock_active)
+            running |= 1u << ch;
     for (;;) {
         uint32_t next = UINT32_MAX;
 
         for (ch = 0; ch < 2u; ch++)
-            if (running[ch] && (uint32_t)apu->square[ch].countdown + 1u < next)
+            if ((running >> ch & 1u)
+                && (uint32_t)apu->square[ch].countdown + 1u < next)
                 next = (uint32_t)apu->square[ch].countdown + 1u;
         if (next > cycles - done)
             break;
         done += next;
         for (ch = 0; ch < 2u; ch++) {
-            if (!running[ch])
+            if (!(running >> ch & 1u))
                 continue;
             if ((uint32_t)apu->square[ch].countdown + 1u == next) {
                 step_square(gb, ch, (unsigned)done - 1u);
-                last_step[ch] = done;
+                stepped |= 1u << ch;
             } else {
                 apu->square[ch].countdown =
                     (uint16_t)(apu->square[ch].countdown - next);
+                stepped &= ~(1u << ch);
             }
         }
     }
     for (ch = 0; ch < 2u; ch++) {
         gb_apu_square *sq = &apu->square[ch];
 
-        if (!running[ch])
+        if (!(running >> ch & 1u))
             continue;
-        sq->just_reloaded = last_step[ch] == cycles;
+        /* A step on the run's last cycle leaves the countdown reloaded. */
+        sq->just_reloaded = (uint8_t)(done == cycles && (stepped >> ch & 1u));
         sq->countdown = (uint16_t)(sq->countdown - (cycles - done));
     }
 }
