@@ -257,7 +257,9 @@ static void test_trigger_needs_dac(gbt_ctx *t)
 
 /* While CH3 plays, a DMG reaches wave RAM only on the clock CH3 reads it
  * (Pan Docs, "Wave pattern RAM"; SameBoy GB_apu_read(), GB_apu_write()):
- * reads meet $FF and writes are lost until that window is modelled. */
+ * with period 0 the first read comes 2,051 APU cycles after the trigger,
+ * so a read meets $FF and a write is lost (test_apu_wave.c has the
+ * window). */
 static void test_wave_ram_while_ch3_plays(gbt_ctx *t)
 {
     bench *b = bench_new();

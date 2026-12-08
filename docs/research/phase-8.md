@@ -972,6 +972,99 @@ the same result.
 
 `src/core/apu.c`: 901 lines of 2,500; `src/core/bus.c`: 879 of 1,000.
 
+### Step 6: CH3
+
+CH3 follows SameBoy's model (M7) with its state (`wave_channel`): the
+period, the countdown, the sample index, the sample buffer, NR32's
+shift, `wave_form_just_read`, `pulsed` and `bugged_read_countdown`. A
+read reloads the period, steps the index and reads the byte holding the
+sample, whose nibble, shifted by NR32, feeds the DAC (`GB_apu_run()`,
+1060-1080; `update_wave_sample()`, 484-496); CH3 steps in the same time
+order as the pulse channels, so the callback stays in clock order. The
+trigger keeps the sample buffer, feeds its high nibble at once, and
+reads 3 APU cycles after a period (2082-2133). While CH3 plays, the CPU
+reaches wave RAM only when the last run ended on a read, and then the
+byte CH3 read (1209-1218, 1790-1796); the bus already runs the APU
+before a read of `$FF10`-`$FF3F` (fifth step) and a write runs it
+itself, so `gb_apu_read()` stays `const`. The run ends where SameBoy's
+last run before the access ends, so `wave_form_just_read` is the same
+however gb-c cuts its runs.
+
+Three DMG-only mechanisms, each SameBoy's: the retrigger corruption,
+DMG-B's majority variant from PR #790 (2084-2117; D16); `NR30` turning a
+playing CH3 off, which reads the byte the CPU's `PC` selects if a read was
+due and the byte `$FF1A` selects if one had just landed (2045-2061); and,
+after the length runs out with the DAC on, reads against the wave bus
+pulled high (PR #790, `read_wave_sample_bus()`, 873-883). A read on a
+run's last cycle, or due on the next, lands at the next run
+(`bugged_read_countdown`, 944-956, 1081-1099): while the bus is still
+pulled high it reads `$FF`; after a write that ends it (a retrigger,
+`NR30` off) it reads the byte of wave RAM the last write's address
+selects, SameBoy's `address_bus` at that point, since SameBoy's next run
+comes at the next memory access, before the bus takes its address. gb-c
+keeps that nibble in the APU (`wave.bus`) rather than a CPU address
+bus. An `NR33` write reloads a countdown a read has just reloaded
+(2074-2077). The late read cuts gb-c's run at its cycle, so the level it
+feeds is reported after the pulse steps before it. Unlike the sweep, CH3
+needs no 2-cycle steps: SameBoy forces runs while CH3 is triggered (897),
+but what they decide depends only on where the last one ends.
+
+Passing: Blargg `09-wave read while on`, `10-wave trigger while on`,
+`12-wave write while on`, and docboy's 33 CH3 ROMs that waited in
+`pending`. Blargg's combined ROM, listed with the eighth step, now
+matches SameBoy's image too, CH4's length being enough for it; it
+leaves the list and stays a gate test (D29), so `pending.cmake` is
+empty. `sameboy-compare audio` finds no difference on the singles `01`,
+`09`, `10`, `11` and `12`; `02` still differs at CH4 (seventh step). A
+synthetic ROM, `apu-wave`, runs a retrigger, a wave RAM read fed into
+`NR32`, a wave RAM write, `NR30` off and on before a retrigger, and,
+after the length ran out, an `NR33` write and a retrigger, each at every
+M-cycle of 24 after a trigger, for reads every 1, 2 and 7 APU cycles:
+no difference in 450 frames. Unit tests (`test_apu_wave`) check the
+order of the samples, `NR32`'s shift, the read and write window, the
+corruption's shape, the length of 256 and the bus pulled high after
+expiry; `test_post_boot` compares CH3's fields with the dump.
+
+Each mechanism turns a gate test red when taken out: the corruption
+(docboy `ch3_corrupt_wave_*`, Blargg `10`, `apu-wave`), the majority
+over a plain block copy, the trigger's read of byte 0 when due, `NR32`'s
+update of a playing CH3, both `NR30` cases, the `NR33` reload, the reads
+against the high bus, the late read and its address (`apu-wave`), the
+read window (Blargg `09`, docboy `ch3_read_wave_*` and
+`ch3_retrigger_read_wave_*`) and the write window (Blargg
+`12`, docboy `ch3_write_wave_*`).
+
+Independent review of PR #111, no blocking findings (29 mutations, 31
+random ROMs through `sameboy-compare audio --rom`). S1: with period
+`$7FF` and CH3 off but triggered with its DAC on (after its length ran
+out, or triggered with the DAC off and the DAC then turned on), the
+countdown is 0 after every read, so every run leaves a late read due on
+its next run's second cycle. SameBoy's result then depends on how it
+cuts its runs: `sameboy-compare` renders one sample per APU cycle, so
+SameBoy runs one cycle at a time, the late read is reloaded before it
+lands and the buffer keeps the last byte read while CH3 played; at 48 kHz
+its runs are 2 cycles, the late read lands and the buffer is `$FF`, as
+in gb-c. The reviewer's random ROMs differ there and only there (6 of
+31; none without `NR33` `$FF`). The sentence above ("what they decide
+depends only on where the last one ends") does not hold for SameBoy in
+that case; gb-c follows SameBoy at its usual rates, and a difference
+`sameboy-compare audio` reports with CH3 at period `$7FF` on the high bus
+is the bench's, not gb-c's (harness: `/mnt/project-files/pr111-review/`,
+`sb.c`, `gbc.c`). Period `$7FF` is an ultrasonic note, so no commercial
+ROM of the gate is expected to reach it. S2: the late read's countdown
+stepping by a shorter run is only reached with odd counts, the CGB's
+double speed; the code says so. S3: a unit test now puts the high bus's
+first read inside a run, which fills the buffer with `$FF` without the
+late read (it turns red without it). S4: a unit test checks that the
+callback's clocks never go back with a late read and CH1 stepping; on a
+single-speed DMG both fall on the second APU cycle of a counter step, so
+their order within a run shows in no clock and the reviewer's mutation
+that swaps it cannot turn red. While checking it, a late read due on a
+run's first cycle cut a 1-cycle run, which flips `lf_div` for the rest
+of it; it now lands before the channels without cutting.
+
+`src/core/apu.c`: 1,108 lines of 2,500.
+
 ## Amendments to the roadmap (made with this dossier)
 
 - Commercial ROMs: Super Mario Land with one Start press at frame 700
