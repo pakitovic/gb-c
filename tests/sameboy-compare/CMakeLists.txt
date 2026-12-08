@@ -130,7 +130,7 @@ list(APPEND gb_sc_tests ${gb_sc_dispatch_tests})
 # ROM's whole sweep, every delay of every source, with some margin.
 set(gb_sc_dma_roms
   dma-read:200000 dma-write:3300000 dma-restart:1300000 dma-halt:150000
-  dma-halt-ime:60000 dma-fetch:60000)
+  dma-halt-ime:60000 dma-fetch:60000 dma-bus:1300000)
 set(gb_sc_dma_tests "")
 foreach(entry IN LISTS gb_sc_dma_roms)
   string(REPLACE ":" ";" entry "${entry}")
