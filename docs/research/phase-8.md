@@ -1258,7 +1258,25 @@ the clock rate). Its stages, in order:
   turned off, as SameBoy's `GB_HIGHPASS_OFF`.
 - The DMG mixer disconnect (SameBoy `render()`, PR #790; Pan Docs'
   `high_pass()` with no DAC enabled): while every DAC is off the output is
-  silence and the capacitor is held.
+  silence and the capacitor is held. Its other half is the reconnect
+  (SameBoy `GB_apu_write()`, `reconnect_dac`, the same PR): an `NRx2` or
+  `NR30` write that turns a DAC on while every DAC is off sets the DACs on
+  after it to full charge, since an attack from 0 against the held
+  capacitor would be a false negative pulse. The module does it when the
+  DAC mask leaves 0, which only those writes do (`NR52`'s power-on turns
+  no DAC on). Found by the independent review (B1): with an attack from 0
+  the first samples after a reconnect were -2,577 where SameBoy gives 3.
+
+`gb_audio_reset()` must be called before `gb_reset()` and
+`gb_load_rom()`, with clock 0: those report the post-boot values at once,
+at clock 0, and the core reports only changes afterwards, so a reset after
+them would lose `NR50`, `NR51` and CH1's DAC for good (review, S1). Both
+headers say so, and `test_audio` resets mid-session in that order.
+
+The module is 32 samples at 48 kHz ahead of SameBoy's output on every
+change: SameBoy's band-limited synthesis delays its output by half its
+kernel, and D27 drops that delay. The closing step's PCM comparison aligns
+the two streams before measuring (review, S4).
 
 Left out, as SameBoy's own resampler artefacts or as decided: the
 band-limited synthesis and its silence heuristic, the half-kernel DAC
@@ -1268,6 +1286,10 @@ interference (decision 10) and the per-channel mute (phase 9, decision 1).
 `test_audio` checks the mix (levels, routing, both volumes, two channels),
 the resampling by area (a change a quarter into a sample), the DAC fade
 on and off against SameBoy's curve computed in floating point (within 1),
+with another DAC on; the reconnect (full level at once with the filter off,
+no pulse with it on); a reset mid-sample forgetting every value, the
+charge, the phase, the area and the capacitor; turning the filter off and
+on emptying the capacitor;
 silence with every DAC off, D27 (a DAC and its level at one clock, in
 either order, start sounding in the sample that holds that clock), the
 filter against Pan Docs' formula in floating point on a pseudo-random
@@ -1275,18 +1297,21 @@ stream of 2,000 changes with disconnects (within 1), the samples being
 identical when the module advances only at the end, at every change, or
 at every change and halfway between, and, fed by the core through
 `gb_callbacks.audio`, a CH2 tone giving the same samples whether the
-module advances after every instruction or after every frame. Fourteen
-mutations of the module turn it red (the disconnect, the capacitor held
-while disconnected, the fade's curve and speed, the charge factor off by
-1%, the DAC's mapping, the routing and volume bits, `CH_STEP`, the area
-weighting and the filter's charge).
+module advances after every instruction or after every frame, and again
+after a reset. Twenty-five mutations of the module turn it red (the
+disconnect, the capacitor held while disconnected, the reconnect, the
+fade's curve and speed, the charge factor off by 1%, the DAC's mapping, the
+routing and volume bits, `CH_STEP`, the area weighting, the filter's
+charge, each statement of `gb_audio_reset()` and the capacitor emptied by
+`gb_audio_set_highpass()`). Two survive as equivalent: the levels' `& $0F`
+and `clamp16()`, guards no input from the core reaches.
 
 The PCM of both cores for listening (D21) is written with the closing
 step's commercial ROMs, where it is listened to: SameBoy's side needs a
 second run at a host rate, since the comparison runs it at one sample per
 APU cycle.
 
-`src/audio/audio.c`: 227 lines and `include/gb/gb_audio.h`: 97, 324 of
+`src/audio/audio.c`: 242 lines and `include/gb/gb_audio.h`: 105, 347 of
 600; `src/core/apu.c` unchanged at 1,499 of 2,500.
 
 ## Amendments to the roadmap (made with this dossier)

@@ -12,7 +12,9 @@
  *     that side's NR50 volume + 1, as SameBoy's update_sample_internal()
  *     (Core/apu.c) does;
  *   - each DAC's fade when it is turned on or off, as SameBoy's render()
- *     models it (DAC_ATTACK_SPEED, DAC_DECAY_SPEED, smooth());
+ *     models it (DAC_ATTACK_SPEED, DAC_DECAY_SPEED, smooth()), but for a
+ *     DAC that reconnects the mixer, which starts at full charge
+ *     (GB_apu_write(), reconnect_dac);
  *   - resampling by area: each output sample is the exact mean of the mix
  *     over its share of clocks, so it has no latency and D27's DAC delay is
  *     zero;
@@ -74,7 +76,12 @@ int gb_audio_init(gb_audio_t *a, uint32_t rate, gb_audio_sample_fn sample,
 
 /* Back to the state before any change: every value 0 (as gb_reset() and
  * gb_load_rom() start them, include/gb/gb.h), DACs discharged, the
- * capacitor empty, the next sample starting at clock. */
+ * capacitor empty, the next sample starting at clock.
+ *
+ * Call it BEFORE gb_reset() and gb_load_rom(), with clock 0: those report
+ * the values their state starts with at once, at clock 0, and the core
+ * reports only changes afterwards, so a reset made after them would lose
+ * NR50, NR51 and the DACs the post-boot state holds (D15) for good. */
 void gb_audio_reset(gb_audio_t *a, uint64_t clock);
 
 /* Turns the high-pass filter on (nonzero) or off. Off, the output keeps
@@ -82,7 +89,8 @@ void gb_audio_reset(gb_audio_t *a, uint64_t clock);
 void gb_audio_set_highpass(gb_audio_t *a, int on);
 
 /* Takes one change reported by gb_callbacks.audio. A clock before the
- * last one reached counts as that one. */
+ * last one reached counts as that one. A DAC mask leaving 0 reconnects the
+ * DMG mixer: the DACs it turns on start at full charge (SameBoy, PR #790). */
 void gb_audio_change(gb_audio_t *a, uint64_t clock, gb_audio_what what,
                      uint8_t value);
 

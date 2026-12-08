@@ -95,6 +95,8 @@ static void accumulate(gb_audio_t *a, uint64_t units)
     }
 }
 
+/* A guard only: the mix stays within +-16,320 and the filter's output
+ * within twice that, so no sample reaches it. */
 static int16_t clamp16(int64_t v)
 {
     if (v > INT16_MAX)
@@ -210,6 +212,8 @@ void gb_audio_change(gb_audio_t *a, uint64_t clock, gb_audio_what what,
     case GB_AUDIO_CH2:
     case GB_AUDIO_CH3:
     case GB_AUDIO_CH4:
+        /* The core sends 0-15 (gb.h); the mask keeps the mix in range
+         * whatever a caller sends. */
         a->level[what - GB_AUDIO_CH1] = (uint8_t)(value & 0x0Fu);
         break;
     case GB_AUDIO_NR50:
@@ -219,6 +223,19 @@ void gb_audio_change(gb_audio_t *a, uint64_t clock, gb_audio_what what,
         a->nr51 = value;
         break;
     case GB_AUDIO_DACS:
+        /* Reconnecting the DMG mixer: a DAC turned on while every DAC was
+         * off starts at full charge, not at 0, since an attack against the
+         * held capacitor would be a false pulse (SameBoy GB_apu_write(),
+         * reconnect_dac, PR #790). The mask leaves 0 only through an NRx2
+         * or NR30 write, the case SameBoy handles; NR52's power-on turns
+         * no DAC on. */
+        if (a->dacs == 0) {
+            unsigned ch;
+
+            for (ch = 0; ch < 4u; ch++)
+                if (value & (1u << ch))
+                    a->dac[ch] = (uint64_t)a->rate * CLOCK;
+        }
         a->dacs = (uint8_t)(value & 0x0Fu);
         break;
     }

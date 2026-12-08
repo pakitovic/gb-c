@@ -159,9 +159,10 @@ static void test_resampling_by_area(gbt_ctx *t)
     free(c);
 }
 
-/* A DAC turned on charges along SameBoy's curve, CH_STEP x smooth(x), x
- * rising by DAC_ATTACK_SPEED (20,000) per second; turned off it falls by
- * DAC_DECAY_SPEED, holding its last level (render()). */
+/* A DAC turned on while another is on charges along SameBoy's curve,
+ * CH_STEP x smooth(x), x rising by DAC_ATTACK_SPEED (20,000) per second;
+ * turned off it falls by DAC_DECAY_SPEED, holding its last level
+ * (render()). CH2's DAC, on and unrouted, keeps the mixer connected. */
 static void test_dac_fade(gbt_ctx *t)
 {
     gb_audio_t a;
@@ -173,7 +174,8 @@ static void test_dac_fade(gbt_ctx *t)
     gb_audio_set_highpass(&a, 0);
     gb_audio_change(&a, 0, GB_AUDIO_NR50, 0x77u);
     gb_audio_change(&a, 0, GB_AUDIO_NR51, 0x11u);
-    gb_audio_change(&a, 0, GB_AUDIO_DACS, 0x01u);
+    gb_audio_change(&a, 0, GB_AUDIO_DACS, 0x02u);
+    gb_audio_change(&a, 0, GB_AUDIO_DACS, 0x03u);
     gb_audio_advance(&a, 400u);
     for (k = 0; k < 100u; k++) {
         double x = (k + 1u) * 4.0 * 20000.0 / GB_AUDIO_CLOCK_RATE;
@@ -193,6 +195,43 @@ static void test_dac_fade(gbt_ctx *t)
     }
     GBT_CHECK(t, off_curve);
     GBT_CHECK(t, c->left[199] == 0);
+    free(c);
+}
+
+/* Reconnecting the DMG mixer (SameBoy GB_apu_write(), reconnect_dac, PR
+ * #790): a DAC turned on while every DAC is off starts at full charge, so
+ * with the filter off its first sample is the full level, and with the
+ * filter on, against the capacitor held since the disconnect, there is no
+ * pulse. */
+static void test_reconnect(gbt_ctx *t)
+{
+    gb_audio_t a;
+    capture *c = capture_new();
+    size_t k;
+    int small = 1;
+
+    gb_audio_init(&a, GB_AUDIO_CLOCK_RATE / 4u, on_sample, c);
+    gb_audio_set_highpass(&a, 0);
+    gb_audio_change(&a, 0, GB_AUDIO_NR50, 0x77u);
+    gb_audio_change(&a, 0, GB_AUDIO_NR51, 0x11u);
+    gb_audio_change(&a, 0, GB_AUDIO_DACS, 0x01u);
+    gb_audio_advance(&a, 4u);
+    GBT_CHECK(t, c->n == 1u && c->left[0] == 15 * 8 * CH_STEP);
+
+    /* Filter on at 48 kHz: charge the capacitor for a second, disconnect
+     * for 10 ms, reconnect. */
+    gb_audio_init(&a, 48000u, on_sample, c);
+    gb_audio_change(&a, 0, GB_AUDIO_NR50, 0x77u);
+    gb_audio_change(&a, 0, GB_AUDIO_NR51, 0x11u);
+    gb_audio_change(&a, 0, GB_AUDIO_DACS, 0x01u);
+    gb_audio_change(&a, GB_AUDIO_CLOCK_RATE, GB_AUDIO_DACS, 0x00u);
+    gb_audio_change(&a, GB_AUDIO_CLOCK_RATE + 41943u, GB_AUDIO_DACS, 0x01u);
+    c->n = 0;
+    gb_audio_advance(&a, GB_AUDIO_CLOCK_RATE + 2u * 41943u);
+    GBT_CHECK(t, c->n > 400u);
+    for (k = 0; k < c->n && k < MAX_SAMPLES; k++)
+        small &= c->left[k] >= -8 && c->left[k] <= 8;
+    GBT_CHECK(t, small);
     free(c);
 }
 
@@ -353,26 +392,86 @@ static void test_highpass_against_pan_docs(gbt_ctx *t)
     free(filtered);
 }
 
-/* gb_audio_reset() goes back to silence with discharged DACs. */
+/* gb_audio_reset() forgets everything, even mid-sample: the routing, the
+ * levels, the DACs, their charge, the samples' phase, the area and the
+ * capacitor. */
 static void test_reset(gbt_ctx *t)
 {
     gb_audio_t a;
     capture *c = capture_new();
 
     gb_audio_init(&a, GB_AUDIO_CLOCK_RATE / 4u, on_sample, c);
-    gb_audio_set_highpass(&a, 0);
     gb_audio_change(&a, 0, GB_AUDIO_NR50, 0x77u);
     gb_audio_change(&a, 0, GB_AUDIO_NR51, 0x11u);
     gb_audio_change(&a, 0, GB_AUDIO_DACS, 0x01u);
-    gb_audio_advance(&a, 1000u);
-    gb_audio_reset(&a, 5000u);
+    gb_audio_change(&a, 0, GB_AUDIO_CH1, 15u);
+    gb_audio_advance(&a, 100001u); /* a clock into a sample */
+
+    /* A reconnect at level 0, the filter on and the capacitor empty: the
+     * next whole sample is the full level, with nothing of the old one. */
+    gb_audio_reset(&a, 0);
     c->n = 0;
-    gb_audio_change(&a, 5000u, GB_AUDIO_NR50, 0x77u);
-    gb_audio_change(&a, 5000u, GB_AUDIO_NR51, 0x11u);
-    gb_audio_change(&a, 5000u, GB_AUDIO_DACS, 0x01u);
-    gb_audio_advance(&a, 5004u);
-    GBT_CHECK(t, c->n == 1u);
-    GBT_CHECK(t, c->left[0] > 0 && c->left[0] < 15 * 8 * CH_STEP / 2);
+    gb_audio_change(&a, 0, GB_AUDIO_NR50, 0x77u);
+    gb_audio_change(&a, 0, GB_AUDIO_NR51, 0x11u);
+    gb_audio_change(&a, 0, GB_AUDIO_DACS, 0x01u);
+    gb_audio_advance(&a, 4u);
+    GBT_CHECK(t, c->n == 1u && c->left[0] == 15 * 8 * CH_STEP);
+
+    /* CH1's charge is gone: turned on after CH2, it attacks from 0. */
+    gb_audio_reset(&a, 0);
+    c->n = 0;
+    gb_audio_change(&a, 0, GB_AUDIO_NR50, 0x77u);
+    gb_audio_change(&a, 0, GB_AUDIO_NR51, 0x11u);
+    gb_audio_change(&a, 0, GB_AUDIO_DACS, 0x02u);
+    gb_audio_change(&a, 0, GB_AUDIO_DACS, 0x03u);
+    gb_audio_advance(&a, 4u);
+    GBT_CHECK(t, c->n == 1u && c->left[0] < 15 * 8 * CH_STEP / 2);
+
+    /* NR50 is back to 0: volume 1. */
+    gb_audio_reset(&a, 0);
+    c->n = 0;
+    gb_audio_change(&a, 0, GB_AUDIO_NR51, 0x11u);
+    gb_audio_change(&a, 0, GB_AUDIO_DACS, 0x01u);
+    gb_audio_advance(&a, 4u);
+    GBT_CHECK(t, c->n == 1u && c->left[0] == 15 * 1 * CH_STEP);
+
+    /* No DAC: disconnected, routed and loud but silent. */
+    gb_audio_reset(&a, 0);
+    c->n = 0;
+    gb_audio_change(&a, 0, GB_AUDIO_NR50, 0x77u);
+    gb_audio_change(&a, 0, GB_AUDIO_NR51, 0x11u);
+    gb_audio_advance(&a, 4u);
+    GBT_CHECK(t, c->n == 1u && c->left[0] == 0);
+
+    /* Nothing routed. */
+    gb_audio_reset(&a, 0);
+    c->n = 0;
+    gb_audio_change(&a, 0, GB_AUDIO_DACS, 0x01u);
+    gb_audio_advance(&a, 4u);
+    GBT_CHECK(t, c->n == 1u && c->left[0] == 0 && c->right[0] == 0);
+    free(c);
+}
+
+/* Turning the filter off and on again empties the capacitor: the next
+ * sample is the mix itself. */
+static void test_highpass_toggle(gbt_ctx *t)
+{
+    gb_audio_t a;
+    capture *c = capture_new();
+
+    gb_audio_init(&a, GB_AUDIO_CLOCK_RATE / 4u, on_sample, c);
+    gb_audio_change(&a, 0, GB_AUDIO_NR50, 0x77u);
+    gb_audio_change(&a, 0, GB_AUDIO_NR51, 0x11u);
+    gb_audio_change(&a, 0, GB_AUDIO_DACS, 0x01u);
+    gb_audio_advance(&a, 99996u);
+    c->n = 0;
+    gb_audio_advance(&a, 100000u);
+    GBT_CHECK(t, c->n == 1u && c->left[0] < 15 * 8 * CH_STEP / 2);
+    gb_audio_set_highpass(&a, 0);
+    gb_audio_set_highpass(&a, 1);
+    c->n = 0;
+    gb_audio_advance(&a, 100004u);
+    GBT_CHECK(t, c->n == 1u && c->left[0] == 15 * 8 * CH_STEP);
     free(c);
 }
 
@@ -440,6 +539,20 @@ static void test_fed_by_the_core(gbt_ctx *t)
     for (k = 0; k < n; k++)
         quiet &= c[0]->left[k] == 0;
     GBT_CHECK(t, !quiet); /* the tone is heard */
+
+    /* A reset mid-session, the module first (gb_audio.h): the post-boot
+     * values come again and the tone is heard again. */
+    gb_audio_reset(&f->audio, 0);
+    gb_reset(gb);
+    c[1]->n = 0;
+    while (gb_clock_count(gb) < 2u * 70224u) {
+        gb_run_frame(gb);
+        gb_audio_advance(&f->audio, gb_clock_count(gb));
+    }
+    quiet = 1;
+    for (k = 0; k < c[1]->n && k < MAX_SAMPLES; k++)
+        quiet &= c[1]->left[k] == 0;
+    GBT_CHECK(t, c[1]->n > 1500u && !quiet);
     free(memory);
     free(f);
     free(c[0]);
@@ -454,10 +567,12 @@ int main(void)
         {"mix", test_mix},
         {"resampling by area", test_resampling_by_area},
         {"DAC fade", test_dac_fade},
+        {"reconnect", test_reconnect},
         {"DAC and level in one sample (D27)", test_dac_and_level_in_one_sample},
         {"split independence", test_split_independence},
         {"high-pass against Pan Docs", test_highpass_against_pan_docs},
         {"reset", test_reset},
+        {"high-pass toggle", test_highpass_toggle},
         {"fed by the core", test_fed_by_the_core},
     };
 
