@@ -544,6 +544,15 @@ ROM's frames diverge because of it, it enters then, cited, with a test
 that turns red without it, as phase 5's D11. This settles the open
 question phase 4 carried (maintainer's decision, 2026-12-06).
 
+**Reopened in phase 8 (maintainer's decision, 2026-12-08).** A gate test
+now sees the decaying bus: Blargg `oam_bug/7-timing_effect`, compared with
+SameBoy to 10,000,000 instructions (phase 8 gate), pops from disabled
+cartridge RAM at entry 9,111,755 from power-on and SameBoy gives E the
+byte the `POP` opcode left on the bus. gb-c now models SameBoy's external
+data bus for CPU accesses (`src/core/bus.c`; `docs/research/phase-8.md`,
+step 8). The OAM DMA's own reads still neither drive nor see it, as no
+test needs them to.
+
 ### D25. The commercial ROMs play (Q6)
 
 F-1 Race, Pokémon Gold and Pokémon Pinball are compared frame by frame
@@ -680,7 +689,7 @@ Every mechanism in this dossier against the code, 2026-12-07:
 | M4, the latch | `mbc3.c` | any write to `$6000–$7FFF`, as SameBoy's; docboy's three edge-only ROMs `EXPECT fail` (D20) |
 | M5, MBC5 | `src/core/mbc5.c` | full `$0A` RAMG, 9-bit ROMB with bank 0 valid, 4-bit RAMB, bit 3 the motor with rumble (D13) |
 | M6, ROM+RAM | `src/core/cart.c` | RAM always on, no decoder at `$0000–$7FFF` (D23) |
-| M7, open bus | `cart.c` | `$FF`, SameBoy's decay deferred (D24) |
+| M7, open bus | `cart.c`, `bus.c` | `$FF` (D24); SameBoy's decaying bus for CPU accesses since phase 8 (D24, reopened) |
 | M8, the header | `cart.c` | strict loader, `GB_ERR_UNSUPPORTED` for any other type, no repair (D10) |
 | M9, the `.sav` | `cart.c`, `mbc3.c` | RAM then SameBoy's 48-byte footer; load advances the clock by the elapsed time (D1, D15, D22) |
 | M10, rumble | `gb_callbacks.rumble` | each change of the line with its clock; averaging is the frontend's (D9, D16) |

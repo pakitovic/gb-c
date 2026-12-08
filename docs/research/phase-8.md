@@ -1154,6 +1154,62 @@ counting); it carries a comment saying so.
 
 `src/core/apu.c`: 1,499 lines of 2,500.
 
+### Step 8: the mix and the external data bus
+
+The mix needed no new code: D13's callback has reported `NR50`, `NR51`
+and the DAC mask with their clocks since the first step, and
+`sameboy-compare audio` compares them with SameBoy's on every audio test.
+Gambatte's 89 `outaudio` ROMs and Blargg's combined ROM already pass
+(steps 4 to 7). A synthetic ROM, `apu-mix`, locks the mix down: with the
+four channels playing, `NR51` and then `NR50` written with each of their
+256 values, 20 to 26 M-cycles apart; each channel's DAC turned off and on
+and the channel retriggered, at four spacings; and four power cycles with
+`NR50` and `NR51` set, both written while the APU is off (ignored) and
+again after it is on. No difference in 360 frames (69,122 changes in 500).
+Five mutations turn it red: `NR50` reported without its VIN bits, `NR51`
+with a bit forced, CH3's DAC always on, `NR50`/`NR51` writable while off,
+and an `NR51` write left unreported (the last one at the boot ROM's own
+`NR51` write, so every audio comparison sees it).
+
+`7-timing_effect` (phase 6, D8) could not reach its 10,000,000
+instructions for two reasons, neither the APU's. From the `$0100`
+handoff, its runaway code pops `$8010` at entry 6,832,542 and reads the
+boot ROM's logo, which gb-c's post-boot path does not draw (phase 4, D9):
+VRAM, WRAM and HRAM are otherwise equal on both cores up to there. From
+power-on, with the boot ROM on both, everything matches up to entry
+9,111,755, a `POP DE` from `$A000` with the MBC1's RAM disabled: SameBoy
+gives E `$D1`, the `POP` opcode its own fetch left on the external bus,
+and D `$FF`, the bus having decayed; gb-c read `$FF` for both (phase 7,
+D24). The maintainer chose to model SameBoy's bus (D30, 2026-12-08; phase 7's
+D24, reopened):
+
+- ROM, cartridge RAM, WRAM and, on a DMG, OAM are on the external bus;
+  VRAM has its own, and I/O and HRAM are inside the SoC (`bus_for_addr()`,
+  `Core/memory.c:15-27`, and `addr < $FF00`).
+- Every CPU read something answers, and every CPU write, leaves its value
+  on it (`GB_read_memory()`, 805-818; `GB_write_memory()`, 1828-1832,
+  before any lock or conflict); the OAM bug's `$FF` reads too.
+- A read nothing answers returns that value and leaves it be: disabled or
+  absent cartridge RAM, MBC2's disabled RAM and the MBC3's clock
+  selectors `$0D`-`$0F` (`read_mbc_ram()`, 396-433). Each mapper says
+  where its RAM answers (`gb_mbcN_ram_drives()`), `gb_cart_drives()`
+  dispatches. ROM+RAM's RAM always answers (phase 7, D23).
+- The value decays to `$FF` 12 of SameBoy's 8 MiHz ticks, 6 clocks, after
+  it was driven (`GB_advance_cycles()`, `Core/timing.c:543-551`, after its
+  `cycles <<= 1`): the next M-cycle still sees it, the one after does not.
+- The OAM DMA's own reads, which in SameBoy go through `GB_read_memory()`
+  too, neither drive nor see it: its source reads of undriven RAM stay
+  `$FF`, and no test needs more.
+
+`test_ext_bus` checks each point (7 cases, red before). With it,
+`7-timing_effect` runs from power-on with the boot ROM: the boot ROM takes
+2,205,106 entries, and 12,205,200 entries, 10,000,000 past the handoff,
+show no divergence. Mooneye's `bits_ramg` and the phase 7 MBC tests still
+pass.
+
+`src/core/apu.c`: 1,499 lines of 2,500 (unchanged); `src/core/bus.c`: 930
+of 1,000; cartridge and mappers: 880 of 1,000.
+
 ## Amendments to the roadmap (made with this dossier)
 
 - Commercial ROMs: Super Mario Land with one Start press at frame 700
@@ -1185,3 +1241,4 @@ at each step and at closing.
 | D27 | The DAC delay is the output module's own resampler latency (Q3) | Maintainer, 2026-12-07 |
 | D28 | The output module is a library of its own, `src/audio/` (Q4) | Maintainer, 2026-12-07 |
 | D29 | Tests a step makes pass before their mechanism leave the pending list and stay gate tests (precedent: phase 3's `timer/div_write`); D25's ROMs that stop failing that way are not `EXPECT fail` until the sweep lands (step 2) | Maintainer, 2026-12-07 |
+| D30 | `7-timing_effect` runs from power-on with the boot ROM, 10,000,000 instructions past the handoff, and SameBoy's external data bus is modelled for CPU accesses (step 8; phase 7's D24 reopened) | Maintainer, 2026-12-08 |
