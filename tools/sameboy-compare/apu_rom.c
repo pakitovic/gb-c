@@ -29,6 +29,7 @@
 #define NR44 0x23u
 #define NR50 0x24u
 #define NR51 0x25u
+#define NR52 0x26u
 
 /* LD A,value; LDH (reg),A: 4 M-cycles. */
 static size_t write_reg(uint8_t *rom, size_t at, uint8_t reg, uint8_t value)
@@ -566,6 +567,92 @@ static int make_noise_rom(uint8_t *rom)
     return 0;
 }
 
+/* --- apu-mix --------------------------------------------------------- */
+
+/* Triggers the four channels at full volume: CH1 and CH2 at period $7F0,
+ * CH3 from a wave RAM ramp at full level, CH4 at a slow NR43. */
+static size_t mix_start_all(uint8_t *rom, size_t at)
+{
+    unsigned i;
+
+    at = write_reg(rom, at, NR12, 0xF0);
+    at = write_reg(rom, at, NR11, 0x80);
+    at = write_reg(rom, at, NR13, 0xF0);
+    at = write_reg(rom, at, NR14, 0x87);
+    at = write_reg(rom, at, NR22, 0xF0);
+    at = write_reg(rom, at, NR24, 0x87);
+    at = write_reg(rom, at, NR30, 0x00); /* wave RAM written with CH3 off */
+    for (i = 0; i < 16u; i++)
+        at = write_reg(rom, at, (uint8_t)(0x30u + i), (uint8_t)(i * 0x11u));
+    at = write_reg(rom, at, NR30, 0x80);
+    at = write_reg(rom, at, NR32, 0x20);
+    at = write_reg(rom, at, NR33, 0x00);
+    at = write_reg(rom, at, NR34, 0x87);
+    at = write_reg(rom, at, NR42, 0xF0);
+    at = write_reg(rom, at, NR43, 0x70);
+    at = write_reg(rom, at, NR44, 0x80);
+    return at;
+}
+
+/* Each channel's DAC turned off and on again, then retriggered, with
+ * delay m M-cycles between the steps. */
+static size_t mix_dacs(uint8_t *rom, size_t at, unsigned m)
+{
+    static const uint8_t nrx2[4] = {NR12, NR22, NR30, NR42};
+    static const uint8_t nrx4[4] = {NR14, NR24, NR34, NR44};
+    static const uint8_t on[4] = {0xF0, 0xF0, 0x80, 0xF0};
+    unsigned ch;
+
+    for (ch = 0; ch < 4u; ch++) {
+        at = write_reg(rom, at, nrx2[ch], 0x00);
+        at = delay(rom, at, m);
+        at = write_reg(rom, at, nrx2[ch], on[ch]);
+        at = delay(rom, at, m);
+        at = write_reg(rom, at, nrx4[ch], ch == 3u ? 0x80 : 0x87);
+        at = delay(rom, at, m);
+    }
+    return at;
+}
+
+/* NR51 and NR50 written with every value, 20-26 M-cycles apart, while the
+ * four channels play (Pan Docs, "NR50", "NR51"); each DAC turned off and
+ * on; then the APU powered off with NR50 and NR51 set, written while off
+ * (ignored, Pan Docs "NR52"), powered on and written again. */
+static size_t mix_cases(uint8_t *rom, size_t at)
+{
+    unsigned v, m;
+
+    at = mix_start_all(rom, at);
+    for (v = 0; v < 256u; v++) {
+        at = write_reg(rom, at, NR51, (uint8_t)v);
+        at = delay(rom, at, 20u + v % 7u);
+    }
+    at = write_reg(rom, at, NR51, 0xFF);
+    for (v = 0; v < 256u; v++) {
+        at = write_reg(rom, at, NR50, (uint8_t)v);
+        at = delay(rom, at, 20u + v % 7u);
+    }
+    for (m = 0; m < 4u; m++)
+        at = mix_dacs(rom, at, 3u + 9u * m);
+    for (m = 0; m < 4u; m++) {
+        at = write_reg(rom, at, NR50, 0x77);
+        at = write_reg(rom, at, NR51, 0xFF);
+        at = delay(rom, at, 100u);
+        at = write_reg(rom, at, NR52, 0x00);
+        at = delay(rom, at, m);
+        at = write_reg(rom, at, NR50, 0x35);
+        at = write_reg(rom, at, NR51, 0x5A);
+        at = delay(rom, at, 100u);
+        at = write_reg(rom, at, NR52, 0x80);
+        at = delay(rom, at, m);
+        at = write_reg(rom, at, NR50, 0x53);
+        at = write_reg(rom, at, NR51, 0xA5);
+        at = mix_start_all(rom, at);
+        at = delay(rom, at, 3000u);
+    }
+    return at;
+}
+
 int gbsc_make_apu_rom(uint8_t *rom, const char *name)
 {
     static const uint8_t entry[] = {0x00, 0xC3, 0x50, 0x01}; /* JP $0150 */
@@ -595,6 +682,18 @@ int gbsc_make_apu_rom(uint8_t *rom, const char *name)
         if (make_noise_rom(rom) != 0)
             return -1;
         gbsc_rom_finish(rom, "GB-C APU NOISE");
+        return 0;
+    }
+    if (strcmp(name, "apu-mix") == 0) {
+        memset(rom, 0x00, GBSC_ROM_SIZE);
+        memcpy(rom + 0x0100u, entry, sizeof entry);
+        memcpy(rom + at, start, sizeof start);
+        at = mix_cases(rom, at + sizeof start);
+        if (at + 2u > GBSC_ROM_SIZE)
+            return -1;
+        rom[at++] = 0x18; /* JR -2: the comparison reaches its bound */
+        rom[at] = 0xFE;
+        gbsc_rom_finish(rom, "GB-C APU MIX");
         return 0;
     }
     if (strcmp(name, "apu-pulse") != 0)

@@ -431,6 +431,11 @@ list(APPEND gb_sc_audio_tests sameboy_audio_apu-wave)
 # 0-7 after a trigger, from both alignments (the delayed start), with the
 # DAC on and off. It writes its last register before frame 380.
 list(APPEND gb_sc_audio_tests sameboy_audio_apu-noise)
+# The mix's synthetic ROM (apu_rom.h; D13, D22 eighth step): NR51 and NR50
+# written with every value while the four channels play, each DAC off and
+# on, and power off and on with NR50 and NR51 written while off: about
+# 30,000 M-cycles after the boot ROM's 334 frames.
+list(APPEND gb_sc_audio_tests sameboy_audio_apu-mix)
 list(APPEND gb_sc_tests ${gb_sc_audio_tests})
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
@@ -820,6 +825,12 @@ add_test(NAME sameboy_audio_apu-noise
 set_tests_properties(sameboy_audio_apu-noise PROPERTIES
   SKIP_RETURN_CODE 77
   PASS_REGULAR_EXPRESSION "^no difference in 700 frames")
+add_test(NAME sameboy_audio_apu-mix
+  COMMAND sameboy-compare audio --boot-rom "${gb_sc_boot_rom}"
+          --synthetic apu-mix --frames 360)
+set_tests_properties(sameboy_audio_apu-mix PROPERTIES
+  SKIP_RETURN_CODE 77
+  PASS_REGULAR_EXPRESSION "^no difference in 360 frames")
 
 foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
   add_test(NAME sameboy_compare_${rom}
