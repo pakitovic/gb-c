@@ -130,7 +130,7 @@ list(APPEND gb_sc_tests ${gb_sc_dispatch_tests})
 # ROM's whole sweep, every delay of every source, with some margin.
 set(gb_sc_dma_roms
   dma-read:200000 dma-write:3300000 dma-restart:1300000 dma-halt:150000
-  dma-halt-ime:60000 dma-fetch:60000)
+  dma-halt-ime:60000 dma-fetch:60000 dma-bus:1300000)
 set(gb_sc_dma_tests "")
 foreach(entry IN LISTS gb_sc_dma_roms)
   string(REPLACE ":" ";" entry "${entry}")
@@ -431,6 +431,11 @@ list(APPEND gb_sc_audio_tests sameboy_audio_apu-wave)
 # 0-7 after a trigger, from both alignments (the delayed start), with the
 # DAC on and off. It writes its last register before frame 380.
 list(APPEND gb_sc_audio_tests sameboy_audio_apu-noise)
+# The mix's synthetic ROM (apu_rom.h; D13, D22 eighth step): NR51 and NR50
+# written with every value while the four channels play, each DAC off and
+# on, and power off and on with NR50 and NR51 written while off: about
+# 30,000 M-cycles after the boot ROM's 334 frames.
+list(APPEND gb_sc_audio_tests sameboy_audio_apu-mix)
 list(APPEND gb_sc_tests ${gb_sc_audio_tests})
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
@@ -753,19 +758,25 @@ endforeach()
 
 foreach(rom IN LISTS gb_sc_oam_bug_roms)
   set(test sameboy_compare_blargg_oam_bug_${rom})
-  # 7-timing_effect, once crashed, runs away up through I/O: it reads
-  # JOYP at entry 6,657,764 (SameBoy's $CF since phase 6's joypad) and
-  # NR10 at 6,657,828, where SameBoy reads $80 and gb-c, with no APU,
-  # $FF. It stops between the two until phase 8, the DMG APU, gives it
-  # the others' 10,000,000 (docs/research/phase-6.md, D8, amended).
+  # 7-timing_effect, once crashed, runs away up through I/O, the APU's
+  # included (phase 6 cut it at 6,657,800, before its first NR10 read;
+  # docs/research/phase-6.md, D8, amended). Its runaway code also pops
+  # the boot ROM's logo from VRAM at entry 6,832,542, which gb-c's
+  # post-boot path does not draw (docs/research/phase-4.md, D9), so it
+  # runs from power-on with the boot ROM on both cores: the boot ROM
+  # takes 2,205,106 entries, and 12,205,200 are 10,000,000 past the
+  # handoff, across its POP from disabled cartridge RAM at 9,111,755
+  # (the external data bus, docs/research/phase-8.md, step 8).
   set(instructions 10000000)
+  set(from 0100)
   if(rom STREQUAL "7-timing_effect")
-    set(instructions 6657800)
+    set(instructions 12205200)
+    set(from 0000)
   endif()
   add_test(NAME ${test}
     COMMAND sameboy-compare compare --boot-rom "${gb_sc_boot_rom}"
             --rom "${gb_sc_roms_dir}/blargg/oam_bug/rom_singles/${rom}.gb"
-            --max-instructions ${instructions})
+            --from ${from} --max-instructions ${instructions})
   set_tests_properties(${test} PROPERTIES SKIP_RETURN_CODE 77)
   if(rom IN_LIST gb_sc_oam_bug_pending)
     set_tests_properties(${test} PROPERTIES
@@ -814,6 +825,12 @@ add_test(NAME sameboy_audio_apu-noise
 set_tests_properties(sameboy_audio_apu-noise PROPERTIES
   SKIP_RETURN_CODE 77
   PASS_REGULAR_EXPRESSION "^no difference in 700 frames")
+add_test(NAME sameboy_audio_apu-mix
+  COMMAND sameboy-compare audio --boot-rom "${gb_sc_boot_rom}"
+          --synthetic apu-mix --frames 360)
+set_tests_properties(sameboy_audio_apu-mix PROPERTIES
+  SKIP_RETURN_CODE 77
+  PASS_REGULAR_EXPRESSION "^no difference in 360 frames")
 
 foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
   add_test(NAME sameboy_compare_${rom}

@@ -254,6 +254,26 @@ uint8_t gb_cart_read(const gb_cart *cart, uint16_t addr)
     }
 }
 
+int gb_cart_drives(const gb_cart *cart, uint16_t addr)
+{
+    if (cart->rom == NULL)
+        return 0;
+    if (addr < 0x8000u)
+        return 1;
+    switch (cart->mapper) {
+    case GB_MAPPER_MBC1:
+        return gb_mbc1_ram_drives(cart);
+    case GB_MAPPER_MBC2:
+        return gb_mbc2_ram_drives(cart);
+    case GB_MAPPER_MBC3:
+        return gb_mbc3_ram_drives(cart);
+    case GB_MAPPER_MBC5:
+        return gb_mbc5_ram_drives(cart);
+    default:
+        return cart->ram_size != 0u;
+    }
+}
+
 /* With no mapper, writes to $0000-$7FFF go nowhere (Pan Docs, "No MBC"). */
 void gb_cart_write(gb_cart *cart, uint16_t addr, uint8_t value)
 {

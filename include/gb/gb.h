@@ -301,7 +301,11 @@ void gb_set_framebuffer(gb_core_t *gb, gb_pixel *pixels);
 
 void gb_get_cpu_regs(const gb_core_t *gb, gb_cpu_regs *out);
 
-/* Reads the byte the CPU would see at addr, without access side effects. */
+/* Reads the byte the CPU would see at addr, without access side effects.
+ * Where nothing answers (disabled or absent cartridge RAM) that is the
+ * external data bus's last value, which decays to $FF a few clocks after
+ * it was driven, so the result depends on when it is called and a later
+ * call may differ with no emulated access in between. */
 uint8_t gb_peek(const gb_core_t *gb, uint16_t addr);
 
 /* Clocks elapsed since the last gb_reset(). */

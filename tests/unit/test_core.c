@@ -359,12 +359,14 @@ static void test_ram_regions(gbt_ctx *t)
 }
 
 /* With no mapper ROM writes go nowhere (Pan Docs, "No MBC"), and with no
- * cartridge RAM nothing drives the bus at $A000-$BFFF: it reads $FF
- * (GBCTR, "Undriven bus values"). */
-static void test_rom_is_read_only_and_absent_ram_reads_ff(gbt_ctx *t)
+ * cartridge RAM nothing drives the bus at $A000-$BFFF: it reads the last
+ * value on the external bus, here the write to $A000 just made (GBCTR,
+ * "Undriven bus values"; SameBoy read_mbc_ram(), memory.c:429-433;
+ * test_ext_bus.c). */
+static void test_rom_is_read_only_and_absent_ram_reads_the_bus(gbt_ctx *t)
 {
     static const uint8_t code[] = {
-        0x3E, 0x00,       /* LD A,$00 */
+        0x3E, 0x5A,       /* LD A,$5A */
         0xEA, 0x00, 0x21, /* LD ($2100),A */
         0xEA, 0x00, 0x01, /* LD ($0100),A */
         0xEA, 0x00, 0xA0, /* LD ($A000),A */
@@ -374,7 +376,7 @@ static void test_rom_is_read_only_and_absent_ram_reads_ff(gbt_ctx *t)
     steps(b, 4u);
     GBT_CHECK(t, gb_peek(b->gb, 0x0100u) == 0x3Eu);
     GBT_CHECK(t, gb_peek(b->gb, 0x4000u) == 0x76u);
-    GBT_CHECK(t, gb_peek(b->gb, 0xA000u) == 0xFFu);
+    GBT_CHECK(t, gb_peek(b->gb, 0xA000u) == 0x5Au);
     bench_free(b);
 }
 
@@ -543,8 +545,8 @@ int main(void)
         {"power-on RAM", test_power_on_ram},
         {"request_stop ends the frame", test_request_stop_ends_the_frame},
         {"RAM regions", test_ram_regions},
-        {"ROM is read-only and absent RAM reads $FF",
-         test_rom_is_read_only_and_absent_ram_reads_ff},
+        {"ROM is read-only and absent RAM reads the bus",
+         test_rom_is_read_only_and_absent_ram_reads_the_bus},
         {"absent registers read $FF", test_absent_registers_read_ff},
         {"IF register", test_if_register},
         {"IF and IE reach the CPU", test_if_and_ie_reach_the_cpu},

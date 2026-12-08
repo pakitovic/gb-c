@@ -82,20 +82,33 @@ static int32_t ram_address(const gb_cart *cart, uint16_t addr)
                      & (cart->ram_size - 1u));
 }
 
+/* Disabled RAM, absent RAM and the clock selectors that show nothing
+ * drive nothing (SameBoy memory.c:400-433); the bus answers (bus.c).
+ * Banks 4-7 of RAM with a clock read $FF (:449). */
+int gb_mbc3_ram_drives(const gb_cart *cart)
+{
+    const gb_mbc3 *m = &cart->regs.mbc3;
+
+    if (!m->ramg)
+        return 0;
+    if (cart->rtc && m->rtc_mapped)
+        return m->ramb < GB_RTC_REGS;
+    return cart->ram_size != 0u;
+}
+
 /* With RAMB bit 3 set, an MBC3 with a clock shows a register: selectors
  * $08-$0C (banks 0-4 of the 3-bit RAMB) the latched S, M, H, DL and DH,
- * and $0D-$0F nothing (SameBoy memory.c:414-424). Disabled RAM, absent
- * RAM and the selectors that show nothing read $FF (open bus as $FF,
- * D24). */
+ * and $0D-$0F nothing (SameBoy memory.c:414-424). Where nothing drives the
+ * bus it reads $FF here. */
 uint8_t gb_mbc3_read_ram(const gb_cart *cart, uint16_t addr)
 {
     const gb_mbc3 *m = &cart->regs.mbc3;
     int32_t at;
 
-    if (!m->ramg)
+    if (!gb_mbc3_ram_drives(cart))
         return 0xFFu;
     if (cart->rtc && m->rtc_mapped)
-        return m->ramb < GB_RTC_REGS ? m->latched[m->ramb] : 0xFFu;
+        return m->latched[m->ramb];
     at = ram_address(cart, addr);
     return at < 0 ? 0xFFu : cart->ram[at];
 }

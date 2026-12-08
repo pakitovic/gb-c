@@ -31,6 +31,11 @@
  *     its counter turned off), then a retrigger; retriggers at each of 24
  *     M-cycles with the DAC on and off; and length 1 with each trigger
  *     (the DMG delayed start, dmg_delayed_start).
+ *   - apu-mix: what the mixer reads beside the levels (D13; D22, eighth
+ *     step). With the four channels playing, NR51 and then NR50 written
+ *     with each of their 256 values; each channel's DAC turned off and on
+ *     and the channel retriggered; then the APU powered off with NR50
+ *     and NR51 set, both written while it is off, and powered on again.
  * The comparison runs them for the frames tests/sameboy-compare/
  * CMakeLists.txt gives.
  */

@@ -37,7 +37,14 @@ static uint32_t ram_address(uint16_t addr)
     return addr & 0x01FFu;
 }
 
-/* Disabled RAM drives nothing and reads $FF (phase-7.md, D24). A cell has
+/* Disabled RAM drives nothing (SameBoy memory.c:400-406; the bus answers,
+ * bus.c). The built-in RAM is always there. */
+int gb_mbc2_ram_drives(const gb_cart *cart)
+{
+    return cart->regs.mbc2.ramg != 0u;
+}
+
+/* Disabled, it reads $FF here and the bus answers (bus.c). A cell has
  * 4 bits; the upper nibble is undriven and reads 1 (GBCTR, "usually 1";
  * SameBoy and docboy value | $F0). */
 uint8_t gb_mbc2_read_ram(const gb_cart *cart, uint16_t addr)

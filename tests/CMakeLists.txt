@@ -166,6 +166,13 @@ gb_add_test(test_oam_bug unit/test_oam_bug.c)
 target_include_directories(test_oam_bug PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 set_tests_properties(test_oam_bug PROPERTIES LABELS "phase5;core")
 
+# The external data bus that undriven reads return (docs/research/phase-8.md,
+# step 8; phase-7.md, D24 reopened), through the CPU's owner functions:
+# reads the private header.
+gb_add_test(test_ext_bus unit/test_ext_bus.c)
+target_include_directories(test_ext_bus PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_ext_bus PROPERTIES LABELS "phase8;core")
+
 # The APU's registers and power (docs/research/phase-8.md, M2, D22 second
 # step), through the public API.
 gb_add_test(test_apu unit/test_apu.c)

@@ -66,18 +66,32 @@ uint8_t gb_dma_read(const gb_core_t *gb)
     return gb->dma.reg;
 }
 
-/* The byte the DMA reads at addr. $E000-$FFFF read WRAM: the external
- * bus does not decode address bit 13 there (GBCTR, "OAM DMA address
- * decoding"), which the WRAM index drops as SameBoy's & ~0x2000 does. */
-static uint8_t source_read(const gb_core_t *gb, uint16_t addr)
+/* The byte the DMA reads at addr, with the external bus as it is at
+ * clock. $E000-$FFFF read WRAM: the
+ * external bus does not decode address bit 13 there (GBCTR, "OAM DMA
+ * address decoding"), so the read is SameBoy's at addr & ~$2000. Like the
+ * CPU's, the read goes through the external bus: it drives the bus with
+ * what it reads, and where nothing answers (cartridge RAM off or absent)
+ * it reads the bus (GB_dma_run calls GB_read_memory, memory.c:1899-1906,
+ * which sets data_bus, :805-818; phase-8.md, D30). */
+static uint8_t source_read(gb_core_t *gb, uint16_t addr, uint64_t clock)
 {
+    uint8_t value;
+
+    if (addr >= 0xE000u)
+        addr = (uint16_t)(addr & ~0x2000u);
+    if (!gb_bus_answers(gb, addr))
+        return gb_ext_bus_at(gb, clock);
     if (addr < GB_DMG_BOOT_ROM_SIZE && gb->boot_rom_mapped)
-        return gb->boot_rom[addr];
-    if (addr < 0x8000u || (addr >= 0xA000u && addr < 0xC000u))
-        return gb_cart_read(&gb->cart, addr);
-    if (addr < 0xA000u)
-        return gb->vram[addr - 0x8000u];
-    return gb->wram[addr & 0x1FFFu];
+        value = gb->boot_rom[addr];
+    else if (addr < 0x8000u || (addr >= 0xA000u && addr < 0xC000u))
+        value = gb_cart_read(&gb->cart, addr);
+    else if (addr < 0xA000u)
+        value = gb->vram[addr - 0x8000u];
+    else
+        value = gb->wram[addr & 0x1FFFu];
+    gb_ext_bus_drive(gb, addr, value, clock);
+    return value;
 }
 
 static void step(gb_core_t *gb)
@@ -88,7 +102,7 @@ static void step(gb_core_t *gb)
         d->dest = (uint8_t)(d->dest + 1u);
         return;
     }
-    gb->oam[d->dest] = source_read(gb, d->src);
+    gb->oam[d->dest] = source_read(gb, d->src, gb->dma_bus_clock);
     d->dest = (uint8_t)(d->dest + 1u);
     d->src = (uint16_t)(d->src + 1u);
 }

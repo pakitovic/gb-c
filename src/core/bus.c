@@ -148,8 +148,59 @@ static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
     return addr < 0xFEA0u ? gb->oam[addr - 0xFE00u] : 0x00u;
 }
 
+/* --- The external data bus (phase-8.md, step 8) ---------------------------
+ *
+ * ROM, cartridge RAM, WRAM and, on a DMG, OAM share the external bus;
+ * VRAM has its own, and I/O and HRAM are inside the SoC (SameBoy
+ * bus_for_addr(), memory.c:15-27, and addr < $FF00). A read nothing
+ * answers (disabled or absent cartridge RAM, gb_cart_drives()) returns
+ * the last value an access drove on it and leaves it be; the value
+ * decays to $FF 12 of SameBoy's 8 MiHz ticks after it was driven
+ * (GB_read_memory(), memory.c:805-818; GB_write_memory(), :1828-1832;
+ * GB_advance_cycles(), timing.c:543-551; GBCTR, "Undriven bus values").
+ * The CPU's accesses drive it, and so do the OAM DMA's reads, which go
+ * through GB_read_memory() too (GB_dma_run(), memory.c:1899-1906; dma.c).
+ * SameBoy calls its model naive; it is the maintainer's choice (phase-7.md,
+ * D24, reopened by Blargg oam_bug/7-timing_effect). */
+#define EXT_BUS_HOLD 6u /* clocks: 12 ticks of 8 MiHz */
+
+static int on_ext_bus(uint16_t addr)
+{
+    return addr < 0xFF00u && (addr < 0x8000u || addr >= 0xA000u);
+}
+
+/* Whether something answers a read at addr: the boot ROM, the cartridge
+ * where it drives the bus, or anything else. */
+int gb_bus_answers(const gb_core_t *gb, uint16_t addr)
+{
+    if (addr < GB_DMG_BOOT_ROM_SIZE && gb->boot_rom_mapped)
+        return 1;
+    if (addr < 0x8000u || (addr >= 0xA000u && addr < 0xC000u))
+        return gb_cart_drives(&gb->cart, addr);
+    return 1;
+}
+
+/* The bus at clock: a value driven at or after it is still there. */
+uint8_t gb_ext_bus_at(const gb_core_t *gb, uint64_t clock)
+{
+    return clock < gb->ext_bus_clock || clock - gb->ext_bus_clock < EXT_BUS_HOLD
+               ? gb->ext_bus
+               : 0xFFu;
+}
+
+void gb_ext_bus_drive(gb_core_t *gb, uint16_t addr, uint8_t value,
+                      uint64_t clock)
+{
+    if (on_ext_bus(addr)) {
+        gb->ext_bus = value;
+        gb->ext_bus_clock = clock;
+    }
+}
+
 uint8_t gb_bus_read(const gb_core_t *gb, uint16_t addr)
 {
+    if (!gb_bus_answers(gb, addr))
+        return gb_ext_bus_at(gb, gb->clocks);
     /* The boot ROM answers $0000-$00FF while mapped (M11; SameBoy
      * read_rom, memory.c:273). */
     if (addr < GB_DMG_BOOT_ROM_SIZE && gb->boot_rom_mapped)
@@ -247,6 +298,7 @@ static void run_stretch(gb_core_t *gb, unsigned clocks)
     gb->ppu_owed -= clocks;
     gb->dma_due = dma;
     gb->dma_paid = 0u;
+    gb->ppu_clock += clocks;
     gb_ppu_advance(gb, clocks);
     gb_dma_advance(gb, gb->dma_due - gb->dma_paid);
     gb->dma_due = 0u;
@@ -267,6 +319,10 @@ static void run_owed(gb_core_t *gb, unsigned early)
     if (early > gb->ppu_owed)
         early = gb->ppu_owed;
     left = gb->ppu_owed - early;
+    /* SameBoy's data bus decay runs at the start of GB_advance_cycles,
+     * before GB_dma_run (timing.c:543-558): a DMA read in it sees and
+     * drives the bus as it is at the end of the time run. */
+    gb->dma_bus_clock = gb->ppu_clock + left;
     while (left > 0u) {
         unsigned n = left;
 
@@ -633,27 +689,33 @@ static int in_oam_range(uint16_t addr)
  * HRAM and I/O are on neither bus and stay free. */
 static uint8_t cpu_read(gb_core_t *gb, uint16_t addr)
 {
+    uint8_t value = 0xFFu;
+
     /* A read the PPU's OAM write lock covers corrupts the row being read
      * and returns $FF, before the OAM DMA is considered (SameBoy
      * read_high_memory, memory.c:546-552; M6, D3). */
     if (in_oam_range(addr) && (gb_ppu_locks(gb) & GB_LOCK_OAM_WRITE)) {
         oam_bug_read(gb);
-        return 0xFFu;
-    }
-    /* Where only reads are locked, after the DMA's own $FF (memory.c:
-     * 555-561), a read at the edge rows corrupts by its address. */
-    if (in_oam_range(addr) && !gb_dma_blocks_oam_read(gb)
-        && (gb_ppu_locks(gb) & GB_LOCK_OAM_READ)) {
+    } else if (in_oam_range(addr) && !gb_dma_blocks_oam_read(gb)
+               && (gb_ppu_locks(gb) & GB_LOCK_OAM_READ)) {
+        /* Where only reads are locked, after the DMA's own $FF (memory.c:
+         * 555-561), a read at the edge rows corrupts by its address. */
         oam_edge_read(gb, addr);
-        return 0xFFu;
+    } else {
+        if (gb_dma_conflict(gb, addr))
+            addr = (uint16_t)(gb->dma.src - 1u);
+        value = gb_bus_read(gb, addr);
+        if (!gb_bus_answers(gb, addr))
+            return value; /* the bus keeps its value */
     }
-    if (gb_dma_conflict(gb, addr))
-        addr = (uint16_t)(gb->dma.src - 1u);
-    return gb_bus_read(gb, addr);
+    gb_ext_bus_drive(gb, addr, value, gb->clocks);
+    return value;
 }
 
 static void cpu_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
+    /* Before any lock or conflict (memory.c:1828). */
+    gb_ext_bus_drive(gb, addr, value, gb->clocks);
     /* A write the PPU's OAM lock drops corrupts the row being read, checked
      * before the OAM DMA as SameBoy does (write_high_memory,
      * memory.c:1373-1383; M6, D3). Here the order changes nothing: the DMA
@@ -866,6 +928,7 @@ void gb_cpu_woken(gb_cpu *cpu)
     gb_core_t *gb = core_of(cpu);
 
     gb_bus_sync(gb);
+    gb->dma_bus_clock = gb->ppu_clock; /* outside any advance */
     gb_dma_advance(gb, 4u);
 }
 

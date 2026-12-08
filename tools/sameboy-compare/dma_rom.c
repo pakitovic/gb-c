@@ -19,10 +19,8 @@
  * The ROMs' bodies:
  *   - dma-read: reads $4050 (ROM), $8050 (VRAM), $C050 (WRAM), $DE50
  *     (WRAM, the echo source $FE's page), $FE00 (OAM) and DMA into B, C,
- *     D, E, H and L. Sources $40, $80, $C0 and $FE. Not $A0: with no
- *     cartridge RAM, SameBoy reads the external data bus's last value
- *     for a few clocks (open bus, read_mbc_ram, Core/memory.c:430-433,
- *     806-818), which is not the DMA's mechanism and gb-c does not model.
+ *     D, E, H and L. Sources $40, $80, $C0 and $FE; $A0, with no
+ *     cartridge RAM, reads the external data bus, which dma-bus covers.
  *   - dma-write: writes $C050, $8051, $FE10 and $DE52 during the transfer;
  *     afterwards the ROM sums and XORs OAM and VRAM $8000-$809F into B and
  *     C, reads $C050 and $DE52 back, and restores them and VRAM. Same
@@ -45,6 +43,15 @@
  *     Core/memory.c:253-269); RET then pops from HRAM the routine's address
  *     past its write, and the routine goes on from HRAM with the body 4
  *     M-cycles later than in dma-read.
+ *   - dma-bus: writes $C050 the byte it holds, which drives the external
+ *     data bus even where the DMA takes the write, then reads $A000 twice,
+ *     4 M-cycles apart, into B and C; with no cartridge RAM nothing
+ *     answers there, so each read returns the bus, which the DMA's own
+ *     reads drive too and which decays 6 clocks after (SameBoy GB_dma_run
+ *     reads through GB_read_memory, Core/memory.c:1899-1906, and that sets
+ *     data_bus, :805-818; phase-8.md, D30). Afterwards OAM is summed as in
+ *     dma-write. Sources $40 and $C0 drive the bus; $A0 copies it to OAM,
+ *     the write's value among it; $80 (VRAM) leaves it be.
  */
 #include "dma_rom.h"
 
@@ -53,7 +60,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum body { BODY_READ, BODY_WRITE, BODY_RESTART, BODY_HALT };
+enum body { BODY_READ, BODY_WRITE, BODY_RESTART, BODY_HALT, BODY_BUS };
 
 typedef struct dma_rom {
     const char *name;
@@ -78,6 +85,7 @@ static const dma_rom roms[GBSC_DMA_ROM_COUNT] = {
     {"dma-halt", BODY_HALT, 0, 3u, {0x40u, 0xC0u, 0x80u}, {0}, 0},
     {"dma-halt-ime", BODY_HALT, 1, 1u, {0x80u}, {0}, 0},
     {"dma-fetch", BODY_READ, 0, 1u, {0x40u}, {0}, 1},
+    {"dma-bus", BODY_BUS, 0, 4u, {0x40u, 0xC0u, 0xA0u, 0x80u}, {0}, 0},
 };
 
 /* The routine's place in HRAM, its sled of NOPs and where the ROM keeps
@@ -208,6 +216,11 @@ static unsigned make_routine(as *a, const dma_rom *r)
         read_to(a, 0xC050u, 0x4Fu); /* C */
         read_to(a, 0x8050u, 0x57u); /* D */
         break;
+    case BODY_BUS:
+        write_at(a, 0xC050u, 0x50u ^ 0xA5u); /* the byte already there */
+        read_to(a, 0xA000u, 0x47u);          /* B */
+        read_to(a, 0xA000u, 0x4Fu);          /* C */
+        break;
     }
     db2(a, 0x3Eu, 0x2Cu);      /* LD A,44: 176 M-cycles */
     db(a, 0x3Du);              /* DEC A */
@@ -328,6 +341,7 @@ static void make(as *a, const dma_rom *r)
         write_at(a, 0xDE52u, 0x52u ^ 0x3Cu);
         break;
     case BODY_RESTART:
+    case BODY_BUS:
         checksum(a, 0xFE00u, 0xA0u);
         break;
     case BODY_HALT:
