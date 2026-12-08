@@ -16,7 +16,7 @@
 option(GB_RUN_HELD_OUT
   "Run the held-out ROM tests of the active phase (phase closing)" OFF)
 
-foreach(list pending sources bootroms blargg mooneye gbmicrotest acid
+foreach(list pending long sources bootroms blargg mooneye gbmicrotest acid
              shootout ashiepaws mealybug age same-suite wilbertpol docboy
              little-things-gb rtc3test gambatte)
   include("${CMAKE_CURRENT_SOURCE_DIR}/${list}.cmake")
@@ -24,6 +24,7 @@ foreach(list pending sources bootroms blargg mooneye gbmicrotest acid
     "${CMAKE_CURRENT_SOURCE_DIR}/${list}.cmake")
 endforeach()
 gb_rom_check_pending()
+gb_rom_check_long()
 
 # --- Self-test of the download and check machinery (phase 1 gate) ----------
 add_test(NAME gb_rom_source_verifies_sha256

@@ -67,6 +67,20 @@
 # boot-variant copies, about 45 s each under QEMU and ASan, 89 of them;
 # the native jobs and the nightly run keep them.
 #
+# The ROM tests cost a tail: a few dozen tests over 20 s each under QEMU
+# (Blargg's combined ROMs, which run their singles again, rtc3test,
+# Mealybug's fixed budgets) took two thirds of arm32-asan-ubsan's test
+# time (main, run 47939824051: 2,459 s of 3,638, summed over tests, for 61
+# of 1,006 ROM tests), and phase 8 runs the APU on every instruction, which
+# took that preset past 40 minutes on pull request 108. They carry the
+# label long (tests/roms/long.cmake, which states the rule). On pull
+# requests the cross jobs skip them, except those of the active phase
+# (label active-phase), which the phase under development is checking;
+# a push to main and the nightly run keep them, and the native jobs always
+# run them. The cross jobs look for byte-order, data-model and
+# char-signedness faults and undefined behaviour on those machines, which
+# the other 945 ROM tests reach as well.
+#
 # Windows has two jobs on purpose: MSVC is the only supported compiler
 # outside the GNU family, so it catches extensions GCC and Clang accept;
 # MinGW-w64 is the GCC toolchain most Windows builds of libretro cores use.
@@ -464,11 +478,18 @@ jobs:
             # matrix.rom_preset run them in every preset.
             # The boot-variant ROM tests (the same ROMs again through the
             # boot ROM) are left to the native jobs, nightly aside.
+            # On pull requests the ROM preset also skips the long tests
+            # (tests/roms/long.cmake) and runs those of the active phase
+            # in a second ctest call; a push to main keeps them all.
             ctest_args=
+            long_args=
             if [ -n "${{ matrix.rom_preset }}" ] \
                 && [ "$GITHUB_EVENT_NAME" != schedule ]; then
               if [ "$preset" != "${{ matrix.rom_preset }}" ]; then
                 ctest_args="-LE ^rom$"
+              elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+                ctest_args="-LE ^(boot-variant|long)$"
+                long_args="-L ^long$ -L ^active-phase$ -LE ^boot-variant$"
               else
                 ctest_args="-LE ^boot-variant$"
               fi
@@ -476,5 +497,8 @@ jobs:
             cmake --preset "$preset" $abi_args $sameboy_args
             cmake --build --preset "$preset" --parallel
             ctest --preset "$preset" $ctest_args
+            if [ -n "$long_args" ]; then
+              ctest --preset "$preset" $long_args
+            fi
             echo "::endgroup::"
           done
