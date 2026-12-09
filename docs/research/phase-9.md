@@ -176,8 +176,11 @@ states (#89); the difference encoding is what keeps gb-c's buffer small.
   `C6DE8C` for white, `D2E6A6` for off; `GB_PALETTE_GREY` repeats `FFFFFF`).
   SameBoy fills the screen with entry 4 while the LCD is off or on its
   first frame after turning on, and with shade 0 (entry 3 of the table,
-  BGP's white) while the PPU is stopped with the LCD on (`:221-247`); a
-  line the ROM keeps from finishing is padded with entry 4 (`:1720-1732`).
+  BGP's white) while the PPU is stopped with the LCD on (`:221-247`). Its
+  mode 3 abort (`display9`, `:1717-1732`) would pad a line with entry 4,
+  but a DMG line reaches it with every column drawn: the jump at `:2126`
+  comes after the desync loop (`:2061-2073`) has filled the line (amended
+  at the review of the second step of D27).
   gb-c's `gb_pixel` carries only the shade, 0–3, and its blank frames are
   shade 0 (`end_frame()`, `src/core/ppu.c:1020`), so a frontend cannot pick
   entry 4. Whether the core should say so is Q2.
@@ -622,9 +625,12 @@ for the layer switches; for the mutes it reads "output module and UI".
 
 Maintainer's decision, 2026-12-09: `gb_pixel` gains, on DMG, the value 4,
 `GB_PIXEL_LCD_OFF`: no pixel driven. The core writes it where SameBoy
-uses its palette's entry 4 (`Core/display.c:221-247`, `:1720-1732`): the
-blank frames handed over while the LCD is off and on its first frame after
-turning on, and the columns of a line the ROM keeps from finishing. A
+uses its palette's entry 4 (`Core/display.c:221-247`): the blank frames
+handed over while the LCD is off and on its first frame after turning on.
+The columns of a line the ROM keeps from finishing, first listed here, are
+left out: SameBoy's padding of them (`:1717-1732`) never runs with a line
+left to pad, and gb-c's mode 3 always ends within its line (amended at the
+review of the second step of D27, PR #122). A
 blank frame with the PPU stopped and the LCD on stays shade 0, as now
 (`docs/research/phase-6.md`, D9). The frontend maps 4 to entry 4 of the
 palette (P4, D25). `gb-romtest`'s framebuffer detector and

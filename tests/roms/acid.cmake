@@ -27,7 +27,9 @@ gb_rom_test(dmg-acid2 PHASE 4
 # pinned here. It changes only if a frame of this run changes, which the
 # phase 9 hash comparisons would then report too; it was taken from
 # gb-romtest itself (19 complete frames before LD B,B), and the test
-# above with its own verdict, run with --hashes, must still pass.
+# above with its own verdict, run with --hashes, must still pass. The
+# blank frames before the boot ROM's picture hold GB_PIXEL_LCD_OFF since
+# phase 9's second step (docs/research/phase-9.md, D29).
 gb_rom_test(dmg-acid2_hashes PHASE 9
   SOURCE game-boy-test-roms
   ROM dmg-acid2/dmg-acid2.gb
@@ -35,4 +37,4 @@ gb_rom_test(dmg-acid2_hashes PHASE 9
   REFERENCE dmg-acid2/dmg-acid2-dmg.png PALETTE ${gb_acid_palette}
   HASHES)
 set_tests_properties(dmg-acid2_hashes PROPERTIES PASS_REGULAR_EXPRESSION
-  "frames-sha256: 4e652f6f76a0d50f586db4d2983e8ae95b142374844abc5b94b76d9852c1bb44 \\(19 frames\\)(.|\n)*verdict: pass")
+  "frames-sha256: 6cae3ba8437b0754734e5ec07cc1841adbf19c937f8bb4ef5f39e1af318cb5cb \\(19 frames\\)(.|\n)*verdict: pass")

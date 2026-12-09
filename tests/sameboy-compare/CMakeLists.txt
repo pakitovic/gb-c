@@ -1003,3 +1003,26 @@ set_tests_properties(sameboy_compare_joypad-dispatch
   sameboy_compare_joypad-select sameboy_compare_stop-wake
   sameboy_compare_stop-halt-dma sameboy_frames_stop-frames
   PROPERTIES LABELS "phase6;sameboy-compare")
+
+# Phase 9 gate, third criterion (docs/research/phase-9.md, D16, D21): the
+# debug layer switches on dmg-acid2, gb-c's background and window hidden
+# together against SameBoy's background switch, which takes in the
+# window, and the objects against its object switch, each from power-on.
+# 450 frames cover the boot ROM (about 334) and dmg-acid2's 90-frame
+# budget (tests/roms/acid.cmake). Each turns red if its switch does
+# nothing in gb-c (the boot ROM's logo at frame 57, the face's objects at
+# 344), and the background one if gb-c's window stays shown (frame 344).
+# A missing ROM archive exits 77.
+set(gb_sc_layer_tests "")
+foreach(layers IN ITEMS background objects background,objects)
+  string(REPLACE "," "-" name "${layers}")
+  set(test sameboy_frames_dmg-acid2_hide-${name})
+  add_test(NAME ${test}
+    COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+            --rom "${gb_sc_roms_dir}/dmg-acid2/dmg-acid2.gb"
+            --frames 450 --hide-layers ${layers})
+  set_tests_properties(${test} PROPERTIES
+    PASS_REGULAR_EXPRESSION "^no difference in 450 frames"
+    SKIP_RETURN_CODE 77 LABELS "phase9;sameboy-compare;gate")
+  list(APPEND gb_sc_layer_tests ${test})
+endforeach()

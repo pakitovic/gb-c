@@ -63,6 +63,10 @@ void gbsc_sameboy_set_budget(gbsc_sameboy *s, uint64_t budget);
  * docs/research/phase-6.md, D7). */
 void gbsc_sameboy_set_script(gbsc_sameboy *s, const rt_script *script);
 
+/* SameBoy's two debug layer switches (Core/display.h:118-119): its
+ * background takes in the window (docs/research/debug-layers.md). */
+void gbsc_sameboy_hide_layers(gbsc_sameboy *s, int background, int objects);
+
 /* gbsc_side.next: the first entry is the opcode at the $0100 handoff, after
  * the boot ROM, and CY is counted as if power-on had been at the handoff:
  * 4 at the first entry, as gb-c's core started at $0100 without a boot ROM
@@ -71,7 +75,8 @@ int gbsc_sameboy_next(void *ctx, gbsc_entry *out);
 
 /* Frame comparison (main.c, frames): runs to SameBoy's next vblank
  * callback, of any kind (a real frame or one pushed with the LCD off), and
- * writes its 160x144 shades, 0 (white) to 3 (black), into shades. The
+ * writes its 160x144 shades, 0 (white) to 3 (black), or 4 where its
+ * screen shows the LCD-off colour (GB_PIXEL_LCD_OFF), into shades. The
  * comparison runs the boot ROM from power-on; once frame() is called,
  * next() must not be. Returns 0, or -1 if no frame comes within the
  * budget. */

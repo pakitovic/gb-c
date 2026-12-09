@@ -152,9 +152,12 @@ typedef struct rt_framebuffer_diff {
     uint8_t expected; /* its shade in the reference */
 } rt_framebuffer_diff;
 
-/* Exact comparison, shade by shade (D1). A pixel the core never wrote
- * holds a value above 3 (main.c fills the buffer with RT_UNWRITTEN_PIXEL
- * first) and can never match. diff may be NULL. */
+/* Exact comparison, shade by shade (D1). GB_PIXEL_LCD_OFF is judged as
+ * shade 0, the white of every declared palette, as SameBoy's grey palette
+ * repeats white in its LCD-off entry (docs/research/phase-9.md, D29). A
+ * pixel the core never wrote holds a value above 4 (main.c fills the
+ * buffer with RT_UNWRITTEN_PIXEL first) and can never match. diff may be
+ * NULL. */
 #define RT_UNWRITTEN_PIXEL ((gb_pixel)0xFFFFu)
 
 rt_verdict rt_framebuffer_verdict(const gb_pixel *actual,

@@ -12,6 +12,8 @@
  *                          [--rom-sha256 HEX] --frames N
  *                          [--input CLOCK:BUTTON:press|release]...
  *                          [--input-file FILE]
+ *                          [--hide-layers background|objects|
+ *                                         background,objects]
  *   sameboy-compare battery --boot-rom FILE --rom FILE [--rom-sha256 HEX]
  *                           --frames N --max-instructions N
  *                           [--rtc-width-mask]
@@ -55,6 +57,10 @@
  * execution callback, so an LD B,B or LD C,C trigger is refused.
  * --input-file reads such inputs from a file, one per line ('#' starts a
  * comment line), for the scripts too long for a command line.
+ * --hide-layers turns the debug layer switches on in both cores from
+ * power-on (docs/research/phase-9.md, D16, D21): background hides gb-c's
+ * background and window together, against SameBoy's background switch,
+ * which takes in the window; objects hides the objects of both.
  *
  * battery compares the battery-backed .sav (docs/research/phase-7.md,
  * D22). Both cores run the boot ROM from power-on for N frames, as frames
@@ -144,7 +150,8 @@ typedef struct options {
     uint64_t max_instructions;
     uint64_t frames;
     int from_power_on;
-    int rtc_width_mask; /* battery: mask the RTC words to D21's widths */
+    int rtc_width_mask;  /* battery: mask the RTC words to D21's widths */
+    uint8_t hide_layers; /* frames: gb-c's GB_LAYER_* mask, 0 if none */
     rt_script script;
 } options;
 
@@ -161,6 +168,8 @@ static void usage(void)
           "                         --frames N "
           "[--input CLOCK:BUTTON:press|release]... "
           "[--input-file FILE]\n"
+          "                         [--hide-layers background|objects|"
+          "background,objects]\n"
           "  sameboy-compare battery --boot-rom FILE --rom FILE "
           "[--rom-sha256 HEX]\n"
           "                          --frames N --max-instructions N "
@@ -307,6 +316,15 @@ static int parse_options(int argc, char **argv, options *o)
             }
         } else if (strcmp(arg, "--input-file") == 0) {
             if (add_input_file(&o->script, value) != 0)
+                return -1;
+        } else if (strcmp(arg, "--hide-layers") == 0) {
+            if (strcmp(value, "background") == 0)
+                o->hide_layers = GB_LAYER_BG | GB_LAYER_WINDOW;
+            else if (strcmp(value, "objects") == 0)
+                o->hide_layers = GB_LAYER_OBJ;
+            else if (strcmp(value, "background,objects") == 0)
+                o->hide_layers = GB_LAYER_BG | GB_LAYER_WINDOW | GB_LAYER_OBJ;
+            else
                 return -1;
         } else if (strcmp(arg, "--from") == 0) {
             if (strcmp(value, "0000") == 0)
@@ -534,6 +552,9 @@ static int run_frames(const options *o)
         } else {
             gbsc_sameboy_set_script(sb, &o->script);
             gbsc_gbc_set_script(gc, &o->script);
+            gbsc_sameboy_hide_layers(sb, (o->hide_layers & GB_LAYER_BG) != 0u,
+                                     (o->hide_layers & GB_LAYER_OBJ) != 0u);
+            gbsc_gbc_hide_layers(gc, o->hide_layers);
         }
     }
     for (f = 0; rc == 0 && f < o->frames; f++) {
@@ -1219,6 +1240,10 @@ int main(int argc, char **argv)
 
     if (parse_options(argc, argv, &o) != 0) {
         usage();
+        return EXIT_USAGE;
+    }
+    if (o.hide_layers != 0u && strcmp(o.command, "frames") != 0) {
+        fputs("sameboy-compare: --hide-layers is for frames only\n", stderr);
         return EXIT_USAGE;
     }
     if (strcmp(o.command, "compare") == 0)

@@ -418,12 +418,17 @@ static void fetcher_push(gb_ppu *p)
             p->fifo_lo = 0u;
             p->fifo_hi = 0u;
             p->fifo_count = 1u;
+            p->fifo_window = 0u;
             return;
         }
     }
     p->fifo_lo = p->fetch_lo;
     p->fifo_hi = p->fetch_hi;
     p->fifo_count = 8u;
+    /* The map the row came from: wx_triggered changes only as the fetcher
+     * reads a map entry, or with a window start that throws the row away
+     * (fetcher_step, window_check). */
+    p->fifo_window = p->wx_triggered;
     p->fetch_step = FETCH_MAP_ADDR;
 }
 
@@ -821,12 +826,17 @@ static void pop_pixel(gb_core_t *gb)
  * render_pixel_if_possible, display.c:678-790, DMG paths): LCDC.0 clear
  * makes the background colour 0 on a DMG (Pan Docs, "LCDC.0"); an opaque
  * object pixel shows with LCDC.1 set unless it is behind a background
- * colour 1-3 (Pan Docs, "OAM", byte 3). */
+ * colour 1-3 (Pan Docs, "OAM", byte 3). The debug layer masks come first,
+ * as SameBoy's switches act before its mixing (display.c:680, 725-729):
+ * a hidden background or window pixel is colour 0, a hidden object pixel
+ * transparent (phase-9.md, D16). */
 static void output_pixel(gb_core_t *gb, uint8_t colour, uint8_t obj)
 {
     gb_ppu *p = &gb->ppu;
     gb_pixel out;
 
+    colour &= gb->layer_bg_mask[p->fifo_window];
+    obj &= gb->layer_obj_mask;
     if (!(p->lcdc & LCDC_BG_ON))
         colour = 0u;
     if ((obj & 3u) != 0u && (p->lcdc & LCDC_OBJ_ON)
@@ -852,6 +862,7 @@ static void fifo_start(gb_ppu *p)
     p->fifo_lo = 0u;
     p->fifo_hi = 0u;
     p->fifo_count = 8u;
+    p->fifo_window = 0u;
     p->fetch_step = FETCH_MAP_ADDR;
     p->no_insertion_glitch = 0u;
     p->obj_fifo_count = 0u;
@@ -1012,19 +1023,27 @@ static void batch_finish(gb_core_t *gb)
 
 /* A frame boundary for the frontend (gb.h): the vblank callback, and
  * gb_run_frame() returns. A frame the panel does not show is handed over
- * blank, shade 0, as SameBoy fills its screen with white when the LCD is
- * off or was just turned on, and with its DMG palette's entry 0 in STOP
- * mode with the LCD on, the raw shade 0, which BGP does not reach
+ * blank: GB_PIXEL_LCD_OFF when the LCD is off or was just turned on, where
+ * SameBoy fills its screen with its palette's fifth entry, the LCD-off
+ * colour (phase-9.md, D29), and in STOP mode with the LCD on the raw shade
+ * 0, its DMG palette's entry 0, which BGP does not reach
  * (GB_display_vblank, display.c:221-247; GB_update_dmg_palette, :13-28;
- * phase-6.md, D9). */
+ * phase-6.md, D9). A write turning the LCD on ends its frame before LCDC
+ * holds the new value in SameBoy (memory.c:1514-1524), so with the LCD on
+ * here only STOP mode gives shade 0. */
 static void end_frame(gb_core_t *gb, int blank)
 {
     gb_ppu *p = &gb->ppu;
 
-    if (blank && gb->framebuffer != NULL)
-        memset(gb->framebuffer, 0,
-               (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT
-                   * sizeof gb->framebuffer[0]);
+    if (blank && gb->framebuffer != NULL) {
+        gb_pixel fill = (p->lcdc & LCDC_ON) && gb->cpu.stopped
+                            ? (gb_pixel)0u
+                            : GB_PIXEL_LCD_OFF;
+        size_t i;
+
+        for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
+            gb->framebuffer[i] = fill;
+    }
     p->frame_ended = 1u;
     p->clocks_since_vblank = 0u;
     if (gb->callbacks.vblank != NULL)

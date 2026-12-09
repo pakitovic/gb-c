@@ -227,7 +227,9 @@ rt_verdict rt_framebuffer_verdict(const gb_pixel *actual,
     size_t i;
 
     for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++) {
-        if (actual[i] == expected[i])
+        gb_pixel shade = actual[i] == GB_PIXEL_LCD_OFF ? 0u : actual[i];
+
+        if (shade == expected[i])
             continue;
         if (mismatches++ == 0 && diff != NULL) {
             diff->x = (unsigned)(i % GB_SCREEN_WIDTH);

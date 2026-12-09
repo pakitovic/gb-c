@@ -148,6 +148,11 @@ void gbsc_gbc_set_script(gbsc_gbc *g, const rt_script *script)
         g->budget = SCRIPT_BUDGET;
 }
 
+void gbsc_gbc_hide_layers(gbsc_gbc *g, uint8_t layers)
+{
+    gb_set_hidden_layers(g->gb, layers);
+}
+
 /* An instruction boundary: the next gb_step() fetches at the CPU's PC. */
 static void feed_script(gbsc_gbc *g)
 {
@@ -194,7 +199,7 @@ void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades)
         }
     }
     for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
-        shades[i] = (uint8_t)(g->pixels[i] & 3u);
+        shades[i] = (uint8_t)g->pixels[i]; /* 0-3, or GB_PIXEL_LCD_OFF */
 }
 
 size_t gbsc_gbc_battery_size(const gbsc_gbc *g)
