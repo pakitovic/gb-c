@@ -13,7 +13,7 @@ D1–D13.
 
 **Status: draft, 2026-12-09.** D1–D13 were taken by the maintainer while
 the roadmap was refined (PRs #100, #106, #107). D14–D27 are proposed. Q1–Q5
-are put to the maintainer one at a time; Q1 is decided (D28).
+are put to the maintainer one at a time; Q1 and Q2 are decided (D28, D29).
 
 Phase 9 is the first phase with no hardware mechanism to model. Its subject
 is the host side: a player for day-to-day use that drives the core, the
@@ -551,7 +551,7 @@ Race) loaded through the codec.
 
 1. Bench: `tools/common/`, `gb-romtest --hashes` (no behaviour change).
 2. Layer switches in the core, with their unit tests and the SameBoy
-   comparison (D16, D21).
+   comparison (D16, D21), and the LCD-off pixel value (D29).
 3. Channel mutes in the output module (D17).
 4. Persistence library: the MBC2 codec and atomic files (D3, D22).
 5. The loop with no SDL and the headless mode: pacing, rewind, hashes;
@@ -573,7 +573,7 @@ Steps 2–4 are independent and small; 5 needs 1; 6 needs 5; 7 needs 6.
   in phase 8; the mix is now `src/audio/`. Recommended: the output module
   (D17), with no core change. Alternative: a mask in the core on the levels
   it reports, which would change the audio change stream the bench hashes.
-- **Q2. The LCD-off colour.** SameBoy shows palette entry 4 while the LCD
+- **Q2. The LCD-off colour. Decided: D29.** SameBoy shows palette entry 4 while the LCD
   is off; gb-c's blank frames are shade 0, indistinguishable from a white
   screen. Recommended: a fifth `gb_pixel` value for DMG, 4 = "LCD not
   driving this pixel", written by `end_frame()` for a blank frame and by
@@ -607,6 +607,20 @@ gets no mute state and no API, and the audio change stream the bench
 hashes does not depend on them. The roadmap's "core and UI together" holds
 for the layer switches; for the mutes it reads "output module and UI".
 
+### D29. A fifth DMG pixel value for an LCD that is off (Q2)
+
+Maintainer's decision, 2026-12-09: `gb_pixel` gains, on DMG, the value 4,
+`GB_PIXEL_LCD_OFF`: no pixel driven. The core writes it where SameBoy
+uses its palette's entry 4 (`Core/display.c:221-247`, `:1720-1732`): the
+blank frames handed over while the LCD is off and on its first frame after
+turning on, and the columns of a line the ROM keeps from finishing. A
+blank frame with the PPU stopped and the LCD on stays shade 0, as now
+(`docs/research/phase-6.md`, D9). The frontend maps 4 to entry 4 of the
+palette (P4, D25). `gb-romtest`'s framebuffer detector and
+`tools/sameboy-compare frames` map 4 to SameBoy's entry 4; a reference
+picture never shows it unless a test judges a blank frame. It is a core
+change, test first: a unit test of each case turns red before it.
+
 ## ROM test lists
 
 Nothing new is fetched. The phase 9 lists are the five ROMs of D21 (hash
@@ -634,3 +648,4 @@ switches count in the PPU (about 30 lines), the mutes in the output module
 | D1–D13 | Taken while refining the roadmap (see above) | 2026-12-03 to 2026-12-07 | Maintainer |
 | D14–D27 | Proposed | 2026-12-09 | Draft |
 | D28 | The channel mutes live in the output module (Q1) | 2026-12-09 | Maintainer |
+| D29 | A fifth DMG pixel value, 4, for an LCD that is off (Q2) | 2026-12-09 | Maintainer |
