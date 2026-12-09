@@ -887,7 +887,9 @@ What the seventh step settled while building the menu (D7, D13, D30):
   with the rest. The cross jobs keep the loop with no SDL and the headless
   mode only (D12).
 - **The pin (D14):** unchanged, the full commit hash of `release-3.4.22`
-  fetched with `gb_fetch_git_commit()`. The source is now fetched only when
+  fetched with `gb_fetch_git_commit()`. The roadmap asked for "commit and
+  SHA-256"; the maintainer kept the commit alone, as SameBoy is pinned,
+  and the roadmap was amended (2026-12-09). The source is now fetched only when
   a build for the compiler and build type is missing, and SDL's build tree
   is removed once installed (105 of its 140 MB on Linux GCC Debug).
 - **The cost:** a fetch and build took about 35 s on a 4-core x86-64
