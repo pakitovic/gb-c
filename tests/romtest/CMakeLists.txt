@@ -5,7 +5,7 @@
 
 set(gb_romtest_data "${CMAKE_CURRENT_SOURCE_DIR}/data")
 
-# --- Unit tests: detectors, input script, PNG decoder, SHA-256 ------------
+# --- Unit tests: detectors, input script, PNG decoder, SHA-256, hashes -----
 
 gb_add_test(test_romtest_detect test_detect.c)
 target_link_libraries(test_romtest_detect PRIVATE romtest)
@@ -20,6 +20,9 @@ target_link_libraries(test_romtest_script PRIVATE bench_common)
 
 gb_add_test(test_romtest_sha256 test_sha256.c)
 target_link_libraries(test_romtest_sha256 PRIVATE bench_common)
+
+gb_add_test(test_romtest_hashes test_hashes.c)
+target_link_libraries(test_romtest_hashes PRIVATE bench_common)
 
 # --- gb-romtest on the empty core ----------------------------------------------
 # gb-romtest-empty-core (tools/gb-romtest/CMakeLists.txt): gb-romtest's
@@ -186,4 +189,33 @@ set_tests_properties(
   test_romtest_detect
   test_romtest_png
   test_romtest_sha256
+  test_romtest_hashes
   PROPERTIES LABELS "phase1;romtest")
+
+# --hashes (docs/research/phase-9.md, D20). The empty core draws nothing
+# and reports no audio change, so its three complete frames are each
+# 23,040 unwritten pixels ($FFFF, tools/gb-romtest/detect.h), 138,240
+# bytes of $FF in all, whose SHA-256 was computed apart from gb-c
+# (Python's hashlib), and its audio stream is empty.
+set(gb_ff_frames_sha256
+  afe2c17fb6ccec9430f2652528a1be831c4e62c89a133ac1de757d46ca41795c)
+set(gb_empty_sha256
+  e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855)
+gb_rom_test(romtest_empty_core_hashes PHASE 9 EMPTY_CORE
+  ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
+  DETECTOR serial STOP frame BUDGET_FRAMES 3 HASHES EXPECT fail)
+set_tests_properties(romtest_empty_core_hashes PROPERTIES
+  PASS_REGULAR_EXPRESSION
+  "frames-sha256: ${gb_ff_frames_sha256} \\(3 frames\\)\naudio-sha256: ${gb_empty_sha256} \\(0 changes\\)")
+# The real core: its audio changes reach the second digest, and --hashes
+# leaves the verdict alone (EXPECT fail exits 0 only on fail).
+gb_rom_test(romtest_hashes_reach_audio PHASE 9
+  ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
+  DETECTOR serial STOP frame BUDGET_FRAMES 3 HASHES EXPECT fail)
+set_tests_properties(romtest_hashes_reach_audio PROPERTIES
+  PASS_REGULAR_EXPRESSION
+  "audio-sha256: [0-9a-f]+ \\([1-9][0-9]* changes\\)")
+set_tests_properties(romtest_empty_core_hashes romtest_hashes_reach_audio
+  PROPERTIES FIXTURES_REQUIRED romtest_nop_rom)
+set_property(TEST romtest_empty_core_hashes romtest_hashes_reach_audio
+  APPEND PROPERTY LABELS romtest)

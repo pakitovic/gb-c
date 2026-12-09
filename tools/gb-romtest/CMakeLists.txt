@@ -3,7 +3,7 @@
 # gb_rom_test() (cmake/GbRomTest.cmake).
 
 # Detectors and PNG decoder: pure code, unit-tested on their own
-# (tests/romtest/). The input script and SHA-256 come from
+# (tests/romtest/). The input script, SHA-256 and the hashes come from
 # tools/common/. They need the API's types (detect.h includes gb/gb.h),
 # not the core's code: gb-romtest chooses which core it links below.
 # Linking gb::core here also put libgb_core.a twice on the link line of
