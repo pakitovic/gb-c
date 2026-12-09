@@ -16,8 +16,57 @@ static gbf_settings *new_settings(const char *text)
     gbf_settings *s = malloc(sizeof *s);
 
     if (s != NULL)
-        gbf_settings_parse(s, text, strlen(text));
+        (void)gbf_settings_parse(s, text, strlen(text));
     return s;
+}
+
+/* Every line not kept is counted, so the host can leave the file as it
+ * is rather than lose them when it writes it back. */
+static void test_dropped_lines_are_counted(gbt_ctx *t)
+{
+    static const char kept[] = "# c\na = 1\n\nb = 2\n";
+    static const char bad[] = "a = 1\n = empty key\nno equals\na = 2\n";
+    gbf_settings *s = malloc(sizeof *s);
+    char *many;
+    size_t i, n = (GBF_SETTINGS_LINES + 2u) * 8u;
+
+    if (!GBT_CHECK(t, s != NULL))
+        return;
+    GBT_CHECK(t, gbf_settings_parse(s, kept, strlen(kept)) == 0u);
+    GBT_CHECK(t, gbf_settings_parse(s, bad, strlen(bad)) == 3u);
+    GBT_CHECK(t, s->count == 1u);
+    GBT_CHECK(t, strcmp(gbf_settings_get(s, "a"), "1") == 0);
+    many = malloc(n + 1u);
+    if (GBT_CHECK(t, many != NULL)) {
+        for (i = 0; i < GBF_SETTINGS_LINES + 2u; i++)
+            (void)snprintf(many + i * 8u, 9, "k%04u=1\n", (unsigned)i);
+        GBT_CHECK(t, gbf_settings_parse(s, many, n) == 2u);
+        GBT_CHECK(t, s->count == GBF_SETTINGS_LINES);
+    }
+    free(many);
+    free(s);
+}
+
+/* A value that would not read back the same is refused (a path with a
+ * line break would split its line and the rest could read as a key). */
+static void test_set_refuses_what_would_not_read_back(gbt_ctx *t)
+{
+    gbf_settings *s = new_settings("");
+
+    if (!GBT_CHECK(t, s != NULL))
+        return;
+    GBT_CHECK(t, gbf_settings_set(s, "a", "x\nscale = 8") == -1);
+    GBT_CHECK(t, gbf_settings_set(s, "a", "x\r") == -1);
+    GBT_CHECK(t, gbf_settings_set(s, "a", " x") == -1);
+    GBT_CHECK(t, gbf_settings_set(s, "a", "x ") == -1);
+    GBT_CHECK(t, gbf_settings_set(s, "a=b", "x") == -1);
+    GBT_CHECK(t, gbf_settings_set(s, "#a", "x") == -1);
+    GBT_CHECK(t, gbf_settings_set(s, " a", "x") == -1);
+    GBT_CHECK(t, gbf_settings_push_recent(s, "rom.gb ") == -1);
+    GBT_CHECK(t, gbf_settings_set(s, "a", "x = y z") == 0);
+    GBT_CHECK(t, gbf_settings_set(s, "b", "") == 0);
+    GBT_CHECK(t, s->count == 2u);
+    free(s);
 }
 
 static void test_lines_are_read_and_written_back(gbt_ctx *t)
@@ -123,6 +172,9 @@ int main(void)
          test_set_replaces_in_place_or_appends},
         {"integers fall back", test_integers_fall_back},
         {"recent ROMs newest first", test_recent_roms_newest_first},
+        {"dropped lines are counted", test_dropped_lines_are_counted},
+        {"set refuses what would not read back",
+         test_set_refuses_what_would_not_read_back},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

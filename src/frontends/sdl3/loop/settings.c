@@ -49,7 +49,8 @@ static int find(const gbf_settings *s, const char *key, size_t *at)
     return 0;
 }
 
-static void parse_line(gbf_settings *s, const char *begin, const char *end)
+/* Stores the line; 0 when it is dropped. */
+static int parse_line(gbf_settings *s, const char *begin, const char *end)
 {
     gbf_settings_line *l = &s->line[s->count];
     const char *p = begin, *eq;
@@ -60,32 +61,37 @@ static void parse_line(gbf_settings *s, const char *begin, const char *end)
     if (p == end || *p == '#') {
         /* A comment or a blank line, kept as written. */
         l->key[0] = '\0';
-        if (copy_trimmed(l->value, sizeof l->value, begin, end))
-            s->count++;
-        return;
+        if (!copy_trimmed(l->value, sizeof l->value, begin, end))
+            return 0;
+        s->count++;
+        return 1;
     }
     eq = memchr(p, '=', (size_t)(end - p));
     if (eq == NULL || !copy_trimmed(l->key, sizeof l->key, p, eq)
         || l->key[0] == '\0'
         || !copy_trimmed(l->value, sizeof l->value, eq + 1, end))
-        return;
+        return 0;
     if (find(s, l->key, &at))
-        return; /* the first value wins */
+        return 0; /* the first value wins */
     s->count++;
+    return 1;
 }
 
-void gbf_settings_parse(gbf_settings *s, const char *text, size_t length)
+size_t gbf_settings_parse(gbf_settings *s, const char *text, size_t length)
 {
     const char *p = text, *end = text + length;
+    size_t dropped = 0;
 
     s->count = 0;
-    while (p < end && s->count < GBF_SETTINGS_LINES) {
+    while (p < end) {
         const char *nl = memchr(p, '\n', (size_t)(end - p));
         const char *stop = nl != NULL ? nl : end;
 
-        parse_line(s, p, stop);
+        if (s->count == GBF_SETTINGS_LINES || !parse_line(s, p, stop))
+            dropped++;
         p = nl != NULL ? nl + 1 : end;
     }
+    return dropped;
 }
 
 size_t gbf_settings_format(const gbf_settings *s, char *out, size_t capacity)
@@ -115,13 +121,25 @@ const char *gbf_settings_get(const gbf_settings *s, const char *key)
     return find(s, key, &at) ? s->line[at].value : NULL;
 }
 
+/* Text a line keeps as it is: no line break, which would split the line,
+ * and no blank at either end, which reading trims. */
+static int storable(const char *text)
+{
+    size_t n = strlen(text);
+
+    if (strpbrk(text, "\n\r") != NULL)
+        return 0;
+    return n == 0u || (!is_blank(text[0]) && !is_blank(text[n - 1u]));
+}
+
 int gbf_settings_set(gbf_settings *s, const char *key, const char *value)
 {
     size_t at;
     size_t key_len = strlen(key), value_len = strlen(value);
 
     if (key_len == 0 || key_len >= GBF_SETTINGS_KEY
-        || value_len >= GBF_SETTINGS_VALUE)
+        || value_len >= GBF_SETTINGS_VALUE || strchr(key, '=') != NULL
+        || key[0] == '#' || !storable(key) || !storable(value))
         return -1;
     if (!find(s, key, &at)) {
         if (s->count == GBF_SETTINGS_LINES)

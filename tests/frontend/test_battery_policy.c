@@ -59,7 +59,8 @@ static uint64_t clock_hook(void *user)
 }
 
 /* A cartridge of header type and RAM size code ram. */
-static int fixture_new(fixture *f, uint8_t type, uint8_t ram)
+static int fixture_new_at(fixture *f, uint8_t type, uint8_t ram,
+                          uint16_t address)
 {
     memset(f, 0, sizeof *f);
     f->memory = malloc(gb_core_size());
@@ -69,6 +70,8 @@ static int fixture_new(fixture *f, uint8_t type, uint8_t ram)
         return 0;
     memset(f->rom, 0x00, ROM_SIZE);
     memcpy(f->rom + 0x0100, write_on_a, sizeof write_on_a);
+    f->rom[0x0100 + 18] = (uint8_t)(address & 0xFFu); /* ld (nn),a */
+    f->rom[0x0100 + 19] = (uint8_t)(address >> 8);
     f->rom[0x0147] = type;
     f->rom[0x0149] = ram;
     if (gb_init(f->memory, gb_core_size(), GB_MODEL_DMG_B, &f->gb) != GB_OK
@@ -76,6 +79,11 @@ static int fixture_new(fixture *f, uint8_t type, uint8_t ram)
         return 0;
     gb_reset(f->gb);
     return 1;
+}
+
+static int fixture_new(fixture *f, uint8_t type, uint8_t ram)
+{
+    return fixture_new_at(f, type, ram, 0xA000u);
 }
 
 static void fixture_free(fixture *f)
@@ -225,6 +233,7 @@ static void test_an_unreadable_sav_is_never_overwritten(gbt_ctx *t)
     gb_set_joypad(f.gb, GB_BUTTON_A);
     GBT_CHECK(t, run(&f, 2u * GBF_BATTERY_PERIOD) == 0);
     GBT_CHECK(t, gbf_battery_flush(f.battery, f.gb, 1000) == 0);
+    GBT_CHECK(t, f.battery->path[0] == '\0');
     GBT_CHECK(t, file_size(sav) == (long)size);
     free(data);
     fixture_free(&f);
@@ -293,6 +302,32 @@ static void test_the_rtc_footer_is_not_compared(gbt_ctx *t)
     fixture_free(&f);
 }
 
+/* A write to the RAM's last byte is seen, with an RTC footer after it or
+ * not: the whole RAM is compared. */
+static void test_the_last_ram_byte_counts(gbt_ctx *t)
+{
+    static const uint8_t types[] = {0x03, 0x10}; /* MBC1, MBC3 with RTC */
+    unsigned k;
+
+    for (k = 0; k < 2u; k++) {
+        static const char sav[] = DIR "/last.sav";
+        fixture f = {0};
+
+        remove(sav);
+        if (!GBT_CHECK(t, fixture_new_at(&f, types[k], 0x02, 0xBFFFu))) {
+            fixture_free(&f);
+            return;
+        }
+        GBT_CHECK(t,
+                  gbf_battery_open(f.battery, f.gb, DIR "/last.gb", NULL, 1000)
+                      == GB_PERSIST_OK);
+        GBT_CHECK(t, run(&f, GBF_BATTERY_PERIOD) == 0);
+        gb_set_joypad(f.gb, GB_BUTTON_A);
+        GBT_CHECK(t, run(&f, GBF_BATTERY_PERIOD) == 1);
+        fixture_free(&f);
+    }
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -304,6 +339,7 @@ int main(void)
         {"a packed MBC2 .sav is converted",
          test_a_packed_mbc2_sav_is_converted},
         {"the RTC footer is not compared", test_the_rtc_footer_is_not_compared},
+        {"the last RAM byte counts", test_the_last_ram_byte_counts},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

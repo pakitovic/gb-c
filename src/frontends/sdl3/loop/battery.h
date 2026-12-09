@@ -15,10 +15,16 @@
  *     save the player does not understand is not lost;
  *   - every GBF_BATTERY_PERIOD frames the cartridge RAM is compared with
  *     the copy last written, and the .sav written atomically when they
- *     differ. Only the RAM is compared, not the RTC footer, which changes
- *     every second while the clock runs: this stands for SameBoy's dirty
- *     flag, set by writes to the RAM (SDL/main.c:773-783), which gb-c's
- *     core does not have (persistence note, decision 2);
+ *     differ (D22). Only the RAM is compared, not the RTC footer, which
+ *     changes every second while the clock runs. SameBoy instead keeps a
+ *     dirty flag, set by RAM writes and by the RTC latch (Core/memory.c:
+ *     867-868) but not by writes to the RTC registers, and saves once the
+ *     flag has stayed clear for a check of 15 frames, after a burst of
+ *     writes (SDL/main.c:773-783). gb-c's core has no such flag
+ *     (persistence note, decision 2), so this departs from SameBoy on
+ *     purpose: it writes every GBF_BATTERY_PERIOD frames while the RAM
+ *     keeps changing, and a latch or an RTC write alone waits for the
+ *     next flush. Nothing is lost: every flush writes the whole .sav;
  *   - flush: on exit, before another ROM and before a reset, the .sav is
  *     written with the Unix time of that moment, as SameBoy writes it on
  *     those events;

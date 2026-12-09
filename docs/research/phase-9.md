@@ -759,12 +759,27 @@ departs from D15 and is marked:
 - **The `.sav` comparison (D22):** only the cartridge RAM is compared, not
   the RTC footer, which changes every second while the clock runs: compared
   whole, an MBC3 with RTC would be written, and flushed to the disk, every
-  60 frames. It stands for SameBoy's dirty flag, set by RAM writes
-  (`SDL/main.c:773-783`). The footer is written with every write, and on
-  exit, before another ROM and before a reset with the time of that moment.
-  RAM sizes are powers of two (`$0149`, MBC2's 512 cells), so a `.sav` size
-  that is not one carries the 48-byte footer. A `.sav` that cannot be read
-  whole is neither loaded nor ever overwritten.
+  60 frames. This departs from SameBoy on purpose, since gb-c's core has no
+  dirty flag: SameBoy's is set by RAM writes and by the RTC latch
+  (`Core/memory.c:867-868`), not by RTC register writes (`:1284-1296`), and
+  its SDL frontend saves once the flag has stayed clear for a 15-frame
+  check, after a burst of writes (`SDL/main.c:773-783`); gb-c writes every
+  60 frames while the RAM keeps changing, and a latch or an RTC write alone
+  waits for the next flush. The footer is written with every write, and on
+  exit, before another ROM, before a reset and on pausing (as SameBoy,
+  `SDL/main.c:590-595`) with the time of that moment. RAM sizes are powers
+  of two (`$0149`, MBC2's 512 cells), so a `.sav` size that is not one
+  carries the 48-byte footer. A `.sav` that cannot be read whole is neither
+  loaded nor ever overwritten, and so is a settings file that cannot be
+  kept whole (too large, or with lines the reader drops).
+- **The audio queue (D19):** a cap less than a chunk (2,048 sample frames,
+  more than two frames' worth) above the target is raised to that: past
+  the cap samples are dropped, so with no room for a frame's samples the
+  queue never reaches the target and the loop runs unthrottled. A unit
+  test plays a device draining 48 frames a millisecond and counts about
+  60 frames a second for every cap. A rewind pool too small for the frames
+  asked holds fewer, halved until it fits, or the player runs with no
+  rewind and says so.
 - **The settings file:** `settings.txt` in `SDL_GetPrefPath("gb-c",
   "gb-c")`. Every known key the file lacks is added with its default at
   start and the file written back, so the options can be edited by hand
@@ -781,8 +796,10 @@ departs from D15 and is marked:
   has no layer switches: Alt+B, Alt+W and Alt+O hide the background, the
   window and the objects. Mod+Q quits. Gamepads: A south, B east, Back,
   Start, the D-pad and the left stick (SameBoy's thresholds, `0x4000` on
-  and `0x3000` off), the right shoulder fast forward and the left one
-  rewind.
+  and `0x3000` off). SameBoy's gamepad has no rewind button by default
+  (`JOYPAD_BUTTON_REWIND` is -1, `SDL/configuration.c`), and its indices
+  are not SDL3's gamepad buttons: the right shoulder for fast forward and
+  the left one for rewind are gb-c's choice.
 - **No audio device:** the queue is simulated, draining at 48,000 frames a
   second of SDL's monotonic clock, so the player still runs at speed,
   silent. That clock paces the loop only; the core never sees it (D23).

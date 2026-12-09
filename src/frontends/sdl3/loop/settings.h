@@ -48,9 +48,10 @@ typedef struct gbf_settings {
 void gbf_settings_init(gbf_settings *s);
 
 /* Replaces s with the lines of text (length bytes, not NUL-terminated).
- * Lines beyond GBF_SETTINGS_LINES, keys or values too long, and lines
- * with no '=' are dropped. */
-void gbf_settings_parse(gbf_settings *s, const char *text, size_t length);
+ * Lines beyond GBF_SETTINGS_LINES, keys or values too long, lines with no
+ * '=' or an empty key, and repeated keys are dropped; returns how many, so
+ * that a host can leave a file it could not keep whole as it is. */
+size_t gbf_settings_parse(gbf_settings *s, const char *text, size_t length);
 
 /* Writes the lines into out (capacity bytes), each ending in "\n", and
  * returns the bytes written, not counting a NUL that follows them; 0 when
@@ -61,7 +62,8 @@ size_t gbf_settings_format(const gbf_settings *s, char *out, size_t capacity);
 const char *gbf_settings_get(const gbf_settings *s, const char *key);
 
 /* Sets key to value. Returns 0, or -1 when the key or the value is too
- * long or the file is full. */
+ * long, holds a line break or starts or ends with a blank (it would not
+ * read back the same), or the file is full. */
 int gbf_settings_set(gbf_settings *s, const char *key, const char *value);
 
 /* Removes every line of key. */

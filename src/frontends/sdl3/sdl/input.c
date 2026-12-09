@@ -142,6 +142,10 @@ static void act(gbs_app *app, gbs_action a)
             break;
         app->paused = !app->paused;
         gbf_loop_set_paused(app->loop, app->paused);
+        /* SameBoy writes the .sav on pausing (SDL/main.c:590-595): a
+         * pause is often followed by closing the program. */
+        if (app->paused)
+            gbs_flush_battery(app);
         break;
     case GBS_RESET:
         if (app->have_rom) {

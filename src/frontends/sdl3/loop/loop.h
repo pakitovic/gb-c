@@ -198,8 +198,9 @@ const gb_pixel *gbf_loop_previous_picture(const gbf_loop *l);
 
 void gbf_loop_set_joypad(gbf_loop *l, uint8_t pressed);
 /* The queue the loop keeps filled and the most it lets wait, in stereo
- * sample frames; settings of the file (D19). cap below target is raised
- * to it. */
+ * sample frames; settings of the file (D19). A cap less than
+ * GBF_AUDIO_CHUNK above the target is raised to that, or the queue could
+ * never reach the target. */
 void gbf_loop_set_audio_queue(gbf_loop *l, size_t target, size_t cap);
 void gbf_loop_set_fast_forward(gbf_loop *l, uint8_t speed);
 void gbf_loop_set_rewinding(gbf_loop *l, int on);

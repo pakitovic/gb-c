@@ -251,6 +251,7 @@ void gbs_config_load(gbs_app *app)
     char *text = SDL_malloc(FILE_MAX);
     char *pref = SDL_GetPrefPath("gb-c", "gb-c");
     size_t size = 0;
+    gb_persist_status s;
 
     gbf_settings_init(app->settings);
     app->settings_path[0] = '\0';
@@ -258,11 +259,22 @@ void gbs_config_load(gbs_app *app)
         (void)snprintf(app->settings_path, sizeof app->settings_path,
                        "%ssettings.txt", pref);
         SDL_free(pref);
-        if (text != NULL
-            && gb_persist_read_file(app->settings_path, (uint8_t *)text,
-                                    FILE_MAX, &size)
-                   == GB_PERSIST_OK)
-            gbf_settings_parse(app->settings, text, size);
+        s = text != NULL
+                ? gb_persist_read_file(app->settings_path, (uint8_t *)text,
+                                       FILE_MAX, &size)
+                : GB_PERSIST_IO_ERROR;
+        /* A file that cannot be read, or kept whole, is left as it is:
+         * the player runs with what it read and the defaults, and writes
+         * nothing (as a .sav, ../loop/battery.h). */
+        if (s == GB_PERSIST_OK
+            && gbf_settings_parse(app->settings, text, size) != 0u)
+            s = GB_PERSIST_TOO_LARGE;
+        if (s != GB_PERSIST_OK && s != GB_PERSIST_NOT_FOUND) {
+            SDL_Log("gb-c: %s cannot be kept whole; it will not be written",
+                    app->settings_path);
+            app->settings_path[0] = '\0';
+            gbs_message(app, "settings.txt kept\nas is: read only");
+        }
     }
     SDL_free(text);
     if (add_defaults(app->settings))

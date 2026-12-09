@@ -43,7 +43,7 @@ static uint64_t unix_time_hook(void *user)
     return gbs_unix_time();
 }
 
-static void flush_battery(gbs_app *app)
+void gbs_flush_battery(gbs_app *app)
 {
     if (app->have_rom
         && gbf_battery_flush(app->battery, gbf_loop_core(app->loop),
@@ -54,7 +54,7 @@ static void flush_battery(gbs_app *app)
 
 void gbs_reset(gbs_app *app)
 {
-    flush_battery(app);
+    gbs_flush_battery(app);
     gbf_loop_reset(app->loop);
 }
 
@@ -88,7 +88,7 @@ int gbs_open_rom(gbs_app *app, const char *path)
         return -1;
     }
     /* D22: the running cartridge's .sav is written before another ROM. */
-    flush_battery(app);
+    gbs_flush_battery(app);
     has_boot = gbs_config_boot_rom(app, boot);
     if (gbf_loop_load(app->loop, app->rom[next], size, has_boot ? boot : NULL,
                       has_boot ? sizeof app->boot : 0u)
@@ -137,10 +137,27 @@ static int start_loop(gbs_app *app)
             break;
         app->rewind_size /= 2u;
     }
-    if (gbf_loop_init(app->loop, app->core_memory, &host, app->rewind_memory,
-                      app->rewind_size, frames)
-        != 0)
-        return -1;
+    /* A pool too small for the frames asked holds fewer: halved until it
+     * fits, or the player runs with no rewind rather than not at all. */
+    while (app->rewind_memory != NULL
+           && gbf_loop_init(app->loop, app->core_memory, &host,
+                            app->rewind_memory, app->rewind_size, frames)
+                  != 0) {
+        frames /= 2u;
+        if (frames == 0u) {
+            SDL_free(app->rewind_memory);
+            app->rewind_memory = NULL;
+        }
+    }
+    if (app->rewind_memory == NULL) {
+        if (gbf_loop_init(app->loop, app->core_memory, &host, NULL, 0, 0) != 0)
+            return -1;
+        if (app->options.rewind_seconds > 0u
+            && app->options.rewind_megabytes > 0u)
+            gbs_message(app, "Rewind off:\nnot enough memory");
+    } else if (frames < (size_t)app->options.rewind_seconds * 60u) {
+        SDL_Log("gb-c: rewind holds %lu frames", (unsigned long)frames);
+    }
     gbf_loop_set_audio_queue(app->loop, app->options.audio_target,
                              app->options.audio_cap);
     gbf_loop_set_muted(app->loop, app->muted);
@@ -258,7 +275,7 @@ int main(int argc, char **argv)
     if (argc > 1)
         (void)gbs_open_rom(app, argv[1]);
     run(app);
-    flush_battery(app); /* D22: on exit */
+    gbs_flush_battery(app); /* D22: on exit */
     status = 0;
 
 done:

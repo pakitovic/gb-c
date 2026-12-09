@@ -386,8 +386,13 @@ void gbf_loop_set_fast_forward(gbf_loop *l, uint8_t speed)
 
 void gbf_loop_set_audio_queue(gbf_loop *l, size_t target, size_t cap)
 {
+    /* Past the cap samples are dropped: with less room than a frame's
+     * samples above the target, the queue would never reach the target
+     * and the loop would run unthrottled. A chunk, more than two frames'
+     * worth, is the least room left. */
     l->audio_target = target;
-    l->audio_cap = cap > target ? cap : target;
+    l->audio_cap =
+        cap > target + GBF_AUDIO_CHUNK ? cap : target + GBF_AUDIO_CHUNK;
 }
 
 void gbf_loop_set_rewinding(gbf_loop *l, int on)

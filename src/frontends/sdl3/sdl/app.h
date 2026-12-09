@@ -156,6 +156,8 @@ typedef struct gbs_app {
 uint64_t gbs_unix_time(void);
 int gbs_open_rom(gbs_app *app, const char *path);
 void gbs_reset(gbs_app *app);
+/* Writes the .sav now (D22). */
+void gbs_flush_battery(gbs_app *app);
 
 /* video.c */
 int gbs_video_init(gbs_app *app);
