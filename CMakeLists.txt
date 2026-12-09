@@ -53,6 +53,24 @@ target_link_libraries(gb_audio
   PRIVATE gb_compile_options)
 add_library(gb::audio ALIAS gb_audio)
 
+# --- Persistence library (outside the core) ---------------------------------
+# Save bytes and files between the core and the frontends:
+# include/gb/gb_persist.h, docs/research/persistence-layer.md,
+# docs/research/phase-9.md, D3, D15, D22. Codecs and files, a budget each.
+add_library(gb_persist STATIC src/persist/codec.c src/persist/file.c)
+target_link_libraries(gb_persist
+  PUBLIC gb_headers
+  PRIVATE gb_compile_options)
+if(WIN32)
+  # fopen() and friends are standard C; MSVC's C4996 would turn them into
+  # errors under /WX (as tools/gb-romtest). PUBLIC: the tests use them too.
+  target_compile_definitions(gb_persist PUBLIC _CRT_SECURE_NO_WARNINGS)
+else()
+  # fileno() and fsync() for the atomic write (src/persist/file.c).
+  target_compile_definitions(gb_persist PRIVATE _POSIX_C_SOURCE=200809L)
+endif()
+add_library(gb::persist ALIAS gb_persist)
+
 # --- Test assets (phase 1, D3) ----------------------------------------------
 # Downloaded assets (SingleStepTests, test ROMs, SameBoy) and local ones
 # (commercial ROMs, demos) are never committed (AGENTS.md, rule 10).
