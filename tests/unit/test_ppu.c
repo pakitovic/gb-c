@@ -2658,6 +2658,39 @@ static void test_layers_window_off_mid_line(gbt_ctx *t)
     bench_free(b);
 }
 
+/* The flag is the map the row came from, not LCDC.5 when the row enters
+ * the FIFO: a window row whose fetch has read its map entry when LCDC.5
+ * is cleared is still fetched from the window's tile row (fetch_y reads
+ * wx_triggered, which only the next map read clears; SameBoy
+ * display.c:931-934) and pushed as window pixels, so with the window
+ * hidden none of the line shows the window's colour 2. The write lands
+ * on the dot after the map read (fetch step 2, the low byte's address). */
+static void test_layers_window_off_mid_fetch(gbt_ctx *t)
+{
+    static const uint8_t lcdc = LCD_ON | WIN_MAP | WIN_ON | TILES_8000 | BG_ON;
+    bench *b = bench_new();
+    int no_window = 1;
+    unsigned x;
+
+    layer_scene(b);
+    wr(b, WY, 0u);
+    wr(b, WX, 7u); /* window from screen x 0 */
+    gb_set_hidden_layers(b->gb, GB_LAYER_WINDOW);
+    wr(b, LCDC, lcdc);
+    gb_run_frame(b->gb);
+    while (b->gb->ppu.line != 5u || !b->gb->ppu.drawing
+           || b->gb->ppu.x_pos < 40u || b->gb->ppu.x_pos >= 160u
+           || !b->gb->ppu.wx_triggered || b->gb->ppu.fetch_step != 2u)
+        gb_ppu_advance(b->gb, 1u);
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(lcdc & ~WIN_ON));
+    gb_run_frame(b->gb);
+    for (x = 8u; x < 160u; x++)
+        no_window = no_window && pixel(b, x, 5) != 2u;
+    GBT_CHECK(t, no_window);
+    GBT_CHECK(t, pixel(b, 159, 5) == 1u);
+    bench_free(b);
+}
+
 /* A new core shows every layer; gb_reset() keeps the mask, as SameBoy's
  * flags survive GB_reset() (D16). */
 static void test_layers_kept_by_reset(gbt_ctx *t)
@@ -2755,6 +2788,7 @@ int main(void)
         {"layers hide window", test_layers_hide_window},
         {"layers hide objects", test_layers_hide_objects},
         {"layers window off mid-line", test_layers_window_off_mid_line},
+        {"layers window off mid-fetch", test_layers_window_off_mid_fetch},
         {"layers kept by reset", test_layers_kept_by_reset},
         {"layers change no state", test_layers_change_no_state},
         {"object priority", test_object_priority},
