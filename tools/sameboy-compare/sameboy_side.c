@@ -474,6 +474,12 @@ void gbsc_sameboy_set_script(gbsc_sameboy *s, const rt_script *script)
     s->script = *script;
 }
 
+void gbsc_sameboy_hide_layers(gbsc_sameboy *s, int background, int objects)
+{
+    GB_set_background_rendering_disabled(&s->gb, background != 0);
+    GB_set_object_rendering_disabled(&s->gb, objects != 0);
+}
+
 /* An instruction boundary: the next GB_run() fetches at r->pc. SameBoy's
  * clock is the sum of GB_run() results, in T-cycles; the script counts
  * from the boundary where PC reaches $0100. */

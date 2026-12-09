@@ -418,12 +418,17 @@ static void fetcher_push(gb_ppu *p)
             p->fifo_lo = 0u;
             p->fifo_hi = 0u;
             p->fifo_count = 1u;
+            p->fifo_window = 0u;
             return;
         }
     }
     p->fifo_lo = p->fetch_lo;
     p->fifo_hi = p->fetch_hi;
     p->fifo_count = 8u;
+    /* The map the row came from: wx_triggered changes only as the fetcher
+     * reads a map entry, or with a window start that throws the row away
+     * (fetcher_step, window_check). */
+    p->fifo_window = p->wx_triggered;
     p->fetch_step = FETCH_MAP_ADDR;
 }
 
@@ -821,12 +826,17 @@ static void pop_pixel(gb_core_t *gb)
  * render_pixel_if_possible, display.c:678-790, DMG paths): LCDC.0 clear
  * makes the background colour 0 on a DMG (Pan Docs, "LCDC.0"); an opaque
  * object pixel shows with LCDC.1 set unless it is behind a background
- * colour 1-3 (Pan Docs, "OAM", byte 3). */
+ * colour 1-3 (Pan Docs, "OAM", byte 3). The debug layer masks come first,
+ * as SameBoy's switches act before its mixing (display.c:680, 725-729):
+ * a hidden background or window pixel is colour 0, a hidden object pixel
+ * transparent (phase-9.md, D16). */
 static void output_pixel(gb_core_t *gb, uint8_t colour, uint8_t obj)
 {
     gb_ppu *p = &gb->ppu;
     gb_pixel out;
 
+    colour &= gb->layer_bg_mask[p->fifo_window];
+    obj &= gb->layer_obj_mask;
     if (!(p->lcdc & LCDC_BG_ON))
         colour = 0u;
     if ((obj & 3u) != 0u && (p->lcdc & LCDC_OBJ_ON)
@@ -852,6 +862,7 @@ static void fifo_start(gb_ppu *p)
     p->fifo_lo = 0u;
     p->fifo_hi = 0u;
     p->fifo_count = 8u;
+    p->fifo_window = 0u;
     p->fetch_step = FETCH_MAP_ADDR;
     p->no_insertion_glitch = 0u;
     p->obj_fifo_count = 0u;

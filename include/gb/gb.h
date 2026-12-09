@@ -306,6 +306,22 @@ void gb_set_joypad(gb_core_t *gb, uint8_t pressed);
  * (for hosts that only use ICD pixels). */
 void gb_set_framebuffer(gb_core_t *gb, gb_pixel *pixels);
 
+/* Debug layer switches (docs/research/debug-layers.md; phase-9.md, D16).
+ * A set bit hides that layer from the picture: a hidden background or
+ * window pixel becomes colour 0 through BGP, so an object behind it shows,
+ * and a hidden object pixel is ignored, as with LCDC.1 clear. Only the
+ * pixel leaving the FIFO is masked: the PPU fetches, times its mode 3 and
+ * raises its interrupts as with every layer shown. 0, the state after
+ * gb_init(), shows every layer; gb_reset() keeps the mask, as SameBoy
+ * keeps its GB_set_background_rendering_disabled() and
+ * GB_set_object_rendering_disabled() flags. The mask is not emulated
+ * state: a frontend that restores a copy of the core sets it again. */
+#define GB_LAYER_BG     0x01u
+#define GB_LAYER_WINDOW 0x02u
+#define GB_LAYER_OBJ    0x04u
+
+void gb_set_hidden_layers(gb_core_t *gb, uint8_t layers);
+
 /* --- Inspection (test bench, tracers, debuggers) ---------------------------
  * Side-effect free: none of these advances emulated time or changes state. */
 

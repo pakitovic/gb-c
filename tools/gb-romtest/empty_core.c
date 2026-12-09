@@ -150,6 +150,12 @@ void gb_set_framebuffer(gb_core_t *gb, gb_pixel *pixels)
     gb->framebuffer = pixels;
 }
 
+void gb_set_hidden_layers(gb_core_t *gb, uint8_t layers)
+{
+    (void)gb;
+    (void)layers;
+}
+
 void gb_get_cpu_regs(const gb_core_t *gb, gb_cpu_regs *out)
 {
     (void)gb;

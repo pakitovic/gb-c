@@ -467,6 +467,13 @@ typedef struct gb_ppu {
     uint8_t x_pos;
     uint8_t lcd_x;
     uint8_t fifo_lo, fifo_hi, fifo_count;
+    /* Debug state, not hardware: 1 if the FIFO's current load was fetched
+     * on the window. Read only by the layer mask in output_pixel(), never
+     * by a timing decision (debug-layers.md, point 3; phase-9.md, D16). A
+     * load's eight pixels always come from one fetcher, and the colour 0
+     * pixel a DMG pushes where WX would start the window counts as
+     * background. */
+    uint8_t fifo_window;
     uint8_t fetch_step;
     uint8_t fetch_tile, fetch_lo, fetch_hi;
     uint16_t fetch_addr;
@@ -556,6 +563,15 @@ struct gb_core {
 
     gb_callbacks callbacks;
     gb_pixel *framebuffer;
+    /* Debug layer switches (gb_set_hidden_layers; debug-layers.md;
+     * phase-9.md, D16), not emulated state: AND masks applied to the pixel
+     * leaving the FIFO (ppu.c, output_pixel). layer_bg_mask is indexed by
+     * the FIFO load's window flag: 3 shows the background (0) or the
+     * window (1) colour, 0 makes it colour 0. layer_obj_mask is $FF to
+     * show the object pixel, $FC to drop its colour, which leaves it
+     * transparent. gb_init() shows every layer; gb_reset() keeps them. */
+    uint8_t layer_bg_mask[2];
+    uint8_t layer_obj_mask;
 
     uint64_t clocks; /* since gb_reset() */
     /* The clock up to which the cartridge's own clock has run: the bus

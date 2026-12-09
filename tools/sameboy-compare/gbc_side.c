@@ -148,6 +148,11 @@ void gbsc_gbc_set_script(gbsc_gbc *g, const rt_script *script)
         g->budget = SCRIPT_BUDGET;
 }
 
+void gbsc_gbc_hide_layers(gbsc_gbc *g, uint8_t layers)
+{
+    gb_set_hidden_layers(g->gb, layers);
+}
+
 /* An instruction boundary: the next gb_step() fetches at the CPU's PC. */
 static void feed_script(gbsc_gbc *g)
 {

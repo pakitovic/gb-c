@@ -34,6 +34,9 @@ void gbsc_gbc_set_budget(gbsc_gbc *g, uint64_t budget);
  * later input is not cut off at one frame. */
 void gbsc_gbc_set_script(gbsc_gbc *g, const rt_script *script);
 
+/* Hides the GB_LAYER_* layers in layers (gb_set_hidden_layers). */
+void gbsc_gbc_hide_layers(gbsc_gbc *g, uint8_t layers);
+
 /* gbsc_side.next: one entry per opcode fetched, at gb-c's instruction
  * callback; CY is gb_clock_count() there. */
 int gbsc_gbc_next(void *ctx, gbsc_entry *out);

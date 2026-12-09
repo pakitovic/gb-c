@@ -2526,6 +2526,212 @@ static void test_oam_row_runs_during_dma(gbt_ctx *t)
     bench_free(b);
 }
 
+/* --- Debug layer switches (phase 9; docs/research/phase-9.md, D16) ------- */
+
+/* A scene with every layer: the background is colour 1 everywhere, the
+ * window colour 2 from screen (80, 72), an object of colour 3 behind the
+ * background at (0, 0) and one in front of the window at (100, 100). Line
+ * 20 has no object and no window, so it is drawn by the batched path; the
+ * object and window lines by the pipeline. BGP and OBP0 are the identity,
+ * so a pixel's value is its colour. */
+static void layer_scene(bench *b)
+{
+    lcd_off_and_clear(b);
+    tile_solid(b, 0x8000u, 1u); /* tile 0: background */
+    tile_solid(b, 0x8010u, 2u); /* tile 1: window */
+    tile_solid(b, 0x8020u, 3u); /* tile 2: objects */
+    {
+        unsigned i;
+
+        for (i = 0; i < 0x400u; i++)
+            poke(b, (uint16_t)(0x9C00u + i), 0x01u);
+    }
+    object(b, 0, 16u, 8u, 0x02u, 0x80u); /* behind the background */
+    object(b, 1, 16u + 100u, 8u + 100u, 0x02u, 0x00u);
+    wr(b, WY, 72u);
+    wr(b, WX, 87u);
+}
+
+static void draw_layer_scene(bench *b)
+{
+    draw(b, WIN_MAP | WIN_ON | TILES_8000 | OBJ_ON | BG_ON);
+}
+
+/* Every layer shown: what the PPU draws. */
+static void test_layers_all_shown(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    layer_scene(b);
+    gb_set_hidden_layers(b->gb, 0u);
+    draw_layer_scene(b);
+    GBT_CHECK(t, pixel(b, 40, 20) == 1u);   /* background, batched */
+    GBT_CHECK(t, pixel(b, 0, 0) == 1u);     /* object behind colour 1 */
+    GBT_CHECK(t, pixel(b, 100, 100) == 3u); /* object over the window */
+    GBT_CHECK(t, pixel(b, 120, 120) == 2u); /* window */
+    GBT_CHECK(t, pixel(b, 40, 120) == 1u);  /* background left of WX */
+    bench_free(b);
+}
+
+/* Hidden background: its pixels become colour 0 through BGP, as SameBoy's
+ * background switch feeds an empty FIFO item (display.c:725-729,
+ * 743-748), so the object behind it shows; the window is not touched
+ * (debug-layers.md, point 4). On the batched line too. */
+static void test_layers_hide_background(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    layer_scene(b);
+    wr(b, BGP, 0xE6u); /* colour 0 -> shade 2, so it is not a default */
+    gb_set_hidden_layers(b->gb, GB_LAYER_BG);
+    draw_layer_scene(b);
+    GBT_CHECK(t, pixel(b, 40, 20) == 2u);
+    GBT_CHECK(t, pixel(b, 40, 120) == 2u);
+    GBT_CHECK(t, pixel(b, 0, 0) == 3u);
+    GBT_CHECK(t, pixel(b, 100, 100) == 3u);
+    GBT_CHECK(t, pixel(b, 120, 120) == 2u); /* window colour 2 */
+    GBT_CHECK(t, pixel(b, 121, 120) == 2u);
+    bench_free(b);
+}
+
+/* Hidden window: its pixels become colour 0 through BGP, not the
+ * background behind it, which the PPU never fetched (debug-layers.md,
+ * point 4); the background and the objects are not touched. */
+static void test_layers_hide_window(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    layer_scene(b);
+    gb_set_hidden_layers(b->gb, GB_LAYER_WINDOW);
+    draw_layer_scene(b);
+    GBT_CHECK(t, pixel(b, 120, 120) == 0u);
+    GBT_CHECK(t, pixel(b, 80, 72) == 0u); /* the window's first pixel */
+    GBT_CHECK(t, pixel(b, 79, 72) == 1u); /* the background's last */
+    GBT_CHECK(t, pixel(b, 159, 143) == 0u);
+    GBT_CHECK(t, pixel(b, 40, 120) == 1u);
+    GBT_CHECK(t, pixel(b, 40, 20) == 1u);
+    GBT_CHECK(t, pixel(b, 100, 100) == 3u);
+    bench_free(b);
+}
+
+/* Hidden objects: the object FIFO's pixel is ignored, as with LCDC.1
+ * clear (SameBoy objects_disabled, display.c:680). */
+static void test_layers_hide_objects(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    layer_scene(b);
+    gb_set_hidden_layers(b->gb, GB_LAYER_OBJ);
+    draw_layer_scene(b);
+    GBT_CHECK(t, pixel(b, 100, 100) == 2u);
+    GBT_CHECK(t, pixel(b, 0, 0) == 1u);
+    GBT_CHECK(t, pixel(b, 40, 20) == 1u);
+    GBT_CHECK(t, pixel(b, 120, 120) == 2u);
+    bench_free(b);
+}
+
+/* The window flag follows the fetcher, not the line: with LCDC.5 cleared
+ * mid-line the fetcher goes back to the background at its next map
+ * entry (Pan Docs, "Window"; display.c:931-934), and those pixels are
+ * background again, shown with the window hidden. */
+static void test_layers_window_off_mid_line(gbt_ctx *t)
+{
+    static const uint8_t lcdc = LCD_ON | WIN_MAP | WIN_ON | TILES_8000 | BG_ON;
+    bench *b = bench_new();
+    int window_hidden = 1, background_back = 0;
+    unsigned x;
+
+    layer_scene(b);
+    wr(b, WY, 0u);
+    wr(b, WX, 7u); /* window from screen x 0 */
+    gb_set_hidden_layers(b->gb, GB_LAYER_WINDOW);
+    wr(b, LCDC, lcdc);
+    gb_run_frame(b->gb);
+    idle(b, 10u * 114u + 5u * 114u + 41u); /* line 5, dot ~168: mode 3 */
+    wr(b, LCDC, (uint8_t)(lcdc & ~WIN_ON));
+    gb_run_frame(b->gb);
+    for (x = 8u; x < 16u; x++) /* right of the object at (0, 0) */
+        window_hidden = window_hidden && pixel(b, x, 5) == 0u;
+    background_back = pixel(b, 159, 5) == 1u;
+    GBT_CHECK(t, window_hidden);
+    GBT_CHECK(t, background_back);
+    bench_free(b);
+}
+
+/* A new core shows every layer; gb_reset() keeps the mask, as SameBoy's
+ * flags survive GB_reset() (D16). */
+static void test_layers_kept_by_reset(gbt_ctx *t)
+{
+    bench *b = bench_new();
+
+    layer_scene(b);
+    draw_layer_scene(b);
+    GBT_CHECK(t, pixel(b, 120, 120) == 2u); /* gb_init(): all shown */
+    gb_set_hidden_layers(b->gb, GB_LAYER_WINDOW);
+    gb_reset(b->gb);
+    layer_scene(b);
+    draw_layer_scene(b);
+    GBT_CHECK(t, pixel(b, 120, 120) == 0u);
+    gb_set_hidden_layers(b->gb, 0u);
+    draw_layer_scene(b);
+    GBT_CHECK(t, pixel(b, 120, 120) == 2u);
+    bench_free(b);
+}
+
+/* The PPU's timing and pipeline state, member by member: its position,
+ * modes, interrupt line, FIFOs, fetchers, window and objects. */
+static int ppu_state_equal(const gb_ppu *a, const gb_ppu *b)
+{
+    return a->line == b->line && a->dot == b->dot && a->ly == b->ly
+           && a->mode == b->mode && a->irq_mode == b->irq_mode
+           && a->stat_line == b->stat_line && a->ly_cmp == b->ly_cmp
+           && a->drawing == b->drawing && a->x_pos == b->x_pos
+           && a->lcd_x == b->lcd_x && a->fifo_count == b->fifo_count
+           && a->fifo_lo == b->fifo_lo && a->fifo_hi == b->fifo_hi
+           && a->fifo_window == b->fifo_window && a->fetch_step == b->fetch_step
+           && a->obj_fifo_count == b->obj_fifo_count
+           && a->obj_step == b->obj_step && a->window_y == b->window_y
+           && a->wx_triggered == b->wx_triggered
+           && a->window_tile_x == b->window_tile_x
+           && a->object_count == b->object_count && a->batched == b->batched
+           && a->clocks_since_vblank == b->clocks_since_vblank;
+}
+
+/* A hidden layer changes no timing and no emulated state: two cores, one
+ * with every layer hidden, run the scene M-cycle by M-cycle for two
+ * frames and see the same STAT, LY and IF at every M-cycle, and end with
+ * the same PPU state and clock (debug-layers.md, point 1; gate, third
+ * criterion). */
+static void test_layers_change_no_state(gbt_ctx *t)
+{
+    bench *shown = bench_new(), *hidden = bench_new();
+    unsigned m;
+    int same = 1;
+
+    layer_scene(shown);
+    layer_scene(hidden);
+    gb_set_hidden_layers(hidden->gb,
+                         GB_LAYER_BG | GB_LAYER_WINDOW | GB_LAYER_OBJ);
+    wr(shown, STAT, 0x78u); /* every STAT source on */
+    wr(hidden, STAT, 0x78u);
+    wr(shown, LCDC,
+       (uint8_t)(LCD_ON | WIN_MAP | WIN_ON | TILES_8000 | OBJ_ON | BG_ON));
+    wr(hidden, LCDC,
+       (uint8_t)(LCD_ON | WIN_MAP | WIN_ON | TILES_8000 | OBJ_ON | BG_ON));
+    for (m = 0; m < 2u * GB_CLOCKS_PER_FRAME / 4u; m++) {
+        idle(shown, 1u);
+        idle(hidden, 1u);
+        same = same && peek(shown, STAT) == peek(hidden, STAT)
+               && peek(shown, LY) == peek(hidden, LY)
+               && shown->gb->iflag == hidden->gb->iflag;
+    }
+    GBT_CHECK(t, same);
+    GBT_CHECK(t, ppu_state_equal(&shown->gb->ppu, &hidden->gb->ppu));
+    GBT_CHECK(t, gb_clock_count(shown->gb) == gb_clock_count(hidden->gb));
+    bench_free(shown);
+    bench_free(hidden);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -2544,6 +2750,13 @@ int main(void)
         {"objects", test_objects},
         {"objects off", test_objects_off},
         {"object behind background", test_object_behind_background},
+        {"layers all shown", test_layers_all_shown},
+        {"layers hide background", test_layers_hide_background},
+        {"layers hide window", test_layers_hide_window},
+        {"layers hide objects", test_layers_hide_objects},
+        {"layers window off mid-line", test_layers_window_off_mid_line},
+        {"layers kept by reset", test_layers_kept_by_reset},
+        {"layers change no state", test_layers_change_no_state},
         {"object priority", test_object_priority},
         {"ten objects per line", test_ten_objects_per_line},
         {"tall objects", test_tall_objects},

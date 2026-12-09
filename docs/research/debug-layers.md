@@ -44,10 +44,11 @@ mGBA `134f589` (`src/gb/core.c`, `include/mgba/internal/gb/video.h`,
 4. **What a hidden layer shows is what the PPU fetched, minus that layer:**
    - Hidden WIN: the window's pixels become BG colour 0, not the background
      behind the window, which the PPU never fetched.
-   - Hidden BG: BG and window pixels become colour 0 (SameBoy feeds an
-     empty FIFO item, `display.c:725-729`, then applies `BGP` to it,
-     `display.c:743-748`), so an object with the "behind BG" priority bit
-     shows where a BG pixel 1–3 used to cover it.
+   - Hidden BG: background pixels become colour 0 (SameBoy, whose switch
+     also takes in the window, feeds an empty FIFO item,
+     `display.c:725-729`, then applies `BGP` to it, `display.c:743-748`),
+     so an object with the "behind BG" priority bit shows where a BG
+     pixel 1–3 used to cover it. The same holds for a hidden window.
    - Hidden OBJ: the object FIFO pixel is ignored, as when `LCDC.1` is clear.
 5. **Against SameBoy, BG and WIN are compared as one block**: gb-c's
    BG + WIN switches map onto SameBoy's single background flag.
@@ -99,18 +100,32 @@ decision, 2026-12-06). Phase 8 leaves the point: each channel's output stays
 a separate value until it is mixed. The API shape is settled with the layer
 flags in phase 9.
 
-## Open, to settle when the work starts
+## Settled and built (phase 9)
 
-- **When it lands (decided, maintainer, 2026-12-03; confirmed
-  2026-12-06):** the window flag, the mask and the three switches land
-  together with the public API, in phase 9, with the four audio channel
-  mutes.
-- The public API for the three flags (`include/gb/gb.h`, reviewed in
-  phase 0): its shape, settled in phase 9.
-- Whether the window flag is always present or compiled in with `#if`
-  (`AGENTS.md`, timing model: configurable precision at compile time, never
-  an `if` in the hot loop). Decided (maintainer, 2026-12-07): always
-  compiled in, applied as a mask with no branch
-  (`docs/research/phase-9.md`, D10).
-- Whether the mask also reaches the ICD pixel output for the bsnes plugin
-  (phase 21), as SameBoy's does (`display.c:755-758`).
+The phase 9 dossier settled the points this note left open
+(`docs/research/phase-9.md`, D16): the API is
+`gb_set_hidden_layers(gb, layers)` with `GB_LAYER_BG`, `GB_LAYER_WINDOW` and
+`GB_LAYER_OBJ`; the window flag is always compiled in, applied as a mask
+with no branch (D10); the ICD pixel output (phase 16) will take the masked
+pixel, as SameBoy's does (`display.c:755-758`).
+
+As built (phase 9, second step of D27):
+
+- The masks live in `gb_core_t` outside the PPU state, so `gb_reset()`
+  keeps them; `gb_init()` shows every layer. Background and window each
+  have an AND mask on the 2-bit colour (3 or 0), indexed by the FIFO
+  load's window flag; the object mask is `$FF` or `$FC`, which clears the
+  object pixel's colour and so leaves it transparent while its palette
+  and priority bits stay as they were.
+- The window flag (`fifo_window`) is set where the BG FIFO is loaded:
+  from `wx_triggered` for a fetched row, which changes only as the fetcher
+  reads a map entry or with a window start that throws the row away; 0
+  for the colour 0 pixel the DMG pushes where WX would start the window,
+  and for the junk pixels a line starts with. Batched lines draw no
+  window, so the flag stays 0 for them.
+- `output_pixel()` applies both masks before LCDC.0, the object priority
+  and the palettes, so a hidden window pixel, like a hidden background
+  pixel, lets an object behind it show, as SameBoy's background switch
+  does.
+- `tools/sameboy-compare frames --hide-layers` compares the switches with
+  SameBoy on `dmg-acid2` (D21).

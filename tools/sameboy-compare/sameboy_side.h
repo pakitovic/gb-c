@@ -63,6 +63,10 @@ void gbsc_sameboy_set_budget(gbsc_sameboy *s, uint64_t budget);
  * docs/research/phase-6.md, D7). */
 void gbsc_sameboy_set_script(gbsc_sameboy *s, const rt_script *script);
 
+/* SameBoy's two debug layer switches (Core/display.h:118-119): its
+ * background takes in the window (docs/research/debug-layers.md). */
+void gbsc_sameboy_hide_layers(gbsc_sameboy *s, int background, int objects);
+
 /* gbsc_side.next: the first entry is the opcode at the $0100 handoff, after
  * the boot ROM, and CY is counted as if power-on had been at the handoff:
  * 4 at the first entry, as gb-c's core started at $0100 without a boot ROM

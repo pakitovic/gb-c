@@ -29,6 +29,7 @@ gb_status gb_init(void *memory, size_t memory_size, gb_model model,
         return GB_ERR_UNSUPPORTED;
     memset(gb, 0, sizeof *gb);
     gb->power_on_seed = GB_POWER_ON_SEED;
+    gb_set_hidden_layers(gb, 0u);
     *out = gb;
     return GB_OK;
 }
@@ -276,6 +277,15 @@ gb_status gb_load_boot_rom(gb_core_t *gb, const uint8_t *boot_rom, size_t size)
     memcpy(gb->boot_rom, boot_rom, GB_DMG_BOOT_ROM_SIZE);
     gb->boot_rom_loaded = 1u;
     return GB_OK;
+}
+
+/* phase-9.md, D16: one AND mask per layer, so output_pixel() masks with no
+ * branch. */
+void gb_set_hidden_layers(gb_core_t *gb, uint8_t layers)
+{
+    gb->layer_bg_mask[0] = (layers & GB_LAYER_BG) ? 0x00u : 0x03u;
+    gb->layer_bg_mask[1] = (layers & GB_LAYER_WINDOW) ? 0x00u : 0x03u;
+    gb->layer_obj_mask = (layers & GB_LAYER_OBJ) ? 0xFCu : 0xFFu;
 }
 
 void gb_set_callbacks(gb_core_t *gb, const gb_callbacks *callbacks)
