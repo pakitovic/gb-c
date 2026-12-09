@@ -17,6 +17,11 @@ at the review, one by one; D13 and D22 were amended there (no hotkey saves
 the `.sav`). Q1–Q5 were put to the maintainer one at a time and are decided
 (D28–D32). Development can start with D27's first step.
 
+**Closing, 2026-12-09.** D27's eight building steps are merged (PRs #119
+to #127). The closing review, the held-out run and the maintainer's
+checklist are recorded at the end ("Closing review", "Held-out run",
+"The maintainer's checklist").
+
 Phase 9 is the first phase with no hardware mechanism to model. Its subject
 is the host side: a player for day-to-day use that drives the core, the
 debug switches that hide layers and mute channels, and the first library of
@@ -914,6 +919,112 @@ What the seventh step settled while building the menu (D7, D13, D30):
   device, and it is checked by hand on the maintainer's Mac (gate,
   day-to-day use).
 
+## Closing review
+
+Every part and decision of this dossier was checked against main at
+`9bf8f10` (2026-12-09). None models hardware, so the review asks whether
+each was built as decided, and where it was not, whether the departure is
+recorded.
+
+| Decision | As built | Where |
+|---|---|---|
+| D1, D6, D19 | The audio queue paces the loop: target 2,048 sample frames, cap 6,000, both settings of the file; fast forward thins the audio with caps x2, x4 or none | `loop/loop.h`, `loop/loop.c`, `sdl/audio.c`, `sdl/config.c` |
+| D2, D10, D16 | `gb_set_hidden_layers()`, three AND masks in `output_pixel()` and the debug-only window flag; kept by `gb_reset()` and set again after a restore | `src/core/ppu.c`, `tests/unit/test_ppu.c` (`test_layers_*`), `tests/frontend/test_loop.c` |
+| D3, D15 | `src/persist/` with `include/gb/gb_persist.h`, codecs and files apart | PR #120 |
+| D4, D17, D28 | `gb_audio_set_muted()`, a mask on the `NR51` routing in `src/audio/`; the core gets nothing | `tests/unit/test_audio.c` (`test_mute_*`) |
+| D5, D18, D31 | One snapshot per frame, a key every 255 frames (`GBF_REWIND_PER_KEY`), differences against the key; SameBoy's cadence; 120 s and 256 MiB by default | `loop/rewind.c`, `tests/frontend/test_rewind.c` |
+| D7, D30 | The menu over the picture, SDL3's file dialog, hotkeys with on-screen text, `settings.txt`; text drawn with `SDL_RenderDebugText()` | `loop/menu.c`, `sdl/menu.c`, "The menu, as built" |
+| D8, D20, D21 | `gb-romtest --hashes` and `gb-headless`, one test per ROM of D21 with three runs (bench, loop, loop rewound) | `tests/roms/frontend.cmake`, `cmake/GbHeadlessTest.cmake` |
+| D9 | Over budget: see "Line budget at closing" below | `AGENTS.md` |
+| D11, D25 | Integer scaling, SameBoy's four palettes of five colours, the 25-entry blending table per palette | `loop/picture.c`, `tests/frontend/test_picture.c` |
+| D12 | The loop and `gb-headless` on all seven targets; the player on the five native jobs | `.github/workflows/ci.yml`, "The CI, as built" |
+| D13 | Every basic option of D13 is a key of `settings.txt` and an item of the menu; no hotkey saves the `.sav` (D22) | `sdl/config.c` |
+| D14 | SDL `release-3.4.22` by its full commit hash; SameBoy `ea667ad7` | `cmake/GbSdl3.cmake` |
+| D22 | Loaded after the reset, compared every 60 frames (`GBF_BATTERY_PERIOD`), RAM only (departure recorded in "The SDL3 layer, as built"), written atomically, on exit, before another ROM, before a reset and on pause; mGBA's packed MBC2 unpacked on load | `loop/battery.c`, `tests/frontend/test_battery_policy.c` |
+| D23 | The core receives host time only through the two `.sav` calls. `SDL_GetCurrentTime()` is also read for the screenshot's file name (`sdl/video.c`), which never reaches the core; the decision's "read only for" is read as "passed to the core only for" | `sdl/main.c`, `sdl/video.c` |
+| D24 | The motor's share of each frame, played with `SDL_RumbleGamepad(pad, a, a, 100)` | `loop/loop.c`, `sdl/input.c` |
+| D26 | The checklist below | — |
+| D29 | `GB_PIXEL_LCD_OFF` on the blank frames and the first frame after turning on; mapped to entry 4 by the detector, `sameboy-compare frames` and the picture | `src/core/ppu.c`, PR #122 |
+| D32 | Run at closing: both pass | "Held-out run" |
+
+Departures already recorded where they were made: `gb_sha256` as a library
+of its own (D15, sixth step), the `.sav` compared on the RAM only (D22,
+sixth step), the SDL pin by commit alone (D14, eighth step).
+
+**Open questions:** none. Q1–Q5 were decided before development (D28–D32).
+Left for later, as D6 and D13 already say: vsync with dynamic rate control,
+a performance display, audio recording and a linear filter. Nothing in this
+phase is deferred to a numbered phase.
+
+### Line budget at closing
+
+Counted with `wc -l` over the `.c` and `.h` files, without tests:
+
+| Part | Lines | Budget |
+|---|---|---|
+| `src/frontends/sdl3/` | 4,674 | 3,000 planned, 5,000 set at closing (indicative) |
+| of which the menu (`loop/menu.c`, `loop/menu.h`, `sdl/menu.c`) | 1,132 | about 1,000 (D9) |
+| `src/persist/codec.c` | 53 | 300 |
+| `src/persist/file.c` | 246 | 300 |
+| `src/audio/` (mutes added, D17) | 255 | 600 |
+
+The frontend passed D9's 3,000 at the sixth and seventh steps; the
+maintainer chose to keep building and to judge it at the close
+(2026-12-09). At the close the maintainer made the frontend's row
+indicative only, since the strict budgets are for the core, and its figure
+5,000 (`AGENTS.md`, rule 7).
+
+## Held-out run
+
+Run once, at closing (D32; `GB_RUN_HELD_OUT=ON`, preset `asan-ubsan`
+with SameBoy, on the cloud container at `9bf8f10`, where the whole suite,
+1,943 tests, passed). Both pass on their first run: in each, `gb-romtest`, the loop and the loop rewound print the same
+digests.
+
+| Test | Frames | Audio changes | Rewind | Result |
+|---|---|---|---|---|
+| `headless-docboy-joypad-buttons-dpad` | 61, `16d8ff43…` | 3, `77d7d029…` | 40 frames back from frame 40 | pass |
+| `headless-blargg-oam-bug` | 1,574, `7741d0b2…` | 1,256, `d62eb04b…` | 120 frames back from frame 1,000 | pass |
+
+`oam_bug.gb`'s budget of 1,500 frames is counted in clocks; it hands over
+1,574 frames because it turns the LCD off and on many times, and a frame
+restarted by turning the LCD on is shorter. Both programs count the same.
+
+## The maintainer's checklist
+
+D26's checklist, run by the maintainer on the Mac against the pinned SDL3
+(`cmake --preset dev -DGB_SDL3=ON`). Each line is checked by hand; a
+failure is recorded with the ROM and what was seen.
+
+1. **Opening ROMs:** from the native dialog (Mod+O) and from the recent
+   list; with the boot ROM (its folder set and its SHA-256 checked) and
+   with it skipped.
+2. **Input:** the eight buttons from the keyboard and from a gamepad
+   (D-pad, left stick), each remapped from the menu and kept across a
+   restart; the gamepad's direction option; the menu driven by the
+   gamepad.
+3. **Sound:** ten minutes with no break; volume and mute.
+4. **Rewind and fast forward:** rewind held and released; its length and
+   memory cap changed (applied at the next start); fast forward at x2, x4
+   and with no cap.
+5. **Picture:** the four palettes; blending on a game that flickers
+   objects; window scales and fullscreen; the LCD-off colour; a
+   screenshot.
+6. **Menu:** every option of every page changes what it names and is
+   kept in `settings.txt`; pause and reset with their on-screen text;
+   clearing a binding and cancelling a wait for a key.
+7. **Debug switches:** the three layers and the four channels, from their
+   hotkeys and from the Debug page.
+8. **Rumble:** Pokémon Pinball on a gamepad, with each strength; it stops
+   on pause and in the menu.
+9. **The `.sav` and the RTC:** Pokémon Gold saved, the program closed for
+   some minutes and opened again: the game's clock advanced by that time;
+   the `.sav` written soon after saving in the game; a gb-cycle F-1 Race
+   save in mGBA's packed layout loaded through the codec and written back
+   in the core's 512 bytes.
+
+Result: pending (the maintainer's run).
+
 ## Decision log
 
 | # | Decision | Date | By |
@@ -925,3 +1036,4 @@ What the seventh step settled while building the menu (D7, D13, D30):
 | D30 | The on-screen font is SDL3's `SDL_RenderDebugText()` (Q3) | 2026-12-09 | Maintainer |
 | D31 | Rewind differences against the key frame, as SameBoy (Q4) | 2026-12-09 | Maintainer |
 | D32 | Two held-out ROMs for the hash comparisons (Q5) | 2026-12-09 | Maintainer |
+| — | The SDL3 frontend's budget made indicative and set to 5,000 lines at closing (`AGENTS.md`) | 2026-12-09 | Maintainer |
