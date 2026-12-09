@@ -1,6 +1,7 @@
 # Phase 0 CI (docs/ROADMAP.md, gate criteria 1 and 3).
 #
-# One job per target. Each job builds and tests several CMake presets one
+# One job per target (the QEMU targets split theirs into shards, see
+# below). Each job builds and tests several CMake presets one
 # after another instead of adding matrix axes, so C17 and C11 are both
 # covered on every target without multiplying the number of jobs:
 #
@@ -99,6 +100,25 @@
 # run them. The cross jobs look for byte-order, data-model and
 # char-signedness faults and undefined behaviour on those machines, which
 # the other 945 ROM tests reach as well.
+#
+# Phase 9's frontend tests run the whole loop for hundreds of frames, and
+# the active-phase ones run on pull requests: on pull request 124 (run
+# 48341246138) arm32-asan-ubsan's tests took 2,085 s (8,820 s summed over
+# 1,590 tests, four at a time), then its headless tests, 233-326 s each,
+# ran the ARM job past 45 minutes with every test green; s390x took 26
+# minutes and PowerPC 23, and the s390x nightly run had taken 89.6 of its
+# 90 (run 48084451103). Each cross target is therefore split into jobs
+# that share its tests (matrix.shard of matrix.shards): three for ARM, two
+# for s390x and PowerPC. Every job builds every preset of its target and,
+# in each ctest call, lists the tests the call selects and runs every n-th
+# of that list from its own position, by name, plus the build-mode,
+# machine-model and sanitizer canaries, which all of them run because each
+# builds on its own runner. Every job of a target registers the same tests
+# in the same order (same toolchain, same presets) and makes the same
+# ctest calls with the same label filters, so together the jobs run each
+# selected test once; consecutive tests are usually of one family and
+# cost about the same, so striding spreads each family evenly. The split
+# holds in every event, the nightly run included.
 #
 # Windows has two jobs on purpose: MSVC is the only supported compiler
 # outside the GNU family, so it catches extensions GCC and Clang accept;
@@ -314,7 +334,11 @@ jobs:
             # See the header: informative on pull requests that are not
             # platform-sensitive.
             informative_on_prs: true
-          - name: s390x big-endian GCC (QEMU)
+          - name: s390x big-endian GCC (QEMU), shard 1/2
+            # The tests are shared among the target's jobs (see the
+            # header): this job runs every n-th one, from the k-th.
+            shard: 1
+            shards: 2
             os: ubuntu-24.04
             cross: s390x-linux-gnu
             cross_qemu: s390x
@@ -322,7 +346,21 @@ jobs:
             presets: s390x s390x-c11 s390x-ubsan
             rom_preset: s390x-ubsan
             abi: BIG_ENDIAN LP64 UNSIGNED
-          - name: PowerPC 32-bit big-endian GCC (QEMU)
+          - name: s390x big-endian GCC (QEMU), shard 2/2
+            shard: 2
+            shards: 2
+            os: ubuntu-24.04
+            cross: s390x-linux-gnu
+            cross_qemu: s390x
+            cross_libs: libc6-dev-s390x-cross libubsan1-s390x-cross
+            presets: s390x s390x-c11 s390x-ubsan
+            rom_preset: s390x-ubsan
+            abi: BIG_ENDIAN LP64 UNSIGNED
+          - name: PowerPC 32-bit big-endian GCC (QEMU), shard 1/2
+            # The tests are shared among the target's jobs (see the
+            # header): this job runs every n-th one, from the k-th.
+            shard: 1
+            shards: 2
             os: ubuntu-24.04
             cross: powerpc-linux-gnu
             cross_qemu: ppc
@@ -332,7 +370,45 @@ jobs:
             presets: ppc32 ppc32-c11 ppc32-ubsan
             rom_preset: ppc32-ubsan
             abi: BIG_ENDIAN ILP32 UNSIGNED
-          - name: ARM 32-bit GCC (QEMU)
+          - name: PowerPC 32-bit big-endian GCC (QEMU), shard 2/2
+            shard: 2
+            shards: 2
+            os: ubuntu-24.04
+            cross: powerpc-linux-gnu
+            cross_qemu: ppc
+            cross_libs: >-
+              libc6-dev-powerpc-cross libubsan1-powerpc-cross
+              libatomic1-powerpc-cross
+            presets: ppc32 ppc32-c11 ppc32-ubsan
+            rom_preset: ppc32-ubsan
+            abi: BIG_ENDIAN ILP32 UNSIGNED
+          - name: ARM 32-bit GCC (QEMU), shard 1/3
+            # The tests are shared among the target's jobs (see the
+            # header): this job runs every n-th one, from the k-th.
+            shard: 1
+            shards: 3
+            os: ubuntu-24.04
+            cross: arm-linux-gnueabihf
+            cross_qemu: arm
+            cross_libs: >-
+              libc6-dev-armhf-cross libubsan1-armhf-cross libasan8-armhf-cross
+            presets: arm32 arm32-c11 arm32-asan-ubsan
+            rom_preset: arm32-asan-ubsan
+            abi: LITTLE_ENDIAN ILP32 UNSIGNED
+          - name: ARM 32-bit GCC (QEMU), shard 2/3
+            shard: 2
+            shards: 3
+            os: ubuntu-24.04
+            cross: arm-linux-gnueabihf
+            cross_qemu: arm
+            cross_libs: >-
+              libc6-dev-armhf-cross libubsan1-armhf-cross libasan8-armhf-cross
+            presets: arm32 arm32-c11 arm32-asan-ubsan
+            rom_preset: arm32-asan-ubsan
+            abi: LITTLE_ENDIAN ILP32 UNSIGNED
+          - name: ARM 32-bit GCC (QEMU), shard 3/3
+            shard: 3
+            shards: 3
             os: ubuntu-24.04
             cross: arm-linux-gnueabihf
             cross_qemu: arm
@@ -553,9 +629,45 @@ jobs:
                       fi
                     done | paste -sd'|' -)
             fi
-            ctest --preset "$preset" $ctest_args
+            # The cross jobs share their target's tests (see the header).
+            # run_tests lists the tests a ctest call selects, keeps every
+            # matrix.shards-th of that list from position matrix.shard,
+            # plus the canaries, which every job runs since each builds on
+            # its own runner, and runs exactly those by name. A file of
+            # names, not ctest -I, whose extra numbers count within the
+            # label-filtered list, and not a -R regex, which CTest
+            # silently matches against nothing once it grows past about
+            # 30,000 characters (CTest 3.28). --tests-from-file needs CMake
+            # 3.29; the runner image has 3.31, and an older ctest would
+            # reject the option and fail the job.
+            run_tests() {
+              if [ -z "${{ matrix.shards }}" ]; then
+                ctest --preset "$preset" "$@"
+                return
+              fi
+              list="$RUNNER_TEMP/shard-tests.txt"
+              all="$RUNNER_TEMP/selected-tests.txt"
+              listing=$(ctest --preset "$preset" -N "$@")
+              printf '%s\n' "$listing" \
+                | sed -nE 's/^ *Test +#[0-9]+: (.*)$/\1/p' > "$all"
+              # If CTest ever printed its list differently, no name would
+              # be read and every shard would pass with no test run.
+              total=$(printf '%s\n' "$listing" \
+                | sed -nE 's/^Total Tests: ([0-9]+)$/\1/p')
+              if [ "$(wc -l < "$all")" -ne "${total:--1}" ]; then
+                echo "::error::read $(wc -l < "$all") test names, CTest lists ${total:-none}"
+                exit 1
+              fi
+              awk -v k="${{ matrix.shard }}" -v n="${{ matrix.shards }}" \
+                '(NR - k) % n == 0 ||
+                 /^(test_build_mode|test_byte_order|test_data_model|selftest_[a-z]+_canary)$/' \
+                "$all" > "$list"
+              echo "This shard runs $(wc -l < "$list") of these tests."
+              ctest --preset "$preset" "$@" --tests-from-file "$list"
+            }
+            run_tests $ctest_args
             if [ -n "$long_args" ]; then
-              ctest --preset "$preset" $long_args
+              run_tests $long_args
             fi
             if [ -n "$shard" ]; then
               ctest --preset "$preset" -L '^sameboy-compare$' \
