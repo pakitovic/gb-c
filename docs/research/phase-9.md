@@ -13,7 +13,7 @@ D1–D13.
 
 **Status: draft, 2026-12-09.** D1–D13 were taken by the maintainer while
 the roadmap was refined (PRs #100, #106, #107). D14–D27 are proposed. Q1–Q5
-are put to the maintainer one at a time; Q1–Q4 are decided (D28–D31).
+are put to the maintainer one at a time; Q1–Q5 are decided (D28–D32).
 
 Phase 9 is the first phase with no hardware mechanism to model. Its subject
 is the host side: a player for day-to-day use that drives the core, the
@@ -591,7 +591,7 @@ Steps 2–4 are independent and small; 5 needs 1; 6 needs 5; 7 needs 6.
   differences from the previous one as SameBoy's `Core/rewind.c` does";
   SameBoy stores them as differences from their key frame (P3).
   Recommended: follow SameBoy and correct the roadmap's sentence.
-- **Q5. Held-out tests.** The phase cycle asks for held-out tests in every
+- **Q5. Held-out tests. Decided: D32.** The phase cycle asks for held-out tests in every
   phase; phase 9's gate names none, since it models no hardware.
   Recommended: hold out two ROMs of the hash comparison, run only at
   closing: docboy `joypad/interactive_visual/joypad_buttons_dpad`
@@ -638,16 +638,29 @@ between two keys is stored as a difference from its key frame, not from
 the previous frame (D18). The roadmap's phase 9 deliverable is corrected
 to say so when this dossier is accepted.
 
+### D32. Two held-out ROMs for the hash comparisons (Q5)
+
+Maintainer's decision, 2026-12-09: docboy
+`joypad/interactive_visual/joypad_buttons_dpad` (presses through the input
+script) and Blargg `oam_bug/oam_bug.gb` (a long run) are held out of the
+phase 9 hash and rewind comparisons (D20, D21). They are registered with
+the label `held-out`, are not run while the phase is developed, and run at
+closing; a failure is analysed, not patched (`AGENTS.md`, rule 5). Both are
+already gate tests of their own phases under `gb-romtest`; what is held
+out is only their run through the headless loop. The roadmap's phase 9
+gate gains the held-out line when this dossier is accepted.
+
 ## ROM test lists
 
 Nothing new is fetched. The phase 9 lists are the five ROMs of D21 (hash
-and rewind comparisons, label `phase9`), the two held-out ROMs of Q5 if
-accepted, and `dmg-acid2` in `sameboy-compare frames --hide-layers`.
+and rewind comparisons, label `phase9`), the two held-out ROMs of D32, and `dmg-acid2` in
+`sameboy-compare frames --hide-layers`.
 
 ## Amendments to the roadmap (made when this dossier is accepted)
 
-- Phase 9, rewind: "differences from their key frame" (Q4).
-- Phase 9, the mute switch: in the output module (Q1).
+- Phase 9, the mute switch: in the output module (D28).
+- Phase 9's gate: a held-out line for D32's two ROMs.
+- Phase 9, rewind: "differences from their key frame" (D31).
 - Phase 9's references to the notes point to this dossier (done with this
   change, since it deletes the notes).
 
@@ -668,3 +681,4 @@ switches count in the PPU (about 30 lines), the mutes in the output module
 | D29 | A fifth DMG pixel value, 4, for an LCD that is off (Q2) | 2026-12-09 | Maintainer |
 | D30 | The on-screen font is SDL3's `SDL_RenderDebugText()` (Q3) | 2026-12-09 | Maintainer |
 | D31 | Rewind differences against the key frame, as SameBoy (Q4) | 2026-12-09 | Maintainer |
+| D32 | Two held-out ROMs for the hash comparisons (Q5) | 2026-12-09 | Maintainer |
