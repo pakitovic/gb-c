@@ -13,7 +13,7 @@ D1–D13.
 
 **Status: draft, 2026-12-09.** D1–D13 were taken by the maintainer while
 the roadmap was refined (PRs #100, #106, #107). D14–D27 are proposed. Q1–Q5
-are put to the maintainer one at a time; Q1 and Q2 are decided (D28, D29).
+are put to the maintainer one at a time; Q1–Q3 are decided (D28–D30).
 
 Phase 9 is the first phase with no hardware mechanism to model. Its subject
 is the host side: a player for day-to-day use that drives the core, the
@@ -582,7 +582,7 @@ Steps 2–4 are independent and small; 5 needs 1; 6 needs 5; 7 needs 6.
   framebuffer detector and `sameboy-compare frames` map 4 to SameBoy's
   entry 4. Alternative: keep 0–3 and show white; the green palettes then
   show the LCD off a little darker than SameBoy.
-- **Q3. The on-screen font.** Recommended: SDL3's built-in
+- **Q3. The on-screen font. Decided: D30.** Recommended: SDL3's built-in
   `SDL_RenderDebugText()` (public-domain VGA glyphs under SDL's zlib
   licence), no glyph table in the repository. Alternative: a 6×8 font of
   our own drawn after SameBoy's, about 200 lines of data counted in the
@@ -621,6 +621,15 @@ palette (P4, D25). `gb-romtest`'s framebuffer detector and
 picture never shows it unless a test judges a blank frame. It is a core
 change, test first: a unit test of each case turns red before it.
 
+### D30. The on-screen font is SDL3's (Q3)
+
+Maintainer's decision, 2026-12-09: the menu and the on-screen text are
+drawn with `SDL_RenderDebugText()`, SDL3's built-in 8×8 font (IBM's
+public-domain VGA glyphs packaged by Marcel Sondaar, shipped under SDL's
+zlib licence; `src/render/SDL_render_debug_font.h` at the pinned SDL). No
+glyph table enters the repository; text is ASCII only. The headless mode
+draws no text.
+
 ## ROM test lists
 
 Nothing new is fetched. The phase 9 lists are the five ROMs of D21 (hash
@@ -649,3 +658,4 @@ switches count in the PPU (about 30 lines), the mutes in the output module
 | D14–D27 | Proposed | 2026-12-09 | Draft |
 | D28 | The channel mutes live in the output module (Q1) | 2026-12-09 | Maintainer |
 | D29 | A fifth DMG pixel value, 4, for an LCD that is off (Q2) | 2026-12-09 | Maintainer |
+| D30 | The on-screen font is SDL3's `SDL_RenderDebugText()` (Q3) | 2026-12-09 | Maintainer |
