@@ -119,8 +119,10 @@ typedef struct gbs_app {
     uint64_t silent_ns;      /* the simulated queue's clock */
     size_t silent_queued;
     SDL_Gamepad *pads[GBS_MAX_PADS];
-    Uint32 open_event; /* registered: the dialog chose a file (code 0) or
-                          a folder for the key in data2 (code 1) */
+    Uint32 open_event; /* registered: the dialog chose a file (code 0),
+                          a folder for the key in data2 (code 1), or the
+                          open dialog closed with none (code 2) */
+    int dialog_open;   /* the open dialog is up: the loop waits */
 
     /* The loop and its memory */
     gbf_loop *loop;

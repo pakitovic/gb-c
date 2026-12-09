@@ -282,14 +282,14 @@ void gbs_menu_open(gbs_app *app)
     gbs_input_release(app);
     gbf_menu_open(&app->menu);
     app->stick_x = app->stick_y = 0;
-    gbf_loop_set_paused(app->loop, 1);
+    gbf_loop_set_paused(app->loop, GBF_PAUSE_MENU, 1);
     gbs_flush_battery(app);
 }
 
 void gbs_menu_close(gbs_app *app)
 {
     gbf_menu_close(&app->menu);
-    gbf_loop_set_paused(app->loop, app->paused);
+    gbf_loop_set_paused(app->loop, GBF_PAUSE_MENU, 0);
 }
 
 /* --- Events --------------------------------------------------------------- */

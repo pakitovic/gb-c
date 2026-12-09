@@ -407,8 +407,34 @@ static void test_rewinding_while_paced(gbt_ctx *t)
         (void)gbf_loop_pace(f.loop, 4);
     GBT_CHECK(t, gbf_loop_pace(f.loop, 4) == 0u);
     gbf_loop_set_rewinding(f.loop, 0);
-    gbf_loop_set_paused(f.loop, 1);
+    gbf_loop_set_paused(f.loop, GBF_PAUSE_USER, 1);
     GBT_CHECK(t, gbf_loop_pace(f.loop, 4) == 0u);
+    fixture_free(&f);
+}
+
+/* The loop stays paused while any reason holds it: the player's pause,
+ * the menu or the open dialog, each set and cleared on its own, so
+ * closing one never runs a game another still holds (the open dialog
+ * pauses as SameBoy's modal one stops its loop). */
+static void test_each_pause_reason_holds_the_loop(gbt_ctx *t)
+{
+    fixture f;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 0))) {
+        fixture_free(&f);
+        return;
+    }
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 1) == 1u);
+    gbf_loop_set_paused(f.loop, GBF_PAUSE_DIALOG, 1);
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 1) == 0u);
+    gbf_loop_set_paused(f.loop, GBF_PAUSE_USER, 1);
+    gbf_loop_set_paused(f.loop, GBF_PAUSE_USER, 0);
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 1) == 0u);
+    gbf_loop_set_paused(f.loop, GBF_PAUSE_MENU, 1);
+    gbf_loop_set_paused(f.loop, GBF_PAUSE_DIALOG, 0);
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 1) == 0u);
+    gbf_loop_set_paused(f.loop, GBF_PAUSE_MENU, 0);
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 1) == 1u);
     fixture_free(&f);
 }
 
@@ -629,6 +655,8 @@ int main(void)
         {"a restore keeps the hidden layers",
          test_a_restore_keeps_the_hidden_layers},
         {"rewinding with fast forward", test_rewinding_with_fast_forward},
+        {"each pause reason holds the loop",
+         test_each_pause_reason_holds_the_loop},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

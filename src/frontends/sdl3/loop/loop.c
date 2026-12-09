@@ -400,9 +400,12 @@ void gbf_loop_set_rewinding(gbf_loop *l, int on)
     l->rewinding = on != 0;
 }
 
-void gbf_loop_set_paused(gbf_loop *l, int on)
+void gbf_loop_set_paused(gbf_loop *l, uint8_t reason, int on)
 {
-    l->paused = on != 0;
+    if (on)
+        l->paused = (uint8_t)(l->paused | reason);
+    else
+        l->paused = (uint8_t)(l->paused & ~(unsigned)reason);
 }
 
 void gbf_loop_set_hidden_layers(gbf_loop *l, uint8_t layers)

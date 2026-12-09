@@ -107,7 +107,7 @@ int gbs_open_rom(gbs_app *app, const char *path)
     if (s != GB_PERSIST_OK)
         gbs_message(app, "Cannot read the\n.sav: kept as is");
     app->paused = 0;
-    gbf_loop_set_paused(app->loop, 0);
+    gbf_loop_set_paused(app->loop, GBF_PAUSE_USER, 0);
     if (app->menu.open) /* a ROM dropped on the menu */
         gbs_menu_close(app);
     (void)gbf_settings_push_recent(app->settings, path);
@@ -208,10 +208,14 @@ static void handle_event(gbs_app *app, SDL_Event *e)
     } else if (e->type == SDL_EVENT_DROP_FILE && e->drop.data != NULL) {
         (void)gbs_open_rom(app, e->drop.data);
     } else if (e->type == app->open_event) {
-        if (e->user.code == 1) /* a folder for the menu */
+        if (e->user.code == 1) { /* a folder for the menu */
             gbs_menu_folder(app, e->user.data2, e->user.data1);
-        else
-            (void)gbs_open_rom(app, e->user.data1);
+        } else { /* the open dialog closed: 0 a ROM chosen, 2 none */
+            if (e->user.code == 0)
+                (void)gbs_open_rom(app, e->user.data1);
+            app->dialog_open = 0;
+            gbf_loop_set_paused(app->loop, GBF_PAUSE_DIALOG, 0);
+        }
         SDL_free(e->user.data1);
     } else if (!gbs_menu_event(app, e)) {
         gbs_input_event(app, e);
