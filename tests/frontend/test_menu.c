@@ -499,6 +499,7 @@ static void test_pad_buttons_follow_the_bindings(gbt_ctx *t)
     gbf_menu_pad nintendo = {EAST, SOUTH, GUIDE};
     gbf_menu_pad no_menu = {NORTH, WEST, -1};
     gbf_menu_pad none = {-1, -1, -1};
+    gbf_menu_pad shared = {NORTH, NORTH, NORTH};
     gbf_menu_input in = GBF_MENU_UP;
 
     /* The default layout: south enters, east and the menu go back. */
@@ -524,6 +525,9 @@ static void test_pad_buttons_follow_the_bindings(gbt_ctx *t)
     GBT_CHECK(t, !gbf_menu_pad_button(&none, SOUTH, &in));
     GBT_CHECK(t, !gbf_menu_pad_button(&none, -1, &in));
     GBT_CHECK(t, !gbf_menu_pad_button(&xbox, BACK, &in));
+    /* One button bound to A, B and the menu: A comes first. */
+    GBT_CHECK(t,
+              gbf_menu_pad_button(&shared, NORTH, &in) && in == GBF_MENU_ENTER);
 }
 
 int main(void)

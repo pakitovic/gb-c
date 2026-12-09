@@ -157,7 +157,14 @@ int gbf_menu_line(const gbf_menu *m, unsigned row, char *out);
  * those bound to B and to the menu action go back, and no other button
  * does either, whatever its position. A gamepad with A or both of B and
  * the menu unbound has no way to enter or to go back, as in SameBoy; the
- * keyboard's Return and Escape always do. */
+ * keyboard's Return and Escape always do. Only entering and going back
+ * follow SameBoy: moving uses the physical D-pad and left stick, where
+ * SameBoy reads the buttons bound to the directions and the hat
+ * (gui.c:2540-2543). A button bound to several actions takes the first
+ * of A, then B or the menu; SameBoy gives a button only the first role
+ * of its enum (get_joypad_button(), gui.c:2207), so such a button can
+ * differ (Start and the menu on one button goes back here and does
+ * nothing there): a known limit, not imitated. */
 typedef struct gbf_menu_pad {
     int a, b, menu;
 } gbf_menu_pad;
