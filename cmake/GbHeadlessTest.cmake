@@ -1,0 +1,108 @@
+# gb_headless_test(): registers the phase 9 hash comparisons of one ROM
+# (docs/research/phase-9.md, D8, D20, D21).
+#
+#   gb_headless_test(<name>
+#     PHASE <n>
+#     ROM <path> SOURCE <source>
+#     [BOOT_ROM <source>]
+#     BUDGET_FRAMES <n>
+#     [INPUTS <when>:<button>:press|release...]
+#     [LABELS <label>...])
+#
+# Two tests, each run by tests/cmake/compare_hashes.cmake:
+#
+#   <name>-hashes  gb-romtest --hashes and the SDL3 frontend's headless
+#                  mode (gb-headless) run the ROM with the same boot ROM,
+#                  budget and input script, and print the same frames and
+#                  audio digests (gate, first criterion)
+#   <name>-rewind  the headless mode goes back through its rewind buffer
+#                  once two thirds of the budget have run, by 120 frames or
+#                  as many as have run, replays, and prints the digests of
+#                  gb-romtest's straight run (gate, second criterion)
+#
+# gb-romtest runs with --stop frame, so both programs run the whole budget
+# (the headless mode has no stop condition), and its verdict is not read:
+# the ROM's own gb_rom_test() judges it. ROM, SOURCE, BOOT_ROM, PHASE and
+# LABELS read as in gb_rom_test() (cmake/GbRomTest.cmake), held-out
+# included; a missing ROM or boot ROM reports skipped.
+
+function(gb_headless_test name)
+  cmake_parse_arguments(PARSE_ARGV 1 arg ""
+    "PHASE;ROM;SOURCE;BOOT_ROM;BUDGET_FRAMES" "INPUTS;LABELS")
+  if(arg_UNPARSED_ARGUMENTS)
+    message(FATAL_ERROR
+      "gb_headless_test(${name}): unknown arguments ${arg_UNPARSED_ARGUMENTS}")
+  endif()
+  foreach(required PHASE ROM SOURCE BUDGET_FRAMES)
+    if(NOT DEFINED arg_${required})
+      message(FATAL_ERROR "gb_headless_test(${name}): ${required} is required")
+    endif()
+  endforeach()
+
+  gb_rom_source_status(${arg_SOURCE} root status)
+  if(NOT status)
+    message(FATAL_ERROR "gb_headless_test(${name}): there is no "
+                        "gb_rom_source(${arg_SOURCE}) before this test")
+  endif()
+  _gb_rom_path(rom "${arg_ROM}" "${root}")
+  if(status STREQUAL "VERIFIED")
+    _gb_rom_check_in_source(${name} "${rom}" ${arg_SOURCE})
+  endif()
+
+  set(run_args --rom "${rom}" --budget-frames ${arg_BUDGET_FRAMES})
+  if(DEFINED arg_BOOT_ROM)
+    gb_rom_source_status(${arg_BOOT_ROM} boot_dir boot_status)
+    get_property(boot_file GLOBAL PROPERTY GB_ROM_SOURCE_FILE_${arg_BOOT_ROM})
+    if(NOT boot_status OR NOT boot_file)
+      message(FATAL_ERROR "gb_headless_test(${name}): BOOT_ROM must name a "
+                          "single-file gb_rom_source(... FILE ...)")
+    endif()
+    list(APPEND run_args --boot-rom "${boot_dir}/${boot_file}")
+  endif()
+  foreach(input IN LISTS arg_INPUTS)
+    list(APPEND run_args --input ${input})
+  endforeach()
+
+  math(EXPR rewind_at "${arg_BUDGET_FRAMES} * 2 / 3")
+  set(rewind_frames 120)
+  if(rewind_at LESS rewind_frames)
+    set(rewind_frames ${rewind_at})
+  endif()
+
+  # Lists travel to the script with | for ;.
+  string(REPLACE ";" "|" run_args "${run_args}")
+  string(REPLACE ";" "|" emulator "${CMAKE_CROSSCOMPILING_EMULATOR}")
+
+  set(labels phase${arg_PHASE} rom ${arg_LABELS})
+  if(arg_PHASE EQUAL GB_ACTIVE_PHASE)
+    list(APPEND labels active-phase)
+  endif()
+  set(held_out OFF)
+  if("held-out" IN_LIST arg_LABELS)
+    set(held_out ON)
+  endif()
+
+  foreach(kind hashes rewind)
+    set(extra "")
+    if(kind STREQUAL "rewind")
+      set(extra "--rewind-at|${rewind_at}|--rewind-frames|${rewind_frames}")
+    endif()
+    add_test(NAME ${name}-${kind}
+      COMMAND "${CMAKE_COMMAND}"
+              "-DROMTEST=$<TARGET_FILE:gb-romtest>"
+              "-DHEADLESS=$<TARGET_FILE:gb-headless>"
+              "-DEMULATOR=${emulator}"
+              "-DRUN_ARGS=${run_args}"
+              "-DHEADLESS_ARGS=${extra}"
+              -P "${PROJECT_SOURCE_DIR}/tests/cmake/compare_hashes.cmake")
+    set_tests_properties(${name}-${kind} PROPERTIES
+      LABELS "${labels}"
+      SKIP_REGULAR_EXPRESSION "skipped: ")
+    if(arg_PHASE GREATER GB_ACTIVE_PHASE)
+      set_tests_properties(${name}-${kind} PROPERTIES DISABLED TRUE)
+    endif()
+    if(held_out AND arg_PHASE EQUAL GB_ACTIVE_PHASE AND NOT GB_RUN_HELD_OUT)
+      set_tests_properties(${name}-${kind} PROPERTIES DISABLED TRUE)
+    endif()
+  endforeach()
+endfunction()

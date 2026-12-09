@@ -266,7 +266,9 @@ if(NOT CMAKE_MATCH_1 STREQUAL GB_ACTIVE_PHASE)
 endif()
 
 include(GbRomTest)
+include(GbHeadlessTest)
 add_subdirectory(romtest)
+add_subdirectory(frontend)
 
 # --- Downloaded test ROM suites (phase 1, D3) ----------------------------------
 add_subdirectory(roms)
