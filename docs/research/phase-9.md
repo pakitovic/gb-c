@@ -13,7 +13,7 @@ D1–D13.
 
 **Status: draft, 2026-12-09.** D1–D13 were taken by the maintainer while
 the roadmap was refined (PRs #100, #106, #107). D14–D27 are proposed. Q1–Q5
-are put to the maintainer one at a time; Q1–Q3 are decided (D28–D30).
+are put to the maintainer one at a time; Q1–Q4 are decided (D28–D31).
 
 Phase 9 is the first phase with no hardware mechanism to model. Its subject
 is the host side: a player for day-to-day use that drives the core, the
@@ -587,7 +587,7 @@ Steps 2–4 are independent and small; 5 needs 1; 6 needs 5; 7 needs 6.
   licence), no glyph table in the repository. Alternative: a 6×8 font of
   our own drawn after SameBoy's, about 200 lines of data counted in the
   budget.
-- **Q4. The roadmap's rewind wording.** It says frames are stored "as
+- **Q4. The roadmap's rewind wording. Decided: D31.** It says frames are stored "as
   differences from the previous one as SameBoy's `Core/rewind.c` does";
   SameBoy stores them as differences from their key frame (P3).
   Recommended: follow SameBoy and correct the roadmap's sentence.
@@ -630,6 +630,14 @@ zlib licence; `src/render/SDL_render_debug_font.h` at the pinned SDL). No
 glyph table enters the repository; text is ASCII only. The headless mode
 draws no text.
 
+### D31. Rewind differences are taken against the key frame (Q4)
+
+Maintainer's decision, 2026-12-09: as SameBoy's `Core/rewind.c` does
+(`state_compress(key_state, save_state)` in `GB_rewind_push()`), each frame
+between two keys is stored as a difference from its key frame, not from
+the previous frame (D18). The roadmap's phase 9 deliverable is corrected
+to say so when this dossier is accepted.
+
 ## ROM test lists
 
 Nothing new is fetched. The phase 9 lists are the five ROMs of D21 (hash
@@ -659,3 +667,4 @@ switches count in the PPU (about 30 lines), the mutes in the output module
 | D28 | The channel mutes live in the output module (Q1) | 2026-12-09 | Maintainer |
 | D29 | A fifth DMG pixel value, 4, for an LCD that is off (Q2) | 2026-12-09 | Maintainer |
 | D30 | The on-screen font is SDL3's `SDL_RenderDebugText()` (Q3) | 2026-12-09 | Maintainer |
+| D31 | Rewind differences against the key frame, as SameBoy (Q4) | 2026-12-09 | Maintainer |
