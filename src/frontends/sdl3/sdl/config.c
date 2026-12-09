@@ -3,11 +3,12 @@
  * docs/research/phase-9.md, P8, D13, D19, D22, D24).
  *
  * The file is "settings.txt" in SDL's per-user folder for gb-c with no
- * organisation (SDL_GetPrefPath("", "gb-c")), key = value lines
- * (../loop/settings.h). It is read at start; every key this build knows and the
- * file lacks is added with its default and the file written back, so the
- * options can be edited by hand before the menu exists (phase 9's seventh
- * step). It is written again whenever an option changes. Keys:
+ * organisation (SDL_GetPrefPath("", "gb-c")),
+ * key = value lines (../loop/settings.h). It is read at start; every key
+ * this build knows and the file lacks is added with its default and the
+ * file written back, so the options can also be edited by hand. The menu
+ * (menu.c) changes them in the file and calls gbs_config_changed(), which
+ * reads them back, applies them and writes the file. Keys:
  *
  *   key.<action>   a key: an SDL scancode name ("X", "Return", "F12"),
  *                  after any of "Mod+" (Cmd on macOS, Ctrl elsewhere),
@@ -53,7 +54,7 @@ static const char *const action_names[GBS_ACTION_COUNT] = {
     "b",     "select",   "start",        "fast_forward", "rewind",
     "pause", "reset",    "open",         "fullscreen",   "screenshot",
     "mute",  "layer_bg", "layer_window", "layer_obj",    "ch1",
-    "ch2",   "ch3",      "ch4",          "quit",
+    "ch2",   "ch3",      "ch4",          "quit",         "menu",
 };
 
 #ifdef __APPLE__
@@ -65,10 +66,10 @@ static const char *const action_names[GBS_ACTION_COUNT] = {
 #endif
 
 static const char *const default_keys[GBS_ACTION_COUNT] = {
-    "Right",     "Left",   "Up",           "Down",   "X",     "Z",
-    "Backspace", "Return", "Space",        "Tab",    "Mod+P", "Mod+R",
-    "Mod+O",     "Mod+F",  SCREENSHOT_KEY, MUTE_KEY, "Alt+B", "Alt+W",
-    "Alt+O",     "Alt+1",  "Alt+2",        "Alt+3",  "Alt+4", "Mod+Q",
+    "Right",        "Left",   "Up",    "Down",   "X",     "Z",     "Backspace",
+    "Return",       "Space",  "Tab",   "Mod+P",  "Mod+R", "Mod+O", "Mod+F",
+    SCREENSHOT_KEY, MUTE_KEY, "Alt+B", "Alt+W",  "Alt+O", "Alt+1", "Alt+2",
+    "Alt+3",        "Alt+4",  "Mod+Q", "Escape",
 };
 
 /* SDL's standard layout: A south, B east (SameBoy's defaults). */
@@ -97,6 +98,7 @@ static const char *const default_pad[GBS_ACTION_COUNT] = {
     "",
     "",
     "",
+    "guide",
 };
 
 static const char *const palette_names[GBF_PALETTE_COUNT] = {"grey", "dmg",
@@ -198,6 +200,16 @@ static int add_defaults(gbf_settings *s)
     added |= ensure(s, "skip_boot_rom", "0");
     added |= ensure(s, "saves_dir", "");
     return added;
+}
+
+/* The text of a key binding, as parse_key() reads it. */
+void gbs_config_format_key(SDL_Scancode scancode, unsigned mods, char *out,
+                           size_t size)
+{
+    (void)snprintf(
+        out, size, "%s%s%s%s", (mods & GBS_MOD_PRIMARY) ? "Mod+" : "",
+        (mods & GBS_MOD_ALT) ? "Alt+" : "",
+        (mods & GBS_MOD_SHIFT) ? "Shift+" : "", SDL_GetScancodeName(scancode));
 }
 
 static void read_options(gbs_app *app)
@@ -304,6 +316,31 @@ void gbs_config_set_int(gbs_app *app, const char *key, long value)
 {
     (void)gbf_settings_set_int(app->settings, key, value);
     gbs_config_save(app);
+}
+
+void gbs_config_changed(gbs_app *app, const char *key)
+{
+    unsigned old_scale = app->options.scale;
+
+    read_options(app);
+    gbs_config_save(app);
+    if (strcmp(key, "scale") == 0 && app->options.scale != old_scale
+        && !(SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN))
+        (void)SDL_SetWindowSize(app->window,
+                                GB_SCREEN_WIDTH * (int)app->options.scale,
+                                GB_SCREEN_HEIGHT * (int)app->options.scale);
+    else if (strcmp(key, "palette") == 0 || strcmp(key, "blending") == 0)
+        gbs_video_apply_options(app);
+    else if (strcmp(key, "volume") == 0 || strcmp(key, "mute") == 0)
+        gbs_audio_apply_options(app);
+    else if (strcmp(key, "fast_forward") == 0 && app->fast)
+        gbf_loop_set_fast_forward(app->loop, app->options.fast_forward);
+    else if (strncmp(key, "rewind_", 7) == 0)
+        /* The rewind pool is taken once, at start-up (D15). */
+        gbs_message(app, "Rewind: applies\nat the next start");
+    else if (strcmp(key, "boot_rom_dir") == 0
+             || strcmp(key, "skip_boot_rom") == 0)
+        gbs_message(app, "Boot ROM: applies\nto the next ROM");
 }
 
 /* --- The boot ROM --------------------------------------------------------- */

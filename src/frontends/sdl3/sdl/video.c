@@ -74,13 +74,8 @@ static const char *current_text(const gbs_app *app)
 {
     if (app->message[0] != '\0' && SDL_GetTicks() < app->message_until)
         return app->message;
-    if (!app->have_rom) {
-#ifdef __APPLE__
-        return "Cmd+O or drop a ROM";
-#else
-        return "Ctrl+O or drop a ROM";
-#endif
-    }
+    if (!app->have_rom)
+        return "Drop a ROM, or Esc\nfor the menu";
     if (app->paused)
         return "Paused";
     if (app->rewinding)
@@ -142,8 +137,15 @@ void gbs_video_present(gbs_app *app)
     (void)SDL_SetRenderDrawColor(app->renderer, 0, 0, 0, 255);
     (void)SDL_RenderClear(app->renderer);
     (void)SDL_RenderTexture(app->renderer, app->texture, NULL, NULL);
-    if (text != NULL)
+    if (app->menu.open) {
+        gbs_menu_draw(app);
+        /* A message over the menu's last lines (an option that applies
+         * later, a switch toggled). */
+        if (app->message[0] != '\0' && SDL_GetTicks() < app->message_until)
+            draw_text(app, app->message);
+    } else if (text != NULL) {
         draw_text(app, text);
+    }
     (void)SDL_RenderPresent(app->renderer);
 }
 

@@ -1,0 +1,538 @@
+/*
+ * menu.c - the menu drawn over the picture (app.h; docs/research/
+ * phase-9.md, D7, D13, D30).
+ *
+ * Its pages and items are the tables below; moving through them and
+ * changing options is the loop's menu with no SDL (../loop/menu.h),
+ * which writes the settings file's lines; config.c reads them back and
+ * applies them. The pages follow SameBoy's SDL menu (SDL/gui.c): the
+ * paused menu (Resume, Open ROM, Reset, Options, Quit), and options split
+ * into picture, sound, emulation, keyboard and gamepad pages. A page of
+ * recent ROMs and one of the debug switches are gb-c's (D13, D2).
+ *
+ * Opening it (the menu key, Escape by default, as SameBoy's) pauses the
+ * loop, lets go of every key and button held and writes the .sav, as a
+ * pause does (SDL/main.c:590-595); closing it resumes, unless the player
+ * was paused before.
+ *
+ * Input, as SameBoy's run_gui(): the arrows, Return and Escape, and the
+ * keys bound to the Game Boy's buttons (the D-pad moves, A and Start
+ * enter, B goes back); on a gamepad the D-pad and the left stick move,
+ * the south button and the buttons bound to A and Start enter, the east
+ * button and the one bound to B go back. The menu's own key or button
+ * goes back too. Backspace and Delete clear a binding or a folder.
+ *
+ * A binding waits for the next key (with its modifiers) or gamepad
+ * button; Escape cancels the wait, so Escape itself cannot be bound.
+ *
+ * Drawing (D30): SDL's 8x8 debug font in the picture's 160x144 logical
+ * space, 20 columns and 18 lines, over the picture darkened; the title
+ * on a grey band and the selected line in reverse.
+ */
+#include "app.h"
+
+#include <string.h>
+
+#define TEXT_PX   SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE
+#define MENU_COLS (GB_SCREEN_WIDTH / TEXT_PX)
+#define MENU_ROWS (GB_SCREEN_HEIGHT / TEXT_PX)
+
+#define STICK_HIGH 0x4000
+
+enum {
+    DO_RESUME,
+    DO_OPEN,
+    DO_RESET,
+    DO_QUIT,
+    DO_FULLSCREEN,
+    DO_LAYER_BG,
+    DO_LAYER_WINDOW,
+    DO_LAYER_OBJ,
+    DO_CH1 /* to DO_CH1 + 3 */
+};
+
+enum {
+    PAGE_ROOT,
+    PAGE_RECENT,
+    PAGE_OPTIONS,
+    PAGE_PICTURE,
+    PAGE_SOUND,
+    PAGE_EMULATION,
+    PAGE_KEYBOARD,
+    PAGE_GAMEPAD,
+    PAGE_DEBUG,
+    PAGE_COUNT
+};
+
+/* --- The pages ------------------------------------------------------------ */
+
+#define ACTION(text, what)                                                     \
+    {.kind = GBF_MENU_ACTION, .label = (text), .id = (what)}
+#define PAGE(text, which)                                                      \
+    {.kind = GBF_MENU_PAGE, .label = (text), .page = (which)}
+#define CHOICE(text, k, v, n, f)                                               \
+    {.kind = GBF_MENU_CHOICE,                                                  \
+     .label = (text),                                                          \
+     .key = (k),                                                               \
+     .values = (v),                                                            \
+     .names = (n),                                                             \
+     .count = (unsigned)SDL_arraysize(v),                                      \
+     .fallback = (f)}
+#define BINDING(text, k)                                                       \
+    {.kind = GBF_MENU_BINDING, .label = (text), .key = (k), .empty = "-"}
+#define RECENT(n) {.kind = GBF_MENU_RECENT, .label = "", .id = (n)}
+
+static const char *const off_on_values[] = {"0", "1"};
+static const char *const off_on_names[] = {"Off", "On"};
+static const char *const on_off_names[] = {"On", "Off"};
+static const char *const palette_values[] = {"grey", "dmg", "mgb", "gbl"};
+/* SameBoy's names, shortened (SDL/gui.c, current_palette()). */
+static const char *const palette_names[] = {"Grey", "Lime", "Olive", "Teal"};
+static const char *const fast_values[] = {"2", "4", "0"};
+static const char *const fast_names[] = {"x2", "x4", "None"};
+/* SameBoy's lengths (SDL/gui.c, rewind_strings). */
+static const char *const rewind_values[] = {"0",   "10",  "30", "60",
+                                            "120", "300", "600"};
+static const char *const rewind_names[] = {"Off",   "10 s",  "30 s",  "1 min",
+                                           "2 min", "5 min", "10 min"};
+static const char *const megabyte_values[] = {"64", "128", "256", "512",
+                                              "1024"};
+static const char *const megabyte_names[] = {"64 MiB", "128 MiB", "256 MiB",
+                                             "512 MiB", "1 GiB"};
+static const char *const direction_values[] = {"dpad", "stick", "both"};
+static const char *const direction_names[] = {"D-pad", "Stick", "Both"};
+static const char *const rumble_values[] = {"off", "weak", "strong"};
+static const char *const rumble_names[] = {"Off", "Weak", "Strong"};
+
+static const gbf_menu_item root_items[] = {
+    ACTION("Resume", DO_RESUME),      ACTION("Open ROM", DO_OPEN),
+    PAGE("Recent ROMs", PAGE_RECENT), ACTION("Reset", DO_RESET),
+    PAGE("Options", PAGE_OPTIONS),    PAGE("Debug", PAGE_DEBUG),
+    ACTION("Quit", DO_QUIT),
+};
+
+static const gbf_menu_item recent_items[] = {
+    RECENT(1), RECENT(2), RECENT(3), RECENT(4), RECENT(5),
+    RECENT(6), RECENT(7), RECENT(8), RECENT(9), RECENT(10),
+};
+
+static const gbf_menu_item options_items[] = {
+    PAGE("Picture", PAGE_PICTURE),     PAGE("Sound", PAGE_SOUND),
+    PAGE("Emulation", PAGE_EMULATION), PAGE("Keyboard", PAGE_KEYBOARD),
+    PAGE("Gamepad", PAGE_GAMEPAD),
+};
+
+static const gbf_menu_item picture_items[] = {
+    {.kind = GBF_MENU_NUMBER,
+     .label = "Scale",
+     .key = "scale",
+     .min = 1,
+     .max = 8,
+     .step = 1,
+     .def = 2,
+     .unit = "x"},
+    CHOICE("Palette", "palette", palette_values, palette_names, 1),
+    CHOICE("Blending", "blending", off_on_values, off_on_names, 1),
+    ACTION("Fullscreen", DO_FULLSCREEN),
+};
+
+static const gbf_menu_item sound_items[] = {
+    {.kind = GBF_MENU_NUMBER,
+     .label = "Volume",
+     .key = "volume",
+     .min = 0,
+     .max = 100,
+     .step = 5,
+     .def = 100,
+     .unit = "%"},
+    CHOICE("Sound", "mute", off_on_values, on_off_names, 0),
+};
+
+static const gbf_menu_item emulation_items[] = {
+    CHOICE("Boot ROM", "skip_boot_rom", off_on_values, on_off_names, 0),
+    {.kind = GBF_MENU_FOLDER,
+     .label = "Boot dir",
+     .key = "boot_rom_dir",
+     .empty = "None"},
+    {.kind = GBF_MENU_FOLDER,
+     .label = "Saves",
+     .key = "saves_dir",
+     .empty = "Beside ROM"},
+    CHOICE("Rewind", "rewind_seconds", rewind_values, rewind_names, 4),
+    CHOICE("Rewind mem", "rewind_megabytes", megabyte_values, megabyte_names,
+           2),
+    CHOICE("Turbo cap", "fast_forward", fast_values, fast_names, 2),
+};
+
+/* One per action, in gbs_action order (app.h); the labels are short so
+ * that a binding fits beside them. */
+static const gbf_menu_item keyboard_items[] = {
+    BINDING("Right", "key.right"),
+    BINDING("Left", "key.left"),
+    BINDING("Up", "key.up"),
+    BINDING("Down", "key.down"),
+    BINDING("A", "key.a"),
+    BINDING("B", "key.b"),
+    BINDING("Select", "key.select"),
+    BINDING("Start", "key.start"),
+    BINDING("Fast fwd", "key.fast_forward"),
+    BINDING("Rewind", "key.rewind"),
+    BINDING("Pause", "key.pause"),
+    BINDING("Reset", "key.reset"),
+    BINDING("Open", "key.open"),
+    BINDING("Fullscr", "key.fullscreen"),
+    BINDING("Shot", "key.screenshot"),
+    BINDING("Mute", "key.mute"),
+    BINDING("BG", "key.layer_bg"),
+    BINDING("Window", "key.layer_window"),
+    BINDING("Objects", "key.layer_obj"),
+    BINDING("Ch 1", "key.ch1"),
+    BINDING("Ch 2", "key.ch2"),
+    BINDING("Ch 3", "key.ch3"),
+    BINDING("Ch 4", "key.ch4"),
+    BINDING("Quit", "key.quit"),
+    BINDING("Menu", "key.menu"),
+};
+
+static const gbf_menu_item gamepad_items[] = {
+    CHOICE("Directions", "pad.directions", direction_values, direction_names,
+           2),
+    CHOICE("Rumble", "rumble", rumble_values, rumble_names, 2),
+    BINDING("Right", "pad.right"),
+    BINDING("Left", "pad.left"),
+    BINDING("Up", "pad.up"),
+    BINDING("Down", "pad.down"),
+    BINDING("A", "pad.a"),
+    BINDING("B", "pad.b"),
+    BINDING("Select", "pad.select"),
+    BINDING("Start", "pad.start"),
+    BINDING("Fast fwd", "pad.fast_forward"),
+    BINDING("Rewind", "pad.rewind"),
+    BINDING("Pause", "pad.pause"),
+    BINDING("Reset", "pad.reset"),
+    BINDING("Open", "pad.open"),
+    BINDING("Fullscr", "pad.fullscreen"),
+    BINDING("Shot", "pad.screenshot"),
+    BINDING("Mute", "pad.mute"),
+    BINDING("BG", "pad.layer_bg"),
+    BINDING("Window", "pad.layer_window"),
+    BINDING("Objects", "pad.layer_obj"),
+    BINDING("Ch 1", "pad.ch1"),
+    BINDING("Ch 2", "pad.ch2"),
+    BINDING("Ch 3", "pad.ch3"),
+    BINDING("Ch 4", "pad.ch4"),
+    BINDING("Quit", "pad.quit"),
+    BINDING("Menu", "pad.menu"),
+};
+
+static const gbf_menu_item debug_items[] = {
+    ACTION("Background", DO_LAYER_BG), ACTION("Window", DO_LAYER_WINDOW),
+    ACTION("Objects", DO_LAYER_OBJ),   ACTION("Channel 1", DO_CH1),
+    ACTION("Channel 2", DO_CH1 + 1),   ACTION("Channel 3", DO_CH1 + 2),
+    ACTION("Channel 4", DO_CH1 + 3),
+};
+
+#define PAGE_OF(title, items) {(title), (items), (unsigned)SDL_arraysize(items)}
+
+static const gbf_menu_page pages[PAGE_COUNT] = {
+    PAGE_OF("gb-c", root_items),         PAGE_OF("Recent ROMs", recent_items),
+    PAGE_OF("Options", options_items),   PAGE_OF("Picture", picture_items),
+    PAGE_OF("Sound", sound_items),       PAGE_OF("Emulation", emulation_items),
+    PAGE_OF("Keyboard", keyboard_items), PAGE_OF("Gamepad", gamepad_items),
+    PAGE_OF("Debug", debug_items),
+};
+
+_Static_assert(SDL_arraysize(keyboard_items) == GBS_ACTION_COUNT,
+               "a keyboard binding per action");
+_Static_assert(SDL_arraysize(gamepad_items) == GBS_ACTION_COUNT + 2u,
+               "a gamepad binding per action");
+
+/* The host's values: the debug switches and fullscreen. */
+static const char *action_value(void *user, unsigned id)
+{
+    const gbs_app *app = user;
+
+    if (id == DO_FULLSCREEN)
+        return (SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN)
+                   ? "On"
+                   : "Off";
+    if (id >= DO_LAYER_BG && id <= DO_LAYER_OBJ) {
+        static const uint8_t layer[3] = {GB_LAYER_BG, GB_LAYER_WINDOW,
+                                         GB_LAYER_OBJ};
+
+        return (app->layers & layer[id - DO_LAYER_BG]) ? "Hidden" : "Shown";
+    }
+    if (id >= DO_CH1 && id < DO_CH1 + 4u)
+        return (app->muted & (1u << (id - DO_CH1))) ? "Muted" : "On";
+    return NULL;
+}
+
+void gbs_menu_init(gbs_app *app)
+{
+    gbf_menu_init(&app->menu, pages, PAGE_COUNT, app->settings, action_value,
+                  app, MENU_COLS, MENU_ROWS);
+}
+
+void gbs_menu_open(gbs_app *app)
+{
+    if (app->menu.open)
+        return;
+    gbs_input_release(app);
+    gbf_menu_open(&app->menu);
+    app->stick_x = app->stick_y = 0;
+    gbf_loop_set_paused(app->loop, 1);
+    gbs_flush_battery(app);
+}
+
+void gbs_menu_close(gbs_app *app)
+{
+    gbf_menu_close(&app->menu);
+    gbf_loop_set_paused(app->loop, app->paused);
+}
+
+/* --- Events --------------------------------------------------------------- */
+
+static void ask_folder_done(void *user, const char *const *files, int filter)
+{
+    gbs_app *app = user;
+    SDL_Event e;
+
+    (void)filter;
+    if (files == NULL || files[0] == NULL)
+        return; /* an error or cancelled */
+    /* The callback may run on another thread: hand the folder over, with
+     * the key it was asked for (a string of the tables above). */
+    SDL_zero(e);
+    e.type = app->open_event;
+    e.user.code = 1;
+    e.user.data1 = SDL_strdup(files[0]);
+    e.user.data2 = (void *)app->folder_key;
+    if (e.user.data1 != NULL && !SDL_PushEvent(&e))
+        SDL_free(e.user.data1);
+}
+
+static void handle(gbs_app *app, gbf_menu_event e)
+{
+    char path[GBS_PATH];
+
+    switch (e.result) {
+    case GBF_MENU_CHANGED:
+        gbs_config_changed(app, e.key);
+        break;
+    case GBF_MENU_DO:
+        if (e.id == DO_RESUME) {
+            gbs_menu_close(app);
+        } else if (e.id == DO_OPEN) {
+            gbs_menu_close(app);
+            gbs_input_open_dialog(app);
+        } else if (e.id == DO_RESET) {
+            gbs_menu_close(app);
+            gbs_reset(app);
+        } else if (e.id == DO_QUIT) {
+            app->quit = 1;
+        } else if (e.id == DO_FULLSCREEN) {
+            gbs_video_toggle_fullscreen(app);
+        } else if (e.id >= DO_LAYER_BG && e.id <= DO_LAYER_OBJ) {
+            static const uint8_t layer[3] = {GB_LAYER_BG, GB_LAYER_WINDOW,
+                                             GB_LAYER_OBJ};
+
+            gbs_input_toggle_layer(app, layer[e.id - DO_LAYER_BG]);
+        } else if (e.id >= DO_CH1 && e.id < DO_CH1 + 4u) {
+            gbs_input_toggle_channel(app, e.id - DO_CH1);
+        }
+        break;
+    case GBF_MENU_OPEN:
+        /* The path lives in the settings, which opening it changes. */
+        if (e.path != NULL && strlen(e.path) < sizeof path) {
+            memcpy(path, e.path, strlen(e.path) + 1u);
+            gbs_menu_close(app);
+            (void)gbs_open_rom(app, path);
+        }
+        break;
+    case GBF_MENU_ASK_FOLDER: {
+        const char *now = gbf_settings_get(app->settings, e.key);
+
+        app->folder_key = e.key;
+        SDL_ShowOpenFolderDialog(ask_folder_done, app, app->window,
+                                 now != NULL && *now != '\0' ? now : NULL,
+                                 false);
+        break;
+    }
+    case GBF_MENU_CLOSED:
+        gbs_menu_close(app);
+        break;
+    default:
+        break;
+    }
+}
+
+void gbs_menu_folder(gbs_app *app, const char *key, const char *folder)
+{
+    handle(app, gbf_menu_set_folder(&app->menu, key, folder));
+}
+
+static void input(gbs_app *app, gbf_menu_input in)
+{
+    handle(app, gbf_menu_input_event(&app->menu, in));
+}
+
+static int is_modifier(SDL_Scancode sc)
+{
+    return sc >= SDL_SCANCODE_LCTRL && sc <= SDL_SCANCODE_RGUI;
+}
+
+/* A key while a binding waits: Escape cancels; a keyboard binding takes
+ * the key with its modifiers; a gamepad binding waits on. */
+static void capture_key(gbs_app *app, const SDL_KeyboardEvent *k)
+{
+    char text[GBF_SETTINGS_VALUE];
+
+    if (k->scancode == SDL_SCANCODE_ESCAPE) {
+        gbf_menu_cancel(&app->menu);
+        return;
+    }
+    if (strncmp(app->menu.capturing, "key.", 4) != 0 || is_modifier(k->scancode)
+        || SDL_GetScancodeName(k->scancode)[0] == '\0')
+        return;
+    gbs_config_format_key(k->scancode, gbs_input_mods(k->mod), text,
+                          sizeof text);
+    handle(app, gbf_menu_bind(&app->menu, text));
+}
+
+static void capture_button(gbs_app *app, SDL_GamepadButton b)
+{
+    const char *name = SDL_GetGamepadStringForButton(b);
+
+    if (strncmp(app->menu.capturing, "pad.", 4) != 0 || name == NULL)
+        return;
+    handle(app, gbf_menu_bind(&app->menu, name));
+}
+
+static void key_down(gbs_app *app, const SDL_KeyboardEvent *k)
+{
+    const gbs_key *keys = app->options.keys;
+    SDL_Scancode sc = k->scancode;
+
+    if (sc == SDL_SCANCODE_UP || sc == keys[GBS_UP].scancode)
+        input(app, GBF_MENU_UP);
+    else if (sc == SDL_SCANCODE_DOWN || sc == keys[GBS_DOWN].scancode)
+        input(app, GBF_MENU_DOWN);
+    else if (sc == SDL_SCANCODE_LEFT || sc == keys[GBS_LEFT].scancode)
+        input(app, GBF_MENU_LEFT);
+    else if (sc == SDL_SCANCODE_RIGHT || sc == keys[GBS_RIGHT].scancode)
+        input(app, GBF_MENU_RIGHT);
+    else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER
+             || sc == keys[GBS_A].scancode || sc == keys[GBS_START].scancode)
+        input(app, GBF_MENU_ENTER);
+    else if (sc == SDL_SCANCODE_ESCAPE || sc == keys[GBS_B].scancode
+             || sc == keys[GBS_MENU].scancode)
+        input(app, GBF_MENU_BACK);
+    else if (sc == SDL_SCANCODE_BACKSPACE || sc == SDL_SCANCODE_DELETE)
+        input(app, GBF_MENU_CLEAR);
+    else if (sc == keys[GBS_QUIT].scancode
+             && gbs_input_mods(k->mod) == keys[GBS_QUIT].mods)
+        app->quit = 1;
+}
+
+static void button_down(gbs_app *app, SDL_GamepadButton b)
+{
+    const SDL_GamepadButton *pad = app->options.pad;
+
+    if (b == SDL_GAMEPAD_BUTTON_DPAD_UP)
+        input(app, GBF_MENU_UP);
+    else if (b == SDL_GAMEPAD_BUTTON_DPAD_DOWN)
+        input(app, GBF_MENU_DOWN);
+    else if (b == SDL_GAMEPAD_BUTTON_DPAD_LEFT)
+        input(app, GBF_MENU_LEFT);
+    else if (b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT)
+        input(app, GBF_MENU_RIGHT);
+    else if (b == SDL_GAMEPAD_BUTTON_SOUTH || b == pad[GBS_A]
+             || b == pad[GBS_START])
+        input(app, GBF_MENU_ENTER);
+    else if (b == SDL_GAMEPAD_BUTTON_EAST || b == pad[GBS_B]
+             || b == pad[GBS_MENU])
+        input(app, GBF_MENU_BACK);
+}
+
+/* The left stick moves once each time it crosses SameBoy's threshold. */
+static void axis(gbs_app *app, SDL_GamepadAxis a, int value)
+{
+    int8_t dir = (int8_t)(value > STICK_HIGH    ? 1
+                          : value < -STICK_HIGH ? -1
+                                                : 0);
+    int8_t *last;
+
+    if (a == SDL_GAMEPAD_AXIS_LEFTX)
+        last = &app->stick_x;
+    else if (a == SDL_GAMEPAD_AXIS_LEFTY)
+        last = &app->stick_y;
+    else
+        return;
+    if (dir != 0 && dir != *last)
+        input(app, a == SDL_GAMEPAD_AXIS_LEFTX
+                       ? (dir > 0 ? GBF_MENU_RIGHT : GBF_MENU_LEFT)
+                       : (dir > 0 ? GBF_MENU_DOWN : GBF_MENU_UP));
+    *last = dir;
+}
+
+int gbs_menu_event(gbs_app *app, const SDL_Event *e)
+{
+    if (!app->menu.open)
+        return 0;
+    switch (e->type) {
+    case SDL_EVENT_KEY_DOWN:
+        if (app->menu.capturing != NULL)
+            capture_key(app, &e->key);
+        else
+            key_down(app, &e->key);
+        return 1;
+    case SDL_EVENT_KEY_UP:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        return 1;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        if (app->menu.capturing != NULL)
+            capture_button(app, (SDL_GamepadButton)e->gbutton.button);
+        else
+            button_down(app, (SDL_GamepadButton)e->gbutton.button);
+        return 1;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        if (app->menu.capturing == NULL)
+            axis(app, (SDL_GamepadAxis)e->gaxis.axis, e->gaxis.value);
+        return 1;
+    default:
+        return 0; /* gamepads added or removed, focus: input.c */
+    }
+}
+
+/* --- Drawing -------------------------------------------------------------- */
+
+void gbs_menu_draw(gbs_app *app)
+{
+    SDL_FRect all = {0.0f, 0.0f, (float)GB_SCREEN_WIDTH,
+                     (float)GB_SCREEN_HEIGHT};
+    char line[GBF_MENU_WIDTH + 1];
+    unsigned row;
+
+    (void)SDL_SetRenderDrawBlendMode(app->renderer, SDL_BLENDMODE_BLEND);
+    (void)SDL_SetRenderDrawColor(app->renderer, 0, 0, 0, 208);
+    (void)SDL_RenderFillRect(app->renderer, &all);
+    (void)SDL_SetRenderDrawBlendMode(app->renderer, SDL_BLENDMODE_NONE);
+    for (row = 0; row < MENU_ROWS; row++) {
+        int selected = gbf_menu_line(&app->menu, row, line);
+        float y = (float)(row * TEXT_PX);
+        SDL_FRect band = {0.0f, y, (float)GB_SCREEN_WIDTH, (float)TEXT_PX};
+
+        if (row == 0u) {
+            (void)SDL_SetRenderDrawColor(app->renderer, 80, 80, 80, 255);
+            (void)SDL_RenderFillRect(app->renderer, &band);
+            (void)SDL_SetRenderDrawColor(app->renderer, 255, 255, 255, 255);
+        } else if (selected) {
+            (void)SDL_SetRenderDrawColor(app->renderer, 255, 255, 255, 255);
+            (void)SDL_RenderFillRect(app->renderer, &band);
+            (void)SDL_SetRenderDrawColor(app->renderer, 0, 0, 0, 255);
+        } else {
+            (void)SDL_SetRenderDrawColor(app->renderer, 255, 255, 255, 255);
+        }
+        (void)SDL_RenderDebugText(app->renderer, 0.0f, y, line);
+    }
+}

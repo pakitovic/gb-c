@@ -1,8 +1,8 @@
 # The SDL3 frontend (docs/research/phase-9.md, D12, D15). Two parts:
 #
-#   loop/       the loop with no SDL: pacing, rewind, the picture tables and
-#               the rumble average; C17 under the core's rules, built and
-#               tested on every CI target
+#   loop/       the loop with no SDL: pacing, rewind, the picture tables,
+#               the rumble average and the menu's moves; C17 under the
+#               core's rules, built and tested on every CI target
 #   headless.c  the loop with no window and no audio device, printing the
 #               frame and audio hashes gb-romtest --hashes prints (D20);
 #               bench code links it: the input script and the hashes
@@ -43,7 +43,7 @@ if(GB_SDL3)
   gb_provide_sdl3(gb_sdl3_result)
   if(gb_sdl3_result STREQUAL "OK")
     add_executable(gb_sdl3
-      sdl/audio.c sdl/config.c sdl/input.c sdl/main.c sdl/video.c)
+      sdl/audio.c sdl/config.c sdl/input.c sdl/main.c sdl/menu.c sdl/video.c)
     set_target_properties(gb_sdl3 PROPERTIES OUTPUT_NAME gb-c)
     target_link_libraries(gb_sdl3 PRIVATE
       gb_frontend_loop gb_sha256 SDL3::SDL3 gb_compile_options)

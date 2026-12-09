@@ -37,7 +37,7 @@
 #define PRIMARY_MOD SDL_KMOD_CTRL
 #endif
 
-static unsigned mods_of(SDL_Keymod m)
+unsigned gbs_input_mods(SDL_Keymod m)
 {
     return ((m & PRIMARY_MOD) ? GBS_MOD_PRIMARY : 0u)
            | ((m & SDL_KMOD_ALT) ? GBS_MOD_ALT : 0u)
@@ -63,18 +63,25 @@ static gbs_action key_action(const gbs_app *app, SDL_Scancode sc, unsigned mods)
     return best;
 }
 
-static void toggle_layer(gbs_app *app, uint8_t layer, const char *name)
+static const char *layer_name(uint8_t layer)
+{
+    return layer == GB_LAYER_BG       ? "Background"
+           : layer == GB_LAYER_WINDOW ? "Window"
+                                      : "Objects";
+}
+
+void gbs_input_toggle_layer(gbs_app *app, uint8_t layer)
 {
     char text[32];
 
     app->layers ^= layer;
     gbf_loop_set_hidden_layers(app->loop, app->layers);
-    (void)snprintf(text, sizeof text, "%s %s", name,
+    (void)snprintf(text, sizeof text, "%s %s", layer_name(layer),
                    (app->layers & layer) ? "hidden" : "shown");
     gbs_message(app, text);
 }
 
-static void toggle_channel(gbs_app *app, unsigned ch)
+void gbs_input_toggle_channel(gbs_app *app, unsigned ch)
 {
     char text[32];
     uint8_t bit = (uint8_t)(1u << ch);
@@ -121,7 +128,7 @@ static void dialog_done(void *user, const char *const *files, int filter)
         SDL_free(e.user.data1);
 }
 
-static void open_dialog(gbs_app *app)
+void gbs_input_open_dialog(gbs_app *app)
 {
     static const SDL_DialogFileFilter filters[] = {
         {"Game Boy ROMs", "gb;gbc;sgb"},
@@ -154,7 +161,7 @@ static void act(gbs_app *app, gbs_action a)
         }
         break;
     case GBS_OPEN:
-        open_dialog(app);
+        gbs_input_open_dialog(app);
         break;
     case GBS_FULLSCREEN:
         gbs_video_toggle_fullscreen(app);
@@ -169,22 +176,25 @@ static void act(gbs_app *app, gbs_action a)
         gbs_message(app, app->options.mute ? "Sound off" : "Sound on");
         break;
     case GBS_LAYER_BG:
-        toggle_layer(app, GB_LAYER_BG, "Background");
+        gbs_input_toggle_layer(app, GB_LAYER_BG);
         break;
     case GBS_LAYER_WINDOW:
-        toggle_layer(app, GB_LAYER_WINDOW, "Window");
+        gbs_input_toggle_layer(app, GB_LAYER_WINDOW);
         break;
     case GBS_LAYER_OBJ:
-        toggle_layer(app, GB_LAYER_OBJ, "Objects");
+        gbs_input_toggle_layer(app, GB_LAYER_OBJ);
         break;
     case GBS_CH1:
     case GBS_CH2:
     case GBS_CH3:
     case GBS_CH4:
-        toggle_channel(app, (unsigned)(a - GBS_CH1));
+        gbs_input_toggle_channel(app, (unsigned)(a - GBS_CH1));
         break;
     case GBS_QUIT:
         app->quit = 1;
+        break;
+    case GBS_MENU:
+        gbs_menu_open(app);
         break;
     default:
         break;
@@ -196,7 +206,8 @@ static void key_event(gbs_app *app, const SDL_KeyboardEvent *k)
     unsigned a;
 
     if (k->down) {
-        gbs_action act_on = key_action(app, k->scancode, mods_of(k->mod));
+        gbs_action act_on =
+            key_action(app, k->scancode, gbs_input_mods(k->mod));
 
         if (act_on == GBS_ACTION_COUNT)
             return;
@@ -312,6 +323,14 @@ void gbs_input_event(gbs_app *app, const SDL_Event *e)
     default:
         break;
     }
+}
+
+void gbs_input_release(gbs_app *app)
+{
+    SDL_memset(app->held_key, 0, sizeof app->held_key);
+    SDL_memset(app->held_pad, 0, sizeof app->held_pad);
+    app->stick = 0;
+    update_held(app);
 }
 
 uint8_t gbs_input_buttons(const gbs_app *app)
