@@ -418,8 +418,14 @@ its version is not the pinned one; CI always uses the pin.
   emulated state" holds by construction, and the gate's unit test checks it
   on the output: muting a channel leaves the core's change stream and every
   other channel's share of the samples identical.
-- Applied in the per-change mix as a mask on the channel's gain (0 or the
-  gain), with no branch on the per-sample path.
+- Applied as a mask on the NR51 routing where the mix is computed
+  (`channel_out()`, `src/audio/audio.c`): a muted channel is routed to
+  neither side, the same as SameBoy zeroing its stereo sample, with no
+  branch of its own on the per-sample path. It takes effect at once, from
+  the last clock the module reached, where SameBoy's flag waits for the
+  channel's next `update_sample()` (its next level change or NR50/NR51
+  write); the frontend advances the module to the core's clock before
+  muting (step 5).
 
 ### D18. Rewind
 

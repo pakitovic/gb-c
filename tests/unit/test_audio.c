@@ -2,7 +2,8 @@
  * The output module (include/gb/gb_audio.h; docs/research/phase-8.md, D20,
  * D27, D28): the DMG mix, each DAC's fade, resampling by area, Pan Docs'
  * high-pass filter and the mixer disconnect, and output that does not
- * depend on how the calls are split.
+ * depend on how the calls are split; and the channel mutes (docs/research/
+ * phase-9.md, D17, D28).
  *
  * The reference values are computed here in floating point from the
  * sources' own formulas (Pan Docs, "Audio Details", "Mixer"; SameBoy
@@ -559,6 +560,219 @@ static void test_fed_by_the_core(gbt_ctx *t)
     free(c[1]);
 }
 
+/* Feeds the changes to a module with the channels in muted muted, and
+ * with the channels in unrouted cleared from every NR51 value: the run
+ * that mutes and the run that only reroutes share this one function. */
+static void run_changes(capture *c, const change *changes, size_t n,
+                        uint8_t muted, uint8_t unrouted, int highpass)
+{
+    gb_audio_t a;
+    size_t i;
+
+    gb_audio_init(&a, 44100u, on_sample, c);
+    gb_audio_set_highpass(&a, highpass);
+    gb_audio_set_muted(&a, muted);
+    for (i = 0; i < n; i++) {
+        uint8_t value = changes[i].value;
+
+        if (changes[i].what == GB_AUDIO_NR51)
+            value = (uint8_t)(value & ~(unrouted * 0x11u));
+        gb_audio_change(&a, changes[i].clock, changes[i].what, value);
+    }
+    gb_audio_advance(&a, changes[n - 1u].clock + 1000u);
+}
+
+/* A muted channel adds nothing to either side, as SameBoy's
+ * update_sample() zeroes its stereo sample (Core/apu.c,
+ * apu_output.channel_muted), and everything else runs as before: its DAC
+ * still counts for the mixer's disconnect and reconnect, the other
+ * channels and the filter are untouched. So muting a set of channels
+ * gives, sample for sample, what NR51 routing them to neither side gives,
+ * for every one of the 16 masks, with and without the filter. */
+static void test_mute_is_unrouting(gbt_ctx *t)
+{
+    static change changes[2000];
+    size_t n = make_changes(changes, GBT_COUNT(changes));
+    capture *muted = capture_new(), *unrouted = capture_new();
+    unsigned mask, highpass;
+    int same = 1, differs = 0;
+
+    for (highpass = 0; highpass < 2u; highpass++) {
+        for (mask = 0; mask < 16u; mask++) {
+            muted->n = 0;
+            unrouted->n = 0;
+            run_changes(muted, changes, n, (uint8_t)mask, 0, (int)highpass);
+            run_changes(unrouted, changes, n, 0, (uint8_t)mask, (int)highpass);
+            same &= muted->n == unrouted->n && muted->n <= MAX_SAMPLES;
+            same &=
+                memcmp(muted->left, unrouted->left, sizeof muted->left) == 0;
+            same &=
+                memcmp(muted->right, unrouted->right, sizeof muted->right) == 0;
+            if (mask != 0u) {
+                capture *plain = capture_new();
+
+                run_changes(plain, changes, n, 0, 0, (int)highpass);
+                differs |=
+                    memcmp(plain->left, muted->left, sizeof plain->left) != 0;
+                free(plain);
+            }
+        }
+    }
+    GBT_CHECK(t, same);
+    GBT_CHECK(t, differs); /* the stream does use the channels */
+    free(muted);
+    free(unrouted);
+}
+
+/* Each bit mutes its own channel (bit 0 CH1 to bit 3 CH4, D17); the high
+ * bits mean nothing. CHn alone at level 0, full volume: muted, the sample
+ * is 0; with every other bit set it is heard. */
+static void test_mute_bits(gbt_ctx *t)
+{
+    capture *c = capture_new();
+    gb_audio_t a;
+    unsigned ch;
+
+    for (ch = 0; ch < 4u; ch++) {
+        uint8_t bit = (uint8_t)(1u << ch);
+
+        gb_audio_init(&a, GB_AUDIO_CLOCK_RATE / 4u, on_sample, c);
+        gb_audio_set_highpass(&a, 0);
+        gb_audio_change(&a, 0, GB_AUDIO_NR50, 0x77u);
+        gb_audio_change(&a, 0, GB_AUDIO_NR51, (uint8_t)(bit * 0x11u));
+        gb_audio_change(&a, 0, GB_AUDIO_DACS, bit);
+        gb_audio_set_muted(&a, (uint8_t)(0xF0u | (0x0Fu & ~bit)));
+        c->n = 0;
+        gb_audio_advance(&a, 4u);
+        GBT_CHECK(t, c->n == 1u && c->left[0] == 15 * 8 * CH_STEP
+                         && c->right[0] == 15 * 8 * CH_STEP);
+        gb_audio_set_muted(&a, bit);
+        c->n = 0;
+        gb_audio_advance(&a, 8u);
+        GBT_CHECK(t, c->n == 1u && c->left[0] == 0 && c->right[0] == 0);
+    }
+    free(c);
+}
+
+/* The mask takes effect from the last clock reached, mid-sample too (the
+ * sample is the mean of its two halves), and unmuting brings the channel
+ * back. gb_audio_reset() keeps the mask: it is the listener's switch, not
+ * part of the mix's state. */
+static void test_mute_timing_and_reset(gbt_ctx *t)
+{
+    capture *c = capture_new();
+    gb_audio_t a;
+
+    gb_audio_init(&a, GB_AUDIO_CLOCK_RATE / 4u, on_sample, c);
+    gb_audio_set_highpass(&a, 0);
+    gb_audio_change(&a, 0, GB_AUDIO_NR50, 0x77u);
+    gb_audio_change(&a, 0, GB_AUDIO_NR51, 0x11u);
+    gb_audio_change(&a, 0, GB_AUDIO_DACS, 0x01u);
+    gb_audio_advance(&a, 2u);
+    gb_audio_set_muted(&a, 0x01u);
+    gb_audio_advance(&a, 8u);
+    GBT_CHECK(t, c->n == 2u && c->left[0] == 15 * 8 * CH_STEP / 2
+                     && c->left[1] == 0);
+    gb_audio_set_muted(&a, 0);
+    gb_audio_advance(&a, 12u);
+    GBT_CHECK(t, c->n == 3u && c->left[2] == 15 * 8 * CH_STEP);
+
+    gb_audio_set_muted(&a, 0x01u);
+    gb_audio_reset(&a, 0);
+    c->n = 0;
+    gb_audio_change(&a, 0, GB_AUDIO_NR50, 0x77u);
+    gb_audio_change(&a, 0, GB_AUDIO_NR51, 0x11u);
+    gb_audio_change(&a, 0, GB_AUDIO_DACS, 0x01u);
+    gb_audio_advance(&a, 4u);
+    GBT_CHECK(t, c->n == 1u && c->left[0] == 0);
+    free(c);
+}
+
+/* Muting reaches nothing in the core (D17): the core has no mute state and
+ * the module only listens. Run with every channel muted and with none, the
+ * core's change stream (FNV-1a over every change) and its whole state at
+ * the end are identical, while the tone is heard only unmuted. (Every
+ * channel, since CH1's DAC is on after the boot ROM, NR12 = $F3, and
+ * would be heard alone.) */
+typedef struct listener {
+    gb_audio_t audio;
+    uint64_t hash;
+} listener;
+
+static void on_audio_hashed(void *user, uint64_t clock, gb_audio_what what,
+                            uint8_t value)
+{
+    listener *l = user;
+    uint8_t bytes[10];
+    unsigned k;
+
+    for (k = 0; k < 8u; k++)
+        bytes[k] = (uint8_t)(clock >> (8u * k));
+    bytes[8] = (uint8_t)what;
+    bytes[9] = value;
+    for (k = 0; k < sizeof bytes; k++)
+        l->hash = (l->hash ^ bytes[k]) * UINT64_C(0x100000001B3);
+    gb_audio_change(&l->audio, clock, what, value);
+}
+
+static void test_mute_leaves_the_core_alone(gbt_ctx *t)
+{
+    /* The tone of test_fed_by_the_core, on CH2. */
+    static const uint8_t program[] = {0x3E, 0x80, 0xE0, 0x16, 0x3E, 0xF0,
+                                      0xE0, 0x17, 0x3E, 0x00, 0xE0, 0x18,
+                                      0x3E, 0x87, 0xE0, 0x19, 0x18, 0xFE};
+    static uint8_t rom[0x8000];
+    size_t size = gb_core_size();
+    uint8_t *memory = malloc(size), *first = malloc(size);
+    listener *l = malloc(sizeof *l);
+    capture *c[2] = {capture_new(), capture_new()};
+    uint64_t hash[2];
+    gb_callbacks cb;
+    gb_core_t *gb;
+    int run, quiet = 1;
+    size_t k;
+
+    if (memory == NULL || first == NULL || l == NULL)
+        abort();
+    memcpy(rom + 0x0100, program, sizeof program);
+    for (run = 0; run < 2; run++) {
+        memset(&cb, 0, sizeof cb);
+        cb.user = l;
+        cb.audio = on_audio_hashed;
+        l->hash = UINT64_C(0xCBF29CE484222325);
+        gb_audio_init(&l->audio, 48000u, on_sample, c[run]);
+        gb_audio_set_muted(&l->audio, run == 1 ? 0x0Fu : 0x00u);
+        memset(memory, 0, size);
+        if (gb_init(memory, size, GB_MODEL_DMG_B, &gb) != GB_OK)
+            abort();
+        gb_set_callbacks(gb, &cb);
+        if (gb_load_rom(gb, rom, sizeof rom) != GB_OK)
+            abort();
+        gb_reset(gb);
+        while (gb_clock_count(gb) < 5u * 70224u) {
+            gb_run_frame(gb);
+            gb_audio_advance(&l->audio, gb_clock_count(gb));
+        }
+        hash[run] = l->hash;
+        if (run == 0)
+            memcpy(first, memory, size);
+    }
+    GBT_CHECK(t, hash[0] == hash[1]);
+    GBT_CHECK(t, memcmp(first, memory, size) == 0);
+    for (k = 0; k < c[0]->n && k < MAX_SAMPLES; k++)
+        quiet &= c[0]->left[k] == 0;
+    GBT_CHECK(t, !quiet); /* heard unmuted */
+    quiet = 1;
+    for (k = 0; k < c[1]->n && k < MAX_SAMPLES; k++)
+        quiet &= c[1]->left[k] == 0;
+    GBT_CHECK(t, quiet); /* silent muted */
+    free(memory);
+    free(first);
+    free(l);
+    free(c[0]);
+    free(c[1]);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -574,6 +788,10 @@ int main(void)
         {"reset", test_reset},
         {"high-pass toggle", test_highpass_toggle},
         {"fed by the core", test_fed_by_the_core},
+        {"mute is unrouting (D17)", test_mute_is_unrouting},
+        {"mute bits (D17)", test_mute_bits},
+        {"mute timing and reset (D17)", test_mute_timing_and_reset},
+        {"mute leaves the core alone (D17)", test_mute_leaves_the_core_alone},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
