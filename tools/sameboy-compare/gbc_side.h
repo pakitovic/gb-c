@@ -48,6 +48,13 @@ void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades);
  * (docs/research/phase-8.md, D13, D21). NULL stops recording. */
 void gbsc_gbc_set_audio(gbsc_gbc *g, gbsc_audio_log *log);
 
+/* PCM for listening (docs/research/phase-8.md, D21; main.c, audio
+ * --output): from now on every change the core reports also goes to the
+ * output module a (include/gb/gb_audio.h), which the caller set up and
+ * advances. */
+struct gb_audio;
+void gbsc_gbc_set_pcm(gbsc_gbc *g, struct gb_audio *a);
+
 /* gb_clock_count(): T-cycles since power-on with a boot ROM. */
 uint64_t gbsc_gbc_clock(const gbsc_gbc *g);
 

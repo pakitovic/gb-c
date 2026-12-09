@@ -8,9 +8,12 @@
 # on every CI job.
 add_library(gbsc STATIC compare.c rom.c ppu_rom.c dispatch_rom.c dma_rom.c
   dma_ppu_rom.c oam_bug_rom.c joypad_rom.c stop_rom.c stat_rom.c apu_rom.c
-  battery.c audio.c)
+  battery.c audio.c pcm.c)
 target_include_directories(gbsc PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(gbsc PUBLIC gb_compile_options)
+if(NOT MSVC)
+  target_link_libraries(gbsc PUBLIC m) # pcm.c: sqrt()
+endif()
 if(MSVC)
   target_compile_definitions(gbsc PUBLIC _CRT_SECURE_NO_WARNINGS)
 endif()
@@ -88,9 +91,10 @@ target_include_directories(gbsc_sameboy PRIVATE
 # The gb-c side measures the same core as gb-romtest: gb::core, and the
 # empty core for the phase 1 self-test (tools/gb-romtest/CMakeLists.txt).
 add_executable(sameboy-compare main.c gbc_side.c)
-target_link_libraries(sameboy-compare PRIVATE gbsc_sameboy gb::core)
+target_link_libraries(sameboy-compare PRIVATE gbsc_sameboy gb::core
+  gb::audio)
 
 add_executable(sameboy-compare-empty-core main.c gbc_side.c
   "${gb_empty_core_source}")
 target_link_libraries(sameboy-compare-empty-core PRIVATE gbsc_sameboy
-  gb::headers)
+  gb::headers gb::audio)

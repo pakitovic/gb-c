@@ -69,6 +69,11 @@ struct gbsc_sameboy {
     int capture_apu;       /* capture_apu(): dump the APU at handoff */
     gbsc_audio_log *audio; /* set_audio(): where the changes go */
     uint64_t samples;      /* samples rendered since set_audio() */
+    uint64_t lost;         /* clocks the sample count skipped (on_sample) */
+    uint32_t held;         /* clocks the STOP being run will skip */
+    int stopped;           /* the last sample was rendered in STOP */
+    void (*pcm)(void *user, int16_t left, int16_t right); /* set_pcm() */
+    void *pcm_user;
 };
 
 static uint32_t rgb_encode(GB_gameboy_t *gb, uint8_t r, uint8_t g, uint8_t b)
@@ -269,14 +274,38 @@ static void capture_apu_state(GB_gameboy_t *gb, char *text, size_t size)
 
 /* --- Audio recording ---------------------------------------------------- */
 
+/* Each sample is labelled with its clock, 2 T-cycles a sample from
+ * set_audio() (GB_set_sample_rate_by_clocks(4) counts 8 MiHz ticks), plus
+ * the clocks the count skipped. SameBoy counts samples in timers_run(),
+ * one 4-clock step per turn of its DIV state machine, and in STOP one
+ * step per call (Core/timing.c:297-317). Entering STOP with IME clear
+ * sets that machine 4 clocks behind, the CPU-side DIV reset held
+ * (enter_stop_mode(), div_cycles = -4, Core/sm83_cpu.c:357-362), and the
+ * machine pays them back after the wake-up: the DIV counter and the APU
+ * stand still for them, and so does the sample count, though time goes
+ * on. gb-c holds DIV and the APU the same 4 clocks (src/core/timer.c,
+ * held) and reports at the real clock, so without this the changes after
+ * such a STOP came 4 clocks later on gb-c's side (docs/research/
+ * phase-8.md, step 10, open question 5). The debt is read from
+ * div_cycles in STOP, where timers_run() leaves it untouched (a DIV
+ * write, which STOP's entry is, zeroes it, Core/memory.c:1583-1589). */
 static void on_sample(GB_gameboy_t *gb, GB_sample_t *sample)
 {
     gbsc_sameboy *s = GB_get_user_data(gb);
-    uint64_t clock = 2u * s->samples;
+    uint64_t clock;
     uint8_t dacs = 0;
     unsigned i;
 
     (void)sample;
+    if (gb->stopped) {
+        if (!s->stopped)
+            s->held = gb->div_cycles < 0 ? (uint32_t)-gb->div_cycles : 0u;
+        s->stopped = 1;
+    } else if (s->stopped) {
+        s->lost += s->held;
+        s->stopped = 0;
+    }
+    clock = 2u * s->samples + s->lost;
     s->samples++;
     if (s->audio == NULL)
         return;
@@ -303,10 +332,33 @@ void gbsc_sameboy_set_audio(gbsc_sameboy *s, gbsc_audio_log *log)
 {
     s->audio = log;
     s->samples = 0;
+    s->lost = 0;
+    s->held = 0;
+    s->stopped = 0;
     GB_set_sample_rate_by_clocks(&s->gb, 4);
     GB_set_highpass_filter_mode(&s->gb, GB_HIGHPASS_OFF);
     GB_apu_set_sample_callback(&s->gb, on_sample);
     GB_set_write_memory_callback(&s->gb, on_write);
+}
+
+static void on_pcm(GB_gameboy_t *gb, GB_sample_t *sample)
+{
+    gbsc_sameboy *s = GB_get_user_data(gb);
+
+    s->pcm(s->pcm_user, sample->left, sample->right);
+}
+
+void gbsc_sameboy_set_pcm(gbsc_sameboy *s, unsigned rate,
+                          void (*sample)(void *user, int16_t left,
+                                         int16_t right),
+                          void *user)
+{
+    s->pcm = sample;
+    s->pcm_user = user;
+    GB_set_sample_rate(&s->gb, rate);
+    GB_set_highpass_filter_mode(&s->gb, GB_HIGHPASS_ACCURATE);
+    GB_set_interference_volume(&s->gb, 0);
+    GB_apu_set_sample_callback(&s->gb, on_pcm);
 }
 
 uint64_t gbsc_sameboy_clock(const gbsc_sameboy *s)

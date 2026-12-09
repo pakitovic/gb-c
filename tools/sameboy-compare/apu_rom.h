@@ -36,6 +36,11 @@
  *     with each of their 256 values; each channel's DAC turned off and on
  *     and the channel retriggered; then the APU powered off with NR50
  *     and NR51 set, both written while it is off, and powered on again.
+ *   - apu-stop: STOP with CH2 and CH4 playing (D22, tenth step; open
+ *     question 5), entered once with IME clear and once with it set, each
+ *     ended by a press from the test's input script, then CH2 retriggered
+ *     and NR43 written: the APU stands still in STOP, and 4 clocks more
+ *     after an IME-clear STOP, the DIV reset held.
  * The comparison runs them for the frames tests/sameboy-compare/
  * CMakeLists.txt gives.
  */

@@ -653,10 +653,61 @@ static size_t mix_cases(uint8_t *rom, size_t at)
     return at;
 }
 
+/* --- apu-stop -------------------------------------------------------- */
+
+/* STOP with CH2 and CH4 playing, entered with IME clear and then set
+ * (Pan Docs, "Using the STOP Instruction"): the DMG APU stands still in
+ * STOP (SameBoy timers_run(), Core/timing.c:297-305) and, with IME
+ * clear, 4 clocks more after the wake-up (enter_stop_mode(),
+ * Core/sm83_cpu.c:357-362). Each STOP is ended by a press the test's
+ * input script gives; then CH2 is retriggered and CH4's NR43 written, so
+ * the counters the STOP froze show. JOYP selects both rows, IE is 0, so
+ * no interrupt is dispatched. */
+static size_t stop_case(uint8_t *rom, size_t at, int ime)
+{
+    rom[at++] = ime ? 0xFB : 0xF3;       /* EI or DI */
+    at = write_reg(rom, at, 0x00, 0x00); /* JOYP: both rows */
+    rom[at++] = 0x10;                    /* STOP */
+    rom[at++] = 0x00;
+    at = delay(rom, at, 3000u);
+    at = write_reg(rom, at, NR22, 0xF7);
+    at = write_reg(rom, at, NR24, 0x87);
+    at = write_reg(rom, at, NR43, 0x60);
+    at = delay(rom, at, 3000u);
+    rom[at++] = 0xF3; /* DI */
+    return at;
+}
+
+static size_t stop_cases(uint8_t *rom, size_t at)
+{
+    at = write_reg(rom, at, 0xFF, 0x00); /* IE */
+    at = write_reg(rom, at, NR22, 0xF0);
+    at = write_reg(rom, at, NR24, 0x87);
+    at = write_reg(rom, at, NR42, 0xF0);
+    at = write_reg(rom, at, NR43, 0x70);
+    at = write_reg(rom, at, NR44, 0x80);
+    at = stop_case(rom, at, 0);
+    at = delay(rom, at, 40000u); /* past the first release */
+    at = write_reg(rom, at, NR22, 0xF0);
+    at = write_reg(rom, at, NR24, 0x87);
+    return stop_case(rom, at, 1);
+}
+
 int gbsc_make_apu_rom(uint8_t *rom, const char *name)
 {
     static const uint8_t entry[] = {0x00, 0xC3, 0x50, 0x01}; /* JP $0150 */
     size_t at = 0x0150u;
+
+    if (strcmp(name, "apu-stop") == 0) {
+        memset(rom, 0x00, GBSC_ROM_SIZE);
+        memcpy(rom + 0x0100u, entry, sizeof entry);
+        memcpy(rom + at, start, sizeof start);
+        at = stop_cases(rom, at + sizeof start);
+        rom[at++] = 0x18; /* JR -2 */
+        rom[at] = 0xFE;
+        gbsc_rom_finish(rom, "GB-C APU STOP");
+        return 0;
+    }
 
     if (strcmp(name, "apu-wave") == 0) {
         memset(rom, 0x00, GBSC_ROM_SIZE);

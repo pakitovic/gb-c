@@ -109,6 +109,17 @@ void gbsc_sameboy_capture_apu(gbsc_sameboy *s);
  * one APU cycle are not seen. */
 void gbsc_sameboy_set_audio(gbsc_sameboy *s, gbsc_audio_log *log);
 
+/* PCM for listening (docs/research/phase-8.md, D21; main.c, audio
+ * --output): from now on SameBoy renders rate samples per second through
+ * its own resampler, with its accurate high-pass filter and no
+ * interference (decision 10), and hands each to sample(user, ...). Not
+ * with set_audio() on the same side, which renders one sample per APU
+ * cycle. */
+void gbsc_sameboy_set_pcm(gbsc_sameboy *s, unsigned rate,
+                          void (*sample)(void *user, int16_t left,
+                                         int16_t right),
+                          void *user);
+
 /* T-cycles since power-on: the sum of GB_run() results, halved. */
 uint64_t gbsc_sameboy_clock(const gbsc_sameboy *s);
 
