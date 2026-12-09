@@ -51,14 +51,18 @@
 # Linux job went from its usual 21-25 minutes to 37-45, and was cut at 45
 # (runs 48246925715 and 48262842082; GCC on run 47835387190). The two Linux
 # jobs therefore share them instead of repeating them (matrix.sameboy_shard):
-# under asan-ubsan the GCC job runs the comparisons with odd CTest numbers
-# and the Clang job those with even ones (ctest -I <shard>,,2), so each
-# still runs once per run under ASan and UBSan, and every other test of the
-# preset still runs in both. The macOS job, informative on most pull
-# requests, compares in release instead (matrix.sameboy_preset), where all
-# of them took 101 s on a 4-core x86-64 machine against about 33 minutes in
-# its asan-ubsan run: it keeps an optimised build and the ARM64 machine
-# checked against SameBoy.
+# under asan-ubsan each job runs the comparisons whose name's checksum
+# (cksum, modulo 2) picks its half, so a test keeps its half whatever else
+# is registered; the halves took 3,855 s and 3,776 s in that run. Each
+# comparison still runs once per run under ASan and UBSan, but under one
+# compiler's sanitizers, GCC's or Clang's, not both, which do not report
+# exactly the same things; the nightly run keeps both. Every other test of
+# the preset still runs in both jobs, and a job whose SameBoy fetch failed
+# stops instead of counting its half as skipped. The macOS job,
+# informative on most pull requests, compares in release instead
+# (matrix.sameboy_preset), where all of them took 101 s on a 4-core x86-64
+# machine against about 33 minutes in its asan-ubsan run: it keeps an
+# optimised build and the ARM64 machine checked against SameBoy.
 #
 # The ROM tests (CTest label rom: every gb_rom_test() that runs the real
 # core) follow the same pattern on the cross jobs: they run in one preset
@@ -289,7 +293,7 @@ jobs:
             cc: gcc
             presets: dev dev-c11 asan-ubsan release
             sameboy_preset: asan-ubsan
-            # Odd-numbered comparisons; Clang runs the even ones.
+            # One half of the comparisons; Clang runs the other.
             sameboy_shard: 1
             abi: LITTLE_ENDIAN LP64 SIGNED
           - name: Linux x86-64 Clang
@@ -518,21 +522,44 @@ jobs:
             # The two Linux jobs share the comparisons (see the header),
             # except in the nightly run: the rest of the preset first,
             # then this job's half of the label sameboy-compare.
-            shard_args=
+            shard=
             if [ -n "${{ matrix.sameboy_shard }}" ] \
                 && [ "$preset" = "${{ matrix.sameboy_preset }}" ] \
                 && [ "$GITHUB_EVENT_NAME" != schedule ]; then
+              shard=${{ matrix.sameboy_shard }}
               ctest_args="$ctest_args -LE ^sameboy-compare$"
-              shard_args="-L ^sameboy-compare$ -I ${{ matrix.sameboy_shard }},,2"
             fi
             cmake --preset "$preset" $abi_args $sameboy_args
             cmake --build --preset "$preset" --parallel
+            if [ -n "$shard" ]; then
+              # A failed SameBoy fetch registers every comparison as
+              # skipped, which CTest counts as passed; with the halves
+              # split, the other job would not cover them either.
+              grep -qx 'GB_SAMEBOY_STATUS:INTERNAL=OK' \
+                "build/$preset/CMakeCache.txt" || {
+                echo "::error::SameBoy is not available in $preset"
+                exit 1
+              }
+              # A test's half is a checksum of its name, so it does not
+              # move when tests are added elsewhere or registered
+              # differently by the two compilers.
+              shard_regex=$(
+                ctest --preset "$preset" -N -L '^sameboy-compare$' \
+                  | sed -nE 's/^ *Test +#[0-9]+: (.*)$/\1/p' \
+                  | while read -r name; do
+                      sum=$(printf '%s' "$name" | cksum | cut -d' ' -f1)
+                      if [ $((sum % 2 + 1)) = "$shard" ]; then
+                        printf '%s\n' "$name" | sed 's/[.]/\\./g'
+                      fi
+                    done | paste -sd'|' -)
+            fi
             ctest --preset "$preset" $ctest_args
             if [ -n "$long_args" ]; then
               ctest --preset "$preset" $long_args
             fi
-            if [ -n "$shard_args" ]; then
-              ctest --preset "$preset" $shard_args
+            if [ -n "$shard" ]; then
+              ctest --preset "$preset" -L '^sameboy-compare$' \
+                -R "^($shard_regex)$"
             fi
             echo "::endgroup::"
           done
