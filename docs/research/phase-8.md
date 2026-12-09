@@ -1344,16 +1344,20 @@ both cores again from power-on for the same frames and writes
 `PREFIX-gb-c.wav`, from the output module, and `PREFIX-sameboy.wav`, from
 SameBoy's own resampler, both at 48 kHz with the high-pass filter on and
 SameBoy's interference off (decision 10). SameBoy's band-limited synthesis
-is late by half its kernel (D27); the lag that brings the streams closest,
-searched within 64 samples over a second of sound, is measured rather than
-assumed, and the peak and RMS of the difference are written per frame to
-`PREFIX-diff.csv`. They are measured, never judged (decision 6): two
-resamplers never give the same samples, and a square wave's edges alone
-make the peak large. On Blargg's `03-trigger` the lag is 33 samples (the
-review of PR #114 counted 32: the area resampler's box is half a sample
-late against a point sample); the difference's RMS over 700 frames is 418
-on a full scale of 32,767. `pcm.c` (buffers, the WAV writer byte by byte,
-the lag search and the measure) is unit-tested on synthetic streams.
+is late by half its kernel (D27); the lag that brings the streams closest
+is measured rather than assumed, searched within 64 samples over the
+loudest second of gb-c's stream, and the peak and RMS of the difference
+are written per frame to `PREFIX-diff.csv`. They are measured, never
+judged (decision 6): two resamplers never give the same samples, and a
+square wave's edges alone make the peak large. The search first started
+at the first sample that is not silent, which with the boot ROM is the
+DAC's pop at frame 3 followed by silence, and gave 33 on every ROM; wherever
+there is sound 32 fits about six times better, as the review of PR #114
+counted (independent review of PR #115, B1). On Blargg's `03-trigger` the
+lag is 32 samples and the difference's RMS over 700 frames is 167 on a
+full scale of 32,767. `pcm.c` (buffers, the WAV writer byte by byte, the
+lag search and the measure) is unit-tested on synthetic streams, one of
+them a pop, a silence and then the sound.
 
 **The commercial ROMs** are registered as local audio comparisons from
 power-on (`sameboy_audio_zelda`, `_donkey_kong`, `_metroid_ii`,
@@ -1404,23 +1408,24 @@ frame comparisons of phases 6 and 7 (Alleyway, F-1 Race, Pokémon Gold,
 Pokémon Pinball) still show no differing frame in the same run.
 
 The PCM for listening (D21), 48 kHz, written with `--output`: both cores
-give the same number of samples, and SameBoy's is 33 samples behind on
+give the same number of samples, and SameBoy's is 32 samples behind on
 all four. The difference after aligning, measured and not judged
 (decision 6):
 
 | ROM | Samples | Peak | RMS |
 |---|---|---|---|
-| Zelda | 5,217,850 | 11,329 | 555 |
-| Donkey Kong | 3,213,141 | 23,998 | 1,034 |
-| Metroid II | 6,428,350 | 11,818 | 690 |
-| Super Mario Land | 3,213,287 | 12,478 | 707 |
+| Zelda | 5,217,850 | 4,488 | 257 |
+| Donkey Kong | 3,213,141 | 9,800 | 386 |
+| Metroid II | 6,428,350 | 7,080 | 346 |
+| Super Mario Land | 3,213,287 | 5,225 | 317 |
 
 The peaks are the edges of square waves, where a band-limited synthesis
-and an exact mean over the sample differ most; the RMS stays near 2 to 3%
-of full scale. The streams the two resamplers are fed are equal, as the
-table above shows, so what remains is the resampler's (D31). The WAV
-files stay on the maintainer's machine, never in the repository
-(`AGENTS.md`, rule 10).
+and an exact mean over the sample differ most; the RMS stays near 1% of
+full scale. The streams the two resamplers are fed are equal, as the
+table above shows, so what remains is the resampler's (D31). A first
+measure aligned on the power-on pop at 33 samples and gave about twice
+these figures (review of PR #115, B1; "Step 10"). The WAV files stay on
+the maintainer's machine, never in the repository (`AGENTS.md`, rule 10).
 
 ## Closing review
 
