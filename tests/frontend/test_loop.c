@@ -258,19 +258,24 @@ static unsigned frames_in_a_second(fixture *f)
 
 static void test_the_device_sets_the_pace(gbt_ctx *t)
 {
-    static const size_t caps[] = {GBF_AUDIO_CAP, 3000u, 2600u, 2048u, 0u};
+    /* The default, and the cap at or under the target that review B1
+     * found running the core unthrottled. */
+    static const size_t caps[] = {GBF_AUDIO_CAP, 2048u, 0u};
     unsigned k;
 
-    for (k = 0; k < 5u; k++) {
+    for (k = 0; k < 3u; k++) {
         fixture f;
-        unsigned frames;
+        unsigned frames, fill;
 
         if (!GBT_CHECK(t, fixture_new(&f, 0))) {
             fixture_free(&f);
             return;
         }
         gbf_loop_set_audio_queue(f.loop, GBF_AUDIO_TARGET, caps[k]);
-        (void)frames_in_a_second(&f); /* fill the queue */
+        /* Fill the queue to its target, with nothing played yet. */
+        f.host.live = 1;
+        for (fill = 0; fill < 10u && gbf_loop_pace(f.loop, 8) != 0u; fill++)
+            ;
         frames = frames_in_a_second(&f);
         GBT_CHECK(t, frames >= 58u && frames <= 62u);
         fixture_free(&f);

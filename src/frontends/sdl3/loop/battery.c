@@ -11,6 +11,7 @@ void gbf_battery_close(gbf_battery *b)
     b->path[0] = '\0';
     b->size = 0;
     b->ram = 0;
+    b->period = GBF_BATTERY_PERIOD;
     b->frames = 0;
 }
 
@@ -76,7 +77,7 @@ static int write_now(gbf_battery *b, const gb_core_t *gb, uint64_t unix_time)
 int gbf_battery_frame(gbf_battery *b, const gb_core_t *gb, gbf_battery_now now,
                       void *user)
 {
-    if (b->size == 0u || ++b->frames < GBF_BATTERY_PERIOD)
+    if (b->size == 0u || ++b->frames < b->period)
         return 0;
     b->frames = 0;
     /* The time only matters to the footer, which is not compared. */

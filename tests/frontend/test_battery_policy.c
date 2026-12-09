@@ -29,6 +29,10 @@
 #define ROM_SIZE 0x8000u
 #define RAM_8K   0x2000u
 
+/* The comparison period the tests run with: GBF_BATTERY_PERIOD's 60
+ * frames, a second, would cost minutes under QEMU and ASan in CI. */
+#define PERIOD 4u
+
 /* Enables the RAM (Pan Docs, "MBC1": $0A to $0000-$1FFF), waits for
  * button A (Pan Docs, "Joypad Input"), writes $42 to $A000, then loops. */
 static const uint8_t write_on_a[] = {
@@ -123,6 +127,7 @@ static int run(fixture *f, unsigned frames)
 {
     int sum = 0;
 
+    f->battery->period = PERIOD;
     while (frames-- > 0u) {
         (void)gb_run_frame(f->gb);
         sum += gbf_battery_frame(f->battery, f->gb, clock_hook, f);
@@ -144,13 +149,14 @@ static void test_written_when_the_ram_changes(gbt_ctx *t)
     }
     GBT_CHECK(t, gbf_battery_open(f.battery, f.gb, DIR "/change.gb", NULL, 1000)
                      == GB_PERSIST_OK);
+    GBT_CHECK(t, f.battery->period == GBF_BATTERY_PERIOD);
     /* Nothing changed: nothing written, the clock never asked. */
-    GBT_CHECK(t, run(&f, 2u * GBF_BATTERY_PERIOD) == 0);
+    GBT_CHECK(t, run(&f, 2u * PERIOD) == 0);
     GBT_CHECK(t, file_size(sav) == -1);
     GBT_CHECK(t, f.asked == 0u);
     /* The ROM writes its RAM: written at the next comparison. */
     gb_set_joypad(f.gb, GB_BUTTON_A);
-    GBT_CHECK(t, run(&f, GBF_BATTERY_PERIOD) == 1);
+    GBT_CHECK(t, run(&f, PERIOD) == 1);
     GBT_CHECK(t, f.asked == 1u);
     GBT_CHECK(t, file_size(sav) == (long)RAM_8K);
     fp = fopen(sav, "rb");
@@ -161,7 +167,7 @@ static void test_written_when_the_ram_changes(gbt_ctx *t)
     GBT_CHECK(t, byte == 0x42);
     /* Unchanged since: not written again. */
     remove(sav);
-    GBT_CHECK(t, run(&f, 3u * GBF_BATTERY_PERIOD) == 0);
+    GBT_CHECK(t, run(&f, 3u * PERIOD) == 0);
     GBT_CHECK(t, file_size(sav) == -1);
     /* Flush writes it whatever it holds. */
     GBT_CHECK(t, gbf_battery_flush(f.battery, f.gb, 2000) == 1);
@@ -193,7 +199,7 @@ static void test_an_existing_sav_is_loaded(gbt_ctx *t)
     GBT_CHECK(t, gb_save_battery(f.gb, back, sizeof back, 0) == GB_OK);
     GBT_CHECK(t, memcmp(back, data, sizeof data) == 0);
     /* Loaded is as written: nothing to write. */
-    GBT_CHECK(t, run(&f, GBF_BATTERY_PERIOD) == 0);
+    GBT_CHECK(t, run(&f, PERIOD) == 0);
     fixture_free(&f);
 }
 
@@ -231,7 +237,7 @@ static void test_an_unreadable_sav_is_never_overwritten(gbt_ctx *t)
     GBT_CHECK(t, gbf_battery_open(f.battery, f.gb, DIR "/large.gb", NULL, 1000)
                      == GB_PERSIST_TOO_LARGE);
     gb_set_joypad(f.gb, GB_BUTTON_A);
-    GBT_CHECK(t, run(&f, 2u * GBF_BATTERY_PERIOD) == 0);
+    GBT_CHECK(t, run(&f, 2u * PERIOD) == 0);
     GBT_CHECK(t, gbf_battery_flush(f.battery, f.gb, 1000) == 0);
     GBT_CHECK(t, f.battery->path[0] == '\0');
     GBT_CHECK(t, file_size(sav) == (long)size);
@@ -284,7 +290,9 @@ static void test_the_rtc_footer_is_not_compared(gbt_ctx *t)
     GBT_CHECK(t, gbf_battery_open(f.battery, f.gb, DIR "/rtc.gb", NULL, 1000)
                      == GB_PERSIST_OK);
     GBT_CHECK(t, f.battery->size == RAM_8K + GBF_BATTERY_RTC);
-    GBT_CHECK(t, run(&f, 3u * GBF_BATTERY_PERIOD) == 0);
+    /* Over a second of emulated time, so that the RTC's seconds and the
+     * footer change. */
+    GBT_CHECK(t, run(&f, 70u) == 0);
     GBT_CHECK(t, file_size(sav) == -1);
     GBT_CHECK(t, gbf_battery_flush(f.battery, f.gb, when) == 1);
     fp = fopen(sav, "rb");
@@ -298,7 +306,7 @@ static void test_the_rtc_footer_is_not_compared(gbt_ctx *t)
         stored |= (uint64_t)footer[GBF_BATTERY_RTC - 8u + i] << (8u * i);
     GBT_CHECK(t, stored == when);
     gb_set_joypad(f.gb, GB_BUTTON_A);
-    GBT_CHECK(t, run(&f, GBF_BATTERY_PERIOD) == 1);
+    GBT_CHECK(t, run(&f, PERIOD) == 1);
     fixture_free(&f);
 }
 
@@ -321,9 +329,9 @@ static void test_the_last_ram_byte_counts(gbt_ctx *t)
         GBT_CHECK(t,
                   gbf_battery_open(f.battery, f.gb, DIR "/last.gb", NULL, 1000)
                       == GB_PERSIST_OK);
-        GBT_CHECK(t, run(&f, GBF_BATTERY_PERIOD) == 0);
+        GBT_CHECK(t, run(&f, PERIOD) == 0);
         gb_set_joypad(f.gb, GB_BUTTON_A);
-        GBT_CHECK(t, run(&f, GBF_BATTERY_PERIOD) == 1);
+        GBT_CHECK(t, run(&f, PERIOD) == 1);
         fixture_free(&f);
     }
 }

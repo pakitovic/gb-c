@@ -67,6 +67,7 @@ typedef struct gbf_battery {
     char path[GBF_BATTERY_PATH];      /* "" when nothing is kept or written */
     size_t size;                      /* gb_battery_size() */
     size_t ram;                       /* the bytes compared: the RAM */
+    unsigned period;                  /* frames between comparisons */
     unsigned frames;                  /* since the last comparison */
     uint8_t written[GBF_BATTERY_MAX]; /* as last written or loaded */
     uint8_t current[GBF_BATTERY_MAX];
@@ -81,7 +82,8 @@ gb_persist_status gbf_battery_open(gbf_battery *b, gb_core_t *gb,
                                    const char *rom_path, const char *saves_dir,
                                    uint64_t unix_time);
 
-/* After every frame: compares every GBF_BATTERY_PERIOD frames and writes
+/* After every frame: compares every period frames (GBF_BATTERY_PERIOD
+ * from gbf_battery_open(); tests shorten it to save emulated time) and writes
  * when the RAM changed. Returns 1 written, 0 nothing to do, -1 the write
  * failed (it is tried again at the next comparison). */
 int gbf_battery_frame(gbf_battery *b, const gb_core_t *gb, gbf_battery_now now,
