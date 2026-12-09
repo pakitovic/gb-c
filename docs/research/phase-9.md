@@ -11,9 +11,11 @@ change deletes; every note was checked against its source and is either
 confirmed below or corrected. Their decisions 1–13 keep their numbers as
 D1–D13.
 
-**Status: draft, 2026-12-09.** D1–D13 were taken by the maintainer while
-the roadmap was refined (PRs #100, #106, #107). D14–D27 are proposed. Q1–Q5
-are put to the maintainer one at a time; Q1–Q5 are decided (D28–D32).
+**Status: reviewed, 2026-12-09.** D1–D13 were taken by the maintainer
+while the roadmap was refined (PRs #100, #106, #107). D14–D27 were accepted
+at the review, one by one; D13 and D22 were amended there (no hotkey saves
+the `.sav`). Q1–Q5 were put to the maintainer one at a time and are decided
+(D28–D32). Development can start with D27's first step.
 
 Phase 9 is the first phase with no hardware mechanism to model. Its subject
 is the host side: a player for day-to-day use that drives the core, the
@@ -563,7 +565,8 @@ Race) loaded through the codec.
 7. The menu.
 8. CI: the SDL3 layer on the native jobs, once the CI thread on the Linux
    Clang job has landed.
-9. Closing: the checklist on the Mac, dossier review, budgets.
+9. Closing: the checklist on the Mac, dossier review, the held-out run
+   (D32), budgets.
 
 Steps 2–4 are independent and small; 5 needs 1; 6 needs 5; 7 needs 6.
 
@@ -658,7 +661,7 @@ Nothing new is fetched. The phase 9 lists are the five ROMs of D21 (hash
 and rewind comparisons, label `phase9`), the two held-out ROMs of D32, and `dmg-acid2` in
 `sameboy-compare frames --hide-layers`.
 
-## Amendments to the roadmap (made when this dossier is accepted)
+## Amendments to the roadmap (made with this dossier)
 
 - Phase 9, the mute switch: in the output module (D28).
 - Phase 9, basic options: drop the hotkey that saves the `.sav` now (D22).
@@ -679,7 +682,7 @@ switches count in the PPU (about 30 lines), the mutes in the output module
 | # | Decision | Date | By |
 |---|---|---|---|
 | D1–D13 | Taken while refining the roadmap (see above) | 2026-12-03 to 2026-12-07 | Maintainer |
-| D14–D27 | Proposed | 2026-12-09 | Draft |
+| D14–D27 | Accepted at the review, one by one; D22 amended (no `.sav` hotkey, also amending D13) | 2026-12-09 | Maintainer |
 | D28 | The channel mutes live in the output module (Q1) | 2026-12-09 | Maintainer |
 | D29 | A fifth DMG pixel value, 4, for an LCD that is off (Q2) | 2026-12-09 | Maintainer |
 | D30 | The on-screen font is SDL3's `SDL_RenderDebugText()` (Q3) | 2026-12-09 | Maintainer |
