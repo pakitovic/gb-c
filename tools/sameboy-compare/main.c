@@ -84,8 +84,14 @@
  * are compared; the first that differs is reported with its clock, both
  * sides' values and the last APU writes SameBoy saw before it, on a line
  * that starts "audio differs". At the end each stream's change count and
- * hash are printed. The PCM for listening (D21) waits for the output
- * module (D20).
+ * hash are printed. With --output PREFIX, both are then run again from
+ * power-on for the same frames to write the PCM for listening (D21,
+ * pcm.h): PREFIX-gb-c.wav from the output module (include/gb/
+ * gb_audio.h) and PREFIX-sameboy.wav from SameBoy's own resampler, both
+ * at 48 kHz with the high-pass filter on; SameBoy's is aligned by the lag
+ * that brings it closest, and the peak and RMS of the difference are
+ * written per frame to PREFIX-diff.csv and summed up on the last lines.
+ * They are measured, never judged (decision 6).
  *
  * Exit codes: 0 no divergence (or file written), 1 divergence (or a frame
  * that differs), 2 usage or
@@ -101,6 +107,7 @@
 #include "gbc_side.h"
 #include "joypad_rom.h"
 #include "oam_bug_rom.h"
+#include "pcm.h"
 #include "ppu_rom.h"
 #include "rom.h"
 #include "sameboy_side.h"
@@ -109,9 +116,12 @@
 #include "stat_rom.h"
 #include "stop_rom.h"
 
+#include "gb/gb_audio.h"
+
 #include <ctype.h>
 #include <errno.h>
 #include <inttypes.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -157,7 +167,7 @@ static void usage(void)
           "[--rtc-width-mask]\n"
           "  sameboy-compare audio --boot-rom FILE "
           "(--rom FILE | --synthetic KIND) [--rom-sha256 HEX]\n"
-          "                        --frames N "
+          "                        [--output PREFIX] --frames N "
           "[--input CLOCK:BUTTON:press|release]... "
           "[--input-file FILE]\n"
           "  sameboy-compare dump --boot-rom FILE --synthetic KIND "
@@ -562,6 +572,129 @@ static void print_event(const char *side, const gbsc_audio_event *e)
                gbsc_audio_what_name(e->what), (unsigned)e->value, e->clock);
 }
 
+#define PCM_RATE    48000u
+/* SameBoy's band-limited synthesis is 32 samples behind at 48 kHz (D27,
+ * the independent review of PR #114, S4); the search looks a little
+ * wider, over one second of sound. */
+#define PCM_MAX_LAG 64L
+#define PCM_WINDOW  48000u
+
+static void push_pcm(void *user, int16_t left, int16_t right)
+{
+    gbsc_pcm_push(user, left, right);
+}
+
+static int write_wav(const char *prefix, const char *side, const gbsc_pcm *p)
+{
+    char path[4096];
+    FILE *out;
+    int rc;
+
+    if (snprintf(path, sizeof path, "%s-%s.wav", prefix, side)
+        >= (int)sizeof path)
+        return -1;
+    out = fopen(path, "wb");
+    if (out == NULL) {
+        fprintf(stderr, "sameboy-compare: cannot write %s\n", path);
+        return -1;
+    }
+    rc = gbsc_pcm_write_wav(p, PCM_RATE, out);
+    if (fclose(out) != 0)
+        rc = -1;
+    if (rc == 0)
+        printf("wrote %s\n", path);
+    return rc;
+}
+
+/* The listening pass of audio --output (D21): both cores again from
+ * power-on, gb-c through the output module, SameBoy at PCM_RATE. */
+static int run_pcm(const options *o, const uint8_t *boot, size_t boot_size,
+                   const uint8_t *rom, size_t rom_size)
+{
+    gbsc_sameboy *sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
+    gbsc_gbc *gc = gbsc_gbc_new(rom, rom_size, boot, boot_size);
+    uint8_t *px = malloc(FRAME_PIXELS);
+    gb_audio_t au;
+    gbsc_pcm sb_pcm, gc_pcm;
+    char path[4096];
+    FILE *csv = NULL;
+    uint64_t f;
+    int rc = 0;
+
+    gbsc_pcm_init(&sb_pcm);
+    gbsc_pcm_init(&gc_pcm);
+    if (sb == NULL || gc == NULL || px == NULL
+        || gb_audio_init(&au, PCM_RATE, push_pcm, &gc_pcm) != 0) {
+        fputs("sameboy-compare: cannot start both sides\n", stderr);
+        rc = EXIT_USAGE;
+    } else {
+        gbsc_sameboy_set_script(sb, &o->script);
+        gbsc_gbc_set_script(gc, &o->script);
+        gbsc_sameboy_set_pcm(sb, PCM_RATE, push_pcm, &sb_pcm);
+        gbsc_gbc_set_pcm(gc, &au);
+    }
+    for (f = 0; rc == 0 && f < o->frames; f++) {
+        if (gbsc_sameboy_frame(sb, px) != 0) {
+            fprintf(stderr,
+                    "sameboy-compare: SameBoy gave no frame %" PRIu64 "\n", f);
+            rc = EXIT_USAGE;
+            break;
+        }
+        gbsc_gbc_frame(gc, px);
+        gb_audio_advance(&au, gbsc_gbc_clock(gc));
+        gbsc_pcm_end_frame(&gc_pcm);
+        gbsc_pcm_end_frame(&sb_pcm);
+    }
+    if (rc == 0 && (sb_pcm.out_of_memory || gc_pcm.out_of_memory)) {
+        fputs("sameboy-compare: out of memory\n", stderr);
+        rc = EXIT_USAGE;
+    }
+    if (rc == 0
+        && (write_wav(o->output, "gb-c", &gc_pcm) != 0
+            || write_wav(o->output, "sameboy", &sb_pcm) != 0))
+        rc = EXIT_USAGE;
+    if (rc == 0) {
+        long lag = gbsc_pcm_lag(&gc_pcm, &sb_pcm, PCM_MAX_LAG, PCM_WINDOW);
+        uint32_t peak, worst = 0;
+        double rms, sum = 0.0;
+        size_t n, used = 0;
+
+        if (snprintf(path, sizeof path, "%s-diff.csv", o->output)
+                < (int)sizeof path
+            && (csv = fopen(path, "w")) != NULL) {
+            fputs("frame,peak,rms\n", csv);
+            for (f = 0; f < gc_pcm.frames; f++) {
+                n = gbsc_pcm_frame_diff(&gc_pcm, &sb_pcm, lag, (size_t)f, &peak,
+                                        &rms);
+                fprintf(csv, "%" PRIu64 ",%" PRIu32 ",%.2f\n", f, peak, rms);
+                if (peak > worst)
+                    worst = peak;
+                sum += rms * rms * (double)n;
+                used += n;
+            }
+            if (fclose(csv) != 0)
+                rc = EXIT_USAGE;
+            else
+                printf("wrote %s\n", path);
+        } else {
+            fprintf(stderr, "sameboy-compare: cannot write %s-diff.csv\n",
+                    o->output);
+            rc = EXIT_USAGE;
+        }
+        printf("PCM at %u Hz: gb-c %zu samples, SameBoy %zu; SameBoy %ld "
+               "samples behind\n",
+               PCM_RATE, gc_pcm.count / 2u, sb_pcm.count / 2u, lag);
+        printf("difference: peak %" PRIu32 ", RMS %.2f\n", worst,
+               used == 0u ? 0.0 : sqrt(sum / (double)used));
+    }
+    gbsc_pcm_free(&sb_pcm);
+    gbsc_pcm_free(&gc_pcm);
+    gbsc_sameboy_free(sb);
+    gbsc_gbc_free(gc);
+    free(px);
+    return rc;
+}
+
 static int run_audio(const options *o)
 {
     uint8_t *boot = NULL, *rom = NULL, *px = NULL;
@@ -638,6 +771,12 @@ static int run_audio(const options *o)
         printf("SameBoy: %" PRIu64 " changes, hash %016" PRIX64 "\n"
                "gb-c:    %" PRIu64 " changes, hash %016" PRIX64 "\n",
                sb_log.total, sb_log.hash, gc_log.total, gc_log.hash);
+    if ((rc == 0 || rc == EXIT_DIVERGED) && o->output != NULL) {
+        int pcm = run_pcm(o, boot, boot_size, rom, rom_size);
+
+        if (pcm != 0)
+            rc = pcm;
+    }
     gbsc_audio_log_free(&sb_log);
     gbsc_audio_log_free(&gc_log);
     gbsc_sameboy_free(sb);

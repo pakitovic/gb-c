@@ -22,6 +22,10 @@ target_link_libraries(test_sameboy_compare_battery PRIVATE gbsc)
 gb_add_test(test_sameboy_compare_audio test_audio.c)
 target_link_libraries(test_sameboy_compare_audio PRIVATE gbsc)
 
+# The PCM written for listening (docs/research/phase-8.md, D21).
+gb_add_test(test_sameboy_compare_pcm test_pcm.c)
+target_link_libraries(test_sameboy_compare_pcm PRIVATE gbsc)
+
 # gb-c's post-boot state against the committed dumps (docs/research/
 # phase-3.md, D6): reads the core's private header for the system counter.
 gb_add_test(test_post_boot test_post_boot.c)
@@ -837,6 +841,47 @@ add_test(NAME sameboy_audio_apu-mix
 set_tests_properties(sameboy_audio_apu-mix PROPERTIES
   SKIP_RETURN_CODE 77
   PASS_REGULAR_EXPRESSION "^no difference in 360 frames")
+# The four phase 8 commercial ROMs (phase 8 gate; docs/research/
+# phase-8.md, D21, D26), the audio streams from power-on, with the
+# frames the dossier fixed: Zelda's intro and title tune, Donkey Kong's
+# title and attract demos, Metroid II's title tune and intro demo, all
+# with no input, and Super Mario Land's world 1-1 with one Start press.
+# Local ROMs named by their SHA-256, skipped without GB_LOCAL_ROMS
+# (AGENTS.md, rule 10).
+function(gb_sc_local_audio name file sha frames)
+  if(GB_LOCAL_ROMS STREQUAL "")
+    set(rom "GB_LOCAL_ROMS-is-not-set/${file}")
+  else()
+    set(rom "${GB_LOCAL_ROMS}/${file}")
+  endif()
+  set(input "")
+  if(ARGC GREATER 4)
+    set(input --input-file "${CMAKE_CURRENT_SOURCE_DIR}/scripts/${ARGV4}")
+  endif()
+  add_test(NAME sameboy_audio_${name}
+    COMMAND sameboy-compare audio --boot-rom "${gb_sc_boot_rom}"
+            --rom "${rom}" --rom-sha256 ${sha} --frames ${frames} ${input})
+  set_tests_properties(sameboy_audio_${name} PROPERTIES
+    PASS_REGULAR_EXPRESSION "^no difference in ${frames} frames"
+    SKIP_RETURN_CODE 77 LABELS "phase8;sameboy-compare;gate;local")
+endfunction()
+gb_sc_local_audio(zelda
+  "Legend of Zelda, The - Link's Awakening (USA, Europe) (Rev 2).gb"
+  ed42628d5cd8c73a6f8c6a8965f19674876a4fa04e616834e26b81b35963ad87
+  6500)
+gb_sc_local_audio(donkey_kong
+  "Donkey Kong (World) (Rev 1) (SGB Enhanced).gb"
+  b490c89efe718633b07381def66ce0ed58a5075aabe40c6e644baf2b408a76f4
+  4000)
+gb_sc_local_audio(metroid_ii
+  "Metroid II - Return of Samus (World).gb"
+  3080bcc2eb9965de463f5f4e02f0dabbb13b060e1654a18da8b50948c10af4a6
+  8000)
+gb_sc_local_audio(super_mario_land
+  "Super Mario Land (W) (V1.1) [!].gb"
+  49fbd2f61f953d5ef28cab73e357e524c3009ad19fcf30f6a9ee0ae273be41dc
+  4000 super-mario-land.txt)
+
 add_test(NAME sameboy_audio_apu-stop
   COMMAND sameboy-compare audio --boot-rom "${gb_sc_boot_rom}"
           --synthetic apu-stop --frames 360

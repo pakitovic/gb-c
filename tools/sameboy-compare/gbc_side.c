@@ -9,6 +9,7 @@
 #include "script.h"
 
 #include "gb/gb.h"
+#include "gb/gb_audio.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -31,6 +32,7 @@ struct gbsc_gbc {
     rt_script script;
     int frame_ended;       /* the vblank callback ran */
     gbsc_audio_log *audio; /* set_audio(): where the changes go */
+    gb_audio_t *pcm;       /* set_pcm(): the output module fed */
     gb_pixel pixels[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
 };
 
@@ -72,6 +74,8 @@ static void on_audio(void *user, uint64_t clock, gb_audio_what what,
 
     if (g->audio != NULL)
         gbsc_audio_log_push(g->audio, clock, (unsigned)what, value);
+    if (g->pcm != NULL)
+        gb_audio_change(g->pcm, clock, what, value);
 }
 
 gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size,
@@ -120,6 +124,11 @@ void gbsc_gbc_free(gbsc_gbc *g)
 void gbsc_gbc_set_audio(gbsc_gbc *g, gbsc_audio_log *log)
 {
     g->audio = log;
+}
+
+void gbsc_gbc_set_pcm(gbsc_gbc *g, gb_audio_t *a)
+{
+    g->pcm = a;
 }
 
 uint64_t gbsc_gbc_clock(const gbsc_gbc *g)

@@ -72,6 +72,8 @@ struct gbsc_sameboy {
     uint64_t lost;         /* clocks the sample count skipped (on_sample) */
     uint32_t held;         /* clocks the STOP being run will skip */
     int stopped;           /* the last sample was rendered in STOP */
+    void (*pcm)(void *user, int16_t left, int16_t right); /* set_pcm() */
+    void *pcm_user;
 };
 
 static uint32_t rgb_encode(GB_gameboy_t *gb, uint8_t r, uint8_t g, uint8_t b)
@@ -337,6 +339,26 @@ void gbsc_sameboy_set_audio(gbsc_sameboy *s, gbsc_audio_log *log)
     GB_set_highpass_filter_mode(&s->gb, GB_HIGHPASS_OFF);
     GB_apu_set_sample_callback(&s->gb, on_sample);
     GB_set_write_memory_callback(&s->gb, on_write);
+}
+
+static void on_pcm(GB_gameboy_t *gb, GB_sample_t *sample)
+{
+    gbsc_sameboy *s = GB_get_user_data(gb);
+
+    s->pcm(s->pcm_user, sample->left, sample->right);
+}
+
+void gbsc_sameboy_set_pcm(gbsc_sameboy *s, unsigned rate,
+                          void (*sample)(void *user, int16_t left,
+                                         int16_t right),
+                          void *user)
+{
+    s->pcm = sample;
+    s->pcm_user = user;
+    GB_set_sample_rate(&s->gb, rate);
+    GB_set_highpass_filter_mode(&s->gb, GB_HIGHPASS_ACCURATE);
+    GB_set_interference_volume(&s->gb, 0);
+    GB_apu_set_sample_callback(&s->gb, on_pcm);
 }
 
 uint64_t gbsc_sameboy_clock(const gbsc_sameboy *s)
