@@ -732,6 +732,93 @@ a decision:
   `headless.c` 330), against 3,000 for the whole frontend (D9), the menu's
   1,000 among them.
 
+## The SDL3 layer, as built (sixth step of D27)
+
+What the sixth step settled while building the SDL3 layer; one point
+departs from D15 and is marked:
+
+- **Where the code is:** `src/frontends/sdl3/sdl/` (`main.c` the main loop
+  and the loop's host, `video.c`, `audio.c`, `input.c`, `config.c`), the
+  executable `gb-c`. Built only with `-DGB_SDL3=ON`, so the CI jobs that do
+  not build SDL yet are unchanged until the eighth step.
+- **The pin (D14):** `cmake/GbSdl3.cmake` fetches `release-3.4.22` by its
+  full commit hash with `gb_fetch_git_commit()`, so git checks every object
+  against it, then configures, builds and installs SDL as a static library
+  into the asset cache, once per compiler and build type, with SDL's own
+  flags. `-DGB_SDL3_SYSTEM=ON` takes an installed SDL3 and warns when it is
+  not 3.4.22. SDL's package marks its headers as not system ones; the build
+  marks them system again, so gb-c's warnings and clang-tidy leave them
+  alone. On Linux, SDL's configure needs the X11, Wayland and audio
+  development packages of its README-linux; the eighth step installs them
+  in CI.
+- **Policy without SDL, tested on every target:** the settings file's lines
+  (`loop/settings.c`) and the `.sav` policy (`loop/battery.c`) live in the
+  loop with no SDL, with unit tests (`tests/frontend/`); so do the audio
+  queue's target and cap, settings of the file as D19 asks
+  (`gbf_loop_set_audio_queue()`).
+- **The `.sav` comparison (D22):** only the cartridge RAM is compared, not
+  the RTC footer, which changes every second while the clock runs: compared
+  whole, an MBC3 with RTC would be written, and flushed to the disk, every
+  60 frames. This departs from SameBoy on purpose, since gb-c's core has no
+  dirty flag: SameBoy's is set by RAM writes and by the RTC latch
+  (`Core/memory.c:867-868`), not by RTC register writes (`:1284-1296`), and
+  its SDL frontend saves once the flag has stayed clear for a 15-frame
+  check, after a burst of writes (`SDL/main.c:773-783`); gb-c writes every
+  60 frames while the RAM keeps changing, and a latch or an RTC write alone
+  waits for the next flush. The footer is written with every write, and on
+  exit, before another ROM, before a reset and on pausing (as SameBoy,
+  `SDL/main.c:590-595`) with the time of that moment. RAM sizes are powers
+  of two (`$0149`, MBC2's 512 cells), so a `.sav` size that is not one
+  carries the 48-byte footer. A `.sav` that cannot be read whole is neither
+  loaded nor ever overwritten, and so is a settings file that cannot be
+  kept whole (too large, or with lines the reader drops).
+- **The audio queue (D19):** a cap less than a chunk (2,048 sample frames,
+  more than two frames' worth) above the target is raised to that: past
+  the cap samples are dropped, so with no room for a frame's samples the
+  queue never reaches the target and the loop runs unthrottled. A unit
+  test plays a device draining 48 frames a millisecond and counts about
+  60 frames a second for every cap. A rewind pool too small for the frames
+  asked holds fewer, halved until it fits, or the player runs with no
+  rewind and says so.
+- **The settings file:** `settings.txt` in `SDL_GetPrefPath("gb-c",
+  "gb-c")`. Every known key the file lacks is added with its default at
+  start and the file written back, so the options can be edited by hand
+  before the menu (seventh step). Keys are listed at the top of
+  `sdl/config.c`; bindings are SDL scancode names after `Mod+` (Cmd on
+  macOS, Ctrl elsewhere, SameBoy's `MODIFIER`), `Alt+` and `Shift+`, and
+  SDL's gamepad button names.
+- **Defaults are SameBoy's** where it has one (`SDL/configuration.c`,
+  `SDL/main.c`): arrows, X, Z, Backspace and Return for the buttons; Space
+  fast forward and Tab rewind, held; Mod+P pause, Mod+R reset, Mod+O open,
+  Mod+F fullscreen, F12 (Cmd+S on macOS) screenshot, Mod+M mute
+  (Cmd+Shift+M on macOS, where Cmd+M minimises), Alt+1 to Alt+4 the
+  channels; a window scale of 2, the DMG palette, 120 s of rewind. SameBoy
+  has no layer switches: Alt+B, Alt+W and Alt+O hide the background, the
+  window and the objects. Mod+Q quits. Gamepads: A south, B east, Back,
+  Start, the D-pad and the left stick (SameBoy's thresholds, `0x4000` on
+  and `0x3000` off). SameBoy's gamepad has no rewind button by default
+  (`JOYPAD_BUTTON_REWIND` is -1, `SDL/configuration.c`), and its indices
+  are not SDL3's gamepad buttons: the right shoulder for fast forward and
+  the left one for rewind are gb-c's choice.
+- **No audio device:** the queue is simulated, draining at 48,000 frames a
+  second of SDL's monotonic clock, so the player still runs at speed,
+  silent. That clock paces the loop only; the core never sees it (D23).
+- **On-screen text (D30):** drawn in the picture's own 160x144 logical
+  space, so it scales with it: 20 characters a line, white on a black band
+  at the bottom, as SameBoy's.
+- **Screenshot:** the picture as shown, 160x144, a PNG beside the `.sav`
+  (or in the saves folder) named after the ROM with the date and time to
+  the millisecond.
+- **Departure from D15:** D15 keeps `tools/common/` out of the player. The
+  boot ROM check of D13 needs SHA-256, so `sha256.c` became a library of
+  its own (`gb_sha256`), which the bench links through `bench_common` and
+  the player links alone; the input script and the hashes stay bench code.
+- **Checked in the cloud** under Xvfb with SDL's dummy audio: the boot ROM
+  then `dmg-acid2`, its screenshots with layers hidden, a battery ROM whose
+  `.sav` is written within a second of its RAM write, before a reset and on
+  exit, rewind, fast forward and pause; SDL's dummy driver paces it at
+  about 60 frames a second.
+
 ## Decision log
 
 | # | Decision | Date | By |

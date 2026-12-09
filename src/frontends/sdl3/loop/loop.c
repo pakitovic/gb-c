@@ -37,7 +37,7 @@ static void flush_samples(gbf_loop *l)
             kept = 1;
         if (++l->block_pos == GBF_AUDIO_BLOCK)
             l->block_pos = 0;
-        if (!kept || queued + keep >= GBF_AUDIO_CAP)
+        if (!kept || queued + keep >= l->audio_cap)
             continue;
         l->samples[keep * 2u] = l->samples[i * 2u];
         l->samples[keep * 2u + 1u] = l->samples[i * 2u + 1u];
@@ -183,6 +183,8 @@ int gbf_loop_init(gbf_loop *l, void *core_memory, const gbf_host *host,
     if (host == NULL || host->audio_queued == NULL)
         return -1;
     l->host = *host;
+    l->audio_target = GBF_AUDIO_TARGET;
+    l->audio_cap = GBF_AUDIO_CAP;
     l->core_size = gb_core_size();
     if (gb_init(core_memory, l->core_size, GB_MODEL_DMG_B, &l->gb) != GB_OK)
         return -1;
@@ -350,7 +352,7 @@ unsigned gbf_loop_pace(gbf_loop *l, unsigned max_frames)
     }
     while (run < max_frames
            && (l->fast == GBF_FAST_UNCAPPED
-               || l->host.audio_queued(l->host.user) < GBF_AUDIO_TARGET)) {
+               || l->host.audio_queued(l->host.user) < l->audio_target)) {
         (void)gbf_loop_frame(l);
         run++;
     }
@@ -380,6 +382,17 @@ void gbf_loop_set_fast_forward(gbf_loop *l, uint8_t speed)
 {
     l->fast = speed;
     l->block_pos = 0;
+}
+
+void gbf_loop_set_audio_queue(gbf_loop *l, size_t target, size_t cap)
+{
+    /* Past the cap samples are dropped: with less room than a frame's
+     * samples above the target, the queue would never reach the target
+     * and the loop would run unthrottled. A chunk, more than two frames'
+     * worth, is the least room left. */
+    l->audio_target = target;
+    l->audio_cap =
+        cap > target + GBF_AUDIO_CHUNK ? cap : target + GBF_AUDIO_CHUNK;
 }
 
 void gbf_loop_set_rewinding(gbf_loop *l, int on)

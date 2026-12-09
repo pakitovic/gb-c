@@ -4,8 +4,13 @@
 # and audio hashes are pure code, unit-tested on their own (tests/romtest/).
 # None of their headers includes gb/gb.h, whose names clash with SameBoy's
 # in tools/sameboy-compare. Bench code only: the SDL3 player does not link
-# it.
-add_library(bench_common STATIC hashes.c script.c sha256.c)
+# it, but for SHA-256, a library of its own, with which it checks the boot
+# ROM it is given (docs/research/phase-9.md, D13).
+add_library(gb_sha256 STATIC sha256.c)
+target_include_directories(gb_sha256 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(gb_sha256 PRIVATE gb_compile_options)
+
+add_library(bench_common STATIC hashes.c script.c)
 target_include_directories(bench_common PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(bench_common PUBLIC gb_compile_options)
+target_link_libraries(bench_common PUBLIC gb_compile_options gb_sha256)

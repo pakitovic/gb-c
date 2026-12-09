@@ -45,6 +45,7 @@ static const uint8_t tone_code[] = {
 typedef struct host_state {
     size_t queued; /* what the fake queue reports */
     size_t pushed; /* sample frames pushed in all */
+    int live;      /* pushes go into the queue at once */
     int16_t last_left;
     unsigned frames;  /* frame hook calls */
     uint32_t rumble;  /* the last share reported */
@@ -61,6 +62,8 @@ static void push(void *user, const int16_t *samples, size_t frames)
     host_state *h = user;
 
     h->pushed += frames;
+    if (h->live)
+        h->queued += frames;
     h->last_left = samples[(frames - 1u) * 2u];
 }
 
@@ -203,6 +206,80 @@ static void test_nothing_past_the_cap_is_queued(gbt_ctx *t)
     (void)gbf_loop_frame(f.loop);
     GBT_CHECK(t, f.host.pushed == 0u);
     fixture_free(&f);
+}
+
+/* The target and the cap are settings of the file (D19). */
+static void test_the_queue_numbers_are_settings(gbt_ctx *t)
+{
+    fixture f;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 0))) {
+        fixture_free(&f);
+        return;
+    }
+    gbf_loop_set_audio_queue(f.loop, 4000u, 7000u);
+    f.host.queued = GBF_AUDIO_TARGET; /* the default target, now short */
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 1) == 1u);
+    f.host.queued = 4000u;
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 1) == 0u);
+    f.host.pushed = 0;
+    f.host.queued = 6900u;
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.pushed == 100u);
+    /* A cap that leaves less than GBF_AUDIO_CHUNK above the target is
+     * raised to that much: past the cap samples are dropped, so with no
+     * room for a frame's samples the queue would never reach the target
+     * and the loop would run unthrottled. */
+    gbf_loop_set_audio_queue(f.loop, 3000u, 10u);
+    f.host.pushed = 0;
+    f.host.queued = 3000u + GBF_AUDIO_CHUNK - 100u;
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.pushed == 100u);
+    fixture_free(&f);
+}
+
+/* A device that plays 48 sample frames a millisecond, and the SDL
+ * layer's pass: pace at most 8 frames, then wait a millisecond. Over a
+ * second about 59.7 frames run (70,224 clocks a frame at 4 MiHz), however
+ * close the cap is set to the target. */
+static unsigned frames_in_a_second(fixture *f)
+{
+    unsigned ms, frames = 0;
+
+    f->host.live = 1;
+    for (ms = 0; ms < 1000u; ms++) {
+        size_t played = f->host.queued < 48u ? f->host.queued : 48u;
+
+        f->host.queued -= played;
+        frames += gbf_loop_pace(f->loop, 8);
+    }
+    return frames;
+}
+
+static void test_the_device_sets_the_pace(gbt_ctx *t)
+{
+    /* The default, and the cap at or under the target that review B1
+     * found running the core unthrottled. */
+    static const size_t caps[] = {GBF_AUDIO_CAP, 2048u, 0u};
+    unsigned k;
+
+    for (k = 0; k < 3u; k++) {
+        fixture f;
+        unsigned frames, fill;
+
+        if (!GBT_CHECK(t, fixture_new(&f, 0))) {
+            fixture_free(&f);
+            return;
+        }
+        gbf_loop_set_audio_queue(f.loop, GBF_AUDIO_TARGET, caps[k]);
+        /* Fill the queue to its target, with nothing played yet. */
+        f.host.live = 1;
+        for (fill = 0; fill < 10u && gbf_loop_pace(f.loop, 8) != 0u; fill++)
+            ;
+        frames = frames_in_a_second(&f);
+        GBT_CHECK(t, frames >= 58u && frames <= 62u);
+        fixture_free(&f);
+    }
 }
 
 /* Over whole eighth-second blocks, fast forward keeps 1/speed of the
@@ -532,6 +609,8 @@ int main(void)
         {"each frame hands over its samples",
          test_each_frame_hands_over_its_samples},
         {"nothing past the cap is queued", test_nothing_past_the_cap_is_queued},
+        {"the queue numbers are settings", test_the_queue_numbers_are_settings},
+        {"the device sets the pace", test_the_device_sets_the_pace},
         {"fast forward thins the audio", test_fast_forward_thins_the_audio},
         {"rewind restores the state of n frames back",
          test_rewind_restores_the_state_of_n_frames_back},

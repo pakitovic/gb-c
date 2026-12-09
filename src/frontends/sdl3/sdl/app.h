@@ -1,0 +1,196 @@
+/*
+ * app.h - the SDL3 layer of the player (docs/research/phase-9.md, D12,
+ * D15): the window and its picture, the audio stream, the keyboard and
+ * gamepads, rumble, the file dialog, the settings file, the .sav policy,
+ * the hotkeys and the on-screen text.
+ *
+ * The emulation and its timing live in the loop with no SDL (../loop/):
+ * this layer is one of its hosts (gbf_host), as the headless mode is
+ * another. It never runs the core itself and never passes host time to
+ * it: the only host clock the core's state sees is the Unix time read for
+ * the .sav (D23).
+ *
+ *   main.c    start-up, the main loop, opening ROMs, the loop's host
+ *   video.c   window, integer-scaled picture, on-screen text, screenshot
+ *   audio.c   the audio stream the loop paces against (D19)
+ *   input.c   bindings, keyboard, gamepads and their rumble (D13, D24)
+ *   config.c  the settings file, the options it holds, the boot ROM
+ *
+ * Unlike the core, this layer may allocate, and it does so once at
+ * start-up (D15).
+ */
+#ifndef GBS_APP_H
+#define GBS_APP_H
+
+#include "loop/battery.h"
+#include "loop/loop.h"
+#include "loop/picture.h"
+#include "loop/settings.h"
+
+#include <SDL3/SDL.h>
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* The largest cartridge ROM (MBC5, 8 MiB). */
+#define GBS_MAX_ROM  (8ul * 1024ul * 1024ul)
+#define GBS_PATH     GBF_BATTERY_PATH
+#define GBS_MAX_PADS 4
+
+/* What the keyboard and the gamepads can be bound to (D13). The first
+ * eight are the Game Boy's buttons, in GB_BUTTON_* bit order. */
+typedef enum gbs_action {
+    GBS_RIGHT,
+    GBS_LEFT,
+    GBS_UP,
+    GBS_DOWN,
+    GBS_A,
+    GBS_B,
+    GBS_SELECT,
+    GBS_START,
+    GBS_FAST_FORWARD, /* held */
+    GBS_REWIND,       /* held */
+    GBS_PAUSE,
+    GBS_RESET,
+    GBS_OPEN,
+    GBS_FULLSCREEN,
+    GBS_SCREENSHOT,
+    GBS_MUTE,
+    GBS_LAYER_BG,
+    GBS_LAYER_WINDOW,
+    GBS_LAYER_OBJ,
+    GBS_CH1,
+    GBS_CH2,
+    GBS_CH3,
+    GBS_CH4,
+    GBS_QUIT,
+    GBS_ACTION_COUNT
+} gbs_action;
+
+#define GBS_BUTTON_COUNT 8
+
+/* Modifiers of a key binding. GBS_MOD_PRIMARY is Cmd on macOS and Ctrl
+ * elsewhere, as SameBoy's MODIFIER (SDL/main.c). */
+#define GBS_MOD_PRIMARY 0x1u
+#define GBS_MOD_ALT     0x2u
+#define GBS_MOD_SHIFT   0x4u
+
+typedef struct gbs_key {
+    SDL_Scancode scancode; /* SDL_SCANCODE_UNKNOWN: unbound */
+    unsigned mods;
+} gbs_key;
+
+/* Which gamepad controls move the D-pad (D13). */
+typedef enum gbs_directions {
+    GBS_DIRECTIONS_DPAD,
+    GBS_DIRECTIONS_STICK,
+    GBS_DIRECTIONS_BOTH
+} gbs_directions;
+
+/* The options the settings file holds (config.c reads them). */
+typedef struct gbs_options {
+    gbs_key keys[GBS_ACTION_COUNT];
+    SDL_GamepadButton pad[GBS_ACTION_COUNT]; /* SDL_GAMEPAD_BUTTON_INVALID */
+    gbs_directions directions;
+    unsigned rumble; /* 0 off, 1 weak, 2 strong (D24) */
+    unsigned scale;  /* window scale, 1-8 */
+    gbf_palette_id palette;
+    int blending;
+    unsigned volume; /* 0-100 */
+    int mute;
+    uint8_t fast_forward; /* 2, 4 or GBF_FAST_UNCAPPED */
+    unsigned rewind_seconds;
+    unsigned rewind_megabytes;
+    unsigned audio_target, audio_cap; /* D19 */
+    char boot_rom_dir[GBS_PATH];      /* "" none */
+    int skip_boot_rom;
+    char saves_dir[GBS_PATH]; /* "" beside the ROM */
+} gbs_options;
+
+typedef struct gbs_app {
+    /* SDL */
+    SDL_Window *window;
+    SDL_Renderer *renderer;
+    SDL_Texture *texture;
+    SDL_AudioStream *stream; /* NULL: no device, the queue is simulated */
+    uint64_t silent_ns;      /* the simulated queue's clock */
+    size_t silent_queued;
+    SDL_Gamepad *pads[GBS_MAX_PADS];
+    Uint32 open_event; /* registered: the dialog chose a file */
+
+    /* The loop and its memory */
+    gbf_loop *loop;
+    void *core_memory;
+    void *rewind_memory;
+    size_t rewind_size;
+    gbf_picture picture;
+    uint32_t pixels[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT]; /* as shown */
+
+    /* The cartridge: two buffers, so a failed load keeps the old one */
+    uint8_t *rom[2];
+    unsigned rom_live; /* index of the running one */
+    int have_rom;
+    char rom_path[GBS_PATH];
+    uint8_t boot[GB_DMG_BOOT_ROM_SIZE];
+    gbf_battery *battery;
+
+    /* Settings */
+    gbf_settings *settings;
+    char settings_path[GBS_PATH];
+    gbs_options options;
+
+    /* Input */
+    uint8_t held_key[GBS_ACTION_COUNT];
+    uint8_t held_pad[GBS_ACTION_COUNT];
+    uint8_t stick; /* GB_BUTTON_* directions from the left stick */
+    int fast, rewinding, paused;
+    uint8_t layers, muted;
+
+    /* On-screen text */
+    char message[64];
+    uint64_t message_until; /* SDL_GetTicks() */
+    int quit;
+} gbs_app;
+
+/* main.c */
+uint64_t gbs_unix_time(void);
+int gbs_open_rom(gbs_app *app, const char *path);
+void gbs_reset(gbs_app *app);
+/* Writes the .sav now (D22). */
+void gbs_flush_battery(gbs_app *app);
+
+/* video.c */
+int gbs_video_init(gbs_app *app);
+void gbs_video_quit(gbs_app *app);
+void gbs_video_apply_options(gbs_app *app);
+void gbs_video_present(gbs_app *app);
+void gbs_video_toggle_fullscreen(gbs_app *app);
+void gbs_video_screenshot(gbs_app *app);
+void gbs_message(gbs_app *app, const char *text);
+
+/* audio.c */
+void gbs_audio_init(gbs_app *app);
+void gbs_audio_quit(gbs_app *app);
+void gbs_audio_apply_options(gbs_app *app);
+void gbs_audio_clear(gbs_app *app);
+size_t gbs_audio_queued(void *user);
+void gbs_audio_push(void *user, const int16_t *samples, size_t frames);
+
+/* input.c */
+void gbs_input_event(gbs_app *app, const SDL_Event *e);
+uint8_t gbs_input_buttons(const gbs_app *app);
+void gbs_input_rumble(void *user, uint32_t share);
+void gbs_input_quit(gbs_app *app);
+
+/* config.c */
+void gbs_config_load(gbs_app *app);
+void gbs_config_save(gbs_app *app);
+/* Sets an option of the file and writes the file. */
+void gbs_config_set_int(gbs_app *app, const char *key, long value);
+const char *gbs_action_name(gbs_action action);
+/* The boot ROM of the options into boot (GB_DMG_BOOT_ROM_SIZE bytes):
+ * 1 found and checked, 0 none to use (a message says why when one was
+ * expected). */
+int gbs_config_boot_rom(gbs_app *app, uint8_t *boot);
+
+#endif /* GBS_APP_H */

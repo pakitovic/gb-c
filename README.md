@@ -70,6 +70,25 @@ Tests are labelled by phase and kind, so `ctest --preset dev -L phase2` or
 `ctest --preset dev -L sst` run a subset. Tests whose assets are missing
 report `skipped`, not `fail`.
 
+### The player
+
+`gb-c`, the SDL3 player (phase 9, in progress), is built only on request.
+The build fetches SDL 3.4.22 by its commit and builds it once into the asset
+cache; `GB_SDL3_SYSTEM=ON` uses an installed SDL3 instead (Homebrew's, for
+instance). On Linux, building SDL needs the X11, Wayland and audio
+development packages its
+[README-linux](https://wiki.libsdl.org/SDL3/README-linux#build-dependencies)
+lists.
+
+```sh
+cmake --preset dev -DGB_SDL3=ON            # or add -DGB_SDL3_SYSTEM=ON
+cmake --build --preset dev --target gb_sdl3
+build/dev/src/frontends/sdl3/gb-c game.gb
+```
+
+Its options live in `settings.txt` in SDL's per-user folder, written with
+their defaults on the first run; `docs/research/phase-9.md` describes them.
+
 ### Test assets
 
 Nothing below is committed to the repository. The build downloads each asset
