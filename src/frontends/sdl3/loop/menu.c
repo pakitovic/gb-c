@@ -1,0 +1,396 @@
+/*
+ * menu.c - the player's menu with no SDL (menu.h; docs/research/
+ * phase-9.md, D7, D13), after SameBoy's SDL/gui.c.
+ */
+#include "menu.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#define NO_ITEM 0xFFFFFFFFu
+
+static const gbf_menu_page *page_of(const gbf_menu *m)
+{
+    return &m->pages[m->stack[m->depth].page];
+}
+
+static const char *recent_path(const gbf_menu *m, const gbf_menu_item *it)
+{
+    return gbf_settings_recent(m->settings, it->id);
+}
+
+static int visible(const gbf_menu *m, const gbf_menu_item *it)
+{
+    return it->kind != GBF_MENU_RECENT || recent_path(m, it) != NULL;
+}
+
+/* The next visible item from index i going by dir (+1 or -1), or
+ * NO_ITEM. */
+static unsigned next_visible(const gbf_menu *m, const gbf_menu_page *p,
+                             unsigned i, int dir)
+{
+    while (i < p->count) {
+        if (visible(m, &p->items[i]))
+            return i;
+        if (dir < 0 && i == 0u)
+            break;
+        i = dir > 0 ? i + 1u : i - 1u;
+    }
+    return NO_ITEM;
+}
+
+/* Where item i stands among the visible ones. */
+static unsigned position(const gbf_menu *m, const gbf_menu_page *p, unsigned i)
+{
+    unsigned n = 0, j;
+
+    for (j = 0; j < i && j < p->count; j++)
+        if (visible(m, &p->items[j]))
+            n++;
+    return n;
+}
+
+/* Keeps the selection within the rows below the title. */
+static void follow(gbf_menu *m)
+{
+    const gbf_menu_page *p = page_of(m);
+    unsigned rows = m->rows > 1u ? m->rows - 1u : 1u;
+    unsigned sel = m->stack[m->depth].selection, pos;
+
+    if (sel == NO_ITEM) {
+        m->stack[m->depth].scroll = 0;
+        return;
+    }
+    pos = position(m, p, sel);
+    if (pos < m->stack[m->depth].scroll)
+        m->stack[m->depth].scroll = pos;
+    else if (pos >= m->stack[m->depth].scroll + rows)
+        m->stack[m->depth].scroll = pos - rows + 1u;
+}
+
+static void enter_page(gbf_menu *m, unsigned depth, unsigned page)
+{
+    m->depth = depth;
+    m->stack[depth].page = page;
+    m->stack[depth].selection = next_visible(m, &m->pages[page], 0, 1);
+    m->stack[depth].scroll = 0;
+}
+
+void gbf_menu_init(gbf_menu *m, const gbf_menu_page *pages, unsigned page_count,
+                   gbf_settings *settings,
+                   const char *(*value)(void *user, unsigned id), void *user,
+                   unsigned width, unsigned rows)
+{
+    memset(m, 0, sizeof *m);
+    m->pages = pages;
+    m->page_count = page_count;
+    m->settings = settings;
+    m->value = value;
+    m->user = user;
+    m->width = width < 4u               ? 4u
+               : width > GBF_MENU_WIDTH ? GBF_MENU_WIDTH
+                                        : width;
+    m->rows = rows < 2u ? 2u : rows;
+}
+
+void gbf_menu_open(gbf_menu *m)
+{
+    m->open = 1;
+    m->capturing = NULL;
+    enter_page(m, 0, 0);
+}
+
+void gbf_menu_close(gbf_menu *m)
+{
+    m->open = 0;
+    m->capturing = NULL;
+}
+
+/* --- Values --------------------------------------------------------------- */
+
+static unsigned choice_index(const gbf_menu *m, const gbf_menu_item *it)
+{
+    const char *v = gbf_settings_get(m->settings, it->key);
+    unsigned i;
+
+    for (i = 0; v != NULL && i < it->count; i++)
+        if (strcmp(v, it->values[i]) == 0)
+            return i;
+    return it->fallback < it->count ? it->fallback : 0u;
+}
+
+static long number_value(const gbf_menu *m, const gbf_menu_item *it)
+{
+    return gbf_settings_get_int(m->settings, it->key, it->def, it->min,
+                                it->max);
+}
+
+static gbf_menu_event changed(const char *key)
+{
+    gbf_menu_event e = {GBF_MENU_CHANGED, 0, NULL, NULL};
+
+    e.key = key;
+    return e;
+}
+
+static gbf_menu_event set(gbf_menu *m, const char *key, const char *value)
+{
+    gbf_menu_event none = {GBF_MENU_NONE, 0, NULL, NULL};
+
+    if (gbf_settings_set(m->settings, key, value) != 0)
+        return none;
+    return changed(key);
+}
+
+/* A choice one step forward or back, wrapping around. */
+static gbf_menu_event cycle(gbf_menu *m, const gbf_menu_item *it, int dir)
+{
+    unsigned i = choice_index(m, it);
+
+    if (it->count == 0u)
+        return set(m, it->key, gbf_settings_get(m->settings, it->key));
+    i = dir > 0 ? (i + 1u) % it->count : (i + it->count - 1u) % it->count;
+    return set(m, it->key, it->values[i]);
+}
+
+/* A number one step up or down, stopping at its ends. */
+static gbf_menu_event step(gbf_menu *m, const gbf_menu_item *it, int dir)
+{
+    gbf_menu_event none = {GBF_MENU_NONE, 0, NULL, NULL};
+    long v = number_value(m, it), n;
+
+    n = dir > 0 ? (v > it->max - it->step ? it->max : v + it->step)
+                : (v < it->min + it->step ? it->min : v - it->step);
+    if (n == v || gbf_settings_set_int(m->settings, it->key, n) != 0)
+        return none;
+    return changed(it->key);
+}
+
+/* --- Input ---------------------------------------------------------------- */
+
+static void move(gbf_menu *m, int dir)
+{
+    const gbf_menu_page *p = page_of(m);
+    unsigned sel = m->stack[m->depth].selection, next;
+
+    if (sel == NO_ITEM)
+        return;
+    if (dir < 0 && sel == 0u)
+        return;
+    next = next_visible(m, p, dir > 0 ? sel + 1u : sel - 1u, dir);
+    if (next != NO_ITEM)
+        m->stack[m->depth].selection = next;
+}
+
+static gbf_menu_event act(gbf_menu *m, const gbf_menu_item *it)
+{
+    gbf_menu_event e = {GBF_MENU_NONE, 0, NULL, NULL};
+
+    switch (it->kind) {
+    case GBF_MENU_PAGE:
+        if (m->depth + 1u < GBF_MENU_DEPTH && it->page < m->page_count)
+            enter_page(m, m->depth + 1u, it->page);
+        break;
+    case GBF_MENU_ACTION:
+        e.result = GBF_MENU_DO;
+        e.id = it->id;
+        break;
+    case GBF_MENU_CHOICE:
+        e = cycle(m, it, 1);
+        break;
+    case GBF_MENU_NUMBER:
+        break;
+    case GBF_MENU_BINDING:
+        m->capturing = it->key;
+        e.result = GBF_MENU_CAPTURE;
+        e.key = it->key;
+        break;
+    case GBF_MENU_FOLDER:
+        e.result = GBF_MENU_ASK_FOLDER;
+        e.key = it->key;
+        break;
+    case GBF_MENU_RECENT:
+        e.result = GBF_MENU_OPEN;
+        e.path = recent_path(m, it);
+        break;
+    }
+    return e;
+}
+
+gbf_menu_event gbf_menu_input_event(gbf_menu *m, gbf_menu_input input)
+{
+    gbf_menu_event e = {GBF_MENU_NONE, 0, NULL, NULL};
+    const gbf_menu_item *it;
+    unsigned sel;
+
+    if (!m->open || m->capturing != NULL)
+        return e;
+    sel = m->stack[m->depth].selection;
+    /* Read only when sel is an item. */
+    it = &page_of(m)->items[sel != NO_ITEM ? sel : 0u];
+    switch (input) {
+    case GBF_MENU_UP:
+    case GBF_MENU_DOWN:
+        move(m, input == GBF_MENU_DOWN ? 1 : -1);
+        break;
+    case GBF_MENU_LEFT:
+    case GBF_MENU_RIGHT: {
+        int dir = input == GBF_MENU_RIGHT ? 1 : -1;
+
+        if (sel != NO_ITEM && it->kind == GBF_MENU_CHOICE)
+            e = cycle(m, it, dir);
+        else if (sel != NO_ITEM && it->kind == GBF_MENU_NUMBER)
+            e = step(m, it, dir);
+        break;
+    }
+    case GBF_MENU_ENTER:
+        if (sel != NO_ITEM)
+            e = act(m, it);
+        break;
+    case GBF_MENU_BACK:
+        if (m->depth > 0u) {
+            m->depth--;
+        } else {
+            gbf_menu_close(m);
+            e.result = GBF_MENU_CLOSED;
+        }
+        break;
+    case GBF_MENU_CLEAR:
+        if (sel != NO_ITEM
+            && (it->kind == GBF_MENU_BINDING || it->kind == GBF_MENU_FOLDER))
+            e = set(m, it->key, "");
+        break;
+    }
+    if (m->open)
+        follow(m);
+    return e;
+}
+
+gbf_menu_event gbf_menu_bind(gbf_menu *m, const char *text)
+{
+    gbf_menu_event none = {GBF_MENU_NONE, 0, NULL, NULL};
+    const char *key = m->capturing;
+
+    if (key == NULL)
+        return none;
+    m->capturing = NULL;
+    return set(m, key, text);
+}
+
+void gbf_menu_cancel(gbf_menu *m)
+{
+    m->capturing = NULL;
+}
+
+gbf_menu_event gbf_menu_set_folder(gbf_menu *m, const char *key,
+                                   const char *folder)
+{
+    return set(m, key, folder);
+}
+
+/* --- Text ----------------------------------------------------------------- */
+
+static const char *file_name(const char *path)
+{
+    const char *name = path, *p;
+
+    for (p = path; *p != '\0'; p++)
+        if (*p == '/' || *p == '\\')
+            name = p + 1;
+    return name;
+}
+
+/* The value shown for it into buf (GBF_MENU_WIDTH + 1 bytes), or NULL. */
+static const char *value_text(const gbf_menu *m, const gbf_menu_item *it,
+                              char *buf)
+{
+    const char *v;
+
+    switch (it->kind) {
+    case GBF_MENU_PAGE:
+        return ">";
+    case GBF_MENU_ACTION:
+        return m->value != NULL ? m->value(m->user, it->id) : NULL;
+    case GBF_MENU_CHOICE:
+        if (it->count == 0u)
+            return NULL;
+        return (it->names != NULL ? it->names
+                                  : it->values)[choice_index(m, it)];
+    case GBF_MENU_NUMBER:
+        (void)snprintf(buf, GBF_MENU_WIDTH + 1u, "%ld%s", number_value(m, it),
+                       it->unit != NULL ? it->unit : "");
+        return buf;
+    case GBF_MENU_BINDING:
+        if (m->capturing == it->key)
+            return "...";
+        /* fall through */
+    case GBF_MENU_FOLDER:
+        v = gbf_settings_get(m->settings, it->key);
+        return v != NULL && *v != '\0' ? v : it->empty;
+    case GBF_MENU_RECENT:
+        return NULL;
+    }
+    return NULL;
+}
+
+int gbf_menu_line(const gbf_menu *m, unsigned row, char *out)
+{
+    const gbf_menu_page *p = page_of(m);
+    unsigned len = m->width - 1u; /* a blank column on the right */
+    unsigned want, pos = 0, i;
+    unsigned sel = m->stack[m->depth].selection;
+    const gbf_menu_item *it = NULL;
+    const char *label, *value;
+    char buf[GBF_MENU_WIDTH + 1];
+    size_t ll, vl;
+
+    out[0] = '\0';
+    if (row == 0u) {
+        (void)snprintf(out, len + 1u, "%s", p->title);
+        return 0;
+    }
+    if (sel == NO_ITEM) {
+        if (row == 1u)
+            (void)snprintf(out, len + 1u, " (empty)");
+        return 0;
+    }
+    want = m->stack[m->depth].scroll + row - 1u;
+    for (i = 0; i < p->count; i++) {
+        if (!visible(m, &p->items[i]))
+            continue;
+        if (pos++ == want) {
+            it = &p->items[i];
+            break;
+        }
+    }
+    if (it == NULL)
+        return 0;
+    label =
+        it->kind == GBF_MENU_RECENT ? file_name(recent_path(m, it)) : it->label;
+    value = value_text(m, it, buf);
+    out[0] = i == sel ? '>' : ' ';
+    ll = strlen(label);
+    if (ll > len - 1u)
+        ll = len - 1u;
+    memcpy(out + 1, label, ll);
+    out[1u + ll] = '\0';
+    if (value == NULL || *value == '\0' || 1u + ll + 2u >= len)
+        return i == sel;
+    vl = strlen(value);
+    {
+        size_t room = len - 1u - ll - 2u; /* after the label and two blanks */
+        size_t start = len - (vl < room ? vl : room);
+
+        memset(out + 1u + ll, ' ', start - 1u - ll);
+        if (vl <= room) {
+            memcpy(out + start, value, vl);
+        } else if (room > 3u) {
+            memcpy(out + start, "...", 3);
+            memcpy(out + start + 3u, value + vl - (room - 3u), room - 3u);
+        } else {
+            memcpy(out + start, value + vl - room, room);
+        }
+        out[len] = '\0';
+    }
+    return i == sel;
+}
