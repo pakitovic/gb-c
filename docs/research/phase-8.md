@@ -1244,7 +1244,8 @@ the clock rate). Its stages, in order:
   (`DAC_ATTACK_SPEED`, `DAC_DECAY_SPEED`), and the gain is `smooth(x) =
   3x^2 - 2x^3` of it, read once per output sample at the sample's end.
   The level a DAC holds while off comes from the core (D13).
-- Resampling by area (D31): each output sample is the exact mean of the
+- Resampling by area (D31, the maintainer's choice over SameBoy's
+  band-limited synthesis): each output sample is the exact mean of the
   mix over its share of clocks. Time is counted in units of 1 / (clock
   rate x sample rate) of a second, so a clock and a sample are both whole
   numbers of units and nothing is rounded between calls: the samples do
@@ -1346,4 +1347,4 @@ at each step and at closing.
 | D28 | The output module is a library of its own, `src/audio/` (Q4) | Maintainer, 2026-12-07 |
 | D29 | Tests a step makes pass before their mechanism leave the pending list and stay gate tests (precedent: phase 3's `timer/div_write`); D25's ROMs that stop failing that way are not `EXPECT fail` until the sweep lands (step 2) | Maintainer, 2026-12-07 |
 | D30 | `7-timing_effect` runs from power-on with the boot ROM, 10,000,000 instructions past the handoff, and SameBoy's external data bus is modelled for CPU accesses and the OAM DMA's reads (step 8; phase 7's D24 reopened) | Maintainer, 2026-12-08 |
-| D31 | The output module resamples by area: the exact mean of the mix over each sample, integer, with no latency, so D27's DAC delay is zero (step 9) | Proposed, 2026-12-08 |
+| D31 | The output module resamples by area: the exact mean of the mix over each sample, integer, with no latency, so D27's DAC delay is zero (step 9) | Maintainer, 2026-12-09 |
