@@ -38,9 +38,14 @@ endif()
 # --- The SDL3 player ----------------------------------------------------------
 option(GB_SDL3 "Build the SDL3 player (fetches and builds SDL3)" OFF)
 option(GB_SDL3_SYSTEM "Use an installed SDL3 instead of the pinned one" OFF)
+# GB_SDL3_STATUS says whether the player is built: OFF, OK or MISSING. A
+# failed fetch or build of SDL only warns, so CI, which asks for the player,
+# reads it and fails instead of passing without it (.github/workflows/ci.yml).
+set(GB_SDL3_STATUS OFF CACHE INTERNAL "")
 if(GB_SDL3)
   include(GbSdl3)
   gb_provide_sdl3(gb_sdl3_result)
+  set(GB_SDL3_STATUS ${gb_sdl3_result} CACHE INTERNAL "")
   if(gb_sdl3_result STREQUAL "OK")
     add_executable(gb_sdl3
       sdl/audio.c sdl/config.c sdl/input.c sdl/main.c sdl/menu.c sdl/video.c)

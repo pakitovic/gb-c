@@ -877,6 +877,43 @@ What the seventh step settled while building the menu (D7, D13, D30):
   frontend stands at 4,618 lines of 3,000, which the maintainer evaluates
   at the phase's close (maintainer's decision, 2026-12-09).
 
+## The CI, as built (eighth step of D27)
+
+- **Where the player is built:** every preset of the five native jobs,
+  Linux GCC and Clang, macOS, Windows MSVC and MinGW-w64
+  (`matrix.sdl3` in `.github/workflows/ci.yml`), so it is compiled with
+  `-Werror` in C17 and C11, in Debug and Release, and under each job's
+  sanitizers. The clang-tidy job configures it too, so `sdl/` is analysed
+  with the rest. The cross jobs keep the loop with no SDL and the headless
+  mode only (D12).
+- **The pin (D14):** unchanged, the full commit hash of `release-3.4.22`
+  fetched with `gb_fetch_git_commit()`. The roadmap asked for "commit and
+  SHA-256"; the maintainer kept the commit alone, as SameBoy is pinned,
+  and the roadmap was amended (2026-12-09). The source is now fetched only when
+  a build for the compiler and build type is missing, and SDL's build tree
+  is removed once installed (105 of its 140 MB on Linux GCC Debug).
+- **The cost:** with no cache, the first fetch and build of a job took
+  1.5 to 2.6 minutes and the second 35 to 90 s, 2 to 4 minutes a job
+  (run 48382544016), and SDL's Ubuntu packages, as its
+  `docs/README-linux.md` lists them, 15 to 40 s more
+  (`.github/scripts/install-sdl3-deps.sh`). Each job caches its SDL builds
+  apart from the test assets, keyed by the compiler's version,
+  `cmake/GbSdl3.cmake` and the runner image; on a hit it neither fetches
+  the source nor installs the packages, since the static library links
+  only `libm`. The marker of a build records a hash of the commit and of
+  SDL's configure arguments, so a local build made with other ones is
+  made again.
+- **No silent pass:** a failed fetch or build only warns at configure
+  time (sixth step), so the build records `GB_SDL3_STATUS` (`OFF`, `OK` or
+  `MISSING`) and each job fails when it is not `OK`, as the SameBoy
+  comparisons do with `GB_SAMEBOY_STATUS`. Without SDL's packages, Linux
+  configures to `MISSING` (SDL's X11 check), which is the failure this
+  catches.
+- **No player tests:** the player is the thin layer over the loop, whose
+  tests run on every target; running it needs a window and an audio
+  device, and it is checked by hand on the maintainer's Mac (gate,
+  day-to-day use).
+
 ## Decision log
 
 | # | Decision | Date | By |

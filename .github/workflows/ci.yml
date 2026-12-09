@@ -120,6 +120,23 @@
 # cost about the same, so striding spreads each family evenly. The split
 # holds in every event, the nightly run included.
 #
+# The SDL3 player (src/frontends/sdl3/sdl/, the executable gb-c) is built
+# in every preset of the native jobs, Linux, macOS and Windows
+# (matrix.sdl3; ROADMAP, phase 9), and analysed by clang-tidy; the cross
+# jobs build only the loop with no SDL and the headless mode, which run
+# everywhere (docs/research/phase-9.md, D12). SDL 3.4.22 is fetched by its
+# full commit hash and built from source (cmake/GbSdl3.cmake, D14), once
+# per compiler and build type (Debug and Release on each job): with no
+# cache, the first fetch and build took 1.5-2.6 minutes and the second
+# 35-90 s, 2-4 minutes a job, and SDL's Ubuntu packages 15-40 s more
+# (run 48382544016; .github/scripts/install-sdl3-deps.sh). Those
+# builds, without SDL's source, are cached per job, so a hit costs only the
+# restore. A failed fetch or build only warns at configure time, so each
+# job checks GB_SDL3_STATUS and fails rather than pass without the player.
+# The player has no tests of its own: it is the thin layer over the loop,
+# whose tests run on every target; it is checked by hand on the
+# maintainer's Mac (the phase 9 checklist).
+#
 # Windows has two jobs on purpose: MSVC is the only supported compiler
 # outside the GNU family, so it catches extensions GCC and Clang accept;
 # MinGW-w64 is the GCC toolchain most Windows builds of libretro cores use.
@@ -270,8 +287,32 @@ jobs:
       - name: Cache downloaded test assets
         uses: actions/cache@v6
         with:
-          path: ${{ github.workspace }}/.cache/gb-assets
+          # SDL3's builds have a cache of their own (see build-test).
+          path: |
+            ${{ github.workspace }}/.cache/gb-assets
+            !${{ github.workspace }}/.cache/gb-assets/sdl3-*
           key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake', 'tests/roms/*.cmake', 'tools/sameboy-compare/sameboy.cmake') }}
+      # The SDL3 player is analysed too, so the dev preset configures it,
+      # which fetches and builds SDL with Clang (see build-test). That build
+      # is cached; on a miss it needs SDL's Linux packages.
+      - name: Read the runner image and Clang versions
+        id: image
+        run: |
+          echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+          echo "compiler=$(clang --version | head -n 1 | cksum | cut -d' ' -f1)" \
+            >> "$GITHUB_OUTPUT"
+      - name: Cache the SDL3 build
+        id: sdl3-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ github.workspace }}/.cache/gb-assets/sdl3-*
+            !${{ github.workspace }}/.cache/gb-assets/sdl3-*/src
+          key: sdl3-tidy-${{ steps.image.outputs.compiler }}-${{ hashFiles('cmake/GbSdl3.cmake') }}-${{ steps.image.outputs.version }}
+      - name: Install SDL3's Linux build dependencies
+        if: steps.sdl3-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 10
+        run: .github/scripts/install-sdl3-deps.sh
       - name: Install clang-tidy
         run: |
           python3 -m venv "$RUNNER_TEMP/clang-tidy"
@@ -279,7 +320,12 @@ jobs:
       - name: Configure the dev preset with Clang
         env:
           CC: clang
-        run: cmake --preset dev
+        run: |
+          cmake --preset dev -DGB_SDL3=ON
+          grep -qx 'GB_SDL3_STATUS:INTERNAL=OK' build/dev/CMakeCache.txt || {
+            echo "::error::the SDL3 player is not configured"
+            exit 1
+          }
       # Every translation unit tracked by git: SameBoy's sources, which sit
       # in the asset cache, are the oracle and not analysed.
       - name: Analyse every translation unit
@@ -309,6 +355,7 @@ jobs:
       matrix:
         include:
           - name: Linux x86-64 GCC
+            sdl3: true
             os: ubuntu-24.04
             cc: gcc
             presets: dev dev-c11 asan-ubsan release
@@ -317,6 +364,7 @@ jobs:
             sameboy_shard: 1
             abi: LITTLE_ENDIAN LP64 SIGNED
           - name: Linux x86-64 Clang
+            sdl3: true
             os: ubuntu-24.04
             cc: clang
             presets: dev dev-c11 asan-ubsan release
@@ -324,6 +372,7 @@ jobs:
             sameboy_shard: 2
             abi: LITTLE_ENDIAN LP64 SIGNED
           - name: macOS ARM64 Clang
+            sdl3: true
             os: macos-15
             cc: clang
             presets: dev dev-c11 asan-ubsan release
@@ -418,12 +467,14 @@ jobs:
             rom_preset: arm32-asan-ubsan
             abi: LITTLE_ENDIAN ILP32 UNSIGNED
           - name: Windows x64 MSVC
+            sdl3: true
             os: windows-2025
             cc: cl
             # MSVC has no UBSan: its sanitizer preset is ASan only.
             presets: dev dev-c11 asan release
             abi: LITTLE_ENDIAN LLP64 SIGNED
           - name: Windows x64 MinGW-w64 GCC
+            sdl3: true
             os: windows-2025
             cc: gcc
             shell: msys2 {0}
@@ -465,7 +516,10 @@ jobs:
       - name: Cache downloaded test assets
         uses: actions/cache@v6
         with:
-          path: ${{ github.workspace }}/.cache/gb-assets
+          # SDL3's builds have a cache of their own (see build-test).
+          path: |
+            ${{ github.workspace }}/.cache/gb-assets
+            !${{ github.workspace }}/.cache/gb-assets/sdl3-*
           key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake', 'tests/roms/*.cmake', 'tools/sameboy-compare/sameboy.cmake') }}
 
       # Puts cl, link, the Windows SDK, CMake and Ninja on PATH.
@@ -512,10 +566,25 @@ jobs:
       # fresh set.
       # ImageOS and ImageVersion are runner environment variables, not part
       # of the env context, so they reach the cache key through an output.
-      - name: Read the runner image version
-        if: matrix.cross
+      # The SDL3 builds' key also takes the compiler's version (below): MSYS2
+      # updates MinGW-w64 GCC apart from the image, and a key that still
+      # hit would restore no build for the new compiler, so SDL would be
+      # built on every run and, on Linux, without its packages.
+      - name: Read the runner image and compiler versions
+        if: matrix.cross || matrix.sdl3
         id: image
-        run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+          if [ "${{ matrix.sdl3 }}" = true ]; then
+            if [ "$CC" = cl ]; then
+              compiler=$(cl 2>&1 | head -n 1)
+            else
+              compiler=$("$CC" --version | head -n 1)
+            fi
+            echo "Compiler: $compiler"
+            echo "compiler=$(printf '%s' "$compiler" | cksum | cut -d' ' -f1)" \
+              >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Cache cross toolchain packages
         if: matrix.cross
@@ -541,6 +610,29 @@ jobs:
           # private to _apt; the cache action saves them as the runner user.
           sudo rm -rf "$APT_ARCHIVES/partial" "$APT_ARCHIVES/lock"
           sudo chown -R "$(id -u):$(id -g)" "$APT_ARCHIVES"
+
+      # The SDL3 player (matrix.sdl3, see the header). SDL is built once
+      # per compiler and build type into the asset cache; those builds,
+      # without SDL's source, are cached apart from the test assets, keyed
+      # by the compiler's version, the pin (cmake/GbSdl3.cmake) and the
+      # runner image. A hit needs neither the source nor
+      # SDL's Linux packages: the static library links only libm.
+      - name: Cache the SDL3 builds
+        if: matrix.sdl3
+        id: sdl3-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ github.workspace }}/.cache/gb-assets/sdl3-*
+            !${{ github.workspace }}/.cache/gb-assets/sdl3-*/src
+          key: sdl3-${{ runner.os }}-${{ matrix.cc }}-${{ steps.image.outputs.compiler }}-${{ hashFiles('cmake/GbSdl3.cmake') }}-${{ steps.image.outputs.version }}
+
+      - name: Install SDL3's Linux build dependencies
+        if: >-
+          matrix.sdl3 && runner.os == 'Linux'
+          && steps.sdl3-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 10
+        run: .github/scripts/install-sdl3-deps.sh
 
       - name: Show tool versions
         run: |
@@ -605,7 +697,21 @@ jobs:
               shard=${{ matrix.sameboy_shard }}
               ctest_args="$ctest_args -LE ^sameboy-compare$"
             fi
-            cmake --preset "$preset" $abi_args $sameboy_args
+            # The SDL3 player in every preset of the native jobs (see the
+            # header). A failed SDL fetch or build only warns at configure
+            # time, so its status is checked.
+            sdl3_args=
+            if [ "${{ matrix.sdl3 }}" = true ]; then
+              sdl3_args=-DGB_SDL3=ON
+            fi
+            cmake --preset "$preset" $abi_args $sameboy_args $sdl3_args
+            if [ -n "$sdl3_args" ]; then
+              grep -qx 'GB_SDL3_STATUS:INTERNAL=OK' \
+                "build/$preset/CMakeCache.txt" || {
+                echo "::error::the SDL3 player is not configured in $preset"
+                exit 1
+              }
+            fi
             cmake --build --preset "$preset" --parallel
             if [ -n "$shard" ]; then
               # A failed SameBoy fetch registers every comparison as

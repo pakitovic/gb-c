@@ -54,14 +54,6 @@ function(gb_provide_sdl3 result_var)
 
   string(SUBSTRING "${GB_SDL3_COMMIT}" 0 12 short)
   set(src "${GB_ASSET_CACHE_DIR}/sdl3-${short}/src")
-  gb_fetch_git_commit(sdl3 "${GB_SDL3_URL}" "${GB_SDL3_COMMIT}" "${src}"
-                      fetched)
-  if(NOT fetched STREQUAL "OK")
-    message(STATUS "SDL3 ${GB_SDL3_VERSION} could not be fetched: the SDL3 "
-                   "player is not built")
-    set(${result_var} MISSING PARENT_SCOPE)
-    return()
-  endif()
 
   # One build per compiler and build type: the cache is shared between
   # build trees (GB_ASSET_CACHE_DIR).
@@ -75,30 +67,50 @@ function(gb_provide_sdl3 result_var)
   set(prefix "${root}/install")
   set(marker "${root}/.gb-sdl3-built")
 
-  if(NOT EXISTS "${marker}")
+  # SDL's configure arguments, and with them the commit, are recorded in
+  # the marker: a build made with other ones, after an edit of this file,
+  # is made again.
+  set(args
+      -S "${src}" -B "${root}/build"
+      -G "${CMAKE_GENERATOR}"
+      "-DCMAKE_BUILD_TYPE=${type}"
+      "-DCMAKE_INSTALL_PREFIX=${prefix}"
+      "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
+      -DSDL_SHARED=OFF -DSDL_STATIC=ON
+      -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+      -DSDL_INSTALL_DOCS=OFF)
+  if(CMAKE_GENERATOR_PLATFORM)
+    list(APPEND args -A "${CMAKE_GENERATOR_PLATFORM}")
+  endif()
+  if(CMAKE_OSX_ARCHITECTURES)
+    list(APPEND args "-DCMAKE_OSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}")
+  endif()
+  if(MSVC)
+    # The same C runtime as gb-c's targets (CMake's default, by
+    # configuration).
+    list(APPEND args -DSDL_FORCE_STATIC_VCRT=OFF)
+  endif()
+  string(SHA256 signature "${GB_SDL3_COMMIT};${args}")
+  set(built "")
+  if(EXISTS "${marker}")
+    file(READ "${marker}" built)
+    string(STRIP "${built}" built)
+  endif()
+
+  # The source is fetched only to build: a build already installed for this
+  # flavour, such as one CI restored from its cache, needs no source.
+  if(NOT built STREQUAL signature)
+    gb_fetch_git_commit(sdl3 "${GB_SDL3_URL}" "${GB_SDL3_COMMIT}" "${src}"
+                        fetched)
+    if(NOT fetched STREQUAL "OK")
+      message(STATUS "SDL3 ${GB_SDL3_VERSION} could not be fetched: the "
+                     "SDL3 player is not built")
+      set(${result_var} MISSING PARENT_SCOPE)
+      return()
+    endif()
     message(STATUS "Building SDL3 ${GB_SDL3_VERSION} into ${prefix} "
                    "(once; a few minutes)")
     file(REMOVE_RECURSE "${root}")
-    set(args
-        -S "${src}" -B "${root}/build"
-        -G "${CMAKE_GENERATOR}"
-        "-DCMAKE_BUILD_TYPE=${type}"
-        "-DCMAKE_INSTALL_PREFIX=${prefix}"
-        "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
-        -DSDL_SHARED=OFF -DSDL_STATIC=ON
-        -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
-        -DSDL_INSTALL_DOCS=OFF)
-    if(CMAKE_GENERATOR_PLATFORM)
-      list(APPEND args -A "${CMAKE_GENERATOR_PLATFORM}")
-    endif()
-    if(CMAKE_OSX_ARCHITECTURES)
-      list(APPEND args "-DCMAKE_OSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}")
-    endif()
-    if(MSVC)
-      # The same C runtime as gb-c's targets (CMake's default, by
-      # configuration).
-      list(APPEND args -DSDL_FORCE_STATIC_VCRT=OFF)
-    endif()
     foreach(step configure build)
       if(step STREQUAL "configure")
         set(cmd "${CMAKE_COMMAND}" ${args})
@@ -118,7 +130,11 @@ function(gb_provide_sdl3 result_var)
         return()
       endif()
     endforeach()
-    file(WRITE "${marker}" "${GB_SDL3_COMMIT}\n")
+    # The build tree is three times the size of the installed library and
+    # is not used again; removing it keeps the asset cache, and CI's cache
+    # of it, small.
+    file(REMOVE_RECURSE "${root}/build")
+    file(WRITE "${marker}" "${signature}\n")
   endif()
 
   find_package(SDL3 CONFIG REQUIRED PATHS "${prefix}" NO_DEFAULT_PATH)
