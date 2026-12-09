@@ -436,6 +436,12 @@ list(APPEND gb_sc_audio_tests sameboy_audio_apu-noise)
 # on, and power off and on with NR50 and NR51 written while off: about
 # 30,000 M-cycles after the boot ROM's 334 frames.
 list(APPEND gb_sc_audio_tests sameboy_audio_apu-mix)
+# STOP with two channels playing (apu_rom.h; D22 tenth step, open
+# question 5): entered with IME clear, the APU and DIV stand 4 clocks more
+# after the wake-up, and SameBoy's sample count with them, which the tool
+# makes up for (sameboy_side.c, on_sample()); then with IME set. Each STOP
+# ends with a press, given in clocks from the handoff.
+list(APPEND gb_sc_audio_tests sameboy_audio_apu-stop)
 list(APPEND gb_sc_tests ${gb_sc_audio_tests})
 
 if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
@@ -829,6 +835,14 @@ add_test(NAME sameboy_audio_apu-mix
   COMMAND sameboy-compare audio --boot-rom "${gb_sc_boot_rom}"
           --synthetic apu-mix --frames 360)
 set_tests_properties(sameboy_audio_apu-mix PROPERTIES
+  SKIP_RETURN_CODE 77
+  PASS_REGULAR_EXPRESSION "^no difference in 360 frames")
+add_test(NAME sameboy_audio_apu-stop
+  COMMAND sameboy-compare audio --boot-rom "${gb_sc_boot_rom}"
+          --synthetic apu-stop --frames 360
+          --input 100000:a:press --input 200000:a:release
+          --input 400000:a:press --input 500000:a:release)
+set_tests_properties(sameboy_audio_apu-stop PROPERTIES
   SKIP_RETURN_CODE 77
   PASS_REGULAR_EXPRESSION "^no difference in 360 frames")
 
