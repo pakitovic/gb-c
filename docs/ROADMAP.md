@@ -4,7 +4,7 @@ Each phase has a scope, deliverables and a **gate**: objective criteria that mus
 
 States: `[ ]` pending · `[~]` in progress · `[x]` closed
 
-> **Active phase: 8.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
+> **Active phase: 9.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
 
 Every phase follows the cycle in `AGENTS.md`: research dossier → development → dossier review → held-out run.
 
@@ -234,7 +234,7 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 ---
 
-## Phase 8 — DMG APU `[~]`
+## Phase 8 — DMG APU `[x]`
 
 **Scope:** the DMG audio processing unit behind `$FF10`–`$FF3F`: the frame sequencer driven by the system counter's `DIV` bit 4 (DIV-APU), `NR52` power, the two pulse channels with length, envelope and CH1's sweep, the wave channel and its RAM, the noise channel and its LFSR, the DACs and the `NR51`/`NR50` mix (Pan Docs, "Audio", "Audio Registers", "Audio Details"; GBCTR has no APU chapter). SameBoy is the model (`Core/apu.c`), DMG-B only; `PCM12`/`PCM34` and the CGB differences are phase 17. The APU runs in SameBoy's clock domain, 2 MiHz APU cycles with its `lf_div` and CH4 `alignment` as state, advanced in blocks from the same counter as the timer: gb-cycle's channel 4 never matched SameBoy on Zelda after translating that bookkeeping to T-cycles by hand (`docs/research/phase-8.md`). Research dossier: `docs/research/phase-8.md`.
 
@@ -251,21 +251,21 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 - Test lists: Blargg `dmg_sound` (c-sp v7.0, already fetched), docboy's APU ROMs fetched file by file from its pinned commit with SHA-256, c-sp's Gambatte `sound/` ROMs with a DMG result, SameSuite and Mooneye from c-sp v7.0, four local commercial ROMs (`skipped` when missing).
 
 **Gate**
-- [ ] Blargg `dmg_sound`: the twelve singles (`$A000`) and the combined ROM against SameBoy's image (c-sp v7.0: on hardware it repeats forever).
-- [ ] docboy `apu/*` (320) and `boot/boot_regs_audio`, `boot_regs_audio_off` (result byte `$FFF0`). SameBoy fails eleven `ch1_period_sweep_*`, one-step edges of its delayed sweep calculation, read in the dossier against docboy's model and registered `EXPECT fail` (maintainer's decision, `docs/research/phase-8.md`, D25).
-- [ ] Gambatte `sound/` with a DMG `outaudio` result (89; DMG-CPU-08, revision unknown, so failures are compared with SameBoy first, `AGENTS.md`). SameBoy misses three, one-cycle edges registered `EXPECT fail` (`docs/research/phase-8.md`, D19).
-- [ ] SameSuite `apu/div_write_trigger` and `div_write_trigger_10` (verified on a DMG-B), Mooneye `bits/unused_hwio-GS` and `boot_hwio-dmgABCmgb` (`docs/research/phase-4.md`, D7).
-- [ ] `tools/sameboy-compare` finds no divergence (registers and `CY`) on Blargg `oam_bug/7-timing_effect` for 10,000,000 instructions past the `0x0100` handoff, cut at 6,657,800 in phase 6 by its read of `NR10` (`docs/research/phase-6.md`, D8). It runs from power-on with the boot ROM on both cores (12,205,200 entries), since its runaway code reads the boot ROM's logo from VRAM, which the post-boot path does not draw (`docs/research/phase-4.md`, D9), and it needs SameBoy's external data bus (maintainer's decision, `docs/research/phase-8.md`, D30).
-- [ ] `tools/sameboy-compare audio` finds no difference on the `dmg_sound` singles and on a synthetic ROM that writes `NR43` and `NR42` at every APU cycle phase of a running CH4, so each glitch case has a test that turns red without it.
-- [ ] `tools/sameboy-compare audio` finds no difference from power-on on four local commercial ROMs: Zelda: Link's Awakening (6,500 frames, its intro, which writes `NR43` with CH4 playing and takes the DMG delayed start, and its title tune), Donkey Kong (4,000 frames; phase 4's frame comparison stopped on its `NR51` read at frame 355), Metroid II (8,000 frames, its title tune and intro demo), all with no input, and Super Mario Land (4,000 frames), which plays nothing without input and gets one Start press at frame 700 through the input script; `skipped` in CI and checked on the maintainer's machine (maintainer's decisions, 2026-12-07; `docs/research/phase-8.md`, D21, D26).
-- [ ] Unit tests for each mechanism of the deliverables, each citing its source, and for the output module (high-pass filter against Pan Docs' formula, resampling independent of the emulated state).
-- [ ] Dossier review done.
-- [ ] **Held-out** tests run at the end: Gambatte's 50 `sound/` ROMs with a DMG screen result (`_out<hex>`, judged against Gambatte's digit patterns). Failures are analysed by mechanism; debugged tests become normal gate tests (maintainer's decision, 2026-12-07).
-- [ ] APU (`src/core/apu.c`) within its budget of 2,500 lines and the output module (`src/audio/`) within its 600 (`AGENTS.md`).
+- [x] Blargg `dmg_sound`: the twelve singles (`$A000`) and the combined ROM against SameBoy's image (c-sp v7.0: on hardware it repeats forever).
+- [x] docboy `apu/*` (320) and `boot/boot_regs_audio`, `boot_regs_audio_off` (result byte `$FFF0`). SameBoy fails eleven `ch1_period_sweep_*`, one-step edges of its delayed sweep calculation, read in the dossier against docboy's model and registered `EXPECT fail` (maintainer's decision, `docs/research/phase-8.md`, D25).
+- [x] Gambatte `sound/` with a DMG `outaudio` result (89; DMG-CPU-08, revision unknown, so failures are compared with SameBoy first, `AGENTS.md`). SameBoy misses three, one-cycle edges registered `EXPECT fail` (`docs/research/phase-8.md`, D19).
+- [x] SameSuite `apu/div_write_trigger` and `div_write_trigger_10` (verified on a DMG-B), Mooneye `bits/unused_hwio-GS` and `boot_hwio-dmgABCmgb` (`docs/research/phase-4.md`, D7).
+- [x] `tools/sameboy-compare` finds no divergence (registers and `CY`) on Blargg `oam_bug/7-timing_effect` for 10,000,000 instructions past the `0x0100` handoff, cut at 6,657,800 in phase 6 by its read of `NR10` (`docs/research/phase-6.md`, D8). It runs from power-on with the boot ROM on both cores (12,205,200 entries), since its runaway code reads the boot ROM's logo from VRAM, which the post-boot path does not draw (`docs/research/phase-4.md`, D9), and it needs SameBoy's external data bus (maintainer's decision, `docs/research/phase-8.md`, D30).
+- [x] `tools/sameboy-compare audio` finds no difference on the `dmg_sound` singles and on a synthetic ROM that writes `NR43` and `NR42` at every APU cycle phase of a running CH4, so each glitch case has a test that turns red without it.
+- [x] `tools/sameboy-compare audio` finds no difference from power-on on four local commercial ROMs: Zelda: Link's Awakening (6,500 frames, its intro, which writes `NR43` with CH4 playing and takes the DMG delayed start, and its title tune), Donkey Kong (4,000 frames; phase 4's frame comparison stopped on its `NR51` read at frame 355), Metroid II (8,000 frames, its title tune and intro demo), all with no input, and Super Mario Land (4,000 frames), which plays nothing without input and gets one Start press at frame 700 through the input script; `skipped` in CI and checked on the maintainer's machine (maintainer's decisions, 2026-12-07; `docs/research/phase-8.md`, D21, D26). All four match, change by change (`docs/research/phase-8.md`, "Commercial ROMs").
+- [x] Unit tests for each mechanism of the deliverables, each citing its source, and for the output module (high-pass filter against Pan Docs' formula, resampling independent of the emulated state).
+- [x] Dossier review done.
+- [x] **Held-out** tests run at the end: Gambatte's 50 `sound/` ROMs with a DMG screen result (`_out<hex>`, judged against Gambatte's digit patterns). Failures are analysed by mechanism; debugged tests become normal gate tests (maintainer's decision, 2026-12-07). 49 of 50 passed on the first run; `ch2_late_reset_nr52_2b` fails as SameBoy fails it and is kept `EXPECT fail` (maintainer's decision, `docs/research/phase-8.md`, D32).
+- [x] APU (`src/core/apu.c`) within its budget of 2,500 lines and the output module (`src/audio/`) within its 600 (`AGENTS.md`): 1,499 and 347 at closing.
 
 ---
 
-## Phase 9 — SDL3 frontend `[ ]`
+## Phase 9 — SDL3 frontend `[~]`
 
 **Scope:** a frontend for day-to-day use on PC, built on SDL3, with rewind and fast forward; the debug switches, core and UI together; and the persistence layer's first library. The frontend drives emulated time itself, since the core never paces itself (`AGENTS.md`, rule 7), and it reaches the core only through `include/gb/gb.h` and phase 8's output module (`include/gb/gb_audio.h`). Research notes: `docs/research/phase-9-notes.md`.
 
