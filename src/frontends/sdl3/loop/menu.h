@@ -151,6 +151,21 @@ gbf_menu_event gbf_menu_set_folder(gbf_menu *m, const char *key,
  * is the selected one, else 0; an empty line past the last item is "". */
 int gbf_menu_line(const gbf_menu *m, unsigned row, char *out);
 
+/* The gamepad buttons that enter and go back in the menu, as the host's
+ * numbers (SDL's; -1 when unbound): those bound to the Game Boy's A and
+ * Start enter, those bound to B and the menu action go back, as SameBoy's
+ * menu reads its mapped A and B (SDL/gui.c:2534-2538); south and east
+ * stand in only when bound to none of the four. */
+typedef struct gbf_menu_pad {
+    int a, b, start, menu;
+    int south, east;
+} gbf_menu_pad;
+
+/* Sets *in to what button does in the menu and returns 1, or returns 0
+ * when it does nothing there (the D-pad is the host's). */
+int gbf_menu_pad_button(const gbf_menu_pad *pad, int button,
+                        gbf_menu_input *in);
+
 #ifdef __cplusplus
 }
 #endif

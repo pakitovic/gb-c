@@ -397,3 +397,20 @@ int gbf_menu_line(const gbf_menu *m, unsigned row, char *out)
     }
     return i == sel;
 }
+
+int gbf_menu_pad_button(const gbf_menu_pad *pad, int button, gbf_menu_input *in)
+{
+    if (button < 0)
+        return 0;
+    int bound = button == pad->a || button == pad->start || button == pad->b
+                || button == pad->menu;
+
+    if (button == pad->a || button == pad->start
+        || (!bound && button == pad->south))
+        *in = GBF_MENU_ENTER;
+    else if (bound || button == pad->east)
+        *in = GBF_MENU_BACK;
+    else
+        return 0;
+    return 1;
+}

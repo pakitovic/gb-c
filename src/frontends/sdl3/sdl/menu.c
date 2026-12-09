@@ -483,12 +483,18 @@ static void button_down(gbs_app *app, SDL_GamepadButton b)
         input(app, GBF_MENU_LEFT);
     else if (b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT)
         input(app, GBF_MENU_RIGHT);
-    else if (b == SDL_GAMEPAD_BUTTON_SOUTH || b == pad[GBS_A]
-             || b == pad[GBS_START])
-        input(app, GBF_MENU_ENTER);
-    else if (b == SDL_GAMEPAD_BUTTON_EAST || b == pad[GBS_B]
-             || b == pad[GBS_MENU])
-        input(app, GBF_MENU_BACK);
+    else {
+        const gbf_menu_pad roles = {pad[GBS_A],
+                                    pad[GBS_B],
+                                    pad[GBS_START],
+                                    pad[GBS_MENU],
+                                    SDL_GAMEPAD_BUTTON_SOUTH,
+                                    SDL_GAMEPAD_BUTTON_EAST};
+        gbf_menu_input in;
+
+        if (gbf_menu_pad_button(&roles, (int)b, &in))
+            input(app, in);
+    }
 }
 
 /* The left stick moves once each time it crosses SameBoy's threshold. */

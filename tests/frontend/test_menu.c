@@ -479,6 +479,54 @@ static void test_sizes_are_bounded(gbt_ctx *t)
     free(s);
 }
 
+/* A gamepad button in the menu: the buttons bound to the Game Boy's A and
+ * Start enter, those bound to B and the menu go back, as SameBoy's menu
+ * reads its mapped A and B (SDL/gui.c:2534-2538); south and east stand in
+ * only when bound to none of them. Buttons are numbers here, as SDL's. */
+enum {
+    SOUTH = 0,
+    EAST = 1,
+    WEST = 2,
+    NORTH = 3,
+    BACK = 4,
+    GUIDE = 5,
+    START = 6
+};
+
+static void test_pad_buttons_follow_the_bindings(gbt_ctx *t)
+{
+    gbf_menu_pad xbox = {SOUTH, EAST, START, GUIDE, SOUTH, EAST};
+    gbf_menu_pad nintendo = {EAST, SOUTH, START, GUIDE, SOUTH, EAST};
+    gbf_menu_pad unbound = {NORTH, WEST, START, GUIDE, SOUTH, EAST};
+    gbf_menu_input in = GBF_MENU_UP;
+
+    /* The default layout: south enters, east goes back. */
+    GBT_CHECK(t,
+              gbf_menu_pad_button(&xbox, SOUTH, &in) && in == GBF_MENU_ENTER);
+    GBT_CHECK(t, gbf_menu_pad_button(&xbox, EAST, &in) && in == GBF_MENU_BACK);
+    /* A and B swapped: the bindings win over the positions. */
+    GBT_CHECK(t, gbf_menu_pad_button(&nintendo, EAST, &in)
+                     && in == GBF_MENU_ENTER);
+    GBT_CHECK(t, gbf_menu_pad_button(&nintendo, SOUTH, &in)
+                     && in == GBF_MENU_BACK);
+    /* Start enters and the menu button goes back, whatever A and B are. */
+    GBT_CHECK(t, gbf_menu_pad_button(&nintendo, START, &in)
+                     && in == GBF_MENU_ENTER);
+    GBT_CHECK(t, gbf_menu_pad_button(&nintendo, GUIDE, &in)
+                     && in == GBF_MENU_BACK);
+    /* South and east stand in when bound to none of the four. */
+    GBT_CHECK(t, gbf_menu_pad_button(&unbound, NORTH, &in)
+                     && in == GBF_MENU_ENTER);
+    GBT_CHECK(t,
+              gbf_menu_pad_button(&unbound, WEST, &in) && in == GBF_MENU_BACK);
+    GBT_CHECK(t, gbf_menu_pad_button(&unbound, SOUTH, &in)
+                     && in == GBF_MENU_ENTER);
+    GBT_CHECK(t,
+              gbf_menu_pad_button(&unbound, EAST, &in) && in == GBF_MENU_BACK);
+    /* Any other button does nothing in the menu. */
+    GBT_CHECK(t, !gbf_menu_pad_button(&xbox, BACK, &in));
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -498,6 +546,8 @@ int main(void)
         {"closed menu ignores input", test_closed_menu_ignores_input},
         {"depth is bounded", test_depth_is_bounded},
         {"sizes are bounded", test_sizes_are_bounded},
+        {"pad buttons follow the bindings",
+         test_pad_buttons_follow_the_bindings},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }
