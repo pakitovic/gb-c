@@ -646,12 +646,22 @@ jobs:
                 return
               fi
               list="$RUNNER_TEMP/shard-tests.txt"
-              ctest --preset "$preset" -N "$@" \
-                | sed -nE 's/^ *Test +#[0-9]+: (.*)$/\1/p' \
-                | awk -v k="${{ matrix.shard }}" -v n="${{ matrix.shards }}" \
-                    '(NR - k) % n == 0 ||
-                     /^(test_build_mode|test_byte_order|test_data_model|selftest_[a-z]+_canary)$/' \
-                > "$list"
+              all="$RUNNER_TEMP/selected-tests.txt"
+              listing=$(ctest --preset "$preset" -N "$@")
+              printf '%s\n' "$listing" \
+                | sed -nE 's/^ *Test +#[0-9]+: (.*)$/\1/p' > "$all"
+              # If CTest ever printed its list differently, no name would
+              # be read and every shard would pass with no test run.
+              total=$(printf '%s\n' "$listing" \
+                | sed -nE 's/^Total Tests: ([0-9]+)$/\1/p')
+              if [ "$(wc -l < "$all")" -ne "${total:--1}" ]; then
+                echo "::error::read $(wc -l < "$all") test names, CTest lists ${total:-none}"
+                exit 1
+              fi
+              awk -v k="${{ matrix.shard }}" -v n="${{ matrix.shards }}" \
+                '(NR - k) % n == 0 ||
+                 /^(test_build_mode|test_byte_order|test_data_model|selftest_[a-z]+_canary)$/' \
+                "$all" > "$list"
               echo "This shard runs $(wc -l < "$list") of these tests."
               ctest --preset "$preset" "$@" --tests-from-file "$list"
             }
