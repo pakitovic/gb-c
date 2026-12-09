@@ -91,17 +91,43 @@ int gbsc_pcm_write_wav(const gbsc_pcm *p, uint32_t rate, FILE *out)
     return rc;
 }
 
+/* The start of the window of a, stepping by a quarter window, that holds
+ * the most energy: where the music is, not a power-on pop before a
+ * silence (independent review of PR #115, B1). */
+static size_t loudest_window(const gbsc_pcm *a, size_t window)
+{
+    size_t n = a->count / 2u, step = window / 4u, start, best = 0;
+    double best_sum = -1.0;
+
+    if (step == 0u)
+        step = 1u;
+    for (start = 0; start < n; start += step) {
+        double sum = 0.0;
+        size_t i;
+
+        for (i = start; i < start + window && i < n; i++) {
+            double l = a->samples[2u * i], r = a->samples[2u * i + 1u];
+
+            sum += l * l + r * r;
+        }
+        if (sum > best_sum) {
+            best_sum = sum;
+            best = start;
+        }
+        if (start + window >= n)
+            break;
+    }
+    return best_sum > 0.0 ? best : n;
+}
+
 long gbsc_pcm_lag(const gbsc_pcm *a, const gbsc_pcm *b, long max_lag,
                   size_t window)
 {
-    size_t start = 0, n = a->count / 2u;
+    size_t start = loudest_window(a, window), n = a->count / 2u;
     long lag, best = 0;
     double best_sum = -1.0;
 
-    while (start < n && a->samples[2u * start] == 0
-           && a->samples[2u * start + 1u] == 0)
-        start++;
-    if (start == n)
+    if (start >= n)
         return 0;
     for (lag = -max_lag; lag <= max_lag; lag++) {
         double sum = 0.0;

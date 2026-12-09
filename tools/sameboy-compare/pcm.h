@@ -46,9 +46,10 @@ void gbsc_pcm_end_frame(gbsc_pcm *p);
 int gbsc_pcm_write_wav(const gbsc_pcm *p, uint32_t rate, FILE *out);
 
 /* The lag in stereo samples, within -max_lag to max_lag, for which b
- * shifted by it (b[i + lag] against a[i]) is closest to a, by the sum of
- * squared differences over window stereo samples from a's first sample
- * that is not silent. 0 when a is silent. */
+ * shifted by it (b[i + lag] against a[i]) is closest to a, by the mean
+ * squared difference over the window stereo samples of a that hold the
+ * most energy (windows a quarter window apart), so a power-on pop before
+ * a silence does not decide it. 0 when a is silent. */
 long gbsc_pcm_lag(const gbsc_pcm *a, const gbsc_pcm *b, long max_lag,
                   size_t window);
 

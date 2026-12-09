@@ -81,6 +81,27 @@ static void test_lag_either_way(gbt_ctx *t)
     }
 }
 
+/* A pop at the same place in both, a long silence, then the sound, b's
+ * late by 32: the lag is the sound's, not the pop's (review of PR #115,
+ * B1: SameBoy's power-on pop came first and gave 33 instead of 32). */
+static void test_lag_follows_the_sound_not_a_pop(gbt_ctx *t)
+{
+    gbsc_pcm a, b;
+    unsigned i;
+
+    gbsc_pcm_init(&a);
+    gbsc_pcm_init(&b);
+    for (i = 0; i < 4u; i++) {
+        gbsc_pcm_push(&a, 3000, 3000);
+        gbsc_pcm_push(&b, 3000, 3000);
+    }
+    fill(&a, 3000u, 4000u, 11u);
+    fill(&b, 3032u, 4000u, 11u);
+    GBT_CHECK(t, gbsc_pcm_lag(&a, &b, 64, 2000u) == 32);
+    gbsc_pcm_free(&a);
+    gbsc_pcm_free(&b);
+}
+
 static void test_silent_stream_has_no_lag(gbt_ctx *t)
 {
     gbsc_pcm a, b;
@@ -134,6 +155,8 @@ int main(void)
     static const gbt_case cases[] = {
         {"WAV bytes", test_wav_bytes},
         {"lag either way", test_lag_either_way},
+        {"lag follows the sound, not a pop",
+         test_lag_follows_the_sound_not_a_pop},
         {"silent stream has no lag", test_silent_stream_has_no_lag},
         {"frame difference", test_frame_diff},
     };

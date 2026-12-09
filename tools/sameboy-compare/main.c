@@ -575,7 +575,7 @@ static void print_event(const char *side, const gbsc_audio_event *e)
 #define PCM_RATE    48000u
 /* SameBoy's band-limited synthesis is 32 samples behind at 48 kHz (D27,
  * the independent review of PR #114, S4); the search looks a little
- * wider, over one second of sound. */
+ * wider, over the loudest second (pcm.h). */
 #define PCM_MAX_LAG 64L
 #define PCM_WINDOW  48000u
 
@@ -631,6 +631,12 @@ static int run_pcm(const options *o, const uint8_t *boot, size_t boot_size,
         gbsc_sameboy_set_script(sb, &o->script);
         gbsc_gbc_set_script(gc, &o->script);
         gbsc_sameboy_set_pcm(sb, PCM_RATE, push_pcm, &sb_pcm);
+        /* The module is connected after gbsc_gbc_new() has powered the
+         * core on, which reported its values at clock 0 (gb.h asks for
+         * gb_audio_reset() before gb_reset()). With the boot ROM, which
+         * audio always takes, every one of them is 0, as gb_audio_init()
+         * starts; from the post-boot state NR50, NR51 and CH1's DAC would
+         * be lost (review of PR #114, S1; of PR #115, S1). */
         gbsc_gbc_set_pcm(gc, &au);
     }
     for (f = 0; rc == 0 && f < o->frames; f++) {
