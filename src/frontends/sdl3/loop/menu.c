@@ -147,8 +147,11 @@ static gbf_menu_event cycle(gbf_menu *m, const gbf_menu_item *it, int dir)
 {
     unsigned i = choice_index(m, it);
 
-    if (it->count == 0u)
-        return set(m, it->key, gbf_settings_get(m->settings, it->key));
+    if (it->count == 0u) {
+        gbf_menu_event none = {GBF_MENU_NONE, 0, NULL, NULL};
+
+        return none;
+    }
     i = dir > 0 ? (i + 1u) % it->count : (i + it->count - 1u) % it->count;
     return set(m, it->key, it->values[i]);
 }

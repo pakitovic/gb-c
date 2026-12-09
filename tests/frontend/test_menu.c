@@ -413,6 +413,72 @@ static void test_closed_menu_ignores_input(gbt_ctx *t)
     free(f);
 }
 
+/* Pages that open themselves stop opening at GBF_MENU_DEPTH, and Back
+ * still walks back to the first page and closes. */
+static void test_depth_is_bounded(gbt_ctx *t)
+{
+    static const gbf_menu_item loop_items[] = {
+        {.kind = GBF_MENU_PAGE, .label = "Again", .page = 0},
+    };
+    static const gbf_menu_page loop_pages[] = {{"Loop", loop_items, 1}};
+    gbf_settings *s = malloc(sizeof *s);
+    gbf_menu m;
+    unsigned i;
+
+    if (!GBT_CHECK(t, s != NULL))
+        return;
+    gbf_settings_init(s);
+    gbf_menu_init(&m, loop_pages, 1, s, NULL, NULL, 20, 18);
+    gbf_menu_open(&m);
+    for (i = 0; i < 2u * GBF_MENU_DEPTH; i++)
+        (void)gbf_menu_input_event(&m, GBF_MENU_ENTER);
+    GBT_CHECK(t, m.depth == GBF_MENU_DEPTH - 1u);
+    for (i = 0; i + 1u < GBF_MENU_DEPTH; i++)
+        GBT_CHECK(t, gbf_menu_input_event(&m, GBF_MENU_BACK).result
+                         == GBF_MENU_NONE);
+    GBT_CHECK(t, gbf_menu_input_event(&m, GBF_MENU_BACK).result
+                     == GBF_MENU_CLOSED);
+    free(s);
+}
+
+/* The width is kept between 4 and GBF_MENU_WIDTH columns and the rows at
+ * 2 or more, so a line never overruns its buffer; a choice with no
+ * values shows nothing and changes nothing. */
+static void test_sizes_are_bounded(gbt_ctx *t)
+{
+    static const gbf_menu_item items[] = {
+        {.kind = GBF_MENU_CHOICE, .label = "Empty", .key = "x", .count = 0},
+    };
+    static const gbf_menu_page one[] = {{"A title longer than forty "
+                                         "columns, to be cut",
+                                         items, 1}};
+    gbf_settings *s = malloc(sizeof *s);
+    gbf_menu m;
+    char out[GBF_MENU_WIDTH + 1];
+
+    if (!GBT_CHECK(t, s != NULL))
+        return;
+    gbf_settings_init(s);
+    gbf_menu_init(&m, one, 1, s, NULL, NULL, 1, 0);
+    GBT_CHECK(t, m.width == 4u && m.rows == 2u);
+    gbf_menu_open(&m);
+    (void)gbf_menu_line(&m, 0, out);
+    GBT_CHECK(t, strcmp(out, "A t") == 0);
+    (void)gbf_menu_line(&m, 1, out);
+    GBT_CHECK(t, strcmp(out, ">Em") == 0);
+    gbf_menu_init(&m, one, 1, s, NULL, NULL, 200, 18);
+    GBT_CHECK(t, m.width == GBF_MENU_WIDTH);
+    gbf_menu_open(&m);
+    (void)gbf_menu_line(&m, 0, out);
+    GBT_CHECK(t, strlen(out) == GBF_MENU_WIDTH - 1u);
+    (void)gbf_menu_line(&m, 1, out);
+    GBT_CHECK(t, strcmp(out, ">Empty") == 0);
+    GBT_CHECK(t,
+              gbf_menu_input_event(&m, GBF_MENU_RIGHT).result == GBF_MENU_NONE);
+    GBT_CHECK(t, gbf_settings_get(s, "x") == NULL);
+    free(s);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -430,6 +496,8 @@ int main(void)
         {"empty page", test_empty_page},
         {"scrolls", test_scrolls},
         {"closed menu ignores input", test_closed_menu_ignores_input},
+        {"depth is bounded", test_depth_is_bounded},
+        {"sizes are bounded", test_sizes_are_bounded},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

@@ -206,8 +206,17 @@ static void key_event(gbs_app *app, const SDL_KeyboardEvent *k)
     unsigned a;
 
     if (k->down) {
-        gbs_action act_on =
-            key_action(app, k->scancode, gbs_input_mods(k->mod));
+        gbs_action act_on;
+
+        /* Escape always opens the menu, whatever is bound, as SameBoy's
+         * (SDL/main.c:559), so the menu cannot be lost to a binding. */
+        if (k->scancode == SDL_SCANCODE_ESCAPE
+            && gbs_input_mods(k->mod) == 0u) {
+            if (!k->repeat)
+                gbs_menu_open(app);
+            return;
+        }
+        act_on = key_action(app, k->scancode, gbs_input_mods(k->mod));
 
         if (act_on == GBS_ACTION_COUNT)
             return;
@@ -233,9 +242,16 @@ static void pad_button(gbs_app *app, SDL_GamepadButton b, int down)
             continue;
         if (a <= GBS_DOWN && app->options.directions == GBS_DIRECTIONS_STICK)
             continue;
-        if (down && !app->held_pad[a] && a >= GBS_PAUSE)
-            act(app, (gbs_action)a);
+        int press = down && !app->held_pad[a];
+
+        /* Held before acting: the menu that an action opens lets go of
+         * what is held, this button included, and takes its release. */
         app->held_pad[a] = (uint8_t)down;
+        if (press && a >= GBS_PAUSE) {
+            act(app, (gbs_action)a);
+            if (app->menu.open)
+                return; /* the menu takes the rest */
+        }
     }
     update_held(app);
 }

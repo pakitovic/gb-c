@@ -10,15 +10,17 @@
  * into picture, sound, emulation, keyboard and gamepad pages. A page of
  * recent ROMs and one of the debug switches are gb-c's (D13, D2).
  *
- * Opening it (the menu key, Escape by default, as SameBoy's) pauses the
+ * Opening it (Escape, always, as SameBoy's, or the menu key or button)
+ * pauses the
  * loop, lets go of every key and button held and writes the .sav, as a
  * pause does (SDL/main.c:590-595); closing it resumes, unless the player
  * was paused before.
  *
  * Input, as SameBoy's run_gui(): the arrows, Return and Escape, and the
  * keys bound to the Game Boy's buttons (the D-pad moves, A and Start
- * enter, B goes back); on a gamepad the D-pad and the left stick move,
- * the south button and the buttons bound to A and Start enter, the east
+ * enter, B goes back), unless a modifier is held, and never in place of
+ * the arrows, Return or Escape; on a gamepad the D-pad and the left stick
+ * move, the south button and the buttons bound to A and Start enter, the east
  * button and the one bound to B go back. The menu's own key or button
  * goes back too. Backspace and Delete clear a binding or a folder.
  *
@@ -323,7 +325,8 @@ static void handle(gbs_app *app, gbf_menu_event e)
         if (e.id == DO_RESUME) {
             gbs_menu_close(app);
         } else if (e.id == DO_OPEN) {
-            gbs_menu_close(app);
+            /* The menu stays open, the game paused, while the dialog is;
+             * the ROM it opens closes the menu (gbs_open_rom()). */
             gbs_input_open_dialog(app);
         } else if (e.id == DO_RESET) {
             gbs_menu_close(app);
@@ -387,6 +390,8 @@ static void capture_key(gbs_app *app, const SDL_KeyboardEvent *k)
 {
     char text[GBF_SETTINGS_VALUE];
 
+    if (k->repeat)
+        return;
     if (k->scancode == SDL_SCANCODE_ESCAPE) {
         gbf_menu_cancel(&app->menu);
         return;
@@ -408,29 +413,61 @@ static void capture_button(gbs_app *app, SDL_GamepadButton b)
     handle(app, gbf_menu_bind(&app->menu, name));
 }
 
-static void key_down(gbs_app *app, const SDL_KeyboardEvent *k)
+static int menu_key(SDL_Scancode sc)
+{
+    return sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_DOWN
+           || sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_RIGHT
+           || sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER
+           || sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_BACKSPACE
+           || sc == SDL_SCANCODE_DELETE;
+}
+
+/* A key bound to a Game Boy button stands for the menu key it means, as
+ * SameBoy's run_gui() remaps them (SDL/gui.c:2434-2455): only with no
+ * modifier held, and never in place of the menu's own keys. */
+static SDL_Scancode remap(const gbs_app *app, SDL_Scancode sc, unsigned mods)
 {
     const gbs_key *keys = app->options.keys;
-    SDL_Scancode sc = k->scancode;
 
-    if (sc == SDL_SCANCODE_UP || sc == keys[GBS_UP].scancode)
+    if (mods != 0u || menu_key(sc))
+        return sc;
+    if (sc == keys[GBS_UP].scancode)
+        return SDL_SCANCODE_UP;
+    if (sc == keys[GBS_DOWN].scancode)
+        return SDL_SCANCODE_DOWN;
+    if (sc == keys[GBS_LEFT].scancode)
+        return SDL_SCANCODE_LEFT;
+    if (sc == keys[GBS_RIGHT].scancode)
+        return SDL_SCANCODE_RIGHT;
+    if (sc == keys[GBS_A].scancode || sc == keys[GBS_START].scancode)
+        return SDL_SCANCODE_RETURN;
+    if (sc == keys[GBS_B].scancode
+        || (sc == keys[GBS_MENU].scancode && keys[GBS_MENU].mods == 0u))
+        return SDL_SCANCODE_ESCAPE;
+    return sc;
+}
+
+static void key_down(gbs_app *app, const SDL_KeyboardEvent *k)
+{
+    const gbs_key *quit = &app->options.keys[GBS_QUIT];
+    unsigned mods = gbs_input_mods(k->mod);
+    SDL_Scancode sc = remap(app, k->scancode, mods);
+
+    if (sc == SDL_SCANCODE_UP)
         input(app, GBF_MENU_UP);
-    else if (sc == SDL_SCANCODE_DOWN || sc == keys[GBS_DOWN].scancode)
+    else if (sc == SDL_SCANCODE_DOWN)
         input(app, GBF_MENU_DOWN);
-    else if (sc == SDL_SCANCODE_LEFT || sc == keys[GBS_LEFT].scancode)
+    else if (sc == SDL_SCANCODE_LEFT)
         input(app, GBF_MENU_LEFT);
-    else if (sc == SDL_SCANCODE_RIGHT || sc == keys[GBS_RIGHT].scancode)
+    else if (sc == SDL_SCANCODE_RIGHT)
         input(app, GBF_MENU_RIGHT);
-    else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER
-             || sc == keys[GBS_A].scancode || sc == keys[GBS_START].scancode)
+    else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER)
         input(app, GBF_MENU_ENTER);
-    else if (sc == SDL_SCANCODE_ESCAPE || sc == keys[GBS_B].scancode
-             || sc == keys[GBS_MENU].scancode)
+    else if (sc == SDL_SCANCODE_ESCAPE)
         input(app, GBF_MENU_BACK);
     else if (sc == SDL_SCANCODE_BACKSPACE || sc == SDL_SCANCODE_DELETE)
         input(app, GBF_MENU_CLEAR);
-    else if (sc == keys[GBS_QUIT].scancode
-             && gbs_input_mods(k->mod) == keys[GBS_QUIT].mods)
+    else if (k->scancode == quit->scancode && mods == quit->mods)
         app->quit = 1;
 }
 

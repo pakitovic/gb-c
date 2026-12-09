@@ -855,11 +855,16 @@ What the seventh step settled while building the menu (D7, D13, D30):
   binding per action; the gamepad page also holds the directions and the
   rumble strength); Debug holds the three layers and the four channels
   (D2). The audio queue's numbers stay in the file only (D19).
-- **The menu's own binding:** a new action, `menu`, Escape by default (as
-  SameBoy's) and the gamepad's `guide` button (SameBoy's menu button has
-  no standard index; gb-c's choice). Escape also cancels the wait for a
-  binding, so it cannot itself be bound to another action; Backspace and
-  Delete clear a binding or a folder.
+- **Opening it:** Escape always opens it and goes back in it, whatever is
+  bound, as SameBoy's (`SDL/main.c:559`), so no binding can lose the menu;
+  in the menu the keys bound to the Game Boy's buttons never stand in for
+  the arrows, Return or Escape, and only with no modifier held
+  (`SDL/gui.c:2434-2455`). A new action, `menu`, adds a key and a gamepad
+  button of the player's choice: Escape and `guide` by default (SameBoy's
+  menu button has no standard index; gb-c's choice). Escape also cancels
+  the wait for a binding, so it cannot itself be bound to another action;
+  Backspace and Delete clear a binding or a folder. The open dialog keeps
+  the menu open, so the game stays paused until a ROM is chosen.
 - **What applies later:** the rewind pool is taken once at start-up (D15),
   so a new rewind length or memory cap applies at the next start, and the
   boot ROM settings to the next ROM opened; the menu says so.
