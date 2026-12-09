@@ -54,14 +54,6 @@ function(gb_provide_sdl3 result_var)
 
   string(SUBSTRING "${GB_SDL3_COMMIT}" 0 12 short)
   set(src "${GB_ASSET_CACHE_DIR}/sdl3-${short}/src")
-  gb_fetch_git_commit(sdl3 "${GB_SDL3_URL}" "${GB_SDL3_COMMIT}" "${src}"
-                      fetched)
-  if(NOT fetched STREQUAL "OK")
-    message(STATUS "SDL3 ${GB_SDL3_VERSION} could not be fetched: the SDL3 "
-                   "player is not built")
-    set(${result_var} MISSING PARENT_SCOPE)
-    return()
-  endif()
 
   # One build per compiler and build type: the cache is shared between
   # build trees (GB_ASSET_CACHE_DIR).
@@ -75,7 +67,17 @@ function(gb_provide_sdl3 result_var)
   set(prefix "${root}/install")
   set(marker "${root}/.gb-sdl3-built")
 
+  # The source is fetched only to build: a build already installed for this
+  # flavour, such as one CI restored from its cache, needs no source.
   if(NOT EXISTS "${marker}")
+    gb_fetch_git_commit(sdl3 "${GB_SDL3_URL}" "${GB_SDL3_COMMIT}" "${src}"
+                        fetched)
+    if(NOT fetched STREQUAL "OK")
+      message(STATUS "SDL3 ${GB_SDL3_VERSION} could not be fetched: the "
+                     "SDL3 player is not built")
+      set(${result_var} MISSING PARENT_SCOPE)
+      return()
+    endif()
     message(STATUS "Building SDL3 ${GB_SDL3_VERSION} into ${prefix} "
                    "(once; a few minutes)")
     file(REMOVE_RECURSE "${root}")
@@ -118,6 +120,10 @@ function(gb_provide_sdl3 result_var)
         return()
       endif()
     endforeach()
+    # The build tree is three times the size of the installed library and
+    # is not used again; removing it keeps the asset cache, and CI's cache
+    # of it, small.
+    file(REMOVE_RECURSE "${root}/build")
     file(WRITE "${marker}" "${GB_SDL3_COMMIT}\n")
   endif()
 
