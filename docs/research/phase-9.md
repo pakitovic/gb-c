@@ -349,7 +349,8 @@ Maintainer's decisions, 2026-12-03 to 2026-12-07, as recorded in the notes
 13. The basic options (hotkeys, picture, sound, input, rumble, fast-forward
     cap, rewind length and memory cap, boot ROM, saves folder, recent ROMs)
     and what is left out (performance HUD, audio recording, vsync, linear
-    filter).
+    filter). Amended 2026-12-09 at the review of D22: the hotkey that saves
+    the `.sav` now is dropped, since D22's policy saves it on its own.
 
 ### D14. The pins: SameBoy `ea667ad7` and SDL 3.4.22
 
@@ -503,8 +504,9 @@ SameBoy builds, as the other comparisons.
   `gb_load_battery()` and the current Unix time.
 - Compared every 60 frames with the last copy written; written atomically
   (temporary file, then rename; `src/persist/file.c`) when it differs.
-- Written also on exit, before another ROM is opened, before a reset, and
-  on the hotkey, with the time of that moment.
+- Written also on exit, before another ROM is opened and before a reset,
+  with the time of that moment. No hotkey saves it: with this policy it is
+  not needed (maintainer's decision, 2026-12-09, amending D13).
 - Folder: beside the ROM by default (SameBoy's), or the saves folder of the
   settings (D13); the name is the ROM's with `.sav`.
 - A `.sav` of mGBA's packed MBC2 layout (256 bytes for a 512-cell RAM) is
@@ -659,6 +661,7 @@ and rewind comparisons, label `phase9`), the two held-out ROMs of D32, and `dmg-
 ## Amendments to the roadmap (made when this dossier is accepted)
 
 - Phase 9, the mute switch: in the output module (D28).
+- Phase 9, basic options: drop the hotkey that saves the `.sav` now (D22).
 - Phase 9's gate: a held-out line for D32's two ROMs.
 - Phase 9, rewind: "differences from their key frame" (D31).
 - Phase 9's references to the notes point to this dossier (done with this
