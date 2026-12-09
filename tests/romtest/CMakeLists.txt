@@ -203,19 +203,33 @@ set(gb_empty_sha256
   e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855)
 gb_rom_test(romtest_empty_core_hashes PHASE 9 EMPTY_CORE
   ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
-  DETECTOR serial STOP frame BUDGET_FRAMES 3 HASHES EXPECT fail)
+  DETECTOR serial STOP frame BUDGET_FRAMES 3 HASHES)
 set_tests_properties(romtest_empty_core_hashes PROPERTIES
   PASS_REGULAR_EXPRESSION
   "frames-sha256: ${gb_ff_frames_sha256} \\(3 frames\\)\naudio-sha256: ${gb_empty_sha256} \\(0 changes\\)")
-# The real core: its audio changes reach the second digest, and --hashes
-# leaves the verdict alone (EXPECT fail exits 0 only on fail).
+# The real core: its audio changes reach the second digest, and its
+# frames are the ones it drew, not buffers left unwritten: four frames of
+# $FFFF pixels (the budget of 3 frames is counted in clocks, and the first
+# VBlank after the handoff comes before a whole frame) would give the
+# digest that FAIL_REGULAR_EXPRESSION rejects, computed apart with
+# Python's hashlib. dmg-acid2_hashes (tests/roms/acid.cmake) pins the
+# frames of a picture the framebuffer detector validates.
 gb_rom_test(romtest_hashes_reach_audio PHASE 9
   ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
-  DETECTOR serial STOP frame BUDGET_FRAMES 3 HASHES EXPECT fail)
+  DETECTOR serial STOP frame BUDGET_FRAMES 3 HASHES)
 set_tests_properties(romtest_hashes_reach_audio PROPERTIES
   PASS_REGULAR_EXPRESSION
-  "audio-sha256: [0-9a-f]+ \\([1-9][0-9]* changes\\)")
-set_tests_properties(romtest_empty_core_hashes romtest_hashes_reach_audio
+  "audio-sha256: [0-9a-f]+ \\([1-9][0-9]* changes\\)"
+  FAIL_REGULAR_EXPRESSION
+  "f9a486630f80d54d5f935ebcc08235bed18e8d9f6786729b6ed368527f9174d2")
+# PASS_REGULAR_EXPRESSION replaces CTest's check of the exit status, so
+# the verdict is checked by a run of its own: --hashes must leave it
+# alone, and EXPECT fail exits 0 only on fail.
+gb_rom_test(romtest_hashes_keep_the_verdict PHASE 9
+  ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
+  DETECTOR serial STOP frame BUDGET_FRAMES 3 HASHES EXPECT fail)
+set(gb_romtest_hash_tests romtest_empty_core_hashes
+  romtest_hashes_reach_audio romtest_hashes_keep_the_verdict)
+set_tests_properties(${gb_romtest_hash_tests}
   PROPERTIES FIXTURES_REQUIRED romtest_nop_rom)
-set_property(TEST romtest_empty_core_hashes romtest_hashes_reach_audio
-  APPEND PROPERTY LABELS romtest)
+set_property(TEST ${gb_romtest_hash_tests} APPEND PROPERTY LABELS romtest)

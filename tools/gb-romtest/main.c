@@ -48,6 +48,13 @@
  * audio callback, in order, up to the point where the run ends. The SDL3
  * frontend's headless mode prints the same two lines for the same run, so
  * a test can compare them. It changes neither the run nor the verdict.
+ * The run is the one described above: its budget is counted in clocks
+ * from the reset and checked where a frame ends, so the first VBlank
+ * after the handoff, which comes before a whole frame, can make the
+ * frames digest cover one frame more than --budget-frames. The frames
+ * digest ends at the last VBlank; the audio digest at the instruction
+ * where the run stops, which an opcode stop, a hang or the budget's
+ * one-frame overrun can place within a frame.
  *
  * The detector judges once, at the stop point. A run that ends its budget
  * without its stop condition is a timeout, whatever the detector would
