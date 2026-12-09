@@ -1,0 +1,323 @@
+/*
+ * config.c - the settings file and the options it holds (app.h;
+ * docs/research/phase-9.md, P8, D13, D19, D22, D24).
+ *
+ * The file is "settings.txt" in SDL's per-user folder (SDL_GetPrefPath()),
+ * key = value lines (../loop/settings.h). It is read at start; every key
+ * this build knows and the file lacks is added with its default and the
+ * file written back, so the options can be edited by hand before the menu
+ * exists (phase 9's seventh step). It is written again whenever an option
+ * changes. Keys:
+ *
+ *   key.<action>   a key: an SDL scancode name ("X", "Return", "F12"),
+ *                  after any of "Mod+" (Cmd on macOS, Ctrl elsewhere),
+ *                  "Alt+" and "Shift+"; empty leaves the action unbound
+ *   pad.<action>   a gamepad button, SDL's name ("a", "dpup", "start")
+ *   pad.directions dpad, stick or both
+ *   rumble         off, weak or strong (D24)
+ *   scale          window scale, 1 to 8
+ *   palette        grey, dmg, mgb or gbl (SameBoy's GB_PALETTE_*)
+ *   blending       0 or 1
+ *   volume, mute   0 to 100; 0 or 1
+ *   fast_forward   2, 4 or 0 for no cap
+ *   rewind_seconds, rewind_megabytes
+ *   audio_target, audio_cap   in sample frames at 48 kHz (D19)
+ *   boot_rom_dir, skip_boot_rom   the folder holding dmg_boot.bin, checked
+ *                  by its SHA-256; 1 runs without it
+ *   saves_dir      where .sav files go; empty: beside the ROM (D22)
+ *   recent.1 ...   the recent ROMs
+ *
+ * The defaults are SameBoy's where it has one (SDL/configuration.c,
+ * SDL/main.c): its keys, its hotkeys with their modifier, a window scale
+ * of 2, the DMG palette, 120 s of rewind.
+ */
+#include "app.h"
+
+#include "gb/gb_persist.h"
+#include "sha256.h"
+
+#include <stdio.h>
+#include <string.h>
+
+/* The settings file is at most GBF_SETTINGS_LINES lines of a key and a
+ * value. */
+#define FILE_MAX                                                               \
+    (GBF_SETTINGS_LINES * (GBF_SETTINGS_KEY + GBF_SETTINGS_VALUE + 4u))
+
+/* The DMG boot ROM gb-c's tests fetch (tests/roms/bootroms.cmake). */
+static const char boot_sha256[] =
+    "cf053eccb4ccafff9e67339d4e78e98dce7d1ed59be819d2a1ba2232c6fce1c7";
+
+static const char *const action_names[GBS_ACTION_COUNT] = {
+    "right", "left",     "up",           "down",         "a",
+    "b",     "select",   "start",        "fast_forward", "rewind",
+    "pause", "reset",    "open",         "fullscreen",   "screenshot",
+    "mute",  "layer_bg", "layer_window", "layer_obj",    "ch1",
+    "ch2",   "ch3",      "ch4",          "quit",
+};
+
+#ifdef __APPLE__
+#define SCREENSHOT_KEY "Mod+S"       /* SameBoy: Cmd+S on macOS */
+#define MUTE_KEY       "Mod+Shift+M" /* Cmd+M minimises (SameBoy) */
+#else
+#define SCREENSHOT_KEY "F12"
+#define MUTE_KEY       "Mod+M"
+#endif
+
+static const char *const default_keys[GBS_ACTION_COUNT] = {
+    "Right",     "Left",   "Up",           "Down",   "X",     "Z",
+    "Backspace", "Return", "Space",        "Tab",    "Mod+P", "Mod+R",
+    "Mod+O",     "Mod+F",  SCREENSHOT_KEY, MUTE_KEY, "Alt+B", "Alt+W",
+    "Alt+O",     "Alt+1",  "Alt+2",        "Alt+3",  "Alt+4", "Mod+Q",
+};
+
+/* SDL's standard layout: A south, B east (SameBoy's defaults). */
+static const char *const default_pad[GBS_ACTION_COUNT] = {
+    "dpright",
+    "dpleft",
+    "dpup",
+    "dpdown",
+    "a",
+    "b",
+    "back",
+    "start",
+    "rightshoulder",
+    "leftshoulder",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+};
+
+static const char *const palette_names[GBF_PALETTE_COUNT] = {"grey", "dmg",
+                                                             "mgb", "gbl"};
+static const char *const rumble_names[3] = {"off", "weak", "strong"};
+static const char *const direction_names[3] = {"dpad", "stick", "both"};
+
+const char *gbs_action_name(gbs_action action)
+{
+    return action_names[action];
+}
+
+/* --- Bindings ------------------------------------------------------------- */
+
+static gbs_key parse_key(const char *text)
+{
+    gbs_key k = {SDL_SCANCODE_UNKNOWN, 0};
+    static const struct {
+        const char *prefix;
+        unsigned mod;
+    } prefixes[] = {{"Mod+", GBS_MOD_PRIMARY},
+                    {"Alt+", GBS_MOD_ALT},
+                    {"Shift+", GBS_MOD_SHIFT}};
+    int again = 1;
+
+    while (again) {
+        size_t i;
+
+        again = 0;
+        for (i = 0; i < SDL_arraysize(prefixes); i++) {
+            size_t n = strlen(prefixes[i].prefix);
+
+            /* "Mod+" alone names no key: the '+' is then the key. */
+            if (strncmp(text, prefixes[i].prefix, n) == 0 && text[n] != '\0') {
+                k.mods |= prefixes[i].mod;
+                text += n;
+                again = 1;
+            }
+        }
+    }
+    if (*text != '\0')
+        k.scancode = SDL_GetScancodeFromName(text);
+    return k;
+}
+
+/* --- Reading the options -------------------------------------------------- */
+
+/* Adds key = value when the file lacks key; nonzero when it was added. */
+static int ensure(gbf_settings *s, const char *key, const char *value)
+{
+    if (gbf_settings_get(s, key) != NULL)
+        return 0;
+    (void)gbf_settings_set(s, key, value);
+    return 1;
+}
+
+static unsigned pick(const char *value, const char *const *names,
+                     unsigned count, unsigned fallback)
+{
+    unsigned i;
+
+    for (i = 0; value != NULL && i < count; i++)
+        if (strcmp(value, names[i]) == 0)
+            return i;
+    return fallback;
+}
+
+static void copy_text(char *out, size_t size, const char *value)
+{
+    (void)snprintf(out, size, "%s", value != NULL ? value : "");
+}
+
+/* Adds the missing keys; nonzero when any was added. */
+static int add_defaults(gbf_settings *s)
+{
+    char key[GBF_SETTINGS_KEY];
+    int added = 0;
+    unsigned a;
+
+    for (a = 0; a < GBS_ACTION_COUNT; a++) {
+        (void)snprintf(key, sizeof key, "key.%s", action_names[a]);
+        added |= ensure(s, key, default_keys[a]);
+        (void)snprintf(key, sizeof key, "pad.%s", action_names[a]);
+        added |= ensure(s, key, default_pad[a]);
+    }
+    added |= ensure(s, "pad.directions", "both");
+    added |= ensure(s, "rumble", "strong");
+    added |= ensure(s, "scale", "2");
+    added |= ensure(s, "palette", "dmg");
+    added |= ensure(s, "blending", "1");
+    added |= ensure(s, "volume", "100");
+    added |= ensure(s, "mute", "0");
+    added |= ensure(s, "fast_forward", "0");
+    added |= ensure(s, "rewind_seconds", "120");
+    added |= ensure(s, "rewind_megabytes", "256");
+    added |= ensure(s, "audio_target", "2048");
+    added |= ensure(s, "audio_cap", "6000");
+    added |= ensure(s, "boot_rom_dir", "");
+    added |= ensure(s, "skip_boot_rom", "0");
+    added |= ensure(s, "saves_dir", "");
+    return added;
+}
+
+static void read_options(gbs_app *app)
+{
+    const gbf_settings *s = app->settings;
+    gbs_options *o = &app->options;
+    char key[GBF_SETTINGS_KEY];
+    long fast;
+    unsigned a;
+
+    for (a = 0; a < GBS_ACTION_COUNT; a++) {
+        const char *v;
+
+        (void)snprintf(key, sizeof key, "key.%s", action_names[a]);
+        v = gbf_settings_get(s, key);
+        o->keys[a] = parse_key(v != NULL ? v : "");
+        (void)snprintf(key, sizeof key, "pad.%s", action_names[a]);
+        v = gbf_settings_get(s, key);
+        o->pad[a] = v != NULL && *v != '\0' ? SDL_GetGamepadButtonFromString(v)
+                                            : SDL_GAMEPAD_BUTTON_INVALID;
+    }
+    o->directions = (gbs_directions)pick(gbf_settings_get(s, "pad.directions"),
+                                         direction_names, 3, 2);
+    o->rumble = pick(gbf_settings_get(s, "rumble"), rumble_names, 3, 2);
+    o->scale = (unsigned)gbf_settings_get_int(s, "scale", 2, 1, 8);
+    o->palette = (gbf_palette_id)pick(gbf_settings_get(s, "palette"),
+                                      palette_names, GBF_PALETTE_COUNT, 1);
+    o->blending = gbf_settings_get_int(s, "blending", 1, 0, 1) != 0;
+    o->volume = (unsigned)gbf_settings_get_int(s, "volume", 100, 0, 100);
+    o->mute = gbf_settings_get_int(s, "mute", 0, 0, 1) != 0;
+    fast = gbf_settings_get_int(s, "fast_forward", 0, 0, 4);
+    o->fast_forward =
+        fast == 2 || fast == 4 ? (uint8_t)fast : (uint8_t)GBF_FAST_UNCAPPED;
+    o->rewind_seconds =
+        (unsigned)gbf_settings_get_int(s, "rewind_seconds", 120, 0, 3600);
+    o->rewind_megabytes =
+        (unsigned)gbf_settings_get_int(s, "rewind_megabytes", 256, 0, 4096);
+    o->audio_target = (unsigned)gbf_settings_get_int(
+        s, "audio_target", GBF_AUDIO_TARGET, 256, 48000);
+    o->audio_cap = (unsigned)gbf_settings_get_int(s, "audio_cap", GBF_AUDIO_CAP,
+                                                  256, 96000);
+    copy_text(o->boot_rom_dir, sizeof o->boot_rom_dir,
+              gbf_settings_get(s, "boot_rom_dir"));
+    o->skip_boot_rom = gbf_settings_get_int(s, "skip_boot_rom", 0, 0, 1) != 0;
+    copy_text(o->saves_dir, sizeof o->saves_dir,
+              gbf_settings_get(s, "saves_dir"));
+}
+
+void gbs_config_load(gbs_app *app)
+{
+    char *text = SDL_malloc(FILE_MAX);
+    char *pref = SDL_GetPrefPath("gb-c", "gb-c");
+    size_t size = 0;
+
+    gbf_settings_init(app->settings);
+    app->settings_path[0] = '\0';
+    if (pref != NULL) {
+        (void)snprintf(app->settings_path, sizeof app->settings_path,
+                       "%ssettings.txt", pref);
+        SDL_free(pref);
+        if (text != NULL
+            && gb_persist_read_file(app->settings_path, (uint8_t *)text,
+                                    FILE_MAX, &size)
+                   == GB_PERSIST_OK)
+            gbf_settings_parse(app->settings, text, size);
+    }
+    SDL_free(text);
+    if (add_defaults(app->settings))
+        gbs_config_save(app);
+    read_options(app);
+}
+
+void gbs_config_save(gbs_app *app)
+{
+    char *text;
+    size_t n = 0;
+
+    if (app->settings_path[0] == '\0')
+        return;
+    text = SDL_malloc(FILE_MAX);
+    if (text != NULL)
+        n = gbf_settings_format(app->settings, text, FILE_MAX);
+    if (n == 0u
+        || gb_persist_write_file(app->settings_path, (const uint8_t *)text, n)
+               != GB_PERSIST_OK)
+        SDL_Log("gb-c: cannot write %s", app->settings_path);
+    SDL_free(text);
+}
+
+void gbs_config_set_int(gbs_app *app, const char *key, long value)
+{
+    (void)gbf_settings_set_int(app->settings, key, value);
+    gbs_config_save(app);
+}
+
+/* --- The boot ROM --------------------------------------------------------- */
+
+int gbs_config_boot_rom(gbs_app *app, uint8_t *boot)
+{
+    char path[GBS_PATH + 16];
+    char hex[65];
+    size_t size = 0;
+    const char *dir = app->options.boot_rom_dir;
+    size_t len = strlen(dir);
+    int slash = len > 0u && (dir[len - 1u] == '/' || dir[len - 1u] == '\\');
+
+    if (app->options.skip_boot_rom || len == 0u)
+        return 0;
+    (void)snprintf(path, sizeof path, "%s%sdmg_boot.bin", dir,
+                   slash ? "" : "/");
+    if (gb_persist_read_file(path, boot, GB_DMG_BOOT_ROM_SIZE, &size)
+            != GB_PERSIST_OK
+        || size != GB_DMG_BOOT_ROM_SIZE) {
+        gbs_message(app, "No boot ROM\nin boot_rom_dir");
+        return 0;
+    }
+    sha256_hex(boot, size, hex);
+    if (strcmp(hex, boot_sha256) != 0) {
+        gbs_message(app, "Boot ROM: wrong\nSHA-256, skipped");
+        return 0;
+    }
+    return 1;
+}

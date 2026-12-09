@@ -1,0 +1,346 @@
+/*
+ * input.c - keyboard, gamepads, hotkeys and rumble (app.h;
+ * docs/research/phase-9.md, P5, P6, D13, D24).
+ *
+ * Every action (app.h, gbs_action) may have a key and a gamepad button
+ * (config.c). The Game Boy's eight buttons reach the core once per frame,
+ * before it runs, through gbf_loop_set_joypad(); opposite directions held
+ * together are passed on as they are, as the DMG's matrix reads them
+ * (P5). Fast forward and rewind act while held; the other hotkeys act
+ * when pressed.
+ *
+ * A key bound with modifiers acts only with those modifiers held; one
+ * bound without acts whatever is held, so a Game Boy button still works
+ * with Shift down. When both kinds match, the one with modifiers wins.
+ *
+ * Gamepads use SDL's standard layout. The left stick moves the D-pad
+ * when pad.directions allows it, with SameBoy's thresholds: a direction
+ * is pressed past 0x4000 and released below 0x3000 (JOYSTICK_HIGH and
+ * JOYSTICK_LOW, SDL/main.c).
+ *
+ * Rumble (D24): the loop reports each frame's share of clocks with the
+ * motor on; it plays on every gamepad as SDL_RumbleGamepad(pad, a, a,
+ * 100), a the share scaled by the strength (off 0, weak a half, strong
+ * whole), so it stops by itself 100 ms after the last frame that drove
+ * it. The keyboard has no rumble.
+ */
+#include "app.h"
+
+#include <stdio.h>
+
+#define STICK_HIGH 0x4000
+#define STICK_LOW  0x3000
+
+#ifdef __APPLE__
+#define PRIMARY_MOD SDL_KMOD_GUI
+#else
+#define PRIMARY_MOD SDL_KMOD_CTRL
+#endif
+
+static unsigned mods_of(SDL_Keymod m)
+{
+    return ((m & PRIMARY_MOD) ? GBS_MOD_PRIMARY : 0u)
+           | ((m & SDL_KMOD_ALT) ? GBS_MOD_ALT : 0u)
+           | ((m & SDL_KMOD_SHIFT) ? GBS_MOD_SHIFT : 0u);
+}
+
+/* The action a key press means, or GBS_ACTION_COUNT. */
+static gbs_action key_action(const gbs_app *app, SDL_Scancode sc, unsigned mods)
+{
+    gbs_action best = GBS_ACTION_COUNT;
+    unsigned a;
+
+    for (a = 0; a < GBS_ACTION_COUNT; a++) {
+        const gbs_key *k = &app->options.keys[a];
+
+        if (k->scancode != sc)
+            continue;
+        if (k->mods != 0u && k->mods == mods)
+            return (gbs_action)a;
+        if (k->mods == 0u && best == GBS_ACTION_COUNT)
+            best = (gbs_action)a;
+    }
+    return best;
+}
+
+static void toggle_layer(gbs_app *app, uint8_t layer, const char *name)
+{
+    char text[32];
+
+    app->layers ^= layer;
+    gbf_loop_set_hidden_layers(app->loop, app->layers);
+    (void)snprintf(text, sizeof text, "%s %s", name,
+                   (app->layers & layer) ? "hidden" : "shown");
+    gbs_message(app, text);
+}
+
+static void toggle_channel(gbs_app *app, unsigned ch)
+{
+    char text[32];
+    uint8_t bit = (uint8_t)(1u << ch);
+
+    app->muted ^= bit;
+    gbf_loop_set_muted(app->loop, app->muted);
+    (void)snprintf(text, sizeof text, "Channel %u %s", ch + 1u,
+                   (app->muted & bit) ? "muted" : "unmuted");
+    gbs_message(app, text);
+}
+
+/* Fast forward and rewind follow the keys and buttons that hold them. */
+static void update_held(gbs_app *app)
+{
+    int fast =
+        app->held_key[GBS_FAST_FORWARD] || app->held_pad[GBS_FAST_FORWARD];
+    int rewinding = app->held_key[GBS_REWIND] || app->held_pad[GBS_REWIND];
+
+    if (fast != app->fast) {
+        app->fast = fast;
+        gbf_loop_set_fast_forward(app->loop, fast ? app->options.fast_forward
+                                                  : (uint8_t)GBF_FAST_OFF);
+        gbs_audio_clear(app);
+    }
+    if (rewinding != app->rewinding) {
+        app->rewinding = rewinding;
+        gbf_loop_set_rewinding(app->loop, rewinding);
+    }
+}
+
+static void dialog_done(void *user, const char *const *files, int filter)
+{
+    gbs_app *app = user;
+    SDL_Event e;
+
+    (void)filter;
+    if (files == NULL || files[0] == NULL)
+        return; /* an error or cancelled */
+    /* The callback may run on another thread: hand the path over. */
+    SDL_zero(e);
+    e.type = app->open_event;
+    e.user.data1 = SDL_strdup(files[0]);
+    if (e.user.data1 != NULL && !SDL_PushEvent(&e))
+        SDL_free(e.user.data1);
+}
+
+static void open_dialog(gbs_app *app)
+{
+    static const SDL_DialogFileFilter filters[] = {
+        {"Game Boy ROMs", "gb;gbc;sgb"},
+        {"All files", "*"},
+    };
+    const char *recent = gbf_settings_recent(app->settings, 1);
+
+    SDL_ShowOpenFileDialog(dialog_done, app, app->window, filters,
+                           (int)SDL_arraysize(filters), recent, false);
+}
+
+/* A hotkey pressed (the held ones are handled by update_held()). */
+static void act(gbs_app *app, gbs_action a)
+{
+    switch (a) {
+    case GBS_PAUSE:
+        if (!app->have_rom)
+            break;
+        app->paused = !app->paused;
+        gbf_loop_set_paused(app->loop, app->paused);
+        break;
+    case GBS_RESET:
+        if (app->have_rom) {
+            gbs_reset(app);
+            gbs_message(app, "Reset");
+        }
+        break;
+    case GBS_OPEN:
+        open_dialog(app);
+        break;
+    case GBS_FULLSCREEN:
+        gbs_video_toggle_fullscreen(app);
+        break;
+    case GBS_SCREENSHOT:
+        gbs_video_screenshot(app);
+        break;
+    case GBS_MUTE:
+        app->options.mute = !app->options.mute;
+        gbs_audio_apply_options(app);
+        gbs_config_set_int(app, "mute", app->options.mute);
+        gbs_message(app, app->options.mute ? "Sound off" : "Sound on");
+        break;
+    case GBS_LAYER_BG:
+        toggle_layer(app, GB_LAYER_BG, "Background");
+        break;
+    case GBS_LAYER_WINDOW:
+        toggle_layer(app, GB_LAYER_WINDOW, "Window");
+        break;
+    case GBS_LAYER_OBJ:
+        toggle_layer(app, GB_LAYER_OBJ, "Objects");
+        break;
+    case GBS_CH1:
+    case GBS_CH2:
+    case GBS_CH3:
+    case GBS_CH4:
+        toggle_channel(app, (unsigned)(a - GBS_CH1));
+        break;
+    case GBS_QUIT:
+        app->quit = 1;
+        break;
+    default:
+        break;
+    }
+}
+
+static void key_event(gbs_app *app, const SDL_KeyboardEvent *k)
+{
+    unsigned a;
+
+    if (k->down) {
+        gbs_action act_on = key_action(app, k->scancode, mods_of(k->mod));
+
+        if (act_on == GBS_ACTION_COUNT)
+            return;
+        app->held_key[act_on] = 1;
+        if (!k->repeat && act_on >= GBS_PAUSE)
+            act(app, act_on);
+    } else {
+        /* A release lets go of whatever the key holds, whatever the
+         * modifiers are now. */
+        for (a = 0; a < GBS_ACTION_COUNT; a++)
+            if (app->options.keys[a].scancode == k->scancode)
+                app->held_key[a] = 0;
+    }
+    update_held(app);
+}
+
+static void pad_button(gbs_app *app, SDL_GamepadButton b, int down)
+{
+    unsigned a;
+
+    for (a = 0; a < GBS_ACTION_COUNT; a++) {
+        if (app->options.pad[a] != b)
+            continue;
+        if (a <= GBS_DOWN && app->options.directions == GBS_DIRECTIONS_STICK)
+            continue;
+        if (down && !app->held_pad[a] && a >= GBS_PAUSE)
+            act(app, (gbs_action)a);
+        app->held_pad[a] = (uint8_t)down;
+    }
+    update_held(app);
+}
+
+/* The left stick with hysteresis: one axis, its two directions. */
+static void pad_axis(gbs_app *app, SDL_GamepadAxis axis, int value)
+{
+    uint8_t minus, plus;
+
+    if (app->options.directions == GBS_DIRECTIONS_DPAD)
+        return;
+    if (axis == SDL_GAMEPAD_AXIS_LEFTX) {
+        minus = GB_BUTTON_LEFT;
+        plus = GB_BUTTON_RIGHT;
+    } else if (axis == SDL_GAMEPAD_AXIS_LEFTY) {
+        minus = GB_BUTTON_UP;
+        plus = GB_BUTTON_DOWN;
+    } else {
+        return;
+    }
+    if (value > STICK_HIGH)
+        app->stick = (uint8_t)((app->stick & ~minus) | plus);
+    else if (value < -STICK_HIGH)
+        app->stick = (uint8_t)((app->stick & ~plus) | minus);
+    else if (value < STICK_LOW && value > -STICK_LOW)
+        app->stick = (uint8_t)(app->stick & ~(minus | plus));
+}
+
+static void pad_added(gbs_app *app, SDL_JoystickID id)
+{
+    unsigned i;
+
+    for (i = 0; i < GBS_MAX_PADS; i++)
+        if (app->pads[i] != NULL && SDL_GetGamepadID(app->pads[i]) == id)
+            return;
+    for (i = 0; i < GBS_MAX_PADS; i++) {
+        if (app->pads[i] == NULL) {
+            app->pads[i] = SDL_OpenGamepad(id);
+            return;
+        }
+    }
+}
+
+static void pad_removed(gbs_app *app, SDL_JoystickID id)
+{
+    unsigned i;
+
+    for (i = 0; i < GBS_MAX_PADS; i++) {
+        if (app->pads[i] != NULL && SDL_GetGamepadID(app->pads[i]) == id) {
+            SDL_CloseGamepad(app->pads[i]);
+            app->pads[i] = NULL;
+        }
+    }
+    /* What it held is let go. */
+    SDL_memset(app->held_pad, 0, sizeof app->held_pad);
+    app->stick = 0;
+    update_held(app);
+}
+
+void gbs_input_event(gbs_app *app, const SDL_Event *e)
+{
+    switch (e->type) {
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP:
+        key_event(app, &e->key);
+        break;
+    case SDL_EVENT_GAMEPAD_ADDED:
+        pad_added(app, e->gdevice.which);
+        break;
+    case SDL_EVENT_GAMEPAD_REMOVED:
+        pad_removed(app, e->gdevice.which);
+        break;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        pad_button(app, (SDL_GamepadButton)e->gbutton.button, e->gbutton.down);
+        break;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        pad_axis(app, (SDL_GamepadAxis)e->gaxis.axis, e->gaxis.value);
+        break;
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+        /* Keys released while the window is away never arrive. */
+        SDL_memset(app->held_key, 0, sizeof app->held_key);
+        update_held(app);
+        break;
+    default:
+        break;
+    }
+}
+
+uint8_t gbs_input_buttons(const gbs_app *app)
+{
+    uint8_t pressed = app->stick;
+    unsigned b;
+
+    for (b = 0; b < GBS_BUTTON_COUNT; b++)
+        if (app->held_key[b] || app->held_pad[b])
+            pressed = (uint8_t)(pressed | (1u << b));
+    return pressed;
+}
+
+void gbs_input_rumble(void *user, uint32_t share)
+{
+    gbs_app *app = user;
+    /* Strong plays the share whole, weak a half (D24). */
+    uint32_t a = app->options.rumble == 2u   ? share
+                 : app->options.rumble == 1u ? share / 2u
+                                             : 0u;
+    Uint16 level = (Uint16)(a >= GBF_RUMBLE_FULL ? 0xFFFFu : a);
+    unsigned i;
+
+    for (i = 0; i < GBS_MAX_PADS; i++)
+        if (app->pads[i] != NULL)
+            (void)SDL_RumbleGamepad(app->pads[i], level, level, 100);
+}
+
+void gbs_input_quit(gbs_app *app)
+{
+    unsigned i;
+
+    for (i = 0; i < GBS_MAX_PADS; i++)
+        if (app->pads[i] != NULL)
+            SDL_CloseGamepad(app->pads[i]);
+}

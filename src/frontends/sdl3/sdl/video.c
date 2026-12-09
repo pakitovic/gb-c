@@ -1,0 +1,193 @@
+/*
+ * video.c - the window, its picture and the on-screen text (app.h;
+ * docs/research/phase-9.md, P4, D11, D25, D29, D30).
+ *
+ * The picture is a 160x144 streaming texture, XRGB8888 as the loop's
+ * picture tables give it (../loop/picture.h), drawn with nearest-pixel
+ * scaling into SDL's logical presentation of 160x144 with integer scale:
+ * the window may take any size, the picture keeps whole pixels and the
+ * rest is black (P4). No shader, no vsync (D13): the audio queue paces
+ * the loop (D6, D19).
+ *
+ * The on-screen text uses SDL's own 8x8 font, SDL_RenderDebugText()
+ * (D30), drawn in the same 160x144 logical space, so it scales with the
+ * picture and a line holds 20 characters: white on a black band at the
+ * bottom, as SameBoy's (SDL/main.c, show_osd_text()).
+ */
+#include "app.h"
+
+#include "gb/gb_persist.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#define MESSAGE_MS 2000u /* how long a message stays */
+#define TEXT_PX    SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE
+
+int gbs_video_init(gbs_app *app)
+{
+    int scale = (int)app->options.scale;
+
+    if (!SDL_CreateWindowAndRenderer(
+            "gb-c", GB_SCREEN_WIDTH * scale, GB_SCREEN_HEIGHT * scale,
+            SDL_WINDOW_RESIZABLE, &app->window, &app->renderer))
+        return -1;
+    app->texture = SDL_CreateTexture(app->renderer, SDL_PIXELFORMAT_XRGB8888,
+                                     SDL_TEXTUREACCESS_STREAMING,
+                                     GB_SCREEN_WIDTH, GB_SCREEN_HEIGHT);
+    if (app->texture == NULL)
+        return -1;
+    (void)SDL_SetTextureScaleMode(app->texture, SDL_SCALEMODE_NEAREST);
+    (void)SDL_SetRenderLogicalPresentation(
+        app->renderer, GB_SCREEN_WIDTH, GB_SCREEN_HEIGHT,
+        SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+    (void)SDL_SetWindowMinimumSize(app->window, GB_SCREEN_WIDTH,
+                                   GB_SCREEN_HEIGHT);
+    gbs_video_apply_options(app);
+    return 0;
+}
+
+void gbs_video_quit(gbs_app *app)
+{
+    if (app->texture != NULL)
+        SDL_DestroyTexture(app->texture);
+    if (app->renderer != NULL)
+        SDL_DestroyRenderer(app->renderer);
+    if (app->window != NULL)
+        SDL_DestroyWindow(app->window);
+}
+
+void gbs_video_apply_options(gbs_app *app)
+{
+    gbf_picture_init(&app->picture, app->options.palette,
+                     app->options.blending);
+}
+
+void gbs_message(gbs_app *app, const char *text)
+{
+    (void)snprintf(app->message, sizeof app->message, "%s", text);
+    app->message_until = SDL_GetTicks() + MESSAGE_MS;
+}
+
+/* The text shown now: a message, or what a held key or a pause does. */
+static const char *current_text(const gbs_app *app)
+{
+    if (app->message[0] != '\0' && SDL_GetTicks() < app->message_until)
+        return app->message;
+    if (!app->have_rom) {
+#ifdef __APPLE__
+        return "Cmd+O or drop a ROM";
+#else
+        return "Ctrl+O or drop a ROM";
+#endif
+    }
+    if (app->paused)
+        return "Paused";
+    if (app->rewinding)
+        return "Rewinding...";
+    if (app->fast)
+        return "Fast forward...";
+    return NULL;
+}
+
+/* Lines of 20 characters at most, split at '\n', on a black band at the
+ * bottom. */
+static void draw_text(gbs_app *app, const char *text)
+{
+    char lines[3][GB_SCREEN_WIDTH / TEXT_PX + 1];
+    unsigned count = 0, i;
+    size_t used = 0;
+
+    for (; *text != '\0' && count < 3u; text++) {
+        if (*text == '\n') {
+            lines[count++][used] = '\0';
+            used = 0;
+        } else if (used < sizeof lines[0] - 1u) {
+            lines[count][used++] = *text;
+        }
+    }
+    if (count < 3u && used > 0u)
+        lines[count++][used] = '\0';
+    for (i = 0; i < count; i++) {
+        float y =
+            (float)(GB_SCREEN_HEIGHT - (int)(count - i) * (TEXT_PX + 2) - 2);
+        SDL_FRect band = {0.0f, y - 1.0f, (float)GB_SCREEN_WIDTH,
+                          (float)(TEXT_PX + 2)};
+
+        (void)SDL_SetRenderDrawColor(app->renderer, 0, 0, 0, 255);
+        (void)SDL_RenderFillRect(app->renderer, &band);
+        (void)SDL_SetRenderDrawColor(app->renderer, 255, 255, 255, 255);
+        (void)SDL_RenderDebugText(app->renderer, 2.0f, y, lines[i]);
+    }
+}
+
+void gbs_video_present(gbs_app *app)
+{
+    const gb_pixel *now = app->have_rom ? gbf_loop_picture(app->loop) : NULL;
+    const char *text = current_text(app);
+
+    if (now != NULL) {
+        gbf_picture_render(&app->picture, now,
+                           gbf_loop_previous_picture(app->loop), app->pixels);
+    } else {
+        /* Nothing drawn yet: an LCD that is off (D29). */
+        uint32_t off = gbf_palette_colour(app->options.palette, 4);
+        size_t i;
+
+        for (i = 0; i < SDL_arraysize(app->pixels); i++)
+            app->pixels[i] = off;
+    }
+    (void)SDL_UpdateTexture(app->texture, NULL, app->pixels,
+                            GB_SCREEN_WIDTH * (int)sizeof app->pixels[0]);
+    (void)SDL_SetRenderDrawColor(app->renderer, 0, 0, 0, 255);
+    (void)SDL_RenderClear(app->renderer);
+    (void)SDL_RenderTexture(app->renderer, app->texture, NULL, NULL);
+    if (text != NULL)
+        draw_text(app, text);
+    (void)SDL_RenderPresent(app->renderer);
+}
+
+void gbs_video_toggle_fullscreen(gbs_app *app)
+{
+    int full = (SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN) != 0;
+
+    (void)SDL_SetWindowFullscreen(app->window, !full);
+}
+
+/* The picture as shown (palette and blending, 160x144), as a PNG beside
+ * the .sav: the ROM's name, the date and time to the millisecond
+ * (SDL_SavePNG(), P4). */
+void gbs_video_screenshot(gbs_app *app)
+{
+    char sav[GBS_PATH], path[GBS_PATH + 32];
+    const char *dir =
+        app->options.saves_dir[0] != '\0' ? app->options.saves_dir : NULL;
+    SDL_Time ticks;
+    SDL_DateTime t;
+    SDL_Surface *surface;
+    size_t len;
+    int ok = 0;
+
+    if (!app->have_rom
+        || gb_persist_sav_path(app->rom_path, dir, sav, sizeof sav)
+               != GB_PERSIST_OK
+        || !SDL_GetCurrentTime(&ticks)
+        || !SDL_TimeToDateTime(ticks, &t, true)) {
+        gbs_message(app, "No screenshot");
+        return;
+    }
+    len = strlen(sav) - 4u; /* without ".sav" */
+    (void)snprintf(path, sizeof path, "%.*s-%04d%02d%02d-%02d%02d%02d-%03d.png",
+                   (int)len, sav, t.year, t.month, t.day, t.hour, t.minute,
+                   t.second, t.nanosecond / 1000000);
+    surface = SDL_CreateSurfaceFrom(
+        GB_SCREEN_WIDTH, GB_SCREEN_HEIGHT, SDL_PIXELFORMAT_XRGB8888,
+        app->pixels, GB_SCREEN_WIDTH * (int)sizeof app->pixels[0]);
+    if (surface != NULL) {
+        ok = SDL_SavePNG(surface, path);
+        SDL_DestroySurface(surface);
+    }
+    gbs_message(app, ok ? "Screenshot saved" : "Screenshot failed");
+    if (ok)
+        SDL_Log("gb-c: %s", path);
+}
