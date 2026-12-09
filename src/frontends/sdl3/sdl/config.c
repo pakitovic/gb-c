@@ -2,12 +2,12 @@
  * config.c - the settings file and the options it holds (app.h;
  * docs/research/phase-9.md, P8, D13, D19, D22, D24).
  *
- * The file is "settings.txt" in SDL's per-user folder (SDL_GetPrefPath()),
- * key = value lines (../loop/settings.h). It is read at start; every key
- * this build knows and the file lacks is added with its default and the
- * file written back, so the options can be edited by hand before the menu
- * exists (phase 9's seventh step). It is written again whenever an option
- * changes. Keys:
+ * The file is "settings.txt" in SDL's per-user folder for gb-c with no
+ * organisation (SDL_GetPrefPath("", "gb-c")), key = value lines
+ * (../loop/settings.h). It is read at start; every key this build knows and the
+ * file lacks is added with its default and the file written back, so the
+ * options can be edited by hand before the menu exists (phase 9's seventh
+ * step). It is written again whenever an option changes. Keys:
  *
  *   key.<action>   a key: an SDL scancode name ("X", "Return", "F12"),
  *                  after any of "Mod+" (Cmd on macOS, Ctrl elsewhere),
@@ -249,7 +249,8 @@ static void read_options(gbs_app *app)
 void gbs_config_load(gbs_app *app)
 {
     char *text = SDL_malloc(FILE_MAX);
-    char *pref = SDL_GetPrefPath("gb-c", "gb-c");
+    /* SDL adds an organisation folder only when one is named. */
+    char *pref = SDL_GetPrefPath("", "gb-c");
     size_t size = 0;
     gb_persist_status s;
 
