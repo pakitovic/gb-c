@@ -31,11 +31,11 @@
 # built only on the native GCC and Clang jobs (Linux x2, macOS), where its
 # tests run; elsewhere its unit tests run without SameBoy
 # (docs/research/phase-1.md, "D5 refined for gate criteria 4 and 5").
-# On those jobs it is built and run in one preset only, asan-ubsan
-# (matrix.sameboy_preset); the other presets configure with
-# GB_SAMEBOY_COMPARE=OFF and still run its unit tests. The nightly run
-# compares in every preset. The comparisons are
-# deterministic, so a second preset would repeat the same verdict, and they
+# On those jobs it is built and run in one preset only, asan-ubsan on
+# Linux and release on macOS (matrix.sameboy_preset); the other presets
+# configure with GB_SAMEBOY_COMPARE=OFF and still run its unit tests. The
+# nightly run compares in every preset. The comparisons are deterministic,
+# so a second preset would repeat the same verdict, and they
 # took over 95% of each preset's test time (Linux GCC, run 47349947818:
 # 722 s of 751 in dev, 721 of 750 in dev-c11, 272 of 282 in release,
 # 1,775 of 1,903 in asan-ubsan, summed over tests). asan-ubsan keeps them
@@ -44,6 +44,21 @@
 # index or undefined shift would hide in a plain build; it is the slowest
 # choice, but the job then takes about as long as the QEMU jobs, which set
 # the run's length anyway.
+#
+# By phase 8 the comparisons alone took 79% of asan-ubsan's test time
+# (Linux Clang, run 48262842082: 7,630 s of 9,681, summed over tests), and
+# GitHub's runners vary about twofold in speed: on a slow runner either
+# Linux job went from its usual 21-25 minutes to 37-45, and was cut at 45
+# (runs 48246925715 and 48262842082; GCC on run 47835387190). The two Linux
+# jobs therefore share them instead of repeating them (matrix.sameboy_shard):
+# under asan-ubsan the GCC job runs the comparisons with odd CTest numbers
+# and the Clang job those with even ones (ctest -I <shard>,,2), so each
+# still runs once per run under ASan and UBSan, and every other test of the
+# preset still runs in both. The macOS job, informative on most pull
+# requests, compares in release instead (matrix.sameboy_preset), where all
+# of them took 101 s on a 4-core x86-64 machine against about 33 minutes in
+# its asan-ubsan run: it keeps an optimised build and the ARM64 machine
+# checked against SameBoy.
 #
 # The ROM tests (CTest label rom: every gb_rom_test() that runs the real
 # core) follow the same pattern on the cross jobs: they run in one preset
@@ -274,18 +289,22 @@ jobs:
             cc: gcc
             presets: dev dev-c11 asan-ubsan release
             sameboy_preset: asan-ubsan
+            # Odd-numbered comparisons; Clang runs the even ones.
+            sameboy_shard: 1
             abi: LITTLE_ENDIAN LP64 SIGNED
           - name: Linux x86-64 Clang
             os: ubuntu-24.04
             cc: clang
             presets: dev dev-c11 asan-ubsan release
             sameboy_preset: asan-ubsan
+            sameboy_shard: 2
             abi: LITTLE_ENDIAN LP64 SIGNED
           - name: macOS ARM64 Clang
             os: macos-15
             cc: clang
             presets: dev dev-c11 asan-ubsan release
-            sameboy_preset: asan-ubsan
+            # All the comparisons, in the optimised build (see the header).
+            sameboy_preset: release
             # Apple's arm64 ABI keeps plain char signed, unlike ARM Linux.
             abi: LITTLE_ENDIAN LP64 SIGNED
             # See the header: informative on pull requests that are not
@@ -331,9 +350,11 @@ jobs:
             # MinGW-w64 GCC ships no ASan or UBSan runtime.
             presets: dev dev-c11 release
             abi: LITTLE_ENDIAN LLP64 SIGNED
-    # GitHub's default limit is 6 hours. The slowest jobs take about 10
-    # minutes with a warm asset cache, and a cold one adds the 161 MB
-    # SingleStepTests download; anything slower than this is stuck, not busy.
+    # GitHub's default limit is 6 hours. The native jobs took 21-25 minutes
+    # on pull requests by phase 8, and up to twice that on a slow runner,
+    # before they shared the SameBoy comparisons (see the header); a cold
+    # asset cache adds the 161 MB SingleStepTests download. Anything slower
+    # than this is stuck, not busy.
     # The nightly run compares with SameBoy in every preset, not only in
     # sameboy_preset, which takes about 50 minutes on the Linux jobs
     # (2026-12-07: dev 10, dev-c11 10, asan-ubsan 21.5, then release), so it
@@ -494,11 +515,24 @@ jobs:
                 ctest_args="-LE ^boot-variant$"
               fi
             fi
+            # The two Linux jobs share the comparisons (see the header),
+            # except in the nightly run: the rest of the preset first,
+            # then this job's half of the label sameboy-compare.
+            shard_args=
+            if [ -n "${{ matrix.sameboy_shard }}" ] \
+                && [ "$preset" = "${{ matrix.sameboy_preset }}" ] \
+                && [ "$GITHUB_EVENT_NAME" != schedule ]; then
+              ctest_args="$ctest_args -LE ^sameboy-compare$"
+              shard_args="-L ^sameboy-compare$ -I ${{ matrix.sameboy_shard }},,2"
+            fi
             cmake --preset "$preset" $abi_args $sameboy_args
             cmake --build --preset "$preset" --parallel
             ctest --preset "$preset" $ctest_args
             if [ -n "$long_args" ]; then
               ctest --preset "$preset" $long_args
+            fi
+            if [ -n "$shard_args" ]; then
+              ctest --preset "$preset" $shard_args
             fi
             echo "::endgroup::"
           done
