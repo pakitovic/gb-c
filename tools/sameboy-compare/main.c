@@ -35,7 +35,7 @@
  * phase 4 gate, criterion 2).
  *
  * --input adds one input to the script both cores get, at the same
- * instruction boundaries (tools/gb-romtest/script.h; docs/research/
+ * instruction boundaries (tools/common/script.h; docs/research/
  * phase-6.md, D7 and D12): a button pressed or released at a clock count
  * from each core's $0100 handoff, or right after the next LD B,B or LD C,C
  * it executes. SameBoy's switch bounce is off, as gb-c has none (D3).

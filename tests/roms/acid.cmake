@@ -21,3 +21,18 @@ gb_rom_test(dmg-acid2 PHASE 4
   DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 90
   REFERENCE dmg-acid2/dmg-acid2-dmg.png PALETTE ${gb_acid_palette}
   LABELS gate rung1)
+
+# The same run with --hashes (docs/research/phase-9.md, D20): its last
+# frame is the one the test above validates, so its frames digest is
+# pinned here. It changes only if a frame of this run changes, which the
+# phase 9 hash comparisons would then report too; it was taken from
+# gb-romtest itself (19 complete frames before LD B,B), and the test
+# above with its own verdict, run with --hashes, must still pass.
+gb_rom_test(dmg-acid2_hashes PHASE 9
+  SOURCE game-boy-test-roms
+  ROM dmg-acid2/dmg-acid2.gb
+  DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 90
+  REFERENCE dmg-acid2/dmg-acid2-dmg.png PALETTE ${gb_acid_palette}
+  HASHES)
+set_tests_properties(dmg-acid2_hashes PROPERTIES PASS_REGULAR_EXPRESSION
+  "frames-sha256: 4e652f6f76a0d50f586db4d2983e8ae95b142374844abc5b94b76d9852c1bb44 \\(19 frames\\)(.|\n)*verdict: pass")

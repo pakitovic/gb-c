@@ -1,5 +1,5 @@
 /*
- * Unit tests for the benches' input script (tools/gb-romtest/script.c;
+ * Unit tests for the benches' input script (tools/common/script.c;
  * docs/research/phase-6.md, D7 and D12): parsing, the handoff origin, clock
  * inputs at the first boundary at or after their time, and opcode inputs
  * at the boundary right after the LD B,B or LD C,C that fires them, as

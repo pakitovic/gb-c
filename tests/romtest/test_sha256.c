@@ -1,5 +1,5 @@
 /*
- * Unit tests for gb-romtest's SHA-256 (tools/gb-romtest/sha256.c), with the
+ * Unit tests for the benches' SHA-256 (tools/common/sha256.c), with the
  * test vectors of NIST's "SHA-256 examples" (FIPS 180-4 example
  * computations) and the boundaries of the padding block.
  */

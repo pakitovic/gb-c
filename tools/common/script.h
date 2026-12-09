@@ -35,8 +35,8 @@
  * SameBoy's GB_key_t (Core/joypad.h): right, left, up, down, A, B, select,
  * start.
  */
-#ifndef GB_ROMTEST_SCRIPT_H
-#define GB_ROMTEST_SCRIPT_H
+#ifndef GB_BENCH_SCRIPT_H
+#define GB_BENCH_SCRIPT_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -105,4 +105,4 @@ int rt_script_boundary(rt_script *s, uint16_t pc, uint64_t clock);
  * after the handoff fires the first input waiting on it. */
 void rt_script_fetched(rt_script *s, uint8_t opcode);
 
-#endif /* GB_ROMTEST_SCRIPT_H */
+#endif /* GB_BENCH_SCRIPT_H */

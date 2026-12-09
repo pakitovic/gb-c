@@ -17,7 +17,7 @@
 #     [SOUND 0|1] [HEX <digits>]
 #     [INPUTS <when>:<button>:press|release...]
 #     [EXPECT pass|fail|timeout|hang|skipped]
-#     [EMPTY_CORE]
+#     [EMPTY_CORE] [HASHES]
 #     [LABELS <label>...])
 #
 # PHASE is the roadmap phase whose gate needs the test. It is compared with
@@ -82,8 +82,12 @@
 #
 # INPUTS is the run's input script, one gb-romtest --input each: a button
 # pressed or released at a clock count from the $0100 handoff, or right
-# after the next ld-b-b or ld-c-c (tools/gb-romtest/script.h;
+# after the next ld-b-b or ld-c-c (tools/common/script.h;
 # docs/research/phase-6.md, D7 and D12).
+#
+# HASHES adds gb-romtest --hashes: the run also prints the SHA-256 of its
+# complete frames and of its audio change stream (tools/common/hashes.h;
+# docs/research/phase-9.md, D20). The verdict is unchanged.
 
 include("${CMAKE_CURRENT_LIST_DIR}/GbRomSource.cmake")
 
@@ -113,7 +117,7 @@ function(_gb_rom_path out path root)
 endfunction()
 
 function(gb_rom_test name)
-  cmake_parse_arguments(PARSE_ARGV 1 arg "LOCAL;EMPTY_CORE"
+  cmake_parse_arguments(PARSE_ARGV 1 arg "LOCAL;EMPTY_CORE;HASHES"
     "PHASE;ROM;SOURCE;SHA256;BOOT_ROM;MODEL;DETECTOR;STOP;BUDGET_FRAMES;REFERENCE;REFERENCE_SOURCE;EXPECT;SOUND;HEX"
     "MEMORY;PALETTE;INPUTS;LABELS")
   if(arg_UNPARSED_ARGUMENTS)
@@ -250,6 +254,9 @@ function(gb_rom_test name)
 
   if(arg_EXPECT)
     list(APPEND args --expect ${arg_EXPECT})
+  endif()
+  if(arg_HASHES)
+    list(APPEND args --hashes)
   endif()
 
   set(tool gb-romtest)

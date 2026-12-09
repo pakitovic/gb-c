@@ -1,7 +1,7 @@
 # F-1 Race (World, Rev 1), played from power-on into a Grand Prix race
 # (docs/research/phase-7.md, D25): sameboy_frames_f1_race. Inputs are
 # WHEN:BUTTON:ACTION as sameboy-compare --input takes them, WHEN in clocks
-# from the $0100 handoff (tools/gb-romtest/script.h). Written from this
+# from the $0100 handoff (tools/common/script.h). Written from this
 # plan, in frames of 70,224 clocks from the handoff:
 #   300-839, every 60       Start (4 frames): Grand Prix, New game, the
 #                           course, the Type A machine; the race starts

@@ -12,7 +12,7 @@
  *              [--reference PNG --palette RRGGBB,RRGGBB,RRGGBB,RRGGBB]
  *              [--sound 0|1] [--hex DIGITS]
  *              [--input WHEN:BUTTON:press|release]...
- *              [--expect pass|fail|timeout|hang|skipped]
+ *              [--expect pass|fail|timeout|hang|skipped] [--hashes]
  *
  * Stop conditions (D2), checked together with the budget, which always
  * applies and is counted in emulated frames, never in wall-clock time:
@@ -42,6 +42,20 @@
  * every detector is; Gambatte's tests run a fixed number of frames, so
  * they stop at frame.
  *
+ * --hashes, a flag with no value, also prints two SHA-256 digests of the
+ * run (hashes.h; docs/research/phase-9.md, D20): every complete frame
+ * handed over at VBlank, in order, and every change reported through the
+ * audio callback, in order, up to the point where the run ends. The SDL3
+ * frontend's headless mode prints the same two lines for the same run, so
+ * a test can compare them. It changes neither the run nor the verdict.
+ * The run is the one described above: its budget is counted in clocks
+ * from the reset and checked where a frame ends, so the first VBlank
+ * after the handoff, which comes before a whole frame, can make the
+ * frames digest cover one frame more than --budget-frames. The frames
+ * digest ends at the last VBlank; the audio digest at the instruction
+ * where the run stops, which an opcode stop, a hang or the budget's
+ * one-frame overrun can place within a frame.
+ *
  * The detector judges once, at the stop point. A run that ends its budget
  * without its stop condition is a timeout, whatever the detector would
  * say (D2: the framebuffer is never polled until it matches). The
@@ -65,6 +79,7 @@
  * (EXPECT fail, cmake/GbRomTest.cmake).
  */
 #include "detect.h"
+#include "hashes.h"
 #include "png.h"
 #include "script.h"
 #include "sha256.h"
@@ -111,7 +126,8 @@ typedef struct options {
     enum detector detector;
     enum stop stop;
     int has_memory_address, has_memory_pass, has_palette, has_expect;
-    int sound; /* outaudio: 1 expects sound, 0 silence, -1 not given */
+    int hashes; /* --hashes given */
+    int sound;  /* outaudio: 1 expects sound, 0 silence, -1 not given */
     const char *hex;
     rt_memory_spec memory;
     uint32_t palette[4];
@@ -133,6 +149,8 @@ typedef struct run {
     rt_serial serial;
     rt_script script;
     rt_outaudio outaudio;
+    int hashing; /* --hashes: feed every frame and change to hashes */
+    rt_hashes hashes;
 } run;
 
 static rt_frames frames;
@@ -153,7 +171,7 @@ static void usage_message(void)
             "         [--reference PNG --palette RRGGBB,RRGGBB,RRGGBB,RRGGBB]\n"
             "         [--sound 0|1] [--hex DIGITS]\n"
             "         [--input WHEN:BUTTON:press|release]... "
-            "[--expect VERDICT]\n");
+            "[--expect VERDICT] [--hashes]\n");
 }
 
 static int error(const char *what, const char *arg)
@@ -242,6 +260,11 @@ static int parse_args(int argc, char **argv, options *o)
         const char *val;
         unsigned long v;
 
+        /* The only option without a value. */
+        if (strcmp(opt, "--hashes") == 0) {
+            o->hashes = 1;
+            continue;
+        }
         if (i + 1 >= argc || strncmp(opt, "--", 2) != 0)
             return error("unexpected argument", opt);
         val = argv[++i];
@@ -463,6 +486,9 @@ static void on_vblank(void *user)
 
     r->frame_ended = 1;
     gb_set_framebuffer(r->gb, rt_frames_vblank(&frames));
+    if (r->hashing)
+        rt_hashes_frame(&r->hashes, rt_frames_complete(&frames),
+                        (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT);
 }
 
 static uint8_t on_serial_byte(void *user, uint8_t sent)
@@ -481,6 +507,8 @@ static void on_audio(void *user, uint64_t clock, gb_audio_what what,
     run *r = user;
 
     rt_outaudio_change(&r->outaudio, clock, what, value);
+    if (r->hashing)
+        rt_hashes_audio(&r->hashes, clock, (uint8_t)what, value);
 }
 
 static uint8_t peek(const void *gb, uint16_t addr)
@@ -603,6 +631,8 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
                                                : RT_NO_STOP_OPCODE;
     rt_serial_init(&state.serial);
     state.script = o->script;
+    state.hashing = o->hashes;
+    rt_hashes_init(&state.hashes);
     memset(&callbacks, 0, sizeof callbacks);
     callbacks.user = &state;
     callbacks.vblank = on_vblank;
@@ -648,6 +678,11 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
         state.stopped = 1;
     printf("ran %lu clocks (%lu frames)\n", (unsigned long)elapsed,
            (unsigned long)(elapsed / GB_CLOCKS_PER_FRAME));
+    if (state.hashing) {
+        char text[RT_HASHES_TEXT_SIZE];
+        rt_hashes_format(&state.hashes, text);
+        fputs(text, stdout);
+    }
     print_details(o, &state);
 
     if (state.hang) {

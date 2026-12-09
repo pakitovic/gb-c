@@ -478,7 +478,7 @@ its version is not the pinned one; CI always uses the pin.
   script through the loop with no SDL (pacing against a queue that never
   fills, the `.sav` policy off) and prints the same two lines. A CTest
   test per ROM compares them (label `phase9`).
-- The input script is `gb-romtest`'s (`tools/gb-romtest/script.h`,
+- The input script is `gb-romtest`'s (`tools/common/script.h`,
   `docs/research/phase-6.md`, D12), shared through `tools/common/` (D15).
   When a script is active the loop steps by instruction (`gb_step()`) so
   an input lands at the same boundary as in `gb-romtest`; otherwise it runs
