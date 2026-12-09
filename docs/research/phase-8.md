@@ -11,10 +11,12 @@ at the end). It absorbs and replaces the pre-research notes
 every note was checked against its source and is either confirmed below or
 corrected.
 
-**Status: reviewed, 2026-12-07.** D1–D10 were taken by the maintainer while
-the roadmap was refined (PR #94). D11–D24 were accepted at the review, one
-by one. Q1–Q4 were put to the maintainer one at a time and are decided
-(D25–D28). Development can start with D22's first step.
+**Status: reviewed, 2026-12-07; closing review and held-out run done
+2026-12-09 ("Closing review", "Held-out run").** D1–D10 were taken by
+the maintainer while the roadmap was refined (PR #94). D11–D24 were
+accepted at the review, one by one. Q1–Q4 were put to the maintainer one
+at a time and are decided (D25–D28). Development can start with D22's
+first step.
 
 Phase 8 adds the DMG audio processing unit behind `$FF10`–`$FF3F`: the frame
 sequencer, `NR52` power, the two pulse channels with length, envelope and
@@ -666,10 +668,10 @@ own in `AGENTS.md` at the dossier review (D24).
 2. (Decided, D26.) Super Mario Land needs Start.
 3. (Decided, D27.) SameBoy's DAC delay.
 4. (Decided, D28.) Where the output module lives.
-5. (Open, for the closing review.) With `STOP` and a channel playing,
-   gb-c reports the changes after the wake-up 4 clocks later than
-   SameBoy (independent review of PR #108, S4): the core, or the tool's
-   clock in `STOP`? Look at it before the commercial ROMs are compared.
+5. (Resolved at closing, step 10.) With `STOP` and a channel playing,
+   gb-c reported the changes after the wake-up 4 clocks later than
+   SameBoy (independent review of PR #108, S4): the tool's clock for
+   SameBoy, not the core. See "Step 10".
 
 ## ROM test lists
 
@@ -1315,6 +1317,164 @@ APU cycle.
 `src/audio/audio.c`: 242 lines and `include/gb/gb_audio.h`: 105, 347 of
 600; `src/core/apu.c` unchanged at 1,499 of 2,500.
 
+### Step 10: closing
+
+**Open question 5, `STOP`.** The 4 clocks were the tool's. SameBoy counts
+its samples in `timers_run()`, one 4-clock step per turn of its DIV state
+machine and, while stopped, one per call (`Core/timing.c:297-317`), and
+`sameboy-compare audio` labels SameBoy's changes with that count.
+Entering `STOP` with IME clear sets the machine 4 clocks behind, the
+CPU-side `DIV` reset held (`enter_stop_mode()`, `div_cycles = -4`,
+`Core/sm83_cpu.c:357-362`), and it pays them back after the wake-up: `DIV`,
+the APU and the sample count stand still for those 4 clocks while time
+goes on. gb-c holds `DIV` and the APU the same 4 clocks (phase 6,
+`src/core/timer.c`, `held`) and reports at the real clock. Measured on the
+review's ROM: SameBoy's sample count falls exactly 4 clocks behind its own
+clock after such a `STOP`, and not after one entered with IME set, where
+the two cores already agreed. The tool now adds the debt, read from
+`div_cycles` while stopped, to the labels after the wake-up
+(`sameboy_side.c`, `on_sample()`). A synthetic ROM, `apu-stop`, plays CH2
+and CH4 through a `STOP` entered with IME clear and one with IME set, each
+ended by a press, then retriggers CH2 and writes `NR43`: no difference in
+360 frames; 4 clocks without the tool's fix; red if gb-c holds the APU 4
+clocks after both `STOP`s or after neither.
+
+**PCM for listening (D21).** `sameboy-compare audio --output PREFIX` runs
+both cores again from power-on for the same frames and writes
+`PREFIX-gb-c.wav`, from the output module, and `PREFIX-sameboy.wav`, from
+SameBoy's own resampler, both at 48 kHz with the high-pass filter on and
+SameBoy's interference off (decision 10). SameBoy's band-limited synthesis
+is late by half its kernel (D27); the lag that brings the streams closest,
+searched within 64 samples over a second of sound, is measured rather than
+assumed, and the peak and RMS of the difference are written per frame to
+`PREFIX-diff.csv`. They are measured, never judged (decision 6): two
+resamplers never give the same samples, and a square wave's edges alone
+make the peak large. On Blargg's `03-trigger` the lag is 33 samples (the
+review of PR #114 counted 32: the area resampler's box is half a sample
+late against a point sample); the difference's RMS over 700 frames is 418
+on a full scale of 32,767. `pcm.c` (buffers, the WAV writer byte by byte,
+the lag search and the measure) is unit-tested on synthetic streams.
+
+**The commercial ROMs** are registered as local audio comparisons from
+power-on (`sameboy_audio_zelda`, `_donkey_kong`, `_metroid_ii`,
+`_super_mario_land`), named by their SHA-256 and skipped without
+`GB_LOCAL_ROMS` (`AGENTS.md`, rule 10). Super Mario Land's Start press
+(D26) is a script, `tests/sameboy-compare/scripts/super-mario-land.txt`,
+in clocks from the handoff. Results: "Commercial ROMs" below.
+
+## Held-out run
+
+Run on 2026-12-09, at closing, with `GB_RUN_HELD_OUT=ON` (`asan-ubsan`,
+GCC, SameBoy `ea667ad7` on, official boot ROM): Gambatte's 50 `sound/`
+ROMs with a DMG hexadecimal result (`*_out<hex>`), 349 frames with the
+boot ROM, judged on the last complete frame against Gambatte's digits.
+
+**49 of 50 pass on the first run**, with no change to the core; nothing
+was debugged. The one failure, `ch2_late_reset_nr52_2b` (expects `0`),
+fails as SameBoy fails it: `sameboy-compare` finds no difference in its
+audio stream (3,100 changes) or its 349 frames, and no divergence in
+5,000,000 instructions from power-on, so SameBoy shows the same digit.
+The ROM (Gambatte's `test/hwtests/sound/
+ch2_late_reset_nr52_2b_dmg08_cgb04c_out0.asm`) writes `DIV`, turns the APU
+off and on, triggers CH2 with a length of 3 and reads `NR52` where the
+length runs out; its neighbour `2a` turns the APU on one M-cycle earlier
+and expects `2`, and passes. A one-cycle edge of the length clock after
+`NR52` is turned on, measured on a DMG-CPU-08 of unknown revision
+(`AGENTS.md`: such failures are compared with SameBoy first). Kept
+`EXPECT fail`, as SameBoy fails it (maintainer's decision, D32). The
+held-out tests of earlier phases, which run as gate tests, pass in the
+same run.
+
+## Commercial ROMs (D21, D26)
+
+On the maintainer's machine, 2026-12-09 (`asan-ubsan`, Apple Clang,
+SameBoy `ea667ad7`), from power-on with the boot ROM. **No difference in
+any of the four**, every change of every channel's level, `NR50`, `NR51`
+and the DAC mask equal at its clock:
+
+| ROM | Frames | Input | Changes | Hash (both) |
+|---|---|---|---|---|
+| Zelda: Link's Awakening (Rev 2) | 6,500 | none | 1,016,709 | `C633CA7D71C2723C` |
+| Donkey Kong (Rev 1) | 4,000 | none | 1,296,627 | `D11E55D6FE43EAFA` |
+| Metroid II | 8,000 | none | 629,397 | `D92B48A7E2FFF3CE` |
+| Super Mario Land (V1.1) | 4,000 | Start, frame 700 (D26) | 2,457,968 | `3E99E1858971A4E0` |
+
+Zelda's count and hash are the ones step 7 measured on CH4 alone. The
+frame comparisons of phases 6 and 7 (Alleyway, F-1 Race, Pokémon Gold,
+Pokémon Pinball) still show no differing frame in the same run.
+
+The PCM for listening (D21), 48 kHz, written with `--output`: both cores
+give the same number of samples, and SameBoy's is 33 samples behind on
+all four. The difference after aligning, measured and not judged
+(decision 6):
+
+| ROM | Samples | Peak | RMS |
+|---|---|---|---|
+| Zelda | 5,217,850 | 11,329 | 555 |
+| Donkey Kong | 3,213,141 | 23,998 | 1,034 |
+| Metroid II | 6,428,350 | 11,818 | 690 |
+| Super Mario Land | 3,213,287 | 12,478 | 707 |
+
+The peaks are the edges of square waves, where a band-limited synthesis
+and an exact mean over the sample differ most; the RMS stays near 2 to 3%
+of full scale. The streams the two resamplers are fed are equal, as the
+table above shows, so what remains is the resampler's (D31). The WAV
+files stay on the maintainer's machine, never in the repository
+(`AGENTS.md`, rule 10).
+
+## Closing review
+
+Every mechanism in this dossier against the code, 2026-12-09:
+
+| Mechanism | Where | State |
+|---|---|---|
+| M1, APU clock and DIV-APU | `src/core/apu.c` (`gb_apu_run()`, `gb_apu_div_event()`, `gb_apu_div_secondary_event()`), `src/core/timer.c` | 2 MiHz APU cycles with `lf_div` and CH4's `alignment` from the system counter, the falling and rising edges of bit 12, the skipped first event at power-on, the APU still in `STOP` (D12) |
+| M2, `NR52` and reads | `apu.c` (`power_on()`, `clear_state()`, `gb_apu_read()`) | power-off clears all but wave RAM and the DMG lengths, DMG length writes while off, the read masks, `NR52` from the active flags (D29) |
+| M3, pulse channels | `apu.c` (`step_square()`, `trigger_square()`, `write_period()`) | the reload keeping the low bits, the trigger delay, PR #790's running duty clock and duty latch; the `NRx4` step-back hack out (D17) |
+| M4, CH1 sweep | `apu.c` (`start_sweep()`, `run_sweep()`, `sweep_done()`, `nr10_glitch()`) | SameBoy's delayed calculation, the restart hold, the negate lock, the DMG `NR10` glitch; the `DIV`-write timer hack out (D17); docboy's eleven `EXPECT fail` (D25) |
+| M5, lengths | `apu.c` (`clock_length()`, `write_length_enable()`) | odd steps, extra length clocking, the trigger's reload |
+| M6, envelope and zombie writes | `apu.c` (`set_envelope_clock()`, `tick_envelope()`, `nrx2_glitch()`) | the two-half tick, the lock, SameBoy's DMG two-pass variant (D16) |
+| M7, CH3 | `apu.c` (`step_wave()`, `trigger_wave()`, `corrupt_wave_ram()`, `run_wave_bus()`, `land_bugged_read()`) | the sample buffer, the DMG access window, the bus pulled high, DMG-B's majority corruption (D16) |
+| M8, CH4 | `apu.c` (`step_noise()`, `clock_lfsr()`, `prepare_noise()`, `start_noise()`, `nr43_glitch()`) | the 14-bit counter, shifts 14 and 15, the JOTO latch, the DMG delayed start, SameBoy's live `NR43` variant (D16) |
+| M9, DACs and mix | `apu.c` (`report()`, `report_mix()`), `gb_callbacks.audio` | every level, `NR50`, `NR51` and the DAC mask with its clock, integer, the channels apart until the mix (D13) |
+| M10, post-boot state | `apu.c` (`gb_apu_reset()`) | SameBoy's state at `$0100`, checked field by field against the dump (D15) |
+| M11, output stage | `src/audio/audio.c` | outside the core: the mix, the DAC fade, resampling by area with no latency, so no DAC delay (D27, D31), Pan Docs' filter in fixed point, the mixer's disconnect and reconnect (D20, D28) |
+| Bus (D30) | `src/core/bus.c`, `dma.c`, the mappers | SameBoy's external data bus for CPU accesses and OAM DMA reads, decaying after 6 clocks |
+
+The gate, criterion by criterion:
+
+| Criterion | State |
+|---|---|
+| Blargg `dmg_sound`: twelve singles and the combined ROM | pass (steps 4 to 8) |
+| docboy `apu/*` and `boot_regs_audio*` | pass, the eleven of D25 `EXPECT fail` |
+| Gambatte `outaudio` (89) | pass, the three of D19 `EXPECT fail` |
+| SameSuite `div_write_trigger*`, Mooneye `unused_hwio-GS`, `boot_hwio-dmgABCmgb` | pass |
+| `7-timing_effect`, 10,000,000 instructions | no divergence from power-on (step 8, D30) |
+| `sameboy-compare audio` on the singles and the `NR43`/`NR42` ROM | no difference (steps 4 to 8; `apu-noise`, D16) |
+| The four commercial ROMs | above |
+| Unit tests per mechanism and for the output module | `test_apu`, `test_audio`, `test_ext_bus`, `test_post_boot` |
+| Dossier review | this section |
+| Held-out | 49 of 50, one `EXPECT fail` as SameBoy (D32) |
+| Line budgets | below |
+
+Open questions and loose ends, each resolved or deferred:
+
+- Q1–Q4: decided (D25–D28); Q5: the tool's clock, fixed (step 10).
+- SameBoy's two APU hacks (D17): neither is needed by a gate test, so
+  neither is in gb-c and `docs/HACKS.md` gains nothing. The sweep timer
+  during a `DIV` write is reachable by a game that writes `DIV` while a
+  sweep plays (review of PR #110, S1); none of the four commercial ROMs
+  differs because of it.
+- The external data bus (D30) copies SameBoy's model, which SameBoy
+  itself calls naïve: the value decays after 12 of its 8 MiHz ticks. No
+  hardware test pins the decay time, and gb-c has none either; it stays
+  SameBoy's until a hardware capture or a ROM tells otherwise.
+- Hardware revisions: Gambatte's references are a DMG-CPU-08 of unknown
+  revision; its four misses (D19, D32) are all ones SameBoy shares.
+- The per-channel mute and the debug layers: phase 9 (decision 1); the
+  channels stay apart up to the mix for it.
+- The CGB APU (`PCM12`/`PCM34`, wave RAM access, double speed): phase 17.
+
 ## Amendments to the roadmap (made with this dossier)
 
 - Commercial ROMs: Super Mario Land with one Start press at frame 700
@@ -1335,6 +1495,11 @@ APU cycle.
 APU 2,500 (`src/core/apu.c`) and audio output 600 (`src/audio/`); measured
 at each step and at closing.
 
+At closing (2026-12-09): `src/core/apu.c` 1,499 of 2,500; the output
+module 347 of 600 (`src/audio/audio.c` 242, `include/gb/gb_audio.h` 105).
+Bus 942 of 1,000; cartridge and mappers 880 of 1,000. All within
+budget.
+
 ## Decision log
 
 | # | Decision | Who, when |
@@ -1348,3 +1513,4 @@ at each step and at closing.
 | D29 | Tests a step makes pass before their mechanism leave the pending list and stay gate tests (precedent: phase 3's `timer/div_write`); D25's ROMs that stop failing that way are not `EXPECT fail` until the sweep lands (step 2) | Maintainer, 2026-12-07 |
 | D30 | `7-timing_effect` runs from power-on with the boot ROM, 10,000,000 instructions past the handoff, and SameBoy's external data bus is modelled for CPU accesses and the OAM DMA's reads (step 8; phase 7's D24 reopened) | Maintainer, 2026-12-08 |
 | D31 | The output module resamples by area: the exact mean of the mix over each sample, integer, with no latency, so D27's DAC delay is zero (step 9) | Maintainer, 2026-12-09 |
+| D32 | Gambatte's held-out `ch2_late_reset_nr52_2b`, failed as SameBoy fails it, is kept `EXPECT fail` (closing, held-out run) | Maintainer, 2026-12-09 |

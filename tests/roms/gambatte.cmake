@@ -209,14 +209,27 @@ set(gb_gambatte_out_hex
   ch4_late_div_write_nr52_2a_dmg08_cgb04c_outF8.gbc
   ch4_late_div_write_nr52_2b_dmg08_cgb04c_outF0.gbc)
 
+# The held-out run at closing (docs/research/phase-8.md, "Held-out run"):
+# 49 of the 50 pass. ch2_late_reset_nr52_2b fails as SameBoy fails it,
+# gb-c and SameBoy giving the same audio stream, the same picture and the
+# same 5,000,000 instructions from power-on: a one-cycle edge of the
+# length clock after NR52 is turned on, one M-cycle past its neighbour 2a,
+# which passes, measured on a DMG-CPU-08 of unknown revision. Kept EXPECT
+# fail, as SameBoy fails it (maintainer's decision, D32).
+set(gb_gambatte_held_out_known_fail ch2_late_reset_nr52_2b)
+
 foreach(rom IN LISTS gb_gambatte_out_hex)
   string(REGEX REPLACE "_dmg08.*$" "" stem "${rom}")
   string(REGEX MATCH "dmg08_(cgb04c_)?out([0-9A-F]+)[_.]" result "${rom}")
   set(digits ${CMAKE_MATCH_2})
   string(REPLACE "_" "-" name "${stem}")
+  set(expect "")
+  if(stem IN_LIST gb_gambatte_held_out_known_fail)
+    set(expect EXPECT fail)
+  endif()
   gb_rom_test(gambatte-${name} PHASE 8
     SOURCE game-boy-test-roms ROM "gambatte/sound/${rom}"
     BOOT_ROM dmg-boot-rom
     DETECTOR gambatte-hex HEX ${digits} STOP frame BUDGET_FRAMES 349
-    LABELS held-out)
+    ${expect} LABELS held-out)
 endforeach()
