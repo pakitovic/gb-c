@@ -197,13 +197,14 @@ set_tests_properties(test_audio PROPERTIES LABELS "phase8;audio")
 
 # The persistence library (include/gb/gb_persist.h; docs/research/phase-9.md,
 # D22): the codecs, checked against the core's own .sav, and the files, in
-# a scratch folder of the build tree where blocked.sav.tmp is a folder, so
-# that a write through it fails.
+# a scratch folder of the build tree where blocked.sav.tmp and dirtarget.sav
+# are folders, so that a write through them fails.
 gb_add_test(test_persist_codec unit/test_persist_codec.c)
 target_link_libraries(test_persist_codec PRIVATE gb::persist)
 set_tests_properties(test_persist_codec PROPERTIES LABELS "phase9;persist")
 set(gb_persist_test_dir "${CMAKE_CURRENT_BINARY_DIR}/persist-scratch")
-file(MAKE_DIRECTORY "${gb_persist_test_dir}/blocked.sav.tmp")
+file(MAKE_DIRECTORY "${gb_persist_test_dir}/blocked.sav.tmp"
+                    "${gb_persist_test_dir}/dirtarget.sav")
 gb_add_test(test_persist_file unit/test_persist_file.c)
 target_link_libraries(test_persist_file PRIVATE gb::persist)
 target_compile_definitions(test_persist_file PRIVATE

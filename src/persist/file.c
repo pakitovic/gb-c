@@ -11,12 +11,21 @@
  * existing target, so MoveFileExW() with MOVEFILE_REPLACE_EXISTING does it
  * there. A crash leaves the old save or the new one, never a part: the
  * truncated saves that a plain fopen("wb") leaves behind are what this
- * guards against. The folder itself is not flushed, so a crash right
- * after the rename may still find the old save, which is whole.
+ * guards against. On macOS fsync() stops at the drive's cache, so
+ * F_FULLFSYNC is asked first, as SQLite does, with fsync() as its
+ * fallback. The folder itself is not flushed, so a crash right after the
+ * rename may still find the old save, which is whole.
+ *
+ * Known limits: the new file takes the default permissions, not the old
+ * one's, and a symbolic link at path is replaced by a plain file. The
+ * temporary name is fixed, so two processes must not write the same save
+ * at once: a frontend running two cores on one game (phase 10) gives each
+ * its own save name.
  *
  * Paths are UTF-8; Windows' narrow fopen() reads them in the ANSI code
  * page, so there they are widened and opened with _wfopen(). The CMake
- * target defines _POSIX_C_SOURCE elsewhere, for fileno() and fsync().
+ * target defines _POSIX_C_SOURCE elsewhere, for fileno() and fsync(), and
+ * _DARWIN_C_SOURCE on macOS, for F_FULLFSYNC.
  */
 #include "gb/gb_persist.h"
 
@@ -30,6 +39,7 @@
 #include <io.h>
 #include <windows.h>
 #else
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -106,6 +116,10 @@ static FILE *open_file(const char *path, const char *mode)
 
 static int sync_file(FILE *f)
 {
+#ifdef F_FULLFSYNC
+    if (fcntl(fileno(f), F_FULLFSYNC) == 0)
+        return 0;
+#endif
     return fsync(fileno(f));
 }
 
@@ -146,6 +160,8 @@ gb_persist_status gb_persist_sav_path(const char *rom_path, const char *dir,
         }
     }
     stem = (size_t)((dot != NULL ? dot : p) - base);
+    if (stem == 0u)
+        return GB_PERSIST_INVALID_ARGUMENT;
     if (dir == NULL) {
         dir = rom_path;
         prefix = (size_t)(base - rom_path);

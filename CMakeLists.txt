@@ -68,6 +68,10 @@ if(WIN32)
 else()
   # fileno() and fsync() for the atomic write (src/persist/file.c).
   target_compile_definitions(gb_persist PRIVATE _POSIX_C_SOURCE=200809L)
+  if(APPLE)
+    # F_FULLFSYNC, which _POSIX_C_SOURCE alone hides on macOS.
+    target_compile_definitions(gb_persist PRIVATE _DARWIN_C_SOURCE)
+  endif()
 endif()
 add_library(gb::persist ALIAS gb_persist)
 

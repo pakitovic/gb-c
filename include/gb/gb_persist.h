@@ -66,8 +66,10 @@ gb_persist_status gb_persist_mbc2_pack(const uint8_t *cells, size_t cells_size,
 /* Writes into out the save name of the ROM at rom_path: its file name with
  * the extension (from the last '.' after the last '/' or '\') replaced by
  * ".sav", or ".sav" appended when it has none; inside dir when dir is not
- * NULL, else beside the ROM (D22). TOO_LARGE when it does not fit in
- * out_size bytes with its terminating null. */
+ * NULL, else beside the ROM (D22). INVALID_ARGUMENT when the name before
+ * the extension is empty; TOO_LARGE when the result does not fit in
+ * out_size bytes with its terminating null. out must not overlap rom_path
+ * or dir. */
 gb_persist_status gb_persist_sav_path(const char *rom_path, const char *dir,
                                       char *out, size_t out_size);
 
@@ -81,7 +83,9 @@ gb_persist_status gb_persist_read_file(const char *path, uint8_t *buffer,
  * flushed to the disk, then renamed over path, so path holds the old
  * contents or the new ones, never a part of them. On failure path is left
  * as it was and the temporary file is removed. data may be NULL when size
- * is 0. */
+ * is 0. The new file takes the default permissions, a symbolic link at
+ * path is replaced by a plain file, and two processes must not write the
+ * same path at once (src/persist/file.c). */
 gb_persist_status gb_persist_write_file(const char *path, const uint8_t *data,
                                         size_t size);
 

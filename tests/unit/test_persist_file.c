@@ -5,8 +5,9 @@
  * the old one.
  *
  * GB_PERSIST_TEST_DIR is a scratch folder CMake creates in the build tree,
- * with a folder named blocked.sav.tmp in it, so that the temporary file of
- * blocked.sav cannot be created and the write must fail.
+ * with two folders in it: blocked.sav.tmp, so that the temporary file of
+ * blocked.sav cannot be created, and dirtarget.sav, so that the rename
+ * over it fails.
  */
 #include "gbt.h"
 
@@ -57,6 +58,10 @@ static void test_save_name_must_fit(gbt_ctx *t)
                      == GB_PERSIST_TOO_LARGE);
     GBT_CHECK(t, gb_persist_sav_path("roms/Tetris.gb", "savesss", out, 16u)
                      == GB_PERSIST_TOO_LARGE);
+    GBT_CHECK(t, gb_persist_sav_path("roms/", NULL, out, sizeof out)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+    GBT_CHECK(t, gb_persist_sav_path("roms/.gb", NULL, out, sizeof out)
+                     == GB_PERSIST_INVALID_ARGUMENT);
     GBT_CHECK(t, gb_persist_sav_path(NULL, NULL, out, sizeof out)
                      == GB_PERSIST_INVALID_ARGUMENT);
     GBT_CHECK(t, gb_persist_sav_path("a.gb", NULL, NULL, 16u)
@@ -178,6 +183,84 @@ static void test_failed_write_keeps_the_old_save(gbt_ctx *t)
     GBT_CHECK(t, memcmp(back, old_data, sizeof old_data) == 0);
 }
 
+#ifndef _WIN32
+/* The write is a rename, not a copy over the target: a reader that opened
+ * the old save before still reads the old contents, from the old file. A
+ * copy in place would show it the new ones, and a crash in the middle of
+ * one leaves a truncated save. POSIX only: Windows refuses to replace a
+ * file that is open. */
+static void test_write_renames_over_the_target(gbt_ctx *t)
+{
+    static const uint8_t old_data[4] = {1, 2, 3, 4};
+    static const uint8_t new_data[4] = {5, 6, 7, 8};
+    uint8_t back[4] = {0};
+    FILE *before;
+
+    GBT_CHECK(
+        t, gb_persist_write_file(PATH("renamed.sav"), old_data, sizeof old_data)
+               == GB_PERSIST_OK);
+    before = fopen(PATH("renamed.sav"), "rb");
+    if (!GBT_CHECK(t, before != NULL))
+        return;
+    GBT_CHECK(
+        t, gb_persist_write_file(PATH("renamed.sav"), new_data, sizeof new_data)
+               == GB_PERSIST_OK);
+    GBT_CHECK(t, fread(back, 1, sizeof back, before) == sizeof back);
+    GBT_CHECK(t, memcmp(back, old_data, sizeof back) == 0);
+    GBT_CHECK(t, fclose(before) == 0);
+}
+
+/* Only a missing file is NOT_FOUND: a save that exists but cannot be read
+ * must not pass for a first run, or the frontend would later write a blank
+ * one over it. Here a file stands where a folder should be (ENOTDIR on
+ * POSIX). */
+static void test_unreadable_file_is_not_not_found(gbt_ctx *t)
+{
+    static const uint8_t data[1] = {1};
+    uint8_t back[4];
+    size_t size = 0;
+
+    GBT_CHECK(t, gb_persist_write_file(PATH("plain.sav"), data, sizeof data)
+                     == GB_PERSIST_OK);
+    GBT_CHECK(t, gb_persist_read_file(PATH("plain.sav/inner.sav"), back,
+                                      sizeof back, &size)
+                     == GB_PERSIST_IO_ERROR);
+}
+#endif
+
+/* A rename that fails, here over a folder, removes the temporary file. */
+static void test_failed_rename_leaves_no_temporary(gbt_ctx *t)
+{
+    static const uint8_t data[2] = {1, 2};
+    FILE *f;
+
+    GBT_CHECK(t, gb_persist_write_file(PATH("dirtarget.sav"), data, sizeof data)
+                     == GB_PERSIST_IO_ERROR);
+    f = fopen(PATH("dirtarget.sav.tmp"), "rb");
+    GBT_CHECK(t, f == NULL);
+    if (f != NULL)
+        (void)fclose(f);
+}
+
+/* Paths are UTF-8 (src/persist/file.c widens them on Windows): "e" with an
+ * acute accent, escaped so that the source's character set does not
+ * matter. */
+static void test_utf8_name(gbt_ctx *t)
+{
+    static const uint8_t data[3] = {0xE9, 0x00, 0x42};
+    uint8_t back[8];
+    size_t size = 0;
+
+    GBT_CHECK(
+        t, gb_persist_write_file(PATH("Pok\xC3\xA9mon.sav"), data, sizeof data)
+               == GB_PERSIST_OK);
+    GBT_CHECK(t, gb_persist_read_file(PATH("Pok\xC3\xA9mon.sav"), back,
+                                      sizeof back, &size)
+                     == GB_PERSIST_OK);
+    GBT_CHECK(t, size == sizeof data);
+    GBT_CHECK(t, memcmp(back, data, sizeof data) == 0);
+}
+
 static void test_missing_folder_fails(gbt_ctx *t)
 {
     static const uint8_t data[1] = {1};
@@ -217,6 +300,14 @@ int main(void)
         {"longer file is too large", test_longer_file_is_too_large},
         {"failed write keeps the old save",
          test_failed_write_keeps_the_old_save},
+#ifndef _WIN32
+        {"write renames over the target", test_write_renames_over_the_target},
+        {"unreadable file is not NOT_FOUND",
+         test_unreadable_file_is_not_not_found},
+#endif
+        {"failed rename leaves no temporary",
+         test_failed_rename_leaves_no_temporary},
+        {"UTF-8 name", test_utf8_name},
         {"missing folder fails", test_missing_folder_fails},
         {"NULL is refused", test_null_is_refused},
     };
