@@ -58,8 +58,8 @@ extern "C" {
 
 #define GBF_PIXEL_UNWRITTEN ((gb_pixel)0xFFFFu)
 
-/* D19: the output module's rate, the queue the loop keeps filled and the
- * most it lets wait (SameBoy's eighth of a second, SDL/main.c:838), in
+/* D19: the output module's rate, the default queue the loop keeps filled
+ * and the most it lets wait (SameBoy's eighth of a second, SDL/main.c:838), in
  * stereo sample frames. */
 #define GBF_AUDIO_RATE   48000u
 #define GBF_AUDIO_TARGET 2048u
@@ -134,6 +134,8 @@ typedef struct gbf_loop {
     int16_t samples[GBF_AUDIO_CHUNK * 2u];
     size_t sample_count; /* stereo frames in samples */
     uint32_t block_pos;  /* sample frames into the eighth-second block */
+    size_t audio_target; /* GBF_AUDIO_TARGET unless set */
+    size_t audio_cap;    /* GBF_AUDIO_CAP unless set */
     uint8_t fast;        /* GBF_FAST_* or the speed cap */
     int rewinding;
     int paused;
@@ -179,7 +181,7 @@ uint32_t gbf_loop_frame(gbf_loop *l);
 /* Paced: when rewinding, goes back one frame (two with fast forward)
  * and runs one, as SameBoy's loop: the first call shows the present
  * again, each later one the frame before the last shown (two before); otherwise
- * runs frames while the host's queue holds less than GBF_AUDIO_TARGET, or any
+ * runs frames while the host's queue holds less than its target, or any
  * frame with uncapped fast forward, at most max_frames. Returns the frames run:
  * 0 when paused or when the rewind buffer is empty. */
 unsigned gbf_loop_pace(gbf_loop *l, unsigned max_frames);
@@ -195,6 +197,10 @@ const gb_pixel *gbf_loop_picture(const gbf_loop *l);
 const gb_pixel *gbf_loop_previous_picture(const gbf_loop *l);
 
 void gbf_loop_set_joypad(gbf_loop *l, uint8_t pressed);
+/* The queue the loop keeps filled and the most it lets wait, in stereo
+ * sample frames; settings of the file (D19). cap below target is raised
+ * to it. */
+void gbf_loop_set_audio_queue(gbf_loop *l, size_t target, size_t cap);
 void gbf_loop_set_fast_forward(gbf_loop *l, uint8_t speed);
 void gbf_loop_set_rewinding(gbf_loop *l, int on);
 void gbf_loop_set_paused(gbf_loop *l, int on);

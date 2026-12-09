@@ -205,6 +205,33 @@ static void test_nothing_past_the_cap_is_queued(gbt_ctx *t)
     fixture_free(&f);
 }
 
+/* The target and the cap are settings of the file (D19). */
+static void test_the_queue_numbers_are_settings(gbt_ctx *t)
+{
+    fixture f;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 0))) {
+        fixture_free(&f);
+        return;
+    }
+    gbf_loop_set_audio_queue(f.loop, 4000u, 5000u);
+    f.host.queued = GBF_AUDIO_TARGET; /* the default target, now short */
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 1) == 1u);
+    f.host.queued = 4000u;
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 1) == 0u);
+    f.host.pushed = 0;
+    f.host.queued = 4900u;
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.pushed == 100u);
+    /* A cap below the target is raised to it. */
+    gbf_loop_set_audio_queue(f.loop, 3000u, 10u);
+    f.host.pushed = 0;
+    f.host.queued = 2900u;
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.pushed == 100u);
+    fixture_free(&f);
+}
+
 /* Over whole eighth-second blocks, fast forward keeps 1/speed of the
  * samples, or a half uncapped, and uncapped runs whatever the queue. */
 static void test_fast_forward_thins_the_audio(gbt_ctx *t)
@@ -532,6 +559,7 @@ int main(void)
         {"each frame hands over its samples",
          test_each_frame_hands_over_its_samples},
         {"nothing past the cap is queued", test_nothing_past_the_cap_is_queued},
+        {"the queue numbers are settings", test_the_queue_numbers_are_settings},
         {"fast forward thins the audio", test_fast_forward_thins_the_audio},
         {"rewind restores the state of n frames back",
          test_rewind_restores_the_state_of_n_frames_back},
