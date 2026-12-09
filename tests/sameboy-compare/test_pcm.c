@@ -36,20 +36,27 @@ static void test_wav_bytes(gbt_ctx *t)
                                     0x00, 0x80, 0xFF, 0x7F};
     uint8_t bytes[64];
     gbsc_pcm p;
-    FILE *f = fopen("test_pcm.wav", "w+b"); /* tmpfile() fails on
-                                                Windows without rights */
-    size_t n;
+    FILE *f;
+    size_t n = 0;
 
-    if (!GBT_CHECK(t, f != NULL))
-        return;
     gbsc_pcm_init(&p);
     gbsc_pcm_push(&p, 0x1234, -1);
     gbsc_pcm_push(&p, -32768, 32767);
+    /* A file in the working directory: tmpfile() fails on Windows
+     * without rights to the drive's root. */
+    f = fopen("test_pcm.wav", "wb");
+    if (!GBT_CHECK(t, f != NULL)) {
+        gbsc_pcm_free(&p);
+        return;
+    }
     GBT_CHECK(t, gbsc_pcm_write_wav(&p, 48000u, f) == 0);
-    rewind(f);
-    n = fread(bytes, 1u, sizeof bytes, f);
-    fclose(f);
-    remove("test_pcm.wav");
+    GBT_CHECK(t, fclose(f) == 0);
+    f = fopen("test_pcm.wav", "rb");
+    if (GBT_CHECK(t, f != NULL)) {
+        n = fread(bytes, 1u, sizeof bytes, f);
+        GBT_CHECK(t, fclose(f) == 0);
+    }
+    GBT_CHECK(t, remove("test_pcm.wav") == 0);
     GBT_CHECK(t, n == 52u);
     GBT_CHECK(t, memcmp(bytes, header, sizeof header) == 0);
     GBT_CHECK(t, memcmp(bytes + 44, data, sizeof data) == 0);
