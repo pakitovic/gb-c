@@ -56,13 +56,17 @@ static int64_t mul_q30(int64_t x, uint32_t factor)
 
 /* What channel ch puts on one side (0 left, 1 right) before its DAC's
  * gain: 15 - 2 x level, routed by NR51 and scaled by NR50 (Pan Docs,
- * "Mixer"; SameBoy update_sample_internal()). */
+ * "Mixer"; SameBoy update_sample_internal()). A muted channel is taken
+ * off both sides of the routing, a mask and no branch of its own: SameBoy
+ * zeroes a muted channel's stereo sample in update_sample() (Core/apu.c),
+ * which is the same as NR51 routing it nowhere (D17). */
 static int32_t channel_out(const gb_audio_t *a, unsigned ch, unsigned side)
 {
     unsigned routed = side == 0 ? 0x10u << ch : 1u << ch;
     unsigned volume = (side == 0 ? a->nr50 >> 4 : a->nr50) & 7u;
+    unsigned live = a->nr51 & ~(a->muted * 0x11u);
 
-    if ((a->nr51 & routed) == 0)
+    if ((live & routed) == 0)
         return 0;
     return (15 - 2 * (int32_t)a->level[ch]) * (int32_t)(volume + 1u);
 }
@@ -187,6 +191,11 @@ void gb_audio_set_highpass(gb_audio_t *a, int on)
 {
     a->highpass = on != 0;
     memset(a->capacitor, 0, sizeof a->capacitor);
+}
+
+void gb_audio_set_muted(gb_audio_t *a, uint8_t channels)
+{
+    a->muted = (uint8_t)(channels & 0x0Fu);
 }
 
 void gb_audio_advance(gb_audio_t *a, uint64_t clock)
