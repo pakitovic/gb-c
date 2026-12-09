@@ -59,7 +59,11 @@ static int64_t mul_q30(int64_t x, uint32_t factor)
  * "Mixer"; SameBoy update_sample_internal()). A muted channel is taken
  * off both sides of the routing, a mask and no branch of its own: SameBoy
  * zeroes a muted channel's stereo sample in update_sample() (Core/apu.c),
- * which is the same as NR51 routing it nowhere (D17). */
+ * which is the same as NR51 routing it nowhere (D17). SameBoy applies its
+ * flag only at that channel's next update_sample(), its next level change
+ * or NR50/NR51 write (update_sample_internal(), Core/apu.c), so a channel
+ * held at one level keeps sounding until then; a debug switch here takes
+ * effect at once. */
 static int32_t channel_out(const gb_audio_t *a, unsigned ch, unsigned side)
 {
     unsigned routed = side == 0 ? 0x10u << ch : 1u << ch;

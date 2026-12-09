@@ -91,13 +91,17 @@ void gb_audio_set_highpass(gb_audio_t *a, int on);
 
 /* Mutes the channels whose bits are set in channels (bit 0 CH1 to bit 3
  * CH4; the high bits are ignored) and unmutes the others, from the last
- * clock reached. A muted channel adds nothing to either side of the mix,
- * as SameBoy's update_sample() zeroes its stereo sample (Core/apu.c,
+ * clock the module reached. A muted channel adds nothing to either side of the
+ * mix, as SameBoy's update_sample() zeroes its stereo sample (Core/apu.c,
  * apu_output.channel_muted); its DAC still counts for the mixer's
  * disconnect and reconnect, and the fades, the filter and the other
  * channels run as before. A listener's switch, not emulated state: the
  * core never sees it, and gb_audio_reset() keeps it. gb_audio_init()
- * starts with none muted (docs/research/phase-9.md, D17, D28). */
+ * starts with none muted (docs/research/phase-9.md, D17, D28).
+ *
+ * The mask covers everything after the last clock reached, so advance the
+ * module to gb_clock_count() first; otherwise it also covers the stretch
+ * the core has run since the last change. */
 void gb_audio_set_muted(gb_audio_t *a, uint8_t channels);
 
 /* Takes one change reported by gb_callbacks.audio. A clock before the
