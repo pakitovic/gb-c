@@ -111,6 +111,6 @@ flags in phase 9.
   (`AGENTS.md`, timing model: configurable precision at compile time, never
   an `if` in the hot loop). Decided (maintainer, 2026-12-07): always
   compiled in, applied as a mask with no branch
-  (`docs/research/phase-9-notes.md`, decision 10).
+  (`docs/research/phase-9.md`, D10).
 - Whether the mask also reaches the ICD pixel output for the bsnes plugin
   (phase 21), as SameBoy's does (`display.c:755-758`).

@@ -1,0 +1,626 @@
+# Phase 9 research dossier — SDL3 frontend
+
+This is the phase 9 dossier required by the phase cycle in `AGENTS.md`. It is
+written before any phase 9 code and reviewed by the maintainer first. It
+lists the parts in scope, how SameBoy builds each of them and where gb-c
+must differ, the pitfalls gb-cycle hit, what was measured on the current
+core, the test lists, and the decisions proposed to the maintainer
+(D-numbers, decision log at the end). It absorbs and replaces the
+pre-research notes `docs/research/phase-9-notes.md` (2026-12-07), which this
+change deletes; every note was checked against its source and is either
+confirmed below or corrected. Their decisions 1–13 keep their numbers as
+D1–D13.
+
+**Status: draft, 2026-12-09.** D1–D13 were taken by the maintainer while
+the roadmap was refined (PRs #100, #106, #107). D14–D27 are proposed. Q1–Q5
+are put to the maintainer one at a time.
+
+Phase 9 is the first phase with no hardware mechanism to model. Its subject
+is the host side: a player for day-to-day use that drives the core, the
+debug switches that hide layers and mute channels, and the first library of
+the persistence layer. The anti-hack rules still bind the two places where
+phase 9 touches emulation: a debug switch must change no emulated state and
+no timing (D2, D10), and the frontend must never feed host time into the
+running core (`AGENTS.md`, rule 7; `docs/research/phase-7.md`, D3).
+
+Metaphor: the core is a sealed music box. It plays exactly the same tune
+every time it is wound, and it has no idea what time it is. The frontend is
+the person holding it: it winds it (runs frames), listens to it through a
+speaker (the audio device, which also sets the pace), looks at its little
+window through a magnifying glass (integer scaling, palettes, blending), and
+can take a photograph of the whole box at any moment (the rewind snapshot)
+to put it back exactly as it was. The debug switches are coloured filters
+on the glass and a mute on the speaker: they change what you see and hear,
+never what the box does inside.
+
+## Sources (pinned)
+
+| Source | Version | Read |
+|---|---|---|
+| SameBoy | commit `ea667ad79aa28409f034b1fd6da7304e1844750d` (the one `tools/sameboy-compare` pins) | `SDL/main.c` (vblank `:725-786`, rumble `:788-795`, audio callback `:820-848`, main loop `:1265-1300`), `SDL/audio/sdl.c`, `SDL/configuration.c`, `SDL/font.c`, `SDL/gui.c` (menu, skimmed), `Shaders/MasterShader.fsh` (frame blending `:40-80`), `Core/rewind.c` (all), `Core/gb.c` (`GB_run()` `:1210-1225`), `Core/display.c` (palettes `:8-40`, LCD-off colour `:221-247`, `:1720-1732`, layer flags `:680`, `:725-758`), `Core/apu.c` (`update_sample()` `:205-265`, `GB_set_channel_muted()` `:2705`), `Core/rumble.c`, `Core/timing.c:540` |
+| SDL | 3.4.22, tag `release-3.4.22`, commit `4efb4a0d95e8187a77f2574d197e6843e483c5bf` (2026-11-30), the newest 3.x release on 2026-12-09 | `include/SDL3/SDL_audio.h` (audio streams, `SDL_GetAudioStreamQueued()`), `SDL_render.h` (`SDL_SetRenderLogicalPresentation()`, integer scaling, `SDL_RenderDebugText()`), `SDL_gamepad.h` (`SDL_RumbleGamepad()`), `SDL_dialog.h` (`SDL_ShowOpenFileDialog()`), `SDL_surface.h` (`SDL_SavePNG()`), `SDL_filesystem.h` (`SDL_GetPrefPath()`), `SDL_time.h` (`SDL_GetCurrentTime()`), `src/render/SDL_render_debug_font.h`, `LICENSE.txt` (zlib) |
+| gb-cycle | `fca4fb1f` | `crates/gb-desktop` (`frontend/runtime.rs`, `frontend/timing.rs`, `menu.rs`, `config.rs`, `save_session.rs`), `crates/gb-core/src/rewind.rs`, PRs #52, #89, #91, #120, #139 (lessons only, `AGENTS.md`; read for the notes on 2026-12-07, not re-read) |
+| gb-c | `a3cb2e8` (main, phase 8 closed) | `include/gb/gb.h`, `include/gb/gb_audio.h`, `src/core/core.h`, `src/core/ppu.c` (`output_pixel()`, `end_frame()`), `src/core/apu.c` (`report()`), `src/audio/audio.c`, `tools/gb-romtest/` (`main.c`, `script.h`), `docs/research/debug-layers.md`, `docs/research/persistence-layer.md` |
+
+Measurements were taken on the cloud container at `a3cb2e8`; nothing in
+this dossier needs a commercial ROM.
+
+## Where gb-c stands
+
+- **No frontend.** `src/frontends/` does not exist. The test benches
+  (`gb-romtest`, `tools/sameboy-compare`) are the only programs that run the
+  core.
+- **The core never paces itself.** The frontend drives emulated time with
+  `gb_run_frame()` or `gb_step()`, which return the clocks they ran
+  (`include/gb/gb.h`). SameBoy's core paces itself (`GB_timing_sync()`,
+  turbo and rewind inside `GB_run()`), so its SDL loop is a model for what a
+  player does, not for how it keeps time.
+- **The API already has what a player needs:** the framebuffer of raw
+  2-bit shades (`gb_set_framebuffer()`), the joypad (`gb_set_joypad()`), the
+  `vblank`, `audio` and `rumble` callbacks, the `.sav` with the Unix time
+  passed in (`gb_save_battery()`, `gb_load_battery()`), and the boot ROM
+  (`gb_load_boot_rom()`; without one the core starts in the post-boot state,
+  `docs/research/phase-3.md`, D6).
+- **`gb_core_t` is 148,552 bytes on x86-64** (measured with `gb_core_size()`
+  at `a3cb2e8`; the notes' 148,400 was taken at `f33a0b6`), 128 KiB of it
+  cartridge RAM. It holds exactly three things that point outside it: the
+  ROM the frontend lends (`core.h:74`), the framebuffer (`core.h:558`) and
+  the callbacks with their `user` pointer. Nothing in it points into
+  itself, so a byte copy of it is a complete snapshot as long as those three
+  are lent again after a restore (D18).
+- **The audio stream is relative to the core's own copies.** The core
+  reports a mixer value only when it differs from the copy it keeps
+  (`apu->reported[]`, `src/core/apu.c:123-131`), and that copy lives in
+  `gb_core_t`, so it is saved and restored with a snapshot. The output
+  module keeps its own copies and a clock that only moves forward: a change
+  or an advance to a clock before the last one counts as that one
+  (`include/gb/gb_audio.h`). A restore moves the core's clock back, so the
+  frontend must keep the output module on a timeline of its own (D18).
+- **No hashes in the bench.** `gb-romtest` judges with its detectors; it
+  prints no hash of frames or audio, which the gate's first two criteria
+  compare (D20).
+- **No debug switches.** `src/core/ppu.c` writes the framebuffer in
+  `output_pixel()` (`:829-841`) with no layer mask; the window fetcher keeps
+  the property the window flag needs (`docs/research/debug-layers.md`,
+  point 3). The four channel levels reach the mix in the output module,
+  `src/audio/audio.c`, not in the core (`gb_audio_change()`).
+- **Line budgets:** SDL3 frontend 3,000, persistence codecs 300, persistence
+  files 300 (`AGENTS.md`). The PPU is at 1,569 of 4,000 and the output module
+  at 347 of 600 (phase 8 closing count).
+
+## Parts in scope
+
+### P1. The loop with no SDL
+
+The frontend's heart is a loop that knows nothing about SDL (D12): it owns
+the core, the output module, the rewind buffer and the input script, and
+talks to the host through a small interface (an audio queue it can measure
+and fill, a picture sink, a clock for the `.sav`). The SDL3 layer is one
+implementation of that interface; the headless mode is another, with a
+queue that is never full and a sink that hashes.
+
+SameBoy has no such split: `SDL/main.c` calls SDL directly from its vblank
+callback, and the core's `GB_run()` paces itself. gb-cycle's desktop crate
+mixed its runtime with `winit` and `cpal` and needed a separate CLI session
+for headless runs, with its own copy of the save logic (lessons only,
+`docs/research/persistence-layer.md`).
+
+### P2. Pacing by the audio device (D6)
+
+The loop runs whole frames while the audio queue holds less than its target
+and presents the last complete frame. SameBoy's numbers: it opens the device
+at 96 kHz (48 kHz on Windows' WASAPI and some Linux drivers) with a
+512-sample buffer (`SDL/audio/sdl.c:5-97`), and drops samples once the
+queue holds more than one eighth of a second (`SDL/main.c:838`, "Maximum lag
+of 0.125s").
+
+SDL3 replaces SDL2's queue functions with audio streams:
+`SDL_OpenAudioDeviceStream()` opens a device with a stream bound to it,
+`SDL_PutAudioStreamData()` appends samples and
+`SDL_GetAudioStreamQueued()` reports how many bytes wait. The stream also
+converts the rate when the device runs at another one, so the output module
+can resample to a fixed rate (D19).
+
+Fast forward (D6): SameBoy runs its core in turbo mode and thins the audio
+by playing chunks at normal pitch and dropping the rest: of every
+eighth-second block of samples it keeps the first `1 / speed` share (with a
+cap) or the first half (uncapped), and still drops anything past the
+eighth-second queue (`SDL/main.c:820-845`). The loop does the same with its
+own counter, so fast forward sounds like the game played in short bursts,
+not like a chipmunk.
+
+### P3. Rewind (D5)
+
+SameBoy builds rewind in the core on its save states (`Core/rewind.c`). Read
+line by line for this dossier, it differs from the notes in one point:
+
+- **A frame is stored as a difference from its key frame, not from the
+  previous frame.** `GB_rewind_push()` saves a full state as the key, then,
+  for each following frame of the sequence, saves the state and stores
+  `state_compress(key_state, save_state)`: a run-length code of the bytes
+  equal to the key (a 16-bit count) alternating with runs of bytes that
+  differ (a 16-bit count and the bytes). A sequence holds the key and up to
+  `GB_REWIND_FRAMES_PER_KEY` (255, `Core/gb.h:49`) differences; the buffer
+  is a ring of `ceil(seconds × frames per second / 255)` sequences
+  (`GB_set_rewind_length()`). So any frame is rebuilt from its key in one
+  step, never by replaying a chain; the cost is that a difference grows as
+  the game drifts from its key, which on a Game Boy (VRAM, WRAM, OAM and a
+  mostly idle cartridge RAM) stays small. The notes and the roadmap say
+  "differences from the previous one": that wording is corrected in Q4.
+- **When:** one push per frame, at VBlank, inside `GB_run()`
+  (`Core/gb.c:1217-1222`), and one at reset (`:1799`).
+- **How fast it goes back:** the SDL loop pops two states and runs one
+  frame for each frame it shows (three pops with fast forward held), so
+  rewinding plays the game backwards at normal speed, with picture and
+  sound of each frame played forwards (`SDL/main.c:1276-1290`). When the
+  buffer is empty it pauses.
+- **Length:** 120 seconds by default (`SDL/configuration.c:45`).
+- The compressor relies on GNU C and on unaligned 16-bit stores
+  (`__attribute__((packed))`, `typeof`), and on `malloc`/`realloc`: it is
+  read and rewritten in portable C, with the counts written byte by byte in
+  little-endian order and memory from a pool the frontend allocates once
+  (`AGENTS.md`, rules 1, 4; D18).
+
+gb-cycle (lessons only) stored full snapshots under a memory cap and added
+subframe captures and speed multipliers in the PR that finished its save
+states (#89); the difference encoding is what keeps gb-c's buffer small.
+
+### P4. The picture (D11)
+
+- **Palettes.** SameBoy's four DMG palettes (`Core/display.c:8-11`) have
+  **five** colours each, not four: entries 0–3 are the shades from darkest
+  to lightest, and entry 4 is the colour of an LCD that is turned off,
+  slightly lighter than shade 0 on the green palettes (`GB_PALETTE_DMG`:
+  `C6DE8C` for white, `D2E6A6` for off; `GB_PALETTE_GREY` repeats `FFFFFF`).
+  SameBoy fills the screen with entry 4 while the LCD is off or on its
+  first frame after turning on, and with shade 0 (entry 3 of the table,
+  BGP's white) while the PPU is stopped with the LCD on (`:221-247`); a
+  line the ROM keeps from finishing is padded with entry 4 (`:1720-1732`).
+  gb-c's `gb_pixel` carries only the shade, 0–3, and its blank frames are
+  shade 0 (`end_frame()`, `src/core/ppu.c:1020`), so a frontend cannot pick
+  entry 4. Whether the core should say so is Q2.
+- **Integer scaling with no filter:** SDL3's renderer does it with
+  `SDL_SetRenderLogicalPresentation(..., SDL_LOGICAL_PRESENTATION_INTEGER_SCALE)`
+  and `SDL_SCALEMODE_NEAREST` on a 160×144 streaming texture, with no
+  shader.
+- **Frame blending, simple mode:** SameBoy's shader mixes the current and
+  the previous frame half and half **in linear light** (`pow(colour, 2.2)`,
+  mix with ratio 0.5, then `pow(..., 1 / 2.2)`; `Shaders/MasterShader.fsh`,
+  `GAMMA`, `SIMPLE`). With five colours per palette there are only 25 pairs
+  (previous, current), so the blend is a 25-entry table of colours
+  computed when the palette is chosen, and per pixel a table lookup: exact
+  to SameBoy's formula, integer in the per-frame path (D25).
+- **Screenshot:** SDL 3.4 writes PNG itself (`SDL_SavePNG()`), so the
+  frontend needs no encoder of its own. The screenshot is the 160×144
+  picture as shown (palette and blending applied), not the scaled window.
+
+### P5. Input
+
+- Keyboard and gamepad, both remappable (D13). SDL3's gamepad API
+  (`SDL_Gamepad`) maps controllers to a standard layout; directions from
+  the D-pad, the left stick or both (D13). Opposite directions pressed
+  together are passed to the core as they are: the DMG's matrix reads them,
+  and phase 6 models it (`docs/research/phase-6.md`); a "no opposite
+  directions" filter would be a frontend option, not core behaviour, and is
+  not in D13's list.
+- The input reaches the core once per frame, before the frame runs, with
+  `gb_set_joypad()`; the input script lands at instruction boundaries, as
+  in `gb-romtest` (D20).
+
+### P6. Rumble
+
+The core reports each change of the motor line with its clock
+(`gb_callbacks.rumble`; `docs/research/phase-7.md`, D9, D16). SameBoy
+averages the line inside its core: it counts clocks on and off
+(`Core/timing.c:540`) and, at each VBlank, reports the share of clocks on
+as an amplitude from 0 to 1 (`GB_handle_rumble()`, `Core/rumble.c`); its
+SDL frontend plays it with `SDL_HapticRumblePlay(amp, 250)` after a
+strength curve (`SDL/main.c:788-795`). gb-c does the same average in the
+frontend (the core reports edges, D16) and plays it with SDL3's
+`SDL_RumbleGamepad()` (D24). SameBoy's "rumble for all games", which
+guesses a strength from CH1's sweep and CH4, is not taken: it reads APU
+internals, and D13 lists only off, weak and strong.
+
+### P7. The `.sav` and the RTC across sessions
+
+The policy of the persistence note (decision 2, D3 here): the frontend asks
+the core for the `.sav` about once a second and writes it when it differs
+from the last one written. SameBoy checks every 15 frames, and writes when
+the core's dirty flag was set at the previous check and is clear now, so a
+burst of writes is saved once it ends (`SDL/main.c:773-783`). gb-c has no
+dirty flag (persistence note, decision 2), so a copy comparison stands for
+it. The Unix time passed to `gb_save_battery()` and `gb_load_battery()`
+comes from `SDL_GetCurrentTime()` (nanoseconds since 1970, divided down),
+read only at those calls; the running core never sees it (D23).
+
+### P8. The menu, on-screen text and settings (D7, D13)
+
+SameBoy draws its menu in software into the frame (`SDL/gui.c`, 3,061
+lines) with a 6×8 bitmap font of its own (`SDL/font.c`, 1,176 lines of
+glyph data; Expat licence). SDL 3.2 and later have a built-in 8×8 font,
+`SDL_RenderDebugText()`, drawn by the renderer at any scale: its glyphs are
+IBM's public-domain VGA font as packaged by Marcel Sondaar
+(`src/render/SDL_render_debug_font.h`), shipped under SDL's zlib licence,
+ASCII only. It settles the font's origin and licence with no glyph table
+in the repository (Q3).
+
+The settings file is plain `key = value` lines in SDL's per-user folder
+(`SDL_GetPrefPath()`), read at start and written when an option changes;
+unknown keys are kept, so a newer build's options survive an older one
+(gb-cycle needed settings migrations, lessons only).
+
+### P9. The debug switches (D2, D10)
+
+- **Layers, in the core.** `docs/research/debug-layers.md` holds the model,
+  confirmed here against SameBoy: the flags are read when a pixel is popped
+  (`Core/display.c:680` for objects, `:725-729` for the background, which
+  feeds an empty FIFO item and then applies `BGP`), and the ICD pixel is
+  taken after the mask (`:755-758`), so a hidden layer also disappears from
+  the SGB's picture. gb-c's point is `output_pixel()`: the BG colour is
+  ANDed with the mask of the layer its FIFO load came from (BG or window,
+  through the debug-only window flag), and the object pixel with the object
+  mask, before the existing priority test. With all layers shown the masks
+  are 3 and the result is bit for bit today's.
+- **Channels, in the output module.** SameBoy's mute lives in its output
+  stage, not in the APU: `GB_set_channel_muted()` sets
+  `gb->apu_output.channel_muted[]`, read only in `update_sample()`, which
+  zeroes the channel's stereo sample on its way to the band-limited mixer
+  (`Core/apu.c:222-224`, `:258-260`); the APU's own state, including the
+  stored `gb->apu.samples`, is untouched. gb-c split that output stage out
+  in phase 8 (`docs/research/phase-8.md`, D20, D28): the core reports the
+  channel levels and the output module mixes them. So the faithful place
+  for gb-c's mute is the output module, where the core does not even know
+  it exists (Q1).
+
+## How SameBoy's SDL frontend is built
+
+`SDL/main.c` (1,647 lines) holds the main loop, events, hotkeys, the vblank
+callback (blending, on-screen text, screenshot, battery saving), rumble and
+the audio callback; `SDL/gui.c` (3,061) the menu and its options;
+`SDL/console.c` (1,082) the debugger console; `SDL/shader.c` (206) and
+`Shaders/` the OpenGL path; `SDL/audio/` three drivers (SDL, OpenAL,
+XAudio2); `SDL/font.c` the glyphs. Without the menu, the console and the
+shaders it is about 1,650 lines, which is where D9's 2,000 for everything
+but the menu came from. It is written for SDL2; nothing in it maps
+one-to-one onto SDL3's audio streams, gamepad API or file dialog.
+
+## Pitfalls gb-cycle hit (lessons only)
+
+From the notes and the persistence note, confirmed by their sources where
+gb-c's code now stands:
+
+1. **Host time inside the core:** its `HostRtcSync` fed wall-clock ticks to
+   the cartridge RTC while running (#139). Phase 7 forbids it; D23 reads the
+   host clock only at the two `.sav` calls.
+2. **A pacer of its own:** it slept to frame deadlines and corrected from
+   the audio queue (#52), then needed fixes (#120). D6 lets the audio queue
+   be the only clock.
+3. **Fast-forward shortcuts** shipped and were removed in the same PR (#91).
+   D19 runs the same core at full speed and only thins the audio.
+4. **A persistence manager nobody used**, with the elapsed-time logic copied
+   three times (persistence note). D3 and D23: bytes in a library, policy in
+   the frontend, the RTC advanced only by the core.
+5. **Size:** 52,357 lines in its desktop crate, about thirty PRs of
+   frontend fixes. D9's budget and D27's order keep gb-c's small.
+6. **Debug layers recorded as five full-screen buffers inside the core**
+   (debug-layers note). D16 keeps one bit of state and a mask.
+
+## Decisions
+
+### D1–D13. Taken while refining the roadmap
+
+Maintainer's decisions, 2026-12-03 to 2026-12-07, as recorded in the notes
+(their numbers kept):
+
+1. The SDL3 frontend is for day-to-day use, with rewind and fast forward.
+2. The debug switches land in phase 9, core and UI together: BG, window and
+   object layers, masked as a pixel leaves the FIFO, with a debug-only
+   window flag per FIFO load; and a mute switch per audio channel at the
+   mix, as SameBoy's `GB_set_channel_muted()`. Neither changes emulated
+   state or timing.
+3. The persistence layer is a library of its own, outside the core and the
+   frontends, in two levels (codecs, files), 300 lines each; the frontend
+   decides when to save by comparing copies of the `.sav`; foreign layouts
+   such as mGBA's packed MBC2 RAM are converted there, never in the core.
+4. Audio reaches the frontend through phase 8's output module.
+5. Rewind on an in-process snapshot the frontend owns, stored as
+   differences as SameBoy's `Core/rewind.c` does, valid only in the same
+   running binary and never written to disk; portable save states stay in
+   phase 14.
+6. The audio device paces the loop; fast forward runs unthrottled and thins
+   the audio, as SameBoy does. Vsync with dynamic rate control may come
+   later.
+7. A simple menu drawn over the picture, driven by keyboard or gamepad;
+   SDL3's native file dialog; hotkeys with brief on-screen text; a plain
+   settings file. No Dear ImGui.
+8. The gate: a headless mode run in CI whose frame and audio hashes match
+   `gb-romtest`; a rewind test that gives the same hashes; unit tests for
+   the codecs and the debug switches; a written checklist on the
+   maintainer's machine.
+9. Budget: 3,000 lines without tests, about 1,000 of them for the menu.
+10. The switches are always compiled in and applied as masks with no
+    branch in the hot loop; one mask of hidden layers and one of muted
+    channels.
+11. Picture: integer scaling, SameBoy's four DMG palettes, simple frame
+    blending; no shaders.
+12. The frontend in two parts: a loop with no SDL on all seven CI targets,
+    and a thin SDL3 layer on the native Linux, macOS and Windows jobs
+    against a pinned SDL3.
+13. The basic options (hotkeys, picture, sound, input, rumble, fast-forward
+    cap, rewind length and memory cap, boot ROM, saves folder, recent ROMs)
+    and what is left out (performance HUD, audio recording, vsync, linear
+    filter).
+
+### D14. The pins: SameBoy `ea667ad7` and SDL 3.4.22
+
+SameBoy is read at the commit `tools/sameboy-compare` already pins, so the
+debug-switch comparison of D21 runs against the code this dossier read. SDL
+is pinned to `release-3.4.22`, commit `4efb4a0d95e8187a77f2574d197e6843e483c5bf`,
+the newest 3.x release on 2026-12-09: it has every function P1–P8 need
+(audio streams, integer logical presentation, `SDL_RumbleGamepad()`,
+`SDL_ShowOpenFileDialog()`, `SDL_SavePNG()`, `SDL_RenderDebugText()`). The
+build fetches it by commit and builds it from source into the asset cache,
+as SameBoy is fetched (`cmake/GbSameBoy.cmake`), checked by the commit
+hash; a source archive with a SHA-256 is the alternative if `git fetch`
+proves slow in CI. A local build may use a system SDL3 instead
+(`-DGB_SDL3_SYSTEM=ON`, the maintainer's Homebrew one), with a warning when
+its version is not the pinned one; CI always uses the pin.
+
+### D15. Where the code lives
+
+- `src/frontends/sdl3/loop/`: the loop with no SDL (P1, P2, P3, the `.sav`
+  policy, rumble averaging, palettes and blending tables), C17 under the
+  core's rules but for `malloc`, which a frontend may use once at start-up
+  for the rewind pool.
+- `src/frontends/sdl3/sdl/`: the SDL3 layer (window, renderer, audio
+  stream, events, gamepad, dialog, settings file, menu, on-screen text).
+- `src/frontends/sdl3/headless.c`: the headless executable, built from the
+  loop alone, so it runs on every CI target (D12).
+- `src/persist/` with `include/gb/gb_persist.h`: the persistence library,
+  codecs (`codec.c`, 300 lines) and files (`file.c`, 300 lines), a library
+  of its own as `src/audio/` is (D3).
+- `tools/common/`: `script.c` and `sha256.c`, moved from `tools/gb-romtest/`
+  so that `gb-romtest`, `tools/sameboy-compare` and the headless mode use
+  one copy (D20). They stay bench code: the SDL3 player does not link them.
+
+### D16. The layer switches in the core
+
+- API (`include/gb/gb.h`):
+  `void gb_set_hidden_layers(gb_core_t *gb, uint8_t layers);` with
+  `GB_LAYER_BG 0x01u`, `GB_LAYER_WINDOW 0x02u`, `GB_LAYER_OBJ 0x04u`; a bit
+  set hides the layer, 0 (the state after `gb_init()`) shows them all.
+  `gb_reset()` keeps the mask, as SameBoy's flags survive `GB_reset()`.
+- State: the mask, stored as three 2-bit AND masks, and the debug-only
+  window flag of the current BG FIFO load, set where the FIFO is loaded and
+  read only in `output_pixel()`, marked as debug state where declared
+  (debug-layers note, point 3).
+- `output_pixel()` (`src/core/ppu.c:829`): `colour &= bg_mask[window_flag]`
+  and `obj &= obj_mask` before the existing tests; no new branch, no change
+  to the fetcher, the FIFOs, mode 3's length or `STAT`.
+- The ICD pixel output (phase 16) will take the masked pixel, as SameBoy's
+  does (`Core/display.c:755-758`); nothing is built for it now. This settles
+  the debug-layers note's last open point.
+- A snapshot restore (D18) brings back the mask saved with it, so the
+  frontend sets the mask again after a restore, as it lends the framebuffer
+  and callbacks again.
+
+### D17. The channel mutes in the output module (Q1)
+
+- API (`include/gb/gb_audio.h`):
+  `void gb_audio_set_muted(gb_audio_t *a, uint8_t channels);` bit 0 CH1 to
+  bit 3 CH4; a set bit removes that channel's contribution from both sides
+  of the mix, as SameBoy's `update_sample()` zeroes its stereo sample. The
+  DAC fade, the high-pass filter and the other channels run as before.
+- The core gets nothing: no state, no API, so "a muted channel changes no
+  emulated state" holds by construction, and the gate's unit test checks it
+  on the output: muting a channel leaves the core's change stream and every
+  other channel's share of the samples identical.
+- Applied in the per-change mix as a mask on the channel's gain (0 or the
+  gain), with no branch on the per-sample path.
+
+### D18. Rewind
+
+- **Snapshot:** `gb_core_size()` bytes copied from the core, plus the
+  frontend's shadow of what the core has reported and does not hold for the
+  frontend: the seven mixer values as last reported, the rumble line, and
+  the input script's state in the headless mode. After a restore the
+  frontend lends the framebuffer and callbacks again and sets the layer
+  mask and the joypad (D16).
+- **The audio timeline:** the output module is fed a clock of the
+  frontend's own that only moves forward: the core's clock plus an offset
+  that grows by the clocks a restore went back. After a restore the
+  frontend passes the output module each shadowed mixer value that differs
+  from the module's copy, at the current timeline clock, so the mix stays
+  continuous and the next changes the core reports are relative to the
+  restored copies, which are the shadow's.
+- **Encoding:** SameBoy's, rewritten: a key every 255 frames, each other
+  frame stored as alternating runs of bytes equal to the key and bytes that
+  differ, each run with a 16-bit count written low byte first. Rebuilding
+  a frame reads its key and its difference only.
+- **When:** one snapshot per frame, at the frame boundary the loop already
+  stops at (after `gb_run_frame()` returns), so a snapshot never splits an
+  instruction.
+- **Speed:** as SameBoy's SDL loop: restore two frames back and run one per
+  shown frame (three back with fast forward held); pause when the buffer
+  is empty.
+- **Memory:** a ring of sequences in one pool allocated at start-up; length
+  120 s by default (SameBoy's), a memory cap of 256 MiB by default (D13's
+  options), whichever is reached first drops the oldest sequence.
+
+### D19. Pacing numbers
+
+- The output module runs at 48,000 Hz, stereo, signed 16-bit; SDL3's
+  stream converts if the device runs at another rate.
+- Target queue: 2,048 frames of samples (about 43 ms), refilled one emulated
+  frame at a time; samples past 6,000 queued (125 ms, SameBoy's cap) are
+  dropped. Both numbers are settings in the file, not menu options, and the
+  checklist (D26) confirms them on the maintainer's machine.
+- Fast forward: SameBoy's thinning (P2) with D13's caps x2, x4 or none.
+- Pause, the menu and an empty rewind buffer stop the loop; the audio
+  queue drains to silence.
+
+### D20. The headless mode and the hashes
+
+- `gb-romtest` gains `--hashes`: it prints the SHA-256 of every complete
+  frame in order (each pixel as two bytes, low byte first) and of the audio
+  change stream (each change as its clock in 8 bytes, low byte first, then
+  `what` and `value`), over the run it already does.
+- The headless executable runs the same ROM, boot ROM, budget and input
+  script through the loop with no SDL (pacing against a queue that never
+  fills, the `.sav` policy off) and prints the same two lines. A CTest
+  test per ROM compares them (label `phase9`).
+- The input script is `gb-romtest`'s (`tools/gb-romtest/script.h`,
+  `docs/research/phase-6.md`, D12), shared through `tools/common/` (D15).
+  When a script is active the loop steps by instruction (`gb_step()`) so
+  an input lands at the same boundary as in `gb-romtest`; otherwise it runs
+  frames.
+
+### D21. The ROMs of the gate
+
+Already fetched for earlier gates, so CI needs nothing new; each with the
+budget of its existing `gb-romtest` entry:
+
+| ROM | Covers |
+|---|---|
+| `dmg-acid2` | background, window and objects (picture hash; the layer comparison below) |
+| Blargg `dmg_sound.gb` (combined) | every channel, long audio stream |
+| little-things-gb `tellinglys` | the input script, eight presses in a frame |
+| CasualPokePlayer `latch-rtc-test` | MBC3 RTC counting emulated clocks only |
+| Mooneye `acceptance/ppu/intr_2_mode0_timing_sprites` | objects and mode 3 length |
+
+The rewind test (D8) runs each for its budget, rewinds 120 frames from
+two thirds of the way, replays, and compares with the straight run.
+
+The layer switches are compared with SameBoy on `dmg-acid2`: `tools/
+sameboy-compare frames` gains `--hide-layers`, which sets gb-c's mask and
+SameBoy's two flags (gb-c's BG + window against SameBoy's background), and
+must find no differing frame (gate, third criterion). It runs where
+SameBoy builds, as the other comparisons.
+
+### D22. The `.sav` policy
+
+- Loaded right after `gb_load_rom()` and `gb_reset()`, with
+  `gb_load_battery()` and the current Unix time.
+- Compared every 60 frames with the last copy written; written atomically
+  (temporary file, then rename; `src/persist/file.c`) when it differs.
+- Written also on exit, before another ROM is opened, before a reset, and
+  on the hotkey, with the time of that moment.
+- Folder: beside the ROM by default (SameBoy's), or the saves folder of the
+  settings (D13); the name is the ROM's with `.sav`.
+- A `.sav` of mGBA's packed MBC2 layout (256 bytes for a 512-cell RAM) is
+  recognised by its size against `gb_battery_size()` and unpacked by the
+  codec before loading; saves are always written in the core's layout
+  (persistence note).
+
+### D23. Host time
+
+`SDL_GetCurrentTime()` is read only for the two `.sav` calls of D22. No
+other path passes host time to the core.
+
+### D24. Rumble
+
+The loop averages the motor line per frame: the share of the frame's clocks
+with the line on, from the rumble callback's clocks (SameBoy's
+`GB_handle_rumble()`, done outside the core). The SDL layer plays it with
+`SDL_RumbleGamepad(pad, a, a, 100)` each frame, `a` the share scaled by the
+strength (off 0, weak half, strong full), so it stops by itself 100 ms
+after the last frame that drove it (pause, menu, exit). The keyboard has
+no rumble.
+
+### D25. Picture tables
+
+Palettes are SameBoy's four tables with their five colours each. Blending
+is a 25-entry table per palette, built with SameBoy's formula (gamma 2.2,
+ratio 0.5) when the palette changes, so the per-frame path is integer.
+Both live in the loop with no SDL and are unit-tested against values
+computed from the shader's formula.
+
+### D26. The maintainer's checklist
+
+Written into this dossier's closing section before the gate is judged, and
+run on the maintainer's Mac against the pinned SDL3: open a ROM from the
+dialog and from the recent list; keyboard and gamepad, remapped; sound with
+no break over ten minutes; rewind and fast forward with both caps; the four
+palettes and blending (a game that flickers sprites); every menu option
+and hotkey; the three layer and four channel switches; rumble on Pokémon
+Pinball; a `.sav` with the RTC across two sessions (Pokémon Gold, the clock
+advanced by the time the program was closed); a gb-cycle MBC2 save (F-1
+Race) loaded through the codec.
+
+### D27. Order of the work
+
+1. Bench: `tools/common/`, `gb-romtest --hashes` (no behaviour change).
+2. Layer switches in the core, with their unit tests and the SameBoy
+   comparison (D16, D21).
+3. Channel mutes in the output module (D17).
+4. Persistence library: the MBC2 codec and atomic files (D3, D22).
+5. The loop with no SDL and the headless mode: pacing, rewind, hashes;
+   gate criteria 1 and 2 (D18–D20).
+6. The SDL3 layer: window, picture, audio, input, rumble, dialog,
+   settings, `.sav` policy, hotkeys and on-screen text; the SDL3 fetch.
+7. The menu.
+8. CI: the SDL3 layer on the native jobs, once the CI thread on the Linux
+   Clang job has landed.
+9. Closing: the checklist on the Mac, dossier review, budgets.
+
+Steps 2–4 are independent and small; 5 needs 1; 6 needs 5; 7 needs 6.
+
+## Open questions (one at a time)
+
+- **Q1. Where the channel mutes live.** The notes say "at the mix, as
+  SameBoy's `GB_set_channel_muted()`", and memory says "core and UI". In
+  SameBoy the mute is in the output stage, which gb-c moved out of the core
+  in phase 8; the mix is now `src/audio/`. Recommended: the output module
+  (D17), with no core change. Alternative: a mask in the core on the levels
+  it reports, which would change the audio change stream the bench hashes.
+- **Q2. The LCD-off colour.** SameBoy shows palette entry 4 while the LCD
+  is off; gb-c's blank frames are shade 0, indistinguishable from a white
+  screen. Recommended: a fifth `gb_pixel` value for DMG, 4 = "LCD not
+  driving this pixel", written by `end_frame()` for a blank frame and by
+  the padding of an unfinished line, with STOP keeping shade 0 as now
+  (`docs/research/phase-6.md`, D9). It changes the core's output, so the
+  framebuffer detector and `sameboy-compare frames` map 4 to SameBoy's
+  entry 4. Alternative: keep 0–3 and show white; the green palettes then
+  show the LCD off a little darker than SameBoy.
+- **Q3. The on-screen font.** Recommended: SDL3's built-in
+  `SDL_RenderDebugText()` (public-domain VGA glyphs under SDL's zlib
+  licence), no glyph table in the repository. Alternative: a 6×8 font of
+  our own drawn after SameBoy's, about 200 lines of data counted in the
+  budget.
+- **Q4. The roadmap's rewind wording.** It says frames are stored "as
+  differences from the previous one as SameBoy's `Core/rewind.c` does";
+  SameBoy stores them as differences from their key frame (P3).
+  Recommended: follow SameBoy and correct the roadmap's sentence.
+- **Q5. Held-out tests.** The phase cycle asks for held-out tests in every
+  phase; phase 9's gate names none, since it models no hardware.
+  Recommended: hold out two ROMs of the hash comparison, run only at
+  closing: docboy `joypad/interactive_visual/joypad_buttons_dpad`
+  (presses through the input script) and Blargg `oam_bug/oam_bug.gb`. Alternative: record that phase 9 has no
+  held-out list.
+
+## ROM test lists
+
+Nothing new is fetched. The phase 9 lists are the five ROMs of D21 (hash
+and rewind comparisons, label `phase9`), the two held-out ROMs of Q5 if
+accepted, and `dmg-acid2` in `sameboy-compare frames --hide-layers`.
+
+## Amendments to the roadmap (made when this dossier is accepted)
+
+- Phase 9, rewind: "differences from their key frame" (Q4).
+- Phase 9, the mute switch: in the output module (Q1).
+- Phase 9's references to the notes point to this dossier (done with this
+  change, since it deletes the notes).
+
+## Line budget
+
+The SDL3 frontend's 3,000 (D9) counts `src/frontends/sdl3/` without tests;
+`tools/common/` counts as bench code, as `tools/` always has. The layer
+switches count in the PPU (about 30 lines), the mutes in the output module
+(about 10), the persistence library in its two rows.
+
+## Decision log
+
+| # | Decision | Date | By |
+|---|---|---|---|
+| D1–D13 | Taken while refining the roadmap (see above) | 2026-12-03 to 2026-12-07 | Maintainer |
+| D14–D27 | Proposed | 2026-12-09 | Draft |
