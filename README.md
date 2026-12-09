@@ -22,8 +22,9 @@ timing decision cites a hardware source. SameBoy is the reference oracle.
 | 5 | DMG OAM corruption bug | Closed |
 | 6 | Joypad and STOP | Closed |
 | 7 | Mappers and `.sav` | Closed |
-| 8 | DMG APU | In progress |
-| 9+ | Frontends and more | Not started |
+| 8 | DMG APU | Closed |
+| 9 | SDL3 frontend | In progress |
+| 10+ | Link port, peripherals and more | Not started |
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the full plan and each phase's gate.
 

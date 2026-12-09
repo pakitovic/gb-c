@@ -12,7 +12,8 @@ every note was checked against its source and is either confirmed below or
 corrected.
 
 **Status: reviewed, 2026-12-07; closing review and held-out run done
-2026-12-09 ("Closing review", "Held-out run").** D1–D10 were taken by
+2026-12-09 ("Closing review", "Held-out run"). Phase 8 closed by the
+maintainer, 2026-12-09.** D1–D10 were taken by
 the maintainer while the roadmap was refined (PR #94). D11–D24 were
 accepted at the review, one by one. Q1–Q4 were put to the maintainer one
 at a time and are decided (D25–D28). Development can start with D22's
@@ -1519,3 +1520,4 @@ budget.
 | D30 | `7-timing_effect` runs from power-on with the boot ROM, 10,000,000 instructions past the handoff, and SameBoy's external data bus is modelled for CPU accesses and the OAM DMA's reads (step 8; phase 7's D24 reopened) | Maintainer, 2026-12-08 |
 | D31 | The output module resamples by area: the exact mean of the mix over each sample, integer, with no latency, so D27's DAC delay is zero (step 9) | Maintainer, 2026-12-09 |
 | D32 | Gambatte's held-out `ch2_late_reset_nr52_2b`, failed as SameBoy fails it, is kept `EXPECT fail` (closing, held-out run) | Maintainer, 2026-12-09 |
+| Closing | Phase 8 closed by the maintainer: every gate criterion met (PR #115); phase 9 active. Gambatte's 50 held-out `sound/` ROMs now run as gate tests, `ch2_late_reset_nr52_2b` `EXPECT fail` (D32) | Maintainer, 2026-12-09 |
