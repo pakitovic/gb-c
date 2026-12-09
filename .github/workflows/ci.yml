@@ -126,9 +126,10 @@
 # jobs build only the loop with no SDL and the headless mode, which run
 # everywhere (docs/research/phase-9.md, D12). SDL 3.4.22 is fetched by its
 # full commit hash and built from source (cmake/GbSdl3.cmake, D14), once
-# per compiler and build type (Debug and Release on each job): one fetch
-# and build took about 35 s on a 4-core x86-64 machine, and SDL's Ubuntu
-# packages about 40 s more (.github/scripts/install-sdl3-deps.sh). Those
+# per compiler and build type (Debug and Release on each job): with no
+# cache, the first fetch and build took 1.5-2.6 minutes and the second
+# 35-90 s, 2-4 minutes a job, and SDL's Ubuntu packages 15-40 s more
+# (run 48382544016; .github/scripts/install-sdl3-deps.sh). Those
 # builds, without SDL's source, are cached per job, so a hit costs only the
 # restore. A failed fetch or build only warns at configure time, so each
 # job checks GB_SDL3_STATUS and fails rather than pass without the player.
@@ -294,9 +295,12 @@ jobs:
       # The SDL3 player is analysed too, so the dev preset configures it,
       # which fetches and builds SDL with Clang (see build-test). That build
       # is cached; on a miss it needs SDL's Linux packages.
-      - name: Read the runner image version
+      - name: Read the runner image and Clang versions
         id: image
-        run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+          echo "compiler=$(clang --version | head -n 1 | cksum | cut -d' ' -f1)" \
+            >> "$GITHUB_OUTPUT"
       - name: Cache the SDL3 build
         id: sdl3-cache
         uses: actions/cache@v6
@@ -304,7 +308,7 @@ jobs:
           path: |
             ${{ github.workspace }}/.cache/gb-assets/sdl3-*
             !${{ github.workspace }}/.cache/gb-assets/sdl3-*/src
-          key: sdl3-tidy-${{ hashFiles('cmake/GbSdl3.cmake') }}-${{ steps.image.outputs.version }}
+          key: sdl3-tidy-${{ steps.image.outputs.compiler }}-${{ hashFiles('cmake/GbSdl3.cmake') }}-${{ steps.image.outputs.version }}
       - name: Install SDL3's Linux build dependencies
         if: steps.sdl3-cache.outputs.cache-hit != 'true'
         timeout-minutes: 10
@@ -562,10 +566,25 @@ jobs:
       # fresh set.
       # ImageOS and ImageVersion are runner environment variables, not part
       # of the env context, so they reach the cache key through an output.
-      - name: Read the runner image version
+      # The SDL3 builds' key also takes the compiler's version (below): MSYS2
+      # updates MinGW-w64 GCC apart from the image, and a key that still
+      # hit would restore no build for the new compiler, so SDL would be
+      # built on every run and, on Linux, without its packages.
+      - name: Read the runner image and compiler versions
         if: matrix.cross || matrix.sdl3
         id: image
-        run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+          if [ "${{ matrix.sdl3 }}" = true ]; then
+            if [ "$CC" = cl ]; then
+              compiler=$(cl 2>&1 | head -n 1)
+            else
+              compiler=$("$CC" --version | head -n 1)
+            fi
+            echo "Compiler: $compiler"
+            echo "compiler=$(printf '%s' "$compiler" | cksum | cut -d' ' -f1)" \
+              >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Cache cross toolchain packages
         if: matrix.cross
@@ -595,8 +614,8 @@ jobs:
       # The SDL3 player (matrix.sdl3, see the header). SDL is built once
       # per compiler and build type into the asset cache; those builds,
       # without SDL's source, are cached apart from the test assets, keyed
-      # by the pin (cmake/GbSdl3.cmake) and the runner image, whose update
-      # may bring another compiler. A hit needs neither the source nor
+      # by the compiler's version, the pin (cmake/GbSdl3.cmake) and the
+      # runner image. A hit needs neither the source nor
       # SDL's Linux packages: the static library links only libm.
       - name: Cache the SDL3 builds
         if: matrix.sdl3
@@ -606,7 +625,7 @@ jobs:
           path: |
             ${{ github.workspace }}/.cache/gb-assets/sdl3-*
             !${{ github.workspace }}/.cache/gb-assets/sdl3-*/src
-          key: sdl3-${{ runner.os }}-${{ matrix.cc }}-${{ hashFiles('cmake/GbSdl3.cmake') }}-${{ steps.image.outputs.version }}
+          key: sdl3-${{ runner.os }}-${{ matrix.cc }}-${{ steps.image.outputs.compiler }}-${{ hashFiles('cmake/GbSdl3.cmake') }}-${{ steps.image.outputs.version }}
 
       - name: Install SDL3's Linux build dependencies
         if: >-

@@ -892,13 +892,17 @@ What the seventh step settled while building the menu (D7, D13, D30):
   and the roadmap was amended (2026-12-09). The source is now fetched only when
   a build for the compiler and build type is missing, and SDL's build tree
   is removed once installed (105 of its 140 MB on Linux GCC Debug).
-- **The cost:** a fetch and build took about 35 s on a 4-core x86-64
-  machine, and SDL's Ubuntu packages, as its `docs/README-linux.md` lists
-  them, about 40 s (`.github/scripts/install-sdl3-deps.sh`). Each job
-  caches its SDL builds apart from the test assets, keyed by
+- **The cost:** with no cache, the first fetch and build of a job took
+  1.5 to 2.6 minutes and the second 35 to 90 s, 2 to 4 minutes a job
+  (run 48382544016), and SDL's Ubuntu packages, as its
+  `docs/README-linux.md` lists them, 15 to 40 s more
+  (`.github/scripts/install-sdl3-deps.sh`). Each job caches its SDL builds
+  apart from the test assets, keyed by the compiler's version,
   `cmake/GbSdl3.cmake` and the runner image; on a hit it neither fetches
   the source nor installs the packages, since the static library links
-  only `libm`.
+  only `libm`. The marker of a build records a hash of the commit and of
+  SDL's configure arguments, so a local build made with other ones is
+  made again.
 - **No silent pass:** a failed fetch or build only warns at configure
   time (sixth step), so the build records `GB_SDL3_STATUS` (`OFF`, `OK` or
   `MISSING`) and each job fails when it is not `OK`, as the SameBoy
