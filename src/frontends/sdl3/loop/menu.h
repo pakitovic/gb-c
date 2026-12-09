@@ -1,0 +1,158 @@
+/*
+ * menu.h - the player's menu with no SDL (docs/research/phase-9.md, D7,
+ * D13): pages of items, moved through with six inputs, that read and
+ * change the settings file's lines (settings.h) and report what only the
+ * host can do (open a ROM, ask for a folder, wait for a key).
+ *
+ * The model is SameBoy's SDL menu (SDL/gui.c): a list of items per page,
+ * up and down to select, left and right to cycle a value, Enter to act,
+ * Escape to go back a page and, from the first page, to close the menu
+ * (SDL/gui.c, the SDL_SCANCODE_ESCAPE case of run_gui()). An item that
+ * cycles a value wraps around at both ends, as SameBoy's cycle_*()
+ * handlers do; a number stops at its ends, as its volume does.
+ *
+ * The settings file is the menu's only state for options: an item names
+ * its key, cycling writes the new value there, and the host reads its
+ * options back from the file (sdl/config.c) and writes the file. So what
+ * the menu shows is always what the file holds, and the menu is tested
+ * without SDL. Items whose state is the host's own (the debug switches,
+ * fullscreen) show a value the host supplies.
+ *
+ * Text: one line per row, the page's title first, then the items: '>'
+ * in the first column marks the selected one, the label follows and the
+ * value ends one column before the line's width, at least two blanks
+ * after the label. A value too long for that keeps its end (a path's
+ * last folder) after "...".
+ *
+ * Fixed sizes, no allocation: the pages are const tables of the host.
+ */
+#ifndef GBF_MENU_H
+#define GBF_MENU_H
+
+#include "settings.h"
+
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define GBF_MENU_DEPTH 6u  /* pages open at once */
+#define GBF_MENU_WIDTH 40u /* widest line, without the NUL */
+
+typedef enum gbf_menu_kind {
+    GBF_MENU_PAGE,    /* opens the page numbered by .page */
+    GBF_MENU_ACTION,  /* reported to the host with its .id */
+    GBF_MENU_CHOICE,  /* .key cycles through .values */
+    GBF_MENU_NUMBER,  /* .key from .min to .max by .step */
+    GBF_MENU_BINDING, /* .key holds a key or button the host waits for */
+    GBF_MENU_FOLDER,  /* .key holds a folder the host asks for */
+    GBF_MENU_RECENT   /* the recent ROM numbered .id, from 1; hidden
+                         when there is none */
+} gbf_menu_kind;
+
+typedef struct gbf_menu_item {
+    gbf_menu_kind kind;
+    const char *label;
+    unsigned id;     /* ACTION, RECENT */
+    unsigned page;   /* PAGE */
+    const char *key; /* CHOICE, NUMBER, BINDING, FOLDER */
+    /* CHOICE: the values written to the file and the names shown, count
+     * of each; a value the file holds that is not listed shows, and
+     * cycles from, the one numbered fallback. */
+    const char *const *values;
+    const char *const *names;
+    unsigned count, fallback;
+    /* NUMBER: its range, step, default and unit ("%", "x"). */
+    long min, max, step, def;
+    const char *unit;
+    /* BINDING, FOLDER: shown when the value is empty. */
+    const char *empty;
+} gbf_menu_item;
+
+typedef struct gbf_menu_page {
+    const char *title;
+    const gbf_menu_item *items;
+    unsigned count;
+} gbf_menu_page;
+
+typedef enum gbf_menu_input {
+    GBF_MENU_UP,
+    GBF_MENU_DOWN,
+    GBF_MENU_LEFT,
+    GBF_MENU_RIGHT,
+    GBF_MENU_ENTER,
+    GBF_MENU_BACK,
+    GBF_MENU_CLEAR /* empties a binding or a folder */
+} gbf_menu_input;
+
+typedef enum gbf_menu_result {
+    GBF_MENU_NONE,       /* nothing for the host, but redraw */
+    GBF_MENU_CHANGED,    /* .key changed in the settings: read them again */
+    GBF_MENU_DO,         /* do the action .id */
+    GBF_MENU_OPEN,       /* open the ROM at .path */
+    GBF_MENU_CAPTURE,    /* wait for a key or button for .key, then call
+                            gbf_menu_bind() or gbf_menu_cancel() */
+    GBF_MENU_ASK_FOLDER, /* ask for a folder for .key, then
+                            gbf_menu_set_folder() */
+    GBF_MENU_CLOSED      /* the menu closed itself */
+} gbf_menu_result;
+
+typedef struct gbf_menu_event {
+    gbf_menu_result result;
+    unsigned id;      /* DO */
+    const char *key;  /* CHANGED, CAPTURE, ASK_FOLDER */
+    const char *path; /* OPEN: valid until the settings change */
+} gbf_menu_event;
+
+/* Private: of known size so that the host allocates it. */
+typedef struct gbf_menu {
+    const gbf_menu_page *pages;
+    unsigned page_count;
+    gbf_settings *settings;
+    /* The host's value for an ACTION item, or NULL for none. */
+    const char *(*value)(void *user, unsigned id);
+    void *user;
+    unsigned width, rows; /* of the text, the title line included */
+    int open;
+    const char *capturing; /* the binding's key while waiting, or NULL */
+    unsigned depth;
+    struct {
+        unsigned page, selection, scroll;
+    } stack[GBF_MENU_DEPTH];
+} gbf_menu;
+
+/* Sets m up on pages (page 0 first) and settings, closed, for text of
+ * width columns (at most GBF_MENU_WIDTH) and rows lines. value may be
+ * NULL. */
+void gbf_menu_init(gbf_menu *m, const gbf_menu_page *pages, unsigned page_count,
+                   gbf_settings *settings,
+                   const char *(*value)(void *user, unsigned id), void *user,
+                   unsigned width, unsigned rows);
+
+/* Opens the menu on its first page, first item; closes it. */
+void gbf_menu_open(gbf_menu *m);
+void gbf_menu_close(gbf_menu *m);
+
+/* One input while the menu is open (ignored while capturing). */
+gbf_menu_event gbf_menu_input_event(gbf_menu *m, gbf_menu_input input);
+
+/* Ends a capture: writes text (a key or button in the file's syntax) as
+ * the binding, or leaves it as it was. */
+gbf_menu_event gbf_menu_bind(gbf_menu *m, const char *text);
+void gbf_menu_cancel(gbf_menu *m);
+
+/* The folder the host was asked for (GBF_MENU_ASK_FOLDER), into key. */
+gbf_menu_event gbf_menu_set_folder(gbf_menu *m, const char *key,
+                                   const char *folder);
+
+/* The text of line row (0 the title) into out, width bytes and a NUL
+ * (out holds at least GBF_MENU_WIDTH + 1 bytes). Returns 1 when the line
+ * is the selected one, else 0; an empty line past the last item is "". */
+int gbf_menu_line(const gbf_menu *m, unsigned row, char *out);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GBF_MENU_H */

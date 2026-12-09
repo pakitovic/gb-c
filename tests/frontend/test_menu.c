@@ -1,0 +1,503 @@
+/*
+ * Unit tests of the menu with no SDL (src/frontends/sdl3/loop/menu.h;
+ * docs/research/phase-9.md, D7, D13): moving through pages as SameBoy's
+ * SDL menu does (SDL/gui.c, run_gui()), values cycled into the settings
+ * file's lines, what is reported to the host, and the lines of text.
+ */
+#include "gbt.h"
+#include "loop/menu.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+enum { ACT_RESUME = 1, ACT_LAYER = 2 };
+
+static const char *const palette_values[] = {"grey", "dmg", "mgb", "gbl"};
+static const char *const palette_names[] = {"Grey", "Lime", "Olive", "Teal"};
+
+static const gbf_menu_item root_items[] = {
+    {.kind = GBF_MENU_ACTION, .label = "Resume", .id = ACT_RESUME},
+    {.kind = GBF_MENU_PAGE, .label = "Options", .page = 1},
+    {.kind = GBF_MENU_PAGE, .label = "Recent ROMs", .page = 2},
+    {.kind = GBF_MENU_ACTION, .label = "Background", .id = ACT_LAYER},
+};
+
+static const gbf_menu_item option_items[] = {
+    {.kind = GBF_MENU_CHOICE,
+     .label = "Palette",
+     .key = "palette",
+     .values = palette_values,
+     .names = palette_names,
+     .count = 4,
+     .fallback = 1},
+    {.kind = GBF_MENU_NUMBER,
+     .label = "Volume",
+     .key = "volume",
+     .min = 0,
+     .max = 100,
+     .step = 5,
+     .def = 100,
+     .unit = "%"},
+    {.kind = GBF_MENU_BINDING, .label = "A", .key = "key.a", .empty = "-"},
+    {.kind = GBF_MENU_FOLDER,
+     .label = "Saves",
+     .key = "saves_dir",
+     .empty = "Beside ROM"},
+    {.kind = GBF_MENU_PAGE, .label = "Deeper", .page = 3},
+};
+
+static const gbf_menu_item recent_items[] = {
+    {.kind = GBF_MENU_RECENT, .label = "", .id = 1},
+    {.kind = GBF_MENU_RECENT, .label = "", .id = 2},
+    {.kind = GBF_MENU_RECENT, .label = "", .id = 3},
+};
+
+static const gbf_menu_item deeper_items[] = {
+    {.kind = GBF_MENU_ACTION, .label = "Nothing", .id = 9},
+};
+
+static const gbf_menu_page pages[] = {
+    {"gb-c", root_items, 4},
+    {"Options", option_items, 5},
+    {"Recent ROMs", recent_items, 3},
+    {"Deeper", deeper_items, 1},
+};
+
+static const char *host_value(void *user, unsigned id)
+{
+    (void)user;
+    return id == ACT_LAYER ? "Shown" : NULL;
+}
+
+typedef struct fixture {
+    gbf_settings settings;
+    gbf_menu menu;
+} fixture;
+
+static fixture *new_fixture(const char *text, unsigned width, unsigned rows)
+{
+    fixture *f = malloc(sizeof *f);
+
+    if (f == NULL)
+        return NULL;
+    (void)gbf_settings_parse(&f->settings, text, strlen(text));
+    gbf_menu_init(&f->menu, pages, 4, &f->settings, host_value, NULL, width,
+                  rows);
+    gbf_menu_open(&f->menu);
+    return f;
+}
+
+static gbf_menu_result in(fixture *f, gbf_menu_input input)
+{
+    return gbf_menu_input_event(&f->menu, input).result;
+}
+
+static int line_is(const fixture *f, unsigned row, const char *text)
+{
+    char out[GBF_MENU_WIDTH + 1];
+
+    (void)gbf_menu_line(&f->menu, row, out);
+    return strcmp(out, text) == 0;
+}
+
+static int selected_row(const fixture *f)
+{
+    char out[GBF_MENU_WIDTH + 1];
+    unsigned row;
+
+    for (row = 0; row < f->menu.rows; row++)
+        if (gbf_menu_line(&f->menu, row, out))
+            return (int)row;
+    return -1;
+}
+
+/* The first page opens on its first item; up stops there and down stops
+ * at the last, as SameBoy's selection does (no wrap). */
+static void test_selection_stops_at_both_ends(gbt_ctx *t)
+{
+    fixture *f = new_fixture("", 20, 18);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    GBT_CHECK(t, f->menu.open);
+    GBT_CHECK(t, selected_row(f) == 1);
+    (void)in(f, GBF_MENU_UP);
+    GBT_CHECK(t, selected_row(f) == 1);
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, selected_row(f) == 4);
+    free(f);
+}
+
+/* Lines: the title, then each item, the label left and the value right,
+ * '>' marking the selected one; a host value for an action. */
+static void test_lines(gbt_ctx *t)
+{
+    fixture *f = new_fixture("", 20, 18);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    GBT_CHECK(t, line_is(f, 0, "gb-c"));
+    GBT_CHECK(t, line_is(f, 1, ">Resume"));
+    GBT_CHECK(t, line_is(f, 2, " Options          >"));
+    GBT_CHECK(t, line_is(f, 4, " Background   Shown"));
+    GBT_CHECK(t, line_is(f, 5, ""));
+    GBT_CHECK(t, line_is(f, 17, ""));
+    free(f);
+}
+
+/* Enter opens a page; Back returns to the item it came from; Back on the
+ * first page closes the menu (SameBoy's Escape). */
+static void test_pages_and_back(gbt_ctx *t)
+{
+    fixture *f = new_fixture("", 20, 18);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, in(f, GBF_MENU_ENTER) == GBF_MENU_NONE);
+    GBT_CHECK(t, line_is(f, 0, "Options"));
+    GBT_CHECK(t, selected_row(f) == 1);
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, in(f, GBF_MENU_ENTER) == GBF_MENU_NONE);
+    GBT_CHECK(t, line_is(f, 0, "Deeper"));
+    GBT_CHECK(t, in(f, GBF_MENU_BACK) == GBF_MENU_NONE);
+    GBT_CHECK(t, line_is(f, 0, "Options"));
+    GBT_CHECK(t, selected_row(f) == 5);
+    GBT_CHECK(t, in(f, GBF_MENU_BACK) == GBF_MENU_NONE);
+    GBT_CHECK(t, selected_row(f) == 2);
+    GBT_CHECK(t, in(f, GBF_MENU_BACK) == GBF_MENU_CLOSED);
+    GBT_CHECK(t, !f->menu.open);
+    /* Opening again starts over on the first item. */
+    gbf_menu_open(&f->menu);
+    GBT_CHECK(t, line_is(f, 0, "gb-c"));
+    GBT_CHECK(t, selected_row(f) == 1);
+    free(f);
+}
+
+static void test_action_is_reported(gbt_ctx *t)
+{
+    fixture *f = new_fixture("", 20, 18);
+    gbf_menu_event e;
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    e = gbf_menu_input_event(&f->menu, GBF_MENU_ENTER);
+    GBT_CHECK(t, e.result == GBF_MENU_DO);
+    GBT_CHECK(t, e.id == ACT_RESUME);
+    /* Left and right do nothing on an action. */
+    GBT_CHECK(t, in(f, GBF_MENU_RIGHT) == GBF_MENU_NONE);
+    free(f);
+}
+
+/* A choice cycles through its values both ways and wraps around, as
+ * SameBoy's cycle_palette() and cycle_palette_backwards(); Enter steps
+ * forward. Each change is written into the settings and reported. */
+static void test_choice_cycles_and_wraps(gbt_ctx *t)
+{
+    fixture *f = new_fixture("palette = gbl\n", 20, 18);
+    gbf_menu_event e;
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_ENTER);
+    GBT_CHECK(t, line_is(f, 1, ">Palette       Teal"));
+    e = gbf_menu_input_event(&f->menu, GBF_MENU_RIGHT);
+    GBT_CHECK(t, e.result == GBF_MENU_CHANGED);
+    GBT_CHECK(t, e.key != NULL && strcmp(e.key, "palette") == 0);
+    GBT_CHECK(t,
+              strcmp(gbf_settings_get(&f->settings, "palette"), "grey") == 0);
+    GBT_CHECK(t, in(f, GBF_MENU_LEFT) == GBF_MENU_CHANGED);
+    GBT_CHECK(t, strcmp(gbf_settings_get(&f->settings, "palette"), "gbl") == 0);
+    GBT_CHECK(t, in(f, GBF_MENU_ENTER) == GBF_MENU_CHANGED);
+    GBT_CHECK(t,
+              strcmp(gbf_settings_get(&f->settings, "palette"), "grey") == 0);
+    GBT_CHECK(t, line_is(f, 1, ">Palette       Grey"));
+    free(f);
+}
+
+/* A value the file holds that the choice does not list shows its
+ * fallback and cycles from it, as sdl/config.c reads it. */
+static void test_choice_unknown_value_uses_fallback(gbt_ctx *t)
+{
+    fixture *f = new_fixture("palette = pink\n", 20, 18);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_ENTER);
+    GBT_CHECK(t, line_is(f, 1, ">Palette       Lime"));
+    (void)in(f, GBF_MENU_RIGHT);
+    GBT_CHECK(t, strcmp(gbf_settings_get(&f->settings, "palette"), "mgb") == 0);
+    free(f);
+}
+
+/* A number moves by its step and stops at its ends (SameBoy's
+ * increase_volume() and decrease_volume()); a step that changes nothing
+ * reports nothing. A missing value shows its default. */
+static void test_number_steps_and_stops(gbt_ctx *t)
+{
+    fixture *f = new_fixture("", 20, 18);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_ENTER);
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, line_is(f, 2, ">Volume        100%"));
+    GBT_CHECK(t, in(f, GBF_MENU_RIGHT) == GBF_MENU_NONE);
+    GBT_CHECK(t, in(f, GBF_MENU_ENTER) == GBF_MENU_NONE);
+    GBT_CHECK(t, in(f, GBF_MENU_LEFT) == GBF_MENU_CHANGED);
+    GBT_CHECK(t,
+              gbf_settings_get_int(&f->settings, "volume", -1, 0, 100) == 95);
+    (void)gbf_settings_set_int(&f->settings, "volume", 3);
+    GBT_CHECK(t, in(f, GBF_MENU_LEFT) == GBF_MENU_CHANGED);
+    GBT_CHECK(t, gbf_settings_get_int(&f->settings, "volume", -1, 0, 100) == 0);
+    GBT_CHECK(t, in(f, GBF_MENU_LEFT) == GBF_MENU_NONE);
+    GBT_CHECK(t, line_is(f, 2, ">Volume          0%"));
+    free(f);
+}
+
+/* Enter on a binding waits for the host's key; other inputs are ignored
+ * meanwhile; binding writes it, cancelling keeps the old one; Clear
+ * empties it. */
+static void test_binding_capture(gbt_ctx *t)
+{
+    fixture *f = new_fixture("key.a = X\n", 20, 18);
+    gbf_menu_event e;
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_ENTER);
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, line_is(f, 3, ">A                X"));
+    e = gbf_menu_input_event(&f->menu, GBF_MENU_ENTER);
+    GBT_CHECK(t, e.result == GBF_MENU_CAPTURE);
+    GBT_CHECK(t, e.key != NULL && strcmp(e.key, "key.a") == 0);
+    GBT_CHECK(t, line_is(f, 3, ">A              ..."));
+    GBT_CHECK(t, in(f, GBF_MENU_BACK) == GBF_MENU_NONE);
+    GBT_CHECK(t, f->menu.open);
+    GBT_CHECK(t, f->menu.capturing != NULL);
+    gbf_menu_cancel(&f->menu);
+    GBT_CHECK(t, strcmp(gbf_settings_get(&f->settings, "key.a"), "X") == 0);
+    (void)in(f, GBF_MENU_ENTER);
+    e = gbf_menu_bind(&f->menu, "Mod+K");
+    GBT_CHECK(t, e.result == GBF_MENU_CHANGED);
+    GBT_CHECK(t, e.key != NULL && strcmp(e.key, "key.a") == 0);
+    GBT_CHECK(t, f->menu.capturing == NULL);
+    GBT_CHECK(t, strcmp(gbf_settings_get(&f->settings, "key.a"), "Mod+K") == 0);
+    GBT_CHECK(t, in(f, GBF_MENU_CLEAR) == GBF_MENU_CHANGED);
+    GBT_CHECK(t, strcmp(gbf_settings_get(&f->settings, "key.a"), "") == 0);
+    GBT_CHECK(t, line_is(f, 3, ">A                -"));
+    /* Binding with no capture under way changes nothing. */
+    GBT_CHECK(t, gbf_menu_bind(&f->menu, "Y").result == GBF_MENU_NONE);
+    GBT_CHECK(t, strcmp(gbf_settings_get(&f->settings, "key.a"), "") == 0);
+    free(f);
+}
+
+/* Enter on a folder asks the host; the folder chosen is written; Clear
+ * empties it. A long path keeps its end. */
+static void test_folder(gbt_ctx *t)
+{
+    fixture *f = new_fixture("", 20, 18);
+    gbf_menu_event e;
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_ENTER);
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, line_is(f, 4, ">Saves   Beside ROM"));
+    e = gbf_menu_input_event(&f->menu, GBF_MENU_ENTER);
+    GBT_CHECK(t, e.result == GBF_MENU_ASK_FOLDER);
+    GBT_CHECK(t, e.key != NULL && strcmp(e.key, "saves_dir") == 0);
+    e = gbf_menu_set_folder(&f->menu, "saves_dir", "/home/me/games/saves");
+    GBT_CHECK(t, e.result == GBF_MENU_CHANGED);
+    GBT_CHECK(t, line_is(f, 4, ">Saves  ...es/saves"));
+    GBT_CHECK(t, in(f, GBF_MENU_CLEAR) == GBF_MENU_CHANGED);
+    GBT_CHECK(t, strcmp(gbf_settings_get(&f->settings, "saves_dir"), "") == 0);
+    /* A folder that the file cannot hold changes nothing. */
+    GBT_CHECK(t, gbf_menu_set_folder(&f->menu, "saves_dir", "a\nb").result
+                     == GBF_MENU_NONE);
+    free(f);
+}
+
+/* The recent ROMs show their file names, newest first; the ones the file
+ * lacks are not shown; Enter opens the path. */
+static void test_recent(gbt_ctx *t)
+{
+    fixture *f = new_fixture("recent.1 = /roms/zelda.gb\n"
+                             "recent.2 = C:\\roms\\tetris.gb\n",
+                             20, 18);
+    gbf_menu_event e;
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_ENTER);
+    GBT_CHECK(t, line_is(f, 1, ">zelda.gb"));
+    GBT_CHECK(t, line_is(f, 2, " tetris.gb"));
+    GBT_CHECK(t, line_is(f, 3, ""));
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, selected_row(f) == 2);
+    e = gbf_menu_input_event(&f->menu, GBF_MENU_ENTER);
+    GBT_CHECK(t, e.result == GBF_MENU_OPEN);
+    GBT_CHECK(t, e.path != NULL && strcmp(e.path, "C:\\roms\\tetris.gb") == 0);
+    free(f);
+}
+
+/* A page with nothing to show says so and Enter does nothing. */
+static void test_empty_page(gbt_ctx *t)
+{
+    fixture *f = new_fixture("", 20, 18);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_ENTER);
+    GBT_CHECK(t, line_is(f, 1, " (empty)"));
+    GBT_CHECK(t, selected_row(f) == -1);
+    GBT_CHECK(t, in(f, GBF_MENU_ENTER) == GBF_MENU_NONE);
+    GBT_CHECK(t, in(f, GBF_MENU_DOWN) == GBF_MENU_NONE);
+    GBT_CHECK(t, in(f, GBF_MENU_BACK) == GBF_MENU_NONE);
+    GBT_CHECK(t, line_is(f, 0, "gb-c"));
+    free(f);
+}
+
+/* With fewer rows than items the page scrolls to keep the selection in
+ * view, both ways. */
+static void test_scrolls(gbt_ctx *t)
+{
+    fixture *f = new_fixture("", 20, 3);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    GBT_CHECK(t, line_is(f, 1, ">Resume"));
+    GBT_CHECK(t, line_is(f, 2, " Options          >"));
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, line_is(f, 1, " Options          >"));
+    GBT_CHECK(t, line_is(f, 2, ">Recent ROMs      >"));
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, line_is(f, 2, ">Background   Shown"));
+    (void)in(f, GBF_MENU_UP);
+    (void)in(f, GBF_MENU_UP);
+    (void)in(f, GBF_MENU_UP);
+    GBT_CHECK(t, line_is(f, 1, ">Resume"));
+    free(f);
+}
+
+/* Inputs to a closed menu do nothing. */
+static void test_closed_menu_ignores_input(gbt_ctx *t)
+{
+    fixture *f = new_fixture("", 20, 18);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    gbf_menu_close(&f->menu);
+    GBT_CHECK(t, in(f, GBF_MENU_ENTER) == GBF_MENU_NONE);
+    GBT_CHECK(t, !f->menu.open);
+    free(f);
+}
+
+/* Pages that open themselves stop opening at GBF_MENU_DEPTH, and Back
+ * still walks back to the first page and closes. */
+static void test_depth_is_bounded(gbt_ctx *t)
+{
+    static const gbf_menu_item loop_items[] = {
+        {.kind = GBF_MENU_PAGE, .label = "Again", .page = 0},
+    };
+    static const gbf_menu_page loop_pages[] = {{"Loop", loop_items, 1}};
+    gbf_settings *s = malloc(sizeof *s);
+    gbf_menu m;
+    unsigned i;
+
+    if (!GBT_CHECK(t, s != NULL))
+        return;
+    gbf_settings_init(s);
+    gbf_menu_init(&m, loop_pages, 1, s, NULL, NULL, 20, 18);
+    gbf_menu_open(&m);
+    for (i = 0; i < 2u * GBF_MENU_DEPTH; i++)
+        (void)gbf_menu_input_event(&m, GBF_MENU_ENTER);
+    GBT_CHECK(t, m.depth == GBF_MENU_DEPTH - 1u);
+    for (i = 0; i + 1u < GBF_MENU_DEPTH; i++)
+        GBT_CHECK(t, gbf_menu_input_event(&m, GBF_MENU_BACK).result
+                         == GBF_MENU_NONE);
+    GBT_CHECK(t, gbf_menu_input_event(&m, GBF_MENU_BACK).result
+                     == GBF_MENU_CLOSED);
+    free(s);
+}
+
+/* The width is kept between 4 and GBF_MENU_WIDTH columns and the rows at
+ * 2 or more, so a line never overruns its buffer; a choice with no
+ * values shows nothing and changes nothing. */
+static void test_sizes_are_bounded(gbt_ctx *t)
+{
+    static const gbf_menu_item items[] = {
+        {.kind = GBF_MENU_CHOICE, .label = "Empty", .key = "x", .count = 0},
+    };
+    static const gbf_menu_page one[] = {{"A title longer than forty "
+                                         "columns, to be cut",
+                                         items, 1}};
+    gbf_settings *s = malloc(sizeof *s);
+    gbf_menu m;
+    char out[GBF_MENU_WIDTH + 1];
+
+    if (!GBT_CHECK(t, s != NULL))
+        return;
+    gbf_settings_init(s);
+    gbf_menu_init(&m, one, 1, s, NULL, NULL, 1, 0);
+    GBT_CHECK(t, m.width == 4u && m.rows == 2u);
+    gbf_menu_open(&m);
+    (void)gbf_menu_line(&m, 0, out);
+    GBT_CHECK(t, strcmp(out, "A t") == 0);
+    (void)gbf_menu_line(&m, 1, out);
+    GBT_CHECK(t, strcmp(out, ">Em") == 0);
+    gbf_menu_init(&m, one, 1, s, NULL, NULL, 200, 18);
+    GBT_CHECK(t, m.width == GBF_MENU_WIDTH);
+    gbf_menu_open(&m);
+    (void)gbf_menu_line(&m, 0, out);
+    GBT_CHECK(t, strlen(out) == GBF_MENU_WIDTH - 1u);
+    (void)gbf_menu_line(&m, 1, out);
+    GBT_CHECK(t, strcmp(out, ">Empty") == 0);
+    GBT_CHECK(t,
+              gbf_menu_input_event(&m, GBF_MENU_RIGHT).result == GBF_MENU_NONE);
+    GBT_CHECK(t, gbf_settings_get(s, "x") == NULL);
+    free(s);
+}
+
+int main(void)
+{
+    static const gbt_case cases[] = {
+        {"selection stops at both ends", test_selection_stops_at_both_ends},
+        {"lines", test_lines},
+        {"pages and back", test_pages_and_back},
+        {"action is reported", test_action_is_reported},
+        {"choice cycles and wraps", test_choice_cycles_and_wraps},
+        {"choice unknown value uses fallback",
+         test_choice_unknown_value_uses_fallback},
+        {"number steps and stops", test_number_steps_and_stops},
+        {"binding capture", test_binding_capture},
+        {"folder", test_folder},
+        {"recent", test_recent},
+        {"empty page", test_empty_page},
+        {"scrolls", test_scrolls},
+        {"closed menu ignores input", test_closed_menu_ignores_input},
+        {"depth is bounded", test_depth_is_bounded},
+        {"sizes are bounded", test_sizes_are_bounded},
+    };
+    return gbt_run(cases, GBT_COUNT(cases));
+}

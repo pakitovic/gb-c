@@ -108,6 +108,8 @@ int gbs_open_rom(gbs_app *app, const char *path)
         gbs_message(app, "Cannot read the\n.sav: kept as is");
     app->paused = 0;
     gbf_loop_set_paused(app->loop, 0);
+    if (app->menu.open) /* a ROM dropped on the menu */
+        gbs_menu_close(app);
     (void)gbf_settings_push_recent(app->settings, path);
     gbs_config_save(app);
     (void)snprintf(title, sizeof title, "gb-c - %s", file_name(path));
@@ -206,9 +208,12 @@ static void handle_event(gbs_app *app, SDL_Event *e)
     } else if (e->type == SDL_EVENT_DROP_FILE && e->drop.data != NULL) {
         (void)gbs_open_rom(app, e->drop.data);
     } else if (e->type == app->open_event) {
-        (void)gbs_open_rom(app, e->user.data1);
+        if (e->user.code == 1) /* a folder for the menu */
+            gbs_menu_folder(app, e->user.data2, e->user.data1);
+        else
+            (void)gbs_open_rom(app, e->user.data1);
         SDL_free(e->user.data1);
-    } else {
+    } else if (!gbs_menu_event(app, e)) {
         gbs_input_event(app, e);
     }
 }
@@ -262,6 +267,7 @@ int main(int argc, char **argv)
         goto done;
     }
     gbs_config_load(app);
+    gbs_menu_init(app);
     app->open_event = SDL_RegisterEvents(1);
     if (gbs_video_init(app) != 0) {
         SDL_Log("gb-c: no window: %s", SDL_GetError());

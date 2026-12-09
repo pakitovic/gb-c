@@ -15,6 +15,7 @@
  *   audio.c   the audio stream the loop paces against (D19)
  *   input.c   bindings, keyboard, gamepads and their rumble (D13, D24)
  *   config.c  the settings file, the options it holds, the boot ROM
+ *   menu.c    the menu: its pages, its input and its drawing (D7, D13)
  *
  * Unlike the core, this layer may allocate, and it does so once at
  * start-up (D15).
@@ -24,6 +25,7 @@
 
 #include "loop/battery.h"
 #include "loop/loop.h"
+#include "loop/menu.h"
 #include "loop/picture.h"
 #include "loop/settings.h"
 
@@ -64,6 +66,7 @@ typedef enum gbs_action {
     GBS_CH3,
     GBS_CH4,
     GBS_QUIT,
+    GBS_MENU,
     GBS_ACTION_COUNT
 } gbs_action;
 
@@ -116,7 +119,8 @@ typedef struct gbs_app {
     uint64_t silent_ns;      /* the simulated queue's clock */
     size_t silent_queued;
     SDL_Gamepad *pads[GBS_MAX_PADS];
-    Uint32 open_event; /* registered: the dialog chose a file */
+    Uint32 open_event; /* registered: the dialog chose a file (code 0) or
+                          a folder for the key in data2 (code 1) */
 
     /* The loop and its memory */
     gbf_loop *loop;
@@ -145,6 +149,11 @@ typedef struct gbs_app {
     uint8_t stick; /* GB_BUTTON_* directions from the left stick */
     int fast, rewinding, paused;
     uint8_t layers, muted;
+
+    /* The menu (menu.c) */
+    gbf_menu menu;
+    const char *folder_key;  /* the folder the dialog was opened for */
+    int8_t stick_x, stick_y; /* the left stick's direction in the menu */
 
     /* On-screen text */
     char message[64];
@@ -181,6 +190,24 @@ void gbs_input_event(gbs_app *app, const SDL_Event *e);
 uint8_t gbs_input_buttons(const gbs_app *app);
 void gbs_input_rumble(void *user, uint32_t share);
 void gbs_input_quit(gbs_app *app);
+/* GBS_MOD_* of SDL's modifiers. */
+unsigned gbs_input_mods(SDL_Keymod mod);
+/* Lets go of every key and button held (the menu opened). */
+void gbs_input_release(gbs_app *app);
+void gbs_input_open_dialog(gbs_app *app);
+void gbs_input_toggle_layer(gbs_app *app, uint8_t layer);
+void gbs_input_toggle_channel(gbs_app *app, unsigned channel);
+
+/* menu.c */
+void gbs_menu_init(gbs_app *app);
+void gbs_menu_open(gbs_app *app);
+void gbs_menu_close(gbs_app *app);
+/* An event while the menu is open: 1 when the menu took it. */
+int gbs_menu_event(gbs_app *app, const SDL_Event *e);
+/* The folder dialog of the menu chose folder for key. */
+void gbs_menu_folder(gbs_app *app, const char *key, const char *folder);
+/* Draws the menu over the picture (video.c, when it is open). */
+void gbs_menu_draw(gbs_app *app);
 
 /* config.c */
 void gbs_config_load(gbs_app *app);
@@ -188,6 +215,12 @@ void gbs_config_save(gbs_app *app);
 /* Sets an option of the file and writes the file. */
 void gbs_config_set_int(gbs_app *app, const char *key, long value);
 const char *gbs_action_name(gbs_action action);
+/* The binding text of a key with GBS_MOD_* mods, as the file holds it. */
+void gbs_config_format_key(SDL_Scancode scancode, unsigned mods, char *out,
+                           size_t size);
+/* key changed in the settings (the menu): reads the options back,
+ * applies what changed and writes the file. */
+void gbs_config_changed(gbs_app *app, const char *key);
 /* The boot ROM of the options into boot (GB_DMG_BOOT_ROM_SIZE bytes):
  * 1 found and checked, 0 none to use (a message says why when one was
  * expected). */

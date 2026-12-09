@@ -780,8 +780,9 @@ departs from D15 and is marked:
   60 frames a second for every cap. A rewind pool too small for the frames
   asked holds fewer, halved until it fits, or the player runs with no
   rewind and says so.
-- **The settings file:** `settings.txt` in `SDL_GetPrefPath("gb-c",
-  "gb-c")`. Every known key the file lacks is added with its default at
+- **The settings file:** `settings.txt` in `SDL_GetPrefPath("",
+  "gb-c")` (with no organisation, so the folder is `gb-c` alone; the sixth
+  step's `("gb-c", "gb-c")` gave `gb-c/gb-c/`, corrected in the seventh). Every known key the file lacks is added with its default at
   start and the file written back, so the options can be edited by hand
   before the menu (seventh step). Keys are listed at the top of
   `sdl/config.c`; bindings are SDL scancode names after `Mod+` (Cmd on
@@ -818,6 +819,63 @@ departs from D15 and is marked:
   `.sav` is written within a second of its RAM write, before a reset and on
   exit, rewind, fast forward and pause; SDL's dummy driver paces it at
   about 60 frames a second.
+
+## The menu, as built (seventh step of D27)
+
+What the seventh step settled while building the menu (D7, D13, D30):
+
+- **Two parts, as the rest of the frontend:** `loop/menu.c` moves through
+  pages of items with six inputs (up, down, left, right, Enter, back) and
+  a seventh that clears, with no SDL and unit tests on every target
+  (`tests/frontend/test_menu.c`); `sdl/menu.c` holds the pages, turns
+  keys and gamepad buttons into those inputs, does what only the host can
+  (open a ROM, a folder dialog, wait for a key) and draws it.
+- **The settings file is the menu's only state for options:** an item
+  names its key, cycling writes the new value into the file's lines, and
+  `gbs_config_changed()` reads the options back, applies what changed and
+  writes the file. What the menu shows is what the file holds, and a hand
+  edit and a menu change go through the same reader. The debug switches
+  and fullscreen are the player's own state, shown through a value the
+  host supplies; they are not saved, as in SameBoy.
+- **SameBoy's model (`SDL/gui.c`, `run_gui()`):** up and down stop at the
+  ends; left and right cycle a value and wrap around, as its `cycle_*()`
+  handlers; a number (volume, scale) stops at its ends, as its volume;
+  Escape goes back a page and closes the menu from the first one. The keys
+  bound to the Game Boy's D-pad move, A and Start enter, B goes back, as
+  SameBoy maps them; on a gamepad the D-pad and the left stick (SameBoy's
+  `0x4000` threshold) move, the south button enters and the east one goes
+  back. Opening the menu pauses the loop, lets go of every key held and
+  writes the `.sav`, as a pause does (`SDL/main.c:590-595`).
+- **Pages:** the paused menu after SameBoy's (Resume, Open ROM, Recent
+  ROMs, Reset, Options, Debug, Quit); Options split into Picture (scale,
+  palette with SameBoy's names shortened, blending, fullscreen), Sound
+  (volume by 5 %, as SameBoy's, and the mute), Emulation (boot ROM on or
+  off, its folder, the saves folder, rewind length with SameBoy's seven
+  lengths, rewind memory, the fast-forward cap), Keyboard and Gamepad (one
+  binding per action; the gamepad page also holds the directions and the
+  rumble strength); Debug holds the three layers and the four channels
+  (D2). The audio queue's numbers stay in the file only (D19).
+- **Opening it:** Escape always opens it and goes back in it, whatever is
+  bound, as SameBoy's (`SDL/main.c:559`), so no binding can lose the menu;
+  in the menu the keys bound to the Game Boy's buttons never stand in for
+  the arrows, Return or Escape, and only with no modifier held
+  (`SDL/gui.c:2434-2455`). A new action, `menu`, adds a key and a gamepad
+  button of the player's choice: Escape and `guide` by default (SameBoy's
+  menu button has no standard index; gb-c's choice). Escape also cancels
+  the wait for a binding, so it cannot itself be bound to another action;
+  Backspace and Delete clear a binding or a folder. The open dialog keeps
+  the menu open, so the game stays paused until a ROM is chosen.
+- **What applies later:** the rewind pool is taken once at start-up (D15),
+  so a new rewind length or memory cap applies at the next start, and the
+  boot ROM settings to the next ROM opened; the menu says so.
+- **Text (D30):** 20 columns and 18 lines of SDL's 8x8 font in the
+  picture's logical space, over the picture darkened; a value too long for
+  its line keeps its end after `...`. Labels are short to leave room for
+  the bindings.
+- **Budget:** the menu is 1,092 lines (`sdl/menu.c` 538, `loop/menu.c`
+  396 and its header 158), against the 1,000 D9 planned for it; the
+  frontend stands at 4,618 lines of 3,000, which the maintainer evaluates
+  at the phase's close (maintainer's decision, 2026-12-09).
 
 ## Decision log
 
