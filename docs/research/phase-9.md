@@ -13,7 +13,7 @@ D1–D13.
 
 **Status: draft, 2026-12-09.** D1–D13 were taken by the maintainer while
 the roadmap was refined (PRs #100, #106, #107). D14–D27 are proposed. Q1–Q5
-are put to the maintainer one at a time.
+are put to the maintainer one at a time; Q1 is decided (D28).
 
 Phase 9 is the first phase with no hardware mechanism to model. Its subject
 is the host side: a player for day-to-day use that drives the core, the
@@ -404,7 +404,7 @@ its version is not the pinned one; CI always uses the pin.
   frontend sets the mask again after a restore, as it lends the framebuffer
   and callbacks again.
 
-### D17. The channel mutes in the output module (Q1)
+### D17. The channel mutes in the output module (Q1, D28)
 
 - API (`include/gb/gb_audio.h`):
   `void gb_audio_set_muted(gb_audio_t *a, uint8_t channels);` bit 0 CH1 to
@@ -567,7 +567,7 @@ Steps 2–4 are independent and small; 5 needs 1; 6 needs 5; 7 needs 6.
 
 ## Open questions (one at a time)
 
-- **Q1. Where the channel mutes live.** The notes say "at the mix, as
+- **Q1. Where the channel mutes live. Decided: D28.** The notes say "at the mix, as
   SameBoy's `GB_set_channel_muted()`", and memory says "core and UI". In
   SameBoy the mute is in the output stage, which gb-c moved out of the core
   in phase 8; the mix is now `src/audio/`. Recommended: the output module
@@ -598,6 +598,15 @@ Steps 2–4 are independent and small; 5 needs 1; 6 needs 5; 7 needs 6.
   (presses through the input script) and Blargg `oam_bug/oam_bug.gb`. Alternative: record that phase 9 has no
   held-out list.
 
+### D28. The mutes live in the output module (Q1)
+
+Maintainer's decision, 2026-12-09: the four channel mutes are
+`gb_audio_set_muted()` in `src/audio/` (D17), where SameBoy keeps them in
+its output stage (`apu_output.channel_muted`, `update_sample()`). The core
+gets no mute state and no API, and the audio change stream the bench
+hashes does not depend on them. The roadmap's "core and UI together" holds
+for the layer switches; for the mutes it reads "output module and UI".
+
 ## ROM test lists
 
 Nothing new is fetched. The phase 9 lists are the five ROMs of D21 (hash
@@ -624,3 +633,4 @@ switches count in the PPU (about 30 lines), the mutes in the output module
 |---|---|---|---|
 | D1–D13 | Taken while refining the roadmap (see above) | 2026-12-03 to 2026-12-07 | Maintainer |
 | D14–D27 | Proposed | 2026-12-09 | Draft |
+| D28 | The channel mutes live in the output module (Q1) | 2026-12-09 | Maintainer |
