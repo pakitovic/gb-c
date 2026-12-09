@@ -104,7 +104,8 @@ typedef struct gbf_host {
      * gb-romtest lands it (D20). */
     int (*boundary)(void *user, uint16_t pc, uint64_t clock, uint8_t *pressed);
     /* The motor's share of the frame just run, 0 to GBF_RUMBLE_FULL, after
-     * every frame (D24). May be NULL. */
+     * every frame once the ROM has driven the motor (D24): a cartridge
+     * with no motor never calls it. May be NULL. */
     void (*rumble)(void *user, uint32_t share);
     /* The host's own bytes in a snapshot: save_extra writes extra_size
      * bytes, load_extra reads them back after a restore. extra_size 0 and
@@ -138,6 +139,7 @@ typedef struct gbf_loop {
     int paused;
     uint8_t layers; /* gb_set_hidden_layers() */
     int rumble_on;
+    int rumble_seen;        /* the motor has run since the ROM was loaded */
     uint64_t rumble_last;   /* clock the share was counted to */
     uint64_t rumble_clocks; /* clocks on in the frame */
     int rewind_enabled;
@@ -159,7 +161,8 @@ int gbf_loop_init(gbf_loop *l, void *core_memory, const gbf_host *host,
 
 /* Loads a ROM (lent: it must outlive the loop's use of it) and an
  * optional boot ROM (copied), then resets: the core starts at clock 0 and
- * the rewind buffer is empty. Returns the core's status. */
+ * the rewind buffer is empty. Returns the core's status; on any error the
+ * loop is left as it was, the previous ROM still running. */
 gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
                         const uint8_t *boot_rom, size_t boot_size);
 

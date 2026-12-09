@@ -715,8 +715,9 @@ a decision:
   that came back to the wrong frame (the key, for instance) would still
   pass on the digests alone. `gb-headless` keeps the core's clock and the
   frames hashed after each frame and fails unless the rewind lands on the
-  frame asked for. `latch-rtc-test`'s budget of 30 frames rewinds by 20,
-  all that has run by two thirds of it.
+  frame asked for. `latch-rtc-test`'s budget of 30 frames rewinds from
+  frame 20 by 19, all the buffer holds: the first snapshot is taken after
+  the first frame (SameBoy, too, stores none at the reset).
 - **SameBoy's rewind cadence:** its loop pops the present and the frame
   before it and runs one frame, which stores the present again
   (`SDL/main.c:1276-1290`, `GB_rewind_pop()`), so the frame gone back to

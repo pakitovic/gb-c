@@ -15,7 +15,9 @@
 #   CasualPokePlayer latch-rtc-test  MBC3's RTC on emulated clocks only
 #   Mooneye intr_2_mode0_timing_sprites  objects and mode 3's length
 #
-# latch-rtc-test's budget of 30 frames rewinds by 20, all that has run.
+# latch-rtc-test's budget of 30 frames rewinds from frame 20 by 19, all the
+# buffer holds: the first snapshot is taken after the first frame, as
+# SameBoy stores none at the reset.
 
 gb_headless_test(headless-dmg-acid2 PHASE 9
   SOURCE game-boy-test-roms ROM dmg-acid2/dmg-acid2.gb

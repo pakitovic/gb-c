@@ -8,3 +8,7 @@ foreach(test rewind picture loop)
   set_tests_properties(test_frontend_${test} PROPERTIES
     LABELS "phase9;frontend")
 endforeach()
+# The loop's test reads the hidden-layer masks a restore must set again,
+# which live inside gb_core_t (D16).
+target_include_directories(test_frontend_loop PRIVATE
+  "${PROJECT_SOURCE_DIR}/src/core")

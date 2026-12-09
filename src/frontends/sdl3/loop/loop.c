@@ -118,6 +118,8 @@ static void on_rumble(void *user, int on, uint64_t clock)
         l->rumble_last = clock;
     }
     l->rumble_on = on != 0;
+    if (on)
+        l->rumble_seen = 1;
 }
 
 static void lend(gbf_loop *l)
@@ -221,21 +223,27 @@ gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
     uint64_t timeline = gbf_loop_timeline(l);
     gb_status status;
 
+    /* A boot ROM the core would refuse is refused before the cartridge
+     * changes, so a failed load leaves the loop as it was. */
+    if (boot_rom != NULL && boot_size != GB_DMG_BOOT_ROM_SIZE)
+        return GB_ERR_BAD_ROM;
     /* As gb-romtest: the callbacks are lent after the ROM, so the core
      * reports the values it starts with at the reset (gb_audio.h). */
     gb_set_callbacks(l->gb, NULL);
     status = gb_load_rom(l->gb, rom, rom_size);
-    if (status != GB_OK)
+    if (status != GB_OK) {
+        lend(l); /* the previous ROM, if any, runs on as before */
         return status;
-    status = gb_load_boot_rom(l->gb, boot_rom, boot_size);
-    if (status != GB_OK)
-        return status;
+    }
+    (void)gb_load_boot_rom(l->gb, boot_rom, boot_size);
     /* A new ROM starts the module afresh, its values at 0 as the core's
-     * (gb_audio_reset(), before gb_reset()). */
+     * (gb_audio_reset(), before gb_reset()), and the rewind buffer empty:
+     * its states hold the previous ROM. */
     l->offset = timeline - gb_clock_count(l->gb);
     gb_audio_reset(&l->audio, timeline);
     memset(l->fed, 0, sizeof l->fed);
     l->frames_seen = 0;
+    l->rumble_seen = 0;
     clear_frame(l->frames[l->drawing]);
     gbf_loop_reset(l);
     if (l->rewind_enabled)
@@ -297,7 +305,9 @@ uint32_t gbf_loop_frame(gbf_loop *l)
     flush_samples(l);
     if (l->rumble_on && end > l->rumble_last)
         l->rumble_clocks += end - l->rumble_last;
-    if (l->host.rumble != NULL && end > start)
+    /* As SameBoy, only for a cartridge whose motor has run (its
+     * GB_handle_rumble() reports only for one with a motor). */
+    if (l->host.rumble != NULL && l->rumble_seen && end > start)
         l->host.rumble(
             l->host.user,
             (uint32_t)(l->rumble_clocks * GBF_RUMBLE_FULL / (end - start)));

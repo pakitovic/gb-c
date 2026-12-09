@@ -13,6 +13,7 @@
  *   - rumble: the share of each frame's clocks with the motor on
  *     (SameBoy's GB_handle_rumble(), Core/rumble.c).
  */
+#include "core.h"
 #include "gbt.h"
 #include "loop/loop.h"
 
@@ -348,8 +349,9 @@ static void test_rumble_reports_each_frames_share(gbt_ctx *t)
     }
     for (i = 0; i < 3u; i++)
         (void)gbf_loop_frame(f.loop);
-    GBT_CHECK(t, f.host.rumble == 0u);
-    GBT_CHECK(t, f.host.rumbles == 3u);
+    /* No motor yet: nothing reported, as SameBoy for a cartridge with no
+     * motor. */
+    GBT_CHECK(t, f.host.rumbles == 0u);
     gbf_loop_set_joypad(f.loop, GB_BUTTON_A);
     (void)gbf_loop_frame(f.loop);
     GBT_CHECK(t, f.host.rumble > 0u && f.host.rumble < GBF_RUMBLE_FULL);
@@ -368,6 +370,136 @@ static void test_rumble_reports_each_frames_share(gbt_ctx *t)
     gbf_loop_reset(f.loop);
     (void)gbf_loop_frame(f.loop);
     GBT_CHECK(t, f.host.rumble == 0u);
+    fixture_free(&f);
+}
+
+/* A load the core refuses leaves the loop as it was: the previous ROM
+ * runs on, with its frames and its clock. */
+static void test_a_failed_load_leaves_the_loop_as_it_was(gbt_ctx *t)
+{
+    fixture f;
+    uint8_t *bad;
+    uint8_t boot[GB_DMG_BOOT_ROM_SIZE + 1u];
+    uint64_t clock;
+    unsigned frames;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    bad = malloc(ROM_SIZE);
+    if (!GBT_CHECK(t, bad != NULL)) {
+        fixture_free(&f);
+        return;
+    }
+    memcpy(bad, f.rom, ROM_SIZE);
+    bad[0x0147] = 0xFC; /* Pocket Camera: not supported */
+    memset(boot, 0, sizeof boot);
+    (void)gbf_loop_frame(f.loop);
+    (void)gbf_loop_frame(f.loop);
+
+    GBT_CHECK(t, gbf_loop_load(f.loop, bad, ROM_SIZE, NULL, 0) != GB_OK);
+    GBT_CHECK(t, gbf_loop_load(f.loop, f.rom, ROM_SIZE, boot, sizeof boot)
+                     != GB_OK);
+    clock = gb_clock_count(gbf_loop_core(f.loop));
+    frames = f.host.frames;
+    (void)gbf_loop_frame(f.loop);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.frames == frames + 2u);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) > clock);
+    GBT_CHECK(t, gbf_loop_rewind(f.loop, 1) == 1u);
+    free(bad);
+    fixture_free(&f);
+}
+
+/* Another ROM empties the rewind buffer: its states hold the previous
+ * ROM. */
+static void test_loading_a_rom_empties_the_rewind_buffer(gbt_ctx *t)
+{
+    fixture f;
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    for (i = 0; i < 5u; i++)
+        (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, gbf_loop_load(f.loop, f.rom, ROM_SIZE, NULL, 0) == GB_OK);
+    GBT_CHECK(t, gbf_loop_rewind(f.loop, 1) == 0u);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) < GB_CLOCKS_PER_FRAME);
+    fixture_free(&f);
+}
+
+/* A reset takes the core's mixer values back to 0, then to those its
+ * state reports: the output module follows, so no tone is left behind
+ * (gb.h, gb_callbacks.audio). */
+static void test_a_reset_takes_the_module_with_it(gbt_ctx *t)
+{
+    fixture f;
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 0))) {
+        fixture_free(&f);
+        return;
+    }
+    gbf_loop_set_joypad(f.loop, GB_BUTTON_A);
+    /* The duty cycle leaves the level at 0 at some frame ends: run until
+     * the module holds a CH2 level the reset must take back to 0. */
+    for (i = 0; i < 60u && f.loop->fed[GB_AUDIO_CH2] == 0u; i++)
+        (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.loop->fed[GB_AUDIO_CH2] != 0u);
+    gbf_loop_set_joypad(f.loop, 0);
+    gbf_loop_reset(f.loop);
+    GBT_CHECK(t, f.loop->reported[GB_AUDIO_CH2] == 0u);
+    GBT_CHECK(t, memcmp(f.loop->fed, f.loop->reported, sizeof f.loop->reported)
+                     == 0);
+    fixture_free(&f);
+}
+
+/* The hidden layers live in gb_core_t, so a restore brings back the mask
+ * of its snapshot: the loop sets the current one again (D16). */
+static void test_a_restore_keeps_the_hidden_layers(gbt_ctx *t)
+{
+    fixture f;
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    for (i = 0; i < 3u; i++)
+        (void)gbf_loop_frame(f.loop);
+    gbf_loop_set_hidden_layers(f.loop, GB_LAYER_BG | GB_LAYER_OBJ);
+    GBT_CHECK(t, gbf_loop_rewind(f.loop, 2) == 2u);
+    GBT_CHECK(t, gbf_loop_core(f.loop)->layer_bg_mask[0] == 0x00u);
+    GBT_CHECK(t, gbf_loop_core(f.loop)->layer_bg_mask[1] == 0x03u);
+    GBT_CHECK(t, gbf_loop_core(f.loop)->layer_obj_mask == 0xFCu);
+    fixture_free(&f);
+}
+
+/* Rewinding with fast forward: two frames back per call after the
+ * first, as SameBoy's three pops (SDL/main.c:1279-1285). */
+static void test_rewinding_with_fast_forward(gbt_ctx *t)
+{
+    fixture f;
+    uint64_t clock_at[10];
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    for (i = 1; i <= 8u; i++) {
+        (void)gbf_loop_frame(f.loop);
+        clock_at[i] = gb_clock_count(gbf_loop_core(f.loop));
+    }
+    gbf_loop_set_fast_forward(f.loop, 2);
+    gbf_loop_set_rewinding(f.loop, 1);
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 4) == 1u);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock_at[7]);
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 4) == 1u);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock_at[5]);
     fixture_free(&f);
 }
 
@@ -409,6 +541,15 @@ int main(void)
         {"rumble reports each frame's share",
          test_rumble_reports_each_frames_share},
         {"pictures follow the frames", test_pictures_follow_the_frames},
+        {"a failed load leaves the loop as it was",
+         test_a_failed_load_leaves_the_loop_as_it_was},
+        {"loading a ROM empties the rewind buffer",
+         test_loading_a_rom_empties_the_rewind_buffer},
+        {"a reset takes the module with it",
+         test_a_reset_takes_the_module_with_it},
+        {"a restore keeps the hidden layers",
+         test_a_restore_keeps_the_hidden_layers},
+        {"rewinding with fast forward", test_rewinding_with_fast_forward},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }
