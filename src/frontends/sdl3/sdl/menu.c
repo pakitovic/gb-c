@@ -20,9 +20,10 @@
  * keys bound to the Game Boy's buttons (the D-pad moves, A and Start
  * enter, B goes back), unless a modifier is held, and never in place of
  * the arrows, Return or Escape; on a gamepad the D-pad and the left stick
- * move, the south button and the buttons bound to A and Start enter, the east
- * button and the one bound to B go back. The menu's own key or button
- * goes back too. Backspace and Delete clear a binding or a folder.
+ * move, the button bound to A enters and those bound to B and to the
+ * menu go back, whatever their position (SDL/gui.c:2531-2539; Start does
+ * nothing there, as in SameBoy). The menu's own key goes back too. Backspace
+ * and Delete clear a binding or a folder.
  *
  * A binding waits for the next key (with its modifiers) or gamepad
  * button; Escape cancels the wait, so Escape itself cannot be bound.
@@ -484,12 +485,7 @@ static void button_down(gbs_app *app, SDL_GamepadButton b)
     else if (b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT)
         input(app, GBF_MENU_RIGHT);
     else {
-        const gbf_menu_pad roles = {pad[GBS_A],
-                                    pad[GBS_B],
-                                    pad[GBS_START],
-                                    pad[GBS_MENU],
-                                    SDL_GAMEPAD_BUTTON_SOUTH,
-                                    SDL_GAMEPAD_BUTTON_EAST};
+        const gbf_menu_pad roles = {pad[GBS_A], pad[GBS_B], pad[GBS_MENU]};
         gbf_menu_input in;
 
         if (gbf_menu_pad_button(&roles, (int)b, &in))
