@@ -848,8 +848,14 @@ What the seventh step settled while building the menu (D7, D13, D30):
   Escape goes back a page and closes the menu from the first one. The keys
   bound to the Game Boy's D-pad move, A and Start enter, B goes back, as
   SameBoy maps them; on a gamepad the D-pad and the left stick (SameBoy's
-  `0x4000` threshold) move, the south button enters and the east one goes
-  back. Opening the menu pauses the loop, lets go of every key held and
+  `0x4000` threshold) move, the button bound to A enters and those bound
+  to B and to the menu go back, whatever their position, as SameBoy's
+  (`SDL/gui.c:2531-2539`; the first menu read the south and east buttons
+  first, so a Nintendo layout with A and B swapped could not go back,
+  found on the maintainer's checklist and fixed in PRs #130 and #131).
+  A gamepad with A unbound, or with B and the menu unbound, cannot enter
+  or go back, as in SameBoy; the keyboard's Return and Escape always
+  can. Opening the menu pauses the loop, lets go of every key held and
   writes the `.sav`, as a pause does (`SDL/main.c:590-595`).
 - **Pages:** the paused menu after SameBoy's (Resume, Open ROM, Recent
   ROMs, Reset, Options, Debug, Quit); Options split into Picture (scale,

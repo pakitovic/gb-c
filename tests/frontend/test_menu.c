@@ -479,10 +479,10 @@ static void test_sizes_are_bounded(gbt_ctx *t)
     free(s);
 }
 
-/* A gamepad button in the menu: the buttons bound to the Game Boy's A and
- * Start enter, those bound to B and the menu go back, as SameBoy's menu
- * reads its mapped A and B (SDL/gui.c:2534-2538); south and east stand in
- * only when bound to none of them. Buttons are numbers here, as SDL's. */
+/* A gamepad button in the menu, as SameBoy's (SDL/gui.c:2531-2539): the
+ * button bound to the Game Boy's A enters, those bound to B and to the
+ * menu action go back, and no other button does either, whatever its
+ * position. Buttons are numbers here, as SDL's; -1 is unbound. */
 enum {
     SOUTH = 0,
     EAST = 1,
@@ -495,35 +495,34 @@ enum {
 
 static void test_pad_buttons_follow_the_bindings(gbt_ctx *t)
 {
-    gbf_menu_pad xbox = {SOUTH, EAST, START, GUIDE, SOUTH, EAST};
-    gbf_menu_pad nintendo = {EAST, SOUTH, START, GUIDE, SOUTH, EAST};
-    gbf_menu_pad unbound = {NORTH, WEST, START, GUIDE, SOUTH, EAST};
+    gbf_menu_pad xbox = {SOUTH, EAST, GUIDE};
+    gbf_menu_pad nintendo = {EAST, SOUTH, GUIDE};
+    gbf_menu_pad no_menu = {NORTH, WEST, -1};
+    gbf_menu_pad none = {-1, -1, -1};
     gbf_menu_input in = GBF_MENU_UP;
 
-    /* The default layout: south enters, east goes back. */
+    /* The default layout: south enters, east and the menu go back. */
     GBT_CHECK(t,
               gbf_menu_pad_button(&xbox, SOUTH, &in) && in == GBF_MENU_ENTER);
     GBT_CHECK(t, gbf_menu_pad_button(&xbox, EAST, &in) && in == GBF_MENU_BACK);
-    /* A and B swapped: the bindings win over the positions. */
+    GBT_CHECK(t, gbf_menu_pad_button(&xbox, GUIDE, &in) && in == GBF_MENU_BACK);
+    /* A and B swapped: the bindings decide, not the positions. */
     GBT_CHECK(t, gbf_menu_pad_button(&nintendo, EAST, &in)
                      && in == GBF_MENU_ENTER);
     GBT_CHECK(t, gbf_menu_pad_button(&nintendo, SOUTH, &in)
                      && in == GBF_MENU_BACK);
-    /* Start enters and the menu button goes back, whatever A and B are. */
-    GBT_CHECK(t, gbf_menu_pad_button(&nintendo, START, &in)
-                     && in == GBF_MENU_ENTER);
-    GBT_CHECK(t, gbf_menu_pad_button(&nintendo, GUIDE, &in)
-                     && in == GBF_MENU_BACK);
-    /* South and east stand in when bound to none of the four. */
-    GBT_CHECK(t, gbf_menu_pad_button(&unbound, NORTH, &in)
+    /* Start does nothing in the menu, as in SameBoy's. */
+    GBT_CHECK(t, !gbf_menu_pad_button(&xbox, START, &in));
+    /* South and east do nothing when bound to neither A nor B. */
+    GBT_CHECK(t, gbf_menu_pad_button(&no_menu, NORTH, &in)
                      && in == GBF_MENU_ENTER);
     GBT_CHECK(t,
-              gbf_menu_pad_button(&unbound, WEST, &in) && in == GBF_MENU_BACK);
-    GBT_CHECK(t, gbf_menu_pad_button(&unbound, SOUTH, &in)
-                     && in == GBF_MENU_ENTER);
-    GBT_CHECK(t,
-              gbf_menu_pad_button(&unbound, EAST, &in) && in == GBF_MENU_BACK);
-    /* Any other button does nothing in the menu. */
+              gbf_menu_pad_button(&no_menu, WEST, &in) && in == GBF_MENU_BACK);
+    GBT_CHECK(t, !gbf_menu_pad_button(&no_menu, SOUTH, &in));
+    GBT_CHECK(t, !gbf_menu_pad_button(&no_menu, EAST, &in));
+    /* Nothing bound: no button acts, and an unbound -1 never matches. */
+    GBT_CHECK(t, !gbf_menu_pad_button(&none, SOUTH, &in));
+    GBT_CHECK(t, !gbf_menu_pad_button(&none, -1, &in));
     GBT_CHECK(t, !gbf_menu_pad_button(&xbox, BACK, &in));
 }
 
