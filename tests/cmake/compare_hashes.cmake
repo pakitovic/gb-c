@@ -1,10 +1,11 @@
-# Runs one ROM through gb-romtest --hashes and through the SDL3 frontend's
-# headless mode, and fails unless both print the same frames and audio
-# digests (cmake/GbHeadlessTest.cmake; docs/research/phase-9.md, D20).
+# Runs one ROM through gb-romtest --hashes and twice through the SDL3
+# frontend's headless mode, straight and rewound, and fails unless all
+# three print the same frames and audio digests
+# (cmake/GbHeadlessTest.cmake; docs/research/phase-9.md, D8, D20).
 #
 #   cmake -DROMTEST=<gb-romtest> -DHEADLESS=<gb-headless>
 #         -DEMULATOR=<cross emulator, | for ;> -DRUN_ARGS=<args, | for ;>
-#         -DHEADLESS_ARGS=<the headless mode's own args, | for ;>
+#         -DREWIND_ARGS=<the headless mode's rewind args, | for ;>
 #         -P compare_hashes.cmake
 #
 # A missing ROM or boot ROM prints "skipped: " (the test's
@@ -17,7 +18,7 @@ foreach(var ROMTEST HEADLESS)
 endforeach()
 string(REPLACE "|" ";" emulator "${EMULATOR}")
 string(REPLACE "|" ";" run_args "${RUN_ARGS}")
-string(REPLACE "|" ";" headless_args "${HEADLESS_ARGS}")
+string(REPLACE "|" ";" rewind_args "${REWIND_ARGS}")
 
 # The two digest lines of a run's output.
 function(_hashes out program_name output)
@@ -43,17 +44,29 @@ if(romtest_output MATCHES "skipped: ")
 endif()
 _hashes(romtest gb-romtest "${romtest_output}${romtest_error}")
 
-execute_process(
-  COMMAND ${emulator} "${HEADLESS}" ${run_args} ${headless_args}
-  OUTPUT_VARIABLE headless_output ERROR_VARIABLE headless_error
-  RESULT_VARIABLE headless_status)
-if(NOT headless_status EQUAL 0)
-  message(FATAL_ERROR "gb-headless exited with ${headless_status}:\n"
-                      "${headless_output}${headless_error}")
-endif()
-_hashes(headless gb-headless "${headless_output}")
+# A headless run's digests; label names it in the log.
+function(_headless out label)
+  execute_process(
+    COMMAND ${emulator} "${HEADLESS}" ${run_args} ${ARGN}
+    OUTPUT_VARIABLE output ERROR_VARIABLE error
+    RESULT_VARIABLE status)
+  if(NOT status EQUAL 0)
+    message(FATAL_ERROR "gb-headless (${label}) exited with ${status}:\n"
+                        "${output}${error}")
+  endif()
+  message("gb-headless, ${label}:\n${output}")
+  _hashes(hashes "gb-headless (${label})" "${output}")
+  set(${out} "${hashes}" PARENT_SCOPE)
+endfunction()
 
-message("gb-romtest:\n${romtest}\ngb-headless:\n${headless_output}")
-if(NOT romtest STREQUAL headless)
-  message(FATAL_ERROR "the headless mode's hashes differ from gb-romtest's")
+message("gb-romtest:\n${romtest}")
+_headless(straight straight)
+_headless(rewound rewound ${rewind_args})
+if(NOT romtest STREQUAL straight)
+  message(FATAL_ERROR "the headless mode's hashes differ from gb-romtest's "
+                      "(gate, first criterion)")
+endif()
+if(NOT romtest STREQUAL rewound)
+  message(FATAL_ERROR "the rewound run's hashes differ from gb-romtest's "
+                      "(gate, second criterion)")
 endif()

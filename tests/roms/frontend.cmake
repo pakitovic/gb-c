@@ -6,7 +6,7 @@
 # own gb_rom_test(), and both must print the same frames and audio digests
 # (gate, first criterion); the same run rewound by up to 120 frames from
 # two thirds of its budget and replayed must print them too (second
-# criterion). Nothing new is fetched: every ROM is already a gate test of
+# criterion). One test per ROM makes the three runs. Nothing new is fetched: every ROM is already a gate test of
 # an earlier phase.
 #
 #   dmg-acid2                      background, window and objects
