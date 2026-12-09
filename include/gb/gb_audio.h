@@ -1,0 +1,105 @@
+/*
+ * gb_audio.h - the output module: turns what the APU's mixer sees into host
+ * PCM (docs/research/phase-8.md, D20, D27, D28).
+ *
+ * The core reports every change of a channel's level, NR50, NR51 and the
+ * DAC mask with its clock (gb_callbacks.audio, include/gb/gb.h, D13). This
+ * library turns that stream into signed 16-bit stereo samples at a rate the
+ * caller chooses:
+ *
+ *   - the DMG mix (Pan Docs, "Audio Details", "Mixer"): each DAC maps a
+ *     level of 0-15 to +15..-15, routed to each side by NR51 and scaled by
+ *     that side's NR50 volume + 1, as SameBoy's update_sample_internal()
+ *     (Core/apu.c) does;
+ *   - each DAC's fade when it is turned on or off, as SameBoy's render()
+ *     models it (DAC_ATTACK_SPEED, DAC_DECAY_SPEED, smooth()), but for a
+ *     DAC that reconnects the mixer, which starts at full charge
+ *     (GB_apu_write(), reconnect_dac);
+ *   - resampling by area: each output sample is the exact mean of the mix
+ *     over its share of clocks, so it has no latency and D27's DAC delay is
+ *     zero;
+ *   - the high-pass filter of Pan Docs ("Audio Details", "Mixer": a
+ *     capacitor with a charge factor of 0.999958 per clock), held while
+ *     every DAC is off, when the DMG disconnects the mixer (SameBoy, PR #790).
+ *
+ * It follows the core's rules (AGENTS.md): C17, integer arithmetic, no
+ * malloc, no clock, no global state. The caller allocates gb_audio_t, whose
+ * members are private. Output does not depend on how the calls are split:
+ * the same changes give the same samples whatever gb_audio_advance() calls
+ * come between them.
+ */
+#ifndef GB_AUDIO_H
+#define GB_AUDIO_H
+
+#include <stdint.h>
+
+#include "gb/gb.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* The DMG's clock (Pan Docs, "Clock"): gb_callbacks.audio counts in it. */
+#define GB_AUDIO_CLOCK_RATE 4194304u
+
+/* The sample rates gb_audio_init() accepts. */
+#define GB_AUDIO_MIN_RATE 1000u
+#define GB_AUDIO_MAX_RATE (GB_AUDIO_CLOCK_RATE / 2u)
+
+/* Receives each output sample, in order. */
+typedef void (*gb_audio_sample_fn)(void *user, int16_t left, int16_t right);
+
+/* Private: of known size so that the caller allocates it. */
+typedef struct gb_audio {
+    gb_audio_sample_fn sample;
+    void *user;
+    uint32_t rate;        /* output samples per second */
+    uint32_t charge;      /* high-pass charge factor per sample, 2.30 */
+    int highpass;         /* nonzero: filter on */
+    uint64_t clock;       /* the clock reached */
+    uint32_t pos;         /* rate-units into the current sample */
+    int64_t area[4][2];   /* each channel's mix x units, left and right */
+    uint64_t dac[4];      /* each DAC's charge, 0 to rate x clock rate */
+    int64_t capacitor[2]; /* the filter's capacitor, 16.16 */
+    uint8_t level[4];
+    uint8_t nr50;
+    uint8_t nr51;
+    uint8_t dacs;
+} gb_audio_t;
+
+/* Sets up a at rate samples per second, sending each sample to
+ * sample(user, ...), with the high-pass filter on, then resets it at clock
+ * 0. Returns 0, or -1 when rate is outside GB_AUDIO_MIN_RATE to
+ * GB_AUDIO_MAX_RATE or sample is NULL. */
+int gb_audio_init(gb_audio_t *a, uint32_t rate, gb_audio_sample_fn sample,
+                  void *user);
+
+/* Back to the state before any change: every value 0 (as gb_reset() and
+ * gb_load_rom() start them, include/gb/gb.h), DACs discharged, the
+ * capacitor empty, the next sample starting at clock.
+ *
+ * Call it BEFORE gb_reset() and gb_load_rom(), with clock 0: those report
+ * the values their state starts with at once, at clock 0, and the core
+ * reports only changes afterwards, so a reset made after them would lose
+ * NR50, NR51 and the DACs the post-boot state holds (D15) for good. */
+void gb_audio_reset(gb_audio_t *a, uint64_t clock);
+
+/* Turns the high-pass filter on (nonzero) or off. Off, the output keeps
+ * the mix's DC offset, as SameBoy's GB_HIGHPASS_OFF. */
+void gb_audio_set_highpass(gb_audio_t *a, int on);
+
+/* Takes one change reported by gb_callbacks.audio. A clock before the
+ * last one reached counts as that one. A DAC mask leaving 0 reconnects the
+ * DMG mixer: the DACs it turns on start at full charge (SameBoy, PR #790). */
+void gb_audio_change(gb_audio_t *a, uint64_t clock, gb_audio_what what,
+                     uint8_t value);
+
+/* Emits every sample that ends at or before clock. Call it after each run
+ * of the core with gb_clock_count(). */
+void gb_audio_advance(gb_audio_t *a, uint64_t clock);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GB_AUDIO_H */

@@ -150,8 +150,8 @@ typedef struct gb_callbacks {
      * and a successful gb_load_rom() start them at 0 again and report,
      * with their first clock, each one their state holds otherwise (the
      * post-boot state without a boot ROM has NR50 $77, NR51 $F3 and CH1's
-     * DAC on; D15), so a frontend sets its copies to 0 when it calls
-     * them. */
+     * DAC on; D15), so a frontend sets its copies to 0 before it calls
+     * them (gb_audio_reset(), include/gb/gb_audio.h). */
     void (*audio)(void *user, uint64_t clock, gb_audio_what what,
                   uint8_t value);
 

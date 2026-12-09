@@ -185,6 +185,15 @@ gb_add_test(test_apu_wave unit/test_apu_wave.c)
 set_tests_properties(test_apu_wave PROPERTIES LABELS "phase8;core")
 gb_add_test(test_apu_noise unit/test_apu_noise.c)
 set_tests_properties(test_apu_noise PROPERTIES LABELS "phase8;core")
+# The output module (include/gb/gb_audio.h; docs/research/phase-8.md, D20,
+# D27, D28), fed by hand and by the core. libm only for the test's own
+# floating-point references.
+gb_add_test(test_audio unit/test_audio.c)
+target_link_libraries(test_audio PRIVATE gb::audio)
+if(NOT MSVC)
+  target_link_libraries(test_audio PRIVATE m)
+endif()
+set_tests_properties(test_audio PROPERTIES LABELS "phase8;audio")
 
 # --- Harness self-tests ---------------------------------------------------
 # A harness that cannot fail proves nothing: this test contains a false check
