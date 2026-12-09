@@ -40,7 +40,8 @@ int gbsc_gbc_next(void *ctx, gbsc_entry *out);
 
 /* Frame comparison (main.c, frames): runs to the core's next frame
  * boundary (gb_run_frame) and writes its 160x144 shades, 0 (white) to 3
- * (black), into shades. Once frame() is called, next() must not be. */
+ * (black), or GB_PIXEL_LCD_OFF, into shades. Once frame() is called,
+ * next() must not be. */
 void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades);
 
 /* Audio comparison (main.c, audio): from now on every change the core

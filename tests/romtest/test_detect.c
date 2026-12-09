@@ -293,6 +293,17 @@ static void test_framebuffer_compare(gbt_ctx *t)
     GBT_CHECK(t, diff.x == 5u && diff.y == 7u);
     framebuffer[GB_SCREEN_WIDTH * 7u + 5u] ^= 1u;
 
+    /* The LCD-off value is judged as shade 0, the white of every declared
+     * palette, as SameBoy's grey palette repeats white in its fifth,
+     * LCD-off entry (Core/display.c:8; docs/research/phase-9.md, D29);
+     * against any other shade it is a mismatch. */
+    framebuffer[0] = GB_PIXEL_LCD_OFF;
+    GBT_CHECK(t, rt_framebuffer_verdict(framebuffer, shades, NULL) == RT_PASS);
+    framebuffer[1] = GB_PIXEL_LCD_OFF;
+    GBT_CHECK(t, rt_framebuffer_verdict(framebuffer, shades, &diff) == RT_FAIL);
+    GBT_CHECK(t, diff.x == 1u && diff.actual == GB_PIXEL_LCD_OFF);
+    framebuffer[1] = 1u;
+
     /* A pixel the core never wrote never matches, whatever the shade. */
     framebuffer[0] = RT_UNWRITTEN_PIXEL;
     GBT_CHECK(t, rt_framebuffer_verdict(framebuffer, shades, NULL) == RT_FAIL);

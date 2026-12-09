@@ -71,7 +71,8 @@ int gbsc_sameboy_next(void *ctx, gbsc_entry *out);
 
 /* Frame comparison (main.c, frames): runs to SameBoy's next vblank
  * callback, of any kind (a real frame or one pushed with the LCD off), and
- * writes its 160x144 shades, 0 (white) to 3 (black), into shades. The
+ * writes its 160x144 shades, 0 (white) to 3 (black), or 4 where its
+ * screen shows the LCD-off colour (GB_PIXEL_LCD_OFF), into shades. The
  * comparison runs the boot ROM from power-on; once frame() is called,
  * next() must not be. Returns 0, or -1 if no frame comes within the
  * budget. */

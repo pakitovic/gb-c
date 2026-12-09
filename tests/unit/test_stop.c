@@ -180,6 +180,30 @@ static void test_ppu_frozen(gbt_ctx *t)
     bench_free(b);
 }
 
+/* With the LCD off, STOP hands over the LCD-off value, as any frame with
+ * the LCD off: SameBoy's is_ppu_stopped needs LCDC.7 set, so its blank
+ * frame takes palette entry 4 (GB_display_vblank, display.c:221-232;
+ * docs/research/phase-9.md, D29). */
+static void test_lcd_off_frames(gbt_ctx *t)
+{
+    static const uint8_t code[] = {
+        0xAF, 0xE0, 0x40, /* XOR A; LDH (LCDC),A */
+        0x10, 0x00,       /* STOP */
+    };
+    bench *b = bench_new(code, sizeof code);
+    unsigned i;
+    int all_off = 1;
+
+    GBT_CHECK(t, run_to_stop(b));
+    b->frames = 0u;
+    steps(b, 2u * GB_CLOCKS_PER_FRAME / 4u + 16u);
+    GBT_CHECK(t, b->frames == 2u);
+    for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
+        all_off = all_off && b->frame[i] == GB_PIXEL_LCD_OFF;
+    GBT_CHECK(t, all_off);
+    bench_free(b);
+}
+
 /* --- Wake-up -------------------------------------------------------------- */
 
 /* Only a selected line going low ends STOP mode, with IME clear and no
@@ -330,6 +354,7 @@ int main(void)
         {"counter_frozen", test_counter_frozen},
         {"serial_frozen", test_serial_frozen},
         {"ppu_frozen", test_ppu_frozen},
+        {"lcd_off_frames", test_lcd_off_frames},
         {"woken_by_selected_line", test_woken_by_selected_line},
         {"wake_hold_with_ime_clear", test_wake_hold_with_ime_clear},
         {"dma_frozen_and_woken", test_dma_frozen_and_woken},

@@ -194,7 +194,7 @@ void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades)
         }
     }
     for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
-        shades[i] = (uint8_t)(g->pixels[i] & 3u);
+        shades[i] = (uint8_t)g->pixels[i]; /* 0-3, or GB_PIXEL_LCD_OFF */
 }
 
 size_t gbsc_gbc_battery_size(const gbsc_gbc *g)

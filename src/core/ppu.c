@@ -1012,19 +1012,27 @@ static void batch_finish(gb_core_t *gb)
 
 /* A frame boundary for the frontend (gb.h): the vblank callback, and
  * gb_run_frame() returns. A frame the panel does not show is handed over
- * blank, shade 0, as SameBoy fills its screen with white when the LCD is
- * off or was just turned on, and with its DMG palette's entry 0 in STOP
- * mode with the LCD on, the raw shade 0, which BGP does not reach
+ * blank: GB_PIXEL_LCD_OFF when the LCD is off or was just turned on, where
+ * SameBoy fills its screen with its palette's fifth entry, the LCD-off
+ * colour (phase-9.md, D29), and in STOP mode with the LCD on the raw shade
+ * 0, its DMG palette's entry 0, which BGP does not reach
  * (GB_display_vblank, display.c:221-247; GB_update_dmg_palette, :13-28;
- * phase-6.md, D9). */
+ * phase-6.md, D9). A write turning the LCD on ends its frame before LCDC
+ * holds the new value in SameBoy (memory.c:1514-1524), so with the LCD on
+ * here only STOP mode gives shade 0. */
 static void end_frame(gb_core_t *gb, int blank)
 {
     gb_ppu *p = &gb->ppu;
 
-    if (blank && gb->framebuffer != NULL)
-        memset(gb->framebuffer, 0,
-               (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT
-                   * sizeof gb->framebuffer[0]);
+    if (blank && gb->framebuffer != NULL) {
+        gb_pixel fill = (p->lcdc & LCDC_ON) && gb->cpu.stopped
+                            ? (gb_pixel)0u
+                            : GB_PIXEL_LCD_OFF;
+        size_t i;
+
+        for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
+            gb->framebuffer[i] = fill;
+    }
     p->frame_ended = 1u;
     p->clocks_since_vblank = 0u;
     if (gb->callbacks.vblank != NULL)

@@ -94,13 +94,23 @@ typedef enum gb_model {
 /* --- Pixels ----------------------------------------------------------------
  * One pixel is a uint16_t whose meaning depends on the model, so DMG and CGB
  * share one video path:
- *   - DMG: the 2-bit shade index (0-3) after BGP/OBP0/OBP1.
+ *   - DMG: the 2-bit shade index (0-3) after BGP/OBP0/OBP1, or
+ *     GB_PIXEL_LCD_OFF where the LCD drives no pixel.
  *   - CGB (phase 17): the raw 15-bit colour from palette RAM, bit 15 clear
  *     (Pan Docs, "LCD Color Palettes (CGB only)").
  * Turning a pixel into a screen colour (DMG greens, CGB colour correction) is
  * the frontend's job: the core reports what the LCD is told, not how a given
  * screen shows it. */
 typedef uint16_t gb_pixel;
+
+/* DMG: no pixel driven. The frames handed over while the LCD is off, the
+ * first frame after it is turned on, which the panel does not show, and
+ * the frames of STOP mode with the LCD off; SameBoy paints them with its
+ * palette's fifth entry, the colour of an LCD that is off, a little
+ * lighter than shade 0 on its green palettes (Core/display.c:8-11,
+ * 221-247; docs/research/phase-9.md, D29). STOP mode with the LCD on
+ * hands over shade 0 instead (phase-6.md, D9). */
+#define GB_PIXEL_LCD_OFF ((gb_pixel)4u)
 
 /* --- Audio ----------------------------------------------------------------
  * The values the APU's mixer reads, reported through gb_callbacks.audio:

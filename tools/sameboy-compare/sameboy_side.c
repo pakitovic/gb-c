@@ -83,10 +83,11 @@ static uint32_t rgb_encode(GB_gameboy_t *gb, uint8_t r, uint8_t g, uint8_t b)
 }
 
 /* Frame comparison: each shade's red channel is the shade itself (the
- * palette lists the darkest first; the fifth entry is the blank LCD,
- * white), so rgb_encode's red byte is the shade. */
+ * palette lists the darkest first), so rgb_encode's red byte is the shade;
+ * the fifth entry, the LCD-off colour, is 4, gb-c's GB_PIXEL_LCD_OFF
+ * (docs/research/phase-9.md, D29). */
 static const GB_palette_t shade_palette = {
-    {{3, 3, 3}, {2, 2, 2}, {1, 1, 1}, {0, 0, 0}, {0, 0, 0}}};
+    {{3, 3, 3}, {2, 2, 2}, {1, 1, 1}, {0, 0, 0}, {4, 4, 4}}};
 
 static void on_vblank(GB_gameboy_t *gb, GB_vblank_type_t type)
 {
@@ -533,7 +534,7 @@ int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades)
     for (y = 0; y < 144u; y++)
         for (x = 0; x < 160u; x++)
             shades[y * 160u + x] =
-                (uint8_t)((s->pixels[y * 160u + x] >> 16) & 3u);
+                (uint8_t)((s->pixels[y * 160u + x] >> 16) & 7u);
     return 0;
 }
 
