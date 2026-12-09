@@ -79,9 +79,9 @@ set_target_properties(gbsc_sameboy PROPERTIES
   C_STANDARD 11 C_EXTENSIONS ON)
 target_compile_definitions(gbsc_sameboy PRIVATE
   GBSC_SAMEBOY_COMMIT="${GB_SAMEBOY_COMMIT}")
-# The input script (tools/gb-romtest/script.h) comes from gb-romtest's
-# library: script.h includes nothing of gb-c's API.
-target_link_libraries(gbsc_sameboy PUBLIC gbsc sameboy_core romtest)
+# The input script and SHA-256 come from the benches' shared code
+# (tools/common/), whose headers include nothing of gb-c's API.
+target_link_libraries(gbsc_sameboy PUBLIC gbsc sameboy_core bench_common)
 # The power-on seed only (src/core/power_on.h; docs/research/phase-4.md,
 # D6): the core's other private headers include gb.h, which clashes with
 # SameBoy's.

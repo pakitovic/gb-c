@@ -1,5 +1,5 @@
 /*
- * sha256.h - SHA-256 (FIPS 180-4) for gb-romtest.
+ * sha256.h - SHA-256 (FIPS 180-4) for the test benches.
  *
  * Local assets (commercial ROMs, demos) are verified by SHA-256 when a test
  * runs, not only when CMake configures, because they may be added or
@@ -10,8 +10,8 @@
  * Byte-oriented and endianness-independent (AGENTS.md, rule 4): words are
  * assembled from bytes with shifts, never read through a uint32_t pointer.
  */
-#ifndef GB_ROMTEST_SHA256_H
-#define GB_ROMTEST_SHA256_H
+#ifndef GB_BENCH_SHA256_H
+#define GB_BENCH_SHA256_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -33,4 +33,4 @@ void sha256_final(sha256_ctx *ctx, uint8_t digest[SHA256_DIGEST_SIZE]);
  * terminating NUL into hex. */
 void sha256_hex(const uint8_t *data, size_t len, char hex[65]);
 
-#endif /* GB_ROMTEST_SHA256_H */
+#endif /* GB_BENCH_SHA256_H */

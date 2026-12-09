@@ -28,7 +28,7 @@ void gbsc_gbc_set_budget(gbsc_gbc *g, uint64_t budget);
 
 /* Feeds gb-c the input script (copied) from the next next() on: each input
  * lands at the instruction boundary it names, between two gb_step()
- * calls, through gb_set_joypad() (tools/gb-romtest/script.h;
+ * calls, through gb_set_joypad() (tools/common/script.h;
  * docs/research/phase-6.md, D7). A script with inputs raises the budget
  * to 600 frames, about SameBoy's side's 10 s, so a CPU sleeping until a
  * later input is not cut off at one frame. */

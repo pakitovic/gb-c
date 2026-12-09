@@ -82,7 +82,7 @@
 #
 # INPUTS is the run's input script, one gb-romtest --input each: a button
 # pressed or released at a clock count from the $0100 handoff, or right
-# after the next ld-b-b or ld-c-c (tools/gb-romtest/script.h;
+# after the next ld-b-b or ld-c-c (tools/common/script.h;
 # docs/research/phase-6.md, D7 and D12).
 
 include("${CMAKE_CURRENT_LIST_DIR}/GbRomSource.cmake")

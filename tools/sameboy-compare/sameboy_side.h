@@ -59,7 +59,7 @@ void gbsc_sameboy_set_budget(gbsc_sameboy *s, uint64_t budget);
 
 /* Feeds SameBoy the input script (copied) from the next next() on: each
  * input lands at the instruction boundary it names, between two GB_run()
- * calls, through GB_set_key_state() (tools/gb-romtest/script.h;
+ * calls, through GB_set_key_state() (tools/common/script.h;
  * docs/research/phase-6.md, D7). */
 void gbsc_sameboy_set_script(gbsc_sameboy *s, const rt_script *script);
 

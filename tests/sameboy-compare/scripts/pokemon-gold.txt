@@ -1,7 +1,7 @@
 # Pokemon Gold (Spanish release, "Edicion Oro"), played from power-on to
 # walking (docs/research/phase-7.md, D25): sameboy_frames_pokemon_gold.
 # Inputs are WHEN:BUTTON:ACTION as sameboy-compare --input takes them,
-# WHEN in clocks from the $0100 handoff (tools/gb-romtest/script.h).
+# WHEN in clocks from the $0100 handoff (tools/common/script.h).
 # Written from this plan, in frames of 70,224 clocks from the handoff,
 # every press held for 4 frames:
 #   2700, 2800              Start: past the intro, then the title screen
