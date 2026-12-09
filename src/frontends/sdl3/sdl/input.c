@@ -118,14 +118,37 @@ static void dialog_done(void *user, const char *const *files, int filter)
     SDL_Event e;
 
     (void)filter;
-    if (files == NULL || files[0] == NULL)
-        return; /* an error or cancelled */
-    /* The callback may run on another thread: hand the path over. */
+    /* The callback may run on another thread: hand the path over, or
+     * code 2 when nothing was chosen and 3 when the dialog failed (SDL
+     * passes no list), so the main thread lifts the dialog's pause
+     * whatever happened. Should the event be lost (a full queue), the
+     * flag lifts it instead (gbs_input_dialog_check()). */
     SDL_zero(e);
     e.type = app->open_event;
-    e.user.data1 = SDL_strdup(files[0]);
-    if (e.user.data1 != NULL && !SDL_PushEvent(&e))
+    if (files == NULL)
+        e.user.code = 3;
+    else if (files[0] != NULL)
+        e.user.data1 = SDL_strdup(files[0]);
+    if (e.user.code == 0 && e.user.data1 == NULL)
+        e.user.code = 2;
+    if (!SDL_PushEvent(&e)) {
         SDL_free(e.user.data1);
+        SDL_SetAtomicInt(&app->dialog_lost, 1);
+    }
+}
+
+void gbs_input_dialog_closed(gbs_app *app, int failed)
+{
+    app->dialog_open = 0;
+    gbf_loop_set_paused(app->loop, GBF_PAUSE_DIALOG, 0);
+    if (failed)
+        gbs_message(app, "No file dialog:\ndrop a ROM");
+}
+
+void gbs_input_dialog_check(gbs_app *app)
+{
+    if (app->dialog_open && SDL_GetAtomicInt(&app->dialog_lost) != 0)
+        gbs_input_dialog_closed(app, 0);
 }
 
 void gbs_input_open_dialog(gbs_app *app)
@@ -136,6 +159,16 @@ void gbs_input_open_dialog(gbs_app *app)
     };
     const char *recent = gbf_settings_recent(app->settings, 1);
 
+    if (app->dialog_open)
+        return;
+    /* The game waits while the dialog is open, as SameBoy's modal dialog
+     * stops its loop, with no "Paused" text: the player's own pause is
+     * left as it was. Set before the call, which may answer at once. */
+    app->dialog_open = 1;
+    SDL_SetAtomicInt(&app->dialog_lost, 0);
+    gbs_input_release(app);
+    gbf_loop_set_paused(app->loop, GBF_PAUSE_DIALOG, 1);
+    gbs_flush_battery(app);
     SDL_ShowOpenFileDialog(dialog_done, app, app->window, filters,
                            (int)SDL_arraysize(filters), recent, false);
 }
@@ -148,7 +181,7 @@ static void act(gbs_app *app, gbs_action a)
         if (!app->have_rom)
             break;
         app->paused = !app->paused;
-        gbf_loop_set_paused(app->loop, app->paused);
+        gbf_loop_set_paused(app->loop, GBF_PAUSE_USER, app->paused);
         /* SameBoy writes the .sav on pausing (SDL/main.c:590-595): a
          * pause is often followed by closing the program. */
         if (app->paused)

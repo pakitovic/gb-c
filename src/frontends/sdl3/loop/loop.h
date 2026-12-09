@@ -138,7 +138,7 @@ typedef struct gbf_loop {
     size_t audio_cap;    /* GBF_AUDIO_CAP unless set */
     uint8_t fast;        /* GBF_FAST_* or the speed cap */
     int rewinding;
-    int paused;
+    uint8_t paused; /* GBF_PAUSE_* reasons holding the loop */
     uint8_t layers; /* gb_set_hidden_layers() */
     int rumble_on;
     int rumble_seen;        /* the motor has run since the ROM was loaded */
@@ -204,7 +204,13 @@ void gbf_loop_set_joypad(gbf_loop *l, uint8_t pressed);
 void gbf_loop_set_audio_queue(gbf_loop *l, size_t target, size_t cap);
 void gbf_loop_set_fast_forward(gbf_loop *l, uint8_t speed);
 void gbf_loop_set_rewinding(gbf_loop *l, int on);
-void gbf_loop_set_paused(gbf_loop *l, int on);
+/* The reasons the loop can be paused for, each set and cleared on its
+ * own; the loop runs no frame while any is set. The open dialog pauses as
+ * SameBoy's modal dialog stops its loop. */
+#define GBF_PAUSE_USER   0x01u /* the pause hotkey */
+#define GBF_PAUSE_MENU   0x02u
+#define GBF_PAUSE_DIALOG 0x04u /* the dialog that opens a ROM */
+void gbf_loop_set_paused(gbf_loop *l, uint8_t reason, int on);
 void gbf_loop_set_hidden_layers(gbf_loop *l, uint8_t layers);
 /* Mutes channels in the output module from the current clock (D17). */
 void gbf_loop_set_muted(gbf_loop *l, uint8_t channels);

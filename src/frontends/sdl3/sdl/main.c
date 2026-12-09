@@ -107,7 +107,7 @@ int gbs_open_rom(gbs_app *app, const char *path)
     if (s != GB_PERSIST_OK)
         gbs_message(app, "Cannot read the\n.sav: kept as is");
     app->paused = 0;
-    gbf_loop_set_paused(app->loop, 0);
+    gbf_loop_set_paused(app->loop, GBF_PAUSE_USER, 0);
     if (app->menu.open) /* a ROM dropped on the menu */
         gbs_menu_close(app);
     (void)gbf_settings_push_recent(app->settings, path);
@@ -203,17 +203,30 @@ static void app_free(gbs_app *app)
 
 static void handle_event(gbs_app *app, SDL_Event *e)
 {
+    /* Nothing acts behind the open dialog: a hotkey or the menu would
+     * (Reset), and SameBoy's modal dialog takes every input while it is
+     * up (SDL/open_dialog/cocoa.m, gtk.c, windows.c). Releases still
+     * pass, to let go of what is held, and the stick moves no menu. */
+    if (app->dialog_open
+        && (e->type == SDL_EVENT_KEY_DOWN
+            || e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN))
+        return;
     if (e->type == SDL_EVENT_QUIT) {
         app->quit = 1;
     } else if (e->type == SDL_EVENT_DROP_FILE && e->drop.data != NULL) {
         (void)gbs_open_rom(app, e->drop.data);
     } else if (e->type == app->open_event) {
-        if (e->user.code == 1) /* a folder for the menu */
+        if (e->user.code == 1) { /* a folder for the menu */
             gbs_menu_folder(app, e->user.data2, e->user.data1);
-        else
-            (void)gbs_open_rom(app, e->user.data1);
+        } else { /* the open dialog closed: 0 a ROM chosen, 2 none,
+                    3 it could not be shown */
+            if (e->user.code == 0)
+                (void)gbs_open_rom(app, e->user.data1);
+            gbs_input_dialog_closed(app, e->user.code == 3);
+        }
         SDL_free(e->user.data1);
-    } else if (!gbs_menu_event(app, e)) {
+    } else if ((app->dialog_open && e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION)
+               || !gbs_menu_event(app, e)) {
         gbs_input_event(app, e);
     }
 }
@@ -229,6 +242,7 @@ static void run(gbs_app *app)
 
         while (SDL_PollEvent(&e))
             handle_event(app, &e);
+        gbs_input_dialog_check(app);
         if (app->have_rom) {
             gbf_loop_set_joypad(app->loop, gbs_input_buttons(app));
             frames = gbf_loop_pace(app->loop, MAX_FRAMES_PER_PASS);
