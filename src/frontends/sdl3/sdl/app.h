@@ -119,10 +119,11 @@ typedef struct gbs_app {
     uint64_t silent_ns;      /* the simulated queue's clock */
     size_t silent_queued;
     SDL_Gamepad *pads[GBS_MAX_PADS];
-    Uint32 open_event; /* registered: the dialog chose a file (code 0),
-                          a folder for the key in data2 (code 1), or the
-                          open dialog closed with none (code 2) */
-    int dialog_open;   /* the open dialog is up: the loop waits */
+    Uint32 open_event;         /* registered: the dialog chose a file (code 0),
+                                  a folder for the key in data2 (code 1), or the
+                                  open dialog closed with none (code 2) */
+    int dialog_open;           /* the open dialog is up: the loop waits */
+    SDL_AtomicInt dialog_lost; /* its closing event could not be posted */
 
     /* The loop and its memory */
     gbf_loop *loop;
@@ -197,6 +198,10 @@ unsigned gbs_input_mods(SDL_Keymod mod);
 /* Lets go of every key and button held (the menu opened). */
 void gbs_input_release(gbs_app *app);
 void gbs_input_open_dialog(gbs_app *app);
+/* The open dialog closed (failed: it could not be shown). */
+void gbs_input_dialog_closed(gbs_app *app, int failed);
+/* Lifts the dialog's pause if its closing event was lost. */
+void gbs_input_dialog_check(gbs_app *app);
 void gbs_input_toggle_layer(gbs_app *app, uint8_t layer);
 void gbs_input_toggle_channel(gbs_app *app, unsigned channel);
 
