@@ -1,0 +1,555 @@
+/*
+ * Unit tests of the frontend's loop with no SDL (src/frontends/sdl3/loop/
+ * loop.h; docs/research/phase-9.md, D18, D19, D24), on the real core with
+ * small synthetic ROMs:
+ *
+ *   - pacing: frames run while the host's queue holds less than its
+ *     target, each frame hands over its share of samples at 48 kHz, and
+ *     nothing past GBF_AUDIO_CAP is queued (SameBoy, SDL/main.c:838);
+ *   - fast forward: SameBoy's thinning, 1/speed of each eighth of a
+ *     second kept, a half uncapped (SDL/main.c:820-845);
+ *   - rewind: the state of n frames back, the audio timeline still moving
+ *     forward, and the output module fed the restored mixer values;
+ *   - rumble: the share of each frame's clocks with the motor on
+ *     (SameBoy's GB_handle_rumble(), Core/rumble.c).
+ */
+#include "core.h"
+#include "gbt.h"
+#include "loop/loop.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#define ROM_SIZE 0x8000u
+
+/* Waits for button A (Pan Docs, "Joypad Input": the buttons row, bit 0
+ * low when pressed), then plays a tone on CH2 (Pan Docs, "Sound Channel
+ * 2": APU on, both sides at full volume, CH2 to both sides, envelope 15,
+ * period 0, trigger) and sets the motor of an MBC5 with rumble (Pan Docs,
+ * "MBC5": bit 3 of $4000-$5FFF), then loops. */
+static const uint8_t tone_code[] = {
+    0x3E, 0x10, 0xE0, 0x00,       /* ld a,$10 ; ldh (JOYP),a: buttons row */
+    0xF0, 0x00,                   /* wait: ldh a,(JOYP) */
+    0xE6, 0x01,                   /* and $01: A */
+    0x20, 0xFA,                   /* jr nz,wait */
+    0x3E, 0x80, 0xE0, 0x26,       /* ld a,$80 ; ldh (NR52),a */
+    0x3E, 0x77, 0xE0, 0x24,       /* ld a,$77 ; ldh (NR50),a */
+    0x3E, 0xFF, 0xE0, 0x25,       /* ld a,$FF ; ldh (NR51),a */
+    0x3E, 0xF0, 0xE0, 0x17,       /* ld a,$F0 ; ldh (NR22),a */
+    0x3E, 0x00, 0xE0, 0x18,       /* ld a,$00 ; ldh (NR23),a */
+    0x3E, 0x87, 0xE0, 0x19,       /* ld a,$87 ; ldh (NR24),a */
+    0x3E, 0x08, 0xEA, 0x00, 0x40, /* ld a,$08 ; ld ($4000),a: motor on */
+    0x18, 0xFE,                   /* jr $ */
+};
+
+typedef struct host_state {
+    size_t queued; /* what the fake queue reports */
+    size_t pushed; /* sample frames pushed in all */
+    int16_t last_left;
+    unsigned frames;  /* frame hook calls */
+    uint32_t rumble;  /* the last share reported */
+    unsigned rumbles; /* rumble hook calls */
+} host_state;
+
+static size_t queued(void *user)
+{
+    return ((host_state *)user)->queued;
+}
+
+static void push(void *user, const int16_t *samples, size_t frames)
+{
+    host_state *h = user;
+
+    h->pushed += frames;
+    h->last_left = samples[(frames - 1u) * 2u];
+}
+
+static void on_frame(void *user, const gb_pixel *pixels)
+{
+    (void)pixels;
+    ((host_state *)user)->frames++;
+}
+
+static void on_rumble(void *user, uint32_t share)
+{
+    host_state *h = user;
+
+    h->rumble = share;
+    h->rumbles++;
+}
+
+typedef struct fixture {
+    gbf_loop *loop;
+    void *core;
+    void *rewind;
+    uint8_t *rom;
+    host_state host;
+} fixture;
+
+#define REWIND_SIZE (8ul * 1024ul * 1024ul)
+
+static int fixture_new(fixture *f, int rewind)
+{
+    gbf_host host;
+
+    memset(f, 0, sizeof *f);
+    f->loop = malloc(sizeof *f->loop);
+    f->core = malloc(gb_core_size());
+    f->rom = malloc(ROM_SIZE);
+    if (rewind)
+        f->rewind = malloc(REWIND_SIZE);
+    if (f->loop == NULL || f->core == NULL || f->rom == NULL
+        || (rewind && f->rewind == NULL))
+        return 0;
+    memset(f->rom, 0x76, ROM_SIZE); /* HALT */
+    memset(f->rom + 0x0104, 0x00, 0x4C);
+    f->rom[0x0147] = 0x1C; /* MBC5 + rumble */
+    memcpy(f->rom + 0x0100, tone_code, sizeof tone_code);
+
+    memset(&host, 0, sizeof host);
+    host.user = &f->host;
+    host.audio_queued = queued;
+    host.audio_push = push;
+    host.frame = on_frame;
+    host.rumble = on_rumble;
+    if (gbf_loop_init(f->loop, f->core, &host, f->rewind, REWIND_SIZE, 600)
+        != 0)
+        return 0;
+    return gbf_loop_load(f->loop, f->rom, ROM_SIZE, NULL, 0) == GB_OK;
+}
+
+static void fixture_free(fixture *f)
+{
+    free(f->loop);
+    free(f->core);
+    free(f->rewind);
+    free(f->rom);
+}
+
+/* 70,224 clocks at 48,000 Hz: 803.6 samples a frame. */
+static size_t samples_for(uint64_t clocks)
+{
+    return (size_t)(clocks * GBF_AUDIO_RATE / GB_AUDIO_CLOCK_RATE);
+}
+
+static void test_pacing_fills_the_queue_to_its_target(gbt_ctx *t)
+{
+    fixture f;
+    unsigned run;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 0))) {
+        fixture_free(&f);
+        return;
+    }
+    /* A full queue runs nothing. */
+    f.host.queued = GBF_AUDIO_TARGET;
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 10) == 0u);
+    /* An empty one runs whole frames, at most max_frames. */
+    f.host.queued = 0;
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 5) == 5u);
+    GBT_CHECK(t, f.host.frames >= 4u);
+    /* A queue that holds what was pushed stops near the target. */
+    f.host.queued = 0;
+    f.host.pushed = 0;
+    run = 0;
+    while (f.host.queued < GBF_AUDIO_TARGET && run < 10u) {
+        run += gbf_loop_frame(f.loop) > 0u;
+        f.host.queued = f.host.pushed;
+    }
+    GBT_CHECK(t, run == 3u); /* 3 x 803.6 > 2,048 > 2 x 803.6 */
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 10) == 0u);
+    fixture_free(&f);
+}
+
+static void test_each_frame_hands_over_its_samples(gbt_ctx *t)
+{
+    fixture f;
+    uint64_t start;
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 0))) {
+        fixture_free(&f);
+        return;
+    }
+    gbf_loop_set_joypad(f.loop, GB_BUTTON_A);
+    (void)gbf_loop_frame(f.loop);
+    start = gbf_loop_timeline(f.loop);
+    f.host.pushed = 0;
+    for (i = 0; i < 60u; i++)
+        (void)gbf_loop_frame(f.loop);
+    {
+        size_t want =
+            samples_for(gbf_loop_timeline(f.loop)) - samples_for(start);
+        GBT_CHECK(t, f.host.pushed + 1u >= want && f.host.pushed <= want + 1u);
+    }
+    /* The tone is on: the output moves. */
+    GBT_CHECK(t, f.host.last_left != 0);
+    fixture_free(&f);
+}
+
+static void test_nothing_past_the_cap_is_queued(gbt_ctx *t)
+{
+    fixture f;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 0))) {
+        fixture_free(&f);
+        return;
+    }
+    f.host.queued = GBF_AUDIO_CAP - 100u;
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.pushed == 100u);
+    f.host.pushed = 0;
+    f.host.queued = GBF_AUDIO_CAP;
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.pushed == 0u);
+    fixture_free(&f);
+}
+
+/* Over whole eighth-second blocks, fast forward keeps 1/speed of the
+ * samples, or a half uncapped, and uncapped runs whatever the queue. */
+static void test_fast_forward_thins_the_audio(gbt_ctx *t)
+{
+    static const uint8_t speeds[] = {2, 4, GBF_FAST_UNCAPPED};
+    static const unsigned divisors[] = {2, 4, 2};
+    unsigned k;
+
+    for (k = 0; k < 3u; k++) {
+        fixture f;
+        size_t made = 0;
+        uint64_t start;
+
+        if (!GBT_CHECK(t, fixture_new(&f, 0))) {
+            fixture_free(&f);
+            return;
+        }
+        gbf_loop_set_fast_forward(f.loop, speeds[k]);
+        start = gbf_loop_timeline(f.loop);
+        /* About 16 blocks of 6,000 samples. */
+        while (made < 16u * GBF_AUDIO_BLOCK) {
+            (void)gbf_loop_frame(f.loop);
+            made = samples_for(gbf_loop_timeline(f.loop)) - samples_for(start);
+        }
+        GBT_CHECK(t, f.host.pushed * divisors[k] <= made + GBF_AUDIO_BLOCK);
+        GBT_CHECK(t, f.host.pushed * divisors[k] + GBF_AUDIO_BLOCK >= made);
+        if (speeds[k] == GBF_FAST_UNCAPPED) {
+            f.host.queued = GBF_AUDIO_CAP;
+            GBT_CHECK(t, gbf_loop_pace(f.loop, 7) == 7u);
+        }
+        fixture_free(&f);
+    }
+}
+
+static void test_rewind_restores_the_state_of_n_frames_back(gbt_ctx *t)
+{
+    fixture f;
+    uint64_t clock_at[12];
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    for (i = 1; i <= 10u; i++) {
+        (void)gbf_loop_frame(f.loop);
+        clock_at[i] = gb_clock_count(gbf_loop_core(f.loop));
+    }
+    GBT_CHECK(t, gbf_loop_rewind(f.loop, 3) == 3u);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock_at[7]);
+    /* Running on from there goes through the same frames. */
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock_at[8]);
+    /* Going back further than the buffer goes to its oldest frame: it
+     * holds frames 1 to 6 and 8. */
+    GBT_CHECK(t, gbf_loop_rewind(f.loop, 100) == 6u);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock_at[1]);
+    GBT_CHECK(t, gbf_loop_rewind(f.loop, 1) == 0u);
+    fixture_free(&f);
+}
+
+/* The output module's timeline only moves forward: after a rewind it
+ * carries on from where it was, at the same pace, and the module is fed
+ * the mixer values the core holds again, here those from before the
+ * tone. */
+static void test_rewind_keeps_the_audio_timeline_going(gbt_ctx *t)
+{
+    fixture f;
+    uint8_t before_tone[GB_AUDIO_WHAT_COUNT];
+    uint64_t before;
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    for (i = 0; i < 3u; i++)
+        (void)gbf_loop_frame(f.loop);
+    memcpy(before_tone, f.loop->reported, sizeof before_tone);
+    gbf_loop_set_joypad(f.loop, GB_BUTTON_A);
+    for (i = 0; i < 10u; i++)
+        (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.loop->reported[GB_AUDIO_NR51] == 0xFFu);
+    GBT_CHECK(t, before_tone[GB_AUDIO_NR51] != 0xFFu);
+    before = gbf_loop_timeline(f.loop);
+    GBT_CHECK(t, gbf_loop_rewind(f.loop, 10) == 10u);
+    GBT_CHECK(t, gbf_loop_timeline(f.loop) == before);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) < before);
+    GBT_CHECK(t,
+              memcmp(f.loop->reported, before_tone, sizeof before_tone) == 0);
+    GBT_CHECK(t, memcmp(f.loop->fed, before_tone, sizeof before_tone) == 0);
+    f.host.pushed = 0;
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.pushed + 2u >= 803u && f.host.pushed <= 805u);
+    GBT_CHECK(t, gbf_loop_timeline(f.loop) > before);
+    fixture_free(&f);
+}
+
+/* Rewinding as the player does, as SameBoy's loop: the present again,
+ * then one frame further back per call; empty, it stops. */
+static void test_rewinding_while_paced(gbt_ctx *t)
+{
+    fixture f;
+    uint64_t clock_at[8];
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    for (i = 1; i <= 6u; i++) {
+        (void)gbf_loop_frame(f.loop);
+        clock_at[i] = gb_clock_count(gbf_loop_core(f.loop));
+    }
+    gbf_loop_set_rewinding(f.loop, 1);
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 4) == 1u);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock_at[6]);
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 4) == 1u);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock_at[5]);
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 4) == 1u);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock_at[4]);
+    for (i = 0; i < 10u; i++)
+        (void)gbf_loop_pace(f.loop, 4);
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 4) == 0u);
+    gbf_loop_set_rewinding(f.loop, 0);
+    gbf_loop_set_paused(f.loop, 1);
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 4) == 0u);
+    fixture_free(&f);
+}
+
+/* The motor: off until A is pressed, then on for good. The frame it
+ * starts in reports a share, the next ones all of it; a rewind to before
+ * it brings the line back off. */
+static void test_rumble_reports_each_frames_share(gbt_ctx *t)
+{
+    fixture f;
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    for (i = 0; i < 3u; i++)
+        (void)gbf_loop_frame(f.loop);
+    /* No motor yet: nothing reported, as SameBoy for a cartridge with no
+     * motor. */
+    GBT_CHECK(t, f.host.rumbles == 0u);
+    gbf_loop_set_joypad(f.loop, GB_BUTTON_A);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.rumble > 0u && f.host.rumble < GBF_RUMBLE_FULL);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.rumble == GBF_RUMBLE_FULL);
+    GBT_CHECK(t, gbf_loop_rewind(f.loop, 2) == 2u);
+    gbf_loop_set_joypad(f.loop, 0);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.rumble == 0u);
+    /* A reset turns the motor off. */
+    gbf_loop_set_joypad(f.loop, GB_BUTTON_A);
+    (void)gbf_loop_frame(f.loop);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.rumble == GBF_RUMBLE_FULL);
+    gbf_loop_set_joypad(f.loop, 0);
+    gbf_loop_reset(f.loop);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.rumble == 0u);
+    fixture_free(&f);
+}
+
+/* A load the core refuses leaves the loop as it was: the previous ROM
+ * runs on, with its frames and its clock. */
+static void test_a_failed_load_leaves_the_loop_as_it_was(gbt_ctx *t)
+{
+    fixture f;
+    uint8_t *bad;
+    uint8_t boot[GB_DMG_BOOT_ROM_SIZE + 1u];
+    uint64_t clock;
+    unsigned frames;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    bad = malloc(ROM_SIZE);
+    if (!GBT_CHECK(t, bad != NULL)) {
+        fixture_free(&f);
+        return;
+    }
+    memcpy(bad, f.rom, ROM_SIZE);
+    bad[0x0147] = 0xFC; /* Pocket Camera: not supported */
+    memset(boot, 0, sizeof boot);
+    (void)gbf_loop_frame(f.loop);
+    (void)gbf_loop_frame(f.loop);
+
+    GBT_CHECK(t, gbf_loop_load(f.loop, bad, ROM_SIZE, NULL, 0) != GB_OK);
+    GBT_CHECK(t, gbf_loop_load(f.loop, f.rom, ROM_SIZE, boot, sizeof boot)
+                     != GB_OK);
+    clock = gb_clock_count(gbf_loop_core(f.loop));
+    frames = f.host.frames;
+    (void)gbf_loop_frame(f.loop);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.frames == frames + 2u);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) > clock);
+    GBT_CHECK(t, gbf_loop_rewind(f.loop, 1) == 1u);
+    free(bad);
+    fixture_free(&f);
+}
+
+/* Another ROM empties the rewind buffer: its states hold the previous
+ * ROM. */
+static void test_loading_a_rom_empties_the_rewind_buffer(gbt_ctx *t)
+{
+    fixture f;
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    for (i = 0; i < 5u; i++)
+        (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, gbf_loop_load(f.loop, f.rom, ROM_SIZE, NULL, 0) == GB_OK);
+    GBT_CHECK(t, gbf_loop_rewind(f.loop, 1) == 0u);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) < GB_CLOCKS_PER_FRAME);
+    fixture_free(&f);
+}
+
+/* A reset takes the core's mixer values back to 0, then to those its
+ * state reports: the output module follows, so no tone is left behind
+ * (gb.h, gb_callbacks.audio). */
+static void test_a_reset_takes_the_module_with_it(gbt_ctx *t)
+{
+    fixture f;
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 0))) {
+        fixture_free(&f);
+        return;
+    }
+    gbf_loop_set_joypad(f.loop, GB_BUTTON_A);
+    /* The duty cycle leaves the level at 0 at some frame ends: run until
+     * the module holds a CH2 level the reset must take back to 0. */
+    for (i = 0; i < 60u && f.loop->fed[GB_AUDIO_CH2] == 0u; i++)
+        (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.loop->fed[GB_AUDIO_CH2] != 0u);
+    gbf_loop_set_joypad(f.loop, 0);
+    gbf_loop_reset(f.loop);
+    GBT_CHECK(t, f.loop->reported[GB_AUDIO_CH2] == 0u);
+    GBT_CHECK(t, memcmp(f.loop->fed, f.loop->reported, sizeof f.loop->reported)
+                     == 0);
+    fixture_free(&f);
+}
+
+/* The hidden layers live in gb_core_t, so a restore brings back the mask
+ * of its snapshot: the loop sets the current one again (D16). */
+static void test_a_restore_keeps_the_hidden_layers(gbt_ctx *t)
+{
+    fixture f;
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    for (i = 0; i < 3u; i++)
+        (void)gbf_loop_frame(f.loop);
+    gbf_loop_set_hidden_layers(f.loop, GB_LAYER_BG | GB_LAYER_OBJ);
+    GBT_CHECK(t, gbf_loop_rewind(f.loop, 2) == 2u);
+    GBT_CHECK(t, gbf_loop_core(f.loop)->layer_bg_mask[0] == 0x00u);
+    GBT_CHECK(t, gbf_loop_core(f.loop)->layer_bg_mask[1] == 0x03u);
+    GBT_CHECK(t, gbf_loop_core(f.loop)->layer_obj_mask == 0xFCu);
+    fixture_free(&f);
+}
+
+/* Rewinding with fast forward: two frames back per call after the
+ * first, as SameBoy's three pops (SDL/main.c:1279-1285). */
+static void test_rewinding_with_fast_forward(gbt_ctx *t)
+{
+    fixture f;
+    uint64_t clock_at[10];
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    for (i = 1; i <= 8u; i++) {
+        (void)gbf_loop_frame(f.loop);
+        clock_at[i] = gb_clock_count(gbf_loop_core(f.loop));
+    }
+    gbf_loop_set_fast_forward(f.loop, 2);
+    gbf_loop_set_rewinding(f.loop, 1);
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 4) == 1u);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock_at[7]);
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 4) == 1u);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock_at[5]);
+    fixture_free(&f);
+}
+
+/* The last complete frame and the one before it, for the picture. */
+static void test_pictures_follow_the_frames(gbt_ctx *t)
+{
+    fixture f;
+    const gb_pixel *first;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 0))) {
+        fixture_free(&f);
+        return;
+    }
+    GBT_CHECK(t, gbf_loop_picture(f.loop) == NULL);
+    (void)gbf_loop_frame(f.loop);
+    first = gbf_loop_picture(f.loop);
+    GBT_CHECK(t, first != NULL);
+    GBT_CHECK(t, gbf_loop_previous_picture(f.loop) == NULL);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, gbf_loop_previous_picture(f.loop) == first);
+    GBT_CHECK(t, gbf_loop_picture(f.loop) != first);
+    fixture_free(&f);
+}
+
+int main(void)
+{
+    static const gbt_case cases[] = {
+        {"pacing fills the queue to its target",
+         test_pacing_fills_the_queue_to_its_target},
+        {"each frame hands over its samples",
+         test_each_frame_hands_over_its_samples},
+        {"nothing past the cap is queued", test_nothing_past_the_cap_is_queued},
+        {"fast forward thins the audio", test_fast_forward_thins_the_audio},
+        {"rewind restores the state of n frames back",
+         test_rewind_restores_the_state_of_n_frames_back},
+        {"rewind keeps the audio timeline going",
+         test_rewind_keeps_the_audio_timeline_going},
+        {"rewinding while paced", test_rewinding_while_paced},
+        {"rumble reports each frame's share",
+         test_rumble_reports_each_frames_share},
+        {"pictures follow the frames", test_pictures_follow_the_frames},
+        {"a failed load leaves the loop as it was",
+         test_a_failed_load_leaves_the_loop_as_it_was},
+        {"loading a ROM empties the rewind buffer",
+         test_loading_a_rom_empties_the_rewind_buffer},
+        {"a reset takes the module with it",
+         test_a_reset_takes_the_module_with_it},
+        {"a restore keeps the hidden layers",
+         test_a_restore_keeps_the_hidden_layers},
+        {"rewinding with fast forward", test_rewinding_with_fast_forward},
+    };
+    return gbt_run(cases, GBT_COUNT(cases));
+}

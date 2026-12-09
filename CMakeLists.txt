@@ -93,6 +93,12 @@ set(GB_ASSET_CACHE_DIR "${gb_default_asset_dir}" CACHE PATH
 # --- Development tools (outside the core) ---------------------------------
 add_subdirectory(tools)
 
+# --- Frontends (outside the core) -------------------------------------------
+# The SDL3 frontend's loop and its headless mode (docs/research/phase-9.md,
+# D12, D15). After tools/: the headless mode links the bench's input script
+# and hashes.
+add_subdirectory(src/frontends/sdl3)
+
 # --- Tests ----------------------------------------------------------------
 include(CTest)
 if(BUILD_TESTING)

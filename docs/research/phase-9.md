@@ -689,6 +689,49 @@ The SDL3 frontend's 3,000 (D9) counts `src/frontends/sdl3/` without tests;
 switches count in the PPU (about 30 lines), the mutes in the output module
 (about 10), the persistence library in its two rows.
 
+## The loop with no SDL, as built (fifth step of D27)
+
+What the fifth step settled while building D18–D20, none of it changing
+a decision:
+
+- **Where the code is:** `src/frontends/sdl3/loop/` (`loop.c`, the pacing,
+  rewind and rumble; `rewind.c`, the buffer; `picture.c`, D25's tables) and
+  `src/frontends/sdl3/headless.c`, the executable `gb-headless`. The loop
+  reaches its host through a small table of hooks (`gbf_host`): the queue
+  it measures and fills, the frame and audio-change observers, an
+  instruction-boundary hook, rumble, and the host's own bytes in each
+  snapshot.
+- **Same run as `gb-romtest`:** the callbacks are lent after the ROM is
+  loaded and before `gb_reset()`, as `gb-romtest` does, so both see the
+  values the reset reports; the budget is counted in clocks from the reset
+  and checked where a frame ends; pixels the core never writes keep
+  `$FFFF`, as `gb-romtest`'s buffers (the picture shows them as an LCD
+  that is off). Frames run with `gb_run_frame()`; with an input script the
+  loop steps by instruction and asks the host at each boundary (D20). The
+  five ROMs of D21 give the same digests as `gb-romtest`, and the same
+  again after a rewind.
+- **The rewind test checks where it lands:** a deterministic core replays
+  to the same digests from any state it once went through, so a restore
+  that came back to the wrong frame (the key, for instance) would still
+  pass on the digests alone. `gb-headless` keeps the core's clock and the
+  frames hashed after each frame and fails unless the rewind lands on the
+  frame asked for. `latch-rtc-test`'s budget of 30 frames rewinds from
+  frame 20 by 19, all the buffer holds: the first snapshot is taken after
+  the first frame (SameBoy, too, stores none at the reset).
+- **SameBoy's rewind cadence:** its loop pops the present and the frame
+  before it and runs one frame, which stores the present again
+  (`SDL/main.c:1276-1290`, `GB_rewind_pop()`), so the frame gone back to
+  leaves the buffer: the first step shows the present again and each later
+  one the frame before the last shown. The loop does the same.
+- **Two bounds SameBoy does not need:** a frame whose difference from its
+  key would be no smaller than the whole state starts a new sequence, so
+  one frame never takes more than a state; and the buffer holds at most a
+  frame count (120 s by default) besides its memory cap, dropping whole
+  sequences, oldest first.
+- **Budget:** 1,410 lines of C at this step (`loop/` 1,080 with headers,
+  `headless.c` 330), against 3,000 for the whole frontend (D9), the menu's
+  1,000 among them.
+
 ## Decision log
 
 | # | Decision | Date | By |
