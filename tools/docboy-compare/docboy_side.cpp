@@ -166,6 +166,12 @@ void cycle(gbdc_docboy *d)
         d->fetch_address =
             halt_bug ? cpu.pc : static_cast<uint16_t>(cpu.pc - 1u);
         land_inputs(d, d->fetch_address, d->clocks - 4u);
+    } else if (cpu.halted || d->gb->stop_controller.stopped) {
+        /* No fetch is issued while halted or stopped, but gb-c's side
+         * takes inputs at every step then, and a button is what ends
+         * STOP: land them at every M-cycle, at the PC the next fetch
+         * will read. */
+        land_inputs(d, cpu.pc, d->clocks - 4u);
     }
 }
 

@@ -43,7 +43,8 @@ void gbdc_docboy_set_budget(gbdc_docboy *d, uint64_t budget);
  * (tools/common/script.h). An input lands when the first opcode fetch at
  * or after its time is issued, through Core::set_key(): docboy fetches in
  * the last M-cycle of the instruction before, so that is one M-cycle after
- * gb-c's instruction boundary. */
+ * gb-c's instruction boundary. While docboy is halted or stopped, inputs
+ * land at every M-cycle. */
 void gbdc_docboy_set_script(gbdc_docboy *d, const rt_script *script);
 
 /* gbsc_side.next. */

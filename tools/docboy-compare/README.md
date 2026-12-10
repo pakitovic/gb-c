@@ -95,7 +95,9 @@ Things to keep in mind when reading a result:
   input when that fetch is issued, one M-cycle later. Only a `JOYP` read
   in that M-cycle sees it: Telling LYs, which shows where in the frame a
   press landed, differs by a pixel at each press. A game reading `JOYP`
-  once a frame does not.
+  once a frame does not. While docboy is halted or stopped no fetch is
+  issued, so inputs land at every M-cycle then, and a button ends `STOP`
+  on both sides.
 - **The blank LCD.** gb-c hands over a frame the LCD does not show as
   `GB_PIXEL_LCD_OFF` (`gb.h`); docboy's blank LCD is white, so the tool
   compares gb-c's blank pixel as white.
