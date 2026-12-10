@@ -15,7 +15,10 @@
 # The rule: a ROM test that takes over 20 s on arm32-asan-ubsan in CI is
 # listed here. A name with no gb_rom_test() stops the configure
 # (gb_rom_check_long()), so the list cannot keep a test that was renamed or
-# removed. Sorted by name.
+# removed. Sorted by name. docboy-huc3-tick is listed before it runs:
+# until phase 10's HuC3 lands the loader refuses it at once, and then it
+# runs 3,900 frames, longer than docboy-mbc3-rtc-stopped-recover (PR #145
+# review).
 set(GB_ROM_LONG
   age-m3-bg-bgp
   age-m3-bg-lcdc
@@ -39,6 +42,7 @@ set(GB_ROM_LONG
   blargg-dmg-sound-11-regs-after-power
   blargg-dmg-sound-12-wave-write-while-on
   blargg-oam-bug
+  docboy-huc3-tick
   docboy-mbc3-rtc-gb-stopped-recover
   docboy-mbc3-rtc-stopped-recover
   docboy-stop-immediate-exit

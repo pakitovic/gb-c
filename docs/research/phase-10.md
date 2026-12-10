@@ -307,7 +307,7 @@ phase 7's scratch harness (`sbmbc.c`), 2026-12-10:
 | Test | Verdict | Note |
 |---|---|---|
 | Mooneye `emulator-only/mbc1/multicart_rom_8Mb` | pass | registers at `LD B,B` |
-| c-sp `mbc3-tester` | pass | `mbc3-tester-dmg.png`, 0 pixels differ |
+| c-sp `mbc3-tester` | pass | `mbc3-tester-dmg.png`, 0 pixels differ at 10 s with the boot ROM; the picture is redrawn about every 140 frames, so the list judges frame 700, settled with and without the boot ROM (D14) |
 | docboy `zoomten/mbc30` (ROM picture, tick 19,044,673) | pass | `mbc30_rom.png`, 0 pixels differ |
 | docboy `zoomten/mbc30` (RAM picture, tick 41,257,572) | pass | `mbc30_ram.png`, 0 pixels differ |
 | docboy `huc3_command_10`, `_3x`, `_4x`, `_62`, `huc3_ram_ro`, `_rw`, `huc3_scratchpad` | pass (7) | `$FFF0` = 1 |
@@ -408,7 +408,9 @@ advances on load is Q3.
 
 - Already fetched (c-sp v7.0): Mooneye `emulator-only/mbc1/multicart_rom_8Mb`
   (registers), `mbc3-tester` with `mbc3-tester-dmg.png` (`framebuffer`;
-  SameBoy matches after 10 s, the exact stop fixed in the first step).
+  SameBoy matches after 10 s, the exact stop fixed in the first step:
+  frame 700, as built, inside a settled window between the ROM's
+  periodic redraws, with and without the boot ROM).
 - docboy, file by file from `63fba7b0` with SHA-256: `zoomten/mbc30.gb`
   judged twice by `framebuffer`, at docboy's ticks 19,044,673
   (`mbc30_rom.png`) and 41,257,572 (`mbc30_ram.png`); `mbc/huc3/*` (9),
