@@ -977,6 +977,27 @@ foreach(entry IN LISTS gb_sc_battery_roms)
   endif()
 endforeach()
 
+# Phase 10's MBC1M and MBC30 gate ROMs frame by frame from power-on
+# (docs/research/phase-10.md, D10), so a bank switch that goes wrong in
+# the middle of a frame shows, which gb-romtest's final picture or
+# registers could miss: Mooneye's multicart_rom_8Mb and mbc3-tester, past
+# its stop at frame 700. zoomten's mbc30 is compared by battery above.
+foreach(entry
+    "mbc1m|mooneye-test-suite/emulator-only/mbc1/multicart_rom_8Mb"
+    "mbc30|mbc3-tester/mbc3-tester")
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 board)
+  list(GET entry 1 rom)
+  get_filename_component(name "${rom}" NAME)
+  set(test sameboy_frames_${board}_${name})
+  add_test(NAME ${test}
+    COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+            --rom "${gb_sc_roms_dir}/${rom}.gb" --frames 1200)
+  set_tests_properties(${test} PROPERTIES
+    PASS_REGULAR_EXPRESSION "^no difference in 1200 frames"
+    SKIP_RETURN_CODE 77 LABELS "phase10;sameboy-compare;gate")
+endforeach()
+
 # gb-c's power-on WRAM, HRAM and OAM against SameBoy's, both drawn from the
 # same seed (docs/research/phase-4.md, D6).
 add_executable(test_power_on_ram test_power_on_ram.c)
