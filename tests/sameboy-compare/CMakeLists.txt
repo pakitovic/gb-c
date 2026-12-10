@@ -342,7 +342,8 @@ set(gb_sc_battery_expect_sameboy_battery_docboy_mbc3_rtc_write_out_of_range_tick
 #   footer's minutes are $21; in gb-c they land in the memory, and only
 #   $61 copies them to the clock, whose minutes stay 0. command_4x the
 #   same at the minutes' high byte, $0B. These four run with "|mask",
-#   which clears both footers' minutes (battery.h), so the rest of the
+#   which clears both footers' minutes and days (battery.h), so the rest
+#   of the
 #   .sav, days and alarm included, still has to match.
 # - All six save the same .sav otherwise, and reloaded they diverge where
 #   they read $C: gb-c gives $80 | command << 4 | result (docboy) and
@@ -756,9 +757,9 @@ gb_sc_local_frames(pokemon_pinball
 # Phase 10's commercial ROMs, one per board, frame by frame from power-on
 # against SameBoy (phase 10 gate; docs/research/phase-10.md, D14): the
 # multicarts' menus pick their first game, and every game is played past
-# its title by Start and A from frame 300 (scripts/menu-start-*.txt), as
-# checked on the frames at closing. Pocket Family GB runs under 3,600
-# frames (D19). The M161's Mani 4 in 1 is compared with docboy by hand
+# its title by Start and A from 300 frames after the $0100 handoff
+# (scripts/menu-start-*.txt), as checked on the frames at closing. Pocket
+# Family GB runs under 3,600 frames from power-on (D19). The M161's Mani 4 in 1 is compared with docboy by hand
 # (tools/docboy-compare; scripts/m161-*.txt), since SameBoy has none.
 set(gb_sc_phase10_local "phase10;sameboy-compare;gate;local")
 gb_sc_local_frames(momotarou_collection
@@ -813,10 +814,16 @@ gb_sc_local_frames(mani_r_type_2
 # 2,300,000 instructions reloaded: HuC1, MMM01 and MBC1M save the same
 # bytes. Pocket Family GB's footer differs in its days by D18: the game
 # writes 1 to nibble 6 of the microcontroller's memory, which is SameBoy's
-# live days ($1000, memory.c:1044-1072) and gb-c's memory, so the first
-# difference is expected; with both footers' minutes and days cleared the
-# rest matched, and reloaded the two ran alike (measured at closing).
+# live days ($1000, memory.c:1044-1072) and gb-c's memory. Unmasked, that
+# is its first difference; it runs with --rtc-width-mask, which clears
+# both footers' minutes and days, so its RAM, footer time and alarm are
+# compared and the reload runs (review of PR #153, S2). A fifth argument
+# passes the mask.
 function(gb_sc_local_battery name file sha expect)
+  set(mask "")
+  if(ARGC GREATER 4)
+    set(mask --rtc-width-mask)
+  endif()
   if(GB_LOCAL_ROMS STREQUAL "")
     set(rom "GB_LOCAL_ROMS-is-not-set/${file}")
   else()
@@ -825,7 +832,7 @@ function(gb_sc_local_battery name file sha expect)
   add_test(NAME sameboy_battery_${name}
     COMMAND sameboy-compare battery --boot-rom "${gb_sc_boot_rom}"
             --rom "${rom}" --rom-sha256 ${sha} --frames 3000
-            --max-instructions 2300000)
+            --max-instructions 2300000 ${mask})
   set_tests_properties(sameboy_battery_${name} PROPERTIES
     PASS_REGULAR_EXPRESSION "${expect}"
     SKIP_RETURN_CODE 77 LABELS "phase10;sameboy-compare;gate;local")
@@ -845,7 +852,7 @@ gb_sc_local_battery(pokemon_card_gb
 gb_sc_local_battery(pocket_family_gb
   "Pocket Family GB (Japan) (SGB Enhanced).gb"
   2e8cdceaed2f5d911047bda5a8be2620f5bbda94497e12af348a47dc29356140
-  "^battery differs at byte 32779 of 32785: SameBoy [$]10, gb-c [$]00")
+  "^no battery difference after 3000 frames" mask)
 
 # frames with an input script (docs/research/phase-7.md, D25): Telling LYs
 # with its gate script (tests/roms/little-things-gb.cmake), whose picture

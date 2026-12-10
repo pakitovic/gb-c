@@ -1,7 +1,7 @@
-# Start and A from frame 300, for Pocket Family GB (HuC3)
+# Start and A from 300 frames after the handoff, for Pocket Family GB (HuC3)
 # (docs/research/phase-10.md, D14, D19: under 3,600 frames): past its
 # title into the house with the clock and the telephone menu.
-#   300-end, every 120      Start, then A on the next step, alternately,
+#   300-end, every 120      (frames from the handoff) Start, then A on the next step, alternately,
 #                           each held 4 frames
 # Inputs are WHEN:BUTTON:ACTION as sameboy-compare --input takes them, WHEN
 # in clocks from the $0100 handoff (tools/common/script.h), frames of

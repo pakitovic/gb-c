@@ -734,7 +734,8 @@ official boot ROM, each named by its SHA-256 in
 `tests/sameboy-compare/CMakeLists.txt` and `skipped` without
 `GB_LOCAL_ROMS` (`AGENTS.md`, rule 10). Every game was played with one
 script, `scripts/menu-start-6000.txt` (Start, then A, alternately every
-120 frames from frame 300, each held 4 frames): it picks a multicart
+120 frames from 300 frames after the `$0100` handoff, about frame 635 from
+power-on, each held 4 frames): it picks a multicart
 menu's first game and takes every game past its title, which the frames
 saved at closing show.
 
@@ -754,7 +755,8 @@ entry, A, then Start and A). `tools/docboy-compare` had stopped building
 when the input script moved to `tools/common` in phase 9, and its `frames`
 compared gb-c's `GB_PIXEL_LCD_OFF` with docboy's white from the first blank
 frame; both are fixed at closing, and `frames` takes `--input` and
-`--input-file` as `sameboy-compare frames` does. The tool stays outside
+`--input-file` as `sameboy-compare frames` does, landing them at every
+M-cycle while docboy is halted or stopped (review of PR #153, S1). The tool stays outside
 CTest, so this comparison is run by hand.
 
 The `.sav` (D13), with `sameboy-compare battery` for 3,000 frames and
@@ -768,8 +770,12 @@ as its live days (`memory.c:1044-1072`) and gb-c, as Pan Docs and docboy,
 keeps in the memory (D18), the same departure as docboy's six HuC3 ROMs.
 With both footers' minutes and days cleared the rest matches, alarm
 included, and reloaded the two run alike for 2,300,000 instructions, with
-and without the script. Registered expecting that first difference
-(maintainer's decision, 2026-12-10).
+and without the script. Registered with `--rtc-width-mask`, which on a
+HuC3 now clears both footers' minutes and days (D18's live clock in
+SameBoy), so the RAM, the footer's time and the alarm stay compared and
+the reload runs under CTest (maintainer's decision, 2026-12-10; review of
+PR #153, S2). docboy's four HuC3 ROMs that already ran with the mask keep
+passing with days cleared too.
 
 ## Held-out run
 
@@ -814,7 +820,7 @@ The gate, criterion by criterion:
 |---|---|
 | `multicart_rom_8Mb`, `mbc3-tester`, `zoomten/mbc30`, `mbc/huc3/*` (9) | pass (steps 3 and 6); `ctest -L phase10`: 28 of 28 |
 | Unit tests per rule, mapper, HuC1's dark infrared, HuC3's commands, clock and alarm | `test_cart` (detection and the loader), `test_mbc1`, `test_mbc3`, `test_mmm01`, `test_m161`, `test_huc1`, `test_huc3` |
-| The `.sav` byte for byte | zoomten's MBC30 and `ram_ro`, `ram_rw` match; the six other HuC3 ROMs and Pocket Family GB differ by D18 alone, each registered with its measured first difference; HuC1, MMM01 and MBC1M on the commercial ROMs match |
+| The `.sav` byte for byte | zoomten's MBC30 and `ram_ro`, `ram_rw` match; the six other HuC3 ROMs differ by D18 alone, each registered with its measured first difference; Pocket Family GB matches with D18's minutes and days masked; HuC1, MMM01 and MBC1M on the commercial ROMs match |
 | Commercial ROMs, one per board | above |
 | Dossier review | this section |
 | Held-out | five of five, above |
