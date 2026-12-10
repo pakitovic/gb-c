@@ -99,6 +99,7 @@ typedef struct gbs_options {
     unsigned scale;  /* window scale, 1-8 */
     gbf_palette_id palette;
     int blending;
+    int text_top;    /* the status text at the top, else at the bottom */
     unsigned volume; /* 0-100 */
     int mute;
     uint8_t fast_forward; /* 2, 4 or GBF_FAST_UNCAPPED */

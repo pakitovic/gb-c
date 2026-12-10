@@ -78,16 +78,19 @@ static const char *current_text(const gbs_app *app)
         return "Drop a ROM, or Esc\nfor the menu";
     if (gbf_loop_paused(app->loop, GBF_PAUSE_USER))
         return "Paused";
+    /* A VCR's marks, short so that they cover little of the game. */
     if (app->rewinding)
-        return "Rewinding...";
+        return "<<REW";
     if (app->fast)
-        return "Fast forward...";
+        return "FF>>";
     return NULL;
 }
 
-/* Lines of 20 characters at most, split at '\n', on a black band at the
- * bottom. */
-static void draw_text(gbs_app *app, const char *text)
+/* Lines of 20 characters at most, split at '\n', each on a black box
+ * only as wide as its text, at the bottom or at the top of the picture
+ * (the text_position setting), so that it covers as little of the game
+ * as it can. */
+static void draw_text(gbs_app *app, const char *text, int top)
 {
     char lines[3][GB_SCREEN_WIDTH / TEXT_PX + 1];
     unsigned count = 0, i;
@@ -104,9 +107,11 @@ static void draw_text(gbs_app *app, const char *text)
     if (count < 3u && used > 0u)
         lines[count++][used] = '\0';
     for (i = 0; i < count; i++) {
-        float y =
-            (float)(GB_SCREEN_HEIGHT - (int)(count - i) * (TEXT_PX + 2) - 2);
-        SDL_FRect band = {0.0f, y - 1.0f, (float)GB_SCREEN_WIDTH,
+        float y = top ? (float)(1 + (int)i * (TEXT_PX + 2) + 1)
+                      : (float)(GB_SCREEN_HEIGHT
+                                - (int)(count - i) * (TEXT_PX + 2) - 2);
+        SDL_FRect band = {0.0f, y - 1.0f,
+                          (float)(strlen(lines[i]) * TEXT_PX + 4u),
                           (float)(TEXT_PX + 2)};
 
         (void)SDL_SetRenderDrawColor(app->renderer, 0, 0, 0, 255);
@@ -142,9 +147,9 @@ void gbs_video_present(gbs_app *app)
         /* A message over the menu's last lines (an option that applies
          * later, a switch toggled). */
         if (app->message[0] != '\0' && SDL_GetTicks() < app->message_until)
-            draw_text(app, app->message);
+            draw_text(app, app->message, 0);
     } else if (text != NULL) {
-        draw_text(app, text);
+        draw_text(app, text, app->options.text_top);
     }
     (void)SDL_RenderPresent(app->renderer);
 }
