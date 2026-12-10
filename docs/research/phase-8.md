@@ -276,7 +276,7 @@ PR #790, `af503ed`), see D18. Interference (282-315) stays out
 
 ### Out of scope
 
-`PCM12`/`PCM34` (CGB only), the CGB, AGB and double-speed paths (phase 17),
+`PCM12`/`PCM34` (CGB only), the CGB, AGB and double-speed paths (phase 18),
 `VIN` (no DMG cartridge drives it), SameBoy's interference, the SGB intro
 mute, and SameBoy's VGM and WAV recording.
 
@@ -658,7 +658,7 @@ the persistence layer will (`docs/research/persistence-layer.md`), with its
 own header `include/gb/gb_audio.h`; `include/gb/gb.h` stays the core's one
 public header (`AGENTS.md`, rule 8). It is built in phase 8 (D22, ninth
 step) and tested in CI on every target without SDL, so the SDL3 frontend
-(phase 9), libretro and the bsnes plugin (phase 21) and the tools share it.
+(phase 9), libretro and the bsnes plugin (phase 22) and the tools share it.
 It follows the core's portability rules (C17, no `malloc`, no clock, no
 global state, endianness-independent). Its line budget gets a row of its
 own in `AGENTS.md` at the dossier review (D24).
@@ -967,7 +967,7 @@ hold's `2 - lf_div`, and the glitch landing at 1 or less. They follow
 SameBoy's base model, not a glitch variant (D16), and stay untested.
 S3: the odd-count branch and `sweep_unshifted` with a running
 countdown never act on a single-speed DMG; they are kept for the CGB
-(phase 17) and the comment says so. S4: a countdown paused by
+(phase 18) and the comment says so. S4: a countdown paused by
 `NR10`'s shift cleared mid-calculation kept the 2-cycle steps until
 the next trigger (13 % slower in the reviewer's measure); the steps
 now run only while the sweep can change (`sweep_busy()`), which gives
@@ -1105,7 +1105,7 @@ counter's first countdown from the divisor, the counter's state and the
 background counting. A single-speed DMG counts APU cycles in pairs and
 starts CH4 only on an alignment of 0 mod 4, so SameBoy's branches for an
 odd alignment, an alignment of 2, a countdown of 1 and double speed are
-the CGB's and are left out (phase 17); the comment says so.
+the CGB's and are left out (phase 18); the comment says so.
 
 The `NR43` write (2196-2231, `nr43_write()` 1441-1775) is SameBoy's
 fixed DMG variant (D16): just after a counter step the countdown reloads
@@ -1479,7 +1479,7 @@ Open questions and loose ends, each resolved or deferred:
   revision; its four misses (D19, D32) are all ones SameBoy shares.
 - The per-channel mute and the debug layers: phase 9 (decision 1); the
   channels stay apart up to the mix for it.
-- The CGB APU (`PCM12`/`PCM34`, wave RAM access, double speed): phase 17.
+- The CGB APU (`PCM12`/`PCM34`, wave RAM access, double speed): phase 18.
 
 ## Amendments to the roadmap (made with this dossier)
 

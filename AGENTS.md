@@ -54,7 +54,7 @@ These rules exist because passing tests with hacks produces an emulator that fai
 
 1. **Every behaviour must be explained by a hardware mechanism**: a latch, a register delay, a bus conflict, a fetcher step, a counter edge. If the mechanism cannot be explained, the test stays red until it is understood, except under rule 8.
 2. **No tables of observed results** and no scenario-named functions (`tile2_phase6_prefers_x`, `observed_lcdc3_table`…).
-3. **No detection of ROMs, tests or code patterns** to change behaviour (title, checksum, PC, opcode sequences).
+3. **No detection of ROMs, tests or code patterns** to change behaviour (title, checksum, PC, opcode sequences). One scoped exception: the cartridge loader (`cart.c`) may read the ROM image once, when it is loaded, to choose the board its header does not declare (MBC1M, MMM01, M161, MBC30), with SameBoy's rules, or docboy's where SameBoy has none, each citing its source and with a unit test. The board then never changes while the core runs, and nothing else may look at the ROM to change behaviour (maintainer's decision, 2026-12-10; `docs/research/phase-10-notes.md`).
 4. **Every timing fix cites its source** in the commit or a comment: Pan Docs, GBCTR, a SameBoy line, a docboy line or a hardware test.
 5. **Held-out tests.** Each phase dossier names a few tests that are not debugged while the phase is developed; they are run when closing it. It is a discipline, not a mechanism: no tooling hides them and reading their source is allowed. If they fail, look for the mechanism, not a patch.
 6. **Demos and commercial ROMs are first-class tests** (Prehistorik Man, Demotronic, GBVideoPlayer, Pinball Fantasies…), compared frame by frame against SameBoy.
@@ -69,13 +69,14 @@ These rules exist because passing tests with hacks produces an emulator that fai
 | DMA (OAM + HDMA) | 600 |
 | Joypad | 250 |
 | Bus + memory map (without the cartridge) | 1,000 |
-| Cartridge + mappers (`cart.c`, one file per mapper, RTC, `.sav`) | 1,000 |
+| Cartridge loader (`cart.c`: header, board detection, dispatch, `.sav`) | 500 |
+| Each mapper file (one per chip with its variants and RTC: `mbc1.c` with MBC1M, `mbc3.c` with MBC30, `huc3.c`…) | 350 each |
 | Audio output module (outside the core, `src/audio/`; `docs/research/phase-8.md`, D28) | 600 |
 | Persistence codecs (outside the core; `docs/research/persistence-layer.md`) | 300 |
 | Persistence files (outside the core; same note) | 300 |
 | SDL3 frontend (outside the core, `src/frontends/sdl3/`; ROADMAP, phase 9; indicative only, see below) | 5,000 |
 
-   The core's rows (CPU to cartridge) are strict: exceeding one stops the work for a design review. The SDL3 frontend's row is indicative only: a player for day-to-day use grows with its options and menu, so exceeding it is reported when its phase closes and the maintainer sets the figure again. It was planned at 3,000 lines and set to 5,000 when phase 9 closed, with the frontend at 4,674 (maintainer's decision, 2026-12-09; `docs/research/phase-9.md`, "Closing review").
+   The cartridge is counted per file, not as one total, so that each new board adds a file without stretching the others; its files move to `src/core/cart/` at the start of phase 10 (maintainer's decision, 2026-12-10). The two rows replace a single row of 1,000 lines, which phase 7 closed at 833; today `cart.c` has 310 lines and the largest mapper file, `mbc3.c`, 307. The core's rows (CPU to cartridge) are strict: exceeding one stops the work for a design review. The SDL3 frontend's row is indicative only: a player for day-to-day use grows with its options and menu, so exceeding it is reported when its phase closes and the maintainer sets the figure again. It was planned at 3,000 lines and set to 5,000 when phase 9 closed, with the frontend at 4,674 (maintainer's decision, 2026-12-09; `docs/research/phase-9.md`, "Closing review").
 
 8. **Last-resort exception.** A test that stays red after its mechanism has been researched in depth (Pan Docs, GBCTR, hardware tests) and compared against SameBoy, docboy and other open-source emulators may be made to pass with a hack, only with the maintainer's explicit approval, recorded in the phase's decision log. The hack must:
    - be shaped like a mechanism: state the core can hold (a latch, a delay, a phase) and that reacts only to what the hardware sees. Following SameBoy's or docboy's own model of the case is allowed;

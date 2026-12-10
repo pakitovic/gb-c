@@ -107,7 +107,7 @@ pending switch, and keeps what is left of the delay if that is longer than
 its own (`MAX`). A write is compared with the rows wired, not with what bits
 5–4 read, so writing the rows wired meanwhile does nothing, and writing the
 pending selection again wires it at once (`memory.c:1597`). MGB has its own
-values (phase 15); SGB and CGB have none.
+values (phase 16); SGB and CGB have none.
 A write that leaves bits 5–4 alone does nothing. Pan Docs only says programs
 read `JOYP` several times "allowing the inputs to stabilize". No ROM test
 needs it (measured below); it is the delay of the matrix lines settling, so
@@ -158,7 +158,7 @@ step needed by a gate test (see "What SameBoy does on the gate tests"):
 In the HALT branch the CPU is halted with `just_halted`, as `HALT` leaves it.
 SameBoy also reads `[PC]` untimed on entry, which only matters for the OAM
 bug with `PC` in OAM; gb-c keeps it not emitted (`docs/research/phase-5.md`,
-D3, M6). CGB's speed-switch branches are phase 17.
+D3, M6). CGB's speed-switch branches are phase 18.
 
 ### M6. While stopped
 

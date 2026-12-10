@@ -288,7 +288,7 @@ registers and resolved on the read, as `cart.c` does for MBC1 today.
   CasualPokePlayer's ROMs and both left open in its TODO: the same
   contradiction M4 measures, met from the other side.
 - `mbc3-tester` stayed red because its loader capped MBC3 at 2 MiB; that ROM
-  needs MBC30, phase 20.
+  needs MBC30, phase 10.
 - A `rumble_on` flag polled once a frame, which samples the motor's pulses
   at random (D9).
 
@@ -338,7 +338,7 @@ D1–D9 were taken by the maintainer while the roadmap was refined
 3. **D3.** RTC time: emulated clocks, as `GB_RTC_MODE_ACCURATE`; the
    frontend passes the Unix time when it saves and loads the `.sav`, and
    the core advances the RTC by the time elapsed in between.
-4. **D4.** MBC1M and MBC30 move to phase 20; `multicart_rom_8Mb` leaves the
+4. **D4.** MBC1M and MBC30 move to phase 10; `multicart_rom_8Mb` leaves the
    gate.
 5. **D5.** Cartridge RAM stays in `gb_core_t`, `GB_CART_RAM_MAX` 128 KiB.
 6. **D6.** RTC latch: SameBoy's model to start with; the gate's latch tests
@@ -401,7 +401,7 @@ mapper registers (amended after the fifth step's review, maintainer's
 decision, 2026-12-07). Without a boot ROM
 the core starts at the post-boot state with the sub-second counter at 0;
 no gate ROM sees the difference (above). The counter is part of
-`gb_cart` and of the save state of phase 14, not of the `.sav`.
+`gb_cart` and of the save state of phase 11, not of the `.sav`.
 
 ### D15. Loading and saving the `.sav`, as SameBoy
 
@@ -611,7 +611,7 @@ reaches that clock (maintainer's decision,
 
 Outside this phase: c-sp `mbc3-tester` and docboy `zoomten/mbc30` need
 MBC30, docboy `mbc/huc3/*` needs HuC3, Mooneye `multicart_rom_8Mb` needs
-MBC1M (all phase 20); docboy's `rtc3test-{1,2,3}` are ax6's `rtc3test`
+MBC1M (all phase 10); docboy's `rtc3test-{1,2,3}` are ax6's `rtc3test`
 with the subtest preselected, the same ROM as the held-out. Blargg,
 SameSuite, AGE, wilbertpol and gambatte have no mapper test for this phase
 (gambatte's `sram` and `srambankchange` are about OAM DMA from RAM).
@@ -703,7 +703,7 @@ Open questions and loose ends, each resolved or deferred:
   docboy ROM, whose `.sav` comparison expects that difference (D21).
 - Open bus at `$A000–$BFFF` and an OAM DMA from absent RAM: `$FF`,
   deferred until a commercial ROM needs SameBoy's decay (D24).
-- MBC1M and MBC30: phase 20, with Mooneye `multicart_rom_8Mb`, c-sp
+- MBC1M and MBC30: phase 10, with Mooneye `multicart_rom_8Mb`, c-sp
   `mbc3-tester` and docboy `zoomten/mbc30`.
 - The 4 µs RTC access delay Pan Docs recommends: no test and no model in
   SameBoy or docboy; not emulated.
@@ -739,7 +739,7 @@ Cartridge and mappers at closing (2026-12-07): 833 of 1,000 (`cart.c`
 | 2026-12-06 | D18, second step: MBC1 moves to `mbc1.c` behind `cart.c`'s switch, its registers in a union of `gb_cart` (D11), with no change of behaviour. The loader decodes the type byte into mapper, RAM and battery and refuses every other type, repairing no header (D10). `GB_CART_RAM_MAX` is 128 KiB with a `_Static_assert`; the RAM size is the header's, uncapped, so an MBC1 with code `$04` holds 128 KiB as in SameBoy, though its bank bits reach 32 KiB (D5). ROM+RAM (`$08`, `$09`) loads, its RAM always on and `$0000–$7FFF` undecoded (D23). Unit tests: `test_cart`. |
 | 2026-12-06 | D18, third step: MBC2 in `mbc2.c` behind `cart.c`'s switch (M1, D12). The loader takes `$05` and `$06` (battery on `$06`) and gives both the chip's 512 cells whatever `$0149` says (SameBoy `mbc.c:211-212`). Address bit 8 picks RAMG or ROMB inside `$0000–$3FFF`, `$4000–$7FFF` decodes nothing; ROMB keeps 4 bits with 0 read as 1; a cell keeps the whole byte written and reads `value \| $F0`; disabled RAM reads `$FF` (D24). Mooneye's seven `emulator-only/mbc2` ROMs pass and leave the pending list. Unit tests: `test_mbc2`, and `test_cart`'s loader, battery and reset cases. Cartridge and mappers: 342 of 1,000 lines. |
 | 2026-12-06 | D18, fourth step: MBC5 in `mbc5.c` behind `cart.c`'s switch (M5, D13). The loader takes `$19`-`$1E` (RAM on `$1A`, `$1B`, `$1D`, `$1E`; battery on `$1B`, `$1E`; a motor on `$1C`-`$1E`; SameBoy `GB_cart_defs`, `mbc.c:30-35`). RAMG enables only on a full `$0A` (GBCTR; SameBoy `memory.c:874`); ROMB's low 8 bits at `$2000-$2FFF` and bit 8 at `$3000-$3FFF`, bank 0 valid in `$4000-$7FFF`, power-on 1 (`mbc.c:98-101`, `:278-282`); RAMB 4 bits at `$4000-$5FFF`; `$6000-$7FFF` decodes nothing. With a motor, RAMB bit 3 is the motor line and bits 0-2 select RAM (`memory.c:877-884`). The bus compares the line before and after each cartridge register write and calls `gb_callbacks.rumble` with the new line and `gb_clock_count()` at the write (D9, D16); nothing on reset or load. Mooneye's eight `emulator-only/mbc5` ROMs, `acceptance/oam_dma/sources-GS` and docboy's `mbc5_8mb_banks` pass and leave the pending list; `sameboy-compare --from 0000` finds no divergence on the ten in 4,000,000 instructions (`mbc5_8mb_banks` to its end, 2,254,423). Unit tests: `test_mbc5`, and `test_cart`'s loader and battery cases. Cartridge and mappers: 463 of 1,000 lines; bus 847 of 1,000. |
-| 2026-12-06 | D18, fourth step, independent review: `gb_reset()` and a successful `gb_load_rom()` call the rumble callback with 0 when the motor was on, so a frontend following the calls stops it, as SameBoy's reset zeroes `rumble_strength` and its next report is 0 (`Core/rumble.c`); with a motor, RAMB keeps bits 0-2 and the line is held apart, as SameBoy's `ram_bank` and `rumble_strength` (`memory.c:877-884`), which phase 14's save states will meet. `sameboy-compare --from 0000` on Mooneye `mbc5/rom_64Mb` and `oam_dma/sources-GS` is registered (3,300,000 instructions). |
+| 2026-12-06 | D18, fourth step, independent review: `gb_reset()` and a successful `gb_load_rom()` call the rumble callback with 0 when the motor was on, so a frontend following the calls stops it, as SameBoy's reset zeroes `rumble_strength` and its next report is 0 (`Core/rumble.c`); with a motor, RAMB keeps bits 0-2 and the line is held apart, as SameBoy's `ram_bank` and `rumble_strength` (`memory.c:877-884`), which phase 11's save states will meet. `sameboy-compare --from 0000` on Mooneye `mbc5/rom_64Mb` and `oam_dma/sources-GS` is registered (3,300,000 instructions). |
 | 2026-12-06 | D18, fifth step: MBC3 and its clock in `mbc3.c` behind `cart.c`'s switch (M2-M4, D12, D14, D20, D21). The loader takes `$0F`-`$13` (the clock on `$0F` and `$10`, RAM on `$10`, `$12`, `$13`, a battery on `$0F`, `$10`, `$13`; SameBoy `GB_cart_defs`, `mbc.c:20-24`). RAMG's low nibble `$A` enables; ROMB keeps 7 bits with 0 read as 1, never MBC30 (D10); RAMB keeps 3 bits and bit 3 maps the clock: selectors `$08`-`$0C` show the latched S, M, H, DL and DH, `$0D`-`$0F` read `$FF` and keep nothing; with a clock RAM banks 4-7 reach nothing, without one they alias 0-3 and bit 3 maps no clock (SameBoy `memory.c:414-452`, `:858-870`, `:1286-1314`). Any write to `$6000`-`$7FFF` latches (D20). A register write keeps only its bits and a write to S clears the sub-second counter; a second is 4,194,304 clocks; S, M and H wrap at their widths after the increment (D21), so 63 in S becomes 0 with no carry. docboy keeps the 8-bit sum and masks on read, so the two part 60 seconds after such a write; no test sees it. DH bit 6 halts the clock and holds the sub-second counter. The clock runs lazily: only a write can see it (a read shows the latched copy), so the bus runs it up to the current clock before each write to the cartridge (`gb_cart_advance()`), STOP and HALT included, and `gb_reset()` and `gb_load_rom()` restart it (D14). docboy's 21 MBC3 ROMs pass (the three edge-only latch ROMs to their `EXPECT fail`), with CasualPokePlayer's three, and the pending list is empty; `sameboy-compare --from 0000` finds no divergence on 23 of the 24 in up to 4,000,000 instructions (`mbc3_rtc_gb_stopped_recover` with B at 22,020,188 clocks after `$0100`, to its end), and on `write_out_of_range_tick` diverges where D21 departs from SameBoy. `--from 0100` diverges on clock ROMs, since SameBoy's clock has run through its boot ROM and gb-c's starts at `$0100`. Unit tests: `test_mbc3`, and `test_cart`'s loader case. Cartridge and mappers: 679 of 1,000 lines; bus 860 of 1,000. |
 | 2026-12-07 | D18, fifth step, independent review (h1, h2): `gb_reset()` cleared the clock, where SameBoy keeps its `rtc` section through `GB_reset()` (`gb.c:1713-1716`) and the hardware keeps it on the cartridge's battery. D14 amended (maintainer's decision): `gb_reset()` runs the clock up to the reset and keeps it, registers, latched copy and sub-second counter; only `gb_cart_load()` starts it at 0. New `test_mbc3` cases cover the reset and `gb_load_rom()` restarting the clock at the current clock, whose mutant had survived (h2). |
 | 2026-12-07 | D18, sixth step: the `.sav` (M9, D1, D15). `gb_battery_size()` is the RAM plus 48 bytes with MBC3's clock, 0 without a battery or with neither (SameBoy `GB_save_battery_size()`, `gb.c:827-844`). `gb_save_battery()` writes the RAM, then the live and latched registers as little-endian words and the time passed in (`gb.c:846-890`); a NULL or short buffer is `GB_ERR_INVALID_ARGUMENT`, as SameBoy's `EIO`. `gb_load_battery()` runs the lazy clock up to the load, copies as much RAM as the buffer holds (`gb.c:974`), and with exactly 48 bytes after the RAM takes both register sets, each to its bits (D21), and advances the live clock from the footer's time as `GB_rtc_set_time()` (`timing.c:345-417`), the days at once; with no such footer, or a time after the one passed in or before 1997, it sets DH's carry (`gb.c:1054-1069`). The core-level code is in `cart.c` and `mbc3.c`; cartridge and mappers: 833 of 1,000 lines. Unit tests: `test_battery` (19 cases). `sameboy-compare battery` leaves its pending list empty: 40 of the 41 battery ROMs give SameBoy's `.sav` byte for byte but the time, and reload to the same reads; docboy's `mbc3_rtc_write_out_of_range_tick` differs where D21 departs from SameBoy (S written `$7B`: gb-c keeps 59 and carries, SameBoy counts on from 123), registered expecting that one difference. |

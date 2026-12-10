@@ -705,7 +705,7 @@ void gb_apu_run(gb_core_t *gb)
             late = 1;
         } else if (apu->wave.bugged_read) {
             /* Only an odd count reaches here: the CGB's double speed
-             * (phase 17). A single-speed DMG owes 2 cycles a step and the
+             * (phase 18). A single-speed DMG owes 2 cycles a step and the
              * late read is due within 2. */
             apu->wave.bugged_read = (uint8_t)(apu->wave.bugged_read - n);
         }
@@ -1136,7 +1136,7 @@ static void trigger_wave(gb_core_t *gb)
  * alignment and every countdown it loads are even, and it starts CH4 only
  * on an alignment that is a multiple of 4 (write_nr44()): SameBoy's
  * branches for an odd alignment, an alignment of 2 mod 4, a countdown of
- * 1 (1314-1317) and double speed are the CGB's (phase 17) and are left
+ * 1 (1314-1317) and double speed are the CGB's (phase 18) and are left
  * out, and the LFSR starts at 0 (1424-1431). */
 static void prepare_noise(gb_core_t *gb)
 {
