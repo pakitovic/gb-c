@@ -461,8 +461,11 @@ its version is not the pinned one; CI always uses the pin.
   shown frame (three back with fast forward held); pause when the buffer
   is empty.
 - **Memory:** a ring of sequences in one pool allocated at start-up; length
-  120 s by default (SameBoy's), a memory cap of 256 MiB by default (D13's
-  options), whichever is reached first drops the oldest sequence.
+  120 s by default (SameBoy's), a memory cap of 256 MB by default (D13's
+  options), whichever is reached first drops the oldest sequence. The cap
+  counts decimal megabytes of 1,000,000 bytes, as the menu shows them
+  (64 MB, 128 MB, 256 MB, 512 MB, 1 GB; maintainer's decision,
+  2026-12-10).
 
 ### D19. Pacing numbers
 
@@ -950,7 +953,7 @@ recorded.
 | D2, D10, D16 | `gb_set_hidden_layers()`, three AND masks in `output_pixel()` and the debug-only window flag; kept by `gb_reset()` and set again after a restore | `src/core/ppu.c`, `tests/unit/test_ppu.c` (`test_layers_*`), `tests/frontend/test_loop.c` |
 | D3, D15 | `src/persist/` with `include/gb/gb_persist.h`, codecs and files apart | PR #120 |
 | D4, D17, D28 | `gb_audio_set_muted()`, a mask on the `NR51` routing in `src/audio/`; the core gets nothing | `tests/unit/test_audio.c` (`test_mute_*`) |
-| D5, D18, D31 | One snapshot per frame, a key every 255 frames (`GBF_REWIND_PER_KEY`), differences against the key; SameBoy's cadence; 120 s and 256 MiB by default | `loop/rewind.c`, `tests/frontend/test_rewind.c` |
+| D5, D18, D31 | One snapshot per frame, a key every 255 frames (`GBF_REWIND_PER_KEY`), differences against the key; SameBoy's cadence; 120 s and 256 MB (decimal) by default | `loop/rewind.c`, `tests/frontend/test_rewind.c` |
 | D7, D30 | The menu over the picture, SDL3's file dialog, hotkeys with on-screen text, `settings.txt`; text drawn with `SDL_RenderDebugText()` | `loop/menu.c`, `sdl/menu.c`, "The menu, as built" |
 | D8, D20, D21 | `gb-romtest --hashes` and `gb-headless`, one test per ROM of D21 with three runs (bench, loop, loop rewound) | `tests/roms/frontend.cmake`, `cmake/GbHeadlessTest.cmake` |
 | D9 | Over budget: see "Line budget at closing" below | `AGENTS.md` |

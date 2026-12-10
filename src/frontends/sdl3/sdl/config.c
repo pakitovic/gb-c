@@ -21,7 +21,8 @@
  *   blending       0 or 1
  *   volume, mute   0 to 100; 0 or 1
  *   fast_forward   2, 4 or 0 for no cap
- *   rewind_seconds, rewind_megabytes
+ *   rewind_seconds, rewind_megabytes   the rewind's length, and its
+ *                  memory cap in decimal megabytes (1,000,000 bytes)
  *   audio_target, audio_cap   in sample frames at 48 kHz (D19)
  *   boot_rom_dir, skip_boot_rom   the folder holding dmg_boot.bin, checked
  *                  by its SHA-256; 1 runs without it
