@@ -16,7 +16,7 @@ typedef struct gb_cart gb_cart;
 #define GB_RTC_REGS 5u
 typedef struct gb_mbc3 {
     uint8_t ramg;       /* 1 when $xA was last written to $0000-$1FFF */
-    uint8_t romb;       /* 7 bits */
+    uint8_t romb;       /* 8 bits; an MBC3 reads 7 */
     uint8_t ramb;       /* 3 bits */
     uint8_t rtc_mapped; /* RAMB bit 3: $A000-$BFFF shows a clock register */
     uint8_t live[GB_RTC_REGS];
