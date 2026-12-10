@@ -135,11 +135,12 @@ static void test_power_on_maps_banks_0_and_1(gbt_ctx *t)
 }
 
 /* ROMB keeps 7 bits over $2000-$3FFF, and 0 maps bank 1 (Pan Docs; SameBoy
- * & 0x7F then 0 -> 1, mbc.c:88-97). An MBC3 is never MBC30 here (D10): on
- * a 4 MiB ROM, $80 still maps bank 1 and $FF bank 127. */
+ * & 0x7F then 0 -> 1, mbc.c:88-97). On a 2 MiB ROM, the largest that is no
+ * MBC30 (phase-10.md, D9), $80 maps bank 1, where an 8-bit ROMB would map
+ * bank 128, wrapped to 0, and $FF bank 127. */
 static void test_romb_is_seven_bits_and_zero_means_one(gbt_ctx *t)
 {
-    bench *b = bench_new(0x400000u, 0x11, 0x00);
+    bench *b = bench_new(0x200000u, 0x11, 0x00);
 
     w(b, 0x2000u, 0x00);
     GBT_CHECK(t, r(b, 0x4000u) == 1u);

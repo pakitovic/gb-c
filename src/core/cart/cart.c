@@ -5,126 +5,49 @@
  * core. A cartridge with no mapper, ROM only or ROM+RAM, is handled here
  * (Pan Docs, "No MBC"); MBC1 is mbc1.c, MBC2 mbc2.c, MBC3 mbc3.c and its
  * clock mbc3_rtc.c, MBC5 mbc5.c. The battery's .sav buffer is built and
- * read here (D15).
+ * read here (D15). The board is read off the ROM by board.c.
  */
 #include "cart.h"
 
 #include <string.h>
 
 /* Header fields (Pan Docs, "The Cartridge Header"). */
-#define HEADER_END     0x0150u
-#define HEADER_TYPE    0x0147u
-#define HEADER_RAMSIZE 0x0149u
+#define HEADER_END 0x0150u
 
-/* SameBoy's rounded_rom_size() (gb.c): the bank count rounded up to a
- * power of two, at least 32 KiB. Done on a uint32_t: MBC5, the widest
- * mapper here, addresses at most 8 MiB. */
-static uint32_t rom_mask_for(size_t size)
+/* A board detected before its step lands is refused (D15): MBC1M and
+ * MBC30 (step 3), M161 and HuC1 (step 4), MMM01 (step 5), HuC3 (step 6).
+ * Each step removes its own line. */
+static int board_built(const gb_cart_board *board)
 {
-    uint32_t rounded = 0x8000u;
-
-    while (rounded < size && rounded < 0x80000000u)
-        rounded <<= 1;
-    return rounded - 1u;
-}
-
-/* RAM size code at $0149: 0, 2, 8, 32, 128 and 64 KiB for codes 0-5, and
- * nothing for an undefined code (Pan Docs, "The Cartridge Header"; SameBoy
- * ram_sizes[], mbc.c:223). No cap below the largest code (D5): a mapper
- * whose bank bits reach less addresses part of it, as in SameBoy. */
-#define RAM_2K   0x800u
-#define RAM_8K   0x2000u
-#define RAM_32K  0x8000u
-#define RAM_64K  0x10000u
-#define RAM_128K 0x20000u
-#define MBC2_RAM 0x200u
-
-_Static_assert(RAM_2K <= GB_CART_RAM_MAX && RAM_8K <= GB_CART_RAM_MAX
-                   && RAM_32K <= GB_CART_RAM_MAX && RAM_64K <= GB_CART_RAM_MAX
-                   && RAM_128K <= GB_CART_RAM_MAX,
-               "gb_cart holds every RAM size a header declares (D5)");
-
-static uint32_t ram_size_for(uint8_t code)
-{
-    static const uint32_t sizes[6] = {0u,      RAM_2K,   RAM_8K,
-                                      RAM_32K, RAM_128K, RAM_64K};
-
-    return code < 6u ? sizes[code] : 0u;
-}
-
-/* What the type byte at $0147 says (Pan Docs, "The Cartridge Header";
- * SameBoy GB_cart_defs, mbc.c). */
-typedef struct cart_type {
-    uint8_t mapper;  /* GB_MAPPER_* */
-    uint8_t ram;     /* 1 when the type wires RAM */
-    uint8_t battery; /* 1 when the type keeps it with a battery */
-    uint8_t rumble;  /* 1 when the type has a motor */
-    uint8_t rtc;     /* 1 when the type has MBC3's clock */
-} cart_type;
-
-/* The loader is strict (docs/research/phase-7.md, D10): a type maps to
- * its mapper or is refused, never to a nearby one, and none of SameBoy's
- * header repairs (mbc.c:189-206, M8) enters, since they read the ROM's
- * size or contents (AGENTS.md, rule 3). One row per type, as Pan Docs'
- * table: mapper, RAM, battery, motor, clock. */
-static int decode_type(uint8_t type, cart_type *out)
-{
-    /* clang-format off */
-    static const struct { uint8_t type; cart_type def; } types[] = {
-        {0x00, {GB_MAPPER_NONE, 0u, 0u, 0u, 0u}}, /* ROM only */
-        {0x01, {GB_MAPPER_MBC1, 0u, 0u, 0u, 0u}}, /* MBC1 */
-        {0x02, {GB_MAPPER_MBC1, 1u, 0u, 0u, 0u}}, /* MBC1+RAM */
-        {0x03, {GB_MAPPER_MBC1, 1u, 1u, 0u, 0u}}, /* MBC1+RAM+BATTERY */
-        {0x05, {GB_MAPPER_MBC2, 1u, 0u, 0u, 0u}}, /* MBC2 */
-        {0x06, {GB_MAPPER_MBC2, 1u, 1u, 0u, 0u}}, /* MBC2+BATTERY */
-        {0x08, {GB_MAPPER_NONE, 1u, 0u, 0u, 0u}}, /* ROM+RAM */
-        {0x09, {GB_MAPPER_NONE, 1u, 1u, 0u, 0u}}, /* ROM+RAM+BATTERY */
-        {0x0F, {GB_MAPPER_MBC3, 0u, 1u, 0u, 1u}}, /* MBC3+TIMER+BATTERY */
-        {0x10, {GB_MAPPER_MBC3, 1u, 1u, 0u, 1u}}, /* MBC3+TIMER+RAM+BATTERY */
-        {0x11, {GB_MAPPER_MBC3, 0u, 0u, 0u, 0u}}, /* MBC3 */
-        {0x12, {GB_MAPPER_MBC3, 1u, 0u, 0u, 0u}}, /* MBC3+RAM */
-        {0x13, {GB_MAPPER_MBC3, 1u, 1u, 0u, 0u}}, /* MBC3+RAM+BATTERY */
-        {0x19, {GB_MAPPER_MBC5, 0u, 0u, 0u, 0u}}, /* MBC5 */
-        {0x1A, {GB_MAPPER_MBC5, 1u, 0u, 0u, 0u}}, /* MBC5+RAM */
-        {0x1B, {GB_MAPPER_MBC5, 1u, 1u, 0u, 0u}}, /* MBC5+RAM+BATTERY */
-        {0x1C, {GB_MAPPER_MBC5, 0u, 0u, 1u, 0u}}, /* MBC5+RUMBLE */
-        {0x1D, {GB_MAPPER_MBC5, 1u, 0u, 1u, 0u}}, /* MBC5+RUMBLE+RAM */
-        {0x1E, {GB_MAPPER_MBC5, 1u, 1u, 1u, 0u}}, /* MBC5+RUMBLE+RAM+BATTERY */
-    };
-    /* clang-format on */
-    size_t i;
-
-    for (i = 0; i < sizeof types / sizeof types[0]; i++) {
-        if (types[i].type == type) {
-            *out = types[i].def;
-            return 1;
-        }
-    }
-    return 0;
+    if (board->mbc1m || board->mbc30)
+        return 0;
+    if (board->mapper == GB_MAPPER_M161 || board->mapper == GB_MAPPER_HUC1)
+        return 0;
+    if (board->mapper == GB_MAPPER_MMM01)
+        return 0;
+    if (board->mapper == GB_MAPPER_HUC3)
+        return 0;
+    return 1;
 }
 
 gb_status gb_cart_load(gb_cart *cart, const uint8_t *rom, size_t size)
 {
-    cart_type type;
+    gb_cart_board board;
 
     if (rom == NULL)
         return GB_ERR_INVALID_ARGUMENT;
     if (size < HEADER_END)
         return GB_ERR_BAD_ROM;
-    if (!decode_type(rom[HEADER_TYPE], &type))
+    if (!gb_cart_detect(rom, size, &board) || !board_built(&board))
         return GB_ERR_UNSUPPORTED;
     cart->rom = rom;
     cart->rom_size = size;
-    cart->rom_mask = rom_mask_for(size);
-    cart->mapper = type.mapper;
-    cart->battery = type.battery;
-    cart->rumble = type.rumble;
-    cart->rtc = type.rtc;
-    cart->ram_size = type.ram ? ram_size_for(rom[HEADER_RAMSIZE]) : 0u;
-    /* MBC2's RAM is the chip's own 512 cells, whatever $0149 says (Pan
-     * Docs, "MBC2"; SameBoy mbc.c:211-212). */
-    if (type.mapper == GB_MAPPER_MBC2)
-        cart->ram_size = MBC2_RAM;
+    cart->rom_mask = board.rom_mask;
+    cart->mapper = board.mapper;
+    cart->battery = board.battery;
+    cart->rumble = board.rumble;
+    cart->rtc = board.rtc;
+    cart->ram_size = board.ram_size;
     memset(cart->ram, 0xFF, sizeof cart->ram);
     /* A new cartridge's registers and clock start at 0 (D14); a reset
      * later keeps the clock (gb_cart_reset()). */
