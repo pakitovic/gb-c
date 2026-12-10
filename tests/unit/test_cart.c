@@ -266,7 +266,7 @@ static void test_detect_mmm01_by_its_menu(gbt_ctx *t)
     rom[0x20000u - MENU + 0x0147u] = 0x0D;
     rom[0x20000u - MENU + 0x0149u] = 0x02;
     GBT_CHECK(t, detect(rom, 0x20000u, &board));
-    GBT_CHECK(t, board.mapper == GB_MAPPER_MMM01);
+    GBT_CHECK(t, board.mapper == GB_MAPPER_MMM01 && !board.menu_first);
     GBT_CHECK(t, board.battery == 1u && board.ram_size == 0x2000u);
 
     rom[0x20000u - MENU + 0x0133u] ^= 0x01u;
@@ -279,10 +279,11 @@ static void test_detect_mmm01_by_its_menu(gbt_ctx *t)
     free(rom);
 }
 
-/* Mani's 4 in 1 menus declare MBC3, $11: SameBoy takes them as MMM01 with
- * no RAM, type $0B, whatever their $0149 says (mbc.c:173-176). $12 is no
- * such menu. Each Mani dump also passes the MBC1M test (M7), so MMM01
- * comes first. */
+/* Mani's 4 in 1 menus declare MBC3, $11: SameBoy takes them as MMM01,
+ * type $0B (mbc.c:173-176), with no RAM whatever the menu's $0149 says, but
+ * for its repair when the first game's $0149 is not 0 (mbc.c:192-198),
+ * which gb-c leaves out (phase-7.md, D10). $12 is no such menu. Each Mani
+ * dump also passes the MBC1M test (M7), so MMM01 comes first. */
 static void test_detect_mani_menus_as_mmm01(gbt_ctx *t)
 {
     uint8_t *rom = image_new(0x80000u, 0x01, 0x00);
@@ -304,7 +305,8 @@ static void test_detect_mani_menus_as_mmm01(gbt_ctx *t)
 }
 
 /* A front type $0B-$0D is an MMM01 whose menu was dumped first (SameBoy
- * rotates its copy, mbc.c:161-167): its own header gives the RAM. */
+ * rotates its copy, mbc.c:161-167): its own header gives the RAM, and the
+ * board says where the menu is, for the mapper (D11). */
 static void test_detect_mmm01_by_its_front_type(gbt_ctx *t)
 {
     uint8_t *rom = image_new(0x20000u, 0x0C, 0x03);
@@ -314,7 +316,7 @@ static void test_detect_mmm01_by_its_front_type(gbt_ctx *t)
     rom[0x20000u - MENU + 0x0147u] = 0x11;
     rom[0x20000u - MENU + 0x0149u] = 0x00;
     GBT_CHECK(t, detect(rom, 0x20000u, &board));
-    GBT_CHECK(t, board.mapper == GB_MAPPER_MMM01);
+    GBT_CHECK(t, board.mapper == GB_MAPPER_MMM01 && board.menu_first);
     GBT_CHECK(t, board.ram_size == 0x8000u && board.battery == 0u);
     free(rom);
 }
@@ -356,6 +358,17 @@ static void test_detect_m161_by_its_title(gbt_ctx *t)
     rom[0x0147] = 0x20; /* MBC6, unknown to the table */
     GBT_CHECK(t, detect(rom, 0x40000u, &board));
     GBT_CHECK(t, board.mapper == GB_MAPPER_M161);
+
+    /* An MMM01 wins over the title (M7; docboy checks is_mmm01() first,
+     * factory.cpp:364-369), by its menu or by its front type. */
+    put_logo(rom, 0x40000u - MENU);
+    rom[0x40000u - MENU + 0x0147u] = 0x11;
+    GBT_CHECK(t, detect(rom, 0x40000u, &board));
+    GBT_CHECK(t, board.mapper == GB_MAPPER_MMM01);
+    rom[0x40000u - MENU + 0x0147u] = 0x00;
+    rom[0x0147] = 0x0B;
+    GBT_CHECK(t, detect(rom, 0x40000u, &board));
+    GBT_CHECK(t, board.mapper == GB_MAPPER_MMM01);
 
     rom[0x0147] = 0x10;
     rom[0x013D] = 'U';

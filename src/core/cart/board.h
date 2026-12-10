@@ -8,9 +8,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* The boards gb-c knows. Stored as a uint8_t, never as an enum.
- * GB_MAPPER_NONE covers ROM only and ROM+RAM: no chip decodes $0000-$7FFF,
- * and RAM, when the header gives some, is wired to $A000-$BFFF. */
+/* The boards gb-c knows, as a uint8_t. GB_MAPPER_NONE is ROM only and
+ * ROM+RAM: no chip decodes $0000-$7FFF; RAM, if any, is at $A000-$BFFF. */
 #define GB_MAPPER_NONE  0u
 #define GB_MAPPER_MBC1  1u
 #define GB_MAPPER_MBC2  2u
@@ -33,6 +32,10 @@ typedef struct gb_cart_board {
     uint8_t rtc;   /* the board's own clock: MBC3's, or HuC3's */
     uint8_t mbc1m; /* an MBC1 wired as MBC1M (D10) */
     uint8_t mbc30; /* an MBC3 that is an MBC30 (D10) */
+    /* An MMM01 whose menu was dumped first, at $0000, not in the last
+     * 32 KiB where the chip maps it (SameBoy rotates such a copy,
+     * mbc.c:161-167; D9, D11). */
+    uint8_t menu_first;
 } gb_cart_board;
 
 /* Reads the board off an image of size bytes, at least $0150, once, at

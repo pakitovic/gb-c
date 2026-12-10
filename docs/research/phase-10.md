@@ -385,7 +385,13 @@ are refused until step 3, as the other boards until theirs; an MBC3 of
 more than 2 MiB that phase 7 ran as a plain MBC3 is now an MBC30. docboy's
 second title rule for MMM01 (`BOUKENJIMA2 SET`, `factory.cpp:182`) does not
 enter: SameBoy's `$11` rule already finds that menu, and rule 3's
-exception allows one title (D3).
+exception allows one title (D3). The board records whether an MMM01's menu
+was dumped first (`menu_first`), so that step 5 maps it by address
+arithmetic without reading the ROM again (rule 3). SameBoy's repair that
+turns a `$0B` into `$0C` when the first game's `$0149` is not 0
+(`mbc.c:192-198`) reaches the Mani `$11` menus; like every repair it does
+not enter (phase 7, D10), so step 5 checks both `$0149` bytes of the local
+MMM01 dumps before comparing them with SameBoy.
 
 ### D10. MBC1M and MBC30 as SameBoy's
 

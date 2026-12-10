@@ -1,9 +1,7 @@
 /*
  * board.c - which board a ROM image is for (docs/research/phase-10.md, M7,
- * D9): the loader's table of header types and the rules that tell the
- * boards no header declares. It reads the image once, when it is loaded,
- * under the scoped exception to AGENTS.md's rule 3, and nothing here runs
- * while the core does. cart.c loads the board it returns.
+ * D9): the loader's type table and the rules for the boards no header
+ * declares, read once at load (AGENTS.md, rule 3's scoped exception).
  */
 #include "board.h"
 
@@ -11,16 +9,21 @@
 
 #include <string.h>
 
-/* Header fields (Pan Docs, "The Cartridge Header"). */
+/* Header fields (Pan Docs, "The Cartridge Header"), and the board's. */
 #define HEADER_LOGO    0x0104u
 #define HEADER_TITLE   0x0134u
 #define HEADER_TYPE    0x0147u
 #define HEADER_RAMSIZE 0x0149u
 #define LOGO_SIZE      0x30u
+#define MENU_SIZE      0x8000u   /* an MMM01's menu: the last 32 KiB */
+#define MBC1M_GAME     0x40000u  /* an MBC1M's second game */
+#define MBC1M_MIN      0x44000u  /* SameBoy's least MBC1M image */
+#define MBC30_ROM      0x200000u /* an MBC3 addresses at most 2 MiB */
+#define M161_TITLE     "TETRIS SET"
+#define M161_LENGTH    10u
 
-/* SameBoy's rounded_rom_size() (gb.c): the bank count rounded up to a
- * power of two, at least 32 KiB. Done on a uint32_t: MBC5, the widest
- * mapper here, addresses at most 8 MiB. */
+/* SameBoy's rounded_rom_size() (gb.c): the size rounded up to a power of
+ * two, at least 32 KiB, on a uint32_t (MBC5 addresses at most 8 MiB). */
 static uint32_t rom_mask_for(size_t size)
 {
     uint32_t rounded = 0x8000u;
@@ -34,34 +37,23 @@ static uint32_t rom_mask_for(size_t size)
  * nothing for an undefined code (Pan Docs, "The Cartridge Header"; SameBoy
  * ram_sizes[], mbc.c:223). No cap below the largest code (D5): a mapper
  * whose bank bits reach less addresses part of it, as in SameBoy. */
-#define RAM_2K   0x800u
-#define RAM_8K   0x2000u
 #define RAM_32K  0x8000u
-#define RAM_64K  0x10000u
-#define RAM_128K 0x20000u
 #define MBC2_RAM 0x200u
 
-_Static_assert(RAM_2K <= GB_CART_RAM_MAX && RAM_8K <= GB_CART_RAM_MAX
-                   && RAM_32K <= GB_CART_RAM_MAX && RAM_64K <= GB_CART_RAM_MAX
-                   && RAM_128K <= GB_CART_RAM_MAX,
-               "gb_cart holds every RAM size a header declares (D5)");
+_Static_assert(0x20000u <= GB_CART_RAM_MAX, "gb_cart holds the largest RAM");
 
 static uint32_t ram_size_for(uint8_t code)
 {
-    static const uint32_t sizes[6] = {0u,      RAM_2K,   RAM_8K,
-                                      RAM_32K, RAM_128K, RAM_64K};
+    static const uint32_t sizes[6] = {0u,      0x800u,   0x2000u,
+                                      0x8000u, 0x20000u, 0x10000u};
 
     return code < 6u ? sizes[code] : 0u;
 }
 
-/* What the type byte at $0147 says (Pan Docs, "The Cartridge Header";
- * SameBoy GB_cart_defs, mbc.c). */
+/* What the type byte at $0147 says: mapper, and 1 or 0 for RAM, battery,
+ * motor and clock (Pan Docs, "The Cartridge Header"). */
 typedef struct cart_type {
-    uint8_t mapper;  /* GB_MAPPER_* */
-    uint8_t ram;     /* 1 when the type wires RAM */
-    uint8_t battery; /* 1 when the type keeps it with a battery */
-    uint8_t rumble;  /* 1 when the type has a motor */
-    uint8_t rtc;     /* 1 when the type has a clock: MBC3, HuC3 */
+    uint8_t mapper, ram, battery, rumble, rtc;
 } cart_type;
 
 /* The loader is strict (docs/research/phase-7.md, D10): a type maps to
@@ -111,13 +103,6 @@ static int decode_type(uint8_t type, cart_type *out)
     return 0;
 }
 
-#define MENU_SIZE   0x8000u   /* an MMM01's menu: the last 32 KiB */
-#define MBC1M_GAME  0x40000u  /* an MBC1M's second game */
-#define MBC1M_MIN   0x44000u  /* SameBoy's least MBC1M image */
-#define MBC30_ROM   0x200000u /* an MBC3 addresses at most 2 MiB */
-#define M161_TITLE  "TETRIS SET"
-#define M161_LENGTH 10u
-
 static int is_mmm01_type(uint8_t type)
 {
     return type >= 0x0Bu && type <= 0x0Du;
@@ -154,6 +139,8 @@ static int logo_repeats(const uint8_t *rom, size_t size, uint32_t base)
  *    type $0B-$0D, or $11, Mani's 4 in 1 menus, taken as $0B (SameBoy
  *    GB_configure_cart(), mbc.c:161-178). The menu's header gives the RAM
  *    (mbc.c:222-224). It comes first: Mani's dumps pass the MBC1M test.
+ *    SameBoy's repair that gives a $0B RAM when the first game's $0149 is
+ *    not 0 (mbc.c:192-198) does not enter (phase-7.md, D10).
  * 2. M161: the title TETRIS SET, whatever the type byte (docboy
  *    is_m161(), cartridge/factory.cpp:185-189), the one title this
  *    exception allows (D3); SameBoy has no M161.
@@ -181,6 +168,7 @@ int gb_cart_detect(const uint8_t *rom, size_t size, gb_cart_board *board)
     }
     memset(board, 0, sizeof *board);
     board->rom_mask = image - 1u;
+    board->menu_first = header == 0u && is_mmm01_type(type);
     if (!is_mmm01_type(type)
         && memcmp(rom + HEADER_TITLE, M161_TITLE, M161_LENGTH) == 0) {
         board->mapper = GB_MAPPER_M161;
@@ -195,9 +183,8 @@ int gb_cart_detect(const uint8_t *rom, size_t size, gb_cart_board *board)
     board->ram_size =
         def.ram ? ram_size_for(image_byte(rom, size, header + HEADER_RAMSIZE))
                 : 0u;
-    /* MBC2's RAM is the chip's own 512 cells, whatever $0149 says (Pan
-     * Docs, "MBC2"; SameBoy mbc.c:211-212). */
-    if (def.mapper == GB_MAPPER_MBC2)
+    /* MBC2's RAM is its own 512 cells, whatever $0149 says (Pan Docs). */
+    if (def.mapper == GB_MAPPER_MBC2) /* SameBoy mbc.c:211-212 */
         board->ram_size = MBC2_RAM;
     board->mbc1m = def.mapper == GB_MAPPER_MBC1 && image >= MBC1M_MIN
                    && logo_repeats(rom, size, MBC1M_GAME);
