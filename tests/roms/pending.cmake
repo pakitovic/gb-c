@@ -214,4 +214,26 @@
 # CH4 (D22, seventh step) has no gate ROM in this list: docboy's two ch4
 # length ROMs passed before it and still pass. It is judged by
 # sameboy-compare audio (tests/sameboy-compare/).
-set(GB_ROM_PENDING)
+#
+# Phase 10 registers its gate lists with every test pending
+# (docs/research/phase-10.md, D15, first step): the loader still refuses
+# HuC3 and runs MBC1M and MBC30 as a plain MBC1 and MBC3. Each later step
+# removes the tests of the boards it lands: MBC1M and MBC30 (third step),
+# HuC3 (sixth).
+set(GB_ROM_PENDING
+  # MBC1M (D10).
+  mooneye-emulator-only-mbc1-multicart-rom-8mb
+  # MBC30 (D10).
+  mbc3-tester
+  docboy-zoomten-mbc30-rom
+  docboy-zoomten-mbc30-ram
+  # HuC3 (D18, D19).
+  docboy-huc3-command-10
+  docboy-huc3-command-3x
+  docboy-huc3-command-4x
+  docboy-huc3-command-5x
+  docboy-huc3-command-62
+  docboy-huc3-ram-ro
+  docboy-huc3-ram-rw
+  docboy-huc3-scratchpad
+  docboy-huc3-tick)

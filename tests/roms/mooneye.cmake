@@ -174,8 +174,8 @@ gb_rom_test(mooneye-acceptance-serial-boot-sclk-align-dmgabcmgb PHASE 3
 
 # --- emulator-only/mbc1 (phase-3.md, D7) ---
 # Verified by their author on a flash cartridge with a genuine MBC1B1 chip;
-# none waits on LY. multicart_rom_8Mb (MBC1M) is phase 10: a multicart
-# cannot be told from its header (GBCTR, "MBC1 multicarts").
+# none waits on LY. multicart_rom_8Mb (MBC1M) is phase 10, below: a
+# multicart cannot be told from its header (GBCTR, "MBC1 multicarts").
 #
 # Budgets: gb-cycle's timeout_frames for mooneye-emulator-mbc1-mbc5 (data,
 # not logic): the bits_* tests sweep whole register ranges and need more
@@ -195,6 +195,15 @@ while(gb_mooneye_mbc1)
     DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES ${frames}
     LABELS gate)
 endwhile()
+
+# --- emulator-only/mbc1/multicart_rom_8Mb (phase-10.md, D14) ---
+# The MBC1M wiring (M1), told from a plain MBC1 by the loader once at load
+# (D9). Same budget as the other 1 MiB ROMs of the folder.
+gb_rom_test(mooneye-emulator-only-mbc1-multicart-rom-8mb PHASE 10
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/emulator-only/mbc1/multicart_rom_8Mb.gb
+  DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 180
+  LABELS gate)
 
 # --- Phase 4 -----------------------------------------------------------------
 
