@@ -123,6 +123,12 @@ These rules exist because passing tests with hacks produces an emulator that fai
 
   Example: `feat/sm83-alu-flags`.
 - **Commit messages in English**, imperative mood, `<type>: <summary>` (e.g. `fix: delay TIMA reload by one M-cycle`). The body explains the why and cites the hardware source.
+- **Clean up after a merge.** Once a PR is merged on GitHub, the session that worked on it in a local clone (above all on the maintainer's Mac, in `~/workspace/gb-c` or a sibling worktree such as `~/workspace/gb-c-pr131`) removes what it created there for that PR, so the clone holds no stale branches or worktrees:
+  1. Check first: the PR reports `merged`; the local branch's tip is the PR's head commit (a squash merge leaves those commits outside `main`, so this, not `git branch -d`, shows nothing is lost); and `git status` in the worktree shows no changes. If any check fails, stop and ask the maintainer.
+  2. Remove the worktree with `git worktree remove <path>` (its build directories go with it), then the branch with `git branch -D <branch>`, then run `git worktree prune` and `git fetch --prune`.
+  3. Leave the main clone on `main`, up to date: `git switch main && git pull --ff-only`, unless it has changes of its own, which are reported, never discarded.
+
+  Never delete unmerged work, a branch or worktree another thread is still using, or anything the session did not create. The asset cache (`~/.cache/gb-c-assets`) stays.
 
 ## Working with Claude Code Projects (or any parallel agents)
 
