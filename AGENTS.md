@@ -130,6 +130,8 @@ These rules exist because passing tests with hacks produces an emulator that fai
 
   Never delete unmerged work, a branch or worktree another thread is still using, or anything the session did not create. The asset cache (`~/.cache/gb-c-assets`) stays.
 
+  A project thread that runs a Remote Control session on the maintainer's Mac leaves a worktree there (`~/.claude/worktrees/gb-c/<name>`, on a `claude/...` branch) and a "Local session (from a project)" in the desktop app. When the thread's work on the Mac ends, that session archives itself and removes its worktree and branch, with the same checks: the branch's commits are already in `main` or in a merged PR, and `git status` shows no changes.
+
 ## Working with Claude Code Projects (or any parallel agents)
 
 - **One thread at a time by default.** Parallelise only with the maintainer's explicit permission and only for independent, low-risk tasks.
