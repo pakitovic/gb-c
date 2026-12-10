@@ -5,12 +5,13 @@
  * Its pages and items are the tables below; moving through them and
  * changing options is the loop's menu with no SDL (../loop/menu.h),
  * which writes the settings file's lines; config.c reads them back and
- * applies them. The pages follow SameBoy's SDL menu (SDL/gui.c): the
- * paused menu (Resume, Open ROM, Reset, Options, Quit), and options split
- * into video, sound, emulation, keyboard and gamepad pages. A page of
- * recent ROMs and one of the debug switches are gb-c's (D13, D2). Reset
- * stands just above Quit, away from what is chosen often, so it is not
- * pressed by mistake (the maintainer's choice).
+ * applies them. The pages follow SameBoy's SDL menu (SDL/gui.c): its
+ * paused menu's Resume, Open ROM, Options and Quit (gui.c:928-939), and
+ * options split into video, sound, emulation, keyboard and gamepad
+ * pages. A page of recent ROMs, one of the debug switches and the Reset
+ * item are gb-c's (D13, D2): SameBoy resets only with its Mod+R hotkey
+ * (gui.c:89). Reset stands just above Quit, away from what is chosen
+ * often, so it is not pressed by mistake (the maintainer's choice).
  *
  * Opening it (Escape, always, as SameBoy's, or the menu key or button)
  * pauses the
