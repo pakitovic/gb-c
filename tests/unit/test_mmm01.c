@@ -232,6 +232,24 @@ static void test_ram_mask_forces_the_free_bits(gbt_ctx *t)
     bench_free(b);
 }
 
+/* Unmapped, the RAM bank stays the power-on 0 whatever $4000 says:
+ * SameBoy maps mbc_ram_bank only once locked (mbc.c:106-139), and its
+ * reset zeroes it (gb.c:1715); docboy and Pan Docs bank RAM before the
+ * lock too. */
+static void test_ram_bank_is_0_until_the_lock(gbt_ctx *t)
+{
+    bench *b = bench_new(0x80000u, 0x0C, 0x04, 0); /* 128 KiB */
+
+    w(b, 0x4000u, 0x0F); /* RAM bank low 3, high 3 */
+    w(b, 0x0000u, 0x3A); /* enable, RAM mask 3, no lock */
+    w(b, 0xA000u, 0x5A);
+    GBT_CHECK(t, b->cart.ram[0] == 0x5Au);
+    GBT_CHECK(t, r(b, 0xA000u) == 0x5Au);
+    w(b, 0x0000u, 0x7A); /* lock: bank 15 */
+    GBT_CHECK(t, r(b, 0xA000u) == 0xFFu);
+    bench_free(b);
+}
+
 /* --- Multiplex (M3) --------------------------------------------------------
  */
 
@@ -256,6 +274,20 @@ static void test_multiplex_swaps_mid_and_ram_low(gbt_ctx *t)
     bench_free(b);
 }
 
+/* Without multiplex the mode changes nothing: both of SameBoy's branches
+ * map bank 0 with ROM bank mid (mbc.c:117-128). */
+static void test_mode_without_multiplex_keeps_mid(gbt_ctx *t)
+{
+    bench *b = bench_new(0x200000u, 0x0B, 0x00, 0);
+
+    w(b, 0x2000u, 0x45); /* mid 2, low 5 */
+    w(b, 0x0000u, 0x40);
+    w(b, 0x6000u, 0x01);
+    GBT_CHECK(t, bank_at(b, 0x0000u) == 0x40u);
+    GBT_CHECK(t, bank_at(b, 0x4000u) == 0x45u);
+    bench_free(b);
+}
+
 /* Bit 6 of $4000 before the lock freezes the mode (memory.c:927, :931). */
 static void test_mode_write_lock(gbt_ctx *t)
 {
@@ -267,6 +299,18 @@ static void test_mode_write_lock(gbt_ctx *t)
     w(b, 0x0000u, 0x70);
     w(b, 0x6000u, 0x01);
     GBT_CHECK(t, bank_at(b, 0x0000u) == 0x40u);
+    bench_free(b);
+
+    /* The mode lock is itself frozen by the lock: set after it, it does
+     * nothing (memory.c:924-928). */
+    b = bench_new(0x200000u, 0x0B, 0x00, 0);
+    w(b, 0x6000u, 0x40);
+    w(b, 0x2000u, 0x23);
+    w(b, 0x4000u, 0x02);
+    w(b, 0x0000u, 0x70);
+    w(b, 0x4000u, 0x42);
+    w(b, 0x6000u, 0x01);
+    GBT_CHECK(t, bank_at(b, 0x0000u) == 0x00u);
     bench_free(b);
 }
 
@@ -337,8 +381,11 @@ int main(void)
         {"ROM bank mid and high freeze", test_rom_bank_mid_and_high_freeze},
         {"RAM banks and enable", test_ram_banks_and_enable},
         {"RAM mask forces the free bits", test_ram_mask_forces_the_free_bits},
+        {"RAM bank is 0 until the lock", test_ram_bank_is_0_until_the_lock},
         {"multiplex swaps mid and RAM low",
          test_multiplex_swaps_mid_and_ram_low},
+        {"mode without multiplex keeps mid",
+         test_mode_without_multiplex_keeps_mid},
         {"mode write lock", test_mode_write_lock},
         {"menu dumped first", test_menu_dumped_first},
         {"reset unmaps and keeps RAM", test_reset_unmaps_and_keeps_ram},
