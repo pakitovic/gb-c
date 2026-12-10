@@ -77,7 +77,7 @@ void gbs_input_toggle_layer(gbs_app *app, uint8_t layer)
     app->layers ^= layer;
     gbf_loop_set_hidden_layers(app->loop, app->layers);
     (void)snprintf(text, sizeof text, "%s %s", layer_name(layer),
-                   (app->layers & layer) ? "hidden" : "shown");
+                   (app->layers & layer) ? "Off" : "On");
     gbs_message(app, text);
 }
 
@@ -89,7 +89,7 @@ void gbs_input_toggle_channel(gbs_app *app, unsigned ch)
     app->muted ^= bit;
     gbf_loop_set_muted(app->loop, app->muted);
     (void)snprintf(text, sizeof text, "Channel %u %s", ch + 1u,
-                   (app->muted & bit) ? "muted" : "unmuted");
+                   (app->muted & bit) ? "Off" : "On");
     gbs_message(app, text);
 }
 

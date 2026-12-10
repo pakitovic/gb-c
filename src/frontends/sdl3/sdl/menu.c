@@ -265,10 +265,10 @@ static const char *action_value(void *user, unsigned id)
         static const uint8_t layer[3] = {GB_LAYER_BG, GB_LAYER_WINDOW,
                                          GB_LAYER_OBJ};
 
-        return (app->layers & layer[id - DO_LAYER_BG]) ? "Hidden" : "Shown";
+        return (app->layers & layer[id - DO_LAYER_BG]) ? "Off" : "On";
     }
     if (id >= DO_CH1 && id < DO_CH1 + 4u)
-        return (app->muted & (1u << (id - DO_CH1))) ? "Muted" : "On";
+        return (app->muted & (1u << (id - DO_CH1))) ? "Off" : "On";
     return NULL;
 }
 
