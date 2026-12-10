@@ -3,8 +3,12 @@
 #
 # Each ROM runs uncut and cut by a state after every 7,919th instruction,
 # loaded into the core filled with $A5, $00, $5A and $FF in turn, and the
-# two runs must print the same frames and audio digests. One ROM per unit or board
-# at least (D23), all from lists already fetched:
+# two runs must print the same frames and audio digests. The state where
+# the uncut run ends must match the SHA-256 committed here on every CI
+# target (second gate criterion; M3): a commit that changes what a state
+# holds raises STATE_VERSION in src/core/state.c and these digests
+# together (D8). One ROM per unit or board at least (D23), all from lists
+# already fetched:
 #
 #   dmg-acid2                           the PPU: background, window, objects
 #   Blargg cpu_instrs                   the CPU, the timer, the serial port
@@ -24,8 +28,8 @@
 # headless mode across two processes (HEADLESS_AT): a state file saved at
 # that frame by one and loaded by the other, a test of its own named
 # <name>-headless. Cuts seldom land inside an OAM DMA, a HALT or a STOP
-# (review of PR #158, S2): unit tests cut at every M-cycle of them, with
-# the serialiser (D16, second step).
+# (review of PR #158, S2): tests/unit/test_state.c cuts at every step of
+# them.
 #
 # Budgets: the ROM's own where its result comes late (cpu_instrs reports
 # at frame 3,194, mbc3-tester and the pictures are judged at their
@@ -33,27 +37,37 @@
 # in a few thousand instructions of the ROM's code; the run never stops
 # before its budget (--stop frame).
 #
-# PHASE 11, pending until the serialiser lands (D16, second step).
+# PHASE 11. The gb-romtest round trips pass since the serialiser (D16,
+# second step); the *-headless ones are pending until the frontend's step
+# (tests/roms/pending.cmake).
 
 gb_state_test(state-dmg-acid2 PHASE 11
   SOURCE game-boy-test-roms ROM dmg-acid2/dmg-acid2.gb
   BUDGET_FRAMES 90 HEADLESS_AT 60
+  STATE_SHA256
+    50e87de95408c4a31378a1c721679ef7fab63524505d437bfdd5f3870efe0cd0
   LABELS gate)
 
 gb_state_test(state-blargg-cpu-instrs PHASE 11
   SOURCE game-boy-test-roms ROM "blargg/cpu_instrs/cpu_instrs.gb"
   BUDGET_FRAMES 3200
+  STATE_SHA256
+    d8cd1f7a219e75167084af5dbb57c4bd3c6736b8d415e91ccd8029e8c163b7f8
   LABELS gate)
 
 gb_state_test(state-blargg-oam-bug PHASE 11
   SOURCE game-boy-test-roms ROM "blargg/oam_bug/oam_bug.gb"
   BUDGET_FRAMES 1500
+  STATE_SHA256
+    f4222d94e4176142c689beab34cc04b53f2312208ceb58653fc494a37f800dc6
   LABELS gate)
 
 gb_state_test(state-blargg-dmg-sound PHASE 11
   SOURCE game-boy-test-roms ROM "blargg/dmg_sound/dmg_sound.gb"
   BOOT_ROM dmg-boot-rom
   BUDGET_FRAMES 2700 HEADLESS_AT 1800
+  STATE_SHA256
+    34dda189a71ce90f3209cb7f31545a1727ce32446f66c16bb27ed38ff114b882
   LABELS gate)
 
 gb_state_test(state-tellinglys PHASE 11
@@ -67,45 +81,61 @@ gb_state_test(state-tellinglys PHASE 11
          17039360:right:press 19660800:right:release
          22282240:up:press 23592960:up:release
          24903680:down:press 26214400:down:release
+  STATE_SHA256
+    14bba2e226740053bce7e83019639d9acf3123ab3dfaa48b5b3915aa636896ef
   LABELS gate)
 
 gb_state_test(state-mooneye-intr-2-mode0-timing-sprites PHASE 11
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/ppu/intr_2_mode0_timing_sprites.gb
   BUDGET_FRAMES 300 HEADLESS_AT 200
+  STATE_SHA256
+    4595efc9268778a63e5fb9669979487310d3e033661777e8e43954ca65785766
   LABELS gate)
 
 gb_state_test(state-mooneye-oam-dma-restart PHASE 11
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/oam_dma_restart.gb
   BUDGET_FRAMES 60
+  STATE_SHA256
+    58df097aef7e9371c0bd7f73ccf6344c2a5e1b0bc6ad3522f053fb105f208a04
   LABELS gate)
 
 gb_state_test(state-mooneye-multicart-rom-8mb PHASE 11
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/emulator-only/mbc1/multicart_rom_8Mb.gb
   BUDGET_FRAMES 60
+  STATE_SHA256
+    e95d1a91d5c5020e0ef4ee7b15c11b79e14f31a9c9c6a9e6bcd1beae20eb9807
   LABELS gate)
 
 gb_state_test(state-mooneye-mbc5-rom-8mb PHASE 11
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/emulator-only/mbc5/rom_8Mb.gb
   BUDGET_FRAMES 60
+  STATE_SHA256
+    b60d2f8b31ec51e3d222db35aba5779864b77f199b1f314b1d911e5b1a9361a7
   LABELS gate)
 
 gb_state_test(state-latch-rtc-test PHASE 11
   SOURCE gbemu-shootout ROM cpp/latch-rtc-test.gb
   BUDGET_FRAMES 30 HEADLESS_AT 20
+  STATE_SHA256
+    1b6c31057da32987fe2911bf4b4ba17ae93d45effcb45b478f0cc86271613550
   LABELS gate)
 
 gb_state_test(state-docboy-huc3-command-3x PHASE 11
   SOURCE docboy ROM "mbc/huc3/huc3_command_3x.gb"
   BUDGET_FRAMES 60
+  STATE_SHA256
+    d2eed80ee3c407513d73b23784463e71184f6ba940df83b1ec66d786c60281de
   LABELS gate)
 
 gb_state_test(state-mbc3-tester PHASE 11
   SOURCE game-boy-test-roms ROM mbc3-tester/mbc3-tester.gb
   BUDGET_FRAMES 700
+  STATE_SHA256
+    2a160784e9d95ccbeaaf37af8c446d483ef2c52a86ab187d0d252d104fc97234
   LABELS gate)
 
 # Held-out (D23): run only when the phase closes (GB_RUN_HELD_OUT=ON).

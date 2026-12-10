@@ -199,6 +199,19 @@ uint64_t gb_clock_count(const gb_core_t *gb)
     return gb->clocks;
 }
 
+uint8_t gb_mixer_value(const gb_core_t *gb, gb_audio_what what)
+{
+    (void)gb;
+    (void)what;
+    return 0u;
+}
+
+int gb_motor_line(const gb_core_t *gb)
+{
+    (void)gb;
+    return 0;
+}
+
 void gb_icd_set_joyp(gb_core_t *gb, uint8_t value)
 {
     (void)gb;

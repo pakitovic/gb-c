@@ -13,7 +13,7 @@
  *              [--sound 0|1] [--hex DIGITS]
  *              [--input WHEN:BUTTON:press|release]...
  *              [--expect pass|fail|timeout|hang|skipped] [--hashes]
- *              [--state-every N [--scramble V,V...]]
+ *              [--state-every N [--scramble V,V...]] [--state-sha256]
  *
  * Stop conditions (D2), checked together with the budget, which always
  * applies and is counted in emulated frames, never in wall-clock time:
@@ -65,6 +65,11 @@
  * leaves it scrambled, so the run's --hashes differ from those of the run
  * that was never cut; a core that refuses its own state ends the run with
  * an error. The empty core has no layout to scramble and refuses it.
+ *
+ * --state-sha256, a flag with no value, prints the SHA-256 of the core's
+ * state where the run ends (gb_save_state). A state holds the same bytes
+ * on every target (phase-11.md, M3), so the gate commits the digest of
+ * each listed ROM and every CI target checks it.
  *
  * The detector judges once, at the stop point. A run that ends its budget
  * without its stop condition is a timeout, whatever the detector would
@@ -140,8 +145,9 @@ typedef struct options {
     enum detector detector;
     enum stop stop;
     int has_memory_address, has_memory_pass, has_palette, has_expect;
-    int hashes; /* --hashes given */
-    int sound;  /* outaudio: 1 expects sound, 0 silence, -1 not given */
+    int hashes;       /* --hashes given */
+    int state_sha256; /* --state-sha256 given */
+    int sound;        /* outaudio: 1 expects sound, 0 silence, -1 not given */
     const char *hex;
     rt_memory_spec memory;
     uint32_t palette[4];
@@ -176,6 +182,26 @@ static run state;
 /* --state-every: the buffer of the state, allocated at the first cut. */
 static uint8_t *state_buffer;
 
+/* --state-sha256: the digest of the state where the run ends, which the
+ * gate commits for each ROM and checks on every CI target
+ * (docs/research/phase-11.md, M3; docs/ROADMAP.md, phase 11). */
+static int print_state_sha256(void)
+{
+    size_t size = gb_state_size(state.gb);
+    uint8_t *buffer = malloc(size > 0u ? size : 1u);
+    char hex[65];
+
+    if (buffer == NULL || gb_save_state(state.gb, buffer, size) != GB_OK) {
+        free(buffer);
+        fprintf(stderr, "gb-romtest: cannot save the state\n");
+        return -1;
+    }
+    sha256_hex(buffer, size, hex);
+    printf("state-sha256: %s (%lu bytes)\n", hex, (unsigned long)size);
+    free(buffer);
+    return 0;
+}
+
 /* --- Arguments ------------------------------------------------------------ */
 
 static void usage_message(void)
@@ -191,7 +217,8 @@ static void usage_message(void)
             "         [--sound 0|1] [--hex DIGITS]\n"
             "         [--input WHEN:BUTTON:press|release]... "
             "[--expect VERDICT] [--hashes]\n"
-            "         [--state-every N [--scramble V,V...]]\n");
+            "         [--state-every N [--scramble V,V...]] "
+            "[--state-sha256]\n");
 }
 
 static int error(const char *what, const char *arg)
@@ -280,9 +307,13 @@ static int parse_args(int argc, char **argv, options *o)
         const char *val;
         unsigned long v;
 
-        /* The only option without a value. */
+        /* The only options without a value. */
         if (strcmp(opt, "--hashes") == 0) {
             o->hashes = 1;
+            continue;
+        }
+        if (strcmp(opt, "--state-sha256") == 0) {
+            o->state_sha256 = 1;
             continue;
         }
         if (i + 1 >= argc || strncmp(opt, "--", 2) != 0)
@@ -412,8 +443,8 @@ static int parse_args(int argc, char **argv, options *o)
     if (o->scramble_count > 0u && o->state_every == 0)
         return error("--scramble needs --state-every", NULL);
 #ifdef GB_ROMTEST_EMPTY_CORE
-    if (o->state_every != 0)
-        return error("the empty core has no state to cut", NULL);
+    if (o->state_every != 0 || o->state_sha256)
+        return error("the empty core has no state", NULL);
 #endif
     if (o->scramble_count == 0u) {
         o->scramble[0] = 0xA5u;
@@ -776,6 +807,8 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
         rt_hashes_format(&state.hashes, text);
         fputs(text, stdout);
     }
+    if (o->state_sha256 && print_state_sha256() != 0)
+        return -1;
     print_details(o, &state);
 
     if (state.hang) {

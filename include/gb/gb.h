@@ -363,6 +363,15 @@ uint8_t gb_peek(const gb_core_t *gb, uint16_t addr);
 /* Clocks elapsed since the last gb_reset(). */
 uint64_t gb_clock_count(const gb_core_t *gb);
 
+/* What the APU's mixer sees, as the core last reported it through
+ * gb_callbacks.audio (0 for a what out of range), and the cartridge's
+ * rumble motor line, 1 while driven. After a gb_load_state() the frontend
+ * brings its output module and its rumble to these, as it does after a
+ * rewind (docs/research/phase-11.md, D19): the core reports nothing on a
+ * load. */
+uint8_t gb_mixer_value(const gb_core_t *gb, gb_audio_what what);
+int gb_motor_line(const gb_core_t *gb);
+
 /* --- ICD input (Super Game Boy), reserved for phase 13 -------------------- */
 
 /* Drives the P10-P13 input lines as the SGB does (SameBoy:

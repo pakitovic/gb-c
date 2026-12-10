@@ -4,9 +4,13 @@
 # docs/research/phase-11.md, D22).
 #
 #   cmake -DEMULATOR=<cross emulator, | for ;> -DRUN_ARGS=<args, | for ;>
-#         -DROMTEST=<gb-romtest> -DSTATE_EVERY=<n>
+#         -DROMTEST=<gb-romtest> -DSTATE_EVERY=<n> [-DSTATE_SHA256=<hex>]
 #      or -DHEADLESS=<gb-headless> -DHEADLESS_AT=<frame> -DSTATE_FILE=<path>
 #         -P compare_state.cmake
+#
+# With STATE_SHA256, the uncut run's state where it ends must have that
+# SHA-256 (gb-romtest --state-sha256): the same bytes on every CI target
+# (docs/research/phase-11.md, M3).
 #
 # A missing ROM or boot ROM prints "skipped: " (the test's
 # SKIP_REGULAR_EXPRESSION) and stops.
@@ -49,12 +53,21 @@ function(_romtest out label)
   message("gb-romtest, ${label}:\n${output}${error}")
   _hashes(hashes "gb-romtest (${label})" "" "${output}${error}")
   set(${out} "${hashes}" PARENT_SCOPE)
+  set(last_output "${output}" PARENT_SCOPE)
 endfunction()
 
 if(ROMTEST)
-  _romtest(uncut uncut)
+  _romtest(uncut uncut --state-sha256)
   if(uncut STREQUAL "skipped")
     return()
+  endif()
+  string(REGEX MATCH "state-sha256: ([0-9a-f]+)" state "${last_output}")
+  if(NOT state)
+    message(FATAL_ERROR "gb-romtest printed no state-sha256")
+  endif()
+  if(STATE_SHA256 AND NOT CMAKE_MATCH_1 STREQUAL STATE_SHA256)
+    message(FATAL_ERROR "the state where the run ends has SHA-256 "
+                        "${CMAKE_MATCH_1}, not ${STATE_SHA256}")
   endif()
   # One cut run, the four patterns in turn (D22, amended): $A5 and $5A
   # flip every bit both ways, $00 and $FF catch a forgotten flag read as

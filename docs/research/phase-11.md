@@ -14,7 +14,9 @@ numbers as D1–D6.
 **Status: reviewed, 2026-12-10.** D1–D6 were taken by the maintainer
 while the roadmap was refined (PR #133). Q1–Q7 were put to the maintainer
 one at a time and are decided (D17–D23). D7–D16 were confirmed one at a
-time, as proposed, when the phase 11 code started (2026-12-10).
+time, as proposed, when the phase 11 code started (2026-12-10). Step 1 of
+D16 landed in PR #158; how steps 1 and 2 read their decisions is under
+D16.
 
 Metaphor: the rewind of phase 9 is a photocopy of the machine, good only
 on the photocopier that made it. A save state is a letter: written field
@@ -346,6 +348,44 @@ processes (`HEADLESS_AT`). Its gate tests are pending
 (`tests/roms/state.cmake`). `gb-headless --save-state-at` and `--state`
 come with the frontend in step 4, as listed above, and the cross-target
 hashes with the serialiser in step 2, since no value exists before it.
+
+How the second step reads it (2026-12-10): `src/core/state.c` has one
+walker for four uses, counting the size, saving, and the two passes of a
+load (M4), so a field cannot be read in one and forgotten in another. A
+state is the 9-byte header of D8 (`GBCS`, version 1, model), then the CPU,
+the core's own fields, the cartridge (its one mapper's registers, then its
+RAM at the header's size), the timer, the serial port, the joypad, the
+PPU, the OAM DMA and the APU, each in its header's declaration order, then
+VRAM, WRAM, OAM and HRAM. The ranges of D21 come from reading every place
+the core uses a saved value as an index, a count or a step: the PPU's
+line, dot, modes, scan entry, object count and indices, object and
+fetcher steps, FIFO counts, window map column, fetch address, window flag
+and screen column, with drawing on lines 0–143 only (the framebuffer
+write); the OAM DMA's next byte and phase; the timer's reload state; the
+APU's duty position, wave sample, late-read nibble and shift, and its
+1 MiHz phase; the MBC3's RAM bank, which selects a clock register. The
+other mappers' registers reach the RAM only through an address masked by
+its size, so they need no range. The core indexes with several fields at
+once, so the first pass also checks the relations the PPU keeps (review
+of PR #159, B1): an object fetch under way has an object selected; while
+drawing, the screen column is at most the pixel count, and 0 while the
+first tile's pixels are thrown away; a batched mode 3 is drawing, between
+its start and end dots, at most 174 dots long. Counts that would make the
+next step run for ever are refused too (B2): between two calls every step
+has handed the PPU and the DMA all it owed them, so the owed counts are
+0, and the cartridge's clock is never ahead of the core's. D19's two calls are `gb_mixer_value()`
+and `gb_motor_line()`. D14's table and dump are in
+`tests/unit/test_state.c`, for every board, with a check that each field
+is stored by a load and written back by a save (S1); it also flips every
+byte of a state, runs a
+core that took a flipped one-byte field for 300 steps, refuses every
+truncation, and cuts at every step of an OAM DMA, a HALT and its wakes,
+and a STOP and its wake (D22, amended). The cross-target criterion uses
+`gb-romtest --state-sha256`, the digest of the state where the uncut run
+ends, committed per ROM in `tests/roms/state.cmake`. A forgotten field of
+the bus's owed time does not show as differing hashes: garbage there makes
+the next step run billions of clocks, so the round trip never ends and
+CTest's timeout reports it (measured with `ppu_owed` left out).
 
 ## Open questions (put to the maintainer one at a time)
 
