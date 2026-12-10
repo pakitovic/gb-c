@@ -645,8 +645,11 @@ static void test_a_lost_clock_after_a_minute(gbt_ctx *t)
 
 #define CORE_ROM 0x8000u
 
-/* gb_reset() keeps the clock and runs it up to the reset (D19): 40 s, a
- * reset, then 20 s make a minute. */
+/* gb_reset() keeps the clock and runs it up to the reset (D19): from 59 s
+ * into a minute, half a second, a reset, then another half make the
+ * minute. Starting at 59 s runs the core one emulated second, not sixty: a
+ * minute of frames took 12 minutes on the ARM32 job under QEMU and ASan
+ * and cut it at its 45-minute limit. */
 static void test_gb_reset_keeps_the_clock(gbt_ctx *t)
 {
     void *memory = malloc(gb_core_size());
@@ -665,11 +668,13 @@ static void test_gb_reset_keeps_the_clock(gbt_ctx *t)
         || gb_load_rom(gb, rom, CORE_ROM) != GB_OK)
         abort();
     gb_reset(gb);
-    while (gb_clock_count(gb) < 40u * (uint64_t)SECOND)
+    gb->cart.regs.huc3.second = 59u;
+    while (gb_clock_count(gb) < SECOND / 2u)
         gb_step(gb);
     gb_reset(gb);
     GBT_CHECK(t, gb->cart.regs.huc3.minutes == 0u);
-    while (gb_clock_count(gb) < 20u * (uint64_t)SECOND)
+    GBT_CHECK(t, gb->cart.regs.huc3.second == 59u);
+    while (gb_clock_count(gb) < SECOND / 2u)
         gb_step(gb);
     gb_reset(gb);
     GBT_CHECK(t, gb->cart.regs.huc3.minutes == 1u);
