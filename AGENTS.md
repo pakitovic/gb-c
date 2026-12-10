@@ -77,7 +77,7 @@ These rules exist because passing tests with hacks produces an emulator that fai
 | Each mapper file (one per chip with its variants and RTC: `mbc1.c` with MBC1M, `mbc3.c` with MBC30, `huc3.c`…; the MBC3's clock is a file of its own, `mbc3_rtc.c`) | 350 each |
 | Save states (`src/core/state.c`; ROADMAP, phase 11) | 600 |
 | Audio output module (outside the core, `src/audio/`; `docs/research/phase-8.md`, D28) | 600 |
-| Persistence codecs (outside the core; `docs/research/persistence-layer.md`) | 300 |
+| Persistence codecs (outside the core, `src/persist/codec.c` and `sha256.c`; `docs/research/persistence-layer.md`) | 300 |
 | Persistence files (outside the core; same note) | 300 |
 | SDL3 frontend (outside the core, `src/frontends/sdl3/`; ROADMAP, phase 9; indicative only, see below) | 6,500 |
 
