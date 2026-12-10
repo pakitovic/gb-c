@@ -526,10 +526,11 @@ holds `gb_cart`, its union and the loader's interface, counted with
 `cart.c` against the 500. `core.h` includes `cart/cart.h` so that
 `gb_core_t` still holds the whole machine by value (`AGENTS.md`, rules 5
 and 6). The move is part of D8's `refactor:` step. The other units'
-structs (APU, PPU, timer, serial, joypad, DMA, bus) stay in `core.h` for
-now: splitting them the same way, so that every budget counts its header,
-is a separate `refactor:` outside this phase, to be scheduled by the
-maintainer (maintainer's decision, 2026-12-10).
+units (APU, PPU, timer, serial, joypad, DMA, bus) left `core.h` for one
+header each in a separate `refactor:` outside this phase, so that every
+budget counts its header (maintainer's decision, 2026-12-10): after it,
+`core.h` holds only `gb_core_t` and the cartridge's declarations, which
+this step moves out.
 
 ### D18. HuC3's microcontroller as Pan Docs and docboy's (Q2)
 
