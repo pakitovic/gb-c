@@ -524,12 +524,33 @@ A departure from SameBoy by default (`AGENTS.md`, oracles), justified by
 Pan Docs' description, docboy's model and `huc3_command_5x`, which
 SameBoy fails for want of the memory (maintainer's decision, 2026-12-10).
 
+### D19. HuC3's clock runs on emulated time (Q3)
+
+The clock counts clocks into the second (4,194,304 a second, as MBC3's) and
+seconds into the minute, adds a minute every 60 emulated seconds and a day
+every 1,440 minutes, with days kept in 12 bits, the three nibbles Pan Docs
+gives them (`$13–$15`) and docboy keeps (`huc3.tpp`, `tick_rtc`). It runs
+lazily from the bus as MBC3's (phase 7, D14), `STOP` and `HALT` included,
+and `gb_reset()` keeps it with the alarm, since the MCU runs on the
+cartridge's coin cell; only `gb_cart_load()` clears it. The `.sav` footer
+keeps SameBoy's layout (D13): its time is the Unix time passed in minus
+the seconds into the minute, the moment of the last minute counted; a load
+adds the whole minutes since then, as SameBoy's sync-to-host branch
+(`timing.c:347-357`), the days at once, and keeps the remainder as seconds
+into the minute. SameBoy's accurate-mode clock, which never advances (M6),
+and its reset, which clears the clock, are not followed. Pocket Family
+GB's frame comparison is held under 3,600 frames from power-on, so no
+emulated minute ends on either core, or its first difference is shown to
+be this one and documented (maintainer's decision, 2026-12-10).
+
 ## Proposed amendments to the roadmap
 
 Phase 10's deliverables say "MMM01, M161, HuC1 and HuC3, one file each.
 M161 follows docboy; HuC3's microcontroller follows Pan Docs and docboy
 (D18); the others follow SameBoy, with docboy read beside it and every
-disagreement documented." Further amendments wait for Q3 and Q4.
+disagreement documented." HuC3's clock follows D19:
+"HuC3's clock on emulated time, kept across a reset, its alarm and `.sav`
+footer as SameBoy writes them". Further amendments wait for Q4.
 
 ## Decision log
 
@@ -538,4 +559,5 @@ disagreement documented." Further amendments wait for Q3 and Q4.
 | 2026-12-10 | D1–D7 (maintainer, roadmap refinement, PR #132). |
 | 2026-12-10 | D17 (Q1, maintainer's decision): one header per mapper in `src/core/cart/`, counted with its file; `gb_cart` in `cart/cart.h`, counted with `cart.c`. Splitting the rest of `core.h` per unit is a separate refactor. |
 | 2026-12-10 | D18 (Q2, maintainer's decision): HuC3's microcontroller as Pan Docs and docboy's mailbox and memory; the rest of HuC3 as SameBoy's. |
+| 2026-12-10 | D19 (Q3, maintainer's decision): HuC3's clock on emulated time, minutes every 60 s and 12-bit days, kept across a reset; footer as SameBoy's with the time of the last minute; Pocket Family GB compared under 3,600 frames. |
 | 2026-12-10 | Draft: SameBoy measured on the gate ("What SameBoy does on the gate tests"); the maintainer's dumps checked against the detection rules (M7); D8–D16 proposed; Q1–Q4 open. The pre-research notes are absorbed and deleted. Phase 9 stays active until the maintainer closes it. |
