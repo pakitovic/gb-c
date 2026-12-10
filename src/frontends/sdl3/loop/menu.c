@@ -260,16 +260,21 @@ static gbf_menu_event step(gbf_menu *m, const gbf_menu_item *it, int dir)
 
 /* --- Input ---------------------------------------------------------------- */
 
-static void move(gbf_menu *m, int dir)
+static void move(gbf_menu *m, int dir, int wrap)
 {
     const gbf_menu_page *p = page_of(m);
     unsigned sel = m->stack[m->depth].selection, next;
 
     if (sel == NO_ITEM)
         return;
-    if (dir < 0 && sel == 0u)
-        return;
-    next = next_visible(m, p, dir > 0 ? sel + 1u : sel - 1u, dir);
+    next = dir < 0 && sel == 0u
+               ? NO_ITEM
+               : next_visible(m, p, dir > 0 ? sel + 1u : sel - 1u, dir);
+    /* Past either end a press wraps the selection to the other, a choice
+     * of gb-c's own: SameBoy's stops (SDL/gui.c, run_gui()), and so does
+     * a held key's repeat, so holding it to reach an end stays there. */
+    if (next == NO_ITEM && wrap && p->count > 0u)
+        next = next_visible(m, p, dir > 0 ? 0u : p->count - 1u, dir);
     if (next != NO_ITEM)
         m->stack[m->depth].selection = next;
 }
@@ -324,7 +329,11 @@ gbf_menu_event gbf_menu_input_event(gbf_menu *m, gbf_menu_input input)
     switch (input) {
     case GBF_MENU_UP:
     case GBF_MENU_DOWN:
-        move(m, input == GBF_MENU_DOWN ? 1 : -1);
+        move(m, input == GBF_MENU_DOWN ? 1 : -1, 1);
+        break;
+    case GBF_MENU_UP_REPEAT:
+    case GBF_MENU_DOWN_REPEAT:
+        move(m, input == GBF_MENU_DOWN_REPEAT ? 1 : -1, 0);
         break;
     case GBF_MENU_LEFT:
     case GBF_MENU_RIGHT: {

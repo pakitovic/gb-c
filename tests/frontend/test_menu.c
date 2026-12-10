@@ -112,9 +112,11 @@ static int selected_row(const fixture *f)
     return -1;
 }
 
-/* The first page opens on its first item; up stops there and down stops
- * at the last, as SameBoy's selection does (no wrap). */
-static void test_selection_stops_at_both_ends(gbt_ctx *t)
+/* The first page opens on its first item; up from the first goes to the
+ * last and down from the last to the first, a wrap of gb-c's own:
+ * SameBoy's selection stops at both ends (SDL/gui.c, run_gui();
+ * maintainer's choice, 2026-12-10). */
+static void test_selection_wraps_at_both_ends(gbt_ctx *t)
 {
     fixture *f = new_fixture("", 20, 18);
 
@@ -123,12 +125,23 @@ static void test_selection_stops_at_both_ends(gbt_ctx *t)
     GBT_CHECK(t, f->menu.open);
     GBT_CHECK(t, selected_row(f) == 1);
     (void)in(f, GBF_MENU_UP);
+    GBT_CHECK(t, selected_row(f) == 4);
+    (void)in(f, GBF_MENU_DOWN);
     GBT_CHECK(t, selected_row(f) == 1);
     (void)in(f, GBF_MENU_DOWN);
     (void)in(f, GBF_MENU_DOWN);
     (void)in(f, GBF_MENU_DOWN);
-    (void)in(f, GBF_MENU_DOWN);
     GBT_CHECK(t, selected_row(f) == 4);
+    /* A held key's repeats stop at the ends, as SameBoy's: holding down
+     * to reach the bottom does not run on to the top. */
+    (void)in(f, GBF_MENU_DOWN_REPEAT);
+    GBT_CHECK(t, selected_row(f) == 4);
+    (void)in(f, GBF_MENU_UP_REPEAT);
+    GBT_CHECK(t, selected_row(f) == 3);
+    (void)in(f, GBF_MENU_UP_REPEAT);
+    (void)in(f, GBF_MENU_UP_REPEAT);
+    (void)in(f, GBF_MENU_UP_REPEAT);
+    GBT_CHECK(t, selected_row(f) == 1);
     free(f);
 }
 
@@ -355,7 +368,11 @@ static void test_recent(gbt_ctx *t)
     GBT_CHECK(t, line_is(f, 1, ">zelda.gb"));
     GBT_CHECK(t, line_is(f, 2, " tetris.gb"));
     GBT_CHECK(t, line_is(f, 3, ""));
+    /* Wrapping skips the hidden third: up from the first is tetris. */
+    (void)in(f, GBF_MENU_UP);
+    GBT_CHECK(t, selected_row(f) == 2);
     (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, selected_row(f) == 1);
     (void)in(f, GBF_MENU_DOWN);
     GBT_CHECK(t, selected_row(f) == 2);
     e = gbf_menu_input_event(&f->menu, GBF_MENU_ENTER);
@@ -634,6 +651,11 @@ static void test_scrolls(gbt_ctx *t)
     (void)in(f, GBF_MENU_UP);
     (void)in(f, GBF_MENU_UP);
     GBT_CHECK(t, line_is(f, 1, ">Resume"));
+    /* A wrap scrolls too: up from the first shows the last. */
+    (void)in(f, GBF_MENU_UP);
+    GBT_CHECK(t, line_is(f, 2, ">Background   Shown"));
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, line_is(f, 1, ">Resume"));
     free(f);
 }
 
@@ -770,7 +792,7 @@ static void test_pad_buttons_follow_the_bindings(gbt_ctx *t)
 int main(void)
 {
     static const gbt_case cases[] = {
-        {"selection stops at both ends", test_selection_stops_at_both_ends},
+        {"selection wraps at both ends", test_selection_wraps_at_both_ends},
         {"lines", test_lines},
         {"pages and back", test_pages_and_back},
         {"action is reported", test_action_is_reported},

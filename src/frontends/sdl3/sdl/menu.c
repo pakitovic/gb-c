@@ -111,8 +111,17 @@ static const char *const megabyte_values[] = {"64", "128", "256", "512",
                                               "1000"};
 static const char *const megabyte_names[] = {"64 MB", "128 MB", "256 MB",
                                              "512 MB", "1 GB"};
+static const char *const fast_mode_values[] = {"hold", "toggle"};
+static const char *const fast_mode_names[] = {"Hold", "Toggle"};
 static const char *const direction_values[] = {"dpad", "stick", "both"};
 static const char *const direction_names[] = {"D-pad", "Stick", "Both"};
+static const char *const hud_values[] = {"bottom-left", "bottom-right",
+                                         "top-left", "top-right", "off"};
+_Static_assert(SDL_arraysize(hud_values) == GBS_HUD_OFF + 1u,
+               "hud_values follows the GBS_HUD_* bits (config.c)");
+/* Each fits the ten columns "HUD" leaves (loop/menu.h). */
+static const char *const hud_names[] = {"Bottom L", "Bottom R", "Top L",
+                                        "Top R", "Off"};
 static const char *const rumble_values[] = {"off", "weak", "strong"};
 static const char *const rumble_names[] = {"Off", "Weak", "Strong"};
 
@@ -124,8 +133,10 @@ static const gbf_menu_item root_items[] = {
 };
 
 static const gbf_menu_item recent_items[] = {
-    RECENT(1), RECENT(2), RECENT(3), RECENT(4), RECENT(5),
-    RECENT(6), RECENT(7), RECENT(8), RECENT(9), RECENT(10),
+    RECENT(1),  RECENT(2),  RECENT(3),  RECENT(4),  RECENT(5),
+    RECENT(6),  RECENT(7),  RECENT(8),  RECENT(9),  RECENT(10),
+    RECENT(11), RECENT(12), RECENT(13), RECENT(14), RECENT(15),
+    RECENT(16), RECENT(17), RECENT(18), RECENT(19), RECENT(20),
 };
 
 static const gbf_menu_item options_items[] = {
@@ -145,6 +156,7 @@ static const gbf_menu_item video_items[] = {
      .unit = "x"},
     CHOICE("Palette", "palette", palette_values, palette_names, 1),
     CHOICE("Blending", "blending", off_on_values, off_on_names, 1),
+    CHOICE("HUD", "hud", hud_values, hud_names, 0),
     ACTION("Fullscreen", DO_FULLSCREEN),
 };
 
@@ -174,6 +186,8 @@ static const gbf_menu_item emulation_items[] = {
     CHOICE("Rewind mem", "rewind_megabytes", megabyte_values, megabyte_names,
            2),
     CHOICE("Turbo cap", "fast_forward", fast_values, fast_names, 2),
+    CHOICE("Turbo mode", "fast_forward_mode", fast_mode_values, fast_mode_names,
+           0),
 };
 
 /* One per action, in gbs_action order (app.h); the labels are short so
@@ -254,6 +268,8 @@ static const gbf_menu_page pages[PAGE_COUNT] = {
     PAGE_OF("Debug", debug_items),
 };
 
+_Static_assert(SDL_arraysize(recent_items) == GBF_SETTINGS_RECENT,
+               "a menu item per recent ROM");
 _Static_assert(SDL_arraysize(keyboard_items) == GBS_ACTION_COUNT,
                "a keyboard binding per action");
 _Static_assert(SDL_arraysize(gamepad_items) == GBS_ACTION_COUNT + 2u,
@@ -469,9 +485,9 @@ static void key_down(gbs_app *app, const SDL_KeyboardEvent *k)
     SDL_Scancode sc = remap(app, k->scancode, mods);
 
     if (sc == SDL_SCANCODE_UP)
-        input(app, GBF_MENU_UP);
+        input(app, k->repeat ? GBF_MENU_UP_REPEAT : GBF_MENU_UP);
     else if (sc == SDL_SCANCODE_DOWN)
-        input(app, GBF_MENU_DOWN);
+        input(app, k->repeat ? GBF_MENU_DOWN_REPEAT : GBF_MENU_DOWN);
     else if (sc == SDL_SCANCODE_LEFT)
         input(app, GBF_MENU_LEFT);
     else if (sc == SDL_SCANCODE_RIGHT)

@@ -813,8 +813,29 @@ departs from D15 and is marked:
   second of SDL's monotonic clock, so the player still runs at speed,
   silent. That clock paces the loop only; the core never sees it (D23).
 - **On-screen text (D30):** drawn in the picture's own 160x144 logical
-  space, so it scales with it: 20 characters a line, white on a black band
-  at the bottom, as SameBoy's.
+  space, so it scales with it: 20 characters a line, white on a black box
+  only as wide as each line, in the corner the HUD option names (bottom
+  left by default, bottom right, top left, top right) or nowhere (Off),
+  so that it covers as little of the game as it can. Off still shows a
+  failure, such as a `.sav` that could not be written, at the bottom
+  left, and the hint with no ROM loaded: gb-c's frontend saves on its
+  own (D22), so a lost save must not pass unseen, where SameBoy's
+  disabled on-screen display hides everything (`SDL/main.c`). A
+  message over the menu keeps a band across the picture, so it never
+  cuts a menu row.
+- **Fast forward's mode:** Turbo mode on the Emulation page (settings key
+  `fast_forward_mode`): Hold, the default and SameBoy's only mode
+  (`turbo_down`, `SDL/main.c`), or Toggle, where a press turns fast
+  forward on and the next turns it off, and it stays on across the menu,
+  a pause and a reset. Rewind is always held; with fast forward on it
+  steps back two frames at a time, as SameBoy's with both held
+  (`GB_set_turbo_mode()`, `SDL/main.c`) (maintainer's choice,
+  2026-12-10, from the checklist). Pause reads "PAUSE", rewind "<<REW" and fast
+  forward "FF>>", a VCR's marks (maintainer's choice, 2026-12-10, from
+  the checklist).
+- **Recent ROMs:** twenty, newest first (`GBF_SETTINGS_RECENT`), more
+  than a menu page shows, so the page scrolls (maintainer's choice,
+  2026-12-10, from the checklist).
 - **Screenshot:** the picture as shown, 160x144, a PNG beside the `.sav`
   (or in the saves folder) named after the ROM with the date and time to
   the millisecond.
@@ -846,7 +867,10 @@ What the seventh step settled while building the menu (D7, D13, D30):
   and fullscreen are the player's own state, shown through a value the
   host supplies; they are not saved, as in SameBoy.
 - **SameBoy's model (`SDL/gui.c`, `run_gui()`):** up and down stop at the
-  ends; left and right cycle a value and wrap around, as its `cycle_*()`
+  ends, where a press in gb-c's wraps to the other end, skipping hidden
+  items and scrolling with them, and a held key's repeat stops there as
+  SameBoy's (maintainer's choice, 2026-12-10, from the
+  checklist); left and right cycle a value and wrap around, as its `cycle_*()`
   handlers; a number (volume, scale) stops at its ends, as its volume;
   Escape goes back a page and closes the menu from the first one. The keys
   bound to the Game Boy's D-pad move, A and Start enter, B goes back, as
@@ -865,7 +889,7 @@ What the seventh step settled while building the menu (D7, D13, D30):
   does (`SDL/main.c:569-573`); SameBoy's gamepad reset (`main.c:445-447`)
   and the resets its menu sends keep the pause, and its Resume keeps it
   too, where gb-c's lifts it. Back and Escape only close the menu. The
-  pause lives only in the loop (`gbf_loop_paused()`), so the "Paused"
+  pause lives only in the loop (`gbf_loop_paused()`), so the "PAUSE"
   text follows it (maintainer's choice, 2026-12-10, from the
   checklist).
 - **Pages:** the paused menu after SameBoy's Resume, Open ROM, Options

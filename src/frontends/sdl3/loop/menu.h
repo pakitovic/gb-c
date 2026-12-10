@@ -5,7 +5,8 @@
  * host can do (open a ROM, ask for a folder, wait for a key).
  *
  * The model is SameBoy's SDL menu (SDL/gui.c): a list of items per page,
- * up and down to select, left and right to cycle a value, Enter to act,
+ * up and down to select (wrapping at both ends, unlike SameBoy's, which
+ * stops), left and right to cycle a value, Enter to act,
  * Escape to go back a page and, from the first page, to close the menu
  * (SDL/gui.c, the SDL_SCANCODE_ESCAPE case of run_gui()). An item that
  * cycles a value wraps around at both ends, as SameBoy's cycle_*()
@@ -101,7 +102,9 @@ typedef enum gbf_menu_input {
     GBF_MENU_RIGHT,
     GBF_MENU_ENTER,
     GBF_MENU_BACK,
-    GBF_MENU_CLEAR /* empties a binding or a folder */
+    GBF_MENU_CLEAR,      /* empties a binding or a folder */
+    GBF_MENU_UP_REPEAT,  /* a held key's repeat: moves, but stops at the */
+    GBF_MENU_DOWN_REPEAT /* ends instead of wrapping, as SameBoy's */
 } gbf_menu_input;
 
 typedef enum gbf_menu_result {

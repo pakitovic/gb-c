@@ -19,8 +19,12 @@
  *   scale          window scale, 1 to 8
  *   palette        grey, dmg, mgb or gbl (SameBoy's GB_PALETTE_*)
  *   blending       0 or 1
+ *   hud            bottom-left, bottom-right, top-left, top-right or off:
+ *                  where the status text goes, or none
  *   volume, mute   0 to 100; 0 or 1
  *   fast_forward   2, 4 or 0 for no cap
+ *   fast_forward_mode  hold or toggle: fast forward while its key or
+ *                  button is held, or turned on and off by a press
  *   rewind_seconds, rewind_megabytes   the rewind's length, and its
  *                  memory cap in decimal megabytes (1,000,000 bytes);
  *                  a value off the menu's list (1024, written when the
@@ -108,7 +112,14 @@ static const char *const default_pad[GBS_ACTION_COUNT] = {
 static const char *const palette_names[GBF_PALETTE_COUNT] = {"grey", "dmg",
                                                              "mgb", "gbl"};
 static const char *const rumble_names[3] = {"off", "weak", "strong"};
+/* In the order of GBS_HUD_RIGHT and GBS_HUD_TOP, then GBS_HUD_OFF. */
+static const char *const hud_names[5] = {"bottom-left", "bottom-right",
+                                         "top-left", "top-right", "off"};
+_Static_assert(GBS_HUD_RIGHT == 1u && GBS_HUD_TOP == 2u && GBS_HUD_OFF == 4u
+                   && SDL_arraysize(hud_names) == 5u,
+               "hud_names follows the GBS_HUD_* bits");
 static const char *const direction_names[3] = {"dpad", "stick", "both"};
+static const char *const fast_mode_names[2] = {"hold", "toggle"};
 
 const char *gbs_action_name(gbs_action action)
 {
@@ -193,9 +204,11 @@ static int add_defaults(gbf_settings *s)
     added |= ensure(s, "scale", "2");
     added |= ensure(s, "palette", "dmg");
     added |= ensure(s, "blending", "1");
+    added |= ensure(s, "hud", "bottom-left");
     added |= ensure(s, "volume", "100");
     added |= ensure(s, "mute", "0");
     added |= ensure(s, "fast_forward", "0");
+    added |= ensure(s, "fast_forward_mode", "hold");
     added |= ensure(s, "rewind_seconds", "120");
     added |= ensure(s, "rewind_megabytes", "256");
     added |= ensure(s, "audio_target", "2048");
@@ -242,11 +255,16 @@ static void read_options(gbs_app *app)
     o->palette = (gbf_palette_id)pick(gbf_settings_get(s, "palette"),
                                       palette_names, GBF_PALETTE_COUNT, 1);
     o->blending = gbf_settings_get_int(s, "blending", 1, 0, 1) != 0;
+    o->hud = pick(gbf_settings_get(s, "hud"), hud_names,
+                  (unsigned)SDL_arraysize(hud_names), 0);
     o->volume = (unsigned)gbf_settings_get_int(s, "volume", 100, 0, 100);
     o->mute = gbf_settings_get_int(s, "mute", 0, 0, 1) != 0;
     fast = gbf_settings_get_int(s, "fast_forward", 0, 0, 4);
     o->fast_forward =
         fast == 2 || fast == 4 ? (uint8_t)fast : (uint8_t)GBF_FAST_UNCAPPED;
+    o->fast_toggle =
+        pick(gbf_settings_get(s, "fast_forward_mode"), fast_mode_names, 2, 0)
+        == 1u;
     o->rewind_seconds =
         (unsigned)gbf_settings_get_int(s, "rewind_seconds", 120, 0, 3600);
     o->rewind_megabytes =
@@ -290,7 +308,7 @@ void gbs_config_load(gbs_app *app)
             SDL_Log("gb-c: %s cannot be kept whole; it will not be written",
                     app->settings_path);
             app->settings_path[0] = '\0';
-            gbs_message(app, "settings.txt kept\nas is: read only");
+            gbs_error(app, "settings.txt kept\nas is: read only");
         }
     }
     SDL_free(text);
@@ -311,8 +329,10 @@ void gbs_config_save(gbs_app *app)
         n = gbf_settings_format(app->settings, text, FILE_MAX);
     if (n == 0u
         || gb_persist_write_file(app->settings_path, (const uint8_t *)text, n)
-               != GB_PERSIST_OK)
+               != GB_PERSIST_OK) {
         SDL_Log("gb-c: cannot write %s", app->settings_path);
+        gbs_error(app, "Cannot write\nsettings.txt");
+    }
     SDL_free(text);
 }
 
@@ -339,7 +359,11 @@ void gbs_config_changed(gbs_app *app, const char *key)
         gbs_audio_apply_options(app);
     else if (strcmp(key, "fast_forward") == 0 && app->fast)
         gbf_loop_set_fast_forward(app->loop, app->options.fast_forward);
-    else if (strncmp(key, "rewind_", 7) == 0)
+    else if (strcmp(key, "fast_forward_mode") == 0) {
+        /* A change of mode starts with fast forward off. */
+        app->fast_latched = 0;
+        gbs_input_release(app);
+    } else if (strncmp(key, "rewind_", 7) == 0)
         /* The rewind pool is taken once, at start-up (D15). */
         gbs_message(app, "Rewind: applies\nat the next start");
     else if (strcmp(key, "boot_rom_dir") == 0
@@ -365,12 +389,12 @@ int gbs_config_boot_rom(gbs_app *app, uint8_t *boot)
     if (gb_persist_read_file(path, boot, GB_DMG_BOOT_ROM_SIZE, &size)
             != GB_PERSIST_OK
         || size != GB_DMG_BOOT_ROM_SIZE) {
-        gbs_message(app, "No boot ROM\nin boot_rom_dir");
+        gbs_error(app, "No boot ROM\nin boot_rom_dir");
         return 0;
     }
     sha256_hex(boot, size, hex);
     if (strcmp(hex, boot_sha256) != 0) {
-        gbs_message(app, "Boot ROM: wrong\nSHA-256, skipped");
+        gbs_error(app, "Boot ROM: wrong\nSHA-256, skipped");
         return 0;
     }
     return 1;

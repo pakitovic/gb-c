@@ -91,6 +91,12 @@ typedef enum gbs_directions {
 } gbs_directions;
 
 /* The options the settings file holds (config.c reads them). */
+/* Where the status text goes (the hud setting): bit 0 at the right, else
+ * at the left; bit 1 at the top, else at the bottom; GBS_HUD_OFF none. */
+#define GBS_HUD_RIGHT 1u
+#define GBS_HUD_TOP   2u
+#define GBS_HUD_OFF   4u
+
 typedef struct gbs_options {
     gbs_key keys[GBS_ACTION_COUNT];
     SDL_GamepadButton pad[GBS_ACTION_COUNT]; /* SDL_GAMEPAD_BUTTON_INVALID */
@@ -99,9 +105,11 @@ typedef struct gbs_options {
     unsigned scale;  /* window scale, 1-8 */
     gbf_palette_id palette;
     int blending;
+    unsigned hud;    /* GBS_HUD_*: the status text's corner, or none */
     unsigned volume; /* 0-100 */
     int mute;
     uint8_t fast_forward; /* 2, 4 or GBF_FAST_UNCAPPED */
+    int fast_toggle;      /* a press turns fast forward on or off */
     unsigned rewind_seconds;
     unsigned rewind_megabytes;
     unsigned audio_target, audio_cap; /* D19 */
@@ -151,6 +159,7 @@ typedef struct gbs_app {
     uint8_t held_pad[GBS_ACTION_COUNT];
     uint8_t stick;       /* GB_BUTTON_* directions from the left stick */
     int fast, rewinding; /* the pause is the loop's (gbf_loop_paused()) */
+    int fast_latched;    /* fast forward turned on, with fast_toggle */
     uint8_t layers, muted;
 
     /* The menu (menu.c) */
@@ -162,6 +171,7 @@ typedef struct gbs_app {
     /* On-screen text */
     char message[64];
     uint64_t message_until; /* SDL_GetTicks() */
+    int message_is_error;   /* shown even with the HUD off */
     int quit;
 } gbs_app;
 
@@ -180,6 +190,8 @@ void gbs_video_present(gbs_app *app);
 void gbs_video_toggle_fullscreen(gbs_app *app);
 void gbs_video_screenshot(gbs_app *app);
 void gbs_message(gbs_app *app, const char *text);
+/* A message that reports a failure, which the HUD's Off still shows. */
+void gbs_error(gbs_app *app, const char *text);
 
 /* audio.c */
 void gbs_audio_init(gbs_app *app);

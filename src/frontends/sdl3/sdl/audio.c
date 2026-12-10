@@ -30,6 +30,7 @@ void gbs_audio_init(gbs_app *app)
                                             &spec, NULL, NULL);
     if (app->stream == NULL) {
         SDL_Log("gb-c: no audio device (%s); running silent", SDL_GetError());
+        gbs_error(app, "No audio device:\nrunning silent");
     } else {
         (void)SDL_ResumeAudioStreamDevice(app->stream);
     }

@@ -65,8 +65,20 @@ void gbs_video_apply_options(gbs_app *app)
 
 void gbs_message(gbs_app *app, const char *text)
 {
+    /* A failure still on screen is not replaced by a status message
+     * (a Reset after its .sav failed to write), so Off keeps it. */
+    if (app->message_is_error && SDL_GetTicks() < app->message_until)
+        return;
     (void)snprintf(app->message, sizeof app->message, "%s", text);
     app->message_until = SDL_GetTicks() + MESSAGE_MS;
+    app->message_is_error = 0;
+}
+
+void gbs_error(gbs_app *app, const char *text)
+{
+    (void)snprintf(app->message, sizeof app->message, "%s", text);
+    app->message_until = SDL_GetTicks() + MESSAGE_MS;
+    app->message_is_error = 1;
 }
 
 /* The text shown now: a message, or what a held key or a pause does. */
@@ -75,20 +87,26 @@ static const char *current_text(const gbs_app *app)
     if (app->message[0] != '\0' && SDL_GetTicks() < app->message_until)
         return app->message;
     if (!app->have_rom)
-        return "Drop a ROM, or Esc\nfor the menu";
+        return "Drop a ROM\nEsc for menu";
     if (gbf_loop_paused(app->loop, GBF_PAUSE_USER))
-        return "Paused";
+        return "PAUSE";
+    /* A VCR's marks, short so that they cover little of the game. */
     if (app->rewinding)
-        return "Rewinding...";
+        return "<<REW";
     if (app->fast)
-        return "Fast forward...";
+        return "FF>>";
     return NULL;
 }
 
-/* Lines of 20 characters at most, split at '\n', on a black band at the
- * bottom. */
-static void draw_text(gbs_app *app, const char *text)
+/* Lines of 20 characters at most, split at '\n', each on a black box
+ * only as wide as its text, in the picture's corner the hud setting
+ * names (GBS_HUD_*), 1 pixel from its edge, so that it covers as
+ * little of the game as it can; or, with full, on a band across the
+ * picture, which covers the menu's rows whole. */
+static void draw_text(gbs_app *app, const char *text, unsigned hud, int full)
 {
+    int top = (hud & GBS_HUD_TOP) != 0u;
+    int right = (hud & GBS_HUD_RIGHT) != 0u;
     char lines[3][GB_SCREEN_WIDTH / TEXT_PX + 1];
     unsigned count = 0, i;
     size_t used = 0;
@@ -105,14 +123,20 @@ static void draw_text(gbs_app *app, const char *text)
         lines[count++][used] = '\0';
     for (i = 0; i < count; i++) {
         float y =
-            (float)(GB_SCREEN_HEIGHT - (int)(count - i) * (TEXT_PX + 2) - 2);
-        SDL_FRect band = {0.0f, y - 1.0f, (float)GB_SCREEN_WIDTH,
-                          (float)(TEXT_PX + 2)};
+            top ? (float)(2 + (int)i * (TEXT_PX + 2))
+                : (float)(GB_SCREEN_HEIGHT - (int)(count - i) * (TEXT_PX + 2));
+        /* A full line of 20 glyphs is 160 pixels: no margin is left. */
+        float w = full ? (float)GB_SCREEN_WIDTH
+                       : SDL_min((float)(strlen(lines[i]) * TEXT_PX + 4u),
+                                 (float)GB_SCREEN_WIDTH);
+        float x = right ? (float)GB_SCREEN_WIDTH - w : 0.0f;
+        float tx = x + (w - (float)(strlen(lines[i]) * TEXT_PX)) / 2.0f;
+        SDL_FRect band = {x, y - 1.0f, w, (float)(TEXT_PX + 2)};
 
         (void)SDL_SetRenderDrawColor(app->renderer, 0, 0, 0, 255);
         (void)SDL_RenderFillRect(app->renderer, &band);
         (void)SDL_SetRenderDrawColor(app->renderer, 255, 255, 255, 255);
-        (void)SDL_RenderDebugText(app->renderer, 2.0f, y, lines[i]);
+        (void)SDL_RenderDebugText(app->renderer, full ? 2.0f : tx, y, lines[i]);
     }
 }
 
@@ -142,9 +166,14 @@ void gbs_video_present(gbs_app *app)
         /* A message over the menu's last lines (an option that applies
          * later, a switch toggled). */
         if (app->message[0] != '\0' && SDL_GetTicks() < app->message_until)
-            draw_text(app, app->message);
-    } else if (text != NULL) {
-        draw_text(app, text);
+            draw_text(app, app->message, 0u, 1);
+    } else if (text != NULL
+               && (app->options.hud != GBS_HUD_OFF || !app->have_rom
+                   || (text == app->message && app->message_is_error))) {
+        /* Off hides the marks and the switches' messages, not a failure
+         * (a .sav not written) or the hint shown with no ROM
+         * (maintainer's choice, 2026-12-10). */
+        draw_text(app, text, app->options.hud, 0);
     }
     (void)SDL_RenderPresent(app->renderer);
 }
@@ -175,7 +204,7 @@ void gbs_video_screenshot(gbs_app *app)
                != GB_PERSIST_OK
         || !SDL_GetCurrentTime(&ticks)
         || !SDL_TimeToDateTime(ticks, &t, true)) {
-        gbs_message(app, "No screenshot");
+        gbs_error(app, "No screenshot");
         return;
     }
     len = strlen(sav) - 4u; /* without ".sav" */
@@ -189,7 +218,10 @@ void gbs_video_screenshot(gbs_app *app)
         ok = SDL_SavePNG(surface, path);
         SDL_DestroySurface(surface);
     }
-    gbs_message(app, ok ? "Screenshot saved" : "Screenshot failed");
+    if (ok)
+        gbs_message(app, "Screenshot saved");
+    else
+        gbs_error(app, "Screenshot failed");
     if (ok)
         SDL_Log("gb-c: %s", path);
 }
