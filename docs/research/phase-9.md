@@ -859,11 +859,15 @@ What the seventh step settled while building the menu (D7, D13, D30):
   A gamepad with A unbound, or with B and the menu unbound, cannot enter
   or go back, as in SameBoy; the keyboard's Return and Escape always
   can. Opening the menu pauses the loop, lets go of every key held and
-  writes the `.sav`, as a pause does (`SDL/main.c:590-595`). A reset,
-  from its hotkey or the menu, lifts the player's pause, as SameBoy's
-  Mod+R does (`SDL/main.c:569-573`); the menu's Resume lifts it too,
-  where SameBoy's keeps it, while Back and Escape only close the menu
-  (maintainer's choice, 2026-12-10, from the checklist).
+  writes the `.sav`, as a pause does (`SDL/main.c:590-595`). Every reset,
+  from the keyboard's or the gamepad's hotkey or from the menu, and so
+  opening a ROM, lifts the player's pause, as SameBoy's keyboard Mod+R
+  does (`SDL/main.c:569-573`); SameBoy's gamepad reset (`main.c:445-447`)
+  and the resets its menu sends keep the pause, and its Resume keeps it
+  too, where gb-c's lifts it. Back and Escape only close the menu. The
+  pause lives only in the loop (`gbf_loop_paused()`), so the "Paused"
+  text follows it (maintainer's choice, 2026-12-10, from the
+  checklist).
 - **Pages:** the paused menu after SameBoy's Resume, Open ROM, Options
   and Quit (`SDL/gui.c:928-939`), as Resume, Open ROM, Recent ROMs,
   Options, Debug, Reset, Quit. Recent ROMs, Debug and Reset are gb-c's:
