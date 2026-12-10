@@ -83,9 +83,9 @@ static uint8_t r(const bench *b, uint16_t addr)
 
 /* --- The loader (D10) ----------------------------------------------------- */
 
-/* The types this build runs: no MBC, MBC1, MBC2, ROM+RAM, MMM01, MBC3
- * and MBC5, each with or without RAM and battery, MBC3 with or without its
- * clock, MBC5 with or without a motor (Pan Docs, $0147; test_mbc3 checks
+/* The types this build runs: no MBC, MBC1, MBC2, ROM+RAM, MMM01, MBC3,
+ * MBC5 and HuC1, each with or without RAM and battery, MBC3 with or without
+ * its clock, MBC5 with or without a motor (Pan Docs, $0147; test_mbc3 checks
  * the MBC3 rows, test_mmm01 the MMM01 ones). Every other byte is refused as
  * unsupported, with no fallback to a nearby mapper. */
 static int supported(unsigned type)
@@ -93,7 +93,7 @@ static int supported(unsigned type)
     return type <= 0x03u || type == 0x05u || type == 0x06u || type == 0x08u
            || type == 0x09u || (type >= 0x0Bu && type <= 0x0Du)
            || (type >= 0x0Fu && type <= 0x13u)
-           || (type >= 0x19u && type <= 0x1Eu);
+           || (type >= 0x19u && type <= 0x1Eu) || type == 0xFFu;
 }
 
 static void test_loader_refuses_every_other_type(gbt_ctx *t)
@@ -443,19 +443,14 @@ static void test_detect_mbc30_by_its_size(gbt_ctx *t)
 static void test_loader_refuses_boards_not_built(gbt_ctx *t)
 {
     bench *b = bench_new(0x10000u, 0x03, 0x02);
-    uint8_t *m161 = image_new(0x40000u, 0x10, 0x00);
-    uint8_t *huc1 = image_new(0x10000u, 0xFF, 0x02);
     uint8_t *huc3 = image_new(0x10000u, 0xFE, 0x02);
     uint8_t *mbc1m = image_new(0x100000u, 0x01, 0x00);
     uint8_t *mbc30 = image_new(0x400000u, 0x13, 0x03);
 
-    put_m161_title(m161);
     put_logo(mbc1m, 0x40000u);
     w(b, 0x0000u, 0x0A);
     w(b, 0x2000u, 0x03);
     w(b, 0xA000u, 0x42);
-    GBT_CHECK(t, gb_cart_load(&b->cart, m161, 0x40000u) == GB_ERR_UNSUPPORTED);
-    GBT_CHECK(t, gb_cart_load(&b->cart, huc1, 0x10000u) == GB_ERR_UNSUPPORTED);
     GBT_CHECK(t, gb_cart_load(&b->cart, huc3, 0x10000u) == GB_ERR_UNSUPPORTED);
     GBT_CHECK(t,
               gb_cart_load(&b->cart, mbc1m, 0x100000u) == GB_ERR_UNSUPPORTED);
@@ -465,8 +460,6 @@ static void test_loader_refuses_boards_not_built(gbt_ctx *t)
     GBT_CHECK(t, r(b, 0x4000u) == 3u);
     GBT_CHECK(t, r(b, 0xA000u) == 0x42u);
     bench_free(b);
-    free(m161);
-    free(huc1);
     free(huc3);
     free(mbc1m);
     free(mbc30);

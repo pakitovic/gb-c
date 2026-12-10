@@ -427,6 +427,18 @@ reset. HuC1 as M5's SameBoy column: ROM bank 6 bits with bank 0 allowed,
 RAM bank 3 bits masked by the RAM size, no RAM enable, IR mode reading
 `$C0` and ignoring writes. The RAM starts at `$FF` as every board's.
 
+As built (step 4), each in a file of its own, `cart/m161.c` and
+`cart/huc1.c`, with `test_m161` and `test_huc1`. M161 has no RAM, so
+nothing drives `$A000–$BFFF` and the bus answers, as with ROM only; a write
+there does not close the latch. HuC1's IR mode drives the bus even with no
+RAM, as SameBoy reads the port before it looks for RAM (`memory.c:409-411`).
+HuC1 powers on with ROM bank 1 in its register, as docboy (`reset()`,
+`huc1.tpp:175-180`). SameBoy maps bank 1 at reset too (`GB_reset_mbc()`,
+`mbc.c:291`) but keeps `bank_low` at 0 and maps it at its next write to
+the cartridge (`memory.c:1014`), so the two part only if a game writes
+`$0000–$1FFF` or `$4000–$7FFF` before its first ROM bank; the commercial
+comparison at closing (Pokémon Card GB) shows whether one does.
+
 ### D13. The `.sav` of the new boards
 
 MMM01, HuC1: the raw RAM, as SameBoy. HuC3: the RAM then SameBoy's

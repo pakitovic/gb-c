@@ -10,6 +10,8 @@
 #include "gb/gb.h"
 
 #include "board.h"
+#include "huc1.h"
+#include "m161.h"
 #include "mbc1.h"
 #include "mbc2.h"
 #include "mbc3.h"
@@ -46,6 +48,8 @@ typedef struct gb_cart {
         gb_mbc3 mbc3;
         gb_mbc5 mbc5;
         gb_mmm01 mmm01;
+        gb_m161 m161;
+        gb_huc1 huc1;
     } regs;
     uint8_t ram[GB_CART_RAM_MAX];
 } gb_cart;
