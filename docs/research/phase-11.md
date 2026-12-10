@@ -486,6 +486,16 @@ truth: the core already holds both in its state. The rewind may later use
 them and drop its own shadow, a frontend change outside this phase's gate
 (maintainer's decision, 2026-12-10).
 
+### D20. A state with the boot ROM mapped needs a boot ROM (Q4)
+
+A state whose `boot_rom_mapped` is set is refused with
+`GB_ERR_BAD_STATE` when the core has no boot ROM loaded; with one loaded
+it loads. The boot ROM's bytes are never in a state, so without them the
+machine cannot go on as it was. The core cannot tell which boot ROM is
+loaded; with the DMG-B's alone there is one. Phase 12, which adds boot
+ROMs, may put the boot ROM's SHA-256 in the envelope (maintainer's
+decision, 2026-12-10).
+
 ## Proposed amendments to the roadmap
 
 - Phase 11's first gate criterion: "loading into a core filled with a
@@ -503,4 +513,5 @@ them and drop its own shadow, a frontend change outside this phase's gate
 | D17 | Q1: three calls and `GB_ERR_BAD_STATE` | Maintainer, 2026-12-10 |
 | D18 | Q2: the ROM's SHA-256 in the envelope | Maintainer, 2026-12-10 |
 | D19 | Q3: mixer values and motor line by inspection | Maintainer, 2026-12-10 |
-| Q4–Q7 | Open | — |
+| D20 | Q4: boot ROM mapped needs a boot ROM | Maintainer, 2026-12-10 |
+| Q5–Q7 | Open | — |
