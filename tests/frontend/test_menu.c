@@ -324,21 +324,12 @@ static void test_folder(gbt_ctx *t)
     GBT_CHECK(t, e.key != NULL && strcmp(e.key, "saves_dir") == 0);
     e = gbf_menu_set_folder(&f->menu, "saves_dir", "/home/me/games/saves");
     GBT_CHECK(t, e.result == GBF_MENU_CHANGED);
-    /* Selected, a value too long scrolls from its start (the marquee);
-     * not selected, it keeps its end after "...". */
+    /* Selected, a value too long scrolls from its start (test_marquee_
+     * value); not selected, it keeps its end after "...". */
     GBT_CHECK(t, line_is(f, 4, ">Saves  /home/me/ga"));
     (void)in(f, GBF_MENU_UP);
     GBT_CHECK(t, line_is(f, 4, " Saves  ...es/saves"));
-    gbf_menu_advance(&f->menu,
-                     GBF_MENU_MARQUEE_HOLD_MS + 8u * GBF_MENU_MARQUEE_STEP_MS);
-    GBT_CHECK(t, line_is(f, 4, " Saves  ...es/saves"));
     (void)in(f, GBF_MENU_DOWN);
-    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS);
-    GBT_CHECK(t, line_is(f, 4, ">Saves  home/me/gam"));
-    gbf_menu_advance(&f->menu, 8u * GBF_MENU_MARQUEE_STEP_MS);
-    GBT_CHECK(t, line_is(f, 4, ">Saves  games/saves"));
-    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS);
-    GBT_CHECK(t, line_is(f, 4, ">Saves  /home/me/ga"));
     GBT_CHECK(t, in(f, GBF_MENU_CLEAR) == GBF_MENU_CHANGED);
     GBT_CHECK(t, strcmp(gbf_settings_get(&f->settings, "saves_dir"), "") == 0);
     /* A folder that the file cannot hold changes nothing. */
@@ -427,6 +418,84 @@ static void test_marquee(gbt_ctx *t)
     (void)in(f, GBF_MENU_DOWN);
     gbf_menu_advance(&f->menu, 60000u);
     GBT_CHECK(t, line_is(f, 3, ">tetris.gb"));
+    free(f);
+}
+
+/* Opening the menu takes the marquee back to its start, as any input
+ * does (menu.h): a first page whose first item is a long name shows it
+ * from its start again, with no input after the opening. */
+static const gbf_menu_item recent_first_items[] = {
+    {.kind = GBF_MENU_RECENT, .label = "", .id = 1},
+};
+
+static const gbf_menu_page recent_first_pages[] = {
+    {"Recent ROMs", recent_first_items, 1}};
+
+static void test_marquee_restarts_on_opening(gbt_ctx *t)
+{
+    static const char name[] = "Legend of Zelda, The - Link's Awakening.gb";
+    static const char text[] = "recent.1 = /roms/Legend of Zelda, The - "
+                               "Link's Awakening.gb\n";
+    fixture *f = malloc(sizeof *f);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    (void)gbf_settings_parse(&f->settings, text, strlen(text));
+    gbf_menu_init(&f->menu, recent_first_pages, 1, &f->settings, NULL, NULL, 20,
+                  18);
+    gbf_menu_open(&f->menu);
+    gbf_menu_advance(&f->menu,
+                     GBF_MENU_MARQUEE_HOLD_MS + 3u * GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, shows_from(f, 1, name, 4));
+    gbf_menu_close(&f->menu);
+    gbf_menu_open(&f->menu);
+    GBT_CHECK(t, shows_from(f, 1, name, 0));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS);
+    GBT_CHECK(t, shows_from(f, 1, name, 1));
+    free(f);
+}
+
+/* On the selected line only what does not fit scrolls: a value too long
+ * for the room after its label scrolls and its label stays; a label too
+ * long to leave room for its value is cut, not scrolled; the lines not
+ * selected keep a long value's end after "..." (menu.h). */
+static const gbf_menu_item long_items[] = {
+    {.kind = GBF_MENU_FOLDER, .label = "Saves", .key = "saves_dir"},
+    {.kind = GBF_MENU_FOLDER,
+     .label = "A label far too long",
+     .key = "boot_rom_dir"},
+};
+
+static const gbf_menu_page long_pages[] = {{"Long", long_items, 2}};
+
+static void test_marquee_value(gbt_ctx *t)
+{
+    static const char text[] = "saves_dir = /home/me/games/saves\n"
+                               "boot_rom_dir = /home/me/bootrom\n";
+    fixture *f = malloc(sizeof *f);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    (void)gbf_settings_parse(&f->settings, text, strlen(text));
+    gbf_menu_init(&f->menu, long_pages, 1, &f->settings, NULL, NULL, 20, 18);
+    gbf_menu_open(&f->menu);
+    GBT_CHECK(t, line_is(f, 1, ">Saves  /home/me/ga"));
+    GBT_CHECK(t, line_is(f, 2, " A label far too lo"));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS);
+    GBT_CHECK(t, line_is(f, 1, ">Saves  home/me/gam"));
+    gbf_menu_advance(&f->menu, 8u * GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, line_is(f, 1, ">Saves  games/saves"));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS - 1u);
+    GBT_CHECK(t, line_is(f, 1, ">Saves  games/saves"));
+    gbf_menu_advance(&f->menu, 1u);
+    GBT_CHECK(t, line_is(f, 1, ">Saves  /home/me/ga"));
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, line_is(f, 1, " Saves  ...es/saves"));
+    GBT_CHECK(t, line_is(f, 2, ">A label far too lo"));
+    gbf_menu_advance(&f->menu,
+                     GBF_MENU_MARQUEE_HOLD_MS + 4u * GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, line_is(f, 1, " Saves  ...es/saves"));
+    GBT_CHECK(t, line_is(f, 2, ">A label far too lo"));
     free(f);
 }
 
@@ -617,6 +686,8 @@ int main(void)
         {"folder", test_folder},
         {"recent", test_recent},
         {"marquee", test_marquee},
+        {"marquee restarts on opening", test_marquee_restarts_on_opening},
+        {"marquee value", test_marquee_value},
         {"empty page", test_empty_page},
         {"scrolls", test_scrolls},
         {"closed menu ignores input", test_closed_menu_ignores_input},
