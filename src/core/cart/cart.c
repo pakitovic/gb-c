@@ -4,9 +4,9 @@
  * frontend's, lent and never copied (gb.h); cartridge RAM lives in the
  * core. A cartridge with no mapper, ROM only or ROM+RAM, is handled here
  * (Pan Docs, "No MBC"); MBC1 is mbc1.c, MBC2 mbc2.c, MBC3 mbc3.c and its
- * clock mbc3_rtc.c, MBC5 mbc5.c, MMM01 mmm01.c, M161 m161.c and HuC1
- * huc1.c. The battery's .sav buffer is built and read here (D15). The board
- * is read off the ROM by board.c.
+ * clock mbc3_rtc.c, MBC5 mbc5.c, MMM01 mmm01.c, M161 m161.c, HuC1 huc1.c
+ * and HuC3 huc3.c. The battery's .sav buffer is built and read here
+ * (D15). The board is read off the ROM by board.c.
  */
 #include "cart.h"
 
@@ -14,15 +14,6 @@
 
 /* Header fields (Pan Docs, "The Cartridge Header"). */
 #define HEADER_END 0x0150u
-
-/* A board detected before its step lands is refused (D15): HuC3 (step 6),
- * which removes this line. */
-static int board_built(const gb_cart_board *board)
-{
-    if (board->mapper == GB_MAPPER_HUC3)
-        return 0;
-    return 1;
-}
 
 gb_status gb_cart_load(gb_cart *cart, const uint8_t *rom, size_t size)
 {
@@ -32,7 +23,7 @@ gb_status gb_cart_load(gb_cart *cart, const uint8_t *rom, size_t size)
         return GB_ERR_INVALID_ARGUMENT;
     if (size < HEADER_END)
         return GB_ERR_BAD_ROM;
-    if (!gb_cart_detect(rom, size, &board) || !board_built(&board))
+    if (!gb_cart_detect(rom, size, &board))
         return GB_ERR_UNSUPPORTED;
     cart->rom = rom;
     cart->rom_size = size;
@@ -77,6 +68,9 @@ void gb_cart_reset(gb_cart *cart)
     case GB_MAPPER_HUC1:
         gb_huc1_reset(cart);
         break;
+    case GB_MAPPER_HUC3:
+        gb_huc3_reset(cart);
+        break;
     default:
         break;
     }
@@ -86,16 +80,26 @@ void gb_cart_advance(gb_cart *cart, uint64_t clocks)
 {
     if (cart->mapper == GB_MAPPER_MBC3 && cart->rtc)
         gb_mbc3_advance(cart, clocks);
+    else if (cart->mapper == GB_MAPPER_HUC3)
+        gb_huc3_advance(cart, clocks);
 }
 
-/* What the battery keeps: the RAM, and MBC3's clock in a 48-byte footer;
- * nothing without a battery, or with a battery and neither (SameBoy
- * GB_save_battery_size(), gb.c:827-844; D1). */
+/* The clock's footer after the RAM: MBC3's 48 bytes, the HuC3's 17
+ * (SameBoy GB_save_battery_size(), gb.c:827-844; phase-10.md, D13). */
+static size_t footer_size(const gb_cart *cart)
+{
+    if (!cart->rtc)
+        return 0u;
+    return cart->mapper == GB_MAPPER_HUC3 ? GB_HUC3_FOOTER : GB_RTC_FOOTER;
+}
+
+/* What the battery keeps: the RAM and the clock's footer; nothing without
+ * a battery, or with a battery and neither (SameBoy gb.c:827-844; D1). */
 size_t gb_cart_battery_size(const gb_cart *cart)
 {
     if (cart->rom == NULL || !cart->battery)
         return 0u;
-    return cart->ram_size + (cart->rtc ? GB_RTC_FOOTER : 0u);
+    return cart->ram_size + footer_size(cart);
 }
 
 /* The RAM as it is, then the footer (SameBoy GB_save_battery_to_buffer(),
@@ -111,14 +115,17 @@ gb_status gb_cart_save_battery(const gb_cart *cart, uint64_t pending,
     if (buffer == NULL || size < need)
         return GB_ERR_INVALID_ARGUMENT;
     memcpy(buffer, cart->ram, cart->ram_size);
-    if (cart->rtc)
+    if (cart->mapper == GB_MAPPER_HUC3)
+        gb_huc3_save_footer(cart, pending, buffer + cart->ram_size, unix_time);
+    else if (cart->rtc)
         gb_mbc3_save_footer(cart, pending, buffer + cart->ram_size, unix_time);
     return GB_OK;
 }
 
 /* SameBoy's GB_load_battery_from_buffer() (gb.c:970-1075): as much RAM as
  * the buffer holds, whatever the type says, then for MBC3's clock the
- * footer when exactly 48 bytes follow the RAM, the only footer D1 reads. */
+ * footer when exactly 48 bytes follow the RAM, the only footer D1 reads,
+ * and for the HuC3's when at least its 17 do (gb.c:995-998). */
 gb_status gb_cart_load_battery(gb_cart *cart, const uint8_t *buffer,
                                size_t size, uint64_t unix_time)
 {
@@ -127,7 +134,13 @@ gb_status gb_cart_load_battery(gb_cart *cart, const uint8_t *buffer,
     if (size != 0u)
         memcpy(cart->ram, buffer,
                size < cart->ram_size ? size : cart->ram_size);
-    if (cart->rtc)
+    if (cart->mapper == GB_MAPPER_HUC3)
+        gb_huc3_load_footer(cart,
+                            size >= cart->ram_size + GB_HUC3_FOOTER
+                                ? buffer + cart->ram_size
+                                : NULL,
+                            unix_time);
+    else if (cart->rtc)
         gb_mbc3_load_footer(cart,
                             size == cart->ram_size + GB_RTC_FOOTER
                                 ? buffer + cart->ram_size
@@ -184,6 +197,9 @@ uint8_t gb_cart_read(const gb_cart *cart, uint16_t addr)
     case GB_MAPPER_HUC1:
         return addr < 0x8000u ? gb_huc1_read_rom(cart, addr)
                               : gb_huc1_read_ram(cart, addr);
+    case GB_MAPPER_HUC3:
+        return addr < 0x8000u ? gb_huc3_read_rom(cart, addr)
+                              : gb_huc3_read_ram(cart, addr);
     default:
         if (addr < 0x8000u)
             return gb_cart_rom_byte(cart, addr);
@@ -213,6 +229,8 @@ int gb_cart_drives(const gb_cart *cart, uint16_t addr)
         return 0;
     case GB_MAPPER_HUC1:
         return gb_huc1_ram_drives(cart);
+    case GB_MAPPER_HUC3:
+        return gb_huc3_ram_drives(cart);
     default:
         return cart->ram_size != 0u;
     }
@@ -261,6 +279,12 @@ void gb_cart_write(gb_cart *cart, uint16_t addr, uint8_t value)
             gb_huc1_write_reg(cart, addr, value);
         else
             gb_huc1_write_ram(cart, addr, value);
+        break;
+    case GB_MAPPER_HUC3:
+        if (addr < 0x8000u)
+            gb_huc3_write_reg(cart, addr, value);
+        else
+            gb_huc3_write_ram(cart, addr, value);
         break;
     default:
         if (addr >= 0x8000u && cart->ram_size != 0u)

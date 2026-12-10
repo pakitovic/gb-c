@@ -84,16 +84,18 @@ static uint8_t r(const bench *b, uint16_t addr)
 /* --- The loader (D10) ----------------------------------------------------- */
 
 /* The types this build runs: no MBC, MBC1, MBC2, ROM+RAM, MMM01, MBC3,
- * MBC5 and HuC1, each with or without RAM and battery, MBC3 with or without
- * its clock, MBC5 with or without a motor (Pan Docs, $0147; test_mbc3 checks
- * the MBC3 rows, test_mmm01 the MMM01 ones). Every other byte is refused as
+ * MBC5, HuC1 and HuC3, each with or without RAM and battery, MBC3 with or
+ * without its clock, MBC5 with or without a motor (Pan Docs, $0147;
+ * test_mbc3 checks the MBC3 rows, test_mmm01 the MMM01 ones, test_huc3 the
+ * HuC3's). Every other byte is refused as
  * unsupported, with no fallback to a nearby mapper. */
 static int supported(unsigned type)
 {
     return type <= 0x03u || type == 0x05u || type == 0x06u || type == 0x08u
            || type == 0x09u || (type >= 0x0Bu && type <= 0x0Du)
            || (type >= 0x0Fu && type <= 0x13u)
-           || (type >= 0x19u && type <= 0x1Eu) || type == 0xFFu;
+           || (type >= 0x19u && type <= 0x1Eu) || type == 0xFEu
+           || type == 0xFFu;
 }
 
 static void test_loader_refuses_every_other_type(gbt_ctx *t)
@@ -438,26 +440,6 @@ static void test_detect_mbc30_by_its_size(gbt_ctx *t)
     free(rom);
 }
 
-/* Until its step lands (D15) a detected board is refused, and the
- * cartridge loaded before stays as it was. MBC1M and MBC30 landed in the
- * third step (test_mbc1, test_mbc3), M161 and HuC1 in the fourth, MMM01
- * in the fifth. */
-static void test_loader_refuses_boards_not_built(gbt_ctx *t)
-{
-    bench *b = bench_new(0x10000u, 0x03, 0x02);
-    uint8_t *huc3 = image_new(0x10000u, 0xFE, 0x02);
-
-    w(b, 0x0000u, 0x0A);
-    w(b, 0x2000u, 0x03);
-    w(b, 0xA000u, 0x42);
-    GBT_CHECK(t, gb_cart_load(&b->cart, huc3, 0x10000u) == GB_ERR_UNSUPPORTED);
-    GBT_CHECK(t, b->cart.rom == b->rom);
-    GBT_CHECK(t, r(b, 0x4000u) == 3u);
-    GBT_CHECK(t, r(b, 0xA000u) == 0x42u);
-    bench_free(b);
-    free(huc3);
-}
-
 /* --- Reset ---------------------------------------------------------------- */
 
 /* gb_reset() puts every mapper's registers back to power-on, as SameBoy's
@@ -581,8 +563,6 @@ int main(void)
         {"detect MBC1M by its second logo",
          test_detect_mbc1m_by_its_second_logo},
         {"detect MBC30 by its size", test_detect_mbc30_by_its_size},
-        {"loader refuses boards not built",
-         test_loader_refuses_boards_not_built},
         {"reset restores the mapper registers",
          test_reset_restores_the_mapper_registers},
         {"loader repairs no header", test_loader_repairs_no_header},

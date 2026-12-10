@@ -18,6 +18,7 @@ GB_CORE_SOURCES += cart/cart.c
 GB_CORE_SOURCES += dma.c
 GB_CORE_SOURCES += gb.c
 GB_CORE_SOURCES += cart/huc1.c
+GB_CORE_SOURCES += cart/huc3.c
 GB_CORE_SOURCES += joypad.c
 GB_CORE_SOURCES += cart/m161.c
 GB_CORE_SOURCES += cart/mbc1.c
