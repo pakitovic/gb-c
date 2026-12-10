@@ -329,8 +329,10 @@ void gbs_config_save(gbs_app *app)
         n = gbf_settings_format(app->settings, text, FILE_MAX);
     if (n == 0u
         || gb_persist_write_file(app->settings_path, (const uint8_t *)text, n)
-               != GB_PERSIST_OK)
+               != GB_PERSIST_OK) {
         SDL_Log("gb-c: cannot write %s", app->settings_path);
+        gbs_error(app, "Cannot write\nsettings.txt");
+    }
     SDL_free(text);
 }
 

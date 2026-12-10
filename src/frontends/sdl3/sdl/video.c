@@ -65,6 +65,10 @@ void gbs_video_apply_options(gbs_app *app)
 
 void gbs_message(gbs_app *app, const char *text)
 {
+    /* A failure still on screen is not replaced by a status message
+     * (a Reset after its .sav failed to write), so Off keeps it. */
+    if (app->message_is_error && SDL_GetTicks() < app->message_until)
+        return;
     (void)snprintf(app->message, sizeof app->message, "%s", text);
     app->message_until = SDL_GetTicks() + MESSAGE_MS;
     app->message_is_error = 0;
@@ -72,7 +76,8 @@ void gbs_message(gbs_app *app, const char *text)
 
 void gbs_error(gbs_app *app, const char *text)
 {
-    gbs_message(app, text);
+    (void)snprintf(app->message, sizeof app->message, "%s", text);
+    app->message_until = SDL_GetTicks() + MESSAGE_MS;
     app->message_is_error = 1;
 }
 

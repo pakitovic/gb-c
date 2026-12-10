@@ -827,7 +827,9 @@ departs from D15 and is marked:
   `fast_forward_mode`): Hold, the default and SameBoy's only mode
   (`turbo_down`, `SDL/main.c`), or Toggle, where a press turns fast
   forward on and the next turns it off, and it stays on across the menu,
-  a pause and a reset. Rewind is always held (maintainer's choice,
+  a pause and a reset. Rewind is always held; with fast forward on it
+  steps back two frames at a time, as SameBoy's with both held
+  (`GB_set_turbo_mode()`, `SDL/main.c`) (maintainer's choice,
   2026-12-10, from the checklist). Pause reads "PAUSE", rewind "<<REW" and fast
   forward "FF>>", a VCR's marks (maintainer's choice, 2026-12-10, from
   the checklist).
