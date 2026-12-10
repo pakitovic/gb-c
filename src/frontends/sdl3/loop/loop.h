@@ -171,7 +171,8 @@ gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
 /* The core, for the host's own calls (the joypad, the .sav). */
 gb_core_t *gbf_loop_core(gbf_loop *l);
 
-/* gb_reset(), keeping the audio timeline moving forward. */
+/* gb_reset(), keeping the audio timeline moving forward; lifts the
+ * player's pause (GBF_PAUSE_USER), not the menu's or the dialog's. */
 void gbf_loop_reset(gbf_loop *l);
 
 /* Runs one frame, hands its samples to the host and stores a snapshot.

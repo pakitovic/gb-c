@@ -53,10 +53,12 @@ void gbs_flush_battery(gbs_app *app)
         gbs_message(app, "Cannot write\nthe .sav");
 }
 
+/* The loop's reset lifts the player's pause (gbf_loop_reset()). */
 void gbs_reset(gbs_app *app)
 {
     gbs_flush_battery(app);
     gbf_loop_reset(app->loop);
+    app->paused = 0;
 }
 
 static const char *file_name(const char *path)
