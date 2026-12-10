@@ -868,10 +868,11 @@ What the seventh step settled while building the menu (D7, D13, D30):
   binding per action; the gamepad page also holds the directions and the
   rumble strength); Debug holds the three layers and the four channels
   (D2). The audio queue's numbers stay in the file only (D19).
-- **Long names:** a line holds 20 columns, so a recent ROM's file name is
-  cut. The selected one scrolls through as a marquee: it holds 1 s at its
-  start, moves one column every 150 ms, holds 1 s at its end and starts
-  again; any input takes it back to its start (`loop/menu.h`). gb-c's
+- **Long names:** a line holds 20 columns, so a recent ROM's file name or
+  a folder is cut. On the selected line it scrolls through as a marquee:
+  it holds 1 s at its start, moves one column every 150 ms, holds 1 s at
+  its end and starts again; any input takes it back to its start
+  (`loop/menu.h`). gb-c's
   own choice, from the maintainer's checklist: SameBoy's menu lists no
   ROMs.
 - **Opening it:** Escape always opens it and goes back in it, whatever is

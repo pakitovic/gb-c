@@ -324,7 +324,21 @@ static void test_folder(gbt_ctx *t)
     GBT_CHECK(t, e.key != NULL && strcmp(e.key, "saves_dir") == 0);
     e = gbf_menu_set_folder(&f->menu, "saves_dir", "/home/me/games/saves");
     GBT_CHECK(t, e.result == GBF_MENU_CHANGED);
-    GBT_CHECK(t, line_is(f, 4, ">Saves  ...es/saves"));
+    /* Selected, a value too long scrolls from its start (the marquee);
+     * not selected, it keeps its end after "...". */
+    GBT_CHECK(t, line_is(f, 4, ">Saves  /home/me/ga"));
+    (void)in(f, GBF_MENU_UP);
+    GBT_CHECK(t, line_is(f, 4, " Saves  ...es/saves"));
+    gbf_menu_advance(&f->menu,
+                     GBF_MENU_MARQUEE_HOLD_MS + 8u * GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, line_is(f, 4, " Saves  ...es/saves"));
+    (void)in(f, GBF_MENU_DOWN);
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS);
+    GBT_CHECK(t, line_is(f, 4, ">Saves  home/me/gam"));
+    gbf_menu_advance(&f->menu, 8u * GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, line_is(f, 4, ">Saves  games/saves"));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS);
+    GBT_CHECK(t, line_is(f, 4, ">Saves  /home/me/ga"));
     GBT_CHECK(t, in(f, GBF_MENU_CLEAR) == GBF_MENU_CHANGED);
     GBT_CHECK(t, strcmp(gbf_settings_get(&f->settings, "saves_dir"), "") == 0);
     /* A folder that the file cannot hold changes nothing. */

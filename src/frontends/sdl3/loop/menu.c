@@ -419,6 +419,8 @@ int gbf_menu_line(const gbf_menu *m, unsigned row, char *out)
         memset(out + 1u + ll, ' ', start - 1u - ll);
         if (vl <= room) {
             memcpy(out + start, value, vl);
+        } else if (i == sel) {
+            memcpy(out + start, value + marquee_offset(m, vl, room), room);
         } else if (room > 3u) {
             memcpy(out + start, "...", 3);
             memcpy(out + start + 3u, value + vl - (room - 3u), room - 3u);

@@ -24,12 +24,13 @@
  * after the label. A value too long for that keeps its end (a path's
  * last folder) after "...".
  *
- * Marquee: the selected item's label, when it has no value and is too
- * long for its line (a recent ROM's file name), scrolls through: it
- * holds at its start for GBF_MENU_MARQUEE_HOLD_MS, moves one column
- * every GBF_MENU_MARQUEE_STEP_MS until its end shows, holds there as
- * long and starts again. Any input, and opening the menu, take it back
- * to its start; the other lines keep their start. The time is the
+ * Marquee: on the selected line, a label with no value that is too
+ * long for its line (a recent ROM's file name), or a value too long for
+ * the room after its label (a folder), scrolls through instead of being
+ * cut: it holds at its start for GBF_MENU_MARQUEE_HOLD_MS, moves one
+ * column every GBF_MENU_MARQUEE_STEP_MS until its end shows, holds there
+ * as long and starts again. Any input, and opening the menu, take it
+ * back to its start; the other lines are cut as above. The time is the
  * host's, reported with gbf_menu_advance(). gb-c's own choice: SameBoy's
  * menu lists no ROMs.
  *
