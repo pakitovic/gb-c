@@ -15,6 +15,7 @@
 #include "mbc3.h"
 #include "mbc3_rtc.h"
 #include "mbc5.h"
+#include "mmm01.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -36,12 +37,15 @@ typedef struct gb_cart {
     uint8_t battery;   /* $03, $06, $09, $0F, $10, $13, $1B, $1E (M8) */
     uint8_t rumble;    /* 1 for $1C-$1E: MBC5 with a motor (M10) */
     uint8_t rtc;       /* 1 for $0F and $10: MBC3 with its clock (M3) */
+    /* An MMM01 whose menu was dumped first (board.h; phase-10.md, D9). */
+    uint8_t menu_first;
     /* One mapper per cartridge: its registers (phase-7.md, D11). */
     union {
         gb_mbc1 mbc1;
         gb_mbc2 mbc2;
         gb_mbc3 mbc3;
         gb_mbc5 mbc5;
+        gb_mmm01 mmm01;
     } regs;
     uint8_t ram[GB_CART_RAM_MAX];
 } gb_cart;

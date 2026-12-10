@@ -408,6 +408,18 @@ ROM mask). A reset (`gb_reset()`) returns the chip to unmapped with every
 register 0, as SameBoy's `reset_internal` zeroes the `mbc` section: on the
 hardware a reset is a power cycle.
 
+As built (step 5), `src/core/cart/mmm01.c` holds SameBoy's registers with
+their widths (`gb.h:468-483`) and derives the banks on every access, as
+`GB_update_mbc_mappings()` would after each write. The reset leaves the RAM
+bank mask at 3, as `GB_reset_mbc()` sets it (`mbc.c:277`), and every other
+register at 0. Unmapped, the RAM bank is 0, the value SameBoy's
+`mbc_ram_bank` keeps until the lock. A menu dumped first is mapped by
+adding 32 KiB to the chip's address, wrapped on the image, which is what
+SameBoy's rotated copy holds. The local dumps' `$0149` were checked on the
+maintainer's Mac: the four Mani `$11` menus and their first games all hold
+`$00`, so SameBoy's repair (D9) never gives them RAM and gb-c's board is
+SameBoy's; Momotarou Collection 2's menu declares `$0D` with 8 KiB.
+
 ### D12. M161 as docboy's, HuC1 as SameBoy's
 
 M161 as M4 (docboy, Pan Docs): the latch and its lock, cleared by a
