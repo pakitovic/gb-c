@@ -524,10 +524,20 @@ open, each settled by the oracles:
 - `$60` copies six nibbles (`$00–$05`) and `$61` takes them back without
   touching the alarm, as docboy's; Pan Docs' "update event time" on `$61`
   is not modelled by any oracle.
+- The mode register keeps its low nibble, as Pan Docs ("Only the lower
+  4 bits are significant") and docboy (`keep_bits<4>`); SameBoy stores
+  the whole byte (`memory.c:950`), so `$1A` is an unknown mode there and
+  RAM read and write here.
 - The clock is kept apart from the memory, as docboy's, rather than at
   Pan Docs' inferred `$10–$15`; days are stored in 16 bits and cut to 12
-  when they count or `$61` sets them, so a lost clock saves SameBoy's
-  `$FFFF` until its next day.
+  when they count or `$61` sets them.
+- A lost clock (minutes `$FFF`, days `$FFFF`) reads lost only until its
+  first emulated minute: docboy's `tick_rtc()` divides by 1,440, so
+  4,096 minutes become day 1 at 1,216. SameBoy keeps day `$FFFF` for
+  good: its accurate clock never counts (M6), and its sync-to-host count
+  rolls the day only at exactly 1,440 minutes (`timing.c:349-353`). A
+  departure from SameBoy, pinned by `test_huc3` ("a lost clock after a
+  minute").
 - A reset puts back the chip's registers (mode 0, ROMB 1, RAMB 0, the
   mailbox's command and argument) and keeps what the microcontroller
   holds on the coin cell: memory, address, last result and clock (D19).
@@ -536,9 +546,12 @@ open, each settled by the oracles:
   no 1997 floor, which SameBoy's HuC3 branch lacks too.
 - `sameboy-compare battery` learns the HuC3 footer, its time first.
   `ram_ro` and `ram_rw` match; the six others differ by D18 and are
-  registered with their measured difference
-  (`tests/sameboy-compare/CMakeLists.txt`); `huc3_tick` is left out,
-  since only gb-c's clock counts its minute (M6).
+  registered with their measured first difference
+  (`tests/sameboy-compare/CMakeLists.txt`): four write the nibbles that
+  are SameBoy's live minutes and run with both footers' minutes cleared,
+  so the rest of the footer must match; all six then diverge, reloaded,
+  at their read of `$C`. `huc3_tick` is left out, since only gb-c's
+  clock counts its minute (M6).
 
 ### D16. Budget estimate
 
