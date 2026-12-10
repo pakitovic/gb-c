@@ -4,6 +4,7 @@
  */
 #include "menu.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -111,21 +112,33 @@ void gbf_menu_advance(gbf_menu *m, unsigned ms)
 /* Columns are UTF-8 code points, as SDL draws one glyph per code point
  * (SDL_RenderDebugText(), SDL_StepUTF8()). The bytes of the column at s:
  * a lead byte with the 1 to 3 continuation bytes (0x80 to 0xBF) its
- * value announces, when they all follow; any other byte alone, a stray
- * continuation byte included, as SDL_StepUTF8() gives U+FFFD for each.
- * A column thus never holds more than 4 bytes (GBF_MENU_LINE_SIZE). */
+ * value announces, when they all follow and make a valid code point;
+ * any other byte alone, a stray continuation byte included. SDL_StepUTF8()
+ * gives U+FFFD for each such byte, and refuses overlong forms, UTF-16
+ * surrogates and code points past U+10FFFF the same way. A column thus
+ * never holds more than 4 bytes (GBF_MENU_LINE_SIZE). */
 static size_t column_bytes(const char *s)
 {
+    static const uint32_t least[4] = {0, 0x80u, 0x800u, 0x10000u};
     unsigned char c = (unsigned char)*s;
     size_t need = c >= 0xF0u && c <= 0xF7u   ? 3u
                   : c >= 0xE0u && c <= 0xEFu ? 2u
                   : c >= 0xC0u && c <= 0xDFu ? 1u
                                              : 0u;
+    uint32_t cp = c & (0x3Fu >> need);
     size_t i;
 
-    for (i = 1; i <= need; i++)
-        if (((unsigned char)s[i] & 0xC0u) != 0x80u)
+    for (i = 1; i <= need; i++) {
+        unsigned char b = (unsigned char)s[i];
+
+        if ((b & 0xC0u) != 0x80u)
             return 1;
+        cp = (cp << 6) | (b & 0x3Fu);
+    }
+    if (need > 0u
+        && (cp < least[need] || (cp >= 0xD800u && cp <= 0xDFFFu)
+            || cp > 0x10FFFFu))
+        return 1;
     return need + 1u;
 }
 

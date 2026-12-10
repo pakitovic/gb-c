@@ -508,9 +508,10 @@ static const gbf_menu_item utf8_items[] = {
     {.kind = GBF_MENU_RECENT, .label = "", .id = 1},
     {.kind = GBF_MENU_RECENT, .label = "", .id = 2},
     {.kind = GBF_MENU_FOLDER, .label = "Saves", .key = "saves_dir"},
+    {.kind = GBF_MENU_RECENT, .label = "", .id = 3},
 };
 
-static const gbf_menu_page utf8_pages[] = {{"Recent ROMs", utf8_items, 3}};
+static const gbf_menu_page utf8_pages[] = {{"Recent ROMs", utf8_items, 4}};
 
 static void test_marquee_utf8(gbt_ctx *t)
 {
@@ -573,7 +574,9 @@ static void test_malformed_utf8(gbt_ctx *t)
     memset(text + at, 0x80, 400);
     at += 400;
     (void)snprintf(text + at, sizeof text - at,
-                   "B.gb\nrecent.2 = /roms/\x80Zelda.gb\n");
+                   "B.gb\nrecent.2 = /roms/\x80Zelda.gb\n"
+                   "recent.3 = /roms/\xC0\x80\xE0\x80\x80\xED\xA0\x80"
+                   "abcdefghijk.gb\n");
     (void)gbf_settings_parse(&f->settings, text, strlen(text));
     gbf_menu_init(&f->menu, utf8_pages, 1, &f->settings, NULL, NULL, 20, 18);
     gbf_menu_open(&f->menu);
@@ -583,6 +586,12 @@ static void test_malformed_utf8(gbt_ctx *t)
     want[at + 16u] = '\0';
     GBT_CHECK(t, line_is(f, 1, want));
     GBT_CHECK(t, line_is(f, 2, " \x80Zelda.gb"));
+    /* Overlong forms (C0 80, E0 80 80) and a surrogate (ED A0 80) take a
+     * column per byte, as SDL draws U+FFFD for each: 22 columns, cut at
+     * 18, where counting them as 3 code points would show all 17. */
+    GBT_CHECK(t, line_is(f, 4,
+                         " \xC0\x80\xE0\x80\x80\xED\xA0\x80"
+                         "abcdefghij"));
     free(f);
 }
 
