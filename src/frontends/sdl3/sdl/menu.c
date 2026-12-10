@@ -17,7 +17,8 @@
  * pauses the
  * loop, lets go of every key and button held and writes the .sav, as a
  * pause does (SDL/main.c:590-595); closing it resumes, unless the player
- * was paused before.
+ * was paused before and closed it with Back or Escape: Resume and Reset
+ * lift that pause too.
  *
  * Input, as SameBoy's run_gui(): the arrows, Return and Escape, and the
  * keys bound to the Game Boy's buttons (the D-pad moves, A and Start
@@ -333,6 +334,10 @@ static void handle(gbs_app *app, gbf_menu_event e)
         break;
     case GBF_MENU_DO:
         if (e.id == DO_RESUME) {
+            /* Resume plays the game, lifting the player's pause too; Back
+             * or Escape only close the menu. SameBoy's Resume keeps its
+             * pause (SDL/gui.c:929, main.c:592): the maintainer's choice. */
+            gbf_loop_set_paused(app->loop, GBF_PAUSE_USER, 0);
             gbs_menu_close(app);
         } else if (e.id == DO_OPEN) {
             /* The menu stays open, the game paused, while the dialog is;

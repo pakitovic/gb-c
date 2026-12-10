@@ -163,15 +163,17 @@ int gbf_loop_init(gbf_loop *l, void *core_memory, const gbf_host *host,
 
 /* Loads a ROM (lent: it must outlive the loop's use of it) and an
  * optional boot ROM (copied), then resets: the core starts at clock 0 and
- * the rewind buffer is empty. Returns the core's status; on any error the
- * loop is left as it was, the previous ROM still running. */
+ * the rewind buffer is empty, and the player's pause is lifted, as by
+ * gbf_loop_reset(). Returns the core's status; on any error the loop is
+ * left as it was, the previous ROM still running. */
 gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
                         const uint8_t *boot_rom, size_t boot_size);
 
 /* The core, for the host's own calls (the joypad, the .sav). */
 gb_core_t *gbf_loop_core(gbf_loop *l);
 
-/* gb_reset(), keeping the audio timeline moving forward. */
+/* gb_reset(), keeping the audio timeline moving forward; lifts the
+ * player's pause (GBF_PAUSE_USER), not the menu's or the dialog's. */
 void gbf_loop_reset(gbf_loop *l);
 
 /* Runs one frame, hands its samples to the host and stores a snapshot.
@@ -211,6 +213,9 @@ void gbf_loop_set_rewinding(gbf_loop *l, int on);
 #define GBF_PAUSE_MENU   0x02u
 #define GBF_PAUSE_DIALOG 0x04u /* the dialog that opens a ROM */
 void gbf_loop_set_paused(gbf_loop *l, uint8_t reason, int on);
+/* Whether reason holds the loop: the host's only copy of the player's
+ * pause, so a reset or a load that lifts it shows at once. */
+int gbf_loop_paused(const gbf_loop *l, uint8_t reason);
 void gbf_loop_set_hidden_layers(gbf_loop *l, uint8_t layers);
 /* Mutes channels in the output module from the current clock (D17). */
 void gbf_loop_set_muted(gbf_loop *l, uint8_t channels);

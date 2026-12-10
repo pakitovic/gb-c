@@ -271,6 +271,9 @@ void gbf_loop_reset(gbf_loop *l)
     gb_reset(l->gb);
     l->offset = timeline - gb_clock_count(l->gb);
     l->rumble_last = gb_clock_count(l->gb);
+    /* The player's pause ends, as SameBoy's Mod+R ends it
+     * (SDL/main.c:569-573); the menu's and the dialog's stay. */
+    gbf_loop_set_paused(l, GBF_PAUSE_USER, 0);
 }
 
 /* --- Running -------------------------------------------------------------- */
@@ -398,6 +401,11 @@ void gbf_loop_set_audio_queue(gbf_loop *l, size_t target, size_t cap)
 void gbf_loop_set_rewinding(gbf_loop *l, int on)
 {
     l->rewinding = on != 0;
+}
+
+int gbf_loop_paused(const gbf_loop *l, uint8_t reason)
+{
+    return (l->paused & reason) != 0u;
 }
 
 void gbf_loop_set_paused(gbf_loop *l, uint8_t reason, int on)

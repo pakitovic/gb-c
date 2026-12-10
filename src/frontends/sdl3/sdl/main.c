@@ -53,6 +53,7 @@ void gbs_flush_battery(gbs_app *app)
         gbs_message(app, "Cannot write\nthe .sav");
 }
 
+/* The loop's reset lifts the player's pause (gbf_loop_reset()). */
 void gbs_reset(gbs_app *app)
 {
     gbs_flush_battery(app);
@@ -107,8 +108,6 @@ int gbs_open_rom(gbs_app *app, const char *path)
         gbs_unix_time());
     if (s != GB_PERSIST_OK)
         gbs_message(app, "Cannot read the\n.sav: kept as is");
-    app->paused = 0;
-    gbf_loop_set_paused(app->loop, GBF_PAUSE_USER, 0);
     if (app->menu.open) /* a ROM dropped on the menu */
         gbs_menu_close(app);
     (void)gbf_settings_push_recent(app->settings, path);

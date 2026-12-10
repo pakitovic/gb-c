@@ -438,6 +438,42 @@ static void test_each_pause_reason_holds_the_loop(gbt_ctx *t)
     fixture_free(&f);
 }
 
+/* A reset, and so a load, lifts the player's pause, as SameBoy's Mod+R
+ * does (SDL/main.c:569-573), but not the menu's or the dialog's: the
+ * game starts again at once, or as soon as they close. */
+static void test_reset_lifts_the_players_pause(gbt_ctx *t)
+{
+    fixture f;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 0))) {
+        fixture_free(&f);
+        return;
+    }
+    gbf_loop_set_paused(f.loop, GBF_PAUSE_USER, 1);
+    GBT_CHECK(t, gbf_loop_paused(f.loop, GBF_PAUSE_USER));
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 1) == 0u);
+    gbf_loop_reset(f.loop);
+    GBT_CHECK(t, !gbf_loop_paused(f.loop, GBF_PAUSE_USER));
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 1) == 1u);
+    gbf_loop_set_paused(f.loop, GBF_PAUSE_USER, 1);
+    gbf_loop_set_paused(f.loop, GBF_PAUSE_MENU, 1);
+    gbf_loop_reset(f.loop);
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 1) == 0u);
+    gbf_loop_set_paused(f.loop, GBF_PAUSE_MENU, 0);
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 1) == 1u);
+    gbf_loop_set_paused(f.loop, GBF_PAUSE_DIALOG, 1);
+    gbf_loop_reset(f.loop);
+    GBT_CHECK(t, gbf_loop_paused(f.loop, GBF_PAUSE_DIALOG));
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 1) == 0u);
+    gbf_loop_set_paused(f.loop, GBF_PAUSE_DIALOG, 0);
+    /* Loading a ROM resets, so it lifts the player's pause too. */
+    gbf_loop_set_paused(f.loop, GBF_PAUSE_USER, 1);
+    GBT_CHECK(t, gbf_loop_load(f.loop, f.rom, ROM_SIZE, NULL, 0) == GB_OK);
+    GBT_CHECK(t, !gbf_loop_paused(f.loop, GBF_PAUSE_USER));
+    GBT_CHECK(t, gbf_loop_pace(f.loop, 1) == 1u);
+    fixture_free(&f);
+}
+
 /* The motor: off until A is pressed, then on for good. The frame it
  * starts in reports a share, the next ones all of it; a rewind to before
  * it brings the line back off. */
@@ -655,6 +691,7 @@ int main(void)
         {"a restore keeps the hidden layers",
          test_a_restore_keeps_the_hidden_layers},
         {"rewinding with fast forward", test_rewinding_with_fast_forward},
+        {"reset lifts the player's pause", test_reset_lifts_the_players_pause},
         {"each pause reason holds the loop",
          test_each_pause_reason_holds_the_loop},
     };
