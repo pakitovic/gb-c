@@ -75,7 +75,7 @@ static const char *current_text(const gbs_app *app)
     if (app->message[0] != '\0' && SDL_GetTicks() < app->message_until)
         return app->message;
     if (!app->have_rom)
-        return "Drop a ROM, or Esc\nfor the menu";
+        return "Drop a ROM\nEsc for menu";
     if (gbf_loop_paused(app->loop, GBF_PAUSE_USER))
         return "PAUSE";
     /* A VCR's marks, short so that they cover little of the game. */
