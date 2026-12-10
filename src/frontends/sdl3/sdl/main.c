@@ -50,7 +50,7 @@ void gbs_flush_battery(gbs_app *app)
         && gbf_battery_flush(app->battery, gbf_loop_core(app->loop),
                              gbs_unix_time())
                < 0)
-        gbs_message(app, "Cannot write\nthe .sav");
+        gbs_error(app, "Cannot write\nthe .sav");
 }
 
 /* The loop's reset lifts the player's pause (gbf_loop_reset()). */
@@ -80,13 +80,13 @@ int gbs_open_rom(gbs_app *app, const char *path)
     int has_boot;
 
     if (strlen(path) >= sizeof app->rom_path) {
-        gbs_message(app, "Path too long");
+        gbs_error(app, "Path too long");
         return -1;
     }
     s = gb_persist_read_file(path, app->rom[next], GBS_MAX_ROM, &size);
     if (s != GB_PERSIST_OK) {
-        gbs_message(app, s == GB_PERSIST_TOO_LARGE ? "ROM too large"
-                                                   : "Cannot read the ROM");
+        gbs_error(app, s == GB_PERSIST_TOO_LARGE ? "ROM too large"
+                                                 : "Cannot read the ROM");
         return -1;
     }
     /* D22: the running cartridge's .sav is written before another ROM. */
@@ -96,7 +96,7 @@ int gbs_open_rom(gbs_app *app, const char *path)
                       has_boot ? sizeof app->boot : 0u)
         != GB_OK) {
         /* The previous ROM, if any, runs on as before. */
-        gbs_message(app, "Not a supported\nROM");
+        gbs_error(app, "Not a supported\nROM");
         return -1;
     }
     app->rom_live = next;
@@ -107,7 +107,7 @@ int gbs_open_rom(gbs_app *app, const char *path)
         app->options.saves_dir[0] != '\0' ? app->options.saves_dir : NULL,
         gbs_unix_time());
     if (s != GB_PERSIST_OK)
-        gbs_message(app, "Cannot read the\n.sav: kept as is");
+        gbs_error(app, "Cannot read the\n.sav: kept as is");
     if (app->menu.open) /* a ROM dropped on the menu */
         gbs_menu_close(app);
     (void)gbf_settings_push_recent(app->settings, path);
@@ -163,7 +163,7 @@ static int start_loop(gbs_app *app)
             return -1;
         if (app->options.rewind_seconds > 0u
             && app->options.rewind_megabytes > 0u)
-            gbs_message(app, "Rewind off:\nnot enough memory");
+            gbs_error(app, "Rewind off:\nnot enough memory");
     } else if (frames < (size_t)app->options.rewind_seconds * 60u) {
         SDL_Log("gb-c: rewind holds %lu frames", (unsigned long)frames);
     }
@@ -257,7 +257,7 @@ static void run(gbs_app *app)
                 if (gbf_battery_frame(app->battery, gbf_loop_core(app->loop),
                                       unix_time_hook, app)
                     < 0)
-                    gbs_message(app, "Cannot write\nthe .sav");
+                    gbs_error(app, "Cannot write\nthe .sav");
         }
         now = SDL_GetTicks();
         /* A new frame is shown at once; otherwise the window is redrawn

@@ -301,7 +301,7 @@ void gbs_config_load(gbs_app *app)
             SDL_Log("gb-c: %s cannot be kept whole; it will not be written",
                     app->settings_path);
             app->settings_path[0] = '\0';
-            gbs_message(app, "settings.txt kept\nas is: read only");
+            gbs_error(app, "settings.txt kept\nas is: read only");
         }
     }
     SDL_free(text);
@@ -376,12 +376,12 @@ int gbs_config_boot_rom(gbs_app *app, uint8_t *boot)
     if (gb_persist_read_file(path, boot, GB_DMG_BOOT_ROM_SIZE, &size)
             != GB_PERSIST_OK
         || size != GB_DMG_BOOT_ROM_SIZE) {
-        gbs_message(app, "No boot ROM\nin boot_rom_dir");
+        gbs_error(app, "No boot ROM\nin boot_rom_dir");
         return 0;
     }
     sha256_hex(boot, size, hex);
     if (strcmp(hex, boot_sha256) != 0) {
-        gbs_message(app, "Boot ROM: wrong\nSHA-256, skipped");
+        gbs_error(app, "Boot ROM: wrong\nSHA-256, skipped");
         return 0;
     }
     return 1;

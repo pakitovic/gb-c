@@ -815,10 +815,14 @@ departs from D15 and is marked:
 - **On-screen text (D30):** drawn in the picture's own 160x144 logical
   space, so it scales with it: 20 characters a line, white on a black box
   only as wide as each line, in the corner the HUD option names (bottom
-  left by default, bottom right, top left, top right) or nowhere (Off,
-  which still shows the hint with no ROM loaded), so that it covers as
-  little of the game as it can; SameBoy draws a band at the bottom and
-  can turn its text off. Pause reads "PAUSE", rewind "<<REW" and fast
+  left by default, bottom right, top left, top right) or nowhere (Off),
+  so that it covers as little of the game as it can. Off still shows a
+  failure, such as a `.sav` that could not be written, at the bottom
+  left, and the hint with no ROM loaded: gb-c's frontend saves on its
+  own (D22), so a lost save must not pass unseen, where SameBoy's
+  disabled on-screen display hides everything (`SDL/main.c`). A
+  message over the menu keeps a band across the picture, so it never
+  cuts a menu row. Pause reads "PAUSE", rewind "<<REW" and fast
   forward "FF>>", a VCR's marks (maintainer's choice, 2026-12-10, from
   the checklist).
 - **Screenshot:** the picture as shown, 160x144, a PNG beside the `.sav`

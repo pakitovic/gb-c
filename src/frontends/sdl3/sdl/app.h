@@ -169,6 +169,7 @@ typedef struct gbs_app {
     /* On-screen text */
     char message[64];
     uint64_t message_until; /* SDL_GetTicks() */
+    int message_is_error;   /* shown even with the HUD off */
     int quit;
 } gbs_app;
 
@@ -187,6 +188,8 @@ void gbs_video_present(gbs_app *app);
 void gbs_video_toggle_fullscreen(gbs_app *app);
 void gbs_video_screenshot(gbs_app *app);
 void gbs_message(gbs_app *app, const char *text);
+/* A message that reports a failure, which the HUD's Off still shows. */
+void gbs_error(gbs_app *app, const char *text);
 
 /* audio.c */
 void gbs_audio_init(gbs_app *app);

@@ -67,6 +67,13 @@ void gbs_message(gbs_app *app, const char *text)
 {
     (void)snprintf(app->message, sizeof app->message, "%s", text);
     app->message_until = SDL_GetTicks() + MESSAGE_MS;
+    app->message_is_error = 0;
+}
+
+void gbs_error(gbs_app *app, const char *text)
+{
+    gbs_message(app, text);
+    app->message_is_error = 1;
 }
 
 /* The text shown now: a message, or what a held key or a pause does. */
@@ -156,8 +163,11 @@ void gbs_video_present(gbs_app *app)
         if (app->message[0] != '\0' && SDL_GetTicks() < app->message_until)
             draw_text(app, app->message, 0u, 1);
     } else if (text != NULL
-               && (app->options.hud != GBS_HUD_OFF || !app->have_rom)) {
-        /* Off hides it all but the hint shown with no ROM. */
+               && (app->options.hud != GBS_HUD_OFF || !app->have_rom
+                   || (text == app->message && app->message_is_error))) {
+        /* Off hides the marks and the switches' messages, not a failure
+         * (a .sav not written) or the hint shown with no ROM
+         * (maintainer's choice, 2026-12-10). */
         draw_text(app, text, app->options.hud, 0);
     }
     (void)SDL_RenderPresent(app->renderer);
@@ -189,7 +199,7 @@ void gbs_video_screenshot(gbs_app *app)
                != GB_PERSIST_OK
         || !SDL_GetCurrentTime(&ticks)
         || !SDL_TimeToDateTime(ticks, &t, true)) {
-        gbs_message(app, "No screenshot");
+        gbs_error(app, "No screenshot");
         return;
     }
     len = strlen(sav) - 4u; /* without ".sav" */
@@ -203,7 +213,10 @@ void gbs_video_screenshot(gbs_app *app)
         ok = SDL_SavePNG(surface, path);
         SDL_DestroySurface(surface);
     }
-    gbs_message(app, ok ? "Screenshot saved" : "Screenshot failed");
+    if (ok)
+        gbs_message(app, "Screenshot saved");
+    else
+        gbs_error(app, "Screenshot failed");
     if (ok)
         SDL_Log("gb-c: %s", path);
 }

@@ -142,7 +142,7 @@ void gbs_input_dialog_closed(gbs_app *app, int failed)
     app->dialog_open = 0;
     gbf_loop_set_paused(app->loop, GBF_PAUSE_DIALOG, 0);
     if (failed)
-        gbs_message(app, "No file dialog:\ndrop a ROM");
+        gbs_error(app, "No file dialog:\ndrop a ROM");
 }
 
 void gbs_input_dialog_check(gbs_app *app)
