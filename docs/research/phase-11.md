@@ -496,6 +496,16 @@ loaded; with the DMG-B's alone there is one. Phase 12, which adds boot
 ROMs, may put the boot ROM's SHA-256 in the envelope (maintainer's
 decision, 2026-12-10).
 
+### D21. Out-of-range values are refused before any write (Q5)
+
+The load's first pass (M4) checks every field used as an index, a count
+or a table step against the range the hardware can reach (M5) and
+refuses the state with `GB_ERR_BAD_STATE`, leaving the core untouched;
+nothing is clamped after the load, unlike SameBoy's `sanitize_state()`.
+A unit test flips each byte of a state, and truncates it at every
+length, under ASan and UBSan, and expects either `GB_OK` or a refusal,
+never a fault (maintainer's decision, 2026-12-10).
+
 ## Proposed amendments to the roadmap
 
 - Phase 11's first gate criterion: "loading into a core filled with a
@@ -514,4 +524,5 @@ decision, 2026-12-10).
 | D18 | Q2: the ROM's SHA-256 in the envelope | Maintainer, 2026-12-10 |
 | D19 | Q3: mixer values and motor line by inspection | Maintainer, 2026-12-10 |
 | D20 | Q4: boot ROM mapped needs a boot ROM | Maintainer, 2026-12-10 |
-| Q5–Q7 | Open | — |
+| D21 | Q5: out-of-range values refused before any write | Maintainer, 2026-12-10 |
+| Q6–Q7 | Open | — |
