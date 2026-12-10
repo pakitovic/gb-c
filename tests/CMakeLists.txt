@@ -121,6 +121,15 @@ gb_add_test(test_mmm01 unit/test_mmm01.c)
 target_include_directories(test_mmm01 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 set_tests_properties(test_mmm01 PROPERTIES LABELS "phase10;core")
 
+# M161 and HuC1 (docs/research/phase-10.md, M4, M5, D12), on the
+# cartridge unit.
+gb_add_test(test_m161 unit/test_m161.c)
+target_include_directories(test_m161 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_m161 PROPERTIES LABELS "phase10;core")
+gb_add_test(test_huc1 unit/test_huc1.c)
+target_include_directories(test_huc1 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_huc1 PROPERTIES LABELS "phase10;core")
+
 # The cartridge loader and the cartridges without a mapper chip
 # (docs/research/phase-7.md, M6, M8, D10, D23), on the cartridge unit.
 gb_add_test(test_cart unit/test_cart.c)
