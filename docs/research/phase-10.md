@@ -769,7 +769,8 @@ writes its RAM in 6,000 frames, with or without the script, so their
 comparison sees the load's `$FF` on both sides and shows only that the
 `.sav` has the right size and reloads (review of PR #153, S4). The MMM01's
 and MBC1M's RAM mapping is covered by `test_mmm01` and `test_mbc1`, and
-their `.sav` is the raw RAM, the code path phase 7's MBC1 ROMs check. Pocket Family GB's 32 KiB of RAM match and its footer differs in
+their `.sav` is the raw RAM, the code path phase 7's MBC1 ROMs check;
+the maintainer accepted it so (2026-12-10). Pocket Family GB's 32 KiB of RAM match and its footer differs in
 one byte, the days' high byte (32,779): SameBoy `$1000`, gb-c 0. The game
 writes 1 to nibble 6 of the microcontroller's memory, which SameBoy reads
 as its live days (`memory.c:1044-1072`) and gb-c, as Pan Docs and docboy,
