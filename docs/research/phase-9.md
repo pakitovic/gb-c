@@ -1017,8 +1017,8 @@ Counted with `wc -l` over the `.c` and `.h` files, without tests:
 
 | Part | Lines | Budget |
 |---|---|---|
-| `src/frontends/sdl3/` | 4,674 | 3,000 planned, 5,000 set at closing (indicative) |
-| of which the menu (`loop/menu.c`, `loop/menu.h`, `sdl/menu.c`) | 1,132 | about 1,000 (D9) |
+| `src/frontends/sdl3/` | 4,674 at PR #128; 5,045 at closing (PR #144) | 3,000 planned, 5,000 set at closing (indicative), 6,500 from phase 11 |
+| of which the menu (`loop/menu.c`, `loop/menu.h`, `sdl/menu.c`) | 1,132 at PR #128; 1,337 at closing | about 1,000 (D9) |
 | `src/persist/codec.c` | 53 | 300 |
 | `src/persist/file.c` | 246 | 300 |
 | `src/audio/` (mutes added, D17) | 255 | 600 |
@@ -1028,6 +1028,12 @@ maintainer chose to keep building and to judge it at the close
 (2026-12-09). At the close the maintainer made the frontend's row
 indicative only, since the strict budgets are for the core, and its figure
 5,000 (`AGENTS.md`, rule 7).
+
+Amended 2026-12-10: the table was measured at PR #128, before the polish
+the checklist asked for (PRs #129–#131, #137, #142, #143); when phase 9
+closed (PR #144) the frontend had 5,045 lines, over the 5,000 set. The
+maintainer set the figure to 6,500 when phase 11 started
+(`docs/research/phase-11.md`).
 
 ## Held-out run
 
