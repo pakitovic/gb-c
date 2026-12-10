@@ -386,7 +386,7 @@ advances on load is Q3.
 - docboy, file by file from `63fba7b0` with SHA-256: `zoomten/mbc30.gb`
   judged twice by `framebuffer`, at docboy's ticks 19,044,673
   (`mbc30_rom.png`) and 41,257,572 (`mbc30_ram.png`); `mbc/huc3/*` (9),
-  result byte `$FFF0`. Which HuC3 ROMs are expected to pass is Q2.
+  result byte `$FFF0`, all nine expected to pass (D18).
 - `sameboy-compare battery` on every new battery ROM (HuC3's nine,
   `zoomten/mbc30`).
 - Local commercial ROMs, `skipped` when missing, by SHA-256, each with an
@@ -506,11 +506,30 @@ now: splitting them the same way, so that every budget counts its header,
 is a separate `refactor:` outside this phase, to be scheduled by the
 maintainer (maintainer's decision, 2026-12-10).
 
+### D18. HuC3's microcontroller as Pan Docs and docboy's (Q2)
+
+The mailbox follows Pan Docs ("HuC3") and docboy (`huc3.tpp`): a `$B`
+write stores the command and argument; a `$D` write with bit 0 clear
+executes it; `$D` reads 1 (always ready); `$C` reads
+`$80 | command << 4 | result`; the MCU keeps a 256-nibble memory, with
+commands `$1`, `$3`, `$4`, `$5` and the extended `$60` (time to `$00–$06`),
+`$61` (`$00–$06` to the time) and `$62` (result 1); `$E` reads `$C0`
+(dark, as HuC1). Everything else follows SameBoy (M6): ROM bank 7 bits
+with bank 0 allowed, RAM bank masked by the RAM size, RAM mode `$0`
+read-only and `$A` read and write, reads in any other mode 1, and the
+`.sav` footer's layout (D13), whose alarm fields are taken from the
+memory's `$58–$5E` and its alarm flag from `$5F` bit 0, where SameBoy
+keeps them. docboy's nine `huc3_*` ROMs are gate tests expected to pass.
+A departure from SameBoy by default (`AGENTS.md`, oracles), justified by
+Pan Docs' description, docboy's model and `huc3_command_5x`, which
+SameBoy fails for want of the memory (maintainer's decision, 2026-12-10).
+
 ## Proposed amendments to the roadmap
 
-None before Q1–Q4 are settled. If Q2 is A, phase 10's deliverables say
-"HuC3 as Pan Docs and docboy's microcontroller model, its footer as
-SameBoy's" instead of "the others follow SameBoy".
+Phase 10's deliverables say "MMM01, M161, HuC1 and HuC3, one file each.
+M161 follows docboy; HuC3's microcontroller follows Pan Docs and docboy
+(D18); the others follow SameBoy, with docboy read beside it and every
+disagreement documented." Further amendments wait for Q3 and Q4.
 
 ## Decision log
 
@@ -518,4 +537,5 @@ SameBoy's" instead of "the others follow SameBoy".
 |---|---|
 | 2026-12-10 | D1–D7 (maintainer, roadmap refinement, PR #132). |
 | 2026-12-10 | D17 (Q1, maintainer's decision): one header per mapper in `src/core/cart/`, counted with its file; `gb_cart` in `cart/cart.h`, counted with `cart.c`. Splitting the rest of `core.h` per unit is a separate refactor. |
+| 2026-12-10 | D18 (Q2, maintainer's decision): HuC3's microcontroller as Pan Docs and docboy's mailbox and memory; the rest of HuC3 as SameBoy's. |
 | 2026-12-10 | Draft: SameBoy measured on the gate ("What SameBoy does on the gate tests"); the maintainer's dumps checked against the detection rules (M7); D8–D16 proposed; Q1–Q4 open. The pre-research notes are absorbed and deleted. Phase 9 stays active until the maintainer closes it. |
