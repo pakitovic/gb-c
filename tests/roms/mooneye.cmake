@@ -174,7 +174,7 @@ gb_rom_test(mooneye-acceptance-serial-boot-sclk-align-dmgabcmgb PHASE 3
 
 # --- emulator-only/mbc1 (phase-3.md, D7) ---
 # Verified by their author on a flash cartridge with a genuine MBC1B1 chip;
-# none waits on LY. multicart_rom_8Mb (MBC1M) is phase 20: a multicart
+# none waits on LY. multicart_rom_8Mb (MBC1M) is phase 10: a multicart
 # cannot be told from its header (GBCTR, "MBC1 multicarts").
 #
 # Budgets: gb-cycle's timeout_frames for mooneye-emulator-mbc1-mbc5 (data,

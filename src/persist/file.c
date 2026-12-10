@@ -19,7 +19,7 @@
  * Known limits: the new file takes the default permissions, not the old
  * one's, and a symbolic link at path is replaced by a plain file. The
  * temporary name is fixed, so two processes must not write the same save
- * at once: a frontend running two cores on one game (phase 10) gives each
+ * at once: a frontend running two cores on one game (phase 12) gives each
  * its own save name.
  *
  * Paths are UTF-8; Windows' narrow fopen() reads them in the ANSI code

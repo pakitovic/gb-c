@@ -4,7 +4,7 @@
  * (docs/research/phase-7.md, D11).
  *
  * Bank arithmetic follows SameBoy's GB_update_mbc_mappings() (mbc.c:49-64,
- * standard wiring) and GBCTR. MBC1M multicarts are phase 20.
+ * standard wiring) and GBCTR. MBC1M multicarts are phase 10.
  */
 #include "core.h"
 

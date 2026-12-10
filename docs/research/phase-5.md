@@ -324,7 +324,7 @@ classifies each one (read, write, IDU) when its address is in
 `$FE00-$FEFF`, and asks the PPU for its row; the PPU owns the row and the
 formulas live in one place. No opcode list, no address or value in the
 formula outside what D4 lets in. DMG-B only (`gb_core_t` holds one model
-today; the model check is added when MGB/SGB land, phases 15–16).
+today; the model check is added when MGB/SGB land, phases 16–17).
 
 ### D2. SameBoy's `accessed_oam_row`, measured, not derived
 
@@ -728,7 +728,7 @@ Every mechanism in this dossier against the code, 2026-12-05:
 Open questions and loose ends, each resolved or deferred:
 
 - Q1–Q6: decided (D6–D10).
-- SameBoy's MGB and SGB2 branches: phases 15 and 16 (D7).
+- SameBoy's MGB and SGB2 branches: phases 16 and 17 (D7).
 - `7-timing_effect`'s `sameboy-compare` run is limited to 6,600,000
   instructions until phase 6 models `JOYP` (D5, third step); phase 6 gives
   it back 10,000,000.

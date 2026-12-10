@@ -155,7 +155,7 @@ static void test_no_ram_size_exceeds_the_buffer(gbt_ctx *t)
 static void test_refused_load_keeps_the_cartridge(gbt_ctx *t)
 {
     bench *b = bench_new(0x10000u, 0x03, 0x02);
-    bench *other = bench_alloc(0x8000u, 0x20, 0x00); /* MBC6: phase 20 */
+    bench *other = bench_alloc(0x8000u, 0x20, 0x00); /* MBC6: phase 21 */
 
     gb_cart_write(&b->cart, 0x0000u, 0x0A);
     gb_cart_write(&b->cart, 0x2000u, 0x03);

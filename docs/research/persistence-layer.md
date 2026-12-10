@@ -54,7 +54,7 @@ the boundary is bytes (`gb_save_battery()`, `gb_load_battery()`).
      I/O, no clock and no `malloc` (the caller supplies the memory):
      foreign save layouts such as mGBA's packed MBC2 RAM (ROADMAP, phase 9;
      maintainer's decision of 2026-12-07), and later the save-state
-     envelope (header, version, ROM fingerprint) for phase 14. Tested in CI
+     envelope (header, version, ROM fingerprint) for phase 11. Tested in CI
      without SDL; usable by every frontend and by the tools.
    - *Files*: save names, reading, atomic writing (temporary file, then
      rename). Only for frontends with a file system (SDL3, homebrew).
@@ -67,7 +67,7 @@ the boundary is bytes (`gb_save_battery()`, `gb_load_battery()`).
    with the last one written: at most 128 KiB, a negligible cost. The core
    gets no change counter, as SameBoy has none; RetroArch's autosave works
    the same way.
-3. **libretro's access to the live cartridge RAM waits for phase 21.**
+3. **libretro's access to the live cartridge RAM waits for phase 22.**
    libretro wants a pointer to the live RAM, not a copy, and its RTC region
    has no standard layout; since the core reads no clock, the libretro core
    will keep its own RTC region and ask for the time. Adding the pointer
