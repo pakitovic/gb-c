@@ -62,6 +62,12 @@ gbsc_battery_diff gbsc_battery_compare(const uint8_t *left, size_t left_size,
  * bytes. */
 void gbsc_battery_mask_rtc(uint8_t *buffer, size_t size);
 
+/* Clears the minutes of a HuC3 footer (its bytes 8 and 9), for the gate
+ * ROMs that write MCU nibbles $00-$02, SameBoy's live minutes and gb-c's
+ * memory (docs/research/phase-10.md, D18): the rest of the footer is
+ * still compared. buffer holds at least GBSC_HUC3_FOOTER bytes. */
+void gbsc_battery_mask_huc3_minutes(uint8_t *buffer, size_t size);
+
 /* The footer's Unix time, and setting it, in a buffer that holds a
  * footer (not GBSC_FOOTER_NONE). */
 uint64_t gbsc_battery_time(const uint8_t *buffer, size_t size,

@@ -335,28 +335,29 @@ set(gb_sc_battery_expect_sameboy_battery_docboy_mbc3_rtc_write_out_of_range_tick
 # Phase 10 (docs/research/phase-10.md, D13, D14, D18): docboy's HuC3 ROMs,
 # whose .sav ends in SameBoy's 17-byte footer. Six of eight differ by D18
 # itself, the microcontroller as Pan Docs and docboy's where SameBoy has
-# none (M6), and are registered expecting that difference (measured):
+# none (M6), and are registered expecting their first difference
+# (measured):
 # - command_10, command_3x and scratchpad write nibbles $00-$02 with $3x:
 #   SameBoy's index 0-2 are the live minutes (memory.c:1044-1048), so its
 #   footer's minutes are $21; in gb-c they land in the memory, and only
 #   $61 copies them to the clock, whose minutes stay 0. command_4x the
-#   same at the minutes' high byte, $0B.
-# - command_5x and command_62 save the same .sav; reloaded, they read $C,
-#   where gb-c gives $80 | command << 4 | result (docboy) and SameBoy the
-#   result alone ($00), or 1 after $62 (memory.c:363-366). Both ROMs mask
-#   the low nibble next (AND $0F), as games do.
+#   same at the minutes' high byte, $0B. These four run with "|mask",
+#   which clears both footers' minutes (battery.h), so the rest of the
+#   .sav, days and alarm included, still has to match.
+# - All six save the same .sav otherwise, and reloaded they diverge where
+#   they read $C: gb-c gives $80 | command << 4 | result (docboy) and
+#   SameBoy the result alone, or 1 after $62 (memory.c:363-366). The ROMs
+#   mask the low nibble next (AND $0F), as games do.
 # huc3_tick is left out: it waits a minute, which SameBoy's accurate clock
 # never counts (M6) and gb-c's does (D19).
-set(gb_sc_huc3_minutes_regex
-  "^battery differs at byte 32776 of 32785: SameBoy [$]21, gb-c [$]00")
 set(gb_sc_battery_expect_sameboy_battery_docboy_huc3_command_10
-  "${gb_sc_huc3_minutes_regex}")
+  "gb-c, entry 2205299:\n  2205299: A:91 [^\n]*PC:0CD0")
 set(gb_sc_battery_expect_sameboy_battery_docboy_huc3_command_3x
-  "${gb_sc_huc3_minutes_regex}")
+  "gb-c, entry 2205221:\n  2205221: A:91 [^\n]*PC:0C2E")
 set(gb_sc_battery_expect_sameboy_battery_docboy_huc3_scratchpad
-  "${gb_sc_huc3_minutes_regex}")
+  "gb-c, entry 2205299:\n  2205299: A:91 [^\n]*PC:0CD0")
 set(gb_sc_battery_expect_sameboy_battery_docboy_huc3_command_4x
-  "^battery differs at byte 32777 of 32785: SameBoy [$]0B, gb-c [$]00")
+  "gb-c, entry 2205181:\n  2205181: A:9B [^\n]*PC:0BD0")
 set(gb_sc_battery_expect_sameboy_battery_docboy_huc3_command_5x
   "gb-c, entry 2205181:\n  2205181: A:9C [^\n]*PC:0BD0")
 set(gb_sc_battery_expect_sameboy_battery_docboy_huc3_command_62
@@ -405,14 +406,14 @@ set(gb_sc_battery_roms
   "shootout|cpp/latch-rtc-test|400|mask"
   "shootout|cpp/rtc-invalid-banks-test|400|mask"
   "zoomten|mbc30|600"
-  "docboy|huc3/huc3_command_10|700"
-  "docboy|huc3/huc3_command_3x|700"
-  "docboy|huc3/huc3_command_4x|700"
+  "docboy|huc3/huc3_command_10|700|mask"
+  "docboy|huc3/huc3_command_3x|700|mask"
+  "docboy|huc3/huc3_command_4x|700|mask"
   "docboy|huc3/huc3_command_5x|700"
   "docboy|huc3/huc3_command_62|700"
   "docboy|huc3/huc3_ram_ro|700"
   "docboy|huc3/huc3_ram_rw|700"
-  "docboy|huc3/huc3_scratchpad|700")
+  "docboy|huc3/huc3_scratchpad|700|mask")
 set(gb_sc_battery_instructions 2300000)
 set(gb_sc_battery_tests "")
 foreach(entry IN LISTS gb_sc_battery_roms)

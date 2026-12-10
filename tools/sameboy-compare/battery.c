@@ -81,3 +81,10 @@ void gbsc_battery_mask_rtc(uint8_t *buffer, size_t size)
         }
     }
 }
+
+void gbsc_battery_mask_huc3_minutes(uint8_t *buffer, size_t size)
+{
+    uint8_t *minutes = buffer + size - GBSC_HUC3_FOOTER + 8u;
+
+    minutes[0] = minutes[1] = 0u;
+}

@@ -77,7 +77,9 @@
  * the footer's (gb.c:1066), so the load is retried until it falls within
  * one second of time(). With --rtc-width-mask, both footers' RTC words
  * are first cut to each register's width (battery.h), for the ROMs that
- * write bits a register lacks, which gb-c drops and SameBoy keeps (D21).
+ * write bits a register lacks, which gb-c drops and SameBoy keeps (D21);
+ * on a HuC3 both footers' minutes are cleared instead (phase-10.md,
+ * D18).
  * The first difference is reported on a line that
  * starts "battery differs".
  *
@@ -1068,6 +1070,11 @@ static int run_battery(const options *o)
                        status);
                 rc = EXIT_DIVERGED;
             }
+        }
+        if (rc == 0 && o->rtc_width_mask && footer == GBSC_FOOTER_HUC3
+            && sb_size >= GBSC_HUC3_FOOTER && gc_size >= GBSC_HUC3_FOOTER) {
+            gbsc_battery_mask_huc3_minutes(sb_sav, sb_size);
+            gbsc_battery_mask_huc3_minutes(gc_sav, gc_size);
         }
         if (rc == 0 && o->rtc_width_mask && footer == GBSC_FOOTER_MBC3) {
             gbsc_battery_mask_rtc(sb_sav, sb_size);
