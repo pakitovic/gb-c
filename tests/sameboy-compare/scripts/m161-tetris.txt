@@ -1,0 +1,63 @@
+# Mani 4 in 1 (Tetris, Alleyway, Yakuman, Tennis), the M161 board, into
+# Tetris, its menu's entry 0 (docs/research/phase-10.md, D14): compared
+# with docboy, since SameBoy has no M161, by
+#   docboy-compare frames --frames 4000 --input-file m161-tetris.txt
+# by hand at closing (docboy-compare is no CTest test). Without input the
+# menu waits and never writes the M161's latch. Planned in frames from
+# power-on, the handoff falling in frame 335; inputs are WHEN:BUTTON:ACTION
+# in clocks from the $0100 handoff (tools/common/script.h):
+#   700, every 30, 0 time(s)   Down, held 4 frames: the menu's entry
+#   820                     A, held 4 frames: the game starts
+#   1000-end, every 120     Start, then A, alternately, held 4 frames
+34103480:a:press
+34384376:a:release
+46743804:start:press
+47024696:start:release
+55170684:a:press
+55451576:a:release
+63597560:start:press
+63878460:start:release
+72024440:a:press
+72305340:a:release
+80451320:start:press
+80732216:start:release
+88878200:a:press
+89159096:a:release
+97305084:start:press
+97585976:start:release
+105731964:a:press
+106012856:a:release
+114158840:start:press
+114439740:start:release
+122585720:a:press
+122866620:a:release
+131012600:start:press
+131293492:start:release
+139439480:a:press
+139720376:a:release
+147866364:start:press
+148147260:start:release
+156293244:a:press
+156574136:a:release
+164720124:start:press
+165001016:start:release
+173147000:a:press
+173427900:a:release
+181573880:start:press
+181854780:start:release
+190000760:a:press
+190281656:a:release
+198427640:start:press
+198708536:start:release
+206854524:a:press
+207135416:a:release
+215281404:start:press
+215562296:start:release
+223708280:a:press
+223989180:a:release
+232135160:start:press
+232416060:start:release
+240562040:a:press
+240842936:a:release
+248988920:start:press
+249269816:start:release

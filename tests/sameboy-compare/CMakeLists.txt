@@ -721,6 +721,12 @@ set_tests_properties(sameboy_frames_alleyway PROPERTIES
 # machine. Local ROMs named by their SHA-256, skipped without
 # GB_LOCAL_ROMS (AGENTS.md, rule 10).
 function(gb_sc_local_frames name file sha frames script)
+  # A sixth argument gives the labels; phase 7's ROMs take the default.
+  if(ARGC GREATER 5)
+    set(labels "${ARGV5}")
+  else()
+    set(labels "phase7;sameboy-compare;gate;local")
+  endif()
   if(GB_LOCAL_ROMS STREQUAL "")
     set(rom "GB_LOCAL_ROMS-is-not-set/${file}")
   else()
@@ -732,7 +738,7 @@ function(gb_sc_local_frames name file sha frames script)
             --input-file "${CMAKE_CURRENT_SOURCE_DIR}/scripts/${script}")
   set_tests_properties(sameboy_frames_${name} PROPERTIES
     PASS_REGULAR_EXPRESSION "^no difference in ${frames} frames"
-    SKIP_RETURN_CODE 77 LABELS "phase7;sameboy-compare;gate;local")
+    SKIP_RETURN_CODE 77 LABELS "${labels}")
 endfunction()
 gb_sc_local_frames(f1_race
   "F-1 Race (World) (Rev 1).gb"
@@ -746,6 +752,100 @@ gb_sc_local_frames(pokemon_pinball
   "Pokemon Pinball (Europe) (En,Fr,De,Es,It) (Rumble Version) (SGB Enhanced) (GB Compatible).gbc"
   6c98bfb838beb284be3665b3bc60db33fdce8fbd60544f6ee203ef0ba06d571e
   6000 pokemon-pinball.txt)
+
+# Phase 10's commercial ROMs, one per board, frame by frame from power-on
+# against SameBoy (phase 10 gate; docs/research/phase-10.md, D14): the
+# multicarts' menus pick their first game, and every game is played past
+# its title by Start and A from frame 300 (scripts/menu-start-*.txt), as
+# checked on the frames at closing. Pocket Family GB runs under 3,600
+# frames (D19). The M161's Mani 4 in 1 is compared with docboy by hand
+# (tools/docboy-compare; scripts/m161-*.txt), since SameBoy has none.
+set(gb_sc_phase10_local "phase10;sameboy-compare;gate;local")
+gb_sc_local_frames(momotarou_collection
+  "Momotarou Collection (Japan) (SGB Enhanced).gb"
+  db3a45363490b8cb56274f260358c7b8dc0ffc0a41517123d6c5d78c2c54dc38
+  6000 menu-start-6000.txt "${gb_sc_phase10_local}")
+gb_sc_local_frames(momotarou_collection_2
+  "Momotarou Collection 2 (Japan) (SGB Enhanced).gb"
+  4316e36310005628ae199d0025373aeeacac9a409a0e3d080b25e62fe9a49904
+  6000 menu-start-6000.txt "${gb_sc_phase10_local}")
+gb_sc_local_frames(mani_bouken_jima_2
+  "Mani 4 in 1 - Takahashi Meijin no Bouken-jima II + GB Genjin + Bomber Boy + Milon no Meikyuu Kumikyoku (China) (Ja).gb"
+  5f8bf18d1aa856b587a115799d9135e1efbb4160f62e851d9e0f22be0c5b0ab4
+  6000 menu-start-6000.txt "${gb_sc_phase10_local}")
+gb_sc_local_frames(pokemon_card_gb
+  "Pokemon Card GB (Japan) (SGB Enhanced) (GB Compatible).gbc"
+  89eb164c0102792c5f340bc299c215c1a40376b8de7589ef0d86be1e3861cec1
+  6000 menu-start-6000.txt "${gb_sc_phase10_local}")
+gb_sc_local_frames(pocket_family_gb
+  "Pocket Family GB (Japan) (SGB Enhanced).gb"
+  2e8cdceaed2f5d911047bda5a8be2620f5bbda94497e12af348a47dc29356140
+  3500 menu-start-3500.txt "${gb_sc_phase10_local}")
+
+# Phase 10's held-out ROMs (D20), run at closing with the same script and
+# kept since as normal tests: four reach play; Daikaijuu Monogatari II
+# stops at its name entry, where no script tried wrote a name, on both
+# cores alike (docs/research/phase-10.md, "Held-out run").
+set(gb_sc_phase10_held_out "phase10;sameboy-compare;local")
+gb_sc_local_frames(pocket_bomberman
+  "Pocket Bomberman (Japan) (SGB Enhanced).gb"
+  6daf2830310346620cf1ed657dfff3f96e5f1e83391cb455a6d041f6e8ecf87b
+  6000 menu-start-6000.txt "${gb_sc_phase10_held_out}")
+gb_sc_local_frames(daikaijuu_monogatari_2
+  "Daikaijuu Monogatari - The Miracle of the Zone II (Japan) (SGB Enhanced) (GB Compatible).gbc"
+  9d9af105172d5b72d9c1e7ca09fc56cde33c607d840932b465ae2a5221c2f4a8
+  6000 menu-start-6000.txt "${gb_sc_phase10_held_out}")
+gb_sc_local_frames(mani_bubble_bobble
+  "Mani 4 in 1 - Bubble Bobble + Elevator Action + Chase H.Q. + Sagaia (China) (En).gb"
+  28532a14c6bb4652dcbb70dfee1bbbea5620fd3471439ac125c8c41bb1563194
+  6000 menu-start-6000.txt "${gb_sc_phase10_held_out}")
+gb_sc_local_frames(mani_gambaruger
+  "Mani 4 in 1 - Genki Bakuhatsu Gambaruger + Zettai Muteki Raijin-Oh + Zoids Densetsu + Miracle Adventure of Esparks - Ushinawareta Seiseki Perivron (China) (Ja).gb"
+  493581d66b9ce1cecb7b98cb88f1b1e6f9bc5ad064eb12fad7e647dc3b6c82a4
+  6000 menu-start-6000.txt "${gb_sc_phase10_held_out}")
+gb_sc_local_frames(mani_r_type_2
+  "Mani 4 in 1 - R-Type II + Saigo no Nindou + Ganso!! Yancha Maru + Shisenshou - Match-Mania (China) (Ja).gb"
+  e335408688c130181da0a3ae596abccd37ddc147b011b1c5a9d5eb2fcb221b4c
+  6000 menu-start-6000.txt "${gb_sc_phase10_held_out}")
+
+# The .sav of phase 10's battery boards on the commercial ROMs (phase 10
+# gate; D13), with no input (battery takes none), for 3,000 frames and
+# 2,300,000 instructions reloaded: HuC1, MMM01 and MBC1M save the same
+# bytes. Pocket Family GB's footer differs in its days by D18: the game
+# writes 1 to nibble 6 of the microcontroller's memory, which is SameBoy's
+# live days ($1000, memory.c:1044-1072) and gb-c's memory, so the first
+# difference is expected; with both footers' minutes and days cleared the
+# rest matched, and reloaded the two ran alike (measured at closing).
+function(gb_sc_local_battery name file sha expect)
+  if(GB_LOCAL_ROMS STREQUAL "")
+    set(rom "GB_LOCAL_ROMS-is-not-set/${file}")
+  else()
+    set(rom "${GB_LOCAL_ROMS}/${file}")
+  endif()
+  add_test(NAME sameboy_battery_${name}
+    COMMAND sameboy-compare battery --boot-rom "${gb_sc_boot_rom}"
+            --rom "${rom}" --rom-sha256 ${sha} --frames 3000
+            --max-instructions 2300000)
+  set_tests_properties(sameboy_battery_${name} PROPERTIES
+    PASS_REGULAR_EXPRESSION "${expect}"
+    SKIP_RETURN_CODE 77 LABELS "phase10;sameboy-compare;gate;local")
+endfunction()
+gb_sc_local_battery(momotarou_collection
+  "Momotarou Collection (Japan) (SGB Enhanced).gb"
+  db3a45363490b8cb56274f260358c7b8dc0ffc0a41517123d6c5d78c2c54dc38
+  "^no battery difference after 3000 frames")
+gb_sc_local_battery(momotarou_collection_2
+  "Momotarou Collection 2 (Japan) (SGB Enhanced).gb"
+  4316e36310005628ae199d0025373aeeacac9a409a0e3d080b25e62fe9a49904
+  "^no battery difference after 3000 frames")
+gb_sc_local_battery(pokemon_card_gb
+  "Pokemon Card GB (Japan) (SGB Enhanced) (GB Compatible).gbc"
+  89eb164c0102792c5f340bc299c215c1a40376b8de7589ef0d86be1e3861cec1
+  "^no battery difference after 3000 frames")
+gb_sc_local_battery(pocket_family_gb
+  "Pocket Family GB (Japan) (SGB Enhanced).gb"
+  2e8cdceaed2f5d911047bda5a8be2620f5bbda94497e12af348a47dc29356140
+  "^battery differs at byte 32779 of 32785: SameBoy [$]10, gb-c [$]00")
 
 # frames with an input script (docs/research/phase-7.md, D25): Telling LYs
 # with its gate script (tests/roms/little-things-gb.cmake), whose picture
