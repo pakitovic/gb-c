@@ -452,6 +452,18 @@ in CI.
 
 **Recommendation:** these lists.
 
+## Decisions taken on the open questions
+
+### D17. Three calls and one status (Q1)
+
+`gb_state_size()`, `gb_save_state()` and `gb_load_state()` in
+`include/gb/gb.h`, named after `gb_save_battery()` and
+`gb_load_battery()`, and a new status, `GB_ERR_BAD_STATE`. The size
+depends on the loaded cartridge (D10); saving writes exactly that many
+bytes, loading refuses any other length. The core checks its magic,
+version, model, length and ranges; the envelope in the persistence codecs
+checks the ROM (maintainer's decision, 2026-12-10).
+
 ## Proposed amendments to the roadmap
 
 - Phase 11's first gate criterion: "loading into a core filled with a
@@ -466,4 +478,5 @@ in CI.
 |---|---|---|
 | D1–D6 | From the pre-research notes | Maintainer, 2026-12-10 (PR #133) |
 | D7–D16 | Proposed | Pending review |
-| Q1–Q7 | Open | — |
+| D17 | Q1: three calls and `GB_ERR_BAD_STATE` | Maintainer, 2026-12-10 |
+| Q2–Q7 | Open | — |
