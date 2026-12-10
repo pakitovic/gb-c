@@ -56,14 +56,15 @@ if(ROMTEST)
   if(uncut STREQUAL "skipped")
     return()
   endif()
-  foreach(pattern 0xA5 0x5A)
-    _romtest(cut "cut every ${STATE_EVERY} instructions, ${pattern}"
-             --state-every ${STATE_EVERY} --scramble ${pattern})
-    if(NOT cut STREQUAL uncut)
-      message(FATAL_ERROR "the run cut by save states into a core filled "
-                          "with ${pattern} differs from the uncut run")
-    endif()
-  endforeach()
+  # One cut run, the four patterns in turn (D22, amended): $A5 and $5A
+  # flip every bit both ways, $00 and $FF catch a forgotten flag read as
+  # zero or not zero, which neither of the first two does.
+  _romtest(cut "cut every ${STATE_EVERY} instructions"
+           --state-every ${STATE_EVERY} --scramble 0xA5,0x00,0x5A,0xFF)
+  if(NOT cut STREQUAL uncut)
+    message(FATAL_ERROR "the run cut by save states into a scrambled core "
+                        "differs from the uncut run")
+  endif()
   return()
 endif()
 

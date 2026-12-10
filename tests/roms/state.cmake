@@ -2,8 +2,8 @@
 # criterion; docs/research/phase-11.md, D22, D23; cmake/GbStateTest.cmake).
 #
 # Each ROM runs uncut and cut by a state after every 7,919th instruction,
-# loaded into the core filled with $A5 and then $5A, and the three runs
-# must print the same frames and audio digests. One ROM per unit or board
+# loaded into the core filled with $A5, $00, $5A and $FF in turn, and the
+# two runs must print the same frames and audio digests. One ROM per unit or board
 # at least (D23), all from lists already fetched:
 #
 #   dmg-acid2                           the PPU: background, window, objects

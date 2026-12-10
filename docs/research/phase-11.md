@@ -539,6 +539,18 @@ never a fault (maintainer's decision, 2026-12-10).
   separate process cannot pour in through the public API.
 - Phase 11's first gate criterion is amended to say so (maintainer's
   decision, 2026-12-10).
+- Amended when the code started (maintainer's decision, 2026-12-10, on
+  the independent review of PR #158, S1): one cut run instead of two,
+  scrambling with $A5, $00, $5A and $FF at successive cuts. $A5 and $5A
+  flip every bit both ways but are both non-zero, so a forgotten flag that
+  is set at every cut stays true; the reviewer measured a forgotten
+  `apu.enabled` passing both on `cpu_instrs` and caught only by $00, and a
+  forgotten `cpu.ime` passing $00 and caught by the others. The four
+  together cover both, in one run less per ROM. The cuts seldom land
+  inside an OAM DMA, a HALT or a STOP (none inside a DMA on any gate ROM,
+  same review, S2), so the second step adds unit tests that cut at every
+  M-cycle of one OAM DMA, of a HALT and its wake, and of a STOP and its
+  wake.
 
 ### D23. The ROM lists and the held-out tests (Q7)
 
@@ -582,6 +594,6 @@ are corrected to say so (maintainer's decision, 2026-12-10).
 | D19 | Q3: mixer values and motor line by inspection | Maintainer, 2026-12-10 |
 | D20 | Q4: boot ROM mapped needs a boot ROM | Maintainer, 2026-12-10 |
 | D21 | Q5: out-of-range values refused before any write | Maintainer, 2026-12-10 |
-| D22 | Q6: chained cuts into a scrambled core | Maintainer, 2026-12-10 |
+| D22 | Q6: chained cuts into a scrambled core; four patterns in one run | Maintainer, 2026-12-10 (amended the same day, PR #158 review) |
 | D23 | Q7: the ROM lists and the held-out tests | Maintainer, 2026-12-10 |
 | D24 | The frontend's indicative figure becomes 6,500 | Maintainer, 2026-12-10 |

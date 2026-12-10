@@ -75,6 +75,20 @@ static int all_bytes(const void *p, size_t n, uint8_t v)
     return 1;
 }
 
+/* Byte for byte, padding included: both cores were set to the pattern
+ * whole before any member was assigned, and the members copied (pointers
+ * and integers) hold no padding of their own on any CI target. */
+static int same_bytes(const void *a, const void *b, size_t n)
+{
+    const uint8_t *x = a, *y = b;
+    size_t i;
+
+    for (i = 0; i < n; i++)
+        if (x[i] != y[i])
+            return 0;
+    return 1;
+}
+
 /* Every emulated unit, memory and the bus's owed time take the pattern. */
 static void check_poured(gbt_ctx *t, uint8_t pattern)
 {
@@ -115,6 +129,12 @@ static void test_pours_5a(gbt_ctx *t)
     check_poured(t, 0x5Au);
 }
 
+static void test_pours_00_and_ff(gbt_ctx *t)
+{
+    check_poured(t, 0x00u);
+    check_poured(t, 0xFFu);
+}
+
 /* The scrambled core is exactly the pattern with what a state leaves out
  * (M2) copied from the core before, built here field by field: a field
  * added to the scrambler's keep list, the easy way to make a round trip
@@ -149,7 +169,7 @@ static void test_keeps_only_what_a_state_leaves_out(gbt_ctx *t)
     want->cart.menu_first = gb->cart.menu_first;
 
     GBT_CHECK(t, gbt_scramble_core(b->gb, 0xA5u) == 1);
-    GBT_CHECK(t, memcmp(gb, want, sizeof *want) == 0);
+    GBT_CHECK(t, same_bytes(gb, want, sizeof *want));
     /* And those fields hold what the bench lent and loaded. */
     GBT_CHECK(t, gb->framebuffer == b->framebuffer);
     GBT_CHECK(t, gb->callbacks.user == &b->user);
@@ -167,6 +187,7 @@ int main(void)
     static const gbt_case cases[] = {
         {"pours_a5", test_pours_a5},
         {"pours_5a", test_pours_5a},
+        {"pours_00_and_ff", test_pours_00_and_ff},
         {"keeps_only_what_a_state_leaves_out",
          test_keeps_only_what_a_state_leaves_out},
     };

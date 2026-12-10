@@ -11,15 +11,18 @@
 #     [HEADLESS_AT <frame>]
 #     [LABELS <label>...])
 #
-# One test, run by tests/cmake/compare_state.cmake, makes these runs with
+# One test, run by tests/cmake/compare_state.cmake, makes two runs with
 # the same boot ROM, budget and input script, and fails unless they print
 # the same frames and audio digests:
 #
 #   gb-romtest --hashes, the run that is never cut
-#   gb-romtest --state-every 7919 --scramble 0xA5: a state saved after
-#     every 7,919th instruction and loaded into the same core filled with
-#     $A5 but for what a state leaves out (tests/harness/scramble.h)
-#   the same with $5A
+#   gb-romtest --state-every 7919 --scramble 0xA5,0x00,0x5A,0xFF: a state
+#     saved after every 7,919th instruction and loaded into the same core
+#     filled, but for what a state leaves out (tests/harness/scramble.h),
+#     with $A5, $00, $5A and $FF at successive cuts. $A5 and $5A flip every
+#     bit both ways; $00 and $FF catch a forgotten flag read as zero or not
+#     zero (maintainer's decision, 2026-12-10, on the review of PR #158,
+#     S1; docs/research/phase-11.md, D22).
 #
 # With HEADLESS_AT, a second test, <name>-headless, makes two runs of the
 # SDL3 frontend's headless mode: the first saves a state file once that
