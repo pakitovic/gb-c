@@ -11,7 +11,8 @@ It absorbs and replaces the pre-research notes
 every note was checked against its source and is either confirmed below or
 corrected. Their decisions 1–7 keep their numbers as D1–D7.
 
-**Status: reviewed, 2026-12-10.** D1–D7 were taken by the maintainer
+**Status: reviewed, 2026-12-10; closing review done the same day
+("Closing review").** D1–D7 were taken by the maintainer
 while the roadmap was refined (PR #132). Q1–Q4 were put to the maintainer
 one at a time and are decided (D17–D20). D8–D16 were confirmed one at a
 time when phase 10 became active, D15 with steps 3–6 in parallel and D16
@@ -726,6 +727,141 @@ not a mechanism of the chip (`AGENTS.md`, rule 1). Only a game that writes
 difference; none of the gate does (maintainer's decision, 2026-12-10,
 review of step 4).
 
+## Commercial ROMs (D14)
+
+Run on the maintainer's Mac at closing, 2026-12-10, from power-on with the
+official boot ROM, each named by its SHA-256 in
+`tests/sameboy-compare/CMakeLists.txt` and `skipped` without
+`GB_LOCAL_ROMS` (`AGENTS.md`, rule 10). Every game was played with one
+script, `scripts/menu-start-6000.txt` (Start, then A, alternately every
+120 frames from frame 300, each held 4 frames): it picks a multicart
+menu's first game and takes every game past its title, which the frames
+saved at closing show.
+
+| ROM | Board | Frames | Against | Result | Where it gets |
+|---|---|---|---|---|---|
+| Momotarou Collection | MBC1M | 6,000 | SameBoy | no difference | a platform level |
+| Momotarou Collection 2 | MMM01 (`$0D`, menu last) | 6,000 | SameBoy | no difference | Momotarou Densetsu Gaiden's intro and menu |
+| Mani 4 in 1 Bouken-jima II (1 MiB) | MMM01 (`$11`) | 6,000 | SameBoy | no difference | Higgins in level 1 |
+| Pokémon Card GB | HuC1 | 6,000 | SameBoy | no difference | Dr. Ooyama's laboratory |
+| Pocket Family GB | HuC3 | 3,500 (D19) | SameBoy | no difference | the house, with the clock and the telephone menu |
+| Mani 4 in 1 Tetris | M161 | 4,000 each | docboy | no difference | each of its four games in play |
+
+The M161's menu waits for a button: with no input it stays on the menu
+for 4,000 frames and never writes the latch, so it is played with
+`scripts/m161-{tetris,alleyway,yakuman,tennis}.txt` (Down to the game's
+entry, A, then Start and A). `tools/docboy-compare` had stopped building
+when the input script moved to `tools/common` in phase 9, and its `frames`
+compared gb-c's `GB_PIXEL_LCD_OFF` with docboy's white from the first blank
+frame; both are fixed at closing, and `frames` takes `--input` and
+`--input-file` as `sameboy-compare frames` does. The tool stays outside
+CTest, so this comparison is run by hand.
+
+The `.sav` (D13), with `sameboy-compare battery` for 3,000 frames and
+2,300,000 instructions reloaded (no input: `battery` takes none):
+Pokémon Card GB (HuC1, 32 KiB), Momotarou Collection 2 (MMM01, 8 KiB) and
+Momotarou Collection (MBC1M, 8 KiB) save the same bytes and run alike
+reloaded. Pocket Family GB's 32 KiB of RAM match and its footer differs in
+one byte, the days' high byte (32,779): SameBoy `$1000`, gb-c 0. The game
+writes 1 to nibble 6 of the microcontroller's memory, which SameBoy reads
+as its live days (`memory.c:1044-1072`) and gb-c, as Pan Docs and docboy,
+keeps in the memory (D18), the same departure as docboy's six HuC3 ROMs.
+With both footers' minutes and days cleared the rest matches, alarm
+included, and reloaded the two run alike for 2,300,000 instructions, with
+and without the script. Registered expecting that first difference
+(maintainer's decision, 2026-12-10).
+
+## Held-out run
+
+D20's five ROMs, run once at closing, 6,000 frames from power-on against
+SameBoy with `menu-start-6000.txt`, 2026-12-10:
+
+| ROM | Board | Result | Where it gets |
+|---|---|---|---|
+| Pocket Bomberman | HuC1 | no difference | Bomberman in a level |
+| Daikaijuu Monogatari II | HuC1 | no difference | its name entry |
+| Mani 4 in 1 Bubble Bobble | MMM01 (`$11`) | no difference | round 01 |
+| Mani 4 in 1 Gambaruger | MMM01 (`$11`) | no difference | a robot fight in the city |
+| Mani 4 in 1 R-Type II | MMM01 (`$11`) | no difference | a level, paused by Start |
+
+Five of five match SameBoy on the first run. Daikaijuu Monogatari II
+stops at its name entry: no script tried (A held 4, 8 or 30 frames,
+Right or Down with A, Start to the end mark) wrote a kana, on either core,
+and with every one of them the two cores stay alike for 6,000 frames. It is
+not a difference, so it is not debugged; reaching play needs that screen
+understood or a `.sav` past it. The five stay registered with the
+generic script, as normal tests now that the phase is closing.
+
+## Closing review
+
+Every mechanism in this dossier against the code, 2026-12-10:
+
+| Mechanism | Where | State |
+|---|---|---|
+| M1, MBC1M | `src/core/cart/mbc1.c` (`mbc1m` flag) | SameBoy's wiring: BANK1's four lines, BANK2 on lines 18–19, the 0 → 1 rule on all five bits, RAM bank 0 (D10) |
+| M2, MBC30 | `cart/mbc3.c` (`mbc30` flag) | 8-bit ROMB, RAM banks 4–7 reaching RAM (D10) |
+| M3, MMM01 | `cart/mmm01.c` | SameBoy's four choices (D11), menu-first dumps through `menu_first` |
+| M4, M161 | `cart/m161.c` | docboy's latch (D12) |
+| M5, HuC1 | `cart/huc1.c` | SameBoy's registers (D12), the receiver dark (D22), ROM bank 1 at power-on (D23) |
+| M6, HuC3 | `cart/huc3.c` | Pan Docs' and docboy's mailbox and memory (D18), the clock on emulated time kept across a reset (D19), SameBoy's footer (D13) |
+| M7, detection | `cart/board.c` (`gb_cart_detect()`) | once, at load: MMM01, then M161 by title, then the header refined by MBC1M and MBC30 (D9) |
+| M8, infrared | `huc1.c`, `huc3.c` | dark, as docboy; SameBoy's echo moves to phase 20 (D22) |
+| M9, tone generator | `huc3.c` | `$6E` accepted, silent; phase 20 (D21) |
+
+The gate, criterion by criterion:
+
+| Criterion | State |
+|---|---|
+| `multicart_rom_8Mb`, `mbc3-tester`, `zoomten/mbc30`, `mbc/huc3/*` (9) | pass (steps 3 and 6); `ctest -L phase10`: 28 of 28 |
+| Unit tests per rule, mapper, HuC1's dark infrared, HuC3's commands, clock and alarm | `test_cart` (detection and the loader), `test_mbc1`, `test_mbc3`, `test_mmm01`, `test_m161`, `test_huc1`, `test_huc3` |
+| The `.sav` byte for byte | zoomten's MBC30 and `ram_ro`, `ram_rw` match; the six other HuC3 ROMs and Pocket Family GB differ by D18 alone, each registered with its measured first difference; HuC1, MMM01 and MBC1M on the commercial ROMs match |
+| Commercial ROMs, one per board | above |
+| Dossier review | this section |
+| Held-out | five of five, above |
+| Line budgets | below |
+
+Open questions and loose ends, each resolved or deferred:
+
+- Q1–Q4: decided (D17–D20).
+- An MMM01 dumped menu first with type `$0B` and RAM declared only by its
+  first game: SameBoy's header repair gives it RAM (`mbc.c:192-198`),
+  gb-c's loader repairs nothing (phase 7, D10). No local dump is like that
+  (the four Mani `$11` menus and their first games all declare `$00`);
+  deferred until a dump shows it (review of PR #146, S1; of PR #148).
+- MMM01 and MBC1M RAM banking where SameBoy and docboy part (M1, M3): no
+  known cartridge has the RAM that shows it.
+- M161: the latch's three bits on a ROM over 256 KiB, and `$A000–$BFFF`
+  reading the external data bus where docboy reads `$FF` (review of
+  PR #150, S1, S2): no M161 cartridge has more ROM or any RAM.
+- HuC1's ROM bank at power-on (D23) and HuC3's lost clock after its first
+  minute (step 6): departures from SameBoy taken by the maintainer, each
+  pinned by a unit test; no game of the gate or the held-out shows them.
+- The infrared echo and the tone generator: phase 20 (D21, D22).
+- `battery` takes no input script, so the `.sav` comparisons run the games
+  without input; the frame comparisons with input cover what the games
+  write while played.
+
+## Line budget
+
+At closing, with each unit's header (`AGENTS.md`; D17), in lines:
+
+| File | Lines | Budget |
+|---|---|---|
+| `cart.c` + `cart.h` | 397 | 500 |
+| `board.c` + `board.h` | 240 | 250 |
+| `mbc1.c` + `.h` | 128 | 350 |
+| `mbc2.c` + `.h` | 106 | 350 |
+| `mbc3.c` + `.h` | 178 | 350 |
+| `mbc3_rtc.c` + `.h` | 224 | 350 |
+| `mbc5.c` + `.h` | 130 | 350 |
+| `mmm01.c` + `.h` | 191 | 350 |
+| `m161.c` + `.h` | 68 | 350 |
+| `huc1.c` + `.h` | 131 | 350 |
+| `huc3.c` + `.h` | 350 | 350 |
+
+`huc3.c` sits exactly at its budget: the tone generator and the infrared
+link of phase 20 will need room of their own.
+
 ## Proposed amendments to the roadmap
 
 Phase 10's deliverables say "MMM01, M161, HuC1 and HuC3, one file each.
@@ -751,4 +887,5 @@ ROMs.
 | 2026-12-10 | D8–D16 confirmed one at a time by the maintainer as proposed, but D15: steps 3–6 go in parallel once step 2 has merged. |
 | 2026-12-10 | D16 amended at step 1 (maintainer's decision): with its header (D17), `mbc3.c` reached 352 of 350, so the MBC3's clock moved to `cart/mbc3_rtc.c` before any board landed. |
 | 2026-12-10 | HuC3 at step 6 (maintainer's decision, review of #149): a lost clock reads lost until its first emulated minute, as docboy's `tick_rtc()` (D19), not for good as SameBoy's; recorded as a departure and pinned by `test_huc3`. |
+| 2026-12-10 | Closing (D15, step 7): the five commercial ROMs match SameBoy and the M161 docboy, all in play; the `.sav` matches but for Pocket Family GB's days, registered as D18's departure (maintainer's decision); `docboy-compare` built again and given an input script; held-out five of five; dossier reviewed; budgets within. |
 | 2026-12-10 | Draft: SameBoy measured on the gate ("What SameBoy does on the gate tests"); the maintainer's dumps checked against the detection rules (M7); D8–D16 proposed; Q1–Q4 open. The pre-research notes are absorbed and deleted. Phase 9 stays active until the maintainer closes it. |
