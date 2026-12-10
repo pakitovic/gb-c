@@ -464,6 +464,16 @@ bytes, loading refuses any other length. The core checks its magic,
 version, model, length and ranges; the envelope in the persistence codecs
 checks the ROM (maintainer's decision, 2026-12-10).
 
+### D18. The ROM's SHA-256 in the envelope (Q2)
+
+The envelope carries the SHA-256 of the whole ROM as the frontend loaded
+it, and the codecs refuse a state whose digest differs from the loaded
+ROM's. The codecs get a SHA-256 of their own (FIPS 180-4), about 100 of
+their 300 lines, since `src/persist` may not depend on `tools/`; the
+frontend computes the digest once per ROM load. Title and checksum
+(BESS's `INFO`) do not tell test ROMs or hacks apart, and FNV-1a is a
+hash for speed (maintainer's decision, 2026-12-10).
+
 ## Proposed amendments to the roadmap
 
 - Phase 11's first gate criterion: "loading into a core filled with a
@@ -479,4 +489,5 @@ checks the ROM (maintainer's decision, 2026-12-10).
 | D1–D6 | From the pre-research notes | Maintainer, 2026-12-10 (PR #133) |
 | D7–D16 | Proposed | Pending review |
 | D17 | Q1: three calls and `GB_ERR_BAD_STATE` | Maintainer, 2026-12-10 |
-| Q2–Q7 | Open | — |
+| D18 | Q2: the ROM's SHA-256 in the envelope | Maintainer, 2026-12-10 |
+| Q3–Q7 | Open | — |
