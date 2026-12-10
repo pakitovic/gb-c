@@ -98,6 +98,15 @@ gb_add_test(test_mbc1 unit/test_mbc1.c)
 target_include_directories(test_mbc1 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 set_tests_properties(test_mbc1 PROPERTIES LABELS "phase3;core")
 
+# The save-state round trip's scrambler (docs/research/phase-11.md, D22):
+# it pours its pattern into every emulated field and keeps what a state
+# leaves out (M2).
+gb_add_test(test_scramble unit/test_scramble.c)
+target_include_directories(test_scramble PRIVATE
+  "${PROJECT_SOURCE_DIR}/src/core")
+target_link_libraries(test_scramble PRIVATE core_scramble)
+set_tests_properties(test_scramble PROPERTIES LABELS "phase11;core")
+
 # MBC2 on the cartridge unit (docs/research/phase-7.md, M1, D12).
 gb_add_test(test_mbc2 unit/test_mbc2.c)
 target_include_directories(test_mbc2 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
@@ -287,6 +296,7 @@ endif()
 
 include(GbRomTest)
 include(GbHeadlessTest)
+include(GbStateTest)
 add_subdirectory(romtest)
 add_subdirectory(frontend)
 

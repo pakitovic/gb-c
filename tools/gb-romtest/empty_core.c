@@ -107,6 +107,30 @@ gb_status gb_load_battery(gb_core_t *gb, const uint8_t *buffer, size_t size,
     return GB_ERR_UNSUPPORTED;
 }
 
+/* Save states (gb.h): the empty core has nothing to keep and refuses any
+ * load, so gb-romtest's round trip reports a failure. */
+size_t gb_state_size(const gb_core_t *gb)
+{
+    (void)gb;
+    return 0u;
+}
+
+gb_status gb_save_state(const gb_core_t *gb, uint8_t *buffer, size_t size)
+{
+    (void)gb;
+    (void)buffer;
+    (void)size;
+    return GB_ERR_UNSUPPORTED;
+}
+
+gb_status gb_load_state(gb_core_t *gb, const uint8_t *buffer, size_t size)
+{
+    (void)gb;
+    (void)buffer;
+    (void)size;
+    return GB_ERR_UNSUPPORTED;
+}
+
 /* The LCD is off: a frame ends every GB_CLOCKS_PER_FRAME clocks, with the
  * vblank event and a blank frame (gb.h), which the empty core never draws.
  * gb-romtest steps the core and ends its frames there. */

@@ -27,8 +27,21 @@ set(gb_empty_core_source "${CMAKE_CURRENT_SOURCE_DIR}/empty_core.c")
 # tools/sameboy-compare builds the same two variants.
 set(gb_empty_core_source "${gb_empty_core_source}" PARENT_SCOPE)
 
-add_executable(gb-romtest main.c)
-target_link_libraries(gb-romtest PRIVATE romtest gb::core)
+# The save-state round trip's scrambler (docs/research/phase-11.md, D22):
+# a bench helper that knows the core's private layout, kept with the test
+# harness and built here, since gb-romtest is built without the tests too.
+add_library(core_scramble STATIC
+  "${PROJECT_SOURCE_DIR}/tests/harness/scramble.c")
+target_include_directories(core_scramble
+  PUBLIC "${PROJECT_SOURCE_DIR}/tests/harness"
+  PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+target_link_libraries(core_scramble PUBLIC gb_compile_options gb::headers)
 
+add_executable(gb-romtest main.c)
+target_link_libraries(gb-romtest PRIVATE romtest core_scramble gb::core)
+
+# The empty core has no layout to scramble: --scramble is refused there.
 add_executable(gb-romtest-empty-core main.c "${gb_empty_core_source}")
 target_link_libraries(gb-romtest-empty-core PRIVATE romtest)
+target_compile_definitions(gb-romtest-empty-core PRIVATE
+  GB_ROMTEST_EMPTY_CORE=1)
