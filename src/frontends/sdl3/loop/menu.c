@@ -267,9 +267,13 @@ static void move(gbf_menu *m, int dir)
 
     if (sel == NO_ITEM)
         return;
-    if (dir < 0 && sel == 0u)
-        return;
-    next = next_visible(m, p, dir > 0 ? sel + 1u : sel - 1u, dir);
+    next = dir < 0 && sel == 0u
+               ? NO_ITEM
+               : next_visible(m, p, dir > 0 ? sel + 1u : sel - 1u, dir);
+    /* Past either end the selection wraps to the other, a choice of
+     * gb-c's own: SameBoy's stops (SDL/gui.c, run_gui()). */
+    if (next == NO_ITEM && p->count > 0u)
+        next = next_visible(m, p, dir > 0 ? 0u : p->count - 1u, dir);
     if (next != NO_ITEM)
         m->stack[m->depth].selection = next;
 }
