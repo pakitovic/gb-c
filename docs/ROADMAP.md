@@ -4,7 +4,7 @@ Each phase has a scope, deliverables and a **gate**: objective criteria that mus
 
 States: `[ ]` pending · `[~]` in progress · `[x]` closed
 
-> **Active phase: 10.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
+> **Active phase: 11.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
 
 Every phase follows the cycle in `AGENTS.md`: research dossier → development → dossier review → held-out run.
 
@@ -299,7 +299,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 
 ---
 
-## Phase 10 — Uncommon DMG mappers `[~]`
+## Phase 10 — Uncommon DMG mappers `[x]`
 
 **Scope:** the cartridge boards of the DMG library phase 7 left out: MBC1M multicarts, MBC30, MMM01, M161, HuC1 and HuC3 (Pan Docs, "MBC1", "MBC3", "MMM01", "M161", "HuC1", "HuC3"; GBCTR, "MBC1 multicarts"). Moved ahead of the link-port phases from the old uncommon-mappers phase, now phase 21, which keeps the CGB-only boards MBC6 and MBC7 (maintainer's decision, 2026-12-10). HuC1 and HuC3 are DMG cartridges with an infrared LED and receiver on the cartridge, not the CGB's `RP` port; this phase models the receiver as dark and ignores the LED, as docboy does; SameBoy's receiver also sees the cartridge's own LED (`ir_run()`, `Core/timing.c`), an echo that moves to phase 20 with the link between two consoles (`docs/research/phase-10.md`, M8, D22). Research dossier: `docs/research/phase-10.md`.
 
@@ -325,7 +325,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 
 ---
 
-## Phase 11 — Save states `[ ]`
+## Phase 11 — Save states `[~]`
 
 **Scope:** the whole emulated state of a `gb_core_t` written to a buffer and read back, field by field with explicit byte order, so a state holds the same bytes on every CI target whatever its byte order and data model. Moved ahead of the link-port phases so that each later phase serialises the state it adds as part of its own gate (maintainer's decision, 2026-12-10). The format is gb-c's own with a strict version: a state of another version is refused, as SameBoy's native format does (`Core/save_state.c`); unlike SameBoy's, which dumps its struct and so ties a state to one byte order (`GB_SECTION`, `Core/gb.h`), it is portable. SameBoy's BESS footer, which lets other versions and other emulators load a state, waits for phase 22 (maintainer's decision, 2026-12-10). A state leaves out what is lent or is not emulated state: the ROM, the framebuffer, the callbacks, the debug masks and the boot ROM's bytes, which SameBoy does not save either. On load the MBC3's clock comes back exactly as it was saved, as in SameBoy's accurate mode, with no time elapsed applied; the `.sav` keeps phase 7's elapsed time (maintainer's decision, 2026-12-10). Pre-research notes: `docs/research/phase-11-notes.md`.
 

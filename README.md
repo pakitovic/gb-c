@@ -55,8 +55,8 @@ Advance in GB mode.
 | 7 | Mappers and `.sav` | Closed |
 | 8 | DMG APU | Closed |
 | 9 | SDL3 frontend | Closed |
-| 10 | Uncommon DMG mappers (MBC1M, MBC30, MMM01, M161, HuC1, HuC3) | Closing |
-| 11 | Save states | Not started |
+| 10 | Uncommon DMG mappers (MBC1M, MBC30, MMM01, M161, HuC1, HuC3) | Closed |
+| 11 | Save states | In progress |
 | 12 | Models and revisions (MGB, DMG-0, DMG-C) | Not started |
 | 13 | Super Game Boy and SGB2 | Not started |
 | 14–17 | Game Link, Four Player Adapter, Printer, Camera | Not started |
