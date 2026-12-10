@@ -60,7 +60,7 @@ enum {
     PAGE_ROOT,
     PAGE_RECENT,
     PAGE_OPTIONS,
-    PAGE_PICTURE,
+    PAGE_VIDEO,
     PAGE_SOUND,
     PAGE_EMULATION,
     PAGE_KEYBOARD,
@@ -122,12 +122,12 @@ static const gbf_menu_item recent_items[] = {
 };
 
 static const gbf_menu_item options_items[] = {
-    PAGE("Picture", PAGE_PICTURE),     PAGE("Sound", PAGE_SOUND),
+    PAGE("Video", PAGE_VIDEO),         PAGE("Sound", PAGE_SOUND),
     PAGE("Emulation", PAGE_EMULATION), PAGE("Keyboard", PAGE_KEYBOARD),
     PAGE("Gamepad", PAGE_GAMEPAD),
 };
 
-static const gbf_menu_item picture_items[] = {
+static const gbf_menu_item video_items[] = {
     {.kind = GBF_MENU_NUMBER,
      .label = "Scale",
      .key = "scale",
@@ -241,7 +241,7 @@ static const gbf_menu_item debug_items[] = {
 
 static const gbf_menu_page pages[PAGE_COUNT] = {
     PAGE_OF("gb-c", root_items),         PAGE_OF("Recent ROMs", recent_items),
-    PAGE_OF("Options", options_items),   PAGE_OF("Picture", picture_items),
+    PAGE_OF("Options", options_items),   PAGE_OF("Video", video_items),
     PAGE_OF("Sound", sound_items),       PAGE_OF("Emulation", emulation_items),
     PAGE_OF("Keyboard", keyboard_items), PAGE_OF("Gamepad", gamepad_items),
     PAGE_OF("Debug", debug_items),
