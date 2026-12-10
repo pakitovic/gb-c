@@ -21,15 +21,21 @@
 #     $A5 but for what a state leaves out (tests/harness/scramble.h)
 #   the same with $5A
 #
-# With HEADLESS_AT, two more runs of the SDL3 frontend's headless mode: the
-# first saves a state file once that many frames have run and prints the
-# digests of what follows, the second, a new process, starts from the file
-# and must print those digests. It proves the file and a fresh core, with
-# no garbage, which a separate process cannot pour in through the public
-# API (D22).
+# With HEADLESS_AT, a second test, <name>-headless, makes two runs of the
+# SDL3 frontend's headless mode: the first saves a state file once that
+# many frames have run and prints the digests of what follows, the second,
+# a new process, starts from the file and must print those digests. It
+# proves the file and a fresh core, with no garbage, which a separate
+# process cannot pour in through the public API (D22). It is a test of its
+# own because its options come with the frontend (D16, fourth step), two
+# steps after the serialiser that lets the gb-romtest round trip pass, and
+# each leaves the pending list (GB_ROM_PENDING) with its own step.
 #
-# 7,919 is prime, so the cuts fall in every PPU mode, inside OAM DMAs,
-# HALT and STOP over a run (Q6). gb-romtest runs with --stop frame, so every
+# 7,919 is prime, so the cuts fall at many points of a frame, in every PPU
+# mode. They seldom fall inside an OAM DMA, a HALT or a STOP, where test
+# ROMs spend few instructions (the CPU waits out a DMA in HRAM): those are
+# left to unit tests that cut at every M-cycle of them (review of PR #158,
+# S2). gb-romtest runs with --stop frame, so every
 # run covers the whole budget; the ROM's own gb_rom_test() judges it. ROM,
 # SOURCE, LOCAL, SHA256, BOOT_ROM, PHASE and LABELS read as in
 # gb_rom_test() (cmake/GbRomTest.cmake), held-out, GB_ROM_LONG and
@@ -127,39 +133,49 @@ function(gb_state_test name)
     set(held_out ON)
   endif()
 
-  set(headless_args "")
-  if(DEFINED arg_HEADLESS_AT)
-    set(headless_args
-      "-DHEADLESS=$<TARGET_FILE:gb-headless>"
-      "-DHEADLESS_AT=${arg_HEADLESS_AT}"
-      "-DSTATE_FILE=${CMAKE_CURRENT_BINARY_DIR}/state/${name}.state")
-  endif()
+  set(common_args
+    "-DEMULATOR=${emulator}"
+    "-DRUN_ARGS=${run_args}")
   add_test(NAME ${name}
     COMMAND "${CMAKE_COMMAND}"
             "-DROMTEST=$<TARGET_FILE:gb-romtest>"
-            "-DEMULATOR=${emulator}"
-            "-DRUN_ARGS=${run_args}"
             "-DSTATE_EVERY=${GB_STATE_EVERY}"
-            ${headless_args}
+            ${common_args}
             -P "${PROJECT_SOURCE_DIR}/tests/cmake/compare_state.cmake")
-  set_tests_properties(${name} PROPERTIES
+  _gb_state_test_properties(${name})
+  if(DEFINED arg_HEADLESS_AT)
+    add_test(NAME ${name}-headless
+      COMMAND "${CMAKE_COMMAND}"
+              "-DHEADLESS=$<TARGET_FILE:gb-headless>"
+              "-DHEADLESS_AT=${arg_HEADLESS_AT}"
+              "-DSTATE_FILE=${CMAKE_CURRENT_BINARY_DIR}/state/${name}.state"
+              ${common_args}
+              -P "${PROJECT_SOURCE_DIR}/tests/cmake/compare_state.cmake")
+    _gb_state_test_properties(${name}-headless)
+  endif()
+endfunction()
+
+# The properties both tests of a gb_state_test() take; reads the caller's
+# labels, held_out and arg_PHASE.
+macro(_gb_state_test_properties test)
+  set_tests_properties(${test} PROPERTIES
     LABELS "${labels}"
     SKIP_REGULAR_EXPRESSION "skipped: ")
   if(arg_PHASE GREATER GB_ACTIVE_PHASE)
-    set_tests_properties(${name} PROPERTIES DISABLED TRUE)
+    set_tests_properties(${test} PROPERTIES DISABLED TRUE)
   endif()
-  if(name IN_LIST GB_ROM_PENDING)
+  if(${test} IN_LIST GB_ROM_PENDING)
     if(arg_PHASE LESS GB_ACTIVE_PHASE)
-      message(FATAL_ERROR "gb_state_test(${name}): a test of a closed phase "
+      message(FATAL_ERROR "gb_state_test(${test}): a test of a closed phase "
                           "cannot be pending (GB_ROM_PENDING)")
     endif()
     if(held_out)
-      message(FATAL_ERROR "gb_state_test(${name}): a held-out test cannot be "
+      message(FATAL_ERROR "gb_state_test(${test}): a held-out test cannot be "
                           "pending (GB_ROM_PENDING); it is disabled instead")
     endif()
-    set_tests_properties(${name} PROPERTIES WILL_FAIL TRUE)
+    set_tests_properties(${test} PROPERTIES WILL_FAIL TRUE)
   endif()
   if(held_out AND arg_PHASE EQUAL GB_ACTIVE_PHASE AND NOT GB_RUN_HELD_OUT)
-    set_tests_properties(${name} PROPERTIES DISABLED TRUE)
+    set_tests_properties(${test} PROPERTIES DISABLED TRUE)
   endif()
-endfunction()
+endmacro()

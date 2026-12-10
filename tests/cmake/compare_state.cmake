@@ -1,22 +1,19 @@
-# Runs one ROM through gb-romtest uncut and cut by save states, and
-# optionally through the SDL3 frontend's headless mode across two
-# processes, and fails unless every run prints the same frames and audio
-# digests (cmake/GbStateTest.cmake; docs/research/phase-11.md, D22).
+# Runs one ROM through gb-romtest uncut and cut by save states, or through
+# the SDL3 frontend's headless mode across two processes, and fails unless
+# the runs print the same frames and audio digests (cmake/GbStateTest.cmake;
+# docs/research/phase-11.md, D22).
 #
-#   cmake -DROMTEST=<gb-romtest> -DEMULATOR=<cross emulator, | for ;>
-#         -DRUN_ARGS=<args, | for ;> -DSTATE_EVERY=<n>
-#         [-DHEADLESS=<gb-headless> -DHEADLESS_AT=<frame>
-#          -DSTATE_FILE=<path>]
+#   cmake -DEMULATOR=<cross emulator, | for ;> -DRUN_ARGS=<args, | for ;>
+#         -DROMTEST=<gb-romtest> -DSTATE_EVERY=<n>
+#      or -DHEADLESS=<gb-headless> -DHEADLESS_AT=<frame> -DSTATE_FILE=<path>
 #         -P compare_state.cmake
 #
 # A missing ROM or boot ROM prints "skipped: " (the test's
 # SKIP_REGULAR_EXPRESSION) and stops.
 
-foreach(var ROMTEST STATE_EVERY)
-  if(NOT ${var})
-    message(FATAL_ERROR "compare_state.cmake: ${var} is not set")
-  endif()
-endforeach()
+if(NOT ROMTEST AND NOT HEADLESS)
+  message(FATAL_ERROR "compare_state.cmake: set ROMTEST or HEADLESS")
+endif()
 string(REPLACE "|" ";" emulator "${EMULATOR}")
 string(REPLACE "|" ";" run_args "${RUN_ARGS}")
 
@@ -54,20 +51,19 @@ function(_romtest out label)
   set(${out} "${hashes}" PARENT_SCOPE)
 endfunction()
 
-_romtest(uncut uncut)
-if(uncut STREQUAL "skipped")
-  return()
-endif()
-foreach(pattern 0xA5 0x5A)
-  _romtest(cut "cut every ${STATE_EVERY} instructions, ${pattern}"
-           --state-every ${STATE_EVERY} --scramble ${pattern})
-  if(NOT cut STREQUAL uncut)
-    message(FATAL_ERROR "the run cut by save states into a core filled "
-                        "with ${pattern} differs from the uncut run")
+if(ROMTEST)
+  _romtest(uncut uncut)
+  if(uncut STREQUAL "skipped")
+    return()
   endif()
-endforeach()
-
-if(NOT HEADLESS)
+  foreach(pattern 0xA5 0x5A)
+    _romtest(cut "cut every ${STATE_EVERY} instructions, ${pattern}"
+             --state-every ${STATE_EVERY} --scramble ${pattern})
+    if(NOT cut STREQUAL uncut)
+      message(FATAL_ERROR "the run cut by save states into a core filled "
+                          "with ${pattern} differs from the uncut run")
+    endif()
+  endforeach()
   return()
 endif()
 
@@ -77,6 +73,11 @@ function(_headless out_var label)
     COMMAND ${emulator} "${HEADLESS}" ${run_args} ${ARGN}
     OUTPUT_VARIABLE output ERROR_VARIABLE error
     RESULT_VARIABLE status)
+  if(output MATCHES "skipped: ")
+    message("${output}")
+    set(${out_var} "skipped" PARENT_SCOPE)
+    return()
+  endif()
   if(NOT status EQUAL 0)
     message(FATAL_ERROR "gb-headless (${label}) exited with ${status}:\n"
                         "${output}${error}")
@@ -90,6 +91,9 @@ file(MAKE_DIRECTORY "${state_dir}")
 file(REMOVE "${STATE_FILE}")
 _headless(saving "saving a state at frame ${HEADLESS_AT}"
           --save-state-at ${HEADLESS_AT} "${STATE_FILE}")
+if(saving STREQUAL "skipped")
+  return()
+endif()
 _hashes(after_save "gb-headless (saving)" "state-" "${saving}")
 _headless(loading "starting from the state" --state "${STATE_FILE}")
 _hashes(from_state "gb-headless (loading)" "" "${loading}")

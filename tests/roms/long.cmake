@@ -86,11 +86,14 @@ set(GB_ROM_LONG
   same-suite-apu-div-write-trigger-10
   state-blargg-cpu-instrs
   state-blargg-dmg-sound
+  state-blargg-dmg-sound-headless
   state-blargg-oam-bug
   state-mbc3-tester
   state-mooneye-intr-2-mode0-timing-sprites
+  state-mooneye-intr-2-mode0-timing-sprites-headless
   state-pocket-family-gb
   state-pokemon-card-gb
   state-pokemon-gold
   state-tellinglys
+  state-tellinglys-headless
   state-zelda)

@@ -231,7 +231,10 @@
 # Phase 10 closed with the list empty. Phase 11 registers its round trip
 # with every gate test pending (docs/research/phase-11.md, D16, first
 # step): the API is declared but the core keeps no state yet, so every cut
-# is refused. The serialiser (D16, second step) removes them.
+# is refused. The serialiser (D16, second step) removes the gb-romtest
+# round trips, the first twelve below; the frontend (fourth step), which
+# brings gb-headless --save-state-at and --state, removes the five
+# *-headless ones (cmake/GbStateTest.cmake).
 set(GB_ROM_PENDING
   state-blargg-cpu-instrs
   state-blargg-dmg-sound
@@ -244,4 +247,9 @@ set(GB_ROM_PENDING
   state-mooneye-mbc5-rom-8mb
   state-mooneye-multicart-rom-8mb
   state-mooneye-oam-dma-restart
-  state-tellinglys)
+  state-tellinglys
+  state-blargg-dmg-sound-headless
+  state-dmg-acid2-headless
+  state-latch-rtc-test-headless
+  state-mooneye-intr-2-mode0-timing-sprites-headless
+  state-tellinglys-headless)

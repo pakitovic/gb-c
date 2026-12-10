@@ -115,40 +115,50 @@ static void test_pours_5a(gbt_ctx *t)
     check_poured(t, 0x5Au);
 }
 
-/* What a state leaves out (M2) is exactly what it was. */
-static void test_keeps_what_a_state_leaves_out(gbt_ctx *t)
+/* The scrambled core is exactly the pattern with what a state leaves out
+ * (M2) copied from the core before, built here field by field: a field
+ * added to the scrambler's keep list, the easy way to make a round trip
+ * pass, turns this red until it is added here too (review of PR #158,
+ * S3). */
+static void test_keeps_only_what_a_state_leaves_out(gbt_ctx *t)
 {
     bench *b = bench_new();
     struct gb_core *gb = b->gb;
-    struct gb_core *before = malloc(sizeof *before);
+    struct gb_core *want = malloc(sizeof *want);
 
-    if (before == NULL)
+    if (want == NULL)
         abort();
-    memcpy(before, gb, sizeof *before);
+    memset(want, 0xA5, sizeof *want);
+    want->callbacks = gb->callbacks;
+    want->framebuffer = gb->framebuffer;
+    memcpy(want->layer_bg_mask, gb->layer_bg_mask, sizeof gb->layer_bg_mask);
+    want->layer_obj_mask = gb->layer_obj_mask;
+    want->power_on_seed = gb->power_on_seed;
+    memcpy(want->boot_rom, gb->boot_rom, sizeof gb->boot_rom);
+    want->boot_rom_loaded = gb->boot_rom_loaded;
+    want->cart.rom = gb->cart.rom;
+    want->cart.rom_size = gb->cart.rom_size;
+    want->cart.rom_mask = gb->cart.rom_mask;
+    want->cart.ram_size = gb->cart.ram_size;
+    want->cart.mapper = gb->cart.mapper;
+    want->cart.battery = gb->cart.battery;
+    want->cart.rumble = gb->cart.rumble;
+    want->cart.rtc = gb->cart.rtc;
+    want->cart.mbc1m = gb->cart.mbc1m;
+    want->cart.mbc30 = gb->cart.mbc30;
+    want->cart.menu_first = gb->cart.menu_first;
+
     GBT_CHECK(t, gbt_scramble_core(b->gb, 0xA5u) == 1);
+    GBT_CHECK(t, memcmp(gb, want, sizeof *want) == 0);
+    /* And those fields hold what the bench lent and loaded. */
     GBT_CHECK(t, gb->framebuffer == b->framebuffer);
     GBT_CHECK(t, gb->callbacks.user == &b->user);
     GBT_CHECK(t, gb->callbacks.vblank == on_vblank);
-    GBT_CHECK(t, gb->callbacks.audio == NULL);
-    GBT_CHECK(t, memcmp(gb->layer_bg_mask, before->layer_bg_mask,
-                        sizeof gb->layer_bg_mask)
-                     == 0);
-    GBT_CHECK(t, gb->layer_obj_mask == before->layer_obj_mask);
-    GBT_CHECK(t, gb->power_on_seed == before->power_on_seed);
     GBT_CHECK(t, memcmp(gb->boot_rom, b->boot, sizeof b->boot) == 0);
     GBT_CHECK(t, gb->boot_rom_loaded == 1u);
     GBT_CHECK(t, gb->cart.rom == b->rom);
     GBT_CHECK(t, gb->cart.rom_size == ROM_SIZE);
-    GBT_CHECK(t, gb->cart.rom_mask == before->cart.rom_mask);
-    GBT_CHECK(t, gb->cart.ram_size == before->cart.ram_size);
-    GBT_CHECK(t, gb->cart.mapper == before->cart.mapper);
-    GBT_CHECK(t, gb->cart.battery == before->cart.battery
-                     && gb->cart.rumble == before->cart.rumble
-                     && gb->cart.rtc == before->cart.rtc);
-    GBT_CHECK(t, gb->cart.mbc1m == before->cart.mbc1m
-                     && gb->cart.mbc30 == before->cart.mbc30
-                     && gb->cart.menu_first == before->cart.menu_first);
-    free(before);
+    free(want);
     bench_free(b);
 }
 
@@ -157,7 +167,8 @@ int main(void)
     static const gbt_case cases[] = {
         {"pours_a5", test_pours_a5},
         {"pours_5a", test_pours_5a},
-        {"keeps_what_a_state_leaves_out", test_keeps_what_a_state_leaves_out},
+        {"keeps_only_what_a_state_leaves_out",
+         test_keeps_only_what_a_state_leaves_out},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

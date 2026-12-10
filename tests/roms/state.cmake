@@ -22,7 +22,10 @@
 # The MBC2, MMM01, M161 and HuC1 states are checked by unit tests (D23).
 # The five ROMs of the phase 9 headless tests also run through the
 # headless mode across two processes (HEADLESS_AT): a state file saved at
-# that frame by one and loaded by the other.
+# that frame by one and loaded by the other, a test of its own named
+# <name>-headless. Cuts seldom land inside an OAM DMA, a HALT or a STOP
+# (review of PR #158, S2): unit tests cut at every M-cycle of them, with
+# the serialiser (D16, second step).
 #
 # Budgets: the ROM's own where its result comes late (cpu_instrs reports
 # at frame 3,194, mbc3-tester and the pictures are judged at their
