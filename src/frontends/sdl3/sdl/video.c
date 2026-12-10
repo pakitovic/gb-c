@@ -76,7 +76,7 @@ static const char *current_text(const gbs_app *app)
         return app->message;
     if (!app->have_rom)
         return "Drop a ROM, or Esc\nfor the menu";
-    if (app->paused)
+    if (gbf_loop_paused(app->loop, GBF_PAUSE_USER))
         return "Paused";
     if (app->rewinding)
         return "Rewinding...";

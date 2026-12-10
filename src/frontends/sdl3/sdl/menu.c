@@ -337,7 +337,6 @@ static void handle(gbs_app *app, gbf_menu_event e)
             /* Resume plays the game, lifting the player's pause too; Back
              * or Escape only close the menu. SameBoy's Resume keeps its
              * pause (SDL/gui.c:929, main.c:592): the maintainer's choice. */
-            app->paused = 0;
             gbf_loop_set_paused(app->loop, GBF_PAUSE_USER, 0);
             gbs_menu_close(app);
         } else if (e.id == DO_OPEN) {

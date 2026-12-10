@@ -403,6 +403,11 @@ void gbf_loop_set_rewinding(gbf_loop *l, int on)
     l->rewinding = on != 0;
 }
 
+int gbf_loop_paused(const gbf_loop *l, uint8_t reason)
+{
+    return (l->paused & reason) != 0u;
+}
+
 void gbf_loop_set_paused(gbf_loop *l, uint8_t reason, int on)
 {
     if (on)
