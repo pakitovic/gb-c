@@ -763,7 +763,13 @@ The `.sav` (D13), with `sameboy-compare battery` for 3,000 frames and
 2,300,000 instructions reloaded (no input: `battery` takes none):
 Pokémon Card GB (HuC1, 32 KiB), Momotarou Collection 2 (MMM01, 8 KiB) and
 Momotarou Collection (MBC1M, 8 KiB) save the same bytes and run alike
-reloaded. Pocket Family GB's 32 KiB of RAM match and its footer differs in
+reloaded. Only Pokémon Card GB's holds data the game wrote: it fills
+32,765 of its 32,768 bytes in its first 3,000 frames. Neither Momotarou
+writes its RAM in 6,000 frames, with or without the script, so their
+comparison sees the load's `$FF` on both sides and shows only that the
+`.sav` has the right size and reloads (review of PR #153, S4). The MMM01's
+and MBC1M's RAM mapping is covered by `test_mmm01` and `test_mbc1`, and
+their `.sav` is the raw RAM, the code path phase 7's MBC1 ROMs check. Pocket Family GB's 32 KiB of RAM match and its footer differs in
 one byte, the days' high byte (32,779): SameBoy `$1000`, gb-c 0. The game
 writes 1 to nibble 6 of the microcontroller's memory, which SameBoy reads
 as its live days (`memory.c:1044-1072`) and gb-c, as Pan Docs and docboy,
