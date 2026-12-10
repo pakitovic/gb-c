@@ -93,11 +93,15 @@ void gbs_input_toggle_channel(gbs_app *app, unsigned ch)
     gbs_message(app, text);
 }
 
-/* Fast forward and rewind follow the keys and buttons that hold them. */
+/* Fast forward and rewind follow the keys and buttons that hold them;
+ * fast forward follows a press instead with fast_toggle (the
+ * maintainer's choice, 2026-12-10; rewind is always held). */
 static void update_held(gbs_app *app)
 {
-    int fast =
-        app->held_key[GBS_FAST_FORWARD] || app->held_pad[GBS_FAST_FORWARD];
+    int fast = app->options.fast_toggle
+                   ? app->fast_latched
+                   : app->held_key[GBS_FAST_FORWARD]
+                         || app->held_pad[GBS_FAST_FORWARD];
     int rewinding = app->held_key[GBS_REWIND] || app->held_pad[GBS_REWIND];
 
     if (fast != app->fast) {
@@ -254,6 +258,8 @@ static void key_event(gbs_app *app, const SDL_KeyboardEvent *k)
         if (act_on == GBS_ACTION_COUNT)
             return;
         app->held_key[act_on] = 1;
+        if (!k->repeat && act_on == GBS_FAST_FORWARD)
+            app->fast_latched = !app->fast_latched;
         if (!k->repeat && act_on >= GBS_PAUSE)
             act(app, act_on);
     } else {
@@ -280,6 +286,8 @@ static void pad_button(gbs_app *app, SDL_GamepadButton b, int down)
         /* Held before acting: the menu that an action opens lets go of
          * what is held, this button included, and takes its release. */
         app->held_pad[a] = (uint8_t)down;
+        if (press && a == GBS_FAST_FORWARD)
+            app->fast_latched = !app->fast_latched;
         if (press && a >= GBS_PAUSE) {
             act(app, (gbs_action)a);
             if (app->menu.open)

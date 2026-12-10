@@ -822,7 +822,13 @@ departs from D15 and is marked:
   own (D22), so a lost save must not pass unseen, where SameBoy's
   disabled on-screen display hides everything (`SDL/main.c`). A
   message over the menu keeps a band across the picture, so it never
-  cuts a menu row. Pause reads "PAUSE", rewind "<<REW" and fast
+  cuts a menu row.
+- **Fast forward's mode:** Turbo mode on the Emulation page (settings key
+  `fast_forward_mode`): Hold, the default and SameBoy's only mode
+  (`turbo_down`, `SDL/main.c`), or Toggle, where a press turns fast
+  forward on and the next turns it off, and it stays on across the menu,
+  a pause and a reset. Rewind is always held (maintainer's choice,
+  2026-12-10, from the checklist). Pause reads "PAUSE", rewind "<<REW" and fast
   forward "FF>>", a VCR's marks (maintainer's choice, 2026-12-10, from
   the checklist).
 - **Screenshot:** the picture as shown, 160x144, a PNG beside the `.sav`

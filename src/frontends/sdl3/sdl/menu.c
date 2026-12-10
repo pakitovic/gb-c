@@ -111,6 +111,8 @@ static const char *const megabyte_values[] = {"64", "128", "256", "512",
                                               "1000"};
 static const char *const megabyte_names[] = {"64 MB", "128 MB", "256 MB",
                                              "512 MB", "1 GB"};
+static const char *const fast_mode_values[] = {"hold", "toggle"};
+static const char *const fast_mode_names[] = {"Hold", "Toggle"};
 static const char *const direction_values[] = {"dpad", "stick", "both"};
 static const char *const direction_names[] = {"D-pad", "Stick", "Both"};
 static const char *const hud_values[] = {"bottom-left", "bottom-right",
@@ -182,6 +184,8 @@ static const gbf_menu_item emulation_items[] = {
     CHOICE("Rewind mem", "rewind_megabytes", megabyte_values, megabyte_names,
            2),
     CHOICE("Turbo cap", "fast_forward", fast_values, fast_names, 2),
+    CHOICE("Turbo mode", "fast_forward_mode", fast_mode_values, fast_mode_names,
+           0),
 };
 
 /* One per action, in gbs_action order (app.h); the labels are short so

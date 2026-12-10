@@ -109,6 +109,7 @@ typedef struct gbs_options {
     unsigned volume; /* 0-100 */
     int mute;
     uint8_t fast_forward; /* 2, 4 or GBF_FAST_UNCAPPED */
+    int fast_toggle;      /* a press turns fast forward on or off */
     unsigned rewind_seconds;
     unsigned rewind_megabytes;
     unsigned audio_target, audio_cap; /* D19 */
@@ -158,6 +159,7 @@ typedef struct gbs_app {
     uint8_t held_pad[GBS_ACTION_COUNT];
     uint8_t stick;       /* GB_BUTTON_* directions from the left stick */
     int fast, rewinding; /* the pause is the loop's (gbf_loop_paused()) */
+    int fast_latched;    /* fast forward turned on, with fast_toggle */
     uint8_t layers, muted;
 
     /* The menu (menu.c) */

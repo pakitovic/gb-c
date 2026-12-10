@@ -23,6 +23,8 @@
  *                  where the status text goes, or none
  *   volume, mute   0 to 100; 0 or 1
  *   fast_forward   2, 4 or 0 for no cap
+ *   fast_forward_mode  hold or toggle: fast forward while its key or
+ *                  button is held, or turned on and off by a press
  *   rewind_seconds, rewind_megabytes   the rewind's length, and its
  *                  memory cap in decimal megabytes (1,000,000 bytes);
  *                  a value off the menu's list (1024, written when the
@@ -117,6 +119,7 @@ _Static_assert(GBS_HUD_RIGHT == 1u && GBS_HUD_TOP == 2u && GBS_HUD_OFF == 4u
                    && SDL_arraysize(hud_names) == 5u,
                "hud_names follows the GBS_HUD_* bits");
 static const char *const direction_names[3] = {"dpad", "stick", "both"};
+static const char *const fast_mode_names[2] = {"hold", "toggle"};
 
 const char *gbs_action_name(gbs_action action)
 {
@@ -205,6 +208,7 @@ static int add_defaults(gbf_settings *s)
     added |= ensure(s, "volume", "100");
     added |= ensure(s, "mute", "0");
     added |= ensure(s, "fast_forward", "0");
+    added |= ensure(s, "fast_forward_mode", "hold");
     added |= ensure(s, "rewind_seconds", "120");
     added |= ensure(s, "rewind_megabytes", "256");
     added |= ensure(s, "audio_target", "2048");
@@ -258,6 +262,9 @@ static void read_options(gbs_app *app)
     fast = gbf_settings_get_int(s, "fast_forward", 0, 0, 4);
     o->fast_forward =
         fast == 2 || fast == 4 ? (uint8_t)fast : (uint8_t)GBF_FAST_UNCAPPED;
+    o->fast_toggle =
+        pick(gbf_settings_get(s, "fast_forward_mode"), fast_mode_names, 2, 0)
+        == 1u;
     o->rewind_seconds =
         (unsigned)gbf_settings_get_int(s, "rewind_seconds", 120, 0, 3600);
     o->rewind_megabytes =
@@ -350,7 +357,11 @@ void gbs_config_changed(gbs_app *app, const char *key)
         gbs_audio_apply_options(app);
     else if (strcmp(key, "fast_forward") == 0 && app->fast)
         gbf_loop_set_fast_forward(app->loop, app->options.fast_forward);
-    else if (strncmp(key, "rewind_", 7) == 0)
+    else if (strcmp(key, "fast_forward_mode") == 0) {
+        /* A change of mode starts with fast forward off. */
+        app->fast_latched = 0;
+        gbs_input_release(app);
+    } else if (strncmp(key, "rewind_", 7) == 0)
         /* The rewind pool is taken once, at start-up (D15). */
         gbs_message(app, "Rewind: applies\nat the next start");
     else if (strcmp(key, "boot_rom_dir") == 0
