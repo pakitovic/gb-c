@@ -41,7 +41,7 @@ binary. A file cannot be that copy:
    whole 128 KiB of cartridge RAM where the cartridge has 8 KiB.
 
 So the core needs a serialiser written field by field with explicit byte
-order: about 230 fields in `core.h` and `cpu.h` today (68 in `gb_ppu`, 24
+order: about 230 fields in `core.h`, `cpu.h` and the units' headers today (68 in `gb_ppu`, 24
 in `gb_apu`).
 
 ## SameBoy
