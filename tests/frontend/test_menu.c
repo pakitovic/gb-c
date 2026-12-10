@@ -7,6 +7,7 @@
 #include "gbt.h"
 #include "loop/menu.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -358,6 +359,63 @@ static void test_recent(gbt_ctx *t)
     free(f);
 }
 
+/* Row shows name from offset, in the 18 columns a 20-column line has for
+ * it, marked selected on row 1. */
+static int shows_from(const fixture *f, unsigned row, const char *name,
+                      unsigned offset)
+{
+    char want[GBF_MENU_WIDTH + 2];
+
+    (void)snprintf(want, sizeof want, "%c%.18s", row == 1u ? '>' : ' ',
+                   name + offset);
+    return line_is(f, row, want);
+}
+
+/* A selected name too long for its line scrolls through, as a marquee:
+ * it holds at its start, moves one column every step, holds at its end
+ * and starts again; the other lines keep their start, and any input
+ * takes the selected one back to its start (menu.h). */
+static void test_marquee(gbt_ctx *t)
+{
+    static const char name[] = "Legend of Zelda, The - Link's Awakening.gb";
+    const unsigned last = (unsigned)strlen(name) - 18u;
+    fixture *f = new_fixture("recent.1 = /roms/Legend of Zelda, The - "
+                             "Link's Awakening.gb\n"
+                             "recent.2 = /roms/Legend of Zelda, The - "
+                             "Link's Awakening.gb\n"
+                             "recent.3 = /roms/tetris.gb\n",
+                             20, 18);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_ENTER);
+    GBT_CHECK(t, shows_from(f, 1, name, 0));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS - 1u);
+    GBT_CHECK(t, shows_from(f, 1, name, 0));
+    gbf_menu_advance(&f->menu, 1u);
+    GBT_CHECK(t, shows_from(f, 1, name, 1));
+    GBT_CHECK(t, shows_from(f, 2, name, 0));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, shows_from(f, 1, name, 2));
+    gbf_menu_advance(&f->menu, (last - 2u) * GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, shows_from(f, 1, name, last));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS - 1u);
+    GBT_CHECK(t, shows_from(f, 1, name, last));
+    gbf_menu_advance(&f->menu, 1u);
+    GBT_CHECK(t, shows_from(f, 1, name, 0));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS);
+    GBT_CHECK(t, shows_from(f, 1, name, 1));
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, line_is(f, 1, " Legend of Zelda, T"));
+    GBT_CHECK(t, line_is(f, 2, ">Legend of Zelda, T"));
+    (void)in(f, GBF_MENU_DOWN);
+    gbf_menu_advance(&f->menu, 60000u);
+    GBT_CHECK(t, line_is(f, 3, ">tetris.gb"));
+    free(f);
+}
+
 /* A page with nothing to show says so and Enter does nothing. */
 static void test_empty_page(gbt_ctx *t)
 {
@@ -544,6 +602,7 @@ int main(void)
         {"binding capture", test_binding_capture},
         {"folder", test_folder},
         {"recent", test_recent},
+        {"marquee", test_marquee},
         {"empty page", test_empty_page},
         {"scrolls", test_scrolls},
         {"closed menu ignores input", test_closed_menu_ignores_input},

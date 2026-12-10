@@ -97,7 +97,32 @@ void gbf_menu_open(gbf_menu *m)
 {
     m->open = 1;
     m->capturing = NULL;
+    m->marquee_ms = 0;
     enter_page(m, 0, 0);
+}
+
+void gbf_menu_advance(gbf_menu *m, unsigned ms)
+{
+    /* Unsigned, so it wraps after 49 days with the menu open at the
+     * least: one jump of the marquee, nothing worse. */
+    m->marquee_ms += ms;
+}
+
+/* The first column of a label of length ll shown in room columns. */
+static size_t marquee_offset(const gbf_menu *m, size_t ll, size_t room)
+{
+    unsigned long last, t;
+
+    if (ll <= room)
+        return 0;
+    last = (unsigned long)(ll - room);
+    t = m->marquee_ms
+        % (2ul * GBF_MENU_MARQUEE_HOLD_MS
+           + (last - 1ul) * GBF_MENU_MARQUEE_STEP_MS);
+    if (t < GBF_MENU_MARQUEE_HOLD_MS)
+        return 0;
+    t = (t - GBF_MENU_MARQUEE_HOLD_MS) / GBF_MENU_MARQUEE_STEP_MS + 1ul;
+    return (size_t)(t < last ? t : last);
 }
 
 void gbf_menu_close(gbf_menu *m)
@@ -228,6 +253,7 @@ gbf_menu_event gbf_menu_input_event(gbf_menu *m, gbf_menu_input input)
 
     if (!m->open || m->capturing != NULL)
         return e;
+    m->marquee_ms = 0;
     sel = m->stack[m->depth].selection;
     /* Read only when sel is an item. */
     it = &page_of(m)->items[sel != NO_ITEM ? sel : 0u];
@@ -373,6 +399,12 @@ int gbf_menu_line(const gbf_menu *m, unsigned row, char *out)
     value = value_text(m, it, buf);
     out[0] = i == sel ? '>' : ' ';
     ll = strlen(label);
+    if (i == sel && (value == NULL || *value == '\0')) {
+        size_t skip = marquee_offset(m, ll, len - 1u);
+
+        label += skip;
+        ll -= skip;
+    }
     if (ll > len - 1u)
         ll = len - 1u;
     memcpy(out + 1, label, ll);

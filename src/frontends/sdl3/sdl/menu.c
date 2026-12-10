@@ -30,7 +30,9 @@
  *
  * Drawing (D30): SDL's 8x8 debug font in the picture's 160x144 logical
  * space, 20 columns and 18 lines, over the picture darkened; the title
- * on a grey band and the selected line in reverse.
+ * on a grey band and the selected line in reverse. A selected name too
+ * long for its line scrolls (loop/menu.h, the marquee), timed by
+ * SDL_GetTicks() between drawings.
  */
 #include "app.h"
 
@@ -282,6 +284,7 @@ void gbs_menu_open(gbs_app *app)
         return;
     gbs_input_release(app);
     gbf_menu_open(&app->menu);
+    app->menu_drawn = SDL_GetTicks();
     app->stick_x = app->stick_y = 0;
     gbf_loop_set_paused(app->loop, GBF_PAUSE_MENU, 1);
     gbs_flush_battery(app);
@@ -550,8 +553,13 @@ void gbs_menu_draw(gbs_app *app)
     SDL_FRect all = {0.0f, 0.0f, (float)GB_SCREEN_WIDTH,
                      (float)GB_SCREEN_HEIGHT};
     char line[GBF_MENU_WIDTH + 1];
+    uint64_t now = SDL_GetTicks();
     unsigned row;
 
+    /* The marquee's time (loop/menu.h): what passed since the last
+     * drawing, or since the menu opened. */
+    gbf_menu_advance(&app->menu, (unsigned)(now - app->menu_drawn));
+    app->menu_drawn = now;
     (void)SDL_SetRenderDrawBlendMode(app->renderer, SDL_BLENDMODE_BLEND);
     (void)SDL_SetRenderDrawColor(app->renderer, 0, 0, 0, 208);
     (void)SDL_RenderFillRect(app->renderer, &all);

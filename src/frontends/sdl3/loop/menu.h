@@ -24,6 +24,15 @@
  * after the label. A value too long for that keeps its end (a path's
  * last folder) after "...".
  *
+ * Marquee: the selected item's label, when it has no value and is too
+ * long for its line (a recent ROM's file name), scrolls through: it
+ * holds at its start for GBF_MENU_MARQUEE_HOLD_MS, moves one column
+ * every GBF_MENU_MARQUEE_STEP_MS until its end shows, holds there as
+ * long and starts again. Any input, and opening the menu, take it back
+ * to its start; the other lines keep their start. The time is the
+ * host's, reported with gbf_menu_advance(). gb-c's own choice: SameBoy's
+ * menu lists no ROMs.
+ *
  * Fixed sizes, no allocation: the pages are const tables of the host.
  */
 #ifndef GBF_MENU_H
@@ -37,8 +46,10 @@
 extern "C" {
 #endif
 
-#define GBF_MENU_DEPTH 6u  /* pages open at once */
-#define GBF_MENU_WIDTH 40u /* widest line, without the NUL */
+#define GBF_MENU_DEPTH           6u    /* pages open at once */
+#define GBF_MENU_WIDTH           40u   /* widest line, without the NUL */
+#define GBF_MENU_MARQUEE_HOLD_MS 1000u /* at the start and at the end */
+#define GBF_MENU_MARQUEE_STEP_MS 150u  /* per column */
 
 typedef enum gbf_menu_kind {
     GBF_MENU_PAGE,    /* opens the page numbered by .page */
@@ -117,6 +128,7 @@ typedef struct gbf_menu {
     int open;
     const char *capturing; /* the binding's key while waiting, or NULL */
     unsigned depth;
+    unsigned long marquee_ms; /* since the last input or the opening */
     struct {
         unsigned page, selection, scroll;
     } stack[GBF_MENU_DEPTH];
@@ -145,6 +157,9 @@ void gbf_menu_cancel(gbf_menu *m);
 /* The folder the host was asked for (GBF_MENU_ASK_FOLDER), into key. */
 gbf_menu_event gbf_menu_set_folder(gbf_menu *m, const char *key,
                                    const char *folder);
+
+/* ms milliseconds of the host's time have passed (the marquee). */
+void gbf_menu_advance(gbf_menu *m, unsigned ms);
 
 /* The text of line row (0 the title) into out, width bytes and a NUL
  * (out holds at least GBF_MENU_WIDTH + 1 bytes). Returns 1 when the line
