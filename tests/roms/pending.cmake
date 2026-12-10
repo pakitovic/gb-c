@@ -227,4 +227,21 @@
 # they leave the list. The HuC3 (D18, D19, sixth step) lets docboy's nine
 # huc3 ROMs pass, so every board of the phase is built and the list is
 # empty.
-set(GB_ROM_PENDING)
+#
+# Phase 10 closed with the list empty. Phase 11 registers its round trip
+# with every gate test pending (docs/research/phase-11.md, D16, first
+# step): the API is declared but the core keeps no state yet, so every cut
+# is refused. The serialiser (D16, second step) removes them.
+set(GB_ROM_PENDING
+  state-blargg-cpu-instrs
+  state-blargg-dmg-sound
+  state-blargg-oam-bug
+  state-dmg-acid2
+  state-docboy-huc3-command-3x
+  state-latch-rtc-test
+  state-mbc3-tester
+  state-mooneye-intr-2-mode0-timing-sprites
+  state-mooneye-mbc5-rom-8mb
+  state-mooneye-multicart-rom-8mb
+  state-mooneye-oam-dma-restart
+  state-tellinglys)

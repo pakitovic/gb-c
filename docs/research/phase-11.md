@@ -13,8 +13,8 @@ numbers as D1–D6.
 
 **Status: reviewed, 2026-12-10.** D1–D6 were taken by the maintainer
 while the roadmap was refined (PR #133). Q1–Q7 were put to the maintainer
-one at a time and are decided (D17–D23). D7–D16 are proposals, confirmed
-one at a time when the phase 11 code starts.
+one at a time and are decided (D17–D23). D7–D16 were confirmed one at a
+time, as proposed, when the phase 11 code started (2026-12-10).
 
 Metaphor: the rewind of phase 9 is a photocopy of the machine, good only
 on the photocopier that made it. A save state is a letter: written field
@@ -239,7 +239,8 @@ hotkeys and from the menu, restored with the rewind's protocol;
 `gb-headless` can start from a state file. The SDL3 frontend may pass its
 indicative figure, reported at closing.
 
-The following are proposed by this dossier:
+The following were proposed by this dossier and confirmed by the
+maintainer, as written, when the code started (2026-12-10):
 
 ### D7. One walk per unit, in `state.c`
 
@@ -330,6 +331,21 @@ ROM.
 
 Steps 3 and 4 depend on 2; 3 and 4 may run in parallel with the
 maintainer's permission.
+
+How the first step reads it (maintainer's decision, 2026-12-10): the
+bench needs the three calls of D17 to build, so `include/gb/gb.h`
+declares them and `GB_ERR_BAD_STATE` in step 1, over a `state.c` that
+keeps nothing and refuses every save and load (`GB_ERR_UNSUPPORTED`);
+step 2 replaces it with the serialiser. The round trip of D22 is
+`gb_state_test()` (`cmake/GbStateTest.cmake`, `tests/cmake/
+compare_state.cmake`): `gb-romtest --state-every 7919 --scramble ...`
+against the uncut run, with the scrambler in `tests/harness/scramble.c`,
+and, for the five ROMs of phase 9's headless tests, the two headless
+processes (`HEADLESS_AT`). Its gate tests are pending
+(`tests/roms/pending.cmake`), its held-out tests disabled
+(`tests/roms/state.cmake`). `gb-headless --save-state-at` and `--state`
+come with the frontend in step 4, as listed above, and the cross-target
+hashes with the serialiser in step 2, since no value exists before it.
 
 ## Open questions (put to the maintainer one at a time)
 
@@ -560,7 +576,7 @@ are corrected to say so (maintainer's decision, 2026-12-10).
 | # | Decision | Taken |
 |---|---|---|
 | D1–D6 | From the pre-research notes | Maintainer, 2026-12-10 (PR #133) |
-| D7–D16 | Proposed | Confirmed one at a time when the code starts |
+| D7–D16 | Proposed by this dossier | Maintainer, 2026-12-10, one at a time, as written |
 | D17 | Q1: three calls and `GB_ERR_BAD_STATE` | Maintainer, 2026-12-10 |
 | D18 | Q2: the ROM's SHA-256 in the envelope | Maintainer, 2026-12-10 |
 | D19 | Q3: mixer values and motor line by inspection | Maintainer, 2026-12-10 |

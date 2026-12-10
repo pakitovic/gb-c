@@ -83,4 +83,14 @@ set(GB_ROM_LONG
   rtc3test-range-tests
   rtc3test-sub-second-writes
   same-suite-apu-div-write-trigger
-  same-suite-apu-div-write-trigger-10)
+  same-suite-apu-div-write-trigger-10
+  state-blargg-cpu-instrs
+  state-blargg-dmg-sound
+  state-blargg-oam-bug
+  state-mbc3-tester
+  state-mooneye-intr-2-mode0-timing-sprites
+  state-pocket-family-gb
+  state-pokemon-card-gb
+  state-pokemon-gold
+  state-tellinglys
+  state-zelda)
