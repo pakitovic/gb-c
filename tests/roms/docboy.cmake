@@ -780,6 +780,28 @@ list(APPEND gb_docboy_files
   boot/boot_regs_audio_off.gb
     e75a329866c8ff8cd580ec38b6a69273e8a8b647f59c8abf05fbb5d447fbf84a)
 
+# Phase 10 (docs/research/phase-10.md, D14): the nine HuC3 ROMs, at the
+# same commit, <path> <SHA-256> pairs.
+list(APPEND gb_docboy_files
+  mbc/huc3/huc3_command_10.gb
+    5f0a2f6bf07672848e134e5150ecb86cec9ce443bddfd9c03f1175e695834836
+  mbc/huc3/huc3_command_3x.gb
+    8e1c34c9d7d2b0a795c4d4a9da204d5f8a7540a086db95aaefe2e7f9bfd2fbb7
+  mbc/huc3/huc3_command_4x.gb
+    cf0e245ecfd0c5ceacdfe051657eee51cb9d20540bc6be7231b30c062c66752e
+  mbc/huc3/huc3_command_5x.gb
+    f99cebbad9916ae4f8906269e5a614fe560c543efc6db424c564cd206fd8da72
+  mbc/huc3/huc3_command_62.gb
+    177878202afcab0ebeee3edf9270c93bfd928383254997bd61c83af082c52fb2
+  mbc/huc3/huc3_ram_ro.gb
+    13683567f1c8c14609de62d63c435399e9abb97405459ff9e05fb35d5221ea05
+  mbc/huc3/huc3_ram_rw.gb
+    c5b4dd33bee2792e5381a25140917d0a9312cffb4363583b26bfa1d8d9281622
+  mbc/huc3/huc3_scratchpad.gb
+    d7bbf71171570712fa8034db99d5a20fa1be64e3f0fa10ac050a965e6001e879
+  mbc/huc3/huc3_tick.gb
+    e73fd88d8d646a6a12df5d4beb9b179cc29d7bc4fdc948f2a581f4e46074d375)
+
 gb_rom_source(docboy
   URL https://raw.githubusercontent.com/Docheinstein/docboy/63fba7b07d8e7f5331bd1d61e18ddb89febcbb9b/tests/roms/dmg/docboy
   FILES ${gb_docboy_files})
@@ -827,6 +849,22 @@ gb_rom_source(docboy-results
       0bdf80c7114b846719ae0e4484db94c4daae1e778e5c3ce391fd26602673cd6d
     joypad/joypad_none_right.png
       0bdf80c7114b846719ae0e4484db94c4daae1e778e5c3ce391fd26602673cd6d)
+
+# Phase 10 (docs/research/phase-10.md, D14): zoomten's MBC30 test, which
+# docboy keeps beside its own suite, and its two pictures, at the same
+# commit.
+gb_rom_source(docboy-zoomten
+  URL https://raw.githubusercontent.com/Docheinstein/docboy/63fba7b07d8e7f5331bd1d61e18ddb89febcbb9b/tests/roms/dmg/zoomten
+  FILES
+    mbc30.gb
+      e93656e7836cf72d43bc34ead33d99bc1fdfe41b57f8f066d9f94a684f83b326)
+gb_rom_source(docboy-zoomten-results
+  URL https://raw.githubusercontent.com/Docheinstein/docboy/63fba7b07d8e7f5331bd1d61e18ddb89febcbb9b/tests/results/dmg/zoomten
+  FILES
+    mbc30_ram.png
+      87f004677b836fbf810ad6d0d88534a9f62ddd7930b278d39a73000b15a863f6
+    mbc30_rom.png
+      6e9e94f541b912efd5ec318bebec6cb1eee1312c5de372324683c09d40dfd0b3)
 
 # Known failures of the phase 5 held-out run (docs/research/phase-5.md,
 # "Held-out run"), registered EXPECT fail: green while their verdict is
@@ -1191,3 +1229,46 @@ foreach(rom boot_regs_audio boot_regs_audio_off)
     SOURCE docboy ROM "boot/${rom}.gb"
     ${gb_docboy_apu_result} LABELS gate)
 endforeach()
+
+# --- Phase 10: uncommon DMG mappers (docs/research/phase-10.md, D14) ---
+#
+# zoomten's mbc30.gb (header $13, 4 MiB ROM, 64 KiB RAM: an MBC30 by
+# SameBoy's rule, M2, D9) draws its ROM banking result, then its RAM
+# banking result. docboy compares each picture once, at a tick from the
+# $0100 handoff (tests/config/dmg.json, "mbc/mbc3": check_at_tick
+# 19,044,673 and 41,257,572 clocks, frames 271 and 587). Here each is
+# judged on the last complete frame of a budget one frame past that tick.
+# SameBoy ea667ad7 (GB_MODEL_DMG_B) matches both pictures at docboy's
+# ticks (measured for the dossier).
+gb_rom_test(docboy-zoomten-mbc30-rom PHASE 10
+  SOURCE docboy-zoomten ROM mbc30.gb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 272
+  REFERENCE mbc30_rom.png
+  REFERENCE_SOURCE docboy-zoomten-results PALETTE ${gb_docboy_palette}
+  LABELS gate)
+gb_rom_test(docboy-zoomten-mbc30-ram PHASE 10
+  SOURCE docboy-zoomten ROM mbc30.gb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 588
+  REFERENCE mbc30_ram.png
+  REFERENCE_SOURCE docboy-zoomten-results PALETTE ${gb_docboy_palette}
+  LABELS gate)
+
+# The nine HuC3 ROMs (D18: the microcontroller as Pan Docs and docboy's),
+# judged by the result byte as docboy's other suites. huc3_tick waits for
+# the clock to count a minute (D19); docboy leaves it disabled because it
+# takes a real minute at its paced speed (dmg.json), which gb-romtest does
+# not pace, so it gets 65 s of frames.
+foreach(rom
+    huc3_command_10 huc3_command_3x huc3_command_4x huc3_command_5x
+    huc3_command_62 huc3_ram_ro huc3_ram_rw huc3_scratchpad)
+  string(REPLACE "_" "-" name "${rom}")
+  gb_rom_test(docboy-${name} PHASE 10
+    SOURCE docboy ROM "mbc/huc3/${rom}.gb"
+    ${gb_docboy_result} LABELS gate)
+endforeach()
+gb_rom_test(docboy-huc3-tick PHASE 10
+  SOURCE docboy ROM "mbc/huc3/huc3_tick.gb"
+  DETECTOR memory-byte STOP memory-result
+  MEMORY ADDRESS 0xFFF0 PASS 0x01 FAIL 0x02
+  BUDGET_FRAMES 3900
+  LABELS gate)

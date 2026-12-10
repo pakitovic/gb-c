@@ -3,10 +3,11 @@
  * one file per mapper (docs/research/phase-7.md, D2, D11). The ROM is the
  * frontend's, lent and never copied (gb.h); cartridge RAM lives in the
  * core. A cartridge with no mapper, ROM only or ROM+RAM, is handled here
- * (Pan Docs, "No MBC"); MBC1 is mbc1.c, MBC2 mbc2.c, MBC3 and its clock mbc3.c,
- * MBC5 mbc5.c. The battery's .sav buffer is built and read here (D15).
+ * (Pan Docs, "No MBC"); MBC1 is mbc1.c, MBC2 mbc2.c, MBC3 mbc3.c and its
+ * clock mbc3_rtc.c, MBC5 mbc5.c. The battery's .sav buffer is built and
+ * read here (D15).
  */
-#include "core.h"
+#include "cart.h"
 
 #include <string.h>
 

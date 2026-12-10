@@ -1,0 +1,94 @@
+/*
+ * cart.h - the cartridge (cart.c; docs/research/phase-7.md, D2, D11): the
+ * header, the ROM, the RAM and the dispatch to one file per mapper, each
+ * with a header of its own (docs/research/phase-10.md, D17). Private to
+ * src/core, which reaches it through core.h.
+ */
+#ifndef GB_CORE_CART_CART_H
+#define GB_CORE_CART_CART_H
+
+#include "gb/gb.h"
+
+#include "mbc1.h"
+#include "mbc2.h"
+#include "mbc3.h"
+#include "mbc3_rtc.h"
+#include "mbc5.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* Mappers this build supports. Stored as a uint8_t, never as an enum.
+ * GB_MAPPER_NONE covers ROM only and ROM+RAM: no chip decodes $0000-$7FFF,
+ * and RAM, when the header gives some, is wired to $A000-$BFFF. */
+#define GB_MAPPER_NONE 0u
+#define GB_MAPPER_MBC1 1u
+#define GB_MAPPER_MBC2 2u
+#define GB_MAPPER_MBC3 3u
+#define GB_MAPPER_MBC5 5u
+
+/* Largest cartridge RAM a header can declare: code $04, 128 KiB (Pan Docs,
+ * "The Cartridge Header", $0149; phase-7.md, D5), MBC5's 16 banks. */
+#define GB_CART_RAM_MAX 0x20000u
+
+typedef struct gb_cart {
+    const uint8_t *rom; /* lent by the frontend, never copied */
+    size_t rom_size;
+    /* ROM size rounded up to a power of two, at least 32 KiB, minus one:
+     * banked addresses wrap on it as SameBoy's do (rounded_rom_size, gb.c;
+     * read_mbc_rom, memory.c). Bytes past rom_size read $FF, the value
+     * SameBoy pads its copy with. */
+    uint32_t rom_mask;
+    uint32_t ram_size; /* $0149, or MBC2's 512 cells; 0 if none */
+    uint8_t mapper;    /* GB_MAPPER_* */
+    uint8_t battery;   /* $03, $06, $09, $0F, $10, $13, $1B, $1E (M8) */
+    uint8_t rumble;    /* 1 for $1C-$1E: MBC5 with a motor (M10) */
+    uint8_t rtc;       /* 1 for $0F and $10: MBC3 with its clock (M3) */
+    /* One mapper per cartridge: its registers (phase-7.md, D11). */
+    union {
+        gb_mbc1 mbc1;
+        gb_mbc2 mbc2;
+        gb_mbc3 mbc3;
+        gb_mbc5 mbc5;
+    } regs;
+    uint8_t ram[GB_CART_RAM_MAX];
+} gb_cart;
+
+/* Checks the header and sets the cartridge up for rom. */
+gb_status gb_cart_load(gb_cart *cart, const uint8_t *rom, size_t size);
+/* Power-on state of the mapper registers. Cartridge RAM and the MBC3's
+ * clock are kept: gb_cart_load() alone clears them. */
+void gb_cart_reset(gb_cart *cart);
+/* $0000-$7FFF and $A000-$BFFF. */
+uint8_t gb_cart_read(const gb_cart *cart, uint16_t addr);
+/* Whether the cartridge answers a read at addr: 0 where nothing drives
+ * the external bus, which then returns its last value (bus.c), and
+ * gb_cart_read() $FF. */
+int gb_cart_drives(const gb_cart *cart, uint16_t addr);
+void gb_cart_write(gb_cart *cart, uint16_t addr, uint8_t value);
+
+/* The cartridge's motor line: 1 while it drives the rumble motor (MBC5's
+ * RAMB bit 3 on a type with a motor; phase-7.md, M10, D9), else 0. */
+uint8_t gb_cart_motor(const gb_cart *cart);
+
+/* Runs the cartridge's own clock for `clocks` clocks of the system's
+ * (phase-7.md, D11, D14): the MBC3's RTC, on its own crystal, so
+ * whatever the CPU does, STOP included (M3). */
+void gb_cart_advance(gb_cart *cart, uint64_t clocks);
+
+/* The battery's .sav buffer (phase-7.md, M9, D1, D15): its size, saving
+ * with the clock `pending` clocks on from the cartridge's last run (it
+ * runs lazily, and saving leaves it alone), and loading, after which the
+ * clock has been run up to the load. */
+size_t gb_cart_battery_size(const gb_cart *cart);
+gb_status gb_cart_save_battery(const gb_cart *cart, uint64_t pending,
+                               uint8_t *buffer, size_t size,
+                               uint64_t unix_time);
+gb_status gb_cart_load_battery(gb_cart *cart, const uint8_t *buffer,
+                               size_t size, uint64_t unix_time);
+
+/* For the mappers: a byte of the ROM at a physical address, wrapped on
+ * rom_mask; $FF past its end. */
+uint8_t gb_cart_rom_byte(const gb_cart *cart, uint32_t addr);
+
+#endif /* GB_CORE_CART_CART_H */

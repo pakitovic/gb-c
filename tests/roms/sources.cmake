@@ -1,7 +1,7 @@
 # Test ROM archives, one SHA-256 each ("D3 refined for gate criterion 2").
 #
 # c-sp/game-boy-test-roms v7.0: an immutable release asset holding every
-# suite the phase 3 to 8 gates and held-outs name (Blargg, Mooneye,
+# suite the phase 3 to 10 gates and held-outs name (Blargg, Mooneye,
 # SameSuite, dmg-acid2, Mealybug, AGE, bully, strikethrough, gbmicrotest,
 # little-things-gb, rtc3test, Gambatte's sound ROMs). Only PATHS are unpacked,
 # into GB_ROM_DIR/game-boy-test-roms; the lists name paths inside it. A phase
@@ -14,7 +14,7 @@ gb_rom_source(game-boy-test-roms
         dmg-acid2 bully strikethrough
         mealybug-tearoom-tests age-test-roms same-suite
         mooneye-test-suite-wilbertpol little-things-gb rtc3test
-        gambatte/sound)
+        gambatte/sound mbc3-tester)
 
 # gbdev/GBEmulatorShootout at a pinned commit, file by file: it publishes
 # no release archive, and a GitHub-generated tarball is not promised to keep

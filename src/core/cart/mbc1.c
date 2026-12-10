@@ -6,7 +6,9 @@
  * Bank arithmetic follows SameBoy's GB_update_mbc_mappings() (mbc.c:49-64,
  * standard wiring) and GBCTR. MBC1M multicarts are phase 10.
  */
-#include "core.h"
+#include "mbc1.h"
+
+#include "cart.h"
 
 void gb_mbc1_reset(gb_cart *cart)
 {

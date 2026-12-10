@@ -7,7 +7,9 @@
  * GB_update_mbc_mappings() (mbc.c:82-87) and read_mbc_ram()
  * (memory.c:452-455).
  */
-#include "core.h"
+#include "mbc2.h"
+
+#include "cart.h"
 
 void gb_mbc2_reset(gb_cart *cart)
 {

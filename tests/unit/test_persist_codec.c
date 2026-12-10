@@ -43,8 +43,8 @@ static void test_pack_puts_the_even_cell_low(gbt_ctx *t)
 }
 
 /* Only the low nibble is a cell (Pan Docs, "MBC2"): the core keeps the
- * whole byte a game writes (src/core/mbc2.c, as SameBoy), and its upper
- * nibble is dropped. */
+ * whole byte a game writes (src/core/cart/mbc2.c, as SameBoy), and its
+ * upper nibble is dropped. */
 static void test_pack_drops_the_upper_nibble(gbt_ctx *t)
 {
     uint8_t cells[CELLS];

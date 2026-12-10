@@ -11,14 +11,15 @@ It absorbs and replaces the pre-research notes
 every note was checked against its source and is either confirmed below or
 corrected. Their decisions 1–7 keep their numbers as D1–D7.
 
-**Status: draft, 2026-12-10.** D1–D7 were taken by the maintainer while
-the roadmap was refined (PR #132). D8–D16 are proposed for the review.
-Q1–Q4 were put to the maintainer one at a time and are decided (D17–D20).
+**Status: reviewed, 2026-12-10.** D1–D7 were taken by the maintainer
+while the roadmap was refined (PR #132). Q1–Q4 were put to the maintainer
+one at a time and are decided (D17–D20). D8–D16 were confirmed one at a
+time when phase 10 became active, D15 with steps 3–6 in parallel and D16
+amended at step 1.
 
-Phase 10 is drafted while phase 9 waits for the maintainer's checklist
-(maintainer's permission, 2026-12-10): phase 9 stays the active phase in
-`docs/ROADMAP.md` and in `GB_ACTIVE_PHASE` until the maintainer closes it, and no
-phase 10 code is written before then.
+Phase 10 was drafted while phase 9 waited for the maintainer's checklist
+(maintainer's permission, 2026-12-10); it became active when phase 9
+closed (PR #144).
 
 Metaphor: phase 7's cartridges were a library with one librarian. The
 boards of this phase are odd libraries. An MBC1M is an MBC1 whose shelves
@@ -306,7 +307,7 @@ phase 7's scratch harness (`sbmbc.c`), 2026-12-10:
 | Test | Verdict | Note |
 |---|---|---|
 | Mooneye `emulator-only/mbc1/multicart_rom_8Mb` | pass | registers at `LD B,B` |
-| c-sp `mbc3-tester` | pass | `mbc3-tester-dmg.png`, 0 pixels differ |
+| c-sp `mbc3-tester` | pass | `mbc3-tester-dmg.png`, 0 pixels differ at 10 s with the boot ROM; the picture is redrawn about every 140 frames, so the list judges frame 700, settled with and without the boot ROM (D14) |
 | docboy `zoomten/mbc30` (ROM picture, tick 19,044,673) | pass | `mbc30_rom.png`, 0 pixels differ |
 | docboy `zoomten/mbc30` (RAM picture, tick 41,257,572) | pass | `mbc30_ram.png`, 0 pixels differ |
 | docboy `huc3_command_10`, `_3x`, `_4x`, `_62`, `huc3_ram_ro`, `_rw`, `huc3_scratchpad` | pass (7) | `$FFF0` = 1 |
@@ -407,7 +408,9 @@ advances on load is Q3.
 
 - Already fetched (c-sp v7.0): Mooneye `emulator-only/mbc1/multicart_rom_8Mb`
   (registers), `mbc3-tester` with `mbc3-tester-dmg.png` (`framebuffer`;
-  SameBoy matches after 10 s, the exact stop fixed in the first step).
+  SameBoy matches after 10 s, the exact stop fixed in the first step:
+  frame 700, as built, inside a settled window between the ROM's
+  periodic redraws, with and without the boot ROM).
 - docboy, file by file from `63fba7b0` with SHA-256: `zoomten/mbc30.gb`
   judged twice by `framebuffer`, at docboy's ticks 19,044,673
   (`mbc30_rom.png`) and 41,257,572 (`mbc30_ram.png`); `mbc/huc3/*` (9),
@@ -437,9 +440,15 @@ advances on load is Q3.
 7. Closing: the commercial ROMs on the maintainer's Mac, dossier review,
    held-out run.
 
-Steps 3–6 touch separate files and could go in parallel with the
-maintainer's permission; each code step goes through an independent
-review before it merges.
+Steps 3–6 touch separate files and go in parallel once step 2 has
+merged (maintainer's decision, 2026-12-10); each code step goes through
+an independent review before it merges.
+
+As built, step 1 registers the gate's test ROMs (D14) pending; the
+`sameboy-compare battery` comparisons of the new battery boards join in
+the steps that land them, since SameBoy's side needs gb-c to load the
+ROM, and the local commercial ROMs join at closing with their frame
+counts, as in phase 7.
 
 ### D16. Budget estimate
 
@@ -449,6 +458,12 @@ dispatch); `mbc1.c` 86 → about 110; `mbc3.c` 307 → about 320 of 350
 `huc1.c` about 70, `huc3.c` about 250 (the MCU, the clock, the footer).
 If `mbc3.c` would pass 350, the RTC moves to a file of its own before the
 step lands.
+
+Amended at step 1 (maintainer's decision, 2026-12-10): the estimate
+counted no headers, which D17 adds to each file. With them, `mbc3.c` was
+already at 352, so the clock moved to `cart/mbc3_rtc.c` in step 1, with no
+behaviour change: `mbc3` 167, `mbc3_rtc` 224. `cart.c` with `cart.h`
+starts at 404, so the loader's additions have about 95 lines.
 
 ## Open questions (put to the maintainer one at a time)
 
@@ -608,4 +623,6 @@ ROMs.
 | 2026-12-10 | D19 (Q3, maintainer's decision): HuC3's clock on emulated time, minutes every 60 s and 12-bit days, kept across a reset; footer as SameBoy's with the time of the last minute; Pocket Family GB compared under 3,600 frames. |
 | 2026-12-10 | D20 (Q4, maintainer's decision): held out Pocket Bomberman, Daikaijuu Monogatari II (HuC1) and the Mani 4 in 1 Bubble Bobble, Gambaruger and R-Type II (MMM01), against SameBoy; no test ROM held out. |
 | 2026-12-10 | D21 (maintainer's decision): HuC3's tone generator not modelled, moved to phase 20 with the infrared; GBE+ and Shonumi's articles read (M9), for phases 20 and 21. |
+| 2026-12-10 | D8–D16 confirmed one at a time by the maintainer as proposed, but D15: steps 3–6 go in parallel once step 2 has merged. |
+| 2026-12-10 | D16 amended at step 1 (maintainer's decision): with its header (D17), `mbc3.c` reached 352 of 350, so the MBC3's clock moved to `cart/mbc3_rtc.c` before any board landed. |
 | 2026-12-10 | Draft: SameBoy measured on the gate ("What SameBoy does on the gate tests"); the maintainer's dumps checked against the detection rules (M7); D8–D16 proposed; Q1–Q4 open. The pre-research notes are absorbed and deleted. Phase 9 stays active until the maintainer closes it. |
