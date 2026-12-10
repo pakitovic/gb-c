@@ -162,7 +162,7 @@ void gbs_input_open_dialog(gbs_app *app)
     if (app->dialog_open)
         return;
     /* The game waits while the dialog is open, as SameBoy's modal dialog
-     * stops its loop, with no "Paused" text: the player's own pause is
+     * stops its loop, with no "PAUSE" text: the player's own pause is
      * left as it was. Set before the call, which may answer at once. */
     app->dialog_open = 1;
     SDL_SetAtomicInt(&app->dialog_lost, 0);

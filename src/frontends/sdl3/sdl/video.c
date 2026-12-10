@@ -77,7 +77,7 @@ static const char *current_text(const gbs_app *app)
     if (!app->have_rom)
         return "Drop a ROM, or Esc\nfor the menu";
     if (gbf_loop_paused(app->loop, GBF_PAUSE_USER))
-        return "Paused";
+        return "PAUSE";
     /* A VCR's marks, short so that they cover little of the game. */
     if (app->rewinding)
         return "<<REW";
@@ -87,11 +87,13 @@ static const char *current_text(const gbs_app *app)
 }
 
 /* Lines of 20 characters at most, split at '\n', each on a black box
- * only as wide as its text, at the bottom or at the top of the picture
- * (the text_position setting), so that it covers as little of the game
- * as it can. */
-static void draw_text(gbs_app *app, const char *text, int top)
+ * only as wide as its text, in the picture's corner the hud setting
+ * names (GBS_HUD_*), so that it covers as little of the game as it
+ * can. */
+static void draw_text(gbs_app *app, const char *text, unsigned hud)
 {
+    int top = (hud & GBS_HUD_TOP) != 0u;
+    int right = (hud & GBS_HUD_RIGHT) != 0u;
     char lines[3][GB_SCREEN_WIDTH / TEXT_PX + 1];
     unsigned count = 0, i;
     size_t used = 0;
@@ -110,14 +112,14 @@ static void draw_text(gbs_app *app, const char *text, int top)
         float y = top ? (float)(1 + (int)i * (TEXT_PX + 2) + 1)
                       : (float)(GB_SCREEN_HEIGHT
                                 - (int)(count - i) * (TEXT_PX + 2) - 2);
-        SDL_FRect band = {0.0f, y - 1.0f,
-                          (float)(strlen(lines[i]) * TEXT_PX + 4u),
-                          (float)(TEXT_PX + 2)};
+        float w = (float)(strlen(lines[i]) * TEXT_PX + 4u);
+        float x = right ? (float)GB_SCREEN_WIDTH - w : 0.0f;
+        SDL_FRect band = {x, y - 1.0f, w, (float)(TEXT_PX + 2)};
 
         (void)SDL_SetRenderDrawColor(app->renderer, 0, 0, 0, 255);
         (void)SDL_RenderFillRect(app->renderer, &band);
         (void)SDL_SetRenderDrawColor(app->renderer, 255, 255, 255, 255);
-        (void)SDL_RenderDebugText(app->renderer, 2.0f, y, lines[i]);
+        (void)SDL_RenderDebugText(app->renderer, x + 2.0f, y, lines[i]);
     }
 }
 
@@ -147,9 +149,11 @@ void gbs_video_present(gbs_app *app)
         /* A message over the menu's last lines (an option that applies
          * later, a switch toggled). */
         if (app->message[0] != '\0' && SDL_GetTicks() < app->message_until)
-            draw_text(app, app->message, 0);
-    } else if (text != NULL) {
-        draw_text(app, text, app->options.text_top);
+            draw_text(app, app->message, 0u);
+    } else if (text != NULL
+               && (app->options.hud != GBS_HUD_OFF || !app->have_rom)) {
+        /* Off hides it all but the hint shown with no ROM. */
+        draw_text(app, text, app->options.hud);
     }
     (void)SDL_RenderPresent(app->renderer);
 }

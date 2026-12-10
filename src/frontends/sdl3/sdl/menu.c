@@ -113,8 +113,11 @@ static const char *const megabyte_names[] = {"64 MB", "128 MB", "256 MB",
                                              "512 MB", "1 GB"};
 static const char *const direction_values[] = {"dpad", "stick", "both"};
 static const char *const direction_names[] = {"D-pad", "Stick", "Both"};
-static const char *const position_values[] = {"bottom", "top"};
-static const char *const position_names[] = {"Bottom", "Top"};
+static const char *const hud_values[] = {"bottom-left", "bottom-right",
+                                         "top-left", "top-right", "off"};
+/* Each fits the ten columns "HUD" leaves (loop/menu.h). */
+static const char *const hud_names[] = {"Bottom L", "Bottom R", "Top L",
+                                        "Top R", "Off"};
 static const char *const rumble_values[] = {"off", "weak", "strong"};
 static const char *const rumble_names[] = {"Off", "Weak", "Strong"};
 
@@ -147,7 +150,7 @@ static const gbf_menu_item video_items[] = {
      .unit = "x"},
     CHOICE("Palette", "palette", palette_values, palette_names, 1),
     CHOICE("Blending", "blending", off_on_values, off_on_names, 1),
-    CHOICE("Text", "text_position", position_values, position_names, 0),
+    CHOICE("HUD", "hud", hud_values, hud_names, 0),
     ACTION("Fullscreen", DO_FULLSCREEN),
 };
 

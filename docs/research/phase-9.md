@@ -813,8 +813,14 @@ departs from D15 and is marked:
   second of SDL's monotonic clock, so the player still runs at speed,
   silent. That clock paces the loop only; the core never sees it (D23).
 - **On-screen text (D30):** drawn in the picture's own 160x144 logical
-  space, so it scales with it: 20 characters a line, white on a black band
-  at the bottom, as SameBoy's.
+  space, so it scales with it: 20 characters a line, white on a black box
+  only as wide as each line, in the corner the HUD option names (bottom
+  left by default, bottom right, top left, top right) or nowhere (Off,
+  which still shows the hint with no ROM loaded), so that it covers as
+  little of the game as it can; SameBoy draws a band at the bottom and
+  can turn its text off. Pause reads "PAUSE", rewind "<<REW" and fast
+  forward "FF>>", a VCR's marks (maintainer's choice, 2026-12-10, from
+  the checklist).
 - **Screenshot:** the picture as shown, 160x144, a PNG beside the `.sav`
   (or in the saves folder) named after the ROM with the date and time to
   the millisecond.
@@ -865,7 +871,7 @@ What the seventh step settled while building the menu (D7, D13, D30):
   does (`SDL/main.c:569-573`); SameBoy's gamepad reset (`main.c:445-447`)
   and the resets its menu sends keep the pause, and its Resume keeps it
   too, where gb-c's lifts it. Back and Escape only close the menu. The
-  pause lives only in the loop (`gbf_loop_paused()`), so the "Paused"
+  pause lives only in the loop (`gbf_loop_paused()`), so the "PAUSE"
   text follows it (maintainer's choice, 2026-12-10, from the
   checklist).
 - **Pages:** the paused menu after SameBoy's Resume, Open ROM, Options

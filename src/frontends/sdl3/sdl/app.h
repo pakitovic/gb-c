@@ -91,6 +91,12 @@ typedef enum gbs_directions {
 } gbs_directions;
 
 /* The options the settings file holds (config.c reads them). */
+/* Where the status text goes (the hud setting): bit 0 at the right, else
+ * at the left; bit 1 at the top, else at the bottom; GBS_HUD_OFF none. */
+#define GBS_HUD_RIGHT 1u
+#define GBS_HUD_TOP   2u
+#define GBS_HUD_OFF   4u
+
 typedef struct gbs_options {
     gbs_key keys[GBS_ACTION_COUNT];
     SDL_GamepadButton pad[GBS_ACTION_COUNT]; /* SDL_GAMEPAD_BUTTON_INVALID */
@@ -99,7 +105,7 @@ typedef struct gbs_options {
     unsigned scale;  /* window scale, 1-8 */
     gbf_palette_id palette;
     int blending;
-    int text_top;    /* the status text at the top, else at the bottom */
+    unsigned hud;    /* GBS_HUD_*: the status text's corner, or none */
     unsigned volume; /* 0-100 */
     int mute;
     uint8_t fast_forward; /* 2, 4 or GBF_FAST_UNCAPPED */

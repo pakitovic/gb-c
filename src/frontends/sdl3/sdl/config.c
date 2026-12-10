@@ -19,7 +19,8 @@
  *   scale          window scale, 1 to 8
  *   palette        grey, dmg, mgb or gbl (SameBoy's GB_PALETTE_*)
  *   blending       0 or 1
- *   text_position  bottom or top: where the status text goes
+ *   hud            bottom-left, bottom-right, top-left, top-right or off:
+ *                  where the status text goes, or none
  *   volume, mute   0 to 100; 0 or 1
  *   fast_forward   2, 4 or 0 for no cap
  *   rewind_seconds, rewind_megabytes   the rewind's length, and its
@@ -109,7 +110,9 @@ static const char *const default_pad[GBS_ACTION_COUNT] = {
 static const char *const palette_names[GBF_PALETTE_COUNT] = {"grey", "dmg",
                                                              "mgb", "gbl"};
 static const char *const rumble_names[3] = {"off", "weak", "strong"};
-static const char *const position_names[2] = {"bottom", "top"};
+/* In the order of GBS_HUD_RIGHT and GBS_HUD_TOP, then GBS_HUD_OFF. */
+static const char *const hud_names[5] = {"bottom-left", "bottom-right",
+                                         "top-left", "top-right", "off"};
 static const char *const direction_names[3] = {"dpad", "stick", "both"};
 
 const char *gbs_action_name(gbs_action action)
@@ -195,7 +198,7 @@ static int add_defaults(gbf_settings *s)
     added |= ensure(s, "scale", "2");
     added |= ensure(s, "palette", "dmg");
     added |= ensure(s, "blending", "1");
-    added |= ensure(s, "text_position", "bottom");
+    added |= ensure(s, "hud", "bottom-left");
     added |= ensure(s, "volume", "100");
     added |= ensure(s, "mute", "0");
     added |= ensure(s, "fast_forward", "0");
@@ -245,8 +248,7 @@ static void read_options(gbs_app *app)
     o->palette = (gbf_palette_id)pick(gbf_settings_get(s, "palette"),
                                       palette_names, GBF_PALETTE_COUNT, 1);
     o->blending = gbf_settings_get_int(s, "blending", 1, 0, 1) != 0;
-    o->text_top =
-        pick(gbf_settings_get(s, "text_position"), position_names, 2, 0) == 1u;
+    o->hud = pick(gbf_settings_get(s, "hud"), hud_names, 5, 0);
     o->volume = (unsigned)gbf_settings_get_int(s, "volume", 100, 0, 100);
     o->mute = gbf_settings_get_int(s, "mute", 0, 0, 1) != 0;
     fast = gbf_settings_get_int(s, "fast_forward", 0, 0, 4);
