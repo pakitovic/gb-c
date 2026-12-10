@@ -325,11 +325,35 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 
 ---
 
+## Phase 11 — Save states `[ ]`
+
+**Scope:** the whole emulated state of a `gb_core_t` written to a buffer and read back, field by field with explicit byte order, so a state holds the same bytes on every CI target whatever its byte order and data model. Moved ahead of the link-port phases so that each later phase serialises the state it adds as part of its own gate (maintainer's decision, 2026-12-10). The format is gb-c's own with a strict version: a state of another version is refused, as SameBoy's native format does (`Core/save_state.c`); unlike SameBoy's, which dumps its struct and so ties a state to one byte order (`GB_SECTION`, `Core/gb.h`), it is portable. SameBoy's BESS footer, which lets other versions and other emulators load a state, waits for phase 22 (maintainer's decision, 2026-12-10). A state leaves out what is lent or is not emulated state: the ROM, the framebuffer, the callbacks, the debug masks and the boot ROM's bytes, which SameBoy does not save either. On load the MBC3's clock comes back exactly as it was saved, as in SameBoy's accurate mode, with no time elapsed applied; the `.sav` keeps phase 7's elapsed time (maintainer's decision, 2026-12-10). Pre-research notes: `docs/research/phase-11-notes.md`.
+
+**Depends on phase 9:** the rewind settled the frontend's side of a restore (lending the ROM, framebuffer and callbacks again, the output module's own timeline and the mixer shadow; `docs/research/phase-9.md`, D18), and the persistence library holds the envelope and writes files atomically (`docs/research/persistence-layer.md`). On phase 10: the new mappers keep their state in `gb_cart`.
+
+**Deliverables**
+- Research dossier `docs/research/phase-11.md`, written when the phase starts (`AGENTS.md`, phase cycle), seeded with the pre-research notes `docs/research/phase-11-notes.md`, which the dossier absorbs and replaces.
+- The state's size, save and load calls in `include/gb/gb.h`; a load that fails leaves the core untouched. Names and contract settled in the dossier.
+- The serialiser in `src/core/state.c`, a strict row of 600 lines in `AGENTS.md` (maintainer's decision, 2026-12-10). Cartridge RAM saved at its header's size.
+- The envelope (magic, format version, ROM fingerprint) in the persistence codecs; a state of another ROM or another version is refused.
+- SDL3 frontend: ten slots per ROM next to its `.sav`, saved and loaded with remappable hotkeys and from the menu, restored with the rewind's protocol. `gb-headless` can start from a state file, so a test case is replayed without playing up to it (maintainer's decision, 2026-12-10).
+- From phase 12 on, every phase serialises the state it adds and its gate includes the round-trip test for it (maintainer's decision, 2026-12-10).
+
+**Gate**
+- [ ] Round trip: on the ROMs the dossier lists, saving at a frame, loading into a core filled with a garbage pattern and running on gives the same frame and audio hashes as the run that was never cut, in `gb-romtest` and in the headless mode (maintainer's decision, 2026-12-10: this test, not structs generated from a field list, catches a forgotten field).
+- [ ] The same state, byte for byte, on all seven CI targets: the SHA-256 of a state taken at a fixed frame of each listed ROM matches a committed value.
+- [ ] Unit tests for every refusal (another version, another ROM, a truncated buffer), each leaving the core untouched; the boot ROM's bytes absent from a state; the MBC3's clock restored as saved.
+- [ ] Save and load from the slots checked on the maintainer's machine, with the `.sav` and the RTC across a load.
+- [ ] Dossier review done.
+- [ ] **Held-out** tests run at the end, named in the dossier. Failures are analysed, not patched.
+- [ ] `src/core/state.c` within 600 lines, the persistence codecs within their 300, and the SDL3 frontend's size reported against its indicative 5,000 (`AGENTS.md`).
+
+---
+
 ## Later phases (detailed when reached)
 
 One feature per phase, however small. Phases 5–22 were numbered on 2026-12-03 to keep whole numbers in order (old 4b → 5, 5 → 8, 6 → 7, 7 → 9, 8 → 17, 9 → 21, 10 → 22); the documents were updated to match. On 2026-12-10 the DMG uncommon mappers became phase 10 and save states phase 11, the rest moving up by two (maintainer's decision); the documents were updated again.
 
-- **Phase 11 — Save states:** the whole core state serialised byte by byte, independent of endianness and data model.
 - **Phase 12 — Game Link:** the serial port with an external clock, and two `gb_core_t` instances linked through the public API with a bit-level endpoint (`docs/research/phase-3.md`, D3).
 - **Phase 13 — Four Player Adapter (DMG-07)** on the link port, for two to four players.
 - **Phase 14 — Game Boy Printer** on the link port.
@@ -340,7 +364,7 @@ One feature per phase, however small. Phases 5–22 were numbered on 2026-12-03 
 - **Phase 19 — AGB:** the Game Boy Advance in GB/CGB mode and its boot ROM.
 - **Phase 20 — Infrared:** the CGB infrared port (`RP`), with CGB-to-CGB sessions and IR peripherals such as Pokémon Pikachu 2 GS and the Mystery Gift sender, and the infrared link of HuC1 and HuC3 cartridges, whose LED and receiver phase 10 leaves dark (SameBoy wires both to the same `infrared_callback`).
 - **Phase 21 — CGB mappers:** MBC6 (flash) and MBC7 (EEPROM and accelerometer), whose games are CGB-only; MBC7 with docboy's `cgb/docboy/mbc/mbc7/*`. MBC6 has no model in SameBoy or docboy, so its oracle is settled when the phase is detailed.
-- **Phase 22 — Integrations:** libretro core and bsnes plugin in `NO_SFC` mode for SGB and SGB2 via LLE. The libretro core needs access to the live battery-backed RAM (`RETRO_MEMORY_SAVE_RAM`) instead of the `.sav` copy, and keeps its own RTC region, asking for the time, since the core reads no clock (maintainer's decision, 2026-12-07; `docs/research/persistence-layer.md`).
+- **Phase 22 — Integrations:** libretro core and bsnes plugin in `NO_SFC` mode for SGB and SGB2 via LLE. The libretro core needs access to the live battery-backed RAM (`RETRO_MEMORY_SAVE_RAM`) instead of the `.sav` copy, and keeps its own RTC region, asking for the time, since the core reads no clock (maintainer's decision, 2026-12-07; `docs/research/persistence-layer.md`). It writes and reads SameBoy's BESS footer (`BESS.md`) beside phase 11's native state, for `retro_serialize()` across versions and other emulators (maintainer's decision, 2026-12-10).
 - **Phase 23 — Homebrew:** 3DS, Switch, Wii U; performance measurement and compile-time configurable precision.
 
 Each will be detailed with scope, deliverables and gate **only once the previous one is closed**.
