@@ -12,6 +12,7 @@
 #include "mbc1.h"
 #include "mbc2.h"
 #include "mbc3.h"
+#include "mbc3_rtc.h"
 #include "mbc5.h"
 
 #include <stddef.h>
