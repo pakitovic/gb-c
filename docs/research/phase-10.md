@@ -12,8 +12,8 @@ every note was checked against its source and is either confirmed below or
 corrected. Their decisions 1–7 keep their numbers as D1–D7.
 
 **Status: draft, 2026-12-10.** D1–D7 were taken by the maintainer while
-the roadmap was refined (PR #132). D8–D19 are proposed for the review.
-Q1–Q4 are open and are put to the maintainer one at a time.
+the roadmap was refined (PR #132). D8–D16 are proposed for the review.
+Q1–Q4 were put to the maintainer one at a time and are decided (D17–D20).
 
 Phase 10 is drafted while phase 9 waits for the maintainer's checklist
 (maintainer's permission, 2026-12-10): phase 9 stays the active phase in
@@ -396,7 +396,7 @@ advances on load is Q3.
   different sizes), Pokémon Card GB (HuC1), Pocket Family GB (HuC3)
   against SameBoy; Mani 4 in 1 Tetris (M161) against docboy with
   `tools/docboy-compare frames`.
-- Held-out: Q4.
+- Held-out: D20.
 
 ### D15. Order of the work
 
@@ -543,6 +543,17 @@ GB's frame comparison is held under 3,600 frames from power-on, so no
 emulated minute ends on either core, or its first difference is shown to
 be this one and documented (maintainer's decision, 2026-12-10).
 
+### D20. Five commercial ROMs held out (Q4)
+
+Not debugged while the phase is developed and run at closing: Pocket
+Bomberman and Daikaijuu Monogatari II (HuC1), and the three other Mani 4
+in 1 MMM01 dumps (Bubble Bobble, Gambaruger, R-Type II), each compared
+frame by frame with SameBoy from power-on with an input script that
+reaches play; local, `skipped` in CI, checked on the maintainer's
+machine, with the frame count fixed when they are run. No test ROM is
+held out, since the gate's are the only ones these boards have
+(maintainer's decision, 2026-12-10).
+
 ## Proposed amendments to the roadmap
 
 Phase 10's deliverables say "MMM01, M161, HuC1 and HuC3, one file each.
@@ -550,7 +561,8 @@ M161 follows docboy; HuC3's microcontroller follows Pan Docs and docboy
 (D18); the others follow SameBoy, with docboy read beside it and every
 disagreement documented." HuC3's clock follows D19:
 "HuC3's clock on emulated time, kept across a reset, its alarm and `.sav`
-footer as SameBoy writes them". Further amendments wait for Q4.
+footer as SameBoy writes them". The held-out criterion names D20's five
+ROMs.
 
 ## Decision log
 
@@ -560,4 +572,5 @@ footer as SameBoy writes them". Further amendments wait for Q4.
 | 2026-12-10 | D17 (Q1, maintainer's decision): one header per mapper in `src/core/cart/`, counted with its file; `gb_cart` in `cart/cart.h`, counted with `cart.c`. Splitting the rest of `core.h` per unit is a separate refactor. |
 | 2026-12-10 | D18 (Q2, maintainer's decision): HuC3's microcontroller as Pan Docs and docboy's mailbox and memory; the rest of HuC3 as SameBoy's. |
 | 2026-12-10 | D19 (Q3, maintainer's decision): HuC3's clock on emulated time, minutes every 60 s and 12-bit days, kept across a reset; footer as SameBoy's with the time of the last minute; Pocket Family GB compared under 3,600 frames. |
+| 2026-12-10 | D20 (Q4, maintainer's decision): held out Pocket Bomberman, Daikaijuu Monogatari II (HuC1) and the Mani 4 in 1 Bubble Bobble, Gambaruger and R-Type II (MMM01), against SameBoy; no test ROM held out. |
 | 2026-12-10 | Draft: SameBoy measured on the gate ("What SameBoy does on the gate tests"); the maintainer's dumps checked against the detection rules (M7); D8–D16 proposed; Q1–Q4 open. The pre-research notes are absorbed and deleted. Phase 9 stays active until the maintainer closes it. |

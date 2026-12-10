@@ -320,7 +320,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 - [ ] The `.sav` buffer is identical byte for byte to SameBoy's for every new battery board, but for the footer's time, as in phase 7 (D22), and loading it back restores the same state.
 - [ ] `tools/sameboy-compare frames` finds no differing frame from power-on on one local commercial ROM per board, each with an input script that reaches play and a frame count fixed in the dossier: Momotarou Collection (MBC1M), Momotarou Collection 2 and a Mani 4 in 1 with `$11` in its trailing header (MMM01), Pokémon Card GB (HuC1) and Pocket Family GB (HuC3); M161's Mani 4 in 1 (Tetris, Alleyway, Yakuman, Tennis) against docboy with `tools/docboy-compare`. MBC30 has no DMG game (Pokémon Crystal is CGB-only) and is judged by its tests. `skipped` in CI and checked on the maintainer's machine (maintainer's decision, 2026-12-10).
 - [ ] Dossier review done.
-- [ ] **Held-out** tests run at the end, named in the dossier. Failures are analysed by mechanism; debugged tests become normal gate tests.
+- [ ] **Held-out** tests run at the end: Pocket Bomberman and Daikaijuu Monogatari II (HuC1), and the Mani 4 in 1 Bubble Bobble, Gambaruger and R-Type II (MMM01), compared frame by frame with SameBoy from power-on; local, `skipped` in CI (`docs/research/phase-10.md`, D20). Failures are analysed by mechanism; debugged tests become normal gate tests.
 - [ ] `cart.c` within 500 lines and each mapper file within 350 (`AGENTS.md`).
 
 ---
