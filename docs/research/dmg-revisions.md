@@ -1,12 +1,12 @@
 # DMG SoC revisions — collected notes
 
-**This is a research note, not a dossier decision and not a phase.** gb-c
-emulates one DMG, the DMG-B (`AGENTS.md`; SameBoy's `GB_MODEL_DMG_B`). This
-file collects what the project has learnt about the other DMG revisions, so
-that the evidence is in one place if the maintainer ever decides to emulate
-them (maintainer's note of 2026-12-04: maybe as research once the emulator
-is mature, after the frontend, checking first which tests exist). Every
-entry says where it comes from and how sure it is.
+**This is a research note, not a dossier.** gb-c emulates one DMG today,
+the DMG-B (`AGENTS.md`; SameBoy's `GB_MODEL_DMG_B`). This file collects what
+the project has learnt about the other DMG revisions and the MGB. On
+2026-12-10 the maintainer decided to emulate the MGB, the DMG-0 and the
+DMG-C in phase 12 (see "Decisions of 2026-12-10" at the end); this note
+seeds that phase's dossier. Every entry says where it comes from and how
+sure it is.
 
 ## The revisions
 
@@ -40,8 +40,12 @@ C appear: "DMG-CPU B (blob)" on `-07` and `-08` boards from 1994 and early
 | Mooneye | test name suffix (`-dmg0`, `-dmgABC`, `-dmgABCmgb`, `-GS`) | the revisions named | Mooneye README; gb-c leaves out `-dmg0`, `-mgb`, `-S`, `-sgb`, `-sgb2` and `-C` as a category (`tests/roms/mooneye.cmake`) |
 | Mealybug Tearoom | `*_dmg_b.png` (2 tests) | DMG-CPU B, photographed | `photos/DMG-CPU B/`, commit `44fad6b` |
 | Mealybug Tearoom | `*_dmg_blob.png` (24 tests) | "a DMG with a blob top CPU", revision not stated; probably DMG-CPU C (see below) | commit `a295030`, `photos/DMG-blob/` |
-| AGE | `*-dmgC.png`, `-dmgC` names | DMG-CPU C, on a `DMG-CPU-08` board | c-sp; `docs/ROADMAP.md`, phase 5 |
-| c-sp v7.0 (Blargg images) | `*-dmg.png` | DMG-C (`DMG-CPU-08`) | `docs/ROADMAP.md`, phase 5 |
+| AGE | `*-dmgC.png`, `-dmgC` names | DMG-CPU C blob, on a `DMG-CPU-08` board | c-sp v7.0, `age-test-roms/game-boy-test-roms-howto.md` |
+| c-sp v7.0 (Blargg images) | `*-dmg.png` | DMG-CPU C blob (`DMG-CPU-08`) | c-sp v7.0, `blargg/game-boy-test-roms-howto.md` |
+| gbmicrotest | pass/fail byte | `DMG-CPU-08`, "a DMG-CPU B or a DMG-CPU C" | c-sp v7.0, `gbmicrotest/game-boy-test-roms-howto.md` |
+| Gambatte | `_dmg08` names | `DMG-CPU-08`, revision unknown | c-sp v7.0, `gambatte/game-boy-test-roms-howto.md` |
+| docboy | result byte, pictures | its author's DMG, revision not published | docboy `63fba7b` (no statement found) |
+| GBEmulatorShootout | Mealybug: `*_dmg_blob.png` for all 24 DMG tests, the two with a DMG-B reference included, under one "DMG" model | blob | `testroms/mealybug.py` |
 | daid `ppu_scanline_bgp` | three DMG pictures | "hardware and instance dependent" | shootout `testroms/daid.py`; `docs/research/phase-4.md`, D5 |
 
 Mealybug's images in `expected/` come from its author's emulator ("which I
@@ -106,8 +110,8 @@ gb-c does today.
   `sameboy_frames_objects-scy`, which pin SameBoy's model, fail.
   Moving `LCDC.0` or `.5` too breaks the DMG-B images.
 - **gb-c:** DMG-B per SameBoy (maintainer's decision, 2026-12-04); the 7
-  tests stay red, recorded as a revision difference. Candidate model for a
-  DMG-C if it is ever emulated.
+  tests stay red, recorded as a revision difference. Adopted for the DMG-C
+  in phase 12 ("Decisions of 2026-12-10", 2).
 
 ### 3. Window enable toggled several times in a line (blob vs DMG-B)
 
@@ -185,20 +189,54 @@ gb-c does today.
   difference, not a DMG revision one; listed here so it is not mistaken
   for one.
 
-## If revisions are ever emulated
+## Mooneye: the four revisions and the MGB behave alike
 
-- **When:** not now (maintainer, 2026-12-04). Maybe as research once the
-  emulator is mature, after the frontend (phase 9), starting with an
-  inventory of the tests that exist per revision.
+Gekkio runs every Mooneye test by hand on one DMG of each revision
+(DMG-CPU, A, B and C), an MGB, an SGB and an SGB2 (Mooneye README,
+"Hardware testing"). Only three tests tell DMG revisions apart, all of the
+boot: `boot_div-dmg0`, `boot_hwio-dmg0` and `boot_regs-dmg0` against the
+`-dmgABC` and `-dmgABCmgb` versions. No test tells A, B and C apart; the
+rest of `acceptance/` (`-GS` or no suffix) passes on all four. The MGB has
+`boot_regs-mgb` (A = `$FF`, Pan Docs "Power Up Sequence") and
+`madness/mgb_oam_dma_halt_sprites`, verified on an MGB only. Gekkio's
+emulator, mooneye-gb, models `Dmg0`, `Dmg` and `Mgb` by swapping the boot
+ROM and nothing else (`core/src/config/model.rs`). The differences found so
+far are finer than Mooneye measures: the PPU edges above, and SameBoy's MGB
+cases (`Core/memory.c:207`, `:245`, `:1607-1615`; `Core/sm83_cpu.c:230`;
+`Core/apu.c:2101`; power-on RAM in `Core/gb.c`, `reset_ram()`). SameBoy's
+author emulates his Game Boy Light as the MGB (`Core/apu.c:2097`).
 
-- **Model first, tests second:** the revision is state the hardware has (a
-  `gb_model` value), and each difference is a landing point or a step that
-  depends on it, never on the test.
-- **Evidence to gather first:** which die each reference device has (the
-  Mealybug blob, the AGE and c-sp DMG-C boards); photos or captures of the
-  Mealybug `m3_lcdc_*` tests on a packaged DMG-CPU B or C; Mooneye's
-  revision-suffixed tests.
-- **Oracles:** SameBoy models one DMG (`GB_MODEL_DMG_B`); docboy matches the
-  Mealybug blob; neither models more than one DMG revision.
-  `tools/docboy-compare` runs docboy beside gb-c on demand, instruction by
-  instruction or frame by frame (informative only; its README).
+## Decisions of 2026-12-10
+
+The maintainer decided, question by question:
+
+1. **Scope:** a phase of its own, phase 12, with the model as state the
+   core holds (`gb_model`) and test lists that name the models their
+   references were verified on. It adds the MGB and the DMG-0 (boot ROM
+   and post-boot state). The DMG-A is a name for the DMG-B, since no test
+   tells them apart.
+2. **DMG-C:** in phase 12, with differences 1 and 2 above. It must pass
+   every reference taken on a DMG-C device at once (AGE `-dmgC`, c-sp's
+   Blargg images, Mealybug's blob images), and the DMG-B does not change.
+   The open risk: if a DMG-B is ever shown to behave as difference 2, the
+   case belongs to the DMG-B and SameBoy's model is wrong there.
+3. **Rule for models** (`AGENTS.md`): a behaviour enters a model other
+   than the DMG-B only when a hardware reference of that model shows it,
+   as a mechanism that depends on the model. The DMG-B changes only with
+   DMG-B evidence. Oracles: SameBoy for the DMG-B and the MGB; Pan Docs and
+   mooneye-gb for the DMG-0; for the DMG-C its hardware references, with
+   docboy for information only.
+4. **Order:** models and revisions in phase 12, SGB and SGB2 in phase 13,
+   then Game Link, the Four Player Adapter, the Printer and the Camera
+   (14–17). The SGB2's link connector gets its peer in phase 14.
+5. **Hacks and the shootout:** the aim is to pass as much of
+   GBEmulatorShootout as possible: a mechanism first, a model second, and
+   a rule 8 hack only as the last step, every hack behind one `GB_HACKS`
+   switch so CI measures what passes without them (`AGENTS.md`, rule 8).
+
+Evidence still worth gathering for phase 12's dossier: the die under
+Mealybug's blob; a DMG-B capture of one of difference 2's seven tests; the
+revision of docboy's test device; AGE's `oam-read-dmgC-cgbBC` and
+`oam-write-dmgC`, which gb-c and SameBoy fail and SameBoy calls
+"extremely revision and instance specific" (`Core/memory.c:206`), as a
+DMG-C candidate.
