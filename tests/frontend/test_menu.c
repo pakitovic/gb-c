@@ -95,7 +95,7 @@ static gbf_menu_result in(fixture *f, gbf_menu_input input)
 
 static int line_is(const fixture *f, unsigned row, const char *text)
 {
-    char out[GBF_MENU_WIDTH + 1];
+    char out[GBF_MENU_LINE_SIZE];
 
     (void)gbf_menu_line(&f->menu, row, out);
     return strcmp(out, text) == 0;
@@ -103,7 +103,7 @@ static int line_is(const fixture *f, unsigned row, const char *text)
 
 static int selected_row(const fixture *f)
 {
-    char out[GBF_MENU_WIDTH + 1];
+    char out[GBF_MENU_LINE_SIZE];
     unsigned row;
 
     for (row = 0; row < f->menu.rows; row++)
@@ -499,6 +499,62 @@ static void test_marquee_value(gbt_ctx *t)
     free(f);
 }
 
+/* The marquee and the cuts count code points, not bytes, as SDL draws
+ * one glyph per UTF-8 code point (SDL_RenderDebugText(), SDL_StepUTF8()):
+ * a two-byte character ("\xC3\xA9", e acute) takes one column, a line
+ * never starts or ends in the middle of it, and every step moves one
+ * glyph (menu.h). */
+static const gbf_menu_item utf8_items[] = {
+    {.kind = GBF_MENU_RECENT, .label = "", .id = 1},
+    {.kind = GBF_MENU_RECENT, .label = "", .id = 2},
+    {.kind = GBF_MENU_FOLDER, .label = "Saves", .key = "saves_dir"},
+};
+
+static const gbf_menu_page utf8_pages[] = {{"Recent ROMs", utf8_items, 3}};
+
+static void test_marquee_utf8(gbt_ctx *t)
+{
+    static const char text[] =
+        "recent.1 = /roms/Pok\xC3\xA9mon Pinball (Europe) (Rumble).gb\n"
+        "recent.2 = /roms/Pok\xC3\xA9mon Pinball (Europe) (Rumble).gb\n"
+        "saves_dir = /juegos/Pok\xC3\xA9mon/saves\n";
+    fixture *f = malloc(sizeof *f);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    (void)gbf_settings_parse(&f->settings, text, strlen(text));
+    gbf_menu_init(&f->menu, utf8_pages, 1, &f->settings, NULL, NULL, 20, 18);
+    gbf_menu_open(&f->menu);
+    GBT_CHECK(t, line_is(f, 1, ">Pok\xC3\xA9mon Pinball (E"));
+    GBT_CHECK(t, line_is(f, 2, " Pok\xC3\xA9mon Pinball (E"));
+    gbf_menu_advance(&f->menu,
+                     GBF_MENU_MARQUEE_HOLD_MS + 2u * GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, line_is(f, 1, ">\xC3\xA9mon Pinball (Euro"));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, line_is(f, 1, ">mon Pinball (Europ"));
+    /* 36 code points in 18 columns: the end shows at the 18th step and
+     * holds there. */
+    gbf_menu_advance(&f->menu, 14u * GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, line_is(f, 1, ">urope) (Rumble).gb"));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS - 1u);
+    GBT_CHECK(t, line_is(f, 1, ">urope) (Rumble).gb"));
+    gbf_menu_advance(&f->menu, 1u);
+    GBT_CHECK(t, line_is(f, 1, ">Pok\xC3\xA9mon Pinball (E"));
+    /* A value: 21 code points in the 11 columns after "Saves". */
+    GBT_CHECK(t, line_is(f, 3, " Saves  ...on/saves"));
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, line_is(f, 3, ">Saves  /juegos/Pok"));
+    gbf_menu_advance(&f->menu,
+                     GBF_MENU_MARQUEE_HOLD_MS + 8u * GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, line_is(f, 3, ">Saves  ok\xC3\xA9mon/save"));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, line_is(f, 3, ">Saves  k\xC3\xA9mon/saves"));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS - 1u);
+    GBT_CHECK(t, line_is(f, 3, ">Saves  k\xC3\xA9mon/saves"));
+    free(f);
+}
+
 /* A page with nothing to show says so and Enter does nothing. */
 static void test_empty_page(gbt_ctx *t)
 {
@@ -595,7 +651,7 @@ static void test_sizes_are_bounded(gbt_ctx *t)
                                          items, 1}};
     gbf_settings *s = malloc(sizeof *s);
     gbf_menu m;
-    char out[GBF_MENU_WIDTH + 1];
+    char out[GBF_MENU_LINE_SIZE];
 
     if (!GBT_CHECK(t, s != NULL))
         return;
@@ -688,6 +744,7 @@ int main(void)
         {"marquee", test_marquee},
         {"marquee restarts on opening", test_marquee_restarts_on_opening},
         {"marquee value", test_marquee_value},
+        {"marquee utf8", test_marquee_utf8},
         {"empty page", test_empty_page},
         {"scrolls", test_scrolls},
         {"closed menu ignores input", test_closed_menu_ignores_input},

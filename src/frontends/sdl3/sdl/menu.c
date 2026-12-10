@@ -557,7 +557,7 @@ void gbs_menu_draw(gbs_app *app)
 {
     SDL_FRect all = {0.0f, 0.0f, (float)GB_SCREEN_WIDTH,
                      (float)GB_SCREEN_HEIGHT};
-    char line[GBF_MENU_WIDTH + 1];
+    char line[GBF_MENU_LINE_SIZE];
     uint64_t now = SDL_GetTicks();
     unsigned row;
 

@@ -108,6 +108,50 @@ void gbf_menu_advance(gbf_menu *m, unsigned ms)
     m->marquee_ms += ms;
 }
 
+/* Columns are UTF-8 code points, as SDL draws one glyph per code point
+ * (SDL_RenderDebugText(), SDL_StepUTF8()): a byte from 0x80 to 0xBF
+ * continues the code point before it and takes no column. */
+static int continues(char c)
+{
+    return ((unsigned char)c & 0xC0u) == 0x80u;
+}
+
+/* The columns s takes. */
+static size_t columns(const char *s)
+{
+    size_t n = 0;
+
+    for (; *s != '\0'; s++)
+        if (!continues(*s))
+            n++;
+    return n;
+}
+
+/* s after its first n columns (its end when it has fewer). */
+static const char *after_columns(const char *s, size_t n)
+{
+    for (; *s != '\0'; s++) {
+        if (continues(*s))
+            continue;
+        if (n == 0u)
+            break;
+        n--;
+    }
+    return s;
+}
+
+/* Appends the first n columns of s at out + *at; returns the columns
+ * copied. */
+static size_t put(char *out, size_t *at, const char *s, size_t n)
+{
+    size_t bytes = (size_t)(after_columns(s, n) - s);
+
+    memcpy(out + *at, s, bytes);
+    *at += bytes;
+    out[*at] = '\0';
+    return columns(s) < n ? columns(s) : n;
+}
+
 /* The first column of a label of length ll shown in room columns. */
 static size_t marquee_offset(const gbf_menu *m, size_t ll, size_t room)
 {
@@ -371,7 +415,7 @@ int gbf_menu_line(const gbf_menu *m, unsigned row, char *out)
     const gbf_menu_item *it = NULL;
     const char *label, *value;
     char buf[GBF_MENU_WIDTH + 1];
-    size_t ll, vl;
+    size_t ll, vl, at;
 
     out[0] = '\0';
     if (row == 0u) {
@@ -398,36 +442,36 @@ int gbf_menu_line(const gbf_menu *m, unsigned row, char *out)
         it->kind == GBF_MENU_RECENT ? file_name(recent_path(m, it)) : it->label;
     value = value_text(m, it, buf);
     out[0] = i == sel ? '>' : ' ';
-    ll = strlen(label);
+    at = 1;
+    ll = columns(label);
     if (i == sel && (value == NULL || *value == '\0')) {
         size_t skip = marquee_offset(m, ll, len - 1u);
 
-        label += skip;
+        label = after_columns(label, skip);
         ll -= skip;
     }
-    if (ll > len - 1u)
-        ll = len - 1u;
-    memcpy(out + 1, label, ll);
-    out[1u + ll] = '\0';
+    ll = put(out, &at, label, ll < len - 1u ? ll : len - 1u);
     if (value == NULL || *value == '\0' || 1u + ll + 2u >= len)
         return i == sel;
-    vl = strlen(value);
+    vl = columns(value);
     {
         size_t room = len - 1u - ll - 2u; /* after the label and two blanks */
         size_t start = len - (vl < room ? vl : room);
 
-        memset(out + 1u + ll, ' ', start - 1u - ll);
+        memset(out + at, ' ', start - 1u - ll);
+        at += start - 1u - ll;
         if (vl <= room) {
-            memcpy(out + start, value, vl);
+            (void)put(out, &at, value, vl);
         } else if (i == sel) {
-            memcpy(out + start, value + marquee_offset(m, vl, room), room);
+            (void)put(out, &at,
+                      after_columns(value, marquee_offset(m, vl, room)), room);
         } else if (room > 3u) {
-            memcpy(out + start, "...", 3);
-            memcpy(out + start + 3u, value + vl - (room - 3u), room - 3u);
+            (void)put(out, &at, "...", 3);
+            (void)put(out, &at, after_columns(value, vl - (room - 3u)),
+                      room - 3u);
         } else {
-            memcpy(out + start, value + vl - room, room);
+            (void)put(out, &at, after_columns(value, vl - room), room);
         }
-        out[len] = '\0';
     }
     return i == sel;
 }

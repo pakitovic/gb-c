@@ -22,7 +22,11 @@
  * in the first column marks the selected one, the label follows and the
  * value ends one column before the line's width, at least two blanks
  * after the label. A value too long for that keeps its end (a path's
- * last folder) after "...".
+ * last folder) after "...". A column is a UTF-8 code point, as SDL draws
+ * one glyph per code point (SDL_RenderDebugText(), SDL_StepUTF8()), so a
+ * cut or a step never splits a character; a line may thus take up to
+ * GBF_MENU_LINE_SIZE bytes. A combining mark (a name in NFD, as macOS
+ * may give) still takes a column of its own: SDL draws it as a glyph.
  *
  * Marquee: on the selected line, a label with no value that is too
  * long for its line (a recent ROM's file name), or a value too long for
@@ -47,8 +51,10 @@
 extern "C" {
 #endif
 
-#define GBF_MENU_DEPTH           6u    /* pages open at once */
-#define GBF_MENU_WIDTH           40u   /* widest line, without the NUL */
+#define GBF_MENU_DEPTH           6u  /* pages open at once */
+#define GBF_MENU_WIDTH           40u /* widest line, without the NUL */
+/* Bytes a line may take: a column is a UTF-8 code point, at most 4. */
+#define GBF_MENU_LINE_SIZE       (4u * GBF_MENU_WIDTH + 1u)
 #define GBF_MENU_MARQUEE_HOLD_MS 1000u /* at the start and at the end */
 #define GBF_MENU_MARQUEE_STEP_MS 150u  /* per column */
 
@@ -163,7 +169,7 @@ gbf_menu_event gbf_menu_set_folder(gbf_menu *m, const char *key,
 void gbf_menu_advance(gbf_menu *m, unsigned ms);
 
 /* The text of line row (0 the title) into out, width bytes and a NUL
- * (out holds at least GBF_MENU_WIDTH + 1 bytes). Returns 1 when the line
+ * (out holds at least GBF_MENU_LINE_SIZE bytes). Returns 1 when the line
  * is the selected one, else 0; an empty line past the last item is "". */
 int gbf_menu_line(const gbf_menu *m, unsigned row, char *out);
 
