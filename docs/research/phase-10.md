@@ -254,7 +254,14 @@ never MMM01 (SameBoy requires more than `$8000` bytes: a 32 KiB ROM's
 
 HuC1 and HuC3 carry their own LED and receiver. With no peer (phase 20),
 the receiver reads dark and the LED goes nowhere: HuC1 `$C0`, HuC3 as Q2
-settles (D2).
+settles (D2). That is docboy's model, not SameBoy's: SameBoy's receiver
+sees the cartridge's own LED (`ir_run()`, `Core/timing.c:142-193`, whose
+input is `infrared_input || cart_ir || RP & 1`, `cart_ir` being the LED a
+write's bit 0 drives in IR mode, `memory.c:1274-1281`), after a warm-up of
+`IR_WARMUP` clocks and with a decay after `IR_DECAY`, each edge blurred by a
+noise of its own formula, so a game that lights its LED reads `$C1`.
+HuC3's mode `$E` goes through the same function. Found by the review of
+step 4; the echo moves to phase 20 (D22).
 
 ### M9. HuC3's tone generator, and what GBE+ adds
 
@@ -437,8 +444,10 @@ HuC1 powers on with ROM bank 1 in its register, as docboy (`reset()`,
 `huc1.tpp:175-180`). SameBoy maps bank 1 at reset too (`GB_reset_mbc()`,
 `mbc.c:291`) but keeps `bank_low` at 0 and maps it at its next write to
 the cartridge (`memory.c:1014`), so the two part only if a game writes
-`$0000–$1FFF` or `$4000–$7FFF` before its first ROM bank; the commercial
-comparison at closing (Pokémon Card GB) shows whether one does.
+`$0000–$1FFF` or `$4000–$7FFF` before its first ROM bank. Pokémon Card GB
+does not tell them apart: its `Start` switches to bank 1 before anything
+else touches the cartridge (pret/poketcg, `src/home/start.asm:10-11`). The
+register keeps 1 (D23).
 
 ### D13. The `.sav` of the new boards
 
@@ -648,6 +657,26 @@ infrared LED (D2), it is an output of the cartridge, and it moves to phase
 20 with the HuC cartridges' infrared link. GBE+ is read for phases 20 and
 21 (M9) (maintainer's decision, 2026-12-10).
 
+### D22. The receiver reads dark; SameBoy's echo moves to phase 20
+
+HuC1's and HuC3's receivers read dark whatever their own LED does, as
+docboy's, against SameBoy's echo of the cartridge's LED (M8). The echo is
+a mechanism of the receiver, which phase 20 models with the infrared link;
+its noise is SameBoy's formula of its own `div_counter` and
+`display_cycles`, and no gate test or game of this phase sees it
+(maintainer's decision, 2026-12-10, review of step 4).
+
+### D23. HuC1's ROM bank powers on at 1
+
+HuC1's ROM bank register powers on at 1, as docboy's (`reset()`,
+`huc1.tpp:175-180`). SameBoy's register powers on at 0 and its mapping
+shows bank 1 only until its next write to the cartridge remaps it
+(`GB_reset_mbc()`, `mbc.c:291`; `memory.c:1014`): a cache of SameBoy's,
+not a mechanism of the chip (`AGENTS.md`, rule 1). Only a game that writes
+`$0000–$1FFF` or `$4000–$7FFF` before its first ROM bank would see the
+difference; none of the gate does (maintainer's decision, 2026-12-10,
+review of step 4).
+
 ## Proposed amendments to the roadmap
 
 Phase 10's deliverables say "MMM01, M161, HuC1 and HuC3, one file each.
@@ -668,6 +697,8 @@ ROMs.
 | 2026-12-10 | D19 (Q3, maintainer's decision): HuC3's clock on emulated time, minutes every 60 s and 12-bit days, kept across a reset; footer as SameBoy's with the time of the last minute; Pocket Family GB compared under 3,600 frames. |
 | 2026-12-10 | D20 (Q4, maintainer's decision): held out Pocket Bomberman, Daikaijuu Monogatari II (HuC1) and the Mani 4 in 1 Bubble Bobble, Gambaruger and R-Type II (MMM01), against SameBoy; no test ROM held out. |
 | 2026-12-10 | D21 (maintainer's decision): HuC3's tone generator not modelled, moved to phase 20 with the infrared; GBE+ and Shonumi's articles read (M9), for phases 20 and 21. |
+| 2026-12-10 | D22 (maintainer's decision, review of step 4): HuC1's and HuC3's receivers read dark, as docboy's; SameBoy's echo of the cartridge's own LED (`ir_run()`) moves to phase 20. |
+| 2026-12-10 | D23 (maintainer's decision, review of step 4): HuC1's ROM bank powers on at 1, as docboy's, not SameBoy's remap of `bank_low` (0) at its first cartridge write. |
 | 2026-12-10 | D8–D16 confirmed one at a time by the maintainer as proposed, but D15: steps 3–6 go in parallel once step 2 has merged. |
 | 2026-12-10 | D16 amended at step 1 (maintainer's decision): with its header (D17), `mbc3.c` reached 352 of 350, so the MBC3's clock moved to `cart/mbc3_rtc.c` before any board landed. |
 | 2026-12-10 | Draft: SameBoy measured on the gate ("What SameBoy does on the gate tests"); the maintainer's dumps checked against the detection rules (M7); D8–D16 proposed; Q1–Q4 open. The pre-research notes are absorbed and deleted. Phase 9 stays active until the maintainer closes it. |

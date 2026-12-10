@@ -14,16 +14,19 @@
 
 #include "cart.h"
 
-/* The receiver's byte with no light: bit 0 is the input (Pan Docs;
- * SameBoy 0xC0 | effective_ir_input; docboy 0xC0). */
+/* The receiver's byte with no light: bit 0 is the input (Pan Docs). It
+ * reads dark whatever the LED does, as docboy's 0xC0; SameBoy's receiver
+ * also sees the cartridge's own LED (ir_run(), timing.c:142-193), an echo
+ * left for phase 20 (docs/research/phase-10.md, M8, D22). */
 #define IR_DARK 0xC0u
 
 /* RAM mode, and $4000-$7FFF on bank 1 (SameBoy's reset zeroes the
  * registers and GB_reset_mbc() maps bank 1, mbc.c:291; docboy reset(),
  * huc1.tpp:175-180). SameBoy keeps that mapping only until its next
- * write to the cartridge, which maps bank_low, 0 (memory.c:1014); gb-c
- * holds 1 in the register, as docboy. They part only if a game writes
- * $0000-$1FFF or $4000-$7FFF before its first ROM bank. */
+ * write to the cartridge, which maps bank_low, 0 (memory.c:1014), a cache
+ * of its own; gb-c holds 1 in the register, as docboy (D23). They part
+ * only if a game writes $0000-$1FFF or $4000-$7FFF before its first ROM
+ * bank. */
 void gb_huc1_reset(gb_cart *cart)
 {
     gb_huc1 *m = &cart->regs.huc1;
@@ -68,8 +71,8 @@ uint8_t gb_huc1_read_ram(const gb_cart *cart, uint16_t addr)
     return cart->ram[ram_address(cart, addr)];
 }
 
-/* In IR mode a write's bit 0 drives the LED, which has no peer yet: the
- * RAM is left alone (SameBoy memory.c:1274-1282; docboy ignores it). */
+/* In IR mode a write's bit 0 drives the LED, which nothing sees yet (D22):
+ * the RAM is left alone (SameBoy memory.c:1274-1282; docboy ignores it). */
 void gb_huc1_write_ram(gb_cart *cart, uint16_t addr, uint8_t value)
 {
     if (!cart->regs.huc1.ir && cart->ram_size != 0u)
