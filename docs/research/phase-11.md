@@ -506,11 +506,28 @@ A unit test flips each byte of a state, and truncates it at every
 length, under ASan and UBSan, and expects either `GB_OK` or a refusal,
 never a fault (maintainer's decision, 2026-12-10).
 
+### D22. Chained cuts into a scrambled core (Q6)
+
+- `gb-romtest --state-every <n>` saves after every n-th instruction (n
+  prime, 7,919 by default), loads the state into the same core after
+  scrambling it, and runs on; the run's frame and audio hashes must equal
+  the uncut run's. One run per ROM.
+- The scrambling is a private helper in `tests/harness/` (it includes
+  `core.h`, as the unit tests do) linked into `gb-romtest`: it fills every
+  byte of the core with a pattern, $A5 on one run and $5A on another, and
+  puts back only what M2 lists as lent or not emulated.
+- `gb-headless --save-state-at <frame> <file>` on one run and `--state
+  <file>` on a second process must print the same hashes from that frame
+  on: the file, the envelope and a fresh core, with no garbage, which a
+  separate process cannot pour in through the public API.
+- Phase 11's first gate criterion is amended to say so (maintainer's
+  decision, 2026-12-10).
+
 ## Proposed amendments to the roadmap
 
 - Phase 11's first gate criterion: "loading into a core filled with a
   garbage pattern" applies to `gb-romtest`; the headless mode loads its
-  state file into a fresh process (Q6).
+  state file into a fresh process (D22, applied by this change).
 - Phase 9's closing table: the frontend measured 5,045 lines when phase 9
   closed (PR #144), not 4,674, which was its size at PR #128.
 
@@ -525,4 +542,5 @@ never a fault (maintainer's decision, 2026-12-10).
 | D19 | Q3: mixer values and motor line by inspection | Maintainer, 2026-12-10 |
 | D20 | Q4: boot ROM mapped needs a boot ROM | Maintainer, 2026-12-10 |
 | D21 | Q5: out-of-range values refused before any write | Maintainer, 2026-12-10 |
-| Q6–Q7 | Open | — |
+| D22 | Q6: chained cuts into a scrambled core | Maintainer, 2026-12-10 |
+| Q7 | Open | — |

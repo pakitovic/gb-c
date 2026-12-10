@@ -340,7 +340,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 - From phase 12 on, every phase serialises the state it adds and its gate includes the round-trip test for it (maintainer's decision, 2026-12-10).
 
 **Gate**
-- [ ] Round trip: on the ROMs the dossier lists, saving at a frame, loading into a core filled with a garbage pattern and running on gives the same frame and audio hashes as the run that was never cut, in `gb-romtest` and in the headless mode (maintainer's decision, 2026-12-10: this test, not structs generated from a field list, catches a forgotten field).
+- [ ] Round trip: on the ROMs the dossier lists, running on after a state is saved and loaded gives the same frame and audio hashes as the run that was never cut. In `gb-romtest` the state is saved after every 7,919th instruction and loaded into the same core filled with a garbage pattern ($A5, then $5A); in the headless mode it is saved to a file at a frame and loaded by a second process (maintainer's decisions, 2026-12-10: this test, not structs generated from a field list, catches a forgotten field; `docs/research/phase-11.md`, D22).
 - [ ] The same state, byte for byte, on all seven CI targets: the SHA-256 of a state taken at a fixed frame of each listed ROM matches a committed value.
 - [ ] Unit tests for every refusal (another version, another ROM, a truncated buffer), each leaving the core untouched; the boot ROM's bytes absent from a state; the MBC3's clock restored as saved.
 - [ ] Save and load from the slots checked on the maintainer's machine, with the `.sav` and the RTC across a load.
