@@ -23,8 +23,9 @@ timing decision cites a hardware source. SameBoy is the reference oracle.
 | 6 | Joypad and STOP | Closed |
 | 7 | Mappers and `.sav` | Closed |
 | 8 | DMG APU | Closed |
-| 9 | SDL3 frontend | In progress |
-| 10+ | Link port, peripherals and more | Not started |
+| 9 | SDL3 frontend | Closed |
+| 10 | Uncommon DMG mappers | In progress |
+| 11+ | Save states, models, link port and more | Not started |
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the full plan and each phase's gate.
 
@@ -72,7 +73,7 @@ report `skipped`, not `fail`.
 
 ### The player
 
-`gb-c`, the SDL3 player (phase 9, in progress), is built only on request.
+`gb-c`, the SDL3 player (phase 9), is built only on request.
 The build fetches SDL 3.4.22 by its commit and builds it once into the asset
 cache; `GB_SDL3_SYSTEM=ON` uses an installed SDL3 instead (Homebrew's, for
 instance). On Linux, building SDL needs the X11, Wayland and audio

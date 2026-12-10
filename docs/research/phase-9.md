@@ -11,7 +11,9 @@ change deletes; every note was checked against its source and is either
 confirmed below or corrected. Their decisions 1–13 keep their numbers as
 D1–D13.
 
-**Status: reviewed, 2026-12-09.** D1–D13 were taken by the maintainer
+**Status: reviewed, 2026-12-09; closing review and held-out run done
+2026-12-09, the maintainer's checklist passed 2026-12-10. Phase 9 closed
+by the maintainer, 2026-12-10.** D1–D13 were taken by the maintainer
 while the roadmap was refined (PRs #100, #106, #107). D14–D27 were accepted
 at the review, one by one; D13 and D22 were amended there (no hotkey saves
 the `.sav`). Q1–Q5 were put to the maintainer one at a time and are decided
@@ -1052,7 +1054,14 @@ failure is recorded with the ROM and what was seen.
    save in mGBA's packed layout loaded through the codec and written back
    in the core's 512 bytes.
 
-Result: pending (the maintainer's run).
+Result: every line passed on the maintainer's Mac, 2026-12-10. The run
+asked for polish, made before closing: the pause with the file dialog
+(PR #129); the gamepad in the menu (PRs #130, #131); long names scrolled
+as a marquee, the Video page, On/Off debug switches, Reset beside Quit and
+the rewind memory in decimal megabytes (PR #137); a reset and the menu's
+Resume lifting the pause (PR #142); the on-screen text in any corner or
+off, the VCR marks, fast forward held or toggled, the menu's selection
+wrapping and twenty recent ROMs (PR #143).
 
 ## Decision log
 
@@ -1066,3 +1075,4 @@ Result: pending (the maintainer's run).
 | D31 | Rewind differences against the key frame, as SameBoy (Q4) | 2026-12-09 | Maintainer |
 | D32 | Two held-out ROMs for the hash comparisons (Q5) | 2026-12-09 | Maintainer |
 | — | The SDL3 frontend's budget made indicative and set to 5,000 lines at closing (`AGENTS.md`) | 2026-12-09 | Maintainer |
+| Closing | Phase 9 closed by the maintainer: every gate criterion met, the checklist last (2026-12-10); phase 10 active. The two held-out ROMs now run as gate tests | 2026-12-10 | Maintainer |
