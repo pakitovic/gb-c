@@ -9,6 +9,8 @@
  *   docboy-compare trace --boot-rom FILE --rom FILE
  *                        [--max-instructions N] [--from 0000|0100]
  *   docboy-compare frames --boot-rom FILE --rom FILE --frames N
+ *                         [--input CLOCK:BUTTON:press|release]...
+ *                         [--input-file FILE]
  *
  * compare: docboy and gb-c instruction by instruction, stopping at the
  * first divergence with the 20 entries before it, in sameboy-compare's
@@ -24,7 +26,11 @@
  * frames: both cores from power-on, the picture compared at every frame
  * boundary for N frames; the first differing frame's first differing
  * lines are printed (docboy's row, then gb-c's with the equal pixels
- * blanked).
+ * blanked). --input and --input-file give both cores the same input
+ * script, as sameboy-compare frames takes it (tools/common/script.h):
+ * clock inputs only, from the $0100 handoff. docboy's side lands an input
+ * when the opcode fetch after its time is issued, one M-cycle later than
+ * gb-c's (docboy_side.h), which only a JOYP read in that M-cycle sees.
  *
  * Synthetic ROMs: write one with `sameboy-compare make-rom`.
  *
@@ -34,6 +40,7 @@
 #include "compare.h"
 #include "docboy_side.h"
 #include "gbc_side.h"
+#include "script.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -59,6 +66,7 @@ typedef struct options {
     uint64_t frames;
     int from_power_on;
     int ignore_pcmem;
+    rt_script script;
 } options;
 
 static void usage(void)
@@ -69,7 +77,9 @@ static void usage(void)
           "                         [--ignore pcmem]\n"
           "  docboy-compare trace --boot-rom FILE --rom FILE "
           "[--max-instructions N] [--from 0000|0100]\n"
-          "  docboy-compare frames --boot-rom FILE --rom FILE --frames N\n",
+          "  docboy-compare frames --boot-rom FILE --rom FILE --frames N\n"
+          "                        [--input CLOCK:BUTTON:press|release]... "
+          "[--input-file FILE]\n",
           stderr);
 }
 
@@ -111,11 +121,50 @@ static int read_file(const char *path, uint8_t **data, size_t *size)
     return 0;
 }
 
+/* Adds the inputs of a script file, as sameboy-compare's --input-file:
+ * one WHEN:BUTTON:ACTION per line; blank lines and lines starting with '#'
+ * are skipped. Returns 0, or -1 on a bad line. */
+static int add_input_file(rt_script *script, const char *path)
+{
+    FILE *f = fopen(path, "r");
+    char line[128];
+    unsigned long n = 0;
+
+    if (f == NULL) {
+        fprintf(stderr, "docboy-compare: cannot open %s\n", path);
+        return -1;
+    }
+    while (fgets(line, sizeof line, f) != NULL) {
+        size_t len = strcspn(line, "\r\n");
+        char *start = line;
+
+        n++;
+        if (line[len] == '\0' && !feof(f)) {
+            fprintf(stderr, "docboy-compare: %s:%lu is too long\n", path, n);
+            fclose(f);
+            return -1;
+        }
+        line[len] = '\0';
+        while (*start == ' ' || *start == '\t')
+            start++;
+        if (*start == '\0' || *start == '#')
+            continue;
+        if (!rt_script_add(script, start)) {
+            fprintf(stderr, "docboy-compare: bad input at %s:%lu\n", path, n);
+            fclose(f);
+            return -1;
+        }
+    }
+    fclose(f);
+    return 0;
+}
+
 static int parse_options(int argc, char **argv, options *o)
 {
     int i;
 
     memset(o, 0, sizeof *o);
+    rt_script_init(&o->script);
     o->max_instructions = UINT64_MAX;
     if (argc < 2)
         return -1;
@@ -134,6 +183,14 @@ static int parse_options(int argc, char **argv, options *o)
             if (strcmp(value, "0000") == 0)
                 o->from_power_on = 1;
             else if (strcmp(value, "0100") != 0)
+                return -1;
+        } else if (strcmp(arg, "--input") == 0) {
+            if (!rt_script_add(&o->script, value)) {
+                fprintf(stderr, "docboy-compare: bad input '%s'\n", value);
+                return -1;
+            }
+        } else if (strcmp(arg, "--input-file") == 0) {
+            if (add_input_file(&o->script, value) != 0)
                 return -1;
         } else if (strcmp(arg, "--ignore") == 0) {
             if (strcmp(value, "pcmem") != 0)
@@ -313,6 +370,19 @@ static void show_frame_diff(const uint8_t *db, const uint8_t *gc)
     }
 }
 
+/* gb-c hands over a frame the LCD does not show as GB_PIXEL_LCD_OFF
+ * (gb/gb.h, 4), as SameBoy does; docboy's blank LCD is white (0) and it has
+ * no such frames, so the blank pixel is compared as white. */
+static void blank_as_white(uint8_t *shades)
+{
+    size_t i;
+
+    for (i = 0; i < FRAME_PIXELS; i++) {
+        if (shades[i] > 3u)
+            shades[i] = 0u;
+    }
+}
+
 static int run_frames(const options *o)
 {
     sides s;
@@ -324,7 +394,17 @@ static int run_frames(const options *o)
         fputs("docboy-compare: frames needs --frames\n", stderr);
         return EXIT_USAGE;
     }
+    for (f = 0; f < o->script.count; f++) {
+        if (o->script.inputs[f].trigger != RT_TRIGGER_CLOCK) {
+            fputs("docboy-compare: frames takes clock inputs only\n", stderr);
+            return EXIT_USAGE;
+        }
+    }
     rc = open_sides(o, 1, &s);
+    if (rc == 0 && o->script.count > 0) {
+        gbdc_docboy_set_script(s.db, &o->script);
+        gbsc_gbc_set_script(s.gc, &o->script);
+    }
     if (rc == 0) {
         db_px = malloc(FRAME_PIXELS);
         gc_px = malloc(FRAME_PIXELS);
@@ -339,6 +419,7 @@ static int run_frames(const options *o)
             break;
         }
         gbsc_gbc_frame(s.gc, gc_px);
+        blank_as_white(gc_px);
         if (memcmp(db_px, gc_px, FRAME_PIXELS) != 0) {
             printf("frame %" PRIu64 " differs\n", f);
             show_frame_diff(db_px, gc_px);

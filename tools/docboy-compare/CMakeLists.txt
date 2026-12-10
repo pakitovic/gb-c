@@ -70,11 +70,13 @@ endforeach()
 target_compile_definitions(docboy PUBLIC ENABLE_TESTS)
 
 # The docboy side: C++17 behind a C interface (docboy_side.h). It takes
-# only compare.h's entry type from gbsc, not gbsc's strict C warnings,
+# only compare.h's entry type from gbsc and script.h's input script from
+# bench_common (linked into the executable), not their strict C warnings,
 # which docboy's headers do not meet.
 add_library(gbdc_docboy STATIC docboy_side.cpp)
 target_include_directories(gbdc_docboy PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
-  "${PROJECT_SOURCE_DIR}/tools/sameboy-compare")
+  "${PROJECT_SOURCE_DIR}/tools/sameboy-compare"
+  "${PROJECT_SOURCE_DIR}/tools/common")
 target_compile_definitions(gbdc_docboy PRIVATE
   GBDC_DOCBOY_COMMIT="${GB_DOCBOY_COMMIT}")
 target_link_libraries(gbdc_docboy PRIVATE docboy utils)
@@ -83,5 +85,8 @@ target_link_libraries(gbdc_docboy PRIVATE docboy utils)
 # comparator (gbsc, built on every configuration).
 add_executable(docboy-compare main.c
   "${PROJECT_SOURCE_DIR}/tools/sameboy-compare/gbc_side.c")
-target_link_libraries(docboy-compare PRIVATE gbdc_docboy gbsc gb::core)
+# gbc_side.c feeds gb-c's audio callback to the output module (gb::audio)
+# and its input script comes from bench_common (tools/common/script.h).
+target_link_libraries(docboy-compare PRIVATE gbdc_docboy gbsc bench_common
+  gb::core gb::audio)
 set_target_properties(docboy-compare PROPERTIES LINKER_LANGUAGE CXX)
