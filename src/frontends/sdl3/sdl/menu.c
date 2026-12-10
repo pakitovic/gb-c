@@ -104,8 +104,11 @@ static const char *const rewind_names[] = {"Off",   "10 s",  "30 s",  "1 min",
                                            "2 min", "5 min", "10 min"};
 static const char *const megabyte_values[] = {"64", "128", "256", "512",
                                               "1024"};
-static const char *const megabyte_names[] = {"64 MiB", "128 MiB", "256 MiB",
-                                             "512 MiB", "1 GiB"};
+/* MB and GB as most players read them, for 2^20 and 2^30 bytes (main.c
+ * takes the value as MiB), so that a value fits the six columns
+ * "Rewind mem" leaves on a 20-column line (loop/menu.h). */
+static const char *const megabyte_names[] = {"64 MB", "128 MB", "256 MB",
+                                             "512 MB", "1 GB"};
 static const char *const direction_values[] = {"dpad", "stick", "both"};
 static const char *const direction_names[] = {"D-pad", "Stick", "Both"};
 static const char *const rumble_values[] = {"off", "weak", "strong"};
