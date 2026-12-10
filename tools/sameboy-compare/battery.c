@@ -3,25 +3,37 @@
  */
 #include "battery.h"
 
-int gbsc_cart_has_rtc(uint8_t cart_type)
+gbsc_footer gbsc_cart_footer(uint8_t cart_type)
 {
-    return cart_type == 0x0Fu || cart_type == 0x10u;
+    if (cart_type == 0x0Fu || cart_type == 0x10u)
+        return GBSC_FOOTER_MBC3;
+    return cart_type == 0xFEu ? GBSC_FOOTER_HUC3 : GBSC_FOOTER_NONE;
+}
+
+/* Where the footer's time starts, or size when the buffer holds none. */
+static size_t time_at(size_t size, gbsc_footer footer)
+{
+    if (footer == GBSC_FOOTER_MBC3 && size >= GBSC_RTC_FOOTER)
+        return size - GBSC_RTC_FOOTER_TIME;
+    if (footer == GBSC_FOOTER_HUC3 && size >= GBSC_HUC3_FOOTER)
+        return size - GBSC_HUC3_FOOTER;
+    return size;
 }
 
 gbsc_battery_diff gbsc_battery_compare(const uint8_t *left, size_t left_size,
                                        const uint8_t *right, size_t right_size,
-                                       int has_rtc)
+                                       gbsc_footer footer)
 {
     gbsc_battery_diff d = {GBSC_BATTERY_SAME, 0u, 0u, 0u};
-    size_t end = left_size, i;
+    size_t skip = time_at(left_size, footer), i;
 
     if (left_size != right_size) {
         d.status = GBSC_BATTERY_SIZE;
         return d;
     }
-    if (has_rtc && end >= GBSC_RTC_FOOTER)
-        end -= GBSC_RTC_FOOTER_TIME;
-    for (i = 0; i < end; i++) {
+    for (i = 0; i < left_size; i++) {
+        if (i >= skip && i < skip + GBSC_RTC_FOOTER_TIME)
+            continue;
         if (left[i] != right[i]) {
             d.status = GBSC_BATTERY_BYTE;
             d.offset = i;
@@ -33,9 +45,10 @@ gbsc_battery_diff gbsc_battery_compare(const uint8_t *left, size_t left_size,
     return d;
 }
 
-uint64_t gbsc_battery_time(const uint8_t *buffer, size_t size)
+uint64_t gbsc_battery_time(const uint8_t *buffer, size_t size,
+                           gbsc_footer footer)
 {
-    const uint8_t *p = buffer + size - GBSC_RTC_FOOTER_TIME;
+    const uint8_t *p = buffer + time_at(size, footer);
     uint64_t t = 0;
     unsigned i;
 
@@ -44,9 +57,10 @@ uint64_t gbsc_battery_time(const uint8_t *buffer, size_t size)
     return t;
 }
 
-void gbsc_battery_set_time(uint8_t *buffer, size_t size, uint64_t unix_time)
+void gbsc_battery_set_time(uint8_t *buffer, size_t size, gbsc_footer footer,
+                           uint64_t unix_time)
 {
-    uint8_t *p = buffer + size - GBSC_RTC_FOOTER_TIME;
+    uint8_t *p = buffer + time_at(size, footer);
     unsigned i;
 
     for (i = 0; i < GBSC_RTC_FOOTER_TIME; i++)
