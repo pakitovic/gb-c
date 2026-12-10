@@ -88,9 +88,10 @@ static const char *current_text(const gbs_app *app)
 
 /* Lines of 20 characters at most, split at '\n', each on a black box
  * only as wide as its text, in the picture's corner the hud setting
- * names (GBS_HUD_*), so that it covers as little of the game as it
- * can. */
-static void draw_text(gbs_app *app, const char *text, unsigned hud)
+ * names (GBS_HUD_*), 1 pixel from its edge, so that it covers as
+ * little of the game as it can; or, with full, on a band across the
+ * picture, which covers the menu's rows whole. */
+static void draw_text(gbs_app *app, const char *text, unsigned hud, int full)
 {
     int top = (hud & GBS_HUD_TOP) != 0u;
     int right = (hud & GBS_HUD_RIGHT) != 0u;
@@ -109,17 +110,21 @@ static void draw_text(gbs_app *app, const char *text, unsigned hud)
     if (count < 3u && used > 0u)
         lines[count++][used] = '\0';
     for (i = 0; i < count; i++) {
-        float y = top ? (float)(1 + (int)i * (TEXT_PX + 2) + 1)
-                      : (float)(GB_SCREEN_HEIGHT
-                                - (int)(count - i) * (TEXT_PX + 2) - 2);
-        float w = (float)(strlen(lines[i]) * TEXT_PX + 4u);
+        float y =
+            top ? (float)(2 + (int)i * (TEXT_PX + 2))
+                : (float)(GB_SCREEN_HEIGHT - (int)(count - i) * (TEXT_PX + 2));
+        /* A full line of 20 glyphs is 160 pixels: no margin is left. */
+        float w = full ? (float)GB_SCREEN_WIDTH
+                       : SDL_min((float)(strlen(lines[i]) * TEXT_PX + 4u),
+                                 (float)GB_SCREEN_WIDTH);
         float x = right ? (float)GB_SCREEN_WIDTH - w : 0.0f;
+        float tx = x + (w - (float)(strlen(lines[i]) * TEXT_PX)) / 2.0f;
         SDL_FRect band = {x, y - 1.0f, w, (float)(TEXT_PX + 2)};
 
         (void)SDL_SetRenderDrawColor(app->renderer, 0, 0, 0, 255);
         (void)SDL_RenderFillRect(app->renderer, &band);
         (void)SDL_SetRenderDrawColor(app->renderer, 255, 255, 255, 255);
-        (void)SDL_RenderDebugText(app->renderer, x + 2.0f, y, lines[i]);
+        (void)SDL_RenderDebugText(app->renderer, full ? 2.0f : tx, y, lines[i]);
     }
 }
 
@@ -149,11 +154,11 @@ void gbs_video_present(gbs_app *app)
         /* A message over the menu's last lines (an option that applies
          * later, a switch toggled). */
         if (app->message[0] != '\0' && SDL_GetTicks() < app->message_until)
-            draw_text(app, app->message, 0u);
+            draw_text(app, app->message, 0u, 1);
     } else if (text != NULL
                && (app->options.hud != GBS_HUD_OFF || !app->have_rom)) {
         /* Off hides it all but the hint shown with no ROM. */
-        draw_text(app, text, app->options.hud);
+        draw_text(app, text, app->options.hud, 0);
     }
     (void)SDL_RenderPresent(app->renderer);
 }

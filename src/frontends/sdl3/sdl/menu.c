@@ -115,6 +115,8 @@ static const char *const direction_values[] = {"dpad", "stick", "both"};
 static const char *const direction_names[] = {"D-pad", "Stick", "Both"};
 static const char *const hud_values[] = {"bottom-left", "bottom-right",
                                          "top-left", "top-right", "off"};
+_Static_assert(SDL_arraysize(hud_values) == GBS_HUD_OFF + 1u,
+               "hud_values follows the GBS_HUD_* bits (config.c)");
 /* Each fits the ten columns "HUD" leaves (loop/menu.h). */
 static const char *const hud_names[] = {"Bottom L", "Bottom R", "Top L",
                                         "Top R", "Off"};

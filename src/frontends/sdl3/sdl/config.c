@@ -113,6 +113,9 @@ static const char *const rumble_names[3] = {"off", "weak", "strong"};
 /* In the order of GBS_HUD_RIGHT and GBS_HUD_TOP, then GBS_HUD_OFF. */
 static const char *const hud_names[5] = {"bottom-left", "bottom-right",
                                          "top-left", "top-right", "off"};
+_Static_assert(GBS_HUD_RIGHT == 1u && GBS_HUD_TOP == 2u && GBS_HUD_OFF == 4u
+                   && SDL_arraysize(hud_names) == 5u,
+               "hud_names follows the GBS_HUD_* bits");
 static const char *const direction_names[3] = {"dpad", "stick", "both"};
 
 const char *gbs_action_name(gbs_action action)
@@ -248,7 +251,8 @@ static void read_options(gbs_app *app)
     o->palette = (gbf_palette_id)pick(gbf_settings_get(s, "palette"),
                                       palette_names, GBF_PALETTE_COUNT, 1);
     o->blending = gbf_settings_get_int(s, "blending", 1, 0, 1) != 0;
-    o->hud = pick(gbf_settings_get(s, "hud"), hud_names, 5, 0);
+    o->hud = pick(gbf_settings_get(s, "hud"), hud_names,
+                  (unsigned)SDL_arraysize(hud_names), 0);
     o->volume = (unsigned)gbf_settings_get_int(s, "volume", 100, 0, 100);
     o->mute = gbf_settings_get_int(s, "mute", 0, 0, 1) != 0;
     fast = gbf_settings_get_int(s, "fast_forward", 0, 0, 4);
