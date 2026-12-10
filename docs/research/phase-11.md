@@ -80,9 +80,9 @@ and the units' headers already answer it.
   codecs 53 of 300. The SDL3 frontend measures **5,045** lines today
   (`git ls-files src/frontends/sdl3` without `CMakeLists.txt`), already over
   its indicative 5,000: phase 9's closing table (4,674) was measured at
-  PR #128, before the polish of PRs #129–#143. Reported here so the
-  maintainer sets the figure again knowing it (D6 allows the frontend to
-  pass it, reported when the phase closes).
+  PR #128, before the polish of PRs #129–#143. The maintainer set the
+  figure to 6,500 for this phase's slots, hotkeys and menu entries
+  (2026-12-10; D24).
 
 ## Mechanisms in scope
 
@@ -538,13 +538,22 @@ unit tests for the MBC2, MMM01, M161 and HuC1 states. Held out: docboy
 Pocket Family GB and Pokémon Card GB, round trip in `gb-romtest`,
 skipped in CI (maintainer's decision, 2026-12-10).
 
+### D24. The frontend's indicative figure becomes 6,500
+
+The SDL3 frontend had 5,045 lines when phase 9 closed, over the 5,000 set
+then. Its indicative figure becomes 6,500, room for this phase's ten
+slots, hotkeys, menu entries and `gb-headless --state`; it stays
+indicative (`AGENTS.md`). Phase 9's dossier, the roadmap and `AGENTS.md`
+are corrected to say so (maintainer's decision, 2026-12-10).
+
 ## Proposed amendments to the roadmap
 
 - Phase 11's first gate criterion: "loading into a core filled with a
   garbage pattern" applies to `gb-romtest`; the headless mode loads its
   state file into a fresh process (D22, applied by this change).
 - Phase 9's closing table: the frontend measured 5,045 lines when phase 9
-  closed (PR #144), not 4,674, which was its size at PR #128.
+  closed (PR #144), not 4,674, which was its size at PR #128. Applied
+  after this dossier, with the new figure of D24.
 
 ## Decision log
 
@@ -559,3 +568,4 @@ skipped in CI (maintainer's decision, 2026-12-10).
 | D21 | Q5: out-of-range values refused before any write | Maintainer, 2026-12-10 |
 | D22 | Q6: chained cuts into a scrambled core | Maintainer, 2026-12-10 |
 | D23 | Q7: the ROM lists and the held-out tests | Maintainer, 2026-12-10 |
+| D24 | The frontend's indicative figure becomes 6,500 | Maintainer, 2026-12-10 |

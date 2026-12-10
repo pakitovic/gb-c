@@ -282,7 +282,7 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 - The debug switches (`docs/research/debug-layers.md`): BG, window and object layers, masked as a pixel leaves the FIFO, with the debug-only window flag per FIFO load; and a mute switch for each of the four audio channels at the mix, in the output module `src/audio/`, where SameBoy keeps its `GB_set_channel_muted()` (its output stage, `Core/apu.c`; `docs/research/phase-9.md`, D28), so the core gets no mute state. Neither changes emulated state or timing. Always compiled in and applied as masks with no branch in the hot loop, so every build has them; the API, one mask of hidden layers and one of muted channels, is settled in the dossier (maintainer's decisions, 2026-12-03, 2026-12-06 and 2026-12-07).
 - The persistence layer (`docs/research/persistence-layer.md`): a library of its own, outside the core and the frontends, in two levels, buffer-to-buffer codecs with no I/O and no clock, and files with atomic writes. It never changes the core. Save files in other layouts, such as mGBA's MBC2 RAM packed two cells to a byte in 256 bytes against the 512 of BGB, VBA-M, Gambatte and SameBoy, are converted there, never by the core, which reads only phase 7's `.sav`; further cases are placed when they appear. When to save is the frontend's policy, which compares copies of the `.sav` about once a second (maintainer's decisions, 2026-12-07).
 - CI: the loop with no SDL, the codecs and the headless mode build and run on all seven targets, big-endian and ILP32 included; the SDL3 layer builds on the native Linux, macOS and Windows jobs against an SDL3 release pinned by its full commit hash, which git checks every fetched object against, as SameBoy is pinned, and cached outside the repository (maintainer's decisions, 2026-12-07; amended 2026-12-09, `docs/research/phase-9.md`, D14, "The CI, as built").
-- A budget row for the SDL3 frontend in `AGENTS.md`: 3,000 lines without tests, about 1,000 of them for the menu (maintainer's decision, 2026-12-07). The row is indicative only, unlike the core's strict budgets, and was set to 5,000 at closing, with the frontend at 4,674 (maintainer's decision, 2026-12-09).
+- A budget row for the SDL3 frontend in `AGENTS.md`: 3,000 lines without tests, about 1,000 of them for the menu (maintainer's decision, 2026-12-07). The row is indicative only, unlike the core's strict budgets, and was set to 5,000 at closing (maintainer's decision, 2026-12-09), on a count of 4,674 taken at PR #128; the frontend had 5,045 lines when phase 9 closed, and the figure became 6,500 when phase 11 started (maintainer's decision, 2026-12-10).
 
 Later phases add their own frontend parts (link sessions, printer output, camera input).
 
@@ -295,7 +295,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 - [x] Day-to-day use checked on the maintainer's machine against the dossier's checklist: opening a ROM, input from keyboard and gamepad, sound with no breaks, rewind, fast forward, palettes and frame blending, the menu and every basic option, the layer and channel switches, rumble, and the `.sav` with the RTC across sessions. Every line passed on 2026-12-10; the polish it asked for came in PRs #129–#131, #137, #142 and #143 (`docs/research/phase-9.md`, "The maintainer's checklist").
 - [x] Dossier review done.
 - [x] **Held-out** tests run at the end: docboy `joypad/interactive_visual/joypad_buttons_dpad` and Blargg `oam_bug/oam_bug.gb` through the headless mode's hash and rewind comparisons (`docs/research/phase-9.md`, D32). Failures are analysed, not patched. Both passed on their first run (`docs/research/phase-9.md`, "Held-out run").
-- [x] SDL3 frontend within its indicative budget, set to 5,000 lines at closing (planned at 3,000; maintainer's decision, 2026-12-09), and the persistence codecs and files within their 300 each (`AGENTS.md`): 4,674, 53 and 246 at closing.
+- [x] SDL3 frontend within its indicative budget, set to 5,000 lines at closing (planned at 3,000; maintainer's decision, 2026-12-09), and the persistence codecs and files within their 300 each (`AGENTS.md`): 53 and 246 at closing; the frontend had 5,045 lines at closing (PR #144), not the 4,674 first reported, which were its size at PR #128, and its figure became 6,500 when phase 11 started (maintainer's decision, 2026-12-10).
 
 ---
 
@@ -346,7 +346,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 - [ ] Save and load from the slots checked on the maintainer's machine, with the `.sav` and the RTC across a load.
 - [ ] Dossier review done.
 - [ ] **Held-out** tests run at the end, named in the dossier. Failures are analysed, not patched.
-- [ ] `src/core/state.c` within 600 lines, the persistence codecs within their 300, and the SDL3 frontend's size reported against its indicative 5,000 (`AGENTS.md`).
+- [ ] `src/core/state.c` within 600 lines, the persistence codecs within their 300, and the SDL3 frontend's size reported against its indicative 6,500 (`AGENTS.md`; maintainer's decision, 2026-12-10).
 
 ---
 
