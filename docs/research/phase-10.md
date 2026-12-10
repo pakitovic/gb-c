@@ -537,7 +537,7 @@ open, each settled by the oracles:
   good: its accurate clock never counts (M6), and its sync-to-host count
   rolls the day only at exactly 1,440 minutes (`timing.c:349-353`). A
   departure from SameBoy, pinned by `test_huc3` ("a lost clock after a
-  minute").
+  minute"), kept by the maintainer's decision.
 - A reset puts back the chip's registers (mode 0, ROMB 1, RAMB 0, the
   mailbox's command and argument) and keeps what the microcontroller
   holds on the coin cell: memory, address, last result and clock (D19).
@@ -750,4 +750,5 @@ ROMs.
 | 2026-12-10 | D23 (maintainer's decision, review of step 4): HuC1's ROM bank powers on at 1, as docboy's, not SameBoy's remap of `bank_low` (0) at its first cartridge write. |
 | 2026-12-10 | D8–D16 confirmed one at a time by the maintainer as proposed, but D15: steps 3–6 go in parallel once step 2 has merged. |
 | 2026-12-10 | D16 amended at step 1 (maintainer's decision): with its header (D17), `mbc3.c` reached 352 of 350, so the MBC3's clock moved to `cart/mbc3_rtc.c` before any board landed. |
+| 2026-12-10 | HuC3 at step 6 (maintainer's decision, review of #149): a lost clock reads lost until its first emulated minute, as docboy's `tick_rtc()` (D19), not for good as SameBoy's; recorded as a departure and pinned by `test_huc3`. |
 | 2026-12-10 | Draft: SameBoy measured on the gate ("What SameBoy does on the gate tests"); the maintainer's dumps checked against the detection rules (M7); D8–D16 proposed; Q1–Q4 open. The pre-research notes are absorbed and deleted. Phase 9 stays active until the maintainer closes it. |
