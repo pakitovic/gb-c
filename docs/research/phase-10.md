@@ -322,8 +322,8 @@ Proposed for the review:
 
 The first step moves `cart.c` and `mbc{1,2,3,5}.c` to `src/core/cart/`
 (`sources.mk` gains the folder prefix) in a `refactor:` commit with no
-change of behaviour, every test green before and after. Where the
-mapper structs go is Q1.
+change of behaviour, every test green before and after. The mapper
+structs move with them (Q1, D17).
 
 ### D9. The loader's table and order
 
@@ -490,6 +490,22 @@ compared frame by frame with SameBoy from power-on with an input script
 that reaches play (local, `skipped` in CI). No test ROM is held out: the
 gate's test ROMs are the only ones these boards have.
 
+## Decisions taken on the open questions
+
+### D17. One header per mapper, counted with its file (Q1)
+
+Each mapper's registers leave `core.h` for a header of its own in
+`src/core/cart/` (`mbc3.h` with `gb_mbc3` and the functions `mbc3.c`
+exports), counted with its `.c` against the 350 lines; `cart/cart.h`
+holds `gb_cart`, its union and the loader's interface, counted with
+`cart.c` against the 500. `core.h` includes `cart/cart.h` so that
+`gb_core_t` still holds the whole machine by value (`AGENTS.md`, rules 5
+and 6). The move is part of D8's `refactor:` step. The other units'
+structs (APU, PPU, timer, serial, joypad, DMA, bus) stay in `core.h` for
+now: splitting them the same way, so that every budget counts its header,
+is a separate `refactor:` outside this phase, to be scheduled by the
+maintainer (maintainer's decision, 2026-12-10).
+
 ## Proposed amendments to the roadmap
 
 None before Q1–Q4 are settled. If Q2 is A, phase 10's deliverables say
@@ -501,4 +517,5 @@ SameBoy's" instead of "the others follow SameBoy".
 | Date | Decision |
 |---|---|
 | 2026-12-10 | D1–D7 (maintainer, roadmap refinement, PR #132). |
+| 2026-12-10 | D17 (Q1, maintainer's decision): one header per mapper in `src/core/cart/`, counted with its file; `gb_cart` in `cart/cart.h`, counted with `cart.c`. Splitting the rest of `core.h` per unit is a separate refactor. |
 | 2026-12-10 | Draft: SameBoy measured on the gate ("What SameBoy does on the gate tests"); the maintainer's dumps checked against the detection rules (M7); D8–D16 proposed; Q1–Q4 open. The pre-research notes are absorbed and deleted. Phase 9 stays active until the maintainer closes it. |
