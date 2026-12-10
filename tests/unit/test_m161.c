@@ -124,6 +124,17 @@ static void test_later_writes_are_ignored(gbt_ctx *t)
     bench_free(zero);
 }
 
+/* The latch has three outputs: on a 512 KiB image, where a fourth bit
+ * would reach bank 8, a write of $08 maps bank 0 (docboy keep_bits<3>). */
+static void test_latch_is_three_bits(gbt_ctx *t)
+{
+    bench *b = bench_new(0x80000u);
+
+    w(b, 0x0000u, 0x08);
+    GBT_CHECK(t, bank(b) == 0);
+    bench_free(b);
+}
+
 /* A bank past a smaller ROM's end wraps on its size: four banks in 128
  * KiB, so bank 6 maps bank 2 (docboy mask_by_pow2; gb_cart's rom_mask). */
 static void test_banks_wrap_on_rom_size(gbt_ctx *t)
@@ -175,6 +186,7 @@ int main(void)
         {"power-on maps bank 0", test_power_on_maps_bank_0},
         {"first write latches bits 0-2", test_first_write_latches_bits_0_to_2},
         {"later writes are ignored", test_later_writes_are_ignored},
+        {"latch is three bits", test_latch_is_three_bits},
         {"banks wrap on ROM size", test_banks_wrap_on_rom_size},
         {"no RAM", test_no_ram},
         {"reset opens the latch", test_reset_opens_the_latch},

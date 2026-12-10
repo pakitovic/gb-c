@@ -429,8 +429,9 @@ RAM bank 3 bits masked by the RAM size, no RAM enable, IR mode reading
 
 As built (step 4), each in a file of its own, `cart/m161.c` and
 `cart/huc1.c`, with `test_m161` and `test_huc1`. M161 has no RAM, so
-nothing drives `$A000–$BFFF` and the bus answers, as with ROM only; a write
-there does not close the latch. HuC1's IR mode drives the bus even with no
+nothing drives `$A000–$BFFF` and the external data bus answers with its
+last value (phase 8, D30), as with ROM only, where docboy returns a driven
+`$FF` (`read_ram()`, `m161.tpp`); a write there does not close the latch. HuC1's IR mode drives the bus even with no
 RAM, as SameBoy reads the port before it looks for RAM (`memory.c:409-411`).
 HuC1 powers on with ROM bank 1 in its register, as docboy (`reset()`,
 `huc1.tpp:175-180`). SameBoy maps bank 1 at reset too (`GB_reset_mbc()`,
