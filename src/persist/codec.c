@@ -9,8 +9,21 @@
  * _GBMBC2Read(); sramSize 0x100 in src/gb/mbc.c). The core keeps one cell
  * per byte, as SameBoy (docs/research/phase-7.md, D1). gb-cycle writes its
  * MBC2 saves this way, so they load through here (phase-9.md, D22, D26).
+ *
+ * The save-state envelope (phase-11.md, M8, D18): a 44-byte header before
+ * the core's state, little-endian as the state itself (M3), which names the
+ * ROM by its SHA-256. The core checks its own magic, version, model and
+ * length; the envelope refuses a file of another ROM before the core sees
+ * it, since the core cannot tell two ROMs with one header apart (D15).
  */
 #include "gb/gb_persist.h"
+
+#include <string.h>
+
+static const uint8_t state_magic[4] = {'G', 'B', 'S', 'F'};
+
+_Static_assert(GB_PERSIST_STATE_HEADER_SIZE == 8u + GB_PERSIST_SHA256_SIZE + 4u,
+               "magic, version, ROM digest, state length");
 
 _Static_assert(GB_PERSIST_MBC2_CELLS == 2u * GB_PERSIST_MBC2_PACKED_SIZE,
                "two MBC2 cells to a packed byte");
@@ -49,5 +62,58 @@ gb_persist_status gb_persist_mbc2_pack(const uint8_t *cells, size_t cells_size,
     for (i = 0; i < GB_PERSIST_MBC2_PACKED_SIZE; i++)
         packed[i] = (uint8_t)((cells[2u * i] & 0x0Fu)
                               | ((cells[2u * i + 1u] & 0x0Fu) << 4));
+    return GB_PERSIST_OK;
+}
+
+static void put_u32(uint8_t *p, uint32_t v)
+{
+    unsigned i;
+
+    for (i = 0; i < 4u; i++)
+        p[i] = (uint8_t)(v >> (8u * i));
+}
+
+static uint32_t get_u32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16)
+           | ((uint32_t)p[3] << 24);
+}
+
+gb_persist_status
+gb_persist_state_header(const uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE],
+                        size_t state_size, uint8_t *out, size_t out_size)
+{
+    if (rom_sha256 == NULL || out == NULL
+        || out_size < GB_PERSIST_STATE_HEADER_SIZE
+        || (uint64_t)state_size > 0xFFFFFFFFu)
+        return GB_PERSIST_INVALID_ARGUMENT;
+    memcpy(out, state_magic, sizeof state_magic);
+    put_u32(out + 4, GB_PERSIST_STATE_VERSION);
+    memcpy(out + 8, rom_sha256, GB_PERSIST_SHA256_SIZE);
+    put_u32(out + 8 + GB_PERSIST_SHA256_SIZE, (uint32_t)state_size);
+    return GB_PERSIST_OK;
+}
+
+gb_persist_status
+gb_persist_state_open(const uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE],
+                      const uint8_t *file, size_t file_size,
+                      const uint8_t **state, size_t *state_size)
+{
+    size_t body;
+
+    if (rom_sha256 == NULL || file == NULL || state == NULL
+        || state_size == NULL)
+        return GB_PERSIST_INVALID_ARGUMENT;
+    if (file_size < GB_PERSIST_STATE_HEADER_SIZE
+        || memcmp(file, state_magic, sizeof state_magic) != 0
+        || get_u32(file + 4) != GB_PERSIST_STATE_VERSION)
+        return GB_PERSIST_BAD_STATE;
+    body = file_size - GB_PERSIST_STATE_HEADER_SIZE;
+    if ((uint64_t)body != get_u32(file + 8 + GB_PERSIST_SHA256_SIZE))
+        return GB_PERSIST_BAD_STATE;
+    if (memcmp(file + 8, rom_sha256, GB_PERSIST_SHA256_SIZE) != 0)
+        return GB_PERSIST_WRONG_ROM;
+    *state = file + GB_PERSIST_STATE_HEADER_SIZE;
+    *state_size = body;
     return GB_PERSIST_OK;
 }
