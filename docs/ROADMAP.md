@@ -4,7 +4,7 @@ Each phase has a scope, deliverables and a **gate**: objective criteria that mus
 
 States: `[ ]` pending · `[~]` in progress · `[x]` closed
 
-> **Active phase: 9.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
+> **Active phase: 10.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
 
 Every phase follows the cycle in `AGENTS.md`: research dossier → development → dossier review → held-out run.
 
@@ -265,7 +265,7 @@ The ladder follows the phase 4 dossier (`docs/research/phase-4.md`, D5–D7): da
 
 ---
 
-## Phase 9 — SDL3 frontend `[~]`
+## Phase 9 — SDL3 frontend `[x]`
 
 **Scope:** a frontend for day-to-day use on PC, built on SDL3, with rewind and fast forward; the debug switches with their UI (layers in the core, channel mutes in the output module); and the persistence layer's first library. The frontend drives emulated time itself, since the core never paces itself (`AGENTS.md`, rule 7), and it reaches the core only through `include/gb/gb.h` and phase 8's output module (`include/gb/gb_audio.h`). Research dossier: `docs/research/phase-9.md`.
 
@@ -292,14 +292,14 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 - [x] Unit tests for the debug switches: a hidden layer and a muted channel change no timing and no emulated state (`STAT`, `LY`, interrupts, `NR52`, the channel's own counters), each mask hides what `docs/research/debug-layers.md` says, and the BG and window switches together match SameBoy's background switch: `test_ppu` (`test_layers_*`), `test_audio` (`test_mute_*`) and `sameboy_frames_dmg-acid2_hide-*`.
 - [x] Unit tests for the persistence codecs (mGBA's packed MBC2 RAM both ways) and for atomic file writes: `test_persist_codec`, `test_persist_file`.
 - [x] The SDL3 frontend builds warning-free on the native Linux, macOS and Windows jobs against the pinned SDL3 (PR #127; main at `9bf8f10`).
-- [ ] Day-to-day use checked on the maintainer's machine against the dossier's checklist: opening a ROM, input from keyboard and gamepad, sound with no breaks, rewind, fast forward, palettes and frame blending, the menu and every basic option, the layer and channel switches, rumble, and the `.sav` with the RTC across sessions.
+- [x] Day-to-day use checked on the maintainer's machine against the dossier's checklist: opening a ROM, input from keyboard and gamepad, sound with no breaks, rewind, fast forward, palettes and frame blending, the menu and every basic option, the layer and channel switches, rumble, and the `.sav` with the RTC across sessions. Every line passed on 2026-12-10; the polish it asked for came in PRs #129–#131, #137, #142 and #143 (`docs/research/phase-9.md`, "The maintainer's checklist").
 - [x] Dossier review done.
 - [x] **Held-out** tests run at the end: docboy `joypad/interactive_visual/joypad_buttons_dpad` and Blargg `oam_bug/oam_bug.gb` through the headless mode's hash and rewind comparisons (`docs/research/phase-9.md`, D32). Failures are analysed, not patched. Both passed on their first run (`docs/research/phase-9.md`, "Held-out run").
 - [x] SDL3 frontend within its indicative budget, set to 5,000 lines at closing (planned at 3,000; maintainer's decision, 2026-12-09), and the persistence codecs and files within their 300 each (`AGENTS.md`): 4,674, 53 and 246 at closing.
 
 ---
 
-## Phase 10 — Uncommon DMG mappers `[ ]`
+## Phase 10 — Uncommon DMG mappers `[~]`
 
 **Scope:** the cartridge boards of the DMG library phase 7 left out: MBC1M multicarts, MBC30, MMM01, M161, HuC1 and HuC3 (Pan Docs, "MBC1", "MBC3", "MMM01", "M161", "HuC1", "HuC3"; GBCTR, "MBC1 multicarts"). Moved ahead of the link-port phases from the old uncommon-mappers phase, now phase 21, which keeps the CGB-only boards MBC6 and MBC7 (maintainer's decision, 2026-12-10). HuC1 and HuC3 are DMG cartridges with an infrared LED and receiver on the cartridge, not the CGB's `RP` port; this phase models the receiver as dark and ignores the LED, as docboy does and SameBoy does with no infrared peer (`infrared_callback`, `Core/memory.c`); the link between two consoles is phase 20's. Research dossier: `docs/research/phase-10.md`.
 
