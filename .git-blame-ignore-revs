@@ -4,3 +4,6 @@
 
 # chore: check the C format in CI with a pinned clang-format (#72)
 7710ad833bea766d6658f02ea79f3f379dad6d93
+
+# refactor: split core.h into one header per unit (#138)
+facdcc84af5c0c3ca31e8e053867d7abb03b7991
