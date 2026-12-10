@@ -13,6 +13,7 @@
 #include "gb/gb.h"
 
 #include "cpu.h"
+#include "joypad.h"
 #include "serial.h"
 #include "timer.h"
 
@@ -170,26 +171,6 @@ int gb_mbc5_ram_drives(const gb_cart *cart);
 void gb_mbc5_write_ram(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc5_write_reg(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_mbc5_reset(gb_cart *cart);
-
-/* --- Joypad (joypad.c; phase-6.md, M1, M2, M4, D1, D2) ------------------ */
-
-typedef struct gb_joypad {
-    uint8_t buttons; /* GB_BUTTON_* as gb_set_joypad() last set them */
-    uint8_t changed; /* the buttons changed since they last reached lines */
-    uint8_t select;  /* JOYP bits 5-4 as written, which reads return */
-    uint8_t wired;   /* the rows wired: select, or more during a switch */
-    uint8_t delay;   /* clocks left of the selection switch (M3), or 0 */
-    uint8_t lines;   /* JOYP bits 3-0, the visible lines, low = pressed */
-} gb_joypad;
-
-/* $CF: both rows selected, every line high. The buttons are kept. */
-void gb_joypad_reset(gb_core_t *gb);
-void gb_joypad_set_buttons(gb_core_t *gb, uint8_t pressed);
-/* `clocks` clocks advance: a selection switch under way may end, and
- * changed buttons reach the lines. */
-void gb_joypad_advance(gb_core_t *gb, unsigned clocks);
-uint8_t gb_joypad_read(const gb_core_t *gb);
-void gb_joypad_write(gb_core_t *gb, uint8_t value);
 
 /* --- APU (apu.c; phase-8.md) --------------------------------------------- */
 
