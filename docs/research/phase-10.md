@@ -38,6 +38,7 @@ through a mailbox.
 | docboy | commit `63fba7b07d8e7f5331bd1d61e18ddb89febcbb9b` (the one `tests/roms/docboy.cmake` pins) | `src/docboy/docboy/cartridge/` (`factory.cpp`, `mbc1/mbc1m.h`, `mbc1/mbc1.tpp`, `mbc3/mbc3.tpp`, `mmm01/mmm01.tpp`, `m161/m161.tpp`, `huc1/huc1.tpp`, `huc3/huc3.{h,tpp}`), `tests/config/dmg.json` |
 | docboy-test-suite | commit `e417e4e7cf1bf9f978b028a8f72204c7e1bfc5dd` | `source/dmg/mbc/huc3/*.asm`, `inc/mbc/huc3.inc` |
 | c-sp game-boy-test-roms | v7.0 (already fetched) | `mbc3-tester/` (ROM, `mbc3-tester-dmg.png`, readme), `mooneye-test-suite/emulator-only/mbc1/multicart_rom_8Mb.gb` |
+| GBE+ | commit `4db249feade51e827d9690b28106b1273f2feebe`; Shonumi's site, 2026-12-10 | `src/dmg/huc1.cpp`, `huc3.cpp`, `mmm01.cpp` (with M161), `mbc1.cpp` (MBC1M, MBC1S), `mbc3.cpp` (MBC30), `mmu.cpp` (board choice, `.sav`); Dan Docs (`src/docs/technical/dandocs.html`, the same as the site's); "Edge of Emulation: GBKISS LINK" (`articles/art38.html`), "Infrared Madness" (`art11`), "Pocket Sonar" (`art13`) |
 | gb-cycle | `fca4fb1f` | the lessons in the pre-research notes only (`AGENTS.md`, oracles) |
 
 ## Where gb-c stands
@@ -253,6 +254,30 @@ never MMM01 (SameBoy requires more than `$8000` bytes: a 32 KiB ROM's
 HuC1 and HuC3 carry their own LED and receiver. With no peer (phase 20),
 the receiver reads dark and the LED goes nowhere: HuC1 `$C0`, HuC3 as Q2
 settles (D2).
+
+### M9. HuC3's tone generator, and what GBE+ adds
+
+The HuC3 has a tone generator of its own on the cartridge: the alarm rings
+from it at the set time even with the console off or the cartridge out of
+it, and Pocket Family GB's downloadable alarm tune plays through it
+(Shonumi, "Edge of Emulation: GBKISS LINK"). The game reaches it with
+command `$6E`, twice (Pan Docs, "HuC3"; GBE+ `huc3.cpp` counts the writes
+and plays nothing). SameBoy, docboy and GBE+ leave it silent. Like the
+LED, it is an output of the cartridge that never passes through the
+console, so it does not change emulated state the gate can see.
+
+GBE+, read beside SameBoy and docboy (`AGENTS.md`, oracles), adds nothing
+for this phase's boards: the board is chosen in its settings, not
+detected (`config::cart_type`); its MMM01 and M161 are simpler than
+SameBoy's and docboy's (disabled MMM01 RAM reads `$00`); its HuC3 reads
+the host clock, which rule 7 forbids, leaves `$61` empty and writes a
+`.sav` footer of its own; its HuC1 is docboy's (ROM bank 0 → 1, RAM bank
+2 bits). The Dan Docs have no chapter on these boards. Its value is for
+later phases: the GBKISS infrared protocol of the HuC cartridges (phase
+20), the MBC6 (phase 21, Dan Docs "Net de Get" with endrift's notes, and
+`mbc6.cpp`), and two DMG boards with no phase yet: TAMA5 (`tama5.cpp`) and
+the Pocket Sonar's MBC1S (Dan Docs, "Pocket Sonar"), an MBC1 whose RAM
+registers drive a sonar.
 
 ## How SameBoy and docboy are built
 
@@ -554,6 +579,14 @@ machine, with the frame count fixed when they are run. No test ROM is
 held out, since the gate's are the only ones these boards have
 (maintainer's decision, 2026-12-10).
 
+### D21. HuC3's tone generator stays out, with the LED
+
+The tone generator (M9) is not modelled in this phase: command `$6E` is
+accepted and plays nothing, as SameBoy, docboy and GBE+ do. Like the
+infrared LED (D2), it is an output of the cartridge, and it moves to phase
+20 with the HuC cartridges' infrared link. GBE+ is read for phases 20 and
+21 (M9) (maintainer's decision, 2026-12-10).
+
 ## Proposed amendments to the roadmap
 
 Phase 10's deliverables say "MMM01, M161, HuC1 and HuC3, one file each.
@@ -573,4 +606,5 @@ ROMs.
 | 2026-12-10 | D18 (Q2, maintainer's decision): HuC3's microcontroller as Pan Docs and docboy's mailbox and memory; the rest of HuC3 as SameBoy's. |
 | 2026-12-10 | D19 (Q3, maintainer's decision): HuC3's clock on emulated time, minutes every 60 s and 12-bit days, kept across a reset; footer as SameBoy's with the time of the last minute; Pocket Family GB compared under 3,600 frames. |
 | 2026-12-10 | D20 (Q4, maintainer's decision): held out Pocket Bomberman, Daikaijuu Monogatari II (HuC1) and the Mani 4 in 1 Bubble Bobble, Gambaruger and R-Type II (MMM01), against SameBoy; no test ROM held out. |
+| 2026-12-10 | D21 (maintainer's decision): HuC3's tone generator not modelled, moved to phase 20 with the infrared; GBE+ and Shonumi's articles read (M9), for phases 20 and 21. |
 | 2026-12-10 | Draft: SameBoy measured on the gate ("What SameBoy does on the gate tests"); the maintainer's dumps checked against the detection rules (M7); D8–D16 proposed; Q1–Q4 open. The pre-research notes are absorbed and deleted. Phase 9 stays active until the maintainer closes it. |
