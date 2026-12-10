@@ -4,8 +4,9 @@
  * frontend's, lent and never copied (gb.h); cartridge RAM lives in the
  * core. A cartridge with no mapper, ROM only or ROM+RAM, is handled here
  * (Pan Docs, "No MBC"); MBC1 is mbc1.c, MBC2 mbc2.c, MBC3 mbc3.c and its
- * clock mbc3_rtc.c, MBC5 mbc5.c. The battery's .sav buffer is built and
- * read here (D15). The board is read off the ROM by board.c.
+ * clock mbc3_rtc.c, MBC5 mbc5.c, MMM01 mmm01.c, M161 m161.c and HuC1
+ * huc1.c. The battery's .sav buffer is built and read here (D15). The board
+ * is read off the ROM by board.c.
  */
 #include "cart.h"
 
@@ -14,15 +15,10 @@
 /* Header fields (Pan Docs, "The Cartridge Header"). */
 #define HEADER_END 0x0150u
 
-/* A board detected before its step lands is refused (D15): M161 and HuC1
- * (step 4), MMM01 (step 5), HuC3 (step 6). Each step removes its own
- * line. */
+/* A board detected before its step lands is refused (D15): HuC3 (step 6),
+ * which removes this line. */
 static int board_built(const gb_cart_board *board)
 {
-    if (board->mapper == GB_MAPPER_M161 || board->mapper == GB_MAPPER_HUC1)
-        return 0;
-    if (board->mapper == GB_MAPPER_MMM01)
-        return 0;
     if (board->mapper == GB_MAPPER_HUC3)
         return 0;
     return 1;
@@ -47,6 +43,7 @@ gb_status gb_cart_load(gb_cart *cart, const uint8_t *rom, size_t size)
     cart->rtc = board.rtc;
     cart->mbc1m = board.mbc1m;
     cart->mbc30 = board.mbc30;
+    cart->menu_first = board.menu_first;
     cart->ram_size = board.ram_size;
     memset(cart->ram, 0xFF, sizeof cart->ram);
     /* A new cartridge's registers and clock start at 0 (D14); a reset
@@ -70,6 +67,15 @@ void gb_cart_reset(gb_cart *cart)
         break;
     case GB_MAPPER_MBC5:
         gb_mbc5_reset(cart);
+        break;
+    case GB_MAPPER_MMM01:
+        gb_mmm01_reset(cart);
+        break;
+    case GB_MAPPER_M161:
+        gb_m161_reset(cart);
+        break;
+    case GB_MAPPER_HUC1:
+        gb_huc1_reset(cart);
         break;
     default:
         break;
@@ -170,6 +176,14 @@ uint8_t gb_cart_read(const gb_cart *cart, uint16_t addr)
     case GB_MAPPER_MBC5:
         return addr < 0x8000u ? gb_mbc5_read_rom(cart, addr)
                               : gb_mbc5_read_ram(cart, addr);
+    case GB_MAPPER_MMM01:
+        return addr < 0x8000u ? gb_mmm01_read_rom(cart, addr)
+                              : gb_mmm01_read_ram(cart, addr);
+    case GB_MAPPER_M161: /* no RAM (Pan Docs, "M161") */
+        return addr < 0x8000u ? gb_m161_read_rom(cart, addr) : 0xFFu;
+    case GB_MAPPER_HUC1:
+        return addr < 0x8000u ? gb_huc1_read_rom(cart, addr)
+                              : gb_huc1_read_ram(cart, addr);
     default:
         if (addr < 0x8000u)
             return gb_cart_rom_byte(cart, addr);
@@ -193,6 +207,12 @@ int gb_cart_drives(const gb_cart *cart, uint16_t addr)
         return gb_mbc3_ram_drives(cart);
     case GB_MAPPER_MBC5:
         return gb_mbc5_ram_drives(cart);
+    case GB_MAPPER_MMM01:
+        return gb_mmm01_ram_drives(cart);
+    case GB_MAPPER_M161:
+        return 0;
+    case GB_MAPPER_HUC1:
+        return gb_huc1_ram_drives(cart);
     default:
         return cart->ram_size != 0u;
     }
@@ -225,6 +245,22 @@ void gb_cart_write(gb_cart *cart, uint16_t addr, uint8_t value)
             gb_mbc5_write_reg(cart, addr, value);
         else
             gb_mbc5_write_ram(cart, addr, value);
+        break;
+    case GB_MAPPER_MMM01:
+        if (addr < 0x8000u)
+            gb_mmm01_write_reg(cart, addr, value);
+        else
+            gb_mmm01_write_ram(cart, addr, value);
+        break;
+    case GB_MAPPER_M161:
+        if (addr < 0x8000u)
+            gb_m161_write_reg(cart, value);
+        break;
+    case GB_MAPPER_HUC1:
+        if (addr < 0x8000u)
+            gb_huc1_write_reg(cart, addr, value);
+        else
+            gb_huc1_write_ram(cart, addr, value);
         break;
     default:
         if (addr >= 0x8000u && cart->ram_size != 0u)

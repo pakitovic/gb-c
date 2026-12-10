@@ -10,11 +10,14 @@
 #include "gb/gb.h"
 
 #include "board.h"
+#include "huc1.h"
+#include "m161.h"
 #include "mbc1.h"
 #include "mbc2.h"
 #include "mbc3.h"
 #include "mbc3_rtc.h"
 #include "mbc5.h"
+#include "mmm01.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -41,12 +44,17 @@ typedef struct gb_cart {
      * that is an MBC30. */
     uint8_t mbc1m;
     uint8_t mbc30;
+    /* An MMM01 whose menu was dumped first (board.h; phase-10.md, D9). */
+    uint8_t menu_first;
     /* One mapper per cartridge: its registers (phase-7.md, D11). */
     union {
         gb_mbc1 mbc1;
         gb_mbc2 mbc2;
         gb_mbc3 mbc3;
         gb_mbc5 mbc5;
+        gb_mmm01 mmm01;
+        gb_m161 m161;
+        gb_huc1 huc1;
     } regs;
     uint8_t ram[GB_CART_RAM_MAX];
 } gb_cart;
