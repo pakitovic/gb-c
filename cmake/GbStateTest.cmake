@@ -9,13 +9,20 @@
 #     BUDGET_FRAMES <n>
 #     [INPUTS <when>:<button>:press|release...] [INPUT_FILE <file>]
 #     [HEADLESS_AT <frame>]
+#     [STATE_SHA256 <hex>]
 #     [LABELS <label>...])
 #
 # One test, run by tests/cmake/compare_state.cmake, makes two runs with
 # the same boot ROM, budget and input script, and fails unless they print
 # the same frames and audio digests:
 #
-#   gb-romtest --hashes, the run that is never cut
+#   gb-romtest --hashes, the run that is never cut; with STATE_SHA256,
+#     the state where it ends must have that SHA-256 (--state-sha256),
+#     committed for each gate ROM so that every CI target checks a state
+#     holds the same bytes whatever its byte order and data model (M3;
+#     docs/ROADMAP.md, phase 11, second gate criterion). A change to what a
+#     state holds raises the format version and these digests together
+#     (D8).
 #   gb-romtest --state-every 7919 --scramble 0xA5,0x00,0x5A,0xFF: a state
 #     saved after every 7,919th instruction and loaded into the same core
 #     filled, but for what a state leaves out (tests/harness/scramble.h),
@@ -52,8 +59,9 @@
 set(GB_STATE_EVERY 7919)
 
 function(gb_state_test name)
-  cmake_parse_arguments(PARSE_ARGV 1 arg "LOCAL"
-    "PHASE;ROM;SOURCE;SHA256;BOOT_ROM;BUDGET_FRAMES;HEADLESS_AT;INPUT_FILE"
+  set(one_value PHASE ROM SOURCE SHA256 BOOT_ROM BUDGET_FRAMES HEADLESS_AT
+                INPUT_FILE STATE_SHA256)
+  cmake_parse_arguments(PARSE_ARGV 1 arg "LOCAL" "${one_value}"
     "INPUTS;LABELS")
   if(arg_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR
@@ -139,10 +147,15 @@ function(gb_state_test name)
   set(common_args
     "-DEMULATOR=${emulator}"
     "-DRUN_ARGS=${run_args}")
+  set(state_args)
+  if(DEFINED arg_STATE_SHA256)
+    set(state_args "-DSTATE_SHA256=${arg_STATE_SHA256}")
+  endif()
   add_test(NAME ${name}
     COMMAND "${CMAKE_COMMAND}"
             "-DROMTEST=$<TARGET_FILE:gb-romtest>"
             "-DSTATE_EVERY=${GB_STATE_EVERY}"
+            ${state_args}
             ${common_args}
             -P "${PROJECT_SOURCE_DIR}/tests/cmake/compare_state.cmake")
   _gb_state_test_properties(${name})
