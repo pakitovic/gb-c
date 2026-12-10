@@ -474,6 +474,18 @@ frontend computes the digest once per ROM load. Title and checksum
 (BESS's `INFO`) do not tell test ROMs or hacks apart, and FNV-1a is a
 hash for speed (maintainer's decision, 2026-12-10).
 
+### D19. The mixer values and the motor line by inspection (Q3)
+
+Two read-only calls in the inspection section of `include/gb/gb.h`, side
+effect free like the others: the seven mixer values as the core last
+reported them (`apu->reported[]`) and the motor line (`gb_cart_motor()`).
+After a load from a file the frontend feeds the output module each value
+that differs from the module's copy, on its own timeline, as after a
+rewind (phase 9, D18), and sets its rumble from the line. One source of
+truth: the core already holds both in its state. The rewind may later use
+them and drop its own shadow, a frontend change outside this phase's gate
+(maintainer's decision, 2026-12-10).
+
 ## Proposed amendments to the roadmap
 
 - Phase 11's first gate criterion: "loading into a core filled with a
@@ -490,4 +502,5 @@ hash for speed (maintainer's decision, 2026-12-10).
 | D7–D16 | Proposed | Pending review |
 | D17 | Q1: three calls and `GB_ERR_BAD_STATE` | Maintainer, 2026-12-10 |
 | D18 | Q2: the ROM's SHA-256 in the envelope | Maintainer, 2026-12-10 |
-| Q3–Q7 | Open | — |
+| D19 | Q3: mixer values and motor line by inspection | Maintainer, 2026-12-10 |
+| Q4–Q7 | Open | — |
