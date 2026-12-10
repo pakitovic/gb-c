@@ -169,6 +169,15 @@ static void put_le(uint8_t *p, unsigned n, uint64_t v)
         p[i] = (uint8_t)(v >> (8u * i));
 }
 
+/* The days as the .sav footer keeps them, all 16 bits (D13). */
+static uint64_t footer_days(const bench *b)
+{
+    uint8_t sav[0x8000u + FOOTER];
+
+    gb_cart_save_battery(&b->cart, 0u, sav, sizeof sav, UINT64_C(1765000000));
+    return le(sav + 0x8000u + 10u, 2u);
+}
+
 /* --- Banking -------------------------------------------------------------- */
 
 /* Type $FE is a HuC3 with RAM, a battery and a clock (Pan Docs, "The
@@ -409,6 +418,7 @@ static void test_minutes_carry_into_twelve_bit_days(gbt_ctx *t)
     gb_cart_advance(&b->cart, MINUTE);
     GBT_CHECK(t, minutes_of(b) == 0u);
     GBT_CHECK(t, days_of(b) == 0u);
+    GBT_CHECK(t, footer_days(b) == 0u); /* $60 shows 3 nibbles, this 16 */
     gb_cart_advance(&b->cart, (uint64_t)MINUTE * (1440u * 3u + 7u));
     GBT_CHECK(t, minutes_of(b) == 7u);
     GBT_CHECK(t, days_of(b) == 3u);
@@ -608,6 +618,29 @@ static void test_a_lost_clock(gbt_ctx *t)
     }
 }
 
+/* A lost clock reads lost ($FFF minutes, day $FFFF) until its first
+ * minute, which docboy's tick_rtc() divides by 1,440: 4,096 minutes are
+ * day 1 at 1,216 (D19). SameBoy keeps day $FFFF for good: its accurate
+ * clock never counts (M6), and its sync-to-host count rolls the day only
+ * at exactly 1,440 minutes (timing.c:349-353). A departure from SameBoy,
+ * recorded in the dossier. */
+static void test_a_lost_clock_after_a_minute(gbt_ctx *t)
+{
+    bench *b = huc3_bench();
+    uint8_t sav[0x8000u];
+
+    memset(sav, 0, sizeof sav);
+    gb_cart_load_battery(&b->cart, sav, sizeof sav, T0);
+    GBT_CHECK(t, footer_days(b) == 0xFFFFu);
+    gb_cart_advance(&b->cart, MINUTE - 1u);
+    GBT_CHECK(t, minutes_of(b) == 0xFFFu);
+    GBT_CHECK(t, footer_days(b) == 0xFFFFu);
+    gb_cart_advance(&b->cart, 1u);
+    GBT_CHECK(t, minutes_of(b) == 1216u);
+    GBT_CHECK(t, footer_days(b) == 1u);
+    bench_free(b);
+}
+
 /* --- Through the bus ------------------------------------------------------ */
 
 #define CORE_ROM 0x8000u
@@ -674,6 +707,7 @@ int main(void)
         {"load adds the minutes elapsed", test_load_adds_the_minutes_elapsed},
         {"round trip", test_round_trip},
         {"a lost clock", test_a_lost_clock},
+        {"a lost clock after a minute", test_a_lost_clock_after_a_minute},
         {"gb_reset keeps the clock", test_gb_reset_keeps_the_clock},
     };
     return gbt_run(cases, GBT_COUNT(cases));
