@@ -373,6 +373,20 @@ and its size with a unit test that matches and one that misses by a byte:
 None of SameBoy's header repairs enters (phase 7, D10). The board, once
 chosen, never changes while the core runs.
 
+As built (step 2), detection is a unit of its own, `src/core/cart/board.c`
+with `board.h`: the type table and the three rules, a pure function of the
+image that returns the board, and a budget row of 250 lines in
+`AGENTS.md`. With them `cart.c` and `cart.h` reached 542 lines against
+their strict 500 and would grow again with the dispatch of steps 4-6
+(maintainer's decision, 2026-12-10). The rules read SameBoy's image, the
+file rounded up to a power of two and padded with `$FF`, so a file that is
+not a power of two has its "last 32 KiB" in the padding. MBC1M and MBC30
+are refused until step 3, as the other boards until theirs; an MBC3 of
+more than 2 MiB that phase 7 ran as a plain MBC3 is now an MBC30. docboy's
+second title rule for MMM01 (`BOUKENJIMA2 SET`, `factory.cpp:182`) does not
+enter: SameBoy's `$11` rule already finds that menu, and rule 3's
+exception allows one title (D3).
+
 ### D10. MBC1M and MBC30 as SameBoy's
 
 MBC1M in `mbc1.c` as M1's SameBoy column: RAM always bank 0. MBC30 in
