@@ -64,6 +64,7 @@ $T trace --boot-rom $BOOT --rom test.gb --max-instructions 1000
 
 # The picture at every frame boundary, from power-on
 $T frames --boot-rom $BOOT --rom test.gb --frames 400
+          [--input CLOCK:BUTTON:press|release]... [--input-file FILE]
 ```
 
 The output is `sameboy-compare`'s: the first divergence with the 20
@@ -86,6 +87,20 @@ Things to keep in mind when reading a result:
   switches the LCD off and on the first difference can come from there.
   The LCD-on boundary is checked at the end of the M-cycle, gb-c's at the
   `LCDC` write, up to 4 clocks apart.
+- **Inputs** (`frames` only) are `sameboy-compare frames`' clock inputs
+  (`tools/common/script.h`), counted from the `$0100` handoff, so a script
+  written for `sameboy-compare` plays the same game here. gb-c takes an
+  input at the instruction boundary at or after its time; docboy fetches
+  an opcode in the last M-cycle of the instruction before, so it takes the
+  input when that fetch is issued, one M-cycle later. Only a `JOYP` read
+  in that M-cycle sees it: Telling LYs, which shows where in the frame a
+  press landed, differs by a pixel at each press. A game reading `JOYP`
+  once a frame does not. While docboy is halted or stopped no fetch is
+  issued, so inputs land at every M-cycle then, and a button ends `STOP`
+  on both sides.
+- **The blank LCD.** gb-c hands over a frame the LCD does not show as
+  `GB_PIXEL_LCD_OFF` (`gb.h`); docboy's blank LCD is white, so the tool
+  compares gb-c's blank pixel as white.
 - **Power-on RAM differs.** gb-c fills WRAM, HRAM and OAM with SameBoy's
   seeded pattern (`docs/research/phase-4.md`, D6); docboy with its own. A
   byte the program never wrote can differ in `PCMEM` or on screen without

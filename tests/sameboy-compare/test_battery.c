@@ -182,18 +182,19 @@ static void test_huc3_footer_time_is_first(gbt_ctx *t)
     }
 }
 
-/* The HuC3 minutes mask clears the footer's bytes 8 and 9 alone. */
-static void test_huc3_minutes_mask(gbt_ctx *t)
+/* The HuC3 clock mask clears the footer's minutes and days, bytes 8 to
+ * 11, alone: the alarm after them is still compared. */
+static void test_huc3_clock_mask(gbt_ctx *t)
 {
     const size_t size = RAM_SIZE + GBSC_HUC3_FOOTER;
     size_t i;
 
     fill();
-    gbsc_battery_mask_huc3_minutes(left, size);
+    gbsc_battery_mask_huc3_clock(left, size);
     for (i = 0; i < size; i++) {
-        int minutes = i == RAM_SIZE + 8u || i == RAM_SIZE + 9u;
+        int clock = i >= RAM_SIZE + 8u && i <= RAM_SIZE + 11u;
 
-        if (!GBT_CHECK(t, minutes ? left[i] == 0u : left[i] == right[i]))
+        if (!GBT_CHECK(t, clock ? left[i] == 0u : left[i] == right[i]))
             break;
     }
 }
@@ -210,7 +211,7 @@ int main(void)
          test_footer_time_is_skipped_only_with_an_rtc},
         {"footer alone", test_footer_alone},
         {"HuC3 footer time is first", test_huc3_footer_time_is_first},
-        {"HuC3 minutes mask", test_huc3_minutes_mask},
+        {"HuC3 clock mask", test_huc3_clock_mask},
         {"RTC mask", test_rtc_mask},
         {"footer time is little-endian", test_footer_time_is_little_endian},
     };

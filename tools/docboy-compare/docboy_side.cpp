@@ -30,6 +30,11 @@
  * the address is PC - 1, or PC after such a HALT. It is taken when the
  * fetch is issued, before the instruction it starts can move PC.
  */
+/* script.h is C with no linkage guard of its own; included first, so
+ * docboy_side.h's own include of it is skipped. */
+extern "C" {
+#include "script.h"
+}
 #include "docboy_side.h"
 
 #include "docboy/core/core.h"
@@ -117,10 +122,33 @@ struct gbdc_docboy {
     uint16_t fetch_address{};
     bool from_power_on{};
     bool handed_off{};
+    bool has_script{};
+    rt_script script{};
 };
 
 namespace
 {
+
+/* GB_BUTTON_* bit (gb/gb.h, script.h) to docboy's key. */
+constexpr Joypad::Key KEYS[8] = {
+    Joypad::Key::Right,  Joypad::Key::Left,  Joypad::Key::Up,
+    Joypad::Key::Down,   Joypad::Key::A,     Joypad::Key::B,
+    Joypad::Key::Select, Joypad::Key::Start,
+};
+
+/* A fetch was issued at `pc` in the M-cycle that started at `clock`: lands
+ * the inputs due by then. */
+void land_inputs(gbdc_docboy *d, uint16_t pc, uint64_t clock)
+{
+    if (!d->has_script || !rt_script_boundary(&d->script, pc, clock)) {
+        return;
+    }
+    for (unsigned i = 0; i < 8u; i++) {
+        d->core->set_key(KEYS[i], ((d->script.pressed >> i) & 1u) != 0u
+                                      ? Joypad::KeyState::Pressed
+                                      : Joypad::KeyState::Released);
+    }
+}
 
 /* One M-cycle, keeping track of the address of the latest fetch. */
 void cycle(gbdc_docboy *d)
@@ -137,6 +165,13 @@ void cycle(gbdc_docboy *d)
         const bool halt_bug = Access::started(cpu, OPCODE_HALT) && !cpu.halted;
         d->fetch_address =
             halt_bug ? cpu.pc : static_cast<uint16_t>(cpu.pc - 1u);
+        land_inputs(d, d->fetch_address, d->clocks - 4u);
+    } else if (cpu.halted || d->gb->stop_controller.stopped) {
+        /* No fetch is issued while halted or stopped, but gb-c's side
+         * takes inputs at every step then, and a button is what ends
+         * STOP: land them at every M-cycle, at the PC the next fetch
+         * will read. */
+        land_inputs(d, cpu.pc, d->clocks - 4u);
     }
 }
 
@@ -189,6 +224,12 @@ extern "C" void gbdc_docboy_free(gbdc_docboy *d)
 extern "C" void gbdc_docboy_set_from_power_on(gbdc_docboy *d)
 {
     d->from_power_on = true;
+}
+
+extern "C" void gbdc_docboy_set_script(gbdc_docboy *d, const rt_script *script)
+{
+    d->script = *script;
+    d->has_script = true;
 }
 
 extern "C" void gbdc_docboy_set_budget(gbdc_docboy *d, uint64_t budget)

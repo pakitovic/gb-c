@@ -13,6 +13,7 @@
 #define GBDC_DOCBOY_SIDE_H
 
 #include "compare.h"
+#include "script.h"
 
 #include <stdint.h>
 
@@ -37,6 +38,14 @@ void gbdc_docboy_set_from_power_on(gbdc_docboy *d);
 /* T-cycles allowed between two entries (or two frames) before the side
  * reports GBSC_NEXT_END. */
 void gbdc_docboy_set_budget(gbdc_docboy *d, uint64_t budget);
+
+/* Feeds docboy the input script (copied), clock inputs only
+ * (tools/common/script.h). An input lands when the first opcode fetch at
+ * or after its time is issued, through Core::set_key(): docboy fetches in
+ * the last M-cycle of the instruction before, so that is one M-cycle after
+ * gb-c's instruction boundary. While docboy is halted or stopped, inputs
+ * land at every M-cycle. */
+void gbdc_docboy_set_script(gbdc_docboy *d, const rt_script *script);
 
 /* gbsc_side.next. */
 int gbdc_docboy_next(void *ctx, gbsc_entry *out);

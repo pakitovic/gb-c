@@ -1,0 +1,105 @@
+# Start and A from 300 frames after the handoff, for phase 10's commercial ROMs
+# (docs/research/phase-10.md, D14, D20): through the multicart menus into
+# their first game, and through each game's title into play, as checked
+# on the frames at closing. Used for 6,000 frames.
+#   300-end, every 120      (frames from the handoff) Start, then A on the next step, alternately,
+#                           each held 4 frames
+# Inputs are WHEN:BUTTON:ACTION as sameboy-compare --input takes them, WHEN
+# in clocks from the $0100 handoff (tools/common/script.h), frames of
+# 70,224 clocks.
+21067200:start:press
+21348096:start:release
+29494080:a:press
+29774976:a:release
+37920960:start:press
+38201856:start:release
+46347840:a:press
+46628736:a:release
+54774720:start:press
+55055616:start:release
+63201600:a:press
+63482496:a:release
+71628480:start:press
+71909376:start:release
+80055360:a:press
+80336256:a:release
+88482240:start:press
+88763136:start:release
+96909120:a:press
+97190016:a:release
+105336000:start:press
+105616896:start:release
+113762880:a:press
+114043776:a:release
+122189760:start:press
+122470656:start:release
+130616640:a:press
+130897536:a:release
+139043520:start:press
+139324416:start:release
+147470400:a:press
+147751296:a:release
+155897280:start:press
+156178176:start:release
+164324160:a:press
+164605056:a:release
+172751040:start:press
+173031936:start:release
+181177920:a:press
+181458816:a:release
+189604800:start:press
+189885696:start:release
+198031680:a:press
+198312576:a:release
+206458560:start:press
+206739456:start:release
+214885440:a:press
+215166336:a:release
+223312320:start:press
+223593216:start:release
+231739200:a:press
+232020096:a:release
+240166080:start:press
+240446976:start:release
+248592960:a:press
+248873856:a:release
+257019840:start:press
+257300736:start:release
+265446720:a:press
+265727616:a:release
+273873600:start:press
+274154496:start:release
+282300480:a:press
+282581376:a:release
+290727360:start:press
+291008256:start:release
+299154240:a:press
+299435136:a:release
+307581120:start:press
+307862016:start:release
+316008000:a:press
+316288896:a:release
+324434880:start:press
+324715776:start:release
+332861760:a:press
+333142656:a:release
+341288640:start:press
+341569536:start:release
+349715520:a:press
+349996416:a:release
+358142400:start:press
+358423296:start:release
+366569280:a:press
+366850176:a:release
+374996160:start:press
+375277056:start:release
+383423040:a:press
+383703936:a:release
+391849920:start:press
+392130816:start:release
+400276800:a:press
+400557696:a:release
+408703680:start:press
+408984576:start:release
+417130560:a:press
+417411456:a:release
