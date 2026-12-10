@@ -10,7 +10,38 @@ timing decision cites a hardware source. SameBoy is the reference oracle.
 
 ## Status
 
-**Nothing is playable yet.** gb-c does not run games.
+gb-c plays the original Game Boy (DMG) library. It emulates a DMG-B, the
+revision SameBoy models, and runs the official boot ROM. `gb-c`, an SDL3
+player, runs it on PC with sound, rewind and fast forward.
+
+What the core covers today:
+
+- **CPU:** the SM83, every M-cycle observable on the bus, interrupts, `HALT`
+  with its bug, and `STOP` with the joypad wake-up.
+- **Timer and interrupts:** modelled on the edges of the 16-bit internal
+  counter, including the `TIMA` reload delay.
+- **PPU:** a state machine with fetcher and pixel FIFOs, variable-length
+  mode 3, `STAT`/`LY`/`LYC` timing, LCD on/off, OAM DMA and the DMG OAM
+  corruption bug.
+- **APU:** the four channels, frame sequencer, `NR52` power and the DMG
+  glitches SameBoy models; a separate output module filters and resamples.
+- **Joypad and serial:** the `JOYP` matrix with its interrupt edge, and
+  serial output.
+- **Cartridges:** no mapper, ROM+RAM, MBC1 and MBC1M multicarts, MBC2, MBC3
+  with its real-time clock and MBC30, MBC5 with rumble, MMM01, M161, HuC1 and
+  HuC3 with its clock. Battery RAM and clocks are saved in the standard
+  `.sav` layout that SameBoy, BGB and VBA-M use.
+
+The core is checked against SameBoy, instruction by instruction, frame by
+frame and audio change by audio change, and against hardware test suites:
+Blargg, Mooneye, gbmicrotest, docboy, Gambatte, SameSuite, Mealybug Tearoom,
+dmg-acid2 and others. The few behaviours that pass by a last-resort hack
+rather than an understood mechanism are listed in
+[docs/HACKS.md](docs/HACKS.md).
+
+Not emulated yet: save states, the Game Boy Pocket and other DMG revisions,
+the Super Game Boy, the link port, the Game Boy Color and the Game Boy
+Advance in GB mode.
 
 | Phase | Scope | State |
 |---|---|---|
@@ -24,8 +55,13 @@ timing decision cites a hardware source. SameBoy is the reference oracle.
 | 7 | Mappers and `.sav` | Closed |
 | 8 | DMG APU | Closed |
 | 9 | SDL3 frontend | Closed |
-| 10 | Uncommon DMG mappers | In progress |
-| 11+ | Save states, models, link port and more | Not started |
+| 10 | Uncommon DMG mappers (MBC1M, MBC30, MMM01, M161, HuC1, HuC3) | Closing |
+| 11 | Save states | Not started |
+| 12 | Models and revisions (MGB, DMG-0, DMG-C) | Not started |
+| 13 | Super Game Boy and SGB2 | Not started |
+| 14–17 | Game Link, Four Player Adapter, Printer, Camera | Not started |
+| 18–21 | CGB, AGB, infrared, CGB mappers | Not started |
+| 22–23 | libretro and bsnes integrations, homebrew ports | Not started |
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the full plan and each phase's gate.
 
@@ -73,7 +109,7 @@ report `skipped`, not `fail`.
 
 ### The player
 
-`gb-c`, the SDL3 player (phase 9), is built only on request.
+`gb-c`, the SDL3 player, is built only on request.
 The build fetches SDL 3.4.22 by its commit and builds it once into the asset
 cache; `GB_SDL3_SYSTEM=ON` uses an installed SDL3 instead (Homebrew's, for
 instance). On Linux, building SDL needs the X11, Wayland and audio
@@ -87,8 +123,17 @@ cmake --build --preset dev --target gb_sdl3
 build/dev/src/frontends/sdl3/gb-c game.gb
 ```
 
-Its options live in `settings.txt` in SDL's per-user folder, written with
-their defaults on the first run; `docs/research/phase-9.md` describes them.
+It pauses, resets, rewinds and fast-forwards from remappable hotkeys,
+reads keyboard and gamepad, drives rumble, offers SameBoy's four DMG
+palettes with frame blending, and can hide each picture layer and mute each
+audio channel for debugging. The `.sav` is written on its own as the game
+changes it. Its options live in `settings.txt` in SDL's per-user folder,
+written with their defaults on the first run, and are also reachable from
+an in-window menu; `docs/research/phase-9.md` describes them.
+
+`gb-headless` runs the same loop with no window and no audio device, driven
+by an input script, and prints frame and audio hashes; the CI uses it to
+test the player's loop and its rewind on every target.
 
 ### Test assets
 
@@ -101,6 +146,8 @@ trees):
   CPU tests.
 - [c-sp/game-boy-test-roms](https://github.com/c-sp/game-boy-test-roms) v7.0
   (Blargg, Mooneye, gbmicrotest and more).
+- docboy's and GBEmulatorShootout's test ROMs, file by file from pinned
+  commits.
 - The official DMG boot ROM, from the gbdev mirror.
 - [SameBoy](https://github.com/LIJI32/SameBoy) at a pinned commit, for
   `tools/sameboy-compare` (native GCC and Clang builds only).
@@ -111,11 +158,15 @@ local directory to enable the tests that use them.
 ## Repository layout
 
 ```text
-include/gb/   Public API (a single header)
-src/core/     Portable core
-tools/        gb-romtest and sameboy-compare
-tests/        Unit tests, SingleStepTests runner and ROM test lists
-docs/         Roadmap and per-phase research dossiers
+include/gb/      Public API: gb.h (core), gb_audio.h, gb_persist.h
+src/core/        Portable core: cpu, bus, ppu, apu, timer, dma, joypad, serial
+src/core/cart/   Cartridge loader, board detection and one file per mapper
+src/audio/       Audio output module: high-pass filter and resampling
+src/persist/     Save-file codecs and atomic file writes
+src/frontends/   SDL3 player and its headless loop
+tools/           gb-romtest, sameboy-compare and docboy-compare
+tests/           Unit tests, SingleStepTests runner and ROM test lists
+docs/            Roadmap, research dossiers and the hacks register
 ```
 
 ## References
