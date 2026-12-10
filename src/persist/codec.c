@@ -85,7 +85,7 @@ gb_persist_state_header(const uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE],
 {
     if (rom_sha256 == NULL || out == NULL
         || out_size < GB_PERSIST_STATE_HEADER_SIZE
-        || (uint64_t)state_size > 0xFFFFFFFFu)
+        || (uint32_t)state_size != state_size) /* fits the length field */
         return GB_PERSIST_INVALID_ARGUMENT;
     memcpy(out, state_magic, sizeof state_magic);
     put_u32(out + 4, GB_PERSIST_STATE_VERSION);
