@@ -109,11 +109,24 @@ void gbf_menu_advance(gbf_menu *m, unsigned ms)
 }
 
 /* Columns are UTF-8 code points, as SDL draws one glyph per code point
- * (SDL_RenderDebugText(), SDL_StepUTF8()): a byte from 0x80 to 0xBF
- * continues the code point before it and takes no column. */
-static int continues(char c)
+ * (SDL_RenderDebugText(), SDL_StepUTF8()). The bytes of the column at s:
+ * a lead byte with the 1 to 3 continuation bytes (0x80 to 0xBF) its
+ * value announces, when they all follow; any other byte alone, a stray
+ * continuation byte included, as SDL_StepUTF8() gives U+FFFD for each.
+ * A column thus never holds more than 4 bytes (GBF_MENU_LINE_SIZE). */
+static size_t column_bytes(const char *s)
 {
-    return ((unsigned char)c & 0xC0u) == 0x80u;
+    unsigned char c = (unsigned char)*s;
+    size_t need = c >= 0xF0u && c <= 0xF7u   ? 3u
+                  : c >= 0xE0u && c <= 0xEFu ? 2u
+                  : c >= 0xC0u && c <= 0xDFu ? 1u
+                                             : 0u;
+    size_t i;
+
+    for (i = 1; i <= need; i++)
+        if (((unsigned char)s[i] & 0xC0u) != 0x80u)
+            return 1;
+    return need + 1u;
 }
 
 /* The columns s takes. */
@@ -121,22 +134,16 @@ static size_t columns(const char *s)
 {
     size_t n = 0;
 
-    for (; *s != '\0'; s++)
-        if (!continues(*s))
-            n++;
+    for (; *s != '\0'; s += column_bytes(s))
+        n++;
     return n;
 }
 
 /* s after its first n columns (its end when it has fewer). */
 static const char *after_columns(const char *s, size_t n)
 {
-    for (; *s != '\0'; s++) {
-        if (continues(*s))
-            continue;
-        if (n == 0u)
-            break;
-        n--;
-    }
+    for (; *s != '\0' && n > 0u; n--)
+        s += column_bytes(s);
     return s;
 }
 

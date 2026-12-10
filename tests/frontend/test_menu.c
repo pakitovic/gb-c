@@ -555,6 +555,37 @@ static void test_marquee_utf8(gbt_ctx *t)
     free(f);
 }
 
+/* Malformed UTF-8 takes a column per byte, as SDL_StepUTF8() gives
+ * U+FFFD for each: a lead byte claims only the continuation bytes its
+ * value announces, so a column never holds more than 4 bytes and a
+ * line stays within GBF_MENU_LINE_SIZE (under ASan, an unbounded run of
+ * continuation bytes overflowed it). */
+static void test_malformed_utf8(gbt_ctx *t)
+{
+    char text[600];
+    char want[GBF_MENU_LINE_SIZE];
+    size_t at;
+    fixture *f = malloc(sizeof *f);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    at = (size_t)snprintf(text, sizeof text, "recent.1 = /roms/A\xC3");
+    memset(text + at, 0x80, 400);
+    at += 400;
+    (void)snprintf(text + at, sizeof text - at,
+                   "B.gb\nrecent.2 = /roms/\x80Zelda.gb\n");
+    (void)gbf_settings_parse(&f->settings, text, strlen(text));
+    gbf_menu_init(&f->menu, utf8_pages, 1, &f->settings, NULL, NULL, 20, 18);
+    gbf_menu_open(&f->menu);
+    /* "A", then U+00C0 (\xC3\x80), then one column per stray \x80. */
+    at = (size_t)snprintf(want, sizeof want, ">A\xC3\x80");
+    memset(want + at, 0x80, 16);
+    want[at + 16u] = '\0';
+    GBT_CHECK(t, line_is(f, 1, want));
+    GBT_CHECK(t, line_is(f, 2, " \x80Zelda.gb"));
+    free(f);
+}
+
 /* A page with nothing to show says so and Enter does nothing. */
 static void test_empty_page(gbt_ctx *t)
 {
@@ -745,6 +776,7 @@ int main(void)
         {"marquee restarts on opening", test_marquee_restarts_on_opening},
         {"marquee value", test_marquee_value},
         {"marquee utf8", test_marquee_utf8},
+        {"malformed utf8", test_malformed_utf8},
         {"empty page", test_empty_page},
         {"scrolls", test_scrolls},
         {"closed menu ignores input", test_closed_menu_ignores_input},
