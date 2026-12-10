@@ -485,9 +485,9 @@ static void key_down(gbs_app *app, const SDL_KeyboardEvent *k)
     SDL_Scancode sc = remap(app, k->scancode, mods);
 
     if (sc == SDL_SCANCODE_UP)
-        input(app, GBF_MENU_UP);
+        input(app, k->repeat ? GBF_MENU_UP_REPEAT : GBF_MENU_UP);
     else if (sc == SDL_SCANCODE_DOWN)
-        input(app, GBF_MENU_DOWN);
+        input(app, k->repeat ? GBF_MENU_DOWN_REPEAT : GBF_MENU_DOWN);
     else if (sc == SDL_SCANCODE_LEFT)
         input(app, GBF_MENU_LEFT);
     else if (sc == SDL_SCANCODE_RIGHT)

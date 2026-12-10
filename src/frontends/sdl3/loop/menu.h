@@ -102,7 +102,9 @@ typedef enum gbf_menu_input {
     GBF_MENU_RIGHT,
     GBF_MENU_ENTER,
     GBF_MENU_BACK,
-    GBF_MENU_CLEAR /* empties a binding or a folder */
+    GBF_MENU_CLEAR,      /* empties a binding or a folder */
+    GBF_MENU_UP_REPEAT,  /* a held key's repeat: moves, but stops at the */
+    GBF_MENU_DOWN_REPEAT /* ends instead of wrapping, as SameBoy's */
 } gbf_menu_input;
 
 typedef enum gbf_menu_result {

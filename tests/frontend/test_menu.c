@@ -132,6 +132,16 @@ static void test_selection_wraps_at_both_ends(gbt_ctx *t)
     (void)in(f, GBF_MENU_DOWN);
     (void)in(f, GBF_MENU_DOWN);
     GBT_CHECK(t, selected_row(f) == 4);
+    /* A held key's repeats stop at the ends, as SameBoy's: holding down
+     * to reach the bottom does not run on to the top. */
+    (void)in(f, GBF_MENU_DOWN_REPEAT);
+    GBT_CHECK(t, selected_row(f) == 4);
+    (void)in(f, GBF_MENU_UP_REPEAT);
+    GBT_CHECK(t, selected_row(f) == 3);
+    (void)in(f, GBF_MENU_UP_REPEAT);
+    (void)in(f, GBF_MENU_UP_REPEAT);
+    (void)in(f, GBF_MENU_UP_REPEAT);
+    GBT_CHECK(t, selected_row(f) == 1);
     free(f);
 }
 

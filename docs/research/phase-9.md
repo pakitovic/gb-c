@@ -867,8 +867,9 @@ What the seventh step settled while building the menu (D7, D13, D30):
   and fullscreen are the player's own state, shown through a value the
   host supplies; they are not saved, as in SameBoy.
 - **SameBoy's model (`SDL/gui.c`, `run_gui()`):** up and down stop at the
-  ends, where gb-c's wrap to the other end, skipping hidden items and
-  scrolling with them (maintainer's choice, 2026-12-10, from the
+  ends, where a press in gb-c's wraps to the other end, skipping hidden
+  items and scrolling with them, and a held key's repeat stops there as
+  SameBoy's (maintainer's choice, 2026-12-10, from the
   checklist); left and right cycle a value and wrap around, as its `cycle_*()`
   handlers; a number (volume, scale) stops at its ends, as its volume;
   Escape goes back a page and closes the menu from the first one. The keys
