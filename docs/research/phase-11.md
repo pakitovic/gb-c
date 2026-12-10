@@ -11,9 +11,10 @@ which this change deletes; every note was checked against its source and
 is either confirmed below or corrected. Their decisions 1–6 keep their
 numbers as D1–D6.
 
-**Status: draft, 2026-12-10.** D1–D6 were taken by the maintainer while
-the roadmap was refined (PR #133). Q1–Q7 are put to the maintainer one at
-a time; D7–D16 are proposals confirmed when the dossier is reviewed.
+**Status: reviewed, 2026-12-10.** D1–D6 were taken by the maintainer
+while the roadmap was refined (PR #133). Q1–Q7 were put to the maintainer
+one at a time and are decided (D17–D23). D7–D16 are proposals, confirmed
+one at a time when the phase 11 code starts.
 
 Metaphor: the rewind of phase 9 is a photocopy of the machine, good only
 on the photocopier that made it. A save state is a letter: written field
@@ -523,6 +524,20 @@ never a fault (maintainer's decision, 2026-12-10).
 - Phase 11's first gate criterion is amended to say so (maintainer's
   decision, 2026-12-10).
 
+### D23. The ROM lists and the held-out tests (Q7)
+
+As proposed in Q7: the gate's round trip and cross-target hashes run on
+dmg-acid2, Blargg `cpu_instrs`, `oam_bug/oam_bug.gb` and `dmg_sound`
+combined, little-things-gb `tellinglys` with its input script, Mooneye
+`intr_2_mode0_timing_sprites`, `oam_dma_restart`,
+`mbc1/multicart_rom_8Mb` and one `mbc5` ROM, CasualPokePlayer
+`latch-rtc-test`, one docboy `mbc/huc3` ROM and c-sp `mbc3-tester`, with
+unit tests for the MBC2, MMM01, M161 and HuC1 states. Held out: docboy
+`cpu/interactive/stop_joypad*`, Mooneye `halt_ime1_timing2-GS`, Blargg
+`mem_timing-2`, and the local Zelda: Link's Awakening, Pokémon Gold,
+Pocket Family GB and Pokémon Card GB, round trip in `gb-romtest`,
+skipped in CI (maintainer's decision, 2026-12-10).
+
 ## Proposed amendments to the roadmap
 
 - Phase 11's first gate criterion: "loading into a core filled with a
@@ -543,4 +558,4 @@ never a fault (maintainer's decision, 2026-12-10).
 | D20 | Q4: boot ROM mapped needs a boot ROM | Maintainer, 2026-12-10 |
 | D21 | Q5: out-of-range values refused before any write | Maintainer, 2026-12-10 |
 | D22 | Q6: chained cuts into a scrambled core | Maintainer, 2026-12-10 |
-| Q7 | Open | — |
+| D23 | Q7: the ROM lists and the held-out tests | Maintainer, 2026-12-10 |
