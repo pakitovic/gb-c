@@ -365,9 +365,19 @@ write); the OAM DMA's next byte and phase; the timer's reload state; the
 APU's duty position, wave sample, late-read nibble and shift, and its
 1 MiHz phase; the MBC3's RAM bank, which selects a clock register. The
 other mappers' registers reach the RAM only through an address masked by
-its size, so they need no range. D19's two calls are `gb_mixer_value()`
+its size, so they need no range. The core indexes with several fields at
+once, so the first pass also checks the relations the PPU keeps (review
+of PR #159, B1): an object fetch under way has an object selected; while
+drawing, the screen column is at most the pixel count, and 0 while the
+first tile's pixels are thrown away; a batched mode 3 is drawing, between
+its start and end dots, at most 174 dots long. Counts that would make the
+next step run for ever are refused too (B2): between two calls every step
+has handed the PPU and the DMA all it owed them, so the owed counts are
+0, and the cartridge's clock is never ahead of the core's. D19's two calls are `gb_mixer_value()`
 and `gb_motor_line()`. D14's table and dump are in
-`tests/unit/test_state.c`, which also flips every byte of a state, runs a
+`tests/unit/test_state.c`, for every board, with a check that each field
+is stored by a load and written back by a save (S1); it also flips every
+byte of a state, runs a
 core that took a flipped one-byte field for 300 steps, refuses every
 truncation, and cuts at every step of an OAM DMA, a HALT and its wakes,
 and a STOP and its wake (D22, amended). The cross-target criterion uses
