@@ -107,6 +107,14 @@ target_include_directories(test_scramble PRIVATE
 target_link_libraries(test_scramble PRIVATE core_scramble)
 set_tests_properties(test_scramble PROPERTIES LABELS "phase11;core")
 
+# Save states: layout, refusals, boot ROM, clock, untrusted input and cuts
+# inside an OAM DMA, a HALT and a STOP (docs/research/phase-11.md, D14,
+# D17, D20-D22).
+gb_add_test(test_state unit/test_state.c)
+target_include_directories(test_state PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+target_link_libraries(test_state PRIVATE core_scramble)
+set_tests_properties(test_state PROPERTIES LABELS "phase11;core")
+
 # MBC2 on the cartridge unit (docs/research/phase-7.md, M1, D12).
 gb_add_test(test_mbc2 unit/test_mbc2.c)
 target_include_directories(test_mbc2 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
