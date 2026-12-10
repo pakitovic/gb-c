@@ -12,7 +12,7 @@ every note was checked against its source and is either confirmed below or
 corrected. Their decisions 1–7 keep their numbers as D1–D7.
 
 **Status: reviewed, 2026-12-10; closing review done the same day
-("Closing review").** D1–D7 were taken by the maintainer
+("Closing review"). Phase 10 closed by the maintainer, 2026-12-10.** D1–D7 were taken by the maintainer
 while the roadmap was refined (PR #132). Q1–Q4 were put to the maintainer
 one at a time and are decided (D17–D20). D8–D16 were confirmed one at a
 time when phase 10 became active, D15 with steps 3–6 in parallel and D16
@@ -901,4 +901,5 @@ ROMs.
 | 2026-12-10 | D16 amended at step 1 (maintainer's decision): with its header (D17), `mbc3.c` reached 352 of 350, so the MBC3's clock moved to `cart/mbc3_rtc.c` before any board landed. |
 | 2026-12-10 | HuC3 at step 6 (maintainer's decision, review of #149): a lost clock reads lost until its first emulated minute, as docboy's `tick_rtc()` (D19), not for good as SameBoy's; recorded as a departure and pinned by `test_huc3`. |
 | 2026-12-10 | Closing (D15, step 7): the five commercial ROMs match SameBoy and the M161 docboy, all in play; the `.sav` matches but for Pocket Family GB's days, registered as D18's departure (maintainer's decision); `docboy-compare` built again and given an input script; held-out five of five; dossier reviewed; budgets within. |
+| 2026-12-10 | Phase 10 closed by the maintainer: every gate criterion met (PR #153); phase 11 active. The five held-out ROMs carry the gate label as normal tests. |
 | 2026-12-10 | Draft: SameBoy measured on the gate ("What SameBoy does on the gate tests"); the maintainer's dumps checked against the detection rules (M7); D8–D16 proposed; Q1–Q4 open. The pre-research notes are absorbed and deleted. Phase 9 stays active until the maintainer closes it. |

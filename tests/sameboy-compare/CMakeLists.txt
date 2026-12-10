@@ -784,10 +784,10 @@ gb_sc_local_frames(pocket_family_gb
   3500 menu-start-3500.txt "${gb_sc_phase10_local}")
 
 # Phase 10's held-out ROMs (D20), run at closing with the same script and
-# kept since as normal tests: four reach play; Daikaijuu Monogatari II
+# gate tests since the phase closed: four reach play; Daikaijuu Monogatari II
 # stops at its name entry, where no script tried wrote a name, on both
 # cores alike (docs/research/phase-10.md, "Held-out run").
-set(gb_sc_phase10_held_out "phase10;sameboy-compare;local")
+set(gb_sc_phase10_held_out "phase10;sameboy-compare;gate;local")
 gb_sc_local_frames(pocket_bomberman
   "Pocket Bomberman (Japan) (SGB Enhanced).gb"
   6daf2830310346620cf1ed657dfff3f96e5f1e83391cb455a6d041f6e8ecf87b
