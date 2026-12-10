@@ -11,6 +11,7 @@
 
 #include "board.h"
 #include "huc1.h"
+#include "huc3.h"
 #include "m161.h"
 #include "mbc1.h"
 #include "mbc2.h"
@@ -38,7 +39,7 @@ typedef struct gb_cart {
     uint8_t mapper;    /* GB_MAPPER_* */
     uint8_t battery;   /* $03, $06, $09, $0F, $10, $13, $1B, $1E (M8) */
     uint8_t rumble;    /* 1 for $1C-$1E: MBC5 with a motor (M10) */
-    uint8_t rtc;       /* 1 for $0F and $10: MBC3 with its clock (M3) */
+    uint8_t rtc;       /* 1 for $0F, $10 (MBC3's clock, M3) and $FE (HuC3) */
     /* The chip's wiring, read off the ROM at load (board.c;
      * docs/research/phase-10.md, D10): an MBC1 wired as MBC1M, an MBC3
      * that is an MBC30. */
@@ -55,14 +56,16 @@ typedef struct gb_cart {
         gb_mmm01 mmm01;
         gb_m161 m161;
         gb_huc1 huc1;
+        gb_huc3 huc3;
     } regs;
     uint8_t ram[GB_CART_RAM_MAX];
 } gb_cart;
 
 /* Checks the header and sets the cartridge up for rom. */
 gb_status gb_cart_load(gb_cart *cart, const uint8_t *rom, size_t size);
-/* Power-on state of the mapper registers. Cartridge RAM and the MBC3's
- * clock are kept: gb_cart_load() alone clears them. */
+/* Power-on state of the mapper registers. Cartridge RAM and the clock,
+ * MBC3's or the HuC3's with its microcontroller, are kept: gb_cart_load()
+ * alone clears them. */
 void gb_cart_reset(gb_cart *cart);
 /* $0000-$7FFF and $A000-$BFFF. */
 uint8_t gb_cart_read(const gb_cart *cart, uint16_t addr);
@@ -77,8 +80,9 @@ void gb_cart_write(gb_cart *cart, uint16_t addr, uint8_t value);
 uint8_t gb_cart_motor(const gb_cart *cart);
 
 /* Runs the cartridge's own clock for `clocks` clocks of the system's
- * (phase-7.md, D11, D14): the MBC3's RTC, on its own crystal, so
- * whatever the CPU does, STOP included (M3). */
+ * (phase-7.md, D11, D14): the MBC3's RTC or the HuC3's, on the
+ * cartridge's own crystal, so whatever the CPU does, STOP included (M3;
+ * phase-10.md, D19). */
 void gb_cart_advance(gb_cart *cart, uint64_t clocks);
 
 /* The battery's .sav buffer (phase-7.md, M9, D1, D15): its size, saving

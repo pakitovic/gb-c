@@ -77,7 +77,9 @@
  * the footer's (gb.c:1066), so the load is retried until it falls within
  * one second of time(). With --rtc-width-mask, both footers' RTC words
  * are first cut to each register's width (battery.h), for the ROMs that
- * write bits a register lacks, which gb-c drops and SameBoy keeps (D21).
+ * write bits a register lacks, which gb-c drops and SameBoy keeps (D21);
+ * on a HuC3 both footers' minutes are cleared instead (phase-10.md,
+ * D18).
  * The first difference is reported on a line that
  * starts "battery differs".
  *
@@ -844,11 +846,11 @@ static int run_both_frames(gbsc_sameboy *sb, gbsc_gbc *gc, uint64_t frames)
 /* Prints the first difference between SameBoy's .sav and gb-c's. Returns
  * 0 if there is none. */
 static int report_battery_diff(const uint8_t *sb, size_t sb_size,
-                               const uint8_t *gc, size_t gc_size, int has_rtc,
-                               uint64_t unix_time)
+                               const uint8_t *gc, size_t gc_size,
+                               gbsc_footer footer, uint64_t unix_time)
 {
     gbsc_battery_diff d =
-        gbsc_battery_compare(sb, sb_size, gc, gc_size, has_rtc);
+        gbsc_battery_compare(sb, sb_size, gc, gc_size, footer);
 
     if (d.status == GBSC_BATTERY_SIZE) {
         printf("battery differs: SameBoy saves %zu bytes, gb-c %zu\n", sb_size,
@@ -861,10 +863,15 @@ static int report_battery_diff(const uint8_t *sb, size_t sb_size,
                d.offset, sb_size, (unsigned)d.left, (unsigned)d.right);
         return EXIT_DIVERGED;
     }
-    if (has_rtc && gbsc_battery_time(gc, gc_size) != unix_time) {
+    /* gb-c writes the time passed in, or for HuC3 the time of the last
+     * minute counted, up to 59 s before it (phase-10.md, D19). */
+    if (footer != GBSC_FOOTER_NONE
+        && (gbsc_battery_time(gc, gc_size, footer) > unix_time
+            || gbsc_battery_time(gc, gc_size, footer)
+                   < unix_time - (footer == GBSC_FOOTER_HUC3 ? 59u : 0u))) {
         printf("battery differs: gb-c's footer time is %" PRIu64
                ", not the %" PRIu64 " passed in\n",
-               gbsc_battery_time(gc, gc_size), unix_time);
+               gbsc_battery_time(gc, gc_size, footer), unix_time);
         return EXIT_DIVERGED;
     }
     return 0;
@@ -874,8 +881,9 @@ static int report_battery_diff(const uint8_t *sb, size_t sb_size,
  * with the boot ROM, its footer's time set to the time() of the load.
  * Returns 0, EXIT_DIVERGED if gb-c refuses it, or EXIT_USAGE. */
 static int load_both(const uint8_t *boot, size_t boot_size, const uint8_t *rom,
-                     size_t rom_size, uint8_t *buffer, size_t size, int has_rtc,
-                     gbsc_sameboy **sb_out, gbsc_gbc **gc_out)
+                     size_t rom_size, uint8_t *buffer, size_t size,
+                     gbsc_footer footer, gbsc_sameboy **sb_out,
+                     gbsc_gbc **gc_out)
 {
     int tries;
 
@@ -891,8 +899,8 @@ static int load_both(const uint8_t *boot, size_t boot_size, const uint8_t *rom,
             gbsc_gbc_free(gc);
             return EXIT_USAGE;
         }
-        if (has_rtc)
-            gbsc_battery_set_time(buffer, size, now);
+        if (footer != GBSC_FOOTER_NONE)
+            gbsc_battery_set_time(buffer, size, footer, now);
         gbsc_sameboy_set_from_power_on(sb);
         gbsc_sameboy_load_battery(sb, buffer, size);
         status = gbsc_gbc_load_battery(gc, buffer, size, now);
@@ -921,12 +929,15 @@ static int load_both(const uint8_t *boot, size_t boot_size, const uint8_t *rom,
  * reads. SameBoy's round trip is exact on every battery ROM of the gate
  * (measured at the independent review of D18's first step). */
 static int check_round_trip(gbsc_sameboy *sb, gbsc_gbc *gc,
-                            const uint8_t *loaded, size_t size, int has_rtc)
+                            const uint8_t *loaded, size_t size,
+                            gbsc_footer footer)
 {
     size_t gc_size = gbsc_gbc_battery_size(gc);
     uint8_t *sb_again = malloc(size);
     uint8_t *gc_again = malloc(gc_size > 0u ? gc_size : 1u);
-    uint64_t unix_time = has_rtc ? gbsc_battery_time(loaded, size) : 0u;
+    uint64_t unix_time = footer != GBSC_FOOTER_NONE
+                             ? gbsc_battery_time(loaded, size, footer)
+                             : 0u;
     gbsc_battery_diff d;
     int rc = 0, status = 0;
 
@@ -934,7 +945,7 @@ static int check_round_trip(gbsc_sameboy *sb, gbsc_gbc *gc,
         rc = EXIT_USAGE;
     } else if (gbsc_sameboy_battery_size(sb) != size
                || gbsc_sameboy_save_battery(sb, sb_again, size) != 0
-               || gbsc_battery_compare(loaded, size, sb_again, size, has_rtc)
+               || gbsc_battery_compare(loaded, size, sb_again, size, footer)
                           .status
                       != GBSC_BATTERY_SAME) {
         fputs("sameboy-compare: SameBoy does not save back the battery it "
@@ -951,7 +962,7 @@ static int check_round_trip(gbsc_sameboy *sb, gbsc_gbc *gc,
         }
     }
     if (rc == 0) {
-        d = gbsc_battery_compare(loaded, size, gc_again, gc_size, has_rtc);
+        d = gbsc_battery_compare(loaded, size, gc_again, gc_size, footer);
         if (d.status == GBSC_BATTERY_SIZE) {
             printf("battery differs: gb-c saves back %zu bytes of the %zu it "
                    "loaded\n",
@@ -978,7 +989,8 @@ static int run_battery(const options *o)
     gbsc_side left, right;
     gbsc_result res = {0, 0u, 0u};
     uint64_t unix_time = 0;
-    int has_rtc = 0, rc;
+    gbsc_footer footer = GBSC_FOOTER_NONE;
+    int rc;
 
     if (o->boot_rom == NULL || o->rom == NULL || o->frames == 0
         || o->max_instructions == UINT64_MAX || o->script.count > 0u) {
@@ -995,7 +1007,7 @@ static int run_battery(const options *o)
         rc = EXIT_USAGE;
     }
     if (rc == 0) {
-        has_rtc = gbsc_cart_has_rtc(rom[0x0147]);
+        footer = gbsc_cart_footer(rom[0x0147]);
         sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
         gc = gbsc_gbc_new(rom, rom_size, boot, boot_size);
         if (sb == NULL) {
@@ -1038,9 +1050,13 @@ static int run_battery(const options *o)
             }
             after = time(NULL);
             unix_time = (uint64_t)before;
-            if (rc == 0 && has_rtc
-                && (gbsc_battery_time(sb_sav, sb_size) < (uint64_t)before
-                    || gbsc_battery_time(sb_sav, sb_size) > (uint64_t)after)) {
+            /* HuC3's is the time of its last minute (gb.c:868), which
+             * SameBoy's accurate clock never moves (phase-10.md, M6). */
+            if (rc == 0 && footer == GBSC_FOOTER_MBC3
+                && (gbsc_battery_time(sb_sav, sb_size, footer)
+                        < (uint64_t)before
+                    || gbsc_battery_time(sb_sav, sb_size, footer)
+                           > (uint64_t)after)) {
                 fputs("sameboy-compare: SameBoy's footer time is not its "
                       "host clock\n",
                       stderr);
@@ -1055,13 +1071,18 @@ static int run_battery(const options *o)
                 rc = EXIT_DIVERGED;
             }
         }
-        if (rc == 0 && o->rtc_width_mask && has_rtc) {
+        if (rc == 0 && o->rtc_width_mask && footer == GBSC_FOOTER_HUC3
+            && sb_size >= GBSC_HUC3_FOOTER && gc_size >= GBSC_HUC3_FOOTER) {
+            gbsc_battery_mask_huc3_minutes(sb_sav, sb_size);
+            gbsc_battery_mask_huc3_minutes(gc_sav, gc_size);
+        }
+        if (rc == 0 && o->rtc_width_mask && footer == GBSC_FOOTER_MBC3) {
             gbsc_battery_mask_rtc(sb_sav, sb_size);
             if (gc_size >= GBSC_RTC_FOOTER)
                 gbsc_battery_mask_rtc(gc_sav, gc_size);
         }
         if (rc == 0)
-            rc = report_battery_diff(sb_sav, sb_size, gc_sav, gc_size, has_rtc,
+            rc = report_battery_diff(sb_sav, sb_size, gc_sav, gc_size, footer,
                                      unix_time);
     }
     gbsc_sameboy_free(sb);
@@ -1072,10 +1093,10 @@ static int run_battery(const options *o)
     /* Reloading: the two buffers are equal but for the footer's time,
      * which the load sets, so loading one loads both. */
     if (rc == 0)
-        rc = load_both(boot, boot_size, rom, rom_size, sb_sav, sb_size, has_rtc,
+        rc = load_both(boot, boot_size, rom, rom_size, sb_sav, sb_size, footer,
                        &sb, &gc);
     if (rc == 0)
-        rc = check_round_trip(sb, gc, sb_sav, sb_size, has_rtc);
+        rc = check_round_trip(sb, gc, sb_sav, sb_size, footer);
     if (rc == 0) {
         left.name = "SameBoy";
         left.ctx = sb;

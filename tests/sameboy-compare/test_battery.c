@@ -25,15 +25,16 @@ static void fill(void)
 }
 
 /* MBC3 with RTC: $0F and $10 (Pan Docs, "The Cartridge Header"); $11-$13
- * are MBC3 without one. */
+ * are MBC3 without one. HuC3, $FE, has its own footer. */
 static void test_rtc_types(gbt_ctx *t)
 {
-    GBT_CHECK(t, gbsc_cart_has_rtc(0x0Fu));
-    GBT_CHECK(t, gbsc_cart_has_rtc(0x10u));
-    GBT_CHECK(t, !gbsc_cart_has_rtc(0x11u));
-    GBT_CHECK(t, !gbsc_cart_has_rtc(0x13u));
-    GBT_CHECK(t, !gbsc_cart_has_rtc(0x03u));
-    GBT_CHECK(t, !gbsc_cart_has_rtc(0x1Bu));
+    GBT_CHECK(t, gbsc_cart_footer(0x0Fu) == GBSC_FOOTER_MBC3);
+    GBT_CHECK(t, gbsc_cart_footer(0x10u) == GBSC_FOOTER_MBC3);
+    GBT_CHECK(t, gbsc_cart_footer(0x11u) == GBSC_FOOTER_NONE);
+    GBT_CHECK(t, gbsc_cart_footer(0x13u) == GBSC_FOOTER_NONE);
+    GBT_CHECK(t, gbsc_cart_footer(0x03u) == GBSC_FOOTER_NONE);
+    GBT_CHECK(t, gbsc_cart_footer(0x1Bu) == GBSC_FOOTER_NONE);
+    GBT_CHECK(t, gbsc_cart_footer(0xFEu) == GBSC_FOOTER_HUC3);
 }
 
 static void test_equal_buffers_are_the_same(gbt_ctx *t)
@@ -41,9 +42,9 @@ static void test_equal_buffers_are_the_same(gbt_ctx *t)
     gbsc_battery_diff d;
 
     fill();
-    d = gbsc_battery_compare(left, SAV_SIZE, right, SAV_SIZE, 1);
+    d = gbsc_battery_compare(left, SAV_SIZE, right, SAV_SIZE, GBSC_FOOTER_MBC3);
     GBT_CHECK(t, d.status == GBSC_BATTERY_SAME);
-    d = gbsc_battery_compare(left, RAM_SIZE, right, RAM_SIZE, 0);
+    d = gbsc_battery_compare(left, RAM_SIZE, right, RAM_SIZE, GBSC_FOOTER_NONE);
     GBT_CHECK(t, d.status == GBSC_BATTERY_SAME);
 }
 
@@ -58,7 +59,8 @@ static void test_a_byte_off_is_reported_at_its_offset(gbt_ctx *t)
 
         fill();
         right[offsets[i]] ^= 0x10u;
-        d = gbsc_battery_compare(left, SAV_SIZE, right, SAV_SIZE, 1);
+        d = gbsc_battery_compare(left, SAV_SIZE, right, SAV_SIZE,
+                                 GBSC_FOOTER_MBC3);
         GBT_CHECK(t, d.status == GBSC_BATTERY_BYTE);
         GBT_CHECK(t, d.offset == offsets[i]);
         GBT_CHECK(t, d.left == left[offsets[i]]);
@@ -71,9 +73,9 @@ static void test_sizes_must_match(gbt_ctx *t)
     gbsc_battery_diff d;
 
     fill();
-    d = gbsc_battery_compare(left, SAV_SIZE, right, RAM_SIZE, 1);
+    d = gbsc_battery_compare(left, SAV_SIZE, right, RAM_SIZE, GBSC_FOOTER_MBC3);
     GBT_CHECK(t, d.status == GBSC_BATTERY_SIZE);
-    d = gbsc_battery_compare(left, 0u, right, RAM_SIZE, 0);
+    d = gbsc_battery_compare(left, 0u, right, RAM_SIZE, GBSC_FOOTER_NONE);
     GBT_CHECK(t, d.status == GBSC_BATTERY_SIZE);
 }
 
@@ -87,9 +89,11 @@ static void test_footer_time_is_skipped_only_with_an_rtc(gbt_ctx *t)
     for (i = SAV_SIZE - GBSC_RTC_FOOTER_TIME; i < SAV_SIZE; i++) {
         fill();
         right[i] ^= 0xFFu;
-        d = gbsc_battery_compare(left, SAV_SIZE, right, SAV_SIZE, 1);
+        d = gbsc_battery_compare(left, SAV_SIZE, right, SAV_SIZE,
+                                 GBSC_FOOTER_MBC3);
         GBT_CHECK(t, d.status == GBSC_BATTERY_SAME);
-        d = gbsc_battery_compare(left, SAV_SIZE, right, SAV_SIZE, 0);
+        d = gbsc_battery_compare(left, SAV_SIZE, right, SAV_SIZE,
+                                 GBSC_FOOTER_NONE);
         GBT_CHECK(t, d.status == GBSC_BATTERY_BYTE && d.offset == i);
     }
 }
@@ -103,10 +107,12 @@ static void test_footer_alone(gbt_ctx *t)
 
     fill();
     b[GBSC_RTC_FOOTER - 1u] ^= 0x01u;
-    d = gbsc_battery_compare(a, GBSC_RTC_FOOTER, b, GBSC_RTC_FOOTER, 1);
+    d = gbsc_battery_compare(a, GBSC_RTC_FOOTER, b, GBSC_RTC_FOOTER,
+                             GBSC_FOOTER_MBC3);
     GBT_CHECK(t, d.status == GBSC_BATTERY_SAME);
     b[0] ^= 0x01u;
-    d = gbsc_battery_compare(a, GBSC_RTC_FOOTER, b, GBSC_RTC_FOOTER, 1);
+    d = gbsc_battery_compare(a, GBSC_RTC_FOOTER, b, GBSC_RTC_FOOTER,
+                             GBSC_FOOTER_MBC3);
     GBT_CHECK(t, d.status == GBSC_BATTERY_BYTE && d.offset == 0u);
 }
 
@@ -139,12 +145,57 @@ static void test_footer_time_is_little_endian(gbt_ctx *t)
                                         0x00, 0x00, 0x00, 0x00};
 
     fill();
-    gbsc_battery_set_time(left, SAV_SIZE, UINT64_C(1796515200));
+    gbsc_battery_set_time(left, SAV_SIZE, GBSC_FOOTER_MBC3,
+                          UINT64_C(1796515200));
     GBT_CHECK(t, memcmp(left + SAV_SIZE - 8u, expected, 8u) == 0);
-    GBT_CHECK(t, gbsc_battery_time(left, SAV_SIZE) == UINT64_C(1796515200));
+    GBT_CHECK(t, gbsc_battery_time(left, SAV_SIZE, GBSC_FOOTER_MBC3)
+                     == UINT64_C(1796515200));
     GBT_CHECK(t, left[SAV_SIZE - 9u] == right[SAV_SIZE - 9u]);
-    gbsc_battery_set_time(left, SAV_SIZE, UINT64_C(0x0102030405060708));
+    gbsc_battery_set_time(left, SAV_SIZE, GBSC_FOOTER_MBC3,
+                          UINT64_C(0x0102030405060708));
     GBT_CHECK(t, left[SAV_SIZE - 8u] == 0x08u && left[SAV_SIZE - 1u] == 0x01u);
+}
+
+/* HuC3's footer: 17 bytes, the time its first 8 (SameBoy
+ * GB_huc3_rtc_time_t, gb.h:89-95). Only those are skipped. */
+static void test_huc3_footer_time_is_first(gbt_ctx *t)
+{
+    const size_t size = RAM_SIZE + GBSC_HUC3_FOOTER;
+    gbsc_battery_diff d;
+    size_t i;
+
+    fill();
+    gbsc_battery_set_time(left, size, GBSC_FOOTER_HUC3, UINT64_C(1796515200));
+    GBT_CHECK(t, left[RAM_SIZE] == 0x80u && left[RAM_SIZE + 7u] == 0u);
+    GBT_CHECK(t, gbsc_battery_time(left, size, GBSC_FOOTER_HUC3)
+                     == UINT64_C(1796515200));
+    d = gbsc_battery_compare(left, size, right, size, GBSC_FOOTER_HUC3);
+    GBT_CHECK(t, d.status == GBSC_BATTERY_SAME);
+    for (i = 0; i < size; i++) {
+        if (i >= RAM_SIZE && i < RAM_SIZE + 8u)
+            continue;
+        memcpy(left, right, size);
+        left[i] ^= 0x10u;
+        d = gbsc_battery_compare(left, size, right, size, GBSC_FOOTER_HUC3);
+        if (!GBT_CHECK(t, d.status == GBSC_BATTERY_BYTE && d.offset == i))
+            break;
+    }
+}
+
+/* The HuC3 minutes mask clears the footer's bytes 8 and 9 alone. */
+static void test_huc3_minutes_mask(gbt_ctx *t)
+{
+    const size_t size = RAM_SIZE + GBSC_HUC3_FOOTER;
+    size_t i;
+
+    fill();
+    gbsc_battery_mask_huc3_minutes(left, size);
+    for (i = 0; i < size; i++) {
+        int minutes = i == RAM_SIZE + 8u || i == RAM_SIZE + 9u;
+
+        if (!GBT_CHECK(t, minutes ? left[i] == 0u : left[i] == right[i]))
+            break;
+    }
 }
 
 int main(void)
@@ -158,6 +209,8 @@ int main(void)
         {"footer time is skipped only with an RTC",
          test_footer_time_is_skipped_only_with_an_rtc},
         {"footer alone", test_footer_alone},
+        {"HuC3 footer time is first", test_huc3_footer_time_is_first},
+        {"HuC3 minutes mask", test_huc3_minutes_mask},
         {"RTC mask", test_rtc_mask},
         {"footer time is little-endian", test_footer_time_is_little_endian},
     };

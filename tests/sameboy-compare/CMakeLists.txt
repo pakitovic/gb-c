@@ -327,11 +327,41 @@ list(APPEND gb_sc_tests sameboy_compare_stat-write-edge)
 # on, at the save, S is 5 in gb-c and $81 in SameBoy, $01 cut to six bits
 # (measured). It is registered expecting that difference at the footer's
 # first byte, so any other turns it red (maintainer's decision D21,
-# docs/research/phase-7.md).
-set(gb_sc_battery_expected_diff
-  "sameboy_battery_docboy_mbc3_rtc_write_out_of_range_tick")
-set(gb_sc_battery_expected_regex
+# docs/research/phase-7.md). An expected difference is set per test as
+# gb_sc_battery_expect_<test>.
+set(gb_sc_battery_expect_sameboy_battery_docboy_mbc3_rtc_write_out_of_range_tick
   "^battery differs at byte 32768 of 32816: SameBoy [$]01, gb-c [$]05")
+
+# Phase 10 (docs/research/phase-10.md, D13, D14, D18): docboy's HuC3 ROMs,
+# whose .sav ends in SameBoy's 17-byte footer. Six of eight differ by D18
+# itself, the microcontroller as Pan Docs and docboy's where SameBoy has
+# none (M6), and are registered expecting their first difference
+# (measured):
+# - command_10, command_3x and scratchpad write nibbles $00-$02 with $3x:
+#   SameBoy's index 0-2 are the live minutes (memory.c:1044-1048), so its
+#   footer's minutes are $21; in gb-c they land in the memory, and only
+#   $61 copies them to the clock, whose minutes stay 0. command_4x the
+#   same at the minutes' high byte, $0B. These four run with "|mask",
+#   which clears both footers' minutes (battery.h), so the rest of the
+#   .sav, days and alarm included, still has to match.
+# - All six save the same .sav otherwise, and reloaded they diverge where
+#   they read $C: gb-c gives $80 | command << 4 | result (docboy) and
+#   SameBoy the result alone, or 1 after $62 (memory.c:363-366). The ROMs
+#   mask the low nibble next (AND $0F), as games do.
+# huc3_tick is left out: it waits a minute, which SameBoy's accurate clock
+# never counts (M6) and gb-c's does (D19).
+set(gb_sc_battery_expect_sameboy_battery_docboy_huc3_command_10
+  "gb-c, entry 2205299:\n  2205299: A:91 [^\n]*PC:0CD0")
+set(gb_sc_battery_expect_sameboy_battery_docboy_huc3_command_3x
+  "gb-c, entry 2205221:\n  2205221: A:91 [^\n]*PC:0C2E")
+set(gb_sc_battery_expect_sameboy_battery_docboy_huc3_scratchpad
+  "gb-c, entry 2205299:\n  2205299: A:91 [^\n]*PC:0CD0")
+set(gb_sc_battery_expect_sameboy_battery_docboy_huc3_command_4x
+  "gb-c, entry 2205181:\n  2205181: A:9B [^\n]*PC:0BD0")
+set(gb_sc_battery_expect_sameboy_battery_docboy_huc3_command_5x
+  "gb-c, entry 2205181:\n  2205181: A:9C [^\n]*PC:0BD0")
+set(gb_sc_battery_expect_sameboy_battery_docboy_huc3_command_62
+  "gb-c, entry 2205122:\n  2205122: A:E1 [^\n]*PC:0B4A")
 set(gb_sc_battery_roms
   "mooneye|emulator-only/mbc2/bits_ramg|800"
   "mooneye|emulator-only/mbc2/bits_romb|600"
@@ -375,7 +405,15 @@ set(gb_sc_battery_roms
   "shootout|cpp/ramg-mbc3-test|400"
   "shootout|cpp/latch-rtc-test|400|mask"
   "shootout|cpp/rtc-invalid-banks-test|400|mask"
-  "zoomten|mbc30|600")
+  "zoomten|mbc30|600"
+  "docboy|huc3/huc3_command_10|700|mask"
+  "docboy|huc3/huc3_command_3x|700|mask"
+  "docboy|huc3/huc3_command_4x|700|mask"
+  "docboy|huc3/huc3_command_5x|700"
+  "docboy|huc3/huc3_command_62|700"
+  "docboy|huc3/huc3_ram_ro|700"
+  "docboy|huc3/huc3_ram_rw|700"
+  "docboy|huc3/huc3_scratchpad|700|mask")
 set(gb_sc_battery_instructions 2300000)
 set(gb_sc_battery_tests "")
 foreach(entry IN LISTS gb_sc_battery_roms)
@@ -968,9 +1006,9 @@ foreach(entry IN LISTS gb_sc_battery_roms)
   if(test IN_LIST gb_sc_battery_pending)
     set_tests_properties(${test} PROPERTIES
       PASS_REGULAR_EXPRESSION "battery differs")
-  elseif(test IN_LIST gb_sc_battery_expected_diff)
+  elseif(DEFINED gb_sc_battery_expect_${test})
     set_tests_properties(${test} PROPERTIES
-      PASS_REGULAR_EXPRESSION "${gb_sc_battery_expected_regex}")
+      PASS_REGULAR_EXPRESSION "${gb_sc_battery_expect_${test}}")
   else()
     set_tests_properties(${test} PROPERTIES
       PASS_REGULAR_EXPRESSION "^no battery difference after ${frames} frames")
@@ -1027,7 +1065,9 @@ set_tests_properties(${gb_sc_docboy_stop_tests}
   PROPERTIES LABELS "phase6;sameboy-compare;gate")
 set_tests_properties(${gb_sc_battery_tests}
   PROPERTIES LABELS "phase7;sameboy-compare;gate")
-set_tests_properties(sameboy_battery_zoomten_mbc30
+set(gb_sc_phase10_battery_tests ${gb_sc_battery_tests})
+list(FILTER gb_sc_phase10_battery_tests INCLUDE REGEX "_zoomten_|_huc3_")
+set_tests_properties(${gb_sc_phase10_battery_tests}
   PROPERTIES LABELS "phase10;sameboy-compare;gate")
 set_tests_properties(${gb_sc_mbc5_tests}
   PROPERTIES LABELS "phase7;sameboy-compare")

@@ -513,6 +513,46 @@ the steps that land them, since SameBoy's side needs gb-c to load the
 ROM, and the local commercial ROMs join at closing with their frame
 counts, as in phase 7.
 
+As built, step 6 lands the HuC3 in `src/core/cart/huc3.c` with
+`huc3.h`, 350 of 350 lines: the mailbox, memory and `$C`/`$D`/`$E` reads
+as D18, the clock as D19, the footer as D13. Details the dossier left
+open, each settled by the oracles:
+
+- Commands `$0` and `$2`, which Pan Docs does not list (Pocket Family GB2
+  uses `$2`), read and write without stepping the address, as docboy's;
+  SameBoy's `$2` also writes without a step (`memory.c:1044-1072`).
+- `$60` copies six nibbles (`$00–$05`) and `$61` takes them back without
+  touching the alarm, as docboy's; Pan Docs' "update event time" on `$61`
+  is not modelled by any oracle.
+- The mode register keeps its low nibble, as Pan Docs ("Only the lower
+  4 bits are significant") and docboy (`keep_bits<4>`); SameBoy stores
+  the whole byte (`memory.c:950`), so `$1A` is an unknown mode there and
+  RAM read and write here.
+- The clock is kept apart from the memory, as docboy's, rather than at
+  Pan Docs' inferred `$10–$15`; days are stored in 16 bits and cut to 12
+  when they count or `$61` sets them.
+- A lost clock (minutes `$FFF`, days `$FFFF`) reads lost only until its
+  first emulated minute: docboy's `tick_rtc()` divides by 1,440, so
+  4,096 minutes become day 1 at 1,216. SameBoy keeps day `$FFFF` for
+  good: its accurate clock never counts (M6), and its sync-to-host count
+  rolls the day only at exactly 1,440 minutes (`timing.c:349-353`). A
+  departure from SameBoy, pinned by `test_huc3` ("a lost clock after a
+  minute"), kept by the maintainer's decision.
+- A reset puts back the chip's registers (mode 0, ROMB 1, RAMB 0, the
+  mailbox's command and argument) and keeps what the microcontroller
+  holds on the coin cell: memory, address, last result and clock (D19).
+- A load reads a footer of at least 17 bytes, as SameBoy's
+  (`gb.c:995-998`), where MBC3's reads exactly 48 (phase 7, D1), and has
+  no 1997 floor, which SameBoy's HuC3 branch lacks too.
+- `sameboy-compare battery` learns the HuC3 footer, its time first.
+  `ram_ro` and `ram_rw` match; the six others differ by D18 and are
+  registered with their measured first difference
+  (`tests/sameboy-compare/CMakeLists.txt`): four write the nibbles that
+  are SameBoy's live minutes and run with both footers' minutes cleared,
+  so the rest of the footer must match; all six then diverge, reloaded,
+  at their read of `$C`. `huc3_tick` is left out, since only gb-c's
+  clock counts its minute (M6).
+
 ### D16. Budget estimate
 
 `cart.c` 310 → about 400 of 500 (table, detection, HuC3's footer
@@ -710,4 +750,5 @@ ROMs.
 | 2026-12-10 | D23 (maintainer's decision, review of step 4): HuC1's ROM bank powers on at 1, as docboy's, not SameBoy's remap of `bank_low` (0) at its first cartridge write. |
 | 2026-12-10 | D8–D16 confirmed one at a time by the maintainer as proposed, but D15: steps 3–6 go in parallel once step 2 has merged. |
 | 2026-12-10 | D16 amended at step 1 (maintainer's decision): with its header (D17), `mbc3.c` reached 352 of 350, so the MBC3's clock moved to `cart/mbc3_rtc.c` before any board landed. |
+| 2026-12-10 | HuC3 at step 6 (maintainer's decision, review of #149): a lost clock reads lost until its first emulated minute, as docboy's `tick_rtc()` (D19), not for good as SameBoy's; recorded as a departure and pinned by `test_huc3`. |
 | 2026-12-10 | Draft: SameBoy measured on the gate ("What SameBoy does on the gate tests"); the maintainer's dumps checked against the detection rules (M7); D8–D16 proposed; Q1–Q4 open. The pre-research notes are absorbed and deleted. Phase 9 stays active until the maintainer closes it. |

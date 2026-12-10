@@ -224,15 +224,7 @@
 #
 # MBC1M and MBC30 as SameBoy wires them (D10, third step) let Mooneye's
 # multicart_rom_8Mb, mbc3-tester and zoomten's two mbc30 pictures pass:
-# they leave the list.
-set(GB_ROM_PENDING
-  # HuC3 (D18, D19).
-  docboy-huc3-command-10
-  docboy-huc3-command-3x
-  docboy-huc3-command-4x
-  docboy-huc3-command-5x
-  docboy-huc3-command-62
-  docboy-huc3-ram-ro
-  docboy-huc3-ram-rw
-  docboy-huc3-scratchpad
-  docboy-huc3-tick)
+# they leave the list. The HuC3 (D18, D19, sixth step) lets docboy's nine
+# huc3 ROMs pass, so every board of the phase is built and the list is
+# empty.
+set(GB_ROM_PENDING)

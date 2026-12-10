@@ -130,6 +130,12 @@ gb_add_test(test_huc1 unit/test_huc1.c)
 target_include_directories(test_huc1 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 set_tests_properties(test_huc1 PROPERTIES LABELS "phase10;core")
 
+# HuC3, its microcontroller and its clock (docs/research/phase-10.md, M6,
+# D13, D18, D19), on the cartridge unit and through the public API.
+gb_add_test(test_huc3 unit/test_huc3.c)
+target_include_directories(test_huc3 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_huc3 PROPERTIES LABELS "phase10;core")
+
 # The cartridge loader and the cartridges without a mapper chip
 # (docs/research/phase-7.md, M6, M8, D10, D23), on the cartridge unit.
 gb_add_test(test_cart unit/test_cart.c)
