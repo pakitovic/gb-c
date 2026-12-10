@@ -406,6 +406,15 @@ MBC1M in `mbc1.c` as M1's SameBoy column: RAM always bank 0. MBC30 in
 `mbc3.c`: ROMB 8 bits, RAM banks 4–7 reach RAM, the clock unchanged
 (M2). One flag in `gb_cart` selects each wiring; nothing else differs.
 
+As built (step 3): `gb_cart` gains `mbc1m` and `mbc30`, copied from the
+board at load. `mbc1.c` shifts BANK2 by 4 and masks BANK1 to 4 bits on an
+MBC1M, with the 0 → 1 rule on all 5 bits and RAM bank 0 in both modes;
+`mbc3.c` stores ROMB's 8 bits and maps 7 of them on an MBC3, and on an
+MBC30 lets RAM banks 4–7 reach RAM, wrapped on its size, clock or not.
+Mooneye's `multicart_rom_8Mb`, `mbc3-tester` and zoomten's two `mbc30`
+pictures pass, and `sameboy-compare battery` on zoomten's `mbc30` (64 KiB
+of RAM) finds no difference.
+
 ### D11. MMM01 as SameBoy's
 
 All four of M3's differences follow SameBoy, the gate's oracle for the

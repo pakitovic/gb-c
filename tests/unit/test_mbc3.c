@@ -263,6 +263,105 @@ static void test_ram_wraps_and_absent_ram_reads_ff(gbt_ctx *t)
     bench_free(none);
 }
 
+/* --- MBC30 (phase-10.md, M2, D10) ---------------------------------------- */
+
+/* The loader takes an MBC3 with a file over 2 MiB or RAM over 32 KiB as an
+ * MBC30 (SameBoy mbc.c:260-265), and any other MBC3 as an MBC3. */
+static void test_loader_wires_mbc30(gbt_ctx *t)
+{
+    bench *by_rom = bench_new(0x400000u, 0x11, 0x00);
+    bench *by_ram = bench_new(0x8000u, 0x13, 0x05);
+    bench *plain = bench_new(0x200000u, 0x13, 0x03);
+
+    GBT_CHECK(t, by_rom->cart.mapper == GB_MAPPER_MBC3 && by_rom->cart.mbc30);
+    GBT_CHECK(t, by_ram->cart.mapper == GB_MAPPER_MBC3 && by_ram->cart.mbc30);
+    GBT_CHECK(t, by_ram->cart.ram_size == 0x10000u);
+    GBT_CHECK(t, plain->cart.mapper == GB_MAPPER_MBC3 && !plain->cart.mbc30);
+    bench_free(by_rom);
+    bench_free(by_ram);
+    bench_free(plain);
+}
+
+/* The MBC30's ROMB keeps 8 bits, 4 MiB (Pan Docs, "MBC3"; SameBoy keeps
+ * rom_bank:8 and masks it to 7 bits only without is_mbc30, mbc.c:88-97);
+ * 0 still maps bank 1. */
+static void test_mbc30_romb_is_eight_bits(gbt_ctx *t)
+{
+    bench *b = bench_new(0x400000u, 0x11, 0x00);
+
+    w(b, 0x2000u, 0x80);
+    GBT_CHECK(t, r(b, 0x4000u) == 128u);
+    w(b, 0x3FFFu, 0xFF);
+    GBT_CHECK(t, r(b, 0x4000u) == 255u);
+    w(b, 0x2000u, 0x7F);
+    GBT_CHECK(t, r(b, 0x4000u) == 127u);
+    w(b, 0x2000u, 0x00);
+    GBT_CHECK(t, r(b, 0x4000u) == 1u);
+    GBT_CHECK(t, r(b, 0x0000u) == 0u);
+    bench_free(b);
+}
+
+/* Writes a distinct byte to each of RAM banks 0-7, then reads them back:
+ * 1 when the eight banks hold eight bytes. */
+static int eight_ram_banks(bench *b)
+{
+    unsigned bank;
+    int ok = 1;
+
+    for (bank = 0; bank < 8u; bank++) {
+        w(b, 0x4000u, (uint8_t)bank);
+        w(b, 0xA000u, (uint8_t)(0x60u + bank));
+        w(b, 0xBFFFu, (uint8_t)(0x70u + bank));
+    }
+    for (bank = 0; bank < 8u; bank++) {
+        w(b, 0x5FFFu, (uint8_t)bank);
+        ok &= r(b, 0xA000u) == 0x60u + bank;
+        ok &= r(b, 0xBFFFu) == 0x70u + bank;
+    }
+    return ok;
+}
+
+/* The MBC30's RAMB reaches eight banks, 64 KiB: banks 4-7 are RAM, with a
+ * clock or without, where the MBC3 reads $FF or aliases 0-3 (SameBoy
+ * skips both cases when is_mbc30, memory.c:447-452, :1305-1311; docboy
+ * zoomten/mbc30). The clock's selectors still show its registers. */
+static void test_mbc30_ram_has_eight_banks(gbt_ctx *t)
+{
+    bench *rtc = bench_new(0x8000u, 0x10, 0x05);
+    bench *none = bench_new(0x8000u, 0x13, 0x05);
+
+    w(rtc, 0x0000u, 0x0A);
+    w(none, 0x0000u, 0x0A);
+    GBT_CHECK(t, eight_ram_banks(rtc));
+    GBT_CHECK(t, eight_ram_banks(none));
+    set_reg(rtc, RTC_M, 0x2A);
+    GBT_CHECK(t, get_reg(rtc, RTC_M) == 0x2Au);
+    w(rtc, 0x4000u, 0x04);
+    GBT_CHECK(t, r(rtc, 0xA000u) == 0x64u);
+    w(none, 0x4000u, 0x0C); /* no clock: bit 3 maps nothing, bank 4 */
+    GBT_CHECK(t, r(none, 0xA000u) == 0x64u);
+    bench_free(rtc);
+    bench_free(none);
+}
+
+/* An MBC30 by its ROM size with 32 KiB of RAM: banks 4-7 wrap on the RAM
+ * size onto 0-3, with a clock too, where the MBC3 reads $FF (SameBoy masks
+ * with mbc_ram_size - 1 and skips the $FF when is_mbc30, memory.c:447-453). */
+static void test_mbc30_ram_wraps_on_its_size(gbt_ctx *t)
+{
+    bench *b = bench_new(0x400000u, 0x10, 0x03);
+
+    w(b, 0x0000u, 0x0A);
+    w(b, 0x4000u, 0x01);
+    w(b, 0xA000u, 0x31);
+    w(b, 0x4000u, 0x05);
+    GBT_CHECK(t, r(b, 0xA000u) == 0x31u);
+    w(b, 0xA000u, 0x35);
+    w(b, 0x4000u, 0x01);
+    GBT_CHECK(t, r(b, 0xA000u) == 0x35u);
+    bench_free(b);
+}
+
 /* --- The clock's registers (M3, M4) --------------------------------------- */
 
 /* All registers power on at 0, halt clear (SameBoy zeroes them; docboy
@@ -669,6 +768,10 @@ int main(void)
         {"RAM banks without a clock", test_ram_banks_without_a_clock},
         {"RAM wraps and absent RAM reads $FF",
          test_ram_wraps_and_absent_ram_reads_ff},
+        {"loader wires MBC30", test_loader_wires_mbc30},
+        {"MBC30 ROMB is eight bits", test_mbc30_romb_is_eight_bits},
+        {"MBC30 RAM has eight banks", test_mbc30_ram_has_eight_banks},
+        {"MBC30 RAM wraps on its size", test_mbc30_ram_wraps_on_its_size},
         {"selectors map the registers", test_selectors_map_the_registers},
         {"RAMG gates the registers", test_ramg_gates_the_registers},
         {"writes keep the registers' bits",

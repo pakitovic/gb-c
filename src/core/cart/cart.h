@@ -39,6 +39,11 @@ typedef struct gb_cart {
     uint8_t battery;   /* $03, $06, $09, $0F, $10, $13, $1B, $1E (M8) */
     uint8_t rumble;    /* 1 for $1C-$1E: MBC5 with a motor (M10) */
     uint8_t rtc;       /* 1 for $0F and $10: MBC3 with its clock (M3) */
+    /* The chip's wiring, read off the ROM at load (board.c;
+     * docs/research/phase-10.md, D10): an MBC1 wired as MBC1M, an MBC3
+     * that is an MBC30. */
+    uint8_t mbc1m;
+    uint8_t mbc30;
     /* An MMM01 whose menu was dumped first (board.h; phase-10.md, D9). */
     uint8_t menu_first;
     /* One mapper per cartridge: its registers (phase-7.md, D11). */

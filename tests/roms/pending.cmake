@@ -221,13 +221,11 @@
 # step lands (D9), MBC1M and MBC30 included. Each later step
 # removes the tests of the boards it lands: MBC1M and MBC30 (third step),
 # HuC3 (sixth).
+#
+# MBC1M and MBC30 as SameBoy wires them (D10, third step) let Mooneye's
+# multicart_rom_8Mb, mbc3-tester and zoomten's two mbc30 pictures pass:
+# they leave the list.
 set(GB_ROM_PENDING
-  # MBC1M (D10).
-  mooneye-emulator-only-mbc1-multicart-rom-8mb
-  # MBC30 (D10).
-  mbc3-tester
-  docboy-zoomten-mbc30-rom
-  docboy-zoomten-mbc30-ram
   # HuC3 (D18, D19).
   docboy-huc3-command-10
   docboy-huc3-command-3x

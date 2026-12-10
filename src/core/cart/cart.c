@@ -15,13 +15,10 @@
 /* Header fields (Pan Docs, "The Cartridge Header"). */
 #define HEADER_END 0x0150u
 
-/* A board detected before its step lands is refused (D15): MBC1M and
- * MBC30 (step 3), HuC3 (step 6).
- * Each step removes its own line. */
+/* A board detected before its step lands is refused (D15): HuC3 (step 6),
+ * which removes this line. */
 static int board_built(const gb_cart_board *board)
 {
-    if (board->mbc1m || board->mbc30)
-        return 0;
     if (board->mapper == GB_MAPPER_HUC3)
         return 0;
     return 1;
@@ -44,6 +41,8 @@ gb_status gb_cart_load(gb_cart *cart, const uint8_t *rom, size_t size)
     cart->battery = board.battery;
     cart->rumble = board.rumble;
     cart->rtc = board.rtc;
+    cart->mbc1m = board.mbc1m;
+    cart->mbc30 = board.mbc30;
     cart->menu_first = board.menu_first;
     cart->ram_size = board.ram_size;
     memset(cart->ram, 0xFF, sizeof cart->ram);

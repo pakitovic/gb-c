@@ -311,6 +311,11 @@ list(APPEND gb_sc_tests sameboy_compare_stat-write-edge)
 # Core/gb.c:827-844), and docboy's interactive mbc3_rtc_gb_stopped_recover,
 # whose wake-up needs an input that battery does not take.
 #
+# Phase 10 adds each new battery board with the step that lands it
+# (docs/research/phase-10.md, D14, D15): zoomten's mbc30 (MBC30, 64 KiB
+# of RAM, all eight banks written) from the third step, run past its RAM
+# picture at frame 588.
+#
 # They were pending until the .sav landed (D18, sixth step), passing only
 # on a reported difference ("battery differs"), as the oam_bug singles
 # were; none is pending now.
@@ -369,7 +374,8 @@ set(gb_sc_battery_roms
   "docboy|mbc3/mbc3_rtc_write_read_out_of_range_unused_bits|700|mask"
   "shootout|cpp/ramg-mbc3-test|400"
   "shootout|cpp/latch-rtc-test|400|mask"
-  "shootout|cpp/rtc-invalid-banks-test|400|mask")
+  "shootout|cpp/rtc-invalid-banks-test|400|mask"
+  "zoomten|mbc30|600")
 set(gb_sc_battery_instructions 2300000)
 set(gb_sc_battery_tests "")
 foreach(entry IN LISTS gb_sc_battery_roms)
@@ -930,6 +936,7 @@ foreach(entry IN LISTS gb_sc_docboy_stop_roms)
 endforeach()
 
 gb_rom_source_status(gbemu-shootout gb_sc_shootout_dir gb_sc_shootout_status)
+gb_rom_source_status(docboy-zoomten gb_sc_zoomten_dir gb_sc_zoomten_status)
 foreach(entry IN LISTS gb_sc_battery_roms)
   string(REPLACE "|" ";" entry "${entry}")
   list(GET entry 0 suite)
@@ -948,6 +955,8 @@ foreach(entry IN LISTS gb_sc_battery_roms)
     set(dir "${gb_sc_roms_dir}/gbmicrotest")
   elseif(suite STREQUAL "docboy")
     set(dir "${gb_sc_docboy_dir}/mbc")
+  elseif(suite STREQUAL "zoomten")
+    set(dir "${gb_sc_zoomten_dir}")
   else()
     set(dir "${gb_sc_shootout_dir}")
   endif()
@@ -966,6 +975,27 @@ foreach(entry IN LISTS gb_sc_battery_roms)
     set_tests_properties(${test} PROPERTIES
       PASS_REGULAR_EXPRESSION "^no battery difference after ${frames} frames")
   endif()
+endforeach()
+
+# Phase 10's MBC1M and MBC30 gate ROMs frame by frame from power-on
+# (docs/research/phase-10.md, D10), so a bank switch that goes wrong in
+# the middle of a frame shows, which gb-romtest's final picture or
+# registers could miss: Mooneye's multicart_rom_8Mb and mbc3-tester, past
+# its stop at frame 700. zoomten's mbc30 is compared by battery above.
+foreach(entry
+    "mbc1m|mooneye-test-suite/emulator-only/mbc1/multicart_rom_8Mb"
+    "mbc30|mbc3-tester/mbc3-tester")
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 board)
+  list(GET entry 1 rom)
+  get_filename_component(name "${rom}" NAME)
+  set(test sameboy_frames_${board}_${name})
+  add_test(NAME ${test}
+    COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+            --rom "${gb_sc_roms_dir}/${rom}.gb" --frames 1200)
+  set_tests_properties(${test} PROPERTIES
+    PASS_REGULAR_EXPRESSION "^no difference in 1200 frames"
+    SKIP_RETURN_CODE 77 LABELS "phase10;sameboy-compare;gate")
 endforeach()
 
 # gb-c's power-on WRAM, HRAM and OAM against SameBoy's, both drawn from the
@@ -997,6 +1027,8 @@ set_tests_properties(${gb_sc_docboy_stop_tests}
   PROPERTIES LABELS "phase6;sameboy-compare;gate")
 set_tests_properties(${gb_sc_battery_tests}
   PROPERTIES LABELS "phase7;sameboy-compare;gate")
+set_tests_properties(sameboy_battery_zoomten_mbc30
+  PROPERTIES LABELS "phase10;sameboy-compare;gate")
 set_tests_properties(${gb_sc_mbc5_tests}
   PROPERTIES LABELS "phase7;sameboy-compare")
 set_tests_properties(sameboy_compare_joypad-dispatch

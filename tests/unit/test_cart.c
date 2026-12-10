@@ -439,30 +439,23 @@ static void test_detect_mbc30_by_its_size(gbt_ctx *t)
 }
 
 /* Until its step lands (D15) a detected board is refused, and the
- * cartridge loaded before stays as it was. */
+ * cartridge loaded before stays as it was. MBC1M and MBC30 landed in the
+ * third step (test_mbc1, test_mbc3), M161 and HuC1 in the fourth, MMM01
+ * in the fifth. */
 static void test_loader_refuses_boards_not_built(gbt_ctx *t)
 {
     bench *b = bench_new(0x10000u, 0x03, 0x02);
     uint8_t *huc3 = image_new(0x10000u, 0xFE, 0x02);
-    uint8_t *mbc1m = image_new(0x100000u, 0x01, 0x00);
-    uint8_t *mbc30 = image_new(0x400000u, 0x13, 0x03);
 
-    put_logo(mbc1m, 0x40000u);
     w(b, 0x0000u, 0x0A);
     w(b, 0x2000u, 0x03);
     w(b, 0xA000u, 0x42);
     GBT_CHECK(t, gb_cart_load(&b->cart, huc3, 0x10000u) == GB_ERR_UNSUPPORTED);
-    GBT_CHECK(t,
-              gb_cart_load(&b->cart, mbc1m, 0x100000u) == GB_ERR_UNSUPPORTED);
-    GBT_CHECK(t,
-              gb_cart_load(&b->cart, mbc30, 0x400000u) == GB_ERR_UNSUPPORTED);
     GBT_CHECK(t, b->cart.rom == b->rom);
     GBT_CHECK(t, r(b, 0x4000u) == 3u);
     GBT_CHECK(t, r(b, 0xA000u) == 0x42u);
     bench_free(b);
     free(huc3);
-    free(mbc1m);
-    free(mbc30);
 }
 
 /* --- Reset ---------------------------------------------------------------- */
