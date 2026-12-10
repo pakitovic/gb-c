@@ -216,8 +216,9 @@
 # sameboy-compare audio (tests/sameboy-compare/).
 #
 # Phase 10 registers its gate lists with every test pending
-# (docs/research/phase-10.md, D15, first step): the loader still refuses
-# HuC3 and runs MBC1M and MBC30 as a plain MBC1 and MBC3. Each later step
+# (docs/research/phase-10.md, D15, first step). From the second step the
+# loader detects every board of the phase and refuses each one until its
+# step lands (D9), MBC1M and MBC30 included. Each later step
 # removes the tests of the boards it lands: MBC1M and MBC30 (third step),
 # HuC3 (sixth).
 set(GB_ROM_PENDING

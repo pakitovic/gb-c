@@ -9,6 +9,7 @@
 
 #include "gb/gb.h"
 
+#include "board.h"
 #include "mbc1.h"
 #include "mbc2.h"
 #include "mbc3.h"
@@ -17,15 +18,6 @@
 
 #include <stddef.h>
 #include <stdint.h>
-
-/* Mappers this build supports. Stored as a uint8_t, never as an enum.
- * GB_MAPPER_NONE covers ROM only and ROM+RAM: no chip decodes $0000-$7FFF,
- * and RAM, when the header gives some, is wired to $A000-$BFFF. */
-#define GB_MAPPER_NONE 0u
-#define GB_MAPPER_MBC1 1u
-#define GB_MAPPER_MBC2 2u
-#define GB_MAPPER_MBC3 3u
-#define GB_MAPPER_MBC5 5u
 
 /* Largest cartridge RAM a header can declare: code $04, 128 KiB (Pan Docs,
  * "The Cartridge Header", $0149; phase-7.md, D5), MBC5's 16 banks. */

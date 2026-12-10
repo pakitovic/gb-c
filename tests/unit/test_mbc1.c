@@ -21,7 +21,9 @@ typedef struct bench {
 } bench;
 
 /* A ROM of size bytes, of cartridge type type and RAM size code ram, with
- * its bank number at the start of each bank, loaded into a fresh cart. */
+ * its bank number at the start of each bank and a logo at the front header
+ * only, so that it is no MBC1M (phase-10.md, D9), loaded into a fresh
+ * cart. */
 static bench *bench_new(size_t size, uint8_t type, uint8_t ram)
 {
     bench *b = calloc(1, sizeof *b);
@@ -35,6 +37,8 @@ static bench *bench_new(size_t size, uint8_t type, uint8_t ram)
         b->rom[i * BANK] = (uint8_t)i;
         b->rom[i * BANK + 1u] = (uint8_t)(i >> 8);
     }
+    for (i = 0; i < 0x30u; i++)
+        b->rom[0x0104u + i] = (uint8_t)(0xCEu + i * 37u);
     b->rom[0x0147] = type;
     b->rom[0x0149] = ram;
     if (gb_cart_load(&b->cart, b->rom, size) != GB_OK)
