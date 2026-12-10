@@ -1,11 +1,17 @@
 /*
- * core.h - the layout of gb_core_t and the interfaces between the core's
- * units. Private to src/core: frontends only see include/gb/gb.h.
+ * core.h - the layout of gb_core_t. Private to src/core: frontends only see
+ * include/gb/gb.h.
  *
  * One struct holds the whole machine (AGENTS.md, rule 5), sized at compile
  * time so that the frontend can allocate it (rule 6). Units take the core
  * they act on; none keeps a pointer to anything outside it but the ROM the
  * frontend lent (gb_load_rom).
+ *
+ * Each unit declares its state and its interface in a header of its own,
+ * counted with its .c file in AGENTS.md's line budgets; this file only
+ * assembles them and does not count towards any row. The cartridge's
+ * declarations stay here until phase 10 moves them to src/core/cart/
+ * (docs/research/phase-10.md, D17).
  */
 #ifndef GB_CORE_CORE_H
 #define GB_CORE_CORE_H
