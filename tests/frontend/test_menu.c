@@ -7,6 +7,7 @@
 #include "gbt.h"
 #include "loop/menu.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -94,7 +95,7 @@ static gbf_menu_result in(fixture *f, gbf_menu_input input)
 
 static int line_is(const fixture *f, unsigned row, const char *text)
 {
-    char out[GBF_MENU_WIDTH + 1];
+    char out[GBF_MENU_LINE_SIZE];
 
     (void)gbf_menu_line(&f->menu, row, out);
     return strcmp(out, text) == 0;
@@ -102,7 +103,7 @@ static int line_is(const fixture *f, unsigned row, const char *text)
 
 static int selected_row(const fixture *f)
 {
-    char out[GBF_MENU_WIDTH + 1];
+    char out[GBF_MENU_LINE_SIZE];
     unsigned row;
 
     for (row = 0; row < f->menu.rows; row++)
@@ -323,7 +324,12 @@ static void test_folder(gbt_ctx *t)
     GBT_CHECK(t, e.key != NULL && strcmp(e.key, "saves_dir") == 0);
     e = gbf_menu_set_folder(&f->menu, "saves_dir", "/home/me/games/saves");
     GBT_CHECK(t, e.result == GBF_MENU_CHANGED);
-    GBT_CHECK(t, line_is(f, 4, ">Saves  ...es/saves"));
+    /* Selected, a value too long scrolls from its start (test_marquee_
+     * value); not selected, it keeps its end after "...". */
+    GBT_CHECK(t, line_is(f, 4, ">Saves  /home/me/ga"));
+    (void)in(f, GBF_MENU_UP);
+    GBT_CHECK(t, line_is(f, 4, " Saves  ...es/saves"));
+    (void)in(f, GBF_MENU_DOWN);
     GBT_CHECK(t, in(f, GBF_MENU_CLEAR) == GBF_MENU_CHANGED);
     GBT_CHECK(t, strcmp(gbf_settings_get(&f->settings, "saves_dir"), "") == 0);
     /* A folder that the file cannot hold changes nothing. */
@@ -355,6 +361,237 @@ static void test_recent(gbt_ctx *t)
     e = gbf_menu_input_event(&f->menu, GBF_MENU_ENTER);
     GBT_CHECK(t, e.result == GBF_MENU_OPEN);
     GBT_CHECK(t, e.path != NULL && strcmp(e.path, "C:\\roms\\tetris.gb") == 0);
+    free(f);
+}
+
+/* Row shows name from offset, in the 18 columns a 20-column line has for
+ * it, marked selected on row 1. */
+static int shows_from(const fixture *f, unsigned row, const char *name,
+                      unsigned offset)
+{
+    char want[GBF_MENU_WIDTH + 2];
+
+    (void)snprintf(want, sizeof want, "%c%.18s", row == 1u ? '>' : ' ',
+                   name + offset);
+    return line_is(f, row, want);
+}
+
+/* A selected name too long for its line scrolls through, as a marquee:
+ * it holds at its start, moves one column every step, holds at its end
+ * and starts again; the other lines keep their start, and any input
+ * takes the selected one back to its start (menu.h). */
+static void test_marquee(gbt_ctx *t)
+{
+    static const char name[] = "Legend of Zelda, The - Link's Awakening.gb";
+    const unsigned last = (unsigned)strlen(name) - 18u;
+    fixture *f = new_fixture("recent.1 = /roms/Legend of Zelda, The - "
+                             "Link's Awakening.gb\n"
+                             "recent.2 = /roms/Legend of Zelda, The - "
+                             "Link's Awakening.gb\n"
+                             "recent.3 = /roms/tetris.gb\n",
+                             20, 18);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_ENTER);
+    GBT_CHECK(t, shows_from(f, 1, name, 0));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS - 1u);
+    GBT_CHECK(t, shows_from(f, 1, name, 0));
+    gbf_menu_advance(&f->menu, 1u);
+    GBT_CHECK(t, shows_from(f, 1, name, 1));
+    GBT_CHECK(t, shows_from(f, 2, name, 0));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, shows_from(f, 1, name, 2));
+    gbf_menu_advance(&f->menu, (last - 2u) * GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, shows_from(f, 1, name, last));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS - 1u);
+    GBT_CHECK(t, shows_from(f, 1, name, last));
+    gbf_menu_advance(&f->menu, 1u);
+    GBT_CHECK(t, shows_from(f, 1, name, 0));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS);
+    GBT_CHECK(t, shows_from(f, 1, name, 1));
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, line_is(f, 1, " Legend of Zelda, T"));
+    GBT_CHECK(t, line_is(f, 2, ">Legend of Zelda, T"));
+    (void)in(f, GBF_MENU_DOWN);
+    gbf_menu_advance(&f->menu, 60000u);
+    GBT_CHECK(t, line_is(f, 3, ">tetris.gb"));
+    free(f);
+}
+
+/* Opening the menu takes the marquee back to its start, as any input
+ * does (menu.h): a first page whose first item is a long name shows it
+ * from its start again, with no input after the opening. */
+static const gbf_menu_item recent_first_items[] = {
+    {.kind = GBF_MENU_RECENT, .label = "", .id = 1},
+};
+
+static const gbf_menu_page recent_first_pages[] = {
+    {"Recent ROMs", recent_first_items, 1}};
+
+static void test_marquee_restarts_on_opening(gbt_ctx *t)
+{
+    static const char name[] = "Legend of Zelda, The - Link's Awakening.gb";
+    static const char text[] = "recent.1 = /roms/Legend of Zelda, The - "
+                               "Link's Awakening.gb\n";
+    fixture *f = malloc(sizeof *f);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    (void)gbf_settings_parse(&f->settings, text, strlen(text));
+    gbf_menu_init(&f->menu, recent_first_pages, 1, &f->settings, NULL, NULL, 20,
+                  18);
+    gbf_menu_open(&f->menu);
+    gbf_menu_advance(&f->menu,
+                     GBF_MENU_MARQUEE_HOLD_MS + 3u * GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, shows_from(f, 1, name, 4));
+    gbf_menu_close(&f->menu);
+    gbf_menu_open(&f->menu);
+    GBT_CHECK(t, shows_from(f, 1, name, 0));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS);
+    GBT_CHECK(t, shows_from(f, 1, name, 1));
+    free(f);
+}
+
+/* On the selected line only what does not fit scrolls: a value too long
+ * for the room after its label scrolls and its label stays; a label too
+ * long to leave room for its value is cut, not scrolled; the lines not
+ * selected keep a long value's end after "..." (menu.h). */
+static const gbf_menu_item long_items[] = {
+    {.kind = GBF_MENU_FOLDER, .label = "Saves", .key = "saves_dir"},
+    {.kind = GBF_MENU_FOLDER,
+     .label = "A label far too long",
+     .key = "boot_rom_dir"},
+};
+
+static const gbf_menu_page long_pages[] = {{"Long", long_items, 2}};
+
+static void test_marquee_value(gbt_ctx *t)
+{
+    static const char text[] = "saves_dir = /home/me/games/saves\n"
+                               "boot_rom_dir = /home/me/bootrom\n";
+    fixture *f = malloc(sizeof *f);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    (void)gbf_settings_parse(&f->settings, text, strlen(text));
+    gbf_menu_init(&f->menu, long_pages, 1, &f->settings, NULL, NULL, 20, 18);
+    gbf_menu_open(&f->menu);
+    GBT_CHECK(t, line_is(f, 1, ">Saves  /home/me/ga"));
+    GBT_CHECK(t, line_is(f, 2, " A label far too lo"));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS);
+    GBT_CHECK(t, line_is(f, 1, ">Saves  home/me/gam"));
+    gbf_menu_advance(&f->menu, 8u * GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, line_is(f, 1, ">Saves  games/saves"));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS - 1u);
+    GBT_CHECK(t, line_is(f, 1, ">Saves  games/saves"));
+    gbf_menu_advance(&f->menu, 1u);
+    GBT_CHECK(t, line_is(f, 1, ">Saves  /home/me/ga"));
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, line_is(f, 1, " Saves  ...es/saves"));
+    GBT_CHECK(t, line_is(f, 2, ">A label far too lo"));
+    gbf_menu_advance(&f->menu,
+                     GBF_MENU_MARQUEE_HOLD_MS + 4u * GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, line_is(f, 1, " Saves  ...es/saves"));
+    GBT_CHECK(t, line_is(f, 2, ">A label far too lo"));
+    free(f);
+}
+
+/* The marquee and the cuts count code points, not bytes, as SDL draws
+ * one glyph per UTF-8 code point (SDL_RenderDebugText(), SDL_StepUTF8()):
+ * a two-byte character ("\xC3\xA9", e acute) takes one column, a line
+ * never starts or ends in the middle of it, and every step moves one
+ * glyph (menu.h). */
+static const gbf_menu_item utf8_items[] = {
+    {.kind = GBF_MENU_RECENT, .label = "", .id = 1},
+    {.kind = GBF_MENU_RECENT, .label = "", .id = 2},
+    {.kind = GBF_MENU_FOLDER, .label = "Saves", .key = "saves_dir"},
+    {.kind = GBF_MENU_RECENT, .label = "", .id = 3},
+};
+
+static const gbf_menu_page utf8_pages[] = {{"Recent ROMs", utf8_items, 4}};
+
+static void test_marquee_utf8(gbt_ctx *t)
+{
+    static const char text[] =
+        "recent.1 = /roms/Pok\xC3\xA9mon Pinball (Europe) (Rumble).gb\n"
+        "recent.2 = /roms/Pok\xC3\xA9mon Pinball (Europe) (Rumble).gb\n"
+        "saves_dir = /juegos/Pok\xC3\xA9mon/saves\n";
+    fixture *f = malloc(sizeof *f);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    (void)gbf_settings_parse(&f->settings, text, strlen(text));
+    gbf_menu_init(&f->menu, utf8_pages, 1, &f->settings, NULL, NULL, 20, 18);
+    gbf_menu_open(&f->menu);
+    GBT_CHECK(t, line_is(f, 1, ">Pok\xC3\xA9mon Pinball (E"));
+    GBT_CHECK(t, line_is(f, 2, " Pok\xC3\xA9mon Pinball (E"));
+    gbf_menu_advance(&f->menu,
+                     GBF_MENU_MARQUEE_HOLD_MS + 2u * GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, line_is(f, 1, ">\xC3\xA9mon Pinball (Euro"));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, line_is(f, 1, ">mon Pinball (Europ"));
+    /* 36 code points in 18 columns: the end shows at the 18th step and
+     * holds there. */
+    gbf_menu_advance(&f->menu, 14u * GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, line_is(f, 1, ">urope) (Rumble).gb"));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS - 1u);
+    GBT_CHECK(t, line_is(f, 1, ">urope) (Rumble).gb"));
+    gbf_menu_advance(&f->menu, 1u);
+    GBT_CHECK(t, line_is(f, 1, ">Pok\xC3\xA9mon Pinball (E"));
+    /* A value: 21 code points in the 11 columns after "Saves". */
+    GBT_CHECK(t, line_is(f, 3, " Saves  ...on/saves"));
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, line_is(f, 3, ">Saves  /juegos/Pok"));
+    gbf_menu_advance(&f->menu,
+                     GBF_MENU_MARQUEE_HOLD_MS + 8u * GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, line_is(f, 3, ">Saves  ok\xC3\xA9mon/save"));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_STEP_MS);
+    GBT_CHECK(t, line_is(f, 3, ">Saves  k\xC3\xA9mon/saves"));
+    gbf_menu_advance(&f->menu, GBF_MENU_MARQUEE_HOLD_MS - 1u);
+    GBT_CHECK(t, line_is(f, 3, ">Saves  k\xC3\xA9mon/saves"));
+    free(f);
+}
+
+/* Malformed UTF-8 takes a column per byte, as SDL_StepUTF8() gives
+ * U+FFFD for each: a lead byte claims only the continuation bytes its
+ * value announces, so a column never holds more than 4 bytes and a
+ * line stays within GBF_MENU_LINE_SIZE (under ASan, an unbounded run of
+ * continuation bytes overflowed it). */
+static void test_malformed_utf8(gbt_ctx *t)
+{
+    char text[600];
+    char want[GBF_MENU_LINE_SIZE];
+    size_t at;
+    fixture *f = malloc(sizeof *f);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    at = (size_t)snprintf(text, sizeof text, "recent.1 = /roms/A\xC3");
+    memset(text + at, 0x80, 400);
+    at += 400;
+    (void)snprintf(text + at, sizeof text - at,
+                   "B.gb\nrecent.2 = /roms/\x80Zelda.gb\n"
+                   "recent.3 = /roms/\xC0\x80\xE0\x80\x80\xED\xA0\x80"
+                   "abcdefghijk.gb\n");
+    (void)gbf_settings_parse(&f->settings, text, strlen(text));
+    gbf_menu_init(&f->menu, utf8_pages, 1, &f->settings, NULL, NULL, 20, 18);
+    gbf_menu_open(&f->menu);
+    /* "A", then U+00C0 (\xC3\x80), then one column per stray \x80. */
+    at = (size_t)snprintf(want, sizeof want, ">A\xC3\x80");
+    memset(want + at, 0x80, 16);
+    want[at + 16u] = '\0';
+    GBT_CHECK(t, line_is(f, 1, want));
+    GBT_CHECK(t, line_is(f, 2, " \x80Zelda.gb"));
+    /* Overlong forms (C0 80, E0 80 80) and a surrogate (ED A0 80) take a
+     * column per byte, as SDL draws U+FFFD for each: 22 columns, cut at
+     * 18, where counting them as 3 code points would show all 17. */
+    GBT_CHECK(t, line_is(f, 4,
+                         " \xC0\x80\xE0\x80\x80\xED\xA0\x80"
+                         "abcdefghij"));
     free(f);
 }
 
@@ -454,7 +691,7 @@ static void test_sizes_are_bounded(gbt_ctx *t)
                                          items, 1}};
     gbf_settings *s = malloc(sizeof *s);
     gbf_menu m;
-    char out[GBF_MENU_WIDTH + 1];
+    char out[GBF_MENU_LINE_SIZE];
 
     if (!GBT_CHECK(t, s != NULL))
         return;
@@ -544,6 +781,11 @@ int main(void)
         {"binding capture", test_binding_capture},
         {"folder", test_folder},
         {"recent", test_recent},
+        {"marquee", test_marquee},
+        {"marquee restarts on opening", test_marquee_restarts_on_opening},
+        {"marquee value", test_marquee_value},
+        {"marquee utf8", test_marquee_utf8},
+        {"malformed utf8", test_malformed_utf8},
         {"empty page", test_empty_page},
         {"scrolls", test_scrolls},
         {"closed menu ignores input", test_closed_menu_ignores_input},

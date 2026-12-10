@@ -461,8 +461,11 @@ its version is not the pinned one; CI always uses the pin.
   shown frame (three back with fast forward held); pause when the buffer
   is empty.
 - **Memory:** a ring of sequences in one pool allocated at start-up; length
-  120 s by default (SameBoy's), a memory cap of 256 MiB by default (D13's
-  options), whichever is reached first drops the oldest sequence.
+  120 s by default (SameBoy's), a memory cap of 256 MB by default (D13's
+  options), whichever is reached first drops the oldest sequence. The cap
+  counts decimal megabytes of 1,000,000 bytes, as the menu shows them
+  (64 MB, 128 MB, 256 MB, 512 MB, 1 GB; maintainer's decision,
+  2026-12-10).
 
 ### D19. Pacing numbers
 
@@ -857,8 +860,13 @@ What the seventh step settled while building the menu (D7, D13, D30):
   or go back, as in SameBoy; the keyboard's Return and Escape always
   can. Opening the menu pauses the loop, lets go of every key held and
   writes the `.sav`, as a pause does (`SDL/main.c:590-595`).
-- **Pages:** the paused menu after SameBoy's (Resume, Open ROM, Recent
-  ROMs, Reset, Options, Debug, Quit); Options split into Picture (scale,
+- **Pages:** the paused menu after SameBoy's Resume, Open ROM, Options
+  and Quit (`SDL/gui.c:928-939`), as Resume, Open ROM, Recent ROMs,
+  Options, Debug, Reset, Quit. Recent ROMs, Debug and Reset are gb-c's:
+  SameBoy's menu has no Reset item and resets only with its Mod+R hotkey
+  (`SDL/gui.c:89`). Reset stands beside Quit, apart from what is chosen
+  often, so it is not pressed by mistake (the maintainer's choice on the
+  checklist). Options split into Video (scale,
   palette with SameBoy's names shortened, blending, fullscreen), Sound
   (volume by 5 %, as SameBoy's, and the mute), Emulation (boot ROM on or
   off, its folder, the saves folder, rewind length with SameBoy's seven
@@ -866,6 +874,13 @@ What the seventh step settled while building the menu (D7, D13, D30):
   binding per action; the gamepad page also holds the directions and the
   rumble strength); Debug holds the three layers and the four channels
   (D2). The audio queue's numbers stay in the file only (D19).
+- **Long names:** a line holds 20 columns, so a recent ROM's file name or
+  a folder is cut. On the selected line it scrolls through as a marquee:
+  it holds 1 s at its start, moves one column every 150 ms, holds 1 s at
+  its end and starts again; any input takes it back to its start
+  (`loop/menu.h`). gb-c's
+  own choice, from the maintainer's checklist: SameBoy's menu lists no
+  ROMs.
 - **Opening it:** Escape always opens it and goes back in it, whatever is
   bound, as SameBoy's (`SDL/main.c:559`), so no binding can lose the menu;
   in the menu the keys bound to the Game Boy's buttons never stand in for
@@ -938,7 +953,7 @@ recorded.
 | D2, D10, D16 | `gb_set_hidden_layers()`, three AND masks in `output_pixel()` and the debug-only window flag; kept by `gb_reset()` and set again after a restore | `src/core/ppu.c`, `tests/unit/test_ppu.c` (`test_layers_*`), `tests/frontend/test_loop.c` |
 | D3, D15 | `src/persist/` with `include/gb/gb_persist.h`, codecs and files apart | PR #120 |
 | D4, D17, D28 | `gb_audio_set_muted()`, a mask on the `NR51` routing in `src/audio/`; the core gets nothing | `tests/unit/test_audio.c` (`test_mute_*`) |
-| D5, D18, D31 | One snapshot per frame, a key every 255 frames (`GBF_REWIND_PER_KEY`), differences against the key; SameBoy's cadence; 120 s and 256 MiB by default | `loop/rewind.c`, `tests/frontend/test_rewind.c` |
+| D5, D18, D31 | One snapshot per frame, a key every 255 frames (`GBF_REWIND_PER_KEY`), differences against the key; SameBoy's cadence; 120 s and 256 MB (decimal) by default | `loop/rewind.c`, `tests/frontend/test_rewind.c` |
 | D7, D30 | The menu over the picture, SDL3's file dialog, hotkeys with on-screen text, `settings.txt`; text drawn with `SDL_RenderDebugText()` | `loop/menu.c`, `sdl/menu.c`, "The menu, as built" |
 | D8, D20, D21 | `gb-romtest --hashes` and `gb-headless`, one test per ROM of D21 with three runs (bench, loop, loop rewound) | `tests/roms/frontend.cmake`, `cmake/GbHeadlessTest.cmake` |
 | D9 | Over budget: see "Line budget at closing" below | `AGENTS.md` |

@@ -157,6 +157,7 @@ typedef struct gbs_app {
     gbf_menu menu;
     const char *folder_key;  /* the folder the dialog was opened for */
     int8_t stick_x, stick_y; /* the left stick's direction in the menu */
+    uint64_t menu_drawn;     /* SDL_GetTicks() at its last drawing */
 
     /* On-screen text */
     char message[64];

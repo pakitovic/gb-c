@@ -22,7 +22,21 @@
  * in the first column marks the selected one, the label follows and the
  * value ends one column before the line's width, at least two blanks
  * after the label. A value too long for that keeps its end (a path's
- * last folder) after "...".
+ * last folder) after "...". A column is a UTF-8 code point, as SDL draws
+ * one glyph per code point (SDL_RenderDebugText(), SDL_StepUTF8()), so a
+ * cut or a step never splits a character; a line may thus take up to
+ * GBF_MENU_LINE_SIZE bytes. A combining mark (a name in NFD, as macOS
+ * may give) still takes a column of its own: SDL draws it as a glyph.
+ *
+ * Marquee: on the selected line, a label with no value that is too
+ * long for its line (a recent ROM's file name), or a value too long for
+ * the room after its label (a folder), scrolls through instead of being
+ * cut: it holds at its start for GBF_MENU_MARQUEE_HOLD_MS, moves one
+ * column every GBF_MENU_MARQUEE_STEP_MS until its end shows, holds there
+ * as long and starts again. Any input, and opening the menu, take it
+ * back to its start; the other lines are cut as above. The time is the
+ * host's, reported with gbf_menu_advance(). gb-c's own choice: SameBoy's
+ * menu lists no ROMs.
  *
  * Fixed sizes, no allocation: the pages are const tables of the host.
  */
@@ -37,8 +51,12 @@
 extern "C" {
 #endif
 
-#define GBF_MENU_DEPTH 6u  /* pages open at once */
-#define GBF_MENU_WIDTH 40u /* widest line, without the NUL */
+#define GBF_MENU_DEPTH           6u  /* pages open at once */
+#define GBF_MENU_WIDTH           40u /* widest line, without the NUL */
+/* Bytes a line may take: a column is a UTF-8 code point, at most 4. */
+#define GBF_MENU_LINE_SIZE       (4u * GBF_MENU_WIDTH + 1u)
+#define GBF_MENU_MARQUEE_HOLD_MS 1000u /* at the start and at the end */
+#define GBF_MENU_MARQUEE_STEP_MS 150u  /* per column */
 
 typedef enum gbf_menu_kind {
     GBF_MENU_PAGE,    /* opens the page numbered by .page */
@@ -117,6 +135,7 @@ typedef struct gbf_menu {
     int open;
     const char *capturing; /* the binding's key while waiting, or NULL */
     unsigned depth;
+    unsigned long marquee_ms; /* since the last input or the opening */
     struct {
         unsigned page, selection, scroll;
     } stack[GBF_MENU_DEPTH];
@@ -146,8 +165,11 @@ void gbf_menu_cancel(gbf_menu *m);
 gbf_menu_event gbf_menu_set_folder(gbf_menu *m, const char *key,
                                    const char *folder);
 
+/* ms milliseconds of the host's time have passed (the marquee). */
+void gbf_menu_advance(gbf_menu *m, unsigned ms);
+
 /* The text of line row (0 the title) into out, width bytes and a NUL
- * (out holds at least GBF_MENU_WIDTH + 1 bytes). Returns 1 when the line
+ * (out holds at least GBF_MENU_LINE_SIZE bytes). Returns 1 when the line
  * is the selected one, else 0; an empty line past the last item is "". */
 int gbf_menu_line(const gbf_menu *m, unsigned row, char *out);
 

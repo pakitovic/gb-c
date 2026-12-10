@@ -5,10 +5,13 @@
  * Its pages and items are the tables below; moving through them and
  * changing options is the loop's menu with no SDL (../loop/menu.h),
  * which writes the settings file's lines; config.c reads them back and
- * applies them. The pages follow SameBoy's SDL menu (SDL/gui.c): the
- * paused menu (Resume, Open ROM, Reset, Options, Quit), and options split
- * into picture, sound, emulation, keyboard and gamepad pages. A page of
- * recent ROMs and one of the debug switches are gb-c's (D13, D2).
+ * applies them. The pages follow SameBoy's SDL menu (SDL/gui.c): its
+ * paused menu's Resume, Open ROM, Options and Quit (gui.c:928-939), and
+ * options split into video, sound, emulation, keyboard and gamepad
+ * pages. A page of recent ROMs, one of the debug switches and the Reset
+ * item are gb-c's (D13, D2): SameBoy resets only with its Mod+R hotkey
+ * (gui.c:89). Reset stands just above Quit, away from what is chosen
+ * often, so it is not pressed by mistake (the maintainer's choice).
  *
  * Opening it (Escape, always, as SameBoy's, or the menu key or button)
  * pauses the
@@ -30,7 +33,9 @@
  *
  * Drawing (D30): SDL's 8x8 debug font in the picture's 160x144 logical
  * space, 20 columns and 18 lines, over the picture darkened; the title
- * on a grey band and the selected line in reverse.
+ * on a grey band and the selected line in reverse. A selected name too
+ * long for its line scrolls (loop/menu.h, the marquee), timed by
+ * SDL_GetTicks() between drawings.
  */
 #include "app.h"
 
@@ -58,7 +63,7 @@ enum {
     PAGE_ROOT,
     PAGE_RECENT,
     PAGE_OPTIONS,
-    PAGE_PICTURE,
+    PAGE_VIDEO,
     PAGE_SOUND,
     PAGE_EMULATION,
     PAGE_KEYBOARD,
@@ -98,10 +103,13 @@ static const char *const rewind_values[] = {"0",   "10",  "30", "60",
                                             "120", "300", "600"};
 static const char *const rewind_names[] = {"Off",   "10 s",  "30 s",  "1 min",
                                            "2 min", "5 min", "10 min"};
+/* Decimal megabytes of 1,000,000 bytes (main.c), so 1 GB is 1000. Each
+ * name fits the six columns "Rewind mem" leaves on a 20-column line
+ * (loop/menu.h). */
 static const char *const megabyte_values[] = {"64", "128", "256", "512",
-                                              "1024"};
-static const char *const megabyte_names[] = {"64 MiB", "128 MiB", "256 MiB",
-                                             "512 MiB", "1 GiB"};
+                                              "1000"};
+static const char *const megabyte_names[] = {"64 MB", "128 MB", "256 MB",
+                                             "512 MB", "1 GB"};
 static const char *const direction_values[] = {"dpad", "stick", "both"};
 static const char *const direction_names[] = {"D-pad", "Stick", "Both"};
 static const char *const rumble_values[] = {"off", "weak", "strong"};
@@ -109,8 +117,8 @@ static const char *const rumble_names[] = {"Off", "Weak", "Strong"};
 
 static const gbf_menu_item root_items[] = {
     ACTION("Resume", DO_RESUME),      ACTION("Open ROM", DO_OPEN),
-    PAGE("Recent ROMs", PAGE_RECENT), ACTION("Reset", DO_RESET),
-    PAGE("Options", PAGE_OPTIONS),    PAGE("Debug", PAGE_DEBUG),
+    PAGE("Recent ROMs", PAGE_RECENT), PAGE("Options", PAGE_OPTIONS),
+    PAGE("Debug", PAGE_DEBUG),        ACTION("Reset", DO_RESET),
     ACTION("Quit", DO_QUIT),
 };
 
@@ -120,12 +128,12 @@ static const gbf_menu_item recent_items[] = {
 };
 
 static const gbf_menu_item options_items[] = {
-    PAGE("Picture", PAGE_PICTURE),     PAGE("Sound", PAGE_SOUND),
+    PAGE("Video", PAGE_VIDEO),         PAGE("Sound", PAGE_SOUND),
     PAGE("Emulation", PAGE_EMULATION), PAGE("Keyboard", PAGE_KEYBOARD),
     PAGE("Gamepad", PAGE_GAMEPAD),
 };
 
-static const gbf_menu_item picture_items[] = {
+static const gbf_menu_item video_items[] = {
     {.kind = GBF_MENU_NUMBER,
      .label = "Scale",
      .key = "scale",
@@ -239,7 +247,7 @@ static const gbf_menu_item debug_items[] = {
 
 static const gbf_menu_page pages[PAGE_COUNT] = {
     PAGE_OF("gb-c", root_items),         PAGE_OF("Recent ROMs", recent_items),
-    PAGE_OF("Options", options_items),   PAGE_OF("Picture", picture_items),
+    PAGE_OF("Options", options_items),   PAGE_OF("Video", video_items),
     PAGE_OF("Sound", sound_items),       PAGE_OF("Emulation", emulation_items),
     PAGE_OF("Keyboard", keyboard_items), PAGE_OF("Gamepad", gamepad_items),
     PAGE_OF("Debug", debug_items),
@@ -263,10 +271,10 @@ static const char *action_value(void *user, unsigned id)
         static const uint8_t layer[3] = {GB_LAYER_BG, GB_LAYER_WINDOW,
                                          GB_LAYER_OBJ};
 
-        return (app->layers & layer[id - DO_LAYER_BG]) ? "Hidden" : "Shown";
+        return (app->layers & layer[id - DO_LAYER_BG]) ? "Off" : "On";
     }
     if (id >= DO_CH1 && id < DO_CH1 + 4u)
-        return (app->muted & (1u << (id - DO_CH1))) ? "Muted" : "On";
+        return (app->muted & (1u << (id - DO_CH1))) ? "Off" : "On";
     return NULL;
 }
 
@@ -282,6 +290,7 @@ void gbs_menu_open(gbs_app *app)
         return;
     gbs_input_release(app);
     gbf_menu_open(&app->menu);
+    app->menu_drawn = SDL_GetTicks();
     app->stick_x = app->stick_y = 0;
     gbf_loop_set_paused(app->loop, GBF_PAUSE_MENU, 1);
     gbs_flush_battery(app);
@@ -549,9 +558,14 @@ void gbs_menu_draw(gbs_app *app)
 {
     SDL_FRect all = {0.0f, 0.0f, (float)GB_SCREEN_WIDTH,
                      (float)GB_SCREEN_HEIGHT};
-    char line[GBF_MENU_WIDTH + 1];
+    char line[GBF_MENU_LINE_SIZE];
+    uint64_t now = SDL_GetTicks();
     unsigned row;
 
+    /* The marquee's time (loop/menu.h): what passed since the last
+     * drawing, or since the menu opened. */
+    gbf_menu_advance(&app->menu, (unsigned)(now - app->menu_drawn));
+    app->menu_drawn = now;
     (void)SDL_SetRenderDrawBlendMode(app->renderer, SDL_BLENDMODE_BLEND);
     (void)SDL_SetRenderDrawColor(app->renderer, 0, 0, 0, 208);
     (void)SDL_RenderFillRect(app->renderer, &all);

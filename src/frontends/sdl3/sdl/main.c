@@ -22,6 +22,7 @@
 
 #include <SDL3/SDL_main.h>
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -130,9 +131,16 @@ static int start_loop(gbs_app *app)
     host.audio_queued = gbs_audio_queued;
     host.audio_push = gbs_audio_push;
     host.rumble = gbs_input_rumble;
-    /* The rewind pool (D18): the memory cap of the settings, or less when
-     * the system will not give it; none at all with a cap of 0. */
-    app->rewind_size = (size_t)app->options.rewind_megabytes * 1024u * 1024u;
+    /* The rewind pool (D18): the memory cap of the settings, in decimal
+     * megabytes of 1,000,000 bytes (the maintainer's choice, as the menu
+     * shows them), or less when the system will not give it; none at all
+     * with a cap of 0. Computed in 64 bits and kept within size_t, which
+     * is 32 bits on ILP32 hosts. */
+    {
+        uint64_t bytes = (uint64_t)app->options.rewind_megabytes * 1000000u;
+
+        app->rewind_size = bytes > SIZE_MAX ? SIZE_MAX : (size_t)bytes;
+    }
     while (frames > 0u && app->rewind_size >= 2u * snapshot) {
         app->rewind_memory = SDL_malloc(app->rewind_size);
         if (app->rewind_memory != NULL)
