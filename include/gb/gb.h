@@ -69,7 +69,8 @@ typedef enum gb_status {
     GB_OK = 0,
     GB_ERR_INVALID_ARGUMENT, /* NULL pointer, bad size or misaligned memory */
     GB_ERR_UNSUPPORTED,      /* valid request this build does not implement */
-    GB_ERR_BAD_ROM           /* ROM or boot ROM rejected (size, header) */
+    GB_ERR_BAD_ROM,          /* ROM or boot ROM rejected (size, header) */
+    GB_ERR_BAD_STATE         /* save state refused (gb_load_state) */
 } gb_status;
 
 /* --- Models ----------------------------------------------------------------
@@ -275,6 +276,31 @@ gb_status gb_save_battery(const gb_core_t *gb, uint8_t *buffer, size_t size,
  * buffer with a non-zero size is GB_ERR_INVALID_ARGUMENT. */
 gb_status gb_load_battery(gb_core_t *gb, const uint8_t *buffer, size_t size,
                           uint64_t unix_time);
+
+/* --- Save states -----------------------------------------------------------
+ * The whole emulated state of the core in a buffer, field by field with an
+ * explicit byte order, so a state holds the same bytes on every target
+ * (docs/research/phase-11.md, D7, D8, D17). A state leaves out what is lent
+ * or is not emulated: the ROM, the framebuffer, the callbacks, the layer
+ * mask and the boot ROM's bytes (M2). It is taken and loaded between two
+ * calls of gb_step() or gb_run_frame(), never from inside a callback (D11),
+ * and loaded into a core that has the same ROM loaded (D15); the envelope
+ * of the persistence library checks the ROM (D18). The MBC3's and HuC3's
+ * clocks come back exactly as saved (D5). */
+
+/* Bytes of a state of the loaded cartridge: it depends on its RAM (D10). */
+size_t gb_state_size(const gb_core_t *gb);
+
+/* Writes exactly gb_state_size() bytes into buffer. A NULL or shorter
+ * buffer is GB_ERR_INVALID_ARGUMENT. The core is not changed. */
+gb_status gb_save_state(const gb_core_t *gb, uint8_t *buffer, size_t size);
+
+/* Restores a state written by gb_save_state(). A state of another format
+ * version or model, of another length, with a value out of its range, or
+ * with the boot ROM mapped while none is loaded is GB_ERR_BAD_STATE (D8,
+ * D9, D20, D21); a NULL buffer is GB_ERR_INVALID_ARGUMENT. A refused load
+ * leaves the core untouched. */
+gb_status gb_load_state(gb_core_t *gb, const uint8_t *buffer, size_t size);
 
 /* --- Execution -------------------------------------------------------------
  * Each function returns the number of clocks it actually ran. */

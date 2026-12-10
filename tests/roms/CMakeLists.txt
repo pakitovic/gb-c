@@ -18,7 +18,7 @@ option(GB_RUN_HELD_OUT
 
 foreach(list pending long sources bootroms blargg mooneye gbmicrotest acid
              shootout ashiepaws mealybug age same-suite wilbertpol docboy
-             little-things-gb rtc3test gambatte mbc3-tester frontend)
+             little-things-gb rtc3test gambatte mbc3-tester frontend state)
   include("${CMAKE_CURRENT_SOURCE_DIR}/${list}.cmake")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/${list}.cmake")

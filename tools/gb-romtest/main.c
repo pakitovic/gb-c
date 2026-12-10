@@ -13,6 +13,7 @@
  *              [--sound 0|1] [--hex DIGITS]
  *              [--input WHEN:BUTTON:press|release]...
  *              [--expect pass|fail|timeout|hang|skipped] [--hashes]
+ *              [--state-every N [--scramble V,V...]]
  *
  * Stop conditions (D2), checked together with the budget, which always
  * applies and is counted in emulated frames, never in wall-clock time:
@@ -56,6 +57,15 @@
  * where the run stops, which an opcode stop, a hang or the budget's
  * one-frame overrun can place within a frame.
  *
+ * --state-every N cuts the run after every N-th instruction: it saves the
+ * core's state (gb_save_state), scrambles the core (tests/harness/
+ * scramble.h) and loads the state back, then runs on (docs/research/
+ * phase-11.md, D22). --scramble lists the byte patterns poured in, one
+ * per cut in turn ($A5 when not given). A state that forgets a field
+ * leaves it scrambled, so the run's --hashes differ from those of the run
+ * that was never cut; a core that refuses its own state ends the run with
+ * an error. The empty core has no layout to scramble and refuses it.
+ *
  * The detector judges once, at the stop point. A run that ends its budget
  * without its stop condition is a timeout, whatever the detector would
  * say (D2: the framebuffer is never polled until it matches). The
@@ -85,6 +95,10 @@
 #include "sha256.h"
 
 #include "gb/gb.h"
+
+#ifndef GB_ROMTEST_EMPTY_CORE
+#include "scramble.h"
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -133,6 +147,9 @@ typedef struct options {
     uint32_t palette[4];
     rt_verdict expect;
     rt_script script;
+    unsigned long state_every; /* 0: the run is never cut */
+    uint8_t scramble[8];       /* patterns, one per cut in turn */
+    size_t scramble_count;
 } options;
 
 /* State the callbacks reach through their user pointer. gb-romtest is a
@@ -156,6 +173,8 @@ typedef struct run {
 static rt_frames frames;
 static uint8_t reference[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
 static run state;
+/* --state-every: the buffer of the state, allocated at the first cut. */
+static uint8_t *state_buffer;
 
 /* --- Arguments ------------------------------------------------------------ */
 
@@ -171,7 +190,8 @@ static void usage_message(void)
             "         [--reference PNG --palette RRGGBB,RRGGBB,RRGGBB,RRGGBB]\n"
             "         [--sound 0|1] [--hex DIGITS]\n"
             "         [--input WHEN:BUTTON:press|release]... "
-            "[--expect VERDICT] [--hashes]\n");
+            "[--expect VERDICT] [--hashes]\n"
+            "         [--state-every N [--scramble V,V...]]\n");
 }
 
 static int error(const char *what, const char *arg)
@@ -358,6 +378,14 @@ static int parse_args(int argc, char **argv, options *o)
             if (!rt_verdict_parse(val, &o->expect))
                 return error("unknown verdict", val);
             o->has_expect = 1;
+        } else if (strcmp(opt, "--state-every") == 0) {
+            if (!parse_number(val, 0xFFFFFFFFul, &v, NULL) || v == 0)
+                return error("--state-every needs a number above 0", val);
+            o->state_every = v;
+        } else if (strcmp(opt, "--scramble") == 0) {
+            if (!parse_bytes(val, o->scramble, sizeof o->scramble,
+                             &o->scramble_count))
+                return error("--scramble needs 1 to 8 bytes", val);
         } else {
             return error("unknown option", opt);
         }
@@ -381,6 +409,16 @@ static int parse_args(int argc, char **argv, options *o)
         return error("outaudio needs --sound", NULL);
     if (o->detector == DET_HEX && o->hex == NULL)
         return error("gambatte-hex needs --hex", NULL);
+    if (o->scramble_count > 0u && o->state_every == 0)
+        return error("--scramble needs --state-every", NULL);
+#ifdef GB_ROMTEST_EMPTY_CORE
+    if (o->state_every != 0)
+        return error("the empty core has no state to cut", NULL);
+#endif
+    if (o->scramble_count == 0u) {
+        o->scramble[0] = 0xA5u;
+        o->scramble_count = 1u;
+    }
     return 0;
 }
 
@@ -605,6 +643,41 @@ static int run_error(const char *what, const char *arg)
     return -1;
 }
 
+/* Cuts the run (--state-every): saves the state, scrambles the core with
+ * the next pattern and loads the state back. Returns 0, or -1 after
+ * reporting an error. buffer holds gb_state_size() bytes. */
+static int cut(const options *o, unsigned long cuts, uint8_t *buffer,
+               size_t size)
+{
+#ifdef GB_ROMTEST_EMPTY_CORE
+    (void)o;
+    (void)cuts;
+    (void)buffer;
+    (void)size;
+    return run_error("the empty core has no state to cut", NULL);
+#else
+    uint8_t pattern = o->scramble[cuts % o->scramble_count];
+    gb_status status = gb_save_state(state.gb, buffer, size);
+
+    if (status != GB_OK) {
+        fprintf(stderr, "gb-romtest: cut %lu: gb_save_state returned %d\n",
+                cuts + 1u, (int)status);
+        return -1;
+    }
+    if (!gbt_scramble_core(state.gb, pattern))
+        return run_error("out of memory", NULL);
+    status = gb_load_state(state.gb, buffer, size);
+    if (status != GB_OK) {
+        fprintf(stderr,
+                "gb-romtest: cut %lu: the core refused its own state "
+                "(gb_load_state returned %d)\n",
+                cuts + 1u, (int)status);
+        return -1;
+    }
+    return 0;
+#endif
+}
+
 /* Runs the ROM until its stop condition, a hang or the end of the budget,
  * and judges it. Returns the verdict, or -1 after reporting an error. */
 static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
@@ -612,6 +685,10 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
 {
     gb_callbacks callbacks;
     uint64_t budget, elapsed = 0;
+    /* --state-every: instructions since the last cut, cuts made, and the
+     * state's buffer (run_rom's caller frees it through state_buffer). */
+    unsigned long since_cut = 0, cuts = 0;
+    size_t state_size = 0;
 
     if (gb_init(core_memory, gb_core_size(), GB_MODEL_DMG_B, &state.gb)
         != GB_OK)
@@ -661,6 +738,19 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
         if (clocks == 0)
             return run_error("the core ran no clocks", NULL);
         elapsed += clocks;
+        if (o->state_every != 0 && ++since_cut == o->state_every) {
+            since_cut = 0;
+            if (state_buffer == NULL) {
+                state_size = gb_state_size(state.gb);
+                /* One byte at least: malloc(0) may return NULL. */
+                state_buffer = malloc(state_size > 0u ? state_size : 1u);
+                if (state_buffer == NULL)
+                    return run_error("out of memory", NULL);
+            }
+            if (cut(o, cuts, state_buffer, state_size) != 0)
+                return -1;
+            cuts++;
+        }
         /* A core that ends no frame, such as a PPU frozen in STOP that
          * hands over none, still meets the budget: one frame past it. */
         if (elapsed >= budget + GB_CLOCKS_PER_FRAME)
@@ -678,6 +768,9 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
         state.stopped = 1;
     printf("ran %lu clocks (%lu frames)\n", (unsigned long)elapsed,
            (unsigned long)(elapsed / GB_CLOCKS_PER_FRAME));
+    if (o->state_every != 0)
+        printf("state: %lu cuts of %lu bytes, one every %lu instructions\n",
+               cuts, (unsigned long)state_size, o->state_every);
     if (state.hashing) {
         char text[RT_HASHES_TEXT_SIZE];
         rt_hashes_format(&state.hashes, text);
@@ -772,6 +865,7 @@ int main(int argc, char **argv)
         status = finish(&o, (rt_verdict)verdict);
 
 done:
+    free(state_buffer);
     free(core_memory);
     free(png_data);
     free(boot);

@@ -29,4 +29,5 @@ GB_CORE_SOURCES += cart/mbc5.c
 GB_CORE_SOURCES += cart/mmm01.c
 GB_CORE_SOURCES += ppu.c
 GB_CORE_SOURCES += serial.c
+GB_CORE_SOURCES += state.c
 GB_CORE_SOURCES += timer.c
