@@ -79,20 +79,22 @@ static unsigned u16(walker *w, uint16_t *p)
     return v;
 }
 
-static void u32(walker *w, uint32_t *p)
+static uint32_t u32(walker *w, uint32_t *p)
 {
     uint32_t v = (uint32_t)field(w, *p, 4u);
 
     if (!w->dry)
         *p = v;
+    return v;
 }
 
-static void u64(walker *w, uint64_t *p)
+static uint64_t u64(walker *w, uint64_t *p)
 {
     uint64_t v = field(w, *p, 8u);
 
     if (!w->dry)
         *p = v;
+    return v;
 }
 
 static void bytes(walker *w, uint8_t *p, size_t n)
@@ -141,16 +143,23 @@ static void walk_cpu(walker *w, gb_cpu *c)
 }
 
 /* The core's own fields (core.h) but the boot ROM's bytes, the seed and
- * the lent members. A state with the boot ROM mapped needs one loaded:
- * its bytes are never in a state (D20). */
+ * the lent members. A state is taken between two calls (D11), where every
+ * step has handed the PPU and the DMA all it owed them (gb.c,
+ * run_instruction; bus.c, run_stretch): the owed counts are 0 there, and
+ * any other value would make the next step run up to 2^32 clocks. The
+ * cartridge's clock never runs ahead of the core's (bus.c), and a gap
+ * the other way of 2^64 - 1 clocks would run its clock for ever. A state
+ * with the boot ROM mapped needs one loaded: its bytes are never in a
+ * state (D20). */
 static void walk_core(walker *w, gb_core_t *gb)
 {
-    u64(w, &gb->clocks);
-    u64(w, &gb->cart_clock);
-    u32(w, &gb->ppu_owed);
-    u32(w, &gb->dma_owed);
-    u32(w, &gb->dma_due);
-    u32(w, &gb->dma_paid);
+    uint64_t clocks = u64(w, &gb->clocks);
+
+    need(w, u64(w, &gb->cart_clock) <= clocks);
+    need(w, u32(w, &gb->ppu_owed) == 0u);
+    need(w, u32(w, &gb->dma_owed) == 0u);
+    need(w, u32(w, &gb->dma_due) == 0u);
+    need(w, u32(w, &gb->dma_paid) == 0u);
     u32(w, &gb->stretch_clock);
     u64(w, &gb->ppu_clock);
     u64(w, &gb->dma_bus_clock);
@@ -200,11 +209,20 @@ static void walk_joypad(walker *w, gb_joypad *j)
  * to FETCH_PUSH, 0-6; the FIFOs' 8 pixels; the window's map column 0-31
  * and the fetch address inside VRAM (fetcher_step, vram_read); the FIFO
  * load's window flag, an index of layer_bg_mask; and the screen column
- * 0-160, written on a visible line only while drawing is 1
- * (output_pixel, mode3_end). */
+ * 0-160. The relations the PPU keeps between them, since the core
+ * indexes with several at once (review of PR #159, B1): the steps from
+ * PPU_OBJ_WAIT to PPU_OBJ_HIGH fetch the last selected object, so one is
+ * selected (object_fetch, object_row_addr); pixels are drawn while
+ * drawing is 1, on lines 0-143 only, one per x_pos 0-159, each moving
+ * lcd_x on by one and the window's desync moving it back
+ * (pop_pixel, window_check, mode3_end), so lcd_x is at most x_pos, and 0
+ * while x_pos counts -16..-1; a batch is a mode 3 that started drawing
+ * and runs to its end dot, 167 dots and SCX % 8 after its start
+ * (batch_start), and draws its line whole (batch_finish). */
 static void walk_ppu(walker *w, gb_ppu *p)
 {
-    unsigned line, drawing, i;
+    unsigned line, dot, count, step, drawing, x_pos, lcd_x, i;
+    unsigned batched, start, end;
 
     u8(w, &p->lcdc);
     u8(w, &p->stat);
@@ -218,7 +236,7 @@ static void walk_ppu(walker *w, gb_ppu *p)
     u8(w, &p->wy);
     u8(w, &p->wx);
     need(w, (line = u8(w, &p->line)) <= 153u);
-    need(w, u16(w, &p->dot) <= 456u);
+    need(w, (dot = u16(w, &p->dot)) <= 456u);
     need(w, u8(w, &p->mode) <= 3u);
     u8(w, &p->first_line);
     u8(w, &p->ly_cmp);
@@ -228,14 +246,15 @@ static void walk_ppu(walker *w, gb_ppu *p)
     need(w, u8(w, &p->irq_mode) <= 3u);
     u8(w, &p->stat_line);
     need(w, u8(w, &p->scan_index) <= 40u);
-    need(w, u8(w, &p->object_count) <= 10u);
+    need(w, (count = u8(w, &p->object_count)) <= 10u);
     for (i = 0; i < 10u; i++)
         need(w, u8(w, &p->object_index[i]) < 40u);
     bytes(w, p->object_y, sizeof p->object_y);
     bytes(w, p->object_x, sizeof p->object_x);
     u8(w, &p->oam_even);
     u8(w, &p->oam_odd);
-    need(w, u8(w, &p->obj_step) <= 8u);
+    need(w, (step = u8(w, &p->obj_step)) <= 8u);
+    need(w, step < 2u || step > 7u || count > 0u);
     u8(w, &p->obj_run_fetched);
     u8(w, &p->obj_lo);
     u8(w, &p->obj_fifo_lo);
@@ -254,8 +273,9 @@ static void walk_ppu(walker *w, gb_ppu *p)
     u8(w, &p->wx_just_changed);
     drawing = u8(w, &p->drawing);
     need(w, drawing <= 2u && (drawing != 1u || line < 144u));
-    u8(w, &p->x_pos);
-    need(w, u8(w, &p->lcd_x) <= GB_SCREEN_WIDTH);
+    x_pos = u8(w, &p->x_pos);
+    need(w, (lcd_x = u8(w, &p->lcd_x)) <= GB_SCREEN_WIDTH);
+    need(w, drawing != 1u || lcd_x <= (x_pos <= GB_SCREEN_WIDTH ? x_pos : 0u));
     u8(w, &p->fifo_lo);
     u8(w, &p->fifo_hi);
     need(w, u8(w, &p->fifo_count) <= 8u);
@@ -265,9 +285,12 @@ static void walk_ppu(walker *w, gb_ppu *p)
     u8(w, &p->fetch_lo);
     u8(w, &p->fetch_hi);
     need(w, u16(w, &p->fetch_addr) < 0x2000u);
-    u8(w, &p->batched);
-    u16(w, &p->batch_start);
-    u16(w, &p->batch_end);
+    batched = u8(w, &p->batched);
+    start = u16(w, &p->batch_start);
+    end = u16(w, &p->batch_end);
+    need(w, !batched
+                || (drawing == 1u && start <= dot && dot <= end
+                    && end - start <= 167u + 7u));
     u8(w, &p->frame_ended);
     u32(w, &p->clocks_since_vblank);
     u8(w, &p->frame_hidden);
@@ -471,7 +494,10 @@ static void walk_cart(walker *w, gb_cart *c)
     bytes(w, c->ram, c->ram_size);
 }
 
-/* The header, then every unit in core.h's order, then the memories. */
+/* The header, then every unit in core.h's order, then the memories. The
+ * model written is the one gb_init() accepts: gb_core_t holds no model
+ * until phase 12 makes it state (docs/ROADMAP.md), when the header takes
+ * the core's own (review of PR #159, S3). */
 static void walk(walker *w, gb_core_t *gb)
 {
     unsigned i;

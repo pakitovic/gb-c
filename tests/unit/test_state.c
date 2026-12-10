@@ -56,6 +56,45 @@ static const field mbc3_fields[] = {
     {"rtc_mapped", 1u, 1u}, {"live", 1u, 5u}, {"latched", 1u, 5u},
     {"sub_second", 4u, 1u},
 };
+static const field mmm01_fields[] = {
+    {"ramg", 1u, 1u},          {"rom_bank_low", 1u, 1u},
+    {"rom_bank_mid", 1u, 1u},  {"rom_bank_high", 1u, 1u},
+    {"rom_bank_mask", 1u, 1u}, {"ram_bank_low", 1u, 1u},
+    {"ram_bank_high", 1u, 1u}, {"ram_bank_mask", 1u, 1u},
+    {"mode", 1u, 1u},          {"mode_locked", 1u, 1u},
+    {"multiplex", 1u, 1u},     {"locked", 1u, 1u},
+};
+static const field huc3_fields[] = {
+    {"mode", 1u, 1u},    {"romb", 1u, 1u},       {"ramb", 1u, 1u},
+    {"command", 1u, 1u}, {"argument", 1u, 1u},   {"result", 1u, 1u},
+    {"address", 1u, 1u}, {"second", 1u, 1u},     {"minutes", 2u, 1u},
+    {"days", 2u, 1u},    {"sub_second", 4u, 1u}, {"memory", 1u, 256u},
+};
+static const field mbc1_fields[] = {
+    {"ramg", 1u, 1u},
+    {"bank1", 1u, 1u},
+    {"bank2", 1u, 1u},
+    {"mode", 1u, 1u},
+};
+static const field mbc2_fields[] = {
+    {"ramg", 1u, 1u},
+    {"romb", 1u, 1u},
+};
+static const field mbc5_fields[] = {
+    {"ramg", 1u, 1u},
+    {"romb", 2u, 1u},
+    {"ramb", 1u, 1u},
+    {"motor", 1u, 1u},
+};
+static const field m161_fields[] = {
+    {"bank", 1u, 1u},
+    {"locked", 1u, 1u},
+};
+static const field huc1_fields[] = {
+    {"romb", 1u, 1u},
+    {"ramb", 1u, 1u},
+    {"ir", 1u, 1u},
+};
 static const field timer_fields[] = {
     {"counter", 2u, 1u}, {"tima", 1u, 1u},   {"tma", 1u, 1u},  {"tac", 1u, 1u},
     {"input", 1u, 1u},   {"reload", 1u, 1u}, {"held", 1u, 1u},
@@ -248,8 +287,7 @@ static void add_all(layout *l, const char *unit, const field *f, size_t n)
 
 #define ADD_ALL(l, unit, table) add_all(l, unit, table, GBT_COUNT(table))
 
-/* The layout of gb's state, with no mapper or with an MBC3, the two
- * boards these tests run. */
+/* The layout of gb's state, with the registers of its board's mapper. */
 static void layout_of(layout *l, const gb_core_t *gb)
 {
     l->n = 0u;
@@ -257,10 +295,34 @@ static void layout_of(layout *l, const gb_core_t *gb)
     ADD_ALL(l, "header", header_fields);
     ADD_ALL(l, "cpu", cpu_fields);
     ADD_ALL(l, "core", core_fields);
-    if (gb->cart.mapper == GB_MAPPER_MBC3)
+    switch (gb->cart.mapper) {
+    case GB_MAPPER_MBC1:
+        ADD_ALL(l, "mbc1", mbc1_fields);
+        break;
+    case GB_MAPPER_MBC2:
+        ADD_ALL(l, "mbc2", mbc2_fields);
+        break;
+    case GB_MAPPER_MBC3:
         ADD_ALL(l, "mbc3", mbc3_fields);
-    else if (gb->cart.mapper != GB_MAPPER_NONE)
-        abort();
+        break;
+    case GB_MAPPER_MBC5:
+        ADD_ALL(l, "mbc5", mbc5_fields);
+        break;
+    case GB_MAPPER_MMM01:
+        ADD_ALL(l, "mmm01", mmm01_fields);
+        break;
+    case GB_MAPPER_M161:
+        ADD_ALL(l, "m161", m161_fields);
+        break;
+    case GB_MAPPER_HUC1:
+        ADD_ALL(l, "huc1", huc1_fields);
+        break;
+    case GB_MAPPER_HUC3:
+        ADD_ALL(l, "huc3", huc3_fields);
+        break;
+    default:
+        break;
+    }
     add(l, "cart", "ram", 1u, gb->cart.ram_size);
     ADD_ALL(l, "timer", timer_fields);
     ADD_ALL(l, "serial", serial_fields);
@@ -354,11 +416,12 @@ typedef struct bench {
     uint8_t boot[GB_DMG_BOOT_ROM_SIZE];
 } bench;
 
-/* A core running a ROM of header type `type` with RAM size code `ram`,
- * whose code at $0100 is `code`, from the post-boot state, or from the
- * boot ROM (a made-up one, recognisable byte by byte) with `boot` set. */
-static bench *bench_new(uint8_t type, uint8_t ram, const uint8_t *code,
-                        size_t code_size, int boot)
+/* A core running a ROM of header type `type` with RAM size code `ram`
+ * and title `title` (NULL: none), whose code at $0100 is `code`, from the
+ * post-boot state, or from the boot ROM (a made-up one, recognisable byte
+ * by byte) with `boot` set. */
+static bench *bench_titled(uint8_t type, uint8_t ram, const char *title,
+                           const uint8_t *code, size_t code_size, int boot)
 {
     bench *b = calloc(1, sizeof *b);
     void *memory = malloc(gb_core_size());
@@ -369,6 +432,8 @@ static bench *bench_new(uint8_t type, uint8_t ram, const uint8_t *code,
     b->rom[0x0147u] = type;
     b->rom[0x0149u] = ram;
     memcpy(b->rom + 0x0100u, code, code_size);
+    for (i = 0; title != NULL && title[i] != '\0'; i++)
+        b->rom[0x0134u + i] = (uint8_t)title[i]; /* no terminator */
     for (i = 0; i < sizeof b->boot; i++)
         b->boot[i] = (uint8_t)(i * 7u + 3u);
     if (gb_init(memory, gb_core_size(), GB_MODEL_DMG_B, &b->gb) != GB_OK
@@ -377,6 +442,12 @@ static bench *bench_new(uint8_t type, uint8_t ram, const uint8_t *code,
         abort();
     gb_reset(b->gb);
     return b;
+}
+
+static bench *bench_new(uint8_t type, uint8_t ram, const uint8_t *code,
+                        size_t code_size, int boot)
+{
+    return bench_titled(type, ram, NULL, code, code_size, boot);
 }
 
 static void bench_free(bench *b)
@@ -492,6 +563,74 @@ static void test_save_and_load(gbt_ctx *t)
     bench_free(b);
 }
 
+/* Every board: the table matches the state's size, and every field is
+ * stored by a load and written back by a save. Each field's low bit is
+ * flipped in turn (each byte of a memory's first 16), the state loaded,
+ * and saved again: a field the load reads but does not store keeps the
+ * core's old value and the two buffers differ (review of PR #159, S1). A
+ * flip the load refuses (a value out of its range) is skipped. */
+typedef struct board {
+    const char *name, *title;
+    uint8_t type, ram, mapper;
+} board;
+
+static const board boards[] = {
+    {"none", NULL, 0x00u, 0x00u, GB_MAPPER_NONE},
+    {"mbc1", NULL, 0x03u, 0x02u, GB_MAPPER_MBC1},
+    {"mbc2", NULL, 0x06u, 0x00u, GB_MAPPER_MBC2},
+    {"mbc3", NULL, 0x10u, 0x03u, GB_MAPPER_MBC3},
+    {"mbc5", NULL, 0x1Bu, 0x03u, GB_MAPPER_MBC5},
+    {"mmm01", NULL, 0x0Du, 0x02u, GB_MAPPER_MMM01},
+    {"m161", "TETRIS SET", 0x00u, 0x00u, GB_MAPPER_M161},
+    {"huc1", NULL, 0xFFu, 0x02u, GB_MAPPER_HUC1},
+    {"huc3", NULL, 0xFEu, 0x02u, GB_MAPPER_HUC3},
+};
+
+static void test_every_field_stored(gbt_ctx *t)
+{
+    size_t k;
+
+    for (k = 0; k < GBT_COUNT(boards); k++) {
+        const board *d = &boards[k];
+        bench *b =
+            bench_titled(d->type, d->ram, d->title, nops, sizeof nops, 0);
+        size_t size = gb_state_size(b->gb), i, j, stored = 0u, lost = 0u;
+        uint8_t *s, *flipped = malloc(size), *again = malloc(size);
+        layout l;
+
+        if (flipped == NULL || again == NULL)
+            abort();
+        GBT_CHECK(t, b->gb->cart.mapper == d->mapper);
+        steps(b, 3000u);
+        s = save(b);
+        layout_of(&l, b->gb);
+        GBT_CHECK(t, l.size == size);
+        for (i = 0; i < l.n && l.size == size; i++) {
+            const entry *e = &l.e[i];
+            size_t n = e->count > 16u ? 16u : e->count;
+
+            for (j = 0; j < n; j++) {
+                memcpy(flipped, s, size);
+                flipped[e->offset + j * e->bytes] ^= 0x01u;
+                if (gb_load_state(b->gb, flipped, size) != GB_OK)
+                    continue;
+                if (gb_save_state(b->gb, again, size) != GB_OK
+                    || memcmp(again, flipped, size) != 0) {
+                    printf("  %s: %s.%s[%lu] not stored\n", d->name, e->unit,
+                           e->name, (unsigned long)j);
+                    lost++;
+                }
+                stored++;
+            }
+        }
+        GBT_CHECK(t, lost == 0u && stored > 200u);
+        free(again);
+        free(flipped);
+        free(s);
+        bench_free(b);
+    }
+}
+
 /* --- Refusals (D8, D9, D17, D20, D21), each leaving the core untouched --- */
 
 static void check_refused(gbt_ctx *t, bench *b, const uint8_t *s, size_t size)
@@ -586,7 +725,9 @@ static void test_refuses_out_of_range(gbt_ctx *t)
     if (bad == NULL)
         abort();
     steps(b, 2000u);
-    b->gb->ppu.drawing = 0u; /* line 153 below is then a reachable value */
+    /* Not drawing, so that line 153 below is a reachable value. */
+    b->gb->ppu.drawing = 0u;
+    b->gb->ppu.batched = 0u;
     s = save(b);
     layout_of(&l, b->gb);
     for (i = 0; i < GBT_COUNT(limits); i++) {
@@ -607,6 +748,31 @@ static void test_refuses_out_of_range(gbt_ctx *t)
     check_refused(t, b, bad, size);
     bad[find(&l, "ppu", "line")->offset] = 143u;
     GBT_CHECK(t, gb_load_state(b->gb, bad, size) == GB_OK);
+    /* The relations the PPU keeps (review of PR #159, B1): the screen
+     * column cannot outrun the pixel count while drawing ... */
+    bad[find(&l, "ppu", "x_pos")->offset] = 0u;
+    bad[find(&l, "ppu", "lcd_x")->offset] = 160u;
+    check_refused(t, b, bad, size);
+    bad[find(&l, "ppu", "lcd_x")->offset] = 0u;
+    GBT_CHECK(t, gb_load_state(b->gb, bad, size) == GB_OK);
+    /* ... an object is fetched only while one is selected ... */
+    bad[find(&l, "ppu", "obj_step")->offset] = 3u;
+    bad[find(&l, "ppu", "object_count")->offset] = 0u;
+    check_refused(t, b, bad, size);
+    bad[find(&l, "ppu", "object_count")->offset] = 1u;
+    GBT_CHECK(t, gb_load_state(b->gb, bad, size) == GB_OK);
+    /* ... and a batch is a mode 3 under way, up to its end dot. */
+    memcpy(bad, s, size);
+    bad[find(&l, "ppu", "batched")->offset] = 1u;
+    check_refused(t, b, bad, size);
+    /* Between two calls nothing is owed (B2), and the cartridge's clock
+     * is not ahead of the core's. */
+    memcpy(bad, s, size);
+    bad[find(&l, "core", "ppu_owed")->offset + 3u] = 0xFFu;
+    check_refused(t, b, bad, size);
+    memcpy(bad, s, size);
+    put_at(bad, find(&l, "core", "cart_clock")->offset, 8u, b->gb->clocks + 1u);
+    check_refused(t, b, bad, size);
     free(bad);
     free(s);
     bench_free(b);
@@ -854,6 +1020,7 @@ int main(void)
     static const gbt_case cases[] = {
         {"layout", test_layout},
         {"save_and_load", test_save_and_load},
+        {"every_field_stored", test_every_field_stored},
         {"refuses_header_and_length", test_refuses_header_and_length},
         {"refuses_out_of_range", test_refuses_out_of_range},
         {"boot_rom", test_boot_rom},
