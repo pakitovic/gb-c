@@ -13,7 +13,9 @@
  * any write to $6000-$7FFF latches, as SameBoy's (D20), which docboy's
  * rising edge of bit 0 does not follow.
  */
-#include "core.h"
+#include "mbc3.h"
+
+#include "cart.h"
 
 #include <string.h>
 

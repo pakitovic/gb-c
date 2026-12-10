@@ -8,7 +8,9 @@
  * it and only bits 0-2 select RAM; the bus reports each change of the
  * line to the frontend (gb_cart_motor(), bus.c; D9, D16).
  */
-#include "core.h"
+#include "mbc5.h"
+
+#include "cart.h"
 
 /* ROMB powers on at 1, RAMG and RAMB at 0, so the motor is off (Pan Docs,
  * "MBC5"; SameBoy GB_reset_mbc(), mbc.c:278-282). */
