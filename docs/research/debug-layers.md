@@ -106,7 +106,7 @@ The phase 9 dossier settled the points this note left open
 (`docs/research/phase-9.md`, D16): the API is
 `gb_set_hidden_layers(gb, layers)` with `GB_LAYER_BG`, `GB_LAYER_WINDOW` and
 `GB_LAYER_OBJ`; the window flag is always compiled in, applied as a mask
-with no branch (D10); the ICD pixel output (phase 17) will take the masked
+with no branch (D10); the ICD pixel output (phase 13) will take the masked
 pixel, as SameBoy's does (`display.c:755-758`).
 
 As built (phase 9, second step of D27):

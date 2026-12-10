@@ -69,7 +69,7 @@ in `gb_apu`).
 | A new field nobody adds to the serialiser | A round-trip test in every phase's gate from phase 11 on (decision 3) |
 | Old states stop loading after a timing fix | Strict version, refused (decision 2) |
 | Different bytes on different targets | The same SHA-256 of a state on all seven CI targets |
-| Two linked cores (phase 12) | Each core serialises its own; the cable's state, if any, is the frontend's |
+| Two linked cores (phase 14) | Each core serialises its own; the cable's state, if any, is the frontend's |
 | CGB, SGB | New sections; existing ones are not rewritten |
 | Line budget | A file of its own with a row of its own (decision 4) |
 

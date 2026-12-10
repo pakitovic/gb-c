@@ -408,7 +408,7 @@ its version is not the pinned one; CI always uses the pin.
 - `output_pixel()` (`src/core/ppu.c:829`): `colour &= bg_mask[window_flag]`
   and `obj &= obj_mask` before the existing tests; no new branch, no change
   to the fetcher, the FIFOs, mode 3's length or `STAT`.
-- The ICD pixel output (phase 17) will take the masked pixel, as SameBoy's
+- The ICD pixel output (phase 13) will take the masked pixel, as SameBoy's
   does (`Core/display.c:755-758`); nothing is built for it now. This settles
   the debug-layers note's last open point.
 - A snapshot restore (D18) brings back the mask saved with it, so the

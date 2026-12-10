@@ -8,6 +8,8 @@ A Game Boy emulation core (DMG first; CGB, SGB and the rest later) written in **
 
 **The DMG is a DMG-B**, the revision SameBoy emulates as `GB_MODEL_DMG_B` (other revisions are not emulated). Test names often carry the revisions they were checked on (Mooneye `-dmgABC`, `-GS`; AGE `-dmgC`). A test whose suffix excludes DMG-B is not registered. A test checked only on another revision (AGE's `dmgC` ROMs and references, Mealybug's `dmg_blob` images) may be registered: its failures are first compared with SameBoy (`GB_MODEL_DMG_B`) before they are read as gb-c faults, and the analysis is recorded in the phase dossier. Where a suite has a DMG-B reference (Mealybug `*_dmg_b.png`), that one is used.
 
+**Other models from phase 12 on** (maintainer's decisions, 2026-12-10; `docs/ROADMAP.md`, phase 12; `docs/research/dmg-revisions.md`). The model is state the core holds (`gb_model`), never a guess from the ROM, and each test list names the models its reference was verified on. A behaviour enters a model other than the DMG-B only when a hardware reference taken on that model shows it (a test verified on it, a photo of the screen), and it enters as a mechanism that depends on the model, such as a landing point or a step, with a test that turns red without it. The DMG-B changes only with evidence from a DMG-B, so it stays SameBoy's model. An emulator's model of another revision (docboy's, for example) is read for information but is never enough on its own.
+
 **Philosophy: slow and solid.** No phase starts until the previous one has passed its gate (see `docs/ROADMAP.md`). A big house on shaky foundations is worthless.
 
 ## Language
@@ -85,6 +87,7 @@ These rules exist because passing tests with hacks produces an emulator that fai
    - be marked in the code with a `HACK:` comment citing the source it follows and the test that motivates it;
    - be listed in `docs/HACKS.md` with the test, what was tried, which emulators were read and what evidence would remove it;
    - have a test that turns red if the hack is removed.
+   - be compiled only when `GB_HACKS` is defined, with every hack behind that one switch, so the core also builds without them and CI runs the tests both ways, showing how many pass by mechanism alone. The build defines it by default; without it, the tests that need a hack are expected to fail. H1 and H2, approved before this switch existed, move behind it in a change of their own. A hack that is later explained as a mechanism leaves the switch and `docs/HACKS.md` (maintainer's decision, 2026-12-10). The aim stated by the maintainer is to pass as much of GBEmulatorShootout as possible, climbing in this order: a mechanism first, then a model whose hardware reference shows the case, and a hack behind `GB_HACKS` only as the last step.
 
    A held-out test never motivates a hack before its phase closes. This is the last resort, not a shortcut: by default a test without a mechanism stays red (rule 1).
 

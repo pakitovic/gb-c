@@ -6,6 +6,11 @@ depth and compared against SameBoy, docboy and other open-source emulators,
 and only with the maintainer's explicit approval. This register exists so
 that someone can remove each hack once the real mechanism is understood.
 
+Every hack is compiled only when `GB_HACKS` is defined, the build's default,
+so the core also builds without them and CI measures what passes by
+mechanism alone (`AGENTS.md`, rule 8; maintainer's decision, 2026-12-10).
+H1 and H2 predate the switch and move behind it in a change of their own.
+
 **Current hacks: 2** (H1, H2).
 
 ## Template
@@ -23,6 +28,7 @@ Copy this block for each new hack, newest last.
 - **What was tried:** the mechanisms considered and why each failed.
 - **Emulators read:** SameBoy, docboy, …, with what each does.
 - **Guard test:** the test that turns red if the hack is removed.
+- **Switch:** behind `GB_HACKS` (yes / not yet).
 - **What would remove it:** the evidence or experiment that would explain the mechanism.
 ```
 
@@ -52,7 +58,7 @@ Copy this block for each new hack, newest last.
   write when `position_in_line == 0` (all models but the MGB) or
   `during_object_fetch`. SameBoy leaves the MGB out of the pixel 0 case
   (`gb->model != GB_MODEL_MGB`, `sm83_cpu.c:230`): gb-c emulates only the
-  DMG-B today, and phase 16 (MGB) must follow that exclusion. Its comment: "LCDC.1 is very nasty because it is
+  DMG-B today, and phase 12 (MGB) must follow that exclusion. Its comment: "LCDC.1 is very nasty because it is
   read both by the FIFO when popping pixels, and the object-fetching state
   machine, and both behave differently when it comes to access conflicts.
   Hacks ahead."

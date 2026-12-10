@@ -628,7 +628,7 @@ static void start_sweep(gb_core_t *gb)
  * while NR10's shift is 0 unless the tick found it 0; whichever ends
  * lands the calculation. The trigger's hold counts APU cycles. On a
  * single-speed DMG two parts never act and are kept for the CGB (phase
- * 17): an odd count (gb_apu_count() owes 2 a step), and sweep_unshifted
+ * 18): an odd count (gb_apu_count() owes 2 a step), and sweep_unshifted
  * with a countdown running (only double speed loads one with shift 0). */
 static void run_sweep(gb_core_t *gb, uint16_t cycles)
 {
