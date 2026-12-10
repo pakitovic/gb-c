@@ -858,7 +858,9 @@ What the seventh step settled while building the menu (D7, D13, D30):
   can. Opening the menu pauses the loop, lets go of every key held and
   writes the `.sav`, as a pause does (`SDL/main.c:590-595`).
 - **Pages:** the paused menu after SameBoy's (Resume, Open ROM, Recent
-  ROMs, Reset, Options, Debug, Quit); Options split into Video (scale,
+  ROMs, Options, Debug, Reset, Quit; Reset beside Quit, apart from what
+  is chosen often, so it is not pressed by mistake: the maintainer's
+  choice on the checklist); Options split into Video (scale,
   palette with SameBoy's names shortened, blending, fullscreen), Sound
   (volume by 5 %, as SameBoy's, and the mute), Emulation (boot ROM on or
   off, its folder, the saves folder, rewind length with SameBoy's seven

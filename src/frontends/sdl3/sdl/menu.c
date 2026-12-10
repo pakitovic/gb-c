@@ -7,8 +7,10 @@
  * which writes the settings file's lines; config.c reads them back and
  * applies them. The pages follow SameBoy's SDL menu (SDL/gui.c): the
  * paused menu (Resume, Open ROM, Reset, Options, Quit), and options split
- * into picture, sound, emulation, keyboard and gamepad pages. A page of
- * recent ROMs and one of the debug switches are gb-c's (D13, D2).
+ * into video, sound, emulation, keyboard and gamepad pages. A page of
+ * recent ROMs and one of the debug switches are gb-c's (D13, D2). Reset
+ * stands just above Quit, away from what is chosen often, so it is not
+ * pressed by mistake (the maintainer's choice).
  *
  * Opening it (Escape, always, as SameBoy's, or the menu key or button)
  * pauses the
@@ -111,8 +113,8 @@ static const char *const rumble_names[] = {"Off", "Weak", "Strong"};
 
 static const gbf_menu_item root_items[] = {
     ACTION("Resume", DO_RESUME),      ACTION("Open ROM", DO_OPEN),
-    PAGE("Recent ROMs", PAGE_RECENT), ACTION("Reset", DO_RESET),
-    PAGE("Options", PAGE_OPTIONS),    PAGE("Debug", PAGE_DEBUG),
+    PAGE("Recent ROMs", PAGE_RECENT), PAGE("Options", PAGE_OPTIONS),
+    PAGE("Debug", PAGE_DEBUG),        ACTION("Reset", DO_RESET),
     ACTION("Quit", DO_QUIT),
 };
 
