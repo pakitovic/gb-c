@@ -551,7 +551,7 @@ skipped in CI (maintainer's decision, 2026-12-10).
 | # | Decision | Taken |
 |---|---|---|
 | D1–D6 | From the pre-research notes | Maintainer, 2026-12-10 (PR #133) |
-| D7–D16 | Proposed | Pending review |
+| D7–D16 | Proposed | Confirmed one at a time when the code starts |
 | D17 | Q1: three calls and `GB_ERR_BAD_STATE` | Maintainer, 2026-12-10 |
 | D18 | Q2: the ROM's SHA-256 in the envelope | Maintainer, 2026-12-10 |
 | D19 | Q3: mixer values and motor line by inspection | Maintainer, 2026-12-10 |
