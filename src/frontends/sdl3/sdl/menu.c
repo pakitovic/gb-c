@@ -133,8 +133,10 @@ static const gbf_menu_item root_items[] = {
 };
 
 static const gbf_menu_item recent_items[] = {
-    RECENT(1), RECENT(2), RECENT(3), RECENT(4), RECENT(5),
-    RECENT(6), RECENT(7), RECENT(8), RECENT(9), RECENT(10),
+    RECENT(1),  RECENT(2),  RECENT(3),  RECENT(4),  RECENT(5),
+    RECENT(6),  RECENT(7),  RECENT(8),  RECENT(9),  RECENT(10),
+    RECENT(11), RECENT(12), RECENT(13), RECENT(14), RECENT(15),
+    RECENT(16), RECENT(17), RECENT(18), RECENT(19), RECENT(20),
 };
 
 static const gbf_menu_item options_items[] = {
@@ -266,6 +268,8 @@ static const gbf_menu_page pages[PAGE_COUNT] = {
     PAGE_OF("Debug", debug_items),
 };
 
+_Static_assert(SDL_arraysize(recent_items) == GBF_SETTINGS_RECENT,
+               "a menu item per recent ROM");
 _Static_assert(SDL_arraysize(keyboard_items) == GBS_ACTION_COUNT,
                "a keyboard binding per action");
 _Static_assert(SDL_arraysize(gamepad_items) == GBS_ACTION_COUNT + 2u,

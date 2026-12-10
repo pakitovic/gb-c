@@ -833,6 +833,9 @@ departs from D15 and is marked:
   2026-12-10, from the checklist). Pause reads "PAUSE", rewind "<<REW" and fast
   forward "FF>>", a VCR's marks (maintainer's choice, 2026-12-10, from
   the checklist).
+- **Recent ROMs:** twenty, newest first (`GBF_SETTINGS_RECENT`), more
+  than a menu page shows, so the page scrolls (maintainer's choice,
+  2026-12-10, from the checklist).
 - **Screenshot:** the picture as shown, 160x144, a PNG beside the `.sav`
   (or in the saves folder) named after the ROM with the date and time to
   the millisecond.

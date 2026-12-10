@@ -31,8 +31,9 @@ extern "C" {
 #define GBF_SETTINGS_KEY   64u   /* bytes, with the terminating NUL */
 #define GBF_SETTINGS_VALUE 1024u /* bytes, with the terminating NUL */
 
-/* The recent ROMs, kept as recent.1 (newest) to recent.N (D13). */
-#define GBF_SETTINGS_RECENT 10u
+/* The recent ROMs, kept as recent.1 (newest) to recent.N (D13); twenty,
+ * more than a menu page shows (maintainer's choice, 2026-12-10). */
+#define GBF_SETTINGS_RECENT 20u
 
 typedef struct gbf_settings_line {
     char key[GBF_SETTINGS_KEY];     /* "" for a comment or blank line */

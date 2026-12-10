@@ -147,19 +147,20 @@ static void test_recent_roms_newest_first(gbt_ctx *t)
     if (!GBT_CHECK(t, s != NULL))
         return;
     GBT_CHECK(t, gbf_settings_recent(s, 1) == NULL);
-    for (i = 0; i < 12u; i++) {
+    /* Twenty are kept (maintainer's choice, 2026-12-10). */
+    for (i = 0; i < 22u; i++) {
         snprintf(path, sizeof path, "rom%u.gb", i);
         GBT_CHECK(t, gbf_settings_push_recent(s, path) == 0);
     }
-    GBT_CHECK(t, strcmp(gbf_settings_recent(s, 1), "rom11.gb") == 0);
-    GBT_CHECK(t, strcmp(gbf_settings_recent(s, 10), "rom2.gb") == 0);
-    GBT_CHECK(t, gbf_settings_recent(s, 11) == NULL);
+    GBT_CHECK(t, strcmp(gbf_settings_recent(s, 1), "rom21.gb") == 0);
+    GBT_CHECK(t, strcmp(gbf_settings_recent(s, 20), "rom2.gb") == 0);
+    GBT_CHECK(t, gbf_settings_recent(s, 21) == NULL);
     /* Opening one again moves it to the top, once. */
     GBT_CHECK(t, gbf_settings_push_recent(s, "rom5.gb") == 0);
     GBT_CHECK(t, strcmp(gbf_settings_recent(s, 1), "rom5.gb") == 0);
-    GBT_CHECK(t, strcmp(gbf_settings_recent(s, 2), "rom11.gb") == 0);
-    GBT_CHECK(t, strcmp(gbf_settings_recent(s, 8), "rom4.gb") == 0);
-    GBT_CHECK(t, strcmp(gbf_settings_recent(s, 10), "rom2.gb") == 0);
+    GBT_CHECK(t, strcmp(gbf_settings_recent(s, 2), "rom21.gb") == 0);
+    GBT_CHECK(t, strcmp(gbf_settings_recent(s, 18), "rom4.gb") == 0);
+    GBT_CHECK(t, strcmp(gbf_settings_recent(s, 20), "rom2.gb") == 0);
     free(s);
 }
 
