@@ -171,6 +171,17 @@ foreach(rom
     LABELS ${labels} model-dmg-c)
 endforeach()
 
+# While it waits for the first pixel, m3_lcdc_bg_en_change is the one
+# hardware picture that shows the DMG-C's difference 1 (LCDC.0 set is not
+# carried by the first step): with the DMG-B's OR of bit 0 it is 232
+# pixels from the picture. A pending test accepts any failure, so this
+# one is held to its own: column 0 of rows 19 to 22, the first pixel.
+if("mealybug-ppu-m3-lcdc-bg-en-change@dmg-c" IN_LIST GB_ROM_PENDING)
+  set_tests_properties(mealybug-ppu-m3-lcdc-bg-en-change@dmg-c PROPERTIES
+    WILL_FAIL FALSE
+    PASS_REGULAR_EXPRESSION "framebuffer: 4 pixels differ, first at \\(0,19\\)")
+endif()
+
 # mbc/mbc3_rtc, in the phase 7 held-out (docs/ROADMAP.md, phase 7;
 # docs/research/phase-7.md, D17): the MBC3 real-time clock, judged by
 # Mooneye's registers at LD B,B (c-sp v7.0,

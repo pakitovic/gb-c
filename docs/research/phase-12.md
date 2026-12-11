@@ -542,6 +542,14 @@ changed its verdict: the twelve tests pinned to SameBoy that the variant
 turned red when tried on the DMG-B ("Where gb-c stands") and D6's four
 `sameboy_frames_objects-lcdc*` ROMs pass.
 
+Difference 1 has one hardware picture, `m3_lcdc_bg_en_change`, and it is
+pending for the first pixel: with the DMG-B's OR of bit 0 kept on the
+DMG-C it is 232 pixels from the blob picture instead of 4, and a pending
+test accepts any failure. Until step 6 lands, its registration on the
+DMG-C passes only on its own failure, 4 pixels from (0,19) (review of
+this step, S1). The review also tried `LCDC.5` in the first step's mask:
+`m3_lcdc_win_en_change_multiple_wx` goes from 43 pixels to 151.
+
 D18's three cases are researched next, in its order.
 
 ## Test lists (D21, D24)
