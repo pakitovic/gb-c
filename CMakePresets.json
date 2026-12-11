@@ -73,6 +73,16 @@
       }
     },
     {
+      "name": "release-no-hacks",
+      "displayName": "Release, C17, without the hacks of docs/HACKS.md",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "GB_C_STANDARD": "17",
+        "GB_HACKS": "OFF"
+      }
+    },
+    {
       "name": "s390x-base",
       "hidden": true,
       "inherits": "base",
@@ -205,6 +215,10 @@
       "configurePreset": "release"
     },
     {
+      "name": "release-no-hacks",
+      "configurePreset": "release-no-hacks"
+    },
+    {
       "name": "s390x",
       "configurePreset": "s390x"
     },
@@ -278,6 +292,11 @@
       "name": "release",
       "inherits": "base",
       "configurePreset": "release"
+    },
+    {
+      "name": "release-no-hacks",
+      "inherits": "base",
+      "configurePreset": "release-no-hacks"
     },
     {
       "name": "s390x",
