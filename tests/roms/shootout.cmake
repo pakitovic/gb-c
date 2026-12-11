@@ -25,6 +25,19 @@ gb_rom_test(daid-ppu-scanline-bgp PHASE 4
   REFERENCE daid/ppu_scanline_bgp_1.dmg.png PALETTE ${gb_shootout_palette}
   LABELS gate rung5)
 
+# daid stop_instr, outside every gate: STOP with the LCD on, which the
+# shootout expects to blank the DMG's screen (testroms/daid.py). What the
+# PPU and the LCD do there is the open question of phase 6
+# (docs/research/phase-6.md, M8), and the picture is the shootout's own, with
+# no hardware behind it, so the phase did not list it. It is registered for
+# the shootout's count (suites.cmake): gb-c follows SameBoy's model there
+# (D9) and gives the blank screen, and the test says so if that changes.
+gb_rom_test(daid-stop-instr PHASE 6
+  SOURCE gbemu-shootout
+  ROM daid/stop_instr.gb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 30
+  REFERENCE daid/stop_instr.dmg.png PALETTE ${gb_shootout_palette})
+
 # CasualPokePlayer's three MBC3 ROMs, phase 7 gate criterion 4
 # (docs/ROADMAP.md, phase 7; docs/research/phase-7.md, D17, M4): the RTC
 # latch, the width of the RAM gate register and the RTC's invalid banks

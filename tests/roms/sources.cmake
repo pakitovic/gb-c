@@ -21,6 +21,7 @@ gb_rom_source(game-boy-test-roms
 # its bytes (docs/research/phase-4.md, D5). One SHA-256 per file, checked
 # against this commit. Only the files a test uses are fetched: daid's
 # ppu_scanline_bgp (phase 4), with the hashes gb-cycle's source data pins,
+# its stop_instr with the shootout's DMG picture (shootout.cmake),
 # and CasualPokePlayer's three MBC3 ROMs and pictures (phase 7,
 # docs/research/phase-7.md, D17). daid's other two DMG pictures, hardware
 # variants that are never accepted (shootout.cmake), are
@@ -34,6 +35,10 @@ gb_rom_source(gbemu-shootout
       3a32e875d4cdc1defd28a601a64a9a3f1f7965a6679a8f16af45781520b57379
     daid/ppu_scanline_bgp_1.dmg.png
       a07067f06285f94180a246b04208223a01040014b750996de1bbed3eaf56b572
+    daid/stop_instr.gb
+      7807e380ce4531f4f9425427b47d7216a92ef2283ab706ea4a33eb84f589ac42
+    daid/stop_instr.dmg.png
+      4a17cdbaa7d108eab02da64e95bb08b350f32b290819319af9d6c611b66bb1b0
     cpp/latch-rtc-test.gb
       2df0db7b8cc5719a208bd59a2a0e3096cc278fe8614c0ee986b587e7803bffa5
     cpp/latch-rtc-test.png

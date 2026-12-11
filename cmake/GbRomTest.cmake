@@ -106,8 +106,13 @@
 # HASHES adds gb-romtest --hashes: the run also prints the SHA-256 of its
 # complete frames and of its audio change stream (tools/common/hashes.h;
 # docs/research/phase-9.md, D20). The verdict is unchanged.
+#
+# Suites (cmake/GbRomSuite.cmake). The first test of each ROM that belongs
+# to a gb_rom_suite() also takes the label suite-<suite>; a test with an
+# EXPECT other than pass takes known-failure, and a pending one pending.
 
 include("${CMAKE_CURRENT_LIST_DIR}/GbRomSource.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/GbRomSuite.cmake")
 
 # Unpacked per build tree, outside the asset cache: unpacking the listed
 # paths takes a fraction of a second, so only the archives are cached.
@@ -342,6 +347,17 @@ function(_gb_rom_register name)
   if(arg_EMPTY_CORE)
     set(tool gb-romtest-empty-core)
     list(REMOVE_ITEM labels rom)
+  else()
+    # The first test of a suite's ROM carries the suite's label, and a
+    # test registered with the result it fails with says so
+    # (cmake/GbRomSuite.cmake).
+    if(DEFINED arg_SOURCE)
+      _gb_rom_suite_label(suite_label ${name} ${arg_SOURCE} "${arg_ROM}")
+      list(APPEND labels ${suite_label})
+    endif()
+    if(arg_EXPECT AND NOT arg_EXPECT STREQUAL "pass")
+      list(APPEND labels known-failure)
+    endif()
   endif()
   add_test(NAME ${name} COMMAND ${tool} ${args})
   set_tests_properties(${name} PROPERTIES
@@ -372,6 +388,7 @@ function(_gb_rom_register name)
       message(FATAL_ERROR "gb_rom_test(${name}): a held-out test cannot be "
                           "pending (GB_ROM_PENDING); it is disabled instead")
     endif()
+    set_property(TEST ${name} APPEND PROPERTY LABELS pending)
     if(name IN_LIST GB_ROM_PENDING)
       set_tests_properties(${name} PROPERTIES WILL_FAIL TRUE)
     else()

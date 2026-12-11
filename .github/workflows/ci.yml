@@ -211,6 +211,21 @@
 # than pass if SameBoy is missing (matrix.require_sameboy), since most of
 # the hacks' guard tests are comparisons.
 #
+# ROM suites (maintainer's decisions, 2026-12-11). The gates list the tests
+# a phase must pass; the job "ROM suites" answers the other question, how
+# much of each published suite gb-c passes: GBEmulatorShootout's tests and
+# the whole of Blargg's, Mooneye's and Mealybug Tearoom's suites
+# (tests/roms/suites.cmake; cmake/GbRomSuite.cmake). It runs in both tiers,
+# builds gb-romtest once in release, where the suites take seconds, runs
+# the one test each ROM has and writes a table a suite to the run's
+# summary: passes, known failures, pending and held-out ROMs, and the ROMs
+# that wait for a model (CGB, AGB, SGB), which are counted and not run.
+# Every ROM has a noted result, so the job is red only when one leaves it,
+# never because a suite is not passed whole; the configure stops if a ROM
+# of a suite has no result noted. The same tests also run in the other
+# jobs, under their presets and targets: this job adds the count, not
+# coverage.
+#
 # Windows has two jobs on purpose: MSVC is the only supported compiler
 # outside the GNU family, so it catches extensions GCC and Clang accept;
 # MinGW-w64 is the GCC toolchain most Windows builds of libretro cores use.
@@ -377,6 +392,7 @@ jobs:
           .github/scripts/test-ci-tier.sh
           .github/scripts/test-ci-shard.sh
           .github/scripts/test-report-ci.sh
+          .github/scripts/test-rom-suites.sh
           .github/scripts/test-apt-update.sh
 
   # Static analysis with .clang-tidy's checks, every warning an error. One
@@ -815,12 +831,50 @@ jobs:
             echo "::endgroup::"
           done
 
+  # The ROM suites, counted ROM by ROM (see "ROM suites" in the header): one
+  # release build of gb-romtest, the suites' tests, and a table a suite in
+  # the run's summary. .github/scripts/rom-suites.sh holds the rules, with
+  # its tests beside it.
+  rom-suites:
+    needs: changes
+    if: needs.changes.outputs.tier == 'fast' || needs.changes.outputs.tier == 'full'
+    name: ROM suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      CC: gcc
+      GB_ASSET_CACHE_DIR: ${{ github.workspace }}/.cache/gb-assets
+    steps:
+      - uses: actions/checkout@v7
+      # Restored and never saved: this job configures without SameBoy, so
+      # a cache it saved first under a new key would lack SameBoy's source
+      # and the other jobs would fetch it again on every run.
+      - name: Restore downloaded test assets
+        uses: actions/cache/restore@v6
+        with:
+          # The same cache as build-test, whose comments explain the key.
+          path: |
+            ${{ github.workspace }}/.cache/gb-assets
+            !${{ github.workspace }}/.cache/gb-assets/sdl3-*
+          key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake', 'tests/roms/*.cmake', 'tools/sameboy-compare/sameboy.cmake') }}
+          restore-keys: gb-assets-${{ runner.os }}-
+      # The suites' tests all run gb-romtest, so nothing else is built, and
+      # neither SameBoy nor the SDL3 player is configured.
+      - name: Build gb-romtest in release
+        run: |
+          cmake --preset release -DGB_SAMEBOY_COMPARE=OFF -DGB_SDL3=OFF
+          cmake --build --preset release --target gb-romtest --parallel
+      - name: Run the suites and count their ROMs
+        run: .github/scripts/rom-suites.sh build/release
+
   # A red run of the full tier on main, or of the nightly run, opens an
   # issue, and a green one closes it (see "Tiers" in the header). On a pull
   # request the run's own checks say it all.
   report:
     name: Report
-    needs: [format, tidy, build-test]
+    needs: [format, tidy, build-test, rom-suites]
     if: always() && (github.event_name == 'push' || github.event_name == 'schedule')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
