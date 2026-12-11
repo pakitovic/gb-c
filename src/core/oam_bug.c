@@ -17,6 +17,8 @@
  * The bus (bus.c) decides which trigger an access is, from the PPU's
  * locks and the OAM DMA, and calls in here; this file only changes OAM.
  */
+#include "oam_bug.h"
+
 #include "core.h"
 
 /* The write pattern, which the IDU cycle shares (Pan Docs; SameBoy

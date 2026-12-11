@@ -25,6 +25,7 @@
  * and gb.c syncs after every instruction, as SameBoy does.
  */
 #include "core.h"
+#include "oam_bug.h"
 
 /* The CPU is the core's first member (core.h). */
 static gb_core_t *core_of(gb_cpu *cpu)

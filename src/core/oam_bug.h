@@ -1,7 +1,8 @@
 /*
  * oam_bug.h - the DMG OAM corruption bug (oam_bug.c; phase-5.md, M1-M6;
  * phase-12.md, D22).
- * Private to src/core, which reaches it through core.h.
+ * Private to src/core: bus.c, its only caller, includes it. It adds no
+ * state to gb_core_t, so core.h does not.
  */
 #ifndef GB_CORE_OAM_BUG_H
 #define GB_CORE_OAM_BUG_H

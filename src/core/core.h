@@ -23,7 +23,6 @@
 #include "cpu.h"
 #include "dma.h"
 #include "joypad.h"
-#include "oam_bug.h"
 #include "ppu.h"
 #include "serial.h"
 #include "timer.h"
