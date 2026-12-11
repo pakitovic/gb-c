@@ -8,6 +8,7 @@
 #   Target                      Model            Presets
 #   Linux x86-64 GCC            LE LP64  signed  dev, dev-c11, asan-ubsan, release
 #   Linux x86-64 Clang          LE LP64  signed  dev, dev-c11, asan-ubsan, release
+#   Linux x86-64 GCC, no hacks  LE LP64  signed  release-no-hacks
 #   macOS ARM64 Apple Clang     LE LP64  signed  dev, dev-c11, asan-ubsan, release
 #   s390x GCC (QEMU)            BE LP64  unsigned  s390x, s390x-c11, s390x-ubsan
 #   PowerPC 32-bit GCC (QEMU)   BE ILP32 unsigned  ppc32, ppc32-c11, ppc32-ubsan
@@ -136,6 +137,17 @@
 # The player has no tests of its own: it is the thin layer over the loop,
 # whose tests run on every target; it is checked by hand on the
 # maintainer's Mac (the phase 9 checklist).
+#
+# The core's last-resort hacks (docs/HACKS.md) are compiled only with
+# GB_HACKS, which every preset defines but release-no-hacks (AGENTS.md,
+# anti-hack rule 8). The job "Linux x86-64 GCC, no hacks" builds that
+# preset and runs every test, the SameBoy comparisons included, so CI
+# shows what passes by mechanism alone: the tests that need a hack carry
+# the label needs-hack and are registered there as expected failures, each
+# reporting the first difference measured without its hack. It builds in
+# Release, where the comparisons are quickest (above), and fails rather
+# than pass if SameBoy is missing (matrix.require_sameboy), since most of
+# the hacks' guard tests are comparisons.
 #
 # Windows has two jobs on purpose: MSVC is the only supported compiler
 # outside the GNU family, so it catches extensions GCC and Clang accept;
@@ -370,6 +382,16 @@ jobs:
             presets: dev dev-c11 asan-ubsan release
             sameboy_preset: asan-ubsan
             sameboy_shard: 2
+            abi: LITTLE_ENDIAN LP64 SIGNED
+          # The core without the hacks of docs/HACKS.md (see the header):
+          # every test, the SameBoy comparisons included, with the tests
+          # labelled needs-hack registered as expected failures.
+          - name: Linux x86-64 GCC, no hacks
+            os: ubuntu-24.04
+            cc: gcc
+            presets: release-no-hacks
+            sameboy_preset: release-no-hacks
+            require_sameboy: true
             abi: LITTLE_ENDIAN LP64 SIGNED
           - name: macOS ARM64 Clang
             sdl3: true
@@ -713,6 +735,17 @@ jobs:
               }
             fi
             cmake --build --preset "$preset" --parallel
+            # Without SameBoy every comparison reports skipped, which CTest
+            # counts as passed, and the no-hacks job would check nothing of
+            # the hacks' comparisons.
+            if [ "${{ matrix.require_sameboy }}" = true ] \
+                && [ "$preset" = "${{ matrix.sameboy_preset }}" ]; then
+              grep -qx 'GB_SAMEBOY_STATUS:INTERNAL=OK' \
+                "build/$preset/CMakeCache.txt" || {
+                echo "::error::SameBoy is not available in $preset"
+                exit 1
+              }
+            fi
             if [ -n "$shard" ]; then
               # A failed SameBoy fetch registers every comparison as
               # skipped, which CTest counts as passed; with the halves

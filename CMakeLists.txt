@@ -35,6 +35,12 @@ if(GB_CORE_SOURCES)
   target_link_libraries(gb_core
     PUBLIC gb_headers
     PRIVATE gb_compile_options)
+  # Every last-resort hack (docs/HACKS.md) is compiled only with GB_HACKS,
+  # on by default, so the core also builds without them and CI shows what
+  # passes by mechanism alone (AGENTS.md, anti-hack rule 8).
+  if(GB_HACKS)
+    target_compile_definitions(gb_core PRIVATE GB_HACKS)
+  endif()
 else()
   # Phase 0 has no emulation code yet: keep the target name stable so that
   # tests and frontends can already link against it.

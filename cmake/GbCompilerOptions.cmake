@@ -19,6 +19,11 @@ endif()
 
 option(GB_WERROR "Treat compiler warnings as errors" ON)
 
+# The last-resort hacks of docs/HACKS.md (AGENTS.md, anti-hack rule 8). Off,
+# the core runs on its mechanisms alone and the tests that need a hack
+# (CTest label needs-hack) are registered as expected failures.
+option(GB_HACKS "Compile the last-resort hacks listed in docs/HACKS.md" ON)
+
 set(GB_SANITIZE "" CACHE STRING
     "Semicolon-separated sanitizers to enable (address, undefined)")
 

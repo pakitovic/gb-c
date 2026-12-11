@@ -92,6 +92,12 @@ endforeach()
 # from the official DMG boot ROM (D9) and report skipped without it. The
 # budget is BullyGB's (ashiepaws.cmake): 334 frames of boot ROM plus the
 # shootout's 30; LD B,B comes at frame 344.
+# Both need H1: built without GB_HACKS they are expected to fail, as
+# gb-c fails them by mechanism alone (AGENTS.md, anti-hack rule 8).
+set(gb_mealybug_h1_expect "")
+if(NOT GB_HACKS)
+  set(gb_mealybug_h1_expect EXPECT fail)
+endif()
 foreach(rom m3_lcdc_obj_en_change m3_lcdc_obj_en_change_variant)
   string(REPLACE "_" "-" name "${rom}")
   gb_rom_test(mealybug-ppu-${name} PHASE 4
@@ -101,7 +107,8 @@ foreach(rom m3_lcdc_obj_en_change m3_lcdc_obj_en_change_variant)
     DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 364
     REFERENCE mealybug-tearoom-tests/ppu/${rom}_dmg_blob.png
     PALETTE ${gb_mealybug_palette}
-    LABELS gate rung5)
+    ${gb_mealybug_h1_expect}
+    LABELS gate rung5 needs-hack)
 endforeach()
 
 # mbc/mbc3_rtc, in the phase 7 held-out (docs/ROADMAP.md, phase 7;
