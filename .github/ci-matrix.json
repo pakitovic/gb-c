@@ -48,9 +48,9 @@
     ]
   },
   {
-    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 1/2",
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 1/3",
     "shard": 1,
-    "shards": 2,
+    "shards": 3,
     "os": "ubuntu-24.04",
     "cross": "powerpc-linux-gnu",
     "cross_qemu": "ppc",
@@ -64,9 +64,25 @@
     ]
   },
   {
-    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 2/2",
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 2/3",
     "shard": 2,
-    "shards": 2,
+    "shards": 3,
+    "os": "ubuntu-24.04",
+    "cross": "powerpc-linux-gnu",
+    "cross_qemu": "ppc",
+    "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
+    "presets": "ppc32 ppc32-c11 ppc32-ubsan",
+    "rom_preset": "ppc32-ubsan",
+    "abi": "BIG_ENDIAN ILP32 UNSIGNED",
+    "tiers": [
+      "fast",
+      "full"
+    ]
+  },
+  {
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 3/3",
+    "shard": 3,
+    "shards": 3,
     "os": "ubuntu-24.04",
     "cross": "powerpc-linux-gnu",
     "cross_qemu": "ppc",
