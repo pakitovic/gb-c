@@ -1097,14 +1097,18 @@ static void write_nr30_off(gb_core_t *gb)
  * 0 takes it; further on, the first byte of its block of 4 takes the
  * bitwise majority of byte 0, itself and the byte about to be read, and
  * that block is copied over bytes 0-3. SameBoy says DMG-B units differ and
- * emulates the majority variant it measured (decision 9, D16). */
-static void corrupt_wave_ram(gb_apu *apu)
+ * emulates the majority variant it measured (decision 9, D16). The MGB,
+ * its author's Game Boy Light, never plain-copies (apu.c:2101; docs/
+ * research/phase-12.md, M3, h): in the first block too it takes the
+ * majority, which there leaves wave RAM as it was. */
+static void corrupt_wave_ram(gb_core_t *gb)
 {
+    gb_apu *apu = &gb->apu;
     uint8_t *ram = apu->regs + WAVE;
     unsigned offset = ((apu->wave.index + 1u) >> 1) & 0xFu;
     unsigned block = offset & ~3u;
 
-    if (offset < 4u) {
+    if (offset < 4u && gb->model != GB_MODEL_MGB) {
         ram[0] = ram[offset];
     } else {
         uint8_t a = ram[0], b = ram[block], c = ram[offset];
@@ -1128,7 +1132,7 @@ static void trigger_wave(gb_core_t *gb)
 
     w->pulsed = 1u;
     if (due)
-        corrupt_wave_ram(apu);
+        corrupt_wave_ram(gb);
     w->index = 0u;
     if (due)
         w->buffer = apu->regs[WAVE];

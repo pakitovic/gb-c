@@ -26,10 +26,10 @@ gb_status gb_init(void *memory, size_t memory_size, gb_model model,
         || (uintptr_t)memory % alignof(struct gb_core) != 0u)
         return GB_ERR_INVALID_ARGUMENT;
     /* The models the core runs so far (docs/research/phase-12.md, D17):
-     * GB_MODEL_DMG_A is the DMG-B's enumerator (D7); the MGB waits for
-     * its step. */
+     * every model of gb.h; GB_MODEL_DMG_A is the DMG-B's enumerator and
+     * GB_MODEL_MGL the MGB's (D7). */
     if (model != GB_MODEL_DMG_B && model != GB_MODEL_DMG_0
-        && model != GB_MODEL_DMG_C)
+        && model != GB_MODEL_DMG_C && model != GB_MODEL_MGB)
         return GB_ERR_UNSUPPORTED;
     memset(gb, 0, sizeof *gb);
     gb->model = (uint8_t)model;
@@ -59,7 +59,12 @@ static uint8_t power_on_random(uint64_t *state)
  * docs/research/phase-8.md, D14): three draws ANDed on odd bytes, ORed on
  * even ones, for bytes 0-14 only, since SameBoy's loop stops one short of
  * $FF3F, which keeps the 0 of its reset; nothing gb-c fills is drawn after
- * it. VRAM stays zero, as SameBoy leaves it. */
+ * it. VRAM stays zero, as SameBoy leaves it.
+ *
+ * The MGB (GB_MODEL_MGB in the same function; docs/research/phase-12.md,
+ * M3, a and b) draws each WRAM byte once, with no second draw, and two
+ * draws for each wave RAM byte instead of three; its HRAM and OAM are the
+ * DMG-B's. */
 static void power_on_ram(gb_core_t *gb)
 {
     uint64_t state = gb->power_on_seed;
@@ -68,10 +73,13 @@ static void power_on_ram(gb_core_t *gb)
     for (i = 0; i < sizeof gb->wram; i++) {
         uint8_t v = power_on_random(&state);
 
-        if (i & 0x100u)
+        if (gb->model == GB_MODEL_MGB) {
+            /* one plain draw */
+        } else if (i & 0x100u) {
             v = (uint8_t)(v & power_on_random(&state));
-        else
+        } else {
             v = (uint8_t)(v | power_on_random(&state));
+        }
         gb->wram[i] = v;
     }
     for (i = 0; i < sizeof gb->hram; i++) {
@@ -103,10 +111,12 @@ static void power_on_ram(gb_core_t *gb)
 
         if (i & 1u) {
             v = (uint8_t)(v & power_on_random(&state));
-            v = (uint8_t)(v & power_on_random(&state));
+            if (gb->model != GB_MODEL_MGB)
+                v = (uint8_t)(v & power_on_random(&state));
         } else {
             v = (uint8_t)(v | power_on_random(&state));
-            v = (uint8_t)(v | power_on_random(&state));
+            if (gb->model != GB_MODEL_MGB)
+                v = (uint8_t)(v | power_on_random(&state));
         }
         gb->apu.regs[GB_APU_REGS - 16u + i] = v;
     }
@@ -224,7 +234,10 @@ static void reset(gb_core_t *gb)
     }
     gb->boot_rom_mapped = 0u;
     memset(&gb->cpu, 0, sizeof gb->cpu);
-    gb->cpu.a = 0x01u;
+    /* mgb_boot.bin is dmg_boot.bin with A = $FF at the handoff (Pan Docs,
+     * "Power Up Sequence", MGB column; SameBoy BootROMs/dmg_boot.asm,
+     * BOOTUP_A_MGB; tests/sameboy-compare/post-boot-mgb-*.txt). */
+    gb->cpu.a = gb->model == GB_MODEL_MGB ? 0xFFu : 0x01u;
     gb->cpu.c = 0x13u;
     if (gb->model == GB_MODEL_DMG_0) {
         gb->cpu.b = 0xFFu;

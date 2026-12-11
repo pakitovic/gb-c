@@ -372,7 +372,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 - A budget row for the OAM corruption bug in `AGENTS.md`: 400 lines, strict.
 
 **Gate**
-- [ ] DMG-B: the synthetic `LCDC.2`, `.3`, `.4`, `.6` ROMs show no difference from SameBoy; every test registered before this phase keeps its verdict, but for the two first-pixel tests, which pass, and `sameboy_frames_objects-tall`; the committed state digests do not change.
+- [ ] DMG-B: the synthetic `LCDC.2`, `.3`, `.4`, `.6` ROMs show no difference from SameBoy; every test registered before this phase keeps its verdict, but for the two first-pixel tests, which pass, and `sameboy_frames_objects-tall` (D19), and for `m3_lcdc_win_en_change_multiple_wx`, which passes, and the six `sameboy_frames` ROMs that clear `LCDC.5` in mode 3, known differences from SameBoy (D25); the committed state digests do not change.
 - [ ] DMG-A: a unit test shows it is the DMG-B (same enumerator, same state), and another that the Game Boy Light (`GB_MODEL_MGL`) is the MGB (maintainer's decision, 2026-12-11; D15, amended).
 - [ ] DMG-0: Mooneye `boot_regs-dmg0`, `boot_div-dmg0` and `boot_hwio-dmg0`, with the boot ROM and from the post-boot state, and the Mooneye tests with no suffix or `-GS`; the post-boot state regenerates identically.
 - [ ] MGB: Mooneye `boot_regs-mgb`, the `-dmgABCmgb` tests and those with no suffix or `-GS`; `tools/sameboy-compare` finds no divergence on the MGB boot ROM from `0x0000` and on Blargg `cpu_instrs` from the `0x0100` handoff; each case of M3 has a test that turns red without it (D12).

@@ -7,6 +7,9 @@
 #         -DEXPECTED=<committed dump> -DOUTPUT=<regenerated dump>
 #         -P check_dump.cmake
 #
+# -DSB_MODEL=<model> dumps another of SameBoy's models (the MGB, with
+# mgb_boot.bin; docs/research/phase-12.md, M2); the DMG-B without it.
+#
 # With -DMODEL=<model> instead of KIND, TOOL is gb-post-boot-dump and the
 # dump is gb-c's own (docs/research/phase-12.md, D20). That tool runs on
 # every CI job, so -DEMULATOR=<cross emulator, | for ;> runs it under the
@@ -26,7 +29,11 @@ if(DEFINED MODEL)
                           "${OUTPUT}"
                   RESULT_VARIABLE rc)
 else()
-  execute_process(COMMAND "${TOOL}" dump --boot-rom "${BOOT_ROM}"
+  if(NOT DEFINED SB_MODEL)
+    set(SB_MODEL dmg-b)
+  endif()
+  execute_process(COMMAND "${TOOL}" dump --model "${SB_MODEL}"
+                          --boot-rom "${BOOT_ROM}"
                           --synthetic "${KIND}" --output "${OUTPUT}"
                   RESULT_VARIABLE rc)
 endif()

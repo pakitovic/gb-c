@@ -159,8 +159,8 @@
 # ran the ARM job past 45 minutes with every test green; s390x took 26
 # minutes and PowerPC 23, and the s390x nightly run had taken 89.6 of its
 # 90 (run 48084451103). Each cross target is therefore split into jobs
-# that share its tests (matrix.shard of matrix.shards): four for ARM, three
-# for s390x and two for PowerPC. Every job builds every preset of its
+# that share its tests (matrix.shard of matrix.shards): four for ARM and
+# three for s390x and PowerPC. Every job builds every preset of its
 # target and, in each ctest call, lists the tests the call selects and
 # runs its share of that list, by name (.github/scripts/ci-shard.sh), plus
 # the build-mode, machine-model and sanitizer canaries, which all of them
@@ -176,7 +176,12 @@
 # first, each to the shard with the fewest seconds so far, and the rest
 # every n-th by position; on that run's times ARM's four shards come to
 # 4,145-4,346 s each. The split holds in every event, the nightly run
-# included.
+# included. The deal evens the work, not the runners: on the next run of
+# main (48814456295) the same test took 347 s on one ARM runner and
+# 1,032 s on another the run before, and PowerPC's second shard of two,
+# on a slow one, took 42.7 minutes with every test passing; PowerPC went
+# to three shards and the limit of a push or pull request job to 60
+# minutes, so a slow runner alone does not turn main red.
 #
 # The SDL3 player (src/frontends/sdl3/sdl/, the executable gb-c) is built
 # in every preset of the native jobs, Linux, macOS and Windows
@@ -490,7 +495,7 @@ jobs:
     # sameboy_preset, which takes about 50 minutes on the Linux jobs
     # (2026-12-07: dev 10, dev-c11 10, asan-ubsan 21.5, then release), so it
     # gets 90.
-    timeout-minutes: ${{ github.event_name == 'schedule' && 90 || 45 }}
+    timeout-minutes: ${{ github.event_name == 'schedule' && 90 || 60 }}
     defaults:
       run:
         shell: ${{ matrix.shell || 'bash' }}

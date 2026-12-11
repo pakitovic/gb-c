@@ -70,6 +70,13 @@ add_test(NAME test_boot_handoff@dmg-0
   COMMAND test_boot_handoff dmg-0 "${gb_sc_dmg0_boot_rom}")
 set_tests_properties(test_boot_handoff@dmg-0 PROPERTIES
   SKIP_RETURN_CODE 77 LABELS "phase12;core")
+# The MGB (phase-12.md, M2, D17): mgb_boot.bin hands over SameBoy's
+# post-boot state (post-boot-mgb-*.txt, test_post_boot).
+gb_rom_source_status(mgb-boot-rom gb_sc_mgb_dir gb_sc_mgb_status)
+add_test(NAME test_boot_handoff@mgb
+  COMMAND test_boot_handoff mgb "${gb_sc_mgb_dir}/mgb_boot.bin")
+set_tests_properties(test_boot_handoff@mgb PROPERTIES
+  SKIP_RETURN_CODE 77 LABELS "phase12;core")
 string(REPLACE ";" "|" gb_sc_emulator "${CMAKE_CROSSCOMPILING_EMULATOR}")
 add_test(NAME gbc_post_boot_dmg0
   COMMAND "${CMAKE_COMMAND}"

@@ -1732,16 +1732,11 @@ static void test_window_enable_clear_lands_with_the_first_step(gbt_ctx *t)
 }
 
 /* On the MGB clearing LCDC.5 lands with the rest of LCDC, as SameBoy's
- * (GB_CONFLICT_DMG_LCDC, sm83_cpu.c:216-245). Runs once the core runs the
- * MGB. */
+ * (GB_CONFLICT_DMG_LCDC, sm83_cpu.c:216-245). */
 static void test_window_enable_clear_on_the_mgb(gbt_ctx *t)
 {
     const uint8_t on = LCD_ON | SCENE | BG_MAP;
-    bench *b = bench_new_model(GB_MODEL_MGB);
 
-    if (b == NULL)
-        return;
-    bench_free(b);
     check_lcdc_lands(t, GB_MODEL_MGB, on & ~LCD_ON, (uint8_t)(on & ~WIN_ON),
                      1u);
 }
