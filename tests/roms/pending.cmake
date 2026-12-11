@@ -233,11 +233,6 @@
 # step): the API is declared but the core keeps no state yet, so every cut
 # is refused. The serialiser (D16, second step) let the twelve gb-romtest
 # round trips pass, which left the list; the frontend (fourth step), which
-# brings gb-headless --save-state-at and --state, removes the five
-# *-headless ones (cmake/GbStateTest.cmake).
-set(GB_ROM_PENDING
-  state-blargg-dmg-sound-headless
-  state-dmg-acid2-headless
-  state-latch-rtc-test-headless
-  state-mooneye-intr-2-mode0-timing-sprites-headless
-  state-tellinglys-headless)
+# brings gb-headless --save-state-at and --state, let the five *-headless
+# ones pass (cmake/GbStateTest.cmake): the list is empty.
+set(GB_ROM_PENDING)
