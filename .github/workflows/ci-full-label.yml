@@ -1,0 +1,29 @@
+# Starts the full tier of the CI (ci.yml, "Tiers") when the label full-ci
+# is added to a pull request. It is a workflow of its own so that any other
+# label starts nothing in ci.yml: a run there that checked nothing would be
+# the commit's newest run, and green, over one that may be red. Here another
+# label leaves one skipped job under another name, which hides no check.
+# Later pushes to a labelled pull request run the full tier from ci.yml.
+
+name: CI, label full-ci
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  full:
+    name: Full tier
+    if: github.event.label.name == 'full-ci'
+    # A called workflow's jobs may ask for no more than the caller grants,
+    # so these are the widest of ci.yml's: its changes job reads the pull
+    # request, and its report job, which only runs on main, writes issues.
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+      issues: write
+    uses: ./.github/workflows/ci.yml
