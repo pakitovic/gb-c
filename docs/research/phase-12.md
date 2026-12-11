@@ -13,8 +13,9 @@ does not repeat their evidence.
 
 **Status: reviewed, 2026-12-11.** D1–D6 were taken by the maintainer on
 2026-12-10 and 2026-12-11. Q1–Q7 were put to the maintainer one at a time
-and are decided (D18–D24). D7–D17 are proposed here and are confirmed one
-at a time when the phase 12 code starts.
+and are decided (D18–D24). D7–D17 were proposed here and confirmed one at
+a time when the phase 12 code started, D15 with an amendment (decision
+log).
 
 Metaphor: until now gb-c was one instrument, tuned to one reference
 recording (SameBoy's DMG-B). This phase turns it into a small family of
@@ -297,8 +298,11 @@ Proposed by this dossier:
 `gb_model` gains `GB_MODEL_DMG_0`, `GB_MODEL_DMG_C` and `GB_MODEL_MGB`;
 `GB_MODEL_DMG_B` keeps its value 1 and 0 stays invalid. `GB_MODEL_DMG_A`
 is declared as an enumerator equal to `GB_MODEL_DMG_B`, so the alias costs
-no code and a state saved under either name is the same state. The tools
-accept `dmg-0`, `dmg-a`, `dmg-b`, `dmg-c` and `mgb`.
+no code and a state saved under either name is the same state.
+`GB_MODEL_MGL`, the Game Boy Light, is an enumerator equal to
+`GB_MODEL_MGB` in the same way (D15, amended). The tools accept `dmg-0`,
+`dmg-a`, `dmg-b`, `dmg-c`, `mgb` and `mgl`; the test lists name the four
+models only, never an alias.
 
 ### D8. The model is read where the mechanism lives
 
@@ -362,7 +366,11 @@ its SHA-256 committed for the seven CI targets (`docs/ROADMAP.md`, phase
 ### D15. What stays out
 
 - A DMG-A with any behaviour of its own.
-- The Game Boy Light as a model: SameBoy emulates it as the MGB.
+- The Game Boy Light with any behaviour of its own: SameBoy emulates it
+  as the MGB. Amended when the code started (maintainer's decision,
+  2026-12-11): it enters as a name for the MGB, `GB_MODEL_MGL` equal to
+  `GB_MODEL_MGB` (`mgl` in the tools), with a unit test in the gate as
+  the DMG-A's.
 - The MGB's and the DMG's LCD colours beyond phase 9's four palettes.
 - The SGB and SGB2 (phase 13), although SameBoy's `reset_ram()` and OAM
   cases name them beside the MGB.
@@ -394,6 +402,30 @@ Steps 4, 5 and 6 are independent once 3 has landed, and 7 depends only on
 3; they may run in parallel with the maintainer's permission. Step 2 is
 `oam_bug.c` (D22).
 
+### Step 1 as built
+
+The lists and the bench, before any model runs:
+
+- `gb.h` already declares the enumerators (D7), so the tools can name a
+  model; `gb_init()` refuses all but the DMG-B until step 3.
+- `tools/common/model.h` holds the names for the three tools.
+  `sameboy-compare --model` takes only the models SameBoy has (the DMG-B
+  and the MGB, with their aliases).
+- `gb_rom_test()` takes `MODELS` and registers `<name>@<model>` beside
+  the DMG-B's test, with that model's boot ROM where the test runs one
+  and without the DMG-B's `EXPECT`. Mooneye's models come from each ROM's
+  suffix (`gb_mooneye_test()`). `tests/roms/models.cmake` names the
+  models whose gate tests are all pending and the held-out tests of D24.
+- D12's comparisons are registered as `<name>@mgb` in
+  `tests/sameboy-compare/`, pending as `WILL_FAIL` while gb-c refuses the
+  model; the held-out ones are disabled. The held-out commercial ROM on
+  the MGB is Pokémon Pinball, with phase 7's script.
+- D6's four ROMs are `sameboy_frames_objects-lcdc2`, `-lcdc3`, `-lcdc4`
+  and `-lcdc6`: with the DMG-C's landing tried on the DMG-B, each differs
+  from SameBoy at frame 338 or 339.
+- Both boot ROMs are served by gbdev with the SHA-256 above (checked
+  2026-12-11).
+
 ## Test lists (D21, D24)
 
 **Gate**
@@ -413,6 +445,8 @@ Steps 4, 5 and 6 are independent once 3 has landed, and 7 depends only on
 - DMG-B: D6's `sameboy_frames_*` ROMs; every test registered today, with
   no change of verdict; the committed state digests unchanged.
 - DMG-A: a unit test that it is the DMG-B (same enumerator, same state).
+- Game Boy Light: a unit test that it is the MGB, as the DMG-A's (D15,
+  amended).
 - Every model: `dmg-acid2` and the state round trip (D14). `dmg-acid2` on
   the DMG-0 is held-out (D24).
 - DMG-0, DMG-B and DMG-C: Mealybug `m3_lcdc_bg_en_change` and AGE
@@ -616,7 +650,8 @@ Accepted as proposed in Q7, none debugged while the phase is developed.
 |---|---|---|
 | D1–D5 | Scope, the DMG-C's two differences, the rule for models, oracles, the ladder | Maintainer, 2026-12-10 (PR #134) |
 | D6 | A synthetic `sameboy_frames` ROM family writes `LCDC.2`, `.3`, `.4`, `.6` in mode 3 | Maintainer, 2026-12-11 |
-| D7–D17 | Proposed by this dossier | To be confirmed when the code starts |
+| D7–D14, D16, D17 | Confirmed as proposed, one at a time | Maintainer, 2026-12-11, when the code started |
+| D15 | Confirmed, amended: the Game Boy Light enters as a name for the MGB (`GB_MODEL_MGL`), with a unit test as the DMG-A's | Maintainer, 2026-12-11 |
 | D18 | Q1: the DMG-C's gate is differences 1 and 2 | Maintainer, 2026-12-11 |
 | D19 | Q2: the first pixel enters the DMG-0, the DMG-B and the DMG-C; H1 whole; not the MGB | Maintainer, 2026-12-11, after the measurements on `main` and on the maintainer's machine |
 | D20 | Q3: the DMG-0's post-boot state from gb-c's own run of its boot ROM | Maintainer, 2026-12-11 |
