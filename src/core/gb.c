@@ -26,8 +26,10 @@ gb_status gb_init(void *memory, size_t memory_size, gb_model model,
         || (uintptr_t)memory % alignof(struct gb_core) != 0u)
         return GB_ERR_INVALID_ARGUMENT;
     /* The models the core runs so far (docs/research/phase-12.md, D17):
-     * GB_MODEL_DMG_A is the DMG-B's enumerator (D7). */
-    if (model != GB_MODEL_DMG_B && model != GB_MODEL_DMG_0)
+     * GB_MODEL_DMG_A is the DMG-B's enumerator (D7); the MGB waits for
+     * its step. */
+    if (model != GB_MODEL_DMG_B && model != GB_MODEL_DMG_0
+        && model != GB_MODEL_DMG_C)
         return GB_ERR_UNSUPPORTED;
     memset(gb, 0, sizeof *gb);
     gb->model = (uint8_t)model;
