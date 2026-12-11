@@ -243,8 +243,6 @@
 # The step that makes the core run a model takes it out of that list and
 # names here the tests of that model still waiting for a mechanism. The
 # DMG-0 (third step) left none: it is the DMG-B with another boot ROM.
-# The DMG-C (fifth step, D13) leaves the two tests of the first pixel of
-# a line, which the sixth step lands (D19).
-set(GB_ROM_PENDING
-  mealybug-ppu-m3-lcdc-bg-en-change@dmg-c
-  age-m3-bg-bgp@dmg-c)
+# The DMG-C (fifth step, D13) left the two tests of the first pixel of a
+# line, which the sixth step landed (D19): the list is empty again.
+set(GB_ROM_PENDING "")

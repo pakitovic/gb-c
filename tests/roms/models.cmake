@@ -31,9 +31,10 @@
 # core held a DMG-B only. The third step landed the DMG-0, whose gate
 # tests all pass with it, so none of them moved to GB_ROM_PENDING. The
 # fifth landed the DMG-C (D13): its two tests of the first pixel of a
-# line wait in GB_ROM_PENDING for that mechanism (D19), and D18's three
-# are registered EXPECT fail by their lists. The fourth landed the MGB,
-# whose gate tests all pass with it: no model is pending.
+# line waited in GB_ROM_PENDING for that mechanism, which the sixth step
+# landed (D19), and D18's three are registered EXPECT fail by their lists.
+# The fourth landed the MGB, whose gate tests all pass with it: no model
+# is pending.
 set(GB_ROM_PENDING_MODELS "")
 
 # GB_ROM_MODEL_HELD_OUT: the <name>@<model> registrations that are

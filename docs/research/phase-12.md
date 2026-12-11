@@ -635,6 +635,66 @@ this step, S1). The review also tried `LCDC.5` in the first step's mask:
 
 D18's three cases are researched next, in its order.
 
+### Step 6 as built
+
+The first pixel (M7, D19), one mechanism of the DMG-0, the DMG-B and the
+DMG-C. As pixel 0 leaves the FIFO it is mixed and written as every pixel
+is, and held, its BG colour and its object pixel as the debug layers left
+them (`first_pixel_hold()`, `ppu.c`). The next dot of mode 3 starts by
+mixing it again, with `LCDC` and the palettes as that dot finds them, and
+column 0 becomes the bitwise AND of the two shades
+(`first_pixel_capture()`). The next dot is the next dot of mode 3 whatever
+it does, a pixel, an object fetch or a window start. The MGB keeps the
+first dot's shade: the pixel is held on the DMG-0, the DMG-B and the
+DMG-C only, read from the core's model there (D8), so a later model does
+not take the rule unseen. A batched line never holds a pixel: nothing changes its registers,
+and a write that would first replays its dots one by one, the hold among
+them. H1 is untouched.
+
+The held pixel is not in a save state. It belongs to the panel's side,
+as the framebuffer it is written to, which a state leaves out too
+(`phase-11.md`, M2): a load clears it, so the format's version and every
+committed digest stay as they were (D14; maintainer's decision,
+2026-12-11, over serialising it). What that costs: on a line
+drawn dot by dot, a state loaded between pixel 0's two dots loses the
+second one, and column 0 of that one line shows the first dot's shade if
+a register changes right there. `test_ppu` pins the rule on both paths,
+on each DMG model the core runs, the MGB's exemption, and the load.
+
+What moved, and nothing else did (dev preset with SameBoy, 2,397 tests):
+
+- Mealybug `m3_lcdc_bg_en_change` (its DMG-B photograph) and AGE
+  `m3-bg-bgp` pass on the DMG-B and lose their `EXPECT fail`. On the
+  DMG-C, landed by step 5, both pass too, against the blob's picture and
+  AGE's, and leave `GB_ROM_PENDING`, which is empty again.
+- `sameboy_frames_objects-tall`, whose ROM writes `LCDC.0` between pixel
+  0's dot and the next one, differs from SameBoy at frame 1,009, line 18,
+  column 0: SameBoy's shade 2 against gb-c's 0. It is registered by that
+  difference, frame, line and both shades. The tool stops at the first
+  frame that differs, so a second test,
+  `sameboy_frames_objects-tall_but-column-0`, compares all 1,700 frames
+  with column 0 left out (`sameboy-compare frames --skip-columns 1`): the
+  rest of the picture agrees with SameBoy in every frame (review of
+  PR #177, B1).
+- Mealybug `m3_lcdc_obj_en_change` no longer needs H1. Its last 2
+  pixels, column 0, were what H1's pixel 0 case gave (`docs/HACKS.md`);
+  the rule gives them by itself, so the build without `GB_HACKS` passes
+  it, on the DMG-B and on the DMG-C, and its `needs-hack` label is gone. H1 stays whole all the same
+  (D19): the comparisons with SameBoy `objects-lcdc1-e16` to `-e20` and
+  `-p22` to `-p29` still need the pixel 0 case, and `_variant` the fetch
+  case.
+
+D19's condition, on the maintainer's machine (macOS, Apple Clang, dev
+preset with SameBoy and the local ROMs, 2026-12-11): 2,397 of 2,397 pass
+and none is skipped. Every local commercial comparison with SameBoy
+agrees as before, the 14 frame comparisons (Alleyway, F-1 Race, Pokémon
+Gold, Pokémon Pinball, the two Momotarou Collections, the four Mani
+MMM01 carts, Pokémon Card GB, Pocket Family GB, Pocket Bomberman,
+Daikaijuu Monogatari II), the 4 audio ones and the 4 `.sav` ones. The
+M161's Mani 4 in 1 against docboy, `docboy-compare frames` for 4,000
+frames with each of the four `m161-*.txt` scripts: no difference in any.
+No game of the lists changes a register on pixel 0's boundary.
+
 ## Test lists (D21, D24)
 
 **Gate**
@@ -870,3 +930,4 @@ Accepted as proposed in Q7, none debugged while the phase is developed.
 | D22 | Q5: `oam_bug.c`, a strict row of 400 lines | Maintainer, 2026-12-11 |
 | D23 | Q6: a "Model" entry in the SDL3 player | Maintainer, 2026-12-11 |
 | D24 | Q7: the held-out tests | Maintainer, 2026-12-11 |
+| Step 6 | The first pixel's held pixel stays out of a save state, as the framebuffer; a load clears it | Maintainer, 2026-12-11 |

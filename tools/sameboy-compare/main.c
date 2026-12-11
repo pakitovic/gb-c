@@ -14,6 +14,7 @@
  *                          [--input-file FILE]
  *                          [--hide-layers background|objects|
  *                                         background,objects]
+ *                          [--skip-columns N]
  *   sameboy-compare battery --boot-rom FILE --rom FILE [--rom-sha256 HEX]
  *                           --frames N --max-instructions N
  *                           [--rtc-width-mask]
@@ -59,7 +60,11 @@
  * the picture rather than in the registers (docs/research/phase-4.md, M5).
  * Its --input takes clock inputs only, fed at every instruction boundary
  * as compare feeds them, so a commercial ROM can be played past its title
- * screen (docs/research/phase-7.md, D25); SameBoy runs frames without its
+ * screen (docs/research/phase-7.md, D25). --skip-columns N leaves the N
+ * leftmost columns of every frame out of the comparison, for a ROM whose
+ * column 0 is a known difference from SameBoy, the first pixel of a line
+ * (docs/research/phase-12.md, D19), so the rest of its picture is still
+ * compared in every frame; SameBoy runs frames without its
  * execution callback, so an LD B,B or LD C,C trigger is refused.
  * --input-file reads such inputs from a file, one per line ('#' starts a
  * comment line), for the scripts too long for a command line.
@@ -158,10 +163,11 @@ typedef struct options {
     uint64_t max_instructions;
     uint64_t frames;
     int from_power_on;
-    int rtc_width_mask;  /* battery: mask the RTC words to D21's widths */
-    int host_second;     /* battery: SameBoy's HuC3 host second, or -1 */
-    uint8_t hide_layers; /* frames: gb-c's GB_LAYER_* mask, 0 if none */
-    rt_model model;      /* --model; the DMG-B when not given */
+    int rtc_width_mask;    /* battery: mask the RTC words to D21's widths */
+    int host_second;       /* battery: SameBoy's HuC3 host second, or -1 */
+    uint8_t hide_layers;   /* frames: gb-c's GB_LAYER_* mask, 0 if none */
+    unsigned skip_columns; /* frames: leftmost columns not compared */
+    rt_model model;        /* --model; the DMG-B when not given */
     rt_script script;
 } options;
 
@@ -180,6 +186,7 @@ static void usage(void)
           "[--input-file FILE]\n"
           "                         [--hide-layers background|objects|"
           "background,objects]\n"
+          "                         [--skip-columns N]\n"
           "  sameboy-compare battery --boot-rom FILE --rom FILE "
           "[--rom-sha256 HEX]\n"
           "                          --frames N --max-instructions N "
@@ -362,6 +369,15 @@ static int parse_options(int argc, char **argv, options *o)
                 o->hide_layers = GB_LAYER_BG | GB_LAYER_WINDOW | GB_LAYER_OBJ;
             else
                 return -1;
+        } else if (strcmp(arg, "--skip-columns") == 0) {
+            char *end;
+            long n;
+            errno = 0;
+            n = strtol(value, &end, 10);
+            if (errno != 0 || *end != '\0' || *value == '\0' || n < 0
+                || n >= 160)
+                return -1;
+            o->skip_columns = (unsigned)n;
         } else if (strcmp(arg, "--host-second") == 0) {
             char *end;
             long n;
@@ -610,6 +626,10 @@ static int run_frames(const options *o)
             break;
         }
         gbsc_gbc_frame(gc, gc_px);
+        for (i = 0; i < FRAME_PIXELS; i++) {
+            if (i % 160u < o->skip_columns)
+                gc_px[i] = sb_px[i];
+        }
         if (memcmp(sb_px, gc_px, FRAME_PIXELS) != 0) {
             printf("frame %" PRIu64 " differs\n", f);
             show_frame_diff(sb_px, gc_px);
