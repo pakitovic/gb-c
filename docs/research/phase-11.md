@@ -15,8 +15,8 @@ numbers as D1–D6.
 while the roadmap was refined (PR #133). Q1–Q7 were put to the maintainer
 one at a time and are decided (D17–D23). D7–D16 were confirmed one at a
 time, as proposed, when the phase 11 code started (2026-12-10). Step 1 of
-D16 landed in PR #158 and step 2 in PR #159; how steps 1 to 3 read their
-decisions is under D16.
+D16 landed in PR #158, step 2 in PR #159 and step 3 in PR #160; how
+steps 1 to 4 read their decisions is under D16.
 
 Metaphor: the rewind of phase 9 is a photocopy of the machine, good only
 on the photocopier that made it. A save state is a letter: written field
@@ -403,6 +403,36 @@ from 0 to 300 bytes, against the bench's own (`tools/common/sha256.c`);
 `test_persist_state` also takes a core's state through the envelope and
 back, and refuses it against a ROM that differs in one byte past its
 header.
+
+How the fourth step reads it (2026-12-11): the frontend's loop loads a
+state as it restores a rewind snapshot (`gbf_loop_load_state()`,
+`src/frontends/sdl3/loop/loop.h`): the timeline goes on from where it was,
+the framebuffer, callbacks and hidden layers are lent again, the output
+module is fed the mixer values that differ (D19) and the rumble line is
+read back with `gb_motor_line()`. The rewind buffer is kept, as SameBoy's
+is on a state load, and a refused state leaves the loop as it was. Slot N
+is the ROM's name with `.s0` to `.s9` for `.sav`
+(`gb_persist_state_path()`, SameBoy's `SDL/main.c`,
+`handle_pending_command()`), in the saves folder or beside the ROM, and
+holds the envelope. Twenty remappable actions save and load them, bound by
+default as SameBoy's SDL frontend binds them, Mod+N to save slot N and
+Mod+Shift+N to load it (`handle_events()`), with no gamepad defaults; the
+menu has a Save state and a Load state page of ten slots each, which go
+back to the game so the message shows. A refused file says why: no state
+in that slot, a state of another ROM, or a damaged state or another
+version. The `.sav` policy writes the cartridge RAM it then finds, so the
+`.sav` follows the state loaded, as SameBoy's does. `gb-headless
+--save-state-at F FILE` writes the envelope after frame F and prints the
+digests of what follows with a `state-` prefix; `--state FILE` starts a
+new process from it, with digests counted from the load. The input script
+resumes from the handoff (`rt_script_resume()`): clock inputs that landed
+before the state land again at the first boundary, over the buttons the
+state holds, so the core sees the same lines; inputs after `LD B,B` or
+`LD C,C`, and clock inputs with a boot ROM, whose handoff clock the state
+does not hold, are refused with `--state`. The five `*-headless` round
+trips pass and the pending list is empty. The frontend has 5,446 lines
+against its indicative 6,500 (5,045 when the phase started), and the
+persistence files 266 of their 300.
 
 ## Open questions (put to the maintainer one at a time)
 

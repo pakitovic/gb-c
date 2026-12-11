@@ -234,6 +234,10 @@ static void act(gbs_app *app, gbs_action a)
         gbs_menu_open(app);
         break;
     default:
+        if (a >= GBS_SAVE_STATE_0 && a <= GBS_SAVE_STATE_9)
+            gbs_save_state(app, (unsigned)(a - GBS_SAVE_STATE_0));
+        else if (a >= GBS_LOAD_STATE_0 && a <= GBS_LOAD_STATE_9)
+            gbs_load_state(app, (unsigned)(a - GBS_LOAD_STATE_0));
         break;
     }
 }

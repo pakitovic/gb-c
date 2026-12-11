@@ -140,10 +140,12 @@ static int is_separator(char c)
     return c == '/' || c == '\\';
 }
 
-gb_persist_status gb_persist_sav_path(const char *rom_path, const char *dir,
-                                      char *out, size_t out_size)
+/* The ROM's file name with its extension replaced by ext (with its dot
+ * and a null, ext_size bytes), inside dir or beside the ROM. */
+static gb_persist_status save_path(const char *rom_path, const char *dir,
+                                   const char *ext, size_t ext_size, char *out,
+                                   size_t out_size)
 {
-    static const char ext[] = ".sav";
     const char *base = rom_path;
     const char *dot = NULL;
     const char *p;
@@ -169,14 +171,32 @@ gb_persist_status gb_persist_sav_path(const char *rom_path, const char *dir,
         prefix = strlen(dir);
         sep = prefix > 0u && !is_separator(dir[prefix - 1u]);
     }
-    if (prefix + sep + stem + sizeof ext > out_size)
+    if (prefix + sep + stem + ext_size > out_size)
         return GB_PERSIST_TOO_LARGE;
     memcpy(out, dir, prefix);
     if (sep)
         out[prefix] = '/';
     memcpy(out + prefix + sep, base, stem);
-    memcpy(out + prefix + sep + stem, ext, sizeof ext);
+    memcpy(out + prefix + sep + stem, ext, ext_size);
     return GB_PERSIST_OK;
+}
+
+gb_persist_status gb_persist_sav_path(const char *rom_path, const char *dir,
+                                      char *out, size_t out_size)
+{
+    return save_path(rom_path, dir, ".sav", sizeof ".sav", out, out_size);
+}
+
+gb_persist_status gb_persist_state_path(const char *rom_path, const char *dir,
+                                        unsigned slot, char *out,
+                                        size_t out_size)
+{
+    char ext[] = ".s0";
+
+    if (slot > 9u)
+        return GB_PERSIST_INVALID_ARGUMENT;
+    ext[2] = (char)('0' + slot);
+    return save_path(rom_path, dir, ext, sizeof ext, out, out_size);
 }
 
 gb_persist_status gb_persist_read_file(const char *path, uint8_t *buffer,

@@ -68,6 +68,33 @@ static void test_save_name_must_fit(gbt_ctx *t)
                      == GB_PERSIST_INVALID_ARGUMENT);
 }
 
+/* A slot's state file: the .sav's name and folder with SameBoy's .s0 to
+ * .s9 (SDL/main.c, handle_pending_command(); docs/research/phase-11.md,
+ * D6). */
+static void test_state_names(gbt_ctx *t)
+{
+    char out[32];
+
+    GBT_CHECK(t,
+              gb_persist_state_path("roms/Tetris.gb", NULL, 0, out, sizeof out)
+                  == GB_PERSIST_OK);
+    GBT_CHECK(t, strcmp(out, "roms/Tetris.s0") == 0);
+    GBT_CHECK(
+        t, gb_persist_state_path("roms/Tetris.gb", "saves/", 9, out, sizeof out)
+               == GB_PERSIST_OK);
+    GBT_CHECK(t, strcmp(out, "saves/Tetris.s9") == 0);
+    /* "roms/Tetris.s0" is 14 characters and its null. */
+    GBT_CHECK(t, gb_persist_state_path("roms/Tetris.gb", NULL, 3, out, 15u)
+                     == GB_PERSIST_OK);
+    GBT_CHECK(t, gb_persist_state_path("roms/Tetris.gb", NULL, 3, out, 14u)
+                     == GB_PERSIST_TOO_LARGE);
+    GBT_CHECK(t,
+              gb_persist_state_path("roms/Tetris.gb", NULL, 10, out, sizeof out)
+                  == GB_PERSIST_INVALID_ARGUMENT);
+    GBT_CHECK(t, gb_persist_state_path("roms/", NULL, 0, out, sizeof out)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+}
+
 static void test_write_then_read(gbt_ctx *t)
 {
     uint8_t data[1000];
@@ -292,6 +319,7 @@ int main(void)
     static const gbt_case cases[] = {
         {"save names", test_save_names},
         {"save name must fit", test_save_name_must_fit},
+        {"state names", test_state_names},
         {"write then read", test_write_then_read},
         {"overwrite replaces and leaves no temporary",
          test_overwrite_replaces_and_leaves_no_temporary},

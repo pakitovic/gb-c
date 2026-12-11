@@ -29,6 +29,8 @@
 #include "loop/picture.h"
 #include "loop/settings.h"
 
+#include "gb/gb_persist.h"
+
 #include <SDL3/SDL.h>
 
 #include <stddef.h>
@@ -65,6 +67,12 @@ typedef enum gbs_action {
     GBS_CH2,
     GBS_CH3,
     GBS_CH4,
+    /* The ten save-state slots (slots.c): GBS_SAVE_STATE_0 + n saves slot
+     * n, GBS_LOAD_STATE_0 + n loads it. */
+    GBS_SAVE_STATE_0,
+    GBS_SAVE_STATE_9 = GBS_SAVE_STATE_0 + 9,
+    GBS_LOAD_STATE_0,
+    GBS_LOAD_STATE_9 = GBS_LOAD_STATE_0 + 9,
     GBS_QUIT,
     GBS_MENU,
     GBS_ACTION_COUNT
@@ -146,6 +154,7 @@ typedef struct gbs_app {
     unsigned rom_live; /* index of the running one */
     int have_rom;
     char rom_path[GBS_PATH];
+    uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE]; /* the states' envelope */
     uint8_t boot[GB_DMG_BOOT_ROM_SIZE];
     gbf_battery *battery;
 
@@ -181,6 +190,11 @@ int gbs_open_rom(gbs_app *app, const char *path);
 void gbs_reset(gbs_app *app);
 /* Writes the .sav now (D22). */
 void gbs_flush_battery(gbs_app *app);
+
+/* slots.c: saves or loads save-state slot 0-9 of the running ROM, with a
+ * message either way. */
+void gbs_save_state(gbs_app *app, unsigned slot);
+void gbs_load_state(gbs_app *app, unsigned slot);
 
 /* video.c */
 int gbs_video_init(gbs_app *app);

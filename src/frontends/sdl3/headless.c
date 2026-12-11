@@ -5,6 +5,7 @@
  *   gb-headless --rom FILE [--boot-rom FILE] --budget-frames N
  *               [--input WHEN:BUTTON:press|release]...
  *               [--rewind-at F --rewind-frames N]
+ *               [--save-state-at F FILE | --state FILE]
  *
  * It runs the ROM through the frontend's own loop (loop/loop.h), paced
  * against an audio queue that never fills, and prints the same two lines
@@ -28,6 +29,19 @@
  * once went through, so the rewind is also checked where it lands: the
  * core's clock and the frames hashed must be those it had after the frame
  * it went back to, or the run fails.
+ *
+ * --save-state-at F FILE saves a state file (the persistence library's
+ * envelope around gb_save_state(), include/gb/gb_persist.h) once F frames
+ * have run, then runs on and prints, besides the two lines of the whole
+ * run, the digests of what followed the save, each line prefixed by
+ * "state-". --state FILE starts instead from such a file, loaded with the
+ * rewind's protocol (gbf_loop_load_state()) into a new core with the same
+ * ROM, and runs on to the end of the budget, which still counts from the
+ * reset: its two lines must equal the first run's "state-" lines (gate,
+ * first criterion; docs/research/phase-11.md, D22). The input script
+ * resumes from the handoff (rt_script_resume()): an input after LD B,B or
+ * LD C,C, and a clock input with a boot ROM, whose handoff clock the state
+ * does not tell, are refused with --state.
  *
  * Exit status: 0 the run ended, 2 usage or configuration error, 77 a ROM
  * or boot ROM is missing (CTest's SKIP_RETURN_CODE).
@@ -61,12 +75,18 @@ typedef struct options {
     unsigned long budget_frames;
     unsigned long rewind_at;
     unsigned long rewind_frames;
+    unsigned long save_at;  /* --save-state-at: the frame */
+    const char *save_file;  /* --save-state-at: the file */
+    const char *state_file; /* --state */
 } options;
 
-/* What a snapshot keeps besides the core: the script and the digests. */
+/* What a snapshot keeps besides the core: the script and the digests, and
+ * with --save-state-at those of what follows the save. */
 typedef struct bench {
     rt_script script;
     rt_hashes hashes;
+    rt_hashes after;
+    int after_on;
 } bench;
 
 static bench state;
@@ -104,7 +124,15 @@ static int parse_args(int argc, char **argv, options *o)
         if (i + 1 >= argc)
             return error("missing value", opt);
         val = argv[++i];
-        if (strcmp(opt, "--rom") == 0) {
+        if (strcmp(opt, "--save-state-at") == 0) {
+            if (!parse_count(val, &o->save_at))
+                return error("--save-state-at needs a number above 0", val);
+            if (i + 1 >= argc)
+                return error("--save-state-at needs a file", NULL);
+            o->save_file = argv[++i];
+        } else if (strcmp(opt, "--state") == 0) {
+            o->state_file = val;
+        } else if (strcmp(opt, "--rom") == 0) {
             o->rom = val;
         } else if (strcmp(opt, "--boot-rom") == 0) {
             o->boot_rom = val;
@@ -128,11 +156,29 @@ static int parse_args(int argc, char **argv, options *o)
         fprintf(stderr, "usage: gb-headless --rom FILE [--boot-rom FILE] "
                         "--budget-frames N\n"
                         "         [--input WHEN:BUTTON:press|release]... "
-                        "[--rewind-at F --rewind-frames N]\n");
+                        "[--rewind-at F --rewind-frames N]\n"
+                        "         [--save-state-at F FILE | --state FILE]\n");
         return EXIT_ERROR;
     }
     if ((o->rewind_at == 0) != (o->rewind_frames == 0))
         return error("--rewind-at and --rewind-frames go together", NULL);
+    if ((o->save_file != NULL) + (o->state_file != NULL) + (o->rewind_at != 0)
+        > 1)
+        return error("--rewind-at, --save-state-at and --state go apart", NULL);
+    if (o->save_at >= o->budget_frames && o->save_file != NULL)
+        return error("--save-state-at must be below --budget-frames", NULL);
+    if (o->state_file != NULL) {
+        size_t k;
+
+        for (k = 0; k < state.script.count; k++) {
+            const rt_input *in = &state.script.inputs[k];
+
+            if (in->trigger != RT_TRIGGER_CLOCK || o->boot_rom != NULL)
+                return error("--state takes clock inputs only, and none "
+                             "with a boot ROM",
+                             NULL);
+        }
+    }
     return 0;
 }
 
@@ -167,6 +213,9 @@ static void on_frame(void *user, const gb_pixel *pixels)
 
     rt_hashes_frame(&b->hashes, pixels,
                     (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT);
+    if (b->after_on)
+        rt_hashes_frame(&b->after, pixels,
+                        (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT);
 }
 
 static void on_audio_change(void *user, uint64_t clock, gb_audio_what what,
@@ -175,6 +224,8 @@ static void on_audio_change(void *user, uint64_t clock, gb_audio_what what,
     bench *b = user;
 
     rt_hashes_audio(&b->hashes, clock, (uint8_t)what, value);
+    if (b->after_on)
+        rt_hashes_audio(&b->after, clock, (uint8_t)what, value);
 }
 
 static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
@@ -206,6 +257,72 @@ static void load_extra(void *user, const uint8_t *bytes)
     memcpy(user, bytes, sizeof(bench));
 }
 
+/* --- Save states ---------------------------------------------------------- */
+
+/* Writes the loop's core to path inside the envelope, for the ROM whose
+ * SHA-256 is rom_sha256. Returns 0, or EXIT_ERROR (reported). */
+static int save_state(gbf_loop *loop, const uint8_t *rom_sha256,
+                      const char *path)
+{
+    const gb_core_t *gb = gbf_loop_core(loop);
+    size_t size = gb_state_size(gb);
+    uint8_t *file = malloc(GB_PERSIST_STATE_HEADER_SIZE + size);
+    int status = 0;
+
+    if (file == NULL)
+        return error("out of memory", NULL);
+    if (gb_persist_state_header(rom_sha256, size, file,
+                                GB_PERSIST_STATE_HEADER_SIZE + size)
+            != GB_PERSIST_OK
+        || gb_save_state(gb, file + GB_PERSIST_STATE_HEADER_SIZE, size) != GB_OK
+        || gb_persist_write_file(path, file,
+                                 GB_PERSIST_STATE_HEADER_SIZE + size)
+               != GB_PERSIST_OK)
+        status = error("the state was not saved", path);
+    free(file);
+    return status;
+}
+
+/* Starts the loop from the state file at path. Returns 0, or EXIT_ERROR
+ * (reported). */
+static int load_state(gbf_loop *loop, const uint8_t *rom_sha256,
+                      const char *path)
+{
+    size_t capacity =
+        GB_PERSIST_STATE_HEADER_SIZE + gb_state_size(gbf_loop_core(loop));
+    uint8_t *file = malloc(capacity);
+    const uint8_t *core_state = NULL;
+    size_t file_size, state_size;
+    int status = 0;
+
+    if (file == NULL)
+        return error("out of memory", NULL);
+    if (gb_persist_read_file(path, file, capacity, &file_size) != GB_PERSIST_OK
+        || gb_persist_state_open(rom_sha256, file, file_size, &core_state,
+                                 &state_size)
+               != GB_PERSIST_OK
+        || gbf_loop_load_state(loop, core_state, state_size) != GB_OK)
+        status = error("the state was refused", path);
+    free(file);
+    return status;
+}
+
+/* Prints the digests of what followed the save, each line prefixed. */
+static void print_after(void)
+{
+    char text[RT_HASHES_TEXT_SIZE];
+    const char *line = text;
+
+    rt_hashes_format(&state.after, text);
+    while (*line != '\0') {
+        const char *end = strchr(line, '\n');
+        size_t length = end != NULL ? (size_t)(end - line) + 1u : strlen(line);
+
+        printf("state-%.*s", (int)length, line);
+        line += length;
+    }
+}
+
 /* --- Main ----------------------------------------------------------------- */
 
 static int run(const options *o, const uint8_t *rom, size_t rom_size,
@@ -220,6 +337,7 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
      * hashed, to check where the rewind lands. */
     uint64_t *clock_at = NULL, *hashed_at = NULL;
     int status = 0;
+    uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE];
 
     memset(&host, 0, sizeof host);
     host.user = &state;
@@ -240,6 +358,16 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
     rt_hashes_init(&state.hashes);
     if (gbf_loop_load(loop, rom, rom_size, boot, boot_size) != GB_OK)
         return error("the core rejected the ROM or boot ROM", o->rom);
+    gb_persist_sha256(rom, rom_size, rom_sha256);
+    if (o->state_file != NULL) {
+        if (load_state(loop, rom_sha256, o->state_file) != 0)
+            return EXIT_ERROR;
+        /* Without a boot ROM the handoff is the reset, at clock 0. The
+         * digests start after the state, as the saving run's "state-"
+         * ones: what the reset reported before it is not part of them. */
+        rt_script_resume(&state.script, 0u);
+        rt_hashes_init(&state.hashes);
+    }
 
     if (o->rewind_at > 0) {
         clock_at = calloc(o->rewind_at + 1u, sizeof *clock_at);
@@ -257,7 +385,14 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
             status = error("the loop ran no frame", NULL);
             break;
         }
-        if (++frames > o->rewind_at)
+        ++frames;
+        if (o->save_file != NULL && frames == o->save_at) {
+            status = save_state(loop, rom_sha256, o->save_file);
+            rt_hashes_init(&state.after);
+            state.after_on = 1;
+            printf("saved a state after frame %lu\n", frames);
+        }
+        if (frames > o->rewind_at)
             continue;
         clock_at[frames] = gb_clock_count(gbf_loop_core(loop));
         hashed_at[frames] = state.hashes.frame_count;
@@ -281,6 +416,8 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
                            / GB_CLOCKS_PER_FRAME));
     rt_hashes_format(&state.hashes, text);
     fputs(text, stdout);
+    if (state.after_on)
+        print_after();
     return 0;
 }
 

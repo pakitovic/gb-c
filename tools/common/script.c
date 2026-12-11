@@ -89,6 +89,13 @@ int rt_script_add(rt_script *s, const char *text)
     return 1;
 }
 
+void rt_script_resume(rt_script *s, uint64_t origin)
+{
+    s->handed_off = 1;
+    s->origin = origin;
+    s->rescan = 1;
+}
+
 int rt_script_boundary(rt_script *s, uint16_t pc, uint64_t clock)
 {
     uint8_t before = s->pressed;

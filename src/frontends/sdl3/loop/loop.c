@@ -150,12 +150,26 @@ static void save_snapshot(gbf_loop *l)
     gbf_rewind_push(&l->rewind, l->snapshot);
 }
 
+/* After the core's state was put back: a state is taken where a frame
+ * ended, with nothing drawn yet; the module, at the timeline's clock, is
+ * fed the restored values that differ from those it holds (D18). */
+static void restored(gbf_loop *l, uint64_t timeline)
+{
+    unsigned w;
+
+    clear_frame(l->frames[l->drawing]);
+    lend(l);
+    gb_audio_advance(&l->audio, timeline);
+    for (w = 0; w < GB_AUDIO_WHAT_COUNT; w++)
+        if (l->reported[w] != l->fed[w])
+            feed(l, timeline, w, l->reported[w]);
+}
+
 /* Puts back the snapshot in l->snapshot (D18). */
 static void load_snapshot(gbf_loop *l)
 {
     uint64_t timeline = gbf_loop_timeline(l);
     const uint8_t *s = l->snapshot;
-    unsigned w;
 
     memcpy((void *)l->gb, s, l->core_size);
     s += l->core_size;
@@ -165,13 +179,28 @@ static void load_snapshot(gbf_loop *l)
     s += GBF_SHADOW_SIZE;
     if (l->host.load_extra != NULL)
         l->host.load_extra(l->host.user, s);
-    /* The snapshot was taken where a frame ended, with nothing drawn yet. */
-    clear_frame(l->frames[l->drawing]);
-    lend(l);
-    gb_audio_advance(&l->audio, timeline);
+    restored(l, timeline);
+}
+
+gb_status gbf_loop_load_state(gbf_loop *l, const uint8_t *state, size_t size)
+{
+    uint64_t timeline = gbf_loop_timeline(l);
+    gb_status status = gb_load_state(l->gb, state, size);
+    unsigned w;
+
+    if (status != GB_OK)
+        return status;
+    /* Modulo 2^64 when the state's clock is ahead of the timeline: the
+     * timeline still reads as before and moves on with the core. */
+    l->offset = timeline - gb_clock_count(l->gb);
     for (w = 0; w < GB_AUDIO_WHAT_COUNT; w++)
-        if (l->reported[w] != l->fed[w])
-            feed(l, timeline, w, l->reported[w]);
+        l->reported[w] = gb_mixer_value(l->gb, (gb_audio_what)w);
+    l->rumble_on = gb_motor_line(l->gb);
+    l->rumble_seen |= l->rumble_on;
+    /* rumble_last needs no setting: gbf_loop_frame() starts it at the
+     * core's clock before it runs (review of PR #161, S2). */
+    restored(l, timeline);
+    return GB_OK;
 }
 
 /* --- Set-up --------------------------------------------------------------- */

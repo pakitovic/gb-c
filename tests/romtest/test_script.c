@@ -245,6 +245,26 @@ static void test_empty(gbt_ctx *t)
     GBT_CHECK(t, s.pressed == 0u);
 }
 
+/* A run from a save state (rt_script_resume()): the inputs due by the
+ * state's clock all land at its first boundary, in order, so the buttons
+ * end as in the run the state came from; the later ones land on time. */
+static void test_resume(gbt_ctx *t)
+{
+    static rt_script s;
+
+    rt_script_init(&s);
+    GBT_CHECK(t, rt_script_add(&s, "10:a:press"));
+    GBT_CHECK(t, rt_script_add(&s, "20:b:press"));
+    GBT_CHECK(t, rt_script_add(&s, "30:a:release"));
+    GBT_CHECK(t, rt_script_add(&s, "500:b:release"));
+    rt_script_resume(&s, 0u);
+    GBT_CHECK(t, rt_script_boundary(&s, 0x0150u, 400u));
+    GBT_CHECK(t, s.pressed == GB_BUTTON_B);
+    GBT_CHECK(t, !rt_script_boundary(&s, 0x0151u, 499u));
+    GBT_CHECK(t, rt_script_boundary(&s, 0x0152u, 500u));
+    GBT_CHECK(t, s.pressed == 0u);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -257,6 +277,7 @@ int main(void)
         {"opcode_inputs", test_opcode_inputs},
         {"pending_bookkeeping", test_pending_bookkeeping},
         {"empty", test_empty},
+        {"resume", test_resume},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

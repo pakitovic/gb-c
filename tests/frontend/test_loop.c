@@ -663,6 +663,133 @@ static void test_pictures_follow_the_frames(gbt_ctx *t)
     fixture_free(&f);
 }
 
+/* A state from a file (docs/research/phase-11.md, D6, D19): the core's
+ * own state, loaded with gb_load_state(), brings back its clock, and the
+ * loop takes the mixer values and the motor line from the core by
+ * inspection, feeds the module what differs on its own timeline, which
+ * keeps moving forward, as after a rewind. Here the state is from before
+ * the tone, loaded while it plays. */
+static void test_a_state_load_takes_the_cores_values(gbt_ctx *t)
+{
+    fixture f;
+    uint8_t before_tone[GB_AUDIO_WHAT_COUNT];
+    uint8_t *state;
+    size_t size;
+    uint64_t saved_at, before;
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    for (i = 0; i < 3u; i++)
+        (void)gbf_loop_frame(f.loop);
+    memcpy(before_tone, f.loop->reported, sizeof before_tone);
+    size = gb_state_size(gbf_loop_core(f.loop));
+    state = malloc(size);
+    if (!GBT_CHECK(t, state != NULL)) {
+        fixture_free(&f);
+        return;
+    }
+    GBT_CHECK(t, gb_save_state(gbf_loop_core(f.loop), state, size) == GB_OK);
+    saved_at = gb_clock_count(gbf_loop_core(f.loop));
+    gbf_loop_set_joypad(f.loop, GB_BUTTON_A);
+    for (i = 0; i < 10u; i++)
+        (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.rumble == GBF_RUMBLE_FULL);
+    before = gbf_loop_timeline(f.loop);
+    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size) == GB_OK);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == saved_at);
+    GBT_CHECK(t, gbf_loop_timeline(f.loop) == before);
+    GBT_CHECK(t,
+              memcmp(f.loop->reported, before_tone, sizeof before_tone) == 0);
+    GBT_CHECK(t, memcmp(f.loop->fed, before_tone, sizeof before_tone) == 0);
+    /* The buttons came back with the state (D12): none held, no tone. */
+    f.host.pushed = 0;
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.rumble == 0u);
+    GBT_CHECK(t, f.host.pushed + 2u >= 803u && f.host.pushed <= 805u);
+    GBT_CHECK(t, gbf_loop_timeline(f.loop) > before);
+    free(state);
+    fixture_free(&f);
+}
+
+/* The other way, into a second loop that has run less than the state:
+ * its clock jumps ahead, its timeline still moves on from where it was,
+ * the module gets the tone's values and the motor's share is reported at
+ * once, though this loop never saw the motor run. */
+static void test_a_state_load_into_another_loop(gbt_ctx *t)
+{
+    fixture f, g;
+    uint8_t *state;
+    size_t size;
+    uint64_t before;
+    unsigned i;
+    /* Both made before the check, so both can be freed. */
+    int made_f = fixture_new(&f, 1), made_g = fixture_new(&g, 0);
+
+    if (!GBT_CHECK(t, made_f && made_g)) {
+        fixture_free(&f);
+        fixture_free(&g);
+        return;
+    }
+    gbf_loop_set_joypad(f.loop, GB_BUTTON_A);
+    for (i = 0; i < 20u; i++)
+        (void)gbf_loop_frame(f.loop);
+    size = gb_state_size(gbf_loop_core(f.loop));
+    state = malloc(size);
+    if (!GBT_CHECK(t, state != NULL)) {
+        fixture_free(&f);
+        fixture_free(&g);
+        return;
+    }
+    GBT_CHECK(t, gb_save_state(gbf_loop_core(f.loop), state, size) == GB_OK);
+    (void)gbf_loop_frame(g.loop);
+    before = gbf_loop_timeline(g.loop);
+    GBT_CHECK(t, gbf_loop_load_state(g.loop, state, size) == GB_OK);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(g.loop))
+                     == gb_clock_count(gbf_loop_core(f.loop)));
+    GBT_CHECK(t, gbf_loop_timeline(g.loop) == before);
+    GBT_CHECK(
+        t, memcmp(g.loop->reported, f.loop->reported, sizeof f.loop->reported)
+               == 0);
+    GBT_CHECK(t,
+              memcmp(g.loop->fed, f.loop->reported, sizeof g.loop->fed) == 0);
+    (void)gbf_loop_frame(g.loop);
+    GBT_CHECK(t, g.host.rumble == GBF_RUMBLE_FULL);
+    free(state);
+    fixture_free(&f);
+    fixture_free(&g);
+}
+
+/* A state the core refuses leaves the loop as it was. */
+static void test_a_refused_state_leaves_the_loop_as_it_was(gbt_ctx *t)
+{
+    fixture f;
+    uint8_t *state;
+    size_t size;
+    uint64_t clock, timeline;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    (void)gbf_loop_frame(f.loop);
+    size = gb_state_size(gbf_loop_core(f.loop));
+    state = calloc(size, 1);
+    if (!GBT_CHECK(t, state != NULL)) {
+        fixture_free(&f);
+        return;
+    }
+    clock = gb_clock_count(gbf_loop_core(f.loop));
+    timeline = gbf_loop_timeline(f.loop);
+    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size) == GB_ERR_BAD_STATE);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock);
+    GBT_CHECK(t, gbf_loop_timeline(f.loop) == timeline);
+    free(state);
+    fixture_free(&f);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -694,6 +821,11 @@ int main(void)
         {"reset lifts the player's pause", test_reset_lifts_the_players_pause},
         {"each pause reason holds the loop",
          test_each_pause_reason_holds_the_loop},
+        {"a state load takes the core's values",
+         test_a_state_load_takes_the_cores_values},
+        {"a state load into another loop", test_a_state_load_into_another_loop},
+        {"a refused state leaves the loop as it was",
+         test_a_refused_state_leaves_the_loop_as_it_was},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }
