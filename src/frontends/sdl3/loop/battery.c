@@ -4,6 +4,7 @@
  */
 #include "battery.h"
 
+#include <stdio.h>
 #include <string.h>
 
 void gbf_battery_close(gbf_battery *b)
@@ -93,4 +94,17 @@ int gbf_battery_flush(gbf_battery *b, const gb_core_t *gb, uint64_t unix_time)
         return 0;
     b->frames = 0;
     return write_now(b, gb, unix_time);
+}
+
+int gbf_battery_backup(gbf_battery *b, const gb_core_t *gb, uint64_t unix_time)
+{
+    char path[GBF_BATTERY_PATH + 4];
+
+    if (b->size == 0u)
+        return 0;
+    (void)snprintf(path, sizeof path, "%s.bak", b->path);
+    (void)gb_save_battery(gb, b->current, b->size, unix_time);
+    return gb_persist_write_file(path, b->current, b->size) == GB_PERSIST_OK
+               ? 1
+               : -1;
 }

@@ -336,6 +336,48 @@ static void test_the_last_ram_byte_counts(gbt_ctx *t)
     }
 }
 
+/* Before a state is loaded the player copies the RAM the core holds to
+ * .sav.bak (the maintainer's choice, 2026-12-11), the game's latest save
+ * even when the policy has not written it yet; the .sav and its policy
+ * are left alone. */
+static void test_backup_before_a_state(gbt_ctx *t)
+{
+    static const char sav[] = DIR "/backup.sav";
+    static const char bak[] = DIR "/backup.sav.bak";
+    uint8_t byte = 0;
+    FILE *fp;
+    fixture f = {0};
+
+    remove(sav);
+    remove(bak);
+    if (!GBT_CHECK(t, fixture_new(&f, 0x03, 0x02))) {
+        fixture_free(&f);
+        return;
+    }
+    GBT_CHECK(t, gbf_battery_open(f.battery, f.gb, DIR "/backup.gb", NULL, 1000)
+                     == GB_PERSIST_OK);
+    gb_set_joypad(f.gb, GB_BUTTON_A);
+    (void)run(&f, 1u); /* the ROM writes $42, not compared yet */
+    GBT_CHECK(t, gbf_battery_backup(f.battery, f.gb, 2000) == 1);
+    GBT_CHECK(t, file_size(sav) == -1);
+    GBT_CHECK(t, file_size(bak) == (long)RAM_8K);
+    fp = fopen(bak, "rb");
+    if (GBT_CHECK(t, fp != NULL)) {
+        GBT_CHECK(t, fread(&byte, 1, 1, fp) == 1u);
+        fclose(fp);
+    }
+    GBT_CHECK(t, byte == 0x42);
+    /* The policy still sees the change and writes the .sav. */
+    GBT_CHECK(t, run(&f, PERIOD) == 1);
+    GBT_CHECK(t, file_size(sav) == (long)RAM_8K);
+    /* Nothing kept: no copy. */
+    gbf_battery_close(f.battery);
+    remove(bak);
+    GBT_CHECK(t, gbf_battery_backup(f.battery, f.gb, 3000) == 0);
+    GBT_CHECK(t, file_size(bak) == -1);
+    fixture_free(&f);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -348,6 +390,7 @@ int main(void)
          test_a_packed_mbc2_sav_is_converted},
         {"the RTC footer is not compared", test_the_rtc_footer_is_not_compared},
         {"the last RAM byte counts", test_the_last_ram_byte_counts},
+        {"backup before a state", test_backup_before_a_state},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

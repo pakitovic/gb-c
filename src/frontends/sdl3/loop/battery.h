@@ -93,6 +93,14 @@ int gbf_battery_frame(gbf_battery *b, const gb_core_t *gb, gbf_battery_now now,
  * nothing kept, -1 the write failed. */
 int gbf_battery_flush(gbf_battery *b, const gb_core_t *gb, uint64_t unix_time);
 
+/* Writes the .sav as the core holds it now, with unix_time, to the .sav's
+ * path with ".bak" added, before a save state replaces the cartridge RAM
+ * (the maintainer's choice, 2026-12-11): the .sav then follows the state
+ * (sdl/slots.c), and the copy keeps the game's latest save, even one not
+ * written yet. The .sav and the policy are left alone. Returns 1 written,
+ * 0 nothing kept, -1 the write failed. */
+int gbf_battery_backup(gbf_battery *b, const gb_core_t *gb, uint64_t unix_time);
+
 /* Forgets the .sav: nothing more is written until the next open. */
 void gbf_battery_close(gbf_battery *b);
 
