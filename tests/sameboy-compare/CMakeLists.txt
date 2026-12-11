@@ -1218,3 +1218,37 @@ foreach(layers IN ITEMS background objects background,objects)
     SKIP_RETURN_CODE 77 LABELS "phase9;sameboy-compare;gate")
   list(APPEND gb_sc_layer_tests ${test})
 endforeach()
+
+# The comparisons that need a last-resort hack (docs/HACKS.md; AGENTS.md,
+# anti-hack rule 8) carry the label needs-hack. Built without GB_HACKS,
+# each must report the first difference measured without its hack, as a
+# pending comparison does: stricter than WILL_FAIL, so a crash, a tool
+# error or a difference elsewhere stays red, and so does agreeing the day
+# a mechanism explains the case. objects-lcdc1-1 passes without H1. The
+# frames were measured on 2026-12-11 (main at b4e8586); F-1 Race's is
+# docs/HACKS.md's, H2.
+set(gb_sc_hack_frames
+  objects-lcdc1-2:346 objects-lcdc1-3:394 objects-lcdc1-e14:505
+  objects-lcdc1-e15:338 objects-lcdc1-e16:338 objects-lcdc1-e17:345
+  objects-lcdc1-e18:345 objects-lcdc1-e19:338 objects-lcdc1-e20:338
+  objects-lcdc1-p21:338 objects-lcdc1-p22:338 objects-lcdc1-p23:338
+  objects-lcdc1-p24:338 objects-lcdc1-p25:338 objects-lcdc1-p26:338
+  objects-lcdc1-p27:338 objects-lcdc1-p28:338 objects-lcdc1-p29:338
+  objects-lcdc1-p30:341
+  f1_race:914)
+foreach(entry IN LISTS gb_sc_hack_frames)
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 frame)
+  set_property(TEST sameboy_frames_${rom} APPEND PROPERTY LABELS needs-hack)
+  if(NOT GB_HACKS)
+    set_tests_properties(sameboy_frames_${rom} PROPERTIES
+      PASS_REGULAR_EXPRESSION "^frame ${frame} differs")
+  endif()
+endforeach()
+set_property(TEST sameboy_compare_stat-write-edge APPEND PROPERTY
+  LABELS needs-hack)
+if(NOT GB_HACKS)
+  set_tests_properties(sameboy_compare_stat-write-edge PROPERTIES
+    PASS_REGULAR_EXPRESSION "^divergence at entry 2097:")
+endif()
