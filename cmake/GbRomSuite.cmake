@@ -19,9 +19,9 @@
 # tests: a list registers a ROM on a model only where its reference was
 # verified on it (docs/research/phase-12.md, D21), but the tests older
 # than the models also run a ROM on the DMG-B against another revision's
-# picture (AGENTS.md, "The DMG is a DMG-B"), so a ROM that fails there and passes
-# on its reference's model is a ROM gb-c passes. What a test is shows in
-# its other labels and properties:
+# picture (AGENTS.md, "The DMG is a DMG-B"), so a ROM that fails there
+# and passes on its reference's model is a ROM gb-c passes. What a test is
+# shows in its other labels and properties:
 #
 #   known-failure  it is registered with the result it fails with (EXPECT),
 #                  so it passes while gb-c keeps failing the same way.
