@@ -68,3 +68,31 @@ gb_headless_test(headless-blargg-oam-bug PHASE 9
   SOURCE game-boy-test-roms ROM "blargg/oam_bug/oam_bug.gb"
   BUDGET_FRAMES 1500
   LABELS held-out)
+
+# --- Phase 12: the model in the frontend (docs/research/phase-12.md, D23) ----
+#
+# Each model's boot ROM, as the build fetched it, is the one the player
+# pairs with that model by SHA-256 (src/frontends/sdl3/loop/model.c): the
+# digests there are tried on the real files, which are never stored.
+# Skipped where a boot ROM could not be fetched.
+foreach(model IN ITEMS dmg-0 dmg-b dmg-c mgb)
+  gb_rom_source_status(${GB_BOOT_ROM_${model}} gb_fm_dir gb_fm_status)
+  get_property(gb_fm_file GLOBAL PROPERTY
+    GB_ROM_SOURCE_FILE_${GB_BOOT_ROM_${model}})
+  add_test(NAME frontend-boot-rom@${model}
+    COMMAND test_frontend_model ${model} "${gb_fm_dir}/${gb_fm_file}")
+  set_tests_properties(frontend-boot-rom@${model} PROPERTIES
+    SKIP_RETURN_CODE 77 LABELS "phase12;frontend")
+endforeach()
+
+# gb-headless --model: the frontend's loop sets the core up as each new
+# model and runs dmg-acid2 from that model's boot ROM, 334 frames of boot
+# ROM and the ROM's 90, with the hashes of gb-romtest --model, and again
+# through its rewind buffer.
+foreach(model IN ITEMS dmg-0 dmg-c mgb)
+  gb_headless_test(headless-dmg-acid2@${model} PHASE 12
+    SOURCE game-boy-test-roms ROM dmg-acid2/dmg-acid2.gb
+    MODEL ${model} BOOT_ROM ${GB_BOOT_ROM_${model}}
+    BUDGET_FRAMES 424
+    LABELS gate model-${model})
+endforeach()
