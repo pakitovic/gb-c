@@ -70,9 +70,11 @@ add_test(NAME test_boot_handoff@dmg-0
   COMMAND test_boot_handoff dmg-0 "${gb_sc_dmg0_boot_rom}")
 set_tests_properties(test_boot_handoff@dmg-0 PROPERTIES
   SKIP_RETURN_CODE 77 LABELS "phase12;core")
+string(REPLACE ";" "|" gb_sc_emulator "${CMAKE_CROSSCOMPILING_EMULATOR}")
 add_test(NAME gbc_post_boot_dmg0
   COMMAND "${CMAKE_COMMAND}"
           "-DTOOL=$<TARGET_FILE:gb-post-boot-dump>"
+          "-DEMULATOR=${gb_sc_emulator}"
           "-DMODEL=dmg-0"
           "-DBOOT_ROM=${gb_sc_dmg0_boot_rom}"
           "-DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/post-boot-dmg0.txt"
