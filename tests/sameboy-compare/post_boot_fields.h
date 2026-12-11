@@ -1,0 +1,187 @@
+/*
+ * post_boot_fields.h - the APU fields of a post-boot dump that gb-c holds,
+ * by SameBoy's names, and their values in a gb-c core
+ * (docs/research/phase-8.md, D15).
+ *
+ * Shared by test_post_boot, which compares a core after gb_reset() with a
+ * committed dump, and gb-post-boot-dump, which writes gb-c's own dump for
+ * a model SameBoy does not have (docs/research/phase-12.md, D20).
+ */
+#ifndef GB_POST_BOOT_FIELDS_H
+#define GB_POST_BOOT_FIELDS_H
+
+#include "core.h"
+
+/* The APU fields of the dump gb-c holds (docs/research/phase-8.md, D15),
+ * named as SameBoy's GB_apu_t names them. */
+static const char *const apu_names[] = {
+    "div_divider",
+    "skip_div_event",
+    "square_channels[0].pulse_length",
+    "square_channels[1].pulse_length",
+    "wave_channel.pulse_length",
+    "noise_channel.pulse_length",
+    "square_channels[0].length_enabled",
+    "square_channels[1].length_enabled",
+    "wave_channel.length_enabled",
+    "noise_channel.length_enabled",
+    /* The pulse channels and their envelope (D22, fourth step). */
+    "lf_div",
+    "samples[0]",
+    "samples[1]",
+    "square_clock_active[0]",
+    "square_clock_active[1]",
+    "square_duty_output[0]",
+    "square_duty_output[1]",
+    "square_channels[0].current_volume",
+    "square_channels[0].volume_countdown",
+    "square_channels[0].current_sample_index",
+    "square_channels[0].sample_surpressed",
+    "square_channels[0].sample_countdown",
+    "square_channels[0].sample_length",
+    "square_channels[0].envelope_clock.locked",
+    "square_channels[0].envelope_clock.clock",
+    "square_channels[0].envelope_clock.should_lock",
+    "square_channels[0].just_reloaded",
+    "square_channels[1].current_volume",
+    "square_channels[1].volume_countdown",
+    "square_channels[1].current_sample_index",
+    "square_channels[1].sample_surpressed",
+    "square_channels[1].sample_countdown",
+    "square_channels[1].sample_length",
+    "square_channels[1].envelope_clock.locked",
+    "square_channels[1].envelope_clock.clock",
+    "square_channels[1].envelope_clock.should_lock",
+    "square_channels[1].just_reloaded",
+    /* CH1's sweep (D22, fifth step). */
+    "square_sweep_countdown",
+    "square_sweep_calculate_countdown",
+    "square_sweep_calculate_countdown_reload_timer",
+    "sweep_length_addend",
+    "shadow_sweep_sample_length",
+    "unshifted_sweep",
+    "square_sweep_instant_calculation_done",
+    "channel_1_restart_hold",
+    "channel1_completed_addend",
+    /* CH3 (D22, sixth step). */
+    "samples[2]",
+    "wave_channel.enable",
+    "wave_channel.shift",
+    "wave_channel.sample_length",
+    "wave_channel.sample_countdown",
+    "wave_channel.current_sample_index",
+    "wave_channel.current_sample_byte",
+    "wave_channel.wave_form_just_read",
+    "wave_channel.pulsed",
+    "wave_channel.bugged_read_countdown",
+    /* CH4 (D22, seventh step). */
+    "samples[3]",
+    "noise_channel.current_volume",
+    "noise_channel.volume_countdown",
+    "noise_channel.envelope_clock.locked",
+    "noise_channel.envelope_clock.clock",
+    "noise_channel.envelope_clock.should_lock",
+    "noise_channel.lfsr",
+    "noise_channel.narrow",
+    "noise_channel.counter_countdown",
+    "noise_channel.counter",
+    "noise_channel.alignment",
+    "noise_channel.current_lfsr_sample",
+    "noise_channel.did_step_counter",
+    "noise_channel.countdown_reloaded",
+    "noise_channel.dmg_delayed_start",
+    "noise_counter_active",
+    "noise_background_counter_active",
+    "noise_started_with_dac_disabled",
+    "noise_feedback_latch",
+};
+#define APU_FIELDS (sizeof apu_names / sizeof apu_names[0])
+
+/* The value of each field of apu_names in a core, in the same order. */
+static void apu_fields(const gb_core_t *gb, unsigned *out)
+{
+    const gb_apu *apu = &gb->apu;
+    const unsigned have[APU_FIELDS] = {
+        apu->div_divider,
+        apu->skip_div_event,
+        apu->length[0],
+        apu->length[1],
+        apu->length[2],
+        apu->length[3],
+        apu->length_enabled[0],
+        apu->length_enabled[1],
+        apu->length_enabled[2],
+        apu->length_enabled[3],
+        apu->lf_div,
+        apu->samples[0],
+        apu->samples[1],
+        apu->square[0].clock_active,
+        apu->square[1].clock_active,
+        apu->square[0].duty_output,
+        apu->square[1].duty_output,
+        apu->square[0].env.volume,
+        apu->square[0].env.countdown,
+        apu->square[0].index,
+        apu->square[0].suppressed,
+        apu->square[0].countdown,
+        apu->square[0].period,
+        apu->square[0].env.locked,
+        apu->square[0].env.clock,
+        apu->square[0].env.lock_next,
+        apu->square[0].just_reloaded,
+        apu->square[1].env.volume,
+        apu->square[1].env.countdown,
+        apu->square[1].index,
+        apu->square[1].suppressed,
+        apu->square[1].countdown,
+        apu->square[1].period,
+        apu->square[1].env.locked,
+        apu->square[1].env.clock,
+        apu->square[1].env.lock_next,
+        apu->square[1].just_reloaded,
+        apu->sweep_countdown,
+        apu->sweep_calc,
+        apu->sweep_reload,
+        apu->sweep_addend,
+        apu->sweep_shadow,
+        apu->sweep_unshifted,
+        apu->sweep_instant,
+        apu->restart_hold,
+        apu->completed_addend,
+        apu->samples[2],
+        (unsigned)apu->regs[0x0Au] >> 7, /* NR30 bit 7 */
+        apu->wave.shift,
+        apu->wave.period,
+        apu->wave.countdown,
+        apu->wave.index,
+        apu->wave.buffer,
+        apu->wave.just_read,
+        apu->wave.pulsed,
+        apu->wave.bugged_read,
+        apu->samples[3],
+        apu->noise.env.volume,
+        apu->noise.env.countdown,
+        apu->noise.env.locked,
+        apu->noise.env.clock,
+        apu->noise.env.lock_next,
+        apu->noise.lfsr,
+        apu->noise.narrow,
+        apu->noise.countdown,
+        apu->noise.counter,
+        apu->noise.alignment,
+        apu->noise.sample,
+        apu->noise.did_step,
+        apu->noise.just_reloaded,
+        apu->noise.delayed_start,
+        apu->noise.counting,
+        apu->noise.background,
+        apu->noise.started_no_dac,
+        apu->noise.feedback,
+    };
+    unsigned i;
+
+    for (i = 0; i < APU_FIELDS; i++)
+        out[i] = have[i];
+}
+
+#endif /* GB_POST_BOOT_FIELDS_H */

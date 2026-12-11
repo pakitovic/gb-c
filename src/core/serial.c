@@ -30,12 +30,13 @@
  * with an SC write, which drives the stage low first (below), but the
  * reset without a boot ROM keeps it as the boot ROM leaves it, so that
  * both paths reach $0100 in the same state (phase-4.md, D9;
- * test_boot_handoff). */
+ * test_boot_handoff). The DMG-0's boot ROM reaches $0100 at counter $1830,
+ * after an even number of falls: low (docs/research/phase-12.md, D20). */
 void gb_serial_reset(gb_core_t *gb, int power_on)
 {
     gb->serial.sb = 0u;
     gb->serial.sc = 0u;
-    gb->serial.clock = power_on ? 0u : 1u;
+    gb->serial.clock = !power_on && gb->model != GB_MODEL_DMG_0;
     gb->serial.count = 0u;
     gb->serial.sent = 0u;
 }

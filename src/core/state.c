@@ -495,9 +495,8 @@ static void walk_cart(walker *w, gb_cart *c)
 }
 
 /* The header, then every unit in core.h's order, then the memories. The
- * model written is the one gb_init() accepts: gb_core_t holds no model
- * until phase 12 makes it state (docs/ROADMAP.md), when the header takes
- * the core's own (review of PR #159, S3). */
+ * model written is the core's own, and a state of another model is
+ * refused (docs/research/phase-12.md, D14). */
 static void walk(walker *w, gb_core_t *gb)
 {
     unsigned i;
@@ -506,7 +505,7 @@ static void walk(walker *w, gb_core_t *gb)
         need(w,
              field(w, (uint8_t)STATE_MAGIC[i], 1u) == (uint8_t)STATE_MAGIC[i]);
     need(w, field(w, STATE_VERSION, 4u) == STATE_VERSION);
-    need(w, field(w, GB_MODEL_DMG_B, 1u) == GB_MODEL_DMG_B);
+    need(w, field(w, gb->model, 1u) == gb->model);
     if (w->bad)
         return; /* another format: nothing after the header is read */
     walk_cpu(w, &gb->cpu);

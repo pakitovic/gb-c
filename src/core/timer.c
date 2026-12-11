@@ -84,6 +84,12 @@ static void sample_input(gb_timer *t)
  * M-cycle steps it (D4), so gb_reset() leaves it there. */
 #define POST_BOOT_COUNTER 0xABCCu
 
+/* The DMG-0's boot ROM takes 1,404,004 clocks more: $1830 at the same
+ * fetch, DIV = $18 in Pan Docs' table (tests/sameboy-compare/
+ * post-boot-dmg0.txt, gb-c's own run of dmg0_boot.bin;
+ * docs/research/phase-12.md, D20). */
+#define POST_BOOT_COUNTER_DMG_0 0x1830u
+
 /* At power-on SameBoy starts the counter at 8 on every model
  * (GB_set_internal_div_counter(gb, 8), gb.c:1768); no hardware source
  * gives it, so it is SameBoy's value, kept because the official boot ROM
@@ -94,7 +100,12 @@ void gb_timer_reset(gb_core_t *gb, int power_on)
 {
     gb_timer *t = &gb->timer;
 
-    t->counter = power_on ? POWER_ON_COUNTER : POST_BOOT_COUNTER;
+    if (power_on)
+        t->counter = POWER_ON_COUNTER;
+    else if (gb->model == GB_MODEL_DMG_0)
+        t->counter = POST_BOOT_COUNTER_DMG_0;
+    else
+        t->counter = POST_BOOT_COUNTER;
     t->tima = 0u;
     t->tma = 0u;
     t->tac = 0u;

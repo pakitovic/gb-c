@@ -7,6 +7,9 @@
 #         -DEXPECTED=<committed dump> -DOUTPUT=<regenerated dump>
 #         -P check_dump.cmake
 #
+# With -DMODEL=<model> instead of KIND, TOOL is gb-post-boot-dump and the
+# dump is gb-c's own (docs/research/phase-12.md, D20).
+#
 # A missing boot ROM prints "skipped" (the test's SKIP_REGULAR_EXPRESSION).
 
 if(NOT EXISTS "${BOOT_ROM}")
@@ -14,11 +17,17 @@ if(NOT EXISTS "${BOOT_ROM}")
   return()
 endif()
 
-execute_process(COMMAND "${TOOL}" dump --boot-rom "${BOOT_ROM}"
-                        --synthetic "${KIND}" --output "${OUTPUT}"
-                RESULT_VARIABLE rc)
+if(DEFINED MODEL)
+  set(KIND "${MODEL}")
+  execute_process(COMMAND "${TOOL}" "${MODEL}" "${BOOT_ROM}" "${OUTPUT}"
+                  RESULT_VARIABLE rc)
+else()
+  execute_process(COMMAND "${TOOL}" dump --boot-rom "${BOOT_ROM}"
+                          --synthetic "${KIND}" --output "${OUTPUT}"
+                  RESULT_VARIABLE rc)
+endif()
 if(NOT rc EQUAL 0)
-  message(FATAL_ERROR "sameboy-compare dump exited with ${rc}")
+  message(FATAL_ERROR "the dump tool exited with ${rc}")
 endif()
 
 execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files
@@ -29,7 +38,7 @@ if(NOT rc EQUAL 0)
   file(READ "${EXPECTED}" want)
   message(FATAL_ERROR "the regenerated dump differs from ${EXPECTED}.\n"
     "--- committed ---\n${want}--- regenerated (${OUTPUT}) ---\n${got}"
-    "If the SameBoy commit changed on purpose, review the difference and "
-    "commit the regenerated file.")
+    "If the SameBoy commit, or for a dump of gb-c's own the core, changed "
+    "on purpose, review the difference and commit the regenerated file.")
 endif()
 message(STATUS "${KIND}: identical to ${EXPECTED}")

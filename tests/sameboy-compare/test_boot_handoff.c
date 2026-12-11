@@ -15,10 +15,16 @@
  * bookkeeping for gb_run_frame(), and the RAM the boot ROM writes (VRAM,
  * the stack below $FFFE), which the core does not reproduce (D9).
  *
+ * Run once per model that has a boot ROM of its own, with that boot ROM
+ * (docs/research/phase-12.md, D20): for the DMG-0, whose post-boot state
+ * is gb-c's own, this is the test that ties gb_reset() to the boot ROM.
+ *
  * Needs the boot ROM: exits 77 (skipped) without it.
  */
 #include "core.h"
 #include "gbt.h"
+#include "model.h"
+#include "post_boot_fields.h"
 #include "rom.h"
 
 #include <stdio.h>
@@ -28,6 +34,7 @@
 #define EXIT_SKIPPED 77
 
 static const char *boot_path;
+static gb_model model;
 static uint8_t boot_rom[GB_DMG_BOOT_ROM_SIZE];
 
 typedef struct bench {
@@ -60,7 +67,7 @@ static bench *bench_at_handoff(gbsc_rom_kind kind, int with_boot_rom)
     gbsc_make_rom(b->rom, kind);
     b->memory = malloc(gb_core_size());
     if (b->memory == NULL
-        || gb_init(b->memory, gb_core_size(), GB_MODEL_DMG_B, &b->gb) != GB_OK
+        || gb_init(b->memory, gb_core_size(), model, &b->gb) != GB_OK
         || gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK
         || (with_boot_rom
             && gb_load_boot_rom(b->gb, boot_rom, sizeof boot_rom) != GB_OK))
@@ -98,9 +105,11 @@ static void check_handoff(gbt_ctx *t, gbsc_rom_kind kind)
     /* The boot ROM path has run the NOP at $0100; the reset path runs it
      * too, so both stand at $0101 with every clock handed out. The boot
      * ROM path's clock count is SameBoy's CY at $0100, the end of that
-     * fetch (tests/sameboy-compare/post-boot-dmg-*.txt). */
+     * fetch (tests/sameboy-compare/post-boot-dmg-*.txt), and for the
+     * DMG-0 gb-c's own (post-boot-dmg0.txt). */
     gb_step(without->gb);
-    GBT_CHECK(t, booted->clocks == 23440328u);
+    GBT_CHECK(t, booted->clocks
+                     == (model == GB_MODEL_DMG_0 ? 24844332u : 23440328u));
     GBT_CHECK(t, reset->clocks == 4u);
 
     SAME(t, cpu.a);
@@ -150,6 +159,18 @@ static void check_handoff(gbt_ctx *t, gbsc_rom_kind kind)
     SAME(t, ppu.stat_line);
     SAME(t, ppu.wy_triggered);
     SAME(t, ppu.frame_hidden);
+    SAME(t, ppu.window_y);
+    {
+        unsigned have[APU_FIELDS], want[APU_FIELDS];
+        unsigned i;
+
+        apu_fields(booted, want);
+        apu_fields(reset, have);
+        for (i = 0; i < APU_FIELDS; i++)
+            if (!GBT_CHECK(t, have[i] == want[i]))
+                fprintf(stderr, "  APU %s: boot ROM %X, reset %X\n",
+                        apu_names[i], want[i], have[i]);
+    }
     bench_free(with);
     bench_free(without);
 }
@@ -173,11 +194,12 @@ int main(int argc, char **argv)
     FILE *f;
     size_t n;
 
-    if (argc != 2) {
-        fputs("usage: test_boot_handoff DMG_BOOT_ROM\n", stderr);
+    if (argc != 3 || rt_model_parse(argv[1]) == RT_MODEL_NONE) {
+        fputs("usage: test_boot_handoff MODEL BOOT_ROM\n", stderr);
         return 2;
     }
-    boot_path = argv[1];
+    model = (gb_model)rt_model_core(rt_model_parse(argv[1]));
+    boot_path = argv[2];
     f = fopen(boot_path, "rb");
     if (f == NULL) {
         printf("skipped: %s is missing\n", boot_path);

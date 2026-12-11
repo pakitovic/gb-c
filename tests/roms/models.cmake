@@ -26,10 +26,11 @@
 # is empty when the phase closes: its list registers it apart for that
 # model with its own EXPECT (GB_ROM_MODEL_OWN, below).
 #
-# Phase 12 starts with its three models pending (phase-12.md, D17, first
-# step): the tools take --model and the lists name the models, but the
-# core holds a DMG-B only.
-set(GB_ROM_PENDING_MODELS dmg-0 dmg-c mgb)
+# Phase 12 started with its three models pending (phase-12.md, D17, first
+# step): the tools took --model and the lists named the models, but the
+# core held a DMG-B only. The third step landed the DMG-0, whose gate
+# tests all pass with it, so none of them moved to GB_ROM_PENDING.
+set(GB_ROM_PENDING_MODELS dmg-c mgb)
 
 # GB_ROM_MODEL_HELD_OUT: the <name>@<model> registrations that are
 # held-out instead of gate (phase-12.md, D24), disabled until the phase

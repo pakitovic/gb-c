@@ -18,6 +18,10 @@ int gbt_scramble_core(gb_core_t *gb, uint8_t pattern)
     memcpy(keep, gb, sizeof *keep);
     memset(gb, pattern, sizeof *gb);
 
+    /* What gb_init() chose: a load checks the state's model against it
+     * and never sets it (docs/research/phase-12.md, D14). */
+    gb->model = keep->model;
+
     /* What a state leaves out (M2): lent, or not emulated state. */
     gb->callbacks = keep->callbacks;
     gb->framebuffer = keep->framebuffer;

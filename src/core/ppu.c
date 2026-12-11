@@ -1388,6 +1388,15 @@ uint8_t gb_ppu_oam_row(const gb_core_t *gb)
 #define POST_BOOT_LINE (FRAME_LINES - 1u)
 #define POST_BOOT_DOT  (LINE_DOTS - 53u)
 
+/* The DMG-0's boot ROM hands over earlier in the vertical blank: line 145,
+ * dot 99, where gb-c's own run of dmg0_boot.bin stands at the same fetch
+ * (tests/sameboy-compare/post-boot-dmg0.txt; docs/research/phase-12.md,
+ * D20: SameBoy has no DMG-0). LY reads $91 and STAT $81 there, as Pan
+ * Docs' table has them ("Power Up Sequence", DMG0 column), and the
+ * comparator sees 145, so LYC = 0 does not match. */
+#define POST_BOOT_LINE_DMG_0 145u
+#define POST_BOOT_DOT_DMG_0  99u
+
 /* At power-on every register is 0, so the LCD is off, but OBP0 and OBP1,
  * $FF as after the boot ROM; SameBoy clears its whole state
  * (GB_reset_internal, gb.c:1716) and sets those two (gb.c:1781-1783).
@@ -1441,6 +1450,12 @@ void gb_ppu_reset(gb_core_t *gb, int power_on_state)
     p->wy_check_in = 0u;
     p->window_y = 0xFFu; /* line 143 started it over */
     p->wx_triggered = 0u;
+    if (gb->model == GB_MODEL_DMG_0) {
+        p->line = POST_BOOT_LINE_DMG_0;
+        p->dot = POST_BOOT_DOT_DMG_0;
+        p->ly = POST_BOOT_LINE_DMG_0;
+        p->ly_cmp = POST_BOOT_LINE_DMG_0;
+    }
     stat_update(gb);
 }
 

@@ -302,6 +302,21 @@ void gb_apu_reset(gb_core_t *gb, int power_on)
         apu->noise.alignment = 0xC6u;
         apu->square[1].countdown = 0xFFFFu;
         apu->wave.shift = 4u;
+        /* The DMG-0's boot ROM plays the same chime and hands over
+         * 1,404,004 clocks later in it: the counts that run with time
+         * stand elsewhere (tests/sameboy-compare/post-boot-dmg0.txt,
+         * gb-c's own run of dmg0_boot.bin; docs/research/phase-12.md,
+         * D20). */
+        if (gb->model == GB_MODEL_DMG_0) {
+            apu->div_divider = 0xBCu;
+            apu->sweep_countdown = 5u;
+            ch1->countdown = 0x1Fu;
+            ch1->index = 4u;
+            ch1->env.countdown = 2u;
+            apu->square[1].env.countdown = 1u;
+            apu->noise.env.countdown = 1u;
+            apu->noise.alignment = 0xF8u;
+        }
     }
     gb_apu_report_all(gb);
 }
