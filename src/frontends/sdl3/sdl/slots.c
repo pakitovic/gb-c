@@ -69,7 +69,7 @@ void gbs_load_state(gbs_app *app, unsigned slot)
 {
     size_t capacity =
         GB_PERSIST_STATE_HEADER_SIZE + gb_state_size(gbf_loop_core(app->loop));
-    const uint8_t *state;
+    const uint8_t *state = NULL;
     size_t file_size = 0, state_size = 0;
     gb_persist_status s;
     char path[GBS_PATH];

@@ -291,7 +291,7 @@ static int load_state(gbf_loop *loop, const uint8_t *rom_sha256,
     size_t capacity =
         GB_PERSIST_STATE_HEADER_SIZE + gb_state_size(gbf_loop_core(loop));
     uint8_t *file = malloc(capacity);
-    const uint8_t *core_state;
+    const uint8_t *core_state = NULL;
     size_t file_size, state_size;
     int status = 0;
 
