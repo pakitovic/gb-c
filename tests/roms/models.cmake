@@ -29,8 +29,11 @@
 # Phase 12 started with its three models pending (phase-12.md, D17, first
 # step): the tools took --model and the lists named the models, but the
 # core held a DMG-B only. The third step landed the DMG-0, whose gate
-# tests all pass with it, so none of them moved to GB_ROM_PENDING.
-set(GB_ROM_PENDING_MODELS dmg-c mgb)
+# tests all pass with it, so none of them moved to GB_ROM_PENDING. The
+# fifth landed the DMG-C (D13): its two tests of the first pixel of a
+# line waited in GB_ROM_PENDING for that mechanism, which the sixth step
+# landed (D19), and D18's three are registered EXPECT fail by their lists.
+set(GB_ROM_PENDING_MODELS mgb)
 
 # GB_ROM_MODEL_HELD_OUT: the <name>@<model> registrations that are
 # held-out instead of gate (phase-12.md, D24), disabled until the phase
@@ -49,7 +52,10 @@ set(GB_ROM_MODEL_HELD_OUT
 # make, because the test's list registers that name itself with other
 # arguments. D24's two held-out tests of the DMG-0 run from its boot ROM,
 # which their DMG-B registrations do not run: dmg-acid2 (acid.cmake) and
-# Mooneye's intr_2_mode0_timing_sprites (mooneye.cmake).
+# Mooneye's intr_2_mode0_timing_sprites (mooneye.cmake). AGE's two OAM
+# tests fail on the DMG-C and keep an EXPECT fail there (D18; age.cmake).
 set(GB_ROM_MODEL_OWN
   dmg-acid2@dmg-0
-  mooneye-acceptance-ppu-intr-2-mode0-timing-sprites@dmg-0)
+  mooneye-acceptance-ppu-intr-2-mode0-timing-sprites@dmg-0
+  age-oam-read-dmgc-cgbbc@dmg-c
+  age-oam-write-dmgc@dmg-c)

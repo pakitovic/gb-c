@@ -87,3 +87,20 @@ foreach(rom
     MODELS dmg-c
     LABELS held-out)
 endforeach()
+
+# The two OAM tests on the DMG-C (D18): registered apart
+# (GB_ROM_MODEL_OWN, models.cmake), EXPECT fail. The core's OAM corruption
+# bug is SameBoy's DMG-B on every DMG model, and SameBoy calls its
+# patterns revision and instance specific; they are researched in the
+# phase and either explained as a mechanism of the DMG-C or kept so.
+foreach(rom oam/oam-read-dmgC-cgbBC oam/oam-write-dmgC)
+  get_filename_component(name "${rom}" NAME)
+  string(TOLOWER "${name}" name)
+  gb_rom_test(age-${name}@dmg-c PHASE 12
+    SOURCE game-boy-test-roms
+    ROM age-test-roms/${rom}.gb
+    MODEL dmg-c
+    DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 180
+    EXPECT fail
+    LABELS gate model-dmg-c)
+endforeach()
