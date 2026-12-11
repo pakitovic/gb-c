@@ -870,15 +870,21 @@ static void output_pixel(gb_core_t *gb, uint8_t colour, uint8_t obj)
  * apart from the other 159. The gap: every case uses shades 0 and 3, so
  * the AND is not told apart from "the lighter shade wins"; a test that
  * changes BGP between shades 1 and 2 at that boundary would settle it.
- * Every DMG revision takes it, one mechanism; the MGB does not, since no
- * reference taken on one shows it and its oracle is SameBoy (D4). A
+ * The second dot is the next dot of mode 3 whatever it does, a pixel, an
+ * object fetch or a window start: no reference has an object at X = 0 or
+ * 1 on that boundary to tell it from the dot pixel 1 leaves.
+ * The DMG-0, the DMG-B and the DMG-C take it, one mechanism, and no other
+ * model: no reference taken on an MGB shows it and its oracle is SameBoy
+ * (D4). A
  * batched line never needs it: its registers do not change. The pixel is
  * held as output_pixel() masked it, by the debug layers. */
 static void first_pixel_hold(gb_core_t *gb, uint8_t colour, uint8_t obj)
 {
     gb_ppu *p = &gb->ppu;
 
-    if (p->lcd_x != 1u || gb->model == GB_MODEL_MGB)
+    if (p->lcd_x != 1u
+        || (gb->model != GB_MODEL_DMG_0 && gb->model != GB_MODEL_DMG_B
+            && gb->model != GB_MODEL_DMG_C))
         return;
     p->first_px = 1u;
     p->first_px_colour = colour & gb->layer_bg_mask[p->fifo_window];

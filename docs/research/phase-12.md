@@ -508,8 +508,9 @@ mixing it again, with `LCDC` and the palettes as that dot finds them, and
 column 0 becomes the bitwise AND of the two shades
 (`first_pixel_capture()`). The next dot is the next dot of mode 3 whatever
 it does, a pixel, an object fetch or a window start. The MGB keeps the
-first dot's shade, read from the core's model where the pixel is held
-(D8). A batched line never holds a pixel: nothing changes its registers,
+first dot's shade: the pixel is held on the DMG-0, the DMG-B and the
+DMG-C only, read from the core's model there (D8), so a later model does
+not take the rule unseen. A batched line never holds a pixel: nothing changes its registers,
 and a write that would first replays its dots one by one, the hold among
 them. H1 is untouched.
 
@@ -531,8 +532,12 @@ What moved, and nothing else did (dev preset with SameBoy, 2,397 tests):
 - `sameboy_frames_objects-tall`, whose ROM writes `LCDC.0` between pixel
   0's dot and the next one, differs from SameBoy at frame 1,009, line 18,
   column 0: SameBoy's shade 2 against gb-c's 0. It is registered by that
-  difference, frame, line and both shades, so any other change turns it
-  red.
+  difference, frame, line and both shades. The tool stops at the first
+  frame that differs, so a second test,
+  `sameboy_frames_objects-tall_but-column-0`, compares all 1,700 frames
+  with column 0 left out (`sameboy-compare frames --skip-columns 1`): the
+  rest of the picture agrees with SameBoy in every frame (review of
+  PR #177, B1).
 - Mealybug `m3_lcdc_obj_en_change` no longer needs H1. Its last 2
   pixels, column 0, were what H1's pixel 0 case gave (`docs/HACKS.md`);
   the rule gives them by itself, so the build without `GB_HACKS` passes
