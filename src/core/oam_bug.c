@@ -12,7 +12,7 @@
  * from a list of opcodes"). Each trigger asks for the row with the PPU
  * caught up to the start of its M-cycle, as SameBoy's cycle_write and
  * cycle_oam_bug apply their pending clocks first (sm83_cpu.c:113-135,
- * 326-333; D3). DMG only: gb_core_t holds a DMG-B (D1).
+ * 326-333; D3). DMG and MGB only: the CGB does not have the bug (D1).
  *
  * The bus (bus.c) decides which trigger an access is, from the PPU's
  * locks and the OAM DMA, and calls in here; this file only changes OAM.
@@ -66,7 +66,8 @@ void gb_oam_bug_write(gb_core_t *gb)
  *     prev[0] takes the DMG-B formula of its row (below), then prev is
  *     copied over prev2 and prev4;
  * and then prev is copied over the row, and row $80 over row $00. The
- * MGB and SGB2 branches wait for their phases (D7). */
+ * MGB's branches are marked where they differ (docs/research/phase-12.md,
+ * M3, c to e); the SGB2's wait for its phase (D7). */
 static uint8_t oam_bug_tertiary(uint8_t row, uint8_t a, uint8_t b, uint8_t c,
                                 uint8_t d, uint8_t e)
 {
@@ -104,6 +105,13 @@ void gb_oam_bug_read(gb_core_t *gb)
 
             oam[row - 8u + i] = (uint8_t)((prev & (prev2 | cur | prev_2))
                                           | (prev2 & cur & prev_2));
+        } else if (kind == 0x00u && gb->model == GB_MODEL_MGB) {
+            /* The MGB: bitwise_glitch_tertiary_read_3 on all four rows,
+             * "rather simplified" (memory.c:207-210; phase-12.md, M3,
+             * c). */
+            oam[row - 8u + i] =
+                oam_bug_tertiary(0x60u, cur, prev_2, prev, oam[row - 16u + i],
+                                 oam[row - 32u + i]);
         } else if (kind == 0x00u && row == 0x40u) {
             /* bitwise_glitch_quaternary_read_dmg, which SameBoy's author
              * found non-deterministic on their DMG and takes from "the
@@ -132,9 +140,11 @@ void gb_oam_bug_read(gb_core_t *gb)
             oam[row - 32u + i] = oam[row - 8u + i];
         oam[row + i] = oam[row - 8u + i];
     }
-    if (row == 0x80u)
+    /* Row $80 lands on row $00 too, and on the MGB so does row $40
+     * (memory.c:242-247; phase-12.md, M3, d). */
+    if (row == 0x80u || (gb->model == GB_MODEL_MGB && row == 0x40u))
         for (i = 0; i < 8u; i++)
-            oam[i] = oam[0x80u + i];
+            oam[i] = oam[row + i];
 }
 
 /* The mode 2 edges, SameBoy's DMG address-dependent cases (read_high_
@@ -178,8 +188,10 @@ void gb_oam_bug_edge_read(gb_core_t *gb, uint16_t addr)
         for (i = 0; i < 2u; i++) {
             uint8_t wa = oam[0x9Cu + i], wb = oam[t + i], wc = oam[r + i];
 
-            if ((a & 6u) == 0u) /* DMG family */
-                oam[t + i] = maj(wa, wb, wc);
+            if ((a & 6u) == 0u) /* the MGB: bitwise_glitch_read (M3, e) */
+                oam[t + i] = gb->model == GB_MODEL_MGB
+                                 ? (uint8_t)(wb | (wa & wc))
+                                 : maj(wa, wb, wc);
             else if ((a & 6u) == 2u) /* c: the word at addr */
                 oam[t + i] = maj(wa, wb, oam[(a & 0xFEu) + i]);
             else if ((a & 6u) == 6u) /* bitwise_glitch_read */

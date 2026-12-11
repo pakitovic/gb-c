@@ -18,13 +18,13 @@
  * gb-c. Switch bounce and the opposing-direction mask stay out (D3).
  *
  * A write that stops selecting a row switches late (M3; SameBoy
- * memory.c:1597-1625, joypad.c:223-231, DMG only): bits 5-4 read the new
- * selection at once, but for a while the rows wired are those the old or
+ * memory.c:1597-1625, joypad.c:223-231, DMG and MGB only): bits 5-4 read the
+ * new selection at once, but for a while the rows wired are those the old or
  * the new selection picks, and only then the new ones. A row the CPU
  * selects is pulled low at once; one it stops selecting is let go, and
  * its select line takes time to rise back, which is how gb-c reads
  * SameBoy's timings (no hardware source found): 24 clocks for the d-pad's
- * P14, 12 for the buttons' P15.
+ * P14, 12 for the buttons' P15, and fewer on the MGB (below).
  */
 #include "core.h"
 
@@ -41,6 +41,14 @@
  * 553). */
 #define P14_RISE 24u
 #define P15_RISE 12u
+
+/* The MGB's rise sooner (memory.c:1607, 1614-1616; docs/research/
+ * phase-12.md, M3, f): SameBoy takes 16 of its units, 8 clocks, off every
+ * delay, after giving 56 instead of 48 to its case $6, the write that
+ * lets go of P14 while it pulls P15 low (20 -> 10). */
+#define MGB_P14_RISE 16u
+#define MGB_P14_SWAP 20u
+#define MGB_P15_RISE 4u
 
 /* The lines as the matrix drives them now (SameBoy GB_update_joyp,
  * joypad.c:85-134, with no SGB): each selected row pulls low the lines of
@@ -133,16 +141,23 @@ void gb_joypad_write(gb_core_t *gb, uint8_t value)
     gb_joypad *j = &gb->joypad;
     uint8_t select = (uint8_t)(value & SELECT);
     unsigned rising;
+    uint8_t p14_rise = P14_RISE, p15_rise = P15_RISE;
 
     if (select == j->wired)
         return;
     if (j->delay)
         j->wired = j->select;
     rising = select & ~j->wired & SELECT;
+    if (gb->model == GB_MODEL_MGB) {
+        if (rising & P14)
+            p14_rise =
+                select == P14 && j->wired == P15 ? MGB_P14_SWAP : MGB_P14_RISE;
+        p15_rise = MGB_P15_RISE;
+    }
     if (rising & P14) /* no switch left can be longer */
-        j->delay = P14_RISE;
-    else if (rising && j->delay < P15_RISE)
-        j->delay = P15_RISE;
+        j->delay = p14_rise;
+    else if (rising && j->delay < p15_rise)
+        j->delay = p15_rise;
     j->select = select;
     j->wired = j->delay ? (uint8_t)(select & j->wired) : select;
     update_lines(gb);
