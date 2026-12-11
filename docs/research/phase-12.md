@@ -799,7 +799,7 @@ each pinned digest on the boot ROM the build fetched, skipped where it
 could not be. The SDL layer has no unit tests, as in phase 9: the gate's
 line for it is the maintainer's check with each boot ROM.
 
-The frontend has 5,921 lines (the `.c` and `.h` files under
+The frontend has 5,927 lines (the `.c` and `.h` files under
 `src/frontends/sdl3/`) against its indicative 6,500 (`AGENTS.md`), 5,676
 before this step.
 
