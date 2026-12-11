@@ -46,7 +46,11 @@ void gbs_save_state(gbs_app *app, unsigned slot)
     char text[32];
     uint8_t *file;
 
-    if (!app->have_rom || slot_path(app, slot, path, sizeof path) != 0)
+    if (!app->have_rom) {
+        gbs_error(app, "No ROM loaded");
+        return;
+    }
+    if (slot_path(app, slot, path, sizeof path) != 0)
         return;
     file = SDL_malloc(file_size);
     if (file == NULL) {
@@ -79,7 +83,11 @@ void gbs_load_state(gbs_app *app, unsigned slot)
     char text[32];
     uint8_t *file;
 
-    if (!app->have_rom || slot_path(app, slot, path, sizeof path) != 0)
+    if (!app->have_rom) {
+        gbs_error(app, "No ROM loaded");
+        return;
+    }
+    if (slot_path(app, slot, path, sizeof path) != 0)
         return;
     file = SDL_malloc(capacity);
     if (file == NULL) {
