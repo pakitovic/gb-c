@@ -27,10 +27,13 @@
  * move, the button bound to A enters and those bound to B and to the
  * menu go back, whatever their position (SDL/gui.c:2531-2539; Start does
  * nothing there, as in SameBoy). The menu's own key goes back too. Backspace
- * and Delete clear a binding or a folder.
+ * and Delete clear a binding or a folder, and so does the gamepad button
+ * bound to Select (gb-c's: a gamepad has no Delete key), but for the
+ * gamepad's own A, B and menu bindings, which only the keyboard clears.
  *
  * A binding waits for the next key (with its modifiers) or gamepad
- * button; Escape cancels the wait, so Escape itself cannot be bound.
+ * button, a trigger pressed past its threshold counting as a button;
+ * Escape cancels the wait, so Escape itself cannot be bound.
  *
  * Drawing (D30): SDL's 8x8 debug font in the picture's 160x144 logical
  * space, 20 columns and 18 lines, over the picture darkened; the title
@@ -132,9 +135,9 @@ static const char *const rumble_names[] = {"Off", "Weak", "Strong"};
 static const gbf_menu_item root_items[] = {
     ACTION("Resume", DO_RESUME),
     ACTION("Open ROM", DO_OPEN),
+    PAGE("Recent ROMs", PAGE_RECENT),
     PAGE("Save state", PAGE_SAVE_STATE),
     PAGE("Load state", PAGE_LOAD_STATE),
-    PAGE("Recent ROMs", PAGE_RECENT),
     PAGE("Options", PAGE_OPTIONS),
     PAGE("Debug", PAGE_DEBUG),
     ACTION("Reset", DO_RESET),
@@ -515,9 +518,10 @@ static void capture_key(gbs_app *app, const SDL_KeyboardEvent *k)
     handle(app, gbf_menu_bind(&app->menu, text));
 }
 
-static void capture_button(gbs_app *app, SDL_GamepadButton b)
+/* A gamepad button, or a trigger pressed past its threshold. */
+static void capture_button(gbs_app *app, int control)
 {
-    const char *name = SDL_GetGamepadStringForButton(b);
+    const char *name = gbs_pad_name(control);
 
     if (strncmp(app->menu.capturing, "pad.", 4) != 0 || name == NULL)
         return;
@@ -582,9 +586,20 @@ static void key_down(gbs_app *app, const SDL_KeyboardEvent *k)
         app->quit = 1;
 }
 
-static void button_down(gbs_app *app, SDL_GamepadButton b)
+/* The gamepad alone never clears the buttons that enter and go back in
+ * the menu, or it could no longer leave it; the keyboard still can. */
+static int keeps_pad_role(const gbs_app *app)
 {
-    const SDL_GamepadButton *pad = app->options.pad;
+    const char *key = gbf_menu_selected_key(&app->menu);
+
+    return key != NULL
+           && (strcmp(key, "pad.a") == 0 || strcmp(key, "pad.b") == 0
+               || strcmp(key, "pad.menu") == 0);
+}
+
+static void button_down(gbs_app *app, int b)
+{
+    const int *pad = app->options.pad;
 
     if (b == SDL_GAMEPAD_BUTTON_DPAD_UP)
         input(app, GBF_MENU_UP);
@@ -595,10 +610,12 @@ static void button_down(gbs_app *app, SDL_GamepadButton b)
     else if (b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT)
         input(app, GBF_MENU_RIGHT);
     else {
-        const gbf_menu_pad roles = {pad[GBS_A], pad[GBS_B], pad[GBS_MENU]};
+        const gbf_menu_pad roles = {pad[GBS_A], pad[GBS_B], pad[GBS_MENU],
+                                    pad[GBS_SELECT]};
         gbf_menu_input in;
 
-        if (gbf_menu_pad_button(&roles, (int)b, &in))
+        if (gbf_menu_pad_button(&roles, b, &in)
+            && !(in == GBF_MENU_CLEAR && keeps_pad_role(app)))
             input(app, in);
     }
 }
@@ -640,14 +657,26 @@ int gbs_menu_event(gbs_app *app, const SDL_Event *e)
         return 1;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         if (app->menu.capturing != NULL)
-            capture_button(app, (SDL_GamepadButton)e->gbutton.button);
+            capture_button(app, (int)e->gbutton.button);
         else
-            button_down(app, (SDL_GamepadButton)e->gbutton.button);
+            button_down(app, (int)e->gbutton.button);
         return 1;
-    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-        if (app->menu.capturing == NULL)
-            axis(app, (SDL_GamepadAxis)e->gaxis.axis, e->gaxis.value);
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+        SDL_GamepadAxis a = (SDL_GamepadAxis)e->gaxis.axis;
+        int down = 0;
+        int trigger = gbs_input_trigger(app, a, e->gaxis.value, &down);
+
+        if (trigger != GBS_PAD_NONE) {
+            if (!down)
+                return 1;
+            if (app->menu.capturing != NULL)
+                capture_button(app, trigger);
+            else
+                button_down(app, trigger);
+        } else if (app->menu.capturing == NULL)
+            axis(app, a, e->gaxis.value);
         return 1;
+    }
     default:
         return 0; /* gamepads added or removed, focus: input.c */
     }
