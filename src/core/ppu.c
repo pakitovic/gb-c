@@ -501,10 +501,13 @@ static void fetcher_step(gb_core_t *gb)
  * pixels are thrown away, and with SCX % 8 != 0 one dot later. A DMG also
  * starts it when WX is 6 more, if WX did not change on this clock (a start
  * missed at 7 more, after LCDC.5 or WY's condition turned on): the screen
- * then loses a column, "LCD-PPU horizontal desync" (display.c:1900-1909).
+ * then loses a column, "LCD-PPU horizontal desync" (display.c:1900-1909),
+ * which SameBoy gives its DMG family only: the MGB starts the window
+ * there and keeps the column (display.c:1904; phase-12.md, M3, i).
  * Returns 1 when this dot does nothing else. */
-static unsigned window_check(gb_ppu *p)
+static unsigned window_check(gb_core_t *gb)
 {
+    gb_ppu *p = &gb->ppu;
     unsigned start = 0u;
 
     if (p->wx_triggered || !p->wy_triggered || !(p->lcdc & LCDC_WIN_ON))
@@ -518,7 +521,7 @@ static unsigned window_check(gb_ppu *p)
             start = 1u;
         } else if (p->wx == (uint8_t)(p->x_pos + 6u) && !p->wx_just_changed) {
             start = 1u;
-            if (p->lcd_x > 0u)
+            if (gb->model != GB_MODEL_MGB && p->lcd_x > 0u)
                 p->lcd_x--;
         }
     }
@@ -722,7 +725,10 @@ static void object_fetch_abort(gb_ppu *p, uint8_t value)
  * H1). */
 int gb_ppu_obj_clear_lands_early(const gb_core_t *gb)
 {
-    return gb->ppu.x_pos == 0u || object_fetching(&gb->ppu);
+    /* The MGB has no pixel 0 case (sm83_cpu.c:230; phase-12.md, M3, g,
+     * D11; sameboy_frames_objects-lcdc1-e16 to -e20 on that model). */
+    return (gb->model != GB_MODEL_MGB && gb->ppu.x_pos == 0u)
+           || object_fetching(&gb->ppu);
 }
 
 /* HACK: a DMG STAT write is $FF for one clock and then the value (bus.c,
@@ -924,7 +930,7 @@ static void mode3_dot(gb_core_t *gb)
         return;
     }
     if (p->obj_step == PPU_OBJ_NONE) {
-        if (window_check(p))
+        if (window_check(gb))
             return;
         if (p->wx_triggered && !p->window_fetching
             && p->wx == (uint8_t)(p->x_pos + 7u)

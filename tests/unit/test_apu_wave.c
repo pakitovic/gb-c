@@ -65,7 +65,7 @@ static void on_audio(void *user, uint64_t clock, gb_audio_what what,
     }
 }
 
-static bench *bench_new(void)
+static bench *bench_new_model(gb_model model)
 {
     bench *b = calloc(1, sizeof *b);
     gb_callbacks cb;
@@ -74,7 +74,7 @@ static bench *bench_new(void)
         abort();
     b->memory = malloc(gb_core_size());
     if (b->memory == NULL
-        || gb_init(b->memory, gb_core_size(), GB_MODEL_DMG_B, &b->gb) != GB_OK
+        || gb_init(b->memory, gb_core_size(), model, &b->gb) != GB_OK
         || gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
         abort();
     memset(&cb, 0, sizeof cb);
@@ -82,6 +82,11 @@ static bench *bench_new(void)
     cb.audio = on_audio;
     gb_set_callbacks(b->gb, &cb);
     return b;
+}
+
+static bench *bench_new(void)
+{
+    return bench_new_model(GB_MODEL_DMG_B);
 }
 
 static void bench_free(bench *b)
@@ -339,6 +344,75 @@ static void test_retrigger_corrupts(gbt_ctx *t)
     bench_free(b);
 }
 
+/* The MGB's retrigger (docs/research/phase-12.md, M3, h; SameBoy NR34,
+ * apu.c:2101, its author's Game Boy Light): always the source-byte
+ * corruption, with no plain copy in the first block. There the block's
+ * first byte is byte 0 itself, the majority of byte 0, byte 0 and the
+ * byte about to be read is byte 0, and the block is copied over itself:
+ * where a DMG-B's byte 0 takes a byte 1-3, the MGB's wave RAM does not
+ * change. Past the first block both corrupt alike. CH3 plays at three
+ * periods and is retriggered after 0-7 NOPs, so the retrigger meets a
+ * read due in the first block and in later ones; `out` gets wave RAM
+ * after CH3 is turned off. */
+static void retrigger_on(gb_model model, uint8_t period_low, unsigned nops,
+                         uint8_t *out)
+{
+    bench *b = bench_new_model(model);
+    size_t pc = 0x0100u;
+    unsigned i;
+
+    memset(b->rom, 0, sizeof b->rom);
+    pc = put_write(b->rom, pc, NR30, 0x00u);
+    for (i = 0; i < 16u; i++)
+        pc = put_write(b->rom, pc, (uint8_t)(0x30u + i),
+                       (uint8_t)(0x11u * i ^ 0xA5u));
+    pc = put_write(b->rom, pc, NR30, 0x80u);
+    pc = put_write(b->rom, pc, NR33, period_low);
+    pc = put_write(b->rom, pc, NR34, 0x87u);
+    pc += nops; /* NOPs */
+    pc = put_write(b->rom, pc, NR34, 0x87u);
+    pc = put_write(b->rom, pc, NR30, 0x00u);
+    b->rom[pc++] = 0x18u; /* JR -2 */
+    b->rom[pc] = 0xFEu;
+    run_rom(b, 4000u);
+    for (i = 0; i < 16u; i++)
+        out[i] = wave(b, i);
+    bench_free(b);
+}
+
+static void test_retrigger_mgb(gbt_ctx *t)
+{
+    static const uint8_t periods[] = {0xFFu, 0xFEu, 0xFDu, 0xFCu, 0xF8u};
+    unsigned p, nops, i, copies = 0u, blocks = 0u;
+
+    for (p = 0; p < sizeof periods; p++)
+        for (nops = 0; nops < 8u; nops++) {
+            uint8_t dmg[16], mgb[16], was[16];
+            int first, same = 1, unchanged = 1;
+
+            retrigger_on(GB_MODEL_DMG_B, periods[p], nops, dmg);
+            retrigger_on(GB_MODEL_MGB, periods[p], nops, mgb);
+            for (i = 0; i < 16u; i++) {
+                was[i] = (uint8_t)(0x11u * i ^ 0xA5u);
+                same = same && dmg[i] == mgb[i];
+                unchanged = unchanged && mgb[i] == was[i];
+            }
+            /* The DMG-B's plain copy: byte 0 alone took a byte 1-3. */
+            first =
+                dmg[0] != was[0] && dmg[1] == was[1]
+                && (dmg[0] == was[1] || dmg[0] == was[2] || dmg[0] == was[3]);
+            if (first) {
+                copies++;
+                GBT_CHECK(t, unchanged);
+            } else {
+                blocks += dmg[1] != was[1];
+                GBT_CHECK(t, same);
+            }
+        }
+    GBT_CHECK(t, copies > 0u);
+    GBT_CHECK(t, blocks > 0u);
+}
+
 /* CH3's length counts 256 steps, not 64 (Pan Docs, "Length timer"): from
  * length 0 a trigger loads 256, so CH3 still plays after 64 length clocks
  * and stops after 256. */
@@ -511,6 +585,7 @@ int main(void)
         {"wave RAM writes reach CH3's byte while it plays",
          test_write_while_playing},
         {"a retrigger corrupts wave RAM", test_retrigger_corrupts},
+        {"the MGB's retrigger never plain-copies", test_retrigger_mgb},
         {"CH3's length counts 256", test_length_256},
         {"an expired CH3 reads the bus high", test_expired_reads_bus_high},
         {"a high-bus read inside a run fills the buffer",

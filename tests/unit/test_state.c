@@ -1026,10 +1026,10 @@ static void test_cuts_in_stop(gbt_ctx *t)
 static void test_models(gbt_ctx *t)
 {
     bench *dmg_b = bench_new(0x00u, 0x00u, nops, sizeof nops, 0);
-    bench *dmg_a, *dmg_0, *other_0;
+    bench *dmg_a, *dmg_0, *other_0, *mgb, *mgl;
     size_t size = gb_state_size(dmg_b->gb);
     layout l;
-    uint8_t *sb, *sa, *s0;
+    uint8_t *sb, *sa, *s0, *sm, *sl;
 
     layout_of(&l, dmg_b->gb);
     GBT_CHECK(t, GB_MODEL_DMG_A == GB_MODEL_DMG_B);
@@ -1039,6 +1039,10 @@ static void test_models(gbt_ctx *t)
     bench_model = GB_MODEL_DMG_0;
     dmg_0 = bench_new(0x00u, 0x00u, nops, sizeof nops, 0);
     other_0 = bench_new(0x00u, 0x00u, nops, sizeof nops, 0);
+    bench_model = GB_MODEL_MGB;
+    mgb = bench_new(0x00u, 0x00u, nops, sizeof nops, 0);
+    bench_model = GB_MODEL_MGL;
+    mgl = bench_new(0x00u, 0x00u, nops, sizeof nops, 0);
     bench_model = GB_MODEL_DMG_B;
 
     steps(dmg_b, 3000u);
@@ -1047,6 +1051,10 @@ static void test_models(gbt_ctx *t)
     sb = save(dmg_b);
     sa = save(dmg_a);
     s0 = save(dmg_0);
+    steps(mgb, 3000u);
+    steps(mgl, 3000u);
+    sm = save(mgb);
+    sl = save(mgl);
     GBT_CHECK(t, gb_state_size(dmg_0->gb) == size);
     GBT_CHECK(t, memcmp(sa, sb, size) == 0);
     GBT_CHECK(t, sb[find(&l, "header", "model")->offset] == GB_MODEL_DMG_B);
@@ -1060,9 +1068,25 @@ static void test_models(gbt_ctx *t)
     steps(dmg_b, 500u);
     GBT_CHECK(t, gb_load_state(dmg_b->gb, sa, size) == GB_OK);
 
+    /* The MGB and its other name, the Game Boy Light. */
+    GBT_CHECK(t, gb_state_size(mgb->gb) == size);
+    GBT_CHECK(t, memcmp(sl, sm, size) == 0);
+    GBT_CHECK(t, sm[find(&l, "header", "model")->offset] == GB_MODEL_MGB);
+    check_refused(t, mgb, sb, size);
+    check_refused(t, mgb, s0, size);
+    check_refused(t, dmg_b, sm, size);
+    check_refused(t, dmg_0, sl, size);
+    GBT_CHECK(t, gb_load_state(mgl->gb, sm, size) == GB_OK);
+    steps(mgb, 500u);
+    GBT_CHECK(t, gb_load_state(mgb->gb, sl, size) == GB_OK);
+
     free(sb);
     free(sa);
     free(s0);
+    free(sm);
+    free(sl);
+    bench_free(mgb);
+    bench_free(mgl);
     bench_free(dmg_b);
     bench_free(dmg_a);
     bench_free(dmg_0);

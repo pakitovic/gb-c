@@ -30,7 +30,7 @@ typedef struct bench {
 } bench;
 
 /* code at $0100; $0060, the joypad vector, loops on itself. */
-static bench *bench_new(const uint8_t *code, size_t len)
+static bench *bench_new_model(gb_model model, const uint8_t *code, size_t len)
 {
     bench *b = calloc(1, sizeof *b);
 
@@ -41,11 +41,16 @@ static bench *bench_new(const uint8_t *code, size_t len)
     memcpy(b->rom + 0x0100, code, len);
     b->memory = malloc(gb_core_size());
     if (b->memory == NULL
-        || gb_init(b->memory, gb_core_size(), GB_MODEL_DMG_B, &b->gb) != GB_OK
+        || gb_init(b->memory, gb_core_size(), model, &b->gb) != GB_OK
         || gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
         abort();
     gb_reset(b->gb);
     return b;
+}
+
+static bench *bench_new(const uint8_t *code, size_t len)
+{
+    return bench_new_model(GB_MODEL_DMG_B, code, len);
 }
 
 static void bench_free(bench *b)
@@ -503,6 +508,58 @@ static void test_switch_swap_rows(gbt_ctx *t)
     bench_free(b);
 }
 
+/* The MGB's select lines rise sooner (docs/research/phase-12.md, M3, f;
+ * SameBoy memory.c:1607-1616): 16 of SameBoy's 8 MiHz units, 8 clocks,
+ * come off every delay, after the swap 20 -> 10 (its case $6) takes 56
+ * instead of 48. So the d-pad's P14 rises in 16 clocks, in 20 when the
+ * same write pulls P15 low, and the buttons' P15 in 4. JOYP is read
+ * 4 + 4n clocks after the write landed, after n NOPs. */
+static uint8_t joyp_mgb(uint8_t from, uint8_t to, unsigned nops)
+{
+    const uint8_t code[] = {
+        0x3E, from, 0xE0, 0x00, /* LD A,from; LDH (JOYP),A */
+        0x06, 0x10,             /* LD B,16 */
+        0x05, 0x20, 0xFD,       /* DEC B; JR NZ,-3 */
+        0x3E, to,   0xE0, 0x00, /* LD A,to; LDH (JOYP),A */
+        0x00, 0x00, 0x00, 0x00, /* $010D: NOPs */
+        0x00, 0x00, 0x18, 0xFE, /* JR -2 */
+    };
+    bench *b = bench_new_model(GB_MODEL_MGB, code, sizeof code);
+    uint8_t value;
+
+    gb_set_joypad(b->gb, LEFT_A);
+    while (pc_of(b) != 0x010Du)
+        gb_step(b->gb);
+    steps(b, nops);
+    value = joyp(b);
+    bench_free(b);
+    return value;
+}
+
+static void test_switch_delay_mgb(gbt_ctx *t)
+{
+    /* 00 -> 10, the d-pad's 16 clocks: both rows at 12, the buttons at
+     * 16, where the DMG still has both (24). */
+    GBT_CHECK(t, joyp_mgb(SELECT_BOTH, SELECT_BUTTONS, 2u) == 0xDCu);
+    GBT_CHECK(t, joyp_mgb(SELECT_BOTH, SELECT_BUTTONS, 3u) == 0xDEu);
+    /* 20 -> 30 and 00 -> 30: the same 16. */
+    GBT_CHECK(t, joyp_mgb(SELECT_DPAD, SELECT_NONE, 2u) == 0xFDu);
+    GBT_CHECK(t, joyp_mgb(SELECT_DPAD, SELECT_NONE, 3u) == 0xFFu);
+    GBT_CHECK(t, joyp_mgb(SELECT_BOTH, SELECT_NONE, 2u) == 0xFCu);
+    GBT_CHECK(t, joyp_mgb(SELECT_BOTH, SELECT_NONE, 3u) == 0xFFu);
+    /* 20 -> 10, the swap: 20 clocks. */
+    GBT_CHECK(t, joyp_mgb(SELECT_DPAD, SELECT_BUTTONS, 3u) == 0xDCu);
+    GBT_CHECK(t, joyp_mgb(SELECT_DPAD, SELECT_BUTTONS, 4u) == 0xDEu);
+    /* 00 -> 20 and 10 -> 30, the buttons' 4 clocks: landed by the first
+     * read a program can make, where the DMG takes 12. 10 -> 20, the
+     * other swap, is the buttons' too. */
+    GBT_CHECK(t, joyp_mgb(SELECT_BOTH, SELECT_DPAD, 0u) == 0xEDu);
+    GBT_CHECK(t, joyp_mgb(SELECT_BUTTONS, SELECT_NONE, 0u) == 0xFFu);
+    GBT_CHECK(t, joyp_mgb(SELECT_BUTTONS, SELECT_DPAD, 0u) == 0xEDu);
+    /* Only starting to select rows switches at once, as on the DMG. */
+    GBT_CHECK(t, joyp_mgb(SELECT_NONE, SELECT_BUTTONS, 0u) == 0xDEu);
+}
+
 /* A write during the delay first lands the pending switch, then switches
  * from it (memory.c:1599-1601): 00 -> 30 -> 10 wires the buttons at once,
  * $E, where switching from the rows wired meanwhile (00) would read $C. */
@@ -594,6 +651,7 @@ int main(void)
         {"switch_delay_both", test_switch_delay_both},
         {"switch_select_at_once", test_switch_select_at_once},
         {"switch_swap_rows", test_switch_swap_rows},
+        {"switch_delay_mgb", test_switch_delay_mgb},
         {"switch_write_during_delay", test_switch_write_during_delay},
         {"switch_keeps_longer", test_switch_keeps_longer},
         {"switch_write_wired_ignored", test_switch_write_wired_ignored},
