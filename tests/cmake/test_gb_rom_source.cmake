@@ -531,18 +531,43 @@ gb_rom_test(empty PHASE 1 SOURCE suite ROM top.gb EXPECT fail EMPTY_CORE
 gb_rom_check_suites()
 " code out)
 expect("${code}" 0 "configure with suites:\n${out}")
-file(READ "${WORK_DIR}/suites/build/CTestTestfile.cmake" ctest_file)
-string(REGEX REPLACE " +" " " ctest_file "${ctest_file}")
-foreach(wanted
-    "[=[first]=] PROPERTIES LABELS \"phase1;rom;active-phase;suite-whole;pending\""
-    "[=[second]=] PROPERTIES LABELS \"phase1;rom;active-phase\""
-    "[=[top]=] PROPERTIES LABELS \"phase1;rom;active-phase;suite-rest;known-failure\""
-    "[=[empty]=] PROPERTIES LABELS \"phase1;active-phase\"")
-  string(FIND "${ctest_file}" "${wanted}" found)
-  if(found EQUAL -1)
-    message(FATAL_ERROR "suites: no test with ${wanted} in:\n${ctest_file}")
-  endif()
+# Read from CTest's JSON listing, which sorts the labels: the generated
+# test file quotes names differently from one CMake release to another.
+execute_process(
+  COMMAND "${CMAKE_CTEST_COMMAND}" --show-only=json-v1
+  WORKING_DIRECTORY "${WORK_DIR}/suites/build"
+  RESULT_VARIABLE code OUTPUT_VARIABLE json)
+expect("${code}" 0 "ctest --show-only with suites")
+string(JSON count LENGTH "${json}" tests)
+expect("${count}" 4 "tests registered with suites")
+math(EXPR last "${count} - 1")
+foreach(i RANGE ${last})
+  string(JSON name GET "${json}" tests ${i} name)
+  string(JSON nprops LENGTH "${json}" tests ${i} properties)
+  math(EXPR plast "${nprops} - 1")
+  foreach(j RANGE ${plast})
+    string(JSON pname GET "${json}" tests ${i} properties ${j} name)
+    if(pname STREQUAL "LABELS")
+      string(JSON nlabels LENGTH "${json}" tests ${i} properties ${j} value)
+      math(EXPR llast "${nlabels} - 1")
+      set(labels "")
+      foreach(k RANGE ${llast})
+        string(JSON label GET "${json}" tests ${i} properties ${j} value ${k})
+        list(APPEND labels "${label}")
+      endforeach()
+      set(suite_labels_${name} "${labels}")
+    endif()
+  endforeach()
 endforeach()
+expect("${suite_labels_first}" "active-phase;pending;phase1;rom;suite-whole"
+  "the first test of a suite's ROM, pending")
+expect("${suite_labels_second}" "active-phase;phase1;rom"
+  "the second test of the same ROM")
+expect("${suite_labels_top}"
+  "active-phase;known-failure;phase1;rom;suite-rest"
+  "a test registered with the result it fails with")
+expect("${suite_labels_empty}" "active-phase;phase1"
+  "a test of the empty core")
 
 file(READ "${WORK_DIR}/suites/build/rom-suites-absent.txt" absent_file)
 expect("${absent_file}" "rest no-model some where/a b.gbc@cgb\n"
