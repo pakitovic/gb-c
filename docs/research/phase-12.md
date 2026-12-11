@@ -15,7 +15,8 @@ does not repeat their evidence.
 2026-12-10 and 2026-12-11. Q1–Q7 were put to the maintainer one at a time
 and are decided (D18–D24). D7–D17 were proposed here and confirmed one at
 a time when the phase 12 code started, D15 with an amendment (decision
-log).
+log). The held-out run and the closing review are at the end ("Held-out
+run", "Closing review").
 
 Metaphor: until now gb-c was one instrument, tuned to one reference
 recording (SameBoy's DMG-B). This phase turns it into a small family of
@@ -1051,6 +1052,148 @@ Their conditions:
   (D24) also start windows around `WX`; they were not run, and a failure
   there when the phase closes is read against the late start first.
 
+## Held-out run
+
+D24's 26 tests, run once at closing with `GB_RUN_HELD_OUT=ON`,
+2026-12-11, on `main` at `e34a464`, preset `dev` with the SameBoy
+comparisons on, in the cloud (GCC 13) and on the maintainer's machine
+(macOS, Apple Clang, with the local ROMs). None was debugged before.
+
+| Model | Test | Result |
+|---|---|---|
+| MGB | Mooneye `madness/mgb_oam_dma_halt_sprites` | **fails**, 18 pixels, as SameBoy's MGB fails it (below) |
+| MGB | Blargg `halt_bug`, 500 frames against SameBoy's MGB | no difference |
+| MGB | Blargg's `oam_bug` aggregate, 1,900 frames against SameBoy's MGB | no difference |
+| MGB | `sameboy-compare audio` on the eleven `dmg_sound` singles other than 10 | no difference in any |
+| MGB | Pokémon Pinball, 6,000 frames with phase 7's script, against SameBoy's MGB (local ROM) | no difference (on the maintainer's machine) |
+| DMG-C | Mealybug `m3_window_timing`, `m3_wx_5_change`, `m3_bgp_change_sprites`, `m3_scx_high_5_bits` against `*_dmg_blob.png` | pass |
+| DMG-C | AGE `m3-bg-scx` | passes |
+| DMG-C | Blargg's `oam_bug` aggregate against c-sp's `oam_bug-dmg.png` | passes |
+| DMG-0 | `dmg-acid2` from `dmg0_boot.bin` | passes |
+| DMG-0 | Mooneye `ppu/intr_2_mode0_timing_sprites` from `dmg0_boot.bin` | passes |
+| DMG-0, DMG-C, MGB | State round trip of Blargg `halt_bug`, a ROM outside the gate's list (`phase-11.md`, D22) | pass, the three |
+
+Twenty-five of the 26 pass on the first run, in the cloud and on the
+maintainer's machine alike but for Pokémon Pinball, a local ROM, which
+runs there only.
+
+**The budgets**, registered without a measurement (step 1), hold. The
+MGB's boot ROM hands over after 334 frames, so `halt_bug`'s 120 frames
+end at 454 and the aggregate's 1,500 at 1,834, inside the comparisons'
+500 and 1,900 and the state test's 454; each ROM's picture is the same
+at its budget and 200 or more frames on (`halt_bug` at 454, 500 and 700;
+the aggregate at 1,834, 1,900 and 2,400, where SameBoy's MGB still
+agrees frame by frame). The MGB's aggregate is not the DMG's picture,
+1,108 pixels from `oam_bug-dmg.png`: the MGB's read patterns (M3, c to e)
+give its tests other verdicts, and the criterion is SameBoy's MGB.
+
+**D25's open point is closed.** `m3_wx_5_change` and `m3_window_timing`
+start windows around `WX` on the DMG-C and pass with the late start that
+keeps its column: the blob's photographs of both agree with it.
+
+**`mgb_oam_dma_halt_sprites`**, analysed and kept `EXPECT fail`
+(maintainer's decision, 2026-12-11). The ROM starts an OAM DMA from
+`$2000`, halts one M-cycle into it with no interrupt enabled, and leaves
+the PPU drawing while the DMA stands in the middle of its first byte.
+Its source says what an MGB then shows: one object, when some OAM entry
+holds four bytes in given ranges, whose Y and tile are
+`(old | new) & $FC` and whose X and flags are `next | new`, from the
+byte being written (`$1A`), the byte it replaces (`$30`) and the one
+after it (`$40`); "Why & $FC? I have no idea". The reference is that
+object, the digit 8 at (82,40) in `OBP1`'s dark grey; a DMG, a CGB and
+an AGB each show something else. gb-c draws no object there, the 18
+pixels of the digit, and so does SameBoy's MGB: `sameboy-compare`
+finds no difference in 450 frames and no divergence in the 2,307,401
+instructions up to the `HALT`. The picture does not change from frame
+350 to frame 1,000, so the budget of 394 frames is not the cause.
+
+What gb-c models is SameBoy's: a DMA frozen by `HALT` hides every object
+from the mode 2 scan (`phase-4.md`, Q8, rung 7; PR #58). The test asks for
+more, the levels the OAM's lines take while the DMA drives one byte for
+a whole frame, and gives them as an observed formula on one device. No
+mechanism is known for it (rule 1), the formula alone would be a table
+of observed results (rule 2), and the MGB's oracle, SameBoy, does not
+draw it (D4). It stays red and documented, registered `EXPECT fail`.
+That verdict takes any failing picture, so the picture gb-c draws is
+pinned apart, by a comparison with SameBoy's MGB over the same 450
+frames (`sameboy_frames_mooneye_mgb_oam_dma_halt_sprites@mgb`,
+`tests/sameboy-compare/mgb.cmake`, registered with the held-out ones and
+a gate test once the phase closes). What would reopen the test is a
+model of the OAM bus during a stalled DMA that also gives the DMG's and
+the CGB's pictures.
+
+## Closing review
+
+Every mechanism and decision of this dossier against the code,
+2026-12-11, on `main` at `e34a464`:
+
+| Item | Where | State |
+|---|---|---|
+| M1, the model as state (D7, D8) | `gb_core_t` (`core.h`), `gb_init()` (`gb.c`) | one field, set once; read where each mechanism lives, no table; `test_core`, `test_api_contract` (the DMG-A is the DMG-B's enumerator, the Game Boy Light the MGB's) |
+| M2, boot ROMs and post-boot states (D9, D20) | each unit's reset; `tests/sameboy-compare/post-boot-*.txt` | the DMG-0's from gb-c's own run (`gbc_post_boot_dmg0`), the MGB's from SameBoy (`sameboy_post_boot_mgb_checksum_*@mgb`); `test_post_boot`, `test_boot_handoff@<model>` |
+| M3, the MGB's nine cases (D12) | `gb.c`, `oam_bug.c`, `joypad.c`, `ppu.c`, `apu.c` | each read from the model at its mechanism, each with the test that turns red without it ("Step 4 as built") |
+| M4, the DMG-0 | the DMG-B's code | nothing but its boot ROM and post-boot state; D19 and D25 apply to it as to the DMG-B |
+| M5, the DMG-C's landing (D13) | `land_write()`, `bus.c` | one model-dependent step, no new state; `test_ppu` "DMG-C ..." sweeps; Mealybug's seven tests of difference 2 |
+| M6, lists that name their models (D21) | `cmake/GbRomTest.cmake`, `tests/roms/models.cmake` | `MODELS`; 98, 142 and 163 registrations on the DMG-0, the DMG-C and the MGB; `GB_ROM_PENDING` and `GB_ROM_PENDING_MODELS` empty |
+| M7, the first pixel (D19) | `first_pixel_hold()`, `first_pixel_capture()`, `ppu.c` | a held pixel and the AND with the next dot, on the DMG-0, B and C; H1 whole; `objects-tall` a known difference, the rest of its picture compared |
+| D6, the DMG-B's fetcher bits | `sameboy_frames_objects-lcdc2`, `-3`, `-4`, `-6` | pass; red with the DMG-C's landing on the DMG-B |
+| D10, power-on RAM | `power_on_ram()`, `gb.c` | the DMG-B's on the DMG-0 and the DMG-C, SameBoy's on the MGB (`sameboy_power_on_ram@mgb`) |
+| D11, the hacks per model | `docs/HACKS.md` | H1 and H2 on the DMG-0 and the DMG-C; H1 without pixel 0 on the MGB; nothing new behind `GB_HACKS` |
+| D14, save states | `state.c` | the core's model written, another model refused, version unchanged; a digest per new model, the DMG-B's unchanged |
+| D22, `oam_bug.c` | `src/core/oam_bug.c` | moved with no behaviour change, then the MGB's cases |
+| D23, the frontend | `src/frontends/sdl3/loop/model.c`, `sdl/` | "Model" in the menu and the settings, a boot ROM per model by SHA-256; `gb-headless --model` |
+| D25, `LCDC.5` and the late window start | `land_write()`, `window_check()` | the clear in the first step on the DMG-0, B and C; no lost column on the DMG-C; six comparisons pinned as known differences |
+
+Nothing in the phase is a patch: no new hack, no table of results and no
+ROM detection entered, and the two places where the DMG-B leaves SameBoy
+(D19, D25) each rest on a DMG-B photograph and are pinned, frame and
+line, against SameBoy.
+
+Open questions: Q1–Q7 are decided (D18–D24). Deferred, each written
+where it belongs:
+
+- M7's shade gap: every reference uses shades 0 and 3, so the AND is not
+  told apart from "the lighter shade wins". A test that changes `BGP` to
+  shades 1 and 2 at pixel 0's boundary would settle it (comment in
+  `ppu.c`).
+- AGE `oam-read-dmgC-cgbBC` and `oam-write-dmgC` on the DMG-C, `EXPECT
+  fail`: they read the power-on OAM of their author's device (D18).
+- `mgb_oam_dma_halt_sprites`, `EXPECT fail`, as SameBoy ("Held-out run").
+- The frame bookkeeping's start with no boot ROM ("Step 3 as built").
+- The MGB's 4 clocks of `P15`: SameBoy's number, which no program can
+  observe ("Step 4 as built").
+- Which model is entered in GBEmulatorShootout: phase 22 (D15).
+
+**Blargg `cpu_instrs` on the MGB** (maintainer's decision, 2026-12-11).
+The gate asks for no divergence from the `0x0100` handoff. The ROM reads
+the MGB's A, `$FF`, as a CGB and stops in `STOP` after its first test
+("Step 4 as built"); SameBoy and gb-c agree on the 1,392,797
+instructions up to it and both stand still. The criterion is met as
+that: no divergence over the part of the ROM an MGB runs.
+
+**The M161 comparison with docboy** (maintainer's decision,
+2026-12-11). The first pixel's criterion names it with the commercial
+ROMs; it was measured in step 6 ("Step 6 as built"), before D25 changed
+where clearing `LCDC.5` lands, and was not repeated after it: the
+comparison is with docboy by a tool that is off by default, the 26
+comparisons with SameBoy were repeated with D25 and at closing, and the
+criterion's reading is the first pixel's.
+
+Sizes, with their headers: `oam_bug.c` 254 of 400, the bus 788 of 1,000,
+the PPU 1,848 of 4,000, the APU 1,659 of 2,500, the joypad 208 of 250,
+`state.c` 573 of 600; the SDL3 frontend 5,927 lines against its
+indicative 6,500.
+
+Counts at closing, preset `dev` with the SameBoy comparisons and the
+held-out tests on: 2,437 tests registered; in the cloud 2,409 pass, 27
+local ones are skipped and one fails, `mgb_oam_dma_halt_sprites` before
+its `EXPECT fail`; on the
+maintainer's machine, with the local ROMs, 2,436 pass, none is skipped
+and the same one fails. The comparison that pins that test's picture
+was registered after these runs, the 2,438th test. The gate's remaining line is the
+maintainer's own: the model picked from the SDL3 player's menu with each
+boot ROM.
+
 ## Amendments applied by this change
 
 - `docs/ROADMAP.md`: phase 12 gets its section (scope, deliverables,
@@ -1076,3 +1219,6 @@ Their conditions:
 | D24 | Q7: the held-out tests | Maintainer, 2026-12-11 |
 | D25 | D18's first case: clearing `LCDC.5` in `LCDC`'s first step on the DMG-0, B and C; the DMG-C's late window start keeps its column; six SameBoy comparisons become known differences. AGE's two OAM tests stay `EXPECT fail` | Maintainer, 2026-12-11, after the measurements of step 5 |
 | Step 6 | The first pixel's held pixel stays out of a save state, as the framebuffer; a load clears it | Maintainer, 2026-12-11 |
+| Step 4 | Blargg `cpu_instrs` on the MGB: the gate's "no divergence" is met over the 1,392,797 instructions an MGB runs before the ROM's `STOP`, where SameBoy stands still too | Maintainer, 2026-12-11 |
+| Step 7 | The model picked in the SDL3 menu applies at the next reset or ROM load (D23), not at once as SameBoy's menu | Maintainer, 2026-12-11 |
+| Held-out | `mgb_oam_dma_halt_sprites` kept `EXPECT fail`, as SameBoy's MGB fails it | Maintainer, 2026-12-11 |
