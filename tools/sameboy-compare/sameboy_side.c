@@ -446,11 +446,27 @@ static void huc3_clock_at_minute(GB_gameboy_t *gb)
     gb->last_rtc_second -= gb->last_rtc_second % 60u;
 }
 
+int gbsc_sameboy_has_model(rt_model model)
+{
+    return model == RT_MODEL_DMG_B || model == RT_MODEL_MGB;
+}
+
 gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
                                const uint8_t *rom, size_t rom_size)
 {
-    gbsc_sameboy *s = calloc(1, sizeof *s);
+    return gbsc_sameboy_new_model(RT_MODEL_DMG_B, boot_rom, boot_size, rom,
+                                  rom_size);
+}
 
+gbsc_sameboy *gbsc_sameboy_new_model(rt_model model, const uint8_t *boot_rom,
+                                     size_t boot_size, const uint8_t *rom,
+                                     size_t rom_size)
+{
+    gbsc_sameboy *s;
+
+    if (!gbsc_sameboy_has_model(model))
+        return NULL;
+    s = calloc(1, sizeof *s);
     if (s == NULL)
         return NULL;
     /* Power-on RAM, HRAM, OAM and wave RAM come from GB_random(), seeded
@@ -459,7 +475,7 @@ gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
      * enabled and seeded with that value right before the GB_reset() that
      * powers it on; GB_init() resets it too, with the generator off. */
     GB_random_set_enabled(false);
-    GB_init(&s->gb, GB_MODEL_DMG_B);
+    GB_init(&s->gb, model == RT_MODEL_MGB ? GB_MODEL_MGB : GB_MODEL_DMG_B);
     GB_set_user_data(&s->gb, s);
     GB_set_log_callback(&s->gb, log_nothing);
     GB_set_rgb_encode_callback(&s->gb, rgb_encode);

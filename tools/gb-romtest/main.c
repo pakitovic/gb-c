@@ -3,7 +3,8 @@
  * the verdict (docs/research/phase-1.md, D1-D4).
  *
  *   gb-romtest --rom FILE [--rom-sha256 HEX] [--boot-rom FILE]
- *              [--model dmg-b] --budget-frames N
+ *              [--model dmg-0|dmg-a|dmg-b|dmg-c|mgb|mgl]
+ *              --budget-frames N
  *              --detector serial|mooneye-registers|memory-byte|framebuffer
  *                         |outaudio|gambatte-hex
  *              --stop serial|ld-b-b|ed|memory-result|frame
@@ -95,6 +96,7 @@
  */
 #include "detect.h"
 #include "hashes.h"
+#include "model.h"
 #include "png.h"
 #include "script.h"
 #include "sha256.h"
@@ -141,6 +143,7 @@ typedef struct options {
     const char *rom_sha256;
     const char *boot_rom;
     const char *reference;
+    rt_model model; /* --model; the DMG-B when not given */
     unsigned long budget_frames;
     enum detector detector;
     enum stop stop;
@@ -208,7 +211,8 @@ static void usage_message(void)
 {
     fprintf(stderr,
             "usage: gb-romtest --rom FILE [--rom-sha256 HEX] "
-            "[--boot-rom FILE] [--model dmg-b]\n"
+            "[--boot-rom FILE]\n"
+            "         [--model " RT_MODEL_NAMES "]\n"
             "         --budget-frames N --detector NAME --stop NAME\n"
             "         [--memory-address ADDR --memory-pass V "
             "[--memory-running V] [--memory-fail V,...]\n"
@@ -301,6 +305,7 @@ static int parse_args(int argc, char **argv, options *o)
 
     memset(o, 0, sizeof *o);
     o->sound = -1;
+    o->model = RT_MODEL_DMG_B;
     rt_script_init(&o->script);
     for (i = 1; i < argc; i++) {
         const char *opt = argv[i];
@@ -327,7 +332,8 @@ static int parse_args(int argc, char **argv, options *o)
         } else if (strcmp(opt, "--boot-rom") == 0) {
             o->boot_rom = val;
         } else if (strcmp(opt, "--model") == 0) {
-            if (strcmp(val, "dmg-b") != 0)
+            o->model = rt_model_parse(val);
+            if (o->model == RT_MODEL_NONE)
                 return error("unknown model", val);
         } else if (strcmp(opt, "--budget-frames") == 0) {
             if (!parse_number(val, 0xFFFFFFFFul, &v, NULL) || v == 0)
@@ -721,9 +727,11 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
     unsigned long since_cut = 0, cuts = 0;
     size_t state_size = 0;
 
-    if (gb_init(core_memory, gb_core_size(), GB_MODEL_DMG_B, &state.gb)
+    if (gb_init(core_memory, gb_core_size(), (gb_model)rt_model_core(o->model),
+                &state.gb)
         != GB_OK)
-        return run_error("gb_init failed", NULL);
+        return run_error("the core does not run the model",
+                         rt_model_name(o->model));
     if (gb_load_rom(state.gb, rom, rom_len) != GB_OK)
         return run_error("the core rejected the ROM", o->rom);
     if (boot != NULL && gb_load_boot_rom(state.gb, boot, boot_len) != GB_OK)

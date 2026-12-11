@@ -1,0 +1,38 @@
+/*
+ * model.h - the model names the test benches take (docs/research/
+ * phase-12.md, D7, D15).
+ *
+ * gb-romtest, tools/sameboy-compare and the SDL3 frontend's headless mode
+ * take --model with one name: dmg-0, dmg-a, dmg-b, dmg-c, mgb or mgl. The
+ * DMG-A is the DMG-B and the Game Boy Light is the MGB, so the two aliases
+ * parse to the model they name.
+ *
+ * Like script.h it does not include gb/gb.h, whose names clash with
+ * SameBoy's in tools/sameboy-compare (both have a GB_MODEL_DMG_B):
+ * rt_model is the benches' own, and each side maps it to its core's.
+ */
+#ifndef GB_BENCH_MODEL_H
+#define GB_BENCH_MODEL_H
+
+typedef enum rt_model {
+    RT_MODEL_NONE = 0, /* not a model: an unknown name */
+    RT_MODEL_DMG_0,
+    RT_MODEL_DMG_B,
+    RT_MODEL_DMG_C,
+    RT_MODEL_MGB
+} rt_model;
+
+/* The names --model takes, for a usage line. */
+#define RT_MODEL_NAMES "dmg-0|dmg-a|dmg-b|dmg-c|mgb|mgl"
+
+/* The model a name stands for, or RT_MODEL_NONE. Names are lower case. */
+rt_model rt_model_parse(const char *name);
+
+/* The model's own name (never an alias), or NULL for RT_MODEL_NONE. */
+const char *rt_model_name(rt_model model);
+
+/* The gb-c core's gb_model for the model, as an int so that this header
+ * needs no gb/gb.h; 0, which is never a gb_model, for RT_MODEL_NONE. */
+int rt_model_core(rt_model model);
+
+#endif /* GB_BENCH_MODEL_H */

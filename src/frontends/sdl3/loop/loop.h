@@ -113,6 +113,10 @@ typedef struct gbf_host {
     size_t extra_size;
     void (*save_extra)(void *user, uint8_t *bytes);
     void (*load_extra)(void *user, const uint8_t *bytes);
+    /* The model the core is set up as. 0, which is never a gb_model,
+     * stands for the DMG-B, so a host that names none keeps it
+     * (docs/research/phase-12.md, D7, D23). */
+    gb_model model;
 } gbf_host;
 
 /* Private: of known size so that the host allocates it. */
@@ -155,8 +159,9 @@ size_t gbf_loop_snapshot_size(size_t extra_size);
  * rewind_size bytes for at most rewind_frames frames, followed by a
  * snapshot buffer (so rewind_size must also hold
  * gbf_loop_snapshot_size()). host is copied. Returns 0, or -1 when the
- * host has no audio_queued, the core or the output module refuses to
- * start, or the rewind memory is too small. */
+ * host has no audio_queued, the core does not run host->model, the core
+ * or the output module refuses to start, or the rewind memory is too
+ * small. */
 int gbf_loop_init(gbf_loop *l, void *core_memory, const gbf_host *host,
                   void *rewind_memory, size_t rewind_size,
                   size_t rewind_frames);

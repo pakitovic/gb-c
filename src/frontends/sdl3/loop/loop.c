@@ -215,7 +215,9 @@ int gbf_loop_init(gbf_loop *l, void *core_memory, const gbf_host *host,
     l->audio_target = GBF_AUDIO_TARGET;
     l->audio_cap = GBF_AUDIO_CAP;
     l->core_size = gb_core_size();
-    if (gb_init(core_memory, l->core_size, GB_MODEL_DMG_B, &l->gb) != GB_OK)
+    if (gb_init(core_memory, l->core_size,
+                host->model != 0 ? host->model : GB_MODEL_DMG_B, &l->gb)
+        != GB_OK)
         return -1;
     if (gb_audio_init(&l->audio, GBF_AUDIO_RATE, on_sample, l) != 0)
         return -1;

@@ -81,6 +81,14 @@ static void on_audio(void *user, uint64_t clock, gb_audio_what what,
 gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size,
                        const uint8_t *boot_rom, size_t boot_size)
 {
+    return gbsc_gbc_new_model(RT_MODEL_DMG_B, rom, rom_size, boot_rom,
+                              boot_size);
+}
+
+gbsc_gbc *gbsc_gbc_new_model(rt_model model, const uint8_t *rom,
+                             size_t rom_size, const uint8_t *boot_rom,
+                             size_t boot_size)
+{
     gbsc_gbc *g = calloc(1, sizeof *g);
     gb_callbacks cb;
 
@@ -89,7 +97,8 @@ gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size,
     g->memory = malloc(gb_core_size());
     g->rom = malloc(rom_size);
     if (g->memory == NULL || g->rom == NULL
-        || gb_init(g->memory, gb_core_size(), GB_MODEL_DMG_B, &g->gb)
+        || gb_init(g->memory, gb_core_size(), (gb_model)rt_model_core(model),
+                   &g->gb)
                != GB_OK) {
         gbsc_gbc_free(g);
         return NULL;

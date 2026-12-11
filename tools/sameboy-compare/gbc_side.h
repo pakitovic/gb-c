@@ -7,6 +7,7 @@
 
 #include "audio.h"
 #include "compare.h"
+#include "model.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -20,6 +21,11 @@ typedef struct rt_script rt_script;
  * if out of memory or if the core refuses either ROM. */
 gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size,
                        const uint8_t *boot_rom, size_t boot_size);
+
+/* The same as model. NULL too for a model the core does not run. */
+gbsc_gbc *gbsc_gbc_new_model(rt_model model, const uint8_t *rom,
+                             size_t rom_size, const uint8_t *boot_rom,
+                             size_t boot_size);
 void gbsc_gbc_free(gbsc_gbc *g);
 
 /* At most budget T-cycles may pass without an entry before next() reports

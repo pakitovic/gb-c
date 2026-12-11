@@ -52,6 +52,19 @@ _Static_assert((GB_BUTTON_RIGHT | GB_BUTTON_LEFT | GB_BUTTON_UP | GB_BUTTON_DOWN
 /* --- Status codes and models ---------------------------------------------- */
 _Static_assert(GB_OK == 0, "success is 0, so `if (status)` tests for error");
 _Static_assert(GB_MODEL_DMG_B != 0, "0 is never a model: zeroed = invalid");
+_Static_assert(GB_MODEL_DMG_B == 1, "the value save states were written with");
+_Static_assert(GB_MODEL_DMG_A == GB_MODEL_DMG_B,
+               "the DMG-A is a name for the DMG-B (phase-12.md, D7)");
+_Static_assert(GB_MODEL_MGL == GB_MODEL_MGB,
+               "the Game Boy Light is a name for the MGB (phase-12.md, D15)");
+_Static_assert(GB_MODEL_DMG_0 != GB_MODEL_DMG_B
+                   && GB_MODEL_DMG_C != GB_MODEL_DMG_B
+                   && GB_MODEL_MGB != GB_MODEL_DMG_B
+                   && GB_MODEL_DMG_0 != GB_MODEL_DMG_C
+                   && GB_MODEL_DMG_0 != GB_MODEL_MGB
+                   && GB_MODEL_DMG_C != GB_MODEL_MGB && GB_MODEL_DMG_0 != 0
+                   && GB_MODEL_DMG_C != 0 && GB_MODEL_MGB != 0,
+               "four models with a behaviour of their own, none of them 0");
 
 /* --- Pixels ----------------------------------------------------------------
  * One type for DMG shade indices (0-3) and CGB 15-bit colours. */
