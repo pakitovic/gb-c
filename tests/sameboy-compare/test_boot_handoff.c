@@ -160,6 +160,19 @@ static void check_handoff(gbt_ctx *t, gbsc_rom_kind kind)
     SAME(t, ppu.wy_triggered);
     SAME(t, ppu.frame_hidden);
     SAME(t, ppu.window_y);
+    /* The units the MGB's step changes (its JOYP selection delay, its
+     * wave RAM), pinned before it (review of PR #174, S1), and the
+     * external bus and the OAM DMA's register beside them. */
+    SAME(t, ext_bus);
+    SAME(t, joypad.select);
+    SAME(t, joypad.wired);
+    SAME(t, joypad.delay);
+    SAME(t, joypad.lines);
+    SAME(t, dma.reg);
+    SAME(t, dma.phase);
+    GBT_CHECK(t,
+              memcmp(booted->apu.regs, reset->apu.regs, sizeof booted->apu.regs)
+                  == 0);
     {
         unsigned have[APU_FIELDS], want[APU_FIELDS];
         unsigned i;

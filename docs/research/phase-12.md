@@ -486,8 +486,17 @@ paths, the Mooneye tests with no suffix or `-GS`, and the state round
 trip of `dmg-acid2` from its boot ROM, whose SHA-256 is committed.
 `dmg-acid2` and `intr_2_mode0_timing_sprites` from the boot ROM stay
 held-out (D24). H1 and H2 apply to the DMG-0 as to the DMG-B (D11;
-`docs/HACKS.md`). The frame bookkeeping of `gb_run_frame()` after a
-reset without a boot ROM starts as the DMG-B's does, at the reset.
+`docs/HACKS.md`).
+
+Known and left as it is (review of this step, S2): the frame bookkeeping
+of `gb_run_frame()`, which is not emulated state the hardware has, starts
+at the reset when there is no boot ROM, so its count of clocks since the
+vertical blank is 4 after the first fetch where the core that ran the
+boot ROM has 552 on the DMG-0 and 4,504 on the DMG-B. A ROM that turns
+the LCD off and on within its first ten lines or so would get a blank
+frame on one path and not on the other. The DMG-B has always started so,
+and a value per model would change its committed state digests, which
+this phase's gate keeps; `test_boot_handoff` does not compare it.
 
 ## Test lists (D21, D24)
 
