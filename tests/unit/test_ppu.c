@@ -69,8 +69,8 @@ static void on_vblank(void *user)
 }
 
 /* A ROM that loops on JR -2 at $0100, with the LCD as the boot ROM left
- * it. */
-static bench *bench_new(void)
+ * it, on `model`; NULL if the core refuses the model. */
+static bench *bench_new_model(gb_model model)
 {
     bench *b = calloc(1, sizeof *b);
     gb_callbacks cb;
@@ -81,8 +81,12 @@ static bench *bench_new(void)
     b->rom[0x0101] = 0xFEu;
     b->memory = malloc(gb_core_size());
     if (b->memory == NULL
-        || gb_init(b->memory, gb_core_size(), GB_MODEL_DMG_B, &b->gb) != GB_OK
-        || gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
+        || gb_init(b->memory, gb_core_size(), model, &b->gb) != GB_OK) {
+        free(b->memory);
+        free(b);
+        return NULL;
+    }
+    if (gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
         abort();
     memset(&cb, 0, sizeof cb);
     cb.user = b;
@@ -90,6 +94,15 @@ static bench *bench_new(void)
     gb_set_callbacks(b->gb, &cb);
     gb_set_framebuffer(b->gb, b->screen);
     gb_reset(b->gb);
+    return b;
+}
+
+static bench *bench_new(void)
+{
+    bench *b = bench_new_model(GB_MODEL_DMG_B);
+
+    if (b == NULL)
+        abort();
     return b;
 }
 
@@ -1487,6 +1500,154 @@ static void test_lcdc_bg_disable_lands_one_clock_early(gbt_ctx *t)
     bench_free(b);
 }
 
+/* --- The DMG-C's landing (docs/research/phase-12.md, M5, D13) ----------
+ *
+ * The DMG-C differs from the DMG-B in which bits of LCDC the first of its
+ * two steps carries, and in SCY (dmg-revisions.md, 1 and 2: photographs of
+ * the blob revision, Mealybug's *_dmg_blob.png): LCDC.2, .3, .4 and .6 and
+ * SCY reach the fetcher 2 clocks before the M-cycle, where SCX lands on both
+ * models, instead of 1; and setting LCDC.0 is not carried by the first
+ * step, so it is seen 1 clock before the M-cycle instead of 2.
+ *
+ * Each test draws the same picture on both models with one register write
+ * whose M-cycle follows one that leaves dots dot + 1 to dot + 4 owed, for
+ * every dot of a sweep across mode 3, and compares lines 8 and 9. A write
+ * seen one clock earlier on the DMG-C draws, at dot, what the DMG-B draws
+ * at dot - 1; one seen a clock later, what the DMG-B draws at dot + 1. The
+ * sweep must also meet a dot where the two models differ at the same dot,
+ * so the bit is seen by the picture at all. */
+
+#define SWEEP_FIRST 84u
+#define SWEEP_LAST  260u
+#define SWEEP_LINES (2u * GB_SCREEN_WIDTH)
+
+/* A scene where each bit D13 moves shows on lines 8 and 9: the maps'
+ * row 1, which those lines fetch with SCY = 0 (the window's too, from
+ * WY = 0), holds tile 1 in map $9800 and tile 0 in $9C00, and their other
+ * rows the other tile, so SCY = 8 fetches another tile; tiles 0 and 1
+ * have other colours in each tile data area; the window covers x = 80 on;
+ * one object whose line 8 is the lower tile of an 8x16 object, and a row
+ * of objects starting on line 8 whose odd tile number shows the other
+ * tile as 8x16. */
+static void landing_scene(bench *b)
+{
+    unsigned i;
+
+    lcd_off_and_clear(b);
+    tile_solid(b, 0x8000u, 1u); /* tile 0, $8000 addressing */
+    tile_solid(b, 0x8010u, 3u); /* tile 1 */
+    tile_solid(b, 0x8020u, 2u); /* tile 2 */
+    tile_solid(b, 0x8030u, 1u); /* tile 3 */
+    tile_solid(b, 0x9000u, 2u); /* tile 0, $8800 addressing */
+    tile_solid(b, 0x9010u, 0u); /* tile 1, $8800 addressing */
+    for (i = 0; i < 0x400u; i++) {
+        uint8_t row1 = i >= 32u && i < 64u;
+
+        poke(b, (uint16_t)(0x9800u + i), row1 ? 0x01u : 0x00u);
+        poke(b, (uint16_t)(0x9C00u + i), row1 ? 0x00u : 0x01u);
+    }
+    wr(b, WX, 87u);
+    object(b, 0u, 16u, 48u, 2u, 0x00u);
+    for (i = 1; i < 6u; i++)
+        object(b, i, 24u, (uint8_t)(56u + 16u * i), 3u, 0x00u);
+}
+
+/* Draws landing_scene() on `model` with LCDC = LCD_ON | lcdc and SCY = scy
+ * before the write, writes value to reg in the M-cycle after the one that
+ * leaves dot + 1 to dot + 4 of line 8 owed, and copies lines 8 and 9. */
+static int landing_lines(gb_model model, uint8_t lcdc, uint8_t scy, uint8_t reg,
+                         uint8_t value, unsigned dot, gb_pixel out[SWEEP_LINES])
+{
+    bench *b = bench_new_model(model);
+
+    if (b == NULL)
+        return 0;
+    landing_scene(b);
+    wr(b, SCY, scy);
+    draw_at(b, lcdc, 8u, dot);
+    gb_cpu_cycle_no_access(&b->gb->cpu);
+    gb_cpu_cycle_write(&b->gb->cpu, (uint16_t)(0xFF00u | reg), value);
+    while (b->gb->ppu.line != 10u)
+        gb_ppu_advance(b->gb, 1u);
+    memcpy(out, &b->screen[8u * GB_SCREEN_WIDTH], SWEEP_LINES * sizeof *out);
+    bench_free(b);
+    return 1;
+}
+
+/* Whether, over the sweep, the DMG-C at dot draws what the DMG-B draws at
+ * dot + shift, and the two differ at the same dot somewhere (or nowhere,
+ * when shift is 0). */
+static void check_landing(gbt_ctx *t, uint8_t lcdc, uint8_t scy, uint8_t reg,
+                          uint8_t value, int shift)
+{
+    static gb_pixel dmg_b[SWEEP_LAST + 2u][SWEEP_LINES];
+    gb_pixel dmg_c[SWEEP_LINES];
+    unsigned dot;
+    int same = 1, apart = 0, ran = 1;
+
+    for (dot = SWEEP_FIRST - 1u; dot <= SWEEP_LAST + 1u; dot++)
+        ran &= landing_lines(GB_MODEL_DMG_B, lcdc, scy, reg, value, dot,
+                             dmg_b[dot]);
+    for (dot = SWEEP_FIRST; dot <= SWEEP_LAST; dot++) {
+        unsigned other = (unsigned)((int)dot + shift);
+
+        ran &= landing_lines(GB_MODEL_DMG_C, lcdc, scy, reg, value, dot, dmg_c);
+        same &= !memcmp(dmg_c, dmg_b[other], sizeof dmg_c);
+        apart |= memcmp(dmg_c, dmg_b[dot], sizeof dmg_c) != 0;
+    }
+    GBT_CHECK(t, ran);
+    GBT_CHECK(t, same);
+    GBT_CHECK(t, shift != 0 ? apart : !apart);
+}
+
+#define SCENE (TILES_8000 | BG_ON | OBJ_ON | WIN_ON)
+
+/* LCDC.2, .3, .4 and .6, each set and cleared, are seen 1 clock earlier
+ * on the DMG-C. */
+static void test_dmg_c_fetcher_bits_land_a_clock_earlier(gbt_ctx *t)
+{
+    static const uint8_t bits[] = {OBJ_TALL, BG_MAP, TILES_8000, WIN_MAP};
+    unsigned i;
+
+    for (i = 0; i < 4u; i++) {
+        uint8_t with = (uint8_t)(LCD_ON | SCENE | bits[i]);
+        uint8_t without = (uint8_t)((LCD_ON | SCENE) & ~bits[i]);
+
+        check_landing(t, (uint8_t)(with & ~LCD_ON), 0u, LCDC, without, -1);
+        check_landing(t, (uint8_t)(without & ~LCD_ON), 0u, LCDC, with, -1);
+    }
+}
+
+/* SCY lands with SCX on the DMG-C, 2 clocks before the M-cycle. */
+static void test_dmg_c_scy_lands_with_scx(gbt_ctx *t)
+{
+    check_landing(t, SCENE, 0u, SCY, 8u, -1);
+    check_landing(t, SCENE, 8u, SCY, 0u, -1);
+}
+
+/* Setting LCDC.0 is seen 1 clock later on the DMG-C, with the rest of
+ * LCDC; clearing it lands alike on both models. */
+static void test_dmg_c_bg_enable_lands_with_lcdc(gbt_ctx *t)
+{
+    check_landing(t, SCENE & ~BG_ON, 0u, LCDC, LCD_ON | SCENE, 1);
+    check_landing(t, SCENE, 0u, LCDC, (uint8_t)((LCD_ON | SCENE) & ~BG_ON), 0);
+}
+
+/* LCDC.1 and .5, SCX and BGP land alike on both models. The window's
+ * cases put the background on the other map, so that leaving the window
+ * shows. */
+static void test_dmg_c_other_bits_land_alike(gbt_ctx *t)
+{
+    const uint8_t on = LCD_ON | SCENE | BG_MAP;
+
+    check_landing(t, SCENE, 0u, LCDC, (uint8_t)((LCD_ON | SCENE) & ~OBJ_ON), 0);
+    check_landing(t, SCENE & ~OBJ_ON, 0u, LCDC, LCD_ON | SCENE, 0);
+    check_landing(t, SCENE | BG_MAP, 0u, LCDC, (uint8_t)(on & ~WIN_ON), 0);
+    check_landing(t, (SCENE | BG_MAP) & ~WIN_ON, 0u, LCDC, on, 0);
+    check_landing(t, SCENE, 0u, SCX, 3u, 0);
+    check_landing(t, SCENE, 0u, BGP, 0x1Bu, 0);
+}
+
 /* A DMG palette write lands 2 clocks before its M-cycle, and for its
  * first clock the PPU sees the OR of the old and the new value: SameBoy
  * applies the previous M-cycle's clocks but 2, writes old | new, applies
@@ -2827,6 +2988,12 @@ int main(void)
          test_lcdc_bg_enable_lands_two_clocks_early},
         {"LCDC BG disable lands one clock early",
          test_lcdc_bg_disable_lands_one_clock_early},
+        {"DMG-C fetcher bits land a clock earlier",
+         test_dmg_c_fetcher_bits_land_a_clock_earlier},
+        {"DMG-C SCY lands with SCX", test_dmg_c_scy_lands_with_scx},
+        {"DMG-C BG enable lands with LCDC",
+         test_dmg_c_bg_enable_lands_with_lcdc},
+        {"DMG-C other bits land alike", test_dmg_c_other_bits_land_alike},
         {"BGP write lands early through the OR",
          test_bgp_write_lands_early_through_the_or},
         {"object palette writes land like BGP",

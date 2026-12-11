@@ -124,12 +124,15 @@ endforeach()
 #  - Held-out (D24), which the DMG-B passes and the DMG-C's landing must
 #    not move: m3_window_timing, m3_wx_5_change, m3_bgp_change_sprites and
 #    m3_scx_high_5_bits.
-#  - m3_lcdc_bg_en_change waits for the first pixel (D19), and
-#    m3_lcdc_win_en_change_multiple_wx is researched in the phase and
-#    either explained or kept EXPECT fail (D18).
+#  - m3_lcdc_bg_en_change waits for the first pixel (D19): pending
+#    (pending.cmake), 4 pixels from its picture, column 0.
+#  - m3_lcdc_win_en_change_multiple_wx is researched in the phase and
+#    either explained or kept EXPECT fail (D18): EXPECT fail, 43 pixels
+#    from its picture.
 #  - The two LCDC.1 ROMs need H1 on the DMG-C as on the DMG-B (D11).
 #
-# Every one is pending until the core runs the DMG-C (models.cmake).
+# The core runs the DMG-C since the phase's fifth step (D13): the seven
+# ROMs of the fetcher's landing pass with it, 18 of the 20 gate tests.
 set(gb_mealybug_dmg_c_held_out
   m3_window_timing m3_wx_5_change m3_bgp_change_sprites m3_scx_high_5_bits)
 foreach(rom
@@ -153,6 +156,8 @@ foreach(rom
   if(rom MATCHES "^m3_lcdc_obj_en_change")
     list(APPEND labels needs-hack)
     set(expect ${gb_mealybug_h1_expect})
+  elseif(rom STREQUAL "m3_lcdc_win_en_change_multiple_wx")
+    set(expect EXPECT fail)
   endif()
   string(REPLACE "_" "-" name "${rom}")
   gb_rom_test(mealybug-ppu-${name}@dmg-c PHASE 12

@@ -498,6 +498,52 @@ frame on one path and not on the other. The DMG-B has always started so,
 and a value per model would change its committed state digests, which
 this phase's gate keeps; `test_boot_handoff` does not compare it.
 
+### Step 5 as built
+
+The DMG-C is the DMG-B with another landing for two registers (M5, D13),
+and `gb_init()` runs it. In `bus.c`'s `land_write()`, the first of
+`LCDC`'s two steps, 2 clocks before the M-cycle, writes the old value
+with bits 2, 3, 4 and 6 replaced by the new ones where the DMG-B's writes
+the old value ORed with the new bit 0; the second step, the whole value 1
+clock before the M-cycle, is the same on both. `SCY` lands 2 clocks
+before the M-cycle, with `SCX`. H1 clears `LCDC.1` in that first step on
+the DMG-C as on the DMG-B (D11). No state was added: the post-boot state,
+the power-on RAM (D10) and the save state's layout are the DMG-B's, and
+the DMG-B's and the DMG-0's committed state digests did not move. The bus
+has 782 of its 1,000 lines.
+
+The unit tests (`test_ppu`, "DMG-C ...") do not pin pictures. Each draws
+one scene on both models with a single register write, at every dot of a
+sweep across mode 3 of a line, and asks that the DMG-C at a dot draw what
+the DMG-B draws one dot earlier (each of `LCDC.2`, `.3`, `.4` and `.6`,
+set and cleared, and `SCY`), one dot later (`LCDC.0` set), or at the same
+dot (`LCDC.0` cleared, `LCDC.1`, `.5`, `SCX`, `BGP`), and that the sweep
+meets a dot where the bit shows. Removing a bit from the first step's
+mask, adding `LCDC.0`, `.1` or `.5` to it, or landing `SCY` 1 clock
+before turns one of them red (tried one by one).
+
+With `dmg-c` out of `GB_ROM_PENDING_MODELS`, measured on the `dev` preset
+with the SameBoy comparisons on:
+
+| DMG-C registrations | |
+|---|---|
+| Mealybug, 20 gate tests against `*_dmg_blob.png` | 18 pass, the 7 of difference 2 among them |
+| `m3_lcdc_bg_en_change` | fails, 4 pixels (the first pixel, D19): pending until step 6 |
+| `m3_lcdc_win_en_change_multiple_wx` | fails, 43 pixels: `EXPECT fail` (D18) |
+| AGE `m3-bg-lcdc` and the nine register tests other than the two of OAM | pass |
+| AGE `m3-bg-bgp` | fails (the first pixel, D19): pending until step 6 |
+| AGE `oam-read-dmgC-cgbBC`, `oam-write-dmgC` | fail: `EXPECT fail`, registered apart (D18) |
+| c-sp's Blargg picture ROMs, Mooneye (no suffix, `-GS`, `-dmgABC`, `-dmgABCmgb`), `dmg-acid2` | pass |
+| State round trip of `dmg-acid2` | passes; its SHA-256 is committed |
+
+Mealybug's four held-out tests on the DMG-C, AGE `m3-bg-scx` and the
+`oam_bug` aggregate there were not run (D24). No DMG-B or DMG-0 test
+changed its verdict: the twelve tests pinned to SameBoy that the variant
+turned red when tried on the DMG-B ("Where gb-c stands") and D6's four
+`sameboy_frames_objects-lcdc*` ROMs pass.
+
+D18's three cases are researched next, in its order.
+
 ## Test lists (D21, D24)
 
 **Gate**

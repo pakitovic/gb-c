@@ -214,6 +214,8 @@ gb_state_test(state-pokemon-card-gb PHASE 11
 # new model, from its boot ROM.
 set(gb_state_sha256_dmg-0
   82d155f76acb4661779680c5fc0c4bdc320ef0cf4e0d1852cabaf8a2afaa3772)
+set(gb_state_sha256_dmg-c
+  257d1d485e4122b4be9730fb844965adcb32404c869dcf4215bd9b19c4870fcb)
 foreach(model IN ITEMS dmg-0 dmg-c mgb)
   set(gb_state_sha256)
   if(DEFINED gb_state_sha256_${model})

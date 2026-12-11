@@ -436,17 +436,24 @@ static void m_cycle(gb_core_t *gb)
  * Every other write lands as the M-cycle starts (GB_CONFLICT_READ_OLD),
  * LYC included. */
 
+/* The DMG-C (docs/research/phase-12.md, M5, D13): LCDC's first step
+ * carries bits 2, 3, 4 and 6, the fetcher's, where the DMG-B's carries bit
+ * 0 when it is set, and SCY lands with SCX, 2 clocks before the M-cycle.
+ * Photographs of the blob revision show both (Mealybug *_dmg_blob.png;
+ * docs/research/dmg-revisions.md, 1 and 2); SameBoy has no DMG-C. */
+#define DMG_C_LCDC_EARLY 0x5Cu
+
 /* The clocks before its M-cycle at which a write to addr lands. */
-static unsigned lands_early(uint16_t addr)
+static unsigned lands_early(const gb_core_t *gb, uint16_t addr)
 {
     switch (addr) {
     case 0xFF40u:
-        return 2u; /* LCDC: setting bit 0; the rest 1 */
-    case 0xFF42u:
-        return 1u; /* SCY */
-    case 0xFF43u:  /* SCX */
-    case 0xFF47u:  /* BGP */
-    case 0xFF48u:  /* OBP0 */
+        return 2u; /* LCDC: its first step; the rest 1 */
+    case 0xFF42u:  /* SCY: with SCX on the DMG-C */
+        return gb->model == GB_MODEL_DMG_C ? 2u : 1u;
+    case 0xFF43u: /* SCX */
+    case 0xFF47u: /* BGP */
+    case 0xFF48u: /* OBP0 */
     case 0xFF49u:
         return 2u; /* OBP1 */
     default:
@@ -542,15 +549,21 @@ static void cpu_write(gb_core_t *gb, uint16_t addr, uint8_t value)
  * M-cycle the PPU has run; m_cycle_rest() then ends the M-cycle. */
 static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
-    unsigned early = lands_early(addr);
+    unsigned early = lands_early(gb, addr);
 
     if (early > 0u) {
         sync_but(gb, early);
         if (addr == 0xFF40u || (addr >= 0xFF47u && addr <= 0xFF49u)) {
             /* One clock of the old value OR the new bits: LCDC's BG enable
-             * bit, or the whole palette. */
+             * bit, or the whole palette; on the DMG-C, LCDC's fetcher bits
+             * replace the old ones instead. */
             uint8_t ored = addr == 0xFF40u ? (uint8_t)(value & 0x01u) : value;
             uint8_t old = gb_bus_read(gb, addr);
+
+            if (addr == 0xFF40u && gb->model == GB_MODEL_DMG_C) {
+                ored = (uint8_t)(value & DMG_C_LCDC_EARLY);
+                old = (uint8_t)(old & ~DMG_C_LCDC_EARLY);
+            }
 
 #ifdef GB_HACKS
             /* HACK: (docs/HACKS.md, H1; gb_ppu_obj_clear_lands_early)
