@@ -17,6 +17,14 @@
 # Budget: gb-cycle's timeout_frames for the AGE suites (data, not logic).
 #
 # PHASE 4, held-out: disabled until phase 4 closes (GB_RUN_HELD_OUT=ON).
+#
+# Phase 12 (docs/research/phase-12.md, D18, D21, D24): every test also
+# runs on the DMG-C, the revision its author verified it on, as a gate
+# test of that phase with no EXPECT (<name>@dmg-c, cmake/GbRomTest.cmake);
+# m3-bg-scx there is held-out (models.cmake). The DMG-B registrations
+# below stay as they are. m3-bg-bgp waits for the first pixel (D19), and
+# oam-read-dmgC-cgbBC and oam-write-dmgC are researched in the phase and
+# either explained or kept EXPECT fail (D18).
 
 # Reference palette of this suite (phase-4.md, D2), shades 0 to 3 (c-sp
 # v7.0, age-test-roms/game-boy-test-roms-howto.md).
@@ -50,6 +58,7 @@ foreach(test m3-bg-bgp m3-bg-lcdc m3-bg-scx)
     REFERENCE age-test-roms/${test}/${test}-dmgC.png
     PALETTE ${gb_age_palette}
     ${expect}
+    MODELS dmg-c
     LABELS held-out)
 endforeach()
 
@@ -76,5 +85,6 @@ foreach(rom
     ROM age-test-roms/${rom}.gb
     DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 180
     ${expect}
+    MODELS dmg-c
     LABELS held-out)
 endforeach()

@@ -5,7 +5,7 @@
 #     PHASE <n>
 #     ROM <path> [SOURCE <source> | LOCAL] [SHA256 <hex>]
 #     [BOOT_ROM <source>]
-#     [MODEL dmg-b]
+#     [MODEL dmg-0|dmg-b|dmg-c|mgb] [MODELS <model>...]
 #     DETECTOR serial|mooneye-registers|memory-byte|framebuffer|outaudio
 #              |gambatte-hex
 #     STOP serial|ld-b-b|ed|memory-result|frame
@@ -34,7 +34,8 @@
 # the cross jobs skip the long tests of every phase but the active one.
 #
 # Pending tests (docs/research/phase-2.md, D10, applied to ROM tests when
-# phase 3 became active): a test named in GB_ROM_PENDING belongs to the
+# phase 3 became active): a test named in GB_ROM_PENDING, or whose model
+# is named in GB_ROM_PENDING_MODELS, belongs to the
 # active phase but its mechanism has not landed yet, so it is registered
 # WILL_FAIL and is green while it fails. The change that lands the
 # mechanism removes it from the list, which turns it red until it passes
@@ -65,6 +66,23 @@
 # whose file gb-romtest loads as the boot ROM. A test that reads what the
 # boot ROM leaves behind, such as the logo in VRAM, needs it
 # (docs/research/phase-4.md, D9). A missing boot ROM reports skipped.
+#
+# Models (docs/research/phase-12.md, M6, D21). MODEL is the model the core
+# is set up as, the DMG-B when not given; with a BOOT_ROM, that source is
+# the model's own boot ROM. MODELS names the other models the test's
+# reference was verified on: the test is registered once more for each,
+# as <name>@<model>, the same run but for the model and its boot ROM.
+# Where the test names a BOOT_ROM, each of those takes its model's
+# (GB_BOOT_ROM_<model>, tests/roms/bootroms.cmake). These registrations
+# belong to the phase that brought the models, GB_MODELS_PHASE, whatever
+# PHASE says, with the labels gate and model-<model>; one named in
+# GB_ROM_MODEL_HELD_OUT (tests/roms/models.cmake) is held-out instead of
+# gate. They do not take the test's EXPECT, which is the verdict on its
+# own model, nor its LABELS but local (a needs-hack test takes no MODELS and
+# is registered apart for each model); one named in GB_ROM_MODEL_OWN is
+# left to its list, which registers that name itself; a model named in
+# GB_ROM_PENDING_MODELS has every gate test of its own pending. The lists
+# name real models only, never the aliases dmg-a and mgl.
 #
 # Every test declares its detector, stop condition and budget; nothing is
 # guessed (D1, D2). PALETTE lists the colours of the reference's shades 0
@@ -116,10 +134,16 @@ function(_gb_rom_path out path root)
   endif()
 endfunction()
 
+# The models a test list may name, and the phase their tests belong to.
+set(GB_MODELS dmg-0 dmg-b dmg-c mgb)
+set(GB_MODELS_PHASE 12)
+# What every tool prints when gb_init() refuses the model it was given.
+set(GB_MODEL_REFUSED "the core does not run the model")
+
 function(gb_rom_test name)
   cmake_parse_arguments(PARSE_ARGV 1 arg "LOCAL;EMPTY_CORE;HASHES"
     "PHASE;ROM;SOURCE;SHA256;BOOT_ROM;MODEL;DETECTOR;STOP;BUDGET_FRAMES;REFERENCE;REFERENCE_SOURCE;EXPECT;SOUND;HEX"
-    "MEMORY;PALETTE;INPUTS;LABELS")
+    "MEMORY;PALETTE;INPUTS;LABELS;MODELS")
   if(arg_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR
       "gb_rom_test(${name}): unknown arguments ${arg_UNPARSED_ARGUMENTS}")
@@ -147,7 +171,55 @@ function(gb_rom_test name)
   if(NOT arg_MODEL)
     set(arg_MODEL dmg-b)
   endif()
+  foreach(model IN LISTS arg_MODEL arg_MODELS)
+    if(NOT model IN_LIST GB_MODELS)
+      message(FATAL_ERROR "gb_rom_test(${name}): '${model}' is not a model "
+                          "(${GB_MODELS})")
+    endif()
+  endforeach()
+  if(arg_MODEL IN_LIST arg_MODELS)
+    message(FATAL_ERROR "gb_rom_test(${name}): MODELS repeats the test's "
+                        "own model, ${arg_MODEL}")
+  endif()
 
+  # The test itself, then one more per model of MODELS. _gb_rom_register()
+  # reads this function's arg_* variables, so each round sets the few
+  # that differ.
+  set(base "${name}")
+  _gb_rom_register(${name})
+  set(own_labels "${arg_LABELS}")
+  unset(arg_EXPECT)
+  set(arg_PHASE ${GB_MODELS_PHASE})
+  foreach(model IN LISTS arg_MODELS)
+    set(arg_MODEL ${model})
+    if(DEFINED arg_BOOT_ROM)
+      set(arg_BOOT_ROM ${GB_BOOT_ROM_${model}})
+    endif()
+    set(arg_LABELS gate model-${model})
+    if("${name}@${model}" IN_LIST GB_ROM_MODEL_OWN)
+      # Registered by its list with arguments of its own (models.cmake).
+      continue()
+    endif()
+    if("${name}@${model}" IN_LIST GB_ROM_MODEL_HELD_OUT)
+      set(arg_LABELS held-out model-${model})
+    endif()
+    # A test that needs a hack has a verdict of its own without GB_HACKS
+    # (EXPECT), which a model's registration does not inherit: its list
+    # registers it apart for the model, as mealybug.cmake does.
+    if("needs-hack" IN_LIST own_labels)
+      message(FATAL_ERROR "gb_rom_test(${name}): a needs-hack test takes "
+                          "no MODELS; register ${name}@${model} apart")
+    endif()
+    if("local" IN_LIST own_labels)
+      list(APPEND arg_LABELS local)
+    endif()
+    _gb_rom_register(${name}@${model})
+  endforeach()
+endfunction()
+
+# Registers one test of gb_rom_test(), whose arg_* variables and base (the
+# name GB_ROM_LONG knows the run by) it reads from its caller.
+function(_gb_rom_register name)
   set(root "${GB_ROM_DIR}")
   set(verified OFF)
   if(DEFINED arg_SOURCE)
@@ -264,7 +336,7 @@ function(gb_rom_test name)
   if(arg_PHASE EQUAL GB_ACTIVE_PHASE)
     list(APPEND labels active-phase)
   endif()
-  if(name IN_LIST GB_ROM_LONG)
+  if(base IN_LIST GB_ROM_LONG)
     list(APPEND labels long)
   endif()
   if(arg_EMPTY_CORE)
@@ -283,7 +355,15 @@ function(gb_rom_test name)
   if("held-out" IN_LIST arg_LABELS)
     set(held_out ON)
   endif()
+  set(pending OFF)
   if(name IN_LIST GB_ROM_PENDING)
+    set(pending ON)
+  elseif(arg_MODEL IN_LIST GB_ROM_PENDING_MODELS AND NOT held_out
+         AND NOT arg_EMPTY_CORE)
+    # Its model is not in the core yet: every test of it is pending.
+    set(pending ON)
+  endif()
+  if(pending)
     if(arg_PHASE LESS GB_ACTIVE_PHASE)
       message(FATAL_ERROR "gb_rom_test(${name}): a test of a closed phase "
                           "cannot be pending (GB_ROM_PENDING)")
@@ -292,7 +372,14 @@ function(gb_rom_test name)
       message(FATAL_ERROR "gb_rom_test(${name}): a held-out test cannot be "
                           "pending (GB_ROM_PENDING); it is disabled instead")
     endif()
-    set_tests_properties(${name} PROPERTIES WILL_FAIL TRUE)
+    if(name IN_LIST GB_ROM_PENDING)
+      set_tests_properties(${name} PROPERTIES WILL_FAIL TRUE)
+    else()
+      # Pending by model: it passes only on the core's refusal of the
+      # model, so a usage error, a crash or a hang stays red.
+      set_tests_properties(${name} PROPERTIES
+        PASS_REGULAR_EXPRESSION "${GB_MODEL_REFUSED}")
+    endif()
   endif()
   if(held_out AND arg_PHASE EQUAL GB_ACTIVE_PHASE AND NOT GB_RUN_HELD_OUT)
     set_tests_properties(${name} PROPERTIES DISABLED TRUE)
@@ -308,6 +395,31 @@ function(gb_rom_check_pending)
     if(NOT TEST ${name})
       message(FATAL_ERROR "${name} is pending but there is no gb_rom_test() "
                           "with that name (GB_ROM_PENDING)")
+    endif()
+  endforeach()
+endfunction()
+
+# gb_rom_check_models(): called once every list is read. A name in
+# GB_ROM_MODEL_HELD_OUT with no test is a typo, or a test whose MODELS
+# changed while its name stayed behind (tests/roms/models.cmake); a model
+# in GB_ROM_PENDING_MODELS must be one of GB_MODELS.
+function(gb_rom_check_models)
+  foreach(name IN LISTS GB_ROM_MODEL_HELD_OUT)
+    if(NOT TEST ${name})
+      message(FATAL_ERROR "${name} is held-out but there is no gb_rom_test() "
+                          "with that name (GB_ROM_MODEL_HELD_OUT)")
+    endif()
+  endforeach()
+  foreach(name IN LISTS GB_ROM_MODEL_OWN)
+    if(NOT TEST ${name})
+      message(FATAL_ERROR "${name} is left to its list but there is no "
+                          "gb_rom_test() with that name (GB_ROM_MODEL_OWN)")
+    endif()
+  endforeach()
+  foreach(model IN LISTS GB_ROM_PENDING_MODELS)
+    if(NOT model IN_LIST GB_MODELS)
+      message(FATAL_ERROR "'${model}' is pending but is not a model "
+                          "(GB_ROM_PENDING_MODELS)")
     endif()
   endforeach()
 endfunction()

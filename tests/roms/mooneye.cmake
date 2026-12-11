@@ -24,7 +24,8 @@
 #     since D18's fourth step);
 #   - bits/unused_hwio-GS and boot_hwio-dmgABCmgb read APU registers:
 #     phase 8 (phase-4.md, D7; below);
-#   - other models: *-dmg0, *-mgb, *-S, *-sgb, *-sgb2, *-C.
+#   - other models: *-S, *-sgb, *-sgb2, *-C. The *-dmg0 and *-mgb tests
+#     joined in phase 12 (below).
 
 # Reference palette of this suite (phase-4.md, D2): c-sp's
 # sprite_priority-dmg.png, shades 0 to 3 (c-sp v7.0,
@@ -33,141 +34,166 @@ set(gb_mooneye_palette FFFFFF AAAAAA 555555 000000)
 
 set(gb_mooneye DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 180)
 
+# gb_mooneye_test(<name> <gb_rom_test arguments>...): gb_rom_test() with
+# the MODELS the ROM's name gives (docs/research/phase-12.md, M6, D21;
+# models.cmake). Gekkio names a test after the models it passes on
+# (mooneye-test-suite README, "Test naming"): no suffix or -GS, every DMG
+# and the MGB (G is "dmg+mgb", S the SGBs, phase 13); -dmgABC, the three
+# DMG revisions but the DMG-0; -dmgABCmgb, those and the MGB. gb-c's
+# DMG-A is its DMG-B, so the test's own registration covers both. Any
+# other suffix names models the test is not registered on through here:
+# it stops the configure.
+function(gb_mooneye_test name)
+  cmake_parse_arguments(mooneye "" "ROM" "" ${ARGN})
+  get_filename_component(rom "${mooneye_ROM}" NAME_WE)
+  if(rom MATCHES "-dmgABCmgb$")
+    set(models dmg-c mgb)
+  elseif(rom MATCHES "-dmgABC$")
+    set(models dmg-c)
+  elseif(rom MATCHES "-GS$" OR NOT rom MATCHES "-[A-Za-z0-9]+$")
+    set(models dmg-0 dmg-c mgb)
+  else()
+    message(FATAL_ERROR "gb_mooneye_test(${name}): ${rom} names models "
+                        "this list does not know")
+  endif()
+  gb_rom_test(${name} ${ARGN} MODELS ${models})
+endfunction()
+
 # --- acceptance/timer ---
 
-gb_rom_test(mooneye-acceptance-timer-div-write PHASE 3
+gb_mooneye_test(mooneye-acceptance-timer-div-write PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/timer/div_write.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-timer-rapid-toggle PHASE 3
+gb_mooneye_test(mooneye-acceptance-timer-rapid-toggle PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/timer/rapid_toggle.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-timer-tim00 PHASE 3
+gb_mooneye_test(mooneye-acceptance-timer-tim00 PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/timer/tim00.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-timer-tim00-div-trigger PHASE 3
+gb_mooneye_test(mooneye-acceptance-timer-tim00-div-trigger PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/timer/tim00_div_trigger.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-timer-tim01 PHASE 3
+gb_mooneye_test(mooneye-acceptance-timer-tim01 PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/timer/tim01.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-timer-tim01-div-trigger PHASE 3
+gb_mooneye_test(mooneye-acceptance-timer-tim01-div-trigger PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/timer/tim01_div_trigger.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-timer-tim10 PHASE 3
+gb_mooneye_test(mooneye-acceptance-timer-tim10 PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/timer/tim10.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-timer-tim10-div-trigger PHASE 3
+gb_mooneye_test(mooneye-acceptance-timer-tim10-div-trigger PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/timer/tim10_div_trigger.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-timer-tim11 PHASE 3
+gb_mooneye_test(mooneye-acceptance-timer-tim11 PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/timer/tim11.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-timer-tim11-div-trigger PHASE 3
+gb_mooneye_test(mooneye-acceptance-timer-tim11-div-trigger PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/timer/tim11_div_trigger.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-timer-tima-reload PHASE 3
+gb_mooneye_test(mooneye-acceptance-timer-tima-reload PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/timer/tima_reload.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-timer-tima-write-reloading PHASE 3
+gb_mooneye_test(mooneye-acceptance-timer-tima-write-reloading PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/timer/tima_write_reloading.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-timer-tma-write-reloading PHASE 3
+gb_mooneye_test(mooneye-acceptance-timer-tma-write-reloading PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/timer/tma_write_reloading.gb
   ${gb_mooneye} LABELS gate)
 
 # --- CPU, interrupts, serial and post-boot state ---
 
-gb_rom_test(mooneye-acceptance-bits-reg-f PHASE 3
+gb_mooneye_test(mooneye-acceptance-bits-reg-f PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/bits/reg_f.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-boot-div-dmgabcmgb PHASE 3
+gb_mooneye_test(mooneye-acceptance-boot-div-dmgabcmgb PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/boot_div-dmgABCmgb.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-boot-regs-dmgabc PHASE 3
+gb_mooneye_test(mooneye-acceptance-boot-regs-dmgabc PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/boot_regs-dmgABC.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-div-timing PHASE 3
+gb_mooneye_test(mooneye-acceptance-div-timing PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/div_timing.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-ei-sequence PHASE 3
+gb_mooneye_test(mooneye-acceptance-ei-sequence PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/ei_sequence.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-ei-timing PHASE 3
+gb_mooneye_test(mooneye-acceptance-ei-timing PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/ei_timing.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-halt-ime1-timing PHASE 3
+gb_mooneye_test(mooneye-acceptance-halt-ime1-timing PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/halt_ime1_timing.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-if-ie-registers PHASE 3
+gb_mooneye_test(mooneye-acceptance-if-ie-registers PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/if_ie_registers.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-instr-daa PHASE 3
+gb_mooneye_test(mooneye-acceptance-instr-daa PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/instr/daa.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-intr-timing PHASE 3
+gb_mooneye_test(mooneye-acceptance-intr-timing PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/intr_timing.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-pop-timing PHASE 3
+gb_mooneye_test(mooneye-acceptance-pop-timing PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/pop_timing.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-rapid-di-ei PHASE 3
+gb_mooneye_test(mooneye-acceptance-rapid-di-ei PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/rapid_di_ei.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-reti-intr-timing PHASE 3
+gb_mooneye_test(mooneye-acceptance-reti-intr-timing PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/reti_intr_timing.gb
   ${gb_mooneye} LABELS gate)
 
-gb_rom_test(mooneye-acceptance-serial-boot-sclk-align-dmgabcmgb PHASE 3
+gb_mooneye_test(mooneye-acceptance-serial-boot-sclk-align-dmgabcmgb PHASE 3
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/serial/boot_sclk_align-dmgABCmgb.gb
   ${gb_mooneye} LABELS gate)
@@ -189,7 +215,7 @@ while(gb_mooneye_mbc1)
   list(POP_FRONT gb_mooneye_mbc1 rom frames)
   string(TOLOWER "${rom}" name)
   string(REPLACE "_" "-" name "${name}")
-  gb_rom_test(mooneye-emulator-only-mbc1-${name} PHASE 3
+  gb_mooneye_test(mooneye-emulator-only-mbc1-${name} PHASE 3
     SOURCE game-boy-test-roms
     ROM mooneye-test-suite/emulator-only/mbc1/${rom}.gb
     DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES ${frames}
@@ -199,7 +225,7 @@ endwhile()
 # --- emulator-only/mbc1/multicart_rom_8Mb (phase-10.md, D14) ---
 # The MBC1M wiring (M1), told from a plain MBC1 by the loader once at load
 # (D9). Same budget as the other 1 MiB ROMs of the folder.
-gb_rom_test(mooneye-emulator-only-mbc1-multicart-rom-8mb PHASE 10
+gb_mooneye_test(mooneye-emulator-only-mbc1-multicart-rom-8mb PHASE 10
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/emulator-only/mbc1/multicart_rom_8Mb.gb
   DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 180
@@ -213,7 +239,7 @@ function(gb_mooneye_phase4 rung)
   foreach(rom IN LISTS ARGN)
     string(TOLOWER "${rom}" name)
     string(REGEX REPLACE "[/_]" "-" name "${name}")
-    gb_rom_test(mooneye-acceptance-${name} PHASE 4
+    gb_mooneye_test(mooneye-acceptance-${name} PHASE 4
       SOURCE game-boy-test-roms
       ROM mooneye-test-suite/acceptance/${rom}.gb
       ${gb_mooneye} LABELS gate ${rung})
@@ -221,7 +247,7 @@ function(gb_mooneye_phase4 rung)
 endfunction()
 
 # Rung 1, functional raster: judged by its screen.
-gb_rom_test(mooneye-manual-only-sprite-priority PHASE 4
+gb_mooneye_test(mooneye-manual-only-sprite-priority PHASE 4
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/manual-only/sprite_priority.gb
   DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 180
@@ -251,11 +277,21 @@ gb_mooneye_phase4(rung5
 # $0100 handoff, on gb-c and on SameBoy alike (sameboy-compare finds no
 # divergence on it); 300 frames, for this ROM only (maintainer's decision,
 # 2026-12-03), well under c-sp's 120 emulated seconds.
-gb_rom_test(mooneye-acceptance-ppu-intr-2-mode0-timing-sprites PHASE 4
+gb_mooneye_test(mooneye-acceptance-ppu-intr-2-mode0-timing-sprites PHASE 4
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/ppu/intr_2_mode0_timing_sprites.gb
   DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 300
   LABELS gate rung5)
+# On the DMG-0 from its own boot ROM, held-out (phase-12.md, D24;
+# models.cmake, GB_ROM_MODEL_OWN): the boot ROM's 334 frames over the
+# budget above.
+gb_rom_test(mooneye-acceptance-ppu-intr-2-mode0-timing-sprites@dmg-0
+  PHASE 12
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/ppu/intr_2_mode0_timing_sprites.gb
+  MODEL dmg-0 BOOT_ROM dmg0-boot-rom
+  DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 634
+  LABELS held-out model-dmg-0)
 
 # Rung 6, OAM DMA and the CPU accesses timed with it (D7).
 gb_mooneye_phase4(rung6
@@ -288,14 +324,14 @@ while(gb_mooneye_phase7)
   list(POP_FRONT gb_mooneye_phase7 rom frames)
   string(TOLOWER "${rom}" name)
   string(REGEX REPLACE "[/_]" "-" name "${name}")
-  gb_rom_test(mooneye-emulator-only-${name} PHASE 7
+  gb_mooneye_test(mooneye-emulator-only-${name} PHASE 7
     SOURCE game-boy-test-roms
     ROM mooneye-test-suite/emulator-only/${rom}.gb
     DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES ${frames}
     LABELS gate)
 endwhile()
 
-gb_rom_test(mooneye-acceptance-oam-dma-sources-gs PHASE 7
+gb_mooneye_test(mooneye-acceptance-oam-dma-sources-gs PHASE 7
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/oam_dma/sources-GS.gb
   ${gb_mooneye} LABELS gate)
@@ -308,10 +344,76 @@ gb_rom_test(mooneye-acceptance-oam-dma-sources-gs PHASE 7
 foreach(rom bits/unused_hwio-GS boot_hwio-dmgABCmgb)
   string(TOLOWER "${rom}" name)
   string(REGEX REPLACE "[/_]" "-" name "${name}")
-  gb_rom_test(mooneye-acceptance-${name} PHASE 8
+  gb_mooneye_test(mooneye-acceptance-${name} PHASE 8
     SOURCE game-boy-test-roms
     ROM mooneye-test-suite/acceptance/${rom}.gb
     BOOT_ROM dmg-boot-rom
     DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 600
     LABELS gate)
 endforeach()
+
+# --- Phase 12: the tests of one model (docs/research/phase-12.md, M2, D20,
+# D21, D24; docs/ROADMAP.md, phase 12 gate) ---------------------------------
+#
+# The tests above run on the models their names state (gb_mooneye_test());
+# these pass on one model only, so they are registered on it alone and are
+# pending until the core runs it (models.cmake).
+#
+# DMG-0: boot_regs, boot_div and boot_hwio, each from the DMG-0 boot ROM
+# and from the post-boot state gb-c takes from its own run of that boot
+# ROM (D20). With the boot ROM the budget is the DMG-B boot_hwio's, 600
+# frames; boot_hwio reads the APU registers the boot ROM leaves, as its
+# -dmgABCmgb sibling above.
+foreach(rom boot_regs-dmg0 boot_div-dmg0 boot_hwio-dmg0)
+  string(TOLOWER "${rom}" name)
+  string(REPLACE "_" "-" name "${name}")
+  gb_rom_test(mooneye-acceptance-${name} PHASE 12
+    SOURCE game-boy-test-roms
+    ROM mooneye-test-suite/acceptance/${rom}.gb
+    MODEL dmg-0
+    ${gb_mooneye} LABELS gate model-dmg-0)
+  gb_rom_test(mooneye-acceptance-${name}-boot-rom PHASE 12
+    SOURCE game-boy-test-roms
+    ROM mooneye-test-suite/acceptance/${rom}.gb
+    MODEL dmg-0 BOOT_ROM dmg0-boot-rom
+    DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 600
+    LABELS gate model-dmg-0)
+endforeach()
+
+# MGB: boot_regs-mgb, from the MGB boot ROM and from the post-boot state
+# (SameBoy's, M2), and wilbertpol's copy of it, which ends with $ED
+# (wilbertpol.cmake).
+gb_rom_test(mooneye-acceptance-boot-regs-mgb PHASE 12
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/boot_regs-mgb.gb
+  MODEL mgb
+  ${gb_mooneye} LABELS gate model-mgb)
+gb_rom_test(mooneye-acceptance-boot-regs-mgb-boot-rom PHASE 12
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/boot_regs-mgb.gb
+  MODEL mgb BOOT_ROM mgb-boot-rom
+  DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 600
+  LABELS gate model-mgb)
+gb_rom_test(wilbertpol-misc-boot-regs-mgb PHASE 12
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite-wilbertpol/misc/boot_regs-mgb.gb
+  MODEL mgb
+  DETECTOR mooneye-registers STOP ed BUDGET_FRAMES 180
+  LABELS gate model-mgb)
+
+# MGB, held-out (D24): madness/mgb_oam_dma_halt_sprites, which shows what
+# an OAM DMA started around HALT leaves on the MGB's screen. It has no
+# LD B,B: it is judged by the last complete frame of a fixed budget, 60
+# frames past the boot ROM's 334, against its *_expected.png, whose three
+# greys are shades 0 to 2. Not debugged while the phase is developed; the
+# budget is checked at the held-out run.
+#
+# PHASE 12, held-out: disabled until phase 12 closes (GB_RUN_HELD_OUT=ON).
+gb_rom_test(mooneye-madness-mgb-oam-dma-halt-sprites PHASE 12
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/madness/mgb_oam_dma_halt_sprites.gb
+  MODEL mgb BOOT_ROM mgb-boot-rom
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 394
+  REFERENCE mooneye-test-suite/madness/mgb_oam_dma_halt_sprites_expected.png
+  PALETTE FFFFFF B0B0B0 686868 000000
+  LABELS held-out model-mgb)

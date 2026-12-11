@@ -5,7 +5,7 @@
 #   gb_state_test(<name>
 #     PHASE <n>
 #     ROM <path> SOURCE <source> | ROM <file> LOCAL SHA256 <hex>
-#     [BOOT_ROM <source>]
+#     [BOOT_ROM <source>] [MODEL dmg-0|dmg-b|dmg-c|mgb]
 #     BUDGET_FRAMES <n>
 #     [INPUTS <when>:<button>:press|release...] [INPUT_FILE <file>]
 #     [HEADLESS_AT <frame>]
@@ -55,12 +55,17 @@
 # compare/scripts/), so a local ROM is played as its frame comparison
 # plays it. A local ROM is not run through the headless mode, which takes
 # no SHA-256.
+#
+# MODEL is the model both programs set the core up as (--model), the
+# DMG-B when not given; BOOT_ROM is then that model's boot ROM. A test of
+# a model named in GB_ROM_PENDING_MODELS is pending, as in gb_rom_test()
+# (docs/research/phase-12.md, D14; tests/roms/models.cmake).
 
 set(GB_STATE_EVERY 7919)
 
 function(gb_state_test name)
   set(one_value PHASE ROM SOURCE SHA256 BOOT_ROM BUDGET_FRAMES HEADLESS_AT
-                INPUT_FILE STATE_SHA256)
+                INPUT_FILE STATE_SHA256 MODEL)
   cmake_parse_arguments(PARSE_ARGV 1 arg "LOCAL" "${one_value}"
     "INPUTS;LABELS")
   if(arg_UNPARSED_ARGUMENTS)
@@ -101,6 +106,14 @@ function(gb_state_test name)
   endif()
 
   set(run_args --rom "${rom}" --budget-frames ${arg_BUDGET_FRAMES})
+  if(NOT arg_MODEL)
+    set(arg_MODEL dmg-b)
+  elseif(NOT arg_MODEL IN_LIST GB_MODELS)
+    message(FATAL_ERROR "gb_state_test(${name}): '${arg_MODEL}' is not a "
+                        "model (${GB_MODELS})")
+  else()
+    list(APPEND run_args --model ${arg_MODEL})
+  endif()
   if(arg_SHA256)
     list(APPEND run_args --rom-sha256 ${arg_SHA256})
   endif()
@@ -172,7 +185,7 @@ function(gb_state_test name)
 endfunction()
 
 # The properties both tests of a gb_state_test() take; reads the caller's
-# labels, held_out and arg_PHASE.
+# labels, held_out, arg_PHASE and arg_MODEL.
 macro(_gb_state_test_properties test)
   set_tests_properties(${test} PROPERTIES
     LABELS "${labels}"
@@ -180,7 +193,8 @@ macro(_gb_state_test_properties test)
   if(arg_PHASE GREATER GB_ACTIVE_PHASE)
     set_tests_properties(${test} PROPERTIES DISABLED TRUE)
   endif()
-  if(${test} IN_LIST GB_ROM_PENDING)
+  if(${test} IN_LIST GB_ROM_PENDING
+     OR (arg_MODEL IN_LIST GB_ROM_PENDING_MODELS AND NOT held_out))
     if(arg_PHASE LESS GB_ACTIVE_PHASE)
       message(FATAL_ERROR "gb_state_test(${test}): a test of a closed phase "
                           "cannot be pending (GB_ROM_PENDING)")
@@ -189,7 +203,13 @@ macro(_gb_state_test_properties test)
       message(FATAL_ERROR "gb_state_test(${test}): a held-out test cannot be "
                           "pending (GB_ROM_PENDING); it is disabled instead")
     endif()
-    set_tests_properties(${test} PROPERTIES WILL_FAIL TRUE)
+    if(${test} IN_LIST GB_ROM_PENDING)
+      set_tests_properties(${test} PROPERTIES WILL_FAIL TRUE)
+    else()
+      # Pending by model: only the core's refusal passes it.
+      set_tests_properties(${test} PROPERTIES
+        PASS_REGULAR_EXPRESSION "${GB_MODEL_REFUSED}")
+    endif()
   endif()
   if(held_out AND arg_PHASE EQUAL GB_ACTIVE_PHASE AND NOT GB_RUN_HELD_OUT)
     set_tests_properties(${test} PROPERTIES DISABLED TRUE)

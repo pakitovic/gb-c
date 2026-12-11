@@ -11,8 +11,9 @@
  * writes, WX against every SCX % 8, and BGP written mid-line
  * ("palette-*"). The object ROMs ("objects-*"): 40 objects swept over
  * every X against SCX % 8, with LCDC.0, LCDC.1, SCY, 8x16, window and
- * palette variants. Judged frame by frame against SameBoy, never by a
- * reference image.
+ * palette variants, and the fetcher's LCDC bits 2, 3, 4 and 6 toggled
+ * mid-line (docs/research/phase-12.md, D6). Judged frame by frame against
+ * SameBoy, never by a reference image.
  */
 #ifndef GBSC_PPU_ROM_H
 #define GBSC_PPU_ROM_H
@@ -21,7 +22,7 @@
 
 /* The number of window and object ROMs, and the name of the i-th (i <
  * the count), which --synthetic takes. */
-#define GBSC_PPU_ROM_COUNT 57u
+#define GBSC_PPU_ROM_COUNT 61u
 const char *gbsc_ppu_rom_name(unsigned i);
 
 /* Writes the named window or object ROM into rom (GBSC_ROM_SIZE bytes).

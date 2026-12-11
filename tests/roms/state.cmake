@@ -198,3 +198,28 @@ gb_state_test(state-pokemon-card-gb PHASE 11
   BOOT_ROM dmg-boot-rom
   BUDGET_FRAMES 6000 INPUT_FILE "${gb_state_scripts}/menu-start-6000.txt"
   LABELS held-out gate local)
+
+# --- Phase 12: one round trip per new model (docs/research/phase-12.md,
+# D14, D24; docs/ROADMAP.md, phase 12 gate) ----------------------------------
+#
+# dmg-acid2 from each model's own boot ROM, so the state holds what that
+# boot ROM and that model leave: 334 frames of boot ROM and the ROM's 90,
+# with the headless pair cutting at frame 380, in the ROM's own picture.
+# Each gets its STATE_SHA256 with the step that lands its model in the
+# core; until then they are pending with their model (models.cmake). A
+# state of another model is refused, which tests/unit/test_state.c checks.
+#
+# Held-out (D24), a ROM outside the gate's list: Blargg's halt_bug on each
+# new model, from its boot ROM.
+foreach(model IN ITEMS dmg-0 dmg-c mgb)
+  gb_state_test(state-dmg-acid2@${model} PHASE 12
+    SOURCE game-boy-test-roms ROM dmg-acid2/dmg-acid2.gb
+    MODEL ${model} BOOT_ROM ${GB_BOOT_ROM_${model}}
+    BUDGET_FRAMES 424 HEADLESS_AT 380
+    LABELS gate model-${model})
+  gb_state_test(state-blargg-halt-bug@${model} PHASE 12
+    SOURCE game-boy-test-roms ROM "blargg/halt_bug.gb"
+    MODEL ${model} BOOT_ROM ${GB_BOOT_ROM_${model}}
+    BUDGET_FRAMES 454
+    LABELS held-out model-${model})
+endforeach()

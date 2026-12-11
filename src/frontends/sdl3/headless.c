@@ -3,6 +3,7 @@
  * (docs/research/phase-9.md, D12, D15, D20, D21).
  *
  *   gb-headless --rom FILE [--boot-rom FILE] --budget-frames N
+ *               [--model dmg-0|dmg-a|dmg-b|dmg-c|mgb|mgl]
  *               [--input WHEN:BUTTON:press|release]...
  *               [--rewind-at F --rewind-frames N]
  *               [--save-state-at F FILE | --state FILE]
@@ -16,6 +17,8 @@
  * the same ROM, boot ROM, budget and input script (D20). It has no stop
  * condition and no detector: it is a player that hashes. The .sav policy
  * is off (D22): nothing is read or written but the ROM and the boot ROM.
+ * --model names the model the core is set up as, the DMG-B when not given
+ * (tools/common/model.h; docs/research/phase-12.md, D7).
  *
  * --input adds one input to the run's input script (tools/common/
  * script.h), which the loop lands at instruction boundaries, as gb-romtest
@@ -49,6 +52,7 @@
 #include "loop/loop.h"
 
 #include "hashes.h"
+#include "model.h"
 #include "script.h"
 
 #include "gb/gb.h"
@@ -72,6 +76,7 @@
 typedef struct options {
     const char *rom;
     const char *boot_rom;
+    rt_model model; /* --model; the DMG-B when not given */
     unsigned long budget_frames;
     unsigned long rewind_at;
     unsigned long rewind_frames;
@@ -117,6 +122,7 @@ static int parse_args(int argc, char **argv, options *o)
     int i;
 
     memset(o, 0, sizeof *o);
+    o->model = RT_MODEL_DMG_B;
     for (i = 1; i < argc; i++) {
         const char *opt = argv[i];
         const char *val;
@@ -136,6 +142,10 @@ static int parse_args(int argc, char **argv, options *o)
             o->rom = val;
         } else if (strcmp(opt, "--boot-rom") == 0) {
             o->boot_rom = val;
+        } else if (strcmp(opt, "--model") == 0) {
+            o->model = rt_model_parse(val);
+            if (o->model == RT_MODEL_NONE)
+                return error("unknown model", val);
         } else if (strcmp(opt, "--budget-frames") == 0) {
             if (!parse_count(val, &o->budget_frames))
                 return error("--budget-frames needs a number above 0", val);
@@ -155,6 +165,7 @@ static int parse_args(int argc, char **argv, options *o)
     if (o->rom == NULL || o->budget_frames == 0) {
         fprintf(stderr, "usage: gb-headless --rom FILE [--boot-rom FILE] "
                         "--budget-frames N\n"
+                        "         [--model " RT_MODEL_NAMES "]\n"
                         "         [--input WHEN:BUTTON:press|release]... "
                         "[--rewind-at F --rewind-frames N]\n"
                         "         [--save-state-at F FILE | --state FILE]\n");
@@ -351,10 +362,12 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
     host.extra_size = sizeof(bench);
     host.save_extra = save_extra;
     host.load_extra = load_extra;
+    host.model = (gb_model)rt_model_core(o->model);
     if (gbf_loop_init(loop, core_memory, &host, rewind_memory, REWIND_MEMORY,
                       REWIND_FRAMES)
         != 0)
-        return error("the loop did not start", NULL);
+        return error("the core does not run the model",
+                     rt_model_name(o->model));
     rt_hashes_init(&state.hashes);
     if (gbf_loop_load(loop, rom, rom_size, boot, boot_size) != GB_OK)
         return error("the core rejected the ROM or boot ROM", o->rom);

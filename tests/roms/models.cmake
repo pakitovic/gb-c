@@ -1,0 +1,54 @@
+# Models in the ROM test lists (docs/research/phase-12.md, M6, D21, D24;
+# cmake/GbRomTest.cmake, "Models").
+#
+# A test whose reference was verified on other models than the DMG-B names
+# them with MODELS and is registered once more for each, as <name>@<model>,
+# a gate test of phase 12. Which suites name which models:
+#
+#   - Mooneye: the suffix says where a test passes. No suffix or -GS runs
+#     on the DMG-0, the DMG-C and the MGB too; -dmgABC on the DMG-C;
+#     -dmgABCmgb on the DMG-C and the MGB (mooneye.cmake,
+#     gb_mooneye_test()). The -dmg0 and -mgb tests run on that model only.
+#   - References taken on a DMG-C (AGE, Mealybug's *_dmg_blob.png, c-sp's
+#     Blargg pictures): on the DMG-C too, and on the DMG-B as before.
+#   - dmg-acid2: every model.
+#   - Suites of an unknown revision (gbmicrotest, Gambatte, docboy): the
+#     DMG-B only.
+#
+# GB_ROM_PENDING_MODELS: the models the core does not run yet. gb_init()
+# refuses them, so every gate test of theirs is pending: it passes only
+# on the tool's report of that refusal (GB_MODEL_REFUSED,
+# cmake/GbRomTest.cmake), so a usage error, a crash or a hang stays red.
+# The change that lands a model in the core removes it from this list in
+# the same commit and names in GB_ROM_PENDING the tests of it whose
+# mechanism is still to come. A test the dossier keeps failing on a model
+# (D18's three on the DMG-C) is never left pending, since GB_ROM_PENDING
+# is empty when the phase closes: its list registers it apart for that
+# model with its own EXPECT (GB_ROM_MODEL_OWN, below).
+#
+# Phase 12 starts with its three models pending (phase-12.md, D17, first
+# step): the tools take --model and the lists name the models, but the
+# core holds a DMG-B only.
+set(GB_ROM_PENDING_MODELS dmg-0 dmg-c mgb)
+
+# GB_ROM_MODEL_HELD_OUT: the <name>@<model> registrations that are
+# held-out instead of gate (phase-12.md, D24), disabled until the phase
+# closes (GB_RUN_HELD_OUT=ON) and never debugged before. A held-out test
+# registered on its own, not through MODELS, says so in its LABELS
+# instead.
+#   - AGE m3-bg-scx on the DMG-C, which the DMG-B passes and the DMG-C's
+#     landing (D13) must not move;
+#   - Blargg's oam_bug aggregate on the DMG-C, against c-sp's
+#     oam_bug-dmg.png.
+set(GB_ROM_MODEL_HELD_OUT
+  age-m3-bg-scx@dmg-c
+  blargg-oam-bug@dmg-c)
+
+# GB_ROM_MODEL_OWN: the <name>@<model> registrations MODELS does not
+# make, because the test's list registers that name itself with other
+# arguments. D24's two held-out tests of the DMG-0 run from its boot ROM,
+# which their DMG-B registrations do not run: dmg-acid2 (acid.cmake) and
+# Mooneye's intr_2_mode0_timing_sprites (mooneye.cmake).
+set(GB_ROM_MODEL_OWN
+  dmg-acid2@dmg-0
+  mooneye-acceptance-ppu-intr-2-mode0-timing-sprites@dmg-0)

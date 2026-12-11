@@ -10,6 +10,10 @@
 # Budget: the shootout's runtime, 1.5 s, in frames (phase-4.md, D3).
 #
 # PHASE 4: pending (pending.cmake) until the functional raster lands.
+#
+# Phase 12 runs it on every model (docs/ROADMAP.md, phase 12 gate): it
+# needs no timing, so no revision changes its face. On the DMG-0 it is
+# held-out (models.cmake; docs/research/phase-12.md, D24).
 
 # Reference palette of this suite (phase-4.md, D2), shades 0 to 3 (c-sp
 # v7.0, dmg-acid2/game-boy-test-roms-howto.md).
@@ -20,7 +24,19 @@ gb_rom_test(dmg-acid2 PHASE 4
   ROM dmg-acid2/dmg-acid2.gb
   DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 90
   REFERENCE dmg-acid2/dmg-acid2-dmg.png PALETTE ${gb_acid_palette}
+  MODELS dmg-0 dmg-c mgb
   LABELS gate rung1)
+
+# On the DMG-0 from its own boot ROM, held-out (phase-12.md, D24;
+# models.cmake, GB_ROM_MODEL_OWN): the boot ROM's 334 frames over the
+# budget above.
+gb_rom_test(dmg-acid2@dmg-0 PHASE 12
+  SOURCE game-boy-test-roms
+  ROM dmg-acid2/dmg-acid2.gb
+  MODEL dmg-0 BOOT_ROM dmg0-boot-rom
+  DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 424
+  REFERENCE dmg-acid2/dmg-acid2-dmg.png PALETTE ${gb_acid_palette}
+  LABELS held-out model-dmg-0)
 
 # The same run with --hashes (docs/research/phase-9.md, D20): its last
 # frame is the one the test above validates, so its frames digest is

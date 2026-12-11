@@ -10,6 +10,7 @@
 
 #include "audio.h"
 #include "compare.h"
+#include "model.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -44,6 +45,16 @@ typedef void (*gbsc_sameboy_hook)(void *user, uint64_t index, void *gameboy);
  * as gb-c's does (docs/research/phase-7.md, D3). NULL if out of memory. */
 gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
                                const uint8_t *rom, size_t rom_size);
+
+/* Whether SameBoy emulates the model: the DMG-B and the MGB. It has no
+ * DMG-0 and no DMG-C (docs/research/phase-12.md, D4). */
+int gbsc_sameboy_has_model(rt_model model);
+
+/* The same as model, with that model's boot ROM. NULL too for a model
+ * SameBoy does not emulate. */
+gbsc_sameboy *gbsc_sameboy_new_model(rt_model model, const uint8_t *boot_rom,
+                                     size_t boot_size, const uint8_t *rom,
+                                     size_t rom_size);
 void gbsc_sameboy_free(gbsc_sameboy *s);
 
 /* For a test of the HuC3 clock: every later SameBoy takes the given host

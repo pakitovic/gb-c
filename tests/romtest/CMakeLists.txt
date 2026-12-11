@@ -18,6 +18,9 @@ target_compile_definitions(test_romtest_png PRIVATE
 gb_add_test(test_romtest_script test_script.c)
 target_link_libraries(test_romtest_script PRIVATE bench_common)
 
+gb_add_test(test_romtest_model test_model.c)
+target_link_libraries(test_romtest_model PRIVATE bench_common)
+
 gb_add_test(test_romtest_sha256 test_sha256.c)
 target_link_libraries(test_romtest_sha256 PRIVATE bench_common)
 

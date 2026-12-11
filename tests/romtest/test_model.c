@@ -1,0 +1,71 @@
+/*
+ * Unit tests for the model names the benches take (tools/common/model.c;
+ * docs/research/phase-12.md, D7, D15).
+ */
+#include "gb/gb.h"
+#include "gbt.h"
+#include "model.h"
+
+#include <string.h>
+
+/* Each of the four models parses from its own name and gives it back. */
+static void test_names(gbt_ctx *t)
+{
+    static const struct {
+        const char *name;
+        rt_model model;
+        int core;
+    } models[] = {
+        {"dmg-0", RT_MODEL_DMG_0, GB_MODEL_DMG_0},
+        {"dmg-b", RT_MODEL_DMG_B, GB_MODEL_DMG_B},
+        {"dmg-c", RT_MODEL_DMG_C, GB_MODEL_DMG_C},
+        {"mgb", RT_MODEL_MGB, GB_MODEL_MGB},
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof models / sizeof models[0]; i++) {
+        GBT_CHECK(t, rt_model_parse(models[i].name) == models[i].model);
+        GBT_CHECK(t,
+                  strcmp(rt_model_name(models[i].model), models[i].name) == 0);
+        GBT_CHECK(t, rt_model_core(models[i].model) == models[i].core);
+        GBT_CHECK(t, strstr(RT_MODEL_NAMES, models[i].name) != NULL);
+    }
+}
+
+/* The DMG-A is the DMG-B and the Game Boy Light is the MGB: an alias is
+ * the model it names, in the benches as in gb.h. */
+static void test_aliases(gbt_ctx *t)
+{
+    GBT_CHECK(t, rt_model_parse("dmg-a") == RT_MODEL_DMG_B);
+    GBT_CHECK(t, rt_model_parse("mgl") == RT_MODEL_MGB);
+    GBT_CHECK(t, rt_model_core(rt_model_parse("dmg-a")) == GB_MODEL_DMG_A);
+    GBT_CHECK(t, rt_model_core(rt_model_parse("mgl")) == GB_MODEL_MGL);
+    GBT_CHECK(t, strstr(RT_MODEL_NAMES, "dmg-a") != NULL);
+    GBT_CHECK(t, strstr(RT_MODEL_NAMES, "mgl") != NULL);
+}
+
+/* Anything else is no model, and no model has no name and no gb_model. */
+static void test_unknown(gbt_ctx *t)
+{
+    GBT_CHECK(t, rt_model_parse(NULL) == RT_MODEL_NONE);
+    GBT_CHECK(t, rt_model_parse("") == RT_MODEL_NONE);
+    GBT_CHECK(t, rt_model_parse("dmg") == RT_MODEL_NONE);
+    GBT_CHECK(t, rt_model_parse("dmg-d") == RT_MODEL_NONE);
+    GBT_CHECK(t, rt_model_parse("dmg-bx") == RT_MODEL_NONE);
+    GBT_CHECK(t, rt_model_parse("DMG-B") == RT_MODEL_NONE);
+    GBT_CHECK(t, rt_model_parse("mgb ") == RT_MODEL_NONE);
+    GBT_CHECK(t, rt_model_parse("cgb") == RT_MODEL_NONE);
+    GBT_CHECK(t, rt_model_name(RT_MODEL_NONE) == NULL);
+    GBT_CHECK(t, rt_model_core(RT_MODEL_NONE) == 0);
+}
+
+int main(void)
+{
+    static const gbt_case cases[] = {
+        {"names", test_names},
+        {"aliases", test_aliases},
+        {"unknown", test_unknown},
+    };
+
+    return gbt_run(cases, GBT_COUNT(cases));
+}

@@ -24,6 +24,12 @@
  *   sameboy-compare dump --boot-rom FILE --synthetic KIND [--output FILE]
  *   sameboy-compare make-rom --synthetic KIND --output FILE
  *
+ * Every command but make-rom takes [--model dmg-a|dmg-b|mgb|mgl]: both
+ * cores are set up as that model, and --boot-rom names that model's boot
+ * ROM. The DMG-B when not given. SameBoy emulates no DMG-0 and no DMG-C,
+ * so those names are refused (tools/common/model.h; docs/research/
+ * phase-12.md, D4, D12).
+ *
  * KIND is checksum-zero or checksum-nonzero (rom.h), a PPU ROM's
  * name (ppu_rom.h), a dispatch ROM's (dispatch_rom.h), an OAM DMA
  * ROM's (dma_rom.h), an OAM DMA against the PPU ROM's (dma_ppu_rom.h), an
@@ -155,6 +161,7 @@ typedef struct options {
     int rtc_width_mask;  /* battery: mask the RTC words to D21's widths */
     int host_second;     /* battery: SameBoy's HuC3 host second, or -1 */
     uint8_t hide_layers; /* frames: gb-c's GB_LAYER_* mask, 0 if none */
+    rt_model model;      /* --model; the DMG-B when not given */
     rt_script script;
 } options;
 
@@ -185,6 +192,8 @@ static void usage(void)
           "  sameboy-compare dump --boot-rom FILE --synthetic KIND "
           "[--output FILE]\n"
           "  sameboy-compare make-rom --synthetic KIND --output FILE\n"
+          "every command but make-rom: [--model dmg-a|dmg-b|mgb|mgl], "
+          "with that model's boot ROM\n"
           "KIND: checksum-zero, checksum-nonzero or a PPU ROM "
           "(window-sweep-8, objects-tall, ...)\n",
           stderr);
@@ -227,6 +236,19 @@ static int add_input_file(rt_script *script, const char *path)
     }
     fclose(f);
     return 0;
+}
+
+/* Why the two sides did not start: gb-c's refusal of the model is named,
+ * since the tests of a model the core does not run yet pass only on it
+ * (tests/roms/models.cmake). */
+static void start_error(const options *o)
+{
+    if (!gbsc_gbc_runs_model(o->model))
+        fprintf(stderr,
+                "sameboy-compare: the core does not run the model: %s\n",
+                rt_model_name(o->model));
+    else
+        fputs("sameboy-compare: cannot start both sides\n", stderr);
 }
 
 /* Reads a whole file. Returns 0, or EXIT_SKIPPED if it does not exist, or
@@ -289,6 +311,7 @@ static int parse_options(int argc, char **argv, options *o)
     rt_script_init(&o->script);
     o->max_instructions = UINT64_MAX;
     o->host_second = -1;
+    o->model = RT_MODEL_DMG_B;
     if (argc < 2)
         return -1;
     o->command = argv[1];
@@ -305,6 +328,15 @@ static int parse_options(int argc, char **argv, options *o)
             return -1;
         if (strcmp(arg, "--boot-rom") == 0) {
             o->boot_rom = value;
+        } else if (strcmp(arg, "--model") == 0) {
+            o->model = rt_model_parse(value);
+            if (!gbsc_sameboy_has_model(o->model)) {
+                fprintf(stderr,
+                        "sameboy-compare: '%s' is not a model SameBoy "
+                        "emulates (dmg-a, dmg-b, mgb, mgl)\n",
+                        value);
+                return -1;
+            }
         } else if (strcmp(arg, "--rom") == 0) {
             o->rom = value;
         } else if (strcmp(arg, "--rom-sha256") == 0) {
@@ -461,11 +493,12 @@ static int run_compare(const options *o)
     if (rc == 0)
         rc = load_rom(o, &rom, &rom_size);
     if (rc == 0) {
-        sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
-        gc = o->from_power_on ? gbsc_gbc_new(rom, rom_size, boot, boot_size)
-                              : gbsc_gbc_new(rom, rom_size, NULL, 0u);
+        sb = gbsc_sameboy_new_model(o->model, boot, boot_size, rom, rom_size);
+        gc = o->from_power_on
+                 ? gbsc_gbc_new_model(o->model, rom, rom_size, boot, boot_size)
+                 : gbsc_gbc_new_model(o->model, rom, rom_size, NULL, 0u);
         if (sb == NULL || gc == NULL) {
-            fputs("sameboy-compare: cannot start both sides\n", stderr);
+            start_error(o);
             rc = EXIT_USAGE;
         } else {
             if (o->from_power_on)
@@ -554,12 +587,12 @@ static int run_frames(const options *o)
     if (rc == 0)
         rc = load_rom(o, &rom, &rom_size);
     if (rc == 0) {
-        sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
-        gc = gbsc_gbc_new(rom, rom_size, boot, boot_size);
+        sb = gbsc_sameboy_new_model(o->model, boot, boot_size, rom, rom_size);
+        gc = gbsc_gbc_new_model(o->model, rom, rom_size, boot, boot_size);
         sb_px = malloc(FRAME_PIXELS);
         gc_px = malloc(FRAME_PIXELS);
         if (sb == NULL || gc == NULL || sb_px == NULL || gc_px == NULL) {
-            fputs("sameboy-compare: cannot start both sides\n", stderr);
+            start_error(o);
             rc = EXIT_USAGE;
         } else {
             gbsc_sameboy_set_script(sb, &o->script);
@@ -644,8 +677,9 @@ static int write_wav(const char *prefix, const char *side, const gbsc_pcm *p)
 static int run_pcm(const options *o, const uint8_t *boot, size_t boot_size,
                    const uint8_t *rom, size_t rom_size)
 {
-    gbsc_sameboy *sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
-    gbsc_gbc *gc = gbsc_gbc_new(rom, rom_size, boot, boot_size);
+    gbsc_sameboy *sb =
+        gbsc_sameboy_new_model(o->model, boot, boot_size, rom, rom_size);
+    gbsc_gbc *gc = gbsc_gbc_new_model(o->model, rom, rom_size, boot, boot_size);
     uint8_t *px = malloc(FRAME_PIXELS);
     gb_audio_t au;
     gbsc_pcm sb_pcm, gc_pcm;
@@ -658,7 +692,7 @@ static int run_pcm(const options *o, const uint8_t *boot, size_t boot_size,
     gbsc_pcm_init(&gc_pcm);
     if (sb == NULL || gc == NULL || px == NULL
         || gb_audio_init(&au, PCM_RATE, push_pcm, &gc_pcm) != 0) {
-        fputs("sameboy-compare: cannot start both sides\n", stderr);
+        start_error(o);
         rc = EXIT_USAGE;
     } else {
         gbsc_sameboy_set_script(sb, &o->script);
@@ -760,11 +794,11 @@ static int run_audio(const options *o)
     if (rc == 0)
         rc = load_rom(o, &rom, &rom_size);
     if (rc == 0) {
-        sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
-        gc = gbsc_gbc_new(rom, rom_size, boot, boot_size);
+        sb = gbsc_sameboy_new_model(o->model, boot, boot_size, rom, rom_size);
+        gc = gbsc_gbc_new_model(o->model, rom, rom_size, boot, boot_size);
         px = malloc(FRAME_PIXELS);
         if (sb == NULL || gc == NULL || px == NULL) {
-            fputs("sameboy-compare: cannot start both sides\n", stderr);
+            start_error(o);
             rc = EXIT_USAGE;
         } else {
             gbsc_sameboy_set_script(sb, &o->script);
@@ -890,9 +924,9 @@ static int report_battery_diff(const uint8_t *sb, size_t sb_size,
 /* Loads buffer into a fresh SameBoy and a fresh gb-c, both at power-on
  * with the boot ROM, its footer's time set to the time() of the load.
  * Returns 0, EXIT_DIVERGED if gb-c refuses it, or EXIT_USAGE. */
-static int load_both(const uint8_t *boot, size_t boot_size, const uint8_t *rom,
-                     size_t rom_size, uint8_t *buffer, size_t size,
-                     gbsc_footer footer, gbsc_sameboy **sb_out,
+static int load_both(const options *o, const uint8_t *boot, size_t boot_size,
+                     const uint8_t *rom, size_t rom_size, uint8_t *buffer,
+                     size_t size, gbsc_footer footer, gbsc_sameboy **sb_out,
                      gbsc_gbc **gc_out)
 {
     int tries;
@@ -900,8 +934,10 @@ static int load_both(const uint8_t *boot, size_t boot_size, const uint8_t *rom,
     for (tries = 0; tries < BATTERY_LOAD_TRIES; tries++) {
         time_t before = time(NULL);
         uint64_t now = (uint64_t)before;
-        gbsc_sameboy *sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
-        gbsc_gbc *gc = gbsc_gbc_new(rom, rom_size, boot, boot_size);
+        gbsc_sameboy *sb =
+            gbsc_sameboy_new_model(o->model, boot, boot_size, rom, rom_size);
+        gbsc_gbc *gc =
+            gbsc_gbc_new_model(o->model, rom, rom_size, boot, boot_size);
         int status;
 
         if (sb == NULL || gc == NULL) {
@@ -1019,8 +1055,8 @@ static int run_battery(const options *o)
     }
     if (rc == 0) {
         footer = gbsc_cart_footer(rom[0x0147]);
-        sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
-        gc = gbsc_gbc_new(rom, rom_size, boot, boot_size);
+        sb = gbsc_sameboy_new_model(o->model, boot, boot_size, rom, rom_size);
+        gc = gbsc_gbc_new_model(o->model, rom, rom_size, boot, boot_size);
         if (sb == NULL) {
             fputs("sameboy-compare: cannot start SameBoy\n", stderr);
             rc = EXIT_USAGE;
@@ -1104,8 +1140,8 @@ static int run_battery(const options *o)
     /* Reloading: the two buffers are equal but for the footer's time,
      * which the load sets, so loading one loads both. */
     if (rc == 0)
-        rc = load_both(boot, boot_size, rom, rom_size, sb_sav, sb_size, footer,
-                       &sb, &gc);
+        rc = load_both(o, boot, boot_size, rom, rom_size, sb_sav, sb_size,
+                       footer, &sb, &gc);
     if (rc == 0)
         rc = check_round_trip(sb, gc, sb_sav, sb_size, footer);
     if (rc == 0) {
@@ -1142,7 +1178,8 @@ static int run_battery(const options *o)
 
 /* --- dump ----------------------------------------------------------------- */
 
-static void write_dump(FILE *out, const gbsc_post_boot *p, uint8_t checksum)
+static void write_dump(FILE *out, const gbsc_post_boot *p, uint8_t checksum,
+                       rt_model model)
 {
     char line[GBSC_LINE_MAX];
     unsigned i, j;
@@ -1151,8 +1188,10 @@ static void write_dump(FILE *out, const gbsc_post_boot *p, uint8_t checksum)
           "(docs/research/phase-1.md, D5).\n",
           out);
     fprintf(out,
-            "# DMG-B, official dmg_boot.bin, synthetic ROM with header "
+            "# %s, official %s, synthetic ROM with header "
             "checksum $%02X.\n",
+            model == RT_MODEL_MGB ? "MGB" : "DMG-B",
+            model == RT_MODEL_MGB ? "mgb_boot.bin" : "dmg_boot.bin",
             (unsigned)checksum);
     fputs("# Sampled at the execution callback of the opcode at $0100, the "
           "point of\n"
@@ -1202,7 +1241,7 @@ static int run_dump(const options *o)
     if (rc == 0)
         rc = load_rom(o, &rom, &rom_size);
     if (rc == 0) {
-        sb = gbsc_sameboy_new(boot, boot_size, rom, rom_size);
+        sb = gbsc_sameboy_new_model(o->model, boot, boot_size, rom, rom_size);
         if (sb == NULL)
             rc = EXIT_USAGE;
         else
@@ -1222,7 +1261,7 @@ static int run_dump(const options *o)
             fprintf(stderr, "sameboy-compare: cannot write %s\n", o->output);
             rc = EXIT_USAGE;
         } else {
-            write_dump(out, gbsc_sameboy_post_boot(sb), rom[0x014D]);
+            write_dump(out, gbsc_sameboy_post_boot(sb), rom[0x014D], o->model);
             if (out != stdout && fclose(out) != 0)
                 rc = EXIT_USAGE;
         }

@@ -9,8 +9,11 @@
  * the PPU locks no OAM (M7).
  *
  * Plain C: SameBoy is reached through tools/sameboy-compare's side
- * interface only. Usage: test_power_on_ram <dmg_boot.bin>; exits 77
- * (skipped) when the boot ROM is missing.
+ * interface only. Usage: test_power_on_ram <boot.bin> [model]; exits 77
+ * (skipped) when the boot ROM is missing. The model is a name of
+ * tools/common/model.h and the boot ROM its own; without one both cores
+ * are DMG-Bs. SameBoy's MGB draws WRAM and wave RAM its own way
+ * (reset_ram(), Core/gb.c; docs/research/phase-12.md, M3 a, b).
  */
 #include "gb/gb.h"
 #include "gbt.h"
@@ -22,6 +25,7 @@
 
 static uint8_t boot_rom[GB_DMG_BOOT_ROM_SIZE];
 static uint8_t rom[GBSC_ROM_SIZE];
+static rt_model model = RT_MODEL_DMG_B;
 
 static void compare_range(gbt_ctx *t, gbsc_sameboy *s, const gb_core_t *gb,
                           uint16_t first, uint16_t last)
@@ -47,10 +51,20 @@ static void test_power_on_ram_matches_sameboy(gbt_ctx *t)
     gb_core_t *gb;
 
     gbsc_make_rom(rom, GBSC_ROM_CHECKSUM_ZERO);
-    s = gbsc_sameboy_new(boot_rom, sizeof boot_rom, rom, sizeof rom);
-    if (s == NULL || memory == NULL
-        || gb_init(memory, gb_core_size(), GB_MODEL_DMG_B, &gb) != GB_OK
-        || gb_load_rom(gb, rom, sizeof rom) != GB_OK)
+    s = gbsc_sameboy_new_model(model, boot_rom, sizeof boot_rom, rom,
+                               sizeof rom);
+    if (s == NULL || memory == NULL)
+        abort();
+    if (gb_init(memory, gb_core_size(), (gb_model)rt_model_core(model), &gb)
+        != GB_OK) {
+        fprintf(stderr, "  the core does not run the model: %s\n",
+                rt_model_name(model));
+        GBT_CHECK(t, 0);
+        gbsc_sameboy_free(s);
+        free(memory);
+        return;
+    }
+    if (gb_load_rom(gb, rom, sizeof rom) != GB_OK)
         abort();
     gb_reset(gb);
 
@@ -70,14 +84,20 @@ int main(int argc, char **argv)
     };
     FILE *f;
 
-    if (argc != 2 || (f = fopen(argv[1], "rb")) == NULL) {
-        printf("skipped: no DMG boot ROM\n");
+    if (argc == 3) {
+        model = rt_model_parse(argv[2]);
+        if (model == RT_MODEL_NONE || !gbsc_sameboy_has_model(model)) {
+            fprintf(stderr, "test_power_on_ram: no such model in SameBoy\n");
+            return 2;
+        }
+    }
+    if (argc < 2 || argc > 3 || (f = fopen(argv[1], "rb")) == NULL) {
+        printf("skipped: no boot ROM\n");
         return 77;
     }
     if (fread(boot_rom, 1, sizeof boot_rom, f) != sizeof boot_rom) {
         fclose(f);
-        printf("skipped: the DMG boot ROM is not %u bytes\n",
-               GB_DMG_BOOT_ROM_SIZE);
+        printf("skipped: the boot ROM is not %u bytes\n", GB_DMG_BOOT_ROM_SIZE);
         return 77;
     }
     fclose(f);

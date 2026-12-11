@@ -74,11 +74,25 @@ typedef enum gb_status {
 } gb_status;
 
 /* --- Models ----------------------------------------------------------------
- * Only the models a closed phase supports are listed; more are added with
- * the phase that implements them (CGB in phase 18, SGB in phase 13). Value 0
- * is never a model, so a zero-initialised variable is detected as invalid. */
+ * The model is state the core holds, chosen by the frontend and never
+ * guessed from the ROM (docs/research/phase-12.md, M1, D7). More are added
+ * with the phase that implements them (SGB in phase 13, CGB in phase 18).
+ * Value 0 is never a model, so a zero-initialised variable is detected as
+ * invalid, and GB_MODEL_DMG_B keeps the value save states were written
+ * with.
+ *
+ * GB_MODEL_DMG_A is a name for the DMG-B: no test tells the two revisions
+ * apart. GB_MODEL_MGL, the Game Boy Light, is a name for the MGB, as
+ * SameBoy emulates it (maintainer's decision, 2026-12-11; phase-12.md,
+ * D15). gb_init() answers GB_ERR_UNSUPPORTED for a model the build does
+ * not implement yet. */
 typedef enum gb_model {
-    GB_MODEL_DMG_B = 1 /* DMG, CPU revision B */
+    GB_MODEL_DMG_B = 1, /* DMG, CPU revision B */
+    GB_MODEL_DMG_A = GB_MODEL_DMG_B,
+    GB_MODEL_DMG_0 = 2, /* DMG, CPU revision 0: its own boot ROM */
+    GB_MODEL_DMG_C = 3, /* DMG, CPU revision C */
+    GB_MODEL_MGB = 4,   /* Game Boy Pocket */
+    GB_MODEL_MGL = GB_MODEL_MGB
 } gb_model;
 
 /* --- Joypad ----------------------------------------------------------------
