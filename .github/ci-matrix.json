@@ -1,0 +1,257 @@
+[
+  {
+    "name": "Linux x86-64 GCC, dev",
+    "sdl3": true,
+    "os": "ubuntu-24.04",
+    "cc": "gcc",
+    "presets": "dev dev-c11",
+    "build_only": "dev-c11",
+    "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "tiers": [
+      "fast"
+    ]
+  },
+  {
+    "name": "Linux x86-64 Clang, sanitizers, shard 1/2",
+    "shard": 1,
+    "shards": 2,
+    "os": "ubuntu-24.04",
+    "cc": "clang",
+    "presets": "asan-ubsan",
+    "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "tiers": [
+      "fast"
+    ]
+  },
+  {
+    "name": "Linux x86-64 Clang, sanitizers, shard 2/2",
+    "shard": 2,
+    "shards": 2,
+    "os": "ubuntu-24.04",
+    "cc": "clang",
+    "presets": "asan-ubsan",
+    "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "tiers": [
+      "fast"
+    ]
+  },
+  {
+    "name": "Linux x86-64 GCC, release with SameBoy",
+    "os": "ubuntu-24.04",
+    "cc": "gcc",
+    "presets": "release",
+    "sameboy_preset": "release",
+    "require_sameboy": true,
+    "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "tiers": [
+      "fast"
+    ]
+  },
+  {
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 1/2",
+    "shard": 1,
+    "shards": 2,
+    "os": "ubuntu-24.04",
+    "cross": "powerpc-linux-gnu",
+    "cross_qemu": "ppc",
+    "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
+    "presets": "ppc32 ppc32-c11 ppc32-ubsan",
+    "rom_preset": "ppc32-ubsan",
+    "abi": "BIG_ENDIAN ILP32 UNSIGNED",
+    "tiers": [
+      "fast",
+      "full"
+    ]
+  },
+  {
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 2/2",
+    "shard": 2,
+    "shards": 2,
+    "os": "ubuntu-24.04",
+    "cross": "powerpc-linux-gnu",
+    "cross_qemu": "ppc",
+    "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
+    "presets": "ppc32 ppc32-c11 ppc32-ubsan",
+    "rom_preset": "ppc32-ubsan",
+    "abi": "BIG_ENDIAN ILP32 UNSIGNED",
+    "tiers": [
+      "fast",
+      "full"
+    ]
+  },
+  {
+    "name": "Windows x64 MSVC, light",
+    "sdl3": true,
+    "os": "windows-2025",
+    "cc": "cl",
+    "presets": "dev dev-c11 release",
+    "build_only": "dev dev-c11",
+    "abi": "LITTLE_ENDIAN LLP64 SIGNED",
+    "tiers": [
+      "fast"
+    ]
+  },
+  {
+    "name": "Windows x64 MinGW-w64 GCC, light",
+    "sdl3": true,
+    "os": "windows-2025",
+    "cc": "gcc",
+    "shell": "msys2 {0}",
+    "presets": "dev dev-c11 release",
+    "build_only": "dev dev-c11",
+    "abi": "LITTLE_ENDIAN LLP64 SIGNED",
+    "tiers": [
+      "fast"
+    ]
+  },
+  {
+    "name": "Linux x86-64 GCC",
+    "sdl3": true,
+    "os": "ubuntu-24.04",
+    "cc": "gcc",
+    "presets": "dev dev-c11 asan-ubsan release",
+    "sameboy_preset": "asan-ubsan",
+    "sameboy_shard": 1,
+    "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "Linux x86-64 Clang",
+    "sdl3": true,
+    "os": "ubuntu-24.04",
+    "cc": "clang",
+    "presets": "dev dev-c11 asan-ubsan release",
+    "sameboy_preset": "asan-ubsan",
+    "sameboy_shard": 2,
+    "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "Linux x86-64 GCC, no hacks",
+    "os": "ubuntu-24.04",
+    "cc": "gcc",
+    "presets": "release-no-hacks",
+    "sameboy_preset": "release-no-hacks",
+    "require_sameboy": true,
+    "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "tiers": [
+      "fast",
+      "full"
+    ]
+  },
+  {
+    "name": "macOS ARM64 Clang",
+    "sdl3": true,
+    "os": "macos-15",
+    "cc": "clang",
+    "presets": "dev dev-c11 asan-ubsan release",
+    "sameboy_preset": "release",
+    "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "informative_on_prs": true,
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "s390x big-endian GCC (QEMU), shard 1/2",
+    "shard": 1,
+    "shards": 2,
+    "os": "ubuntu-24.04",
+    "cross": "s390x-linux-gnu",
+    "cross_qemu": "s390x",
+    "cross_libs": "libc6-dev-s390x-cross libubsan1-s390x-cross",
+    "presets": "s390x s390x-c11 s390x-ubsan",
+    "rom_preset": "s390x-ubsan",
+    "abi": "BIG_ENDIAN LP64 UNSIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "s390x big-endian GCC (QEMU), shard 2/2",
+    "shard": 2,
+    "shards": 2,
+    "os": "ubuntu-24.04",
+    "cross": "s390x-linux-gnu",
+    "cross_qemu": "s390x",
+    "cross_libs": "libc6-dev-s390x-cross libubsan1-s390x-cross",
+    "presets": "s390x s390x-c11 s390x-ubsan",
+    "rom_preset": "s390x-ubsan",
+    "abi": "BIG_ENDIAN LP64 UNSIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "ARM 32-bit GCC (QEMU), shard 1/3",
+    "shard": 1,
+    "shards": 3,
+    "os": "ubuntu-24.04",
+    "cross": "arm-linux-gnueabihf",
+    "cross_qemu": "arm",
+    "cross_libs": "libc6-dev-armhf-cross libubsan1-armhf-cross libasan8-armhf-cross",
+    "presets": "arm32 arm32-c11 arm32-asan-ubsan",
+    "rom_preset": "arm32-asan-ubsan",
+    "abi": "LITTLE_ENDIAN ILP32 UNSIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "ARM 32-bit GCC (QEMU), shard 2/3",
+    "shard": 2,
+    "shards": 3,
+    "os": "ubuntu-24.04",
+    "cross": "arm-linux-gnueabihf",
+    "cross_qemu": "arm",
+    "cross_libs": "libc6-dev-armhf-cross libubsan1-armhf-cross libasan8-armhf-cross",
+    "presets": "arm32 arm32-c11 arm32-asan-ubsan",
+    "rom_preset": "arm32-asan-ubsan",
+    "abi": "LITTLE_ENDIAN ILP32 UNSIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "ARM 32-bit GCC (QEMU), shard 3/3",
+    "shard": 3,
+    "shards": 3,
+    "os": "ubuntu-24.04",
+    "cross": "arm-linux-gnueabihf",
+    "cross_qemu": "arm",
+    "cross_libs": "libc6-dev-armhf-cross libubsan1-armhf-cross libasan8-armhf-cross",
+    "presets": "arm32 arm32-c11 arm32-asan-ubsan",
+    "rom_preset": "arm32-asan-ubsan",
+    "abi": "LITTLE_ENDIAN ILP32 UNSIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "Windows x64 MSVC",
+    "sdl3": true,
+    "os": "windows-2025",
+    "cc": "cl",
+    "presets": "dev dev-c11 asan release",
+    "abi": "LITTLE_ENDIAN LLP64 SIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "Windows x64 MinGW-w64 GCC",
+    "sdl3": true,
+    "os": "windows-2025",
+    "cc": "gcc",
+    "shell": "msys2 {0}",
+    "presets": "dev dev-c11 release",
+    "abi": "LITTLE_ENDIAN LLP64 SIGNED",
+    "tiers": [
+      "full"
+    ]
+  }
+]

@@ -1,5 +1,40 @@
 # Phase 0 CI (docs/ROADMAP.md, gate criteria 1 and 3).
 #
+# Tiers (maintainer's decisions, 2026-12-11). Every test ran in some twenty
+# preset and platform combinations on every pull request (pull request 170,
+# run 48770667523: 27 minutes, 180 runner-minutes, 16 jobs), a cost that
+# grew with each phase, while the same 2,119 tests take 44 s in release,
+# 121 s in dev and 454 s under ASan and UBSan on one Linux job. In 512 runs,
+# the jobs a pull request no longer runs were the only ones to catch a real
+# fault once (macOS); no QEMU job ever was, and MinGW-w64, which was twice,
+# stays. A run therefore has a tier, picked by the changes job
+# (.github/scripts/ci-tier.sh), which also picks its jobs from
+# .github/ci-matrix.json:
+#
+#   fast  A pull request. Linux GCC builds dev and dev-c11 and tests dev;
+#         Linux Clang tests asan-ubsan, without the SameBoy comparisons, in
+#         two shards; Linux GCC tests release with every SameBoy comparison,
+#         and release-no-hacks; PowerPC 32-bit, the one target that is
+#         big-endian, ILP32 and unsigned-char at once, runs as in the full
+#         tier; MSVC and MinGW-w64 build dev and dev-c11 and test release.
+#   full  The table below: a push to main, the nightly run, a manual run,
+#         and a pull request that touches what is platform-sensitive (the
+#         CMake build, .github/, tools/) or carries the label full-ci,
+#         which starts it when added.
+#   docs  A pull request of Markdown only (but docs/ROADMAP.md, which the
+#         build reads the active phase from): the format job alone.
+#
+# The full tier is what guards main, so it must be seen and finished. On
+# main a run in progress is never cancelled; the newest push waits behind
+# it (see concurrency). A red full run on main, or a red nightly run, opens
+# an issue, and the next green one closes it (the report job,
+# .github/scripts/report-ci.sh); no code change is merged while it is open
+# (AGENTS.md, "Way of working"). A macOS job that GitHub gave no runner,
+# which made 28 of the 35 red runs up to then, is a warning there, not a
+# fault, and gets an issue of its own after three nightly runs in a row.
+#
+# The rest of this header describes the full tier.
+#
 # One job per target (the QEMU targets split theirs into shards, see
 # below). Each job builds and tests several CMake presets one
 # after another instead of adding matrix axes, so C17 and C11 are both
@@ -170,7 +205,17 @@ on:
   push:
     branches: [main]
   pull_request:
+    # labeled, so that adding the label full-ci starts the full tier.
+    types: [opened, synchronize, reopened, labeled]
+  # A manual run takes the tier it is asked for: the full one on any
+  # branch, or the fast one, to measure it or to repeat a pull request's.
   workflow_dispatch:
+    inputs:
+      tier:
+        description: The tier to run
+        type: choice
+        options: [full, fast]
+        default: full
   # Nightly run on main (scheduled runs always use the default branch), so
   # the macOS job, informative on pull requests, is checked at least once a
   # day, and so dead or changed asset sources show up even without commits.
@@ -183,62 +228,86 @@ permissions:
 
 concurrency:
   # The event name keeps the nightly run and a push to main, which share
-  # github.ref, from cancelling each other.
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  # github.ref, from cancelling each other. A label other than full-ci
+  # added to a pull request starts a run that checks nothing (tier skip),
+  # in a group of its own, so it does not cancel the run in progress.
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}${{
+    github.event.action == 'labeled' && github.event.label.name != 'full-ci'
+    && '-label' || '' }}
+  # A new push to a pull request replaces its run. On main the run in
+  # progress finishes and only the newest push waits behind it (GitHub
+  # keeps one pending run a group), so main is verified in batches and no
+  # run is thrown away half done; the nightly run is never cancelled either.
+  cancel-in-progress: ${{ github.event_name != 'push' && github.event_name != 'schedule' }}
 
 jobs:
-  # Decides whether a pull request is platform-sensitive (see the header).
-  # Every other event counts as platform-sensitive, and so does a failure to
-  # list the files: when in doubt, the macOS job stays binding.
+  # Picks the run's tier and its jobs (see "Tiers" in the header), and
+  # decides whether a pull request is platform-sensitive. Every event but a
+  # pull request runs the full tier, and so does a failure to list the
+  # files: when in doubt, everything runs and the macOS job stays binding.
+  # .github/scripts/ci-tier.sh holds the rules, with their tests beside it.
   changes:
-    name: Platform-sensitive changes
+    name: Tier and platform-sensitive changes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
     outputs:
+      tier: ${{ steps.check.outputs.tier }}
+      matrix: ${{ steps.check.outputs.matrix }}
       platform_sensitive: ${{ steps.check.outputs.platform_sensitive }}
     steps:
-      - name: List the pull request's files
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
+      - name: Pick the tier from the event and the pull request's files
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          PLATFORM_PATHS: >-
-            (^|/)CMakeLists\.txt$|\.cmake$|^CMakePresets\.json$|^cmake/|^\.github/workflows/|^tools/
+          PR_ACTION: ${{ github.event.action }}
+          PR_LABEL: ${{ github.event.label.name }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          DISPATCH_TIER: ${{ inputs.tier }}
         run: |
-          verdict=true
+          files=
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             files=$(mktemp)
             page=1
-            ok=true
             # The REST endpoint returns at most 100 files per page.
             while :; do
               if ! gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100&page=$page" \
                   --jq '.[] | .filename, (.previous_filename // empty)' > page.txt; then
-                ok=false
+                echo "::warning::Could not list the pull request's files; the full tier runs."
+                files=
                 break
               fi
               [ -s page.txt ] || break
               cat page.txt >> "$files"
               page=$((page + 1))
             done
-            if [ "$ok" = true ]; then
+            if [ -n "$files" ]; then
               echo "Changed files:"
               cat "$files"
-              if grep -Eq "$PLATFORM_PATHS" "$files"; then
-                echo "Platform-sensitive: macOS is binding."
-              else
-                verdict=false
-                echo "Not platform-sensitive: macOS is informative."
-              fi
-            else
-              echo "::warning::Could not list the pull request's files; macOS stays binding."
             fi
           fi
-          echo "platform_sensitive=$verdict" >> "$GITHUB_OUTPUT"
+          .github/scripts/ci-tier.sh "$GITHUB_EVENT_NAME" "$PR_ACTION" \
+            "$PR_LABEL" "${PR_LABELS:-[]}" "$files" > tier.txt
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] \
+              && [ "$DISPATCH_TIER" = fast ]; then
+            sed -i 's/^tier=.*/tier=fast/' tier.txt
+          fi
+          cat tier.txt
+          cat tier.txt >> "$GITHUB_OUTPUT"
+          tier=$(sed -n 's/^tier=//p' tier.txt)
+          matrix=$(jq -c --arg tier "$tier" \
+            '[.[] | select(.tiers | index($tier)) | del(.tiers)]' \
+            .github/ci-matrix.json)
+          echo "Jobs of the $tier tier:"
+          jq -r '.[].name' <<<"$matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   # The C style is .clang-format's, checked with one pinned clang-format
   # release: versions format differently, so the CI and every developer
@@ -277,6 +346,12 @@ jobs:
                   bad = 1
               }
               END { exit bad }'
+      # The scripts that pick the tier and report a red main have tests of
+      # their own, with no runner or GitHub API behind them.
+      - name: Test the CI scripts
+        run: |
+          .github/scripts/test-ci-tier.sh
+          .github/scripts/test-report-ci.sh
 
   # Static analysis with .clang-tidy's checks, every warning an error. One
   # pinned release (the PyPI wheel, clang-tidy==21.1.6): versions disagree
@@ -287,6 +362,8 @@ jobs:
   #   jq -r '.[].file' build/dev/compile_commands.json | grep -v /assets/ \
   #     | sort -u | xargs clang-tidy -p build/dev --quiet
   tidy:
+    needs: changes
+    if: needs.changes.outputs.tier == 'fast' || needs.changes.outputs.tier == 'full'
     name: Static analysis (clang-tidy 21.1.6)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -304,6 +381,10 @@ jobs:
             ${{ github.workspace }}/.cache/gb-assets
             !${{ github.workspace }}/.cache/gb-assets/sdl3-*
           key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake', 'tests/roms/*.cmake', 'tools/sameboy-compare/sameboy.cmake') }}
+          # A changed list starts from the newest cache instead of fetching
+          # every source again; what it adds is fetched and saved under the
+          # new key.
+          restore-keys: gb-assets-${{ runner.os }}-
       # The SDL3 player is analysed too, so the dev preset configures it,
       # which fetches and builds SDL with Clang (see build-test). That build
       # is cached; on a miss it needs SDL's Linux packages.
@@ -353,6 +434,8 @@ jobs:
 
   build-test:
     needs: changes
+    # The tiers docs and skip have no jobs.
+    if: needs.changes.outputs.tier == 'fast' || needs.changes.outputs.tier == 'full'
     # Informative jobs say so in their name, so the checks list tells them
     # apart from the binding ones.
     name: >-
@@ -364,145 +447,16 @@ jobs:
       && needs.changes.outputs.platform_sensitive != 'true' }}
     strategy:
       fail-fast: false
+      # The tier's jobs, from .github/ci-matrix.json (see the changes job).
+      # Each names its presets and, where it applies: sameboy_preset, the
+      # one preset that compares with SameBoy, and sameboy_shard, its half
+      # of the comparisons; require_sameboy, to fail without SameBoy;
+      # build_only, the presets that are built but run no tests; shard of
+      # shards, its share of the tests; rom_preset, the one cross preset
+      # that runs the ROM tests; sdl3, to build the player; and
+      # informative_on_prs.
       matrix:
-        include:
-          - name: Linux x86-64 GCC
-            sdl3: true
-            os: ubuntu-24.04
-            cc: gcc
-            presets: dev dev-c11 asan-ubsan release
-            sameboy_preset: asan-ubsan
-            # One half of the comparisons; Clang runs the other.
-            sameboy_shard: 1
-            abi: LITTLE_ENDIAN LP64 SIGNED
-          - name: Linux x86-64 Clang
-            sdl3: true
-            os: ubuntu-24.04
-            cc: clang
-            presets: dev dev-c11 asan-ubsan release
-            sameboy_preset: asan-ubsan
-            sameboy_shard: 2
-            abi: LITTLE_ENDIAN LP64 SIGNED
-          # The core without the hacks of docs/HACKS.md (see the header):
-          # every test, the SameBoy comparisons included, with the tests
-          # labelled needs-hack registered as expected failures.
-          - name: Linux x86-64 GCC, no hacks
-            os: ubuntu-24.04
-            cc: gcc
-            presets: release-no-hacks
-            sameboy_preset: release-no-hacks
-            require_sameboy: true
-            abi: LITTLE_ENDIAN LP64 SIGNED
-          - name: macOS ARM64 Clang
-            sdl3: true
-            os: macos-15
-            cc: clang
-            presets: dev dev-c11 asan-ubsan release
-            # All the comparisons, in the optimised build (see the header).
-            sameboy_preset: release
-            # Apple's arm64 ABI keeps plain char signed, unlike ARM Linux.
-            abi: LITTLE_ENDIAN LP64 SIGNED
-            # See the header: informative on pull requests that are not
-            # platform-sensitive.
-            informative_on_prs: true
-          - name: s390x big-endian GCC (QEMU), shard 1/2
-            # The tests are shared among the target's jobs (see the
-            # header): this job runs every n-th one, from the k-th.
-            shard: 1
-            shards: 2
-            os: ubuntu-24.04
-            cross: s390x-linux-gnu
-            cross_qemu: s390x
-            cross_libs: libc6-dev-s390x-cross libubsan1-s390x-cross
-            presets: s390x s390x-c11 s390x-ubsan
-            rom_preset: s390x-ubsan
-            abi: BIG_ENDIAN LP64 UNSIGNED
-          - name: s390x big-endian GCC (QEMU), shard 2/2
-            shard: 2
-            shards: 2
-            os: ubuntu-24.04
-            cross: s390x-linux-gnu
-            cross_qemu: s390x
-            cross_libs: libc6-dev-s390x-cross libubsan1-s390x-cross
-            presets: s390x s390x-c11 s390x-ubsan
-            rom_preset: s390x-ubsan
-            abi: BIG_ENDIAN LP64 UNSIGNED
-          - name: PowerPC 32-bit big-endian GCC (QEMU), shard 1/2
-            # The tests are shared among the target's jobs (see the
-            # header): this job runs every n-th one, from the k-th.
-            shard: 1
-            shards: 2
-            os: ubuntu-24.04
-            cross: powerpc-linux-gnu
-            cross_qemu: ppc
-            cross_libs: >-
-              libc6-dev-powerpc-cross libubsan1-powerpc-cross
-              libatomic1-powerpc-cross
-            presets: ppc32 ppc32-c11 ppc32-ubsan
-            rom_preset: ppc32-ubsan
-            abi: BIG_ENDIAN ILP32 UNSIGNED
-          - name: PowerPC 32-bit big-endian GCC (QEMU), shard 2/2
-            shard: 2
-            shards: 2
-            os: ubuntu-24.04
-            cross: powerpc-linux-gnu
-            cross_qemu: ppc
-            cross_libs: >-
-              libc6-dev-powerpc-cross libubsan1-powerpc-cross
-              libatomic1-powerpc-cross
-            presets: ppc32 ppc32-c11 ppc32-ubsan
-            rom_preset: ppc32-ubsan
-            abi: BIG_ENDIAN ILP32 UNSIGNED
-          - name: ARM 32-bit GCC (QEMU), shard 1/3
-            # The tests are shared among the target's jobs (see the
-            # header): this job runs every n-th one, from the k-th.
-            shard: 1
-            shards: 3
-            os: ubuntu-24.04
-            cross: arm-linux-gnueabihf
-            cross_qemu: arm
-            cross_libs: >-
-              libc6-dev-armhf-cross libubsan1-armhf-cross libasan8-armhf-cross
-            presets: arm32 arm32-c11 arm32-asan-ubsan
-            rom_preset: arm32-asan-ubsan
-            abi: LITTLE_ENDIAN ILP32 UNSIGNED
-          - name: ARM 32-bit GCC (QEMU), shard 2/3
-            shard: 2
-            shards: 3
-            os: ubuntu-24.04
-            cross: arm-linux-gnueabihf
-            cross_qemu: arm
-            cross_libs: >-
-              libc6-dev-armhf-cross libubsan1-armhf-cross libasan8-armhf-cross
-            presets: arm32 arm32-c11 arm32-asan-ubsan
-            rom_preset: arm32-asan-ubsan
-            abi: LITTLE_ENDIAN ILP32 UNSIGNED
-          - name: ARM 32-bit GCC (QEMU), shard 3/3
-            shard: 3
-            shards: 3
-            os: ubuntu-24.04
-            cross: arm-linux-gnueabihf
-            cross_qemu: arm
-            cross_libs: >-
-              libc6-dev-armhf-cross libubsan1-armhf-cross libasan8-armhf-cross
-            presets: arm32 arm32-c11 arm32-asan-ubsan
-            rom_preset: arm32-asan-ubsan
-            abi: LITTLE_ENDIAN ILP32 UNSIGNED
-          - name: Windows x64 MSVC
-            sdl3: true
-            os: windows-2025
-            cc: cl
-            # MSVC has no UBSan: its sanitizer preset is ASan only.
-            presets: dev dev-c11 asan release
-            abi: LITTLE_ENDIAN LLP64 SIGNED
-          - name: Windows x64 MinGW-w64 GCC
-            sdl3: true
-            os: windows-2025
-            cc: gcc
-            shell: msys2 {0}
-            # MinGW-w64 GCC ships no ASan or UBSan runtime.
-            presets: dev dev-c11 release
-            abi: LITTLE_ENDIAN LLP64 SIGNED
+        include: ${{ fromJSON(needs.changes.outputs.matrix) }}
     # GitHub's default limit is 6 hours. The native jobs took 21-25 minutes
     # on pull requests by phase 8, and up to twice that on a slow runner,
     # before they shared the SameBoy comparisons (see the header); a cold
@@ -530,6 +484,9 @@ jobs:
       # runner spends about 1 s per opcode file under QEMU with ASan, so the
       # 499 files take over 10 minutes one after another.
       CTEST_PARALLEL_LEVEL: 4
+      # A manual run of the fast tier selects its tests as a pull request
+      # does.
+      CI_TIER: ${{ needs.changes.outputs.tier }}
     steps:
       - uses: actions/checkout@v7
 
@@ -543,6 +500,10 @@ jobs:
             ${{ github.workspace }}/.cache/gb-assets
             !${{ github.workspace }}/.cache/gb-assets/sdl3-*
           key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake', 'tests/roms/*.cmake', 'tools/sameboy-compare/sameboy.cmake') }}
+          # A changed list starts from the newest cache instead of fetching
+          # every source again; what it adds is fetched and saved under the
+          # new key.
+          restore-keys: gb-assets-${{ runner.os }}-
 
       # Puts cl, link, the Windows SDK, CMake and Ninja on PATH.
       - name: Set up MSVC developer environment
@@ -702,7 +663,8 @@ jobs:
                 && [ "$GITHUB_EVENT_NAME" != schedule ]; then
               if [ "$preset" != "${{ matrix.rom_preset }}" ]; then
                 ctest_args="-LE ^rom$"
-              elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+              elif [ "$GITHUB_EVENT_NAME" = pull_request ] \
+                  || [ "$CI_TIER" = fast ]; then
                 ctest_args="-LE ^(boot-variant|long)$"
                 long_args="-L ^long$ -L ^active-phase$ -LE ^boot-variant$"
               else
@@ -735,6 +697,13 @@ jobs:
               }
             fi
             cmake --build --preset "$preset" --parallel
+            case " ${{ matrix.build_only }} " in
+              *" $preset "*)
+                echo "Built only: this job runs no tests in $preset."
+                echo "::endgroup::"
+                continue
+                ;;
+            esac
             # Without SameBoy every comparison reports skipped, which CTest
             # counts as passed, and the no-hacks job would check nothing of
             # the hacks' comparisons.
@@ -814,3 +783,26 @@ jobs:
             fi
             echo "::endgroup::"
           done
+
+  # A red run of the full tier on main, or of the nightly run, opens an
+  # issue, and a green one closes it (see "Tiers" in the header). On a pull
+  # request the run's own checks say it all.
+  report:
+    name: Report
+    needs: [format, tidy, build-test]
+    if: always() && (github.event_name == 'push' || github.event_name == 'schedule')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT_JOB: Report
+        run: .github/scripts/report-ci.sh
