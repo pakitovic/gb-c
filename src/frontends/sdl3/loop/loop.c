@@ -197,7 +197,8 @@ gb_status gbf_loop_load_state(gbf_loop *l, const uint8_t *state, size_t size)
         l->reported[w] = gb_mixer_value(l->gb, (gb_audio_what)w);
     l->rumble_on = gb_motor_line(l->gb);
     l->rumble_seen |= l->rumble_on;
-    l->rumble_last = gb_clock_count(l->gb);
+    /* rumble_last needs no setting: gbf_loop_frame() starts it at the
+     * core's clock before it runs (review of PR #161, S2). */
     restored(l, timeline);
     return GB_OK;
 }

@@ -70,9 +70,12 @@ gb_state_test(state-blargg-dmg-sound PHASE 11
     34dda189a71ce90f3209cb7f31545a1727ce32446f66c16bb27ed38ff114b882
   LABELS gate)
 
+# The headless cut, frame 210 (clock 14,747,040), falls while left is held,
+# so a button held through the state file is in the gate (review of PR
+# #161, S1).
 gb_state_test(state-tellinglys PHASE 11
   SOURCE game-boy-test-roms ROM little-things-gb/tellinglys.gb
-  BUDGET_FRAMES 800 HEADLESS_AT 200
+  BUDGET_FRAMES 800 HEADLESS_AT 210
   INPUTS 2621440:a:press 3932160:a:release
          6553600:b:press 7864320:b:release
          9175040:start:press 10485760:start:release

@@ -67,8 +67,11 @@ void gbs_save_state(gbs_app *app, unsigned slot)
 
 void gbs_load_state(gbs_app *app, unsigned slot)
 {
-    size_t capacity =
-        GB_PERSIST_STATE_HEADER_SIZE + gb_state_size(gbf_loop_core(app->loop));
+    /* Room for a state of another ROM with up to 128 KiB more cartridge
+     * RAM, the largest a header declares, so the envelope can call it
+     * another ROM rather than too large (review of PR #161, S3). */
+    size_t capacity = GB_PERSIST_STATE_HEADER_SIZE
+                      + gb_state_size(gbf_loop_core(app->loop)) + 0x20000u;
     const uint8_t *state = NULL;
     size_t file_size = 0, state_size = 0;
     gb_persist_status s;
