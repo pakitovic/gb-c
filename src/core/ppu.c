@@ -501,10 +501,13 @@ static void fetcher_step(gb_core_t *gb)
  * pixels are thrown away, and with SCX % 8 != 0 one dot later. A DMG also
  * starts it when WX is 6 more, if WX did not change on this clock (a start
  * missed at 7 more, after LCDC.5 or WY's condition turned on): the screen
- * then loses a column, "LCD-PPU horizontal desync" (display.c:1900-1909).
+ * then loses a column, "LCD-PPU horizontal desync" (display.c:1900-1909),
+ * but on the DMG-C, whose photograph of Mealybug
+ * m3_lcdc_win_en_change_multiple_wx keeps it (phase-12.md, D25).
  * Returns 1 when this dot does nothing else. */
-static unsigned window_check(gb_ppu *p)
+static unsigned window_check(gb_core_t *gb)
 {
+    gb_ppu *p = &gb->ppu;
     unsigned start = 0u;
 
     if (p->wx_triggered || !p->wy_triggered || !(p->lcdc & LCDC_WIN_ON))
@@ -518,7 +521,7 @@ static unsigned window_check(gb_ppu *p)
             start = 1u;
         } else if (p->wx == (uint8_t)(p->x_pos + 6u) && !p->wx_just_changed) {
             start = 1u;
-            if (p->lcd_x > 0u)
+            if (gb->model != GB_MODEL_DMG_C && p->lcd_x > 0u)
                 p->lcd_x--;
         }
     }
@@ -924,7 +927,7 @@ static void mode3_dot(gb_core_t *gb)
         return;
     }
     if (p->obj_step == PPU_OBJ_NONE) {
-        if (window_check(p))
+        if (window_check(gb))
             return;
         if (p->wx_triggered && !p->window_fetching
             && p->wx == (uint8_t)(p->x_pos + 7u)

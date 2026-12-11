@@ -618,6 +618,24 @@ endforeach()
 set_tests_properties(${gb_sc_window_tests} PROPERTIES
   PASS_REGULAR_EXPRESSION "^no difference in 1700 frames"
   SKIP_RETURN_CODE 77)
+# Known differences from SameBoy (docs/research/phase-12.md, D25): on
+# gb-c's DMG-B clearing LCDC.5 reaches the PPU with LCDC's first step, a
+# clock before SameBoy's, as a DMG-B photograph shows (Mealybug
+# m3_lcdc_win_en_change_multiple_wx_dmg_b.png). The ROMs that clear it in
+# mode 3 leave the window a pixel earlier than SameBoy draws; each is
+# pinned to the frame and line where it first differs, so any other
+# change still turns it red. window-lcdc5-6, which clears it after the
+# line's last pixel, still shows no difference.
+foreach(entry
+    window-lcdc5-1:339:16 window-lcdc5-2:339:16 window-lcdc5-3:435:32
+    window-lcdc5-4:435:32 window-lcdc5-5:439:16 objects-window-lcdc5:383:9)
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 frame)
+  list(GET entry 2 line)
+  set_tests_properties(sameboy_frames_${rom} PROPERTIES
+    PASS_REGULAR_EXPRESSION "^frame ${frame} differs\n +${line} SameBoy ")
+endforeach()
 
 foreach(rom IN LISTS gb_sc_dispatch_roms)
   add_test(NAME sameboy_compare_${rom}

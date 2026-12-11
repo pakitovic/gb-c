@@ -565,6 +565,12 @@ static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
                 old = (uint8_t)(old & ~DMG_C_LCDC_EARLY);
             }
 
+            /* Clearing LCDC.5 travels with this step on the DMG-0, B and
+             * C, a clock before SameBoy's DMG lands it: Mealybug's
+             * m3_lcdc_win_en_change_multiple_wx photographs, _dmg_b and
+             * _dmg_blob (phase-12.md, D25). The MGB keeps SameBoy's. */
+            if (addr == 0xFF40u && gb->model != GB_MODEL_MGB)
+                old = (uint8_t)(old & (value | ~0x20u));
 #ifdef GB_HACKS
             /* HACK: (docs/HACKS.md, H1; gb_ppu_obj_clear_lands_early)
              * clearing LCDC.1 lands with this write during an object
