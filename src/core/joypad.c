@@ -154,7 +154,8 @@ void gb_joypad_write(gb_core_t *gb, uint8_t value)
                 select == P14 && j->wired == P15 ? MGB_P14_SWAP : MGB_P14_RISE;
         p15_rise = MGB_P15_RISE;
     }
-    if (rising & P14) /* no switch left can be longer */
+    /* The longer of what is left and the new rise (memory.c:1617, MAX). */
+    if ((rising & P14) && j->delay < p14_rise)
         j->delay = p14_rise;
     else if (rising && j->delay < p15_rise)
         j->delay = p15_rise;
