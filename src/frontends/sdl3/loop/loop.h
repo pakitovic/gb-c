@@ -113,15 +113,18 @@ typedef struct gbf_host {
     size_t extra_size;
     void (*save_extra)(void *user, uint8_t *bytes);
     void (*load_extra)(void *user, const uint8_t *bytes);
-    /* The model the core is set up as. 0, which is never a gb_model,
-     * stands for the DMG-B, so a host that names none keeps it
-     * (docs/research/phase-12.md, D7, D23). */
+    /* The model the core is set up as at first. 0, which is never a
+     * gb_model, stands for the DMG-B, so a host that names none keeps it
+     * (docs/research/phase-12.md, D7, D23). gbf_loop_set_model() changes
+     * it later. */
     gb_model model;
 } gbf_host;
 
 /* Private: of known size so that the host allocates it. */
 typedef struct gbf_loop {
     gb_core_t *gb;
+    gb_model model;      /* the model the core is set up as */
+    gb_model next_model; /* the model of the next load */
     gbf_host host;
     gb_callbacks callbacks;
     gb_audio_t audio;
@@ -169,10 +172,27 @@ int gbf_loop_init(gbf_loop *l, void *core_memory, const gbf_host *host,
 /* Loads a ROM (lent: it must outlive the loop's use of it) and an
  * optional boot ROM (copied), then resets: the core starts at clock 0 and
  * the rewind buffer is empty, and the player's pause is lifted, as by
- * gbf_loop_reset(). Returns the core's status; on any error the loop is
- * left as it was, the previous ROM still running. */
+ * gbf_loop_reset(). The core is first set up as the model of
+ * gbf_loop_set_model(), when that is not the one it runs. Returns the
+ * core's status; on any error the loop is left as it was, the previous
+ * ROM still running as the model it ran. */
 gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
                         const uint8_t *boot_rom, size_t boot_size);
+
+/* The model of the next gbf_loop_load() (docs/research/phase-12.md, D23).
+ * The model is state the core holds from gb_init() on, so another model
+ * is another core: it starts with the load, never under a running game,
+ * and gbf_loop_reset() alone keeps the model. A host that wants a reset
+ * to take the model loads the same ROM again, with that model's boot ROM
+ * and the cartridge's .sav, which only it holds. The rewind buffer is
+ * emptied by the load, so no frame of the other model is gone back to;
+ * a save state of another model is refused by the core
+ * (gbf_loop_load_state()). Returns 0, or -1 for a model the player does
+ * not offer (model.h), which changes nothing. */
+int gbf_loop_set_model(gbf_loop *l, gb_model model);
+
+/* The model the core is set up as. */
+gb_model gbf_loop_model(const gbf_loop *l);
 
 /* Loads a save state (gb_load_state(), the core's own bytes, without the
  * envelope) taken with the ROM that is loaded, and restores it as a rewind

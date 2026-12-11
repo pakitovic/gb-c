@@ -12,8 +12,8 @@
 #               into the asset cache, or an installed SDL3 with
 #               GB_SDL3_SYSTEM=ON (cmake/GbSdl3.cmake)
 add_library(gb_frontend_loop STATIC
-  loop/battery.c loop/loop.c loop/menu.c loop/picture.c loop/rewind.c
-  loop/settings.c)
+  loop/battery.c loop/loop.c loop/menu.c loop/model.c loop/picture.c
+  loop/rewind.c loop/settings.c)
 target_include_directories(gb_frontend_loop PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(gb_frontend_loop
@@ -52,7 +52,7 @@ if(GB_SDL3)
       sdl/video.c)
     set_target_properties(gb_sdl3 PROPERTIES OUTPUT_NAME gb-c)
     target_link_libraries(gb_sdl3 PRIVATE
-      gb_frontend_loop gb_sha256 SDL3::SDL3 gb_compile_options)
+      gb_frontend_loop SDL3::SDL3 gb_compile_options)
     if(MSVC)
       target_compile_definitions(gb_sdl3 PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
