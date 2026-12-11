@@ -92,13 +92,22 @@ endforeach()
 # from the official DMG boot ROM (D9) and report skipped without it. The
 # budget is BullyGB's (ashiepaws.cmake): 334 frames of boot ROM plus the
 # shootout's 30; LD B,B comes at frame 344.
-# Both need H1: built without GB_HACKS they are expected to fail, as
-# gb-c fails them by mechanism alone (AGENTS.md, anti-hack rule 8).
+# The variant needs H1: built without GB_HACKS it is expected to fail, as
+# gb-c fails it by mechanism alone (AGENTS.md, anti-hack rule 8).
+# m3_lcdc_obj_en_change needed H1's pixel 0 case, for its column 0, until
+# the first pixel's rule (docs/research/phase-12.md, D19, "Step 6 as
+# built"): with it the DMG-B passes it with or without the hacks.
 set(gb_mealybug_h1_expect "")
 if(NOT GB_HACKS)
   set(gb_mealybug_h1_expect EXPECT fail)
 endif()
 foreach(rom m3_lcdc_obj_en_change m3_lcdc_obj_en_change_variant)
+  set(expect "")
+  set(labels gate rung5)
+  if(rom STREQUAL "m3_lcdc_obj_en_change_variant")
+    set(expect ${gb_mealybug_h1_expect})
+    list(APPEND labels needs-hack)
+  endif()
   string(REPLACE "_" "-" name "${rom}")
   gb_rom_test(mealybug-ppu-${name} PHASE 4
     SOURCE game-boy-test-roms
@@ -107,8 +116,8 @@ foreach(rom m3_lcdc_obj_en_change m3_lcdc_obj_en_change_variant)
     DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 364
     REFERENCE mealybug-tearoom-tests/ppu/${rom}_dmg_blob.png
     PALETTE ${gb_mealybug_palette}
-    ${gb_mealybug_h1_expect}
-    LABELS gate rung5 needs-hack)
+    ${expect}
+    LABELS ${labels})
 endforeach()
 
 # --- Phase 12: the DMG-C (docs/research/phase-12.md, M5, D18, D21, D24) ---
@@ -127,7 +136,10 @@ endforeach()
 #  - m3_lcdc_bg_en_change needs the first pixel too (D19), and
 #    m3_lcdc_win_en_change_multiple_wx is researched in the phase and
 #    either explained or kept EXPECT fail (D18).
-#  - The two LCDC.1 ROMs need H1 on the DMG-C as on the DMG-B (D11).
+#  - The two LCDC.1 ROMs are registered as needing H1 on the DMG-C (D11),
+#    as both did on the DMG-B when this list was written; the DMG-C's step
+#    measures whether m3_lcdc_obj_en_change still does, with the first
+#    pixel's rule.
 #
 # Every one is pending until the core runs the DMG-C (models.cmake).
 set(gb_mealybug_dmg_c_held_out

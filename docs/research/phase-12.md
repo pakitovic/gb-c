@@ -498,6 +498,48 @@ frame on one path and not on the other. The DMG-B has always started so,
 and a value per model would change its committed state digests, which
 this phase's gate keeps; `test_boot_handoff` does not compare it.
 
+### Step 6 as built
+
+The first pixel (M7, D19), one mechanism of the DMG-0, the DMG-B and the
+DMG-C. As pixel 0 leaves the FIFO it is mixed and written as every pixel
+is, and held, its BG colour and its object pixel as the debug layers left
+them (`first_pixel_hold()`, `ppu.c`). The next dot of mode 3 starts by
+mixing it again, with `LCDC` and the palettes as that dot finds them, and
+column 0 becomes the bitwise AND of the two shades
+(`first_pixel_capture()`). The next dot is the next dot of mode 3 whatever
+it does, a pixel, an object fetch or a window start. The MGB keeps the
+first dot's shade, read from the core's model where the pixel is held
+(D8). A batched line never holds a pixel: nothing changes its registers,
+and a write that would first replays its dots one by one, the hold among
+them. H1 is untouched.
+
+The held pixel is not in a save state. It belongs to the panel's side,
+as the framebuffer it is written to, which a state leaves out too
+(`phase-11.md`, M2): a load clears it, so the format's version and every
+committed digest stay as they were (D14). What that costs: on a line
+drawn dot by dot, a state loaded between pixel 0's two dots loses the
+second one, and column 0 of that one line shows the first dot's shade if
+a register changes right there. `test_ppu` pins the rule on both paths,
+on each DMG model the core runs, the MGB's exemption, and the load.
+
+What moved, and nothing else did (dev preset with SameBoy, 2,397 tests):
+
+- Mealybug `m3_lcdc_bg_en_change` (its DMG-B photograph) and AGE
+  `m3-bg-bgp` pass on the DMG-B and lose their `EXPECT fail`. Their
+  DMG-C registrations wait for that model's step.
+- `sameboy_frames_objects-tall`, whose ROM writes `LCDC.0` between pixel
+  0's dot and the next one, differs from SameBoy at frame 1,009, line 18,
+  column 0: SameBoy's shade 2 against gb-c's 0. It is registered by that
+  difference, frame, line and both shades, so any other change turns it
+  red.
+- Mealybug `m3_lcdc_obj_en_change` no longer needs H1. Its last 2
+  pixels, column 0, were what H1's pixel 0 case gave (`docs/HACKS.md`);
+  the rule gives them by itself, so the build without `GB_HACKS` passes
+  it and its `needs-hack` label is gone. H1 stays whole all the same
+  (D19): the comparisons with SameBoy `objects-lcdc1-e16` to `-e20` and
+  `-p22` to `-p29` still need the pixel 0 case, and `_variant` the fetch
+  case.
+
 ## Test lists (D21, D24)
 
 **Gate**
