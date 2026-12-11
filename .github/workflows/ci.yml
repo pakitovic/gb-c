@@ -393,6 +393,7 @@ jobs:
           .github/scripts/test-ci-shard.sh
           .github/scripts/test-report-ci.sh
           .github/scripts/test-rom-suites.sh
+          .github/scripts/test-apt-update.sh
 
   # Static analysis with .clang-tidy's checks, every warning an error. One
   # pinned release (the PyPI wheel, clang-tidy==21.1.6): versions disagree
@@ -584,7 +585,7 @@ jobs:
         if: runner.os == 'Linux' && matrix.cc == 'clang'
         timeout-minutes: 10
         run: |
-          sudo apt-get update
+          .github/scripts/apt-update.sh
           sudo apt-get install -y --no-install-recommends \
             "libclang-rt-$(clang -dumpversion | cut -d. -f1)-dev"
 
@@ -632,7 +633,7 @@ jobs:
           APT_ARCHIVES: ${{ runner.temp }}/apt-archives
         run: |
           mkdir -p "$APT_ARCHIVES/partial"
-          sudo apt-get update
+          .github/scripts/apt-update.sh
           sudo apt-get install -y --no-install-recommends \
             -o Dir::Cache::Archives="$APT_ARCHIVES" \
             -o APT::Keep-Downloaded-Packages=true \

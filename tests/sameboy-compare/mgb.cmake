@@ -10,13 +10,11 @@
 # and Blargg's cpu_instrs from the $0100 handoff. The selection delay (f)
 # is a unit test.
 #
-# Every one is pending while the core refuses the model
-# (tests/roms/models.cmake, GB_ROM_PENDING_MODELS): it passes only on the
-# tool's report of that refusal (GB_MODEL_REFUSED), so a usage error or a
-# crash stays red. The step that lands the MGB in the core empties
-# gb_sc_mgb_pending or gives each test left in it the first difference
-# it must report, as the lists of CMakeLists.txt did. A missing ROM or
-# boot ROM exits 77 (skipped).
+# Every one was pending while the core refused the model
+# (tests/roms/models.cmake, GB_ROM_PENDING_MODELS), passing only on the
+# tool's report of that refusal (GB_MODEL_REFUSED). The fourth step
+# landed the MGB and emptied gb_sc_mgb_pending. A missing ROM or boot ROM
+# exits 77 (skipped).
 #
 # Included twice by CMakeLists.txt: with SameBoy built, and with
 # gb_sc_mgb_missing set when it was not downloaded, where every test is
@@ -56,14 +54,39 @@ gb_sc_mgb_test(sameboy_power_on_ram "1/1 cases passed")
 set(gb_sc_mgb sameboy-compare)
 set(gb_sc_mgb_args --model mgb --boot-rom "${gb_sc_mgb_boot_rom}")
 
+# The MGB's post-boot state is SameBoy's (D17, fourth step): the two
+# committed dumps, regenerated and compared as the DMG-B's are
+# (check_dump.cmake). They differ from the DMG-B's in A, $FF, and in wave
+# RAM; test_post_boot holds gb_reset() to them.
+set(gb_sc_mgb "${CMAKE_COMMAND}")
+set(gb_sc_mgb_args -P "${CMAKE_CURRENT_SOURCE_DIR}/check_dump.cmake")
+foreach(kind zero nonzero)
+  gb_sc_mgb_test(sameboy_post_boot_mgb_checksum_${kind} "identical to"
+    "-DTOOL=$<TARGET_FILE:sameboy-compare>" -DSB_MODEL=mgb
+    "-DBOOT_ROM=${gb_sc_mgb_boot_rom}" -DKIND=checksum-${kind}
+    "-DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/post-boot-mgb-checksum-${kind}.txt"
+    "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/post-boot-mgb-checksum-${kind}.txt")
+  set_tests_properties(sameboy_post_boot_mgb_checksum_${kind}@mgb PROPERTIES
+    SKIP_REGULAR_EXPRESSION "skipped")
+endforeach()
+set(gb_sc_mgb sameboy-compare)
+set(gb_sc_mgb_args --model mgb --boot-rom "${gb_sc_mgb_boot_rom}")
+
 foreach(kind zero nonzero)
   gb_sc_mgb_test(sameboy_compare_mgb_boot_rom_checksum_${kind}
     "^no divergence in 2300000 instructions"
     compare --synthetic checksum-${kind} --from 0000
     --max-instructions 2300000)
 endforeach()
+# cpu_instrs does not finish on an MGB: Blargg's runtime keeps the A the
+# boot ROM hands over and takes bit 4 of it for a CGB ($11), which the
+# MGB's $FF has too, so after its first test it writes $30 to JOYP and $01
+# to KEY1 and runs STOP for a speed switch ($05EF-$060C in the ROM). With
+# no row selected nothing wakes a DMG-family CPU from it. Both cores agree
+# on the 1,392,797 instructions up to that STOP and then stand still, the
+# comparison's end; the DMG-B's test runs all 100,000,000.
 gb_sc_mgb_test(sameboy_compare_cpu_instrs
-  "^no divergence in 100000000 instructions"
+  "^no divergence in 1392797 instructions"
   compare --rom "${gb_sc_roms_dir}/blargg/cpu_instrs/cpu_instrs.gb"
   --max-instructions 100000000)
 
@@ -93,6 +116,22 @@ list(FILTER gb_sc_mgb_frame_roms INCLUDE REGEX
 foreach(rom IN LISTS gb_sc_mgb_frame_roms)
   gb_sc_mgb_test(sameboy_frames_${rom} "^no difference in 1700 frames"
     frames --synthetic ${rom} --frames 1700)
+endforeach()
+
+# The five objects-lcdc1 ROMs need H1 on the MGB too, for the clear that
+# lands during an object fetch (docs/HACKS.md, H1; phase-12.md, D11): built
+# without GB_HACKS each reports the frame the DMG-B's does (CMakeLists.txt,
+# gb_sc_hack_frames; measured on the MGB on 2026-12-11).
+foreach(entry IN ITEMS e16:338 e17:345 e18:345 e19:338 e20:338)
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 frame)
+  set_property(TEST sameboy_frames_objects-lcdc1-${rom}@mgb APPEND PROPERTY
+    LABELS needs-hack)
+  if(NOT GB_HACKS AND NOT gb_sc_mgb_missing)
+    set_tests_properties(sameboy_frames_objects-lcdc1-${rom}@mgb PROPERTIES
+      PASS_REGULAR_EXPRESSION "^frame ${frame} differs")
+  endif()
 endforeach()
 
 foreach(entry IN LISTS gb_sc_audio_roms)
@@ -131,8 +170,7 @@ list(APPEND gb_sc_mgb_held_out sameboy_frames_blargg_halt_bug@mgb
 set_property(TEST sameboy_frames_pokemon_pinball@mgb APPEND PROPERTY
   LABELS local)
 
-set(gb_sc_mgb_pending ${gb_sc_mgb_tests})
-list(REMOVE_ITEM gb_sc_mgb_pending ${gb_sc_mgb_held_out})
+set(gb_sc_mgb_pending "")
 foreach(test IN LISTS gb_sc_mgb_tests)
   if(test IN_LIST gb_sc_mgb_held_out)
     set_property(TEST ${test} APPEND PROPERTY

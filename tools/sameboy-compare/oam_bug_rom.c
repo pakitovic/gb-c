@@ -25,8 +25,14 @@
  *   - oam-bug-read-inc: LD A,(HL+) with HL = $FEF0, a read with an IDU
  *     step in its M-cycle, which D6 reads as a plain read;
  *   - oam-bug-inc-bc: INC BC with BC = $FEDF, Alleyway's IDU cycle (D10);
- *   - oam-bug-read-edge: LD A,(HL) with HL = $FE13, a read below $FEA0;
- *   - oam-bug-write-edge: LD (HL),A with HL = $FE5E, a write below $FEA0.
+ *   - oam-bug-read-edge: LD A,(HL) with HL = $FE13, a read below $FEA0,
+ *     and, on every other sweep of 32 iterations (bit 5 of E), with
+ *     HL = $FE50, whose bits 2-1 are 00: the row $A0 read that tells the
+ *     MGB from the DMG (memory.c:579-590; phase-12.md, M3, e);
+ *   - oam-bug-write-edge: LD (HL),A with HL = $FE5E, a write below $FEA0,
+ *     and, on every other sweep, with HL = $FEA5, a write past the 160
+ *     bytes, which SameBoy lands in row $00 at byte addr & 7 when the scan
+ *     reports row $00 (memory.c:1416-1418; phase-12.md, step 2's review).
  * The first two reads use addresses past the 160 bytes of OAM, which
  * trigger the bug as any other in $FE00-$FEFF (Pan Docs; M6) but reach
  * none of SameBoy's mode 2 edge cases, which hang on the address and
@@ -50,19 +56,21 @@ typedef struct oam_bug_rom {
     uint8_t load;     /* LD rr,nn: $21 (HL) or $01 (BC) */
     uint16_t address; /* the value it loads */
     uint8_t access;   /* the one-byte instruction that accesses it */
+    uint16_t other;   /* 0, or the address of every other sweep */
 } oam_bug_rom;
 
 static const oam_bug_rom roms[GBSC_OAM_BUG_ROM_COUNT] = {
-    {"oam-bug-read", 0x21u, 0xFEC4u, 0x7Eu},
-    {"oam-bug-read-inc", 0x21u, 0xFEF0u, 0x2Au},
-    {"oam-bug-inc-bc", 0x01u, 0xFEDFu, 0x03u},
-    {"oam-bug-read-edge", 0x21u, 0xFE13u, 0x7Eu},
-    {"oam-bug-write-edge", 0x21u, 0xFE5Eu, 0x77u},
+    {"oam-bug-read", 0x21u, 0xFEC4u, 0x7Eu, 0u},
+    {"oam-bug-read-inc", 0x21u, 0xFEF0u, 0x2Au, 0u},
+    {"oam-bug-inc-bc", 0x01u, 0xFEDFu, 0x03u, 0u},
+    {"oam-bug-read-edge", 0x21u, 0xFE13u, 0x7Eu, 0xFE50u},
+    {"oam-bug-write-edge", 0x21u, 0xFE5Eu, 0x77u, 0xFEA5u},
 };
 
 #define STEPS     32u     /* the sweep, in M-cycles */
 #define PAD       28u     /* NOPs before it */
 #define SLED      0x1000u /* PAD + STEPS - 1 NOPs, then the access */
+#define SLED_2    0x1100u /* the same, with the access at r->other */
 #define PATTERNS  0x4000u /* 64 pages, 160 random bytes each */
 #define PAGES     64u
 #define DMA_HRAM  0xFF80u
@@ -126,6 +134,21 @@ static void patterns(uint8_t *rom)
         }
 }
 
+/* At `at`: PAD + STEPS - 1 NOPs, the 16-bit load of `address`, the
+ * access, and the jump back to the loop. */
+static void sled(as *a, unsigned at, const oam_bug_rom *r, unsigned address,
+                 unsigned loop)
+{
+    unsigned i;
+
+    a->pc = at;
+    for (i = 0; i < PAD + STEPS - 1u; i++)
+        db(a, 0x00u);
+    db16(a, r->load, address);
+    db(a, r->access);
+    db16(a, 0xC3u, loop);
+}
+
 static void make(as *a, const oam_bug_rom *r)
 {
     unsigned loop, i;
@@ -166,7 +189,18 @@ static void make(as *a, const oam_bug_rom *r)
     db2(a, 0xE6u, (uint8_t)(PAGES - 1u));
     db2(a, 0xC6u, (uint8_t)(PATTERNS >> 8));
     db16(a, 0xCDu, DMA_HRAM);
-    db(a, 0x13u);               /* INC DE */
+    db(a, 0x13u); /* INC DE */
+    if (r->other != 0u) {
+        /* B = high(SLED) + ((E >> 5) & 1): every other sweep of 32
+         * iterations takes the second sled. */
+        db(a, 0x7Bu);         /* LD A,E */
+        db(a, 0x07u);         /* RLCA */
+        db(a, 0x07u);         /* RLCA */
+        db(a, 0x07u);         /* RLCA */
+        db2(a, 0xE6u, 0x01u); /* AND 1 */
+        db2(a, 0xC6u, (uint8_t)(SLED >> 8));
+        db(a, 0x47u); /* LD B,A */
+    }
     ldh_write(a, 0x41u, 0x08u); /* STAT: mode 0 */
     halt_on(a, 0x02u);          /* line 0's mode 0 */
     /* JP SLED + (E & 31): PAD + 31 - (E & 31) NOPs (SLED is
@@ -174,16 +208,16 @@ static void make(as *a, const oam_bug_rom *r)
     db(a, 0x7Bu);                         /* LD A,E */
     db2(a, 0xE6u, (uint8_t)(STEPS - 1u)); /* AND 31 */
     db(a, 0x6Fu);                         /* LD L,A */
-    db2(a, 0x26u, (uint8_t)(SLED >> 8));  /* LD H,high(SLED) */
-    db(a, 0xE9u);                         /* JP HL */
+    if (r->other != 0u)
+        db2(a, 0x60u, 0x00u); /* LD H,B; NOP: as long as LD H,n */
+    else
+        db2(a, 0x26u, (uint8_t)(SLED >> 8)); /* LD H,high(SLED) */
+    db(a, 0xE9u);                            /* JP HL */
     if (a->pc > SLED)
         abort();
-    a->pc = SLED;
-    for (i = 0; i < PAD + STEPS - 1u; i++)
-        db(a, 0x00u);
-    db16(a, r->load, r->address);
-    db(a, r->access);
-    db16(a, 0xC3u, loop);
+    sled(a, SLED, r, r->address, loop);
+    if (r->other != 0u)
+        sled(a, SLED_2, r, r->other, loop);
 }
 
 const char *gbsc_oam_bug_rom_name(unsigned i)

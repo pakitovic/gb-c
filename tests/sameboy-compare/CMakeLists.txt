@@ -70,6 +70,13 @@ add_test(NAME test_boot_handoff@dmg-0
   COMMAND test_boot_handoff dmg-0 "${gb_sc_dmg0_boot_rom}")
 set_tests_properties(test_boot_handoff@dmg-0 PROPERTIES
   SKIP_RETURN_CODE 77 LABELS "phase12;core")
+# The MGB (phase-12.md, M2, D17): mgb_boot.bin hands over SameBoy's
+# post-boot state (post-boot-mgb-*.txt, test_post_boot).
+gb_rom_source_status(mgb-boot-rom gb_sc_mgb_dir gb_sc_mgb_status)
+add_test(NAME test_boot_handoff@mgb
+  COMMAND test_boot_handoff mgb "${gb_sc_mgb_dir}/mgb_boot.bin")
+set_tests_properties(test_boot_handoff@mgb PROPERTIES
+  SKIP_RETURN_CODE 77 LABELS "phase12;core")
 string(REPLACE ";" "|" gb_sc_emulator "${CMAKE_CROSSCOMPILING_EMULATOR}")
 add_test(NAME gbc_post_boot_dmg0
   COMMAND "${CMAKE_COMMAND}"
@@ -618,6 +625,26 @@ endforeach()
 set_tests_properties(${gb_sc_window_tests} PROPERTIES
   PASS_REGULAR_EXPRESSION "^no difference in 1700 frames"
   SKIP_RETURN_CODE 77)
+# A known difference from SameBoy (docs/research/phase-12.md, D19): the
+# first pixel of a line, where gb-c's DMG-B follows a DMG-B photograph
+# and SameBoy does not. objects-tall writes LCDC.0 between pixel 0's dot
+# and the next one, so its column 0 shows the AND of the two shades, light
+# where SameBoy keeps the first dot's dark one. Two tests hold it: the
+# first is pinned to the frame and line where it first differs and to
+# both shades there, and stops at that frame, as the tool does; the second
+# compares all 1,700 frames but for column 0, so the rest of the picture
+# still agrees with SameBoy in every frame (review of PR #177, B1).
+set_tests_properties(sameboy_frames_objects-tall PROPERTIES
+  PASS_REGULAR_EXPRESSION
+    "^frame 1009 differs\n 18 SameBoy 2[^\n]*\n +gb-c +0 ")
+add_test(NAME sameboy_frames_objects-tall_but-column-0
+  COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+          --synthetic objects-tall --frames 1700 --skip-columns 1)
+set_tests_properties(sameboy_frames_objects-tall_but-column-0 PROPERTIES
+  PASS_REGULAR_EXPRESSION "^no difference in 1700 frames"
+  SKIP_RETURN_CODE 77)
+list(APPEND gb_sc_window_tests sameboy_frames_objects-tall_but-column-0)
+list(APPEND gb_sc_tests sameboy_frames_objects-tall_but-column-0)
 
 foreach(rom IN LISTS gb_sc_dispatch_roms)
   add_test(NAME sameboy_compare_${rom}

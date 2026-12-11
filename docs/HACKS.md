@@ -74,15 +74,21 @@ Copy this block for each new hack, newest last.
   `during_object_fetch`. SameBoy leaves the MGB out of the pixel 0 case
   (`gb->model != GB_MODEL_MGB`, `sm83_cpu.c:230`): gb-c runs the DMG-B and,
   from phase 12, the DMG-0, which takes H1 and H2 whole as the DMG-B does
-  (`docs/research/phase-12.md`, D11); the MGB's step must follow that
-  exclusion. Its comment: "LCDC.1 is very nasty because it is
+  (`docs/research/phase-12.md`, D11), and the MGB, which takes H1 without
+  its pixel 0 case, as SameBoy, and H2 whole
+  (`gb_ppu_obj_clear_lands_early()`; `sameboy_frames_objects-lcdc1-e16` to
+  `-e20` on the MGB turn red with the pixel 0 case). Its comment: "LCDC.1 is very nasty because it is
   read both by the FIFO when popping pixels, and the object-fetching state
   machine, and both behave differently when it comes to access conflicts.
   Hacks ahead."
 - **What was tried:** the fetch abort alone (SameBoy `memory.c:1551-1557`)
   leaves `m3_lcdc_obj_en_change` 2 pixels off and `_variant` 18 off
   (98 before); adding the early clear during a fetch leaves both 2 pixels
-  off; adding the pixel 0 case passes both. No hardware explanation of why
+  off; adding the pixel 0 case passes both. Since phase 12 the first
+  pixel's rule (`docs/research/phase-12.md`, D19) gives those 2 pixels of
+  `m3_lcdc_obj_en_change`, its column 0, without the pixel 0 case, which
+  stays because the comparisons with SameBoy below still need it
+  (maintainer's decision, D19). No hardware explanation of why
   the two readers see the clear at different clocks was found in Pan Docs,
   GBCTR or the dossier's sources.
 - **Emulators read:** SameBoy (the model above, which passes both Mealybug
@@ -91,10 +97,12 @@ Copy this block for each new hack, newest last.
   T-cycle PPU, not yet compared case by case.
 - **Guard test:** `sameboy_frames_objects-lcdc1-2`, `-3` and `-e14` to
   `-e20` turn red without the fetch case, and so does Mealybug
-  `m3_lcdc_obj_en_change_variant`; `-e16` to `-e20` and both Mealybug
-  tests without the pixel 0 case. `-p21` to `-p30` turn red if stacked
-  objects are not left out.
-- **Switch:** behind `GB_HACKS`. Without it, both Mealybug tests fail and
+  `m3_lcdc_obj_en_change_variant`; `-e16` to `-e20` without the pixel 0
+  case (and both Mealybug tests, before the first pixel's rule). `-p21`
+  to `-p30` turn red if stacked objects are not left out.
+- **Switch:** behind `GB_HACKS`. Without it, Mealybug
+  `m3_lcdc_obj_en_change_variant` fails (`m3_lcdc_obj_en_change` passes
+  by the first pixel's rule) and
   `sameboy_frames_objects-lcdc1-2`, `-3`, `-e14` to `-e20` and `-p21` to
   `-p30` differ (`tests/sameboy-compare/CMakeLists.txt`, the frames
   measured on 2026-12-11); `-1` passes either way.

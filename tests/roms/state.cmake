@@ -216,6 +216,8 @@ set(gb_state_sha256_dmg-0
   82d155f76acb4661779680c5fc0c4bdc320ef0cf4e0d1852cabaf8a2afaa3772)
 set(gb_state_sha256_dmg-c
   257d1d485e4122b4be9730fb844965adcb32404c869dcf4215bd9b19c4870fcb)
+set(gb_state_sha256_mgb
+  827349d1d8806c6e9b1c6e3cf6be7baf2d78fd75b6bdb446048748b048f6484c)
 foreach(model IN ITEMS dmg-0 dmg-c mgb)
   set(gb_state_sha256)
   if(DEFINED gb_state_sha256_${model})

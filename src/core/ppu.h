@@ -121,6 +121,12 @@ typedef struct gb_ppu {
     uint8_t fetch_step;
     uint8_t fetch_tile, fetch_lo, fetch_hi;
     uint16_t fetch_addr;
+    /* The LCD's capture of column 0 (phase-12.md, M7, D19): first_px is 1
+     * from the dot pixel 0 leaves to the next one, with its BG colour and
+     * object pixel, mixed again on that dot. The panel's side, as the
+     * framebuffer it writes: left out of a state, and a load clears it
+     * (state.c). */
+    uint8_t first_px, first_px_colour, first_px_obj;
     /* SameBoy's batched mode 3 (mode3_batching_length): the dots of a
      * line drawn whole when it ends, batch_start to batch_end, unless a
      * register write replays them one by one first (ppu.c). Not hardware

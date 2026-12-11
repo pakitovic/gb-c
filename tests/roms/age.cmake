@@ -22,9 +22,10 @@
 # runs on the DMG-C, the revision its author verified it on, as a gate
 # test of that phase with no EXPECT (<name>@dmg-c, cmake/GbRomTest.cmake);
 # m3-bg-scx there is held-out (models.cmake). The DMG-B registrations
-# below stay as they are. m3-bg-bgp waits for the first pixel (D19), and
-# oam-read-dmgC-cgbBC and oam-write-dmgC are researched in the phase and
-# either explained or kept EXPECT fail (D18).
+# below stay as they are, but for m3-bg-bgp, which passes with the first
+# pixel's rule on every DMG model (D19). oam-read-dmgC-cgbBC and
+# oam-write-dmgC are researched in the phase and either explained or kept
+# EXPECT fail (D18).
 
 # Reference palette of this suite (phase-4.md, D2), shades 0 to 3 (c-sp
 # v7.0, age-test-roms/game-boy-test-roms-howto.md).
@@ -35,15 +36,13 @@ set(gb_age_palette FFFFFF AAAAAA 555555 000000)
 # fail: green while their verdict is fail, red the day they stop failing
 # (pass, timeout or hang); a different failure stays green. Both end with
 # the same result in SameBoy (GB_MODEL_DMG_B).
-#  - m3-bg-bgp: the first visible pixel of a line, column 0; gb-c keeps
-#    SameBoy's model (docs/research/dmg-revisions.md, 4).
 #  - oam-write-dmgC: the DMG OAM corruption bug, phase 5
 #    (docs/research/phase-5.md).
 #  - oam-read-dmgC-cgbBC: passed until phase 5's read trigger (D5, fourth
 #    step); its reads in mode 2 now corrupt OAM as SameBoy's DMG-B does,
 #    and gb-c and SameBoy agree at every instruction to its LD B,B with
 #    the same failing registers (docs/research/phase-5.md, "Fourth step").
-set(gb_age_known_fail m3-bg-bgp oam-write-dmgc oam-read-dmgc-cgbbc)
+set(gb_age_known_fail oam-write-dmgc oam-read-dmgc-cgbbc)
 
 foreach(test m3-bg-bgp m3-bg-lcdc m3-bg-scx)
   set(expect "")
