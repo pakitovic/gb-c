@@ -7,9 +7,9 @@ The inventory is `ctest --show-only=json-v1 -L '^suite-'` and the JUnit
 file the same selection's run (`ctest --output-junit`). Each test labelled
 suite-<name> runs a ROM of that suite (cmake/GbRomSuite.cmake), and the
 tests file, <build>/rom-suites-tests.txt, says which, a line each: <suite>
-<test> <path>. The absent file, <build>/rom-suites-absent.txt, names the
-suite's ROMs that no test runs: <suite> <reason> <path>. A test is in one
-of these states:
+<test> <source>:<path>. The absent file, <build>/rom-suites-absent.txt,
+names the suite's ROMs that no test runs: <suite> <reason> <path>. A test
+is in one of these states:
 
   pass           it ran and gave the result its list expects: pass.
   known failure  it ran and failed the way its list notes (known-failure).
@@ -28,7 +28,14 @@ the order above: a ROM that fails on one model and passes on the model of
 its reference is a ROM gb-c passes. But a single FAILED test makes its ROM
 FAILED, since that is a result that changed. A ROM named absent with the
 reason no-model (it needs a CGB, AGB or SGB) counts as "no model"; one
-with no-verdict is not a test and stays out of the total. The exit status
+with no-verdict is not a test and stays out of the total.
+
+The best state hides the others, so the tests of a ROM that were skipped
+or are held-out while another test gives the ROM its result are named
+under the table, and every skipped test, hidden or not, is counted in a
+::warning:: on standard error: the count is then not the suite's.
+
+The exit status
 is 1 if any ROM is FAILED, 2 if a test has no ROM listed, 0 otherwise.
 """
 
@@ -108,6 +115,8 @@ def main(inventory_path, junit_path, tests_path, absent_path):
     suites = {}
     no_verdict = {}
     elsewhere = {}
+    hidden = {}
+    skipped_tests = 0
     for suite, by_rom in roms.items():
         for states in by_rom.values():
             best = next(key for key in BEST if key in states)
@@ -116,6 +125,11 @@ def main(inventory_path, junit_path, tests_path, absent_path):
             # tests, in other states, are not the ROM's result.
             suites.setdefault(suite, {}).setdefault(best, []).append(
                 ", ".join(names) if best == "failed" else names[0])
+            for key in ("held-out", "skipped"):
+                if key != best:
+                    hidden.setdefault((suite, key), []).extend(
+                        states.get(key, []))
+            skipped_tests += len(states.get("skipped", []))
             if best == "pass" and "known" in states:
                 elsewhere.setdefault(suite, []).append(
                     f"`{names[0]}` (known failure: "
@@ -172,6 +186,22 @@ def main(inventory_path, junit_path, tests_path, absent_path):
         out.extend(f"- {line}" for line in sorted(elsewhere[suite]))
         out.append("")
         out.append("</details>")
+    hidden_titles = {
+        "held-out": "held-out tests, not run, of ROMs counted by another "
+                    "of their tests",
+        "skipped": "skipped tests of ROMs counted by another of their "
+                   "tests",
+    }
+    for (suite, key), names in sorted(hidden.items()):
+        if not names:
+            continue
+        out.append("")
+        out.append(f"<details><summary>{suite}: {len(names)} "
+                   f"{hidden_titles[key]}</summary>")
+        out.append("")
+        out.extend(f"- `{name}`" for name in sorted(names))
+        out.append("")
+        out.append("</details>")
     if no_verdict:
         out.append("")
         out.append("Not counted, since they are not tests with a result: "
@@ -179,6 +209,11 @@ def main(inventory_path, junit_path, tests_path, absent_path):
                                for suite in sorted(no_verdict)
                                for name in sorted(no_verdict[suite])) + ".")
     print("\n".join(out))
+    if skipped_tests:
+        # Not a failure (AGENTS.md, rule 10), but the count is then not
+        # the suite's: say so in the run.
+        print(f"::warning::{skipped_tests} tests of the ROM suites were "
+              "skipped: an asset could not be fetched", file=sys.stderr)
     return 1 if any(s.get("failed") for s in suites.values()) else 0
 
 

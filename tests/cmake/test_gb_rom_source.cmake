@@ -575,8 +575,10 @@ file(READ "${WORK_DIR}/suites/build/rom-suites-absent.txt" absent_file)
 expect("${absent_file}" "rest no-model some where/a b.gbc@cgb\n"
   "the build's list of absent ROMs")
 file(READ "${WORK_DIR}/suites/build/rom-suites-tests.txt" tests_file)
-expect("${tests_file}"
-  "whole first dir/test.gb\nwhole second dir/test.gb\nrest top top.gb\n"
+string(CONCAT tests_expected
+  "whole first suite:dir/test.gb\nwhole second suite:dir/test.gb\n"
+  "rest top suite:top.gb\n")
+expect("${tests_file}" "${tests_expected}"
   "the build's list of the suites' tests, each with its ROM")
 
 # A ROM under a suite's paths that no list registers or names stops the

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests rom-suites-table.py on a made-up inventory, JUnit file and lists of
-# tests and absent ROMs, with no build behind them. Run from anywhere: .github/scripts/test-rom-suites.sh
+# tests and absent ROMs, with no build behind them. Run from anywhere:
+# .github/scripts/test-rom-suites.sh
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -36,7 +37,8 @@ inventory() {
     jq -r '.tests[] | .name as $n
         | (.properties[] | select(.name == "LABELS") | .value[]
            | select(startswith("suite-")) | .[6:])
-        | "\(.) \($n) \($n | split("@")[0]).gb"' "$work/inventory.json" \
+        | "\(.) \($n) src:\($n | split("@")[0]).gb"' \
+        "$work/inventory.json" \
         > "$work/tests.txt"
 }
 # The JUnit file: "<name> <status> [<skipped message>]" lines.
@@ -58,7 +60,7 @@ table() {
     status=0
     python3 -I "$here/rom-suites-table.py" "$work/inventory.json" \
         "$work/junit.xml" "$work/tests.txt" "$work/absent.txt" \
-        > "$work/table.md" || status=$?
+        > "$work/table.md" 2> "$work/stderr.txt" || status=$?
 }
 
 # Every state once in suite "one", and a second suite.
@@ -185,6 +187,49 @@ ok "one model of a ROM fails: status 1" [ "$status" -eq 1 ]
 ok "the ROM is FAILED though another model passes it" \
     has "| one | 4 | 1 | 1 |  | 1 |  |  |  | 1 |"
 ok "its failed test is named" has '- `both@mgb`'
+
+# What the best result hides is still said: a held-out test of another
+# model, and a skipped one, which also raises the run's warning.
+{
+    test_json one '["rom","suite-one"]' false
+    test_json one@dmg-c '["rom","suite-one","held-out"]' true
+    test_json two '["rom","suite-one"]' false
+    test_json two@mgb '["rom","suite-one"]' false
+    test_json three '["rom","suite-one"]' false
+} | inventory
+junit <<'RUN'
+one run
+one@dmg-c disabled
+two run
+two@mgb notrun SKIP_RETURN_CODE=77
+three notrun SKIP_RETURN_CODE=77
+RUN
+table
+warns() { grep -qF -- "$1" "$work/stderr.txt"; }
+ok "hidden tests: status 0" [ "$status" -eq 0 ]
+ok "two ROMs pass and one is skipped" \
+    has "| one | 3 | 2 |  |  |  |  |  | 1 |  |"
+ok "the held-out test behind a pass is named" \
+    has "one: 1 held-out tests, not run, of ROMs counted by another"
+ok "the skipped test behind a pass is named" \
+    has "one: 1 skipped tests of ROMs counted by another"
+ok "the warning counts both skipped tests" \
+    warns "::warning::2 tests of the ROM suites were skipped"
+
+# The same test name in two sources is two ROMs.
+{
+    test_json same '["rom","suite-one"]' false
+    test_json other '["rom","suite-one","known-failure"]' false
+} | inventory
+printf 'one same a:x.gb\none other b:x.gb\n' > "$work/tests.txt"
+junit <<'RUN'
+same run
+other run
+RUN
+table
+ok "one path in two sources is two ROMs" \
+    has "| one | 2 | 1 | 1 |  |  |  |  |  |  |"
+ok "no skip, no warning" [ ! -s "$work/stderr.txt" ]
 
 # A test the build's list gives no ROM is an error, not a guess.
 : > "$work/tests.txt"

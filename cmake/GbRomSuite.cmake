@@ -15,11 +15,11 @@
 # every gb_rom_test() of such a ROM on the real core takes the label
 # suite-<suite>, and gb_rom_check_suites() writes which ROM each of them
 # runs to <build>/rom-suites-tests.txt, a line each (<suite> <test>
-# <path>). A ROM counts once, with the best result among its tests: a list
-# registers a ROM on a model only where its reference was verified on it
-# (docs/research/phase-12.md, D21), but the tests older than the models
-# also run a ROM on the DMG-B against another revision's picture
-# (AGENTS.md, "The DMG is a DMG-B"), so a ROM that fails there and passes
+# <source>:<path>). A ROM counts once, with the best result among its
+# tests: a list registers a ROM on a model only where its reference was
+# verified on it (docs/research/phase-12.md, D21), but the tests older
+# than the models also run a ROM on the DMG-B against another revision's
+# picture (AGENTS.md, "The DMG is a DMG-B"), so a ROM that fails there and passes
 # on its reference's model is a ROM gb-c passes. What a test is shows in
 # its other labels and properties:
 #
@@ -120,7 +120,7 @@ function(_gb_rom_suite_label out name source rom)
       "${source}:${rom}")
   endif()
   set_property(GLOBAL APPEND PROPERTY GB_ROM_SUITE_TEST_LINES
-    "${suite} ${name} ${rom}")
+    "${suite} ${name} ${source}:${rom}")
   set(${out} suite-${suite} PARENT_SCOPE)
 endfunction()
 
