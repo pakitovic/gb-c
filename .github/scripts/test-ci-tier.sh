@@ -8,11 +8,11 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 failures=0
 
-# check <name> <expected tier> <expected platform> <event> <action> <label>
-#       <labels> <file>...   (the single file "-" means "could not list")
+# check <name> <expected tier> <expected platform> <event> <labels>
+#       <file>...   (the single file "-" means "could not list")
 check() {
-    local name=$1 tier=$2 platform=$3 event=$4 action=$5 label=$6 labels=$7
-    shift 7
+    local name=$1 tier=$2 platform=$3 event=$4 labels=$5
+    shift 5
     local files="$work/files" got
     if [ "${1:-}" = - ]; then
         files=
@@ -20,7 +20,7 @@ check() {
         printf '%s\n' "$@" > "$files"
         [ $# -gt 0 ] || : > "$files"
     fi
-    got=$("$here/ci-tier.sh" "$event" "$action" "$label" "$labels" "$files" \
+    got=$("$here/ci-tier.sh" "$event" "$labels" "$files" \
         | paste -sd' ' -)
     if [ "$got" = "tier=$tier platform_sensitive=$platform" ]; then
         echo "ok   $name"
@@ -30,40 +30,44 @@ check() {
     fi
 }
 
-check "a push runs everything" full true push "" "" '[]' -
-check "the nightly run runs everything" full true schedule "" "" '[]' -
-check "core code is fast" fast false pull_request opened "" '[]' \
+check "a push runs everything" full true push '[]' -
+check "the nightly run runs everything" full true schedule '[]' -
+check "core code is fast" fast false pull_request '[]' \
     src/core/ppu.c docs/research/phase-12.md
-check "a test list is fast" fast false pull_request synchronize "" '[]' \
+check "a test list is fast" fast false pull_request '[]' \
     tests/roms/pending.txt
-check "documentation only" docs false pull_request opened "" '[]' \
-    docs/research/phase-12.md README.md AGENTS.md LICENSE
-check "the roadmap is read by the build" fast false pull_request opened "" \
-    '[]' docs/ROADMAP.md
-check "CMake is platform-sensitive" full true pull_request opened "" '[]' \
+check "a CMake test list is fast" fast false pull_request '[]' \
     src/core/ppu.c tests/roms/mooneye.cmake
-check "a CMakeLists.txt anywhere" full true pull_request opened "" '[]' \
-    tests/CMakeLists.txt
-check "the workflow and its scripts" full true pull_request opened "" '[]' \
+check "the bench's CMakeLists.txt is fast" fast false pull_request '[]' \
+    tests/CMakeLists.txt tests/unit/CMakeLists.txt
+check "documentation only" docs false pull_request '[]' \
+    docs/research/phase-12.md README.md AGENTS.md LICENSE
+check "the roadmap is read by the build" fast false pull_request '[]' \
+    docs/ROADMAP.md
+check "the root CMakeLists.txt is platform-sensitive" full true \
+    pull_request '[]' src/core/ppu.c CMakeLists.txt
+check "a CMakeLists.txt outside tests/" full true pull_request '[]' \
+    src/core/CMakeLists.txt
+check "the presets" full true pull_request '[]' CMakePresets.json
+check "a CMake module" full true pull_request '[]' cmake/Assets.cmake
+check "the workflow and its scripts" full true pull_request '[]' \
     .github/ci-matrix.json
-check "tools build third-party code" full true pull_request opened "" '[]' \
+check "tools build third-party code" full true pull_request '[]' \
     tools/sameboy-compare/main.c
-check "a renamed file's old name counts" full true pull_request opened "" \
-    '[]' docs/notes.md cmake/Old.cmake
-check "the label full-ci" full false pull_request synchronize "" \
-    '["full-ci"]' src/core/ppu.c
-check "adding full-ci" full false pull_request labeled full-ci \
-    '["full-ci"]' src/core/ppu.c
-check "full-ci on documentation" full false pull_request labeled full-ci \
-    '["full-ci"]' README.md
-check "another label starts nothing" skip false pull_request labeled bug \
-    '["bug"]' src/core/ppu.c
-check "another label beside full-ci" skip false pull_request labeled bug \
+check "tools beside a test list" full true pull_request '[]' \
+    tests/roms/mooneye.cmake tools/sameboy-compare/CMakeLists.txt
+check "a renamed file's old name counts" full true pull_request '[]' \
+    docs/notes.md cmake/Old.cmake
+check "the label full-ci" full false pull_request '["full-ci"]' \
+    src/core/ppu.c
+check "full-ci beside another label" full false pull_request \
     '["bug", "full-ci"]' src/core/ppu.c
-check "files not listed: when in doubt, full" full true pull_request opened \
-    "" '[]' -
-check "no files at all is not documentation" fast false pull_request opened \
-    "" '[]'
+check "full-ci on documentation" full false pull_request '["full-ci"]' \
+    README.md
+check "another label changes nothing" fast false pull_request '["bug"]' \
+    src/core/ppu.c
+check "files not listed: when in doubt, full" full true pull_request '[]' -
+check "no files at all is not documentation" fast false pull_request '[]'
 
 # The matrix: every job names its tiers, the full tier keeps every target
 # of the roadmap's table, and the fast one keeps the machine models that

@@ -17,10 +17,15 @@
 #         and release-no-hacks; PowerPC 32-bit, the one target that is
 #         big-endian, ILP32 and unsigned-char at once, runs as in the full
 #         tier; MSVC and MinGW-w64 build dev and dev-c11 and test release.
+#         The SameBoy comparisons run under the sanitizers only in the full
+#         tier, so undefined behaviour that only they reach is first seen
+#         on main.
 #   full  The table below: a push to main, the nightly run, a manual run,
 #         and a pull request that touches what is platform-sensitive (the
-#         CMake build, .github/, tools/) or carries the label full-ci,
-#         which starts it when added.
+#         CMake build but for the test lists and bench under tests/,
+#         .github/, tools/) or carries the label full-ci. Adding that
+#         label starts the full tier at once, through
+#         .github/workflows/ci-full-label.yml, which calls this workflow.
 #   docs  A pull request of Markdown only (but docs/ROADMAP.md, which the
 #         build reads the active phase from): the format job alone.
 #
@@ -205,8 +210,10 @@ on:
   push:
     branches: [main]
   pull_request:
-    # labeled, so that adding the label full-ci starts the full tier.
-    types: [opened, synchronize, reopened, labeled]
+  # Called by ci-full-label.yml when the label full-ci is added to a pull
+  # request. The event is not handled here, since a run for any other
+  # label would check nothing and still be the commit's newest, green run.
+  workflow_call:
   # A manual run takes the tier it is asked for: the full one on any
   # branch, or the fast one, to measure it or to repeat a pull request's.
   workflow_dispatch:
@@ -228,13 +235,10 @@ permissions:
 
 concurrency:
   # The event name keeps the nightly run and a push to main, which share
-  # github.ref, from cancelling each other. A label other than full-ci
-  # added to a pull request starts a run that checks nothing (tier skip),
-  # in a group of its own, so it does not cancel the run in progress.
-  group: >-
-    ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}${{
-    github.event.action == 'labeled' && github.event.label.name != 'full-ci'
-    && '-label' || '' }}
+  # github.ref, from cancelling each other. A run called for the label
+  # full-ci has the caller's workflow name, so a group of its own, and
+  # does not cancel the pull request's run in progress.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   # A new push to a pull request replaces its run. On main the run in
   # progress finishes and only the newest push waits behind it (GitHub
   # keeps one pending run a group), so main is verified in batches and no
@@ -267,8 +271,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_ACTION: ${{ github.event.action }}
-          PR_LABEL: ${{ github.event.label.name }}
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           DISPATCH_TIER: ${{ inputs.tier }}
         run: |
@@ -293,8 +295,8 @@ jobs:
               cat "$files"
             fi
           fi
-          .github/scripts/ci-tier.sh "$GITHUB_EVENT_NAME" "$PR_ACTION" \
-            "$PR_LABEL" "${PR_LABELS:-[]}" "$files" > tier.txt
+          .github/scripts/ci-tier.sh "$GITHUB_EVENT_NAME" \
+            "${PR_LABELS:-[]}" "$files" > tier.txt
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] \
               && [ "$DISPATCH_TIER" = fast ]; then
             sed -i 's/^tier=.*/tier=fast/' tier.txt
@@ -383,7 +385,10 @@ jobs:
           key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake', 'tests/roms/*.cmake', 'tools/sameboy-compare/sameboy.cmake') }}
           # A changed list starts from the newest cache instead of fetching
           # every source again; what it adds is fetched and saved under the
-          # new key.
+          # new key. A source that leaves the lists stays in the caches
+          # made from then on, so they only grow; when they near the
+          # repository's 10 GB, delete the gb-assets-* caches and the next
+          # run fetches only what is listed.
           restore-keys: gb-assets-${{ runner.os }}-
       # The SDL3 player is analysed too, so the dev preset configures it,
       # which fetches and builds SDL with Clang (see build-test). That build
@@ -434,7 +439,7 @@ jobs:
 
   build-test:
     needs: changes
-    # The tiers docs and skip have no jobs.
+    # The docs tier has no jobs.
     if: needs.changes.outputs.tier == 'fast' || needs.changes.outputs.tier == 'full'
     # Informative jobs say so in their name, so the checks list tells them
     # apart from the binding ones.
@@ -502,7 +507,10 @@ jobs:
           key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake', 'tests/roms/*.cmake', 'tools/sameboy-compare/sameboy.cmake') }}
           # A changed list starts from the newest cache instead of fetching
           # every source again; what it adds is fetched and saved under the
-          # new key.
+          # new key. A source that leaves the lists stays in the caches
+          # made from then on, so they only grow; when they near the
+          # repository's 10 GB, delete the gb-assets-* caches and the next
+          # run fetches only what is listed.
           restore-keys: gb-assets-${{ runner.os }}-
 
       # Puts cl, link, the Windows SDK, CMake and Ninja on PATH.
