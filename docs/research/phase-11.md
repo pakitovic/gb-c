@@ -17,7 +17,8 @@ one at a time and are decided (D17–D23). D7–D16 were confirmed one at a
 time, as proposed, when the phase 11 code started (2026-12-10). Step 1 of
 D16 landed in PR #158, step 2 in PR #159, step 3 in PR #160 and step 4
 in PR #161; how steps 1 to 4 read their decisions is under D16, and the
-held-out run and closing review are at the end.
+held-out run and closing review are at the end. Phase 11 closed by the
+maintainer, 2026-12-11.
 
 Metaphor: the rewind of phase 9 is a photocopy of the machine, good only
 on the photocopier that made it. A save state is a letter: written field
@@ -707,7 +708,8 @@ Open questions: Q1–Q7 are decided (D17–D23). None is deferred. Sizes:
 `state.c` 571 of 600, the persistence codecs 220 of 300, the persistence
 files 266 of 300; the SDL3 frontend 5,446 lines against its indicative
 6,500. The fourth gate criterion, the slots checked on the maintainer's
-machine, is the maintainer's.
+machine, passed every line of the checklist on 2026-12-11, the `.sav`
+following a loaded state and the RTC restored as saved among them.
 
 ## Proposed amendments to the roadmap
 
@@ -732,3 +734,4 @@ machine, is the maintainer's.
 | D22 | Q6: chained cuts into a scrambled core; four patterns in one run | Maintainer, 2026-12-10 (amended the same day, PR #158 review) |
 | D23 | Q7: the ROM lists and the held-out tests | Maintainer, 2026-12-10 |
 | D24 | The frontend's indicative figure becomes 6,500 | Maintainer, 2026-12-10 |
+| — | Phase 11 closed: every gate criterion met, the slots checked on the maintainer's machine; phase 12 active; the ten held-out tests carry the gate label | Maintainer, 2026-12-11 |

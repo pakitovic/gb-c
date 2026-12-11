@@ -294,7 +294,7 @@ add_subdirectory(sst)
 # The active phase of docs/ROADMAP.md. ROM tests of later phases are
 # registered disabled ("D3 refined for gate criterion 2"). It changes in the
 # same commit as the roadmap, and the configure stops if they disagree.
-set(GB_ACTIVE_PHASE 11)
+set(GB_ACTIVE_PHASE 12)
 file(STRINGS "${PROJECT_SOURCE_DIR}/docs/ROADMAP.md" gb_roadmap_active
      REGEX "Active phase: [0-9]+")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
