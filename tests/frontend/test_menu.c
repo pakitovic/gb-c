@@ -806,6 +806,39 @@ static void test_pad_select_clears(gbt_ctx *t)
     GBT_CHECK(t, gbf_menu_pad_button(&on_b, EAST, &in) && in == GBF_MENU_BACK);
 }
 
+static void test_selected_key(gbt_ctx *t)
+{
+    fixture *f = new_fixture("", 20, 18);
+
+    if (!GBT_CHECK(t, f != NULL))
+        return;
+    GBT_CHECK(t, gbf_menu_selected_key(&f->menu) == NULL); /* a page */
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_ENTER);
+    (void)in(f, GBF_MENU_DOWN);
+    (void)in(f, GBF_MENU_DOWN);
+    GBT_CHECK(t, gbf_menu_selected_key(&f->menu) != NULL
+                     && strcmp(gbf_menu_selected_key(&f->menu), "key.a") == 0);
+    gbf_menu_close(&f->menu);
+    GBT_CHECK(t, gbf_menu_selected_key(&f->menu) == NULL);
+    free(f);
+}
+
+/* SameBoy's thresholds (SDL/main.c, JOYSTICK_HIGH 0x4000, JOYSTICK_LOW
+ * 0x3000), each edge one step off. */
+static void test_pad_trigger_hysteresis(gbt_ctx *t)
+{
+    unsigned char pressed = 0;
+
+    GBT_CHECK(t, !gbf_pad_trigger(&pressed, 0x4000) && !pressed);
+    GBT_CHECK(t, gbf_pad_trigger(&pressed, 0x4001) && pressed);
+    GBT_CHECK(t, !gbf_pad_trigger(&pressed, 32767) && pressed);
+    GBT_CHECK(t, !gbf_pad_trigger(&pressed, 0x3000) && pressed);
+    GBT_CHECK(t, gbf_pad_trigger(&pressed, 0x2FFF) && !pressed);
+    GBT_CHECK(t, !gbf_pad_trigger(&pressed, 0x3800) && !pressed);
+    GBT_CHECK(t, !gbf_pad_trigger(&pressed, 0) && !pressed);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -833,6 +866,8 @@ int main(void)
         {"pad buttons follow the bindings",
          test_pad_buttons_follow_the_bindings},
         {"pad select clears", test_pad_select_clears},
+        {"selected key", test_selected_key},
+        {"pad trigger hysteresis", test_pad_trigger_hysteresis},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

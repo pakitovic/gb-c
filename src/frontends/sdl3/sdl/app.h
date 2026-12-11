@@ -174,10 +174,10 @@ typedef struct gbs_app {
     /* Input */
     uint8_t held_key[GBS_ACTION_COUNT];
     uint8_t held_pad[GBS_ACTION_COUNT];
-    uint8_t stick;       /* GB_BUTTON_* directions from the left stick */
-    uint8_t trigger[2];  /* the left and right triggers pressed */
-    int fast, rewinding; /* the pause is the loop's (gbf_loop_paused()) */
-    int fast_latched;    /* fast forward turned on, with fast_toggle */
+    uint8_t stick;            /* GB_BUTTON_* directions from the left stick */
+    unsigned char trigger[2]; /* the triggers pressed (gbf_pad_trigger) */
+    int fast, rewinding;      /* the pause is the loop's (gbf_loop_paused()) */
+    int fast_latched;         /* fast forward turned on, with fast_toggle */
     uint8_t layers, muted;
 
     /* The menu (menu.c) */

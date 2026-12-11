@@ -313,11 +313,7 @@ int gbs_input_trigger(gbs_app *app, SDL_GamepadAxis axis, int value, int *down)
         i = 1;
     else
         return GBS_PAD_NONE;
-    if (!app->trigger[i] && value > STICK_HIGH)
-        app->trigger[i] = 1;
-    else if (app->trigger[i] && value < STICK_LOW)
-        app->trigger[i] = 0;
-    else
+    if (!gbf_pad_trigger(&app->trigger[i], value))
         return GBS_PAD_NONE;
     *down = app->trigger[i];
     return GBS_PAD_LEFT_TRIGGER + (int)i;
@@ -332,7 +328,10 @@ static void pad_axis(gbs_app *app, SDL_GamepadAxis axis, int value)
     int trigger = gbs_input_trigger(app, axis, value, &down);
 
     if (trigger != GBS_PAD_NONE) {
-        pad_button(app, trigger, down);
+        /* Behind the open dialog a press is dropped, as a button's
+         * (main.c, handle_event()), and a release still lets go. */
+        if (!down || !app->dialog_open)
+            pad_button(app, trigger, down);
         return;
     }
     if (app->options.directions == GBS_DIRECTIONS_DPAD)

@@ -28,7 +28,8 @@
  * menu go back, whatever their position (SDL/gui.c:2531-2539; Start does
  * nothing there, as in SameBoy). The menu's own key goes back too. Backspace
  * and Delete clear a binding or a folder, and so does the gamepad button
- * bound to Select (gb-c's: a gamepad has no Delete key).
+ * bound to Select (gb-c's: a gamepad has no Delete key), but for the
+ * gamepad's own A, B and menu bindings, which only the keyboard clears.
  *
  * A binding waits for the next key (with its modifiers) or gamepad
  * button, a trigger pressed past its threshold counting as a button;
@@ -585,6 +586,17 @@ static void key_down(gbs_app *app, const SDL_KeyboardEvent *k)
         app->quit = 1;
 }
 
+/* The gamepad alone never clears the buttons that enter and go back in
+ * the menu, or it could no longer leave it; the keyboard still can. */
+static int keeps_pad_role(const gbs_app *app)
+{
+    const char *key = gbf_menu_selected_key(&app->menu);
+
+    return key != NULL
+           && (strcmp(key, "pad.a") == 0 || strcmp(key, "pad.b") == 0
+               || strcmp(key, "pad.menu") == 0);
+}
+
 static void button_down(gbs_app *app, int b)
 {
     const int *pad = app->options.pad;
@@ -602,7 +614,8 @@ static void button_down(gbs_app *app, int b)
                                     pad[GBS_SELECT]};
         gbf_menu_input in;
 
-        if (gbf_menu_pad_button(&roles, b, &in))
+        if (gbf_menu_pad_button(&roles, b, &in)
+            && !(in == GBF_MENU_CLEAR && keeps_pad_role(app)))
             input(app, in);
     }
 }

@@ -171,6 +171,10 @@ gbf_menu_event gbf_menu_set_folder(gbf_menu *m, const char *key,
 /* ms milliseconds of the host's time have passed (the marquee). */
 void gbf_menu_advance(gbf_menu *m, unsigned ms);
 
+/* The key of the selected item (a CHOICE, NUMBER, BINDING or FOLDER),
+ * or NULL. */
+const char *gbf_menu_selected_key(const gbf_menu *m);
+
 /* The text of line row (0 the title) into out, width bytes and a NUL
  * (out holds at least GBF_MENU_LINE_SIZE bytes). Returns 1 when the line
  * is the selected one, else 0; an empty line past the last item is "". */
@@ -202,6 +206,17 @@ typedef struct gbf_menu_pad {
  * when it does nothing there (the D-pad is the host's). */
 int gbf_menu_pad_button(const gbf_menu_pad *pad, int button,
                         gbf_menu_input *in);
+
+/* A trigger, which SDL reports as an axis from 0 to 32767, taken as a
+ * button with SameBoy's stick thresholds and hysteresis (JOYSTICK_HIGH
+ * and JOYSTICK_LOW, SDL/main.c): pressed above GBF_PAD_PRESS, let go
+ * below GBF_PAD_RELEASE. *pressed holds its state; returns 1 when value
+ * changes it, else 0. The menu and the game share one state per trigger,
+ * so a trigger held while the menu opens or closes is not pressed
+ * twice. */
+#define GBF_PAD_PRESS   0x4000
+#define GBF_PAD_RELEASE 0x3000
+int gbf_pad_trigger(unsigned char *pressed, int value);
 
 #ifdef __cplusplus
 }
