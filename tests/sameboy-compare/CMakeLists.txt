@@ -425,6 +425,12 @@ foreach(entry IN LISTS gb_sc_battery_roms)
   list(APPEND gb_sc_battery_tests sameboy_battery_${suite}_${name})
 endforeach()
 set(gb_sc_battery_pending "")
+# SameBoy's accurate HuC3 clock counts a minute every emulated second when
+# the host second it starts from is 59 (sameboy_side.c,
+# huc3_clock_at_minute()); CI run 48700548593 met it by chance. This copy
+# of huc3_ram_ro takes second 59 on every run (--host-second), so it turns
+# red if SameBoy's clock is no longer started at its minute.
+list(APPEND gb_sc_battery_tests sameboy_battery_docboy_huc3_ram_ro_second_59)
 list(APPEND gb_sc_tests ${gb_sc_battery_tests})
 
 # Phase 8 gate (docs/research/phase-8.md, D21): gb-c and SameBoy report the
@@ -1121,6 +1127,13 @@ foreach(entry IN LISTS gb_sc_battery_roms)
       PASS_REGULAR_EXPRESSION "^no battery difference after ${frames} frames")
   endif()
 endforeach()
+add_test(NAME sameboy_battery_docboy_huc3_ram_ro_second_59
+  COMMAND sameboy-compare battery --boot-rom "${gb_sc_boot_rom}"
+          --rom "${gb_sc_docboy_dir}/mbc/huc3/huc3_ram_ro.gb" --frames 700
+          --max-instructions ${gb_sc_battery_instructions} --host-second 59)
+set_tests_properties(sameboy_battery_docboy_huc3_ram_ro_second_59 PROPERTIES
+  SKIP_RETURN_CODE 77
+  PASS_REGULAR_EXPRESSION "^no battery difference after 700 frames")
 
 # Phase 10's MBC1M and MBC30 gate ROMs frame by frame from power-on
 # (docs/research/phase-10.md, D10), so a bank switch that goes wrong in

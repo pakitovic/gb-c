@@ -46,6 +46,11 @@ gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
                                const uint8_t *rom, size_t rom_size);
 void gbsc_sameboy_free(gbsc_sameboy *s);
 
+/* For a test of the HuC3 clock: every later SameBoy takes the given host
+ * second (0-59) as the second of the minute its clock starts from, at
+ * power-on and when a .sav is loaded; -1, the default, keeps time()'s. */
+void gbsc_sameboy_set_host_second(int second);
+
 void gbsc_sameboy_set_hook(gbsc_sameboy *s, gbsc_sameboy_hook hook, void *user);
 
 /* At most budget T-cycles may pass without an entry before next() reports

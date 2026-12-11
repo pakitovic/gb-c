@@ -153,6 +153,7 @@ typedef struct options {
     uint64_t frames;
     int from_power_on;
     int rtc_width_mask;  /* battery: mask the RTC words to D21's widths */
+    int host_second;     /* battery: SameBoy's HuC3 host second, or -1 */
     uint8_t hide_layers; /* frames: gb-c's GB_LAYER_* mask, 0 if none */
     rt_script script;
 } options;
@@ -175,7 +176,7 @@ static void usage(void)
           "  sameboy-compare battery --boot-rom FILE --rom FILE "
           "[--rom-sha256 HEX]\n"
           "                          --frames N --max-instructions N "
-          "[--rtc-width-mask]\n"
+          "[--rtc-width-mask] [--host-second S]\n"
           "  sameboy-compare audio --boot-rom FILE "
           "(--rom FILE | --synthetic KIND) [--rom-sha256 HEX]\n"
           "                        [--output PREFIX] --frames N "
@@ -287,6 +288,7 @@ static int parse_options(int argc, char **argv, options *o)
     memset(o, 0, sizeof *o);
     rt_script_init(&o->script);
     o->max_instructions = UINT64_MAX;
+    o->host_second = -1;
     if (argc < 2)
         return -1;
     o->command = argv[1];
@@ -328,6 +330,14 @@ static int parse_options(int argc, char **argv, options *o)
                 o->hide_layers = GB_LAYER_BG | GB_LAYER_WINDOW | GB_LAYER_OBJ;
             else
                 return -1;
+        } else if (strcmp(arg, "--host-second") == 0) {
+            char *end;
+            long n;
+            errno = 0;
+            n = strtol(value, &end, 10);
+            if (errno != 0 || *end != '\0' || *value == '\0' || n < 0 || n > 59)
+                return -1;
+            o->host_second = (int)n;
         } else if (strcmp(arg, "--from") == 0) {
             if (strcmp(value, "0000") == 0)
                 o->from_power_on = 1;
@@ -999,6 +1009,7 @@ static int run_battery(const options *o)
               stderr);
         return EXIT_USAGE;
     }
+    gbsc_sameboy_set_host_second(o->host_second);
     rc = read_file(o->boot_rom, &boot, &boot_size);
     if (rc == 0)
         rc = load_rom(o, &rom, &rom_size);
