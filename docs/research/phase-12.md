@@ -541,6 +541,17 @@ What moved, and nothing else did (dev preset with SameBoy, 2,397 tests):
   `-p22` to `-p29` still need the pixel 0 case, and `_variant` the fetch
   case.
 
+D19's condition, on the maintainer's machine (macOS, Apple Clang, dev
+preset with SameBoy and the local ROMs, 2026-12-11): 2,397 of 2,397 pass
+and none is skipped. Every local commercial comparison with SameBoy
+agrees as before, the 14 frame comparisons (Alleyway, F-1 Race, Pokémon
+Gold, Pokémon Pinball, the two Momotarou Collections, the four Mani
+MMM01 carts, Pokémon Card GB, Pocket Family GB, Pocket Bomberman,
+Daikaijuu Monogatari II), the 4 audio ones and the 4 `.sav` ones. The
+M161's Mani 4 in 1 against docboy, `docboy-compare frames` for 4,000
+frames with each of the four `m161-*.txt` scripts: no difference in any.
+No game of the lists changes a register on pixel 0's boundary.
+
 ## Test lists (D21, D24)
 
 **Gate**
