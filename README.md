@@ -123,6 +123,12 @@ cmake --build --preset dev --target gb_sdl3
 build/dev/src/frontends/sdl3/gb-c game.gb
 ```
 
+`cmake --build build/dev --target play` builds it and opens it with no ROM,
+to pick one from its menu. On macOS and Linux the root `Makefile` shortens
+the whole sequence, configure included: `make dev` or `make release` opens
+the player of that preset, `make dev ROM=game.gb` opens it with a ROM, and
+`make test` builds the `dev` preset and runs the tests.
+
 It pauses, resets, rewinds and fast-forwards from remappable hotkeys,
 reads keyboard and gamepad, drives rumble, offers SameBoy's four DMG
 palettes with frame blending, and can hide each picture layer and mute each
