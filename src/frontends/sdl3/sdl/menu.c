@@ -135,9 +135,9 @@ static const char *const rumble_names[] = {"Off", "Weak", "Strong"};
 static const gbf_menu_item root_items[] = {
     ACTION("Resume", DO_RESUME),
     ACTION("Open ROM", DO_OPEN),
+    PAGE("Recent ROMs", PAGE_RECENT),
     PAGE("Save state", PAGE_SAVE_STATE),
     PAGE("Load state", PAGE_LOAD_STATE),
-    PAGE("Recent ROMs", PAGE_RECENT),
     PAGE("Options", PAGE_OPTIONS),
     PAGE("Debug", PAGE_DEBUG),
     ACTION("Reset", DO_RESET),
