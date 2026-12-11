@@ -239,7 +239,8 @@
 # Phase 11 closed with the list empty. Phase 12's new tests are a model's,
 # and are pending by model, not by name (models.cmake,
 # GB_ROM_PENDING_MODELS; docs/research/phase-12.md, D17, first step): the
-# core refuses every model but the DMG-B, so each `<name>@<model>` fails.
+# core refused every model but the DMG-B, so each `<name>@<model>` failed.
 # The step that makes the core run a model takes it out of that list and
-# names here the tests of that model still waiting for a mechanism.
+# names here the tests of that model still waiting for a mechanism. The
+# DMG-0 (third step) left none: it is the DMG-B with another boot ROM.
 set(GB_ROM_PENDING)

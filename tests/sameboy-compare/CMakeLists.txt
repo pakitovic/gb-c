@@ -36,6 +36,13 @@ target_compile_definitions(test_post_boot PRIVATE
   "GB_POST_BOOT_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
 set_tests_properties(test_post_boot PROPERTIES LABELS "phase3;core")
 
+# gb-c's own post-boot dump, for a model SameBoy does not have
+# (docs/research/phase-12.md, D20). No SameBoy needed.
+add_executable(gb-post-boot-dump dump_post_boot.c)
+target_link_libraries(gb-post-boot-dump PRIVATE gb::core gbsc bench_common)
+target_include_directories(gb-post-boot-dump PRIVATE
+  "${PROJECT_SOURCE_DIR}/src/core")
+
 # The boot ROM (tests/roms/bootroms.cmake). Its path is passed even when it
 # is missing: every test then reports skipped.
 gb_rom_source_status(dmg-boot-rom gb_sc_boot_dir gb_sc_boot_status)
@@ -44,13 +51,37 @@ set(gb_sc_boot_rom "${gb_sc_boot_dir}/dmg_boot.bin")
 # gb-c with the official boot ROM reaches $0100 in the state gb_reset()
 # gives without it (docs/research/phase-4.md, M11, D9). No SameBoy needed.
 add_executable(test_boot_handoff test_boot_handoff.c)
-target_link_libraries(test_boot_handoff PRIVATE gbt gb::core gbsc)
+target_link_libraries(test_boot_handoff PRIVATE gbt gb::core gbsc
+  bench_common)
 target_include_directories(test_boot_handoff PRIVATE
   "${PROJECT_SOURCE_DIR}/src/core")
 add_test(NAME test_boot_handoff
-  COMMAND test_boot_handoff "${gb_sc_boot_rom}")
+  COMMAND test_boot_handoff dmg-b "${gb_sc_boot_rom}")
 set_tests_properties(test_boot_handoff PROPERTIES
   SKIP_RETURN_CODE 77 LABELS "phase4;core")
+
+# The DMG-0 (docs/research/phase-12.md, D20; ROADMAP, phase 12 gate): its
+# post-boot state is gb-c's own, so the same test with dmg0_boot.bin ties
+# gb_reset() to the boot ROM, and the committed dump is regenerated from
+# it and compared, as SameBoy's are below.
+gb_rom_source_status(dmg0-boot-rom gb_sc_dmg0_dir gb_sc_dmg0_status)
+set(gb_sc_dmg0_boot_rom "${gb_sc_dmg0_dir}/dmg0_boot.bin")
+add_test(NAME test_boot_handoff@dmg-0
+  COMMAND test_boot_handoff dmg-0 "${gb_sc_dmg0_boot_rom}")
+set_tests_properties(test_boot_handoff@dmg-0 PROPERTIES
+  SKIP_RETURN_CODE 77 LABELS "phase12;core")
+string(REPLACE ";" "|" gb_sc_emulator "${CMAKE_CROSSCOMPILING_EMULATOR}")
+add_test(NAME gbc_post_boot_dmg0
+  COMMAND "${CMAKE_COMMAND}"
+          "-DTOOL=$<TARGET_FILE:gb-post-boot-dump>"
+          "-DEMULATOR=${gb_sc_emulator}"
+          "-DMODEL=dmg-0"
+          "-DBOOT_ROM=${gb_sc_dmg0_boot_rom}"
+          "-DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/post-boot-dmg0.txt"
+          "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/post-boot-dmg0.txt"
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/check_dump.cmake")
+set_tests_properties(gbc_post_boot_dmg0 PROPERTIES
+  SKIP_REGULAR_EXPRESSION "skipped" LABELS "phase12;core")
 
 # How SameBoy is fetched, against a local git repository. The git found
 # here is passed on: in script mode FindGit misses the Windows install

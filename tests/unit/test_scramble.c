@@ -149,6 +149,7 @@ static void test_keeps_only_what_a_state_leaves_out(gbt_ctx *t)
     if (want == NULL)
         abort();
     memset(want, 0xA5, sizeof *want);
+    want->model = gb->model;
     want->callbacks = gb->callbacks;
     want->framebuffer = gb->framebuffer;
     memcpy(want->layer_bg_mask, gb->layer_bg_mask, sizeof gb->layer_bg_mask);

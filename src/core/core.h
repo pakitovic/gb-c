@@ -37,6 +37,12 @@ struct gb_core {
      * into the core (C17 6.7.2.1p15). */
     gb_cpu cpu;
 
+    /* The model (gb_model), set by gb_init() and never changed: each unit
+     * compares it where a mechanism of its own depends on it, as SameBoy
+     * reads gb->model (docs/research/phase-12.md, M1, D8). A save state
+     * writes it and a state of another model is refused (D14). */
+    uint8_t model;
+
     gb_callbacks callbacks;
     gb_pixel *framebuffer;
     /* Debug layer switches (gb_set_hidden_layers; debug-layers.md;

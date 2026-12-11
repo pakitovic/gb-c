@@ -1,0 +1,94 @@
+# gb-c's post-boot state at the $0100 handoff (docs/research/phase-12.md, D20).
+# dmg-0, its official boot ROM, synthetic ROM with header checksum $00.
+# Sampled when the opcode at $0100 is about to be read, before that fetch's
+# 4 T-cycles. CY: T-cycles since power-on, boot ROM included, at the end
+# of that fetch, as in SameBoy's dumps.
+CPU A:01 F:00 B:FF C:13 D:00 E:C1 H:84 L:03 SP:FFFE PC:0100 CY:24844332
+IME 0
+DIV_COUNTER 1830
+IO FF00 CF 00 7E FF 18 00 00 F8 FF FF FF FF FF FF FF E1
+IO FF10 80 BF F3 FF BF FF 3F 00 FF BF 7F FF 9F FF BF FF
+IO FF20 FF 00 00 BF 77 F3 F1 FF FF FF FF FF FF FF FF FF
+IO FF30 FF 18 5F 81 E9 C0 FF 10 5D C3 FE 21 FF 00 AE 00
+IO FF40 91 81 00 00 91 00 FF FC FF FF 00 00 FF FF FF FF
+IO FF50 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+IO FF60 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+IO FF70 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+IE 00
+PPU LINE 145 DOT 99
+SERIAL CLOCK 0
+APU div_divider BC
+APU skip_div_event 0
+APU square_channels[0].pulse_length 40
+APU square_channels[1].pulse_length 0
+APU wave_channel.pulse_length 0
+APU noise_channel.pulse_length 0
+APU square_channels[0].length_enabled 0
+APU square_channels[1].length_enabled 0
+APU wave_channel.length_enabled 0
+APU noise_channel.length_enabled 0
+APU lf_div 1
+APU samples[0] 0
+APU samples[1] 0
+APU square_clock_active[0] 1
+APU square_clock_active[1] 0
+APU square_duty_output[0] 0
+APU square_duty_output[1] 0
+APU square_channels[0].current_volume 0
+APU square_channels[0].volume_countdown 2
+APU square_channels[0].current_sample_index 4
+APU square_channels[0].sample_surpressed 0
+APU square_channels[0].sample_countdown 1F
+APU square_channels[0].sample_length 7C1
+APU square_channels[0].envelope_clock.locked 1
+APU square_channels[0].envelope_clock.clock 0
+APU square_channels[0].envelope_clock.should_lock 1
+APU square_channels[0].just_reloaded 0
+APU square_channels[1].current_volume 0
+APU square_channels[1].volume_countdown 1
+APU square_channels[1].current_sample_index 0
+APU square_channels[1].sample_surpressed 0
+APU square_channels[1].sample_countdown FFFF
+APU square_channels[1].sample_length 0
+APU square_channels[1].envelope_clock.locked 0
+APU square_channels[1].envelope_clock.clock 0
+APU square_channels[1].envelope_clock.should_lock 0
+APU square_channels[1].just_reloaded 0
+APU square_sweep_countdown 5
+APU square_sweep_calculate_countdown 0
+APU square_sweep_calculate_countdown_reload_timer 0
+APU sweep_length_addend 0
+APU shadow_sweep_sample_length 0
+APU unshifted_sweep 0
+APU square_sweep_instant_calculation_done 0
+APU channel_1_restart_hold 0
+APU channel1_completed_addend 0
+APU samples[2] 0
+APU wave_channel.enable 0
+APU wave_channel.shift 4
+APU wave_channel.sample_length 0
+APU wave_channel.sample_countdown 0
+APU wave_channel.current_sample_index 0
+APU wave_channel.current_sample_byte 0
+APU wave_channel.wave_form_just_read 0
+APU wave_channel.pulsed 0
+APU wave_channel.bugged_read_countdown 0
+APU samples[3] 0
+APU noise_channel.current_volume 0
+APU noise_channel.volume_countdown 1
+APU noise_channel.envelope_clock.locked 0
+APU noise_channel.envelope_clock.clock 0
+APU noise_channel.envelope_clock.should_lock 0
+APU noise_channel.lfsr 0
+APU noise_channel.narrow 0
+APU noise_channel.counter_countdown 0
+APU noise_channel.counter 0
+APU noise_channel.alignment F8
+APU noise_channel.current_lfsr_sample 0
+APU noise_channel.did_step_counter 0
+APU noise_channel.countdown_reloaded 0
+APU noise_channel.dmg_delayed_start 0
+APU noise_counter_active 0
+APU noise_background_counter_active 0
+APU noise_started_with_dac_disabled 0
+APU noise_feedback_latch 0

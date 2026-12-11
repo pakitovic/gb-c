@@ -85,7 +85,8 @@ typedef enum gb_status {
  * apart. GB_MODEL_MGL, the Game Boy Light, is a name for the MGB, as
  * SameBoy emulates it (maintainer's decision, 2026-12-11; phase-12.md,
  * D15). gb_init() answers GB_ERR_UNSUPPORTED for a model the build does
- * not implement yet. */
+ * not implement yet: it runs the DMG-B and the DMG-0. A save state names
+ * its model and only a core of that model loads it. */
 typedef enum gb_model {
     GB_MODEL_DMG_B = 1, /* DMG, CPU revision B */
     GB_MODEL_DMG_A = GB_MODEL_DMG_B,

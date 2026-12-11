@@ -416,6 +416,9 @@ typedef struct bench {
     uint8_t boot[GB_DMG_BOOT_ROM_SIZE];
 } bench;
 
+/* The model of the next bench: the DMG-B but in test_models. */
+static gb_model bench_model = GB_MODEL_DMG_B;
+
 /* A core running a ROM of header type `type` with RAM size code `ram`
  * and title `title` (NULL: none), whose code at $0100 is `code`, from the
  * post-boot state, or from the boot ROM (a made-up one, recognisable byte
@@ -436,7 +439,7 @@ static bench *bench_titled(uint8_t type, uint8_t ram, const char *title,
         b->rom[0x0134u + i] = (uint8_t)title[i]; /* no terminator */
     for (i = 0; i < sizeof b->boot; i++)
         b->boot[i] = (uint8_t)(i * 7u + 3u);
-    if (gb_init(memory, gb_core_size(), GB_MODEL_DMG_B, &b->gb) != GB_OK
+    if (gb_init(memory, gb_core_size(), bench_model, &b->gb) != GB_OK
         || gb_load_rom(b->gb, b->rom, ROM_SIZE) != GB_OK
         || (boot && gb_load_boot_rom(b->gb, b->boot, sizeof b->boot) != GB_OK))
         abort();
@@ -1015,6 +1018,57 @@ static void test_cuts_in_stop(gbt_ctx *t)
     check_cuts(t, code, sizeof code, 200u, 400u, 60u, in_stop, 50u);
 }
 
+/* The model is state (docs/research/phase-12.md, M1, D7, D14): a state
+ * names its core's model and only a core of that model loads it. The
+ * DMG-A is the DMG-B, one enumerator, so their states are the same bytes
+ * and each loads the other's; the Game Boy Light is the MGB in the same
+ * way (D15, amended). */
+static void test_models(gbt_ctx *t)
+{
+    bench *dmg_b = bench_new(0x00u, 0x00u, nops, sizeof nops, 0);
+    bench *dmg_a, *dmg_0, *other_0;
+    size_t size = gb_state_size(dmg_b->gb);
+    layout l;
+    uint8_t *sb, *sa, *s0;
+
+    layout_of(&l, dmg_b->gb);
+    GBT_CHECK(t, GB_MODEL_DMG_A == GB_MODEL_DMG_B);
+    GBT_CHECK(t, GB_MODEL_MGL == GB_MODEL_MGB);
+    bench_model = GB_MODEL_DMG_A;
+    dmg_a = bench_new(0x00u, 0x00u, nops, sizeof nops, 0);
+    bench_model = GB_MODEL_DMG_0;
+    dmg_0 = bench_new(0x00u, 0x00u, nops, sizeof nops, 0);
+    other_0 = bench_new(0x00u, 0x00u, nops, sizeof nops, 0);
+    bench_model = GB_MODEL_DMG_B;
+
+    steps(dmg_b, 3000u);
+    steps(dmg_a, 3000u);
+    steps(dmg_0, 3000u);
+    sb = save(dmg_b);
+    sa = save(dmg_a);
+    s0 = save(dmg_0);
+    GBT_CHECK(t, gb_state_size(dmg_0->gb) == size);
+    GBT_CHECK(t, memcmp(sa, sb, size) == 0);
+    GBT_CHECK(t, sb[find(&l, "header", "model")->offset] == GB_MODEL_DMG_B);
+    GBT_CHECK(t, s0[find(&l, "header", "model")->offset] == GB_MODEL_DMG_0);
+
+    check_refused(t, dmg_b, s0, size);
+    check_refused(t, dmg_a, s0, size);
+    check_refused(t, other_0, sb, size);
+    GBT_CHECK(t, gb_load_state(other_0->gb, s0, size) == GB_OK);
+    GBT_CHECK(t, gb_load_state(dmg_a->gb, sb, size) == GB_OK);
+    steps(dmg_b, 500u);
+    GBT_CHECK(t, gb_load_state(dmg_b->gb, sa, size) == GB_OK);
+
+    free(sb);
+    free(sa);
+    free(s0);
+    bench_free(dmg_b);
+    bench_free(dmg_a);
+    bench_free(dmg_0);
+    bench_free(other_0);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -1029,6 +1083,7 @@ int main(void)
         {"cuts_in_oam_dma", test_cuts_in_oam_dma},
         {"cuts_in_halt", test_cuts_in_halt},
         {"cuts_in_stop", test_cuts_in_stop},
+        {"models", test_models},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

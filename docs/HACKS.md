@@ -72,8 +72,10 @@ Copy this block for each new hack, newest last.
   (`GB_CONFLICT_DMG_LCDC`): it clears `GB_LCDC_OBJ_EN` from the earlier
   write when `position_in_line == 0` (all models but the MGB) or
   `during_object_fetch`. SameBoy leaves the MGB out of the pixel 0 case
-  (`gb->model != GB_MODEL_MGB`, `sm83_cpu.c:230`): gb-c emulates only the
-  DMG-B today, and phase 12 (MGB) must follow that exclusion. Its comment: "LCDC.1 is very nasty because it is
+  (`gb->model != GB_MODEL_MGB`, `sm83_cpu.c:230`): gb-c runs the DMG-B and,
+  from phase 12, the DMG-0, which takes H1 and H2 whole as the DMG-B does
+  (`docs/research/phase-12.md`, D11); the MGB's step must follow that
+  exclusion. Its comment: "LCDC.1 is very nasty because it is
   read both by the FIFO when popping pixels, and the object-fetching state
   machine, and both behave differently when it comes to access conflicts.
   Hacks ahead."

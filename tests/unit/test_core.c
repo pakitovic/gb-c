@@ -102,6 +102,16 @@ static void test_init_rejects_bad_arguments(gbt_ctx *t)
     GBT_CHECK(t, gb_init(memory + 1, size, GB_MODEL_DMG_B, &gb)
                      == GB_ERR_INVALID_ARGUMENT);
     GBT_CHECK(t, gb_init(memory, size, (gb_model)0, &gb) == GB_ERR_UNSUPPORTED);
+    /* The models the core runs so far (docs/research/phase-12.md, D17):
+     * the DMG-0, and the DMG-A as the DMG-B's name; the DMG-C and the MGB
+     * wait for their steps. */
+    GBT_CHECK(t, gb_init(memory, size, (gb_model)5, &gb) == GB_ERR_UNSUPPORTED);
+    GBT_CHECK(t,
+              gb_init(memory, size, GB_MODEL_DMG_C, &gb) == GB_ERR_UNSUPPORTED);
+    GBT_CHECK(t,
+              gb_init(memory, size, GB_MODEL_MGB, &gb) == GB_ERR_UNSUPPORTED);
+    GBT_CHECK(t, gb_init(memory, size, GB_MODEL_DMG_0, &gb) == GB_OK);
+    GBT_CHECK(t, gb_init(memory, size, GB_MODEL_DMG_A, &gb) == GB_OK);
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_DMG_B, &gb) == GB_OK);
     GBT_CHECK(t, gb == (gb_core_t *)(void *)memory);
     free(memory);
