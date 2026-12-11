@@ -14,7 +14,7 @@
  *   video.c   window, integer-scaled picture, on-screen text, screenshot
  *   audio.c   the audio stream the loop paces against (D19)
  *   input.c   bindings, keyboard, gamepads and their rumble (D13, D24)
- *   config.c  the settings file, the options it holds, the boot ROM
+ *   config.c  the settings file, the options it holds, the boot ROMs
  *   menu.c    the menu: its pages, its input and its drawing (D7, D13)
  *
  * Unlike the core, this layer may allocate, and it does so once at
@@ -26,6 +26,7 @@
 #include "loop/battery.h"
 #include "loop/loop.h"
 #include "loop/menu.h"
+#include "loop/model.h"
 #include "loop/picture.h"
 #include "loop/settings.h"
 
@@ -129,6 +130,7 @@ typedef struct gbs_options {
     unsigned rewind_seconds;
     unsigned rewind_megabytes;
     unsigned audio_target, audio_cap; /* D19 */
+    gb_model model;                   /* of the next reset or ROM (D23) */
     char boot_rom_dir[GBS_PATH];      /* "" none */
     int skip_boot_rom;
     char saves_dir[GBS_PATH]; /* "" beside the ROM */
@@ -161,6 +163,7 @@ typedef struct gbs_app {
     uint8_t *rom[2];
     unsigned rom_live; /* index of the running one */
     int have_rom;
+    size_t rom_size; /* of the running one */
     char rom_path[GBS_PATH];
     uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE]; /* the states' envelope */
     uint8_t boot[GB_DMG_BOOT_ROM_SIZE];
@@ -274,9 +277,9 @@ void gbs_config_format_key(SDL_Scancode scancode, unsigned mods, char *out,
 /* key changed in the settings (the menu): reads the options back,
  * applies what changed and writes the file. */
 void gbs_config_changed(gbs_app *app, const char *key);
-/* The boot ROM of the options into boot (GB_DMG_BOOT_ROM_SIZE bytes):
- * 1 found and checked, 0 none to use (a message says why when one was
- * expected). */
+/* The boot ROM of the options' model into boot (GB_DMG_BOOT_ROM_SIZE
+ * bytes): 1 found and checked, 0 none to use (a message says why when one
+ * was expected). */
 int gbs_config_boot_rom(gbs_app *app, uint8_t *boot);
 
 #endif /* GBS_APP_H */

@@ -31,8 +31,13 @@
  *                  cap counted 2^20 bytes) is used as it is, and the
  *                  menu shows its default for it until another is chosen
  *   audio_target, audio_cap   in sample frames at 48 kHz (D19)
- *   boot_rom_dir, skip_boot_rom   the folder holding dmg_boot.bin, checked
- *                  by its SHA-256; 1 runs without it
+ *   model          dmg-0, dmg-b, dmg-c or mgb: the model the core is set
+ *                  up as at the next reset or ROM (../loop/model.h;
+ *                  docs/research/phase-12.md, D23)
+ *   boot_rom_dir, skip_boot_rom   the folder holding each model's boot
+ *                  ROM (dmg0_boot.bin, dmg_boot.bin for the DMG-B and the
+ *                  DMG-C, mgb_boot.bin), checked by its SHA-256; 1 runs
+ *                  without it
  *   saves_dir      where .sav files go; empty: beside the ROM (D22)
  *   recent.1 ...   the recent ROMs
  *
@@ -43,7 +48,6 @@
 #include "app.h"
 
 #include "gb/gb_persist.h"
-#include "sha256.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -52,10 +56,6 @@
  * value. */
 #define FILE_MAX                                                               \
     (GBF_SETTINGS_LINES * (GBF_SETTINGS_KEY + GBF_SETTINGS_VALUE + 4u))
-
-/* The DMG boot ROM gb-c's tests fetch (tests/roms/bootroms.cmake). */
-static const char boot_sha256[] =
-    "cf053eccb4ccafff9e67339d4e78e98dce7d1ed59be819d2a1ba2232c6fce1c7";
 
 /* clang-format off */
 static const char *const action_names[GBS_ACTION_COUNT] = {
@@ -261,6 +261,7 @@ static int add_defaults(gbf_settings *s)
     added |= ensure(s, "rewind_megabytes", "256");
     added |= ensure(s, "audio_target", "2048");
     added |= ensure(s, "audio_cap", "6000");
+    added |= ensure(s, "model", gbf_model_values[GBF_MODEL_DEFAULT]);
     added |= ensure(s, "boot_rom_dir", "");
     added |= ensure(s, "skip_boot_rom", "0");
     added |= ensure(s, "saves_dir", "");
@@ -320,6 +321,7 @@ static void read_options(gbs_app *app)
         s, "audio_target", GBF_AUDIO_TARGET, 256, 48000);
     o->audio_cap = (unsigned)gbf_settings_get_int(s, "audio_cap", GBF_AUDIO_CAP,
                                                   256, 96000);
+    o->model = gbf_model_parse(gbf_settings_get(s, "model"));
     copy_text(o->boot_rom_dir, sizeof o->boot_rom_dir,
               gbf_settings_get(s, "boot_rom_dir"));
     o->skip_boot_rom = gbf_settings_get_int(s, "skip_boot_rom", 0, 0, 1) != 0;
@@ -416,6 +418,10 @@ void gbs_config_changed(gbs_app *app, const char *key)
     else if (strcmp(key, "boot_rom_dir") == 0
              || strcmp(key, "skip_boot_rom") == 0)
         gbs_message(app, "Boot ROM: applies\nto the next ROM");
+    else if (strcmp(key, "model") == 0)
+        /* Another model is another core: it starts with a reset or a
+         * ROM, never under the running game (D23). */
+        gbs_message(app, "Model: applies\nat the next reset");
 }
 
 /* --- The boot ROM --------------------------------------------------------- */
@@ -423,7 +429,6 @@ void gbs_config_changed(gbs_app *app, const char *key)
 int gbs_config_boot_rom(gbs_app *app, uint8_t *boot)
 {
     char path[GBS_PATH + 16];
-    char hex[65];
     size_t size = 0;
     const char *dir = app->options.boot_rom_dir;
     size_t len = strlen(dir);
@@ -431,16 +436,16 @@ int gbs_config_boot_rom(gbs_app *app, uint8_t *boot)
 
     if (app->options.skip_boot_rom || len == 0u)
         return 0;
-    (void)snprintf(path, sizeof path, "%s%sdmg_boot.bin", dir,
-                   slash ? "" : "/");
+    /* One file per model, taken only by its SHA-256 (../loop/model.h). */
+    (void)snprintf(path, sizeof path, "%s%s%s", dir, slash ? "" : "/",
+                   gbf_model_boot_file(app->options.model));
     if (gb_persist_read_file(path, boot, GB_DMG_BOOT_ROM_SIZE, &size)
             != GB_PERSIST_OK
         || size != GB_DMG_BOOT_ROM_SIZE) {
         gbs_error(app, "No boot ROM\nin boot_rom_dir");
         return 0;
     }
-    sha256_hex(boot, size, hex);
-    if (strcmp(hex, boot_sha256) != 0) {
+    if (!gbf_model_boot_check(app->options.model, boot, size)) {
         gbs_error(app, "Boot ROM: wrong\nSHA-256, skipped");
         return 0;
     }
