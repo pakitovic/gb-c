@@ -553,6 +553,51 @@ static void test_a_failed_load_leaves_the_loop_as_it_was(gbt_ctx *t)
     fixture_free(&f);
 }
 
+/* The user's reset takes the boot ROM it is given, or none: execution
+ * starts at $0000 with one and at $0100 without (gb.h, gb_reset()), so a
+ * boot ROM turned off or on in the settings is seen by the next reset,
+ * as SameBoy's reset loads its boot ROM anew (Core/gb.c, GB_reset(),
+ * request_boot_rom()). A boot ROM of another size resets nothing. */
+static void test_a_reset_takes_the_boot_rom_given(gbt_ctx *t)
+{
+    fixture f;
+    uint8_t boot[GB_DMG_BOOT_ROM_SIZE + 1u];
+    gb_cpu_regs regs;
+    uint64_t clock;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    memset(boot, 0, sizeof boot);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t,
+              gbf_loop_reset_boot(f.loop, boot, GB_DMG_BOOT_ROM_SIZE) == GB_OK);
+    gb_get_cpu_regs(gbf_loop_core(f.loop), &regs);
+    GBT_CHECK(t, regs.pc == 0x0000u);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == 0u);
+    /* gbf_loop_reset() alone keeps it. */
+    (void)gbf_loop_frame(f.loop);
+    gbf_loop_reset(f.loop);
+    gb_get_cpu_regs(gbf_loop_core(f.loop), &regs);
+    GBT_CHECK(t, regs.pc == 0x0000u);
+
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, gbf_loop_reset_boot(f.loop, NULL, 0) == GB_OK);
+    gb_get_cpu_regs(gbf_loop_core(f.loop), &regs);
+    GBT_CHECK(t, regs.pc == 0x0100u);
+
+    (void)gbf_loop_frame(f.loop);
+    clock = gb_clock_count(gbf_loop_core(f.loop));
+    GBT_CHECK(t,
+              gbf_loop_reset_boot(f.loop, boot, sizeof boot) == GB_ERR_BAD_ROM);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock);
+    gbf_loop_reset(f.loop);
+    gb_get_cpu_regs(gbf_loop_core(f.loop), &regs);
+    GBT_CHECK(t, regs.pc == 0x0100u);
+    fixture_free(&f);
+}
+
 /* Another ROM empties the rewind buffer: its states hold the previous
  * ROM. */
 static void test_loading_a_rom_empties_the_rewind_buffer(gbt_ctx *t)
@@ -1036,6 +1081,8 @@ int main(void)
         {"the model set starts with the next load",
          test_the_model_set_starts_with_the_next_load},
         {"a failed load keeps the model", test_a_failed_load_keeps_the_model},
+        {"a reset takes the boot ROM given",
+         test_a_reset_takes_the_boot_rom_given},
         {"a changed model is the model from the start",
          test_a_changed_model_is_the_model_from_the_start},
         {"a state of another model is refused",

@@ -213,6 +213,15 @@ gb_core_t *gbf_loop_core(gbf_loop *l);
  * player's pause (GBF_PAUSE_USER), not the menu's or the dialog's. */
 void gbf_loop_reset(gbf_loop *l);
 
+/* gbf_loop_reset() with the boot ROM given (copied), or none for NULL: a
+ * host calls it for the user's reset, so the reset takes the boot ROM
+ * the settings name then, as SameBoy's reset reads its boot ROM anew
+ * (GB_reset() calls the boot ROM load callback, Core/gb.c, request_boot_
+ * rom()). Returns GB_OK, or GB_ERR_BAD_ROM for a boot ROM of another
+ * size, which resets nothing. */
+gb_status gbf_loop_reset_boot(gbf_loop *l, const uint8_t *boot_rom,
+                              size_t boot_size);
+
 /* Runs one frame, hands its samples to the host and stores a snapshot.
  * Returns the clocks run. */
 uint32_t gbf_loop_frame(gbf_loop *l);

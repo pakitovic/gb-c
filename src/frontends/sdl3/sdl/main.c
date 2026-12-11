@@ -77,7 +77,7 @@ static int start_rom(gbs_app *app, unsigned index, size_t size,
 
     /* Every model of the options is one the loop takes (config.c). */
     (void)gbf_loop_set_model(app->loop, app->options.model);
-    has_boot = gbs_config_boot_rom(app, boot);
+    has_boot = gbs_config_boot_rom(app, app->options.model, boot);
     if (gbf_loop_load(app->loop, app->rom[index], size, has_boot ? boot : NULL,
                       has_boot ? sizeof app->boot : 0u)
         != GB_OK) {
@@ -95,6 +95,19 @@ static int start_rom(gbs_app *app, unsigned index, size_t size,
     if (s != GB_PERSIST_OK)
         gbs_error(app, "Cannot read the\n.sav: kept as is");
     return 0;
+}
+
+/* A reset that keeps the model still reads the boot ROM anew, so the
+ * folder and the "Boot ROM" setting are those of this reset, as
+ * SameBoy's reset loads its boot ROM again (Core/gb.c, GB_reset(),
+ * request_boot_rom()). */
+static void reset_same_model(gbs_app *app)
+{
+    int has_boot =
+        gbs_config_boot_rom(app, gbf_loop_model(app->loop), app->boot);
+
+    (void)gbf_loop_reset_boot(app->loop, has_boot ? app->boot : NULL,
+                              has_boot ? sizeof app->boot : 0u);
 }
 
 /* The loop's reset lifts the player's pause (gbf_loop_reset()). With
@@ -116,10 +129,12 @@ void gbs_reset(gbs_app *app)
         if (written < 0)
             gbs_error(app, "Cannot write\nthe .sav");
     }
-    if (!app->have_rom || app->options.model == gbf_loop_model(app->loop)) {
+    if (!app->have_rom) {
         gbf_loop_reset(app->loop);
+    } else if (app->options.model == gbf_loop_model(app->loop)) {
+        reset_same_model(app);
     } else if (written != 1 && gb_battery_size(gb) != 0u) {
-        gbf_loop_reset(app->loop);
+        reset_same_model(app);
         gbs_error(app, "Model kept:\nno .sav written");
     } else if (start_rom(app, app->rom_live, app->rom_size, app->rom_path)
                == 0) {

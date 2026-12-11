@@ -332,6 +332,16 @@ void gbf_loop_reset(gbf_loop *l)
     gbf_loop_set_paused(l, GBF_PAUSE_USER, 0);
 }
 
+gb_status gbf_loop_reset_boot(gbf_loop *l, const uint8_t *boot_rom,
+                              size_t boot_size)
+{
+    if (boot_rom != NULL && boot_size != GB_DMG_BOOT_ROM_SIZE)
+        return GB_ERR_BAD_ROM;
+    (void)gb_load_boot_rom(l->gb, boot_rom, boot_size);
+    gbf_loop_reset(l);
+    return GB_OK;
+}
+
 /* --- Running -------------------------------------------------------------- */
 
 static void step_frame(gbf_loop *l)

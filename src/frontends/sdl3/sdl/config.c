@@ -420,7 +420,7 @@ void gbs_config_changed(gbs_app *app, const char *key)
         gbs_message(app, "Rewind: applies\nat the next start");
     else if (strcmp(key, "boot_rom_dir") == 0
              || strcmp(key, "skip_boot_rom") == 0)
-        gbs_message(app, "Boot ROM: applies\nto the next ROM");
+        gbs_message(app, "Boot ROM: applies\nat the next reset");
     else if (strcmp(key, "model") == 0)
         /* Another model is another core: it starts with a reset or a
          * ROM, never under the running game (D23). */
@@ -429,12 +429,12 @@ void gbs_config_changed(gbs_app *app, const char *key)
 
 /* --- The boot ROM --------------------------------------------------------- */
 
-int gbs_config_boot_rom(gbs_app *app, uint8_t *boot)
+int gbs_config_boot_rom(gbs_app *app, gb_model model, uint8_t *boot)
 {
     char path[GBS_PATH + 16];
     char text[48];
     size_t size = 0;
-    const char *file = gbf_model_boot_file(app->options.model);
+    const char *file = gbf_model_boot_file(model);
     const char *dir = app->options.boot_rom_dir;
     size_t len = strlen(dir);
     int slash = len > 0u && (dir[len - 1u] == '/' || dir[len - 1u] == '\\');
@@ -451,7 +451,7 @@ int gbs_config_boot_rom(gbs_app *app, uint8_t *boot)
         gbs_error(app, text);
         return 0;
     }
-    if (!gbf_model_boot_check(app->options.model, boot, size)) {
+    if (!gbf_model_boot_check(model, boot, size)) {
         gbs_error(app, "Boot ROM: wrong\nSHA-256, skipped");
         return 0;
     }

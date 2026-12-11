@@ -927,7 +927,9 @@ What the seventh step settled while building the menu (D7, D13, D30):
   the menu open, so the game stays paused until a ROM is chosen.
 - **What applies later:** the rewind pool is taken once at start-up (D15),
   so a new rewind length or memory cap applies at the next start, and the
-  boot ROM settings to the next ROM opened; the menu says so.
+  boot ROM settings to the next ROM opened; the menu says so. Since
+  phase 12 they apply at the next reset (`phase-12.md`, "Step 7 as
+  built").
 - **Text (D30):** 20 columns and 18 lines of SDL's 8x8 font in the
   picture's logical space, over the picture darkened; a value too long for
   its line keeps its end after `...`. Labels are short to leave room for
