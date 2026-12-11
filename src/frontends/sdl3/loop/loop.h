@@ -169,6 +169,18 @@ int gbf_loop_init(gbf_loop *l, void *core_memory, const gbf_host *host,
 gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
                         const uint8_t *boot_rom, size_t boot_size);
 
+/* Loads a save state (gb_load_state(), the core's own bytes, without the
+ * envelope) taken with the ROM that is loaded, and restores it as a rewind
+ * does: lends the framebuffer, the callbacks and the hidden layers again,
+ * keeps the audio timeline moving forward and feeds the output module the
+ * mixer values that differ, read from the core with gb_mixer_value(), as
+ * the motor line with gb_motor_line() (docs/research/phase-11.md, D6,
+ * D19). The rewind buffer is kept, as SameBoy keeps its own
+ * (Core/save_state.c, GB_rewind_invalidate_for_backstepping()). Returns
+ * the core's status; on any error the loop is left as it was. A state is
+ * taken between frames (gb_save_state() on gbf_loop_core(), D11). */
+gb_status gbf_loop_load_state(gbf_loop *l, const uint8_t *state, size_t size);
+
 /* The core, for the host's own calls (the joypad, the .sav). */
 gb_core_t *gbf_loop_core(gbf_loop *l);
 
