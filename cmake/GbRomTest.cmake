@@ -107,8 +107,8 @@
 # complete frames and of its audio change stream (tools/common/hashes.h;
 # docs/research/phase-9.md, D20). The verdict is unchanged.
 #
-# Suites (cmake/GbRomSuite.cmake). The first test of each ROM that belongs
-# to a gb_rom_suite() also takes the label suite-<suite>; a test with an
+# Suites (cmake/GbRomSuite.cmake). Every test of a ROM that belongs to a
+# gb_rom_suite() also takes the label suite-<suite>; a test with an
 # EXPECT other than pass takes known-failure, and a pending one pending.
 
 include("${CMAKE_CURRENT_LIST_DIR}/GbRomSource.cmake")
@@ -348,7 +348,7 @@ function(_gb_rom_register name)
     set(tool gb-romtest-empty-core)
     list(REMOVE_ITEM labels rom)
   else()
-    # The first test of a suite's ROM carries the suite's label, and a
+    # A test of a suite's ROM carries the suite's label, and a
     # test registered with the result it fails with says so
     # (cmake/GbRomSuite.cmake).
     if(DEFINED arg_SOURCE)

@@ -12,10 +12,16 @@
 #
 # declares a suite as every ROM of those gb_rom_source()s whose path starts
 # with the prefix (an empty prefix takes the whole source). From then on,
-# the first gb_rom_test() of each such ROM on the real core takes the label
-# suite-<suite>: one test a ROM, the one its list registers first, which is
-# its verdict on the model it was written for (the DMG-B wherever the ROM
-# runs on it). What that test is shows in its other labels and properties:
+# every gb_rom_test() of such a ROM on the real core takes the label
+# suite-<suite>, and gb_rom_check_suites() writes which ROM each of them
+# runs to <build>/rom-suites-tests.txt, a line each (<suite> <test>
+# <source>:<path>). A ROM counts once, with the best result among its
+# tests: a list registers a ROM on a model only where its reference was
+# verified on it (docs/research/phase-12.md, D21), but the tests older
+# than the models also run a ROM on the DMG-B against another revision's
+# picture (AGENTS.md, "The DMG is a DMG-B"), so a ROM that fails there
+# and passes on its reference's model is a ROM gb-c passes. What a test is
+# shows in its other labels and properties:
 #
 #   known-failure  it is registered with the result it fails with (EXPECT),
 #                  so it passes while gb-c keeps failing the same way.
@@ -30,7 +36,7 @@
 # names the suite's ROMs that no list registers, each with the reason, so
 # they are counted and never run. They are no CTest tests: gb_rom_check_
 # suites() writes them to <build>/rom-suites-absent.txt, a line each
-# (<suite> <reason> <path>), which the count reads:
+# (<suite> <reason> <path>), which the count reads beside the tests' file:
 #
 #   no-model    the ROM needs a model the core does not have yet (CGB, AGB,
 #               SGB). It counts in the suite's total and leaves this list
@@ -95,7 +101,7 @@ function(_gb_rom_suite_of out source rom)
 endfunction()
 
 # Called by gb_rom_test() for each test of the real core: sets out to the
-# test's suite label if it is the first of its ROM, to nothing otherwise.
+# suite label of the test's ROM, or to nothing, and notes the ROM it runs.
 function(_gb_rom_suite_label out name source rom)
   set(${out} "" PARENT_SCOPE)
   _gb_rom_suite_of(suite "${source}" "${rom}")
@@ -112,8 +118,10 @@ function(_gb_rom_suite_label out name source rom)
   if(NOT "${source}:${rom}" IN_LIST seen)
     set_property(GLOBAL APPEND PROPERTY GB_ROM_SUITE_SEEN_${suite}
       "${source}:${rom}")
-    set(${out} suite-${suite} PARENT_SCOPE)
   endif()
+  set_property(GLOBAL APPEND PROPERTY GB_ROM_SUITE_TEST_LINES
+    "${suite} ${name} ${source}:${rom}")
+  set(${out} suite-${suite} PARENT_SCOPE)
 endfunction()
 
 function(gb_rom_suite_absent suite)
@@ -172,6 +180,9 @@ function(gb_rom_check_suites)
   get_property(lines GLOBAL PROPERTY GB_ROM_SUITE_ABSENT_LINES)
   list(JOIN lines "\n" text)
   file(WRITE "${PROJECT_BINARY_DIR}/rom-suites-absent.txt" "${text}\n")
+  get_property(lines GLOBAL PROPERTY GB_ROM_SUITE_TEST_LINES)
+  list(JOIN lines "\n" text)
+  file(WRITE "${PROJECT_BINARY_DIR}/rom-suites-tests.txt" "${text}\n")
   set(undecided "")
   foreach(suite IN LISTS suites)
     get_property(pairs GLOBAL PROPERTY GB_ROM_SUITE_PATHS_${suite})

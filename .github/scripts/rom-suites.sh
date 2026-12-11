@@ -27,18 +27,12 @@ tail -n 40 "$work/ctest.log" >&2
 [ -f "$work/junit.xml" ] || exit 2
 
 python3 -I "$here/rom-suites-table.py" "$work/inventory.json" \
-    "$work/junit.xml" "$build/rom-suites-absent.txt" > "$work/table.md"
+    "$work/junit.xml" "$build/rom-suites-tests.txt" \
+    "$build/rom-suites-absent.txt" > "$work/table.md"
 status=$?
 cat "$work/table.md"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     cat "$work/table.md" >> "$GITHUB_STEP_SUMMARY"
-fi
-# A skipped ROM (an asset that could not be fetched) is not a failure
-# (AGENTS.md, rule 10), but the count is then not the suite's: say so.
-skipped=$(awk -F'|' 'NR > 4 && NF > 10 { n += $(NF - 2) } END { print n + 0 }' \
-    "$work/table.md")
-if [ "$skipped" -gt 0 ]; then
-    echo "::warning::$skipped ROMs of the suites were skipped: an asset could not be fetched"
 fi
 [ "$status" -le 1 ] || status=2
 exit "$status"
