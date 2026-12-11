@@ -43,14 +43,15 @@ set(gb_mealybug_dmg_b m3_lcdc_bg_en_change m3_lcdc_win_en_change_multiple_wx)
 #    was 40 pixels off its DMG-B reference, as in SameBoy, and passes
 #    since clearing LCDC.5 travels in LCDC's first step
 #    (docs/research/phase-12.md, D25).
-#  - m3_lcdc_bg_en_change: the first visible pixel of a line, column 0;
-#    gb-c keeps SameBoy's model (dmg-revisions.md, 4).
+# m3_lcdc_bg_en_change left this list in phase 12: its DMG-B photograph
+# shows the first pixel's rule, where gb-c leaves SameBoy
+# (docs/research/phase-12.md, D19).
 set(gb_mealybug_known_fail
     m3_lcdc_bg_map_change
     m3_lcdc_obj_size_change m3_lcdc_obj_size_change_scx
     m3_lcdc_tile_sel_change m3_lcdc_tile_sel_win_change
     m3_lcdc_win_map_change m3_scy_change
-    m3_lcdc_bg_en_change)
+    )
 
 foreach(rom
     m2_win_en_toggle
@@ -93,13 +94,22 @@ endforeach()
 # from the official DMG boot ROM (D9) and report skipped without it. The
 # budget is BullyGB's (ashiepaws.cmake): 334 frames of boot ROM plus the
 # shootout's 30; LD B,B comes at frame 344.
-# Both need H1: built without GB_HACKS they are expected to fail, as
-# gb-c fails them by mechanism alone (AGENTS.md, anti-hack rule 8).
+# The variant needs H1: built without GB_HACKS it is expected to fail, as
+# gb-c fails it by mechanism alone (AGENTS.md, anti-hack rule 8).
+# m3_lcdc_obj_en_change needed H1's pixel 0 case, for its column 0, until
+# the first pixel's rule (docs/research/phase-12.md, D19, "Step 6 as
+# built"): with it the DMG-B passes it with or without the hacks.
 set(gb_mealybug_h1_expect "")
 if(NOT GB_HACKS)
   set(gb_mealybug_h1_expect EXPECT fail)
 endif()
 foreach(rom m3_lcdc_obj_en_change m3_lcdc_obj_en_change_variant)
+  set(expect "")
+  set(labels gate rung5)
+  if(rom STREQUAL "m3_lcdc_obj_en_change_variant")
+    set(expect ${gb_mealybug_h1_expect})
+    list(APPEND labels needs-hack)
+  endif()
   string(REPLACE "_" "-" name "${rom}")
   gb_rom_test(mealybug-ppu-${name} PHASE 4
     SOURCE game-boy-test-roms
@@ -108,8 +118,8 @@ foreach(rom m3_lcdc_obj_en_change m3_lcdc_obj_en_change_variant)
     DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 364
     REFERENCE mealybug-tearoom-tests/ppu/${rom}_dmg_blob.png
     PALETTE ${gb_mealybug_palette}
-    ${gb_mealybug_h1_expect}
-    LABELS gate rung5 needs-hack)
+    ${expect}
+    LABELS ${labels})
 endforeach()
 
 # --- Phase 12: the DMG-C (docs/research/phase-12.md, M5, D18, D21, D24) ---
@@ -125,15 +135,19 @@ endforeach()
 #  - Held-out (D24), which the DMG-B passes and the DMG-C's landing must
 #    not move: m3_window_timing, m3_wx_5_change, m3_bgp_change_sprites and
 #    m3_scx_high_5_bits.
-#  - m3_lcdc_bg_en_change waits for the first pixel (D19): pending
-#    (pending.cmake), 4 pixels from its picture, column 0.
+#  - m3_lcdc_bg_en_change passes with the first pixel's rule (D19), the
+#    one hardware picture that shows the DMG-C's difference 1 (LCDC.0 set
+#    is not carried by the first step): with the DMG-B's OR of bit 0 it is
+#    232 pixels from the picture.
 #  - m3_lcdc_win_en_change_multiple_wx, researched in the phase (D18),
 #    passes: LCDC.5 cleared in LCDC's first step, as on the DMG-B, and a
 #    late window start that keeps its column (D25).
-#  - The two LCDC.1 ROMs need H1 on the DMG-C as on the DMG-B (D11).
+#  - m3_lcdc_obj_en_change_variant needs H1 on the DMG-C as on the DMG-B
+#    (D11); m3_lcdc_obj_en_change passes without it on both, by the first
+#    pixel's rule.
 #
 # The core runs the DMG-C since the phase's fifth step (D13): the seven
-# ROMs of the fetcher's landing pass with it, 19 of the 20 gate tests.
+# ROMs of the fetcher's landing pass with it, all 20 gate tests since the first pixel and D25.
 set(gb_mealybug_dmg_c_held_out
   m3_window_timing m3_wx_5_change m3_bgp_change_sprites m3_scx_high_5_bits)
 foreach(rom
@@ -154,7 +168,7 @@ foreach(rom
     set(labels held-out)
   endif()
   set(expect "")
-  if(rom MATCHES "^m3_lcdc_obj_en_change")
+  if(rom STREQUAL "m3_lcdc_obj_en_change_variant")
     list(APPEND labels needs-hack)
     set(expect ${gb_mealybug_h1_expect})
   endif()
@@ -169,17 +183,6 @@ foreach(rom
     ${expect}
     LABELS ${labels} model-dmg-c)
 endforeach()
-
-# While it waits for the first pixel, m3_lcdc_bg_en_change is the one
-# hardware picture that shows the DMG-C's difference 1 (LCDC.0 set is not
-# carried by the first step): with the DMG-B's OR of bit 0 it is 232
-# pixels from the picture. A pending test accepts any failure, so this
-# one is held to its own: column 0 of rows 19 to 22, the first pixel.
-if("mealybug-ppu-m3-lcdc-bg-en-change@dmg-c" IN_LIST GB_ROM_PENDING)
-  set_tests_properties(mealybug-ppu-m3-lcdc-bg-en-change@dmg-c PROPERTIES
-    WILL_FAIL FALSE
-    PASS_REGULAR_EXPRESSION "framebuffer: 4 pixels differ, first at \\(0,19\\)")
-endif()
 
 # mbc/mbc3_rtc, in the phase 7 held-out (docs/ROADMAP.md, phase 7;
 # docs/research/phase-7.md, D17): the MBC3 real-time clock, judged by

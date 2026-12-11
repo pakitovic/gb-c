@@ -13,10 +13,11 @@
  * stored, so a refused load leaves the core untouched without a copy of
  * it (rule 6).
  *
- * Left out (M2): the lent ROM and framebuffer, the callbacks, the layer
- * masks, the power-on seed, the boot ROM's bytes and whether one is loaded,
- * and what gb_load_rom() reads off the header. The rewind keeps its byte
- * copy of the core (D13); the round trip of D22 proves this walk restores
+ * Left out (M2): the lent ROM and framebuffer, the LCD's capture of
+ * column 0 that goes with it (ppu.h, first_px), the callbacks, the layer
+ * masks, the power-on seed, the boot ROM's bytes and whether one is
+ * loaded, and what gb_load_rom() reads off the header. The rewind keeps its
+ * byte copy of the core (D13); the round trip of D22 proves this walk restores
  * the same machine.
  */
 #include "core.h"
@@ -294,6 +295,8 @@ static void walk_ppu(walker *w, gb_ppu *p)
     u8(w, &p->frame_ended);
     u32(w, &p->clocks_since_vblank);
     u8(w, &p->frame_hidden);
+    if (!w->dry)
+        p->first_px = 0u; /* the panel's, not saved (ppu.h) */
 }
 
 /* The next OAM byte copied, $00-$9F, $A0 at the end, $A1 idle, $FF the

@@ -7,7 +7,7 @@
 # gnome-desktop-testing are left out. SDL loads most of them at run time;
 # they are needed to build it, not to link the player.
 set -eu
-sudo apt-get update
+"$(dirname "$0")/apt-update.sh"
 sudo apt-get install -y --no-install-recommends \
   pkg-config libasound2-dev libpulse-dev libaudio-dev libfribidi-dev \
   libjack-dev libsndio-dev libx11-dev libxext-dev libxrandr-dev \

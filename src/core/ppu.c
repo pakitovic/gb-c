@@ -793,6 +793,7 @@ static uint8_t pop_object_pixel(gb_ppu *p)
  * are dropped too. An OBJ FIFO entry leaves with every pixel, dropped or
  * drawn. */
 static void output_pixel(gb_core_t *gb, uint8_t colour, uint8_t obj);
+static void first_pixel_hold(gb_core_t *gb, uint8_t colour, uint8_t obj);
 
 static void pop_pixel(gb_core_t *gb)
 {
@@ -829,11 +830,12 @@ static void pop_pixel(gb_core_t *gb)
     }
 
     output_pixel(gb, colour, obj);
+    first_pixel_hold(gb, colour, obj);
     p->x_pos++;
 }
 
-/* The pixel at screen x = lcd_x, BG or window colour `colour` and object
- * pixel obj (pop_object_pixel), mixed and written out, with LCDC.0,
+/* The shade of a pixel of BG or window colour `colour` and object pixel
+ * obj (pop_object_pixel), mixed with LCDC.0,
  * LCDC.1 and the palettes as they are now (SameBoy
  * render_pixel_if_possible, display.c:678-790, DMG paths): LCDC.0 clear
  * makes the background colour 0 on a DMG (Pan Docs, "LCDC.0"); an opaque
@@ -842,24 +844,73 @@ static void pop_pixel(gb_core_t *gb)
  * as SameBoy's switches act before its mixing (display.c:680, 725-729):
  * a hidden background or window pixel is colour 0, a hidden object pixel
  * transparent (phase-9.md, D16). */
-static void output_pixel(gb_core_t *gb, uint8_t colour, uint8_t obj)
+static gb_pixel mix_pixel(const gb_core_t *gb, uint8_t colour, uint8_t obj)
 {
-    gb_ppu *p = &gb->ppu;
-    gb_pixel out;
+    const gb_ppu *p = &gb->ppu;
 
-    colour &= gb->layer_bg_mask[p->fifo_window];
-    obj &= gb->layer_obj_mask;
     if (!(p->lcdc & LCDC_BG_ON))
         colour = 0u;
     if ((obj & 3u) != 0u && (p->lcdc & LCDC_OBJ_ON)
         && !(colour != 0u && (obj & OBJ_PIXEL_BEHIND)))
-        out = shade((obj & OBJ_PIXEL_OBP1) ? p->obp1 : p->obp0,
-                    (uint8_t)(obj & 3u));
-    else
-        out = shade(p->bgp, colour);
+        return shade((obj & OBJ_PIXEL_OBP1) ? p->obp1 : p->obp0,
+                     (uint8_t)(obj & 3u));
+    return shade(p->bgp, colour);
+}
+
+static void output_pixel(gb_core_t *gb, uint8_t colour, uint8_t obj)
+{
+    gb_ppu *p = &gb->ppu;
+
+    colour &= gb->layer_bg_mask[p->fifo_window];
+    obj &= gb->layer_obj_mask;
     if (gb->framebuffer != NULL)
-        gb->framebuffer[p->line * GB_SCREEN_WIDTH + p->lcd_x] = out;
+        gb->framebuffer[p->line * GB_SCREEN_WIDTH + p->lcd_x] =
+            mix_pixel(gb, colour, obj);
     p->lcd_x++;
+}
+
+/* The first pixel of a line (phase-12.md, M7, D19): column 0 shows the
+ * bitwise AND of its shade on the dot it leaves and on the next dot, so it
+ * is dark only if it is dark on both. A DMG-B photograph (Mealybug
+ * m3_lcdc_bg_en_change_dmg_b.png) and a DMG-C (AGE m3-bg-bgp-dmgC.png)
+ * show column 0 light where SameBoy and docboy draw it dark, when LCDC.0
+ * or BGP changes between those two dots; the AND fits the four boundary
+ * cases they hold. A hint from the die: the LCD clock's first pulse has a
+ * source of its own (GateBoy, POVA against TOBA), so column 0 is captured
+ * apart from the other 159. The gap: every case uses shades 0 and 3, so
+ * the AND is not told apart from "the lighter shade wins"; a test that
+ * changes BGP between shades 1 and 2 at that boundary would settle it.
+ * The second dot is the next dot of mode 3 whatever it does, a pixel, an
+ * object fetch or a window start: no reference has an object at X = 0 or
+ * 1 on that boundary to tell it from the dot pixel 1 leaves.
+ * The DMG-0, the DMG-B and the DMG-C take it, one mechanism, and no other
+ * model: no reference taken on an MGB shows it and its oracle is SameBoy
+ * (D4). A
+ * batched line never needs it: its registers do not change. The pixel is
+ * held as output_pixel() masked it, by the debug layers. */
+static void first_pixel_hold(gb_core_t *gb, uint8_t colour, uint8_t obj)
+{
+    gb_ppu *p = &gb->ppu;
+
+    if (p->lcd_x != 1u
+        || (gb->model != GB_MODEL_DMG_0 && gb->model != GB_MODEL_DMG_B
+            && gb->model != GB_MODEL_DMG_C))
+        return;
+    p->first_px = 1u;
+    p->first_px_colour = colour & gb->layer_bg_mask[p->fifo_window];
+    p->first_px_obj = obj & gb->layer_obj_mask;
+}
+
+static void first_pixel_capture(gb_core_t *gb)
+{
+    gb_ppu *p = &gb->ppu;
+
+    if (!p->first_px)
+        return;
+    p->first_px = 0u;
+    if (gb->framebuffer != NULL)
+        gb->framebuffer[p->line * GB_SCREEN_WIDTH] &=
+            mix_pixel(gb, p->first_px_colour, p->first_px_obj);
 }
 
 /* The fetch starts: the FIFO holds 8 junk pixels, the OBJ FIFO none, the
@@ -871,6 +922,7 @@ static void fifo_start(gb_ppu *p)
     p->drawing = 1u;
     p->x_pos = (uint8_t)-16;
     p->lcd_x = 0u;
+    p->first_px = 0u;
     p->fifo_lo = 0u;
     p->fifo_hi = 0u;
     p->fifo_count = 8u;
@@ -927,6 +979,7 @@ static void mode3_dot(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
 
+    first_pixel_capture(gb);
     if (p->drawing == 2u) {
         p->drawing = 0u;
         p->irq_mode = PPU_IRQ_MODE0;

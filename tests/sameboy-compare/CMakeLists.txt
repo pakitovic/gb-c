@@ -643,6 +643,26 @@ foreach(entry
   set_tests_properties(sameboy_frames_${rom} PROPERTIES
     PASS_REGULAR_EXPRESSION "^frame ${frame} differs\n +${line} SameBoy ")
 endforeach()
+# A known difference from SameBoy (docs/research/phase-12.md, D19): the
+# first pixel of a line, where gb-c's DMG-B follows a DMG-B photograph
+# and SameBoy does not. objects-tall writes LCDC.0 between pixel 0's dot
+# and the next one, so its column 0 shows the AND of the two shades, light
+# where SameBoy keeps the first dot's dark one. Two tests hold it: the
+# first is pinned to the frame and line where it first differs and to
+# both shades there, and stops at that frame, as the tool does; the second
+# compares all 1,700 frames but for column 0, so the rest of the picture
+# still agrees with SameBoy in every frame (review of PR #177, B1).
+set_tests_properties(sameboy_frames_objects-tall PROPERTIES
+  PASS_REGULAR_EXPRESSION
+    "^frame 1009 differs\n 18 SameBoy 2[^\n]*\n +gb-c +0 ")
+add_test(NAME sameboy_frames_objects-tall_but-column-0
+  COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+          --synthetic objects-tall --frames 1700 --skip-columns 1)
+set_tests_properties(sameboy_frames_objects-tall_but-column-0 PROPERTIES
+  PASS_REGULAR_EXPRESSION "^no difference in 1700 frames"
+  SKIP_RETURN_CODE 77)
+list(APPEND gb_sc_window_tests sameboy_frames_objects-tall_but-column-0)
+list(APPEND gb_sc_tests sameboy_frames_objects-tall_but-column-0)
 
 foreach(rom IN LISTS gb_sc_dispatch_roms)
   add_test(NAME sameboy_compare_${rom}
