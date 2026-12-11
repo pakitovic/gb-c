@@ -736,6 +736,73 @@ M161's Mani 4 in 1 against docboy, `docboy-compare frames` for 4,000
 frames with each of the four `m161-*.txt` scripts: no difference in any.
 No game of the lists changes a register on pixel 0's boundary.
 
+### Step 7 as built
+
+The model in the frontend (D23).
+
+- **The models offered** are a table of the loop with no SDL
+  (`src/frontends/sdl3/loop/model.c`): the DMG-0, the DMG-B, the DMG-C and
+  the MGB, each with its settings value (`dmg-0`, `dmg-b`, `dmg-c`, `mgb`,
+  the benches' names), its menu label, and its boot ROM's file name and
+  SHA-256, the ones `tests/roms/bootroms.cmake` pins. The DMG-B and the
+  DMG-C share `dmg_boot.bin` (M2). The DMG-A and the Game Boy Light are
+  names, not models (D7, D15), so the player does not list them, and
+  the settings file does not take `dmg-a` or `mgl`: any text but the four
+  values is the DMG-B, as every option of the file falls back, and the
+  menu shows what runs.
+- **The settings file** gains `model`, `dmg-b` when missing or unknown,
+  and the menu's Emulation page a "Model" line that cycles through the
+  four.
+- **When it applies.** The model is state the core holds from `gb_init()`
+  on (D7), so another model is another core: `gbf_loop_set_model()` names
+  the model of the next `gbf_loop_load()`, which first checks the ROM on
+  the running core, then sets the core up again and loads the ROM into
+  it. A load the core refuses leaves the previous game running as the
+  model it ran. The load empties the rewind buffer, as every load does,
+  so no snapshot of the other model's core is gone back to.
+  `gbf_loop_reset()` alone keeps the model. In the SDL layer a reset with
+  another model in the settings is the cartridge taken out and put into
+  that model (`gbs_reset()`, `sdl/main.c`): the `.sav` is written, the
+  ROM loaded anew with that model's boot ROM and the `.sav` read back, as
+  when the ROM is opened again, so the clock takes the time elapsed, none.
+  If a cartridge with a battery has no `.sav` written (the write failed,
+  or the file is one the player keeps as it is), that reset keeps the
+  model and says so, rather than lose the RAM the core holds. Two things
+  to know about that path. SameBoy's SDL menu resets at once when its
+  model changes (`SDL/gui.c`, `cycle_model()`: `GB_SDL_RESET_COMMAND`,
+  taken as the menu closes); gb-c waits for the next reset or ROM, as D23
+  decided, so a game is not lost to a line cycled by mistake. And the
+  `.sav` holds the MBC3's clock to the second (phase 7), so the reset
+  with another model drops the clock's fraction of a second, as closing
+  and opening the ROM does. SameBoy writes its battery file on its reset
+  command too (`SDL/main.c`, `GB_save_battery()` before
+  `GB_switch_model_and_reset()`).
+- **Boot ROMs.** `boot_rom_dir` holds one file per model, taken only when
+  its SHA-256 is that model's (`gbf_model_boot_check()`); with none, or
+  with "Boot ROM" off, the core starts from that model's post-boot state.
+- **Slots and the `.sav`.** Both keep their names whatever the model. A
+  slot of another model is refused by the core (D14) and the player shows
+  the text of a refused state, "Damaged state or other version"; the
+  `.sav` is shared.
+- **`gb-headless --model`** came with step 1. `gb_headless_test()` now
+  takes `MODEL`, and `headless-dmg-acid2@dmg-0`, `@dmg-c` and `@mgb` run
+  the frontend's loop as each new model from its boot ROM against
+  `gb-romtest --model`, and through the rewind.
+
+Tests: `test_frontend_loop` (the model set starts with the next load and
+not before, a failed load keeps it, a state of another model is refused
+with the loop as it was, and a game changed to each new model ends, frame
+for frame, in the save state of a loop started as that model), `test_frontend_model` (the settings values and
+their fallback, every model offered one `gb_init()` takes, wrong bytes
+refused for every model), and `frontend-boot-rom@<model>`, which tries
+each pinned digest on the boot ROM the build fetched, skipped where it
+could not be. The SDL layer has no unit tests, as in phase 9: the gate's
+line for it is the maintainer's check with each boot ROM.
+
+The frontend has 5,927 lines (the `.c` and `.h` files under
+`src/frontends/sdl3/`) against its indicative 6,500 (`AGENTS.md`), 5,676
+before this step.
+
 ## Test lists (D21, D24)
 
 **Gate**

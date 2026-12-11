@@ -1,11 +1,12 @@
 # Unit tests of the SDL3 frontend's loop with no SDL (docs/research/
 # phase-9.md, D18, D19, D24, D25): the rewind buffer, the picture tables,
-# and the loop on the real core. The hash comparisons with gb-romtest are
+# the loop on the real core, and the models the player offers
+# (docs/research/phase-12.md, D23). The hash comparisons with gb-romtest are
 # ROM tests (tests/roms/frontend.cmake).
 # Not gb_add_test(): it links gb::core ahead of gb_frontend_loop, which
 # links it again after itself, and Apple's linker warns about the repeated
 # static library. gb_frontend_loop brings the core.
-foreach(test rewind picture loop settings battery_policy menu)
+foreach(test rewind picture loop settings battery_policy menu model)
   add_executable(test_frontend_${test} test_${test}.c)
   target_link_libraries(test_frontend_${test} PRIVATE gbt gb_frontend_loop)
   add_test(NAME test_frontend_${test} COMMAND test_frontend_${test})

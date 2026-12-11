@@ -11,7 +11,9 @@
  *   - rewind: the state of n frames back, the audio timeline still moving
  *     forward, and the output module fed the restored mixer values;
  *   - rumble: the share of each frame's clocks with the motor on
- *     (SameBoy's GB_handle_rumble(), Core/rumble.c).
+ *     (SameBoy's GB_handle_rumble(), Core/rumble.c);
+ *   - the model: set for the next load, kept by a failed one, and a state
+ *     of another model refused (docs/research/phase-12.md, D23).
  */
 #include "core.h"
 #include "gbt.h"
@@ -790,6 +792,211 @@ static void test_a_refused_state_leaves_the_loop_as_it_was(gbt_ctx *t)
     fixture_free(&f);
 }
 
+/* The model set is the model of the next load, and of no frame before it
+ * (docs/research/phase-12.md, D23): the core holds its model from
+ * gb_init() on (D7), so the game that runs keeps its own through frames
+ * and a reset, and the load sets the core up again. The load lends the
+ * framebuffer, the callbacks and the hidden layers to the new core,
+ * keeps the audio timeline moving forward and empties the rewind buffer,
+ * whose snapshots are the other model's core. */
+static void test_the_model_set_starts_with_the_next_load(gbt_ctx *t)
+{
+    fixture f;
+    uint64_t timeline;
+    unsigned frames;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    GBT_CHECK(t, gbf_loop_model(f.loop) == GB_MODEL_DMG_B);
+    gbf_loop_set_hidden_layers(f.loop, GB_LAYER_OBJ);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, gbf_loop_set_model(f.loop, GB_MODEL_MGB) == 0);
+    (void)gbf_loop_frame(f.loop);
+    gbf_loop_reset(f.loop);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, gbf_loop_model(f.loop) == GB_MODEL_DMG_B);
+    GBT_CHECK(t, gbf_loop_core(f.loop)->model == GB_MODEL_DMG_B);
+
+    timeline = gbf_loop_timeline(f.loop);
+    frames = f.host.frames;
+    GBT_CHECK(t, gbf_loop_load(f.loop, f.rom, ROM_SIZE, NULL, 0) == GB_OK);
+    GBT_CHECK(t, gbf_loop_model(f.loop) == GB_MODEL_MGB);
+    GBT_CHECK(t, gbf_loop_core(f.loop)->model == GB_MODEL_MGB);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == 0u);
+    GBT_CHECK(t, gbf_loop_timeline(f.loop) == timeline);
+    GBT_CHECK(t, gbf_loop_core(f.loop)->layer_obj_mask == 0xFCu);
+    GBT_CHECK(t, gbf_loop_rewind(f.loop, 1) == 0u);
+    (void)gbf_loop_frame(f.loop);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.frames == frames + 2u);
+    GBT_CHECK(t, gbf_loop_timeline(f.loop) > timeline);
+    /* The MGB's post-boot A is $FF (SameBoy's GB_MODEL_MGB; phase-12.md,
+     * M2), which the ROM's own code has overwritten by now: the model is
+     * read where the core keeps it. The next load keeps it. */
+    GBT_CHECK(t, gbf_loop_load(f.loop, f.rom, ROM_SIZE, NULL, 0) == GB_OK);
+    GBT_CHECK(t, gbf_loop_core(f.loop)->model == GB_MODEL_MGB);
+    fixture_free(&f);
+}
+
+/* A load the core refuses leaves the model as it was too: the previous
+ * ROM runs on as the model it ran, and the model set waits for the next
+ * load. A model the player does not offer is not taken. */
+static void test_a_failed_load_keeps_the_model(gbt_ctx *t)
+{
+    fixture f;
+    uint8_t *bad;
+    uint64_t clock;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    bad = malloc(ROM_SIZE);
+    if (!GBT_CHECK(t, bad != NULL)) {
+        fixture_free(&f);
+        return;
+    }
+    memcpy(bad, f.rom, ROM_SIZE);
+    bad[0x0147] = 0xFC; /* Pocket Camera: not supported */
+    (void)gbf_loop_frame(f.loop);
+    (void)gbf_loop_frame(f.loop);
+    clock = gb_clock_count(gbf_loop_core(f.loop));
+
+    GBT_CHECK(t, gbf_loop_set_model(f.loop, (gb_model)0) == -1);
+    GBT_CHECK(t, gbf_loop_set_model(f.loop, (gb_model)99) == -1);
+    GBT_CHECK(t, gbf_loop_set_model(f.loop, GB_MODEL_DMG_C) == 0);
+    GBT_CHECK(t, gbf_loop_load(f.loop, bad, ROM_SIZE, NULL, 0) != GB_OK);
+    GBT_CHECK(t, gbf_loop_model(f.loop) == GB_MODEL_DMG_B);
+    GBT_CHECK(t, gbf_loop_core(f.loop)->model == GB_MODEL_DMG_B);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) > clock);
+    GBT_CHECK(t, gbf_loop_rewind(f.loop, 1) == 1u);
+
+    GBT_CHECK(t, gbf_loop_load(f.loop, f.rom, ROM_SIZE, NULL, 0) == GB_OK);
+    GBT_CHECK(t, gbf_loop_core(f.loop)->model == GB_MODEL_DMG_C);
+    free(bad);
+    fixture_free(&f);
+}
+
+/* A state saved on one model is refused on another (gb_load_state();
+ * docs/research/phase-12.md, D14, D23), and the loop is left as it was:
+ * the slot of another model in the player. */
+static void test_a_state_of_another_model_is_refused(gbt_ctx *t)
+{
+    fixture f;
+    uint8_t *state;
+    size_t size;
+    uint64_t clock, timeline;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    (void)gbf_loop_frame(f.loop);
+    size = gb_state_size(gbf_loop_core(f.loop));
+    state = malloc(size);
+    if (!GBT_CHECK(t, state != NULL)) {
+        fixture_free(&f);
+        return;
+    }
+    GBT_CHECK(t, gb_save_state(gbf_loop_core(f.loop), state, size) == GB_OK);
+    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size) == GB_OK);
+
+    GBT_CHECK(t, gbf_loop_set_model(f.loop, GB_MODEL_DMG_0) == 0);
+    GBT_CHECK(t, gbf_loop_load(f.loop, f.rom, ROM_SIZE, NULL, 0) == GB_OK);
+    (void)gbf_loop_frame(f.loop);
+    (void)gbf_loop_frame(f.loop);
+    clock = gb_clock_count(gbf_loop_core(f.loop));
+    timeline = gbf_loop_timeline(f.loop);
+    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size) == GB_ERR_BAD_STATE);
+    GBT_CHECK(t, gbf_loop_core(f.loop)->model == GB_MODEL_DMG_0);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock);
+    GBT_CHECK(t, gbf_loop_timeline(f.loop) == timeline);
+    free(state);
+    fixture_free(&f);
+}
+
+/* The core a change of model leaves is the core a start as that model
+ * gives: after a game has run as the DMG-B, the model set and the load,
+ * the same frames end in the same save state, byte for byte, as in a
+ * loop set up as that model from the first (review of PR #185, S1). So
+ * nothing of the other model's core outlives the change. */
+static void test_a_changed_model_is_the_model_from_the_start(gbt_ctx *t)
+{
+    static const gb_model models[] = {GB_MODEL_DMG_0, GB_MODEL_DMG_C,
+                                      GB_MODEL_MGB};
+    unsigned m, i;
+
+    for (m = 0; m < GBT_COUNT(models); m++) {
+        fixture hot, cold;
+        gbf_host host;
+        uint8_t *a = NULL, *b = NULL;
+        size_t size;
+
+        memset(&cold, 0, sizeof cold);
+        if (!GBT_CHECK(t, fixture_new(&hot, 1))) {
+            fixture_free(&hot);
+            return;
+        }
+        /* The game runs as the DMG-B, with a button and a rewind. */
+        gbf_loop_set_joypad(hot.loop, GB_BUTTON_A);
+        for (i = 0; i < 8u; i++)
+            (void)gbf_loop_frame(hot.loop);
+        (void)gbf_loop_rewind(hot.loop, 2);
+        gbf_loop_set_joypad(hot.loop, 0);
+        GBT_CHECK(t, gbf_loop_set_model(hot.loop, models[m]) == 0);
+        GBT_CHECK(t,
+                  gbf_loop_load(hot.loop, hot.rom, ROM_SIZE, NULL, 0) == GB_OK);
+
+        cold.loop = malloc(sizeof *cold.loop);
+        cold.core = malloc(gb_core_size());
+        memset(&host, 0, sizeof host);
+        host.user = &cold.host;
+        host.audio_queued = queued;
+        host.audio_push = push;
+        host.frame = on_frame;
+        host.rumble = on_rumble;
+        host.model = models[m];
+        if (!GBT_CHECK(t, cold.loop != NULL && cold.core != NULL)
+            || !GBT_CHECK(
+                t, gbf_loop_init(cold.loop, cold.core, &host, NULL, 0, 0) == 0)
+            || !GBT_CHECK(t,
+                          gbf_loop_load(cold.loop, hot.rom, ROM_SIZE, NULL, 0)
+                              == GB_OK)) {
+            fixture_free(&hot);
+            fixture_free(&cold);
+            return;
+        }
+        for (i = 0; i < 6u; i++) {
+            (void)gbf_loop_frame(hot.loop);
+            (void)gbf_loop_frame(cold.loop);
+        }
+        size = gb_state_size(gbf_loop_core(hot.loop));
+        GBT_CHECK(t, size == gb_state_size(gbf_loop_core(cold.loop)));
+        a = malloc(size);
+        b = malloc(size);
+        if (GBT_CHECK(t, a != NULL && b != NULL)) {
+            GBT_CHECK(t,
+                      gb_save_state(gbf_loop_core(hot.loop), a, size) == GB_OK);
+            GBT_CHECK(t, gb_save_state(gbf_loop_core(cold.loop), b, size)
+                             == GB_OK);
+            GBT_CHECK(t, memcmp(a, b, size) == 0);
+            GBT_CHECK(
+                t,
+                memcmp(gbf_loop_picture(hot.loop), gbf_loop_picture(cold.loop),
+                       GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT * sizeof(gb_pixel))
+                    == 0);
+        }
+        free(a);
+        free(b);
+        fixture_free(&hot);
+        fixture_free(&cold);
+    }
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -826,6 +1033,13 @@ int main(void)
         {"a state load into another loop", test_a_state_load_into_another_loop},
         {"a refused state leaves the loop as it was",
          test_a_refused_state_leaves_the_loop_as_it_was},
+        {"the model set starts with the next load",
+         test_the_model_set_starts_with_the_next_load},
+        {"a failed load keeps the model", test_a_failed_load_keeps_the_model},
+        {"a changed model is the model from the start",
+         test_a_changed_model_is_the_model_from_the_start},
+        {"a state of another model is refused",
+         test_a_state_of_another_model_is_refused},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

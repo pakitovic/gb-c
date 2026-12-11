@@ -195,8 +195,10 @@ static void act(gbs_app *app, gbs_action a)
         break;
     case GBS_RESET:
         if (app->have_rom) {
-            gbs_reset(app);
+            /* First, so what the reset itself reports stays on screen:
+             * the model it took, or a .sav it could not write. */
             gbs_message(app, "Reset");
+            gbs_reset(app);
         }
         break;
     case GBS_OPEN:

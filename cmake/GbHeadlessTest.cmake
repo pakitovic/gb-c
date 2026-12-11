@@ -4,7 +4,7 @@
 #   gb_headless_test(<name>
 #     PHASE <n>
 #     ROM <path> SOURCE <source>
-#     [BOOT_ROM <source>]
+#     [BOOT_ROM <source>] [MODEL dmg-0|dmg-b|dmg-c|mgb]
 #     BUDGET_FRAMES <n>
 #     [INPUTS <when>:<button>:press|release...]
 #     [LABELS <label>...])
@@ -26,11 +26,14 @@
 # (the headless mode has no stop condition), and its verdict is not read:
 # the ROM's own gb_rom_test() judges it. ROM, SOURCE, BOOT_ROM, PHASE and
 # LABELS read as in gb_rom_test() (cmake/GbRomTest.cmake), held-out and
-# GB_ROM_LONG included; a missing ROM or boot ROM reports skipped.
+# GB_ROM_LONG included; a missing ROM or boot ROM reports skipped. MODEL is
+# the model both programs set the core up as (--model), the DMG-B when not
+# given; BOOT_ROM is then that model's boot ROM (docs/research/phase-12.md,
+# D23).
 
 function(gb_headless_test name)
   cmake_parse_arguments(PARSE_ARGV 1 arg ""
-    "PHASE;ROM;SOURCE;BOOT_ROM;BUDGET_FRAMES" "INPUTS;LABELS")
+    "PHASE;ROM;SOURCE;BOOT_ROM;BUDGET_FRAMES;MODEL" "INPUTS;LABELS")
   if(arg_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR
       "gb_headless_test(${name}): unknown arguments ${arg_UNPARSED_ARGUMENTS}")
@@ -60,6 +63,13 @@ function(gb_headless_test name)
                           "single-file gb_rom_source(... FILE ...)")
     endif()
     list(APPEND run_args --boot-rom "${boot_dir}/${boot_file}")
+  endif()
+  if(DEFINED arg_MODEL)
+    if(NOT arg_MODEL IN_LIST GB_MODELS)
+      message(FATAL_ERROR "gb_headless_test(${name}): '${arg_MODEL}' is not "
+                          "a model (${GB_MODELS})")
+    endif()
+    list(APPEND run_args --model ${arg_MODEL})
   endif()
   foreach(input IN LISTS arg_INPUTS)
     list(APPEND run_args --input ${input})

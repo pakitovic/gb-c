@@ -53,13 +53,6 @@ void gbs_flush_battery(gbs_app *app)
         gbs_error(app, "Cannot write\nthe .sav");
 }
 
-/* The loop's reset lifts the player's pause (gbf_loop_reset()). */
-void gbs_reset(gbs_app *app)
-{
-    gbs_flush_battery(app);
-    gbf_loop_reset(app->loop);
-}
-
 static const char *file_name(const char *path)
 {
     const char *name = path, *p;
@@ -70,14 +63,78 @@ static const char *file_name(const char *path)
     return name;
 }
 
-int gbs_open_rom(gbs_app *app, const char *path)
+/* Starts the ROM in buffer index (size bytes, read from path) as the
+ * model of the options, with that model's boot ROM, and opens its .sav
+ * (D22; docs/research/phase-12.md, D23). The running cartridge's .sav was
+ * written before. Returns 0, or -1 when the core refuses the ROM: the
+ * previous one, if any, then runs on as before. */
+static int start_rom(gbs_app *app, unsigned index, size_t size,
+                     const char *path)
 {
     uint8_t *boot = app->boot;
+    gb_persist_status s;
+    int has_boot;
+
+    /* Every model of the options is one the loop takes (config.c). */
+    (void)gbf_loop_set_model(app->loop, app->options.model);
+    has_boot = gbs_config_boot_rom(app, boot);
+    if (gbf_loop_load(app->loop, app->rom[index], size, has_boot ? boot : NULL,
+                      has_boot ? sizeof app->boot : 0u)
+        != GB_OK) {
+        gbs_error(app, "Not a supported\nROM");
+        return -1;
+    }
+    app->rom_live = index;
+    app->rom_size = size;
+    app->have_rom = 1;
+    /* The .sav is shared between models (D23). */
+    s = gbf_battery_open(
+        app->battery, gbf_loop_core(app->loop), path,
+        app->options.saves_dir[0] != '\0' ? app->options.saves_dir : NULL,
+        gbs_unix_time());
+    if (s != GB_PERSIST_OK)
+        gbs_error(app, "Cannot read the\n.sav: kept as is");
+    return 0;
+}
+
+/* The loop's reset lifts the player's pause (gbf_loop_reset()). With
+ * another model in the options the reset is the cartridge taken out and
+ * put into that model (D23): the core is set up again, so the ROM is
+ * loaded anew with that model's boot ROM, and the cartridge RAM and the
+ * clock go through the .sav just written, as when the ROM is opened.
+ * When a cartridge with a battery has no .sav written (it failed, or the
+ * file is one the player keeps as it is, ../loop/battery.h), the RAM
+ * would be lost on the way: the reset then keeps the model, and says so. */
+void gbs_reset(gbs_app *app)
+{
+    gb_core_t *gb = gbf_loop_core(app->loop);
+    char text[32];
+    int written = 0;
+
+    if (app->have_rom) {
+        written = gbf_battery_flush(app->battery, gb, gbs_unix_time());
+        if (written < 0)
+            gbs_error(app, "Cannot write\nthe .sav");
+    }
+    if (!app->have_rom || app->options.model == gbf_loop_model(app->loop)) {
+        gbf_loop_reset(app->loop);
+    } else if (written != 1 && gb_battery_size(gb) != 0u) {
+        gbf_loop_reset(app->loop);
+        gbs_error(app, "Model kept:\nno .sav written");
+    } else if (start_rom(app, app->rom_live, app->rom_size, app->rom_path)
+               == 0) {
+        (void)snprintf(text, sizeof text, "Model: %s",
+                       gbf_model_label(app->options.model));
+        gbs_message(app, text);
+    }
+}
+
+int gbs_open_rom(gbs_app *app, const char *path)
+{
     unsigned next = app->rom_live ^ 1u;
     size_t size = 0;
     gb_persist_status s;
     char title[GBS_PATH + 16];
-    int has_boot;
 
     if (strlen(path) >= sizeof app->rom_path) {
         gbs_error(app, "Path too long");
@@ -91,25 +148,11 @@ int gbs_open_rom(gbs_app *app, const char *path)
     }
     /* D22: the running cartridge's .sav is written before another ROM. */
     gbs_flush_battery(app);
-    has_boot = gbs_config_boot_rom(app, boot);
-    if (gbf_loop_load(app->loop, app->rom[next], size, has_boot ? boot : NULL,
-                      has_boot ? sizeof app->boot : 0u)
-        != GB_OK) {
-        /* The previous ROM, if any, runs on as before. */
-        gbs_error(app, "Not a supported\nROM");
+    if (start_rom(app, next, size, path) != 0)
         return -1;
-    }
-    app->rom_live = next;
-    app->have_rom = 1;
     /* The ROM's fingerprint for the save-state slots (slots.c, D18). */
     gb_persist_sha256(app->rom[next], size, app->rom_sha256);
     memcpy(app->rom_path, path, strlen(path) + 1u);
-    s = gbf_battery_open(
-        app->battery, gbf_loop_core(app->loop), path,
-        app->options.saves_dir[0] != '\0' ? app->options.saves_dir : NULL,
-        gbs_unix_time());
-    if (s != GB_PERSIST_OK)
-        gbs_error(app, "Cannot read the\n.sav: kept as is");
     if (app->menu.open) /* a ROM dropped on the menu */
         gbs_menu_close(app);
     (void)gbf_settings_push_recent(app->settings, path);

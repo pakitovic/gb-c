@@ -4,6 +4,8 @@
  */
 #include "loop.h"
 
+#include "model.h"
+
 #include <string.h>
 
 #define FRAME_PIXELS ((size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT)
@@ -215,9 +217,9 @@ int gbf_loop_init(gbf_loop *l, void *core_memory, const gbf_host *host,
     l->audio_target = GBF_AUDIO_TARGET;
     l->audio_cap = GBF_AUDIO_CAP;
     l->core_size = gb_core_size();
-    if (gb_init(core_memory, l->core_size,
-                host->model != 0 ? host->model : GB_MODEL_DMG_B, &l->gb)
-        != GB_OK)
+    l->model = host->model != 0 ? host->model : GB_MODEL_DMG_B;
+    l->next_model = l->model;
+    if (gb_init(core_memory, l->core_size, l->model, &l->gb) != GB_OK)
         return -1;
     if (gb_audio_init(&l->audio, GBF_AUDIO_RATE, on_sample, l) != 0)
         return -1;
@@ -250,6 +252,19 @@ gb_core_t *gbf_loop_core(gbf_loop *l)
     return l->gb;
 }
 
+int gbf_loop_set_model(gbf_loop *l, gb_model model)
+{
+    if (gbf_model_label(model) == NULL)
+        return -1;
+    l->next_model = model;
+    return 0;
+}
+
+gb_model gbf_loop_model(const gbf_loop *l)
+{
+    return l->model;
+}
+
 gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
                         const uint8_t *boot_rom, size_t boot_size)
 {
@@ -267,6 +282,16 @@ gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
     if (status != GB_OK) {
         lend(l); /* the previous ROM, if any, runs on as before */
         return status;
+    }
+    if (l->next_model != l->model) {
+        /* Another model is another core (docs/research/phase-12.md, D7,
+         * D23): gb_init() again on the same memory, then the ROM the
+         * core above has just accepted, which no model refuses. Every
+         * model gbf_loop_set_model() takes is one gb_init() runs
+         * (tests/frontend/test_model.c), so neither call fails here. */
+        (void)gb_init(l->gb, l->core_size, l->next_model, &l->gb);
+        (void)gb_load_rom(l->gb, rom, rom_size);
+        l->model = l->next_model;
     }
     (void)gb_load_boot_rom(l->gb, boot_rom, boot_size);
     /* A new ROM starts the module afresh, its values at 0 as the core's
