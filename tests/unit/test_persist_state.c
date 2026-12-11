@@ -184,9 +184,17 @@ static void test_open_refuses(gbt_ctx *t)
     build_file(file, rom);
     file[HEADER + 20u] = 0;
 
-    /* Truncated anywhere, in the header or in the state. */
-    for (i = 0; i < HEADER + 20u; i++)
-        expect_refused(t, rom, file, i, GB_PERSIST_BAD_STATE);
+    /* Truncated anywhere, in the header or in the state: each copy on the
+     * heap at its exact size, so a read past it is ASan's to report. */
+    for (i = 0; i < HEADER + 20u; i++) {
+        uint8_t *cut = malloc(i > 0 ? i : 1u);
+
+        if (cut == NULL)
+            abort();
+        memcpy(cut, file, i);
+        expect_refused(t, rom, cut, i, GB_PERSIST_BAD_STATE);
+        free(cut);
+    }
     /* A byte after the state. */
     expect_refused(t, rom, file, HEADER + 21u, GB_PERSIST_BAD_STATE);
     /* Each byte of the magic and of the version. */
@@ -201,6 +209,9 @@ static void test_open_refuses(gbt_ctx *t)
         other[i] ^= 0x80u;
         expect_refused(t, other, file, HEADER + 20u, GB_PERSIST_WRONG_ROM);
     }
+    /* Both truncated and of another ROM: the layout is checked first
+     * (gb_persist.h). */
+    expect_refused(t, other, file, HEADER + 19u, GB_PERSIST_BAD_STATE);
     GBT_CHECK(t, gb_persist_state_open(NULL, file, HEADER + 20u, &state, &size)
                      == GB_PERSIST_INVALID_ARGUMENT);
     GBT_CHECK(t, gb_persist_state_open(rom, NULL, HEADER + 20u, &state, &size)
@@ -211,17 +222,36 @@ static void test_open_refuses(gbt_ctx *t)
                      == GB_PERSIST_INVALID_ARGUMENT);
 }
 
+/* A core with rom loaded and reset, in memory first filled with fill. */
+static void *core_with(gb_core_t **gb, const uint8_t *rom, size_t rom_size,
+                       uint8_t fill)
+{
+    void *memory = malloc(gb_core_size());
+
+    if (memory == NULL)
+        abort();
+    memset(memory, fill, gb_core_size());
+    if (gb_init(memory, gb_core_size(), GB_MODEL_DMG_B, gb) != GB_OK
+        || gb_load_rom(*gb, rom, rom_size) != GB_OK)
+        abort();
+    gb_reset(*gb);
+    return memory;
+}
+
 /* The frontend's path (D18): the ROM's digest once per load, the state
  * saved after the header, the file opened against the same digest and
- * loaded into a fresh core, which saves the same bytes again; another ROM
- * with the same header is refused before the core sees the state. */
+ * loaded into a second core, built in memory filled with $A5, which saves the
+ * same bytes again; another ROM with the same header is refused before the core
+ * sees the state. */
 static void test_core_state_through_the_envelope(gbt_ctx *t)
 {
     static uint8_t rom[0x8000];
     uint8_t digest[DIGEST];
     uint8_t changed[DIGEST];
     gb_core_t *gb = NULL;
-    void *memory = malloc(gb_core_size());
+    gb_core_t *fresh = NULL;
+    void *memory;
+    void *fresh_memory;
     uint8_t *file = NULL;
     uint8_t *again = NULL;
     const uint8_t *state = NULL;
@@ -230,11 +260,7 @@ static void test_core_state_through_the_envelope(gbt_ctx *t)
 
     memset(rom, 0x00, sizeof rom); /* NOPs, then the header's bytes */
     rom[0x0147] = 0x00;
-    if (memory == NULL
-        || gb_init(memory, gb_core_size(), GB_MODEL_DMG_B, &gb) != GB_OK
-        || gb_load_rom(gb, rom, sizeof rom) != GB_OK)
-        abort();
-    gb_reset(gb);
+    memory = core_with(&gb, rom, sizeof rom, 0x00);
     (void)gb_run_frame(gb);
     gb_persist_sha256(rom, sizeof rom, digest);
 
@@ -247,12 +273,12 @@ static void test_core_state_through_the_envelope(gbt_ctx *t)
                      == GB_PERSIST_OK);
     GBT_CHECK(t, gb_save_state(gb, file + HEADER, size) == GB_OK);
 
-    gb_reset(gb);
+    fresh_memory = core_with(&fresh, rom, sizeof rom, 0xA5);
     GBT_CHECK(
         t, gb_persist_state_open(digest, file, HEADER + size, &state, &opened)
                == GB_PERSIST_OK);
-    GBT_CHECK(t, gb_load_state(gb, state, opened) == GB_OK);
-    GBT_CHECK(t, gb_save_state(gb, again, size) == GB_OK);
+    GBT_CHECK(t, gb_load_state(fresh, state, opened) == GB_OK);
+    GBT_CHECK(t, gb_save_state(fresh, again, size) == GB_OK);
     GBT_CHECK(t, memcmp(again, file + HEADER, size) == 0);
 
     rom[0x0200] = 0x01; /* the same header, another ROM */
@@ -263,6 +289,7 @@ static void test_core_state_through_the_envelope(gbt_ctx *t)
 
     free(again);
     free(file);
+    free(fresh_memory);
     free(memory);
 }
 

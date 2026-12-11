@@ -108,7 +108,9 @@ gb_persist_state_header(const uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE],
  * is shorter than its header, has another magic or envelope version, or its
  * length is not the header's (truncated or with bytes after it);
  * WRONG_ROM when its ROM's SHA-256 differs; INVALID_ARGUMENT for NULL
- * pointers. *state and *state_size are written only on success. */
+ * pointers. The layout is checked before the ROM, so a file that is both
+ * damaged and of another ROM is BAD_STATE. *state and *state_size are
+ * written only on success. */
 gb_persist_status
 gb_persist_state_open(const uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE],
                       const uint8_t *file, size_t file_size,
