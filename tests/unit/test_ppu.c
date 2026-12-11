@@ -1378,6 +1378,114 @@ static void test_palette_read_per_pixel(gbt_ctx *t)
     bench_free(b);
 }
 
+/* A line of colour 1 whose BGP turns from before to after once the PPU
+ * has run `dot` of line 8, on a core of the given model: columns 0 and 1,
+ * as column 0 + 16 * column 1. With SCX % 8 = 0 pixel 0 leaves at dot 97
+ * and pixel 1 at dot 98. FP_PIPELINE puts a transparent object at the
+ * line's right end (tile 1, at X = 160), so the line runs dot by dot
+ * instead of batched; FP_LOAD saves and loads a state right before the
+ * write, over garbage in the capture. Returns 0xFF if the core does not
+ * run the model. */
+#define FP_PIPELINE 1u
+#define FP_LOAD     2u
+
+static unsigned first_pixels(gb_model model, uint8_t before, uint8_t after,
+                             unsigned dot, unsigned flags)
+{
+    bench *b = bench_new();
+    unsigned out = 0xFFu;
+
+    if (gb_init(b->memory, gb_core_size(), model, &b->gb) == GB_OK) {
+        gb_load_rom(b->gb, b->rom, sizeof b->rom);
+        gb_set_framebuffer(b->gb, b->screen);
+        gb_reset(b->gb);
+        lcd_off_and_clear(b);
+        tile_solid(b, 0x8000u, 1u); /* every map entry is tile 0 */
+        if (flags & FP_PIPELINE)
+            object(b, 0u, 24u, 160u, 1u, 0x00u);
+        wr(b, BGP, before);
+        draw_at(b, TILES_8000 | BG_ON | OBJ_ON, 8u, dot);
+        if (flags & FP_LOAD) {
+            size_t size = gb_state_size(b->gb);
+            uint8_t *state = malloc(size);
+
+            if (state == NULL || gb_save_state(b->gb, state, size) != GB_OK)
+                abort();
+            b->gb->ppu.first_px = 0xA5u;
+            b->gb->ppu.first_px_colour = 0u;
+            if (gb_load_state(b->gb, state, size) != GB_OK)
+                abort();
+            free(state);
+        }
+        gb_ppu_write(b->gb, BGP, after);
+        while (b->gb->ppu.line != 9u)
+            gb_ppu_advance(b->gb, 1u);
+        out = (unsigned)pixel(b, 0u, 8u) + 16u * (unsigned)pixel(b, 1u, 8u);
+    }
+    bench_free(b);
+    return out;
+}
+
+/* The first pixel of a line shows the bitwise AND of its shade on the dot
+ * it leaves and on the next dot (docs/research/phase-12.md, M7, D19): a
+ * DMG-B photograph (Mealybug m3_lcdc_bg_en_change_dmg_b.png) and a DMG-C
+ * (AGE m3-bg-bgp-dmgC.png) show column 0 light where SameBoy
+ * (render_pixel_if_possible, display.c:743-748) draws the first dot's
+ * shade. BGP changes colour 1's shade right after pixel 0's dot, 97:
+ * dark then light, and light then dark, both leave column 0 light, and
+ * column 1 takes the new shade. One dot later column 0 is past its second
+ * dot and keeps its shade. Shades 1 and 2 give 0, the AND the rule states;
+ * no hardware reference tells it from "the lighter shade wins" (M7's
+ * gap). Every DMG revision takes the rule, on a batched line, whose dots
+ * the write replays, and on one drawn dot by dot. */
+static void test_first_pixel_ands_two_dots(gbt_ctx *t)
+{
+    static const gb_model models[] = {GB_MODEL_DMG_B, GB_MODEL_DMG_0,
+                                      GB_MODEL_DMG_C};
+    unsigned i, f;
+
+    for (i = 0; i < GBT_COUNT(models); i++) {
+        gb_model m = models[i];
+
+        if (first_pixels(m, 0x0Cu, 0x00u, 97u, 0u) == 0xFFu)
+            continue; /* a model the core does not run yet */
+        for (f = 0u; f <= FP_PIPELINE; f++) {
+            GBT_CHECK(t, first_pixels(m, 0x0Cu, 0x00u, 97u, f) == 0x00u);
+            GBT_CHECK(t, first_pixels(m, 0x00u, 0x0Cu, 97u, f) == 0x30u);
+            GBT_CHECK(t, first_pixels(m, 0x0Cu, 0x00u, 98u, f) == 0x33u);
+            GBT_CHECK(t, first_pixels(m, 0x04u, 0x08u, 97u, f) == 0x20u);
+            GBT_CHECK(t, first_pixels(m, 0x0Cu, 0x04u, 97u, f) == 0x11u);
+        }
+    }
+}
+
+/* The MGB does not take the rule: no reference taken on one shows it and
+ * its oracle is SameBoy, which draws the first dot's shade (phase-12.md,
+ * D4, D19). */
+static void test_first_pixel_not_on_the_mgb(gbt_ctx *t)
+{
+    unsigned px = first_pixels(GB_MODEL_MGB, 0x0Cu, 0x00u, 97u, FP_PIPELINE);
+
+    GBT_CHECK(t, px == 0x03u || px == 0xFFu);
+}
+
+/* Column 0's capture is the panel's, like the framebuffer, and a state
+ * leaves it out (ppu.h; state.c). On a line drawn dot by dot, a load
+ * between pixel 0's two dots drops the second one, so column 0 keeps the
+ * first dot's shade; a load at any other dot changes nothing, whatever
+ * the core held before it. A batched line is drawn again from its first
+ * dot by the write that ends the batch, the capture with it. */
+static void test_first_pixel_is_not_in_a_state(gbt_ctx *t)
+{
+    const gb_model m = GB_MODEL_DMG_B;
+    const unsigned f = FP_PIPELINE | FP_LOAD;
+
+    GBT_CHECK(t, first_pixels(m, 0x0Cu, 0x00u, 97u, f) == 0x03u);
+    GBT_CHECK(t, first_pixels(m, 0x0Cu, 0x00u, 96u, f) == 0x00u);
+    GBT_CHECK(t, first_pixels(m, 0x0Cu, 0x00u, 98u, f) == 0x33u);
+    GBT_CHECK(t, first_pixels(m, 0x0Cu, 0x00u, 97u, FP_LOAD) == 0x00u);
+}
+
 /* SCX % 8 is compared with the FIFO's discard counter at every pixel it
  * throws away, not latched (SameBoy render_pixel_if_possible, display.c:
  * 686-702): the first tile's pixels are dropped until the counter's low
@@ -2821,6 +2929,9 @@ int main(void)
         {"mode 3 SCX penalty", test_mode3_scx_penalty},
         {"fetcher reads SCX per tile", test_fetcher_reads_scx_per_tile},
         {"palette read per pixel", test_palette_read_per_pixel},
+        {"first pixel ands two dots", test_first_pixel_ands_two_dots},
+        {"first pixel not on the MGB", test_first_pixel_not_on_the_mgb},
+        {"first pixel is not in a state", test_first_pixel_is_not_in_a_state},
         {"fine scroll compared per pixel", test_fine_scroll_compared_per_pixel},
         {"scroll writes land early", test_scroll_writes_land_early},
         {"LCDC BG enable lands two clocks early",

@@ -618,6 +618,16 @@ endforeach()
 set_tests_properties(${gb_sc_window_tests} PROPERTIES
   PASS_REGULAR_EXPRESSION "^no difference in 1700 frames"
   SKIP_RETURN_CODE 77)
+# A known difference from SameBoy (docs/research/phase-12.md, D19): the
+# first pixel of a line, where gb-c's DMG-B follows a DMG-B photograph
+# and SameBoy does not. objects-tall writes LCDC.0 between pixel 0's dot
+# and the next one, so its column 0 shows the AND of the two shades, light
+# where SameBoy keeps the first dot's dark one. Pinned to the frame and
+# line where it first differs and to both shades there, so any other
+# change still turns it red.
+set_tests_properties(sameboy_frames_objects-tall PROPERTIES
+  PASS_REGULAR_EXPRESSION
+    "^frame 1009 differs\n 18 SameBoy 2[^\n]*\n +gb-c +0 ")
 
 foreach(rom IN LISTS gb_sc_dispatch_roms)
   add_test(NAME sameboy_compare_${rom}
