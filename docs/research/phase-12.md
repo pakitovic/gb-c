@@ -446,6 +446,49 @@ Left for the MGB's step, which changes this file: the edge write at
 synthetic ROM `oam-bug-write-edge` gains that case before the MGB's
 cases land (D12; review of this step).
 
+### Step 3 as built
+
+The model is state: `gb_core_t` holds it in one field, set by `gb_init()`
+and never changed, and `gb_init()` runs the DMG-B and the DMG-0; the DMG-C
+and the MGB stay refused until their steps. A save state writes the
+core's model and a state of another model is refused (D14), the format's
+version unchanged; `test_state` checks both directions, and that the
+DMG-A, the DMG-B's enumerator, saves the DMG-B's bytes and loads them.
+
+The DMG-0 is the DMG-B's mechanisms with its own post-boot state (M4,
+D20). `gb-post-boot-dump` runs `dmg0_boot.bin` on gb-c to the fetch at
+`$0100` and writes `tests/sameboy-compare/post-boot-dmg0.txt` in the
+layout of SameBoy's dumps, with the PPU's position and the serial
+clock's stage added; `gbc_post_boot_dmg0` regenerates it and compares.
+What it holds, against the DMG-B's:
+
+| | DMG-B | DMG-0 |
+|---|---|---|
+| Clocks to the end of the fetch at `$0100` | 23,440,328 | 24,844,332 |
+| A, F, BC, DE, HL | `$01`, from the checksum, `$0013`, `$00D8`, `$014D` | `$01`, `$00`, `$FF13`, `$00C1`, `$8403` |
+| System counter (`DIV`) | `$ABCC` (`$AB`) | `$1830` (`$18`) |
+| PPU position | line 153, dot 403 (`LY` 0, `STAT` `$85`) | line 145, dot 99 (`LY` `$91`, `STAT` `$81`) |
+| Serial clock's stage | high | low |
+| APU | CH1 in the chime's second note | the same note, 1,404,004 clocks on: the frame sequencer's divider, CH1's duty step and countdowns, CH4's alignment |
+
+The registers, `DIV`, `LY` and `STAT` are Pan Docs' DMG0 column ("Power
+Up Sequence"), the cross-check D20 asked for. Each unit sets its part of
+that state in its reset, by the model, as it sets the DMG-B's.
+`test_post_boot` holds `gb_reset()` on the DMG-0 to the dump, and
+`test_boot_handoff@dmg-0` holds it, field by field with the PPU's
+internals and now the APU's, to the core that has just run the boot ROM.
+The header checksum does not reach the DMG-0's handoff (F is `$00`
+whatever the header), so one dump serves both synthetic ROMs.
+
+With `dmg-0` out of `GB_ROM_PENDING_MODELS`, its 93 gate tests pass and
+none moved to `GB_ROM_PENDING`: the three `boot_*-dmg0` tests by both
+paths, the Mooneye tests with no suffix or `-GS`, and the state round
+trip of `dmg-acid2` from its boot ROM, whose SHA-256 is committed.
+`dmg-acid2` and `intr_2_mode0_timing_sprites` from the boot ROM stay
+held-out (D24). H1 and H2 apply to the DMG-0 as to the DMG-B (D11;
+`docs/HACKS.md`). The frame bookkeeping of `gb_run_frame()` after a
+reset without a boot ROM starts as the DMG-B's does, at the reset.
+
 ## Test lists (D21, D24)
 
 **Gate**
