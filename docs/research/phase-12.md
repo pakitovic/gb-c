@@ -781,6 +781,15 @@ The model in the frontend (D23).
 - **Boot ROMs.** `boot_rom_dir` holds one file per model, taken only when
   its SHA-256 is that model's (`gbf_model_boot_check()`); with none, or
   with "Boot ROM" off, the core starts from that model's post-boot state.
+  Every reset reads the file anew, also one that keeps the model
+  (`gbf_loop_reset_boot()`; `reset_same_model()`, `sdl/main.c`), so the
+  folder and the "Boot ROM" setting are those of that reset, as SameBoy's
+  reset loads its boot ROM again (`Core/gb.c`, `GB_reset()`,
+  `request_boot_rom()`). Phase 9 applied both settings only to the next
+  ROM opened (`phase-9.md`, "The player, as built"); the maintainer's
+  check of the menu found that a reset with the same model kept the boot
+  ROM it had, a file removed or "Boot ROM" set back to on unseen until
+  the player was started again (maintainer's decision, 2026-12-11).
 - **Slots and the `.sav`.** Both keep their names whatever the model. A
   slot of another model is refused by the core (D14) and the player shows
   the text of a refused state, "Damaged state or other version"; the
@@ -1181,7 +1190,7 @@ criterion's reading is the first pixel's.
 
 Sizes, with their headers: `oam_bug.c` 254 of 400, the bus 788 of 1,000,
 the PPU 1,848 of 4,000, the APU 1,659 of 2,500, the joypad 208 of 250,
-`state.c` 573 of 600; the SDL3 frontend 5,927 lines against its
+`state.c` 573 of 600; the SDL3 frontend 5,961 lines against its
 indicative 6,500.
 
 Counts at closing, preset `dev` with the SameBoy comparisons and the

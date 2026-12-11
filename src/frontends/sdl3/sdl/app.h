@@ -277,9 +277,9 @@ void gbs_config_format_key(SDL_Scancode scancode, unsigned mods, char *out,
 /* key changed in the settings (the menu): reads the options back,
  * applies what changed and writes the file. */
 void gbs_config_changed(gbs_app *app, const char *key);
-/* The boot ROM of the options' model into boot (GB_DMG_BOOT_ROM_SIZE
- * bytes): 1 found and checked, 0 none to use (a message says why when one
- * was expected). */
-int gbs_config_boot_rom(gbs_app *app, uint8_t *boot);
+/* The boot ROM of model into boot (GB_DMG_BOOT_ROM_SIZE bytes), read
+ * from the options' folder each time: 1 found and checked, 0 none to use
+ * (a message says why when one was expected). */
+int gbs_config_boot_rom(gbs_app *app, gb_model model, uint8_t *boot);
 
 #endif /* GBS_APP_H */
