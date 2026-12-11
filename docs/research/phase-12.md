@@ -1,0 +1,626 @@
+# Phase 12 research dossier — Models and revisions
+
+This is the phase 12 dossier required by the phase cycle in `AGENTS.md`. It
+is written before any phase 12 code and reviewed by the maintainer first.
+It describes how the model becomes state the core holds, what each of the
+three new models (the DMG-0, the DMG-C and the MGB) changes and on what
+evidence, how the test lists name the models their references were verified
+on, the measurements taken for this dossier, and the decisions proposed to
+the maintainer (D-numbers, decision log at the end). It builds on the
+collected notes `docs/research/dmg-revisions.md`, which stay in place as the
+record of what is known about each revision; this dossier cites them and
+does not repeat their evidence.
+
+**Status: reviewed, 2026-12-11.** D1–D6 were taken by the maintainer on
+2026-12-10 and 2026-12-11. Q1–Q7 were put to the maintainer one at a time
+and are decided (D18–D24). D7–D17 are proposed here and are confirmed one
+at a time when the phase 12 code starts.
+
+Metaphor: until now gb-c was one instrument, tuned to one reference
+recording (SameBoy's DMG-B). This phase turns it into a small family of
+instruments built on the same body. Each new one differs by a few named
+parts (a boot ROM, a landing point, a delay), and each part is fitted only
+when a recording made on that very instrument shows it. The first
+instrument is not retuned to make the others easier to build.
+
+## Sources (pinned)
+
+| Source | Pin | Used for |
+|---|---|---|
+| SameBoy | `ea667ad79aa28409f034b1fd6da7304e1844750d` | The DMG-B and the MGB (`GB_MODEL_MGB`); every use of `gb->model` in `Core/` was read for this dossier |
+| docboy | `63fba7b07d8e7f5331bd1d61e18ddb89febcbb9b` | Information only for the DMG-C (`AGENTS.md`, rule for models); its `tests/config/dmg.json` |
+| c-sp game-boy-test-roms | v7.0 (SHA-256 `b9a9d7a1…3832c`) | Mooneye, AGE, Mealybug, Blargg images, each suite's `game-boy-test-roms-howto.md` |
+| GBEmulatorShootout | `e7e6d80768bfea8139bfe1fb51e53acb508ab27a` | Which models it judges (`test.py`, `testroms/mooneye.py`, `testroms/mealybug.py`) |
+| Pan Docs | "Power Up Sequence" | The DMG-0's and the MGB's registers at `$0100` |
+| Mooneye README | "Test naming", "Hardware testing" | Which revisions each test passes on |
+| mooneye-gb | `core/src/config/model.rs` | `Dmg0`, `Dmg`, `Mgb` as a boot ROM swap |
+| Boot ROMs | `dmg0_boot.bin` SHA-256 `26e71cf01e301e5dc40e987cd2ecbf6d0276245890ac829db2a25323da86818e`; `mgb_boot.bin` SHA-256 `a8cb5f4f1f16f2573ed2ecd8daedb9c5d1dd2c30a481f9b179b5d725d95eafe2` | Fetched, never stored (`AGENTS.md`, rule 10); the gbdev URLs are checked when the lists are written |
+
+## Where gb-c stands
+
+Measured on `main` at `b4e8586`, preset `dev` with the SameBoy comparisons
+on, 2,014 tests registered.
+
+- **One model.** `gb_model` has one value, `GB_MODEL_DMG_B`
+  (`include/gb/gb.h`); `gb_init()` refuses any other and `gb_core_t` keeps
+  no model. `gb-romtest --model` and `gb_rom_test(MODEL …)` exist and
+  accept only `dmg-b`. A save state writes the model as a constant and
+  refuses another (`src/core/state.c`; `docs/research/phase-11.md`, D9).
+  `tools/sameboy-compare` builds both cores as DMG-B.
+- **The boot ROM alone carries the DMG-0 and the MGB's registers.** Run on
+  today's core, unchanged, with `dmg0_boot.bin`: Mooneye `boot_regs-dmg0`,
+  `boot_div-dmg0` and `boot_hwio-dmg0` pass. With `mgb_boot.bin`:
+  `boot_regs-mgb` passes. This is what mooneye-gb models and nothing more.
+- **`mgb_oam_dma_halt_sprites`** (Mooneye `madness/`, verified on an MGB
+  only, no `LD B,B`): judged by frame with the MGB boot ROM on today's
+  core, 18 pixels from its `_expected.png`. Not analysed; a held-out
+  candidate (Q7).
+- **The DMG-C variant, tried outside the repository** (5 lines in
+  `bus.c`: `SCY` lands 2 clocks early; `LCDC.2`, `.3`, `.4` and `.6` land
+  with the first of `LCDC`'s two steps; that first step no longer ORs
+  bit 0, so `LCDC.0` lands whole with the second):
+
+  | | DMG-B (main) | DMG-C variant |
+  |---|---|---|
+  | Mealybug, 24 `*_dmg_blob.png` references | 15 pass | **22 pass** |
+  | The 7 tests of difference 2 | fail | pass, 0 pixels |
+  | `m3_lcdc_bg_en_change` against the blob image | 228 pixels (the DMG-B picture) | 4 pixels, column 0, rows 19–22 |
+  | `m3_lcdc_bg_en_change` against the DMG-B image | 4 pixels | 232 pixels |
+  | `m3_lcdc_win_en_change_multiple_wx` | 40 pixels from the DMG-B image | 43 pixels from the blob image, 40 from the DMG-B one |
+  | AGE (14), Blargg (43), gbmicrotest, Gambatte, docboy (679), Mooneye (95) | pass as registered | no change |
+  | Tests pinned to SameBoy's DMG-B | pass | 12 fail: `test_ppu`, `sameboy_frames_window-sweep-8` to `-11`, `objects-lcdc0-1` to `-3`, `objects-scy`, `objects-tall`, `objects-window-1`, `-2` |
+
+  Two readings. The variant is the blob's picture: with differences 1 and
+  2 it reproduces 22 of 24 references, and the two left are the first
+  pixel of a line and the unanalysed window case, neither a revision
+  difference (`dmg-revisions.md`, 3, 4). And the two models are already
+  told apart by tests on both sides: 12 SameBoy-pinned tests turn red if
+  the DMG-C's landing leaks into the DMG-B, and 7 Mealybug tests turn red
+  if it is missing from the DMG-C.
+- **The first pixel of a line, tried outside the repository** on the
+  DMG-B (`dmg-revisions.md`, 4: column 0 leaves with the AND of its shade
+  on its own dot and on the next one), H1 left as it is:
+
+  | | main | with the rule |
+  |---|---|---|
+  | Mealybug `m3_lcdc_bg_en_change` (DMG-B image) | 4 pixels | pass, 0 pixels |
+  | AGE `m3-bg-bgp` | 2 pixels | pass, 0 pixels |
+  | `sameboy_frames_objects-tall` | pass | differs from SameBoy at frame 1,009 |
+  | The other 2,011 tests (ROMs, unit tests, states, audio, 84 frame comparisons) | pass as registered | no change |
+  | Local commercial ROMs against SameBoy, on the maintainer's machine: 14 frame, 4 battery and 4 audio comparisons | pass | no change |
+
+  Taking the pixel 0 case out of H1 as well, which the rule would cover
+  for Mealybug's two `LCDC.1` tests, turns 13 more SameBoy comparisons red
+  (`objects-lcdc1-e16` to `-e20`, `-p22` to `-p29`) and gains no test, so
+  H1 stays whole. Not measured: the M161 Mani 4 in 1, compared with
+  docboy by a tool that is off by default.
+- **No comparison writes the fetcher's `LCDC` bits in mode 3.** The 12
+  pinned tests see `SCY` and `LCDC.0`; none writes `LCDC.2`, `.3`, `.4` or
+  `.6` in the middle of a line, so that part of the DMG-B's landing is
+  pinned by no test today (`mealybug-docboy-experiment`, 2026-12-07). D6
+  closes it.
+- **Budgets.** `bus.c` and its header hold 970 of 1,000 lines, 215 of them
+  the OAM corruption bug. The MGB's OAM cases and the DMG-C's landing both
+  belong there and do not fit (Q5). PPU 1,757 of 4,000, APU 1,640 of
+  2,500, joypad 192 of 250, `state.c` 571 of 600.
+
+## Mechanisms in scope
+
+### M1. The model as state
+
+The model is chosen once, at `gb_init()`, by the frontend or the test
+runner, and never changes while the core lives; it is never guessed from
+the ROM (`AGENTS.md`). `gb_core_t` holds it, a save state writes it and a
+state of another model is refused (`phase-11.md`, D9). SameBoy does the
+same with `gb->model` (`Core/model.h`), and reads it at the point of each
+mechanism.
+
+### M2. Boot ROMs and the state at `$0100`
+
+| Model | Boot ROM | At `$0100` (Pan Docs, "Power Up Sequence") |
+|---|---|---|
+| DMG-0 | `dmg0_boot.bin`: checks the logo and the header checksum before it shows anything, blinks on failure, no ® | A `$01`, F `$00`, BC `$FF13`, DE `$00C1`, HL `$8403`; `DIV` `$18` |
+| DMG-A, -B, -C | `dmg_boot.bin` | A `$01`, F from the header checksum, BC `$0013`, DE `$00D8`, HL `$014D`; `DIV` `$AB` |
+| MGB | `mgb_boot.bin`: `dmg_boot.bin` with A `$FF` (SameBoy `BootROMs/dmg_boot.asm:122`, `BOOTUP_A_MGB`) | as the DMG but A `$FF` |
+
+gb-c runs the official boot ROM itself and also starts at `$0100` without
+one, in a committed post-boot state taken from SameBoy and regenerated by
+a test (`docs/research/phase-1.md`, D5; `phase-3.md`, D6; `phase-4.md`,
+D9). SameBoy can give that state for the MGB; it has no DMG-0 (Q3).
+
+### M3. The MGB, as SameBoy models it
+
+Every use of `gb->model` in SameBoy's `Core/` that tells the MGB from the
+DMG-B, found by reading all of them. Two were not in the notes (marked
+new).
+
+| # | Mechanism | DMG-B | MGB | SameBoy |
+|---|---|---|---|---|
+| a | Power-on WRAM | random, ANDed or ORed by address bit 8 | plain random | `Core/gb.c`, `reset_ram()` |
+| b | Power-on wave RAM | three draws ANDed or ORed | two draws | same |
+| c | OAM bug, read, rows with `(row & $18) == 0` | a pattern per row (`$20`, `$40`, `$60`, the rest) | one pattern for all (`tertiary_read_3`), "rather simplified" | `Core/memory.c:207` |
+| d | OAM bug, read, row `$40` | — | also copies the row to row 0 | `Core/memory.c:245` |
+| e | OAM bug, read at the row `$A0` edge, address `& 7` in 0–1 (new) | bitwise majority | the read formula | `Core/memory.c:583` |
+| f | `JOYP` selection switch delay | 24 or 48 clocks, by transition | 16 clocks fewer on every transition, after one of them (SameBoy's case `$6`) takes 56 instead of 48 | `Core/memory.c:1607-1615` |
+| g | `LCDC.1` cleared at pixel 0 | lands one clock early (`docs/HACKS.md`, H1) | no pixel 0 case | `Core/sm83_cpu.c:230` |
+| h | CH3 retrigger corruption | first byte copied when the offset is below 4 | always the source-byte corruption | `Core/apu.c:2101` |
+| i | Window started at `WX` = pixel + 6: the screen loses a column ("LCD-PPU horizontal desync") (new) | yes | no | `Core/display.c:1904` |
+
+Power-on HRAM and OAM are the same on both. SameBoy's author emulates his
+Game Boy Light as the MGB (`Core/apu.c:2097`) and calls (c) and (h)
+instance dependent; they enter as phase 5's and phase 8's fixed variants
+did (`phase-5.md`, D7, D11; `phase-8.md`, decision 9). The MGB's border
+(`Core/gb.c:131`) belongs to SameBoy's frontend and is out.
+
+### M4. The DMG-0
+
+No evidence of any difference from the DMG-B besides the boot ROM: Gekkio
+runs every Mooneye test on a DMG-CPU, and only the three `boot_*-dmg0`
+tests tell it apart (`dmg-revisions.md`, "Mooneye"). mooneye-gb's `Dmg0`
+is a boot ROM swap. So the DMG-0 is the DMG-B's mechanisms with its own
+boot ROM and post-boot state, and nothing else enters without a DMG-0
+reference (`AGENTS.md`, rule for models).
+
+### M5. The DMG-C
+
+Two differences from the DMG-B, both shown by photographs of the blob
+(`dmg-revisions.md`, 1 and 2; maintainer's decision, 2026-12-10):
+
+1. **`LCDC.0` set without the OR step.** On the DMG-B a write to `LCDC`
+   reaches the PPU in two steps: 2 clocks before its M-cycle the old value
+   ORed with the new bit 0, and 1 clock before the whole value
+   (`phase-4.md`, D8). On the DMG-C the first step does not carry bit 0:
+   setting it is seen one dot later, clearing it at the same dot.
+2. **The fetcher's bits one clock earlier.** `LCDC.2`, `.3`, `.4`, `.6`
+   and `SCY` reach the fetcher 2 clocks before the M-cycle, where `SCX`
+   already lands on both models, instead of 1.
+
+Read together they are one statement about `LCDC`'s first step: on the
+DMG-B it carries bit 0 (set only), on the DMG-C it carries bits 2, 3, 4
+and 6. `LCDC.1` (with H1), `.5` and `.7` land alike on both, and Mealybug's
+two `LCDC.1` tests, whose references are blob images, pass with H1
+unchanged. Everything else is the DMG-B's, the boot ROM included.
+
+Still failing on the variant, with a DMG-C reference: the first pixel of a
+line (Mealybug `m3_lcdc_bg_en_change`, AGE `m3-bg-bgp`;
+`dmg-revisions.md`, 4), `m3_lcdc_win_en_change_multiple_wx`, and AGE
+`oam-read-dmgC-cgbBC` and `oam-write-dmgC` (Q1, Q2; D18, D19).
+
+### M7. The first pixel of a line
+
+Not a revision difference (`dmg-revisions.md`, 4): a DMG-B photograph
+(Mealybug), a DMG-C device (AGE) and the blob all show column 0 light
+where SameBoy and docboy draw it dark, when a register changes between
+pixel 0's dot and the next one. The rule that fits the four boundary
+cases: pixel 0 leaves with the bitwise AND of its two colour bits on its
+own dot and on the next, so it is dark only if it is dark on both. A hint
+from the die: the LCD clock's first pulse has a source of its own
+(GateBoy, `POVA` against `TOBA`), so column 0 is captured differently
+from the other 159. The gap: every case uses shades 0 and 3, so the AND
+is not told apart from "the lighter shade wins".
+
+### M6. Test lists that name their models
+
+Each reference was taken on some device. Three kinds:
+
+- **Verified on several models, named by the test** (Mooneye): the suffix
+  says where it passes.
+- **Verified on one known device:** Mealybug's `*_dmg_b.png` (DMG-B),
+  AGE and c-sp's Blargg images (DMG-C), Mealybug's `*_dmg_blob.png`
+  (a blob, read as a DMG-C by the maintainer's decision of 2026-12-10),
+  Mooneye `-mgb` (MGB).
+- **One device of unknown revision:** gbmicrotest (`DMG-CPU-08`, B or C),
+  Gambatte (`dmg08`), docboy (not published).
+
+Today the second and third kinds all run on the DMG-B under `AGENTS.md`'s
+"compared with SameBoy first" rule. With models, a reference taken on a
+DMG-C is judged on the DMG-C (Q4).
+
+## How SameBoy, docboy and the shootout handle models
+
+- **SameBoy:** one enum, `GB_MODEL_DMG_B` and `GB_MODEL_MGB` among the
+  pre-CGB models, `DMG_0`, `DMG_A` and `DMG_C` named and commented out
+  (`Core/model.h:12-15`). The model is read where each mechanism lives,
+  as a comparison or a `switch`. A state of another revision of the same
+  family is converted (`Core/save_state.c:366-374`).
+- **docboy:** no model switch; one DMG, which reproduces the blob's
+  pictures (it fails Mealybug's two DMG-B images). Its `dmg.json` runs
+  Mealybug with the blob references and the `-dmgABCmgb` Mooneye tests,
+  and no AGE test.
+- **GBEmulatorShootout:** three models, DMG, CGB and SGB (`test.py`). Its
+  Mooneye list comments out every `-dmg0`, `-mgb`, `-S`, `-sgb` and `-sgb2`
+  test, and it judges all 24 Mealybug DMG tests by the blob images. So
+  its "DMG" is closest to gb-c's DMG-C; which gb-c model is entered there
+  is settled with the integrations, not here.
+
+## Pitfalls gb-cycle hit (lessons only)
+
+gb-cycle has one DMG and no model switch; it tuned that DMG against
+references from different devices at once, which is how it came to patch
+(`phase-4.md`, gb-cycle's lessons). The lesson taken: a reference is
+judged on the model it was taken on, and a fix for one model's reference
+never moves another model.
+
+## Decisions
+
+D1–D6 were taken by the maintainer before this dossier
+(`dmg-revisions.md`, "Decisions of 2026-12-10"; `docs/ROADMAP.md`).
+
+### D1. Scope
+
+The model as state (`gb_model`), test lists that name their models, and
+three models beside the DMG-B: the MGB, the DMG-0 and the DMG-C. The
+DMG-A is a name for the DMG-B.
+
+### D2. The DMG-C carries differences 1 and 2
+
+M5. It must pass the references taken on DMG-C devices; the DMG-B does not
+change.
+
+### D3. Rule for models
+
+`AGENTS.md`: a behaviour enters a model other than the DMG-B only when a
+hardware reference taken on that model shows it, as a mechanism that
+depends on the model, with a test that turns red without it. The DMG-B
+changes only with evidence from a DMG-B.
+
+### D4. Oracles per model
+
+SameBoy for the DMG-B and the MGB; Pan Docs and mooneye-gb for the DMG-0;
+the DMG-C's hardware references for the DMG-C, docboy for information.
+
+### D5. Mechanism, then model, then hack
+
+A test is made to pass by a mechanism first, by a model whose reference
+shows the case second, and by a rule 8 hack behind `GB_HACKS` last. H1 and
+H2 move behind the switch in a change of their own, outside this phase's
+steps.
+
+### D6. A synthetic ROM pins the DMG-B's fetcher bits against SameBoy
+
+Maintainer's decision, 2026-12-11. `tools/sameboy-compare`'s synthetic PPU
+ROMs (`ppu_rom.c`) gain a family that writes `LCDC.2`, `.3`, `.4` and `.6`
+in the middle of mode 3, one ROM per bit, each toggling its bit and
+setting it back at the write handler's sliding delay, over the object
+picture so that the bit shows (8×16 objects for `.2`, two tile maps with
+different tiles for `.3` and `.6`, the window on for `.6`, both tile data
+areas filled differently for `.4`). They run as `sameboy_frames_*` on the
+DMG-B, 1,700 frames from power-on, and must pass before any model code is
+written: they pin SameBoy's landing, 1 clock before the M-cycle. They are
+the DMG-B's guard for difference 2, as `objects-scy` already is for `SCY`:
+with the DMG-C's landing on the DMG-B they turn red.
+
+Proposed by this dossier:
+
+### D7. `gb_model` in the API
+
+`gb_model` gains `GB_MODEL_DMG_0`, `GB_MODEL_DMG_C` and `GB_MODEL_MGB`;
+`GB_MODEL_DMG_B` keeps its value 1 and 0 stays invalid. `GB_MODEL_DMG_A`
+is declared as an enumerator equal to `GB_MODEL_DMG_B`, so the alias costs
+no code and a state saved under either name is the same state. The tools
+accept `dmg-0`, `dmg-a`, `dmg-b`, `dmg-c` and `mgb`.
+
+### D8. The model is read where the mechanism lives
+
+`gb_core_t` holds the model (in `core.h`'s existing struct, one field) and
+each unit compares it at the point of its mechanism, as SameBoy does. No
+table of per-model parameters and no function pointers: the differences
+are nine small cases for the MGB and one for the DMG-C, and a table would
+hide which line of SameBoy each follows. None sits in a per-dot path
+except (i), which is already inside the rare `WX` + 6 branch.
+
+### D9. The core does not check which boot ROM it is given
+
+`gb_load_boot_rom()` stays as it is: 256 bytes, any content. Pairing the
+model with its boot ROM by SHA-256 is the frontend's and the test lists',
+as in phase 9. A core given another model's boot ROM runs it, as the
+hardware would with another chip's ROM.
+
+### D10. Power-on RAM for the DMG-0 and the DMG-C
+
+The DMG-B's pattern for both. Nothing shows another, and BullyGB's echo
+RAM failure on c-sp's DMG-C is one unit's (`dmg-revisions.md`, 6). The MGB
+takes SameBoy's (M3, a and b), checked by `sameboy_power_on_ram` run on
+that model.
+
+### D11. The hacks on the new models
+
+H1 and H2 apply to the DMG-0 and the DMG-C as to the DMG-B: the DMG-0 has
+no evidence of its own, and the DMG-C's own references (Mealybug's two
+`LCDC.1` tests, blob images) pass with H1. The MGB takes H1 without its
+pixel 0 case (M3, g) and H2 as SameBoy applies it. `docs/HACKS.md` records
+this per model.
+
+### D12. Every MGB case with a comparison against SameBoy's MGB
+
+`tools/sameboy-compare` gains `--model`, building both cores as that model
+with its boot ROM. Each case of M3 gets the test that turns red without
+it, reusing what its phase built: the power-on RAM comparison (a, b);
+phase 5's synthetic ROM that reads OAM and runs IDU cycles at every
+M-cycle of mode 2, and the Blargg `oam_bug` singles (c, d, e); a unit test
+for the selection delay citing its line, as phase 6's (f);
+`sameboy_frames_objects-lcdc1-e16` to `-e20` (g); `sameboy-compare audio`
+on Blargg `dmg_sound` 10 and a unit test (h); `sameboy_frames_window-*`
+(i). Where an existing ROM does not reach a case, the synthetic ROM is
+extended, never the mechanism guessed.
+
+### D13. The DMG-C's landing as one step
+
+M5's single statement, in `bus.c`'s `land_write()`: which bits of `LCDC`
+the first step carries depends on the model, and `SCY` lands with `SCX`
+on the DMG-C. No new state, so the save state's format and version do not
+change, and the committed DMG-B state digests must not move.
+
+### D14. Save states
+
+The state's model field becomes the core's model; a state of another model
+is refused (`GB_ERR_BAD_STATE`), a DMG-A state being a DMG-B state (D7).
+The round trip of `phase-11.md`, D22, runs on one ROM per new model, with
+its SHA-256 committed for the seven CI targets (`docs/ROADMAP.md`, phase
+11: every later phase serialises what it adds).
+
+### D15. What stays out
+
+- A DMG-A with any behaviour of its own.
+- The Game Boy Light as a model: SameBoy emulates it as the MGB.
+- The MGB's and the DMG's LCD colours beyond phase 9's four palettes.
+- The SGB and SGB2 (phase 13), although SameBoy's `reset_ram()` and OAM
+  cases name them beside the MGB.
+- daid `ppu_scanline_bgp`'s other two pictures, instance dependent
+  (`dmg-revisions.md`, 5).
+- Which model is entered in GBEmulatorShootout (phase 22).
+
+### D16. The frontend
+
+Decided as D23.
+
+### D17. Order of the work
+
+1. **Lists and bench:** `gb_rom_test()` takes the models a reference was
+   verified on (Q4); `--model` in `gb-romtest`, `gb-headless` and
+   `sameboy-compare`; the two boot ROM sources; D6's synthetic ROMs,
+   passing on the DMG-B; every new-model test registered pending.
+2. **Room in the bus** (Q5), a `refactor:` with no behaviour change.
+3. **The model in the core:** D7, D8, D14, the DMG-A alias, and the DMG-0
+   (boot ROM, post-boot state, Q3).
+4. **The MGB:** M3's nine cases, each behind its test (D12), and its
+   post-boot state from SameBoy.
+5. **The DMG-C:** D13, then the research of D18's three cases.
+6. **The first pixel** (D19), on the DMG-0, the DMG-B and the DMG-C.
+7. **Frontend** (D23).
+8. **Closing:** dossier review, held-out run.
+
+Steps 4, 5 and 6 are independent once 3 has landed, and 7 depends only on
+3; they may run in parallel with the maintainer's permission. Step 2 is
+`oam_bug.c` (D22).
+
+## Test lists (D21, D24)
+
+**Gate**
+
+- DMG-0: Mooneye `boot_regs-dmg0`, `boot_div-dmg0`, `boot_hwio-dmg0`, with
+  the boot ROM and from the post-boot state; the Mooneye tests with no
+  suffix or `-GS`.
+- MGB: Mooneye `boot_regs-mgb` (both copies), the `-dmgABCmgb` tests, the
+  tests with no suffix or `-GS`; D12's comparisons against SameBoy's MGB;
+  `sameboy-compare` on the MGB boot ROM from `$0000` and on Blargg
+  `cpu_instrs` from `$0100`, as phases 3 and 4 did for the DMG-B.
+- DMG-C: Mealybug's 24 tests against `*_dmg_blob.png`; AGE's `m3-*` and
+  `-dmgC` tests; c-sp's Blargg ROMs judged by a `*-dmg.png` picture; the
+  Mooneye tests
+  with no suffix, `-GS`, `-dmgABC` or `-dmgABCmgb`; BullyGB and
+  `strikethrough` are left on the DMG-B (D10).
+- DMG-B: D6's `sameboy_frames_*` ROMs; every test registered today, with
+  no change of verdict; the committed state digests unchanged.
+- DMG-A: a unit test that it is the DMG-B (same enumerator, same state).
+- Every model: `dmg-acid2` and the state round trip (D14). `dmg-acid2` on
+  the DMG-0 is held-out (D24).
+- DMG-0, DMG-B and DMG-C: Mealybug `m3_lcdc_bg_en_change` and AGE
+  `m3-bg-bgp` (D19), each on the models its reference was taken on.
+
+**Held-out:** D24. Its tests leave the gate list above.
+
+## Open questions (put to the maintainer one at a time; all decided)
+
+### Q1. What the DMG-C's gate asks of its references
+
+With differences 1 and 2 the DMG-C passes 22 of Mealybug's 24 blob
+references and everything else it passes today. Five DMG-C references
+still fail: `m3_lcdc_bg_en_change` and AGE `m3-bg-bgp` (the first pixel,
+Q2), `m3_lcdc_win_en_change_multiple_wx` (43 pixels, the same failure as
+on the DMG-B, never analysed), and AGE `oam-read-dmgC-cgbBC` and
+`oam-write-dmgC` (the OAM bug on a DMG-C, which SameBoy calls revision
+and instance specific). The 2026-12-10 decision says the DMG-C "must pass
+every reference taken on a DMG-C device at once".
+
+- **(a) Recommended:** the gate is differences 1 and 2 (the 22, with no
+  DMG-B test moving). The other five stay `EXPECT fail` on the DMG-C, and
+  the phase researches each as a mechanism in this order: the first pixel
+  (Q2), the window case, the two OAM tests. One that is explained enters
+  the DMG-C under the rule for models; one that is not stays red and
+  documented.
+- (b) The gate is all DMG-C references green. The phase cannot close
+  until the OAM bug on a DMG-C is understood, with no oracle that models
+  it.
+
+### Q2. The first pixel of a line
+
+Column 0 leaves with the AND of its colour on its own dot and on the next
+(`dmg-revisions.md`, 4): a candidate rule that makes `m3_lcdc_bg_en_change`
+and AGE `m3-bg-bgp` pass, shown by a DMG-B photograph, a DMG-C device and
+the blob, and modelled by neither SameBoy nor docboy. Its gap: the four
+boundary cases all use shades 0 and 3, so the AND is not told apart from
+"the lighter shade wins".
+
+- **(a) Recommended:** adopt it for the DMG-C only, as step 5's second
+  part. The DMG-C's oracle is its references and two of them show it; the
+  DMG-B's oracle is SameBoy, which does not, so the DMG-B keeps SameBoy's
+  column 0 and its two tests stay red there. The comment in the code
+  states the shade gap.
+- (b) Adopt it for every DMG model: it is the same hardware behaviour and
+  a DMG-B photograph shows it. Three SameBoy-pinned ROMs then differ from
+  SameBoy on the DMG-B by design, and the pixel 0 part of H1 goes.
+- (c) Leave it documented, as on 2026-12-04.
+
+### Q3. The DMG-0 at `$0100` without a boot ROM
+
+SameBoy has no DMG-0 to take the post-boot state from.
+
+- **(a) Recommended:** gb-c's own state after running `dmg0_boot.bin`,
+  committed as the DMG-B's is, with a test that regenerates it from the
+  boot ROM and the three `boot_*-dmg0` tests run on both paths; Pan Docs'
+  table is the cross-check for the registers. The boot ROM run is already
+  measured to pass the three tests.
+- (b) The DMG-0 always needs its boot ROM (`GB_ERR_UNSUPPORTED` without
+  one).
+
+### Q4. Which tests run on which model, and where
+
+- **(a) Recommended:** `gb_rom_test()` gains `MODELS`, the models its
+  reference was verified on; the test is registered once per model, named
+  with the model. Tests of one known device move to it (AGE, Mealybug's
+  blob references and c-sp's Blargg images to the DMG-C) and also keep
+  their DMG-B registration exactly as today, so no DMG-B verdict changes
+  in this phase. Suites of an unknown revision (gbmicrotest, Gambatte,
+  docboy) stay on the DMG-B only. Between 350 and 400 new registrations, nearly all
+  Mooneye, which take under a second each; on the cross jobs they follow
+  the existing rule (ROM tests in the sanitizer preset only).
+- (b) As (a), but tests of a DMG-C device leave the DMG-B: cleaner, and
+  the seven `EXPECT fail` entries of difference 2 disappear, at the price of the DMG-B losing
+  the 15 Mealybug and 11 AGE tests it passes today.
+
+### Q5. Room in `bus.c`
+
+970 of 1,000 lines; the MGB's OAM cases (M3, c–e) and D13 do not fit.
+
+- **(a) Recommended:** the OAM corruption bug (215 lines) moves to
+  `src/core/oam_bug.c` with its header, a strict row of its own of 400
+  lines in `AGENTS.md`, in step 2, with no behaviour change. The bus goes
+  back to about 760.
+- (b) Raise the bus row to 1,200.
+
+### Q6. The model in the SDL3 player
+
+- **(a) Recommended:** a "Model" entry in the settings menu and file
+  (DMG-0, DMG-B, DMG-C, MGB; DMG-B by default), applied at the next reset
+  or ROM load; one boot ROM file per model, paired by SHA-256 as phase 9
+  does for the DMG's; a slot of another model refused with the on-screen
+  text phase 11 uses for a refused state; the `.sav` shared between
+  models. `gb-headless --model`. Its lines are reported against the
+  indicative 6,500.
+- (b) Only `gb-headless --model` and a setting in the file, no menu
+  entry.
+
+### Q7. The held-out tests
+
+Proposed, none debugged while the phase is developed:
+
+- MGB: Mooneye `madness/mgb_oam_dma_halt_sprites` (18 pixels today, not
+  analysed); Blargg `oam_bug` aggregate and `halt_bug` against SameBoy's
+  MGB picture; `sameboy-compare audio` on the `dmg_sound` singles other
+  than 10.
+- DMG-C: Mealybug `m3_window_timing`, `m3_wx_5_change`,
+  `m3_bgp_change_sprites` and `m3_scx_high_5_bits`, and AGE `m3-bg-scx`,
+  which the DMG-B passes and D13 must not move; c-sp's `oam_bug-dmg.png`.
+- DMG-0: `dmg-acid2` and Mooneye `ppu/intr_2_mode0_timing_sprites` from
+  the DMG-0 boot ROM.
+- Every model: one commercial ROM compared frame by frame with SameBoy on
+  the MGB (local, `skipped` in CI), and the state round trip on a ROM not
+  in the gate's list.
+
+They leave the gate list above if accepted.
+
+## Decisions taken on the open questions
+
+Maintainer's decisions, 2026-12-11, one at a time.
+
+### D18. The DMG-C's gate is differences 1 and 2 (Q1)
+
+Option (a). The gate asks for the 22 Mealybug blob references and for no
+DMG-B verdict to move. `m3_lcdc_win_en_change_multiple_wx` and AGE
+`oam-read-dmgC-cgbBC` and `oam-write-dmgC` stay `EXPECT fail` on the
+DMG-C and are researched in that order during the phase; one that is
+explained enters under the rule for models, one that is not stays red and
+documented. The two first-pixel tests are D19's.
+
+### D19. The first pixel enters every DMG model (Q2)
+
+Option (b), after measuring it on `main` and on the maintainer's machine
+("Where gb-c stands"): M7's rule is one mechanism of the DMG-0, the DMG-B
+and the DMG-C, with no case per model. It is the first place where gb-c's
+DMG-B leaves SameBoy, on DMG-B evidence (Mealybug's DMG-B photograph), as
+`AGENTS.md`'s rule for models allows. Its conditions:
+
+- H1 stays whole, its pixel 0 case included (measured: removing it gains
+  nothing and moves 13 comparisons).
+- `sameboy_frames_objects-tall` is registered as a known difference from
+  SameBoy at the frame where it first differs, so any other change still
+  turns it red.
+- The local commercial comparisons against SameBoy show no difference on
+  the maintainer's machine, a gate criterion, the M161 one included.
+- The code states the shade gap of M7, and what would settle it: a test
+  that changes `BGP` to shades 1 and 2 at pixel 0's boundary.
+- The MGB does not take the rule: no reference taken on an MGB shows it
+  and its oracle is SameBoy (D4).
+
+### D20. The DMG-0's post-boot state is gb-c's own (Q3)
+
+Option (a): the state after running `dmg0_boot.bin` on gb-c, committed as
+the DMG-B's is, with a test that regenerates it from the boot ROM; the
+three `boot_*-dmg0` tests run with the boot ROM and from that state, and
+Pan Docs' table is the cross-check for the registers.
+
+### D21. Lists name their models; the DMG-B keeps its tests (Q4)
+
+Option (a): `gb_rom_test()` takes `MODELS`, the models its reference was
+verified on, and registers the test once per model, the model in its
+name. Tests of one known device (AGE, Mealybug's blob references, c-sp's
+Blargg images) are added on the DMG-C and keep their DMG-B registration
+as it is today. Suites of an unknown revision (gbmicrotest, Gambatte,
+docboy) stay on the DMG-B only. On the cross jobs the new registrations
+follow the existing rule, ROM tests in the sanitizer preset only.
+
+### D22. The OAM corruption bug gets a file of its own (Q5)
+
+Option (a): `src/core/oam_bug.c` and `oam_bug.h`, a strict row of 400
+lines in `AGENTS.md`, moved out of `bus.c` in step 2 with no behaviour
+change (same machine code where the compiler allows it, every test and
+hash unchanged). It talks to the bus through the two triggers it already
+has, a CPU access to `$FE00–$FEFF` and an IDU cycle, and reads the PPU's
+row through `gb_ppu_oam_row()`.
+
+### D23. A "Model" entry in the SDL3 player (Q6)
+
+Option (a): the settings menu and file gain "Model" (DMG-0, DMG-B, DMG-C,
+MGB; DMG-B by default), applied at the next reset or ROM load; one boot
+ROM file per model, paired by SHA-256; a slot of another model is refused
+with the on-screen text of a refused state; the `.sav` is shared between
+models; `gb-headless --model`. The frontend's size is reported against
+its indicative 6,500 at closing.
+
+### D24. The held-out tests (Q7)
+
+Accepted as proposed in Q7, none debugged while the phase is developed.
+
+## Amendments applied by this change
+
+- `docs/ROADMAP.md`: phase 12 gets its section (scope, deliverables,
+  gate) from this dossier; the MGB's cases gain M3's (e) and (i).
+- `AGENTS.md`: a row for the OAM corruption bug (D22), and the rule for
+  models notes the first pixel (D19).
+- `docs/research/dmg-revisions.md`, 4: the first pixel is adopted (D19).
+
+## Decision log
+
+| # | Decision | Taken |
+|---|---|---|
+| D1–D5 | Scope, the DMG-C's two differences, the rule for models, oracles, the ladder | Maintainer, 2026-12-10 (PR #134) |
+| D6 | A synthetic `sameboy_frames` ROM family writes `LCDC.2`, `.3`, `.4`, `.6` in mode 3 | Maintainer, 2026-12-11 |
+| D7–D17 | Proposed by this dossier | To be confirmed when the code starts |
+| D18 | Q1: the DMG-C's gate is differences 1 and 2 | Maintainer, 2026-12-11 |
+| D19 | Q2: the first pixel enters the DMG-0, the DMG-B and the DMG-C; H1 whole; not the MGB | Maintainer, 2026-12-11, after the measurements on `main` and on the maintainer's machine |
+| D20 | Q3: the DMG-0's post-boot state from gb-c's own run of its boot ROM | Maintainer, 2026-12-11 |
+| D21 | Q4: `MODELS` in the lists; the DMG-B keeps every test | Maintainer, 2026-12-11 |
+| D22 | Q5: `oam_bug.c`, a strict row of 400 lines | Maintainer, 2026-12-11 |
+| D23 | Q6: a "Model" entry in the SDL3 player | Maintainer, 2026-12-11 |
+| D24 | Q7: the held-out tests | Maintainer, 2026-12-11 |
