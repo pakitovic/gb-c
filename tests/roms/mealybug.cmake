@@ -111,6 +111,61 @@ foreach(rom m3_lcdc_obj_en_change m3_lcdc_obj_en_change_variant)
     LABELS gate rung5 needs-hack)
 endforeach()
 
+# --- Phase 12: the DMG-C (docs/research/phase-12.md, M5, D18, D21, D24) ---
+#
+# The *_dmg_blob.png pictures are read as a DMG-C's (maintainer's decision,
+# 2026-12-10; docs/research/dmg-revisions.md), so all 24 ROMs with one also
+# run on the DMG-C against it, with no EXPECT, as gate tests of phase 12:
+# the phase's gate asks for 22 of them, the seven of the revision's
+# fetcher landing (difference 2) among them. Registered apart from the
+# DMG-B tests above, which keep their references and their EXPECT fail,
+# since two of those are judged by another picture (*_dmg_b.png).
+#
+#  - Held-out (D24), which the DMG-B passes and the DMG-C's landing must
+#    not move: m3_window_timing, m3_wx_5_change, m3_bgp_change_sprites and
+#    m3_scx_high_5_bits.
+#  - m3_lcdc_bg_en_change waits for the first pixel (D19), and
+#    m3_lcdc_win_en_change_multiple_wx is researched in the phase and
+#    either explained or kept EXPECT fail (D18).
+#  - The two LCDC.1 ROMs need H1 on the DMG-C as on the DMG-B (D11).
+#
+# Every one is pending until the core runs the DMG-C (models.cmake).
+set(gb_mealybug_dmg_c_held_out
+  m3_window_timing m3_wx_5_change m3_bgp_change_sprites m3_scx_high_5_bits)
+foreach(rom
+    m2_win_en_toggle
+    m3_bgp_change m3_bgp_change_sprites
+    m3_lcdc_bg_en_change m3_lcdc_bg_map_change
+    m3_lcdc_obj_en_change m3_lcdc_obj_en_change_variant
+    m3_lcdc_obj_size_change m3_lcdc_obj_size_change_scx
+    m3_lcdc_tile_sel_change m3_lcdc_tile_sel_win_change
+    m3_lcdc_win_en_change_multiple m3_lcdc_win_en_change_multiple_wx
+    m3_lcdc_win_map_change
+    m3_obp0_change
+    m3_scx_high_5_bits m3_scx_low_3_bits m3_scy_change
+    m3_window_timing m3_window_timing_wx_0
+    m3_wx_4_change m3_wx_4_change_sprites m3_wx_5_change m3_wx_6_change)
+  set(labels gate)
+  if(rom IN_LIST gb_mealybug_dmg_c_held_out)
+    set(labels held-out)
+  endif()
+  set(expect "")
+  if(rom MATCHES "^m3_lcdc_obj_en_change")
+    list(APPEND labels needs-hack)
+    set(expect ${gb_mealybug_h1_expect})
+  endif()
+  string(REPLACE "_" "-" name "${rom}")
+  gb_rom_test(mealybug-ppu-${name}@dmg-c PHASE 12
+    SOURCE game-boy-test-roms
+    ROM mealybug-tearoom-tests/ppu/${rom}.gb
+    MODEL dmg-c BOOT_ROM dmg-boot-rom
+    DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 364
+    REFERENCE mealybug-tearoom-tests/ppu/${rom}_dmg_blob.png
+    PALETTE ${gb_mealybug_palette}
+    ${expect}
+    LABELS ${labels} model-dmg-c)
+endforeach()
+
 # mbc/mbc3_rtc, in the phase 7 held-out (docs/ROADMAP.md, phase 7;
 # docs/research/phase-7.md, D17): the MBC3 real-time clock, judged by
 # Mooneye's registers at LD B,B (c-sp v7.0,

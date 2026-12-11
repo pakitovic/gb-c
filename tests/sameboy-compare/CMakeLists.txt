@@ -1262,3 +1262,141 @@ if(NOT GB_HACKS)
   set_tests_properties(sameboy_compare_stat-write-edge PROPERTIES
     PASS_REGULAR_EXPRESSION "^divergence at entry 2097:")
 endif()
+
+# --- Phase 12: the MGB against SameBoy's GB_MODEL_MGB ------------------------
+#
+# docs/research/phase-12.md, D12 and "Test lists": both cores run as the
+# Game Boy Pocket (--model mgb) with its boot ROM, and each case of M3 is
+# judged by the comparison its own phase built, under the same budget as
+# the DMG-B's test above: the power-on RAM (a, b); phase 5's synthetic
+# OAM sweeps and the Blargg oam_bug singles (c, d, e); objects-lcdc1-e16
+# to -e20 (g); the audio stream of dmg_sound 10 (h); the window ROMs (i);
+# and, as phases 3 and 4 did for the DMG-B, the MGB boot ROM from $0000
+# and Blargg's cpu_instrs from the $0100 handoff. The selection delay (f)
+# is a unit test.
+#
+# Every one is pending while the core refuses the model
+# (tests/roms/models.cmake, GB_ROM_PENDING_MODELS): WILL_FAIL, since the
+# tool then ends on gb-c's refusal and reports no difference to match.
+# The step that makes one agree removes it from gb_sc_mgb_pending in the
+# same commit. A missing ROM or boot ROM exits 77 (skipped).
+#
+# The held-out ones (D24) are disabled until the phase closes, as
+# gb_rom_test()'s: the audio stream of the other eleven singles, the
+# oam_bug aggregate and halt_bug frame by frame (334 frames of boot ROM
+# over their gb-romtest budgets) and one local commercial ROM, Pokemon
+# Pinball with phase 7's script. Their budgets are checked when they run.
+gb_rom_source_status(mgb-boot-rom gb_sc_mgb_boot_dir gb_sc_mgb_boot_status)
+set(gb_sc_mgb_boot_rom "${gb_sc_mgb_boot_dir}/mgb_boot.bin")
+set(gb_sc_mgb sameboy-compare)
+set(gb_sc_mgb_args --model mgb --boot-rom "${gb_sc_mgb_boot_rom}")
+set(gb_sc_mgb_tests "")
+set(gb_sc_mgb_held_out "")
+
+# Registers one comparison on the MGB: the test's name, the output that
+# passes it, then sameboy-compare's command and arguments.
+function(gb_sc_mgb_test name pass)
+  add_test(NAME ${name}@mgb
+    COMMAND ${gb_sc_mgb} ${ARGN} ${gb_sc_mgb_args})
+  set_tests_properties(${name}@mgb PROPERTIES
+    PASS_REGULAR_EXPRESSION "${pass}" SKIP_RETURN_CODE 77)
+  set(gb_sc_mgb_tests ${gb_sc_mgb_tests} ${name}@mgb PARENT_SCOPE)
+endfunction()
+
+add_test(NAME sameboy_power_on_ram@mgb
+  COMMAND test_power_on_ram "${gb_sc_mgb_boot_rom}" mgb)
+set_tests_properties(sameboy_power_on_ram@mgb PROPERTIES SKIP_RETURN_CODE 77)
+list(APPEND gb_sc_mgb_tests sameboy_power_on_ram@mgb)
+
+foreach(kind zero nonzero)
+  gb_sc_mgb_test(sameboy_compare_mgb_boot_rom_checksum_${kind}
+    "^no divergence in 2300000 instructions"
+    compare --synthetic checksum-${kind} --from 0000
+    --max-instructions 2300000)
+endforeach()
+gb_sc_mgb_test(sameboy_compare_cpu_instrs
+  "^no divergence in 100000000 instructions"
+  compare --rom "${gb_sc_roms_dir}/blargg/cpu_instrs/cpu_instrs.gb"
+  --max-instructions 100000000)
+
+foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
+  gb_sc_mgb_test(sameboy_compare_${rom}
+    "^no divergence in ${gb_sc_oam_bug_synthetic_instructions} instructions"
+    compare --synthetic ${rom}
+    --max-instructions ${gb_sc_oam_bug_synthetic_instructions})
+endforeach()
+foreach(rom IN LISTS gb_sc_oam_bug_roms)
+  # 7-timing_effect from power-on, as on the DMG-B (above).
+  set(instructions 10000000)
+  set(from 0100)
+  if(rom STREQUAL "7-timing_effect")
+    set(instructions 12205200)
+    set(from 0000)
+  endif()
+  gb_sc_mgb_test(sameboy_compare_blargg_oam_bug_${rom}
+    "^no divergence in ${instructions} instructions"
+    compare --rom "${gb_sc_roms_dir}/blargg/oam_bug/rom_singles/${rom}.gb"
+    --from ${from} --max-instructions ${instructions})
+endforeach()
+
+set(gb_sc_mgb_frame_roms ${gb_sc_window_roms})
+list(FILTER gb_sc_mgb_frame_roms INCLUDE REGEX
+  "^(window-|objects-lcdc1-e(16|17|18|19|20)$)")
+foreach(rom IN LISTS gb_sc_mgb_frame_roms)
+  gb_sc_mgb_test(sameboy_frames_${rom} "^no difference in 1700 frames"
+    frames --synthetic ${rom} --frames 1700)
+endforeach()
+
+foreach(entry IN LISTS gb_sc_audio_roms)
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 frames)
+  string(REGEX MATCH "^[0-9]+" number "${rom}")
+  gb_sc_mgb_test(sameboy_audio_blargg_dmg_sound_${number}
+    "^no difference in ${frames} frames"
+    audio --rom "${gb_sc_roms_dir}/blargg/dmg_sound/rom_singles/${rom}.gb"
+    --frames ${frames})
+  if(NOT number STREQUAL "10")
+    list(APPEND gb_sc_mgb_held_out
+      sameboy_audio_blargg_dmg_sound_${number}@mgb)
+  endif()
+endforeach()
+
+gb_sc_mgb_test(sameboy_frames_blargg_halt_bug "^no difference in 500 frames"
+  frames --rom "${gb_sc_roms_dir}/blargg/halt_bug.gb" --frames 500)
+gb_sc_mgb_test(sameboy_frames_blargg_oam_bug "^no difference in 1900 frames"
+  frames --rom "${gb_sc_roms_dir}/blargg/oam_bug/oam_bug.gb" --frames 1900)
+if(GB_LOCAL_ROMS STREQUAL "")
+  set(gb_sc_mgb_local "GB_LOCAL_ROMS-is-not-set")
+else()
+  set(gb_sc_mgb_local "${GB_LOCAL_ROMS}")
+endif()
+gb_sc_mgb_test(sameboy_frames_pokemon_pinball "^no difference in 6000 frames"
+  frames --rom
+  "${gb_sc_mgb_local}/Pokemon Pinball (Europe) (En,Fr,De,Es,It) (Rumble Version) (SGB Enhanced) (GB Compatible).gbc"
+  --rom-sha256
+  6c98bfb838beb284be3665b3bc60db33fdce8fbd60544f6ee203ef0ba06d571e
+  --frames 6000
+  --input-file "${CMAKE_CURRENT_SOURCE_DIR}/scripts/pokemon-pinball.txt")
+list(APPEND gb_sc_mgb_held_out sameboy_frames_blargg_halt_bug@mgb
+  sameboy_frames_blargg_oam_bug@mgb sameboy_frames_pokemon_pinball@mgb)
+set_property(TEST sameboy_frames_pokemon_pinball@mgb APPEND PROPERTY
+  LABELS local)
+
+set(gb_sc_mgb_pending ${gb_sc_mgb_tests})
+list(REMOVE_ITEM gb_sc_mgb_pending ${gb_sc_mgb_held_out})
+foreach(test IN LISTS gb_sc_mgb_tests)
+  if(test IN_LIST gb_sc_mgb_held_out)
+    set_property(TEST ${test} APPEND PROPERTY
+      LABELS phase12 sameboy-compare held-out model-mgb)
+    if(NOT GB_RUN_HELD_OUT)
+      set_tests_properties(${test} PROPERTIES DISABLED TRUE)
+    endif()
+  else()
+    set_property(TEST ${test} APPEND PROPERTY
+      LABELS phase12 sameboy-compare gate model-mgb)
+    if(test IN_LIST gb_sc_mgb_pending)
+      set_tests_properties(${test} PROPERTIES WILL_FAIL TRUE)
+    endif()
+  endif()
+endforeach()

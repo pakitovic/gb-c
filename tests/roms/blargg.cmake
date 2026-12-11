@@ -144,6 +144,11 @@ gb_rom_test(blargg-mem-timing-2-03-modify-timing PHASE 3
 # to 3 (c-sp v7.0, blargg/game-boy-test-roms-howto.md).
 set(gb_blargg_palette FFFFFF AAAAAA 555555 000000)
 
+# Phase 12 (docs/research/phase-12.md, D21, D24): the three ROMs judged by
+# a picture c-sp took on a DMG-C, halt_bug, the oam_bug aggregate and
+# dmg_sound, also run on the DMG-C (<name>@dmg-c), the aggregate there
+# held-out (models.cmake). Their DMG-B registrations stay as they are.
+
 # No end signal: judged at 2 emulated seconds, 120 frames, on the last
 # complete frame (phase-4.md, D3): the time c-sp's howto gives for halt_bug
 # on DMG-C, and the shootout's runtime (testroms/blargg.py). The reference
@@ -153,6 +158,7 @@ gb_rom_test(blargg-halt-bug PHASE 4
   ROM "blargg/halt_bug.gb"
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 120
   REFERENCE "blargg/halt_bug-dmg-cgb.png" PALETTE ${gb_blargg_palette}
+  MODELS dmg-c
   LABELS gate rung1)
 
 # --- oam_bug (phase 5) ---
@@ -191,6 +197,7 @@ gb_rom_test(blargg-oam-bug PHASE 5
   ROM "blargg/oam_bug/oam_bug.gb"
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 1500
   REFERENCE "blargg/oam_bug/oam_bug-dmg.png" PALETTE ${gb_blargg_palette}
+  MODELS dmg-c
   LABELS gate)
 
 # --- dmg_sound (phase 8) ---
@@ -235,4 +242,5 @@ gb_rom_test(blargg-dmg-sound PHASE 8
   BOOT_ROM dmg-boot-rom
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 2700
   REFERENCE "blargg/dmg_sound/dmg_sound-dmg.png" PALETTE ${gb_blargg_palette}
+  MODELS dmg-c
   LABELS gate)

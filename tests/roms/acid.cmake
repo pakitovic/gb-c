@@ -10,6 +10,10 @@
 # Budget: the shootout's runtime, 1.5 s, in frames (phase-4.md, D3).
 #
 # PHASE 4: pending (pending.cmake) until the functional raster lands.
+#
+# Phase 12 runs it on every model (docs/ROADMAP.md, phase 12 gate): it
+# needs no timing, so no revision changes its face. On the DMG-0 it is
+# held-out (models.cmake; docs/research/phase-12.md, D24).
 
 # Reference palette of this suite (phase-4.md, D2), shades 0 to 3 (c-sp
 # v7.0, dmg-acid2/game-boy-test-roms-howto.md).
@@ -20,6 +24,7 @@ gb_rom_test(dmg-acid2 PHASE 4
   ROM dmg-acid2/dmg-acid2.gb
   DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 90
   REFERENCE dmg-acid2/dmg-acid2-dmg.png PALETTE ${gb_acid_palette}
+  MODELS dmg-0 dmg-c mgb
   LABELS gate rung1)
 
 # The same run with --hashes (docs/research/phase-9.md, D20): its last
