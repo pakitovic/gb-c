@@ -516,7 +516,8 @@ them. H1 is untouched.
 The held pixel is not in a save state. It belongs to the panel's side,
 as the framebuffer it is written to, which a state leaves out too
 (`phase-11.md`, M2): a load clears it, so the format's version and every
-committed digest stay as they were (D14). What that costs: on a line
+committed digest stay as they were (D14; maintainer's decision,
+2026-12-11, over serialising it). What that costs: on a line
 drawn dot by dot, a state loaded between pixel 0's two dots loses the
 second one, and column 0 of that one line shows the first dot's shade if
 a register changes right there. `test_ppu` pins the rule on both paths,
@@ -775,3 +776,4 @@ Accepted as proposed in Q7, none debugged while the phase is developed.
 | D22 | Q5: `oam_bug.c`, a strict row of 400 lines | Maintainer, 2026-12-11 |
 | D23 | Q6: a "Model" entry in the SDL3 player | Maintainer, 2026-12-11 |
 | D24 | Q7: the held-out tests | Maintainer, 2026-12-11 |
+| Step 6 | The first pixel's held pixel stays out of a save state, as the framebuffer; a load clears it | Maintainer, 2026-12-11 |
