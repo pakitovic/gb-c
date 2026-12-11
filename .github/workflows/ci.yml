@@ -217,9 +217,12 @@
 # the whole of Blargg's, Mooneye's and Mealybug Tearoom's suites
 # (tests/roms/suites.cmake; cmake/GbRomSuite.cmake). It runs in both tiers,
 # builds gb-romtest once in release, where the suites take seconds, runs
-# the one test each ROM has and writes a table a suite to the run's
+# every test of each ROM and writes a table a suite to the run's
 # summary: passes, known failures, pending and held-out ROMs, and the ROMs
 # that wait for a model (CGB, AGB, SGB), which are counted and not run.
+# A ROM counts once, with the best result among the models it is run on:
+# Mealybug's dmg_blob pictures are a DMG-C's, so a ROM the DMG-B fails
+# against one and the DMG-C passes is a ROM passed.
 # Every ROM has a noted result, so the job is red only when one leaves it,
 # never because a suite is not passed whole; the configure stops if a ROM
 # of a suite has no result noted. The same tests also run in the other

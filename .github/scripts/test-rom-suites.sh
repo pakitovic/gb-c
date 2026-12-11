@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests rom-suites-table.py on a made-up inventory and JUnit file, with no
-# build behind them. Run from anywhere: .github/scripts/test-rom-suites.sh
+# Tests rom-suites-table.py on a made-up inventory, JUnit file and lists of
+# tests and absent ROMs, with no build behind them. Run from anywhere: .github/scripts/test-rom-suites.sh
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -29,7 +29,16 @@ test_json() {
              + (if $disabled then [{name: "DISABLED", value: true}]
                 else [] end))}'
 }
-inventory() { jq -s '{tests: .}' > "$work/inventory.json"; }
+# The inventory, and the list of tests: each test named <rom>[@<model>]
+# runs the ROM <rom>.gb of the suite its label names.
+inventory() {
+    jq -s '{tests: .}' > "$work/inventory.json"
+    jq -r '.tests[] | .name as $n
+        | (.properties[] | select(.name == "LABELS") | .value[]
+           | select(startswith("suite-")) | .[6:])
+        | "\(.) \($n) \($n | split("@")[0]).gb"' "$work/inventory.json" \
+        > "$work/tests.txt"
+}
 # The JUnit file: "<name> <status> [<skipped message>]" lines.
 junit() {
     {
@@ -48,7 +57,8 @@ junit() {
 table() {
     status=0
     python3 -I "$here/rom-suites-table.py" "$work/inventory.json" \
-        "$work/junit.xml" "$work/absent.txt" > "$work/table.md" || status=$?
+        "$work/junit.xml" "$work/tests.txt" "$work/absent.txt" \
+        > "$work/table.md" || status=$?
 }
 
 # Every state once in suite "one", and a second suite.
@@ -126,6 +136,61 @@ RUN
 table
 ok "a test missing from the run: status 1" [ "$status" -eq 1 ]
 ok "it counts as FAILED" has "**one: 4 FAILED**"
+
+# A ROM run on several models counts once, with its best result; a test
+# of it that leaves its noted result still makes it FAILED.
+{
+    test_json blob '["rom","suite-one","known-failure"]' false
+    test_json blob@dmg-c '["rom","suite-one"]' false
+    test_json both '["rom","suite-one"]' false
+    test_json both@mgb '["rom","suite-one"]' false
+    test_json kept '["rom","suite-one","known-failure"]' false
+    test_json kept@dmg-c '["rom","suite-one","held-out"]' true
+    test_json late '["rom","suite-one","held-out"]' true
+    test_json late@dmg-0 '["rom","suite-one"]' true
+} | inventory
+: > "$work/absent.txt"
+junit <<'RUN'
+blob run
+blob@dmg-c run
+both run
+both@mgb run
+kept run
+kept@dmg-c disabled
+late disabled
+late@dmg-0 disabled
+RUN
+table
+ok "several models: status 0" [ "$status" -eq 0 ]
+ok "four ROMs: two pass, one known failure, one held-out" \
+    has "| one | 4 | 2 | 1 |  | 1 |  |  |  |  |"
+ok "the ROM that passes on its reference's model is named with both" \
+    has '- `blob@dmg-c` (known failure: `blob`)'
+ok "a known failure with a held-out test stays a known failure" \
+    has '- `kept`'
+ok "a ROM passed is not a known failure" hasnt '- `blob`'
+
+junit <<'RUN'
+blob run
+blob@dmg-c run
+both run
+both@mgb fail
+kept run
+kept@dmg-c disabled
+late disabled
+late@dmg-0 disabled
+RUN
+table
+ok "one model of a ROM fails: status 1" [ "$status" -eq 1 ]
+ok "the ROM is FAILED though another model passes it" \
+    has "| one | 4 | 1 | 1 |  | 1 |  |  |  | 1 |"
+ok "its failed test is named" has '- `both@mgb`'
+
+# A test the build's list gives no ROM is an error, not a guess.
+: > "$work/tests.txt"
+table
+ok "a test with no ROM listed: status 2" [ "$status" -eq 2 ]
+ok "and no table" [ ! -s "$work/table.md" ]
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures test(s) failed"

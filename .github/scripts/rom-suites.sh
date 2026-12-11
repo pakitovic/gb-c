@@ -27,7 +27,8 @@ tail -n 40 "$work/ctest.log" >&2
 [ -f "$work/junit.xml" ] || exit 2
 
 python3 -I "$here/rom-suites-table.py" "$work/inventory.json" \
-    "$work/junit.xml" "$build/rom-suites-absent.txt" > "$work/table.md"
+    "$work/junit.xml" "$build/rom-suites-tests.txt" \
+    "$build/rom-suites-absent.txt" > "$work/table.md"
 status=$?
 cat "$work/table.md"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then

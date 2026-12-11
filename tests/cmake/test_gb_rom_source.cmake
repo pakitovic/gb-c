@@ -26,8 +26,9 @@
 #     GB_RUN_HELD_OUT is set; one of a closed phase runs;
 #   - BOOT_ROM passes the file of a single-file source to gb-romtest, and
 #     names only such a source;
-#   - the first test of each ROM of a suite takes the suite's label, a ROM
-#     named absent is written to the build's list, and a ROM of a suite
+#   - every test of a ROM of a suite takes the suite's label and is
+#     written with its ROM to the build's list of tests, a ROM named
+#     absent is written to the build's other list, and a ROM of a suite
 #     that is neither registered nor named, or is both, stops the configure
 #     (cmake/GbRomSuite.cmake).
 #
@@ -515,8 +516,9 @@ endif()
 
 # --- ROM suites (cmake/GbRomSuite.cmake) ----------------------------------
 
-# The first test of each ROM under a suite's paths takes the suite's label,
-# a ROM named absent goes to the build's list and is no test, and a test
+# Every test of a ROM under a suite's paths takes the suite's label and is
+# listed with its ROM, a ROM named absent goes to the build's other list
+# and is no test, and a test
 # registered with the result it fails with, or pending, says so.
 configure(suites "
 set(GB_ROM_PENDING first)
@@ -561,7 +563,7 @@ foreach(i RANGE ${last})
 endforeach()
 expect("${suite_labels_first}" "active-phase;pending;phase1;rom;suite-whole"
   "the first test of a suite's ROM, pending")
-expect("${suite_labels_second}" "active-phase;phase1;rom"
+expect("${suite_labels_second}" "active-phase;phase1;rom;suite-whole"
   "the second test of the same ROM")
 expect("${suite_labels_top}"
   "active-phase;known-failure;phase1;rom;suite-rest"
@@ -572,6 +574,10 @@ expect("${suite_labels_empty}" "active-phase;phase1"
 file(READ "${WORK_DIR}/suites/build/rom-suites-absent.txt" absent_file)
 expect("${absent_file}" "rest no-model some where/a b.gbc@cgb\n"
   "the build's list of absent ROMs")
+file(READ "${WORK_DIR}/suites/build/rom-suites-tests.txt" tests_file)
+expect("${tests_file}"
+  "whole first dir/test.gb\nwhole second dir/test.gb\nrest top top.gb\n"
+  "the build's list of the suites' tests, each with its ROM")
 
 # A ROM under a suite's paths that no list registers or names stops the
 # configure; naming it absent settles it.
