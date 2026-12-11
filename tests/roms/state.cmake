@@ -141,7 +141,8 @@ gb_state_test(state-mbc3-tester PHASE 11
     2a160784e9d95ccbeaaf37af8c446d483ef2c52a86ab187d0d252d104fc97234
   LABELS gate)
 
-# Held-out (D23): run only when the phase closes (GB_RUN_HELD_OUT=ON).
+# Held-out (D23), run when the phase closed (ten of ten on the first run)
+# and gate tests since.
 # docboy's four STOP branches with their clock inputs (docboy.cmake),
 # Mooneye's halt_ime1_timing2-GS, Blargg's mem_timing-2, and four local
 # commercial ROMs from power-on, played by the scripts of their frame
@@ -157,19 +158,19 @@ foreach(rom_input
     SOURCE docboy ROM "cpu/interactive/${rom}.gb"
     BUDGET_FRAMES 60
     INPUTS ${at}:up:press
-    LABELS held-out)
+    LABELS held-out gate)
 endforeach()
 
 gb_state_test(state-mooneye-halt-ime1-timing2-gs PHASE 11
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/acceptance/halt_ime1_timing2-GS.gb
   BUDGET_FRAMES 60
-  LABELS held-out)
+  LABELS held-out gate)
 
 gb_state_test(state-blargg-mem-timing-2 PHASE 11
   SOURCE game-boy-test-roms ROM "blargg/mem_timing-2/mem_timing.gb"
   BUDGET_FRAMES 200
-  LABELS held-out)
+  LABELS held-out gate)
 
 set(gb_state_scripts "${PROJECT_SOURCE_DIR}/tests/sameboy-compare/scripts")
 gb_state_test(state-zelda PHASE 11
@@ -177,23 +178,23 @@ gb_state_test(state-zelda PHASE 11
   SHA256 ed42628d5cd8c73a6f8c6a8965f19674876a4fa04e616834e26b81b35963ad87
   BOOT_ROM dmg-boot-rom
   BUDGET_FRAMES 6500
-  LABELS held-out local)
+  LABELS held-out gate local)
 gb_state_test(state-pokemon-gold PHASE 11
   LOCAL
   ROM "Pokemon - Edicion Oro (Spain) (SGB Enhanced) (GB Compatible).gbc"
   SHA256 7b78e33a348a0729e38ee0fd778cf49b3e07c35d2175ebc74d8f9be41f41455b
   BOOT_ROM dmg-boot-rom
   BUDGET_FRAMES 10000 INPUT_FILE "${gb_state_scripts}/pokemon-gold.txt"
-  LABELS held-out local)
+  LABELS held-out gate local)
 gb_state_test(state-pocket-family-gb PHASE 11
   LOCAL ROM "Pocket Family GB (Japan) (SGB Enhanced).gb"
   SHA256 2e8cdceaed2f5d911047bda5a8be2620f5bbda94497e12af348a47dc29356140
   BOOT_ROM dmg-boot-rom
   BUDGET_FRAMES 3500 INPUT_FILE "${gb_state_scripts}/menu-start-3500.txt"
-  LABELS held-out local)
+  LABELS held-out gate local)
 gb_state_test(state-pokemon-card-gb PHASE 11
   LOCAL ROM "Pokemon Card GB (Japan) (SGB Enhanced) (GB Compatible).gbc"
   SHA256 89eb164c0102792c5f340bc299c215c1a40376b8de7589ef0d86be1e3861cec1
   BOOT_ROM dmg-boot-rom
   BUDGET_FRAMES 6000 INPUT_FILE "${gb_state_scripts}/menu-start-6000.txt"
-  LABELS held-out local)
+  LABELS held-out gate local)

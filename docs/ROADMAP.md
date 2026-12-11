@@ -4,7 +4,7 @@ Each phase has a scope, deliverables and a **gate**: objective criteria that mus
 
 States: `[ ]` pending · `[~]` in progress · `[x]` closed
 
-> **Active phase: 11.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
+> **Active phase: 12.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
 
 Every phase follows the cycle in `AGENTS.md`: research dossier → development → dossier review → held-out run.
 
@@ -325,7 +325,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 
 ---
 
-## Phase 11 — Save states `[~]`
+## Phase 11 — Save states `[x]`
 
 **Scope:** the whole emulated state of a `gb_core_t` written to a buffer and read back, field by field with explicit byte order, so a state holds the same bytes on every CI target whatever its byte order and data model. Moved ahead of the link-port phases so that each later phase serialises the state it adds as part of its own gate (maintainer's decision, 2026-12-10). The format is gb-c's own with a strict version: a state of another version is refused, as SameBoy's native format does (`Core/save_state.c`); unlike SameBoy's, which dumps its struct and so ties a state to one byte order (`GB_SECTION`, `Core/gb.h`), it is portable. SameBoy's BESS footer, which lets other versions and other emulators load a state, waits for phase 22 (maintainer's decision, 2026-12-10). A state leaves out what is lent or is not emulated state: the ROM, the framebuffer, the callbacks, the debug masks and the boot ROM's bytes, which SameBoy does not save either. On load the MBC3's clock comes back exactly as it was saved, as in SameBoy's accurate mode, with no time elapsed applied; the `.sav` keeps phase 7's elapsed time (maintainer's decision, 2026-12-10). Research dossier: `docs/research/phase-11.md`.
 
@@ -343,7 +343,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 - [x] Round trip: on the ROMs the dossier lists, running on after a state is saved and loaded gives the same frame and audio hashes as the run that was never cut. In `gb-romtest` the state is saved after every 7,919th instruction and loaded into the same core filled with a garbage pattern ($A5, $00, $5A and $FF at successive cuts, in one run); in the headless mode it is saved to a file at a frame and loaded by a second process (maintainer's decisions, 2026-12-10: this test, not structs generated from a field list, catches a forgotten field; `docs/research/phase-11.md`, D22).
 - [x] The same state, byte for byte, on all seven CI targets: the SHA-256 of a state taken at a fixed frame of each listed ROM matches a committed value.
 - [x] Unit tests for every refusal (another version, another ROM, a truncated buffer), each leaving the core untouched; the boot ROM's bytes absent from a state; the MBC3's clock restored as saved.
-- [ ] Save and load from the slots checked on the maintainer's machine, with the `.sav` and the RTC across a load.
+- [x] Save and load from the slots checked on the maintainer's machine, with the `.sav` and the RTC across a load: every line of the checklist passed on 2026-12-11 (`docs/research/phase-11.md`, "Closing review").
 - [x] Dossier review done.
 - [x] **Held-out** tests run at the end, named in the dossier. Failures are analysed, not patched. Ten of ten passed on the first run (`docs/research/phase-11.md`, "Held-out run").
 - [x] `src/core/state.c` within 600 lines, the persistence codecs within their 300, and the SDL3 frontend's size reported against its indicative 6,500 (`AGENTS.md`; maintainer's decision, 2026-12-10): 571, 220 and 5,446 at closing, the persistence files 266 of 300.
