@@ -57,8 +57,8 @@ Advance in GB mode.
 | 9 | SDL3 frontend | Closed |
 | 10 | Uncommon DMG mappers (MBC1M, MBC30, MMM01, M161, HuC1, HuC3) | Closed |
 | 11 | Save states | Closed |
-| 12 | Models and revisions (MGB, DMG-0, DMG-C) | In progress |
-| 13 | Super Game Boy and SGB2 | Not started |
+| 12 | Models and revisions (MGB, DMG-0, DMG-C) | Closed |
+| 13 | Super Game Boy and SGB2 | In progress |
 | 14–17 | Game Link, Four Player Adapter, Printer, Camera | Not started |
 | 18–21 | CGB, AGB, infrared, CGB mappers | Not started |
 | 22–23 | libretro and bsnes integrations, homebrew ports | Not started |

@@ -20,11 +20,12 @@
 # gb_sc_mgb_missing set when it was not downloaded, where every test is
 # listed and skipped as the DMG-B's are.
 #
-# The held-out ones (D24) are disabled until the phase closes, as
-# gb_rom_test()'s: the audio stream of the other eleven singles, the
-# oam_bug aggregate and halt_bug frame by frame (334 frames of boot ROM
-# over their gb-romtest budgets) and one local commercial ROM, Pokemon
-# Pinball with phase 7's script. Their budgets are checked when they run.
+# The held-out ones (D24) were disabled until the phase closed, as
+# gb_rom_test()'s, and run as gate tests since: the audio stream of the
+# other eleven singles, the oam_bug aggregate and halt_bug frame by frame
+# (334 frames of boot ROM over their gb-romtest budgets) and one local
+# commercial ROM, Pokemon Pinball with phase 7's script. Their budgets held at the closing run
+# (phase-12.md, "Held-out run").
 gb_rom_source_status(mgb-boot-rom gb_sc_mgb_boot_dir gb_sc_mgb_boot_status)
 set(gb_sc_mgb_boot_rom "${gb_sc_mgb_boot_dir}/mgb_boot.bin")
 gb_rom_source_status(game-boy-test-roms gb_sc_roms_dir gb_sc_roms_status)
@@ -187,10 +188,7 @@ set(gb_sc_mgb_pending "")
 foreach(test IN LISTS gb_sc_mgb_tests)
   if(test IN_LIST gb_sc_mgb_held_out)
     set_property(TEST ${test} APPEND PROPERTY
-      LABELS phase12 sameboy-compare held-out model-mgb)
-    if(NOT GB_RUN_HELD_OUT)
-      set_tests_properties(${test} PROPERTIES DISABLED TRUE)
-    endif()
+      LABELS phase12 sameboy-compare held-out gate model-mgb)
   else()
     set_property(TEST ${test} APPEND PROPERTY
       LABELS phase12 sameboy-compare gate model-mgb)

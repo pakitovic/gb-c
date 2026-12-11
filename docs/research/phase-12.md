@@ -16,7 +16,7 @@ does not repeat their evidence.
 and are decided (D18–D24). D7–D17 were proposed here and confirmed one at
 a time when the phase 12 code started, D15 with an amendment (decision
 log). The held-out run and the closing review are at the end ("Held-out
-run", "Closing review").
+run", "Closing review"). Phase 12 closed by the maintainer, 2026-12-12.
 
 Metaphor: until now gb-c was one instrument, tuned to one reference
 recording (SameBoy's DMG-B). This phase turns it into a small family of
@@ -1199,9 +1199,11 @@ local ones are skipped and one fails, `mgb_oam_dma_halt_sprites` before
 its `EXPECT fail`; on the
 maintainer's machine, with the local ROMs, 2,436 pass, none is skipped
 and the same one fails. The comparison that pins that test's picture
-was registered after these runs, the 2,438th test. The gate's remaining line is the
-maintainer's own: the model picked from the SDL3 player's menu with each
-boot ROM.
+was registered after these runs, the 2,438th test. The gate's remaining line, the model picked from the SDL3 player's menu
+with each boot ROM, was the maintainer's own. The first check found
+that a reset with the same model kept the boot ROM it had ("Step 7 as
+built", "Boot ROMs"; PR #187); with every reset reading it anew, every
+line of the checklist passed on 2026-12-12.
 
 ## Amendments applied by this change
 
@@ -1231,3 +1233,5 @@ boot ROM.
 | Step 4 | Blargg `cpu_instrs` on the MGB: the gate's "no divergence" is met over the 1,392,797 instructions an MGB runs before the ROM's `STOP`, where SameBoy stands still too | Maintainer, 2026-12-11 |
 | Step 7 | The model picked in the SDL3 menu applies at the next reset or ROM load (D23), not at once as SameBoy's menu | Maintainer, 2026-12-11 |
 | Held-out | `mgb_oam_dma_halt_sprites` kept `EXPECT fail`, as SameBoy's MGB fails it | Maintainer, 2026-12-11 |
+| Step 7 | Every reset of the player reads the boot ROM anew, as SameBoy's; fixed before closing (PR #187) | Maintainer, 2026-12-11 |
+| — | Phase 12 closed: every gate criterion met, the model's menu checked on the maintainer's machine; phase 13 active; the held-out tests run as gate tests | Maintainer, 2026-12-12 |

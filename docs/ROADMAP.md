@@ -4,7 +4,7 @@ Each phase has a scope, deliverables and a **gate**: objective criteria that mus
 
 States: `[ ]` pending · `[~]` in progress · `[x]` closed
 
-> **Active phase: 12.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
+> **Active phase: 13.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
 
 Every phase follows the cycle in `AGENTS.md`: research dossier → development → dossier review → held-out run.
 
@@ -350,7 +350,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 
 ---
 
-## Phase 12 — Models and revisions `[~]`
+## Phase 12 — Models and revisions `[x]`
 
 **Scope:** the model as state the core holds (`gb_model`), chosen by the frontend and the test runner and never guessed from the ROM, with each test list naming the models its reference was verified on, as Mooneye's suffixes do. Three models join the DMG-B. The Game Boy Pocket (MGB), with its boot ROM and every case SameBoy's `GB_MODEL_MGB` has: power-on WRAM and wave RAM, the OAM corruption reads (rows with `(row & $18) == 0`, row `$40`, the row `$A0` edge), the `JOYP` selection delay, no pixel 0 case of `LCDC.1` (`docs/HACKS.md`, H1), the CH3 retrigger, and no column lost when the window starts at `WX` = pixel + 6 (`docs/research/phase-12.md`, M3). The DMG-0, the DMG-B with its own boot ROM and post-boot state (Mooneye `boot_*-dmg0`, Pan Docs "Power Up Sequence"). The DMG-C, with the two differences its references show: `LCDC`'s first step carries bits 2, 3, 4 and 6 instead of bit 0, and `SCY` lands with `SCX` (M5). The DMG-A is a name for the DMG-B: no test tells them apart; and the Game Boy Light (MGL) is a name for the MGB, as SameBoy emulates it (D15, amended). Beside the models, the first pixel of a line enters the DMG-0, the DMG-B and the DMG-C as one mechanism, the first place where the DMG-B leaves SameBoy, on a DMG-B photograph (M7, D19). Oracles per model: SameBoy for the DMG-B and the MGB, Pan Docs and mooneye-gb for the DMG-0, and for the DMG-C its hardware references, with docboy read beside them for information only (maintainer's decisions, 2026-12-10 and 2026-12-11; `docs/research/dmg-revisions.md`). Research dossier: `docs/research/phase-12.md`.
 
@@ -380,7 +380,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 - [x] First pixel: Mealybug `m3_lcdc_bg_en_change` and AGE `m3-bg-bgp` pass on the models their references were taken on, and `tools/sameboy-compare` finds no difference on the local commercial ROMs of phases 6 to 10 on the maintainer's machine, the M161 one against docboy included (D19).
 - [x] Every model: `dmg-acid2` (held-out on the DMG-0), and the state round trip of phase 11 on one ROM per new model, its SHA-256 the same on all seven CI targets (D14).
 - [x] Unit tests for the refusal of a state of another model, each MGB case and the DMG-C's landing, each citing its source.
-- [ ] The model picked from the SDL3 player's menu, checked on the maintainer's machine with each boot ROM.
+- [x] The model picked from the SDL3 player's menu, checked on the maintainer's machine with each boot ROM: every line of the checklist passed on 2026-12-12, after the reset was made to read the boot ROM anew (PR #187; `docs/research/phase-12.md`, "Closing review").
 - [x] Dossier review done.
 - [x] **Held-out** tests run at the end (`docs/research/phase-12.md`, D24): for the MGB, Mooneye `madness/mgb_oam_dma_halt_sprites`, Blargg's `oam_bug` aggregate and `halt_bug` against SameBoy's MGB picture, and `sameboy-compare audio` on the `dmg_sound` singles but 10; for the DMG-C, Mealybug `m3_window_timing`, `m3_wx_5_change`, `m3_bgp_change_sprites` and `m3_scx_high_5_bits`, AGE `m3-bg-scx` and c-sp's `oam_bug-dmg.png`; for the DMG-0, `dmg-acid2` and Mooneye `ppu/intr_2_mode0_timing_sprites` from its boot ROM; one local commercial ROM compared with SameBoy on the MGB, and the state round trip on a ROM outside the gate's list. Failures are analysed by mechanism; debugged tests become normal gate tests. 25 of 26 passed on the first run; `mgb_oam_dma_halt_sprites` fails as SameBoy's MGB fails it and is kept `EXPECT fail` (maintainer's decision, 2026-12-11; `docs/research/phase-12.md`, "Held-out run").
 - [x] `oam_bug.c` within its 400 lines, the bus, PPU, APU and joypad within theirs, `state.c` within 600, and the SDL3 frontend's size reported against its indicative 6,500 (`AGENTS.md`): 254 of 400, the bus 788 of 1,000, the PPU 1,848 of 4,000, the APU 1,659 of 2,500, the joypad 208 of 250, `state.c` 573 of 600 and the frontend 5,961 at closing.

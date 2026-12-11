@@ -39,7 +39,8 @@ set(GB_ROM_PENDING_MODELS "")
 
 # GB_ROM_MODEL_HELD_OUT: the <name>@<model> registrations that are
 # held-out instead of gate (phase-12.md, D24), disabled until the phase
-# closes (GB_RUN_HELD_OUT=ON) and never debugged before. A held-out test
+# closed and never debugged before; they run as gate tests since
+# (phase-12.md, "Held-out run"). A held-out test
 # registered on its own, not through MODELS, says so in its LABELS
 # instead.
 #   - AGE m3-bg-scx on the DMG-C, which the DMG-B passes and the DMG-C's
