@@ -411,6 +411,23 @@ static void on_execution(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
     s->have_entry = 1;
 }
 
+/* SameBoy's accurate HuC3 clock (rtc_run(), GB_rtc_set_time(),
+ * Core/timing.c) asks for last_rtc_second + 1 every emulated second and
+ * counts a minute whenever that crosses a multiple of 60. last_rtc_second
+ * only ever moves by 60, so the clock never counts (phase-10.md, M6),
+ * unless the host second it was taken from (GB_set_rtc_mode(), or a
+ * loaded footer) is 59 modulo 60: then it counts a minute every emulated
+ * second, and about one run in sixty saw minutes gb-c does not count (CI run
+ * 48700548593, huc3_ram_ro: SameBoy $0B, gb-c $00 after 700 frames).
+ * Starting it at the minute keeps the count at none whatever the host
+ * clock says. A HuC3 footer's time is the time of its last minute, so the
+ * value saved stays one SameBoy could write (gb.c:868). */
+static void huc3_clock_at_minute(GB_gameboy_t *gb)
+{
+    if (gb->cartridge_type->mbc_type == GB_HUC3)
+        gb->last_rtc_second -= gb->last_rtc_second % 60u;
+}
+
 gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
                                const uint8_t *rom, size_t rom_size)
 {
@@ -439,6 +456,7 @@ gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
     GB_random_set_enabled(true);
     GB_random_seed(GB_POWER_ON_SEED);
     GB_reset(&s->gb);
+    huc3_clock_at_minute(&s->gb);
     GB_set_execution_callback(&s->gb, on_execution);
     s->budget = DEFAULT_BUDGET;
     rt_script_init(&s->script);
@@ -560,6 +578,7 @@ void gbsc_sameboy_load_battery(gbsc_sameboy *s, const uint8_t *buffer,
                                size_t size)
 {
     GB_load_battery_from_buffer(&s->gb, buffer, size);
+    huc3_clock_at_minute(&s->gb);
 }
 
 uint8_t gbsc_sameboy_peek(gbsc_sameboy *s, uint16_t addr)
