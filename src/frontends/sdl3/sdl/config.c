@@ -33,7 +33,10 @@
  *   audio_target, audio_cap   in sample frames at 48 kHz (D19)
  *   model          dmg-0, dmg-b, dmg-c or mgb: the model the core is set
  *                  up as at the next reset or ROM (../loop/model.h;
- *                  docs/research/phase-12.md, D23)
+ *                  docs/research/phase-12.md, D23). Only these four: the
+ *                  benches' other names, dmg-a and mgl, name the DMG-B
+ *                  and the MGB again, and any other text is the DMG-B,
+ *                  which the menu then shows
  *   boot_rom_dir, skip_boot_rom   the folder holding each model's boot
  *                  ROM (dmg0_boot.bin, dmg_boot.bin for the DMG-B and the
  *                  DMG-C, mgb_boot.bin), checked by its SHA-256; 1 runs
@@ -429,7 +432,9 @@ void gbs_config_changed(gbs_app *app, const char *key)
 int gbs_config_boot_rom(gbs_app *app, uint8_t *boot)
 {
     char path[GBS_PATH + 16];
+    char text[48];
     size_t size = 0;
+    const char *file = gbf_model_boot_file(app->options.model);
     const char *dir = app->options.boot_rom_dir;
     size_t len = strlen(dir);
     int slash = len > 0u && (dir[len - 1u] == '/' || dir[len - 1u] == '\\');
@@ -437,12 +442,13 @@ int gbs_config_boot_rom(gbs_app *app, uint8_t *boot)
     if (app->options.skip_boot_rom || len == 0u)
         return 0;
     /* One file per model, taken only by its SHA-256 (../loop/model.h). */
-    (void)snprintf(path, sizeof path, "%s%s%s", dir, slash ? "" : "/",
-                   gbf_model_boot_file(app->options.model));
+    (void)snprintf(path, sizeof path, "%s%s%s", dir, slash ? "" : "/", file);
     if (gb_persist_read_file(path, boot, GB_DMG_BOOT_ROM_SIZE, &size)
             != GB_PERSIST_OK
         || size != GB_DMG_BOOT_ROM_SIZE) {
-        gbs_error(app, "No boot ROM\nin boot_rom_dir");
+        /* Names the file, which depends on the model. */
+        (void)snprintf(text, sizeof text, "No %s\nin boot_rom_dir", file);
+        gbs_error(app, text);
         return 0;
     }
     if (!gbf_model_boot_check(app->options.model, boot, size)) {

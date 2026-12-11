@@ -919,6 +919,84 @@ static void test_a_state_of_another_model_is_refused(gbt_ctx *t)
     fixture_free(&f);
 }
 
+/* The core a change of model leaves is the core a start as that model
+ * gives: after a game has run as the DMG-B, the model set and the load,
+ * the same frames end in the same save state, byte for byte, as in a
+ * loop set up as that model from the first (review of PR #185, S1). So
+ * nothing of the other model's core outlives the change. */
+static void test_a_changed_model_is_the_model_from_the_start(gbt_ctx *t)
+{
+    static const gb_model models[] = {GB_MODEL_DMG_0, GB_MODEL_DMG_C,
+                                      GB_MODEL_MGB};
+    unsigned m, i;
+
+    for (m = 0; m < GBT_COUNT(models); m++) {
+        fixture hot, cold;
+        gbf_host host;
+        uint8_t *a = NULL, *b = NULL;
+        size_t size;
+
+        memset(&cold, 0, sizeof cold);
+        if (!GBT_CHECK(t, fixture_new(&hot, 1))) {
+            fixture_free(&hot);
+            return;
+        }
+        /* The game runs as the DMG-B, with a button and a rewind. */
+        gbf_loop_set_joypad(hot.loop, GB_BUTTON_A);
+        for (i = 0; i < 8u; i++)
+            (void)gbf_loop_frame(hot.loop);
+        (void)gbf_loop_rewind(hot.loop, 2);
+        gbf_loop_set_joypad(hot.loop, 0);
+        GBT_CHECK(t, gbf_loop_set_model(hot.loop, models[m]) == 0);
+        GBT_CHECK(t,
+                  gbf_loop_load(hot.loop, hot.rom, ROM_SIZE, NULL, 0) == GB_OK);
+
+        cold.loop = malloc(sizeof *cold.loop);
+        cold.core = malloc(gb_core_size());
+        memset(&host, 0, sizeof host);
+        host.user = &cold.host;
+        host.audio_queued = queued;
+        host.audio_push = push;
+        host.frame = on_frame;
+        host.rumble = on_rumble;
+        host.model = models[m];
+        if (!GBT_CHECK(t, cold.loop != NULL && cold.core != NULL)
+            || !GBT_CHECK(
+                t, gbf_loop_init(cold.loop, cold.core, &host, NULL, 0, 0) == 0)
+            || !GBT_CHECK(t,
+                          gbf_loop_load(cold.loop, hot.rom, ROM_SIZE, NULL, 0)
+                              == GB_OK)) {
+            fixture_free(&hot);
+            fixture_free(&cold);
+            return;
+        }
+        for (i = 0; i < 6u; i++) {
+            (void)gbf_loop_frame(hot.loop);
+            (void)gbf_loop_frame(cold.loop);
+        }
+        size = gb_state_size(gbf_loop_core(hot.loop));
+        GBT_CHECK(t, size == gb_state_size(gbf_loop_core(cold.loop)));
+        a = malloc(size);
+        b = malloc(size);
+        if (GBT_CHECK(t, a != NULL && b != NULL)) {
+            GBT_CHECK(t,
+                      gb_save_state(gbf_loop_core(hot.loop), a, size) == GB_OK);
+            GBT_CHECK(t, gb_save_state(gbf_loop_core(cold.loop), b, size)
+                             == GB_OK);
+            GBT_CHECK(t, memcmp(a, b, size) == 0);
+            GBT_CHECK(
+                t,
+                memcmp(gbf_loop_picture(hot.loop), gbf_loop_picture(cold.loop),
+                       GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT * sizeof(gb_pixel))
+                    == 0);
+        }
+        free(a);
+        free(b);
+        fixture_free(&hot);
+        fixture_free(&cold);
+    }
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -958,6 +1036,8 @@ int main(void)
         {"the model set starts with the next load",
          test_the_model_set_starts_with_the_next_load},
         {"a failed load keeps the model", test_a_failed_load_keeps_the_model},
+        {"a changed model is the model from the start",
+         test_a_changed_model_is_the_model_from_the_start},
         {"a state of another model is refused",
          test_a_state_of_another_model_is_refused},
     };
