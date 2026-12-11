@@ -7,8 +7,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# The fake gh. FAKE_JOBS_<run id> holds a run's jobs, FAKE_ISSUES the open
-# issues, FAKE_NIGHTS the earlier nightly runs' ids; writes go to $work/log.
+# The fake gh. FAKE_JOBS_<run id> holds a run's jobs and FAKE_ISSUES the
+# open issues; writes go to $work/log.
 cat > "$work/gh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -39,7 +39,6 @@ case "$path" in
     *) data='{"jobs": []}' ;;
     esac
     ;;
-*/actions/runs\?*) data="{\"workflow_runs\": $FAKE_NIGHTS}" ;;
 */issues\?*) data=$FAKE_ISSUES ;;
 *) exit 2 ;;
 esac
@@ -55,9 +54,8 @@ job() { # name conclusion runner_id steps
 ok=$(job "Linux x86-64 GCC" '"success"' 7 '[{}]')
 red=$(job "Windows x64 MSVC" '"failure"' 7 '[{}]')
 cut=$(job "ARM 32-bit GCC (QEMU), shard 1/3" '"cancelled"' 7 '[{}]')
-mac=$(job "macOS ARM64 Clang" '"success"' 7 '[{}]')
-mac_red=$(job "macOS ARM64 Clang" '"failure"' 7 '[{}]')
-no_mac=$(job "macOS ARM64 Clang" '"cancelled"' 0 '[]')
+# A job that was cancelled before it got a runner is red like any other.
+no_runner=$(job "s390x big-endian GCC (QEMU), shard 1/3" '"cancelled"' 0 '[]')
 self=$(job "Report" null 7 '[{}]')
 
 failures=0
@@ -67,9 +65,6 @@ check() {
     : > "$work/log"
     if ! GH="$work/gh" FAKE_LOG="$work/log" FAKE_ISSUES="$issues" \
         FAKE_JOBS_100="[$jobs]" \
-        FAKE_JOBS_98="${JOBS_98:-[$ok,$mac]}" \
-        FAKE_JOBS_99="${JOBS_99:-[$ok,$mac]}" \
-        FAKE_NIGHTS='[{"id": 100}, {"id": 99}, {"id": 98}, {"id": 97}]' \
         GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=100 GITHUB_RUN_ATTEMPT=1 \
         GITHUB_EVENT_NAME="$event" GITHUB_SERVER_URL=https://example.invalid \
         GITHUB_SHA=abc "$here/report-ci.sh" > "$work/out" 2>&1; then
@@ -91,40 +86,28 @@ check() {
 
 main_issue='[{"number": 5, "title": "CI: main is red"}]'
 night_issue='[{"number": 6, "title": "CI: the nightly run is red"}]'
-mac_issue='[{"number": 7, "title": "CI: macOS has had no runner for three nights"}]'
 a_pr='[{"number": 8, "title": "CI: main is red", "pull_request": {}}]'
 
-check "green main, no issue: nothing" push "$ok,$mac,$self" '[]' ""
+check "green main, no issue: nothing" push "$ok,$self" '[]' ""
 check "red main opens the issue" push "$ok,$red,$self" '[]' \
     "POST repos/o/r/issues  title=CI: main is red"
 check "a cut job counts as red" push "$ok,$cut" '[]' \
     "POST repos/o/r/issues  title=CI: main is red"
 check "red main again comments" push "$red" "$main_issue" \
     "POST repos/o/r/issues/5/comments"
-check "green main closes the issue" push "$ok,$mac" "$main_issue" \
+check "green main closes the issue" push "$ok" "$main_issue" \
     "POST repos/o/r/issues/5/comments
 PATCH repos/o/r/issues/5  state=closed"
 check "green main leaves the nightly issue" push "$ok" "$night_issue" ""
 check "a pull request with the title is not the issue" push "$red" "$a_pr" \
     "POST repos/o/r/issues  title=CI: main is red"
-check "macOS with no runner is not red" push "$ok,$no_mac" '[]' ""
-check "macOS with no runner still closes" push "$ok,$no_mac" "$main_issue" \
-    "POST repos/o/r/issues/5/comments
-PATCH repos/o/r/issues/5  state=closed"
-check "a macOS failure is red" push "$ok,$mac_red" '[]' \
+check "a job cancelled with no runner is red" push "$ok,$no_runner" '[]' \
     "POST repos/o/r/issues  title=CI: main is red"
-check "red nightly opens its own issue" schedule "$red,$mac" '[]' \
+check "red nightly opens its own issue" schedule "$red,$ok" '[]' \
     "POST repos/o/r/issues  title=CI: the nightly run is red"
-check "one night with no macOS: nothing" schedule "$ok,$no_mac" '[]' ""
-JOBS_99="[$ok,$no_mac]" check "two nights with no macOS: nothing" \
-    schedule "$ok,$no_mac" '[]' ""
-JOBS_99="[$ok,$no_mac]" JOBS_98="[$ok,$no_mac]" check \
-    "three nights with no macOS open the macOS issue" \
-    schedule "$ok,$no_mac" '[]' \
-    "POST repos/o/r/issues  title=CI: macOS has had no runner for three nights"
-check "a nightly macOS run closes the macOS issue" schedule "$ok,$mac" \
-    "$mac_issue" "POST repos/o/r/issues/7/comments
-PATCH repos/o/r/issues/7  state=closed"
+check "green nightly closes its issue" schedule "$ok" "$night_issue" \
+    "POST repos/o/r/issues/6/comments
+PATCH repos/o/r/issues/6  state=closed"
 check "a pull request reports nothing" pull_request "$red" '[]' ""
 
 [ "$failures" -eq 0 ] || exit 1

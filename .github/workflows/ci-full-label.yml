@@ -27,3 +27,15 @@ jobs:
       actions: read
       issues: write
     uses: ./.github/workflows/ci.yml
+  # The macOS job runs apart (ci-macos.yml), from the same file.
+  macos:
+    name: macOS
+    if: github.event.label.name == 'full-ci'
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+      issues: write
+    uses: ./.github/workflows/ci.yml
+    with:
+      target: macos
