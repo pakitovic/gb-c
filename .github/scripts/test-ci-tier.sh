@@ -104,6 +104,17 @@ expect "shards of a target are complete" \
     '[.[] | select(.shards)] | group_by(.name | sub(", shard.*"; ""))
      | all(.[]; (map(.shard) | sort) == [range(1; .[0].shards + 1)]
                 and (map(.tiers) | unique | length) == 1)'
+expect "the comparisons' shares are complete in the full tier" \
+    '[.[] | select(.sameboy_shard and (.tiers | index("full")))]
+     | (map(.sameboy_shards) | unique) as $n
+     | ($n | length) == 1
+       and (map(.sameboy_shard) | sort) == [range(1; $n[0] + 1)]
+       and all(.[]; .sameboy_preset == "asan-ubsan")'
+expect "no full job tests the sanitizers and the plain presets at once" \
+    'all(.[] | select((.tiers | index("full")) and .os == "ubuntu-24.04"
+                      and (.cross | not));
+         (.presets | split(" ")) as $p
+         | ($p | index("asan-ubsan") | not) or ($p | length) == 1)'
 expect "a build-only preset is one of the job's presets" \
     'all(.[] | select(.build_only);
          (.build_only | split(" ")) - (.presets | split(" ")) | length == 0)'

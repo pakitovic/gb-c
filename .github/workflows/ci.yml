@@ -98,7 +98,17 @@
 # is registered; the halves took 3,855 s and 3,776 s in that run. Each
 # comparison still runs once per run under ASan and UBSan, but under one
 # compiler's sanitizers, GCC's or Clang's, not both, which do not report
-# exactly the same things; the nightly run keeps both. Every other test of
+# exactly the same things; the nightly run keeps both. Since the tiers, the
+# slow runner came back: on pull request 172 (run 48781418929) Linux Clang
+# ran asan-ubsan's tests in 1,005 s and its half of the comparisons in
+# 1,082 s, twice its usual time, and was cut at 45 minutes two seconds
+# after its last test passed. Each Linux compiler therefore has three jobs:
+# one builds and tests dev, dev-c11 and release, and two share asan-ubsan,
+# each with half of the preset's tests (matrix.shard, below) and a quarter
+# of the comparisons (matrix.sameboy_shard of matrix.sameboy_shards, the
+# checksum modulo 4: GCC's jobs take the first two quarters and Clang's the
+# last two). A red main opens an issue that stops merges, so no job may
+# sit near its limit on an ordinary runner. Every other test of
 # the preset still runs in both jobs, and a job whose SameBoy fetch failed
 # stops instead of counting its half as skipped. The macOS job,
 # informative on most pull requests, compares in release instead
@@ -149,17 +159,24 @@
 # ran the ARM job past 45 minutes with every test green; s390x took 26
 # minutes and PowerPC 23, and the s390x nightly run had taken 89.6 of its
 # 90 (run 48084451103). Each cross target is therefore split into jobs
-# that share its tests (matrix.shard of matrix.shards): three for ARM, two
-# for s390x and PowerPC. Every job builds every preset of its target and,
-# in each ctest call, lists the tests the call selects and runs every n-th
-# of that list from its own position, by name, plus the build-mode,
-# machine-model and sanitizer canaries, which all of them run because each
-# builds on its own runner. Every job of a target registers the same tests
-# in the same order (same toolchain, same presets) and makes the same
-# ctest calls with the same label filters, so together the jobs run each
-# selected test once; consecutive tests are usually of one family and
-# cost about the same, so striding spreads each family evenly. The split
-# holds in every event, the nightly run included.
+# that share its tests (matrix.shard of matrix.shards): four for ARM, three
+# for s390x and two for PowerPC. Every job builds every preset of its
+# target and, in each ctest call, lists the tests the call selects and
+# runs its share of that list, by name (.github/scripts/ci-shard.sh), plus
+# the build-mode, machine-model and sanitizer canaries, which all of them
+# run because each builds on its own runner. Every job of a target
+# registers the same tests in the same order (same toolchain, same
+# presets) and makes the same ctest calls with the same label filters, so
+# together the jobs run each selected test once. The share was every n-th
+# test by position until the first full run after the tiers (run
+# 48797106520, main): of ARM's three shards one took 19 minutes and
+# another 44.8 of its 45, because three of the four longest tests fell to
+# it (9,852 s summed over its tests against 4,063 s). The longest tests,
+# listed with their seconds in .github/ci-test-weights.txt, are now dealt
+# first, each to the shard with the fewest seconds so far, and the rest
+# every n-th by position; on that run's times ARM's four shards come to
+# 4,145-4,346 s each. The split holds in every event, the nightly run
+# included.
 #
 # The SDL3 player (src/frontends/sdl3/sdl/, the executable gb-c) is built
 # in every preset of the native jobs, Linux, macOS and Windows
@@ -353,6 +370,7 @@ jobs:
       - name: Test the CI scripts
         run: |
           .github/scripts/test-ci-tier.sh
+          .github/scripts/test-ci-shard.sh
           .github/scripts/test-report-ci.sh
 
   # Static analysis with .clang-tidy's checks, every warning an error. One
@@ -454,8 +472,9 @@ jobs:
       fail-fast: false
       # The tier's jobs, from .github/ci-matrix.json (see the changes job).
       # Each names its presets and, where it applies: sameboy_preset, the
-      # one preset that compares with SameBoy, and sameboy_shard, its half
-      # of the comparisons; require_sameboy, to fail without SameBoy;
+      # one preset that compares with SameBoy, and sameboy_shard of
+      # sameboy_shards, its share of the comparisons; require_sameboy, to
+      # fail without SameBoy;
       # build_only, the presets that are built but run no tests; shard of
       # shards, its share of the tests; rom_preset, the one cross preset
       # that runs the ROM tests; sdl3, to build the player; and
@@ -679,9 +698,9 @@ jobs:
                 ctest_args="-LE ^boot-variant$"
               fi
             fi
-            # The two Linux jobs share the comparisons (see the header),
-            # except in the nightly run: the rest of the preset first,
-            # then this job's half of the label sameboy-compare.
+            # The Linux sanitizer jobs share the comparisons (see the
+            # header), except in the nightly run: the rest of the preset
+            # first, then this job's share of the label sameboy-compare.
             shard=
             if [ -n "${{ matrix.sameboy_shard }}" ] \
                 && [ "$preset" = "${{ matrix.sameboy_preset }}" ] \
@@ -725,14 +744,14 @@ jobs:
             fi
             if [ -n "$shard" ]; then
               # A failed SameBoy fetch registers every comparison as
-              # skipped, which CTest counts as passed; with the halves
-              # split, the other job would not cover them either.
+              # skipped, which CTest counts as passed; with the shares
+              # split, no other job would cover them either.
               grep -qx 'GB_SAMEBOY_STATUS:INTERNAL=OK' \
                 "build/$preset/CMakeCache.txt" || {
                 echo "::error::SameBoy is not available in $preset"
                 exit 1
               }
-              # A test's half is a checksum of its name, so it does not
+              # A test's share is a checksum of its name, so it does not
               # move when tests are added elsewhere or registered
               # differently by the two compilers.
               shard_regex=$(
@@ -740,16 +759,16 @@ jobs:
                   | sed -nE 's/^ *Test +#[0-9]+: (.*)$/\1/p' \
                   | while read -r name; do
                       sum=$(printf '%s' "$name" | cksum | cut -d' ' -f1)
-                      if [ $((sum % 2 + 1)) = "$shard" ]; then
+                      if [ $((sum % ${{ matrix.sameboy_shards || 1 }} + 1)) = "$shard" ]; then
                         printf '%s\n' "$name" | sed 's/[.]/\\./g'
                       fi
                     done | paste -sd'|' -)
             fi
             # The cross jobs share their target's tests (see the header).
-            # run_tests lists the tests a ctest call selects, keeps every
-            # matrix.shards-th of that list from position matrix.shard,
-            # plus the canaries, which every job runs since each builds on
-            # its own runner, and runs exactly those by name. A file of
+            # run_tests lists the tests a ctest call selects, keeps this
+            # job's share of that list (.github/scripts/ci-shard.sh), with
+            # the canaries, which every job runs since each builds on its
+            # own runner, and runs exactly those by name. A file of
             # names, not ctest -I, whose extra numbers count within the
             # label-filtered list, and not a -R regex, which CTest
             # silently matches against nothing once it grows past about
@@ -774,10 +793,8 @@ jobs:
                 echo "::error::read $(wc -l < "$all") test names, CTest lists ${total:-none}"
                 exit 1
               fi
-              awk -v k="${{ matrix.shard }}" -v n="${{ matrix.shards }}" \
-                '(NR - k) % n == 0 ||
-                 /^(test_build_mode|test_byte_order|test_data_model|selftest_[a-z]+_canary)$/' \
-                "$all" > "$list"
+              .github/scripts/ci-shard.sh "${{ matrix.shard }}" \
+                "${{ matrix.shards }}" "$all" > "$list"
               echo "This shard runs $(wc -l < "$list") of these tests."
               ctest --preset "$preset" "$@" --tests-from-file "$list"
             }
