@@ -16,7 +16,9 @@
  * Gamepads use SDL's standard layout. The left stick moves the D-pad
  * when pad.directions allows it, with SameBoy's thresholds: a direction
  * is pressed past 0x4000 and released below 0x3000 (JOYSTICK_HIGH and
- * JOYSTICK_LOW, SDL/main.c).
+ * JOYSTICK_LOW, SDL/main.c). The two triggers, which SDL reports as axes
+ * from 0 to 32767 (ZL and ZR on a Switch Pro Controller), act as buttons
+ * with the same thresholds, so they can be bound like any other.
  *
  * Rumble (D24): the loop reports each frame's share of clocks with the
  * motor on; it plays on every gamepad as SDL_RumbleGamepad(pad, a, a,
@@ -276,7 +278,7 @@ static void key_event(gbs_app *app, const SDL_KeyboardEvent *k)
     update_held(app);
 }
 
-static void pad_button(gbs_app *app, SDL_GamepadButton b, int down)
+static void pad_button(gbs_app *app, int b, int down)
 {
     unsigned a;
 
@@ -301,11 +303,38 @@ static void pad_button(gbs_app *app, SDL_GamepadButton b, int down)
     update_held(app);
 }
 
-/* The left stick with hysteresis: one axis, its two directions. */
+int gbs_input_trigger(gbs_app *app, SDL_GamepadAxis axis, int value, int *down)
+{
+    unsigned i;
+
+    if (axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER)
+        i = 0;
+    else if (axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)
+        i = 1;
+    else
+        return GBS_PAD_NONE;
+    if (!app->trigger[i] && value > STICK_HIGH)
+        app->trigger[i] = 1;
+    else if (app->trigger[i] && value < STICK_LOW)
+        app->trigger[i] = 0;
+    else
+        return GBS_PAD_NONE;
+    *down = app->trigger[i];
+    return GBS_PAD_LEFT_TRIGGER + (int)i;
+}
+
+/* The left stick with hysteresis: one axis, its two directions; the
+ * triggers as buttons. */
 static void pad_axis(gbs_app *app, SDL_GamepadAxis axis, int value)
 {
     uint8_t minus, plus;
+    int down;
+    int trigger = gbs_input_trigger(app, axis, value, &down);
 
+    if (trigger != GBS_PAD_NONE) {
+        pad_button(app, trigger, down);
+        return;
+    }
     if (app->options.directions == GBS_DIRECTIONS_DPAD)
         return;
     if (axis == SDL_GAMEPAD_AXIS_LEFTX) {
@@ -352,6 +381,7 @@ static void pad_removed(gbs_app *app, SDL_JoystickID id)
     }
     /* What it held is let go. */
     SDL_memset(app->held_pad, 0, sizeof app->held_pad);
+    SDL_memset(app->trigger, 0, sizeof app->trigger);
     app->stick = 0;
     update_held(app);
 }
@@ -371,7 +401,7 @@ void gbs_input_event(gbs_app *app, const SDL_Event *e)
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
     case SDL_EVENT_GAMEPAD_BUTTON_UP:
-        pad_button(app, (SDL_GamepadButton)e->gbutton.button, e->gbutton.down);
+        pad_button(app, (int)e->gbutton.button, e->gbutton.down);
         break;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
         pad_axis(app, (SDL_GamepadAxis)e->gaxis.axis, e->gaxis.value);

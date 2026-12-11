@@ -192,6 +192,10 @@ int gbf_menu_line(const gbf_menu *m, unsigned row, char *out);
  * nothing there): a known limit, not imitated. */
 typedef struct gbf_menu_pad {
     int a, b, menu;
+    /* The button bound to Select empties a binding or a folder, as
+     * Backspace does, so a gamepad alone can clear one; A, B and the menu
+     * come first when they share its button. */
+    int clear;
 } gbf_menu_pad;
 
 /* Sets *in to what button does in the menu and returns 1, or returns 0

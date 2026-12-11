@@ -144,6 +144,31 @@ _Static_assert(GBS_HUD_RIGHT == 1u && GBS_HUD_TOP == 2u && GBS_HUD_OFF == 4u
 static const char *const direction_names[3] = {"dpad", "stick", "both"};
 static const char *const fast_mode_names[2] = {"hold", "toggle"};
 
+const char *gbs_pad_name(int control)
+{
+    if (control == GBS_PAD_LEFT_TRIGGER)
+        return SDL_GetGamepadStringForAxis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+    if (control == GBS_PAD_RIGHT_TRIGGER)
+        return SDL_GetGamepadStringForAxis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+    if (control < 0 || control >= GBS_PAD_LEFT_TRIGGER)
+        return NULL;
+    return SDL_GetGamepadStringForButton((SDL_GamepadButton)control);
+}
+
+int gbs_pad_parse(const char *name)
+{
+    if (*name == '\0')
+        return GBS_PAD_NONE;
+    switch (SDL_GetGamepadAxisFromString(name)) {
+    case SDL_GAMEPAD_AXIS_LEFT_TRIGGER:
+        return GBS_PAD_LEFT_TRIGGER;
+    case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER:
+        return GBS_PAD_RIGHT_TRIGGER;
+    default:
+        return (int)SDL_GetGamepadButtonFromString(name);
+    }
+}
+
 const char *gbs_action_name(gbs_action action)
 {
     return action_names[action];
@@ -268,8 +293,7 @@ static void read_options(gbs_app *app)
         o->keys[a] = parse_key(v != NULL ? v : "");
         (void)snprintf(key, sizeof key, "pad.%s", action_names[a]);
         v = gbf_settings_get(s, key);
-        o->pad[a] = v != NULL && *v != '\0' ? SDL_GetGamepadButtonFromString(v)
-                                            : SDL_GAMEPAD_BUTTON_INVALID;
+        o->pad[a] = v != NULL ? gbs_pad_parse(v) : GBS_PAD_NONE;
     }
     o->directions = (gbs_directions)pick(gbf_settings_get(s, "pad.directions"),
                                          direction_names, 3, 2);

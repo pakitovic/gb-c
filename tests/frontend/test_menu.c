@@ -754,11 +754,11 @@ enum {
 
 static void test_pad_buttons_follow_the_bindings(gbt_ctx *t)
 {
-    gbf_menu_pad xbox = {SOUTH, EAST, GUIDE};
-    gbf_menu_pad nintendo = {EAST, SOUTH, GUIDE};
-    gbf_menu_pad no_menu = {NORTH, WEST, -1};
-    gbf_menu_pad none = {-1, -1, -1};
-    gbf_menu_pad shared = {NORTH, NORTH, NORTH};
+    gbf_menu_pad xbox = {SOUTH, EAST, GUIDE, -1};
+    gbf_menu_pad nintendo = {EAST, SOUTH, GUIDE, -1};
+    gbf_menu_pad no_menu = {NORTH, WEST, -1, -1};
+    gbf_menu_pad none = {-1, -1, -1, -1};
+    gbf_menu_pad shared = {NORTH, NORTH, NORTH, NORTH};
     gbf_menu_input in = GBF_MENU_UP;
 
     /* The default layout: south enters, east and the menu go back. */
@@ -789,6 +789,23 @@ static void test_pad_buttons_follow_the_bindings(gbt_ctx *t)
               gbf_menu_pad_button(&shared, NORTH, &in) && in == GBF_MENU_ENTER);
 }
 
+/* The button bound to the Game Boy's Select clears a binding or a folder,
+ * as Backspace does on the keyboard, so a gamepad alone can empty one
+ * (maintainer's request, 2026-12-11). A, B and the menu come first. */
+static void test_pad_select_clears(gbt_ctx *t)
+{
+    gbf_menu_pad xbox = {SOUTH, EAST, GUIDE, BACK};
+    gbf_menu_pad on_a = {SOUTH, EAST, GUIDE, SOUTH};
+    gbf_menu_pad on_b = {SOUTH, EAST, GUIDE, EAST};
+    gbf_menu_input in = GBF_MENU_UP;
+
+    GBT_CHECK(t, gbf_menu_pad_button(&xbox, BACK, &in) && in == GBF_MENU_CLEAR);
+    GBT_CHECK(t, !gbf_menu_pad_button(&xbox, START, &in));
+    GBT_CHECK(t,
+              gbf_menu_pad_button(&on_a, SOUTH, &in) && in == GBF_MENU_ENTER);
+    GBT_CHECK(t, gbf_menu_pad_button(&on_b, EAST, &in) && in == GBF_MENU_BACK);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -815,6 +832,7 @@ int main(void)
         {"sizes are bounded", test_sizes_are_bounded},
         {"pad buttons follow the bindings",
          test_pad_buttons_follow_the_bindings},
+        {"pad select clears", test_pad_select_clears},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

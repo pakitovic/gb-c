@@ -513,6 +513,8 @@ int gbf_menu_pad_button(const gbf_menu_pad *pad, int button, gbf_menu_input *in)
         *in = GBF_MENU_ENTER;
     else if (button == pad->b || button == pad->menu)
         *in = GBF_MENU_BACK;
+    else if (button == pad->clear)
+        *in = GBF_MENU_CLEAR;
     else
         return 0;
     return 1;
