@@ -362,11 +362,7 @@ jobs:
           cat tier.txt >> "$GITHUB_OUTPUT"
           tier=$(sed -n 's/^tier=//p' tier.txt)
           # The macOS job alone for ci-macos.yml, every other job here.
-          matrix=$(jq -c --arg tier "$tier" --arg target "$TARGET" \
-            '[.[] | select(.tiers | index($tier))
-              | select((.name | startswith("macOS")) == ($target == "macos"))
-              | del(.tiers)]' \
-            .github/ci-matrix.json)
+          matrix=$(.github/scripts/ci-matrix.sh "$tier" "$TARGET")
           echo "Jobs of the $tier tier:"
           jq -r '.[].name' <<<"$matrix"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
