@@ -6,10 +6,10 @@
 #   - A job that failed, was cut by its time limit or was cancelled opens
 #     the event's issue, or adds a comment to it when it is already open.
 #   - A run with no such job closes the event's issue.
-#   - A macOS job that GitHub never gave a runner (cancelled with no runner
-#     and no steps) is only a warning: it is not the code's fault. When the
-#     macOS job has had no runner in the last three nightly runs, a third
-#     issue says so; it closes when a nightly macOS job gets a runner.
+#
+# The macOS job is not among them: it runs in a workflow of its own
+# (ci-macos.yml), which is read by hand and reports nothing (maintainer's
+# decision, 2026-12-11).
 #
 # Reads GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT,
 # GITHUB_EVENT_NAME, GITHUB_SERVER_URL and GITHUB_SHA, and calls gh (GH_TOKEN
@@ -30,7 +30,6 @@ schedule) what="the nightly run" title="CI: the nightly run is red" ;;
     exit 0
     ;;
 esac
-macos_title="CI: macOS has had no runner for three nights"
 
 # Every job of one attempt of a run, as one JSON array. The REST endpoint
 # returns at most 100 jobs a page.
@@ -44,11 +43,6 @@ run_jobs() {
     done
     printf '%s' "$all"
 }
-
-# The macOS jobs GitHub never gave a runner.
-no_runner='[.[] | select((.name | startswith("macOS"))
-    and .conclusion == "cancelled" and (.runner_id // 0) == 0
-    and ((.steps // []) | length) == 0)]'
 
 # The number of the open issue with this exact title, or nothing.
 open_issue() {
@@ -87,16 +81,10 @@ run_url="$GITHUB_SERVER_URL/$repo/actions/runs/$GITHUB_RUN_ID"
 jobs=$(run_jobs \
     "repos/$repo/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs")
 
-missing=$(jq "$no_runner | length" <<<"$jobs")
-bad=$(jq -r --arg self "$report_job" "($no_runner | map(.id)) as \$skip
-    | .[] | select(.name != \$self and (.id | IN(\$skip[]) | not)
-        and (.conclusion == \"failure\" or .conclusion == \"timed_out\"
-             or .conclusion == \"cancelled\"))
-    | \"- [\(.name)](\(.html_url)): \(.conclusion)\"" <<<"$jobs")
-
-if [ "$missing" -gt 0 ]; then
-    echo "::warning::GitHub gave the macOS job no runner; it did not run."
-fi
+bad=$(jq -r --arg self "$report_job" '.[] | select(.name != $self
+        and (.conclusion == "failure" or .conclusion == "timed_out"
+             or .conclusion == "cancelled"))
+    | "- [\(.name)](\(.html_url)): \(.conclusion)"' <<<"$jobs")
 
 if [ -n "$bad" ]; then
     raise "$title" "[This run]($run_url) of $what, at $GITHUB_SHA, is red:
@@ -108,30 +96,4 @@ No code change is merged while this issue is open (AGENTS.md, \"Way of
 working\"); a green run of $what closes it."
 else
     settle "$title" "[This run]($run_url) of $what, at $GITHUB_SHA, is green."
-fi
-
-# The macOS job is binding only on main and at night, so three nights
-# without a runner leave Apple Clang and the ARM64 machine unchecked.
-if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-    ran=$(jq '[.[] | select((.name | startswith("macOS"))
-        and (.runner_id // 0) != 0)] | length' <<<"$jobs")
-    if [ "$ran" -gt 0 ]; then
-        settle "$macos_title" "The macOS job of [this run]($run_url) got a runner."
-    elif [ "$missing" -gt 0 ]; then
-        nights=1
-        # The two nightly runs before this one.
-        for id in $("$GH" api \
-            "repos/$repo/actions/runs?event=schedule&per_page=10" \
-            --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)
-                   | .id] | .[0:2] | .[]"); do
-            earlier=$(run_jobs "repos/$repo/actions/runs/$id/jobs")
-            if [ "$(jq "$no_runner | length" <<<"$earlier")" -gt 0 ]; then
-                nights=$((nights + 1))
-            fi
-        done
-        echo "Nightly runs in a row with no macOS runner: $nights of 3."
-        if [ "$nights" -ge 3 ]; then
-            raise "$macos_title" "GitHub gave the macOS job no runner in the last three nightly runs, [this one]($run_url) included: Apple Clang and the ARM64 machine have not been checked in CI since. This issue does not block merges; it closes when a nightly macOS job gets a runner."
-        fi
-    fi
 fi

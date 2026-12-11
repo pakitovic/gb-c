@@ -34,9 +34,19 @@
 # it (see concurrency). A red full run on main, or a red nightly run, opens
 # an issue, and the next green one closes it (the report job,
 # .github/scripts/report-ci.sh); no code change is merged while it is open
-# (AGENTS.md, "Way of working"). A macOS job that GitHub gave no runner,
-# which made 28 of the 35 red runs up to then, is a warning there, not a
-# fault, and gets an issue of its own after three nightly runs in a row.
+# (AGENTS.md, "Way of working").
+#
+# macOS runs apart (maintainer's decisions, 2026-12-11). GitHub's macOS
+# runner queue sometimes gives a run no runner at all, which made 28 of
+# the 35 red runs counted when the tiers were made: the run showed as
+# failed, on main and at night, for something no code caused. The macOS
+# job is still a job of this file, with the same steps, but a workflow of
+# its own starts it, .github/workflows/ci-macos.yml, which calls this one
+# with the input target set to macos: the changes job then keeps only the
+# macOS job of the tier, and no other job runs; with no target the macOS
+# job is left out. So the run named CI is red only for what the other
+# targets found. The run named CI macOS is there to be read by hand: it
+# opens no issue and stops no merge.
 #
 # The rest of this header describes the full tier.
 #
@@ -234,15 +244,14 @@
 # MinGW-w64 is the GCC toolchain most Windows builds of libretro cores use.
 # MSVC implements ASan but not UBSan; MinGW-w64 GCC ships neither.
 #
-# The macOS job is informative on pull requests: GitHub's macOS runner queue
-# is unpredictable (0-10 minutes when a runner is assigned, and some runs sat
-# queued for 15 minutes before being cancelled), while the Linux jobs already
-# cover its machine model (LE, LP64, signed char) and Clang. On a pull request
-# it still runs, but a failure does not fail the run, unless the pull request
-# touches what is platform-sensitive: the CMake build (CMakeLists.txt, *.cmake,
-# CMakePresets.json, toolchain files), this workflow, or tools/ (which builds
-# third-party code such as SameBoy). On main (push and the nightly run) it is
-# as binding as every other job.
+# The macOS job is informative: GitHub's macOS runner queue is
+# unpredictable (0-10 minutes when a runner is assigned, and some runs sat
+# queued for 15 minutes before being cancelled), while the Linux jobs
+# already cover its machine model (LE, LP64, signed char) and Clang. It
+# runs in the workflow CI macOS (see "macOS runs apart" above), where a
+# failure is looked at by hand and blocks nothing. On a pull request that
+# is not platform-sensitive its name also says so and its failure does not
+# fail that run (matrix.informative_on_prs).
 
 name: CI
 
@@ -253,7 +262,15 @@ on:
   # Called by ci-full-label.yml when the label full-ci is added to a pull
   # request. The event is not handled here, since a run for any other
   # label would check nothing and still be the commit's newest, green run.
+  # Also called by ci-macos.yml, for the macOS job alone (target).
   workflow_call:
+    inputs:
+      target:
+        description: >-
+          Empty for every job of the tier but macOS, macos for the macOS
+          job alone
+        type: string
+        default: ''
   # A manual run takes the tier it is asked for: the full one on any
   # branch, or the fast one, to measure it or to repeat a pull request's.
   workflow_dispatch:
@@ -264,8 +281,8 @@ on:
         options: [full, fast]
         default: full
   # Nightly run on main (scheduled runs always use the default branch), so
-  # the macOS job, informative on pull requests, is checked at least once a
-  # day, and so dead or changed asset sources show up even without commits.
+  # every target is checked at least once a day (ci-macos.yml runs the
+  # macOS job at the same minute), and so dead or changed asset sources show up even without commits.
   # An off-the-hour minute, because GitHub delays runs scheduled at :00.
   schedule:
     - cron: '23 3 * * *'
@@ -278,7 +295,9 @@ concurrency:
   # github.ref, from cancelling each other. A run called for the label
   # full-ci has the caller's workflow name, so a group of its own, and
   # does not cancel the pull request's run in progress.
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  # The target keeps the two calls of ci-full-label.yml, every job but
+  # macOS and macOS alone, from cancelling each other.
+  group: ${{ github.workflow }}-${{ inputs.target }}-${{ github.event_name }}-${{ github.ref }}
   # A new push to a pull request replaces its run. On main the run in
   # progress finishes and only the newest push waits behind it (GitHub
   # keeps one pending run a group), so main is verified in batches and no
@@ -289,7 +308,7 @@ jobs:
   # Picks the run's tier and its jobs (see "Tiers" in the header), and
   # decides whether a pull request is platform-sensitive. Every event but a
   # pull request runs the full tier, and so does a failure to list the
-  # files: when in doubt, everything runs and the macOS job stays binding.
+  # files: when in doubt, everything runs.
   # .github/scripts/ci-tier.sh holds the rules, with their tests beside it.
   changes:
     name: Tier and platform-sensitive changes
@@ -313,6 +332,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           DISPATCH_TIER: ${{ inputs.tier }}
+          TARGET: ${{ inputs.target }}
         run: |
           files=
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
@@ -344,9 +364,8 @@ jobs:
           cat tier.txt
           cat tier.txt >> "$GITHUB_OUTPUT"
           tier=$(sed -n 's/^tier=//p' tier.txt)
-          matrix=$(jq -c --arg tier "$tier" \
-            '[.[] | select(.tiers | index($tier)) | del(.tiers)]' \
-            .github/ci-matrix.json)
+          # The macOS job alone for ci-macos.yml, every other job here.
+          matrix=$(.github/scripts/ci-matrix.sh "$tier" "$TARGET")
           echo "Jobs of the $tier tier:"
           jq -r '.[].name' <<<"$matrix"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
@@ -358,6 +377,7 @@ jobs:
   # Format before committing with
   #   git ls-files '*.c' '*.h' '*.cpp' | xargs clang-format -i
   format:
+    if: inputs.target != 'macos'
     name: Code format (clang-format 21.1.8)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -408,7 +428,9 @@ jobs:
   #     | sort -u | xargs clang-tidy -p build/dev --quiet
   tidy:
     needs: changes
-    if: needs.changes.outputs.tier == 'fast' || needs.changes.outputs.tier == 'full'
+    if: >-
+      inputs.target != 'macos' && (needs.changes.outputs.tier == 'fast'
+      || needs.changes.outputs.tier == 'full')
     name: Static analysis (clang-tidy 21.1.6)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -482,8 +504,9 @@ jobs:
 
   build-test:
     needs: changes
-    # The docs tier has no jobs.
-    if: needs.changes.outputs.tier == 'fast' || needs.changes.outputs.tier == 'full'
+    # The docs tier has no jobs, and neither has the macOS workflow in the
+    # fast tier: an empty matrix would be an error.
+    if: needs.changes.outputs.matrix != '[]'
     # Informative jobs say so in their name, so the checks list tells them
     # apart from the binding ones.
     name: >-
@@ -840,7 +863,9 @@ jobs:
   # its tests beside it.
   rom-suites:
     needs: changes
-    if: needs.changes.outputs.tier == 'fast' || needs.changes.outputs.tier == 'full'
+    if: >-
+      inputs.target != 'macos' && (needs.changes.outputs.tier == 'fast'
+      || needs.changes.outputs.tier == 'full')
     name: ROM suites
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -878,7 +903,10 @@ jobs:
   report:
     name: Report
     needs: [format, tidy, build-test, rom-suites]
-    if: always() && (github.event_name == 'push' || github.event_name == 'schedule')
+    # Not for the macOS workflow, which reports nothing.
+    if: >-
+      always() && inputs.target != 'macos'
+      && (github.event_name == 'push' || github.event_name == 'schedule')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

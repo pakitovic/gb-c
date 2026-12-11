@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests ci-tier.sh and the tiers of ci-matrix.json. Run from anywhere:
+# Tests ci-tier.sh, ci-matrix.sh and the tiers of ci-matrix.json. Run from anywhere:
 # .github/scripts/test-ci-tier.sh
 set -euo pipefail
 
@@ -118,6 +118,37 @@ expect "no full job tests the sanitizers and the plain presets at once" \
 expect "a build-only preset is one of the job's presets" \
     'all(.[] | select(.build_only);
          (.build_only | split(" ")) - (.presets | split(" ")) | length == 0)'
+
+# The jobs of a run (ci-matrix.sh): the run named CI takes every job of
+# its tier but macOS, and CI macOS takes the macOS job alone.
+jobs() { "$here/ci-matrix.sh" "$@" 2> /dev/null; }
+judge() { # name jq-filter tier target
+    if jobs "$3" "$4" | jq -e "$2" > /dev/null; then
+        echo "ok   $1"
+    else
+        echo "FAIL $1"
+        failures=$((failures + 1))
+    fi
+}
+macos='map(select(.name | startswith("macOS"))) | length'
+full=$(jq '[.[] | select(.tiers | index("full"))] | length' "$matrix")
+judge "CI, full tier: every job but the macOS one" \
+    "($macos) == 0 and length == $full - 1" full ""
+judge "CI macOS, full tier: the macOS job alone" \
+    "($macos) == 1 and length == 1" full macos
+judge "CI, fast tier: jobs, none of them macOS" \
+    "($macos) == 0 and length > 5" fast ""
+judge "CI macOS, fast tier: no job" 'length == 0' fast macos
+judge "the docs tier has no job" 'length == 0' docs ""
+judge "the docs tier has no macOS job" 'length == 0' docs macos
+judge "a job goes to the matrix without its tiers" \
+    'all(.[]; has("tiers") | not)' full ""
+if jobs full linux > /dev/null; then
+    echo "FAIL an unknown target is an error"
+    failures=$((failures + 1))
+else
+    echo "ok   an unknown target is an error"
+fi
 
 [ "$failures" -eq 0 ] || exit 1
 echo "All ci-tier.sh tests passed."
