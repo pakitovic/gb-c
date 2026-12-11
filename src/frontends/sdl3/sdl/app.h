@@ -86,6 +86,14 @@ typedef enum gbs_action {
 #define GBS_MOD_ALT     0x2u
 #define GBS_MOD_SHIFT   0x4u
 
+/* A gamepad control an action is bound to: an SDL_GamepadButton, or one
+ * of the two triggers, which SDL reports as axes (on the Switch Pro
+ * Controller ZL and ZR, digital as they are) and the player takes as
+ * buttons pressed past a threshold (input.c); GBS_PAD_NONE unbound. */
+#define GBS_PAD_NONE          ((int)SDL_GAMEPAD_BUTTON_INVALID)
+#define GBS_PAD_LEFT_TRIGGER  ((int)SDL_GAMEPAD_BUTTON_COUNT)
+#define GBS_PAD_RIGHT_TRIGGER (GBS_PAD_LEFT_TRIGGER + 1)
+
 typedef struct gbs_key {
     SDL_Scancode scancode; /* SDL_SCANCODE_UNKNOWN: unbound */
     unsigned mods;
@@ -107,7 +115,7 @@ typedef enum gbs_directions {
 
 typedef struct gbs_options {
     gbs_key keys[GBS_ACTION_COUNT];
-    SDL_GamepadButton pad[GBS_ACTION_COUNT]; /* SDL_GAMEPAD_BUTTON_INVALID */
+    int pad[GBS_ACTION_COUNT]; /* a control (GBS_PAD_*), or GBS_PAD_NONE */
     gbs_directions directions;
     unsigned rumble; /* 0 off, 1 weak, 2 strong (D24) */
     unsigned scale;  /* window scale, 1-8 */
@@ -166,9 +174,10 @@ typedef struct gbs_app {
     /* Input */
     uint8_t held_key[GBS_ACTION_COUNT];
     uint8_t held_pad[GBS_ACTION_COUNT];
-    uint8_t stick;       /* GB_BUTTON_* directions from the left stick */
-    int fast, rewinding; /* the pause is the loop's (gbf_loop_paused()) */
-    int fast_latched;    /* fast forward turned on, with fast_toggle */
+    uint8_t stick;            /* GB_BUTTON_* directions from the left stick */
+    unsigned char trigger[2]; /* the triggers pressed (gbf_pad_trigger) */
+    int fast, rewinding;      /* the pause is the loop's (gbf_loop_paused()) */
+    int fast_latched;         /* fast forward turned on, with fast_toggle */
     uint8_t layers, muted;
 
     /* The menu (menu.c) */
@@ -222,6 +231,11 @@ void gbs_input_rumble(void *user, uint32_t share);
 void gbs_input_quit(gbs_app *app);
 /* GBS_MOD_* of SDL's modifiers. */
 unsigned gbs_input_mods(SDL_Keymod mod);
+/* A trigger's axis moved: its control (GBS_PAD_*_TRIGGER) when it crossed
+ * the press or release threshold, with *down set, else GBS_PAD_NONE. The
+ * menu and the game share the state, so a trigger held while the menu
+ * opens or closes is not pressed twice. */
+int gbs_input_trigger(gbs_app *app, SDL_GamepadAxis axis, int value, int *down);
 /* Lets go of every key and button held (the menu opened). */
 void gbs_input_release(gbs_app *app);
 void gbs_input_open_dialog(gbs_app *app);
@@ -249,6 +263,11 @@ void gbs_config_save(gbs_app *app);
 /* Sets an option of the file and writes the file. */
 void gbs_config_set_int(gbs_app *app, const char *key, long value);
 const char *gbs_action_name(gbs_action action);
+/* A gamepad control's settings name (SDL's, "lefttrigger" and
+ * "righttrigger" for the triggers) and back; NULL or GBS_PAD_NONE when
+ * there is none. */
+const char *gbs_pad_name(int control);
+int gbs_pad_parse(const char *name);
 /* The binding text of a key with GBS_MOD_* mods, as the file holds it. */
 void gbs_config_format_key(SDL_Scancode scancode, unsigned mods, char *out,
                            size_t size);

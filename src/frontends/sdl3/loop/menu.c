@@ -505,6 +505,14 @@ int gbf_menu_line(const gbf_menu *m, unsigned row, char *out)
     return i == sel;
 }
 
+const char *gbf_menu_selected_key(const gbf_menu *m)
+{
+    const gbf_menu_page *p = page_of(m);
+    unsigned sel = m->stack[m->depth].selection;
+
+    return m->open && sel != NO_ITEM ? p->items[sel].key : NULL;
+}
+
 int gbf_menu_pad_button(const gbf_menu_pad *pad, int button, gbf_menu_input *in)
 {
     if (button < 0)
@@ -513,6 +521,19 @@ int gbf_menu_pad_button(const gbf_menu_pad *pad, int button, gbf_menu_input *in)
         *in = GBF_MENU_ENTER;
     else if (button == pad->b || button == pad->menu)
         *in = GBF_MENU_BACK;
+    else if (button == pad->clear)
+        *in = GBF_MENU_CLEAR;
+    else
+        return 0;
+    return 1;
+}
+
+int gbf_pad_trigger(unsigned char *pressed, int value)
+{
+    if (!*pressed && value > GBF_PAD_PRESS)
+        *pressed = 1;
+    else if (*pressed && value < GBF_PAD_RELEASE)
+        *pressed = 0;
     else
         return 0;
     return 1;
