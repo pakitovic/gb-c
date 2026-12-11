@@ -128,6 +128,15 @@ gb_persist_state_open(const uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE],
 gb_persist_status gb_persist_sav_path(const char *rom_path, const char *dir,
                                       char *out, size_t out_size);
 
+/* Writes into out the name of save-state slot (0 to 9) of the ROM at
+ * rom_path: as gb_persist_sav_path(), with ".s0" to ".s9" in place of
+ * ".sav", as SameBoy's SDL frontend names its slots (SDL/main.c,
+ * handle_pending_command(); docs/research/phase-11.md, D6).
+ * INVALID_ARGUMENT for a slot above 9, else as gb_persist_sav_path(). */
+gb_persist_status gb_persist_state_path(const char *rom_path, const char *dir,
+                                        unsigned slot, char *out,
+                                        size_t out_size);
+
 /* Reads the whole file at path into buffer and its length into *size.
  * NOT_FOUND when there is no such file; TOO_LARGE when it is longer than
  * capacity, with buffer holding its first capacity bytes. */
