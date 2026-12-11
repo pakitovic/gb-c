@@ -57,7 +57,9 @@ enum {
     DO_LAYER_BG,
     DO_LAYER_WINDOW,
     DO_LAYER_OBJ,
-    DO_CH1 /* to DO_CH1 + 3 */
+    DO_CH1,                            /* to DO_CH1 + 3 */
+    DO_SAVE_STATE = DO_CH1 + 4,        /* to DO_SAVE_STATE + 9 */
+    DO_LOAD_STATE = DO_SAVE_STATE + 10 /* to DO_LOAD_STATE + 9 */
 };
 
 enum {
@@ -70,6 +72,8 @@ enum {
     PAGE_KEYBOARD,
     PAGE_GAMEPAD,
     PAGE_DEBUG,
+    PAGE_SAVE_STATE,
+    PAGE_LOAD_STATE,
     PAGE_COUNT
 };
 
@@ -126,10 +130,32 @@ static const char *const rumble_values[] = {"off", "weak", "strong"};
 static const char *const rumble_names[] = {"Off", "Weak", "Strong"};
 
 static const gbf_menu_item root_items[] = {
-    ACTION("Resume", DO_RESUME),      ACTION("Open ROM", DO_OPEN),
-    PAGE("Recent ROMs", PAGE_RECENT), PAGE("Options", PAGE_OPTIONS),
-    PAGE("Debug", PAGE_DEBUG),        ACTION("Reset", DO_RESET),
+    ACTION("Resume", DO_RESUME),
+    ACTION("Open ROM", DO_OPEN),
+    PAGE("Save state", PAGE_SAVE_STATE),
+    PAGE("Load state", PAGE_LOAD_STATE),
+    PAGE("Recent ROMs", PAGE_RECENT),
+    PAGE("Options", PAGE_OPTIONS),
+    PAGE("Debug", PAGE_DEBUG),
+    ACTION("Reset", DO_RESET),
     ACTION("Quit", DO_QUIT),
+};
+
+/* The ten slots (slots.c; docs/research/phase-11.md, D6). */
+static const gbf_menu_item save_state_items[] = {
+    ACTION("Slot 0", DO_SAVE_STATE),     ACTION("Slot 1", DO_SAVE_STATE + 1),
+    ACTION("Slot 2", DO_SAVE_STATE + 2), ACTION("Slot 3", DO_SAVE_STATE + 3),
+    ACTION("Slot 4", DO_SAVE_STATE + 4), ACTION("Slot 5", DO_SAVE_STATE + 5),
+    ACTION("Slot 6", DO_SAVE_STATE + 6), ACTION("Slot 7", DO_SAVE_STATE + 7),
+    ACTION("Slot 8", DO_SAVE_STATE + 8), ACTION("Slot 9", DO_SAVE_STATE + 9),
+};
+
+static const gbf_menu_item load_state_items[] = {
+    ACTION("Slot 0", DO_LOAD_STATE),     ACTION("Slot 1", DO_LOAD_STATE + 1),
+    ACTION("Slot 2", DO_LOAD_STATE + 2), ACTION("Slot 3", DO_LOAD_STATE + 3),
+    ACTION("Slot 4", DO_LOAD_STATE + 4), ACTION("Slot 5", DO_LOAD_STATE + 5),
+    ACTION("Slot 6", DO_LOAD_STATE + 6), ACTION("Slot 7", DO_LOAD_STATE + 7),
+    ACTION("Slot 8", DO_LOAD_STATE + 8), ACTION("Slot 9", DO_LOAD_STATE + 9),
 };
 
 static const gbf_menu_item recent_items[] = {
@@ -216,6 +242,26 @@ static const gbf_menu_item keyboard_items[] = {
     BINDING("Ch 2", "key.ch2"),
     BINDING("Ch 3", "key.ch3"),
     BINDING("Ch 4", "key.ch4"),
+    BINDING("Save 0", "key.save_state_0"),
+    BINDING("Save 1", "key.save_state_1"),
+    BINDING("Save 2", "key.save_state_2"),
+    BINDING("Save 3", "key.save_state_3"),
+    BINDING("Save 4", "key.save_state_4"),
+    BINDING("Save 5", "key.save_state_5"),
+    BINDING("Save 6", "key.save_state_6"),
+    BINDING("Save 7", "key.save_state_7"),
+    BINDING("Save 8", "key.save_state_8"),
+    BINDING("Save 9", "key.save_state_9"),
+    BINDING("Load 0", "key.load_state_0"),
+    BINDING("Load 1", "key.load_state_1"),
+    BINDING("Load 2", "key.load_state_2"),
+    BINDING("Load 3", "key.load_state_3"),
+    BINDING("Load 4", "key.load_state_4"),
+    BINDING("Load 5", "key.load_state_5"),
+    BINDING("Load 6", "key.load_state_6"),
+    BINDING("Load 7", "key.load_state_7"),
+    BINDING("Load 8", "key.load_state_8"),
+    BINDING("Load 9", "key.load_state_9"),
     BINDING("Quit", "key.quit"),
     BINDING("Menu", "key.menu"),
 };
@@ -247,6 +293,26 @@ static const gbf_menu_item gamepad_items[] = {
     BINDING("Ch 2", "pad.ch2"),
     BINDING("Ch 3", "pad.ch3"),
     BINDING("Ch 4", "pad.ch4"),
+    BINDING("Save 0", "pad.save_state_0"),
+    BINDING("Save 1", "pad.save_state_1"),
+    BINDING("Save 2", "pad.save_state_2"),
+    BINDING("Save 3", "pad.save_state_3"),
+    BINDING("Save 4", "pad.save_state_4"),
+    BINDING("Save 5", "pad.save_state_5"),
+    BINDING("Save 6", "pad.save_state_6"),
+    BINDING("Save 7", "pad.save_state_7"),
+    BINDING("Save 8", "pad.save_state_8"),
+    BINDING("Save 9", "pad.save_state_9"),
+    BINDING("Load 0", "pad.load_state_0"),
+    BINDING("Load 1", "pad.load_state_1"),
+    BINDING("Load 2", "pad.load_state_2"),
+    BINDING("Load 3", "pad.load_state_3"),
+    BINDING("Load 4", "pad.load_state_4"),
+    BINDING("Load 5", "pad.load_state_5"),
+    BINDING("Load 6", "pad.load_state_6"),
+    BINDING("Load 7", "pad.load_state_7"),
+    BINDING("Load 8", "pad.load_state_8"),
+    BINDING("Load 9", "pad.load_state_9"),
     BINDING("Quit", "pad.quit"),
     BINDING("Menu", "pad.menu"),
 };
@@ -261,11 +327,17 @@ static const gbf_menu_item debug_items[] = {
 #define PAGE_OF(title, items) {(title), (items), (unsigned)SDL_arraysize(items)}
 
 static const gbf_menu_page pages[PAGE_COUNT] = {
-    PAGE_OF("gb-c", root_items),         PAGE_OF("Recent ROMs", recent_items),
-    PAGE_OF("Options", options_items),   PAGE_OF("Video", video_items),
-    PAGE_OF("Sound", sound_items),       PAGE_OF("Emulation", emulation_items),
-    PAGE_OF("Keyboard", keyboard_items), PAGE_OF("Gamepad", gamepad_items),
+    PAGE_OF("gb-c", root_items),
+    PAGE_OF("Recent ROMs", recent_items),
+    PAGE_OF("Options", options_items),
+    PAGE_OF("Video", video_items),
+    PAGE_OF("Sound", sound_items),
+    PAGE_OF("Emulation", emulation_items),
+    PAGE_OF("Keyboard", keyboard_items),
+    PAGE_OF("Gamepad", gamepad_items),
     PAGE_OF("Debug", debug_items),
+    PAGE_OF("Save state", save_state_items),
+    PAGE_OF("Load state", load_state_items),
 };
 
 _Static_assert(SDL_arraysize(recent_items) == GBF_SETTINGS_RECENT,
@@ -373,6 +445,14 @@ static void handle(gbs_app *app, gbf_menu_event e)
             gbs_input_toggle_layer(app, layer[e.id - DO_LAYER_BG]);
         } else if (e.id >= DO_CH1 && e.id < DO_CH1 + 4u) {
             gbs_input_toggle_channel(app, e.id - DO_CH1);
+        } else if (e.id >= DO_SAVE_STATE && e.id < DO_LOAD_STATE + 10u) {
+            /* Back to the game, as a hotkey leaves it, so its message
+             * shows; a pause the player set stays (Back's rule). */
+            gbs_menu_close(app);
+            if (e.id < DO_LOAD_STATE)
+                gbs_save_state(app, e.id - DO_SAVE_STATE);
+            else
+                gbs_load_state(app, e.id - DO_LOAD_STATE);
         }
         break;
     case GBF_MENU_OPEN:

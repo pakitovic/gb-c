@@ -101,6 +101,8 @@ int gbs_open_rom(gbs_app *app, const char *path)
     }
     app->rom_live = next;
     app->have_rom = 1;
+    /* The ROM's fingerprint for the save-state slots (slots.c, D18). */
+    gb_persist_sha256(app->rom[next], size, app->rom_sha256);
     memcpy(app->rom_path, path, strlen(path) + 1u);
     s = gbf_battery_open(
         app->battery, gbf_loop_core(app->loop), path,

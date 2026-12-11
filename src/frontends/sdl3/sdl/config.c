@@ -57,13 +57,22 @@
 static const char boot_sha256[] =
     "cf053eccb4ccafff9e67339d4e78e98dce7d1ed59be819d2a1ba2232c6fce1c7";
 
+/* clang-format off */
 static const char *const action_names[GBS_ACTION_COUNT] = {
     "right", "left",     "up",           "down",         "a",
     "b",     "select",   "start",        "fast_forward", "rewind",
     "pause", "reset",    "open",         "fullscreen",   "screenshot",
     "mute",  "layer_bg", "layer_window", "layer_obj",    "ch1",
-    "ch2",   "ch3",      "ch4",          "quit",         "menu",
+    "ch2",   "ch3",      "ch4",
+    "save_state_0", "save_state_1", "save_state_2", "save_state_3",
+    "save_state_4", "save_state_5", "save_state_6", "save_state_7",
+    "save_state_8", "save_state_9",
+    "load_state_0", "load_state_1", "load_state_2", "load_state_3",
+    "load_state_4", "load_state_5", "load_state_6", "load_state_7",
+    "load_state_8", "load_state_9",
+    "quit",  "menu",
 };
+/* clang-format on */
 
 #ifdef __APPLE__
 #define SCREENSHOT_KEY "Mod+S"       /* SameBoy: Cmd+S on macOS */
@@ -73,12 +82,22 @@ static const char *const action_names[GBS_ACTION_COUNT] = {
 #define MUTE_KEY       "Mod+M"
 #endif
 
+/* The slots as SameBoy's SDL frontend binds them: Mod+N saves slot N,
+ * Mod+Shift+N loads it (SDL/main.c, handle_events()). */
+/* clang-format off */
 static const char *const default_keys[GBS_ACTION_COUNT] = {
     "Right",        "Left",   "Up",    "Down",   "X",     "Z",     "Backspace",
     "Return",       "Space",  "Tab",   "Mod+P",  "Mod+R", "Mod+O", "Mod+F",
     SCREENSHOT_KEY, MUTE_KEY, "Alt+B", "Alt+W",  "Alt+O", "Alt+1", "Alt+2",
-    "Alt+3",        "Alt+4",  "Mod+Q", "Escape",
+    "Alt+3",        "Alt+4",
+    "Mod+0", "Mod+1", "Mod+2", "Mod+3", "Mod+4",
+    "Mod+5", "Mod+6", "Mod+7", "Mod+8", "Mod+9",
+    "Mod+Shift+0", "Mod+Shift+1", "Mod+Shift+2", "Mod+Shift+3",
+    "Mod+Shift+4", "Mod+Shift+5", "Mod+Shift+6", "Mod+Shift+7",
+    "Mod+Shift+8", "Mod+Shift+9",
+    "Mod+Q",        "Escape",
 };
+/* clang-format on */
 
 /* SDL's standard layout: A south, B east (SameBoy's defaults). */
 static const char *const default_pad[GBS_ACTION_COUNT] = {
@@ -105,7 +124,11 @@ static const char *const default_pad[GBS_ACTION_COUNT] = {
     "",
     "",
     "",
-    "",
+    /* clang-format off */
+    "", "", "", "", "", "", "", "", "", "", /* save_state_0-9 */
+    "", "", "", "", "", "", "", "", "", "", /* load_state_0-9 */
+    /* clang-format on */
+    "", /* quit */
     "guide",
 };
 
