@@ -37,7 +37,9 @@
  * the "-e<n>" ones instead run the two writes at the STAT vector itself
  * after n NOPs, with HL = $FF40 kept by the main loop, so they land as
  * mode 3 starts, where SCX % 8 (0-7 over the frames) moves pixel 0 against
- * them. The palette ROMs
+ * them. The "objects-lcdc2", "-lcdc3", "-lcdc4" and "-lcdc6" ROMs toggle
+ * one of the fetcher's LCDC bits and set it back (docs/research/
+ * phase-12.md, D6). The palette ROMs
  * ("palette-*", "objects-bgp", "objects-obp0", "objects-obp1") write
  * BGP, OBP0 or OBP1 mid-line: the DMG palette write conflict (rung 5's
  * fourth part).
@@ -179,6 +181,16 @@ static const object_rom object_roms[OBJECT_ROM_COUNT] = {
     {"objects-lcdc1-p28", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 28u, 1},
     {"objects-lcdc1-p29", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 29u, 1},
     {"objects-lcdc1-p30", 0x40u, 0x91u, 0x93u, 1u, 0x93u, 200u, 0u, 0, 30u, 1},
+    /* The fetcher's LCDC bits toggled mid-line and set back, one ROM per
+     * bit (docs/research/phase-12.md, D6): where each write lands on the
+     * DMG-B, 1 clock before its M-cycle as SameBoy's. LCDC.2 over 8x16
+     * objects; LCDC.3 and LCDC.6 over the two maps, which hold different
+     * tiles, LCDC.6 with the window on; LCDC.4 with tiles 1-3 of the
+     * $9000 tile data filled too (video_setup). */
+    {"objects-lcdc2", 0x40u, 0x93u, 0x97u, 2u, 0x97u, 200u, 0u, 0, 0u, 0},
+    {"objects-lcdc3", 0x40u, 0x9Bu, 0x93u, 2u, 0x93u, 200u, 0u, 0, 0u, 0},
+    {"objects-lcdc4", 0x40u, 0x83u, 0x93u, 2u, 0x93u, 200u, 0u, 0, 0u, 0},
+    {"objects-lcdc6", 0x40u, 0xB3u, 0xF3u, 2u, 0xF3u, 0u, 47u, 0, 0u, 0},
 };
 
 /* --- A minimal assembler -------------------------------------------------- */
@@ -262,8 +274,11 @@ static void fill_map(as *a, uint8_t addr_hi, uint8_t mask, uint8_t tile)
 }
 
 /* Waits for VBlank, turns the LCD off, writes the tiles, both maps and
- * the registers, and clears the frame counters. */
-static void video_setup(as *a, uint8_t wy)
+ * the registers, and clears the frame counters. With tiles_9000, tiles
+ * 1-3 of the $9000 tile data, which LCDC.4 clear selects for the
+ * background and the window, get the same rows with their two bit planes
+ * swapped, so a fetch that reads one plane from each area shows. */
+static void video_setup(as *a, uint8_t wy, int tiles_9000)
 {
     static const uint8_t tile1_lo[2] = {0x0Fu, 0x33u};
     static const uint8_t tile2_lo[2] = {0xF0u, 0x3Cu};
@@ -295,6 +310,28 @@ static void video_setup(as *a, uint8_t wy)
         db2(a, 0x3Eu, 0x18u);
         db(a, 0x22u);
     }
+    if (tiles_9000) {
+        db(a, 0x21u); /* LD HL,$9010 */
+        db2(a, 0x10u, 0x90u);
+        for (row = 0; row < 8u; row++) {
+            db2(a, 0x3Eu, 0x55u);
+            db(a, 0x22u);
+            db2(a, 0x3Eu, tile1_lo[row & 1u]);
+            db(a, 0x22u);
+        }
+        for (row = 0; row < 8u; row++) {
+            db2(a, 0x3Eu, tile2_hi[row & 1u]);
+            db(a, 0x22u);
+            db2(a, 0x3Eu, tile2_lo[row & 1u]);
+            db(a, 0x22u);
+        }
+        for (row = 0; row < 8u; row++) {
+            db2(a, 0x3Eu, 0x18u);
+            db(a, 0x22u);
+            db2(a, 0x3Eu, 0x81u);
+            db(a, 0x22u);
+        }
+    }
     fill_map(a, 0x98u, 3u, 1u);
     fill_map(a, 0x9Cu, 7u, 2u);
     ldh_write(a, 0x47u, 0xE4u); /* BGP */
@@ -325,7 +362,7 @@ static void start(as *a, uint8_t ie, uint8_t lcdc)
 
 static void setup(as *a, const window_rom *r)
 {
-    video_setup(a, r->wy);
+    video_setup(a, r->wy, 0);
     start(a, 0x02u, r->lcdc); /* IE: STAT */
 }
 
@@ -468,7 +505,8 @@ static void object_setup(as *a, const object_rom *r)
 {
     unsigned g, k;
 
-    video_setup(a, r->wy);
+    /* A ROM that toggles LCDC.4 fills the tile data the clear bit selects. */
+    video_setup(a, r->wy, r->reg == 0x40u && ((r->v1 ^ r->v2) & 0x10u) != 0u);
     ldh_write(a, 0x48u, 0xE4u);
     ldh_write(a, 0x49u, 0x1Bu);
     ldh_write(a, 0x4Bu, r->wx);

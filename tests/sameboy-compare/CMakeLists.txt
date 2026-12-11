@@ -89,7 +89,11 @@ set(gb_sc_tests
 # power-on. 1,700 frames cover the boot ROM (about 334) and the sweep of
 # WX, or of the objects' X, 0-167 against SCX 0-7 (1,344). Same list as
 # ppu_rom.c. The objects-lcdc1-* ROMs are the LCDC.1 object fetch abort
-# (phase-4.md, D8) and its early clear (docs/HACKS.md, H1).
+# (phase-4.md, D8) and its early clear (docs/HACKS.md, H1). The
+# objects-lcdc2, -lcdc3, -lcdc4 and -lcdc6 ROMs pin where the DMG-B lands
+# the fetcher's LCDC bits, 1 clock before the M-cycle as SameBoy's: with
+# the DMG-C's landing on the DMG-B they turn red
+# (docs/research/phase-12.md, D6).
 set(gb_sc_window_roms
   window-sweep-8 window-sweep-9 window-sweep-10 window-sweep-11
   window-lcdc5-1 window-lcdc5-2 window-lcdc5-3 window-lcdc5-4
@@ -107,7 +111,8 @@ set(gb_sc_window_roms
   objects-lcdc1-e17 objects-lcdc1-e18 objects-lcdc1-e19 objects-lcdc1-e20
   objects-lcdc1-p21 objects-lcdc1-p22 objects-lcdc1-p23 objects-lcdc1-p24
   objects-lcdc1-p25 objects-lcdc1-p26 objects-lcdc1-p27 objects-lcdc1-p28
-  objects-lcdc1-p29 objects-lcdc1-p30)
+  objects-lcdc1-p29 objects-lcdc1-p30
+  objects-lcdc2 objects-lcdc3 objects-lcdc4 objects-lcdc6)
 set(gb_sc_window_tests "")
 foreach(rom IN LISTS gb_sc_window_roms)
   list(APPEND gb_sc_window_tests sameboy_frames_${rom})
@@ -1175,6 +1180,11 @@ set_tests_properties(sameboy_compare_cpu_instrs
   LABELS "phase4;sameboy-compare;gate")
 set_tests_properties(${gb_sc_window_tests} ${gb_sc_dispatch_tests}
   PROPERTIES LABELS "phase4;sameboy-compare")
+# Phase 12 gate, DMG-B criterion (docs/research/phase-12.md, D6).
+set_tests_properties(sameboy_frames_objects-lcdc2
+  sameboy_frames_objects-lcdc3 sameboy_frames_objects-lcdc4
+  sameboy_frames_objects-lcdc6
+  PROPERTIES LABELS "phase12;sameboy-compare;gate")
 set_tests_properties(${gb_sc_dma_tests} ${gb_sc_mooneye_dma_tests}
   PROPERTIES LABELS "phase4;sameboy-compare;rung6")
 set_tests_properties(${gb_sc_dma_ppu_tests}
