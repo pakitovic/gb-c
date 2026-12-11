@@ -15,8 +15,9 @@ numbers as D1–D6.
 while the roadmap was refined (PR #133). Q1–Q7 were put to the maintainer
 one at a time and are decided (D17–D23). D7–D16 were confirmed one at a
 time, as proposed, when the phase 11 code started (2026-12-10). Step 1 of
-D16 landed in PR #158, step 2 in PR #159 and step 3 in PR #160; how
-steps 1 to 4 read their decisions is under D16.
+D16 landed in PR #158, step 2 in PR #159, step 3 in PR #160 and step 4
+in PR #161; how steps 1 to 4 read their decisions is under D16, and the
+held-out run and closing review are at the end.
 
 Metaphor: the rewind of phase 9 is a photocopy of the machine, good only
 on the photocopier that made it. A save state is a letter: written field
@@ -660,6 +661,53 @@ then. Its indicative figure becomes 6,500, room for this phase's ten
 slots, hotkeys, menu entries and `gb-headless --state`; it stays
 indicative (`AGENTS.md`). Phase 9's dossier, the roadmap and `AGENTS.md`
 are corrected to say so (maintainer's decision, 2026-12-10).
+
+## Held-out run
+
+D23's ten round trips, run once at closing with `GB_RUN_HELD_OUT=ON`
+(`tests/roms/state.cmake`), 2026-12-11, on `main` at `6a63ec3`: each
+state saved after every 7,919th instruction and loaded into the core
+filled with $A5, $00, $5A and $FF at successive cuts, against the run that
+is never cut.
+
+| Test | Where | Result |
+|---|---|---|
+| docboy `stop_joypad0_interrupt0`, `_1`, `stop_joypad1_interrupt0`, `_1` | cloud and the maintainer's Mac | pass |
+| Mooneye `halt_ime1_timing2-GS` | cloud and Mac | pass |
+| Blargg `mem_timing-2` | cloud and Mac | pass |
+| Zelda: Link's Awakening, 6,500 frames | Mac (local ROM) | pass |
+| Pokémon Gold, 10,000 frames, with its script | Mac | pass |
+| Pocket Family GB, 3,500 frames | Mac | pass |
+| Pokémon Card GB, 6,000 frames | Mac | pass |
+
+Ten of ten pass on the first run: STOP and its wake by a held button,
+HALT's timing and the MBC3 and HuC1 and HuC3 boards in play survive a
+state at every cut. None was debugged before.
+
+## Closing review
+
+Every mechanism and decision of this dossier against the code,
+2026-12-11:
+
+| Item | Where | State |
+|---|---|---|
+| M1, what a state holds | `src/core/state.c`, one walk per unit (D7) | every emulated field; `test_state` checks that each is stored by a load and written back by a save (S1 of PR #159) |
+| M2, what it leaves out | `state.c`; `tests/harness/scramble.c` | ROM, framebuffer, callbacks, debug masks and boot ROM bytes left out; `test_boot_rom` |
+| M3, encoding | `state.c` writer and reader | little-endian byte by byte; `STATE_SHA256` of twelve ROMs equal on all seven CI targets |
+| M4, validation before any write | `state.c`, two passes of one reader | a refused load leaves the core untouched (`test_refuses_*`, `test_flipped_and_truncated`) |
+| M5, ranges (D21) | `state.c` | indices, counts and the PPU's relations refused out of range; owed counts must be 0 |
+| M6, the clock on load (D5) | `state.c` | `test_rtc_restored_as_saved`; the `.sav` keeps phase 7's elapsed time |
+| M7, the frontend's side (D19) | `gbf_loop_load_state()`, `src/frontends/sdl3/loop/loop.c` | the rewind's protocol, `gb_mixer_value()`, `gb_motor_line()`; `test_frontend_loop` |
+| M8, the envelope (D18) | `src/persist/codec.c`, `sha256.c` | `GBSF`, version 1, ROM SHA-256, length; `test_persist_state` |
+| D6, the frontend | `src/frontends/sdl3/sdl/slots.c`, `config.c`, `menu.c`; `headless.c` | ten slots, twenty remappable actions, two menu pages; `gb-headless --save-state-at`/`--state` |
+| D20, boot ROM mapped | `state.c` | refused without a boot ROM (`test_boot_rom`) |
+| D22, round trip | `cmake/GbStateTest.cmake`, `tests/cmake/compare_state.cmake` | twelve gate ROMs in `gb-romtest`, five across two headless processes |
+
+Open questions: Q1–Q7 are decided (D17–D23). None is deferred. Sizes:
+`state.c` 571 of 600, the persistence codecs 220 of 300, the persistence
+files 266 of 300; the SDL3 frontend 5,446 lines against its indicative
+6,500. The fourth gate criterion, the slots checked on the maintainer's
+machine, is the maintainer's.
 
 ## Proposed amendments to the roadmap
 
