@@ -74,8 +74,10 @@ Copy this block for each new hack, newest last.
   `during_object_fetch`. SameBoy leaves the MGB out of the pixel 0 case
   (`gb->model != GB_MODEL_MGB`, `sm83_cpu.c:230`): gb-c runs the DMG-B and,
   from phase 12, the DMG-0, which takes H1 and H2 whole as the DMG-B does
-  (`docs/research/phase-12.md`, D11); the MGB's step must follow that
-  exclusion. Its comment: "LCDC.1 is very nasty because it is
+  (`docs/research/phase-12.md`, D11), and the MGB, which takes H1 without
+  its pixel 0 case, as SameBoy, and H2 whole
+  (`gb_ppu_obj_clear_lands_early()`; `sameboy_frames_objects-lcdc1-e16` to
+  `-e20` on the MGB turn red with the pixel 0 case). Its comment: "LCDC.1 is very nasty because it is
   read both by the FIFO when popping pixels, and the object-fetching state
   machine, and both behave differently when it comes to access conflicts.
   Hacks ahead."
