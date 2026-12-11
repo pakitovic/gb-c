@@ -1190,7 +1190,7 @@ criterion's reading is the first pixel's.
 
 Sizes, with their headers: `oam_bug.c` 254 of 400, the bus 788 of 1,000,
 the PPU 1,848 of 4,000, the APU 1,659 of 2,500, the joypad 208 of 250,
-`state.c` 573 of 600; the SDL3 frontend 5,927 lines against its
+`state.c` 573 of 600; the SDL3 frontend 5,961 lines against its
 indicative 6,500.
 
 Counts at closing, preset `dev` with the SameBoy comparisons and the
