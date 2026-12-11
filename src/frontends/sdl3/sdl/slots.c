@@ -16,7 +16,12 @@
  * damaged one, is refused and the game runs on untouched. The cartridge RAM
  * and the clock come back as saved (D5); the .sav policy (gbf_battery)
  * then writes the RAM it finds, as it does after any change, so the .sav
- * follows the state loaded, as SameBoy's does.
+ * follows the state loaded, as SameBoy's does. Just before, the RAM the
+ * core holds is copied to the .sav's name with ".bak" added
+ * (gbf_battery_backup()), so loading an old state by mistake does not
+ * lose the game's latest save (the maintainer's choice, 2026-12-11); a
+ * copy that cannot be written stops the load, and a second load in a row
+ * keeps the copy the first one made.
  */
 #include "app.h"
 
@@ -103,10 +108,16 @@ void gbs_load_state(gbs_app *app, unsigned slot)
         gbs_error(app, text);
     } else if (s == GB_PERSIST_WRONG_ROM) {
         gbs_error(app, "State of\nanother ROM");
+    } else if (s == GB_PERSIST_OK
+               && gbf_battery_backup(app->battery, gbf_loop_core(app->loop),
+                                     gbs_unix_time())
+                      < 0) {
+        gbs_error(app, "Cannot write\nthe .sav.bak");
     } else if (s != GB_PERSIST_OK
                || gbf_loop_load_state(app->loop, state, state_size) != GB_OK) {
         gbs_error(app, "Damaged state\nor other version");
     } else {
+        gbf_battery_state_loaded(app->battery, gbf_loop_core(app->loop));
         (void)snprintf(text, sizeof text, "State %u loaded", slot);
         gbs_message(app, text);
     }

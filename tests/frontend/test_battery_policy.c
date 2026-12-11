@@ -336,6 +336,151 @@ static void test_the_last_ram_byte_counts(gbt_ctx *t)
     }
 }
 
+/* Before a state is loaded the player copies the RAM the core holds to
+ * .sav.bak (the maintainer's choice, 2026-12-11), the game's latest save
+ * even when the policy has not written it yet; the .sav and its policy
+ * are left alone. */
+static void test_backup_before_a_state(gbt_ctx *t)
+{
+    static const char sav[] = DIR "/backup.sav";
+    static const char bak[] = DIR "/backup.sav.bak";
+    uint8_t byte = 0;
+    FILE *fp;
+    fixture f = {0};
+
+    remove(sav);
+    remove(bak);
+    if (!GBT_CHECK(t, fixture_new(&f, 0x03, 0x02))) {
+        fixture_free(&f);
+        return;
+    }
+    GBT_CHECK(t, gbf_battery_open(f.battery, f.gb, DIR "/backup.gb", NULL, 1000)
+                     == GB_PERSIST_OK);
+    gb_set_joypad(f.gb, GB_BUTTON_A);
+    (void)run(&f, 1u); /* the ROM writes $42, not compared yet */
+    GBT_CHECK(t, gbf_battery_backup(f.battery, f.gb, 2000) == 1);
+    GBT_CHECK(t, file_size(sav) == -1);
+    GBT_CHECK(t, file_size(bak) == (long)RAM_8K);
+    fp = fopen(bak, "rb");
+    if (GBT_CHECK(t, fp != NULL)) {
+        GBT_CHECK(t, fread(&byte, 1, 1, fp) == 1u);
+        fclose(fp);
+    }
+    GBT_CHECK(t, byte == 0x42);
+    /* The policy still sees the change and writes the .sav. */
+    GBT_CHECK(t, run(&f, PERIOD) == 1);
+    GBT_CHECK(t, file_size(sav) == (long)RAM_8K);
+    /* Nothing kept: no copy. */
+    gbf_battery_close(f.battery);
+    remove(bak);
+    GBT_CHECK(t, gbf_battery_backup(f.battery, f.gb, 3000) == 0);
+    GBT_CHECK(t, file_size(bak) == -1);
+    fixture_free(&f);
+}
+
+static int first_byte(const char *path, uint8_t *byte)
+{
+    FILE *fp = fopen(path, "rb");
+    int ok;
+
+    if (fp == NULL)
+        return 0;
+    ok = fread(byte, 1, 1, fp) == 1u;
+    fclose(fp);
+    return ok;
+}
+
+/* Two loads in a row (review of PR #166, B1): the second finds the RAM the
+ * first state brought and keeps the copy of the game's own save; once the
+ * game writes its RAM again, the next load copies that. */
+static void test_backup_kept_across_two_loads(gbt_ctx *t)
+{
+    static const char sav[] = DIR "/twice.sav";
+    static const char bak[] = DIR "/twice.sav.bak";
+    uint8_t *state = NULL, byte = 0;
+    size_t size;
+    fixture f = {0};
+
+    remove(sav);
+    remove(bak);
+    if (!GBT_CHECK(t, fixture_new(&f, 0x03, 0x02))) {
+        fixture_free(&f);
+        return;
+    }
+    GBT_CHECK(t, gbf_battery_open(f.battery, f.gb, DIR "/twice.gb", NULL, 1000)
+                     == GB_PERSIST_OK);
+    (void)run(&f, 1u);
+    size = gb_state_size(f.gb);
+    state = malloc(size);
+    if (!GBT_CHECK(t, state != NULL)
+        || !GBT_CHECK(t, gb_save_state(f.gb, state, size) == GB_OK)) {
+        free(state);
+        fixture_free(&f);
+        return;
+    }
+    gb_set_joypad(f.gb, GB_BUTTON_A);
+    (void)run(&f, 1u); /* the game's save: $42 */
+    /* First load: the game's save is copied. */
+    GBT_CHECK(t, gbf_battery_backup(f.battery, f.gb, 2000) == 1);
+    GBT_CHECK(t, gb_load_state(f.gb, state, size) == GB_OK);
+    gbf_battery_state_loaded(f.battery, f.gb);
+    /* Second load at once: the RAM is the state's, the copy stays. */
+    GBT_CHECK(t, gbf_battery_backup(f.battery, f.gb, 3000) == 0);
+    GBT_CHECK(t, first_byte(bak, &byte) && byte == 0x42);
+    GBT_CHECK(t, gb_load_state(f.gb, state, size) == GB_OK);
+    gbf_battery_state_loaded(f.battery, f.gb);
+    /* The game writes again: the next load copies it. */
+    remove(bak);
+    gb_set_joypad(f.gb, 0);
+    (void)run(&f, 1u);
+    gb_set_joypad(f.gb, GB_BUTTON_A);
+    (void)run(&f, 1u);
+    GBT_CHECK(t, gbf_battery_backup(f.battery, f.gb, 4000) == 1);
+    GBT_CHECK(t, first_byte(bak, &byte) && byte == 0x42);
+    free(state);
+    fixture_free(&f);
+}
+
+/* The copy carries the time it is given in the RTC footer, as the .sav
+ * does, and a copy that cannot be written reports it (review of PR #166,
+ * S1). */
+static void test_backup_time_and_failure(gbt_ctx *t)
+{
+    static const char sav[] = DIR "/rtcbak.sav";
+    static const char bak[] = DIR "/rtcbak.sav.bak";
+    uint8_t footer[GBF_BATTERY_RTC] = {0};
+    uint64_t when = 0x0123456789ull, stored = 0;
+    unsigned i;
+    FILE *fp;
+    fixture f = {0};
+
+    remove(sav);
+    remove(bak);
+    if (!GBT_CHECK(t, fixture_new(&f, 0x10, 0x02))) { /* MBC3 with RTC */
+        fixture_free(&f);
+        return;
+    }
+    GBT_CHECK(t, gbf_battery_open(f.battery, f.gb, DIR "/rtcbak.gb", NULL, 1000)
+                     == GB_PERSIST_OK);
+    GBT_CHECK(t, gbf_battery_backup(f.battery, f.gb, when) == 1);
+    fp = fopen(bak, "rb");
+    if (GBT_CHECK(t, fp != NULL)) {
+        GBT_CHECK(t, fseek(fp, (long)RAM_8K, SEEK_SET) == 0);
+        GBT_CHECK(t, fread(footer, 1, sizeof footer, fp) == sizeof footer);
+        fclose(fp);
+    }
+    for (i = 0; i < 8u; i++)
+        stored |= (uint64_t)footer[GBF_BATTERY_RTC - 8u + i] << (8u * i);
+    GBT_CHECK(t, stored == when);
+    /* A saves folder that does not exist: the .sav is not there yet, so
+     * it opens, but its copy cannot be written. */
+    GBT_CHECK(t, gbf_battery_open(f.battery, f.gb, DIR "/rtcbak.gb",
+                                  DIR "/no-such-folder", 1000)
+                     == GB_PERSIST_OK);
+    GBT_CHECK(t, gbf_battery_backup(f.battery, f.gb, when) == -1);
+    fixture_free(&f);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -348,6 +493,9 @@ int main(void)
          test_a_packed_mbc2_sav_is_converted},
         {"the RTC footer is not compared", test_the_rtc_footer_is_not_compared},
         {"the last RAM byte counts", test_the_last_ram_byte_counts},
+        {"backup before a state", test_backup_before_a_state},
+        {"backup kept across two loads", test_backup_kept_across_two_loads},
+        {"backup time and failure", test_backup_time_and_failure},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }
