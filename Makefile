@@ -5,11 +5,14 @@
 #                             build it and open it with no ROM
 #   make dev ROM=game.gb      the same, opening game.gb
 #   make test                 build the dev preset and run the tests
+#   make rom-report           run the ROM reports (tests/roms/reports/) on
+#                             the release preset and write them to reports/
+#   make rom-report REPORT=blargg   one report only
 #
 # GB_SDL3=ON stays in the build folder's cache, so after make dev the dev
 # preset, make test included, builds the player too.
 
-.PHONY: dev release test
+.PHONY: dev release test rom-report
 
 # The ROM's path as the player gets it: a leading ~/ expanded, which zsh,
 # macOS's shell, leaves as it is after ROM=, and a relative path made
@@ -37,3 +40,11 @@ test:
 	cmake --preset dev
 	cmake --build build/dev
 	ctest --test-dir build/dev --parallel 8
+
+# Only gb-romtest is built: every test of a report's row runs it. The
+# script needs Python 3.11 or newer.
+rom-report:
+	cmake --preset release
+	cmake --build build/release --target gb-romtest --parallel
+	python3 tools/rom-report/rom_report.py --build build/release \
+	  $(if $(REPORT),--report $(REPORT))

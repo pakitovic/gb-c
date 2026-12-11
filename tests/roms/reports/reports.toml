@@ -1,0 +1,8 @@
+# The ROM reports, in the order their index shows them. Each has its list
+# beside this file, <id>.toml (tools/rom-report/rom_report.py).
+reports = [
+  "gb-emulator-shootout",
+  "blargg",
+  "mooneye",
+  "mealybug-tearoom-tests",
+]

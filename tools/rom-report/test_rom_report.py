@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Tests of rom_report.py, with no build behind them.
+
+  python3 tools/rom-report/test_rom_report.py
+
+Each case writes a build folder by hand (rom-tests.txt, a cache, the ROMs
+of a source), the lists, and CTest's listing and results as files, and
+runs the script with --inventory and --junit.
+"""
+
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rom_report  # noqa: E402  pylint: disable=wrong-import-position
+
+LIST = """
+[[family]]
+name = "alpha"
+source = "src"
+root = "a/"
+whole = true
+rows = [
+  "pass.gb",
+  { rom = "pass.gb", model = "MGB" },
+  { rom = "known.gb", info = "a note" },
+  "pending.gb",
+  "held.gb",
+  { rom = "cgb.gb", model = "CGB-E", missing = "needs the CGB" },
+  { rom = "shown.gb", path = "sub/real name.gb" },
+]
+
+[[family]]
+name = "beta"
+source = "other"
+model = "DMG-C"
+rows = [
+  "skip.gb",
+  { rom = "which.gb", kind = "info", info = "prints the model" },
+  { rom = "far.gb", model = "SGB", missing = "needs the SGB" },
+]
+"""
+
+# test, source, path, model, labels, disabled, status
+TESTS = [
+    ("t-pass", "src", "a/pass.gb", "dmg-b", [], False, "run"),
+    ("t-pass-hashes", "src", "a/pass.gb", "dmg-b", [], False, "run"),
+    ("t-pass@mgb", "src", "a/pass.gb", "mgb", [], False, "run"),
+    ("t-known", "src", "a/known.gb", "dmg-b", ["known-failure"], False,
+     "run"),
+    ("t-pending", "src", "a/pending.gb", "dmg-b", ["pending"], False,
+     "run"),
+    ("t-held", "src", "a/held.gb", "dmg-b", ["held-out"], True, None),
+    ("t-shown", "src", "a/sub/real name.gb", "dmg-b", [], False, "run"),
+    ("t-skip@dmg-c", "other", "skip.gb", "dmg-c", [], False, "skipped"),
+    ("t-elsewhere", "src", "z/elsewhere.gb", "dmg-b", [], False, "run"),
+]
+
+
+class Bench:
+    """A build folder, lists and CTest files written by hand."""
+
+    def __init__(self, folder, lists=LIST, tests=None, ids=("one",)):
+        self.folder = folder
+        self.build = os.path.join(folder, "build")
+        self.lists = os.path.join(folder, "lists")
+        self.out = os.path.join(folder, "reports")
+        self.tests = list(TESTS if tests is None else tests)
+        roms = os.path.join(self.build, "roms")
+        for path in ("a/pass.gb", "a/known.gb", "a/pending.gb",
+                     "a/held.gb", "a/cgb.gb", "a/sub/real name.gb",
+                     "a/extra.gbc", "a/readme.txt", "z/elsewhere.gb"):
+            full = os.path.join(roms, "src", path)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            open(full, "w", encoding="utf-8").close()
+        with open(os.path.join(self.build, "CMakeCache.txt"), "w",
+                  encoding="utf-8") as f:
+            f.write(f"GB_ROM_DIR:PATH={roms}\n")
+        os.makedirs(self.lists)
+        with open(os.path.join(self.lists, "reports.toml"), "w",
+                  encoding="utf-8") as f:
+            f.write("reports = [" + ", ".join(f'"{i}"' for i in ids) + "]\n")
+        for report_id in ids:
+            with open(os.path.join(self.lists, report_id + ".toml"), "w",
+                      encoding="utf-8") as f:
+                f.write(lists)
+
+    def run(self, *extra):
+        with open(os.path.join(self.build, "rom-tests.txt"), "w",
+                  encoding="utf-8") as f:
+            for name, source, path, model, *_ in self.tests:
+                f.write(f"{name}\t{source}\t{path}\t{model}\n")
+        inventory = os.path.join(self.folder, "inventory.json")
+        with open(inventory, "w", encoding="utf-8") as f:
+            json.dump({"tests": [
+                {"name": t[0], "properties": [
+                    {"name": "LABELS", "value": t[4]},
+                    {"name": "DISABLED", "value": t[5]}]}
+                for t in self.tests]}, f)
+        junit = os.path.join(self.folder, "junit.xml")
+        with open(junit, "w", encoding="utf-8") as f:
+            f.write("<testsuite>\n")
+            for name, *_, status in self.tests:
+                if status == "skipped":
+                    f.write(f'<testcase name="{name}" status="notrun">'
+                            '<skipped message="SKIP_RETURN_CODE=77"/>'
+                            "</testcase>\n")
+                elif status == "notrun":
+                    f.write(f'<testcase name="{name}" status="notrun">'
+                            '<skipped message="Not Run"/></testcase>\n')
+                elif status:
+                    f.write(f'<testcase name="{name}" status="{status}"/>'
+                            "\n")
+            f.write("</testsuite>\n")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
+            code = rom_report.main([
+                "--build", self.build, "--lists", self.lists, "--out",
+                self.out, "--inventory", inventory, "--junit", junit,
+                *extra])
+        return code, out.getvalue(), err.getvalue()
+
+    def read(self, *path):
+        with open(os.path.join(self.out, *path), encoding="utf-8") as f:
+            return f.read()
+
+
+class RomReportTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def bench(self, **kwargs):
+        return Bench(self.tmp.name, **kwargs)
+
+    def test_report(self):
+        bench = self.bench()
+        code, out, err = bench.run()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(bench.read("one", "test-report.md"), """\
+# Test Report: one (3/8)
+
+Command: `make rom-report REPORT=one`
+
+| family | rom | status | info |
+| --- | --- | --- | --- |
+| alpha | pass.gb (DMG-B) | ✅ |  |
+| alpha | pass.gb (MGB) | ✅ |  |
+| alpha | known.gb | ❌ | known failure; a note |
+| alpha | pending.gb | ❌ | pending |
+| alpha | held.gb | ❌ | held-out, not run |
+| alpha | cgb.gb | ❌ | needs the CGB |
+| alpha | shown.gb | ✅ |  |
+| beta | skip.gb | ℹ️ | skipped: an asset could not be fetched |
+| beta | which.gb | ℹ️ | prints the model |
+| beta | far.gb | ❌ | needs the SGB |
+""")
+        page = bench.read("one", "index.html")
+        self.assertIn("<h1>gb-c ROM report: one</h1>", page)
+        self.assertIn("<strong>3/8</strong>", page)
+        self.assertIn('<td>pass.gb (MGB)</td><td class="status-pass">',
+                      page)
+        self.assertIn('<a href="one/index.html">one</a></td><td>3/8</td>'
+                      '<td class="status-fail">', bench.read("index.html"))
+        self.assertIn("| one | 3 | 8 | 2 |", out)
+        self.assertIn("- `alpha` `known.gb`: known failure; a note", out)
+        self.assertIn("- 1 with no test yet: needs the CGB", out)
+        # A whole family's ROMs that no row names; other files and other
+        # folders of the source are not its business.
+        self.assertIn("1 ROMs of its sources are in no row", out)
+        self.assertIn("- `a/extra.gbc`", out)
+        self.assertNotIn("elsewhere", out)
+        self.assertIn("::warning::1 rows", err)
+
+    def test_a_test_that_fails_is_a_regression(self):
+        for status in ("fail", "notrun", None):
+            with self.subTest(status=status):
+                tests = [t[:6] + (status,) if t[0] == "t-pass-hashes"
+                         else t for t in TESTS]
+                bench = Bench(tempfile.mkdtemp(dir=self.tmp.name),
+                              tests=tests)
+                code, out, _ = bench.run()
+                self.assertEqual(code, 1)
+                self.assertIn("| alpha | pass.gb (DMG-B) | ❌ | REGRESSION: "
+                              "t-pass-hashes left its noted result |",
+                              bench.read("one", "test-report.md"))
+                self.assertIn("**one: 1 REGRESSION**", out)
+
+    def test_a_known_failure_that_passes_is_a_regression(self):
+        # CTest inverts a known failure (WILL_FAIL or a pinned verdict):
+        # the test fails when the ROM stops failing as noted.
+        tests = [t[:6] + ("fail",) if t[0] == "t-known" else t
+                 for t in TESTS]
+        code, _, _ = self.bench(tests=tests).run()
+        self.assertEqual(code, 1)
+
+    def test_one_report(self):
+        bench = self.bench(ids=("one", "two"))
+        code, out, err = bench.run("--report", "two")
+        self.assertEqual(code, 0, err)
+        self.assertTrue(os.path.isfile(
+            os.path.join(bench.out, "two", "test-report.md")))
+        self.assertFalse(os.path.exists(os.path.join(bench.out, "one")))
+        # The index lists every report: one report does not rewrite it.
+        self.assertFalse(os.path.exists(
+            os.path.join(bench.out, "index.html")))
+        self.assertNotIn("| one |", out)
+        code, _, err = bench.run("--report", "three")
+        self.assertEqual(code, 2)
+        self.assertIn("there is no report three", err)
+
+    def wrong(self, old, new, message, tests=None):
+        self.assertIn(old, LIST)
+        bench = Bench(tempfile.mkdtemp(dir=self.tmp.name),
+                      lists=LIST.replace(old, new), tests=tests)
+        code, _, err = bench.run()
+        self.assertEqual(code, 2, err)
+        self.assertIn(message, err)
+        self.assertFalse(os.path.exists(bench.out))
+
+    def test_wrong_lists(self):
+        self.wrong('model = "MGB"', 'model = "GBC"', "'GBC' is not a model")
+        self.wrong('model = "MGB" }', 'model = "MGB", colour = "x" }',
+                   "a row needs rom and takes")
+        self.wrong('whole = true', 'whole = true\nphase = 4',
+                   "unknown key in a family: phase")
+        self.wrong('"pending.gb",', '"pending.gb", "pending.gb",',
+                   "pending.gb on DMG-B is listed twice")
+        self.wrong('"held.gb",', '"cgb.gb",',
+                   "cgb.gb: no test runs it on DMG-B; say why with missing")
+        self.wrong('{ rom = "known.gb", info = "a note" }',
+                   '{ rom = "known.gb", missing = "soon" }',
+                   "t-known runs it on DMG-B: the row drops missing")
+        self.wrong('{ rom = "known.gb", info = "a note" }',
+                   '{ rom = "known.gb", kind = "info" }',
+                   "is listed as not a test and t-known runs it")
+        self.wrong('rom = "cgb.gb"', 'rom = "cbg.gb"',
+                   "a/cbg.gb is not in the source src")
+        self.wrong('kind = "info", info = "prints the model"',
+                   'kind = "info", missing = "x"',
+                   "takes info, not missing")
+        self.wrong('name = "beta"\nsource = "other"',
+                   'name = "beta"\nwhole = true', "whole needs a source")
+
+    def test_a_row_of_a_source_not_fetched(self):
+        # beta's source has no folder: its rows are not checked against
+        # it, and a row with missing may name a ROM gb-c does not fetch.
+        code, _, err = self.bench().run()
+        self.assertEqual(code, 0, err)
+
+    def test_no_build(self):
+        bench = self.bench()
+        os.makedirs(bench.build, exist_ok=True)
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code = rom_report.main(["--build", bench.folder])
+        self.assertEqual(code, 2)
+        self.assertIn("configure the build first", err.getvalue())
+
+
+class RepositoryListsTest(unittest.TestCase):
+    """The lists the repository holds parse, each row once."""
+
+    def test_lists(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        lists = os.path.join(here, "..", "..", "tests", "roms", "reports")
+        reports = rom_report.load_lists(lists)
+        self.assertEqual(reports[0][0], "gb-emulator-shootout")
+        for _, families in reports:
+            self.assertTrue(families)
+
+
+if __name__ == "__main__":
+    unittest.main()
