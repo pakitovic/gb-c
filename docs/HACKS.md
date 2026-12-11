@@ -9,7 +9,9 @@ that someone can remove each hack once the real mechanism is understood.
 Every hack is compiled only when `GB_HACKS` is defined, the build's default,
 so the core also builds without them and CI measures what passes by
 mechanism alone (`AGENTS.md`, rule 8; maintainer's decision, 2026-12-10).
-CMake's option `GB_HACKS` (on by default) defines it for the core; the
+CMake's option `GB_HACKS` (on by default) defines it for the core, and a
+build that compiles `src/core/sources.mk` without CMake must pass
+`-DGB_HACKS` itself, or it gets the core without hacks; the
 preset `release-no-hacks` turns it off, and the CI job "Linux x86-64 GCC,
 no hacks" runs every test in it. Each test that needs a hack carries the
 CTest label `needs-hack` and, without the switch, is registered as an

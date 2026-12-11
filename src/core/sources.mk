@@ -9,6 +9,11 @@
 # strict: one "GB_CORE_SOURCES += <file>.c" per line, paths relative to
 # src/core, no variables, no line continuations.
 #
+# The core's last-resort hacks (docs/HACKS.md) compile only when GB_HACKS is
+# defined. CMake defines it by default (option GB_HACKS); a build that uses
+# this list without CMake, such as a future Makefile.libretro, must add
+# -DGB_HACKS itself, or it builds the core without them.
+#
 GB_CORE_SOURCES :=
 GB_CORE_SOURCES += cpu.c
 GB_CORE_SOURCES += apu.c
