@@ -56,5 +56,13 @@ if(GB_SDL3)
     if(MSVC)
       target_compile_definitions(gb_sdl3 PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
+    # cmake --build build/<preset> --target play builds the player and opens
+    # it with no ROM, to pick one from its menu; the root Makefile wraps it
+    # as make dev and make release (maintainer's request, 2026-12-11).
+    add_custom_target(play
+      COMMAND $<TARGET_FILE:gb_sdl3>
+      DEPENDS gb_sdl3
+      USES_TERMINAL
+      COMMENT "Opening the gb-c player")
   endif()
 endif()
