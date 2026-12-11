@@ -25,6 +25,7 @@ GB_CORE_SOURCES += gb.c
 GB_CORE_SOURCES += cart/huc1.c
 GB_CORE_SOURCES += cart/huc3.c
 GB_CORE_SOURCES += joypad.c
+GB_CORE_SOURCES += oam_bug.c
 GB_CORE_SOURCES += cart/m161.c
 GB_CORE_SOURCES += cart/mbc1.c
 GB_CORE_SOURCES += cart/mbc2.c

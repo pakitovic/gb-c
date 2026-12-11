@@ -429,6 +429,23 @@ The lists and the bench, before any model runs:
 - Both boot ROMs are served by gbdev with the SHA-256 above (checked
   2026-12-11).
 
+### Step 2 as built
+
+`src/core/oam_bug.c` holds the write and read patterns and the two mode 2
+edge cases, moved from `bus.c` as they were; `bus.c` keeps the decision of
+which trigger an access is (the PPU's locks, the OAM DMA, the IDU cycle)
+and calls in. Every test and every committed state digest is unchanged.
+With their headers, `oam_bug.c` has 242 of its 400 lines and the bus 769
+of its 1,000 (976 before). The four functions are no longer `static`, so
+a build without link-time optimisation calls them instead of inlining
+them: only on a CPU access to `$FE00–$FEFF` or an IDU cycle in that
+range.
+
+Left for the MGB's step, which changes this file: the edge write at
+`$FEA0` and up with row `$00` is pinned only by `test_oam_bug`; the
+synthetic ROM `oam-bug-write-edge` gains that case before the MGB's
+cases land (D12; review of this step).
+
 ## Test lists (D21, D24)
 
 **Gate**
@@ -622,9 +639,11 @@ follow the existing rule, ROM tests in the sanitizer preset only.
 Option (a): `src/core/oam_bug.c` and `oam_bug.h`, a strict row of 400
 lines in `AGENTS.md`, moved out of `bus.c` in step 2 with no behaviour
 change (same machine code where the compiler allows it, every test and
-hash unchanged). It talks to the bus through the two triggers it already
-has, a CPU access to `$FE00–$FEFF` and an IDU cycle, and reads the PPU's
-row through `gb_ppu_oam_row()`.
+hash unchanged). The bus keeps the two triggers, a CPU access to
+`$FE00–$FEFF` and an IDU cycle, and the choice among the four patterns
+the file holds (write, read, and the read and write at the edges of mode
+2); the file reads the PPU's row through `gb_ppu_oam_row()` ("Step 2 as
+built").
 
 ### D23. A "Model" entry in the SDL3 player (Q6)
 
