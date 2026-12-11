@@ -429,6 +429,18 @@ The lists and the bench, before any model runs:
 - Both boot ROMs are served by gbdev with the SHA-256 above (checked
   2026-12-11).
 
+### Step 2 as built
+
+`src/core/oam_bug.c` holds the write and read patterns and the two mode 2
+edge cases, moved from `bus.c` as they were; `bus.c` keeps the decision of
+which trigger an access is (the PPU's locks, the OAM DMA, the IDU cycle)
+and calls in. Every test and every committed state digest is unchanged.
+With their headers, `oam_bug.c` has 239 of its 400 lines and the bus 768
+of its 1,000 (976 before). The four functions are no longer `static`, so
+a build without link-time optimisation calls them instead of inlining
+them: only on a CPU access to `$FE00–$FEFF` or an IDU cycle in that
+range.
+
 ## Test lists (D21, D24)
 
 **Gate**
