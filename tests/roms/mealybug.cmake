@@ -147,7 +147,8 @@ endforeach()
 #    pixel's rule.
 #
 # The core runs the DMG-C since the phase's fifth step (D13): the seven
-# ROMs of the fetcher's landing pass with it, all 20 gate tests since the first pixel and D25.
+# ROMs of the fetcher's landing pass with it, and all 20 gate tests
+# since the first pixel (D19) and the window's two mechanisms (D25).
 set(gb_mealybug_dmg_c_held_out
   m3_window_timing m3_wx_5_change m3_bgp_change_sprites m3_scx_high_5_bits)
 foreach(rom
