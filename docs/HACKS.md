@@ -9,7 +9,20 @@ that someone can remove each hack once the real mechanism is understood.
 Every hack is compiled only when `GB_HACKS` is defined, the build's default,
 so the core also builds without them and CI measures what passes by
 mechanism alone (`AGENTS.md`, rule 8; maintainer's decision, 2026-12-10).
-H1 and H2 predate the switch and move behind it in a change of their own.
+CMake's option `GB_HACKS` (on by default) defines it for the core; the
+preset `release-no-hacks` turns it off, and the CI job "Linux x86-64 GCC,
+no hacks" runs every test in it. Each test that needs a hack carries the
+CTest label `needs-hack` and, without the switch, is registered as an
+expected failure: a ROM test with `EXPECT fail`, a SameBoy comparison
+with the first difference measured without its hack, so it stays red if
+it agrees or fails another way. A new hack adds its guard tests to those
+lists in the same change. To see the core by mechanism alone:
+
+```sh
+cmake --preset release-no-hacks
+cmake --build --preset release-no-hacks
+ctest --preset release-no-hacks -L needs-hack
+```
 
 **Current hacks: 2** (H1, H2).
 
@@ -28,7 +41,7 @@ Copy this block for each new hack, newest last.
 - **What was tried:** the mechanisms considered and why each failed.
 - **Emulators read:** SameBoy, docboy, …, with what each does.
 - **Guard test:** the test that turns red if the hack is removed.
-- **Switch:** behind `GB_HACKS` (yes / not yet).
+- **Switch:** behind `GB_HACKS` (always, from the change that adds it).
 - **What would remove it:** the evidence or experiment that would explain the mechanism.
 ```
 
@@ -77,6 +90,10 @@ Copy this block for each new hack, newest last.
   `m3_lcdc_obj_en_change_variant`; `-e16` to `-e20` and both Mealybug
   tests without the pixel 0 case. `-p21` to `-p30` turn red if stacked
   objects are not left out.
+- **Switch:** behind `GB_HACKS`. Without it, both Mealybug tests fail and
+  `sameboy_frames_objects-lcdc1-2`, `-3`, `-e14` to `-e20` and `-p21` to
+  `-p30` differ (`tests/sameboy-compare/CMakeLists.txt`, the frames
+  measured on 2026-12-11); `-1` passes either way.
 - **What would remove it:** a T-cycle account of where the object fetch
   and the pixel mixer sample `LCDC.1` (for example from docboy's model or
   a die-level reading of the DMG PPU) that yields both cases as one
@@ -129,6 +146,9 @@ Copy this block for each new hack, newest last.
   keeps the line up in both values), `!first_line` (that line starts at
   dot 6, so `DOT_LY` never comes on it) and line 0, which the sweep
   never reaches; they stay for parity with SameBoy's `display_state` 7.
+- **Switch:** behind `GB_HACKS`. Without it,
+  `sameboy_compare_stat-write-edge` diverges at entry 2,097, and F-1 Race
+  is expected to differ at frame 914.
 - **What would remove it:** a T-cycle account of the STAT line at the
   start of a visible line (for example docboy's, whose line is not
   lowered there) that yields SameBoy's case and the other STAT write

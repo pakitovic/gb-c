@@ -759,12 +759,14 @@ static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
             uint8_t ored = addr == 0xFF40u ? (uint8_t)(value & 0x01u) : value;
             uint8_t old = gb_bus_read(gb, addr);
 
+#ifdef GB_HACKS
             /* HACK: (docs/HACKS.md, H1; gb_ppu_obj_clear_lands_early)
              * clearing LCDC.1 lands with this write during an object
              * fetch or at pixel 0 (SameBoy sm83_cpu.c:230-235). */
             if (addr == 0xFF40u && !(value & 0x02u)
                 && gb_ppu_obj_clear_lands_early(gb))
                 old = (uint8_t)(old & ~0x02u);
+#endif
             gb_bus_write(gb, addr, (uint8_t)(old | ored));
             sync_but(gb, 1u);
         }
@@ -778,9 +780,13 @@ static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
         return 1u;
     }
     if (addr == 0xFF41u) {
+#ifdef GB_HACKS
         /* HACK: (docs/HACKS.md, H2; gb_ppu_stat_write_conflict) not $FF
          * at the HBlank to OAM edge with the mode 0 select alone. */
         gb_bus_write(gb, addr, gb_ppu_stat_write_conflict(gb));
+#else
+        gb_bus_write(gb, addr, 0xFFu);
+#endif
         run_now(gb, 1u);
         gb_bus_write(gb, addr, value);
         return 1u;

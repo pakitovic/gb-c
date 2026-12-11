@@ -158,6 +158,7 @@ uint8_t gb_ppu_oam_row(const gb_core_t *gb);
 /* $FF40-$FF4B, reg = $40-$4B. */
 uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg);
 void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value);
+#ifdef GB_HACKS
 /* HACK: (docs/HACKS.md, H1) whether clearing LCDC.1 now lands with the
  * earlier of LCDC's two writes (bus.c, land_write). */
 int gb_ppu_obj_clear_lands_early(const gb_core_t *gb);
@@ -165,5 +166,6 @@ int gb_ppu_obj_clear_lands_early(const gb_core_t *gb);
  * clock: $FF, or $FF without the mode 2 select at the HBlank to OAM edge
  * (bus.c, land_write). */
 uint8_t gb_ppu_stat_write_conflict(const gb_core_t *gb);
+#endif
 
 #endif /* GB_CORE_PPU_H */

@@ -709,6 +709,7 @@ static void object_fetch_abort(gb_ppu *p, uint8_t value)
         p->obj_step = PPU_OBJ_ABORTED;
 }
 
+#ifdef GB_HACKS
 /* HACK: a DMG LCDC write lands in two steps, 2 clocks and 1 clock before
  * its M-cycle (bus.c, land_write); clearing LCDC.1 lands with the first
  * one, not the second, while an object is being fetched or when the
@@ -747,6 +748,7 @@ uint8_t gb_ppu_stat_write_conflict(const gb_core_t *gb)
         return (uint8_t)(0xFFu & ~STAT_MODE2);
     return 0xFFu;
 }
+#endif /* GB_HACKS */
 
 /* One entry leaves the OBJ FIFO with every background pixel, when it holds
  * one (render_pixel_if_possible, display.c:678-684): bits 1-0 the colour,
