@@ -5,10 +5,11 @@
  *
  * Two levels, each with its own line budget (AGENTS.md):
  *
- *   - Codecs (src/persist/codec.c): buffer to buffer, with no I/O, no clock
- *     and no malloc; the caller supplies the memory. They convert foreign
- *     save layouts to and from the core's .sav (include/gb/gb.h,
- *     gb_save_battery()), which is the only layout the core reads.
+ *   - Codecs (src/persist/codec.c, src/persist/sha256.c): buffer to
+ *     buffer, with no I/O, no clock and no malloc; the caller supplies the
+ *     memory. They convert foreign save layouts to and from the core's .sav
+ *     (include/gb/gb.h, gb_save_battery()), which is the only layout the
+ *     core reads, and wrap a save state in its envelope (phase 11).
  *   - Files (src/persist/file.c): save names, reading a whole file and
  *     writing one atomically. Only for frontends with a file system.
  *
@@ -30,7 +31,10 @@ typedef enum gb_persist_status {
     GB_PERSIST_INVALID_ARGUMENT, /* NULL pointer or wrong size */
     GB_PERSIST_NOT_FOUND,        /* the file does not exist */
     GB_PERSIST_TOO_LARGE,        /* the file or name does not fit */
-    GB_PERSIST_IO_ERROR          /* any other failure of the file system */
+    GB_PERSIST_IO_ERROR,         /* any other failure of the file system */
+    GB_PERSIST_BAD_STATE,        /* not a state file, or another envelope
+                                    version, or truncated */
+    GB_PERSIST_WRONG_ROM         /* a state file taken with another ROM */
 } gb_persist_status;
 
 /* --- Codecs ----------------------------------------------------------------
@@ -60,6 +64,57 @@ gb_persist_status gb_persist_mbc2_unpack(const uint8_t *packed,
  * cells_size must be 512 and packed_size at least 256. */
 gb_persist_status gb_persist_mbc2_pack(const uint8_t *cells, size_t cells_size,
                                        uint8_t *packed, size_t packed_size);
+
+/* --- SHA-256 ---------------------------------------------------------------
+ * FIPS 180-4, one shot. The codecs' own, since src/persist may not depend
+ * on tools/ (docs/research/phase-11.md, D18). */
+
+#define GB_PERSIST_SHA256_SIZE 32u
+
+/* Writes the SHA-256 of the size bytes at data into digest. data may be
+ * NULL when size is 0. */
+void gb_persist_sha256(const uint8_t *data, size_t size,
+                       uint8_t digest[GB_PERSIST_SHA256_SIZE]);
+
+/* --- Save-state envelope -----------------------------------------------------
+ * A state file is a 44-byte header followed by the core's state, exactly
+ * as gb_save_state() wrote it (docs/research/phase-11.md, M8, D18). All
+ * integers little-endian:
+ *
+ *   0   4  magic "GBSF"
+ *   4   4  envelope version, 1
+ *   8  32  SHA-256 of the whole ROM the state was taken with
+ *   40  4  length of the core's state that follows
+ *
+ * The core's state carries its own magic, version and model, which
+ * gb_load_state() checks (D17); the envelope adds the ROM, which the core
+ * cannot tell apart from another with the same header (D15). */
+
+#define GB_PERSIST_STATE_HEADER_SIZE 44u
+#define GB_PERSIST_STATE_VERSION     1u
+
+/* Writes the envelope's header for a state of state_size bytes taken with
+ * the ROM whose SHA-256 is rom_sha256 into the first 44 bytes of out. The
+ * caller saves the core's state right after it, at out + 44.
+ * INVALID_ARGUMENT for NULL pointers, out_size below 44 or a state_size
+ * that does not fit in 32 bits. */
+gb_persist_status
+gb_persist_state_header(const uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE],
+                        size_t state_size, uint8_t *out, size_t out_size);
+
+/* Checks the state file of file_size bytes at file against the loaded ROM's
+ * SHA-256 and, when it is good, points *state at the core's state inside
+ * file and sets *state_size, for gb_load_state(). BAD_STATE when the file
+ * is shorter than its header, has another magic or envelope version, or its
+ * length is not the header's (truncated or with bytes after it);
+ * WRONG_ROM when its ROM's SHA-256 differs; INVALID_ARGUMENT for NULL
+ * pointers. The layout is checked before the ROM, so a file that is both
+ * damaged and of another ROM is BAD_STATE. *state and *state_size are
+ * written only on success. */
+gb_persist_status
+gb_persist_state_open(const uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE],
+                      const uint8_t *file, size_t file_size,
+                      const uint8_t **state, size_t *state_size);
 
 /* --- Files ---------------------------------------------------------------- */
 

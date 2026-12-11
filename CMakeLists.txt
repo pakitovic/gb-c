@@ -56,8 +56,10 @@ add_library(gb::audio ALIAS gb_audio)
 # --- Persistence library (outside the core) ---------------------------------
 # Save bytes and files between the core and the frontends:
 # include/gb/gb_persist.h, docs/research/persistence-layer.md,
-# docs/research/phase-9.md, D3, D15, D22. Codecs and files, a budget each.
-add_library(gb_persist STATIC src/persist/codec.c src/persist/file.c)
+# docs/research/phase-9.md, D3, D15, D22. Codecs and files, a budget each;
+# the codecs' row counts codec.c and sha256.c (phase-11.md, D18).
+add_library(gb_persist STATIC src/persist/codec.c src/persist/sha256.c
+  src/persist/file.c)
 target_link_libraries(gb_persist
   PUBLIC gb_headers
   PRIVATE gb_compile_options)

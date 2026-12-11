@@ -247,6 +247,11 @@ target_link_libraries(test_persist_file PRIVATE gb::persist)
 target_compile_definitions(test_persist_file PRIVATE
   GB_PERSIST_TEST_DIR="${gb_persist_test_dir}")
 set_tests_properties(test_persist_file PROPERTIES LABELS "phase9;persist")
+# The save-state envelope and the codecs' SHA-256, checked against the
+# bench's (docs/research/phase-11.md, M8, D18).
+gb_add_test(test_persist_state unit/test_persist_state.c)
+target_link_libraries(test_persist_state PRIVATE gb::persist gb_sha256)
+set_tests_properties(test_persist_state PROPERTIES LABELS "phase11;persist")
 
 # --- Harness self-tests ---------------------------------------------------
 # A harness that cannot fail proves nothing: this test contains a false check

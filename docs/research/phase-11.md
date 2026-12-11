@@ -15,8 +15,8 @@ numbers as D1–D6.
 while the roadmap was refined (PR #133). Q1–Q7 were put to the maintainer
 one at a time and are decided (D17–D23). D7–D16 were confirmed one at a
 time, as proposed, when the phase 11 code started (2026-12-10). Step 1 of
-D16 landed in PR #158; how steps 1 and 2 read their decisions is under
-D16.
+D16 landed in PR #158 and step 2 in PR #159; how steps 1 to 3 read their
+decisions is under D16.
 
 Metaphor: the rewind of phase 9 is a photocopy of the machine, good only
 on the photocopier that made it. A save state is a letter: written field
@@ -386,6 +386,23 @@ ends, committed per ROM in `tests/roms/state.cmake`. A forgotten field of
 the bus's owed time does not show as differing hashes: garbage there makes
 the next step run billions of clocks, so the round trip never ends and
 CTest's timeout reports it (measured with `ppu_owed` left out).
+
+How the third step reads it (2026-12-10): the envelope is a 44-byte header
+before the core's state, little-endian as the state (M3): the magic
+`GBSF`, the envelope's version (1), the ROM's SHA-256 (D18) and the length
+of the state that follows (`include/gb/gb_persist.h`). The frontend writes
+the header and saves the state right after it, so nothing is copied, and
+`gb_persist_state_open()` hands back a pointer into the file for
+`gb_load_state()`. A file shorter than its header, with another magic or
+envelope version, or whose length is not the header's (truncated, or with
+bytes after the state) is `GB_PERSIST_BAD_STATE`; a file of another ROM is
+`GB_PERSIST_WRONG_ROM`, so the frontend can say which. The SHA-256 is one
+shot in `src/persist/sha256.c`, counted with `codec.c` in the codecs' row
+(220 of 300), checked against FIPS 180-4's examples and, at every length
+from 0 to 300 bytes, against the bench's own (`tools/common/sha256.c`);
+`test_persist_state` also takes a core's state through the envelope and
+back, and refuses it against a ROM that differs in one byte past its
+header.
 
 ## Open questions (put to the maintainer one at a time)
 
