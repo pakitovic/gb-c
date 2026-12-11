@@ -612,7 +612,7 @@ with the SameBoy comparisons on:
 |---|---|
 | Mealybug, 20 gate tests against `*_dmg_blob.png` | 18 pass, the 7 of difference 2 among them |
 | `m3_lcdc_bg_en_change` | fails, 4 pixels (the first pixel, D19): pending until step 6 |
-| `m3_lcdc_win_en_change_multiple_wx` | fails, 43 pixels: `EXPECT fail` (D18) |
+| `m3_lcdc_win_en_change_multiple_wx` | failed, 43 pixels (D18); passes since D25 |
 | AGE `m3-bg-lcdc` and the nine register tests other than the two of OAM | pass |
 | AGE `m3-bg-bgp` | fails (the first pixel, D19): pending until step 6 |
 | AGE `oam-read-dmgC-cgbBC`, `oam-write-dmgC` | fail: `EXPECT fail`, registered apart (D18) |
@@ -633,7 +633,48 @@ DMG-C passes only on its own failure, 4 pixels from (0,19) (review of
 this step, S1). The review also tried `LCDC.5` in the first step's mask:
 `m3_lcdc_win_en_change_multiple_wx` goes from 43 pixels to 151.
 
-D18's three cases are researched next, in its order.
+### Step 5, the research of D18
+
+**`m3_lcdc_win_en_change_multiple_wx`** (explained; D25). The ROM clears
+and sets `LCDC.5` several times in a line while `WX` moves. gb-c drew the
+same picture on the DMG-B and the DMG-C, SameBoy's: 40 pixels from the
+DMG-B photograph (rows 2, 8, 22, 30 and 36 of each band) and 43 from the
+blob's, whose three more are (9,16), (33,16) and (37,44). Two mechanisms
+account for all of them, measured apart:
+
+| Variant | DMG-B, against `_dmg_b.png` | DMG-C, against `_dmg_blob.png` |
+|---|---|---|
+| As SameBoy | 40 pixels | 43 pixels |
+| A: clearing `LCDC.5` travels in `LCDC`'s first step | passes | 3 pixels |
+| B: a late window start loses no column | 40 pixels | 40 pixels |
+| A on both, B on the DMG-C | passes | passes |
+
+A is common to both photographs: the window leaves one pixel earlier than
+SameBoy draws it, so the clear is seen 2 clocks before the M-cycle, where
+`LCDC`'s first step already lands; setting the bit stays with the whole
+value, 1 clock before (with bit 5 in the DMG-C's mask, set and cleared,
+the picture goes to 151 pixels). B is the three pixels between the
+photographs: where the window starts late, at `WX` = pixel + 6, the
+DMG-B's screen loses a column (SameBoy's "LCD-PPU horizontal desync",
+`display.c:1900-1909`) and the blob's does not, as SameBoy's MGB does not
+(`display.c:1904`); the pixel the DMG-B's lost column hides is the
+colour 0 one pushed while `LCDC.5` was clear. With both, the only other
+tests that move are six of D6's kind, `sameboy_frames_window-lcdc5-1` to
+`-5` and `sameboy_frames_objects-window-lcdc5`, which clear `LCDC.5` in
+mode 3 and now differ from SameBoy by that clock.
+
+**AGE `oam-write-dmgC` and `oam-read-dmgC-cgbBC`** (kept `EXPECT fail`;
+maintainer's decision, 2026-12-11). Neither ROM initialises OAM: they
+write `$FE00` only, or 12 bytes, and read back what the corruption bug
+leaves of the power-on contents. With gb-c's power-on OAM, SameBoy's
+DMG-B pattern (D10), the write test differs in 1 of its 40 rows, the one
+its author marks as unstable on hardware, and the read test in 37. With
+OAM filled with `$00` both pass with `oam_bug.c` unchanged, and no other
+gate test of the DMG-C moves. So they measure the power-on OAM of the
+author's device, not the corruption's formulas: no hardware reference
+gives a DMG-C's power-on OAM, and choosing `$00` because two tests pass
+with it would be a table of observed results (`AGENTS.md`, rule 2). They
+stay `EXPECT fail` on the DMG-C, registered apart, and D10 stands.
 
 ### Step 6 as built
 
@@ -907,6 +948,42 @@ its indicative 6,500 at closing.
 
 Accepted as proposed in Q7, none debugged while the phase is developed.
 
+### D25. The window's `LCDC.5` clear and late start (D18's first case)
+
+After the research of D18 ("Step 5, the research of D18"), two
+mechanisms enter, each on the hardware reference that shows it:
+
+- Clearing `LCDC.5` travels in `LCDC`'s first step, 2 clocks before the
+  M-cycle, on the DMG-0, the DMG-B and the DMG-C: Mealybug's
+  `m3_lcdc_win_en_change_multiple_wx_dmg_b.png` and `_dmg_blob.png` both
+  show it. It is the second place where gb-c's DMG-B leaves SameBoy, on
+  DMG-B evidence, as D19's. The MGB keeps SameBoy's landing: no reference
+  taken on an MGB shows the case (D4). The DMG-0 takes it with no
+  reference of its own, as it takes D19's rule: in gb-c it is the DMG-B
+  with another boot ROM (M4), and a case per model with no evidence for
+  it would be the exception to justify. The early clear also moves, by
+  the same clock, the point where the PPU reads whether a window row is
+  being fetched, which turns off the one-pixel push for the line
+  (SameBoy reads it after the whole value lands, `sm83_cpu.c:241-243`):
+  with that read left at SameBoy's clock neither photograph passes
+  (review of PR #180, S2).
+- On the DMG-C the window's late start, at `WX` = pixel + 6, loses no
+  column: the blob photograph, against the DMG-B's.
+
+Their conditions:
+
+- `sameboy_frames_window-lcdc5-1` to `-5` and
+  `sameboy_frames_objects-window-lcdc5` are registered as known
+  differences from SameBoy, each at the frame and line where it first
+  differs.
+- `m3_lcdc_win_en_change_multiple_wx` loses its `EXPECT fail` on both
+  models.
+- The local commercial comparisons against SameBoy show no difference on
+  the maintainer's machine before the change is merged.
+- Open: the DMG-C's held-out `m3_wx_5_change` and `m3_window_timing`
+  (D24) also start windows around `WX`; they were not run, and a failure
+  there when the phase closes is read against the late start first.
+
 ## Amendments applied by this change
 
 - `docs/ROADMAP.md`: phase 12 gets its section (scope, deliverables,
@@ -930,4 +1007,5 @@ Accepted as proposed in Q7, none debugged while the phase is developed.
 | D22 | Q5: `oam_bug.c`, a strict row of 400 lines | Maintainer, 2026-12-11 |
 | D23 | Q6: a "Model" entry in the SDL3 player | Maintainer, 2026-12-11 |
 | D24 | Q7: the held-out tests | Maintainer, 2026-12-11 |
+| D25 | D18's first case: clearing `LCDC.5` in `LCDC`'s first step on the DMG-0, B and C; the DMG-C's late window start keeps its column; six SameBoy comparisons become known differences. AGE's two OAM tests stay `EXPECT fail` | Maintainer, 2026-12-11, after the measurements of step 5 |
 | Step 6 | The first pixel's held pixel stays out of a save state, as the framebuffer; a load clears it | Maintainer, 2026-12-11 |

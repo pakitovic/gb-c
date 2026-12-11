@@ -1753,6 +1753,99 @@ static void test_dmg_c_other_bits_land_alike(gbt_ctx *t)
     check_landing(t, SCENE, 0u, BGP, 0x1Bu, 0);
 }
 
+/* --- LCDC.5 and the window's late start (phase-12.md, D25) --------------
+ *
+ * Mealybug m3_lcdc_win_en_change_multiple_wx turns the window off and on
+ * inside mode 3 with WX moving, and has a photograph of each revision.
+ * Clearing LCDC.5 reaches the PPU with LCDC's first step, 2 clocks before
+ * the M-cycle, where SameBoy's DMG lands it with the rest, 1 clock before:
+ * the DMG-B's photograph (m3_lcdc_win_en_change_multiple_wx_dmg_b.png)
+ * shows the window leaving a pixel earlier than SameBoy draws it, and the
+ * blob's shows the same. Setting it lands with the rest. The MGB keeps
+ * SameBoy's landing: no MGB reference shows the case. */
+
+/* Draws landing_scene() with LCDC = LCD_ON | lcdc from line 8 on, after
+ * a line 7 with the window on, so that WY has matched, and writes value
+ * to LCDC: from the CPU, in the M-cycle after the one that leaves dots
+ * dot + 1 to dot + 4 of line 8 owed, or straight into the PPU once dot
+ * `dot` has run. Copies lines 8 and 9. */
+static int window_lines(gb_model model, int from_cpu, uint8_t lcdc,
+                        uint8_t value, unsigned dot, gb_pixel out[SWEEP_LINES])
+{
+    bench *b = bench_new_model(model);
+
+    if (b == NULL)
+        return 0;
+    landing_scene(b);
+    draw_at(b, lcdc | WIN_ON, 7u, 300u);
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | lcdc));
+    while (b->gb->ppu.line != 8u || b->gb->ppu.dot != dot)
+        gb_ppu_advance(b->gb, 1u);
+    if (from_cpu) {
+        gb_cpu_cycle_no_access(&b->gb->cpu);
+        gb_cpu_cycle_write(&b->gb->cpu, 0xFF00u | LCDC, value);
+    } else {
+        gb_ppu_write(b->gb, LCDC, value);
+    }
+    while (b->gb->ppu.line != 10u)
+        gb_ppu_advance(b->gb, 1u);
+    memcpy(out, &b->screen[8u * GB_SCREEN_WIDTH], SWEEP_LINES * sizeof *out);
+    bench_free(b);
+    return 1;
+}
+
+/* Whether, over the sweep, the CPU's write draws what the value put in
+ * the PPU `clocks` clocks before the write's M-cycle draws, and one clock
+ * either way draws something else somewhere. */
+static void check_lcdc_lands(gbt_ctx *t, gb_model model, uint8_t lcdc,
+                             uint8_t value, unsigned clocks)
+{
+    gb_pixel cpu[SWEEP_LINES], at[SWEEP_LINES], near[SWEEP_LINES];
+    unsigned dot;
+    int same = 1, earlier = 0, later = 0, ran = 1;
+
+    for (dot = SWEEP_FIRST; dot <= SWEEP_LAST; dot++) {
+        unsigned lands = dot + 4u - clocks;
+
+        ran &= window_lines(model, 1, lcdc, value, dot, cpu);
+        ran &= window_lines(model, 0, lcdc, value, lands, at);
+        same &= !memcmp(cpu, at, sizeof cpu);
+        ran &= window_lines(model, 0, lcdc, value, lands - 1u, near);
+        earlier |= memcmp(cpu, near, sizeof cpu) != 0;
+        ran &= window_lines(model, 0, lcdc, value, lands + 1u, near);
+        later |= memcmp(cpu, near, sizeof cpu) != 0;
+    }
+    GBT_CHECK(t, ran);
+    GBT_CHECK(t, same);
+    GBT_CHECK(t, earlier && later);
+}
+
+/* Clearing LCDC.5 lands 2 clocks before the M-cycle on the DMG-0, the
+ * DMG-B and the DMG-C, and setting it 1 clock before. */
+static void test_window_enable_clear_lands_with_the_first_step(gbt_ctx *t)
+{
+    static const gb_model models[] = {GB_MODEL_DMG_0, GB_MODEL_DMG_B,
+                                      GB_MODEL_DMG_C};
+    const uint8_t on = LCD_ON | SCENE | BG_MAP;
+    const uint8_t off = (uint8_t)(on & ~WIN_ON);
+    unsigned i;
+
+    for (i = 0; i < 3u; i++) {
+        check_lcdc_lands(t, models[i], on & ~LCD_ON, off, 2u);
+        check_lcdc_lands(t, models[i], off & ~LCD_ON, on, 1u);
+    }
+}
+
+/* On the MGB clearing LCDC.5 lands with the rest of LCDC, as SameBoy's
+ * (GB_CONFLICT_DMG_LCDC, sm83_cpu.c:216-245). */
+static void test_window_enable_clear_on_the_mgb(gbt_ctx *t)
+{
+    const uint8_t on = LCD_ON | SCENE | BG_MAP;
+
+    check_lcdc_lands(t, GB_MODEL_MGB, on & ~LCD_ON, (uint8_t)(on & ~WIN_ON),
+                     1u);
+}
+
 /* A DMG palette write lands 2 clocks before its M-cycle, and for its
  * first clock the PPU sees the OR of the old and the new value: SameBoy
  * applies the previous M-cycle's clocks but 2, writes old | new, applies
@@ -2051,6 +2144,35 @@ static void test_window_late_start_desyncs(gbt_ctx *t)
     GBT_CHECK(t, pixel(b, 39u, 8u) == 1u);
     GBT_CHECK(t, pixel(b, 40u, 8u) == 3u && pixel(b, 41u, 8u) == 2u);
     GBT_CHECK(t, pixel(b, 158u, 8u) == 3u && pixel(b, 159u, 8u) == 3u);
+    bench_free(b);
+}
+
+/* The DMG-C starts the window late as the DMG-B does, when WX is 6 more
+ * than the pixel about to leave, but its screen loses no column: the
+ * blob's photograph of m3_lcdc_win_en_change_multiple_wx shows the lines
+ * that start late one pixel right of the DMG-B's (SameBoy keeps the
+ * column on its MGB too, display.c:1904). As
+ * test_window_late_start_desyncs, but window pixel n lands at x = 41 + n,
+ * after the colour 0 pixel pushed at x = 40 while LCDC.5 was clear
+ * (test_window_off_inserts_a_pixel), which the DMG-B's lost column
+ * hides. */
+static void test_dmg_c_window_late_start_keeps_the_column(gbt_ctx *t)
+{
+    static const uint8_t stripes[8] = {3, 2, 3, 2, 3, 2, 3, 2};
+    bench *b = bench_new_model(GB_MODEL_DMG_C);
+
+    window_setup(b, 47u);
+    tile_row_pattern(b, 0x8010u, stripes);
+    tile_row_pattern(b, 0x8020u, stripes);
+    draw_at(b, WIN_ON | WIN_LCDC, 7u, 300u);
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_LCDC));
+    while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 137u)
+        gb_ppu_advance(b->gb, 1u);
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_ON | WIN_LCDC));
+    GBT_CHECK(t, run_mode3(b) == 262u);
+    GBT_CHECK(t, pixel(b, 39u, 8u) == 1u && pixel(b, 40u, 8u) == 0u);
+    GBT_CHECK(t, pixel(b, 41u, 8u) == 3u && pixel(b, 42u, 8u) == 2u);
+    GBT_CHECK(t, pixel(b, 158u, 8u) == 2u && pixel(b, 159u, 8u) == 3u);
     bench_free(b);
 }
 
@@ -3102,6 +3224,11 @@ int main(void)
         {"DMG-C BG enable lands with LCDC",
          test_dmg_c_bg_enable_lands_with_lcdc},
         {"DMG-C other bits land alike", test_dmg_c_other_bits_land_alike},
+        {"LCDC.5 cleared lands with the first step",
+         test_window_enable_clear_lands_with_the_first_step},
+        {"LCDC.5 cleared on the MGB", test_window_enable_clear_on_the_mgb},
+        {"DMG-C late window start keeps the column",
+         test_dmg_c_window_late_start_keeps_the_column},
         {"BGP write lands early through the OR",
          test_bgp_write_lands_early_through_the_or},
         {"object palette writes land like BGP",

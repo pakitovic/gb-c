@@ -403,7 +403,8 @@ static uint16_t tile_row_addr(const gb_ppu *p)
  * where WX would start the window pushes one colour 0 pixel instead and
  * tries again next dot (SameBoy display.c:1081-1099, documented in its
  * issue 278), unless an LCDC write cleared LCDC.5 while the window was
- * being fetched (sm83_cpu.c:241-243). */
+ * being fetched (sm83_cpu.c:241-243; write_lcdc, which sees the clear a
+ * clock before SameBoy does but on the MGB). */
 static void fetcher_push(gb_ppu *p)
 {
     if (p->fifo_count > 0u)
@@ -503,7 +504,9 @@ static void fetcher_step(gb_core_t *gb)
  * missed at 7 more, after LCDC.5 or WY's condition turned on): the screen
  * then loses a column, "LCD-PPU horizontal desync" (display.c:1900-1909),
  * which SameBoy gives its DMG family only: the MGB starts the window
- * there and keeps the column (display.c:1904; phase-12.md, M3, i).
+ * there and keeps the column (display.c:1904; phase-12.md, M3, i), and
+ * so does the DMG-C, on its photograph of Mealybug
+ * m3_lcdc_win_en_change_multiple_wx (phase-12.md, D25).
  * Returns 1 when this dot does nothing else. */
 static unsigned window_check(gb_core_t *gb)
 {
@@ -521,7 +524,8 @@ static unsigned window_check(gb_core_t *gb)
             start = 1u;
         } else if (p->wx == (uint8_t)(p->x_pos + 6u) && !p->wx_just_changed) {
             start = 1u;
-            if (gb->model != GB_MODEL_MGB && p->lcd_x > 0u)
+            if (gb->model != GB_MODEL_MGB && gb->model != GB_MODEL_DMG_C
+                && p->lcd_x > 0u)
                 p->lcd_x--;
         }
     }
@@ -1578,7 +1582,10 @@ uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
  * first line, which scans no OAM, has no object selected (display.c:
  * 1688-1689).
  * Clearing LCDC.5 while the window is being fetched turns off the one-pixel
- * push for the rest of the line (sm83_cpu.c:241-243), clearing LCDC.1
+ * push for the rest of the line (sm83_cpu.c:241-243). SameBoy reads the
+ * fetcher there after the whole value lands; here the clear arrives with
+ * LCDC's first step on every model but the MGB (bus.c, land_write), so
+ * the fetcher is read a clock earlier (phase-12.md, D25). Clearing LCDC.1
  * aborts an object fetch (object_fetch_abort), and every LCDC write
  * schedules a WY check (memory.c:1560). */
 static void write_lcdc(gb_core_t *gb, uint8_t value)

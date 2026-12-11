@@ -110,9 +110,12 @@ foreach(rom IN LISTS gb_sc_oam_bug_roms)
     --from ${from} --max-instructions ${instructions})
 endforeach()
 
+# objects-window-lcdc5 and the window-lcdc5 ROMs clear LCDC.5 in mode 3:
+# known differences from SameBoy on the DMG-B (phase-12.md, D25), they
+# still agree with it in every frame on the MGB, which keeps its landing.
 set(gb_sc_mgb_frame_roms ${gb_sc_window_roms})
 list(FILTER gb_sc_mgb_frame_roms INCLUDE REGEX
-  "^(window-|objects-lcdc1-e(16|17|18|19|20)$)")
+  "^(window-|objects-window-lcdc5$|objects-lcdc1-e(16|17|18|19|20)$)")
 foreach(rom IN LISTS gb_sc_mgb_frame_roms)
   gb_sc_mgb_test(sameboy_frames_${rom} "^no difference in 1700 frames"
     frames --synthetic ${rom} --frames 1700)

@@ -118,7 +118,11 @@ gb-c does today.
 - **What / evidence:** `m3_lcdc_win_en_change_multiple_wx`, blob and DMG-B
   images differ by 3 pixels (rows 16 and 44). Not analysed further.
 - **gb-c:** 40 pixels from the DMG-B image (and SameBoy too); a gb-c and
-  SameBoy question independent of the revision.
+  SameBoy question independent of the revision. Researched in phase 12
+  (`phase-12.md`, D25): the 40 pixels are where clearing `LCDC.5` lands,
+  a clock earlier on both photographs than in SameBoy, and the 3 pixels
+  between the revisions are the column a late window start loses on the
+  DMG-B and keeps on the blob. Both pictures pass.
 
 ### 4. The first visible pixel of a line (not a revision difference)
 

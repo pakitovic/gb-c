@@ -39,8 +39,10 @@ set(gb_mealybug_dmg_b m3_lcdc_bg_en_change m3_lcdc_win_en_change_multiple_wx)
 #  - Revision difference (docs/research/dmg-revisions.md): the blob
 #    references, most likely a DMG-C, land the fetcher's LCDC bits and SCY
 #    one clock earlier than the DMG-B gb-c and SameBoy model.
-#  - m3_lcdc_win_en_change_multiple_wx: 40 pixels off its DMG-B reference,
-#    as in SameBoy; not analysed further.
+#  - m3_lcdc_win_en_change_multiple_wx left this list in phase 12: it
+#    was 40 pixels off its DMG-B reference, as in SameBoy, and passes
+#    since clearing LCDC.5 travels in LCDC's first step
+#    (docs/research/phase-12.md, D25).
 # m3_lcdc_bg_en_change left this list in phase 12: its DMG-B photograph
 # shows the first pixel's rule, where gb-c leaves SameBoy
 # (docs/research/phase-12.md, D19).
@@ -49,7 +51,7 @@ set(gb_mealybug_known_fail
     m3_lcdc_obj_size_change m3_lcdc_obj_size_change_scx
     m3_lcdc_tile_sel_change m3_lcdc_tile_sel_win_change
     m3_lcdc_win_map_change m3_scy_change
-    m3_lcdc_win_en_change_multiple_wx)
+    )
 
 foreach(rom
     m2_win_en_toggle
@@ -137,15 +139,16 @@ endforeach()
 #    one hardware picture that shows the DMG-C's difference 1 (LCDC.0 set
 #    is not carried by the first step): with the DMG-B's OR of bit 0 it is
 #    232 pixels from the picture.
-#  - m3_lcdc_win_en_change_multiple_wx is researched in the phase and
-#    either explained or kept EXPECT fail (D18): EXPECT fail, 43 pixels
-#    from its picture.
+#  - m3_lcdc_win_en_change_multiple_wx, researched in the phase (D18),
+#    passes: LCDC.5 cleared in LCDC's first step, as on the DMG-B, and a
+#    late window start that keeps its column (D25).
 #  - m3_lcdc_obj_en_change_variant needs H1 on the DMG-C as on the DMG-B
 #    (D11); m3_lcdc_obj_en_change passes without it on both, by the first
 #    pixel's rule.
 #
 # The core runs the DMG-C since the phase's fifth step (D13): the seven
-# ROMs of the fetcher's landing pass with it, 18 of the 20 gate tests.
+# ROMs of the fetcher's landing pass with it, and all 20 gate tests
+# since the first pixel (D19) and the window's two mechanisms (D25).
 set(gb_mealybug_dmg_c_held_out
   m3_window_timing m3_wx_5_change m3_bgp_change_sprites m3_scx_high_5_bits)
 foreach(rom
@@ -169,8 +172,6 @@ foreach(rom
   if(rom STREQUAL "m3_lcdc_obj_en_change_variant")
     list(APPEND labels needs-hack)
     set(expect ${gb_mealybug_h1_expect})
-  elseif(rom STREQUAL "m3_lcdc_win_en_change_multiple_wx")
-    set(expect EXPECT fail)
   endif()
   string(REPLACE "_" "-" name "${rom}")
   gb_rom_test(mealybug-ppu-${name}@dmg-c PHASE 12
