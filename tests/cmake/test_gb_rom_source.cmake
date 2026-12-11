@@ -25,7 +25,11 @@
 #   - a held-out test of the active phase is disabled unless
 #     GB_RUN_HELD_OUT is set; one of a closed phase runs;
 #   - BOOT_ROM passes the file of a single-file source to gb-romtest, and
-#     names only such a source.
+#     names only such a source;
+#   - the first test of each ROM of a suite takes the suite's label, a ROM
+#     named absent is written to the build's list, and a ROM of a suite
+#     that is neither registered nor named, or is both, stops the configure
+#     (cmake/GbRomSuite.cmake).
 #
 #   cmake -DGB_SOURCE_DIR=<repo> -DWORK_DIR=<scratch dir>
 #         [-DGENERATOR=<CMake generator>] -P test_gb_rom_source.cmake
@@ -506,6 +510,88 @@ gb_rom_test(bad_boot PHASE 1 SOURCE suite ROM top.gb BOOT_ROM suite ${common})
 " code out)
 if(code EQUAL 0 OR NOT out MATCHES "BOOT_ROM must name a single-file")
   message(FATAL_ERROR "a BOOT_ROM naming an archive did not stop the "
+                      "configure:\n${out}")
+endif()
+
+# --- ROM suites (cmake/GbRomSuite.cmake) ----------------------------------
+
+# The first test of each ROM under a suite's paths takes the suite's label,
+# a ROM named absent goes to the build's list and is no test, and a test
+# registered with the result it fails with, or pending, says so.
+configure(suites "
+set(GB_ROM_PENDING first)
+gb_rom_suite(whole PATHS suite dir/)
+gb_rom_suite(rest PATHS gone \"\" suite top)
+gb_rom_suite_absent(rest REASON no-model ROMS \"some where/a b.gbc@cgb\")
+gb_rom_test(first PHASE 1 SOURCE suite ROM dir/test.gb ${common})
+gb_rom_test(second PHASE 1 SOURCE suite ROM dir/test.gb ${common})
+gb_rom_test(top PHASE 1 SOURCE suite ROM top.gb EXPECT fail ${common})
+gb_rom_test(empty PHASE 1 SOURCE suite ROM top.gb EXPECT fail EMPTY_CORE
+  ${common})
+gb_rom_check_suites()
+" code out)
+expect("${code}" 0 "configure with suites:\n${out}")
+file(READ "${WORK_DIR}/suites/build/CTestTestfile.cmake" ctest_file)
+string(REGEX REPLACE " +" " " ctest_file "${ctest_file}")
+foreach(wanted
+    "[=[first]=] PROPERTIES LABELS \"phase1;rom;active-phase;suite-whole;pending\""
+    "[=[second]=] PROPERTIES LABELS \"phase1;rom;active-phase\""
+    "[=[top]=] PROPERTIES LABELS \"phase1;rom;active-phase;suite-rest;known-failure\""
+    "[=[empty]=] PROPERTIES LABELS \"phase1;active-phase\"")
+  string(FIND "${ctest_file}" "${wanted}" found)
+  if(found EQUAL -1)
+    message(FATAL_ERROR "suites: no test with ${wanted} in:\n${ctest_file}")
+  endif()
+endforeach()
+
+file(READ "${WORK_DIR}/suites/build/rom-suites-absent.txt" absent_file)
+expect("${absent_file}" "rest no-model some where/a b.gbc@cgb\n"
+  "the build's list of absent ROMs")
+
+# A ROM under a suite's paths that no list registers or names stops the
+# configure; naming it absent settles it.
+configure(suite_undecided "
+gb_rom_suite(whole PATHS suite \"\")
+gb_rom_test(first PHASE 1 SOURCE suite ROM dir/test.gb ${common})
+gb_rom_check_suites()
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "whole: top.gb \\(suite\\)")
+  message(FATAL_ERROR "a suite's ROM nobody decided about did not stop the "
+                      "configure:\n${out}")
+endif()
+configure(suite_decided "
+gb_rom_suite(whole PATHS suite \"\")
+gb_rom_suite_absent(whole REASON no-verdict SOURCE suite ROMS top.gb)
+gb_rom_test(first PHASE 1 SOURCE suite ROM dir/test.gb ${common})
+gb_rom_check_suites()
+" code out)
+expect("${code}" 0 "configure with every ROM of the suite decided:\n${out}")
+
+# A ROM named absent cannot also be registered, must exist in a verified
+# source and must be under the suite's paths.
+configure(suite_absent_registered "
+gb_rom_suite(whole PATHS suite \"\")
+gb_rom_suite_absent(whole REASON no-model SOURCE suite ROMS top.gb)
+gb_rom_test(top PHASE 1 SOURCE suite ROM top.gb ${common})
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "a ROM a list registers leaves that list")
+  message(FATAL_ERROR "a registered ROM named absent did not stop the "
+                      "configure:\n${out}")
+endif()
+configure(suite_absent_typo "
+gb_rom_suite(whole PATHS suite \"\")
+gb_rom_suite_absent(whole REASON no-model SOURCE suite ROMS dir/tset.gb)
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "dir/tset.gb is not in the verified source")
+  message(FATAL_ERROR "an absent ROM the source does not hold did not stop "
+                      "the configure:\n${out}")
+endif()
+configure(suite_absent_outside "
+gb_rom_suite(whole PATHS suite dir/)
+gb_rom_suite_absent(whole REASON no-model SOURCE suite ROMS top.gb)
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "is not under the suite's paths")
+  message(FATAL_ERROR "an absent ROM outside its suite did not stop the "
                       "configure:\n${out}")
 endif()
 
