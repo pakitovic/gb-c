@@ -33,7 +33,9 @@
 # fifth landed the DMG-C (D13): its two tests of the first pixel of a
 # line waited in GB_ROM_PENDING for that mechanism, which the sixth step
 # landed (D19), and D18's three are registered EXPECT fail by their lists.
-set(GB_ROM_PENDING_MODELS mgb)
+# The fourth landed the MGB, whose gate tests all pass with it: no model
+# is pending.
+set(GB_ROM_PENDING_MODELS "")
 
 # GB_ROM_MODEL_HELD_OUT: the <name>@<model> registrations that are
 # held-out instead of gate (phase-12.md, D24), disabled until the phase

@@ -1397,8 +1397,7 @@ static void test_palette_read_per_pixel(gbt_ctx *t)
  * and pixel 1 at dot 98. FP_PIPELINE puts a transparent object at the
  * line's right end (tile 1, at X = 160), so the line runs dot by dot
  * instead of batched; FP_LOAD saves and loads a state right before the
- * write, over garbage in the capture. Returns 0xFF if the core does not
- * run the model. */
+ * write, over garbage in the capture. */
 #define FP_PIPELINE 1u
 #define FP_LOAD     2u
 
@@ -1460,8 +1459,6 @@ static void test_first_pixel_ands_two_dots(gbt_ctx *t)
     for (i = 0; i < GBT_COUNT(models); i++) {
         gb_model m = models[i];
 
-        if (first_pixels(m, 0x0Cu, 0x00u, 97u, 0u) == 0xFFu)
-            continue; /* a model the core does not run yet */
         for (f = 0u; f <= FP_PIPELINE; f++) {
             GBT_CHECK(t, first_pixels(m, 0x0Cu, 0x00u, 97u, f) == 0x00u);
             GBT_CHECK(t, first_pixels(m, 0x00u, 0x0Cu, 97u, f) == 0x30u);
@@ -1479,7 +1476,7 @@ static void test_first_pixel_not_on_the_mgb(gbt_ctx *t)
 {
     unsigned px = first_pixels(GB_MODEL_MGB, 0x0Cu, 0x00u, 97u, FP_PIPELINE);
 
-    GBT_CHECK(t, px == 0x03u || px == 0xFFu);
+    GBT_CHECK(t, px == 0x03u);
 }
 
 /* Column 0's capture is the panel's, like the framebuffer, and a state
