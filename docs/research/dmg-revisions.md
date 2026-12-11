@@ -165,9 +165,11 @@ gb-c does today.
   is not told apart from "the lighter shade wins", and no document (Pan
   Docs, GBCTR) describes the rule. A test changing `BGP` to shades 1 and 2
   at pixel 0's boundary would.
-- **gb-c:** SameBoy's model (maintainer's decision, 2026-12-04); the two
-  tests stay red. The rule is a candidate mechanism if new evidence
-  appears.
+- **gb-c:** SameBoy's model until phase 12 (maintainer's decision,
+  2026-12-04). Adopted in phase 12 for the DMG-0, the DMG-B and the DMG-C,
+  after it was measured again on `main` and on the local commercial ROMs
+  (maintainer's decision, 2026-12-11; `docs/research/phase-12.md`, M7,
+  D19).
 
 ### 5. Palette writes in the middle of a line (instance dependent)
 
