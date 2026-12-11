@@ -1113,10 +1113,14 @@ more, the levels the OAM's lines take while the DMA drives one byte for
 a whole frame, and gives them as an observed formula on one device. No
 mechanism is known for it (rule 1), the formula alone would be a table
 of observed results (rule 2), and the MGB's oracle, SameBoy, does not
-draw it (D4). It stays red and documented, registered `EXPECT fail` so
-that any other picture turns it red; what would reopen it is a model of
-the OAM bus during a stalled DMA that also gives the DMG's and the
-CGB's pictures.
+draw it (D4). It stays red and documented, registered `EXPECT fail`.
+That verdict takes any failing picture, so the picture gb-c draws is
+pinned apart, by a comparison with SameBoy's MGB over the same 450
+frames (`sameboy_frames_mooneye_mgb_oam_dma_halt_sprites@mgb`,
+`tests/sameboy-compare/mgb.cmake`, registered with the held-out ones and
+a gate test once the phase closes). What would reopen the test is a
+model of the OAM bus during a stalled DMA that also gives the DMG's and
+the CGB's pictures.
 
 ## Closing review
 
@@ -1167,6 +1171,14 @@ the MGB's A, `$FF`, as a CGB and stops in `STOP` after its first test
 instructions up to it and both stand still. The criterion is met as
 that: no divergence over the part of the ROM an MGB runs.
 
+**The M161 comparison with docboy** (maintainer's decision,
+2026-12-11). The first pixel's criterion names it with the commercial
+ROMs; it was measured in step 6 ("Step 6 as built"), before D25 changed
+where clearing `LCDC.5` lands, and was not repeated after it: the
+comparison is with docboy by a tool that is off by default, the 26
+comparisons with SameBoy were repeated with D25 and at closing, and the
+criterion's reading is the first pixel's.
+
 Sizes, with their headers: `oam_bug.c` 254 of 400, the bus 788 of 1,000,
 the PPU 1,848 of 4,000, the APU 1,659 of 2,500, the joypad 208 of 250,
 `state.c` 573 of 600; the SDL3 frontend 5,927 lines against its
@@ -1177,7 +1189,8 @@ held-out tests on: 2,437 tests registered; in the cloud 2,409 pass, 27
 local ones are skipped and one fails, `mgb_oam_dma_halt_sprites` before
 its `EXPECT fail`; on the
 maintainer's machine, with the local ROMs, 2,436 pass, none is skipped
-and the same one fails. The gate's remaining line is the
+and the same one fails. The comparison that pins that test's picture
+was registered after these runs, the 2,438th test. The gate's remaining line is the
 maintainer's own: the model picked from the SDL3 player's menu with each
 boot ROM.
 
