@@ -41,15 +41,15 @@ set(gb_mealybug_dmg_b m3_lcdc_bg_en_change m3_lcdc_win_en_change_multiple_wx)
 #    one clock earlier than the DMG-B gb-c and SameBoy model.
 #  - m3_lcdc_win_en_change_multiple_wx: 40 pixels off its DMG-B reference,
 #    as in SameBoy; not analysed further.
-#  - m3_lcdc_bg_en_change: the first visible pixel of a line, column 0;
-#    gb-c keeps SameBoy's model (dmg-revisions.md, 4).
+# m3_lcdc_bg_en_change left this list in phase 12: its DMG-B photograph
+# shows the first pixel's rule, where gb-c leaves SameBoy
+# (docs/research/phase-12.md, D19).
 set(gb_mealybug_known_fail
     m3_lcdc_bg_map_change
     m3_lcdc_obj_size_change m3_lcdc_obj_size_change_scx
     m3_lcdc_tile_sel_change m3_lcdc_tile_sel_win_change
     m3_lcdc_win_map_change m3_scy_change
-    m3_lcdc_win_en_change_multiple_wx
-    m3_lcdc_bg_en_change)
+    m3_lcdc_win_en_change_multiple_wx)
 
 foreach(rom
     m2_win_en_toggle
@@ -124,7 +124,7 @@ endforeach()
 #  - Held-out (D24), which the DMG-B passes and the DMG-C's landing must
 #    not move: m3_window_timing, m3_wx_5_change, m3_bgp_change_sprites and
 #    m3_scx_high_5_bits.
-#  - m3_lcdc_bg_en_change waits for the first pixel (D19), and
+#  - m3_lcdc_bg_en_change needs the first pixel too (D19), and
 #    m3_lcdc_win_en_change_multiple_wx is researched in the phase and
 #    either explained or kept EXPECT fail (D18).
 #  - The two LCDC.1 ROMs need H1 on the DMG-C as on the DMG-B (D11).
