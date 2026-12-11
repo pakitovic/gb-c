@@ -366,6 +366,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 - The MGB's cases, each behind a comparison with SameBoy's MGB or a unit test citing its line (D12).
 - The DMG-C's landing as one model-dependent step in `land_write()`, with no new state (D13).
 - The first pixel: column 0 leaves with the AND of its colour on its own dot and on the next one; H1 stays whole; `sameboy_frames_objects-tall` registered as a known difference from SameBoy (D19).
+- The window in Mealybug `m3_lcdc_win_en_change_multiple_wx`: clearing `LCDC.5` travels in `LCDC`'s first step on the DMG-0, the DMG-B and the DMG-C, the second place where the DMG-B leaves SameBoy on a DMG-B photograph, and the DMG-C's late window start keeps its column; the six `sameboy_frames` comparisons that clear `LCDC.5` in mode 3 registered as known differences (D25).
 - Save states: the model in the state, a state of another model refused, the format's version unchanged (D14).
 - SDL3 frontend: a "Model" entry in the settings menu and file, one boot ROM per model paired by SHA-256, `gb-headless --model` (D23).
 - A budget row for the OAM corruption bug in `AGENTS.md`: 400 lines, strict.
