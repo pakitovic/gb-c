@@ -29,5 +29,11 @@ if [ ! -e "$tmp/updated" ]; then echo "FAIL: no update ran"; fail=1; fi
 rm -f "$src"/*
 APT_SOURCES_DIR="$src" SUDO='' APT_GET_UPDATE=true "$here/apt-update.sh" \
   || { echo "FAIL: empty directory"; fail=1; }
+# A failed refresh fails the script.
+if APT_SOURCES_DIR="$src" SUDO='' APT_GET_UPDATE=false \
+  "$here/apt-update.sh"; then
+  echo "FAIL: a failed apt-get update was ignored"
+  fail=1
+fi
 [ "$fail" -eq 0 ] && echo "apt-update.sh: all checks pass"
 exit "$fail"
