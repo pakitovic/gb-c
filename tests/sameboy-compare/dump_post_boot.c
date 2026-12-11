@@ -21,7 +21,6 @@
 #include "rom.h"
 
 #include <stdio.h>
-#include <stdlib.h>
 
 /* Far more than any boot ROM runs: the DMG's takes 23,440,324 clocks. */
 #define CLOCK_LIMIT UINT64_C(200000000)
@@ -35,11 +34,11 @@ static int fail(const char *what, const char *arg)
 int main(int argc, char **argv)
 {
     static uint8_t rom[GBSC_ROM_SIZE];
+    static struct gb_core core; /* nothing to free on any way out */
     uint8_t boot[GB_DMG_BOOT_ROM_SIZE];
     unsigned apu[APU_FIELDS];
     rt_model model;
     gb_core_t *gb;
-    void *memory;
     FILE *f;
     size_t n;
     unsigned i;
@@ -60,9 +59,8 @@ int main(int argc, char **argv)
         return fail("not a 256-byte boot ROM", argv[2]);
 
     gbsc_make_rom(rom, GBSC_ROM_CHECKSUM_ZERO);
-    memory = malloc(gb_core_size());
-    if (memory == NULL
-        || gb_init(memory, gb_core_size(), rt_model_core(model), &gb) != GB_OK
+    if (gb_init(&core, sizeof core, (gb_model)rt_model_core(model), &gb)
+            != GB_OK
         || gb_load_rom(gb, rom, sizeof rom) != GB_OK
         || gb_load_boot_rom(gb, boot, sizeof boot) != GB_OK)
         return fail("the core does not run the model", argv[1]);
