@@ -71,6 +71,8 @@ typedef struct gbf_battery {
     unsigned frames;                  /* since the last comparison */
     uint8_t written[GBF_BATTERY_MAX]; /* as last written or loaded */
     uint8_t current[GBF_BATTERY_MAX];
+    int from_state;                     /* state_ram holds the RAM ... */
+    uint8_t state_ram[GBF_BATTERY_MAX]; /* ... the last state loaded brought */
 } gbf_battery;
 
 /* Closes any .sav and opens the one of the ROM at rom_path (inside
@@ -97,9 +99,17 @@ int gbf_battery_flush(gbf_battery *b, const gb_core_t *gb, uint64_t unix_time);
  * path with ".bak" added, before a save state replaces the cartridge RAM
  * (the maintainer's choice, 2026-12-11): the .sav then follows the state
  * (sdl/slots.c), and the copy keeps the game's latest save, even one not
- * written yet. The .sav and the policy are left alone. Returns 1 written,
- * 0 nothing kept, -1 the write failed. */
+ * written yet. Nothing is copied while the RAM is still the one the last
+ * state loaded brought (gbf_battery_state_loaded()), so a second load in
+ * a row keeps the copy of the game's own save rather than overwriting it
+ * with the first state's RAM (review of PR #166, B1). The .sav and the
+ * policy are left alone. Returns 1 written, 0 nothing to copy, -1 the
+ * write failed. */
 int gbf_battery_backup(gbf_battery *b, const gb_core_t *gb, uint64_t unix_time);
+
+/* A save state was loaded into gb: remembers the RAM it brought, for
+ * gbf_battery_backup(). */
+void gbf_battery_state_loaded(gbf_battery *b, const gb_core_t *gb);
 
 /* Forgets the .sav: nothing more is written until the next open. */
 void gbf_battery_close(gbf_battery *b);

@@ -20,7 +20,8 @@
  * core holds is copied to the .sav's name with ".bak" added
  * (gbf_battery_backup()), so loading an old state by mistake does not
  * lose the game's latest save (the maintainer's choice, 2026-12-11); a
- * copy that cannot be written stops the load.
+ * copy that cannot be written stops the load, and a second load in a row
+ * keeps the copy the first one made.
  */
 #include "app.h"
 
@@ -108,6 +109,7 @@ void gbs_load_state(gbs_app *app, unsigned slot)
                || gbf_loop_load_state(app->loop, state, state_size) != GB_OK) {
         gbs_error(app, "Damaged state\nor other version");
     } else {
+        gbf_battery_state_loaded(app->battery, gbf_loop_core(app->loop));
         (void)snprintf(text, sizeof text, "State %u loaded", slot);
         gbs_message(app, text);
     }

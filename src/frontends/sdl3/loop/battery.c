@@ -14,6 +14,7 @@ void gbf_battery_close(gbf_battery *b)
     b->ram = 0;
     b->period = GBF_BATTERY_PERIOD;
     b->frames = 0;
+    b->from_state = 0;
 }
 
 /* The RAM before an RTC footer: RAM sizes are powers of two (battery.h). */
@@ -102,9 +103,20 @@ int gbf_battery_backup(gbf_battery *b, const gb_core_t *gb, uint64_t unix_time)
 
     if (b->size == 0u)
         return 0;
-    (void)snprintf(path, sizeof path, "%s.bak", b->path);
     (void)gb_save_battery(gb, b->current, b->size, unix_time);
+    if (b->from_state && memcmp(b->current, b->state_ram, b->ram) == 0)
+        return 0;
+    (void)snprintf(path, sizeof path, "%s.bak", b->path);
     return gb_persist_write_file(path, b->current, b->size) == GB_PERSIST_OK
                ? 1
                : -1;
+}
+
+void gbf_battery_state_loaded(gbf_battery *b, const gb_core_t *gb)
+{
+    if (b->size == 0u)
+        return;
+    (void)gb_save_battery(gb, b->current, b->size, 0);
+    memcpy(b->state_ram, b->current, b->ram);
+    b->from_state = 1;
 }
