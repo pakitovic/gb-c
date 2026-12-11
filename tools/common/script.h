@@ -101,6 +101,16 @@ int rt_script_add(rt_script *s, const char *text);
  * there. Returns 1 if the buttons held changed (s->pressed), else 0. */
 int rt_script_boundary(rt_script *s, uint16_t pc, uint64_t clock);
 
+/* A run that starts from a save state taken in a run of the same script
+ * (gb-headless --state; docs/research/phase-11.md, D22): the handoff is
+ * taken as done at origin, the clock it had in that run, and every input
+ * waits as at the start. At the first boundary every clock input due by
+ * then lands in script order: those that landed before the state was
+ * taken land again, over the buttons the state already holds (D12), so
+ * the buttons end as they were in that run and the core sees the same
+ * lines. An opcode input waits for a trigger executed after the state. */
+void rt_script_resume(rt_script *s, uint64_t origin);
+
 /* The core fetched opcode (its instruction callback): an LD B,B or LD C,C
  * after the handoff fires the first input waiting on it. */
 void rt_script_fetched(rt_script *s, uint8_t opcode);
