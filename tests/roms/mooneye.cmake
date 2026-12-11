@@ -419,7 +419,7 @@ gb_rom_test(wilbertpol-misc-boot-regs-mgb PHASE 12
 # draws an object there. Kept EXPECT fail, as SameBoy fails it
 # (maintainer's decision, 2026-12-11).
 #
-# PHASE 12, held-out: disabled until phase 12 closes (GB_RUN_HELD_OUT=ON).
+# PHASE 12, held-out: disabled until phase 12 closed, a gate test since.
 gb_rom_test(mooneye-madness-mgb-oam-dma-halt-sprites PHASE 12
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite/madness/mgb_oam_dma_halt_sprites.gb
