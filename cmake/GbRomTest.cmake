@@ -78,7 +78,9 @@
 # PHASE says, with the labels gate and model-<model>; one named in
 # GB_ROM_MODEL_HELD_OUT (tests/roms/models.cmake) is held-out instead of
 # gate. They do not take the test's EXPECT, which is the verdict on its
-# own model, nor its LABELS but needs-hack; a model named in
+# own model, nor its LABELS but local (a needs-hack test takes no MODELS and
+# is registered apart for each model); one named in GB_ROM_MODEL_OWN is
+# left to its list, which registers that name itself; a model named in
 # GB_ROM_PENDING_MODELS has every gate test of its own pending. The lists
 # name real models only, never the aliases dmg-a and mgl.
 #
@@ -135,6 +137,8 @@ endfunction()
 # The models a test list may name, and the phase their tests belong to.
 set(GB_MODELS dmg-0 dmg-b dmg-c mgb)
 set(GB_MODELS_PHASE 12)
+# What every tool prints when gb_init() refuses the model it was given.
+set(GB_MODEL_REFUSED "the core does not run the model")
 
 function(gb_rom_test name)
   cmake_parse_arguments(PARSE_ARGV 1 arg "LOCAL;EMPTY_CORE;HASHES"
@@ -192,11 +196,22 @@ function(gb_rom_test name)
       set(arg_BOOT_ROM ${GB_BOOT_ROM_${model}})
     endif()
     set(arg_LABELS gate model-${model})
+    if("${name}@${model}" IN_LIST GB_ROM_MODEL_OWN)
+      # Registered by its list with arguments of its own (models.cmake).
+      continue()
+    endif()
     if("${name}@${model}" IN_LIST GB_ROM_MODEL_HELD_OUT)
       set(arg_LABELS held-out model-${model})
     endif()
+    # A test that needs a hack has a verdict of its own without GB_HACKS
+    # (EXPECT), which a model's registration does not inherit: its list
+    # registers it apart for the model, as mealybug.cmake does.
     if("needs-hack" IN_LIST own_labels)
-      list(APPEND arg_LABELS needs-hack)
+      message(FATAL_ERROR "gb_rom_test(${name}): a needs-hack test takes "
+                          "no MODELS; register ${name}@${model} apart")
+    endif()
+    if("local" IN_LIST own_labels)
+      list(APPEND arg_LABELS local)
     endif()
     _gb_rom_register(${name}@${model})
   endforeach()
@@ -357,7 +372,14 @@ function(_gb_rom_register name)
       message(FATAL_ERROR "gb_rom_test(${name}): a held-out test cannot be "
                           "pending (GB_ROM_PENDING); it is disabled instead")
     endif()
-    set_tests_properties(${name} PROPERTIES WILL_FAIL TRUE)
+    if(name IN_LIST GB_ROM_PENDING)
+      set_tests_properties(${name} PROPERTIES WILL_FAIL TRUE)
+    else()
+      # Pending by model: it passes only on the core's refusal of the
+      # model, so a usage error, a crash or a hang stays red.
+      set_tests_properties(${name} PROPERTIES
+        PASS_REGULAR_EXPRESSION "${GB_MODEL_REFUSED}")
+    endif()
   endif()
   if(held_out AND arg_PHASE EQUAL GB_ACTIVE_PHASE AND NOT GB_RUN_HELD_OUT)
     set_tests_properties(${name} PROPERTIES DISABLED TRUE)
@@ -386,6 +408,12 @@ function(gb_rom_check_models)
     if(NOT TEST ${name})
       message(FATAL_ERROR "${name} is held-out but there is no gb_rom_test() "
                           "with that name (GB_ROM_MODEL_HELD_OUT)")
+    endif()
+  endforeach()
+  foreach(name IN LISTS GB_ROM_MODEL_OWN)
+    if(NOT TEST ${name})
+      message(FATAL_ERROR "${name} is left to its list but there is no "
+                          "gb_rom_test() with that name (GB_ROM_MODEL_OWN)")
     endif()
   endforeach()
   foreach(model IN LISTS GB_ROM_PENDING_MODELS)

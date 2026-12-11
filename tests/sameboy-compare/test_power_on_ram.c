@@ -57,7 +57,7 @@ static void test_power_on_ram_matches_sameboy(gbt_ctx *t)
         abort();
     if (gb_init(memory, gb_core_size(), (gb_model)rt_model_core(model), &gb)
         != GB_OK) {
-        fprintf(stderr, "  gb-c does not run the model %s\n",
+        fprintf(stderr, "  the core does not run the model: %s\n",
                 rt_model_name(model));
         GBT_CHECK(t, 0);
         gbsc_sameboy_free(s);

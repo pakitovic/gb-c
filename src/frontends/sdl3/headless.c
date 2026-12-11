@@ -366,7 +366,7 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
     if (gbf_loop_init(loop, core_memory, &host, rewind_memory, REWIND_MEMORY,
                       REWIND_FRAMES)
         != 0)
-        return error("the loop did not start as the model",
+        return error("the core does not run the model",
                      rt_model_name(o->model));
     rt_hashes_init(&state.hashes);
     if (gbf_loop_load(loop, rom, rom_size, boot, boot_size) != GB_OK)

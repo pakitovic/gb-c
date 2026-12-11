@@ -203,7 +203,13 @@ macro(_gb_state_test_properties test)
       message(FATAL_ERROR "gb_state_test(${test}): a held-out test cannot be "
                           "pending (GB_ROM_PENDING); it is disabled instead")
     endif()
-    set_tests_properties(${test} PROPERTIES WILL_FAIL TRUE)
+    if(${test} IN_LIST GB_ROM_PENDING)
+      set_tests_properties(${test} PROPERTIES WILL_FAIL TRUE)
+    else()
+      # Pending by model: only the core's refusal passes it.
+      set_tests_properties(${test} PROPERTIES
+        PASS_REGULAR_EXPRESSION "${GB_MODEL_REFUSED}")
+    endif()
   endif()
   if(held_out AND arg_PHASE EQUAL GB_ACTIVE_PHASE AND NOT GB_RUN_HELD_OUT)
     set_tests_properties(${test} PROPERTIES DISABLED TRUE)

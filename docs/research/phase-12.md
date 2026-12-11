@@ -417,8 +417,11 @@ The lists and the bench, before any model runs:
   suffix (`gb_mooneye_test()`). `tests/roms/models.cmake` names the
   models whose gate tests are all pending and the held-out tests of D24.
 - D12's comparisons are registered as `<name>@mgb` in
-  `tests/sameboy-compare/`, pending as `WILL_FAIL` while gb-c refuses the
-  model; the held-out ones are disabled. The held-out commercial ROM on
+  `tests/sameboy-compare/mgb.cmake`; the held-out ones are disabled.
+- A test pending by model passes only on the tool's report that the
+  core does not run the model, so a usage error or a crash stays red.
+- D24's two held-out tests of the DMG-0 are registered apart, from its
+  boot ROM (`GB_ROM_MODEL_OWN`). The held-out commercial ROM on
   the MGB is Pokémon Pinball, with phase 7's script.
 - D6's four ROMs are `sameboy_frames_objects-lcdc2`, `-lcdc3`, `-lcdc4`
   and `-lcdc6`: with the DMG-C's landing tried on the DMG-B, each differs

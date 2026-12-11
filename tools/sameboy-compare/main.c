@@ -238,6 +238,19 @@ static int add_input_file(rt_script *script, const char *path)
     return 0;
 }
 
+/* Why the two sides did not start: gb-c's refusal of the model is named,
+ * since the tests of a model the core does not run yet pass only on it
+ * (tests/roms/models.cmake). */
+static void start_error(const options *o)
+{
+    if (!gbsc_gbc_runs_model(o->model))
+        fprintf(stderr,
+                "sameboy-compare: the core does not run the model: %s\n",
+                rt_model_name(o->model));
+    else
+        fputs("sameboy-compare: cannot start both sides\n", stderr);
+}
+
 /* Reads a whole file. Returns 0, or EXIT_SKIPPED if it does not exist, or
  * EXIT_USAGE on any other error. */
 static int read_file(const char *path, uint8_t **data, size_t *size)
@@ -485,7 +498,7 @@ static int run_compare(const options *o)
                  ? gbsc_gbc_new_model(o->model, rom, rom_size, boot, boot_size)
                  : gbsc_gbc_new_model(o->model, rom, rom_size, NULL, 0u);
         if (sb == NULL || gc == NULL) {
-            fputs("sameboy-compare: cannot start both sides\n", stderr);
+            start_error(o);
             rc = EXIT_USAGE;
         } else {
             if (o->from_power_on)
@@ -579,7 +592,7 @@ static int run_frames(const options *o)
         sb_px = malloc(FRAME_PIXELS);
         gc_px = malloc(FRAME_PIXELS);
         if (sb == NULL || gc == NULL || sb_px == NULL || gc_px == NULL) {
-            fputs("sameboy-compare: cannot start both sides\n", stderr);
+            start_error(o);
             rc = EXIT_USAGE;
         } else {
             gbsc_sameboy_set_script(sb, &o->script);
@@ -679,7 +692,7 @@ static int run_pcm(const options *o, const uint8_t *boot, size_t boot_size,
     gbsc_pcm_init(&gc_pcm);
     if (sb == NULL || gc == NULL || px == NULL
         || gb_audio_init(&au, PCM_RATE, push_pcm, &gc_pcm) != 0) {
-        fputs("sameboy-compare: cannot start both sides\n", stderr);
+        start_error(o);
         rc = EXIT_USAGE;
     } else {
         gbsc_sameboy_set_script(sb, &o->script);
@@ -785,7 +798,7 @@ static int run_audio(const options *o)
         gc = gbsc_gbc_new_model(o->model, rom, rom_size, boot, boot_size);
         px = malloc(FRAME_PIXELS);
         if (sb == NULL || gc == NULL || px == NULL) {
-            fputs("sameboy-compare: cannot start both sides\n", stderr);
+            start_error(o);
             rc = EXIT_USAGE;
         } else {
             gbsc_sameboy_set_script(sb, &o->script);

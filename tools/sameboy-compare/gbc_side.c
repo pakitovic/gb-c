@@ -85,6 +85,19 @@ gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size,
                               boot_size);
 }
 
+int gbsc_gbc_runs_model(rt_model model)
+{
+    void *memory = malloc(gb_core_size());
+    gb_core_t *gb;
+    int runs =
+        memory != NULL
+        && gb_init(memory, gb_core_size(), (gb_model)rt_model_core(model), &gb)
+               == GB_OK;
+
+    free(memory);
+    return runs;
+}
+
 gbsc_gbc *gbsc_gbc_new_model(rt_model model, const uint8_t *rom,
                              size_t rom_size, const uint8_t *boot_rom,
                              size_t boot_size)

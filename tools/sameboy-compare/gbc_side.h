@@ -22,6 +22,9 @@ typedef struct rt_script rt_script;
 gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size,
                        const uint8_t *boot_rom, size_t boot_size);
 
+/* Whether gb_init() takes the model. */
+int gbsc_gbc_runs_model(rt_model model);
+
 /* The same as model. NULL too for a model the core does not run. */
 gbsc_gbc *gbsc_gbc_new_model(rt_model model, const uint8_t *rom,
                              size_t rom_size, const uint8_t *boot_rom,

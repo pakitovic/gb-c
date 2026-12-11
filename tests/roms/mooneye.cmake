@@ -282,6 +282,16 @@ gb_mooneye_test(mooneye-acceptance-ppu-intr-2-mode0-timing-sprites PHASE 4
   ROM mooneye-test-suite/acceptance/ppu/intr_2_mode0_timing_sprites.gb
   DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 300
   LABELS gate rung5)
+# On the DMG-0 from its own boot ROM, held-out (phase-12.md, D24;
+# models.cmake, GB_ROM_MODEL_OWN): the boot ROM's 334 frames over the
+# budget above.
+gb_rom_test(mooneye-acceptance-ppu-intr-2-mode0-timing-sprites@dmg-0
+  PHASE 12
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite/acceptance/ppu/intr_2_mode0_timing_sprites.gb
+  MODEL dmg-0 BOOT_ROM dmg0-boot-rom
+  DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 634
+  LABELS held-out model-dmg-0)
 
 # Rung 6, OAM DMA and the CPU accesses timed with it (D7).
 gb_mooneye_phase4(rung6
