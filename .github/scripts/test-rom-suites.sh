@@ -30,12 +30,17 @@ test_json() {
                 else [] end))}'
 }
 inventory() { jq -s '{tests: .}' > "$work/inventory.json"; }
-# The JUnit file: "<name> <status>" lines.
+# The JUnit file: "<name> <status> [<skipped message>]" lines.
 junit() {
     {
         echo '<?xml version="1.0" encoding="UTF-8"?><testsuite>'
-        while read -r name status; do
-            echo "<testcase name=\"$name\" status=\"$status\"/>"
+        while read -r name status message; do
+            if [ -n "$message" ]; then
+                echo "<testcase name=\"$name\" status=\"$status\">"
+                echo "<skipped message=\"$message\"/></testcase>"
+            else
+                echo "<testcase name=\"$name\" status=\"$status\"/>"
+            fi
         done
         echo '</testsuite>'
     } > "$work/junit.xml"
@@ -68,7 +73,7 @@ one-known run
 one-pending run
 one-held disabled
 one-later disabled
-one-skipped notrun
+one-skipped notrun SKIP_RETURN_CODE=77
 two-pass run
 RUN
 table
@@ -89,7 +94,7 @@ one-known fail
 one-pending run
 one-held disabled
 one-later disabled
-one-skipped notrun
+one-skipped notrun SKIP_RETURN_CODE=77
 two-pass fail
 RUN
 table
@@ -97,6 +102,22 @@ ok "a failure: status 1" [ "$status" -eq 1 ]
 ok "a known failure that changed is FAILED" \
     has "| one | 7 | 1 |  | 1 | 1 | 1 | 1 | 1 | 1 |"
 ok "the failed tests are named" has "**two: 1 FAILED**"
+
+# A test CTest could not start is notrun too, but no skip: with no
+# gb-romtest every ROM would otherwise count as skipped and the job pass.
+junit <<'RUN'
+one-pass notrun Unable to find executable: gb-romtest
+one-known run
+one-pending run
+one-held disabled
+one-later disabled
+one-skipped notrun SKIP_RETURN_CODE=77
+two-pass run
+RUN
+table
+ok "a test that could not start: status 1" [ "$status" -eq 1 ]
+ok "it is FAILED, and the real skip stays skipped" \
+    has "| one | 7 |  | 1 | 1 | 1 | 1 | 1 | 1 | 1 |"
 
 # A selected test the run never reached is not a pass.
 junit <<'RUN'

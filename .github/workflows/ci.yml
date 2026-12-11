@@ -847,8 +847,11 @@ jobs:
       GB_ASSET_CACHE_DIR: ${{ github.workspace }}/.cache/gb-assets
     steps:
       - uses: actions/checkout@v7
-      - name: Cache downloaded test assets
-        uses: actions/cache@v6
+      # Restored and never saved: this job configures without SameBoy, so
+      # a cache it saved first under a new key would lack SameBoy's source
+      # and the other jobs would fetch it again on every run.
+      - name: Restore downloaded test assets
+        uses: actions/cache/restore@v6
         with:
           # The same cache as build-test, whose comments explain the key.
           path: |

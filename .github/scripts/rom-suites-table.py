@@ -16,8 +16,10 @@ states:
   held-out       disabled: a held-out test of the active phase.
   later phase    disabled: a test of a phase that has not started.
   no model       absent, reason no-model: it needs a CGB, AGB or SGB.
-  skipped        its ROM or boot ROM could not be fetched.
-  FAILED         it ran and left its noted result, or did not run at all.
+  skipped        its ROM or boot ROM could not be fetched: gb-romtest
+                 said so with its skip code (SKIP_RETURN_CODE in JUnit).
+  FAILED         it ran and left its noted result, or did not run at all,
+                 whatever the reason (no executable, for one).
 
 Absent ROMs with the reason no-verdict are not tests and stay out of the
 total. The exit status is 1 if any ROM is FAILED, 0 otherwise.
@@ -44,7 +46,7 @@ LISTED = ["failed", "known", "pending", "held-out", "later", "skipped"]
 def state_of(labels, disabled, status):
     if disabled:
         return "held-out" if "held-out" in labels else "later"
-    if status == "notrun":
+    if status == "skipped":
         return "skipped"
     if status != "run":
         # Failed, or selected and never run: either way not its result.
@@ -61,7 +63,15 @@ def main(inventory_path, junit_path, absent_path):
         inventory = json.load(f)
     statuses = {}
     for case in ET.parse(junit_path).getroot().iter("testcase"):
-        statuses[case.get("name")] = case.get("status")
+        status = case.get("status")
+        # CTest writes notrun both for a test that returned its skip code
+        # and for one it could not start; only the first is a skip.
+        if status == "notrun":
+            skipped = case.find("skipped")
+            message = "" if skipped is None else skipped.get("message", "")
+            status = ("skipped" if message.startswith("SKIP_RETURN_CODE=")
+                      else "notrun")
+        statuses[case.get("name")] = status
 
     suites = {}
     no_verdict = {}
