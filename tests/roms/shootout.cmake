@@ -75,3 +75,12 @@ gb_rom_test(cpp-sgb-ext-test PHASE 13
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 460
   REFERENCE cpp/sgb-ext-test.png PALETTE ${gb_shootout_palette}
   LABELS gate model-sgb)
+# The same from the post-boot state, the header handed to the library by
+# a call (D9).
+gb_rom_test(cpp-sgb-ext-test-post-boot PHASE 13
+  SOURCE gbemu-shootout
+  ROM cpp/sgb-ext-test.gb
+  MODEL sgb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 460
+  REFERENCE cpp/sgb-ext-test.png PALETTE ${gb_shootout_palette}
+  LABELS gate model-sgb)
