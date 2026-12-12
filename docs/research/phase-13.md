@@ -419,7 +419,8 @@ packed structs and `*(uint16_t *)`, which rules 1 and 4 forbid.
 
 With a boot ROM the library hears the six header packets (M4). From the
 post-boot state there is no boot ROM to send them, so the frontend hands
-the library the same 80 header bytes with one call, and the library
+the library the same header bytes with one call, the 76 of `$0104–$014F`
+(the six packets carry fourteen each and the last one six), and the library
 treats them as the packets' payload. The core never looks at the header
 for this.
 
@@ -891,6 +892,77 @@ SameBoy's own bookkeeping of its pacing, not something a Game Boy does,
 so gb-c does not copy it, and the bench counts those frames without
 their clocks. Measured: with 4 clocks taken off gb-c's period on the
 SGB every comparison matched to the instruction.
+
+### Step 5 as built: the library's first half
+
+`src/sgb/sgb.c` with `include/gb/gb_sgb.h`, the library `gb::sgb`: 288
+lines of the row's 900. It links none of the core's code and its state
+is a struct of known size the caller holds. Three pieces, each SameBoy's
+function rewritten in standard C (D8):
+
+- **The wire** (`gb_sgb_joyp_write()`; `GB_sgb_write()`,
+  `Core/sgb.c:428-502`). The library keeps the two select bits of the
+  last write, which SameBoy reads from `JOYP` before it stores the new
+  value. After `gb_sgb_reset()` they are low, as the core's reset leaves
+  them (`Core/gb.c:1725`), so the boot ROM's first write of `$30` opens a
+  packet as it does in SameBoy.
+- **The header** (`command_ready()`, `Core/sgb.c:152-185`): the checksum,
+  the six parts, and the lock for a header without `$03` at `$0146` and
+  `$33` at `$014B`. The table of palettes by title (D21) comes with the
+  palettes, in the second half.
+- **The players** (`Core/sgb.c:383-390`, `:443-448`;
+  `Core/joypad.c:85-134`): `MLT_REQ` with its three-player increment, the
+  step on each rise of P15, and the four lines, which
+  `gb_sgb_joyp_write()` returns for `gb_icd_set_joyp()` so that the host
+  answers inside the write.
+
+**One departure from SameBoy, which a host cannot avoid.** SameBoy takes
+the header packets while its boot ROM is mapped (`boot_rom_finished`,
+`Core/sgb.c:153`). The ICD interface does not tell its host that, and
+nothing on the Super NES side knows it either. The library takes them
+until the last one, `$FB`, or until `gb_sgb_set_header()` (D9). With the
+SGB's and the SGB2's boot ROMs the two are the same, since `$FB` is the
+last packet either sends before it unmaps itself. They would differ for
+a boot ROM that sent `$FB` and then another header packet, which is
+neither of them. After the header a game's command `$1E` or `$1F`, whose
+first byte looks like a header packet, is dropped, as in SameBoy.
+
+**The bench.** `gb-romtest` gives every SGB model the library as its
+host: `joyp_write` goes to it and its lines come back, and a script's
+buttons are its first controller's. With no boot ROM it hands the header
+over by D9's call, the one place where a tool reads the header for the
+library, as a frontend will; the three ROMs are registered that way too
+(`*-post-boot`), so the call has a test. `tools/sameboy-compare` keeps step 4's
+one-controller host on both cores until the second half compares the
+composed picture with SameBoy's HLE (D12).
+
+**Tests.** `test_sgb`, eleven cases fed with the `JOYP` writes a game
+makes: the reset, `MLT_REQ` for one, two, three and four players, the
+wire (no command before the stop bit, no bits without a reset pulse, a
+reset pulse in the middle and where the stop bit was due), a command of
+two packets, a first byte asking for no packets, the header that unlocks
+and the three that lock (no `$03`, a wrong checksum, no `$33`), a part
+numbered 6 or 7, the header by hand, and the rows per player. Each of
+19 single-line changes to `sgb.c` turns one of them red. The three ROMs
+the first step left pending pass and `GB_ROM_PENDING` is empty:
+SameSuite `sgb/command_mlt_req` and `command_mlt_req_1_incrementing`,
+and `sgb-ext-test`, which matches the shootout's picture from frame 220
+on (budget 460; D20's start will add its 106 frames).
+
+**A script's buttons land at once.** `gb-romtest` drives the lines at
+the instruction boundary where a script changes a button. SameBoy's HLE
+marks the change and moves the lines when its clocks next advance
+(`GB_set_key_state()`, `GB_joypad_run()`, `Core/joypad.c:161-170`,
+`:212-219`), as gb-c's matrix does on the DMG (phase 6, D2). No test
+registered on an SGB model has a script yet, so nothing measures it; the
+second half, whose bench compares with SameBoy's HLE under a script,
+settles where the host applies them. The library's state, its copy of
+the select bits and a packet half heard included, joins the save state
+in step 7 (D15), with a round trip cut in the middle of a packet.
+
+**Left for the second half** (step 6): the commands of M5, the picture,
+D20's start (the CPU held for 106 frames is the host's to do, since it
+is the host that runs the core) and D21's table.
 
 ## Test lists
 

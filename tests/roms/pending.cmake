@@ -252,8 +252,6 @@
 # the three tests that need the Super NES side to answer on P10-P13, which
 # the core alone never does (D7, D18): SameSuite's two sgb/ ROMs read the
 # player number MLT_REQ asks for, and sgb-ext-test draws it. The fifth
-# step, the library's first half, makes them pass.
-set(GB_ROM_PENDING
-  same-suite-sgb-command-mlt-req
-  same-suite-sgb-command-mlt-req-1-incrementing
-  cpp-sgb-ext-test)
+# step, the library's first half (src/sgb/, which gb-romtest gives every
+# SGB model as its host), made them pass: the list is empty again.
+set(GB_ROM_PENDING)

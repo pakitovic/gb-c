@@ -54,4 +54,12 @@ foreach(rom command_mlt_req command_mlt_req_1_incrementing)
     MODEL sgb BOOT_ROM sgb-boot-rom MODELS sgb2 sgb-pal
     DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 600
     LABELS gate model-sgb)
+  # And from the post-boot state, where no boot ROM sends the header and
+  # the bench hands it to the library by a call (D9): on the SGB only.
+  gb_rom_test(same-suite-sgb-${name}-post-boot PHASE 13
+    SOURCE game-boy-test-roms
+    ROM same-suite/sgb/${rom}.gb
+    MODEL sgb
+    DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 600
+    LABELS gate model-sgb)
 endforeach()
