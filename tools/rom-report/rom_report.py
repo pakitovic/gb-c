@@ -33,7 +33,9 @@ A list:
 A row is its ROM's name, or a table: rom, the name shown; path, the ROM's
 path under root when it is not the name; model; missing, why no test runs
 it yet; info, a note always shown; kind = "info" for a ROM that is not a
-test. A model is written as it is called (DMG-0, DMG-B, DMG-C, MGB, SGB,
+test; disabled = true for a row kept in the list and left out of the report
+(not run, not shown, not counted); comment, a note for whoever curates
+the list, never shown. A model is written as it is called (DMG-0, DMG-B, DMG-C, MGB, SGB,
 CGB-E...), and a ROM listed twice in a report shows its model after its
 name.
 
@@ -90,7 +92,8 @@ MODELS = [
     "CGB-0", "CGB-A", "CGB-B", "CGB-C", "CGB-D", "CGB-E", "AGB",
 ]
 FAMILY_KEYS = {"name", "source", "root", "model", "whole", "rows"}
-ROW_KEYS = {"rom", "path", "model", "missing", "info", "kind"}
+ROW_KEYS = {"rom", "path", "model", "missing", "info", "kind", "disabled",
+            "comment"}
 EMOJI = {"pass": "✅", "fail": "❌", "info": "ℹ️"}
 # CTest refuses a regular expression of more than about 30,000 characters.
 REGEX_LIMIT = 8000
@@ -238,6 +241,7 @@ def parse_family(path, table):
         "root": table.get("root", ""),
         "whole": table.get("whole", False),
         "rows": [],
+        "disabled": [],
     }
     if family["whole"] and not family["source"]:
         raise ListError(f"{path}: family {name}: whole needs a source")
@@ -267,7 +271,13 @@ def parse_family(path, table):
         if row["kind"] == "info" and row["missing"]:
             raise ListError(f"{path}: family {name}: {row['rom']}: a row "
                             "that is not a test takes info, not missing")
-        family["rows"].append(row)
+        if entry.get("disabled", False) not in (True, False) or \
+                not isinstance(entry.get("comment", ""), str):
+            raise ListError(f"{path}: family {name}: {row['rom']}: "
+                            "disabled is true or false, comment a text")
+        # A disabled row stays in the list, as inventory, and out of the
+        # report: it is not run, not shown and not counted.
+        family["disabled" if entry.get("disabled") else "rows"].append(row)
     return family
 
 
@@ -275,7 +285,7 @@ def check_duplicates(path, families):
     """A ROM on a model is one row of a report's family."""
     seen = set()
     for family in families:
-        for row in family["rows"]:
+        for row in family["rows"] + family["disabled"]:
             for key in ((family["name"], "rom", row["rom"], row["model"]),
                         (family["name"], "path", family["source"],
                          row["path"], row["model"])):
@@ -309,6 +319,12 @@ def match_rows(reports, tests, rom_dir=None):
                 root = os.path.join(rom_dir, source)
                 if not os.path.isdir(root):
                     root = None  # not fetched: nothing to check against
+            for row in family["disabled"]:
+                if root and family["whole"] and not os.path.isfile(
+                        os.path.join(root, row["path"])):
+                    raise ListError(f"{report_id}: family {family['name']}"
+                                    f": {row['rom']}: {row['path']} is not "
+                                    f"in the source {source}")
             for row in family["rows"]:
                 where = f"{report_id}: family {family['name']}: {row['rom']}"
                 row["tests"] = sorted(
@@ -343,7 +359,7 @@ def unlisted_roms(families, rom_dir):
     listed = set()
     roots = []
     for family in families:
-        for row in family["rows"]:
+        for row in family["rows"] + family["disabled"]:
             listed.add((family["source"], row["path"]))
         if family["whole"] and (family["source"], family["root"]) \
                 not in roots:
@@ -538,11 +554,14 @@ def render_index(reports, generated):
 def render_summary(reports):
     """The table of the reports, and under it the rows that do not pass."""
     out = ["## ROM reports", "",
-           "| Report | Pass | Total | Not a test |", "|---|---:|---:|---:|"]
+           "| Report | Pass | Total | Not a test | Disabled |",
+           "|---|---:|---:|---:|---:|"]
     for report_id, families in reports:
         passed, total, other = counts(families)
+        disabled = sum(len(family["disabled"]) for family in families)
         out.append(f"| {report_id} | {passed} | {total} "
-                   f"| {other if other else ''} |")
+                   f"| {other if other else ''} "
+                   f"| {disabled if disabled else ''} |")
     out += ["", "One row a ROM on a model, as tests/roms/reports/ lists "
             "them. The job is red only when a test leaves the result noted "
             "for it (REGRESSION), never because a report is not passed "

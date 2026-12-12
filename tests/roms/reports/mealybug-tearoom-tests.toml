@@ -92,5 +92,5 @@ rows = [
   { rom = "ppu/m3_wx_5_change.gb", model = "CGB-D", missing = "needs the CGB (phase 18)" },
   "ppu/m3_wx_6_change.gb",
   { rom = "ppu/m3_wx_6_change.gb", model = "CGB-D", missing = "needs the CGB (phase 18)" },
-  { rom = "ppu/win_without_bg.gb", model = "CGB-C", missing = "needs the CGB (phase 18)" },
+  { rom = "ppu/win_without_bg.gb", model = "CGB-C", disabled = true, comment = "disabled in gb-cycle's list too; a CGB ROM with no reference picture" },
 ]

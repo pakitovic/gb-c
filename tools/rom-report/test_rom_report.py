@@ -34,6 +34,7 @@ rows = [
   { rom = "cgb.gb", model = "CGB-E", missing = "needs the CGB" },
   { rom = "shown.gb", path = "sub/real name.gb" },
   { rom = "extra.gbc", kind = "info", info = "a tool" },
+  { rom = "off.gb", disabled = true, comment = "kept as inventory" },
 ]
 
 [[family]]
@@ -59,6 +60,7 @@ TESTS = [
     ("t-held", "src", "a/held.gb", "dmg-b", ["held-out"], True, None),
     ("t-shown", "src", "a/sub/real name.gb", "dmg-b", [], False, "run"),
     ("t-skip@dmg-c", "other", "skip.gb", "dmg-c", [], False, "skipped"),
+    ("t-off", "src", "a/off.gb", "dmg-b", [], False, "fail"),
     ("t-elsewhere", "src", "z/elsewhere.gb", "dmg-b", [], False, "run"),
 ]
 
@@ -75,7 +77,7 @@ class Bench:
         roms = os.path.join(self.build, "roms")
         for path in ("a/pass.gb", "a/known.gb", "a/pending.gb",
                      "a/held.gb", "a/cgb.gb", "a/sub/real name.gb",
-                     "a/extra.gbc", "a/readme.txt", "z/elsewhere.gb"):
+                     "a/extra.gbc", "a/off.gb", "a/readme.txt", "z/elsewhere.gb"):
             full = os.path.join(roms, "src", path)
             os.makedirs(os.path.dirname(full), exist_ok=True)
             open(full, "w", encoding="utf-8").close()
@@ -170,11 +172,15 @@ Command: `make rom-report REPORT=one`
                       page)
         self.assertIn('<a href="one/index.html">one</a></td><td>3/9</td>'
                       '<td class="status-fail">', bench.read("index.html"))
-        self.assertIn("| one | 3 | 9 | 2 |", out)
+        self.assertIn("| one | 3 | 9 | 2 | 1 |", out)
         self.assertIn("- `alpha` `known.gb`: known failure; a note", out)
         self.assertIn("- 1 with no test yet: needs the CGB", out)
         self.assertIn("- `beta` `skip.gb`: skipped: an asset", out)
         self.assertIn("::warning::1 rows", err)
+        # A disabled row is inventory: not run, not shown, not counted,
+        # whatever its test does.
+        self.assertNotIn("off.gb", bench.read("one", "test-report.md"))
+        self.assertNotIn("off.gb", page)
 
     def test_a_test_that_fails_is_a_regression(self):
         for status in ("fail", "notrun", None):
@@ -268,6 +274,12 @@ Command: `make rom-report REPORT=one`
         self.wrong('{ rom = "shown.gb", path = "sub/real name.gb" }',
                    '{ rom = "shown.gb", path = "pass.gb" }',
                    "shown.gb on DMG-B is listed twice")
+        self.wrong('"pending.gb",', '"pending.gb", "off.gb",',
+                   "off.gb on DMG-B is listed twice")
+        self.wrong('rom = "off.gb"', 'rom = "of.gb"',
+                   "a/of.gb is not in the source src")
+        self.wrong('disabled = true', 'disabled = "yes"',
+                   "disabled is true or false")
         self.wrong('name = "beta"\nsource = "other"',
                    'name = "beta"\nwhole = true', "whole needs a source")
 
