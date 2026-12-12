@@ -14,9 +14,11 @@ rt_model rt_model_parse(const char *name)
         const char *name;
         rt_model model;
     } names[] = {
-        {"dmg-0", RT_MODEL_DMG_0}, {"dmg-a", RT_MODEL_DMG_B},
-        {"dmg-b", RT_MODEL_DMG_B}, {"dmg-c", RT_MODEL_DMG_C},
-        {"mgb", RT_MODEL_MGB},     {"mgl", RT_MODEL_MGB},
+        {"dmg-0", RT_MODEL_DMG_0},     {"dmg-a", RT_MODEL_DMG_B},
+        {"dmg-b", RT_MODEL_DMG_B},     {"dmg-c", RT_MODEL_DMG_C},
+        {"mgb", RT_MODEL_MGB},         {"mgl", RT_MODEL_MGB},
+        {"sgb", RT_MODEL_SGB},         {"sgb-ntsc", RT_MODEL_SGB},
+        {"sgb-pal", RT_MODEL_SGB_PAL}, {"sgb2", RT_MODEL_SGB2},
     };
     size_t i;
 
@@ -39,6 +41,12 @@ const char *rt_model_name(rt_model model)
         return "dmg-c";
     case RT_MODEL_MGB:
         return "mgb";
+    case RT_MODEL_SGB:
+        return "sgb";
+    case RT_MODEL_SGB_PAL:
+        return "sgb-pal";
+    case RT_MODEL_SGB2:
+        return "sgb2";
     case RT_MODEL_NONE:
         break;
     }
@@ -56,6 +64,12 @@ int rt_model_core(rt_model model)
         return GB_MODEL_DMG_C;
     case RT_MODEL_MGB:
         return GB_MODEL_MGB;
+    case RT_MODEL_SGB:
+        return GB_MODEL_SGB_NTSC;
+    case RT_MODEL_SGB_PAL:
+        return GB_MODEL_SGB_PAL;
+    case RT_MODEL_SGB2:
+        return GB_MODEL_SGB2;
     case RT_MODEL_NONE:
         break;
     }

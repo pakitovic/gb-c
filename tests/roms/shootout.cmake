@@ -54,3 +54,22 @@ foreach(rom latch-rtc-test ramg-mbc3-test rtc-invalid-banks-test)
     REFERENCE cpp/${rom}.png PALETTE ${gb_shootout_palette}
     LABELS gate)
 endforeach()
+
+# CasualPokePlayer's sgb-ext-test, phase 13 gate (docs/ROADMAP.md, phase
+# 13; docs/research/phase-13.md, M4, "Test lists"): stress tests of the
+# SGB packet protocol, which only a faithful packet machine passes
+# (testroms/cpp.py). The reference is the shootout's picture, the Game
+# Boy's own 160x144 in black and white, which the framebuffer detector
+# judges as it does on every model (D12); SameBoy ea667ad7 (GB_MODEL_SGB)
+# matches it shade for shade from frame 400 on, its start animation
+# hiding the picture before (measured for the dossier, 2026-12-12). No
+# end signal: judged on the last complete frame of 460, from the SGB's
+# boot ROM; the budget is checked when the library first runs it, in the
+# fifth step (D17).
+gb_rom_test(cpp-sgb-ext-test PHASE 13
+  SOURCE gbemu-shootout
+  ROM cpp/sgb-ext-test.gb
+  MODEL sgb BOOT_ROM sgb-boot-rom
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 460
+  REFERENCE cpp/sgb-ext-test.png PALETTE ${gb_shootout_palette}
+  LABELS gate model-sgb)

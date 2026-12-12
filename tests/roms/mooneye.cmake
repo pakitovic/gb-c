@@ -24,8 +24,8 @@
 #     since D18's fourth step);
 #   - bits/unused_hwio-GS and boot_hwio-dmgABCmgb read APU registers:
 #     phase 8 (phase-4.md, D7; below);
-#   - other models: *-S, *-sgb, *-sgb2, *-C. The *-dmg0 and *-mgb tests
-#     joined in phase 12 (below).
+#   - other models: *-C, *-A, *-cgb*. The *-dmg0 and *-mgb tests joined
+#     in phase 12 and the *-S, *-sgb and *-sgb2 ones in phase 13 (below).
 
 # Reference palette of this suite (phase-4.md, D2): c-sp's
 # sprite_priority-dmg.png, shades 0 to 3 (c-sp v7.0,
@@ -38,11 +38,14 @@ set(gb_mooneye DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 180)
 # the MODELS the ROM's name gives (docs/research/phase-12.md, M6, D21;
 # models.cmake). Gekkio names a test after the models it passes on
 # (mooneye-test-suite README, "Test naming"): no suffix or -GS, every DMG
-# and the MGB (G is "dmg+mgb", S the SGBs, phase 13); -dmgABC, the three
-# DMG revisions but the DMG-0; -dmgABCmgb, those and the MGB. gb-c's
-# DMG-A is its DMG-B, so the test's own registration covers both. Any
-# other suffix names models the test is not registered on through here:
-# it stops the configure.
+# and the MGB, and the SGBs too (G is "dmg+mgb", S "sgb+sgb2"); -dmgABC,
+# the three DMG revisions but the DMG-0; -dmgABCmgb, those and the MGB.
+# gb-c's DMG-A is its DMG-B, so the test's own registration covers both.
+# Of the SGBs a test with no suffix or -GS runs on the SGB alone, never on
+# the SGB2 or the PAL one (docs/research/phase-13.md, D3, D12). Any other
+# suffix names models the test is not registered on through here: it
+# stops the configure. The -S, -sgb and -sgb2 tests have no DMG
+# registration and are listed with phase 13's (below).
 function(gb_mooneye_test name)
   cmake_parse_arguments(mooneye "" "ROM" "" ${ARGN})
   get_filename_component(rom "${mooneye_ROM}" NAME_WE)
@@ -51,7 +54,7 @@ function(gb_mooneye_test name)
   elseif(rom MATCHES "-dmgABC$")
     set(models dmg-c)
   elseif(rom MATCHES "-GS$" OR NOT rom MATCHES "-[A-Za-z0-9]+$")
-    set(models dmg-0 dmg-c mgb)
+    set(models dmg-0 dmg-c mgb sgb)
   else()
     message(FATAL_ERROR "gb_mooneye_test(${name}): ${rom} names models "
                         "this list does not know")
@@ -429,3 +432,45 @@ gb_rom_test(mooneye-madness-mgb-oam-dma-halt-sprites PHASE 12
   PALETTE FFFFFF B0B0B0 686868 000000
   EXPECT fail
   LABELS held-out model-mgb)
+
+# --- Phase 13: the SGB and the SGB2 ------------------------------------------
+# docs/ROADMAP.md, phase 13 gate; docs/research/phase-13.md, D5, D12 and
+# "Test lists". The tests of the post-boot state, each from its model's
+# boot ROM and from the post-boot state the core sets itself (SameBoy's,
+# D5): boot_regs-sgb on the SGB, boot_regs-sgb2 on the SGB2, and the three
+# -S tests (boot_div, boot_div2, boot_hwio) on both, since S names the SGB
+# and the SGB2 and the gate lists them on each. The tests with no suffix
+# or -GS run on the SGB through gb_mooneye_test() (above).
+#
+# Pending while the core refuses the SGB models (models.cmake,
+# GB_ROM_PENDING_MODELS) until the second step lands them (D17). With the
+# boot ROM: 600 frames, as the other models' (the SGB's boot ROM sends its
+# six header packets and shows no scrolling logo, so it is the shorter).
+foreach(rom boot_div-S boot_div2-S boot_hwio-S)
+  string(TOLOWER "${rom}" name)
+  string(REPLACE "_" "-" name "${name}")
+  gb_rom_test(mooneye-acceptance-${name} PHASE 13
+    SOURCE game-boy-test-roms
+    ROM mooneye-test-suite/acceptance/${rom}.gb
+    MODEL sgb MODELS sgb2
+    ${gb_mooneye} LABELS gate model-sgb)
+  gb_rom_test(mooneye-acceptance-${name}-boot-rom PHASE 13
+    SOURCE game-boy-test-roms
+    ROM mooneye-test-suite/acceptance/${rom}.gb
+    MODEL sgb BOOT_ROM sgb-boot-rom MODELS sgb2
+    DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 600
+    LABELS gate model-sgb)
+endforeach()
+foreach(model sgb sgb2)
+  gb_rom_test(mooneye-acceptance-boot-regs-${model} PHASE 13
+    SOURCE game-boy-test-roms
+    ROM mooneye-test-suite/acceptance/boot_regs-${model}.gb
+    MODEL ${model}
+    ${gb_mooneye} LABELS gate model-${model})
+  gb_rom_test(mooneye-acceptance-boot-regs-${model}-boot-rom PHASE 13
+    SOURCE game-boy-test-roms
+    ROM mooneye-test-suite/acceptance/boot_regs-${model}.gb
+    MODEL ${model} BOOT_ROM ${model}-boot-rom
+    DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 600
+    LABELS gate model-${model})
+endforeach()

@@ -105,7 +105,15 @@ static void test_init_rejects_bad_arguments(gbt_ctx *t)
     /* The models the core runs so far (docs/research/phase-12.md, D17):
      * the DMG-0, the DMG-C, the DMG-A as the DMG-B's name, and the MGB,
      * with the Game Boy Light as its name. */
-    GBT_CHECK(t, gb_init(memory, size, (gb_model)5, &gb) == GB_ERR_UNSUPPORTED);
+    GBT_CHECK(t, gb_init(memory, size, (gb_model)8, &gb) == GB_ERR_UNSUPPORTED);
+    /* The three SGB models have a name and no core yet: the second step
+     * of phase 13 lands them (docs/research/phase-13.md, D4, D17). */
+    GBT_CHECK(t, gb_init(memory, size, GB_MODEL_SGB_NTSC, &gb)
+                     == GB_ERR_UNSUPPORTED);
+    GBT_CHECK(t, gb_init(memory, size, GB_MODEL_SGB_PAL, &gb)
+                     == GB_ERR_UNSUPPORTED);
+    GBT_CHECK(t,
+              gb_init(memory, size, GB_MODEL_SGB2, &gb) == GB_ERR_UNSUPPORTED);
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_MGB, &gb) == GB_OK);
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_MGL, &gb) == GB_OK);
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_DMG_0, &gb) == GB_OK);

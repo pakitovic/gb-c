@@ -11,9 +11,10 @@ the maintainer one at a time (Q-numbers).
 **Status: reviewed, 2026-12-12.** D1–D3 come from the roadmap and from the
 maintainer's instructions for this dossier. The maintainer decided Q1–Q7
 one at a time on 2026-12-12 (D18–D24, "Decisions taken on the open
-questions"), and added D25, the borrowed border, the same day. D4–D17 are proposed here and are confirmed one at a time when
-the phase 13 code starts, as phase 11's were. No code is written before
-that.
+questions"), and added D25, the borrowed border, the same day. D4–D17
+were proposed here and confirmed by the maintainer one at a time, none of
+them changed, on 2026-12-12, when the phase 13 code started with the
+first step of D17, as phase 11's were.
 
 Metaphor: a Super Game Boy is a Game Boy with no screen and no buttons,
 sitting inside a cartridge that speaks to a television set through an
@@ -323,8 +324,9 @@ the models that exist today (D25); the CGB joins it in phase 18.
 
 ## Decisions
 
-D1–D3 are the maintainer's. D4–D17 are proposed here and confirmed one at
-a time when the code starts.
+D1–D3 are the maintainer's. D4–D17 were proposed here and confirmed by
+the maintainer one at a time, as written, when the code started
+(2026-12-12).
 
 ### D1. Scope (maintainer, roadmap)
 
@@ -435,7 +437,9 @@ copy as it was (M3 g; gb-cycle's Space Invaders lesson).
   `MODELS` and `--model`; on those models `tools/common` attaches the
   library, with the input script feeding player 1.
 - `gb_mooneye_test()` learns the suffixes: no suffix, `-GS` and `-S` add
-  `sgb`; `-sgb` is `sgb` alone and `-sgb2` is `sgb2` alone (D3).
+  `sgb`; `-sgb` is `sgb` alone and `-sgb2` is `sgb2` alone (D3). The three
+  `-S` tests run on `sgb2` too, as the gate lists them ("Test lists"): S
+  names both SGBs in Mooneye's naming.
 - The `framebuffer` detector keeps judging the Game Boy's 160×144 shades,
   which is what `sgb-ext-test.png` shows.
 - `tools/sameboy-compare` runs SameBoy's HLE models against gb-c with the
@@ -729,7 +733,7 @@ step 8 (D17). The CGB models join in phase 18 with no further design.
 | D1 | Scope | Maintainer, roadmap (2026-12-10) |
 | D2 | SameBoy is the default | Maintainer, standing |
 | D3 | The SGB tests run on the SGB, NTSC, not on the SGB2 | Maintainer, 2026-12-11 |
-| D4–D17 | Proposed | Confirmed one at a time when the code starts |
+| D4–D17 | Proposed | Maintainer, 2026-12-12: confirmed one at a time, as written, when the code started |
 | D18 | Q1: the Super NES side is a library outside the core, `src/sgb/` | Maintainer, 2026-12-12 |
 | D19 | Q2: SameBoy is the oracle of the SGB and the SGB2, its unverified cases included | Maintainer, 2026-12-12 |
 | D20 | Q3: SameBoy's start timing, no animation, border or jingle | Maintainer, 2026-12-12 |

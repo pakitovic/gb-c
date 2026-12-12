@@ -446,9 +446,33 @@ static void huc3_clock_at_minute(GB_gameboy_t *gb)
     gb->last_rtc_second -= gb->last_rtc_second % 60u;
 }
 
+/* SameBoy's model for a bench model it emulates, GB_MODEL_DMG_B for the
+ * rest (gbsc_sameboy_has_model() tells them apart). The SGB's are its HLE
+ * models, the ones with its own Super NES side (Core/sgb.c), not the
+ * _NO_SFC ones (docs/research/phase-13.md, D12). */
+static GB_model_t sameboy_model(rt_model model)
+{
+    switch (model) {
+    case RT_MODEL_MGB:
+        return GB_MODEL_MGB;
+    case RT_MODEL_SGB:
+        return GB_MODEL_SGB_NTSC;
+    case RT_MODEL_SGB_PAL:
+        return GB_MODEL_SGB_PAL;
+    case RT_MODEL_SGB2:
+        return GB_MODEL_SGB2;
+    case RT_MODEL_NONE:
+    case RT_MODEL_DMG_0:
+    case RT_MODEL_DMG_B:
+    case RT_MODEL_DMG_C:
+        break;
+    }
+    return GB_MODEL_DMG_B;
+}
+
 int gbsc_sameboy_has_model(rt_model model)
 {
-    return model == RT_MODEL_DMG_B || model == RT_MODEL_MGB;
+    return model == RT_MODEL_DMG_B || sameboy_model(model) != GB_MODEL_DMG_B;
 }
 
 gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
@@ -475,7 +499,7 @@ gbsc_sameboy *gbsc_sameboy_new_model(rt_model model, const uint8_t *boot_rom,
      * enabled and seeded with that value right before the GB_reset() that
      * powers it on; GB_init() resets it too, with the generator off. */
     GB_random_set_enabled(false);
-    GB_init(&s->gb, model == RT_MODEL_MGB ? GB_MODEL_MGB : GB_MODEL_DMG_B);
+    GB_init(&s->gb, sameboy_model(model));
     GB_set_user_data(&s->gb, s);
     GB_set_log_callback(&s->gb, log_nothing);
     GB_set_rgb_encode_callback(&s->gb, rgb_encode);

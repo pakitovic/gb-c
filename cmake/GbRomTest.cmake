@@ -5,7 +5,7 @@
 #     PHASE <n>
 #     ROM <path> [SOURCE <source> | LOCAL] [SHA256 <hex>]
 #     [BOOT_ROM <source>]
-#     [MODEL dmg-0|dmg-b|dmg-c|mgb] [MODELS <model>...]
+#     [MODEL dmg-0|dmg-b|dmg-c|mgb|sgb|sgb-pal|sgb2] [MODELS <model>...]
 #     DETECTOR serial|mooneye-registers|memory-byte|framebuffer|outaudio
 #              |gambatte-hex
 #     STOP serial|ld-b-b|ed|memory-result|frame
@@ -74,15 +74,17 @@
 # as <name>@<model>, the same run but for the model and its boot ROM.
 # Where the test names a BOOT_ROM, each of those takes its model's
 # (GB_BOOT_ROM_<model>, tests/roms/bootroms.cmake). These registrations
-# belong to the phase that brought the models, GB_MODELS_PHASE, whatever
-# PHASE says, with the labels gate and model-<model>; one named in
+# belong to the phase that brought their model, GB_MODEL_PHASE_<model>
+# (12 for the DMG-0, the DMG-C and the MGB, 13 for the three SGBs;
+# docs/research/phase-13.md, D12), whatever PHASE says, with the labels
+# gate and model-<model>; one named in
 # GB_ROM_MODEL_HELD_OUT (tests/roms/models.cmake) is held-out instead of
 # gate. They do not take the test's EXPECT, which is the verdict on its
 # own model, nor its LABELS but local (a needs-hack test takes no MODELS and
 # is registered apart for each model); one named in GB_ROM_MODEL_OWN is
 # left to its list, which registers that name itself; a model named in
 # GB_ROM_PENDING_MODELS has every gate test of its own pending. The lists
-# name real models only, never the aliases dmg-a and mgl.
+# name real models only, never the aliases dmg-a, mgl and sgb-ntsc.
 #
 # Every test declares its detector, stop condition and budget; nothing is
 # guessed (D1, D2). PALETTE lists the colours of the reference's shades 0
@@ -142,9 +144,15 @@ function(_gb_rom_path out path root)
   endif()
 endfunction()
 
-# The models a test list may name, and the phase their tests belong to.
-set(GB_MODELS dmg-0 dmg-b dmg-c mgb)
-set(GB_MODELS_PHASE 12)
+# The models a test list may name, and the phase the tests of each belong
+# to when MODELS registers them (the DMG-B's are their own test's).
+set(GB_MODELS dmg-0 dmg-b dmg-c mgb sgb sgb-pal sgb2)
+set(GB_MODEL_PHASE_dmg-0 12)
+set(GB_MODEL_PHASE_dmg-c 12)
+set(GB_MODEL_PHASE_mgb 12)
+set(GB_MODEL_PHASE_sgb 13)
+set(GB_MODEL_PHASE_sgb-pal 13)
+set(GB_MODEL_PHASE_sgb2 13)
 # What every tool prints when gb_init() refuses the model it was given.
 set(GB_MODEL_REFUSED "the core does not run the model")
 
@@ -197,8 +205,12 @@ function(gb_rom_test name)
   _gb_rom_register(${name})
   set(own_labels "${arg_LABELS}")
   unset(arg_EXPECT)
-  set(arg_PHASE ${GB_MODELS_PHASE})
   foreach(model IN LISTS arg_MODELS)
+    if(NOT DEFINED GB_MODEL_PHASE_${model})
+      message(FATAL_ERROR "gb_rom_test(${name}): MODELS names ${model}, "
+                          "which has no GB_MODEL_PHASE_${model}")
+    endif()
+    set(arg_PHASE ${GB_MODEL_PHASE_${model}})
     set(arg_MODEL ${model})
     if(DEFINED arg_BOOT_ROM)
       set(arg_BOOT_ROM ${GB_BOOT_ROM_${model}})

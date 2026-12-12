@@ -65,6 +65,11 @@ _Static_assert(GB_MODEL_DMG_0 != GB_MODEL_DMG_B
                    && GB_MODEL_DMG_C != GB_MODEL_MGB && GB_MODEL_DMG_0 != 0
                    && GB_MODEL_DMG_C != 0 && GB_MODEL_MGB != 0,
                "four models with a behaviour of their own, none of them 0");
+_Static_assert(GB_MODEL_SGB == GB_MODEL_SGB_NTSC,
+               "the SGB is a name for the NTSC one (phase-13.md, D4)");
+_Static_assert(GB_MODEL_SGB_NTSC == 5 && GB_MODEL_SGB_PAL == 6
+                   && GB_MODEL_SGB2 == 7,
+               "three SGB models past the four a save state already names");
 
 /* --- Pixels ----------------------------------------------------------------
  * One type for DMG shade indices (0-3) and CGB 15-bit colours. */

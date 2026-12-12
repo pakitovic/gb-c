@@ -13,7 +13,9 @@
 #
 # Phase 12 runs it on every model (docs/ROADMAP.md, phase 12 gate): it
 # needs no timing, so no revision changes its face. On the DMG-0 it is
-# held-out (models.cmake; docs/research/phase-12.md, D24).
+# held-out (models.cmake; docs/research/phase-12.md, D24). Phase 13 adds
+# the SGB (docs/ROADMAP.md, phase 13 gate), judged on the Game Boy's own
+# 160x144 shades (docs/research/phase-13.md, D12).
 
 # Reference palette of this suite (phase-4.md, D2), shades 0 to 3 (c-sp
 # v7.0, dmg-acid2/game-boy-test-roms-howto.md).
@@ -24,7 +26,7 @@ gb_rom_test(dmg-acid2 PHASE 4
   ROM dmg-acid2/dmg-acid2.gb
   DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 90
   REFERENCE dmg-acid2/dmg-acid2-dmg.png PALETTE ${gb_acid_palette}
-  MODELS dmg-0 dmg-c mgb
+  MODELS dmg-0 dmg-c mgb sgb
   LABELS gate rung1)
 
 # On the DMG-0 from its own boot ROM, held-out (phase-12.md, D24;

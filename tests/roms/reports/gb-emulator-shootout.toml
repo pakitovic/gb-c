@@ -101,7 +101,7 @@ rows = [
   "rtc-invalid-banks-test.gb",
   "latch-rtc-test.gb",
   "ramg-mbc3-test.gb",
-  { rom = "sgb-ext-test.gb", model = "SGB", missing = "needs the SGB (phase 13)" },
+  { rom = "sgb-ext-test.gb", model = "SGB" },
 ]
 
 [[family]]
@@ -324,8 +324,8 @@ rows = [
   { rom = "apu/div_write_trigger_10.gb", missing = "needs the CGB (phase 18)" },
   { rom = "apu/div_write_trigger_volume.gb", missing = "needs the CGB (phase 18)" },
   { rom = "apu/div_write_trigger_volume_10.gb", missing = "needs the CGB (phase 18)" },
-  { rom = "sgb/command_mlt_req.gb", model = "SGB", missing = "needs the SGB (phase 13)" },
-  { rom = "sgb/command_mlt_req_1_incrementing.gb", model = "SGB", missing = "needs the SGB (phase 13)" },
+  { rom = "sgb/command_mlt_req.gb", model = "SGB" },
+  { rom = "sgb/command_mlt_req_1_incrementing.gb", model = "SGB" },
   { rom = "ppu/blocking_bgpi_increase.gb", missing = "needs the CGB (phase 18)" },
   { rom = "dma/gbc_dma_cont.gb", missing = "needs the CGB (phase 18)" },
   { rom = "dma/gdma_addr_mask.gb", missing = "needs the CGB (phase 18)" },

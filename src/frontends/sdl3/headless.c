@@ -3,7 +3,8 @@
  * (docs/research/phase-9.md, D12, D15, D20, D21).
  *
  *   gb-headless --rom FILE [--boot-rom FILE] --budget-frames N
- *               [--model dmg-0|dmg-a|dmg-b|dmg-c|mgb|mgl]
+ *               [--model dmg-0|dmg-a|dmg-b|dmg-c|mgb|mgl|sgb|sgb-ntsc|sgb-pal
+ *                       |sgb2]
  *               [--input WHEN:BUTTON:press|release]...
  *               [--rewind-at F --rewind-frames N]
  *               [--save-state-at F FILE | --state FILE]

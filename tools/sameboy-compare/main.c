@@ -25,11 +25,15 @@
  *   sameboy-compare dump --boot-rom FILE --synthetic KIND [--output FILE]
  *   sameboy-compare make-rom --synthetic KIND --output FILE
  *
- * Every command but make-rom takes [--model dmg-a|dmg-b|mgb|mgl]: both
- * cores are set up as that model, and --boot-rom names that model's boot
- * ROM. The DMG-B when not given. SameBoy emulates no DMG-0 and no DMG-C,
- * so those names are refused (tools/common/model.h; docs/research/
- * phase-12.md, D4, D12).
+ * Every command but make-rom takes
+ * [--model dmg-a|dmg-b|mgb|mgl|sgb|sgb-ntsc|sgb-pal|sgb2]: both cores are
+ * set up as that model, and --boot-rom names that model's boot ROM. The
+ * DMG-B when not given. SameBoy emulates no DMG-0 and no DMG-C, so those
+ * names are refused (tools/common/model.h; docs/research/phase-12.md, D4,
+ * D12). On an SGB model SameBoy runs its HLE Super NES side; gb-c's
+ * library and the comparison of the composed 256x224 picture come with
+ * their steps of phase 13 (phase-13.md, D12, D17), and until then frames
+ * and audio are not meaningful there.
  *
  * KIND is checksum-zero or checksum-nonzero (rom.h), a PPU ROM's
  * name (ppu_rom.h), a dispatch ROM's (dispatch_rom.h), an OAM DMA
@@ -199,7 +203,8 @@ static void usage(void)
           "  sameboy-compare dump --boot-rom FILE --synthetic KIND "
           "[--output FILE]\n"
           "  sameboy-compare make-rom --synthetic KIND --output FILE\n"
-          "every command but make-rom: [--model dmg-a|dmg-b|mgb|mgl], "
+          "every command but make-rom: "
+          "[--model dmg-a|dmg-b|mgb|mgl|sgb|sgb-ntsc|sgb-pal|sgb2], "
           "with that model's boot ROM\n"
           "KIND: checksum-zero, checksum-nonzero or a PPU ROM "
           "(window-sweep-8, objects-tall, ...)\n",
@@ -340,7 +345,8 @@ static int parse_options(int argc, char **argv, options *o)
             if (!gbsc_sameboy_has_model(o->model)) {
                 fprintf(stderr,
                         "sameboy-compare: '%s' is not a model SameBoy "
-                        "emulates (dmg-a, dmg-b, mgb, mgl)\n",
+                        "emulates (dmg-a, dmg-b, mgb, mgl, sgb, sgb-ntsc, "
+                        "sgb-pal, sgb2)\n",
                         value);
                 return -1;
             }
