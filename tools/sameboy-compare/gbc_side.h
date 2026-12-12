@@ -64,8 +64,9 @@ gbsc_gbc *gbsc_gbc_new_sgb(rt_model model, const uint8_t *rom, size_t rom_size,
 
 /* Runs a side made by gbsc_gbc_new_sgb() to its next frame, one the
  * console holds the CPU in or the core's own, and writes the library's
- * 256x224 picture, GB_SGB_WIDTH x GB_SGB_HEIGHT colours. */
-void gbsc_gbc_picture(gbsc_gbc *g, uint16_t *colours);
+ * 256x224 picture, GB_SGB_WIDTH x GB_SGB_HEIGHT colours. Returns 0, or
+ * -1 when no frame ends within the budget, as gbsc_sameboy_picture(). */
+int gbsc_gbc_picture(gbsc_gbc *g, uint16_t *colours);
 
 /* On an SGB model, the vblank callbacks frame() has seen so far
  * (compare.h). */

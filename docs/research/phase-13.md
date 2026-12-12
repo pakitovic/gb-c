@@ -1021,16 +1021,24 @@ SameBoy's `_NO_SFC` model, `display.c:2147`), so a host keeps the column
 it had, and the first line after the LCD comes back, which has the same
 line count, starts where the cut one ended. It is the difference between
 SameBoy's two SGB models, not one of the library: the library is fed
-only what the interface gives (D7, D18). It stays as it is, and
-`icd-lcd-off` is not registered for `picture`; a commercial ROM that
-shows it would reopen it.
+only what the interface gives (D7, D18). It stays as it is, the first
+difference accepted against SameBoy's HLE: `sameboy_picture_icd-lcd-off`
+is registered on both models pinned to that frame, so a change that
+moves it or removes it shows, and a commercial ROM that shows it would
+reopen it.
 
 **Tests.** `test_sgb` gains four cases (15 in all): the start's two
 counts, the picture's place, palette and black surround, a frame with no
 whole picture, and the pixel calls (a short line, a long one, an empty
 one, a vertical reset inside a line, more than two bits in a pixel,
 lines 144 to 255). Each of 12 single-line changes to the new code turns
-one red. The library has 398 of its 900 lines.
+one red. The library has 400 of its 900 lines.
+
+**For step 7.** The picture's state joins the library's block: the
+column and line, the whole-picture mark, the start's count, the palettes
+and both screens. Two cuts are the delicate ones for the round trip: one
+inside the 106 held frames, and one between the 144th horizontal reset
+and `gb_sgb_frame()`, with the mark set.
 
 ## Test lists
 

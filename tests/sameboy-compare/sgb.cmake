@@ -190,6 +190,13 @@ foreach(model sgb sgb2)
     "^no difference in 800 frames"
     sameboy-compare picture --synthetic icd-lcd-wait --frames 800
     ${gb_sc_sgb_args})
+  # A known difference between SameBoy's two SGB models (phase-13.md,
+  # "Step 6 as built, first part"): a line cut short by turning the LCD
+  # off. Pinned to its first frame, so a change that moves it or removes
+  # it shows.
+  gb_sc_sgb_test(${model} sameboy_picture_icd-lcd-off "^frame 214 differs"
+    sameboy-compare picture --synthetic icd-lcd-off --frames 500
+    ${gb_sc_sgb_args})
   # The OAM sweeps on both: the SGB2 has reads of its own, and the SGB
   # reads as the DMG-B, which they hold too (M3, i).
   foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)

@@ -333,7 +333,7 @@ void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades)
                            : (uint8_t)g->pixels[i]; /* or GB_PIXEL_LCD_OFF */
 }
 
-void gbsc_gbc_picture(gbsc_gbc *g, uint16_t *colours)
+int gbsc_gbc_picture(gbsc_gbc *g, uint16_t *colours)
 {
     /* While the console holds the CPU no core runs (D20). Then to the
      * core's frame, the vblank callback, instruction by instruction, and
@@ -347,8 +347,11 @@ void gbsc_gbc_picture(gbsc_gbc *g, uint16_t *colours)
             feed_script(g);
             gb_step(g->gb);
         }
+        if (!g->vblank_seen)
+            return -1;
     }
     gb_sgb_frame(g->sgb, colours);
+    return 0;
 }
 
 const gbsc_vblanks *gbsc_gbc_vblanks(const gbsc_gbc *g)

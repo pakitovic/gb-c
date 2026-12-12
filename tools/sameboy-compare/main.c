@@ -771,7 +771,12 @@ static int run_picture(const options *o)
             rc = EXIT_USAGE;
             break;
         }
-        gbsc_gbc_picture(gc, gc_px);
+        if (gbsc_gbc_picture(gc, gc_px) != 0) {
+            fprintf(stderr, "sameboy-compare: gb-c gave no frame %" PRIu64 "\n",
+                    f);
+            rc = EXIT_USAGE;
+            break;
+        }
         if (f >= PICTURE_HIDDEN
             && memcmp(sb_px, gc_px, PICTURE_PIXELS * sizeof *sb_px) != 0) {
             printf("frame %" PRIu64 " differs\n", f);
