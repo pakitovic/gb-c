@@ -1,9 +1,10 @@
-# Phase 13: the SGB and the SGB2 against SameBoy's GB_MODEL_SGB_NTSC and
-# GB_MODEL_SGB2.
+# Phase 13: the SGB and the SGB2 against SameBoy's
+# GB_MODEL_SGB_NTSC_NO_SFC and GB_MODEL_SGB2_NO_SFC.
 #
 # docs/research/phase-13.md, D5, D6, D12, D22 and "Test lists": both cores
 # run as the model (--model sgb or sgb2) with its boot ROM, SameBoy as its
-# HLE model. What this list holds is the part of the gate the bench of
+# _NO_SFC model, the Game Boy side alone, as gb-c's core is (D12, amended;
+# tools/sameboy-compare/sameboy_side.c). What this list holds is the part of the gate the bench of
 # earlier phases already judges:
 #
 #   - the power-on RAM of each (M2; the SGB2's WRAM is its own, D22);
@@ -24,9 +25,8 @@
 # crash stays red. The step that lands the models in the core empties
 # gb_sc_sgb_pending or gives each test left in it the first difference
 # it must report. The instruction counts are the DMG-B's budgets and are
-# measured against SameBoy then: its HLE holds the SGB's CPU for 106
-# frames at the start (M8, D20), which the trace comparison has not met
-# before. A missing ROM or boot ROM exits 77 (skipped).
+# measured against SameBoy then. A missing ROM or boot ROM exits 77
+# (skipped).
 #
 # Included twice by CMakeLists.txt: with SameBoy built, and with
 # gb_sc_sgb_missing set when it was not downloaded, where every test is

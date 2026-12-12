@@ -12,8 +12,9 @@ the maintainer one at a time (Q-numbers).
 maintainer's instructions for this dossier. The maintainer decided Q1–Q7
 one at a time on 2026-12-12 (D18–D24, "Decisions taken on the open
 questions"), and added D25, the borrowed border, the same day. D4–D17
-were proposed here and confirmed by the maintainer one at a time, none of
-them changed, on 2026-12-12, when the phase 13 code started with the
+were proposed here and confirmed by the maintainer one at a time on
+2026-12-12 (D12 since made exact in two points: the `-S` tests on the
+SGB2, and the trace comparisons against SameBoy's `_NO_SFC` models), when the phase 13 code started with the
 first step of D17, as phase 11's were.
 
 Metaphor: a Super Game Boy is a Game Boy with no screen and no buttons,
@@ -325,8 +326,8 @@ the models that exist today (D25); the CGB joins it in phase 18.
 ## Decisions
 
 D1–D3 are the maintainer's. D4–D17 were proposed here and confirmed by
-the maintainer one at a time, as written, when the code started
-(2026-12-12).
+the maintainer one at a time when the code started (2026-12-12); D12
+was made exact in the first step, as it says.
 
 ### D1. Scope (maintainer, roadmap)
 
@@ -444,9 +445,17 @@ copy as it was (M3 g; gb-cycle's Space Invaders lesson).
   which is what `sgb-ext-test.png` shows.
 - `tools/sameboy-compare` runs SameBoy's HLE models against gb-c with the
   library: `frames` compares the composed 256×224 picture, RGB555 against
-  SameBoy's with its colour correction off, and the trace comparison
-  works as on the other models. The 106 frames SameBoy holds the CPU (M8)
-  are handled as Q3 decides.
+  SameBoy's with its colour correction off. The 106 frames SameBoy holds
+  the CPU (M8) are handled as Q3 decides.
+- The trace comparisons (`compare`, the post-boot dump, the power-on RAM)
+  run against SameBoy's `_NO_SFC` models, the Game Boy side alone, which
+  is what gb-c's core is (D7, D18). Amended in the first step, on the
+  review of PR #195: SameBoy's HLE holds the CPU before the boot ROM's
+  first instruction, 106 × 70,224 = 7,443,744 clocks that a trace from
+  `$0000` counts and gb-c's core, never held, does not, and it hands over
+  `JOYP` as `$FF` where the `_NO_SFC` models leave `$3F` (measured on
+  ea667ad7: `CY` at `$0100` 9,399,656 against 1,955,912, `DIV` the same).
+  Until the library lands, `frames` and `audio` refuse the SGB models.
 
 ### D13. The gate's own ROMs
 
@@ -733,7 +742,7 @@ step 8 (D17). The CGB models join in phase 18 with no further design.
 | D1 | Scope | Maintainer, roadmap (2026-12-10) |
 | D2 | SameBoy is the default | Maintainer, standing |
 | D3 | The SGB tests run on the SGB, NTSC, not on the SGB2 | Maintainer, 2026-12-11 |
-| D4–D17 | Proposed | Maintainer, 2026-12-12: confirmed one at a time, as written, when the code started |
+| D4–D17 | Proposed | Maintainer, 2026-12-12: confirmed one at a time when the code started; D12 made exact in the first step (`-S` on the SGB2 per the gate; traces against SameBoy's `_NO_SFC` models, PR #195's review) |
 | D18 | Q1: the Super NES side is a library outside the core, `src/sgb/` | Maintainer, 2026-12-12 |
 | D19 | Q2: SameBoy is the oracle of the SGB and the SGB2, its unverified cases included | Maintainer, 2026-12-12 |
 | D20 | Q3: SameBoy's start timing, no animation, border or jingle | Maintainer, 2026-12-12 |

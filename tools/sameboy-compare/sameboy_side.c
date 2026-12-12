@@ -447,20 +447,26 @@ static void huc3_clock_at_minute(GB_gameboy_t *gb)
 }
 
 /* SameBoy's model for a bench model it emulates, GB_MODEL_DMG_B for the
- * rest (gbsc_sameboy_has_model() tells them apart). The SGB's are its HLE
- * models, the ones with its own Super NES side (Core/sgb.c), not the
- * _NO_SFC ones (docs/research/phase-13.md, D12). */
+ * rest (gbsc_sameboy_has_model() tells them apart). The SGB's are its
+ * _NO_SFC models, the Game Boy side alone, which is what gb-c's core is
+ * (docs/research/phase-13.md, D7, D12, D18). Its HLE models hold the CPU
+ * for 106 frames before the boot ROM's first instruction (GB_run(),
+ * Core/gb.c:1197): 7,443,744 clocks that a trace from $0000 would count
+ * and gb-c's core, never held, would not, and they hand over JOYP as $FF
+ * where the _NO_SFC ones leave $3F (measured on ea667ad7, 2026-12-12).
+ * The HLE models come back with the comparison of the composed picture,
+ * when gb-c has its library. */
 static GB_model_t sameboy_model(rt_model model)
 {
     switch (model) {
     case RT_MODEL_MGB:
         return GB_MODEL_MGB;
     case RT_MODEL_SGB:
-        return GB_MODEL_SGB_NTSC;
+        return GB_MODEL_SGB_NTSC_NO_SFC;
     case RT_MODEL_SGB_PAL:
-        return GB_MODEL_SGB_PAL;
+        return GB_MODEL_SGB_PAL_NO_SFC;
     case RT_MODEL_SGB2:
-        return GB_MODEL_SGB2;
+        return GB_MODEL_SGB2_NO_SFC;
     case RT_MODEL_NONE:
     case RT_MODEL_DMG_0:
     case RT_MODEL_DMG_B:

@@ -30,10 +30,11 @@
  * set up as that model, and --boot-rom names that model's boot ROM. The
  * DMG-B when not given. SameBoy emulates no DMG-0 and no DMG-C, so those
  * names are refused (tools/common/model.h; docs/research/phase-12.md, D4,
- * D12). On an SGB model SameBoy runs its HLE Super NES side; gb-c's
- * library and the comparison of the composed 256x224 picture come with
- * their steps of phase 13 (phase-13.md, D12, D17), and until then frames
- * and audio are not meaningful there.
+ * D12). On an SGB model SameBoy is its _NO_SFC model, the Game Boy side
+ * alone, for the trace comparisons (compare, dump). frames and audio
+ * refuse the SGB models: they wait for gb-c's library and the comparison
+ * of the composed 256x224 picture against SameBoy's HLE models, which
+ * come with their steps of phase 13 (phase-13.md, D12, D17).
  *
  * KIND is checksum-zero or checksum-nonzero (rom.h), a PPU ROM's
  * name (ppu_rom.h), a dispatch ROM's (dispatch_rom.h), an OAM DMA
@@ -1204,6 +1205,38 @@ static int run_battery(const options *o)
 
 /* --- dump ----------------------------------------------------------------- */
 
+/* The model's name and its boot ROM's, as a dump's header writes them. */
+static const char *dump_model(rt_model model)
+{
+    switch (model) {
+    case RT_MODEL_MGB:
+        return "MGB";
+    case RT_MODEL_SGB:
+        return "SGB (NTSC)";
+    case RT_MODEL_SGB_PAL:
+        return "SGB (PAL)";
+    case RT_MODEL_SGB2:
+        return "SGB2";
+    default:
+        return "DMG-B";
+    }
+}
+
+static const char *dump_boot_rom(rt_model model)
+{
+    switch (model) {
+    case RT_MODEL_MGB:
+        return "mgb_boot.bin";
+    case RT_MODEL_SGB:
+    case RT_MODEL_SGB_PAL:
+        return "sgb_boot.bin";
+    case RT_MODEL_SGB2:
+        return "sgb2_boot.bin";
+    default:
+        return "dmg_boot.bin";
+    }
+}
+
 static void write_dump(FILE *out, const gbsc_post_boot *p, uint8_t checksum,
                        rt_model model)
 {
@@ -1216,9 +1249,7 @@ static void write_dump(FILE *out, const gbsc_post_boot *p, uint8_t checksum,
     fprintf(out,
             "# %s, official %s, synthetic ROM with header "
             "checksum $%02X.\n",
-            model == RT_MODEL_MGB ? "MGB" : "DMG-B",
-            model == RT_MODEL_MGB ? "mgb_boot.bin" : "dmg_boot.bin",
-            (unsigned)checksum);
+            dump_model(model), dump_boot_rom(model), (unsigned)checksum);
     fputs("# Sampled at the execution callback of the opcode at $0100, the "
           "point of\n"
           "# every trace entry. CY: T-cycles since power-on, boot ROM "
@@ -1347,6 +1378,17 @@ int main(int argc, char **argv)
         return run_compare(&o);
     if (strcmp(o.command, "frames") == 0)
         return run_frames(&o);
+    if ((strcmp(o.command, "frames") == 0 || strcmp(o.command, "audio") == 0)
+        && (o.model == RT_MODEL_SGB || o.model == RT_MODEL_SGB_PAL
+            || o.model == RT_MODEL_SGB2)) {
+        /* SameBoy's picture on an SGB is 256x224, which frames does not
+         * read yet, and neither side has its Super NES half here. */
+        fprintf(stderr,
+                "sameboy-compare: %s does not take the SGB models yet "
+                "(docs/research/phase-13.md, D12)\n",
+                o.command);
+        return EXIT_USAGE;
+    }
     if (strcmp(o.command, "battery") == 0)
         return run_battery(&o);
     if (strcmp(o.command, "audio") == 0)
