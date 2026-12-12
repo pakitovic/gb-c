@@ -64,6 +64,9 @@ struct gbsc_sameboy {
     gbsc_sameboy_hook hook;
     void *hook_user;
     uint64_t frames; /* vblank callbacks so far */
+    int icd;         /* an SGB model: the picture is the ICD's */
+    unsigned icd_x, icd_y;
+    uint8_t icd_pixels[160 * 144];
     int frames_mode; /* frame() called: no trace entries */
     rt_script script;
     int capture_apu;       /* capture_apu(): dump the APU at handoff */
@@ -94,7 +97,37 @@ static void on_vblank(GB_gameboy_t *gb, GB_vblank_type_t type)
     gbsc_sameboy *s = GB_get_user_data(gb);
 
     (void)type;
-    s->frames++;
+    if (!s->icd)
+        s->frames++;
+}
+
+/* The _NO_SFC models draw nothing: their picture is what the ICD
+ * interface hands over, kept as gb-c's side keeps its own, with the
+ * host's frame for the vblank callback's (gbc_side.c). */
+static void on_icd_pixel(GB_gameboy_t *gb, uint8_t pixel)
+{
+    gbsc_sameboy *s = GB_get_user_data(gb);
+
+    if (s->icd_x < 160u && s->icd_y < 144u)
+        s->icd_pixels[s->icd_y * 160u + s->icd_x] = pixel;
+    s->icd_x++;
+}
+
+static void on_icd_hreset(GB_gameboy_t *gb)
+{
+    gbsc_sameboy *s = GB_get_user_data(gb);
+
+    s->icd_x = 0u;
+    if (++s->icd_y == 144u)
+        s->frames++;
+}
+
+static void on_icd_vreset(GB_gameboy_t *gb)
+{
+    gbsc_sameboy *s = GB_get_user_data(gb);
+
+    s->icd_x = 0u;
+    s->icd_y = 0u;
 }
 
 static void log_nothing(GB_gameboy_t *gb, const char *string,
@@ -512,6 +545,13 @@ gbsc_sameboy *gbsc_sameboy_new_model(rt_model model, const uint8_t *boot_rom,
     GB_set_pixels_output(&s->gb, s->pixels);
     GB_set_palette(&s->gb, &shade_palette);
     GB_set_vblank_callback(&s->gb, on_vblank);
+    s->icd = model == RT_MODEL_SGB || model == RT_MODEL_SGB_PAL
+             || model == RT_MODEL_SGB2;
+    if (s->icd) {
+        GB_set_icd_pixel_callback(&s->gb, on_icd_pixel);
+        GB_set_icd_hreset_callback(&s->gb, on_icd_hreset);
+        GB_set_icd_vreset_callback(&s->gb, on_icd_vreset);
+    }
     GB_set_emulate_joypad_bouncing(&s->gb, false);
     GB_set_allow_illegal_inputs(&s->gb, true);
     GB_set_rtc_mode(&s->gb, GB_RTC_MODE_ACCURATE);
@@ -569,13 +609,19 @@ static void feed_script(gbsc_sameboy *s)
 {
     unsigned key;
 
-    if (s->script.count == 0u
-        || !rt_script_boundary(&s->script, GB_get_registers(&s->gb)->pc,
-                               s->ticks / 2u))
+    if (s->script.count == 0u)
         return;
-    for (key = 0; key < 8u; key++)
-        GB_set_key_state(&s->gb, (GB_key_t)key,
-                         (s->script.pressed >> key) & 1u);
+    if (rt_script_boundary(&s->script, GB_get_registers(&s->gb)->pc,
+                           s->ticks / 2u)) {
+        for (key = 0; key < 8u; key++)
+            GB_set_key_state(&s->gb, (GB_key_t)key,
+                             (s->script.pressed >> key) & 1u);
+    }
+    /* An SGB's lines are its host's: the bench's (common/script.h). */
+    if (s->icd)
+        GB_icd_set_joyp(
+            &s->gb, rt_script_host_lines(s->script.pressed,
+                                         GB_safe_read_memory(&s->gb, 0xFF00u)));
 }
 
 int gbsc_sameboy_next(void *ctx, gbsc_entry *out)
@@ -622,7 +668,8 @@ int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades)
     for (y = 0; y < 144u; y++)
         for (x = 0; x < 160u; x++)
             shades[y * 160u + x] =
-                (uint8_t)((s->pixels[y * 160u + x] >> 16) & 7u);
+                s->icd ? s->icd_pixels[y * 160u + x]
+                       : (uint8_t)((s->pixels[y * 160u + x] >> 16) & 7u);
     return 0;
 }
 

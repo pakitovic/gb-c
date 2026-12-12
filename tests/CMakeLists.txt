@@ -173,6 +173,11 @@ set_tests_properties(test_serial PROPERTIES LABELS "phase3;core")
 gb_add_test(test_joypad unit/test_joypad.c)
 set_tests_properties(test_joypad PROPERTIES LABELS "phase6;core")
 
+# The ICD interface on the SGB models, against a fake host (phase-13.md,
+# D7).
+gb_add_test(test_icd unit/test_icd.c)
+set_tests_properties(test_icd PROPERTIES LABELS "phase13;core")
+
 # STOP on the whole core (phase-6.md, M5-M7, D4, D5, D9, D11): reads the
 # private header.
 gb_add_test(test_stop unit/test_stop.c)

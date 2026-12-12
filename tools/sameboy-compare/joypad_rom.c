@@ -34,8 +34,12 @@
 
 #include <string.h>
 
-static const char *const names[GBSC_JOYPAD_ROM_COUNT] = {"joypad-dispatch",
-                                                         "joypad-select"};
+static const char *const names[GBSC_JOYPAD_ROM_COUNT] = {
+    "joypad-dispatch", "joypad-select", "joypad-dispatch-select"};
+
+/* joypad-dispatch-select starts by selecting both rows, the $CF the DMG's
+ * boot ROM leaves and the first ROM counts on: XOR A; LDH (JOYP),A. */
+static const uint8_t select_both[] = {0xAF, 0xE0, 0x00};
 
 /* clang-format off */
 static const uint8_t code[] = {
@@ -190,13 +194,18 @@ int gbsc_make_joypad_rom(uint8_t *rom, const char *name)
 {
     static const uint8_t entry[] = {0x00, 0xC3, 0x50, 0x01}; /* JP $0150 */
 
-    if (strcmp(name, names[0]) != 0 && strcmp(name, names[1]) != 0)
+    if (strcmp(name, names[0]) != 0 && strcmp(name, names[1]) != 0
+        && strcmp(name, names[2]) != 0)
         return -1;
     memset(rom, 0x00, GBSC_ROM_SIZE);
     memcpy(rom + 0x0100u, entry, sizeof entry);
-    if (strcmp(name, names[0]) == 0) {
+    if (strcmp(name, names[1]) != 0) {
+        size_t at = 0x0150u;
+
         memcpy(rom + 0x0060u, handler, sizeof handler);
-        memcpy(rom + 0x0150u, code, sizeof code);
+        if (strcmp(name, names[2]) == 0)
+            at = emit(rom, at, select_both, sizeof select_both);
+        memcpy(rom + at, code, sizeof code);
     } else {
         make_select_rom(rom);
     }

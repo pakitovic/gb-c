@@ -11,6 +11,7 @@
 #include "dma_ppu_rom.h"
 #include "dma_rom.h"
 #include "gbt.h"
+#include "icd_rom.h"
 #include "joypad_rom.h"
 #include "oam_bug_rom.h"
 #include "ppu_rom.h"
@@ -331,8 +332,37 @@ static void test_joypad_roms(gbt_ctx *t)
     GBT_CHECK(t, memchr(x + 0x0150, 0x40, 0x40) != NULL);
     GBT_CHECK(t, memchr(x + 0x0150, 0x49, 0x40) != NULL);
     GBT_CHECK(t, x[0x0060] == 0xF0u && x[0x0061] == 0x0Fu);
+    /* joypad-dispatch-select is the first with XOR A; LDH (JOYP),A put
+     * before it. */
+    GBT_CHECK(t, gbsc_make_joypad_rom(y, gbsc_joypad_rom_name(2)) == 0);
+    GBT_CHECK(t, y[0x0150] == 0xAFu && y[0x0151] == 0xE0u && y[0x0152] == 0u);
+    GBT_CHECK(t, memcmp(y + 0x0153, x + 0x0150, 0x60) == 0);
+    GBT_CHECK(t, y[0x014D] == header_checksum(y));
     GBT_CHECK(t, gbsc_make_joypad_rom(x, "dispatch-vector") == -1);
     GBT_CHECK(t, gbsc_make_joypad_rom(x, "checksum-zero") == -1);
+}
+
+/* The ICD ROM (icd_rom.c): the header rules and entry point, the LCD
+ * turned off after a slide of NOPs at $0300, the bytes the same on every
+ * call, and an unknown name refused. */
+static void test_icd_rom(gbt_ctx *t)
+{
+    static const uint8_t off[] = {0x3Eu, 0x11u, 0xE0u, 0x40u};
+    static uint8_t x[GBSC_ROM_SIZE], y[GBSC_ROM_SIZE];
+    unsigned i, nops = 0u;
+
+    memset(x, 0x55, sizeof x);
+    memset(y, 0xAA, sizeof y);
+    GBT_CHECK(t, gbsc_make_icd_rom(x, "icd-lcd-off") == 0);
+    GBT_CHECK(t, gbsc_make_icd_rom(y, "icd-lcd-off") == 0);
+    GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
+    GBT_CHECK(t, x[0x0100] == 0x00u && x[0x0101] == 0xC3u);
+    GBT_CHECK(t, x[0x014D] == header_checksum(x));
+    for (i = 0; i < 0x80u; i++)
+        nops += x[0x0300u + i] == 0x00u;
+    GBT_CHECK(t, nops == 0x80u);
+    GBT_CHECK(t, memcmp(x + 0x0380, off, sizeof off) == 0);
+    GBT_CHECK(t, gbsc_make_icd_rom(x, "stop-wake") == -1);
 }
 
 /* The STOP ROMs (stop_rom.c): the same header rules and entry point, a
@@ -408,6 +438,7 @@ int main(void)
         {"oam_bug_roms", test_oam_bug_roms},
         {"joypad_roms", test_joypad_roms},
         {"stop_roms", test_stop_roms},
+        {"icd_rom", test_icd_rom},
         {"stat_rom", test_stat_rom},
     };
     return gbt_run(cases, GBT_COUNT(cases));

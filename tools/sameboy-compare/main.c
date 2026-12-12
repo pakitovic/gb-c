@@ -31,17 +31,21 @@
  * DMG-B when not given. SameBoy emulates no DMG-0 and no DMG-C, so those
  * names are refused (tools/common/model.h; docs/research/phase-12.md, D4,
  * D12). On an SGB model SameBoy is its _NO_SFC model, the Game Boy side
- * alone, for the trace comparisons (compare, dump). frames and audio
- * refuse the SGB models: they wait for gb-c's library and the comparison
- * of the composed 256x224 picture against SameBoy's HLE models, which
- * come with their steps of phase 13 (phase-13.md, D12, D17).
+ * alone (compare, dump). frames then compares the picture the ICD
+ * interface hands over, 160x144 shades, a frame being whole at the 144th
+ * horizontal reset since the vertical one, and a run with an input script
+ * drives the four lines of JOYP as a host with one controller
+ * (tools/common/script.h; phase-13.md, D7, "Step 4 as built"). audio
+ * refuses the SGB models: it waits for gb-c's library, as the comparison
+ * of the composed 256x224 picture against SameBoy's HLE models does
+ * (phase-13.md, D12, D17).
  *
  * KIND is checksum-zero or checksum-nonzero (rom.h), a PPU ROM's
  * name (ppu_rom.h), a dispatch ROM's (dispatch_rom.h), an OAM DMA
  * ROM's (dma_rom.h), an OAM DMA against the PPU ROM's (dma_ppu_rom.h), an
  * OAM corruption bug ROM's (oam_bug_rom.h), a joypad ROM's
- * (joypad_rom.h), a STOP ROM's (stop_rom.h) or the STAT write ROM's
- * (stat_rom.h).
+ * (joypad_rom.h), a STOP ROM's (stop_rom.h), the STAT write ROM's
+ * (stat_rom.h) or the ICD ROM's (icd_rom.h).
  * By default the comparison starts at the $0100 handoff: SameBoy runs the
  * official boot ROM up to it, gb-c starts there without one (phases 2-3).
  * With --from 0000 both run the boot ROM from power-on and every entry is
@@ -129,6 +133,7 @@
 #include "dma_ppu_rom.h"
 #include "dma_rom.h"
 #include "gbc_side.h"
+#include "icd_rom.h"
 #include "joypad_rom.h"
 #include "oam_bug_rom.h"
 #include "pcm.h"
@@ -479,6 +484,7 @@ static int load_rom(const options *o, uint8_t **rom, size_t *size)
         || gbsc_make_joypad_rom(*rom, o->synthetic) == 0
         || gbsc_make_stop_rom(*rom, o->synthetic) == 0
         || gbsc_make_stat_rom(*rom, o->synthetic) == 0
+        || gbsc_make_icd_rom(*rom, o->synthetic) == 0
         || gbsc_make_apu_rom(*rom, o->synthetic) == 0)
         return 0;
     if (parse_kind(o->synthetic, &kind) != 0) {
@@ -1347,6 +1353,7 @@ static int run_make_rom(const options *o)
         && gbsc_make_joypad_rom(rom, o->synthetic) != 0
         && gbsc_make_stop_rom(rom, o->synthetic) != 0
         && gbsc_make_stat_rom(rom, o->synthetic) != 0
+        && gbsc_make_icd_rom(rom, o->synthetic) != 0
         && gbsc_make_apu_rom(rom, o->synthetic) != 0) {
         if (parse_kind(o->synthetic, &kind) != 0)
             return EXIT_USAGE;
@@ -1378,15 +1385,14 @@ int main(int argc, char **argv)
         return run_compare(&o);
     if (strcmp(o.command, "frames") == 0)
         return run_frames(&o);
-    if ((strcmp(o.command, "frames") == 0 || strcmp(o.command, "audio") == 0)
+    if (strcmp(o.command, "audio") == 0
         && (o.model == RT_MODEL_SGB || o.model == RT_MODEL_SGB_PAL
             || o.model == RT_MODEL_SGB2)) {
-        /* SameBoy's picture on an SGB is 256x224, which frames does not
-         * read yet, and neither side has its Super NES half here. */
-        fprintf(stderr,
-                "sameboy-compare: %s does not take the SGB models yet "
-                "(docs/research/phase-13.md, D12)\n",
-                o.command);
+        /* Neither side has its Super NES half here, which holds the
+         * sound until its start ends (docs/research/phase-13.md, D20). */
+        fputs("sameboy-compare: audio does not take the SGB models yet "
+              "(docs/research/phase-13.md, D12)\n",
+              stderr);
         return EXIT_USAGE;
     }
     if (strcmp(o.command, "battery") == 0)

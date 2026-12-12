@@ -95,6 +95,19 @@ void rt_script_init(rt_script *s);
  * the text is malformed or the script is full. */
 int rt_script_add(rt_script *s, const char *text);
 
+/* The SGB models' lines (docs/research/phase-13.md, D7, "Step 4 as
+ * built"): an SGB has no matrix, its host drives P10-P13, and the bench is
+ * a host with one controller. The lines a JOYP of joyp (its bits 5-4, the
+ * rows selected) reads with the buttons of pressed held: those of the rows
+ * selected, low where pressed, and all high with none selected, where the
+ * Super Game Boy answers with the player's number, $F for the first (Pan
+ * Docs, "MLT_REQ"; SameBoy GB_update_joyp, Core/joypad.c:93-134). The
+ * bench gives them to gb-c (gb_icd_set_joyp) and to SameBoy
+ * (GB_icd_set_joyp) at every instruction boundary of a run with a script,
+ * so both cores see a selection answered one instruction late, the same
+ * way. */
+uint8_t rt_script_host_lines(uint8_t pressed, uint8_t joyp);
+
 /* At an instruction boundary, before the core runs the next instruction:
  * pc is the address the CPU fetches next and clock the core's clock count
  * (any origin: the script counts from the handoff). Lands every input due

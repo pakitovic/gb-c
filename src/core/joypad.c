@@ -34,6 +34,13 @@
 #define P14       0x10u /* bit 4: 0 selects the d-pad */
 #define P15       0x20u /* bit 5: 0 selects the buttons */
 
+/* An SGB has no matrix: its four lines are the host's (phase-13.md, D7). */
+static int has_host(const gb_core_t *gb)
+{
+    return gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
+           || gb->model == GB_MODEL_SGB2;
+}
+
 /* The clocks a select line let go of takes to rise (memory.c:1605-1613:
  * any change setting bit 4 waits 48, one setting only bit 5 waits 24, in
  * SameBoy's 8 MiHz units, which GB_advance_cycles doubles from clocks on a
@@ -64,16 +71,29 @@ static uint8_t matrix_lines(const gb_joypad *j)
     return (uint8_t)(~low & LINES);
 }
 
-/* Drives the lines again; a line going from high to low requests the
- * joypad interrupt (SameBoy joypad.c:136-141). */
+/* Drives the lines; a line going from high to low requests the joypad
+ * interrupt (SameBoy joypad.c:136-141, 148-157). */
+static void drive_lines(gb_core_t *gb, uint8_t lines)
+{
+    if (gb->joypad.lines & ~lines)
+        gb->iflag = (uint8_t)(gb->iflag | IF_JOYPAD);
+    gb->joypad.lines = lines;
+}
+
+/* The matrix drives them again, on a model that has one: SameBoy's
+ * GB_update_joyp() does nothing on its _NO_SFC models (joypad.c:87). */
 static void update_lines(gb_core_t *gb)
 {
-    gb_joypad *j = &gb->joypad;
-    uint8_t lines = matrix_lines(j);
+    if (!has_host(gb))
+        drive_lines(gb, matrix_lines(&gb->joypad));
+}
 
-    if (j->lines & ~lines)
-        gb->iflag = (uint8_t)(gb->iflag | IF_JOYPAD);
-    j->lines = lines;
+/* gb_icd_set_joyp(): the host drives P10-P13, at once (SameBoy
+ * GB_icd_set_joyp, joypad.c:146-159). */
+void gb_joypad_host_lines(gb_core_t *gb, uint8_t lines)
+{
+    if (has_host(gb))
+        drive_lines(gb, lines & LINES);
 }
 
 /* SameBoy's reset writes $CF, both rows selected and nothing low
@@ -91,9 +111,7 @@ void gb_joypad_reset(gb_core_t *gb, int power_on)
     /* The SGB's and the SGB2's boot ROM sends the header over P14 and P15
      * and leaves both high, the end of its last packet's stop bit (its
      * $00AD: LD A,$30; LD ($FF00+C),A; docs/research/phase-13.md, M4). */
-    if (!power_on
-        && (gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
-            || gb->model == GB_MODEL_SGB2)) {
+    if (!power_on && has_host(gb)) {
         gb->joypad.select = P14 | P15;
         gb->joypad.wired = P14 | P15;
     }
@@ -152,6 +170,17 @@ void gb_joypad_write(gb_core_t *gb, uint8_t value)
     unsigned rising;
     uint8_t p14_rise = P14_RISE, p15_rise = P15_RISE;
 
+    /* The SGB's host hears every write and the bits switch with no delay
+     * (memory.c:1593-1598). With a callback set SameBoy leaves bits 5-4
+     * as they were; they are stored here as it stores them without one,
+     * and as an output latch reads (Pan Docs, "Joypad Input"). The host
+     * may call gb_icd_set_joyp() from inside. */
+    if (has_host(gb)) {
+        j->select = j->wired = select;
+        if (gb->callbacks.joyp_write != NULL)
+            gb->callbacks.joyp_write(gb->callbacks.user, value);
+        return;
+    }
     if (select == j->wired)
         return;
     if (j->delay)

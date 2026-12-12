@@ -23,9 +23,24 @@
 # here hold: each of its three formulas turns one of them red when it is
 # taken out (docs/research/phase-13.md, "Step 3 as built").
 #
-# The rest of the gate comes with the step that builds its bench: the
-# ROMs of M3's other cases with the ICD interface, and the comparison of the composed
-# 256x224 picture (D13's ROMs, the commercial ones) with the library.
+# The fourth step made the ICD interface live (D7), and the bench its
+# host on both cores ("Step 4 as built"): `frames` on an SGB model compares
+# the picture the interface hands over, a pixel at the column and row the
+# two resets count and a frame at the 144th horizontal reset, and a run
+# with an input script drives P10-P13 with GB_icd_set_joyp() on SameBoy
+# and gb_icd_set_joyp() on gb-c (tools/common/script.h). Registered here:
+#
+#   - the joypad through the host: joypad-dispatch-select, the interrupt
+#     on a falling line, running and halted; joypad-select, the lines
+#     after every selection change, with no switch delay; stop-wake;
+#   - the picture on the synthetic ROMs of earlier phases that already
+#     agree: the window's WX and WY ROMs, objects-scy, LCDC.2, .3, .4 and
+#     .6 in mode 3, and the OAM DMA against the PPU.
+#
+# The synthetic ROMs that still differ are M3's other cases, and each is
+# registered with the case that lands it ("Step 4 as built" lists them).
+# The comparison of the composed 256x224 picture (D13's ROMs, the
+# commercial ones) comes with the library.
 #
 # The instruction counts are the DMG-B's budgets. A missing ROM or boot
 # ROM exits 77 (skipped).
@@ -88,6 +103,44 @@ foreach(model sgb sgb2)
       --rom "${gb_sc_roms_dir}/blargg/cpu_instrs/cpu_instrs.gb"
       --max-instructions 100000000 ${gb_sc_sgb_args})
   endif()
+  # The joypad through the ICD interface's lines (D7).
+  gb_sc_sgb_test(${model} sameboy_compare_joypad-dispatch-select
+    "^no divergence in 3000 instructions"
+    sameboy-compare compare --synthetic joypad-dispatch-select
+    --max-instructions 3000
+    --input ld-b-b:a:press --input ld-c-c:a:release
+    --input 100000:down:press --input 150000:down:release
+    --input 200000:start:press ${gb_sc_sgb_args})
+  gb_sc_sgb_test(${model} sameboy_compare_joypad-select
+    "^no divergence in 3000 instructions"
+    sameboy-compare compare --synthetic joypad-select
+    --max-instructions 3000
+    --input ld-b-b:a:press --input ld-b-b:left:press
+    --input ld-b-b:start:press --input ld-b-b:start:release
+    --input ld-b-b:left:release --input ld-b-b:left:press ${gb_sc_sgb_args})
+  gb_sc_sgb_test(${model} sameboy_compare_stop-wake
+    "^no divergence in 30000 instructions"
+    sameboy-compare compare --synthetic stop-wake --max-instructions 30000
+    --input 20001:a:press --input 60000:a:release
+    --input 123457:a:press --input 200000:a:release
+    --input 300003:a:press ${gb_sc_sgb_args})
+  # The picture the ICD interface hands over (D7).
+  foreach(rom IN ITEMS window-wx-1 window-wx-2 window-wx-3 window-wx-4
+          window-wy-1 window-wy-2 window-wy-3
+          window-wx-conflict-1 window-wx-conflict-2
+          window-wx0-1 window-wx0-2 window-wx0-3
+          objects-scy objects-lcdc2 objects-lcdc3 objects-lcdc4 objects-lcdc6)
+    gb_sc_sgb_test(${model} sameboy_frames_${rom}
+      "^no difference in 1700 frames"
+      sameboy-compare frames --synthetic ${rom} --frames 1700
+      ${gb_sc_sgb_args})
+  endforeach()
+  foreach(rom IN LISTS gb_sc_dma_ppu_roms)
+    gb_sc_sgb_test(${model} sameboy_frames_${rom}
+      "^no difference in 520 frames"
+      sameboy-compare frames --synthetic ${rom} --frames 520
+      ${gb_sc_sgb_args})
+  endforeach()
   # The OAM sweeps on both: the SGB2 has reads of its own, and the SGB
   # reads as the DMG-B, which they hold too (M3, i).
   foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)

@@ -938,6 +938,28 @@ static void fifo_start(gb_ppu *p)
     p->obj_run_fetched = 0u;
 }
 
+/* The ICD interface, an SGB's pixels for its host (phase-13.md, D7): the
+ * first `count` pixels of the line, in the order they left. SameBoy hands
+ * each one over as it leaves the FIFO (icd_pixel_callback, display.c:
+ * 790-794); here they go together, from the framebuffer's row, as mode 3
+ * ends or as the LCD is turned off in the middle of it, so the hot loop
+ * gains no branch and a host sees the same calls in the same order. With
+ * no framebuffer lent there are no pixels to hand over. */
+static void icd_pixels(gb_core_t *gb, unsigned count)
+{
+    const gb_callbacks *cb = &gb->callbacks;
+    unsigned x;
+
+    if ((gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
+         || gb->model == GB_MODEL_SGB2)
+        && cb->icd_pixel != NULL && gb->framebuffer != NULL) {
+        const gb_pixel *row = &gb->framebuffer[gb->ppu.line * GB_SCREEN_WIDTH];
+
+        for (x = 0; x < count; x++)
+            cb->icd_pixel(cb->user, (uint8_t)row[x]);
+    }
+}
+
 /* Mode 3 has drawn its 160th pixel (display.c:2044-2087). Columns the
  * horizontal desync left unwritten repeat the last one written. The window
  * line counter starts over after line 143; on a DMG, with WY matched,
@@ -954,6 +976,7 @@ static void mode3_end(gb_core_t *gb)
         for (; p->lcd_x < GB_SCREEN_WIDTH; p->lcd_x++)
             row[p->lcd_x] = p->lcd_x > 0u ? row[p->lcd_x - 1u] : 0u;
     }
+    icd_pixels(gb, GB_SCREEN_WIDTH);
     p->mode = 0u;
     p->drawing = 2u;
     if (p->line == VISIBLE_LINES - 1u)
@@ -1166,6 +1189,17 @@ static void start_line(gb_core_t *gb)
 
     p->dot = 0u;
     p->first_line = 0u;
+    /* The SGB's host: the horizontal reset as a visible line ends, and
+     * the vertical one as line 153 does (display.c:2147, 2247). */
+    if (gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
+        || gb->model == GB_MODEL_SGB2) {
+        const gb_callbacks *cb = &gb->callbacks;
+
+        if (p->line < VISIBLE_LINES && cb->icd_hreset != NULL)
+            cb->icd_hreset(cb->user);
+        if (p->line == FRAME_LINES - 1u && cb->icd_vreset != NULL)
+            cb->icd_vreset(cb->user);
+    }
     if (++p->line == FRAME_LINES)
         start_frame(p);
     if (p->line >= VISIBLE_LINES)
@@ -1613,6 +1647,10 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
         schedule_wy_check(p);
         return;
     }
+    /* The LCD turned off in the middle of mode 3: the SGB's host has the
+     * pixels that left, and no reset for the line (display.c:790-794). */
+    if (p->drawing == 1u)
+        icd_pixels(gb, p->lcd_x);
     start_frame(p);
     p->window_y = 0xFFu;
     p->wx_triggered = 0u;
