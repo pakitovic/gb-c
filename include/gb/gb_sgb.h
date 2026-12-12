@@ -18,6 +18,10 @@
  *     count MLT_REQ sets, the current one, stepped when P15 rises, and the
  *     four lines P10-P13 the host answers with (SameBoy GB_update_joyp(),
  *     Core/joypad.c:85-134).
+ *   - the picture (M7, M8, D8, D20; SameBoy GB_sgb_render(),
+ *     Core/sgb.c:584-770): the Game Boy's pixels as the ICD hands them
+ *     over, coloured with four palettes and composed in the middle of a
+ *     256x224 picture of RGB555 colours, hidden while the console starts.
  *
  * It follows the core's rules (AGENTS.md): C17, integer arithmetic, no
  * malloc, no clock, no global state, and it never looks at the ROM. The
@@ -43,6 +47,19 @@ extern "C" {
 /* The controllers MLT_REQ can ask for. */
 #define GB_SGB_PLAYERS_MAX 4u
 
+/* The composed picture: 256x224 colours, red in bits 4-0, green in bits
+ * 9-5 and blue in bits 14-10, the Game Boy's 160x144 at column 48 and row
+ * 40 of it. */
+#define GB_SGB_WIDTH  256u
+#define GB_SGB_HEIGHT 224u
+#define GB_SGB_LEFT   48u
+#define GB_SGB_TOP    40u
+
+/* The Game Boy's own picture, as include/gb/gb.h's GB_SCREEN_*. */
+#define GB_SGB_SCREEN_WIDTH  160u
+#define GB_SGB_SCREEN_HEIGHT 144u
+#define GB_SGB_SCREEN        (GB_SGB_SCREEN_WIDTH * GB_SGB_SCREEN_HEIGHT)
+
 /* Private: of known size so that the caller allocates it. */
 typedef struct gb_sgb {
     uint8_t command[GB_SGB_PACKETS_MAX * GB_SGB_PACKET_SIZE];
@@ -56,6 +73,12 @@ typedef struct gb_sgb {
     uint8_t player;      /* the current one, from 0 */
     uint8_t buttons[GB_SGB_PLAYERS_MAX]; /* GB_BUTTON_* bits, set = pressed */
     uint8_t header[6u * 14u];            /* $0104 on, as the packets carry it */
+    uint8_t x, line;                     /* where the ICD's next pixel goes */
+    uint8_t whole;         /* the 144th line ended since the last frame */
+    uint8_t start;         /* frames since the reset, up to the 210th */
+    uint16_t palettes[16]; /* four palettes of four colours */
+    uint8_t screen[GB_SGB_SCREEN]; /* the ICD's pixels as they arrive */
+    uint8_t shown[GB_SGB_SCREEN];  /* the last whole picture */
 } gb_sgb_t;
 
 /* Power-on: no packet under way, one player, no button pressed, the
@@ -86,6 +109,28 @@ uint8_t gb_sgb_lines(const gb_sgb_t *s);
 /* The controllers the last MLT_REQ asked for: 1, 2 or 4 (1 after a
  * reset; 3 for the value 2, as SameBoy's GB_get_player_count()). */
 unsigned gb_sgb_players(const gb_sgb_t *s);
+
+/* The ICD interface's picture, straight from gb_callbacks.icd_pixel,
+ * icd_hreset and icd_vreset: a pixel goes to the column and line the two
+ * resets count, as SameBoy's own SGB keeps its screen (Core/display.c:
+ * 750-753, 2143-2150, 2245). */
+void gb_sgb_pixel(gb_sgb_t *s, uint8_t pixel);
+void gb_sgb_hreset(gb_sgb_t *s);
+void gb_sgb_vreset(gb_sgb_t *s);
+
+/* Nonzero while the console holds the Game Boy's CPU, the first 106
+ * frames after gb_sgb_reset() (SameBoy GB_run(), Core/gb.c:1197; D20).
+ * The host then runs no core and calls gb_sgb_frame() once per frame's
+ * time (GB_CLOCKS_PER_FRAME). */
+int gb_sgb_holds_cpu(const gb_sgb_t *s);
+
+/* A frame ended: call it once each time gb_run_frame() returns, or after
+ * the gb_step() in which the vblank callback ran, not from inside that
+ * callback, since a whole picture's last horizontal reset follows it.
+ * Composes the picture into picture, GB_SGB_WIDTH x GB_SGB_HEIGHT
+ * colours. A frame with no whole picture, as with the LCD off, shows the
+ * last whole one again; the first 209 frames show black (D20). */
+void gb_sgb_frame(gb_sgb_t *s, uint16_t *picture);
 
 #ifdef __cplusplus
 }
