@@ -1,12 +1,12 @@
 /*
- * sgb.c - the Super Game Boy library, first half: the packet wire, the
- * header packets and the players (include/gb/gb_sgb.h;
- * docs/research/phase-13.md, M4, M6, D8, D9).
+ * sgb.c - the Super Game Boy library: the packet wire, the header
+ * packets, the players, the picture and its colours (include/gb/gb_sgb.h;
+ * docs/research/phase-13.md, M4-M8, D8, D9, D20).
  *
  * Rewritten from SameBoy's Core/sgb.c function by function in standard C
  * (D8): GB_sgb_write() is gb_sgb_joyp_write(), command_ready() is
- * command_ready(), and GB_update_joyp()'s SGB rows (Core/joypad.c) are
- * gb_sgb_lines().
+ * command_ready(), GB_update_joyp()'s SGB rows (Core/joypad.c) are
+ * gb_sgb_lines(), and GB_sgb_render() is gb_sgb_frame().
  */
 #include "gb/gb_sgb.h"
 
@@ -17,7 +17,24 @@
 
 /* The first byte is the command times 8 plus its packets (Pan Docs,
  * "Command Packet Transfers"). */
-#define MLT_REQ 0x11u
+#define PAL01    0x00u
+#define PAL23    0x01u
+#define PAL03    0x02u
+#define PAL12    0x03u
+#define ATTR_BLK 0x04u
+#define ATTR_LIN 0x05u
+#define ATTR_DIV 0x06u
+#define ATTR_CHR 0x07u
+#define MLT_REQ  0x11u
+#define MASK_EN  0x17u
+
+/* MASK_EN's modes (Pan Docs, "MASK_EN"; mask_mode_t, Core/sgb.c:31-36). */
+#define MASK_FREEZE  1u
+#define MASK_BLACK   2u
+#define MASK_COLOR_0 3u
+
+#define CELLS_W GB_SGB_CELLS_WIDTH
+#define CELLS_H GB_SGB_CELLS_HEIGHT
 
 /* The boot ROM's header packets: $F1, $F3 ... $FB, bits 3-1 the packet's
  * number (Core/sgb.c:146-152). */
@@ -85,16 +102,152 @@ static void header_packet(gb_sgb_t *s)
         header_ready(s);
 }
 
+/* PAL01, PAL23, PAL03 and PAL12 (pal_command(), Core/sgb.c:47-60): colour
+ * 0, which the four palettes share, then colours 1 to 3 of two of them. */
+static void pal_command(gb_sgb_t *s, unsigned first, unsigned second)
+{
+    const uint8_t *c = s->command;
+    unsigned i;
+
+    for (i = 0; i < 4u; i++)
+        s->palettes[i * 4u] = (uint16_t)(c[1] | (unsigned)c[2] << 8);
+    for (i = 0; i < 3u; i++) {
+        const uint8_t *a = c + 3u + i * 2u, *b = c + 9u + i * 2u;
+
+        s->palettes[first * 4u + i + 1u] =
+            (uint16_t)(a[0] | (unsigned)a[1] << 8);
+        s->palettes[second * 4u + i + 1u] =
+            (uint16_t)(b[0] | (unsigned)b[1] << 8);
+    }
+}
+
+/* ATTR_BLK (Core/sgb.c:202-256): up to 18 rectangles, each giving a
+ * palette to its inside, its border and its outside as its control bits
+ * 0, 1 and 2 ask. With only the inside or only the outside asked for, the
+ * border takes that palette too. */
+static void attr_blk(gb_sgb_t *s)
+{
+    unsigned i, x, y;
+
+    if (s->command[1] > 0x12u)
+        return;
+    for (i = 0; i < s->command[1]; i++) {
+        const uint8_t *d = s->command + 2u + i * 6u;
+        unsigned in = d[0] & 1u, mid = d[0] & 2u, out = d[0] & 4u;
+        uint8_t pal_in = d[1] & 3u, pal_out = (d[1] >> 4) & 3u;
+        uint8_t pal_mid = (d[1] >> 2) & 3u;
+        unsigned l = d[2] & 0x1Fu, t = d[3] & 0x1Fu;
+        unsigned r = d[4] & 0x1Fu, b = d[5] & 0x1Fu;
+
+        if (in && !mid && !out) {
+            mid = 1u;
+            pal_mid = pal_in;
+        } else if (out && !mid && !in) {
+            mid = 1u;
+            pal_mid = pal_out;
+        }
+        for (y = 0; y < CELLS_H; y++) {
+            for (x = 0; x < CELLS_W; x++) {
+                uint8_t *cell = &s->attributes[x + CELLS_W * y];
+
+                if (x < l || x > r || y < t || y > b) {
+                    if (out)
+                        *cell = pal_out;
+                } else if (x > l && x < r && y > t && y < b) {
+                    if (in)
+                        *cell = pal_in;
+                } else if (mid) {
+                    *cell = pal_mid;
+                }
+            }
+        }
+    }
+}
+
+/* ATTR_LIN (Core/sgb.c:298-323): a palette for each whole row (bit 7) or
+ * column named. A row or column off the screen is skipped: SameBoy takes
+ * row 18 and column 20 too, one past each end, where its flat index runs
+ * out of the row, or of the map (phase-13.md, "Step 6 as built"). */
+static void attr_lin(gb_sgb_t *s)
+{
+    unsigned i, n;
+
+    if (s->command[1] > sizeof s->command - 2u)
+        return;
+    for (i = 0; i < s->command[1]; i++) {
+        uint8_t d = s->command[2u + i], palette = (d >> 5) & 3u;
+        unsigned line = d & 0x1Fu;
+
+        if (d & 0x80u) {
+            for (n = 0; n < CELLS_W && line < CELLS_H; n++)
+                s->attributes[n + CELLS_W * line] = palette;
+        } else {
+            for (n = 0; n < CELLS_H && line < CELLS_W; n++)
+                s->attributes[line + CELLS_W * n] = palette;
+        }
+    }
+}
+
+/* ATTR_DIV (Core/sgb.c:324-346): the screen split at a row (bit 6) or a
+ * column, with a palette before it, on it and after it. */
+static void attr_div(gb_sgb_t *s)
+{
+    uint8_t c = s->command[1];
+    unsigned line = s->command[2] & 0x1Fu, x, y;
+
+    for (y = 0; y < CELLS_H; y++) {
+        for (x = 0; x < CELLS_W; x++) {
+            unsigned at = (c & 0x40u) ? y : x;
+
+            s->attributes[x + CELLS_W * y] = (at < line    ? c >> 2
+                                              : at == line ? c >> 4
+                                                           : c)
+                                             & 3u;
+        }
+    }
+}
+
+/* ATTR_CHR (Core/sgb.c:257-297): a run of cells from (x, y), two bits
+ * each from bit 7 down, left to right or, with the direction set, top to
+ * bottom, ending at the screen's last cell. */
+static void attr_chr(gb_sgb_t *s)
+{
+    const uint8_t *c = s->command;
+    unsigned x = c[1], y = c[2], i;
+    unsigned count = c[3] | (unsigned)c[4] << 8;
+
+    if (x >= CELLS_W || y >= CELLS_H)
+        return;
+    for (i = 0; i < count; i++) {
+        s->attributes[x + CELLS_W * y] =
+            (c[6u + i / 4u] >> ((~i & 3u) << 1)) & 3u;
+        if (c[5]) {
+            if (++y == CELLS_H) {
+                y = 0u;
+                if (++x == CELLS_W)
+                    break;
+            }
+        } else if (++x == CELLS_W) {
+            x = 0u;
+            if (++y == CELLS_H)
+                break;
+        }
+    }
+}
+
 /* A whole command arrived (Core/sgb.c:144-426). */
 static void command_ready(gb_sgb_t *s)
 {
+    static const uint8_t pal_pair[4][2] = {{0, 1}, {2, 3}, {0, 3}, {1, 2}};
+    unsigned c = (unsigned)s->command[0] >> 3;
+
     if ((s->command[0] & HEADER_MASK) == HEADER_MASK) {
         header_packet(s);
         return;
     }
     if ((s->command[0] & 7u) == 0u) /* no packets: nothing (sgb.c:188) */
         return;
-    switch ((unsigned)s->command[0] >> 3) {
+    switch (c) {
     case MLT_REQ:
         /* One, two or four players; the value 2 gives three and steps the
          * current player first, SameBoy's "weird glitched increment"
@@ -105,7 +258,28 @@ static void command_ready(gb_sgb_t *s)
             s->player++;
         s->player = (uint8_t)(s->player & (s->players - 1u));
         break;
-    default: /* the second half's commands (M5) */
+    case PAL01:
+    case PAL23:
+    case PAL03:
+    case PAL12: /* sgb.c:190-201 */
+        pal_command(s, pal_pair[c][0], pal_pair[c][1]);
+        break;
+    case ATTR_BLK:
+        attr_blk(s);
+        break;
+    case ATTR_LIN:
+        attr_lin(s);
+        break;
+    case ATTR_DIV:
+        attr_div(s);
+        break;
+    case ATTR_CHR:
+        attr_chr(s);
+        break;
+    case MASK_EN:
+        s->mask = s->command[1] & 3u;
+        break;
+    default: /* the transfers and their commands (M5) */
         break;
     }
 }
@@ -243,17 +417,24 @@ void gb_sgb_frame(gb_sgb_t *s, uint16_t *picture)
 
     if (s->start < START_SHOWN)
         s->start++;
-    if (s->whole) /* sgb.c:660-664: an incomplete frame keeps the last */
+    /* sgb.c:660-664: an incomplete frame keeps the last, a frozen
+     * screen too. */
+    if (s->whole && s->mask != MASK_FREEZE)
         memcpy(s->shown, s->screen, sizeof s->shown);
     s->whole = 0u;
     memset(picture, 0, GB_SGB_WIDTH * GB_SGB_HEIGHT * sizeof *picture);
-    if (s->start < START_SHOWN)
+    if (s->start < START_SHOWN || s->mask == MASK_BLACK)
         return;
     for (y = 0; y < GB_SGB_SCREEN_HEIGHT; y++) {
         uint16_t *out = &picture[(GB_SGB_TOP + y) * GB_SGB_WIDTH + GB_SGB_LEFT];
         const uint8_t *in = &s->shown[y * GB_SGB_SCREEN_WIDTH];
+        const uint8_t *cell = &s->attributes[y / 8u * CELLS_W];
 
-        for (x = 0; x < GB_SGB_SCREEN_WIDTH; x++)
-            out[x] = s->palettes[in[x]];
+        for (x = 0; x < GB_SGB_SCREEN_WIDTH; x++) {
+            unsigned c =
+                s->mask == MASK_COLOR_0 ? 0u : cell[x / 8u] * 4u + in[x];
+
+            out[x] = s->palettes[c] & 0x7FFFu; /* 15 bits (sgb.c:656) */
+        }
     }
 }
