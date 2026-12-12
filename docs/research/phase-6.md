@@ -158,7 +158,7 @@ step needed by a gate test (see "What SameBoy does on the gate tests"):
 In the HALT branch the CPU is halted with `just_halted`, as `HALT` leaves it.
 SameBoy also reads `[PC]` untimed on entry, which only matters for the OAM
 bug with `PC` in OAM; gb-c keeps it not emitted (`docs/research/phase-5.md`,
-D3, M6). CGB's speed-switch branches are phase 18.
+D3, M6). CGB's speed-switch branches are phase 15.
 
 ### M6. While stopped
 

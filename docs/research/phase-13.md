@@ -272,7 +272,7 @@ against. The shootout's result pages could not be reached from the
 research environment; its SGB-capable emulators are ares, BDM, BGB,
 Gambatte, GSE, KiGB, mGBA, no$gmb, SameBoy and VBA-M (`emulators/*.py`).
 
-### The SGB border on another model (read for phase 18, 2026-12-12)
+### The SGB border on another model (read for phase 15, 2026-12-12)
 
 The maintainer asked for the SGB border of an SGB-enhanced game around a
 game that runs on a CGB, with The Legend of Zelda: Link's Awakening DX as
@@ -306,7 +306,7 @@ map and palettes can be read out apart from the composed picture, and the
 composition accepts a 160×144 picture in colours that are not the SGB's.
 Reading `$146` is the player's choice of whether to try, not the core
 changing behaviour (rule 3). The maintainer brought it into phase 13 for
-the models that exist today (D25); the CGB joins it in phase 18.
+the models that exist today (D25); the CGB joins it in phase 15.
 
 ## Pitfalls gb-cycle hit (lessons only)
 
@@ -822,7 +822,7 @@ The border is the first one and does not follow the game afterwards.
 The library therefore gives the border (tiles, map, palettes) apart from
 the composed picture and composes it around a picture in colours that are
 not the SGB's, which D8's interface takes into account. It is part of
-step 8 (D17). The CGB models join in phase 18 with no further design.
+step 8 (D17). The CGB models join in phase 15 with no further design.
 
 ## Amendments applied by this change
 
@@ -847,5 +847,5 @@ step 8 (D17). The CGB models join in phase 18 with no further design.
 | D22 | Q5: the SGB2 as far as SameBoy's, as the MGB | Maintainer, 2026-12-12 |
 | D23 | Q6: the SDL3 player: three models, the border, players 2 to 4 | Maintainer, 2026-12-12 |
 | D24 | Q7: the commercial ROMs of the gate and the held-out list | Maintainer, 2026-12-12 |
-| D25 | The borrowed SGB border on the DMG models and the MGB, as SameBoy; the CGB in phase 18 | Maintainer, 2026-12-12 |
+| D25 | The borrowed SGB border on the DMG models and the MGB, as SameBoy; the CGB in phase 15 | Maintainer, 2026-12-12 |
 | D26 | The order of steps 3 and 4: the SGB2's OAM reads, then the ICD interface, then M3's other cases | Maintainer, 2026-12-12 |

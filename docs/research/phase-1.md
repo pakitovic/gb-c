@@ -230,7 +230,7 @@ Refined with the maintainer on 2026-12-02, before any code, against SameBoy at c
 
   `CY = (sum of the values returned by every earlier GB_run) / 2 + 4`
 
-  No internal field is read. The tool checks at run time that the callback fires at most once per `GB_run`, the one assumption it can observe. The formula holds for DMG at single speed; CGB double speed is revisited in phase 18.
+  No internal field is read. The tool checks at run time that the callback fires at most once per `GB_run`, the one assumption it can observe. The formula holds for DMG at single speed; CGB double speed is revisited in phase 15.
 - **Code layout.** Two parts, so the comparison logic can be tested without SameBoy:
   - `compare.c`/`compare.h`: the state record, the gameboy-doctor line with `CY`, the 20-entry ring buffer per side and the first-divergence report. Strict C17 like the rest of the repository.
   - The SameBoy and gb-c sides: each produces one state record per fetched opcode through the same interface. Only the SameBoy side builds with `-std=gnu11`.
@@ -356,7 +356,7 @@ gbmicrotest (Austin Appleby, written to debug the gate-level GateBoy; checked on
 
 ## Open questions
 
-- **CGB colour (phase 18).** CGB pixels are raw 15-bit colours, and references come from colour-corrected screenshots; a real colour tolerance may be needed there. Decided in the phase 18 dossier.
+- **CGB colour (phase 15).** CGB pixels are raw 15-bit colours, and references come from colour-corrected screenshots; a real colour tolerance may be needed there. Decided in the phase 15 dossier.
 - **Post-boot fields checked in phase 3.** The dump holds PPU registers (`LCDC`, `STAT`, `LY`…) that a core without a PPU cannot match. Which fields the phase 3 check compares is decided in the phase 3 dossier.
 - **docboy result byte** (D1): confirm against its upstream source. Deferred to the phase that adds docboy's test suite as a source (D3 refined: each source is added by the phase that needs it). Confirmed in phase 5, which added the suite: `$FFF0`, 1 pass, 2 fail (docboy `tests/config/dmg.json`; `docs/research/phase-5.md`, "ROM test lists").
 - **Phase 4 held-out additions.** SameSuite `interrupt/ei_delay_halt`, AGE `halt/*` and wilbertpol's `timer_if` need the PPU (D7); whether they join the phase 4 held-out is decided in its dossier.

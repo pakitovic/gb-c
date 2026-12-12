@@ -422,7 +422,7 @@ that can be shown without JOYP, KEY1 or DIV.
   phase 2 nothing wakes it: waking is a pressed button seen in JOYP.
 - **Deferred:** the DIV reset (with the timer, phase 3), the joypad wake-up and
   the branches that depend on a pressed button (phase 6, joypad), the speed
-  switch (phase 18), and whether the entry read triggers the OAM bug
+  switch (phase 15), and whether the entry read triggers the OAM bug
   (phase 5).
 - **Rejected:** STOP as SingleStepTests models it (1 byte, NOP-like), which
   contradicts Pan Docs, SameBoy and docboy and would be a patch for a test; and
@@ -529,7 +529,7 @@ Deferred, not phase 2:
   against real interrupt sources: phase 3, with Mooneye and the gbmicrotest
   held-out.
 - STOP with JOYP, DIV reset and KEY1: phase 6, joypad (DIV
-  reset with the timer, phase 3; speed switch, phase 18).
+  reset with the timer, phase 3; speed switch, phase 15).
 - Whether the HALT and STOP entry reads trigger the OAM bug: phase 5.
 - A dispatch whose PCL push lands on IF (`$FF0F`, SP = `$FF10`): SameBoy
   picks the vector from IF as it was *before* that write (`cycle_write_if`,

@@ -433,7 +433,7 @@ static void m_cycle(gb_core_t *gb)
  * as LCDC's earlier write, whose OR covers the BG enable bit only.
  * These landing points are DMG's: a CGB lands its palettes 1 or 2 clocks
  * early with no OR (GB_CONFLICT_PALETTE_CGB, sm83_cpu.c:205-216) and LCDC
- * and SCX otherwise, so phase 18 splits this table by model.
+ * and SCX otherwise, so phase 15 splits this table by model.
  * Every other write lands as the M-cycle starts (GB_CONFLICT_READ_OLD),
  * LYC included. */
 

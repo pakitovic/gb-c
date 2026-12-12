@@ -787,7 +787,7 @@ static void halt(gb_cpu *cpu, uint8_t opcode)
  * In the HALT branch the CPU is halted before that read: SameBoy flushes
  * its clocks halted, so they run no OAM DMA (GB_dma_run, memory.c:1882).
  * SameBoy's untimed read of [PC] on entry is not emitted (phase-5.md,
- * D3). CGB's speed switch is phase 18. */
+ * D3). CGB's speed switch is phase 15. */
 static void stop(gb_cpu *cpu, uint8_t opcode)
 {
     int line_low = gb_cpu_joypad_lines(cpu) != 0x0Fu;
