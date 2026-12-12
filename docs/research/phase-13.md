@@ -511,6 +511,11 @@ not hold the ICD lines, the work stops and the maintainer is asked.
 Steps 3 and 4 touch different files and may go in parallel if the
 maintainer allows it; so may 5–6 and 8 once 4 is merged.
 
+Amended on 2026-12-12 (D26): step 3 is split around step 4. Its first
+part is the SGB2's OAM corruption reads, the one case a trace sees; the
+other cases of M3 follow the ICD interface, which the bench needs to
+compare them with SameBoy ("Step 3 as built, first part").
+
 ### Step 2 as built
 
 `gb_init()` takes the three models, and `gb_clock_rate(model)` gives each
@@ -600,7 +605,8 @@ and h, which change pixels or where a frame ends, nor c and d, which
 need a line pulled low: `joypad-select` on the SGB leaves SameBoy at its
 first read with a button held. They enter once the ICD interface (D7) is
 live on both sides of the bench, each behind a comparison of the pixel
-stream or of `JOYP` (maintainer's decision on the order pending).
+stream or of `JOYP`. The maintainer set the order on 2026-12-12 (D26):
+this first part, then the ICD interface (step 4), then the other cases.
 
 ## Test lists
 
@@ -842,3 +848,4 @@ step 8 (D17). The CGB models join in phase 18 with no further design.
 | D23 | Q6: the SDL3 player: three models, the border, players 2 to 4 | Maintainer, 2026-12-12 |
 | D24 | Q7: the commercial ROMs of the gate and the held-out list | Maintainer, 2026-12-12 |
 | D25 | The borrowed SGB border on the DMG models and the MGB, as SameBoy; the CGB in phase 18 | Maintainer, 2026-12-12 |
+| D26 | The order of steps 3 and 4: the SGB2's OAM reads, then the ICD interface, then M3's other cases | Maintainer, 2026-12-12 |
