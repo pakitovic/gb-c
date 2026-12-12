@@ -698,15 +698,24 @@ uint8_t gb_cpu_cycle_halted(gb_cpu *cpu)
  * caught up to the start of the M-cycle, a value in $FE00-$FEFF corrupts
  * as a write does, whatever the locks and the OAM DMA (SameBoy
  * cycle_oam_bug, sm83_cpu.c:326-333, and GB_trigger_oam_bug,
- * memory.c:93-108, which checks neither). */
+ * memory.c:93-108, which checks neither).
+ *
+ * On an SGB model the PPU is caught up whatever the address, as
+ * cycle_oam_bug applies its pending clocks (:104-112): the clocks since
+ * the last frame are counted by the stretch (ppu.c, gb_ppu_advance;
+ * display.c:1581), so a frame that ends in the M-cycle before this one
+ * is 4 clocks old when it starts, and the write that turns the LCD on
+ * sees them (memory.c:1519-1524). SameBoy does so on every model; the
+ * others wait for the maintainer, since that count is in their committed
+ * state digests (phase-13.md, "Step 3 as built, third part"). */
 void gb_cpu_cycle_idu(gb_cpu *cpu, uint16_t addr)
 {
     gb_core_t *gb = core_of(cpu);
 
-    if (in_oam_range(addr)) {
+    if (in_oam_range(addr) || is_sgb(gb))
         gb_bus_sync(gb);
+    if (in_oam_range(addr))
         gb_oam_bug_write(gb);
-    }
     m_cycle(gb);
 }
 
