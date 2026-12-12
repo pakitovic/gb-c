@@ -833,7 +833,7 @@ is not the clocks since the frame but those of the stretches after the
 one it ended in. The write that turns the LCD on compares it with 10
 lines' clocks, so the stretches must be SameBoy's. They were not in one
 place: SameBoy applies its pending clocks before an IDU cycle
-(`cycle_oam_bug()`, `Core/sm83_cpu.c:104-112`), and gb-c did so only
+(`cycle_oam_bug()`, `Core/sm83_cpu.c:326-334`), and gb-c did so only
 when the IDU's address was in OAM, running that M-cycle and the next in
 one stretch otherwise. With line 143 ending in the M-cycle of a `JR`'s
 IDU step, SameBoy's count was 4 clocks ahead and one write in the sweep
@@ -845,13 +845,31 @@ it on the SGB models.
 
 SameBoy's stretch is the same on every model, and so is its write that
 turns the LCD on, so the DMG models had the same difference, on a frame
-they end with the LCD off, which no test sees. It landed on the SGB
+they end with the LCD off. It landed on the SGB
 models first, since the count is in the state and on every model it
 moves 9 of the DMG-B's committed state digests, which the gate asks to
 keep; the maintainer then chose every model (D31). Only those nine
 digests changed, the only failures of the whole suite before they were
 set again: the PPU sees the same clocks in the same order, and every
 picture, trace and audio comparison keeps its verdict.
+
+On the DMG models the frame is line 144's VBlank, 5 dots after an SGB's,
+so the phase that puts it in a `JR`'s IDU step is another:
+`icd-lcd-wait-4`, the same ROM with four `NOP`s after the LCD is turned
+on, compared on the DMG-B and the MGB. Without the change the blank
+frame SameBoy ends at one write is missing and every later picture is a
+frame off (frame 541, measured; the review of PR #206 found the phase).
+
+A known difference stays, in interrupt dispatch. SameBoy applies its
+pending clocks at the dispatch's `PC` step and not at its `SP` step,
+which only triggers the OAM corruption and adds 4 clocks
+(`Core/sm83_cpu.c:1665-1669`), so those two M-cycles are one stretch of
+8 clocks; gb-c reports both to the bus as IDU cycles and runs them as 4
+and 4. A frame that ends in the first of them leaves SameBoy's count at
+0 and gb-c's at 4. No test sees it: it needs an interrupt dispatched as
+line 143 or 144 ends and the LCD turned on 10 lines later to the
+M-cycle. It is left until a test shows it, since telling the two steps
+apart needs a new call between the CPU and the bus.
 
 **The bench.** `sameboy-compare frames` on an SGB model now compares the
 vblank callbacks of both cores beside the host's picture. Those called

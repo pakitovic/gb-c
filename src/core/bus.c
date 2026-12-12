@@ -701,7 +701,7 @@ uint8_t gb_cpu_cycle_halted(gb_cpu *cpu)
  * memory.c:93-108, which checks neither).
  *
  * The PPU is caught up whatever the address, as cycle_oam_bug applies
- * its pending clocks (:104-112): the clocks since the last frame are
+ * its pending clocks (:326-334): the clocks since the last frame are
  * counted by the stretch (ppu.c, gb_ppu_advance; display.c:1581), so a
  * frame that ends in the M-cycle before this one is 4 clocks old when it
  * starts, and the write that turns the LCD on sees them
