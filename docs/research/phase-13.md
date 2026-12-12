@@ -587,7 +587,8 @@ name (case e).
 
 Phase 5's sweeps on the SGB2 hold the three: `oam-bug-read` and
 `oam-bug-read-inc` turn red without either row formula, and
-`oam-bug-read-edge` without any of the three. With its header,
+`oam-bug-read-edge` without any of the three. The same sweeps on the
+SGB hold that it reads as the DMG-B. With its header,
 `oam_bug.c` has 274 of its 400 lines.
 
 **The other cases wait for the ICD interface.** SameBoy's `_NO_SFC`

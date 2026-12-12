@@ -11,8 +11,8 @@
 #   - each boot ROM from $0000, with a zero and a non-zero header
 #     checksum, as phases 4 and 12 did for the DMG-B and the MGB;
 #   - Blargg's cpu_instrs from the $0100 handoff on the SGB;
-#   - phase 5's synthetic OAM sweeps on the SGB2, whose two OAM corruption
-#     reads differ from the DMG-B's (M3; D22).
+#   - phase 5's synthetic OAM sweeps on both: the SGB2's OAM corruption
+#     reads differ from the DMG-B's and the SGB's do not (M3; D22).
 #
 # The second step (D17) landed the three models in the core, with the
 # post-boot dumps of both, regenerated here from SameBoy and compared as
@@ -87,15 +87,16 @@ foreach(model sgb sgb2)
       sameboy-compare compare
       --rom "${gb_sc_roms_dir}/blargg/cpu_instrs/cpu_instrs.gb"
       --max-instructions 100000000 ${gb_sc_sgb_args})
-  else()
-    foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
-      gb_sc_sgb_test(sgb2 sameboy_compare_${rom}
-        "^no divergence in ${gb_sc_oam_bug_synthetic_instructions} instructions"
-        sameboy-compare compare --synthetic ${rom}
-        --max-instructions ${gb_sc_oam_bug_synthetic_instructions}
-        ${gb_sc_sgb_args})
-    endforeach()
   endif()
+  # The OAM sweeps on both: the SGB2 has reads of its own, and the SGB
+  # reads as the DMG-B, which they hold too (M3, i).
+  foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
+    gb_sc_sgb_test(${model} sameboy_compare_${rom}
+      "^no divergence in ${gb_sc_oam_bug_synthetic_instructions} instructions"
+      sameboy-compare compare --synthetic ${rom}
+      --max-instructions ${gb_sc_oam_bug_synthetic_instructions}
+      ${gb_sc_sgb_args})
+  endforeach()
 endforeach()
 
 # The SGB on a PAL Super NES runs the SGB's boot ROM and differs from it
