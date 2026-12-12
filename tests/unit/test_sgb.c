@@ -910,6 +910,320 @@ static void test_mask(gbt_ctx *t)
     GBT_CHECK(t, at(159u, 143u) == 0x67BFu);
 }
 
+/* --- the transfers, the border and the titles ----------------------------- */
+
+/* The screen's 360 cells showing data as a transfer reads it: cell n,
+ * 20 to a row, is a tile of the 16 bytes at n * 16, two bit planes a row
+ * (Pan Docs, "VRAM Transfers"; Core/sgb.c:621-634). Then its frame. */
+static uint8_t data[GB_SGB_CELLS * 16u];
+
+static void send_data(gb_sgb_t *s)
+{
+    unsigned x, y;
+
+    gb_sgb_vreset(s);
+    for (y = 0; y < GB_SGB_SCREEN_HEIGHT; y++) {
+        for (x = 0; x < GB_SGB_SCREEN_WIDTH; x++) {
+            const uint8_t *row =
+                &data[(x / 8u + y / 8u * 20u) * 16u + (y & 7u) * 2u];
+            unsigned bit = 7u - (x & 7u);
+
+            gb_sgb_pixel(
+                s, (uint8_t)((row[0] >> bit & 1u) | (row[1] >> bit & 1u) << 1));
+        }
+        gb_sgb_hreset(s);
+    }
+    gb_sgb_frame(s, picture);
+}
+
+/* The colour k of palette p, read from the picture: row p is given
+ * palette p by coloured()'s caller, and the screen shows shade k. */
+static unsigned colour(gb_sgb_t *s, unsigned p, unsigned k)
+{
+    send_flat(s, (uint8_t)k);
+    return at(0u, p * 8u);
+}
+
+/* PAL_TRN and PAL_SET (Core/sgb.c:347-375, 592-640; Pan Docs, "PAL_TRN",
+ * "PAL_SET"): the screen is read as 512 palettes of four 16-bit colours
+ * at the third frame after the command, and PAL_SET takes four of them,
+ * colour 0 from the first. */
+static void test_pal_set(gbt_ctx *t)
+{
+    static const uint8_t rows[GB_SGB_PACKET_SIZE] = {0x29u, 0x04u, 0x80u,
+                                                     0xA1u, 0xC2u, 0xE3u};
+    uint8_t set[GB_SGB_PACKET_SIZE] = {0x51u, 0x00u, 0x00u, 0x01u, 0x00u,
+                                       0x02u, 0x00u, 0xFFu, 0xFFu};
+    gb_sgb_t s;
+    unsigned n, p, k;
+
+    coloured(&s);
+    send_packet(&s, rows);
+    /* Colour k of palette n is n * 4 + k + $100. */
+    for (n = 0; n < 0x800u; n++) {
+        data[n * 2u] = (uint8_t)n;
+        data[n * 2u + 1u] = (uint8_t)((n >> 8) + 1u);
+    }
+    send_command(&s, 0x59u, 0x00u);
+    send_data(&s);
+    send_data(&s);
+    send_packet(&s, set); /* two frames: nothing read yet */
+    /* The third frame reads what the screen shows then. */
+    send_data(&s);
+    memset(data, 0, sizeof data);
+    send_data(&s);
+    GBT_CHECK(t, colour(&s, 0u, 1u) == 0x0000u);
+    send_packet(&s, set);
+    for (p = 0; p < 4u; p++) {
+        static const unsigned from[4] = {0u, 1u, 2u, 0x1FFu};
+
+        for (k = 0; k < 4u; k++)
+            GBT_CHECK(t, colour(&s, p, k)
+                             == (k ? from[p] * 4u + k + 0x100u : 0x0100u));
+    }
+    /* Bit 7 of the tenth byte takes an attribute file (none sent yet:
+     * all cells 0), bit 6 ends the mask; without them both stay. */
+    send_command(&s, 0xB9u, 0x02u);
+    send_packet(&s, set);
+    GBT_CHECK(t, colour(&s, 0u, 1u) == 0x0000u);
+    GBT_CHECK(t, cell(&s, 0u, 1u) == 0u); /* black: the mask is on */
+    set[9] = 0x40u;
+    send_packet(&s, set);
+    GBT_CHECK(t, colour(&s, 1u, 1u) == 0x0105u);
+    set[9] = 0x80u;
+    send_packet(&s, set);
+    GBT_CHECK(t, colour(&s, 1u, 1u) == 0x0101u);
+}
+
+/* ATTR_TRN and ATTR_SET (Core/sgb.c:62-73, 403-414, 614-617; Pan Docs,
+ * "ATTR_TRN", "ATTR_SET"): 45 files of 90 bytes, four cells a byte from
+ * bit 7 down. */
+static void test_attr_set(gbt_ctx *t)
+{
+    gb_sgb_t s;
+    unsigned i;
+
+    coloured(&s);
+    /* File f: cell 0 is f & 3, cell 1 is 3, the last four 0, 1, 2, 3. */
+    memset(data, 0, sizeof data);
+    for (i = 0; i < 45u; i++) {
+        data[i * 90u] = (uint8_t)((i & 3u) << 6 | 0x30u);
+        data[i * 90u + 89u] = 0x1Bu;
+    }
+    data[45u * 90u] = 0xFFu; /* past the last file */
+    send_command(&s, 0xA9u, 0x00u);
+    send_data(&s);
+    send_data(&s);
+    send_data(&s);
+    send_flat(&s, 1u);
+    send_command(&s, 0xB1u, 0x05u);
+    GBT_CHECK(t, cell(&s, 0u, 0u) == 1u);
+    GBT_CHECK(t, cell(&s, 1u, 0u) == 3u);
+    GBT_CHECK(t, cell(&s, 2u, 0u) == 0u);
+    GBT_CHECK(t, cell(&s, 16u, 17u) == 0u);
+    GBT_CHECK(t, cell(&s, 17u, 17u) == 1u);
+    GBT_CHECK(t, cell(&s, 18u, 17u) == 2u);
+    GBT_CHECK(t, cell(&s, 19u, 17u) == 3u);
+    send_command(&s, 0xB1u, 0x2Cu); /* the last file */
+    GBT_CHECK(t, cell(&s, 0u, 0u) == 0u);
+    GBT_CHECK(t, cell(&s, 1u, 0u) == 3u);
+    send_command(&s, 0xB1u, 0x2Du); /* there is no file 45 */
+    GBT_CHECK(t, cell(&s, 1u, 0u) == 3u);
+    GBT_CHECK(t, cell(&s, 0u, 0u) == 0u);
+    send_command(&s, 0xB1u, 0x82u); /* bit 7 is not the file's */
+    GBT_CHECK(t, cell(&s, 0u, 0u) == 2u);
+    /* Bit 6 ends the mask. */
+    send_command(&s, 0xB9u, 0x02u);
+    send_command(&s, 0xB1u, 0x03u);
+    gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, at(0u, 0u) == 0x0000u);
+    send_command(&s, 0xB1u, 0x43u);
+    GBT_CHECK(t, cell(&s, 0u, 0u) == 3u);
+    /* A file with PAL_SET. */
+    {
+        static const uint8_t set[GB_SGB_PACKET_SIZE] = {
+            0x51u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0x81u};
+
+        send_packet(&s, set);
+        gb_sgb_frame(&s, picture);
+        GBT_CHECK(t, cell(&s, 1u, 0u) == 0u); /* PAL_SET's black palettes */
+        send_packet(&s, set + 0u);
+    }
+}
+
+/* A pixel of the whole picture. */
+static uint16_t whole_at(unsigned x, unsigned y)
+{
+    return picture[y * GB_SGB_WIDTH + x];
+}
+
+/* CHR_TRN and PCT_TRN (Core/sgb.c:391-398, 592-640, 717-783; Pan Docs,
+ * "CHR_TRN", "PCT_TRN"): tiles of four bit planes, a map of 32x32
+ * entries and four palettes of 16 colours, shown 72 frames after the
+ * transfer and fading in for 32. */
+static void test_border(gbt_ctx *t)
+{
+    gb_sgb_t s;
+    unsigned i, x, y;
+
+    coloured(&s);
+    /* Tile 1: row 0 is the colours 15, 14 ... 8 and row 7 is 1, 1 ...;
+     * tile $81: all 5. */
+    memset(data, 0, sizeof data);
+    data[32] = 0xAAu;
+    data[33] = 0xCCu;
+    data[48] = 0xF0u;
+    data[49] = 0xFFu;
+    data[32 + 14] = 0xFFu;
+    send_command(&s, 0x99u, 0x00u);
+    send_data(&s);
+    send_data(&s);
+    send_data(&s);
+    memset(data, 0, sizeof data);
+    for (i = 0; i < 8u; i++) {
+        data[32u + i * 2u] = 0xFFu;
+        data[48u + i * 2u] = 0xFFu;
+    }
+    send_command(&s, 0x99u, 0x01u);
+    send_data(&s);
+    send_data(&s);
+    send_data(&s);
+    /* The map: (0,0) tile 1 in palette 4; (1,0) flipped across; (2,0)
+     * flipped down; (3,0) tile $81 in palette 6; (4,0) not drawn; (6,5),
+     * the screen's first cell, tile 1; the rest tile 0, all colour 0.
+     * Palette p's colour c is $400 * (p - 4) + c + $20. */
+    memset(data, 0, sizeof data);
+    data[0] = 0x01u;
+    data[2] = 0x01u;
+    data[3] = 0x40u;
+    data[4] = 0x01u;
+    data[5] = 0x80u;
+    data[6] = 0x81u;
+    data[7] = 0x08u;
+    data[8] = 0x81u;
+    data[9] = 0x01u;
+    data[(6u + 5u * 32u) * 2u] = 0x01u;
+    for (i = 0; i < 64u; i++) {
+        data[0x800u + i * 2u] = (uint8_t)(0x20u + i % 16u);
+        data[0x801u + i * 2u] = (uint8_t)(i / 16u * 4u);
+    }
+    send_command(&s, 0xA1u, 0x00u);
+    send_data(&s);
+    send_data(&s);
+    send_data(&s); /* read: 105 frames to go */
+    send_flat(&s, 1u);
+    for (i = 1; i < 71u; i++)
+        gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, whole_at(0u, 0u) == 0x0000u); /* the old one, none */
+    GBT_CHECK(t, whole_at(100u, 0u) == 0x0000u);
+    /* The 72nd frame shows the new one, 32 darker: black. */
+    gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, whole_at(0u, 0u) == 0x0000u);
+    GBT_CHECK(t, whole_at(100u, 0u) == 0x7C00u); /* colour 0, outside */
+    GBT_CHECK(t, whole_at(24u, 0u) == 0x0000u);
+    for (i = 0; i < 31u; i++)
+        gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, whole_at(0u, 0u) == 0x000Eu); /* $2F, 1 darker */
+    gb_sgb_frame(&s, picture);
+    for (x = 0; x < 8u; x++) {
+        GBT_CHECK(t, whole_at(x, 0u) == 0x002Fu - x);
+        GBT_CHECK(t, whole_at(8u + x, 0u) == 0x0028u + x);
+        GBT_CHECK(t, whole_at(16u + x, 7u) == 0x002Fu - x);
+        GBT_CHECK(t, whole_at(x, 7u) == 0x0021u);
+    }
+    GBT_CHECK(t, whole_at(0u, 1u) == 0x7C00u);
+    GBT_CHECK(t, whole_at(24u, 0u) == 0x0825u);
+    GBT_CHECK(t, whole_at(31u, 7u) == 0x0825u);
+    GBT_CHECK(t, whole_at(32u, 0u) == 0x0000u); /* not drawn */
+    /* Over the screen: colour 0 shows it, another colour covers it. */
+    GBT_CHECK(t, at(0u, 0u) == 0x002Fu);
+    GBT_CHECK(t, at(0u, 1u) == 0x0001u);
+    GBT_CHECK(t, at(8u, 0u) == 0x0001u);
+    /* The masks blank the screen under the border, not the border. */
+    send_command(&s, 0xB9u, 0x02u);
+    gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, at(0u, 0u) == 0x002Fu);
+    GBT_CHECK(t, at(0u, 1u) == 0x0000u);
+    GBT_CHECK(t, whole_at(0u, 1u) == 0x7C00u);
+    send_command(&s, 0xB9u, 0x00u);
+    /* Colour 0 around the screen is 15 bits wide, as inside it. */
+    {
+        static const uint8_t pal01[GB_SGB_PACKET_SIZE] = {0x01u, 0x1Fu, 0x80u};
+
+        send_packet(&s, pal01);
+        gb_sgb_frame(&s, picture);
+        GBT_CHECK(t, whole_at(0u, 1u) == 0x001Fu);
+    }
+    /* A second border: the first fades out from the 41st frame after
+     * the transfer, a step a frame, and is gone at the 72nd. */
+    memset(data, 0, sizeof data);
+    for (y = 0; y < 0x400u; y++)
+        data[y * 2u + 1u] = 0x03u;
+    send_command(&s, 0xA1u, 0x00u);
+    send_data(&s);
+    send_data(&s);
+    send_data(&s);
+    send_flat(&s, 1u);
+    for (i = 1; i < 40u; i++)
+        gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, whole_at(0u, 0u) == 0x002Fu);
+    gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, whole_at(0u, 0u) == 0x000Eu);
+    GBT_CHECK(t, whole_at(24u, 0u) == 0x0404u);
+    for (i = 0; i < 30u; i++)
+        gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, whole_at(0u, 0u) == 0x0000u);
+    GBT_CHECK(t, whole_at(100u, 0u) == 0x001Fu); /* still the first */
+    gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, whole_at(100u, 0u) == 0x0000u); /* the second: nothing */
+}
+
+/* The palette by title (Core/sgb.c:75-142, 169-180; D21): a cartridge
+ * that does not ask for SGB functions gets the palette the table has for
+ * the 16 bytes of its title, by the wire or by gb_sgb_set_header(). */
+static void test_titles(gbt_ctx *t)
+{
+    static const struct {
+        const char *title;
+        int sgb;
+        uint16_t colour0, colour3;
+    } cases[] = {
+        {"ZELDA", 0, 0x5B7Fu, 0x10EBu},            /* the first: 5 */
+        {"GBWARS", 0, 0x63FFu, 0x392Au},           /* the last: $15 */
+        {"KIRBY DREAM LAND", 0, 0x7F1Fu, 0x4CA5u}, /* 16 bytes: 11 */
+        {"METROID2", 0, 0x0F96u, 0x3200u},         /* $1F */
+        {"SUPERMARIOLAND3", 0, 0x637Bu, 0x0000u},  /* 2 */
+        {"ZELDA", 1, 0x67BFu, 0x2866u},            /* SGB functions */
+        {"ZELDB", 0, 0x67BFu, 0x2866u},
+        {"ZELDA2", 0, 0x67BFu, 0x2866u},
+        {"KIRBY DREAM LANE", 0, 0x67BFu, 0x2866u}, /* the 16th byte */
+        {"", 0, 0x67BFu, 0x2866u},
+    };
+    uint8_t header[6u * 14u];
+    gb_sgb_t s;
+    size_t n;
+    unsigned i, wire;
+
+    for (n = 0; n < sizeof cases / sizeof cases[0]; n++) {
+        for (wire = 0; wire < 2u; wire++) {
+            memset(header, 0, sizeof header);
+            make_header(header, cases[n].sgb);
+            memset(header + 0x30, 0, 16u);
+            memcpy(header + 0x30, cases[n].title, strlen(cases[n].title));
+            started(&s);
+            if (wire)
+                for (i = 0; i < 6u; i++)
+                    send_header_packet(&s, header, i, 0u);
+            else
+                gb_sgb_set_header(&s, header);
+            send_flat(&s, 0u);
+            GBT_CHECK(t, at(0u, 0u) == cases[n].colour0);
+            send_flat(&s, 3u);
+            GBT_CHECK(t, at(0u, 0u) == cases[n].colour3);
+        }
+    }
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -934,6 +1248,10 @@ int main(void)
         {"attr_div", test_attr_div},
         {"attr_chr", test_attr_chr},
         {"mask", test_mask},
+        {"pal_set", test_pal_set},
+        {"attr_set", test_attr_set},
+        {"border", test_border},
+        {"titles", test_titles},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

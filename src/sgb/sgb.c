@@ -25,8 +25,24 @@
 #define ATTR_LIN 0x05u
 #define ATTR_DIV 0x06u
 #define ATTR_CHR 0x07u
+#define PAL_SET  0x0Au
+#define PAL_TRN  0x0Bu
 #define MLT_REQ  0x11u
+#define CHR_TRN  0x13u
+#define PCT_TRN  0x14u
+#define ATTR_TRN 0x15u
+#define ATTR_SET 0x16u
 #define MASK_EN  0x17u
+
+/* Where a transfer goes (transfer_dest_t, Core/sgb.c:38-44). */
+#define TO_LOW_TILES  0u
+#define TO_HIGH_TILES 1u
+#define TO_BORDER     2u
+#define TO_PALETTES   3u
+#define TO_FILES      4u
+
+#define FILE_SIZE (GB_SGB_CELLS / 4u) /* an attribute file's bytes */
+#define FILES     45u
 
 /* MASK_EN's modes (Pan Docs, "MASK_EN"; mask_mode_t, Core/sgb.c:31-36). */
 #define MASK_FREEZE  1u
@@ -49,25 +65,78 @@
 #define START_HELD  106u
 #define START_SHOWN 210u
 
-/* The palette the Super NES program starts with, the first of its
- * built-in ones (built_in_palettes, Core/sgb.c:75-78, 816-819). */
-static const uint16_t start_palette[4] = {0x67BFu, 0x265Bu, 0x10B5u, 0x2866u};
+/* The Super NES program's 32 palettes (built_in_palettes, Core/sgb.c:
+ * 75-109). It starts with the first (:816-819). */
+static const uint16_t built_in[32][4] = {
+    {0x67BFu, 0x265Bu, 0x10B5u, 0x2866u}, {0x637Bu, 0x3AD9u, 0x0956u, 0x0000u},
+    {0x7F1Fu, 0x2A7Du, 0x30F3u, 0x4CE7u}, {0x57FFu, 0x2618u, 0x001Fu, 0x006Au},
+    {0x5B7Fu, 0x3F0Fu, 0x222Du, 0x10EBu}, {0x7FBBu, 0x2A3Cu, 0x0015u, 0x0900u},
+    {0x2800u, 0x7680u, 0x01EFu, 0x2FFFu}, {0x73BFu, 0x46FFu, 0x0110u, 0x0066u},
+    {0x533Eu, 0x2638u, 0x01E5u, 0x0000u}, {0x7FFFu, 0x2BBFu, 0x00DFu, 0x2C0Au},
+    {0x7F1Fu, 0x463Du, 0x74CFu, 0x4CA5u}, {0x53FFu, 0x03E0u, 0x00DFu, 0x2800u},
+    {0x433Fu, 0x72D2u, 0x3045u, 0x0822u}, {0x7FFAu, 0x2A5Fu, 0x0014u, 0x0003u},
+    {0x1EEDu, 0x215Cu, 0x42FCu, 0x0060u}, {0x7FFFu, 0x5EF7u, 0x39CEu, 0x0000u},
+    {0x4F5Fu, 0x630Eu, 0x159Fu, 0x3126u}, {0x637Bu, 0x121Cu, 0x0140u, 0x0840u},
+    {0x66BCu, 0x3FFFu, 0x7EE0u, 0x2C84u}, {0x5FFEu, 0x3EBCu, 0x0321u, 0x0000u},
+    {0x63FFu, 0x36DCu, 0x11F6u, 0x392Au}, {0x65EFu, 0x7DBFu, 0x035Fu, 0x2108u},
+    {0x2B6Cu, 0x7FFFu, 0x1CD9u, 0x0007u}, {0x53FCu, 0x1F2Fu, 0x0E29u, 0x0061u},
+    {0x36BEu, 0x7EAFu, 0x681Au, 0x3C00u}, {0x7BBEu, 0x329Du, 0x1DE8u, 0x0423u},
+    {0x739Fu, 0x6A9Bu, 0x7293u, 0x0001u}, {0x5FFFu, 0x6732u, 0x3DA9u, 0x2481u},
+    {0x577Fu, 0x3EBCu, 0x456Fu, 0x1880u}, {0x6B57u, 0x6E1Bu, 0x5010u, 0x0007u},
+    {0x0F96u, 0x2C97u, 0x0045u, 0x3200u}, {0x67FFu, 0x2F17u, 0x2230u, 0x1548u}};
+
+/* The games it knows by the 16 bytes at $0134, and each one's palette,
+ * from 1 (palette_assignments, Core/sgb.c:111-142). It is the emulated
+ * program's own table, fed by the header packets (AGENTS.md, rule 3). */
+/* clang-format off */
+static const struct {
+    char name[17];
+    uint8_t palette;
+} titles[] = {
+    {"ZELDA", 5},             {"SUPER MARIOLAND", 6},  {"MARIOLAND2", 0x14},
+    {"SUPERMARIOLAND3", 2},   {"KIRBY DREAM LAND", 11}, {"HOSHINOKA-BI", 11},
+    {"KIRBY'S PINBALL", 3},   {"YOSSY NO TAMAGO", 12}, {"MARIO & YOSHI", 12},
+    {"YOSSY NO COOKIE", 4},   {"YOSHI'S COOKIE", 4},   {"DR.MARIO", 0x12},
+    {"TETRIS", 0x11},         {"YAKUMAN", 0x13},       {"METROID2", 0x1F},
+    {"KAERUNOTAMENI", 9},     {"GOLF", 0x18},          {"ALLEY WAY", 0x16},
+    {"BASEBALL", 15},         {"TENNIS", 0x17},        {"F1RACE", 0x1E},
+    {"KID ICARUS", 14},       {"QIX", 0x19},           {"SOLARSTRIKER", 7},
+    {"X", 0x1C},              {"GBWARS", 0x15},
+};
+/* clang-format on */
 
 void gb_sgb_reset(gb_sgb_t *s)
 {
+    unsigned i;
+
     memset(s, 0, sizeof *s);
     s->players = 1u;
-    memcpy(s->palettes, start_palette, sizeof start_palette);
+    memcpy(s->palettes, built_in[0], sizeof built_in[0]);
+    /* No border until the game sends one (D20): every map entry is one
+     * SameBoy does not draw, bits 9-8 set (Core/sgb.c:755). */
+    for (i = 1u; i < 0x800u; i += 2u)
+        s->border.data[i] = 0x03u;
 }
 
-/* The header is complete (Core/sgb.c:169-172): a cartridge that does not
+/* The header is complete (Core/sgb.c:169-180): a cartridge that does not
  * declare SGB functions, $03 at $0146 and $33 at $014B, gets no commands
- * (Pan Docs, "Unlocking and Detecting SGB Functions"). */
+ * (Pan Docs, "Unlocking and Detecting SGB Functions"), and the palette
+ * the table has for its title, if any (D21). */
 static void header_ready(gb_sgb_t *s)
 {
+    size_t i;
+
     s->header_done = 1u;
-    if (s->header[0x42] != 0x03u || s->header[0x47] != 0x33u)
-        s->off = 1u;
+    if (s->header[0x42] == 0x03u && s->header[0x47] == 0x33u)
+        return;
+    s->off = 1u;
+    for (i = 0; i < sizeof titles / sizeof titles[0]; i++) {
+        if (memcmp(titles[i].name, &s->header[0x30], 16u) == 0) {
+            memcpy(s->palettes, built_in[titles[i].palette - 1u],
+                   sizeof built_in[0]);
+            break;
+        }
+    }
 }
 
 void gb_sgb_set_header(gb_sgb_t *s, const uint8_t *header)
@@ -237,6 +306,42 @@ static void attr_chr(gb_sgb_t *s)
     }
 }
 
+/* ATTR_SET, and PAL_SET's bit 7: one of ATTR_TRN's 45 files, two bits a
+ * cell from bit 7 down, becomes the cells' palettes
+ * (load_attribute_file(), Core/sgb.c:62-73). */
+static void attr_file(gb_sgb_t *s, unsigned file)
+{
+    unsigned i;
+
+    for (i = 0; i < GB_SGB_CELLS && file < FILES; i++)
+        s->attributes[i] =
+            (s->files[file * FILE_SIZE + i / 4u] >> ((~i & 3u) << 1)) & 3u;
+}
+
+/* PAL_SET (Core/sgb.c:347-371): four of PAL_TRN's 512 palettes, colour 0
+ * the first one's, then an attribute file (bit 7) and the mask's end
+ * (bit 6), which ATTR_SET has too (:407-414). */
+static void pal_set(gb_sgb_t *s)
+{
+    const uint8_t *c = s->command;
+    unsigned p, k;
+
+    for (p = 0; p < 4u; p++) {
+        unsigned n = c[1u + p * 2u] | (c[2u + p * 2u] & 1u) << 8;
+        const uint8_t *from = &s->ram_palettes[n * 8u];
+
+        for (k = 0; k < 4u; k++)
+            s->palettes[p * 4u + k] =
+                (uint16_t)(p && !k ? s->palettes[0]
+                                   : from[k * 2u]
+                                         | (unsigned)from[k * 2u + 1u] << 8);
+    }
+    if (c[9] & 0x80u)
+        attr_file(s, c[9] & 0x3Fu);
+    if (c[9] & 0x40u)
+        s->mask = 0u;
+}
+
 /* A whole command arrived (Core/sgb.c:144-426). */
 static void command_ready(gb_sgb_t *s)
 {
@@ -281,7 +386,25 @@ static void command_ready(gb_sgb_t *s)
     case MASK_EN:
         s->mask = s->command[1] & 3u;
         break;
-    default: /* the transfers and their commands (M5) */
+    case PAL_SET:
+        pal_set(s);
+        break;
+    case ATTR_SET:
+        attr_file(s, s->command[1] & 0x3Fu);
+        if (s->command[1] & 0x40u)
+            s->mask = 0u;
+        break;
+    case PAL_TRN:
+    case CHR_TRN:
+    case PCT_TRN:
+    case ATTR_TRN: /* read three frames later (sgb.c:372-406; D11) */
+        s->transfer = 3u;
+        s->dest = (uint8_t)(c == CHR_TRN   ? s->command[1] & 1u
+                            : c == PCT_TRN ? TO_BORDER
+                            : c == PAL_TRN ? TO_PALETTES
+                                           : TO_FILES);
+        break;
+    default: /* the commands of D10 */
         break;
     }
 }
@@ -412,22 +535,113 @@ int gb_sgb_holds_cpu(const gb_sgb_t *s)
     return s->start < START_HELD;
 }
 
-/* GB_sgb_render() (Core/sgb.c:584-770). */
+/* A transfer (Core/sgb.c:592-640): the screen's cells, 20 to a row, each
+ * read as the 16 bytes of a tile whose pixels they are, two bit planes a
+ * row. */
+static void transfer(gb_sgb_t *s)
+{
+    static const uint16_t cells[5] = {0x100u, 0x100u, 0x88u, 0x100u, 0xFEu};
+    uint8_t *const dest[5] = {s->pending.tiles, s->pending.tiles + 0x1000u,
+                              s->pending.data, s->ram_palettes, s->files};
+    uint8_t *to = dest[s->dest];
+    unsigned cell, x, y;
+
+    for (cell = 0; cell < cells[s->dest]; cell++) {
+        for (y = 0; y < 8u; y++) {
+            const uint8_t *in =
+                &s->screen[cell % CELLS_W * 8u
+                           + (cell / CELLS_W * 8u + y) * GB_SGB_SCREEN_WIDTH];
+            unsigned low = 0u, high = 0u;
+
+            for (x = 0; x < 8u; x++) {
+                low |= (in[x] & 1u) << (7u - x);
+                high |= ((unsigned)in[x] >> 1) << (7u - x);
+            }
+            *to++ = (uint8_t)low;
+            *to++ = (uint8_t)high;
+        }
+    }
+    if (s->dest == TO_BORDER)
+        s->fade = 105u; /* sgb.c:638 */
+}
+
+/* The border over the picture (Core/sgb.c:717-783): 28 rows of 32 map
+ * entries, each a tile (bits 7-0), a palette (11-10) and two flips (14,
+ * 15); one with bit 8 or 9 set is not drawn. A tile's colour 0 shows the
+ * screen inside it and colour 0 of the Game Boy's palettes around it.
+ * dim darkens every channel, for the fade. */
+static void draw_border(const gb_sgb_t *s, uint16_t *picture, unsigned dim)
+{
+    unsigned tx, ty, x, y, k;
+
+    for (ty = 0; ty < GB_SGB_HEIGHT / 8u; ty++) {
+        for (tx = 0; tx < GB_SGB_WIDTH / 8u; tx++) {
+            const uint8_t *e = &s->border.data[(tx + ty * 32u) * 2u];
+            const uint8_t *tile = &s->border.tiles[e[0] * 32u];
+            int inside = tx >= 6u && tx < 26u && ty >= 5u && ty < 23u;
+
+            for (y = 0; y < 8u && !(e[1] & 3u); y++) {
+                const uint8_t *row = tile + ((e[1] & 0x80u) ? y ^ 7u : y) * 2u;
+                uint16_t *out =
+                    &picture[tx * 8u + (ty * 8u + y) * GB_SGB_WIDTH];
+
+                for (x = 0; x < 8u; x++) {
+                    unsigned bit = (e[1] & 0x40u) ? x : x ^ 7u, colour = 0u;
+                    unsigned c = (row[0] >> bit & 1u)
+                                 | (row[1] >> bit & 1u) << 1
+                                 | (row[16] >> bit & 1u) << 2
+                                 | (row[17] >> bit & 1u) << 3;
+                    const uint8_t *from =
+                        &s->border
+                             .data[0x800u + (c + (e[1] >> 2 & 3u) * 16u) * 2u];
+
+                    for (k = 0; k < 15u && c; k += 5u) {
+                        unsigned channel =
+                            ((from[0] | (unsigned)from[1] << 8) >> k) & 0x1Fu;
+
+                        colour |= (channel > dim ? channel - dim : 0u) << k;
+                    }
+                    if (c)
+                        out[x] = (uint16_t)colour;
+                    else if (!inside)
+                        out[x] = s->palettes[0] & 0x7FFFu;
+                }
+            }
+        }
+    }
+}
+
+/* GB_sgb_render() (Core/sgb.c:584-785). */
 void gb_sgb_frame(gb_sgb_t *s, uint16_t *picture)
 {
-    unsigned x, y;
+    unsigned x, y, before, dim = 0u;
 
     if (s->start < START_SHOWN)
         s->start++;
+    if (s->transfer) {
+        s->transfer--;
+        if (s->transfer == 0u)
+            transfer(s);
+    }
     /* sgb.c:660-664: an incomplete frame keeps the last, a frozen
      * screen too. */
     if (s->whole && s->mask != MASK_FREEZE)
         memcpy(s->shown, s->screen, sizeof s->shown);
     s->whole = 0u;
+    /* A new border (sgb.c:717-741): the old one fades out for 32 frames
+     * from the 41st after the transfer, the new one takes its place and
+     * fades in for 32 more. */
+    before = s->fade;
+    if (before)
+        s->fade--;
+    if (before && before <= 64u && s->start >= START_SHOWN)
+        dim = before > 32u ? 64u - s->fade : s->fade;
+    if (s->fade == 32u)
+        s->border = s->pending;
     memset(picture, 0, GB_SGB_WIDTH * GB_SGB_HEIGHT * sizeof *picture);
-    if (s->start < START_SHOWN || s->mask == MASK_BLACK)
+    if (s->start < START_SHOWN)
         return;
-    for (y = 0; y < GB_SGB_SCREEN_HEIGHT; y++) {
+    for (y = 0; y < GB_SGB_SCREEN_HEIGHT && s->mask != MASK_BLACK; y++) {
         uint16_t *out = &picture[(GB_SGB_TOP + y) * GB_SGB_WIDTH + GB_SGB_LEFT];
         const uint8_t *in = &s->shown[y * GB_SGB_SCREEN_WIDTH];
         const uint8_t *cell = &s->attributes[y / 8u * CELLS_W];
@@ -439,4 +653,5 @@ void gb_sgb_frame(gb_sgb_t *s, uint16_t *picture)
             out[x] = s->palettes[c] & 0x7FFFu; /* 15 bits (sgb.c:656) */
         }
     }
+    draw_border(s, picture, dim);
 }
