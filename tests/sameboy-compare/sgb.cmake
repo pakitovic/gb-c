@@ -192,7 +192,7 @@ foreach(model sgb sgb2)
     ${gb_sc_sgb_args})
   # The library's commands, a ROM for each group (D13;
   # tools/sameboy-compare/sgb_rom.c), run to the end of its packets.
-  foreach(rom_frames IN ITEMS sgb-palettes:300 sgb-attributes:540
+  foreach(rom_frames IN ITEMS sgb-palettes:300 sgb-attributes:550
       sgb-mask:470)
     string(REPLACE ":" ";" rom_frames "${rom_frames}")
     list(GET rom_frames 0 rom)

@@ -165,9 +165,10 @@ static void attr_blk(gb_sgb_t *s)
 }
 
 /* ATTR_LIN (Core/sgb.c:298-323): a palette for each whole row (bit 7) or
- * column named. A row or column off the screen is skipped: SameBoy takes
- * row 18 and column 20 too, one past each end, where its flat index runs
- * out of the row, or of the map (phase-13.md, "Step 6 as built"). */
+ * column named. SameBoy takes row 18 and column 20 too, one past each
+ * end, and writes at its flat index: column 20 is column 0 of the rows 1
+ * to 17. The cells past the map's end are not written (phase-13.md,
+ * D32). */
 static void attr_lin(gb_sgb_t *s)
 {
     unsigned i, n;
@@ -176,14 +177,15 @@ static void attr_lin(gb_sgb_t *s)
         return;
     for (i = 0; i < s->command[1]; i++) {
         uint8_t d = s->command[2u + i], palette = (d >> 5) & 3u;
-        unsigned line = d & 0x1Fu;
+        unsigned line = d & 0x1Fu, row = d & 0x80u;
 
-        if (d & 0x80u) {
-            for (n = 0; n < CELLS_W && line < CELLS_H; n++)
-                s->attributes[n + CELLS_W * line] = palette;
-        } else {
-            for (n = 0; n < CELLS_H && line < CELLS_W; n++)
-                s->attributes[line + CELLS_W * n] = palette;
+        if (line > (row ? CELLS_H : CELLS_W))
+            continue;
+        for (n = 0; n < (row ? CELLS_W : CELLS_H); n++) {
+            unsigned at = row ? n + CELLS_W * line : line + CELLS_W * n;
+
+            if (at < GB_SGB_CELLS)
+                s->attributes[at] = palette;
         }
     }
 }

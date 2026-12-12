@@ -728,7 +728,8 @@ static void test_attr_blk(gbt_ctx *t)
 static void test_attr_lin(gbt_ctx *t)
 {
     /* Row 3 in 2, column 5 in 1, row 17 in 3, column 19 in 3, row 18 and
-     * column 20 in 1. */
+     * column 20 in 1: row 18 is past the map, and column 20 is column 0
+     * of the rows 1 to 17 (SameBoy's flat index, Core/sgb.c:314-323). */
     static const uint8_t lines[GB_SGB_PACKET_SIZE] = {
         0x29u, 0x06u, 0xC3u, 0x25u, 0xF1u, 0x73u, 0xB2u, 0x34u};
     uint8_t many[7u * GB_SGB_PACKET_SIZE] = {0x2Fu, 0x6Fu};
@@ -737,19 +738,23 @@ static void test_attr_lin(gbt_ctx *t)
 
     coloured(&s);
     send_packet(&s, lines);
-    GBT_CHECK(t, cell(&s, 0u, 3u) == 2u);
+    GBT_CHECK(t, cell(&s, 1u, 3u) == 2u);
     GBT_CHECK(t, cell(&s, 18u, 3u) == 2u);
+    GBT_CHECK(t, cell(&s, 0u, 0u) == 0u);
+    GBT_CHECK(t, cell(&s, 0u, 1u) == 1u);
+    GBT_CHECK(t, cell(&s, 0u, 3u) == 1u);
+    GBT_CHECK(t, cell(&s, 0u, 17u) == 1u);
     GBT_CHECK(t, cell(&s, 5u, 3u) == 1u); /* the later one wins */
     GBT_CHECK(t, cell(&s, 5u, 0u) == 1u);
     GBT_CHECK(t, cell(&s, 5u, 16u) == 1u);
     GBT_CHECK(t, cell(&s, 5u, 17u) == 3u);
-    GBT_CHECK(t, cell(&s, 0u, 17u) == 3u);
+    GBT_CHECK(t, cell(&s, 1u, 17u) == 3u);
     GBT_CHECK(t, cell(&s, 19u, 0u) == 3u);
     GBT_CHECK(t, cell(&s, 19u, 17u) == 3u);
     gb_sgb_frame(&s, picture);
     for (y = 0; y < 18u; y++)
         for (x = 0; x < 20u; x++)
-            if (y != 3u && y != 17u && x != 5u && x != 19u)
+            if (y != 3u && y != 17u && x != 0u && x != 5u && x != 19u)
                 other += at(x * 8u, y * 8u) != 0x0001u;
     GBT_CHECK(t, other == 0u);
     /* 110 lines fill the seven packets; 111 are no command. */

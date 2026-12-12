@@ -227,8 +227,12 @@ static void attributes(table *t)
         div[0] = 0x39u;
         command(t, 0x31u, div, sizeof div);
     }
-    /* ATTR_LIN: rows and columns, the last of each, and the ones past
-     * them that SameBoy skips as well (rows 19-31, columns 21-31). */
+    /* ATTR_LIN: rows and columns, the last of each, the ones past them
+     * that SameBoy skips (rows 19-31, columns 21-31), and row 18 and
+     * column 20, which it takes: column 20 is column 0 of the rows 1 to
+     * 17. */
+    COMMAND(t, 0x29u, 0x01u, 0x34u);
+    COMMAND(t, 0x29u, 0x02u, 0xD2u, 0x54u);
     COMMAND(t, 0x29u, 0x05u, 0x80u, 0xB1u, 0x45u, 0x73u, 0xE0u);
     COMMAND(t, 0x29u, 0x06u, 0x93u, 0xBFu, 0x35u, 0x5Fu, 0xC8u, 0x28u);
     COMMAND(t, 0x2Au, 0x14u, 0x00u, 0x21u, 0x42u, 0x63u, 0x04u, 0x25u, 0x46u,
