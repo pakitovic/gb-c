@@ -11,6 +11,9 @@
  * and as the next line starts. A host that counts columns by the pixels and
  * rows by the horizontal resets shows where each stopped: the pixels of a line
  * cut short stay in its row, and a line turned off in HBlank has no reset.
+ *   - icd-lcd-wait: the LCD is turned off in line 144, or in line 2, and
+ *     on again about ten lines later, one M-cycle sooner each round, for
+ *     the frames an SGB's host is given with the LCD off (icd_rom.c).
  */
 #ifndef GBSC_ICD_ROM_H
 #define GBSC_ICD_ROM_H

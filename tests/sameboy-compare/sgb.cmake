@@ -44,6 +44,11 @@
 # started a pixel late or turned off (window-sweep-*, window-lcdc5-*,
 # objects-window-*), and icd-lcd-off, the LCD turned off at every M-cycle
 # of a line.
+# The third part landed the SGB's frame, which its count of lines ends
+# ("Step 3 as built, third part"): from it on the frame comparison also
+# compares the frames each core ends, and icd-lcd-wait sweeps those an SGB
+# ends with the LCD off, at the write that turns it off and at the one
+# that turns it on.
 # The comparison of the composed 256x224 picture (D13's ROMs, the
 # commercial ones) comes with the library.
 #
@@ -158,6 +163,10 @@ foreach(model sgb sgb2)
   gb_sc_sgb_test(${model} sameboy_frames_icd-lcd-off
     "^no difference in 400 frames"
     sameboy-compare frames --synthetic icd-lcd-off --frames 400
+    ${gb_sc_sgb_args})
+  gb_sc_sgb_test(${model} sameboy_frames_icd-lcd-wait
+    "^no difference in 700 frames"
+    sameboy-compare frames --synthetic icd-lcd-wait --frames 700
     ${gb_sc_sgb_args})
   foreach(rom IN LISTS gb_sc_dma_ppu_roms)
     gb_sc_sgb_test(${model} sameboy_frames_${rom}

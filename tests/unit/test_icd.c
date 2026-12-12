@@ -332,6 +332,49 @@ static void test_lcd_off_and_on_keeps_the_line_count(gbt_ctx *t)
     }
 }
 
+/* The LCD turned off and left off: the write ends a frame, with the LCD
+ * off, when more than 10 lines' clocks have passed since the last one,
+ * and none otherwise (SameBoy's SGB turns the LCD on for an instant in
+ * that write, sm83_cpu.c:248-259, and memory.c:1519-1524 ends the
+ * frame). Line 2 is 12 lines after the frame line 143 ended, line 150
+ * is 6. */
+static unsigned dark_after_off(gb_model model, uint8_t ly)
+{
+    /* clang-format off */
+    const uint8_t code[] = {
+        0xF0, 0x44, 0xFE, 0x90, /* 0150 LDH A,(LY); CP 144 */
+        0x20, 0xFA,             /* 0154 JR NZ,$0150 */
+        0xF0, 0x44, 0xFE, ly,   /* 0156 LDH A,(LY); CP ly */
+        0x20, 0xFA,             /* 015A JR NZ,$0156 */
+        0x3E, 0x11, 0xE0, 0x40, /* 015C LD A,$11; LDH ($40),A */
+        0x18, 0xFE,             /* 0160 JR $0160 */
+    };
+    /* clang-format on */
+    host *h = host_new_at(model, code, sizeof code, 0x0150u);
+    gb_cpu_regs r;
+    unsigned guard, dark;
+
+    for (guard = 0; guard < 200000u; guard++) {
+        gb_step(h->gb);
+        gb_get_cpu_regs(h->gb, &r);
+        if (r.pc == 0x0160u)
+            break;
+    }
+    dark = guard < 200000u && h->lit == 1u ? h->dark : 99u;
+    host_free(h);
+    return dark;
+}
+
+static void test_lcd_off_ends_a_frame(gbt_ctx *t)
+{
+    unsigned m;
+
+    for (m = 0; m < GBT_COUNT(sgb_models); m++) {
+        GBT_CHECK(t, dark_after_off(sgb_models[m], 2u) == 1u);
+        GBT_CHECK(t, dark_after_off(sgb_models[m], 150u) == 0u);
+    }
+}
+
 /* Turned off and on in line 145, the count stands at 144 and the 144
  * lines that follow take it past 255 and round to 32, so no frame ends
  * until the vertical reset has cleared it and 144 lines more have ended
@@ -617,6 +660,7 @@ int main(void)
         {"frame_ends_with_the_144th_line", test_frame_ends_with_the_144th_line},
         {"lcd_off_and_on_keeps_the_line_count",
          test_lcd_off_and_on_keeps_the_line_count},
+        {"lcd_off_ends_a_frame", test_lcd_off_ends_a_frame},
         {"lcd_off_in_vblank_skips_a_frame",
          test_lcd_off_in_vblank_skips_a_frame},
         {"line_count_in_the_state", test_line_count_in_the_state},

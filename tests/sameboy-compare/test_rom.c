@@ -342,12 +342,13 @@ static void test_joypad_roms(gbt_ctx *t)
     GBT_CHECK(t, gbsc_make_joypad_rom(x, "checksum-zero") == -1);
 }
 
-/* The ICD ROM (icd_rom.c): the header rules and entry point, the LCD
- * turned off after a slide of NOPs at $0300, the bytes the same on every
- * call, and an unknown name refused. */
+/* The ICD ROMs (icd_rom.c): the header rules and entry point, the LCD
+ * turned off, or on, after a slide of NOPs at $0300, the bytes the same
+ * on every call, and an unknown name refused. */
 static void test_icd_rom(gbt_ctx *t)
 {
     static const uint8_t off[] = {0x3Eu, 0x11u, 0xE0u, 0x40u};
+    static const uint8_t on[] = {0x3Eu, 0x91u, 0xE0u, 0x40u};
     static uint8_t x[GBSC_ROM_SIZE], y[GBSC_ROM_SIZE];
     unsigned i, nops = 0u;
 
@@ -362,6 +363,12 @@ static void test_icd_rom(gbt_ctx *t)
         nops += x[0x0300u + i] == 0x00u;
     GBT_CHECK(t, nops == 0x80u);
     GBT_CHECK(t, memcmp(x + 0x0380, off, sizeof off) == 0);
+    GBT_CHECK(t, gbsc_make_icd_rom(y, "icd-lcd-wait") == 0);
+    GBT_CHECK(t, memcmp(x, y, sizeof x) != 0);
+    GBT_CHECK(t, gbsc_make_icd_rom(x, "icd-lcd-wait") == 0);
+    GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
+    GBT_CHECK(t, x[0x014D] == header_checksum(x));
+    GBT_CHECK(t, memcmp(x + 0x0380, on, sizeof on) == 0);
     GBT_CHECK(t, gbsc_make_icd_rom(x, "stop-wake") == -1);
 }
 
