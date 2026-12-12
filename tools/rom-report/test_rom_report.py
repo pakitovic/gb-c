@@ -33,6 +33,7 @@ rows = [
   "held.gb",
   { rom = "cgb.gb", model = "CGB-E", missing = "needs the CGB" },
   { rom = "shown.gb", path = "sub/real name.gb" },
+  { rom = "extra.gbc", kind = "info", info = "a tool" },
 ]
 
 [[family]]
@@ -144,7 +145,7 @@ class RomReportTest(unittest.TestCase):
         code, out, err = bench.run()
         self.assertEqual(code, 0, err)
         self.assertEqual(bench.read("one", "test-report.md"), """\
-# Test Report: one (3/8)
+# Test Report: one (3/9)
 
 Command: `make rom-report REPORT=one`
 
@@ -157,25 +158,22 @@ Command: `make rom-report REPORT=one`
 | alpha | held.gb | ❌ | held-out, not run |
 | alpha | cgb.gb | ❌ | needs the CGB |
 | alpha | shown.gb | ✅ |  |
-| beta | skip.gb | ℹ️ | skipped: an asset could not be fetched |
+| alpha | extra.gbc | ℹ️ | a tool |
+| beta | skip.gb | ❌ | skipped: an asset could not be fetched |
 | beta | which.gb | ℹ️ | prints the model |
 | beta | far.gb | ❌ | needs the SGB |
 """)
         page = bench.read("one", "index.html")
         self.assertIn("<h1>gb-c ROM report: one</h1>", page)
-        self.assertIn("<strong>3/8</strong>", page)
+        self.assertIn("<strong>3/9</strong>", page)
         self.assertIn('<td>pass.gb (MGB)</td><td class="status-pass">',
                       page)
-        self.assertIn('<a href="one/index.html">one</a></td><td>3/8</td>'
+        self.assertIn('<a href="one/index.html">one</a></td><td>3/9</td>'
                       '<td class="status-fail">', bench.read("index.html"))
-        self.assertIn("| one | 3 | 8 | 2 |", out)
+        self.assertIn("| one | 3 | 9 | 2 |", out)
         self.assertIn("- `alpha` `known.gb`: known failure; a note", out)
         self.assertIn("- 1 with no test yet: needs the CGB", out)
-        # A whole family's ROMs that no row names; other files and other
-        # folders of the source are not its business.
-        self.assertIn("1 ROMs of its sources are in no row", out)
-        self.assertIn("- `a/extra.gbc`", out)
-        self.assertNotIn("elsewhere", out)
+        self.assertIn("- `beta` `skip.gb`: skipped: an asset", out)
         self.assertIn("::warning::1 rows", err)
 
     def test_a_test_that_fails_is_a_regression(self):
@@ -199,6 +197,24 @@ Command: `make rom-report REPORT=one`
                  for t in TESTS]
         code, _, _ = self.bench(tests=tests).run()
         self.assertEqual(code, 1)
+
+    def test_a_skip_beside_a_result_keeps_both(self):
+        tests = [t[:6] + ("skipped",) if t[0] == "t-known" else t
+                 for t in TESTS] + [
+            ("t-known-2", "src", "a/known.gb", "dmg-b", ["known-failure"],
+             False, "run"),
+            ("t-pass-3", "src", "a/pass.gb", "dmg-b", [], False,
+             "skipped")]
+        bench = self.bench(tests=tests)
+        code, _, err = bench.run()
+        self.assertEqual(code, 0, err)
+        report = bench.read("one", "test-report.md")
+        self.assertIn("| alpha | known.gb | ❌ | skipped: an asset could "
+                      "not be fetched; known failure; a note |", report)
+        self.assertIn("| alpha | pass.gb (DMG-B) | ❌ | skipped: an asset "
+                      "could not be fetched |", report)
+        self.assertIn("# Test Report: one (2/9)", report)
+        self.assertIn("::warning::3 rows", err)
 
     def test_one_report(self):
         bench = self.bench(ids=("one", "two"))
@@ -245,6 +261,13 @@ Command: `make rom-report REPORT=one`
         self.wrong('kind = "info", info = "prints the model"',
                    'kind = "info", missing = "x"',
                    "takes info, not missing")
+        # A whole family names every ROM under its root; other files
+        # and other folders of the source are not its business.
+        self.wrong('  { rom = "extra.gbc", kind = "info", info = "a tool" '
+                   '},\n', '', "one: no row names a/extra.gbc")
+        self.wrong('{ rom = "shown.gb", path = "sub/real name.gb" }',
+                   '{ rom = "shown.gb", path = "pass.gb" }',
+                   "shown.gb on DMG-B is listed twice")
         self.wrong('name = "beta"\nsource = "other"',
                    'name = "beta"\nwhole = true', "whole needs a source")
 

@@ -42,10 +42,10 @@ A row has one of three states:
   pass  every test of it ran and gave the result its list expects: pass.
   fail  anything else that is a test: no test runs it yet (missing), a
         test is registered with the result it fails with (known failure),
-        is pending, is held-out or of a later phase and not run, or left
-        the result noted for it (REGRESSION). The info column says which.
-  info  not a test (kind = "info"), or its asset could not be fetched
-        (skipped). It stays out of the count.
+        is pending, is held-out or of a later phase and not run, was
+        skipped because an asset could not be fetched, or left the result
+        noted for it (REGRESSION). The info column says which.
+  info  not a test (kind = "info"). It stays out of the count.
 
 The count is the rows that pass over the rows that pass or fail.
 
@@ -58,7 +58,8 @@ Exit status: 0 when every row has the result noted for it, 1 when a test
 left it (a regression), 2 on a usage error or a list that is wrong: an
 unknown key or model, a row twice, a row with no test and no missing, a
 row with missing that a test now runs, a ROM a verified source does not
-hold. With --inventory and --junit the tests are not run: the two files
+hold, a ROM under a whole family's root that no row names; or when the
+tests could not be run. With --inventory and --junit the tests are not run: the two files
 are CTest's listing and results (the script's own tests use them).
 """
 
@@ -93,6 +94,10 @@ REGEX_LIMIT = 8000
 
 class ListError(Exception):
     """A report list that is wrong."""
+
+
+class ToolError(Exception):
+    """The tests could not be run or read."""
 
 
 def load_lists(directory, only=None):
@@ -174,12 +179,14 @@ def check_duplicates(path, families):
     seen = set()
     for family in families:
         for row in family["rows"]:
-            key = (family["name"], row["rom"], row["model"])
-            if key in seen:
-                raise ListError(f"{path}: family {family['name']}: "
-                                f"{row['rom']} on {row['model']} is "
-                                "listed twice")
-            seen.add(key)
+            for key in ((family["name"], "rom", row["rom"], row["model"]),
+                        (family["name"], "path", family["source"],
+                         row["path"], row["model"])):
+                if key in seen:
+                    raise ListError(f"{path}: family {family['name']}: "
+                                    f"{row['rom']} on {row['model']} is "
+                                    "listed twice")
+                seen.add(key)
 
 
 def load_tests(path):
@@ -291,6 +298,7 @@ def judge(row, inventory, statuses):
     """Sets the row's state, its info and whether a test left its result."""
     notes = []
     row["regression"] = False
+    row["skipped"] = False
     if row["kind"] == "info":
         state = "info"
     elif not row["tests"]:
@@ -314,15 +322,13 @@ def judge(row, inventory, statuses):
                 reasons.append("pending")
             elif "known-failure" in labels:
                 reasons.append("known failure")
-        real = [r for r in reasons if r != "skipped"]
-        if real:
-            state = "fail"
-            notes.extend(dict.fromkeys(real))
-        elif reasons:
-            state = "info"
-            notes.append("skipped: an asset could not be fetched")
-        else:
-            state = "pass"
+        # A skipped test did not show its result, so its row is not
+        # passed: the report's total is its list's, whatever was fetched.
+        row["skipped"] = "skipped" in reasons
+        reasons = ["skipped: an asset could not be fetched"
+                   if r == "skipped" else r for r in reasons]
+        state = "fail" if reasons else "pass"
+        notes.extend(dict.fromkeys(reasons))
     if row["note"]:
         notes.append(row["note"])
     row["state"] = state
@@ -432,7 +438,7 @@ def render_index(reports, generated):
     return page("gb-c ROM reports", "\n".join(body) + "\n")
 
 
-def render_summary(reports, unlisted):
+def render_summary(reports):
     """The table of the reports, and under it the rows that do not pass."""
     out = ["## ROM reports", "",
            "| Report | Pass | Total | Not a test |", "|---|---:|---:|---:|"]
@@ -468,12 +474,6 @@ def render_summary(reports, unlisted):
             out += [f"- {n} with no test yet: {reason}"
                     for reason, n in waiting.items()]
             out += ["", "</details>"]
-        if unlisted.get(report_id):
-            names = unlisted[report_id]
-            out += ["", f"<details><summary>{report_id}: {len(names)} ROMs "
-                    "of its sources are in no row</summary>", ""]
-            out += [f"- `{name}`" for name in names]
-            out += ["", "</details>"]
     return "\n".join(out) + "\n"
 
 
@@ -481,8 +481,11 @@ def run_tests(build, names, jobs, work):
     """Runs the tests with CTest: its listing and their results."""
     listing = os.path.join(work, "inventory.json")
     with open(listing, "w", encoding="utf-8") as f:
-        subprocess.run(["ctest", "--test-dir", build, "--show-only=json-v1"],
-                       stdout=f, check=True)
+        listed = subprocess.run(["ctest", "--test-dir", build,
+                                 "--show-only=json-v1"], stdout=f,
+                                check=False)
+    if listed.returncode != 0:
+        raise ToolError("ctest could not list the build's tests")
     statuses = {}
     chunk = []
     chunks = [chunk]
@@ -504,7 +507,7 @@ def run_tests(build, names, jobs, work):
                         "--output-junit", junit],
                        stdout=subprocess.DEVNULL, check=False)
         if not os.path.isfile(junit):
-            sys.exit("rom_report.py: ctest wrote no results")
+            raise ToolError("ctest wrote no results")
         statuses.update(load_junit(junit))
     return load_inventory(listing), statuses
 
@@ -546,17 +549,33 @@ def main(argv):
         print(f"rom_report.py: {error}", file=sys.stderr)
         return 2
 
+    # A whole family names every ROM under its root: one in no row is a
+    # list that fell behind its source.
+    if rom_dir:
+        for report_id, families in reports:
+            stray = unlisted_roms(families, rom_dir)
+            if stray:
+                print(f"rom_report.py: {report_id}: no row names "
+                      f"{', '.join(stray)}: a whole family lists every "
+                      "ROM under its root, as a row with kind = \"info\" "
+                      "when it is not a test", file=sys.stderr)
+                return 2
+
     names = {test for _, families in reports for family in families
              for row in family["rows"] for test in row["tests"]}
     if args.inventory and args.junit:
         inventory = load_inventory(args.inventory)
         statuses = load_junit(args.junit)
     else:
-        with tempfile.TemporaryDirectory() as work:
-            inventory, statuses = run_tests(args.build, names, args.jobs,
-                                            work)
+        try:
+            with tempfile.TemporaryDirectory() as work:
+                inventory, statuses = run_tests(args.build, names,
+                                                args.jobs, work)
+        except (ToolError, OSError, ET.ParseError) as error:
+            # Not a regression: 1 is kept for a test that left its result.
+            print(f"rom_report.py: {error}", file=sys.stderr)
+            return 2
 
-    unlisted = {}
     skipped = 0
     regression = False
     for report_id, families in reports:
@@ -565,9 +584,7 @@ def main(argv):
             for row in family["rows"]:
                 judge(row, inventory, statuses)
                 regression = regression or row["regression"]
-                skipped += row["info"].startswith("skipped")
-        if rom_dir:
-            unlisted[report_id] = unlisted_roms(families, rom_dir)
+                skipped += row["skipped"]
         command = args.command
         if args.command == "make rom-report":
             command += f" REPORT={report_id}"
@@ -586,7 +603,7 @@ def main(argv):
         with open(os.path.join(args.out, "index.html"), "w",
                   encoding="utf-8") as f:
             f.write(render_index(reports, time.time()))
-    summary = render_summary(reports, unlisted)
+    summary = render_summary(reports)
     print(summary, end="")
     if args.summary:
         with open(args.summary, "a", encoding="utf-8") as f:

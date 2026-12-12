@@ -122,4 +122,6 @@ rows = [
   { rom = "misc/boot_regs-A.gb", model = "AGB", missing = "needs the AGB (phase 19)" },
   { rom = "misc/boot_regs-cgb.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
   { rom = "misc/ppu/vblank_stat_intr-C.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  { rom = "utils/bootrom_dumper.gb", kind = "info", info = "a tool that dumps the boot ROM, not a test" },
+  { rom = "utils/dump_boot_hwio.gb", kind = "info", info = "a tool that dumps the I/O registers, not a test" },
 ]
