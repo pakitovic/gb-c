@@ -47,11 +47,12 @@ A row has one of three states:
         is pending, is held-out or of a later phase and not run, was
         skipped because an asset could not be fetched, or left the result
         noted for it (REGRESSION). The info column says which.
-  info  not a test (kind = "info"): never passed, and in the total.
+  info  not a test (kind = "info"): it cannot fail, so it counts with
+        the rows that pass.
 
-The count is the rows that pass over the rows shown, those that are not
-tests among them, so that a report's total is its list's, as the
-GBEmulatorShootout counts its own (maintainer's decision, 2026-12-12).
+The count is the rows that do not fail (pass and info) over the rows
+shown, as gb-cycle's reports count theirs, so that the two compare
+figure by figure (maintainer's decision, 2026-12-12).
 
 Each report is written to <out>/<id>/test-report.md and index.html, and
 <out>/index.html lists them, with the commit --revision names (the
@@ -471,7 +472,8 @@ def counts(families):
     rows = [row for family in families for row in family["rows"]]
     passed = sum(1 for row in rows if row["state"] == "pass")
     failed = sum(1 for row in rows if row["state"] == "fail")
-    return passed, len(rows), len(rows) - passed - failed
+    other = len(rows) - passed - failed
+    return passed + other, len(rows), other
 
 
 def markdown_cell(text):
@@ -547,8 +549,8 @@ def render_index(reports, generated, revision=None, skipped=0):
         source = f" from <code>{html.escape(revision[:12])}</code>"
     body = ["<h1>gb-c ROM reports</h1>",
             f"<p class=\"meta\">Generated {stamp}{source}. Counts are the "
-            "rows that pass over the rows of the report, those that are "
-            "not tests among them.</p>",
+            "rows that do not fail (pass and info) over the rows of the "
+            "report.</p>",
             "<table>", "<thead>",
             "<tr><th>report</th><th>pass / total</th><th>status</th></tr>",
             "</thead>", "<tbody>"]
@@ -557,8 +559,8 @@ def render_index(reports, generated, revision=None, skipped=0):
                     "this run, so they show as not passed: an asset could "
                     "not be fetched.</p>")
     for report_id, families in reports:
-        passed, total, other = counts(families)
-        state = "pass" if total and passed + other == total else "fail"
+        passed, total, _ = counts(families)
+        state = "pass" if total and passed == total else "fail"
         name = html.escape(report_id)
         body.append(f"<tr><td><a href=\"{name}/index.html\">{name}</a></td>"
                     f"<td>{passed}/{total}</td>"
@@ -570,7 +572,7 @@ def render_index(reports, generated, revision=None, skipped=0):
 def render_summary(reports):
     """The table of the reports, and under it the rows that do not pass."""
     out = ["## ROM reports", "",
-           "| Report | Pass | Total | Not a test | Disabled |",
+           "| Report | Pass + info | Total | Info | Disabled |",
            "|---|---:|---:|---:|---:|"]
     for report_id, families in reports:
         passed, total, other = counts(families)

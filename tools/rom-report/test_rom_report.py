@@ -148,7 +148,7 @@ class RomReportTest(unittest.TestCase):
         code, out, err = bench.run()
         self.assertEqual(code, 0, err)
         self.assertEqual(bench.read("one", "test-report.md"), """\
-# Test Report: one (3/11)
+# Test Report: one (5/11)
 
 Command: `make rom-report REPORT=one`
 
@@ -168,12 +168,12 @@ Command: `make rom-report REPORT=one`
 """)
         page = bench.read("one", "index.html")
         self.assertIn("<h1>gb-c ROM report: one</h1>", page)
-        self.assertIn("<strong>3/11</strong>", page)
+        self.assertIn("<strong>5/11</strong>", page)
         self.assertIn('<td>pass.gb (MGB)</td><td class="status-pass">',
                       page)
-        self.assertIn('<a href="one/index.html">one</a></td><td>3/11</td>'
+        self.assertIn('<a href="one/index.html">one</a></td><td>5/11</td>'
                       '<td class="status-fail">', bench.read("index.html"))
-        self.assertIn("| one | 3 | 11 | 2 | 1 |", out)
+        self.assertIn("| one | 5 | 11 | 2 | 1 |", out)
         self.assertIn("- `alpha` `known.gb`: known failure; a note", out)
         self.assertIn("- 1 with no test yet: needs the CGB", out)
         self.assertIn("- `beta` `skip.gb`: skipped: an asset", out)
@@ -220,7 +220,7 @@ Command: `make rom-report REPORT=one`
                       "not be fetched; known failure; a note |", report)
         self.assertIn("| alpha | pass.gb (DMG-B) | ❌ | skipped: an asset "
                       "could not be fetched |", report)
-        self.assertIn("# Test Report: one (2/11)", report)
+        self.assertIn("# Test Report: one (4/11)", report)
         self.assertIn("::warning::3 rows", err)
 
     def test_one_report(self):
@@ -364,7 +364,7 @@ class ParseListsTest(unittest.TestCase):
             bench = Bench(folder)
             code, _, err = bench.run()
             self.assertEqual(code, 0, err)
-            self.assertIn("# Test Report: one (3/11)",
+            self.assertIn("# Test Report: one (5/11)",
                           bench.read("one", "test-report.md"))
         with tempfile.TemporaryDirectory() as folder:
             code, _, err = Bench(folder, lists=LIST + "x = 1\n").run()
