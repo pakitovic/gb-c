@@ -555,7 +555,8 @@ committed dumps are 8 and 24 clocks late (`post-boot-sgb-checksum-*.txt`,
 therefore does the boot ROM's arithmetic once, as `boot_rom_flags()`
 does for F on the DMG: `sgb_boot_packets()` writes the packets to WRAM
 and returns the delay, which runs the counter, the PPU's dot and CH4's
-alignment on. `test_boot_handoff@sgb`, `@sgb-pal` and `@sgb2` hold the
+alignment on. The reset so reads the cartridge's header, as it does for
+F on the DMG, and the maintainer keeps it (D28). `test_boot_handoff@sgb`, `@sgb-pal` and `@sgb2` hold the
 reset to gb-c's own run of the boot ROM for a header at each of the
 eight times and for one with nearly every bit set, WRAM included. VRAM
 and the stack bytes below `$FFFE` are not reproduced, as on the DMG-B
@@ -640,17 +641,29 @@ as Mooneye's `boot_hwio-S` and the boot ROM's own packets need; the
 comparisons run SameBoy without that callback.
 
 **The picture** (`ppu.c`). As a visible line's mode 3 ends the core calls
-`icd_pixel` 160 times, from the framebuffer's row, and then `icd_hreset`;
-`icd_vreset` comes as line 153 ends, where SameBoy's does
-(`Core/display.c:2247`). SameBoy's `icd_hreset` comes later, as the line
-ends (`:2147`), after the same pixels: a host sees the same calls in the
-same order. Two things follow from reading the framebuffer, and the
-public header now says both: a host that wants pixels lends a
-framebuffer (`gb_set_framebuffer(NULL)` was documented "for hosts that
-only use ICD pixels", written before D7), and the debug layer masks reach
-the ICD's pixels, as SameBoy's switches do. Nothing is called when the
-LCD turns on or off: a line cut short has no reset, and the host's row
-count carries on, as SameBoy's `current_lcd_line` does.
+`icd_pixel` 160 times, from the framebuffer's row; `icd_hreset` comes as
+the line ends and `icd_vreset` as line 153 ends, where SameBoy's do
+(`Core/display.c:2147`, `:2247`). SameBoy hands each pixel over as it
+leaves the FIFO (`:790-794`): the calls and their order are the same, and
+so is what a line cut short leaves with the host. When the LCD is turned
+off in the middle of mode 3 the core hands over the pixels that had left
+and no reset; turned off in HBlank, the line's 160 pixels are with the
+host and its reset never comes, so the host's row count stays where
+SameBoy's `current_lcd_line` does (`test_icd`, "LCD off inside a line",
+the write swept over a line). The first version of this step sent the
+reset with the pixels, as D7 worded it; the review of PR #202 showed the
+two cuts apart from SameBoy, and the reset moved to SameBoy's point. Two
+things follow from reading the framebuffer, and the public header now
+says both: a host that wants pixels lends a framebuffer
+(`gb_set_framebuffer(NULL)` was documented "for hosts that only use ICD
+pixels", written before D7; the maintainer keeps it, D29), and the debug layer masks reach the ICD's
+pixels, as SameBoy's switches do. The library's transfers (step 5) will
+so read a masked picture, where phase 9 said a mask changes no emulated
+state (D16 there): the core's state stays untouched, the library's does
+not. The maintainer keeps it as SameBoy has it, a debug switch that the
+host sees (D27, 2026-12-12). When the pixels
+reach the host inside a line matters to no HLE host; bsnes' LLE of the
+ICD2 (phase 22) reads rows as they fill, and is checked then.
 
 **The bench is a host on both cores** (`tools/sameboy-compare`, D12).
 On an SGB model `frames` compares the picture the interface hands over:
@@ -683,7 +696,13 @@ frame that differs: `palette-bgp-1`, `-2`, `-window`, `objects-bgp`,
 `objects-lcdc1-*` (25 to 872) and `objects-tall` (25), case b;
 `window-sweep-8` to `-11` (25), `window-lcdc5-1` to `-6` (26, 120),
 `objects-window-1`, `-2`, `-wx`, `-lcdc5` (25 to 70), cases b and e.
-They are registered as each case lands. `joypad-dispatch` and
+They are registered as each case lands. So is `icd-lcd-off`
+(`tools/sameboy-compare/icd_rom.c`), which turns the LCD off once a
+frame at every M-cycle of a line: it differs at its first frame (25) by
+one pixel in the rows cut in mode 3, since SameBoy's SGB writes `LCDC`'s
+new value one clock sooner than its DMG does (`GB_CONFLICT_SGB_LCDC`,
+`Core/sm83_cpu.c:248`, case b); with one pixel fewer handed over it
+agrees for 400 frames. `joypad-dispatch` and
 `stop-halt-dma` wait for a button with the selection the boot ROM left
 and are not for the SGB; `stop-frames` has no host frame, since a
 stopped SGB hands over no line.
@@ -941,3 +960,6 @@ step 8 (D17). The CGB models join in phase 18 with no further design.
 | D24 | Q7: the commercial ROMs of the gate and the held-out list | Maintainer, 2026-12-12 |
 | D25 | The borrowed SGB border on the DMG models and the MGB, as SameBoy; the CGB in phase 18 | Maintainer, 2026-12-12 |
 | D26 | The order of steps 3 and 4: the SGB2's OAM reads, then the ICD interface, then M3's other cases | Maintainer, 2026-12-12 |
+| D27 | The debug layer masks reach the ICD's pixels, and so the library's transfers, as SameBoy's switches do | Maintainer, 2026-12-12 |
+| D28 | A reset with no boot ROM reads the header for the SGB's packets in WRAM and its handoff time, as it does for F on the DMG | Maintainer, 2026-12-12 |
+| D29 | A host that wants the ICD's pixels lends a framebuffer | Maintainer, 2026-12-12 |
