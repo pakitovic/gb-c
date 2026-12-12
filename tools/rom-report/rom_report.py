@@ -3,7 +3,7 @@
 
   rom_report.py --build <build directory> [--lists <directory>]
                 [--out <directory>] [--report <id>]... [--jobs <n>]
-                [--summary <file>] [--command <text>]
+                [--summary <file>] [--command <text>] [--revision <commit>]
                 [--inventory <json> --junit <xml>]
 
 A report is a curated list of rows (tests/roms/reports/<id>.toml, in the
@@ -33,11 +33,11 @@ A list:
 A row is its ROM's name, or a table: rom, the name shown; path, the ROM's
 path under root when it is not the name; model; missing, why no test runs
 it yet; info, a note always shown; kind = "info" for a ROM that is not a
-test; disabled = true for a row kept in the list and left out of the report
-(not run, not shown, not counted); comment, a note for whoever curates
-the list, never shown. A model is written as it is called (DMG-0, DMG-B, DMG-C, MGB, SGB,
-CGB-E...), and a ROM listed twice in a report shows its model after its
-name.
+test; disabled = true for a row kept in the list and left out of the
+report (not run, not shown, not counted); comment, a note for whoever
+curates the list, never shown. A model is written as it is called (DMG-0,
+DMG-B, DMG-C, MGB, SGB, CGB-E...), and a ROM listed twice in a report
+shows its model after its name.
 
 A row has one of three states:
 
@@ -52,9 +52,10 @@ A row has one of three states:
 The count is the rows that pass over the rows that pass or fail.
 
 Each report is written to <out>/<id>/test-report.md and index.html, and
-<out>/index.html lists them. The summary, a table of the reports with the
-rows that do not pass, goes to standard output and, with --summary, is
-appended to that file (a GitHub job's summary).
+<out>/index.html lists them, with the commit --revision names (the
+published pages say which commit they show). The summary, a table of the
+reports with the rows that do not pass, goes to standard output and, with
+--summary, is appended to that file (a GitHub job's summary).
 
 Exit status: 0 when every row has the result noted for it, 1 when a test
 left it (a regression), 2 on a usage error or a list that is wrong: an
@@ -532,11 +533,14 @@ def render_html(report_id, families, command):
     return page(f"gb-c ROM report - {report_id}", "\n".join(body) + "\n")
 
 
-def render_index(reports, generated):
+def render_index(reports, generated, revision=None):
     stamp = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(generated))
+    source = ""
+    if revision:
+        source = f" from <code>{html.escape(revision[:12])}</code>"
     body = ["<h1>gb-c ROM reports</h1>",
-            f"<p class=\"meta\">Generated {stamp}. Counts are the rows that "
-            "pass over the rows that are tests.</p>",
+            f"<p class=\"meta\">Generated {stamp}{source}. Counts are the "
+            "rows that pass over the rows that are tests.</p>",
             "<table>", "<thead>",
             "<tr><th>report</th><th>pass / total</th><th>status</th></tr>",
             "</thead>", "<tbody>"]
@@ -649,6 +653,7 @@ def main(argv):
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
     parser.add_argument("--summary")
     parser.add_argument("--command", default="make rom-report")
+    parser.add_argument("--revision")
     parser.add_argument("--inventory")
     parser.add_argument("--junit")
     args = parser.parse_args(argv)
@@ -718,7 +723,7 @@ def main(argv):
         # The index lists every report, so only a whole run writes it.
         with open(os.path.join(args.out, "index.html"), "w",
                   encoding="utf-8") as f:
-            f.write(render_index(reports, time.time()))
+            f.write(render_index(reports, time.time(), args.revision))
     summary = render_summary(reports)
     print(summary, end="")
     if args.summary:

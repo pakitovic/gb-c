@@ -77,7 +77,8 @@ class Bench:
         roms = os.path.join(self.build, "roms")
         for path in ("a/pass.gb", "a/known.gb", "a/pending.gb",
                      "a/held.gb", "a/cgb.gb", "a/sub/real name.gb",
-                     "a/extra.gbc", "a/off.gb", "a/readme.txt", "z/elsewhere.gb"):
+                     "a/extra.gbc", "a/off.gb", "a/readme.txt",
+                     "z/elsewhere.gb"):
             full = os.path.join(roms, "src", path)
             os.makedirs(os.path.dirname(full), exist_ok=True)
             open(full, "w", encoding="utf-8").close()
@@ -288,6 +289,14 @@ Command: `make rom-report REPORT=one`
         # it, and a row with missing may name a ROM gb-c does not fetch.
         code, _, err = self.bench().run()
         self.assertEqual(code, 0, err)
+
+    def test_the_index_names_its_revision(self):
+        bench = self.bench()
+        bench.run()
+        self.assertNotIn(" from <code>", bench.read("index.html"))
+        bench.run("--revision", "0123456789abcdef0123")
+        self.assertIn(" from <code>0123456789ab</code>. Counts",
+                      bench.read("index.html"))
 
     def test_no_build(self):
         bench = self.bench()

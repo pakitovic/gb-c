@@ -1,0 +1,97 @@
+# Publishes the ROM reports as a site with GitHub Pages (maintainer's
+# decisions, 2026-12-11 and 2026-12-12): an index of the reports and a page
+# a report, the files make rom-report writes to reports/
+# (tools/rom-report/rom_report.py; tests/roms/reports/).
+#
+# It runs on each push to main and by hand, builds gb-romtest once in
+# release and runs the reports, as ci.yml's "ROM reports" job does; that
+# job is the one that judges a change, this one only publishes what main
+# gives. So the pages are published even when a test left its noted
+# result: they show the row as a REGRESSION, and the run is then red after
+# publishing. A list that is wrong, or tests that could not be run, publish
+# nothing and leave the last pages up. This run is outside the red-main
+# rule (AGENTS.md): it opens no issue and stops no merge.
+#
+# A boot ROM that cannot be fetched leaves its rows not passed, with
+# "skipped" beside them (AGENTS.md, rule 10), and a warning in the run.
+#
+# The repository's Pages source must be "GitHub Actions" (Settings, Pages).
+
+name: ROM reports pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a newer push waits for the one that is being
+# published and replaces any older one still waiting.
+concurrency:
+  group: rom-reports-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the ROM reports
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CC: gcc
+      GB_ASSET_CACHE_DIR: ${{ github.workspace }}/.cache/gb-assets
+    outputs:
+      status: ${{ steps.reports.outputs.status }}
+    steps:
+      - uses: actions/checkout@v7
+      # ci.yml's asset cache, restored and never saved, as its "ROM
+      # reports" job does and for the same reason.
+      - name: Restore downloaded test assets
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ github.workspace }}/.cache/gb-assets
+            !${{ github.workspace }}/.cache/gb-assets/sdl3-*
+          key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake', 'tests/roms/*.cmake', 'tools/sameboy-compare/sameboy.cmake') }}
+          restore-keys: gb-assets-${{ runner.os }}-
+      - name: Build gb-romtest in release
+        run: |
+          cmake --preset release -DGB_SAMEBOY_COMPARE=OFF -DGB_SDL3=OFF
+          cmake --build --preset release --target gb-romtest --parallel
+      # 0: every row has its noted result. 1: a test left it; the pages
+      # are still published. 2: nothing to publish.
+      - name: Run the reports
+        id: reports
+        run: |
+          status=0
+          python3 tools/rom-report/rom_report.py --build build/release \
+            --out "$RUNNER_TEMP/site" --revision "$GITHUB_SHA" \
+            --summary "$GITHUB_STEP_SUMMARY" || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          [ "$status" -le 1 ]
+      - name: Upload the pages
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    name: Publish the ROM reports
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
+      - name: Fail if a test left its noted result
+        if: needs.build.outputs.status != '0'
+        run: |
+          echo "::error::a row of the ROM reports is a REGRESSION"
+          exit 1
