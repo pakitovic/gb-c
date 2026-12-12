@@ -964,6 +964,74 @@ in step 7 (D15), with a round trip cut in the middle of a packet.
 D20's start (the CPU held for 106 frames is the host's to do, since it
 is the host that runs the core) and D21's table.
 
+### Step 6 as built, first part: the picture and the start
+
+The second half comes in three parts: the composed picture with the
+start (this one), the palettes, attributes and mask, and the transfers
+with the border and D21's table.
+
+**The picture.** The host passes the three ICD callbacks on to the
+library: `gb_sgb_pixel()`, `gb_sgb_hreset()` and `gb_sgb_vreset()`. The
+library keeps the Game Boy's screen as SameBoy's HLE does
+(`screen_buffer`, `Core/display.c:752`, `:776`): a pixel is stored at the
+column and line it arrives on while the line count is below 144, the
+count being the 8-bit one of step 3's third part, and the picture is
+whole when the count reaches 144. After the step in which the core's
+vblank ran, the host calls `gb_sgb_frame()`, SameBoy's `GB_sgb_render()`
+(`Core/sgb.c:584-770`): a whole picture replaces the one shown, a frame
+with none keeps it, and the 256x224 picture is composed in 15-bit
+colours, the screen at column 48 and row 40 through the palette SameBoy
+starts with (`built_in_palettes[0..3]`, `sgb.c:75`, `:816-819`)
+and black around it until a border arrives. The call is made after the
+step, not inside the vblank callback: the core's vblank comes before the
+144th line's horizontal reset, in the same line-end event.
+
+**The start (D20).** The library counts its frames. `gb_sgb_holds_cpu()`
+is true for the first 106, during which the host does not run the core
+(SameBoy runs only its display with the LCD off, `GB_run()`,
+`Core/gb.c:1197`), and the picture is black until the 210th frame:
+SameBoy's `intro_animation` starts at -10 (`gb.c:1755`) and the picture
+is drawn from 200 on (`sgb.c:667`). So the gate's "from frame 200" is
+the 210th frame counted from power-on. `gb-romtest` does not hold the
+CPU: its detectors read the core, not the composed picture, and the
+budgets of the tests registered on the SGB models stand. The SDL3 player
+holds it in step 8, which also hides the sound for those 210 frames.
+
+**The bench.** `sameboy-compare picture` runs SameBoy's HLE model
+(`GB_MODEL_SGB_NTSC`, `_PAL`, `_SGB2`) against gb-c's core with the
+library as its host, both from power-on, and compares the 256x224
+picture of every frame, SameBoy's 8-bit channels cut back to the five
+bits they came from (colour correction off). SameBoy's start animation
+is not drawn, and its default border is emptied by marking every map
+entry unused (`$0300`, `sgb.c:755`), so SameBoy too shows black where no
+game has drawn. The first 209 frames run and are not compared: SameBoy
+fades its animation's buffer there. Registered on the SGB and the SGB2:
+`palette-bgp-1`, `objects-obp0` and `window-lcdc5-1` for 500 frames, and
+`icd-lcd-wait`, whose frames with the LCD off end no picture, for 800.
+Measured beside them and not registered: the other 65 synthetic ROMs
+the SGB models hold, 500 frames each, and `sgb-ext-test` for 600, with
+no difference.
+
+**A known difference: the LCD turned off inside a line.** `icd-lcd-off`
+differs at frame 214, nine pixels of line 2. SameBoy's HLE stores a
+pixel at the PPU's own column (`lcd_x`), which restarts at 0 when the
+LCD is turned on again. The ICD interface carries no such event: a line
+cut short by turning the LCD off gives no horizontal reset (step 4, as
+SameBoy's `_NO_SFC` model, `display.c:2147`), so a host keeps the column
+it had, and the first line after the LCD comes back, which has the same
+line count, starts where the cut one ended. It is the difference between
+SameBoy's two SGB models, not one of the library: the library is fed
+only what the interface gives (D7, D18). It stays as it is, and
+`icd-lcd-off` is not registered for `picture`; a commercial ROM that
+shows it would reopen it.
+
+**Tests.** `test_sgb` gains four cases (15 in all): the start's two
+counts, the picture's place, palette and black surround, a frame with no
+whole picture, and the pixel calls (a short line, a long one, an empty
+one, a vertical reset inside a line, more than two bits in a pixel,
+lines 144 to 255). Each of 12 single-line changes to the new code turns
+one red. The library has 398 of its 900 lines.
+
 ## Test lists
 
 **Gate** (Q5 and Q7 decided: D22, D24)
