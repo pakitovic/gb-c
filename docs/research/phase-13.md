@@ -1,0 +1,682 @@
+# Phase 13 research dossier — Super Game Boy and Super Game Boy 2
+
+This is the phase 13 dossier required by the phase cycle in `AGENTS.md`. It
+is written before any phase 13 code and reviewed by the maintainer first.
+It describes what a Super Game Boy adds to a Game Boy, which part of it is
+Game Boy hardware and which part is the Super NES, how SameBoy models both,
+the measurements taken for this dossier, the decisions proposed to the
+maintainer (D-numbers, decision log at the end) and the questions put to
+the maintainer one at a time (Q-numbers).
+
+**Status: reviewed, 2026-12-12.** D1–D3 come from the roadmap and from the
+maintainer's instructions for this dossier. The maintainer decided Q1–Q7
+one at a time on 2026-12-12 (D18–D24, "Decisions taken on the open
+questions"). D4–D17 are proposed here and are confirmed one at a time when
+the phase 13 code starts, as phase 11's were. No code is written before
+that.
+
+Metaphor: a Super Game Boy is a Game Boy with no screen and no buttons,
+sitting inside a cartridge that speaks to a television set through an
+interpreter. The Game Boy plays as it always did. The interpreter (the ICD2
+chip and the program the Super NES runs) watches the picture go by, listens
+to a wire the game taps messages on, and repaints what the audience sees.
+This phase builds the wire and the watching exactly, and a stand-in for the
+interpreter that does what SameBoy's does.
+
+## Sources (pinned)
+
+| Source | Pin | Used for |
+|---|---|---|
+| SameBoy | `ea667ad79aa28409f034b1fd6da7304e1844750d` | `Core/sgb.c` and `Core/sgb.h` read whole; every use of `GB_is_sgb()`, `GB_is_hle_sgb()`, `gb->sgb`, `GB_MODEL_SGB*` and `GB_MODEL_NO_SFC_BIT` in `Core/` |
+| Pan Docs | "SGB Functions": "Unlocking and Detecting SGB Functions", "Command Packet Transfers", "VRAM Transfers", "Color Palettes Overview", "Command Summary" and each command's section; "Power Up Sequence"; "Joypad Input" | Prose specification of the packet wire, the commands and the registers at `$0100` |
+| c-sp game-boy-test-roms | v7.0 (SHA-256 `b9a9d7a1…3832c`) | Mooneye `boot_*-S`, `boot_regs-sgb`, `boot_regs-sgb2`; SameSuite `sgb/` |
+| GBEmulatorShootout | `e7e6d80768bfea8139bfe1fb51e53acb508ab27a` | Its SGB model (`test.py`), `testroms/cpp/sgb-ext-test.gb` and its picture, `testroms/samesuite.py` |
+| Mooneye README | "Test naming" | `S` is "SGB and SGB2"; `-sgb` and `-sgb2` name one each |
+| bsnes | `sfc/coprocessor/icd/` (read for information, not pinned) | What a low-level host asks of the Game Boy side: pixel, hreset, vreset, P1 writes, P10–P13 |
+| gb-cycle | `docs/hardware/SGB.md`, `docs/roadmap/11-sgb.md` on the maintainer's machine | Lessons only (`AGENTS.md`) |
+| Boot ROMs | `sgb_boot.bin` SHA-256 `0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360`; `sgb2_boot.bin` SHA-256 `fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988` | Fetched, never stored (`AGENTS.md`, rule 10); the gbdev URLs are checked when the lists are written |
+
+## Where gb-c stands
+
+Measured on `main` at `b98af79`, preset `dev`.
+
+- **The API reserved the interface in phase 0 and nothing drives it.**
+  `gb_callbacks` has `icd_pixel`, `icd_hreset`, `icd_vreset` and
+  `joyp_write`, and `gb_icd_set_joyp()` is declared (`include/gb/gb.h`);
+  none has an effect. `gb_model` has no SGB value. `GB_CLOCK_HZ` is one
+  constant, 4,194,304, and the audio output module and both cartridge
+  clocks count a second with it (`GB_AUDIO_CLOCK_RATE`, `RTC_SECOND` in
+  `cart/mbc3_rtc.c`, `SECOND` in `cart/huc3.c`).
+- **The boot ROM alone carries the registers and the boot timing.** Run on
+  today's core as a DMG-B, unchanged, with `sgb_boot.bin`: Mooneye
+  `boot_regs-sgb`, `boot_div-S`, `boot_div2-S` and `boot_hwio-S` pass.
+  With `sgb2_boot.bin`: `boot_regs-sgb2` and the three `-S` tests pass.
+  Each `boot_regs` fails with the other model's boot ROM, as it must.
+- **Nothing listens on the wire.** SameSuite `sgb/command_mlt_req` and
+  `sgb/command_mlt_req_1_incrementing` fail: they need the player number
+  the Super NES side puts on P10–P13.
+- **SameBoy passes all of it.** A probe built on SameBoy `ea667ad7`
+  outside the repository, with the official boot ROMs: `boot_regs-sgb` on
+  the SGB and `boot_regs-sgb2` on the SGB2; `boot_div-S`, `boot_div2-S`
+  and `boot_hwio-S` on both; the 65 Mooneye `acceptance/` tests with no
+  suffix, `-GS` or `-S` on both, 65 of 65; both SameSuite `sgb/` tests on
+  both; and `sgb-ext-test` on the SGB, whose Game Boy picture matches the
+  shootout's `sgb-ext-test.png` shade for shade from frame 400 on (it is
+  still SameBoy's start animation at frame 200). The DMG and MGB boot
+  tests fail on SameBoy's SGB, as they must.
+- **Room in the core's files** (at the phase 12 closing, with headers):
+  joypad 208 of 250, `state.c` 573 of 600, bus 788 of 1,000, PPU 1,848 of
+  4,000. The joypad and `state.c` are the tight ones (D7, D15).
+
+## Mechanisms in scope
+
+### M1. What is Game Boy hardware and what is not
+
+An SGB cartridge holds three things (Pan Docs, "SGB Functions"; bsnes
+`icd/`):
+
+1. **The Game Boy itself:** a DMG-family CPU chip (SGB-CPU 01, or CPU SGB2)
+   with its own boot ROM, WRAM and VRAM, and the cartridge slot. It has no
+   LCD, no buttons and, on the SGB, no link port.
+2. **The ICD2 chip**, which bridges it to the Super NES: it captures the
+   LCD's pixel stream into a buffer the Super NES reads, shifts in the
+   bits the game sends on P14 and P15 into 16-byte packets, drives P10–P13
+   with the joypad data the Super NES gives it, counts the player the game
+   is asking for, and holds the Game Boy's reset line and clock divider.
+3. **The Super NES and the program it runs** (the SGB "BIOS", in a ROM on
+   the cartridge): it reads the packets, interprets the commands, repaints
+   the 160×144 picture with four colour palettes and draws the border
+   around it on a 256×224 screen. It also plays the start animation.
+
+Only (1) is the core's. (2) and (3) are a host: SameBoy offers them in two
+forms, high-level emulation inside its core (`Core/sgb.c`, the models
+`GB_MODEL_SGB_NTSC`, `_PAL` and `GB_MODEL_SGB2`) and nothing at all (the
+`_NO_SFC` models), where bsnes plays the host through the ICD callbacks.
+
+### M2. The models and their clocks
+
+SameBoy has three SGB models (`Core/model.h`): the SGB on an NTSC and on a
+PAL Super NES, and the SGB2.
+
+- **Clock.** The SGB takes its clock from the Super NES's master clock
+  divided by 5: 21,477,272 / 5 = 4,295,454 Hz on NTSC and 21,281,370 / 5 =
+  4,256,274 Hz on PAL, 2.4% and 1.5% faster than a Game Boy. The SGB2 has
+  its own crystal and runs at 4,194,304 Hz (`SGB_NTSC_FREQUENCY`,
+  `SGB_PAL_FREQUENCY`, `GB_update_clock_rate()`, `Core/gb.h`, `Core/gb.c`).
+  Nothing inside the Game Boy changes with the rate: every timer, the PPU
+  and the APU count clocks. Two things outside it do: how many clocks a
+  second of real time holds, which the frontend paces by and the audio
+  output module resamples by, and **the cartridge's real-time clock**,
+  which runs on its own 32,768 Hz crystal, so a second of it is 4,295,454
+  of an NTSC SGB's clocks (SameBoy `rtc_run()`, `Core/timing.c:425`, with
+  `GB_get_unmultiplied_clock_rate()`). The rate is therefore state the
+  core needs, not only the frontend.
+- **Boot ROM.** One each. They send the cartridge header to the Super NES
+  as six packets before the handoff (M4) and leave the SGB with A = `$01`
+  and the SGB2 with A = `$FF` (Pan Docs, "Power Up Sequence"; Mooneye
+  `boot_regs-sgb`, `boot_regs-sgb2`).
+- **Power-on RAM** (`reset_ram()`, `Core/gb.c:1454`): the SGB's WRAM, HRAM,
+  OAM and wave RAM are drawn as the DMG-B's, every case marked
+  "Unverified"; the SGB2's WRAM is `$55` XOR the AND of three draws, its
+  HRAM, OAM and wave RAM as the DMG-B's.
+
+### M3. What SameBoy's SGB CPU does differently from its DMG-B
+
+Every use of `GB_is_sgb()` and of the SGB models in `Core/`, but for the
+HLE of M5–M8:
+
+| Case | SameBoy | Note |
+|---|---|---|
+| a. Palette writes in mode 3 | `sgb_conflict_map` gives `BGP`, `OBP0` and `OBP1` `GB_CONFLICT_READ_NEW` instead of the DMG's `GB_CONFLICT_PALETTE_DMG` (`Core/sm83_cpu.c:71`) | Headed "Todo: Verify on an SGB1" |
+| b. `LCDC` writes in mode 3 | `GB_CONFLICT_SGB_LCDC`, "simplified version" of the DMG's: the value lands two clocks early with no OR of the old bit 0, and an object fetch is aborted (`Core/sm83_cpu.c:248`) | Same heading; so hack H1's pixel-0 case is not in it |
+| c. `JOYP` selection | No switching delay (`Core/memory.c:1598`) and no bounce (`Core/joypad.c:8`) | |
+| d. `JOYP` lines | From the Super NES side: with more than one player and both rows deselected, the low nibble is `$F` minus the current player (`Core/joypad.c:91-99`); on the `_NO_SFC` models the core computes nothing and the host calls `GB_icd_set_joyp()` (`Core/joypad.c:83`, `:146`) | M6 |
+| e. The WX "LCD–PPU desync" | Absent: there is no LCD (`Core/display.c:1904`) | The DMG family's lost column |
+| f. Turning the LCD on | The first frame is not skipped (`Core/memory.c:1530`) | The ICD2 captures whatever leaves the PPU |
+| g. The frame's end | The picture is handed over when LCD line 144 starts (`Core/display.c:2143`), not at the DMG's point; with the LCD off the last picture stays | M7 |
+| h. `STOP` | A stopped Game Boy sends shade 0 (`Core/display.c:752`) | |
+| i. OAM corruption reads, SGB2 only | Row `$40` uses `bitwise_glitch_quaternary_read_sgb2`, and the rows with `(row & $18) == 0` but `$40` use `bitwise_glitch_tertiary_read_2` (`Core/memory.c:207-230`). The SGB reads as the DMG-B | `oam_bug.c` already names the SGB2's wait (phase 12, D7) |
+| j. The CH3 retrigger | As the DMG-B on both; SameBoy's comment says most SGB2 units are not deterministic (`Core/apu.c:2093`) | Nothing to add |
+
+Everything else is the DMG-B: the timer, the APU, the OAM DMA, the STAT
+write (hack H2 applies), the OAM corruption writes.
+
+### M4. The packet wire
+
+The game sends a bit by pulling P14 (a 0) or P15 (a 1) low and then
+releasing both; a packet starts with both low (a reset pulse), carries 128
+bits, least significant bit of each byte first, and ends with a 0 bit
+(Pan Docs, "Command Packet Transfers"). The first byte is the command
+number times 8 plus the number of packets, 1 to 7.
+
+SameBoy's `GB_sgb_write()` (`Core/sgb.c:428`) is a state machine on the
+two bits of each `JOYP` write and the two before it: both low arms the
+write; a return to both high after one low line commits a bit; a
+command is ready when the stop bit comes with exactly the bits its length
+asks for; both low in the middle of a packet clears it. It also steps the
+player counter (M6). `sgb-ext-test` stresses exactly this machine.
+
+**The header packets.** Before the handoff the boot ROM sends the header's
+`$0104–$014F` as six packets whose first byte is `$F1`, `$F3` … `$FB`, each
+with a checksum (`command_ready()`, `Core/sgb.c:144`). SameBoy takes them only while the
+boot ROM is mapped. A bad checksum, or a header without `$03` at `$0146`
+and `$33` at `$014B`, turns every later command off (Pan Docs, "Unlocking
+and Detecting SGB Functions"), and for such a game the Super NES program
+looks the title up in a table of its own and picks one of its 32 built-in
+palettes (`palette_assignments`, `built_in_palettes`, `Core/sgb.c:75-142`;
+Q4).
+
+### M5. The commands SameBoy's HLE takes
+
+Of Pan Docs' 31 commands SameBoy acts on 17 (`command_ready()`,
+`Core/sgb.c:144-426`):
+
+| Group | Commands | State |
+|---|---|---|
+| Palettes | `PAL01`, `PAL23`, `PAL03`, `PAL12`, `PAL_SET`, `PAL_TRN` | Four palettes of four RGB555 colours, colour 0 shared; 512 palettes held by the Super NES |
+| Attributes | `ATTR_BLK`, `ATTR_LIN`, `ATTR_DIV`, `ATTR_CHR`, `ATTR_SET`, `ATTR_TRN` | A 20×18 map naming one of the four palettes per 8×8 cell; 45 stored maps ("files") |
+| Border | `CHR_TRN`, `PCT_TRN` | 256 tiles of 4 bits per pixel, a 32×32 map, three palettes of 16 colours; a pending border and a shown one |
+| Picture | `MASK_EN` | Freeze, black or colour 0 instead of the Game Boy's picture |
+| Players | `MLT_REQ` | M6 |
+| Ignored | `DATA_SND`; `SOUND` when it only mutes | Used by almost every SGB game at start |
+
+The other commands are logged and dropped: `SOUND` with an effect,
+`SOU_TRN`, `PAL_PRI`, `ATRC_EN`, `TEST_EN`, `ICON_EN`, `DATA_TRN`, `JUMP`,
+`OBJ_TRN`. `SOUND`, `SOU_TRN`, `DATA_TRN` and `JUMP` need a Super NES CPU
+and its sound chip; that is the bsnes plugin's (phase 22).
+
+**VRAM transfers.** The four `_TRN` commands carry 4 KiB each, and the
+Super NES reads it from the picture: the game draws the data as tiles on
+the screen and the ICD2's captured pixels are the bytes (Pan Docs, "VRAM
+Transfers"). SameBoy reads its captured picture three frames after the
+command (`vram_transfer_countdown = 3`, `GB_sgb_render()`,
+`Core/sgb.c:584-640`), tile by tile in screen order, two bits of each
+pixel into two bit planes. A new border fades out and in over 64 frames,
+starting 105 frames after `PCT_TRN` ("Measured on an SGB2, but might be
+off by ±2", `Core/sgb.c:638`).
+
+### M6. Players
+
+`MLT_REQ` sets one, two or four players. From then on each rising edge of
+P15 steps the current player, and a read with both rows deselected returns
+`$F` minus that player in the low nibble, which is how a game detects an
+SGB (Pan Docs, "MLT_REQ", "Unlocking and Detecting SGB Functions").
+SameBoy: `Core/sgb.c:383-390` and `:443-448`, with a "weird glitched
+increment" for the value 2 (three players), which SameSuite
+`command_mlt_req_1_incrementing` checks; the selected rows then read the
+current player's buttons (`Core/joypad.c:91-125`).
+
+### M7. The picture
+
+SameBoy keeps the Game Boy's shades in `screen_buffer`, 160×144 values of
+0 to 3 after `BGP`, `OBP0` and `OBP1`, and at each frame's end composes
+(`GB_sgb_render()`): the shown picture is the captured one unless the
+mask freezes it or the frame was incomplete; each pixel takes the palette
+its 8×8 cell names; the border's tiles are drawn around and, where a
+border pixel inside the Game Boy's window is not transparent, over it.
+gb-c's framebuffer already holds the same shades, with a fifth value for
+a switched-off LCD (`GB_PIXEL_LCD_OFF`, `docs/research/phase-9.md`, D29).
+
+### M8. The start
+
+SameBoy's HLE holds the CPU still for the first 106 frames after a reset,
+running only the PPU ("we just halt the CPU (with hacky code) until the
+correct time", `GB_run()`, `Core/gb.c:1197`), then lets the boot ROM run
+while it shows an animation of its own drawing for 200 frames and plays a
+synthesised jingle; the Game Boy's sound is silenced until the animation
+ends (`Core/apu.c:384`). The animation's logo and the default border are
+SameBoy's own artwork, not Nintendo's, and the jingle is computed in
+floating point with a random source (`render_jingle()`,
+`Core/sgb.c:870`), so it is not the same on two runs.
+
+## How SameBoy, bsnes, the shootout and Mooneye handle the SGB
+
+- **SameBoy:** the HLE lives in the core and in `GB_gameboy_t`
+  (`GB_sgb_t`, about 70 KiB, allocated with `malloc()`), and its state is
+  dumped into the save state. The host sees a finished 256×224 picture in
+  its own pixel format.
+- **bsnes:** its `ICD` object owns the packet shift register, the player
+  counter and the pixel buffer, and calls SameBoy's `_NO_SFC` core only
+  through the three ICD callbacks, the `JOYP` write callback and
+  `GB_icd_set_joyp()`. The commands are interpreted by the real SGB
+  program running on the emulated Super NES.
+- **GBEmulatorShootout:** one SGB model. Three tests: SameSuite's two
+  `sgb/` ROMs (registers) and `cpp/sgb-ext-test.gb` (picture, black and
+  white). It gives SameBoy `sgb_boot.bin` and comments out Mooneye's
+  `boot_regs-sgb` and `-sgb2`.
+- **Mooneye:** `boot_regs-sgb` and `boot_regs-sgb2` name one model each;
+  `boot_div-S`, `boot_div2-S` and `boot_hwio-S` both; the `-GS` and
+  unsuffixed tests pass on every pre-CGB model.
+
+### Other emulators, read for Q2 (2026-12-12)
+
+Read for information, at the commits named; none is an oracle here.
+
+| Emulator | SGB | Where the Super NES side lives | SGB-specific CPU or PPU behaviour |
+|---|---|---|---|
+| docboy `63fba7b` | None: only the header's SGB flag is named | — | — |
+| bsnes `11fa5e7` | Low level: the real SGB program on its Super NES | Its `ICD` object owns the packet register and the player counter, which the Super NES sets through a register (`icd/io.cpp:59`) | SameBoy's `_NO_SFC` core, so SameBoy's cases of M3 |
+| mGBA `6a2c66e` | HLE inside its core; one rate, 4,295,454 Hz; the model guessed from the header | `gb/video.c`, `renderers/software.c`, with `malloc()` | None in mode 3: its renderer draws by line segments with one behaviour for every model |
+| Gambatte (`gambatte-core` `5a41a68`) | HLE inside its core, `mem/sgb.cpp`, 1,048 lines, with an SPC700 for `SOUND` and `SOU_TRN` | Inside | None: its PPU is the DMG's |
+| GBE+ `4db249f` | A second copy of its DMG core, `src/sgb/`, 9,274 lines | Inside that copy | None: a scanline renderer; its transfers read VRAM, not the picture |
+| gb-cycle | A host shell around the shared core, 7,877 lines | Outside the core | None named |
+
+Two things follow. No emulator but SameBoy gives the SGB's CPU a mode 3
+behaviour of its own, so there is no second opinion on cases a and b of
+M3: the choice is SameBoy's SGB or SameBoy's DMG-B, neither verified on an
+SGB. And the one low-level SGB emulator in wide use, bsnes, runs SameBoy's
+core, so SameBoy's SGB CPU is what SGB software is in practice tested
+against. The shootout's result pages could not be reached from the
+research environment; its SGB-capable emulators are ares, BDM, BGB,
+Gambatte, GSE, KiGB, mGBA, no$gmb, SameBoy and VBA-M (`emulators/*.py`).
+
+## Pitfalls gb-cycle hit (lessons only)
+
+- It built the SGB as a "host shell" around an unchanged core, and that
+  held. But the shell grew to 7,877 lines, most of it state and traces for
+  commands that do nothing without a Super NES (`OBJ_TRN`, `ICON_EN`
+  suppression, packet "busy" windows, diagnostic request records).
+- Its two slices for `SOUND`/`SOU_TRN` and `DATA_TRN`/`JUMP` were dropped
+  as "inconclusive": they need a whole Super NES.
+- A `_TRN` transfer that copied `$8000–$8FFF` instead of reading the
+  picture broke Donkey Kong, which uses signed tile addressing; and Space
+  Invaders ends a transfer with the LCD off, so the last complete picture
+  must be kept.
+- It reports that public test ROMs cover the packet wire and `MLT_REQ`
+  only; everything else was checked with synthetic tests.
+
+## Decisions
+
+D1–D3 are the maintainer's. D4–D17 are proposed here and confirmed one at
+a time when the code starts.
+
+### D1. Scope (maintainer, roadmap)
+
+The SGB and SGB2 CPU models with their clocks and boot ROMs, command
+packets over P1, the ICD interface tested with a fake host, the Super NES
+side in HLE as SameBoy does, and the 256×224 picture in the SDL3 player.
+The SGB2's link connector waits for phase 14; a low-level Super NES waits
+for phase 22.
+
+### D2. SameBoy is the default (maintainer)
+
+Where a choice is open, gb-c follows SameBoy. Q2 asks how far that goes
+for the cases SameBoy itself marks unverified.
+
+### D3. The SGB tests run on the SGB (maintainer, 2026-12-11)
+
+A test that names the Super Game Boy (Mooneye's `S`, SameSuite `sgb/`,
+`sgb-ext-test`) is registered on the SGB, NTSC, and not on the SGB2 or on
+PAL. The SGB2 keeps the one test that names it, `boot_regs-sgb2`, and what
+Q5 decides.
+
+### D4. Three models, the rate inside the model
+
+`gb_model` gains `GB_MODEL_SGB_NTSC`, `GB_MODEL_SGB_PAL` and
+`GB_MODEL_SGB2`, with `GB_MODEL_SGB` a name for the NTSC one, as SameBoy's.
+PAL and NTSC are two models and not a frontend setting because the
+cartridge clock's second depends on the rate (M2). A new call,
+`gb_clock_rate(model)`, gives the clocks in a second; `GB_CLOCK_HZ` stays
+as the Game Boy's. The MBC3's and HuC3's second, the frontend's pacing and
+the audio output module's resampling take the model's rate; inside the
+core nothing else changes.
+
+### D5. Boot ROMs, power-on RAM and the state at `$0100`
+
+`sgb_boot.bin` and `sgb2_boot.bin` join `tests/roms/bootroms.cmake` with
+their SHA-256, fetched and never stored. The core does not check which
+boot ROM it is given (phase 12, D9). Power-on RAM follows `reset_ram()`
+(M2). The post-boot state of each model is dumped from SameBoy and
+committed, as the MGB's was, and regenerated by a test.
+
+### D6. The core's SGB cases, each behind a comparison
+
+Cases a to j of M3 enter where each mechanism lives, read from the model
+(phase 12, D8), each with a `sameboy-compare` ROM or a unit test that turns
+red without it, as the MGB's cases did (phase 12, D12). Subject to Q2.
+
+### D7. The ICD interface is how the core meets its host, always
+
+On an SGB model the core computes no joypad lines of its own:
+`gb_set_joypad()` has no effect, P10–P13 are what the host last gave
+`gb_icd_set_joyp()`, a falling line raises the joypad interrupt
+(`GB_icd_set_joyp()`, `Core/joypad.c:146`), and every `JOYP` write
+reaches `joyp_write`, from inside which the host may call
+`gb_icd_set_joyp()`. That is SameBoy's `_NO_SFC` core, and it is the only
+SGB core gb-c has: the HLE of D8 is one host and bsnes will be another.
+
+`icd_pixel`, `icd_hreset` and `icd_vreset` are driven too. The core calls
+`icd_pixel` 160 times and then `icd_hreset` when a line's mode 3 ends,
+from its framebuffer, instead of once per pixel from the FIFO: the order a
+host sees is the same, and the hot loop gains no branch (`AGENTS.md`,
+"Timing model"). `icd_vreset` comes where SameBoy's does.
+
+A **fake host** in the unit tests records every call and checks them:
+160 pixels per line and 144 lines per frame, equal to the framebuffer; a
+`joyp_write` per write with its value; the interrupt on a falling line
+and none on a rising one; nothing called on a model that is not an SGB.
+
+### D8. The Super NES side is a library outside the core (Q1, decided: D18)
+
+`src/sgb/` with `include/gb/gb_sgb.h`, as `src/audio/` is for sound: the
+packet machine, the header packets, the player counter, the 17 commands,
+the transfers and the composition of the 256×224 picture, in portable
+integer C with no allocation, its state in a struct the frontend holds.
+It is fed by `joyp_write` and by the finished framebuffer at each frame's
+end, and it answers through `gb_icd_set_joyp()`. Its output is a 256×224
+buffer of RGB555 colours, which the frontend converts as it does the
+DMG's shades; SameBoy's colour correction curve is the frontend's.
+
+Its pieces follow SameBoy function by function, rewritten in standard C:
+`GB_sgb_write()` has GNU `?:`, `command_ready()` reads packets through
+packed structs and `*(uint16_t *)`, which rules 1 and 4 forbid.
+
+### D9. The header reaches the library through the wire, or by hand
+
+With a boot ROM the library hears the six header packets (M4). From the
+post-boot state there is no boot ROM to send them, so the frontend hands
+the library the same 80 header bytes with one call, and the library
+treats them as the packets' payload. The core never looks at the header
+for this.
+
+### D10. What the library leaves out
+
+`SOUND`, `SOU_TRN`, `DATA_TRN`, `JUMP`, `OBJ_TRN`, `PAL_PRI`, `ATRC_EN`,
+`TEST_EN` and `ICON_EN`, as SameBoy; no packet "busy" windows and no
+diagnostic records (gb-cycle's lesson). The jingle stays out in every
+answer to Q3: it is not deterministic.
+
+### D11. The transfers read the last complete picture
+
+The library keeps its own copy of the last complete 160×144 picture and a
+`_TRN` reads that copy three frames after its command, as SameBoy's
+`screen_buffer`; a frame with the LCD off (`GB_PIXEL_LCD_OFF`) leaves the
+copy as it was (M3 g; gb-cycle's Space Invaders lesson).
+
+### D12. The bench
+
+- `gb_rom_test()` and the three tools take `sgb`, `sgb-pal` and `sgb2` in
+  `MODELS` and `--model`; on those models `tools/common` attaches the
+  library, with the input script feeding player 1.
+- `gb_mooneye_test()` learns the suffixes: no suffix, `-GS` and `-S` add
+  `sgb`; `-sgb` is `sgb` alone and `-sgb2` is `sgb2` alone (D3).
+- The `framebuffer` detector keeps judging the Game Boy's 160×144 shades,
+  which is what `sgb-ext-test.png` shows.
+- `tools/sameboy-compare` runs SameBoy's HLE models against gb-c with the
+  library: `frames` compares the composed 256×224 picture, RGB555 against
+  SameBoy's with its colour correction off, and the trace comparison
+  works as on the other models. The 106 frames SameBoy holds the CPU (M8)
+  are handled as Q3 decides.
+
+### D13. The gate's own ROMs
+
+Synthetic `sameboy_frames` ROMs, generated by the tool as phase 12's
+`LCDC` family was: one per command group of M5, sending real packets and
+drawing real transfers, so every command the library takes has a test
+that turns red without it; one writing `BGP` and `LCDC` in mode 3 for
+cases a and b of M3. Public test ROMs cover only the wire and `MLT_REQ`.
+
+### D14. Hacks
+
+H2 (the `STAT` write) applies to the SGB models, as SameBoy's
+`GB_CONFLICT_STAT_DMG` is in `sgb_conflict_map`. H1 does not: SameBoy's
+SGB `LCDC` write has no pixel-0 case and aborts the object fetch at once.
+The first pixel's rule (phase 12, D19) and the `LCDC.5` clear (D25) stay
+with the DMG models: the SGB's oracle is SameBoy, as the MGB's.
+
+### D15. Save states
+
+The core's state gains what D7 adds (the four ICD lines), behind the
+model, so a DMG or MGB state keeps its bytes and its committed digest. The
+library serialises its own state field by field with explicit byte
+order, and the envelope carries it as a second block that only an SGB
+state has. The format's version does not change; a state without the
+block is refused on an SGB model and a state with it on any other. The
+round trip of phase 11 runs on one ROM per SGB model, cut while a packet
+and a transfer are in flight.
+
+### D16. Budgets
+
+A row for the library in `AGENTS.md`: `src/sgb/` with its header, 900
+lines, strict. SameBoy's `sgb.c` has 947 with its animation and jingle,
+about 770 without. The core's rows do not move; if the joypad's 250 does
+not hold the ICD lines, the work stops and the maintainer is asked.
+
+### D17. Order of the work
+
+1. Lists and bench: the models in `MODELS` and `--model`, the boot ROM
+   sources, the Mooneye suffixes, `sameboy-compare` on the SGB models; every
+   new test registered and pending.
+2. The models in the core: `gb_model`, `gb_clock_rate()`, the cartridge
+   clocks' second, power-on RAM, the post-boot states (D4, D5).
+3. The core's SGB cases (D6), one comparison each.
+4. The ICD interface and the fake host (D7).
+5. The library, first half: the wire, the header packets, the players
+   (M4, M6). SameSuite `sgb/` and `sgb-ext-test` pass here.
+6. The library, second half: palettes, attributes, transfers, mask, border
+   and composition (M5, M7), against D13's ROMs.
+7. Save states (D15).
+8. The SDL3 player (Q6).
+9. Closing: the commercial ROMs, the dossier review, the held-out run.
+
+Steps 3 and 4 touch different files and may go in parallel if the
+maintainer allows it; so may 5–6 and 8 once 4 is merged.
+
+## Test lists
+
+**Gate** (Q5 and Q7 decided: D22, D24)
+
+- SGB: Mooneye `boot_regs-sgb`, `boot_div-S`, `boot_div2-S`,
+  `boot_hwio-S`, with the boot ROM and from the post-boot state, and the
+  Mooneye tests with no suffix or `-GS`; SameSuite `sgb/command_mlt_req`
+  and `sgb/command_mlt_req_1_incrementing`; CasualPokePlayer
+  `sgb-ext-test` against the shootout's picture; `dmg-acid2`.
+- SGB: `tools/sameboy-compare` finds no divergence on the SGB boot ROM
+  from `$0000` and on Blargg `cpu_instrs` from the handoff; D13's
+  synthetic ROMs show no differing frame of the composed picture; each
+  case of M3 has a test that turns red without it.
+- SGB2: Mooneye `boot_regs-sgb2` with the boot ROM and from the post-boot
+  state, `boot_div-S`, `boot_div2-S` and `boot_hwio-S`; `tools/sameboy-compare`
+  finds no divergence on the SGB2 boot ROM from `$0000`; its power-on WRAM
+  and its two OAM corruption reads each have a comparison with SameBoy's
+  SGB2 that turns red without them (D22).
+- SGB PAL: a unit test that it is the SGB but for its rate, and one that a
+  cartridge clock's second is the model's rate on each of the three.
+- The fake host's unit tests (D7); unit tests for the packet machine, each
+  command and the composition, each citing its source.
+- Every SGB model: the state round trip, its SHA-256 the same on all seven
+  CI targets.
+- Local commercial ROMs compared with SameBoy's SGB frame by frame on the
+  composed picture, `skipped` in CI: Donkey Kong, Kirby's Dream Land 2,
+  Pokémon Azul, Wario Blast and Tetris (D24).
+- Every test registered before this phase keeps its verdict, and the
+  committed state digests do not change.
+
+**Held-out** (D24): Mario's Picross, Street Fighter II, Killer Instinct,
+Mega Man V, Mole Mania and Space Invaders, local, compared with SameBoy's
+SGB on the composed picture; the state round trip on a ROM outside the
+gate's list; SameSuite's two `sgb/` ROMs on the SGB2 and on the SGB PAL.
+
+## Open questions (put to the maintainer one at a time; all decided)
+
+### Q1. Where the Super NES side lives
+
+- **(a) Recommended:** a library outside the core, `src/sgb/` (D8). The
+  core stays a Game Boy; the same ICD interface serves this library now
+  and bsnes in phase 22, so it is tested twice; the 70 KiB of state and
+  the border's composition stay out of `gb_core_t` and of `state.c`,
+  which has 27 lines left. The cost: the save state has two blocks, and
+  every tool wires the library on an SGB model.
+- (b) Inside the core, as SameBoy: `src/core/sgb.c`, its state in
+  `gb_core_t`. One block in the save state and nothing to wire. The core
+  then holds a piece of a Super NES, the ICD callbacks are exercised only
+  by the fake host until phase 22, and `state.c` needs a new figure.
+
+### Q2. SameBoy's unverified SGB cases
+
+SameBoy marks the SGB's palette and `LCDC` write landing "Todo: Verify on
+an SGB1" and its power-on RAM "Unverified" (M2, M3 a and b). `AGENTS.md`
+lets a behaviour into a model other than the DMG-B only on a hardware
+reference of that model, and named SameBoy the MGB's oracle in phase 12.
+
+- **(a) Recommended:** SameBoy is the oracle of the SGB and the SGB2, as
+  of the MGB: every case of M3 enters, each behind a comparison, and the
+  dossier records which ones SameBoy calls unverified. `AGENTS.md` gets
+  the sentence. Frame comparisons with SameBoy's SGB then hold on any ROM.
+- (b) Only the cases with evidence of their own enter (c to i); a and b
+  stay as the DMG-B's. A game that writes a palette in mode 3 then differs
+  from SameBoy's SGB by a pixel or two per write, and each such ROM needs
+  an analysis.
+
+### Q3. What the SGB shows and does before the game
+
+- **(a) Recommended:** SameBoy's timing and none of its artwork. The
+  library holds the core for the first 106 frames and hides the Game
+  Boy's picture and sound until frame 200, as SameBoy, showing black; no
+  jingle; the border is black until the game sends one. Frame for frame
+  the same as SameBoy from frame 200 on, with nothing copied and nothing
+  that is not deterministic.
+- (b) As (a), with SameBoy's default border and logo animation, which are
+  its own drawings under its MIT licence, credited. About 10 KiB of
+  tables; the picture then matches SameBoy from frame 0.
+- (c) No wait at all: the game starts at once on a black border. Simpler,
+  but every comparison with SameBoy needs its frames shifted by 106, and
+  it is neither SameBoy nor the hardware.
+
+### Q4. The built-in palettes by title
+
+For a game that is not an SGB game the Super NES program picks a palette
+by the title in the header packets, from a table of 26 titles and 32
+palettes inside the SGB's own ROM (M4). Rule 3 forbids detecting ROMs to
+change behaviour; this is the emulated machine's own table, fed by what
+the boot ROM sends, and it would live in the library, outside the core.
+
+- **(a) Recommended:** the table enters the library as SameBoy has it,
+  cited, with a unit test per row and a note in `AGENTS.md` beside rule 3
+  saying why it is not a detection. Tetris, Zelda or Metroid II then look
+  on gb-c's SGB as on SameBoy's.
+- (b) No table: every such game gets the default palette. Rule 3 stays
+  without a note; those games differ from SameBoy's SGB in colour only.
+
+### Q5. How far the SGB2 goes
+
+- **(a) Recommended:** as the MGB in phase 12: its boot ROM, its
+  post-boot state, its power-on WRAM, its two OAM corruption reads (M3 i)
+  each behind a comparison with SameBoy's SGB2, its rate and its state
+  round trip. No other list runs on it (D3).
+- (b) The SGB2 is the SGB with its own boot ROM and rate; the OAM reads
+  and WRAM wait until something needs them.
+
+### Q6. The SDL3 player
+
+- **(a) Recommended:** the "Model" entry gains "Super Game Boy (NTSC)",
+  "Super Game Boy (PAL)" and "Super Game Boy 2", each paired with its
+  boot ROM by SHA-256; a "Border" entry, on or off, on being a 256×224
+  picture and off the 160×144 window with the SGB's colours; players 2 to
+  4 on the second to fourth gamepads, player 1 as today; pacing and
+  resampling at the model's rate.
+- (b) As (a) without players 2 to 4: `MLT_REQ` is tested in the bench
+  only.
+
+### Q7. The commercial ROMs and the held-out tests
+
+From the maintainer's folder, compared with SameBoy's SGB on the composed
+picture from power-on, each with an input script that reaches play.
+
+- **(a) Recommended. Gate:** Donkey Kong (border, palettes, attribute
+  files, `SOUND` ignored), Kirby's Dream Land 2 (border and palettes),
+  Pokémon Azul (`PAL_SET`, `ATTR_SET`, `MASK_EN`), Wario Blast
+  (`MLT_REQ`, four players) and Tetris (not an SGB game: the built-in
+  palette, if Q4 says so). **Held-out:** Mario's Picross, Street Fighter
+  II, Killer Instinct (two players), Mega Man V, Mole Mania and Space
+  Invaders (which asks for `JUMP`; SameBoy drops it and the Game Boy game
+  must still run), the state round trip on a ROM outside the gate's list,
+  and SameSuite's two `sgb/` ROMs on the SGB2 and on PAL.
+- (b) Another list, named by the maintainer.
+
+## Decisions taken on the open questions
+
+Each was put to the maintainer with its options and a recommendation, and
+answered on 2026-12-12.
+
+### D18. The Super NES side is a library outside the core (Q1)
+
+Option (a): `src/sgb/` with `include/gb/gb_sgb.h`, as D8 describes, under
+a strict row of 900 lines (D16). The core's SGB is always what SameBoy
+calls a `NO_SFC` model, and it meets the library, the fake host and, in
+phase 22, bsnes through the same ICD interface (D7).
+
+### D19. SameBoy is the oracle of the SGB and the SGB2 (Q2)
+
+Option (a): every case of M3 enters, each behind a comparison, the ones
+SameBoy marks "Todo: Verify on an SGB1" or "Unverified" included (the
+palette and `LCDC` write landing, the SGB's power-on RAM); this dossier
+records which they are. Before deciding, the maintainer asked how other
+emulators handle the SGB ("Other emulators, read for Q2"): none but
+SameBoy gives the SGB CPU a behaviour of its own in mode 3, and bsnes
+runs SameBoy's core. `AGENTS.md` gets the sentence beside the MGB's.
+
+### D20. The start keeps SameBoy's timing and none of its artwork (Q3)
+
+Option (a): the CPU is held for the first 106 frames and the Game Boy's
+picture and sound are hidden until frame 200, as SameBoy (M8), with a
+black picture and border in place of its animation and no jingle. The
+border stays black until the game sends one. From frame 200 on gb-c's SGB
+is frame for frame SameBoy's.
+
+### D21. The built-in palettes by title enter the library (Q4)
+
+Option (a): the table of titles and palettes of the SGB's own program
+(M4) lives in `src/sgb/` as SameBoy has it, cited, with a unit test per
+row. It is fed only by the header packets the boot ROM sends over `P1`
+(or by D9's call), never by the core or a tool looking at the ROM, and
+`AGENTS.md` says so beside rule 3.
+
+### D22. The SGB2 goes as far as SameBoy's (Q5)
+
+Option (a): as the MGB in phase 12. Its boot ROM, its post-boot state,
+its power-on WRAM, its two OAM corruption reads (M3 i), its rate and its
+state round trip, each case behind a comparison with SameBoy's SGB2. No
+other list runs on it (D3).
+
+### D23. The SDL3 player (Q6)
+
+Option (a): three entries under "Model" ("Super Game Boy (NTSC)", "Super
+Game Boy (PAL)", "Super Game Boy 2"), each paired with its boot ROM by
+SHA-256; a "Border" entry, on (256×224) or off (160×144 with the SGB's
+colours); players 2 to 4 on the second to fourth gamepads, player 1 as
+today; pacing and resampling at the model's rate.
+
+### D24. The commercial ROMs and the held-out tests (Q7)
+
+Option (a). Gate: Donkey Kong, Kirby's Dream Land 2, Pokémon Azul, Wario
+Blast and Tetris, each with an input script that reaches play and a frame
+count fixed after measuring. Held-out: Mario's Picross, Street Fighter
+II, Killer Instinct, Mega Man V, Mole Mania and Space Invaders, the state
+round trip on a ROM outside the gate's list, and SameSuite's two `sgb/`
+ROMs on the SGB2 and on the SGB PAL. All local ROMs are `skipped` in CI
+and checked on the maintainer's machine.
+
+## Amendments applied by this change
+
+- `docs/ROADMAP.md`: phase 13 detailed with its scope, deliverables and
+  gate, from D1–D24.
+- `AGENTS.md`: SameBoy named the oracle of the SGB and the SGB2 (D19); the
+  note beside rule 3 on the SGB program's palette table (D21); the budget
+  row for `src/sgb/`, 900 lines, strict (D16, D18).
+
+## Decision log
+
+| # | Decision | Taken |
+|---|---|---|
+| D1 | Scope | Maintainer, roadmap (2026-12-10) |
+| D2 | SameBoy is the default | Maintainer, standing |
+| D3 | The SGB tests run on the SGB, NTSC, not on the SGB2 | Maintainer, 2026-12-11 |
+| D4–D17 | Proposed | Confirmed one at a time when the code starts |
+| D18 | Q1: the Super NES side is a library outside the core, `src/sgb/` | Maintainer, 2026-12-12 |
+| D19 | Q2: SameBoy is the oracle of the SGB and the SGB2, its unverified cases included | Maintainer, 2026-12-12 |
+| D20 | Q3: SameBoy's start timing, no animation, border or jingle | Maintainer, 2026-12-12 |
+| D21 | Q4: the built-in palettes by title, in the library | Maintainer, 2026-12-12 |
+| D22 | Q5: the SGB2 as far as SameBoy's, as the MGB | Maintainer, 2026-12-12 |
+| D23 | Q6: the SDL3 player: three models, the border, players 2 to 4 | Maintainer, 2026-12-12 |
+| D24 | Q7: the commercial ROMs of the gate and the held-out list | Maintainer, 2026-12-12 |

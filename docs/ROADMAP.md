@@ -387,11 +387,46 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 
 ---
 
+## Phase 13 — SGB and SGB2 `[~]`
+
+**Scope:** the Super Game Boy as two parts. The Game Boy part is three models of the core: the SGB on its NTSC and PAL clocks (21,477,272 / 5 and 21,281,370 / 5 Hz) and the SGB2 on 4,194,304 Hz, with their boot ROMs, power-on RAM, post-boot states and every case SameBoy's SGB CPU has apart from its DMG-B (palette and `LCDC` writes in mode 3, no `JOYP` selection delay, the `JOYP` lines driven by the host, the first frame after the LCD turns on, the SGB2's OAM corruption reads; `docs/research/phase-13.md`, M3). The core's SGB is always what SameBoy calls a `NO_SFC` model: it meets its host only through the ICD interface phase 0 reserved (pixel, hreset, vreset, `P1` writes, the joypad lines). The Super NES part is a library outside the core, `src/sgb/`, which does in HLE what SameBoy's `Core/sgb.c` does: the packet wire, the header packets, `MLT_REQ`, palettes, attributes, the transfers, `MASK_EN`, the border and the 256×224 picture (maintainer's decision, 2026-12-12; D18). SameBoy is the oracle of both models, its unverified cases included (D19). The SGB's tests run on the SGB NTSC, not on the SGB2 or PAL (maintainer's decision, 2026-12-11; D3). Left out: `SOUND`, `SOU_TRN`, `DATA_TRN`, `JUMP` and the other commands that need a Super NES, as SameBoy leaves them, and SameBoy's start animation, default border and jingle (D10, D20). The SGB2's link connector gets a peer in phase 14; the SGB has none. Research dossier: `docs/research/phase-13.md`.
+
+**Depends on phase 12:** the model as state of the core, `MODELS` in the test lists and one boot ROM per model. On phase 11: the state round trip of each new model, and the library's state as a block of its own in the envelope. On phase 7: a cartridge clock's second is counted in the model's clocks, so the rate is the model's (D4).
+
+**Deliverables**
+- Research dossier `docs/research/phase-13.md`, reviewed by the maintainer (Q1–Q7 decided, D18–D24); D4–D17 are confirmed one at a time when the code starts.
+- `gb_model` with `GB_MODEL_SGB_NTSC` (`GB_MODEL_SGB` an enumerator equal to it), `GB_MODEL_SGB_PAL` and `GB_MODEL_SGB2`, and the clock rate read from the model by the core, the cartridge clocks, the output module and the frontends (D4).
+- `sgb_boot.bin` and `sgb2_boot.bin` fetched from the pinned source with SHA-256, never stored; power-on RAM and the post-boot states from SameBoy (D5).
+- The core's SGB cases, each behind a comparison with SameBoy's SGB or SGB2 or a unit test citing its line (D6, D19, D22).
+- The ICD interface live on the SGB models and tested with a fake host: `gb_set_joypad()` has no effect on them, the lines come from `gb_icd_set_joyp()` (D7).
+- The library `src/sgb/` with `include/gb/gb_sgb.h`, in portable integer C with no allocation, its state held by the frontend, rewritten from SameBoy function by function in standard C (D8); the header by the wire or, for a start with no boot ROM, by a call (D9); the transfers read the last complete picture three frames later, as SameBoy (D11); the built-in palettes by title (D21); the start with SameBoy's timing, the CPU held 106 frames and the picture and sound hidden until frame 200, on a black picture (D20).
+- Bench: `sgb`, `sgb-pal` and `sgb2` in `MODELS` and `--model`, Mooneye's `-S`, `-sgb` and `-sgb2` suffixes, `tools/sameboy-compare` on the SGB models and its frame comparison on the composed 256×224 picture (D12); synthetic `sameboy_frames` ROMs for each group of commands (D13).
+- Save states: the ICD lines in the core's state, the library's state as its own block in the envelope, a state of another model refused, the format's version unchanged (D15).
+- SDL3 frontend: "Super Game Boy (NTSC)", "Super Game Boy (PAL)" and "Super Game Boy 2" under "Model", each paired with its boot ROM by SHA-256; a "Border" entry, on (256×224) or off (160×144 with the SGB's colours); players 2 to 4 on the second to fourth gamepads; pacing and resampling at the model's rate (D23).
+- A budget row for `src/sgb/` in `AGENTS.md`: 900 lines, strict (D16).
+
+**Gate**
+- [ ] SGB: Mooneye `boot_regs-sgb`, `boot_div-S`, `boot_div2-S` and `boot_hwio-S`, with the boot ROM and from the post-boot state, and the Mooneye tests with no suffix or `-GS`; `dmg-acid2`.
+- [ ] SGB: `tools/sameboy-compare` finds no divergence on the SGB boot ROM from `$0000` and on Blargg `cpu_instrs` from the `$0100` handoff, and each case of M3 has a test that turns red without it.
+- [ ] SGB2: Mooneye `boot_regs-sgb2` and the three `-S` tests, with the boot ROM and from the post-boot state; no divergence from SameBoy's SGB2 on its boot ROM; its power-on WRAM and its two OAM corruption reads each behind a comparison that turns red without them (D22).
+- [ ] SGB PAL: a unit test shows it is the SGB but for its rate, and another that a cartridge clock's second is the model's rate on each of the three models.
+- [ ] The ICD interface: the fake host's unit tests (each callback's count and order in a frame, the joypad lines, no effect of `gb_set_joypad()`), each citing its source.
+- [ ] The library: SameSuite `sgb/command_mlt_req` and `sgb/command_mlt_req_1_incrementing`, and CasualPokePlayer `sgb-ext-test` against GBEmulatorShootout's picture; unit tests for the packet machine, the header packets, each command, the built-in palettes and the composition, each citing its source.
+- [ ] `tools/sameboy-compare frames` finds no differing frame of the composed picture on D13's synthetic ROMs, from frame 200.
+- [ ] `tools/sameboy-compare frames` finds no differing frame of the composed picture against SameBoy's SGB on five local commercial ROMs, each with an input script that reaches play and a frame count fixed in the dossier: Donkey Kong, Kirby's Dream Land 2, Pokémon Azul, Wario Blast and Tetris; `skipped` in CI and checked on the maintainer's machine (D24).
+- [ ] Every SGB model: the state round trip of phase 11, core and library, its SHA-256 the same on all seven CI targets; unit tests for the refusal of a state of another model.
+- [ ] Every test registered before this phase keeps its verdict, and the committed state digests do not change.
+- [ ] The three models, the border and players 2 to 4 checked on the maintainer's machine against the dossier's checklist.
+- [ ] Dossier review done.
+- [ ] **Held-out** tests run at the end (D24): Mario's Picross, Street Fighter II, Killer Instinct, Mega Man V, Mole Mania and Space Invaders compared with SameBoy's SGB on the composed picture (local, `skipped` in CI); the state round trip on a ROM outside the gate's list; SameSuite's two `sgb/` ROMs on the SGB2 and on the SGB PAL. Failures are analysed by mechanism; debugged tests become normal gate tests.
+- [ ] `src/sgb/` within its 900 lines, the joypad, bus, PPU and `state.c` within theirs, and the SDL3 frontend's size reported against its indicative 6,500 (`AGENTS.md`).
+
+---
+
 ## Later phases (detailed when reached)
 
 One feature per phase, however small. Phases 5–22 were numbered on 2026-12-03 to keep whole numbers in order (old 4b → 5, 5 → 8, 6 → 7, 7 → 9, 8 → 17, 9 → 21, 10 → 22); the documents were updated to match. On 2026-12-10 the DMG uncommon mappers became phase 10 and save states phase 11, the rest moving up by two (maintainer's decision); the documents were updated again. The same day the models and revisions phase (the MGB, DMG-0 and DMG-C) became phase 12 and the SGB phase 13, ahead of the link-port peripherals, which move to 14–17 (maintainer's decision, `docs/research/dmg-revisions.md`, "Decisions of 2026-12-10"); the documents were updated to match.
 
-- **Phase 13 — SGB and SGB2:** the SGB CPU models, their clocks (NTSC and PAL) and boot ROMs, command packets over `P1`, the ICD interface tested with a fake host, and the SNES side in HLE (borders, palettes, `ATTR_*`, `MLT_REQ` multiplayer) as SameBoy does (`Core/sgb.c`), on phase 12's models. The SDL3 frontend draws the 256×224 border. The SGB2's link connector gets a peer in phase 14; the SGB has none.
 - **Phase 14 — Game Link:** the serial port with an external clock, and two `gb_core_t` instances linked through the public API with a bit-level endpoint (`docs/research/phase-3.md`, D3), with an SGB2 linked to a DMG among its cases. Before it starts, one core's speed is measured against real time on a commercial ROM, and the cores meet only at serial events, never at every cycle (`docs/research/link-performance-notes.md`).
 - **Phase 15 — Four Player Adapter (DMG-07)** on the link port, for two to four players, with four cores and the hub in one process (`docs/research/link-performance-notes.md`).
 - **Phase 16 — Game Boy Printer** on the link port.
