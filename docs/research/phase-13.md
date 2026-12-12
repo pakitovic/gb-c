@@ -246,6 +246,28 @@ floating point with a random source (`render_jingle()`,
   `boot_div-S`, `boot_div2-S` and `boot_hwio-S` both; the `-GS` and
   unsuffixed tests pass on every pre-CGB model.
 
+### Other emulators, read for Q2 (2026-12-12)
+
+Read for information, at the commits named; none is an oracle here.
+
+| Emulator | SGB | Where the Super NES side lives | SGB-specific CPU or PPU behaviour |
+|---|---|---|---|
+| docboy `63fba7b` | None: only the header's SGB flag is named | — | — |
+| bsnes `11fa5e7` | Low level: the real SGB program on its Super NES | Its `ICD` object owns the packet register and the player counter, which the Super NES sets through a register (`icd/io.cpp:59`) | SameBoy's `_NO_SFC` core, so SameBoy's cases of M3 |
+| mGBA `6a2c66e` | HLE inside its core; one rate, 4,295,454 Hz; the model guessed from the header | `gb/video.c`, `renderers/software.c`, with `malloc()` | None in mode 3: its renderer draws by line segments with one behaviour for every model |
+| Gambatte (`gambatte-core` `5a41a68`) | HLE inside its core, `mem/sgb.cpp`, 1,048 lines, with an SPC700 for `SOUND` and `SOU_TRN` | Inside | None: its PPU is the DMG's |
+| GBE+ `4db249f` | A second copy of its DMG core, `src/sgb/`, 9,274 lines | Inside that copy | None: a scanline renderer; its transfers read VRAM, not the picture |
+| gb-cycle | A host shell around the shared core, 7,877 lines | Outside the core | None named |
+
+Two things follow. No emulator but SameBoy gives the SGB's CPU a mode 3
+behaviour of its own, so there is no second opinion on cases a and b of
+M3: the choice is SameBoy's SGB or SameBoy's DMG-B, neither verified on an
+SGB. And the one low-level SGB emulator in wide use, bsnes, runs SameBoy's
+core, so SameBoy's SGB CPU is what SGB software is in practice tested
+against. The shootout's result pages could not be reached from the
+research environment; its SGB-capable emulators are ares, BDM, BGB,
+Gambatte, GSE, KiGB, mGBA, no$gmb, SameBoy and VBA-M (`emulators/*.py`).
+
 ## Pitfalls gb-cycle hit (lessons only)
 
 - It built the SGB as a "host shell" around an unchanged core, and that
