@@ -779,10 +779,99 @@ bit 2.
 lines (above), and that count is state the core does not hold: it
 decides when the core's own frame ends on an SGB model, which no ICD
 call carries. It comes in a part of its own, with its field in the
-state. Case h, shade 0 from a stopped Game Boy, is in SameBoy's HLE
+state (third part, below). Case h, shade 0 from a stopped Game Boy, is in SameBoy's HLE
 branch alone (`Core/display.c:752`, `gb->sgb`); its `_NO_SFC` models
 hand over no pixel while stopped, and neither does gb-c, so nothing
 enters the core for it.
+
+### Step 3 as built, third part: the SGB's frame
+
+Cases f and g (D30). `gb_ppu` holds `lcd_line`, SameBoy's
+`current_lcd_line`: on an SGB model it counts each visible line as the
+line ends, the end of line 153 clears it, and nothing else does, not the
+LCD turned off or on. It is 8 bits wide and wraps, as SameBoy's
+(`Core/gb.h:619`). The core's frame on an SGB model, the vblank callback
+and where `gb_run_frame()` returns, ends when the count reaches 144,
+before that line's horizontal reset (`Core/display.c:2142-2150`), and
+no longer at line 144's VBlank (`:2189-2199`). The frame after the LCD
+is turned on is not hidden (`Core/memory.c:1530-1531`), and no SGB frame
+is filled blank (`Core/display.c:225`).
+
+What follows from the count, each with a case in `test_icd`:
+
+| The game | The frame |
+|---|---|
+| Leaves the LCD on | Ends as line 143 does, 5 dots before the VBlank interrupt |
+| Turns it off and on in line 2 | Ends 142 lines later, as line 141 does, with the picture drawn; the next one is whole again |
+| Turns it off and on in line 145 | The count stands at 144, passes 255 and wraps to 32 in the 144 lines that follow: no frame ends until the vertical reset and 144 lines more, nearly two LCD frames |
+
+The boot ROM hands over on line 153 with the count at 144, and a reset
+with no boot ROM sets it so (`test_boot_handoff` compares it). The
+count is in the state of the three SGB models alone, after the PPU's
+other fields, so the other models' states keep their bytes and their
+committed digests, and the format's version does not change (D15).
+`state.c` has 579 of its 600 lines.
+
+**The write that turns the LCD off.** SameBoy's SGB puts `LCDC`'s old
+value back between its two writes (case b), so a write that turns the
+LCD off turns it on once more on the way, and turning it on ends a
+frame when more than 10 lines' clocks have passed since the last one
+(`Core/memory.c:1519-1524`). gb-c does not replay that bounce for
+`LCDC.7` (second part), so `write_lcdc()` ends that frame itself on an
+SGB model. `icd-lcd-off` does not see it, since it turns the LCD on
+again two instructions later and that write ends the frame instead (the
+review of PR #205 showed it); `icd-lcd-wait` does: it leaves the LCD off
+for about ten lines, and its second half, which turns it off in line 2,
+turns red without it, as does `test_icd`'s case of the LCD turned off
+and left off.
+
+**The clocks since the last frame, by the stretch.** Both cores add a
+stretch's clocks to the count of clocks since the last frame before
+they run it, and a frame that ends inside the stretch sets the count
+to 0 (`Core/display.c:1581`, `:176`; `gb_ppu_advance()`), so the count
+is not the clocks since the frame but those of the stretches after the
+one it ended in. The write that turns the LCD on compares it with 10
+lines' clocks, so the stretches must be SameBoy's. They were not in one
+place: SameBoy applies its pending clocks before an IDU cycle
+(`cycle_oam_bug()`, `Core/sm83_cpu.c:104-112`), and gb-c did so only
+when the IDU's address was in OAM, running that M-cycle and the next in
+one stretch otherwise. With line 143 ending in the M-cycle of a `JR`'s
+IDU step, SameBoy's count was 4 clocks ahead and one write in the sweep
+ended a frame on SameBoy alone (the review's probe: the LCD off at line
+144, 150 turns of a loop and 72 `NOP`s, on). `gb_cpu_cycle_idu()` now
+catches the PPU up whatever the address on the SGB models, where the
+PPU sees the same clocks in the same order and only that count
+changes. The first half of `icd-lcd-wait`, which turns the LCD off in
+line 144, turns red without it.
+
+Open, for the maintainer: SameBoy's stretch is the same on every model,
+and so is its write that turns the LCD on, so the DMG models have the
+same difference, on a frame they end with the LCD off, which no test
+sees. The count is in the state, and catching the PPU up on every
+model changes 9 of the committed state digests of the DMG-B (measured:
+the only failures of the whole suite), which the gate asks to keep. It
+stays on the SGB models until that is decided.
+
+**The bench.** `sameboy-compare frames` on an SGB model now compares the
+vblank callbacks of both cores beside the host's picture. Those called
+with `LCDC.7` set are the frames the count ends: their number, and the
+clocks at the end of the instructions they ran in, must be the same.
+Those called with `LCDC.7` clear only pace a screen that is off, and
+are counted. The 136 comparisons of pictures registered on the SGB and
+the SGB2 were red on it before the count and pass with it.
+
+**A known difference of 4 clocks, with the LCD off.** With the LCD off
+SameBoy ends a frame every 70,224 clocks, and gb-c does too. On an SGB
+SameBoy's come 4 clocks sooner: when the LCD goes off it sleeps for a
+frame less the clocks since the last one, a figure that already holds
+the first block it runs after the write, and then takes that block off
+again. The block is 1 clock after the DMG's `LCDC` write, which never
+shows on the 4-clock grid, and 5 after the SGB's (`pending_cycles = 5`,
+`Core/sm83_cpu.c:258`; `Core/display.c:1581, 1648-1653`). That is
+SameBoy's own bookkeeping of its pacing, not something a Game Boy does,
+so gb-c does not copy it, and the bench counts those frames without
+their clocks. Measured: with 4 clocks taken off gb-c's period on the
+SGB every comparison matched to the instruction.
 
 ## Test lists
 
@@ -1028,3 +1117,4 @@ step 8 (D17). The CGB models join in phase 15 with no further design.
 | D27 | The debug layer masks reach the ICD's pixels, and so the library's transfers, as SameBoy's switches do | Maintainer, 2026-12-12 |
 | D28 | A reset with no boot ROM reads the header for the SGB's packets in WRAM and its handoff time, as it does for F on the DMG | Maintainer, 2026-12-12 |
 | D29 | A host that wants the ICD's pixels lends a framebuffer | Maintainer, 2026-12-12 |
+| D30 | Cases f and g of M3: the core holds the SGB's count of lines, as SameBoy, and its frame on an SGB model ends with the 144th line counted since the vertical reset; the count is a field of the SGB models' state | Maintainer, 2026-12-12 |

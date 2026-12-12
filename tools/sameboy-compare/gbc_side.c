@@ -37,6 +37,9 @@ struct gbsc_gbc {
     int icd; /* an SGB model: the picture is the ICD's */
     unsigned icd_x, icd_y;
     uint8_t icd_pixels[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
+    int vblank_seen; /* the vblank callback ran in this step: 1, or 2
+                      * with LCDC.7 set */
+    gbsc_vblanks vblanks;
 };
 
 /* The ICD interface's picture (docs/research/phase-13.md, D7, "Step 4 as
@@ -101,6 +104,7 @@ static void on_vblank(void *user)
 
     if (!g->icd)
         g->frame_ended = 1;
+    g->vblank_seen = 1 + ((gb_peek(g->gb, 0xFF40u) & 0x80u) != 0u);
 }
 
 static void on_audio(void *user, uint64_t clock, gb_audio_what what,
@@ -271,12 +275,21 @@ void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades)
         while (!g->frame_ended
                && gb_clock_count(g->gb) - start <= SCRIPT_BUDGET) {
             feed_script(g);
+            g->vblank_seen = 0;
             gb_step(g->gb);
+            if (g->vblank_seen && g->icd)
+                gbsc_vblanks_add(&g->vblanks, gb_clock_count(g->gb),
+                                 g->vblank_seen == 2);
         }
     }
     for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
         shades[i] = g->icd ? g->icd_pixels[i]
                            : (uint8_t)g->pixels[i]; /* or GB_PIXEL_LCD_OFF */
+}
+
+const gbsc_vblanks *gbsc_gbc_vblanks(const gbsc_gbc *g)
+{
+    return &g->vblanks;
 }
 
 size_t gbsc_gbc_battery_size(const gbsc_gbc *g)

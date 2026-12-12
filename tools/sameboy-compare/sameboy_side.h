@@ -100,6 +100,10 @@ int gbsc_sameboy_next(void *ctx, gbsc_entry *out);
  * budget. */
 int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades);
 
+/* On an SGB model, the vblank callbacks frame() has seen so far
+ * (compare.h). */
+const gbsc_vblanks *gbsc_sameboy_vblanks(const gbsc_sameboy *s);
+
 /* The battery-backed .sav (docs/research/phase-7.md, D22), through
  * SameBoy's own GB_save_battery_size(), GB_save_battery_to_buffer() and
  * GB_load_battery_from_buffer() (Core/gb.c:827-1072). Saving writes the

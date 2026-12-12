@@ -33,6 +33,21 @@ typedef struct gbsc_entry {
     uint64_t cy;      /* T-cycles completed at the end of the fetch */
 } gbsc_entry;
 
+/* The vblank callbacks of an SGB model in a frame comparison, where the
+ * picture's frame is the host's (main.c, frames). Those called with LCDC.7
+ * set end the SGB's own frame, 144 lines counted from the vertical reset:
+ * how many ran, the clock at the end of the instruction the last one ran
+ * in, and the sum of those clocks, so that two cores with the same three
+ * called it in the same instructions. Those called with LCDC.7 clear only
+ * pace a screen that is off, and are counted (docs/research/phase-13.md,
+ * "Step 3 as built, third part"). */
+typedef struct gbsc_vblanks {
+    uint64_t count, last, sum;
+    uint64_t dark;
+} gbsc_vblanks;
+
+void gbsc_vblanks_add(gbsc_vblanks *v, uint64_t clock, int lcd_on);
+
 /* Fields of an entry, as bits of a mask, in display order. */
 enum {
     GBSC_FIELD_A = 1u << 0,

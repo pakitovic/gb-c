@@ -56,6 +56,10 @@ int gbsc_gbc_next(void *ctx, gbsc_entry *out);
  * next() must not be. */
 void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades);
 
+/* On an SGB model, the vblank callbacks frame() has seen so far
+ * (compare.h). */
+const gbsc_vblanks *gbsc_gbc_vblanks(const gbsc_gbc *g);
+
 /* Audio comparison (main.c, audio): from now on every change the core
  * reports through gb_callbacks.audio is recorded in log, with its clock
  * (docs/research/phase-8.md, D13, D21). NULL stops recording. */

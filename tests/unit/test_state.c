@@ -1101,7 +1101,7 @@ static void test_models(gbt_ctx *t)
  * the same instructions the two states are the same bytes but for the
  * model, and after the same frame too. Each is a model of its own all the
  * same, as is the SGB2: a state of one is refused by the others and by a
- * DMG-B. */
+ * DMG-B, whose state is a byte shorter. */
 static void test_sgb_models(gbt_ctx *t)
 {
     static const gb_model models[] = {GB_MODEL_SGB_NTSC, GB_MODEL_SGB_PAL,
@@ -1136,12 +1136,19 @@ static void test_sgb_models(gbt_ctx *t)
     GBT_CHECK(t, gb_clock_rate(GB_MODEL_SGB_PAL)
                      != gb_clock_rate(GB_MODEL_SGB_NTSC));
 
+    /* The SGB models' state holds one byte more, their count of lines
+     * (D30); the other models' keeps its bytes. */
+    GBT_CHECK(t, gb_state_size(b[2]->gb) == size);
+    GBT_CHECK(t, gb_state_size(b[3]->gb) == size - 1u);
     for (i = 0; i < 4u; i++)
-        for (k = 0; k < 4u; k++)
+        for (k = 0; k < 4u; k++) {
+            size_t n = gb_state_size(b[k]->gb);
+
             if (i == k)
-                GBT_CHECK(t, gb_load_state(b[i]->gb, s[k], size) == GB_OK);
+                GBT_CHECK(t, gb_load_state(b[i]->gb, s[k], n) == GB_OK);
             else
-                check_refused(t, b[i], s[k], size);
+                check_refused(t, b[i], s[k], n);
+        }
     for (i = 0; i < 4u; i++) {
         free(s[i]);
         bench_free(b[i]);
