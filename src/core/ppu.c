@@ -813,8 +813,11 @@ static void pop_pixel(gb_core_t *gb)
     /* No pixel leaves while an object at X = 0 waits with LCDC.1 set,
      * which only an aborted fetch leaves behind (SameBoy
      * render_pixel_if_possible, display.c:660-665): the SGB's LCDC write
-     * aborts the fetch and gives LCDC.1 back for a clock (bus.c). */
-    if (p->object_count > 0u && (p->lcdc & LCDC_OBJ_ON)
+     * aborts the fetch and gives LCDC.1 back for a clock (bus.c). Here
+     * no other model's write does both, the abort landing with the
+     * whole value, so the SGB alone has the case (phase-13.md, "Step 3
+     * as built, second part"). */
+    if (is_sgb(gb) && p->object_count > 0u && (p->lcdc & LCDC_OBJ_ON)
         && p->object_x[p->object_count - 1u] == 0u)
         return;
     if (p->fifo_count == 0u)

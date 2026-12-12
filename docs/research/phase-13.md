@@ -731,7 +731,7 @@ aborting object fetch"), and the LCD turns off a clock sooner, which
 the one place where gb-c does not run SameBoy's three writes as they
 are: an LCD turned off would be on again for the clock of the old value,
 and SameBoy's PPU does nothing in its first clock after turning on
-(`Core/display.c:1614-1616`), where gb-c's evaluates `STAT` as the write
+(`Core/display.c:1660-1662`), where gb-c's evaluates `STAT` as the write
 lands. So the LCD turned off is off from the first write, and one turned
 on is on from the last; Mooneye `stat_lyc_onoff` on the SGB, which reads
 `STAT`'s bit 2 after turning the LCD off, turned red with the three
@@ -746,8 +746,16 @@ writes. Two things follow in the PPU:
   `render_pixel_if_possible()` does on every model
   (`Core/display.c:660-665`). Phase 4 left this out, no test seeing it
   (phase 4, D8, amended 2026-12-04); `objects-lcdc1-e14` on the SGB sees
-  it at frame 192, so `pop_pixel()` now has it, for every model. No test
-  of another model changes.
+  it at frame 192, so `pop_pixel()` now has it, on the SGB models
+  alone. SameBoy's line is every model's, but in gb-c only the SGB's
+  write reaches it: the object leaves the selection a dot after the
+  abort, so `LCDC.1` must be set again inside that dot, which two
+  writes of the CPU cannot do and the SGB's one write does. On the DMG
+  models gb-c lands the abort with the whole value, when `LCDC.1` is
+  already clear (phase 4, D8; `docs/HACKS.md`, H1), and the `LCDC.1`
+  ROMs never meet the condition there (counted on the DMG-B: 0 times
+  in 600 frames of each). With no test of another model that could
+  turn red, the case stays out of them (review of PR #204).
 
 Hack H1's two cases are not the SGB's: its write has no pixel 0 case, and
 the abort comes from the write itself. The first pixel (phase 12, D19)

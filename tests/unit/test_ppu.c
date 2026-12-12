@@ -1812,7 +1812,7 @@ static void test_sgb_lcdc_has_no_first_step(gbt_ctx *t)
 
 /* The SGB's LCDC write puts the old value back for a clock, but an LCD
  * that write turns off is not on again for it: a PPU just turned on does
- * nothing in its first clock (SameBoy display.c:1614-1616), so STAT's bit
+ * nothing in its first clock (SameBoy display.c:1660-1662), so STAT's bit
  * 2 keeps the value it had, as with any LCD off (Mooneye stat_lyc_onoff
  * on the SGB), and the LCD is off a clock sooner than on the DMG-B. */
 static void test_sgb_lcd_off_keeps_the_lyc_flag(gbt_ctx *t)

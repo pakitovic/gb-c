@@ -576,7 +576,7 @@ static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
                 uint8_t old = gb_bus_read(gb, addr);
 
                 /* A PPU just turned on does nothing in its first clock
-                 * (display.c:1614-1616), so the clock of the old value
+                 * (display.c:1660-1662), so the clock of the old value
                  * shows only in an LCD that stays on: one turned off is
                  * off from here, and one turned on a clock later. */
                 if (!((old ^ value) & 0x80u) || (old & 0x80u))
