@@ -9,7 +9,9 @@
  * line ends (:2147), the vertical one as line 153 ends (:2247), a JOYP
  * write handed to the host (Core/memory.c:1593) and the lines the host
  * sets, with the interrupt on a falling one (GB_icd_set_joyp,
- * Core/joypad.c:146).
+ * Core/joypad.c:146). The core's own frame on these models, the vblank
+ * callback, ends with the 144th line counted since the vertical reset
+ * (current_lcd_line, Core/display.c:2142-2146, 2245; D30).
  *
  * Each case runs from $0100 with no boot ROM, through the public API.
  */
@@ -43,6 +45,10 @@ typedef struct host {
     uint8_t writes[8];
     unsigned write_count;
     int answer; /* joyp_write answers with gb_icd_set_joyp(answer) */
+    /* The vblank callbacks: with LCDC.7 set, and LY at the last of them;
+     * those that did not come after a line's 160 pixels with 143 lines
+     * reset before it; and with LCDC.7 clear. */
+    unsigned lit, lit_ly, lit_bad, dark;
 } host;
 
 static void on_pixel(void *user, uint8_t pixel)
@@ -99,6 +105,21 @@ static void on_joyp_write(void *user, uint8_t value)
         gb_icd_set_joyp(h->gb, (uint8_t)h->answer);
 }
 
+static void on_vblank(void *user)
+{
+    host *h = user;
+
+    if (!(gb_peek(h->gb, 0xFF40u) & 0x80u)) {
+        h->dark++;
+        return;
+    }
+    h->lit++;
+    h->lit_ly = gb_peek(h->gb, 0xFF44u);
+    if (h->y != GB_SCREEN_HEIGHT - 1u || h->x != GB_SCREEN_WIDTH
+        || h->last != CALL_PIXEL)
+        h->lit_bad++;
+}
+
 /* code at `at`, $0100 or past the header with a JP to it at $0100; $0060,
  * the joypad vector, loops on itself. */
 static host *host_new_at(gb_model model, const uint8_t *code, size_t len,
@@ -128,6 +149,7 @@ static host *host_new_at(gb_model model, const uint8_t *code, size_t len,
     cb.icd_hreset = on_hreset;
     cb.icd_vreset = on_vreset;
     cb.joyp_write = on_joyp_write;
+    cb.vblank = on_vblank;
     gb_set_callbacks(h->gb, &cb);
     gb_set_framebuffer(h->gb, h->picture);
     h->answer = -1;
@@ -224,19 +246,134 @@ static void test_pixels_and_resets(gbt_ctx *t)
     }
 }
 
-/* A line's reset comes as the line ends, so at the frame boundary, the
- * vblank event of line 144, the 144 lines are with the host and the last
- * call was the reset of line 143. */
-static void test_resets_before_the_frame_boundary(gbt_ctx *t)
+/* The SGB's frame is 144 lines counted from the vertical reset: SameBoy
+ * counts each visible line as it ends and calls its vblank callback at
+ * the 144th, before that line's horizontal reset, and not at line 144's
+ * VBlank (current_lcd_line, display.c:2142-2150, 2189-2199; phase-13.md,
+ * M3, f and g; D30). So at the callback the host has 143 lines reset and
+ * the 160 pixels of the last one, LY still reads 143, and gb_run_frame()
+ * returns with that line's reset made. */
+static void test_frame_ends_with_the_144th_line(gbt_ctx *t)
 {
-    host *h = host_new(GB_MODEL_SGB_NTSC, bgp_loop, sizeof bgp_loop);
+    unsigned m, f;
 
+    for (m = 0; m < GBT_COUNT(sgb_models); m++) {
+        host *h = host_new(sgb_models[m], bgp_loop, sizeof bgp_loop);
+
+        for (f = 1; f <= 3u; f++) {
+            gb_run_frame(h->gb);
+            GBT_CHECK(t, h->lit == f && h->lit_ly == 143u);
+            GBT_CHECK(t, h->hresets == f * GB_SCREEN_HEIGHT);
+            GBT_CHECK(t, h->last == CALL_HRESET);
+        }
+        GBT_CHECK(t, h->vresets == 3u);
+        GBT_CHECK(t, h->lit_bad == 0u && h->dark == 0u);
+        GBT_CHECK(t, h->bad_row == 0u);
+        host_free(h);
+    }
+}
+
+/* Waits for line 144, so that a first frame has ended, then for LY = ly,
+ * turns the LCD off and at once on again, and loops. */
+static host *host_off_on(gb_model model, uint8_t ly)
+{
+    /* clang-format off */
+    const uint8_t code[] = {
+        0xF0, 0x44, 0xFE, 0x90, /* 0150 LDH A,(LY); CP 144 */
+        0x20, 0xFA,             /* 0154 JR NZ,$0150 */
+        0xF0, 0x44, 0xFE, ly,   /* 0156 LDH A,(LY); CP ly */
+        0x20, 0xFA,             /* 015A JR NZ,$0156 */
+        0x3E, 0x11, 0xE0, 0x40, /* 015C LD A,$11; LDH ($40),A */
+        0x3E, 0x91, 0xE0, 0x40, /* 0160 LD A,$91; LDH ($40),A */
+        0x18, 0xFE,             /* 0164 JR $0164 */
+    };
+    /* clang-format on */
+    host *h = host_new_at(model, code, sizeof code, 0x0150u);
+    gb_cpu_regs r;
+    unsigned guard;
+
+    for (guard = 0; guard < 200000u; guard++) {
+        gb_step(h->gb);
+        gb_get_cpu_regs(h->gb, &r);
+        if (r.pc == 0x0164u)
+            return h;
+    }
+    abort();
+}
+
+/* Turning the LCD off and on does not start the count over, only the end
+ * of line 153 does (display.c:2245), and the frame after the LCD is turned
+ * on is not hidden (memory.c:1530-1531). Turned off and on in line 2, the
+ * frame ends 142 lines later, as line 141 does, with the picture drawn;
+ * the count then runs on to the vertical reset, and the next frame is a
+ * whole one. The write that turns the LCD off ends a frame of its own,
+ * with the LCD off: SameBoy's SGB puts LCDC's old value back for an
+ * instant, which turns the LCD on once more, and more than 10 lines have
+ * passed since the last frame (sm83_cpu.c:248-259; memory.c:1519-1524). */
+static void test_lcd_off_and_on_keeps_the_line_count(gbt_ctx *t)
+{
+    unsigned m;
+
+    for (m = 0; m < GBT_COUNT(sgb_models); m++) {
+        host *h = host_off_on(sgb_models[m], 2u);
+        size_t i;
+        unsigned off = 0u;
+
+        GBT_CHECK(t, h->lit == 1u && h->dark == 1u);
+        gb_run_frame(h->gb);
+        GBT_CHECK(t, h->lit == 2u && h->lit_ly == 141u);
+        for (i = 0; i < FRAME; i++)
+            off += h->picture[i] == GB_PIXEL_LCD_OFF;
+        GBT_CHECK(t, off == 0u);
+        gb_run_frame(h->gb);
+        GBT_CHECK(t, h->lit == 3u && h->lit_ly == 143u);
+        GBT_CHECK(t, h->lit_bad == 0u && h->dark == 1u);
+        host_free(h);
+    }
+}
+
+/* Turned off and on in line 145, the count stands at 144 and the 144
+ * lines that follow take it past 255 and round to 32, so no frame ends
+ * until the vertical reset has cleared it and 144 lines more have ended
+ * (current_lcd_line is a uint8_t, gb.h:619): nearly two LCD frames go by
+ * with no frame boundary, and less than 10 lines had passed for one at
+ * the writes. */
+static void test_lcd_off_in_vblank_skips_a_frame(gbt_ctx *t)
+{
+    host *h = host_off_on(GB_MODEL_SGB_NTSC, 145u);
+    uint64_t on = gb_clock_count(h->gb);
+
+    GBT_CHECK(t, h->lit == 1u && h->dark == 0u);
+    while (gb_clock_count(h->gb) - on < GB_CLOCKS_PER_FRAME + 100u * 456u)
+        gb_step(h->gb);
+    GBT_CHECK(t, h->lit == 1u && h->dark == 0u);
     gb_run_frame(h->gb);
-    GBT_CHECK(t, h->vresets == 1u);
-    GBT_CHECK(t, h->hresets == GB_SCREEN_HEIGHT);
-    GBT_CHECK(t, h->last == CALL_HRESET);
-    GBT_CHECK(t, h->bad_row == 0u);
+    GBT_CHECK(t, h->lit == 2u && h->lit_ly == 143u);
+    GBT_CHECK(t, gb_clock_count(h->gb) - on > 297u * 456u);
+    GBT_CHECK(t, h->lit_bad == 0u && h->dark == 0u);
     host_free(h);
+}
+
+/* The count is state: a core that loads a state taken after the LCD was
+ * turned off and on ends its frame where the core that saved it does. */
+static void test_line_count_in_the_state(gbt_ctx *t)
+{
+    host *a = host_off_on(GB_MODEL_SGB_NTSC, 2u);
+    host *b = host_off_on(GB_MODEL_SGB_NTSC, 145u);
+    size_t size = gb_state_size(a->gb);
+    uint8_t *state = malloc(size);
+
+    if (state == NULL)
+        abort();
+    GBT_CHECK(t, gb_save_state(a->gb, state, size) == GB_OK);
+    GBT_CHECK(t, gb_load_state(b->gb, state, size) == GB_OK);
+    gb_run_frame(a->gb);
+    gb_run_frame(b->gb);
+    GBT_CHECK(t, a->lit_ly == 141u && b->lit_ly == 141u);
+    GBT_CHECK(t, gb_clock_count(a->gb) == gb_clock_count(b->gb));
+    free(state);
+    host_free(a);
+    host_free(b);
 }
 
 /* The LCD turned off inside a line (SameBoy hands each pixel over as it
@@ -477,8 +614,12 @@ int main(void)
 {
     static const gbt_case cases[] = {
         {"pixels_and_resets", test_pixels_and_resets},
-        {"resets_before_the_frame_boundary",
-         test_resets_before_the_frame_boundary},
+        {"frame_ends_with_the_144th_line", test_frame_ends_with_the_144th_line},
+        {"lcd_off_and_on_keeps_the_line_count",
+         test_lcd_off_and_on_keeps_the_line_count},
+        {"lcd_off_in_vblank_skips_a_frame",
+         test_lcd_off_in_vblank_skips_a_frame},
+        {"line_count_in_the_state", test_line_count_in_the_state},
         {"lcd_off_inside_a_line", test_lcd_off_inside_a_line},
         {"joyp_writes_reach_the_host", test_joyp_writes_reach_the_host},
         {"host_drives_the_lines", test_host_drives_the_lines},

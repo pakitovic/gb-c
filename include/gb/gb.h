@@ -169,7 +169,11 @@ typedef struct gb_callbacks {
      * SameBoy's GB_set_vblank_callback, and called when SameBoy calls it:
      * at VBlank, and, with the LCD off, once per frame's clocks with a
      * blank frame. The first frame after the LCD is turned on is blank
-     * too, because the LCD does not show it. */
+     * too, because the LCD does not show it. On an SGB model the frame is
+     * its host's: it ends as the 144th visible line since the vertical
+     * reset does, before that line's icd_hreset, wherever LY is, no frame
+     * is blanked, and one turned off and on in VBlank skips a frame
+     * (docs/research/phase-13.md, D30). */
     void (*vblank)(void *user);
 
     /* What the APU's mixer sees changed (docs/research/phase-8.md, D13):

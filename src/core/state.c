@@ -220,7 +220,7 @@ static void walk_joypad(walker *w, gb_joypad *j)
  * while x_pos counts -16..-1; a batch is a mode 3 that started drawing
  * and runs to its end dot, 167 dots and SCX % 8 after its start
  * (batch_start), and draws its line whole (batch_finish). */
-static void walk_ppu(walker *w, gb_ppu *p)
+static void walk_ppu(walker *w, gb_ppu *p, int sgb)
 {
     unsigned line, dot, count, step, drawing, x_pos, lcd_x, i;
     unsigned batched, start, end;
@@ -295,6 +295,10 @@ static void walk_ppu(walker *w, gb_ppu *p)
     u8(w, &p->frame_ended);
     u32(w, &p->clocks_since_vblank);
     u8(w, &p->frame_hidden);
+    /* The SGB's own: no other model's state holds it, so theirs keep
+     * their bytes (phase-13.md, D30). */
+    if (sgb)
+        u8(w, &p->lcd_line);
     if (!w->dry)
         p->first_px = 0u; /* the panel's, not saved (ppu.h) */
 }
@@ -517,7 +521,9 @@ static void walk(walker *w, gb_core_t *gb)
     walk_timer(w, &gb->timer);
     walk_serial(w, &gb->serial);
     walk_joypad(w, &gb->joypad);
-    walk_ppu(w, &gb->ppu);
+    walk_ppu(w, &gb->ppu,
+             gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
+                 || gb->model == GB_MODEL_SGB2);
     walk_dma(w, &gb->dma);
     walk_apu(w, &gb->apu);
     bytes(w, gb->vram, sizeof gb->vram);

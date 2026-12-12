@@ -195,6 +195,7 @@ static uint64_t check_handoff_header(gbt_ctx *t, gbsc_rom_kind kind,
     SAME(t, ppu.stat_line);
     SAME(t, ppu.wy_triggered);
     SAME(t, ppu.frame_hidden);
+    SAME(t, ppu.lcd_line); /* an SGB's count of lines (phase-13.md, D30) */
     SAME(t, ppu.window_y);
     /* The units the MGB's step changes (its JOYP selection delay, its
      * wave RAM), pinned before it (review of PR #174, S1), and the

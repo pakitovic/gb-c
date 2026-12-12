@@ -1135,13 +1135,14 @@ static void batch_finish(gb_core_t *gb)
  * 0, its DMG palette's entry 0, which BGP does not reach
  * (GB_display_vblank, display.c:221-247; GB_update_dmg_palette, :13-28;
  * phase-6.md, D9). A write turning the LCD on ends its frame before LCDC
- * holds the new value in SameBoy (memory.c:1514-1524), so with the LCD on
- * here only STOP mode gives shade 0. */
+ * holds the new value (write_lcdc; memory.c:1514-1524), so with the LCD
+ * on here only STOP mode gives shade 0. An SGB's frame is never blanked:
+ * its picture is what the ICD hands over (display.c:225). */
 static void end_frame(gb_core_t *gb, int blank)
 {
     gb_ppu *p = &gb->ppu;
 
-    if (blank && gb->framebuffer != NULL) {
+    if (blank && gb->framebuffer != NULL && !is_sgb(gb)) {
         gb_pixel fill = (p->lcdc & LCDC_ON) && gb->cpu.stopped
                             ? (gb_pixel)0u
                             : GB_PIXEL_LCD_OFF;
@@ -1191,6 +1192,31 @@ static void start_frame(gb_ppu *p)
     p->wy_triggered = 0u;
 }
 
+/* A line ends on an SGB model. The host gets its horizontal reset after
+ * a visible line and its vertical one after line 153 (display.c:2147,
+ * 2247). The model's own frame is counted in lines, not read from LY:
+ * each visible line that ends adds one, the 144th ends the frame, before
+ * its reset, and only the end of line 153 starts the count over, so a
+ * screen turned off and on moves the frame, or skips one (display.c:
+ * 2142-2146, 2245; phase-13.md, M3, f and g; D30). */
+static void sgb_line_end(gb_core_t *gb)
+{
+    gb_ppu *p = &gb->ppu;
+    const gb_callbacks *cb = &gb->callbacks;
+
+    if (p->line < VISIBLE_LINES) {
+        p->lcd_line = (uint8_t)(p->lcd_line + 1u);
+        if (p->lcd_line == VISIBLE_LINES)
+            end_frame(gb, 0);
+        if (cb->icd_hreset != NULL)
+            cb->icd_hreset(cb->user);
+    } else if (p->line == FRAME_LINES - 1u) {
+        p->lcd_line = 0u;
+        if (cb->icd_vreset != NULL)
+            cb->icd_vreset(cb->user);
+    }
+}
+
 /* Dot 0 of a line. On lines 144-153 the comparator loses its value at
  * once (display.c:2144-2147, 2214-2219); on a visible line nothing is
  * seen before LY changes, but WY is checked against the line the
@@ -1207,16 +1233,8 @@ static void start_line(gb_core_t *gb)
 
     p->dot = 0u;
     p->first_line = 0u;
-    /* The SGB's host: the horizontal reset as a visible line ends, and
-     * the vertical one as line 153 does (display.c:2147, 2247). */
-    if (is_sgb(gb)) {
-        const gb_callbacks *cb = &gb->callbacks;
-
-        if (p->line < VISIBLE_LINES && cb->icd_hreset != NULL)
-            cb->icd_hreset(cb->user);
-        if (p->line == FRAME_LINES - 1u && cb->icd_vreset != NULL)
-            cb->icd_vreset(cb->user);
-    }
+    if (is_sgb(gb))
+        sgb_line_end(gb);
     if (++p->line == FRAME_LINES)
         start_frame(p);
     if (p->line >= VISIBLE_LINES)
@@ -1329,7 +1347,10 @@ static void vblank_event(gb_core_t *gb)
             gb->iflag = (uint8_t)(gb->iflag | IF_STAT);
         p->irq_mode = PPU_IRQ_MODE1;
         stat_update(gb);
-        end_frame(gb, p->frame_hidden);
+        /* Not the SGB's frame, which its line count ends (start_line;
+         * display.c:2189-2199). */
+        if (!is_sgb(gb))
+            end_frame(gb, p->frame_hidden);
         p->frame_hidden = 0u;
         break;
     case DOT_153_LY_0:
@@ -1580,6 +1601,7 @@ void gb_ppu_reset(gb_core_t *gb, int power_on_state)
         p->ly_cmp = POST_BOOT_LINE_DMG_0;
     } else if (is_sgb(gb)) {
         p->dot = POST_BOOT_DOT_SGB;
+        p->lcd_line = VISIBLE_LINES; /* the boot ROM's last frame's */
     }
     stat_update(gb);
 }
@@ -1661,6 +1683,12 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
         && !is_sgb(gb))
         p->no_insertion_glitch = 1u;
     object_fetch_abort(p, value);
+    /* Turned on: a frame ends first, while LCDC still holds the old
+     * value, if more than 10 lines' clocks have passed since the last
+     * one (memory.c:1519-1524). */
+    if (!was_on && (value & LCDC_ON)
+        && p->clocks_since_vblank > 10u * LINE_DOTS)
+        end_frame(gb, 1);
     p->lcdc = value;
     if (was_on == (value & LCDC_ON)) {
         schedule_wy_check(p);
@@ -1682,10 +1710,15 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
     p->ly_cmp = 0u;
     p->ly_cmp_valid = 1u;
     p->object_count = 0u;
+    /* The SGB's LCDC write puts the old value back for an instant
+     * (bus.c, land_write; sm83_cpu.c:248-259), so in SameBoy a write
+     * that turns the LCD off turns it on once more on the way, and that
+     * ends a frame as turning it on does. */
+    if (!(value & LCDC_ON) && is_sgb(gb)
+        && p->clocks_since_vblank > 10u * LINE_DOTS)
+        end_frame(gb, 1);
     if (value & LCDC_ON) {
-        if (p->clocks_since_vblank > 10u * LINE_DOTS)
-            end_frame(gb, 1);
-        p->frame_hidden = 1u;
+        p->frame_hidden = !is_sgb(gb);
         p->dot = DOT_LCD_ON;
         p->first_line = 1u;
         p->irq_mode = PPU_IRQ_NONE;

@@ -142,6 +142,11 @@ typedef struct gb_ppu {
     /* The frame after the LCD is turned on, which the panel does not show
      * (M9). */
     uint8_t frame_hidden;
+    /* SGB models only: the visible lines ended since line 153 last did.
+     * Turning the LCD off and on does not clear it, and it wraps as
+     * SameBoy's does (current_lcd_line, a uint8_t, gb.h:619). Their frame
+     * ends when it reaches 144 (phase-13.md, M3, f and g; D30). */
+    uint8_t lcd_line;
 } gb_ppu;
 
 /* Power-on state if power_on, else the DMG boot ROM's handoff at $0100
