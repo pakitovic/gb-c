@@ -59,6 +59,16 @@ target_link_libraries(gb_audio
   PRIVATE gb_compile_options)
 add_library(gb::audio ALIAS gb_audio)
 
+# --- Super Game Boy library (outside the core) ------------------------------
+# The Super NES side of an SGB in HLE, a host of the core's ICD interface:
+# include/gb/gb_sgb.h, docs/research/phase-13.md, D8, D18. It needs none of
+# the core's code and follows its portability rules.
+add_library(gb_sgb STATIC src/sgb/sgb.c)
+target_link_libraries(gb_sgb
+  PUBLIC gb_headers
+  PRIVATE gb_compile_options)
+add_library(gb::sgb ALIAS gb_sgb)
+
 # --- Persistence library (outside the core) ---------------------------------
 # Save bytes and files between the core and the frontends:
 # include/gb/gb_persist.h, docs/research/persistence-layer.md,
