@@ -270,6 +270,42 @@ against. The shootout's result pages could not be reached from the
 research environment; its SGB-capable emulators are ares, BDM, BGB,
 Gambatte, GSE, KiGB, mGBA, no$gmb, SameBoy and VBA-M (`emulators/*.py`).
 
+### The SGB border on another model (read for phase 18, 2026-12-12)
+
+The maintainer asked for the SGB border of an SGB-enhanced game around a
+game that runs on a CGB, with The Legend of Zelda: Link's Awakening DX as
+the example. No hardware does this: an SGB holds a DMG-type CPU, so on it
+such a game runs in DMG mode. Two emulators offer it, in opposite ways.
+
+- **SameBoy** (`GB_borrow_sgb_border()`, `Core/gb.c:276`; called from
+  `Core/display.c:251`). With its border mode set to "always" on a model
+  that is not an SGB, and only for a ROM whose header byte `$146` is `$03`,
+  it builds a second, temporary SGB core on the same ROM, runs it for up to
+  600 frames with no input and, as soon as that core has received a
+  border, copies its tiles, map and palettes into `borrowed_border` and
+  frees the temporary core. The running core stays the model it was and
+  sees none of it. Limits: the border is the first one the game sends
+  within 600 frames without input and never changes afterwards, and a game
+  that sends none in that time gets SameBoy's own drawing of the console.
+- **mGBA** (`GB_MODEL_SCGB = GB_MODEL_CGB | GB_MODEL_SGB`,
+  `include/mgba/gb/interface.h:22`). A hybrid model inside the core: it
+  starts with the CGB's registers (`src/gb/gb.c:766`) while `P1` still
+  takes SGB packets (`src/gb/io.c:194`), and the renderer draws the border
+  but applies the SGB's palettes only on a plain SGB
+  (`src/gb/renderers/software.c:676`). The border then follows the game
+  live, but only if the game sends SGB packets after it has seen a CGB,
+  and the core emulates a machine that does not exist.
+
+SameBoy's way fits gb-c with no change to the core: several cores may
+coexist (`AGENTS.md`, rule 5), the library is outside the core (D18), and
+the player already owns both. It asks two things of the library's
+interface, to be kept in mind when D8 is confirmed: the border's tiles,
+map and palettes can be read out apart from the composed picture, and the
+composition accepts a 160×144 picture in colours that are not the SGB's.
+Reading `$146` is the player's choice of whether to try, not the core
+changing behaviour (rule 3). It is not phase 13 work; the roadmap notes
+it under phase 18.
+
 ## Pitfalls gb-cycle hit (lessons only)
 
 - It built the SGB as a "host shell" around an unchanged core, and that
