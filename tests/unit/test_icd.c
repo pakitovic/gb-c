@@ -99,8 +99,10 @@ static void on_joyp_write(void *user, uint8_t value)
         gb_icd_set_joyp(h->gb, (uint8_t)h->answer);
 }
 
-/* code at $0100; $0060, the joypad vector, loops on itself. */
-static host *host_new(gb_model model, const uint8_t *code, size_t len)
+/* code at `at`, $0100 or past the header with a JP to it at $0100; $0060,
+ * the joypad vector, loops on itself. */
+static host *host_new_at(gb_model model, const uint8_t *code, size_t len,
+                         uint16_t at)
 {
     host *h = calloc(1, sizeof *h);
     gb_callbacks cb;
@@ -109,7 +111,12 @@ static host *host_new(gb_model model, const uint8_t *code, size_t len)
         abort();
     h->rom[0x0060] = 0x18; /* JR -2 */
     h->rom[0x0061] = 0xFE;
-    memcpy(h->rom + 0x0100, code, len);
+    if (at != 0x0100u) {
+        h->rom[0x0100] = 0xC3; /* JP at */
+        h->rom[0x0101] = (uint8_t)(at & 0xFFu);
+        h->rom[0x0102] = (uint8_t)(at >> 8);
+    }
+    memcpy(h->rom + at, code, len);
     h->memory = malloc(gb_core_size());
     if (h->memory == NULL
         || gb_init(h->memory, gb_core_size(), model, &h->gb) != GB_OK
@@ -127,6 +134,11 @@ static host *host_new(gb_model model, const uint8_t *code, size_t len)
     h->last = CALL_VRESET;
     gb_reset(h->gb);
     return h;
+}
+
+static host *host_new(gb_model model, const uint8_t *code, size_t len)
+{
+    return host_new_at(model, code, len, 0x0100u);
 }
 
 static void host_free(host *h)
@@ -212,9 +224,9 @@ static void test_pixels_and_resets(gbt_ctx *t)
     }
 }
 
-/* A line's pixels and its reset come as its mode 3 ends, so at the frame
- * boundary, the vblank event, the 144 lines are with the host and the
- * last call was the reset of line 143. */
+/* A line's reset comes as the line ends, so at the frame boundary, the
+ * vblank event of line 144, the 144 lines are with the host and the last
+ * call was the reset of line 143. */
 static void test_resets_before_the_frame_boundary(gbt_ctx *t)
 {
     host *h = host_new(GB_MODEL_SGB_NTSC, bgp_loop, sizeof bgp_loop);
@@ -225,6 +237,59 @@ static void test_resets_before_the_frame_boundary(gbt_ctx *t)
     GBT_CHECK(t, h->last == CALL_HRESET);
     GBT_CHECK(t, h->bad_row == 0u);
     host_free(h);
+}
+
+/* The LCD turned off inside a line (SameBoy hands each pixel over as it
+ * leaves and resets only as the line ends, display.c:790-794, 2147): cut
+ * in mode 3, the host has the pixels that had left and no reset for the
+ * line; cut in HBlank, the 160 pixels and still no reset. The write is
+ * swept over line 2 and the start of line 3, one M-cycle at a time. */
+static void test_lcd_off_inside_a_line(gbt_ctx *t)
+{
+    unsigned n, cut_in_mode3 = 0u, cut_in_hblank = 0u;
+
+    for (n = 0; n < 120u; n++) {
+        /* clang-format off */
+        static const uint8_t wait[] = {
+            0xF0, 0x44, 0xFE, 0x02, /* 0150 LDH A,(LY); CP 2 */
+            0x20, 0xFA,             /* 0154 JR NZ,$0150 */
+        };
+        static const uint8_t off[] = {
+            0x3E, 0x11, 0xE0, 0x40, /* LD A,$11; LDH ($40),A */
+            0x18, 0xFE,             /* JR -2 */
+        };
+        /* clang-format on */
+        uint8_t code[sizeof wait + 120u + sizeof off];
+        host *h;
+        unsigned k, x, guard;
+
+        memset(code, 0x00, sizeof code); /* n NOPs */
+        memcpy(code, wait, sizeof wait);
+        memcpy(code + sizeof wait + n, off, sizeof off);
+        h = host_new_at(GB_MODEL_SGB_NTSC, code, sizeof wait + n + sizeof off,
+                        0x0150u);
+        for (guard = 0; guard < 100000u; guard++) {
+            gb_step(h->gb);
+            if (!(gb_peek(h->gb, 0xFF40u) & 0x80u))
+                break;
+        }
+        GBT_CHECK(t, guard < 100000u);
+        GBT_CHECK(t, h->hresets == 2u || h->hresets == 3u);
+        k = h->pixels - h->hresets * GB_SCREEN_WIDTH;
+        GBT_CHECK(t, k <= GB_SCREEN_WIDTH && k == h->x);
+        for (x = 0; x < k && h->y < GB_SCREEN_HEIGHT; x++)
+            GBT_CHECK(t, h->drawn[h->y * GB_SCREEN_WIDTH + x]
+                             == h->picture[h->y * GB_SCREEN_WIDTH + x]);
+        if (k > 0u && k < GB_SCREEN_WIDTH)
+            cut_in_mode3++;
+        if (k == GB_SCREEN_WIDTH)
+            cut_in_hblank++;
+        GBT_CHECK(t, h->bad_x == 0u && h->bad_row == 0u);
+        host_free(h);
+    }
+    /* Mode 3 lasts 172 dots or more and HBlank up to 204: both are met. */
+    GBT_CHECK(t, cut_in_mode3 >= 40u);
+    GBT_CHECK(t, cut_in_hblank >= 40u);
 }
 
 /* Every JOYP write reaches the host with the byte written, and bits 5-4
@@ -414,6 +479,7 @@ int main(void)
         {"pixels_and_resets", test_pixels_and_resets},
         {"resets_before_the_frame_boundary",
          test_resets_before_the_frame_boundary},
+        {"lcd_off_inside_a_line", test_lcd_off_inside_a_line},
         {"joyp_writes_reach_the_host", test_joyp_writes_reach_the_host},
         {"host_drives_the_lines", test_host_drives_the_lines},
         {"buttons_have_no_effect", test_buttons_have_no_effect},

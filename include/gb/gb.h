@@ -226,11 +226,12 @@ typedef struct gb_callbacks {
 
     /* One pixel of a line; pixel is the 2-bit shade index (0-3). As a
      * visible line's mode 3 ends the core hands over its 160 pixels, left
-     * to right, and then calls icd_hreset. The pixels are read from the
-     * framebuffer, so a host that wants them lends one
-     * (gb_set_framebuffer()). */
+     * to right; if the LCD is turned off in the middle of mode 3, the
+     * pixels that had left. The pixels are read from the framebuffer, so
+     * a host that wants them lends one (gb_set_framebuffer()). */
     void (*icd_pixel)(void *user, uint8_t pixel);
-    /* Horizontal reset: the PPU finished drawing a line. 144 per frame. */
+    /* Horizontal reset: a visible line ended, after its pixels. 144 per
+     * frame; a line the LCD was turned off in has none. */
     void (*icd_hreset)(void *user);
     /* Vertical reset: line 153 ended and the PPU starts a new frame. */
     void (*icd_vreset)(void *user);
