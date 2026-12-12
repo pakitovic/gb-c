@@ -151,10 +151,16 @@ foreach(rom acceptance/bits/unused_hwio-GS acceptance/boot_hwio-G)
     DETECTOR mooneye-registers STOP ed BUDGET_FRAMES 600)
 endforeach()
 
-# manual-only/sprite_priority is not registered: it is judged by its
-# screen, and it fetches $ED 7 frames in, before the frame that shows its
-# picture is complete, so the last complete frame at the stop is not the
-# picture (335 pixels differ from sprite_priority-dmg.png, the first one
-# still unwritten). Mooneye's own copy, which ends with LD B,B later, is in
-# the gate (mooneye.cmake, rung 1). Judging this one needs the bench to
-# keep drawing after $ED locks the CPU.
+# manual-only/sprite_priority is judged by its screen, against c-sp's
+# sprite_priority-dmg.png (the same bytes as Mooneye's own, mooneye.cmake,
+# rung 1). It fetches $ED 7 frames in, while the first frame after the LCD
+# turns on is still being drawn, so the last complete frame at $ED is not
+# the picture (335 pixels differ, the first one still unwritten). $ED
+# locks the CPU and the PPU draws on: the frame that ends at the second
+# VBlank after it is the first one drawn whole, and it is the one judged.
+gb_rom_test(wilbertpol-manual-only-sprite-priority PHASE 4
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite-wilbertpol/manual-only/sprite_priority.gb
+  DETECTOR framebuffer STOP ed BUDGET_FRAMES 180 FRAMES_AFTER_STOP 2
+  REFERENCE mooneye-test-suite-wilbertpol/manual-only/sprite_priority-dmg.png
+  PALETTE FFFFFF AAAAAA 555555 000000)

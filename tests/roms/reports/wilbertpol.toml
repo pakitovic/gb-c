@@ -115,7 +115,7 @@ rows = [
   "acceptance/timer/timer_if.gb",
   "acceptance/timer/tma_write_reloading.gb",
   "emulator-only/mbc1_rom_4banks.gb",
-  { rom = "manual-only/sprite_priority.gb", missing = "not registered" },
+  "manual-only/sprite_priority.gb",
   { rom = "manual-only/sprite_priority.gb", model = "CGB-E", missing = "missing CGB" },
   { rom = "misc/bits/unused_hwio-C.gb", model = "CGB-E", missing = "missing CGB" },
   { rom = "misc/boot_hwio-C.gb", model = "CGB-E", missing = "missing CGB" },

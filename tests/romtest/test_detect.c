@@ -398,6 +398,30 @@ static void test_opcode_events(gbt_ctx *t)
                      == RT_EVENT_HANG);
 }
 
+/* --frames-after-stop: the run outlives its stop opcode by whole frames,
+ * counted at the VBlanks that follow it. */
+static void test_after_stop(gbt_ctx *t)
+{
+    rt_after_stop a;
+
+    /* None asked for: the stop opcode ends the run, as it always did. */
+    rt_after_stop_init(&a, 0);
+    GBT_CHECK(t, !rt_after_stop_vblank(&a));
+    GBT_CHECK(t, rt_after_stop_signal(&a));
+
+    /* Two frames: VBlanks before the opcode do not count, the opcode
+     * does not end the run, and the second VBlank after it does. */
+    rt_after_stop_init(&a, 2);
+    GBT_CHECK(t, !rt_after_stop_vblank(&a));
+    GBT_CHECK(t, !rt_after_stop_vblank(&a));
+    GBT_CHECK(t, !rt_after_stop_vblank(&a));
+    GBT_CHECK(t, !rt_after_stop_signal(&a));
+    GBT_CHECK(t, !rt_after_stop_vblank(&a));
+    /* The opcode fetched again starts no new count. */
+    GBT_CHECK(t, !rt_after_stop_signal(&a));
+    GBT_CHECK(t, rt_after_stop_vblank(&a));
+}
+
 static void test_verdict_names(gbt_ctx *t)
 {
     rt_verdict v;
@@ -588,6 +612,7 @@ int main(void)
         {"last_complete_frame", test_last_complete_frame},
         {"illegal_opcodes", test_illegal_opcodes},
         {"opcode_events", test_opcode_events},
+        {"after_stop", test_after_stop},
         {"verdict_names", test_verdict_names},
         {"audio_mix", test_audio_mix},
         {"outaudio", test_outaudio},
