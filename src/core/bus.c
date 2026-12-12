@@ -444,6 +444,22 @@ static void m_cycle(gb_core_t *gb)
  * docs/research/dmg-revisions.md, 1 and 2); SameBoy has no DMG-C. */
 #define DMG_C_LCDC_EARLY 0x5Cu
 
+/* The SGB and the SGB2 (docs/research/phase-13.md, M3, a and b; D19):
+ * SameBoy's sgb_conflict_map (sm83_cpu.c:70-82), which it heads "Todo:
+ * Verify on an SGB1". A palette lands whole 1 clock before the M-cycle
+ * (GB_CONFLICT_READ_NEW). LCDC's new value lands 2 clocks before and
+ * the old one comes back at once, then the new one lands for good a
+ * clock later (GB_CONFLICT_SGB_LCDC, sm83_cpu.c:248-259, "Hack to force
+ * aborting object fetch"): what a write does as it lands happens a clock
+ * early, an object fetch's abort and the LCD turning off among them,
+ * but the PPU reads the old value for that clock, with no OR of bit 0
+ * and no pixel 0 case. */
+static int is_sgb(const gb_core_t *gb)
+{
+    return gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
+           || gb->model == GB_MODEL_SGB2;
+}
+
 /* The clocks before its M-cycle at which a write to addr lands. */
 static unsigned lands_early(const gb_core_t *gb, uint16_t addr)
 {
@@ -453,10 +469,11 @@ static unsigned lands_early(const gb_core_t *gb, uint16_t addr)
     case 0xFF42u:  /* SCY: with SCX on the DMG-C */
         return gb->model == GB_MODEL_DMG_C ? 2u : 1u;
     case 0xFF43u: /* SCX */
+        return 2u;
     case 0xFF47u: /* BGP */
     case 0xFF48u: /* OBP0 */
-    case 0xFF49u:
-        return 2u; /* OBP1 */
+    case 0xFF49u: /* OBP1 */
+        return is_sgb(gb) ? 1u : 2u;
     default:
         return 0u;
     }
@@ -554,7 +571,21 @@ static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 
     if (early > 0u) {
         sync_but(gb, early);
-        if (addr == 0xFF40u || (addr >= 0xFF47u && addr <= 0xFF49u)) {
+        if (is_sgb(gb)) {
+            if (addr == 0xFF40u) {
+                uint8_t old = gb_bus_read(gb, addr);
+
+                /* A PPU just turned on does nothing in its first clock
+                 * (display.c:1660-1662), so the clock of the old value
+                 * shows only in an LCD that stays on: one turned off is
+                 * off from here, and one turned on a clock later. */
+                if (!((old ^ value) & 0x80u) || (old & 0x80u))
+                    gb_bus_write(gb, addr, value);
+                if (!((old ^ value) & 0x80u))
+                    gb_bus_write(gb, addr, old);
+                sync_but(gb, 1u);
+            }
+        } else if (addr == 0xFF40u || (addr >= 0xFF47u && addr <= 0xFF49u)) {
             /* One clock of the old value OR the new bits: LCDC's BG enable
              * bit, or the whole palette; on the DMG-C, LCDC's fetcher bits
              * replace the old ones instead. */

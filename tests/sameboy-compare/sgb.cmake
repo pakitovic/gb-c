@@ -37,8 +37,13 @@
 #     agree: the window's WX and WY ROMs, objects-scy, LCDC.2, .3, .4 and
 #     .6 in mode 3, and the OAM DMA against the PPU.
 #
-# The synthetic ROMs that still differ are M3's other cases, and each is
-# registered with the case that lands it ("Step 4 as built" lists them).
+# The third step's second part landed M3's cases a, b and e, and with them
+# the picture on the synthetic ROMs that differed until then ("Step 3b as
+# built"): palette and LCDC writes in mode 3 (palette-*, objects-bgp,
+# -obp0, -obp1, objects-lcdc0-*, -lcdc1-*, objects-tall), the window
+# started a pixel late or turned off (window-sweep-*, window-lcdc5-*,
+# objects-window-*), and icd-lcd-off, the LCD turned off at every M-cycle
+# of a line.
 # The comparison of the composed 256x224 picture (D13's ROMs, the
 # commercial ones) comes with the library.
 #
@@ -129,12 +134,31 @@ foreach(model sgb sgb2)
           window-wy-1 window-wy-2 window-wy-3
           window-wx-conflict-1 window-wx-conflict-2
           window-wx0-1 window-wx0-2 window-wx0-3
-          objects-scy objects-lcdc2 objects-lcdc3 objects-lcdc4 objects-lcdc6)
+          objects-scy objects-lcdc2 objects-lcdc3 objects-lcdc4 objects-lcdc6
+          palette-bgp-1 palette-bgp-2 palette-bgp-window
+          objects-bgp objects-obp0 objects-obp1
+          objects-lcdc0-1 objects-lcdc0-2 objects-lcdc0-3 objects-tall
+          objects-lcdc1-1 objects-lcdc1-2 objects-lcdc1-3
+          objects-lcdc1-e14 objects-lcdc1-e15 objects-lcdc1-e16
+          objects-lcdc1-e17 objects-lcdc1-e18 objects-lcdc1-e19
+          objects-lcdc1-e20 objects-lcdc1-p21 objects-lcdc1-p22
+          objects-lcdc1-p23 objects-lcdc1-p24 objects-lcdc1-p25
+          objects-lcdc1-p26 objects-lcdc1-p27 objects-lcdc1-p28
+          objects-lcdc1-p29 objects-lcdc1-p30
+          window-sweep-8 window-sweep-9 window-sweep-10 window-sweep-11
+          window-lcdc5-1 window-lcdc5-2 window-lcdc5-3 window-lcdc5-4
+          window-lcdc5-5 window-lcdc5-6
+          objects-window-1 objects-window-2 objects-window-wx
+          objects-window-lcdc5)
     gb_sc_sgb_test(${model} sameboy_frames_${rom}
       "^no difference in 1700 frames"
       sameboy-compare frames --synthetic ${rom} --frames 1700
       ${gb_sc_sgb_args})
   endforeach()
+  gb_sc_sgb_test(${model} sameboy_frames_icd-lcd-off
+    "^no difference in 400 frames"
+    sameboy-compare frames --synthetic icd-lcd-off --frames 400
+    ${gb_sc_sgb_args})
   foreach(rom IN LISTS gb_sc_dma_ppu_roms)
     gb_sc_sgb_test(${model} sameboy_frames_${rom}
       "^no difference in 520 frames"

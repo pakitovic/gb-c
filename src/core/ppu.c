@@ -398,6 +398,14 @@ static uint16_t tile_row_addr(const gb_ppu *p)
     return (uint16_t)(base + 2u * (fetch_y(p) & 7u));
 }
 
+/* The SGB and the SGB2, whose PPU cases are SameBoy's GB_is_sgb() ones
+ * (docs/research/phase-13.md, M3). */
+static int is_sgb(const gb_core_t *gb)
+{
+    return gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
+           || gb->model == GB_MODEL_SGB2;
+}
+
 /* The fetched row goes into the FIFO once it is empty, else the fetcher
  * waits. On a DMG, with WY matched but LCDC.5 clear, a push at the pixel
  * where WX would start the window pushes one colour 0 pixel instead and
@@ -506,7 +514,9 @@ static void fetcher_step(gb_core_t *gb)
  * which SameBoy gives its DMG family only: the MGB starts the window
  * there and keeps the column (display.c:1904; phase-12.md, M3, i), and
  * so does the DMG-C, on its photograph of Mealybug
- * m3_lcdc_win_en_change_multiple_wx (phase-12.md, D25).
+ * m3_lcdc_win_en_change_multiple_wx (phase-12.md, D25). The SGB and
+ * the SGB2 keep it too: they have no LCD (display.c:1904, `!GB_is_sgb`;
+ * phase-13.md, M3, e).
  * Returns 1 when this dot does nothing else. */
 static unsigned window_check(gb_core_t *gb)
 {
@@ -524,7 +534,7 @@ static unsigned window_check(gb_core_t *gb)
             start = 1u;
         } else if (p->wx == (uint8_t)(p->x_pos + 6u) && !p->wx_just_changed) {
             start = 1u;
-            if (gb->model != GB_MODEL_MGB && gb->model != GB_MODEL_DMG_C
+            if ((gb->model == GB_MODEL_DMG_0 || gb->model == GB_MODEL_DMG_B)
                 && p->lcd_x > 0u)
                 p->lcd_x--;
         }
@@ -637,8 +647,8 @@ static void object_overlay(gb_ppu *p, uint8_t lo, uint8_t hi)
  * the object stays selected: dropped once its X has passed, fetched again
  * if LCDC.1 is set while its X still matches.
  * SameBoy also holds the pixels while an object at X = 0 is pending with
- * LCDC.1 set (display.c:660-665), which only an aborted fetch can leave;
- * not modelled: no test sees it (phase-4.md, D8). */
+ * LCDC.1 set (display.c:660-665), which only an aborted fetch can leave:
+ * pop_pixel(). */
 static unsigned object_fetch(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
@@ -800,6 +810,16 @@ static void pop_pixel(gb_core_t *gb)
     gb_ppu *p = &gb->ppu;
     uint8_t colour, obj;
 
+    /* No pixel leaves while an object at X = 0 waits with LCDC.1 set,
+     * which only an aborted fetch leaves behind (SameBoy
+     * render_pixel_if_possible, display.c:660-665): the SGB's LCDC write
+     * aborts the fetch and gives LCDC.1 back for a clock (bus.c). Here
+     * no other model's write does both, the abort landing with the
+     * whole value, so the SGB alone has the case (phase-13.md, "Step 3
+     * as built, second part"). */
+    if (is_sgb(gb) && p->object_count > 0u && (p->lcdc & LCDC_OBJ_ON)
+        && p->object_x[p->object_count - 1u] == 0u)
+        return;
     if (p->fifo_count == 0u)
         return;
     if (p->insert_pixel) {
@@ -950,9 +970,7 @@ static void icd_pixels(gb_core_t *gb, unsigned count)
     const gb_callbacks *cb = &gb->callbacks;
     unsigned x;
 
-    if ((gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
-         || gb->model == GB_MODEL_SGB2)
-        && cb->icd_pixel != NULL && gb->framebuffer != NULL) {
+    if (is_sgb(gb) && cb->icd_pixel != NULL && gb->framebuffer != NULL) {
         const gb_pixel *row = &gb->framebuffer[gb->ppu.line * GB_SCREEN_WIDTH];
 
         for (x = 0; x < count; x++)
@@ -1191,8 +1209,7 @@ static void start_line(gb_core_t *gb)
     p->first_line = 0u;
     /* The SGB's host: the horizontal reset as a visible line ends, and
      * the vertical one as line 153 does (display.c:2147, 2247). */
-    if (gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
-        || gb->model == GB_MODEL_SGB2) {
+    if (is_sgb(gb)) {
         const gb_callbacks *cb = &gb->callbacks;
 
         if (p->line < VISIBLE_LINES && cb->icd_hreset != NULL)
@@ -1561,8 +1578,7 @@ void gb_ppu_reset(gb_core_t *gb, int power_on_state)
         p->dot = POST_BOOT_DOT_DMG_0;
         p->ly = POST_BOOT_LINE_DMG_0;
         p->ly_cmp = POST_BOOT_LINE_DMG_0;
-    } else if (gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
-               || gb->model == GB_MODEL_SGB2) {
+    } else if (is_sgb(gb)) {
         p->dot = POST_BOOT_DOT_SGB;
     }
     stat_update(gb);
@@ -1639,7 +1655,10 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
     gb_ppu *p = &gb->ppu;
     uint8_t was_on = p->lcdc & LCDC_ON;
 
-    if ((p->lcdc & LCDC_WIN_ON) && !(value & LCDC_WIN_ON) && p->window_fetching)
+    /* Not on the SGB: its LCDC write has no such step (sm83_cpu.c:248-259
+     * against :241-243; phase-13.md, M3, b). */
+    if ((p->lcdc & LCDC_WIN_ON) && !(value & LCDC_WIN_ON) && p->window_fetching
+        && !is_sgb(gb))
         p->no_insertion_glitch = 1u;
     object_fetch_abort(p, value);
     p->lcdc = value;

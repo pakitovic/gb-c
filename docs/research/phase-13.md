@@ -130,7 +130,7 @@ HLE of M5–M8:
 | Case | SameBoy | Note |
 |---|---|---|
 | a. Palette writes in mode 3 | `sgb_conflict_map` gives `BGP`, `OBP0` and `OBP1` `GB_CONFLICT_READ_NEW` instead of the DMG's `GB_CONFLICT_PALETTE_DMG` (`Core/sm83_cpu.c:71`) | Headed "Todo: Verify on an SGB1" |
-| b. `LCDC` writes in mode 3 | `GB_CONFLICT_SGB_LCDC`, "simplified version" of the DMG's: the value lands two clocks early with no OR of the old bit 0, and an object fetch is aborted (`Core/sm83_cpu.c:248`) | Same heading; so hack H1's pixel-0 case is not in it |
+| b. `LCDC` writes in mode 3 | `GB_CONFLICT_SGB_LCDC`, "simplified version" of the DMG's: the value is written two clocks early and the old one put back at once, which aborts an object fetch, then written for good a clock later, with no OR of the old bit 0 (`Core/sm83_cpu.c:248`; read again in "Step 3 as built, second part") | Same heading; so hack H1's pixel-0 case is not in it |
 | c. `JOYP` selection | No switching delay (`Core/memory.c:1598`) and no bounce (`Core/joypad.c:8`) | |
 | d. `JOYP` lines | From the Super NES side: with more than one player and both rows deselected, the low nibble is `$F` minus the current player (`Core/joypad.c:91-99`); on the `_NO_SFC` models the core computes nothing and the host calls `GB_icd_set_joyp()` (`Core/joypad.c:83`, `:146`) | M6 |
 | e. The WX "LCD–PPU desync" | Absent: there is no LCD (`Core/display.c:1904`) | The DMG family's lost column |
@@ -689,20 +689,11 @@ the six of the OAM DMA against the PPU. The interrupt on a falling line,
 the lines, the pixels' source and each reset turn one of them or a unit
 test red when taken out.
 
-**What still differs is the rest of M3**, now each behind a comparison
-that can see it. Measured on the SGB and the SGB2 alike, with the first
-frame that differs: `palette-bgp-1`, `-2`, `-window`, `objects-bgp`,
-`-obp0`, `-obp1` (25), case a; `objects-lcdc0-1` to `-3`, the 20
-`objects-lcdc1-*` (25 to 872) and `objects-tall` (25), case b;
-`window-sweep-8` to `-11` (25), `window-lcdc5-1` to `-6` (26, 120),
-`objects-window-1`, `-2`, `-wx`, `-lcdc5` (25 to 70), cases b and e.
-They are registered as each case lands. So is `icd-lcd-off`
-(`tools/sameboy-compare/icd_rom.c`), which turns the LCD off once a
-frame at every M-cycle of a line: it differs at its first frame (25) by
-one pixel in the rows cut in mode 3, since SameBoy's SGB writes `LCDC`'s
-new value one clock sooner than its DMG does (`GB_CONFLICT_SGB_LCDC`,
-`Core/sm83_cpu.c:248`, case b); with one pixel fewer handed over it
-agrees for 400 frames. `joypad-dispatch` and
+**What still differed was the rest of M3**, each behind a comparison
+that can see it: 44 synthetic ROMs on the SGB and the SGB2 alike, and
+`icd-lcd-off` (`tools/sameboy-compare/icd_rom.c`), which turns the LCD
+off once a frame at every M-cycle of a line. The third step's second
+part lands them ("Step 3 as built, second part"). `joypad-dispatch` and
 `stop-halt-dma` wait for a button with the selection the boot ROM left
 and are not for the SGB; `stop-frames` has no host frame, since a
 stopped SGB hands over no line.
@@ -715,9 +706,83 @@ the LCD turns on is handed over early, at the line where the count
 reaches 144, or not at all if the LCD was turned off in VBlank, the count
 already past 144: `palette-bgp-1` shows it, with no vblank callback
 between the LCD turning on and the end of the second frame. It is the
-count the bench's host keeps, so the third step's second part can state f
-and g as one mechanism, the SGB's frame ends at the 144th line since the
-vertical reset.
+count the bench's host keeps, so f and g can be stated as one mechanism,
+the SGB's frame ends at the 144th line since the vertical reset.
+
+### Step 3 as built, second part: palette and `LCDC` writes, the window
+
+Cases a, b and e of M3, each read from the model where its mechanism
+lives.
+
+**a. Palettes** (`bus.c`, `lands_early()`). `BGP`, `OBP0` and `OBP1` land
+whole 1 clock before the M-cycle (`GB_CONFLICT_READ_NEW`), with no clock
+of the old value OR the new one.
+
+**b. `LCDC`** (`bus.c`, `land_write()`), as SameBoy writes it
+(`GB_CONFLICT_SGB_LCDC`, `Core/sm83_cpu.c:248-259`): the new value 2
+clocks before the M-cycle, the old one back at once, and the new one for
+good a clock later. M3's table read this as "the value lands two clocks
+early"; it does not. The PPU reads the old value for that clock, so every
+bit lands 1 clock before the M-cycle, a set bit 0 a clock later than on
+the DMG-B. What happens early is what a write does as it lands: an
+object fetch is aborted (SameBoy's comment names it, "Hack to force
+aborting object fetch"), and the LCD turns off a clock sooner, which
+`icd-lcd-off` sees as one pixel fewer. A write that changes `LCDC.7` is
+the one place where gb-c does not run SameBoy's three writes as they
+are: an LCD turned off would be on again for the clock of the old value,
+and SameBoy's PPU does nothing in its first clock after turning on
+(`Core/display.c:1660-1662`), where gb-c's evaluates `STAT` as the write
+lands. So the LCD turned off is off from the first write, and one turned
+on is on from the last; Mooneye `stat_lyc_onoff` on the SGB, which reads
+`STAT`'s bit 2 after turning the LCD off, turned red with the three
+writes. Two things follow in the PPU:
+
+- The window's insertion glitch is not turned off by a write that
+  clears `LCDC.5` while the window is fetched: that step is in the DMG's
+  case only (`sm83_cpu.c:241-243`), so the SGB pushes the colour 0 pixel
+  (`write_lcdc()`).
+- An aborted fetch leaves its object selected, and with `LCDC.1` back for
+  a clock an object at X = 0 holds the pixels, as SameBoy's
+  `render_pixel_if_possible()` does on every model
+  (`Core/display.c:660-665`). Phase 4 left this out, no test seeing it
+  (phase 4, D8, amended 2026-12-04); `objects-lcdc1-e14` on the SGB sees
+  it at frame 192, so `pop_pixel()` now has it, on the SGB models
+  alone. SameBoy's line is every model's, but in gb-c only the SGB's
+  write reaches it: the object leaves the selection a dot after the
+  abort, so `LCDC.1` must be set again inside that dot, which two
+  writes of the CPU cannot do and the SGB's one write does. On the DMG
+  models gb-c lands the abort with the whole value, when `LCDC.1` is
+  already clear (phase 4, D8; `docs/HACKS.md`, H1), and the `LCDC.1`
+  ROMs never meet the condition there (counted on the DMG-B: 0 times
+  in 600 frames of each). With no test of another model that could
+  turn red, the case stays out of them (review of PR #204).
+
+Hack H1's two cases are not the SGB's: its write has no pixel 0 case, and
+the abort comes from the write itself. The first pixel (phase 12, D19)
+and the early clear of `LCDC.5` (D25) are the DMG's, on photographs of a
+DMG, and stay out of the SGB.
+
+**e. The window** (`ppu.c`, `window_check()`). A window started when `WX`
+is 6 more than the pixel about to leave keeps its column on the SGB and
+the SGB2, which have no LCD (`Core/display.c:1904`). The condition now
+names the two models that lose it, the DMG-0 and the DMG-B.
+
+**Tests.** `tests/sameboy-compare/sgb.cmake` registers the 44 ROMs for
+1,700 frames and `icd-lcd-off` for 400 on each model, 90 comparisons.
+`test_ppu` has four cases on the three models, three with the DMG-C's
+sweeps: a palette that only sets bits is seen a clock later than on the
+DMG-B; `LCDC`'s fetcher bits land alike and a set bit 0 a clock later;
+the late window keeps its column; and an LCD turned off keeps `STAT`'s
+bit 2.
+
+**Cases f, g and h are not in this part.** f and g are one count of
+lines (above), and that count is state the core does not hold: it
+decides when the core's own frame ends on an SGB model, which no ICD
+call carries. It comes in a part of its own, with its field in the
+state. Case h, shade 0 from a stopped Game Boy, is in SameBoy's HLE
+branch alone (`Core/display.c:752`, `gb->sgb`); its `_NO_SFC` models
+hand over no pixel while stopped, and neither does gb-c, so nothing
+enters the core for it.
 
 ## Test lists
 

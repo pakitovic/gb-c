@@ -1679,11 +1679,11 @@ static int landing_lines(gb_model model, uint8_t lcdc, uint8_t scy, uint8_t reg,
     return 1;
 }
 
-/* Whether, over the sweep, the DMG-C at dot draws what the DMG-B draws at
+/* Whether, over the sweep, `model` at dot draws what the DMG-B draws at
  * dot + shift, and the two differ at the same dot somewhere (or nowhere,
  * when shift is 0). */
-static void check_landing(gbt_ctx *t, uint8_t lcdc, uint8_t scy, uint8_t reg,
-                          uint8_t value, int shift)
+static void check_landing_on(gbt_ctx *t, gb_model model, uint8_t lcdc,
+                             uint8_t scy, uint8_t reg, uint8_t value, int shift)
 {
     static gb_pixel dmg_b[SWEEP_LAST + 2u][SWEEP_LINES];
     gb_pixel dmg_c[SWEEP_LINES];
@@ -1696,13 +1696,19 @@ static void check_landing(gbt_ctx *t, uint8_t lcdc, uint8_t scy, uint8_t reg,
     for (dot = SWEEP_FIRST; dot <= SWEEP_LAST; dot++) {
         unsigned other = (unsigned)((int)dot + shift);
 
-        ran &= landing_lines(GB_MODEL_DMG_C, lcdc, scy, reg, value, dot, dmg_c);
+        ran &= landing_lines(model, lcdc, scy, reg, value, dot, dmg_c);
         same &= !memcmp(dmg_c, dmg_b[other], sizeof dmg_c);
         apart |= memcmp(dmg_c, dmg_b[dot], sizeof dmg_c) != 0;
     }
     GBT_CHECK(t, ran);
     GBT_CHECK(t, same);
     GBT_CHECK(t, shift != 0 ? apart : !apart);
+}
+
+static void check_landing(gbt_ctx *t, uint8_t lcdc, uint8_t scy, uint8_t reg,
+                          uint8_t value, int shift)
+{
+    check_landing_on(t, GB_MODEL_DMG_C, lcdc, scy, reg, value, shift);
 }
 
 #define SCENE (TILES_8000 | BG_ON | OBJ_ON | WIN_ON)
@@ -1751,6 +1757,85 @@ static void test_dmg_c_other_bits_land_alike(gbt_ctx *t)
     check_landing(t, (SCENE | BG_MAP) & ~WIN_ON, 0u, LCDC, on, 0);
     check_landing(t, SCENE, 0u, SCX, 3u, 0);
     check_landing(t, SCENE, 0u, BGP, 0x1Bu, 0);
+}
+
+/* --- The SGB's landing (docs/research/phase-13.md, M3, a and b) ---------
+ *
+ * SameBoy's sgb_conflict_map (sm83_cpu.c:70-82, "Todo: Verify on an
+ * SGB1"; the oracle of the SGB and the SGB2, D19). A palette lands whole 1
+ * clock before the M-cycle (GB_CONFLICT_READ_NEW), where the DMG-B's first
+ * step, the old value OR the new one, comes 2 clocks before: a value that
+ * only sets bits is seen a clock later on the SGB. The window's colour 1
+ * shows it here, from x = 80 on. LCDC's value lands 1 clock before the
+ * M-cycle, after one instant of it 2 clocks before that leaves the old
+ * value for that clock (GB_CONFLICT_SGB_LCDC, sm83_cpu.c:248-259): no bit
+ * is carried by a first step, so a set bit 0 is seen a clock later than
+ * on the DMG-B, and every other bit alike. A cleared bit 0 is not swept:
+ * it lands alike but at pixel 0, which the DMG-B holds for a dot more
+ * (phase-12.md, D19) and the SGB does not. The sweeps are the DMG-C's,
+ * above. */
+static const gb_model sgb_models[] = {GB_MODEL_SGB_NTSC, GB_MODEL_SGB_PAL,
+                                      GB_MODEL_SGB2};
+
+static void test_sgb_palette_lands_whole_a_clock_later(gbt_ctx *t)
+{
+    unsigned m;
+
+    for (m = 0; m < 3u; m++)
+        check_landing_on(t, sgb_models[m], SCENE | WIN_MAP, 0u, BGP,
+                         IDENTITY | 0x08u, 1);
+}
+
+static void test_sgb_lcdc_has_no_first_step(gbt_ctx *t)
+{
+    static const uint8_t bits[] = {OBJ_TALL, BG_MAP, TILES_8000, WIN_MAP};
+    const uint8_t on = LCD_ON | SCENE;
+    unsigned m, i;
+
+    for (m = 0; m < 3u; m++) {
+        gb_model model = sgb_models[m];
+
+        for (i = 0; i < 4u; i++) {
+            uint8_t with = (uint8_t)(on | bits[i]);
+            uint8_t without = (uint8_t)(on & ~bits[i]);
+
+            check_landing_on(t, model, (uint8_t)(with & ~LCD_ON), 0u, LCDC,
+                             without, 0);
+            check_landing_on(t, model, (uint8_t)(without & ~LCD_ON), 0u, LCDC,
+                             with, 0);
+        }
+        check_landing_on(t, model, SCENE & ~BG_ON, 0u, LCDC, on, 1);
+        check_landing_on(t, model, SCENE, 0u, SCX, 3u, 0);
+        check_landing_on(t, model, SCENE, 0u, SCY, 8u, 0);
+    }
+}
+
+/* The SGB's LCDC write puts the old value back for a clock, but an LCD
+ * that write turns off is not on again for it: a PPU just turned on does
+ * nothing in its first clock (SameBoy display.c:1660-1662), so STAT's bit
+ * 2 keeps the value it had, as with any LCD off (Mooneye stat_lyc_onoff
+ * on the SGB), and the LCD is off a clock sooner than on the DMG-B. */
+static void test_sgb_lcd_off_keeps_the_lyc_flag(gbt_ctx *t)
+{
+    unsigned m;
+
+    for (m = 0; m < 3u; m++) {
+        bench *b = bench_new_model(sgb_models[m]);
+
+        if (b == NULL) {
+            GBT_CHECK(t, 0);
+            continue;
+        }
+        wr(b, LYC, 5u);
+        at(b, 5u, 200u);
+        GBT_CHECK(t, (peek(b, STAT) & 0x04u) != 0u);
+        gb_cpu_cycle_no_access(&b->gb->cpu);
+        gb_cpu_cycle_write(&b->gb->cpu, 0xFF00u | LCDC, 0x00u);
+        gb_bus_sync(b->gb);
+        GBT_CHECK(t, peek(b, LY) == 0u);
+        GBT_CHECK(t, (peek(b, STAT) & 0x07u) == 0x04u);
+        bench_free(b);
+    }
 }
 
 /* --- LCDC.5 and the window's late start (phase-12.md, D25) --------------
@@ -2156,10 +2241,10 @@ static void test_window_late_start_desyncs(gbt_ctx *t)
  * after the colour 0 pixel pushed at x = 40 while LCDC.5 was clear
  * (test_window_off_inserts_a_pixel), which the DMG-B's lost column
  * hides. */
-static void test_dmg_c_window_late_start_keeps_the_column(gbt_ctx *t)
+static void late_start_keeps_the_column(gbt_ctx *t, gb_model model)
 {
     static const uint8_t stripes[8] = {3, 2, 3, 2, 3, 2, 3, 2};
-    bench *b = bench_new_model(GB_MODEL_DMG_C);
+    bench *b = bench_new_model(model);
 
     window_setup(b, 47u);
     tile_row_pattern(b, 0x8010u, stripes);
@@ -2174,6 +2259,20 @@ static void test_dmg_c_window_late_start_keeps_the_column(gbt_ctx *t)
     GBT_CHECK(t, pixel(b, 41u, 8u) == 3u && pixel(b, 42u, 8u) == 2u);
     GBT_CHECK(t, pixel(b, 158u, 8u) == 2u && pixel(b, 159u, 8u) == 3u);
     bench_free(b);
+}
+
+static void test_dmg_c_window_late_start_keeps_the_column(gbt_ctx *t)
+{
+    late_start_keeps_the_column(t, GB_MODEL_DMG_C);
+}
+
+/* So do the SGB and the SGB2, which have no LCD to fall out of step
+ * (SameBoy display.c:1904, `!GB_is_sgb(gb)`; phase-13.md, M3, e). */
+static void test_sgb_window_late_start_keeps_the_column(gbt_ctx *t)
+{
+    late_start_keeps_the_column(t, GB_MODEL_SGB_NTSC);
+    late_start_keeps_the_column(t, GB_MODEL_SGB_PAL);
+    late_start_keeps_the_column(t, GB_MODEL_SGB2);
 }
 
 /* For one clock after a WX write lands, WX being 6 more than the pixel
@@ -3229,6 +3328,12 @@ int main(void)
         {"LCDC.5 cleared on the MGB", test_window_enable_clear_on_the_mgb},
         {"DMG-C late window start keeps the column",
          test_dmg_c_window_late_start_keeps_the_column},
+        {"SGB palette lands whole a clock later",
+         test_sgb_palette_lands_whole_a_clock_later},
+        {"SGB LCDC has no first step", test_sgb_lcdc_has_no_first_step},
+        {"SGB LCD off keeps the LYC flag", test_sgb_lcd_off_keeps_the_lyc_flag},
+        {"SGB late window start keeps the column",
+         test_sgb_window_late_start_keeps_the_column},
         {"BGP write lands early through the OR",
          test_bgp_write_lands_early_through_the_or},
         {"object palette writes land like BGP",
