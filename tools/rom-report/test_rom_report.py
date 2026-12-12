@@ -255,6 +255,25 @@ rows = [{ rom = "pass.gb", test = "t-pass-hashes" }]
             lists=lists.replace('"t-pass-hashes"', '"t-known"')).run()
         self.assertEqual(code, 2)
         self.assertIn('test = "t-known" does not run it on DMG-B', err)
+        # A row with no test stands for every test of its ROM: beside a
+        # row that names one it is the same ROM twice.
+        for extra in ('"pass.gb"', '{ rom = "pass.gb", test = "t-pass" }'):
+            code, _, err = Bench(
+                tempfile.mkdtemp(dir=self.tmp.name),
+                lists=lists.replace('test = "t-pass" }]',
+                                    'test = "t-pass" }, ' + extra + "]")
+            ).run()
+            self.assertEqual(code, 2, extra)
+            self.assertIn("listed twice", err)
+        # test names a test that runs the row: not for a row with none.
+        for key in ('missing = "later"', 'kind = "info"'):
+            code, _, err = Bench(
+                tempfile.mkdtemp(dir=self.tmp.name),
+                lists=lists.replace('test = "t-pass" }]',
+                                    'test = "t-pass", ' + key + " }]")
+            ).run()
+            self.assertEqual(code, 2, key)
+            self.assertIn("with neither missing nor kind", err)
 
     def test_the_index_shows_the_share_and_a_whole_report_in_bold(self):
         lists = """

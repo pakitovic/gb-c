@@ -33,8 +33,8 @@ A list:
 A row is its ROM's name, or a table: rom, the name shown; path, the ROM's
 path under root when it is not the name; model; test, the one test the
 row shows when several run its ROM on its model (a ROM with a subtest a
-row, as rtc3test); missing, why no test runs it yet; info, a note always
-shown; kind = "info" for a ROM that is not a test; disabled = true for a
+row, as rtc3test; never with missing or kind = "info"); missing, why no
+test runs it yet; info, a note always shown; kind = "info" for a ROM that is not a test; disabled = true for a
 row kept in the list and left out of the report (not run, not shown, not
 counted); comment, a note for whoever curates the list, never shown. A
 model is written as it is called (DMG-0,
@@ -282,6 +282,10 @@ def parse_family(path, table):
         if row["kind"] == "info" and row["missing"]:
             raise ListError(f"{path}: family {name}: {row['rom']}: a row "
                             "that is not a test takes info, not missing")
+        if row["test"] and (row["missing"] or row["kind"] == "info"):
+            raise ListError(f"{path}: family {name}: {row['rom']}: test "
+                            "names a test that runs the row, so it goes "
+                            "with neither missing nor kind = \"info\"")
         if entry.get("disabled", False) not in (True, False) or \
                 not isinstance(entry.get("comment", ""), str):
             raise ListError(f"{path}: family {name}: {row['rom']}: "
@@ -295,17 +299,21 @@ def parse_family(path, table):
 def check_duplicates(path, families):
     """A ROM on a model, or a test of it, is one row of a report's family."""
     seen = set()
+    named = set()
     for family in families:
         for row in family["rows"] + family["disabled"]:
-            for key in ((family["name"], "rom", row["rom"], row["model"],
-                         row["test"]),
+            # A row with no test stands for every test of its ROM, so it
+            # clashes with any other row of that ROM on that model.
+            for key in ((family["name"], "rom", row["rom"], row["model"]),
                         (family["name"], "path", family["source"],
-                         row["path"], row["model"], row["test"])):
-                if key in seen:
+                         row["path"], row["model"])):
+                if (*key, row["test"]) in seen or (*key, None) in seen \
+                        or (row["test"] is None and key in named):
                     raise ListError(f"{path}: family {family['name']}: "
                                     f"{row['rom']} on {row['model']} is "
                                     "listed twice")
-                seen.add(key)
+                seen.add((*key, row["test"]))
+                named.add(key)
 
 
 def load_tests(path):
