@@ -1,17 +1,22 @@
 # Models in the ROM test lists (docs/research/phase-12.md, M6, D21, D24;
-# cmake/GbRomTest.cmake, "Models").
+# docs/research/phase-13.md, D3, D12; cmake/GbRomTest.cmake, "Models").
 #
 # A test whose reference was verified on other models than the DMG-B names
 # them with MODELS and is registered once more for each, as <name>@<model>,
-# a gate test of phase 12. Which suites name which models:
+# a gate test of the phase that brought the model (12, or 13 for the
+# SGBs). Which suites name which models:
 #
 #   - Mooneye: the suffix says where a test passes. No suffix or -GS runs
-#     on the DMG-0, the DMG-C and the MGB too; -dmgABC on the DMG-C;
-#     -dmgABCmgb on the DMG-C and the MGB (mooneye.cmake,
-#     gb_mooneye_test()). The -dmg0 and -mgb tests run on that model only.
+#     on the DMG-0, the DMG-C, the MGB and the SGB too; -dmgABC on the
+#     DMG-C; -dmgABCmgb on the DMG-C and the MGB (mooneye.cmake,
+#     gb_mooneye_test()). The -dmg0, -mgb, -sgb and -sgb2 tests run on
+#     that model only, and the -S tests on the SGB and the SGB2.
+#   - The SGB's tests run on the SGB on an NTSC Super NES, never on the
+#     SGB2 or the PAL one, but where the gate or the held-out list names
+#     them (phase-13.md, D3, D24).
 #   - References taken on a DMG-C (AGE, Mealybug's *_dmg_blob.png, c-sp's
 #     Blargg pictures): on the DMG-C too, and on the DMG-B as before.
-#   - dmg-acid2: every model.
+#   - dmg-acid2: every model, the SGB among them.
 #   - Suites of an unknown revision (gbmicrotest, Gambatte, docboy): the
 #     DMG-B only.
 #
@@ -35,7 +40,11 @@
 # landed (D19), and D18's three are registered EXPECT fail by their lists.
 # The fourth landed the MGB, whose gate tests all pass with it: no model
 # is pending.
-set(GB_ROM_PENDING_MODELS "")
+#
+# Phase 13 starts the same way with its three models (phase-13.md, D17,
+# first step): sgb, sgb-pal and sgb2 are names the tools and the lists
+# take and gb_init() refuses, until the second step lands them.
+set(GB_ROM_PENDING_MODELS sgb sgb-pal sgb2)
 
 # GB_ROM_MODEL_HELD_OUT: the <name>@<model> registrations that are
 # held-out instead of gate (phase-12.md, D24), disabled until the phase
@@ -47,9 +56,16 @@ set(GB_ROM_PENDING_MODELS "")
 #     landing (D13) must not move;
 #   - Blargg's oam_bug aggregate on the DMG-C, against c-sp's
 #     oam_bug-dmg.png.
+#
+# Phase 13's (phase-13.md, D24), not run before that phase closes:
+# SameSuite's two sgb/ ROMs on the SGB2 and on the PAL SGB.
 set(GB_ROM_MODEL_HELD_OUT
   age-m3-bg-scx@dmg-c
-  blargg-oam-bug@dmg-c)
+  blargg-oam-bug@dmg-c
+  same-suite-sgb-command-mlt-req@sgb2
+  same-suite-sgb-command-mlt-req@sgb-pal
+  same-suite-sgb-command-mlt-req-1-incrementing@sgb2
+  same-suite-sgb-command-mlt-req-1-incrementing@sgb-pal)
 
 # GB_ROM_MODEL_OWN: the <name>@<model> registrations MODELS does not
 # make, because the test's list registers that name itself with other

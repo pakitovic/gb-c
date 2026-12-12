@@ -1,11 +1,12 @@
 /*
  * model.h - the model names the test benches take (docs/research/
- * phase-12.md, D7, D15).
+ * phase-12.md, D7, D15; phase-13.md, D4, D12).
  *
  * gb-romtest, tools/sameboy-compare and the SDL3 frontend's headless mode
- * take --model with one name: dmg-0, dmg-a, dmg-b, dmg-c, mgb or mgl. The
- * DMG-A is the DMG-B and the Game Boy Light is the MGB, so the two aliases
- * parse to the model they name.
+ * take --model with one name: dmg-0, dmg-a, dmg-b, dmg-c, mgb, mgl, sgb,
+ * sgb-ntsc, sgb-pal or sgb2. The DMG-A is the DMG-B, the Game Boy Light is
+ * the MGB and the SGB is the one on an NTSC Super NES, so the three
+ * aliases parse to the model they name.
  *
  * Like script.h it does not include gb/gb.h, whose names clash with
  * SameBoy's in tools/sameboy-compare (both have a GB_MODEL_DMG_B):
@@ -19,11 +20,15 @@ typedef enum rt_model {
     RT_MODEL_DMG_0,
     RT_MODEL_DMG_B,
     RT_MODEL_DMG_C,
-    RT_MODEL_MGB
+    RT_MODEL_MGB,
+    RT_MODEL_SGB, /* on an NTSC Super NES */
+    RT_MODEL_SGB_PAL,
+    RT_MODEL_SGB2
 } rt_model;
 
 /* The names --model takes, for a usage line. */
-#define RT_MODEL_NAMES "dmg-0|dmg-a|dmg-b|dmg-c|mgb|mgl"
+#define RT_MODEL_NAMES                                                         \
+    "dmg-0|dmg-a|dmg-b|dmg-c|mgb|mgl|sgb|sgb-ntsc|sgb-pal|sgb2"
 
 /* The model a name stands for, or RT_MODEL_NONE. Names are lower case. */
 rt_model rt_model_parse(const char *name);

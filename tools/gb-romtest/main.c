@@ -3,7 +3,8 @@
  * the verdict (docs/research/phase-1.md, D1-D4).
  *
  *   gb-romtest --rom FILE [--rom-sha256 HEX] [--boot-rom FILE]
- *              [--model dmg-0|dmg-a|dmg-b|dmg-c|mgb|mgl]
+ *              [--model dmg-0|dmg-a|dmg-b|dmg-c|mgb|mgl|sgb|sgb-ntsc|sgb-pal
+ *                       |sgb2]
  *              --budget-frames N
  *              --detector serial|mooneye-registers|memory-byte|framebuffer
  *                         |outaudio|gambatte-hex

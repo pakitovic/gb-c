@@ -277,8 +277,8 @@ rows = [
   { rom = "dma/hdma_lcd_off.gb", missing = "missing CGB" },
   { rom = "dma/hdma_mode0.gb", missing = "missing CGB" },
   { rom = "ppu/blocking_bgpi_increase.gb", missing = "missing CGB" },
-  { rom = "sgb/command_mlt_req.gb", model = "SGB", missing = "missing SGB" },
-  { rom = "sgb/command_mlt_req_1_incrementing.gb", model = "SGB", missing = "missing SGB" },
+  { rom = "sgb/command_mlt_req.gb", model = "SGB" },
+  { rom = "sgb/command_mlt_req_1_incrementing.gb", model = "SGB" },
 ]
 [[family]]
 name = "ashiepaws"
@@ -297,7 +297,7 @@ rows = [
   "rtc-invalid-banks-test.gb",
   "latch-rtc-test.gb",
   "ramg-mbc3-test.gb",
-  { rom = "sgb-ext-test.gb", model = "SGB", missing = "missing SGB" },
+  { rom = "sgb-ext-test.gb", model = "SGB" },
 ]
 
 [[family]]

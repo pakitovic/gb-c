@@ -554,6 +554,8 @@ if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
     endforeach()
     set(gb_sc_mgb_missing ON)
     include("${CMAKE_CURRENT_SOURCE_DIR}/mgb.cmake")
+    set(gb_sc_sgb_missing ON)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/sgb.cmake")
   endif()
   return()
 endif()
@@ -1343,3 +1345,6 @@ endif()
 
 # Phase 12: the MGB against SameBoy's GB_MODEL_MGB (mgb.cmake).
 include("${CMAKE_CURRENT_SOURCE_DIR}/mgb.cmake")
+
+# Phase 13: the SGB and the SGB2 against SameBoy's (sgb.cmake).
+include("${CMAKE_CURRENT_SOURCE_DIR}/sgb.cmake")

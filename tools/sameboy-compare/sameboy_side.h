@@ -46,8 +46,10 @@ typedef void (*gbsc_sameboy_hook)(void *user, uint64_t index, void *gameboy);
 gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
                                const uint8_t *rom, size_t rom_size);
 
-/* Whether SameBoy emulates the model: the DMG-B and the MGB. It has no
- * DMG-0 and no DMG-C (docs/research/phase-12.md, D4). */
+/* Whether SameBoy emulates the model: the DMG-B, the MGB and the three
+ * SGBs, as its _NO_SFC models (the Game Boy side alone, as gb-c's core).
+ * It has no DMG-0 and no DMG-C (docs/research/phase-12.md, D4;
+ * phase-13.md, D12). */
 int gbsc_sameboy_has_model(rt_model model);
 
 /* The same as model, with that model's boot ROM. NULL too for a model

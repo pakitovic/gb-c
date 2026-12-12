@@ -50,7 +50,11 @@ gb_rom_source(gbemu-shootout
     cpp/rtc-invalid-banks-test.gb
       353c72be3227f6dcd85939b54efcf31b745c20beb821a1d370eb8a7797f47bd1
     cpp/rtc-invalid-banks-test.png
-      e7a4df7816a7eb7c1c7328e4f58a88f0a6611104d2ac2590c03826021a558e60)
+      e7a4df7816a7eb7c1c7328e4f58a88f0a6611104d2ac2590c03826021a558e60
+    cpp/sgb-ext-test.gb
+      ae4084d4888cab6bb452f93b3c27964073e7c3dabea201cfab3ce9a8a985510e
+    cpp/sgb-ext-test.png
+      25eed4bc01dd787924147a5fbb409b1f74ece488465ba9a0326c075a65f57575)
 
 # docboy's oam_bug ROMs (phase 5 held-out) are fetched file by file the same
 # way; their 262 pins live beside their tests, in docboy.cmake.

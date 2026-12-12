@@ -34,3 +34,24 @@ foreach(rom div_write_trigger div_write_trigger_10)
     DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 600
     LABELS gate)
 endforeach()
+
+# Phase 13 (docs/ROADMAP.md, phase 13 gate; docs/research/phase-13.md, M6,
+# "Test lists"): SameSuite's two sgb/ ROMs. Each sends MLT_REQ over P1 and
+# reads back the player the Super NES side answers with, so they need the
+# SGB library (src/sgb/, D8) listening to the wire: the fifth step (D17).
+# Fibonacci registers at LD B,B. From the SGB's boot ROM, whose header
+# packets the library hears first (M4); 600 frames, which covers the 106
+# frames the CPU is held at the start (D20) and is checked when they first
+# run.
+#
+# On the SGB, gate. On the SGB2 and on the PAL SGB, held-out (D24;
+# models.cmake, GB_ROM_MODEL_HELD_OUT).
+foreach(rom command_mlt_req command_mlt_req_1_incrementing)
+  string(REPLACE "_" "-" name "${rom}")
+  gb_rom_test(same-suite-sgb-${name} PHASE 13
+    SOURCE game-boy-test-roms
+    ROM same-suite/sgb/${rom}.gb
+    MODEL sgb BOOT_ROM sgb-boot-rom MODELS sgb2 sgb-pal
+    DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 600
+    LABELS gate model-sgb)
+endforeach()

@@ -1,6 +1,6 @@
 /*
  * Unit tests for the model names the benches take (tools/common/model.c;
- * docs/research/phase-12.md, D7, D15).
+ * docs/research/phase-12.md, D7, D15; phase-13.md, D4, D12).
  */
 #include "gb/gb.h"
 #include "gbt.h"
@@ -8,7 +8,7 @@
 
 #include <string.h>
 
-/* Each of the four models parses from its own name and gives it back. */
+/* Each of the seven models parses from its own name and gives it back. */
 static void test_names(gbt_ctx *t)
 {
     static const struct {
@@ -20,6 +20,9 @@ static void test_names(gbt_ctx *t)
         {"dmg-b", RT_MODEL_DMG_B, GB_MODEL_DMG_B},
         {"dmg-c", RT_MODEL_DMG_C, GB_MODEL_DMG_C},
         {"mgb", RT_MODEL_MGB, GB_MODEL_MGB},
+        {"sgb", RT_MODEL_SGB, GB_MODEL_SGB_NTSC},
+        {"sgb-pal", RT_MODEL_SGB_PAL, GB_MODEL_SGB_PAL},
+        {"sgb2", RT_MODEL_SGB2, GB_MODEL_SGB2},
     };
     size_t i;
 
@@ -32,8 +35,9 @@ static void test_names(gbt_ctx *t)
     }
 }
 
-/* The DMG-A is the DMG-B and the Game Boy Light is the MGB: an alias is
- * the model it names, in the benches as in gb.h. */
+/* The DMG-A is the DMG-B, the Game Boy Light is the MGB and the SGB is
+ * the NTSC one (SameBoy's GB_MODEL_SGB, Core/model.h): an alias is the
+ * model it names, in the benches as in gb.h. */
 static void test_aliases(gbt_ctx *t)
 {
     GBT_CHECK(t, rt_model_parse("dmg-a") == RT_MODEL_DMG_B);
@@ -42,6 +46,9 @@ static void test_aliases(gbt_ctx *t)
     GBT_CHECK(t, rt_model_core(rt_model_parse("mgl")) == GB_MODEL_MGL);
     GBT_CHECK(t, strstr(RT_MODEL_NAMES, "dmg-a") != NULL);
     GBT_CHECK(t, strstr(RT_MODEL_NAMES, "mgl") != NULL);
+    GBT_CHECK(t, rt_model_parse("sgb-ntsc") == RT_MODEL_SGB);
+    GBT_CHECK(t, rt_model_core(rt_model_parse("sgb")) == GB_MODEL_SGB);
+    GBT_CHECK(t, strstr(RT_MODEL_NAMES, "sgb-ntsc") != NULL);
 }
 
 /* Anything else is no model, and no model has no name and no gb_model. */
@@ -55,6 +62,9 @@ static void test_unknown(gbt_ctx *t)
     GBT_CHECK(t, rt_model_parse("DMG-B") == RT_MODEL_NONE);
     GBT_CHECK(t, rt_model_parse("mgb ") == RT_MODEL_NONE);
     GBT_CHECK(t, rt_model_parse("cgb") == RT_MODEL_NONE);
+    GBT_CHECK(t, rt_model_parse("sgb1") == RT_MODEL_NONE);
+    GBT_CHECK(t, rt_model_parse("sgb-2") == RT_MODEL_NONE);
+    GBT_CHECK(t, rt_model_parse("sgb2-pal") == RT_MODEL_NONE);
     GBT_CHECK(t, rt_model_name(RT_MODEL_NONE) == NULL);
     GBT_CHECK(t, rt_model_core(RT_MODEL_NONE) == 0);
 }

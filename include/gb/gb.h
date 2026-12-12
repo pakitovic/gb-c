@@ -76,7 +76,7 @@ typedef enum gb_status {
 /* --- Models ----------------------------------------------------------------
  * The model is state the core holds, chosen by the frontend and never
  * guessed from the ROM (docs/research/phase-12.md, M1, D7). More are added
- * with the phase that implements them (SGB in phase 13, CGB in phase 18).
+ * with the phase that implements them (CGB in phase 18).
  * Value 0 is never a model, so a zero-initialised variable is detected as
  * invalid, and GB_MODEL_DMG_B keeps the value save states were written
  * with.
@@ -84,16 +84,26 @@ typedef enum gb_status {
  * GB_MODEL_DMG_A is a name for the DMG-B: no test tells the two revisions
  * apart. GB_MODEL_MGL, the Game Boy Light, is a name for the MGB, as
  * SameBoy emulates it (maintainer's decision, 2026-12-11; phase-12.md,
- * D15). gb_init() answers GB_ERR_UNSUPPORTED for a model the build does
- * not implement yet: it runs the DMG-B and the DMG-0. A save state names
- * its model and only a core of that model loads it. */
+ * D15). The Super Game Boy is three models, since its clock rate is its
+ * host's: the SGB on an NTSC Super NES (21,477,272 / 5 Hz), the same on a
+ * PAL one (21,281,370 / 5 Hz) and the SGB2, with a 4,194,304 Hz crystal of
+ * its own. GB_MODEL_SGB is a name for the NTSC one, as SameBoy's
+ * (docs/research/phase-13.md, M2, D4). gb_init() answers
+ * GB_ERR_UNSUPPORTED for a model the build does not implement yet: it
+ * runs the four DMG and MGB models, and none of the SGB's until their
+ * step of phase 13 lands (phase-13.md, D17). A save state names its model
+ * and only a core of that model loads it. */
 typedef enum gb_model {
     GB_MODEL_DMG_B = 1, /* DMG, CPU revision B */
     GB_MODEL_DMG_A = GB_MODEL_DMG_B,
     GB_MODEL_DMG_0 = 2, /* DMG, CPU revision 0: its own boot ROM */
     GB_MODEL_DMG_C = 3, /* DMG, CPU revision C */
     GB_MODEL_MGB = 4,   /* Game Boy Pocket */
-    GB_MODEL_MGL = GB_MODEL_MGB
+    GB_MODEL_MGL = GB_MODEL_MGB,
+    GB_MODEL_SGB_NTSC = 5, /* Super Game Boy on an NTSC Super NES */
+    GB_MODEL_SGB = GB_MODEL_SGB_NTSC,
+    GB_MODEL_SGB_PAL = 6, /* Super Game Boy on a PAL Super NES */
+    GB_MODEL_SGB2 = 7     /* Super Game Boy 2 */
 } gb_model;
 
 /* --- Joypad ----------------------------------------------------------------
