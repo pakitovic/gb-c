@@ -395,6 +395,11 @@ A **fake host** in the unit tests records every call and checks them:
 `joyp_write` per write with its value; the interrupt on a falling line
 and none on a rising one; nothing called on a model that is not an SGB.
 
+As built (fourth step), with what D7 did not say: a host that wants
+pixels lends a framebuffer, `JOYP`'s bits 5–4 are stored whether or not
+the host listens, and the bench's frame on an SGB is the host's ("Step 4
+as built").
+
 ### D8. The Super NES side is a library outside the core (Q1, decided: D18)
 
 `src/sgb/` with `include/gb/gb_sgb.h`, as `src/audio/` is for sound: the
@@ -456,6 +461,10 @@ copy as it was (M3 g; gb-cycle's Space Invaders lesson).
   `JOYP` as `$FF` where the `_NO_SFC` models leave `$3F` (measured on
   ea667ad7: `CY` at `$0100` 9,399,656 against 1,955,912, `DIV` the same).
   Until the library lands, `frames` and `audio` refuse the SGB models.
+  Amended in the fourth step: `frames` takes them, comparing the picture
+  the ICD interface hands over on both cores, and a run with an input
+  script drives `JOYP`'s lines as a host with one controller ("Step 4 as
+  built"); `audio` still refuses them.
 
 ### D13. The gate's own ROMs
 
@@ -607,6 +616,89 @@ first read with a button held. They enter once the ICD interface (D7) is
 live on both sides of the bench, each behind a comparison of the pixel
 stream or of `JOYP`. The maintainer set the order on 2026-12-12 (D26):
 this first part, then the ICD interface (step 4), then the other cases.
+
+### Step 4 as built: the ICD interface and its fake host
+
+The four callbacks and `gb_icd_set_joyp()` are live on the three SGB
+models and do nothing on any other (D7). `tests/unit/test_icd.c` is the
+fake host: it records every call and holds the interface to D7, each
+case red before the change.
+
+**The joypad** (`joypad.c`, 248 of its 250 lines with its header). An SGB
+model has no matrix: the buttons of `gb_set_joypad()` reach neither
+`JOYP` nor `IF`, P10–P13 are what the host last gave
+`gb_icd_set_joyp()`, read at once, and a line that falls requests the
+interrupt (`Core/joypad.c:146-159`). Every `JOYP` write calls
+`joyp_write` with the byte written, changed or not, and bits 5–4 switch
+with no delay, so cases c and d of M3 are in with this step: an SGB has
+no rows for a delay to wire. One difference from SameBoy is kept on
+purpose: with a `joyp_write` callback set SameBoy leaves `JOYP`'s bits
+5–4 as they were (`Core/memory.c:1593-1596`, the write goes to the
+callback and nowhere else), and without one it stores them. gb-c stores
+them always, as an output latch reads back (Pan Docs, "Joypad Input") and
+as Mooneye's `boot_hwio-S` and the boot ROM's own packets need; the
+comparisons run SameBoy without that callback.
+
+**The picture** (`ppu.c`). As a visible line's mode 3 ends the core calls
+`icd_pixel` 160 times, from the framebuffer's row, and then `icd_hreset`;
+`icd_vreset` comes as line 153 ends, where SameBoy's does
+(`Core/display.c:2247`). SameBoy's `icd_hreset` comes later, as the line
+ends (`:2147`), after the same pixels: a host sees the same calls in the
+same order. Two things follow from reading the framebuffer, and the
+public header now says both: a host that wants pixels lends a
+framebuffer (`gb_set_framebuffer(NULL)` was documented "for hosts that
+only use ICD pixels", written before D7), and the debug layer masks reach
+the ICD's pixels, as SameBoy's switches do. Nothing is called when the
+LCD turns on or off: a line cut short has no reset, and the host's row
+count carries on, as SameBoy's `current_lcd_line` does.
+
+**The bench is a host on both cores** (`tools/sameboy-compare`, D12).
+On an SGB model `frames` compares the picture the interface hands over:
+each side puts a pixel at the column and row the two resets count, and a
+frame is whole at the 144th horizontal reset since the vertical one. That
+is the host's frame, not the vblank callback's: on SameBoy's SGB the two
+part when the LCD is turned off and on again (below). A run with an input
+script drives the lines as a host with one controller
+(`rt_script_host_lines()`, `tools/common/script.h`): at every instruction
+boundary each core gets, through its own `icd_set_joyp`, the lines its
+`JOYP` selection reads with the script's buttons held, `$F` with no row
+selected. Both cores so see a selection answered one instruction late,
+the same way; the real answer, inside the write, is the library's
+(step 5) and the unit test's.
+
+Registered on the SGB and the SGB2 (`tests/sameboy-compare/sgb.cmake`):
+`joypad-dispatch-select` (the first joypad ROM with both rows selected by
+a write of its own, since the SGB's boot ROM leaves none selected),
+`joypad-select` and `stop-wake` as traces, and as pictures the 17
+synthetic ROMs of earlier phases that already agree (the window's `WX`
+and `WY` ROMs, `objects-scy`, `LCDC.2`, `.3`, `.4`, `.6` in mode 3) and
+the six of the OAM DMA against the PPU. The interrupt on a falling line,
+the lines, the pixels' source and each reset turn one of them or a unit
+test red when taken out.
+
+**What still differs is the rest of M3**, now each behind a comparison
+that can see it. Measured on the SGB and the SGB2 alike, with the first
+frame that differs: `palette-bgp-1`, `-2`, `-window`, `objects-bgp`,
+`-obp0`, `-obp1` (25), case a; `objects-lcdc0-1` to `-3`, the 20
+`objects-lcdc1-*` (25 to 872) and `objects-tall` (25), case b;
+`window-sweep-8` to `-11` (25), `window-lcdc5-1` to `-6` (26, 120),
+`objects-window-1`, `-2`, `-wx`, `-lcdc5` (25 to 70), cases b and e.
+They are registered as each case lands. `joypad-dispatch` and
+`stop-halt-dma` wait for a button with the selection the boot ROM left
+and are not for the SGB; `stop-frames` has no host frame, since a
+stopped SGB hands over no line.
+
+**Cases f and g, read again.** SameBoy's SGB hands a frame over when its
+`current_lcd_line` reaches 144, a count of the lines drawn that only the
+end of line 153 sets back to 0 (`Core/display.c:2143-2150`, `:2245`).
+Turning the LCD off and on does not reset it, so the first frame after
+the LCD turns on is handed over early, at the line where the count
+reaches 144, or not at all if the LCD was turned off in VBlank, the count
+already past 144: `palette-bgp-1` shows it, with no vblank callback
+between the LCD turning on and the end of the second frame. It is the
+count the bench's host keeps, so the third step's second part can state f
+and g as one mechanism, the SGB's frame ends at the 144th line since the
+vertical reset.
 
 ## Test lists
 
