@@ -895,7 +895,7 @@ SGB every comparison matched to the instruction.
 
 ### Step 5 as built: the library's first half
 
-`src/sgb/sgb.c` with `include/gb/gb_sgb.h`, the library `gb::sgb`: 286
+`src/sgb/sgb.c` with `include/gb/gb_sgb.h`, the library `gb::sgb`: 288
 lines of the row's 900. It links none of the core's code and its state
 is a struct of known size the caller holds. Three pieces, each SameBoy's
 function rewritten in standard C (D8):
@@ -931,7 +931,8 @@ first byte looks like a header packet, is dropped, as in SameBoy.
 host: `joyp_write` goes to it and its lines come back, and a script's
 buttons are its first controller's. With no boot ROM it hands the header
 over by D9's call, the one place where a tool reads the header for the
-library, as a frontend will. `tools/sameboy-compare` keeps step 4's
+library, as a frontend will; the three ROMs are registered that way too
+(`*-post-boot`), so the call has a test. `tools/sameboy-compare` keeps step 4's
 one-controller host on both cores until the second half compares the
 composed picture with SameBoy's HLE (D12).
 
@@ -947,6 +948,17 @@ the first step left pending pass and `GB_ROM_PENDING` is empty:
 SameSuite `sgb/command_mlt_req` and `command_mlt_req_1_incrementing`,
 and `sgb-ext-test`, which matches the shootout's picture from frame 220
 on (budget 460; D20's start will add its 106 frames).
+
+**A script's buttons land at once.** `gb-romtest` drives the lines at
+the instruction boundary where a script changes a button. SameBoy's HLE
+marks the change and moves the lines when its clocks next advance
+(`GB_set_key_state()`, `GB_joypad_run()`, `Core/joypad.c:161-170`,
+`:212-219`), as gb-c's matrix does on the DMG (phase 6, D2). No test
+registered on an SGB model has a script yet, so nothing measures it; the
+second half, whose bench compares with SameBoy's HLE under a script,
+settles where the host applies them. The library's state, its copy of
+the select bits and a packet half heard included, joins the save state
+in step 7 (D15), with a round trip cut in the middle of a packet.
 
 **Left for the second half** (step 6): the commands of M5, the picture,
 D20's start (the CPU held for 106 frames is the host's to do, since it
