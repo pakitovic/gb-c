@@ -190,6 +190,18 @@ foreach(model sgb sgb2)
     "^no difference in 800 frames"
     sameboy-compare picture --synthetic icd-lcd-wait --frames 800
     ${gb_sc_sgb_args})
+  # The library's commands, a ROM for each group (D13;
+  # tools/sameboy-compare/sgb_rom.c), run to the end of its packets.
+  foreach(rom_frames IN ITEMS sgb-palettes:300 sgb-attributes:520
+      sgb-mask:470)
+    string(REPLACE ":" ";" rom_frames "${rom_frames}")
+    list(GET rom_frames 0 rom)
+    list(GET rom_frames 1 frames)
+    gb_sc_sgb_test(${model} sameboy_picture_${rom}
+      "^no difference in ${frames} frames"
+      sameboy-compare picture --synthetic ${rom} --frames ${frames}
+      ${gb_sc_sgb_args})
+  endforeach()
   # A known difference between SameBoy's two SGB models (phase-13.md,
   # "Step 6 as built, first part"): a line cut short by turning the LCD
   # off. Pinned to its first frame, so a change that moves it or removes
