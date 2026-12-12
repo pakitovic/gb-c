@@ -212,7 +212,7 @@ static void attr_blk(table *t)
 
 static void attributes(table *t)
 {
-    uint8_t run[5u + 90u];
+    uint8_t run[1u + 111u];
     unsigned line;
     size_t i;
 
@@ -234,6 +234,16 @@ static void attributes(table *t)
     COMMAND(t, 0x2Au, 0x14u, 0x00u, 0x21u, 0x42u, 0x63u, 0x04u, 0x25u, 0x46u,
             0x67u, 0x08u, 0x29u, 0x4Au, 0x6Bu, 0x0Cu, 0x2Du, 0x4Eu, 0x6Fu,
             0x10u, 0x31u, 0x52u, 0x73u);
+    /* 110 sets are the most a command holds; 111 are no command. */
+    run[0] = 110u;
+    for (i = 0; i < 110u; i++)
+        run[1u + i] = (uint8_t)((i & 1u) << 7 | (i % 3u + 1u) << 5
+                                | (i & 1u ? i % 18u : i % 20u));
+    command(t, 0x2Fu, run, 111u);
+    run[0] = 111u;
+    for (i = 0; i < 110u; i++)
+        run[1u + i] &= 0x9Fu;
+    command(t, 0x2Fu, run, 111u);
     /* ATTR_CHR: across and down, over an edge, to the last cell and
      * past it, from off the screen, and the whole screen. */
     COMMAND(t, 0x39u, 0x12u, 0x00u, 0x05u, 0x00u, 0x00u, 0x6Cu, 0x40u);
@@ -250,13 +260,13 @@ static void attributes(table *t)
     run[4] = 0x00u;
     for (i = 0; i < 90u; i++)
         run[5u + i] = (uint8_t)(0x1Bu + i * 0x47u);
-    command(t, 0x3Eu, run, sizeof run);
+    command(t, 0x3Eu, run, 5u + 90u);
     run[0] = 0x07u;
     run[1] = 0x05u;
     run[2] = 0xFFu; /* 65,535 cells from (7,5), down */
     run[3] = 0xFFu;
     run[4] = 0x01u;
-    command(t, 0x3Eu, run, sizeof run);
+    command(t, 0x3Eu, run, 5u + 90u);
 }
 
 static void mask(table *t)

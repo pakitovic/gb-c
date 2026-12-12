@@ -894,6 +894,15 @@ static void test_mask(gbt_ctx *t)
     GBT_CHECK(t, at(0u, 0u) == 0x0003u);
     send_flat(&s, 2u);
     GBT_CHECK(t, at(0u, 0u) == 0x0002u);
+    /* Mode 3 shows colour 0 of palette 0 in every cell, whatever the
+     * cell's palette (Core/sgb.c:703-712): after the reset only palette
+     * 0 has a colour 0 that is not black. */
+    started(&s);
+    send_command(&s, 0x31u, 0x27u); /* ATTR_DIV: palettes 1, 2 and 3 */
+    send_command(&s, 0xB9u, 0x03u);
+    send_flat(&s, 1u);
+    GBT_CHECK(t, at(0u, 0u) == 0x67BFu);
+    GBT_CHECK(t, at(159u, 143u) == 0x67BFu);
 }
 
 int main(void)

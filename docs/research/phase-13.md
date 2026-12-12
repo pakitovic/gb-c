@@ -1076,16 +1076,16 @@ between them `DATA_SND`, a mute `SOUND`, an unknown command and a first
 byte with no packets), `sgb-attributes` (`ATTR_BLK` with every mix of
 its control bits, rectangles on the edges, of one cell, inside out and
 off the screen, 18 sets and 19; `ATTR_DIV` at rows and columns up to
-30; `ATTR_LIN`; `ATTR_CHR` across, down, over an edge, to the last cell
+30; `ATTR_LIN`, with 110 sets and 111; `ATTR_CHR` across, down, over an edge, to the last cell
 and past it, from off the screen, and 65,535 cells) and `sgb-mask` (the
 four modes while `BGP` changes the picture and the palettes and cells
 change behind the mask). `sameboy-compare picture` finds no difference
-from SameBoy's HLE on the SGB and the SGB2, for 300, 520 and 470 frames,
+from SameBoy's HLE on the SGB and the SGB2, for 300, 540 and 470 frames,
 the end of each ROM's packets.
 
 **Tests.** `test_sgb` gains six cases (21 in all), one per command
 group, read through the composed picture. Each of 41 single-line changes
-to the new code turns a unit case red, and 35 of the 37 tried against
+to the new code turns a unit case red, and 36 of the 37 tried against
 the ROMs turn a comparison red too. The library has 592 of its 900
 lines.
 
