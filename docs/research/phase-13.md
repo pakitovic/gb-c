@@ -11,7 +11,7 @@ the maintainer one at a time (Q-numbers).
 **Status: reviewed, 2026-12-12.** D1–D3 come from the roadmap and from the
 maintainer's instructions for this dossier. The maintainer decided Q1–Q7
 one at a time on 2026-12-12 (D18–D24, "Decisions taken on the open
-questions"). D4–D17 are proposed here and are confirmed one at a time when
+questions"), and added D25, the borrowed border, the same day. D4–D17 are proposed here and are confirmed one at a time when
 the phase 13 code starts, as phase 11's were. No code is written before
 that.
 
@@ -303,8 +303,8 @@ interface, to be kept in mind when D8 is confirmed: the border's tiles,
 map and palettes can be read out apart from the composed picture, and the
 composition accepts a 160×144 picture in colours that are not the SGB's.
 Reading `$146` is the player's choice of whether to try, not the core
-changing behaviour (rule 3). It is not phase 13 work; the roadmap notes
-it under phase 18.
+changing behaviour (rule 3). The maintainer brought it into phase 13 for
+the models that exist today (D25); the CGB joins it in phase 18.
 
 ## Pitfalls gb-cycle hit (lessons only)
 
@@ -492,7 +492,7 @@ not hold the ICD lines, the work stops and the maintainer is asked.
 6. The library, second half: palettes, attributes, transfers, mask, border
    and composition (M5, M7), against D13's ROMs.
 7. Save states (D15).
-8. The SDL3 player (Q6).
+8. The SDL3 player (Q6, D23) and the borrowed border (D25).
 9. Closing: the commercial ROMs, the dossier review, the held-out run.
 
 Steps 3 and 4 touch different files and may go in parallel if the
@@ -693,6 +693,27 @@ round trip on a ROM outside the gate's list, and SameSuite's two `sgb/`
 ROMs on the SGB2 and on the SGB PAL. All local ROMs are `skipped` in CI
 and checked on the maintainer's machine.
 
+### D25. The borrowed border, on the models that are not an SGB
+
+Added by the maintainer on 2026-12-12, after D18–D24. With "Border" on
+and the DMG-0, DMG-B, DMG-C or MGB chosen, the SDL3 player shows the SGB
+border of an SGB-enhanced game around the model's own 160×144 picture, as
+SameBoy's `GB_borrow_sgb_border()` does ("The SGB border on another
+model"): the player builds a second, throwaway SGB (NTSC) core with the
+library on the same ROM, with the SGB boot ROM when it has one and D9's
+call otherwise, runs it for at most 600 frames with no input and no
+sound, keeps the first border the game sends and frees that core. The
+running core is not touched, holds no new state and saves nothing of it;
+the border is found again after a load or a reset. A ROM whose header
+byte `$146` is not `$03`, or that sends no border in that time, gets the
+plain picture: SameBoy's own drawings of each console are not copied.
+The border is the first one and does not follow the game afterwards.
+
+The library therefore gives the border (tiles, map, palettes) apart from
+the composed picture and composes it around a picture in colours that are
+not the SGB's, which D8's interface takes into account. It is part of
+step 8 (D17). The CGB models join in phase 18 with no further design.
+
 ## Amendments applied by this change
 
 - `docs/ROADMAP.md`: phase 13 detailed with its scope, deliverables and
@@ -716,3 +737,4 @@ and checked on the maintainer's machine.
 | D22 | Q5: the SGB2 as far as SameBoy's, as the MGB | Maintainer, 2026-12-12 |
 | D23 | Q6: the SDL3 player: three models, the border, players 2 to 4 | Maintainer, 2026-12-12 |
 | D24 | Q7: the commercial ROMs of the gate and the held-out list | Maintainer, 2026-12-12 |
+| D25 | The borrowed SGB border on the DMG models and the MGB, as SameBoy; the CGB in phase 18 | Maintainer, 2026-12-12 |
