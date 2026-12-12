@@ -8,10 +8,12 @@ the measurements taken for this dossier, the decisions proposed to the
 maintainer (D-numbers, decision log at the end) and the questions put to
 the maintainer one at a time (Q-numbers).
 
-**Status: draft, 2026-12-12.** D1–D3 come from the roadmap and from the
-maintainer's instructions for this dossier. D4–D17 are proposed here and
-are confirmed one at a time when the phase 13 code starts. Q1–Q7 are open.
-No code is written before the review.
+**Status: reviewed, 2026-12-12.** D1–D3 come from the roadmap and from the
+maintainer's instructions for this dossier. The maintainer decided Q1–Q7
+one at a time on 2026-12-12 (D18–D24, "Decisions taken on the open
+questions"). D4–D17 are proposed here and are confirmed one at a time when
+the phase 13 code starts, as phase 11's were. No code is written before
+that.
 
 Metaphor: a Super Game Boy is a Game Boy with no screen and no buttons,
 sitting inside a cartridge that speaks to a television set through an
@@ -354,7 +356,7 @@ A **fake host** in the unit tests records every call and checks them:
 `joyp_write` per write with its value; the interrupt on a falling line
 and none on a rising one; nothing called on a model that is not an SGB.
 
-### D8. The Super NES side is a library outside the core (subject to Q1)
+### D8. The Super NES side is a library outside the core (Q1, decided: D18)
 
 `src/sgb/` with `include/gb/gb_sgb.h`, as `src/audio/` is for sound: the
 packet machine, the header packets, the player counter, the 17 commands,
@@ -462,7 +464,7 @@ maintainer allows it; so may 5–6 and 8 once 4 is merged.
 
 ## Test lists
 
-**Gate** (subject to Q5 and Q7)
+**Gate** (Q5 and Q7 decided: D22, D24)
 
 - SGB: Mooneye `boot_regs-sgb`, `boot_div-S`, `boot_div2-S`,
   `boot_hwio-S`, with the boot ROM and from the post-boot state, and the
@@ -473,21 +475,29 @@ maintainer allows it; so may 5–6 and 8 once 4 is merged.
   from `$0000` and on Blargg `cpu_instrs` from the handoff; D13's
   synthetic ROMs show no differing frame of the composed picture; each
   case of M3 has a test that turns red without it.
-- SGB2: Mooneye `boot_regs-sgb2`, and what Q5 decides.
+- SGB2: Mooneye `boot_regs-sgb2` with the boot ROM and from the post-boot
+  state, `boot_div-S`, `boot_div2-S` and `boot_hwio-S`; `tools/sameboy-compare`
+  finds no divergence on the SGB2 boot ROM from `$0000`; its power-on WRAM
+  and its two OAM corruption reads each have a comparison with SameBoy's
+  SGB2 that turns red without them (D22).
 - SGB PAL: a unit test that it is the SGB but for its rate, and one that a
   cartridge clock's second is the model's rate on each of the three.
 - The fake host's unit tests (D7); unit tests for the packet machine, each
   command and the composition, each citing its source.
 - Every SGB model: the state round trip, its SHA-256 the same on all seven
   CI targets.
-- Local commercial ROMs compared with SameBoy frame by frame on the
-  composed picture, `skipped` in CI (Q7).
+- Local commercial ROMs compared with SameBoy's SGB frame by frame on the
+  composed picture, `skipped` in CI: Donkey Kong, Kirby's Dream Land 2,
+  Pokémon Azul, Wario Blast and Tetris (D24).
 - Every test registered before this phase keeps its verdict, and the
   committed state digests do not change.
 
-**Held-out:** Q7.
+**Held-out** (D24): Mario's Picross, Street Fighter II, Killer Instinct,
+Mega Man V, Mole Mania and Space Invaders, local, compared with SameBoy's
+SGB on the composed picture; the state round trip on a ROM outside the
+gate's list; SameSuite's two `sgb/` ROMs on the SGB2 and on the SGB PAL.
 
-## Open questions (put to the maintainer one at a time)
+## Open questions (put to the maintainer one at a time; all decided)
 
 ### Q1. Where the Super NES side lives
 
@@ -584,6 +594,77 @@ picture from power-on, each with an input script that reaches play.
   and SameSuite's two `sgb/` ROMs on the SGB2 and on PAL.
 - (b) Another list, named by the maintainer.
 
+## Decisions taken on the open questions
+
+Each was put to the maintainer with its options and a recommendation, and
+answered on 2026-12-12.
+
+### D18. The Super NES side is a library outside the core (Q1)
+
+Option (a): `src/sgb/` with `include/gb/gb_sgb.h`, as D8 describes, under
+a strict row of 900 lines (D16). The core's SGB is always what SameBoy
+calls a `NO_SFC` model, and it meets the library, the fake host and, in
+phase 22, bsnes through the same ICD interface (D7).
+
+### D19. SameBoy is the oracle of the SGB and the SGB2 (Q2)
+
+Option (a): every case of M3 enters, each behind a comparison, the ones
+SameBoy marks "Todo: Verify on an SGB1" or "Unverified" included (the
+palette and `LCDC` write landing, the SGB's power-on RAM); this dossier
+records which they are. Before deciding, the maintainer asked how other
+emulators handle the SGB ("Other emulators, read for Q2"): none but
+SameBoy gives the SGB CPU a behaviour of its own in mode 3, and bsnes
+runs SameBoy's core. `AGENTS.md` gets the sentence beside the MGB's.
+
+### D20. The start keeps SameBoy's timing and none of its artwork (Q3)
+
+Option (a): the CPU is held for the first 106 frames and the Game Boy's
+picture and sound are hidden until frame 200, as SameBoy (M8), with a
+black picture and border in place of its animation and no jingle. The
+border stays black until the game sends one. From frame 200 on gb-c's SGB
+is frame for frame SameBoy's.
+
+### D21. The built-in palettes by title enter the library (Q4)
+
+Option (a): the table of titles and palettes of the SGB's own program
+(M4) lives in `src/sgb/` as SameBoy has it, cited, with a unit test per
+row. It is fed only by the header packets the boot ROM sends over `P1`
+(or by D9's call), never by the core or a tool looking at the ROM, and
+`AGENTS.md` says so beside rule 3.
+
+### D22. The SGB2 goes as far as SameBoy's (Q5)
+
+Option (a): as the MGB in phase 12. Its boot ROM, its post-boot state,
+its power-on WRAM, its two OAM corruption reads (M3 i), its rate and its
+state round trip, each case behind a comparison with SameBoy's SGB2. No
+other list runs on it (D3).
+
+### D23. The SDL3 player (Q6)
+
+Option (a): three entries under "Model" ("Super Game Boy (NTSC)", "Super
+Game Boy (PAL)", "Super Game Boy 2"), each paired with its boot ROM by
+SHA-256; a "Border" entry, on (256×224) or off (160×144 with the SGB's
+colours); players 2 to 4 on the second to fourth gamepads, player 1 as
+today; pacing and resampling at the model's rate.
+
+### D24. The commercial ROMs and the held-out tests (Q7)
+
+Option (a). Gate: Donkey Kong, Kirby's Dream Land 2, Pokémon Azul, Wario
+Blast and Tetris, each with an input script that reaches play and a frame
+count fixed after measuring. Held-out: Mario's Picross, Street Fighter
+II, Killer Instinct, Mega Man V, Mole Mania and Space Invaders, the state
+round trip on a ROM outside the gate's list, and SameSuite's two `sgb/`
+ROMs on the SGB2 and on the SGB PAL. All local ROMs are `skipped` in CI
+and checked on the maintainer's machine.
+
+## Amendments applied by this change
+
+- `docs/ROADMAP.md`: phase 13 detailed with its scope, deliverables and
+  gate, from D1–D24.
+- `AGENTS.md`: SameBoy named the oracle of the SGB and the SGB2 (D19); the
+  note beside rule 3 on the SGB program's palette table (D21); the budget
+  row for `src/sgb/`, 900 lines, strict (D16, D18).
+
 ## Decision log
 
 | # | Decision | Taken |
@@ -591,5 +672,11 @@ picture from power-on, each with an input script that reaches play.
 | D1 | Scope | Maintainer, roadmap (2026-12-10) |
 | D2 | SameBoy is the default | Maintainer, standing |
 | D3 | The SGB tests run on the SGB, NTSC, not on the SGB2 | Maintainer, 2026-12-11 |
-| D4–D17 | Proposed | Open |
-| Q1–Q7 | Put to the maintainer one at a time | Open |
+| D4–D17 | Proposed | Confirmed one at a time when the code starts |
+| D18 | Q1: the Super NES side is a library outside the core, `src/sgb/` | Maintainer, 2026-12-12 |
+| D19 | Q2: SameBoy is the oracle of the SGB and the SGB2, its unverified cases included | Maintainer, 2026-12-12 |
+| D20 | Q3: SameBoy's start timing, no animation, border or jingle | Maintainer, 2026-12-12 |
+| D21 | Q4: the built-in palettes by title, in the library | Maintainer, 2026-12-12 |
+| D22 | Q5: the SGB2 as far as SameBoy's, as the MGB | Maintainer, 2026-12-12 |
+| D23 | Q6: the SDL3 player: three models, the border, players 2 to 4 | Maintainer, 2026-12-12 |
+| D24 | Q7: the commercial ROMs of the gate and the held-out list | Maintainer, 2026-12-12 |
