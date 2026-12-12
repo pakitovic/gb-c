@@ -56,6 +56,17 @@ int gbsc_gbc_next(void *ctx, gbsc_entry *out);
  * next() must not be. */
 void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades);
 
+/* The comparison of an SGB's composed picture (main.c, picture): the
+ * core as model, an SGB, with the Super Game Boy library as its host
+ * (gb/gb_sgb.h). NULL for another model, or as gbsc_gbc_new_model(). */
+gbsc_gbc *gbsc_gbc_new_sgb(rt_model model, const uint8_t *rom, size_t rom_size,
+                           const uint8_t *boot_rom, size_t boot_size);
+
+/* Runs a side made by gbsc_gbc_new_sgb() to its next frame, one the
+ * console holds the CPU in or the core's own, and writes the library's
+ * 256x224 picture, GB_SGB_WIDTH x GB_SGB_HEIGHT colours. */
+void gbsc_gbc_picture(gbsc_gbc *g, uint16_t *colours);
+
 /* On an SGB model, the vblank callbacks frame() has seen so far
  * (compare.h). */
 const gbsc_vblanks *gbsc_gbc_vblanks(const gbsc_gbc *g);
