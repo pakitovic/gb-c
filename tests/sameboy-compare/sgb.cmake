@@ -11,22 +11,20 @@
 #   - each boot ROM from $0000, with a zero and a non-zero header
 #     checksum, as phases 4 and 12 did for the DMG-B and the MGB;
 #   - Blargg's cpu_instrs from the $0100 handoff on the SGB;
-#   - phase 5's synthetic OAM sweeps on the SGB2, whose two OAM corruption
-#     reads differ from the DMG-B's (M3; D22).
+#   - phase 5's synthetic OAM sweeps on both: the SGB2's OAM corruption
+#     reads differ from the DMG-B's and the SGB's do not (M3; D22).
 #
-# The second step (D17) landed the three models in the core, and these
-# pass with them, measured against SameBoy ea667ad7, but for three of the
-# OAM sweeps on the SGB2: its two OAM corruption reads are a case of M3,
-# which the third step lands, so until then each must stop at the first
-# difference measured here (gb_sc_sgb_first_difference), neither earlier
-# nor later. The second step added the post-boot dumps of both models,
-# regenerated here from SameBoy and compared as the DMG-B's and the MGB's
-# are (check_dump.cmake); test_post_boot holds gb_reset() to them and
-# test_boot_handoff@sgb, @sgb-pal and @sgb2 (CMakeLists.txt) to gb-c's own
-# run of each boot ROM.
+# The second step (D17) landed the three models in the core, with the
+# post-boot dumps of both, regenerated here from SameBoy and compared as
+# the DMG-B's and the MGB's are (check_dump.cmake); test_post_boot holds
+# gb_reset() to them and test_boot_handoff@sgb, @sgb-pal and @sgb2
+# (CMakeLists.txt) to gb-c's own run of each boot ROM. The third step
+# landed the SGB2's OAM corruption reads (M3, i), which the read sweeps
+# here hold: each of its three formulas turns one of them red when it is
+# taken out (docs/research/phase-13.md, "Step 3 as built").
 #
 # The rest of the gate comes with the step that builds its bench: the
-# ROMs of M3's cases with the third, and the comparison of the composed
+# ROMs of M3's other cases with the ICD interface, and the comparison of the composed
 # 256x224 picture (D13's ROMs, the commercial ones) with the library.
 #
 # The instruction counts are the DMG-B's budgets. A missing ROM or boot
@@ -89,15 +87,16 @@ foreach(model sgb sgb2)
       sameboy-compare compare
       --rom "${gb_sc_roms_dir}/blargg/cpu_instrs/cpu_instrs.gb"
       --max-instructions 100000000 ${gb_sc_sgb_args})
-  else()
-    foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
-      gb_sc_sgb_test(sgb2 sameboy_compare_${rom}
-        "^no divergence in ${gb_sc_oam_bug_synthetic_instructions} instructions"
-        sameboy-compare compare --synthetic ${rom}
-        --max-instructions ${gb_sc_oam_bug_synthetic_instructions}
-        ${gb_sc_sgb_args})
-    endforeach()
   endif()
+  # The OAM sweeps on both: the SGB2 has reads of its own, and the SGB
+  # reads as the DMG-B, which they hold too (M3, i).
+  foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)
+    gb_sc_sgb_test(${model} sameboy_compare_${rom}
+      "^no divergence in ${gb_sc_oam_bug_synthetic_instructions} instructions"
+      sameboy-compare compare --synthetic ${rom}
+      --max-instructions ${gb_sc_oam_bug_synthetic_instructions}
+      ${gb_sc_sgb_args})
+  endforeach()
 endforeach()
 
 # The SGB on a PAL Super NES runs the SGB's boot ROM and differs from it
@@ -111,21 +110,3 @@ foreach(kind zero nonzero)
     --max-instructions 2300000 --model sgb-pal
     --boot-rom "${gb_sc_sgb_boot_dir}/sgb_boot.bin")
 endforeach()
-
-# The SGB2's OAM corruption reads, pending the third step (M3 i): the
-# entry where gb-c, reading as the DMG-B, first leaves SameBoy's SGB2.
-set(gb_sc_sgb_first_difference
-  sameboy_compare_oam-bug-read@sgb2 3155
-  sameboy_compare_oam-bug-read-inc@sgb2 3155
-  sameboy_compare_oam-bug-read-edge@sgb2 3227)
-if(NOT gb_sc_sgb_missing)
-  while(gb_sc_sgb_first_difference)
-    list(POP_FRONT gb_sc_sgb_first_difference test entry)
-    if(NOT test IN_LIST gb_sc_sgb_tests)
-      message(FATAL_ERROR "sgb.cmake: no test named ${test}")
-    endif()
-    set_property(TEST ${test} APPEND PROPERTY LABELS pending)
-    set_tests_properties(${test} PROPERTIES
-      PASS_REGULAR_EXPRESSION "^divergence at entry ${entry}: A")
-  endwhile()
-endif()

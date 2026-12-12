@@ -137,7 +137,7 @@ HLE of M5–M8:
 | f. Turning the LCD on | The first frame is not skipped (`Core/memory.c:1530`) | The ICD2 captures whatever leaves the PPU |
 | g. The frame's end | The picture is handed over when LCD line 144 starts (`Core/display.c:2143`), not at the DMG's point; with the LCD off the last picture stays | M7 |
 | h. `STOP` | A stopped Game Boy sends shade 0 (`Core/display.c:752`) | |
-| i. OAM corruption reads, SGB2 only | Row `$40` uses `bitwise_glitch_quaternary_read_sgb2`, and the rows with `(row & $18) == 0` but `$40` use `bitwise_glitch_tertiary_read_2` (`Core/memory.c:207-230`). The SGB reads as the DMG-B | `oam_bug.c` already names the SGB2's wait (phase 12, D7) |
+| i. OAM corruption reads, SGB2 only | Row `$40` uses `bitwise_glitch_quaternary_read_sgb2`, and the rows with `(row & $18) == 0` but `$40` use `bitwise_glitch_tertiary_read_2` (`Core/memory.c:207-230`). The SGB reads as the DMG-B | `oam_bug.c` already names the SGB2's wait (phase 12, D7). A third read is the SGB2's too: SameBoy puts it in the MGB's family (`GB_MODEL_MGB_FAMILY`, `Core/model.h`), so the read at the row `$A0` edge with the address's bits 2–1 clear takes the MGB's formula (`Core/memory.c:583`); found in the third step |
 | j. The CH3 retrigger | As the DMG-B on both; SameBoy's comment says most SGB2 units are not deterministic (`Core/apu.c:2093`) | Nothing to add |
 
 Everything else is the DMG-B: the timer, the APU, the OAM DMA, the STAT
@@ -511,6 +511,11 @@ not hold the ICD lines, the work stops and the maintainer is asked.
 Steps 3 and 4 touch different files and may go in parallel if the
 maintainer allows it; so may 5–6 and 8 once 4 is merged.
 
+Amended on 2026-12-12 (D26): step 3 is split around step 4. Its first
+part is the SGB2's OAM corruption reads, the one case a trace sees; the
+other cases of M3 follow the ICD interface, which the bench needs to
+compare them with SameBoy ("Step 3 as built, first part").
+
 ### Step 2 as built
 
 `gb_init()` takes the three models, and `gb_clock_rate(model)` gives each
@@ -569,6 +574,39 @@ step 3 lands them. Every other SGB test registered in step 1 passes:
 Mooneye's boot tests with the boot ROM and from the post-boot state, the
 tests with no suffix or `-GS`, `dmg-acid2`, the boot ROM traces from
 `$0000` on both models and `cpu_instrs` from the handoff.
+
+### Step 3 as built, first part: the SGB2's OAM corruption reads
+
+Case i of M3, in `oam_bug.c`, read from the model. On the SGB2 a read in
+a row with `(row & $18) == 0` takes `bitwise_glitch_tertiary_read_2` on
+rows `$20`, `$60` and `$80`, where the DMG-B has a formula per row, and
+`bitwise_glitch_quaternary_read_sgb2` on row `$40`, which also meets
+OAM's first word (`Core/memory.c:87`, `:211-230`). Row `$80` still lands
+on row `$00`. A third case was not in M3's table, which listed the uses
+of `GB_is_sgb()` and of the SGB models by name: SameBoy's SGB2 is in the
+MGB's family (`Core/model.h`), and one read is chosen by the family, the
+one at the row `$A0` edge with the address's bits 2–1 clear, which takes
+`bitwise_glitch_read` as the MGB's does (`Core/memory.c:583`). The only
+other use of the family, the window's lost column, excludes the SGBs by
+name (case e).
+
+Phase 5's sweeps on the SGB2 hold the three: `oam-bug-read` and
+`oam-bug-read-inc` turn red without either row formula, and
+`oam-bug-read-edge` without any of the three. The same sweeps on the
+SGB hold that it reads as the DMG-B. With its header,
+`oam_bug.c` has 274 of its 400 lines.
+
+**The other cases wait for the ICD interface.** SameBoy's `_NO_SFC`
+models, which the traces are compared with (D12), give their picture
+only through the ICD pixel callback and read no button: `GB_update_joyp()`
+returns at once on them, so `JOYP`'s lines move only when the host calls
+`GB_icd_set_joyp()`. A trace therefore sees none of cases a, b, e, f, g
+and h, which change pixels or where a frame ends, nor c and d, which
+need a line pulled low: `joypad-select` on the SGB leaves SameBoy at its
+first read with a button held. They enter once the ICD interface (D7) is
+live on both sides of the bench, each behind a comparison of the pixel
+stream or of `JOYP`. The maintainer set the order on 2026-12-12 (D26):
+this first part, then the ICD interface (step 4), then the other cases.
 
 ## Test lists
 
@@ -810,3 +848,4 @@ step 8 (D17). The CGB models join in phase 18 with no further design.
 | D23 | Q6: the SDL3 player: three models, the border, players 2 to 4 | Maintainer, 2026-12-12 |
 | D24 | Q7: the commercial ROMs of the gate and the held-out list | Maintainer, 2026-12-12 |
 | D25 | The borrowed SGB border on the DMG models and the MGB, as SameBoy; the CGB in phase 18 | Maintainer, 2026-12-12 |
+| D26 | The order of steps 3 and 4: the SGB2's OAM reads, then the ICD interface, then M3's other cases | Maintainer, 2026-12-12 |
