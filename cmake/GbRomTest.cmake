@@ -183,6 +183,10 @@ function(gb_rom_test name)
   if(NOT GB_ACTIVE_PHASE)
     message(FATAL_ERROR "gb_rom_test(${name}): GB_ACTIVE_PHASE is not set")
   endif()
+  if(DEFINED arg_FRAMES_AFTER_STOP AND NOT arg_STOP STREQUAL "ed")
+    message(FATAL_ERROR "gb_rom_test(${name}): FRAMES_AFTER_STOP needs "
+                        "STOP ed")
+  endif()
   if(arg_LOCAL AND DEFINED arg_SOURCE)
     message(FATAL_ERROR "gb_rom_test(${name}): LOCAL and SOURCE exclude "
                         "each other")

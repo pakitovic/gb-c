@@ -156,8 +156,11 @@ endforeach()
 # rung 1). It fetches $ED 7 frames in, while the first frame after the LCD
 # turns on is still being drawn, so the last complete frame at $ED is not
 # the picture (335 pixels differ, the first one still unwritten). $ED
-# locks the CPU and the PPU draws on: the frame that ends at the second
-# VBlank after it is the first one drawn whole, and it is the one judged.
+# locks the CPU (Pan Docs, "CPU Instruction Set") and the PPU draws on.
+# The frame that ends at the first VBlank after it is the first one after
+# the LCD turns on, which a DMG does not show and SameBoy hands over blank
+# (GB_FRAMESKIP_LCD_TURNED_ON, Core/display.c:223); the one that ends at
+# the second VBlank is the first shown, and it is the one judged.
 gb_rom_test(wilbertpol-manual-only-sprite-priority PHASE 4
   SOURCE game-boy-test-roms
   ROM mooneye-test-suite-wilbertpol/manual-only/sprite_priority.gb

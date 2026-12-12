@@ -136,6 +136,16 @@ set_tests_properties(romtest_expect_rejects_another_verdict PROPERTIES
   PASS_REGULAR_EXPRESSION "expected pass")
 list(APPEND gb_romtest_self_tests romtest_expect_rejects_another_verdict)
 
+# --frames-after-stop only follows $ED: with another stop it is a usage
+# error, never a verdict. gb_rom_test() refuses the pair itself, so this
+# runs the tool directly.
+add_test(NAME romtest_rejects_frames_after_another_stop
+  COMMAND gb-romtest-empty-core --rom "${gb_nop_rom}" --budget-frames 1
+    --detector serial --stop ld-b-b --frames-after-stop 2)
+set_tests_properties(romtest_rejects_frames_after_another_stop PROPERTIES
+  PASS_REGULAR_EXPRESSION "--frames-after-stop needs --stop ed"
+  LABELS "phase1;romtest")
+
 # A ROM with another SHA-256 is never run.
 gb_rom_test(romtest_rejects_wrong_sha256 PHASE 1 EMPTY_CORE
   ROM "${gb_nop_rom}"

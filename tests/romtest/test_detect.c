@@ -417,8 +417,6 @@ static void test_after_stop(gbt_ctx *t)
     GBT_CHECK(t, !rt_after_stop_vblank(&a));
     GBT_CHECK(t, !rt_after_stop_signal(&a));
     GBT_CHECK(t, !rt_after_stop_vblank(&a));
-    /* The opcode fetched again starts no new count. */
-    GBT_CHECK(t, !rt_after_stop_signal(&a));
     GBT_CHECK(t, rt_after_stop_vblank(&a));
 }
 

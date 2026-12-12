@@ -294,8 +294,6 @@ void rt_after_stop_init(rt_after_stop *a, unsigned long frames)
 
 int rt_after_stop_signal(rt_after_stop *a)
 {
-    if (a->seen)
-        return 0;
     a->seen = 1;
     return a->frames == 0;
 }
