@@ -8,8 +8,9 @@
 # job is the one that judges a change, this one only publishes what main
 # gives. So the pages are published even when a test left its noted
 # result: they show the row as a REGRESSION, and the run is then red after
-# publishing. A list that is wrong, or tests that could not be run, publish
-# nothing and leave the last pages up. This run is outside the red-main
+# publishing. A list that is wrong, tests that could not be run or a fault
+# of the script publish nothing and leave the last pages up. Only main is
+# published, a run started by hand on another branch included. This run is outside the red-main
 # rule (AGENTS.md): it opens no issue and stops no merge.
 #
 # A boot ROM that cannot be fetched leaves its rows not passed, with
@@ -69,7 +70,7 @@ jobs:
             --out "$RUNNER_TEMP/site" --revision "$GITHUB_SHA" \
             --summary "$GITHUB_STEP_SUMMARY" || status=$?
           echo "status=$status" >> "$GITHUB_OUTPUT"
-          [ "$status" -le 1 ]
+          [ "$status" -le 1 ] && [ -s "$RUNNER_TEMP/site/index.html" ]
       - name: Upload the pages
         uses: actions/upload-pages-artifact@v5
         with:
@@ -78,6 +79,7 @@ jobs:
   deploy:
     name: Publish the ROM reports
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
