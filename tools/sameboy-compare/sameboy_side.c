@@ -67,6 +67,9 @@ struct gbsc_sameboy {
     int icd;         /* an SGB model: the picture is the ICD's */
     unsigned icd_x, icd_y;
     uint8_t icd_pixels[160 * 144];
+    int vblank_seen; /* the vblank callback ran in this GB_run(): 1, or
+                      * 2 with LCDC.7 set */
+    gbsc_vblanks vblanks;
     int frames_mode; /* frame() called: no trace entries */
     rt_script script;
     int capture_apu;       /* capture_apu(): dump the APU at handoff */
@@ -99,6 +102,8 @@ static void on_vblank(GB_gameboy_t *gb, GB_vblank_type_t type)
     (void)type;
     if (!s->icd)
         s->frames++;
+    s->vblank_seen =
+        1 + ((gb->io_registers[GB_IO_LCDC] & GB_LCDC_ENABLE) != 0u);
 }
 
 /* The _NO_SFC models draw nothing: their picture is what the ICD
@@ -663,7 +668,10 @@ int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades)
         if ((s->ticks - start) / 2u > s->budget)
             return -1;
         feed_script(s);
+        s->vblank_seen = 0;
         s->ticks += GB_run(&s->gb);
+        if (s->vblank_seen && s->icd)
+            gbsc_vblanks_add(&s->vblanks, s->ticks / 2u, s->vblank_seen == 2);
     }
     for (y = 0; y < 144u; y++)
         for (x = 0; x < 160u; x++)
@@ -671,6 +679,11 @@ int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades)
                 s->icd ? s->icd_pixels[y * 160u + x]
                        : (uint8_t)((s->pixels[y * 160u + x] >> 16) & 7u);
     return 0;
+}
+
+const gbsc_vblanks *gbsc_sameboy_vblanks(const gbsc_sameboy *s)
+{
+    return &s->vblanks;
 }
 
 size_t gbsc_sameboy_battery_size(gbsc_sameboy *s)

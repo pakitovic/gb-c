@@ -264,3 +264,14 @@ gbsc_result gbsc_compare(const gbsc_side *left, const gbsc_side *right,
     res.index = index;
     return res;
 }
+
+void gbsc_vblanks_add(gbsc_vblanks *v, uint64_t clock, int lcd_on)
+{
+    if (!lcd_on) {
+        v->dark++;
+        return;
+    }
+    v->count++;
+    v->last = clock;
+    v->sum += clock;
+}

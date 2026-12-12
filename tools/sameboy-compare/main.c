@@ -33,7 +33,9 @@
  * D12). On an SGB model SameBoy is its _NO_SFC model, the Game Boy side
  * alone (compare, dump). frames then compares the picture the ICD
  * interface hands over, 160x144 shades, a frame being whole at the 144th
- * horizontal reset since the vertical one, and a run with an input script
+ * horizontal reset since the vertical one, the vblank callbacks of both
+ * cores are compared beside it (with the LCD on, how many and in which
+ * instructions; with it off, how many), and a run with an input script
  * drives the four lines of JOYP as a host with one controller
  * (tools/common/script.h; phase-13.md, D7, "Step 4 as built"). audio
  * refuses the SGB models: it waits for gb-c's library, as the comparison
@@ -590,6 +592,26 @@ static void show_frame_diff(const uint8_t *sb, const uint8_t *gc)
     }
 }
 
+/* On an SGB model the picture's frame is the host's, so the core's own
+ * frame boundary, the vblank callback, is compared apart: both cores must
+ * have called it as often, and with the screen on in the same
+ * instructions (compare.h). The other models' frame is that callback
+ * itself, and their counts stay 0. */
+static int compare_vblanks(uint64_t frame, const gbsc_vblanks *sb,
+                           const gbsc_vblanks *gc)
+{
+    if (sb->count == gc->count && sb->last == gc->last && sb->sum == gc->sum
+        && sb->dark == gc->dark)
+        return 0;
+    printf("frame %" PRIu64 ": the vblank callbacks differ\n"
+           "  SameBoy %" PRIu64 ", the last at clock %" PRIu64 ", and %" PRIu64
+           " with the LCD off\n"
+           "  gb-c    %" PRIu64 ", the last at clock %" PRIu64 ", and %" PRIu64
+           " with the LCD off\n",
+           frame, sb->count, sb->last, sb->dark, gc->count, gc->last, gc->dark);
+    return EXIT_DIVERGED;
+}
+
 static int run_frames(const options *o)
 {
     uint8_t *boot = NULL, *rom = NULL;
@@ -648,6 +670,9 @@ static int run_frames(const options *o)
             show_frame_diff(sb_px, gc_px);
             rc = EXIT_DIVERGED;
         }
+        if (rc == 0)
+            rc = compare_vblanks(f, gbsc_sameboy_vblanks(sb),
+                                 gbsc_gbc_vblanks(gc));
     }
     if (rc == 0)
         printf("no difference in %" PRIu64 " frames\n", o->frames);
