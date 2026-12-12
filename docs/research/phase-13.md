@@ -818,7 +818,39 @@ LCD off turns it on once more on the way, and turning it on ends a
 frame when more than 10 lines' clocks have passed since the last one
 (`Core/memory.c:1519-1524`). gb-c does not replay that bounce for
 `LCDC.7` (second part), so `write_lcdc()` ends that frame itself on an
-SGB model. `icd-lcd-off` turns red without it.
+SGB model. `icd-lcd-off` does not see it, since it turns the LCD on
+again two instructions later and that write ends the frame instead (the
+review of PR #205 showed it); `icd-lcd-wait` does: it leaves the LCD off
+for about ten lines, and its second half, which turns it off in line 2,
+turns red without it, as does `test_icd`'s case of the LCD turned off
+and left off.
+
+**The clocks since the last frame, by the stretch.** Both cores add a
+stretch's clocks to the count of clocks since the last frame before
+they run it, and a frame that ends inside the stretch sets the count
+to 0 (`Core/display.c:1581`, `:176`; `gb_ppu_advance()`), so the count
+is not the clocks since the frame but those of the stretches after the
+one it ended in. The write that turns the LCD on compares it with 10
+lines' clocks, so the stretches must be SameBoy's. They were not in one
+place: SameBoy applies its pending clocks before an IDU cycle
+(`cycle_oam_bug()`, `Core/sm83_cpu.c:104-112`), and gb-c did so only
+when the IDU's address was in OAM, running that M-cycle and the next in
+one stretch otherwise. With line 143 ending in the M-cycle of a `JR`'s
+IDU step, SameBoy's count was 4 clocks ahead and one write in the sweep
+ended a frame on SameBoy alone (the review's probe: the LCD off at line
+144, 150 turns of a loop and 72 `NOP`s, on). `gb_cpu_cycle_idu()` now
+catches the PPU up whatever the address on the SGB models, where the
+PPU sees the same clocks in the same order and only that count
+changes. The first half of `icd-lcd-wait`, which turns the LCD off in
+line 144, turns red without it.
+
+Open, for the maintainer: SameBoy's stretch is the same on every model,
+and so is its write that turns the LCD on, so the DMG models have the
+same difference, on a frame they end with the LCD off, which no test
+sees. The count is in the state, and catching the PPU up on every
+model changes 9 of the committed state digests of the DMG-B (measured:
+the only failures of the whole suite), which the gate asks to keep. It
+stays on the SGB models until that is decided.
 
 **The bench.** `sameboy-compare frames` on an SGB model now compares the
 vblank callbacks of both cores beside the host's picture. Those called
