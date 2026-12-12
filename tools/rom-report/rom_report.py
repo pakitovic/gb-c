@@ -31,15 +31,15 @@ A list:
   ]
 
 A row is its ROM's name, or a table: rom, the name shown; path, the ROM's
-path under root when it is not the name; model; test, the one test the
-row shows when several run its ROM on its model (a ROM with a subtest a
-row, as rtc3test; never with missing or kind = "info"); missing, why no
-test runs it yet; info, a note always shown; kind = "info" for a ROM that is not a test; disabled = true for a
-row kept in the list and left out of the report (not run, not shown, not
-counted); comment, a note for whoever curates the list, never shown. A
-model is written as it is called (DMG-0,
-DMG-B, DMG-C, MGB, SGB, CGB-E...), and a ROM listed twice in a report
-shows its model after its name.
+path under root when it is not the name; model; test, the one test the row
+shows when several run its ROM on its model (a ROM with a subtest a row, as
+rtc3test; never with missing or kind = "info"); missing, why no test runs
+it yet; info, a note always shown; kind = "info" for a ROM that is not a
+test; disabled = true for a row kept in the list and left out of the report
+(not run, not shown, not counted); comment, a note for whoever curates the
+list, never shown. A model is written as it is called (DMG-0, DMG-B, DMG-C,
+MGB, SGB, CGB-E...), and a ROM listed twice in a report shows its model
+after its name.
 
 A row has one of three states:
 
