@@ -221,23 +221,21 @@
 # than pass if SameBoy is missing (matrix.require_sameboy), since most of
 # the hacks' guard tests are comparisons.
 #
-# ROM suites (maintainer's decisions, 2026-12-11). The gates list the tests
-# a phase must pass; the job "ROM suites" answers the other question, how
-# much of each published suite gb-c passes: GBEmulatorShootout's tests and
-# the whole of Blargg's, Mooneye's and Mealybug Tearoom's suites
-# (tests/roms/suites.cmake; cmake/GbRomSuite.cmake). It runs in both tiers,
-# builds gb-romtest once in release, where the suites take seconds, runs
-# every test of each ROM and writes a table a suite to the run's
-# summary: passes, known failures, pending and held-out ROMs, and the ROMs
-# that wait for a model (CGB, AGB, SGB), which are counted and not run.
-# A ROM counts once, with the best result among the models it is run on:
-# Mealybug's dmg_blob pictures are a DMG-C's, so a ROM the DMG-B fails
-# against one and the DMG-C passes is a ROM passed.
-# Every ROM has a noted result, so the job is red only when one leaves it,
-# never because a suite is not passed whole; the configure stops if a ROM
-# of a suite has no result noted. The same tests also run in the other
-# jobs, under their presets and targets: this job adds the count, not
-# coverage.
+# ROM reports (maintainer's decisions, 2026-12-11 and 2026-12-12). The
+# gates list the tests a phase must pass; the job "ROM reports" answers the
+# other question, how much of each published suite gb-c passes:
+# GBEmulatorShootout's tests and Blargg's, Mooneye's and Mealybug Tearoom's
+# suites. Each report is a curated list of rows, a ROM on a model
+# (tests/roms/reports/), and tools/rom-report/rom_report.py, the script
+# behind make rom-report, runs the tests of those rows and writes the
+# reports and, to the run's summary, a table of them. A row passes or it
+# does not: a ROM that waits for a model (CGB, AGB, SGB), a known failure
+# and a held-out ROM are rows not passed, with the reason beside them. The
+# job runs in both tiers and builds gb-romtest once in release, where the
+# reports take seconds. Every row has a noted result, so the job is red
+# only when a test leaves it, or a list is wrong, never because a report
+# is not passed whole. The same tests also run in the other jobs, under
+# their presets and targets: this job adds the count, not coverage.
 #
 # Windows has two jobs on purpose: MSVC is the only supported compiler
 # outside the GNU family, so it catches extensions GCC and Clang accept;
@@ -415,7 +413,7 @@ jobs:
           .github/scripts/test-ci-tier.sh
           .github/scripts/test-ci-shard.sh
           .github/scripts/test-report-ci.sh
-          .github/scripts/test-rom-suites.sh
+          python3 tools/rom-report/test_rom_report.py
           .github/scripts/test-apt-update.sh
 
   # Static analysis with .clang-tidy's checks, every warning an error. One
@@ -857,16 +855,16 @@ jobs:
             echo "::endgroup::"
           done
 
-  # The ROM suites, counted ROM by ROM (see "ROM suites" in the header): one
-  # release build of gb-romtest, the suites' tests, and a table a suite in
-  # the run's summary. .github/scripts/rom-suites.sh holds the rules, with
-  # its tests beside it.
-  rom-suites:
+  # The ROM reports (see "ROM reports" in the header): one release build
+  # of gb-romtest, the tests of the reports' rows, and a table of the
+  # reports in the run's summary. tools/rom-report/rom_report.py holds the
+  # rules, with its tests beside it.
+  rom-reports:
     needs: changes
     if: >-
       inputs.target != 'macos' && (needs.changes.outputs.tier == 'fast'
       || needs.changes.outputs.tier == 'full')
-    name: ROM suites
+    name: ROM reports
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -888,21 +886,23 @@ jobs:
             !${{ github.workspace }}/.cache/gb-assets/sdl3-*
           key: gb-assets-${{ runner.os }}-${{ hashFiles('tests/sst/sources.cmake', 'tests/roms/*.cmake', 'tools/sameboy-compare/sameboy.cmake') }}
           restore-keys: gb-assets-${{ runner.os }}-
-      # The suites' tests all run gb-romtest, so nothing else is built, and
+      # The reports' tests all run gb-romtest, so nothing else is built, and
       # neither SameBoy nor the SDL3 player is configured.
       - name: Build gb-romtest in release
         run: |
           cmake --preset release -DGB_SAMEBOY_COMPARE=OFF -DGB_SDL3=OFF
           cmake --build --preset release --target gb-romtest --parallel
-      - name: Run the suites and count their ROMs
-        run: .github/scripts/rom-suites.sh build/release
+      - name: Run the reports and count their rows
+        run: >-
+          python3 tools/rom-report/rom_report.py --build build/release
+          --summary "$GITHUB_STEP_SUMMARY"
 
   # A red run of the full tier on main, or of the nightly run, opens an
   # issue, and a green one closes it (see "Tiers" in the header). On a pull
   # request the run's own checks say it all.
   report:
     name: Report
-    needs: [format, tidy, build-test, rom-suites]
+    needs: [format, tidy, build-test, rom-reports]
     # Not for the macOS workflow, which reports nothing.
     if: >-
       always() && inputs.target != 'macos'

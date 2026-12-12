@@ -1,0 +1,135 @@
+# Blargg's test ROMs (c-sp's game-boy-test-roms v7.0, blargg/).
+#
+# The format is in tools/rom-report/rom_report.py.
+
+[[family]]
+name = "cgb_sound"
+source = "game-boy-test-roms"
+root = "blargg/cgb_sound/"
+model = "CGB-E"
+whole = true
+rows = [
+  { rom = "cgb_sound.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "rom_singles/01-registers.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "rom_singles/02-len ctr.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "rom_singles/03-trigger.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "rom_singles/04-sweep.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "rom_singles/05-sweep details.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "rom_singles/06-overflow on trigger.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "rom_singles/07-len sweep period sync.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "rom_singles/08-len ctr during power.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "rom_singles/09-wave read while on.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "rom_singles/10-wave trigger while on.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "rom_singles/11-regs after power.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "rom_singles/12-wave.gb", missing = "needs the CGB (phase 18)" },
+]
+
+[[family]]
+name = "cpu_instrs"
+source = "game-boy-test-roms"
+root = "blargg/cpu_instrs/"
+whole = true
+rows = [
+  "cpu_instrs.gb",
+  "individual/01-special.gb",
+  "individual/02-interrupts.gb",
+  "individual/03-op sp,hl.gb",
+  "individual/04-op r,imm.gb",
+  "individual/05-op rp.gb",
+  "individual/06-ld r,r.gb",
+  "individual/07-jr,jp,call,ret,rst.gb",
+  "individual/08-misc instrs.gb",
+  "individual/09-op r,r.gb",
+  "individual/10-bit ops.gb",
+  "individual/11-op a,(hl).gb",
+]
+
+[[family]]
+name = "dmg_sound"
+source = "game-boy-test-roms"
+root = "blargg/dmg_sound/"
+whole = true
+rows = [
+  "dmg_sound.gb",
+  "rom_singles/01-registers.gb",
+  "rom_singles/02-len ctr.gb",
+  "rom_singles/03-trigger.gb",
+  "rom_singles/04-sweep.gb",
+  "rom_singles/05-sweep details.gb",
+  "rom_singles/06-overflow on trigger.gb",
+  "rom_singles/07-len sweep period sync.gb",
+  "rom_singles/08-len ctr during power.gb",
+  "rom_singles/09-wave read while on.gb",
+  "rom_singles/10-wave trigger while on.gb",
+  "rom_singles/11-regs after power.gb",
+  "rom_singles/12-wave write while on.gb",
+]
+
+[[family]]
+name = "halt_bug"
+source = "game-boy-test-roms"
+root = "blargg/"
+whole = true
+rows = [
+  "halt_bug.gb",
+]
+
+[[family]]
+name = "instr_timing"
+source = "game-boy-test-roms"
+root = "blargg/instr_timing/"
+whole = true
+rows = [
+  "instr_timing.gb",
+]
+
+[[family]]
+name = "interrupt_time"
+source = "game-boy-test-roms"
+root = "blargg/interrupt_time/"
+model = "CGB-E"
+whole = true
+rows = [
+  { rom = "interrupt_time.gb", missing = "needs the CGB (phase 18)" },
+]
+
+[[family]]
+name = "mem_timing-2"
+source = "game-boy-test-roms"
+root = "blargg/mem_timing-2/"
+whole = true
+rows = [
+  "mem_timing.gb",
+  "rom_singles/01-read_timing.gb",
+  "rom_singles/02-write_timing.gb",
+  "rom_singles/03-modify_timing.gb",
+]
+
+[[family]]
+name = "mem_timing"
+source = "game-boy-test-roms"
+root = "blargg/mem_timing/"
+whole = true
+rows = [
+  "mem_timing.gb",
+  "individual/01-read_timing.gb",
+  "individual/02-write_timing.gb",
+  "individual/03-modify_timing.gb",
+]
+
+[[family]]
+name = "oam_bug"
+source = "game-boy-test-roms"
+root = "blargg/oam_bug/"
+whole = true
+rows = [
+  "oam_bug.gb",
+  "rom_singles/1-lcd_sync.gb",
+  "rom_singles/2-causes.gb",
+  "rom_singles/3-non_causes.gb",
+  "rom_singles/4-scanline_timing.gb",
+  "rom_singles/5-timing_bug.gb",
+  "rom_singles/6-timing_no_bug.gb",
+  { rom = "rom_singles/7-timing_effect.gb", missing = "prints with no bound and crashes before a verdict (phase-5.md, D8)" },
+  "rom_singles/8-instr_effect.gb",
+]

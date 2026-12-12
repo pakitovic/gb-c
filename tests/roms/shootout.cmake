@@ -30,7 +30,7 @@ gb_rom_test(daid-ppu-scanline-bgp PHASE 4
 # PPU and the LCD do there is the open question of phase 6
 # (docs/research/phase-6.md, M8), and the picture is the shootout's own, with
 # no hardware behind it, so the phase did not list it. It is registered for
-# the shootout's count (suites.cmake): gb-c follows SameBoy's model there
+# the shootout's report (tests/roms/reports/): gb-c follows SameBoy's model there
 # (D9) and gives the blank screen, and the test says so if that changes.
 gb_rom_test(daid-stop-instr PHASE 6
   SOURCE gbemu-shootout

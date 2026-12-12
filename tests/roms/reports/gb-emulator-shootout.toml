@@ -1,0 +1,334 @@
+# GBEmulatorShootout's tests, family by family as its table has them
+# (https://github.com/daid/GBEmulatorShootout). A row's name is the shootout's;
+# path says where gb-c's sources hold the ROM.
+#
+# The format is in tools/rom-report/rom_report.py.
+
+[[family]]
+name = "acid"
+source = "game-boy-test-roms"
+model = "CGB-E"
+rows = [
+  { rom = "which.gb", model = "DMG-B", kind = "info", info = "prints the model it runs on" },
+  { rom = "which.gb", kind = "info", info = "prints the model it runs on" },
+  { rom = "dmg-acid2.gb", path = "dmg-acid2/dmg-acid2.gb", model = "DMG-B" },
+  { rom = "cgb-acid2.gbc", path = "cgb-acid2/cgb-acid2.gbc", missing = "needs the CGB (phase 18)" },
+  { rom = "cgb-acid-hell.gbc", path = "cgb-acid-hell/cgb-acid-hell.gbc", missing = "needs the CGB (phase 18)" },
+]
+
+[[family]]
+name = "ashiepaws"
+source = "game-boy-test-roms"
+rows = [
+  { rom = "bully.gb", path = "bully/bully.gb" },
+  { rom = "bully.gb", path = "bully/bully.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  { rom = "strikethrough.gb", path = "strikethrough/strikethrough.gb" },
+]
+
+[[family]]
+name = "ax6"
+source = "game-boy-test-roms"
+model = "CGB-E"
+rows = [
+  { rom = "rtc3test-1.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "rtc3test-2.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "rtc3test-3.gb", missing = "needs the CGB (phase 18)" },
+]
+
+[[family]]
+name = "blargg"
+source = "game-boy-test-roms"
+root = "blargg/"
+rows = [
+  { rom = "cgb_sound/01-registers.gb", path = "cgb_sound/rom_singles/01-registers.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  { rom = "cgb_sound/02-len_ctr.gb", path = "cgb_sound/rom_singles/02-len ctr.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  { rom = "cgb_sound/03-trigger.gb", path = "cgb_sound/rom_singles/03-trigger.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  { rom = "cgb_sound/04-sweep.gb", path = "cgb_sound/rom_singles/04-sweep.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  { rom = "cgb_sound/05-sweep_details.gb", path = "cgb_sound/rom_singles/05-sweep details.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  { rom = "cgb_sound/06-overflow_on_trigger.gb", path = "cgb_sound/rom_singles/06-overflow on trigger.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  { rom = "cgb_sound/07-len_sweep_period_sync.gb", path = "cgb_sound/rom_singles/07-len sweep period sync.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  { rom = "cgb_sound/08-len_ctr_during_power.gb", path = "cgb_sound/rom_singles/08-len ctr during power.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  { rom = "cgb_sound/09-wave_read_while_on.gb", path = "cgb_sound/rom_singles/09-wave read while on.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  { rom = "cgb_sound/10-wave_trigger_while_on.gb", path = "cgb_sound/rom_singles/10-wave trigger while on.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  { rom = "cgb_sound/11-regs_after_power.gb", path = "cgb_sound/rom_singles/11-regs after power.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  { rom = "cgb_sound/12-wave.gb", path = "cgb_sound/rom_singles/12-wave.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  { rom = "cpu_instrs/01-special.gb", path = "cpu_instrs/individual/01-special.gb" },
+  { rom = "cpu_instrs/02-interrupts.gb", path = "cpu_instrs/individual/02-interrupts.gb" },
+  { rom = "cpu_instrs/03-op_sp,hl.gb", path = "cpu_instrs/individual/03-op sp,hl.gb" },
+  { rom = "cpu_instrs/04-op_r,imm.gb", path = "cpu_instrs/individual/04-op r,imm.gb" },
+  { rom = "cpu_instrs/05-op_rp.gb", path = "cpu_instrs/individual/05-op rp.gb" },
+  { rom = "cpu_instrs/06-ld_r,r.gb", path = "cpu_instrs/individual/06-ld r,r.gb" },
+  { rom = "cpu_instrs/07-jr,jp,call,ret,rst.gb", path = "cpu_instrs/individual/07-jr,jp,call,ret,rst.gb" },
+  { rom = "cpu_instrs/08-misc_instrs.gb", path = "cpu_instrs/individual/08-misc instrs.gb" },
+  { rom = "cpu_instrs/09-op_r,r.gb", path = "cpu_instrs/individual/09-op r,r.gb" },
+  { rom = "cpu_instrs/10-bit_ops.gb", path = "cpu_instrs/individual/10-bit ops.gb" },
+  { rom = "cpu_instrs/11-op_a,(hl).gb", path = "cpu_instrs/individual/11-op a,(hl).gb" },
+  { rom = "dmg_sound/01-registers.gb", path = "dmg_sound/rom_singles/01-registers.gb" },
+  { rom = "dmg_sound/02-len_ctr.gb", path = "dmg_sound/rom_singles/02-len ctr.gb" },
+  { rom = "dmg_sound/03-trigger.gb", path = "dmg_sound/rom_singles/03-trigger.gb" },
+  { rom = "dmg_sound/04-sweep.gb", path = "dmg_sound/rom_singles/04-sweep.gb" },
+  { rom = "dmg_sound/05-sweep_details.gb", path = "dmg_sound/rom_singles/05-sweep details.gb" },
+  { rom = "dmg_sound/06-overflow_on_trigger.gb", path = "dmg_sound/rom_singles/06-overflow on trigger.gb" },
+  { rom = "dmg_sound/07-len_sweep_period_sync.gb", path = "dmg_sound/rom_singles/07-len sweep period sync.gb" },
+  { rom = "dmg_sound/08-len_ctr_during_power.gb", path = "dmg_sound/rom_singles/08-len ctr during power.gb" },
+  { rom = "dmg_sound/09-wave_read_while_on.gb", path = "dmg_sound/rom_singles/09-wave read while on.gb" },
+  { rom = "dmg_sound/10-wave_trigger_while_on.gb", path = "dmg_sound/rom_singles/10-wave trigger while on.gb" },
+  { rom = "dmg_sound/11-regs_after_power.gb", path = "dmg_sound/rom_singles/11-regs after power.gb" },
+  { rom = "dmg_sound/12-wave_write_while_on.gb", path = "dmg_sound/rom_singles/12-wave write while on.gb" },
+  "halt_bug.gb",
+  { rom = "instr_timing.gb", path = "instr_timing/instr_timing.gb" },
+  { rom = "interrupt_time.gb", path = "interrupt_time/interrupt_time.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  { rom = "mem_timing/01-read_timing.gb", path = "mem_timing/individual/01-read_timing.gb" },
+  { rom = "mem_timing/02-write_timing.gb", path = "mem_timing/individual/02-write_timing.gb" },
+  { rom = "mem_timing/03-modify_timing.gb", path = "mem_timing/individual/03-modify_timing.gb" },
+  { rom = "mem_timing-2/01-read_timing.gb", path = "mem_timing-2/rom_singles/01-read_timing.gb" },
+  { rom = "mem_timing-2/02-write_timing.gb", path = "mem_timing-2/rom_singles/02-write_timing.gb" },
+  { rom = "mem_timing-2/03-modify_timing.gb", path = "mem_timing-2/rom_singles/03-modify_timing.gb" },
+  { rom = "oam_bug/1-lcd_sync.gb", path = "oam_bug/rom_singles/1-lcd_sync.gb" },
+  { rom = "oam_bug/2-causes.gb", path = "oam_bug/rom_singles/2-causes.gb" },
+  { rom = "oam_bug/3-non_causes.gb", path = "oam_bug/rom_singles/3-non_causes.gb" },
+  { rom = "oam_bug/4-scanline_timing.gb", path = "oam_bug/rom_singles/4-scanline_timing.gb" },
+  { rom = "oam_bug/5-timing_bug.gb", path = "oam_bug/rom_singles/5-timing_bug.gb" },
+  { rom = "oam_bug/6-timing_no_bug.gb", path = "oam_bug/rom_singles/6-timing_no_bug.gb" },
+  { rom = "oam_bug/8-instr_effect.gb", path = "oam_bug/rom_singles/8-instr_effect.gb" },
+]
+
+[[family]]
+name = "cpp"
+source = "gbemu-shootout"
+root = "cpp/"
+rows = [
+  "rtc-invalid-banks-test.gb",
+  "latch-rtc-test.gb",
+  "ramg-mbc3-test.gb",
+  { rom = "sgb-ext-test.gb", model = "SGB", missing = "needs the SGB (phase 13)" },
+]
+
+[[family]]
+name = "daid"
+source = "gbemu-shootout"
+root = "daid/"
+model = "CGB-E"
+rows = [
+  { rom = "ppu_scanline_bgp.gb", model = "DMG-B" },
+  { rom = "ppu_scanline_bgp.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "stop_instr.gb", model = "DMG-B" },
+  { rom = "stop_instr.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "speed_switch_timing_div.gbc", missing = "needs the CGB (phase 18)" },
+  { rom = "stop_instr_gbc_mode3.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "speed_switch_timing_ly.gbc", missing = "needs the CGB (phase 18)" },
+  { rom = "speed_switch_timing_stat.gbc", missing = "needs the CGB (phase 18)" },
+  { rom = "rom_and_ram.gb", model = "DMG-B", kind = "info", info = "shows what the cartridge's RAM does; it has no verdict" },
+]
+
+[[family]]
+name = "mealybug-tearoom-tests"
+source = "game-boy-test-roms"
+root = "mealybug-tearoom-tests/"
+model = "DMG-C"
+rows = [
+  "ppu/m2_win_en_toggle.gb",
+  "ppu/m3_bgp_change.gb",
+  "ppu/m3_bgp_change_sprites.gb",
+  "ppu/m3_lcdc_bg_en_change.gb",
+  "ppu/m3_lcdc_bg_map_change.gb",
+  "ppu/m3_lcdc_obj_en_change.gb",
+  "ppu/m3_lcdc_obj_en_change_variant.gb",
+  "ppu/m3_lcdc_obj_size_change.gb",
+  "ppu/m3_lcdc_obj_size_change_scx.gb",
+  "ppu/m3_lcdc_tile_sel_change.gb",
+  "ppu/m3_lcdc_tile_sel_win_change.gb",
+  "ppu/m3_lcdc_win_en_change_multiple.gb",
+  "ppu/m3_lcdc_win_en_change_multiple_wx.gb",
+  "ppu/m3_lcdc_win_map_change.gb",
+  "ppu/m3_obp0_change.gb",
+  "ppu/m3_scx_high_5_bits.gb",
+  "ppu/m3_scx_low_3_bits.gb",
+  "ppu/m3_scy_change.gb",
+  "ppu/m3_window_timing.gb",
+  "ppu/m3_window_timing_wx_0.gb",
+  "ppu/m3_wx_4_change.gb",
+  "ppu/m3_wx_4_change_sprites.gb",
+  "ppu/m3_wx_5_change.gb",
+  "ppu/m3_wx_6_change.gb",
+]
+
+[[family]]
+name = "mooneye"
+source = "game-boy-test-roms"
+root = "mooneye-test-suite/"
+rows = [
+  "acceptance/add_sp_e_timing.gb",
+  "acceptance/bits/mem_oam.gb",
+  "acceptance/bits/reg_f.gb",
+  "acceptance/bits/unused_hwio-GS.gb",
+  "acceptance/boot_div-dmgABCmgb.gb",
+  "acceptance/boot_hwio-dmgABCmgb.gb",
+  "acceptance/boot_regs-dmgABC.gb",
+  "acceptance/call_cc_timing.gb",
+  "acceptance/call_cc_timing2.gb",
+  "acceptance/call_timing.gb",
+  "acceptance/call_timing2.gb",
+  "acceptance/div_timing.gb",
+  "acceptance/di_timing-GS.gb",
+  "acceptance/ei_sequence.gb",
+  "acceptance/ei_timing.gb",
+  "acceptance/halt_ime0_ei.gb",
+  "acceptance/halt_ime0_nointr_timing.gb",
+  "acceptance/halt_ime1_timing.gb",
+  "acceptance/halt_ime1_timing2-GS.gb",
+  "acceptance/if_ie_registers.gb",
+  "acceptance/instr/daa.gb",
+  "acceptance/interrupts/ie_push.gb",
+  "acceptance/intr_timing.gb",
+  "acceptance/jp_cc_timing.gb",
+  "acceptance/jp_timing.gb",
+  "acceptance/ld_hl_sp_e_timing.gb",
+  "acceptance/oam_dma/basic.gb",
+  "acceptance/oam_dma/reg_read.gb",
+  "acceptance/oam_dma/sources-GS.gb",
+  "acceptance/oam_dma_restart.gb",
+  "acceptance/oam_dma_start.gb",
+  "acceptance/oam_dma_timing.gb",
+  "acceptance/pop_timing.gb",
+  "acceptance/ppu/hblank_ly_scx_timing-GS.gb",
+  "acceptance/ppu/intr_1_2_timing-GS.gb",
+  "acceptance/ppu/intr_2_0_timing.gb",
+  "acceptance/ppu/intr_2_mode0_timing.gb",
+  "acceptance/ppu/intr_2_mode0_timing_sprites.gb",
+  "acceptance/ppu/intr_2_mode3_timing.gb",
+  "acceptance/ppu/intr_2_oam_ok_timing.gb",
+  "acceptance/ppu/lcdon_timing-GS.gb",
+  "acceptance/ppu/lcdon_write_timing-GS.gb",
+  "acceptance/ppu/stat_irq_blocking.gb",
+  "acceptance/ppu/stat_lyc_onoff.gb",
+  "acceptance/ppu/vblank_stat_intr-GS.gb",
+  "acceptance/push_timing.gb",
+  "acceptance/rapid_di_ei.gb",
+  "acceptance/reti_intr_timing.gb",
+  "acceptance/reti_timing.gb",
+  "acceptance/ret_cc_timing.gb",
+  "acceptance/ret_timing.gb",
+  "acceptance/rst_timing.gb",
+  "acceptance/serial/boot_sclk_align-dmgABCmgb.gb",
+  "acceptance/timer/div_write.gb",
+  "acceptance/timer/rapid_toggle.gb",
+  "acceptance/timer/tim00.gb",
+  "acceptance/timer/tim00_div_trigger.gb",
+  "acceptance/timer/tim01.gb",
+  "acceptance/timer/tim01_div_trigger.gb",
+  "acceptance/timer/tim10.gb",
+  "acceptance/timer/tim10_div_trigger.gb",
+  "acceptance/timer/tim11.gb",
+  "acceptance/timer/tim11_div_trigger.gb",
+  "acceptance/timer/tima_reload.gb",
+  "acceptance/timer/tima_write_reloading.gb",
+  "acceptance/timer/tma_write_reloading.gb",
+  "manual-only/sprite_priority.gb",
+  { rom = "misc/boot_div-cgbABCDE.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  { rom = "misc/boot_regs-cgb.gb", model = "CGB-E", missing = "needs the CGB (phase 18)" },
+  "emulator-only/mbc1/bits_bank1.gb",
+  "emulator-only/mbc1/bits_bank2.gb",
+  "emulator-only/mbc1/bits_mode.gb",
+  "emulator-only/mbc1/bits_ramg.gb",
+  "emulator-only/mbc1/multicart_rom_8Mb.gb",
+  "emulator-only/mbc1/ram_256kb.gb",
+  "emulator-only/mbc1/ram_64kb.gb",
+  "emulator-only/mbc1/rom_16Mb.gb",
+  "emulator-only/mbc1/rom_1Mb.gb",
+  "emulator-only/mbc1/rom_2Mb.gb",
+  "emulator-only/mbc1/rom_4Mb.gb",
+  "emulator-only/mbc1/rom_512kb.gb",
+  "emulator-only/mbc1/rom_8Mb.gb",
+  "emulator-only/mbc5/rom_16Mb.gb",
+  "emulator-only/mbc5/rom_1Mb.gb",
+  "emulator-only/mbc5/rom_2Mb.gb",
+  "emulator-only/mbc5/rom_32Mb.gb",
+  "emulator-only/mbc5/rom_4Mb.gb",
+  "emulator-only/mbc5/rom_512kb.gb",
+  "emulator-only/mbc5/rom_64Mb.gb",
+  "emulator-only/mbc5/rom_8Mb.gb",
+  "emulator-only/mbc2/bits_ramg.gb",
+  "emulator-only/mbc2/bits_romb.gb",
+  "emulator-only/mbc2/bits_unused.gb",
+  "emulator-only/mbc2/ram.gb",
+  "emulator-only/mbc2/rom_1Mb.gb",
+  "emulator-only/mbc2/rom_2Mb.gb",
+  "emulator-only/mbc2/rom_512kb.gb",
+]
+
+[[family]]
+name = "samesuite"
+source = "game-boy-test-roms"
+root = "same-suite/"
+model = "CGB-E"
+rows = [
+  { rom = "apu/channel_1/channel_1_align.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_1/channel_1_align_cpu.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_1/channel_1_delay.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_1/channel_1_duty.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_1/channel_1_duty_delay.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_1/channel_1_freq_change.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_1/channel_1_nrx2_glitch.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_1/channel_1_nrx2_speed_change.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_1/channel_1_restart.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_1/channel_1_restart_nrx2_glitch.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_1/channel_1_stop_div.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_1/channel_1_stop_restart.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_1/channel_1_sweep.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_1/channel_1_sweep_restart.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_1/channel_1_sweep_restart_2.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_1/channel_1_volume.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_1/channel_1_volume_div.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_2/channel_2_align.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_2/channel_2_align_cpu.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_2/channel_2_delay.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_2/channel_2_duty.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_2/channel_2_duty_delay.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_2/channel_2_freq_change.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_2/channel_2_nrx2_glitch.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_2/channel_2_nrx2_speed_change.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_2/channel_2_restart.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_2/channel_2_restart_nrx2_glitch.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_2/channel_2_stop_div.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_2/channel_2_stop_restart.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_2/channel_2_volume.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_2/channel_2_volume_div.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_3/channel_3_and_glitch.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_3/channel_3_delay.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_3/channel_3_first_sample.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_3/channel_3_freq_change_delay.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_3/channel_3_restart_delay.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_3/channel_3_restart_during_delay.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_3/channel_3_restart_stop_delay.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_3/channel_3_shift_delay.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_3/channel_3_shift_skip_delay.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_3/channel_3_stop_delay.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_3/channel_3_stop_div.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_3/channel_3_wave_ram_locked_write.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_3/channel_3_wave_ram_sync.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_4/channel_4_align.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_4/channel_4_delay.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_4/channel_4_equivalent_frequencies.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_4/channel_4_frequency_alignment.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_4/channel_4_freq_change.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_4/channel_4_lfsr.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_4/channel_4_lfsr15.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_4/channel_4_lfsr_15_7.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_4/channel_4_lfsr_7_15.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_4/channel_4_lfsr_restart.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_4/channel_4_lfsr_restart_fast.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/channel_4/channel_4_volume_div.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/div_trigger_volume_10.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/div_write_trigger.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/div_write_trigger_10.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/div_write_trigger_volume.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "apu/div_write_trigger_volume_10.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "sgb/command_mlt_req.gb", model = "SGB", missing = "needs the SGB (phase 13)" },
+  { rom = "sgb/command_mlt_req_1_incrementing.gb", model = "SGB", missing = "needs the SGB (phase 13)" },
+  { rom = "ppu/blocking_bgpi_increase.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "dma/gbc_dma_cont.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "dma/gdma_addr_mask.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "dma/hdma_lcd_off.gb", missing = "needs the CGB (phase 18)" },
+  { rom = "dma/hdma_mode0.gb", missing = "needs the CGB (phase 18)" },
+]

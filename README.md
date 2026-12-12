@@ -127,7 +127,11 @@ build/dev/src/frontends/sdl3/gb-c game.gb
 to pick one from its menu. On macOS and Linux the root `Makefile` shortens
 the whole sequence, configure included: `make dev` or `make release` opens
 the player of that preset, `make dev ROM=game.gb` opens it with a ROM, and
-`make test` builds the `dev` preset and runs the tests.
+`make test` builds the `dev` preset and runs the tests. `make rom-report`
+writes the ROM reports, how much of GBEmulatorShootout's tests and of
+Blargg's, Mooneye's and Mealybug Tearoom's suites gb-c passes, row by row,
+to `reports/<report>/test-report.md` and `index.html` (`make rom-report
+REPORT=blargg` for one; the lists are in `tests/roms/reports/`).
 
 It pauses, resets, rewinds and fast-forwards from remappable hotkeys,
 reads keyboard and gamepad, drives rumble, offers SameBoy's four DMG

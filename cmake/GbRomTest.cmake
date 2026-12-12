@@ -107,12 +107,15 @@
 # complete frames and of its audio change stream (tools/common/hashes.h;
 # docs/research/phase-9.md, D20). The verdict is unchanged.
 #
-# Suites (cmake/GbRomSuite.cmake). Every test of a ROM that belongs to a
-# gb_rom_suite() also takes the label suite-<suite>; a test with an
-# EXPECT other than pass takes known-failure, and a pending one pending.
+# ROM reports (tools/rom-report; tests/roms/reports/). A test with an
+# EXPECT other than pass takes the label known-failure, and a pending one
+# pending. gb_rom_write_tests(), called once every list is read, writes
+# <build>/rom-tests.txt: a line for each test of the real core whose ROM
+# comes from a source, with the test's name, the source, the ROM's path
+# in it and the model, tab-separated. The reports find the tests of their
+# rows there: a row names a ROM of a source and a model, never a test.
 
 include("${CMAKE_CURRENT_LIST_DIR}/GbRomSource.cmake")
-include("${CMAKE_CURRENT_LIST_DIR}/GbRomSuite.cmake")
 
 # Unpacked per build tree, outside the asset cache: unpacking the listed
 # paths takes a fraction of a second, so only the archives are cached.
@@ -348,12 +351,11 @@ function(_gb_rom_register name)
     set(tool gb-romtest-empty-core)
     list(REMOVE_ITEM labels rom)
   else()
-    # A test of a suite's ROM carries the suite's label, and a
-    # test registered with the result it fails with says so
-    # (cmake/GbRomSuite.cmake).
+    # The reports' list of tests, and the label of a test registered
+    # with the result it fails with (tools/rom-report).
     if(DEFINED arg_SOURCE)
-      _gb_rom_suite_label(suite_label ${name} ${arg_SOURCE} "${arg_ROM}")
-      list(APPEND labels ${suite_label})
+      set_property(GLOBAL APPEND PROPERTY GB_ROM_TEST_LINES
+        "${name}\t${arg_SOURCE}\t${arg_ROM}\t${arg_MODEL}")
     endif()
     if(arg_EXPECT AND NOT arg_EXPECT STREQUAL "pass")
       list(APPEND labels known-failure)
@@ -401,6 +403,14 @@ function(_gb_rom_register name)
   if(held_out AND arg_PHASE EQUAL GB_ACTIVE_PHASE AND NOT GB_RUN_HELD_OUT)
     set_tests_properties(${name} PROPERTIES DISABLED TRUE)
   endif()
+endfunction()
+
+# gb_rom_write_tests(): called once every list is read. Writes the list of
+# tests the ROM reports read (see "ROM reports" above).
+function(gb_rom_write_tests)
+  get_property(lines GLOBAL PROPERTY GB_ROM_TEST_LINES)
+  list(JOIN lines "\n" text)
+  file(WRITE "${PROJECT_BINARY_DIR}/rom-tests.txt" "${text}\n")
 endfunction()
 
 # gb_rom_check_pending(): called once every list is read. A name in
