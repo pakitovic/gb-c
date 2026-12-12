@@ -92,9 +92,9 @@ target_include_directories(gbsc_sameboy PRIVATE
 # empty core for the phase 1 self-test (tools/gb-romtest/CMakeLists.txt).
 add_executable(sameboy-compare main.c gbc_side.c)
 target_link_libraries(sameboy-compare PRIVATE gbsc_sameboy gb::core
-  gb::audio)
+  gb::audio gb::sgb)
 
 add_executable(sameboy-compare-empty-core main.c gbc_side.c
   "${gb_empty_core_source}")
 target_link_libraries(sameboy-compare-empty-core PRIVATE gbsc_sameboy
-  gb::headers gb::audio)
+  gb::headers gb::audio gb::sgb)

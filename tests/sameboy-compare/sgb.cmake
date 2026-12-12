@@ -49,8 +49,8 @@
 # compares the frames each core ends, and icd-lcd-wait sweeps those an SGB
 # ends with the LCD off, at the write that turns it off and at the one
 # that turns it on.
-# The comparison of the composed 256x224 picture (D13's ROMs, the
-# commercial ones) comes with the library.
+# The sixth step's first part brought the composed 256x224 picture
+# (`picture`, below); D13's ROMs and the commercial ones follow.
 #
 # The instruction counts are the DMG-B's budgets. A missing ROM or boot
 # ROM exits 77 (skipped).
@@ -174,6 +174,29 @@ foreach(model sgb sgb2)
       sameboy-compare frames --synthetic ${rom} --frames 520
       ${gb_sc_sgb_args})
   endforeach()
+  # The composed picture (D12; "Step 6 as built, first part"): SameBoy's
+  # HLE model against the core with the Super Game Boy library, 256x224
+  # colours a frame from the 210th on, the first the console shows (D20).
+  # The console holds the CPU for 106 frames first, so a ROM is 106 frames
+  # behind its `frames` run. One ROM of each kind that draws all four
+  # shades, and icd-lcd-wait for the frames with no whole picture.
+  foreach(rom IN ITEMS palette-bgp-1 objects-obp0 window-lcdc5-1)
+    gb_sc_sgb_test(${model} sameboy_picture_${rom}
+      "^no difference in 500 frames"
+      sameboy-compare picture --synthetic ${rom} --frames 500
+      ${gb_sc_sgb_args})
+  endforeach()
+  gb_sc_sgb_test(${model} sameboy_picture_icd-lcd-wait
+    "^no difference in 800 frames"
+    sameboy-compare picture --synthetic icd-lcd-wait --frames 800
+    ${gb_sc_sgb_args})
+  # A known difference between SameBoy's two SGB models (phase-13.md,
+  # "Step 6 as built, first part"): a line cut short by turning the LCD
+  # off. Pinned to its first frame, so a change that moves it or removes
+  # it shows.
+  gb_sc_sgb_test(${model} sameboy_picture_icd-lcd-off "^frame 214 differs"
+    sameboy-compare picture --synthetic icd-lcd-off --frames 500
+    ${gb_sc_sgb_args})
   # The OAM sweeps on both: the SGB2 has reads of its own, and the SGB
   # reads as the DMG-B, which they hold too (M3, i).
   foreach(rom IN LISTS gb_sc_oam_bug_synthetic_roms)

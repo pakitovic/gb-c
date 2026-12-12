@@ -25,10 +25,22 @@
 #define HEADER_LAST 0xFBu
 #define HEADER_PART 14u /* header bytes a packet carries */
 
+/* The start (M8, D20; SameBoy counts from -10, Core/gb.c:1755): the CPU
+ * is held for 106 frames (:1197, intro_animation < 96), and the picture is
+ * hidden until the 210th (GB_SGB_INTRO_ANIMATION_LENGTH, Core/sgb.c:588,
+ * 667), black where SameBoy draws its own animation. */
+#define START_HELD  106u
+#define START_SHOWN 210u
+
+/* The palette the Super NES program starts with, the first of its
+ * built-in ones (built_in_palettes, Core/sgb.c:75-78, 816-819). */
+static const uint16_t start_palette[4] = {0x67BFu, 0x265Bu, 0x10B5u, 0x2866u};
+
 void gb_sgb_reset(gb_sgb_t *s)
 {
     memset(s, 0, sizeof *s);
     s->players = 1u;
+    memcpy(s->palettes, start_palette, sizeof start_palette);
 }
 
 /* The header is complete (Core/sgb.c:169-172): a cartridge that does not
@@ -191,4 +203,57 @@ uint8_t gb_sgb_lines(const gb_sgb_t *s)
 unsigned gb_sgb_players(const gb_sgb_t *s)
 {
     return s->players;
+}
+
+void gb_sgb_pixel(gb_sgb_t *s, uint8_t pixel)
+{
+    if (s->x >= GB_SGB_SCREEN_WIDTH)
+        return;
+    if (s->line < GB_SGB_SCREEN_HEIGHT)
+        s->screen[s->line * GB_SGB_SCREEN_WIDTH + s->x] = pixel & 3u;
+    s->x++;
+}
+
+/* A line ended. The count is 8 bits wide and wraps, as SameBoy's
+ * current_lcd_line (Core/gb.h:619); the picture is whole when it reaches
+ * 144, where SameBoy's SGB ends its frame (Core/display.c:2142-2146). */
+void gb_sgb_hreset(gb_sgb_t *s)
+{
+    s->x = 0u;
+    s->line++;
+    if (s->line == GB_SGB_SCREEN_HEIGHT)
+        s->whole = 1u;
+}
+
+void gb_sgb_vreset(gb_sgb_t *s)
+{
+    s->x = 0u;
+    s->line = 0u;
+}
+
+int gb_sgb_holds_cpu(const gb_sgb_t *s)
+{
+    return s->start < START_HELD;
+}
+
+/* GB_sgb_render() (Core/sgb.c:584-770). */
+void gb_sgb_frame(gb_sgb_t *s, uint16_t *picture)
+{
+    unsigned x, y;
+
+    if (s->start < START_SHOWN)
+        s->start++;
+    if (s->whole) /* sgb.c:660-664: an incomplete frame keeps the last */
+        memcpy(s->shown, s->screen, sizeof s->shown);
+    s->whole = 0u;
+    memset(picture, 0, GB_SGB_WIDTH * GB_SGB_HEIGHT * sizeof *picture);
+    if (s->start < START_SHOWN)
+        return;
+    for (y = 0; y < GB_SGB_SCREEN_HEIGHT; y++) {
+        uint16_t *out = &picture[(GB_SGB_TOP + y) * GB_SGB_WIDTH + GB_SGB_LEFT];
+        const uint8_t *in = &s->shown[y * GB_SGB_SCREEN_WIDTH];
+
+        for (x = 0; x < GB_SGB_SCREEN_WIDTH; x++)
+            out[x] = s->palettes[in[x]];
+    }
 }

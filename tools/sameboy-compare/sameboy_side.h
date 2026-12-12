@@ -100,6 +100,19 @@ int gbsc_sameboy_next(void *ctx, gbsc_entry *out);
  * budget. */
 int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades);
 
+/* The comparison of an SGB's composed picture (main.c, picture;
+ * docs/research/phase-13.md, D12): SameBoy's HLE model of model, an SGB,
+ * with its default border emptied to black (D20) and no colour
+ * correction. NULL for another model or if out of memory. */
+gbsc_sameboy *gbsc_sameboy_new_sgb(rt_model model, const uint8_t *boot_rom,
+                                   size_t boot_size, const uint8_t *rom,
+                                   size_t rom_size);
+
+/* Runs a side made by gbsc_sameboy_new_sgb() to its next vblank callback
+ * and writes its 256x224 picture as RGB555 colours, red in the low bits.
+ * Returns 0, or -1 if no frame comes within the budget. */
+int gbsc_sameboy_picture(gbsc_sameboy *s, uint16_t *colours);
+
 /* On an SGB model, the vblank callbacks frame() has seen so far
  * (compare.h). */
 const gbsc_vblanks *gbsc_sameboy_vblanks(const gbsc_sameboy *s);

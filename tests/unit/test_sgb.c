@@ -382,6 +382,180 @@ static void test_lines(gbt_ctx *t)
     GBT_CHECK(t, gb_sgb_joyp_write(&s, 0x20u) == 0x0Du);
 }
 
+/* --- The picture (M7, M8, D20) -------------------------------------------- */
+
+#define PICTURE (GB_SGB_WIDTH * GB_SGB_HEIGHT)
+
+static uint16_t picture[PICTURE];
+
+/* The colour at a column and line of the Game Boy's part. */
+static uint16_t at(unsigned x, unsigned y)
+{
+    return picture[(GB_SGB_TOP + y) * GB_SGB_WIDTH + GB_SGB_LEFT + x];
+}
+
+/* A line of 160 pixels of one shade, and its horizontal reset. */
+static void send_line(gb_sgb_t *s, uint8_t shade)
+{
+    unsigned x;
+
+    for (x = 0; x < GB_SGB_SCREEN_WIDTH; x++)
+        gb_sgb_pixel(s, shade);
+    gb_sgb_hreset(s);
+}
+
+/* A whole picture, line y of shade (y + first) & 3, then its frame. */
+static void send_picture(gb_sgb_t *s, unsigned first)
+{
+    unsigned y;
+
+    gb_sgb_vreset(s);
+    for (y = 0; y < GB_SGB_SCREEN_HEIGHT; y++)
+        send_line(s, (uint8_t)((y + first) & 3u));
+    gb_sgb_frame(s, picture);
+}
+
+/* A library past its start: 210 frames with no picture. */
+static void started(gb_sgb_t *s)
+{
+    unsigned i;
+
+    gb_sgb_reset(s);
+    for (i = 0; i < 210u; i++)
+        gb_sgb_frame(s, picture);
+}
+
+/* The start (SameBoy GB_run(), Core/gb.c:1197, and GB_sgb_render(),
+ * Core/sgb.c:588, 667, counting from -10, gb.c:1755): the CPU is held for
+ * 106 frames, and the picture is black until the 210th. */
+static void test_start(gbt_ctx *t)
+{
+    gb_sgb_t s;
+    unsigned i, held = 0u, black = 0u;
+    size_t p, lit;
+
+    gb_sgb_reset(&s);
+    for (i = 0; i < 300u; i++) {
+        held += gb_sgb_holds_cpu(&s) != 0;
+        memset(picture, 0x55, sizeof picture);
+        send_picture(&s, 1u);
+        for (p = 0, lit = 0; p < PICTURE; p++)
+            lit += picture[p] != 0u;
+        black += lit == 0u;
+    }
+    GBT_CHECK(t, held == 106u);
+    GBT_CHECK(t, black == 209u);
+}
+
+/* The four shades take the colours of the palette the console starts
+ * with (built_in_palettes, Core/sgb.c:75-78, 816-819; :676-680), in the
+ * middle of a black 256x224 picture (D20). */
+static void test_picture(gbt_ctx *t)
+{
+    gb_sgb_t s;
+    size_t p, outside = 0u;
+
+    started(&s);
+    send_picture(&s, 0u);
+    GBT_CHECK(t, at(0u, 0u) == 0x67BFu);
+    GBT_CHECK(t, at(159u, 1u) == 0x265Bu);
+    GBT_CHECK(t, at(80u, 2u) == 0x10B5u);
+    GBT_CHECK(t, at(0u, 3u) == 0x2866u);
+    GBT_CHECK(t, at(159u, 143u) == 0x2866u);
+    for (p = 0; p < PICTURE; p++) {
+        unsigned x = (unsigned)(p % GB_SGB_WIDTH);
+        unsigned y = (unsigned)(p / GB_SGB_WIDTH);
+
+        if (x < GB_SGB_LEFT || x >= GB_SGB_LEFT + GB_SGB_SCREEN_WIDTH
+            || y < GB_SGB_TOP || y >= GB_SGB_TOP + GB_SGB_SCREEN_HEIGHT)
+            outside += picture[p] != 0u;
+    }
+    GBT_CHECK(t, outside == 0u);
+}
+
+/* A frame with no whole picture shows the last whole one (Core/sgb.c:
+ * 660-664, the incomplete frames of Core/display.c:196): the pixels of
+ * the lines that did arrive wait for the 144th. */
+static void test_incomplete_frame(gbt_ctx *t)
+{
+    gb_sgb_t s;
+    unsigned y;
+
+    started(&s);
+    send_picture(&s, 0u);
+    /* 143 lines of another picture, and a frame: the LCD went off. */
+    gb_sgb_vreset(&s);
+    for (y = 0; y < 143u; y++)
+        send_line(&s, 3u);
+    gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, at(0u, 0u) == 0x67BFu);
+    GBT_CHECK(t, at(0u, 1u) == 0x265Bu);
+    /* The last line, with no vertical reset between: now it is whole,
+     * and its last line is still the first picture's. */
+    send_line(&s, 3u);
+    gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, at(0u, 0u) == 0x2866u);
+    GBT_CHECK(t, at(159u, 143u) == 0x2866u);
+    /* A frame with nothing new shows it again. */
+    gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, at(0u, 0u) == 0x2866u);
+}
+
+/* The pixels go where the two resets count (Core/display.c:750-753):
+ * a line of fewer than 160 leaves the rest as it was, one past 160 and
+ * the lines past 144 are dropped, and the count of lines wraps at 256
+ * (Core/gb.h:619), so the 144th line comes again 256 lines later. */
+static void test_pixels(gbt_ctx *t)
+{
+    gb_sgb_t s;
+    unsigned x, y;
+
+    started(&s);
+    send_picture(&s, 0u);
+    gb_sgb_vreset(&s);
+    for (x = 0; x < 10u; x++) /* a short line */
+        gb_sgb_pixel(&s, 3u);
+    gb_sgb_hreset(&s);
+    for (x = 0; x < 200u; x++) /* a long one: only two bits of each */
+        gb_sgb_pixel(&s, 0xFDu);
+    gb_sgb_hreset(&s);
+    gb_sgb_hreset(&s); /* an empty one: nothing spilt into it */
+    for (y = 3u; y < 144u; y++)
+        send_line(&s, 0u);
+    gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, at(9u, 0u) == 0x2866u);
+    GBT_CHECK(t, at(10u, 0u) == 0x67BFu); /* the first picture's line 0 */
+    GBT_CHECK(t, at(0u, 1u) == 0x265Bu);
+    GBT_CHECK(t, at(159u, 1u) == 0x265Bu);
+    GBT_CHECK(t, at(0u, 2u) == 0x10B5u); /* the first picture's line 2 */
+    GBT_CHECK(t, at(39u, 2u) == 0x10B5u);
+    GBT_CHECK(t, at(0u, 3u) == 0x67BFu);
+    /* A vertical reset inside a line restarts the column too. */
+    for (x = 0; x < 10u; x++)
+        gb_sgb_pixel(&s, 3u);
+    send_picture(&s, 1u);
+    GBT_CHECK(t, at(0u, 0u) == 0x265Bu);
+    GBT_CHECK(t, at(159u, 0u) == 0x265Bu);
+    gb_sgb_vreset(&s);
+    for (y = 0; y < 144u; y++)
+        send_line(&s, 0u);
+    gb_sgb_frame(&s, picture);
+    /* Lines 144 to 255 draw nothing and end no picture. */
+    for (y = 144u; y < 256u; y++)
+        send_line(&s, 3u);
+    gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, at(0u, 2u) == 0x67BFu);
+    GBT_CHECK(t, at(0u, 143u) == 0x67BFu);
+    /* The count is back at 0: 144 more lines are a picture. */
+    for (y = 0; y < 143u; y++)
+        send_line(&s, 1u);
+    gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, at(0u, 2u) == 0x67BFu);
+    send_line(&s, 1u);
+    gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, at(0u, 2u) == 0x265Bu);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -396,6 +570,10 @@ int main(void)
         {"header_locks", test_header_locks},
         {"set_header", test_set_header},
         {"lines", test_lines},
+        {"start", test_start},
+        {"picture", test_picture},
+        {"incomplete_frame", test_incomplete_frame},
+        {"pixels", test_pixels},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }
