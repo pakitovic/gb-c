@@ -145,7 +145,7 @@ From Pan Docs ("Timer obscure behaviour", DMG schematic), SameBoy and docboy:
     falling edge and `TIMA` ticks (Mooneye `tim*_div_trigger`, `div_write`).
   - Writing `TAC` so that the AND goes from 1 to 0 (disable, or select a bit
     that is 0) ticks `TIMA` (Mooneye `rapid_toggle`). This is DMG behaviour;
-    CGB differs (phase 18).
+    CGB differs (phase 15).
 - **Overflow and reload, one M-cycle late** (Pan Docs, "Timer overflow
   behavior"; cycles A and B):
   - Cycle A (the overflow): `TIMA` reads `$00`; `IF` is not set yet. Writing

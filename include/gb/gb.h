@@ -78,7 +78,7 @@ typedef enum gb_status {
 /* --- Models ----------------------------------------------------------------
  * The model is state the core holds, chosen by the frontend and never
  * guessed from the ROM (docs/research/phase-12.md, M1, D7). More are added
- * with the phase that implements them (CGB in phase 18).
+ * with the phase that implements them (CGB in phase 15).
  * Value 0 is never a model, so a zero-initialised variable is detected as
  * invalid, and GB_MODEL_DMG_B keeps the value save states were written
  * with.
@@ -124,7 +124,7 @@ typedef enum gb_model {
  * share one video path:
  *   - DMG: the 2-bit shade index (0-3) after BGP/OBP0/OBP1, or
  *     GB_PIXEL_LCD_OFF where the LCD drives no pixel.
- *   - CGB (phase 18): the raw 15-bit colour from palette RAM, bit 15 clear
+ *   - CGB (phase 15): the raw 15-bit colour from palette RAM, bit 15 clear
  *     (Pan Docs, "LCD Color Palettes (CGB only)").
  * Turning a pixel into a screen colour (DMG greens, CGB colour correction) is
  * the frontend's job: the core reports what the LCD is told, not how a given

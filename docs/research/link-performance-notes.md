@@ -2,7 +2,7 @@
 
 Notes from a conversation with the maintainer (2026-12-10) about running
 several emulated consoles at full speed. They seed the dossiers of phase 14
-(Game Link), phase 15 (Four Player Adapter), phase 18 (CGB) and phase 20
+(Game Link), phase 15 (CGB), phase 17 (Four Player Adapter) and phase 20
 (Infrared), which absorb what concerns them (`AGENTS.md`, phase cycle).
 Nothing here has been measured yet: the figures are working targets, and
 every claim marked *unverified* must be checked before a dossier relies on
@@ -43,8 +43,8 @@ bare minimum:
 | Case | Cores | Minimum | Comfortable |
 |---|---|---|---|
 | Two linked DMGs (phase 14) | 2 | 2× | above ~5× |
-| Four Player Adapter (phase 15) | 4 + hub | 4× | ~10× |
-| Two CGBs in double speed, link or infrared (phases 18, 20) | 2 | to measure | to measure |
+| Four Player Adapter (phase 17) | 4 + hub | 4× | ~10× |
+| Two CGBs in double speed, link or infrared (phases 15, 20) | 2 | to measure | to measure |
 
 If a single core falls short, the profile comes before any link code, and
 any precision traded for speed is made configurable at compile time, never
@@ -55,7 +55,7 @@ with an `if` in the hot loop (`AGENTS.md`, timing model).
 The DMG-07 is DMG-only, so each of its four cores is the cheaper DMG core.
 It exchanges packets at a fixed rate, so synchronisation points stay few.
 *Unverified:* the maintainer recalls GBE+ (or Shonumi's notes) saying its
-DMG-07 was emulated but not playable. The phase 15 dossier checks why in
+DMG-07 was emulated but not playable. The phase 17 dossier checks why in
 GBE+'s source and Dan Docs: host CPU cost, or the latency of four separate
 instances connected over the network. gb-c runs the four cores in one
 process, so network latency would not apply to it.
@@ -65,6 +65,6 @@ process, so network latency would not apply to it.
 Two CGBs in double speed double the clocks each core runs, and CGB-only
 games may need it on both sides. The infrared port (`RP`) is a level read
 with no shared clock, so the two cores must meet more often than over the
-serial cable, where a transfer happens only at a bit edge. Phase 18
+serial cable, where a transfer happens only at a bit edge. Phase 15
 measures one CGB core in double speed, and phase 20 measures two linked
 by infrared, against the same kind of target.

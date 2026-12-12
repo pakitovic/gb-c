@@ -234,7 +234,7 @@ The maintainer decided, question by question:
    docboy for information only.
 4. **Order:** models and revisions in phase 12, SGB and SGB2 in phase 13,
    then Game Link, the Four Player Adapter, the Printer and the Camera
-   (14–17). The SGB2's link connector gets its peer in phase 14.
+   (14–17; on 2026-12-12 the CGB and the AGB moved ahead of the last three, `docs/ROADMAP.md`). The SGB2's link connector gets its peer in phase 14.
 5. **Hacks and the shootout:** the aim is to pass as much of
    GBEmulatorShootout as possible: a mechanism first, a model second, and
    a rule 8 hack only as the last step, every hack behind one `GB_HACKS`

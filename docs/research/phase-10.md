@@ -335,7 +335,7 @@ D1–D7 were taken by the maintainer while the roadmap was refined
 
 1. **D1. Scope.** MBC1M, MMM01, M161, MBC30, HuC1 and HuC3. MBC6 and MBC7
    stay for phase 21; TAMA5 has no oracle and is not planned; the Pocket
-   Camera keeps phase 17.
+   Camera keeps phase 19.
 2. **D2. Infrared.** The HuC receivers read dark and the LEDs go nowhere;
    the link between consoles is phase 20.
 3. **D3. Board detection in the loader**, once at load, under rule 3's

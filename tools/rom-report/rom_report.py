@@ -25,7 +25,7 @@ A list:
   whole = true                     # the list means every ROM under root
   rows = [
     "cpu_instrs.gb",
-    { rom = "x.gb", model = "CGB-E", missing = "needs CGB (phase 18)" },
+    { rom = "x.gb", model = "CGB-E", missing = "needs CGB (phase 15)" },
     { rom = "01-special.gb", path = "individual/01-special.gb" },
     { rom = "which.gb", kind = "info", info = "prints the model" },
   ]

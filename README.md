@@ -59,8 +59,10 @@ Advance in GB mode.
 | 11 | Save states | Closed |
 | 12 | Models and revisions (MGB, DMG-0, DMG-C) | Closed |
 | 13 | Super Game Boy and SGB2 | In progress |
-| 14–17 | Game Link, Four Player Adapter, Printer, Camera | Not started |
-| 18–21 | CGB, AGB, infrared, CGB mappers | Not started |
+| 14 | Game Link | Not started |
+| 15–16 | CGB, AGB | Not started |
+| 17–19 | Four Player Adapter, Printer, Camera | Not started |
+| 20–21 | Infrared, CGB mappers | Not started |
 | 22–23 | libretro and bsnes integrations, homebrew ports | Not started |
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the full plan and each phase's gate.
