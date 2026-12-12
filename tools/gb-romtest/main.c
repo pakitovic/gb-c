@@ -111,6 +111,7 @@
 #include "sha256.h"
 
 #include "gb/gb.h"
+#include "gb/gb_sgb.h"
 
 #ifndef GB_ROMTEST_EMPTY_CORE
 #include "scramble.h"
@@ -188,6 +189,7 @@ typedef struct run {
     rt_outaudio outaudio;
     int hashing; /* --hashes: feed every frame and change to hashes */
     rt_hashes hashes;
+    gb_sgb_t sgb; /* an SGB model's host (gb/gb_sgb.h) */
 } run;
 
 static rt_frames frames;
@@ -701,6 +703,26 @@ static int run_error(const char *what, const char *arg)
     return -1;
 }
 
+/* An SGB model's host is the Super Game Boy library (gb/gb_sgb.h;
+ * docs/research/phase-13.md, D8): it hears every JOYP write and answers
+ * on the four lines, inside the write, as SameBoy's HLE does
+ * (GB_sgb_write() then GB_update_joyp(), Core/memory.c). */
+static void on_joyp_write(void *user, uint8_t value)
+{
+    (void)user;
+    gb_icd_set_joyp(state.gb, gb_sgb_joyp_write(&state.sgb, value));
+}
+
+/* The script's buttons: the matrix on a Game Boy, the first controller
+ * of the host on an SGB, where gb_set_joypad() has no effect and
+ * gb_icd_set_joyp() none on the other models (gb.h). */
+static void set_buttons(uint8_t pressed)
+{
+    gb_set_joypad(state.gb, pressed);
+    gb_sgb_set_buttons(&state.sgb, 0u, pressed);
+    gb_icd_set_joyp(state.gb, gb_sgb_lines(&state.sgb));
+}
+
 /* Cuts the run (--state-every): saves the state, scrambles the core with
  * the next pattern and loads the state back. Returns 0, or -1 after
  * reporting an error. buffer holds gb_state_size() bytes. */
@@ -777,11 +799,17 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
     callbacks.instruction = on_instruction;
     callbacks.serial_byte = on_serial_byte;
     callbacks.audio = on_audio;
+    callbacks.joyp_write = on_joyp_write; /* the SGB models call it */
     budget = (uint64_t)o->budget_frames * GB_CLOCKS_PER_FRAME;
     /* The last frame of the budget, counted from the reset (gb.h). */
     rt_outaudio_init(&state.outaudio, budget - GB_CLOCKS_PER_FRAME, budget);
     gb_set_callbacks(state.gb, &callbacks);
     gb_reset(state.gb);
+    /* The SGB's host starts with the console; with no boot ROM to send
+     * the header over the wire, it gets it by hand (phase-13.md, D9). */
+    gb_sgb_reset(&state.sgb);
+    if (boot == NULL && rom_len >= 0x0104u + GB_SGB_HEADER_SIZE)
+        gb_sgb_set_header(&state.sgb, rom + 0x0104u);
 
     printf("rom: %s\n", o->rom);
     /* Whole frames, as gb_run_frame() runs them: the budget and the
@@ -793,7 +821,7 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
             gb_get_cpu_regs(state.gb, &regs);
             if (rt_script_boundary(&state.script, regs.pc,
                                    gb_clock_count(state.gb)))
-                gb_set_joypad(state.gb, state.script.pressed);
+                set_buttons(state.script.pressed);
         }
         clocks = gb_step(state.gb);
         if (clocks == 0)

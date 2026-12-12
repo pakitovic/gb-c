@@ -64,8 +64,10 @@ endforeach()
 # matches it shade for shade from frame 400 on, its start animation
 # hiding the picture before (measured for the dossier, 2026-12-12). No
 # end signal: judged on the last complete frame of 460, from the SGB's
-# boot ROM; the budget is checked when the library first runs it, in the
-# fifth step (D17).
+# boot ROM. With the library's first half (D17, fifth step) gb-c matches
+# it from frame 220 on, measured in steps of ten; the start that holds the
+# CPU for 106 frames (D20), which the second half brings, will move that
+# to about frame 326, still inside the budget.
 gb_rom_test(cpp-sgb-ext-test PHASE 13
   SOURCE gbemu-shootout
   ROM cpp/sgb-ext-test.gb

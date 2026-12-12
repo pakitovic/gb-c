@@ -38,10 +38,11 @@ target_include_directories(core_scramble
 target_link_libraries(core_scramble PUBLIC gb_compile_options gb::headers)
 
 add_executable(gb-romtest main.c)
-target_link_libraries(gb-romtest PRIVATE romtest core_scramble gb::core)
+target_link_libraries(gb-romtest PRIVATE romtest core_scramble gb::core
+  gb::sgb)
 
 # The empty core has no layout to scramble: --scramble is refused there.
 add_executable(gb-romtest-empty-core main.c "${gb_empty_core_source}")
-target_link_libraries(gb-romtest-empty-core PRIVATE romtest)
+target_link_libraries(gb-romtest-empty-core PRIVATE romtest gb::sgb)
 target_compile_definitions(gb-romtest-empty-core PRIVATE
   GB_ROMTEST_EMPTY_CORE=1)
