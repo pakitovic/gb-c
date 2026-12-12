@@ -317,6 +317,28 @@ void gb_apu_reset(gb_core_t *gb, int power_on)
             apu->noise.env.countdown = 1u;
             apu->noise.alignment = 0xF8u;
         }
+        /* The SGB's and the SGB2's boot ROM writes NR14 = $07, with no
+         * trigger, so CH1 never plays: its envelope's countdown has run
+         * down as CH2's and nothing of it is locked or clocked. It hands
+         * over 1,955,900 clocks after power-on at the earliest
+         * (tests/sameboy-compare/post-boot-sgb-*.txt, SameBoy's dumps),
+         * and the header it sends makes CH4's alignment up to 14 APU
+         * cycles more, which gb.c adds (sgb_boot_packets();
+         * docs/research/phase-13.md, D5). */
+        if (gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
+            || gb->model == GB_MODEL_SGB2) {
+            apu->regs[NR14] = 0x07u;
+            apu->active[0] = 0u;
+            apu->div_divider = 0xD2u;
+            apu->sweep_countdown = 4u;
+            ch1->countdown = 0xFFFFu;
+            ch1->index = 0u;
+            ch1->env.countdown = 6u;
+            ch1->env.locked = 0u;
+            ch1->env.lock_next = 0u;
+            ch1->clock_active = 0u;
+            apu->noise.alignment = 0xF8u;
+        }
     }
     gb_apu_report_all(gb);
 }

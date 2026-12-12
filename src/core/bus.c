@@ -233,7 +233,8 @@ uint8_t gb_bus_read(const gb_core_t *gb, uint16_t addr)
  * timing.c:560), STOP and HALT included (phase-7.md, M3, D11). */
 static void write_cart(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
-    gb_cart_advance(&gb->cart, gb->clocks - gb->cart_clock);
+    gb_cart_advance(&gb->cart, gb->clocks - gb->cart_clock,
+                    gb_clock_rate((gb_model)gb->model));
     gb->cart_clock = gb->clocks;
     gb_cart_write(&gb->cart, addr, value);
 }

@@ -74,7 +74,9 @@ static void test_header_and_sav(gbt_ctx *t)
         w(b, 0x4000u, (uint8_t)i);
         w(b, 0xA000u, (uint8_t)(0x10u + i));
     }
-    GBT_CHECK(t, gb_cart_save_battery(&b->cart, 0u, sav, 0x8000u, 0u) == GB_OK);
+    GBT_CHECK(t,
+              gb_cart_save_battery(&b->cart, 0u, GB_CLOCK_HZ, sav, 0x8000u, 0u)
+                  == GB_OK);
     for (i = 0; i < 4u; i++)
         GBT_CHECK(t, sav[i * RAMBANK] == 0x10u + i);
     GBT_CHECK(t, sav[1] == 0xFFu);

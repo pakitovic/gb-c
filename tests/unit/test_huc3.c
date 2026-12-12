@@ -174,7 +174,8 @@ static uint64_t footer_days(const bench *b)
 {
     uint8_t sav[0x8000u + FOOTER];
 
-    gb_cart_save_battery(&b->cart, 0u, sav, sizeof sav, UINT64_C(1765000000));
+    gb_cart_save_battery(&b->cart, 0u, SECOND, sav, sizeof sav,
+                         UINT64_C(1765000000));
     return le(sav + 0x8000u + 10u, 2u);
 }
 
@@ -396,15 +397,32 @@ static void test_a_minute_is_sixty_seconds(gbt_ctx *t)
 {
     bench *b = huc3_bench();
 
-    gb_cart_advance(&b->cart, MINUTE - 1u);
+    gb_cart_advance(&b->cart, MINUTE - 1u, SECOND);
     GBT_CHECK(t, minutes_of(b) == 0u);
-    gb_cart_advance(&b->cart, 1u);
+    gb_cart_advance(&b->cart, 1u, SECOND);
     GBT_CHECK(t, minutes_of(b) == 1u);
-    gb_cart_advance(&b->cart, 59u * SECOND);
-    gb_cart_advance(&b->cart, SECOND - 1u);
+    gb_cart_advance(&b->cart, 59u * SECOND, SECOND);
+    gb_cart_advance(&b->cart, SECOND - 1u, SECOND);
     GBT_CHECK(t, minutes_of(b) == 1u);
-    gb_cart_advance(&b->cart, 1u);
+    gb_cart_advance(&b->cart, 1u, SECOND);
     GBT_CHECK(t, minutes_of(b) == 2u);
+    bench_free(b);
+}
+
+/* Its second is the model's rate, as MBC3's: 4,256,274 clocks on a PAL
+ * SGB (SameBoy huc3 in rtc_run(), timing.c:425-433; docs/research/
+ * phase-13.md, M2, D4). */
+static void test_a_minute_is_sixty_of_the_models_seconds(gbt_ctx *t)
+{
+    const uint32_t pal = UINT32_C(21281370) / 5u;
+    bench *b = huc3_bench();
+
+    gb_cart_advance(&b->cart, 60u * (uint64_t)SECOND, pal);
+    GBT_CHECK(t, minutes_of(b) == 0u);
+    gb_cart_advance(&b->cart, 60u * (uint64_t)(pal - SECOND) - 1u, pal);
+    GBT_CHECK(t, minutes_of(b) == 0u);
+    gb_cart_advance(&b->cart, 1u, pal);
+    GBT_CHECK(t, minutes_of(b) == 1u);
     bench_free(b);
 }
 
@@ -415,11 +433,11 @@ static void test_minutes_carry_into_twelve_bit_days(gbt_ctx *t)
     bench *b = huc3_bench();
 
     set_time(b, 1439u, 0xFFFu);
-    gb_cart_advance(&b->cart, MINUTE);
+    gb_cart_advance(&b->cart, MINUTE, SECOND);
     GBT_CHECK(t, minutes_of(b) == 0u);
     GBT_CHECK(t, days_of(b) == 0u);
     GBT_CHECK(t, footer_days(b) == 0u); /* $60 shows 3 nibbles, this 16 */
-    gb_cart_advance(&b->cart, (uint64_t)MINUTE * (1440u * 3u + 7u));
+    gb_cart_advance(&b->cart, (uint64_t)MINUTE * (1440u * 3u + 7u), SECOND);
     GBT_CHECK(t, minutes_of(b) == 7u);
     GBT_CHECK(t, days_of(b) == 3u);
     bench_free(b);
@@ -432,7 +450,7 @@ static void test_out_of_range_minutes_carry(gbt_ctx *t)
     bench *b = huc3_bench();
 
     set_time(b, 0xFFFu, 5u);
-    gb_cart_advance(&b->cart, MINUTE);
+    gb_cart_advance(&b->cart, MINUTE, SECOND);
     GBT_CHECK(t, minutes_of(b) == 4096u - 2u * 1440u);
     GBT_CHECK(t, days_of(b) == 7u);
     bench_free(b);
@@ -444,9 +462,9 @@ static void test_setting_the_time_keeps_the_seconds(gbt_ctx *t)
 {
     bench *b = huc3_bench();
 
-    gb_cart_advance(&b->cart, 30u * SECOND);
+    gb_cart_advance(&b->cart, 30u * SECOND, SECOND);
     set_time(b, 100u, 0u);
-    gb_cart_advance(&b->cart, 30u * SECOND);
+    gb_cart_advance(&b->cart, 30u * SECOND, SECOND);
     GBT_CHECK(t, minutes_of(b) == 101u);
     bench_free(b);
 }
@@ -460,7 +478,7 @@ static void test_reset_keeps_the_clock_and_memory(gbt_ctx *t)
 
     poke(b, 0x58u, 0x7u);
     set_time(b, 10u, 2u);
-    gb_cart_advance(&b->cart, 45u * SECOND);
+    gb_cart_advance(&b->cart, 45u * SECOND, SECOND);
     w(b, 0x2000u, 0x05);
     w(b, 0x0000u, MODE_RAM);
     w(b, 0xA000u, 0x66);
@@ -468,7 +486,7 @@ static void test_reset_keeps_the_clock_and_memory(gbt_ctx *t)
     GBT_CHECK(t, r(b, 0x4000u) == 1u);
     GBT_CHECK(t, r(b, 0xA000u) == 0x66u); /* mode 0: RAM read-only */
     GBT_CHECK(t, peek(b, 0x58u) == 0x7u);
-    gb_cart_advance(&b->cart, 15u * SECOND);
+    gb_cart_advance(&b->cart, 15u * SECOND, SECOND);
     GBT_CHECK(t, minutes_of(b) == 11u);
     GBT_CHECK(t, days_of(b) == 2u);
     bench_free(b);
@@ -481,10 +499,10 @@ static void test_load_clears_the_clock(gbt_ctx *t)
 
     poke(b, 0x58u, 0x7u);
     set_time(b, 10u, 2u);
-    gb_cart_advance(&b->cart, 45u * SECOND);
+    gb_cart_advance(&b->cart, 45u * SECOND, SECOND);
     GBT_CHECK(t, gb_cart_load(&b->cart, b->rom, b->size) == GB_OK);
     GBT_CHECK(t, peek(b, 0x58u) == 0u);
-    gb_cart_advance(&b->cart, 15u * SECOND);
+    gb_cart_advance(&b->cart, 15u * SECOND, SECOND);
     GBT_CHECK(t, minutes_of(b) == 0u);
     GBT_CHECK(t, days_of(b) == 0u);
     bench_free(b);
@@ -510,11 +528,11 @@ static void test_save_footer(gbt_ctx *t)
     poke_n(b, 0x58u, 3u, 0x567u);
     poke_n(b, 0x5Bu, 4u, 0x89ABu);
     poke(b, 0x5Fu, 0xFu);
-    gb_cart_advance(&b->cart, 50u * SECOND);
+    gb_cart_advance(&b->cart, 50u * SECOND, SECOND);
     GBT_CHECK(t, gb_cart_battery_size(&b->cart) == sizeof sav);
-    GBT_CHECK(t,
-              gb_cart_save_battery(&b->cart, 20u * SECOND, sav, sizeof sav, T0)
-                  == GB_OK);
+    GBT_CHECK(t, gb_cart_save_battery(&b->cart, 20u * SECOND, SECOND, sav,
+                                      sizeof sav, T0)
+                     == GB_OK);
     GBT_CHECK(t, sav[0] == 0x42u);
     GBT_CHECK(t, le(f, 8u) == T0 - 10u); /* 10 s into the new minute */
     GBT_CHECK(t, le(f + 8, 2u) == 0u);
@@ -551,9 +569,9 @@ static void test_load_adds_the_minutes_elapsed(gbt_ctx *t)
     GBT_CHECK(t, peek_n(b, 0x58u, 3u) == 0x321u);
     GBT_CHECK(t, peek_n(b, 0x5Bu, 4u) == 0xCDEFu);
     GBT_CHECK(t, (peek(b, 0x5Fu) & 1u) == 1u);
-    gb_cart_advance(&b->cart, 18u * SECOND - 1u);
+    gb_cart_advance(&b->cart, 18u * SECOND - 1u, SECOND);
     GBT_CHECK(t, minutes_of(b) == 3u);
-    gb_cart_advance(&b->cart, 1u);
+    gb_cart_advance(&b->cart, 1u, SECOND);
     GBT_CHECK(t, minutes_of(b) == 4u);
     bench_free(b);
 }
@@ -569,10 +587,10 @@ static void test_round_trip(gbt_ctx *t)
     w(b, 0xB000u, 0x77);
     set_time(b, 700u, 33u);
     poke_n(b, 0x58u, 8u, 0x10FEDCBAu);
-    gb_cart_advance(&b->cart, 25u * SECOND);
-    gb_cart_save_battery(&b->cart, 0u, one, sizeof one, T0);
+    gb_cart_advance(&b->cart, 25u * SECOND, SECOND);
+    gb_cart_save_battery(&b->cart, 0u, SECOND, one, sizeof one, T0);
     GBT_CHECK(t, gb_cart_load_battery(&c->cart, one, sizeof one, T0) == GB_OK);
-    gb_cart_save_battery(&c->cart, 0u, two, sizeof two, T0);
+    gb_cart_save_battery(&c->cart, 0u, SECOND, two, sizeof two, T0);
     GBT_CHECK(t, memcmp(one, two, sizeof one) == 0);
     bench_free(b);
     bench_free(c);
@@ -601,7 +619,7 @@ static void test_a_lost_clock(gbt_ctx *t)
             gb_cart_load_battery(&b->cart, sav, sizes[i], T0);
         else
             gb_cart_load_battery(&b->cart, sav, sizeof sav, T0 - 1u);
-        gb_cart_save_battery(&b->cart, 0u, out, sizeof out, T0);
+        gb_cart_save_battery(&b->cart, 0u, SECOND, out, sizeof out, T0);
         GBT_CHECK(t, le(out + 0x8008u, 2u) == 0xFFFu);
         GBT_CHECK(t, le(out + 0x800Au, 2u) == 0xFFFFu);
         GBT_CHECK(t, out[0x8010u] == 0u);
@@ -632,10 +650,10 @@ static void test_a_lost_clock_after_a_minute(gbt_ctx *t)
     memset(sav, 0, sizeof sav);
     gb_cart_load_battery(&b->cart, sav, sizeof sav, T0);
     GBT_CHECK(t, footer_days(b) == 0xFFFFu);
-    gb_cart_advance(&b->cart, MINUTE - 1u);
+    gb_cart_advance(&b->cart, MINUTE - 1u, SECOND);
     GBT_CHECK(t, minutes_of(b) == 0xFFFu);
     GBT_CHECK(t, footer_days(b) == 0xFFFFu);
-    gb_cart_advance(&b->cart, 1u);
+    gb_cart_advance(&b->cart, 1u, SECOND);
     GBT_CHECK(t, minutes_of(b) == 1216u);
     GBT_CHECK(t, footer_days(b) == 1u);
     bench_free(b);
@@ -700,6 +718,8 @@ int main(void)
         {"extended status and tone", test_extended_status_and_tone},
         {"$60 and $61 copy the time", test_60_and_61_copy_the_time},
         {"a minute is sixty seconds", test_a_minute_is_sixty_seconds},
+        {"a minute is sixty of the model's seconds",
+         test_a_minute_is_sixty_of_the_models_seconds},
         {"minutes carry into twelve-bit days",
          test_minutes_carry_into_twelve_bit_days},
         {"out of range minutes carry", test_out_of_range_minutes_carry},

@@ -82,12 +82,21 @@ static void update_lines(gb_core_t *gb)
  * and stay, as SameBoy's keys sit outside the state its reset clears
  * (gb.h:684, gb.c:1715): a button held across the reset reaches the lines
  * when the frontend next sets the buttons or the selection changes. */
-void gb_joypad_reset(gb_core_t *gb)
+void gb_joypad_reset(gb_core_t *gb, int power_on)
 {
     gb->joypad.select = 0x00u;
     gb->joypad.wired = 0x00u;
     gb->joypad.delay = 0u;
     gb->joypad.lines = LINES;
+    /* The SGB's and the SGB2's boot ROM sends the header over P14 and P15
+     * and leaves both high, the end of its last packet's stop bit (its
+     * $00AD: LD A,$30; LD ($FF00+C),A; docs/research/phase-13.md, M4). */
+    if (!power_on
+        && (gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
+            || gb->model == GB_MODEL_SGB2)) {
+        gb->joypad.select = P14 | P15;
+        gb->joypad.wired = P14 | P15;
+    }
 }
 
 /* gb_set_joypad(): stored now, driven onto the lines at the next clock

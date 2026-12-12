@@ -39,8 +39,8 @@ void gb_huc3_write_reg(gb_cart *cart, uint16_t addr, uint8_t value);
 void gb_huc3_reset(gb_cart *cart);
 /* The clock, run for `clocks` system clocks, and the .sav footer (D13,
  * D19); footer is NULL when the buffer holds none. */
-void gb_huc3_advance(gb_cart *cart, uint64_t clocks);
-void gb_huc3_save_footer(const gb_cart *cart, uint64_t pending,
+void gb_huc3_advance(gb_cart *cart, uint64_t clocks, uint32_t second);
+void gb_huc3_save_footer(const gb_cart *cart, uint64_t pending, uint32_t second,
                          uint8_t footer[GB_HUC3_FOOTER], uint64_t unix_time);
 void gb_huc3_load_footer(gb_cart *cart, const uint8_t *footer,
                          uint64_t unix_time);

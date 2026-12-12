@@ -25,11 +25,11 @@ gb_status gb_init(void *memory, size_t memory_size, gb_model model,
     if (memory == NULL || out == NULL || memory_size < sizeof *gb
         || (uintptr_t)memory % alignof(struct gb_core) != 0u)
         return GB_ERR_INVALID_ARGUMENT;
-    /* The models the core runs so far (docs/research/phase-12.md, D17):
-     * every model of gb.h; GB_MODEL_DMG_A is the DMG-B's enumerator and
-     * GB_MODEL_MGL the MGB's (D7). */
-    if (model != GB_MODEL_DMG_B && model != GB_MODEL_DMG_0
-        && model != GB_MODEL_DMG_C && model != GB_MODEL_MGB)
+    /* Every model of gb.h has a rate, and nothing else has
+     * (docs/research/phase-12.md, D17; phase-13.md, D4); GB_MODEL_DMG_A
+     * is the DMG-B's enumerator, GB_MODEL_MGL the MGB's and GB_MODEL_SGB
+     * the NTSC SGB's. */
+    if (gb_clock_rate(model) == 0u)
         return GB_ERR_UNSUPPORTED;
     memset(gb, 0, sizeof *gb);
     gb->model = (uint8_t)model;
@@ -37,6 +37,35 @@ gb_status gb_init(void *memory, size_t memory_size, gb_model model,
     gb_set_hidden_layers(gb, 0u);
     *out = gb;
     return GB_OK;
+}
+
+/* The SGB's clock is its Super NES's master clock divided by 5, NTSC or
+ * PAL; every other model has a 4,194,304 Hz crystal, the SGB2 included
+ * (SameBoy SGB_NTSC_FREQUENCY, SGB_PAL_FREQUENCY, Core/gb.h:67-70;
+ * GB_update_clock_rate(), Core/gb.c; docs/research/phase-13.md, M2). */
+uint32_t gb_clock_rate(gb_model model)
+{
+    switch (model) {
+    case GB_MODEL_DMG_B:
+    case GB_MODEL_DMG_0:
+    case GB_MODEL_DMG_C:
+    case GB_MODEL_MGB:
+    case GB_MODEL_SGB2:
+        return GB_CLOCK_HZ;
+    case GB_MODEL_SGB_NTSC:
+        return UINT32_C(21477272) / 5u;
+    case GB_MODEL_SGB_PAL:
+        return UINT32_C(21281370) / 5u;
+    default:
+        return 0u;
+    }
+}
+
+/* One second of the cartridge's own clock in the model's clocks
+ * (cart.h, gb_cart_advance()). */
+static uint32_t cart_second(const gb_core_t *gb)
+{
+    return gb_clock_rate((gb_model)gb->model);
 }
 
 /* --- Power-on RAM (docs/research/phase-4.md, M13, D6) --------------------- */
@@ -64,7 +93,12 @@ static uint8_t power_on_random(uint64_t *state)
  * The MGB (GB_MODEL_MGB in the same function; docs/research/phase-12.md,
  * M3, a and b) draws each WRAM byte once, with no second draw, and two
  * draws for each wave RAM byte instead of three; its HRAM and OAM are the
- * DMG-B's. */
+ * DMG-B's.
+ *
+ * The SGB's is the DMG-B's, every case of it marked "Unverified" by
+ * SameBoy. The SGB2's WRAM is $55 XOR the AND of three draws; the rest of
+ * it is the DMG-B's (GB_MODEL_SGB*, GB_MODEL_SGB2* in the same function;
+ * docs/research/phase-13.md, M2, D5, D19, D22). */
 static void power_on_ram(gb_core_t *gb)
 {
     uint64_t state = gb->power_on_seed;
@@ -75,6 +109,9 @@ static void power_on_ram(gb_core_t *gb)
 
         if (gb->model == GB_MODEL_MGB) {
             /* one plain draw */
+        } else if (gb->model == GB_MODEL_SGB2) {
+            v = (uint8_t)(v & power_on_random(&state));
+            v = (uint8_t)(0x55u ^ (v & power_on_random(&state)));
         } else if (i & 0x100u) {
             v = (uint8_t)(v & power_on_random(&state));
         } else {
@@ -153,6 +190,58 @@ static uint8_t boot_rom_flags(const gb_cart *cart)
     return f;
 }
 
+static int is_sgb(const gb_core_t *gb)
+{
+    return gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
+           || gb->model == GB_MODEL_SGB2;
+}
+
+/* What the SGB's and the SGB2's boot ROM leaves in WRAM, and how late it
+ * hands over for it, in clocks (docs/research/phase-13.md, M4, D5).
+ *
+ * Before the handoff it sends the header's $0104-$014F to the Super NES
+ * as six packets of 16 bytes, which it first builds at $C000-$C05F (its
+ * $0025-$004B): the command byte, $F1, $F3 ... $FB; the sum of the
+ * packet's header bytes; then 14 of them, the last packet holding the
+ * six left and eight bytes of $00. It leaves them there.
+ *
+ * Its loop sends a 1 bit four clocks faster than a 0 bit (its $0095: BIT
+ * 0,D; LD A,$10; JR NZ over LD A,$20), and after each packet it waits for
+ * line 144 four times, reading LY every 32 clocks (its $00C2). The wait
+ * takes back every whole 32 clocks the bits gained and keeps the rest, so
+ * the handoff comes at one of eight times, 4 clocks apart, by the count
+ * of 1 bits in the 96 bytes modulo 8: at the earliest, 1,955,900 clocks
+ * after power-on, when that count is 4 modulo 8, and 4 clocks later for
+ * each bit less. SameBoy runs the official boot ROM and hands over at
+ * those times (tests/sameboy-compare/post-boot-sgb-*.txt: the two
+ * synthetic headers are 8 and 24 clocks late), and test_boot_handoff
+ * holds this to gb-c's own run of it for a header at each of the eight.
+ *
+ * As boot_rom_flags(), this is the boot ROM's arithmetic on the header
+ * it reads, done once at the reset in its place. */
+static unsigned sgb_boot_packets(gb_core_t *gb)
+{
+    unsigned ones = 0u, packet, i;
+    uint16_t addr = 0x0104u;
+
+    for (packet = 0; packet < 6u; packet++) {
+        uint8_t *p = &gb->wram[16u * packet];
+        unsigned count = packet == 5u ? 6u : 14u;
+        unsigned v;
+
+        memset(p, 0, 16u);
+        p[0] = (uint8_t)(0xF1u + 2u * packet);
+        for (i = 0; i < count; i++) {
+            p[2u + i] = gb_cart_read(&gb->cart, addr++);
+            p[1] = (uint8_t)(p[1] + p[2u + i]);
+        }
+        for (i = 0; i < 16u; i++)
+            for (v = p[i]; v != 0u; v >>= 1)
+                ones += v & 1u;
+    }
+    return 4u * ((4u - ones) & 7u);
+}
+
 /* Power cycle without a boot ROM: the state the DMG boot ROM hands over at
  * $0100 (Pan Docs, "Power Up Sequence"; docs/research/phase-3.md, D6). A =
  * $01 is the value it writes to $FF50 to unmap itself; BC = $0013, DE =
@@ -202,7 +291,7 @@ static void power_on_reset(gb_core_t *gb)
     gb->boot_rom_mapped = 1u;
     gb_timer_reset(gb, 1);
     gb_serial_reset(gb, 1);
-    gb_joypad_reset(gb);
+    gb_joypad_reset(gb, 1);
     gb_ppu_reset(gb, 1);
     gb_dma_reset(gb);
     gb_apu_reset(gb, 1);
@@ -226,7 +315,7 @@ static void reset(gb_core_t *gb)
      * neither stops nor clears it (SameBoy keeps its rtc section through
      * GB_reset(), gb.c:1713-1716; phase-7.md, D14). It runs up to now,
      * then counts on from clock 0 with the system. */
-    gb_cart_advance(&gb->cart, gb->clocks - gb->cart_clock);
+    gb_cart_advance(&gb->cart, gb->clocks - gb->cart_clock, cart_second(gb));
     gb_cart_reset(&gb->cart);
     if (gb->boot_rom_loaded) {
         power_on_reset(gb);
@@ -236,14 +325,24 @@ static void reset(gb_core_t *gb)
     memset(&gb->cpu, 0, sizeof gb->cpu);
     /* mgb_boot.bin is dmg_boot.bin with A = $FF at the handoff (Pan Docs,
      * "Power Up Sequence", MGB column; SameBoy BootROMs/dmg_boot.asm,
-     * BOOTUP_A_MGB; tests/sameboy-compare/post-boot-mgb-*.txt). */
-    gb->cpu.a = gb->model == GB_MODEL_MGB ? 0xFFu : 0x01u;
+     * BOOTUP_A_MGB; tests/sameboy-compare/post-boot-mgb-*.txt), and
+     * sgb2_boot.bin is sgb_boot.bin with the same change, its only one. */
+    gb->cpu.a =
+        gb->model == GB_MODEL_MGB || gb->model == GB_MODEL_SGB2 ? 0xFFu : 0x01u;
     gb->cpu.c = 0x13u;
     if (gb->model == GB_MODEL_DMG_0) {
         gb->cpu.b = 0xFFu;
         gb->cpu.e = 0xC1u;
         gb->cpu.h = 0x84u;
         gb->cpu.l = 0x03u;
+    } else if (is_sgb(gb)) {
+        /* The SGB's boot ROM checks nothing, so F is $00 whatever the
+         * header; C is NR14's address and HL the end of the packets it
+         * built at $C000 (Pan Docs, "Power Up Sequence", SGB and SGB2
+         * columns; tests/sameboy-compare/post-boot-sgb-*.txt). */
+        gb->cpu.c = 0x14u;
+        gb->cpu.h = 0xC0u;
+        gb->cpu.l = 0x60u;
     } else {
         gb->cpu.f = boot_rom_flags(&gb->cart);
         gb->cpu.e = 0xD8u;
@@ -268,12 +367,25 @@ static void reset(gb_core_t *gb)
     gb->iflag = 0x01u;
     gb_timer_reset(gb, 0);
     gb_serial_reset(gb, 0);
-    gb_joypad_reset(gb);
+    gb_joypad_reset(gb, 0);
     gb_ppu_reset(gb, 0);
     gb_dma_reset(gb);
     gb_apu_reset(gb, 0);
     memset(gb->vram, 0, sizeof gb->vram);
     power_on_ram(gb);
+    if (is_sgb(gb)) {
+        /* Each unit stands where the earliest handoff leaves it; the
+         * header's bits make it 0 to 28 clocks later: the counter, the
+         * PPU's dot and CH4's alignment, in APU cycles, run on by them.
+         * None crosses an edge within them: the counter goes from $D844
+         * to $D860 at most and the PPU stays in line 153. */
+        unsigned late = sgb_boot_packets(gb);
+
+        gb->timer.counter = (uint16_t)(gb->timer.counter + late);
+        gb->ppu.dot = (uint16_t)(gb->ppu.dot + late);
+        gb->apu.noise.alignment =
+            (uint8_t)(gb->apu.noise.alignment + late / 2u);
+    }
 }
 
 void gb_reset(gb_core_t *gb)
@@ -340,14 +452,14 @@ size_t gb_battery_size(const gb_core_t *gb)
 gb_status gb_save_battery(const gb_core_t *gb, uint8_t *buffer, size_t size,
                           uint64_t unix_time)
 {
-    return gb_cart_save_battery(&gb->cart, gb->clocks - gb->cart_clock, buffer,
-                                size, unix_time);
+    return gb_cart_save_battery(&gb->cart, gb->clocks - gb->cart_clock,
+                                cart_second(gb), buffer, size, unix_time);
 }
 
 gb_status gb_load_battery(gb_core_t *gb, const uint8_t *buffer, size_t size,
                           uint64_t unix_time)
 {
-    gb_cart_advance(&gb->cart, gb->clocks - gb->cart_clock);
+    gb_cart_advance(&gb->cart, gb->clocks - gb->cart_clock, cart_second(gb));
     gb->cart_clock = gb->clocks;
     return gb_cart_load_battery(&gb->cart, buffer, size, unix_time);
 }

@@ -82,8 +82,13 @@ uint8_t gb_cart_motor(const gb_cart *cart);
 /* Runs the cartridge's own clock for `clocks` clocks of the system's
  * (phase-7.md, D11, D14): the MBC3's RTC or the HuC3's, on the
  * cartridge's own crystal, so whatever the CPU does, STOP included (M3;
- * phase-10.md, D19). */
-void gb_cart_advance(gb_cart *cart, uint64_t clocks);
+ * phase-10.md, D19). `second` is how many of those clocks one second of
+ * the crystal lasts, the model's rate: an SGB's clock is its Super NES's
+ * and runs faster than the cartridge's (SameBoy rtc_run(), timing.c:425,
+ * with GB_get_unmultiplied_clock_rate(); docs/research/phase-13.md, M2,
+ * D4). The sub-second count is kept in clocks, so a cartridge stays on
+ * one model. */
+void gb_cart_advance(gb_cart *cart, uint64_t clocks, uint32_t second);
 
 /* The battery's .sav buffer (phase-7.md, M9, D1, D15): its size, saving
  * with the clock `pending` clocks on from the cartridge's last run (it
@@ -91,7 +96,7 @@ void gb_cart_advance(gb_cart *cart, uint64_t clocks);
  * clock has been run up to the load. */
 size_t gb_cart_battery_size(const gb_cart *cart);
 gb_status gb_cart_save_battery(const gb_cart *cart, uint64_t pending,
-                               uint8_t *buffer, size_t size,
+                               uint32_t second, uint8_t *buffer, size_t size,
                                uint64_t unix_time);
 gb_status gb_cart_load_battery(gb_cart *cart, const uint8_t *buffer,
                                size_t size, uint64_t unix_time);

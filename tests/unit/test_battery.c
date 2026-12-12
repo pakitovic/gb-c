@@ -42,6 +42,8 @@ typedef struct bench {
 /* A 32 KiB ROM of cartridge type type and RAM size code ram (Pan Docs,
  * "The Cartridge Header", $0147 and $0149), filled with HALT, so the CPU
  * halts at $0100 and the clocks run on. */
+static gb_model bench_model = GB_MODEL_DMG_B;
+
 static bench *bench_new(uint8_t type, uint8_t ram)
 {
     bench *b = calloc(1, sizeof *b);
@@ -54,7 +56,7 @@ static bench *bench_new(uint8_t type, uint8_t ram)
     b->rom[0x0149] = ram;
     b->memory = malloc(gb_core_size());
     if (b->memory == NULL
-        || gb_init(b->memory, gb_core_size(), GB_MODEL_DMG_B, &b->gb) != GB_OK
+        || gb_init(b->memory, gb_core_size(), bench_model, &b->gb) != GB_OK
         || gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
         abort();
     gb_reset(b->gb);
@@ -245,6 +247,57 @@ static void test_save_sees_the_clock_now(gbt_ctx *t)
     gb_reset(b->gb); /* runs the clock up to now */
     GBT_CHECK(t, rtc(b)->live[RTC_S] == 3u);
     bench_free(b);
+}
+
+/* The cartridge's clock runs on its own 32,768 Hz crystal, so one second
+ * of it is as many system clocks as the model's rate: 4,295,454 on an
+ * NTSC SGB and 4,256,274 on a PAL one, whose clock is the Super NES's,
+ * and 4,194,304 on an SGB2 as on a DMG (SameBoy rtc_run(), timing.c:425,
+ * with GB_get_unmultiplied_clock_rate(); docs/research/phase-13.md, M2,
+ * D4). Seen on each path that runs the clock: a save a few clocks short
+ * of the third second and one past it, a reset, and a write to the
+ * cartridge, by a program that writes the latch every 32 clocks. */
+static void test_a_second_is_the_models_rate(gbt_ctx *t)
+{
+    static const gb_model models[] = {GB_MODEL_DMG_B, GB_MODEL_SGB_NTSC,
+                                      GB_MODEL_SGB_PAL, GB_MODEL_SGB2};
+    /* LD ($6000),A; JP $0150 */
+    static const uint8_t latch_loop[] = {0xEAu, 0x00u, 0x60u,
+                                         0xC3u, 0x50u, 0x01u};
+    static uint8_t buffer[RTC_SAVE];
+    unsigned i;
+
+    for (i = 0; i < sizeof models / sizeof models[0]; i++) {
+        uint64_t third = 3u * (uint64_t)gb_clock_rate(models[i]);
+        bench *b;
+
+        bench_model = models[i];
+        b = rtc_bench();
+        run_to(b, third - 8u);
+        GBT_CHECK(t, gb_save_battery(b->gb, buffer, sizeof buffer, UNIX_TIME)
+                         == GB_OK);
+        GBT_CHECK(t, word(buffer + RTC_RAM, RTC_S) == 2u);
+        run_to(b, third);
+        GBT_CHECK(t, gb_save_battery(b->gb, buffer, sizeof buffer, UNIX_TIME)
+                         == GB_OK);
+        GBT_CHECK(t, word(buffer + RTC_RAM, RTC_S) == 3u);
+        gb_reset(b->gb);
+        GBT_CHECK(t, rtc(b)->live[RTC_S] == 3u);
+        run_to(b, third - 8u);
+        gb_reset(b->gb);
+        GBT_CHECK(t, rtc(b)->live[RTC_S] == 5u);
+        bench_free(b);
+
+        b = rtc_bench();
+        memset(b->rom + 0x0100, 0x00, 0x50); /* NOPs up to the loop */
+        memcpy(b->rom + 0x0150, latch_loop, sizeof latch_loop);
+        run_to(b, third - 64u);
+        GBT_CHECK(t, rtc(b)->live[RTC_S] == 2u);
+        run_to(b, third + 64u);
+        GBT_CHECK(t, rtc(b)->live[RTC_S] == 3u);
+        bench_free(b);
+    }
+    bench_model = GB_MODEL_DMG_B;
 }
 
 /* --- Loading (SameBoy GB_load_battery_from_buffer(), gb.c:970-1075) ------ */
@@ -555,6 +608,7 @@ int main(void)
         {"save refuses a short buffer", test_save_refuses_a_short_buffer},
         {"save writes the footer", test_save_writes_the_footer},
         {"save sees the clock now", test_save_sees_the_clock_now},
+        {"a second is the model's rate", test_a_second_is_the_models_rate},
         {"load round trip", test_load_round_trip},
         {"load advances by the elapsed time",
          test_load_advances_by_the_elapsed_time},

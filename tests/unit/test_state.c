@@ -848,14 +848,16 @@ static void test_rtc_restored_as_saved(gbt_ctx *t)
     m->live[2] = 23u;
     m->latched[3] = 0x42u;
     steps(b, 300000u);
-    gb_cart_advance(&b->gb->cart, b->gb->clocks - b->gb->cart_clock);
+    gb_cart_advance(&b->gb->cart, b->gb->clocks - b->gb->cart_clock,
+                    GB_CLOCK_HZ);
     b->gb->cart_clock = b->gb->clocks;
     saved = *m;
     clocks = b->gb->clocks;
     cart_clock = b->gb->cart_clock;
     s = save(b);
     steps(b, 2000000u); /* about two emulated seconds */
-    gb_cart_advance(&b->gb->cart, b->gb->clocks - b->gb->cart_clock);
+    gb_cart_advance(&b->gb->cart, b->gb->clocks - b->gb->cart_clock,
+                    GB_CLOCK_HZ);
     GBT_CHECK(t, memcmp(m->live, saved.live, sizeof saved.live) != 0);
     GBT_CHECK(t, gb_load_state(b->gb, s, gb_state_size(b->gb)) == GB_OK);
     GBT_CHECK(t, memcmp(m->live, saved.live, sizeof saved.live) == 0);
@@ -1093,6 +1095,59 @@ static void test_models(gbt_ctx *t)
     bench_free(other_0);
 }
 
+/* The SGB's three models (docs/research/phase-13.md, M2, D4; ROADMAP,
+ * phase 13 gate). The SGB on a PAL Super NES is the SGB on an NTSC one
+ * but for its rate, which nothing inside the Game Boy counts with: after
+ * the same instructions the two states are the same bytes but for the
+ * model, and after the same frame too. Each is a model of its own all the
+ * same, as is the SGB2: a state of one is refused by the others and by a
+ * DMG-B. */
+static void test_sgb_models(gbt_ctx *t)
+{
+    static const gb_model models[] = {GB_MODEL_SGB_NTSC, GB_MODEL_SGB_PAL,
+                                      GB_MODEL_SGB2, GB_MODEL_DMG_B};
+    bench *b[4];
+    uint8_t *s[4];
+    size_t size, at, i, k;
+    layout l;
+
+    GBT_CHECK(t, GB_MODEL_SGB == GB_MODEL_SGB_NTSC);
+    for (i = 0; i < 4u; i++) {
+        bench_model = models[i];
+        b[i] = bench_new(0x00u, 0x00u, nops, sizeof nops, 0);
+        steps(b[i], 3000u);
+        (void)gb_run_frame(b[i]->gb);
+        s[i] = save(b[i]);
+    }
+    bench_model = GB_MODEL_DMG_B;
+    size = gb_state_size(b[0]->gb);
+    layout_of(&l, b[0]->gb);
+    at = find(&l, "header", "model")->offset;
+
+    GBT_CHECK(t, gb_clock_count(b[0]->gb) == gb_clock_count(b[1]->gb));
+    GBT_CHECK(t, s[0][at] == GB_MODEL_SGB_NTSC);
+    GBT_CHECK(t, s[1][at] == GB_MODEL_SGB_PAL);
+    GBT_CHECK(t, s[2][at] == GB_MODEL_SGB2);
+    GBT_CHECK(t, gb_state_size(b[1]->gb) == size);
+    for (k = 0; k < size; k++)
+        if (k != at && s[0][k] != s[1][k])
+            break;
+    GBT_CHECK(t, k == size);
+    GBT_CHECK(t, gb_clock_rate(GB_MODEL_SGB_PAL)
+                     != gb_clock_rate(GB_MODEL_SGB_NTSC));
+
+    for (i = 0; i < 4u; i++)
+        for (k = 0; k < 4u; k++)
+            if (i == k)
+                GBT_CHECK(t, gb_load_state(b[i]->gb, s[k], size) == GB_OK);
+            else
+                check_refused(t, b[i], s[k], size);
+    for (i = 0; i < 4u; i++) {
+        free(s[i]);
+        bench_free(b[i]);
+    }
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -1108,6 +1163,7 @@ int main(void)
         {"cuts_in_halt", test_cuts_in_halt},
         {"cuts_in_stop", test_cuts_in_stop},
         {"models", test_models},
+        {"the SGB's models", test_sgb_models},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
