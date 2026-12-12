@@ -839,18 +839,19 @@ one stretch otherwise. With line 143 ending in the M-cycle of a `JR`'s
 IDU step, SameBoy's count was 4 clocks ahead and one write in the sweep
 ended a frame on SameBoy alone (the review's probe: the LCD off at line
 144, 150 turns of a loop and 72 `NOP`s, on). `gb_cpu_cycle_idu()` now
-catches the PPU up whatever the address on the SGB models, where the
-PPU sees the same clocks in the same order and only that count
-changes. The first half of `icd-lcd-wait`, which turns the LCD off in
-line 144, turns red without it.
+catches the PPU up whatever the address. The first half of
+`icd-lcd-wait`, which turns the LCD off in line 144, turns red without
+it on the SGB models.
 
-Open, for the maintainer: SameBoy's stretch is the same on every model,
-and so is its write that turns the LCD on, so the DMG models have the
-same difference, on a frame they end with the LCD off, which no test
-sees. The count is in the state, and catching the PPU up on every
-model changes 9 of the committed state digests of the DMG-B (measured:
-the only failures of the whole suite), which the gate asks to keep. It
-stays on the SGB models until that is decided.
+SameBoy's stretch is the same on every model, and so is its write that
+turns the LCD on, so the DMG models had the same difference, on a frame
+they end with the LCD off, which no test sees. It landed on the SGB
+models first, since the count is in the state and on every model it
+moves 9 of the DMG-B's committed state digests, which the gate asks to
+keep; the maintainer then chose every model (D31). Only those nine
+digests changed, the only failures of the whole suite before they were
+set again: the PPU sees the same clocks in the same order, and every
+picture, trace and audio comparison keeps its verdict.
 
 **The bench.** `sameboy-compare frames` on an SGB model now compares the
 vblank callbacks of both cores beside the host's picture. Those called
@@ -1118,3 +1119,4 @@ step 8 (D17). The CGB models join in phase 15 with no further design.
 | D28 | A reset with no boot ROM reads the header for the SGB's packets in WRAM and its handoff time, as it does for F on the DMG | Maintainer, 2026-12-12 |
 | D29 | A host that wants the ICD's pixels lends a framebuffer | Maintainer, 2026-12-12 |
 | D30 | Cases f and g of M3: the core holds the SGB's count of lines, as SameBoy, and its frame on an SGB model ends with the 144th line counted since the vertical reset; the count is a field of the SGB models' state | Maintainer, 2026-12-12 |
+| D31 | The PPU is caught up before every IDU cycle on every model, as SameBoy's `cycle_oam_bug()`, so the count of clocks since the last frame is kept by SameBoy's stretches; 9 committed state digests of the DMG-B are set again for it, the one exception to the gate's "the committed state digests do not change" | Maintainer, 2026-12-12 |

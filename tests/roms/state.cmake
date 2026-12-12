@@ -52,14 +52,14 @@ gb_state_test(state-blargg-cpu-instrs PHASE 11
   SOURCE game-boy-test-roms ROM "blargg/cpu_instrs/cpu_instrs.gb"
   BUDGET_FRAMES 3200
   STATE_SHA256
-    d8cd1f7a219e75167084af5dbb57c4bd3c6736b8d415e91ccd8029e8c163b7f8
+    6ad6386cca35d117efa86ca317e1f9f75bac241e93623ab2338b965a36981fb9
   LABELS gate)
 
 gb_state_test(state-blargg-oam-bug PHASE 11
   SOURCE game-boy-test-roms ROM "blargg/oam_bug/oam_bug.gb"
   BUDGET_FRAMES 1500
   STATE_SHA256
-    f4222d94e4176142c689beab34cc04b53f2312208ceb58653fc494a37f800dc6
+    83046cba951c9293532aa5294af6692fbd5f1e809498110e025131deaaf752f4
   LABELS gate)
 
 gb_state_test(state-blargg-dmg-sound PHASE 11
@@ -67,7 +67,7 @@ gb_state_test(state-blargg-dmg-sound PHASE 11
   BOOT_ROM dmg-boot-rom
   BUDGET_FRAMES 2700 HEADLESS_AT 1800
   STATE_SHA256
-    34dda189a71ce90f3209cb7f31545a1727ce32446f66c16bb27ed38ff114b882
+    eb432aacd6a7d89915a737518eaebb16f6303d5c3019f9276cfa57fae6c9a276
   LABELS gate)
 
 # The headless cut, frame 210 (clock 14,747,040), falls while left is held,
@@ -93,7 +93,7 @@ gb_state_test(state-mooneye-intr-2-mode0-timing-sprites PHASE 11
   ROM mooneye-test-suite/acceptance/ppu/intr_2_mode0_timing_sprites.gb
   BUDGET_FRAMES 300 HEADLESS_AT 200
   STATE_SHA256
-    4595efc9268778a63e5fb9669979487310d3e033661777e8e43954ca65785766
+    9db788fc647c460d1ba28c1fc59866b0f994fa5e5ce38ecc4447368eff90ac76
   LABELS gate)
 
 gb_state_test(state-mooneye-oam-dma-restart PHASE 11
@@ -101,7 +101,7 @@ gb_state_test(state-mooneye-oam-dma-restart PHASE 11
   ROM mooneye-test-suite/acceptance/oam_dma_restart.gb
   BUDGET_FRAMES 60
   STATE_SHA256
-    58df097aef7e9371c0bd7f73ccf6344c2a5e1b0bc6ad3522f053fb105f208a04
+    e0483e700429494725d91e66cd4b5bbcdbd8a31a13569a2791f94df1c931b1c5
   LABELS gate)
 
 gb_state_test(state-mooneye-multicart-rom-8mb PHASE 11
@@ -109,7 +109,7 @@ gb_state_test(state-mooneye-multicart-rom-8mb PHASE 11
   ROM mooneye-test-suite/emulator-only/mbc1/multicart_rom_8Mb.gb
   BUDGET_FRAMES 60
   STATE_SHA256
-    e95d1a91d5c5020e0ef4ee7b15c11b79e14f31a9c9c6a9e6bcd1beae20eb9807
+    5adb026c23b95e2c38355b98d6640e542d4ff0b290a2ba71eee69311880bf247
   LABELS gate)
 
 gb_state_test(state-mooneye-mbc5-rom-8mb PHASE 11
@@ -117,14 +117,14 @@ gb_state_test(state-mooneye-mbc5-rom-8mb PHASE 11
   ROM mooneye-test-suite/emulator-only/mbc5/rom_8Mb.gb
   BUDGET_FRAMES 60
   STATE_SHA256
-    b60d2f8b31ec51e3d222db35aba5779864b77f199b1f314b1d911e5b1a9361a7
+    47eecb15e0761a19377eb1b054cb44c4480fadada6cab06e18813a77d9bbb2a2
   LABELS gate)
 
 gb_state_test(state-latch-rtc-test PHASE 11
   SOURCE gbemu-shootout ROM cpp/latch-rtc-test.gb
   BUDGET_FRAMES 30 HEADLESS_AT 20
   STATE_SHA256
-    1b6c31057da32987fe2911bf4b4ba17ae93d45effcb45b478f0cc86271613550
+    1e6db487aa0e70b42155d7bc6346784f94f31c8a10d7c4fb166e8ea6515788d6
   LABELS gate)
 
 gb_state_test(state-docboy-huc3-command-3x PHASE 11
@@ -138,7 +138,7 @@ gb_state_test(state-mbc3-tester PHASE 11
   SOURCE game-boy-test-roms ROM mbc3-tester/mbc3-tester.gb
   BUDGET_FRAMES 700
   STATE_SHA256
-    2a160784e9d95ccbeaaf37af8c446d483ef2c52a86ab187d0d252d104fc97234
+    e04557029af50f7d7976ec240e4735c10dc3ba6c27de0068c748dddd88061e0a
   LABELS gate)
 
 # Held-out (D23), run when the phase closed (ten of ten on the first run)
