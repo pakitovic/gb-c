@@ -20,7 +20,7 @@ typedef struct gb_joypad {
 } gb_joypad;
 
 /* $CF: both rows selected, every line high. The buttons are kept. */
-void gb_joypad_reset(gb_core_t *gb);
+void gb_joypad_reset(gb_core_t *gb, int power_on);
 void gb_joypad_set_buttons(gb_core_t *gb, uint8_t pressed);
 /* `clocks` clocks advance: a selection switch under way may end, and
  * changed buttons reach the lines. */

@@ -52,7 +52,9 @@ extern "C" {
 #define GB_SCREEN_WIDTH  160u
 #define GB_SCREEN_HEIGHT 144u
 
-/* Master clock frequency in Hz (Pan Docs, "Timing"). */
+/* Master clock frequency in Hz of a Game Boy with its own crystal (Pan
+ * Docs, "Timing"). A Super Game Boy takes its clock from its host:
+ * gb_clock_rate() gives the rate of each model. */
 #define GB_CLOCK_HZ UINT32_C(4194304)
 
 /* One LCD frame: 154 lines of 456 dots (Pan Docs, "Rendering overview"). */
@@ -88,11 +90,11 @@ typedef enum gb_status {
  * host's: the SGB on an NTSC Super NES (21,477,272 / 5 Hz), the same on a
  * PAL one (21,281,370 / 5 Hz) and the SGB2, with a 4,194,304 Hz crystal of
  * its own. GB_MODEL_SGB is a name for the NTSC one, as SameBoy's
- * (docs/research/phase-13.md, M2, D4). gb_init() answers
- * GB_ERR_UNSUPPORTED for a model the build does not implement yet: it
- * runs the four DMG and MGB models, and none of the SGB's until their
- * step of phase 13 lands (phase-13.md, D17). A save state names its model
- * and only a core of that model loads it. */
+ * (docs/research/phase-13.md, M2, D4); gb_clock_rate() gives each model's
+ * rate. gb_init() answers GB_ERR_UNSUPPORTED for a model the build does
+ * not implement. On the SGB models the core is the Game Boy side alone,
+ * what SameBoy calls a NO_SFC model (phase-13.md, D7, D18). A save state
+ * names its model and only a core of that model loads it. */
 typedef enum gb_model {
     GB_MODEL_DMG_B = 1, /* DMG, CPU revision B */
     GB_MODEL_DMG_A = GB_MODEL_DMG_B,
@@ -253,6 +255,15 @@ size_t gb_core_size(void);
  * starts powered off: load a ROM, then gb_reset(). */
 gb_status gb_init(void *memory, size_t memory_size, gb_model model,
                   gb_core_t **out);
+
+/* The model's master clock in Hz, the clocks one second of real time
+ * holds: GB_CLOCK_HZ for every model with a crystal of its own, the Super
+ * NES's master clock divided by 5 for the SGB (SameBoy SGB_NTSC_FREQUENCY,
+ * SGB_PAL_FREQUENCY, Core/gb.h; GB_update_clock_rate(), Core/gb.c;
+ * docs/research/phase-13.md, M2, D4). A frontend paces and resamples by
+ * it, and a cartridge's real-time clock, on its own 32,768 Hz crystal,
+ * counts its second with it. 0 for a value that is not a model. */
+uint32_t gb_clock_rate(gb_model model);
 
 /* Power cycle. With a boot ROM loaded execution starts at $0000; without
  * one it starts at $0100 in the model's post-boot state. */

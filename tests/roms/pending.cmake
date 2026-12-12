@@ -245,4 +245,15 @@
 # DMG-0 (third step) left none: it is the DMG-B with another boot ROM.
 # The DMG-C (fifth step, D13) left the two tests of the first pixel of a
 # line, which the sixth step landed (D19): the list is empty again.
-set(GB_ROM_PENDING "")
+#
+# Phase 12 closed with the list empty. Phase 13's three models were
+# pending by model in the same way (docs/research/phase-13.md, D17, first
+# step). The second step landed them in the core, and what stays red is
+# the three tests that need the Super NES side to answer on P10-P13, which
+# the core alone never does (D7, D18): SameSuite's two sgb/ ROMs read the
+# player number MLT_REQ asks for, and sgb-ext-test draws it. The fifth
+# step, the library's first half, makes them pass.
+set(GB_ROM_PENDING
+  same-suite-sgb-command-mlt-req
+  same-suite-sgb-command-mlt-req-1-incrementing
+  cpp-sgb-ext-test)

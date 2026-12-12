@@ -1,0 +1,129 @@
+# SameBoy's post-boot state at the $0100 handoff (docs/research/phase-1.md, D5).
+# SGB2, official sgb2_boot.bin, synthetic ROM with header checksum $13.
+# Sampled at the execution callback of the opcode at $0100, the point of
+# every trace entry. CY: T-cycles since power-on, boot ROM included.
+# IO, IE and DIV_COUNTER: SameBoy's state when that opcode was read,
+# before the fetch's 4 T-cycles are applied (cycle_read leaves them pending).
+CPU A:FF F:00 B:00 C:14 D:00 E:00 H:C0 L:60 SP:FFFE PC:0100 PCMEM:00,C3,50,01 CY:1955928
+IME 0
+DIV_COUNTER D85C
+IO FF00 3F 00 7E FF D8 00 00 F8 FF FF FF FF FF FF FF E1
+IO FF10 80 BF F3 FF BF FF 3F 00 FF BF 7F FF 9F FF BF FF
+IO FF20 FF 00 00 BF 77 F3 F0 FF FF FF FF FF FF FF FF FF
+IO FF30 FF 00 FF 02 7F 04 FF 00 BE 04 FC 40 FF 01 FD 00
+IO FF40 91 85 00 00 00 00 FF FC FF FF 00 00 FF FF FF FF
+IO FF50 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+IO FF60 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+IO FF70 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+IE 00
+# APU: every field of SameBoy's APU state (GB_apu_t, Core/apu.h), caught up
+# to the handoff as an APU register read would catch it up (docs/research/
+# phase-8.md, D15). Values in hexadecimal.
+APU global_enable 1
+APU apu_cycles 0
+APU samples[0] 0
+APU samples[1] 0
+APU samples[2] 0
+APU samples[3] 0
+APU is_active[0] 0
+APU is_active[1] 0
+APU is_active[2] 0
+APU is_active[3] 0
+APU div_divider D2
+APU lf_div 1
+APU square_sweep_countdown 4
+APU square_sweep_calculate_countdown 0
+APU square_sweep_calculate_countdown_reload_timer 0
+APU sweep_length_addend 0
+APU shadow_sweep_sample_length 0
+APU unshifted_sweep 0
+APU square_sweep_instant_calculation_done 0
+APU channel_1_restart_hold 0
+APU channel1_completed_addend 0
+APU square_channels[0].pulse_length 40
+APU square_channels[0].current_volume 0
+APU square_channels[0].volume_countdown 6
+APU square_channels[0].current_sample_index 0
+APU square_channels[0].sample_surpressed 0
+APU square_channels[0].sample_countdown FFFF
+APU square_channels[0].sample_length 7C1
+APU square_channels[0].length_enabled 0
+APU square_channels[0].envelope_clock.locked 0
+APU square_channels[0].envelope_clock.clock 0
+APU square_channels[0].envelope_clock.should_lock 0
+APU square_channels[0].delay 0
+APU square_channels[0].did_tick 0
+APU square_channels[0].just_reloaded 0
+APU square_channels[1].pulse_length 0
+APU square_channels[1].current_volume 0
+APU square_channels[1].volume_countdown 6
+APU square_channels[1].current_sample_index 0
+APU square_channels[1].sample_surpressed 0
+APU square_channels[1].sample_countdown FFFF
+APU square_channels[1].sample_length 0
+APU square_channels[1].length_enabled 0
+APU square_channels[1].envelope_clock.locked 0
+APU square_channels[1].envelope_clock.clock 0
+APU square_channels[1].envelope_clock.should_lock 0
+APU square_channels[1].delay 0
+APU square_channels[1].did_tick 0
+APU square_channels[1].just_reloaded 0
+APU wave_channel.enable 0
+APU wave_channel.pulse_length 0
+APU wave_channel.shift 4
+APU wave_channel.sample_length 0
+APU wave_channel.length_enabled 0
+APU wave_channel.sample_countdown 0
+APU wave_channel.current_sample_index 0
+APU wave_channel.current_sample_byte 0
+APU wave_channel.wave_form_just_read 0
+APU wave_channel.pulsed 0
+APU wave_channel.bugged_read_countdown 0
+APU noise_channel.pulse_length 0
+APU noise_channel.current_volume 0
+APU noise_channel.volume_countdown 6
+APU noise_channel.lfsr 0
+APU noise_channel.narrow 0
+APU noise_channel.counter_countdown 0
+APU noise_channel.counter 0
+APU noise_channel.length_enabled 0
+APU noise_channel.alignment 4
+APU noise_channel.current_lfsr_sample 0
+APU noise_channel.did_step_counter 0
+APU noise_channel.countdown_reloaded 0
+APU noise_channel.dmg_delayed_start 0
+APU noise_channel.envelope_clock.locked 0
+APU noise_channel.envelope_clock.clock 0
+APU noise_channel.envelope_clock.should_lock 0
+APU skip_div_event 0
+APU pcm_mask[0] FF
+APU pcm_mask[1] FF
+APU apu_cycles_in_2mhz 1
+APU pending_envelope_tick 0
+APU noise_counter_active 0
+APU noise_background_counter_active 0
+APU lfsr_stepped_in_narrow 0
+APU lfsr_bit_7_before_step 0
+APU noise_started_with_dac_disabled 0
+APU noise_feedback_latch 0
+APU square_clock_active[0] 0
+APU square_clock_active[1] 0
+APU square_duty_output[0] 0
+APU square_duty_output[1] 0
+APU square_sweep_disable_stepping 0
+APU wave_ram[0] FF
+APU wave_ram[1] 0
+APU wave_ram[2] FF
+APU wave_ram[3] 2
+APU wave_ram[4] 7F
+APU wave_ram[5] 4
+APU wave_ram[6] FF
+APU wave_ram[7] 0
+APU wave_ram[8] BE
+APU wave_ram[9] 4
+APU wave_ram[10] FC
+APU wave_ram[11] 40
+APU wave_ram[12] FF
+APU wave_ram[13] 1
+APU wave_ram[14] FD
+APU wave_ram[15] 0

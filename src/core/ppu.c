@@ -1460,6 +1460,15 @@ uint8_t gb_ppu_oam_row(const gb_core_t *gb)
 #define POST_BOOT_LINE_DMG_0 145u
 #define POST_BOOT_DOT_DMG_0  99u
 
+/* The SGB's and the SGB2's boot ROM turns the LCD on and then waits for
+ * line 144 four times after each of the six header packets it sends, so
+ * it hands over at a fixed place in the frame: line 153 as the DMG-B's,
+ * at dot 143 at the earliest, where SameBoy's SGB reads LY = $00 and STAT
+ * = $85 too (tests/sameboy-compare/post-boot-sgb-*.txt). The header's
+ * bits make it up to 28 dots later, which gb.c adds (sgb_boot_packets();
+ * docs/research/phase-13.md, D5). */
+#define POST_BOOT_DOT_SGB 143u
+
 /* At power-on every register is 0, so the LCD is off, but OBP0 and OBP1,
  * $FF as after the boot ROM; SameBoy clears its whole state
  * (GB_reset_internal, gb.c:1716) and sets those two (gb.c:1781-1783).
@@ -1518,6 +1527,9 @@ void gb_ppu_reset(gb_core_t *gb, int power_on_state)
         p->dot = POST_BOOT_DOT_DMG_0;
         p->ly = POST_BOOT_LINE_DMG_0;
         p->ly_cmp = POST_BOOT_LINE_DMG_0;
+    } else if (gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
+               || gb->model == GB_MODEL_SGB2) {
+        p->dot = POST_BOOT_DOT_SGB;
     }
     stat_update(gb);
 }

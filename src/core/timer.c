@@ -90,6 +90,14 @@ static void sample_input(gb_timer *t)
  * docs/research/phase-12.md, D20). */
 #define POST_BOOT_COUNTER_DMG_0 0x1830u
 
+/* The SGB's and the SGB2's boot ROM shows no scrolling logo and hands over
+ * after 1,955,900 clocks at the earliest: $D844 at the same fetch
+ * (tests/sameboy-compare/post-boot-sgb-*.txt, SameBoy's dumps; DIV = $D8,
+ * Pan Docs, "Power Up Sequence", SGB column). The header it sends first
+ * makes that up to 28 clocks later, which gb.c adds (sgb_boot_packets();
+ * docs/research/phase-13.md, D5). */
+#define POST_BOOT_COUNTER_SGB 0xD844u
+
 /* At power-on SameBoy starts the counter at 8 on every model
  * (GB_set_internal_div_counter(gb, 8), gb.c:1768); no hardware source
  * gives it, so it is SameBoy's value, kept because the official boot ROM
@@ -104,6 +112,9 @@ void gb_timer_reset(gb_core_t *gb, int power_on)
         t->counter = POWER_ON_COUNTER;
     else if (gb->model == GB_MODEL_DMG_0)
         t->counter = POST_BOOT_COUNTER_DMG_0;
+    else if (gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
+             || gb->model == GB_MODEL_SGB2)
+        t->counter = POST_BOOT_COUNTER_SGB;
     else
         t->counter = POST_BOOT_COUNTER;
     t->tima = 0u;

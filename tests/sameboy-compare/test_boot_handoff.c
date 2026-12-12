@@ -19,6 +19,11 @@
  * (docs/research/phase-12.md, D20): for the DMG-0, whose post-boot state
  * is gb-c's own, this is the test that ties gb_reset() to the boot ROM.
  *
+ * The SGB's and the SGB2's boot ROM hands over at one of eight times, by
+ * the header it sends first, and leaves its packets in WRAM (gb.c,
+ * sgb_boot_packets(); docs/research/phase-13.md, D5): on those models a
+ * third case runs a header for each of the eight, and WRAM is compared.
+ *
  * Needs the boot ROM: exits 77 (skipped) without it.
  */
 #include "core.h"
@@ -57,7 +62,12 @@ static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
  * handoff: right after gb_reset() without it; with it, after the gb_step()
  * whose instruction callback reports $0100, so the opcode there (NOP in
  * the synthetic ROMs, rom.h) has run. */
-static bench *bench_at_handoff(gbsc_rom_kind kind, int with_boot_rom)
+/* In place of a licensee byte: every byte the SGB's boot ROM sends set to
+ * $FF, but for the cartridge's type and sizes, which the loader reads. */
+#define HEADER_FULL 0x100u
+
+static bench *bench_at_handoff(gbsc_rom_kind kind, unsigned licensee,
+                               int with_boot_rom)
 {
     bench *b = calloc(1, sizeof *b);
     gb_callbacks cb;
@@ -65,6 +75,13 @@ static bench *bench_at_handoff(gbsc_rom_kind kind, int with_boot_rom)
     if (b == NULL)
         abort();
     gbsc_make_rom(b->rom, kind);
+    /* The licensee code's first byte, which no DMG boot ROM reads (it
+     * is outside the checksum) and the SGB's sends. */
+    b->rom[0x0144] = (uint8_t)licensee;
+    if (licensee == HEADER_FULL) {
+        memset(&b->rom[0x0104], 0xFF, 0x0147u - 0x0104u);
+        memset(&b->rom[0x014A], 0xFF, 0x0150u - 0x014Au);
+    }
     b->memory = malloc(gb_core_size());
     if (b->memory == NULL
         || gb_init(b->memory, gb_core_size(), model, &b->gb) != GB_OK
@@ -95,22 +112,41 @@ static void bench_free(bench *b)
                     (long)booted->field, (long)reset->field);                  \
     } while (0)
 
-static void check_handoff(gbt_ctx *t, gbsc_rom_kind kind)
+static int is_sgb(void)
 {
-    bench *with = bench_at_handoff(kind, 1);
-    bench *without = bench_at_handoff(kind, 0);
+    return model == GB_MODEL_SGB_NTSC || model == GB_MODEL_SGB_PAL
+           || model == GB_MODEL_SGB2;
+}
+
+/* Returns the boot ROM path's clock count at the handoff. */
+static uint64_t check_handoff_header(gbt_ctx *t, gbsc_rom_kind kind,
+                                     unsigned licensee)
+{
+    bench *with = bench_at_handoff(kind, licensee, 1);
+    bench *without = bench_at_handoff(kind, licensee, 0);
     const gb_core_t *booted = with->gb;
     const gb_core_t *reset = without->gb;
+    uint64_t clocks = booted->clocks;
 
     /* The boot ROM path has run the NOP at $0100; the reset path runs it
      * too, so both stand at $0101 with every clock handed out. The boot
      * ROM path's clock count is SameBoy's CY at $0100, the end of that
      * fetch (tests/sameboy-compare/post-boot-dmg-*.txt), and for the
-     * DMG-0 gb-c's own (post-boot-dmg0.txt). */
+     * DMG-0 gb-c's own (post-boot-dmg0.txt). The SGB's is one of eight,
+     * 4 clocks apart, from SameBoy's earliest (post-boot-sgb-*.txt). */
     gb_step(without->gb);
-    GBT_CHECK(t, booted->clocks
-                     == (model == GB_MODEL_DMG_0 ? 24844332u : 23440328u));
+    if (is_sgb())
+        GBT_CHECK(t, clocks >= 1955904u && clocks <= 1955932u
+                         && clocks % 4u == 0u);
+    else
+        GBT_CHECK(t,
+                  clocks == (model == GB_MODEL_DMG_0 ? 24844332u : 23440328u));
     GBT_CHECK(t, reset->clocks == 4u);
+    /* The packets the SGB's boot ROM built at $C000, and the rest of
+     * WRAM, which no boot ROM of an SGB writes. */
+    if (is_sgb())
+        GBT_CHECK(t,
+                  memcmp(booted->wram, reset->wram, sizeof booted->wram) == 0);
 
     SAME(t, cpu.a);
     SAME(t, cpu.f);
@@ -186,6 +222,12 @@ static void check_handoff(gbt_ctx *t, gbsc_rom_kind kind)
     }
     bench_free(with);
     bench_free(without);
+    return clocks;
+}
+
+static void check_handoff(gbt_ctx *t, gbsc_rom_kind kind)
+{
+    (void)check_handoff_header(t, kind, 0u);
 }
 
 static void test_checksum_zero(gbt_ctx *t)
@@ -198,11 +240,42 @@ static void test_checksum_nonzero(gbt_ctx *t)
     check_handoff(t, GBSC_ROM_CHECKSUM_NONZERO);
 }
 
+/* Eight headers, each with another count modulo 8 of 1 bits in the six
+ * packets the SGB's boot ROM builds of it, and so another of its eight
+ * handoffs: every one is reached once, and gb_reset() stands in each
+ * (gb.c, sgb_boot_packets()). The byte moved is counted twice, in its
+ * packet and in that packet's sum, so the values are not one bit apart:
+ * they are the lowest that reach each handoff, 0 to 28 clocks late in
+ * this order. */
+static void test_sgb_header_bits(gbt_ctx *t)
+{
+    static const uint8_t licensees[] = {0x01u, 0x04u, 0x00u, 0x1Bu,
+                                        0x0Bu, 0x07u, 0x03u, 0x05u};
+    unsigned i;
+
+    for (i = 0; i < sizeof licensees; i++) {
+        uint64_t clocks =
+            check_handoff_header(t, GBSC_ROM_CHECKSUM_ZERO, licensees[i]);
+
+        GBT_CHECK(t, clocks == 1955904u + 4u * i);
+    }
+    /* A header far from the empty one, with most of its bits set: the
+     * packets' 1 bits gain thousands of clocks, and the wait for line 144
+     * still takes back all but their count modulo 8. */
+    {
+        uint64_t clocks =
+            check_handoff_header(t, GBSC_ROM_CHECKSUM_ZERO, HEADER_FULL);
+
+        GBT_CHECK(t, clocks == 1955932u);
+    }
+}
+
 int main(int argc, char **argv)
 {
     static const gbt_case cases[] = {
         {"handoff, checksum $00", test_checksum_zero},
         {"handoff, checksum not $00", test_checksum_nonzero},
+        {"handoff, each of the SGB's eight", test_sgb_header_bits},
     };
     FILE *f;
     size_t n;
@@ -225,5 +298,5 @@ int main(int argc, char **argv)
                 GB_DMG_BOOT_ROM_SIZE);
         return 2;
     }
-    return gbt_run(cases, GBT_COUNT(cases));
+    return gbt_run(cases, GBT_COUNT(cases) - (is_sgb() ? 0u : 1u));
 }

@@ -17,9 +17,9 @@
 /* A write to the clock register RAMB selects. */
 void gb_mbc3_rtc_write(gb_mbc3 *m, uint8_t value);
 /* Runs the clock for `clocks` system clocks. */
-void gb_mbc3_advance(gb_cart *cart, uint64_t clocks);
+void gb_mbc3_advance(gb_cart *cart, uint64_t clocks, uint32_t second);
 /* The RTC's .sav footer (phase-7.md, M9, D15). */
-void gb_mbc3_save_footer(const gb_cart *cart, uint64_t pending,
+void gb_mbc3_save_footer(const gb_cart *cart, uint64_t pending, uint32_t second,
                          uint8_t footer[GB_RTC_FOOTER], uint64_t unix_time);
 void gb_mbc3_load_footer(gb_cart *cart, const uint8_t *footer,
                          uint64_t unix_time);

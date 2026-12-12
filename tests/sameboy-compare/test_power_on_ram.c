@@ -3,10 +3,11 @@
  * D6): both sides are powered on from the same seed, and every byte of
  * WRAM, HRAM, OAM and wave RAM must match (wave RAM: docs/research/
  * phase-8.md, D14; CH3 plays on neither side, so wave RAM reads as
- * stored). SameBoy is read right after its power-on
- * reset, before its boot ROM runs, and gb-c right after gb_reset(). gb-c
- * starts with the LCD on, as the boot ROM leaves it, in VBlank (D9), where
- * the PPU locks no OAM (M7).
+ * stored). Both are read right after the power-on reset, before the boot
+ * ROM they hold runs: without one gb-c's reset is the handoff, where the
+ * SGB's boot ROM has left its packets at $C000 (gb.c,
+ * sgb_boot_packets()). The LCD is off on both, so the PPU locks no OAM
+ * (M7).
  *
  * Plain C: SameBoy is reached through tools/sameboy-compare's side
  * interface only. Usage: test_power_on_ram <boot.bin> [model]; exits 77
@@ -64,7 +65,8 @@ static void test_power_on_ram_matches_sameboy(gbt_ctx *t)
         free(memory);
         return;
     }
-    if (gb_load_rom(gb, rom, sizeof rom) != GB_OK)
+    if (gb_load_rom(gb, rom, sizeof rom) != GB_OK
+        || gb_load_boot_rom(gb, boot_rom, sizeof boot_rom) != GB_OK)
         abort();
     gb_reset(gb);
 

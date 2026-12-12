@@ -10,8 +10,6 @@
 
 #include "cart.h"
 
-/* One second, as MBC3's clock (mbc3_rtc.c; D19). */
-#define SECOND      4194304u
 #define DAY_MINUTES 1440u
 #define DAY_BITS    0x0FFFu /* Pan Docs' $13-$15, docboy keep_bits<12> */
 
@@ -101,20 +99,20 @@ static void add_minutes(gb_huc3 *h, uint64_t minutes)
     h->days = (uint16_t)((h->days + days) & DAY_BITS);
 }
 
-static void run(gb_huc3 *h, uint64_t clocks)
+static void run(gb_huc3 *h, uint64_t clocks, uint32_t second)
 {
     uint64_t total = h->sub_second + clocks;
-    uint64_t seconds = h->second + total / SECOND;
+    uint64_t seconds = h->second + total / second;
 
-    h->sub_second = (uint32_t)(total % SECOND);
+    h->sub_second = (uint32_t)(total % second);
     h->second = (uint8_t)(seconds % 60u);
     if (seconds >= 60u)
         add_minutes(h, seconds / 60u);
 }
 
-void gb_huc3_advance(gb_cart *cart, uint64_t clocks)
+void gb_huc3_advance(gb_cart *cart, uint64_t clocks, uint32_t second)
 {
-    run(&cart->regs.huc3, clocks);
+    run(&cart->regs.huc3, clocks, second);
 }
 
 /* n nibbles of the memory from at up, least significant first. */
@@ -257,12 +255,12 @@ static uint64_t get_le(const uint8_t *p, unsigned n)
  * (unix_time less the seconds into the minute, D19), minutes, days, the
  * alarm's minutes and days, and its flag; the clock run `pending` clocks
  * on, as the lazy clock would show it, the cartridge left as it is. */
-void gb_huc3_save_footer(const gb_cart *cart, uint64_t pending,
+void gb_huc3_save_footer(const gb_cart *cart, uint64_t pending, uint32_t second,
                          uint8_t footer[GB_HUC3_FOOTER], uint64_t unix_time)
 {
     gb_huc3 now = cart->regs.huc3;
 
-    run(&now, pending);
+    run(&now, pending, second);
     put_le(footer, 8u, unix_time >= now.second ? unix_time - now.second : 0u);
     put_le(footer + 8, 2u, now.minutes);
     put_le(footer + 10, 2u, now.days);

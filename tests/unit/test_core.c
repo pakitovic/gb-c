@@ -106,14 +106,12 @@ static void test_init_rejects_bad_arguments(gbt_ctx *t)
      * the DMG-0, the DMG-C, the DMG-A as the DMG-B's name, and the MGB,
      * with the Game Boy Light as its name. */
     GBT_CHECK(t, gb_init(memory, size, (gb_model)8, &gb) == GB_ERR_UNSUPPORTED);
-    /* The three SGB models have a name and no core yet: the second step
-     * of phase 13 lands them (docs/research/phase-13.md, D4, D17). */
-    GBT_CHECK(t, gb_init(memory, size, GB_MODEL_SGB_NTSC, &gb)
-                     == GB_ERR_UNSUPPORTED);
-    GBT_CHECK(t, gb_init(memory, size, GB_MODEL_SGB_PAL, &gb)
-                     == GB_ERR_UNSUPPORTED);
-    GBT_CHECK(t,
-              gb_init(memory, size, GB_MODEL_SGB2, &gb) == GB_ERR_UNSUPPORTED);
+    /* The three SGB models, the SGB by its other name too
+     * (docs/research/phase-13.md, D4, D17, second step). */
+    GBT_CHECK(t, gb_init(memory, size, GB_MODEL_SGB_NTSC, &gb) == GB_OK);
+    GBT_CHECK(t, gb_init(memory, size, GB_MODEL_SGB, &gb) == GB_OK);
+    GBT_CHECK(t, gb_init(memory, size, GB_MODEL_SGB_PAL, &gb) == GB_OK);
+    GBT_CHECK(t, gb_init(memory, size, GB_MODEL_SGB2, &gb) == GB_OK);
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_MGB, &gb) == GB_OK);
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_MGL, &gb) == GB_OK);
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_DMG_0, &gb) == GB_OK);
@@ -122,6 +120,28 @@ static void test_init_rejects_bad_arguments(gbt_ctx *t)
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_DMG_B, &gb) == GB_OK);
     GBT_CHECK(t, gb == (gb_core_t *)(void *)memory);
     free(memory);
+}
+
+/* Each model's clock (docs/research/phase-13.md, M2, D4): 4,194,304 Hz
+ * for every model with its own crystal, the SGB2 among them (Pan Docs,
+ * "Timing"), and the Super NES's master clock divided by 5 for the SGB,
+ * 21,477,272 Hz on NTSC and 21,281,370 Hz on PAL (SameBoy
+ * SGB_NTSC_FREQUENCY, SGB_PAL_FREQUENCY, Core/gb.h:67-70). What is not a
+ * model has no rate. */
+static void test_clock_rate_is_the_models(gbt_ctx *t)
+{
+    GBT_CHECK(t, gb_clock_rate(GB_MODEL_DMG_0) == GB_CLOCK_HZ);
+    GBT_CHECK(t, gb_clock_rate(GB_MODEL_DMG_A) == GB_CLOCK_HZ);
+    GBT_CHECK(t, gb_clock_rate(GB_MODEL_DMG_B) == GB_CLOCK_HZ);
+    GBT_CHECK(t, gb_clock_rate(GB_MODEL_DMG_C) == GB_CLOCK_HZ);
+    GBT_CHECK(t, gb_clock_rate(GB_MODEL_MGB) == GB_CLOCK_HZ);
+    GBT_CHECK(t, gb_clock_rate(GB_MODEL_MGL) == GB_CLOCK_HZ);
+    GBT_CHECK(t, gb_clock_rate(GB_MODEL_SGB2) == GB_CLOCK_HZ);
+    GBT_CHECK(t, gb_clock_rate(GB_MODEL_SGB_NTSC) == UINT32_C(4295454));
+    GBT_CHECK(t, gb_clock_rate(GB_MODEL_SGB) == UINT32_C(4295454));
+    GBT_CHECK(t, gb_clock_rate(GB_MODEL_SGB_PAL) == UINT32_C(4256274));
+    GBT_CHECK(t, gb_clock_rate((gb_model)0) == 0u);
+    GBT_CHECK(t, gb_clock_rate((gb_model)8) == 0u);
 }
 
 /* The ROM must hold a header (Pan Docs, "The Cartridge Header", $0100-
@@ -547,6 +567,7 @@ int main(void)
 {
     static const gbt_case cases[] = {
         {"init rejects bad arguments", test_init_rejects_bad_arguments},
+        {"the clock rate is the model's", test_clock_rate_is_the_models},
         {"load_rom checks the cartridge", test_load_rom_checks_the_cartridge},
         {"load_boot_rom checks the size", test_load_boot_rom_checks_the_size},
         {"reset with a boot ROM powers on at $0000",

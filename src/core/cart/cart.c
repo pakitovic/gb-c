@@ -76,12 +76,12 @@ void gb_cart_reset(gb_cart *cart)
     }
 }
 
-void gb_cart_advance(gb_cart *cart, uint64_t clocks)
+void gb_cart_advance(gb_cart *cart, uint64_t clocks, uint32_t second)
 {
     if (cart->mapper == GB_MAPPER_MBC3 && cart->rtc)
-        gb_mbc3_advance(cart, clocks);
+        gb_mbc3_advance(cart, clocks, second);
     else if (cart->mapper == GB_MAPPER_HUC3)
-        gb_huc3_advance(cart, clocks);
+        gb_huc3_advance(cart, clocks, second);
 }
 
 /* The clock's footer after the RAM: MBC3's 48 bytes, the HuC3's 17
@@ -106,7 +106,8 @@ size_t gb_cart_battery_size(const gb_cart *cart)
  * gb.c:846-890). A buffer shorter than the size is refused, as SameBoy's
  * EIO; with nothing to keep, nothing is written. */
 gb_status gb_cart_save_battery(const gb_cart *cart, uint64_t pending,
-                               uint8_t *buffer, size_t size, uint64_t unix_time)
+                               uint32_t second, uint8_t *buffer, size_t size,
+                               uint64_t unix_time)
 {
     size_t need = gb_cart_battery_size(cart);
 
@@ -116,9 +117,11 @@ gb_status gb_cart_save_battery(const gb_cart *cart, uint64_t pending,
         return GB_ERR_INVALID_ARGUMENT;
     memcpy(buffer, cart->ram, cart->ram_size);
     if (cart->mapper == GB_MAPPER_HUC3)
-        gb_huc3_save_footer(cart, pending, buffer + cart->ram_size, unix_time);
+        gb_huc3_save_footer(cart, pending, second, buffer + cart->ram_size,
+                            unix_time);
     else if (cart->rtc)
-        gb_mbc3_save_footer(cart, pending, buffer + cart->ram_size, unix_time);
+        gb_mbc3_save_footer(cart, pending, second, buffer + cart->ram_size,
+                            unix_time);
     return GB_OK;
 }
 

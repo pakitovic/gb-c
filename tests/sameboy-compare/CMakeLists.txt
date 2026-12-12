@@ -77,6 +77,20 @@ add_test(NAME test_boot_handoff@mgb
   COMMAND test_boot_handoff mgb "${gb_sc_mgb_dir}/mgb_boot.bin")
 set_tests_properties(test_boot_handoff@mgb PROPERTIES
   SKIP_RETURN_CODE 77 LABELS "phase12;core")
+# The SGB, on both of its hosts, and the SGB2 (docs/research/phase-13.md,
+# D5): each boot ROM hands over SameBoy's post-boot state
+# (post-boot-sgb-*.txt, post-boot-sgb2-*.txt, test_post_boot), at one of
+# eight times by the header it sends, each of which the test reaches.
+foreach(model sgb sgb-pal sgb2)
+  string(REPLACE "-pal" "" gb_sc_handoff_boot "${model}")
+  gb_rom_source_status(${gb_sc_handoff_boot}-boot-rom gb_sc_handoff_dir
+                       gb_sc_handoff_status)
+  add_test(NAME test_boot_handoff@${model}
+    COMMAND test_boot_handoff ${model}
+            "${gb_sc_handoff_dir}/${gb_sc_handoff_boot}_boot.bin")
+  set_tests_properties(test_boot_handoff@${model} PROPERTIES
+    SKIP_RETURN_CODE 77 LABELS "phase13;core;model-${model}")
+endforeach()
 string(REPLACE ";" "|" gb_sc_emulator "${CMAKE_CROSSCOMPILING_EMULATOR}")
 add_test(NAME gbc_post_boot_dmg0
   COMMAND "${CMAKE_COMMAND}"

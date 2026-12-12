@@ -460,11 +460,32 @@ static void test_a_second_is_4194304_clocks(gbt_ctx *t)
 {
     bench *b = rtc_bench();
 
-    gb_cart_advance(&b->cart, SECOND - 1u);
+    gb_cart_advance(&b->cart, SECOND - 1u, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_S) == 0u);
-    gb_cart_advance(&b->cart, 1u);
+    gb_cart_advance(&b->cart, 1u, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_S) == 1u);
-    gb_cart_advance(&b->cart, 10u * SECOND);
+    gb_cart_advance(&b->cart, 10u * SECOND, SECOND);
+    GBT_CHECK(t, get_reg(b, RTC_S) == 11u);
+    bench_free(b);
+}
+
+/* On an SGB the system's clock is the Super NES's, so a second of the
+ * cartridge's crystal is more of its clocks: 4,295,454 on NTSC (SameBoy
+ * rtc_run(), timing.c:425, with GB_get_unmultiplied_clock_rate();
+ * docs/research/phase-13.md, M2, D4). The core passes the model's rate
+ * (test_battery). */
+static void test_a_second_is_as_long_as_it_is_told(gbt_ctx *t)
+{
+    const uint32_t ntsc = UINT32_C(21477272) / 5u;
+    bench *b = rtc_bench();
+
+    gb_cart_advance(&b->cart, SECOND, ntsc);
+    GBT_CHECK(t, get_reg(b, RTC_S) == 0u);
+    gb_cart_advance(&b->cart, ntsc - SECOND - 1u, ntsc);
+    GBT_CHECK(t, get_reg(b, RTC_S) == 0u);
+    gb_cart_advance(&b->cart, 1u, ntsc);
+    GBT_CHECK(t, get_reg(b, RTC_S) == 1u);
+    gb_cart_advance(&b->cart, 10u * (uint64_t)ntsc, ntsc);
     GBT_CHECK(t, get_reg(b, RTC_S) == 11u);
     bench_free(b);
 }
@@ -481,7 +502,7 @@ static void test_registers_carry(gbt_ctx *t)
     set_reg(b, RTC_H, 23);
     set_reg(b, RTC_DL, 0xFF);
     set_reg(b, RTC_DH, 0x00);
-    gb_cart_advance(&b->cart, SECOND);
+    gb_cart_advance(&b->cart, SECOND, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_S) == 0u);
     GBT_CHECK(t, get_reg(b, RTC_M) == 0u);
     GBT_CHECK(t, get_reg(b, RTC_H) == 0u);
@@ -491,10 +512,10 @@ static void test_registers_carry(gbt_ctx *t)
     set_reg(b, RTC_M, 59);
     set_reg(b, RTC_H, 23);
     set_reg(b, RTC_DL, 0xFF); /* day 511 */
-    gb_cart_advance(&b->cart, SECOND);
+    gb_cart_advance(&b->cart, SECOND, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_DL) == 0u);
     GBT_CHECK(t, get_reg(b, RTC_DH) == 0x80u); /* day 0, carry */
-    gb_cart_advance(&b->cart, 86400u * (uint64_t)SECOND);
+    gb_cart_advance(&b->cart, 86400u * (uint64_t)SECOND, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_DL) == 1u);
     GBT_CHECK(t, get_reg(b, RTC_DH) == 0x80u); /* the carry stays */
     bench_free(b);
@@ -510,17 +531,17 @@ static void test_out_of_range_wraps_at_the_width(gbt_ctx *t)
     bench *b = rtc_bench();
 
     set_reg(b, RTC_S, 0x7B);
-    gb_cart_advance(&b->cart, SECOND);
+    gb_cart_advance(&b->cart, SECOND, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_S) == 0u);
     GBT_CHECK(t, get_reg(b, RTC_M) == 1u);
     set_reg(b, RTC_S, 63);
-    gb_cart_advance(&b->cart, SECOND);
+    gb_cart_advance(&b->cart, SECOND, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_S) == 0u);
     GBT_CHECK(t, get_reg(b, RTC_M) == 1u);
     set_reg(b, RTC_S, 59);
     set_reg(b, RTC_M, 59);
     set_reg(b, RTC_H, 31);
-    gb_cart_advance(&b->cart, SECOND);
+    gb_cart_advance(&b->cart, SECOND, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_H) == 0u);
     GBT_CHECK(t, get_reg(b, RTC_DL) == 0u);
     bench_free(b);
@@ -532,14 +553,14 @@ static void test_halt_holds_the_sub_second(gbt_ctx *t)
 {
     bench *b = rtc_bench();
 
-    gb_cart_advance(&b->cart, SECOND * 3u / 4u);
+    gb_cart_advance(&b->cart, SECOND * 3u / 4u, SECOND);
     set_reg(b, RTC_DH, 0x40);
-    gb_cart_advance(&b->cart, 10u * SECOND);
+    gb_cart_advance(&b->cart, 10u * SECOND, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_S) == 0u);
     set_reg(b, RTC_DH, 0x00);
-    gb_cart_advance(&b->cart, SECOND / 4u - 1u);
+    gb_cart_advance(&b->cart, SECOND / 4u - 1u, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_S) == 0u);
-    gb_cart_advance(&b->cart, 1u);
+    gb_cart_advance(&b->cart, 1u, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_S) == 1u);
     bench_free(b);
 }
@@ -551,15 +572,15 @@ static void test_a_write_to_s_clears_the_sub_second(gbt_ctx *t)
 {
     bench *b = rtc_bench();
 
-    gb_cart_advance(&b->cart, SECOND * 3u / 4u);
+    gb_cart_advance(&b->cart, SECOND * 3u / 4u, SECOND);
     set_reg(b, RTC_S, 0);
-    gb_cart_advance(&b->cart, SECOND - 1u);
+    gb_cart_advance(&b->cart, SECOND - 1u, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_S) == 0u);
-    gb_cart_advance(&b->cart, 1u);
+    gb_cart_advance(&b->cart, 1u, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_S) == 1u);
-    gb_cart_advance(&b->cart, SECOND * 3u / 4u);
+    gb_cart_advance(&b->cart, SECOND * 3u / 4u, SECOND);
     set_reg(b, RTC_M, 0);
-    gb_cart_advance(&b->cart, SECOND / 4u);
+    gb_cart_advance(&b->cart, SECOND / 4u, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_S) == 2u);
     bench_free(b);
 }
@@ -570,7 +591,7 @@ static void test_a_long_stretch_counts_every_second(gbt_ctx *t)
     bench *b = rtc_bench();
     const uint64_t secs = 3u * 86400u + 5u * 3600u + 7u * 60u + 9u;
 
-    gb_cart_advance(&b->cart, secs * SECOND);
+    gb_cart_advance(&b->cart, secs * SECOND, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_S) == 9u);
     GBT_CHECK(t, get_reg(b, RTC_M) == 7u);
     GBT_CHECK(t, get_reg(b, RTC_H) == 5u);
@@ -587,7 +608,7 @@ static void test_no_clock_without_the_timer(gbt_ctx *t)
     w(b, 0x0000u, 0x0A);
     w(b, 0x4000u, 0x00);
     w(b, 0xA000u, 0x5A);
-    gb_cart_advance(&b->cart, 100u * SECOND);
+    gb_cart_advance(&b->cart, 100u * SECOND, SECOND);
     w(b, 0x6000u, 0x01);
     w(b, 0x4000u, RTC_S);
     GBT_CHECK(t, r(b, 0xA000u) == 0x5Au); /* RAM bank 0, not S */
@@ -607,7 +628,7 @@ static void test_reset_keeps_the_clock(gbt_ctx *t)
     w(b, 0xA000u, 0x66);
     set_reg(b, RTC_H, 5);
     set_reg(b, RTC_DH, 0x01);
-    gb_cart_advance(&b->cart, SECOND * 3u / 4u);
+    gb_cart_advance(&b->cart, SECOND * 3u / 4u, SECOND);
     gb_cart_reset(&b->cart);
     GBT_CHECK(t, r(b, 0x4000u) == 1u);
     GBT_CHECK(t, r(b, 0xA000u) == 0xFFu); /* RAMG off */
@@ -615,9 +636,9 @@ static void test_reset_keeps_the_clock(gbt_ctx *t)
     GBT_CHECK(t, r(b, 0xA000u) == 0x66u); /* RAMB 0, RTC unmapped */
     GBT_CHECK(t, get_reg(b, RTC_H) == 5u);
     GBT_CHECK(t, get_reg(b, RTC_DH) == 0x01u);
-    gb_cart_advance(&b->cart, SECOND / 4u - 1u);
+    gb_cart_advance(&b->cart, SECOND / 4u - 1u, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_S) == 0u);
-    gb_cart_advance(&b->cart, 1u);
+    gb_cart_advance(&b->cart, 1u, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_S) == 1u);
     bench_free(b);
 }
@@ -628,11 +649,11 @@ static void test_load_clears_the_clock(gbt_ctx *t)
     bench *b = rtc_bench();
 
     set_reg(b, RTC_M, 9);
-    gb_cart_advance(&b->cart, SECOND * 3u / 4u);
+    gb_cart_advance(&b->cart, SECOND * 3u / 4u, SECOND);
     GBT_CHECK(t, gb_cart_load(&b->cart, b->rom, b->size) == GB_OK);
     w(b, 0x0000u, 0x0A);
     GBT_CHECK(t, get_reg(b, RTC_M) == 0u);
-    gb_cart_advance(&b->cart, SECOND - 1u);
+    gb_cart_advance(&b->cart, SECOND - 1u, SECOND);
     GBT_CHECK(t, get_reg(b, RTC_S) == 0u);
     bench_free(b);
 }
@@ -778,6 +799,8 @@ int main(void)
          test_writes_keep_the_registers_bits},
         {"any write latches", test_any_write_latches},
         {"a second is 4194304 clocks", test_a_second_is_4194304_clocks},
+        {"a second is as long as it is told",
+         test_a_second_is_as_long_as_it_is_told},
         {"registers carry", test_registers_carry},
         {"out of range wraps at the width",
          test_out_of_range_wraps_at_the_width},

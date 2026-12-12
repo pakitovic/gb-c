@@ -14,12 +14,6 @@
 
 #include <string.h>
 
-/* One second of the clock, in system clocks: the cartridge's 32.768 kHz
- * crystal against the 4.194304 MHz system clock (SameBoy
- * rtc_second_length = clock rate × 2 in its 8 MiHz units, timing.c:425;
- * docboy Specs::Frequencies::CPU). */
-#define RTC_SECOND 4194304u
-
 /* The registers in the order of their selectors $08-$0C (Pan Docs). */
 #define RTC_S  0u
 #define RTC_M  1u
@@ -82,8 +76,13 @@ static void tick(uint8_t *r)
 /* While DH halts the clock nothing counts and the sub-second counter holds
  * (SameBoy gives the clocks back, timing.c:435-438; docboy on_tick). A
  * long stretch counts each of its seconds; the bus runs the clock lazily,
- * so a stretch is as long as the program left the cartridge alone. */
-static void run(gb_mbc3 *m, uint64_t clocks)
+ * so a stretch is as long as the program left the cartridge alone.
+ *
+ * One second of the clock is `second` system clocks: the cartridge's
+ * 32.768 kHz crystal against the model's clock, 4.194304 MHz but on an
+ * SGB (SameBoy rtc_second_length = clock rate × 2 in its 8 MiHz units,
+ * timing.c:425; docboy Specs::Frequencies::CPU; cart.h). */
+static void run(gb_mbc3 *m, uint64_t clocks, uint32_t second)
 {
     uint64_t total;
     uint64_t seconds;
@@ -91,15 +90,15 @@ static void run(gb_mbc3 *m, uint64_t clocks)
     if (m->live[RTC_DH] & DH_HALT)
         return;
     total = m->sub_second + clocks;
-    seconds = total / RTC_SECOND;
-    m->sub_second = (uint32_t)(total % RTC_SECOND);
+    seconds = total / second;
+    m->sub_second = (uint32_t)(total % second);
     while (seconds-- > 0u)
         tick(m->live);
 }
 
-void gb_mbc3_advance(gb_cart *cart, uint64_t clocks)
+void gb_mbc3_advance(gb_cart *cart, uint64_t clocks, uint32_t second)
 {
-    run(&cart->regs.mbc3, clocks);
+    run(&cart->regs.mbc3, clocks, second);
 }
 
 /* --- The .sav footer (docs/research/phase-7.md, M9, D1, D15) -------------
@@ -117,13 +116,13 @@ void gb_mbc3_advance(gb_cart *cart, uint64_t clocks)
 /* The clock `pending` clocks from now, as the lazy clock would show it
  * once run, written with unix_time (SameBoy gb.c:876-889). The cartridge
  * is left as it is: saving reads the core (gb.h). */
-void gb_mbc3_save_footer(const gb_cart *cart, uint64_t pending,
+void gb_mbc3_save_footer(const gb_cart *cart, uint64_t pending, uint32_t second,
                          uint8_t footer[GB_RTC_FOOTER], uint64_t unix_time)
 {
     gb_mbc3 now = cart->regs.mbc3;
     unsigned i;
 
-    run(&now, pending);
+    run(&now, pending, second);
     memset(footer, 0, GB_RTC_FOOTER);
     for (i = 0; i < GB_RTC_REGS; i++) {
         footer[4u * i] = now.live[i];

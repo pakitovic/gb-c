@@ -41,10 +41,11 @@
 # The fourth landed the MGB, whose gate tests all pass with it: no model
 # is pending.
 #
-# Phase 13 starts the same way with its three models (phase-13.md, D17,
-# first step): sgb, sgb-pal and sgb2 are names the tools and the lists
-# take and gb_init() refuses, until the second step lands them.
-set(GB_ROM_PENDING_MODELS sgb sgb-pal sgb2)
+# Phase 13 started the same way with its three models (phase-13.md, D17,
+# first step): sgb, sgb-pal and sgb2 were names the tools and the lists
+# took and gb_init() refused, until the second step landed them. No model
+# is pending.
+set(GB_ROM_PENDING_MODELS)
 
 # GB_ROM_MODEL_HELD_OUT: the <name>@<model> registrations that are
 # held-out instead of gate (phase-12.md, D24), disabled until the phase
