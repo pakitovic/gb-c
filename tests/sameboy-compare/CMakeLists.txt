@@ -171,6 +171,16 @@ foreach(rom IN LISTS gb_sc_window_roms)
 endforeach()
 list(APPEND gb_sc_tests ${gb_sc_window_tests})
 
+# The clocks since the last frame, counted by SameBoy's stretches
+# (docs/research/phase-13.md, D31): icd-lcd-wait-4 turns the LCD off in
+# VBlank and on again about ten lines later, one M-cycle sooner each
+# round, with line 144's VBlank in the M-cycle of a JR's IDU step
+# (tools/sameboy-compare/icd_rom.c). The write that turns the LCD on ends
+# a blank frame past 10 lines' clocks, so a count one M-cycle off moves
+# every later frame by one. 700 frames cover the boot ROM and the 256
+# rounds.
+list(APPEND gb_sc_tests sameboy_frames_icd-lcd-wait-4)
+
 # The CPU/IF change (docs/research/phase-4.md): interrupt dispatch against
 # STAT and timer requests landing at every clock of its five M-cycles,
 # compared with SameBoy instruction by instruction from the $0100 handoff
@@ -640,6 +650,12 @@ foreach(rom IN LISTS gb_sc_window_roms)
 endforeach()
 set_tests_properties(${gb_sc_window_tests} PROPERTIES
   PASS_REGULAR_EXPRESSION "^no difference in 1700 frames"
+  SKIP_RETURN_CODE 77)
+add_test(NAME sameboy_frames_icd-lcd-wait-4
+  COMMAND sameboy-compare frames --boot-rom "${gb_sc_boot_rom}"
+          --synthetic icd-lcd-wait-4 --frames 700)
+set_tests_properties(sameboy_frames_icd-lcd-wait-4 PROPERTIES
+  PASS_REGULAR_EXPRESSION "^no difference in 700 frames"
   SKIP_RETURN_CODE 77)
 # Known differences from SameBoy (docs/research/phase-12.md, D25): on
 # gb-c's DMG-B clearing LCDC.5 reaches the PPU with LCDC's first step, a

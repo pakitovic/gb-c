@@ -122,6 +122,11 @@ foreach(rom IN LISTS gb_sc_mgb_frame_roms)
     frames --synthetic ${rom} --frames 1700)
 endforeach()
 
+# The clocks since the last frame by SameBoy's stretches, as on the DMG-B
+# (CMakeLists.txt; phase-13.md, D31).
+gb_sc_mgb_test(sameboy_frames_icd-lcd-wait-4 "^no difference in 700 frames"
+  frames --synthetic icd-lcd-wait-4 --frames 700)
+
 # The five objects-lcdc1 ROMs need H1 on the MGB too, for the clear that
 # lands during an object fetch (docs/HACKS.md, H1; phase-12.md, D11): built
 # without GB_HACKS each reports the frame the DMG-B's does (CMakeLists.txt,

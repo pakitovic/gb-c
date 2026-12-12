@@ -416,7 +416,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 - [ ] `tools/sameboy-compare frames` finds no differing frame of the composed picture on D13's synthetic ROMs, from frame 200.
 - [ ] `tools/sameboy-compare frames` finds no differing frame of the composed picture against SameBoy's SGB on five local commercial ROMs, each with an input script that reaches play and a frame count fixed in the dossier: Donkey Kong, Kirby's Dream Land 2, Pokémon Azul, Wario Blast and Tetris; `skipped` in CI and checked on the maintainer's machine (D24).
 - [ ] Every SGB model: the state round trip of phase 11, core and library, its SHA-256 the same on all seven CI targets; unit tests for the refusal of a state of another model.
-- [ ] Every test registered before this phase keeps its verdict, and the committed state digests do not change.
+- [ ] Every test registered before this phase keeps its verdict, and the committed state digests do not change, but for the nine of the DMG-B whose count of clocks since the last frame moved when the PPU was caught up before every IDU cycle, as SameBoy's (maintainer's decision, 2026-12-12; `docs/research/phase-13.md`, D31).
 - [ ] The borrowed border (D25): unit tests for the library's border read apart and its composition around a foreign picture; in the headless mode, on D13's border ROM, the border borrowed on the DMG-B is the one the SGB shows, the picture inside is the DMG-B's own, and the running core's frame and audio hashes are those of the run with "Border" off.
 - [ ] The three models, the border, the borrowed border on a DMG model and players 2 to 4 checked on the maintainer's machine against the dossier's checklist.
 - [ ] Dossier review done.

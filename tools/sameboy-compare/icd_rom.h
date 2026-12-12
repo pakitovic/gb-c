@@ -14,6 +14,8 @@
  *   - icd-lcd-wait: the LCD is turned off in line 144, or in line 2, and
  *     on again about ten lines later, one M-cycle sooner each round, for
  *     the frames an SGB's host is given with the LCD off (icd_rom.c).
+ *   - icd-lcd-wait-4: the same with the phase a DMG model's frame needs,
+ *     which ends 5 dots later than an SGB's (phase-13.md, D31).
  */
 #ifndef GBSC_ICD_ROM_H
 #define GBSC_ICD_ROM_H
