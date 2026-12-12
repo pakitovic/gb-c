@@ -526,9 +526,51 @@ gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
                                   rom_size);
 }
 
+/* SameBoy's HLE model of an SGB, the Game Boy with its Super NES side
+ * (Core/sgb.c), for the comparison of the composed picture. */
+static GB_model_t sameboy_hle_model(rt_model model)
+{
+    return model == RT_MODEL_SGB       ? GB_MODEL_SGB_NTSC
+           : model == RT_MODEL_SGB_PAL ? GB_MODEL_SGB_PAL
+                                       : GB_MODEL_SGB2;
+}
+
+static gbsc_sameboy *new_side(rt_model model, int hle, const uint8_t *boot_rom,
+                              size_t boot_size, const uint8_t *rom,
+                              size_t rom_size);
+
 gbsc_sameboy *gbsc_sameboy_new_model(rt_model model, const uint8_t *boot_rom,
                                      size_t boot_size, const uint8_t *rom,
                                      size_t rom_size)
+{
+    return new_side(model, 0, boot_rom, boot_size, rom, rom_size);
+}
+
+gbsc_sameboy *gbsc_sameboy_new_sgb(rt_model model, const uint8_t *boot_rom,
+                                   size_t boot_size, const uint8_t *rom,
+                                   size_t rom_size)
+{
+    gbsc_sameboy *s;
+    size_t i;
+
+    if (model != RT_MODEL_SGB && model != RT_MODEL_SGB_PAL
+        && model != RT_MODEL_SGB2)
+        return NULL;
+    s = new_side(model, 1, boot_rom, boot_size, rom, rom_size);
+    if (s == NULL)
+        return NULL;
+    /* gb-c's library has none of SameBoy's artwork (phase-13.md, D20):
+     * every tile of SameBoy's default border is marked unused, which its
+     * renderer skips (Core/sgb.c:737), leaving the picture's black. */
+    for (i = 0; i < 32u * 32u; i++)
+        s->gb.sgb->border.map[i] = LE16(0x0300u);
+    GB_set_color_correction_mode(&s->gb, GB_COLOR_CORRECTION_DISABLED);
+    return s;
+}
+
+static gbsc_sameboy *new_side(rt_model model, int hle, const uint8_t *boot_rom,
+                              size_t boot_size, const uint8_t *rom,
+                              size_t rom_size)
 {
     gbsc_sameboy *s;
 
@@ -543,15 +585,16 @@ gbsc_sameboy *gbsc_sameboy_new_model(rt_model model, const uint8_t *boot_rom,
      * enabled and seeded with that value right before the GB_reset() that
      * powers it on; GB_init() resets it too, with the generator off. */
     GB_random_set_enabled(false);
-    GB_init(&s->gb, sameboy_model(model));
+    GB_init(&s->gb, hle ? sameboy_hle_model(model) : sameboy_model(model));
     GB_set_user_data(&s->gb, s);
     GB_set_log_callback(&s->gb, log_nothing);
     GB_set_rgb_encode_callback(&s->gb, rgb_encode);
     GB_set_pixels_output(&s->gb, s->pixels);
     GB_set_palette(&s->gb, &shade_palette);
     GB_set_vblank_callback(&s->gb, on_vblank);
-    s->icd = model == RT_MODEL_SGB || model == RT_MODEL_SGB_PAL
-             || model == RT_MODEL_SGB2;
+    s->icd = !hle
+             && (model == RT_MODEL_SGB || model == RT_MODEL_SGB_PAL
+                 || model == RT_MODEL_SGB2);
     if (s->icd) {
         GB_set_icd_pixel_callback(&s->gb, on_icd_pixel);
         GB_set_icd_hreset_callback(&s->gb, on_icd_hreset);
@@ -678,6 +721,33 @@ int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades)
             shades[y * 160u + x] =
                 s->icd ? s->icd_pixels[y * 160u + x]
                        : (uint8_t)((s->pixels[y * 160u + x] >> 16) & 7u);
+    return 0;
+}
+
+int gbsc_sameboy_picture(gbsc_sameboy *s, uint16_t *colours)
+{
+    uint64_t start = s->ticks, frames = s->frames;
+    size_t i;
+
+    if (!s->frames_mode) {
+        GB_set_execution_callback(&s->gb, NULL);
+        s->frames_mode = 1;
+    }
+    while (s->frames == frames) {
+        if ((s->ticks - start) / 2u > s->budget)
+            return -1;
+        feed_script(s);
+        s->ticks += GB_run(&s->gb);
+    }
+    /* With no colour correction SameBoy scales each 5-bit channel to 8
+     * bits (GB_convert_rgb15, Core/display.c:361-365): its top 5 bits are
+     * the channel. */
+    for (i = 0; i < 256u * 224u; i++) {
+        uint32_t c = s->pixels[i];
+
+        colours[i] = (uint16_t)(((c >> 19) & 0x1Fu) | ((c >> 11) & 0x1Fu) << 5
+                                | ((c >> 3) & 0x1Fu) << 10);
+    }
     return 0;
 }
 

@@ -6,6 +6,8 @@
  * has ended (docs/research/phase-1.md, D5).
  */
 #include "gbc_side.h"
+
+#include "gb/gb_sgb.h"
 #include "script.h"
 
 #include "gb/gb.h"
@@ -40,6 +42,7 @@ struct gbsc_gbc {
     int vblank_seen; /* the vblank callback ran in this step: 1, or 2
                       * with LCDC.7 set */
     gbsc_vblanks vblanks;
+    gb_sgb_t *sgb; /* new_sgb(): the Super Game Boy library is the host */
 };
 
 /* The ICD interface's picture (docs/research/phase-13.md, D7, "Step 4 as
@@ -55,6 +58,8 @@ static void on_icd_pixel(void *user, uint8_t pixel)
     if (g->icd_x < GB_SCREEN_WIDTH && g->icd_y < GB_SCREEN_HEIGHT)
         g->icd_pixels[g->icd_y * GB_SCREEN_WIDTH + g->icd_x] = pixel;
     g->icd_x++;
+    if (g->sgb != NULL)
+        gb_sgb_pixel(g->sgb, pixel);
 }
 
 static void on_icd_hreset(void *user)
@@ -64,6 +69,8 @@ static void on_icd_hreset(void *user)
     g->icd_x = 0u;
     if (++g->icd_y == GB_SCREEN_HEIGHT)
         g->frame_ended = 1;
+    if (g->sgb != NULL)
+        gb_sgb_hreset(g->sgb);
 }
 
 static void on_icd_vreset(void *user)
@@ -72,6 +79,17 @@ static void on_icd_vreset(void *user)
 
     g->icd_x = 0u;
     g->icd_y = 0u;
+    if (g->sgb != NULL)
+        gb_sgb_vreset(g->sgb);
+}
+
+/* The library answers a JOYP write on the four lines, inside the write
+ * (docs/research/phase-13.md, D8). */
+static void on_joyp_write(void *user, uint8_t value)
+{
+    gbsc_gbc *g = user;
+
+    gb_icd_set_joyp(g->gb, gb_sgb_joyp_write(g->sgb, value));
 }
 
 static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
@@ -183,10 +201,33 @@ gbsc_gbc *gbsc_gbc_new_model(rt_model model, const uint8_t *rom,
     return g;
 }
 
+gbsc_gbc *gbsc_gbc_new_sgb(rt_model model, const uint8_t *rom, size_t rom_size,
+                           const uint8_t *boot_rom, size_t boot_size)
+{
+    gbsc_gbc *g = gbsc_gbc_new_model(model, rom, rom_size, boot_rom, boot_size);
+    gb_callbacks cb;
+
+    if (g == NULL || !g->icd || (g->sgb = malloc(sizeof *g->sgb)) == NULL) {
+        gbsc_gbc_free(g);
+        return NULL;
+    }
+    gb_sgb_reset(g->sgb);
+    memset(&cb, 0, sizeof cb);
+    cb.user = g;
+    cb.vblank = on_vblank;
+    cb.icd_pixel = on_icd_pixel;
+    cb.icd_hreset = on_icd_hreset;
+    cb.icd_vreset = on_icd_vreset;
+    cb.joyp_write = on_joyp_write;
+    gb_set_callbacks(g->gb, &cb);
+    return g;
+}
+
 void gbsc_gbc_free(gbsc_gbc *g)
 {
     if (g == NULL)
         return;
+    free(g->sgb);
     free(g->memory);
     free(g->rom);
     free(g);
@@ -234,10 +275,15 @@ static void feed_script(gbsc_gbc *g)
     gb_get_cpu_regs(g->gb, &r);
     if (rt_script_boundary(&g->script, r.pc, gb_clock_count(g->gb)))
         gb_set_joypad(g->gb, g->script.pressed);
-    /* An SGB's lines are its host's: the bench's (common/script.h). */
-    if (g->icd)
+    /* An SGB's lines are its host's: the library's first controller, or
+     * the bench's own host (common/script.h). */
+    if (g->sgb != NULL) {
+        gb_sgb_set_buttons(g->sgb, 0u, g->script.pressed);
+        gb_icd_set_joyp(g->gb, gb_sgb_lines(g->sgb));
+    } else if (g->icd) {
         gb_icd_set_joyp(g->gb, rt_script_host_lines(g->script.pressed,
                                                     gb_peek(g->gb, 0xFF00u)));
+    }
 }
 
 int gbsc_gbc_next(void *ctx, gbsc_entry *out)
@@ -285,6 +331,27 @@ void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades)
     for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
         shades[i] = g->icd ? g->icd_pixels[i]
                            : (uint8_t)g->pixels[i]; /* or GB_PIXEL_LCD_OFF */
+}
+
+int gbsc_gbc_picture(gbsc_gbc *g, uint16_t *colours)
+{
+    /* While the console holds the CPU no core runs (D20). Then to the
+     * core's frame, the vblank callback, instruction by instruction, and
+     * the library's frame after the step that ended it. */
+    if (!gb_sgb_holds_cpu(g->sgb)) {
+        uint64_t start = gb_clock_count(g->gb);
+
+        g->vblank_seen = 0;
+        while (!g->vblank_seen
+               && gb_clock_count(g->gb) - start <= SCRIPT_BUDGET) {
+            feed_script(g);
+            gb_step(g->gb);
+        }
+        if (!g->vblank_seen)
+            return -1;
+    }
+    gb_sgb_frame(g->sgb, colours);
+    return 0;
 }
 
 const gbsc_vblanks *gbsc_gbc_vblanks(const gbsc_gbc *g)

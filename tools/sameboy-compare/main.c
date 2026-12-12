@@ -38,9 +38,17 @@
  * instructions; with it off, how many), and a run with an input script
  * drives the four lines of JOYP as a host with one controller
  * (tools/common/script.h; phase-13.md, D7, "Step 4 as built"). audio
- * refuses the SGB models: it waits for gb-c's library, as the comparison
- * of the composed 256x224 picture against SameBoy's HLE models does
+ * refuses the SGB models: it waits for the library's sound side
  * (phase-13.md, D12, D17).
+ *
+ * sameboy-compare picture --boot-rom FILE (--rom FILE | --synthetic KIND)
+ *     --model sgb|sgb-pal|sgb2 --frames N [--input CLOCK:BUTTON:ACTION]...
+ * SameBoy's HLE Super Game Boy against gb-c's core with the library
+ * src/sgb/ as its host, both from power-on: the composed 256x224 picture
+ * of every frame, in 15-bit colours. SameBoy's start animation and
+ * default border are left out, so both show black until the game draws;
+ * the 209 frames the picture is hidden for run and are not compared
+ * (phase-13.md, D12, D20, "Step 6 as built").
  *
  * KIND is checksum-zero or checksum-nonzero (rom.h), a PPU ROM's
  * name (ppu_rom.h), a dispatch ROM's (dispatch_rom.h), an OAM DMA
@@ -208,6 +216,10 @@ static void usage(void)
           "                        [--output PREFIX] --frames N "
           "[--input CLOCK:BUTTON:press|release]... "
           "[--input-file FILE]\n"
+          "  sameboy-compare picture --boot-rom FILE "
+          "(--rom FILE | --synthetic KIND) [--rom-sha256 HEX]\n"
+          "                          --model sgb|sgb-pal|sgb2 --frames N "
+          "[--input CLOCK:BUTTON:press|release]...\n"
           "  sameboy-compare dump --boot-rom FILE --synthetic KIND "
           "[--output FILE]\n"
           "  sameboy-compare make-rom --synthetic KIND --output FILE\n"
@@ -673,6 +685,104 @@ static int run_frames(const options *o)
         if (rc == 0)
             rc = compare_vblanks(f, gbsc_sameboy_vblanks(sb),
                                  gbsc_gbc_vblanks(gc));
+    }
+    if (rc == 0)
+        printf("no difference in %" PRIu64 " frames\n", o->frames);
+    gbsc_sameboy_free(sb);
+    gbsc_gbc_free(gc);
+    free(sb_px);
+    free(gc_px);
+    free(boot);
+    free(rom);
+    return rc;
+}
+
+/* --- picture -------------------------------------------------------------- */
+
+#define PICTURE_WIDTH  256u
+#define PICTURE_HEIGHT 224u
+#define PICTURE_PIXELS (PICTURE_WIDTH * PICTURE_HEIGHT)
+/* The frames an SGB hides its picture for (docs/research/phase-13.md,
+ * D20): SameBoy draws its own animation in them, gb-c black, so they are
+ * run and not compared. */
+#define PICTURE_HIDDEN 209u
+
+/* Prints the first pixels that differ, each with both colours. */
+static void show_picture_diff(const uint16_t *sb, const uint16_t *gc)
+{
+    unsigned shown = 0;
+    size_t i;
+
+    for (i = 0; i < PICTURE_PIXELS && shown < SHOWN_LINES; i++) {
+        if (sb[i] == gc[i])
+            continue;
+        printf("  column %3u, row %3u: SameBoy $%04X, gb-c $%04X\n",
+               (unsigned)(i % PICTURE_WIDTH), (unsigned)(i / PICTURE_WIDTH),
+               (unsigned)sb[i], (unsigned)gc[i]);
+        shown++;
+    }
+}
+
+/* picture: SameBoy's HLE SGB against gb-c's core with the Super Game Boy
+ * library, both from power-on, on the composed 256x224 picture of every
+ * frame after the hidden ones. */
+static int run_picture(const options *o)
+{
+    uint8_t *boot = NULL, *rom = NULL;
+    size_t boot_size = 0, rom_size = 0;
+    gbsc_sameboy *sb = NULL;
+    gbsc_gbc *gc = NULL;
+    uint16_t *sb_px = NULL, *gc_px = NULL;
+    uint64_t f;
+    size_t i;
+    int rc;
+
+    if (o->boot_rom == NULL || o->frames == 0) {
+        fputs("sameboy-compare: picture needs --boot-rom and --frames\n",
+              stderr);
+        return EXIT_USAGE;
+    }
+    for (i = 0; i < o->script.count; i++) {
+        if (o->script.inputs[i].trigger != RT_TRIGGER_CLOCK) {
+            fputs("sameboy-compare: picture takes clock inputs only\n", stderr);
+            return EXIT_USAGE;
+        }
+    }
+    rc = read_file(o->boot_rom, &boot, &boot_size);
+    if (rc == 0)
+        rc = load_rom(o, &rom, &rom_size);
+    if (rc == 0) {
+        sb = gbsc_sameboy_new_sgb(o->model, boot, boot_size, rom, rom_size);
+        gc = gbsc_gbc_new_sgb(o->model, rom, rom_size, boot, boot_size);
+        sb_px = malloc(PICTURE_PIXELS * sizeof *sb_px);
+        gc_px = malloc(PICTURE_PIXELS * sizeof *gc_px);
+        if (sb == NULL || gc == NULL || sb_px == NULL || gc_px == NULL) {
+            start_error(o);
+            rc = EXIT_USAGE;
+        } else {
+            gbsc_sameboy_set_script(sb, &o->script);
+            gbsc_gbc_set_script(gc, &o->script);
+        }
+    }
+    for (f = 0; rc == 0 && f < o->frames; f++) {
+        if (gbsc_sameboy_picture(sb, sb_px) != 0) {
+            fprintf(stderr,
+                    "sameboy-compare: SameBoy gave no frame %" PRIu64 "\n", f);
+            rc = EXIT_USAGE;
+            break;
+        }
+        if (gbsc_gbc_picture(gc, gc_px) != 0) {
+            fprintf(stderr, "sameboy-compare: gb-c gave no frame %" PRIu64 "\n",
+                    f);
+            rc = EXIT_USAGE;
+            break;
+        }
+        if (f >= PICTURE_HIDDEN
+            && memcmp(sb_px, gc_px, PICTURE_PIXELS * sizeof *sb_px) != 0) {
+            printf("frame %" PRIu64 " differs\n", f);
+            show_picture_diff(sb_px, gc_px);
+            rc = EXIT_DIVERGED;
+        }
     }
     if (rc == 0)
         printf("no difference in %" PRIu64 " frames\n", o->frames);
@@ -1410,6 +1520,8 @@ int main(int argc, char **argv)
         return run_compare(&o);
     if (strcmp(o.command, "frames") == 0)
         return run_frames(&o);
+    if (strcmp(o.command, "picture") == 0)
+        return run_picture(&o);
     if (strcmp(o.command, "audio") == 0
         && (o.model == RT_MODEL_SGB || o.model == RT_MODEL_SGB_PAL
             || o.model == RT_MODEL_SGB2)) {
