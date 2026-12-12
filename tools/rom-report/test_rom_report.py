@@ -244,7 +244,7 @@ Command: `make rom-report REPORT=one`
         self.wrong('model = "MGB"', 'model = "GBC"', "'GBC' is not a model")
         self.wrong('model = "MGB" }', 'model = "MGB", colour = "x" }',
                    "a row needs rom and takes")
-        self.wrong('whole = true', 'whole = true\nphase = 4',
+        self.wrong('whole = true', 'whole = true\nphase = "4"',
                    "unknown key in a family: phase")
         self.wrong('"pending.gb",', '"pending.gb", "pending.gb",',
                    "pending.gb on DMG-B is listed twice")
@@ -284,6 +284,47 @@ Command: `make rom-report REPORT=one`
             code = rom_report.main(["--build", bench.folder])
         self.assertEqual(code, 2)
         self.assertIn("configure the build first", err.getvalue())
+
+
+class ParseListsTest(unittest.TestCase):
+    """The reader used where Python has no tomllib (older than 3.11)."""
+
+    def test_reads_what_tomllib_reads(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        lists = os.path.join(here, "..", "..", "tests", "roms", "reports")
+        texts = [LIST, 'a = "q \\" \\\\ # x" # y\nb = [ ]\nc = [\n"d",\n]\n']
+        for name in sorted(os.listdir(lists)):
+            with open(os.path.join(lists, name), encoding="utf-8") as f:
+                texts.append(f.read())
+        self.assertGreater(len(texts), 6)
+        for text in texts:
+            parsed = rom_report.parse_lists(text)
+            self.assertTrue(parsed)
+            if rom_report.tomllib:
+                self.assertEqual(parsed, rom_report.tomllib.loads(text))
+
+    def test_refuses_the_rest_of_toml(self):
+        for text in ('a = 1', "a = 'x'", '[t]\na = "b"', 'a = "\\n"',
+                     'a = [ "x" "y" ]', 'a = { b = "c", }', 'a = "x',
+                     'a = "x"\na = "y"', 'a.b = "x"', 'a = ', 'a = ['):
+            with self.subTest(text=text):
+                with self.assertRaises(rom_report.ListSyntaxError):
+                    rom_report.parse_lists(text)
+
+    def test_a_report_without_tomllib(self):
+        saved = rom_report.tomllib
+        rom_report.tomllib = None
+        self.addCleanup(setattr, rom_report, "tomllib", saved)
+        with tempfile.TemporaryDirectory() as folder:
+            bench = Bench(folder)
+            code, _, err = bench.run()
+            self.assertEqual(code, 0, err)
+            self.assertIn("# Test Report: one (3/9)",
+                          bench.read("one", "test-report.md"))
+        with tempfile.TemporaryDirectory() as folder:
+            code, _, err = Bench(folder, lists=LIST + "x = 1\n").run()
+            self.assertEqual(code, 2)
+            self.assertIn("one.toml: line", err)
 
 
 class RepositoryListsTest(unittest.TestCase):

@@ -41,8 +41,7 @@ test:
 	cmake --build build/dev
 	ctest --test-dir build/dev --parallel 8
 
-# Only gb-romtest is built: every test of a report's row runs it. The
-# script needs Python 3.11 or newer.
+# Only gb-romtest is built: every test of a report's row runs it.
 rom-report:
 	cmake --preset release
 	cmake --build build/release --target gb-romtest --parallel

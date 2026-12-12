@@ -59,8 +59,12 @@ left it (a regression), 2 on a usage error or a list that is wrong: an
 unknown key or model, a row twice, a row with no test and no missing, a
 row with missing that a test now runs, a ROM a verified source does not
 hold, a ROM under a whole family's root that no row names; or when the
-tests could not be run. With --inventory and --junit the tests are not run: the two files
-are CTest's listing and results (the script's own tests use them).
+tests could not be run. With --inventory and --junit the tests are not
+run: the two files are CTest's listing and results (the script's own
+tests use them).
+
+Python 3.9 or newer, standard library only: where tomllib is missing
+(older than 3.11) the lists are read by parse_lists().
 """
 
 import argparse
@@ -76,8 +80,8 @@ import xml.etree.ElementTree as ET
 
 try:
     import tomllib
-except ModuleNotFoundError:  # Python older than 3.11
-    sys.exit("rom_report.py needs Python 3.11 or newer (tomllib)")
+except ModuleNotFoundError:  # Python older than 3.11: parse_lists() below
+    tomllib = None
 
 # The models a row may name: the core's (include/gb/gb.h) and those of the
 # phases to come, written as the hardware is called.
@@ -92,6 +96,101 @@ EMOJI = {"pass": "✅", "fail": "❌", "info": "ℹ️"}
 REGEX_LIMIT = 8000
 
 
+class ListSyntaxError(ValueError):
+    """A list parse_lists() cannot read."""
+
+
+_TOKEN = re.compile(r"""
+    \s+ | \#[^\n]* | (?P<header>\[\[[A-Za-z_-]+\]\]) |
+    (?P<string>"(?:[^"\\\n]|\\["\\])*") | (?P<word>[A-Za-z_-]+) |
+    (?P<mark>[=,{}\[\]])""", re.VERBOSE)
+
+
+def parse_lists(text):
+    """Reads the part of TOML the lists use, where tomllib is missing.
+
+    macOS's own Python is 3.9. Keys are bare; values are basic strings on
+    one line, with only \\" and \\\\ escaped, true, false, arrays and
+    inline tables; a table is an [[array of tables]] header. Anything else
+    is refused, so a list both readers accept reads the same in both (the
+    script's tests compare them on the repository's lists).
+    """
+    tokens = []
+    position = 0
+    while position < len(text):
+        match = _TOKEN.match(text, position)
+        if not match:
+            line = text.count("\n", 0, position) + 1
+            raise ListSyntaxError(f"line {line}: not the TOML the lists "
+                                  "use (rom_report.py, parse_lists)")
+        position = match.end()
+        if match.lastgroup:
+            tokens.append((match.lastgroup, match.group(match.lastgroup)))
+    tokens.reverse()
+
+    def take(kind=None, text=None):
+        if not tokens:
+            raise ListSyntaxError("the list ends in the middle of a value")
+        token = tokens.pop()
+        if (kind and token[0] != kind) or (text and token[1] != text):
+            raise ListSyntaxError(f"unexpected {token[1]}")
+        return token[1]
+
+    def value():
+        kind, word = tokens.pop() if tokens else ("end", "")
+        if kind == "string":
+            return re.sub(r"\\(.)", r"\1", word[1:-1])
+        if kind == "word" and word in ("true", "false"):
+            return word == "true"
+        if word == "[":
+            items = []
+            while tokens and tokens[-1][1] != "]":
+                items.append(value())
+                if tokens and tokens[-1][1] == ",":
+                    tokens.pop()
+                elif not tokens or tokens[-1][1] != "]":
+                    raise ListSyntaxError("an array wants , or ]")
+            take("mark", "]")
+            return items
+        if word == "{":
+            table = {}
+            while True:
+                pair(table)
+                if take("mark") == "}":
+                    return table
+                if tokens and tokens[-1][1] == "}":
+                    raise ListSyntaxError("an inline table ends with no ,")
+        raise ListSyntaxError(f"unexpected {word or 'end of the list'}")
+
+    def pair(table):
+        key = take("word")
+        take("mark", "=")
+        if key in table:
+            raise ListSyntaxError(f"{key} is given twice")
+        table[key] = value()
+
+    data = {}
+    table = data
+    while tokens:
+        if tokens[-1][0] == "header":
+            table = {}
+            data.setdefault(tokens.pop()[1][2:-2], []).append(table)
+        else:
+            pair(table)
+    return data
+
+
+def read_toml(path):
+    if tomllib:
+        with open(path, "rb") as f:
+            return tomllib.load(f)
+    with open(path, encoding="utf-8") as f:
+        try:
+            return parse_lists(f.read())
+        except ListSyntaxError as error:
+            raise ListError(f"{path}: {error}") from error
+
+
 class ListError(Exception):
     """A report list that is wrong."""
 
@@ -103,8 +202,7 @@ class ToolError(Exception):
 def load_lists(directory, only=None):
     """Reads reports.toml and each report's list: [(id, [family])]."""
     index_path = os.path.join(directory, "reports.toml")
-    with open(index_path, "rb") as f:
-        index = tomllib.load(f)
+    index = read_toml(index_path)
     if set(index) != {"reports"} or not isinstance(index["reports"], list):
         raise ListError(f"{index_path}: expected reports = [\"<id>\", ...]")
     ids = index["reports"]
@@ -117,8 +215,7 @@ def load_lists(directory, only=None):
         if only and report_id not in only:
             continue
         path = os.path.join(directory, report_id + ".toml")
-        with open(path, "rb") as f:
-            data = tomllib.load(f)
+        data = read_toml(path)
         if set(data) != {"family"}:
             raise ListError(f"{path}: expected [[family]] tables only")
         families = [parse_family(path, table) for table in data["family"]]
@@ -545,7 +642,7 @@ def main(argv):
     try:
         reports = load_lists(args.lists, args.report)
         match_rows(reports, load_tests(tests_path), rom_dir)
-    except (ListError, OSError, tomllib.TOMLDecodeError) as error:
+    except (ListError, OSError, ValueError) as error:
         print(f"rom_report.py: {error}", file=sys.stderr)
         return 2
 
