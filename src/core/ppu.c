@@ -938,6 +938,28 @@ static void fifo_start(gb_ppu *p)
     p->obj_run_fetched = 0u;
 }
 
+/* The ICD interface, an SGB's line for its host (phase-13.md, D7): the
+ * 160 pixels in the order they left, then the horizontal reset. SameBoy
+ * hands each pixel over as it leaves the FIFO (icd_pixel_callback,
+ * display.c:790-794) and resets as the line ends (:2147); here both come
+ * as mode 3 ends, from the framebuffer's row, so the hot loop gains no
+ * branch and a host sees the same calls in the same order. With no
+ * framebuffer lent there are no pixels to hand over, only the reset. */
+static void icd_line(gb_core_t *gb)
+{
+    const gb_callbacks *cb = &gb->callbacks;
+    unsigned x;
+
+    if (cb->icd_pixel != NULL && gb->framebuffer != NULL) {
+        const gb_pixel *row = &gb->framebuffer[gb->ppu.line * GB_SCREEN_WIDTH];
+
+        for (x = 0; x < GB_SCREEN_WIDTH; x++)
+            cb->icd_pixel(cb->user, (uint8_t)row[x]);
+    }
+    if (cb->icd_hreset != NULL)
+        cb->icd_hreset(cb->user);
+}
+
 /* Mode 3 has drawn its 160th pixel (display.c:2044-2087). Columns the
  * horizontal desync left unwritten repeat the last one written. The window
  * line counter starts over after line 143; on a DMG, with WY matched,
@@ -954,6 +976,9 @@ static void mode3_end(gb_core_t *gb)
         for (; p->lcd_x < GB_SCREEN_WIDTH; p->lcd_x++)
             row[p->lcd_x] = p->lcd_x > 0u ? row[p->lcd_x - 1u] : 0u;
     }
+    if (gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
+        || gb->model == GB_MODEL_SGB2)
+        icd_line(gb);
     p->mode = 0u;
     p->drawing = 2u;
     if (p->line == VISIBLE_LINES - 1u)
@@ -1166,8 +1191,14 @@ static void start_line(gb_core_t *gb)
 
     p->dot = 0u;
     p->first_line = 0u;
-    if (++p->line == FRAME_LINES)
+    if (++p->line == FRAME_LINES) {
         start_frame(p);
+        /* The SGB's vertical reset, as line 153 ends (display.c:2247). */
+        if (gb->callbacks.icd_vreset != NULL
+            && (gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
+                || gb->model == GB_MODEL_SGB2))
+            gb->callbacks.icd_vreset(gb->callbacks.user);
+    }
     if (p->line >= VISIBLE_LINES)
         compare_ly(gb, 0u, 0u);
     else

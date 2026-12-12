@@ -217,18 +217,27 @@ typedef struct gb_callbacks {
      * docs/research/phase-7.md, D9, D16. */
     void (*rumble)(void *user, int on, uint64_t clock);
 
-    /* --- ICD (Super Game Boy) interface, reserved for the bsnes plugin -----
-     * Mirrors SameBoy's GB_icd_*_callback_t (Core/gb.h). Not implemented
-     * before phase 13; setting them earlier has no effect. */
+    /* --- ICD (Super Game Boy) interface ----------------------------------
+     * How an SGB model meets its host, the Super Game Boy library
+     * (gb/gb_sgb.h) or the bsnes plugin. Mirrors SameBoy's
+     * GB_icd_*_callback_t on its _NO_SFC models (Core/gb.h). Called on
+     * the SGB models only (GB_MODEL_SGB_NTSC, _SGB_PAL, _SGB2); on any
+     * other model they are never called (docs/research/phase-13.md, D7). */
 
-    /* One pixel left the PPU; pixel is the 2-bit shade index (0-3). */
+    /* One pixel of a line; pixel is the 2-bit shade index (0-3). As a
+     * visible line's mode 3 ends the core hands over its 160 pixels, left
+     * to right, and then calls icd_hreset. The pixels are read from the
+     * framebuffer, so a host that wants them lends one
+     * (gb_set_framebuffer()). */
     void (*icd_pixel)(void *user, uint8_t pixel);
-    /* Horizontal reset: the PPU finished a line. */
+    /* Horizontal reset: the PPU finished drawing a line. 144 per frame. */
     void (*icd_hreset)(void *user);
-    /* Vertical reset: the PPU started a new frame. */
+    /* Vertical reset: line 153 ended and the PPU starts a new frame. */
     void (*icd_vreset)(void *user);
-    /* The game wrote value to P1 ($FF00). SGB command packets travel over
-     * the P14/P15 lines (Pan Docs, "SGB Command Packet"). */
+    /* The game wrote value to P1 ($FF00), on every write, changed or not.
+     * SGB command packets travel over the P14/P15 lines (Pan Docs, "SGB
+     * Command Packet"). From inside this one the host may also call
+     * gb_icd_set_joyp(), as an SGB answers a write. */
     void (*joyp_write)(void *user, uint8_t value);
 } gb_callbacks;
 
@@ -355,7 +364,8 @@ void gb_request_stop(gb_core_t *gb);
 
 /* --- Input ---------------------------------------------------------------- */
 
-/* Sets the buttons currently pressed (GB_BUTTON_* bits). */
+/* Sets the buttons currently pressed (GB_BUTTON_* bits). No effect on an
+ * SGB model, whose lines its host drives (gb_icd_set_joyp()). */
 void gb_set_joypad(gb_core_t *gb, uint8_t pressed);
 
 /* --- Video ------------------------------------------------------------------
@@ -364,8 +374,9 @@ void gb_set_joypad(gb_core_t *gb, uint8_t pressed);
  * straight at texture memory with no extra copy. Unlike SameBoy, pixels are
  * raw gb_pixel values, not colours (no rgb_encode step inside the core).
  * The core writes pixels as the PPU produces them, so the buffer holds a
- * complete frame only at the vblank callback. NULL: no picture is written
- * (for hosts that only use ICD pixels). */
+ * complete frame only at the vblank callback. NULL: no picture is written,
+ * and an SGB model hands no ICD pixels over, which it reads from this
+ * buffer. */
 void gb_set_framebuffer(gb_core_t *gb, gb_pixel *pixels);
 
 /* Debug layer switches (docs/research/debug-layers.md; phase-9.md, D16).
@@ -408,10 +419,14 @@ uint64_t gb_clock_count(const gb_core_t *gb);
 uint8_t gb_mixer_value(const gb_core_t *gb, gb_audio_what what);
 int gb_motor_line(const gb_core_t *gb);
 
-/* --- ICD input (Super Game Boy), reserved for phase 13 -------------------- */
+/* --- ICD input (Super Game Boy) ------------------------------------------- */
 
-/* Drives the P10-P13 input lines as the SGB does (SameBoy:
- * GB_icd_set_joyp). */
+/* Drives the P10-P13 input lines, the low four bits of value, 0 = low, as
+ * the SGB's host does (SameBoy: GB_icd_set_joyp): JOYP reads them at once,
+ * and a line going from high to low requests the joypad interrupt. An SGB
+ * model has no other lines: gb_set_joypad() has no effect on it, and the
+ * lines are all high until the host first drives them. No effect on a
+ * model that is not an SGB (docs/research/phase-13.md, D7). */
 void gb_icd_set_joyp(gb_core_t *gb, uint8_t value);
 
 #ifdef __cplusplus

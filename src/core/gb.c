@@ -548,9 +548,7 @@ int gb_motor_line(const gb_core_t *gb)
     return gb_cart_motor(&gb->cart) != 0u;
 }
 
-/* ICD: phase 13. */
 void gb_icd_set_joyp(gb_core_t *gb, uint8_t value)
 {
-    (void)gb;
-    (void)value;
+    gb_joypad_host_lines(gb, value);
 }
