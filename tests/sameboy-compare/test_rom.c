@@ -378,12 +378,13 @@ static void test_icd_rom(gbt_ctx *t)
 }
 
 /* The SGB command ROMs (sgb_rom.c): the header a Super Game Boy asks for,
- * the entry point, a table that starts with a wait and ends, the bytes
+ * the entry point, a table that ends before the data blocks, the bytes
  * the same on every call, and an unknown name refused untouched. */
 static void test_sgb_rom(gbt_ctx *t)
 {
-    static const char *const names[] = {"sgb-palettes", "sgb-attributes",
-                                        "sgb-mask"};
+    static const char *const names[] = {
+        "sgb-palettes", "sgb-attributes",  "sgb-mask",        "sgb-transfers",
+        "sgb-border",   "sgb-title-zelda", "sgb-title-kirby", "sgb-title-none"};
     static uint8_t x[GBSC_ROM_SIZE], y[GBSC_ROM_SIZE];
     size_t n, at;
 
@@ -396,15 +397,20 @@ static void test_sgb_rom(gbt_ctx *t)
         GBT_CHECK(t, gbsc_make_sgb_rom(y, names[n]) == 0);
         GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
         GBT_CHECK(t, x[0x0100] == 0x00u && x[0x0101] == 0xC3u);
-        GBT_CHECK(t, x[0x0146] == 0x03u && x[0x014B] == 0x33u);
+        /* SGB functions, but for the ROMs with a title of their own. */
+        GBT_CHECK(t, n >= 5u ? x[0x0146] == 0x00u
+                             : x[0x0146] == 0x03u && x[0x014B] == 0x33u);
         GBT_CHECK(t, x[0x014D] == header_checksum(x));
-        GBT_CHECK(t, x[0x0400] == 3u && x[0x0401] == 100u);
-        for (at = 0x0400u; at < GBSC_ROM_SIZE - 17u && x[at] != 0u;) {
-            GBT_CHECK(t, x[at] <= 3u);
+        /* The stripes shown, then 100 frames. */
+        GBT_CHECK(t, x[0x0400] == 4u && x[0x0402] == 0x70u);
+        GBT_CHECK(t, x[0x0403] == 3u && x[0x0404] == 100u);
+        GBT_CHECK(t, x[0x7000] == 0x33u && x[0x7FFF] == 0x0Fu);
+        for (at = 0x0400u; at < 0x1000u && x[at] != 0u;) {
+            GBT_CHECK(t, x[at] <= 4u);
             packets += x[at] == 1u;
-            at += x[at] == 1u ? 17u : 2u;
+            at += x[at] == 1u ? 17u : x[at] == 4u ? 3u : 2u;
         }
-        GBT_CHECK(t, x[at] == 0u && packets > 10u);
+        GBT_CHECK(t, at < 0x1000u && packets >= 2u);
     }
     GBT_CHECK(t, gbsc_make_sgb_rom(x, "icd-lcd-off") == -1);
     GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
