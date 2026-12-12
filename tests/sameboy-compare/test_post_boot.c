@@ -230,6 +230,10 @@ static void check_against(gbt_ctx *t, gb_model model, gbsc_rom_kind kind,
                     (unsigned)gb_peek(b->gb, addr), want.io[i]);
     }
     GBT_CHECK(t, gb_peek(b->gb, 0xFFFFu) == want.ie);
+    /* JOYP's select lines, bits 5-4: low after a DMG's boot ROM, which
+     * never writes them, and both high after an SGB's, whose last packet
+     * ends with them released (SameBoy's dump reads $3F there). */
+    GBT_CHECK(t, (gb_peek(b->gb, 0xFF00u) & 0x30u) == (want.io[0] & 0x30u));
     /* The frame sequencer and the lengths (D15; D22, third step), the
      * pulse channels and their envelope (fourth step), CH1's sweep (fifth
      * step), CH3 (sixth step), CH4 (seventh step). */

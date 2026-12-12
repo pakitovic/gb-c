@@ -543,7 +543,9 @@ does for F on the DMG: `sgb_boot_packets()` writes the packets to WRAM
 and returns the delay, which runs the counter, the PPU's dot and CH4's
 alignment on. `test_boot_handoff@sgb`, `@sgb-pal` and `@sgb2` hold the
 reset to gb-c's own run of the boot ROM for a header at each of the
-eight times, WRAM included. The packets are not sent to anyone at a
+eight times and for one with nearly every bit set, WRAM included. VRAM
+and the stack bytes below `$FFFE` are not reproduced, as on the DMG-B
+(phase 4, D9). The packets are not sent to anyone at a
 start with no boot ROM: the library gets the header by a call (D9).
 
 **The state at `$0100`**, each unit's in its own reset, from SameBoy's
@@ -555,7 +557,8 @@ serial clock low; `JOYP` with both select lines high, as the boot ROM's
 last packet leaves them; `NR52` = `$F0`, since this boot ROM plays no
 tone, with `NR14` = `$07` and CH1 never triggered. The SGB PAL is the
 SGB NTSC but for its rate: `test_state` runs both and finds their states
-equal but for the model.
+equal but for the model, and `sameboy_compare_sgb-pal_boot_rom_*` holds
+its boot to SameBoy's PAL model.
 
 **What stays red, by name.** SameSuite's two `sgb/` ROMs and
 `sgb-ext-test` wait for the library (step 5; `GB_ROM_PENDING`). The three

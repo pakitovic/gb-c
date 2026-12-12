@@ -100,6 +100,18 @@ foreach(model sgb sgb2)
   endif()
 endforeach()
 
+# The SGB on a PAL Super NES runs the SGB's boot ROM and differs from it
+# only in its rate, which nothing in the core reads but the cartridge
+# clocks: one trace of the boot ROM holds that to SameBoy's PAL model.
+gb_rom_source_status(sgb-boot-rom gb_sc_sgb_boot_dir gb_sc_sgb_boot_status)
+foreach(kind zero nonzero)
+  gb_sc_sgb_test(sgb-pal sameboy_compare_sgb-pal_boot_rom_checksum_${kind}
+    "^no divergence in 2300000 instructions"
+    sameboy-compare compare --synthetic checksum-${kind} --from 0000
+    --max-instructions 2300000 --model sgb-pal
+    --boot-rom "${gb_sc_sgb_boot_dir}/sgb_boot.bin")
+endforeach()
+
 # The SGB2's OAM corruption reads, pending the third step (M3 i): the
 # entry where gb-c, reading as the DMG-B, first leaves SameBoy's SGB2.
 set(gb_sc_sgb_first_difference

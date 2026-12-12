@@ -62,6 +62,10 @@ static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
  * handoff: right after gb_reset() without it; with it, after the gb_step()
  * whose instruction callback reports $0100, so the opcode there (NOP in
  * the synthetic ROMs, rom.h) has run. */
+/* In place of a licensee byte: every byte the SGB's boot ROM sends set to
+ * $FF, but for the cartridge's type and sizes, which the loader reads. */
+#define HEADER_FULL 0x100u
+
 static bench *bench_at_handoff(gbsc_rom_kind kind, unsigned licensee,
                                int with_boot_rom)
 {
@@ -74,6 +78,10 @@ static bench *bench_at_handoff(gbsc_rom_kind kind, unsigned licensee,
     /* The licensee code's first byte, which no DMG boot ROM reads (it
      * is outside the checksum) and the SGB's sends. */
     b->rom[0x0144] = (uint8_t)licensee;
+    if (licensee == HEADER_FULL) {
+        memset(&b->rom[0x0104], 0xFF, 0x0147u - 0x0104u);
+        memset(&b->rom[0x014A], 0xFF, 0x0150u - 0x014Au);
+    }
     b->memory = malloc(gb_core_size());
     if (b->memory == NULL
         || gb_init(b->memory, gb_core_size(), model, &b->gb) != GB_OK
@@ -250,6 +258,15 @@ static void test_sgb_header_bits(gbt_ctx *t)
             check_handoff_header(t, GBSC_ROM_CHECKSUM_ZERO, licensees[i]);
 
         GBT_CHECK(t, clocks == 1955904u + 4u * i);
+    }
+    /* A header far from the empty one, with most of its bits set: the
+     * packets' 1 bits gain thousands of clocks, and the wait for line 144
+     * still takes back all but their count modulo 8. */
+    {
+        uint64_t clocks =
+            check_handoff_header(t, GBSC_ROM_CHECKSUM_ZERO, HEADER_FULL);
+
+        GBT_CHECK(t, clocks == 1955932u);
     }
 }
 
