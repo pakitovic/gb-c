@@ -331,6 +331,12 @@ static void test_joypad_roms(gbt_ctx *t)
     GBT_CHECK(t, memchr(x + 0x0150, 0x40, 0x40) != NULL);
     GBT_CHECK(t, memchr(x + 0x0150, 0x49, 0x40) != NULL);
     GBT_CHECK(t, x[0x0060] == 0xF0u && x[0x0061] == 0x0Fu);
+    /* joypad-dispatch-select is the first with XOR A; LDH (JOYP),A put
+     * before it. */
+    GBT_CHECK(t, gbsc_make_joypad_rom(y, gbsc_joypad_rom_name(2)) == 0);
+    GBT_CHECK(t, y[0x0150] == 0xAFu && y[0x0151] == 0xE0u && y[0x0152] == 0u);
+    GBT_CHECK(t, memcmp(y + 0x0153, x + 0x0150, 0x60) == 0);
+    GBT_CHECK(t, y[0x014D] == header_checksum(y));
     GBT_CHECK(t, gbsc_make_joypad_rom(x, "dispatch-vector") == -1);
     GBT_CHECK(t, gbsc_make_joypad_rom(x, "checksum-zero") == -1);
 }

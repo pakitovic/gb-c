@@ -34,7 +34,42 @@ struct gbsc_gbc {
     gbsc_audio_log *audio; /* set_audio(): where the changes go */
     gb_audio_t *pcm;       /* set_pcm(): the output module fed */
     gb_pixel pixels[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
+    int icd; /* an SGB model: the picture is the ICD's */
+    unsigned icd_x, icd_y;
+    uint8_t icd_pixels[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
 };
+
+/* The ICD interface's picture (docs/research/phase-13.md, D7, "Step 4 as
+ * built"): a pixel goes to the column and row the two resets count, and
+ * the frame is whole at the 144th horizontal reset since the vertical one.
+ * That is the host's frame, the one SameBoy's own SGB keeps
+ * (current_lcd_line, Core/display.c:2143-2150, 2245): it is not the vblank
+ * callback's, which on an SGB a screen turned off and on again moves. */
+static void on_icd_pixel(void *user, uint8_t pixel)
+{
+    gbsc_gbc *g = user;
+
+    if (g->icd_x < GB_SCREEN_WIDTH && g->icd_y < GB_SCREEN_HEIGHT)
+        g->icd_pixels[g->icd_y * GB_SCREEN_WIDTH + g->icd_x] = pixel;
+    g->icd_x++;
+}
+
+static void on_icd_hreset(void *user)
+{
+    gbsc_gbc *g = user;
+
+    g->icd_x = 0u;
+    if (++g->icd_y == GB_SCREEN_HEIGHT)
+        g->frame_ended = 1;
+}
+
+static void on_icd_vreset(void *user)
+{
+    gbsc_gbc *g = user;
+
+    g->icd_x = 0u;
+    g->icd_y = 0u;
+}
 
 static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
 {
@@ -64,7 +99,8 @@ static void on_vblank(void *user)
 {
     gbsc_gbc *g = user;
 
-    g->frame_ended = 1;
+    if (!g->icd)
+        g->frame_ended = 1;
 }
 
 static void on_audio(void *user, uint64_t clock, gb_audio_what what,
@@ -127,6 +163,15 @@ gbsc_gbc *gbsc_gbc_new_model(rt_model model, const uint8_t *rom,
     cb.instruction = on_instruction;
     cb.vblank = on_vblank;
     cb.audio = on_audio;
+    g->icd = model == RT_MODEL_SGB || model == RT_MODEL_SGB_PAL
+             || model == RT_MODEL_SGB2;
+    if (g->icd) {
+        cb.icd_pixel = on_icd_pixel;
+        cb.icd_hreset = on_icd_hreset;
+        cb.icd_vreset = on_icd_vreset;
+        /* The core takes the ICD's pixels from the framebuffer. */
+        gb_set_framebuffer(g->gb, g->pixels);
+    }
     gb_set_callbacks(g->gb, &cb);
     gb_reset(g->gb);
     g->budget = DEFAULT_BUDGET;
@@ -185,6 +230,10 @@ static void feed_script(gbsc_gbc *g)
     gb_get_cpu_regs(g->gb, &r);
     if (rt_script_boundary(&g->script, r.pc, gb_clock_count(g->gb)))
         gb_set_joypad(g->gb, g->script.pressed);
+    /* An SGB's lines are its host's: the bench's (common/script.h). */
+    if (g->icd)
+        gb_icd_set_joyp(g->gb, rt_script_host_lines(g->script.pressed,
+                                                    gb_peek(g->gb, 0xFF00u)));
 }
 
 int gbsc_gbc_next(void *ctx, gbsc_entry *out)
@@ -208,20 +257,26 @@ void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades)
     size_t i;
 
     gb_set_framebuffer(g->gb, g->pixels);
-    if (g->script.count == 0u) {
+    if (g->script.count == 0u && !g->icd) {
         gb_run_frame(g->gb);
     } else {
         /* Instruction by instruction, so an input lands at the boundary
          * it names, up to the vblank event where gb_run_frame() returns
-         * (gb/gb.h; tools/gb-romtest/main.c runs its frames the same way). */
+         * (gb/gb.h; tools/gb-romtest/main.c runs its frames the same way),
+         * or on an SGB up to the host's frame, which is given up after
+         * SameBoy's side's budget if the screen stays off. */
+        uint64_t start = gb_clock_count(g->gb);
+
         g->frame_ended = 0;
-        while (!g->frame_ended) {
+        while (!g->frame_ended
+               && gb_clock_count(g->gb) - start <= SCRIPT_BUDGET) {
             feed_script(g);
             gb_step(g->gb);
         }
     }
     for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
-        shades[i] = (uint8_t)g->pixels[i]; /* 0-3, or GB_PIXEL_LCD_OFF */
+        shades[i] = g->icd ? g->icd_pixels[i]
+                           : (uint8_t)g->pixels[i]; /* or GB_PIXEL_LCD_OFF */
 }
 
 size_t gbsc_gbc_battery_size(const gbsc_gbc *g)

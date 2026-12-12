@@ -31,10 +31,14 @@
  * DMG-B when not given. SameBoy emulates no DMG-0 and no DMG-C, so those
  * names are refused (tools/common/model.h; docs/research/phase-12.md, D4,
  * D12). On an SGB model SameBoy is its _NO_SFC model, the Game Boy side
- * alone, for the trace comparisons (compare, dump). frames and audio
- * refuse the SGB models: they wait for gb-c's library and the comparison
- * of the composed 256x224 picture against SameBoy's HLE models, which
- * come with their steps of phase 13 (phase-13.md, D12, D17).
+ * alone (compare, dump). frames then compares the picture the ICD
+ * interface hands over, 160x144 shades, a frame being whole at the 144th
+ * horizontal reset since the vertical one, and a run with an input script
+ * drives the four lines of JOYP as a host with one controller
+ * (tools/common/script.h; phase-13.md, D7, "Step 4 as built"). audio
+ * refuses the SGB models: it waits for gb-c's library, as the comparison
+ * of the composed 256x224 picture against SameBoy's HLE models does
+ * (phase-13.md, D12, D17).
  *
  * KIND is checksum-zero or checksum-nonzero (rom.h), a PPU ROM's
  * name (ppu_rom.h), a dispatch ROM's (dispatch_rom.h), an OAM DMA
@@ -1378,15 +1382,14 @@ int main(int argc, char **argv)
         return run_compare(&o);
     if (strcmp(o.command, "frames") == 0)
         return run_frames(&o);
-    if ((strcmp(o.command, "frames") == 0 || strcmp(o.command, "audio") == 0)
+    if (strcmp(o.command, "audio") == 0
         && (o.model == RT_MODEL_SGB || o.model == RT_MODEL_SGB_PAL
             || o.model == RT_MODEL_SGB2)) {
-        /* SameBoy's picture on an SGB is 256x224, which frames does not
-         * read yet, and neither side has its Super NES half here. */
-        fprintf(stderr,
-                "sameboy-compare: %s does not take the SGB models yet "
-                "(docs/research/phase-13.md, D12)\n",
-                o.command);
+        /* Neither side has its Super NES half here, which holds the
+         * sound until its start ends (docs/research/phase-13.md, D20). */
+        fputs("sameboy-compare: audio does not take the SGB models yet "
+              "(docs/research/phase-13.md, D12)\n",
+              stderr);
         return EXIT_USAGE;
     }
     if (strcmp(o.command, "battery") == 0)

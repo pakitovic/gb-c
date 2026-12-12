@@ -233,6 +233,22 @@ static void test_pending_bookkeeping(gbt_ctx *t)
 }
 
 /* An empty script never changes the buttons. */
+/* The bench's host for the SGB models (script.h): the lines of the rows
+ * JOYP selects, low where a button is held; all high with no row, the
+ * first player's answer. Right is bit 0 of the d-pad's row and A of the
+ * buttons'. */
+static void test_host_lines(gbt_ctx *t)
+{
+    const uint8_t held = 0x01u | 0x80u | 0x20u; /* Right, Start, B */
+
+    GBT_CHECK(t, rt_script_host_lines(held, 0xEFu) == 0x0Eu); /* d-pad */
+    GBT_CHECK(t, rt_script_host_lines(held, 0xDFu) == 0x05u); /* buttons */
+    GBT_CHECK(t, rt_script_host_lines(held, 0xCFu) == 0x04u); /* both */
+    GBT_CHECK(t, rt_script_host_lines(held, 0xFFu) == 0x0Fu); /* none */
+    GBT_CHECK(t, rt_script_host_lines(0x00u, 0xC0u) == 0x0Fu);
+    GBT_CHECK(t, rt_script_host_lines(0xFFu, 0x00u) == 0x00u);
+}
+
 static void test_empty(gbt_ctx *t)
 {
     static rt_script s;
@@ -276,6 +292,7 @@ int main(void)
         {"out_of_order", test_out_of_order},
         {"opcode_inputs", test_opcode_inputs},
         {"pending_bookkeeping", test_pending_bookkeeping},
+        {"host_lines", test_host_lines},
         {"empty", test_empty},
         {"resume", test_resume},
     };

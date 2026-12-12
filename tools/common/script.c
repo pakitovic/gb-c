@@ -96,6 +96,17 @@ void rt_script_resume(rt_script *s, uint64_t origin)
     s->rescan = 1;
 }
 
+uint8_t rt_script_host_lines(uint8_t pressed, uint8_t joyp)
+{
+    unsigned low = 0u;
+
+    if (!(joyp & 0x10u)) /* the d-pad */
+        low |= pressed & 0x0Fu;
+    if (!(joyp & 0x20u)) /* A, B, Select, Start */
+        low |= (unsigned)pressed >> 4;
+    return (uint8_t)(~low & 0x0Fu);
+}
+
 int rt_script_boundary(rt_script *s, uint16_t pc, uint64_t clock)
 {
     uint8_t before = s->pressed;
