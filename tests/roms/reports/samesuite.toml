@@ -87,6 +87,6 @@ rows = [
   { rom = "dma/hdma_mode0.gb", missing = "missing CGB" },
   { rom = "interrupt/ei_delay_halt.gb", model = "DMG-B" },
   { rom = "ppu/blocking_bgpi_increase.gb", missing = "missing CGB" },
-  { rom = "sgb/command_mlt_req.gb", model = "SGB", missing = "missing SGB" },
-  { rom = "sgb/command_mlt_req_1_incrementing.gb", model = "SGB", missing = "missing SGB" },
+  { rom = "sgb/command_mlt_req.gb", model = "SGB" },
+  { rom = "sgb/command_mlt_req_1_incrementing.gb", model = "SGB" },
 ]
