@@ -67,7 +67,7 @@ void gb_oam_bug_write(gb_core_t *gb)
  *     copied over prev2 and prev4;
  * and then prev is copied over the row, and row $80 over row $00. The
  * MGB's branches are marked where they differ (docs/research/phase-12.md,
- * M3, c to e); the SGB2's wait for its phase (D7). */
+ * M3, c to e), and the SGB2's (docs/research/phase-13.md, M3, i). */
 static uint8_t oam_bug_tertiary(uint8_t row, uint8_t a, uint8_t b, uint8_t c,
                                 uint8_t d, uint8_t e)
 {
@@ -112,6 +112,22 @@ void gb_oam_bug_read(gb_core_t *gb)
             oam[row - 8u + i] =
                 oam_bug_tertiary(0x60u, cur, prev_2, prev, oam[row - 16u + i],
                                  oam[row - 32u + i]);
+        } else if (kind == 0x00u && gb->model == GB_MODEL_SGB2) {
+            /* The SGB2 (memory.c:211-230; docs/research/phase-13.md, M3,
+             * i): bitwise_glitch_tertiary_read_2 on rows $20, $60 and
+             * $80, and on row $40 bitwise_glitch_quaternary_read_sgb2,
+             * which also meets OAM's first word and prev2[1]. */
+            uint8_t prev2 = oam[row - 16u + i];
+            uint8_t prev4 = oam[row - 32u + i];
+
+            if (row == 0x40u)
+                oam[row - 8u + i] =
+                    (uint8_t)((prev & (prev4 | prev2 | prev_2 | (oam[i] & cur)))
+                              | (prev_2 & prev2 & prev4
+                                 & (cur | oam[i] | ~oam[row - 14u + i])));
+            else
+                oam[row - 8u + i] =
+                    oam_bug_tertiary(0x20u, cur, prev_2, prev, prev2, prev4);
         } else if (kind == 0x00u && row == 0x40u) {
             /* bitwise_glitch_quaternary_read_dmg, which SameBoy's author
              * found non-deterministic on their DMG and takes from "the
@@ -188,10 +204,14 @@ void gb_oam_bug_edge_read(gb_core_t *gb, uint16_t addr)
         for (i = 0; i < 2u; i++) {
             uint8_t wa = oam[0x9Cu + i], wb = oam[t + i], wc = oam[r + i];
 
-            if ((a & 6u) == 0u) /* the MGB: bitwise_glitch_read (M3, e) */
-                oam[t + i] = gb->model == GB_MODEL_MGB
-                                 ? (uint8_t)(wb | (wa & wc))
-                                 : maj(wa, wb, wc);
+            /* The MGB, and the SGB2, which SameBoy puts in the MGB's
+             * family (model.h): bitwise_glitch_read (memory.c:583;
+             * phase-12.md, M3, e; phase-13.md, M3, i). */
+            if ((a & 6u) == 0u)
+                oam[t + i] =
+                    gb->model == GB_MODEL_MGB || gb->model == GB_MODEL_SGB2
+                        ? (uint8_t)(wb | (wa & wc))
+                        : maj(wa, wb, wc);
             else if ((a & 6u) == 2u) /* c: the word at addr */
                 oam[t + i] = maj(wa, wb, oam[(a & 0xFEu) + i]);
             else if ((a & 6u) == 6u) /* bitwise_glitch_read */
