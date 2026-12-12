@@ -31,13 +31,15 @@ A list:
   ]
 
 A row is its ROM's name, or a table: rom, the name shown; path, the ROM's
-path under root when it is not the name; model; missing, why no test runs
+path under root when it is not the name; model; test, the one test the row
+shows when several run its ROM on its model (a ROM with a subtest a row, as
+rtc3test; never with missing or kind = "info"); missing, why no test runs
 it yet; info, a note always shown; kind = "info" for a ROM that is not a
-test; disabled = true for a row kept in the list and left out of the
-report (not run, not shown, not counted); comment, a note for whoever
-curates the list, never shown. A model is written as it is called (DMG-0,
-DMG-B, DMG-C, MGB, SGB, CGB-E...), and a ROM listed twice in a report
-shows its model after its name.
+test; disabled = true for a row kept in the list and left out of the report
+(not run, not shown, not counted); comment, a note for whoever curates the
+list, never shown. A model is written as it is called (DMG-0, DMG-B, DMG-C,
+MGB, SGB, CGB-E...), and a ROM listed twice in a report shows its model
+after its name.
 
 A row has one of three states:
 
@@ -55,8 +57,10 @@ shown, as gb-cycle's reports count theirs, so that the two compare
 figure by figure (maintainer's decision, 2026-12-12).
 
 Each report is written to <out>/<id>/test-report.md and index.html, and
-<out>/index.html lists them, with the commit --revision names (the
-published pages say which commit they show). The summary, a table of the
+<out>/index.html lists them, each with its count, the share of its rows
+that do not fail (rounded down, in bold at 100%) and the commit
+--revision names (the published pages say which commit they show). The
+summary, a table of the
 reports with the rows that do not pass, goes to standard output and, with
 --summary, is appended to that file (a GitHub job's summary).
 
@@ -98,8 +102,8 @@ MODELS = [
     "CGB-0", "CGB-A", "CGB-B", "CGB-C", "CGB-D", "CGB-E", "AGB",
 ]
 FAMILY_KEYS = {"name", "source", "root", "model", "whole", "rows"}
-ROW_KEYS = {"rom", "path", "model", "missing", "info", "kind", "disabled",
-            "comment"}
+ROW_KEYS = {"rom", "path", "model", "test", "missing", "info", "kind",
+            "disabled", "comment"}
 EMOJI = {"pass": "✅", "fail": "❌", "info": "ℹ️"}
 # CTest refuses a regular expression of more than about 30,000 characters.
 REGEX_LIMIT = 8000
@@ -263,6 +267,7 @@ def parse_family(path, table):
             "rom": entry["rom"],
             "path": family["root"] + entry.get("path", entry["rom"]),
             "model": entry.get("model", default_model),
+            "test": entry.get("test"),
             "missing": entry.get("missing"),
             "note": entry.get("info"),
             "kind": entry.get("kind", "test"),
@@ -277,6 +282,10 @@ def parse_family(path, table):
         if row["kind"] == "info" and row["missing"]:
             raise ListError(f"{path}: family {name}: {row['rom']}: a row "
                             "that is not a test takes info, not missing")
+        if row["test"] and (row["missing"] or row["kind"] == "info"):
+            raise ListError(f"{path}: family {name}: {row['rom']}: test "
+                            "names a test that runs the row, so it goes "
+                            "with neither missing nor kind = \"info\"")
         if entry.get("disabled", False) not in (True, False) or \
                 not isinstance(entry.get("comment", ""), str):
             raise ListError(f"{path}: family {name}: {row['rom']}: "
@@ -288,18 +297,23 @@ def parse_family(path, table):
 
 
 def check_duplicates(path, families):
-    """A ROM on a model is one row of a report's family."""
+    """A ROM on a model, or a test of it, is one row of a report's family."""
     seen = set()
+    named = set()
     for family in families:
         for row in family["rows"] + family["disabled"]:
+            # A row with no test stands for every test of its ROM, so it
+            # clashes with any other row of that ROM on that model.
             for key in ((family["name"], "rom", row["rom"], row["model"]),
                         (family["name"], "path", family["source"],
                          row["path"], row["model"])):
-                if key in seen:
+                if (*key, row["test"]) in seen or (*key, None) in seen \
+                        or (row["test"] is None and key in named):
                     raise ListError(f"{path}: family {family['name']}: "
                                     f"{row['rom']} on {row['model']} is "
                                     "listed twice")
-                seen.add(key)
+                seen.add((*key, row["test"]))
+                named.add(key)
 
 
 def load_tests(path):
@@ -335,6 +349,12 @@ def match_rows(reports, tests, rom_dir=None):
                 where = f"{report_id}: family {family['name']}: {row['rom']}"
                 row["tests"] = sorted(
                     tests.get((source, row["path"], row["model"]), []))
+                if row["test"] and row["tests"]:
+                    if row["test"] not in row["tests"]:
+                        raise ListError(f"{where}: test = \"{row['test']}\""
+                                        f" does not run it on {row['model']}"
+                                        f" ({', '.join(row['tests'])})")
+                    row["tests"] = [row["test"]]
                 if row["kind"] == "info":
                     if row["tests"]:
                         raise ListError(f"{where} is listed as not a test "
@@ -476,6 +496,11 @@ def counts(families):
     return passed + other, len(rows), other
 
 
+def percent(passed, total):
+    """The share that does not fail, rounded down: 100% means every row."""
+    return f"{passed * 100 // total}%" if total else "-"
+
+
 def markdown_cell(text):
     return text.replace("\n", " ").replace("|", "\\|")
 
@@ -552,7 +577,8 @@ def render_index(reports, generated, revision=None, skipped=0):
             "rows that do not fail (pass and info) over the rows of the "
             "report.</p>",
             "<table>", "<thead>",
-            "<tr><th>report</th><th>pass / total</th><th>status</th></tr>",
+            "<tr><th>report</th><th>pass / total</th><th>%</th>"
+            "<th>status</th></tr>",
             "</thead>", "<tbody>"]
     if skipped:
         body.insert(2, f"<p class=\"meta\">{skipped} rows were skipped in "
@@ -562,8 +588,12 @@ def render_index(reports, generated, revision=None, skipped=0):
         passed, total, _ = counts(families)
         state = "pass" if total and passed == total else "fail"
         name = html.escape(report_id)
+        share = percent(passed, total)
+        if state == "pass":
+            share = f"<strong>{share}</strong>"
         body.append(f"<tr><td><a href=\"{name}/index.html\">{name}</a></td>"
                     f"<td>{passed}/{total}</td>"
+                    f"<td>{share}</td>"
                     f"<td class=\"status-{state}\">{EMOJI[state]}</td></tr>")
     body += ["</tbody>", "</table>"]
     return page("gb-c ROM reports", "\n".join(body) + "\n")

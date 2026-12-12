@@ -115,7 +115,8 @@
 # <build>/rom-tests.txt: a line for each test of the real core whose ROM
 # comes from a source, with the test's name, the source, the ROM's path
 # in it and the model, tab-separated. The reports find the tests of their
-# rows there: a row names a ROM of a source and a model, never a test.
+# rows there: a row names a ROM of a source and a model, and a test only
+# to tell the subtests of one ROM apart (rtc3test).
 
 include("${CMAKE_CURRENT_LIST_DIR}/GbRomSource.cmake")
 

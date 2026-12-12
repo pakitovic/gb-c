@@ -172,6 +172,7 @@ Command: `make rom-report REPORT=one`
         self.assertIn('<td>pass.gb (MGB)</td><td class="status-pass">',
                       page)
         self.assertIn('<a href="one/index.html">one</a></td><td>5/11</td>'
+                      '<td>45%</td>'
                       '<td class="status-fail">', bench.read("index.html"))
         self.assertIn("| one | 5 | 11 | 2 | 1 |", out)
         self.assertIn("- `alpha` `known.gb`: known failure; a note", out)
@@ -222,6 +223,74 @@ Command: `make rom-report REPORT=one`
                       "could not be fetched |", report)
         self.assertIn("# Test Report: one (4/11)", report)
         self.assertIn("::warning::3 rows", err)
+
+    def test_a_row_names_one_test_of_its_rom(self):
+        # A ROM with a subtest a row (rtc3test): each row shows its own
+        # test, so one that fails does not turn the other rows red.
+        lists = """
+[[family]]
+name = "first"
+source = "src"
+root = "a/"
+rows = [{ rom = "pass.gb", test = "t-pass" }]
+
+[[family]]
+name = "second"
+source = "src"
+root = "a/"
+rows = [{ rom = "pass.gb", test = "t-pass-hashes" }]
+"""
+        tests = [t[:6] + ("fail",) if t[0] == "t-pass-hashes" else t
+                 for t in TESTS]
+        bench = self.bench(lists=lists, tests=tests)
+        code, _, err = bench.run()
+        self.assertEqual(code, 1, err)
+        report = bench.read("one", "test-report.md")
+        self.assertIn("| first | pass.gb | ✅ |  |", report)
+        self.assertIn("| second | pass.gb | ❌ | REGRESSION: t-pass-hashes",
+                      report)
+        # A test that does not run the row's ROM on its model is a typo.
+        code, _, err = Bench(
+            tempfile.mkdtemp(dir=self.tmp.name),
+            lists=lists.replace('"t-pass-hashes"', '"t-known"')).run()
+        self.assertEqual(code, 2)
+        self.assertIn('test = "t-known" does not run it on DMG-B', err)
+        # A row with no test stands for every test of its ROM: beside a
+        # row that names one it is the same ROM twice.
+        for extra in ('"pass.gb"', '{ rom = "pass.gb", test = "t-pass" }'):
+            code, _, err = Bench(
+                tempfile.mkdtemp(dir=self.tmp.name),
+                lists=lists.replace('test = "t-pass" }]',
+                                    'test = "t-pass" }, ' + extra + "]")
+            ).run()
+            self.assertEqual(code, 2, extra)
+            self.assertIn("listed twice", err)
+        # test names a test that runs the row: not for a row with none.
+        for key in ('missing = "later"', 'kind = "info"'):
+            code, _, err = Bench(
+                tempfile.mkdtemp(dir=self.tmp.name),
+                lists=lists.replace('test = "t-pass" }]',
+                                    'test = "t-pass", ' + key + " }]")
+            ).run()
+            self.assertEqual(code, 2, key)
+            self.assertIn("with neither missing nor kind", err)
+
+    def test_the_index_shows_the_share_and_a_whole_report_in_bold(self):
+        lists = """
+[[family]]
+name = "alpha"
+source = "src"
+root = "a/"
+rows = ["pass.gb", { rom = "extra.gbc", kind = "info" }]
+"""
+        bench = self.bench(lists=lists)
+        code, _, err = bench.run()
+        self.assertEqual(code, 0, err)
+        self.assertIn('<td>2/2</td><td><strong>100%</strong></td>'
+                      '<td class="status-pass">', bench.read("index.html"))
+        # Rounded down: 100% is only ever a report with no row failing.
+        self.assertEqual(rom_report.percent(199, 200), "99%")
+        self.assertEqual(rom_report.percent(0, 0), "-")
 
     def test_one_report(self):
         bench = self.bench(ids=("one", "two"))
