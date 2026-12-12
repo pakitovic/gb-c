@@ -369,6 +369,10 @@ static void test_icd_rom(gbt_ctx *t)
     GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
     GBT_CHECK(t, x[0x014D] == header_checksum(x));
     GBT_CHECK(t, memcmp(x + 0x0380, on, sizeof on) == 0);
+    GBT_CHECK(t, x[0x0387] == 0xF0u); /* three NOPs, then LDH A,($80) */
+    GBT_CHECK(t, gbsc_make_icd_rom(y, "icd-lcd-wait-4") == 0);
+    GBT_CHECK(t, y[0x0387] == 0x00u && y[0x0388] == 0xF0u);
+    GBT_CHECK(t, y[0x014D] == header_checksum(y));
     GBT_CHECK(t, gbsc_make_icd_rom(x, "stop-wake") == -1);
 }
 

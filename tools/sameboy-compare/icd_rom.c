@@ -20,7 +20,11 @@
  * from the one the write that turned the LCD off ended in the second.
  * The three NOPs after the LCD is turned on set the phase of the loops
  * that wait for a line, so that line 143 ends in the M-cycle of a JR's
- * IDU step, where SameBoy counts those clocks from (sm83_cpu.c:104-112).
+ * IDU step, where SameBoy counts those clocks from (sm83_cpu.c:326-334).
+ *
+ * icd-lcd-wait-4: icd-lcd-wait with four NOPs for the phase, which puts
+ * line 144's VBlank, the frame of the models that are not an SGB, in the
+ * JR's IDU step.
  */
 #include "icd_rom.h"
 
@@ -82,7 +86,10 @@ static const uint8_t wait_start[] = {
 
 static const uint8_t wait_on[] = {
     0x3E, 0x91, 0xE0, 0x40, /* LD A,$91; LDH (LCDC),A: the LCD on */
-    0x00, 0x00, 0x00,       /* NOP; NOP; NOP: the phase, see above */
+};
+
+/* After the phase's NOPs. */
+static const uint8_t wait_next[] = {
     0xF0, 0x80, 0x3C,       /* LDH A,($80); INC A */
     0xE0, 0x80,             /* LDH ($80),A */
     0xC3, WAIT_LOOP & 0xFFu, WAIT_LOOP >> 8, /* JP the loop */
@@ -92,7 +99,11 @@ static const uint8_t wait_on[] = {
 int gbsc_make_icd_rom(uint8_t *rom, const char *name)
 {
     static const uint8_t entry[] = {0x00, 0xC3, 0x50, 0x01}; /* JP $0150 */
-    int wait = strcmp(name, "icd-lcd-wait") == 0;
+    /* The NOPs that set the phase: 3 for an SGB's frame, 4 for a DMG's. */
+    unsigned phase = strcmp(name, "icd-lcd-wait") == 0     ? 3u
+                     : strcmp(name, "icd-lcd-wait-4") == 0 ? 4u
+                                                           : 0u;
+    int wait = phase != 0u;
 
     if (!wait && strcmp(name, "icd-lcd-off") != 0)
         return -1;
@@ -101,6 +112,8 @@ int gbsc_make_icd_rom(uint8_t *rom, const char *name)
     if (wait) {
         memcpy(rom + 0x0150u, wait_start, sizeof wait_start);
         memcpy(rom + WAIT_ON, wait_on, sizeof wait_on);
+        memcpy(rom + WAIT_ON + sizeof wait_on + phase, wait_next,
+               sizeof wait_next);
     } else {
         memcpy(rom + 0x0150u, start, sizeof start);
         memcpy(rom + SLIDE + 0x80u, after_slide, sizeof after_slide);
