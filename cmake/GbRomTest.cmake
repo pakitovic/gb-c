@@ -10,6 +10,7 @@
 #              |gambatte-hex
 #     STOP serial|ld-b-b|ed|memory-result|frame
 #     BUDGET_FRAMES <n>
+#     [FRAMES_AFTER_STOP <n>]
 #     [MEMORY ADDRESS <addr> PASS <value> [RUNNING <value>]
 #             [FAIL <value>...] [SIGNATURE <addr> <byte>...]]
 #     [REFERENCE <png> [REFERENCE_SOURCE <source>]
@@ -95,6 +96,11 @@
 # reason beside it in the test list. EMPTY_CORE runs gb-romtest-empty-core,
 # the phase 1 stand-in that emulates nothing.
 #
+# FRAMES_AFTER_STOP, with STOP ed only, lets the run draw that many whole
+# frames after $ED locks the CPU and judges the last of them, for a test
+# that ends before its picture is complete (gb-romtest
+# --frames-after-stop; tools/gb-romtest/detect.h).
+#
 # SOUND is outaudio's expectation, 1 for sound and 0 for silence over the
 # last frame of the budget, and HEX gambatte-hex's digits: Gambatte's
 # *_outaudio<n> and *_out<hex> (tools/gb-romtest/detect.h;
@@ -159,7 +165,7 @@ set(GB_MODEL_REFUSED "the core does not run the model")
 
 function(gb_rom_test name)
   cmake_parse_arguments(PARSE_ARGV 1 arg "LOCAL;EMPTY_CORE;HASHES"
-    "PHASE;ROM;SOURCE;SHA256;BOOT_ROM;MODEL;DETECTOR;STOP;BUDGET_FRAMES;REFERENCE;REFERENCE_SOURCE;EXPECT;SOUND;HEX"
+    "PHASE;ROM;SOURCE;SHA256;BOOT_ROM;MODEL;DETECTOR;STOP;BUDGET_FRAMES;FRAMES_AFTER_STOP;REFERENCE;REFERENCE_SOURCE;EXPECT;SOUND;HEX"
     "MEMORY;PALETTE;INPUTS;LABELS;MODELS")
   if(arg_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR
@@ -176,6 +182,10 @@ function(gb_rom_test name)
   endif()
   if(NOT GB_ACTIVE_PHASE)
     message(FATAL_ERROR "gb_rom_test(${name}): GB_ACTIVE_PHASE is not set")
+  endif()
+  if(DEFINED arg_FRAMES_AFTER_STOP AND NOT arg_STOP STREQUAL "ed")
+    message(FATAL_ERROR "gb_rom_test(${name}): FRAMES_AFTER_STOP needs "
+                        "STOP ed")
   endif()
   if(arg_LOCAL AND DEFINED arg_SOURCE)
     message(FATAL_ERROR "gb_rom_test(${name}): LOCAL and SOURCE exclude "
@@ -334,6 +344,9 @@ function(_gb_rom_register name)
     list(APPEND args --reference "${reference}" --palette ${palette})
   endif()
 
+  if(DEFINED arg_FRAMES_AFTER_STOP)
+    list(APPEND args --frames-after-stop ${arg_FRAMES_AFTER_STOP})
+  endif()
   if(DEFINED arg_SOUND)
     list(APPEND args --sound ${arg_SOUND})
   endif()

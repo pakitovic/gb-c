@@ -63,6 +63,26 @@ typedef enum rt_event { RT_EVENT_NONE, RT_EVENT_STOP, RT_EVENT_HANG } rt_event;
 
 rt_event rt_opcode_event(uint8_t opcode, int stop_opcode);
 
+/* --- Frames drawn after the stop opcode -------------------------------------
+ * A test may fetch its stop opcode before the frame that shows its result
+ * is complete: wilbertpol's manual-only/sprite_priority turns the LCD on
+ * and fetches $ED at once. On hardware $ED locks the CPU (Pan Docs, "CPU
+ * Instruction Set") and the PPU draws on, so the picture stays to be
+ * seen; the run follows it for a number of whole frames, counted at the
+ * VBlanks after the opcode, and stops at the last of them
+ * (--frames-after-stop). With no frames asked for, the opcode itself ends
+ * the run. */
+typedef struct rt_after_stop {
+    unsigned long frames; /* VBlanks still to come once the opcode is seen */
+    int seen;
+} rt_after_stop;
+
+void rt_after_stop_init(rt_after_stop *a, unsigned long frames);
+/* The stop opcode was fetched. Returns 1 when the run ends now. */
+int rt_after_stop_signal(rt_after_stop *a);
+/* A frame ended. Returns 1 when the run ends now. */
+int rt_after_stop_vblank(rt_after_stop *a);
+
 /* --- serial ---------------------------------------------------------------
  * Blargg's serial tests print their text output over the serial port too.
  * Their shell ends it with "Passed" (tests_passed in common/testing.s) or

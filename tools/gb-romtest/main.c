@@ -9,6 +9,7 @@
  *              --detector serial|mooneye-registers|memory-byte|framebuffer
  *                         |outaudio|gambatte-hex
  *              --stop serial|ld-b-b|ed|memory-result|frame
+ *              [--frames-after-stop N]
  *              [--memory-address ADDR --memory-pass V [--memory-running V]
  *               [--memory-fail V,V...] [--memory-signature ADDR=V,V...]]
  *              [--reference PNG --palette RRGGBB,RRGGBB,RRGGBB,RRGGBB]
@@ -28,6 +29,13 @@
  *   frame          the budget itself is the stop point: demos and
  *                  commercial ROMs are judged at a fixed, documented frame
  * Fetching any other illegal opcode stops the run with the verdict hang.
+ *
+ * --frames-after-stop N, with the stop ed only, lets the run go on for N
+ * whole frames after $ED is fetched, and stops at the N-th VBlank after
+ * it (detect.h). $ED locks the CPU, as on hardware, and the PPU draws on,
+ * so a test that ends before its picture is complete is judged on the
+ * picture a console is left showing. The budget still applies: a run that
+ * ends it first is a timeout.
  *
  * --input adds one input to the run's script (script.h; docs/research/
  * phase-6.md, D7 and D12): a button pressed or released at a clock count
@@ -146,6 +154,7 @@ typedef struct options {
     const char *reference;
     rt_model model; /* --model; the DMG-B when not given */
     unsigned long budget_frames;
+    unsigned long frames_after_stop; /* 0: the stop opcode ends the run */
     enum detector detector;
     enum stop stop;
     int has_memory_address, has_memory_pass, has_palette, has_expect;
@@ -168,6 +177,7 @@ typedef struct run {
     gb_core_t *gb;
     enum stop stop;
     int stop_opcode; /* RT_NO_STOP_OPCODE unless the stop is an opcode */
+    rt_after_stop after_stop;
     int stopped;
     int frame_ended; /* the vblank callback ran since the last check */
     int hang;
@@ -215,6 +225,7 @@ static void usage_message(void)
             "[--boot-rom FILE]\n"
             "         [--model " RT_MODEL_NAMES "]\n"
             "         --budget-frames N --detector NAME --stop NAME\n"
+            "         [--frames-after-stop N]\n"
             "         [--memory-address ADDR --memory-pass V "
             "[--memory-running V] [--memory-fail V,...]\n"
             "          [--memory-signature ADDR=V,...]]\n"
@@ -340,6 +351,10 @@ static int parse_args(int argc, char **argv, options *o)
             if (!parse_number(val, 0xFFFFFFFFul, &v, NULL) || v == 0)
                 return error("--budget-frames needs a number above 0", val);
             o->budget_frames = v;
+        } else if (strcmp(opt, "--frames-after-stop") == 0) {
+            if (!parse_number(val, 0xFFFFFFFFul, &v, NULL) || v == 0)
+                return error("--frames-after-stop needs a number above 0", val);
+            o->frames_after_stop = v;
         } else if (strcmp(opt, "--detector") == 0) {
             if (strcmp(val, "serial") == 0)
                 o->detector = DET_SERIAL;
@@ -447,6 +462,8 @@ static int parse_args(int argc, char **argv, options *o)
         return error("outaudio needs --sound", NULL);
     if (o->detector == DET_HEX && o->hex == NULL)
         return error("gambatte-hex needs --hex", NULL);
+    if (o->frames_after_stop != 0 && o->stop != STOP_ED)
+        return error("--frames-after-stop needs --stop ed", NULL);
     if (o->scramble_count > 0u && o->state_every == 0)
         return error("--scramble needs --state-every", NULL);
 #ifdef GB_ROMTEST_EMPTY_CORE
@@ -548,7 +565,8 @@ static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
         stop_now(r);
         break;
     case RT_EVENT_STOP:
-        stop_now(r);
+        if (rt_after_stop_signal(&r->after_stop))
+            stop_now(r);
         break;
     default:
         break;
@@ -565,6 +583,8 @@ static void on_vblank(void *user)
     if (r->hashing)
         rt_hashes_frame(&r->hashes, rt_frames_complete(&frames),
                         (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT);
+    if (!r->stopped && rt_after_stop_vblank(&r->after_stop))
+        stop_now(r);
 }
 
 static uint8_t on_serial_byte(void *user, uint8_t sent)
@@ -746,6 +766,7 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
     state.stop_opcode = o->stop == STOP_LD_B_B ? (int)RT_OPCODE_LD_B_B
                         : o->stop == STOP_ED   ? (int)RT_OPCODE_ED
                                                : RT_NO_STOP_OPCODE;
+    rt_after_stop_init(&state.after_stop, o->frames_after_stop);
     rt_serial_init(&state.serial);
     state.script = o->script;
     state.hashing = o->hashes;

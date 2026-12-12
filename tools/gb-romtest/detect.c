@@ -286,6 +286,25 @@ rt_event rt_opcode_event(uint8_t opcode, int stop_opcode)
     return rt_is_illegal_opcode(opcode) ? RT_EVENT_HANG : RT_EVENT_NONE;
 }
 
+void rt_after_stop_init(rt_after_stop *a, unsigned long frames)
+{
+    a->frames = frames;
+    a->seen = 0;
+}
+
+int rt_after_stop_signal(rt_after_stop *a)
+{
+    a->seen = 1;
+    return a->frames == 0;
+}
+
+int rt_after_stop_vblank(rt_after_stop *a)
+{
+    if (!a->seen || a->frames == 0)
+        return 0;
+    return --a->frames == 0;
+}
+
 /* --- outaudio ------------------------------------------------------------- */
 
 void rt_audio_mix(const uint8_t values[GB_AUDIO_WHAT_COUNT], int32_t *left,
