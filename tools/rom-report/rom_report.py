@@ -3,7 +3,7 @@
 
   rom_report.py --build <build directory> [--lists <directory>]
                 [--out <directory>] [--report <id>]... [--jobs <n>]
-                [--summary <file>] [--command <text>]
+                [--summary <file>] [--command <text>] [--revision <commit>]
                 [--inventory <json> --junit <xml>]
 
 A report is a curated list of rows (tests/roms/reports/<id>.toml, in the
@@ -33,11 +33,11 @@ A list:
 A row is its ROM's name, or a table: rom, the name shown; path, the ROM's
 path under root when it is not the name; model; missing, why no test runs
 it yet; info, a note always shown; kind = "info" for a ROM that is not a
-test; disabled = true for a row kept in the list and left out of the report
-(not run, not shown, not counted); comment, a note for whoever curates
-the list, never shown. A model is written as it is called (DMG-0, DMG-B, DMG-C, MGB, SGB,
-CGB-E...), and a ROM listed twice in a report shows its model after its
-name.
+test; disabled = true for a row kept in the list and left out of the
+report (not run, not shown, not counted); comment, a note for whoever
+curates the list, never shown. A model is written as it is called (DMG-0,
+DMG-B, DMG-C, MGB, SGB, CGB-E...), and a ROM listed twice in a report
+shows its model after its name.
 
 A row has one of three states:
 
@@ -47,21 +47,26 @@ A row has one of three states:
         is pending, is held-out or of a later phase and not run, was
         skipped because an asset could not be fetched, or left the result
         noted for it (REGRESSION). The info column says which.
-  info  not a test (kind = "info"). It stays out of the count.
+  info  not a test (kind = "info"): it cannot fail, so it counts with
+        the rows that pass.
 
-The count is the rows that pass over the rows that pass or fail.
+The count is the rows that do not fail (pass and info) over the rows
+shown, as gb-cycle's reports count theirs, so that the two compare
+figure by figure (maintainer's decision, 2026-12-12).
 
 Each report is written to <out>/<id>/test-report.md and index.html, and
-<out>/index.html lists them. The summary, a table of the reports with the
-rows that do not pass, goes to standard output and, with --summary, is
-appended to that file (a GitHub job's summary).
+<out>/index.html lists them, with the commit --revision names (the
+published pages say which commit they show). The summary, a table of the
+reports with the rows that do not pass, goes to standard output and, with
+--summary, is appended to that file (a GitHub job's summary).
 
 Exit status: 0 when every row has the result noted for it, 1 when a test
 left it (a regression), 2 on a usage error or a list that is wrong: an
 unknown key or model, a row twice, a row with no test and no missing, a
 row with missing that a test now runs, a ROM a verified source does not
-hold, a ROM under a whole family's root that no row names; or when the
-tests could not be run. With --inventory and --junit the tests are not
+hold, a ROM under a whole family's root that no row names; when the
+tests could not be run; or when the script itself fails, so that 1 only
+ever means a regression. With --inventory and --junit the tests are not
 run: the two files are CTest's listing and results (the script's own
 tests use them).
 
@@ -78,6 +83,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import xml.etree.ElementTree as ET
 
 try:
@@ -466,7 +472,8 @@ def counts(families):
     rows = [row for family in families for row in family["rows"]]
     passed = sum(1 for row in rows if row["state"] == "pass")
     failed = sum(1 for row in rows if row["state"] == "fail")
-    return passed, passed + failed, len(rows) - passed - failed
+    other = len(rows) - passed - failed
+    return passed + other, len(rows), other
 
 
 def markdown_cell(text):
@@ -510,12 +517,15 @@ def page(title, body):
             f"</head>\n<body>\n{body}</body>\n</html>\n")
 
 
-def render_html(report_id, families, command):
+def render_html(report_id, families, command, revision=None):
     passed, total, _ = counts(families)
     name = html.escape(report_id)
+    source = ""
+    if revision:
+        source = f" From <code>{html.escape(revision[:12])}</code>."
     body = [f"<h1>gb-c ROM report: {name}</h1>",
             f"<p class=\"meta\">Summary: <strong>{passed}/{total}</strong>. "
-            f"Command: <code>{html.escape(command)}</code>. "
+            f"Command: <code>{html.escape(command)}</code>.{source} "
             "<a href=\"../index.html\">All reports</a>.</p>",
             "<table>", "<thead>",
             "<tr><th>family</th><th>rom</th><th>status</th><th>info</th>"
@@ -532,14 +542,22 @@ def render_html(report_id, families, command):
     return page(f"gb-c ROM report - {report_id}", "\n".join(body) + "\n")
 
 
-def render_index(reports, generated):
+def render_index(reports, generated, revision=None, skipped=0):
     stamp = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(generated))
+    source = ""
+    if revision:
+        source = f" from <code>{html.escape(revision[:12])}</code>"
     body = ["<h1>gb-c ROM reports</h1>",
-            f"<p class=\"meta\">Generated {stamp}. Counts are the rows that "
-            "pass over the rows that are tests.</p>",
+            f"<p class=\"meta\">Generated {stamp}{source}. Counts are the "
+            "rows that do not fail (pass and info) over the rows of the "
+            "report.</p>",
             "<table>", "<thead>",
             "<tr><th>report</th><th>pass / total</th><th>status</th></tr>",
             "</thead>", "<tbody>"]
+    if skipped:
+        body.insert(2, f"<p class=\"meta\">{skipped} rows were skipped in "
+                    "this run, so they show as not passed: an asset could "
+                    "not be fetched.</p>")
     for report_id, families in reports:
         passed, total, _ = counts(families)
         state = "pass" if total and passed == total else "fail"
@@ -554,7 +572,7 @@ def render_index(reports, generated):
 def render_summary(reports):
     """The table of the reports, and under it the rows that do not pass."""
     out = ["## ROM reports", "",
-           "| Report | Pass | Total | Not a test | Disabled |",
+           "| Report | Pass + info | Total | Info | Disabled |",
            "|---|---:|---:|---:|---:|"]
     for report_id, families in reports:
         passed, total, other = counts(families)
@@ -637,6 +655,16 @@ def cache_value(build, name):
 
 
 def main(argv):
+    try:
+        return run(argv)
+    except Exception:
+        # A fault of the script is not a regression: 1 is kept for a test
+        # that left its result, and the pages workflow publishes on 1.
+        traceback.print_exc()
+        return 2
+
+
+def run(argv):
     here = os.path.dirname(os.path.abspath(__file__))
     repo = os.path.dirname(os.path.dirname(here))
     parser = argparse.ArgumentParser(description="Writes the ROM reports.")
@@ -649,6 +677,7 @@ def main(argv):
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
     parser.add_argument("--summary")
     parser.add_argument("--command", default="make rom-report")
+    parser.add_argument("--revision")
     parser.add_argument("--inventory")
     parser.add_argument("--junit")
     args = parser.parse_args(argv)
@@ -694,6 +723,7 @@ def main(argv):
 
     skipped = 0
     regression = False
+    pages = []
     for report_id, families in reports:
         label_rows(families)
         for family in families:
@@ -705,20 +735,24 @@ def main(argv):
         if args.command == "make rom-report":
             command += f" REPORT={report_id}"
         folder = os.path.join(args.out, report_id)
-        os.makedirs(folder, exist_ok=True)
-        with open(os.path.join(folder, "test-report.md"), "w",
-                  encoding="utf-8") as f:
-            f.write(render_markdown(report_id, families, command))
-        with open(os.path.join(folder, "index.html"), "w",
-                  encoding="utf-8") as f:
-            f.write(render_html(report_id, families, command))
-        print(f"wrote {os.path.join(folder, 'test-report.md')}",
-              file=sys.stderr)
+        # Each page is whole before its file is opened: a fault leaves
+        # no empty page behind.
+        pages.append((os.path.join(folder, "test-report.md"),
+                      render_markdown(report_id, families, command)))
+        pages.append((os.path.join(folder, "index.html"),
+                      render_html(report_id, families, command,
+                                  args.revision)))
     if not args.report:
         # The index lists every report, so only a whole run writes it.
-        with open(os.path.join(args.out, "index.html"), "w",
-                  encoding="utf-8") as f:
-            f.write(render_index(reports, time.time()))
+        pages.append((os.path.join(args.out, "index.html"),
+                      render_index(reports, time.time(), args.revision,
+                                   skipped)))
+    for path, text in pages:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        if path.endswith(".md"):
+            print(f"wrote {path}", file=sys.stderr)
     summary = render_summary(reports)
     print(summary, end="")
     if args.summary:

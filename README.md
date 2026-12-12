@@ -131,7 +131,8 @@ the player of that preset, `make dev ROM=game.gb` opens it with a ROM, and
 writes the ROM reports, how much of GBEmulatorShootout's tests and of
 Blargg's, Mooneye's and Mealybug Tearoom's suites gb-c passes, row by row,
 to `reports/<report>/test-report.md` and `index.html` (`make rom-report
-REPORT=blargg` for one; the lists are in `tests/roms/reports/`).
+REPORT=blargg` for one; the lists are in `tests/roms/reports/`). The
+reports of `main` are published at https://pakitovic.github.io/gb-c/.
 
 It pauses, resets, rewinds and fast-forwards from remappable hotkeys,
 reads keyboard and gamepad, drives rumble, offers SameBoy's four DMG
