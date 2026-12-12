@@ -1,0 +1,19 @@
+# MagenTests (https://github.com/alloncm/MagenTests, release 0.5.0), in the
+# order of gb-cycle's report. Every ROM is for the CGB, and gb-c fetches none
+# of them yet, so the family names no source.
+#
+# The format is in tools/rom-report/rom_report.py.
+
+[[family]]
+name = "magen"
+model = "CGB-E"
+rows = [
+  { rom = "bg_oam_priority.gbc", missing = "missing CGB" },
+  { rom = "hblank_vram_dma.gbc", missing = "missing CGB" },
+  { rom = "key0_lock_after_boot.gbc", missing = "missing CGB" },
+  { rom = "mbc_oob_sram_mbc1.gbc", missing = "missing CGB" },
+  { rom = "mbc_oob_sram_mbc3.gbc", missing = "missing CGB" },
+  { rom = "mbc_oob_sram_mbc5.gbc", missing = "missing CGB" },
+  { rom = "oam_internal_priority.gbc", missing = "missing CGB" },
+  { rom = "ppu_disabled_state.gbc", missing = "missing CGB" },
+]

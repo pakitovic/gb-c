@@ -1,0 +1,31 @@
+# The acid tests (dmg-acid2, cgb-acid2, cgb-acid-hell; c-sp v7.0), in the
+# order of gb-cycle's report.
+#
+# The format is in tools/rom-report/rom_report.py.
+
+[[family]]
+name = "dmg-acid2"
+source = "game-boy-test-roms"
+root = "dmg-acid2/"
+rows = [
+  "dmg-acid2.gb",
+  { rom = "dmg-acid2.gb", model = "CGB-E", missing = "missing CGB" },
+]
+
+[[family]]
+name = "cgb-acid2"
+source = "game-boy-test-roms"
+root = "cgb-acid2/"
+model = "CGB-E"
+rows = [
+  { rom = "cgb-acid2.gbc", missing = "missing CGB" },
+]
+
+[[family]]
+name = "cgb-acid-hell"
+source = "game-boy-test-roms"
+root = "cgb-acid-hell/"
+model = "CGB-E"
+rows = [
+  { rom = "cgb-acid-hell.gbc", missing = "missing CGB" },
+]

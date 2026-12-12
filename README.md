@@ -129,7 +129,8 @@ the whole sequence, configure included: `make dev` or `make release` opens
 the player of that preset, `make dev ROM=game.gb` opens it with a ROM, and
 `make test` builds the `dev` preset and runs the tests. `make rom-report`
 writes the ROM reports, how much of GBEmulatorShootout's tests and of
-Blargg's, Mooneye's and Mealybug Tearoom's suites gb-c passes, row by row,
+Blargg's, Mooneye's, Mealybug Tearoom's and other suites gb-c passes, row
+by row,
 to `reports/<report>/test-report.md` and `index.html` (`make rom-report
 REPORT=blargg` for one; the lists are in `tests/roms/reports/`). The
 reports of `main` are published at https://pakitovic.github.io/gb-c/.

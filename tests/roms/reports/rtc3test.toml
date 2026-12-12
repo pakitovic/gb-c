@@ -1,0 +1,32 @@
+# ax6's rtc3test (c-sp v7.0, rtc3test/), in the order of gb-cycle's report:
+# one ROM with three subtests, a family each, picked with buttons. A row
+# names the test that runs its subtest.
+#
+# The format is in tools/rom-report/rom_report.py.
+
+[[family]]
+name = "basic-tests"
+source = "game-boy-test-roms"
+root = "rtc3test/"
+rows = [
+  { rom = "rtc3test.gb", test = "rtc3test-basic-tests" },
+  { rom = "rtc3test.gb", model = "CGB-E", missing = "missing CGB" },
+]
+
+[[family]]
+name = "range-tests"
+source = "game-boy-test-roms"
+root = "rtc3test/"
+rows = [
+  { rom = "rtc3test.gb", test = "rtc3test-range-tests" },
+  { rom = "rtc3test.gb", model = "CGB-E", missing = "missing CGB" },
+]
+
+[[family]]
+name = "sub-second-writes"
+source = "game-boy-test-roms"
+root = "rtc3test/"
+rows = [
+  { rom = "rtc3test.gb", test = "rtc3test-sub-second-writes" },
+  { rom = "rtc3test.gb", model = "CGB-E", missing = "missing CGB" },
+]
