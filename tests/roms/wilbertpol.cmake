@@ -18,3 +18,143 @@ gb_rom_test(wilbertpol-acceptance-timer-timer-if PHASE 4
   ROM mooneye-test-suite-wilbertpol/acceptance/timer/timer_if.gb
   DETECTOR mooneye-registers STOP ed BUDGET_FRAMES 180
   LABELS held-out)
+
+# The rest of the suite on the DMG-B, registered for the wilbertpol ROM
+# report (tests/roms/reports/wilbertpol.toml; maintainer's decision,
+# 2026-12-12): no gate names them, so they carry no label of their own, as
+# daid's stop_instr (shootout.cmake).
+# Every ROM below has no suffix, -GS, -G or -dmg, so none excludes the
+# DMG-B (AGENTS.md, "The DMG is a DMG-B"); the -C, -S, -A, -cgb, -sgb and
+# -sgb2 ROMs wait for their models, and misc/boot_regs-mgb is in
+# mooneye.cmake. PHASE 4: they need the PPU and no later phase's work, but
+# for the two below that read the APU's registers.
+function(gb_wilbertpol_report budget)
+  foreach(rom IN LISTS ARGN)
+    string(TOLOWER "${rom}" name)
+    string(REGEX REPLACE "[/_]" "-" name "${name}")
+    gb_rom_test(wilbertpol-${name} PHASE 4
+      SOURCE game-boy-test-roms
+      ROM mooneye-test-suite-wilbertpol/${rom}.gb
+      DETECTOR mooneye-registers STOP ed BUDGET_FRAMES ${budget})
+  endforeach()
+endfunction()
+
+gb_wilbertpol_report(180
+  acceptance/add_sp_e_timing
+  acceptance/bits/mem_oam
+  acceptance/bits/reg_f
+  acceptance/boot_regs-dmg
+  acceptance/call_cc_timing
+  acceptance/call_cc_timing2
+  acceptance/call_timing
+  acceptance/call_timing2
+  acceptance/di_timing-GS
+  acceptance/div_timing
+  acceptance/ei_timing
+  acceptance/gpu/hblank_ly_scx_timing-GS
+  acceptance/gpu/hblank_ly_scx_timing_nops
+  acceptance/gpu/hblank_ly_scx_timing_variant_nops
+  acceptance/gpu/intr_0_timing
+  acceptance/gpu/intr_1_2_timing-GS
+  acceptance/gpu/intr_1_timing
+  acceptance/gpu/intr_2_0_timing
+  acceptance/gpu/intr_2_mode0_scx1_timing_nops
+  acceptance/gpu/intr_2_mode0_scx2_timing_nops
+  acceptance/gpu/intr_2_mode0_scx3_timing_nops
+  acceptance/gpu/intr_2_mode0_scx4_timing_nops
+  acceptance/gpu/intr_2_mode0_scx5_timing_nops
+  acceptance/gpu/intr_2_mode0_scx6_timing_nops
+  acceptance/gpu/intr_2_mode0_scx7_timing_nops
+  acceptance/gpu/intr_2_mode0_scx8_timing_nops
+  acceptance/gpu/intr_2_mode0_timing
+  acceptance/gpu/intr_2_mode3_timing
+  acceptance/gpu/intr_2_oam_ok_timing
+  acceptance/gpu/intr_2_timing
+  acceptance/gpu/lcdon_mode_timing
+  acceptance/gpu/ly00_01_mode0_2
+  acceptance/gpu/ly00_mode0_2-GS
+  acceptance/gpu/ly00_mode1_0-GS
+  acceptance/gpu/ly00_mode2_3
+  acceptance/gpu/ly00_mode3_0
+  acceptance/gpu/ly143_144_145
+  acceptance/gpu/ly143_144_152_153
+  acceptance/gpu/ly143_144_mode0_1
+  acceptance/gpu/ly143_144_mode3_0
+  acceptance/gpu/ly_lyc-GS
+  acceptance/gpu/ly_lyc_0-GS
+  acceptance/gpu/ly_lyc_0_write-GS
+  acceptance/gpu/ly_lyc_144-GS
+  acceptance/gpu/ly_lyc_153-GS
+  acceptance/gpu/ly_lyc_153_write-GS
+  acceptance/gpu/ly_lyc_write-GS
+  acceptance/gpu/ly_new_frame-GS
+  acceptance/gpu/stat_irq_blocking
+  acceptance/gpu/stat_write_if-GS
+  acceptance/gpu/vblank_if_timing
+  acceptance/gpu/vblank_stat_intr-GS
+  acceptance/halt_ime0_ei
+  acceptance/halt_ime0_nointr_timing
+  acceptance/halt_ime1_timing
+  acceptance/halt_ime1_timing2-GS
+  acceptance/if_ie_registers
+  acceptance/intr_timing
+  acceptance/jp_cc_timing
+  acceptance/jp_timing
+  acceptance/ld_hl_sp_e_timing
+  acceptance/oam_dma_restart
+  acceptance/oam_dma_start
+  acceptance/oam_dma_timing
+  acceptance/pop_timing
+  acceptance/push_timing
+  acceptance/rapid_di_ei
+  acceptance/ret_cc_timing
+  acceptance/ret_timing
+  acceptance/reti_intr_timing
+  acceptance/reti_timing
+  acceptance/rst_timing
+  acceptance/timer/div_write
+  acceptance/timer/rapid_toggle
+  acceptance/timer/tim00
+  acceptance/timer/tim00_div_trigger
+  acceptance/timer/tim01
+  acceptance/timer/tim01_div_trigger
+  acceptance/timer/tim10
+  acceptance/timer/tim10_div_trigger
+  acceptance/timer/tim11
+  acceptance/timer/tim11_div_trigger
+  acceptance/timer/tima_reload
+  acceptance/timer/tima_write_reloading
+  acceptance/timer/tma_write_reloading
+  emulator-only/mbc1_rom_4banks)
+
+# The sprite timing tests run past 180 frames (232 for the first), as
+# Mooneye's own intr_2_mode0_timing_sprites does: its budget of 300
+# (mooneye.cmake).
+gb_wilbertpol_report(300
+  acceptance/gpu/intr_2_mode0_timing_sprites
+  acceptance/gpu/intr_2_mode0_timing_sprites_nops
+  acceptance/gpu/intr_2_mode0_timing_sprites_scx1_nops
+  acceptance/gpu/intr_2_mode0_timing_sprites_scx2_nops
+  acceptance/gpu/intr_2_mode0_timing_sprites_scx3_nops
+  acceptance/gpu/intr_2_mode0_timing_sprites_scx4_nops)
+
+# bits/unused_hwio-GS and boot_hwio-G read the APU registers' unused bits
+# and post-boot values, so they are phase 8's and run with the boot ROM,
+# with its budget, as Mooneye's own copies (mooneye.cmake, "Phase 8").
+foreach(rom acceptance/bits/unused_hwio-GS acceptance/boot_hwio-G)
+  string(TOLOWER "${rom}" name)
+  string(REGEX REPLACE "[/_]" "-" name "${name}")
+  gb_rom_test(wilbertpol-${name} PHASE 8
+    SOURCE game-boy-test-roms
+    ROM mooneye-test-suite-wilbertpol/${rom}.gb
+    BOOT_ROM dmg-boot-rom
+    DETECTOR mooneye-registers STOP ed BUDGET_FRAMES 600)
+endforeach()
+
+# manual-only/sprite_priority is not registered: it is judged by its
+# screen, and it fetches $ED 7 frames in, before the frame that shows its
+# picture is complete, so the last complete frame at the stop is not the
+# picture (335 pixels differ from sprite_priority-dmg.png, the first one
+# still unwritten). Mooneye's own copy, which ends with LD B,B later, is in
+# the gate (mooneye.cmake, rung 1). Judging this one needs the bench to
+# keep drawing after $ED locks the CPU.
