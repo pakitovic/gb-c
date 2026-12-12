@@ -21,11 +21,13 @@ gb_rom_test(wilbertpol-acceptance-timer-timer-if PHASE 4
 
 # The rest of the suite on the DMG-B, registered for the wilbertpol ROM
 # report (tests/roms/reports/wilbertpol.toml; maintainer's decision,
-# 2026-12-12): no gate names them, so they carry the label report alone.
+# 2026-12-12): no gate names them, so they carry no label of their own, as
+# daid's stop_instr (shootout.cmake).
 # Every ROM below has no suffix, -GS, -G or -dmg, so none excludes the
 # DMG-B (AGENTS.md, "The DMG is a DMG-B"); the -C, -S, -A, -cgb, -sgb and
 # -sgb2 ROMs wait for their models, and misc/boot_regs-mgb is in
-# mooneye.cmake. PHASE 4: they need the PPU and no later phase's work.
+# mooneye.cmake. PHASE 4: they need the PPU and no later phase's work, but
+# for the two below that read the APU's registers.
 function(gb_wilbertpol_report budget)
   foreach(rom IN LISTS ARGN)
     string(TOLOWER "${rom}" name)
@@ -33,8 +35,7 @@ function(gb_wilbertpol_report budget)
     gb_rom_test(wilbertpol-${name} PHASE 4
       SOURCE game-boy-test-roms
       ROM mooneye-test-suite-wilbertpol/${rom}.gb
-      DETECTOR mooneye-registers STOP ed BUDGET_FRAMES ${budget}
-      LABELS report)
+      DETECTOR mooneye-registers STOP ed BUDGET_FRAMES ${budget})
   endforeach()
 endfunction()
 
@@ -42,8 +43,6 @@ gb_wilbertpol_report(180
   acceptance/add_sp_e_timing
   acceptance/bits/mem_oam
   acceptance/bits/reg_f
-  acceptance/bits/unused_hwio-GS
-  acceptance/boot_hwio-G
   acceptance/boot_regs-dmg
   acceptance/call_cc_timing
   acceptance/call_cc_timing2
@@ -138,6 +137,19 @@ gb_wilbertpol_report(300
   acceptance/gpu/intr_2_mode0_timing_sprites_scx2_nops
   acceptance/gpu/intr_2_mode0_timing_sprites_scx3_nops
   acceptance/gpu/intr_2_mode0_timing_sprites_scx4_nops)
+
+# bits/unused_hwio-GS and boot_hwio-G read the APU registers' unused bits
+# and post-boot values, so they are phase 8's and run with the boot ROM,
+# with its budget, as Mooneye's own copies (mooneye.cmake, "Phase 8").
+foreach(rom acceptance/bits/unused_hwio-GS acceptance/boot_hwio-G)
+  string(TOLOWER "${rom}" name)
+  string(REGEX REPLACE "[/_]" "-" name "${name}")
+  gb_rom_test(wilbertpol-${name} PHASE 8
+    SOURCE game-boy-test-roms
+    ROM mooneye-test-suite-wilbertpol/${rom}.gb
+    BOOT_ROM dmg-boot-rom
+    DETECTOR mooneye-registers STOP ed BUDGET_FRAMES 600)
+endforeach()
 
 # manual-only/sprite_priority is not registered: it is judged by its
 # screen, and it fetches $ED 7 frames in, before the frame that shows its
