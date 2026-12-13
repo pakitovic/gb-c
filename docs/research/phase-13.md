@@ -1466,6 +1466,67 @@ SDL frontend deals its joypads was not checked).
 **Budget.** The SDL3 frontend has 6,411 lines against its indicative
 6,500.
 
+## Step 8 as built, third part: the borrowed border (D25)
+
+**The library.** `gb_sgb_border_picture()` draws the pending border, the
+one the game sent last, on a 256×224 picture, whole and with no fade, and
+leaves the 160×144 in the middle as it was: SameBoy's `GB_sgb_render()`
+skips the same cells when it draws a borrowed border. It returns 0 and
+draws nothing while no border has been sent. `gb_sgb_border_changing()`
+says a border is on its way in, SameBoy's `border_animation`, the flag
+`GB_borrow_sgb_border()` waits for (`Core/gb.c:276`). The drawing is the
+library's own, the one its composed picture uses, so the borrowed border
+is, pixel for pixel, the one the SGB model shows: SameBoy's borrowed
+drawing reads the map entry's tile as `tile & 0xFF` where its SGB one
+refuses the entries with bits 9-8 set, a difference inside SameBoy
+between its two drawings, which gb-c does not copy (kind: internal to
+SameBoy's working).
+
+**The loop (`loop/border.c`).** `gbf_border_borrow()` is given spare
+memory for a loop and a core, the ROM and, when the player has one, the
+SGB boot ROM. A ROM whose header byte `$0146` is not `$03` gets no
+border and runs nothing. Otherwise a throwaway SGB (NTSC) loop runs the
+ROM with no input, no sound and no rewind for at most 609 frames,
+SameBoy's 600 counted from where its own start stands when it borrows,
+9 frames into the 106 held, and stops at the first frame a border is
+changing; the border is drawn on a picture cleared to 0 and the memory
+is the caller's again. The running core is never touched.
+
+**The picture.** `gbf_picture_render_borrowed()` puts the border around
+the model's own picture: the border's RGB555 with the SGB's levels, the
+middle with the player's palette and blending as on any DMG model.
+
+**The window (D34).** "Border" gains its third value, `always`,
+"Always". With it, on a model that is not an SGB, the window looks for
+the border once per ROM, the first time a picture is shown, with the SGB
+boot ROM of the options' folder if it is there and passes its SHA-256
+and the header by hand otherwise, with no message either way; with a
+border, the window is 256×224 as an SGB's, and with none it stays
+160×144. A reset keeps the border; a new ROM looks again.
+
+**The headless mode.** `gb-headless --border` prints
+`border-sha256:`, the digest of the pixels outside the middle 160×144:
+on an SGB model of the last picture composed, on any other of the border
+borrowed before the run, or `border: none`. The run itself is the one
+with no `--border`.
+
+**Tests.** `test_sgb`, "border apart" (nothing drawn with no border
+sent; the border of a `PCT_TRN` as the composed picture has it; the
+middle untouched; a second `PCT_TRN` changes nothing until its transfer
+is read). `test_frontend_picture`, "borrowed border".
+`test_frontend_border`: the border borrowed, a ROM that sends none, and
+a ROM with no SGB functions, for which the memory lent is not touched. `headless-borrowed-border` (`tests/roms/frontend.cmake`,
+`tests/cmake/borrowed_border.cmake`), on D13's border ROM, written to a
+file by `gbsc-make-rom`: the border borrowed on the DMG-B has the digest
+of the one the SGB shows at its 268th frame, before the ROM changes its
+colour 0, and the DMG-B's frame and audio hashes are those of the run
+with no `--border`.
+
+**Budgets.** The library has 875 of 900 lines with its header, its
+`state.c` 136 of 150, and the SDL3 frontend 6,681 lines, over its
+indicative 6,500: reported here for the closing review, where the
+maintainer sets the figure again (`AGENTS.md`).
+
 ## Test lists
 
 **Gate** (Q5 and Q7 decided: D22, D24)
@@ -1664,6 +1725,7 @@ and checked on the maintainer's machine.
 ### D25. The borrowed border, on the models that are not an SGB
 
 Added by the maintainer on 2026-12-12, after D18–D24. With "Border" on
+("Always", once D34 gave the entry SameBoy's three modes)
 and the DMG-0, DMG-B, DMG-C or MGB chosen, the SDL3 player shows the SGB
 border of an SGB-enhanced game around the model's own 160×144 picture, as
 SameBoy's `GB_borrow_sgb_border()` does ("The SGB border on another
