@@ -190,6 +190,10 @@ typedef struct run {
     int hashing; /* --hashes: feed every frame and change to hashes */
     rt_hashes hashes;
     gb_sgb_t sgb; /* an SGB model's host (gb/gb_sgb.h) */
+    /* The model is an SGB and the run prints hashes or takes states: the
+     * host also gets the ICD's picture, and its state goes with the
+     * core's (docs/research/phase-13.md, D15). */
+    int sgb_picture;
 } run;
 
 static rt_frames frames;
@@ -203,11 +207,17 @@ static uint8_t *state_buffer;
  * (docs/research/phase-11.md, M3; docs/ROADMAP.md, phase 11). */
 static int print_state_sha256(void)
 {
-    size_t size = gb_state_size(state.gb);
+    size_t core = gb_state_size(state.gb);
+    /* An SGB's state is the core's and then its host's, as the envelope
+     * keeps them (gb_persist.h). */
+    size_t host = state.sgb_picture ? gb_sgb_state_size(&state.sgb) : 0u;
+    size_t size = core + host;
     uint8_t *buffer = malloc(size > 0u ? size : 1u);
     char hex[65];
 
-    if (buffer == NULL || gb_save_state(state.gb, buffer, size) != GB_OK) {
+    if (buffer == NULL || gb_save_state(state.gb, buffer, core) != GB_OK
+        || (host != 0u
+            && !gb_sgb_save_state(&state.sgb, buffer + core, host))) {
         free(buffer);
         fprintf(stderr, "gb-romtest: cannot save the state\n");
         return -1;
@@ -582,7 +592,7 @@ static void on_vblank(void *user)
 
     r->frame_ended = 1;
     gb_set_framebuffer(r->gb, rt_frames_vblank(&frames));
-    if (r->hashing)
+    if (r->hashing && !r->sgb_picture) /* an SGB's: sgb_frame() */
         rt_hashes_frame(&r->hashes, rt_frames_complete(&frames),
                         (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT);
     if (!r->stopped && rt_after_stop_vblank(&r->after_stop))
@@ -713,6 +723,38 @@ static void on_joyp_write(void *user, uint8_t value)
     gb_icd_set_joyp(state.gb, gb_sgb_joyp_write(&state.sgb, value));
 }
 
+static void on_icd_pixel(void *user, uint8_t pixel)
+{
+    (void)user;
+    gb_sgb_pixel(&state.sgb, pixel);
+}
+
+static void on_icd_hreset(void *user)
+{
+    (void)user;
+    gb_sgb_hreset(&state.sgb);
+}
+
+static void on_icd_vreset(void *user)
+{
+    (void)user;
+    gb_sgb_vreset(&state.sgb);
+}
+
+/* An SGB's frame ended, after the step in which the vblank callback ran
+ * (gb_sgb.h): the host composes its picture, and the frame the hashes
+ * take is the core's and then that picture. */
+static void sgb_frame(void)
+{
+    static uint16_t both[GB_SGB_SCREEN + GB_SGB_WIDTH * GB_SGB_HEIGHT];
+
+    gb_sgb_frame(&state.sgb, both + GB_SGB_SCREEN);
+    if (!state.hashing)
+        return;
+    memcpy(both, rt_frames_complete(&frames), GB_SGB_SCREEN * sizeof both[0]);
+    rt_hashes_frame(&state.hashes, both, sizeof both / sizeof both[0]);
+}
+
 /* The script's buttons: the matrix on a Game Boy, the first controller
  * of the host on an SGB, where gb_set_joypad() has no effect and
  * gb_icd_set_joyp() none on the other models (gb.h). */
@@ -724,8 +766,9 @@ static void set_buttons(uint8_t pressed)
 }
 
 /* Cuts the run (--state-every): saves the state, scrambles the core with
- * the next pattern and loads the state back. Returns 0, or -1 after
- * reporting an error. buffer holds gb_state_size() bytes. */
+ * the next pattern and loads the state back; an SGB's host the same way,
+ * its state after the core's. Returns 0, or -1 after reporting an error.
+ * buffer holds gb_state_size() bytes, and gb_sgb_state_size() more. */
 static int cut(const options *o, unsigned long cuts, uint8_t *buffer,
                size_t size)
 {
@@ -754,6 +797,15 @@ static int cut(const options *o, unsigned long cuts, uint8_t *buffer,
                 cuts + 1u, (int)status);
         return -1;
     }
+    if (!state.sgb_picture)
+        return 0;
+    if (!gb_sgb_save_state(&state.sgb, buffer + size,
+                           gb_sgb_state_size(&state.sgb)))
+        return run_error("the SGB library did not save its state", NULL);
+    memset(&state.sgb, pattern, sizeof state.sgb);
+    if (!gb_sgb_load_state(&state.sgb, buffer + size,
+                           gb_sgb_state_size(&state.sgb)))
+        return run_error("the SGB library refused its own state", NULL);
     return 0;
 #endif
 }
@@ -800,6 +852,15 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
     callbacks.serial_byte = on_serial_byte;
     callbacks.audio = on_audio;
     callbacks.joyp_write = on_joyp_write; /* the SGB models call it */
+    state.sgb_picture =
+        (o->hashes || o->state_every != 0 || o->state_sha256)
+        && (o->model == RT_MODEL_SGB || o->model == RT_MODEL_SGB_PAL
+            || o->model == RT_MODEL_SGB2);
+    if (state.sgb_picture) {
+        callbacks.icd_pixel = on_icd_pixel;
+        callbacks.icd_hreset = on_icd_hreset;
+        callbacks.icd_vreset = on_icd_vreset;
+    }
     budget = (uint64_t)o->budget_frames * GB_CLOCKS_PER_FRAME;
     /* The last frame of the budget, counted from the reset (gb.h). */
     rt_outaudio_init(&state.outaudio, budget - GB_CLOCKS_PER_FRAME, budget);
@@ -831,8 +892,10 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
             since_cut = 0;
             if (state_buffer == NULL) {
                 state_size = gb_state_size(state.gb);
-                /* One byte at least: malloc(0) may return NULL. */
-                state_buffer = malloc(state_size > 0u ? state_size : 1u);
+                /* With room for an SGB host's, and one byte at least:
+                 * malloc(0) may return NULL. */
+                state_buffer =
+                    malloc(state_size + gb_sgb_state_size(&state.sgb) + 1u);
                 if (state_buffer == NULL)
                     return run_error("out of memory", NULL);
             }
@@ -847,6 +910,8 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
         if (!state.frame_ended)
             continue;
         state.frame_ended = 0;
+        if (state.sgb_picture)
+            sgb_frame();
         if (o->stop == STOP_MEMORY
             && rt_memory_finished(&o->memory, peek, state.gb))
             state.stopped = 1;
@@ -858,8 +923,12 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
     printf("ran %lu clocks (%lu frames)\n", (unsigned long)elapsed,
            (unsigned long)(elapsed / GB_CLOCKS_PER_FRAME));
     if (o->state_every != 0)
-        printf("state: %lu cuts of %lu bytes, one every %lu instructions\n",
-               cuts, (unsigned long)state_size, o->state_every);
+        printf(
+            "state: %lu cuts of %lu bytes, one every %lu instructions\n", cuts,
+            (unsigned long)(state_size
+                            + (state.sgb_picture ? gb_sgb_state_size(&state.sgb)
+                                                 : 0u)),
+            o->state_every);
     if (state.hashing) {
         char text[RT_HASHES_TEXT_SIZE];
         rt_hashes_format(&state.hashes, text);
