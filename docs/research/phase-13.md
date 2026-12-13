@@ -1795,7 +1795,16 @@ own speed and ends near frame 5,075 of its script. Tetris declares no
 SGB functions and sends no border, so it is the gate's case of the
 built-in palettes by title (D21) in a commercial ROM. `sameboy-compare
 picture --output PREFIX` writes the last frame of both cores as a PPM,
-which is how each script was seen to reach play.
+which is how each script was seen to reach play; the tool prints a
+digest of that frame (FNV-1a, 64 bits, of gb-c's picture) and each test
+holds its own, so a script whose presses come to miss ends on another
+picture and turns its test red. A script's clocks count from the
+`$0100` handoff, some 125 frames after power-on, while the frames count
+from power-on: the last 125 frames or so of each plan in the scripts'
+headers lie past the end of the run, and the few inputs there (from
+none in three scripts to eleven) are never played. Each script is also
+loaded over a synthetic ROM (`sameboy_script_<name>@sgb`), so CI reads
+all eleven where the games are missing.
 
 These comparisons are also the measure the review of PR #207 left open
 (its S1; "Step 5 as built"): a script's buttons land at an instruction
@@ -1830,9 +1839,16 @@ away from both SameBoy and the hardware.
 | 13 | The borrowed border with no boot ROM: the borrowing game has some 28 frames more than under SameBoy, which always borrows with a boot ROM | (a) | none | kept |
 | 14 | The borrowed border: SameBoy draws its own picture of each console around a game that sends no border; the player shows the plain picture (D25) | (a) its frontend's artwork | `headless-borrowed-border`, "border: none" | kept |
 | 15 | A script's buttons: an instruction boundary in gb-c's bench, the next advance of the clocks in SameBoy's HLE | the bench's, neither the core's nor the library's | the five commercial ROMs | closed on that measure ("Commercial ROMs") |
+| 16 | The ICD's pixels are handed over in one batch of 160 as a line's mode 3 ends; SameBoy hands each over as it leaves the FIFO (`Core/display.c:790-794`; "Step 4 as built"; `icd_pixels()`, `ppu.c`). The pixels, their order and their count are the same, the instant is not | (b) gb-c's own shortcut, not SameBoy's bookkeeping: the LCD's lines carry one pixel per dot to the ICD2. The HLE library reads no clock inside the callback and cannot see it; an LLE host can | none | kept; a task of phase 22, whose bsnes plugin sees it and gives the test that measures it (`docs/ROADMAP.md`) |
+| 17 | A write that changes `LCDC.7` on an SGB lands once, not as SameBoy's three writes ("Step 3 as built, second part") | (a) another route to the same result: SameBoy's PPU idles its first clock after turning on, where gb-c's evaluates `STAT` as the write lands, so the three writes would show an LCD on for a clock that SameBoy's never shows | every SGB comparison and Mooneye `stat_lyc_onoff` on the SGB hold the result equal | not a difference in behaviour; noted |
+| 18 | The ICD's pixels are read from the lent framebuffer, so a host that lends none gets no pixel; SameBoy's callback needs none | (a) the API's contract, not the console's | none | kept, decided before (D29) |
 
-One difference of kind (b) stays, the start's (D20), and the phase adds
-none that was not already decided.
+Sixteen went to the maintainer one at a time: the fifteen first, and the
+sixteenth when the independent review of this change found it missing
+from the list (PR #217, B1). Rows 17 and 18 are that review's too; they
+change nothing a host or a game can see beyond what D29 already states.
+Two differences of kind (b) stay: the start's (D20) and the batch of
+pixels (16).
 
 ## Held-out run
 
@@ -1965,5 +1981,5 @@ lines: `loop/loop.c` 145, `sdl/video.c` 99, `headless.c` 95,
 | D32 | `ATTR_LIN` with row 18 or column 20 follows SameBoy's flat index inside the map of cells (column 20 is column 0 of the rows 1 to 17); nothing is written past the map | Maintainer, 2026-12-12 |
 | D33 | The library's save state, `src/sgb/state.c`, has a budget row of its own, 150 lines, strict, as the core's `state.c` has; `src/sgb/` keeps its 900 without it | Maintainer, 2026-12-13 |
 | D34 | The player's "Border" has SameBoy's three modes: around an SGB only (the default), always (D25's borrowed border around the other models) and never; D25's and the roadmap's "Border on" is "always" | Maintainer, 2026-12-13 |
-| D35 | Every difference from SameBoy noted in this dossier is kept, each with its kind, (a) internal to SameBoy or (b) away from both SameBoy and the hardware ("The differences from SameBoy, one at a time"); a colour correction setting for the player is noted for phase 15 | Maintainer, 2026-12-13 |
+| D35 | Every difference from SameBoy noted in this dossier is kept, each with its kind, (a) internal to SameBoy or (b) away from both SameBoy and the hardware ("The differences from SameBoy, one at a time"); a colour correction setting for the player is noted for phase 15, and the ICD's pixels handed over one at a time for phase 22 | Maintainer, 2026-12-13 |
 | D36 | The SDL3 frontend's indicative budget is 7,000 lines: the phase added 719 to the 5,961 of phase 12's closing, spread over 18 files | Maintainer, 2026-12-13 |
