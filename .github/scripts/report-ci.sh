@@ -11,6 +11,9 @@
 # (ci-macos.yml), which is read by hand and reports nothing (maintainer's
 # decision, 2026-12-11).
 #
+# REPORT_EVENT, when set, replaces GITHUB_EVENT_NAME: a manual run asked
+# to run as the nightly one (ci.yml, workflow_dispatch) reports as schedule.
+#
 # Reads GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT,
 # GITHUB_EVENT_NAME, GITHUB_SERVER_URL and GITHUB_SHA, and calls gh (GH_TOKEN
 # with actions: read and issues: write). GH names the gh to run, which
@@ -22,11 +25,12 @@ GH=${GH:-gh}
 repo=$GITHUB_REPOSITORY
 report_job=${REPORT_JOB:-Report}
 
-case "$GITHUB_EVENT_NAME" in
+event=${REPORT_EVENT:-$GITHUB_EVENT_NAME}
+case "$event" in
 push) what="main" title="CI: main is red" ;;
 schedule) what="the nightly run" title="CI: the nightly run is red" ;;
 *)
-    echo "Nothing to report for the event $GITHUB_EVENT_NAME."
+    echo "Nothing to report for the event $event."
     exit 0
     ;;
 esac

@@ -109,6 +109,15 @@ check "green nightly closes its issue" schedule "$ok" "$night_issue" \
     "POST repos/o/r/issues/6/comments
 PATCH repos/o/r/issues/6  state=closed"
 check "a pull request reports nothing" pull_request "$red" '[]' ""
+check "a manual run reports nothing" workflow_dispatch "$red" '[]' ""
+# ci.yml sets REPORT_EVENT for a manual run asked to run as the nightly one.
+REPORT_EVENT=schedule check "a manual nightly run opens the nightly issue" \
+    workflow_dispatch "$red" '[]' \
+    "POST repos/o/r/issues  title=CI: the nightly run is red"
+REPORT_EVENT=schedule check "a manual nightly run closes the nightly issue" \
+    workflow_dispatch "$ok" "$night_issue" \
+    "POST repos/o/r/issues/6/comments
+PATCH repos/o/r/issues/6  state=closed"
 
 [ "$failures" -eq 0 ] || exit 1
 echo "All report-ci.sh tests passed."
