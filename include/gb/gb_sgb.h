@@ -42,6 +42,7 @@
 #ifndef GB_SGB_H
 #define GB_SGB_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -165,6 +166,17 @@ int gb_sgb_holds_cpu(const gb_sgb_t *s);
  * colours. A frame with no whole picture, as with the LCD off, shows the
  * last whole one again; the first 209 frames show black (D20). */
 void gb_sgb_frame(gb_sgb_t *s, uint16_t *picture);
+
+/* The library's save state (src/sgb/state.c; D15): gb_sgb_state_size()
+ * bytes, the same on every target, which a host keeps beside the core's
+ * (gb_save_state(); gb_persist.h's envelope carries both). Each returns
+ * nonzero on success. A save needs at least that many bytes. A load
+ * takes exactly that many and refuses, leaving the library untouched,
+ * a state of another version or with a value the library never holds;
+ * the buttons held come back as they were saved. */
+size_t gb_sgb_state_size(const gb_sgb_t *s);
+int gb_sgb_save_state(const gb_sgb_t *s, uint8_t *buffer, size_t size);
+int gb_sgb_load_state(gb_sgb_t *s, const uint8_t *buffer, size_t size);
 
 #ifdef __cplusplus
 }

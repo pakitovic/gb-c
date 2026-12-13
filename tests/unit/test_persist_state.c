@@ -152,7 +152,8 @@ static void test_open_finds_the_state(gbt_ctx *t)
 
     rom_digest(rom, 9);
     build_file(file, rom);
-    GBT_CHECK(t, gb_persist_state_open(rom, file, sizeof file, &state, &size)
+    GBT_CHECK(t, gb_persist_state_open(rom, file, sizeof file, &state, &size,
+                                       NULL, NULL)
                      == GB_PERSIST_OK);
     GBT_CHECK(t, state == file + HEADER);
     GBT_CHECK(t, size == 20u);
@@ -166,7 +167,8 @@ static void expect_refused(gbt_ctx *t, const uint8_t rom[DIGEST],
     const uint8_t *state = file;
     size_t state_size = 12345u;
 
-    GBT_CHECK(t, gb_persist_state_open(rom, file, size, &state, &state_size)
+    GBT_CHECK(t, gb_persist_state_open(rom, file, size, &state, &state_size,
+                                       NULL, NULL)
                      == expected);
     GBT_CHECK(t, state == file && state_size == 12345u);
 }
@@ -212,13 +214,59 @@ static void test_open_refuses(gbt_ctx *t)
     /* Both truncated and of another ROM: the layout is checked first
      * (gb_persist.h). */
     expect_refused(t, other, file, HEADER + 19u, GB_PERSIST_BAD_STATE);
-    GBT_CHECK(t, gb_persist_state_open(NULL, file, HEADER + 20u, &state, &size)
+    GBT_CHECK(t, gb_persist_state_open(NULL, file, HEADER + 20u, &state, &size,
+                                       NULL, NULL)
                      == GB_PERSIST_INVALID_ARGUMENT);
-    GBT_CHECK(t, gb_persist_state_open(rom, NULL, HEADER + 20u, &state, &size)
+    GBT_CHECK(t, gb_persist_state_open(rom, NULL, HEADER + 20u, &state, &size,
+                                       NULL, NULL)
                      == GB_PERSIST_INVALID_ARGUMENT);
-    GBT_CHECK(t, gb_persist_state_open(rom, file, HEADER + 20u, NULL, &size)
+    GBT_CHECK(t, gb_persist_state_open(rom, file, HEADER + 20u, NULL, &size,
+                                       NULL, NULL)
                      == GB_PERSIST_INVALID_ARGUMENT);
-    GBT_CHECK(t, gb_persist_state_open(rom, file, HEADER + 20u, &state, NULL)
+    GBT_CHECK(t, gb_persist_state_open(rom, file, HEADER + 20u, &state, NULL,
+                                       NULL, NULL)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+}
+
+/* An SGB's file (docs/research/phase-13.md, D15): the bytes after the
+ * core's state are its host's block, handed to the caller that asks for
+ * it, whose length is 0 for a file with none; the core's state is still
+ * the header's length. A file cut inside the core's state is refused
+ * either way, and so is asking for half of the block's pair. */
+static void test_open_host_block(gbt_ctx *t)
+{
+    uint8_t rom[DIGEST];
+    uint8_t file[HEADER + 27u];
+    const uint8_t *state = NULL, *host = NULL;
+    size_t size = 0, host_size = 99u, i;
+
+    rom_digest(rom, 9);
+    build_file(file, rom);
+    for (i = 0; i < 7u; i++)
+        file[HEADER + 20u + i] = (uint8_t)(0x80u + i);
+    GBT_CHECK(t, gb_persist_state_open(rom, file, sizeof file, &state, &size,
+                                       &host, &host_size)
+                     == GB_PERSIST_OK);
+    GBT_CHECK(t, state == file + HEADER && size == 20u);
+    GBT_CHECK(t, host == file + HEADER + 20u && host_size == 7u);
+    GBT_CHECK(t, gb_persist_state_open(rom, file, sizeof file, &state, &size,
+                                       NULL, NULL)
+                     == GB_PERSIST_BAD_STATE);
+    host_size = 99u;
+    GBT_CHECK(t, gb_persist_state_open(rom, file, HEADER + 20u, &state, &size,
+                                       &host, &host_size)
+                     == GB_PERSIST_OK);
+    GBT_CHECK(t, size == 20u && host_size == 0u);
+    host_size = 99u;
+    GBT_CHECK(t, gb_persist_state_open(rom, file, HEADER + 19u, &state, &size,
+                                       &host, &host_size)
+                     == GB_PERSIST_BAD_STATE);
+    GBT_CHECK(t, host_size == 99u);
+    GBT_CHECK(t, gb_persist_state_open(rom, file, sizeof file, &state, &size,
+                                       &host, NULL)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+    GBT_CHECK(t, gb_persist_state_open(rom, file, sizeof file, &state, &size,
+                                       NULL, &host_size)
                      == GB_PERSIST_INVALID_ARGUMENT);
 }
 
@@ -274,18 +322,18 @@ static void test_core_state_through_the_envelope(gbt_ctx *t)
     GBT_CHECK(t, gb_save_state(gb, file + HEADER, size) == GB_OK);
 
     fresh_memory = core_with(&fresh, rom, sizeof rom, 0xA5);
-    GBT_CHECK(
-        t, gb_persist_state_open(digest, file, HEADER + size, &state, &opened)
-               == GB_PERSIST_OK);
+    GBT_CHECK(t, gb_persist_state_open(digest, file, HEADER + size, &state,
+                                       &opened, NULL, NULL)
+                     == GB_PERSIST_OK);
     GBT_CHECK(t, gb_load_state(fresh, state, opened) == GB_OK);
     GBT_CHECK(t, gb_save_state(fresh, again, size) == GB_OK);
     GBT_CHECK(t, memcmp(again, file + HEADER, size) == 0);
 
     rom[0x0200] = 0x01; /* the same header, another ROM */
     gb_persist_sha256(rom, sizeof rom, changed);
-    GBT_CHECK(
-        t, gb_persist_state_open(changed, file, HEADER + size, &state, &opened)
-               == GB_PERSIST_WRONG_ROM);
+    GBT_CHECK(t, gb_persist_state_open(changed, file, HEADER + size, &state,
+                                       &opened, NULL, NULL)
+                     == GB_PERSIST_WRONG_ROM);
 
     free(again);
     free(file);
@@ -302,6 +350,7 @@ int main(void)
         {"header refuses arguments", test_header_refuses_arguments},
         {"open finds the state", test_open_finds_the_state},
         {"open refuses", test_open_refuses},
+        {"open host block", test_open_host_block},
         {"core state through the envelope",
          test_core_state_through_the_envelope},
     };

@@ -5,7 +5,7 @@
 #   gb_state_test(<name>
 #     PHASE <n>
 #     ROM <path> SOURCE <source> | ROM <file> LOCAL SHA256 <hex>
-#     [BOOT_ROM <source>] [MODEL dmg-0|dmg-b|dmg-c|mgb]
+#     [BOOT_ROM <source>] [MODEL dmg-0|dmg-b|dmg-c|mgb|sgb|sgb-pal|sgb2]
 #     BUDGET_FRAMES <n>
 #     [INPUTS <when>:<button>:press|release...] [INPUT_FILE <file>]
 #     [HEADLESS_AT <frame>]
@@ -60,6 +60,8 @@
 # DMG-B when not given; BOOT_ROM is then that model's boot ROM. A test of
 # a model named in GB_ROM_PENDING_MODELS is pending, as in gb_rom_test()
 # (docs/research/phase-12.md, D14; tests/roms/models.cmake).
+# On an SGB model the state is the core's and its host's, the Super Game
+# Boy library's (docs/research/phase-13.md, D15; tests/roms/state.cmake).
 
 set(GB_STATE_EVERY 7919)
 

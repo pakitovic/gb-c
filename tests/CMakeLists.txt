@@ -242,6 +242,10 @@ set_tests_properties(test_audio PROPERTIES LABELS "phase8;audio")
 gb_add_test(test_sgb unit/test_sgb.c)
 target_link_libraries(test_sgb PRIVATE gb::sgb)
 set_tests_properties(test_sgb PROPERTIES LABELS "phase13;sgb")
+# Its save state (src/sgb/state.c; D15): a session cut by states.
+gb_add_test(test_sgb_state unit/test_sgb_state.c)
+target_link_libraries(test_sgb_state PRIVATE gb::sgb)
+set_tests_properties(test_sgb_state PROPERTIES LABELS "phase13;sgb")
 
 # The persistence library (include/gb/gb_persist.h; docs/research/phase-9.md,
 # D22): the codecs, checked against the core's own .sav, and the files, in

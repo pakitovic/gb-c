@@ -102,7 +102,7 @@ void gbs_load_state(gbs_app *app, unsigned slot)
     s = gb_persist_read_file(path, file, capacity, &file_size);
     if (s == GB_PERSIST_OK)
         s = gb_persist_state_open(app->rom_sha256, file, file_size, &state,
-                                  &state_size);
+                                  &state_size, NULL, NULL);
     if (s == GB_PERSIST_NOT_FOUND) {
         (void)snprintf(text, sizeof text, "No state %u", slot);
         gbs_error(app, text);

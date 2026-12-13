@@ -1149,6 +1149,19 @@ static void test_sgb_models(gbt_ctx *t)
             else
                 check_refused(t, b[i], s[k], n);
         }
+    /* The lines the host drives are the core's state (D7, D15): a load
+     * brings back the ones it was saved with. */
+    for (i = 0; i < 3u; i++) {
+        uint8_t *lines;
+
+        gb_icd_set_joyp(b[i]->gb, 0x0Au);
+        lines = save(b[i]);
+        gb_icd_set_joyp(b[i]->gb, 0x05u);
+        GBT_CHECK(t, (gb_peek(b[i]->gb, 0xFF00u) & 0x0Fu) == 0x05u);
+        GBT_CHECK(t, gb_load_state(b[i]->gb, lines, size) == GB_OK);
+        GBT_CHECK(t, (gb_peek(b[i]->gb, 0xFF00u) & 0x0Fu) == 0x0Au);
+        free(lines);
+    }
     for (i = 0; i < 4u; i++) {
         free(s[i]);
         bench_free(b[i]);

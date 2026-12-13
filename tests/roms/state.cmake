@@ -234,3 +234,46 @@ foreach(model IN ITEMS dmg-0 dmg-c mgb)
     BUDGET_FRAMES 454
     LABELS held-out model-${model})
 endforeach()
+
+# --- Phase 13: the SGB models, core and library (docs/research/phase-13.md,
+# D15; docs/ROADMAP.md, phase 13 gate) ----------------------------------------
+#
+# On an SGB model gb-romtest's host is the Super Game Boy library, and a
+# cut saves and loads its state with the core's, into a library filled
+# with the same garbage; the frames hashed are the core's and then the
+# library's 256x224 picture, and STATE_SHA256 is of the core's state
+# followed by the library's, as the envelope keeps them (gb_persist.h).
+#
+# dmg-acid2 from each model's boot ROM: the cuts fall inside the six
+# header packets the boot ROM sends and through the library's start.
+# sgb-ext-test on the SGB: MLT_REQ packets and four players. A transfer
+# and a border's fade, which no fetched ROM has, are cut at every frame by
+# tests/unit/test_sgb_state.c. The headless pair comes with the SDL3
+# player's SGB (D17, eighth step).
+#
+# Held-out (D24), a ROM outside the gate's list: Blargg's halt_bug.
+set(gb_state_sha256_sgb
+  0b39b114e791a3ecf2d3245747f787d7f0306bafd6b8280434a022d265a350d6)
+set(gb_state_sha256_sgb-pal
+  0d6a7093ea1e81660d9c5f2852535fa49f03ed4c46b0b54e7069e69faa1257c7)
+set(gb_state_sha256_sgb2
+  b40cf1f33c51bf67768d74d3fc868106bc5bfb32b25c138bb1054006ae9137d0)
+foreach(model IN ITEMS sgb sgb-pal sgb2)
+  gb_state_test(state-dmg-acid2@${model} PHASE 13
+    SOURCE game-boy-test-roms ROM dmg-acid2/dmg-acid2.gb
+    MODEL ${model} BOOT_ROM ${GB_BOOT_ROM_${model}}
+    BUDGET_FRAMES 424 STATE_SHA256 ${gb_state_sha256_${model}}
+    LABELS gate model-${model})
+  gb_state_test(state-blargg-halt-bug@${model} PHASE 13
+    SOURCE game-boy-test-roms ROM "blargg/halt_bug.gb"
+    MODEL ${model} BOOT_ROM ${GB_BOOT_ROM_${model}}
+    BUDGET_FRAMES 454
+    LABELS held-out model-${model})
+endforeach()
+gb_state_test(state-sgb-ext-test@sgb PHASE 13
+  SOURCE gbemu-shootout ROM cpp/sgb-ext-test.gb
+  MODEL sgb BOOT_ROM sgb-boot-rom
+  BUDGET_FRAMES 460
+  STATE_SHA256
+    c85cccc0e83785ab4f0a116d3377a34114050cbc5e595a1827c49bb21edd758c
+  LABELS gate model-sgb)
