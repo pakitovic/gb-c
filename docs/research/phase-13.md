@@ -1188,6 +1188,69 @@ comparison, 1 only a unit case); the one left is equivalent (a fade of
 31 or more leaves every 5-bit channel at 0). The library has 830 of its
 900 lines, 31 of them the program's two tables.
 
+### Step 7 as built: save states
+
+**The core** (D15). Nothing to add: the four lines the host drives are
+the joypad's `lines`, which every model's state holds, and the SGB's
+count of lines joined the SGB models' state with D30. `test_state`'s
+`the SGB's models` now also drives the lines, saves, drives others and
+loads, on each of the three models.
+
+**The library** (`src/sgb/state.c`). `gb_sgb_state_size()`,
+`gb_sgb_save_state()` and `gb_sgb_load_state()`: a version byte, then
+every member of `gb_sgb_t` by one walk, a byte each and the 16-bit ones
+(the count of bits, the sixteen colours) low byte first, 75,586 bytes on
+every target. The buttons held are in it, as the core's are in its own
+(phase 11, D12). As the core's serialiser, a load walks twice and the
+first pass only refuses, so a refused load leaves the library untouched:
+another length, another version, and each value the library never holds
+and that would index outside an array (review of PR #210, S2): a cell's
+palette or a pixel's shade above 3 in either screen, a fifth player, a
+count of players outside 1 to 4 (the current player is masked with it
+less one), a sixth place for a transfer, and the flags and counts above
+what the code sets them to.
+
+**The envelope** (`src/persist/codec.c`). An SGB's file is the header,
+the core's state and then the library's, up to the end of the file. The
+length in the header stays the core's and the envelope's version stays
+1. `gb_persist_state_open()` takes two more arguments for that block: a
+caller with no host passes none and gets `BAD_STATE` for a file with
+bytes after the core's state, as it always did, which is how a DMG
+refuses an SGB's file; an SGB's caller gets the block and its length, 0
+for a file with none, which the library's load refuses. The player's
+slots and the headless mode pass none until step 8 gives them the SGB.
+
+**The bench.** On an SGB model with `--hashes`, `--state-every` or
+`--state-sha256`, `gb-romtest`'s host also takes the ICD's picture and
+calls `gb_sgb_frame()` after the step in which a frame ended. The frame
+it hashes is the core's and then the library's 256x224 picture; a cut
+saves the library's state after the core's, fills the library with the
+cut's garbage and loads it; and the state's SHA-256 is of the two
+together, as the envelope keeps them. `gb-romtest` still does not hold
+the CPU for the start's 106 frames (the budgets of the tests registered
+on the SGB models count from a running CPU); the library's count of the
+start runs all the same, and the hold itself is step 8's, with the
+player's loop.
+
+**Tests.** `tests/roms/state.cmake`: `state-dmg-acid2@sgb`, `@sgb-pal`
+and `@sgb2` from each boot ROM (881 cuts, some inside the six header
+packets and all through the library's start) and
+`state-sgb-ext-test@sgb` (491 cuts, `MLT_REQ` and four players), each
+with its committed SHA-256; `state-blargg-halt-bug` on the three models
+is the held-out round trip (D24). No fetched ROM makes a transfer, and
+the synthetic ones are built only where SameBoy is, so D15's cut "while
+a transfer is in flight" is `test_sgb_state`'s: a session of every call
+a host makes (the header over the wire, the start, four players, each
+colour command, the four transfers and what reads them, a frozen screen,
+incomplete frames and two borders' fades) played uncut and then cut
+after every `JOYP` write, before and after every frame and after every
+37th other call, into a library filled with $A5, $00, $5A and $FF in
+turn. Leaving any one of the 28 members out of the walk turns it red,
+and six of them tried on `state-sgb-ext-test@sgb` turn that red too.
+`test_sgb_state` also checks a state saved again after a load holds the
+same bytes, and each refusal. `test_persist_state` gains `open host
+block`. The headless pair across two processes comes with step 8.
+
 ## Test lists
 
 **Gate** (Q5 and Q7 decided: D22, D24)
