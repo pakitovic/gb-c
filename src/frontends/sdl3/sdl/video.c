@@ -31,6 +31,14 @@
 #define MESSAGE_MS 2000u /* how long a message stays */
 #define TEXT_PX    SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE
 
+/* The window at the options' scale of the picture shown. */
+static void window_size(gbs_app *app)
+{
+    (void)SDL_SetWindowSize(app->window, app->view_w * (int)app->options.scale,
+                            app->view_h * (int)app->options.scale);
+    app->size_owed = 0;
+}
+
 /* Sets the texture, the logical presentation and the window up for the
  * picture to show now: 256x224 for a Super Game Boy with its border,
  * else 160x144. Nothing when it is the size already shown; -1, with
@@ -58,9 +66,11 @@ static int layout(gbs_app *app)
     (void)SDL_SetRenderLogicalPresentation(
         app->renderer, w, h, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
     (void)SDL_SetWindowMinimumSize(app->window, w, h);
+    /* A fullscreen window takes the picture's size when it leaves
+     * fullscreen (gbs_video_toggle_fullscreen()). */
+    app->size_owed = 1;
     if (!(SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN))
-        (void)SDL_SetWindowSize(app->window, w * (int)app->options.scale,
-                                h * (int)app->options.scale);
+        window_size(app);
     return 0;
 }
 
@@ -226,6 +236,10 @@ void gbs_video_toggle_fullscreen(gbs_app *app)
     int full = (SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN) != 0;
 
     (void)SDL_SetWindowFullscreen(app->window, !full);
+    /* Back in a window: the size of a picture that changed meanwhile,
+     * which layout() left alone. */
+    if (full && app->size_owed)
+        window_size(app);
 }
 
 /* The picture as shown (palette and blending, 160x144, or an SGB's

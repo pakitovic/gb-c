@@ -167,6 +167,7 @@ typedef struct gbs_app {
     uint32_t pixels[GB_SGB_WIDTH * GB_SGB_HEIGHT]; /* as shown */
     int view_w, view_h; /* the picture shown: 160x144, or 256x224 for an
                            SGB with its border (video.c) */
+    int size_owed;      /* the window has not taken that picture's size */
 
     /* The cartridge: two buffers, so a failed load keeps the old one */
     uint8_t *rom[2];

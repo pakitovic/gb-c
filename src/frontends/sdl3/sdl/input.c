@@ -412,10 +412,13 @@ static void pad_removed(gbs_app *app, SDL_JoystickID id)
         if (app->pads[i] != NULL && SDL_GetGamepadID(app->pads[i]) == id) {
             SDL_CloseGamepad(app->pads[i]);
             app->pads[i] = NULL;
+            /* What it held is let go; the other players' gamepads keep
+             * theirs. */
+            app->pad_buttons[i] = 0;
+            app->pad_stick[i] = 0;
         }
     }
-    /* What it held is let go. */
-    release_pads(app);
+    SDL_memset(app->held_pad, 0, sizeof app->held_pad);
     SDL_memset(app->trigger, 0, sizeof app->trigger);
     update_held(app);
 }
