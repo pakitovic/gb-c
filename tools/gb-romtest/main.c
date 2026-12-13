@@ -873,6 +873,11 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
         gb_sgb_set_header(&state.sgb, rom + 0x0104u);
 
     printf("rom: %s\n", o->rom);
+    /* The console holds the CPU for its first 106 frames (gb_sgb.h, D20):
+     * no core runs, and each is a frame of the host's, as the SDL3
+     * player's loop counts them (src/frontends/sdl3/loop/loop.h). */
+    while (state.sgb_picture && gb_sgb_holds_cpu(&state.sgb))
+        sgb_frame();
     /* Whole frames, as gb_run_frame() runs them: the budget and the
      * memory-result stop are checked where a frame ends (D2). */
     while (!state.stopped) {

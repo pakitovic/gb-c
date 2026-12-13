@@ -248,8 +248,12 @@ endforeach()
 # header packets the boot ROM sends and through the library's start.
 # sgb-ext-test on the SGB: MLT_REQ packets and four players. A transfer
 # and a border's fade, which no fetched ROM has, are cut at every frame by
-# tests/unit/test_sgb_state.c. The headless pair comes with the SDL3
-# player's SGB (D17, eighth step).
+# tests/unit/test_sgb_state.c.
+#
+# The headless pair saves the file, core and library, at a frame of the
+# player's loop, which counts the 106 the console holds the CPU: at the
+# 60th, with 46 of them to go; at the 150th, with the boot ROM's packets
+# on the wire; and at the 300th and the 400th, in the ROM.
 #
 # Held-out (D24), a ROM outside the gate's list: Blargg's halt_bug.
 set(gb_state_sha256_sgb
@@ -258,11 +262,15 @@ set(gb_state_sha256_sgb-pal
   0d6a7093ea1e81660d9c5f2852535fa49f03ed4c46b0b54e7069e69faa1257c7)
 set(gb_state_sha256_sgb2
   b40cf1f33c51bf67768d74d3fc868106bc5bfb32b25c138bb1054006ae9137d0)
+set(gb_state_headless_at_sgb 60)
+set(gb_state_headless_at_sgb-pal 150)
+set(gb_state_headless_at_sgb2 300)
 foreach(model IN ITEMS sgb sgb-pal sgb2)
   gb_state_test(state-dmg-acid2@${model} PHASE 13
     SOURCE game-boy-test-roms ROM dmg-acid2/dmg-acid2.gb
     MODEL ${model} BOOT_ROM ${GB_BOOT_ROM_${model}}
-    BUDGET_FRAMES 424 STATE_SHA256 ${gb_state_sha256_${model}}
+    BUDGET_FRAMES 424 HEADLESS_AT ${gb_state_headless_at_${model}}
+    STATE_SHA256 ${gb_state_sha256_${model}}
     LABELS gate model-${model})
   gb_state_test(state-blargg-halt-bug@${model} PHASE 13
     SOURCE game-boy-test-roms ROM "blargg/halt_bug.gb"
@@ -273,7 +281,7 @@ endforeach()
 gb_state_test(state-sgb-ext-test@sgb PHASE 13
   SOURCE gbemu-shootout ROM cpp/sgb-ext-test.gb
   MODEL sgb BOOT_ROM sgb-boot-rom
-  BUDGET_FRAMES 460
+  BUDGET_FRAMES 460 HEADLESS_AT 400
   STATE_SHA256
     c85cccc0e83785ab4f0a116d3377a34114050cbc5e595a1827c49bb21edd758c
   LABELS gate model-sgb)
