@@ -114,7 +114,8 @@ void gbs_load_state(gbs_app *app, unsigned slot)
                       < 0) {
         gbs_error(app, "Cannot write\nthe .sav.bak");
     } else if (s != GB_PERSIST_OK
-               || gbf_loop_load_state(app->loop, state, state_size) != GB_OK) {
+               || gbf_loop_load_state(app->loop, state, state_size, NULL, 0u)
+                      != GB_OK) {
         gbs_error(app, "Damaged state\nor other version");
     } else {
         gbf_battery_state_loaded(app->battery, gbf_loop_core(app->loop));

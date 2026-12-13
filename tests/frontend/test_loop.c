@@ -49,6 +49,7 @@ typedef struct host_state {
     size_t pushed; /* sample frames pushed in all */
     int live;      /* pushes go into the queue at once */
     int16_t last_left;
+    size_t nonzero;   /* sample frames pushed whose left side is not 0 */
     unsigned frames;  /* frame hook calls */
     uint32_t rumble;  /* the last share reported */
     unsigned rumbles; /* rumble hook calls */
@@ -63,6 +64,10 @@ static void push(void *user, const int16_t *samples, size_t frames)
 {
     host_state *h = user;
 
+    size_t i;
+
+    for (i = 0; i < frames; i++)
+        h->nonzero += samples[i * 2u] != 0;
     h->pushed += frames;
     if (h->live)
         h->queued += frames;
@@ -93,7 +98,14 @@ typedef struct fixture {
 
 #define REWIND_SIZE (8ul * 1024ul * 1024ul)
 
+static int fixture_new_model(fixture *f, int rewind, gb_model model);
+
 static int fixture_new(fixture *f, int rewind)
+{
+    return fixture_new_model(f, rewind, (gb_model)0);
+}
+
+static int fixture_new_model(fixture *f, int rewind, gb_model model)
 {
     gbf_host host;
 
@@ -117,6 +129,7 @@ static int fixture_new(fixture *f, int rewind)
     host.audio_push = push;
     host.frame = on_frame;
     host.rumble = on_rumble;
+    host.model = model;
     if (gbf_loop_init(f->loop, f->core, &host, f->rewind, REWIND_SIZE, 600)
         != 0)
         return 0;
@@ -745,7 +758,7 @@ static void test_a_state_load_takes_the_cores_values(gbt_ctx *t)
         (void)gbf_loop_frame(f.loop);
     GBT_CHECK(t, f.host.rumble == GBF_RUMBLE_FULL);
     before = gbf_loop_timeline(f.loop);
-    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size) == GB_OK);
+    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size, NULL, 0u) == GB_OK);
     GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == saved_at);
     GBT_CHECK(t, gbf_loop_timeline(f.loop) == before);
     GBT_CHECK(t,
@@ -793,7 +806,7 @@ static void test_a_state_load_into_another_loop(gbt_ctx *t)
     GBT_CHECK(t, gb_save_state(gbf_loop_core(f.loop), state, size) == GB_OK);
     (void)gbf_loop_frame(g.loop);
     before = gbf_loop_timeline(g.loop);
-    GBT_CHECK(t, gbf_loop_load_state(g.loop, state, size) == GB_OK);
+    GBT_CHECK(t, gbf_loop_load_state(g.loop, state, size, NULL, 0u) == GB_OK);
     GBT_CHECK(t, gb_clock_count(gbf_loop_core(g.loop))
                      == gb_clock_count(gbf_loop_core(f.loop)));
     GBT_CHECK(t, gbf_loop_timeline(g.loop) == before);
@@ -830,7 +843,8 @@ static void test_a_refused_state_leaves_the_loop_as_it_was(gbt_ctx *t)
     }
     clock = gb_clock_count(gbf_loop_core(f.loop));
     timeline = gbf_loop_timeline(f.loop);
-    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size) == GB_ERR_BAD_STATE);
+    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size, NULL, 0u)
+                     == GB_ERR_BAD_STATE);
     GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock);
     GBT_CHECK(t, gbf_loop_timeline(f.loop) == timeline);
     free(state);
@@ -948,7 +962,7 @@ static void test_a_state_of_another_model_is_refused(gbt_ctx *t)
         return;
     }
     GBT_CHECK(t, gb_save_state(gbf_loop_core(f.loop), state, size) == GB_OK);
-    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size) == GB_OK);
+    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size, NULL, 0u) == GB_OK);
 
     GBT_CHECK(t, gbf_loop_set_model(f.loop, GB_MODEL_DMG_0) == 0);
     GBT_CHECK(t, gbf_loop_load(f.loop, f.rom, ROM_SIZE, NULL, 0) == GB_OK);
@@ -956,7 +970,8 @@ static void test_a_state_of_another_model_is_refused(gbt_ctx *t)
     (void)gbf_loop_frame(f.loop);
     clock = gb_clock_count(gbf_loop_core(f.loop));
     timeline = gbf_loop_timeline(f.loop);
-    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size) == GB_ERR_BAD_STATE);
+    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size, NULL, 0u)
+                     == GB_ERR_BAD_STATE);
     GBT_CHECK(t, gbf_loop_core(f.loop)->model == GB_MODEL_DMG_0);
     GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock);
     GBT_CHECK(t, gbf_loop_timeline(f.loop) == timeline);
@@ -1042,6 +1057,298 @@ static void test_a_changed_model_is_the_model_from_the_start(gbt_ctx *t)
     }
 }
 
+/* --- The Super Game Boy (docs/research/phase-13.md, D20, D23) ------------- */
+
+static const gb_model sgb_models[3] = {GB_MODEL_SGB_NTSC, GB_MODEL_SGB_PAL,
+                                       GB_MODEL_SGB2};
+
+/* The console holds the CPU for its first 106 frames (SameBoy GB_run(),
+ * Core/gb.c:1197): the loop runs no core, each frame lasts
+ * GB_CLOCKS_PER_FRAME on the timeline and is handed to the host, and the
+ * library's picture is black. A reset starts the 106 frames again. */
+static void test_an_sgb_holds_the_cpu_at_the_start(gbt_ctx *t)
+{
+    fixture f;
+    unsigned i, m, round;
+
+    for (m = 0; m < 3u; m++) {
+        if (!GBT_CHECK(t, fixture_new_model(&f, 1, sgb_models[m]))) {
+            fixture_free(&f);
+            return;
+        }
+        GBT_CHECK(t, gbf_loop_sgb(f.loop) != NULL);
+        GBT_CHECK(t, gbf_loop_sgb_picture(f.loop) == NULL);
+        for (round = 0; round < 2u; round++) {
+            uint64_t timeline = gbf_loop_timeline(f.loop);
+
+            f.host.frames = 0;
+            for (i = 0; i < 106u; i++) {
+                GBT_CHECK(t, gbf_loop_frame(f.loop) == GB_CLOCKS_PER_FRAME);
+                GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == 0u);
+            }
+            GBT_CHECK(t, f.host.frames == 106u);
+            GBT_CHECK(t, gbf_loop_timeline(f.loop)
+                             == timeline + 106u * GB_CLOCKS_PER_FRAME);
+            /* No frame of the core's yet, the first time. */
+            GBT_CHECK(t, round != 0u || gbf_loop_picture(f.loop) == NULL);
+            GBT_CHECK(t, gbf_loop_sgb_picture(f.loop) != NULL
+                             && gbf_loop_sgb_previous_picture(f.loop) != NULL);
+            (void)gbf_loop_frame(f.loop);
+            GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) > 0u);
+            GBT_CHECK(t, f.host.frames == 107u);
+            gbf_loop_reset(f.loop);
+        }
+        fixture_free(&f);
+    }
+    /* Another model has no library and no pictures of it. */
+    if (GBT_CHECK(t, fixture_new(&f, 0))) {
+        (void)gbf_loop_frame(f.loop);
+        GBT_CHECK(t, gbf_loop_sgb(f.loop) == NULL);
+        GBT_CHECK(t, gbf_loop_sgb_picture(f.loop) == NULL);
+        GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) > 0u);
+    }
+    fixture_free(&f);
+}
+
+/* The module counts the model's clocks (gb_clock_rate()): a frame of an
+ * SGB on an NTSC Super NES hands over 70,224 x 48,000 / 4,295,454 = 784.7
+ * samples and on a PAL one 791.9, where the SGB2, on a Game Boy's
+ * crystal, hands over 803.6. */
+static void test_an_sgb_is_paced_at_its_own_rate(gbt_ctx *t)
+{
+    static const unsigned long long want[3] = {
+        100ull * GB_CLOCKS_PER_FRAME * 48000u / (21477272u / 5u),
+        100ull * GB_CLOCKS_PER_FRAME * 48000u / (21281370u / 5u),
+        100ull * GB_CLOCKS_PER_FRAME * 48000u / 4194304u};
+    fixture f;
+    unsigned i, m;
+
+    GBT_CHECK(t, want[0] == 78472u && want[1] == 79194u && want[2] == 80364u);
+    for (m = 0; m < 3u; m++) {
+        if (!GBT_CHECK(t, fixture_new_model(&f, 0, sgb_models[m]))) {
+            fixture_free(&f);
+            return;
+        }
+        for (i = 0; i < 100u; i++)
+            (void)gbf_loop_frame(f.loop);
+        GBT_CHECK(t, f.host.pushed == want[m] || f.host.pushed == want[m] + 1u);
+        fixture_free(&f);
+    }
+}
+
+/* The buttons go to the library's first controller and reach the game
+ * on the lines the host drives (gb_icd_set_joyp()); and nothing of the
+ * Game Boy sounds until the console shows it, the 210th frame (SameBoy
+ * GB_apu_run(), Core/apu.c:384). */
+static void test_an_sgb_takes_its_buttons_and_hides_its_sound(gbt_ctx *t)
+{
+    fixture f;
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new_model(&f, 0, GB_MODEL_SGB_NTSC))) {
+        fixture_free(&f);
+        return;
+    }
+    gbf_loop_set_joypad(f.loop, GB_BUTTON_A);
+    for (i = 0; i < 209u; i++) {
+        (void)gbf_loop_frame(f.loop);
+        GBT_CHECK(t, f.host.last_left == 0);
+    }
+    /* The tone plays in the core from the first frame it ran. */
+    GBT_CHECK(t, gb_mixer_value(gbf_loop_core(f.loop), GB_AUDIO_NR51) == 0xFFu);
+    GBT_CHECK(t, f.host.rumble == GBF_RUMBLE_FULL);
+    GBT_CHECK(t, !gb_sgb_shows(gbf_loop_sgb(f.loop)));
+    /* The 210th frame's picture is shown; its samples came before it. */
+    f.host.nonzero = 0;
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.nonzero == 0u);
+    GBT_CHECK(t, gb_sgb_shows(gbf_loop_sgb(f.loop)));
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.nonzero > 700u);
+    fixture_free(&f);
+
+    /* A second controller is not the game's: no tone, no motor. */
+    if (!GBT_CHECK(t, fixture_new_model(&f, 0, GB_MODEL_SGB_NTSC))) {
+        fixture_free(&f);
+        return;
+    }
+    gbf_loop_set_buttons(f.loop, 1u, GB_BUTTON_A);
+    for (i = 0; i < 212u; i++)
+        (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.rumbles == 0u);
+    gbf_loop_set_buttons(f.loop, 0u, GB_BUTTON_A);
+    (void)gbf_loop_frame(f.loop);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.last_left != 0);
+    fixture_free(&f);
+}
+
+/* The library is part of a snapshot: going back into the held frames
+ * holds the CPU again for what was left of them. */
+static void test_an_sgb_rewinds_with_its_library(gbt_ctx *t)
+{
+    fixture f;
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new_model(&f, 1, GB_MODEL_SGB_NTSC))) {
+        fixture_free(&f);
+        return;
+    }
+    for (i = 0; i < 110u; i++)
+        (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) > 0u);
+    GBT_CHECK(t, gbf_loop_rewind(f.loop, 10u) == 10u); /* after frame 100 */
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == 0u);
+    for (i = 0; i < 6u; i++) {
+        GBT_CHECK(t, gb_sgb_holds_cpu(gbf_loop_sgb(f.loop)));
+        (void)gbf_loop_frame(f.loop);
+        GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == 0u);
+    }
+    GBT_CHECK(t, !gb_sgb_holds_cpu(gbf_loop_sgb(f.loop)));
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) > 0u);
+    fixture_free(&f);
+}
+
+/* An SGB's save state is the core's and the library's, loaded as one
+ * (review of PR #213, S3): with the library's block missing, damaged or
+ * of another length, or with the core's state damaged, nothing changes;
+ * and a block given to a model that is not an SGB is refused. */
+static void test_an_sgb_state_loads_core_and_library_as_one(gbt_ctx *t)
+{
+    fixture f, g;
+    uint8_t *state, *host, *now;
+    size_t size, host_size;
+    uint64_t clock;
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new_model(&f, 0, GB_MODEL_SGB_NTSC))) {
+        fixture_free(&f);
+        return;
+    }
+    for (i = 0; i < 50u; i++)
+        (void)gbf_loop_frame(f.loop);
+    size = gb_state_size(gbf_loop_core(f.loop));
+    host_size = gb_sgb_state_size(gbf_loop_sgb(f.loop));
+    state = malloc(size);
+    host = malloc(host_size);
+    now = malloc(host_size);
+    if (!GBT_CHECK(t, state != NULL && host != NULL && now != NULL)) {
+        fixture_free(&f);
+        return;
+    }
+    GBT_CHECK(t, gb_save_state(gbf_loop_core(f.loop), state, size) == GB_OK);
+    GBT_CHECK(t, gb_sgb_save_state(gbf_loop_sgb(f.loop), host, host_size));
+    for (i = 0; i < 70u; i++)
+        (void)gbf_loop_frame(f.loop);
+    clock = gb_clock_count(gbf_loop_core(f.loop));
+    GBT_CHECK(t, clock > 0u);
+    GBT_CHECK(t, gb_sgb_save_state(gbf_loop_sgb(f.loop), now, host_size));
+
+    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size, NULL, 0u)
+                     == GB_ERR_BAD_STATE);
+    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size, host, host_size - 1u)
+                     == GB_ERR_BAD_STATE);
+    host[0] ^= 0xFFu; /* the library's version */
+    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size, host, host_size)
+                     == GB_ERR_BAD_STATE);
+    host[0] ^= 0xFFu;
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock);
+    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size - 1u, host, host_size)
+                     != GB_OK);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == clock);
+    {
+        uint8_t *again = malloc(host_size);
+
+        if (GBT_CHECK(t, again != NULL)) {
+            GBT_CHECK(
+                t, gb_sgb_save_state(gbf_loop_sgb(f.loop), again, host_size));
+            GBT_CHECK(t, memcmp(again, now, host_size) == 0);
+        }
+        free(again);
+    }
+
+    /* Whole: the CPU is held again, with 56 frames to go. */
+    GBT_CHECK(t, gbf_loop_load_state(f.loop, state, size, host, host_size)
+                     == GB_OK);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == 0u);
+    for (i = 0; i < 56u; i++) {
+        GBT_CHECK(t, gb_sgb_holds_cpu(gbf_loop_sgb(f.loop)));
+        (void)gbf_loop_frame(f.loop);
+    }
+    GBT_CHECK(t, !gb_sgb_holds_cpu(gbf_loop_sgb(f.loop)));
+
+    if (GBT_CHECK(t, fixture_new(&g, 0))) {
+        size_t dmg = gb_state_size(gbf_loop_core(g.loop));
+        uint8_t *other = malloc(dmg);
+
+        (void)gbf_loop_frame(g.loop);
+        clock = gb_clock_count(gbf_loop_core(g.loop));
+        if (GBT_CHECK(t, other != NULL)) {
+            GBT_CHECK(t, gb_save_state(gbf_loop_core(g.loop), other, dmg)
+                             == GB_OK);
+            (void)gbf_loop_frame(g.loop);
+            GBT_CHECK(t,
+                      gbf_loop_load_state(g.loop, other, dmg, host, host_size)
+                          == GB_ERR_BAD_STATE);
+            GBT_CHECK(t, gb_clock_count(gbf_loop_core(g.loop)) > clock);
+            GBT_CHECK(t, gbf_loop_load_state(g.loop, other, dmg, NULL, 0u)
+                             == GB_OK);
+            GBT_CHECK(t, gb_clock_count(gbf_loop_core(g.loop)) == clock);
+        }
+        free(other);
+    }
+    fixture_free(&g);
+    free(state);
+    free(host);
+    free(now);
+    fixture_free(&f);
+}
+
+/* With no boot ROM to send the header packets over the wire, the loop
+ * hands the library the cartridge's header at each reset (docs/research/
+ * phase-13.md, D9); with a boot ROM it leaves that to the wire. */
+static void test_an_sgb_with_no_boot_rom_gets_its_header(gbt_ctx *t)
+{
+    static gb_sgb_t fresh;
+    static uint8_t boot[GB_DMG_BOOT_ROM_SIZE];
+    fixture f;
+    size_t size = gb_sgb_state_size(&fresh);
+    uint8_t *got = malloc(size), *want = malloc(size);
+
+    if (!GBT_CHECK(t, fixture_new_model(&f, 0, GB_MODEL_SGB_NTSC))
+        || !GBT_CHECK(t, got != NULL && want != NULL)) {
+        free(got);
+        free(want);
+        fixture_free(&f);
+        return;
+    }
+    gb_sgb_reset(&fresh);
+    GBT_CHECK(t, gb_sgb_save_state(&fresh, want, size));
+    GBT_CHECK(t, gb_sgb_save_state(gbf_loop_sgb(f.loop), got, size));
+    GBT_CHECK(t, memcmp(got, want, size) != 0);
+    gb_sgb_set_header(&fresh, f.rom + 0x0104u);
+    GBT_CHECK(t, gb_sgb_save_state(&fresh, want, size));
+    GBT_CHECK(t, memcmp(got, want, size) == 0);
+    (void)gbf_loop_frame(f.loop);
+    gbf_loop_reset(f.loop);
+    GBT_CHECK(t, gb_sgb_save_state(gbf_loop_sgb(f.loop), got, size));
+    GBT_CHECK(t, memcmp(got, want, size) == 0);
+
+    memset(boot, 0x00, sizeof boot); /* NOPs: any 256 bytes are a boot ROM */
+    GBT_CHECK(t, gbf_loop_reset_boot(f.loop, boot, sizeof boot) == GB_OK);
+    gb_sgb_reset(&fresh);
+    GBT_CHECK(t, gb_sgb_save_state(&fresh, want, size));
+    GBT_CHECK(t, gb_sgb_save_state(gbf_loop_sgb(f.loop), got, size));
+    GBT_CHECK(t, memcmp(got, want, size) == 0);
+    GBT_CHECK(t, gbf_loop_reset_boot(f.loop, NULL, 0) == GB_OK);
+    GBT_CHECK(t, gb_sgb_save_state(gbf_loop_sgb(f.loop), got, size));
+    GBT_CHECK(t, memcmp(got, want, size) != 0);
+    free(got);
+    free(want);
+    fixture_free(&f);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -1087,6 +1394,18 @@ int main(void)
          test_a_changed_model_is_the_model_from_the_start},
         {"a state of another model is refused",
          test_a_state_of_another_model_is_refused},
+        {"an SGB holds the CPU at the start",
+         test_an_sgb_holds_the_cpu_at_the_start},
+        {"an SGB is paced at its own rate",
+         test_an_sgb_is_paced_at_its_own_rate},
+        {"an SGB takes its buttons and hides its sound",
+         test_an_sgb_takes_its_buttons_and_hides_its_sound},
+        {"an SGB with no boot ROM gets its header",
+         test_an_sgb_with_no_boot_rom_gets_its_header},
+        {"an SGB rewinds with its library",
+         test_an_sgb_rewinds_with_its_library},
+        {"an SGB's state loads core and library as one",
+         test_an_sgb_state_loads_core_and_library_as_one},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }
