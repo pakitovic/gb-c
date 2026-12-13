@@ -66,6 +66,8 @@ struct gbsc_sameboy {
     uint64_t frames; /* vblank callbacks so far */
     int icd;         /* an SGB model: the picture is the ICD's */
     unsigned icd_x, icd_y;
+    const uint8_t *lent_boot; /* borrowed_border(): the SGB's boot ROM */
+    size_t lent_boot_size;
     uint8_t icd_pixels[160 * 144];
     int vblank_seen; /* the vblank callback ran in this GB_run(): 1, or
                       * 2 with LCDC.7 set */
@@ -724,10 +726,67 @@ int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades)
     return 0;
 }
 
+/* With no colour correction SameBoy scales each 5-bit channel to 8 bits
+ * (GB_convert_rgb15, Core/display.c:361-365): its top 5 bits are the
+ * channel. */
+static void picture_colours(const gbsc_sameboy *s, uint16_t *colours)
+{
+    size_t i;
+
+    for (i = 0; i < 256u * 224u; i++) {
+        uint32_t c = s->pixels[i];
+
+        colours[i] = (uint16_t)(((c >> 19) & 0x1Fu) | ((c >> 11) & 0x1Fu) << 5
+                                | ((c >> 3) & 0x1Fu) << 10);
+    }
+}
+
+/* SameBoy asks its frontend for the SGB's boot ROM when it borrows; the
+ * DMG-B's own is left empty, since the border is looked for at the first
+ * vblank callback whatever the CPU ran. */
+static void lend_sgb_boot_rom(GB_gameboy_t *gb, GB_boot_rom_t type)
+{
+    gbsc_sameboy *s = GB_get_user_data(gb);
+
+    if (type == GB_BOOT_ROM_SGB)
+        GB_load_boot_rom_from_buffer(gb, s->lent_boot, s->lent_boot_size);
+}
+
+int gbsc_sameboy_borrowed_border(const uint8_t *sgb_boot_rom, size_t boot_size,
+                                 const uint8_t *rom, size_t rom_size,
+                                 uint16_t *colours)
+{
+    gbsc_sameboy *s = calloc(1, sizeof *s);
+    unsigned runs;
+    int has;
+
+    if (s == NULL)
+        return -1;
+    GB_random_set_enabled(false);
+    GB_init(&s->gb, GB_MODEL_DMG_B);
+    GB_set_user_data(&s->gb, s);
+    GB_set_log_callback(&s->gb, log_nothing);
+    GB_set_rgb_encode_callback(&s->gb, rgb_encode);
+    GB_set_border_mode(&s->gb, GB_BORDER_ALWAYS);
+    GB_set_pixels_output(&s->gb, s->pixels);
+    GB_set_color_correction_mode(&s->gb, GB_COLOR_CORRECTION_DISABLED);
+    GB_set_vblank_callback(&s->gb, on_vblank);
+    s->lent_boot = sgb_boot_rom;
+    s->lent_boot_size = boot_size;
+    GB_set_boot_rom_load_callback(&s->gb, lend_sgb_boot_rom);
+    GB_load_rom_from_buffer(&s->gb, rom, rom_size);
+    for (runs = 0; s->frames == 0 && runs < 1000000u; runs++)
+        (void)GB_run(&s->gb);
+    has = s->frames != 0 ? s->gb.has_sgb_border : -1;
+    picture_colours(s, colours);
+    GB_free(&s->gb);
+    free(s);
+    return has;
+}
+
 int gbsc_sameboy_picture(gbsc_sameboy *s, uint16_t *colours)
 {
     uint64_t start = s->ticks, frames = s->frames;
-    size_t i;
 
     if (!s->frames_mode) {
         GB_set_execution_callback(&s->gb, NULL);
@@ -739,15 +798,7 @@ int gbsc_sameboy_picture(gbsc_sameboy *s, uint16_t *colours)
         feed_script(s);
         s->ticks += GB_run(&s->gb);
     }
-    /* With no colour correction SameBoy scales each 5-bit channel to 8
-     * bits (GB_convert_rgb15, Core/display.c:361-365): its top 5 bits are
-     * the channel. */
-    for (i = 0; i < 256u * 224u; i++) {
-        uint32_t c = s->pixels[i];
-
-        colours[i] = (uint16_t)(((c >> 19) & 0x1Fu) | ((c >> 11) & 0x1Fu) << 5
-                                | ((c >> 3) & 0x1Fu) << 10);
-    }
+    picture_colours(s, colours);
     return 0;
 }
 

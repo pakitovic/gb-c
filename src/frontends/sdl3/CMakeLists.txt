@@ -12,7 +12,7 @@
 #               into the asset cache, or an installed SDL3 with
 #               GB_SDL3_SYSTEM=ON (cmake/GbSdl3.cmake)
 add_library(gb_frontend_loop STATIC
-  loop/battery.c loop/loop.c loop/menu.c loop/model.c loop/picture.c
+  loop/battery.c loop/border.c loop/loop.c loop/menu.c loop/model.c loop/picture.c
   loop/rewind.c loop/settings.c)
 target_include_directories(gb_frontend_loop PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}")

@@ -108,6 +108,16 @@ gbsc_sameboy *gbsc_sameboy_new_sgb(rt_model model, const uint8_t *boot_rom,
                                    size_t boot_size, const uint8_t *rom,
                                    size_t rom_size);
 
+/* The border SameBoy borrows for rom on a DMG-B with its border mode
+ * "always" (GB_borrow_sgb_border(), Core/gb.c:276-314, drawn by
+ * Core/display.c:277-303), with sgb_boot_rom for the SGB it runs to find
+ * it and no colour correction: the 256x224 picture as RGB555 colours, red
+ * in the low bits, whose middle 160x144 is the DMG-B's own screen.
+ * Returns 1 with a border, 0 when SameBoy found none, -1 on an error. */
+int gbsc_sameboy_borrowed_border(const uint8_t *sgb_boot_rom, size_t boot_size,
+                                 const uint8_t *rom, size_t rom_size,
+                                 uint16_t *colours);
+
 /* Runs a side made by gbsc_sameboy_new_sgb() to its next vblank callback
  * and writes its 256x224 picture as RGB555 colours, red in the low bits.
  * Returns 0, or -1 if no frame comes within the budget. */

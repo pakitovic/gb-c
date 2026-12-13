@@ -221,6 +221,22 @@ foreach(model sgb sgb2)
   endforeach()
 endforeach()
 
+# The borrowed border (D25): the one the player's loop borrows for a model
+# that is not an SGB, with the SGB's boot ROM and with none, is the one
+# SameBoy borrows for its DMG-B, around the screen; and neither borrows
+# one for a ROM that sends none or that declares no SGB functions
+# (tools/sameboy-compare/border_main.c).
+gb_rom_source_status(sgb-boot-rom gb_sc_sgb_boot_dir gb_sc_sgb_boot_status)
+foreach(rom_pass IN ITEMS "sgb-border:no difference in the borrowed border"
+    "sgb-palettes:no border borrowed by either"
+    "sgb-title-zelda:no border borrowed by either")
+  string(REPLACE ":" ";" rom_pass "${rom_pass}")
+  list(GET rom_pass 0 rom)
+  list(GET rom_pass 1 pass)
+  gb_sc_sgb_test(sgb sameboy_border_${rom} "${pass}"
+    sameboy-border "${gb_sc_sgb_boot_dir}/sgb_boot.bin" ${rom})
+endforeach()
+
 # The SGB on a PAL Super NES runs the SGB's boot ROM and differs from it
 # only in its rate, which nothing in the core reads but the cartridge
 # clocks: one trace of the boot ROM holds that to SameBoy's PAL model.

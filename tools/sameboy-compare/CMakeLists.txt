@@ -18,6 +18,14 @@ if(MSVC)
   target_compile_definitions(gbsc PUBLIC _CRT_SECURE_NO_WARNINGS)
 endif()
 
+# The SGB synthetic ROMs as files, for tests that run with no SameBoy
+# (make_rom.c).
+add_executable(gbsc-make-rom make_rom.c)
+target_link_libraries(gbsc-make-rom PRIVATE gbsc)
+if(MSVC)
+  target_compile_definitions(gbsc-make-rom PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
 # --- SameBoy ----------------------------------------------------------------
 # SameBoy needs GNU C, so MSVC cannot build it, and the QEMU jobs would add
 # nothing: the tool is a measuring bench, not a portability claim. It is
@@ -93,6 +101,11 @@ target_include_directories(gbsc_sameboy PRIVATE
 add_executable(sameboy-compare main.c gbc_side.c)
 target_link_libraries(sameboy-compare PRIVATE gbsc_sameboy gb::core
   gb::audio gb::sgb)
+
+# The borrowed border against SameBoy's (border_main.c): the player's own
+# loop on the gb-c side.
+add_executable(sameboy-border border_main.c)
+target_link_libraries(sameboy-border PRIVATE gbsc_sameboy gb_frontend_loop)
 
 add_executable(sameboy-compare-empty-core main.c gbc_side.c
   "${gb_empty_core_source}")

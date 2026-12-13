@@ -193,6 +193,52 @@ static void test_sgb_blending(gbt_ctx *t)
     GBT_CHECK(t, sgb_out[0] == 0xBABABAu);
 }
 
+/* A borrowed border (docs/research/phase-13.md, D25): the border's
+ * colours around, the model's own picture in the middle, through the
+ * palette and the blending, and nothing of the border over it. */
+static void test_borrowed_border(gbt_ctx *t)
+{
+    gbf_picture p;
+    size_t i, middle = (size_t)GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT;
+    size_t last = (size_t)(GB_SGB_TOP + GB_SCREEN_HEIGHT - 1u) * GB_SGB_WIDTH
+                  + GB_SGB_LEFT + GB_SCREEN_WIDTH - 1u;
+    unsigned wrong = 0;
+
+    for (i = 0; i < SGB_PIXELS; i++)
+        sgb_now[i] = 0x001Fu; /* red, over the middle too */
+    for (i = 0; i < PIXELS; i++) {
+        current[i] = 3;
+        previous[i] = 3;
+    }
+    current[0] = 0;
+    current[PIXELS - 1u] = 1;
+    previous[PIXELS - 1u] = 0;
+    gbf_picture_init(&p, GBF_PALETTE_DMG, 1);
+    sgb_out[SGB_PIXELS] = 0xDEADu;
+    gbf_picture_render_borrowed(&p, sgb_now, current, previous, sgb_out);
+    GBT_CHECK(t, sgb_out[0] == 0xFF0000u);
+    GBT_CHECK(t, sgb_out[middle - 1u] == 0xFF0000u);
+    GBT_CHECK(t, sgb_out[middle] == shader_mix(0xC6DE8Cu, 0x081810u));
+    GBT_CHECK(t, sgb_out[middle + 1u] == 0x081810u);
+    GBT_CHECK(t, sgb_out[last] == shader_mix(0x84A563u, 0xC6DE8Cu));
+    GBT_CHECK(t, sgb_out[last + 1u] == 0xFF0000u);
+    GBT_CHECK(t, sgb_out[SGB_PIXELS - 1u] == 0xFF0000u);
+    GBT_CHECK(t, sgb_out[SGB_PIXELS] == 0xDEADu);
+    for (i = 0; i < SGB_PIXELS; i++) {
+        size_t x = i % GB_SGB_WIDTH, y = i / GB_SGB_WIDTH;
+        int inside = x >= GB_SGB_LEFT && x < GB_SGB_LEFT + GB_SCREEN_WIDTH
+                     && y >= GB_SGB_TOP && y < GB_SGB_TOP + GB_SCREEN_HEIGHT;
+
+        wrong += inside == (sgb_out[i] == 0xFF0000u);
+    }
+    GBT_CHECK(t, wrong == 0u);
+    /* Nothing drawn yet: the LCD off inside the border. */
+    gbf_picture_render_borrowed(&p, sgb_now, NULL, NULL, sgb_out);
+    GBT_CHECK(t, sgb_out[middle] == 0xD2E6A6u);
+    GBT_CHECK(t, sgb_out[last] == 0xD2E6A6u);
+    GBT_CHECK(t, sgb_out[last + 1u] == 0xFF0000u);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -203,6 +249,7 @@ int main(void)
          test_blending_off_or_no_previous_frame},
         {"SGB colours and border (phase 13, D23)", test_sgb_colours_and_border},
         {"SGB blending (phase 13, D23)", test_sgb_blending},
+        {"borrowed border (phase 13, D25)", test_borrowed_border},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

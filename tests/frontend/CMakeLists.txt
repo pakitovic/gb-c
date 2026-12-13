@@ -17,6 +17,14 @@ endforeach()
 # which live inside gb_core_t (D16).
 target_include_directories(test_frontend_loop PRIVATE
   "${PROJECT_SOURCE_DIR}/src/core")
+
+# The borrowed border (docs/research/phase-13.md, D25), on the synthetic
+# SGB ROMs of tools/sameboy-compare (gbsc, which needs no SameBoy).
+add_executable(test_frontend_border test_border.c)
+target_link_libraries(test_frontend_border PRIVATE gbt gb_frontend_loop gbsc)
+add_test(NAME test_frontend_border COMMAND test_frontend_border)
+set_tests_properties(test_frontend_border PROPERTIES
+  LABELS "phase13;frontend")
 # The .sav policy writes into a scratch folder of the build tree.
 set(gb_battery_test_dir "${CMAKE_CURRENT_BINARY_DIR}/battery-scratch")
 file(MAKE_DIRECTORY "${gb_battery_test_dir}/saves")

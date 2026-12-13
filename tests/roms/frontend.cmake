@@ -128,3 +128,21 @@ gb_headless_test(headless-sgb-ext-test-post-boot@sgb PHASE 13
   MODEL sgb
   BUDGET_FRAMES 460
   LABELS gate model-sgb)
+
+# The borrowed border (docs/research/phase-13.md, D25): on D13's border ROM
+# the border the headless mode borrows on the DMG-B has the digest below,
+# which is SameBoy's borrowed border (sameboy_border_sgb-border,
+# tests/sameboy-compare/sgb.cmake), and the DMG-B's own digests are those
+# of the run without it (tests/cmake/borrowed_border.cmake). No boot ROM:
+# nothing to skip.
+string(REPLACE ";" "|" gb_bb_emulator "${CMAKE_CROSSCOMPILING_EMULATOR}")
+add_test(NAME headless-borrowed-border
+  COMMAND "${CMAKE_COMMAND}"
+          "-DMAKE_ROM=$<TARGET_FILE:gbsc-make-rom>"
+          "-DHEADLESS=$<TARGET_FILE:gb-headless>"
+          "-DEMULATOR=${gb_bb_emulator}"
+          "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/borrowed-border"
+          -DSHA256=dab470935f2094043895abbf836e10bb5f91610f5a8866a397d607b2900d90e8
+          -P "${PROJECT_SOURCE_DIR}/tests/cmake/borrowed_border.cmake")
+set_tests_properties(headless-borrowed-border PROPERTIES
+  LABELS "phase13;rom;gate;active-phase;frontend")

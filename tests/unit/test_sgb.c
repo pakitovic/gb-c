@@ -1122,12 +1122,12 @@ static uint16_t whole_at(unsigned x, unsigned y)
  * "CHR_TRN", "PCT_TRN"): tiles of four bit planes, a map of 32x32
  * entries and four palettes of 16 colours, shown 72 frames after the
  * transfer and fading in for 32. */
-static void test_border(gbt_ctx *t)
+/* Sends test_border()'s tiles and map: the transfer of the map is read
+ * by the last frame here, with 105 frames of its change to go. */
+static void send_test_border(gb_sgb_t *s)
 {
-    gb_sgb_t s;
-    unsigned i, x, y;
+    unsigned i;
 
-    coloured(&s);
     /* Tile 1: row 0 is the colours 15, 14 ... 8 and row 7 is 1, 1 ...;
      * tile $81: all 5. */
     memset(data, 0, sizeof data);
@@ -1136,19 +1136,19 @@ static void test_border(gbt_ctx *t)
     data[48] = 0xF0u;
     data[49] = 0xFFu;
     data[32 + 14] = 0xFFu;
-    send_command(&s, 0x99u, 0x00u);
-    send_data(&s);
-    send_data(&s);
-    send_data(&s);
+    send_command(s, 0x99u, 0x00u);
+    send_data(s);
+    send_data(s);
+    send_data(s);
     memset(data, 0, sizeof data);
     for (i = 0; i < 8u; i++) {
         data[32u + i * 2u] = 0xFFu;
         data[48u + i * 2u] = 0xFFu;
     }
-    send_command(&s, 0x99u, 0x01u);
-    send_data(&s);
-    send_data(&s);
-    send_data(&s);
+    send_command(s, 0x99u, 0x01u);
+    send_data(s);
+    send_data(s);
+    send_data(s);
     /* The map: (0,0) tile 1 in palette 4; (1,0) flipped across; (2,0)
      * flipped down; (3,0) tile $81 in palette 6; (4,0) not drawn; (6,5),
      * the screen's first cell, tile 1; the rest tile 0, all colour 0.
@@ -1168,10 +1168,19 @@ static void test_border(gbt_ctx *t)
         data[0x800u + i * 2u] = (uint8_t)(0x20u + i % 16u);
         data[0x801u + i * 2u] = (uint8_t)(i / 16u * 4u);
     }
-    send_command(&s, 0xA1u, 0x00u);
-    send_data(&s);
-    send_data(&s);
-    send_data(&s); /* read: 105 frames to go */
+    send_command(s, 0xA1u, 0x00u);
+    send_data(s);
+    send_data(s);
+    send_data(s); /* read: 105 frames to go */
+}
+
+static void test_border(gbt_ctx *t)
+{
+    gb_sgb_t s;
+    unsigned i, x, y;
+
+    coloured(&s);
+    send_test_border(&s);
     send_flat(&s, 1u);
     for (i = 1; i < 71u; i++)
         gb_sgb_frame(&s, picture);
@@ -1237,6 +1246,72 @@ static void test_border(gbt_ctx *t)
     GBT_CHECK(t, whole_at(100u, 0u) == 0x001Fu); /* still the first */
     gb_sgb_frame(&s, picture);
     GBT_CHECK(t, whole_at(100u, 0u) == 0x0000u); /* the second: nothing */
+}
+
+/* The border apart from the picture, for a host that shows it around a
+ * picture of another model (D25; GB_borrow_sgb_border(), Core/gb.c:
+ * 276-314): the change is seen from the frame that reads the transfer, as
+ * SameBoy's border_animation, and the new border is drawn at once, whole,
+ * as the picture shows it around the screen once it has faded in, but for
+ * the entries the picture does not draw, which SameBoy's borrowed drawing
+ * takes by their low byte (Core/display.c:277-303). */
+static void test_border_apart(gbt_ctx *t)
+{
+    static uint16_t apart[GB_SGB_WIDTH * GB_SGB_HEIGHT];
+    gb_sgb_t s;
+    unsigned i, x, y, frames = 0, same = 1;
+
+    coloured(&s);
+    GBT_CHECK(t, !gb_sgb_border_changing(&s));
+    for (i = 0; i < GB_SGB_WIDTH * GB_SGB_HEIGHT; i++)
+        apart[i] = 0x8000u; /* no colour: what the border leaves alone */
+    send_test_border(&s);
+    GBT_CHECK(t, gb_sgb_border_changing(&s));
+    GBT_CHECK(t, whole_at(0u, 0u) == 0x0000u); /* not shown yet */
+    gb_sgb_border_picture(&s, apart);
+    for (x = 0; x < 8u; x++) {
+        GBT_CHECK(t, apart[x] == 0x002Fu - x);
+        GBT_CHECK(t, apart[8u + x] == 0x0028u + x);
+        GBT_CHECK(t, apart[16u + x + 7u * GB_SGB_WIDTH] == 0x002Fu - x);
+    }
+    GBT_CHECK(t, apart[24u] == 0x0825u);
+    /* An entry the picture does not draw, bit 8 set, is drawn here by
+     * its low byte, tile $81 in palette 4 (Core/display.c:282-287). */
+    GBT_CHECK(t, apart[32u] == 0x0025u);
+    GBT_CHECK(t, apart[100u] == 0x7C00u); /* colour 0 around the screen */
+    /* The cells of the screen are left alone (Core/display.c:279). */
+    GBT_CHECK(t, apart[GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT] == 0x8000u);
+    GBT_CHECK(t,
+              apart[(GB_SGB_TOP + 1u) * GB_SGB_WIDTH + GB_SGB_LEFT] == 0x8000u);
+    /* Once the change is over the picture shows that border around the
+     * screen. */
+    send_flat(&s, 1u);
+    while (gb_sgb_border_changing(&s) && frames < 200u) {
+        gb_sgb_frame(&s, picture);
+        frames++;
+    }
+    /* 105 in all: the frame that read it and send_flat()'s came first. */
+    GBT_CHECK(t, frames == 103u);
+    for (y = 0; y < GB_SGB_HEIGHT; y++) {
+        for (x = 0; x < GB_SGB_WIDTH; x++) {
+            int inside = x >= GB_SGB_LEFT && x < GB_SGB_LEFT + 160u
+                         && y >= GB_SGB_TOP && y < GB_SGB_TOP + 144u;
+            uint16_t a = apart[y * GB_SGB_WIDTH + x];
+
+            if (!inside && !(x >= 32u && x < 40u && y < 8u)
+                && a != whole_at(x, y))
+                same = 0;
+        }
+    }
+    GBT_CHECK(t, same);
+    /* A second one changes nothing until its transfer is read. */
+    send_command(&s, 0xA1u, 0x00u);
+    GBT_CHECK(t, !gb_sgb_border_changing(&s));
+    send_data(&s);
+    send_data(&s);
+    GBT_CHECK(t, !gb_sgb_border_changing(&s));
+    send_data(&s);
+    GBT_CHECK(t, gb_sgb_border_changing(&s));
 }
 
 /* The palette by title (Core/sgb.c:75-142, 169-180; D21): a cartridge
@@ -1313,6 +1388,7 @@ int main(void)
         {"attr_set", test_attr_set},
         {"transfer_reads", test_transfer_reads},
         {"border", test_border},
+        {"border apart (D25)", test_border_apart},
         {"titles", test_titles},
     };
     return gbt_run(cases, GBT_COUNT(cases));

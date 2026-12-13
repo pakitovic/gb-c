@@ -173,6 +173,19 @@ int gb_sgb_shows(const gb_sgb_t *s);
  * last whole one again; the first 209 frames show black (D20). */
 void gb_sgb_frame(gb_sgb_t *s, uint16_t *picture);
 
+/* The border apart from the picture, for a host that shows it around
+ * another model's picture (D25; SameBoy's GB_borrow_sgb_border(),
+ * Core/gb.c:276-314). gb_sgb_border_changing() is nonzero from the
+ * gb_sgb_frame() that reads a PCT_TRN's transfer and for the 104 frames
+ * the change then takes, as SameBoy's border_animation.
+ * gb_sgb_border_picture() draws the border last sent into picture,
+ * without waiting, as SameBoy draws a borrowed one (Core/display.c:
+ * 277-303): what gb_sgb_frame() shows around the screen once it has faded
+ * in, but that an entry it does not draw is drawn here by its low byte;
+ * the screen's 160x144 is left as it was. */
+int gb_sgb_border_changing(const gb_sgb_t *s);
+void gb_sgb_border_picture(const gb_sgb_t *s, uint16_t *picture);
+
 /* The library's save state (src/sgb/state.c; D15): gb_sgb_state_size()
  * bytes, the same on every target, which a host keeps beside the core's
  * (gb_save_state(); gb_persist.h's envelope carries both). Each returns

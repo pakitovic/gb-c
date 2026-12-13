@@ -101,9 +101,9 @@ enum {
 static const char *const off_on_values[] = {"0", "1"};
 static const char *const off_on_names[] = {"Off", "On"};
 static const char *const on_off_names[] = {"On", "Off"};
-/* SameBoy's border modes (GB_BORDER_NEVER, _SGB). */
-static const char *const border_values[] = {"off", "sgb"};
-static const char *const border_names[] = {"Never", "SGB only"};
+/* SameBoy's border modes (GB_BORDER_NEVER, _SGB, _ALWAYS). */
+static const char *const border_values[] = {"off", "sgb", "always"};
+static const char *const border_names[] = {"Never", "SGB only", "Always"};
 static const char *const palette_values[] = {"grey", "dmg", "mgb", "gbl"};
 /* SameBoy's names, shortened (SDL/gui.c, current_palette()). */
 static const char *const palette_names[] = {"Grey", "Lime", "Olive", "Teal"};
@@ -188,7 +188,8 @@ static const gbf_menu_item video_items[] = {
      .unit = "x"},
     CHOICE("Palette", "palette", palette_values, palette_names, 1),
     CHOICE("Blending", "blending", off_on_values, off_on_names, 1),
-    /* A Super Game Boy's border (docs/research/phase-13.md, D23). */
+    /* A Super Game Boy's border, and the one borrowed for the other
+     * models (docs/research/phase-13.md, D23, D25). */
     CHOICE("Border", "border", border_values, border_names, 1),
     CHOICE("HUD", "hud", hud_values, hud_names, 0),
     ACTION("Fullscreen", DO_FULLSCREEN),
