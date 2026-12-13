@@ -821,6 +821,27 @@ static void test_clock_rate(gbt_ctx *t)
     c->n = 0;
     gb_audio_advance(&a, GB_AUDIO_CLOCK_RATE);
     GBT_CHECK(t, c->n == rate);
+
+    /* A rate whose charge would not fit the arithmetic is refused
+     * (review of PR #214, S4), and the highest one accepted is exact. */
+    GBT_CHECK(t,
+              gb_audio_set_clock_rate(&a, GB_AUDIO_MAX_CLOCK_RATE + 1u) == -1);
+    GBT_CHECK(t, gb_audio_set_clock_rate(&a, 0xFFFFFFFFu) == -1);
+    GBT_CHECK(t, a.clocks == GB_AUDIO_CLOCK_RATE);
+    GBT_CHECK(t, gb_audio_set_clock_rate(&a, GB_AUDIO_MAX_CLOCK_RATE) == 0);
+    GBT_CHECK(t, labs((long)a.charge
+                      - lround(pow(0.999958, 4.0 * GB_AUDIO_CLOCK_RATE / rate)
+                               * 1073741824.0))
+                     <= 2);
+    /* A change in the middle of a sample starts the sample again: a
+     * slower clock still hands over its samples. */
+    GBT_CHECK(t, gb_audio_set_clock_rate(&a, sgb) == 0);
+    gb_audio_reset(&a, 0);
+    gb_audio_advance(&a, 89u);
+    GBT_CHECK(t, gb_audio_set_clock_rate(&a, GB_AUDIO_CLOCK_RATE) == 0);
+    c->n = 0;
+    gb_audio_advance(&a, 89u + GB_AUDIO_CLOCK_RATE);
+    GBT_CHECK(t, c->n == rate);
     free(c);
 }
 

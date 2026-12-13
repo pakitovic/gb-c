@@ -32,7 +32,8 @@
 /* exp(-CHARGE_LN / rate / 2^32) as 2.30, by its series in 0.32, for the
  * DMG's clock; another clock's sample holds clocks / 4194304 as many
  * clocks (SameBoy GB_set_sample_rate(), Core/apu.c:2302). With rate at
- * least GB_AUDIO_MIN_RATE, y < 0.18 and every term fits. */
+ * least GB_AUDIO_MIN_RATE and clocks at most GB_AUDIO_MAX_CLOCK_RATE, the
+ * product fits 64 bits, y < 0.71 and every term fits. */
 static uint32_t charge_per_sample(uint32_t rate, uint32_t clocks)
 {
     const uint64_t one = UINT64_C(1) << 32;
@@ -182,8 +183,16 @@ int gb_audio_init(gb_audio_t *a, uint32_t rate, gb_audio_sample_fn sample,
 
 int gb_audio_set_clock_rate(gb_audio_t *a, uint32_t clocks_per_second)
 {
-    if (clocks_per_second / 2u < a->rate)
+    if (clocks_per_second / 2u < a->rate
+        || clocks_per_second > GB_AUDIO_MAX_CLOCK_RATE)
         return -1;
+    if (clocks_per_second == a->clocks)
+        return 0;
+    /* The sample under way and the DACs' charge are counted in the old
+     * rate's units: they start again. */
+    a->pos = 0;
+    memset(a->area, 0, sizeof a->area);
+    memset(a->dac, 0, sizeof a->dac);
     a->clocks = clocks_per_second;
     a->charge = charge_per_sample(a->rate, clocks_per_second);
     return 0;
