@@ -1772,6 +1772,68 @@ the composed picture and composes it around a picture in colours that are
 not the SGB's, which D8's interface takes into account. It is part of
 step 8 (D17). The CGB models join in phase 15 with no further design.
 
+## Commercial ROMs
+
+The gate's five (D24), each from power-on on the SGB with an input
+script that plays it, the composed 256×224 picture of every frame from
+the 210th against SameBoy's HLE SGB (`sameboy_picture_<name>@sgb`,
+`tests/sameboy-compare/sgb.cmake`; the scripts and their plans in
+`tests/sameboy-compare/scripts/sgb-*.txt`). Measured on the
+maintainer's machine on 2026-12-13; no run, with or without input,
+showed a differing frame.
+
+| ROM | Frames | The last picture |
+|---|---|---|
+| Donkey Kong (World) (Rev 1) | 6,000 | the first stage, 25 m, in play, inside its arcade cabinet border |
+| Kirby's Dream Land 2 (USA, Europe) | 6,000 | the first stage of Grass Land, in play, its green border |
+| Pokemon - Edicion Azul (Spain) | 8,000 | the player's house, walking, its blue border |
+| Wario Blast (USA, Europe) | 6,000 | round 1-1, a bomb laid, its border |
+| Tetris (W) (V1.1) | 6,000 | an A-type game at level 0, the palette of its title on black |
+
+Pokemon Azul takes 8,000 frames: Prof. Oak's speech runs at the text's
+own speed and ends near frame 5,075 of its script. Tetris declares no
+SGB functions and sends no border, so it is the gate's case of the
+built-in palettes by title (D21) in a commercial ROM. `sameboy-compare
+picture --output PREFIX` writes the last frame of both cores as a PPM,
+which is how each script was seen to reach play.
+
+These comparisons are also the measure the review of PR #207 left open
+(its S1; "Step 5 as built"): a script's buttons land at an instruction
+boundary in gb-c's bench and where SameBoy's HLE next advances its
+clocks, and over 32,000 frames of five games under hundreds of presses
+no frame differs. The bench stays as it is (maintainer's decision,
+2026-12-13).
+
+## The differences from SameBoy, one at a time
+
+At closing the maintainer went through every difference from SameBoy
+this dossier notes, one decision each (2026-12-13). Each has a kind
+(maintainer's rule, 2026-12-13): **(a)** something internal to how
+SameBoy works, a buffer, its bookkeeping or its frontend's
+presentation, which no Game Boy does; **(b)** something that takes gb-c
+away from both SameBoy and the hardware.
+
+| # | Difference | Kind | Seen by a test | Decision |
+|---|---|---|---|---|
+| 1 | `JOYP`'s bits 5–4 are always stored; SameBoy, with a `P1` write callback set, does not store them ("Step 4 as built") | (a) its callback's plumbing; gb-c does what Pan Docs says | Mooneye `boot_hwio-S` | kept |
+| 2 | An interrupt dispatch's two IDU cycles run as 4 and 4 clocks, SameBoy's as one stretch of 8, so a frame that ends in the first leaves the count of clocks at 4 against 0 ("Step 3 as built, third part") | (a) bookkeeping | none | kept until a test shows it |
+| 3 | With the LCD off SameBoy's SGB ends its artificial frame 4 clocks sooner | (a) the bookkeeping of its pacing; with the LCD off a Game Boy gives no frame at all, so neither figure is the hardware's | the bench counts those frames without their clocks | kept |
+| 4 | `icd-lcd-off`, frame 214: nine pixels of line 2 after the LCD is turned off inside a line ("Step 6 as built, first part") | (a) the difference between SameBoy's own two SGB models, its HLE and `_NO_SFC`; not verified on hardware | pinned to that frame on the SGB and the SGB2 | kept; a commercial ROM that shows it reopens it |
+| 5 | A line SameBoy draws in one piece goes to the row `LY` names (`current_line`, `Core/display.c:1388`), not to the row of its count of lines as its pixel-by-pixel path does (`current_lcd_line`, `:752`) | (a) its batched renderer: the same line lands in one row or the other by whether the batching caught it, which no device can do; the library follows the count, what the ICD's resets give a Super NES | none; the ROMs keep both counts in step | kept |
+| 6 | Where a new border draws nothing SameBoy goes on showing the border before it; the library starts each frame from black | (a) its output buffer is never cleared; what a real SGB shows there is not verified | none on the gate's ROMs | kept; Street Fighter II, which changes its border by stage, is run in the held-out past a change of border, and a difference there reopens it |
+| 7 | `ATTR_LIN` past the map: SameBoy's index runs into the attribute files that follow the map in its struct (D32) | (a) an index past an array | none | kept |
+| 8 | A damaged state: SameBoy clamps the current player when it loads, gb-c refuses the state ("Step 7 as built") | (a) its loader; no hardware has a state | the refusals' unit tests | kept |
+| 9 | The start: SameBoy plays its own jingle over its own animation for 210 frames; gb-c is silent on black (D20) | **(b)** | none | kept as D20 decided: SameBoy's are its own drawing and tune, not Nintendo's, and the true ones come with the Super NES of phase 22 |
+| 10 | SameBoy skips its high-pass filter while the start hides the sound; gb-c runs it and silences its output | (a); a capacitor does not stop charging, so gb-c is likely the nearer to the hardware, not measured on an SGB | none | kept |
+| 11 | In the 106 frames the CPU is held SameBoy renders no sample; gb-c hands over silence at the model's rate | (a) its split with its frontend; the listener hears the same | none | kept |
+| 12 | SameBoy's frontends apply a colour curve to an SGB by default; the player shows the plain levels | (a) its frontend's presentation; the library's colours are the same | none | kept; a colour correction setting is noted for phase 15, whose CGB needs one of its own |
+| 13 | The borrowed border with no boot ROM: the borrowing game has some 28 frames more than under SameBoy, which always borrows with a boot ROM | (a) | none | kept |
+| 14 | The borrowed border: SameBoy draws its own picture of each console around a game that sends no border; the player shows the plain picture (D25) | (a) its frontend's artwork | `headless-borrowed-border`, "border: none" | kept |
+| 15 | A script's buttons: an instruction boundary in gb-c's bench, the next advance of the clocks in SameBoy's HLE | the bench's, neither the core's nor the library's | the five commercial ROMs | closed on that measure ("Commercial ROMs") |
+
+One difference of kind (b) stays, the start's (D20), and the phase adds
+none that was not already decided.
+
 ## Amendments applied by this change
 
 - `docs/ROADMAP.md`: phase 13 detailed with its scope, deliverables and
@@ -1805,3 +1867,5 @@ step 8 (D17). The CGB models join in phase 15 with no further design.
 | D32 | `ATTR_LIN` with row 18 or column 20 follows SameBoy's flat index inside the map of cells (column 20 is column 0 of the rows 1 to 17); nothing is written past the map | Maintainer, 2026-12-12 |
 | D33 | The library's save state, `src/sgb/state.c`, has a budget row of its own, 150 lines, strict, as the core's `state.c` has; `src/sgb/` keeps its 900 without it | Maintainer, 2026-12-13 |
 | D34 | The player's "Border" has SameBoy's three modes: around an SGB only (the default), always (D25's borrowed border around the other models) and never; D25's and the roadmap's "Border on" is "always" | Maintainer, 2026-12-13 |
+| D35 | Every difference from SameBoy noted in this dossier is kept, each with its kind, (a) internal to SameBoy or (b) away from both SameBoy and the hardware ("The differences from SameBoy, one at a time"); a colour correction setting for the player is noted for phase 15 | Maintainer, 2026-12-13 |
+| D36 | The SDL3 frontend's indicative budget is 7,000 lines: the phase added 719 to the 5,961 of phase 12's closing, spread over 18 files | Maintainer, 2026-12-13 |
