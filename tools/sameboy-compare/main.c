@@ -755,6 +755,19 @@ static int write_ppm(const char *prefix, const char *side, const uint16_t *px)
     return fclose(out);
 }
 
+/* FNV-1a, 64 bits, over a picture's pixels, each low byte first. */
+static uint64_t picture_digest(const uint16_t *px)
+{
+    uint64_t h = UINT64_C(0xCBF29CE484222325);
+    size_t i;
+
+    for (i = 0; i < PICTURE_PIXELS; i++) {
+        h = (h ^ (px[i] & 0xFFu)) * UINT64_C(0x100000001B3);
+        h = (h ^ (px[i] >> 8)) * UINT64_C(0x100000001B3);
+    }
+    return h;
+}
+
 /* picture: SameBoy's HLE SGB against gb-c's core with the Super Game Boy
  * library, both from power-on, on the composed 256x224 picture of every
  * frame after the hidden ones. */
@@ -816,14 +829,20 @@ static int run_picture(const options *o)
             rc = EXIT_DIVERGED;
         }
     }
+    /* The digest names the picture the run ended on, so a test list can
+     * hold a script to the place a person saw it reach. */
     if (rc == 0)
-        printf("no difference in %" PRIu64 " frames\n", o->frames);
-    /* The last frame run, the one that differs if one does. */
+        printf("no difference in %" PRIu64 " frames, last frame %016" PRIx64
+               "\n",
+               o->frames, picture_digest(gc_px));
+    /* The last frame run, the one that differs if one does; a difference
+     * keeps its exit code when the pictures cannot be written. */
     if ((rc == 0 || rc == EXIT_DIVERGED) && o->output != NULL
         && (write_ppm(o->output, "sameboy", sb_px) != 0
             || write_ppm(o->output, "gb-c", gc_px) != 0)) {
         fprintf(stderr, "sameboy-compare: cannot write %s-*.ppm\n", o->output);
-        rc = EXIT_USAGE;
+        if (rc == 0)
+            rc = EXIT_USAGE;
     }
     gbsc_sameboy_free(sb);
     gbsc_gbc_free(gc);

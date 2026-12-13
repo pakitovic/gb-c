@@ -248,12 +248,21 @@ if(GB_LOCAL_ROMS STREQUAL "")
 else()
   set(gb_sc_sgb_local "${GB_LOCAL_ROMS}")
 endif()
-function(gb_sc_sgb_local_picture name file sha frames)
-  # A fifth argument, held-out, makes it one of the phase's held-out tests:
-  # disabled while the phase is developed, as gb_rom_test()'s are.
+function(gb_sc_sgb_local_picture name file sha frames digest)
+  # The digest is of the last frame, the one a person looked at to see the
+  # script had the game in play: a script whose presses miss ends on
+  # another picture. A sixth argument, held-out, makes it one of the
+  # phase's held-out tests: disabled while the phase is developed, as
+  # gb_rom_test()'s are. The script is also loaded over a synthetic ROM,
+  # so a line the tool refuses is seen where the game is missing.
   string(REPLACE "_" "-" script "${name}")
+  gb_sc_sgb_test(sgb sameboy_script_${name} "^no difference in 1 frames"
+    sameboy-compare picture --model sgb
+    --boot-rom "${gb_sc_sgb_boot_dir}/sgb_boot.bin"
+    --synthetic sgb-border --frames 1
+    --input-file "${CMAKE_CURRENT_SOURCE_DIR}/scripts/sgb-${script}.txt")
   gb_sc_sgb_test(sgb sameboy_picture_${name}
-    "^no difference in ${frames} frames"
+    "^no difference in ${frames} frames, last frame ${digest}"
     sameboy-compare picture --model sgb
     --boot-rom "${gb_sc_sgb_boot_dir}/sgb_boot.bin"
     --rom "${gb_sc_sgb_local}/${file}" --rom-sha256 ${sha}
@@ -270,19 +279,24 @@ function(gb_sc_sgb_local_picture name file sha frames)
 endfunction()
 gb_sc_sgb_local_picture(donkey_kong
   "Donkey Kong (World) (Rev 1) (SGB Enhanced).gb"
-  b490c89efe718633b07381def66ce0ed58a5075aabe40c6e644baf2b408a76f4 6000)
+  b490c89efe718633b07381def66ce0ed58a5075aabe40c6e644baf2b408a76f4 6000
+  611a259d3427b52c)
 gb_sc_sgb_local_picture(kirby_dream_land_2
   "Kirby's Dream Land 2 (USA, Europe) (SGB Enhanced).gb"
-  08ddc36709d551b6c2b768e8280e0213ebe89a5088b34e1cc6c0e14977b8e312 6000)
+  08ddc36709d551b6c2b768e8280e0213ebe89a5088b34e1cc6c0e14977b8e312 6000
+  3aabe5c7dc3162d6)
 gb_sc_sgb_local_picture(pokemon_azul
   "Pokemon - Edicion Azul (Spain) (SGB Enhanced).gb"
-  31317f74fed2935dfc5fbb6ada766cf8515949c85c6c6e8d32d0f752b85b8f9e 8000)
+  31317f74fed2935dfc5fbb6ada766cf8515949c85c6c6e8d32d0f752b85b8f9e 8000
+  f05bedb79f400756)
 gb_sc_sgb_local_picture(wario_blast
   "Wario Blast Featuring Bomberman! (USA, Europe) (SGB Enhanced).gb"
-  1af2d4b29552fb2cf141955e1d77f8dd99e856b1f04fbff5240d5a1c3c2c41bf 6000)
+  1af2d4b29552fb2cf141955e1d77f8dd99e856b1f04fbff5240d5a1c3c2c41bf 6000
+  f04f5f568ab1e7d0)
 gb_sc_sgb_local_picture(tetris
   "Tetris (W) (V1.1) [!].gb"
-  0d6535aef23969c7e5af2b077acaddb4a445b3d0df7bf34c8acef07b51b015c3 6000)
+  0d6535aef23969c7e5af2b077acaddb4a445b3d0df7bf34c8acef07b51b015c3 6000
+  60055fb95e18ba48)
 
 # The held-out six (D24), run at closing ("Held-out run"): each matched
 # SameBoy on its first run, with no input, with phase 10's generic script
@@ -291,26 +305,32 @@ gb_sc_sgb_local_picture(tetris
 gb_sc_sgb_local_picture(marios_picross
   "Mario's Picross (USA, Europe) (SGB Enhanced).gb"
   0d479d68a4ac800ab9fde8b3db016af718c13a979163b3eb34b00af96550cd3e 7500
+  ebc9c35c3c5f3757
   held-out)
 gb_sc_sgb_local_picture(street_fighter_ii
   "Street Fighter II (USA, Europe) (Rev 1) (SGB Enhanced).gb"
   8730c69cb2aa82260ac07257e0e29d61f598de2f8fa3e65da1d694790fa5db16 20000
+  77eeb97024bbe66a
   held-out)
 gb_sc_sgb_local_picture(killer_instinct
   "Killer Instinct (USA, Europe) (SGB Enhanced).gb"
   4a091956a579de541aa2eef831e6d0c07d8324255cff7cc889c8ed9b70847769 6000
+  cdd168c3c4192fc8
   held-out)
 gb_sc_sgb_local_picture(mega_man_v
   "Mega Man V (Europe) (SGB Enhanced).gb"
   8afe020205dedf6834a418d17d34cc045044daf3dc35af33081628b2daaaeec3 6000
+  3663a85bc99a3f3d
   held-out)
 gb_sc_sgb_local_picture(mole_mania
   "Mole Mania (USA, Europe) (SGB Enhanced).gb"
   1c8b436fa73bf7f7053858c3a75f8c3995f22d7b3fdc2f232f54984f1e0d8401 6000
+  16587dad22bbd392
   held-out)
 gb_sc_sgb_local_picture(space_invaders
   "Space Invaders (Europe) (SGB Enhanced).gb"
   60abd0f2509c1a40132a9a18abf8c7a7f1ef33ebfc5da22d4fcec2901a8d1a73 6000
+  dac4650828036606
   held-out)
 
 # The SGB on a PAL Super NES runs the SGB's boot ROM and differs from it
