@@ -159,6 +159,12 @@ void gb_sgb_vreset(gb_sgb_t *s);
  * time (GB_CLOCKS_PER_FRAME). */
 int gb_sgb_holds_cpu(const gb_sgb_t *s);
 
+/* Nonzero once the console lets the Game Boy's picture and sound
+ * through: after the gb_sgb_frame() of the 210th frame, the first whose
+ * picture is not black (D20). Until then a host plays silence, as SameBoy
+ * renders none of the APU's samples (GB_apu_run(), Core/apu.c:384). */
+int gb_sgb_shows(const gb_sgb_t *s);
+
 /* A frame ended: call it once each time gb_run_frame() returns, or after
  * the gb_step() in which the vblank callback ran, not from inside that
  * callback, since a whole picture's last horizontal reset follows it.
