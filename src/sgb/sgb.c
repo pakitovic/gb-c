@@ -575,14 +575,15 @@ static void transfer(gb_sgb_t *s)
  * 15); one with bit 8 or 9 set is not drawn. A tile's colour 0 shows the
  * screen inside it and colour 0 of the Game Boy's palettes around it.
  * dim darkens every channel, for the fade. */
-static void draw_border(const gb_sgb_t *s, uint16_t *picture, unsigned dim)
+static void draw_border(const gb_sgb_t *s, const gb_sgb_border *b,
+                        uint16_t *picture, unsigned dim)
 {
     unsigned tx, ty, x, y, k;
 
     for (ty = 0; ty < GB_SGB_HEIGHT / 8u; ty++) {
         for (tx = 0; tx < GB_SGB_WIDTH / 8u; tx++) {
-            const uint8_t *e = &s->border.data[(tx + ty * 32u) * 2u];
-            const uint8_t *tile = &s->border.tiles[e[0] * 32u];
+            const uint8_t *e = &b->data[(tx + ty * 32u) * 2u];
+            const uint8_t *tile = &b->tiles[e[0] * 32u];
             int inside = tx >= 6u && tx < 26u && ty >= 5u && ty < 23u;
 
             for (y = 0; y < 8u && !(e[1] & 3u); y++) {
@@ -597,8 +598,7 @@ static void draw_border(const gb_sgb_t *s, uint16_t *picture, unsigned dim)
                                  | (row[16] >> bit & 1u) << 2
                                  | (row[17] >> bit & 1u) << 3;
                     const uint8_t *from =
-                        &s->border
-                             .data[0x800u + (c + (e[1] >> 2 & 3u) * 16u) * 2u];
+                        &b->data[0x800u + (c + (e[1] >> 2 & 3u) * 16u) * 2u];
 
                     for (k = 0; k < 15u && c; k += 5u) {
                         unsigned channel =
@@ -658,5 +658,15 @@ void gb_sgb_frame(gb_sgb_t *s, uint16_t *picture)
             out[x] = s->palettes[c] & 0x7FFFu; /* 15 bits (sgb.c:656) */
         }
     }
-    draw_border(s, picture, dim);
+    draw_border(s, &s->border, picture, dim);
+}
+
+int gb_sgb_border_changing(const gb_sgb_t *s)
+{
+    return s->fade != 0u;
+}
+
+void gb_sgb_border_picture(const gb_sgb_t *s, uint16_t *picture)
+{
+    draw_border(s, &s->pending, picture, 0u);
 }
