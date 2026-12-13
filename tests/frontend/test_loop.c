@@ -1189,6 +1189,32 @@ static void test_an_sgb_takes_its_buttons_and_hides_its_sound(gbt_ctx *t)
     fixture_free(&f);
 }
 
+/* The window feeds every controller through gbf_loop_set_buttons(): the
+ * first is the core's matrix on a model that is not an SGB, as
+ * gbf_loop_set_joypad() is, and the others are no one's there (review of
+ * PR #215, B1). */
+static void test_the_first_controller_is_the_joypad_on_any_model(gbt_ctx *t)
+{
+    fixture f;
+    unsigned i;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 0))) {
+        fixture_free(&f);
+        return;
+    }
+    gbf_loop_set_buttons(f.loop, 1u, GB_BUTTON_A);
+    for (i = 0; i < 3u; i++)
+        (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.rumble == 0u);
+    GBT_CHECK(t, gb_mixer_value(gbf_loop_core(f.loop), GB_AUDIO_NR51) != 0xFFu);
+    gbf_loop_set_buttons(f.loop, 0u, GB_BUTTON_A);
+    for (i = 0; i < 3u; i++)
+        (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, gb_mixer_value(gbf_loop_core(f.loop), GB_AUDIO_NR51) == 0xFFu);
+    GBT_CHECK(t, f.host.rumble == GBF_RUMBLE_FULL);
+    fixture_free(&f);
+}
+
 /* The library is part of a snapshot: going back into the held frames
  * holds the CPU again for what was left of them. */
 static void test_an_sgb_rewinds_with_its_library(gbt_ctx *t)
@@ -1203,8 +1229,13 @@ static void test_an_sgb_rewinds_with_its_library(gbt_ctx *t)
     for (i = 0; i < 110u; i++)
         (void)gbf_loop_frame(f.loop);
     GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) > 0u);
+    GBT_CHECK(t, gbf_loop_sgb_previous_picture(f.loop) != NULL);
     GBT_CHECK(t, gbf_loop_rewind(f.loop, 10u) == 10u); /* after frame 100 */
     GBT_CHECK(t, gb_clock_count(gbf_loop_core(f.loop)) == 0u);
+    /* The picture of before stays up, with none to blend it with: the
+     * one before it is of another moment (review of PR #215, S3). */
+    GBT_CHECK(t, gbf_loop_sgb_picture(f.loop) != NULL);
+    GBT_CHECK(t, gbf_loop_sgb_previous_picture(f.loop) == NULL);
     for (i = 0; i < 6u; i++) {
         GBT_CHECK(t, gb_sgb_holds_cpu(gbf_loop_sgb(f.loop)));
         (void)gbf_loop_frame(f.loop);
@@ -1474,6 +1505,8 @@ int main(void)
         {"an SGB with no boot ROM gets its header",
          test_an_sgb_with_no_boot_rom_gets_its_header},
         {"an SGB starts again at a reset", test_an_sgb_starts_again_at_a_reset},
+        {"the first controller is the joypad on any model",
+         test_the_first_controller_is_the_joypad_on_any_model},
         {"an SGB rewinds with its library",
          test_an_sgb_rewinds_with_its_library},
         {"an SGB's state loads core and library as one",

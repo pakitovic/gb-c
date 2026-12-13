@@ -199,6 +199,10 @@ static void restored(gbf_loop *l, uint64_t timeline)
     unsigned w;
 
     clear_frame(l->frames[l->drawing]);
+    /* The library's picture before the one shown is of another moment:
+     * none to blend with until the next is composed. */
+    if (l->sgb_seen > 1u)
+        l->sgb_seen = 1u;
     lend(l);
     gb_audio_advance(&l->audio, timeline);
     for (w = 0; w < GB_AUDIO_WHAT_COUNT; w++)
@@ -574,14 +578,16 @@ const uint16_t *gbf_loop_sgb_previous_picture(const gbf_loop *l)
 
 void gbf_loop_set_joypad(gbf_loop *l, uint8_t pressed)
 {
-    gb_set_joypad(l->gb, pressed); /* no effect on an SGB model (gb.h) */
     gbf_loop_set_buttons(l, 0u, pressed);
 }
 
 void gbf_loop_set_buttons(gbf_loop *l, unsigned player, uint8_t pressed)
 {
-    if (!is_sgb(l))
+    if (!is_sgb(l)) {
+        if (player == 0u)
+            gb_set_joypad(l->gb, pressed);
         return;
+    }
     gb_sgb_set_buttons(&l->sgb, player, pressed);
     gb_icd_set_joyp(l->gb, gb_sgb_lines(&l->sgb));
 }
