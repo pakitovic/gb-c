@@ -55,7 +55,8 @@
  * ROM's (dma_rom.h), an OAM DMA against the PPU ROM's (dma_ppu_rom.h), an
  * OAM corruption bug ROM's (oam_bug_rom.h), a joypad ROM's
  * (joypad_rom.h), a STOP ROM's (stop_rom.h), the STAT write ROM's
- * (stat_rom.h) or the ICD ROM's (icd_rom.h).
+ * (stat_rom.h), an ICD ROM's (icd_rom.h) or an SGB command ROM's
+ * (sgb_rom.h).
  * By default the comparison starts at the $0100 handoff: SameBoy runs the
  * official boot ROM up to it, gb-c starts there without one (phases 2-3).
  * With --from 0000 both run the boot ROM from power-on and every entry is
@@ -151,6 +152,7 @@
 #include "rom.h"
 #include "sameboy_side.h"
 #include "script.h"
+#include "sgb_rom.h"
 #include "sha256.h"
 #include "stat_rom.h"
 #include "stop_rom.h"
@@ -499,6 +501,7 @@ static int load_rom(const options *o, uint8_t **rom, size_t *size)
         || gbsc_make_stop_rom(*rom, o->synthetic) == 0
         || gbsc_make_stat_rom(*rom, o->synthetic) == 0
         || gbsc_make_icd_rom(*rom, o->synthetic) == 0
+        || gbsc_make_sgb_rom(*rom, o->synthetic) == 0
         || gbsc_make_apu_rom(*rom, o->synthetic) == 0)
         return 0;
     if (parse_kind(o->synthetic, &kind) != 0) {
@@ -1489,6 +1492,7 @@ static int run_make_rom(const options *o)
         && gbsc_make_stop_rom(rom, o->synthetic) != 0
         && gbsc_make_stat_rom(rom, o->synthetic) != 0
         && gbsc_make_icd_rom(rom, o->synthetic) != 0
+        && gbsc_make_sgb_rom(rom, o->synthetic) != 0
         && gbsc_make_apu_rom(rom, o->synthetic) != 0) {
         if (parse_kind(o->synthetic, &kind) != 0)
             return EXIT_USAGE;

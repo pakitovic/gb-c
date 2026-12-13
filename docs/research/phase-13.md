@@ -1040,6 +1040,59 @@ and both screens. Two cuts are the delicate ones for the round trip: one
 inside the 106 held frames, and one between the 144th horizontal reset
 and `gb_sgb_frame()`, with the mark set.
 
+### Step 6 as built, second part: palettes, attributes and the mask
+
+**The commands.** `PAL01`, `PAL23`, `PAL03` and `PAL12`
+(`pal_command()`, `Core/sgb.c:47-60`, `:190-201`) set colour 0, which
+the four palettes share, and colours 1 to 3 of two of them. `ATTR_BLK`,
+`ATTR_LIN`, `ATTR_DIV` and `ATTR_CHR` (`:202-346`) write the map of 20
+by 18 cells that gives each 8x8 block of the screen its palette, and
+`gb_sgb_frame()` colours a pixel with its cell's (`:676-680`). `MASK_EN`
+(`:416-418`, `:660-712`) keeps the picture shown (1), blanks the screen
+in black (2) or in colour 0 (3), or shows the Game Boy again (0); the
+palettes and the cells go on changing behind it. A colour is 15 bits
+wide: bit 15 is stored and not shown (`convert_rgb15()`, `:656`).
+`DATA_SND`, `SOUND` and the other commands of D10 stay with no effect.
+`PAL_SET` and `ATTR_SET` read what the transfers bring and come with
+them, in the third part.
+
+**`ATTR_LIN` one past each end (D32).** SameBoy takes row 18 and column
+20 (`line > 18`, `line > 20`, `Core/sgb.c:314`, `:320`), one more than
+the screen has, and writes at its flat index. Column 20 is then column
+0 of the rows 1 to 17, inside the map, and the picture shows it; the
+library does the same, and `sgb-attributes` sends it (maintainer's
+decision, 2026-12-12: SameBoy is followed). What is left out is what
+falls past the map's 360 cells, where SameBoy's index reaches the
+attribute files that follow the map in its struct: the 20 cells of row
+18 and the last cell of column 20 write the first 20 bytes of file 0
+there, which `ATTR_SET` could later load. The library writes nothing
+past its map, so after such a command and before an `ATTR_TRN`, file 0
+is still empty in the library and holds those bytes in SameBoy. The
+rows and columns further out (19 to 31, 21 to 31) are skipped by both.
+
+**The bench (D13).** Three synthetic ROMs
+(`tools/sameboy-compare/sgb_rom.c`) with the header a Super Game Boy
+asks for fill the screen with one tile of two columns of each shade, so
+that every cell shows its palette's four colours, wait for the start to
+end and send their packets over `P1`, three frames apart:
+`sgb-palettes` (the four palette commands, a colour with bit 15 set, and
+between them `DATA_SND`, a mute `SOUND`, an unknown command and a first
+byte with no packets), `sgb-attributes` (`ATTR_BLK` with every mix of
+its control bits, rectangles on the edges, of one cell, inside out and
+off the screen, 18 sets and 19; `ATTR_DIV` at rows and columns up to
+30; `ATTR_LIN`, with 110 sets and 111; `ATTR_CHR` across, down, over an edge, to the last cell
+and past it, from off the screen, and 65,535 cells) and `sgb-mask` (the
+four modes while `BGP` changes the picture and the palettes and cells
+change behind the mask). `sameboy-compare picture` finds no difference
+from SameBoy's HLE on the SGB and the SGB2, for 300, 550 and 470 frames,
+the end of each ROM's packets.
+
+**Tests.** `test_sgb` gains six cases (21 in all), one per command
+group, read through the composed picture. Each of 41 single-line changes
+to the new code turns a unit case red, and 36 of the 37 tried against
+the ROMs turn a comparison red too. The library has 594 of its 900
+lines.
+
 ## Test lists
 
 **Gate** (Q5 and Q7 decided: D22, D24)
@@ -1286,3 +1339,4 @@ step 8 (D17). The CGB models join in phase 15 with no further design.
 | D29 | A host that wants the ICD's pixels lends a framebuffer | Maintainer, 2026-12-12 |
 | D30 | Cases f and g of M3: the core holds the SGB's count of lines, as SameBoy, and its frame on an SGB model ends with the 144th line counted since the vertical reset; the count is a field of the SGB models' state | Maintainer, 2026-12-12 |
 | D31 | The PPU is caught up before every IDU cycle on every model, as SameBoy's `cycle_oam_bug()`, so the count of clocks since the last frame is kept by SameBoy's stretches; 9 committed state digests of the DMG-B are set again for it, the one exception to the gate's "the committed state digests do not change" | Maintainer, 2026-12-12 |
+| D32 | `ATTR_LIN` with row 18 or column 20 follows SameBoy's flat index inside the map of cells (column 20 is column 0 of the rows 1 to 17); nothing is written past the map | Maintainer, 2026-12-12 |

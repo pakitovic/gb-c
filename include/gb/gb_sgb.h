@@ -21,7 +21,12 @@
  *   - the picture (M7, M8, D8, D20; SameBoy GB_sgb_render(),
  *     Core/sgb.c:584-770): the Game Boy's pixels as the ICD hands them
  *     over, coloured with four palettes and composed in the middle of a
- *     256x224 picture of RGB555 colours, hidden while the console starts.
+ *     256x224 picture of RGB555 colours, hidden while the console starts;
+ *   - the colours (M5; Pan Docs, "Palette Commands", "Color Attribute
+ *     Commands", "MASK_EN"; Core/sgb.c:190-349, 416-418): PAL01, PAL23,
+ *     PAL03 and PAL12 set the four palettes, ATTR_BLK, ATTR_LIN, ATTR_DIV
+ *     and ATTR_CHR give each 8x8 cell of the screen one of them, and
+ *     MASK_EN freezes or blanks the screen.
  *
  * It follows the core's rules (AGENTS.md): C17, integer arithmetic, no
  * malloc, no clock, no global state, and it never looks at the ROM. The
@@ -59,6 +64,10 @@ extern "C" {
 #define GB_SGB_SCREEN_WIDTH  160u
 #define GB_SGB_SCREEN_HEIGHT 144u
 #define GB_SGB_SCREEN        (GB_SGB_SCREEN_WIDTH * GB_SGB_SCREEN_HEIGHT)
+/* The screen's cells of 8x8 pixels, each with a palette of its own. */
+#define GB_SGB_CELLS_WIDTH   20u
+#define GB_SGB_CELLS_HEIGHT  18u
+#define GB_SGB_CELLS         (GB_SGB_CELLS_WIDTH * GB_SGB_CELLS_HEIGHT)
 
 /* Private: of known size so that the caller allocates it. */
 typedef struct gb_sgb {
@@ -77,8 +86,10 @@ typedef struct gb_sgb {
     uint8_t whole;         /* the 144th line ended since the last frame */
     uint8_t start;         /* frames since the reset, up to the 210th */
     uint16_t palettes[16]; /* four palettes of four colours */
-    uint8_t screen[GB_SGB_SCREEN]; /* the ICD's pixels as they arrive */
-    uint8_t shown[GB_SGB_SCREEN];  /* the last whole picture */
+    uint8_t mask;          /* MASK_EN's mode */
+    uint8_t attributes[GB_SGB_CELLS]; /* each cell's palette */
+    uint8_t screen[GB_SGB_SCREEN];    /* the ICD's pixels as they arrive */
+    uint8_t shown[GB_SGB_SCREEN];     /* the last whole picture */
 } gb_sgb_t;
 
 /* Power-on: no packet under way, one player, no button pressed, the

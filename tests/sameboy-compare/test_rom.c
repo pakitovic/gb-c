@@ -16,6 +16,7 @@
 #include "oam_bug_rom.h"
 #include "ppu_rom.h"
 #include "rom.h"
+#include "sgb_rom.h"
 #include "stat_rom.h"
 #include "stop_rom.h"
 
@@ -376,6 +377,39 @@ static void test_icd_rom(gbt_ctx *t)
     GBT_CHECK(t, gbsc_make_icd_rom(x, "stop-wake") == -1);
 }
 
+/* The SGB command ROMs (sgb_rom.c): the header a Super Game Boy asks for,
+ * the entry point, a table that starts with a wait and ends, the bytes
+ * the same on every call, and an unknown name refused untouched. */
+static void test_sgb_rom(gbt_ctx *t)
+{
+    static const char *const names[] = {"sgb-palettes", "sgb-attributes",
+                                        "sgb-mask"};
+    static uint8_t x[GBSC_ROM_SIZE], y[GBSC_ROM_SIZE];
+    size_t n, at;
+
+    for (n = 0; n < sizeof names / sizeof names[0]; n++) {
+        unsigned packets = 0u;
+
+        memset(x, 0x55, sizeof x);
+        memset(y, 0xAA, sizeof y);
+        GBT_CHECK(t, gbsc_make_sgb_rom(x, names[n]) == 0);
+        GBT_CHECK(t, gbsc_make_sgb_rom(y, names[n]) == 0);
+        GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
+        GBT_CHECK(t, x[0x0100] == 0x00u && x[0x0101] == 0xC3u);
+        GBT_CHECK(t, x[0x0146] == 0x03u && x[0x014B] == 0x33u);
+        GBT_CHECK(t, x[0x014D] == header_checksum(x));
+        GBT_CHECK(t, x[0x0400] == 3u && x[0x0401] == 100u);
+        for (at = 0x0400u; at < GBSC_ROM_SIZE - 17u && x[at] != 0u;) {
+            GBT_CHECK(t, x[at] <= 3u);
+            packets += x[at] == 1u;
+            at += x[at] == 1u ? 17u : 2u;
+        }
+        GBT_CHECK(t, x[at] == 0u && packets > 10u);
+    }
+    GBT_CHECK(t, gbsc_make_sgb_rom(x, "icd-lcd-off") == -1);
+    GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
+}
+
 /* The STOP ROMs (stop_rom.c): the same header rules and entry point, a
  * STOP at $0150 or past it, the bytes the same on every call, and an
  * unknown name refused. */
@@ -450,6 +484,7 @@ int main(void)
         {"joypad_roms", test_joypad_roms},
         {"stop_roms", test_stop_roms},
         {"icd_rom", test_icd_rom},
+        {"sgb_rom", test_sgb_rom},
         {"stat_rom", test_stat_rom},
     };
     return gbt_run(cases, GBT_COUNT(cases));
