@@ -180,7 +180,7 @@
 # minutes and PowerPC 23, and the s390x nightly run had taken 89.6 of its
 # 90 (run 48084451103). Each cross target is therefore split into jobs
 # that share its tests (matrix.shard of matrix.shards): four for ARM and
-# three for s390x and PowerPC. Every job builds every preset of its
+# s390x and three for PowerPC. Every job builds every preset of its
 # target and, in each ctest call, lists the tests the call selects and
 # runs its share of that list, by name (.github/scripts/ci-shard.sh), plus
 # the build-mode, machine-model and sanitizer canaries, which all of them
@@ -201,7 +201,11 @@
 # 1,032 s on another the run before, and PowerPC's second shard of two,
 # on a slow one, took 42.7 minutes with every test passing; PowerPC went
 # to three shards and the limit of a push or pull request job to 60
-# minutes, so a slow runner alone does not turn main red.
+# minutes, so a slow runner alone does not turn main red. s390x had three
+# shards until phase 13, when its third took 86 of the nightly run's 90
+# minutes (run 49010991961: 19.5 in s390x, 19.5 in s390x-c11 and 46 in
+# s390x-ubsan, against 44 and 55 minutes for the other two), every test
+# passing; it went to four (maintainer's decision, 2026-12-13).
 #
 # The SDL3 player (src/frontends/sdl3/sdl/, the executable gb-c) is built
 # in every preset of the native jobs, Linux, macOS and Windows
