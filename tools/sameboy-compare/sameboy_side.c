@@ -561,9 +561,11 @@ gbsc_sameboy *gbsc_sameboy_new_sgb(rt_model model, const uint8_t *boot_rom,
     s = new_side(model, 1, boot_rom, boot_size, rom, rom_size);
     if (s == NULL)
         return NULL;
-    /* gb-c's library has none of SameBoy's artwork (phase-13.md, D20):
-     * every tile of SameBoy's default border is marked unused, which its
-     * renderer skips (Core/sgb.c:737), leaving the picture's black. */
+    /* gb-c's library has none of SameBoy's artwork, and its own default
+     * border is another drawing (phase-13.md, D20, D37): every tile of
+     * SameBoy's is marked unused, which its renderer skips
+     * (Core/sgb.c:737), leaving the picture's black, and gbc_side.c does
+     * the same to gb-c's. */
     for (i = 0; i < 32u * 32u; i++)
         s->gb.sgb->border.map[i] = LE16(0x0300u);
     GB_set_color_correction_mode(&s->gb, GB_COLOR_CORRECTION_DISABLED);
