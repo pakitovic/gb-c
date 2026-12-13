@@ -1,8 +1,8 @@
 /*
  * Unit tests of the models the player offers (src/frontends/sdl3/loop/
- * model.h; docs/research/phase-12.md, D23): the settings values and their
- * fallback, each model one the core runs, and each model's boot ROM
- * taken only by its SHA-256.
+ * model.h; docs/research/phase-12.md, D23; phase-13.md, D23): the settings
+ * values and their fallback, each model one the core runs, and each model's
+ * boot ROM taken only by its SHA-256.
  *
  *   test_frontend_model                      the unit tests
  *   test_frontend_model MODEL BOOT_ROM_FILE  checks that the file is the
@@ -29,6 +29,10 @@ static void test_settings_values_name_the_models(gbt_ctx *t)
     GBT_CHECK(t, gbf_model_parse("dmg-b") == GB_MODEL_DMG_B);
     GBT_CHECK(t, gbf_model_parse("dmg-c") == GB_MODEL_DMG_C);
     GBT_CHECK(t, gbf_model_parse("mgb") == GB_MODEL_MGB);
+    GBT_CHECK(t, gbf_model_parse("sgb") == GB_MODEL_SGB_NTSC);
+    GBT_CHECK(t, gbf_model_parse("sgb-pal") == GB_MODEL_SGB_PAL);
+    GBT_CHECK(t, gbf_model_parse("sgb2") == GB_MODEL_SGB2);
+    GBT_CHECK(t, GBF_MODEL_COUNT == 7u);
     GBT_CHECK(t, gbf_model_parse(NULL) == GB_MODEL_DMG_B);
     GBT_CHECK(t, gbf_model_parse("") == GB_MODEL_DMG_B);
     GBT_CHECK(t, gbf_model_parse("DMG-0") == GB_MODEL_DMG_B);
@@ -61,7 +65,8 @@ static void test_the_core_runs_every_model_offered(gbt_ctx *t)
 }
 
 /* One boot ROM file per model, the DMG-B and the DMG-C sharing theirs
- * (phase-12.md, M2); bytes that are not it are refused, whatever their
+ * (phase-12.md, M2) and the SGB on an NTSC and on a PAL Super NES theirs
+ * (phase-13.md, M2); bytes that are not it are refused, whatever their
  * size, and so is a model not offered. */
 static void test_boot_roms_are_paired_by_model(gbt_ctx *t)
 {
@@ -76,6 +81,12 @@ static void test_boot_roms_are_paired_by_model(gbt_ctx *t)
               strcmp(gbf_model_boot_file(GB_MODEL_DMG_C), "dmg_boot.bin") == 0);
     GBT_CHECK(t,
               strcmp(gbf_model_boot_file(GB_MODEL_MGB), "mgb_boot.bin") == 0);
+    GBT_CHECK(t, strcmp(gbf_model_boot_file(GB_MODEL_SGB_NTSC), "sgb_boot.bin")
+                     == 0);
+    GBT_CHECK(t, strcmp(gbf_model_boot_file(GB_MODEL_SGB_PAL), "sgb_boot.bin")
+                     == 0);
+    GBT_CHECK(t,
+              strcmp(gbf_model_boot_file(GB_MODEL_SGB2), "sgb2_boot.bin") == 0);
     GBT_CHECK(t, gbf_model_boot_file((gb_model)0) == NULL);
     memset(boot, 0, sizeof boot);
     for (i = 0; i < GBF_MODEL_COUNT; i++) {

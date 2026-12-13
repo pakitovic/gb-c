@@ -74,8 +74,9 @@ gb_headless_test(headless-blargg-oam-bug PHASE 9
 # Each model's boot ROM, as the build fetched it, is the one the player
 # pairs with that model by SHA-256 (src/frontends/sdl3/loop/model.c): the
 # digests there are tried on the real files, which are never stored.
-# Skipped where a boot ROM could not be fetched.
-foreach(model IN ITEMS dmg-0 dmg-b dmg-c mgb)
+# Skipped where a boot ROM could not be fetched. Phase 13 adds the three
+# SGB models (docs/research/phase-13.md, D23).
+foreach(model IN ITEMS dmg-0 dmg-b dmg-c mgb sgb sgb-pal sgb2)
   gb_rom_source_status(${GB_BOOT_ROM_${model}} gb_fm_dir gb_fm_status)
   get_property(gb_fm_file GLOBAL PROPERTY
     GB_ROM_SOURCE_FILE_${GB_BOOT_ROM_${model}})
@@ -84,6 +85,8 @@ foreach(model IN ITEMS dmg-0 dmg-b dmg-c mgb)
   set_tests_properties(frontend-boot-rom@${model} PROPERTIES
     SKIP_RETURN_CODE 77 LABELS "phase12;frontend")
 endforeach()
+set_property(TEST frontend-boot-rom@sgb frontend-boot-rom@sgb-pal
+  frontend-boot-rom@sgb2 PROPERTY LABELS "phase13;frontend")
 
 # gb-headless --model: the frontend's loop sets the core up as each new
 # model and runs dmg-acid2 from that model's boot ROM, 334 frames of boot
