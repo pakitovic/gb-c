@@ -1252,7 +1252,9 @@ static void test_border(gbt_ctx *t)
  * picture of another model (D25; GB_borrow_sgb_border(), Core/gb.c:
  * 276-314): the change is seen from the frame that reads the transfer, as
  * SameBoy's border_animation, and the new border is drawn at once, whole,
- * as the picture shows it around the screen once it has faded in. */
+ * as the picture shows it around the screen once it has faded in, but for
+ * the entries the picture does not draw, which SameBoy's borrowed drawing
+ * takes by their low byte (Core/display.c:277-303). */
 static void test_border_apart(gbt_ctx *t)
 {
     static uint16_t apart[GB_SGB_WIDTH * GB_SGB_HEIGHT];
@@ -1273,10 +1275,12 @@ static void test_border_apart(gbt_ctx *t)
         GBT_CHECK(t, apart[16u + x + 7u * GB_SGB_WIDTH] == 0x002Fu - x);
     }
     GBT_CHECK(t, apart[24u] == 0x0825u);
-    GBT_CHECK(t, apart[32u] == 0x8000u);  /* an entry not drawn */
+    /* An entry the picture does not draw, bit 8 set, is drawn here by
+     * its low byte, tile $81 in palette 4 (Core/display.c:282-287). */
+    GBT_CHECK(t, apart[32u] == 0x0025u);
     GBT_CHECK(t, apart[100u] == 0x7C00u); /* colour 0 around the screen */
-    /* Over the screen: colour 0 leaves it, another colour covers it. */
-    GBT_CHECK(t, apart[GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT] == 0x002Fu);
+    /* The cells of the screen are left alone (Core/display.c:279). */
+    GBT_CHECK(t, apart[GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT] == 0x8000u);
     GBT_CHECK(t,
               apart[(GB_SGB_TOP + 1u) * GB_SGB_WIDTH + GB_SGB_LEFT] == 0x8000u);
     /* Once the change is over the picture shows that border around the
@@ -1294,7 +1298,8 @@ static void test_border_apart(gbt_ctx *t)
                          && y >= GB_SGB_TOP && y < GB_SGB_TOP + 144u;
             uint16_t a = apart[y * GB_SGB_WIDTH + x];
 
-            if (!inside && (a == 0x8000u ? 0u : a) != whole_at(x, y))
+            if (!inside && !(x >= 32u && x < 40u && y < 8u)
+                && a != whole_at(x, y))
                 same = 0;
         }
     }

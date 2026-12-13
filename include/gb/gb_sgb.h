@@ -178,10 +178,11 @@ void gb_sgb_frame(gb_sgb_t *s, uint16_t *picture);
  * Core/gb.c:276-314). gb_sgb_border_changing() is nonzero from the
  * gb_sgb_frame() that reads a PCT_TRN's transfer and for the 104 frames
  * the change then takes, as SameBoy's border_animation.
- * gb_sgb_border_picture() draws the border last sent into picture as
- * gb_sgb_frame() does once it has faded in, without waiting: a pixel the
- * border does not draw (an entry not drawn, colour 0 over the screen) is
- * left as it was. */
+ * gb_sgb_border_picture() draws the border last sent into picture,
+ * without waiting, as SameBoy draws a borrowed one (Core/display.c:
+ * 277-303): what gb_sgb_frame() shows around the screen once it has faded
+ * in, but that an entry it does not draw is drawn here by its low byte;
+ * the screen's 160x144 is left as it was. */
 int gb_sgb_border_changing(const gb_sgb_t *s);
 void gb_sgb_border_picture(const gb_sgb_t *s, uint16_t *picture);
 

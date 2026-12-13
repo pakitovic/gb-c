@@ -574,9 +574,11 @@ static void transfer(gb_sgb_t *s)
  * entries, each a tile (bits 7-0), a palette (11-10) and two flips (14,
  * 15); one with bit 8 or 9 set is not drawn. A tile's colour 0 shows the
  * screen inside it and colour 0 of the Game Boy's palettes around it.
- * dim darkens every channel, for the fade. */
+ * dim darkens every channel, for the fade. apart is SameBoy's other
+ * drawing, of a border borrowed for another model (Core/display.c:
+ * 277-303): the screen's cells are left alone and every entry is drawn. */
 static void draw_border(const gb_sgb_t *s, const gb_sgb_border *b,
-                        uint16_t *picture, unsigned dim)
+                        uint16_t *picture, unsigned dim, int apart)
 {
     unsigned tx, ty, x, y, k;
 
@@ -586,7 +588,9 @@ static void draw_border(const gb_sgb_t *s, const gb_sgb_border *b,
             const uint8_t *tile = &b->tiles[e[0] * 32u];
             int inside = tx >= 6u && tx < 26u && ty >= 5u && ty < 23u;
 
-            for (y = 0; y < 8u && !(e[1] & 3u); y++) {
+            if (apart ? inside : (e[1] & 3u) != 0u)
+                continue;
+            for (y = 0; y < 8u; y++) {
                 const uint8_t *row = tile + ((e[1] & 0x80u) ? y ^ 7u : y) * 2u;
                 uint16_t *out =
                     &picture[tx * 8u + (ty * 8u + y) * GB_SGB_WIDTH];
@@ -658,7 +662,7 @@ void gb_sgb_frame(gb_sgb_t *s, uint16_t *picture)
             out[x] = s->palettes[c] & 0x7FFFu; /* 15 bits (sgb.c:656) */
         }
     }
-    draw_border(s, &s->border, picture, dim);
+    draw_border(s, &s->border, picture, dim, 0);
 }
 
 int gb_sgb_border_changing(const gb_sgb_t *s)
@@ -668,5 +672,5 @@ int gb_sgb_border_changing(const gb_sgb_t *s)
 
 void gb_sgb_border_picture(const gb_sgb_t *s, uint16_t *picture)
 {
-    draw_border(s, &s->pending, picture, 0u);
+    draw_border(s, &s->pending, picture, 0u, 1);
 }
