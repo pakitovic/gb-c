@@ -43,12 +43,16 @@
  *
  * sameboy-compare picture --boot-rom FILE (--rom FILE | --synthetic KIND)
  *     --model sgb|sgb-pal|sgb2 --frames N [--input CLOCK:BUTTON:ACTION]...
+ *     [--input-file FILE] [--output PREFIX]
  * SameBoy's HLE Super Game Boy against gb-c's core with the library
  * src/sgb/ as its host, both from power-on: the composed 256x224 picture
  * of every frame, in 15-bit colours. SameBoy's start animation and
  * default border are left out, so both show black until the game draws;
  * the 209 frames the picture is hidden for run and are not compared
- * (phase-13.md, D12, D20, "Step 6 as built").
+ * (phase-13.md, D12, D20, "Step 6 as built"). With --output the last
+ * frame run, the differing one if one differs, is written from both as
+ * PREFIX-sameboy.ppm and PREFIX-gb-c.ppm, to see where a script has
+ * taken a game.
  *
  * KIND is checksum-zero or checksum-nonzero (rom.h), a PPU ROM's
  * name (ppu_rom.h), a dispatch ROM's (dispatch_rom.h), an OAM DMA
@@ -222,6 +226,7 @@ static void usage(void)
           "(--rom FILE | --synthetic KIND) [--rom-sha256 HEX]\n"
           "                          --model sgb|sgb-pal|sgb2 --frames N "
           "[--input CLOCK:BUTTON:press|release]...\n"
+          "                          [--input-file FILE] [--output PREFIX]\n"
           "  sameboy-compare dump --boot-rom FILE --synthetic KIND "
           "[--output FILE]\n"
           "  sameboy-compare make-rom --synthetic KIND --output FILE\n"
@@ -726,6 +731,43 @@ static void show_picture_diff(const uint16_t *sb, const uint16_t *gc)
     }
 }
 
+/* Writes one 256x224 picture of 15-bit colours (red in the low bits, as
+ * the library gives them) as a binary PPM, for a person to look at where
+ * an input script has taken a game. */
+static int write_ppm(const char *prefix, const char *side, const uint16_t *px)
+{
+    char path[1024];
+    FILE *out;
+    size_t i;
+
+    if (snprintf(path, sizeof path, "%s-%s.ppm", prefix, side)
+        >= (int)sizeof path)
+        return -1;
+    out = fopen(path, "wb");
+    if (out == NULL)
+        return -1;
+    fprintf(out, "P6\n%u %u\n31\n", PICTURE_WIDTH, PICTURE_HEIGHT);
+    for (i = 0; i < PICTURE_PIXELS; i++) {
+        fputc(px[i] & 0x1F, out);
+        fputc((px[i] >> 5) & 0x1F, out);
+        fputc((px[i] >> 10) & 0x1F, out);
+    }
+    return fclose(out);
+}
+
+/* FNV-1a, 64 bits, over a picture's pixels, each low byte first. */
+static uint64_t picture_digest(const uint16_t *px)
+{
+    uint64_t h = UINT64_C(0xCBF29CE484222325);
+    size_t i;
+
+    for (i = 0; i < PICTURE_PIXELS; i++) {
+        h = (h ^ (px[i] & 0xFFu)) * UINT64_C(0x100000001B3);
+        h = (h ^ (px[i] >> 8)) * UINT64_C(0x100000001B3);
+    }
+    return h;
+}
+
 /* picture: SameBoy's HLE SGB against gb-c's core with the Super Game Boy
  * library, both from power-on, on the composed 256x224 picture of every
  * frame after the hidden ones. */
@@ -787,8 +829,21 @@ static int run_picture(const options *o)
             rc = EXIT_DIVERGED;
         }
     }
+    /* The digest names the picture the run ended on, so a test list can
+     * hold a script to the place a person saw it reach. */
     if (rc == 0)
-        printf("no difference in %" PRIu64 " frames\n", o->frames);
+        printf("no difference in %" PRIu64 " frames, last frame %016" PRIx64
+               "\n",
+               o->frames, picture_digest(gc_px));
+    /* The last frame run, the one that differs if one does; a difference
+     * keeps its exit code when the pictures cannot be written. */
+    if ((rc == 0 || rc == EXIT_DIVERGED) && o->output != NULL
+        && (write_ppm(o->output, "sameboy", sb_px) != 0
+            || write_ppm(o->output, "gb-c", gc_px) != 0)) {
+        fprintf(stderr, "sameboy-compare: cannot write %s-*.ppm\n", o->output);
+        if (rc == 0)
+            rc = EXIT_USAGE;
+    }
     gbsc_sameboy_free(sb);
     gbsc_gbc_free(gc);
     free(sb_px);

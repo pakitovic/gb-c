@@ -1,0 +1,136 @@
+# Mario's Picross on the Super Game Boy, held-out of phase 13
+# (docs/research/phase-13.md, D24, "Held-out run"):
+# sameboy_picture_marios_picross@sgb, 7,500 frames. Solves problem 1A, the
+# letter L, and plays 1B until its time runs out.
+#   780                     Start: the title
+#   1200, 1300, 1500        Down, A, A: Easy Picross, problem 1A
+#   2400, 2440              Right, A: no hint
+#   2600-3720, every 40     A, (Down, A) x4, Right, A, (Up, A) x4, Right,
+#                           Down x4, A, Right, A, Right, A
+#   4400, 4600, 5000        A: back to the list, problem 1B
+#   5900, 5940, 6100        Right, A, A
+#   6180, 6300, 6420, 6540  Right, and A 40 frames after each
+#   6660, 6700              Down, A
+#   6780, 6900, 7020, 7140  Left, and A 40 frames after each
+# Inputs are WHEN:BUTTON:ACTION as sameboy-compare --input takes them,
+# WHEN in clocks from the $0100 handoff (tools/common/script.h). Written
+# from the plan above, in frames of 70,224 clocks from the handoff, every
+# press held for 4 frames unless it gives its own length.
+54774720:start:press
+55055616:start:release
+84268800:down:press
+84549696:down:release
+91291200:a:press
+91572096:a:release
+105336000:a:press
+105616896:a:release
+168537600:right:press
+168818496:right:release
+171346560:a:press
+171627456:a:release
+182582400:a:press
+182863296:a:release
+185391360:down:press
+185672256:down:release
+188200320:a:press
+188481216:a:release
+191009280:down:press
+191290176:down:release
+193818240:a:press
+194099136:a:release
+196627200:down:press
+196908096:down:release
+199436160:a:press
+199717056:a:release
+202245120:down:press
+202526016:down:release
+205054080:a:press
+205334976:a:release
+207863040:right:press
+208143936:right:release
+210672000:a:press
+210952896:a:release
+213480960:up:press
+213761856:up:release
+216289920:a:press
+216570816:a:release
+219098880:up:press
+219379776:up:release
+221907840:a:press
+222188736:a:release
+224716800:up:press
+224997696:up:release
+227525760:a:press
+227806656:a:release
+230334720:up:press
+230615616:up:release
+233143680:a:press
+233424576:a:release
+235952640:right:press
+236233536:right:release
+238761600:down:press
+239042496:down:release
+241570560:down:press
+241851456:down:release
+244379520:down:press
+244660416:down:release
+247188480:down:press
+247469376:down:release
+249997440:a:press
+250278336:a:release
+252806400:right:press
+253087296:right:release
+255615360:a:press
+255896256:a:release
+258424320:right:press
+258705216:right:release
+261233280:a:press
+261514176:a:release
+308985600:a:press
+309266496:a:release
+323030400:a:press
+323311296:a:release
+351120000:a:press
+351400896:a:release
+414321600:right:press
+414602496:right:release
+417130560:a:press
+417411456:a:release
+428366400:a:press
+428647296:a:release
+433984320:right:press
+434265216:right:release
+436793280:a:press
+437074176:a:release
+442411200:right:press
+442692096:right:release
+445220160:a:press
+445501056:a:release
+450838080:right:press
+451118976:right:release
+453647040:a:press
+453927936:a:release
+459264960:right:press
+459545856:right:release
+462073920:a:press
+462354816:a:release
+467691840:down:press
+467972736:down:release
+470500800:a:press
+470781696:a:release
+476118720:left:press
+476399616:left:release
+478927680:a:press
+479208576:a:release
+484545600:left:press
+484826496:left:release
+487354560:a:press
+487635456:a:release
+492972480:left:press
+493253376:left:release
+495781440:a:press
+496062336:a:release
+501399360:left:press
+501680256:left:release
+504208320:a:press
+504489216:a:release
