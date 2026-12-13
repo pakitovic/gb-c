@@ -6,9 +6,13 @@
  * bit; the commands from Pan Docs ("Palette Commands", "Color Attribute
  * Commands", "MASK_EN").
  *
- * The program runs a table at $0400 of entries of three kinds: 1, the 16
- * bytes of a packet to send, followed by three frames; 2, a byte for BGP;
- * 3, a count of frames to wait; 0 ends it.
+ * The program numbers the screen's 360 cells, 20 to a row, with the
+ * tiles 0 to 255 and round again, so that the screen shows the 4 KiB at
+ * $8000 as a transfer reads them, and runs a table at $0400 of entries of
+ * four kinds: 1, the 16 bytes of a packet to send; 2, a byte for BGP; 3, a
+ * count of frames to wait; 4, the address of 4 KiB to copy to $8000 with
+ * the LCD off; 0 ends it. $7000 holds a tile of eight columns, two of
+ * each shade, 256 times: the picture between transfers.
  */
 #include "sgb_rom.h"
 
@@ -16,12 +20,21 @@
 
 #include <string.h>
 
-#define TABLE 0x0400u
-#define SEND  0x0200u
-#define WAIT  0x01A0u
-#define MAIN  0x0180u
+#define TABLE  0x0400u
+#define MAIN   0x0180u
+#define PACKET 0x0193u
+#define TO_BGP 0x0198u
+#define FRAMES 0x019Eu
+#define SEND   0x0200u
+#define LOAD   0x0240u
 
-#define PACKET 16u
+#define STRIPES 0x7000u
+#define BLOCK   0x1000u
+
+#define PACKET_SIZE 16u
+
+#define LO(a) ((a) & 0xFFu)
+#define HI(a) ((a) >> 8)
 
 /* clang-format off */
 static const uint8_t start[] = {
@@ -29,40 +42,35 @@ static const uint8_t start[] = {
     0xF0, 0x44, 0xFE, 0x90, /* 0151 LDH A,(LY); CP 144 */
     0x20, 0xFA,             /* 0155 JR NZ,-6 */
     0xAF, 0xE0, 0x40,       /* 0157 XOR A; LDH (LCDC),A: the LCD off */
-    0x21, 0x00, 0x80,       /* 015A LD HL,$8000: tile 0 */
-    0x06, 0x08,             /* 015D LD B,8 */
-    0x3E, 0x33, 0x22,       /* 015F LD A,$33; LD (HL+),A */
-    0x3E, 0x0F, 0x22,       /* 0162 LD A,$0F; LD (HL+),A */
-    0x05, 0x20, 0xF7,       /* 0165 DEC B; JR NZ,-9 */
-    0x21, 0x00, 0x98,       /* 0168 LD HL,$9800: the map, all tile 0 */
-    0x01, 0x00, 0x04,       /* 016B LD BC,$0400 */
-    0xAF, 0x22, 0x0B,       /* 016E XOR A; LD (HL+),A; DEC BC */
-    0x78, 0xB1, 0x20, 0xF9, /* 0171 LD A,B; OR C; JR NZ,-7 */
-    0x3E, 0xE4, 0xE0, 0x47, /* 0175 LD A,$E4; LDH (BGP),A */
-    0x3E, 0x91, 0xE0, 0x40, /* 0179 LD A,$91; LDH (LCDC),A: the LCD on */
-    0x21, TABLE & 0xFFu, TABLE >> 8, /* 017D LD HL,the table */
-    /* 0180, the next entry */
-    0x2A, 0xB7,             /* 0180 LD A,(HL+); OR A */
-    0x28, 0xFE,             /* 0182 JR Z,-2: the end */
-    0x3D, 0x28, 0x0D,       /* 0184 DEC A; JR Z,+13: a packet */
-    0x3D, 0x28, 0x05,       /* 0187 DEC A; JR Z,+5: BGP */
-    0x2A, 0x47,             /* 018A LD A,(HL+); LD B,A: frames to wait */
-    0xC3, WAIT & 0xFFu, WAIT >> 8, /* 018C JP the wait */
-    0x2A, 0xE0, 0x47,       /* 018F LD A,(HL+); LDH (BGP),A */
-    0x18, 0xEC,             /* 0192 JR -20: the next entry */
-    0xCD, SEND & 0xFFu, SEND >> 8, /* 0194 CALL send */
-    0x06, 0x03,             /* 0197 LD B,3 */
-    0xC3, WAIT & 0xFFu, WAIT >> 8, /* 0199 JP the wait */
+    0x21, 0x00, 0x98,       /* 015A LD HL,$9800: the map */
+    0x11, 0x0C, 0x00,       /* 015D LD DE,12 */
+    0x06, 0x12, 0xAF,       /* 0160 LD B,18; XOR A */
+    0x0E, 0x14,             /* 0163 LD C,20: a row */
+    0x22, 0x3C, 0x0D,       /* 0165 LD (HL+),A; INC A; DEC C */
+    0x20, 0xFB,             /* 0168 JR NZ,-5 */
+    0x19, 0x05, 0x20, 0xF5, /* 016A ADD HL,DE; DEC B; JR NZ,-11 */
+    0x3E, 0xE4, 0xE0, 0x47, /* 016E LD A,$E4; LDH (BGP),A */
+    0x21, LO(TABLE), HI(TABLE), /* 0172 LD HL,the table */
+    0xC3, LO(MAIN), HI(MAIN),   /* 0175 JP the next entry */
 };
 
-/* B frames: line 144, then line 145, B times. */
-static const uint8_t wait[] = {
+static const uint8_t main_loop[] = {
+    0x2A, 0xB7, 0x28, 0xFE, /* 0180 LD A,(HL+); OR A; JR Z,-2: the end */
+    0x3D, 0xCA, LO(PACKET), HI(PACKET), /* 0184 DEC A; JP Z,a packet */
+    0x3D, 0xCA, LO(TO_BGP), HI(TO_BGP), /* 0188 DEC A; JP Z,BGP */
+    0x3D, 0xCA, LO(FRAMES), HI(FRAMES), /* 018C DEC A; JP Z,frames */
+    0xC3, LO(LOAD), HI(LOAD),           /* 0190 JP the load */
+    0xCD, LO(SEND), HI(SEND),           /* 0193 CALL send */
+    0x18, 0xE8,             /* 0196 JR -24: the next entry */
+    0x2A, 0xE0, 0x47,       /* 0198 LD A,(HL+); LDH (BGP),A */
+    0xC3, LO(MAIN), HI(MAIN), /* 019B JP the next entry */
+    0x2A, 0x47,             /* 019E LD A,(HL+); LD B,A: B frames */
     0xF0, 0x44, 0xFE, 0x90, /* 01A0 LDH A,(LY); CP 144 */
     0x20, 0xFA,             /* 01A4 JR NZ,-6 */
     0xF0, 0x44, 0xFE, 0x91, /* 01A6 LDH A,(LY); CP 145 */
     0x20, 0xFA,             /* 01AA JR NZ,-6 */
     0x05, 0x20, 0xF1,       /* 01AC DEC B; JR NZ,-15 */
-    0xC3, MAIN & 0xFFu, MAIN >> 8, /* 01AF JP the next entry */
+    0xC3, LO(MAIN), HI(MAIN), /* 01AF JP the next entry */
 };
 
 /* Sends the packet at HL, bit 0 of each byte first. */
@@ -83,6 +91,37 @@ static const uint8_t send[] = {
     0x3E, 0x30, 0xE0, 0x00, /* 0227 LD A,$30; LDH (P1),A */
     0xC9,                   /* 022B RET */
 };
+
+/* Copies the 4 KiB the entry names to $8000, the LCD off from line 144,
+ * unless it is off already, until they are in, and waits for line 145 of
+ * the frame the LCD starts. The SGB counts the lines it is handed and
+ * starts again only after line 153 (SameBoy, Core/display.c:2142, 2246),
+ * so that frame's lines are counted from 145 on and no picture is whole
+ * until the next one; a second load in that frame would turn the LCD off
+ * with the count at 32, and from then on the lines land 32 rows down.
+ * There SameBoy's two ways of drawing a line disagree: its batched one
+ * goes to the row LY names (render_line_sgb(), Core/display.c:1386-1388)
+ * and its pixel by pixel one to the row counted (752, 776). */
+static const uint8_t load[] = {
+    0xF0, 0x40, 0x07,       /* 0240 LDH A,(LCDC); RLCA */
+    0x30, 0x06,             /* 0243 JR NC,+6: the LCD is off */
+    0xF0, 0x44, 0xFE, 0x90, /* 0245 LDH A,(LY); CP 144 */
+    0x20, 0xFA,             /* 0249 JR NZ,-6 */
+    0xAF, 0xE0, 0x40,       /* 024B XOR A; LDH (LCDC),A */
+    0x2A, 0x5F, 0x2A, 0x57, /* 024E LD A,(HL+); LD E,A; LD A,(HL+); LD D,A */
+    0xE5,                   /* 0252 PUSH HL */
+    0x21, 0x00, 0x80,       /* 0253 LD HL,$8000 */
+    0x01, 0x00, 0x10,       /* 0256 LD BC,$1000 */
+    0x1A, 0x13, 0x22, 0x0B, /* 0259 LD A,(DE); INC DE; LD (HL+),A; DEC BC */
+    0x78, 0xB1, 0x20, 0xF8, /* 025D LD A,B; OR C; JR NZ,-8 */
+    0xE1,                   /* 0261 POP HL */
+    0x3E, 0x91, 0xE0, 0x40, /* 0262 LD A,$91; LDH (LCDC),A: the LCD on */
+    0xF0, 0x44, 0xFE, 0x90, /* 0266 LDH A,(LY); CP 144 */
+    0x20, 0xFA,             /* 026A JR NZ,-6 */
+    0xF0, 0x44, 0xFE, 0x91, /* 026C LDH A,(LY); CP 145 */
+    0x20, 0xFA,             /* 0270 JR NZ,-6 */
+    0xC3, LO(MAIN), HI(MAIN), /* 0272 JP the next entry */
+};
 /* clang-format on */
 
 /* The table under way. */
@@ -91,28 +130,6 @@ typedef struct {
     size_t at;
 } table;
 
-/* A command of n bytes after its first, in as many packets as its first
- * byte's low three bits say. */
-static void command(table *t, uint8_t first, const uint8_t *bytes, size_t n)
-{
-    uint8_t all[7u * PACKET] = {0};
-    unsigned i, packets = first & 7u;
-
-    all[0] = first;
-    memcpy(all + 1, bytes, n);
-    for (i = 0; i < packets; i++) {
-        t->rom[t->at++] = 1u;
-        memcpy(t->rom + t->at, all + i * PACKET, PACKET);
-        t->at += PACKET;
-    }
-}
-
-#define COMMAND(t, first, ...)                                                 \
-    do {                                                                       \
-        static const uint8_t bytes_[] = {__VA_ARGS__};                         \
-        command((t), (first), bytes_, sizeof bytes_);                          \
-    } while (0)
-
 static void entry(table *t, uint8_t kind, uint8_t value)
 {
     t->rom[t->at++] = kind;
@@ -120,7 +137,44 @@ static void entry(table *t, uint8_t kind, uint8_t value)
 }
 
 #define BGP(t, value) entry((t), 2u, (value))
-#define FRAMES(t, n)  entry((t), 3u, (n))
+#define WAIT(t, n)    entry((t), 3u, (n))
+
+/* The 4 KiB at address become the screen. */
+static void show(table *t, unsigned address)
+{
+    entry(t, 4u, (uint8_t)LO(address));
+    t->rom[t->at++] = (uint8_t)HI(address);
+}
+
+/* A command of n bytes after its first, in as many packets as its first
+ * byte's low three bits say, and wait frames after it. */
+static void command_wait(table *t, uint8_t first, const uint8_t *bytes,
+                         size_t n, uint8_t wait)
+{
+    uint8_t all[7u * PACKET_SIZE] = {0};
+    unsigned i, packets = first & 7u;
+
+    all[0] = first;
+    memcpy(all + 1, bytes, n);
+    for (i = 0; i < packets; i++) {
+        t->rom[t->at++] = 1u;
+        memcpy(t->rom + t->at, all + i * PACKET_SIZE, PACKET_SIZE);
+        t->at += PACKET_SIZE;
+    }
+    if (wait != 0u)
+        WAIT(t, wait);
+}
+
+static void command(table *t, uint8_t first, const uint8_t *bytes, size_t n)
+{
+    command_wait(t, first, bytes, n, 3u);
+}
+
+#define COMMAND(t, first, ...)                                                 \
+    do {                                                                       \
+        static const uint8_t bytes_[] = {__VA_ARGS__};                         \
+        command((t), (first), bytes_, sizeof bytes_);                          \
+    } while (0)
 
 /* Four palettes told apart: PAL01 and PAL23. */
 static void four_palettes(table *t)
@@ -148,10 +202,10 @@ static void palettes(table *t)
     COMMAND(t, 0x41u, 0x80u, 0x80u, 0x00u, 0x00u);
     COMMAND(t, 0xE1u, 0x12u, 0x34u);
     t->rom[t->at++] = 1u;
-    memset(t->rom + t->at, 0x00, PACKET);
     t->rom[t->at] = 0x08u; /* PAL23 with no packets */
     t->rom[t->at + 1u] = 0x1Fu;
-    t->at += PACKET;
+    t->at += PACKET_SIZE;
+    WAIT(t, 3u);
     COMMAND(t, 0x01u, 0x00u, 0x7Cu, 0xFFu, 0xFFu, 0x00u, 0x00u, 0xE0u, 0x7Fu,
             0x1Fu, 0x7Cu, 0xFFu, 0x03u, 0x00u, 0x00u);
 }
@@ -207,7 +261,7 @@ static void attr_blk(table *t)
     many[0] = 0x13u;
     for (i = 0; i < 19u; i++)
         many[1u + i * 6u] = 0x07u;
-    command(t, 0x27u, many, 7u * PACKET - 1u); /* the 19th cut short */
+    command(t, 0x27u, many, 7u * PACKET_SIZE - 1u); /* the 19th cut short */
 }
 
 static void attributes(table *t)
@@ -287,43 +341,207 @@ static void mask(table *t)
             m |= 0xFCu; /* two bits are read */
         command(t, 0xB9u, &m, 1u);
         BGP(t, mode & 1u ? 0xE4u : 0x1Bu); /* the picture changes */
-        FRAMES(t, 3u);
+        WAIT(t, 3u);
         /* The colours and the cells change behind the mask. */
         COMMAND(t, 0x31u, 0x5Bu, 0x09u);
         COMMAND(t, 0x19u, 0x1Fu, 0x00u, 0xFFu, 0x7Fu, 0x00u, 0x7Cu, 0xE0u,
                 0x03u, 0x08u, 0x21u, 0x10u, 0x42u, 0x18u, 0x63u);
         BGP(t, 0xD2u);
-        FRAMES(t, 3u);
+        WAIT(t, 3u);
         four_palettes(t);
         COMMAND(t, 0x31u, 0x27u, 0x06u);
     }
     COMMAND(t, 0xB9u, 0x00u);
 }
 
+/* Deterministic bytes for a transfer's data. */
+static void noise(uint8_t *to, size_t n, uint32_t seed)
+{
+    size_t i;
+
+    for (i = 0; i < n; i++) {
+        seed = (seed * 1664525u + 1013904223u) & 0xFFFFFFFFu;
+        to[i] = (uint8_t)(seed >> 24);
+    }
+}
+
+/* A transfer: the data shown, the command, wait frames, the stripes. */
+static void transfer(table *t, unsigned address, uint8_t first, uint8_t param,
+                     uint8_t wait)
+{
+    show(t, address);
+    command_wait(t, first, &param, 1u, wait);
+    show(t, STRIPES);
+}
+
+/* PAL_TRN and PAL_SET, ATTR_TRN and ATTR_SET. */
+static void transfers(table *t)
+{
+    unsigned i;
+
+    noise(t->rom + 0x1000u, BLOCK, 1u);
+    noise(t->rom + 0x2000u, BLOCK, 2u);
+    noise(t->rom + 0x3000u, BLOCK, 3u);
+    four_palettes(t);
+    COMMAND(t, 0x31u, 0x27u, 0x06u);
+    COMMAND(t, 0x29u, 0x04u, 0x80u, 0x81u, 0x82u, 0x83u);
+    /* PAL_SET before any PAL_TRN: the palettes are all black. */
+    COMMAND(t, 0x51u, 0x01u, 0x00u, 0x02u, 0x00u, 0x03u, 0x00u, 0x04u, 0x00u);
+    four_palettes(t);
+    transfer(t, 0x1000u, 0x59u, 0x00u, 4u);
+    COMMAND(t, 0x51u, 0x00u, 0x00u, 0x01u, 0x00u, 0x02u, 0x00u, 0x03u, 0x00u);
+    COMMAND(t, 0x51u, 0xFFu, 0x00u, 0x00u, 0x01u, 0xFFu, 0x01u, 0x80u, 0xFEu);
+    COMMAND(t, 0x51u, 0x7Fu, 0xFFu, 0x10u, 0x02u, 0x10u, 0x03u, 0x10u, 0x00u);
+    /* ATTR_SET before any ATTR_TRN, then the files: the first, the
+     * last, the one past it, and bits 7-6 of the number. */
+    COMMAND(t, 0xB1u, 0x05u);
+    COMMAND(t, 0x31u, 0x27u, 0x06u);
+    transfer(t, 0x2000u, 0xA9u, 0x00u, 4u);
+    for (i = 0; i < 6u; i++) {
+        static const uint8_t files[6] = {0x00u, 0x2Cu, 0x2Du,
+                                         0x3Fu, 0x87u, 0x13u};
+
+        command(t, 0xB1u, &files[i], 1u);
+    }
+    /* A file and the mask's end with PAL_SET, and with ATTR_SET. */
+    COMMAND(t, 0xB9u, 0x01u);
+    BGP(t, 0x1Bu);
+    WAIT(t, 3u);
+    COMMAND(t, 0x51u, 0x20u, 0x00u, 0x21u, 0x00u, 0x22u, 0x01u, 0x23u, 0x01u,
+            0x8Au);
+    COMMAND(t, 0x51u, 0x30u, 0x00u, 0x31u, 0x00u, 0x32u, 0x01u, 0x33u, 0x01u,
+            0x4Bu);
+    COMMAND(t, 0xB9u, 0x02u);
+    COMMAND(t, 0x51u, 0x40u, 0x00u, 0x41u, 0x00u, 0x42u, 0x01u, 0x43u, 0x01u,
+            0xECu);
+    COMMAND(t, 0xB9u, 0x03u);
+    COMMAND(t, 0xB1u, 0x21u);
+    COMMAND(t, 0xB1u, 0x62u);
+    BGP(t, 0xE4u);
+    /* The data are read three frames after the command, whatever the
+     * screen shows by then: other data follow the command at once, and
+     * one and two frames later; and a second command before the first
+     * one's data are read takes its place. */
+    for (i = 0; i < 3u; i++) {
+        uint8_t zero = 0x00u;
+
+        show(t, 0x3000u);
+        command_wait(t, 0x59u, &zero, 1u, (uint8_t)i);
+        show(t, 0x1000u);
+        WAIT(t, 4u);
+        show(t, STRIPES);
+        COMMAND(t, 0x51u, 0x05u, 0x00u, 0x06u, 0x00u, 0x07u, 0x00u, 0x08u,
+                0x00u);
+    }
+    show(t, 0x3000u);
+    COMMAND(t, 0x59u, 0x00u);
+    command_wait(t, 0xA9u, (const uint8_t *)"", 1u, 4u);
+    show(t, STRIPES);
+    COMMAND(t, 0x51u, 0x09u, 0x00u, 0x0Au, 0x00u, 0x0Bu, 0x00u, 0x0Cu, 0x00u,
+            0x83u);
+}
+
+/* CHR_TRN and PCT_TRN: a border fades in, a second takes its place,
+ * and a third is sent in the middle of the second's fade. */
+static void border(table *t)
+{
+    uint8_t *data;
+    unsigned i, n;
+
+    noise(t->rom + 0x1000u, 2u * BLOCK, 4u); /* the tiles */
+    for (n = 0; n < 3u; n++) {
+        data = t->rom + 0x3000u + n * BLOCK;
+        noise(data, BLOCK, 5u + n);
+        /* One map entry in eight keeps bits 9-8 and is not drawn, the
+         * same ones in the three borders: SameBoy never clears its
+         * picture, so where a border draws nothing it shows what an
+         * older one drew (Core/sgb.c:755), and the library shows black. */
+        for (i = 0; i < 0x400u; i++) {
+            if ((i + i / 32u) % 8u != 0u)
+                data[i * 2u + 1u] &= 0xFCu;
+            else
+                data[i * 2u + 1u] |= (uint8_t)(1u + (i + n) % 3u);
+        }
+    }
+    four_palettes(t);
+    COMMAND(t, 0x31u, 0x27u, 0x06u);
+    transfer(t, 0x1000u, 0x99u, 0x00u, 4u);
+    transfer(t, 0x2000u, 0x99u, 0xFFu, 4u); /* bit 0: the high tiles */
+    transfer(t, 0x3000u, 0xA1u, 0x00u, 4u);
+    WAIT(t, 120u);
+    /* Colour 0 around the screen is the Game Boy palettes'; the masks
+     * blank the screen and not the border. */
+    COMMAND(t, 0x01u, 0x1Fu, 0x80u, 0x1Fu, 0x00u, 0x10u, 0x00u, 0x08u, 0x00u,
+            0xE0u, 0x03u, 0x00u, 0x02u, 0x00u, 0x01u);
+    COMMAND(t, 0xB9u, 0x02u);
+    COMMAND(t, 0xB9u, 0x03u);
+    COMMAND(t, 0xB9u, 0x00u);
+    transfer(t, 0x2000u, 0x99u, 0x00u, 4u); /* the tiles swapped */
+    transfer(t, 0x1000u, 0x99u, 0x01u, 4u);
+    transfer(t, 0x4000u, 0xA1u, 0x00u, 4u);
+    WAIT(t, 55u);
+    transfer(t, 0x5000u, 0xA1u, 0x00u, 4u);
+    WAIT(t, 120u);
+}
+
+/* A game that asks for no SGB functions: its commands are not taken, and
+ * its title may have a palette. */
+static void title(table *t)
+{
+    COMMAND(t, 0x01u, 0x1Fu, 0x00u, 0x1Fu, 0x00u, 0x10u, 0x00u, 0x08u, 0x00u,
+            0xE0u, 0x03u, 0x00u, 0x02u, 0x00u, 0x01u);
+    COMMAND(t, 0x31u, 0x27u, 0x06u);
+    BGP(t, 0x1Bu);
+}
+
 int gbsc_make_sgb_rom(uint8_t *rom, const char *name)
 {
     static const uint8_t jump[] = {0x00, 0xC3, 0x50, 0x01}; /* JP $0150 */
-    void (*fill)(table *) = strcmp(name, "sgb-palettes") == 0     ? palettes
-                            : strcmp(name, "sgb-attributes") == 0 ? attributes
-                            : strcmp(name, "sgb-mask") == 0       ? mask
-                                                                  : NULL;
+    static const struct {
+        const char *name, *title;
+        void (*fill)(table *);
+    } roms[] = {
+        {"sgb-palettes", NULL, palettes},
+        {"sgb-attributes", NULL, attributes},
+        {"sgb-mask", NULL, mask},
+        {"sgb-transfers", NULL, transfers},
+        {"sgb-border", NULL, border},
+        {"sgb-title-zelda", "ZELDA", title},
+        {"sgb-title-kirby", "KIRBY DREAM LAND", title},
+        {"sgb-title-none", "KIRBY DREAM LANE", title},
+    };
+    size_t n = 0, i;
     table t;
 
-    if (fill == NULL)
+    while (n < sizeof roms / sizeof roms[0] && strcmp(name, roms[n].name) != 0)
+        n++;
+    if (n == sizeof roms / sizeof roms[0])
         return -1;
     t.rom = rom;
     t.at = TABLE;
     memset(rom, 0x00, GBSC_ROM_SIZE);
+    for (i = 0; i < BLOCK; i += 2u) {
+        rom[STRIPES + i] = 0x33u;
+        rom[STRIPES + i + 1u] = 0x0Fu;
+    }
     /* The console shows nothing for 210 frames; the program starts at
      * about the 135th (phase-13.md, D20). */
-    FRAMES(&t, 100u);
-    fill(&t);
+    show(&t, STRIPES);
+    WAIT(&t, 100u);
+    roms[n].fill(&t);
     memcpy(rom + 0x0100u, jump, sizeof jump);
     memcpy(rom + 0x0150u, start, sizeof start);
-    memcpy(rom + WAIT, wait, sizeof wait);
+    memcpy(rom + MAIN, main_loop, sizeof main_loop);
     memcpy(rom + SEND, send, sizeof send);
-    rom[0x0146] = 0x03u; /* SGB functions */
-    rom[0x014B] = 0x33u; /* the new licensee code they need */
-    gbsc_rom_finish(rom, "GB-C SGB");
+    memcpy(rom + LOAD, load, sizeof load);
+    if (roms[n].title == NULL) {
+        rom[0x0146] = 0x03u; /* SGB functions */
+        rom[0x014B] = 0x33u; /* the new licensee code they need */
+        gbsc_rom_finish(rom, "GB-C SGB");
+    } else {
+        /* 16 bytes of title, the last where the CGB flag is. */
+        strncpy((char *)rom + 0x0134u, roms[n].title, 16u);
+        gbsc_rom_finish(rom, "");
+    }
     return 0;
 }

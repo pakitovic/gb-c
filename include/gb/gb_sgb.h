@@ -26,7 +26,14 @@
  *     Commands", "MASK_EN"; Core/sgb.c:190-349, 416-418): PAL01, PAL23,
  *     PAL03 and PAL12 set the four palettes, ATTR_BLK, ATTR_LIN, ATTR_DIV
  *     and ATTR_CHR give each 8x8 cell of the screen one of them, and
- *     MASK_EN freezes or blanks the screen.
+ *     MASK_EN freezes or blanks the screen;
+ *   - the transfers (M5, M7, D11; Pan Docs, "PAL_TRN", "ATTR_TRN",
+ *     "CHR_TRN", "PCT_TRN"; Core/sgb.c:592-640): three frames after the
+ *     command, the screen's pixels are read as data, for PAL_SET's
+ *     palettes, ATTR_SET's attribute files and the border, which fades
+ *     in around the screen;
+ *   - the palette a game that asks for no SGB functions gets by its
+ *     title (D21; Core/sgb.c:75-142, 169-180).
  *
  * It follows the core's rules (AGENTS.md): C17, integer arithmetic, no
  * malloc, no clock, no global state, and it never looks at the ROM. The
@@ -69,6 +76,14 @@ extern "C" {
 #define GB_SGB_CELLS_HEIGHT  18u
 #define GB_SGB_CELLS         (GB_SGB_CELLS_WIDTH * GB_SGB_CELLS_HEIGHT)
 
+/* A border: 256 tiles of 8x8 pixels in four bit planes, then a map of
+ * 32x32 entries and four palettes of 16 colours, as PCT_TRN carries them
+ * (Pan Docs, "CHR_TRN", "PCT_TRN"). */
+typedef struct gb_sgb_border {
+    uint8_t tiles[0x2000];
+    uint8_t data[0x880];
+} gb_sgb_border;
+
 /* Private: of known size so that the caller allocates it. */
 typedef struct gb_sgb {
     uint8_t command[GB_SGB_PACKETS_MAX * GB_SGB_PACKET_SIZE];
@@ -88,6 +103,12 @@ typedef struct gb_sgb {
     uint16_t palettes[16]; /* four palettes of four colours */
     uint8_t mask;          /* MASK_EN's mode */
     uint8_t attributes[GB_SGB_CELLS]; /* each cell's palette */
+    uint8_t transfer;                 /* frames until a transfer is read */
+    uint8_t dest;                     /* where to: 0-4 (sgb.c, transfer()) */
+    uint8_t fade;                     /* frames left of a border's change */
+    uint8_t ram_palettes[0x1000];     /* PAL_TRN's 512 palettes */
+    uint8_t files[0xFE0];             /* ATTR_TRN's 45 attribute files */
+    gb_sgb_border border, pending;    /* the one shown, the one coming */
     uint8_t screen[GB_SGB_SCREEN];    /* the ICD's pixels as they arrive */
     uint8_t shown[GB_SGB_SCREEN];     /* the last whole picture */
 } gb_sgb_t;

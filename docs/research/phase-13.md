@@ -1093,6 +1093,101 @@ to the new code turns a unit case red, and 36 of the 37 tried against
 the ROMs turn a comparison red too. The library has 594 of its 900
 lines.
 
+### Step 6 as built, third part: transfers, the border and the palettes by title
+
+**The transfers (D11).** `PAL_TRN`, `CHR_TRN`, `PCT_TRN` and `ATTR_TRN`
+(`Core/sgb.c:372-406`) only note where the data go and count three
+frames; the third `gb_sgb_frame()` after the command reads them from
+the picture as the ICD last handed it over, whole or not
+(`:592-640`): the screen's cells, 20 to a row, each the 16 bytes of the
+tile whose pixels it shows, two bit planes a row. 256 cells are
+`PAL_TRN`'s 512 palettes, or one half of `CHR_TRN`'s 256 tiles (bit 0 of
+its byte picks the half), `$88` cells are `PCT_TRN`'s map and palettes
+and `$FE` cells `ATTR_TRN`'s 45 files. A second transfer command before
+the first one's read takes its place. `PAL_SET` (`:347-371`) takes four
+of the 512 palettes, colour 0 from the first, then an attribute file
+when bit 7 of its tenth byte is set and the mask's end when bit 6 is;
+`ATTR_SET` (`:407-414`) takes a file and has the same bit 6. A file
+number past 44 changes nothing (`load_attribute_file()`, `:62-73`).
+
+**The border.** The tiles and the map wait in a pending border. The
+`PCT_TRN` read starts a count of 105 frames (`:638`): from the 41st
+frame after it the border shown darkens a step a frame, at the 72nd the
+pending one takes its place, black, and it brightens for 32 more
+(`:717-741`); the fade subtracts from each 5-bit channel
+(`convert_rgb15_with_fade()`). A map entry is a tile (bits 7-0), one of
+four palettes of 16 colours (bits 11-10) and two flips (bits 14 and
+15); SameBoy does not draw one with bit 8 or 9 set (`:755`), and
+neither does the library. A tile's colour 0 shows the Game Boy's screen
+inside the screen's rectangle and colour 0 of the Game Boy's palettes
+around it; any other colour covers the screen, and the masks blank the
+screen under the border, never the border (`:757-781`). Until a game
+sends a border the library has none (D20): its map is all entries that
+are not drawn, and the picture around the screen is black.
+
+**The palettes by title (D21).** When the header packets say the
+cartridge does not ask for SGB functions, the library looks the 16
+bytes of its title up in the Super NES program's table of 26 games and
+takes the palette it names among the program's 32 (`Core/sgb.c:75-142`,
+`:169-180`); with no match, and for a game that asks for SGB functions,
+the first palette stays (`:816-819`). The table is fed only by the
+header packets, or by `gb_sgb_set_header()` for a start with no boot
+ROM (D9).
+
+**Two known differences from SameBoy's HLE, both of its buffers.**
+- *A line drawn in one piece goes to the wrong row.* SameBoy draws a
+  line pixel by pixel into the row its count of lines names
+  (`current_lcd_line`, `Core/display.c:752`, `:776`), the count step 3
+  gave the core (D30), but when the CPU touches nothing during a whole
+  mode 3 it draws the line in one piece into the row `LY` names
+  (`render_line_sgb()`, `:1386-1388`). The two agree while the LCD's
+  frame and the count are in step. A game that turns the LCD off in the
+  first frame after turning it on leaves the count 112 lines ahead, and
+  from then on SameBoy's picture depends on which lines its batching
+  caught: measured on the first version of `sgb-border`, rows 0 to 24 of
+  a frame held the new picture's lines 0 to 24 where the count puts
+  lines 112 to 136. The library has one rule, the count, which is also
+  what the ICD's resets give a host. The ROMs keep the LCD's frame and
+  the count in step (a load waits for line 145 after turning the LCD
+  on), so no comparison crosses the case.
+- *What a border does not draw.* SameBoy never clears its output, so
+  where a border draws nothing (an entry with bit 8 or 9 set) it goes on
+  showing what an older border drew there, at the brightness of that
+  frame. The library starts each frame from black. `sgb-border`'s three
+  borders leave the same entries out, so both show black there.
+
+**The bench (D13).** The ROMs' program changed: it numbers the screen's
+cells with the tiles 0 to 255 and round again, so that the screen shows
+the 4 KiB at `$8000` as a transfer reads them, and runs a table of
+packets, bytes for `BGP`, waits and blocks of 4 KiB to copy to `$8000`
+with the LCD off. Five ROMs join the three of the second part:
+`sgb-transfers` (`PAL_SET` and `ATTR_SET` before and after their
+transfers, palette numbers with their ninth bit and the bits past it,
+the files 0, 44, 45 and 63, the file and the mask's end that `PAL_SET`
+and `ATTR_SET` carry, the screen changed at once, one and two frames
+after a transfer's command, and a second transfer command after the
+first one's read), `sgb-border` (both halves of the tiles, a border
+fading in, a second that takes its place, a third sent in the middle of
+the second's fade, entries that are not drawn, colour 0 around the
+screen with bit 15 set, and the masks under the border) and
+`sgb-title-zelda`, `sgb-title-kirby` and `sgb-title-none` (no SGB
+functions in the header; a title of five bytes and one of 16 that the
+table has, and one that differs from it in the 16th byte; their
+commands are not taken). `sameboy-compare picture` finds no difference
+from SameBoy's HLE on the SGB and the SGB2 for 300, 470, 470, 450, 680
+and 270 frames, the end of each ROM's table.
+
+**Tests.** `test_sgb` gains five cases (26 in all): `pal_set`,
+`attr_set`, `border`, `titles` and `transfer_reads`, the last for two
+cases no ROM here takes (review of PR #212, S1, S2): a second transfer
+command before the first one's read, which takes its destination and
+its three frames, and a transfer under a frozen screen, which reads the
+screen and not the picture shown. Of 39 single-line changes to the new
+code, 38 turn a unit case or a comparison red (29 both, 8 only a
+comparison, 1 only a unit case); the one left is equivalent (a fade of
+31 or more leaves every 5-bit channel at 0). The library has 830 of its
+900 lines, 31 of them the program's two tables.
+
 ## Test lists
 
 **Gate** (Q5 and Q7 decided: D22, D24)
