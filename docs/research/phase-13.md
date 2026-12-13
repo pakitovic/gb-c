@@ -1344,9 +1344,40 @@ the four SGB state tests gain their headless pair, the file saved at the
 60th frame (inside the start), the 150th (the boot ROM's packets on the
 wire), the 300th and the 400th.
 
+**The review of PR #214.** No blockers; its suggestions are applied. A
+reset starts the console again whole: the frames handed while it holds
+the CPU are ones the core never wrote (they were the last frame of the
+game before), and the library's pictures are none until it composes
+one. The buttons held on the controllers stay held across the reset, as
+the core's do and SameBoy's keys (`GB_reset_internal()` leaves its
+unsaved section alone, `Core/gb.c:1715`): the library's own reset
+clears them, so the loop carries them over. `gb_audio_set_clock_rate()`
+refuses a rate above `GB_AUDIO_MAX_CLOCK_RATE`, four times the DMG's,
+past which the charge's arithmetic would not fit 64 bits, and a rate
+that differs from the current one starts the sample under way and the
+DACs' charge again, since both are counted in the old rate's units.
+`test_frontend_loop`, `an SGB starts again at a reset`, and the load
+with and without a boot ROM in the header's case; `test_audio`, `clock
+rate`. Seven mutations of these lines each turn one red; removing the
+`gb_icd_set_joyp()` of the reset does not, since the test ROM writes
+`P1` before it reads it and the write's answer sets the lines.
+
+**Two differences from SameBoy in the start's sound**, both of the kind
+that is internal to SameBoy's working, neither compared by a test (the
+audio digests are of the core's changes, not of samples). SameBoy's
+`render()` returns before its high-pass filter while the start hides
+the sound (`Core/apu.c:384`), so its capacitor is empty at the first
+sample it plays after the 210th frame; gb-c runs the filter all along
+and silences only its output, so its capacitor has followed the boot
+ROM's level by then. What the hardware does there is not verified. And
+during the 106 held frames SameBoy's `GB_run()` returns before any APU
+code, so it renders no sample at all and leaves the pacing to its
+frontend's clock, where gb-c hands over silence at the model's rate:
+the listener hears the same.
+
 **Budgets.** The library has 853 of 900 lines with its header
-(`gb_sgb_shows()`), the output module 399 of 600, and the SDL3 frontend
-6,170 against its indicative 6,500.
+(`gb_sgb_shows()`), the output module 411 of 600, and the SDL3 frontend
+6,180 against its indicative 6,500.
 
 **Left for the next parts.** The SDL3 window does not offer the SGB
 models yet: `loop/model.c` still lists four. The second part adds the
