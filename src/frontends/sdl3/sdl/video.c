@@ -16,6 +16,11 @@
  * D23). The text and the menu stay over the Game Boy's screen, in the
  * middle of the border.
  *
+ * With "Border" set to always, any other model shows the border an
+ * SGB-enhanced game sends, borrowed once per ROM from a throwaway SGB
+ * (../loop/border.h; D25), around its own picture; a game with none
+ * keeps the plain 160x144.
+ *
  * The on-screen text uses SDL's own 8x8 font, SDL_RenderDebugText()
  * (D30), drawn in the same 160x144 logical space, so it scales with the
  * picture and a line holds 20 characters: white on a black band at the
@@ -39,14 +44,45 @@ static void window_size(gbs_app *app)
     app->size_owed = 0;
 }
 
+/* Looks for the border to borrow for the running ROM, once, when the
+ * options first want it on a model that is not an SGB: on a throwaway
+ * SGB with its boot ROM when the folder has it, else with none. As
+ * SameBoy's first frame with GB_BORDER_ALWAYS does (Core/display.c:
+ * 250-251). */
+static void borrow(gbs_app *app)
+{
+    uint8_t boot[GB_DMG_BOOT_ROM_SIZE];
+    gbf_loop *spare;
+    void *core;
+    int has_boot;
+
+    if (!app->have_rom || app->border_tried
+        || app->options.border != GBS_BORDER_ALWAYS
+        || gbf_loop_sgb(app->loop) != NULL)
+        return;
+    app->border_tried = 1;
+    spare = SDL_malloc(sizeof *spare);
+    core = SDL_malloc(gb_core_size());
+    has_boot = gbs_config_boot_rom_quiet(app, GB_MODEL_SGB_NTSC, boot);
+    if (spare != NULL && core != NULL)
+        app->has_border = gbf_border_borrow(
+            spare, core, app->rom[app->rom_live], app->rom_size,
+            has_boot ? boot : NULL, has_boot ? sizeof boot : 0u, app->borrowed);
+    SDL_free(core);
+    SDL_free(spare);
+}
+
 /* Sets the texture, the logical presentation and the window up for the
- * picture to show now: 256x224 for a Super Game Boy with its border,
- * else 160x144. Nothing when it is the size already shown; -1, with
- * the size kept, when the texture cannot be made. */
+ * picture to show now: 256x224 for a Super Game Boy with its border or
+ * another model with a borrowed one, else 160x144. Nothing when it is
+ * the size already shown; -1, with the size kept, when the texture
+ * cannot be made. */
 static int layout(gbs_app *app)
 {
-    int border =
-        app->have_rom && app->options.border && gbf_loop_sgb(app->loop) != NULL;
+    int sgb = app->have_rom && gbf_loop_sgb(app->loop) != NULL;
+    int border = sgb ? app->options.border != GBS_BORDER_OFF
+                     : app->have_rom && app->has_border
+                           && app->options.border == GBS_BORDER_ALWAYS;
     int w = border ? (int)GB_SGB_WIDTH : GB_SCREEN_WIDTH;
     int h = border ? (int)GB_SGB_HEIGHT : GB_SCREEN_HEIGHT;
     SDL_Texture *texture;
@@ -192,11 +228,16 @@ void gbs_video_present(gbs_app *app)
     const uint16_t *composed = sgb ? gbf_loop_sgb_picture(app->loop) : NULL;
     const char *text = current_text(app);
 
+    borrow(app);
     (void)layout(app);
     if (composed != NULL) {
         gbf_picture_render_sgb(&app->picture, composed,
                                gbf_loop_sgb_previous_picture(app->loop),
                                app->view_w != GB_SCREEN_WIDTH, app->pixels);
+    } else if (!sgb && app->view_w != GB_SCREEN_WIDTH) {
+        gbf_picture_render_borrowed(&app->picture, app->borrowed, now,
+                                    gbf_loop_previous_picture(app->loop),
+                                    app->pixels);
     } else if (now != NULL && !sgb) {
         gbf_picture_render(&app->picture, now,
                            gbf_loop_previous_picture(app->loop), app->pixels);

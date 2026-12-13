@@ -19,10 +19,13 @@
  *   scale          window scale, 1 to 8
  *   palette        grey, dmg, mgb or gbl (SameBoy's GB_PALETTE_*)
  *   blending       0 or 1
- *   border         off or sgb, as SameBoy's border modes: with sgb a
- *                  Super Game Boy shows its 256x224 picture with the
- *                  border; with off, only the Game Boy's 160x144 in the
- *                  SGB's colours (docs/research/phase-13.md, D23, D34)
+ *   border         off, sgb or always, as SameBoy's border modes: with
+ *                  sgb a Super Game Boy shows its 256x224 picture with
+ *                  the border; with off, only the Game Boy's 160x144 in
+ *                  the SGB's colours; always also shows the border of an
+ *                  SGB-enhanced game around the picture of the other
+ *                  models, borrowed from a throwaway SGB
+ *                  (docs/research/phase-13.md, D23, D25)
  *   hud            bottom-left, bottom-right, top-left, top-right or off:
  *                  where the status text goes, or none
  *   volume, mute   0 to 100; 0 or 1
@@ -150,7 +153,7 @@ _Static_assert(GBS_HUD_RIGHT == 1u && GBS_HUD_TOP == 2u && GBS_HUD_OFF == 4u
                    && SDL_arraysize(hud_names) == 5u,
                "hud_names follows the GBS_HUD_* bits");
 static const char *const direction_names[3] = {"dpad", "stick", "both"};
-static const char *const border_names[2] = {"off", "sgb"};
+static const char *const border_names[3] = {"off", "sgb", "always"};
 static const char *const fast_mode_names[2] = {"hold", "toggle"};
 
 const char *gbs_pad_name(int control)
@@ -314,7 +317,7 @@ static void read_options(gbs_app *app)
                                       palette_names, GBF_PALETTE_COUNT, 1);
     o->blending = gbf_settings_get_int(s, "blending", 1, 0, 1) != 0;
     o->border =
-        pick(gbf_settings_get(s, "border"), border_names, 2, GBS_BORDER_SGB);
+        pick(gbf_settings_get(s, "border"), border_names, 3, GBS_BORDER_SGB);
     o->hud = pick(gbf_settings_get(s, "hud"), hud_names,
                   (unsigned)SDL_arraysize(hud_names), 0);
     o->volume = (unsigned)gbf_settings_get_int(s, "volume", 100, 0, 100);
@@ -438,7 +441,7 @@ void gbs_config_changed(gbs_app *app, const char *key)
 
 /* --- The boot ROM --------------------------------------------------------- */
 
-int gbs_config_boot_rom(gbs_app *app, gb_model model, uint8_t *boot)
+static int boot_rom(gbs_app *app, gb_model model, uint8_t *boot, int report)
 {
     char path[GBS_PATH + 16];
     char text[48];
@@ -457,12 +460,24 @@ int gbs_config_boot_rom(gbs_app *app, gb_model model, uint8_t *boot)
         || size != GB_DMG_BOOT_ROM_SIZE) {
         /* Names the file, which depends on the model. */
         (void)snprintf(text, sizeof text, "No %s\nin boot_rom_dir", file);
-        gbs_error(app, text);
+        if (report)
+            gbs_error(app, text);
         return 0;
     }
     if (!gbf_model_boot_check(model, boot, size)) {
-        gbs_error(app, "Boot ROM: wrong\nSHA-256, skipped");
+        if (report)
+            gbs_error(app, "Boot ROM: wrong\nSHA-256, skipped");
         return 0;
     }
     return 1;
+}
+
+int gbs_config_boot_rom(gbs_app *app, gb_model model, uint8_t *boot)
+{
+    return boot_rom(app, model, boot, 1);
+}
+
+int gbs_config_boot_rom_quiet(gbs_app *app, gb_model model, uint8_t *boot)
+{
+    return boot_rom(app, model, boot, 0);
 }

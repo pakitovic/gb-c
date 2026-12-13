@@ -24,6 +24,7 @@
 #define GBS_APP_H
 
 #include "loop/battery.h"
+#include "loop/border.h"
 #include "loop/loop.h"
 #include "loop/menu.h"
 #include "loop/model.h"
@@ -115,10 +116,12 @@ typedef enum gbs_directions {
 #define GBS_HUD_OFF   4u
 
 /* When the Super Game Boy's border shows (the border setting), as
- * SameBoy's GB_BORDER_NEVER and _SGB: never, or around an SGB
- * (docs/research/phase-13.md, D23, D34). */
-#define GBS_BORDER_OFF 0u
-#define GBS_BORDER_SGB 1u
+ * SameBoy's GB_BORDER_NEVER, _SGB and _ALWAYS: never, around an SGB, or
+ * also borrowed around any other model (docs/research/phase-13.md, D23,
+ * D25). */
+#define GBS_BORDER_OFF    0u
+#define GBS_BORDER_SGB    1u
+#define GBS_BORDER_ALWAYS 2u
 
 typedef struct gbs_options {
     gbs_key keys[GBS_ACTION_COUNT];
@@ -165,9 +168,13 @@ typedef struct gbs_app {
     size_t rewind_size;
     gbf_picture picture;
     uint32_t pixels[GB_SGB_WIDTH * GB_SGB_HEIGHT]; /* as shown */
-    int view_w, view_h; /* the picture shown: 160x144, or 256x224 for an
-                           SGB with its border (video.c) */
+    int view_w, view_h; /* the picture shown: 160x144, or 256x224 with
+                           a border (video.c) */
     int size_owed;      /* the window has not taken that picture's size */
+    /* The border borrowed for the running ROM on a model that is not an
+     * SGB (loop/border.h): looked for once per ROM, when first wanted. */
+    uint16_t borrowed[GB_SGB_WIDTH * GB_SGB_HEIGHT];
+    int border_tried, has_border;
 
     /* The cartridge: two buffers, so a failed load keeps the old one */
     uint8_t *rom[2];
@@ -299,5 +306,7 @@ void gbs_config_changed(gbs_app *app, const char *key);
  * from the options' folder each time: 1 found and checked, 0 none to use
  * (a message says why when one was expected). */
 int gbs_config_boot_rom(gbs_app *app, gb_model model, uint8_t *boot);
+/* The same with no message, for the throwaway SGB of a borrowed border. */
+int gbs_config_boot_rom_quiet(gbs_app *app, gb_model model, uint8_t *boot);
 
 #endif /* GBS_APP_H */

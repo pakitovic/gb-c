@@ -87,6 +87,9 @@ static int start_rom(gbs_app *app, unsigned index, size_t size,
     app->rom_live = index;
     app->rom_size = size;
     app->have_rom = 1;
+    /* Another ROM, or another model: its border is looked for anew when
+     * it is first wanted (video.c). */
+    app->border_tried = app->has_border = 0;
     /* The .sav is shared between models (D23). */
     s = gbf_battery_open(
         app->battery, gbf_loop_core(app->loop), path,
