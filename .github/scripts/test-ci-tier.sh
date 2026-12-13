@@ -104,6 +104,11 @@ expect "shards of a target are complete" \
     '[.[] | select(.shards)] | group_by(.name | sub(", shard.*"; ""))
      | all(.[]; (map(.shard) | sort) == [range(1; .[0].shards + 1)]
                 and (map(.tiers) | unique | length) == 1)'
+expect "the shards of a target agree on their number" \
+    '[.[] | select(.shards)] | group_by(.name | sub(", shard.*"; ""))
+     | all(.[]; (map(.shards) | unique | length) == 1)'
+expect "every per-preset Linux job builds the player" \
+    'all(.[] | select(.name | contains(", preset ")); .sdl3 == true)'
 expect "the comparisons' shares are complete in the full tier" \
     '[.[] | select(.sameboy_shard and (.tiers | index("full")))]
      | (map(.sameboy_shards) | unique) as $n

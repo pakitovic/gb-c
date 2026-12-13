@@ -313,12 +313,15 @@ concurrency:
   # does not cancel the pull request's run in progress.
   # The target keeps the two calls of ci-full-label.yml, every job but
   # macOS and macOS alone, from cancelling each other.
-  group: ${{ github.workflow }}-${{ inputs.target }}-${{ github.event_name }}-${{ github.ref }}
+  # A manual run as the nightly one has a group of its own (the tier,
+  # empty but in a manual run) and is not cancelled, as the nightly run is
+  # not: on main its report would read the cancelled jobs as a red night.
+  group: ${{ github.workflow }}-${{ inputs.target }}-${{ github.event_name }}-${{ inputs.tier == 'nightly' && 'nightly-' || '' }}${{ github.ref }}
   # A new push to a pull request replaces its run. On main the run in
   # progress finishes and only the newest push waits behind it (GitHub
   # keeps one pending run a group), so main is verified in batches and no
   # run is thrown away half done; the nightly run is never cancelled either.
-  cancel-in-progress: ${{ github.event_name != 'push' && github.event_name != 'schedule' }}
+  cancel-in-progress: ${{ github.event_name != 'push' && github.event_name != 'schedule' && inputs.tier != 'nightly' }}
 
 jobs:
   # Picks the run's tier and its jobs (see "Tiers" in the header), and
