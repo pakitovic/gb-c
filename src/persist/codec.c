@@ -97,23 +97,32 @@ gb_persist_state_header(const uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE],
 gb_persist_status
 gb_persist_state_open(const uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE],
                       const uint8_t *file, size_t file_size,
-                      const uint8_t **state, size_t *state_size)
+                      const uint8_t **state, size_t *state_size,
+                      const uint8_t **host, size_t *host_size)
 {
     size_t body;
+    uint32_t length;
 
     if (rom_sha256 == NULL || file == NULL || state == NULL
-        || state_size == NULL)
+        || state_size == NULL || (host == NULL) != (host_size == NULL))
         return GB_PERSIST_INVALID_ARGUMENT;
     if (file_size < GB_PERSIST_STATE_HEADER_SIZE
         || memcmp(file, state_magic, sizeof state_magic) != 0
         || get_u32(file + 4) != GB_PERSIST_STATE_VERSION)
         return GB_PERSIST_BAD_STATE;
     body = file_size - GB_PERSIST_STATE_HEADER_SIZE;
-    if ((uint64_t)body != get_u32(file + 8 + GB_PERSIST_SHA256_SIZE))
+    length = get_u32(file + 8 + GB_PERSIST_SHA256_SIZE);
+    /* Bytes after the core's state are an SGB host's block (phase-13.md,
+     * D15), for the caller that asks for it. */
+    if ((uint64_t)body < length || (host == NULL && (uint64_t)body != length))
         return GB_PERSIST_BAD_STATE;
     if (memcmp(file + 8, rom_sha256, GB_PERSIST_SHA256_SIZE) != 0)
         return GB_PERSIST_WRONG_ROM;
     *state = file + GB_PERSIST_STATE_HEADER_SIZE;
-    *state_size = body;
+    *state_size = (size_t)length;
+    if (host != NULL) {
+        *host = *state + length;
+        *host_size = body - (size_t)length;
+    }
     return GB_PERSIST_OK;
 }

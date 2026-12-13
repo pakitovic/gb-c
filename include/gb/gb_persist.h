@@ -88,7 +88,15 @@ void gb_persist_sha256(const uint8_t *data, size_t size,
  *
  * The core's state carries its own magic, version and model, which
  * gb_load_state() checks (D17); the envelope adds the ROM, which the core
- * cannot tell apart from another with the same header (D15). */
+ * cannot tell apart from another with the same header (D15).
+ *
+ * A Super Game Boy's state has a second block right after the core's,
+ * up to the end of the file: the state of the core's host, the Super
+ * Game Boy library (gb_sgb_save_state(), gb/gb_sgb.h), which checks its
+ * own version and length. The length at 40 stays the core's, and the
+ * envelope's version does not change: only an SGB's file has the block,
+ * and a reader that expects none refuses a file with one, as it always
+ * refused bytes after the state (docs/research/phase-13.md, D15). */
 
 #define GB_PERSIST_STATE_HEADER_SIZE 44u
 #define GB_PERSIST_STATE_VERSION     1u
@@ -110,11 +118,17 @@ gb_persist_state_header(const uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE],
  * WRONG_ROM when its ROM's SHA-256 differs; INVALID_ARGUMENT for NULL
  * pointers. The layout is checked before the ROM, so a file that is both
  * damaged and of another ROM is BAD_STATE. *state and *state_size are
- * written only on success. */
+ * written only on success.
+ *
+ * host and host_size are both NULL for a model with no host block, and
+ * bytes after the core's state are then BAD_STATE. For an SGB model they
+ * get the block after the core's state and its length, which is 0 for a
+ * file with none: the library's load refuses it (phase-13.md, D15). */
 gb_persist_status
 gb_persist_state_open(const uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE],
                       const uint8_t *file, size_t file_size,
-                      const uint8_t **state, size_t *state_size);
+                      const uint8_t **state, size_t *state_size,
+                      const uint8_t **host, size_t *host_size);
 
 /* --- Files ---------------------------------------------------------------- */
 

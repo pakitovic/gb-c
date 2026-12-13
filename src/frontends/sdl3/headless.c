@@ -311,7 +311,7 @@ static int load_state(gbf_loop *loop, const uint8_t *rom_sha256,
         return error("out of memory", NULL);
     if (gb_persist_read_file(path, file, capacity, &file_size) != GB_PERSIST_OK
         || gb_persist_state_open(rom_sha256, file, file_size, &core_state,
-                                 &state_size)
+                                 &state_size, NULL, NULL)
                != GB_PERSIST_OK
         || gbf_loop_load_state(loop, core_state, state_size) != GB_OK)
         status = error("the state was refused", path);
