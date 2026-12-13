@@ -1834,6 +1834,104 @@ away from both SameBoy and the hardware.
 One difference of kind (b) stays, the start's (D20), and the phase adds
 none that was not already decided.
 
+## Held-out run
+
+Run on 2026-12-13, with the maintainer's go-ahead, after the five
+commercial ROMs of the gate and the review of the differences; `main`
+at `62618f2` with the bench of this change. Thirteen of thirteen passed
+on their first run.
+
+**In the cloud**, preset `dev` with the SameBoy comparisons and
+`GB_RUN_HELD_OUT=ON`, seven of seven:
+
+- SameSuite `sgb/command_mlt_req` and `sgb/command_mlt_req_1_incrementing`
+  on the SGB2 and on the SGB PAL.
+- The state round trip on a ROM outside the gate's list, Blargg's
+  `halt_bug` from each model's boot ROM, core and library:
+  `state-blargg-halt-bug@sgb`, `@sgb-pal` and `@sgb2`.
+
+**On the maintainer's machine**, the six commercial ROMs on the SGB,
+the composed picture against SameBoy's HLE. Each was first run with no
+input for 1,500 frames and with phase 10's generic script
+(`menu-start-6000.txt`) for 6,000, and no frame differed in any of the
+twelve runs. Each then got a script that plays it, registered with the
+ROM's SHA-256 (`sameboy_picture_<name>@sgb`, label `held-out`):
+
+| ROM | Frames | What the script crosses |
+|---|---|---|
+| Mario's Picross (USA, Europe) | 7,500 | problem 1A solved, 1B until its time runs out; the border changes from the title's to the menu's |
+| Street Fighter II (USA, Europe) (Rev 1) | 20,000 | two fights, lost and started again with another fighter; three changes of border, the title's, Blanka's stage and Chun-Li's, each with its fade |
+| Killer Instinct (USA, Europe) | 6,000 | a fight lost, the continue, another fighter chosen |
+| Mega Man V (Europe) | 6,000 | the first stage, lives lost and the stage started again |
+| Mole Mania (USA, Europe) | 6,000 | the first level, above and below ground |
+| Space Invaders (Europe) | 6,000 | the colour game on the SGB, a change of border from its pause, the game over |
+
+Street Fighter II was given the longest run for the sixth difference
+from SameBoy ("The differences from SameBoy, one at a time"): a border
+drawn over an older one is where SameBoy's uncleared output would show.
+Over three changes of border in it, one in Space Invaders and one in
+Mario's Picross, fades included, no frame differs: the difference stays as noted, seen
+by no ROM run so far.
+
+A script holds 512 inputs (`RT_SCRIPT_MAX`), 256 presses: Killer
+Instinct's uses 506, and Street Fighter II's holds Down through each
+round for that reason. Space Invaders has a European and an American
+release among the local ROMs; the European one is the held-out.
+
+Nothing failed, so nothing was debugged: the thirteen stay labelled
+`held-out` and run as gate tests once the phase is closed.
+
+## Closing review
+
+Every mechanism and decision of this dossier against the code,
+2026-12-13, on `main` at `62618f2`:
+
+| Item | Where | State |
+|---|---|---|
+| M1, what is Game Boy hardware (D7, D18) | `src/core/` against `src/sgb/` | the core's SGB is SameBoy's `_NO_SFC` model and meets its host only through the ICD interface; the library holds the Super NES side and never reads the core |
+| M2, the models and their clocks (D4) | `gb_model`, `gb_clock_rate()` (`gb.c`), `src/audio/`, `loop/` | three models, the rate read from the model by the cartridge clocks, the output module and the player; `test_core` ("the clock rate is the model's"), `test_battery` ("a second is the model's rate"), `test_audio` |
+| D5, boot ROMs, power-on RAM, post-boot | each unit's reset; `tests/sameboy-compare/post-boot-sgb*-*.txt` | from SameBoy; `sameboy_power_on_ram@sgb`, `@sgb2`, `sameboy_post_boot_*`, `test_boot_handoff@<model>` with the eight handoff instants of the header's packets (D28) |
+| M3, the SGB CPU's cases (D6, D26, D30, D31) | `bus.c`, `ppu.c`, `oam_bug.c`, `joypad.c` | a palettes, b `LCDC`, e the window: "Step 3 as built, second part", 90 comparisons; c, d `JOYP`: step 4; f, g the frame: `gb_ppu.lcd_line` (D30), `icd-lcd-wait`; h `STOP`: nothing in the core; i the SGB2's OAM reads: three comparisons. Each read from the model at its mechanism |
+| M4, the packet wire (D8) | `src/sgb/sgb.c` | SameBoy's state machine rewritten in standard C; `test_sgb`, SameSuite's two ROMs |
+| M5, the commands (D10, D11, D32) | `src/sgb/sgb.c` | palettes, attributes, `MASK_EN`, the transfers three frames later, the border; D13's ROMs, 16 `sameboy_picture_sgb-*` comparisons; `SOUND`, `SOU_TRN`, `DATA_TRN`, `JUMP` left out as SameBoy |
+| M6, players (D7, D23) | `gb_icd_set_joyp()`, `gb_sgb_set_buttons()` | `test_icd`, `test_sgb`, `sgb-ext-test`; the player's second to fourth gamepads |
+| M7, the picture (D12) | `gb_sgb_picture()` | 256×224, 15-bit colours; compared frame by frame with SameBoy's HLE from the 210th frame |
+| M8, the start (D20) | `gb_sgb_shows()`, `loop/loop.c` | SameBoy's timing, 106 frames held and hidden to the 210th, on black and silent |
+| D9, the header by the wire or by a call | `gb_sgb_set_header()`, `sgb_boot_packets()` (`gb.c`) | both paths; `*-post-boot` tests |
+| D15, save states (D33) | `state.c`, `src/sgb/state.c`, `gb_persist.h` | the ICD lines and the count of lines in the core's state on SGB models only, the library's block in the envelope; a digest per model, `test_sgb_state` cut at every frame |
+| D21, the palettes by title | `src/sgb/sgb.c` | SameBoy's tables, fed by the header packets only; `sgb-title-zelda`, Tetris among the commercial ROMs |
+| D23, D34, the player | `src/frontends/sdl3/` | three models, "Border" with three modes, players 2 to 4, the model's rate; `test_frontend_*`, the `headless-*@sgb*` tests |
+| D25, the borrowed border | `loop/border.c`, `gb_sgb_border_picture()` | SameBoy's borrowed drawing; `sameboy_border_*@sgb`, `headless-borrowed-border` |
+| D14, hacks | `docs/HACKS.md` | none new; H1 does not apply to an SGB (its `LCDC` write is SameBoy's SGB conflict), H2 is the DMG's |
+
+Nothing in the phase is a patch: no new hack, no table of observed
+results and no ROM detection entered. The library's palettes by title
+are the emulated program's own table (D21; `AGENTS.md`, rule 3). Where
+gb-c is not SameBoy's HLE, each case is listed with its kind and the
+maintainer's decision ("The differences from SameBoy, one at a time").
+
+Open questions: Q1–Q7 are decided (D18–D24), and D4–D17 were confirmed
+one at a time when the code started. Deferred, each written where it
+belongs:
+
+- The SGB2's link connector: phase 14.
+- The Super NES itself (`SOUND`, `SOU_TRN`, `DATA_TRN`, `JUMP`, the true
+  start): phase 22's bsnes plugin, through the same ICD interface.
+- The borrowed border on the CGB models, and a colour correction
+  setting: phase 15 (D25, D35).
+- An interrupt dispatch's two IDU cycles as one stretch (difference 2):
+  until a test shows it.
+
+Sizes, with their headers: the library 880 of 900 and its `state.c` 136
+of 150; the joypad 248 of 250, the bus 826 of 1,000, the PPU 1,955 of
+4,000, `state.c` 579 of 600, `oam_bug.c` 274 of 400, the output module
+411 of 600; the SDL3 frontend 6,680 lines, over the indicative 6,500 it
+had, which the maintainer set to 7,000 (D36). By file, the phase's 719
+lines: `loop/loop.c` 145, `sdl/video.c` 99, `headless.c` 95,
+`loop/loop.h` 57, `loop/picture.c` 53, `loop/border.h` 53, `sdl/input.c`
+43, `loop/border.c` 42, `loop/picture.h` 31, `sdl/app.h` 27,
+`sdl/config.c` 24, `sdl/slots.c` 13, and 37 in six other files.
+
 ## Amendments applied by this change
 
 - `docs/ROADMAP.md`: phase 13 detailed with its scope, deliverables and
