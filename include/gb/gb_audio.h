@@ -39,7 +39,9 @@
 extern "C" {
 #endif
 
-/* The DMG's clock (Pan Docs, "Clock"): gb_callbacks.audio counts in it. */
+/* The DMG's clock (Pan Docs, "Clock"): gb_callbacks.audio counts in it.
+ * A model on another clock, as the Super Game Boy, counts in its own:
+ * gb_audio_set_clock_rate(). */
 #define GB_AUDIO_CLOCK_RATE 4194304u
 
 /* The sample rates gb_audio_init() accepts. */
@@ -54,6 +56,7 @@ typedef struct gb_audio {
     gb_audio_sample_fn sample;
     void *user;
     uint32_t rate;        /* output samples per second */
+    uint32_t clocks;      /* the core's clocks per second */
     uint32_t charge;      /* high-pass charge factor per sample, 2.30 */
     int highpass;         /* nonzero: filter on */
     uint64_t clock;       /* the clock reached */
@@ -74,6 +77,15 @@ typedef struct gb_audio {
  * GB_AUDIO_MAX_RATE or sample is NULL. */
 int gb_audio_init(gb_audio_t *a, uint32_t rate, gb_audio_sample_fn sample,
                   void *user);
+
+/* The clocks the core counts in a second, gb_clock_rate() of its model
+ * (include/gb/gb.h; docs/research/phase-13.md, D23): GB_AUDIO_CLOCK_RATE
+ * after gb_audio_init(). The filter's charge per sample follows it, as
+ * SameBoy's (GB_set_sample_rate(), Core/apu.c:2302). Call it before
+ * gb_audio_reset(), where a model starts: the sample under way and the
+ * DACs' charge are counted in the old rate. Returns 0, or -1, changing
+ * nothing, for fewer than two clocks a sample. */
+int gb_audio_set_clock_rate(gb_audio_t *a, uint32_t clocks_per_second);
 
 /* Back to the state before any change: every value 0 (as gb_reset() and
  * gb_load_rom() start them, include/gb/gb.h), DACs discharged, the

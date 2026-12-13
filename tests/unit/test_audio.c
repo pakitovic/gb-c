@@ -773,6 +773,57 @@ static void test_mute_leaves_the_core_alone(gbt_ctx *t)
     free(c[1]);
 }
 
+/* The clock's rate is the model's (docs/research/phase-13.md, D23): an
+ * SGB counts 21,477,272 / 5 clocks in a second, so that many clocks are
+ * one second of samples, and the filter's charge per sample follows the
+ * clocks in a sample, as SameBoy's (GB_set_sample_rate(), Core/apu.c:
+ * 2302: pow(0.999958, GB_get_clock_rate(gb) / sample_rate)). A rate
+ * below two clocks a sample is refused and changes nothing. */
+static void test_clock_rate(gbt_ctx *t)
+{
+    const uint32_t sgb = 21477272u / 5u, rate = 48000u;
+    const double charge = pow(0.999958, (double)sgb / rate);
+    capture *c = capture_new();
+    gb_audio_t a;
+    double cap = 0;
+    long worst = 0;
+    size_t k;
+
+    gb_audio_init(&a, rate, on_sample, c);
+    gb_audio_advance(&a, sgb);
+    GBT_CHECK(t, c->n == (size_t)((uint64_t)sgb * rate / GB_AUDIO_CLOCK_RATE));
+    GBT_CHECK(t, c->n > rate);
+
+    GBT_CHECK(t, gb_audio_set_clock_rate(&a, 2u * rate - 1u) == -1);
+    GBT_CHECK(t, gb_audio_set_clock_rate(&a, sgb) == 0);
+    gb_audio_reset(&a, 0);
+    c->n = 0;
+    /* A constant input: the filter's output decays by the charge. */
+    gb_audio_change(&a, 0, GB_AUDIO_NR50, 0x77u);
+    gb_audio_change(&a, 0, GB_AUDIO_NR51, 0x11u);
+    gb_audio_change(&a, 0, GB_AUDIO_DACS, 0x01u);
+    gb_audio_change(&a, 0, GB_AUDIO_CH1, 15u);
+    gb_audio_advance(&a, sgb / 8u);
+    GBT_CHECK(t, c->n == rate / 8u - 1u || c->n == rate / 8u);
+    gb_audio_advance(&a, sgb);
+    GBT_CHECK(t, c->n == rate);
+    for (k = 0; k < 4000u; k++) {
+        double in = -15.0 * 8 * CH_STEP, out = in - cap;
+
+        cap = in - out * charge;
+        if (labs(c->left[k] - lround(out)) > worst)
+            worst = labs(c->left[k] - lround(out));
+    }
+    GBT_CHECK(t, worst <= 1);
+    /* The DMG's rate again: the same module as a new one. */
+    GBT_CHECK(t, gb_audio_set_clock_rate(&a, GB_AUDIO_CLOCK_RATE) == 0);
+    gb_audio_reset(&a, 0);
+    c->n = 0;
+    gb_audio_advance(&a, GB_AUDIO_CLOCK_RATE);
+    GBT_CHECK(t, c->n == rate);
+    free(c);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -792,6 +843,7 @@ int main(void)
         {"mute bits (D17)", test_mute_bits},
         {"mute timing and reset (D17)", test_mute_timing_and_reset},
         {"mute leaves the core alone (D17)", test_mute_leaves_the_core_alone},
+        {"clock rate (phase 13, D23)", test_clock_rate},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

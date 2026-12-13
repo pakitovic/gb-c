@@ -5,15 +5,16 @@
  * is given.
  *
  * Time is counted in units of 1 / (clock rate x sample rate) of a second:
- * a clock lasts `rate` units and an output sample GB_AUDIO_CLOCK_RATE
- * units, so both are whole and nothing is rounded between calls. That is
- * what makes the output independent of how the calls are split.
+ * a clock lasts `rate` units and an output sample as many units as the
+ * core counts clocks in a second (GB_AUDIO_CLOCK_RATE, or the model's), so both
+ * are whole and nothing is rounded between calls. That is what makes the output
+ * independent of how the calls are split.
  */
 #include "gb/gb_audio.h"
 
 #include <string.h>
 
-#define CLOCK ((uint64_t)GB_AUDIO_CLOCK_RATE)
+#define CLOCK ((uint64_t)a->clocks)
 
 /* SameBoy's per-channel step, MAX_CH_AMP / 0xF / 8 (Core/apu.h): a full
  * mix of four channels at volume 8 stays inside 16 bits. */
@@ -28,12 +29,14 @@
  * 0.999958 ^ (4194304 / rate). */
 #define CHARGE_LN UINT64_C(756620626542)
 
-/* exp(-CHARGE_LN / rate / 2^32) as 2.30, by its series in 0.32. With rate
- * at least GB_AUDIO_MIN_RATE, y < 0.18 and every term fits. */
-static uint32_t charge_per_sample(uint32_t rate)
+/* exp(-CHARGE_LN / rate / 2^32) as 2.30, by its series in 0.32, for the
+ * DMG's clock; another clock's sample holds clocks / 4194304 as many
+ * clocks (SameBoy GB_set_sample_rate(), Core/apu.c:2302). With rate at
+ * least GB_AUDIO_MIN_RATE, y < 0.18 and every term fits. */
+static uint32_t charge_per_sample(uint32_t rate, uint32_t clocks)
 {
     const uint64_t one = UINT64_C(1) << 32;
-    uint64_t y = CHARGE_LN / rate, term = one;
+    uint64_t y = CHARGE_LN * clocks / GB_AUDIO_CLOCK_RATE / rate, term = one;
     int64_t sum = (int64_t)one;
     unsigned k;
 
@@ -173,8 +176,16 @@ int gb_audio_init(gb_audio_t *a, uint32_t rate, gb_audio_sample_fn sample,
     a->sample = sample;
     a->user = user;
     a->rate = rate;
-    a->charge = charge_per_sample(rate);
     a->highpass = 1;
+    return gb_audio_set_clock_rate(a, GB_AUDIO_CLOCK_RATE);
+}
+
+int gb_audio_set_clock_rate(gb_audio_t *a, uint32_t clocks_per_second)
+{
+    if (clocks_per_second / 2u < a->rate)
+        return -1;
+    a->clocks = clocks_per_second;
+    a->charge = charge_per_sample(a->rate, clocks_per_second);
     return 0;
 }
 
