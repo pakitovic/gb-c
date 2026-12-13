@@ -14,6 +14,7 @@
  */
 #include "gb/gb_sgb.h"
 
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -303,54 +304,71 @@ static void test_same_bytes(gbt_ctx *t)
 }
 
 /* A refused load leaves the library untouched: another size, another
- * version, and each value that would index outside an array (review of
- * PR #210, S2): a cell's palette or a pixel's shade above 3, a fifth
- * player, a count of players the current one is not masked by, a sixth
- * place for a transfer. The offsets are found by saving a library whose
- * member holds a mark. */
+ * version, and each value the library never holds, above all one that
+ * would index outside an array (review of PR #210, S2): a cell's palette
+ * or a pixel's shade above 3, a fifth player, a sixth place for a
+ * transfer; and a current player its count of players does not mask
+ * (review of PR #213, S2; SameBoy clamps it on load, save_state.c:430).
+ * Each member's offset is found by saving a library whose member holds
+ * a mark; players is saved less one. */
 static void test_refusals(gbt_ctx *t)
 {
+    /* clang-format off */
+    static const struct { size_t member; uint8_t mark, bad; } m[] = {
+        {offsetof(gb_sgb_t, attributes) + GB_SGB_CELLS - 1u, 3u, 4u},
+        {offsetof(gb_sgb_t, screen) + GB_SGB_SCREEN - 1u, 3u, 4u},
+        {offsetof(gb_sgb_t, shown) + GB_SGB_SCREEN - 1u, 3u, 4u},
+        {offsetof(gb_sgb_t, player), 3u, 4u},
+        {offsetof(gb_sgb_t, dest), 4u, 5u},
+        {offsetof(gb_sgb_t, players), 2u, 5u},
+        {offsetof(gb_sgb_t, players), 2u, 0u},
+        {offsetof(gb_sgb_t, players), 2u, 1u}, /* player 3 of 1 */
+        {offsetof(gb_sgb_t, players), 2u, 3u}, /* player 3 of 3 */
+        {offsetof(gb_sgb_t, select), 2u, 4u},
+        {offsetof(gb_sgb_t, armed), 1u, 2u},
+        {offsetof(gb_sgb_t, stop), 1u, 2u},
+        {offsetof(gb_sgb_t, off), 1u, 2u},
+        {offsetof(gb_sgb_t, header_done), 1u, 2u},
+        {offsetof(gb_sgb_t, whole), 1u, 2u},
+        {offsetof(gb_sgb_t, mask), 3u, 4u},
+        {offsetof(gb_sgb_t, transfer), 3u, 4u},
+        {offsetof(gb_sgb_t, fade), 105u, 106u},
+    };
+    /* clang-format on */
     static gb_sgb_t s, marked;
-    size_t size = gb_sgb_state_size(&s), at[6], i, k;
-    static const uint8_t bad[6] = {4u, 4u, 4u, 4u, 5u, 5u};
-    static const uint8_t bad_players[2] = {0u, 5u};
+    size_t size = gb_sgb_state_size(&s), at, i, k;
+    int players;
 
+    GBT_CHECK(t, gb_sgb_state_size(NULL) == 0u);
+    GBT_CHECK(t, !gb_sgb_save_state(NULL, state[0], size));
+    GBT_CHECK(t, !gb_sgb_load_state(NULL, state[0], size));
     gb_sgb_reset(&s);
     gb_sgb_joyp_write(&s, 0x00u);
+    s.players = 4u; /* so that every player is one of them */
+    s.player = 3u;
     GBT_CHECK(t, gb_sgb_save_state(&s, state[0], size));
-    for (k = 0; k < 6u; k++) {
-        marked = s;
-        if (k == 0u)
-            marked.attributes[GB_SGB_CELLS - 1u] = 3u;
-        else if (k == 1u)
-            marked.screen[GB_SGB_SCREEN - 1u] = 3u;
-        else if (k == 2u)
-            marked.shown[GB_SGB_SCREEN - 1u] = 3u;
-        else if (k == 3u)
-            marked.player = 3u;
-        else if (k == 4u)
-            marked.dest = 4u;
-        else
-            marked.players = 4u;
-        GBT_CHECK(t, gb_sgb_save_state(&marked, state[1], size));
-        for (i = 0, at[k] = 0u; i < size; i++)
-            if (state[1][i] != state[0][i])
-                at[k] = i;
-        GBT_CHECK(t, at[k] != 0u);
-        GBT_CHECK(t, gb_sgb_load_state(&marked, state[1], size));
-    }
-
     GBT_CHECK(t, !gb_sgb_load_state(&s, state[0], size - 1u));
     GBT_CHECK(t, !gb_sgb_load_state(&s, state[0], size + 1u));
     GBT_CHECK(t, !gb_sgb_load_state(&s, state[0], 0u)); /* no host block */
-    for (k = 0; k < 9u; k++) {
+    for (k = 0; k < GBT_COUNT(m) + 2u; k++) {
         memcpy(state[1], state[0], size);
-        if (k < 5u)
-            state[1][at[k]] = bad[k];
-        else if (k < 7u) /* players is saved less one */
-            state[1][at[5]] = (uint8_t)(bad_players[k - 5u] - 1u);
-        else
-            state[1][0] = k == 7u ? 0u : 2u; /* the version */
+        if (k >= GBT_COUNT(m)) {
+            state[1][0] = k == GBT_COUNT(m) ? 0u : 2u; /* the version */
+        } else {
+            players = m[k].member == offsetof(gb_sgb_t, players);
+            marked = s;
+            ((uint8_t *)&marked)[m[k].member] ^= m[k].mark;
+            GBT_CHECK(t, gb_sgb_save_state(&marked, state[1], size));
+            for (i = 0, at = 0u; i < size; i++)
+                if (state[1][i] != state[0][i])
+                    at = i;
+            GBT_CHECK(t, at != 0u);
+            memcpy(state[1], state[0], size);
+            /* The largest value it holds loads, one more does not. */
+            state[1][at] = (uint8_t)(players ? 3u : m[k].mark);
+            GBT_CHECK(t, gb_sgb_load_state(&marked, state[1], size));
+            state[1][at] = (uint8_t)(m[k].bad - (players ? 1u : 0u));
+        }
         GBT_CHECK(t, !gb_sgb_load_state(&s, state[1], size));
         memset(state[1], 0, size);
         GBT_CHECK(t, gb_sgb_save_state(&s, state[1], size));

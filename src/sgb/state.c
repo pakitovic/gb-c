@@ -68,6 +68,8 @@ static void walk(walker *w, gb_sgb_t *s)
     MEMBER(header_done, 1u);
     /* 1, 2, 3 or 4: the current player is masked with it less one. */
     players--;
+    if (w->check)
+        w->bad |= (w->in[w->pos + 1u] & ~(unsigned)w->in[w->pos]) != 0u;
     bytes(w, &players, 1u, 3u);
     if (w->in != NULL && !w->check)
         s->players = (uint8_t)(players + 1u);
@@ -99,6 +101,8 @@ size_t gb_sgb_state_size(const gb_sgb_t *s)
 {
     walker w = {NULL, NULL, 0u, 0u, 0u};
 
+    if (s == NULL)
+        return 0u;
     walk(&w, (gb_sgb_t *)s); /* counting stores nothing into it */
     return w.pos;
 }

@@ -1206,9 +1206,12 @@ first pass only refuses, so a refused load leaves the library untouched:
 another length, another version, and each value the library never holds
 and that would index outside an array (review of PR #210, S2): a cell's
 palette or a pixel's shade above 3 in either screen, a fifth player, a
-count of players outside 1 to 4 (the current player is masked with it
-less one), a sixth place for a transfer, and the flags and counts above
-what the code sets them to.
+count of players outside 1 to 4, a current player that count less one
+does not mask (review of PR #213, S2), a sixth place for a transfer, and
+the flags and counts above what the code sets them to. SameBoy clamps
+the current player when it loads (`save_state.c:430`) where gb-c refuses
+the file: a difference in how a damaged file is treated, internal to
+each emulator, not one of hardware.
 
 **The envelope** (`src/persist/codec.c`). An SGB's file is the header,
 the core's state and then the library's, up to the end of the file. The
@@ -1248,14 +1251,15 @@ after every `JOYP` write, before and after every frame and after every
 turn. Leaving any one of the 28 members out of the walk turns it red,
 and six of them tried on `state-sgb-ext-test@sgb` turn that red too.
 `test_sgb_state` also checks a state saved again after a load holds the
-same bytes, and each refusal. `test_persist_state` gains `open host
+same bytes, and each refusal, a member at a time: its largest value
+loads and one more does not. `test_persist_state` gains `open host
 block`. The headless pair across two processes comes with step 8.
 
-**Budget (D33).** The serialiser is 132 lines, and with it the library
+**Budget (D33).** The serialiser is 136 lines, and with it the library
 would have gone from 842 to 974 of its 900. It is a part that stands
 apart, as in the core, where `state.c` has a row of its own: the
 maintainer gave `src/sgb/state.c` its own strict row of 150 lines
-(2026-12-13). The library has 842 of 900 with its header, the state 132
+(2026-12-13). The library has 842 of 900 with its header, the state 136
 of 150, and the persistence codecs 229 of 300.
 
 ## Test lists
