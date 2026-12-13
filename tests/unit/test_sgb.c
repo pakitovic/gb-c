@@ -1211,6 +1211,12 @@ static void test_default_border(gbt_ctx *t)
         h = (h ^ s.border.data[p]) * UINT64_C(0x100000001B3);
     GBT_CHECK(t, h == UINT64_C(0x9F4BF0A35DAA2546));
     GBT_CHECK(t, !gb_sgb_border_changing(&s));
+    /* Not a border the game sent: none is coming, so none to borrow. */
+    for (h = 0, p = 0; p < sizeof s.pending.tiles; p++)
+        h |= s.pending.tiles[p];
+    for (p = 0; p < sizeof s.pending.data; p++)
+        h |= s.pending.data[p];
+    GBT_CHECK(t, h == 0u);
 
     coloured(&s);
     gb_sgb_frame(&s, picture);
