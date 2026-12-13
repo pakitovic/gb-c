@@ -88,11 +88,35 @@ ok "the light tests are split evenly" same \
 ok "a weight for a test not selected is ignored" same \
     "$(cat "$work"/out-* | grep -c gone || true)" 0
 
-# Without weights the deal is every n-th test by position.
+# The light tests are not dealt in CTest's order, where the lists repeat
+# with a period: forty ROMs on three models each, the third the slow one.
+# Every third by position would give one shard all forty.
 : > "$work/none"
-ok "no weights: every n-th by position" same \
-    "$("$here/ci-shard.sh" 2 3 "$work/names" "$work/none" | plain \
-        | paste -sd' ' -)" 'a2 a4 a6 a8 big-100'
+for rom in $(seq 40); do
+    printf 'rom%d@a\nrom%d@b\nrom%d@slow\n' "$rom" "$rom" "$rom"
+done > "$work/periodic"
+slow() { # shard shards: how many of the slow ones the shard runs
+    "$here/ci-shard.sh" "$1" "$2" "$work/periodic" "$work/none" \
+        | grep -c '@slow$' || true
+}
+for n in 3 4; do
+    worst=0
+    for k in $(seq "$n"); do
+        got=$(slow "$k" "$n")
+        [ "$got" -le "$worst" ] || worst=$got
+        ok "$n shards, periodic list: shard $k has 30 or 40 tests" same \
+            "$("$here/ci-shard.sh" "$k" "$n" "$work/periodic" "$work/none" \
+                | wc -l | tr -d ' ')" "$((120 / n))"
+    done
+    ok "$n shards, periodic list: no shard takes half the slow ones" \
+        test "$worst" -lt 20
+done
+ok "the deal of a list does not depend on its order" same \
+    "$("$here/ci-shard.sh" 2 3 "$work/periodic" "$work/none" | sort \
+        | paste -sd' ' -)" \
+    "$(sort -r "$work/periodic" > "$work/reversed"
+        "$here/ci-shard.sh" 2 3 "$work/reversed" "$work/none" | sort \
+            | paste -sd' ' -)"
 
 # The committed list: names and whole seconds, longest first.
 weights="$here/../ci-test-weights.txt"
