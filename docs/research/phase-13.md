@@ -995,7 +995,9 @@ is drawn from 200 on (`sgb.c:667`). So the gate's "from frame 200" is
 the 210th frame counted from power-on. `gb-romtest` does not hold the
 CPU: its detectors read the core, not the composed picture, and the
 budgets of the tests registered on the SGB models stand. The SDL3 player
-holds it in step 8, which also hides the sound for those 210 frames.
+holds it in step 8, which also hides the sound for those 210 frames. (Since
+step 8 `gb-romtest` holds it too where it hosts the library's picture:
+"Step 8 as built, first part".)
 
 **The bench.** `sameboy-compare picture` runs SameBoy's HLE model
 (`GB_MODEL_SGB_NTSC`, `_PAL`, `_SGB2`) against gb-c's core with the
@@ -1253,7 +1255,8 @@ and six of them tried on `state-sgb-ext-test@sgb` turn that red too.
 `test_sgb_state` also checks a state saved again after a load holds the
 same bytes, and each refusal, a member at a time: its largest value
 loads and one more does not. `test_persist_state` gains `open host
-block`. The headless pair across two processes comes with step 8.
+block`. The headless pair across two processes comes with step 8. (It came:
+"Step 8 as built, first part".)
 
 **Budget (D33).** The serialiser is 136 lines, and with it the library
 would have gone from 842 to 974 of its 900. It is a part that stands
@@ -1261,6 +1264,128 @@ apart, as in the core, where `state.c` has a row of its own: the
 maintainer gave `src/sgb/state.c` its own strict row of 150 lines
 (2026-12-13). The library has 842 of 900 with its header, the state 136
 of 150, and the persistence codecs 229 of 300.
+
+### Step 8 as built, first part: the player's loop hosts the SGB
+
+D23's player in three changes: the loop with no SDL and its headless
+mode (this part), the SDL3 window, and D25's borrowed border.
+
+**The loop is the host** (`src/frontends/sdl3/loop/loop.c`). On the three
+SGB models it lends the core the four ICD callbacks and keeps a
+`gb_sgb_t`. A `JOYP` write goes to `gb_sgb_joyp_write()` and its answer
+to `gb_icd_set_joyp()` inside the write, as in the benches; the ICD's
+pixels and resets go to the library; after the step in which a frame
+ended the loop calls `gb_sgb_frame()` into one of two 256x224 pictures
+(`gbf_loop_sgb_picture()` and the one before it, for the blending). The
+buttons go to the library's controllers: `gbf_loop_set_joypad()` is the
+first one, `gbf_loop_set_buttons()` any of the four. A reset resets the
+library with the core, and with no boot ROM hands it the cartridge's
+header (D9).
+
+**The start (D20).** While `gb_sgb_holds_cpu()` the loop runs no core: a
+frame is `GB_CLOCKS_PER_FRAME` clocks of the audio timeline alone, the
+host's frame hook is called with pixels the core never wrote, and the
+picture is black (SameBoy `GB_run()`, `Core/gb.c:1197-1205`). The
+samples are silence until the library shows the Game Boy:
+`gb_sgb_shows()`, new, is true once the 210th frame's picture is
+composed, and the loop composes it after that frame's samples, since
+SameBoy counts its start where it renders the picture, at the frame's
+end (`Core/sgb.c:590`), and renders no APU sample before
+(`GB_apu_run()`, `Core/apu.c:384`). A known difference from SameBoy and
+from the hardware, decided in D20: for those 210 frames SameBoy plays
+its own imitation of the Super NES's jingle (`render_jingle()`,
+`Core/sgb.c:870`) over its animation, and gb-c plays
+silence over black. It is of the second kind, a departure from both,
+not an artefact of SameBoy's bookkeeping.
+
+**The model's rate (D23).** The output module counted 4,194,304 clocks
+in a second. `gb_audio_set_clock_rate()` gives it the model's
+(`gb_clock_rate()`): an output sample lasts that many of its units, and
+the filter's charge per sample follows the clocks in a sample, as
+SameBoy's (`pow(0.999958, GB_get_clock_rate(gb) / sample_rate)`,
+`Core/apu.c:2302`). The DMG's rate gives the same samples as before,
+bit for bit (the committed audio digests stand). The loop sets it where
+a model starts, so a frame of an SGB on an NTSC Super NES is 784.7
+samples at 48 kHz against the SGB2's 803.6, and the audio device, the
+loop's only clock, paces each model at its own rate with no other
+change.
+
+**Rewind and save states.** A snapshot holds the library after the
+loop's shadow, so going back into the start holds the CPU again. A save
+state is the core's and the library's: `gbf_loop_load_state()` takes
+the block that follows the core's state in the file and loads the two
+as one, the library's first on a copy, so a block it refuses, a missing
+one, or one given to a model that is not an SGB changes nothing (review
+of PR #213, S3). `gb-headless --save-state-at` writes the block and
+`--state` reads it.
+
+**The bench.** `gb-romtest` now holds the CPU too where it hosts the
+library's picture (`--hashes`, `--state-every`, `--state-sha256`): 106
+frames of the host's before the first instruction, each hashed. Its
+detectors still read the core from the reset, so no budget of a test
+registered on the SGB models moved, and the committed state digests
+stand (the start's counter stops at 210, long before the runs end).
+`gb-headless` hashes the core's frame and then the library's picture, as
+`gb-romtest` does.
+
+**Tests.** `test_audio`, `clock rate`. `test_sgb`, `start`, for
+`gb_sgb_shows()`. `test_frontend_loop`, six cases: the 106 held frames
+on the three models and again after a reset; each model's samples per
+100 frames; the first controller's button reaching the game, a second
+controller's not, and the silence up to and including the 210th frame;
+the header handed over with no boot ROM and left to the wire with one;
+a rewind into the start; and a state loaded as one, each refusal
+leaving core and library as they were. Twelve mutations of the loop's
+SGB code each turn one red. `tests/roms/frontend.cmake`:
+`headless-dmg-acid2@sgb`, `@sgb-pal`, `@sgb2`, `headless-sgb-ext-test@sgb`
+and `headless-sgb-ext-test-post-boot@sgb`, each against `gb-romtest`'s
+hashes and again through the rewind buffer. `tests/roms/state.cmake`:
+the four SGB state tests gain their headless pair, the file saved at the
+60th frame (inside the start), the 150th (the boot ROM's packets on the
+wire), the 300th and the 400th.
+
+**The review of PR #214.** No blockers; its suggestions are applied. A
+reset starts the console again whole: the frames handed while it holds
+the CPU are ones the core never wrote (they were the last frame of the
+game before), and the library's pictures are none until it composes
+one. The buttons held on the controllers stay held across the reset, as
+the core's do and SameBoy's keys (`GB_reset_internal()` leaves its
+unsaved section alone, `Core/gb.c:1715`): the library's own reset
+clears them, so the loop carries them over. `gb_audio_set_clock_rate()`
+refuses a rate above `GB_AUDIO_MAX_CLOCK_RATE`, four times the DMG's,
+past which the charge's arithmetic would not fit 64 bits, and a rate
+that differs from the current one starts the sample under way and the
+DACs' charge again, since both are counted in the old rate's units.
+`test_frontend_loop`, `an SGB starts again at a reset`, and the load
+with and without a boot ROM in the header's case; `test_audio`, `clock
+rate`. Seven mutations of these lines each turn one red; removing the
+`gb_icd_set_joyp()` of the reset does not, since the test ROM writes
+`P1` before it reads it and the write's answer sets the lines.
+
+**Two differences from SameBoy in the start's sound**, both of the kind
+that is internal to SameBoy's working, neither compared by a test (the
+audio digests are of the core's changes, not of samples). SameBoy's
+`render()` returns before its high-pass filter while the start hides
+the sound (`Core/apu.c:384`), so its capacitor is empty at the first
+sample it plays after the 210th frame; gb-c runs the filter all along
+and silences only its output, so its capacitor has followed the boot
+ROM's level by then. What the hardware does there is not verified. And
+during the 106 held frames SameBoy's `GB_run()` returns before any APU
+code, so it renders no sample at all and leaves the pacing to its
+frontend's clock, where gb-c hands over silence at the model's rate:
+the listener hears the same.
+
+**Budgets.** The library has 853 of 900 lines with its header
+(`gb_sgb_shows()`), the output module 411 of 600, and the SDL3 frontend
+6,180 against its indicative 6,500.
+
+**Left for the next parts.** The SDL3 window does not offer the SGB
+models yet: `loop/model.c` still lists four. The second part adds the
+three models with their boot ROMs, the picture's colours, "Border",
+players 2 to 4 and the slots' library block; the third D25. The review
+of PR #207's S1 (a script's buttons land at an instruction boundary in
+gb-c and where SameBoy's HLE polls them) stays open for the closing
+review.
 
 ## Test lists
 

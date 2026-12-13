@@ -96,3 +96,32 @@ foreach(model IN ITEMS dmg-0 dmg-c mgb)
     BUDGET_FRAMES 424
     LABELS gate model-${model})
 endforeach()
+
+# --- Phase 13: the Super Game Boy in the frontend (docs/research/
+# phase-13.md, D20, D23) ------------------------------------------------------
+#
+# The frontend's loop hosts an SGB model with the Super Game Boy library:
+# the 106 frames the console holds the CPU, the header packets of the boot
+# ROM, the ICD's picture and the library's composed one, hashed with the
+# core's frame as gb-romtest --hashes hashes them, and again through the
+# rewind buffer, which then holds the library too. dmg-acid2 runs from
+# each model's boot ROM; sgb-ext-test, with its MLT_REQ packets, from the
+# boot ROM and with none, where the loop hands the library the header
+# (D9).
+foreach(model IN ITEMS sgb sgb-pal sgb2)
+  gb_headless_test(headless-dmg-acid2@${model} PHASE 13
+    SOURCE game-boy-test-roms ROM dmg-acid2/dmg-acid2.gb
+    MODEL ${model} BOOT_ROM ${GB_BOOT_ROM_${model}}
+    BUDGET_FRAMES 424
+    LABELS gate model-${model})
+endforeach()
+gb_headless_test(headless-sgb-ext-test@sgb PHASE 13
+  SOURCE gbemu-shootout ROM cpp/sgb-ext-test.gb
+  MODEL sgb BOOT_ROM sgb-boot-rom
+  BUDGET_FRAMES 460
+  LABELS gate model-sgb)
+gb_headless_test(headless-sgb-ext-test-post-boot@sgb PHASE 13
+  SOURCE gbemu-shootout ROM cpp/sgb-ext-test.gb
+  MODEL sgb
+  BUDGET_FRAMES 460
+  LABELS gate model-sgb)

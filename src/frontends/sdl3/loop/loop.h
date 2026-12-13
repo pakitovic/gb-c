@@ -38,6 +38,20 @@
  * hashes match gb-romtest's; the picture shows them as an LCD that is off
  * (picture.h).
  *
+ * A Super Game Boy (docs/research/phase-13.md, D20, D23): on the three
+ * SGB models the loop is the core's host through the ICD interface, with
+ * the Super Game Boy library (include/gb/gb_sgb.h) as the Super NES side.
+ * The library hears every JOYP write and answers on the four lines, takes
+ * the ICD's pixels and composes its 256x224 picture after each frame, and
+ * the buttons go to its controllers, not to the core's matrix. While the
+ * console holds the CPU, its first 106 frames, a frame runs no core and
+ * lasts GB_CLOCKS_PER_FRAME clocks of the timeline; until the library
+ * shows the Game Boy, the 210th frame, the samples are silence (SameBoy
+ * GB_run(), Core/gb.c:1197; GB_apu_run(), Core/apu.c:384). The output
+ * module counts the model's clocks in a second (gb_clock_rate()), so the
+ * audio device paces an SGB at its own rate. The library is part of every
+ * snapshot and of a save state, after the core's (gb_persist.h).
+ *
  * C17 under the core's rules (AGENTS.md), but for the memory the host
  * allocates once at start-up and lends to gbf_loop_init() (D15).
  */
@@ -48,6 +62,7 @@
 
 #include "gb/gb.h"
 #include "gb/gb_audio.h"
+#include "gb/gb_sgb.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -78,6 +93,9 @@ extern "C" {
  * line. */
 #define GBF_SHADOW_SIZE (GB_AUDIO_WHAT_COUNT + 1u)
 
+/* The Super Game Boy library's picture. */
+#define GBF_SGB_PIXELS ((size_t)GB_SGB_WIDTH * GB_SGB_HEIGHT)
+
 typedef struct gbf_host {
     void *user;
     /* Stereo sample frames waiting in the host's audio queue. */
@@ -86,7 +104,10 @@ typedef struct gbf_host {
      * the samples are dropped. */
     void (*audio_push)(void *user, const int16_t *samples, size_t frames);
     /* A frame ended: pixels holds it (GB_SCREEN_WIDTH x GB_SCREEN_HEIGHT),
-     * valid until the next frame ends. May be NULL. */
+     * valid until the next frame ends. May be NULL. On an SGB model it is
+     * called once the library has composed its picture
+     * (gbf_loop_sgb_picture()), and also for each frame the console holds
+     * the CPU, with pixels the core never wrote. */
     void (*frame)(void *user, const gb_pixel *pixels);
     /* Every change the core reports (gb_callbacks.audio), with the core's
      * own clock, before the loop feeds it to the output module. May be
@@ -152,6 +173,15 @@ typedef struct gbf_loop {
     uint64_t rumble_last;   /* clock the share was counted to */
     uint64_t rumble_clocks; /* clocks on in the frame */
     int rewind_enabled;
+    /* The Super Game Boy's host side, used on the SGB models only. */
+    gb_sgb_t sgb;
+    gb_sgb_t sgb_copy; /* gbf_loop_load_state() tries a state on it */
+    uint16_t sgb_pictures[2][GBF_SGB_PIXELS];
+    unsigned sgb_complete; /* index into sgb_pictures */
+    unsigned sgb_seen;     /* pictures composed so far, up to 2 */
+    const uint8_t *rom;    /* the ROM loaded, for its header (D9) */
+    size_t rom_size;
+    int boot; /* a boot ROM is loaded: it sends the header */
 } gbf_loop;
 
 /* Bytes of a snapshot for a host with extra_size bytes of its own. */
@@ -203,14 +233,28 @@ gb_model gbf_loop_model(const gbf_loop *l);
  * D19). The rewind buffer is kept, as SameBoy keeps its own
  * (Core/save_state.c, GB_rewind_invalidate_for_backstepping()). Returns
  * the core's status; on any error the loop is left as it was. A state is
- * taken between frames (gb_save_state() on gbf_loop_core(), D11). */
-gb_status gbf_loop_load_state(gbf_loop *l, const uint8_t *state, size_t size);
+ * taken between frames (gb_save_state() on gbf_loop_core(), D11).
+ *
+ * host and host_size are the block that follows the core's state in an
+ * SGB's file (gb_persist_state_open()): the library's state, saved with
+ * gb_sgb_save_state() on gbf_loop_sgb(). The two load as one: the
+ * library's is tried first on a copy, so a block it refuses, or one
+ * given for a model that is not an SGB, returns GB_ERR_BAD_STATE with the
+ * core untouched (review of PR #213, S3). NULL and 0 for no block. */
+gb_status gbf_loop_load_state(gbf_loop *l, const uint8_t *state, size_t size,
+                              const uint8_t *host, size_t host_size);
 
 /* The core, for the host's own calls (the joypad, the .sav). */
 gb_core_t *gbf_loop_core(gbf_loop *l);
 
+/* The Super Game Boy library when the core is an SGB model, for a save
+ * state and the players it asks for (gb_sgb_players()); NULL on any
+ * other model. */
+gb_sgb_t *gbf_loop_sgb(gbf_loop *l);
+
 /* gb_reset(), keeping the audio timeline moving forward; lifts the
- * player's pause (GBF_PAUSE_USER), not the menu's or the dialog's. */
+ * player's pause (GBF_PAUSE_USER), not the menu's or the dialog's. An
+ * SGB's console starts again with it, the buttons held staying held. */
 void gbf_loop_reset(gbf_loop *l);
 
 /* gbf_loop_reset() with the boot ROM given (copied), or none for NULL: a
@@ -223,7 +267,8 @@ gb_status gbf_loop_reset_boot(gbf_loop *l, const uint8_t *boot_rom,
                               size_t boot_size);
 
 /* Runs one frame, hands its samples to the host and stores a snapshot.
- * Returns the clocks run. */
+ * Returns the clocks the timeline moved: those the core ran, or
+ * GB_CLOCKS_PER_FRAME while an SGB holds its CPU. */
 uint32_t gbf_loop_frame(gbf_loop *l);
 
 /* Paced: when rewinding, goes back one frame (two with fast forward)
@@ -244,7 +289,19 @@ unsigned gbf_loop_rewind(gbf_loop *l, unsigned frames);
 const gb_pixel *gbf_loop_picture(const gbf_loop *l);
 const gb_pixel *gbf_loop_previous_picture(const gbf_loop *l);
 
+/* The library's last picture and the one before it, GB_SGB_WIDTH x
+ * GB_SGB_HEIGHT colours (gb_sgb.h), on an SGB model; NULL until there is
+ * one and on any other model. */
+const uint16_t *gbf_loop_sgb_picture(const gbf_loop *l);
+const uint16_t *gbf_loop_sgb_previous_picture(const gbf_loop *l);
+
+/* The buttons held, GB_BUTTON_* bits: the core's matrix, or on an SGB
+ * model its first controller. */
 void gbf_loop_set_joypad(gbf_loop *l, uint8_t pressed);
+/* The buttons of controller player (0 to GB_SGB_PLAYERS_MAX - 1) of an
+ * SGB; player 0 is gbf_loop_set_joypad(). Ignored for another player on
+ * a model that is not an SGB. */
+void gbf_loop_set_buttons(gbf_loop *l, unsigned player, uint8_t pressed);
 /* The queue the loop keeps filled and the most it lets wait, in stereo
  * sample frames; settings of the file (D19). A cap less than
  * GBF_AUDIO_CHUNK above the target is raised to that, or the queue could

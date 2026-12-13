@@ -4,7 +4,7 @@
 #   gb_headless_test(<name>
 #     PHASE <n>
 #     ROM <path> SOURCE <source>
-#     [BOOT_ROM <source>] [MODEL dmg-0|dmg-b|dmg-c|mgb]
+#     [BOOT_ROM <source>] [MODEL dmg-0|dmg-b|dmg-c|mgb|sgb|sgb-pal|sgb2]
 #     BUDGET_FRAMES <n>
 #     [INPUTS <when>:<button>:press|release...]
 #     [LABELS <label>...])

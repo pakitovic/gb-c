@@ -10,6 +10,12 @@
 
 #define FRAME_PIXELS ((size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT)
 
+static int is_sgb(const gbf_loop *l)
+{
+    return l->model == GB_MODEL_SGB_NTSC || l->model == GB_MODEL_SGB_PAL
+           || l->model == GB_MODEL_SGB2;
+}
+
 static void clear_frame(gb_pixel *pixels)
 {
     size_t i;
@@ -54,6 +60,10 @@ static void on_sample(void *user, int16_t left, int16_t right)
 {
     gbf_loop *l = user;
 
+    /* An SGB plays nothing of the Game Boy until it shows it (SameBoy
+     * GB_apu_run(), Core/apu.c:384). */
+    if (is_sgb(l) && !gb_sgb_shows(&l->sgb))
+        left = right = 0;
     l->samples[l->sample_count * 2u] = left;
     l->samples[l->sample_count * 2u + 1u] = right;
     if (++l->sample_count == GBF_AUDIO_CHUNK)
@@ -85,8 +95,35 @@ static void on_vblank(void *user)
     l->frame_ended = 1;
     clear_frame(l->frames[next]);
     gb_set_framebuffer(l->gb, l->frames[next]);
-    if (l->host.frame != NULL)
+    /* An SGB's frame is handed over with the library's picture. */
+    if (l->host.frame != NULL && !is_sgb(l))
         l->host.frame(l->host.user, l->frames[l->complete]);
+}
+
+/* The ICD interface: the library is the host (gb_sgb.h). It answers a
+ * JOYP write on the four lines inside the write, as SameBoy's HLE does
+ * (GB_sgb_write() then GB_update_joyp(), Core/memory.c). The core calls
+ * these on the SGB models only. */
+static void on_joyp_write(void *user, uint8_t value)
+{
+    gbf_loop *l = user;
+
+    gb_icd_set_joyp(l->gb, gb_sgb_joyp_write(&l->sgb, value));
+}
+
+static void on_icd_pixel(void *user, uint8_t pixel)
+{
+    gb_sgb_pixel(&((gbf_loop *)user)->sgb, pixel);
+}
+
+static void on_icd_hreset(void *user)
+{
+    gb_sgb_hreset(&((gbf_loop *)user)->sgb);
+}
+
+static void on_icd_vreset(void *user)
+{
+    gb_sgb_vreset(&((gbf_loop *)user)->sgb);
 }
 
 static void on_audio(void *user, uint64_t clock, gb_audio_what what,
@@ -135,7 +172,7 @@ static void lend(gbf_loop *l)
 
 size_t gbf_loop_snapshot_size(size_t extra_size)
 {
-    return gb_core_size() + GBF_SHADOW_SIZE + extra_size;
+    return gb_core_size() + GBF_SHADOW_SIZE + sizeof(gb_sgb_t) + extra_size;
 }
 
 static void save_snapshot(gbf_loop *l)
@@ -147,6 +184,8 @@ static void save_snapshot(gbf_loop *l)
     memcpy(s, l->reported, GB_AUDIO_WHAT_COUNT);
     s[GB_AUDIO_WHAT_COUNT] = (uint8_t)l->rumble_on;
     s += GBF_SHADOW_SIZE;
+    memcpy(s, &l->sgb, sizeof l->sgb);
+    s += sizeof l->sgb;
     if (l->host.save_extra != NULL)
         l->host.save_extra(l->host.user, s);
     gbf_rewind_push(&l->rewind, l->snapshot);
@@ -179,19 +218,39 @@ static void load_snapshot(gbf_loop *l)
     memcpy(l->reported, s, GB_AUDIO_WHAT_COUNT);
     l->rumble_on = s[GB_AUDIO_WHAT_COUNT] != 0u;
     s += GBF_SHADOW_SIZE;
+    memcpy(&l->sgb, s, sizeof l->sgb);
+    s += sizeof l->sgb;
     if (l->host.load_extra != NULL)
         l->host.load_extra(l->host.user, s);
     restored(l, timeline);
 }
 
-gb_status gbf_loop_load_state(gbf_loop *l, const uint8_t *state, size_t size)
+gb_status gbf_loop_load_state(gbf_loop *l, const uint8_t *state, size_t size,
+                              const uint8_t *host, size_t host_size)
 {
     uint64_t timeline = gbf_loop_timeline(l);
-    gb_status status = gb_load_state(l->gb, state, size);
+    gb_status status;
     unsigned w;
 
-    if (status != GB_OK)
-        return status;
+    /* The library's state first, on a copy: a block refused leaves the
+     * core as it was, and the core's refusal the library. */
+    if (is_sgb(l)) {
+        gb_sgb_t *copy = &l->sgb_copy;
+
+        *copy = l->sgb;
+        if (!gb_sgb_load_state(copy, host, host_size))
+            return GB_ERR_BAD_STATE;
+        status = gb_load_state(l->gb, state, size);
+        if (status != GB_OK)
+            return status;
+        l->sgb = *copy;
+    } else {
+        if (host_size != 0u)
+            return GB_ERR_BAD_STATE;
+        status = gb_load_state(l->gb, state, size);
+        if (status != GB_OK)
+            return status;
+    }
     /* Modulo 2^64 when the state's clock is ahead of the timeline: the
      * timeline still reads as before and moves on with the core. */
     l->offset = timeline - gb_clock_count(l->gb);
@@ -221,8 +280,10 @@ int gbf_loop_init(gbf_loop *l, void *core_memory, const gbf_host *host,
     l->next_model = l->model;
     if (gb_init(core_memory, l->core_size, l->model, &l->gb) != GB_OK)
         return -1;
-    if (gb_audio_init(&l->audio, GBF_AUDIO_RATE, on_sample, l) != 0)
+    if (gb_audio_init(&l->audio, GBF_AUDIO_RATE, on_sample, l) != 0
+        || gb_audio_set_clock_rate(&l->audio, gb_clock_rate(l->model)) != 0)
         return -1;
+    gb_sgb_reset(&l->sgb);
     if (rewind_memory != NULL) {
         size_t snap = gbf_loop_snapshot_size(host->extra_size);
         /* The snapshot buffer after the rewind's memory, aligned as the
@@ -239,17 +300,27 @@ int gbf_loop_init(gbf_loop *l, void *core_memory, const gbf_host *host,
     l->callbacks.vblank = on_vblank;
     l->callbacks.audio = on_audio;
     l->callbacks.rumble = on_rumble;
+    l->callbacks.joyp_write = on_joyp_write;
+    l->callbacks.icd_pixel = on_icd_pixel;
+    l->callbacks.icd_hreset = on_icd_hreset;
+    l->callbacks.icd_vreset = on_icd_vreset;
     if (host->instruction != NULL)
         l->callbacks.instruction = on_instruction;
     l->drawing = 0;
     l->complete = 1;
     clear_frame(l->frames[0]);
+    clear_frame(l->frames[1]);
     return 0;
 }
 
 gb_core_t *gbf_loop_core(gbf_loop *l)
 {
     return l->gb;
+}
+
+gb_sgb_t *gbf_loop_sgb(gbf_loop *l)
+{
+    return is_sgb(l) ? &l->sgb : NULL;
 }
 
 int gbf_loop_set_model(gbf_loop *l, gb_model model)
@@ -292,8 +363,13 @@ gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
         (void)gb_init(l->gb, l->core_size, l->next_model, &l->gb);
         (void)gb_load_rom(l->gb, rom, rom_size);
         l->model = l->next_model;
+        /* Every model's rate is one the module takes at 48 kHz. */
+        (void)gb_audio_set_clock_rate(&l->audio, gb_clock_rate(l->model));
     }
     (void)gb_load_boot_rom(l->gb, boot_rom, boot_size);
+    l->rom = rom;
+    l->rom_size = rom_size;
+    l->boot = boot_rom != NULL;
     /* A new ROM starts the module afresh, its values at 0 as the core's
      * (gb_audio_reset(), before gb_reset()), and the rewind buffer empty:
      * its states hold the previous ROM. */
@@ -302,7 +378,6 @@ gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
     memset(l->fed, 0, sizeof l->fed);
     l->frames_seen = 0;
     l->rumble_seen = 0;
-    clear_frame(l->frames[l->drawing]);
     gbf_loop_reset(l);
     if (l->rewind_enabled)
         gbf_rewind_clear(&l->rewind);
@@ -312,6 +387,7 @@ gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
 void gbf_loop_reset(gbf_loop *l)
 {
     uint64_t timeline = gbf_loop_timeline(l);
+    uint8_t held[GB_SGB_PLAYERS_MAX];
     unsigned w;
 
     lend(l);
@@ -325,6 +401,27 @@ void gbf_loop_reset(gbf_loop *l)
     }
     l->rumble_on = 0;
     gb_reset(l->gb);
+    /* The console starts with the Game Boy, its 106 held frames included
+     * (gb_sgb.h). With no boot ROM to send the header over the wire, the
+     * library gets it by hand (docs/research/phase-13.md, D9). */
+    memcpy(held, l->sgb.buttons, sizeof held);
+    gb_sgb_reset(&l->sgb);
+    if (is_sgb(l)) {
+        /* The controllers stay as they are held, as the core's buttons
+         * do (gb.h) and SameBoy's keys (GB_reset_internal() leaves its
+         * unsaved section alone, Core/gb.c:1715). */
+        for (w = 0; w < GB_SGB_PLAYERS_MAX; w++)
+            gb_sgb_set_buttons(&l->sgb, w, held[w]);
+        /* The frames handed over while the console holds the CPU are
+         * ones the core never wrote, and the library's pictures start
+         * again with it. */
+        clear_frame(l->frames[l->drawing]);
+        clear_frame(l->frames[l->complete]);
+        l->sgb_seen = 0;
+        if (!l->boot && l->rom_size >= 0x0104u + GB_SGB_HEADER_SIZE)
+            gb_sgb_set_header(&l->sgb, l->rom + 0x0104u);
+        gb_icd_set_joyp(l->gb, gb_sgb_lines(&l->sgb));
+    }
     l->offset = timeline - gb_clock_count(l->gb);
     l->rumble_last = gb_clock_count(l->gb);
     /* The player's pause ends, as SameBoy's Mod+R ends it
@@ -338,6 +435,7 @@ gb_status gbf_loop_reset_boot(gbf_loop *l, const uint8_t *boot_rom,
     if (boot_rom != NULL && boot_size != GB_DMG_BOOT_ROM_SIZE)
         return GB_ERR_BAD_ROM;
     (void)gb_load_boot_rom(l->gb, boot_rom, boot_size);
+    l->boot = boot_rom != NULL;
     gbf_loop_reset(l);
     return GB_OK;
 }
@@ -354,7 +452,7 @@ static void step_frame(gbf_loop *l)
         gb_get_cpu_regs(l->gb, &regs);
         if (l->host.boundary(l->host.user, regs.pc, gb_clock_count(l->gb),
                              &pressed))
-            gb_set_joypad(l->gb, pressed);
+            gbf_loop_set_joypad(l, pressed);
         if (gb_step(l->gb) == 0u)
             break;
     }
@@ -363,17 +461,37 @@ static void step_frame(gbf_loop *l)
 uint32_t gbf_loop_frame(gbf_loop *l)
 {
     uint64_t start = gb_clock_count(l->gb);
-    uint64_t end;
+    uint64_t end, before = gbf_loop_timeline(l);
 
     l->rumble_clocks = 0;
     l->rumble_last = start;
-    if (l->host.boundary != NULL)
+    l->frame_ended = 0;
+    if (is_sgb(l) && gb_sgb_holds_cpu(&l->sgb)) {
+        /* No core runs (SameBoy GB_run(), Core/gb.c:1197-1205): the
+         * frame's time passes on the timeline alone. */
+        l->offset += GB_CLOCKS_PER_FRAME;
+        l->frame_ended = 1;
+    } else if (l->host.boundary != NULL) {
         step_frame(l);
-    else
+    } else {
         (void)gb_run_frame(l->gb);
+    }
     end = gb_clock_count(l->gb);
     gb_audio_advance(&l->audio, end + l->offset);
     flush_samples(l);
+    if (is_sgb(l) && l->frame_ended) {
+        /* After the step in which the frame ended (gb_sgb.h), and after
+         * the frame's samples: SameBoy counts its start where it renders
+         * the picture, at the frame's end (GB_sgb_render(), Core/sgb.c:
+         * 590), so the frame whose picture is the first shown is still
+         * silent. */
+        l->sgb_complete ^= 1u;
+        gb_sgb_frame(&l->sgb, l->sgb_pictures[l->sgb_complete]);
+        if (l->sgb_seen < 2u)
+            l->sgb_seen++;
+        if (l->host.frame != NULL)
+            l->host.frame(l->host.user, l->frames[l->complete]);
+    }
     if (l->rumble_on && end > l->rumble_last)
         l->rumble_clocks += end - l->rumble_last;
     /* As SameBoy, only for a cartridge whose motor has run (its
@@ -384,7 +502,7 @@ uint32_t gbf_loop_frame(gbf_loop *l)
             (uint32_t)(l->rumble_clocks * GBF_RUMBLE_FULL / (end - start)));
     if (l->rewind_enabled)
         save_snapshot(l);
-    return (uint32_t)(end - start);
+    return (uint32_t)(gbf_loop_timeline(l) - before);
 }
 
 unsigned gbf_loop_rewind(gbf_loop *l, unsigned frames)
@@ -442,9 +560,30 @@ const gb_pixel *gbf_loop_previous_picture(const gbf_loop *l)
 
 /* --- Settings ------------------------------------------------------------- */
 
+const uint16_t *gbf_loop_sgb_picture(const gbf_loop *l)
+{
+    return is_sgb(l) && l->sgb_seen > 0u ? l->sgb_pictures[l->sgb_complete]
+                                         : NULL;
+}
+
+const uint16_t *gbf_loop_sgb_previous_picture(const gbf_loop *l)
+{
+    return is_sgb(l) && l->sgb_seen > 1u ? l->sgb_pictures[!l->sgb_complete]
+                                         : NULL;
+}
+
 void gbf_loop_set_joypad(gbf_loop *l, uint8_t pressed)
 {
-    gb_set_joypad(l->gb, pressed);
+    gb_set_joypad(l->gb, pressed); /* no effect on an SGB model (gb.h) */
+    gbf_loop_set_buttons(l, 0u, pressed);
+}
+
+void gbf_loop_set_buttons(gbf_loop *l, unsigned player, uint8_t pressed)
+{
+    if (!is_sgb(l))
+        return;
+    gb_sgb_set_buttons(&l->sgb, player, pressed);
+    gb_icd_set_joyp(l->gb, gb_sgb_lines(&l->sgb));
 }
 
 void gbf_loop_set_fast_forward(gbf_loop *l, uint8_t speed)

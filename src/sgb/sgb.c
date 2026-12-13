@@ -535,6 +535,11 @@ int gb_sgb_holds_cpu(const gb_sgb_t *s)
     return s->start < START_HELD;
 }
 
+int gb_sgb_shows(const gb_sgb_t *s)
+{
+    return s->start >= START_SHOWN;
+}
+
 /* A transfer (Core/sgb.c:592-640): the screen's cells, 20 to a row, each
  * read as the 16 bytes of a tile whose pixels they are, two bit planes a
  * row. */

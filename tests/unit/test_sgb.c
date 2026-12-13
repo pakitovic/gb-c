@@ -427,11 +427,13 @@ static void started(gb_sgb_t *s)
 
 /* The start (SameBoy GB_run(), Core/gb.c:1197, and GB_sgb_render(),
  * Core/sgb.c:588, 667, counting from -10, gb.c:1755): the CPU is held for
- * 106 frames, and the picture is black until the 210th. */
+ * 106 frames, and the picture is black until the 210th, as the sound is
+ * silent (Core/apu.c:384): gb_sgb_shows() tells a host when both are let
+ * through, the picture of the 210th frame the first. */
 static void test_start(gbt_ctx *t)
 {
     gb_sgb_t s;
-    unsigned i, held = 0u, black = 0u;
+    unsigned i, held = 0u, black = 0u, hidden = 0u;
     size_t p, lit;
 
     gb_sgb_reset(&s);
@@ -442,9 +444,12 @@ static void test_start(gbt_ctx *t)
         for (p = 0, lit = 0; p < PICTURE; p++)
             lit += picture[p] != 0u;
         black += lit == 0u;
+        hidden += !gb_sgb_shows(&s);
+        GBT_CHECK(t, (lit == 0u) == !gb_sgb_shows(&s));
     }
     GBT_CHECK(t, held == 106u);
     GBT_CHECK(t, black == 209u);
+    GBT_CHECK(t, hidden == 209u);
 }
 
 /* The four shades take the colours of the palette the console starts

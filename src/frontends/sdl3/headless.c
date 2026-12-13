@@ -19,7 +19,12 @@
  * condition and no detector: it is a player that hashes. The .sav policy
  * is off (D22): nothing is read or written but the ROM and the boot ROM.
  * --model names the model the core is set up as, the DMG-B when not given
- * (tools/common/model.h; docs/research/phase-12.md, D7).
+ * (tools/common/model.h; docs/research/phase-12.md, D7). On an SGB model
+ * the loop hosts the core with the Super Game Boy library (loop.h): a
+ * frame's digest takes the core's pixels and then the library's 256x224
+ * picture, as gb-romtest's, the 106 frames the console holds the CPU
+ * included, and a state file carries the library's state after the
+ * core's (docs/research/phase-13.md, D15, D20).
  *
  * --input adds one input to the run's input script (tools/common/
  * script.h), which the loop lands at instruction boundaries, as gb-romtest
@@ -96,6 +101,8 @@ typedef struct bench {
 } bench;
 
 static bench state;
+/* The loop, for the frame hook: an SGB's picture is read from it. */
+static gbf_loop *hashed_loop;
 
 static int error(const char *what, const char *arg)
 {
@@ -221,13 +228,20 @@ static size_t queue_never_fills(void *user)
 
 static void on_frame(void *user, const gb_pixel *pixels)
 {
+    static uint16_t both[GB_SGB_SCREEN + GBF_SGB_PIXELS];
     bench *b = user;
+    const uint16_t *picture = gbf_loop_sgb_picture(hashed_loop);
+    size_t count = (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT;
 
-    rt_hashes_frame(&b->hashes, pixels,
-                    (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT);
+    if (picture != NULL) { /* an SGB: the core's frame, then its host's */
+        memcpy(both, pixels, GB_SGB_SCREEN * sizeof both[0]);
+        memcpy(both + GB_SGB_SCREEN, picture, GBF_SGB_PIXELS * sizeof both[0]);
+        pixels = both;
+        count = sizeof both / sizeof both[0];
+    }
+    rt_hashes_frame(&b->hashes, pixels, count);
     if (b->after_on)
-        rt_hashes_frame(&b->after, pixels,
-                        (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT);
+        rt_hashes_frame(&b->after, pixels, count);
 }
 
 static void on_audio_change(void *user, uint64_t clock, gb_audio_what what,
@@ -272,24 +286,26 @@ static void load_extra(void *user, const uint8_t *bytes)
 /* --- Save states ---------------------------------------------------------- */
 
 /* Writes the loop's core to path inside the envelope, for the ROM whose
- * SHA-256 is rom_sha256. Returns 0, or EXIT_ERROR (reported). */
+ * SHA-256 is rom_sha256, and after it an SGB's library (gb_persist.h).
+ * Returns 0, or EXIT_ERROR (reported). */
 static int save_state(gbf_loop *loop, const uint8_t *rom_sha256,
                       const char *path)
 {
     const gb_core_t *gb = gbf_loop_core(loop);
-    size_t size = gb_state_size(gb);
-    uint8_t *file = malloc(GB_PERSIST_STATE_HEADER_SIZE + size);
+    const gb_sgb_t *sgb = gbf_loop_sgb(loop);
+    size_t size = gb_state_size(gb), host = gb_sgb_state_size(sgb);
+    size_t all = GB_PERSIST_STATE_HEADER_SIZE + size + host;
+    uint8_t *file = malloc(all);
     int status = 0;
 
     if (file == NULL)
         return error("out of memory", NULL);
-    if (gb_persist_state_header(rom_sha256, size, file,
-                                GB_PERSIST_STATE_HEADER_SIZE + size)
-            != GB_PERSIST_OK
+    if (gb_persist_state_header(rom_sha256, size, file, all) != GB_PERSIST_OK
         || gb_save_state(gb, file + GB_PERSIST_STATE_HEADER_SIZE, size) != GB_OK
-        || gb_persist_write_file(path, file,
-                                 GB_PERSIST_STATE_HEADER_SIZE + size)
-               != GB_PERSIST_OK)
+        || (sgb != NULL
+            && !gb_sgb_save_state(
+                sgb, file + GB_PERSIST_STATE_HEADER_SIZE + size, host))
+        || gb_persist_write_file(path, file, all) != GB_PERSIST_OK)
         status = error("the state was not saved", path);
     free(file);
     return status;
@@ -300,20 +316,25 @@ static int save_state(gbf_loop *loop, const uint8_t *rom_sha256,
 static int load_state(gbf_loop *loop, const uint8_t *rom_sha256,
                       const char *path)
 {
-    size_t capacity =
-        GB_PERSIST_STATE_HEADER_SIZE + gb_state_size(gbf_loop_core(loop));
+    const gb_sgb_t *sgb = gbf_loop_sgb(loop);
+    size_t capacity = GB_PERSIST_STATE_HEADER_SIZE
+                      + gb_state_size(gbf_loop_core(loop))
+                      + gb_sgb_state_size(sgb);
     uint8_t *file = malloc(capacity);
-    const uint8_t *core_state = NULL;
-    size_t file_size, state_size;
+    const uint8_t *core_state = NULL, *host = NULL;
+    size_t file_size, state_size, host_size = 0;
     int status = 0;
 
     if (file == NULL)
         return error("out of memory", NULL);
+    /* Only an SGB's file has a block after the core's state. */
     if (gb_persist_read_file(path, file, capacity, &file_size) != GB_PERSIST_OK
         || gb_persist_state_open(rom_sha256, file, file_size, &core_state,
-                                 &state_size, NULL, NULL)
+                                 &state_size, sgb != NULL ? &host : NULL,
+                                 sgb != NULL ? &host_size : NULL)
                != GB_PERSIST_OK
-        || gbf_loop_load_state(loop, core_state, state_size) != GB_OK)
+        || gbf_loop_load_state(loop, core_state, state_size, host, host_size)
+               != GB_OK)
         status = error("the state was refused", path);
     free(file);
     return status;
@@ -369,6 +390,7 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
         != 0)
         return error("the core does not run the model",
                      rt_model_name(o->model));
+    hashed_loop = loop;
     rt_hashes_init(&state.hashes);
     if (gbf_loop_load(loop, rom, rom_size, boot, boot_size) != GB_OK)
         return error("the core rejected the ROM or boot ROM", o->rom);
