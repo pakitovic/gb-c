@@ -281,12 +281,16 @@ on:
         default: ''
   # A manual run takes the tier it is asked for: the full one on any
   # branch, or the fast one, to measure it or to repeat a pull request's.
+  # nightly is the full tier run as the nightly run runs it (SameBoy and
+  # the ROM tests in every preset, the 90-minute limit), so a change to
+  # that run can be measured without waiting for the night; on main it
+  # also reports as the nightly run does, so it opens or closes its issue.
   workflow_dispatch:
     inputs:
       tier:
         description: The tier to run
         type: choice
-        options: [full, fast]
+        options: [full, fast, nightly]
         default: full
   # Nightly run on main (scheduled runs always use the default branch), so
   # every target is checked at least once a day (ci-macos.yml runs the
@@ -549,7 +553,7 @@ jobs:
     # gets 90. Those jobs now test one preset each (see the header), 30-38
     # minutes in dev by phase 13; the cross jobs, which run the ROM tests
     # in every preset at night, still need it.
-    timeout-minutes: ${{ github.event_name == 'schedule' && 90 || 60 }}
+    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.tier == 'nightly') && 90 || 60 }}
     defaults:
       run:
         shell: ${{ matrix.shell || 'bash' }}
@@ -570,6 +574,8 @@ jobs:
       # A manual run of the fast tier selects its tests as a pull request
       # does.
       CI_TIER: ${{ needs.changes.outputs.tier }}
+      # The nightly run, or a manual run that asks to be run as one.
+      CI_NIGHTLY: ${{ github.event_name == 'schedule' || inputs.tier == 'nightly' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -737,7 +743,7 @@ jobs:
             # jobs that cannot build it; passing it there too is harmless.
             sameboy_args=
             if [ "$preset" != "${{ matrix.sameboy_preset }}" ] \
-                && [ "$GITHUB_EVENT_NAME" != schedule ]; then
+                && [ "$CI_NIGHTLY" != true ]; then
               sameboy_args=-DGB_SAMEBOY_COMPARE=OFF
             fi
             # ROM tests in one preset only on the cross jobs (see the
@@ -751,7 +757,7 @@ jobs:
             ctest_args=
             long_args=
             if [ -n "${{ matrix.rom_preset }}" ] \
-                && [ "$GITHUB_EVENT_NAME" != schedule ]; then
+                && [ "$CI_NIGHTLY" != true ]; then
               if [ "$preset" != "${{ matrix.rom_preset }}" ]; then
                 ctest_args="-LE ^rom$"
               elif [ "$GITHUB_EVENT_NAME" = pull_request ] \
@@ -768,7 +774,7 @@ jobs:
             shard=
             if [ -n "${{ matrix.sameboy_shard }}" ] \
                 && [ "$preset" = "${{ matrix.sameboy_preset }}" ] \
-                && [ "$GITHUB_EVENT_NAME" != schedule ]; then
+                && [ "$CI_NIGHTLY" != true ]; then
               shard=${{ matrix.sameboy_shard }}
               ctest_args="$ctest_args -LE ^sameboy-compare$"
             fi
@@ -917,14 +923,16 @@ jobs:
 
   # A red run of the full tier on main, or of the nightly run, opens an
   # issue, and a green one closes it (see "Tiers" in the header). On a pull
-  # request the run's own checks say it all.
+  # request the run's own checks say it all. A manual run as the nightly
+  # one reports only on main: on a branch it measures and reports nothing.
   report:
     name: Report
     needs: [format, tidy, build-test, rom-reports]
     # Not for the macOS workflow, which reports nothing.
     if: >-
       always() && inputs.target != 'macos'
-      && (github.event_name == 'push' || github.event_name == 'schedule')
+      && (github.event_name == 'push' || github.event_name == 'schedule'
+          || (inputs.tier == 'nightly' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -939,4 +947,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPORT_JOB: Report
+          # A manual run as the nightly one reports as it.
+          REPORT_EVENT: ${{ inputs.tier == 'nightly' && 'schedule' || github.event_name }}
         run: .github/scripts/report-ci.sh
