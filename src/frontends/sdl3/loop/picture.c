@@ -64,6 +64,12 @@ void gbf_picture_init(gbf_picture *p, gbf_palette_id palette, int blending)
     for (i = 0; i < GBF_PICTURE_COLOURS; i++)
         for (j = 0; j < GBF_PICTURE_COLOURS; j++)
             p->blend[i][j] = mix(p->colour[i], p->colour[j]);
+    /* A level stays itself: (x << 3) | (x >> 2), SameBoy's
+     * scale_channel() (Core/display.c:334-337). */
+    for (i = 0; i < 32u; i++)
+        for (j = 0; j < 32u; j++)
+            p->level[i][j] =
+                (uint8_t)mix_channel((i << 3) | (i >> 2), (j << 3) | (j >> 2));
     p->blending = blending != 0;
 }
 
@@ -83,5 +89,31 @@ void gbf_picture_render(const gbf_picture *p, const gb_pixel *current,
     } else {
         for (i = 0; i < n; i++)
             out[i] = p->colour[index_of(current[i])];
+    }
+}
+
+/* An RGB555 colour, red in bits 4-0 (gb_sgb.h), mixed with another. */
+static uint32_t rgb555(const gbf_picture *p, uint16_t a, uint16_t b)
+{
+    return (uint32_t)p->level[a & 0x1Fu][b & 0x1Fu] << 16
+           | (uint32_t)p->level[(a >> 5) & 0x1Fu][(b >> 5) & 0x1Fu] << 8
+           | p->level[(a >> 10) & 0x1Fu][(b >> 10) & 0x1Fu];
+}
+
+void gbf_picture_render_sgb(const gbf_picture *p, const uint16_t *current,
+                            const uint16_t *previous, int border, uint32_t *out)
+{
+    unsigned left = border ? 0u : GB_SGB_LEFT, top = border ? 0u : GB_SGB_TOP;
+    unsigned width = border ? GB_SGB_WIDTH : (unsigned)GB_SCREEN_WIDTH;
+    unsigned height = border ? GB_SGB_HEIGHT : (unsigned)GB_SCREEN_HEIGHT;
+    unsigned x, y;
+
+    if (!p->blending || previous == NULL)
+        previous = current;
+    for (y = 0; y < height; y++) {
+        size_t row = (size_t)(top + y) * GB_SGB_WIDTH + left;
+
+        for (x = 0; x < width; x++)
+            *out++ = rgb555(p, current[row + x], previous[row + x]);
     }
 }

@@ -299,8 +299,8 @@ const uint16_t *gbf_loop_sgb_previous_picture(const gbf_loop *l);
  * model its first controller. */
 void gbf_loop_set_joypad(gbf_loop *l, uint8_t pressed);
 /* The buttons of controller player (0 to GB_SGB_PLAYERS_MAX - 1) of an
- * SGB; player 0 is gbf_loop_set_joypad(). Ignored for another player on
- * a model that is not an SGB. */
+ * SGB; player 0 is gbf_loop_set_joypad() on every model. Ignored for
+ * another player on a model that is not an SGB. */
 void gbf_loop_set_buttons(gbf_loop *l, unsigned player, uint8_t pressed);
 /* The queue the loop keeps filled and the most it lets wait, in stereo
  * sample frames; settings of the file (D19). A cap less than

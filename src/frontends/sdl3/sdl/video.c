@@ -9,6 +9,13 @@
  * rest is black (P4). No shader, no vsync (D13): the audio queue paces
  * the loop (D6, D19).
  *
+ * A Super Game Boy with "Border" on shows its library's 256x224 picture
+ * instead, and the texture, the logical presentation and the window
+ * follow (layout()); with it off, the Game Boy's 160x144 from the middle
+ * of that picture, in the SGB's colours (docs/research/phase-13.md,
+ * D23). The text and the menu stay over the Game Boy's screen, in the
+ * middle of the border.
+ *
  * The on-screen text uses SDL's own 8x8 font, SDL_RenderDebugText()
  * (D30), drawn in the same 160x144 logical space, so it scales with the
  * picture and a line holds 20 characters: white on a black band at the
@@ -24,6 +31,49 @@
 #define MESSAGE_MS 2000u /* how long a message stays */
 #define TEXT_PX    SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE
 
+/* The window at the options' scale of the picture shown. */
+static void window_size(gbs_app *app)
+{
+    (void)SDL_SetWindowSize(app->window, app->view_w * (int)app->options.scale,
+                            app->view_h * (int)app->options.scale);
+    app->size_owed = 0;
+}
+
+/* Sets the texture, the logical presentation and the window up for the
+ * picture to show now: 256x224 for a Super Game Boy with its border,
+ * else 160x144. Nothing when it is the size already shown; -1, with
+ * the size kept, when the texture cannot be made. */
+static int layout(gbs_app *app)
+{
+    int border =
+        app->have_rom && app->options.border && gbf_loop_sgb(app->loop) != NULL;
+    int w = border ? (int)GB_SGB_WIDTH : GB_SCREEN_WIDTH;
+    int h = border ? (int)GB_SGB_HEIGHT : GB_SCREEN_HEIGHT;
+    SDL_Texture *texture;
+
+    if (w == app->view_w && h == app->view_h)
+        return 0;
+    texture = SDL_CreateTexture(app->renderer, SDL_PIXELFORMAT_XRGB8888,
+                                SDL_TEXTUREACCESS_STREAMING, w, h);
+    if (texture == NULL)
+        return -1;
+    if (app->texture != NULL)
+        SDL_DestroyTexture(app->texture);
+    app->texture = texture;
+    app->view_w = w;
+    app->view_h = h;
+    (void)SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+    (void)SDL_SetRenderLogicalPresentation(
+        app->renderer, w, h, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+    (void)SDL_SetWindowMinimumSize(app->window, w, h);
+    /* A fullscreen window takes the picture's size when it leaves
+     * fullscreen (gbs_video_toggle_fullscreen()). */
+    app->size_owed = 1;
+    if (!(SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN))
+        window_size(app);
+    return 0;
+}
+
 int gbs_video_init(gbs_app *app)
 {
     int scale = (int)app->options.scale;
@@ -32,17 +82,8 @@ int gbs_video_init(gbs_app *app)
             "gb-c", GB_SCREEN_WIDTH * scale, GB_SCREEN_HEIGHT * scale,
             SDL_WINDOW_RESIZABLE, &app->window, &app->renderer))
         return -1;
-    app->texture = SDL_CreateTexture(app->renderer, SDL_PIXELFORMAT_XRGB8888,
-                                     SDL_TEXTUREACCESS_STREAMING,
-                                     GB_SCREEN_WIDTH, GB_SCREEN_HEIGHT);
-    if (app->texture == NULL)
+    if (layout(app) != 0)
         return -1;
-    (void)SDL_SetTextureScaleMode(app->texture, SDL_SCALEMODE_NEAREST);
-    (void)SDL_SetRenderLogicalPresentation(
-        app->renderer, GB_SCREEN_WIDTH, GB_SCREEN_HEIGHT,
-        SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
-    (void)SDL_SetWindowMinimumSize(app->window, GB_SCREEN_WIDTH,
-                                   GB_SCREEN_HEIGHT);
     gbs_video_apply_options(app);
     return 0;
 }
@@ -102,9 +143,12 @@ static const char *current_text(const gbs_app *app)
  * only as wide as its text, in the picture's corner the hud setting
  * names (GBS_HUD_*), 1 pixel from its edge, so that it covers as
  * little of the game as it can; or, with full, on a band across the
- * picture, which covers the menu's rows whole. */
+ * picture, which covers the menu's rows whole. The picture here is the
+ * Game Boy's screen, in the middle of an SGB's border. */
 static void draw_text(gbs_app *app, const char *text, unsigned hud, int full)
 {
+    float ox = (float)(app->view_w - GB_SCREEN_WIDTH) / 2.0f;
+    float oy = (float)(app->view_h - GB_SCREEN_HEIGHT) / 2.0f;
     int top = (hud & GBS_HUD_TOP) != 0u;
     int right = (hud & GBS_HUD_RIGHT) != 0u;
     char lines[3][GB_SCREEN_WIDTH / TEXT_PX + 1];
@@ -131,33 +175,42 @@ static void draw_text(gbs_app *app, const char *text, unsigned hud, int full)
                                  (float)GB_SCREEN_WIDTH);
         float x = right ? (float)GB_SCREEN_WIDTH - w : 0.0f;
         float tx = x + (w - (float)(strlen(lines[i]) * TEXT_PX)) / 2.0f;
-        SDL_FRect band = {x, y - 1.0f, w, (float)(TEXT_PX + 2)};
+        SDL_FRect band = {ox + x, oy + y - 1.0f, w, (float)(TEXT_PX + 2)};
 
         (void)SDL_SetRenderDrawColor(app->renderer, 0, 0, 0, 255);
         (void)SDL_RenderFillRect(app->renderer, &band);
         (void)SDL_SetRenderDrawColor(app->renderer, 255, 255, 255, 255);
-        (void)SDL_RenderDebugText(app->renderer, full ? 2.0f : tx, y, lines[i]);
+        (void)SDL_RenderDebugText(app->renderer, ox + (full ? 2.0f : tx),
+                                  oy + y, lines[i]);
     }
 }
 
 void gbs_video_present(gbs_app *app)
 {
     const gb_pixel *now = app->have_rom ? gbf_loop_picture(app->loop) : NULL;
+    int sgb = app->have_rom && gbf_loop_sgb(app->loop) != NULL;
+    const uint16_t *composed = sgb ? gbf_loop_sgb_picture(app->loop) : NULL;
     const char *text = current_text(app);
 
-    if (now != NULL) {
+    (void)layout(app);
+    if (composed != NULL) {
+        gbf_picture_render_sgb(&app->picture, composed,
+                               gbf_loop_sgb_previous_picture(app->loop),
+                               app->view_w != GB_SCREEN_WIDTH, app->pixels);
+    } else if (now != NULL && !sgb) {
         gbf_picture_render(&app->picture, now,
                            gbf_loop_previous_picture(app->loop), app->pixels);
     } else {
-        /* Nothing drawn yet: an LCD that is off (D29). */
-        uint32_t off = gbf_palette_colour(app->options.palette, 4);
+        /* Nothing drawn yet: an LCD that is off (D29), or the black a
+         * Super Game Boy starts on (phase-13.md, D20). */
+        uint32_t off = sgb ? 0u : gbf_palette_colour(app->options.palette, 4);
         size_t i;
 
         for (i = 0; i < SDL_arraysize(app->pixels); i++)
             app->pixels[i] = off;
     }
     (void)SDL_UpdateTexture(app->texture, NULL, app->pixels,
-                            GB_SCREEN_WIDTH * (int)sizeof app->pixels[0]);
+                            app->view_w * (int)sizeof app->pixels[0]);
     (void)SDL_SetRenderDrawColor(app->renderer, 0, 0, 0, 255);
     (void)SDL_RenderClear(app->renderer);
     (void)SDL_RenderTexture(app->renderer, app->texture, NULL, NULL);
@@ -183,9 +236,14 @@ void gbs_video_toggle_fullscreen(gbs_app *app)
     int full = (SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN) != 0;
 
     (void)SDL_SetWindowFullscreen(app->window, !full);
+    /* Back in a window: the size of a picture that changed meanwhile,
+     * which layout() left alone. */
+    if (full && app->size_owed)
+        window_size(app);
 }
 
-/* The picture as shown (palette and blending, 160x144), as a PNG beside
+/* The picture as shown (palette and blending, 160x144, or an SGB's
+ * colours and its border when it shows one), as a PNG beside
  * the .sav: the ROM's name, the date and time to the millisecond
  * (SDL_SavePNG(), P4). */
 void gbs_video_screenshot(gbs_app *app)
@@ -211,9 +269,9 @@ void gbs_video_screenshot(gbs_app *app)
     (void)snprintf(path, sizeof path, "%.*s-%04d%02d%02d-%02d%02d%02d-%03d.png",
                    (int)len, sav, t.year, t.month, t.day, t.hour, t.minute,
                    t.second, t.nanosecond / 1000000);
-    surface = SDL_CreateSurfaceFrom(
-        GB_SCREEN_WIDTH, GB_SCREEN_HEIGHT, SDL_PIXELFORMAT_XRGB8888,
-        app->pixels, GB_SCREEN_WIDTH * (int)sizeof app->pixels[0]);
+    surface = SDL_CreateSurfaceFrom(app->view_w, app->view_h,
+                                    SDL_PIXELFORMAT_XRGB8888, app->pixels,
+                                    app->view_w * (int)sizeof app->pixels[0]);
     if (surface != NULL) {
         ok = SDL_SavePNG(surface, path);
         SDL_DestroySurface(surface);

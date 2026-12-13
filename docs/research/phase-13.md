@@ -1379,13 +1379,92 @@ the listener hears the same.
 (`gb_sgb_shows()`), the output module 411 of 600, and the SDL3 frontend
 6,180 against its indicative 6,500.
 
-**Left for the next parts.** The SDL3 window does not offer the SGB
-models yet: `loop/model.c` still lists four. The second part adds the
-three models with their boot ROMs, the picture's colours, "Border",
+**Left for the next parts.** The SDL3 window did not offer the SGB
+models at this point: `loop/model.c` listed four. The second part adds
+the three models with their boot ROMs, the picture's colours, "Border",
 players 2 to 4 and the slots' library block; the third D25. The review
 of PR #207's S1 (a script's buttons land at an instruction boundary in
 gb-c and where SameBoy's HLE polls them) stays open for the closing
 review.
+
+## Step 8 as built, second part: the SDL3 window
+
+The second of step 8's three changes: the window offers the SGB models,
+shows their picture, and gives each gamepad its controller.
+
+**The models (D23).** `loop/model.c` lists seven: the four of phase 12 and
+`sgb`, `sgb-pal` and `sgb2`, the benches' names, each paired with its boot
+ROM by the SHA-256 `tests/roms/bootroms.cmake` pins; the two SGBs share
+`sgb_boot.bin` (M2). A row of the menu holds 20 characters with the
+option's name, so the labels are "SGB (NTSC)", "SGB (PAL)" and "SGB2",
+not D23's full names. `frontend-boot-rom@sgb`, `@sgb-pal` and `@sgb2`
+try the digests on the files the build fetched.
+
+**The picture.** `gbf_picture_render_sgb()` (`loop/picture.c`) turns the
+library's RGB555 picture into the window's colours: each 5-bit channel
+becomes `(x << 3) | (x >> 2)`, SameBoy's `scale_channel()`
+(`Core/display.c:334-337`), and frame blending mixes each channel in
+linear light as it does the DMG's shades, from a table of the 32 × 32
+pairs of levels. No palette of the player touches an SGB's picture.
+*A difference from SameBoy's player, of kind (a), its own presentation:*
+SameBoy's frontends apply a colour curve to an SGB by default
+(`scale_channel_with_curve_sgb()`, behind its colour correction setting);
+the player has no such setting and shows the plain levels, which are
+SameBoy's own with the setting off.
+
+**"Border" (D23, D34).** A setting of the file (`border`) and an entry
+of the "Video" page, with SameBoy's border modes for its values
+(`GB_BORDER_NEVER`, `_SGB`, `_ALWAYS`; maintainer's decision,
+2026-12-13): `sgb`, "SGB only", the default, and `off`, "Never", in this
+part; `always`, the borrowed border of D25, comes with the third. With
+`sgb`, an SGB shows the library's 256×224
+picture: the texture, the logical presentation and the window take that
+size when a ROM starts on an SGB model and go back to 160×144 on any
+other (`sdl/video.c`, `layout()`), keeping the window's scale. With
+`off`, the
+Game Boy's 160×144 is cut from the middle of the composed picture, so
+it keeps the SGB's colours, its attributes and `MASK_EN`. The on-screen
+text and the menu stay over the Game Boy's screen, in the middle of the
+border, with the whole picture dimmed behind the menu; a screenshot is
+the picture as shown. Before the library composes its first picture the
+window is black, the colour an SGB starts on (D20).
+
+**Players 2 to 4 (D23).** Each gamepad keeps its own buttons and stick,
+by the slot it took when it was connected. The keyboard and the first
+gamepad are the first controller; the second to fourth gamepads are the
+second to fourth controllers while the game has asked for that many
+(`gb_sgb_players()`, after `MLT_REQ`), through `gbf_loop_set_buttons()`,
+and play as the first otherwise, as every gamepad did before
+(`gbf_pad_player()`, `loop/menu.c`). Hotkeys bound to a gamepad's
+buttons act from any gamepad.
+
+**The slots.** A save-state slot of an SGB holds the library's block
+after the core's (D15) and loads the two as one, through
+`gbf_loop_load_state()` (the review of PR #213, S3).
+
+**Tests.** `test_frontend_model` (the seven values, the boot ROM files),
+`test_frontend_picture` ("SGB colours and border", "SGB blending") and
+`test_frontend_menu` ("gamepads play as the SGB's controllers"). The SDL
+layer itself has no automated test, as since phase 9: it is built by the
+native CI jobs and checked on the maintainer's machine against the
+checklist.
+
+**The review of PR #215.** One blocker, fixed: the window fed every
+controller through `gbf_loop_set_buttons()`, which did nothing on a
+model that is not an SGB, so no button reached a game on the DMG models
+and the MGB; the first controller is now the core's joypad on every
+model (`test_frontend_loop`, "the first controller is the joypad on any
+model"). Its suggestions are applied too: a gamepad unplugged lets go of
+its own buttons only; a window that left fullscreen after the picture
+changed size takes the new size; and after a rewind or a slot load the
+picture before the one shown, which is of another moment, is not blended
+in. One is left for the maintainer's checklist: with a game for two
+players the third and fourth gamepads and the keyboard play as the first
+controller, so the second player needs a second gamepad (how SameBoy's
+SDL frontend deals its joypads was not checked).
+
+**Budget.** The SDL3 frontend has 6,411 lines against its indicative
+6,500.
 
 ## Test lists
 
@@ -1635,3 +1714,4 @@ step 8 (D17). The CGB models join in phase 15 with no further design.
 | D31 | The PPU is caught up before every IDU cycle on every model, as SameBoy's `cycle_oam_bug()`, so the count of clocks since the last frame is kept by SameBoy's stretches; 9 committed state digests of the DMG-B are set again for it, the one exception to the gate's "the committed state digests do not change" | Maintainer, 2026-12-12 |
 | D32 | `ATTR_LIN` with row 18 or column 20 follows SameBoy's flat index inside the map of cells (column 20 is column 0 of the rows 1 to 17); nothing is written past the map | Maintainer, 2026-12-12 |
 | D33 | The library's save state, `src/sgb/state.c`, has a budget row of its own, 150 lines, strict, as the core's `state.c` has; `src/sgb/` keeps its 900 without it | Maintainer, 2026-12-13 |
+| D34 | The player's "Border" has SameBoy's three modes: around an SGB only (the default), always (D25's borrowed border around the other models) and never; D25's and the roadmap's "Border on" is "always" | Maintainer, 2026-12-13 |

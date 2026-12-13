@@ -7,12 +7,13 @@
 
 #include <string.h>
 
-const char *const gbf_model_values[GBF_MODEL_COUNT] = {"dmg-0", "dmg-b",
-                                                       "dmg-c", "mgb"};
-const char *const gbf_model_labels[GBF_MODEL_COUNT] = {"DMG-0", "DMG-B",
-                                                       "DMG-C", "MGB"};
-const gb_model gbf_model_ids[GBF_MODEL_COUNT] = {GB_MODEL_DMG_0, GB_MODEL_DMG_B,
-                                                 GB_MODEL_DMG_C, GB_MODEL_MGB};
+const char *const gbf_model_values[GBF_MODEL_COUNT] = {
+    "dmg-0", "dmg-b", "dmg-c", "mgb", "sgb", "sgb-pal", "sgb2"};
+const char *const gbf_model_labels[GBF_MODEL_COUNT] = {
+    "DMG-0", "DMG-B", "DMG-C", "MGB", "SGB (NTSC)", "SGB (PAL)", "SGB2"};
+const gb_model gbf_model_ids[GBF_MODEL_COUNT] = {
+    GB_MODEL_DMG_0,    GB_MODEL_DMG_B,   GB_MODEL_DMG_C, GB_MODEL_MGB,
+    GB_MODEL_SGB_NTSC, GB_MODEL_SGB_PAL, GB_MODEL_SGB2};
 
 /* The boot ROMs gb-c's tests fetch, with the SHA-256 their sources pin
  * (tests/roms/bootroms.cmake). */
@@ -28,6 +29,12 @@ static const struct {
      "cf053eccb4ccafff9e67339d4e78e98dce7d1ed59be819d2a1ba2232c6fce1c7"},
     {"mgb_boot.bin",
      "a8cb5f4f1f16f2573ed2ecd8daedb9c5d1dd2c30a481f9b179b5d725d95eafe2"},
+    {"sgb_boot.bin",
+     "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360"},
+    {"sgb_boot.bin",
+     "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360"},
+    {"sgb2_boot.bin",
+     "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988"},
 };
 
 /* The index of model in the tables, or GBF_MODEL_COUNT. */

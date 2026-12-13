@@ -107,6 +107,92 @@ static void test_blending_off_or_no_previous_frame(gbt_ctx *t)
     GBT_CHECK(t, out[0] == 0x000000u);
 }
 
+/* An SGB's picture (docs/research/phase-13.md, D23): RGB555, red in bits
+ * 4-0, each channel as SameBoy's scale_channel() (Core/display.c:334-337);
+ * whole with the border, or the 160x144 in its middle; blended per
+ * channel as the shader does. */
+#define SGB_PIXELS ((size_t)GB_SGB_WIDTH * GB_SGB_HEIGHT)
+static uint16_t sgb_now[SGB_PIXELS], sgb_before[SGB_PIXELS];
+static uint32_t sgb_out[SGB_PIXELS + 1u];
+
+static void test_sgb_colours_and_border(gbt_ctx *t)
+{
+    gbf_picture p;
+    size_t i, middle = (size_t)GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT;
+    size_t last = (size_t)(GB_SGB_TOP + GB_SCREEN_HEIGHT - 1u) * GB_SGB_WIDTH
+                  + GB_SGB_LEFT + GB_SCREEN_WIDTH - 1u;
+
+    gbf_picture_init(&p, GBF_PALETTE_DMG, 0);
+    for (i = 0; i < SGB_PIXELS; i++)
+        sgb_now[i] = 0x7FFFu;
+    sgb_now[0] = 0x001Fu;           /* red */
+    sgb_now[1] = 0x03E0u;           /* green */
+    sgb_now[2] = 0x7C00u;           /* blue */
+    sgb_now[3] = 0x0421u;           /* level 1: 8 */
+    sgb_now[4] = 0x8000u | 0x4210u; /* bit 15 is not a colour; level 16 */
+    sgb_now[SGB_PIXELS - 1u] = 0;
+    sgb_now[middle] = 0x001Fu;
+    sgb_now[middle - 1u] = 0x03E0u;
+    sgb_now[last] = 0x7C00u;
+    sgb_now[last + 1u] = 0x03E0u;
+    sgb_out[SGB_PIXELS] = 0xDEADu;
+    gbf_picture_render_sgb(&p, sgb_now, NULL, 1, sgb_out);
+    GBT_CHECK(t, sgb_out[0] == 0xFF0000u);
+    GBT_CHECK(t, sgb_out[1] == 0x00FF00u);
+    GBT_CHECK(t, sgb_out[2] == 0x0000FFu);
+    GBT_CHECK(t, sgb_out[3] == 0x080808u);
+    GBT_CHECK(t, sgb_out[4] == 0x848484u);
+    GBT_CHECK(t, sgb_out[5] == 0xFFFFFFu);
+    GBT_CHECK(t, sgb_out[SGB_PIXELS - 1u] == 0x000000u);
+    GBT_CHECK(t, sgb_out[middle] == 0xFF0000u);
+    GBT_CHECK(t, sgb_out[SGB_PIXELS] == 0xDEADu);
+
+    /* With no border: the middle alone, and nothing written past it. */
+    sgb_out[PIXELS] = 0xBEEFu;
+    gbf_picture_render_sgb(&p, sgb_now, NULL, 0, sgb_out);
+    GBT_CHECK(t, sgb_out[0] == 0xFF0000u);
+    GBT_CHECK(t, sgb_out[1] == 0xFFFFFFu);
+    GBT_CHECK(t, sgb_out[PIXELS - 1u] == 0x0000FFu);
+    GBT_CHECK(t, sgb_out[PIXELS] == 0xBEEFu);
+}
+
+static void test_sgb_blending(gbt_ctx *t)
+{
+    gbf_picture p;
+    unsigned a, b;
+
+    gbf_picture_init(&p, GBF_PALETTE_GREY, 1);
+    for (a = 0; a < 32u; a++) {
+        for (b = 0; b < 32u; b++) {
+            uint32_t x = (a << 3) | (a >> 2), y = (b << 3) | (b >> 2);
+            /* Each channel with another pair of levels. */
+            unsigned a2 = 31u - a, b2 = (b + 7u) & 31u;
+            uint32_t x2 = (a2 << 3) | (a2 >> 2), y2 = (b2 << 3) | (b2 >> 2);
+
+            sgb_now[0] = (uint16_t)(a | a2 << 5 | b << 10);
+            sgb_before[0] = (uint16_t)(b | b2 << 5 | a << 10);
+            gbf_picture_render_sgb(&p, sgb_now, sgb_before, 1, sgb_out);
+            GBT_CHECK(t, sgb_out[0]
+                             == shader_mix(x << 16 | x2 << 8 | y,
+                                           y << 16 | y2 << 8 | x));
+        }
+    }
+    /* Off, or with no previous picture: the current colours. */
+    sgb_now[0] = 0x7FFFu;
+    sgb_before[0] = 0;
+    gbf_picture_render_sgb(&p, sgb_now, NULL, 1, sgb_out);
+    GBT_CHECK(t, sgb_out[0] == 0xFFFFFFu);
+    gbf_picture_init(&p, GBF_PALETTE_GREY, 0);
+    gbf_picture_render_sgb(&p, sgb_now, sgb_before, 1, sgb_out);
+    GBT_CHECK(t, sgb_out[0] == 0xFFFFFFu);
+    /* The blended middle follows the crop too. */
+    gbf_picture_init(&p, GBF_PALETTE_GREY, 1);
+    sgb_before[(size_t)GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT] = 0x7FFFu;
+    sgb_now[(size_t)GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT] = 0;
+    gbf_picture_render_sgb(&p, sgb_now, sgb_before, 0, sgb_out);
+    GBT_CHECK(t, sgb_out[0] == 0xBABABAu);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -115,6 +201,8 @@ int main(void)
         {"blending mixes in linear light", test_blending_mixes_in_linear_light},
         {"blending off or no previous frame",
          test_blending_off_or_no_previous_frame},
+        {"SGB colours and border (phase 13, D23)", test_sgb_colours_and_border},
+        {"SGB blending (phase 13, D23)", test_sgb_blending},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

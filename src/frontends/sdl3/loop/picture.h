@@ -18,6 +18,15 @@
  * pairs, so the blend is a table built when the palette is chosen (with
  * floating point, once), and the per-frame path is a table lookup.
  *
+ * A Super Game Boy's picture comes from its library as RGB555 colours,
+ * 256x224 with the border (include/gb/gb_sgb.h), and no palette of the
+ * player touches it: each 5-bit channel becomes 8 bits as SameBoy's
+ * scale_channel() does with its colour correction off, (x << 3) | (x >> 2)
+ * (Core/display.c:334-337); the curve SameBoy applies otherwise is a
+ * setting of its frontends the player does not have (docs/research/
+ * phase-13.md, D23). Blending mixes each channel the same way, from a
+ * table of the 32 x 32 pairs of levels.
+ *
  * Colours are 0xRRGGBB in a uint32_t, so the SDL layer can upload them as
  * a native-endian XRGB8888 texture.
  */
@@ -25,6 +34,7 @@
 #define GBF_PICTURE_H
 
 #include "gb/gb.h"
+#include "gb/gb_sgb.h"
 
 #include <stdint.h>
 
@@ -47,7 +57,8 @@ typedef enum gbf_palette_id {
 typedef struct gbf_picture {
     uint32_t colour[GBF_PICTURE_COLOURS];
     uint32_t blend[GBF_PICTURE_COLOURS][GBF_PICTURE_COLOURS];
-    int blending; /* nonzero: mix with the previous frame */
+    uint8_t level[32][32]; /* two 5-bit channels mixed, as 8 bits */
+    int blending;          /* nonzero: mix with the previous frame */
 } gbf_picture;
 
 /* Sets up p for palette (GBF_PALETTE_GREY when out of range), with frame
@@ -62,6 +73,14 @@ uint32_t gbf_palette_colour(gbf_palette_id palette, unsigned entry);
  * with previous when blending is on and previous is not NULL. */
 void gbf_picture_render(const gbf_picture *p, const gb_pixel *current,
                         const gb_pixel *previous, uint32_t *out);
+
+/* An SGB's picture (GB_SGB_WIDTH x GB_SGB_HEIGHT RGB555 colours, the
+ * library's) into out, mixed with previous as gbf_picture_render() mixes:
+ * the whole of it with border nonzero, else only the Game Boy's 160x144
+ * in its middle (GB_SGB_LEFT, GB_SGB_TOP), in the SGB's colours. */
+void gbf_picture_render_sgb(const gbf_picture *p, const uint16_t *current,
+                            const uint16_t *previous, int border,
+                            uint32_t *out);
 
 #ifdef __cplusplus
 }

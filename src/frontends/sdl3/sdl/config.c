@@ -19,6 +19,10 @@
  *   scale          window scale, 1 to 8
  *   palette        grey, dmg, mgb or gbl (SameBoy's GB_PALETTE_*)
  *   blending       0 or 1
+ *   border         off or sgb, as SameBoy's border modes: with sgb a
+ *                  Super Game Boy shows its 256x224 picture with the
+ *                  border; with off, only the Game Boy's 160x144 in the
+ *                  SGB's colours (docs/research/phase-13.md, D23, D34)
  *   hud            bottom-left, bottom-right, top-left, top-right or off:
  *                  where the status text goes, or none
  *   volume, mute   0 to 100; 0 or 1
@@ -31,10 +35,11 @@
  *                  cap counted 2^20 bytes) is used as it is, and the
  *                  menu shows its default for it until another is chosen
  *   audio_target, audio_cap   in sample frames at 48 kHz (D19)
- *   model          dmg-0, dmg-b, dmg-c or mgb: the model the core is set
- *                  up as at the next reset or ROM (../loop/model.h;
- *                  docs/research/phase-12.md, D23). Only these four: the
- *                  benches' other names, dmg-a and mgl, name the DMG-B
+ *   model          dmg-0, dmg-b, dmg-c, mgb, sgb, sgb-pal or sgb2: the
+ *                  model the core is set up as at the next reset or ROM
+ *                  (../loop/model.h; docs/research/phase-12.md, D23;
+ *                  phase-13.md, D23). Only these seven: the benches'
+ *                  other names, dmg-a and mgl, name the DMG-B
  *                  and the MGB again, and any other text is the DMG-B,
  *                  which the menu then shows
  *   boot_rom_dir, skip_boot_rom   the folder holding each model's boot
@@ -145,6 +150,7 @@ _Static_assert(GBS_HUD_RIGHT == 1u && GBS_HUD_TOP == 2u && GBS_HUD_OFF == 4u
                    && SDL_arraysize(hud_names) == 5u,
                "hud_names follows the GBS_HUD_* bits");
 static const char *const direction_names[3] = {"dpad", "stick", "both"};
+static const char *const border_names[2] = {"off", "sgb"};
 static const char *const fast_mode_names[2] = {"hold", "toggle"};
 
 const char *gbs_pad_name(int control)
@@ -255,6 +261,7 @@ static int add_defaults(gbf_settings *s)
     added |= ensure(s, "scale", "2");
     added |= ensure(s, "palette", "dmg");
     added |= ensure(s, "blending", "1");
+    added |= ensure(s, "border", "sgb");
     added |= ensure(s, "hud", "bottom-left");
     added |= ensure(s, "volume", "100");
     added |= ensure(s, "mute", "0");
@@ -306,6 +313,8 @@ static void read_options(gbs_app *app)
     o->palette = (gbf_palette_id)pick(gbf_settings_get(s, "palette"),
                                       palette_names, GBF_PALETTE_COUNT, 1);
     o->blending = gbf_settings_get_int(s, "blending", 1, 0, 1) != 0;
+    o->border =
+        pick(gbf_settings_get(s, "border"), border_names, 2, GBS_BORDER_SGB);
     o->hud = pick(gbf_settings_get(s, "hud"), hud_names,
                   (unsigned)SDL_arraysize(hud_names), 0);
     o->volume = (unsigned)gbf_settings_get_int(s, "volume", 100, 0, 100);
@@ -403,8 +412,8 @@ void gbs_config_changed(gbs_app *app, const char *key)
     if (strcmp(key, "scale") == 0 && app->options.scale != old_scale
         && !(SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN))
         (void)SDL_SetWindowSize(app->window,
-                                GB_SCREEN_WIDTH * (int)app->options.scale,
-                                GB_SCREEN_HEIGHT * (int)app->options.scale);
+                                app->view_w * (int)app->options.scale,
+                                app->view_h * (int)app->options.scale);
     else if (strcmp(key, "palette") == 0 || strcmp(key, "blending") == 0)
         gbs_video_apply_options(app);
     else if (strcmp(key, "volume") == 0 || strcmp(key, "mute") == 0)

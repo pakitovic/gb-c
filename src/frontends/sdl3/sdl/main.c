@@ -311,7 +311,8 @@ static void run(gbs_app *app)
             handle_event(app, &e);
         gbs_input_dialog_check(app);
         if (app->have_rom) {
-            gbf_loop_set_joypad(app->loop, gbs_input_buttons(app));
+            for (i = 0; i < GBS_MAX_PADS; i++)
+                gbf_loop_set_buttons(app->loop, i, gbs_input_buttons(app, i));
             frames = gbf_loop_pace(app->loop, MAX_FRAMES_PER_PASS);
             for (i = 0; i < frames; i++)
                 if (gbf_battery_frame(app->battery, gbf_loop_core(app->loop),

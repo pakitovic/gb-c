@@ -114,6 +114,12 @@ typedef enum gbs_directions {
 #define GBS_HUD_TOP   2u
 #define GBS_HUD_OFF   4u
 
+/* When the Super Game Boy's border shows (the border setting), as
+ * SameBoy's GB_BORDER_NEVER and _SGB: never, or around an SGB
+ * (docs/research/phase-13.md, D23, D34). */
+#define GBS_BORDER_OFF 0u
+#define GBS_BORDER_SGB 1u
+
 typedef struct gbs_options {
     gbs_key keys[GBS_ACTION_COUNT];
     int pad[GBS_ACTION_COUNT]; /* a control (GBS_PAD_*), or GBS_PAD_NONE */
@@ -122,6 +128,7 @@ typedef struct gbs_options {
     unsigned scale;  /* window scale, 1-8 */
     gbf_palette_id palette;
     int blending;
+    unsigned border; /* GBS_BORDER_* */
     unsigned hud;    /* GBS_HUD_*: the status text's corner, or none */
     unsigned volume; /* 0-100 */
     int mute;
@@ -157,7 +164,10 @@ typedef struct gbs_app {
     void *rewind_memory;
     size_t rewind_size;
     gbf_picture picture;
-    uint32_t pixels[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT]; /* as shown */
+    uint32_t pixels[GB_SGB_WIDTH * GB_SGB_HEIGHT]; /* as shown */
+    int view_w, view_h; /* the picture shown: 160x144, or 256x224 for an
+                           SGB with its border (video.c) */
+    int size_owed;      /* the window has not taken that picture's size */
 
     /* The cartridge: two buffers, so a failed load keeps the old one */
     uint8_t *rom[2];
@@ -177,7 +187,11 @@ typedef struct gbs_app {
     /* Input */
     uint8_t held_key[GBS_ACTION_COUNT];
     uint8_t held_pad[GBS_ACTION_COUNT];
-    uint8_t stick;            /* GB_BUTTON_* directions from the left stick */
+    /* GB_BUTTON_* bits each gamepad holds, by its slot in pads, and its
+     * left stick's directions: a slot is a controller of an SGB game
+     * that reads several (gbs_input_buttons()). */
+    uint8_t pad_buttons[GBS_MAX_PADS];
+    uint8_t pad_stick[GBS_MAX_PADS];
     unsigned char trigger[2]; /* the triggers pressed (gbf_pad_trigger) */
     int fast, rewinding;      /* the pause is the loop's (gbf_loop_paused()) */
     int fast_latched;         /* fast forward turned on, with fast_toggle */
@@ -229,7 +243,11 @@ void gbs_audio_push(void *user, const int16_t *samples, size_t frames);
 
 /* input.c */
 void gbs_input_event(gbs_app *app, const SDL_Event *e);
-uint8_t gbs_input_buttons(const gbs_app *app);
+/* The buttons held for controller player: 0 is the keyboard and the
+ * first gamepad; 1 to 3 are the second to fourth gamepads while an SGB
+ * game reads that many controllers, which otherwise play as the first
+ * (gbf_pad_player(); docs/research/phase-13.md, D23). */
+uint8_t gbs_input_buttons(const gbs_app *app, unsigned player);
 void gbs_input_rumble(void *user, uint32_t share);
 void gbs_input_quit(gbs_app *app);
 /* GBS_MOD_* of SDL's modifiers. */
