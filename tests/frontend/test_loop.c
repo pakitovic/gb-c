@@ -51,6 +51,7 @@ typedef struct host_state {
     int16_t last_left;
     size_t nonzero;   /* sample frames pushed whose left side is not 0 */
     unsigned frames;  /* frame hook calls */
+    size_t written;   /* pixels of the last frame handed that the core wrote */
     uint32_t rumble;  /* the last share reported */
     unsigned rumbles; /* rumble hook calls */
 } host_state;
@@ -76,8 +77,13 @@ static void push(void *user, const int16_t *samples, size_t frames)
 
 static void on_frame(void *user, const gb_pixel *pixels)
 {
-    (void)pixels;
-    ((host_state *)user)->frames++;
+    host_state *h = user;
+    size_t i;
+
+    h->written = 0;
+    for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
+        h->written += pixels[i] != GBF_PIXEL_UNWRITTEN;
+    h->frames++;
 }
 
 static void on_rumble(void *user, uint32_t share)
@@ -1344,8 +1350,73 @@ static void test_an_sgb_with_no_boot_rom_gets_its_header(gbt_ctx *t)
     GBT_CHECK(t, gbf_loop_reset_boot(f.loop, NULL, 0) == GB_OK);
     GBT_CHECK(t, gb_sgb_save_state(gbf_loop_sgb(f.loop), got, size));
     GBT_CHECK(t, memcmp(got, want, size) != 0);
+    /* A load says it too: with a boot ROM no header by hand, and with
+     * none after that, the header again (review of PR #214, S1). */
+    GBT_CHECK(t, gbf_loop_load(f.loop, f.rom, ROM_SIZE, boot, sizeof boot)
+                     == GB_OK);
+    GBT_CHECK(t, gb_sgb_save_state(gbf_loop_sgb(f.loop), got, size));
+    GBT_CHECK(t, memcmp(got, want, size) == 0);
+    GBT_CHECK(t, gbf_loop_load(f.loop, f.rom, ROM_SIZE, NULL, 0) == GB_OK);
+    gb_sgb_set_header(&fresh, f.rom + 0x0104u);
+    GBT_CHECK(t, gb_sgb_save_state(&fresh, want, size));
+    GBT_CHECK(t, gb_sgb_save_state(gbf_loop_sgb(f.loop), got, size));
+    GBT_CHECK(t, memcmp(got, want, size) == 0);
     free(got);
     free(want);
+    fixture_free(&f);
+}
+
+/* A reset or a load starts the console again (review of PR #214, S1 to
+ * S3): the frames handed while it holds the CPU are ones the core never
+ * wrote, not the last one of the game before; the library's pictures are
+ * none until it composes one, and the one of the 210th frame, the first
+ * shown, is not the black one before it; and a button held stays held, as
+ * the core's (gb.h) and SameBoy's keys (Core/gb.c:1715). */
+static void test_an_sgb_starts_again_at_a_reset(gbt_ctx *t)
+{
+    const size_t bytes = (size_t)GB_SGB_WIDTH * GB_SGB_HEIGHT * 2u;
+    fixture f;
+    unsigned i, round;
+
+    if (!GBT_CHECK(t, fixture_new_model(&f, 0, GB_MODEL_SGB_NTSC))) {
+        fixture_free(&f);
+        return;
+    }
+    gbf_loop_set_joypad(f.loop, GB_BUTTON_A);
+    for (round = 0; round < 3u; round++) {
+        const uint16_t *now, *before;
+
+        GBT_CHECK(t, gbf_loop_sgb_picture(f.loop) == NULL);
+        GBT_CHECK(t, gbf_loop_sgb_previous_picture(f.loop) == NULL);
+        (void)gbf_loop_frame(f.loop);
+        GBT_CHECK(t, gbf_loop_sgb_picture(f.loop) != NULL);
+        GBT_CHECK(t, gbf_loop_sgb_previous_picture(f.loop) == NULL);
+        GBT_CHECK(t, f.host.written == 0u);
+        for (i = 1; i < 106u; i++)
+            (void)gbf_loop_frame(f.loop);
+        GBT_CHECK(t, f.host.written == 0u);
+        for (; i < 209u; i++)
+            (void)gbf_loop_frame(f.loop);
+        GBT_CHECK(t, f.host.written != 0u);
+        before = gbf_loop_sgb_picture(f.loop);
+        (void)gbf_loop_frame(f.loop);
+        now = gbf_loop_sgb_picture(f.loop);
+        GBT_CHECK(t, gbf_loop_sgb_previous_picture(f.loop) == before);
+        if (GBT_CHECK(t, now != NULL && before != NULL && now != before)) {
+            static const uint16_t black[GB_SGB_WIDTH * GB_SGB_HEIGHT];
+
+            GBT_CHECK(t, memcmp(before, black, bytes) == 0);
+            GBT_CHECK(t, memcmp(now, black, bytes) != 0);
+        }
+        /* The button of before the reset plays the tone. */
+        (void)gbf_loop_frame(f.loop);
+        GBT_CHECK(t, f.host.last_left != 0);
+        if (round == 0u)
+            gbf_loop_reset(f.loop);
+        else
+            GBT_CHECK(t,
+                      gbf_loop_load(f.loop, f.rom, ROM_SIZE, NULL, 0) == GB_OK);
+    }
     fixture_free(&f);
 }
 
@@ -1402,6 +1473,7 @@ int main(void)
          test_an_sgb_takes_its_buttons_and_hides_its_sound},
         {"an SGB with no boot ROM gets its header",
          test_an_sgb_with_no_boot_rom_gets_its_header},
+        {"an SGB starts again at a reset", test_an_sgb_starts_again_at_a_reset},
         {"an SGB rewinds with its library",
          test_an_sgb_rewinds_with_its_library},
         {"an SGB's state loads core and library as one",

@@ -253,7 +253,8 @@ gb_core_t *gbf_loop_core(gbf_loop *l);
 gb_sgb_t *gbf_loop_sgb(gbf_loop *l);
 
 /* gb_reset(), keeping the audio timeline moving forward; lifts the
- * player's pause (GBF_PAUSE_USER), not the menu's or the dialog's. */
+ * player's pause (GBF_PAUSE_USER), not the menu's or the dialog's. An
+ * SGB's console starts again with it, the buttons held staying held. */
 void gbf_loop_reset(gbf_loop *l);
 
 /* gbf_loop_reset() with the boot ROM given (copied), or none for NULL: a

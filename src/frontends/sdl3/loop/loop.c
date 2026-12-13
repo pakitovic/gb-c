@@ -309,7 +309,7 @@ int gbf_loop_init(gbf_loop *l, void *core_memory, const gbf_host *host,
     l->drawing = 0;
     l->complete = 1;
     clear_frame(l->frames[0]);
-    clear_frame(l->frames[1]); /* handed over while an SGB holds its CPU */
+    clear_frame(l->frames[1]);
     return 0;
 }
 
@@ -377,10 +377,7 @@ gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
     gb_audio_reset(&l->audio, timeline);
     memset(l->fed, 0, sizeof l->fed);
     l->frames_seen = 0;
-    l->sgb_seen = 0;
     l->rumble_seen = 0;
-    clear_frame(l->frames[l->drawing]);
-    clear_frame(l->frames[l->complete]);
     gbf_loop_reset(l);
     if (l->rewind_enabled)
         gbf_rewind_clear(&l->rewind);
@@ -390,6 +387,7 @@ gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
 void gbf_loop_reset(gbf_loop *l)
 {
     uint64_t timeline = gbf_loop_timeline(l);
+    uint8_t held[GB_SGB_PLAYERS_MAX];
     unsigned w;
 
     lend(l);
@@ -406,8 +404,20 @@ void gbf_loop_reset(gbf_loop *l)
     /* The console starts with the Game Boy, its 106 held frames included
      * (gb_sgb.h). With no boot ROM to send the header over the wire, the
      * library gets it by hand (docs/research/phase-13.md, D9). */
+    memcpy(held, l->sgb.buttons, sizeof held);
     gb_sgb_reset(&l->sgb);
     if (is_sgb(l)) {
+        /* The controllers stay as they are held, as the core's buttons
+         * do (gb.h) and SameBoy's keys (GB_reset_internal() leaves its
+         * unsaved section alone, Core/gb.c:1715). */
+        for (w = 0; w < GB_SGB_PLAYERS_MAX; w++)
+            gb_sgb_set_buttons(&l->sgb, w, held[w]);
+        /* The frames handed over while the console holds the CPU are
+         * ones the core never wrote, and the library's pictures start
+         * again with it. */
+        clear_frame(l->frames[l->drawing]);
+        clear_frame(l->frames[l->complete]);
+        l->sgb_seen = 0;
         if (!l->boot && l->rom_size >= 0x0104u + GB_SGB_HEADER_SIZE)
             gb_sgb_set_header(&l->sgb, l->rom + 0x0104u);
         gb_icd_set_joyp(l->gb, gb_sgb_lines(&l->sgb));
