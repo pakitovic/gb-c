@@ -421,7 +421,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 - [ ] The three models, the border, the borrowed border on a DMG model and players 2 to 4 checked on the maintainer's machine against the dossier's checklist.
 - [ ] Dossier review done.
 - [ ] **Held-out** tests run at the end (D24): Mario's Picross, Street Fighter II, Killer Instinct, Mega Man V, Mole Mania and Space Invaders compared with SameBoy's SGB on the composed picture (local, `skipped` in CI); the state round trip on a ROM outside the gate's list; SameSuite's two `sgb/` ROMs on the SGB2 and on the SGB PAL. Failures are analysed by mechanism; debugged tests become normal gate tests.
-- [ ] `src/sgb/` within its 900 lines, the joypad, bus, PPU and `state.c` within theirs, and the SDL3 frontend's size reported against its indicative 6,500 (`AGENTS.md`).
+- [ ] `src/sgb/` within its 900 lines and its `state.c` within 150, the joypad, bus, PPU and `state.c` within theirs, and the SDL3 frontend's size reported against its indicative 6,500 (`AGENTS.md`).
 
 ---
 

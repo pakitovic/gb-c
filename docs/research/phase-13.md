@@ -1251,6 +1251,13 @@ and six of them tried on `state-sgb-ext-test@sgb` turn that red too.
 same bytes, and each refusal. `test_persist_state` gains `open host
 block`. The headless pair across two processes comes with step 8.
 
+**Budget (D33).** The serialiser is 132 lines, and with it the library
+would have gone from 842 to 974 of its 900. It is a part that stands
+apart, as in the core, where `state.c` has a row of its own: the
+maintainer gave `src/sgb/state.c` its own strict row of 150 lines
+(2026-12-13). The library has 842 of 900 with its header, the state 132
+of 150, and the persistence codecs 229 of 300.
+
 ## Test lists
 
 **Gate** (Q5 and Q7 decided: D22, D24)
@@ -1498,3 +1505,4 @@ step 8 (D17). The CGB models join in phase 15 with no further design.
 | D30 | Cases f and g of M3: the core holds the SGB's count of lines, as SameBoy, and its frame on an SGB model ends with the 144th line counted since the vertical reset; the count is a field of the SGB models' state | Maintainer, 2026-12-12 |
 | D31 | The PPU is caught up before every IDU cycle on every model, as SameBoy's `cycle_oam_bug()`, so the count of clocks since the last frame is kept by SameBoy's stretches; 9 committed state digests of the DMG-B are set again for it, the one exception to the gate's "the committed state digests do not change" | Maintainer, 2026-12-12 |
 | D32 | `ATTR_LIN` with row 18 or column 20 follows SameBoy's flat index inside the map of cells (column 20 is column 0 of the rows 1 to 17); nothing is written past the map | Maintainer, 2026-12-12 |
+| D33 | The library's save state, `src/sgb/state.c`, has a budget row of its own, 150 lines, strict, as the core's `state.c` has; `src/sgb/` keeps its 900 without it | Maintainer, 2026-12-13 |
