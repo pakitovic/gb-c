@@ -1165,7 +1165,7 @@ with the LCD off. Five ROMs join the three of the second part:
 transfers, palette numbers with their ninth bit and the bits past it,
 the files 0, 44, 45 and 63, the file and the mask's end that `PAL_SET`
 and `ATTR_SET` carry, the screen changed at once, one and two frames
-after a transfer's command, and a second transfer command before the
+after a transfer's command, and a second transfer command after the
 first one's read), `sgb-border` (both halves of the tiles, a border
 fading in, a second that takes its place, a third sent in the middle of
 the second's fade, entries that are not drawn, colour 0 around the
@@ -1177,8 +1177,12 @@ commands are not taken). `sameboy-compare picture` finds no difference
 from SameBoy's HLE on the SGB and the SGB2 for 300, 470, 470, 450, 680
 and 270 frames, the end of each ROM's table.
 
-**Tests.** `test_sgb` gains four cases (25 in all): `pal_set`,
-`attr_set`, `border` and `titles`. Of 39 single-line changes to the new
+**Tests.** `test_sgb` gains five cases (26 in all): `pal_set`,
+`attr_set`, `border`, `titles` and `transfer_reads`, the last for two
+cases no ROM here takes (review of PR #212, S1, S2): a second transfer
+command before the first one's read, which takes its destination and
+its three frames, and a transfer under a frozen screen, which reads the
+screen and not the picture shown. Of 39 single-line changes to the new
 code, 38 turn a unit case or a comparison red (29 both, 8 only a
 comparison, 1 only a unit case); the one left is equivalent (a fade of
 31 or more leaves every 5-bit channel at 0). The library has 830 of its

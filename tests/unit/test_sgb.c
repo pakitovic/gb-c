@@ -1051,6 +1051,62 @@ static void test_attr_set(gbt_ctx *t)
     }
 }
 
+/* Two things about when and what a transfer reads (review of PR #212,
+ * S1, S2). It reads the screen as the ICD hands it over, not the
+ * picture shown, so a game freezes the screen with MASK_EN, draws its
+ * data and transfers it (Pan Docs, "VRAM Transfers"; Core/sgb.c:592-640
+ * reads screen_buffer, :660-664 keeps the frozen picture apart). And a
+ * second transfer command before the first one's read takes its place,
+ * destination and count of frames both (Core/sgb.c:391-414 set
+ * vram_transfer_countdown and transfer_dest anew). */
+static void test_transfer_reads(gbt_ctx *t)
+{
+    static const uint8_t rows[GB_SGB_PACKET_SIZE] = {0x29u, 0x04u, 0x80u,
+                                                     0xA1u, 0xC2u, 0xE3u};
+    static const uint8_t set[GB_SGB_PACKET_SIZE] = {
+        0x51u, 0x00u, 0x00u, 0x01u, 0x00u, 0x02u, 0x00u, 0xFFu, 0xFFu, 0x40u};
+    gb_sgb_t s;
+    unsigned n, i;
+
+    /* Under a frozen screen: colour k of palette n is n * 4 + k + $100. */
+    coloured(&s);
+    send_packet(&s, rows);
+    send_command(&s, 0xB9u, 0x01u);
+    for (n = 0; n < 0x800u; n++) {
+        data[n * 2u] = (uint8_t)n;
+        data[n * 2u + 1u] = (uint8_t)((n >> 8) + 1u);
+    }
+    send_command(&s, 0x59u, 0x00u);
+    send_data(&s);
+    send_data(&s);
+    send_data(&s);
+    send_packet(&s, set); /* and the mask ends */
+    GBT_CHECK(t, colour(&s, 1u, 1u) == 0x0105u);
+    GBT_CHECK(t, colour(&s, 3u, 3u) == 0x08FFu);
+
+    /* PAL_TRN, a frame, then ATTR_TRN: the palettes get nothing, and
+     * the files what the screen shows at ATTR_TRN's third frame, not
+     * at its second, which is PAL_TRN's third. File f: cell 0 is f & 3,
+     * cell 1 is 3. */
+    coloured(&s);
+    send_command(&s, 0x59u, 0x00u);
+    send_data(&s);
+    send_command(&s, 0xA9u, 0x00u);
+    memset(data, 0, sizeof data);
+    send_data(&s);
+    send_data(&s);
+    for (i = 0; i < 45u; i++)
+        data[i * 90u] = (uint8_t)((i & 3u) << 6 | 0x30u);
+    send_data(&s);
+    send_flat(&s, 1u);
+    send_command(&s, 0xB1u, 0x05u);
+    GBT_CHECK(t, cell(&s, 0u, 0u) == 1u);
+    GBT_CHECK(t, cell(&s, 1u, 0u) == 3u);
+    send_packet(&s, rows);
+    send_packet(&s, set);
+    GBT_CHECK(t, colour(&s, 1u, 1u) == 0x0000u);
+}
+
 /* A pixel of the whole picture. */
 static uint16_t whole_at(unsigned x, unsigned y)
 {
@@ -1250,6 +1306,7 @@ int main(void)
         {"mask", test_mask},
         {"pal_set", test_pal_set},
         {"attr_set", test_attr_set},
+        {"transfer_reads", test_transfer_reads},
         {"border", test_border},
         {"titles", test_titles},
     };
