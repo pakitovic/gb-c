@@ -115,6 +115,25 @@ expect "no full job tests the sanitizers and the plain presets at once" \
                       and (.cross | not));
          (.presets | split(" ")) as $p
          | ($p | index("asan-ubsan") | not) or ($p | length) == 1)'
+# The nightly run compares with SameBoy in every preset, which ran a job of
+# three presets past its 90 minutes (ci.yml, header).
+expect "a native Linux job of the full tier tests one preset" \
+    'all(.[] | select((.tiers | index("full")) and .os == "ubuntu-24.04"
+                      and (.cross | not));
+         .presets | split(" ") | length == 1)'
+expect "both Linux compilers test every plain preset in the full tier" \
+    '[.[] | select((.tiers | index("full")) and .os == "ubuntu-24.04"
+                   and (.cross | not) and (.build_only | not))
+      | {cc, presets}] as $j
+     | all(("gcc", "clang") as $cc | ("dev", "dev-c11", "release") as $p
+           | [$cc, $p];
+           . as [$cc, $p] | any($j[]; .cc == $cc and .presets == $p))'
+# The jobs of a compiler share an SDL cache, which the first to finish
+# saves: one that builds no Debug SDL must not save it for the others.
+expect "a Linux job that builds only Release SDL has a cache of its own" \
+    'all(.[] | select(.sdl3 and .os == "ubuntu-24.04");
+         ((.presets | split(" ")) - ["release", "release-no-hacks"]
+          | length == 0) == (.sdl3_cache == "release"))'
 expect "a build-only preset is one of the job's presets" \
     'all(.[] | select(.build_only);
          (.build_only | split(" ")) - (.presets | split(" ")) | length == 0)'

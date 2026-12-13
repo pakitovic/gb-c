@@ -50,14 +50,16 @@
 #
 # The rest of this header describes the full tier.
 #
-# One job per target (the QEMU targets split theirs into shards, see
-# below). Each job builds and tests several CMake presets one
+# One job per target (the QEMU targets split theirs into shards, and the
+# native Linux ones into a job per preset, see below). Each of the other
+# jobs builds and tests several CMake presets one
 # after another instead of adding matrix axes, so C17 and C11 are both
 # covered on every target without multiplying the number of jobs:
 #
 #   Target                      Model            Presets
 #   Linux x86-64 GCC            LE LP64  signed  dev, dev-c11, asan-ubsan, release
 #   Linux x86-64 Clang          LE LP64  signed  dev, dev-c11, asan-ubsan, release
+#     (a job per preset, and asan-ubsan in two; see below)
 #   Linux x86-64 GCC, no hacks  LE LP64  signed  release-no-hacks
 #   macOS ARM64 Apple Clang     LE LP64  signed  dev, dev-c11, asan-ubsan, release
 #   s390x GCC (QEMU)            BE LP64  unsigned  s390x, s390x-c11, s390x-ubsan
@@ -112,13 +114,21 @@
 # slow runner came back: on pull request 172 (run 48781418929) Linux Clang
 # ran asan-ubsan's tests in 1,005 s and its half of the comparisons in
 # 1,082 s, twice its usual time, and was cut at 45 minutes two seconds
-# after its last test passed. Each Linux compiler therefore has three jobs:
-# one builds and tests dev, dev-c11 and release, and two share asan-ubsan,
+# after its last test passed. Each Linux compiler therefore had three jobs:
+# one built and tested dev, dev-c11 and release, and two share asan-ubsan,
 # each with half of the preset's tests (matrix.shard, below) and a quarter
 # of the comparisons (matrix.sameboy_shard of matrix.sameboy_shards, the
 # checksum modulo 4: GCC's jobs take the first two quarters and Clang's the
 # last two). A red main opens an issue that stops merges, so no job may
-# sit near its limit on an ordinary runner. Every other test of
+# sit near its limit on an ordinary runner. The first of the three then
+# outgrew the nightly run, which compares with SameBoy in every preset: by
+# phase 13 (run 49010991961) Linux GCC took 30 minutes in dev, 30 in
+# dev-c11 and 11 in release, 71 of its 90, and Linux Clang 38 in dev and
+# 38 in dev-c11, and was cut at 90 in release with every test so far
+# passing, twice. dev, dev-c11 and release are therefore a job each
+# (maintainer's decision, 2026-12-13), five jobs a compiler, in every run
+# of the full tier, so the nightly run's longest native job is one preset.
+# Every other test of
 # the preset still runs in both jobs, and a job whose SameBoy fetch failed
 # stops instead of counting its half as skipped. The macOS job,
 # informative on most pull requests, compares in release instead
@@ -523,8 +533,9 @@ jobs:
       # fail without SameBoy;
       # build_only, the presets that are built but run no tests; shard of
       # shards, its share of the tests; rom_preset, the one cross preset
-      # that runs the ROM tests; sdl3, to build the player; and
-      # informative_on_prs.
+      # that runs the ROM tests; sdl3, to build the player, and sdl3_cache,
+      # the name of its SDL cache where it is not the compiler's shared
+      # one; and informative_on_prs.
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.matrix) }}
     # GitHub's default limit is 6 hours. The native jobs took 21-25 minutes
@@ -533,9 +544,11 @@ jobs:
     # asset cache adds the 161 MB SingleStepTests download. Anything slower
     # than this is stuck, not busy.
     # The nightly run compares with SameBoy in every preset, not only in
-    # sameboy_preset, which takes about 50 minutes on the Linux jobs
+    # sameboy_preset, which took about 50 minutes on the Linux jobs
     # (2026-12-07: dev 10, dev-c11 10, asan-ubsan 21.5, then release), so it
-    # gets 90.
+    # gets 90. Those jobs now test one preset each (see the header), 30-38
+    # minutes in dev by phase 13; the cross jobs, which run the ROM tests
+    # in every preset at night, still need it.
     timeout-minutes: ${{ github.event_name == 'schedule' && 90 || 60 }}
     defaults:
       run:
@@ -673,6 +686,11 @@ jobs:
       # by the compiler's version, the pin (cmake/GbSdl3.cmake) and the
       # runner image. A hit needs neither the source nor
       # SDL's Linux packages: the static library links only libm.
+      # The jobs of a compiler share one cache, saved by the first to
+      # finish, so they must all build the same types: a job that builds
+      # only Release names a cache of its own (matrix.sdl3_cache), or it
+      # would save one with no Debug build, which the Debug jobs would hit
+      # and then build SDL on every run without its packages.
       - name: Cache the SDL3 builds
         if: matrix.sdl3
         id: sdl3-cache
@@ -681,7 +699,7 @@ jobs:
           path: |
             ${{ github.workspace }}/.cache/gb-assets/sdl3-*
             !${{ github.workspace }}/.cache/gb-assets/sdl3-*/src
-          key: sdl3-${{ runner.os }}-${{ matrix.cc }}-${{ steps.image.outputs.compiler }}-${{ hashFiles('cmake/GbSdl3.cmake') }}-${{ steps.image.outputs.version }}
+          key: sdl3-${{ runner.os }}-${{ matrix.cc }}${{ matrix.sdl3_cache && format('-{0}', matrix.sdl3_cache) || '' }}-${{ steps.image.outputs.compiler }}-${{ hashFiles('cmake/GbSdl3.cmake') }}-${{ steps.image.outputs.version }}
 
       - name: Install SDL3's Linux build dependencies
         if: >-

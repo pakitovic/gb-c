@@ -121,11 +121,34 @@
     ]
   },
   {
-    "name": "Linux x86-64 GCC",
+    "name": "Linux x86-64 GCC, preset dev",
     "sdl3": true,
     "os": "ubuntu-24.04",
     "cc": "gcc",
-    "presets": "dev dev-c11 release",
+    "presets": "dev",
+    "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "Linux x86-64 GCC, preset dev-c11",
+    "sdl3": true,
+    "os": "ubuntu-24.04",
+    "cc": "gcc",
+    "presets": "dev-c11",
+    "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "Linux x86-64 GCC, preset release",
+    "sdl3": true,
+    "sdl3_cache": "release",
+    "os": "ubuntu-24.04",
+    "cc": "gcc",
+    "presets": "release",
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "tiers": [
       "full"
@@ -164,11 +187,34 @@
     ]
   },
   {
-    "name": "Linux x86-64 Clang",
+    "name": "Linux x86-64 Clang, preset dev",
     "sdl3": true,
     "os": "ubuntu-24.04",
     "cc": "clang",
-    "presets": "dev dev-c11 release",
+    "presets": "dev",
+    "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "Linux x86-64 Clang, preset dev-c11",
+    "sdl3": true,
+    "os": "ubuntu-24.04",
+    "cc": "clang",
+    "presets": "dev-c11",
+    "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "Linux x86-64 Clang, preset release",
+    "sdl3": true,
+    "sdl3_cache": "release",
+    "os": "ubuntu-24.04",
+    "cc": "clang",
+    "presets": "release",
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "tiers": [
       "full"
