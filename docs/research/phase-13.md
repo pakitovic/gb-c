@@ -1124,8 +1124,9 @@ neither does the library. A tile's colour 0 shows the Game Boy's screen
 inside the screen's rectangle and colour 0 of the Game Boy's palettes
 around it; any other colour covers the screen, and the masks blank the
 screen under the border, never the border (`:757-781`). Until a game
-sends a border the library has none (D20): its map is all entries that
-are not drawn, and the picture around the screen is black.
+sends a border the library had none (D20), its map all entries that
+are not drawn and the picture around the screen black; since D37 it
+shows its own ("The default border").
 
 **The palettes by title (D21).** When the header packets say the
 cartridge does not ask for SGB functions, the library looks the 16
@@ -1717,6 +1718,10 @@ black picture and border in place of its animation and no jingle. The
 border stays black until the game sends one. From frame 200 on gb-c's SGB
 is frame for frame SameBoy's.
 
+Amended at closing (D37): the border no longer stays black. The library
+shows a border of its own until the game sends one; the animation and
+the jingle stay out.
+
 ### D21. The built-in palettes by title enter the library (Q4)
 
 Option (a): the table of titles and palettes of the SGB's own program
@@ -1832,7 +1837,7 @@ away from both SameBoy and the hardware.
 | 6 | Where a new border draws nothing SameBoy goes on showing the border before it; the library starts each frame from black | (a) its output buffer is never cleared; what a real SGB shows there is not verified | none on the gate's ROMs | kept; Street Fighter II, which changes its border by stage, is run in the held-out past a change of border, and a difference there reopens it |
 | 7 | `ATTR_LIN` past the map: SameBoy's index runs into the attribute files that follow the map in its struct (D32) | (a) an index past an array | none | kept |
 | 8 | A damaged state: SameBoy clamps the current player when it loads, gb-c refuses the state ("Step 7 as built") | (a) its loader; no hardware has a state | the refusals' unit tests | kept |
-| 9 | The start: SameBoy plays its own jingle over its own animation for 210 frames; gb-c is silent on black (D20) | **(b)** | none | kept as D20 decided: SameBoy's are its own drawing and tune, not Nintendo's, and the true ones come with the Super NES of phase 22 |
+| 9 | The start: SameBoy plays its own jingle over its own animation for 210 frames; gb-c is silent on black (D20). Around a game that sends no border SameBoy shows its author's default border and gb-c the maintainer's (D37) | **(b)** the start; the border is a drawing on both sides, neither Nintendo's, and a console shows one there too | `test_sgb`, "default border (D37)" | kept as D20 decided: SameBoy's are its own drawing and tune, not Nintendo's, and the true ones come with the Super NES of phase 22; the border amended by D37 |
 | 10 | SameBoy skips its high-pass filter while the start hides the sound; gb-c runs it and silences its output | (a); a capacitor does not stop charging, so gb-c is likely the nearer to the hardware, not measured on an SGB | none | kept |
 | 11 | In the 106 frames the CPU is held SameBoy renders no sample; gb-c hands over silence at the model's rate | (a) its split with its frontend; the listener hears the same | none | kept |
 | 12 | SameBoy's frontends apply a colour curve to an SGB by default; the player shows the plain levels | (a) its frontend's presentation; the library's colours are the same | none | kept; a colour correction setting is noted for phase 15, whose CGB needs one of its own |
@@ -1849,6 +1854,40 @@ from the list (PR #217, B1). Rows 17 and 18 are that review's too; they
 change nothing a host or a game can see beyond what D29 already states.
 Two differences of kind (b) stay: the start's (D20) and the batch of
 pixels (16).
+
+## The default border
+
+Found by the maintainer on his checklist (2026-12-13): Tetris, which
+sends no border, sat in the middle of a black 256×224 picture. A Super
+Game Boy shows a border of its own there, and SameBoy its author's
+(`GB_sgb_load_default_data()`, `Core/sgb.c`; `graphics/sgb_border.inc`);
+the black was gb-c's alone, from D20.
+
+**D37.** The library shows a border of its own until the game sends
+one: the one the maintainer drew for gb-cycle, the front of a Game Boy
+with no lettering, on SameBoy's composition and none of its bytes (35
+tiles against 134, another palette; gb-cycle's `sgb/border.rs`, MIT or
+Apache-2.0, transcribed and checked by the SHA-256 of each table). It
+lives in the library, not in a player, so that every frontend shows the
+same picture, in a file of its own that holds only the data,
+`src/sgb/default_border.c`, with a row of its own in `AGENTS.md`
+(maintainer's decisions, 2026-12-13).
+
+- `gb_sgb_reset()` loads it as the border shown. It is not a border the
+  game sent: `gb_sgb_border_changing()` stays 0 and
+  `gb_sgb_border_picture()` has nothing to give, so a model that borrows
+  a border (D25) still gets none from a game that sends none. The
+  game's first border takes its place by the fade of any other.
+- The comparisons with SameBoy keep a black frame on both sides until
+  the game sends a border: the bench takes SameBoy's default border
+  away, as before, and now gb-c's too (`gbc_side.c`), since the two
+  drawings can never match. The digests of the eleven commercial ROMs
+  do not move.
+- The library's state holds the border, so the four committed digests
+  of the SGB models' states move (`tests/roms/state.cmake`); the
+  format does not.
+- The start's black picture, its silence and the 106 held frames stay
+  as D20 has them.
 
 ## Held-out run
 
@@ -1938,7 +1977,7 @@ belongs:
 - An interrupt dispatch's two IDU cycles as one stretch (difference 2):
   until a test shows it.
 
-Sizes, with their headers: the library 880 of 900 and its `state.c` 136
+Sizes, with their headers: the library 880 of 900, its default border 219 of 300 and its `state.c` 136
 of 150; the joypad 248 of 250, the bus 826 of 1,000, the PPU 1,955 of
 4,000, `state.c` 579 of 600, `oam_bug.c` 274 of 400, the output module
 411 of 600; the SDL3 frontend 6,680 lines, over the indicative 6,500 it
@@ -1983,3 +2022,4 @@ lines: `loop/loop.c` 145, `sdl/video.c` 99, `headless.c` 95,
 | D34 | The player's "Border" has SameBoy's three modes: around an SGB only (the default), always (D25's borrowed border around the other models) and never; D25's and the roadmap's "Border on" is "always" | Maintainer, 2026-12-13 |
 | D35 | Every difference from SameBoy noted in this dossier is kept, each with its kind, (a) internal to SameBoy or (b) away from both SameBoy and the hardware ("The differences from SameBoy, one at a time"); a colour correction setting for the player is noted for phase 15, and the ICD's pixels handed over one at a time for phase 22 | Maintainer, 2026-12-13 |
 | D36 | The SDL3 frontend's indicative budget is 7,000 lines: the phase added 719 to the 5,961 of phase 12's closing, spread over 18 files | Maintainer, 2026-12-13 |
+| D37 | The library shows a border of its own, the maintainer's, drawn for gb-cycle, until the game sends one, in a file of data with its own row, `src/sgb/default_border.c`, 300 lines; D20's black border is amended, its start is not ("The default border") | Maintainer, 2026-12-13 |
