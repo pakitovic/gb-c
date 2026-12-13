@@ -237,6 +237,46 @@ foreach(rom_pass IN ITEMS "sgb-border:no difference in the borrowed border"
     sameboy-border "${gb_sc_sgb_boot_dir}/sgb_boot.bin" ${rom})
 endforeach()
 
+# The gate's five commercial ROMs (D24), each from power-on with an input
+# script that plays it (scripts/sgb-*.txt, each with its plan): the
+# composed picture of every frame against SameBoy's HLE SGB, border and
+# palettes included. Local ROMs named by their SHA-256, skipped without
+# GB_LOCAL_ROMS (AGENTS.md, rule 10); the frame counts were fixed on the
+# maintainer's machine ("Closing review").
+if(GB_LOCAL_ROMS STREQUAL "")
+  set(gb_sc_sgb_local "GB_LOCAL_ROMS-is-not-set")
+else()
+  set(gb_sc_sgb_local "${GB_LOCAL_ROMS}")
+endif()
+function(gb_sc_sgb_local_picture name file sha frames)
+  string(REPLACE "_" "-" script "${name}")
+  gb_sc_sgb_test(sgb sameboy_picture_${name}
+    "^no difference in ${frames} frames"
+    sameboy-compare picture --model sgb
+    --boot-rom "${gb_sc_sgb_boot_dir}/sgb_boot.bin"
+    --rom "${gb_sc_sgb_local}/${file}" --rom-sha256 ${sha}
+    --frames ${frames}
+    --input-file "${CMAKE_CURRENT_SOURCE_DIR}/scripts/sgb-${script}.txt")
+  set_property(TEST sameboy_picture_${name}@sgb APPEND PROPERTY
+    LABELS local)
+  set(gb_sc_sgb_tests ${gb_sc_sgb_tests} PARENT_SCOPE)
+endfunction()
+gb_sc_sgb_local_picture(donkey_kong
+  "Donkey Kong (World) (Rev 1) (SGB Enhanced).gb"
+  b490c89efe718633b07381def66ce0ed58a5075aabe40c6e644baf2b408a76f4 6000)
+gb_sc_sgb_local_picture(kirby_dream_land_2
+  "Kirby's Dream Land 2 (USA, Europe) (SGB Enhanced).gb"
+  08ddc36709d551b6c2b768e8280e0213ebe89a5088b34e1cc6c0e14977b8e312 6000)
+gb_sc_sgb_local_picture(pokemon_azul
+  "Pokemon - Edicion Azul (Spain) (SGB Enhanced).gb"
+  31317f74fed2935dfc5fbb6ada766cf8515949c85c6c6e8d32d0f752b85b8f9e 8000)
+gb_sc_sgb_local_picture(wario_blast
+  "Wario Blast Featuring Bomberman! (USA, Europe) (SGB Enhanced).gb"
+  1af2d4b29552fb2cf141955e1d77f8dd99e856b1f04fbff5240d5a1c3c2c41bf 6000)
+gb_sc_sgb_local_picture(tetris
+  "Tetris (W) (V1.1) [!].gb"
+  0d6535aef23969c7e5af2b077acaddb4a445b3d0df7bf34c8acef07b51b015c3 6000)
+
 # The SGB on a PAL Super NES runs the SGB's boot ROM and differs from it
 # only in its rate, which nothing in the core reads but the cartridge
 # clocks: one trace of the boot ROM holds that to SameBoy's PAL model.
