@@ -1449,7 +1449,21 @@ layer itself has no automated test, as since phase 9: it is built by the
 native CI jobs and checked on the maintainer's machine against the
 checklist.
 
-**Budget.** The SDL3 frontend has 6,387 lines against its indicative
+**The review of PR #215.** One blocker, fixed: the window fed every
+controller through `gbf_loop_set_buttons()`, which did nothing on a
+model that is not an SGB, so no button reached a game on the DMG models
+and the MGB; the first controller is now the core's joypad on every
+model (`test_frontend_loop`, "the first controller is the joypad on any
+model"). Its suggestions are applied too: a gamepad unplugged lets go of
+its own buttons only; a window that left fullscreen after the picture
+changed size takes the new size; and after a rewind or a slot load the
+picture before the one shown, which is of another moment, is not blended
+in. One is left for the maintainer's checklist: with a game for two
+players the third and fourth gamepads and the keyboard play as the first
+controller, so the second player needs a second gamepad (how SameBoy's
+SDL frontend deals its joypads was not checked).
+
+**Budget.** The SDL3 frontend has 6,411 lines against its indicative
 6,500.
 
 ## Test lists
