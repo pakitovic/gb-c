@@ -158,8 +158,8 @@
 224997696:a:release
 231739200:right:press
 232020096:right:release
-238761600:right:press
 238761600:start:press
+238761600:right:press
 239042496:start:release
 239463840:a:press
 239744736:a:release
