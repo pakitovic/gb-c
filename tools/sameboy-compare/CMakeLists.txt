@@ -18,6 +18,14 @@ if(MSVC)
   target_compile_definitions(gbsc PUBLIC _CRT_SECURE_NO_WARNINGS)
 endif()
 
+# The SGB synthetic ROMs as files, for tests that run with no SameBoy
+# (make_rom.c).
+add_executable(gbsc-make-rom make_rom.c)
+target_link_libraries(gbsc-make-rom PRIVATE gbsc)
+if(MSVC)
+  target_compile_definitions(gbsc-make-rom PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
 # --- SameBoy ----------------------------------------------------------------
 # SameBoy needs GNU C, so MSVC cannot build it, and the QEMU jobs would add
 # nothing: the tool is a measuring bench, not a portability claim. It is

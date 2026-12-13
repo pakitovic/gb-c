@@ -78,18 +78,30 @@ static unsigned index_of(gb_pixel v)
     return v < GBF_PICTURE_COLOURS ? (unsigned)v : GBF_PICTURE_COLOURS - 1u;
 }
 
+/* The 160x144 picture into rows of stride colours. */
+static void render(const gbf_picture *p, const gb_pixel *current,
+                   const gb_pixel *previous, uint32_t *out, size_t stride)
+{
+    unsigned x, y;
+
+    if (!p->blending || previous == NULL)
+        previous = current;
+    for (y = 0; y < GB_SCREEN_HEIGHT; y++, out += stride) {
+        for (x = 0; x < GB_SCREEN_WIDTH; x++) {
+            size_t i = (size_t)y * GB_SCREEN_WIDTH + x;
+
+            out[x] =
+                current == NULL
+                    ? p->colour[GBF_PICTURE_COLOURS - 1u]
+                    : p->blend[index_of(current[i])][index_of(previous[i])];
+        }
+    }
+}
+
 void gbf_picture_render(const gbf_picture *p, const gb_pixel *current,
                         const gb_pixel *previous, uint32_t *out)
 {
-    size_t i, n = (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT;
-
-    if (p->blending && previous != NULL) {
-        for (i = 0; i < n; i++)
-            out[i] = p->blend[index_of(current[i])][index_of(previous[i])];
-    } else {
-        for (i = 0; i < n; i++)
-            out[i] = p->colour[index_of(current[i])];
-    }
+    render(p, current, previous, out, GB_SCREEN_WIDTH);
 }
 
 /* An RGB555 colour, red in bits 4-0 (gb_sgb.h), mixed with another. */
@@ -116,4 +128,13 @@ void gbf_picture_render_sgb(const gbf_picture *p, const uint16_t *current,
         for (x = 0; x < width; x++)
             *out++ = rgb555(p, current[row + x], previous[row + x]);
     }
+}
+
+void gbf_picture_render_borrowed(const gbf_picture *p, const uint16_t *border,
+                                 const gb_pixel *current,
+                                 const gb_pixel *previous, uint32_t *out)
+{
+    gbf_picture_render_sgb(p, border, NULL, 1, out);
+    render(p, current, previous, out + GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT,
+           GB_SGB_WIDTH);
 }

@@ -128,3 +128,21 @@ gb_headless_test(headless-sgb-ext-test-post-boot@sgb PHASE 13
   MODEL sgb
   BUDGET_FRAMES 460
   LABELS gate model-sgb)
+
+# The borrowed border (docs/research/phase-13.md, D25): on D13's border ROM
+# the border the headless mode borrows on the DMG-B is the one the SGB
+# shows at its 268th frame, once the game's first border has faded in
+# (frames 260 to 274: the ROM then changes the colour around it), and the
+# DMG-B's own digests are those of the run without it
+# (tests/cmake/borrowed_border.cmake). No boot ROM: nothing to skip.
+string(REPLACE ";" "|" gb_bb_emulator "${CMAKE_CROSSCOMPILING_EMULATOR}")
+add_test(NAME headless-borrowed-border
+  COMMAND "${CMAKE_COMMAND}"
+          "-DMAKE_ROM=$<TARGET_FILE:gbsc-make-rom>"
+          "-DHEADLESS=$<TARGET_FILE:gb-headless>"
+          "-DEMULATOR=${gb_bb_emulator}"
+          "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/borrowed-border"
+          -DSGB_FRAMES=268
+          -P "${PROJECT_SOURCE_DIR}/tests/cmake/borrowed_border.cmake")
+set_tests_properties(headless-borrowed-border PROPERTIES
+  LABELS "phase13;rom;gate;active-phase;frontend")

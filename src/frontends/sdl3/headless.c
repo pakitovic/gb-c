@@ -26,6 +26,14 @@
  * included, and a state file carries the library's state after the
  * core's (docs/research/phase-13.md, D15, D20).
  *
+ * --border prints one more line, "border-sha256: " and the digest of a
+ * 256x224 picture's colours around its middle 160x144: on an SGB model,
+ * of the last picture the library composed; on any other, of the border
+ * the player would borrow for the ROM (loop/border.h; phase-13.md, D25),
+ * looked for on a throwaway SGB with no boot ROM before the run, or
+ * "border: none" when the ROM has none. The run's own digests are those
+ * of a run without it: the throwaway core is not the running one.
+ *
  * --input adds one input to the run's input script (tools/common/
  * script.h), which the loop lands at instruction boundaries, as gb-romtest
  * does. --rewind-at F --rewind-frames N goes back N frames once F frames
@@ -55,6 +63,7 @@
  * Exit status: 0 the run ended, 2 usage or configuration error, 77 a ROM
  * or boot ROM is missing (CTest's SKIP_RETURN_CODE).
  */
+#include "loop/border.h"
 #include "loop/loop.h"
 
 #include "hashes.h"
@@ -89,6 +98,7 @@ typedef struct options {
     unsigned long save_at;  /* --save-state-at: the frame */
     const char *save_file;  /* --save-state-at: the file */
     const char *state_file; /* --state */
+    int border;             /* --border */
 } options;
 
 /* What a snapshot keeps besides the core: the script and the digests, and
@@ -135,6 +145,10 @@ static int parse_args(int argc, char **argv, options *o)
         const char *opt = argv[i];
         const char *val;
 
+        if (strcmp(opt, "--border") == 0) { /* the one with no value */
+            o->border = 1;
+            continue;
+        }
         if (i + 1 >= argc)
             return error("missing value", opt);
         val = argv[++i];
@@ -176,7 +190,8 @@ static int parse_args(int argc, char **argv, options *o)
                         "         [--model " RT_MODEL_NAMES "]\n"
                         "         [--input WHEN:BUTTON:press|release]... "
                         "[--rewind-at F --rewind-frames N]\n"
-                        "         [--save-state-at F FILE | --state FILE]\n");
+                        "         [--save-state-at F FILE | --state FILE] "
+                        "[--border]\n");
         return EXIT_ERROR;
     }
     if ((o->rewind_at == 0) != (o->rewind_frames == 0))
@@ -356,6 +371,58 @@ static void print_after(void)
     }
 }
 
+/* --- The border ----------------------------------------------------------- */
+
+/* Prints the digest of a 256x224 picture's colours around its middle
+ * 160x144, two bytes a colour, low first. */
+static int print_border(const uint16_t *picture)
+{
+    uint8_t *bytes = malloc(GBF_SGB_PIXELS * 2u);
+    uint8_t digest[GB_PERSIST_SHA256_SIZE];
+    size_t n = 0, i;
+
+    if (bytes == NULL)
+        return error("out of memory", NULL);
+    for (i = 0; i < GBF_SGB_PIXELS; i++) {
+        size_t x = i % GB_SGB_WIDTH, y = i / GB_SGB_WIDTH;
+
+        if (x >= GB_SGB_LEFT && x < GB_SGB_LEFT + GB_SCREEN_WIDTH
+            && y >= GB_SGB_TOP && y < GB_SGB_TOP + GB_SCREEN_HEIGHT)
+            continue;
+        bytes[n++] = (uint8_t)(picture[i] & 0xFFu);
+        bytes[n++] = (uint8_t)(picture[i] >> 8);
+    }
+    gb_persist_sha256(bytes, n, digest);
+    free(bytes);
+    printf("border-sha256: ");
+    for (i = 0; i < sizeof digest; i++)
+        printf("%02x", digest[i]);
+    printf("\n");
+    return 0;
+}
+
+/* --border on a model that is not an SGB: the border the player would
+ * borrow for this ROM (loop/border.h; D25), on a throwaway loop and core
+ * of its own, with no boot ROM. */
+static int borrow_border(const uint8_t *rom, size_t rom_size)
+{
+    gbf_loop *spare = malloc(sizeof *spare);
+    void *core = malloc(gb_core_size());
+    uint16_t *picture = malloc(GBF_SGB_PIXELS * sizeof *picture);
+    int status = 0;
+
+    if (spare == NULL || core == NULL || picture == NULL)
+        status = error("out of memory", NULL);
+    else if (gbf_border_borrow(spare, core, rom, rom_size, NULL, 0, picture))
+        status = print_border(picture);
+    else
+        printf("border: none\n");
+    free(picture);
+    free(core);
+    free(spare);
+    return status;
+}
+
 /* --- Main ----------------------------------------------------------------- */
 
 static int run(const options *o, const uint8_t *rom, size_t rom_size,
@@ -395,6 +462,11 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
     if (gbf_loop_load(loop, rom, rom_size, boot, boot_size) != GB_OK)
         return error("the core rejected the ROM or boot ROM", o->rom);
     gb_persist_sha256(rom, rom_size, rom_sha256);
+    /* As the player does when the ROM starts: the running loop is not
+     * part of it. */
+    if (o->border && gbf_loop_sgb(loop) == NULL
+        && borrow_border(rom, rom_size) != 0)
+        return EXIT_ERROR;
     if (o->state_file != NULL) {
         if (load_state(loop, rom_sha256, o->state_file) != 0)
             return EXIT_ERROR;
@@ -454,6 +526,9 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
     fputs(text, stdout);
     if (state.after_on)
         print_after();
+    /* --border on an SGB: the border it shows now. */
+    if (o->border && gbf_loop_sgb_picture(loop) != NULL)
+        return print_border(gbf_loop_sgb_picture(loop));
     return 0;
 }
 

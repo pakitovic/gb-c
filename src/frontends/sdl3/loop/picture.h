@@ -82,6 +82,18 @@ void gbf_picture_render_sgb(const gbf_picture *p, const uint16_t *current,
                             const uint16_t *previous, int border,
                             uint32_t *out);
 
+/* A borrowed border (border.h; docs/research/phase-13.md, D25) around
+ * the picture of a model that is not an SGB, GB_SGB_WIDTH x GB_SGB_HEIGHT
+ * into out: border's colours as gbf_picture_render_sgb() gives them, and
+ * in the middle (GB_SGB_LEFT, GB_SGB_TOP) the 160x144 picture as
+ * gbf_picture_render() gives it, palette and blending. Nothing of the
+ * border covers the middle, as SameBoy draws only the tiles around it
+ * (Core/display.c:277-281); a NULL current leaves the middle to the
+ * colour of an LCD that is off. */
+void gbf_picture_render_borrowed(const gbf_picture *p, const uint16_t *border,
+                                 const gb_pixel *current,
+                                 const gb_pixel *previous, uint32_t *out);
+
 #ifdef __cplusplus
 }
 #endif
