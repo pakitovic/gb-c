@@ -1403,7 +1403,7 @@ static void test_an_sgb_starts_again_at_a_reset(gbt_ctx *t)
         now = gbf_loop_sgb_picture(f.loop);
         GBT_CHECK(t, gbf_loop_sgb_previous_picture(f.loop) == before);
         if (GBT_CHECK(t, now != NULL && before != NULL && now != before)) {
-            static const uint16_t black[GB_SGB_WIDTH * GB_SGB_HEIGHT];
+            static const uint16_t black[GB_SGB_WIDTH * GB_SGB_HEIGHT] = {0};
 
             GBT_CHECK(t, memcmp(before, black, bytes) == 0);
             GBT_CHECK(t, memcmp(now, black, bytes) != 0);
