@@ -1468,19 +1468,19 @@ SDL frontend deals its joypads was not checked).
 
 ## Step 8 as built, third part: the borrowed border (D25)
 
+No hardware shows a borrowed border, so SameBoy's is its only reference.
+
 **The library.** `gb_sgb_border_picture()` draws the pending border, the
-one the game sent last, on a 256×224 picture, whole and with no fade, and
-leaves the 160×144 in the middle as it was: SameBoy's `GB_sgb_render()`
-skips the same cells when it draws a borrowed border. It returns 0 and
-draws nothing while no border has been sent. `gb_sgb_border_changing()`
+one the game sent last, on a 256×224 picture, whole and with no fade, as
+SameBoy draws a borrowed one (`Core/display.c:277-303`): the cells of
+the middle 160×144 are left as they were, and every map entry is drawn
+by its low byte, the ones with bits 9-8 set included, which the SGB's
+own picture does not draw (`Core/sgb.c:755`). So on a ROM with such
+entries the borrowed border is not the one the SGB model shows, in
+SameBoy and in gb-c alike: on D13's border ROM, 68 cells. Before any
+border is sent it draws the library's empty one. `gb_sgb_border_changing()`
 says a border is on its way in, SameBoy's `border_animation`, the flag
-`GB_borrow_sgb_border()` waits for (`Core/gb.c:276`). The drawing is the
-library's own, the one its composed picture uses, so the borrowed border
-is, pixel for pixel, the one the SGB model shows: SameBoy's borrowed
-drawing reads the map entry's tile as `tile & 0xFF` where its SGB one
-refuses the entries with bits 9-8 set, a difference inside SameBoy
-between its two drawings, which gb-c does not copy (kind: internal to
-SameBoy's working).
+`GB_borrow_sgb_border()` waits for (`Core/gb.c:276`).
 
 **The loop (`loop/border.c`).** `gbf_border_borrow()` is given spare
 memory for a loop and a core, the ROM and, when the player has one, the
@@ -1490,7 +1490,14 @@ ROM with no input, no sound and no rewind for at most 609 frames,
 SameBoy's 600 counted from where its own start stands when it borrows,
 9 frames into the 106 held, and stops at the first frame a border is
 changing; the border is drawn on a picture cleared to 0 and the memory
-is the caller's again. The running core is never touched.
+is the caller's again. The running core is never touched. Measured on
+the border ROM: SameBoy sees the border after 270 frames, gb-c with the
+boot ROM after 279, the same instant, and with no boot ROM after 251.
+With no boot ROM, as the headless mode and a player without
+`sgb_boot.bin` run, the game therefore has about 28 frames more than
+under SameBoy, which always borrows with the boot ROM: a difference of
+the kind that is internal (a time budget), seen only by a game that
+sends its border in that window.
 
 **The picture.** `gbf_picture_render_borrowed()` puts the border around
 the model's own picture: the border's RGB555 with the SGB's levels, the
@@ -1502,30 +1509,51 @@ the border once per ROM, the first time a picture is shown, with the SGB
 boot ROM of the options' folder if it is there and passes its SHA-256
 and the header by hand otherwise, with no message either way; with a
 border, the window is 256×224 as an SGB's, and with none it stays
-160×144. A reset keeps the border; a new ROM looks again.
+160×144. A reset keeps the border; a new ROM looks again. The search
+runs inside the first presentation, as SameBoy's does in its first
+frame: under a second for a ROM that declares SGB functions and sends
+no border.
 
-**The headless mode.** `gb-headless --border` prints
-`border-sha256:`, the digest of the pixels outside the middle 160×144:
-on an SGB model of the last picture composed, on any other of the border
-borrowed before the run, or `border: none`. The run itself is the one
+**The headless mode.** `gb-headless --border`, on a model that is not an
+SGB, prints `border-sha256:`, the digest of the borrowed border's pixels
+outside the middle 160×144, or `border: none`. The run itself is the one
 with no `--border`.
 
-**Tests.** `test_sgb`, "border apart" (nothing drawn with no border
-sent; the border of a `PCT_TRN` as the composed picture has it; the
-middle untouched; a second `PCT_TRN` changes nothing until its transfer
-is read). `test_frontend_picture`, "borrowed border".
-`test_frontend_border`: the border borrowed, a ROM that sends none, and
-a ROM with no SGB functions, for which the memory lent is not touched. `headless-borrowed-border` (`tests/roms/frontend.cmake`,
-`tests/cmake/borrowed_border.cmake`), on D13's border ROM, written to a
-file by `gbsc-make-rom`: the border borrowed on the DMG-B has the digest
-of the one the SGB shows at its 268th frame, before the ROM changes its
-colour 0, and the DMG-B's frame and audio hashes are those of the run
+**Tests.** `sameboy-border` (`tools/sameboy-compare/border_main.c`)
+compares the border the loop borrows, with the SGB boot ROM and with
+none, with the one SameBoy borrows for its DMG-B, pixel by pixel around
+the screen: `sameboy_border_sgb-border@sgb` (no difference),
+`sameboy_border_sgb-palettes@sgb` (SGB functions and no border: none on
+either) and `sameboy_border_sgb-title-zelda@sgb` (no SGB functions).
+`test_sgb`, "border apart" (the border of a `PCT_TRN` as the composed
+picture has it around the screen, an entry with bit 8 set drawn by its
+low byte, the screen's cells untouched, a second `PCT_TRN` changing
+nothing until its transfer is read). `test_frontend_picture`, "borrowed
+border". `test_frontend_border`: the border borrowed, a ROM that sends
+none, and a ROM with no SGB functions, for which the memory lent is not
+touched. `headless-borrowed-border` (`tests/roms/frontend.cmake`,
+`tests/cmake/borrowed_border.cmake`), on the border ROM written to a
+file by `gbsc-make-rom`: the border borrowed on the DMG-B has the
+committed digest, the one `sameboy-border` holds to SameBoy's, on every
+CI target, and the DMG-B's frame and audio hashes are those of the run
 with no `--border`.
 
-**Budgets.** The library has 875 of 900 lines with its header, its
-`state.c` 136 of 150, and the SDL3 frontend 6,681 lines, over its
+**The review of PR #216.** One blocker, fixed: the border was first
+drawn as the SGB's own picture draws it, without the entries with bits
+9-8 set, which SameBoy's borrowed drawing does draw: 4,352 pixels of the
+border ROM. The library now follows SameBoy there and the comparison
+above holds it. Left as noted by the review: no test fails for another
+bound than 609 frames from 252 up, nor for a border that is not the
+first one, since the bench's ROM sends its border early and only once;
+and the window's part has no automated test, so the maintainer's
+checklist gains three lines: "Border" set to "Always" in the middle of
+a game, a model change with its reset, and a game that declares SGB
+functions and sends no border.
+
+**Budgets.** The library has 880 of 900 lines with its header, its
+`state.c` 136 of 150, and the SDL3 frontend 6,680 lines, over its
 indicative 6,500: reported here for the closing review, where the
-maintainer sets the figure again (`AGENTS.md`).
+maintainer sets the figure again with the count by file (`AGENTS.md`).
 
 ## Test lists
 

@@ -2,9 +2,11 @@
 # (docs/research/phase-13.md, D25; docs/ROADMAP.md, phase 13's gate), on
 # D13's border ROM, written by gbsc-make-rom:
 #
-#   the DMG-B with --border prints the border the player would borrow;
-#   the SGB with --border, at a frame where the game's first border has
-#   faded in and no other has come, prints the same one;
+#   the DMG-B with --border prints the border the player would borrow,
+#   whose digest is the committed one: the border SameBoy borrows for the
+#   ROM, which sameboy_border_sgb-border compares pixel by pixel where
+#   SameBoy is built (tests/sameboy-compare/sgb.cmake), held here on
+#   every CI target;
 #   the DMG-B without --border prints the same frames and audio digests
 #   as with it: the running core is not touched, and the picture inside
 #   the border is its own;
@@ -12,9 +14,9 @@
 #
 #   cmake -DMAKE_ROM=<gbsc-make-rom> -DHEADLESS=<gb-headless>
 #         -DEMULATOR=<cross emulator, | for ;> -DDIR=<scratch folder>
-#         -DSGB_FRAMES=<n> -P borrowed_border.cmake
+#         -DSHA256=<digest> -P borrowed_border.cmake
 
-foreach(var MAKE_ROM HEADLESS DIR SGB_FRAMES)
+foreach(var MAKE_ROM HEADLESS DIR SHA256)
   if(NOT ${var})
     message(FATAL_ERROR "borrowed_border.cmake: ${var} is not set")
   endif()
@@ -56,7 +58,6 @@ _rom(sgb-title-zelda)
 
 _run(plain sgb-border --model dmg-b --budget-frames 300)
 _run(borrowed sgb-border --model dmg-b --budget-frames 300 --border)
-_run(sgb sgb-border --model sgb --budget-frames ${SGB_FRAMES} --border)
 _run(none sgb-title-zelda --model dmg-b --budget-frames 10 --border)
 
 if(plain MATCHES "border-sha256|border: ")
@@ -72,10 +73,9 @@ foreach(pattern "frames-sha256: [0-9a-f]+ \\([0-9]+ frames\\)"
   endif()
 endforeach()
 _line(a "border-sha256: [0-9a-f]+" "${borrowed}")
-_line(b "border-sha256: [0-9a-f]+" "${sgb}")
-if(NOT a STREQUAL b)
-  message(FATAL_ERROR "the border borrowed is not the one the SGB shows:\n"
-                      "${a}\n${b}")
+if(NOT a STREQUAL "border-sha256: ${SHA256}")
+  message(FATAL_ERROR "the border borrowed is not the committed one, "
+                      "${SHA256}:\n${a}")
 endif()
 if(NOT none MATCHES "border: none")
   message(FATAL_ERROR "a ROM with no SGB functions lent a border")

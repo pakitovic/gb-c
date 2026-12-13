@@ -28,7 +28,9 @@ extern "C" {
 /* The frames the throwaway core runs for at most. SameBoy runs 600 with
  * its start counter at -1, 9 frames into the 106 the console holds the
  * CPU for (Core/gb.c:299-301); the library counts all 106, so 609 frames
- * here run the game's CPU for the same 503. */
+ * here run the game's CPU for the same 503. With no boot ROM the game
+ * starts some 28 frames sooner than under SameBoy, which always borrows
+ * with one, and so has that many more. */
 #define GBF_BORDER_FRAMES 609u
 
 /* Looks for the border of the ROM (lent for the call) on a throwaway SGB

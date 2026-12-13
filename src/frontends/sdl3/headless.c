@@ -26,13 +26,13 @@
  * included, and a state file carries the library's state after the
  * core's (docs/research/phase-13.md, D15, D20).
  *
- * --border prints one more line, "border-sha256: " and the digest of a
- * 256x224 picture's colours around its middle 160x144: on an SGB model,
- * of the last picture the library composed; on any other, of the border
- * the player would borrow for the ROM (loop/border.h; phase-13.md, D25),
- * looked for on a throwaway SGB with no boot ROM before the run, or
- * "border: none" when the ROM has none. The run's own digests are those
- * of a run without it: the throwaway core is not the running one.
+ * --border, on a model that is not an SGB, prints one more line,
+ * "border-sha256: " and the digest of the colours, around the middle
+ * 160x144 of a 256x224 picture, of the border the player would borrow
+ * for the ROM (loop/border.h; phase-13.md, D25), looked for on a
+ * throwaway SGB with no boot ROM before the run, or "border: none" when
+ * the ROM has none. The run's own digests are those of a run without it:
+ * the throwaway core is not the running one.
  *
  * --input adds one input to the run's input script (tools/common/
  * script.h), which the loop lands at instruction boundaries, as gb-romtest
@@ -526,9 +526,6 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
     fputs(text, stdout);
     if (state.after_on)
         print_after();
-    /* --border on an SGB: the border it shows now. */
-    if (o->border && gbf_loop_sgb_picture(loop) != NULL)
-        return print_border(gbf_loop_sgb_picture(loop));
     return 0;
 }
 
