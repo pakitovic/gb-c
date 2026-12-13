@@ -1847,13 +1847,16 @@ away from both SameBoy and the hardware.
 | 16 | The ICD's pixels are handed over in one batch of 160 as a line's mode 3 ends; SameBoy hands each over as it leaves the FIFO (`Core/display.c:790-794`; "Step 4 as built"; `icd_pixels()`, `ppu.c`). The pixels, their order and their count are the same, the instant is not | (b) gb-c's own shortcut, not SameBoy's bookkeeping: the LCD's lines carry one pixel per dot to the ICD2. The HLE library reads no clock inside the callback and cannot see it; an LLE host can | none | kept; a task of phase 22, whose bsnes plugin sees it and gives the test that measures it (`docs/ROADMAP.md`) |
 | 17 | A write that changes `LCDC.7` on an SGB lands once, not as SameBoy's three writes ("Step 3 as built, second part") | (a) another route to the same result: SameBoy's PPU idles its first clock after turning on, where gb-c's evaluates `STAT` as the write lands, so the three writes would show an LCD on for a clock that SameBoy's never shows | every SGB comparison and Mooneye `stat_lyc_onoff` on the SGB hold the result equal | not a difference in behaviour; noted |
 | 18 | The ICD's pixels are read from the lent framebuffer, so a host that lends none gets no pixel; SameBoy's callback needs none | (a) the API's contract, not the console's | none | kept, decided before (D29) |
+| 19 | One default border for the three models (D37); SameBoy's carries a "2" on the SGB2 and deletes it on the SGB (`GB_sgb_load_default_data()`, `Core/sgb.c:806-815`), and the two consoles' own borders differ too | (b) artwork only: neither drawing is Nintendo's, and a console's border does tell the SGB from the SGB2 | none | open: put to the maintainer (2026-12-13) |
+| 20 | "Border: Always" on a model that is not an SGB, with a game that sends no border: SameBoy's player shows a built-in border of that model (`load_default_border()`, `Core/gb.c:108`); gb-c keeps the plain 160×144 picture (D25, D37) | (a) a choice of SameBoy's player, with no hardware behind it: no DMG has a border | `test_frontend_border` | open: put to the maintainer (2026-12-13) |
 
 Sixteen went to the maintainer one at a time: the fifteen first, and the
 sixteenth when the independent review of this change found it missing
 from the list (PR #217, B1). Rows 17 and 18 are that review's too; they
 change nothing a host or a game can see beyond what D29 already states.
-Two differences of kind (b) stay: the start's (D20) and the batch of
-pixels (16).
+Rows 19 and 20 came with the default border, from the review of PR
+#218. Differences of kind (b) that stay: the start's (D20), the batch of
+pixels (16) and the default border's drawing (9, 19).
 
 ## The default border
 
@@ -1866,8 +1869,10 @@ the black was gb-c's alone, from D20.
 **D37.** The library shows a border of its own until the game sends
 one: the one the maintainer drew for gb-cycle, the front of a Game Boy
 with no lettering, on SameBoy's composition and none of its bytes (35
-tiles against 134, another palette; gb-cycle's `sgb/border.rs`, MIT or
-Apache-2.0, transcribed and checked by the SHA-256 of each table). It
+tiles against 134, another palette; gb-cycle's
+`crates/gb-core/src/sgb/border.rs` at its commit `fca4fb1f`, MIT or
+Apache-2.0, transcribed and checked by the SHA-256 of each table, given
+below). It
 lives in the library, not in a player, so that every frontend shows the
 same picture, in a file of its own that holds only the data,
 `src/sgb/default_border.c`, with a row of its own in `AGENTS.md`
@@ -1888,6 +1893,26 @@ same picture, in a file of its own that holds only the data,
   format does not.
 - The start's black picture, its silence and the 106 held frames stay
   as D20 has them.
+
+The transcription is repeated from gb-cycle's three tables, each
+written as bytes in the layout the transfers carry: the 16 colours low
+byte first (32 bytes), the 28 rows of 32 map entries low byte first
+(1,792 bytes) and the 35 tiles (1,120 bytes). The same bytes are
+`data[0x800..0x81F]`, `data[0..0x6FF]` and `tiles[0..0x45F]` of the
+border `gb_sgb_default_border()` fills.
+
+| Table | SHA-256 |
+|---|---|
+| Palette | `be8649816b2f718ffb8dbcf595d72adf968d13b70a70a9876f6c05c8903da7cb` |
+| Map | `2ff7fa897ea184df151df57cad8b3366aaf97b776fd077a5a5e866e40090300a` |
+| Tiles | `513344efa7117842e03694aeacbd72b76702aaf12401079999973888032d1420` |
+
+Left for later, from the independent review of this change (PR #218):
+the bench could hand gb-c's default border to SameBoy instead of
+taking both away, so the comparisons would run the border a player
+shows and its fade. The reviewer tried it and every synthetic
+comparison still matched; it moves the eleven commercial digests, which
+are measured on the maintainer's machine, so it is not done here.
 
 ## Held-out run
 
