@@ -101,6 +101,9 @@ enum {
 static const char *const off_on_values[] = {"0", "1"};
 static const char *const off_on_names[] = {"Off", "On"};
 static const char *const on_off_names[] = {"On", "Off"};
+/* SameBoy's border modes (GB_BORDER_NEVER, _SGB). */
+static const char *const border_values[] = {"off", "sgb"};
+static const char *const border_names[] = {"Never", "SGB only"};
 static const char *const palette_values[] = {"grey", "dmg", "mgb", "gbl"};
 /* SameBoy's names, shortened (SDL/gui.c, current_palette()). */
 static const char *const palette_names[] = {"Grey", "Lime", "Olive", "Teal"};
@@ -185,6 +188,8 @@ static const gbf_menu_item video_items[] = {
      .unit = "x"},
     CHOICE("Palette", "palette", palette_values, palette_names, 1),
     CHOICE("Blending", "blending", off_on_values, off_on_names, 1),
+    /* A Super Game Boy's border (docs/research/phase-13.md, D23). */
+    CHOICE("Border", "border", border_values, border_names, 1),
     CHOICE("HUD", "hud", hud_values, hud_names, 0),
     ACTION("Fullscreen", DO_FULLSCREEN),
 };
@@ -690,8 +695,11 @@ int gbs_menu_event(gbs_app *app, const SDL_Event *e)
 
 void gbs_menu_draw(gbs_app *app)
 {
-    SDL_FRect all = {0.0f, 0.0f, (float)GB_SCREEN_WIDTH,
-                     (float)GB_SCREEN_HEIGHT};
+    /* Over the Game Boy's screen, in the middle of an SGB's border
+     * (video.c), with the whole picture dimmed. */
+    SDL_FRect all = {0.0f, 0.0f, (float)app->view_w, (float)app->view_h};
+    float ox = (float)(app->view_w - GB_SCREEN_WIDTH) / 2.0f;
+    float oy = (float)(app->view_h - GB_SCREEN_HEIGHT) / 2.0f;
     char line[GBF_MENU_LINE_SIZE];
     uint64_t now = SDL_GetTicks();
     unsigned row;
@@ -706,8 +714,8 @@ void gbs_menu_draw(gbs_app *app)
     (void)SDL_SetRenderDrawBlendMode(app->renderer, SDL_BLENDMODE_NONE);
     for (row = 0; row < MENU_ROWS; row++) {
         int selected = gbf_menu_line(&app->menu, row, line);
-        float y = (float)(row * TEXT_PX);
-        SDL_FRect band = {0.0f, y, (float)GB_SCREEN_WIDTH, (float)TEXT_PX};
+        float y = oy + (float)(row * TEXT_PX);
+        SDL_FRect band = {ox, y, (float)GB_SCREEN_WIDTH, (float)TEXT_PX};
 
         if (row == 0u) {
             (void)SDL_SetRenderDrawColor(app->renderer, 80, 80, 80, 255);
@@ -720,6 +728,6 @@ void gbs_menu_draw(gbs_app *app)
         } else {
             (void)SDL_SetRenderDrawColor(app->renderer, 255, 255, 255, 255);
         }
-        (void)SDL_RenderDebugText(app->renderer, 0.0f, y, line);
+        (void)SDL_RenderDebugText(app->renderer, ox, y, line);
     }
 }

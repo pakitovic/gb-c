@@ -218,6 +218,14 @@ int gbf_menu_pad_button(const gbf_menu_pad *pad, int button,
 #define GBF_PAD_RELEASE 0x3000
 int gbf_pad_trigger(unsigned char *pressed, int value);
 
+/* The controller the gamepad in slot pad (0 for the first one connected)
+ * plays as, 0 for the first, when the game has asked the Super Game Boy
+ * for players controllers (gb_sgb_players(): 1, 2 or 4; 1 on any other
+ * model): its own while the game reads that many, else the first, so
+ * every gamepad plays a one-player game as it did before phase 13
+ * (docs/research/phase-13.md, D23). */
+unsigned gbf_pad_player(unsigned pad, unsigned players);
+
 #ifdef __cplusplus
 }
 #endif

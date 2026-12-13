@@ -839,6 +839,20 @@ static void test_pad_trigger_hysteresis(gbt_ctx *t)
     GBT_CHECK(t, !gbf_pad_trigger(&pressed, 0) && !pressed);
 }
 
+/* A gamepad past the first plays as its own controller only while the
+ * SGB game reads that many (docs/research/phase-13.md, D23). */
+static void test_pad_player(gbt_ctx *t)
+{
+    unsigned pad;
+
+    for (pad = 0; pad < 4u; pad++) {
+        GBT_CHECK(t, gbf_pad_player(pad, 1) == 0u);
+        GBT_CHECK(t, gbf_pad_player(pad, 2) == (pad < 2u ? pad : 0u));
+        GBT_CHECK(t, gbf_pad_player(pad, 4) == pad);
+    }
+    GBT_CHECK(t, gbf_pad_player(3, 0) == 0u);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -868,6 +882,8 @@ int main(void)
         {"pad select clears", test_pad_select_clears},
         {"selected key", test_selected_key},
         {"pad trigger hysteresis", test_pad_trigger_hysteresis},
+        {"gamepads play as the SGB's controllers (phase 13, D23)",
+         test_pad_player},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

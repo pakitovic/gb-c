@@ -7,7 +7,10 @@
  * its slots (SDL/main.c, handle_pending_command()). It holds the
  * persistence library's envelope (magic, version, the ROM's SHA-256 and the
  * length; include/gb/gb_persist.h) around gb_save_state()'s bytes, and is
- * written atomically, so a crash while saving leaves the old state.
+ * written atomically, so a crash while saving leaves the old state. On a
+ * Super Game Boy the library's state follows the core's in the envelope
+ * (gb_sgb_save_state(); docs/research/phase-13.md, D15), and the two load
+ * as one.
  *
  * Loading goes through the loop (gbf_loop_load_state()), which restores the
  * frontend's side as the rewind does: the framebuffer, callbacks and layers
@@ -26,6 +29,7 @@
 #include "app.h"
 
 #include "gb/gb_persist.h"
+#include "gb/gb_sgb.h"
 
 #include <stdio.h>
 
@@ -45,8 +49,9 @@ static int slot_path(gbs_app *app, unsigned slot, char *path, size_t size)
 void gbs_save_state(gbs_app *app, unsigned slot)
 {
     const gb_core_t *gb = gbf_loop_core(app->loop);
-    size_t size = gb_state_size(gb);
-    size_t file_size = GB_PERSIST_STATE_HEADER_SIZE + size;
+    const gb_sgb_t *sgb = gbf_loop_sgb(app->loop);
+    size_t size = gb_state_size(gb), host = gb_sgb_state_size(sgb);
+    size_t file_size = GB_PERSIST_STATE_HEADER_SIZE + size + host;
     char path[GBS_PATH];
     char text[32];
     uint8_t *file;
@@ -65,6 +70,9 @@ void gbs_save_state(gbs_app *app, unsigned slot)
     if (gb_persist_state_header(app->rom_sha256, size, file, file_size)
             != GB_PERSIST_OK
         || gb_save_state(gb, file + GB_PERSIST_STATE_HEADER_SIZE, size) != GB_OK
+        || (sgb != NULL
+            && !gb_sgb_save_state(
+                sgb, file + GB_PERSIST_STATE_HEADER_SIZE + size, host))
         || gb_persist_write_file(path, file, file_size) != GB_PERSIST_OK) {
         gbs_error(app, "Cannot write\nthe state");
     } else {
@@ -79,10 +87,12 @@ void gbs_load_state(gbs_app *app, unsigned slot)
     /* Room for a state of another ROM with up to 128 KiB more cartridge
      * RAM, the largest a header declares, so the envelope can call it
      * another ROM rather than too large (review of PR #161, S3). */
+    const gb_sgb_t *sgb = gbf_loop_sgb(app->loop);
     size_t capacity = GB_PERSIST_STATE_HEADER_SIZE
-                      + gb_state_size(gbf_loop_core(app->loop)) + 0x20000u;
-    const uint8_t *state = NULL;
-    size_t file_size = 0, state_size = 0;
+                      + gb_state_size(gbf_loop_core(app->loop)) + 0x20000u
+                      + gb_sgb_state_size(sgb);
+    const uint8_t *state = NULL, *host = NULL;
+    size_t file_size = 0, state_size = 0, host_size = 0;
     gb_persist_status s;
     char path[GBS_PATH];
     char text[32];
@@ -102,7 +112,8 @@ void gbs_load_state(gbs_app *app, unsigned slot)
     s = gb_persist_read_file(path, file, capacity, &file_size);
     if (s == GB_PERSIST_OK)
         s = gb_persist_state_open(app->rom_sha256, file, file_size, &state,
-                                  &state_size, NULL, NULL);
+                                  &state_size, sgb != NULL ? &host : NULL,
+                                  sgb != NULL ? &host_size : NULL);
     if (s == GB_PERSIST_NOT_FOUND) {
         (void)snprintf(text, sizeof text, "No state %u", slot);
         gbs_error(app, text);
@@ -114,7 +125,8 @@ void gbs_load_state(gbs_app *app, unsigned slot)
                       < 0) {
         gbs_error(app, "Cannot write\nthe .sav.bak");
     } else if (s != GB_PERSIST_OK
-               || gbf_loop_load_state(app->loop, state, state_size, NULL, 0u)
+               || gbf_loop_load_state(app->loop, state, state_size, host,
+                                      host_size)
                       != GB_OK) {
         gbs_error(app, "Damaged state\nor other version");
     } else {

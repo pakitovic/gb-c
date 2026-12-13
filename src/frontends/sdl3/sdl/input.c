@@ -4,7 +4,10 @@
  *
  * Every action (app.h, gbs_action) may have a key and a gamepad button
  * (config.c). The Game Boy's eight buttons reach the core once per frame,
- * before it runs, through gbf_loop_set_joypad(); opposite directions held
+ * before it runs, through gbf_loop_set_joypad(), and those of the second
+ * to fourth gamepads through gbf_loop_set_buttons() while a Super Game
+ * Boy game reads that many controllers (docs/research/phase-13.md, D23);
+ * opposite directions held
  * together are passed on as they are, as the DMG's matrix reads them
  * (P5). Fast forward and rewind act while held; the other hotkeys act
  * when pressed.
@@ -280,16 +283,37 @@ static void key_event(gbs_app *app, const SDL_KeyboardEvent *k)
     update_held(app);
 }
 
-static void pad_button(gbs_app *app, int b, int down)
+/* The slot of the gamepad an event names; the first for one not open. */
+static unsigned pad_slot(const gbs_app *app, SDL_JoystickID id)
+{
+    unsigned i;
+
+    for (i = 0; i < GBS_MAX_PADS; i++)
+        if (app->pads[i] != NULL && SDL_GetGamepadID(app->pads[i]) == id)
+            return i;
+    return 0;
+}
+
+static void pad_button(gbs_app *app, unsigned pad, int b, int down)
 {
     unsigned a;
 
     for (a = 0; a < GBS_ACTION_COUNT; a++) {
+        int press;
+
         if (app->options.pad[a] != b)
             continue;
         if (a <= GBS_DOWN && app->options.directions == GBS_DIRECTIONS_STICK)
             continue;
-        int press = down && !app->held_pad[a];
+        if (a < GBS_BUTTON_COUNT) { /* a Game Boy button: this gamepad's */
+            uint8_t bit = (uint8_t)(1u << a);
+
+            app->pad_buttons[pad] =
+                (uint8_t)(down ? app->pad_buttons[pad] | bit
+                               : app->pad_buttons[pad] & ~bit);
+            continue;
+        }
+        press = down && !app->held_pad[a];
 
         /* Held before acting: the menu that an action opens lets go of
          * what is held, this button included, and takes its release. */
@@ -323,9 +347,10 @@ int gbs_input_trigger(gbs_app *app, SDL_GamepadAxis axis, int value, int *down)
 
 /* The left stick with hysteresis: one axis, its two directions; the
  * triggers as buttons. */
-static void pad_axis(gbs_app *app, SDL_GamepadAxis axis, int value)
+static void pad_axis(gbs_app *app, unsigned pad, SDL_GamepadAxis axis,
+                     int value)
 {
-    uint8_t minus, plus;
+    uint8_t minus, plus, stick = app->pad_stick[pad];
     int down;
     int trigger = gbs_input_trigger(app, axis, value, &down);
 
@@ -333,7 +358,7 @@ static void pad_axis(gbs_app *app, SDL_GamepadAxis axis, int value)
         /* Behind the open dialog a press is dropped, as a button's
          * (main.c, handle_event()), and a release still lets go. */
         if (!down || !app->dialog_open)
-            pad_button(app, trigger, down);
+            pad_button(app, pad, trigger, down);
         return;
     }
     if (app->options.directions == GBS_DIRECTIONS_DPAD)
@@ -348,11 +373,20 @@ static void pad_axis(gbs_app *app, SDL_GamepadAxis axis, int value)
         return;
     }
     if (value > STICK_HIGH)
-        app->stick = (uint8_t)((app->stick & ~minus) | plus);
+        stick = (uint8_t)((stick & ~minus) | plus);
     else if (value < -STICK_HIGH)
-        app->stick = (uint8_t)((app->stick & ~plus) | minus);
+        stick = (uint8_t)((stick & ~plus) | minus);
     else if (value < STICK_LOW && value > -STICK_LOW)
-        app->stick = (uint8_t)(app->stick & ~(minus | plus));
+        stick = (uint8_t)(stick & ~(minus | plus));
+    app->pad_stick[pad] = stick;
+}
+
+/* Lets go of what every gamepad holds. */
+static void release_pads(gbs_app *app)
+{
+    SDL_memset(app->held_pad, 0, sizeof app->held_pad);
+    SDL_memset(app->pad_buttons, 0, sizeof app->pad_buttons);
+    SDL_memset(app->pad_stick, 0, sizeof app->pad_stick);
 }
 
 static void pad_added(gbs_app *app, SDL_JoystickID id)
@@ -381,9 +415,8 @@ static void pad_removed(gbs_app *app, SDL_JoystickID id)
         }
     }
     /* What it held is let go. */
-    SDL_memset(app->held_pad, 0, sizeof app->held_pad);
+    release_pads(app);
     SDL_memset(app->trigger, 0, sizeof app->trigger);
-    app->stick = 0;
     update_held(app);
 }
 
@@ -402,10 +435,12 @@ void gbs_input_event(gbs_app *app, const SDL_Event *e)
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
     case SDL_EVENT_GAMEPAD_BUTTON_UP:
-        pad_button(app, (int)e->gbutton.button, e->gbutton.down);
+        pad_button(app, pad_slot(app, e->gbutton.which), (int)e->gbutton.button,
+                   e->gbutton.down);
         break;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-        pad_axis(app, (SDL_GamepadAxis)e->gaxis.axis, e->gaxis.value);
+        pad_axis(app, pad_slot(app, e->gaxis.which),
+                 (SDL_GamepadAxis)e->gaxis.axis, e->gaxis.value);
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         /* Keys released while the window is away never arrive. */
@@ -420,19 +455,24 @@ void gbs_input_event(gbs_app *app, const SDL_Event *e)
 void gbs_input_release(gbs_app *app)
 {
     SDL_memset(app->held_key, 0, sizeof app->held_key);
-    SDL_memset(app->held_pad, 0, sizeof app->held_pad);
-    app->stick = 0;
+    release_pads(app);
     update_held(app);
 }
 
-uint8_t gbs_input_buttons(const gbs_app *app)
+uint8_t gbs_input_buttons(const gbs_app *app, unsigned player)
 {
-    uint8_t pressed = app->stick;
-    unsigned b;
+    const gb_sgb_t *sgb = gbf_loop_sgb(app->loop);
+    unsigned players = sgb != NULL ? gb_sgb_players(sgb) : 1u;
+    uint8_t pressed = 0;
+    unsigned b, pad;
 
-    for (b = 0; b < GBS_BUTTON_COUNT; b++)
-        if (app->held_key[b] || app->held_pad[b])
+    for (b = 0; player == 0u && b < GBS_BUTTON_COUNT; b++)
+        if (app->held_key[b])
             pressed = (uint8_t)(pressed | (1u << b));
+    for (pad = 0; pad < GBS_MAX_PADS; pad++)
+        if (gbf_pad_player(pad, players) == player)
+            pressed = (uint8_t)(pressed | app->pad_buttons[pad]
+                                | app->pad_stick[pad]);
     return pressed;
 }
 

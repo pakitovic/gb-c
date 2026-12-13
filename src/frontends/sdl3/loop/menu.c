@@ -538,3 +538,8 @@ int gbf_pad_trigger(unsigned char *pressed, int value)
         return 0;
     return 1;
 }
+
+unsigned gbf_pad_player(unsigned pad, unsigned players)
+{
+    return pad < players ? pad : 0u;
+}
