@@ -48,9 +48,9 @@
     ]
   },
   {
-    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 1/3",
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 1/4",
     "shard": 1,
-    "shards": 3,
+    "shards": 4,
     "os": "ubuntu-24.04",
     "cross": "powerpc-linux-gnu",
     "cross_qemu": "ppc",
@@ -64,9 +64,9 @@
     ]
   },
   {
-    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 2/3",
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 2/4",
     "shard": 2,
-    "shards": 3,
+    "shards": 4,
     "os": "ubuntu-24.04",
     "cross": "powerpc-linux-gnu",
     "cross_qemu": "ppc",
@@ -80,9 +80,25 @@
     ]
   },
   {
-    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 3/3",
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 3/4",
     "shard": 3,
-    "shards": 3,
+    "shards": 4,
+    "os": "ubuntu-24.04",
+    "cross": "powerpc-linux-gnu",
+    "cross_qemu": "ppc",
+    "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
+    "presets": "ppc32 ppc32-c11 ppc32-ubsan",
+    "rom_preset": "ppc32-ubsan",
+    "abi": "BIG_ENDIAN ILP32 UNSIGNED",
+    "tiers": [
+      "fast",
+      "full"
+    ]
+  },
+  {
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 4/4",
+    "shard": 4,
+    "shards": 4,
     "os": "ubuntu-24.04",
     "cross": "powerpc-linux-gnu",
     "cross_qemu": "ppc",
@@ -279,9 +295,9 @@
     ]
   },
   {
-    "name": "s390x big-endian GCC (QEMU), shard 1/4",
+    "name": "s390x big-endian GCC (QEMU), shard 1/5",
     "shard": 1,
-    "shards": 4,
+    "shards": 5,
     "os": "ubuntu-24.04",
     "cross": "s390x-linux-gnu",
     "cross_qemu": "s390x",
@@ -294,9 +310,9 @@
     ]
   },
   {
-    "name": "s390x big-endian GCC (QEMU), shard 2/4",
+    "name": "s390x big-endian GCC (QEMU), shard 2/5",
     "shard": 2,
-    "shards": 4,
+    "shards": 5,
     "os": "ubuntu-24.04",
     "cross": "s390x-linux-gnu",
     "cross_qemu": "s390x",
@@ -309,9 +325,9 @@
     ]
   },
   {
-    "name": "s390x big-endian GCC (QEMU), shard 3/4",
+    "name": "s390x big-endian GCC (QEMU), shard 3/5",
     "shard": 3,
-    "shards": 4,
+    "shards": 5,
     "os": "ubuntu-24.04",
     "cross": "s390x-linux-gnu",
     "cross_qemu": "s390x",
@@ -324,9 +340,9 @@
     ]
   },
   {
-    "name": "s390x big-endian GCC (QEMU), shard 4/4",
+    "name": "s390x big-endian GCC (QEMU), shard 4/5",
     "shard": 4,
-    "shards": 4,
+    "shards": 5,
     "os": "ubuntu-24.04",
     "cross": "s390x-linux-gnu",
     "cross_qemu": "s390x",
@@ -339,9 +355,24 @@
     ]
   },
   {
-    "name": "ARM 32-bit GCC (QEMU), shard 1/4",
+    "name": "s390x big-endian GCC (QEMU), shard 5/5",
+    "shard": 5,
+    "shards": 5,
+    "os": "ubuntu-24.04",
+    "cross": "s390x-linux-gnu",
+    "cross_qemu": "s390x",
+    "cross_libs": "libc6-dev-s390x-cross libubsan1-s390x-cross",
+    "presets": "s390x s390x-c11 s390x-ubsan",
+    "rom_preset": "s390x-ubsan",
+    "abi": "BIG_ENDIAN LP64 UNSIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "ARM 32-bit GCC (QEMU), shard 1/6",
     "shard": 1,
-    "shards": 4,
+    "shards": 6,
     "os": "ubuntu-24.04",
     "cross": "arm-linux-gnueabihf",
     "cross_qemu": "arm",
@@ -354,9 +385,9 @@
     ]
   },
   {
-    "name": "ARM 32-bit GCC (QEMU), shard 2/4",
+    "name": "ARM 32-bit GCC (QEMU), shard 2/6",
     "shard": 2,
-    "shards": 4,
+    "shards": 6,
     "os": "ubuntu-24.04",
     "cross": "arm-linux-gnueabihf",
     "cross_qemu": "arm",
@@ -369,9 +400,9 @@
     ]
   },
   {
-    "name": "ARM 32-bit GCC (QEMU), shard 3/4",
+    "name": "ARM 32-bit GCC (QEMU), shard 3/6",
     "shard": 3,
-    "shards": 4,
+    "shards": 6,
     "os": "ubuntu-24.04",
     "cross": "arm-linux-gnueabihf",
     "cross_qemu": "arm",
@@ -384,9 +415,39 @@
     ]
   },
   {
-    "name": "ARM 32-bit GCC (QEMU), shard 4/4",
+    "name": "ARM 32-bit GCC (QEMU), shard 4/6",
     "shard": 4,
-    "shards": 4,
+    "shards": 6,
+    "os": "ubuntu-24.04",
+    "cross": "arm-linux-gnueabihf",
+    "cross_qemu": "arm",
+    "cross_libs": "libc6-dev-armhf-cross libubsan1-armhf-cross libasan8-armhf-cross",
+    "presets": "arm32 arm32-c11 arm32-asan-ubsan",
+    "rom_preset": "arm32-asan-ubsan",
+    "abi": "LITTLE_ENDIAN ILP32 UNSIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "ARM 32-bit GCC (QEMU), shard 5/6",
+    "shard": 5,
+    "shards": 6,
+    "os": "ubuntu-24.04",
+    "cross": "arm-linux-gnueabihf",
+    "cross_qemu": "arm",
+    "cross_libs": "libc6-dev-armhf-cross libubsan1-armhf-cross libasan8-armhf-cross",
+    "presets": "arm32 arm32-c11 arm32-asan-ubsan",
+    "rom_preset": "arm32-asan-ubsan",
+    "abi": "LITTLE_ENDIAN ILP32 UNSIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "ARM 32-bit GCC (QEMU), shard 6/6",
+    "shard": 6,
+    "shards": 6,
     "os": "ubuntu-24.04",
     "cross": "arm-linux-gnueabihf",
     "cross_qemu": "arm",

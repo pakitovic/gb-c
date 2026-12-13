@@ -179,8 +179,8 @@
 # ran the ARM job past 45 minutes with every test green; s390x took 26
 # minutes and PowerPC 23, and the s390x nightly run had taken 89.6 of its
 # 90 (run 48084451103). Each cross target is therefore split into jobs
-# that share its tests (matrix.shard of matrix.shards): four for ARM and
-# s390x and three for PowerPC. Every job builds every preset of its
+# that share its tests (matrix.shard of matrix.shards): six for ARM,
+# five for s390x and four for PowerPC. Every job builds every preset of its
 # target and, in each ctest call, lists the tests the call selects and
 # runs its share of that list, by name (.github/scripts/ci-shard.sh), plus
 # the build-mode, machine-model and sanitizer canaries, which all of them
@@ -201,11 +201,25 @@
 # 1,032 s on another the run before, and PowerPC's second shard of two,
 # on a slow one, took 42.7 minutes with every test passing; PowerPC went
 # to three shards and the limit of a push or pull request job to 60
-# minutes, so a slow runner alone does not turn main red. s390x had three
-# shards until phase 13, when its third took 86 of the nightly run's 90
-# minutes (run 49010991961: 19.5 in s390x, 19.5 in s390x-c11 and 46 in
-# s390x-ubsan, against 44 and 55 minutes for the other two), every test
-# passing; it went to four (maintainer's decision, 2026-12-13).
+# minutes, so a slow runner alone does not turn main red.
+#
+# The nightly run, which keeps the ROM tests in every preset, then outgrew
+# those shards. On run 49010991961 the third of s390x's three took 86 of
+# its 90 minutes, and on a manual run as the nightly one, with s390x at
+# four (49077096987, phase 13), ARM's fourth of four was cut at 90,
+# PowerPC's second of three took 88 and s390x's four took 26, 82, 67 and
+# 51, every test passing. Two causes. The weights dated from 2026-12-11
+# and missed the tests registered once per model since; they are taken
+# again from that run. And the rest were dealt every n-th by position, in
+# CTest's order, where the lists repeat with a period (a test once per
+# model, the state- and headless- copies of a ROM), so one shard collected
+# the slow one of each group; they are now dealt in the order of a
+# checksum of their names (ci-shard.sh). On that run's times s390x-ubsan
+# comes to 21-22 minutes a shard over five and ppc32-ubsan to 24-27 over
+# four. The counts went to six, five and four so that a night's shard
+# takes about 45 minutes of its 90, which leaves room for a slow runner
+# and for the phases to come (maintainer's decision for s390x,
+# 2026-12-13).
 #
 # The SDL3 player (src/frontends/sdl3/sdl/, the executable gb-c) is built
 # in every preset of the native jobs, Linux, macOS and Windows
