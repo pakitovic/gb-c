@@ -1,0 +1,44 @@
+# Ashiepaws' (Hacktix) BullyGB, strikethrough and scribbltests (c-sp v7.0,
+# bully/, strikethrough/, scribbltests/), in the order of gb-cycle's report.
+# gb-c does not unpack scribbltests yet (tests/roms/sources.cmake), so no
+# test list registers its ROMs.
+#
+# The format is in tools/rom-report/rom_report.py.
+
+[[family]]
+name = "bully"
+source = "game-boy-test-roms"
+root = "bully/"
+rows = [
+  "bully.gb",
+  { rom = "bully.gb", model = "CGB-D", missing = "missing CGB" },
+]
+
+[[family]]
+name = "strikethrough"
+source = "game-boy-test-roms"
+root = "strikethrough/"
+rows = [
+  "strikethrough.gb",
+  { rom = "strikethrough.gb", model = "CGB-D", missing = "missing CGB" },
+]
+
+[[family]]
+name = "scribbltests"
+source = "game-boy-test-roms"
+root = "scribbltests/"
+rows = [
+  { rom = "lycscx/lycscx.gb", missing = "not registered" },
+  { rom = "lycscx/lycscx.gb", model = "CGB-D", missing = "missing CGB" },
+  { rom = "lycscy/lycscy.gb", missing = "not registered" },
+  { rom = "lycscy/lycscy.gb", model = "CGB-D", missing = "missing CGB" },
+  { rom = "palettely/palettely.gb", missing = "not registered" },
+  { rom = "palettely/palettely.gb", model = "CGB-D", missing = "missing CGB" },
+  { rom = "scxly/scxly.gb", missing = "not registered" },
+  { rom = "scxly/scxly.gb", model = "CGB-D", missing = "missing CGB" },
+  { rom = "statcount/statcount-auto.gb", missing = "not registered" },
+  { rom = "statcount/statcount-auto.gb", model = "CGB-D", missing = "missing CGB" },
+  { rom = "fairylake/fairylake.gb", disabled = true, comment = "disabled in gb-cycle's list" },
+  { rom = "statcount/statcount.gb", disabled = true, comment = "disabled in gb-cycle's list" },
+  { rom = "winpos/winpos.gb", disabled = true, comment = "disabled in gb-cycle's list" },
+]

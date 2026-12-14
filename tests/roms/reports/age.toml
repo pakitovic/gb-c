@@ -1,0 +1,66 @@
+# AGE's test ROMs (c-sp v7.0, age-test-roms/), in the order of gb-cycle's
+# report and on the models its list names: a ROM named for the DMG-C and
+# the CGB is shown there on the CGB alone, though gb-c also runs it on the
+# DMG-C (tests/roms/age.cmake).
+#
+# The format is in tools/rom-report/rom_report.py.
+
+[[family]]
+name = "age"
+source = "game-boy-test-roms"
+root = "age-test-roms/"
+whole = true
+model = "CGB-C"
+rows = [
+  { rom = "stat-mode/stat-mode-ds-cgbBCE.gb", missing = "missing CGB" },
+  { rom = "stat-mode/stat-mode-dmgC-cgbBC.gb", missing = "missing CGB" },
+  { rom = "stat-mode/stat-mode-cgbE.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "stat-mode/stat-mode-ncmE.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "stat-mode/stat-mode-ncmBC.gb", missing = "missing CGB" },
+  { rom = "stat-mode-sprites/stat-mode-sprites-ds-cgbBCE.gb", missing = "missing CGB" },
+  { rom = "stat-mode-sprites/stat-mode-sprites-dmgC-cgbBCE.gb", missing = "missing CGB" },
+  { rom = "stat-mode-window/stat-mode-window-ncmBCE.gb", missing = "missing CGB" },
+  { rom = "stat-mode-window/stat-mode-window-cgbBCE.gb", missing = "missing CGB" },
+  { rom = "stat-mode-window/stat-mode-window-dmgC.gb", model = "DMG-C" },
+  { rom = "stat-mode-window/stat-mode-window-ds-cgbBCE.gb", missing = "missing CGB" },
+  { rom = "lcd-align-ly/lcd-align-ly-cgbBC.gb", missing = "missing CGB" },
+  { rom = "lcd-align-ly/lcd-align-ly-cgbE.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "halt/ei-halt-dmgC-cgbBCE.gb", missing = "missing CGB" },
+  { rom = "halt/halt-m0-interrupt-dmgC-cgbBCE.gb", missing = "missing CGB" },
+  { rom = "halt/halt-prefetch-dmgC-cgbBCE.gb", missing = "missing CGB" },
+  { rom = "vram/vram-read-ncmBCE.gb", missing = "missing CGB" },
+  { rom = "vram/vram-read-dmgC.gb", model = "DMG-C" },
+  { rom = "vram/vram-read-cgbBCE.gb", missing = "missing CGB" },
+  { rom = "speed-switch/spsw-mode0-cgbBCE.gb", missing = "missing CGB" },
+  { rom = "speed-switch/spsw-div-cgbBCE.gb", missing = "missing CGB" },
+  { rom = "speed-switch/spsw-tima-cgbBC.gb", missing = "missing CGB" },
+  { rom = "speed-switch/spsw-ch2-lc-delay-cgbBCE.gb", missing = "missing CGB" },
+  { rom = "speed-switch/spsw-stop-prefetch-cgbBCE.gb", missing = "missing CGB" },
+  { rom = "speed-switch/spsw-tima-cgbE.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "speed-switch/caution/spsw-interrupts-cgbE.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "speed-switch/caution/spsw-interrupts-cgbBC.gb", missing = "missing CGB" },
+  { rom = "m3-bg-lcdc/m3-bg-lcdc.gb", model = "DMG-C" },
+  { rom = "m3-bg-lcdc/m3-bg-lcdc.gb", missing = "missing CGB" },
+  { rom = "m3-bg-lcdc/m3-bg-lcdc-ds.gb", missing = "missing CGB" },
+  { rom = "m3-bg-lcdc/m3-bg-lcdc-nocgb.gb", missing = "missing CGB" },
+  { rom = "stat-interrupt/stat-int-ncmBCE.gb", missing = "missing CGB" },
+  { rom = "stat-interrupt/stat-int-dmgC-cgbBCE.gb", missing = "missing CGB" },
+  { rom = "oam/oam-read-ncmE.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "oam/oam-write-dmgC.gb", model = "DMG-C" },
+  { rom = "oam/oam-read-ncmBC.gb", missing = "missing CGB" },
+  { rom = "oam/oam-read-dmgC-cgbBC.gb", missing = "missing CGB" },
+  { rom = "oam/oam-write-cgbBCE.gb", missing = "missing CGB" },
+  { rom = "oam/oam-write-ncmBCE.gb", missing = "missing CGB" },
+  { rom = "oam/oam-read-cgbE.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "m3-bg-scx/m3-bg-scx-nocgb.gb", missing = "missing CGB" },
+  { rom = "m3-bg-scx/m3-bg-scx-ds.gb", missing = "missing CGB" },
+  { rom = "m3-bg-scx/m3-bg-scx.gb", model = "DMG-C" },
+  { rom = "m3-bg-scx/m3-bg-scx.gb", missing = "missing CGB" },
+  { rom = "ly/ly-ncmE.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "ly/ly-dmgC-cgbBC.gb", missing = "missing CGB" },
+  { rom = "ly/ly-ncmBC.gb", missing = "missing CGB" },
+  { rom = "ly/ly-cgbE.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "m3-bg-bgp/m3-bg-bgp.gb", model = "DMG-C" },
+  { rom = "m3-bg-bgp/m3-bg-bgp.gb", missing = "missing CGB" },
+  { rom = "m3-bg-bgp/m3-bg-bgp.gb", model = "CGB-E", missing = "missing CGB" },
+]
