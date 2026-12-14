@@ -61,7 +61,7 @@
 #define HEADER_PART 14u /* header bytes a packet carries */
 
 /* The start (M8, D20; SameBoy counts from -10, Core/gb.c:1755): the CPU
- * is held for 106 frames (:1197, intro_animation < 96), and the picture is
+ * is held for 106 frames (:1197, intro_animation < 96), and the screen is
  * hidden until the 210th (GB_SGB_INTRO_ANIMATION_LENGTH, Core/sgb.c:588,
  * 667), black where SameBoy draws its own animation. */
 #define START_HELD  106u
@@ -647,9 +647,10 @@ void gb_sgb_frame(gb_sgb_t *s, uint16_t *picture)
     if (s->fade == 32u)
         s->border = s->pending;
     memset(picture, 0, GB_SGB_WIDTH * GB_SGB_HEIGHT * sizeof *picture);
-    if (s->start < START_SHOWN)
-        return;
-    for (y = 0; y < GB_SGB_SCREEN_HEIGHT && s->mask != MASK_BLACK; y++) {
+    /* The start hides the screen, not the border, which is drawn with no
+     * fade around the animation SameBoy has there (sgb.c:667, 719). */
+    y = s->start < START_SHOWN || s->mask == MASK_BLACK ? ~0u : 0u;
+    for (; y < GB_SGB_SCREEN_HEIGHT; y++) {
         uint16_t *out = &picture[(GB_SGB_TOP + y) * GB_SGB_WIDTH + GB_SGB_LEFT];
         const uint8_t *in = &s->shown[y * GB_SGB_SCREEN_WIDTH];
         const uint8_t *cell = &s->attributes[y / 8u * CELLS_W];

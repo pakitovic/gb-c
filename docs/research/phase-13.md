@@ -1007,8 +1007,9 @@ bits they came from (colour correction off). SameBoy's start animation
 is not drawn, and its default border was emptied by marking every map
 entry unused (`$0300`, `sgb.c:755`), so SameBoy too showed black where no
 game had drawn; since D37 SameBoy is handed gb-c's default border
-instead ("The default border"). The first 209 frames run and are not compared: SameBoy
-fades its animation's buffer there. Registered on the SGB and the SGB2:
+instead ("The default border"). In the first 209 frames only the
+border around the screen is compared, since D38: SameBoy draws its
+animation on the screen there. Registered on the SGB and the SGB2:
 `palette-bgp-1`, `objects-obp0` and `window-lcdc5-1` for 500 frames, and
 `icd-lcd-wait`, whose frames with the LCD off end no picture, for 800.
 Measured beside them and not registered: the other 65 synthetic ROMs
@@ -1297,7 +1298,7 @@ end (`Core/sgb.c:590`), and renders no APU sample before
 from the hardware, decided in D20: for those 210 frames SameBoy plays
 its own imitation of the Super NES's jingle (`render_jingle()`,
 `Core/sgb.c:870`) over its animation, and gb-c plays
-silence over black. It is of the second kind, a departure from both,
+silence over black, since D38 a black screen inside the border. It is of the second kind, a departure from both,
 not an artefact of SameBoy's bookkeeping.
 
 **The model's rate (D23).** The output module counted 4,194,304 clocks
@@ -1721,7 +1722,8 @@ is frame for frame SameBoy's.
 
 Amended at closing (D37): the border no longer stays black. The library
 shows a border of its own until the game sends one; the animation and
-the jingle stay out.
+the jingle stay out. Amended again after closing (D38): that border is
+shown from the first frame, around a black screen, not from the 210th.
 
 ### D21. The built-in palettes by title enter the library (Q4)
 
@@ -1835,10 +1837,10 @@ away from both SameBoy and the hardware.
 | 3 | With the LCD off SameBoy's SGB ends its artificial frame 4 clocks sooner | (a) the bookkeeping of its pacing; with the LCD off a Game Boy gives no frame at all, so neither figure is the hardware's | the bench counts those frames without their clocks | kept |
 | 4 | `icd-lcd-off`, frame 214: nine pixels of line 2 after the LCD is turned off inside a line ("Step 6 as built, first part") | (a) the difference between SameBoy's own two SGB models, its HLE and `_NO_SFC`; not verified on hardware | pinned to that frame on the SGB and the SGB2 | kept; a commercial ROM that shows it reopens it |
 | 5 | A line SameBoy draws in one piece goes to the row `LY` names (`current_line`, `Core/display.c:1388`), not to the row of its count of lines as its pixel-by-pixel path does (`current_lcd_line`, `:752`) | (a) its batched renderer: the same line lands in one row or the other by whether the batching caught it, which no device can do; the library follows the count, what the ICD's resets give a Super NES | none; the ROMs keep both counts in step | kept |
-| 6 | Where a new border draws nothing SameBoy goes on showing the border before it; the library starts each frame from black | (a) its output buffer is never cleared; what a real SGB shows there is not verified | none on the gate's ROMs | kept; Street Fighter II, which changes its border by stage, is run in the held-out past a change of border, and a difference there reopens it. The default border (D37) leaves nothing behind either: SameBoy fades it to black before a game's first border takes its place. One edge is read from the code and has no test: while the start hides the picture SameBoy draws the border with no fade (`Core/sgb.c:719`), so a game's border landing before the 210th frame would keep the default border in the entries it does not draw; a game cannot send one that soon after the boot ROM, also (a) |
+| 6 | Where a new border draws nothing SameBoy goes on showing the border before it; the library starts each frame from black | (a) its output buffer is never cleared; what a real SGB shows there is not verified | none on the gate's ROMs | kept; Street Fighter II, which changes its border by stage, is run in the held-out past a change of border, and a difference there reopens it. The default border (D37) leaves nothing behind either: SameBoy fades it to black before a game's first border takes its place. One edge is read from the code: while the start hides the screen SameBoy draws the border with no fade (`Core/sgb.c:719`), so a game's border landing before the 210th frame would keep the default border in the entries it does not draw; a game's own border cannot land that soon after the boot ROM, which hands over near the 134th frame, though a quick homebrew can start the fade before the 210th, and a start with no boot ROM frees the CPU at the 107th and reaches the change; also (a). Since D38 the library draws the border with no fade there too (`test_sgb`, "border at the start"), and still starts each frame from black |
 | 7 | `ATTR_LIN` past the map: SameBoy's index runs into the attribute files that follow the map in its struct (D32) | (a) an index past an array | none | kept |
 | 8 | A damaged state: SameBoy clamps the current player when it loads, gb-c refuses the state ("Step 7 as built") | (a) its loader; no hardware has a state | the refusals' unit tests | kept |
-| 9 | The start: SameBoy plays its own jingle over its own animation for 210 frames; gb-c is silent on black (D20). Around a game that sends no border SameBoy shows its author's default border and gb-c the maintainer's (D37) | **(b)** the start; the border is a drawing on both sides, neither Nintendo's, and a console shows one there too | `test_sgb`, "default border (D37)" | kept as D20 decided: SameBoy's are its own drawing and tune, not Nintendo's, and the true ones come with the Super NES of phase 22; the border amended by D37 |
+| 9 | The start: SameBoy plays its own jingle over its own animation for 210 frames; gb-c is silent on a black screen (D20), inside the border both show from the first frame (D38). Around a game that sends no border SameBoy shows its author's default border and gb-c the maintainer's (D37) | **(b)** the start; the border is a drawing on both sides, neither Nintendo's, and a console shows one there too | `test_sgb`, "default border (D37)" | kept as D20 decided: SameBoy's are its own drawing and tune, not Nintendo's, and the true ones come with the Super NES of phase 22; the border amended by D37 |
 | 10 | SameBoy skips its high-pass filter while the start hides the sound; gb-c runs it and silences its output | (a); a capacitor does not stop charging, so gb-c is likely the nearer to the hardware, not measured on an SGB | none | kept |
 | 11 | In the 106 frames the CPU is held SameBoy renders no sample; gb-c hands over silence at the model's rate | (a) its split with its frontend; the listener hears the same | none | kept |
 | 12 | SameBoy's frontends apply a colour curve to an SGB by default; the player shows the plain levels | (a) its frontend's presentation; the library's colours are the same | none | kept; a colour correction setting is noted for phase 15, whose CGB needs one of its own |
@@ -1850,6 +1852,7 @@ away from both SameBoy and the hardware.
 | 18 | The ICD's pixels are read from the lent framebuffer, so a host that lends none gets no pixel; SameBoy's callback needs none | (a) the API's contract, not the console's | none | kept, decided before (D29) |
 | 19 | One default border for the three models (D37); SameBoy's carries a "2" on the SGB2 and deletes it on the SGB (`GB_sgb_load_default_data()`, `Core/sgb.c:806-815`), and the two consoles' own borders differ too | (b) artwork only: neither drawing is Nintendo's, and a console's border does tell the SGB from the SGB2 | none | kept: one drawing for the three models; the consoles' own borders come with the Super NES of phase 22 (maintainer's decision, 2026-12-14) |
 | 20 | "Border: Always" on a model that is not an SGB, with a game that sends no border: SameBoy's player shows a built-in border of that model (`load_default_border()`, `Core/gb.c:108`); gb-c keeps the plain 160×144 picture (D25, D37) | (a) a choice of SameBoy's player, with no hardware behind it: no DMG has a border | `test_frontend_border` | kept: the plain picture, as D25 and D37 have it (maintainer's decision, 2026-12-14) |
+| 21 | A border that changes during the start, with no fade (D38): on the frame of the change SameBoy draws the new border's tiles with the old border's colours, since it reads `border_colors` before it copies `pending_border` (`Core/sgb.c:717-741`); the library changes tiles and colours together. With the fade that frame is black on both sides | (a) the order of two steps in SameBoy's drawing, seen for one frame | `test_sgb`, "border at the start", holds the library's side | kept: tiles and colours change together. Measured in the review of PR #223 with the start stretched to 410 frames on both sides, so that `sgb-border`'s border landed inside it: the frames of the fade matched, which is D38's claim, the frame of the change differed by this row and the ones after by row 6. No ROM of the bench puts a border inside the start, since the comparison would stop on these two rows |
 
 Sixteen went to the maintainer one at a time: the fifteen first, and the
 sixteenth when the independent review of this change found it missing
@@ -1904,7 +1907,23 @@ same picture, in a file of its own that holds only the data,
   of the SGB models' states move (`tests/roms/state.cmake`); the
   format does not.
 - The start's black picture, its silence and the 106 held frames stay
-  as D20 has them.
+  as D20 has them; D38 then put the border around that black.
+
+**D38. The border from the first frame** (maintainer's decision,
+2026-12-14, after the phase closed). With D37 the picture was still all
+black for the 209 frames of the start and the border appeared at once
+with the game's screen, where SameBoy shows its border from the first
+frame: `GB_sgb_render()` draws it over its animation on every frame,
+with its plain colours whatever the fade's counter says while
+`intro_animation` runs (`Core/sgb.c:667`, `719`). The library now does
+the same: `gb_sgb_frame()` leaves only the screen's 160×144 black
+during the start, where SameBoy has its animation, and draws the border
+around it with no fade. `gb_sgb_shows()`, the held CPU and the silence
+do not change, and no state is added, so the committed digests stay.
+`sameboy-compare picture` compares the border around the screen in
+those 209 frames too, and every frame whole from the 210th
+(`test_sgb`, "start", "border at the start"). What is left of
+difference 9 is the screen and the sound of the start, kind (b).
 
 The transcription is repeated from gb-cycle's three tables, each
 written as bytes in the layout the transfers carry: the 16 colours low
@@ -1988,7 +2007,7 @@ Every mechanism and decision of this dossier against the code,
 | M5, the commands (D10, D11, D32) | `src/sgb/sgb.c` | palettes, attributes, `MASK_EN`, the transfers three frames later, the border; D13's ROMs, 16 `sameboy_picture_sgb-*` comparisons; `SOUND`, `SOU_TRN`, `DATA_TRN`, `JUMP` left out as SameBoy |
 | M6, players (D7, D23) | `gb_icd_set_joyp()`, `gb_sgb_set_buttons()` | `test_icd`, `test_sgb`, `sgb-ext-test`; the player's second to fourth gamepads |
 | M7, the picture (D12) | `gb_sgb_picture()` | 256×224, 15-bit colours; compared frame by frame with SameBoy's HLE from the 210th frame |
-| M8, the start (D20) | `gb_sgb_shows()`, `loop/loop.c` | SameBoy's timing, 106 frames held and hidden to the 210th, on black and silent |
+| M8, the start (D20) | `gb_sgb_shows()`, `loop/loop.c` | SameBoy's timing, 106 frames held and hidden to the 210th, on black and silent; the border around it from the first frame (D38) |
 | D9, the header by the wire or by a call | `gb_sgb_set_header()`, `sgb_boot_packets()` (`gb.c`) | both paths; `*-post-boot` tests |
 | D15, save states (D33) | `state.c`, `src/sgb/state.c`, `gb_persist.h` | the ICD lines and the count of lines in the core's state on SGB models only, the library's block in the envelope; a digest per model, `test_sgb_state` cut at every frame |
 | D21, the palettes by title | `src/sgb/sgb.c` | SameBoy's tables, fed by the header packets only; `sgb-title-zelda`, Tetris among the commercial ROMs |
@@ -2069,4 +2088,5 @@ Phase 13 closed by the maintainer, 2026-12-14.
 | D35 | Every difference from SameBoy noted in this dossier is kept, each with its kind, (a) internal to SameBoy or (b) away from both SameBoy and the hardware ("The differences from SameBoy, one at a time"); a colour correction setting for the player is noted for phase 15, and the ICD's pixels handed over one at a time for phase 22 | Maintainer, 2026-12-13 |
 | D36 | The SDL3 frontend's indicative budget is 7,000 lines: the phase added 719 to the 5,961 of phase 12's closing, spread over 18 files | Maintainer, 2026-12-13 |
 | D37 | The library shows a border of its own, the maintainer's, drawn for gb-cycle, until the game sends one, in a file of data with its own row, `src/sgb/default_border.c`, 300 lines; D20's black border is amended, its start is not ("The default border") | Maintainer, 2026-12-13 |
+| D38 | The border is shown from the first frame, with no fade, around the start's black screen, as SameBoy draws it (`Core/sgb.c:719`); the animation and the jingle stay out ("The default border") | Maintainer, 2026-12-14 |
 | — | Phase 13 closed: every gate criterion met, the three models, the border and players 2 to 4 checked on the maintainer's machine; phase 14 active; the held-out tests run as gate tests | Maintainer, 2026-12-14 |
