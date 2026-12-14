@@ -70,11 +70,17 @@ jingle. gb-c shows a black screen inside the border and plays silence
 - Rule 1 to 6 of the portability rules bind the library as they bind the
   core: integer arithmetic, no global state, no `double`.
 
-## Proposals (each waits for its question)
+## Decisions and proposals (a proposal waits for its question)
 
-**P1. The logo (Q1).** A drawing of gb-c's own in SameBoy's layout: 160
-columns, values 0 to 15, a still part (1, 2) and a written part (3 to
-15). No "Super Game Boy" lettering, Nintendo's mark.
+**D1. The logo (Q1, decided 2026-12-14).** SameBoy's "Super", pixel for
+pixel (the values 3 to 15 of its data, with their writing order), over
+the word "GB-C" in capitals, drawn for gb-c in the two shades SameBoy
+gives "SAMEBOY" (values 1 and 2), in the same rows. The maintainer chose
+SameBoy's script because it is the closest to the console's. It is
+SameBoy's artwork, under its Expat licence, with the notice in the
+file's header. The script resembles Nintendo's lettering, which a
+copyright licence does not cover; no "Game Boy" lettering goes under it,
+and the maintainer takes that likeness as SameBoy does.
 
 **P2. Files and budget (Q2).** `src/sgb/start.c` with `start.h`: the
 animation's code, the jingle's code and the logo's data, run-length
@@ -107,7 +113,6 @@ WAV with no threshold, as phase 8 did for the PCM.
 
 ## Open questions
 
-- Q1. The logo: who draws it, and what it says.
 - Q2. The files and the budget row's figure.
 - Q3. Integers that follow SameBoy's formulas, or something simpler.
 - Q4. The jingle in the library, the output module or the player.
@@ -118,6 +123,7 @@ WAV with no threshold, as phase 8 did for the PCM.
 ## Licence
 
 SameBoy is under the Expat licence (`LICENSE`, © 2015-2026 Lior
-Halphon). Code rewritten from it carries that notice in the file's
-header, as the licence asks of "substantial portions". Its logo is not
-used outside the bench's build.
+Halphon). Code rewritten from it and the "Super" of its logo carry that
+notice in the file's header, as the licence asks of "substantial
+portions". The word "SAMEBOY" of its logo is used only in the bench's
+build.
