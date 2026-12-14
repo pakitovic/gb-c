@@ -8,7 +8,8 @@
 # a DMG's, and Gambatte's own runner judges no DMG on it. The 16 ROMs that
 # fail on the DMG-B and pass on gb-c's DMG-C, LCDC.3, LCDC.4 and SCY
 # written in mode 3, have a DMG-C row too, on the same picture
-# (gambatte.cmake; maintainer's decision, 2026-12-14).
+# (gambatte.cmake; maintainer's decision, 2026-12-14). The DMG-C passes
+# the other 101 as well; a DMG-C row is shown only where it differs.
 #
 # The format is in tools/rom-report/rom_report.py.
 
