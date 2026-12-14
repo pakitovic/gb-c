@@ -101,7 +101,8 @@ rounding and on the state of its global random source. Kind **(a)**: an
 artefact of how SameBoy computes its imitation; neither is the console's
 jingle.
 
-**P4. Where the sound lives (Q4).** In the library: one call fills a
+**D4. Where the sound lives (Q4, decided 2026-12-14).** In the library,
+in `start.c`, as SameBoy has it in its `sgb.c`: one call fills a
 buffer of the frame's samples at the rate the caller gives, and the loop
 writes them where it writes silence today. The output module
 (`src/audio/`) is not touched: the jingle is not the Game Boy's sound.
@@ -118,7 +119,6 @@ WAV with no threshold, as phase 8 did for the PCM.
 
 ## Open questions
 
-- Q4. The jingle in the library, the output module or the player.
 - Q5. The comparison with SameBoy's logo swapped in.
 - Q6. Save states: the jingle's phases in the library's state (the
   digests of the SGB models change) or outside it, as SameBoy's.
