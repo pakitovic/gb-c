@@ -354,7 +354,9 @@ endforeach()
 # fail, red the day they stop failing. Measured on 2026-12-14 against
 # SameBoy ea667ad7 (GB_MODEL_DMG_B): sameboy-compare finds no divergence
 # (registers and CY) on any of the nine in 3,000,000 instructions from
-# power-on, past the write of $FF82, so SameBoy fails them as gb-c does.
+# power-on, past the write of $FF82. The trace compares registers, not
+# $FF82, but A carries the value each ROM judges, so SameBoy fails them as
+# gb-c does.
 # The suite was checked on a DMG-CPU B or C (above), so a failure SameBoy
 # shares is not read as a gb-c fault (AGENTS.md, "The DMG is a DMG-B").
 #  - poweron_oam_000, _005, _070, _119, _184, _233: each reads $FE35 at a
@@ -370,6 +372,11 @@ endforeach()
 #    _a, _b and _c pass. gb-cycle's report fails it too.
 #  - halt_op_dupe_delay: its result is $01 where the ROM expects $55;
 #    gb-cycle's report fails it too.
+# The last three are known failures only because SameBoy shares them:
+# their mechanism has not been analysed. Each is one step of a sweep whose
+# other steps pass, which points to a one-cycle edge of SameBoy's model, a
+# difference from the hardware and not bookkeeping. They wait for a
+# research of their own, outside the active phase.
 set(gb_gbmicrotest_known_fail
   halt_op_dupe_delay
   lyc1_int_if_edge_c
