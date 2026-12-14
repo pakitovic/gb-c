@@ -8,6 +8,8 @@
  *               [--input WHEN:BUTTON:press|release]...
  *               [--rewind-at F --rewind-frames N]
  *               [--save-state-at F FILE | --state FILE]
+ *               [--rom2 FILE [--boot-rom FILE] [--model MODEL]
+ *                [--input WHEN:BUTTON:press|release]...]
  *
  * It runs the ROM through the frontend's own loop (loop/loop.h), paced
  * against an audio queue that never fills, and prints the same two lines
@@ -60,6 +62,30 @@
  * LD C,C, and a clock input with a boot ROM, whose handoff clock the state
  * does not tell, are refused with --state.
  *
+ * --rom2 names the ROM of a second console, joined to the first by a
+ * cable (loop/loop.h, gbf_pair; docs/research/phase-14.md, D6, D7, D9,
+ * "Step 4 as built"). --boot-rom, --model and --input after it are the
+ * second console's, as in gb-romtest; the budget is the run's. The two
+ * run under the link library's session, the console that is behind one
+ * instruction at a time, and the run is gb-romtest --rom2's: a console's
+ * run ends where one of its frames ends with its budget spent, and it
+ * stays plugged in, running on, until the other's has ended too. Each
+ * console prints its lines where its run ends, after a line "console 1"
+ * or "console 2", its digests with "console-1-" or "console-2-" before
+ * each, which must equal gb-romtest's for the same run. --save-state-at
+ * F FILE saves the session's state (gb_persist.h, "Linked session's
+ * state") once the first console has run F frames, wherever the second
+ * then stands, and --state FILE starts from one. The picture a console
+ * was drawing when the state was taken belongs to the host, not to the
+ * state, so the frames digests after a state leave out the first frame
+ * each console ends: the loading run's must equal the saving run's
+ * "console-N-state-" lines. The run ends with a line "state-sha256: ",
+ * the digest of the session's state there, both cores' and then the
+ * cable's block, as gb-romtest --state-sha256 prints it. --rewind-at and
+ * --border take one console, and an SGB model is not linked: the SGB has no
+ * port (D8), and the session cannot yet count the 106 frames the host of an
+ * SGB2 holds its CPU ("Step 3 as built").
+ *
  * Exit status: 0 the run ended, 2 usage or configuration error, 77 a ROM
  * or boot ROM is missing (CTest's SKIP_RETURN_CODE).
  */
@@ -99,6 +125,10 @@ typedef struct options {
     const char *save_file;  /* --save-state-at: the file */
     const char *state_file; /* --state */
     int border;             /* --border */
+    /* --rom2: the second console's ROM, boot ROM and model. */
+    const char *rom2;
+    const char *boot_rom2;
+    rt_model model2;
 } options;
 
 /* What a snapshot keeps besides the core: the script and the digests, and
@@ -108,9 +138,14 @@ typedef struct bench {
     rt_hashes hashes;
     rt_hashes after;
     int after_on;
+    /* Two linked consoles: the next frame is left out of hashes, or of
+     * after, since its top was drawn before the state (see above). */
+    int skip_frame, skip_after;
 } bench;
 
-static bench state;
+/* One for each console: the first, and --rom2's. */
+static bench benches[2];
+#define state benches[0]
 /* The loop, for the frame hook: an SGB's picture is read from it. */
 static gbf_loop *hashed_loop;
 
@@ -140,7 +175,7 @@ static int parse_args(int argc, char **argv, options *o)
     int i;
 
     memset(o, 0, sizeof *o);
-    o->model = RT_MODEL_DMG_B;
+    o->model = o->model2 = RT_MODEL_DMG_B;
     for (i = 1; i < argc; i++) {
         const char *opt = argv[i];
         const char *val;
@@ -152,7 +187,20 @@ static int parse_args(int argc, char **argv, options *o)
         if (i + 1 >= argc)
             return error("missing value", opt);
         val = argv[++i];
-        if (strcmp(opt, "--save-state-at") == 0) {
+        if (strcmp(opt, "--rom2") == 0) {
+            if (o->rom2 != NULL)
+                return error("--rom2 given twice", val);
+            o->rom2 = val;
+        } else if (o->rom2 != NULL && strcmp(opt, "--boot-rom") == 0) {
+            o->boot_rom2 = val;
+        } else if (o->rom2 != NULL && strcmp(opt, "--model") == 0) {
+            o->model2 = rt_model_parse(val);
+            if (o->model2 == RT_MODEL_NONE)
+                return error("unknown model", val);
+        } else if (o->rom2 != NULL && strcmp(opt, "--input") == 0) {
+            if (!rt_script_add(&benches[1].script, val))
+                return error("bad --input", val);
+        } else if (strcmp(opt, "--save-state-at") == 0) {
             if (!parse_count(val, &o->save_at))
                 return error("--save-state-at needs a number above 0", val);
             if (i + 1 >= argc)
@@ -191,9 +239,13 @@ static int parse_args(int argc, char **argv, options *o)
                         "         [--input WHEN:BUTTON:press|release]... "
                         "[--rewind-at F --rewind-frames N]\n"
                         "         [--save-state-at F FILE | --state FILE] "
-                        "[--border]\n");
+                        "[--border]\n"
+                        "         [--rom2 FILE [--boot-rom FILE] "
+                        "[--model MODEL] [--input ...]...]\n");
         return EXIT_ERROR;
     }
+    if (o->rom2 != NULL && (o->rewind_at != 0 || o->border))
+        return error("--rewind-at and --border take one console", NULL);
     if ((o->rewind_at == 0) != (o->rewind_frames == 0))
         return error("--rewind-at and --rewind-frames go together", NULL);
     if ((o->save_file != NULL) + (o->state_file != NULL) + (o->rewind_at != 0)
@@ -202,15 +254,20 @@ static int parse_args(int argc, char **argv, options *o)
     if (o->save_at >= o->budget_frames && o->save_file != NULL)
         return error("--save-state-at must be below --budget-frames", NULL);
     if (o->state_file != NULL) {
+        unsigned c;
         size_t k;
 
-        for (k = 0; k < state.script.count; k++) {
-            const rt_input *in = &state.script.inputs[k];
+        for (c = 0; c < 2u; c++) {
+            const char *boot = c == 0u ? o->boot_rom : o->boot_rom2;
 
-            if (in->trigger != RT_TRIGGER_CLOCK || o->boot_rom != NULL)
-                return error("--state takes clock inputs only, and none "
-                             "with a boot ROM",
-                             NULL);
+            for (k = 0; k < benches[c].script.count; k++) {
+                const rt_input *in = &benches[c].script.inputs[k];
+
+                if (in->trigger != RT_TRIGGER_CLOCK || boot != NULL)
+                    return error("--state takes clock inputs only, and none "
+                                 "with a boot ROM",
+                                 NULL);
+            }
         }
     }
     return 0;
@@ -245,7 +302,9 @@ static void on_frame(void *user, const gb_pixel *pixels)
 {
     static uint16_t both[GB_SGB_SCREEN + GBF_SGB_PIXELS];
     bench *b = user;
-    const uint16_t *picture = gbf_loop_sgb_picture(hashed_loop);
+    /* Two linked consoles have no SGB among them, and no loop here. */
+    const uint16_t *picture =
+        hashed_loop != NULL ? gbf_loop_sgb_picture(hashed_loop) : NULL;
     size_t count = (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT;
 
     if (picture != NULL) { /* an SGB: the core's frame, then its host's */
@@ -254,8 +313,13 @@ static void on_frame(void *user, const gb_pixel *pixels)
         pixels = both;
         count = sizeof both / sizeof both[0];
     }
-    rt_hashes_frame(&b->hashes, pixels, count);
-    if (b->after_on)
+    if (b->skip_frame)
+        b->skip_frame = 0;
+    else
+        rt_hashes_frame(&b->hashes, pixels, count);
+    if (b->after_on && b->skip_after)
+        b->skip_after = 0;
+    else if (b->after_on)
         rt_hashes_frame(&b->after, pixels, count);
 }
 
@@ -355,20 +419,216 @@ static int load_state(gbf_loop *loop, const uint8_t *rom_sha256,
     return status;
 }
 
-/* Prints the digests of what followed the save, each line prefixed. */
-static void print_after(void)
+/* --- Two linked consoles ---------------------------------------------------
+ */
+
+/* The files of the two consoles, the memory of their cores and their
+ * loops. */
+typedef struct linked {
+    const uint8_t *rom[2], *boot[2];
+    size_t rom_size[2], boot_size[2];
+    void *core_memory[2];
+    gbf_loop *loop[2];
+    uint8_t rom_sha256[2][GB_PERSIST_SHA256_SIZE];
+    gbf_pair pair;
+} linked;
+
+/* Writes the session to path: the session's header, the cable's block
+ * and each console's state file, its envelope around its core's state
+ * (gb_persist.h). Returns 0, or EXIT_ERROR (reported). */
+static int save_session(linked *k, const char *path)
 {
-    char text[RT_HASHES_TEXT_SIZE];
-    const char *line = text;
+    size_t size[2], all = GB_PERSIST_SESSION_HEADER_SIZE + GB_LINK_STATE_SIZE;
+    uint8_t *file, *at;
+    int ok;
+    unsigned c;
 
-    rt_hashes_format(&state.after, text);
-    while (*line != '\0') {
-        const char *end = strchr(line, '\n');
-        size_t length = end != NULL ? (size_t)(end - line) + 1u : strlen(line);
-
-        printf("state-%.*s", (int)length, line);
-        line += length;
+    for (c = 0; c < 2u; c++) {
+        size[c] = GB_PERSIST_STATE_HEADER_SIZE
+                  + gb_state_size(gbf_loop_core(k->loop[c]));
+        all += size[c];
     }
+    file = malloc(all);
+    if (file == NULL)
+        return error("out of memory", NULL);
+    at = file + GB_PERSIST_SESSION_HEADER_SIZE;
+    ok = gb_persist_session_header(GB_LINK_STATE_SIZE, size, file, all)
+             == GB_PERSIST_OK
+         && gb_link_save_state(gbf_pair_link(&k->pair), at, GB_LINK_STATE_SIZE);
+    at += GB_LINK_STATE_SIZE;
+    for (c = 0; c < 2u && ok; c++) {
+        size_t core = size[c] - GB_PERSIST_STATE_HEADER_SIZE;
+
+        ok = gb_persist_state_header(k->rom_sha256[c], core, at, size[c])
+                 == GB_PERSIST_OK
+             && gb_save_state(gbf_loop_core(k->loop[c]),
+                              at + GB_PERSIST_STATE_HEADER_SIZE, core)
+                    == GB_OK;
+        at += size[c];
+    }
+    ok = ok && gb_persist_write_file(path, file, all) == GB_PERSIST_OK;
+    free(file);
+    return ok ? 0 : error("the session's state was not saved", path);
+}
+
+/* Starts the pair from the session file at path. Returns 0, or
+ * EXIT_ERROR (reported). */
+static int load_session(linked *k, const char *path)
+{
+    size_t capacity = GB_PERSIST_SESSION_HEADER_SIZE + GB_LINK_STATE_SIZE;
+    const uint8_t *cable = NULL, *part[2] = {NULL, NULL}, *core[2];
+    size_t file_size, cable_size = 0, part_size[2] = {0, 0}, core_size[2];
+    uint8_t *file;
+    int ok;
+    unsigned c;
+
+    for (c = 0; c < 2u; c++)
+        capacity += GB_PERSIST_STATE_HEADER_SIZE
+                    + gb_state_size(gbf_loop_core(k->loop[c]));
+    file = malloc(capacity);
+    if (file == NULL)
+        return error("out of memory", NULL);
+    ok = gb_persist_read_file(path, file, capacity, &file_size) == GB_PERSIST_OK
+         && gb_persist_session_open(file, file_size, &cable, &cable_size, part,
+                                    part_size)
+                == GB_PERSIST_OK;
+    for (c = 0; c < 2u && ok; c++)
+        ok = gb_persist_state_open(k->rom_sha256[c], part[c], part_size[c],
+                                   &core[c], &core_size[c], NULL, NULL)
+             == GB_PERSIST_OK;
+    ok = ok
+         && gbf_pair_load_state(&k->pair, core, core_size, cable, cable_size)
+                == GB_OK;
+    free(file);
+    return ok ? 0 : error("the session's state was refused", path);
+}
+
+/* The lines of a console whose run has ended. */
+static void print_console(unsigned c, const char *rom, gbf_loop *loop)
+{
+    static const char *const prefix[2] = {"console-1-", "console-2-"};
+    static const char *const after[2] = {"console-1-state-",
+                                         "console-2-state-"};
+    unsigned long clocks = (unsigned long)gb_clock_count(gbf_loop_core(loop));
+
+    printf("console %u\nrom: %s\nran %lu clocks (%lu frames)\n", c + 1u, rom,
+           clocks, clocks / GB_CLOCKS_PER_FRAME);
+    rt_hashes_print(&benches[c].hashes, prefix[c]);
+    if (benches[c].after_on)
+        rt_hashes_print(&benches[c].after, after[c]);
+}
+
+/* Prints the digest of the session's state where the run ends, both
+ * cores' and then the cable's block, as gb-romtest --state-sha256 prints
+ * it for the same run. Returns 0, or EXIT_ERROR (reported). */
+static int print_session_digest(linked *k)
+{
+    size_t size[2], all = GB_LINK_STATE_SIZE, i;
+    uint8_t digest[GB_PERSIST_SHA256_SIZE];
+    uint8_t *bytes;
+    int ok;
+
+    size[0] = gb_state_size(gbf_loop_core(k->loop[0]));
+    size[1] = gb_state_size(gbf_loop_core(k->loop[1]));
+    all += size[0] + size[1];
+    bytes = malloc(all);
+    if (bytes == NULL)
+        return error("out of memory", NULL);
+    ok = gb_save_state(gbf_loop_core(k->loop[0]), bytes, size[0]) == GB_OK
+         && gb_save_state(gbf_loop_core(k->loop[1]), bytes + size[0], size[1])
+                == GB_OK
+         && gb_link_save_state(gbf_pair_link(&k->pair),
+                               bytes + size[0] + size[1], GB_LINK_STATE_SIZE);
+    if (ok) {
+        gb_persist_sha256(bytes, all, digest);
+        printf("state-sha256: ");
+        for (i = 0; i < sizeof digest; i++)
+            printf("%02x", digest[i]);
+        printf(" (%lu bytes)\n", (unsigned long)all);
+    }
+    free(bytes);
+    return ok ? 0 : error("the session's state was not saved", NULL);
+}
+
+static int run_pair(const options *o, linked *k)
+{
+    uint64_t budget = (uint64_t)o->budget_frames * GB_CLOCKS_PER_FRAME;
+    unsigned long frames = 0;
+    unsigned c, left = 2u;
+    int done[2] = {0, 0};
+
+    for (c = 0; c < 2u; c++) {
+        rt_model model = c == 0u ? o->model : o->model2;
+        gbf_host host;
+
+        memset(&host, 0, sizeof host);
+        host.user = &benches[c];
+        host.audio_queued = queue_never_fills;
+        host.frame = on_frame;
+        host.audio_change = on_audio_change;
+        host.instruction = on_instruction;
+        if (benches[c].script.count > 0u)
+            host.boundary = on_boundary;
+        host.model = (gb_model)rt_model_core(model);
+        /* No rewind buffer: a session's rewind is the player's (D12). */
+        if (gbf_loop_init(k->loop[c], k->core_memory[c], &host, NULL, 0u, 0u)
+            != 0)
+            return error("the core does not run the model",
+                         rt_model_name(model));
+        rt_hashes_init(&benches[c].hashes);
+        if (gbf_loop_load(k->loop[c], k->rom[c], k->rom_size[c], k->boot[c],
+                          k->boot_size[c])
+            != GB_OK)
+            return error("the core rejected the ROM or boot ROM",
+                         c == 0u ? o->rom : o->rom2);
+        gb_persist_sha256(k->rom[c], k->rom_size[c], k->rom_sha256[c]);
+    }
+    if (gbf_pair_init(&k->pair, k->loop[0], k->loop[1]) != 0)
+        return error("these two models are not linked: the SGB has no link "
+                     "port, and a linked SGB2 waits for its host's held "
+                     "frames to be counted",
+                     NULL);
+    if (o->state_file != NULL) {
+        if (load_session(k, o->state_file) != 0)
+            return EXIT_ERROR;
+        for (c = 0; c < 2u; c++) {
+            rt_script_resume(&benches[c].script, 0u);
+            rt_hashes_init(&benches[c].hashes);
+            benches[c].skip_frame = 1;
+        }
+    }
+    while (left > 0u) {
+        int ended;
+
+        c = gbf_pair_step(&k->pair, &ended);
+        if (!ended)
+            continue;
+        if (c == 0u && o->save_file != NULL && ++frames == o->save_at) {
+            unsigned b;
+
+            if (save_session(k, o->save_file) != 0)
+                return EXIT_ERROR;
+            for (b = 0; b < 2u; b++) {
+                rt_hashes_init(&benches[b].after);
+                benches[b].after_on = benches[b].skip_after = 1;
+            }
+            /* A master's SC reads bits 7 and 0 set while its byte is
+             * under way. */
+            printf(
+                "saved the session after frame %lu of console 1%s\n", frames,
+                (gb_peek(gbf_loop_core(k->loop[0]), 0xFF02u) & 0x81u) == 0x81u
+                        || (gb_peek(gbf_loop_core(k->loop[1]), 0xFF02u) & 0x81u)
+                               == 0x81u
+                    ? ", with a byte in flight"
+                    : "");
+        }
+        if (!done[c] && gb_clock_count(gbf_loop_core(k->loop[c])) >= budget) {
+            print_console(c, c == 0u ? o->rom : o->rom2, k->loop[c]);
+            done[c] = 1;
+            left--;
+        }
+    }
+    return print_session_digest(k);
 }
 
 /* --- The border ----------------------------------------------------------- */
@@ -525,20 +785,22 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
     rt_hashes_format(&state.hashes, text);
     fputs(text, stdout);
     if (state.after_on)
-        print_after();
+        rt_hashes_print(&state.after, "state-");
     return 0;
 }
 
 int main(int argc, char **argv)
 {
     options o;
-    uint8_t *rom = NULL, *boot = NULL;
+    uint8_t *rom = NULL, *boot = NULL, *rom2 = NULL, *boot2 = NULL;
+    linked *k = NULL;
     size_t rom_size = 0, boot_size = 0;
     void *core_memory = NULL, *rewind_memory = NULL;
     gbf_loop *loop = NULL;
     int status;
 
-    rt_script_init(&state.script);
+    rt_script_init(&benches[0].script);
+    rt_script_init(&benches[1].script);
     status = parse_args(argc, argv, &o);
     if (status != 0)
         return status;
@@ -562,10 +824,51 @@ int main(int argc, char **argv)
         status = status == 0 ? EXIT_SKIPPED : EXIT_ERROR;
         goto done;
     }
-    status = run(&o, rom, rom_size, o.boot_rom != NULL ? boot : NULL, boot_size,
-                 core_memory, rewind_memory, loop);
+    if (o.rom2 == NULL) {
+        status = run(&o, rom, rom_size, o.boot_rom != NULL ? boot : NULL,
+                     boot_size, core_memory, rewind_memory, loop);
+        goto done;
+    }
+    status = EXIT_ERROR;
+    rom2 = malloc(MAX_ROM_SIZE);
+    boot2 = malloc(GB_DMG_BOOT_ROM_SIZE);
+    k = calloc(1, sizeof *k);
+    if (rom2 == NULL || boot2 == NULL || k == NULL) {
+        error("out of memory", NULL);
+        goto done;
+    }
+    k->core_memory[0] = core_memory;
+    k->core_memory[1] = malloc(gb_core_size());
+    k->loop[0] = loop;
+    k->loop[1] = malloc(sizeof *loop);
+    if (k->core_memory[1] == NULL || k->loop[1] == NULL) {
+        error("out of memory", NULL);
+        goto done;
+    }
+    status = read_asset("ROM", o.rom2, rom2, MAX_ROM_SIZE, &k->rom_size[1]);
+    if (status == 1 && o.boot_rom2 != NULL)
+        status = read_asset("boot ROM", o.boot_rom2, boot2,
+                            GB_DMG_BOOT_ROM_SIZE, &k->boot_size[1]);
+    if (status <= 0) {
+        status = status == 0 ? EXIT_SKIPPED : EXIT_ERROR;
+        goto done;
+    }
+    k->rom[0] = rom;
+    k->rom_size[0] = rom_size;
+    k->boot[0] = o.boot_rom != NULL ? boot : NULL;
+    k->boot_size[0] = boot_size;
+    k->rom[1] = rom2;
+    k->boot[1] = o.boot_rom2 != NULL ? boot2 : NULL;
+    status = run_pair(&o, k);
 
 done:
+    if (k != NULL) {
+        free(k->loop[1]);
+        free(k->core_memory[1]);
+    }
+    free(k);
+    free(boot2);
+    free(rom2);
     free(loop);
     free(rewind_memory);
     free(core_memory);

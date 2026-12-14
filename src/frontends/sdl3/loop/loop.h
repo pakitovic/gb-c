@@ -52,6 +52,16 @@
  * audio device paces an SGB at its own rate. The library is part of every
  * snapshot and of a save state, after the core's (gb_persist.h).
  *
+ * Two linked consoles (docs/research/phase-14.md, D6, D7, D9, "Step 4 as
+ * built"): a gbf_pair joins two loops, each with its own core, host and
+ * output module, by the link library (include/gb/gb_link.h). The cores'
+ * serial callbacks call the cable, and the session, not either loop,
+ * says which console runs its next instruction, so a pair is run with
+ * gbf_pair_step() and never with gbf_loop_frame() or gbf_loop_pace().
+ * Each console's frames end on their own, with all a frame's end does but
+ * the rewind's snapshot: the rewind, the pacing and the sound of two
+ * consoles belong to the player's part of the phase (D12).
+ *
  * C17 under the core's rules (AGENTS.md), but for the memory the host
  * allocates once at start-up and lends to gbf_loop_init() (D15).
  */
@@ -62,6 +72,7 @@
 
 #include "gb/gb.h"
 #include "gb/gb_audio.h"
+#include "gb/gb_link.h"
 #include "gb/gb_sgb.h"
 
 #include <stddef.h>
@@ -181,8 +192,18 @@ typedef struct gbf_loop {
     unsigned sgb_seen;     /* pictures composed so far, up to 2 */
     const uint8_t *rom;    /* the ROM loaded, for its header (D9) */
     size_t rom_size;
-    int boot; /* a boot ROM is loaded: it sends the header */
+    int boot;             /* a boot ROM is loaded: it sends the header */
+    uint64_t frame_start; /* the core's clock where the frame began */
+    /* The cable and which end of it this console is, in a gbf_pair. */
+    gb_link_t *link;
+    unsigned console;
 } gbf_loop;
+
+/* Two loops joined by a cable. Private, as gbf_loop. */
+typedef struct gbf_pair {
+    gbf_loop *loop[GB_LINK_CONSOLES];
+    gb_link_t link;
+} gbf_pair;
 
 /* Bytes of a snapshot for a host with extra_size bytes of its own. */
 size_t gbf_loop_snapshot_size(size_t extra_size);
@@ -325,6 +346,42 @@ void gbf_loop_set_muted(gbf_loop *l, uint8_t channels);
 
 /* The audio timeline's clock: the core's clock plus the offset. */
 uint64_t gbf_loop_timeline(const gbf_loop *l);
+
+/* --- Two linked consoles ---------------------------------------------------
+ */
+
+/* Joins first, console 0, and second, console 1, each with its ROM
+ * loaded, by a cable: both level and each data line high
+ * (gb_link_init()). The loops stay the host's and must outlive the pair.
+ * Returns 0, or -1, with nothing changed, for a model the link library
+ * does not link (phase-14.md, D8), for an SGB2, whose host holds its CPU
+ * for 106 frames the session cannot count yet ("Step 3 as built"), or for
+ * a loop with a rewind buffer. */
+int gbf_pair_init(gbf_pair *p, gbf_loop *first, gbf_loop *second);
+
+/* Runs one instruction of the console that is behind (gb_link_next()),
+ * after its host's boundary hook, when it has one, as a loop that runs
+ * alone calls it. Returns that console, 0 or 1, and sets *frame_ended
+ * when the instruction ended one of its frames: its samples were handed
+ * over and its hooks called, as gbf_loop_frame() does for a console
+ * alone. */
+unsigned gbf_pair_step(gbf_pair *p, int *frame_ended);
+
+/* The link, for a save state (gb_link_save_state()). */
+gb_link_t *gbf_pair_link(gbf_pair *p);
+
+/* Loads the state of a session as one (gb_persist_session_open(),
+ * gb_persist.h): each console's core state, as gbf_loop_load_state()
+ * loads it, and the cable's block. Returns GB_OK, or the first refusal:
+ * GB_ERR_BAD_STATE for a cable block the link library refuses. The
+ * cable's block is tried first, on a copy, and console 0's state before
+ * console 1's, so only console 1's refusal leaves the pair changed, with
+ * console 0 loaded; a host that must keep a running session keeps a
+ * state to go back to. */
+gb_status gbf_pair_load_state(gbf_pair *p,
+                              const uint8_t *const state[GB_LINK_CONSOLES],
+                              const size_t size[GB_LINK_CONSOLES],
+                              const uint8_t *cable, size_t cable_size);
 
 #ifdef __cplusplus
 }

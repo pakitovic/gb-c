@@ -17,7 +17,7 @@ add_library(gb_frontend_loop STATIC
 target_include_directories(gb_frontend_loop PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(gb_frontend_loop
-  PUBLIC gb::core gb::audio gb::persist gb::sgb
+  PUBLIC gb::core gb::audio gb::persist gb::sgb gb::link
   PRIVATE gb_compile_options)
 if(MSVC)
   # snprintf() is standard C; MSVC's C4996 would turn it into an error
