@@ -1273,6 +1273,9 @@ static void test_border_at_start(gbt_ctx *t)
     for (i = 0; i < 16u; i++)
         gb_sgb_frame(&s, picture);
     GBT_CHECK(t, whole_at(0u, 0u) == 0x002Fu); /* the game's, at once */
+    /* A tile inside the screen is drawn over it (:757-781), on black. */
+    GBT_CHECK(t, at(0u, 0u) == 0x002Fu);
+    GBT_CHECK(t, at(0u, 1u) == 0x0000u);
     GBT_CHECK(t, !gb_sgb_shows(&s));
 }
 
