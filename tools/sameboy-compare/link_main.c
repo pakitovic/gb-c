@@ -8,7 +8,9 @@
  *                        [--input-file FILE]
  *                        (--rom2 FILE | --synthetic2 KIND) [the same
  *                        options, for the second console]
- *                        (--max-instructions N | --frames N)
+ *                        (--max-instructions N [--from 0000|0100] |
+ *                         --frames N [--reference PNG --palette
+ *                         RRGGBB,RRGGBB,RRGGBB,RRGGBB])
  *                        [--right gb-c|sameboy|sameboy-unlinked]
  *                        [--output PREFIX]
  *
@@ -23,7 +25,16 @@
  * same console's on the other side, from the $0100 handoff, as compare
  * does for one console, up to N entries each: the first console's whole
  * trace, then the second's. With --frames the two pictures are compared
- * frame by frame from power-on, as frames does.
+ * frame by frame from power-on, as frames does. --from 0000 starts the
+ * traces at power-on instead, with each boot ROM run on both sides, for
+ * two models whose boot ROMs end at different times: CY then counts from
+ * power-on on both consoles, where from the handoff each console counts
+ * from its own. With --reference, once the frames agree, the last frame
+ * of each console of the left side must also be that picture, as
+ * gb-romtest's framebuffer detector judges one (--palette as its own):
+ * the one check of the two linked SameBoys against a result that is not
+ * theirs. An SGB on the NTSC or PAL clock is refused: it has no link
+ * port (D8).
  *
  * Until the core has its bit endpoint and the link library its session
  * (phase-14.md, D14, steps 2 and 3), the two gb-c cores are not joined:
@@ -46,8 +57,10 @@
 #include "link_main.h"
 
 #include "compare.h"
+#include "detect.h"
 #include "gbc_side.h"
 #include "model.h"
+#include "png.h"
 #include "sameboy_side.h"
 #include "script.h"
 
@@ -81,14 +94,17 @@ typedef struct link_options {
     console_options console[2];
     unsigned consoles;
     uint64_t max_instructions, frames;
-    const char *right, *output;
+    const char *right, *output, *reference;
+    uint32_t palette[4];
+    int has_palette, from_power_on;
 } link_options;
 
 /* What a console's entries or frames wait in until they are asked for. */
 typedef struct entry_queue {
     gbsc_entry *entries;
     size_t count, size, read;
-    int closed; /* its comparison is over: nothing more is kept */
+    uint64_t kept, limit; /* entries kept so far, and the most compared */
+    int closed;           /* its comparison is over: nothing more is kept */
 } entry_queue;
 
 typedef struct frame_queue {
@@ -120,9 +136,10 @@ static void usage(void)
           "[--input WHEN:BUTTON:press|release]... [--input-file FILE]\n"
           "                       (--rom2 FILE | --synthetic2 KIND) "
           "[the same options, for the second console]\n"
-          "                       (--max-instructions N | --frames N) "
-          "[--right gb-c|sameboy|sameboy-unlinked]\n"
-          "                       [--output PREFIX]\n",
+          "                       (--max-instructions N [--from 0000|0100] "
+          "| --frames N [--reference PNG --palette C,C,C,C])\n"
+          "                       [--right gb-c|sameboy|sameboy-unlinked] "
+          "[--output PREFIX]\n",
           stderr);
 }
 
@@ -136,6 +153,23 @@ static int parse_count(const char *text, uint64_t *out)
     if (errno != 0 || *end != '\0' || *text == '\0' || n == 0u)
         return -1;
     *out = n;
+    return 0;
+}
+
+/* RRGGBB,RRGGBB,RRGGBB,RRGGBB: the reference's colours of shades 0 to 3,
+ * as gb-romtest's --palette. */
+static int parse_palette(const char *text, uint32_t palette[4])
+{
+    unsigned i;
+
+    for (i = 0; i < 4u; i++) {
+        char *end;
+
+        palette[i] = (uint32_t)strtoul(text, &end, 16);
+        if (end != text + 6 || *end != (i < 3u ? ',' : '\0'))
+            return -1;
+        text = end + 1;
+    }
     return 0;
 }
 
@@ -199,6 +233,17 @@ static int parse_options(int argc, char **argv, link_options *o)
             o->right = value;
         } else if (strcmp(arg, "--output") == 0) {
             o->output = value;
+        } else if (strcmp(arg, "--reference") == 0) {
+            o->reference = value;
+        } else if (strcmp(arg, "--palette") == 0) {
+            if (parse_palette(value, o->palette) != 0)
+                return -1;
+            o->has_palette = 1;
+        } else if (strcmp(arg, "--from") == 0) {
+            if (strcmp(value, "0000") == 0)
+                o->from_power_on = 1;
+            else if (strcmp(value, "0100") != 0)
+                return -1;
         } else {
             fprintf(stderr, "sameboy-compare: unknown option '%s'\n", arg);
             return -1;
@@ -217,6 +262,24 @@ static int parse_options(int argc, char **argv, link_options *o)
         o->console[1].model = o->console[0].model;
     if (o->console[1].boot_rom == NULL)
         o->console[1].boot_rom = o->console[0].boot_rom;
+    /* --reference judges pictures, and --from chooses where traces
+     * start. */
+    if ((o->reference != NULL) != o->has_palette
+        || (o->reference != NULL && o->frames == 0u)
+        || (o->from_power_on && o->frames != 0u))
+        return -1;
+    for (i = 0; i < 2; i++) {
+        rt_model m = o->console[i].model;
+
+        if (m == RT_MODEL_SGB || m == RT_MODEL_SGB_PAL) {
+            /* SameBoy would link one; gb-c's library refuses it. */
+            fprintf(stderr,
+                    "sameboy-compare: the %s has no link port: only the "
+                    "models with one are linked (phase-14.md, D8)\n",
+                    rt_model_name(m));
+            return -1;
+        }
+    }
     return 0;
 }
 
@@ -225,8 +288,9 @@ static int parse_options(int argc, char **argv, link_options *o)
 
 static int queue_push(entry_queue *q, const gbsc_entry *e)
 {
-    if (q->closed)
+    if (q->closed || q->kept == q->limit)
         return 0;
+    q->kept++;
     if (q->read == q->count)
         q->read = q->count = 0;
     if (q->count == q->size) {
@@ -398,8 +462,10 @@ static int compare_traces(const link_options *o, const link_side *left,
             }
         }
     }
-    if (rc == 0)
-        puts("no divergence on either console");
+    /* Printed only by a comparison that ran to its end on both consoles,
+     * so a test that expects a divergence does not pass on an error. */
+    puts(rc == 0 ? "no divergence on either console"
+                 : "link: the traces diverge");
     return rc;
 }
 
@@ -420,6 +486,50 @@ static int write_pgm(const char *prefix, unsigned console,
     for (i = 0; i < FRAME_PIXELS; i++)
         fputc(shades[i] > 3u ? 3 : 3 - shades[i], out);
     return fclose(out);
+}
+
+/* The last frame of each console of the left side against a reference
+ * picture, as gb-romtest's framebuffer detector judges one: what pins
+ * the two linked SameBoys to a result that is not their own. */
+static int check_reference(const link_options *o,
+                           uint8_t shades[2][FRAME_PIXELS])
+{
+    static uint8_t expected[FRAME_PIXELS];
+    uint8_t *data = NULL;
+    size_t size = 0, i;
+    png_image image;
+    char err[160];
+    unsigned k;
+    int rc = gbsc_tool_read_file(o->reference, &data, &size);
+
+    if (rc != 0)
+        return rc;
+    if (!png_decode(data, size, &image, err, sizeof err)) {
+        fprintf(stderr, "sameboy-compare: %s: %s\n", o->reference, err);
+        free(data);
+        return EXIT_USAGE;
+    }
+    if (!rt_reference_to_shades(image.rgba, image.width, image.height,
+                                o->palette, expected, err, sizeof err)) {
+        fprintf(stderr, "sameboy-compare: %s: %s\n", o->reference, err);
+        rc = EXIT_USAGE;
+    }
+    png_free(&image);
+    free(data);
+    for (k = 0; k < 2u && rc != EXIT_USAGE; k++) {
+        unsigned long off = 0;
+
+        /* The LCD-off colour is judged as shade 0, as the detector's. */
+        for (i = 0; i < FRAME_PIXELS; i++)
+            off += (shades[k][i] > 3u ? 0u : shades[k][i]) != expected[i];
+        if (off != 0u) {
+            printf("console %u: %lu pixels off the reference\n", k + 1u, off);
+            rc = EXIT_DIVERGED;
+        }
+    }
+    if (rc == 0)
+        puts("both consoles show the reference");
+    return rc;
 }
 
 static int compare_frames(const link_options *o, const link_side *left,
@@ -456,6 +566,10 @@ static int compare_frames(const link_options *o, const link_side *left,
     if (rc == 0)
         printf("no difference in %" PRIu64 " frames on either console\n",
                o->frames);
+    else if (rc == EXIT_DIVERGED)
+        puts("link: the pictures differ");
+    if (rc == 0 && o->reference != NULL)
+        rc = check_reference(o, l);
     if (rc != EXIT_USAGE && o->output != NULL
         && (write_pgm(o->output, 0u, l[0]) != 0
             || write_pgm(o->output, 1u, l[1]) != 0)) {
@@ -480,6 +594,9 @@ static int pair_start(sameboy_pair *p, const link_options *o,
         if (p->console[i] == NULL)
             return -1;
         gbsc_sameboy_set_script(p->console[i], &o->console[i].script);
+        if (o->from_power_on)
+            gbsc_sameboy_set_from_power_on(p->console[i]);
+        p->entries[i].limit = o->max_instructions;
     }
     if (linked)
         gbsc_sameboy_link(p->console[0], p->console[1]);
@@ -532,7 +649,7 @@ int gbsc_link_main(int argc, char **argv)
         for (i = 0; i < 2u; i++) {
             /* The traces start at the handoff, as compare's; the
              * pictures at power-on, as frames'. */
-            gc[i] = o.frames != 0u
+            gc[i] = o.frames != 0u || o.from_power_on
                         ? gbsc_gbc_new_model(o.console[i].model, rom[i],
                                              rom_size[i], boot[i], boot_size[i])
                         : gbsc_gbc_new_model(o.console[i].model, rom[i],

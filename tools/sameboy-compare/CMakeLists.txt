@@ -100,7 +100,7 @@ target_include_directories(gbsc_sameboy PRIVATE
 # empty core for the phase 1 self-test (tools/gb-romtest/CMakeLists.txt).
 add_executable(sameboy-compare main.c link_main.c gbc_side.c)
 target_link_libraries(sameboy-compare PRIVATE gbsc_sameboy gb::core
-  gb::audio gb::sgb)
+  gb::audio gb::sgb romtest)
 
 # The borrowed border against SameBoy's (border_main.c): the player's own
 # loop on the gb-c side.
@@ -110,4 +110,4 @@ target_link_libraries(sameboy-border PRIVATE gbsc_sameboy gb_frontend_loop)
 add_executable(sameboy-compare-empty-core main.c link_main.c gbc_side.c
   "${gb_empty_core_source}")
 target_link_libraries(sameboy-compare-empty-core PRIVATE gbsc_sameboy
-  gb::headers gb::audio gb::sgb)
+  gb::headers gb::audio gb::sgb romtest)

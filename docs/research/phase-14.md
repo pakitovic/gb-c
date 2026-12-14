@@ -585,14 +585,22 @@ alone until steps 2 and 3. It compares the trace of each console with the
 same console's on the other side, from the handoff, or the two pictures
 frame by frame from power-on. `--right sameboy` and `--right
 sameboy-unlinked` put two more SameBoys on the right, with and without a
-cable, for the tool's own tests.
+cable, for the tool's own tests. One of them pins the SameBoy side to a
+result that is not its own: docboy's pair on two linked SameBoys must
+show `ok.png` on both screens, which a cable that carries the wrong bit
+does not. A pair of two models traces from power-on (`--from 0000`), so
+that `CY` counts from the same instant on both consoles. The tool refuses
+an SGB on the NTSC or PAL clock, as the library will (D8).
 
 One difference from SameBoy's frontend, kind (a), internal to how SameBoy
 works: libretro starts its count of how far one console is ahead anew at
 every frame, and the bench compares the two clocks since power-on. What
 one console has run past the other at a frame's end is forgotten there
-and kept here. The library's own rule is settled in step 3
-against this bench.
+and kept here. The order is observable: the review of this step ran the
+pairs under other rules, and ten of the twelve diverge when the second
+console runs first on level clocks, seven to ten when a console keeps
+running until it leads by 8 to 1,024 ticks. So the pairs pin the rule,
+and the variant gb-c's library copies in step 3 is this bench's.
 
 **Synthetic pairs** (`tools/sameboy-compare/link_rom.h`). Both consoles
 run the same code with other constants, in rounds of the same length, and
