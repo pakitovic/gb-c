@@ -802,6 +802,121 @@ list(APPEND gb_docboy_files
   mbc/huc3/huc3_tick.gb
     e73fd88d8d646a6a12df5d4beb9b179cc29d7bc4fdc948f2a581f4e46074d375)
 
+# Phase 14 (docs/research/phase-14.md, D11): the serial port's ROMs, at
+# the same commit, <ROM name> <SHA-256> pairs. The 75 single-console ROMs
+# of docboy's serial folder, then its eight interrupts/serial_* ROMs, then
+# the three of its two-player pairs.
+set(gb_docboy_serial_roms
+  serial_abort_last_bit_interrupt f824f6f69ab86735897d8654f0adab2b34a152f4414cc7bedd2a172a5b57c43f
+  serial_abort_sb_round1 8c80392d38b02e7d57d28560b0a3887e52431e2514f3d30ac96ce63be2bd737d
+  serial_abort_sb_round2 47afc16910c1898bef15f641ad57ecbab9f07d8e21d2a149478f7bb458514a38
+  serial_abort_to_00_sb 3e3dadb4db7d0e47633436f747108a03c79c0910716814a37df5245379e8b391
+  serial_abort_to_00_sc a0d2762f32ce83a34e622200b0a73ba7786f770b6cb1db10329a5546d162d393
+  serial_abort_to_01_sb 0f183c2336f115b235b98bac7457adf98fa2e87a12748f2b1c403615ebb00c43
+  serial_abort_to_01_sc 165bb35677ca10231701d83d4589094d68a03e15437f5854e9abee2583f88f27
+  serial_abort_to_80_sb 85d90a18cf161a7295330cdda75fce0e217358dcb1a023a4810f0c263d654257
+  serial_abort_to_81_sb cf744b1f07915326822a5143768b8d59d7cf2eee5e926431c9a0aa7cd2d3e1ab
+  serial_abort_to_81_sc_round1 5216f3724914c05a68163304b21b3a76f2a391eb927ed59ca5a3112fbd4dec62
+  serial_abort_to_81_sc_round2 8f69826ef21dcc7a246d59e5015e967b1d78a93eebf227d8ec4b6c6917f22e00
+  serial_change_from_master_to_slave_sb 88162ca36fa47cf4970e0c0de03ef23d2a360c363beff4d5d2a332fd2edfa06a
+  serial_change_from_master_to_slave_sc ea00a9e0d9fbb4ef6da32387d920a0442e168df0f543ec45e85eb0a61a708d2d
+  serial_change_from_master_to_slave_to_master_round1 4544bfb1673db805f5ec78dbeeba025e3a8458cc31033212901ae9a5f36e41b0
+  serial_change_from_master_to_slave_to_master_round2 2331f28b51b5aa9733763d496cb910b73115b0f0b0e3a0b55a1ed642960b78ff
+  serial_restart_round1 57da30353b4ee674d8bf14064a391875c445f2fca5ca1c7a7414f361fbf57a0f
+  serial_restart_round2 45df7b29cc2847de15dc55c6f43d264b3d27ff83080b4cb4d4e31d2261bd7ddb
+  serial_start_transfer_master_clock_read_sc e98ce0c261960ddbcf52d280ec6802634eadffe26a18a96a49e6653b624510f1
+  serial_start_transfer_slave_clock_read_sc dfdd92f3a77d417635483c44619059bcbfa6771fbbefb180e83972cc0595c631
+  serial_timing_by_interrupt_nops1 65bc9b3d766c0582c5f8066019f517443b311a46171d81ca825db63b5fecd299
+  serial_timing_by_interrupt_nops1024 0579f49e64b53ba0ebc524905d2905cc6552e8c2a1c1526973548b4a1933afb1
+  serial_timing_by_interrupt_nops128 0a9e65cc7b74828ebf2b7aa86c025406931ce61495dfeec6589a33c8d75b7c49
+  serial_timing_by_interrupt_nops16 896fa4f7e15386b3bc368bd0e694b553479caa137bfc9eae48d8b6b383f4865c
+  serial_timing_by_interrupt_nops2 bec26039bbc9c3a1e7fe560fa2f19aea81433eb153a964e43f3847be279d180f
+  serial_timing_by_interrupt_nops256 61cf66ee8c4d5e49a245383244f8eebe1c2912739e0d264028e3d4b67ec90d34
+  serial_timing_by_interrupt_nops32 af63dcb33127697d34dcd1628c2ecb3c6cf563ff90e3aa6e23e8b7517fdd33b1
+  serial_timing_by_interrupt_nops4 289dd31facebc533f2999a0e9c5748d33bcafb6c5f2fa4e1e2f45b3d62c3c740
+  serial_timing_by_interrupt_nops512 b6d503fce1c60bedfb666eedceb1b71dee6be359415cd1107fdf75d74d0806dd
+  serial_timing_by_interrupt_nops64 d5a45b31d6072e4cbf4c48177fcdfdf9c08db05b82f99f9d5311d94a7405e573
+  serial_timing_by_interrupt_nops8 b9325136dc1b4637bb2b2a173da1cc9171a64d7df7564ab744d37a52d527a119
+  serial_timing_change_sb_during_transfer_sb_round1 be31876cae8053f81cef5c93d3ac93c3a7a17feec4dcd133046b150232371b13
+  serial_timing_change_sb_during_transfer_sb_round2 d382b6c35764ccfc928ca2224065e647f9128fd466486ac33e4680ba50498dd4
+  serial_timing_change_sb_during_transfer_sc_round1 ab7d338021a2b0b1ad5aa2f4e0dbe7cea3a849e940ed57d3ae469d336565c9e9
+  serial_timing_change_sb_during_transfer_sc_round2 37464c3bec116dc1917cc3ce41bca45c7140eec6f421bdf88e0e9e3c0823ec81
+  serial_timing_nops0_round1 8c2905d53130280c1933ca340ab61c067fd3050087cc37ce3e6edb2d7fc75260
+  serial_timing_nops0_round2 5c33a311914a81d2682f40ebaf22e7d316ac4cfaa4658d63beb7944d3d1f3d9c
+  serial_timing_nops1_round1 33afeb7b0d3906a8f8ee4c40698274e938056e75c636ff812134a67759b23598
+  serial_timing_nops1_round2 669dc44f2c5e45da091e35fe53f1880ed5c75a60c49745514470c7a024b41e66
+  serial_timing_nops64_round1 a7d1aae6ab68785f133b5c950b2d05c83c80299ec617ae887193fc49828f9432
+  serial_timing_nops64_round2 c755f35d46a5033ec44c93bd851f4bbbbf12fedad9e36874188e791647fa9939
+  serial_timing_nops65_round1 67634853240870ff1b259104e4a26b62bfe06c7b68a8cb5af031d5ba35e65ade
+  serial_timing_nops65_round2 5e5e822e22d32e17ddcf1c8e3ad3f23801e626e825b265762ac294d76f46d83b
+  serial_timing_reset_div_before_start_round1 e35cfd2000ca099e9228e8eaf58fd7fe3e527d217712bcdae5fb22b4549ef7d7
+  serial_timing_reset_div_before_start_round2 fc16ef24230e6ad607ce942108e0e092ed9a65ed68b2c84ea44dc80d96c13df5
+  serial_timing_reset_div_during_transfer_sc_alt_round1 78aabc13b4b3d3bdf1fed92b19bb15e2ca6f22f75e1d54db6df98c88acdb0211
+  serial_timing_reset_div_during_transfer_sc_alt_round2 76b0eee15a161cfc75d766a421254ec8d0cf59e90af82b0c8e55a8487cabfa2b
+  serial_timing_reset_div_during_transfer_sc_round1 3c50cd1c3d17209b410cdf0c5cd034a2c35fe852862997dd0c77e2c5f094be46
+  serial_timing_reset_div_during_transfer_sc_round2 37b7c2385f55f7744a151cf14e5757a6321fda81e1c597d63f9964b74f07e5c9
+  serial_timing_reset_div_during_transfer_stall_alt_round1 04cf760622025849d52d89cca7ba0403d499fdcf19dc8bcf2ccace97d34b9eea
+  serial_timing_reset_div_during_transfer_stall_alt_round2 b0bebb8f6d3deaf8f8a81f321b3e8b1933589f1c012325d908695a89eb938f1c
+  serial_timing_reset_div_during_transfer_stall_round1 e2224287e776476f26d11b7f333dd0de20aba94c0deb136904d48675d2b84450
+  serial_timing_reset_div_during_transfer_stall_round2 1f242a56758a55ff326b04ca62b55f600230999990b81217489c72e6f4aad4f0
+  serial_timing_reset_div_during_transfer_ticks_alt_sb_round1 7eaf7ea350a96846ffcabf694bb1c0adb7e578239663a77a5fc5c57b48d046f8
+  serial_timing_reset_div_during_transfer_ticks_alt_sb_round2 3315fde83e26a6de1e4884da5778012e55c84b7a2a25afb3fabe7a99965d81fc
+  serial_timing_reset_div_during_transfer_ticks_sb d10105054abe71bc25479db549ec8e7f266d362d7ffbb4136444a97d9f350b51
+  serial_timing_reset_div_during_transfer_ticks_sb_fake e880c783691f5f0c9609578f08bc2eda12886895545dc11782a55c26106be395
+  serial_timing_sb_bit0_round1 58af34779108f281c78bf25c5e8eab27c58d8ad8e2830102ed075f036d3bf270
+  serial_timing_sb_bit0_round2 adeea7d0796108546ed60c627d8cf0f05d34ebd7f886083b1d48064882572a8b
+  serial_timing_sb_bit1_round1 aa271efc8185c26e0f7a293641cb96f1b4c6b5d89609d0d1af6aab19c88d3e09
+  serial_timing_sb_bit1_round2 2acecd02925e3863328bc2d9147dc7e63139bda10ca876ea9e98fd15fe27735a
+  serial_timing_sb_bit2_round1 59dacf10f4b58fdc49a433498d636b3b37f38811d43cfbb3431d0017bafd3e86
+  serial_timing_sb_bit2_round2 d0d04753b897054e9b032defdba1af1b0a486e12669a34eb770ac6f85407a076
+  serial_timing_sb_bit3_round1 b4b9583dc2f0d7ed0997ed027c464949f8351d3f2ca9aef1be29ec2c6fb5ae5b
+  serial_timing_sb_bit3_round2 53e3b97a0737442c4c71d25d7cdc7aece8e4d732db717952f61df994948f6c7b
+  serial_timing_sb_bit4_round1 713635f204c0d3828c0079c45e2d21911c96b67b6bdbae9e58b6794fe6735049
+  serial_timing_sb_bit4_round2 dc4d229bf175567d1e45960138d9ce878fcbc88df509fb433fa5d40bc672f1ed
+  serial_timing_sb_bit5_round1 9b0aa9ebb2b58637156850afe7110c47ebf0ce5caf18f16dd36da4e6e3f427a4
+  serial_timing_sb_bit5_round2 49280d83b5cd2114842e231a5f89cee06780fac8e951bc489828f2ac1b1e1989
+  serial_timing_sb_bit6_round1 06d81e21c57592d6eb08fc9b13f486b34a279a960330452c72988c3de386345f
+  serial_timing_sb_bit6_round2 5c404c2427957a9f8be2eff7234ef5f7b47e69d135ccdaa552bedab15008da51
+  serial_timing_sb_bit7_round1 9c82aa44486668f6603ea25481670c4b5bf12c44fc26e1f25028ae90a06fdeff
+  serial_timing_sb_bit7_round2 9442cc6682cff092f04095bcfffc073694a311c003ebacd107eaa555a0f23c70
+  serial_timing_sb_shift_round1 8fbd9f19e1e9cdb7bae7bf871565661547e90e33b215c303dc0a50dc650521e6
+  serial_timing_sb_shift_round2 fe5618cac7221ba4d20b00934fa865d33a4d282b572e14bf543ec6c8f034c439
+  serial_transfer_slave_clock_never_ends 7fba0fed55c098b75679111f0ecddf275e78c3edd14218c78f8c0a7210b136dd
+)
+set(gb_docboy_serial_interrupt_roms
+  serial_interrupt_timing_halted_round1 87380e7236d289748e5859b247cd079e0b14d283c267076ce4130275e7f8a97a
+  serial_interrupt_timing_halted_round2 e985b1749aa689a13b0dd7f5be3114a4279d5b9459e70526e0fa089c75a643ec
+  serial_interrupt_timing_manual_ei_round1 730da9a4cb38bb3adbb111d141875acfc19c92c8e8765488215168babf5d149e
+  serial_interrupt_timing_manual_ei_round2 cb85a2f86d43349507024d24bab5793bdc161da59d7dde7d6b11faef019b5c34
+  serial_interrupt_timing_manual_round1 c8d6d6cdfcd2c4e69252c66fe3433ad61adeafd8d7b0b7b2482bdbbf60b6b6bc
+  serial_interrupt_timing_manual_round2 7c5ce48a2497353e4d093a96318129be13dba6391deccaed9a8884a9f9184e2f
+  serial_interrupt_timing_round1 7b127588383b5d3101297ca226c0e7379ff033be1441fc06e71a9a6da20a9be5
+  serial_interrupt_timing_round2 4d91c9a88d810c4770f6c4013a1982bd0cac90237716a77a5cf5953cdceb2668
+)
+set(gb_docboy_serial_pair_roms
+  serial_two_players_basic_transfer_master b498906c516a41b0922658e7c675af52397cef7a7e86d2c66ecc1693edde69ef
+  serial_two_players_basic_transfer_slave b44331ebb0698d82490606535f4d75386e92943fe4368095c515d9b06cee8354
+  serial_two_players_basic_transfer_slave_sc_00 5a6e0949d2a71772eebec181a7f5282cde4ca1b8b259c224910467a6279fdc20
+)
+foreach(i RANGE 0 149 2)
+  math(EXPR j "${i} + 1")
+  list(GET gb_docboy_serial_roms ${i} rom)
+  list(GET gb_docboy_serial_roms ${j} sha)
+  list(APPEND gb_docboy_files "serial/${rom}.gb" ${sha})
+endforeach()
+foreach(i RANGE 0 15 2)
+  math(EXPR j "${i} + 1")
+  list(GET gb_docboy_serial_interrupt_roms ${i} rom)
+  list(GET gb_docboy_serial_interrupt_roms ${j} sha)
+  list(APPEND gb_docboy_files "interrupts/${rom}.gb" ${sha})
+endforeach()
+foreach(i RANGE 0 5 2)
+  math(EXPR j "${i} + 1")
+  list(GET gb_docboy_serial_pair_roms ${i} rom)
+  list(GET gb_docboy_serial_pair_roms ${j} sha)
+  list(APPEND gb_docboy_files "serial/${rom}.gb" ${sha})
+endforeach()
+
 gb_rom_source(docboy
   URL https://raw.githubusercontent.com/Docheinstein/docboy/63fba7b07d8e7f5331bd1d61e18ddb89febcbb9b/tests/roms/dmg/docboy
   FILES ${gb_docboy_files})
@@ -811,6 +926,8 @@ gb_rom_source(docboy
 gb_rom_source(docboy-results
   URL https://raw.githubusercontent.com/Docheinstein/docboy/63fba7b07d8e7f5331bd1d61e18ddb89febcbb9b/tests/results/dmg/docboy
   FILES
+    ok.png
+      0d3da093df6ef77ec895d51be4d49b350f38185ecdc9c78fa1e744431c6ab4cd
     cpu/stop_immediate_exit.png
       3dfdc40eb86c5d953e379ac55bca5c4695aaa14aed0ae8c6e1aff48424efa15e
     joypad/joypad_buttons_a.png
@@ -1272,3 +1389,84 @@ gb_rom_test(docboy-huc3-tick PHASE 10
   MEMORY ADDRESS 0xFFF0 PASS 0x01 FAIL 0x02
   BUDGET_FRAMES 3900
   LABELS gate)
+
+# --- Phase 14: the link port (docs/research/phase-14.md, D11) ---
+#
+# The 75 single-console ROMs of docboy's serial folder and its eight
+# interrupts/serial_* ROMs, judged by the result byte as docboy's other
+# suites, with no boot ROM. Every one of them writes its result within two
+# frames of the $0100 handoff (measured on gb-c for the first step of D14),
+# so the budget is 60 frames instead of the 1,424 of the other suites: a
+# ROM that waits for ever costs little under QEMU and the sanitizers.
+#
+# 81 of the 83 passed on the core as phase 13 left it, internal clock only
+# (phase-14.md, "Where gb-c stands"), and are gate tests at once, so the
+# external clock cannot break them. The other two:
+#   - serial_abort_to_81_sc_round1 fails on SameBoy too, whose
+#     divide-by-two stage runs freely where docboy's restarts on an SC
+#     write (M7): EXPECT fail.
+#   - serial_timing_change_sb_during_transfer_sb_round2 fails only through
+#     the byte callback, whose $FF replaces an SB the ROM wrote in the
+#     middle of the transfer; it is pending (pending.cmake) until the bit
+#     endpoint replaces that callback (D4, D5; D14, second step).
+set(gb_docboy_serial_result
+  DETECTOR memory-byte STOP memory-result
+  MEMORY ADDRESS 0xFFF0 PASS 0x01 FAIL 0x02
+  BUDGET_FRAMES 60)
+foreach(i RANGE 0 149 2)
+  list(GET gb_docboy_serial_roms ${i} rom)
+  string(REPLACE "_" "-" name "${rom}")
+  if(rom STREQUAL "serial_abort_to_81_sc_round1")
+    set(verdict EXPECT fail)
+  else()
+    set(verdict LABELS gate)
+  endif()
+  gb_rom_test(docboy-${name} PHASE 14
+    SOURCE docboy ROM "serial/${rom}.gb"
+    ${gb_docboy_serial_result} ${verdict})
+endforeach()
+foreach(i RANGE 0 15 2)
+  list(GET gb_docboy_serial_interrupt_roms ${i} rom)
+  string(REPLACE "_" "-" name "${rom}")
+  gb_rom_test(docboy-${name} PHASE 14
+    SOURCE docboy ROM "interrupts/${rom}.gb"
+    ${gb_docboy_serial_result} LABELS gate)
+endforeach()
+
+# docboy's two-player pairs (tests/config/dmg.json, "rom2",
+# "framebuffer2"): a master and a slave joined by a cable, each showing
+# ok.png once the byte it expects has arrived. docboy polls both pictures
+# until they match; here both are judged on the last complete frame of the
+# budget (phase-1.md, D2). Two linked SameBoys show both pictures within
+# ten frames of the $0100 handoff, and the pair with SC = $00 still shows
+# neither 860 frames after it (measured with tools/sameboy-compare link
+# --frames, first step of D14), so 120 frames are budget enough.
+#
+# The pair whose slave writes SC = $80 is a gate test, pending
+# (pending.cmake) until the cable joins the two consoles: gb-romtest runs
+# them unconnected until the link library lands (D6; D14, third step).
+# The pair whose slave writes SC = $00 needs a pulse taken with SC bit 7
+# clear, which SameBoy drops and docboy shifts: EXPECT fail (maintainer's
+# decision, M3). Until the cable lands it fails for the lack of one.
+gb_rom_test(docboy-serial-two-players-basic-transfer PHASE 14
+  SOURCE docboy ROM "serial/serial_two_players_basic_transfer_master.gb"
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 120
+  REFERENCE ok.png REFERENCE_SOURCE docboy-results
+  PALETTE ${gb_docboy_palette}
+  SECOND_SOURCE docboy
+  SECOND_ROM "serial/serial_two_players_basic_transfer_slave.gb"
+  SECOND_DETECTOR framebuffer SECOND_STOP frame
+  SECOND_REFERENCE ok.png SECOND_REFERENCE_SOURCE docboy-results
+  SECOND_PALETTE ${gb_docboy_palette}
+  LABELS gate)
+gb_rom_test(docboy-serial-two-players-basic-transfer-sc-00 PHASE 14
+  SOURCE docboy ROM "serial/serial_two_players_basic_transfer_master.gb"
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 120
+  REFERENCE ok.png REFERENCE_SOURCE docboy-results
+  PALETTE ${gb_docboy_palette}
+  SECOND_SOURCE docboy
+  SECOND_ROM "serial/serial_two_players_basic_transfer_slave_sc_00.gb"
+  SECOND_DETECTOR framebuffer SECOND_STOP frame
+  SECOND_REFERENCE ok.png SECOND_REFERENCE_SOURCE docboy-results
+  SECOND_PALETTE ${gb_docboy_palette}
+  EXPECT fail)
