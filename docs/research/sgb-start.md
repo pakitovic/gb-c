@@ -156,6 +156,49 @@ Each is a pull request with its independent review, test first.
    maintainer's machine on the three SGB models, with and without the
    border.
 
+## As built
+
+**The picture (PR #228).** `start_logo.c` packs the logo in runs, 1,004
+bytes (a byte is a value and a run of 1 to 16); its FNV-1a hash is
+committed in `test_sgb_start`. `gb_sgb_frame()` calls
+`gb_sgb_start_picture()` while the start lasts, with no new state, so
+no digest moved. The bench's tool defines `gb_sgb_start_logo()` over
+SameBoy's data as a source of its own, so the linker never takes
+`start_logo.o` from the library. On the maintainer's machine the eleven
+commercial `sameboy_picture` comparisons pass with the 210 frames
+compared. A note for phase 23: `gb_sgb_start_picture()` unpacks the
+logo's 8,960 bytes on the stack each frame, which a console with a small
+stack may not have.
+
+**The jingle (PR #233).** `gb_sgb_jingle()` gives one sample at the rate
+the caller names; the loop calls it where it wrote silence. Levels are
+Q15, angles 2^-32 of a turn, the sine a quarter table of 65 entries, the
+sweep's octaves 2^-24ths and the noise a 32-bit linear congruential
+generator in the library's state. Two amendments to the decisions above:
+
+- D5's measure was taken against `render_jingle()`'s formulas copied
+  as they are, in `double`, at 48 kHz and with the noise off on both
+  sides, not against a WAV, since SameBoy's noise comes from a global
+  source no bench can replay. Over the 168,000 samples of the start the
+  difference's RMS is 5.7 on a signal of 892; 1,267 samples differ by
+  more than 16 and the largest by 675, where a step of `fm_sin()` lands
+  a sample apart on the two sides. The first measure, 9 at most, was
+  wrong: `sine()` was a clean sine and the reference had the same
+  mistake, which the review of PR #233 found; a committed hash of every
+  sample now pins the timbre.
+- D6 says three digests: four moved, the three models' and
+  `sgb-ext-test`'s.
+
+Differences from SameBoy, all of kind **(a)**, its own arithmetic: its
+noise source; its render at a lower rate with samples repeated above 48
+kHz, which is not copied; and `fm_sin()`'s `fabs()` on a negative
+phase, which no phase reaches here. The maintainer heard it on his
+machine and approved it (2026-12-14).
+
+Budgets as built: `start.c` with its header 299 of 300, `start_logo.c`
+143 of 250, `sgb.c` with `gb_sgb.h` 891 of 900 and the library's
+`state.c` 150 of 150: the start and the state have no line to spare.
+
 ## Licence
 
 SameBoy is under the Expat licence (`LICENSE`, © 2015-2026 Lior
