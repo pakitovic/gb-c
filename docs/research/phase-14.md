@@ -500,7 +500,11 @@ by the maintainer, 2026-12-14.
    removed.
 3. The library: cable and session.
 4. Save states of a session, and the headless mode with two consoles.
-   Here the first part ends.
+   Here the first part ends. Step 4b, a change of its own after it
+   (maintainer's decision, 2026-12-14): the session's call that counts
+   clocks a console did not run, and the comparison of an SGB2 with its
+   host linked to a DMG ("Step 3 as built"); until then the headless mode
+   and the benches' states refuse a linked SGB2.
 5. Second part: the addendum of D12, then the SDL3 player with its two
    windows and the controls setting.
 6. Closing: commercial ROMs, the speed read on the maintainer's machine,
@@ -557,6 +561,7 @@ run (D6).
 | 2026-12-14 | D13 confirmed as written: `serial.c` 500, the link library 400, `state.c` untouched | Maintainer |
 | 2026-12-14 | D14 confirmed, the bench landing in parts: step 1 the lists, the pairs and the SameBoy side; gb-c's side joins in steps 2 and 3, with no stand-in cable | Maintainer |
 | 2026-12-14 | Q9: with two masters the console that ends second reads `$FE`, as on two linked SameBoys (M6, "Step 3 as built") | Maintainer |
+| 2026-12-14 | The SGB2 with its host in a session (the call for clocks not run, and its comparison) is step 4b, a change apart; step 4 refuses a linked SGB2 in the headless mode and in the benches' states (D14, "Step 4 as built") | Maintainer |
 | 2026-12-14 | The field `sent` stays in `gb_serial` and in the state though nothing reads it since the byte callback went, so a state keeps its format and its digests ("Step 2 as built") | Maintainer |
 
 ## Step 1 as built: lists and bench
@@ -840,3 +845,158 @@ The `$FE` of two masters is not a difference: it is SameBoy's result,
 and it is recorded here as what it is, a consequence of the order the
 session runs two consoles in, with no hardware source for or against
 it.
+
+## Step 4 as built: a session's state and the headless mode with two consoles
+
+**The cable's block** (`gb_link_save_state()`, `gb_link_load_state()`,
+`src/link/link.c` with `include/gb/gb_link.h`, 250 lines of 400). Seven
+bytes, `GB_LINK_STATE_SIZE`: a version, the bit each console latched, and
+the session's lead in four bytes, low first, the three values step 3
+found. A load takes exactly those bytes and refuses another version, a
+bit that is not 0 or 1 and a lead no session reaches: an instruction is
+24 clocks at most, so the lead runs from -24 to 23 (measured again here
+on the twelve synthetic pairs and docboy's, `HALT`, `STOP` and an
+interrupt's dispatch included: no step ran more than 24). A refused load
+leaves the link untouched, and a load keeps the two cores the link
+joins, which are the caller's. The block is the library's, as the Super
+Game Boy library's state is its own (`src/sgb/state.c`): a change to
+what the link holds raises its `STATE_VERSION`.
+
+**A session's file** (`gb_persist_session_header()`,
+`gb_persist_session_open()`, `include/gb/gb_persist.h`; the codecs 291
+lines of 300). D9 calls the cable's state "a block of its own in the
+envelope"; as built it is a block of its own in an envelope of the
+session, around two whole state files:
+
+| Bytes | Field |
+|---|---|
+| 0-3 | magic `GBSL` |
+| 4-7 | version, 1 |
+| 8-11 | the cable's block's length |
+| 12-15 | console 1's state file's length |
+| 16-19 | console 2's state file's length |
+| | the cable's block |
+| | console 1's state file, a single console's whole file (`GBSF`, with its ROM's fingerprint) |
+| | console 2's state file |
+
+Each console's file is the one a console alone saves, byte for byte, so
+each is checked against its own ROM by the code that already does it,
+and a single console's state keeps its bytes, its version and its
+committed digests (D9). The open refuses another magic or version, a
+file whose length is not the sum of its parts, one byte more or less
+included, and lengths that only add up when they wrap 32 bits; a single
+console's file is refused as a session's and a session's as a single
+console's. `state.c` and the core are not touched.
+
+**The benches.** `gb-romtest --rom2` now takes `--hashes`,
+`--state-every` and `--state-sha256`. With two consoles the digests are
+printed for each console where its own run ends, with `console-1-` or
+`console-2-` before each line. `--state-every N` cuts the session after
+every N-th instruction either console runs: it saves both cores' states
+and the cable's block, fills the two cores and the link with the pattern
+(the link keeps only the two cores it joins) and loads the three back.
+It counts the cuts that fell with a byte in flight, a console's `SC`
+reading bits 7 and 0 set. `--state-sha256` is the SHA-256 of the three
+where the session ends, the two cores' states and then the cable's
+block.
+
+**The headless mode** (`gb-headless --rom2 FILE`, with `--boot-rom`,
+`--model` and `--input` after it for the second console). Two loops are
+joined by a `gbf_pair` (`src/frontends/sdl3/loop/`): each console keeps
+its own core, host and output module, the cores' serial callbacks call
+the cable, and the session says which console runs its next instruction
+(`gbf_pair_step()`), each console's frame ending for its own host as a
+console's alone does. A run prints each console's digests, which are
+`gb-romtest`'s, and the session's state's SHA-256 where it ends.
+`--save-state-at F FILE` saves the session's file once the first console
+has run F frames, wherever the second then stands, and says whether a
+byte was in flight; `--state FILE` starts a new process from it
+(`gbf_pair_load_state()`: the cable's block is tried first, on a copy,
+then each console's state as `gbf_loop_load_state()` loads it).
+
+Three things a pair does not do yet, each left where the plan has it:
+
+- **An SGB2** is refused by `gbf_pair_init()`, by the headless mode and
+  by the three options of `gb-romtest` above (step 4b, D14).
+  `sameboy-compare link` and `gb-romtest`'s verdicts still link an SGB2
+  with no host, as step 3 left them.
+- **Rewind, pacing by two audio devices, the slots**: the addendum of
+  D12 (step 5). `gbf_pair_init()` refuses a loop with a rewind buffer,
+  and the headless mode refuses `--rewind-at` and `--border` with two
+  consoles.
+- **A load that fails half way.** `gbf_pair_load_state()` refuses a bad
+  cable block before either console changes, but a state the second
+  console refuses leaves the first one loaded. The headless mode stops
+  there; the player's slots (step 5) must load a session as one.
+
+**The picture a console was drawing belongs to the host.** A core's
+state does not hold the framebuffer (phase 11), and two consoles are
+never at a frame's end together, so a session's state always cuts one
+of them in the middle of a picture. The cut runs of `gb-romtest` keep
+their framebuffers, as its single-console cuts do. A new process has no
+such picture, so the headless mode's digests after a state leave out the
+first frame each console ends, in the saving run and in the loading one
+alike.
+
+**Tests.**
+
+- `tests/unit/test_link.c`, four new cases: the block's seven bytes for
+  known bits and leads; a load that brings the link back; every refusal,
+  each leaving the link untouched; and a session of a master that sends
+  two bytes and a slave that answers, cut at every one of 3,000 session
+  steps into two fresh cores and a fresh link, which must end as the
+  session that was never cut (more than a hundred of those cuts have a
+  byte in flight, and more than a hundred find the consoles apart).
+- `tests/unit/test_persist_state.c`, four new cases for the session's
+  file: its layout, its arguments and every refusal above.
+- `tests/frontend/test_loop.c`, four new cases for the pair: a byte each
+  way with each console's frames and samples reaching its own host; the
+  three SGB models and a rewind buffer refused; a session saved with a
+  byte in flight and loaded into another pair, which runs on to the same
+  states; and a refused cable block.
+- `tests/roms/link.cmake` (`tests/cmake/linked_session.cmake`), six gate
+  tests, each five runs: `gb-romtest` uncut, with the session's state's
+  SHA-256 committed; `gb-romtest` cut, which must print the same digests
+  and end in the same state, with at least one cut in flight; the
+  headless mode, the same digests and state; and the headless mode
+  across two processes. They are docboy's two-player pair (120 frames,
+  cut every 499 instructions: 8,289 cuts, 4 in flight) and five of the
+  synthetic pairs, written by `gbsc-make-rom` when the test runs, over
+  10 or 12 frames cut every 97: `basic` (69 cuts in flight), `halt`
+  (116), `masters` (17), `stop-master` (1,377: the master stops in the
+  middle of its byte until a button wakes it, and the headless mode's
+  file is saved there, which the test demands) and `stop-slave` with an
+  MGB as the second console (12).
+
+Each piece was changed in turn and a test turned red: the lead not
+loaded, a bit not loaded, a bit not saved, the lead's range and the
+version not checked (unit tests; the first three also all six pairs, or
+five), the pair's load leaving the cable out, an SGB let into a pair, a
+frame not ended, the frame not started anew after a load, and in the
+session's file its total, its version, a 32-bit sum and the two
+consoles' lengths swapped. Every test registered before this step keeps
+its verdict, and the committed digests of single consoles do not change
+(preset `release` with the SameBoy comparisons).
+
+**The gate.** This step brings the state round trip of a linked session
+with a byte in flight, its SHA-256 committed for every CI target, and
+the headless mode's digests of two linked consoles against
+`gb-romtest`'s. The pairs are the six above.
+
+**Budgets.** The link library 250 of 400; the persistence codecs 291 of
+300, tight; `state.c` and `serial.c` untouched. The SDL3 frontend has
+7,149 lines against its indicative 7,000 (6,681 before this step: the
+headless mode's second console and the pair), which is reported here
+and again when the phase closes, before the player's second part adds
+its own.
+
+**Differences from SameBoy.** None of kind (b). Two of kind (a),
+internal to how SameBoy's frontends work:
+
+- SameBoy keeps the cable's latched bit in its frontend, outside any
+  save state (M11), and libretro's `delta` likewise; here both are in
+  the session's state, since without them the run after a load is not
+  the run that was never cut.
+- A session's state is a file of gb-c's own; SameBoy's frontends save
+  each console's state apart.
+
