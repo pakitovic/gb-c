@@ -279,7 +279,18 @@ endforeach()
 #    DMG-0, DMG-C and MGB too. Their mechanism has not been analysed: each
 #    is a known failure only because SameBoy shares it, a difference from
 #    the hardware Gambatte measured and not bookkeeping. They wait for a
-#    research of their own, outside the active phase.
+#    research of their own, outside the active phase. A lead for it, from
+#    the review of this list and not a finding: with SCX landing one clock
+#    later the two scx_0761c0 ROMs pass and only scx_during_m3_spx2 breaks.
+#
+# One ROM passes and leaves SameBoy: dmgpalette_during_m3_scx2_1. From
+# frame 334 gb-c draws column 159 of rows 1 to 143 in colour 3, as the
+# console's picture has it, and SameBoy (DMG-B and MGB) in colour 0. The
+# review of this list traced it to SameBoy's shortcut that draws a whole
+# mode 3 in one batch (mode3_batching_length, Core/display.c): with the
+# shortcut off no frame differs in 349. A difference internal to SameBoy,
+# its bookkeeping, and not one that takes gb-c from the hardware; it is
+# not a third place where the DMG-B's model leaves SameBoy's (AGENTS.md).
 set(gb_gambatte_picture_known_fail
   bgtiledata/bgtiledata_spx08_1
   bgtiledata/bgtiledata_spx08_2
