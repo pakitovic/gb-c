@@ -1724,6 +1724,9 @@ Amended at closing (D37): the border no longer stays black. The library
 shows a border of its own until the game sends one; the animation and
 the jingle stay out. Amended again after closing (D38): that border is
 shown from the first frame, around a black screen, not from the 210th.
+Reversed on 2026-12-14 (`docs/research/sgb-start.md`): the animation and
+the jingle come in, with gb-c's logo; this text stands until that code
+lands.
 
 ### D21. The built-in palettes by title enter the library (Q4)
 
