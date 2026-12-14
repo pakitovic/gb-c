@@ -129,4 +129,8 @@ gbsc_result gbsc_compare(const gbsc_side *left, const gbsc_side *right,
  * colours, each entry low byte first (gbc_side.h, gbsc_gbc_border()). */
 #define GBSC_BORDER_SIZE 0x2880u
 
+/* What one run of one console of a linked pair made (sameboy_side.h and
+ * gbc_side.h, pair_step()): an entry, and the end of a frame. */
+enum { GBSC_PAIR_ENTRY = 1, GBSC_PAIR_FRAME = 2 };
+
 #endif /* GBSC_COMPARE_H */

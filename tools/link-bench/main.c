@@ -13,10 +13,13 @@
  *   - two and four cores, a frame each in turn: cores that never meet;
  *   - two and four cores under the link's rule, where the core that is
  *     behind runs one instruction (D7; SameBoy libretro/libretro.c:
- *     1484-1492).
+ *     1484-1492). Two are joined by the link library, its cable and its
+ *     session (gb/gb_link.h), as the player's are; four follow the same
+ *     rule by hand, for phase 17's adapter.
  *
- * The cores run the same ROM with no cable between them: the figure is
- * the cost of keeping them in step, which is nearly all of a link's.
+ * The cores run the same ROM, which does not use the cable unless both
+ * happen to: the figure is the cost of keeping them in step, which is
+ * nearly all of a link's.
  * Time is the process's CPU time (clock()), so other programs do not
  * count, and the bench runs on one thread.
  *
@@ -24,6 +27,7 @@
  * (ROADMAP, phase 14). Exit status: 0, or 2 on a usage or file error.
  */
 #include "gb/gb.h"
+#include "gb/gb_link.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,6 +40,43 @@
 static gb_core_t *cores[MAX_CORES];
 static void *memory[MAX_CORES];
 static gb_pixel pixels[MAX_CORES][GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
+static gb_link_t cable;
+static int ends[2] = {0, 1};
+
+static void on_bit_start(void *user, int bit)
+{
+    gb_link_bit_start(&cable, (unsigned)*(const int *)user, bit);
+}
+
+static int on_bit_end(void *user)
+{
+    return gb_link_bit_end(&cable, (unsigned)*(const int *)user);
+}
+
+/* Two cores under the library's session, for target clocks of the
+ * first. Returns the clocks it ran. */
+static uint64_t run_linked(uint64_t target)
+{
+    uint64_t done[2] = {0u, 0u};
+    gb_callbacks cb;
+    int i;
+
+    if (gb_link_init(&cable, cores[0], cores[1]) != GB_OK)
+        exit(2);
+    for (i = 0; i < 2; i++) {
+        memset(&cb, 0, sizeof cb);
+        cb.user = &ends[i];
+        cb.serial_bit_start = on_bit_start;
+        cb.serial_bit_end = on_bit_end;
+        gb_set_callbacks(cores[i], &cb);
+    }
+    while (done[0] < target) {
+        unsigned next = gb_link_next(&cable);
+
+        done[next] += gb_link_step(&cable);
+    }
+    return done[0];
+}
 
 static uint8_t *read_file(const char *path, size_t *size)
 {
@@ -140,6 +181,8 @@ int main(int argc, char **argv)
         memset(done, 0, sizeof done);
         start(n, rom, rom_size, boot, boot_size, warm);
         t = clock();
+        if (n == 2)
+            done[0] = run_linked(target);
         while (done[0] < target) {
             int behind = 0;
 

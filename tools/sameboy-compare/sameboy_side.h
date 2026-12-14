@@ -111,7 +111,6 @@ int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades);
  * that ran, 0 for a. Returns the events of that run, GBSC_PAIR_ENTRY with
  * the entry in *out and GBSC_PAIR_FRAME when its vblank callback ran, or
  * -1 on an error. The input scripts are fed as next() feeds them. */
-enum { GBSC_PAIR_ENTRY = 1, GBSC_PAIR_FRAME = 2 };
 void gbsc_sameboy_link(gbsc_sameboy *a, gbsc_sameboy *b);
 int gbsc_sameboy_pair_step(gbsc_sameboy *a, gbsc_sameboy *b, unsigned *console,
                            gbsc_entry *out);

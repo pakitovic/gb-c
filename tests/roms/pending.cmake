@@ -260,7 +260,7 @@
 # single-console ones already pass on the internal clock phase 3 built and
 # are gate tests at once. Two waited for a mechanism. The bit endpoint that
 # replaced the byte callback (D4, D5; second step) made
-# serial_timing_change_sb_during_transfer_sb_round2 pass. One is left:
-#   - the two-player pair, for the cable (D6; third step).
-set(GB_ROM_PENDING
-  docboy-serial-two-players-basic-transfer)
+# serial_timing_change_sb_during_transfer_sb_round2 pass, and the link
+# library's cable (D6; third step) the two-player pair: the list is empty
+# again.
+set(GB_ROM_PENDING)

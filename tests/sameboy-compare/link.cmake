@@ -17,22 +17,22 @@
 #   sameboy_link_<pair>        two linked SameBoys against two gb-c cores:
 #     the gate's comparison.
 #
-# The gate's comparisons are pending until the core has its bit endpoint
-# and the link library its session (D14, steps 2 and 3): the two gb-c
-# cores run with nothing plugged in until then, and a pending comparison
-# passes only on the line the tool prints when a comparison has run to
-# its end on both consoles and found a divergence, as the earlier phases'
-# pending ones did (CMakeLists.txt, the oam_bug singles), so a crash or a
-# tool error stays red, and so does agreeing the day the cable lands. The
-# change that makes one agree removes it from gb_sc_link_pending in the
-# same commit. link-slaves agrees already.
+# The right side of the gate's comparisons is two gb-c cores joined by the
+# link library, its cable and its session (include/gb/gb_link.h;
+# tools/sameboy-compare/gbc_side.h, link()), the library the player runs
+# (D6). They were pending, passing only on a reported divergence, until
+# the core had its bit endpoint and the library its session (D14, steps 2
+# and 3); the change that landed the library made all thirteen agree and
+# emptied gb_sc_link_pending, which stays for a comparison that waits for
+# a later step.
 #
-# link-masters is pending too, against the dossier's first reading of M6:
-# on two linked SameBoys the console that ends its byte second reads $FE,
-# not $FF, since the other one has just cleared SC bit 7 and a console
-# with SC bit 7 clear answers a 0 (GB_serial_get_data_bit(), Core/gb.c:
-# 1350-1362); with no cable both read $FF (phase-14.md, "Step 1 as
-# built").
+# link-masters agrees against the dossier's first reading of M6: on two
+# linked SameBoys the console that ends its byte second reads $FE, not
+# $FF, since the other one has just cleared SC bit 7 and a console with
+# SC bit 7 clear answers a 0 (GB_serial_get_data_bit(), Core/gb.c:
+# 1350-1362); with no cable both read $FF. The library's cable gives the
+# same, with no case of its own for it (maintainer's decision on Q9,
+# 2026-12-14; phase-14.md, "Step 3 as built").
 #
 # The two STOP pairs wake their stopped console with a press of A, given
 # in clocks from the handoff.
@@ -63,11 +63,7 @@
 # and with gb_sc_link_missing set when it was not downloaded.
 set(gb_sc_link_pairs basic dropped late sb-master sb-slave sc-master
   sc-slave masters slaves halt stop-master stop-slave)
-set(gb_sc_link_pending ${gb_sc_link_pairs})
-list(REMOVE_ITEM gb_sc_link_pending slaves)
-list(TRANSFORM gb_sc_link_pending PREPEND sameboy_link_)
-list(APPEND gb_sc_link_pending sameboy_link_halt@sgb2+dmg-b
-  sameboy_link_docboy_two_players)
+set(gb_sc_link_pending "")
 set(gb_sc_link_instructions 20000)
 set(gb_sc_link_tests "")
 gb_rom_source_status(sgb2-boot-rom gb_sc_link_sgb2_dir gb_sc_link_sgb2_status)
