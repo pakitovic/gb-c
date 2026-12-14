@@ -100,11 +100,6 @@ int gbsc_sameboy_next(void *ctx, gbsc_entry *out);
  * budget. */
 int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades);
 
-/* A border as the two sides hand it over: 256 tiles of 8x8 pixels in
- * four bit planes, then a map of 32x32 entries and four palettes of 16
- * colours, each entry low byte first (gbc_side.h, gbsc_gbc_border()). */
-#define GBSC_BORDER_SIZE 0x2880u
-
 /* The comparison of an SGB's composed picture (main.c, picture;
  * docs/research/phase-13.md, D12): SameBoy's HLE model of model, an SGB,
  * with border, gb-c's default one, in place of its own default border

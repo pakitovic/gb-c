@@ -548,6 +548,11 @@ gbsc_sameboy *gbsc_sameboy_new_model(rt_model model, const uint8_t *boot_rom,
     return new_side(model, 0, boot_rom, boot_size, rom, rom_size);
 }
 
+_Static_assert(sizeof((GB_sgb_border_t *)0)->tiles
+                       + sizeof((GB_sgb_border_t *)0)->raw_data
+                   == GBSC_BORDER_SIZE,
+               "a border handed over is SameBoy's tiles and raw data");
+
 gbsc_sameboy *gbsc_sameboy_new_sgb(rt_model model, const uint8_t *boot_rom,
                                    size_t boot_size, const uint8_t *rom,
                                    size_t rom_size, const uint8_t *border)
@@ -564,11 +569,11 @@ gbsc_sameboy *gbsc_sameboy_new_sgb(rt_model model, const uint8_t *boot_rom,
     /* gb-c's library has none of SameBoy's artwork, and its default
      * border is another drawing (phase-13.md, D20, D37), so SameBoy is
      * handed gb-c's in place of its own (GB_sgb_load_default_data(),
-     * Core/sgb.c:782-815): the comparison then sees the border a player
+     * Core/sgb.c:788-815): the comparison then sees the border a player
      * sees, and its fade when the game sends one. The two keep a border
      * in the same layout: the tiles' bit planes, then the map and the
      * palettes, which SameBoy holds low byte first on any host and reads
-     * through LE16() (Core/sgb.h:10-21, Core/sgb.c:756). */
+     * through LE16() (Core/sgb.h:8-21, Core/sgb.c:754). */
     b = &s->gb.sgb->border;
     memcpy(b->tiles, border, sizeof b->tiles);
     memcpy(b->raw_data, border + sizeof b->tiles, sizeof b->raw_data);

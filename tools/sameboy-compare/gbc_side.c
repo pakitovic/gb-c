@@ -333,6 +333,11 @@ void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades)
                            : (uint8_t)g->pixels[i]; /* or GB_PIXEL_LCD_OFF */
 }
 
+_Static_assert(sizeof((gb_sgb_border *)0)->tiles
+                       + sizeof((gb_sgb_border *)0)->data
+                   == GBSC_BORDER_SIZE,
+               "a border handed over is the library's tiles and data");
+
 void gbsc_gbc_border(const gbsc_gbc *g, uint8_t *border)
 {
     memcpy(border, g->sgb->border.tiles, sizeof g->sgb->border.tiles);
