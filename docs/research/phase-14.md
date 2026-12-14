@@ -233,7 +233,8 @@ Two slaves wait for ever. With two masters each console clocks its own
 transfer. In SameBoy each master's **end** asks the other side for a bit
 and gives it a pulse; both calls find the other on its internal clock, log
 it, answer 1 and change nothing. So each master reads `$FF` and the cable
-carries nothing. gb-cycle has the same policy (`LINK.md`: "unsupported /
+carries nothing, but for the last bit of the console that ends second,
+which step 1's bench measured ("Step 1 as built", Q9). gb-cycle has the same policy (`LINK.md`: "unsupported /
 undefined"). On hardware two outputs drive the clock line against each
 other; no source read describes the result.
 
@@ -353,7 +354,7 @@ Already so (above). Phase 14 adds no clock of its own, and writes the bit
 the divider watches as one named place, so phase 15 changes that place
 alone.
 
-### D4. The endpoint is SameBoy's, bit by bit (proposed)
+### D4. The endpoint is SameBoy's, bit by bit (confirmed)
 
 In `gb_callbacks`:
 
@@ -371,7 +372,7 @@ In the API, for whoever stands on the far side:
 
 The two calls may be made on a core from inside another core's callback:
 that core is between two instructions, not running. Names are settled
-when the code starts.
+when the code starts. Confirmed as written by the maintainer, 2026-12-14.
 
 ### D5. The byte callback goes (Q4, decided)
 
@@ -439,6 +440,9 @@ Maintainer's decision, 2026-12-14.
   CI machines vary, so the figure is read on the maintainer's machine at
   closing.
 
+Confirmed as written by the maintainer, 2026-12-14, the speed bench
+outside CI's tests.
+
 ### D11. Test lists
 
 Gate: docboy `serial/` (75 single-console ROMs) and `interrupts/serial_*`
@@ -480,7 +484,8 @@ questions, once the first part is merged and the library can be read.
 ### D13. Budgets
 
 `serial.c` stays within its 500 lines. A new strict row for the link
-library, 400 lines. `state.c` is not touched (D9).
+library, 400 lines. `state.c` is not touched (D9). Confirmed as written
+by the maintainer, 2026-12-14.
 
 ### D14. Order of the work
 
@@ -495,6 +500,17 @@ library, 400 lines. `state.c` is not touched (D9).
    windows and the controls setting.
 6. Closing: commercial ROMs, the speed read on the maintainer's machine,
    dossier review, held-out.
+
+Confirmed by the maintainer, 2026-12-14, with the bench landing in parts,
+since step 1 asks for a bench of two linked gb-c cores before the
+endpoint (step 2) and the library (step 3) exist. Step 1 lands the lists,
+the second console of `gb-romtest`, the synthetic pairs and the SameBoy
+side of `sameboy-compare link`, two linked SameBoys, with the tool's own
+tests of it; the comparisons that need gb-c's cable are registered
+pending. No stand-in cable is written into the bench: the two gb-c cores
+run with nothing plugged in until step 3 joins them with the library
+itself, so what the tests measure is never a cable the player does not
+run (D6).
 
 ## Open questions (put to the maintainer one at a time)
 
@@ -512,6 +528,9 @@ library, 400 lines. `state.c` is not touched (D9).
   the models with the port.
 - **Q8.** Save states and rewind in a linked session (D9). Decided: the
   cable's state is a block of its own in the envelope.
+- **Q9.** Two masters: the console that ends its byte second reads `$FE`
+  on two linked SameBoys ("Step 1 as built"). Open, for step 3: copy it,
+  so that the pair agrees with SameBoy bit for bit, or give both `$FF`.
 
 ## Decision log
 
@@ -528,3 +547,90 @@ library, 400 lines. `state.c` is not touched (D9).
 | 2026-12-14 | Q6: gate Tetris, Dr. Mario and a Pokémon Roja with Azul trade; held-out Tennis, F-1 Race, Street Fighter II, Wario Blast, Faceball 2000 (D11) | Maintainer |
 | 2026-12-14 | Q5: two windows, the focused one takes the usual controls, a setting assigns controls to players; the phase in two parts, the player second (D12) | Maintainer |
 | 2026-12-14 | Q8: the cable's state is a block of its own in the envelope; the core's state, its version and its digests do not change (D9) | Maintainer |
+| 2026-12-14 | D4 confirmed as written: the bit endpoint, SameBoy's two moments and the two calls for the far side | Maintainer |
+| 2026-12-14 | D10 confirmed as written: the bench, the speed bench outside CI's tests | Maintainer |
+| 2026-12-14 | D13 confirmed as written: `serial.c` 500, the link library 400, `state.c` untouched | Maintainer |
+| 2026-12-14 | D14 confirmed, the bench landing in parts: step 1 the lists, the pairs and the SameBoy side; gb-c's side joins in steps 2 and 3, with no stand-in cable | Maintainer |
+
+## Step 1 as built: lists and bench
+
+No file of the core changes in this step.
+
+**Lists.** docboy's 75 single-console `serial/` ROMs and its eight
+`interrupts/serial_*` are registered (`tests/roms/docboy.cmake`), fetched
+by SHA-256 from the pinned commit, with a budget of 60 frames: each
+writes its result within two frames of the handoff. 81 pass on the core
+as phase 13 left it and are gate tests at once.
+`serial_abort_to_81_sc_round1` is `EXPECT fail` (M7).
+`serial_timing_change_sb_during_transfer_sb_round2` is pending until the
+byte callback goes (D5; step 2). The two pairs are registered with two
+consoles: the one with `SC` = `$80` pending, the one with `SC` = `$00`
+`EXPECT fail` (M3). Two linked SameBoys show `ok.png` on both screens of
+the first within ten frames of the handoff, and on neither screen of the
+second 860 frames after it.
+
+**`gb-romtest --rom2`.** The options after `--rom2 FILE` are the second
+console's: its model, boot ROM, detector, stop condition, reference and
+input script. Each console is judged by its own detector and the run
+passes only when both do. `gb_rom_test()` takes the same as `SECOND_*`
+keywords. Until the library lands the two consoles run one after the
+other, each alone. The hashes and the state round trip take one console
+until step 4.
+
+**`sameboy-compare link`.** The left side is two SameBoys joined by the
+cable of SameBoy's own frontend for two consoles (`libretro/libretro.c`,
+lines 336-359) and run by its rule, the console that is behind runs one
+instruction (lines 1484-1492). The right side is two gb-c cores, each
+alone until steps 2 and 3. It compares the trace of each console with the
+same console's on the other side, from the handoff, or the two pictures
+frame by frame from power-on. `--right sameboy` and `--right
+sameboy-unlinked` put two more SameBoys on the right, with and without a
+cable, for the tool's own tests.
+
+One difference from SameBoy's frontend, kind (a), internal to how SameBoy
+works: libretro starts its count of how far one console is ahead anew at
+every frame, and the bench compares the two clocks since power-on. What
+one console has run past the other at a frame's end is forgotten there
+and kept here. The library's own rule is settled in step 3
+against this bench.
+
+**Synthetic pairs** (`tools/sameboy-compare/link_rom.h`). Both consoles
+run the same code with other constants, in rounds of the same length, and
+read `SB`, `SC` and `IF` into registers again and again, so the traces
+show each bit as it lands:
+
+| Pair | Case |
+|---|---|
+| `link-basic` | eight transfers, the slave one NOP later each round: a pulse at every phase of the slave's instruction (M3, M4) |
+| `link-dropped` | the slave leaves `SC` bit 7 clear: its pulses are dropped and the master reads zeros (M3) |
+| `link-late` | the slave arms in the middle of the byte (M3) |
+| `link-sb-master`, `link-sb-slave` | `SB` written in the middle of a bit by each side (M4) |
+| `link-sc-master`, `link-sc-slave` | `SC` rewritten in the middle by each side (M7) |
+| `link-masters`, `link-slaves` | two masters, two slaves (M6) |
+| `link-halt` | the slave halts until `IF` bit 3, as a game waits for its byte; also with an SGB2 as the slave and a DMG-B as the master (M9) |
+| `link-stop-master`, `link-stop-slave` | either side in `STOP`, woken by its script (M8) |
+
+Each is registered three times (`tests/sameboy-compare/link.cmake`): two
+linked SameBoys against two more, which must agree; against two SameBoys
+with no cable, which must diverge, so the pair is one the cable changes
+(`link-slaves` alone agrees, having nothing to carry); and against gb-c,
+the gate's comparison, pending but for `link-slaves`. A pending
+comparison passes only on a reported divergence, so it turns red the day
+it agrees and the change that lands the cable takes it off the list.
+
+**A finding on two masters (M6, Q9).** With two masters on two linked
+SameBoys the first console reads `$FF` and the second `$FE`. Both clock
+their last bit in the same instant; the first console runs first, ends
+its byte and clears `SC` bit 7, and the second one's last edge then asks
+a console whose `SC` bit 7 is clear, which answers 0
+(`GB_serial_get_data_bit()`, `Core/gb.c`, lines 1350-1362). With no
+cable both read `$FF`. It comes from the order SameBoy's frontend runs
+two consoles in, not from a mechanism of the port, and no source read
+says what two masters do on hardware. gb-c does nothing about it yet;
+whether the library copies it is Q9, for step 3, and it will be noted
+then with its kind.
+
+**The speed bench** (`tools/link-bench`, `gb-link-bench ROM FRAMES`):
+one core a frame and an instruction a call, then two and four cores, in
+turn and under the link's rule. It is built on every target and run by no
+test.
