@@ -85,8 +85,10 @@ target_link_libraries(gbdc_docboy PRIVATE docboy utils)
 # comparator (gbsc, built on every configuration).
 add_executable(docboy-compare main.c
   "${PROJECT_SOURCE_DIR}/tools/sameboy-compare/gbc_side.c")
-# gbc_side.c feeds gb-c's audio callback to the output module (gb::audio)
-# and its input script comes from bench_common (tools/common/script.h).
+# gbc_side.c feeds gb-c's audio callback to the output module (gb::audio),
+# hands its serial bits to the cable (gb::link), its SGB side to the
+# library (gb::sgb), and its input script comes
+# from bench_common (tools/common/script.h).
 target_link_libraries(docboy-compare PRIVATE gbdc_docboy gbsc bench_common
-  gb::core gb::audio)
+  gb::core gb::audio gb::link gb::sgb)
 set_target_properties(docboy-compare PROPERTIES LINKER_LANGUAGE CXX)
