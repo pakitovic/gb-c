@@ -27,6 +27,9 @@ target_link_libraries(test_romtest_sha256 PRIVATE bench_common)
 gb_add_test(test_romtest_hashes test_hashes.c)
 target_link_libraries(test_romtest_hashes PRIVATE bench_common)
 
+gb_add_test(test_romtest_serial_bits test_serial_bits.c)
+target_link_libraries(test_romtest_serial_bits PRIVATE bench_common)
+
 # --- gb-romtest on the empty core ----------------------------------------------
 # gb-romtest-empty-core (tools/gb-romtest/CMakeLists.txt): gb-romtest's
 # own code, linked with the empty core instead of gb::core.

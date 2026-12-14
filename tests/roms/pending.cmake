@@ -258,10 +258,9 @@
 # Phase 13 closed with the list empty. Phase 14 registers docboy's serial
 # ROMs (docs/research/phase-14.md, D11, D14, first step): 81 of the 83
 # single-console ones already pass on the internal clock phase 3 built and
-# are gate tests at once. Two wait for a mechanism:
-#   - serial_timing_change_sb_during_transfer_sb_round2, for the bit
-#     endpoint that replaces the byte callback (D4, D5; second step);
+# are gate tests at once. Two waited for a mechanism. The bit endpoint that
+# replaced the byte callback (D4, D5; second step) made
+# serial_timing_change_sb_during_transfer_sb_round2 pass. One is left:
 #   - the two-player pair, for the cable (D6; third step).
 set(GB_ROM_PENDING
-  docboy-serial-timing-change-sb-during-transfer-sb-round2
   docboy-serial-two-players-basic-transfer)

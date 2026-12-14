@@ -1405,10 +1405,10 @@ gb_rom_test(docboy-huc3-tick PHASE 10
 #   - serial_abort_to_81_sc_round1 fails on SameBoy too, whose
 #     divide-by-two stage runs freely where docboy's restarts on an SC
 #     write (M7): EXPECT fail.
-#   - serial_timing_change_sb_during_transfer_sb_round2 fails only through
-#     the byte callback, whose $FF replaces an SB the ROM wrote in the
-#     middle of the transfer; it is pending (pending.cmake) until the bit
-#     endpoint replaces that callback (D4, D5; D14, second step).
+#   - serial_timing_change_sb_during_transfer_sb_round2 failed only through
+#     the byte callback, whose $FF replaced an SB the ROM wrote in the
+#     middle of the transfer; it passes since the bit endpoint replaced
+#     that callback (D4, D5; D14, second step).
 set(gb_docboy_serial_result
   DETECTOR memory-byte STOP memory-result
   MEMORY ADDRESS 0xFFF0 PASS 0x01 FAIL 0x02

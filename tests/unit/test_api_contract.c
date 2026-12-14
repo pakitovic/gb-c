@@ -102,7 +102,8 @@ static void test_zeroed_callbacks_are_empty(gbt_ctx *t)
     GBT_CHECK(t, none.user == NULL);
     GBT_CHECK(t, none.vblank == NULL);
     GBT_CHECK(t, none.audio == NULL);
-    GBT_CHECK(t, none.serial_byte == NULL);
+    GBT_CHECK(t, none.serial_bit_start == NULL);
+    GBT_CHECK(t, none.serial_bit_end == NULL);
     GBT_CHECK(t, none.instruction == NULL);
     GBT_CHECK(t, none.icd_pixel == NULL);
     GBT_CHECK(t, none.icd_hreset == NULL);

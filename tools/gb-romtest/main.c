@@ -126,6 +126,7 @@
 #include "model.h"
 #include "png.h"
 #include "script.h"
+#include "serial_bits.h"
 #include "sha256.h"
 
 #include "gb/gb.h"
@@ -203,6 +204,7 @@ typedef struct run {
     uint16_t hang_pc;
     uint8_t hang_opcode;
     rt_serial serial;
+    rt_serial_bits serial_bits;
     rt_script script;
     rt_outaudio outaudio;
     int hashing; /* --hashes: feed every frame and change to hashes */
@@ -654,14 +656,29 @@ static void on_vblank(void *user)
         stop_now(r);
 }
 
-static uint8_t on_serial_byte(void *user, uint8_t sent)
+/* The bytes the ROM prints over the link port, gathered from the port's
+ * two moments (serial_bits.h; docs/research/phase-14.md, D5): a byte ends
+ * at the edge that finds SC bit 7 clear. Nothing is connected, so the bit
+ * that comes in is 1. */
+static void on_serial_bit_start(void *user, int bit)
 {
     run *r = user;
 
-    rt_serial_push(&r->serial, sent);
-    if (!r->stopped && r->stop == STOP_SERIAL && r->serial.finished)
-        stop_now(r);
-    return 0xFFu; /* nothing connected */
+    rt_serial_bits_start(&r->serial_bits, bit);
+}
+
+static int on_serial_bit_end(void *user)
+{
+    run *r = user;
+    uint8_t sent;
+    int ended = (gb_peek(r->gb, 0xFF02u) & 0x80u) == 0u;
+
+    if (rt_serial_bits_end(&r->serial_bits, ended, &sent)) {
+        rt_serial_push(&r->serial, sent);
+        if (!r->stopped && r->stop == STOP_SERIAL && r->serial.finished)
+            stop_now(r);
+    }
+    return 1;
 }
 
 static void on_audio(void *user, uint64_t clock, gb_audio_what what,
@@ -896,6 +913,7 @@ static int start_console(const options *o, run *r, const uint8_t *rom,
                                             : RT_NO_STOP_OPCODE;
     rt_after_stop_init(&r->after_stop, o->frames_after_stop);
     rt_serial_init(&r->serial);
+    rt_serial_bits_init(&r->serial_bits);
     r->script = o->script;
     r->hashing = o->hashes;
     rt_hashes_init(&r->hashes);
@@ -903,7 +921,8 @@ static int start_console(const options *o, run *r, const uint8_t *rom,
     callbacks.user = r;
     callbacks.vblank = on_vblank;
     callbacks.instruction = on_instruction;
-    callbacks.serial_byte = on_serial_byte;
+    callbacks.serial_bit_start = on_serial_bit_start;
+    callbacks.serial_bit_end = on_serial_bit_end;
     callbacks.audio = on_audio;
     callbacks.joyp_write = on_joyp_write; /* the SGB models call it */
     r->sgb_picture =

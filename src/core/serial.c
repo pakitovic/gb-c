@@ -1,6 +1,6 @@
 /*
- * serial.c - the serial port, internal clock only (docs/research/
- * phase-3.md, M6, D3).
+ * serial.c - the serial port (docs/research/phase-3.md, M6;
+ * docs/research/phase-14.md, M2-M4, D4).
  *
  * The internal clock is counter bit 7 halved: a divide-by-two stage
  * toggles on each falling edge of that bit, and its falling edge shifts
@@ -10,11 +10,13 @@
  * fixed counter values; writing SC never restarts it (Mooneye
  * boot_sclk_align).
  *
- * Inside, SB shifts one bit at a time, MSB out and, with nothing
- * connected, a 1 in. Outside, the frontend sees one callback per byte
- * (gb.h serial_byte) at the eighth bit, given the 8 bits that went out;
- * its answer becomes SB (D3). The external clock is never driven, so a
- * transfer that selects it never ends.
+ * SB shifts one bit at a time, MSB out. On the internal clock the far
+ * side is met at SameBoy's two moments for each bit (gb.h
+ * serial_bit_start, serial_bit_end): the bit put on SOUT, and the edge,
+ * where the bit on SIN comes in, a 1 with nothing connected. On the
+ * external clock (SC bit 0 clear) the port does nothing by itself: each
+ * pulse the far side gives it shifts a bit (gb_serial_pulse), so with
+ * nothing connected such a transfer never ends.
  */
 #include "core.h"
 
@@ -45,22 +47,46 @@ void gb_serial_reset(gb_core_t *gb, int power_on)
     gb->serial.sent = 0u;
 }
 
-/* One bit (SameBoy timing.c:243-262). At the eighth, SC bit 7 clears and
- * IF bit 3 is set. */
-static void shift(gb_core_t *gb)
+/* Counts one bit. At the eighth, SC bit 7 clears and IF bit 3 is set, on
+ * either clock (SameBoy timing.c:244-249, gb.c:1380-1385). Returns whether
+ * the byte has more bits to go. */
+static int count_bit(gb_core_t *gb)
 {
     gb_serial *s = &gb->serial;
 
-    s->sent = (uint8_t)(s->sent << 1 | s->sb >> 7);
-    s->sb = (uint8_t)(s->sb << 1 | 1u);
     s->count = (uint8_t)(s->count + 1u);
     if (s->count < 8u)
-        return;
+        return 1;
     s->count = 0u;
     s->sc = (uint8_t)(s->sc & ~SC_START);
     gb->iflag = (uint8_t)(gb->iflag | IF_SERIAL);
-    if (gb->callbacks.serial_byte != NULL)
-        s->sb = gb->callbacks.serial_byte(gb->callbacks.user, s->sent);
+    return 0;
+}
+
+/* SOUT at the start of a bit on the internal clock: SB bit 7. */
+static void bit_start(gb_core_t *gb)
+{
+    if (gb->callbacks.serial_bit_start != NULL)
+        gb->callbacks.serial_bit_start(gb->callbacks.user, gb->serial.sb >> 7);
+}
+
+/* The internal clock's edge, in SameBoy's order (timing.c:243-266): the
+ * bit is counted, SB moves left, the far side is asked for the bit on SIN
+ * (1 with nothing connected), and, unless it was the eighth, the next bit
+ * starts. */
+static void master_edge(gb_core_t *gb)
+{
+    gb_serial *s = &gb->serial;
+    int more = count_bit(gb);
+    unsigned in = 1u;
+
+    s->sent = (uint8_t)(s->sent << 1 | s->sb >> 7);
+    s->sb = (uint8_t)(s->sb << 1);
+    if (gb->callbacks.serial_bit_end != NULL)
+        in = gb->callbacks.serial_bit_end(gb->callbacks.user) != 0;
+    s->sb = (uint8_t)(s->sb | in);
+    if (more)
+        bit_start(gb);
 }
 
 /* The divide-by-two stage; its falling edge shifts a bit while a
@@ -72,7 +98,7 @@ static void clock_falls_or_rises(gb_core_t *gb)
     s->clock = (uint8_t)(s->clock ^ 1u);
     if (!s->clock
         && (s->sc & (SC_START | SC_INTERNAL)) == (SC_START | SC_INTERNAL))
-        shift(gb);
+        master_edge(gb);
 }
 
 void gb_serial_counter_edge(gb_core_t *gb)
@@ -89,7 +115,9 @@ uint8_t gb_serial_read(const gb_core_t *gb, uint8_t reg)
 
 /* Writing SC restarts the bit count and drives the divide-by-two stage
  * low; if it was high, that is its falling edge, taken with the old SC, so
- * a running transfer shifts one more bit (SameBoy memory.c:1747-1757). */
+ * a running transfer shifts one more bit. A write that starts a transfer
+ * on the internal clock puts its first bit on SOUT (SameBoy
+ * memory.c:1747-1763). An SB write is no moment of the far side's. */
 void gb_serial_write(gb_core_t *gb, uint8_t reg, uint8_t value)
 {
     if (reg == 0x01u) {
@@ -100,4 +128,36 @@ void gb_serial_write(gb_core_t *gb, uint8_t reg, uint8_t value)
     if (gb->serial.clock)
         clock_falls_or_rises(gb);
     gb->serial.sc = (uint8_t)(value & (SC_START | SC_INTERNAL));
+    if (gb->serial.sc == (SC_START | SC_INTERNAL))
+        bit_start(gb);
+}
+
+/* What the port gives to a clock from the other side (SameBoy
+ * GB_serial_get_data_bit, gb.c:1350-1363): 0 with no transfer armed, 1
+ * while it clocks itself, else SB bit 7. */
+int gb_serial_data_out(const gb_core_t *gb)
+{
+    const gb_serial *s = &gb->serial;
+
+    if (!(s->sc & SC_START))
+        return 0;
+    if (s->sc & SC_INTERNAL)
+        return 1;
+    return s->sb >> 7;
+}
+
+/* One pulse of the external clock with bit on SIN (SameBoy
+ * GB_serial_set_data_bit, gb.c:1365-1386). It is dropped with no transfer
+ * armed (maintainer's decision against docboy's reading, phase-14.md, M3)
+ * and while the port clocks itself (two masters, M6). The CPU is not
+ * looked at: a console in STOP takes it (M8). */
+void gb_serial_pulse(gb_core_t *gb, unsigned bit)
+{
+    gb_serial *s = &gb->serial;
+
+    if ((s->sc & (SC_START | SC_INTERNAL)) != SC_START)
+        return;
+    s->sent = (uint8_t)(s->sent << 1 | s->sb >> 7);
+    s->sb = (uint8_t)(s->sb << 1 | (bit & 1u));
+    (void)count_bit(gb);
 }

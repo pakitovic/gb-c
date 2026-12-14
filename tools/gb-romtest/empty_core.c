@@ -217,3 +217,15 @@ void gb_icd_set_joyp(gb_core_t *gb, uint8_t value)
     (void)gb;
     (void)value;
 }
+
+int gb_serial_out(const gb_core_t *gb)
+{
+    (void)gb;
+    return 0;
+}
+
+void gb_serial_clock(gb_core_t *gb, int bit)
+{
+    (void)gb;
+    (void)bit;
+}
