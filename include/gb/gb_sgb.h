@@ -101,6 +101,7 @@ typedef struct gb_sgb {
     uint8_t x, line;                     /* where the ICD's next pixel goes */
     uint8_t whole;         /* the 144th line ended since the last frame */
     uint8_t start;         /* frames since the reset, up to the 210th */
+    uint32_t jingle[11];   /* the start's sound (src/sgb/start.c) */
     uint16_t palettes[16]; /* four palettes of four colours */
     uint8_t mask;          /* MASK_EN's mode */
     uint8_t attributes[GB_SGB_CELLS]; /* each cell's palette */
@@ -162,10 +163,15 @@ int gb_sgb_holds_cpu(const gb_sgb_t *s);
 
 /* Nonzero once the console lets the Game Boy's picture and sound
  * through: after the gb_sgb_frame() of the 210th frame, the first whose
- * screen is the Game Boy's inside the border (D20). Until then a host plays
- * silence, as SameBoy renders none of the APU's samples (GB_apu_run(),
- * Core/apu.c:384). */
+ * screen is the Game Boy's inside the border (D20). Until then a host
+ * plays none of the APU's samples, as SameBoy (Core/apu.c:384). */
 int gb_sgb_shows(const gb_sgb_t *s);
+
+/* The next sample of the jingle the console plays while it starts, for
+ * both channels, at rate samples a second: what a host plays in place of
+ * the Game Boy's sound until gb_sgb_shows() (SameBoy render_jingle(),
+ * Core/sgb.c:870-945). Silence in the first ten frames. */
+int16_t gb_sgb_jingle(gb_sgb_t *s, uint32_t rate);
 
 /* A frame ended: call it once each time gb_run_frame() returns, or after
  * the gb_step() in which the vblank callback ran, not from inside that

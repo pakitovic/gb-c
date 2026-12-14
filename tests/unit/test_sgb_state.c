@@ -240,6 +240,10 @@ static uint32_t play(gbt_ctx *t, unsigned cuts)
             x = y = 0u;
             break;
         default:
+            /* A few of the frame's samples of the start's jingle. */
+            for (k = 0; k < 5u; k++)
+                hash =
+                    fold(hash, (unsigned)(gb_sgb_jingle(&s, 48000u) + 32768));
             gb_sgb_frame(&s, picture);
             for (k = 0; k < GB_SGB_WIDTH * GB_SGB_HEIGHT; k++)
                 hash = fold(hash, picture[k]);
@@ -293,7 +297,7 @@ static void test_same_bytes(gbt_ctx *t)
     gb_sgb_joyp_write(&s, 0x30u);
     gb_sgb_joyp_write(&s, 0x10u);
     GBT_CHECK(t, gb_sgb_save_state(&s, state[0], size));
-    GBT_CHECK(t, state[0][0] == 1u); /* the version */
+    GBT_CHECK(t, state[0][0] == 2u); /* the version */
     memset(&s, 0x5A, sizeof s);
     GBT_CHECK(t, gb_sgb_load_state(&s, state[0], size));
     memset(state[1], 0xEE, sizeof state[1]);
@@ -353,7 +357,7 @@ static void test_refusals(gbt_ctx *t)
     for (k = 0; k < GBT_COUNT(m) + 2u; k++) {
         memcpy(state[1], state[0], size);
         if (k >= GBT_COUNT(m)) {
-            state[1][0] = k == GBT_COUNT(m) ? 0u : 2u; /* the version */
+            state[1][0] = k == GBT_COUNT(m) ? 1u : 3u; /* the version */
         } else {
             players = m[k].member == offsetof(gb_sgb_t, players);
             marked = s;

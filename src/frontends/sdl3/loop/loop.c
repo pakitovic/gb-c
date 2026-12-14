@@ -61,9 +61,10 @@ static void on_sample(void *user, int16_t left, int16_t right)
     gbf_loop *l = user;
 
     /* An SGB plays nothing of the Game Boy until it shows it (SameBoy
-     * GB_apu_run(), Core/apu.c:384). */
+     * GB_apu_run(), Core/apu.c:384): its start's jingle until then
+     * (render_jingle(), Core/sgb.c:870). */
     if (is_sgb(l) && !gb_sgb_shows(&l->sgb))
-        left = right = 0;
+        left = right = gb_sgb_jingle(&l->sgb, GBF_AUDIO_RATE);
     l->samples[l->sample_count * 2u] = left;
     l->samples[l->sample_count * 2u + 1u] = right;
     if (++l->sample_count == GBF_AUDIO_CHUNK)

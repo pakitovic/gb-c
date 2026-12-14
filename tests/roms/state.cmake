@@ -256,12 +256,16 @@ endforeach()
 # on the wire; and at the 300th and the 400th, in the ROM.
 #
 # Held-out (D24), a ROM outside the gate's list: Blargg's halt_bug.
+#
+# The four digests are those of the library's state version 2, which
+# added the start's jingle (docs/research/sgb-start.md, D6); gb-romtest
+# plays no sound, so here its members are as the reset leaves them.
 set(gb_state_sha256_sgb
-  18e22f52fd0cef71c134a44ecd160cf459ccb0676d643e2ea4691f426ac2d7a3)
+  b1bae9b07e0371b925c682def28aabec345231b7ce79e8c0232bc8da8627bc92)
 set(gb_state_sha256_sgb-pal
-  cfcc09c904001960e976af5af59af92ef4fec10e0df1e8bc7063a13b8b0e8b48)
+  190090e8592b0d2aac35561e20bf6e565468287af34107f537c49c65704f08e1)
 set(gb_state_sha256_sgb2
-  f403f5245f4b1866e43712acc9c93ec15c68ccbf0e6b654766d68e3da343bfd2)
+  76edc9842c4eb190997e71397055bde9bf0c5480d2d992e11f29b7d167cd2061)
 set(gb_state_headless_at_sgb 60)
 set(gb_state_headless_at_sgb-pal 150)
 set(gb_state_headless_at_sgb2 300)
@@ -283,5 +287,5 @@ gb_state_test(state-sgb-ext-test@sgb PHASE 13
   MODEL sgb BOOT_ROM sgb-boot-rom
   BUDGET_FRAMES 460 HEADLESS_AT 400
   STATE_SHA256
-    ffba4578077a19c203698ac67f828bf3e08562bc2b3342b2d35039da7a7eebb6
+    d2631728b12d9c13b7048fddc131e82e2a2e7c7ed312036c29792b40e5d0ded1
   LABELS gate model-sgb)

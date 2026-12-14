@@ -1145,7 +1145,9 @@ static void test_an_sgb_is_paced_at_its_own_rate(gbt_ctx *t)
 /* The buttons go to the library's first controller and reach the game
  * on the lines the host drives (gb_icd_set_joyp()); and nothing of the
  * Game Boy sounds until the console shows it, the 210th frame (SameBoy
- * GB_apu_run(), Core/apu.c:384). */
+ * GB_apu_run(), Core/apu.c:384). Until then the samples are the start's
+ * jingle, silent for ten frames and faded out by the last
+ * (render_jingle(), Core/sgb.c:870-945). */
 static void test_an_sgb_takes_its_buttons_and_hides_its_sound(gbt_ctx *t)
 {
     fixture f;
@@ -1157,9 +1159,13 @@ static void test_an_sgb_takes_its_buttons_and_hides_its_sound(gbt_ctx *t)
     }
     gbf_loop_set_joypad(f.loop, GB_BUTTON_A);
     for (i = 0; i < 209u; i++) {
+        if (i == 10u) {
+            GBT_CHECK(t, f.host.nonzero == 0u);
+            f.host.nonzero = 0;
+        }
         (void)gbf_loop_frame(f.loop);
-        GBT_CHECK(t, f.host.last_left == 0);
     }
+    GBT_CHECK(t, f.host.nonzero > 100000u); /* of some 156,000 samples */
     /* The tone plays in the core from the first frame it ran. */
     GBT_CHECK(t, gb_mixer_value(gbf_loop_core(f.loop), GB_AUDIO_NR51) == 0xFFu);
     GBT_CHECK(t, f.host.rumble == GBF_RUMBLE_FULL);

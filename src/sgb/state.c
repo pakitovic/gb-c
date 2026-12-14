@@ -14,7 +14,7 @@
 
 #include <stddef.h>
 
-#define STATE_VERSION 1u
+#define STATE_VERSION 2u
 
 /* out: a save; in: a load, with check its first pass; neither: only the
  * size is counted. */
@@ -51,6 +51,18 @@ static void word(walker *w, uint16_t *member)
         *member = (uint16_t)(b[0] | (unsigned)b[1] << 8);
 }
 
+static void quad(walker *w, uint32_t *member)
+{
+    uint16_t half[2];
+
+    half[0] = (uint16_t)*member;
+    half[1] = (uint16_t)(*member >> 16);
+    word(w, &half[0]);
+    word(w, &half[1]);
+    if (w->in != NULL && !w->check)
+        *member = half[0] | (uint32_t)half[1] << 16;
+}
+
 #define MEMBER(m, max) bytes(w, (uint8_t *)&s->m, sizeof s->m, (max))
 
 static void walk(walker *w, gb_sgb_t *s)
@@ -80,6 +92,8 @@ static void walk(walker *w, gb_sgb_t *s)
     MEMBER(line, 0xFFu);
     MEMBER(whole, 1u);
     MEMBER(start, 0xFFu);
+    for (i = 0; i < 11u; i++)
+        quad(w, &s->jingle[i]);
     for (i = 0; i < 16u; i++)
         word(w, &s->palettes[i]);
     MEMBER(mask, 3u);
