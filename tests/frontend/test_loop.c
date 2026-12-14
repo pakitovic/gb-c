@@ -1401,7 +1401,8 @@ static void test_an_sgb_with_no_boot_rom_gets_its_header(gbt_ctx *t)
  * S3): the frames handed while it holds the CPU are ones the core never
  * wrote, not the last one of the game before; the library's pictures are
  * none until it composes one, and the one of the 210th frame, the first
- * shown, is not the black one before it; and a button held stays held, as
+ * shown, is not the one before it, whose screen is black inside the
+ * border; and a button held stays held, as
  * the core's (gb.h) and SameBoy's keys (Core/gb.c:1715). */
 static void test_an_sgb_starts_again_at_a_reset(gbt_ctx *t)
 {
@@ -1434,10 +1435,13 @@ static void test_an_sgb_starts_again_at_a_reset(gbt_ctx *t)
         now = gbf_loop_sgb_picture(f.loop);
         GBT_CHECK(t, gbf_loop_sgb_previous_picture(f.loop) == before);
         if (GBT_CHECK(t, now != NULL && before != NULL && now != before)) {
-            static const uint16_t black[GB_SGB_WIDTH * GB_SGB_HEIGHT] = {0};
+            const size_t middle =
+                GB_SGB_WIDTH * (GB_SGB_HEIGHT / 2u) + GB_SGB_WIDTH / 2u;
 
-            GBT_CHECK(t, memcmp(before, black, bytes) == 0);
-            GBT_CHECK(t, memcmp(now, black, bytes) != 0);
+            /* The border is the same; the screen was black. */
+            GBT_CHECK(t, before[0] == now[0] && now[0] != 0u);
+            GBT_CHECK(t, before[middle] == 0u && now[middle] != 0u);
+            GBT_CHECK(t, memcmp(before, now, bytes) != 0);
         }
         /* The button of before the reset plays the tone. */
         (void)gbf_loop_frame(f.loop);

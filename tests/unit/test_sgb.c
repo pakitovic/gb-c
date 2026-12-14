@@ -439,29 +439,45 @@ static void started(gb_sgb_t *s)
 
 /* The start (SameBoy GB_run(), Core/gb.c:1197, and GB_sgb_render(),
  * Core/sgb.c:588, 667, counting from -10, gb.c:1755): the CPU is held for
- * 106 frames, and the picture is black until the 210th, as the sound is
+ * 106 frames, and the screen is black until the 210th, as the sound is
  * silent (Core/apu.c:384): gb_sgb_shows() tells a host when both are let
- * through, the picture of the 210th frame the first. */
+ * through, the picture of the 210th frame the first. The border is there
+ * around it from the first frame, as bright as it will be: SameBoy draws
+ * it over its animation with no fade (Core/sgb.c:719). */
 static void test_start(gbt_ctx *t)
 {
+    static uint16_t after[PICTURE];
     gb_sgb_t s;
-    unsigned i, held = 0u, black = 0u, hidden = 0u;
-    size_t p, lit;
+    unsigned i, held = 0u, black = 0u, hidden = 0u, framed = 0u;
+    size_t p, lit, off;
 
+    started(&s);
+    send_picture(&s, 1u);
+    memcpy(after, picture, sizeof after);
     gb_sgb_reset(&s);
     for (i = 0; i < 300u; i++) {
         held += gb_sgb_holds_cpu(&s) != 0;
         memset(picture, 0x55, sizeof picture);
         send_picture(&s, 1u);
-        for (p = 0, lit = 0; p < PICTURE; p++)
-            lit += picture[p] != 0u;
+        for (p = 0, lit = 0, off = 0; p < PICTURE; p++) {
+            unsigned x = (unsigned)(p % GB_SGB_WIDTH);
+            unsigned y = (unsigned)(p / GB_SGB_WIDTH);
+
+            if (x < GB_SGB_LEFT || x >= GB_SGB_LEFT + GB_SGB_SCREEN_WIDTH
+                || y < GB_SGB_TOP || y >= GB_SGB_TOP + GB_SGB_SCREEN_HEIGHT)
+                off += picture[p] != after[p];
+            else
+                lit += picture[p] != 0u;
+        }
         black += lit == 0u;
+        framed += off == 0u;
         hidden += !gb_sgb_shows(&s);
         GBT_CHECK(t, (lit == 0u) == !gb_sgb_shows(&s));
     }
     GBT_CHECK(t, held == 106u);
     GBT_CHECK(t, black == 209u);
     GBT_CHECK(t, hidden == 209u);
+    GBT_CHECK(t, framed == 300u);
 }
 
 /* The four shades take the colours of the palette the console starts
@@ -1239,6 +1255,27 @@ static void test_default_border(gbt_ctx *t)
     GBT_CHECK(t, whole_at(0u, 0u) == 0x002Fu); /* the game's */
 }
 
+/* A border that lands while the console starts takes the place of the
+ * one before with no fade, out or in: SameBoy draws the border with its
+ * plain colours while its animation runs (Core/sgb.c:719), and still
+ * swaps the two at the 73rd frame (:739). */
+static void test_border_at_start(gbt_ctx *t)
+{
+    gb_sgb_t s;
+    unsigned i;
+
+    gb_sgb_reset(&s);
+    send_test_border(&s);
+    for (i = 0; i < 56u; i++)
+        gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, !gb_sgb_shows(&s));
+    GBT_CHECK(t, whole_at(0u, 0u) == 0x62D8u); /* half faded, were it */
+    for (i = 0; i < 16u; i++)
+        gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, whole_at(0u, 0u) == 0x002Fu); /* the game's, at once */
+    GBT_CHECK(t, !gb_sgb_shows(&s));
+}
+
 static void test_border(gbt_ctx *t)
 {
     gb_sgb_t s;
@@ -1455,6 +1492,7 @@ int main(void)
         {"attr_set", test_attr_set},
         {"transfer_reads", test_transfer_reads},
         {"default border (D37)", test_default_border},
+        {"border at the start", test_border_at_start},
         {"border", test_border},
         {"border apart (D25)", test_border_apart},
         {"titles", test_titles},
