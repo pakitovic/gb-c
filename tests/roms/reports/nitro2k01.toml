@@ -1,49 +1,41 @@
-# nitro2k01's test ROMs, in the order of gb-cycle's report. gb-c fetches
-# none of them yet, so the families name no source. The releases
-# (gb-cycle's source data):
+# nitro2k01's test ROMs, in the order of gb-cycle's report. The tests are
+# in tests/roms/nitro2k01.cmake, which says what each reference picture is.
 #
-#   whichboot.gb
-#     https://github.com/nitro2k01/whichboot.gb/releases/download/v1.1/whichboot-v1_1.zip
-#     c2d1d064ce8871c476043f486be51f478650709943dbfab5052c77b34ce48569
-#     whichboot.gb
-#     225c4cb0a237d74d8adf3aee2c7aa3b9e604a64e5bdd0b2f2fed05eb7a0dc679
-#   https://github.com/nitro2k01/little-things-gb/releases/download/Win-desync-v1.0
-#     windesync-validate.gb
-#     b4340d89fa49af87484484bc7869afc5f19e2d3cfecc95199670fcd62b88c501
-#   https://github.com/nitro2k01/little-things-gb/releases/download/Double-halt-cancel-v1.0
-#     double-halt-cancel.gb
-#     a223bafbd93c0e89a36ecb99683953d1ca31403f0abcfe0376afb8fd7c7da0c3
-#     double-halt-cancel-gbconly.gb
-#     d06dd30b525a7e251e2f6d748441b35237c3f37848fb02f5113fdee40afa65d9
-#
-# The releases hold no reference pictures: a row needs one, from a pinned
-# source, before a test can judge it.
+# whichboot.gb is v1.1, the release gb-cycle's report runs, and its family
+# says so: it is judged on gb-cycle's fixtures, an emulator's output, the
+# author publishing pictures of v1.0 only (maintainer's decision,
+# 2026-12-14).
 #
 # The format is in tools/rom-report/rom_report.py.
 
 [[family]]
-name = "whichboot"
+name = "whichboot v1.1"
+source = "nitro2k01-whichboot"
 rows = [
-  { rom = "whichboot.gb", model = "DMG-0", missing = "not registered" },
-  { rom = "whichboot.gb", missing = "not registered" },
-  { rom = "whichboot.gb", model = "MGB", missing = "not registered" },
+  { rom = "whichboot.gb", model = "DMG-0" },
+  "whichboot.gb",
+  { rom = "whichboot.gb", model = "MGB" },
   { rom = "whichboot.gb", model = "CGB-0", missing = "missing CGB" },
   { rom = "whichboot.gb", model = "CGB-E", missing = "missing CGB" },
   { rom = "whichboot.gb", model = "AGB", missing = "missing AGB" },
-  { rom = "whichboot.gb", model = "SGB", missing = "not registered" },
-  { rom = "whichboot.gb", model = "SGB2", missing = "not registered" },
+  { rom = "whichboot.gb", model = "SGB" },
+  { rom = "whichboot.gb", model = "SGB2" },
 ]
 
 [[family]]
 name = "windesync"
+source = "nitro2k01-little-things-gb"
+root = "Win-desync-v1.0/"
 rows = [
-  { rom = "windesync-validate.gb", missing = "not registered" },
+  "windesync-validate.gb",
 ]
 
 [[family]]
 name = "double-halt-cancel"
+source = "nitro2k01-little-things-gb"
+root = "Double-halt-cancel-v1.0/"
 rows = [
-  { rom = "double-halt-cancel.gb", missing = "not registered" },
+  "double-halt-cancel.gb",
   { rom = "double-halt-cancel.gb", model = "CGB-E", missing = "missing CGB" },
   { rom = "double-halt-cancel-gbconly.gb", model = "CGB-E", missing = "missing CGB" },
 ]
