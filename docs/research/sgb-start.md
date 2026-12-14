@@ -91,7 +91,9 @@ a run of 1 to 16; SameBoy's logo packs into 1,575 bytes, about 160
 lines). `sgb.c` only calls `start.c` where it blacks the screen today,
 and its row of 900 does not move.
 
-**P3. The jingle's arithmetic (Q3).** Rewritten in fixed-point integers:
+**D3. The jingle's arithmetic (Q3, decided 2026-12-14).** SameBoy's
+formulas term by term, the same notes, envelopes and sweep, rewritten in
+fixed-point integers:
 a constant quarter-sine table, the `pow()` terms as repeated products and
 shifts, and a noise source held in the library's own state. It cannot be
 SameBoy's sample for sample: SameBoy's own output depends on `double`
@@ -116,7 +118,6 @@ WAV with no threshold, as phase 8 did for the PCM.
 
 ## Open questions
 
-- Q3. Integers that follow SameBoy's formulas, or something simpler.
 - Q4. The jingle in the library, the output module or the player.
 - Q5. The comparison with SameBoy's logo swapped in.
 - Q6. Save states: the jingle's phases in the library's state (the
