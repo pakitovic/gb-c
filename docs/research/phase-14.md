@@ -849,7 +849,7 @@ it.
 ## Step 4 as built: a session's state and the headless mode with two consoles
 
 **The cable's block** (`gb_link_save_state()`, `gb_link_load_state()`,
-`src/link/link.c` with `include/gb/gb_link.h`, 250 lines of 400). Seven
+`src/link/link.c` with `include/gb/gb_link.h`, 253 lines of 400). Seven
 bytes, `GB_LINK_STATE_SIZE`: a version, the bit each console latched, and
 the session's lead in four bytes, low first, the three values step 3
 found. A load takes exactly those bytes and refuses another version, a
@@ -954,7 +954,7 @@ alike.
   three SGB models and a rewind buffer refused; a session saved with a
   byte in flight and loaded into another pair, which runs on to the same
   states; and a refused cable block.
-- `tests/roms/link.cmake` (`tests/cmake/linked_session.cmake`), six gate
+- `tests/roms/link.cmake` (`tests/cmake/linked_session.cmake`), seven gate
   tests, each five runs: `gb-romtest` uncut, with the session's state's
   SHA-256 committed; `gb-romtest` cut, which must print the same digests
   and end in the same state, with at least one cut in flight; the
@@ -966,7 +966,10 @@ alike.
   (116), `masters` (17), `stop-master` (1,377: the master stops in the
   middle of its byte until a button wakes it, and the headless mode's
   file is saved there, which the test demands) and `stop-slave` with an
-  MGB as the second console (12).
+  MGB as the second console (12). `stop-master` runs a second time
+  with a release of the button at clock 750,000, after the first
+  console's own run has ended (744,812) and before the second's
+  (767,964).
 
 Each piece was changed in turn and a test turned red: the lead not
 loaded, a bit not loaded, a bit not saved, the lead's range and the
@@ -981,9 +984,9 @@ its verdict, and the committed digests of single consoles do not change
 **The gate.** This step brings the state round trip of a linked session
 with a byte in flight, its SHA-256 committed for every CI target, and
 the headless mode's digests of two linked consoles against
-`gb-romtest`'s. The pairs are the six above.
+`gb-romtest`'s. The pairs are the seven tests above.
 
-**Budgets.** The link library 250 of 400; the persistence codecs 291 of
+**Budgets.** The link library 253 of 400; the persistence codecs 291 of
 300, tight; `state.c` and `serial.c` untouched. The SDL3 frontend has
 7,149 lines against its indicative 7,000 (6,681 before this step: the
 headless mode's second console and the pair), which is reported here
@@ -1000,3 +1003,15 @@ internal to how SameBoy's frontends work:
 - A session's state is a file of gb-c's own; SameBoy's frontends save
   each console's state apart.
 
+**The review of this step** (PR #240) found that the two programs did
+not run the same session once a console's run had ended: `gb-romtest`
+stopped feeding a judged console its input script while it ran on,
+plugged in, and the headless mode kept feeding it, so an input in that
+window gave two different sessions. Both feed it now, and the seventh
+test above was red before. Its other notes: the headless mode leaves out
+the first frame of both consoles after a state though only the second is
+cut in the middle of a picture, the first being saved right where a
+frame of its own ends, which costs one frame of the first console's
+digests and is kept, since it holds wherever a state is taken; and the
+24 clocks of the longest step are a fact of the DMG's CPU held in the
+link library, to be checked again when phase 15 adds double speed.

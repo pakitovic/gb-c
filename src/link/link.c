@@ -95,9 +95,12 @@ uint32_t gb_link_step(gb_link_t *link)
  * every value the link holds but the two cores it joins. */
 
 #define STATE_VERSION 1u
-/* The longest instruction, in clocks (CALL; an interrupt's dispatch is
- * 20): console 0 runs at a lead of 0 or more, console 1 below it, so the
- * lead stays from -24 to 23. */
+/* The longest step of a core, in clocks (CALL, or a HALT's last cycle
+ * and the dispatch it wakes to, 4 + 20): console 0 runs at a lead of 0
+ * or more, console 1 below it, so the lead stays from -24 to 23. It is a
+ * fact of the DMG's CPU held here: a core with a longer step, phase 15's
+ * double speed to be checked, must raise it, or a session would save a
+ * state it then refuses to load. */
 #define LONGEST       24
 
 _Static_assert(GB_LINK_STATE_SIZE == 1u + GB_LINK_CONSOLES + 4u,

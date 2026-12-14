@@ -22,6 +22,9 @@
 #                              woken by a button; the file is saved there
 #   link-stop-slave            the slave in STOP, an MGB linked to a DMG-B
 #
+# link-stop-master runs twice, the second time with an input that lands
+# after the first console's own run has ended.
+#
 # The synthetic pairs are sameboy-compare's (tools/sameboy-compare/
 # link_rom.c), written by gbsc-make-rom when the test runs. Their
 # transfers happen within two frames, so their budgets are short and the
@@ -104,6 +107,14 @@ gb_link_session_test(link-session-stop-master PAIR stop-master
   ARGS --input 400000:a:press
   FRAMES 10 EVERY 97 HEADLESS_AT 3 FLIGHT
   STATE_SHA256 8f7a047a85668e094c37e8c8484e041cceb06895a66b80b10ab30d9179e59cf9)
+# The first console's run ends at clock 744,812 and the second's at
+# 767,964: the release lands on a console already judged, which runs on,
+# plugged in, and must still take it in both programs (review of PR #240,
+# B1).
+gb_link_session_test(link-session-stop-master-late-input PAIR stop-master
+  ARGS --input 400000:a:press --input 750000:a:release
+  FRAMES 10 EVERY 97 HEADLESS_AT 3 FLIGHT
+  STATE_SHA256 df528b379d3747c3379b2134fe3dffd0d5769e798d0c2076d7832a31d9a3fc72)
 gb_link_session_test(link-session-stop-slave@mgb PAIR stop-slave
   SECOND_ARGS --model mgb --input 400000:a:press
   FRAMES 10 EVERY 97 HEADLESS_AT 3

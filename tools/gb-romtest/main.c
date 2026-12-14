@@ -1075,6 +1075,21 @@ static int start_console(const options *o, run *r, const uint8_t *rom,
     return 0;
 }
 
+/* Gives a console the inputs its script has for the instruction it is
+ * about to run. A console whose run has ended and that runs on, plugged
+ * into the other, still takes them, as the headless mode's does
+ * (gbf_pair_step()): a button changes what goes down the cable. */
+static void feed_script(run *r)
+{
+    gb_cpu_regs regs;
+
+    if (r->script.count == 0u)
+        return;
+    gb_get_cpu_regs(r->gb, &regs);
+    if (rt_script_boundary(&r->script, regs.pc, gb_clock_count(r->gb)))
+        set_buttons(r, r->script.pressed);
+}
+
 /* Runs one instruction of a console and checks, where a frame ends, the
  * budget and the memory-result stop, as gb_run_frame() runs whole frames
  * (D2). Of two linked consoles it is the one the session names
@@ -1086,12 +1101,7 @@ static int step_console(const options *o, run *r)
 
     if (r->stopped)
         return 1;
-    if (r->script.count > 0u) {
-        gb_cpu_regs regs;
-        gb_get_cpu_regs(r->gb, &regs);
-        if (rt_script_boundary(&r->script, regs.pc, gb_clock_count(r->gb)))
-            set_buttons(r, r->script.pressed);
-    }
+    feed_script(r);
     clocks = r->link != NULL ? gb_link_step(r->link) : gb_step(r->gb);
     if (clocks == 0)
         return run_error("the core ran no clocks", NULL);
@@ -1283,6 +1293,7 @@ int main(int argc, char **argv)
 
         i = count == 2u ? gb_link_next(&cable) : 0u;
         if (judged[i] >= 0) {
+            feed_script(&consoles[i]);
             if (gb_link_step(&cable) == 0u) {
                 run_error("the core ran no clocks", NULL);
                 goto done;
