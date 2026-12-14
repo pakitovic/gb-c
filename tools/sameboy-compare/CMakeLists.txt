@@ -98,7 +98,10 @@ target_include_directories(gbsc_sameboy PRIVATE
 
 # The gb-c side measures the same core as gb-romtest: gb::core, and the
 # empty core for the phase 1 self-test (tools/gb-romtest/CMakeLists.txt).
-add_executable(sameboy-compare main.c link_main.c gbc_side.c)
+# sameboy_logo.c puts SameBoy's logo in the place of the Super Game Boy
+# library's own, so the start's animation is compared too
+# (docs/research/sgb-start.md, D5).
+add_executable(sameboy-compare main.c link_main.c gbc_side.c sameboy_logo.c)
 target_link_libraries(sameboy-compare PRIVATE gbsc_sameboy gb::core
   gb::audio gb::sgb romtest)
 
@@ -108,6 +111,7 @@ add_executable(sameboy-border border_main.c)
 target_link_libraries(sameboy-border PRIVATE gbsc_sameboy gb_frontend_loop)
 
 add_executable(sameboy-compare-empty-core main.c link_main.c gbc_side.c
+  sameboy_logo.c
   "${gb_empty_core_source}")
 target_link_libraries(sameboy-compare-empty-core PRIVATE gbsc_sameboy
   gb::headers gb::audio gb::sgb romtest)

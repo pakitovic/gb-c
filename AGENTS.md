@@ -80,9 +80,11 @@ These rules exist because passing tests with hacks produces an emulator that fai
 | Audio output module (outside the core, `src/audio/`; `docs/research/phase-8.md`, D28) | 600 |
 | Persistence codecs (outside the core, `src/persist/codec.c` and `sha256.c`; `docs/research/persistence-layer.md`) | 300 |
 | Persistence files (outside the core; same note) | 300 |
-| Super Game Boy library (outside the core, `src/sgb/` but for `state.c` and `default_border.c`, with `include/gb/gb_sgb.h`: the Super NES side in HLE; `docs/research/phase-13.md`, D16, D18; strict) | 900 |
+| Super Game Boy library (outside the core, `src/sgb/` but for `state.c`, `default_border.c`, `start.c` and `start_logo.c`, with `include/gb/gb_sgb.h`: the Super NES side in HLE; `docs/research/phase-13.md`, D16, D18; strict) | 900 |
 | Super Game Boy library's save state (`src/sgb/state.c`, a row of its own as the core's `state.c` has; `docs/research/phase-13.md`, D33; strict) | 150 |
 | Super Game Boy library's default border (`src/sgb/default_border.c` with its header: the data of the border shown until a game sends one, and nothing else; `docs/research/phase-13.md`, D37; strict) | 300 |
+| Super Game Boy library's start (`src/sgb/start.c` with its header: the animation and the jingle of the console's start, rewritten from SameBoy's; `docs/research/sgb-start.md`, D2; strict) | 300 |
+| Super Game Boy library's start logo (`src/sgb/start_logo.c`: the data of the logo the start draws, and nothing else; `docs/research/sgb-start.md`, D2; strict) | 250 |
 | Link library (outside the core, `src/link/` with `include/gb/gb_link.h`: the cable and the session of two linked consoles; `docs/research/phase-14.md`, D6, D13; strict) | 400 |
 | SDL3 frontend (outside the core, `src/frontends/sdl3/`; ROADMAP, phase 9; indicative only, see below) | 7,000 |
 

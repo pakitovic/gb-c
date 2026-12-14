@@ -108,12 +108,14 @@ buffer of the frame's samples at the rate the caller gives, and the loop
 writes them where it writes silence today. The output module
 (`src/audio/`) is not touched: the jingle is not the Game Boy's sound.
 
-**D5. How it is compared (Q5, decided 2026-12-14).** The picture, pixel for pixel: the bench
-builds the library with SameBoy's logo in place of gb-c's (a second
-build of `start.c`'s data, read from the fetched tree, never committed),
+**D5. How it is compared (Q5, decided 2026-12-14).** The picture, pixel
+for pixel: the bench links SameBoy's logo in place of gb-c's (`start_logo.c` defines one
+function and nothing else, and the tool defines it over the data of the
+fetched tree, never committed),
 so `hide_screen()` goes and all 210 frames of the start are compared.
-gb-c's own logo is data, checked by a unit test of its size and range and
-by a committed hash of a few frames. The jingle: unit tests of its
+gb-c's own logo is data, checked by a unit test of its size, its range
+and its committed hash, with the colours of a few frames of the
+animation drawn on it. The jingle: unit tests of its
 envelope (silent before frame 0 and after 200, a new note every three
 frames from 64, the sweep gone at 120), and a measure against SameBoy's
 WAV with no threshold, as phase 8 did for the PCM.

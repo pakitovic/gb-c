@@ -242,6 +242,13 @@ set_tests_properties(test_audio PROPERTIES LABELS "phase8;audio")
 gb_add_test(test_sgb unit/test_sgb.c)
 target_link_libraries(test_sgb PRIVATE gb::sgb)
 set_tests_properties(test_sgb PROPERTIES LABELS "phase13;sgb")
+# The start's logo and animation (docs/research/sgb-start.md). The test
+# reads the logo through the library's private header.
+gb_add_test(test_sgb_start unit/test_sgb_start.c)
+target_link_libraries(test_sgb_start PRIVATE gb::sgb)
+target_include_directories(test_sgb_start PRIVATE
+  "${PROJECT_SOURCE_DIR}/src/sgb")
+set_tests_properties(test_sgb_start PROPERTIES LABELS "phase13;sgb")
 # Its save state (src/sgb/state.c; D15): a session cut by states.
 gb_add_test(test_sgb_state unit/test_sgb_state.c)
 target_link_libraries(test_sgb_state PRIVATE gb::sgb)
