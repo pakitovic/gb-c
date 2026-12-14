@@ -157,9 +157,13 @@ rt_verdict rt_memory_verdict(const rt_memory_spec *spec, rt_read_fn read,
 uint8_t rt_grey(uint8_t r, uint8_t g, uint8_t b);
 
 /* Maps a width x height RGBA reference to shade indices. palette holds the
- * four declared colours as 0xRRGGBB. Returns 1 on success; returns 0 and
- * writes a message into err if the size is not 160x144, if a pixel has no
- * shade within the tolerance, or if two shades are equally near. */
+ * four declared colours as 0xRRGGBB. The reference is 160x144 or a whole
+ * multiple of it on both axes, a screenshot an emulator saved at 2x, as
+ * the pictures of nitro2k01's READMEs (tests/roms/nitro2k01.cmake): each
+ * screen pixel is then a block whose pixels all map to one shade. Returns
+ * 1 on success; returns 0 and writes a message into err if the size is
+ * neither, if a pixel has no shade within the tolerance, if two shades
+ * are equally near, or if a block holds more than one shade. */
 int rt_reference_to_shades(const uint8_t *rgba, uint32_t width, uint32_t height,
                            const uint32_t palette[4],
                            uint8_t shades[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT],
