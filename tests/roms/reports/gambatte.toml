@@ -5,7 +5,11 @@
 # DMG-CPU-08 of unknown revision, shown as the DMG-B, and its test judges
 # <ROM>_dmg08.png (tests/roms/gambatte.cmake). A DMG row whose ROM has no
 # such picture is "no DMG reference": its only picture, <ROM>.png, is not
-# a DMG's, and Gambatte's own runner judges no DMG on it.
+# a DMG's, and Gambatte's own runner judges no DMG on it. The 16 ROMs that
+# fail on the DMG-B and pass on gb-c's DMG-C, LCDC.3, LCDC.4 and SCY
+# written in mode 3, have a DMG-C row too, on the same picture
+# (gambatte.cmake; maintainer's decision, 2026-12-14). The DMG-C passes
+# the other 101 as well; a DMG-C row is shown only where it differs.
 #
 # The format is in tools/rom-report/rom_report.py.
 
@@ -18,12 +22,16 @@ rows = [
   { rom = "bgen/bgoff_bgon_sprite_above_window.gbc", missing = "missing CGB" },
   { rom = "bgen/bgoff_bgon_sprite_below_window.gbc", missing = "missing CGB" },
   { rom = "bgtiledata/bgtiledata_spx08_1.gbc", model = "DMG-B" },
+  { rom = "bgtiledata/bgtiledata_spx08_1.gbc", model = "DMG-C" },
   { rom = "bgtiledata/bgtiledata_spx08_1.gbc", missing = "missing CGB" },
   { rom = "bgtiledata/bgtiledata_spx08_2.gbc", model = "DMG-B" },
+  { rom = "bgtiledata/bgtiledata_spx08_2.gbc", model = "DMG-C" },
   { rom = "bgtiledata/bgtiledata_spx08_2.gbc", missing = "missing CGB" },
   { rom = "bgtiledata/bgtiledata_spx08_3.gbc", model = "DMG-B" },
+  { rom = "bgtiledata/bgtiledata_spx08_3.gbc", model = "DMG-C" },
   { rom = "bgtiledata/bgtiledata_spx08_3.gbc", missing = "missing CGB" },
   { rom = "bgtiledata/bgtiledata_spx08_4.gbc", model = "DMG-B" },
+  { rom = "bgtiledata/bgtiledata_spx08_4.gbc", model = "DMG-C" },
   { rom = "bgtiledata/bgtiledata_spx08_4.gbc", missing = "missing CGB" },
   { rom = "bgtiledata/bgtiledata_spx08_ds_3.gbc", missing = "missing CGB" },
   { rom = "bgtiledata/bgtiledata_spx08_ds_4.gbc", missing = "missing CGB" },
@@ -38,12 +46,16 @@ rows = [
   { rom = "bgtiledata/bgtiledata_spx09_ds_3.gbc", missing = "missing CGB" },
   { rom = "bgtiledata/bgtiledata_spx09_ds_4.gbc", missing = "missing CGB" },
   { rom = "bgtiledata/bgtiledata_spx0A_1.gbc", model = "DMG-B" },
+  { rom = "bgtiledata/bgtiledata_spx0A_1.gbc", model = "DMG-C" },
   { rom = "bgtiledata/bgtiledata_spx0A_1.gbc", missing = "missing CGB" },
   { rom = "bgtiledata/bgtiledata_spx0A_2.gbc", model = "DMG-B" },
+  { rom = "bgtiledata/bgtiledata_spx0A_2.gbc", model = "DMG-C" },
   { rom = "bgtiledata/bgtiledata_spx0A_2.gbc", missing = "missing CGB" },
   { rom = "bgtiledata/bgtiledata_spx0A_3.gbc", model = "DMG-B" },
+  { rom = "bgtiledata/bgtiledata_spx0A_3.gbc", model = "DMG-C" },
   { rom = "bgtiledata/bgtiledata_spx0A_3.gbc", missing = "missing CGB" },
   { rom = "bgtiledata/bgtiledata_spx0A_4.gbc", model = "DMG-B" },
+  { rom = "bgtiledata/bgtiledata_spx0A_4.gbc", model = "DMG-C" },
   { rom = "bgtiledata/bgtiledata_spx0A_4.gbc", missing = "missing CGB" },
   { rom = "bgtiledata/bgtiledata_spx0B_1.gbc", model = "DMG-B" },
   { rom = "bgtiledata/bgtiledata_spx0B_2.gbc", model = "DMG-B" },
@@ -76,12 +88,16 @@ rows = [
   { rom = "bgtilemap/bgtilemap_spx09_ds_3.gbc", missing = "missing CGB" },
   { rom = "bgtilemap/bgtilemap_spx09_ds_4.gbc", missing = "missing CGB" },
   { rom = "bgtilemap/bgtilemap_spx0A_1.gbc", model = "DMG-B" },
+  { rom = "bgtilemap/bgtilemap_spx0A_1.gbc", model = "DMG-C" },
   { rom = "bgtilemap/bgtilemap_spx0A_1.gbc", missing = "missing CGB" },
   { rom = "bgtilemap/bgtilemap_spx0A_2.gbc", model = "DMG-B" },
+  { rom = "bgtilemap/bgtilemap_spx0A_2.gbc", model = "DMG-C" },
   { rom = "bgtilemap/bgtilemap_spx0A_2.gbc", missing = "missing CGB" },
   { rom = "bgtilemap/bgtilemap_spx0A_3.gbc", model = "DMG-B" },
+  { rom = "bgtilemap/bgtilemap_spx0A_3.gbc", model = "DMG-C" },
   { rom = "bgtilemap/bgtilemap_spx0A_3.gbc", missing = "missing CGB" },
   { rom = "bgtilemap/bgtilemap_spx0A_4.gbc", model = "DMG-B" },
+  { rom = "bgtilemap/bgtilemap_spx0A_4.gbc", model = "DMG-C" },
   { rom = "bgtilemap/bgtilemap_spx0A_4.gbc", missing = "missing CGB" },
   { rom = "bgtilemap/bgtilemap_spx0B_1.gbc", model = "DMG-B" },
   { rom = "bgtilemap/bgtilemap_spx0B_1.gbc", missing = "missing CGB" },
@@ -335,6 +351,7 @@ rows = [
   { rom = "scy/scy_during_m3_spx08_1.gbc", model = "DMG-B" },
   { rom = "scy/scy_during_m3_spx08_1.gbc", missing = "missing CGB" },
   { rom = "scy/scy_during_m3_spx08_2.gbc", model = "DMG-B" },
+  { rom = "scy/scy_during_m3_spx08_2.gbc", model = "DMG-C" },
   { rom = "scy/scy_during_m3_spx08_2.gbc", missing = "missing CGB" },
   { rom = "scy/scy_during_m3_spx08_3.gbc", model = "DMG-B" },
   { rom = "scy/scy_during_m3_spx08_3.gbc", missing = "missing CGB" },
@@ -355,10 +372,13 @@ rows = [
   { rom = "scy/scy_during_m3_spx09_ds_3.gbc", missing = "missing CGB" },
   { rom = "scy/scy_during_m3_spx09_ds_4.gbc", missing = "missing CGB" },
   { rom = "scy/scy_during_m3_spx0A_1.gbc", model = "DMG-B" },
+  { rom = "scy/scy_during_m3_spx0A_1.gbc", model = "DMG-C" },
   { rom = "scy/scy_during_m3_spx0A_1.gbc", missing = "missing CGB" },
   { rom = "scy/scy_during_m3_spx0A_2.gbc", model = "DMG-B" },
+  { rom = "scy/scy_during_m3_spx0A_2.gbc", model = "DMG-C" },
   { rom = "scy/scy_during_m3_spx0A_2.gbc", missing = "missing CGB" },
   { rom = "scy/scy_during_m3_spx0A_3.gbc", model = "DMG-B" },
+  { rom = "scy/scy_during_m3_spx0A_3.gbc", model = "DMG-C" },
   { rom = "scy/scy_during_m3_spx0A_3.gbc", missing = "missing CGB" },
   { rom = "scy/scy_during_m3_spx0A_4.gbc", missing = "missing CGB" },
   { rom = "scy/scy_during_m3_spx0B_1.gbc", model = "DMG-B" },

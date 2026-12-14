@@ -18,7 +18,9 @@
 #     Blargg pictures): on the DMG-C too, and on the DMG-B as before.
 #   - dmg-acid2: every model, the SGB among them.
 #   - Suites of an unknown revision (gbmicrotest, Gambatte, docboy): the
-#     DMG-B only.
+#     DMG-B only, with MODELS. Gambatte's 16 pictures that gb-c's DMG-C
+#     passes are registered apart on it too, outside any gate
+#     (gambatte.cmake).
 #
 # GB_ROM_PENDING_MODELS: the models the core does not run yet. gb_init()
 # refuses them, so every gate test of theirs is pending: it passes only
