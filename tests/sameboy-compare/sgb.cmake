@@ -252,8 +252,8 @@ function(gb_sc_sgb_local_picture name file sha frames digest)
   # The digest is of the last frame, the one a person looked at to see the
   # script had the game in play: a script whose presses miss ends on
   # another picture. A sixth argument, held-out, makes it one of the
-  # phase's held-out tests: disabled while the phase is developed, as
-  # gb_rom_test()'s are. The script is also loaded over a synthetic ROM,
+  # phase's held-out tests: disabled while the phase was developed, as
+  # gb_rom_test()'s are, and a gate test since it closed. The script is also loaded over a synthetic ROM,
   # so a line the tool refuses is seen where the game is missing.
   string(REPLACE "_" "-" script "${name}")
   gb_sc_sgb_test(sgb sameboy_script_${name} "^no difference in 1 frames"
@@ -298,7 +298,8 @@ gb_sc_sgb_local_picture(tetris
   0d6535aef23969c7e5af2b077acaddb4a445b3d0df7bf34c8acef07b51b015c3 6000
   60055fb95e18ba48)
 
-# The held-out six (D24), run at closing ("Held-out run"): each matched
+# The held-out six (D24), run at closing ("Held-out run") and gate tests
+# since: each matched
 # SameBoy on its first run, with no input, with phase 10's generic script
 # and with the script registered here, which plays it. Street Fighter II
 # crosses three changes of border and Space Invaders one.
