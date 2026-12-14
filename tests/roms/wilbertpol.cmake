@@ -24,9 +24,9 @@ gb_rom_test(wilbertpol-acceptance-timer-timer-if PHASE 4
 # 2026-12-12): no gate names them, so they carry no label of their own, as
 # daid's stop_instr (shootout.cmake).
 # Every ROM below has no suffix, -GS, -G or -dmg, so none excludes the
-# DMG-B (AGENTS.md, "The DMG is a DMG-B"); the -C, -S, -A, -cgb, -sgb and
-# -sgb2 ROMs wait for their models, and misc/boot_regs-mgb is in
-# mooneye.cmake. PHASE 4: they need the PPU and no later phase's work, but
+# DMG-B (AGENTS.md, "The DMG is a DMG-B"); the -C, -A and -cgb ROMs wait
+# for their models, the -S, -sgb and -sgb2 ROMs are at the end of this
+# file, and misc/boot_regs-mgb is in mooneye.cmake. PHASE 4: they need the PPU and no later phase's work, but
 # for the two below that read the APU's registers.
 function(gb_wilbertpol_report budget)
   foreach(rom IN LISTS ARGN)
@@ -167,3 +167,22 @@ gb_rom_test(wilbertpol-manual-only-sprite-priority PHASE 4
   DETECTOR framebuffer STOP ed BUDGET_FRAMES 180 FRAMES_AFTER_STOP 2
   REFERENCE mooneye-test-suite-wilbertpol/manual-only/sprite_priority-dmg.png
   PALETTE FFFFFF AAAAAA 555555 000000)
+
+# The suite's three Super Game Boy ROMs, registered for the same report
+# once phase 13 gave the core its SGB models: misc/boot_hwio-S and
+# misc/boot_regs-sgb on the SGB, misc/boot_regs-sgb2 on the SGB2, each on
+# the one model its report row names. They are wilbertpol's copies of
+# Mooneye's own boot tests (mooneye.cmake, "Phase 13") and start from the
+# post-boot state, as misc/boot_regs-mgb does there.
+gb_rom_test(wilbertpol-misc-boot-hwio-s PHASE 13
+  SOURCE game-boy-test-roms
+  ROM mooneye-test-suite-wilbertpol/misc/boot_hwio-S.gb
+  MODEL sgb
+  DETECTOR mooneye-registers STOP ed BUDGET_FRAMES 180)
+foreach(model sgb sgb2)
+  gb_rom_test(wilbertpol-misc-boot-regs-${model} PHASE 13
+    SOURCE game-boy-test-roms
+    ROM mooneye-test-suite-wilbertpol/misc/boot_regs-${model}.gb
+    MODEL ${model}
+    DETECTOR mooneye-registers STOP ed BUDGET_FRAMES 180)
+endforeach()
