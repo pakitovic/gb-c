@@ -167,17 +167,45 @@ static unsigned distance(unsigned a, unsigned b)
     return a > b ? a - b : b - a;
 }
 
+/* The shade nearest to a pixel's grey: 0 to 3, 4 when none is within the
+ * tolerance and 5 when two are equally near. */
+static unsigned nearest_shade(const uint8_t *px, const uint8_t grey[4])
+{
+    unsigned g = rt_grey(px[0], px[1], px[2]);
+    unsigned best = 0, best_d = distance(g, grey[0]);
+    unsigned s;
+    int tie = 0;
+
+    for (s = 1; s < 4u; s++) {
+        unsigned d = distance(g, grey[s]);
+        if (d < best_d) {
+            best = s;
+            best_d = d;
+            tie = 0;
+        } else if (d == best_d) {
+            tie = 1;
+        }
+    }
+    if (tie)
+        return 5u;
+    return best_d > RT_GREY_TOLERANCE ? 4u : best;
+}
+
 int rt_reference_to_shades(const uint8_t *rgba, uint32_t width, uint32_t height,
                            const uint32_t palette[4],
                            uint8_t shades[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT],
                            char *err, size_t errlen)
 {
     uint8_t grey[4];
-    size_t i;
+    uint32_t scale = width / GB_SCREEN_WIDTH;
+    uint32_t x, y, bx, by;
     unsigned s;
 
-    if (width != GB_SCREEN_WIDTH || height != GB_SCREEN_HEIGHT) {
-        snprintf(err, errlen, "reference is %lux%lu, expected %ux%u",
+    if (scale == 0 || width != scale * GB_SCREEN_WIDTH
+        || height != scale * GB_SCREEN_HEIGHT) {
+        snprintf(err, errlen,
+                 "reference is %lux%lu, expected %ux%u or a whole multiple "
+                 "of it",
                  (unsigned long)width, (unsigned long)height, GB_SCREEN_WIDTH,
                  GB_SCREEN_HEIGHT);
         return 0;
@@ -187,34 +215,39 @@ int rt_reference_to_shades(const uint8_t *rgba, uint32_t width, uint32_t height,
                           (uint8_t)(palette[s] >> 8), (uint8_t)palette[s]);
     }
 
-    for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++) {
-        const uint8_t *px = rgba + 4u * i;
-        unsigned g = rt_grey(px[0], px[1], px[2]);
-        unsigned best = 0, best_d = distance(g, grey[0]);
-        int tie = 0;
+    for (y = 0; y < GB_SCREEN_HEIGHT; y++) {
+        for (x = 0; x < GB_SCREEN_WIDTH; x++) {
+            const uint8_t *px =
+                rgba + 4u * ((size_t)y * scale * width + (size_t)x * scale);
+            unsigned shade = nearest_shade(px, grey);
 
-        for (s = 1; s < 4u; s++) {
-            unsigned d = distance(g, grey[s]);
-            if (d < best_d) {
-                best = s;
-                best_d = d;
-                tie = 0;
-            } else if (d == best_d) {
-                tie = 1;
+            if (shade > 3u) {
+                snprintf(err, errlen,
+                         "reference pixel (%lu,%lu) #%02X%02X%02X (grey %u) "
+                         "%s of the declared palette",
+                         (unsigned long)x, (unsigned long)y, px[0], px[1],
+                         px[2], (unsigned)rt_grey(px[0], px[1], px[2]),
+                         shade == 5u
+                             ? "is equally near two shades"
+                             : "is further than 50 grey levels from every "
+                               "shade");
+                return 0;
             }
+            for (by = 0; by < scale; by++) {
+                for (bx = 0; bx < scale; bx++) {
+                    if (nearest_shade(px + 4u * ((size_t)by * width + bx), grey)
+                        != shade) {
+                        snprintf(err, errlen,
+                                 "reference pixel (%lu,%lu) holds more than "
+                                 "one shade in its %lux%lu block",
+                                 (unsigned long)x, (unsigned long)y,
+                                 (unsigned long)scale, (unsigned long)scale);
+                        return 0;
+                    }
+                }
+            }
+            shades[(size_t)y * GB_SCREEN_WIDTH + x] = (uint8_t)shade;
         }
-        if (best_d > RT_GREY_TOLERANCE || tie) {
-            snprintf(err, errlen,
-                     "reference pixel (%lu,%lu) #%02X%02X%02X (grey %u) %s "
-                     "of the declared palette",
-                     (unsigned long)(i % GB_SCREEN_WIDTH),
-                     (unsigned long)(i / GB_SCREEN_WIDTH), px[0], px[1], px[2],
-                     g,
-                     tie ? "is equally near two shades"
-                         : "is further than 50 grey levels from every shade");
-            return 0;
-        }
-        shades[i] = (uint8_t)best;
     }
     return 1;
 }

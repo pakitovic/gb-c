@@ -267,10 +267,98 @@ static void test_reference_mapping(gbt_ctx *t)
         GBT_CHECK(t, strstr(err, "equally near") != NULL);
     }
 
-    /* Only 160x144 references. */
+    /* Only references of the screen's size, or a whole multiple of it. */
     fill_rgba(0xFF, 0xFF, 0xFF);
     GBT_CHECK(t, !rt_reference_to_shades(rgba, GB_SCREEN_WIDTH - 1u,
                                          GB_SCREEN_HEIGHT, greys, shades, err,
+                                         sizeof err));
+}
+
+/* A screenshot an emulator saved at twice the size, as nitro2k01's READMEs
+ * show theirs (tests/roms/nitro2k01.cmake): each screen pixel is a 2x2
+ * block of one shade. */
+static uint8_t rgba2[(GB_SCREEN_WIDTH * 2u + 1u) * GB_SCREEN_HEIGHT * 2u * 4u];
+
+static void set_rgba2(unsigned x, unsigned y, uint8_t grey)
+{
+    uint8_t *px = rgba2 + 4u * ((size_t)y * GB_SCREEN_WIDTH * 2u + x);
+
+    px[0] = px[1] = px[2] = grey;
+    px[3] = 255;
+}
+
+static void test_reference_scaled(gbt_ctx *t)
+{
+    char err[160];
+    unsigned x, y;
+
+    for (y = 0; y < GB_SCREEN_HEIGHT * 2u; y++) {
+        for (x = 0; x < GB_SCREEN_WIDTH * 2u; x++)
+            set_rgba2(x, y, 0xFF);
+    }
+    /* Screen pixel (5, 7) is the block at (10, 14). */
+    set_rgba2(10, 14, 0x00);
+    set_rgba2(11, 14, 0x00);
+    set_rgba2(10, 15, 0x00);
+    set_rgba2(11, 15, 0x00);
+    memset(shades, 9, sizeof shades);
+    GBT_CHECK(t, rt_reference_to_shades(rgba2, GB_SCREEN_WIDTH * 2u,
+                                        GB_SCREEN_HEIGHT * 2u, greys, shades,
+                                        err, sizeof err));
+    GBT_CHECK(t, shades[GB_SCREEN_WIDTH * 7u + 5u] == 3);
+    GBT_CHECK(t, shades[GB_SCREEN_WIDTH * 7u + 4u] == 0);
+    GBT_CHECK(t, shades[GB_SCREEN_WIDTH * 7u + 6u] == 0);
+    GBT_CHECK(t, shades[GB_SCREEN_WIDTH * 6u + 5u] == 0);
+    GBT_CHECK(t, shades[GB_SCREEN_WIDTH * 8u + 5u] == 0);
+    GBT_CHECK(t, shades[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT - 1u] == 0);
+
+    /* A block of two shades is a picture that was filtered or is not at a
+     * whole scale: configuration error, never a guess. Each of the block's
+     * other three pixels is seen. */
+    set_rgba2(11, 14, 0xFF);
+    GBT_CHECK(t, !rt_reference_to_shades(rgba2, GB_SCREEN_WIDTH * 2u,
+                                         GB_SCREEN_HEIGHT * 2u, greys, shades,
+                                         err, sizeof err));
+    GBT_CHECK(t, strstr(err, "(5,7)") != NULL);
+    GBT_CHECK(t, strstr(err, "more than one shade") != NULL);
+    set_rgba2(11, 14, 0x00);
+    set_rgba2(10, 15, 0xFF);
+    GBT_CHECK(t, !rt_reference_to_shades(rgba2, GB_SCREEN_WIDTH * 2u,
+                                         GB_SCREEN_HEIGHT * 2u, greys, shades,
+                                         err, sizeof err));
+    set_rgba2(10, 15, 0x00);
+    set_rgba2(11, 15, 0xFF);
+    GBT_CHECK(t, !rt_reference_to_shades(rgba2, GB_SCREEN_WIDTH * 2u,
+                                         GB_SCREEN_HEIGHT * 2u, greys, shades,
+                                         err, sizeof err));
+    set_rgba2(11, 15, 0x00);
+
+    /* Two colours of one shade in a block are one shade: the comparison is
+     * by shade (D1). */
+    set_rgba2(11, 14, 0x10);
+    GBT_CHECK(t, rt_reference_to_shades(rgba2, GB_SCREEN_WIDTH * 2u,
+                                        GB_SCREEN_HEIGHT * 2u, greys, shades,
+                                        err, sizeof err));
+    GBT_CHECK(t, shades[GB_SCREEN_WIDTH * 7u + 5u] == 3);
+
+    /* The two axes must have the same scale, and it must be whole. */
+    GBT_CHECK(t, !rt_reference_to_shades(rgba2, GB_SCREEN_WIDTH * 2u,
+                                         GB_SCREEN_HEIGHT, greys, shades, err,
+                                         sizeof err));
+    GBT_CHECK(t, !rt_reference_to_shades(rgba2, GB_SCREEN_WIDTH,
+                                         GB_SCREEN_HEIGHT * 2u, greys, shades,
+                                         err, sizeof err));
+    GBT_CHECK(t, !rt_reference_to_shades(rgba2, GB_SCREEN_WIDTH * 2u - 1u,
+                                         GB_SCREEN_HEIGHT * 2u, greys, shades,
+                                         err, sizeof err));
+    /* One column too many: the scale is still two and the height fits it,
+     * so only the width tells. The buffer holds that picture, all white, so
+     * that nothing else refuses it. */
+    memset(rgba2, 0xFF, sizeof rgba2);
+    GBT_CHECK(t, !rt_reference_to_shades(rgba2, GB_SCREEN_WIDTH * 2u + 1u,
+                                         GB_SCREEN_HEIGHT * 2u, greys, shades,
+                                         err, sizeof err));
+    GBT_CHECK(t, !rt_reference_to_shades(rgba2, 0, 0, greys, shades, err,
                                          sizeof err));
 }
 
@@ -606,6 +694,7 @@ int main(void)
         {"memory_byte_with_fail_values", test_memory_byte_with_fail_values},
         {"grey_matches_pillow", test_grey_matches_pillow},
         {"reference_mapping", test_reference_mapping},
+        {"reference_scaled", test_reference_scaled},
         {"framebuffer_compare", test_framebuffer_compare},
         {"last_complete_frame", test_last_complete_frame},
         {"illegal_opcodes", test_illegal_opcodes},
