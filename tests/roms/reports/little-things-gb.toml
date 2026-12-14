@@ -1,0 +1,16 @@
+# pinobatch's little-things-gb (c-sp v7.0, little-things-gb/), in the order
+# of gb-cycle's report.
+#
+# The format is in tools/rom-report/rom_report.py.
+
+[[family]]
+name = "little-things-gb"
+source = "game-boy-test-roms"
+root = "little-things-gb/"
+whole = true
+rows = [
+  { rom = "firstwhite.gb", missing = "not registered" },
+  { rom = "firstwhite.gb", model = "CGB-E", missing = "missing CGB" },
+  "tellinglys.gb",
+  { rom = "tellinglys.gb", model = "CGB-E", missing = "missing CGB" },
+]

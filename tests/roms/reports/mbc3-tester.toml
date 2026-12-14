@@ -1,0 +1,14 @@
+# HyperHacker's MBC3 Bank Tester (c-sp v7.0, mbc3-tester/), in the order of
+# gb-cycle's report.
+#
+# The format is in tools/rom-report/rom_report.py.
+
+[[family]]
+name = "mbc3-tester"
+source = "game-boy-test-roms"
+root = "mbc3-tester/"
+whole = true
+rows = [
+  "mbc3-tester.gb",
+  { rom = "mbc3-tester.gb", model = "CGB-E", missing = "missing CGB" },
+]
