@@ -463,6 +463,121 @@ Open list. Add to it; the dossier answers or defers each one.
     DMG-C's did (`phase-12.md`, D18). They weigh on topic 1: the CGB-E is
     the revision SameBoy and the tests cover best.
 
+17. **Reference pictures that live only in a README (MagenTests,
+    nitro2k01).** Maintainer's note (2026-12-14): the MagenTests release
+    the report list names (0.5.0, `tests/roms/reports/magen.toml`) ships
+    no reference pictures, so gb-cycle's fixtures
+    (`crates/gb-test-runner/data/magen/fixtures`) were made by hand from
+    the pictures in the README; nitro2k01's
+    (`crates/gb-test-runner/data/nitro2k01`) the same way. gb-c has no
+    nitro2k01 report yet. gb-cycle's fixtures are not hardware truth for
+    the CPU or the PPU (`AGENTS.md`, "Oracles and their role"), so gb-c
+    does not copy them. **Proposal:** fetch the pictures from the
+    author's repository, pinned by commit with a SHA-256 each, as docboy's
+    ROMs are fetched; where one cannot be compared as it is, the bench
+    converts it by a rule written in the test list (crop, integer scale,
+    colour map), and the dossier records the rule.
+
+    What follows was checked on 2026-12-14. **Read** is the README's
+    text; **measured** is counted on the downloaded files, and on
+    gb-cycle's fixtures on the maintainer's machine, compared by shade
+    after the stated conversion; **inferred** is neither.
+
+    *MagenTests* (`alloncm/MagenTests`; tag `0.5.0` is `3f9c090`, also
+    the head of `master`). Read: the README links three pictures under
+    `images/` and gives two ROMs prose only.
+
+    | Picture | Measured | Used by |
+    |---|---|---|
+    | `hardware_screenshot.jpg` | JPEG, 960×640: a 640×576 picture (4×) at (160, 32) inside black bars, 185 colours from the compression; green about (0, 215, 0), blue about (0, 15, 255) | `bg_oam_priority`; read: "Screenshot from Original CGB hardware", run by ISSOtm |
+    | `oam_internal_priority_expected_sameboy.png` | PNG, 318×295, three colours: white, (0, 213, 0), (255, 0, 0) | `oam_internal_priority`; by its name a SameBoy screenshot, not hardware |
+    | `expected_green_screen.png` | PNG, 641×574: (0, 255, 0) over 640×574, and one column of window edge | `hblank_vram_dma`, `ppu_disabled_state`, the three `mbc_oob_sram_*` |
+
+    - Measured: `hardware_screenshot.jpg`, cropped to its 640×576, taken
+      one sample per 4×4 block and each channel cut at half, is gb-cycle's
+      `bg_oam_priority.png` pixel for pixel. So that fixture is a
+      mechanical conversion, and gb-c can repeat it from the author's
+      file.
+    - Measured: the SameBoy screenshot is exact 2× blocks at every even
+      row offset from 0 to 8, since its margins are white, and it is 318
+      wide and 295 high, not 320×288. gb-cycle's fixture matches it at
+      offset (0, 8), with two columns and one row of white added. The
+      picture alone does not say where the screen sits in it: the offset
+      has to come from the ROM's source (its objects' coordinates), or
+      this row is compared with SameBoy's own CGB output instead, which
+      is what the picture is.
+    - Read: `key0_lock_after_boot` has no picture, only "The screen
+      should be all green!". Inferred: gb-cycle reuses `green.png` for
+      it.
+    - Measured: `expected_green_screen.png` is not a multiple of 160×144.
+      Inferred: an "all green" reference is better stated as what the
+      README says (every pixel the one colour) than as a converted
+      picture.
+    - Measured: the three pictures show three greens, (0, 215, 0),
+      (0, 213, 0) and (0, 255, 0), and gb-cycle's fixtures use
+      (0, 255, 0). Inferred: each is one CGB colour through a different
+      colour curve, so a reference must name the colour as the CGB holds
+      it (15-bit) or the curve its picture was taken with, as the suites'
+      palettes are declared for the DMG (`docs/research/phase-4.md`, D2).
+    - Measured: the eight ROMs are assets of the release (one fetched,
+      HTTP 200; gb-cycle's `sources.report.toml` holds a SHA-256 for
+      each, which `AGENTS.md` lets gb-c reuse after checking it). Not
+      checked here: the list of the release's assets, which the session
+      could not read; that it holds no pictures is the maintainer's
+      word.
+
+    *nitro2k01*, three tests in two repositories.
+
+    - `whichboot.gb` (`nitro2k01/whichboot.gb`, `main` at `137c95d`; the
+      ROM is the only file in the release's `whichboot-v1_1.zip`).
+      Read: "Reference values for hardware" has a picture per console,
+      `screenshots/whichboot-{dmg0,dmg,gbp,sgb,sgb2,gbc0,gbc,gba}.png`,
+      and the registers and timing as text beside each. Measured: all
+      eight are 320×288, exact 2×; BGB's green palette on the DMG ones,
+      greys on the three CGB and AGB ones. **Measured: none is the
+      reference of the released ROM.** Each differs from gb-cycle's
+      fixture in the version digit at the top right, `1.0` in the README
+      and `1.1` in the fixture (27 pixels), and the SGB and SGB2 pictures
+      in one more digit of the timing line, 5 against 8 (37 pixels in
+      all). Read: the README says the SGB's timing value moves with the
+      header's contents. Inferred: v1.1's header differs from v1.0's at
+      least in its global checksum, so the value may move on hardware
+      too; and gb-cycle's eight fixtures were redrawn, or taken from an
+      emulator running v1.1, so the SGB's digit is that emulator's
+      answer. No hardware picture of v1.1 was found in the repository. The choices for gb-c: run the
+      v1.0 ROM (tag `v1.0`, if its release still has it) against the
+      README's pictures, or judge v1.1 on the README's text (registers,
+      `LY`, the `DIV` range) and say that no hardware picture backs the
+      SGB rows.
+    - `windesync-validate` (`nitro2k01/little-things-gb`, `main` at
+      `ce015ca`, the commit of the tags `Win-desync-v1.0` and
+      `Double-halt-cancel-v1.0`). Read: its README names
+      `windesync-validate/images/windesync-reference-sgb.png` as the
+      reference, "digitally captured from my Super Gameboy using a Saleae
+      logic analyzer clone"; `images/screenshot.png` is BGB's. Measured:
+      the reference is 160×144 in three greys, (255, 255, 255),
+      (191, 191, 191), (63, 63, 63), and equals, shade for shade, both
+      BGB's screenshot at half size and gb-cycle's fixture. This one is
+      a hardware reference, on an SGB, usable as it is once its three
+      greys are declared.
+    - `double-halt-cancel` (same repository and commit). Read: the
+      README shows emulator screenshots only; `images/bgb-dmg.png` and
+      `images/bgb-gbc.png` are captioned as the correct result, which
+      BGB, SameBoy and Gambatte give. Measured: both are 320×288, exact
+      2×, two colours, and equal gb-cycle's `-dmg` and `-cgb` fixtures at
+      half size. They are an emulator's output that the author vouches
+      for, not a capture; the list should say so.
+
+    Questions for the dossier. Only MagenTests and the CGB and AGB rows
+    of the others belong to phase 15: `windesync-validate`, the DMG row
+    of `double-halt-cancel` and five of `whichboot`'s rows run on models
+    gb-c already has, so whether a nitro2k01 report is added, and when,
+    is the maintainer's to decide. Each reference's kind (a hardware
+    capture, an emulator's screenshot the author vouches for, prose)
+    should be written in its test list, since they do not weigh the same
+    against SameBoy. And `whichboot` reads the boot ROM's leftovers, so
+    its rows need each model's real boot ROM, never the post-boot state.
+
 ## Sources
 
 - SameBoy `ea667ad79aa28409f034b1fd6da7304e1844750d`: `Core/model.h`,
@@ -474,3 +589,14 @@ Open list. Add to it; the dossier answers or defers each one.
   picture names.
 - Mooneye Test Suite README: "Test naming", "Hardware testing".
 - docboy `63fba7b`: `tests/config/cgb.json`.
+- MagenTests `3f9c090f16e5a721db776febb9ba7d773e1c819c` (tag `0.5.0`):
+  `README.md` and `images/`. SHA-256: `hardware_screenshot.jpg`
+  `77955375…de848b`, `oam_internal_priority_expected_sameboy.png`
+  `b3becd39…b0ecaa`, `expected_green_screen.png` `db7696e1…b5ab76`.
+- nitro2k01 `whichboot.gb` `137c95da733c68f3aa4f835446f5ef658fe6117c`:
+  `README.md` and `screenshots/`; `little-things-gb`
+  `ce015ca2949b4db2babd03fe387b8b1999a8f60a`: `README.md`,
+  `windesync-validate/` and `double-halt-cancel/` with their `images/`.
+- gb-cycle, on the maintainer's machine: `crates/gb-test-runner/data/magen`
+  and `data/nitro2k01` (suite lists, sources and fixtures), read for
+  their test-source data only.
