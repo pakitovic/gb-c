@@ -163,7 +163,11 @@ docboy's source says of its own link model "Need second GameBoy to test
 it" in three places, so its pairs are not known to be verified on two
 consoles. Pan Docs says the slave sets bit 7 and waits. gb-cycle follows
 Pan Docs and lists docboy's `sc_00` row as an open conflict in its
-`docs/TODO.md`. This is Q2.
+`docs/TODO.md`. This was Q2.
+
+Maintainer's decision, 2026-12-14: SameBoy's reading. A pulse that arrives
+with `SC` bit 7 clear is dropped, and docboy's `sc_00` pair is registered
+`EXPECT fail`, with this section as its analysis.
 
 ### M4. When a bit goes out and when it comes in
 
@@ -409,7 +413,7 @@ block, taken between two instructions of the session.
 Gate: docboy `serial/` (75 single-console ROMs) and `interrupts/serial_*`
 (8), with `serial_abort_to_81_sc_round1` registered `EXPECT fail` as
 SameBoy fails it; docboy's two-player pair with `SC` = `$80`; the pair
-with `SC` = `$00` as Q2 decides. Mooneye `boot_sclk_align` stays. The
+with `SC` = `$00` registered `EXPECT fail` (Q2). Mooneye `boot_sclk_align` stays. The
 commercial ROMs and the held-out are Q6.
 
 ### D12. The SDL3 player (proposed; Q5)
@@ -439,7 +443,7 @@ library, 400 lines. `state.c` is not touched (D9).
 - **Q1.** How the two cores are kept in step (D7). Decided: at every
   instruction, as SameBoy's.
 - **Q2.** A pulse that arrives with `SC` bit 7 clear: SameBoy or docboy
-  (M3).
+  (M3). Decided: dropped, as SameBoy's.
 - **Q3.** Where the cable and the session live (D6).
 - **Q4.** The byte callback (D5).
 - **Q5.** The SDL3 player's link session (D12).
@@ -455,3 +459,4 @@ library, 400 lines. `state.c` is not touched (D9).
 | 2026-12-10 | One core's speed is measured before the phase starts (`link-performance-notes.md`) | Maintainer |
 | 2026-12-12 | The serial clock is a divider of the system clock (D3) | Maintainer |
 | 2026-12-14 | Q1: the cores meet at every instruction, as SameBoy's (D7) | Maintainer |
+| 2026-12-14 | Q2: an external pulse with `SC` bit 7 clear is dropped, as SameBoy's (M3) | Maintainer |
