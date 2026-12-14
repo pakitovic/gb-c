@@ -657,8 +657,9 @@ static void on_vblank(void *user)
 }
 
 /* The bytes the ROM prints over the link port, gathered from the port's
- * two moments (serial_bits.h; docs/research/phase-14.md, D5). Nothing is
- * connected, so the bit that comes in is 1. */
+ * two moments (serial_bits.h; docs/research/phase-14.md, D5): a byte ends
+ * at the edge that finds SC bit 7 clear. Nothing is connected, so the bit
+ * that comes in is 1. */
 static void on_serial_bit_start(void *user, int bit)
 {
     run *r = user;
@@ -670,8 +671,9 @@ static int on_serial_bit_end(void *user)
 {
     run *r = user;
     uint8_t sent;
+    int ended = (gb_peek(r->gb, 0xFF02u) & 0x80u) == 0u;
 
-    if (rt_serial_bits_end(&r->serial_bits, &sent)) {
+    if (rt_serial_bits_end(&r->serial_bits, ended, &sent)) {
         rt_serial_push(&r->serial, sent);
         if (!r->stopped && r->stop == STOP_SERIAL && r->serial.finished)
             stop_now(r);

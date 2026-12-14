@@ -677,23 +677,35 @@ The serial clock is still `gb_timer_set_counter()`'s falling edge of
 **The bench.** `tools/common/serial_bits.c` gathers the bytes a console
 sends from the two moments: it keeps the bit of each start and takes it
 at the end that follows, as the far side of SameBoy's cable does
-(`libretro/libretro.c`, `serial_start1()`, `serial_end1()`), eight to a
-byte. A start that follows another with no end between them is an `SC`
-write that started the transfer anew, so the byte is gathered from the
-top again. `gb-romtest`'s `serial` detector is fed from it and answers 1
-at each end, nothing being connected.
+(`libretro/libretro.c`, `serial_start1()`, `serial_end1()`). A byte is
+the last eight bits taken when the transfer ends, which the console
+says: inside the end of its last bit `SC` bit 7 reads clear. The bench
+does not count to eight by itself, since the port's count is not always
+eight ends from a start: an `SC` write with the divide-by-two stage high
+is an edge of its own, counted after the count was cleared, so the
+transfer it starts ends seven edges later (`Core/memory.c`,
+lines 1748-1754). The review of this step found it: a first version that
+counted eight fell out of step for good on a ROM that rewrites `SC` in
+the middle of a byte, where the byte callback it replaced did not.
+`gb-romtest`'s `serial` detector is fed from it and answers 1 at each
+end, nothing being connected.
 
 **Tests.** `tests/unit/test_serial.c`: the two moments of the internal
 clock (eight starts that spell the byte, the first at the `SC` write and
 each other in the instant of the end before it, ends 512 clocks apart;
-the end's bit entering `SB`; no start for an `SB` write), the far side's
+the end's bit entering `SB`; `SC` and `IF` as each end sees them, the
+bit already counted; the order of the calls when `SC` is rewritten with
+the stage high, an end, a start and the new transfer's start, and its
+seven edges; no start for an `SB` write), the far side's
 bit in each state of `SC`, a pulse that shifts, the eighth pulse's `SC`
 and `IF`, a pulse dropped with `SC` bit 7 clear and one dropped on the
 internal clock, the count restarted by an `SC` write, a console in
 `HALT` woken by the eighth pulse and one in `STOP` that takes the pulses
-and stays stopped. Eight of the fourteen cases were red before the
+and stays stopped. Eight of the first fourteen cases were red before the
 change. Each condition of the endpoint was removed in turn and a case
-turned red. `tests/romtest/test_serial_bits.c` covers the gathering. Every test
+turned red, and so does each of the two orders when it is swapped (the
+bit counted after the far side is asked, the new transfer's start before
+the write's edge), which the review found unpinned. `tests/romtest/test_serial_bits.c` covers the gathering. Every test
 registered before this step keeps its verdict (preset `release` with the
 SameBoy comparisons, 3,039 tests before and 3,040 after), the committed
 state digests among them.

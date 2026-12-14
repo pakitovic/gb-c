@@ -31,7 +31,10 @@ typedef struct bench {
     uint8_t start_bit[CALLS];
     uint64_t start_clock[CALLS];
     uint64_t end_clock[CALLS];
-    uint8_t reply; /* its bits answer serial_bit_end, MSB first */
+    uint8_t end_sc[CALLS]; /* SC and IF as each end sees them */
+    uint8_t end_if[CALLS];
+    char order[2u * CALLS + 1u]; /* 'S' and 'E', in the order called */
+    uint8_t reply;               /* its bits answer serial_bit_end, MSB first */
 } bench;
 
 static void on_bit_start(void *user, int bit)
@@ -42,6 +45,8 @@ static void on_bit_start(void *user, int bit)
         b->start_bit[b->starts] = (uint8_t)bit;
         b->start_clock[b->starts] = gb_clock_count(b->gb);
     }
+    if (b->starts + b->ends < 2u * CALLS)
+        b->order[b->starts + b->ends] = 'S';
     b->starts++;
 }
 
@@ -50,8 +55,13 @@ static int on_bit_end(void *user)
     bench *b = user;
     unsigned n = b->ends % 8u;
 
-    if (b->ends < CALLS)
+    if (b->ends < CALLS) {
         b->end_clock[b->ends] = gb_clock_count(b->gb);
+        b->end_sc[b->ends] = gb_peek(b->gb, 0xFF02u);
+        b->end_if[b->ends] = gb_peek(b->gb, 0xFF0Fu);
+    }
+    if (b->starts + b->ends < 2u * CALLS)
+        b->order[b->starts + b->ends] = 'E';
     b->ends++;
     return ((b->reply >> (7u - n)) & 1u) != 0u;
 }
@@ -221,6 +231,64 @@ static void test_bit_end_enters_sb(gbt_ctx *t)
     GBT_CHECK(t, gb_peek(b->gb, 0xFF01u) == 0xE4u); /* $3C << 3 | %100 */
     GBT_CHECK(t, until_serial(b, 10000u) != 0u);
     GBT_CHECK(t, gb_peek(b->gb, 0xFF01u) == 0x96u);
+    bench_free(b);
+}
+
+/* The edge counts its bit before it asks the far side (SameBoy
+ * GB_serial_master_edge, timing.c:244-258): inside the eighth end SC
+ * bit 7 is already clear and IF bit 3 set, and inside the others the
+ * transfer is under way. A far side that asks this console for a bit
+ * from its own eighth edge so finds the port disabled, which is how the
+ * second of two masters comes to read a 0 (phase-14.md, M6, Q9). */
+static void test_bit_end_sees_the_bit_counted(gbt_ctx *t)
+{
+    bench *b = bench_new(two_transfers, sizeof two_transfers, 1);
+    unsigned i;
+
+    b->reply = 0xFF;
+    GBT_CHECK(t, until_serial(b, 10000u) != 0u);
+    GBT_CHECK(t, b->ends == 8u);
+    for (i = 0; i < 7u; i++) {
+        GBT_CHECK(t, b->end_sc[i] == 0xFFu);
+        GBT_CHECK(t, (b->end_if[i] & 0x08u) == 0u);
+    }
+    GBT_CHECK(t, b->end_sc[7] == 0x7Fu);
+    GBT_CHECK(t, (b->end_if[7] & 0x08u) != 0u);
+    bench_free(b);
+}
+
+/* SC written again with the divide-by-two stage high, in the middle of a
+ * transfer: the write is the stage's falling edge, taken with the old
+ * SC, so the far side gets that edge's end and the start of the bit
+ * after it, and only then the start of the new transfer (SameBoy
+ * memory.c:1748-1761, the edge before the callback). The edge counted a
+ * bit after the count was cleared, so the new transfer ends seven edges
+ * later, not eight (memory.c:1748, 1752-1754), and the stage, driven low
+ * half a bit early, gives them half a bit late: 7.5 bits after the first
+ * transfer's end. */
+static void test_sc_rewrite_is_an_edge_then_a_start(gbt_ctx *t)
+{
+    static const uint8_t code[] = {
+        0x3E, 0x08, 0xE0, 0xFF, /* LD A,$08; LDH (IE),A */
+        0x3E, 0x81, 0xE0, 0x02, /* LD A,$81; LDH (SC),A */
+        0x76,                   /* HALT */
+        0xAF, 0xE0, 0x0F,       /* XOR A; LDH (IF),A */
+        0x3E, 0x81, 0xE0, 0x02, /* LD A,$81; LDH (SC),A: the stage low */
+        0x06, 0x14,             /* LD B,20 */
+        0x05, 0x20, 0xFD,       /* DEC B; JR NZ,-3: 20 * 16 - 4 clocks */
+        0xE0, 0x02,             /* LDH (SC),A: the stage high */
+        0x76,                   /* HALT */
+    };
+    bench *b = bench_new(code, sizeof code, 1);
+    uint64_t first, second;
+
+    b->reply = 0xFF;
+    first = until_serial(b, 10000u);
+    GBT_CHECK(t, first != 0u);
+    until_clock(b, first + 100u); /* past the IF clear and the SC write */
+    second = until_serial(b, 10000u);
+    GBT_CHECK(t, second == first + 7u * BIT_CLOCKS + BIT_CLOCKS / 2u);
+    GBT_CHECK(t, strcmp(b->order + 16, "SESSESESESESESESE") == 0);
     bench_free(b);
 }
 
@@ -521,6 +589,9 @@ int main(void)
         {"bit start at the write and after each shift",
          test_bit_start_at_the_write_and_after_each_shift},
         {"bit end enters SB", test_bit_end_enters_sb},
+        {"bit end sees the bit counted", test_bit_end_sees_the_bit_counted},
+        {"SC rewrite is an edge then a start",
+         test_sc_rewrite_is_an_edge_then_a_start},
         {"SB write starts no bit", test_sb_write_starts_no_bit},
         {"external clock never ends", test_external_clock_never_ends},
         {"SC write restarts the halving", test_sc_write_restarts_the_halving},
