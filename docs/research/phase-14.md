@@ -400,14 +400,15 @@ in its past, and a console may start a transfer at any instruction.
 Maintainer's decision, 2026-12-14: the rule is SameBoy's, and the roadmap's
 sentence is amended to say "at every instruction, never at every cycle".
 
-### D8. Only models with the port are linked (proposed; Q7)
+### D8. Only models with the port are linked (Q7, decided)
 
 The library links the DMG-0, DMG-B (and A), DMG-C, MGB (and MGL) and SGB2.
 It refuses an SGB on the NTSC or PAL clock, which has no connector. Kind
 (a): SameBoy's frontends link any two consoles, a freedom of its
 frontend, not a behaviour of its core. Every model linked runs at
 4,194,304 Hz, so the session compares plain clock counts, as libretro's
-rule does.
+rule does. The gate has an SGB2 linked to a DMG. Maintainer's decision,
+2026-12-14.
 
 ### D9. Save states (proposed; Q8)
 
@@ -503,7 +504,8 @@ library, 400 lines. `state.c` is not touched (D9).
 - **Q5.** The SDL3 player's link session (D12). Decided: two windows, in
   a second part of the phase.
 - **Q6.** The commercial ROMs and the held-out tests. Decided (D11).
-- **Q7.** The SGB2 and the models that may be linked (D8).
+- **Q7.** The SGB2 and the models that may be linked (D8). Decided: only
+  the models with the port.
 - **Q8.** Save states and rewind in a linked session (D9).
 
 ## Decision log
@@ -517,5 +519,6 @@ library, 400 lines. `state.c` is not touched (D9).
 | 2026-12-14 | Q2: an external pulse with `SC` bit 7 clear is dropped, as SameBoy's (M3) | Maintainer |
 | 2026-12-14 | Q3: the cable and the session are a library outside the core, `src/link/` (D6) | Maintainer |
 | 2026-12-14 | Q4: the byte callback `serial_byte` is removed (D5) | Maintainer |
+| 2026-12-14 | Q7: only the models with the port are linked; an SGB on the NTSC or PAL clock is refused (D8) | Maintainer |
 | 2026-12-14 | Q6: gate Tetris, Dr. Mario and a Pokémon Roja with Azul trade; held-out Tennis, F-1 Race, Street Fighter II, Wario Blast, Faceball 2000 (D11) | Maintainer |
 | 2026-12-14 | Q5: two windows, the focused one takes the usual controls, a setting assigns controls to players; the phase in two parts, the player second (D12) | Maintainer |
