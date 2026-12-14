@@ -578,6 +578,65 @@ Open list. Add to it; the dossier answers or defers each one.
     against SameBoy. And `whichboot` reads the boot ROM's leftovers, so
     its rows need each model's real boot ROM, never the post-boot state.
 
+18. **Local ROMs to check for graphical errors against SameBoy.**
+    Maintainer's request (2026-12-14): on the CGB, compare four programs
+    with SameBoy and look for errors in the picture: Super Mario Bros.
+    Deluxe, Prehistorik Man, the Demotronic trick and GBVideoPlayer.
+    Read: SameBoy's README names the last three as what its LCD timing
+    was written for, "T-cycle accurate emulation of LCD timing effects,
+    supporting the Demotronic trick, Prehistorik Man, GBVideoPlayer and
+    other tech demos" (`README.md`, master, read 2026-12-14), so SameBoy
+    is a fair oracle for them; it makes no such claim for Super Mario
+    Bros. Deluxe, which is there as a common commercial game. They are
+    `AGENTS.md`'s first-class tests (anti-hack rule 6), and all are
+    local: never committed or downloaded, verified by SHA-256 and
+    `skipped` when missing (rule 10).
+
+    Measured on the maintainer's machine (2026-12-14; header bytes
+    `$0134`–`$0142`, `$0143`, `$0147`, the size and the SHA-256):
+
+    | Program | File, under the local ROM folder | Title, CGB flag, type | Size | SHA-256 |
+    |---|---|---|---|---|
+    | Super Mario Bros. Deluxe | `Super Mario Bros. Deluxe (Europe) (Rev 2).gbc` | `MARIO DELUXAHYE`, `$C0`, `$1B` (MBC5, RAM, battery) | 1 MiB | `c06af1a1c2a804e4169fd9bfd6eee7073545d88c97febc96c345dd10efd77547` |
+    | Prehistorik Man | `Prehistorik Man (USA, Europe).gb` | `PREHISTORIK MAN`, `$00`, `$01` (MBC1) | 128 KiB | `b81ff42ea4168aed1f8da3b36a61d1c6d6d6a646268aebee0a7c75dc1c26814e` |
+    | Demotronic | `test/mb-dtrnc.gbc` | `DEMOTRONIC 100%`, `$C0`, `$1A` (MBC5, RAM) | 512 KiB | `72c96a1a488e29c031cc4e3dd69537fdc29f4d547790da0965b5675b32d9ae30` |
+    | GBVideoPlayer | `test/video/video.gbc` | `GBVideo`, `$C0`, `$19` (MBC5) | 7,582,798 bytes | `24c5f7f835074ba86438c265a9cd88d3678d0e40b56888ee73f356da51e9bd27` |
+    | GBVideoPlayer2 | `test/mezase.gbc` and five more under `test/video/` (`butterfly`, `gatonovela`, `guren`, `jiyuu`, `zelda`) | `GBVP2`, `$C0`, `$19` (MBC5) | 4 to 8 MiB | `260cb096e102230b607688cf2d25cbe9bb9e06f4de5bce9bff4ec5d5aa34d47d` (`mezase`) |
+
+    The same folder holds seven more ROMs of the same author's players
+    (`test/zord.gbc` and `test/music/`, titled `GBvisualize` or with the
+    maker code `GBVP`), which were not asked for.
+
+    Questions for the dossier:
+
+    - **Prehistorik Man is a DMG ROM** (CGB flag `$00`). Phase 4 compared
+      it with SameBoy on the DMG-B for 3,600 frames and found no
+      difference (`phase-4.md`, "Held-out run"). On a CGB it runs in
+      compatibility mode, where its palette writes in the middle of mode
+      3 meet the CGB's palette path, not the DMG's (the ≤ C against D
+      split above), so this is a new check and not a repeat; the dossier
+      says on which CGB revisions it runs.
+    - **Which GBVideoPlayer.** The README links the first player; the
+      folder has one video of it and six of GBVideoPlayer2. Inferred:
+      one of each is enough, since the videos share the player's code.
+      Their ROMs are not a power of two in size (`video.gbc`) or reach
+      8 MiB, the MBC5's largest, which the loader must take.
+    - **What "no graphical error" means.** As in the earlier phases:
+      `tools/sameboy-compare frames` finds no differing frame from
+      power-on, over a frame count fixed after measuring, with an input
+      script that reaches play for Super Mario Bros. Deluxe. Inferred:
+      the three demos need no input. The maintainer also looks at them
+      on the SDL3 player; that is a checklist line, not the criterion.
+    - **Gate or held-out.** The phase 4 dossier kept the demos for the
+      closing run (D10), so that no one debugs against them. The same
+      choice is open here, and the two can be split: the game in the
+      gate, the demos held out.
+    - **The frames are compared before the colour curve,** on the
+      15-bit colours, since the correction is the player's (topic 12).
+    - **The videos also play sound** through the APU. The request is
+      about the picture; whether `sameboy-compare audio` runs on them
+      too is the maintainer's to decide.
+
 ## Sources
 
 - SameBoy `ea667ad79aa28409f034b1fd6da7304e1844750d`: `Core/model.h`,
@@ -600,3 +659,7 @@ Open list. Add to it; the dossier answers or defers each one.
 - gb-cycle, on the maintainer's machine: `crates/gb-test-runner/data/magen`
   and `data/nitro2k01` (suite lists, sources and fixtures), read for
   their test-source data only.
+- SameBoy's `README.md` (`LIJI32/SameBoy`, master, read 2026-12-14):
+  "Features", the line on LCD timing effects.
+- The maintainer's local ROM folder (topic 18): headers, sizes and
+  SHA-256 measured there; nothing copied.
