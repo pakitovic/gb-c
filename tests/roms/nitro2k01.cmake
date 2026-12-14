@@ -41,3 +41,51 @@ gb_rom_test(nitro2k01-double-halt-cancel PHASE 4
   REFERENCE double-halt-cancel/images/bgb-dmg.png
   REFERENCE_SOURCE nitro2k01-little-things-gb-pictures
   PALETTE E0F8D0 88C070 346856 081820)
+
+# whichboot.gb v1.1: prints what the boot ROM left behind, the CPU's
+# registers, LY and DIV at the handoff and the logo in VRAM, so it runs
+# each model's own boot ROM from power-on, never the post-boot state. One
+# test a model, in the phase that brought the model. The boot ROM ends
+# between frames 300 and 400.
+#
+# The references are gb-cycle's fixtures, 160x144, in greys and in SGB
+# colours. They are an emulator's output, not captures: the author
+# publishes no picture of v1.1, and the README's pictures and "Reference
+# values for hardware" are of v1.0, which is not run (maintainer's
+# decision, 2026-12-14). All five pass, which says that gb-c, gb-cycle
+# and SameBoy agree on v1.1; SameBoy gives gb-c's picture in every frame.
+# They are the one case where gb-cycle's fixtures judge the CPU or the
+# timer (AGENTS.md, "Oracles and their role").
+#
+# What the README does give for hardware, as text: the registers of each
+# console, which the fixtures match, and for the SGB and the SGB2 a range,
+# DIV D8.12 to D8.19, the boot ROM's transfer of the header taking a time
+# that depends on the header's bits. gb-c reads D8.18 on v1.1, inside it
+# (and D8.13 on v1.0, where the README's picture reads D8.15).
+#
+# Shade 2 appears in no fixture; its two colours here only complete the
+# palettes.
+set(gb_cycle_grey_palette FFFFFF AAAAAA 555555 000000)
+set(gb_cycle_sgb_palette FFEFCE DE944A AD2921 311852)
+foreach(model dmg-0 dmg-b mgb sgb sgb2)
+  string(REPLACE "-" "" picture ${model})
+  string(REPLACE "dmgb" "dmg" picture ${picture})
+  if(model MATCHES "^sgb")
+    set(palette ${gb_cycle_sgb_palette})
+  else()
+    set(palette ${gb_cycle_grey_palette})
+  endif()
+  if(model STREQUAL "dmg-b")
+    set(phase 4)
+  else()
+    set(phase ${GB_MODEL_PHASE_${model}})
+  endif()
+  gb_rom_test(nitro2k01-whichboot-${model} PHASE ${phase}
+    SOURCE nitro2k01-whichboot
+    ROM whichboot.gb
+    MODEL ${model} BOOT_ROM ${GB_BOOT_ROM_${model}}
+    DETECTOR framebuffer STOP frame BUDGET_FRAMES 600
+    REFERENCE whichboot-${picture}.png
+    REFERENCE_SOURCE gb-cycle-whichboot-fixtures
+    PALETTE ${palette})
+endforeach()

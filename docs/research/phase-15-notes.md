@@ -568,6 +568,23 @@ Open list. Add to it; the dossier answers or defers each one.
       half size. They are an emulator's output that the author vouches
       for, not a capture; the list should say so.
 
+    Decided on 2026-12-14 for the rows that run on models gb-c has
+    (`tests/roms/nitro2k01.cmake`): `windesync-validate` and
+    `double-halt-cancel` are judged on the author's pictures, the bench
+    reading a picture at a whole multiple of the screen's size;
+    `whichboot` runs v1.1 only, judged on gb-cycle's fixtures, an
+    emulator's output, by a scoped exception in
+    `AGENTS.md` (maintainer's decision). Measured before that: the v1.0
+    release is still published and matches the README's pictures on the
+    DMG-0, the DMG-B and the MGB; on the SGB and the SGB2 gb-c reads
+    `DIV:D8.13`, as SameBoy, against the picture's `D8.15`, inside the
+    README's range. Searched the same day: neither
+    GBEmulatorShootout nor c-sp's game-boy-test-roms holds these ROMs or
+    pictures. docboy (`63fba7b`, `tests/results/`) holds 160×144
+    pictures of `whichboot` v1.1 on the DMG and the CGB, of
+    `double-halt-cancel` on the DMG and of MagenTests' three, with no
+    stated origin: a second source to compare the CGB rows with.
+
     Questions for the dossier. Only MagenTests and the CGB and AGB rows
     of the others belong to phase 15: `windesync-validate`, the DMG row
     of `double-halt-cancel` and five of `whichboot`'s rows run on models

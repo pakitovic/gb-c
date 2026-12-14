@@ -1,30 +1,25 @@
 # nitro2k01's test ROMs, in the order of gb-cycle's report. The tests are
 # in tests/roms/nitro2k01.cmake, which says what each reference picture is.
 #
-# gb-c does not fetch whichboot.gb yet, so its family names no source.
-# Its release (gb-cycle's source data):
-#
-#   https://github.com/nitro2k01/whichboot.gb/releases/download/v1.1/whichboot-v1_1.zip
-#     c2d1d064ce8871c476043f486be51f478650709943dbfab5052c77b34ce48569
-#     whichboot.gb
-#     225c4cb0a237d74d8adf3aee2c7aa3b9e604a64e5bdd0b2f2fed05eb7a0dc679
-#
-# That release holds no reference picture, and the README's are of v1.0
-# (docs/research/phase-15-notes.md, topic 17).
+# whichboot.gb is v1.1, the release gb-cycle's report runs, and its family
+# says so: it is judged on gb-cycle's fixtures, an emulator's output, the
+# author publishing pictures of v1.0 only (maintainer's decision,
+# 2026-12-14).
 #
 # The format is in tools/rom-report/rom_report.py.
 
 [[family]]
-name = "whichboot"
+name = "whichboot v1.1"
+source = "nitro2k01-whichboot"
 rows = [
-  { rom = "whichboot.gb", model = "DMG-0", missing = "not registered" },
-  { rom = "whichboot.gb", missing = "not registered" },
-  { rom = "whichboot.gb", model = "MGB", missing = "not registered" },
+  { rom = "whichboot.gb", model = "DMG-0" },
+  "whichboot.gb",
+  { rom = "whichboot.gb", model = "MGB" },
   { rom = "whichboot.gb", model = "CGB-0", missing = "missing CGB" },
   { rom = "whichboot.gb", model = "CGB-E", missing = "missing CGB" },
   { rom = "whichboot.gb", model = "AGB", missing = "missing AGB" },
-  { rom = "whichboot.gb", model = "SGB", missing = "not registered" },
-  { rom = "whichboot.gb", model = "SGB2", missing = "not registered" },
+  { rom = "whichboot.gb", model = "SGB" },
+  { rom = "whichboot.gb", model = "SGB2" },
 ]
 
 [[family]]
