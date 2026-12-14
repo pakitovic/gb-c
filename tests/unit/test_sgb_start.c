@@ -278,6 +278,33 @@ static void test_jingle_fade(gbt_ctx *t)
     GBT_CHECK(t, loud[190] < 8);
 }
 
+/* Every sample of the jingle at 48,000 Hz, 800 a frame, folded into one
+ * committed hash: the envelope's tests above leave the timbre free (the
+ * scale, the modulators, the sweep's partials, the filter and the shape
+ * of fm_sin(), sgb.c:822-864), and this pins it. The figure was taken
+ * from this code when it matched SameBoy's formulas in double
+ * (docs/research/sgb-start.md, "As built"). */
+static void test_jingle_samples(gbt_ctx *t)
+{
+    gb_sgb_t s;
+    uint64_t hash = 0xCBF29CE484222325u;
+    unsigned i;
+    int n;
+
+    gb_sgb_reset(&s);
+    for (n = -10; n < 200; n++) {
+        for (i = 0; i < 800u; i++) {
+            int32_t sample = gb_sgb_jingle(&s, 48000u);
+            uint32_t bits = (uint32_t)(sample + 32768);
+
+            hash = (hash ^ (bits & 0xFFu)) * 0x100000001B3u;
+            hash = (hash ^ (bits >> 8)) * 0x100000001B3u;
+        }
+        gb_sgb_frame(&s, picture);
+    }
+    GBT_CHECK(t, hash == 0x7814F5803D690BE5u);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -290,6 +317,7 @@ int main(void)
         {"jingle notes", test_jingle_notes},
         {"jingle sweep", test_jingle_sweep},
         {"jingle fade", test_jingle_fade},
+        {"jingle samples", test_jingle_samples},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

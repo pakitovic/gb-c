@@ -51,6 +51,13 @@ jingle. gb-c shows a black screen inside the border and plays silence
   lazily built static sine table (global state). Its state, nine doubles,
   lives outside SameBoy's saved state (`Core/gb.h:818-820`), so a state
   loaded during the start plays a jingle that restarts its phases.
+- Its `fm_sin()` (`Core/sgb.c:822-847`) is not a sine past its first
+  quarter: it mirrors the phase, counted in turns, and calls itself, and
+  the call divides by 2π again. With p in turns, the second quarter is
+  the sine of (1/2 − p) radians and the second half minus the sine of
+  (1 − p) radians, so the wave steps at a quarter and at half a turn.
+  Those steps are part of how SameBoy's jingle sounds, and gb-c keeps
+  them (maintainer's decision, 2026-12-14, on the review of PR #233).
 - It depends on the host's sample rate, and it halves its own rate when a
   frame holds more than 2,048 samples.
 

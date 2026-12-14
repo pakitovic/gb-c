@@ -138,22 +138,35 @@ static const uint32_t notes[7] = {
     46616u, 58733u, 69846u, 83061u, 104650u, 124451u, 156798u,
 };
 
-/* fm_sin() (sgb.c:822-847): the table, mirrored and interpolated. */
+/* The table of fm_sin(), interpolated: the sine of an angle of up to a
+ * quarter of a turn. */
+static int32_t table(uint32_t in)
+{
+    int32_t low;
+
+    if (in >= 0x40000000u)
+        return 32767;
+    low = quarter[in >> 24];
+    return low
+           + (int32_t)(((quarter[(in >> 24) + 1u] - low)
+                        * (int32_t)((in >> 8) & 0xFFFFu))
+                       / 65536);
+}
+
+/* fm_sin() (sgb.c:822-847), which is not a sine past its first quarter:
+ * it mirrors the phase, counted in turns, and calls itself, and the call
+ * divides by 2 pi again, so the second quarter is the sine of (1/2 - p)
+ * radians and the second half minus the sine of (1 - p) radians, p in
+ * turns. The steps this leaves at a quarter and at half a turn are part
+ * of the jingle's timbre. 683,565,276 is 2^32 / (2 pi). */
 static int32_t sine(uint32_t angle)
 {
-    uint32_t in = angle & 0x3FFFFFFFu;
-    int32_t low, value = 32767;
-
-    if (angle & 0x40000000u)
-        in = 0x40000000u - in;
-    if (in < 0x40000000u) {
-        low = quarter[in >> 24];
-        value = low
-                + (int32_t)(((quarter[(in >> 24) + 1u] - low)
-                             * (int32_t)((in >> 8) & 0xFFFFu))
-                            / 65536);
-    }
-    return angle & 0x80000000u ? -value : value;
+    if (angle > 0x80000000u)
+        return -table((uint32_t)((uint64_t)(0u - angle) * 683565276u >> 32));
+    if (angle > 0x40000000u)
+        return table(
+            (uint32_t)((uint64_t)(0x80000000u - angle) * 683565276u >> 32));
+    return table(angle);
 }
 
 /* A level read as radians, as an angle: 2^32 / (2 pi) / 32,767. */
