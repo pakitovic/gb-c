@@ -47,6 +47,12 @@ gb_status gb_init(void *memory, size_t memory_size, gb_model model,
     return GB_OK;
 }
 
+gb_model gb_get_model(const gb_core_t *gb)
+{
+    (void)gb;
+    return GB_MODEL_DMG_B; /* the one model gb_init() takes */
+}
+
 void gb_reset(gb_core_t *gb)
 {
     gb->clocks = 0;

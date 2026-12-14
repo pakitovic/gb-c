@@ -71,6 +71,17 @@ target_link_libraries(gb_sgb
   PRIVATE gb_compile_options)
 add_library(gb::sgb ALIAS gb_sgb)
 
+# --- Link library (outside the core) ---------------------------------------
+# Two consoles joined by a cable, and the session that keeps them in step:
+# include/gb/gb_link.h, docs/research/phase-14.md, D6, D7. It reaches the
+# cores only through gb/gb.h, so whoever links it also links a core, and
+# it follows the core's portability rules.
+add_library(gb_link STATIC src/link/link.c)
+target_link_libraries(gb_link
+  PUBLIC gb_headers
+  PRIVATE gb_compile_options)
+add_library(gb::link ALIAS gb_link)
+
 # --- Persistence library (outside the core) ---------------------------------
 # Save bytes and files between the core and the frontends:
 # include/gb/gb_persist.h, docs/research/persistence-layer.md,

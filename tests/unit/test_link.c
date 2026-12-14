@@ -1,0 +1,442 @@
+/*
+ * The link library through its public header: the cable, the session's
+ * rule and the models it refuses (include/gb/gb_link.h;
+ * docs/research/phase-14.md, M3, M4, M6, M8, M10, D6-D8).
+ *
+ * Each test joins two cores, each with its own ROM, whose serial
+ * callbacks call the library as a frontend's do. What two linked
+ * SameBoys do at every phase of an instruction is the comparison's
+ * (tests/sameboy-compare/link.cmake); these pin each rule by itself.
+ */
+#include "gb/gb_link.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "gbt.h"
+
+#define ROM_SIZE 0x8000u
+
+/* An instruction takes 24 clocks at most (CALL, and an interrupt's
+ * dispatch is 20). */
+#define LONGEST 24
+
+typedef struct pair pair;
+
+typedef struct side {
+    pair *p;
+    unsigned console;
+    void *memory;
+    gb_core_t *gb;
+    uint8_t rom[ROM_SIZE];
+    uint64_t ran; /* clocks, by what gb_link_step() returned */
+} side;
+
+struct pair {
+    side s[2];
+    gb_link_t link;
+};
+
+static void on_bit_start(void *user, int bit)
+{
+    side *s = user;
+
+    gb_link_bit_start(&s->p->link, s->console, bit);
+}
+
+static int on_bit_end(void *user)
+{
+    side *s = user;
+
+    return gb_link_bit_end(&s->p->link, s->console);
+}
+
+/* A core of model at the $0100 handoff, running code over a ROM of
+ * fill. */
+static gb_core_t *core_new(side *s, gb_model model, const uint8_t *code,
+                           size_t len, uint8_t fill)
+{
+    gb_callbacks cb;
+
+    memset(s->rom, fill, sizeof s->rom);
+    memset(s->rom + 0x0104, 0x00, 0x4C);
+    memcpy(s->rom + 0x0100, code, len);
+    s->memory = malloc(gb_core_size());
+    if (s->memory == NULL
+        || gb_init(s->memory, gb_core_size(), model, &s->gb) != GB_OK
+        || gb_load_rom(s->gb, s->rom, sizeof s->rom) != GB_OK)
+        abort();
+    memset(&cb, 0, sizeof cb);
+    cb.user = s;
+    cb.serial_bit_start = on_bit_start;
+    cb.serial_bit_end = on_bit_end;
+    gb_set_callbacks(s->gb, &cb);
+    gb_reset(s->gb);
+    return s->gb;
+}
+
+/* Two linked DMG-Bs: console 0 runs first, console 1 second, over HALTs. */
+static pair *pair_new(const uint8_t *first, size_t first_len,
+                      const uint8_t *second, size_t second_len)
+{
+    pair *p = calloc(1, sizeof *p);
+
+    if (p == NULL)
+        abort();
+    p->s[0].p = p->s[1].p = p;
+    p->s[1].console = 1u;
+    core_new(&p->s[0], GB_MODEL_DMG_B, first, first_len, 0x76u);
+    core_new(&p->s[1], GB_MODEL_DMG_B, second, second_len, 0x76u);
+    if (gb_link_init(&p->link, p->s[0].gb, p->s[1].gb) != GB_OK)
+        abort();
+    return p;
+}
+
+static void pair_free(pair *p)
+{
+    free(p->s[0].memory);
+    free(p->s[1].memory);
+    free(p);
+}
+
+/* Runs the session until each console has run at least clocks. */
+static void run(pair *p, uint64_t clocks)
+{
+    while (p->s[0].ran < clocks || p->s[1].ran < clocks) {
+        unsigned next = gb_link_next(&p->link);
+
+        p->s[next].ran += gb_link_step(&p->link);
+    }
+}
+
+static uint8_t sb(const pair *p, unsigned console)
+{
+    return gb_peek(p->s[console].gb, 0xFF01u);
+}
+
+static uint8_t sc(const pair *p, unsigned console)
+{
+    return gb_peek(p->s[console].gb, 0xFF02u);
+}
+
+static int requested(const pair *p, unsigned console)
+{
+    return (gb_peek(p->s[console].gb, 0xFF0Fu) & 0x08u) != 0u;
+}
+
+static uint8_t reg_b(const pair *p, unsigned console)
+{
+    gb_cpu_regs regs;
+
+    gb_get_cpu_regs(p->s[console].gb, &regs);
+    return regs.b;
+}
+
+/* LD A,sb; LDH (SB),A; LD A,sc; LDH (SC),A */
+#define ARM(sb, sc) 0x3E, (sb), 0xE0, 0x01, 0x3E, (sc), 0xE0, 0x02
+#define NOPS8       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+/* LD B,$77, which a console that still runs reaches. */
+#define MARK        0x06, 0x77
+
+/* The master starts 32 clocks after the slave has armed. */
+static const uint8_t master_a5[] = {NOPS8, ARM(0xA5, 0x81), 0x76};
+static const uint8_t slave_3c[] = {ARM(0x3C, 0x80), 0x76};
+
+/* A byte takes 8 bits of 512 clocks; twice that passes any transfer. */
+#define TRANSFER 8192u
+
+/* --- The models (D8) ------------------------------------------------------ */
+
+/* The models with the port are linked, in either place; an SGB on the
+ * NTSC or PAL clock has no connector and is refused, in either place
+ * (phase-14.md, M9, D8). A refusal leaves the link as it was. */
+static void test_only_models_with_the_port_are_linked(gbt_ctx *t)
+{
+    static const gb_model with[] = {
+        GB_MODEL_DMG_0, GB_MODEL_DMG_B, GB_MODEL_DMG_C, GB_MODEL_MGB,
+        GB_MODEL_SGB2,  GB_MODEL_DMG_A, GB_MODEL_MGL};
+    static const gb_model without[] = {GB_MODEL_SGB_NTSC, GB_MODEL_SGB_PAL,
+                                       GB_MODEL_SGB};
+    static const uint8_t code[] = {0x76};
+    static side a, b;
+    gb_link_t link;
+    unsigned i;
+
+    core_new(&b, GB_MODEL_DMG_B, code, sizeof code, 0x76u);
+    for (i = 0; i < GBT_COUNT(with); i++) {
+        core_new(&a, with[i], code, sizeof code, 0x76u);
+        GBT_CHECK(t, gb_link_init(&link, a.gb, b.gb) == GB_OK);
+        GBT_CHECK(t, gb_link_init(&link, b.gb, a.gb) == GB_OK);
+        free(a.memory);
+    }
+    link.console[0] = link.console[1] = NULL;
+    link.bit[0] = link.bit[1] = 0x5Au;
+    link.lead = 0x5A;
+    for (i = 0; i < GBT_COUNT(without); i++) {
+        core_new(&a, without[i], code, sizeof code, 0x76u);
+        GBT_CHECK(t, gb_link_init(&link, a.gb, b.gb) == GB_ERR_UNSUPPORTED);
+        GBT_CHECK(t, gb_link_init(&link, b.gb, a.gb) == GB_ERR_UNSUPPORTED);
+        free(a.memory);
+    }
+    GBT_CHECK(t, gb_link_init(&link, b.gb, NULL) == GB_ERR_INVALID_ARGUMENT);
+    GBT_CHECK(t, gb_link_init(&link, NULL, b.gb) == GB_ERR_INVALID_ARGUMENT);
+    GBT_CHECK(t, gb_link_init(NULL, b.gb, b.gb) == GB_ERR_INVALID_ARGUMENT);
+    /* A cable has two ends. */
+    GBT_CHECK(t, gb_link_init(&link, b.gb, b.gb) == GB_ERR_INVALID_ARGUMENT);
+    GBT_CHECK(t, link.console[0] == NULL && link.console[1] == NULL);
+    GBT_CHECK(t, link.bit[0] == 0x5Au && link.bit[1] == 0x5Au);
+    GBT_CHECK(t, link.lead == 0x5A);
+    free(b.memory);
+}
+
+/* --- The cable (M4) ------------------------------------------------------- */
+
+/* A byte each way: the master clocks, and each console ends with the
+ * other's byte, its SC bit 7 clear and IF bit 3 set (Pan Docs, "Serial
+ * Data Transfer"; SameBoy's cable, libretro/libretro.c:336-359). Either
+ * console may be the master. */
+static void test_a_byte_each_way(gbt_ctx *t)
+{
+    unsigned m;
+
+    for (m = 0; m < 2u; m++) {
+        pair *p = m == 0u ? pair_new(master_a5, sizeof master_a5, slave_3c,
+                                     sizeof slave_3c)
+                          : pair_new(slave_3c, sizeof slave_3c, master_a5,
+                                     sizeof master_a5);
+
+        run(p, 200u);
+        GBT_CHECK(t, sc(p, m) == 0xFFu && sc(p, 1u - m) == 0xFEu);
+        GBT_CHECK(t, !requested(p, m) && !requested(p, 1u - m));
+        run(p, TRANSFER);
+        GBT_CHECK(t, sb(p, m) == 0x3Cu);
+        GBT_CHECK(t, sb(p, 1u - m) == 0xA5u);
+        GBT_CHECK(t, sc(p, m) == 0x7Fu && sc(p, 1u - m) == 0x7Eu);
+        GBT_CHECK(t, requested(p, m) && requested(p, 1u - m));
+        pair_free(p);
+    }
+}
+
+/* The cable keeps the bit of the last start and gives it at every end
+ * until another start: the master's outgoing bit is fixed at the start,
+ * whatever its SB holds at the end (M4; libretro.c, serial_start1(),
+ * serial_end1()). Before any start the line is high (libretro.c:336). The
+ * bit the end returns is the other console's, read before its pulse. */
+static void test_the_cable_keeps_the_bit_of_the_start(gbt_ctx *t)
+{
+    static const uint8_t idle[] = {0x76};
+    static const uint8_t slave[] = {ARM(0x80, 0x80), 0x76};
+    unsigned m;
+
+    for (m = 0; m < 2u; m++) {
+        pair *p = m == 0u ? pair_new(idle, sizeof idle, slave, sizeof slave)
+                          : pair_new(slave, sizeof slave, idle, sizeof idle);
+        unsigned other = 1u - m;
+
+        run(p, 200u);
+        /* Nothing started yet: a 1 goes over, and the slave's bit 7, a
+         * 1, comes back, taken before the pulse moved it out. */
+        GBT_CHECK(t, gb_link_bit_end(&p->link, m) == 1);
+        GBT_CHECK(t, sb(p, other) == 0x01u);
+        gb_link_bit_start(&p->link, m, 0);
+        GBT_CHECK(t, gb_link_bit_end(&p->link, m) == 0);
+        GBT_CHECK(t, sb(p, other) == 0x02u);
+        GBT_CHECK(t, gb_link_bit_end(&p->link, m) == 0);
+        GBT_CHECK(t, sb(p, other) == 0x04u);
+        gb_link_bit_start(&p->link, m, 2); /* not 0 is a 1 */
+        GBT_CHECK(t, gb_link_bit_end(&p->link, m) == 0);
+        GBT_CHECK(t, sb(p, other) == 0x09u);
+        /* The other console's own bit is not touched by this one's. */
+        gb_link_bit_start(&p->link, other, 0);
+        GBT_CHECK(t, gb_link_bit_end(&p->link, m) == 0);
+        GBT_CHECK(t, sb(p, other) == 0x13u);
+        pair_free(p);
+    }
+}
+
+/* A slave that leaves SC bit 7 clear takes no pulse and answers zeros:
+ * its SB stays and the master reads $00 (M3; SameBoy
+ * GB_serial_get_data_bit(), GB_serial_set_data_bit(), Core/gb.c:
+ * 1350-1386). */
+static void test_a_slave_that_is_not_armed(gbt_ctx *t)
+{
+    static const uint8_t slave[] = {ARM(0x3C, 0x00), 0x76};
+    pair *p = pair_new(master_a5, sizeof master_a5, slave, sizeof slave);
+
+    run(p, TRANSFER);
+    GBT_CHECK(t, sb(p, 0u) == 0x00u && sc(p, 0u) == 0x7Fu);
+    GBT_CHECK(t, sb(p, 1u) == 0x3Cu && !requested(p, 1u));
+    pair_free(p);
+}
+
+/* --- Two masters, two slaves (M6) ----------------------------------------- */
+
+/* Two masters each clock their own byte and the cable carries nothing:
+ * each end finds the other on its internal clock, which answers 1 and
+ * drops the pulse. But for the last bit of the console that ends second:
+ * both end in the same instant, console 0 runs first and clears its SC
+ * bit 7, and console 1's last end then asks a console whose SC bit 7 is
+ * clear, which answers 0. So console 0 reads $FF and console 1 $FE, as
+ * on two linked SameBoys (phase-14.md, "Step 1 as built"; maintainer's
+ * decision on Q9, 2026-12-14). It comes from the order the session runs
+ * the consoles in; no source says what hardware does. */
+static void test_two_masters(gbt_ctx *t)
+{
+    static const uint8_t master[] = {ARM(0x00, 0x81), 0x76};
+    pair *p = pair_new(master, sizeof master, master, sizeof master);
+
+    run(p, TRANSFER);
+    GBT_CHECK(t, sb(p, 0u) == 0xFFu);
+    GBT_CHECK(t, sb(p, 1u) == 0xFEu);
+    GBT_CHECK(t, sc(p, 0u) == 0x7Fu && sc(p, 1u) == 0x7Fu);
+    GBT_CHECK(t, requested(p, 0u) && requested(p, 1u));
+    pair_free(p);
+}
+
+/* Two slaves wait for ever: nobody clocks (M6). */
+static void test_two_slaves(gbt_ctx *t)
+{
+    static const uint8_t other[] = {ARM(0xA5, 0x80), 0x76};
+    pair *p = pair_new(slave_3c, sizeof slave_3c, other, sizeof other);
+
+    run(p, 16u * TRANSFER);
+    GBT_CHECK(t, sb(p, 0u) == 0x3Cu && sb(p, 1u) == 0xA5u);
+    GBT_CHECK(t, sc(p, 0u) == 0xFEu && sc(p, 1u) == 0xFEu);
+    GBT_CHECK(t, !requested(p, 0u) && !requested(p, 1u));
+    pair_free(p);
+}
+
+/* --- STOP (M8) ------------------------------------------------------------ */
+
+/* A slave in STOP takes the master's byte, since the clock is the
+ * master's, and stays stopped: IF bit 3 does not wake it (SameBoy
+ * GB_serial_set_data_bit() does not look at the CPU; phase-6.md). */
+static void test_a_slave_in_stop_takes_the_byte(gbt_ctx *t)
+{
+    static const uint8_t slave[] = {ARM(0x3C, 0x80), 0x10, 0x00, MARK, 0x76};
+    pair *p = pair_new(master_a5, sizeof master_a5, slave, sizeof slave);
+
+    run(p, TRANSFER);
+    GBT_CHECK(t, sb(p, 0u) == 0x3Cu && sb(p, 1u) == 0xA5u);
+    GBT_CHECK(t, requested(p, 1u) && sc(p, 1u) == 0x7Eu);
+    GBT_CHECK(t, reg_b(p, 1u) != 0x77u);
+    pair_free(p);
+}
+
+/* A master in STOP clocks nothing: its counter is frozen, so its
+ * transfer waits and the slave with it, while the session goes on
+ * running both. A selected button wakes it and the byte goes over
+ * (phase-6.md, M5; phase-14.md, M8). */
+static void test_a_master_in_stop_waits(gbt_ctx *t)
+{
+    /* JOYP = $10 selects the buttons' row, so A wakes the console. */
+    static const uint8_t master[] = {
+        0x3E, 0x10, 0xE0, 0x00, NOPS8, ARM(0xA5, 0x81), 0x10, 0x00, MARK, 0x76,
+    };
+    pair *p = pair_new(master, sizeof master, slave_3c, sizeof slave_3c);
+
+    run(p, 16u * TRANSFER);
+    GBT_CHECK(t, sc(p, 0u) == 0xFFu && sc(p, 1u) == 0xFEu);
+    GBT_CHECK(t, !requested(p, 0u) && !requested(p, 1u));
+    GBT_CHECK(t, reg_b(p, 0u) != 0x77u);
+    /* The session kept both consoles in step meanwhile. */
+    GBT_CHECK(t, p->s[1].ran >= 16u * TRANSFER);
+    gb_set_joypad(p->s[0].gb, GB_BUTTON_A);
+    run(p, 18u * TRANSFER);
+    GBT_CHECK(t, reg_b(p, 0u) == 0x77u);
+    GBT_CHECK(t, sb(p, 0u) == 0x3Cu && sb(p, 1u) == 0xA5u);
+    GBT_CHECK(t, requested(p, 0u) && requested(p, 1u));
+    pair_free(p);
+}
+
+/* --- The session (M10, D7) ------------------------------------------------ */
+
+/* The console that has run fewer clocks runs one instruction, console 0
+ * when they are level (SameBoy libretro/libretro.c:1484-1492: "if (delta
+ * >= 0) delta -= GB_run(&gameboy[0]); else delta += GB_run(&gameboy[1]);").
+ * Console 0 runs NOPs, 4 clocks each, and console 1 a JP to itself, 16
+ * clocks: from level, 0 runs, then 1, then 0 until it has caught up, and
+ * once more for being level. */
+static void test_the_console_behind_runs_next(gbt_ctx *t)
+{
+    static const uint8_t jp[] = {0xC3, 0x00, 0x01};
+    static const uint8_t nops[] = {0x00};
+    static const unsigned order[] = {0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    static side a, b;
+    gb_link_t link;
+    uint64_t ran[2] = {0u, 0u};
+    unsigned i;
+
+    core_new(&a, GB_MODEL_DMG_B, nops, sizeof nops, 0x00u);
+    core_new(&b, GB_MODEL_DMG_B, jp, sizeof jp, 0x76u);
+    if (gb_link_init(&link, a.gb, b.gb) != GB_OK)
+        abort();
+    for (i = 0; i < GBT_COUNT(order); i++) {
+        unsigned next = gb_link_next(&link);
+        uint64_t before = gb_clock_count(next == 0u ? a.gb : b.gb);
+        uint32_t clocks = gb_link_step(&link);
+
+        GBT_CHECK(t, next == order[i]);
+        GBT_CHECK(t, clocks == (next == 0u ? 4u : 16u));
+        /* One instruction of that core, and none of the other. */
+        GBT_CHECK(t,
+                  gb_clock_count(next == 0u ? a.gb : b.gb) == before + clocks);
+        ran[next & 1u] += clocks;
+        GBT_CHECK(t, gb_clock_count(a.gb) - ran[0]
+                         == gb_clock_count(b.gb) - ran[1]);
+    }
+    free(a.memory);
+    free(b.memory);
+}
+
+/* So the two never stand more than one instruction apart, 24 clocks,
+ * whatever each runs: here a transfer, HALT and an interrupt's
+ * dispatch. */
+static void test_the_consoles_stay_one_instruction_apart(gbt_ctx *t)
+{
+    /* IE = serial, EI, a transfer, HALT; the handler at $0058 is HALTs,
+     * which IF bit 3 keeps leaving. */
+    static const uint8_t master[] = {
+        0x3E, 0x08, 0xE0, 0xFF, 0xFB, ARM(0xA5, 0x81), 0x76, 0x18, 0xFE,
+    };
+    pair *p = pair_new(master, sizeof master, slave_3c, sizeof slave_3c);
+    int worst = 0;
+    unsigned i;
+
+    for (i = 0; i < 20000u; i++) {
+        unsigned next = gb_link_next(&p->link);
+        int64_t apart;
+
+        GBT_CHECK(t, next == (p->s[0].ran <= p->s[1].ran ? 0u : 1u));
+        p->s[next].ran += gb_link_step(&p->link);
+        apart = (int64_t)p->s[0].ran - (int64_t)p->s[1].ran;
+        if (apart < 0)
+            apart = -apart;
+        if (apart > worst)
+            worst = (int)apart;
+    }
+    GBT_CHECK(t, worst > 0 && worst <= LONGEST);
+    GBT_CHECK(t, sb(p, 1u) == 0xA5u);
+    pair_free(p);
+}
+
+int main(void)
+{
+    static const gbt_case cases[] = {
+        {"only models with the port are linked",
+         test_only_models_with_the_port_are_linked},
+        {"a byte each way", test_a_byte_each_way},
+        {"the cable keeps the bit of the start",
+         test_the_cable_keeps_the_bit_of_the_start},
+        {"a slave that is not armed", test_a_slave_that_is_not_armed},
+        {"two masters", test_two_masters},
+        {"two slaves", test_two_slaves},
+        {"a slave in STOP takes the byte", test_a_slave_in_stop_takes_the_byte},
+        {"a master in STOP waits", test_a_master_in_stop_waits},
+        {"the console behind runs next", test_the_console_behind_runs_next},
+        {"the consoles stay one instruction apart",
+         test_the_consoles_stay_one_instruction_apart},
+    };
+
+    return gbt_run(cases, GBT_COUNT(cases));
+}
