@@ -243,7 +243,8 @@ static void test_the_cable_keeps_the_bit_of_the_start(gbt_ctx *t)
         GBT_CHECK(t, sb(p, other) == 0x02u);
         GBT_CHECK(t, gb_link_bit_end(&p->link, m) == 0);
         GBT_CHECK(t, sb(p, other) == 0x04u);
-        gb_link_bit_start(&p->link, m, 2); /* not 0 is a 1 */
+        /* Not 0 is a 1, whatever its low byte: the cable keeps a bit. */
+        gb_link_bit_start(&p->link, m, 256);
         GBT_CHECK(t, gb_link_bit_end(&p->link, m) == 0);
         GBT_CHECK(t, sb(p, other) == 0x09u);
         /* The other console's own bit is not touched by this one's. */

@@ -797,8 +797,8 @@ wakes it; the session's order on two consoles of 4 and 16 clocks an
 instruction; and the two consoles never more than 24 clocks apart. Each
 rule of the library was changed in turn and a case turned red: the
 console that runs when the two are level, the line's level before a
-start, the order of the read and the pulse, whose bit a pulse carries,
-a model let through, the clocks counted, one core given twice and the
+start, a bit kept as its low byte, the order of the read and the pulse,
+whose bit a pulse carries, a model let through, the clocks counted, one core given twice and the
 lead at the start. Every test registered before this step keeps its
 verdict (preset `release` with the SameBoy comparisons).
 
@@ -807,6 +807,22 @@ names: the bit each console latched, and the session's lead. A state
 that leaves the lead out would restore two consoles level that were up
 to one instruction apart, and the run after a load would not be the run
 that was never cut. The cable's block carries all three.
+
+**An SGB2 whose host holds its CPU (found by this step's review).** The
+Super Game Boy library holds the CPU for the console's first 106 frames
+(`docs/research/phase-13.md`, D20), and a host does that by not running
+the core (`src/frontends/sdl3/loop/`, `gb_sgb_holds_cpu()`). The session
+has no way to be told that a console let time pass without running:
+`gb_link_step()` always runs an instruction and the lead is private.
+SameBoy counts that time inside `GB_run()`, which returns 228 ticks
+without running the CPU (`Core/gb.c`, lines 1197-1210), so its session
+needs nothing. The gate's SGB2 comparison does not see it: both sides
+are an SGB2 with no host (`GB_MODEL_SGB2_NO_SFC`). Today it is no
+difference; a player built on this API as it stands would be one of
+kind (b). So before the headless mode or the player links an SGB2 with
+its host (steps 4 and 5), the session gains a call that counts clocks a
+console did not run, and the bench a comparison of an SGB2 with its
+host linked to a DMG.
 
 **Differences from SameBoy.** None of kind (b), away from both SameBoy
 and the hardware. Three of kind (a), internal to how SameBoy's frontends
