@@ -144,12 +144,180 @@ static void test_rows(gbt_ctx *t)
     GBT_CHECK(t, rows > 40u);
 }
 
+/* A library whose next picture is the one SameBoy counts as frame n. */
+static void at_frame(gb_sgb_t *s, int n)
+{
+    int f;
+
+    gb_sgb_reset(s);
+    for (f = -10; f < n; f++)
+        gb_sgb_frame(s, picture);
+}
+
+/* The loudest of a frame's 800 samples at 48 kHz. */
+static int peak(gb_sgb_t *s)
+{
+    int i, top = 0;
+
+    for (i = 0; i < 800; i++) {
+        int sample = gb_sgb_jingle(s, 48000u);
+
+        if (sample < 0)
+            sample = -sample;
+        if (sample > top)
+            top = sample;
+    }
+    return top;
+}
+
+/* The jingle's span (render_jingle(), sgb.c:884-892): silence in the ten
+ * frames before frame 0 and once the Game Boy is shown, sound between;
+ * and its last frames have faded to nothing (sgb.c:924-926). */
+static void test_jingle_span(gbt_ctx *t)
+{
+    gb_sgb_t s;
+
+    at_frame(&s, -10);
+    GBT_CHECK(t, peak(&s) == 0);
+    at_frame(&s, -1);
+    GBT_CHECK(t, peak(&s) == 0);
+    at_frame(&s, 0);
+    GBT_CHECK(t, peak(&s) > 1000);
+    at_frame(&s, 199);
+    GBT_CHECK(t, peak(&s) == 0);
+    at_frame(&s, 200);
+    GBT_CHECK(t, gb_sgb_shows(&s));
+    s.jingle[0] = 0x12345678u;
+    GBT_CHECK(t, peak(&s) == 0);
+    GBT_CHECK(t, s.jingle[0] == 0x12345678u);
+}
+
+/* The chord (sgb.c:872-880, 894, 918-923): no note until frame 67, then
+ * one more every three frames, seven by frame 85; each note's phase
+ * moves by its pitch over the rate, here in 2^-31 cycles. */
+static void test_jingle_notes(gbt_ctx *t)
+{
+    static const uint32_t hz100[7] = {46616u,  58733u,  69846u, 83061u,
+                                      104650u, 124451u, 156798u};
+    gb_sgb_t s;
+    int n;
+    unsigned f, notes;
+
+    for (n = 60; n < 90; n++) {
+        at_frame(&s, n);
+        (void)gb_sgb_jingle(&s, 48000u);
+        for (f = 0, notes = 0u; f < 7u; f++) {
+            uint32_t step =
+                (uint32_t)(((uint64_t)hz100[f] << 31) / 100u / 48000u);
+
+            GBT_CHECK(t, s.jingle[f] == 0u || s.jingle[f] == step);
+            notes += s.jingle[f] != 0u;
+        }
+        GBT_CHECK(t, notes
+                         == (n < 67    ? 0u
+                             : n >= 85 ? 7u
+                                       : (unsigned)(n - 64) / 3u));
+    }
+    /* Half the rate, twice the step. */
+    at_frame(&s, 70);
+    (void)gb_sgb_jingle(&s, 24000u);
+    GBT_CHECK(t,
+              s.jingle[0] == (uint32_t)(((uint64_t)46616u << 31) / 2400000u));
+}
+
+/* The sweep (sgb.c:928-935) is the only part with noise in it, and it
+ * ends at frame 120: from there the samples do not depend on the noise
+ * source, before they do. The source is the library's own state, so two
+ * libraries play the same jingle. */
+static void test_jingle_sweep(gbt_ctx *t)
+{
+    gb_sgb_t a, b;
+    int i, same;
+
+    at_frame(&a, 60);
+    b = a;
+    b.jingle[10] ^= 0x55555555u;
+    for (i = 0, same = 0; i < 800; i++)
+        same += gb_sgb_jingle(&a, 48000u) == gb_sgb_jingle(&b, 48000u);
+    GBT_CHECK(t, same < 100);
+    at_frame(&a, 120);
+    b = a;
+    b.jingle[10] ^= 0x55555555u;
+    for (i = 0, same = 0; i < 800; i++)
+        same += gb_sgb_jingle(&a, 48000u) == gb_sgb_jingle(&b, 48000u);
+    GBT_CHECK(t, same == 800);
+    at_frame(&a, 30);
+    at_frame(&b, 30);
+    for (i = 0, same = 0; i < 800; i++)
+        same += gb_sgb_jingle(&a, 48000u) == gb_sgb_jingle(&b, 48000u);
+    GBT_CHECK(t, same == 800);
+}
+
+/* The chord's fade (sgb.c:924-926): the cube of the frames left of the
+ * last hundred. Played whole, the jingle is at its loudest while the
+ * chord is full and before it fades, and never clips. */
+static void test_jingle_fade(gbt_ctx *t)
+{
+    gb_sgb_t s;
+    int n, loud[200], top = 0;
+
+    gb_sgb_reset(&s);
+    for (n = -10; n < 200; n++) {
+        int now = peak(&s);
+
+        if (n >= 0)
+            loud[n] = now;
+        if (now > top)
+            top = now;
+        gb_sgb_frame(&s, picture);
+    }
+    GBT_CHECK(t, top < 32767);
+    GBT_CHECK(t, loud[90] > loud[60]);
+    GBT_CHECK(t, loud[130] < loud[100]);
+    GBT_CHECK(t, loud[160] < loud[130] / 4);
+    GBT_CHECK(t, loud[190] < 8);
+}
+
+/* Every sample of the jingle at 48,000 Hz, 800 a frame, folded into one
+ * committed hash: the envelope's tests above leave the timbre free (the
+ * scale, the modulators, the sweep's partials, the filter and the shape
+ * of fm_sin(), sgb.c:822-864), and this pins it. The figure was taken
+ * from this code when it matched SameBoy's formulas in double
+ * (docs/research/sgb-start.md, "As built"). */
+static void test_jingle_samples(gbt_ctx *t)
+{
+    gb_sgb_t s;
+    uint64_t hash = 0xCBF29CE484222325u;
+    unsigned i;
+    int n;
+
+    gb_sgb_reset(&s);
+    for (n = -10; n < 200; n++) {
+        for (i = 0; i < 800u; i++) {
+            int32_t sample = gb_sgb_jingle(&s, 48000u);
+            uint32_t bits = (uint32_t)(sample + 32768);
+
+            hash = (hash ^ (bits & 0xFFu)) * 0x100000001B3u;
+            hash = (hash ^ (bits >> 8)) * 0x100000001B3u;
+        }
+        gb_sgb_frame(&s, picture);
+    }
+    GBT_CHECK(t, hash == 0x7814F5803D690BE5u);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
-        {"logo", test_logo}, {"script", test_script},
-        {"word", test_word}, {"fade out", test_fade_out},
+        {"logo", test_logo},
+        {"script", test_script},
+        {"word", test_word},
+        {"fade out", test_fade_out},
         {"rows", test_rows},
+        {"jingle span", test_jingle_span},
+        {"jingle notes", test_jingle_notes},
+        {"jingle sweep", test_jingle_sweep},
+        {"jingle fade", test_jingle_fade},
+        {"jingle samples", test_jingle_samples},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }
