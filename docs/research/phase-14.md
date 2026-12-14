@@ -358,7 +358,7 @@ headless mode and the benches all use the same library, so what the tests
 measure is what the player runs. Phase 17's adapter and phase 18's printer
 attach at the same seam.
 
-### D7. The cores meet at every instruction, as SameBoy's (proposed; Q1)
+### D7. The cores meet at every instruction, as SameBoy's (Q1, decided)
 
 The session runs one instruction of the core that is behind (M10). The
 roadmap says the cores meet "only at serial events, never at every cycle".
@@ -366,9 +366,9 @@ The measurements show that meeting at every instruction costs about a
 fifth and meets the targets, and it is the only rule that can be compared
 with SameBoy bit for bit. Meeting only at serial events cannot be exact
 without knowing the future: a slave that has run ahead cannot take a pulse
-in its past, and a console may start a transfer at any instruction. If
-the maintainer agrees, the roadmap's sentence is amended to say "at every
-instruction, never at every cycle".
+in its past, and a console may start a transfer at any instruction.
+Maintainer's decision, 2026-12-14: the rule is SameBoy's, and the roadmap's
+sentence is amended to say "at every instruction, never at every cycle".
 
 ### D8. Only models with the port are linked (proposed; Q7)
 
@@ -436,7 +436,8 @@ library, 400 lines. `state.c` is not touched (D9).
 
 ## Open questions (put to the maintainer one at a time)
 
-- **Q1.** How the two cores are kept in step (D7).
+- **Q1.** How the two cores are kept in step (D7). Decided: at every
+  instruction, as SameBoy's.
 - **Q2.** A pulse that arrives with `SC` bit 7 clear: SameBoy or docboy
   (M3).
 - **Q3.** Where the cable and the session live (D6).
@@ -453,3 +454,4 @@ library, 400 lines. `state.c` is not touched (D9).
 | 2026-12-02 | The byte callback is replaced by a bit-level endpoint in the Game Link phase (`phase-3.md`, D3) | Maintainer |
 | 2026-12-10 | One core's speed is measured before the phase starts (`link-performance-notes.md`) | Maintainer |
 | 2026-12-12 | The serial clock is a divider of the system clock (D3) | Maintainer |
+| 2026-12-14 | Q1: the cores meet at every instruction, as SameBoy's (D7) | Maintainer |
