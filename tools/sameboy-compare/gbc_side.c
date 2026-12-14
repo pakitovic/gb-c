@@ -206,20 +206,12 @@ gbsc_gbc *gbsc_gbc_new_sgb(rt_model model, const uint8_t *rom, size_t rom_size,
 {
     gbsc_gbc *g = gbsc_gbc_new_model(model, rom, rom_size, boot_rom, boot_size);
     gb_callbacks cb;
-    unsigned i;
 
     if (g == NULL || !g->icd || (g->sgb = malloc(sizeof *g->sgb)) == NULL) {
         gbsc_gbc_free(g);
         return NULL;
     }
     gb_sgb_reset(g->sgb);
-    /* The library's own border is not SameBoy's, whose default one the
-     * other side takes away too (sameboy_side.c; phase-13.md, D37):
-     * every map entry is one that is not drawn (Core/sgb.c:755), so the
-     * pictures compared have a black frame until the game sends one. */
-    memset(&g->sgb->border, 0, sizeof g->sgb->border);
-    for (i = 1u; i < 0x800u; i += 2u)
-        g->sgb->border.data[i] = 0x03u;
     memset(&cb, 0, sizeof cb);
     cb.user = g;
     cb.vblank = on_vblank;
@@ -339,6 +331,18 @@ void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades)
     for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
         shades[i] = g->icd ? g->icd_pixels[i]
                            : (uint8_t)g->pixels[i]; /* or GB_PIXEL_LCD_OFF */
+}
+
+_Static_assert(sizeof((gb_sgb_border *)0)->tiles
+                       + sizeof((gb_sgb_border *)0)->data
+                   == GBSC_BORDER_SIZE,
+               "a border handed over is the library's tiles and data");
+
+void gbsc_gbc_border(const gbsc_gbc *g, uint8_t *border)
+{
+    memcpy(border, g->sgb->border.tiles, sizeof g->sgb->border.tiles);
+    memcpy(border + sizeof g->sgb->border.tiles, g->sgb->border.data,
+           sizeof g->sgb->border.data);
 }
 
 int gbsc_gbc_picture(gbsc_gbc *g, uint16_t *colours)

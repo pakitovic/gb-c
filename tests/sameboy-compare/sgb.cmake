@@ -198,8 +198,16 @@ foreach(model sgb sgb2)
     string(REPLACE ":" ";" rom_frames "${rom_frames}")
     list(GET rom_frames 0 rom)
     list(GET rom_frames 1 frames)
+    # Both sides start with the library's default border (D37), SameBoy
+    # handed gb-c's. sgb-palettes sends none, so its last frame still has
+    # it, and that frame's digest is pinned: with a black frame on both
+    # sides the pictures would still match, and the digest would not.
+    set(last "")
+    if(rom STREQUAL "sgb-palettes")
+      set(last ", last frame 96004978ce095be8")
+    endif()
     gb_sc_sgb_test(${model} sameboy_picture_${rom}
-      "^no difference in ${frames} frames"
+      "^no difference in ${frames} frames${last}"
       sameboy-compare picture --synthetic ${rom} --frames ${frames}
       ${gb_sc_sgb_args})
   endforeach()
@@ -240,7 +248,7 @@ endforeach()
 # The gate's five commercial ROMs (D24), each from power-on with an input
 # script that plays it (scripts/sgb-*.txt, each with its plan): the
 # composed picture of every frame against SameBoy's HLE SGB, border and
-# palettes included. Local ROMs named by their SHA-256, skipped without
+# palettes included, the default border of the start among them. Local ROMs named by their SHA-256, skipped without
 # GB_LOCAL_ROMS (AGENTS.md, rule 10); the frame counts were fixed on the
 # maintainer's machine ("Closing review").
 if(GB_LOCAL_ROMS STREQUAL "")
@@ -296,7 +304,7 @@ gb_sc_sgb_local_picture(wario_blast
 gb_sc_sgb_local_picture(tetris
   "Tetris (W) (V1.1) [!].gb"
   0d6535aef23969c7e5af2b077acaddb4a445b3d0df7bf34c8acef07b51b015c3 6000
-  60055fb95e18ba48)
+  6151b429fb9bd729)
 
 # The held-out six (D24), run at closing ("Held-out run") and gate tests
 # since: each matched

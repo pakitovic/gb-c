@@ -124,4 +124,9 @@ typedef void (*gbsc_emit_fn)(void *user, const char *line);
 gbsc_result gbsc_compare(const gbsc_side *left, const gbsc_side *right,
                          uint64_t max_entries, gbsc_emit_fn emit, void *user);
 
+/* A border as the two sides hand it over: 256 tiles of 8x8 pixels in
+ * four bit planes, then a map of 32x32 entries and four palettes of 16
+ * colours, each entry low byte first (gbc_side.h, gbsc_gbc_border()). */
+#define GBSC_BORDER_SIZE 0x2880u
+
 #endif /* GBSC_COMPARE_H */

@@ -46,10 +46,11 @@
  *     [--input-file FILE] [--output PREFIX]
  * SameBoy's HLE Super Game Boy against gb-c's core with the library
  * src/sgb/ as its host, both from power-on: the composed 256x224 picture
- * of every frame, in 15-bit colours. SameBoy's start animation and
- * default border are left out, so both show black until the game draws;
- * the 209 frames the picture is hidden for run and are not compared
- * (phase-13.md, D12, D20, "Step 6 as built"). With --output the last
+ * of every frame, in 15-bit colours. SameBoy's start animation is left
+ * out and its default border is replaced by gb-c's, so both show that
+ * border around the screen until the game sends one; the 209 frames the
+ * picture is hidden for run and are not compared (phase-13.md, D12, D20,
+ * D37, "Step 6 as built"). With --output the last
  * frame run, the differing one if one differs, is written from both as
  * PREFIX-sameboy.ppm and PREFIX-gb-c.ppm, to see where a script has
  * taken a game.
@@ -778,6 +779,7 @@ static int run_picture(const options *o)
     gbsc_sameboy *sb = NULL;
     gbsc_gbc *gc = NULL;
     uint16_t *sb_px = NULL, *gc_px = NULL;
+    uint8_t *border;
     uint64_t f;
     size_t i;
     int rc;
@@ -797,8 +799,15 @@ static int run_picture(const options *o)
     if (rc == 0)
         rc = load_rom(o, &rom, &rom_size);
     if (rc == 0) {
-        sb = gbsc_sameboy_new_sgb(o->model, boot, boot_size, rom, rom_size);
+        /* SameBoy starts with the border gb-c's library starts with. */
         gc = gbsc_gbc_new_sgb(o->model, rom, rom_size, boot, boot_size);
+        border = malloc(GBSC_BORDER_SIZE);
+        if (gc != NULL && border != NULL) {
+            gbsc_gbc_border(gc, border);
+            sb = gbsc_sameboy_new_sgb(o->model, boot, boot_size, rom, rom_size,
+                                      border);
+        }
+        free(border);
         sb_px = malloc(PICTURE_PIXELS * sizeof *sb_px);
         gc_px = malloc(PICTURE_PIXELS * sizeof *gc_px);
         if (sb == NULL || gc == NULL || sb_px == NULL || gc_px == NULL) {
