@@ -102,20 +102,46 @@ SameBoy at its pin, on the same machine and ROMs, with a second probe:
 one core 21.2× and 29.1×; two cores under its own rule 11.3× and 15.0×
 each.
 
-@@MAC@@
+**The maintainer's machine** (Apple M4, Apple Clang 21, `main` at
+`78b447e`), three commercial ROMs from power-on with no input, 6,000
+frames each, times real time, per core:
+
+| Way of running | Zelda: Link's Awakening | Pokémon Azul | Tetris |
+|---|---|---|---|
+| 1 core, `gb_run_frame()` | 18.3× | 17.9× | 19.0× |
+| 1 core, `gb_step()` | 15.3× | 14.3× | 16.5× |
+| 2 cores, a frame in turn | 9.2× | 8.7× | 9.9× |
+| 2 cores, a line in turn | 7.7× | 7.1× | 8.4× |
+| 2 cores, an instruction in turn | 7.6× | 6.9× | 8.3× |
+| 4 cores, a frame in turn | 4.7× | 4.4× | 4.9× |
+| 4 cores, a line in turn | 3.9× | 3.6× | 4.1× |
+| 4 cores, an instruction in turn | 3.8× | 3.4× | 4.2× |
+
+One pass for each ROM, on a machine that was not idle (other builds were
+running), so the figures are a floor, not a best case.
 
 What the figures say:
 
 - **A second console costs what a console costs.** Two cores run at half
   the speed of one, four at a quarter. Nothing else is lost.
 - **Meeting at every instruction costs about a fifth**, not an order of
-  magnitude: 9.8× against 12.5× on `dmg-acid2`, 13.8× against 16.4× on
-  `cpu_instrs`. Most of it is `gb_step()` itself (20.4× against 24.4×
-  with one core), not the switching between cores. Meeting once a line
+  magnitude: 7.6× against 9.2× on Zelda, 9.8× against 12.5× on
+  `dmg-acid2`. Most of it is `gb_step()` itself (15.3× against 18.3× with
+  one core on Zelda), not the switching between cores. Meeting once a line
   gains almost nothing over meeting at every instruction.
-- **The targets are met with the simplest rule.** Two linked DMGs run
-  above the comfortable 5× on the slowest machine measured, and gb-c is on
-  par with SameBoy, which links two consoles at full speed with this rule.
+- **A commercial game is heavier than a test ROM.** One core runs a game
+  at 18× to 19× on the maintainer's machine, below what the test ROMs gave
+  in the cloud.
+- **Phase 14's target is met with the simplest rule.** Two linked DMGs run
+  at 6.9× to 8.3× each on the maintainer's machine, above the comfortable
+  5×, and gb-c is on par with SameBoy, which links two consoles at full
+  speed with this rule.
+- **Phase 17's target is not met yet.** Four cores run at 3.4× to 4.2×
+  each, around the bare minimum of 4× and far from the comfortable 10×.
+  The cost is the cores themselves (4.4× to 4.9× with whole frames in
+  turn), not the rule that joins them, so the answer is a profile of one
+  core, which the note asks for before any adapter code. It is recorded
+  for phase 17's dossier and is outside this phase.
 
 ## Mechanisms in scope
 
