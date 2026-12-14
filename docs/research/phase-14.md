@@ -378,7 +378,7 @@ and makes a docboy ROM fail (above). `gb-romtest`'s `serial` detector
 gathers the bytes from `serial_bit_start`, in the benches' shared code.
 The API is 0.x.
 
-### D6. The cable and the session are a library outside the core (proposed; Q3)
+### D6. The cable and the session are a library outside the core (Q3, decided)
 
 `src/link/` with `include/gb/gb_link.h`, in portable C with no allocation,
 as `src/audio/` and `src/sgb/` are. It holds the cable (the bit latched at
@@ -386,7 +386,7 @@ start for each side, M4) and the session: the rule that says which core
 runs next (D7). The core knows nothing of a second core. The player, the
 headless mode and the benches all use the same library, so what the tests
 measure is what the player runs. Phase 17's adapter and phase 18's printer
-attach at the same seam.
+attach at the same seam. Maintainer's decision, 2026-12-14.
 
 ### D7. The cores meet at every instruction, as SameBoy's (Q1, decided)
 
@@ -470,7 +470,8 @@ library, 400 lines. `state.c` is not touched (D9).
   instruction, as SameBoy's.
 - **Q2.** A pulse that arrives with `SC` bit 7 clear: SameBoy or docboy
   (M3). Decided: dropped, as SameBoy's.
-- **Q3.** Where the cable and the session live (D6).
+- **Q3.** Where the cable and the session live (D6). Decided: a library
+  of its own, `src/link/`.
 - **Q4.** The byte callback (D5).
 - **Q5.** The SDL3 player's link session (D12).
 - **Q6.** The commercial ROMs and the held-out tests.
@@ -486,3 +487,4 @@ library, 400 lines. `state.c` is not touched (D9).
 | 2026-12-12 | The serial clock is a divider of the system clock (D3) | Maintainer |
 | 2026-12-14 | Q1: the cores meet at every instruction, as SameBoy's (D7) | Maintainer |
 | 2026-12-14 | Q2: an external pulse with `SC` bit 7 clear is dropped, as SameBoy's (M3) | Maintainer |
+| 2026-12-14 | Q3: the cable and the session are a library outside the core, `src/link/` (D6) | Maintainer |
