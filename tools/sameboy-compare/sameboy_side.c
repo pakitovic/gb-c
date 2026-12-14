@@ -82,6 +82,8 @@ struct gbsc_sameboy {
     int stopped;           /* the last sample was rendered in STOP */
     void (*pcm)(void *user, int16_t left, int16_t right); /* set_pcm() */
     void *pcm_user;
+    gbsc_sameboy *peer; /* link(): the console at the cable's other end */
+    bool bit_to_send;   /* link(): the bit this console put on the line */
 };
 
 static uint32_t rgb_encode(GB_gameboy_t *gb, uint8_t r, uint8_t g, uint8_t b)
@@ -711,10 +713,20 @@ int gbsc_sameboy_next(void *ctx, gbsc_entry *out)
     return GBSC_NEXT_ENTRY;
 }
 
+static void read_shades(const gbsc_sameboy *s, uint8_t *shades)
+{
+    unsigned x, y;
+
+    for (y = 0; y < 144u; y++)
+        for (x = 0; x < 160u; x++)
+            shades[y * 160u + x] =
+                s->icd ? s->icd_pixels[y * 160u + x]
+                       : (uint8_t)((s->pixels[y * 160u + x] >> 16) & 7u);
+}
+
 int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades)
 {
     uint64_t start = s->ticks, frames = s->frames;
-    unsigned x, y;
 
     if (!s->frames_mode) {
         GB_set_execution_callback(&s->gb, NULL);
@@ -729,12 +741,81 @@ int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades)
         if (s->vblank_seen && s->icd)
             gbsc_vblanks_add(&s->vblanks, s->ticks / 2u, s->vblank_seen == 2);
     }
-    for (y = 0; y < 144u; y++)
-        for (x = 0; x < 160u; x++)
-            shades[y * 160u + x] =
-                s->icd ? s->icd_pixels[y * 160u + x]
-                       : (uint8_t)((s->pixels[y * 160u + x] >> 16) & 7u);
+    read_shades(s, shades);
     return 0;
+}
+
+/* --- Two consoles and a cable (docs/research/phase-14.md, M10, D10) --------
+ * The cable is the one of SameBoy's own frontend for two consoles
+ * (libretro/libretro.c:336-359): the console on its internal clock tells
+ * which bit it puts on the line when a bit starts, and at the clock's
+ * edge it reads the other console's bit and hands it a pulse with its
+ * own. */
+static void on_serial_start(GB_gameboy_t *gb, bool bit)
+{
+    gbsc_sameboy *s = GB_get_user_data(gb);
+
+    s->bit_to_send = bit;
+}
+
+static bool on_serial_end(GB_gameboy_t *gb)
+{
+    gbsc_sameboy *s = GB_get_user_data(gb);
+    bool bit = GB_serial_get_data_bit(&s->peer->gb);
+
+    GB_serial_set_data_bit(&s->peer->gb, s->bit_to_send);
+    return bit;
+}
+
+void gbsc_sameboy_link(gbsc_sameboy *a, gbsc_sameboy *b)
+{
+    gbsc_sameboy *pair[2];
+    unsigned i;
+
+    pair[0] = a;
+    pair[1] = b;
+    for (i = 0; i < 2u; i++) {
+        pair[i]->peer = pair[1u - i];
+        pair[i]->bit_to_send = true; /* libretro.c:336 */
+        GB_set_serial_transfer_bit_start_callback(&pair[i]->gb,
+                                                  on_serial_start);
+        GB_set_serial_transfer_bit_end_callback(&pair[i]->gb, on_serial_end);
+    }
+}
+
+int gbsc_sameboy_pair_step(gbsc_sameboy *a, gbsc_sameboy *b, unsigned *console,
+                           gbsc_entry *out)
+{
+    /* libretro.c:1484-1492: "if (delta >= 0) delta -= GB_run(&gameboy[0]);
+     * else delta += GB_run(&gameboy[1]);", delta being how far the second
+     * console is ahead. */
+    gbsc_sameboy *s = a->ticks <= b->ticks ? a : b;
+    uint64_t frames = s->frames;
+    int events = 0;
+
+    *console = s == a ? 0u : 1u;
+    s->have_entry = 0;
+    s->callbacks = 0;
+    feed_script(s);
+    s->ticks += GB_run(&s->gb);
+    if (s->callbacks > 1u) {
+        fprintf(stderr, "sameboy-compare: SameBoy called its execution "
+                        "callback more than once in one GB_run()\n");
+        return -1;
+    }
+    if (s->have_entry) {
+        *out = s->entry;
+        s->index++;
+        events |= GBSC_PAIR_ENTRY;
+    }
+    if (s->frames != frames)
+        events |= GBSC_PAIR_FRAME;
+    return events;
+}
+
+void gbsc_sameboy_shades(const gbsc_sameboy *s, uint8_t *shades)
+{
+    read_shades(s, shades);
 }
 
 /* With no colour correction SameBoy scales each 5-bit channel to 8 bits

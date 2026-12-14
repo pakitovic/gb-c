@@ -100,6 +100,25 @@ int gbsc_sameboy_next(void *ctx, gbsc_entry *out);
  * budget. */
 int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades);
 
+/* Two consoles and a cable (link_main.c; docs/research/phase-14.md, M10,
+ * D7, D10). link() joins a and b with the cable of SameBoy's own frontend
+ * for two consoles (libretro/libretro.c:336-359). pair_step() runs one
+ * GB_run() of the console that is behind, a when neither is, which is
+ * that frontend's rule (libretro.c:1484-1492) with the clocks compared
+ * since power-on, where libretro starts its difference anew at each
+ * frame; it works the same on two consoles that were never joined, which
+ * then run as two consoles with nothing plugged in. *console is the one
+ * that ran, 0 for a. Returns the events of that run, GBSC_PAIR_ENTRY with
+ * the entry in *out and GBSC_PAIR_FRAME when its vblank callback ran, or
+ * -1 on an error. The input scripts are fed as next() feeds them. */
+enum { GBSC_PAIR_ENTRY = 1, GBSC_PAIR_FRAME = 2 };
+void gbsc_sameboy_link(gbsc_sameboy *a, gbsc_sameboy *b);
+int gbsc_sameboy_pair_step(gbsc_sameboy *a, gbsc_sameboy *b, unsigned *console,
+                           gbsc_entry *out);
+
+/* The picture as it stands, as frame() writes it. */
+void gbsc_sameboy_shades(const gbsc_sameboy *s, uint8_t *shades);
+
 /* The comparison of an SGB's composed picture (main.c, picture;
  * docs/research/phase-13.md, D12): SameBoy's HLE model of model, an SGB,
  * with border, gb-c's default one, in place of its own default border

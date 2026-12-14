@@ -580,6 +580,8 @@ if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
     include("${CMAKE_CURRENT_SOURCE_DIR}/mgb.cmake")
     set(gb_sc_sgb_missing ON)
     include("${CMAKE_CURRENT_SOURCE_DIR}/sgb.cmake")
+    set(gb_sc_link_missing ON)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/link.cmake")
   endif()
   return()
 endif()
@@ -1378,3 +1380,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/mgb.cmake")
 
 # Phase 13: the SGB and the SGB2 against SameBoy's (sgb.cmake).
 include("${CMAKE_CURRENT_SOURCE_DIR}/sgb.cmake")
+
+# Phase 14: two consoles and a cable against two linked SameBoys
+# (link.cmake).
+include("${CMAKE_CURRENT_SOURCE_DIR}/link.cmake")

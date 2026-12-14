@@ -1,0 +1,203 @@
+/*
+ * link_rom.c - the synthetic ROM pairs of two linked consoles. See
+ * link_rom.h. SM83 opcodes from Pan Docs ("CPU Instruction Set"); SB, SC
+ * and IF from Pan Docs ("Serial Data Transfer (Link Cable)",
+ * "Interrupts"); STOP and JOYP as stop_rom.c.
+ */
+#include "link_rom.h"
+
+#include "rom.h"
+
+#include <string.h>
+
+/* Where a round's write goes: SB, SC, or a byte of high RAM, so that a
+ * round with nothing to write takes the same time. */
+#define SB   0x01u
+#define SC   0x02u
+#define NONE 0x80u
+
+/* One round of one console. */
+typedef struct link_round {
+    uint8_t sb, sc;   /* written as the round starts */
+    uint8_t nops;     /* NOPs run after them */
+    uint8_t reg1, v1; /* the first write */
+    uint8_t reg2, v2; /* the second, in the middle of the byte */
+    uint8_t stop;     /* 1: STOP right before the second write; 2: HALT
+                       * after SB and SC, and a short round (halted) */
+} link_round;
+
+typedef struct link_pair {
+    const char *name;
+    unsigned rounds;
+    link_round console[2][8];
+} link_pair;
+
+/* A master's round: SB = sb, and SC = $81 as the first write. */
+#define MASTER(sb)                {(sb), 0x00, 0, SC, 0x81, NONE, 0, 0}
+#define MASTER_MID(sb, reg, v)    {(sb), 0x00, 0, SC, 0x81, (reg), (v), 0}
+/* A slave's round: SB = sb and SC = sc at once. */
+#define SLAVE(sb, sc, nops)       {(sb), (sc), (nops), NONE, 0, NONE, 0, 0}
+#define SLAVE_MID(sb, sc, reg, v) {(sb), (sc), 0, NONE, 0, (reg), (v), 0}
+/* A slave that halts until its byte has come. */
+#define HALTED(sb)                {(sb), 0x80, 0, NONE, 0, NONE, 0, 2}
+
+/* clang-format off */
+static const link_pair pairs[] = {
+    {"link-basic", 8, {
+        {MASTER(0xA5), MASTER(0x3C), MASTER(0x00), MASTER(0xFF),
+         MASTER(0x81), MASTER(0x7E), MASTER(0x12), MASTER(0xED)},
+        {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 1), SLAVE(0xFF, 0x80, 2),
+         SLAVE(0x00, 0x80, 3), SLAVE(0x18, 0x80, 4), SLAVE(0xE7, 0x80, 5),
+         SLAVE(0x34, 0x80, 6), SLAVE(0xCB, 0x80, 7)}}},
+    {"link-dropped", 2, {
+        {MASTER(0xA5), MASTER(0x3C)},
+        {SLAVE(0x5A, 0x00, 0), SLAVE(0xC3, 0x01, 0)}}},
+    {"link-late", 2, {
+        {MASTER(0xA5), MASTER(0x3C)},
+        {SLAVE_MID(0x5A, 0x00, SC, 0x80), SLAVE_MID(0xC3, 0x00, SC, 0x80)}}},
+    {"link-sb-master", 2, {
+        {MASTER_MID(0xA5, SB, 0x00), MASTER_MID(0x00, SB, 0xFF)},
+        {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 0)}}},
+    {"link-sb-slave", 2, {
+        {MASTER(0xA5), MASTER(0x3C)},
+        {SLAVE_MID(0xFF, 0x80, SB, 0x00), SLAVE_MID(0x00, 0x80, SB, 0xFF)}}},
+    {"link-sc-master", 4, {
+        {MASTER_MID(0xA5, SC, 0x81), MASTER_MID(0x3C, SC, 0x80),
+         MASTER_MID(0x96, SC, 0x01), MASTER_MID(0x69, SC, 0x00)},
+        {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 0), SLAVE(0x0F, 0x80, 0),
+         SLAVE(0xF0, 0x80, 0)}}},
+    {"link-sc-slave", 3, {
+        {MASTER(0xA5), MASTER(0x3C), MASTER(0x96)},
+        {SLAVE_MID(0x5A, 0x80, SC, 0x80), SLAVE_MID(0xC3, 0x80, SC, 0x00),
+         SLAVE_MID(0x0F, 0x80, SC, 0x81)}}},
+    {"link-masters", 2, {
+        {MASTER(0xA5), MASTER(0x3C)},
+        {MASTER(0x5A), MASTER(0xC3)}}},
+    {"link-slaves", 2, {
+        {SLAVE(0xA5, 0x80, 0), SLAVE(0x3C, 0x80, 0)},
+        {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 0)}}},
+    {"link-halt", 8, {
+        {HALTED(0x5A), HALTED(0xC3), HALTED(0xFF), HALTED(0x00),
+         HALTED(0x18), HALTED(0xE7), HALTED(0x34), HALTED(0xCB)},
+        {MASTER(0xA5), MASTER(0x3C), MASTER(0x00), MASTER(0xFF),
+         MASTER(0x81), MASTER(0x7E), MASTER(0x12), MASTER(0xED)}}},
+    {"link-stop-master", 1, {
+        {{0xA5, 0x00, 0, SC, 0x81, NONE, 0, 1}},
+        {SLAVE(0x5A, 0x80, 0)}}},
+    {"link-stop-slave", 1, {
+        {MASTER(0xA5)},
+        {{0x5A, 0x80, 0, NONE, 0, NONE, 0, 1}}}},
+};
+
+static const uint8_t start[] = {
+    0xF3,             /* DI */
+    0x31, 0xFE, 0xDF, /* LD SP,$DFFE */
+    0xAF, 0xE0, 0xFF, /* XOR A; LDH (IE),A */
+    0xC3, 0x80, 0x01, /* JP $0180 */
+};
+
+/* At $0160: SB, SC and IF into B, C and D, E times. PUSH and POP make
+ * the loop's instructions 1 to 4 M-cycles long. */
+static const uint8_t observe[] = {
+    0xF0, 0x01, 0x47, /* LDH A,(SB); LD B,A */
+    0xF0, 0x02, 0x4F, /* LDH A,(SC); LD C,A */
+    0xF0, 0x0F, 0x57, /* LDH A,(IF); LD D,A */
+    0xC5, 0xE1,       /* PUSH BC; POP HL */
+    0x1D,             /* DEC E */
+    0x20, 0xF2,       /* JR NZ,-14 */
+    0xC9,             /* RET */
+};
+
+/* Selects the buttons and enters STOP mode: with no button held the CPU
+ * stops until a press (docs/research/phase-6.md, M5, M7). */
+static const uint8_t stop[] = {
+    0x3E, 0x10, 0xE0, 0x00, /* LD A,$10; LDH (JOYP),A */
+    0x10, 0x00,             /* STOP */
+};
+
+/* The slave of link-halt: with the serial interrupt enabled and IME
+ * clear, HALT ends when the eighth pulse sets IF bit 3, and no handler
+ * runs (Pan Docs, "HALT"). */
+static const uint8_t halt[] = {
+    0x3E, 0x08, 0xE0, 0xFF, /* LD A,$08; LDH (IE),A */
+    0x76, 0x00,             /* HALT; NOP */
+};
+/* clang-format on */
+
+static size_t emit_write(uint8_t *rom, size_t at, uint8_t reg, uint8_t value)
+{
+    rom[at++] = 0x3E; /* LD A,value */
+    rom[at++] = value;
+    rom[at++] = 0xE0; /* LDH (reg),A */
+    rom[at++] = reg;
+    return at;
+}
+
+static size_t emit_observe(uint8_t *rom, size_t at, uint8_t times)
+{
+    rom[at++] = 0x1E; /* LD E,times */
+    rom[at++] = times;
+    rom[at++] = 0xCD; /* CALL $0160 */
+    rom[at++] = 0x60;
+    rom[at++] = 0x01;
+    return at;
+}
+
+/* A pass of the loop takes 92 clocks: 4 before the first write, 13 up to
+ * the second, about 1,200 clocks into a byte of 4,096, and 60 more. */
+static size_t emit_round(uint8_t *rom, size_t at, const link_round *r)
+{
+    unsigned i;
+
+    rom[at++] = 0xAF; /* XOR A */
+    rom[at++] = 0xE0; /* LDH (IF),A */
+    rom[at++] = 0x0F;
+    at = emit_write(rom, at, SB, r->sb);
+    at = emit_write(rom, at, SC, r->sc);
+    for (i = 0; i < r->nops; i++)
+        rom[at++] = 0x00;
+    if (r->stop == 2u) {
+        /* Ten passes after the wake, so the round ends before the
+         * master's does and the slave is armed again in time. */
+        memcpy(rom + at, halt, sizeof halt);
+        return emit_observe(rom, at + sizeof halt, 10u);
+    }
+    at = emit_observe(rom, at, 4u);
+    at = emit_write(rom, at, r->reg1, r->v1);
+    at = emit_observe(rom, at, 13u);
+    if (r->stop == 1u) {
+        memcpy(rom + at, stop, sizeof stop);
+        at += sizeof stop;
+    }
+    at = emit_write(rom, at, r->reg2, r->v2);
+    return emit_observe(rom, at, 60u);
+}
+
+int gbsc_make_link_rom(uint8_t *rom, const char *name)
+{
+    static const uint8_t entry[] = {0x00, 0xC3, 0x50, 0x01}; /* JP $0150 */
+    size_t n = strlen(name), at = 0x0180u, p;
+    unsigned console, i;
+
+    if (n < 3u || name[n - 2u] != '-'
+        || (name[n - 1u] != '1' && name[n - 1u] != '2'))
+        return -1;
+    console = name[n - 1u] == '2';
+    for (p = 0; p < sizeof pairs / sizeof pairs[0]; p++) {
+        if (strlen(pairs[p].name) == n - 2u
+            && strncmp(pairs[p].name, name, n - 2u) == 0)
+            break;
+    }
+    if (p == sizeof pairs / sizeof pairs[0])
+        return -1;
+    memset(rom, 0x00, GBSC_ROM_SIZE);
+    memcpy(rom + 0x0100u, entry, sizeof entry);
+    memcpy(rom + 0x0150u, start, sizeof start);
+    memcpy(rom + 0x0160u, observe, sizeof observe);
+    for (i = 0; i < pairs[p].rounds; i++)
+        at = emit_round(rom, at, &pairs[p].console[console][i]);
+    rom[at++] = 0x18; /* JR -2: the comparison reaches its bound */
+    rom[at] = 0xFE;
+    gbsc_rom_finish(rom, console ? "GB-C LINK 2" : "GB-C LINK 1");
+    return 0;
+}

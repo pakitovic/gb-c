@@ -13,6 +13,7 @@
 #include "gbt.h"
 #include "icd_rom.h"
 #include "joypad_rom.h"
+#include "link_rom.h"
 #include "oam_bug_rom.h"
 #include "ppu_rom.h"
 #include "rom.h"
@@ -20,6 +21,7 @@
 #include "stat_rom.h"
 #include "stop_rom.h"
 
+#include <stdio.h>
 #include <string.h>
 
 /* Pan Docs, "The Cartridge Header", $0104-$0133. */
@@ -450,6 +452,60 @@ static void test_stop_roms(gbt_ctx *t)
     GBT_CHECK(t, gbsc_make_stop_rom(x, "checksum-zero") == -1);
 }
 
+/* The link pairs (link_rom.c): the same header rules and entry point,
+ * two ROMs a pair that differ, each with a write to SB and one to SC, the
+ * bytes the same on every call, and an unknown name refused. */
+static void test_link_roms(gbt_ctx *t)
+{
+    static const char *const names[] = {
+        "link-basic",       "link-dropped",    "link-late",
+        "link-sb-master",   "link-sb-slave",   "link-sc-master",
+        "link-sc-slave",    "link-masters",    "link-slaves",
+        "link-stop-master", "link-stop-slave", "link-halt"};
+    static const uint8_t stop[] = {0x10u, 0x00u};
+    static uint8_t x[GBSC_ROM_SIZE], y[GBSC_ROM_SIZE], other[GBSC_ROM_SIZE];
+    char name[32];
+    unsigned i, console;
+    size_t at;
+
+    for (i = 0; i < sizeof names / sizeof names[0]; i++) {
+        for (console = 1; console <= 2u; console++) {
+            int sb = 0, sc = 0, stops = 0;
+
+            snprintf(name, sizeof name, "%s-%u", names[i], console);
+            memset(x, 0x55, sizeof x);
+            memset(y, 0xAA, sizeof y);
+            GBT_CHECK(t, gbsc_make_link_rom(x, name) == 0);
+            GBT_CHECK(t, gbsc_make_link_rom(y, name) == 0);
+            GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
+            GBT_CHECK(t, x[0x0101] == 0xC3u && x[0x0102] == 0x50u);
+            GBT_CHECK(t, memcmp(x + 0x0104, nintendo_logo, sizeof nintendo_logo)
+                             == 0);
+            GBT_CHECK(t, x[0x014D] == header_checksum(x));
+            GBT_CHECK(t, ((unsigned)x[0x014E] << 8 | x[0x014F])
+                             == global_checksum(x));
+            for (at = 0x0180u; at + 1u < 0x0400u; at++) {
+                sb = sb || (x[at] == 0xE0u && x[at + 1u] == 0x01u);
+                sc = sc || (x[at] == 0xE0u && x[at + 1u] == 0x02u);
+                stops = stops || memcmp(x + at, stop, sizeof stop) == 0;
+            }
+            GBT_CHECK(t, sb && sc);
+            /* STOP only in the console its pair's name gives it to. */
+            GBT_CHECK(t, stops
+                             == ((i == 9u && console == 1u)
+                                 || (i == 10u && console == 2u)));
+            if (console == 1u)
+                memcpy(other, x, sizeof other);
+            else
+                GBT_CHECK(t, memcmp(other, x, sizeof x) != 0);
+        }
+    }
+    GBT_CHECK(t, gbsc_make_link_rom(x, "link-basic") == -1);
+    GBT_CHECK(t, gbsc_make_link_rom(x, "link-basic-3") == -1);
+    GBT_CHECK(t, gbsc_make_link_rom(x, "link-nothing-1") == -1);
+    GBT_CHECK(t, gbsc_make_link_rom(x, "stop-wake") == -1);
+}
+
 /* The STAT write ROM (stat_rom.c): the same header rules and entry point,
  * an LDH (STAT),A after the sled, the bytes the same on every call, and an
  * unknown name refused. */
@@ -489,6 +545,7 @@ int main(void)
         {"oam_bug_roms", test_oam_bug_roms},
         {"joypad_roms", test_joypad_roms},
         {"stop_roms", test_stop_roms},
+        {"link_roms", test_link_roms},
         {"icd_rom", test_icd_rom},
         {"sgb_rom", test_sgb_rom},
         {"stat_rom", test_stat_rom},

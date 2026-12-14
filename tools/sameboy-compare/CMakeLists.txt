@@ -7,7 +7,7 @@
 # rest of the repository, no SameBoy, unit-tested (tests/sameboy-compare/)
 # on every CI job.
 add_library(gbsc STATIC compare.c rom.c ppu_rom.c dispatch_rom.c dma_rom.c
-  dma_ppu_rom.c oam_bug_rom.c joypad_rom.c stop_rom.c stat_rom.c icd_rom.c apu_rom.c
+  dma_ppu_rom.c oam_bug_rom.c joypad_rom.c stop_rom.c link_rom.c stat_rom.c icd_rom.c apu_rom.c
   sgb_rom.c battery.c audio.c pcm.c)
 target_include_directories(gbsc PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(gbsc PUBLIC gb_compile_options)
@@ -98,7 +98,7 @@ target_include_directories(gbsc_sameboy PRIVATE
 
 # The gb-c side measures the same core as gb-romtest: gb::core, and the
 # empty core for the phase 1 self-test (tools/gb-romtest/CMakeLists.txt).
-add_executable(sameboy-compare main.c gbc_side.c)
+add_executable(sameboy-compare main.c link_main.c gbc_side.c)
 target_link_libraries(sameboy-compare PRIVATE gbsc_sameboy gb::core
   gb::audio gb::sgb)
 
@@ -107,7 +107,7 @@ target_link_libraries(sameboy-compare PRIVATE gbsc_sameboy gb::core
 add_executable(sameboy-border border_main.c)
 target_link_libraries(sameboy-border PRIVATE gbsc_sameboy gb_frontend_loop)
 
-add_executable(sameboy-compare-empty-core main.c gbc_side.c
+add_executable(sameboy-compare-empty-core main.c link_main.c gbc_side.c
   "${gb_empty_core_source}")
 target_link_libraries(sameboy-compare-empty-core PRIVATE gbsc_sameboy
   gb::headers gb::audio gb::sgb)
