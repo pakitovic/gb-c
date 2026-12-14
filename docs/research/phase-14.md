@@ -8,8 +8,10 @@ dossier (the speed of one core and of several run together among them),
 the decisions proposed to the maintainer (D-numbers) and the questions put
 to the maintainer one at a time (Q-numbers).
 
-**Status: draft, 2026-12-14.** D1–D3 come from the roadmap and from the
-maintainer's instructions. D4–D14 are proposals. Q1–Q8 are open.
+**Status: reviewed by the maintainer, 2026-12-14.** Q1–Q8 are decided
+(decision log). D1–D3 come from the roadmap and from the maintainer's
+instructions. D4, D10, D13 and D14 are proposals, confirmed one at a time
+when the code starts.
 
 It absorbs `docs/research/link-performance-notes.md` for what concerns
 phase 14: every claim that note marked *unverified* about the Game Link is
@@ -410,7 +412,7 @@ frontend, not a behaviour of its core. Every model linked runs at
 rule does. The gate has an SGB2 linked to a DMG. Maintainer's decision,
 2026-12-14.
 
-### D9. Save states (proposed; Q8)
+### D9. Save states (Q8, decided)
 
 The core gains no state: the port's state is `SB`, `SC`, the stage and the
 bit count, all saved since phase 11. The cable's two latched bits are the
@@ -418,7 +420,9 @@ library's state, a block of its own in the envelope that only a linked
 session's state has, as the SGB library's is (`docs/research/phase-13.md`,
 D15). A single console's state keeps its bytes, its version and its
 committed digests. A session's state is both cores' states and the cable's
-block, taken between two instructions of the session.
+block, taken between two instructions of the session. The rewind and the
+slots of a session in the player belong to the addendum of D12.
+Maintainer's decision, 2026-12-14.
 
 ### D10. The bench
 
@@ -506,7 +510,8 @@ library, 400 lines. `state.c` is not touched (D9).
 - **Q6.** The commercial ROMs and the held-out tests. Decided (D11).
 - **Q7.** The SGB2 and the models that may be linked (D8). Decided: only
   the models with the port.
-- **Q8.** Save states and rewind in a linked session (D9).
+- **Q8.** Save states and rewind in a linked session (D9). Decided: the
+  cable's state is a block of its own in the envelope.
 
 ## Decision log
 
@@ -522,3 +527,4 @@ library, 400 lines. `state.c` is not touched (D9).
 | 2026-12-14 | Q7: only the models with the port are linked; an SGB on the NTSC or PAL clock is refused (D8) | Maintainer |
 | 2026-12-14 | Q6: gate Tetris, Dr. Mario and a Pokémon Roja with Azul trade; held-out Tennis, F-1 Race, Street Fighter II, Wario Blast, Faceball 2000 (D11) | Maintainer |
 | 2026-12-14 | Q5: two windows, the focused one takes the usual controls, a setting assigns controls to players; the phase in two parts, the player second (D12) | Maintainer |
+| 2026-12-14 | Q8: the cable's state is a block of its own in the envelope; the core's state, its version and its digests do not change (D9) | Maintainer |

@@ -8,6 +8,14 @@ Nothing here has been measured yet: the figures are working targets, and
 every claim marked *unverified* must be checked before a dossier relies on
 it.
 
+**Phase 14 checked its part** (`docs/research/phase-14.md`,
+"Measurements", "How the others link two consoles"): one core and several
+were measured; gb-cycle's lockstep between consoles is confirmed by
+reading its code; and SameBoy does not align its cores at serial events,
+it runs one instruction of the core that is behind, which costs about a
+fifth. Phase 14 adopts that rule. Four cores fall short of this note's
+target, which phase 17 takes up.
+
 ## The problem seen in gb-cycle
 
 In gb-cycle, two linked Game Boys never ran at full speed: performance
