@@ -63,3 +63,33 @@ gb_rom_source(gbemu-shootout
 
 # docboy's oam_bug ROMs (phase 5 held-out) are fetched file by file the same
 # way; their 262 pins live beside their tests, in docboy.cmake.
+
+# nitro2k01's test ROMs (tests/roms/nitro2k01.cmake), each from the release
+# its report list names, with the SHA-256 gb-cycle's source data pins,
+# checked against the downloaded files. No release holds a reference
+# picture: the pictures are the ones the READMEs show, fetched file by file
+# from the repository at a pinned commit (docs/research/phase-15-notes.md,
+# topic 17). gb-cycle's fixtures, made by hand from them, are not used.
+#
+# little-things-gb: the two releases are assets of one repository, and
+# ce015ca is the commit of both tags. double-halt-cancel-gbconly.gb waits
+# for the CGB; it is fetched so that its report row names a ROM the source
+# holds.
+
+gb_rom_source(nitro2k01-little-things-gb
+  URL https://github.com/nitro2k01/little-things-gb/releases/download
+  FILES
+    Win-desync-v1.0/windesync-validate.gb
+      b4340d89fa49af87484484bc7869afc5f19e2d3cfecc95199670fcd62b88c501
+    Double-halt-cancel-v1.0/double-halt-cancel.gb
+      a223bafbd93c0e89a36ecb99683953d1ca31403f0abcfe0376afb8fd7c7da0c3
+    Double-halt-cancel-v1.0/double-halt-cancel-gbconly.gb
+      d06dd30b525a7e251e2f6d748441b35237c3f37848fb02f5113fdee40afa65d9)
+
+gb_rom_source(nitro2k01-little-things-gb-pictures
+  URL https://raw.githubusercontent.com/nitro2k01/little-things-gb/ce015ca2949b4db2babd03fe387b8b1999a8f60a
+  FILES
+    windesync-validate/images/windesync-reference-sgb.png
+      af7cf7cf30c185f6a93c792e12e5bf658010d97d3354752ab028e000d01b1d07
+    double-halt-cancel/images/bgb-dmg.png
+      f1aa9ec57573feff3caff972e78adbbc09780fb4e27315313f4b386a47abb247)
