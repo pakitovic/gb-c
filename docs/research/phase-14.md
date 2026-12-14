@@ -642,3 +642,71 @@ then with its kind.
 one core a frame and an instruction a call, then two and four cores, in
 turn and under the link's rule. It is built on every target and run by no
 test.
+
+## Step 2 as built: the bit endpoint
+
+**The core** (`src/core/serial.c`, 197 lines with its header, of 500).
+The port meets the far side as D4 says, with the names D4 proposed:
+
+- `gb_callbacks.serial_bit_start(user, bit)` is called at the `SC` write
+  that starts a transfer on the internal clock and after each shift but
+  the eighth; never for an `SB` write (SameBoy `Core/memory.c`,
+  lines 1757-1761; `GB_serial_master_edge()`, `Core/timing.c`,
+  lines 260-265).
+- `gb_callbacks.serial_bit_end(user)` is called at the internal clock's
+  edge and its answer enters at `SB` bit 0; with no callback the bit
+  is 1. The edge keeps SameBoy's order: the bit is counted (at the eighth
+  `SC` bit 7 clears and `IF` bit 3 is set), `SB` moves left, the far side
+  is asked, and then the next bit starts (lines 243-266). So inside the
+  eighth call the console's own `SC` bit 7 is already clear, which is
+  what makes the second of two masters read a 0 (Q9).
+- `gb_serial_out(gb)` is `GB_serial_get_data_bit()` and
+  `gb_serial_clock(gb, bit)` is `GB_serial_set_data_bit()` (`Core/gb.c`,
+  lines 1350-1386): a pulse shifts a bit only with `SC` bit 7 set and
+  bit 0 clear, and is dropped otherwise (M3, M6); the CPU is not looked
+  at, so a console in `STOP` takes it (M8). An `SC` write restarts the
+  count of bits on either clock (line 1748).
+
+`serial_byte` is gone (D5), and with it the `$FF` that replaced `SB` at
+the eighth bit. docboy's
+`serial_timing_change_sb_during_transfer_sb_round2` passes and left the
+pending list; the two-player pair stays there for the cable (step 3).
+The serial clock is still `gb_timer_set_counter()`'s falling edge of
+`SERIAL_CLOCK_BIT` (`src/core/timer.c`), the one named place D3 asks for.
+
+**The bench.** `tools/common/serial_bits.c` gathers the bytes a console
+sends from the two moments: it keeps the bit of each start and takes it
+at the end that follows, as the far side of SameBoy's cable does
+(`libretro/libretro.c`, `serial_start1()`, `serial_end1()`), eight to a
+byte. A start that follows another with no end between them is an `SC`
+write that started the transfer anew, so the byte is gathered from the
+top again. `gb-romtest`'s `serial` detector is fed from it and answers 1
+at each end, nothing being connected.
+
+**Tests.** `tests/unit/test_serial.c`: the two moments of the internal
+clock (eight starts that spell the byte, the first at the `SC` write and
+each other in the instant of the end before it, ends 512 clocks apart;
+the end's bit entering `SB`; no start for an `SB` write), the far side's
+bit in each state of `SC`, a pulse that shifts, the eighth pulse's `SC`
+and `IF`, a pulse dropped with `SC` bit 7 clear and one dropped on the
+internal clock, the count restarted by an `SC` write, a console in
+`HALT` woken by the eighth pulse and one in `STOP` that takes the pulses
+and stays stopped. Eight of the fourteen cases were red before the
+change. Each condition of the endpoint was removed in turn and a case
+turned red. `tests/romtest/test_serial_bits.c` covers the gathering. Every test
+registered before this step keeps its verdict (preset `release` with the
+SameBoy comparisons, 3,039 tests before and 3,040 after), the committed
+state digests among them.
+
+**Differences from SameBoy.** None of kind (b). Three of kind (a),
+internal to how each core keeps its books:
+
+- gb-c still keeps `sent`, the last eight bits shifted out, which the
+  byte callback read and nothing reads now. It stays in `gb_serial` and
+  in the state so that a single console's state keeps its bytes and its
+  digests (D9); SameBoy has no such field. Dropping it is a change of the
+  state's format, for the maintainer to decide.
+- SameBoy logs a pulse or a request that finds the port on its internal
+  clock; gb-c drops it in silence.
+- SameBoy's callbacks pass `bool`; gb-c's pass `int`, 0 or not 0, as
+  the public header's other callbacks do (`rumble`'s `on`).

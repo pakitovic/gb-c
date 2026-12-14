@@ -552,3 +552,13 @@ void gb_icd_set_joyp(gb_core_t *gb, uint8_t value)
 {
     gb_joypad_host_lines(gb, value);
 }
+
+int gb_serial_out(const gb_core_t *gb)
+{
+    return gb_serial_data_out(gb);
+}
+
+void gb_serial_clock(gb_core_t *gb, int bit)
+{
+    gb_serial_pulse(gb, bit != 0);
+}

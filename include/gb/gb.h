@@ -197,10 +197,26 @@ typedef struct gb_callbacks {
     void (*audio)(void *user, uint64_t clock, gb_audio_what what,
                   uint8_t value);
 
-    /* A serial transfer driven by the internal clock has shifted out its
-     * eighth bit. Returns the byte shifted in from the other side; 0xFF means
-     * nothing is connected. Enough for Blargg's test ROMs (phase 3). */
-    uint8_t (*serial_byte)(void *user, uint8_t sent);
+    /* The link port, bit by bit, as SameBoy's two serial callbacks
+     * (GB_set_serial_transfer_bit_start_callback and _end_callback;
+     * docs/research/phase-14.md, M4, D4). Both are called only for a
+     * transfer on the port's internal clock (SC bits 7 and 0 set).
+     *
+     * serial_bit_start: the port puts bit (0 or 1), SB bit 7, on its data
+     * out line. Called at the SC write that starts the transfer and after
+     * each shift but the eighth; never for an SB write.
+     *
+     * serial_bit_end: the internal clock's edge, one every 512 clocks. SB
+     * has moved one place left, and the value returned, 0 or not 0, is
+     * the bit on the data in line, which enters at SB bit 0. With no
+     * callback the bit is 1, the line's level with nothing connected. At
+     * the eighth edge SC bit 7 is already clear and IF bit 3 set when it
+     * is called.
+     *
+     * From inside either, gb_serial_out() and gb_serial_clock() may be
+     * called on another core, the one at the far end of the cable. */
+    void (*serial_bit_start)(void *user, int bit);
+    int (*serial_bit_end)(void *user);
 
     /* Called once the opcode fetch M-cycle of the instruction at pc has
      * ended, before the instruction's remaining cycles run. Same point as
@@ -433,6 +449,28 @@ int gb_motor_line(const gb_core_t *gb);
  * lines are all high until the host first drives them. No effect on a
  * model that is not an SGB (docs/research/phase-13.md, D7). */
 void gb_icd_set_joyp(gb_core_t *gb, uint8_t value);
+
+/* --- Link port, the far side ------------------------------------------------
+ * For whoever stands at the other end of the cable: the link library
+ * (gb/gb_link.h) or a peripheral. They mirror SameBoy's
+ * GB_serial_get_data_bit() and GB_serial_set_data_bit() (Core/gb.c;
+ * docs/research/phase-14.md, M3, D4). gb is the core being clocked from
+ * outside. It must be between two instructions, not inside gb_run_frame()
+ * or gb_step(); it may be called from another core's serial_bit_start or
+ * serial_bit_end. */
+
+/* The bit the port gives to a clock from the other side: SB bit 7 while
+ * a transfer on the external clock waits (SC bit 7 set, bit 0 clear); 0
+ * with SC bit 7 clear; 1 while the port clocks itself. */
+int gb_serial_out(const gb_core_t *gb);
+
+/* One clock pulse from the other side, with bit (0 or not 0) on the data
+ * in line. With SC bit 7 set and bit 0 clear SB shifts left, the bit
+ * enters at bit 0, and the eighth pulse since the SC write clears SC
+ * bit 7 and sets IF bit 3. With SC bit 7 clear, or while the port clocks
+ * itself, the pulse is dropped. The CPU's state does not matter: a
+ * console in STOP takes the pulse. */
+void gb_serial_clock(gb_core_t *gb, int bit);
 
 #ifdef __cplusplus
 }
