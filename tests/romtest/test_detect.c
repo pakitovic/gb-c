@@ -277,7 +277,7 @@ static void test_reference_mapping(gbt_ctx *t)
 /* A screenshot an emulator saved at twice the size, as nitro2k01's READMEs
  * show theirs (tests/roms/nitro2k01.cmake): each screen pixel is a 2x2
  * block of one shade. */
-static uint8_t rgba2[GB_SCREEN_WIDTH * 2u * GB_SCREEN_HEIGHT * 2u * 4u];
+static uint8_t rgba2[(GB_SCREEN_WIDTH * 2u + 1u) * GB_SCREEN_HEIGHT * 2u * 4u];
 
 static void set_rgba2(unsigned x, unsigned y, uint8_t grey)
 {
@@ -349,6 +349,13 @@ static void test_reference_scaled(gbt_ctx *t)
                                          GB_SCREEN_HEIGHT * 2u, greys, shades,
                                          err, sizeof err));
     GBT_CHECK(t, !rt_reference_to_shades(rgba2, GB_SCREEN_WIDTH * 2u - 1u,
+                                         GB_SCREEN_HEIGHT * 2u, greys, shades,
+                                         err, sizeof err));
+    /* One column too many: the scale is still two and the height fits it,
+     * so only the width tells. The buffer holds that picture, all white, so
+     * that nothing else refuses it. */
+    memset(rgba2, 0xFF, sizeof rgba2);
+    GBT_CHECK(t, !rt_reference_to_shades(rgba2, GB_SCREEN_WIDTH * 2u + 1u,
                                          GB_SCREEN_HEIGHT * 2u, greys, shades,
                                          err, sizeof err));
     GBT_CHECK(t, !rt_reference_to_shades(rgba2, 0, 0, greys, shades, err,

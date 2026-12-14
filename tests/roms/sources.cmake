@@ -67,12 +67,13 @@ gb_rom_source(gbemu-shootout
 # nitro2k01's test ROMs (tests/roms/nitro2k01.cmake), each from the release
 # its report list names, with the SHA-256 gb-cycle's source data pins,
 # checked against the downloaded files. No release holds a reference
-# picture: the pictures are the ones the READMEs show, fetched file by file
-# from the repository at a pinned commit (docs/research/phase-15-notes.md,
-# topic 17). gb-cycle's fixtures, made by hand from them, are not used.
+# picture (docs/research/phase-15-notes.md, topic 17).
 #
-# little-things-gb: the two releases are assets of one repository, and
-# ce015ca is the commit of both tags. double-halt-cancel-gbconly.gb waits
+# little-things-gb: the pictures are the ones the READMEs show, fetched
+# file by file from the repository at a pinned commit; gb-cycle's
+# fixtures, made by hand from them, are not used for these two ROMs. The
+# two releases are assets of one repository, and ce015ca is the commit of
+# both tags. double-halt-cancel-gbconly.gb waits
 # for the CGB; it is fetched so that its report row names a ROM the source
 # holds.
 
