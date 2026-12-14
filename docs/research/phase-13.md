@@ -1894,8 +1894,12 @@ same picture, in a file of its own that holds only the data,
   of a last frame that still has the default border. When D37 landed
   the bench took the border away on both sides, which left the library
   compared in a state no player has, a black frame (PR #218's review,
-  suggestion 1); the digests of the eleven commercial ROMs, taken that
-  way, were measured again on the maintainer's machine.
+  suggestion 1). The digests of the eleven commercial ROMs, taken that
+  way, were measured again on the maintainer's machine: all eleven
+  still match SameBoy on every frame, and only Tetris's digest moved,
+  since it is the one game of the list that sends no border and so
+  ends with the default one; the other ten end on their own border,
+  under which the default one leaves nothing.
 - The library's state holds the border, so the four committed digests
   of the SGB models' states move (`tests/roms/state.cmake`); the
   format does not.

@@ -304,7 +304,7 @@ gb_sc_sgb_local_picture(wario_blast
 gb_sc_sgb_local_picture(tetris
   "Tetris (W) (V1.1) [!].gb"
   0d6535aef23969c7e5af2b077acaddb4a445b3d0df7bf34c8acef07b51b015c3 6000
-  60055fb95e18ba48)
+  6151b429fb9bd729)
 
 # The held-out six (D24), run at closing ("Held-out run") and gate tests
 # since: each matched
