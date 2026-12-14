@@ -82,11 +82,14 @@ file's header. The script resembles Nintendo's lettering, which a
 copyright licence does not cover; no "Game Boy" lettering goes under it,
 and the maintainer takes that likeness as SameBoy does.
 
-**P2. Files and budget (Q2).** `src/sgb/start.c` with `start.h`: the
-animation's code, the jingle's code and the logo's data, run-length
-packed (a byte holds a value and a run of 1 to 16; SameBoy's logo packs
-into 1,575 bytes, about 160 lines). A strict row of its own in
-`AGENTS.md`. `sgb.c` only calls it where it blacks the screen today.
+**D2. Files and budget (Q2, decided 2026-12-14).** Two files, each with
+a strict row of its own in `AGENTS.md`, as the default border has (D37
+of phase 13): `src/sgb/start.c` with `start.h`, the animation's and the
+jingle's code, 300 lines; and `src/sgb/start_logo.c`, the logo's data
+and nothing else, 250 lines, run-length packed (a byte holds a value and
+a run of 1 to 16; SameBoy's logo packs into 1,575 bytes, about 160
+lines). `sgb.c` only calls `start.c` where it blacks the screen today,
+and its row of 900 does not move.
 
 **P3. The jingle's arithmetic (Q3).** Rewritten in fixed-point integers:
 a constant quarter-sine table, the `pow()` terms as repeated products and
@@ -113,7 +116,6 @@ WAV with no threshold, as phase 8 did for the PCM.
 
 ## Open questions
 
-- Q2. The files and the budget row's figure.
 - Q3. Integers that follow SameBoy's formulas, or something simpler.
 - Q4. The jingle in the library, the output module or the player.
 - Q5. The comparison with SameBoy's logo swapped in.
