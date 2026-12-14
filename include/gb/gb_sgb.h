@@ -21,7 +21,7 @@
  *   - the picture (M7, M8, D8, D20; SameBoy GB_sgb_render(),
  *     Core/sgb.c:584-770): the Game Boy's pixels as the ICD hands them
  *     over, coloured with four palettes and composed in the middle of a
- *     256x224 picture of RGB555 colours, black while the console starts;
+ *     256x224 picture of RGB555 colours, behind a logo while it starts;
  *   - the colours (M5; Pan Docs, "Palette Commands", "Color Attribute
  *     Commands", "MASK_EN"; Core/sgb.c:190-349, 416-418): PAL01, PAL23,
  *     PAL03 and PAL12 set the four palettes, ATTR_BLK, ATTR_LIN, ATTR_DIV
@@ -162,7 +162,7 @@ int gb_sgb_holds_cpu(const gb_sgb_t *s);
 
 /* Nonzero once the console lets the Game Boy's picture and sound
  * through: after the gb_sgb_frame() of the 210th frame, the first whose
- * screen is not black inside the border (D20). Until then a host plays
+ * screen is the Game Boy's inside the border (D20). Until then a host plays
  * silence, as SameBoy renders none of the APU's samples (GB_apu_run(),
  * Core/apu.c:384). */
 int gb_sgb_shows(const gb_sgb_t *s);
@@ -172,7 +172,7 @@ int gb_sgb_shows(const gb_sgb_t *s);
  * callback, since a whole picture's last horizontal reset follows it.
  * Composes the picture into picture, GB_SGB_WIDTH x GB_SGB_HEIGHT
  * colours. A frame with no whole picture, as with the LCD off, shows the
- * last whole one again; the first 209 frames show black (D20). */
+ * last whole one again; the first 209 show the start's logo (start.c). */
 void gb_sgb_frame(gb_sgb_t *s, uint16_t *picture);
 
 /* The border apart from the picture, for a host that shows it around
