@@ -9,7 +9,7 @@ source = "game-boy-test-roms"
 root = "little-things-gb/"
 whole = true
 rows = [
-  { rom = "firstwhite.gb", missing = "not registered" },
+  "firstwhite.gb",
   { rom = "firstwhite.gb", model = "CGB-E", missing = "missing CGB" },
   "tellinglys.gb",
   { rom = "tellinglys.gb", model = "CGB-E", missing = "missing CGB" },

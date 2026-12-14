@@ -35,3 +35,36 @@ gb_rom_test(ashiepaws-bully PHASE 4
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 364
   REFERENCE bully/bully.png PALETTE ${gb_ashiepaws_palette}
   LABELS gate rung8)
+
+# --- scribbltests, for the ashiepaws ROM report ---
+
+# The five scribbltests ROMs of the report (tests/roms/reports/
+# ashiepaws.toml) that have a picture, registered on 2026-12-14 so the
+# report measures them: no gate names them, so they carry no label of
+# their own, as gbmicrotest's (gbmicrotest.cmake). PHASE 4: the PPU, with
+# LY, LYC, STAT and the palettes read and written line by line.
+#
+# Their author verified them on an MGB and a CGB-D (c-sp v7.0,
+# scribbltests/game-boy-test-roms-howto.md), not on a DMG-B, the model the
+# report shows them on: a failure would be compared with SameBoy first
+# (AGENTS.md, "The DMG is a DMG-B"). All five pass, on gb-c's MGB too,
+# measured from the post-boot state and with the boot ROM.
+#
+# From the post-boot state, judged on the last frame of the how-to's
+# budget: 10 frames, 270 for statcount-auto, which runs its own input.
+function(gb_scribbltests name rom reference budget)
+  gb_rom_test(scribbltests-${name} PHASE 4
+    SOURCE game-boy-test-roms
+    ROM scribbltests/${rom}
+    DETECTOR framebuffer STOP frame BUDGET_FRAMES ${budget}
+    REFERENCE scribbltests/${reference}
+    PALETTE ${gb_ashiepaws_palette})
+endfunction()
+
+gb_scribbltests(lycscx lycscx/lycscx.gb lycscx/lycscx-cgb-dmg.png 10)
+gb_scribbltests(lycscy lycscy/lycscy.gb lycscy/lycscy-cgb-dmg.png 10)
+gb_scribbltests(palettely palettely/palettely.gb
+  palettely/palettely-dmg.png 10)
+gb_scribbltests(scxly scxly/scxly.gb scxly/scxly-dmg.png 10)
+gb_scribbltests(statcount-auto statcount/statcount-auto.gb
+  statcount/statcount_auto-cgb-dmg.png 270)
