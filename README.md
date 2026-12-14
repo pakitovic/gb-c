@@ -58,8 +58,8 @@ Advance in GB mode.
 | 10 | Uncommon DMG mappers (MBC1M, MBC30, MMM01, M161, HuC1, HuC3) | Closed |
 | 11 | Save states | Closed |
 | 12 | Models and revisions (MGB, DMG-0, DMG-C) | Closed |
-| 13 | Super Game Boy and SGB2 | In progress |
-| 14 | Game Link | Not started |
+| 13 | Super Game Boy and SGB2 | Closed |
+| 14 | Game Link | In progress |
 | 15–16 | CGB, AGB | Not started |
 | 17–19 | Four Player Adapter, Printer, Camera | Not started |
 | 20–21 | Infrared, CGB mappers | Not started |

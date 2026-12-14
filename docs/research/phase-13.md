@@ -2012,6 +2012,15 @@ lines: `loop/loop.c` 145, `sdl/video.c` 99, `headless.c` 95,
 43, `loop/border.c` 42, `loop/picture.h` 31, `sdl/app.h` 27,
 `sdl/config.c` 24, `sdl/slots.c` 13, and 37 in six other files.
 
+The gate's last line was the maintainer's own: the three models, the
+border, the borrowed border on a DMG model and players 2 to 4 on his
+machine. Every line of the checklist passed on 2026-12-13. Two things
+came out of it: a model picked in the menu takes effect at the next
+reset or the next ROM, as phase 12 built it (`docs/research/phase-12.md`,
+D23), which the checklist's wording had wrong; and Tetris sat in a black
+frame, which the default border replaced before closing (D37, PR #218).
+Phase 13 closed by the maintainer, 2026-12-14.
+
 ## Amendments applied by this change
 
 - `docs/ROADMAP.md`: phase 13 detailed with its scope, deliverables and
@@ -2048,3 +2057,4 @@ lines: `loop/loop.c` 145, `sdl/video.c` 99, `headless.c` 95,
 | D35 | Every difference from SameBoy noted in this dossier is kept, each with its kind, (a) internal to SameBoy or (b) away from both SameBoy and the hardware ("The differences from SameBoy, one at a time"); a colour correction setting for the player is noted for phase 15, and the ICD's pixels handed over one at a time for phase 22 | Maintainer, 2026-12-13 |
 | D36 | The SDL3 frontend's indicative budget is 7,000 lines: the phase added 719 to the 5,961 of phase 12's closing, spread over 18 files | Maintainer, 2026-12-13 |
 | D37 | The library shows a border of its own, the maintainer's, drawn for gb-cycle, until the game sends one, in a file of data with its own row, `src/sgb/default_border.c`, 300 lines; D20's black border is amended, its start is not ("The default border") | Maintainer, 2026-12-13 |
+| — | Phase 13 closed: every gate criterion met, the three models, the border and players 2 to 4 checked on the maintainer's machine; phase 14 active; the held-out tests run as gate tests | Maintainer, 2026-12-14 |

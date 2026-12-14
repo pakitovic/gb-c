@@ -45,7 +45,8 @@ endforeach()
 # run.
 #
 # On the SGB, gate. On the SGB2 and on the PAL SGB, held-out (D24;
-# models.cmake, GB_ROM_MODEL_HELD_OUT).
+# models.cmake, GB_ROM_MODEL_HELD_OUT): disabled until phase 13 closed,
+# gate tests since (phase-13.md, "Held-out run").
 foreach(rom command_mlt_req command_mlt_req_1_incrementing)
   string(REPLACE "_" "-" name "${rom}")
   gb_rom_test(same-suite-sgb-${name} PHASE 13

@@ -4,7 +4,7 @@ Each phase has a scope, deliverables and a **gate**: objective criteria that mus
 
 States: `[ ]` pending · `[~]` in progress · `[x]` closed
 
-> **Active phase: 13.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
+> **Active phase: 14.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
 
 Every phase follows the cycle in `AGENTS.md`: research dossier → development → dossier review → held-out run.
 
@@ -387,7 +387,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 
 ---
 
-## Phase 13 — SGB and SGB2 `[~]`
+## Phase 13 — SGB and SGB2 `[x]`
 
 **Scope:** the Super Game Boy as two parts. The Game Boy part is three models of the core: the SGB on its NTSC and PAL clocks (21,477,272 / 5 and 21,281,370 / 5 Hz) and the SGB2 on 4,194,304 Hz, with their boot ROMs, power-on RAM, post-boot states and every case SameBoy's SGB CPU has apart from its DMG-B (palette and `LCDC` writes in mode 3, no `JOYP` selection delay, the `JOYP` lines driven by the host, the first frame after the LCD turns on, the SGB2's OAM corruption reads; `docs/research/phase-13.md`, M3). The core's SGB is always what SameBoy calls a `NO_SFC` model: it meets its host only through the ICD interface phase 0 reserved (pixel, hreset, vreset, `P1` writes, the joypad lines). The Super NES part is a library outside the core, `src/sgb/`, which does in HLE what SameBoy's `Core/sgb.c` does: the packet wire, the header packets, `MLT_REQ`, palettes, attributes, the transfers, `MASK_EN`, the border and the 256×224 picture (maintainer's decision, 2026-12-12; D18). SameBoy is the oracle of both models, its unverified cases included (D19). The SGB's tests run on the SGB NTSC, not on the SGB2 or PAL (maintainer's decision, 2026-12-11; D3). Left out: `SOUND`, `SOU_TRN`, `DATA_TRN`, `JUMP` and the other commands that need a Super NES, as SameBoy leaves them, and SameBoy's start animation, default border and jingle (D10, D20); until a game sends a border the library shows one of its own, the maintainer's (D37). The SGB2's link connector gets a peer in phase 14; the SGB has none. Research dossier: `docs/research/phase-13.md`.
 
@@ -418,7 +418,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 - [x] Every SGB model: the state round trip of phase 11, core and library, its SHA-256 the same on all seven CI targets; unit tests for the refusal of a state of another model.
 - [x] Every test registered before this phase keeps its verdict, and the committed state digests do not change, but for the nine of the DMG-B whose count of clocks since the last frame moved when the PPU was caught up before every IDU cycle, as SameBoy's (maintainer's decision, 2026-12-12; `docs/research/phase-13.md`, D31).
 - [x] The borrowed border (D25): unit tests for the library's border read apart and its composition around a foreign picture; on D13's border ROM, the border borrowed on the DMG-B is the one SameBoy borrows for its DMG-B (the one the SGB shows, but for the map entries the SGB's picture does not draw, which SameBoy's borrowed drawing takes by their low byte), the picture inside is the DMG-B's own, and the running core's frame and audio hashes are those of the run with "Border" off.
-- [ ] The three models, the border, the borrowed border on a DMG model and players 2 to 4 checked on the maintainer's machine against the dossier's checklist.
+- [x] The three models, the border, the borrowed border on a DMG model and players 2 to 4 checked on the maintainer's machine against the dossier's checklist: every line passed on 2026-12-13; it found the black frame around a game that sends no border, which the library's default border replaced (PR #218; `docs/research/phase-13.md`, D37, "Closing review").
 - [x] Dossier review done, with every difference from SameBoy noted in it decided one at a time by the maintainer (2026-12-13; `docs/research/phase-13.md`, "The differences from SameBoy, one at a time", "Closing review").
 - [x] **Held-out** tests run at the end (D24): Mario's Picross, Street Fighter II, Killer Instinct, Mega Man V, Mole Mania and Space Invaders compared with SameBoy's SGB on the composed picture (local, `skipped` in CI); the state round trip on a ROM outside the gate's list; SameSuite's two `sgb/` ROMs on the SGB2 and on the SGB PAL. Failures are analysed by mechanism; debugged tests become normal gate tests. Thirteen of thirteen passed on the first run; Street Fighter II over three changes of border (`docs/research/phase-13.md`, "Held-out run").
 - [x] `src/sgb/` within its 900 lines and its `state.c` within 150, the joypad, bus, PPU and `state.c` within theirs, and the SDL3 frontend's size reported against its indicative 6,500 (`AGENTS.md`): 880 of 900 and 136 of 150, the default border's file 219 of its 300 (D37), the joypad 248 of 250, the bus 826 of 1,000, the PPU 1,955 of 4,000 and `state.c` 579 of 600 at closing; the frontend 6,680, its figure set to 7,000 (maintainer's decision, 2026-12-13; D36).
