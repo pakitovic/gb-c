@@ -233,3 +233,235 @@ foreach(rom IN LISTS gb_gambatte_out_hex)
     DETECTOR gambatte-hex HEX ${digits} STOP frame BUDGET_FRAMES 349
     ${expect} LABELS held-out)
 endforeach()
+
+# --- The picture tests, for the gambatte ROM report ---
+
+# The ROMs of gambatte's report (tests/roms/reports/gambatte.toml) that
+# Gambatte judges on a DMG by a picture, <ROM>_dmg08.png beside the ROM
+# (testrunner.cpp, main()), registered on 2026-12-14 so the report measures
+# them: no gate names them, so they carry no label of their own, as
+# gbmicrotest's (gbmicrotest.cmake). PHASE 4: they need the PPU alone.
+#
+# From the post-boot state for 15 frames, judged on the last one, as the
+# cheap run of the sound ROMs above. Measured with the boot ROM for 349
+# frames, as Gambatte runs them, every one of the 133 gives the same
+# verdict. The palette is the suite's (c-sp v7.0,
+# gambatte/game-boy-test-roms-howto.md, "Screenshot Colors").
+#
+# Not registered: the report's 18 DMG rows whose ROM has only <ROM>.png
+# (halt/lycint_dmgpalette_during_m3_*, scx_during_m3/old/). Gambatte's
+# runner judges no DMG on that picture, and it is not a DMG's: where a ROM
+# has both, as dmgpalette_during_m3_1.gb, the two differ, and its
+# siblings are <ROM>_gba.png and the double-speed ROMs' pictures. gb-c's
+# picture of each is SameBoy's (below).
+#
+# Known failures, registered EXPECT fail: green while their verdict is
+# fail, red the day they stop failing. Measured on 2026-12-14 against
+# SameBoy ea667ad7 (GB_MODEL_DMG_B): sameboy-compare frames finds no
+# differing frame in 349 frames from power-on on 31 of the 32, so SameBoy
+# fails them as gb-c does. Gambatte's DMG is a DMG-CPU-08 of unknown
+# revision, so a failure SameBoy shares is not read as a gb-c fault
+# (AGENTS.md, "The DMG is a DMG-B").
+#  - bgtiledata_spx08_* and _spx0A_*, bgtilemap_spx0A_* and
+#    scy_during_m3_spx08_2 and _spx0A_* (16): LCDC.4, LCDC.3 and SCY
+#    written in mode 3. All 16 pass on gb-c's DMG-C, whose LCDC first step
+#    carries bits 2, 3, 4 and 6 and whose SCY lands with SCX
+#    (docs/research/phase-12.md, M5, D13): Gambatte's console lands these
+#    writes as the DMG-C does, where the DMG-B follows SameBoy. A revision
+#    difference, explained.
+#  - dmgpalette_during_m3_scx1_4: one pixel, (4,0). It differs from SameBoy
+#    in column 0 only, the first pixel's rule (phase-12.md, D19); with
+#    --skip-columns 1 no frame differs.
+#  - the other seven dmgpalette_during_m3 ROMs (1 to 144 pixels, a BGP
+#    write one column from where the picture has it),
+#    scx_0761c0/scx_during_m3_2 and _3, and the six window/on_screen wxA6
+#    ROMs (the window at WX = $A6 turned off and on again) fail on gb-c's
+#    DMG-0, DMG-C and MGB too. Their mechanism has not been analysed: each
+#    is a known failure only because SameBoy shares it, a difference from
+#    the hardware Gambatte measured and not bookkeeping. They wait for a
+#    research of their own, outside the active phase.
+set(gb_gambatte_picture_known_fail
+  bgtiledata/bgtiledata_spx08_1
+  bgtiledata/bgtiledata_spx08_2
+  bgtiledata/bgtiledata_spx08_3
+  bgtiledata/bgtiledata_spx08_4
+  bgtiledata/bgtiledata_spx0A_1
+  bgtiledata/bgtiledata_spx0A_2
+  bgtiledata/bgtiledata_spx0A_3
+  bgtiledata/bgtiledata_spx0A_4
+  bgtilemap/bgtilemap_spx0A_1
+  bgtilemap/bgtilemap_spx0A_2
+  bgtilemap/bgtilemap_spx0A_3
+  bgtilemap/bgtilemap_spx0A_4
+  dmgpalette_during_m3/dmgpalette_during_m3_3
+  dmgpalette_during_m3/dmgpalette_during_m3_4
+  dmgpalette_during_m3/dmgpalette_during_m3_5
+  dmgpalette_during_m3/dmgpalette_during_m3_scx1_4
+  dmgpalette_during_m3/lycint_dmgpalette_during_m3_3
+  dmgpalette_during_m3/lycint_dmgpalette_during_m3_4
+  dmgpalette_during_m3/scx3/dmgpalette_during_m3_4
+  dmgpalette_during_m3/scx3/dmgpalette_during_m3_5
+  scx_during_m3/scx_0761c0/scx_during_m3_2
+  scx_during_m3/scx_0761c0/scx_during_m3_3
+  scy/scy_during_m3_spx08_2
+  scy/scy_during_m3_spx0A_1
+  scy/scy_during_m3_spx0A_2
+  scy/scy_during_m3_spx0A_3
+  window/on_screen/wxA6_late_we_reenable_1
+  window/on_screen/wxA6_late_we_reenable_2
+  window/on_screen/wxA6_late_we_reenable_3
+  window/on_screen/wxA6_weoff_at_xposA6
+  window/on_screen/wxA6_wy01_weoff_ly02
+  window/on_screen/wxA6_wy01_weoff_ly02_weon_ly60)
+
+# <ROM file>, under gambatte/.
+set(gb_gambatte_picture
+  bgtiledata/bgtiledata_spx08_1.gbc
+  bgtiledata/bgtiledata_spx08_2.gbc
+  bgtiledata/bgtiledata_spx08_3.gbc
+  bgtiledata/bgtiledata_spx08_4.gbc
+  bgtiledata/bgtiledata_spx09_1.gbc
+  bgtiledata/bgtiledata_spx09_2.gbc
+  bgtiledata/bgtiledata_spx09_3.gbc
+  bgtiledata/bgtiledata_spx09_4.gbc
+  bgtiledata/bgtiledata_spx0A_1.gbc
+  bgtiledata/bgtiledata_spx0A_2.gbc
+  bgtiledata/bgtiledata_spx0A_3.gbc
+  bgtiledata/bgtiledata_spx0A_4.gbc
+  bgtiledata/bgtiledata_spx0B_1.gbc
+  bgtiledata/bgtiledata_spx0B_2.gbc
+  bgtiledata/bgtiledata_spx0B_3.gbc
+  bgtiledata/bgtiledata_spx0B_4.gbc
+  bgtilemap/bgtilemap_spx08_1.gbc
+  bgtilemap/bgtilemap_spx08_2.gbc
+  bgtilemap/bgtilemap_spx08_3.gbc
+  bgtilemap/bgtilemap_spx08_4.gbc
+  bgtilemap/bgtilemap_spx09_1.gbc
+  bgtilemap/bgtilemap_spx09_2.gbc
+  bgtilemap/bgtilemap_spx09_3.gbc
+  bgtilemap/bgtilemap_spx09_4.gbc
+  bgtilemap/bgtilemap_spx0A_1.gbc
+  bgtilemap/bgtilemap_spx0A_2.gbc
+  bgtilemap/bgtilemap_spx0A_3.gbc
+  bgtilemap/bgtilemap_spx0A_4.gbc
+  bgtilemap/bgtilemap_spx0B_1.gbc
+  bgtilemap/bgtilemap_spx0B_2.gbc
+  bgtilemap/bgtilemap_spx0B_3.gbc
+  bgtilemap/bgtilemap_spx0B_4.gbc
+  dmgpalette_during_m3/dmgpalette_during_m3_1.gb
+  dmgpalette_during_m3/dmgpalette_during_m3_2.gb
+  dmgpalette_during_m3/dmgpalette_during_m3_3.gb
+  dmgpalette_during_m3/dmgpalette_during_m3_4.gb
+  dmgpalette_during_m3/dmgpalette_during_m3_5.gb
+  dmgpalette_during_m3/dmgpalette_during_m3_scx1_1.gb
+  dmgpalette_during_m3/dmgpalette_during_m3_scx1_4.gb
+  dmgpalette_during_m3/dmgpalette_during_m3_scx2_1.gb
+  dmgpalette_during_m3/lycint_dmgpalette_during_m3_1.gb
+  dmgpalette_during_m3/lycint_dmgpalette_during_m3_2.gb
+  dmgpalette_during_m3/lycint_dmgpalette_during_m3_3.gb
+  dmgpalette_during_m3/lycint_dmgpalette_during_m3_4.gb
+  dmgpalette_during_m3/scx3/dmgpalette_during_m3_1.gb
+  dmgpalette_during_m3/scx3/dmgpalette_during_m3_2.gb
+  dmgpalette_during_m3/scx3/dmgpalette_during_m3_3.gb
+  dmgpalette_during_m3/scx3/dmgpalette_during_m3_4.gb
+  dmgpalette_during_m3/scx3/dmgpalette_during_m3_5.gb
+  scx_during_m3/scx1_scx0_during_m3_1.gbc
+  scx_during_m3/scx2_scx0_during_m3_1.gbc
+  scx_during_m3/scx2_scx1_during_m3_1.gbc
+  scx_during_m3/scx_0060c0/scx_during_m3_1.gbc
+  scx_during_m3/scx_0060c0/scx_during_m3_2.gbc
+  scx_during_m3/scx_0060c0/scx_during_m3_3.gbc
+  scx_during_m3/scx_0060c0/scx_during_m3_4.gbc
+  scx_during_m3/scx_0060c0/scx_during_m3_5.gbc
+  scx_during_m3/scx_0060c0/scx_during_m3_6.gbc
+  scx_during_m3/scx_0063c0/scx_during_m3_1.gbc
+  scx_during_m3/scx_0063c0/scx_during_m3_2.gbc
+  scx_during_m3/scx_0063c0/scx_during_m3_3.gbc
+  scx_during_m3/scx_0063c0/scx_during_m3_4.gbc
+  scx_during_m3/scx_0063c0/scx_during_m3_5.gbc
+  scx_during_m3/scx_0063c0/scx_during_m3_6.gbc
+  scx_during_m3/scx_0360c0/scx_during_m3_1.gbc
+  scx_during_m3/scx_0360c0/scx_during_m3_2.gbc
+  scx_during_m3/scx_0360c0/scx_during_m3_3.gbc
+  scx_during_m3/scx_0360c0/scx_during_m3_4.gbc
+  scx_during_m3/scx_0360c0/scx_during_m3_5.gbc
+  scx_during_m3/scx_0360c0/scx_during_m3_6.gbc
+  scx_during_m3/scx_0363c0/scx_during_m3_1.gbc
+  scx_during_m3/scx_0363c0/scx_during_m3_2.gbc
+  scx_during_m3/scx_0363c0/scx_during_m3_3.gbc
+  scx_during_m3/scx_0363c0/scx_during_m3_4.gbc
+  scx_during_m3/scx_0363c0/scx_during_m3_5.gbc
+  scx_during_m3/scx_0363c0/scx_during_m3_6.gbc
+  scx_during_m3/scx_0367c0/scx_during_m3_1.gbc
+  scx_during_m3/scx_0367c0/scx_during_m3_2.gbc
+  scx_during_m3/scx_0367c0/scx_during_m3_3.gbc
+  scx_during_m3/scx_0367c0/scx_during_m3_4.gbc
+  scx_during_m3/scx_0367c0/scx_during_m3_5.gbc
+  scx_during_m3/scx_0367c0/scx_during_m3_6.gbc
+  scx_during_m3/scx_0761c0/scx_during_m3_1.gbc
+  scx_during_m3/scx_0761c0/scx_during_m3_2.gbc
+  scx_during_m3/scx_0761c0/scx_during_m3_3.gbc
+  scx_during_m3/scx_0761c0/scx_during_m3_4.gbc
+  scx_during_m3/scx_0761c0/scx_during_m3_5.gbc
+  scx_during_m3/scx_0761c0/scx_during_m3_6.gbc
+  scx_during_m3/scx_during_m3_spx0.gbc
+  scx_during_m3/scx_during_m3_spx1.gbc
+  scx_during_m3/scx_during_m3_spx2.gbc
+  scy/scx3/scy_during_m3_1.gbc
+  scy/scx3/scy_during_m3_2.gbc
+  scy/scx3/scy_during_m3_3.gbc
+  scy/scx3/scy_during_m3_4.gbc
+  scy/scx3/scy_during_m3_5.gbc
+  scy/scx3/scy_during_m3_6.gbc
+  scy/scy_during_m3_1.gbc
+  scy/scy_during_m3_2.gbc
+  scy/scy_during_m3_3.gbc
+  scy/scy_during_m3_4.gbc
+  scy/scy_during_m3_5.gbc
+  scy/scy_during_m3_6.gbc
+  scy/scy_during_m3_spx08_1.gbc
+  scy/scy_during_m3_spx08_2.gbc
+  scy/scy_during_m3_spx08_3.gbc
+  scy/scy_during_m3_spx09_1.gbc
+  scy/scy_during_m3_spx09_2.gbc
+  scy/scy_during_m3_spx09_3.gbc
+  scy/scy_during_m3_spx0A_1.gbc
+  scy/scy_during_m3_spx0A_2.gbc
+  scy/scy_during_m3_spx0A_3.gbc
+  scy/scy_during_m3_spx0B_1.gbc
+  scy/scy_during_m3_spx0B_2.gbc
+  scy/scy_during_m3_spx0B_3.gbc
+  window/on_screen/weon_wx18_weoff_weon_wx80.gbc
+  window/on_screen/wx17_weoff_wxA5_weon.gbc
+  window/on_screen/wx17_wxA5.gbc
+  window/on_screen/wxA5_weoff_at_xposA5.gbc
+  window/on_screen/wxA6_3.gbc
+  window/on_screen/wxA6_late_we_reenable_1.gbc
+  window/on_screen/wxA6_late_we_reenable_2.gbc
+  window/on_screen/wxA6_late_we_reenable_3.gbc
+  window/on_screen/wxA6_late_we_reenable_4.gbc
+  window/on_screen/wxA6_scx7.gbc
+  window/on_screen/wxA6_weoff_at_xposA6.gbc
+  window/on_screen/wxA6_wy00.gbc
+  window/on_screen/wxA6_wy01.gbc
+  window/on_screen/wxA6_wy01_weoff_ly02.gbc
+  window/on_screen/wxA6_wy01_weoff_ly02_weon_ly60.gbc
+  window/on_screen/wxA6_wy01_wxA5_ly02.gbc
+  window/on_screen/wxA6_wy01_wxA7_ly02.gbc
+  window/on_screen/wxA6_wy8F.gbc)
+
+foreach(rom IN LISTS gb_gambatte_picture)
+  string(REGEX REPLACE "\\.gbc?$" "" stem "${rom}")
+  string(TOLOWER "${stem}" name)
+  string(REGEX REPLACE "[/_]" "-" name "${name}")
+  set(expect "")
+  if(stem IN_LIST gb_gambatte_picture_known_fail)
+    set(expect EXPECT fail)
+  endif()
+  gb_rom_test(gambatte-${name} PHASE 4
+    SOURCE game-boy-test-roms ROM "gambatte/${rom}"
+    DETECTOR framebuffer STOP frame BUDGET_FRAMES 15
+    REFERENCE "gambatte/${stem}_dmg08.png"
+    PALETTE FFFFFF AAAAAA 555555 000000
+    ${expect})
+endforeach()

@@ -37,3 +37,20 @@ gb_rom_test(little-things-gb-tellinglys PHASE 6
          22282240:up:press 23592960:up:release
          24903680:down:press 26214400:down:release
   LABELS gate)
+
+# firstwhite, for the little-things-gb ROM report (tests/roms/reports/
+# little-things-gb.toml), registered on 2026-12-14 so the report measures
+# it: no gate names it, so it carries no label of its own, as gbmicrotest's
+# (gbmicrotest.cmake). It shows whether the first frame after the LCD is
+# turned on is drawn white, and passes on every console but the Super Game
+# Boy (c-sp v7.0, little-things-gb/game-boy-test-roms-howto.md,
+# "firstwhite"). PHASE 4: the LCD's first frame after it is turned on.
+#
+# From the post-boot state, judged on the last frame of the how-to's half
+# second, 30 frames.
+gb_rom_test(little-things-gb-firstwhite PHASE 4
+  SOURCE game-boy-test-roms
+  ROM little-things-gb/firstwhite.gb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 30
+  REFERENCE little-things-gb/firstwhite-dmg-cgb.png
+  PALETTE ${gb_little_things_palette})
