@@ -130,6 +130,50 @@ gb_persist_state_open(const uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE],
                       const uint8_t **state, size_t *state_size,
                       const uint8_t **host, size_t *host_size);
 
+/* --- Linked session's state -------------------------------------------------
+ * The state of two consoles joined by a cable is one file: a 20-byte
+ * header, the cable's block and then each console's own state file, whole,
+ * with its envelope above, its ROM and an SGB2's host block
+ * (docs/research/phase-14.md, D9, "Step 4 as built"). All integers
+ * little-endian:
+ *
+ *   0   4  magic "GBSL"
+ *   4   4  session version, 1
+ *   8   4  length of the cable's block (gb_link_save_state(), gb/gb_link.h)
+ *   12  4  length of console 0's state file
+ *   16  4  length of console 1's state file
+ *
+ * The cable's block is the link library's, which checks its own version
+ * and length; each console's file is opened with gb_persist_state_open()
+ * against its own ROM. A single console's file keeps its bytes: only a
+ * session's file has this header, and neither reader takes the other's
+ * magic. */
+
+#define GB_PERSIST_SESSION_HEADER_SIZE 20u
+#define GB_PERSIST_SESSION_VERSION     1u
+#define GB_PERSIST_SESSION_CONSOLES    2u
+
+/* Writes the session's header for a cable block of cable_size bytes and
+ * two state files of console_size[0] and console_size[1] bytes into the
+ * first 20 bytes of out. The caller writes the three right after it, in
+ * that order. INVALID_ARGUMENT for NULL pointers, out_size below 20 or a
+ * size that does not fit in 32 bits. */
+gb_persist_status gb_persist_session_header(
+    size_t cable_size, const size_t console_size[GB_PERSIST_SESSION_CONSOLES],
+    uint8_t *out, size_t out_size);
+
+/* Checks the session file of file_size bytes at file and, when it is
+ * good, points *cable at the cable's block and console[i] at each
+ * console's state file inside it, with their lengths. BAD_STATE when the
+ * file is shorter than its header, has another magic or version, or its
+ * length is not the header's plus the three it names; INVALID_ARGUMENT
+ * for NULL pointers. The outputs are written only on success. */
+gb_persist_status
+gb_persist_session_open(const uint8_t *file, size_t file_size,
+                        const uint8_t **cable, size_t *cable_size,
+                        const uint8_t *console[GB_PERSIST_SESSION_CONSOLES],
+                        size_t console_size[GB_PERSIST_SESSION_CONSOLES]);
+
 /* --- Files ---------------------------------------------------------------- */
 
 /* Writes into out the save name of the ROM at rom_path: its file name with

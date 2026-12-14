@@ -341,6 +341,158 @@ static void test_core_state_through_the_envelope(gbt_ctx *t)
     free(memory);
 }
 
+/* --- A linked session's file (docs/research/phase-14.md, D9) ---------------
+ */
+
+#define SESSION GB_PERSIST_SESSION_HEADER_SIZE
+
+/* The layout in gb_persist.h, byte by byte. */
+static void test_session_header_layout(gbt_ctx *t)
+{
+    static const size_t sizes[2] = {0x00012345u, 0x00ABCDEFu};
+    uint8_t out[SESSION + 1u];
+
+    memset(out, 0xEE, sizeof out);
+    GBT_CHECK(t, gb_persist_session_header(7u, sizes, out, sizeof out)
+                     == GB_PERSIST_OK);
+    GBT_CHECK(t, memcmp(out, "GBSL", 4) == 0);
+    GBT_CHECK(t, out[4] == 1 && out[5] == 0 && out[6] == 0 && out[7] == 0);
+    GBT_CHECK(t, out[8] == 7 && out[9] == 0 && out[10] == 0 && out[11] == 0);
+    GBT_CHECK(t, out[12] == 0x45 && out[13] == 0x23 && out[14] == 0x01
+                     && out[15] == 0x00);
+    GBT_CHECK(t, out[16] == 0xEF && out[17] == 0xCD && out[18] == 0xAB
+                     && out[19] == 0x00);
+    GBT_CHECK(t, out[SESSION] == 0xEE);
+}
+
+static void test_session_header_refuses_arguments(gbt_ctx *t)
+{
+    static const size_t sizes[2] = {10u, 20u};
+    uint8_t out[SESSION];
+
+    GBT_CHECK(t, gb_persist_session_header(7u, NULL, out, sizeof out)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+    GBT_CHECK(t, gb_persist_session_header(7u, sizes, NULL, sizeof out)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+    GBT_CHECK(t, gb_persist_session_header(7u, sizes, out, SESSION - 1u)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+#if SIZE_MAX > 0xFFFFFFFFu
+    {
+        static const size_t first[2] = {(size_t)0xFFFFFFFFu + 1u, 20u};
+        static const size_t second[2] = {10u, (size_t)0xFFFFFFFFu + 1u};
+
+        GBT_CHECK(t, gb_persist_session_header((size_t)0xFFFFFFFFu + 1u, sizes,
+                                               out, sizeof out)
+                         == GB_PERSIST_INVALID_ARGUMENT);
+        GBT_CHECK(t, gb_persist_session_header(7u, first, out, sizeof out)
+                         == GB_PERSIST_INVALID_ARGUMENT);
+        GBT_CHECK(t, gb_persist_session_header(7u, second, out, sizeof out)
+                         == GB_PERSIST_INVALID_ARGUMENT);
+    }
+#endif
+}
+
+/* A session of a 3-byte cable block and files of 5 and 9 bytes, the body
+ * 0..16. */
+#define SESSION_FILE (SESSION + 3u + 5u + 9u)
+static void build_session(uint8_t file[SESSION_FILE])
+{
+    static const size_t sizes[2] = {5u, 9u};
+    size_t i;
+
+    if (gb_persist_session_header(3u, sizes, file, SESSION) != GB_PERSIST_OK)
+        abort();
+    for (i = SESSION; i < SESSION_FILE; i++)
+        file[i] = (uint8_t)(i - SESSION);
+}
+
+static void test_session_open_finds_the_three(gbt_ctx *t)
+{
+    uint8_t file[SESSION_FILE];
+    const uint8_t *cable = NULL, *console[2] = {NULL, NULL};
+    size_t cable_size = 0, console_size[2] = {0, 0};
+
+    build_session(file);
+    GBT_CHECK(t, gb_persist_session_open(file, sizeof file, &cable, &cable_size,
+                                         console, console_size)
+                     == GB_PERSIST_OK);
+    GBT_CHECK(t, cable == file + SESSION && cable_size == 3u);
+    GBT_CHECK(t, console[0] == file + SESSION + 3u && console_size[0] == 5u);
+    GBT_CHECK(t, console[1] == file + SESSION + 8u && console_size[1] == 9u);
+}
+
+/* Each refusal leaves the outputs as they were. */
+static void session_refused(gbt_ctx *t, const uint8_t *file, size_t size)
+{
+    const uint8_t *cable = file, *console[2];
+    size_t cable_size = 12345u, console_size[2] = {23456u, 34567u};
+
+    console[0] = console[1] = file;
+    GBT_CHECK(t, gb_persist_session_open(file, size, &cable, &cable_size,
+                                         console, console_size)
+                     == GB_PERSIST_BAD_STATE);
+    GBT_CHECK(t, cable == file && cable_size == 12345u);
+    GBT_CHECK(t, console[0] == file && console[1] == file);
+    GBT_CHECK(t, console_size[0] == 23456u && console_size[1] == 34567u);
+}
+
+static void test_session_open_refuses(gbt_ctx *t)
+{
+    uint8_t rom[DIGEST];
+    uint8_t file[SESSION_FILE + 1u];
+    uint8_t single[HEADER + 20u];
+    const uint8_t *state = NULL, *console[2];
+    size_t size = 0, console_size[2];
+    unsigned field;
+
+    build_session(file);
+    file[SESSION_FILE] = 0;
+    session_refused(t, file, SESSION - 1u);      /* shorter than a header */
+    session_refused(t, file, SESSION_FILE - 1u); /* truncated */
+    session_refused(t, file, SESSION_FILE + 1u); /* bytes after it */
+    file[0] = 'X';
+    session_refused(t, file, SESSION_FILE); /* another magic */
+    build_session(file);
+    file[4] = 2;
+    session_refused(t, file, SESSION_FILE); /* another version */
+    /* Each length a byte too long or too short, and one that would wrap
+     * a 32-bit sum round to the file's size. */
+    for (field = 0; field < 3u; field++) {
+        build_session(file);
+        file[8u + 4u * field]++;
+        session_refused(t, file, SESSION_FILE);
+        file[8u + 4u * field] -= 2u;
+        session_refused(t, file, SESSION_FILE);
+        build_session(file);
+        file[8u + 4u * field + 3u] = 0xFFu;
+        file[8u + 4u * ((field + 1u) % 3u) + 3u] = 0x01u;
+        session_refused(t, file, SESSION_FILE);
+    }
+    GBT_CHECK(t, gb_persist_session_open(NULL, SESSION_FILE, &state, &size,
+                                         console, console_size)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+    GBT_CHECK(t, gb_persist_session_open(file, SESSION_FILE, NULL, &size,
+                                         console, console_size)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+    GBT_CHECK(t, gb_persist_session_open(file, SESSION_FILE, &state, NULL,
+                                         console, console_size)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+    GBT_CHECK(t, gb_persist_session_open(file, SESSION_FILE, &state, &size,
+                                         NULL, console_size)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+    GBT_CHECK(t, gb_persist_session_open(file, SESSION_FILE, &state, &size,
+                                         console, NULL)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+
+    /* Neither reader takes the other's file: a single console's state is
+     * no session, and a session is no single console's state. */
+    rom_digest(rom, 9);
+    build_file(single, rom);
+    session_refused(t, single, sizeof single);
+    build_session(file);
+    expect_refused(t, rom, file, SESSION_FILE, GB_PERSIST_BAD_STATE);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -353,6 +505,11 @@ int main(void)
         {"open host block", test_open_host_block},
         {"core state through the envelope",
          test_core_state_through_the_envelope},
+        {"session header layout", test_session_header_layout},
+        {"session header refuses arguments",
+         test_session_header_refuses_arguments},
+        {"session open finds the three", test_session_open_finds_the_three},
+        {"session open refuses", test_session_open_refuses},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
