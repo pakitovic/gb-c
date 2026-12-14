@@ -19,6 +19,9 @@
 #     [INPUTS <when>:<button>:press|release...]
 #     [EXPECT pass|fail|timeout|hang|skipped]
 #     [EMPTY_CORE] [HASHES]
+#     [SECOND_ROM <path> [SECOND_SOURCE <source> | SECOND_LOCAL]
+#      SECOND_DETECTOR <detector> SECOND_STOP <stop>
+#      [SECOND_<keyword> ...]]
 #     [LABELS <label>...])
 #
 # PHASE is the roadmap phase whose gate needs the test. It is compared with
@@ -86,6 +89,16 @@
 # left to its list, which registers that name itself; a model named in
 # GB_ROM_PENDING_MODELS has every gate test of its own pending. The lists
 # name real models only, never the aliases dmg-a, mgl and sgb-ntsc.
+#
+# SECOND_ROM gives the test a second console (gb-romtest --rom2;
+# docs/research/phase-14.md, D10). Its ROM, model, detector, stop
+# condition, reference and input script take the first console's keywords
+# with SECOND_ before each: SECOND_SOURCE, SECOND_LOCAL, SECOND_SHA256,
+# SECOND_BOOT_ROM, SECOND_MODEL, SECOND_DETECTOR, SECOND_STOP,
+# SECOND_FRAMES_AFTER_STOP, SECOND_MEMORY, SECOND_REFERENCE,
+# SECOND_REFERENCE_SOURCE, SECOND_PALETTE, SECOND_SOUND, SECOND_HEX and
+# SECOND_INPUTS. The budget is the run's, and the test passes when both
+# consoles pass. Such a test takes no MODELS: each console names its own.
 #
 # Every test declares its detector, stop condition and budget; nothing is
 # guessed (D1, D2). PALETTE lists the colours of the reference's shades 0
@@ -163,10 +176,20 @@ set(GB_MODEL_PHASE_sgb2 13)
 # What every tool prints when gb_init() refuses the model it was given.
 set(GB_MODEL_REFUSED "the core does not run the model")
 
+# The second console's keywords: the first's, with SECOND_ before each.
+set(GB_ROM_CONSOLE_ONE ROM SOURCE SHA256 BOOT_ROM MODEL DETECTOR STOP
+  FRAMES_AFTER_STOP REFERENCE REFERENCE_SOURCE SOUND HEX)
+set(GB_ROM_CONSOLE_MULTI MEMORY PALETTE INPUTS)
+list(TRANSFORM GB_ROM_CONSOLE_ONE PREPEND SECOND_
+     OUTPUT_VARIABLE GB_ROM_SECOND_ONE)
+list(TRANSFORM GB_ROM_CONSOLE_MULTI PREPEND SECOND_
+     OUTPUT_VARIABLE GB_ROM_SECOND_MULTI)
+
 function(gb_rom_test name)
-  cmake_parse_arguments(PARSE_ARGV 1 arg "LOCAL;EMPTY_CORE;HASHES"
-    "PHASE;ROM;SOURCE;SHA256;BOOT_ROM;MODEL;DETECTOR;STOP;BUDGET_FRAMES;FRAMES_AFTER_STOP;REFERENCE;REFERENCE_SOURCE;EXPECT;SOUND;HEX"
-    "MEMORY;PALETTE;INPUTS;LABELS;MODELS")
+  cmake_parse_arguments(PARSE_ARGV 1 arg
+    "LOCAL;EMPTY_CORE;HASHES;SECOND_LOCAL"
+    "PHASE;ROM;SOURCE;SHA256;BOOT_ROM;MODEL;DETECTOR;STOP;BUDGET_FRAMES;FRAMES_AFTER_STOP;REFERENCE;REFERENCE_SOURCE;EXPECT;SOUND;HEX;${GB_ROM_SECOND_ONE}"
+    "MEMORY;PALETTE;INPUTS;LABELS;MODELS;${GB_ROM_SECOND_MULTI}")
   if(arg_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR
       "gb_rom_test(${name}): unknown arguments ${arg_UNPARSED_ARGUMENTS}")
@@ -208,6 +231,11 @@ function(gb_rom_test name)
     message(FATAL_ERROR "gb_rom_test(${name}): MODELS repeats the test's "
                         "own model, ${arg_MODEL}")
   endif()
+  if(DEFINED arg_SECOND_ROM AND (arg_MODELS OR arg_HASHES OR arg_EMPTY_CORE))
+    message(FATAL_ERROR "gb_rom_test(${name}): a test with a second console "
+                        "takes no MODELS, HASHES or EMPTY_CORE; each "
+                        "console names its MODEL")
+  endif()
 
   # The test itself, then one more per model of MODELS. _gb_rom_register()
   # reads this function's arg_* variables, so each round sets the few
@@ -248,9 +276,9 @@ function(gb_rom_test name)
   endforeach()
 endfunction()
 
-# Registers one test of gb_rom_test(), whose arg_* variables and base (the
-# name GB_ROM_LONG knows the run by) it reads from its caller.
-function(_gb_rom_register name)
+# The gb-romtest arguments that describe one console, from the arg_*
+# variables of its caller: a test's own, or its SECOND's.
+function(_gb_rom_console_args name out)
   set(root "${GB_ROM_DIR}")
   set(verified OFF)
   if(DEFINED arg_SOURCE)
@@ -274,8 +302,7 @@ function(_gb_rom_register name)
   endif()
   set(args
     --rom "${rom}" --model ${arg_MODEL}
-    --detector ${arg_DETECTOR} --stop ${arg_STOP}
-    --budget-frames ${arg_BUDGET_FRAMES})
+    --detector ${arg_DETECTOR} --stop ${arg_STOP})
   if(arg_SHA256)
     list(APPEND args --rom-sha256 ${arg_SHA256})
   endif()
@@ -357,6 +384,56 @@ function(_gb_rom_register name)
   foreach(input IN LISTS arg_INPUTS)
     list(APPEND args --input ${input})
   endforeach()
+
+  set(${out} ${args} PARENT_SCOPE)
+endfunction()
+
+# The second console's arguments: the SECOND_ keywords, read as the
+# test's own are, with --rom2 in place of --rom.
+function(_gb_rom_second_args name out)
+  foreach(key IN LISTS GB_ROM_CONSOLE_ONE GB_ROM_CONSOLE_MULTI ITEMS LOCAL)
+    if(DEFINED arg_SECOND_${key})
+      set(arg_${key} "${arg_SECOND_${key}}")
+    else()
+      unset(arg_${key})
+    endif()
+  endforeach()
+  foreach(required DETECTOR STOP)
+    if(NOT DEFINED arg_${required})
+      message(FATAL_ERROR "gb_rom_test(${name}): the second console needs "
+                          "SECOND_${required}")
+    endif()
+  endforeach()
+  if(arg_LOCAL AND (DEFINED arg_SOURCE OR NOT arg_SHA256))
+    message(FATAL_ERROR "gb_rom_test(${name}): SECOND_LOCAL takes no "
+                        "SECOND_SOURCE and must give its SECOND_SHA256 "
+                        "(AGENTS.md, rule 10)")
+  endif()
+  if(NOT arg_MODEL)
+    set(arg_MODEL dmg-b)
+  endif()
+  if(NOT arg_MODEL IN_LIST GB_MODELS)
+    message(FATAL_ERROR "gb_rom_test(${name}): SECOND_MODEL '${arg_MODEL}' "
+                        "is not a model (${GB_MODELS})")
+  endif()
+  if(DEFINED arg_FRAMES_AFTER_STOP AND NOT arg_STOP STREQUAL "ed")
+    message(FATAL_ERROR "gb_rom_test(${name}): SECOND_FRAMES_AFTER_STOP "
+                        "needs SECOND_STOP ed")
+  endif()
+  _gb_rom_console_args(${name} args)
+  list(POP_FRONT args)
+  set(${out} --rom2 ${args} PARENT_SCOPE)
+endfunction()
+
+# Registers one test of gb_rom_test(), whose arg_* variables and base (the
+# name GB_ROM_LONG knows the run by) it reads from its caller.
+function(_gb_rom_register name)
+  _gb_rom_console_args(${name} args)
+  list(APPEND args --budget-frames ${arg_BUDGET_FRAMES})
+  if(DEFINED arg_SECOND_ROM)
+    _gb_rom_second_args(${name} second)
+    list(APPEND args ${second})
+  endif()
 
   if(arg_EXPECT)
     list(APPEND args --expect ${arg_EXPECT})

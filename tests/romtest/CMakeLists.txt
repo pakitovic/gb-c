@@ -246,3 +246,63 @@ set(gb_romtest_hash_tests romtest_empty_core_hashes
 set_tests_properties(${gb_romtest_hash_tests}
   PROPERTIES FIXTURES_REQUIRED romtest_nop_rom)
 set_property(TEST ${gb_romtest_hash_tests} APPEND PROPERTY LABELS romtest)
+
+# Two consoles (--rom2; docs/research/phase-14.md, D10). gb_rom_test()
+# keeps the empty core to one console, so these run the tool directly.
+# The empty core's silence passes outaudio and its lack of serial output
+# fails serial, which gives a console of each verdict. The run passes only
+# when both consoles do: --expect must then see fail with a failing
+# console on either side, and pass with two that pass.
+set(gb_romtest_two gb-romtest-empty-core --budget-frames 15)
+set(gb_romtest_passes --detector outaudio --stop frame --sound 0)
+set(gb_romtest_fails --detector serial --stop frame)
+add_test(NAME romtest_two_consoles_pass
+  COMMAND ${gb_romtest_two} --rom "${gb_nop_rom}" ${gb_romtest_passes}
+    --rom2 "${gb_nop_rom}" ${gb_romtest_passes} --expect pass)
+add_test(NAME romtest_two_consoles_second_fails
+  COMMAND ${gb_romtest_two} --rom "${gb_nop_rom}" ${gb_romtest_passes}
+    --rom2 "${gb_nop_rom}" ${gb_romtest_fails} --expect fail)
+add_test(NAME romtest_two_consoles_first_fails
+  COMMAND ${gb_romtest_two} --rom "${gb_nop_rom}" ${gb_romtest_fails}
+    --rom2 "${gb_nop_rom}" ${gb_romtest_passes} --expect fail)
+# Each console's verdict is printed, the second with its own ROM's hash
+# checked.
+add_test(NAME romtest_two_consoles_report_each
+  COMMAND ${gb_romtest_two} --rom "${gb_nop_rom}" ${gb_romtest_passes}
+    --rom2 "${gb_nop_rom}" --rom-sha256 ${gb_nop_rom_sha256}
+    ${gb_romtest_fails})
+set_tests_properties(romtest_two_consoles_report_each PROPERTIES
+  PASS_REGULAR_EXPRESSION
+  "console 1 verdict: pass.*console 2 verdict: fail.*\nverdict: fail")
+add_test(NAME romtest_second_console_rejects_wrong_sha256
+  COMMAND ${gb_romtest_two} --rom "${gb_nop_rom}" ${gb_romtest_passes}
+    --rom2 "${gb_nop_rom}" --rom-sha256
+    0000000000000000000000000000000000000000000000000000000000000000
+    ${gb_romtest_passes})
+set_tests_properties(romtest_second_console_rejects_wrong_sha256 PROPERTIES
+  PASS_REGULAR_EXPRESSION "refusing to use it")
+# Usage errors, never a verdict: a third console, a second one with no
+# detector, and the options that take one console.
+add_test(NAME romtest_rejects_a_third_console
+  COMMAND ${gb_romtest_two} --rom "${gb_nop_rom}" ${gb_romtest_passes}
+    --rom2 "${gb_nop_rom}" ${gb_romtest_passes} --rom2 "${gb_nop_rom}")
+set_tests_properties(romtest_rejects_a_third_console PROPERTIES
+  PASS_REGULAR_EXPRESSION "--rom2 given twice")
+add_test(NAME romtest_second_console_needs_a_detector
+  COMMAND ${gb_romtest_two} --rom "${gb_nop_rom}" ${gb_romtest_passes}
+    --rom2 "${gb_nop_rom}")
+set_tests_properties(romtest_second_console_needs_a_detector PROPERTIES
+  PASS_REGULAR_EXPRESSION "^usage: gb-romtest")
+add_test(NAME romtest_hashes_take_one_console
+  COMMAND ${gb_romtest_two} --rom "${gb_nop_rom}" ${gb_romtest_passes}
+    --hashes --rom2 "${gb_nop_rom}" ${gb_romtest_passes})
+set_tests_properties(romtest_hashes_take_one_console PROPERTIES
+  PASS_REGULAR_EXPRESSION "take one console")
+set(gb_romtest_two_tests romtest_two_consoles_pass
+  romtest_two_consoles_second_fails romtest_two_consoles_first_fails
+  romtest_two_consoles_report_each
+  romtest_second_console_rejects_wrong_sha256
+  romtest_rejects_a_third_console romtest_second_console_needs_a_detector
+  romtest_hashes_take_one_console)
+set_tests_properties(${gb_romtest_two_tests} PROPERTIES
+  FIXTURES_REQUIRED romtest_nop_rom LABELS "phase14;romtest")
