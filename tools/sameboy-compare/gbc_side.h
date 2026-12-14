@@ -62,6 +62,12 @@ void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades);
 gbsc_gbc *gbsc_gbc_new_sgb(rt_model model, const uint8_t *rom, size_t rom_size,
                            const uint8_t *boot_rom, size_t boot_size);
 
+/* The border the library of a side made by gbsc_gbc_new_sgb() shows now,
+ * its own default one until the game sends one (phase-13.md, D37), as
+ * GBSC_BORDER_SIZE bytes: the tiles' bit planes, then the map and the
+ * palettes, each entry low byte first (gb/gb_sgb.h, gb_sgb_border). */
+void gbsc_gbc_border(const gbsc_gbc *g, uint8_t *border);
+
 /* Runs a side made by gbsc_gbc_new_sgb() to its next frame, one the
  * console holds the CPU in or the core's own, and writes the library's
  * 256x224 picture, GB_SGB_WIDTH x GB_SGB_HEIGHT colours. Returns 0, or

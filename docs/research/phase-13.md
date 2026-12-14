@@ -1004,9 +1004,10 @@ step 8 `gb-romtest` holds it too where it hosts the library's picture:
 library as its host, both from power-on, and compares the 256x224
 picture of every frame, SameBoy's 8-bit channels cut back to the five
 bits they came from (colour correction off). SameBoy's start animation
-is not drawn, and its default border is emptied by marking every map
-entry unused (`$0300`, `sgb.c:755`), so SameBoy too shows black where no
-game has drawn. The first 209 frames run and are not compared: SameBoy
+is not drawn, and its default border was emptied by marking every map
+entry unused (`$0300`, `sgb.c:755`), so SameBoy too showed black where no
+game had drawn; since D37 SameBoy is handed gb-c's default border
+instead ("The default border"). The first 209 frames run and are not compared: SameBoy
 fades its animation's buffer there. Registered on the SGB and the SGB2:
 `palette-bgp-1`, `objects-obp0` and `window-lcdc5-1` for 500 frames, and
 `icd-lcd-wait`, whose frames with the LCD off end no picture, for 800.
@@ -1883,11 +1884,18 @@ same picture, in a file of its own that holds only the data,
   `gb_sgb_border_picture()` has nothing to give, so a model that borrows
   a border (D25) still gets none from a game that sends none. The
   game's first border takes its place by the fade of any other.
-- The comparisons with SameBoy keep a black frame on both sides until
-  the game sends a border: the bench takes SameBoy's default border
-  away, as before, and now gb-c's too (`gbc_side.c`), since the two
-  drawings can never match. The digests of the eleven commercial ROMs
-  do not move.
+- The comparisons with SameBoy show the library's border on both sides
+  until the game sends one: the two drawings can never match, so the
+  bench hands gb-c's to SameBoy in place of its own
+  (`gbsc_gbc_border()`, `gbsc_sameboy_new_sgb()`; the two keep a border
+  in the same layout, `Core/sgb.h:8-21`). The picture compared is then
+  the one a player sees, the default border's fade under a game's first
+  border included, and `sameboy_picture_sgb-palettes` pins the digest
+  of a last frame that still has the default border. When D37 landed
+  the bench took the border away on both sides, which left the library
+  compared in a state no player has, a black frame (PR #218's review,
+  suggestion 1); the digests of the eleven commercial ROMs, taken that
+  way, were measured again on the maintainer's machine.
 - The library's state holds the border, so the four committed digests
   of the SGB models' states move (`tests/roms/state.cmake`); the
   format does not.

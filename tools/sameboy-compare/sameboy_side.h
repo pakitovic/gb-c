@@ -100,13 +100,19 @@ int gbsc_sameboy_next(void *ctx, gbsc_entry *out);
  * budget. */
 int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades);
 
+/* A border as the two sides hand it over: 256 tiles of 8x8 pixels in
+ * four bit planes, then a map of 32x32 entries and four palettes of 16
+ * colours, each entry low byte first (gbc_side.h, gbsc_gbc_border()). */
+#define GBSC_BORDER_SIZE 0x2880u
+
 /* The comparison of an SGB's composed picture (main.c, picture;
  * docs/research/phase-13.md, D12): SameBoy's HLE model of model, an SGB,
- * with its default border emptied to black (D20) and no colour
- * correction. NULL for another model or if out of memory. */
+ * with border, gb-c's default one, in place of its own default border
+ * (D20, D37) and no colour correction. NULL for another model or if out
+ * of memory. */
 gbsc_sameboy *gbsc_sameboy_new_sgb(rt_model model, const uint8_t *boot_rom,
                                    size_t boot_size, const uint8_t *rom,
-                                   size_t rom_size);
+                                   size_t rom_size, const uint8_t *border);
 
 /* The border SameBoy borrows for rom on a DMG-B with its border mode
  * "always" (GB_borrow_sgb_border(), Core/gb.c:276-314, drawn by
