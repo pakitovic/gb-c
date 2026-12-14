@@ -371,12 +371,12 @@ The two calls may be made on a core from inside another core's callback:
 that core is between two instructions, not running. Names are settled
 when the code starts.
 
-### D5. The byte callback goes (proposed)
+### D5. The byte callback goes (Q4, decided)
 
 `serial_byte` is removed. Its return value replacing `SB` is not hardware
 and makes a docboy ROM fail (above). `gb-romtest`'s `serial` detector
 gathers the bytes from `serial_bit_start`, in the benches' shared code.
-The API is 0.x.
+The API is 0.x. Maintainer's decision, 2026-12-14.
 
 ### D6. The cable and the session are a library outside the core (Q3, decided)
 
@@ -472,7 +472,7 @@ library, 400 lines. `state.c` is not touched (D9).
   (M3). Decided: dropped, as SameBoy's.
 - **Q3.** Where the cable and the session live (D6). Decided: a library
   of its own, `src/link/`.
-- **Q4.** The byte callback (D5).
+- **Q4.** The byte callback (D5). Decided: removed.
 - **Q5.** The SDL3 player's link session (D12).
 - **Q6.** The commercial ROMs and the held-out tests.
 - **Q7.** The SGB2 and the models that may be linked (D8).
@@ -488,3 +488,4 @@ library, 400 lines. `state.c` is not touched (D9).
 | 2026-12-14 | Q1: the cores meet at every instruction, as SameBoy's (D7) | Maintainer |
 | 2026-12-14 | Q2: an external pulse with `SC` bit 7 clear is dropped, as SameBoy's (M3) | Maintainer |
 | 2026-12-14 | Q3: the cable and the session are a library outside the core, `src/link/` (D6) | Maintainer |
+| 2026-12-14 | Q4: the byte callback `serial_byte` is removed (D5) | Maintainer |
