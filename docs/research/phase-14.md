@@ -439,8 +439,17 @@ block, taken between two instructions of the session.
 Gate: docboy `serial/` (75 single-console ROMs) and `interrupts/serial_*`
 (8), with `serial_abort_to_81_sc_round1` registered `EXPECT fail` as
 SameBoy fails it; docboy's two-player pair with `SC` = `$80`; the pair
-with `SC` = `$00` registered `EXPECT fail` (Q2). Mooneye `boot_sclk_align` stays. The
-commercial ROMs and the held-out are Q6.
+with `SC` = `$00` registered `EXPECT fail` (Q2). Mooneye `boot_sclk_align` stays. Commercial ROMs (Q6; maintainer's decision, 2026-12-14), local, `skipped`
+in CI, both pictures compared frame by frame with two linked SameBoys
+under the same rule, each side with its own input script and a frame count
+fixed when measured:
+
+- Gate: Tetris and Dr. Mario in their two-player modes, and a trade
+  between Pokémon Roja and Pokémon Azul, the case the maintainer saw fail
+  in gb-cycle. The trade starts from two `.sav` files the maintainer
+  provides, since the Cable Club cannot be reached from a new game.
+- Held-out: Tennis, F-1 Race (its two-player mode by cable), Street
+  Fighter II, Wario Blast and Faceball 2000.
 
 ### D12. The SDL3 player: two windows, in a second part (Q5, decided)
 
@@ -493,7 +502,7 @@ library, 400 lines. `state.c` is not touched (D9).
 - **Q4.** The byte callback (D5). Decided: removed.
 - **Q5.** The SDL3 player's link session (D12). Decided: two windows, in
   a second part of the phase.
-- **Q6.** The commercial ROMs and the held-out tests.
+- **Q6.** The commercial ROMs and the held-out tests. Decided (D11).
 - **Q7.** The SGB2 and the models that may be linked (D8).
 - **Q8.** Save states and rewind in a linked session (D9).
 
@@ -508,4 +517,5 @@ library, 400 lines. `state.c` is not touched (D9).
 | 2026-12-14 | Q2: an external pulse with `SC` bit 7 clear is dropped, as SameBoy's (M3) | Maintainer |
 | 2026-12-14 | Q3: the cable and the session are a library outside the core, `src/link/` (D6) | Maintainer |
 | 2026-12-14 | Q4: the byte callback `serial_byte` is removed (D5) | Maintainer |
+| 2026-12-14 | Q6: gate Tetris, Dr. Mario and a Pokémon Roja with Azul trade; held-out Tennis, F-1 Race, Street Fighter II, Wario Blast, Faceball 2000 (D11) | Maintainer |
 | 2026-12-14 | Q5: two windows, the focused one takes the usual controls, a setting assigns controls to players; the phase in two parts, the player second (D12) | Maintainer |
