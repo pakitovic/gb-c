@@ -1,10 +1,11 @@
 # The Super Game Boy's start: animation and jingle
 
-Status: **draft, questions open**. A task of its own beside phase 14,
+Status: **reviewed by the maintainer** (Q1–Q6 decided, 2026-12-14); no
+code yet. A task of its own beside phase 14,
 with the maintainer's permission (2026-12-14). It reverses D20 of
 `docs/research/phase-13.md`, which kept SameBoy's timing of the start and
 none of its artwork: once decided, D20 and difference 9 of that dossier
-are amended from here.
+are amended when the code lands.
 
 SameBoy is read at its pinned commit, `ea667ad7`.
 
@@ -117,10 +118,34 @@ envelope (silent before frame 0 and after 200, a new note every three
 frames from 64, the sweep gone at 120), and a measure against SameBoy's
 WAV with no threshold, as phase 8 did for the PCM.
 
-## Open questions
+**D6. Save states (Q6, decided 2026-12-14).** The jingle's phases, its
+filter's last sample and its noise source are members of `gb_sgb_t` and
+go into the library's state, so a state loaded or a rewind taken during
+the start goes on with the jingle where it was, and the round trip of
+phase 11 holds there. The library's state version becomes 2 and the
+three committed digests of the SGB models change. SameBoy keeps them
+outside its saved state and restarts the phases; kind **(a)**, its
+bookkeeping.
 
-- Q6. Save states: the jingle's phases in the library's state (the
-  digests of the SGB models change) or outside it, as SameBoy's.
+## Steps
+
+Each is a pull request with its independent review, test first.
+
+1. **The picture.** `start_logo.c` (the data and a unit test of its size
+   and range), `start.c`'s animation behind `gb_sgb_frame()`, the two
+   budget rows in `AGENTS.md`, the bench's build with SameBoy's logo and
+   `hide_screen()` removed, so `sameboy_picture` compares the 210 frames
+   and is red before the code. A committed hash of a few frames of gb-c's
+   own logo. The headless frame hashes of the SGB models move.
+2. **The jingle.** `start.c`'s synthesis in integers, its state in
+   `gb_sgb_t` and in `state.c` (version 2, new digests), the call the
+   loop and the headless mode use in place of silence, unit tests of the
+   envelope and of the round trip cut during the start, and the measure
+   against SameBoy's WAV recorded here.
+3. **Closing.** D20 and difference 9 of `docs/research/phase-13.md` and
+   the ROADMAP's phase 13 text amended; the start seen and heard on the
+   maintainer's machine on the three SGB models, with and without the
+   border.
 
 ## Licence
 
