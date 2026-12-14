@@ -47,11 +47,12 @@
  *     [--input-file FILE] [--output PREFIX]
  * SameBoy's HLE Super Game Boy against gb-c's core with the library
  * src/sgb/ as its host, both from power-on: the composed 256x224 picture
- * of every frame, in 15-bit colours. SameBoy's start animation is left
- * out and its default border is replaced by gb-c's, so both show that
- * border around the screen until the game sends one; in the 209 frames
- * the screen is hidden for only that border is compared (phase-13.md,
- * D12, D20, D37, "Step 6 as built"). With --output the last
+ * of every frame, in 15-bit colours. SameBoy's default border is
+ * replaced by gb-c's, so both show that border around the screen until
+ * the game sends one, and gb-c's logo by SameBoy's (sameboy_logo.c), so
+ * both draw the same animation in the 209 frames the screen is hidden
+ * for (phase-13.md, D12, D37, "Step 6 as built"; sgb-start.md, D5). With
+ * --output the last
  * frame run, the differing one if one differs, is written from both as
  * PREFIX-sameboy.ppm and PREFIX-gb-c.ppm, to see where a script has
  * taken a game.
@@ -739,21 +740,6 @@ static int run_frames(const options *o)
 #define PICTURE_WIDTH  256u
 #define PICTURE_HEIGHT 224u
 #define PICTURE_PIXELS (PICTURE_WIDTH * PICTURE_HEIGHT)
-/* The frames an SGB hides its screen for (docs/research/phase-13.md,
- * D20): SameBoy draws its own animation there, gb-c black, so in them
- * only the border around the screen is compared, which both show from
- * the first frame (Core/sgb.c:719). */
-#define PICTURE_HIDDEN 209u
-
-/* Blacks the screen out of a hidden frame's picture. */
-static void hide_screen(uint16_t *px)
-{
-    unsigned y;
-
-    for (y = 40u; y < 40u + 144u; y++)
-        memset(&px[y * PICTURE_WIDTH + 48u], 0, 160u * sizeof *px);
-}
-
 /* Prints the first pixels that differ, each with both colours. */
 static void show_picture_diff(const uint16_t *sb, const uint16_t *gc)
 {
@@ -809,7 +795,7 @@ static uint64_t picture_digest(const uint16_t *px)
 
 /* picture: SameBoy's HLE SGB against gb-c's core with the Super Game Boy
  * library, both from power-on, on the composed 256x224 picture of every
- * frame, the hidden ones without their screen. */
+ * frame, the start's animation included. */
 static int run_picture(const options *o)
 {
     uint8_t *boot = NULL, *rom = NULL;
@@ -868,10 +854,6 @@ static int run_picture(const options *o)
                     f);
             rc = EXIT_USAGE;
             break;
-        }
-        if (f < PICTURE_HIDDEN) {
-            hide_screen(sb_px);
-            hide_screen(gc_px);
         }
         if (memcmp(sb_px, gc_px, PICTURE_PIXELS * sizeof *sb_px) != 0) {
             printf("frame %" PRIu64 " differs\n", f);

@@ -11,6 +11,7 @@
 #include "gb/gb_sgb.h"
 
 #include "default_border.h"
+#include "start.h"
 
 #include <string.h>
 
@@ -63,7 +64,7 @@
 /* The start (M8, D20; SameBoy counts from -10, Core/gb.c:1755): the CPU
  * is held for 106 frames (:1197, intro_animation < 96), and the screen is
  * hidden until the 210th (GB_SGB_INTRO_ANIMATION_LENGTH, Core/sgb.c:588,
- * 667), black where SameBoy draws its own animation. */
+ * 667), behind the start's animation (start.c). */
 #define START_HELD  106u
 #define START_SHOWN 210u
 
@@ -648,7 +649,7 @@ void gb_sgb_frame(gb_sgb_t *s, uint16_t *picture)
         s->border = s->pending;
     memset(picture, 0, GB_SGB_WIDTH * GB_SGB_HEIGHT * sizeof *picture);
     /* The start hides the screen, not the border, which is drawn with no
-     * fade around the animation SameBoy has there (sgb.c:667, 719). */
+     * fade around the start's animation (sgb.c:667, 719). */
     y = s->start < START_SHOWN || s->mask == MASK_BLACK ? ~0u : 0u;
     for (; y < GB_SGB_SCREEN_HEIGHT; y++) {
         uint16_t *out = &picture[(GB_SGB_TOP + y) * GB_SGB_WIDTH + GB_SGB_LEFT];
@@ -662,6 +663,8 @@ void gb_sgb_frame(gb_sgb_t *s, uint16_t *picture)
             out[x] = s->palettes[c] & 0x7FFFu; /* 15 bits (sgb.c:656) */
         }
     }
+    if (s->start < START_SHOWN)
+        gb_sgb_start_picture((int)s->start - 10, picture);
     draw_border(s, &s->border, picture, dim, 0);
 }
 
