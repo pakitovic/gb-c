@@ -1,0 +1,123 @@
+# The Super Game Boy's start: animation and jingle
+
+Status: **draft, questions open**. A task of its own beside phase 14,
+with the maintainer's permission (2026-12-14). It reverses D20 of
+`docs/research/phase-13.md`, which kept SameBoy's timing of the start and
+none of its artwork: once decided, D20 and difference 9 of that dossier
+are amended from here.
+
+SameBoy is read at its pinned commit, `ea667ad7`.
+
+## What a console does, and what SameBoy does
+
+A Super Game Boy shows its own logo and plays a jingle while it starts;
+both are the Super NES program's, Nintendo's work, and neither can be
+shipped. SameBoy's HLE plays an imitation of its own: for the 210 frames
+of the start (`intro_animation` from -10 to 200, `Core/gb.c:1755`) it
+draws a logo of its author's on the 160×144 screen and synthesises a
+jingle. gb-c shows a black screen inside the border and plays silence
+(D20, D38).
+
+### The animation (`render_boot_animation()`, `Core/sgb.c:523-582`)
+
+- The data, `Core/graphics/sgb_animation_logo.inc`: 160×56 bytes (8,960),
+  each a value from 0 to 15, drawn in the middle 56 rows of the screen.
+  Measured: 0 is the background (6,206 pixels); 1 and 2 are the word
+  "SAMEBOY" in two shades (2,108); 3 to 15 are the word "Super" in script,
+  numbered in the order a pen would write it (646).
+- Each frame builds six colours. Values 1 and 2 are RGB555 `$14A5` and
+  `$54E0`, less a fade that is 32 until frame 48 and falls to 0 by frame
+  80, so the word rises out of black. A value `v` from 3 on is compared
+  with `n = intro_animation / 2`: `v == n - 3` draws `$0009`,
+  `v == n - 4` draws `$0011`, `v < n - 4` draws `$0019` and a later value
+  draws black, so the script is written from dark red to red, two frames
+  a step. In the last 32 frames everything fades to black.
+- No state but the frame count, which the library already has
+  (`gb_sgb_t.start`). The frames before 0 (count < 0) draw the frame-0
+  picture: black.
+
+### The jingle (`render_jingle()`, `Core/sgb.c:823-945`)
+
+- Each frame it pushes `sample_rate / frame_rate` samples straight to the
+  host's sample callback; the APU renders nothing until the start ends
+  (`Core/apu.c:384`).
+- Two parts. A chord: seven notes (B♭4 to G6), one more every three
+  frames from frame 64, each a four-operator FM voice, the whole chord
+  fading with the cube of the frames left after frame 100. A sweep, until
+  frame 120: an FM tone plus noise from `GB_random32()`, through a
+  one-pole low-pass whose cutoff and pitch double every 20 and 40 frames.
+- It is written in `double`, with `sin()`, `pow()`, `floor()` and a
+  lazily built static sine table (global state). Its state, nine doubles,
+  lives outside SameBoy's saved state (`Core/gb.h:818-820`), so a state
+  loaded during the start plays a jingle that restarts its phases.
+- It depends on the host's sample rate, and it halves its own rate when a
+  frame holds more than 2,048 samples.
+
+## What it touches in gb-c
+
+- `src/sgb/sgb.c` with its header has 882 of 900 strict lines. The
+  animation's code is about 45 lines and its data 8,960 bytes; the jingle
+  about 100 lines in SameBoy.
+- The library has no sample rate and no audio. The loop
+  (`src/frontends/sdl3/loop/loop.c`) holds the CPU while
+  `gb_sgb_holds_cpu()` and writes silence until `gb_sgb_shows()`.
+- `tools/sameboy-compare picture` blacks the screen out of both pictures
+  for the first 209 frames (`hide_screen()`), and compares only the
+  border there.
+- The headless tests' frame and audio hashes of the SGB models cover the
+  start, so they change. The state digests change only if the jingle's
+  state enters the library's state.
+- Rule 1 to 6 of the portability rules bind the library as they bind the
+  core: integer arithmetic, no global state, no `double`.
+
+## Proposals (each waits for its question)
+
+**P1. The logo (Q1).** A drawing of gb-c's own in SameBoy's layout: 160
+columns, values 0 to 15, a still part (1, 2) and a written part (3 to
+15). No "Super Game Boy" lettering, Nintendo's mark.
+
+**P2. Files and budget (Q2).** `src/sgb/start.c` with `start.h`: the
+animation's code, the jingle's code and the logo's data, run-length
+packed (a byte holds a value and a run of 1 to 16; SameBoy's logo packs
+into 1,575 bytes, about 160 lines). A strict row of its own in
+`AGENTS.md`. `sgb.c` only calls it where it blacks the screen today.
+
+**P3. The jingle's arithmetic (Q3).** Rewritten in fixed-point integers:
+a constant quarter-sine table, the `pow()` terms as repeated products and
+shifts, and a noise source held in the library's own state. It cannot be
+SameBoy's sample for sample: SameBoy's own output depends on `double`
+rounding and on the state of its global random source. Kind **(a)**: an
+artefact of how SameBoy computes its imitation; neither is the console's
+jingle.
+
+**P4. Where the sound lives (Q4).** In the library: one call fills a
+buffer of the frame's samples at the rate the caller gives, and the loop
+writes them where it writes silence today. The output module
+(`src/audio/`) is not touched: the jingle is not the Game Boy's sound.
+
+**P5. How it is compared (Q5).** The picture, pixel for pixel: the bench
+builds the library with SameBoy's logo in place of gb-c's (a second
+build of `start.c`'s data, read from the fetched tree, never committed),
+so `hide_screen()` goes and all 210 frames of the start are compared.
+gb-c's own logo is data, checked by a unit test of its size and range and
+by a committed hash of a few frames. The jingle: unit tests of its
+envelope (silent before frame 0 and after 200, a new note every three
+frames from 64, the sweep gone at 120), and a measure against SameBoy's
+WAV with no threshold, as phase 8 did for the PCM.
+
+## Open questions
+
+- Q1. The logo: who draws it, and what it says.
+- Q2. The files and the budget row's figure.
+- Q3. Integers that follow SameBoy's formulas, or something simpler.
+- Q4. The jingle in the library, the output module or the player.
+- Q5. The comparison with SameBoy's logo swapped in.
+- Q6. Save states: the jingle's phases in the library's state (the
+  digests of the SGB models change) or outside it, as SameBoy's.
+
+## Licence
+
+SameBoy is under the Expat licence (`LICENSE`, © 2015-2026 Lior
+Halphon). Code rewritten from it carries that notice in the file's
+header, as the licence asks of "substantial portions". Its logo is not
+used outside the bench's build.
