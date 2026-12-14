@@ -442,10 +442,26 @@ SameBoy fails it; docboy's two-player pair with `SC` = `$80`; the pair
 with `SC` = `$00` registered `EXPECT fail` (Q2). Mooneye `boot_sclk_align` stays. The
 commercial ROMs and the held-out are Q6.
 
-### D12. The SDL3 player (proposed; Q5)
+### D12. The SDL3 player: two windows, in a second part (Q5, decided)
 
-A second ROM opened as "player 2" in the same window, the two pictures
-side by side, each console with its own input. Its shape is Q5.
+Maintainer's decision, 2026-12-14. Each linked console has a window of its
+own, as SameBoy's Cocoa frontend gives each a document, and each opens its
+own ROM: the two games often differ (two Pokémon versions). One window
+with both pictures was tried in gb-cycle and was confusing. The window
+that has the focus takes the usual controls (the keyboard or the first
+gamepad), so a trade is played by switching windows, and a setting assigns
+a control (keyboard, gamepad 1 to 4) to each player for games both play at
+once; phase 13's players 2 to 4 of the SGB move to the same setting.
+Phase 17 chooses again between one window and several, since its four
+consoles always run the same ROM.
+
+This is a large change to a player built around one core and one window,
+so the phase has two parts with one gate. The first is the link itself,
+judged by the benches and the headless mode (steps 1 to 4 of D14). The
+second is the player (step 5). Its details (the windows, the focus, the
+sound of two consoles, pause, rewind and the slots of a session, the
+controls setting) are written as an addendum to this dossier, with its own
+questions, once the first part is merged and the library can be read.
 
 ### D13. Budgets
 
@@ -459,8 +475,10 @@ library, 400 lines. `state.c` is not touched (D9).
 2. The core: the bit endpoint, the external clock, the byte callback
    removed.
 3. The library: cable and session.
-4. Save states and rewind of a session.
-5. The SDL3 player and the headless mode.
+4. Save states of a session, and the headless mode with two consoles.
+   Here the first part ends.
+5. Second part: the addendum of D12, then the SDL3 player with its two
+   windows and the controls setting.
 6. Closing: commercial ROMs, the speed read on the maintainer's machine,
    dossier review, held-out.
 
@@ -473,7 +491,8 @@ library, 400 lines. `state.c` is not touched (D9).
 - **Q3.** Where the cable and the session live (D6). Decided: a library
   of its own, `src/link/`.
 - **Q4.** The byte callback (D5). Decided: removed.
-- **Q5.** The SDL3 player's link session (D12).
+- **Q5.** The SDL3 player's link session (D12). Decided: two windows, in
+  a second part of the phase.
 - **Q6.** The commercial ROMs and the held-out tests.
 - **Q7.** The SGB2 and the models that may be linked (D8).
 - **Q8.** Save states and rewind in a linked session (D9).
@@ -489,3 +508,4 @@ library, 400 lines. `state.c` is not touched (D9).
 | 2026-12-14 | Q2: an external pulse with `SC` bit 7 clear is dropped, as SameBoy's (M3) | Maintainer |
 | 2026-12-14 | Q3: the cable and the session are a library outside the core, `src/link/` (D6) | Maintainer |
 | 2026-12-14 | Q4: the byte callback `serial_byte` is removed (D5) | Maintainer |
+| 2026-12-14 | Q5: two windows, the focused one takes the usual controls, a setting assigns controls to players; the phase in two parts, the player second (D12) | Maintainer |
