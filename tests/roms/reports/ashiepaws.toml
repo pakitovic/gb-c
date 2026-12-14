@@ -38,7 +38,7 @@ rows = [
   { rom = "scxly/scxly.gb", model = "CGB-D", missing = "missing CGB" },
   { rom = "statcount/statcount-auto.gb", missing = "not registered" },
   { rom = "statcount/statcount-auto.gb", model = "CGB-D", missing = "missing CGB" },
-  { rom = "fairylake/fairylake.gb", disabled = true, comment = "disabled in gb-cycle's list" },
-  { rom = "statcount/statcount.gb", disabled = true, comment = "disabled in gb-cycle's list" },
-  { rom = "winpos/winpos.gb", disabled = true, comment = "disabled in gb-cycle's list" },
+  { rom = "fairylake/fairylake.gb", disabled = true, comment = "a work-in-progress demo; c-sp v7.0 ships no reference picture for it" },
+  { rom = "statcount/statcount.gb", disabled = true, comment = "interactive; c-sp v7.0 ships no reference picture for it, and statcount-auto is its automated form" },
+  { rom = "winpos/winpos.gb", disabled = true, comment = "an interactive tool that places the window; c-sp v7.0 ships no reference picture for it" },
 ]
