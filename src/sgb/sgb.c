@@ -10,6 +10,8 @@
  */
 #include "gb/gb_sgb.h"
 
+#include "default_border.h"
+
 #include <string.h>
 
 #define PACKET_BITS (GB_SGB_PACKET_SIZE * 8u)
@@ -107,15 +109,12 @@ static const struct {
 
 void gb_sgb_reset(gb_sgb_t *s)
 {
-    unsigned i;
-
     memset(s, 0, sizeof *s);
     s->players = 1u;
     memcpy(s->palettes, built_in[0], sizeof built_in[0]);
-    /* No border until the game sends one (D20): every map entry is one
-     * SameBoy does not draw, bits 9-8 set (Core/sgb.c:755). */
-    for (i = 1u; i < 0x800u; i += 2u)
-        s->border.data[i] = 0x03u;
+    /* The library's own border until the game sends one (D37), as
+     * SameBoy loads its own (GB_sgb_load_default_data(), Core/sgb.c). */
+    gb_sgb_default_border(&s->border);
 }
 
 /* The header is complete (Core/sgb.c:169-180): a cartridge that does not

@@ -95,6 +95,18 @@ static uint8_t idle_lines(gb_sgb_t *s)
     return gb_sgb_joyp_write(s, IDLE);
 }
 
+/* Takes the library's own border away, as the black the tests of a
+ * game's border start from: every map entry one that is not drawn
+ * (Core/sgb.c:755). */
+static void no_border(gb_sgb_t *s)
+{
+    unsigned i;
+
+    memset(&s->border, 0, sizeof s->border);
+    for (i = 1u; i < 0x800u; i += 2u)
+        s->border.data[i] = 0x03u;
+}
+
 /* After a reset one controller answers: all lines high with no row or no
  * button (Core/joypad.c:98-105; Core/gb.c:1757, player_count = 1). */
 static void test_reset(gbt_ctx *t)
@@ -454,13 +466,15 @@ static void test_start(gbt_ctx *t)
 
 /* The four shades take the colours of the palette the console starts
  * with (built_in_palettes, Core/sgb.c:75-78, 816-819; :676-680), in the
- * middle of a black 256x224 picture (D20). */
+ * middle of a 256x224 picture that is black with the library's border
+ * taken away (D20). */
 static void test_picture(gbt_ctx *t)
 {
     gb_sgb_t s;
     size_t p, outside = 0u;
 
     started(&s);
+    no_border(&s);
     send_picture(&s, 0u);
     GBT_CHECK(t, at(0u, 0u) == 0x67BFu);
     GBT_CHECK(t, at(159u, 1u) == 0x265Bu);
@@ -876,6 +890,7 @@ static void test_mask(gbt_ctx *t)
     gb_sgb_t s;
 
     coloured(&s);
+    no_border(&s);
     send_command(&s, 0xB9u, 0x01u);
     send_flat(&s, 2u);
     GBT_CHECK(t, at(0u, 0u) == 0x0001u);
@@ -1174,12 +1189,63 @@ static void send_test_border(gb_sgb_t *s)
     send_data(s); /* read: 105 frames to go */
 }
 
+/* Until a game sends a border the library shows its own (D20 as amended,
+ * D37; SameBoy's GB_sgb_load_default_data(), Core/sgb.c, loads its
+ * author's): the tables of src/sgb/default_border.c, held to their
+ * digest (FNV-1a, 64 bits, of the tiles and then the map and palettes).
+ * It is drawn around the screen and leaves the screen alone; it is not a
+ * border the game sent, so nothing is changing and none is there to
+ * borrow; and the first border of the game takes its place by the fade
+ * of any other. */
+static void test_default_border(gbt_ctx *t)
+{
+    gb_sgb_t s;
+    uint64_t h = UINT64_C(0xCBF29CE484222325);
+    unsigned i;
+    size_t p;
+
+    gb_sgb_reset(&s);
+    for (p = 0; p < sizeof s.border.tiles; p++)
+        h = (h ^ s.border.tiles[p]) * UINT64_C(0x100000001B3);
+    for (p = 0; p < sizeof s.border.data; p++)
+        h = (h ^ s.border.data[p]) * UINT64_C(0x100000001B3);
+    GBT_CHECK(t, h == UINT64_C(0x9F4BF0A35DAA2546));
+    GBT_CHECK(t, !gb_sgb_border_changing(&s));
+    /* Not a border the game sent: none is coming, so none to borrow. */
+    for (h = 0, p = 0; p < sizeof s.pending.tiles; p++)
+        h |= s.pending.tiles[p];
+    for (p = 0; p < sizeof s.pending.data; p++)
+        h |= s.pending.data[p];
+    GBT_CHECK(t, h == 0u);
+
+    coloured(&s);
+    gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, whole_at(0u, 0u) == 0x62D8u); /* the case */
+    GBT_CHECK(t, whole_at(255u, 223u) == 0x62D8u);
+    GBT_CHECK(t, whole_at(20u, 60u) == 0x20C6u); /* the bezel */
+    GBT_CHECK(t, at(0u, 0u) == 0x0001u);         /* the screen */
+    GBT_CHECK(t, at(159u, 143u) == 0x0001u);
+    GBT_CHECK(t, !gb_sgb_border_changing(&s));
+
+    send_test_border(&s);
+    for (i = 0; i < 40u; i++)
+        gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, whole_at(0u, 0u) == 0x62D8u); /* still whole */
+    for (i = 0; i < 32u; i++)
+        gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, whole_at(0u, 0u) == 0x0000u); /* faded out, and gone */
+    for (i = 0; i < 32u; i++)
+        gb_sgb_frame(&s, picture);
+    GBT_CHECK(t, whole_at(0u, 0u) == 0x002Fu); /* the game's */
+}
+
 static void test_border(gbt_ctx *t)
 {
     gb_sgb_t s;
     unsigned i, x, y;
 
     coloured(&s);
+    no_border(&s);
     send_test_border(&s);
     send_flat(&s, 1u);
     for (i = 1; i < 71u; i++)
@@ -1262,6 +1328,7 @@ static void test_border_apart(gbt_ctx *t)
     unsigned i, x, y, frames = 0, same = 1;
 
     coloured(&s);
+    no_border(&s);
     GBT_CHECK(t, !gb_sgb_border_changing(&s));
     for (i = 0; i < GB_SGB_WIDTH * GB_SGB_HEIGHT; i++)
         apart[i] = 0x8000u; /* no colour: what the border leaves alone */
@@ -1387,6 +1454,7 @@ int main(void)
         {"pal_set", test_pal_set},
         {"attr_set", test_attr_set},
         {"transfer_reads", test_transfer_reads},
+        {"default border (D37)", test_default_border},
         {"border", test_border},
         {"border apart (D25)", test_border_apart},
         {"titles", test_titles},

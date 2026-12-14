@@ -63,7 +63,8 @@ add_library(gb::audio ALIAS gb_audio)
 # The Super NES side of an SGB in HLE, a host of the core's ICD interface:
 # include/gb/gb_sgb.h, docs/research/phase-13.md, D8, D18. It needs none of
 # the core's code and follows its portability rules.
-add_library(gb_sgb STATIC src/sgb/sgb.c src/sgb/state.c)
+add_library(gb_sgb STATIC
+  src/sgb/sgb.c src/sgb/default_border.c src/sgb/state.c)
 target_link_libraries(gb_sgb
   PUBLIC gb_headers
   PRIVATE gb_compile_options)

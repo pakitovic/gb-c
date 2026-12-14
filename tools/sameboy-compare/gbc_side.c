@@ -206,12 +206,20 @@ gbsc_gbc *gbsc_gbc_new_sgb(rt_model model, const uint8_t *rom, size_t rom_size,
 {
     gbsc_gbc *g = gbsc_gbc_new_model(model, rom, rom_size, boot_rom, boot_size);
     gb_callbacks cb;
+    unsigned i;
 
     if (g == NULL || !g->icd || (g->sgb = malloc(sizeof *g->sgb)) == NULL) {
         gbsc_gbc_free(g);
         return NULL;
     }
     gb_sgb_reset(g->sgb);
+    /* The library's own border is not SameBoy's, whose default one the
+     * other side takes away too (sameboy_side.c; phase-13.md, D37):
+     * every map entry is one that is not drawn (Core/sgb.c:755), so the
+     * pictures compared have a black frame until the game sends one. */
+    memset(&g->sgb->border, 0, sizeof g->sgb->border);
+    for (i = 1u; i < 0x800u; i += 2u)
+        g->sgb->border.data[i] = 0x03u;
     memset(&cb, 0, sizeof cb);
     cb.user = g;
     cb.vblank = on_vblank;

@@ -257,11 +257,11 @@ endforeach()
 #
 # Held-out (D24), a ROM outside the gate's list: Blargg's halt_bug.
 set(gb_state_sha256_sgb
-  0b39b114e791a3ecf2d3245747f787d7f0306bafd6b8280434a022d265a350d6)
+  18e22f52fd0cef71c134a44ecd160cf459ccb0676d643e2ea4691f426ac2d7a3)
 set(gb_state_sha256_sgb-pal
-  0d6a7093ea1e81660d9c5f2852535fa49f03ed4c46b0b54e7069e69faa1257c7)
+  cfcc09c904001960e976af5af59af92ef4fec10e0df1e8bc7063a13b8b0e8b48)
 set(gb_state_sha256_sgb2
-  b40cf1f33c51bf67768d74d3fc868106bc5bfb32b25c138bb1054006ae9137d0)
+  f403f5245f4b1866e43712acc9c93ec15c68ccbf0e6b654766d68e3da343bfd2)
 set(gb_state_headless_at_sgb 60)
 set(gb_state_headless_at_sgb-pal 150)
 set(gb_state_headless_at_sgb2 300)
@@ -283,5 +283,5 @@ gb_state_test(state-sgb-ext-test@sgb PHASE 13
   MODEL sgb BOOT_ROM sgb-boot-rom
   BUDGET_FRAMES 460 HEADLESS_AT 400
   STATE_SHA256
-    c85cccc0e83785ab4f0a116d3377a34114050cbc5e595a1827c49bb21edd758c
+    ffba4578077a19c203698ac67f828bf3e08562bc2b3342b2d35039da7a7eebb6
   LABELS gate model-sgb)

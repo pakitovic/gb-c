@@ -116,7 +116,8 @@ typedef struct gb_sgb {
 
 /* Power-on: no packet under way, one player, no button pressed, the
  * header still to come over the wire, JOYP's bits 5-4 low as the core
- * resets them (SameBoy GB_reset(), Core/gb.c:1725, 1745-1758). The host
+ * resets them (SameBoy GB_reset(), Core/gb.c:1725, 1745-1758), and the
+ * library's own border shown until the game sends one (D37). The host
  * calls it with every gb_reset(), so that a reset starts the console
  * again, its 106 held frames included (gb.c:1755). */
 void gb_sgb_reset(gb_sgb_t *s);
