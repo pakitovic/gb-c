@@ -283,6 +283,29 @@ endforeach()
 #    the review of this list and not a finding: with SCX landing one clock
 #    later the two scx_0761c0 ROMs pass and only scx_during_m3_spx2 breaks.
 #
+# The 16 of the first group above pass on gb-c's DMG-C, and are registered
+# there too, as <name>@dmg-c, so the report shows them on that model
+# (maintainer's decision, 2026-12-14). Gambatte's DMG-CPU-08 is of an
+# unknown revision, so this is no claim that it is a DMG-C: only that it
+# lands LCDC.3, LCDC.4 and SCY as gb-c's DMG-C does (phase-12.md, M5).
+set(gb_gambatte_picture_dmg_c
+  bgtiledata/bgtiledata_spx08_1
+  bgtiledata/bgtiledata_spx08_2
+  bgtiledata/bgtiledata_spx08_3
+  bgtiledata/bgtiledata_spx08_4
+  bgtiledata/bgtiledata_spx0A_1
+  bgtiledata/bgtiledata_spx0A_2
+  bgtiledata/bgtiledata_spx0A_3
+  bgtiledata/bgtiledata_spx0A_4
+  bgtilemap/bgtilemap_spx0A_1
+  bgtilemap/bgtilemap_spx0A_2
+  bgtilemap/bgtilemap_spx0A_3
+  bgtilemap/bgtilemap_spx0A_4
+  scy/scy_during_m3_spx08_2
+  scy/scy_during_m3_spx0A_1
+  scy/scy_during_m3_spx0A_2
+  scy/scy_during_m3_spx0A_3)
+
 # One ROM passes and leaves SameBoy: dmgpalette_during_m3_scx2_1. From
 # frame 334 gb-c draws column 159 of rows 1 to 143 in colour 3, as the
 # console's picture has it, and SameBoy (DMG-B and MGB) in colour 0. The
@@ -475,4 +498,14 @@ foreach(rom IN LISTS gb_gambatte_picture)
     REFERENCE "gambatte/${stem}_dmg08.png"
     PALETTE FFFFFF AAAAAA 555555 000000
     ${expect})
+  # On the DMG-C as well where gb-c's DMG-C lands the write as Gambatte's
+  # console does (the 16 below). Registered apart, not with MODELS, so
+  # they are no gate test of phase 12: no gate names Gambatte's pictures.
+  if(stem IN_LIST gb_gambatte_picture_dmg_c)
+    gb_rom_test(gambatte-${name}@dmg-c PHASE 12 MODEL dmg-c
+      SOURCE game-boy-test-roms ROM "gambatte/${rom}"
+      DETECTOR framebuffer STOP frame BUDGET_FRAMES 15
+      REFERENCE "gambatte/${stem}_dmg08.png"
+      PALETTE FFFFFF AAAAAA 555555 000000)
+  endif()
 endforeach()
