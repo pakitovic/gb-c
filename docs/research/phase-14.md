@@ -551,6 +551,7 @@ run (D6).
 | 2026-12-14 | D10 confirmed as written: the bench, the speed bench outside CI's tests | Maintainer |
 | 2026-12-14 | D13 confirmed as written: `serial.c` 500, the link library 400, `state.c` untouched | Maintainer |
 | 2026-12-14 | D14 confirmed, the bench landing in parts: step 1 the lists, the pairs and the SameBoy side; gb-c's side joins in steps 2 and 3, with no stand-in cable | Maintainer |
+| 2026-12-14 | The field `sent` stays in `gb_serial` and in the state though nothing reads it since the byte callback went, so a state keeps its format and its digests ("Step 2 as built") | Maintainer |
 
 ## Step 1 as built: lists and bench
 
@@ -717,7 +718,7 @@ internal to how each core keeps its books:
   byte callback read and nothing reads now. It stays in `gb_serial` and
   in the state so that a single console's state keeps its bytes and its
   digests (D9); SameBoy has no such field. Dropping it is a change of the
-  state's format, for the maintainer to decide.
+  state's format. Maintainer's decision, 2026-12-14: it stays.
 - SameBoy logs a pulse or a request that finds the port on its internal
   clock; gb-c drops it in silence.
 - SameBoy's callbacks pass `bool`; gb-c's pass `int`, 0 or not 0, as
