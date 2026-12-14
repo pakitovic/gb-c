@@ -169,6 +169,12 @@ set_tests_properties(test_battery PROPERTIES LABELS "phase7;core")
 gb_add_test(test_serial unit/test_serial.c)
 set_tests_properties(test_serial PROPERTIES LABELS "phase3;core")
 
+# The link library: the cable, the session's rule and the models it
+# refuses (include/gb/gb_link.h; phase-14.md, M4, M6, M8, D6-D8).
+gb_add_test(test_link unit/test_link.c)
+target_link_libraries(test_link PRIVATE gb::link)
+set_tests_properties(test_link PROPERTIES LABELS "phase14;link")
+
 # The joypad behind JOYP (phase-6.md, M1, M2, M4, D1, D2).
 gb_add_test(test_joypad unit/test_joypad.c)
 set_tests_properties(test_joypad PROPERTIES LABELS "phase6;core")

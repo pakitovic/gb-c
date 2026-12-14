@@ -30,11 +30,12 @@
  * a state (phase-14.md, D9, D14). Each console is judged as it would be
  * alone and prints its own verdict; the run's verdict is pass when both
  * pass, and otherwise the first console's if it is not pass, else the
- * second's. The two consoles are not connected yet: the cable and the
- * session that keeps them in step are the link library's (D6), which
- * lands after the core's bit endpoint (D14), so until then each runs
- * alone, as two consoles with no cable do, and a ROM pair that needs the
- * cable fails.
+ * second's. The two consoles are joined by the link library, its cable
+ * and its session (gb/gb_link.h; D6, D7): the console that is behind runs
+ * one instruction. A console is judged where its own run ends and stays
+ * plugged in, running on, until the other's ends too, as a console left
+ * switched on does; the consoles print in the order they end. Two
+ * models the library does not link are an error (D8).
  *
  * Stop conditions (D2), checked together with the budget, which always
  * applies and is counted in emulated frames, never in wall-clock time:
@@ -130,6 +131,7 @@
 #include "sha256.h"
 
 #include "gb/gb.h"
+#include "gb/gb_link.h"
 #include "gb/gb_sgb.h"
 
 #ifndef GB_ROMTEST_EMPTY_CORE
@@ -205,6 +207,9 @@ typedef struct run {
     uint8_t hang_opcode;
     rt_serial serial;
     rt_serial_bits serial_bits;
+    /* --rom2: the cable and the session, and which end this console is. */
+    gb_link_t *link;
+    unsigned console;
     rt_script script;
     rt_outaudio outaudio;
     int hashing; /* --hashes: feed every frame and change to hashes */
@@ -658,13 +663,16 @@ static void on_vblank(void *user)
 
 /* The bytes the ROM prints over the link port, gathered from the port's
  * two moments (serial_bits.h; docs/research/phase-14.md, D5): a byte ends
- * at the edge that finds SC bit 7 clear. Nothing is connected, so the bit
- * that comes in is 1. */
+ * at the edge that finds SC bit 7 clear. With nothing connected the bit
+ * that comes in is 1; with a second console both moments are the cable's
+ * too (gb/gb_link.h). */
 static void on_serial_bit_start(void *user, int bit)
 {
     run *r = user;
 
     rt_serial_bits_start(&r->serial_bits, bit);
+    if (r->link != NULL)
+        gb_link_bit_start(r->link, r->console, bit);
 }
 
 static int on_serial_bit_end(void *user)
@@ -678,7 +686,7 @@ static int on_serial_bit_end(void *user)
         if (!r->stopped && r->stop == STOP_SERIAL && r->serial.finished)
             stop_now(r);
     }
-    return 1;
+    return r->link != NULL ? gb_link_bit_end(r->link, r->console) : 1;
 }
 
 static void on_audio(void *user, uint64_t clock, gb_audio_what what,
@@ -955,8 +963,9 @@ static int start_console(const options *o, run *r, const uint8_t *rom,
 
 /* Runs one instruction of a console and checks, where a frame ends, the
  * budget and the memory-result stop, as gb_run_frame() runs whole frames
- * (D2). Returns 0 while the run goes on, 1 once it has ended, or -1 after
- * reporting an error. */
+ * (D2). Of two linked consoles it is the one the session names
+ * (gb_link_next()), and the session runs it. Returns 0 while the run goes
+ * on, 1 once it has ended, or -1 after reporting an error. */
 static int step_console(const options *o, run *r)
 {
     uint32_t clocks;
@@ -969,7 +978,7 @@ static int step_console(const options *o, run *r)
         if (rt_script_boundary(&r->script, regs.pc, gb_clock_count(r->gb)))
             set_buttons(r, r->script.pressed);
     }
-    clocks = gb_step(r->gb);
+    clocks = r->link != NULL ? gb_link_step(r->link) : gb_step(r->gb);
     if (clocks == 0)
         return run_error("the core ran no clocks", NULL);
     r->elapsed += clocks;
@@ -1112,8 +1121,9 @@ int main(int argc, char **argv)
 {
     options o[2];
     assets a[2];
-    unsigned count, i;
-    int status, verdict = RT_PASS;
+    unsigned count, i, left;
+    int status, verdict = RT_PASS, judged[2] = {-1, -1};
+    static gb_link_t cable;
 
     memset(a, 0, sizeof a);
     status = parse_args(argc, argv, &o[0], &o[1], &count);
@@ -1121,6 +1131,7 @@ int main(int argc, char **argv)
         return status;
     if (count > 2u) /* never: parse_args() counts the consoles it filled */
         return EXIT_ERROR;
+    left = count;
 
     /* Missing assets first: a missing file is skipped, never failed. */
     status = 1;
@@ -1139,27 +1150,51 @@ int main(int argc, char **argv)
                    != 0)
             goto done;
     }
-    /* Two consoles are not connected yet (see the top of this file): each
-     * runs alone to its end, and the order does not matter. The link
-     * library's session takes this loop's place (phase-14.md, D6, D7). */
-    for (i = 0; i < count; i++) {
+    if (count == 2u) {
+        consoles[1].console = 1u;
+        if (gb_link_init(&cable, consoles[0].gb, consoles[1].gb) != GB_OK) {
+            run_error("the link library does not link these two models: "
+                      "one has no link port",
+                      NULL);
+            goto done;
+        }
+        consoles[0].link = consoles[1].link = &cable;
+    }
+    /* One console runs alone to its end. Two run under the session's
+     * rule (see the top of this file; phase-14.md, D6, D7): each is
+     * judged where its run ends, and runs on, still plugged in, until
+     * the other's has ended too. */
+    while (left > 0u) {
         int ended, v;
 
+        i = count == 2u ? gb_link_next(&cable) : 0u;
+        if (judged[i] >= 0) {
+            if (gb_link_step(&cable) == 0u) {
+                run_error("the core ran no clocks", NULL);
+                goto done;
+            }
+            continue;
+        }
+        ended = step_console(&o[i], &consoles[i]);
+        if (ended == 0)
+            continue;
         if (count == 2u)
             printf("console %u\n", i + 1u);
         printf("rom: %s\n", o[i].rom);
-        do {
-            ended = step_console(&o[i], &consoles[i]);
-        } while (ended == 0);
         v = ended < 0 ? -1 : judge_console(&o[i], &consoles[i]);
         if (v < 0)
             goto done;
         if (count == 2u)
             printf("console %u verdict: %s\n", i + 1u,
                    rt_verdict_name((rt_verdict)v));
-        if (verdict == RT_PASS)
-            verdict = v;
+        judged[i] = v;
+        left--;
     }
+    /* The run's verdict: pass when both pass, else the first console's
+     * if it is not pass, else the second's. */
+    for (i = 0; i < count; i++)
+        if (verdict == RT_PASS)
+            verdict = judged[i];
     status = finish(&o[0], (rt_verdict)verdict);
 
 done:

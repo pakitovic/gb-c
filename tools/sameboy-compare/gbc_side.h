@@ -56,6 +56,22 @@ int gbsc_gbc_next(void *ctx, gbsc_entry *out);
  * next() must not be. */
 void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades);
 
+/* Two consoles and a cable (link_main.c; docs/research/phase-14.md, D6,
+ * D7, D10), as sameboy_side.h's: link() joins a, console 0, and b with
+ * the link library (gb/gb_link.h), the cable and the session the player
+ * runs, and gives each its framebuffer. It returns 0, or -1 when the
+ * library refuses a model. pair_step() runs one instruction of the
+ * console the library's session names, fed its input script first, and
+ * returns that run's events, GBSC_PAIR_ENTRY with the entry in *out and
+ * GBSC_PAIR_FRAME when its frame ended, or -1 when the core ran no
+ * clocks; *console is the one that ran. shades() is the picture as it
+ * stands, as frame() writes it. Once linked, next() and frame() must
+ * not be called. */
+int gbsc_gbc_link(gbsc_gbc *a, gbsc_gbc *b);
+int gbsc_gbc_pair_step(gbsc_gbc *a, gbsc_gbc *b, unsigned *console,
+                       gbsc_entry *out);
+void gbsc_gbc_shades(const gbsc_gbc *g, uint8_t *shades);
+
 /* The comparison of an SGB's composed picture (main.c, picture): the
  * core as model, an SGB, with the Super Game Boy library as its host
  * (gb/gb_sgb.h). NULL for another model, or as gbsc_gbc_new_model(). */

@@ -61,6 +61,11 @@ uint32_t gb_clock_rate(gb_model model)
     }
 }
 
+gb_model gb_get_model(const gb_core_t *gb)
+{
+    return (gb_model)gb->model;
+}
+
 /* One second of the cartridge's own clock in the model's clocks
  * (cart.h, gb_cart_advance()). */
 static uint32_t cart_second(const gb_core_t *gb)

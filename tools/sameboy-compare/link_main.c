@@ -19,7 +19,10 @@
  * model when it names none. The left side is two SameBoys joined by the
  * cable of SameBoy's own frontend and run by its rule: the console that
  * is behind runs one instruction (sameboy_side.h, link()). The right
- * side is two gb-c cores.
+ * side is two gb-c cores joined by the link library, its cable and its
+ * session (gb/gb_link.h; gbc_side.h, link()): the library the player
+ * runs, so the comparison measures no other cable (phase-14.md, D6,
+ * D14).
  *
  * With --max-instructions the trace of each console is compared with the
  * same console's on the other side, from the $0100 handoff, as compare
@@ -35,13 +38,6 @@
  * the one check of the two linked SameBoys against a result that is not
  * theirs. An SGB on the NTSC or PAL clock is refused: it has no link
  * port (D8).
- *
- * Until the core has its bit endpoint and the link library its session
- * (phase-14.md, D14, steps 2 and 3), the two gb-c cores are not joined:
- * each runs alone, as a console with nothing plugged in. So a pair whose
- * consoles do not need each other already agrees (two masters, two
- * slaves), and the others report a divergence, which is how their tests
- * are registered until then.
  *
  * --right sameboy puts a second pair of linked SameBoys on the right,
  * and sameboy-unlinked two SameBoys with no cable: the tool's own tests,
@@ -112,12 +108,24 @@ typedef struct frame_queue {
     unsigned count, read;
 } frame_queue;
 
-/* Two SameBoys, joined or not. */
-typedef struct sameboy_pair {
-    gbsc_sameboy *console[2];
+/* How a pair of consoles of one emulator is run: one instruction of the
+ * console its own rule names (pair_step() of sameboy_side.h and of
+ * gbc_side.h), a console's clocks, its picture, and its end. */
+typedef struct pair_ops {
+    int (*step)(void *a, void *b, unsigned *console, gbsc_entry *out);
+    uint64_t (*clock)(const void *console);
+    void (*shades)(const void *console, uint8_t *shades);
+    void (*free)(void *console);
+} pair_ops;
+
+/* Two consoles: SameBoys, joined or not, or gb-c cores with the link
+ * library between them. */
+typedef struct console_pair {
+    const pair_ops *ops;
+    void *console[2];
     entry_queue entries[2];
     frame_queue frames[2];
-} sameboy_pair;
+} console_pair;
 
 /* One side of the comparison: two consoles. */
 typedef struct link_side {
@@ -283,8 +291,53 @@ static int parse_options(int argc, char **argv, link_options *o)
     return 0;
 }
 
-/* --- Two SameBoys ----------------------------------------------------------
+/* --- A pair of consoles ----------------------------------------------------
  */
+
+static int sameboy_step(void *a, void *b, unsigned *console, gbsc_entry *out)
+{
+    return gbsc_sameboy_pair_step(a, b, console, out);
+}
+
+static uint64_t sameboy_clock(const void *console)
+{
+    return gbsc_sameboy_clock(console);
+}
+
+static void sameboy_shades(const void *console, uint8_t *shades)
+{
+    gbsc_sameboy_shades(console, shades);
+}
+
+static void sameboy_free(void *console)
+{
+    gbsc_sameboy_free(console);
+}
+
+static const pair_ops sameboy_ops = {sameboy_step, sameboy_clock,
+                                     sameboy_shades, sameboy_free};
+
+static int gbc_step(void *a, void *b, unsigned *console, gbsc_entry *out)
+{
+    return gbsc_gbc_pair_step(a, b, console, out);
+}
+
+static uint64_t gbc_clock(const void *console)
+{
+    return gbsc_gbc_clock(console);
+}
+
+static void gbc_shades(const void *console, uint8_t *shades)
+{
+    gbsc_gbc_shades(console, shades);
+}
+
+static void gbc_free(void *console)
+{
+    gbsc_gbc_free(console);
+}
+
+static const pair_ops gbc_ops = {gbc_step, gbc_clock, gbc_shades, gbc_free};
 
 static int queue_push(entry_queue *q, const gbsc_entry *e)
 {
@@ -308,18 +361,18 @@ static int queue_push(entry_queue *q, const gbsc_entry *e)
 
 /* Runs the pair until console has what wanted names, a GBSC_PAIR_ event,
  * keeping what the other console makes meanwhile. */
-static int pair_run(sameboy_pair *p, unsigned console, int wanted)
+static int pair_run(console_pair *p, unsigned console, int wanted)
 {
-    uint64_t start = gbsc_sameboy_clock(p->console[console]);
+    uint64_t start = p->ops->clock(p->console[console]);
 
     for (;;) {
         gbsc_entry e;
         unsigned ran;
         int events;
 
-        if (gbsc_sameboy_clock(p->console[console]) - start > BUDGET)
+        if (p->ops->clock(p->console[console]) - start > BUDGET)
             return GBSC_NEXT_END;
-        events = gbsc_sameboy_pair_step(p->console[0], p->console[1], &ran, &e);
+        events = p->ops->step(p->console[0], p->console[1], &ran, &e);
         if (events < 0)
             return GBSC_NEXT_ERROR;
         if ((events & GBSC_PAIR_ENTRY) != 0 && wanted == GBSC_PAIR_ENTRY
@@ -337,8 +390,8 @@ static int pair_run(sameboy_pair *p, unsigned console, int wanted)
                         ran + 1u, FRAME_SLOTS);
                 return GBSC_NEXT_ERROR;
             }
-            gbsc_sameboy_shades(p->console[ran],
-                                q->frames[q->count++ % FRAME_SLOTS]);
+            p->ops->shades(p->console[ran],
+                           q->frames[q->count++ % FRAME_SLOTS]);
         }
         if (ran == console && (events & wanted) != 0)
             return GBSC_NEXT_ENTRY;
@@ -347,7 +400,7 @@ static int pair_run(sameboy_pair *p, unsigned console, int wanted)
 
 static int pair_entry(void *ctx, unsigned console, gbsc_entry *out)
 {
-    sameboy_pair *p = ctx;
+    console_pair *p = ctx;
     entry_queue *q = &p->entries[console];
 
     if (q->read == q->count) {
@@ -362,7 +415,7 @@ static int pair_entry(void *ctx, unsigned console, gbsc_entry *out)
 
 static int pair_frame(void *ctx, unsigned console, uint8_t *shades)
 {
-    sameboy_pair *p = ctx;
+    console_pair *p = ctx;
     frame_queue *q = &p->frames[console];
 
     if (q->read == q->count
@@ -372,32 +425,15 @@ static int pair_frame(void *ctx, unsigned console, uint8_t *shades)
     return 0;
 }
 
-static void pair_free(sameboy_pair *p)
+static void pair_free(console_pair *p)
 {
     unsigned i;
 
     for (i = 0; i < 2u; i++) {
-        gbsc_sameboy_free(p->console[i]);
+        if (p->console[i] != NULL)
+            p->ops->free(p->console[i]);
         free(p->entries[i].entries);
     }
-}
-
-/* --- Two gb-c cores, each alone until the link library joins them ----------
- */
-
-static int gbc_entry(void *ctx, unsigned console, gbsc_entry *out)
-{
-    gbsc_gbc **pair = (gbsc_gbc **)ctx;
-
-    return gbsc_gbc_next(pair[console], out);
-}
-
-static int gbc_frame(void *ctx, unsigned console, uint8_t *shades)
-{
-    gbsc_gbc **pair = (gbsc_gbc **)ctx;
-
-    gbsc_gbc_frame(pair[console], shades);
-    return 0;
 }
 
 /* --- The comparison --------------------------------------------------------
@@ -421,7 +457,7 @@ static void emit_line(void *user, const char *line)
 }
 
 static int compare_traces(const link_options *o, const link_side *left,
-                          const link_side *right, sameboy_pair *closing[2])
+                          const link_side *right, console_pair *closing[2])
 {
     int rc = 0;
     unsigned k, i;
@@ -456,10 +492,8 @@ static int compare_traces(const link_options *o, const link_side *left,
         }
         /* This console's later entries are not kept. */
         for (i = 0; i < 2u; i++) {
-            if (closing[i] != NULL) {
-                closing[i]->entries[k].closed = 1;
-                closing[i]->entries[k].read = closing[i]->entries[k].count = 0;
-            }
+            closing[i]->entries[k].closed = 1;
+            closing[i]->entries[k].read = closing[i]->entries[k].count = 0;
         }
     }
     /* Printed only by a comparison that ran to its end on both consoles,
@@ -581,21 +615,24 @@ static int compare_frames(const link_options *o, const link_side *left,
 }
 
 /* A pair of SameBoys at power-on. Returns 0, or -1. */
-static int pair_start(sameboy_pair *p, const link_options *o,
+static int pair_start(console_pair *p, const link_options *o,
                       uint8_t *const boot[2], const size_t boot_size[2],
                       uint8_t *const rom[2], const size_t rom_size[2],
                       int linked)
 {
     unsigned i;
 
+    p->ops = &sameboy_ops;
     for (i = 0; i < 2u; i++) {
-        p->console[i] = gbsc_sameboy_new_model(
+        gbsc_sameboy *s = gbsc_sameboy_new_model(
             o->console[i].model, boot[i], boot_size[i], rom[i], rom_size[i]);
-        if (p->console[i] == NULL)
+
+        p->console[i] = s;
+        if (s == NULL)
             return -1;
-        gbsc_sameboy_set_script(p->console[i], &o->console[i].script);
+        gbsc_sameboy_set_script(s, &o->console[i].script);
         if (o->from_power_on)
-            gbsc_sameboy_set_from_power_on(p->console[i]);
+            gbsc_sameboy_set_from_power_on(s);
         p->entries[i].limit = o->max_instructions;
     }
     if (linked)
@@ -603,20 +640,47 @@ static int pair_start(sameboy_pair *p, const link_options *o,
     return 0;
 }
 
+/* Two gb-c cores joined by the link library. The traces start at the
+ * handoff, as compare's; the pictures at power-on, as frames'. Returns
+ * 0, or -1. */
+static int gbc_start(console_pair *p, const link_options *o,
+                     uint8_t *const boot[2], const size_t boot_size[2],
+                     uint8_t *const rom[2], const size_t rom_size[2])
+{
+    int power_on = o->frames != 0u || o->from_power_on;
+    unsigned i;
+
+    p->ops = &gbc_ops;
+    for (i = 0; i < 2u; i++) {
+        gbsc_gbc *g = gbsc_gbc_new_model(o->console[i].model, rom[i],
+                                         rom_size[i], power_on ? boot[i] : NULL,
+                                         power_on ? boot_size[i] : 0u);
+
+        p->console[i] = g;
+        if (g == NULL)
+            return -1;
+        gbsc_gbc_set_script(g, &o->console[i].script);
+        p->entries[i].limit = o->max_instructions;
+    }
+    return gbsc_gbc_link(p->console[0], p->console[1]);
+}
+
 int gbsc_link_main(int argc, char **argv)
 {
     link_options o;
     uint8_t *boot[2] = {NULL, NULL}, *rom[2] = {NULL, NULL};
     size_t boot_size[2] = {0u, 0u}, rom_size[2] = {0u, 0u};
-    static sameboy_pair sb, other; /* their frames: too large a local */
-    sameboy_pair *closing[2] = {NULL, NULL};
-    gbsc_gbc *gc[2] = {NULL, NULL};
+    static console_pair sb, other; /* their frames: too large a local */
+    console_pair *closing[2];
     link_side left, right;
     unsigned i;
     int rc = 0;
 
     memset(&sb, 0, sizeof sb);
     memset(&other, 0, sizeof other);
+    sb.ops = other.ops = &sameboy_ops;
+    closing[0] = &sb;
+    closing[1] = &other;
     if (parse_options(argc, argv, &o) != 0) {
         usage();
         return EXIT_USAGE;
@@ -635,36 +699,20 @@ int gbsc_link_main(int argc, char **argv)
     left.ctx = &sb;
     left.entry = pair_entry;
     left.frame = pair_frame;
-    closing[0] = &sb;
-    if (rc == 0 && strcmp(o.right, "gb-c") != 0) {
-        if (pair_start(&other, &o, boot, boot_size, rom, rom_size,
-                       strcmp(o.right, "sameboy") == 0)
-            != 0)
-            rc = EXIT_USAGE;
-        right = left;
+    right = left;
+    right.ctx = &other;
+    if (strcmp(o.right, "gb-c") != 0) {
         right.name = "SameBoy, right";
-        right.ctx = &other;
-        closing[1] = &other;
-    } else if (rc == 0) {
-        for (i = 0; i < 2u; i++) {
-            /* The traces start at the handoff, as compare's; the
-             * pictures at power-on, as frames'. */
-            gc[i] = o.frames != 0u || o.from_power_on
-                        ? gbsc_gbc_new_model(o.console[i].model, rom[i],
-                                             rom_size[i], boot[i], boot_size[i])
-                        : gbsc_gbc_new_model(o.console[i].model, rom[i],
-                                             rom_size[i], NULL, 0u);
-            if (gc[i] == NULL) {
-                rc = EXIT_USAGE;
-                break;
-            }
-            gbsc_gbc_set_budget(gc[i], BUDGET);
-            gbsc_gbc_set_script(gc[i], &o.console[i].script);
-        }
+        if (rc == 0
+            && pair_start(&other, &o, boot, boot_size, rom, rom_size,
+                          strcmp(o.right, "sameboy") == 0)
+                   != 0)
+            rc = EXIT_USAGE;
+    } else {
         right.name = "gb-c";
-        right.ctx = (void *)gc;
-        right.entry = gbc_entry;
-        right.frame = gbc_frame;
+        if (rc == 0
+            && gbc_start(&other, &o, boot, boot_size, rom, rom_size) != 0)
+            rc = EXIT_USAGE;
     }
     if (rc == EXIT_USAGE)
         fputs("sameboy-compare: cannot start both sides\n", stderr);
@@ -674,7 +722,6 @@ int gbsc_link_main(int argc, char **argv)
     pair_free(&sb);
     pair_free(&other);
     for (i = 0; i < 2u; i++) {
-        gbsc_gbc_free(gc[i]);
         free(boot[i]);
         free(rom[i]);
     }

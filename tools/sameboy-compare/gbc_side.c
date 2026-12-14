@@ -7,6 +7,7 @@
  */
 #include "gbc_side.h"
 
+#include "gb/gb_link.h"
 #include "gb/gb_sgb.h"
 #include "script.h"
 
@@ -43,6 +44,11 @@ struct gbsc_gbc {
                       * with LCDC.7 set */
     gbsc_vblanks vblanks;
     gb_sgb_t *sgb; /* new_sgb(): the Super Game Boy library is the host */
+    /* link(): the cable and the session, the link library's, kept by the
+     * pair's first console, and which end of it this console is. */
+    gb_link_t *link;
+    unsigned console;
+    gb_link_t cable;
 };
 
 /* The ICD interface's picture (docs/research/phase-13.md, D7, "Step 4 as
@@ -136,6 +142,24 @@ static void on_audio(void *user, uint64_t clock, gb_audio_what what,
         gb_audio_change(g->pcm, clock, what, value);
 }
 
+/* The link port's two moments go to the cable, when there is one
+ * (gb/gb_link.h); with nothing plugged in the bit that comes in is 1, as
+ * with no callback (gb/gb.h). */
+static void on_serial_bit_start(void *user, int bit)
+{
+    gbsc_gbc *g = user;
+
+    if (g->link != NULL)
+        gb_link_bit_start(g->link, g->console, bit);
+}
+
+static int on_serial_bit_end(void *user)
+{
+    gbsc_gbc *g = user;
+
+    return g->link != NULL ? gb_link_bit_end(g->link, g->console) : 1;
+}
+
 gbsc_gbc *gbsc_gbc_new(const uint8_t *rom, size_t rom_size,
                        const uint8_t *boot_rom, size_t boot_size)
 {
@@ -185,6 +209,8 @@ gbsc_gbc *gbsc_gbc_new_model(rt_model model, const uint8_t *rom,
     cb.instruction = on_instruction;
     cb.vblank = on_vblank;
     cb.audio = on_audio;
+    cb.serial_bit_start = on_serial_bit_start;
+    cb.serial_bit_end = on_serial_bit_end;
     g->icd = model == RT_MODEL_SGB || model == RT_MODEL_SGB_PAL
              || model == RT_MODEL_SGB2;
     if (g->icd) {
@@ -304,8 +330,6 @@ int gbsc_gbc_next(void *ctx, gbsc_entry *out)
 
 void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades)
 {
-    size_t i;
-
     gb_set_framebuffer(g->gb, g->pixels);
     if (g->script.count == 0u && !g->icd) {
         gb_run_frame(g->gb);
@@ -328,9 +352,51 @@ void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades)
                                  g->vblank_seen == 2);
         }
     }
+    gbsc_gbc_shades(g, shades);
+}
+
+void gbsc_gbc_shades(const gbsc_gbc *g, uint8_t *shades)
+{
+    size_t i;
+
     for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
         shades[i] = g->icd ? g->icd_pixels[i]
                            : (uint8_t)g->pixels[i]; /* or GB_PIXEL_LCD_OFF */
+}
+
+int gbsc_gbc_link(gbsc_gbc *a, gbsc_gbc *b)
+{
+    if (gb_link_init(&a->cable, a->gb, b->gb) != GB_OK)
+        return -1;
+    a->link = b->link = &a->cable;
+    a->console = 0u;
+    b->console = 1u;
+    gb_set_framebuffer(a->gb, a->pixels);
+    gb_set_framebuffer(b->gb, b->pixels);
+    return 0;
+}
+
+int gbsc_gbc_pair_step(gbsc_gbc *a, gbsc_gbc *b, unsigned *console,
+                       gbsc_entry *out)
+{
+    /* The session's rule is the library's: it names the console, the
+     * bench feeds that one its script and the library runs it. */
+    gbsc_gbc *g = gb_link_next(a->link) == 0u ? a : b;
+    int events = 0;
+
+    *console = g->console;
+    g->have_entry = 0;
+    g->frame_ended = 0;
+    feed_script(g);
+    if (gb_link_step(a->link) == 0u)
+        return -1; /* the empty core runs no clocks */
+    if (g->have_entry) {
+        *out = g->entry;
+        events |= GBSC_PAIR_ENTRY;
+    }
+    if (g->frame_ended)
+        events |= GBSC_PAIR_FRAME;
+    return events;
 }
 
 _Static_assert(sizeof((gb_sgb_border *)0)->tiles

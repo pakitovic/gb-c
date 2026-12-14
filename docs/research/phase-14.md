@@ -238,6 +238,11 @@ which step 1's bench measured ("Step 1 as built", Q9). gb-cycle has the same pol
 undefined"). On hardware two outputs drive the clock line against each
 other; no source read describes the result.
 
+Maintainer's decision, 2026-12-14 (Q9): SameBoy's result is copied, the
+`$FE` of the console that ends second with it. It needs no case of its
+own: it is what the cable gives when it is written as SameBoy's ("Step 3
+as built").
+
 ### M7. `SC` and `SB` written in the middle of a transfer
 
 docboy's ROMs cover the single-console cases: aborts (`serial_abort_*`),
@@ -529,8 +534,8 @@ run (D6).
 - **Q8.** Save states and rewind in a linked session (D9). Decided: the
   cable's state is a block of its own in the envelope.
 - **Q9.** Two masters: the console that ends its byte second reads `$FE`
-  on two linked SameBoys ("Step 1 as built"). Open, for step 3: copy it,
-  so that the pair agrees with SameBoy bit for bit, or give both `$FF`.
+  on two linked SameBoys ("Step 1 as built"). Decided: copied, so that
+  the pair agrees with SameBoy bit for bit (M6).
 
 ## Decision log
 
@@ -551,6 +556,7 @@ run (D6).
 | 2026-12-14 | D10 confirmed as written: the bench, the speed bench outside CI's tests | Maintainer |
 | 2026-12-14 | D13 confirmed as written: `serial.c` 500, the link library 400, `state.c` untouched | Maintainer |
 | 2026-12-14 | D14 confirmed, the bench landing in parts: step 1 the lists, the pairs and the SameBoy side; gb-c's side joins in steps 2 and 3, with no stand-in cable | Maintainer |
+| 2026-12-14 | Q9: with two masters the console that ends second reads `$FE`, as on two linked SameBoys (M6, "Step 3 as built") | Maintainer |
 | 2026-12-14 | The field `sent` stays in `gb_serial` and in the state though nothing reads it since the byte callback went, so a state keeps its format and its digests ("Step 2 as built") | Maintainer |
 
 ## Step 1 as built: lists and bench
@@ -723,3 +729,114 @@ internal to how each core keeps its books:
   clock; gb-c drops it in silence.
 - SameBoy's callbacks pass `bool`; gb-c's pass `int`, 0 or not 0, as
   the public header's other callbacks do (`rumble`'s `on`).
+
+## Step 3 as built: the link library
+
+**The library** (`src/link/link.c` with `include/gb/gb_link.h`, 182
+lines of 400). It is SameBoy's frontend for two consoles
+(`libretro/libretro.c`) rewritten, and holds no behaviour of the port:
+
+- `gb_link_init(link, first, second)` joins two cores the caller owns.
+  Each data line starts high (`bit_to_send1 = true`, line 336) and the
+  two consoles level. It answers `GB_ERR_UNSUPPORTED` when either model
+  has no link port (D8) and leaves the link untouched.
+- **The cable** (lines 336-359). The frontend's two serial callbacks of
+  each core call `gb_link_bit_start(link, console, bit)`, which keeps the
+  bit, and `gb_link_bit_end(link, console)`, which reads the other
+  console's bit (`gb_serial_out()`) and then gives it one pulse with the
+  bit kept (`gb_serial_clock()`), in that order. The library sets no
+  callback itself: a core has one `user` pointer for all of its
+  callbacks, the frontend's, as with the Super Game Boy library.
+- **The session** (lines 1484-1492). `gb_link_next(link)` names the
+  console that runs next, the one behind, console 0 when they are level,
+  and `gb_link_step(link)` runs one instruction of it. They are two
+  calls because a bench or a player feeds a console its input between
+  two instructions and must know which one is about to run. The library
+  keeps how far console 1 is ahead of console 0, SameBoy's `delta`.
+
+**The core's API gains one call**, `gb_get_model(gb)`, the model
+`gb_init()` was given: the library reads it rather than trust what it is
+told. No file of `src/core` but `gb.c`, the API's glue, changes.
+
+**Two masters (M6, Q9).** Nothing was written for it. The core's edge
+counts the bit and clears `SC` bit 7 before it asks the far side (step
+2), and the cable asks the other console, whose `gb_serial_out()` is 0
+with `SC` bit 7 clear. Console 0 runs first when the two are level, so
+it ends first and reads `$FF`, and console 1's last edge then reads a 0:
+`$FE`. Giving both `$FF` would have needed state in the cable to know
+that the other console was a master a moment ago, with no source for it.
+
+**The bench.** Every place that ran two gb-c cores now runs them through
+the library, so no test measures a cable the player does not run (D6,
+D14):
+
+- `sameboy-compare link`: the right side is `gbsc_gbc_link()` and
+  `gbsc_gbc_pair_step()` (`gbc_side.h`), and both sides go through the
+  same queues of entries and frames (`link_main.c`, `pair_ops`). The
+  thirteen pending comparisons agree and `gb_sc_link_pending` is empty:
+  the twelve synthetic pairs over 20,000 entries of each console, the
+  SGB2 with a DMG-B from power-on over 2,230,000, and docboy's pair over
+  400 frames of both pictures.
+- `gb-romtest --rom2`: the two consoles run under the session. Each is
+  judged where its own run ends and runs on, still plugged in, until the
+  other's ends too. docboy's pair with `SC` = `$80` shows `ok.png` on
+  both screens and left `GB_ROM_PENDING`, which is empty again; the pair
+  with `SC` = `$00` stays `EXPECT fail` (M3).
+- `gb-link-bench`: its two cores under the link's rule are joined by the
+  library.
+
+**Tests** (`tests/unit/test_link.c`, ten cases, all red against an empty
+library): the models linked and refused, in either place, and a refusal
+that leaves the link untouched; a byte each way with either console as
+the master; the cable's latch (the line high before any start, the bit
+of the last start given at every end, the other console's bit read
+before its pulse); a slave that leaves `SC` bit 7 clear; two masters,
+`$FF` and `$FE`; two slaves; a slave in `STOP` that takes the byte and
+stays stopped; a master in `STOP` whose transfer waits until a button
+wakes it; the session's order on two consoles of 4 and 16 clocks an
+instruction; and the two consoles never more than 24 clocks apart. Each
+rule of the library was changed in turn and a case turned red: the
+console that runs when the two are level, the line's level before a
+start, a bit kept as its low byte, the order of the read and the pulse,
+whose bit a pulse carries, a model let through, the clocks counted, one core given twice and the
+lead at the start. Every test registered before this step keeps its
+verdict (preset `release` with the SameBoy comparisons).
+
+**For step 4.** The library's state is three values, not the two D9
+names: the bit each console latched, and the session's lead. A state
+that leaves the lead out would restore two consoles level that were up
+to one instruction apart, and the run after a load would not be the run
+that was never cut. The cable's block carries all three.
+
+**An SGB2 whose host holds its CPU (found by this step's review).** The
+Super Game Boy library holds the CPU for the console's first 106 frames
+(`docs/research/phase-13.md`, D20), and a host does that by not running
+the core (`src/frontends/sdl3/loop/`, `gb_sgb_holds_cpu()`). The session
+has no way to be told that a console let time pass without running:
+`gb_link_step()` always runs an instruction and the lead is private.
+SameBoy counts that time inside `GB_run()`, which returns 228 ticks
+without running the CPU (`Core/gb.c`, lines 1197-1210), so its session
+needs nothing. The gate's SGB2 comparison does not see it: both sides
+are an SGB2 with no host (`GB_MODEL_SGB2_NO_SFC`). Today it is no
+difference; a player built on this API as it stands would be one of
+kind (b). So before the headless mode or the player links an SGB2 with
+its host (steps 4 and 5), the session gains a call that counts clocks a
+console did not run, and the bench a comparison of an SGB2 with its
+host linked to a DMG.
+
+**Differences from SameBoy.** None of kind (b), away from both SameBoy
+and the hardware. Three of kind (a), internal to how SameBoy's frontends
+work:
+
+- The session's lead runs on from the start of the session; libretro
+  starts its `delta` anew at every frame. It is the variant step 1's
+  bench pinned ("Step 1 as built").
+- The library refuses an SGB on the NTSC or PAL clock; SameBoy's
+  frontends link any two consoles (D8).
+- SameBoy's frontend sets the cores' serial callbacks itself; here the
+  frontend's own callbacks call the library.
+
+The `$FE` of two masters is not a difference: it is SameBoy's result,
+and it is recorded here as what it is, a consequence of the order the
+session runs two consoles in, with no hardware source for or against
+it.

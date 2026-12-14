@@ -295,6 +295,11 @@ gb_status gb_init(void *memory, size_t memory_size, gb_model model,
  * counts its second with it. 0 for a value that is not a model. */
 uint32_t gb_clock_rate(gb_model model);
 
+/* The model gb_init() was given. A library that stands beside the core
+ * reads it rather than trust what it is told: the link library refuses a
+ * model with no link port (gb/gb_link.h; docs/research/phase-14.md, D8). */
+gb_model gb_get_model(const gb_core_t *gb);
+
 /* Power cycle. With a boot ROM loaded execution starts at $0000; without
  * one it starts at $0100 in the model's post-boot state. */
 void gb_reset(gb_core_t *gb);

@@ -1442,12 +1442,11 @@ endforeach()
 # neither 860 frames after it (measured with tools/sameboy-compare link
 # --frames, first step of D14), so 120 frames are budget enough.
 #
-# The pair whose slave writes SC = $80 is a gate test, pending
-# (pending.cmake) until the cable joins the two consoles: gb-romtest runs
-# them unconnected until the link library lands (D6; D14, third step).
-# The pair whose slave writes SC = $00 needs a pulse taken with SC bit 7
-# clear, which SameBoy drops and docboy shifts: EXPECT fail (maintainer's
-# decision, M3). Until the cable lands it fails for the lack of one.
+# The pair whose slave writes SC = $80 is a gate test: gb-romtest joins
+# the two consoles with the link library (D6; D14, third step), and it
+# was pending until that landed. The pair whose slave writes SC = $00
+# needs a pulse taken with SC bit 7 clear, which SameBoy drops and docboy
+# shifts: EXPECT fail (maintainer's decision, M3).
 gb_rom_test(docboy-serial-two-players-basic-transfer PHASE 14
   SOURCE docboy ROM "serial/serial_two_players_basic_transfer_master.gb"
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 120
