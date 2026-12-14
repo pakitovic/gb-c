@@ -17,6 +17,24 @@
  *              [--input WHEN:BUTTON:press|release]...
  *              [--expect pass|fail|timeout|hang|skipped] [--hashes]
  *              [--state-every N [--scramble V,V...]] [--state-sha256]
+ *              [--rom2 FILE [the second console's options]]
+ *
+ * --rom2 names the ROM of a second console (docs/research/phase-14.md,
+ * D10). The options that describe a console and come after it are the
+ * second console's: --rom-sha256, --boot-rom, --model, --detector, --stop,
+ * --frames-after-stop, the --memory-* ones, --reference, --palette,
+ * --sound, --hex and --input. It declares its own detector and stop
+ * condition, as the first does. --budget-frames and --expect are the
+ * run's, wherever they stand, and --hashes, --state-every and
+ * --state-sha256 are refused with two consoles until a linked session has
+ * a state (phase-14.md, D9, D14). Each console is judged as it would be
+ * alone and prints its own verdict; the run's verdict is pass when both
+ * pass, and otherwise the first console's if it is not pass, else the
+ * second's. The two consoles are not connected yet: the cable and the
+ * session that keeps them in step are the link library's (D6), which
+ * lands after the core's bit endpoint (D14), so until then each runs
+ * alone, as two consoles with no cable do, and a ROM pair that needs the
+ * cable fails.
  *
  * Stop conditions (D2), checked together with the budget, which always
  * applies and is counted in emulated frames, never in wall-clock time:
@@ -194,30 +212,35 @@ typedef struct run {
      * host also gets the ICD's picture, and its state goes with the
      * core's (docs/research/phase-13.md, D15). */
     int sgb_picture;
+    rt_frames frames;
+    uint8_t reference[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
+    uint64_t budget, elapsed; /* clocks: the run's budget, and run so far */
+    /* --state-every: instructions since the last cut, cuts made, and the
+     * size of the core's state. */
+    unsigned long since_cut, cuts;
+    size_t state_size;
 } run;
 
-static rt_frames frames;
-static uint8_t reference[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
-static run state;
+/* One for each console: the first, and --rom2's. */
+static run consoles[2];
 /* --state-every: the buffer of the state, allocated at the first cut. */
 static uint8_t *state_buffer;
 
 /* --state-sha256: the digest of the state where the run ends, which the
  * gate commits for each ROM and checks on every CI target
  * (docs/research/phase-11.md, M3; docs/ROADMAP.md, phase 11). */
-static int print_state_sha256(void)
+static int print_state_sha256(run *r)
 {
-    size_t core = gb_state_size(state.gb);
+    size_t core = gb_state_size(r->gb);
     /* An SGB's state is the core's and then its host's, as the envelope
      * keeps them (gb_persist.h). */
-    size_t host = state.sgb_picture ? gb_sgb_state_size(&state.sgb) : 0u;
+    size_t host = r->sgb_picture ? gb_sgb_state_size(&r->sgb) : 0u;
     size_t size = core + host;
     uint8_t *buffer = malloc(size > 0u ? size : 1u);
     char hex[65];
 
-    if (buffer == NULL || gb_save_state(state.gb, buffer, core) != GB_OK
-        || (host != 0u
-            && !gb_sgb_save_state(&state.sgb, buffer + core, host))) {
+    if (buffer == NULL || gb_save_state(r->gb, buffer, core) != GB_OK
+        || (host != 0u && !gb_sgb_save_state(&r->sgb, buffer + core, host))) {
         free(buffer);
         fprintf(stderr, "gb-romtest: cannot save the state\n");
         return -1;
@@ -246,7 +269,8 @@ static void usage_message(void)
             "         [--input WHEN:BUTTON:press|release]... "
             "[--expect VERDICT] [--hashes]\n"
             "         [--state-every N [--scramble V,V...]] "
-            "[--state-sha256]\n");
+            "[--state-sha256]\n"
+            "         [--rom2 FILE [the second console's options]]\n");
 }
 
 static int error(const char *what, const char *arg)
@@ -323,14 +347,46 @@ static int parse_palette(const char *text, uint32_t palette[4])
     return 1;
 }
 
-static int parse_args(int argc, char **argv, options *o)
+/* What a console must declare: the tool never guesses (D1, D2). Returns
+ * 0, or an exit code after reporting the error. */
+static int check_console(const options *o)
 {
+    if (o->detector == DET_NONE || o->stop == STOP_NONE) {
+        usage_message();
+        return EXIT_ERROR;
+    }
+    if ((o->detector == DET_MEMORY || o->stop == STOP_MEMORY)
+        && !(o->has_memory_address && o->has_memory_pass))
+        return error("memory-byte needs --memory-address and --memory-pass",
+                     NULL);
+    if (o->detector == DET_FRAMEBUFFER
+        && (o->reference == NULL || !o->has_palette))
+        return error("framebuffer needs --reference and --palette", NULL);
+    if (o->detector == DET_OUTAUDIO && o->sound < 0)
+        return error("outaudio needs --sound", NULL);
+    if (o->detector == DET_HEX && o->hex == NULL)
+        return error("gambatte-hex needs --hex", NULL);
+    if (o->frames_after_stop != 0 && o->stop != STOP_ED)
+        return error("--frames-after-stop needs --stop ed", NULL);
+    return 0;
+}
+
+/* Parses the command line into run, the first console's options and the
+ * run's own, and second, --rom2's console; *count is 1 or 2. The options
+ * that describe a console go to the one last named: c. */
+static int parse_args(int argc, char **argv, options *run, options *second,
+                      unsigned *count)
+{
+    options *o = run, *c = run;
     int i;
 
-    memset(o, 0, sizeof *o);
-    o->sound = -1;
-    o->model = RT_MODEL_DMG_B;
-    rt_script_init(&o->script);
+    memset(run, 0, sizeof *run);
+    memset(second, 0, sizeof *second);
+    run->sound = second->sound = -1;
+    run->model = second->model = RT_MODEL_DMG_B;
+    rt_script_init(&run->script);
+    rt_script_init(&second->script);
+    *count = 1u;
     for (i = 1; i < argc; i++) {
         const char *opt = argv[i];
         const char *val;
@@ -350,14 +406,20 @@ static int parse_args(int argc, char **argv, options *o)
         val = argv[++i];
 
         if (strcmp(opt, "--rom") == 0) {
-            o->rom = val;
+            c->rom = val;
+        } else if (strcmp(opt, "--rom2") == 0) {
+            if (*count == 2u)
+                return error("--rom2 given twice", val);
+            *count = 2u;
+            c = second;
+            c->rom = val;
         } else if (strcmp(opt, "--rom-sha256") == 0) {
-            o->rom_sha256 = val;
+            c->rom_sha256 = val;
         } else if (strcmp(opt, "--boot-rom") == 0) {
-            o->boot_rom = val;
+            c->boot_rom = val;
         } else if (strcmp(opt, "--model") == 0) {
-            o->model = rt_model_parse(val);
-            if (o->model == RT_MODEL_NONE)
+            c->model = rt_model_parse(val);
+            if (c->model == RT_MODEL_NONE)
                 return error("unknown model", val);
         } else if (strcmp(opt, "--budget-frames") == 0) {
             if (!parse_number(val, 0xFFFFFFFFul, &v, NULL) || v == 0)
@@ -366,78 +428,78 @@ static int parse_args(int argc, char **argv, options *o)
         } else if (strcmp(opt, "--frames-after-stop") == 0) {
             if (!parse_number(val, 0xFFFFFFFFul, &v, NULL) || v == 0)
                 return error("--frames-after-stop needs a number above 0", val);
-            o->frames_after_stop = v;
+            c->frames_after_stop = v;
         } else if (strcmp(opt, "--detector") == 0) {
             if (strcmp(val, "serial") == 0)
-                o->detector = DET_SERIAL;
+                c->detector = DET_SERIAL;
             else if (strcmp(val, "mooneye-registers") == 0)
-                o->detector = DET_MOONEYE;
+                c->detector = DET_MOONEYE;
             else if (strcmp(val, "memory-byte") == 0)
-                o->detector = DET_MEMORY;
+                c->detector = DET_MEMORY;
             else if (strcmp(val, "framebuffer") == 0)
-                o->detector = DET_FRAMEBUFFER;
+                c->detector = DET_FRAMEBUFFER;
             else if (strcmp(val, "outaudio") == 0)
-                o->detector = DET_OUTAUDIO;
+                c->detector = DET_OUTAUDIO;
             else if (strcmp(val, "gambatte-hex") == 0)
-                o->detector = DET_HEX;
+                c->detector = DET_HEX;
             else
                 return error("unknown detector", val);
         } else if (strcmp(opt, "--stop") == 0) {
             if (strcmp(val, "serial") == 0)
-                o->stop = STOP_SERIAL;
+                c->stop = STOP_SERIAL;
             else if (strcmp(val, "ld-b-b") == 0)
-                o->stop = STOP_LD_B_B;
+                c->stop = STOP_LD_B_B;
             else if (strcmp(val, "ed") == 0)
-                o->stop = STOP_ED;
+                c->stop = STOP_ED;
             else if (strcmp(val, "memory-result") == 0)
-                o->stop = STOP_MEMORY;
+                c->stop = STOP_MEMORY;
             else if (strcmp(val, "frame") == 0)
-                o->stop = STOP_FRAME;
+                c->stop = STOP_FRAME;
             else
                 return error("unknown stop condition", val);
         } else if (strcmp(opt, "--memory-address") == 0) {
             if (!parse_number(val, 0xFFFFu, &v, NULL))
                 return error("bad --memory-address", val);
-            o->memory.address = (uint16_t)v;
-            o->has_memory_address = 1;
+            c->memory.address = (uint16_t)v;
+            c->has_memory_address = 1;
         } else if (strcmp(opt, "--memory-pass") == 0) {
             if (!parse_number(val, 0xFFu, &v, NULL))
                 return error("bad --memory-pass", val);
-            o->memory.pass = (uint8_t)v;
-            o->has_memory_pass = 1;
+            c->memory.pass = (uint8_t)v;
+            c->has_memory_pass = 1;
         } else if (strcmp(opt, "--memory-running") == 0) {
             if (!parse_number(val, 0xFFu, &v, NULL))
                 return error("bad --memory-running", val);
-            o->memory.running = (uint8_t)v;
-            o->memory.has_running = 1;
+            c->memory.running = (uint8_t)v;
+            c->memory.has_running = 1;
         } else if (strcmp(opt, "--memory-fail") == 0) {
-            if (!parse_bytes(val, o->memory.fail, RT_MEMORY_MAX_FAIL,
-                             &o->memory.fail_count))
+            if (!parse_bytes(val, c->memory.fail, RT_MEMORY_MAX_FAIL,
+                             &c->memory.fail_count))
                 return error("bad --memory-fail", val);
         } else if (strcmp(opt, "--memory-signature") == 0) {
             const char *end;
             if (!parse_number(val, 0xFFFFu, &v, &end) || *end != '='
-                || !parse_bytes(end + 1, o->memory.signature,
+                || !parse_bytes(end + 1, c->memory.signature,
                                 RT_MEMORY_MAX_SIGNATURE,
-                                &o->memory.signature_len))
+                                &c->memory.signature_len))
                 return error("bad --memory-signature", val);
-            o->memory.signature_address = (uint16_t)v;
+            c->memory.signature_address = (uint16_t)v;
         } else if (strcmp(opt, "--reference") == 0) {
-            o->reference = val;
+            c->reference = val;
         } else if (strcmp(opt, "--palette") == 0) {
-            if (!parse_palette(val, o->palette))
+            if (!parse_palette(val, c->palette))
                 return error("bad --palette", val);
-            o->has_palette = 1;
+            c->has_palette = 1;
         } else if (strcmp(opt, "--sound") == 0) {
             if (strcmp(val, "0") != 0 && strcmp(val, "1") != 0)
                 return error("--sound needs 0 or 1", val);
-            o->sound = val[0] - '0';
+            c->sound = val[0] - '0';
         } else if (strcmp(opt, "--hex") == 0) {
             if (!rt_hex_digits_valid(val))
                 return error("--hex needs 1 to 8 hexadecimal digits", val);
-            o->hex = val;
+            c->hex = val;
         } else if (strcmp(opt, "--input") == 0) {
-            if (!rt_script_add(&o->script, val))
+            if (!rt_script_add(&c->script, val))
                 return error("bad --input", val);
         } else if (strcmp(opt, "--expect") == 0) {
             if (!rt_verdict_parse(val, &o->expect))
@@ -456,26 +518,19 @@ static int parse_args(int argc, char **argv, options *o)
         }
     }
 
-    /* Every test declares its detector, stop condition and budget: the
-     * tool never guesses (D1, D2). */
-    if (o->rom == NULL || o->detector == DET_NONE || o->stop == STOP_NONE
-        || o->budget_frames == 0) {
+    if (o->rom == NULL || o->budget_frames == 0) {
         usage_message();
         return EXIT_ERROR;
     }
-    if ((o->detector == DET_MEMORY || o->stop == STOP_MEMORY)
-        && !(o->has_memory_address && o->has_memory_pass))
-        return error("memory-byte needs --memory-address and --memory-pass",
+    if (check_console(run) != 0 || (*count == 2u && check_console(second) != 0))
+        return EXIT_ERROR;
+    second->budget_frames = run->budget_frames;
+    /* A linked session's state and hashes come with the library
+     * (docs/research/phase-14.md, D9, D14). */
+    if (*count == 2u && (o->hashes || o->state_every != 0 || o->state_sha256))
+        return error("--hashes, --state-every and --state-sha256 take one "
+                     "console",
                      NULL);
-    if (o->detector == DET_FRAMEBUFFER
-        && (o->reference == NULL || !o->has_palette))
-        return error("framebuffer needs --reference and --palette", NULL);
-    if (o->detector == DET_OUTAUDIO && o->sound < 0)
-        return error("outaudio needs --sound", NULL);
-    if (o->detector == DET_HEX && o->hex == NULL)
-        return error("gambatte-hex needs --hex", NULL);
-    if (o->frames_after_stop != 0 && o->stop != STOP_ED)
-        return error("--frames-after-stop needs --stop ed", NULL);
     if (o->scramble_count > 0u && o->state_every == 0)
         return error("--scramble needs --state-every", NULL);
 #ifdef GB_ROMTEST_EMPTY_CORE
@@ -591,9 +646,9 @@ static void on_vblank(void *user)
     run *r = user;
 
     r->frame_ended = 1;
-    gb_set_framebuffer(r->gb, rt_frames_vblank(&frames));
+    gb_set_framebuffer(r->gb, rt_frames_vblank(&r->frames));
     if (r->hashing && !r->sgb_picture) /* an SGB's: sgb_frame() */
-        rt_hashes_frame(&r->hashes, rt_frames_complete(&frames),
+        rt_hashes_frame(&r->hashes, rt_frames_complete(&r->frames),
                         (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT);
     if (!r->stopped && rt_after_stop_vblank(&r->after_stop))
         stop_now(r);
@@ -693,7 +748,8 @@ static void print_details(const options *o, const run *r)
 }
 
 /* Loads the reference and maps it to shades. Returns 0 or an exit code. */
-static int load_reference(const options *o, const uint8_t *data, size_t len)
+static int load_reference(const options *o, run *r, const uint8_t *data,
+                          size_t len)
 {
     png_image img;
     char err[160];
@@ -702,7 +758,7 @@ static int load_reference(const options *o, const uint8_t *data, size_t len)
     if (!png_decode(data, len, &img, err, sizeof err))
         return error(o->reference, err);
     ok = rt_reference_to_shades(img.rgba, img.width, img.height, o->palette,
-                                reference, err, sizeof err);
+                                r->reference, err, sizeof err);
     png_free(&img);
     return ok ? 0 : error(o->reference, err);
 }
@@ -719,260 +775,268 @@ static int run_error(const char *what, const char *arg)
  * (GB_sgb_write() then GB_update_joyp(), Core/memory.c). */
 static void on_joyp_write(void *user, uint8_t value)
 {
-    (void)user;
-    gb_icd_set_joyp(state.gb, gb_sgb_joyp_write(&state.sgb, value));
+    run *r = user;
+
+    gb_icd_set_joyp(r->gb, gb_sgb_joyp_write(&r->sgb, value));
 }
 
 static void on_icd_pixel(void *user, uint8_t pixel)
 {
-    (void)user;
-    gb_sgb_pixel(&state.sgb, pixel);
+    run *r = user;
+
+    gb_sgb_pixel(&r->sgb, pixel);
 }
 
 static void on_icd_hreset(void *user)
 {
-    (void)user;
-    gb_sgb_hreset(&state.sgb);
+    run *r = user;
+
+    gb_sgb_hreset(&r->sgb);
 }
 
 static void on_icd_vreset(void *user)
 {
-    (void)user;
-    gb_sgb_vreset(&state.sgb);
+    run *r = user;
+
+    gb_sgb_vreset(&r->sgb);
 }
 
 /* An SGB's frame ended, after the step in which the vblank callback ran
  * (gb_sgb.h): the host composes its picture, and the frame the hashes
  * take is the core's and then that picture. */
-static void sgb_frame(void)
+static void sgb_frame(run *r)
 {
     static uint16_t both[GB_SGB_SCREEN + GB_SGB_WIDTH * GB_SGB_HEIGHT];
 
-    gb_sgb_frame(&state.sgb, both + GB_SGB_SCREEN);
-    if (!state.hashing)
+    gb_sgb_frame(&r->sgb, both + GB_SGB_SCREEN);
+    if (!r->hashing)
         return;
-    memcpy(both, rt_frames_complete(&frames), GB_SGB_SCREEN * sizeof both[0]);
-    rt_hashes_frame(&state.hashes, both, sizeof both / sizeof both[0]);
+    memcpy(both, rt_frames_complete(&r->frames),
+           GB_SGB_SCREEN * sizeof both[0]);
+    rt_hashes_frame(&r->hashes, both, sizeof both / sizeof both[0]);
 }
 
 /* The script's buttons: the matrix on a Game Boy, the first controller
  * of the host on an SGB, where gb_set_joypad() has no effect and
  * gb_icd_set_joyp() none on the other models (gb.h). */
-static void set_buttons(uint8_t pressed)
+static void set_buttons(run *r, uint8_t pressed)
 {
-    gb_set_joypad(state.gb, pressed);
-    gb_sgb_set_buttons(&state.sgb, 0u, pressed);
-    gb_icd_set_joyp(state.gb, gb_sgb_lines(&state.sgb));
+    gb_set_joypad(r->gb, pressed);
+    gb_sgb_set_buttons(&r->sgb, 0u, pressed);
+    gb_icd_set_joyp(r->gb, gb_sgb_lines(&r->sgb));
 }
 
 /* Cuts the run (--state-every): saves the state, scrambles the core with
  * the next pattern and loads the state back; an SGB's host the same way,
  * its state after the core's. Returns 0, or -1 after reporting an error.
  * buffer holds gb_state_size() bytes, and gb_sgb_state_size() more. */
-static int cut(const options *o, unsigned long cuts, uint8_t *buffer,
-               size_t size)
+static int cut(const options *o, run *r, uint8_t *buffer, size_t size)
 {
 #ifdef GB_ROMTEST_EMPTY_CORE
     (void)o;
-    (void)cuts;
+    (void)r;
     (void)buffer;
     (void)size;
     return run_error("the empty core has no state to cut", NULL);
 #else
-    uint8_t pattern = o->scramble[cuts % o->scramble_count];
-    gb_status status = gb_save_state(state.gb, buffer, size);
+    uint8_t pattern = o->scramble[r->cuts % o->scramble_count];
+    gb_status status = gb_save_state(r->gb, buffer, size);
 
     if (status != GB_OK) {
         fprintf(stderr, "gb-romtest: cut %lu: gb_save_state returned %d\n",
-                cuts + 1u, (int)status);
+                r->cuts + 1u, (int)status);
         return -1;
     }
-    if (!gbt_scramble_core(state.gb, pattern))
+    if (!gbt_scramble_core(r->gb, pattern))
         return run_error("out of memory", NULL);
-    status = gb_load_state(state.gb, buffer, size);
+    status = gb_load_state(r->gb, buffer, size);
     if (status != GB_OK) {
         fprintf(stderr,
                 "gb-romtest: cut %lu: the core refused its own state "
                 "(gb_load_state returned %d)\n",
-                cuts + 1u, (int)status);
+                r->cuts + 1u, (int)status);
         return -1;
     }
-    if (!state.sgb_picture)
+    if (!r->sgb_picture)
         return 0;
-    if (!gb_sgb_save_state(&state.sgb, buffer + size,
-                           gb_sgb_state_size(&state.sgb)))
+    if (!gb_sgb_save_state(&r->sgb, buffer + size, gb_sgb_state_size(&r->sgb)))
         return run_error("the SGB library did not save its state", NULL);
-    memset(&state.sgb, pattern, sizeof state.sgb);
-    if (!gb_sgb_load_state(&state.sgb, buffer + size,
-                           gb_sgb_state_size(&state.sgb)))
+    memset(&r->sgb, pattern, sizeof r->sgb);
+    if (!gb_sgb_load_state(&r->sgb, buffer + size, gb_sgb_state_size(&r->sgb)))
         return run_error("the SGB library refused its own state", NULL);
     return 0;
 #endif
 }
 
-/* Runs the ROM until its stop condition, a hang or the end of the budget,
- * and judges it. Returns the verdict, or -1 after reporting an error. */
-static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
-                   const uint8_t *boot, size_t boot_len, void *core_memory)
+/* Sets a console up at its reset, ready for its first step. Returns 0, or
+ * -1 after reporting an error. */
+static int start_console(const options *o, run *r, const uint8_t *rom,
+                         size_t rom_len, const uint8_t *boot, size_t boot_len,
+                         void *core_memory)
 {
     gb_callbacks callbacks;
-    uint64_t budget, elapsed = 0;
-    /* --state-every: instructions since the last cut, cuts made, and the
-     * state's buffer (run_rom's caller frees it through state_buffer). */
-    unsigned long since_cut = 0, cuts = 0;
-    size_t state_size = 0;
 
     if (gb_init(core_memory, gb_core_size(), (gb_model)rt_model_core(o->model),
-                &state.gb)
+                &r->gb)
         != GB_OK)
         return run_error("the core does not run the model",
                          rt_model_name(o->model));
-    if (gb_load_rom(state.gb, rom, rom_len) != GB_OK)
+    if (gb_load_rom(r->gb, rom, rom_len) != GB_OK)
         return run_error("the core rejected the ROM", o->rom);
-    if (boot != NULL && gb_load_boot_rom(state.gb, boot, boot_len) != GB_OK)
+    if (boot != NULL && gb_load_boot_rom(r->gb, boot, boot_len) != GB_OK)
         return run_error("the core rejected the boot ROM", o->boot_rom);
 
     /* A pixel the core never writes can never match a shade. */
-    rt_frames_init(&frames);
-    gb_set_framebuffer(state.gb, rt_frames_drawing(&frames));
+    rt_frames_init(&r->frames);
+    gb_set_framebuffer(r->gb, rt_frames_drawing(&r->frames));
 
-    state.stop = o->stop;
-    state.stop_opcode = o->stop == STOP_LD_B_B ? (int)RT_OPCODE_LD_B_B
-                        : o->stop == STOP_ED   ? (int)RT_OPCODE_ED
-                                               : RT_NO_STOP_OPCODE;
-    rt_after_stop_init(&state.after_stop, o->frames_after_stop);
-    rt_serial_init(&state.serial);
-    state.script = o->script;
-    state.hashing = o->hashes;
-    rt_hashes_init(&state.hashes);
+    r->stop = o->stop;
+    r->stop_opcode = o->stop == STOP_LD_B_B ? (int)RT_OPCODE_LD_B_B
+                     : o->stop == STOP_ED   ? (int)RT_OPCODE_ED
+                                            : RT_NO_STOP_OPCODE;
+    rt_after_stop_init(&r->after_stop, o->frames_after_stop);
+    rt_serial_init(&r->serial);
+    r->script = o->script;
+    r->hashing = o->hashes;
+    rt_hashes_init(&r->hashes);
     memset(&callbacks, 0, sizeof callbacks);
-    callbacks.user = &state;
+    callbacks.user = r;
     callbacks.vblank = on_vblank;
     callbacks.instruction = on_instruction;
     callbacks.serial_byte = on_serial_byte;
     callbacks.audio = on_audio;
     callbacks.joyp_write = on_joyp_write; /* the SGB models call it */
-    state.sgb_picture =
+    r->sgb_picture =
         (o->hashes || o->state_every != 0 || o->state_sha256)
         && (o->model == RT_MODEL_SGB || o->model == RT_MODEL_SGB_PAL
             || o->model == RT_MODEL_SGB2);
-    if (state.sgb_picture) {
+    if (r->sgb_picture) {
         callbacks.icd_pixel = on_icd_pixel;
         callbacks.icd_hreset = on_icd_hreset;
         callbacks.icd_vreset = on_icd_vreset;
     }
-    budget = (uint64_t)o->budget_frames * GB_CLOCKS_PER_FRAME;
+    r->budget = (uint64_t)o->budget_frames * GB_CLOCKS_PER_FRAME;
     /* The last frame of the budget, counted from the reset (gb.h). */
-    rt_outaudio_init(&state.outaudio, budget - GB_CLOCKS_PER_FRAME, budget);
-    gb_set_callbacks(state.gb, &callbacks);
-    gb_reset(state.gb);
+    rt_outaudio_init(&r->outaudio, r->budget - GB_CLOCKS_PER_FRAME, r->budget);
+    gb_set_callbacks(r->gb, &callbacks);
+    gb_reset(r->gb);
     /* The SGB's host starts with the console; with no boot ROM to send
      * the header over the wire, it gets it by hand (phase-13.md, D9). */
-    gb_sgb_reset(&state.sgb);
+    gb_sgb_reset(&r->sgb);
     if (boot == NULL && rom_len >= 0x0104u + GB_SGB_HEADER_SIZE)
-        gb_sgb_set_header(&state.sgb, rom + 0x0104u);
+        gb_sgb_set_header(&r->sgb, rom + 0x0104u);
 
-    printf("rom: %s\n", o->rom);
     /* The console holds the CPU for its first 106 frames (gb_sgb.h, D20):
      * no core runs, and each is a frame of the host's, as the SDL3
      * player's loop counts them (src/frontends/sdl3/loop/loop.h). */
-    while (state.sgb_picture && gb_sgb_holds_cpu(&state.sgb))
-        sgb_frame();
-    /* Whole frames, as gb_run_frame() runs them: the budget and the
-     * memory-result stop are checked where a frame ends (D2). */
-    while (!state.stopped) {
-        uint32_t clocks;
-        if (state.script.count > 0u) {
-            gb_cpu_regs regs;
-            gb_get_cpu_regs(state.gb, &regs);
-            if (rt_script_boundary(&state.script, regs.pc,
-                                   gb_clock_count(state.gb)))
-                set_buttons(state.script.pressed);
-        }
-        clocks = gb_step(state.gb);
-        if (clocks == 0)
-            return run_error("the core ran no clocks", NULL);
-        elapsed += clocks;
-        if (o->state_every != 0 && ++since_cut == o->state_every) {
-            since_cut = 0;
-            if (state_buffer == NULL) {
-                state_size = gb_state_size(state.gb);
-                /* With room for an SGB host's, and one byte at least:
-                 * malloc(0) may return NULL. */
-                state_buffer =
-                    malloc(state_size + gb_sgb_state_size(&state.sgb) + 1u);
-                if (state_buffer == NULL)
-                    return run_error("out of memory", NULL);
-            }
-            if (cut(o, cuts, state_buffer, state_size) != 0)
-                return -1;
-            cuts++;
-        }
-        /* A core that ends no frame, such as a PPU frozen in STOP that
-         * hands over none, still meets the budget: one frame past it. */
-        if (elapsed >= budget + GB_CLOCKS_PER_FRAME)
-            break;
-        if (!state.frame_ended)
-            continue;
-        state.frame_ended = 0;
-        if (state.sgb_picture)
-            sgb_frame();
-        if (o->stop == STOP_MEMORY
-            && rt_memory_finished(&o->memory, peek, state.gb))
-            state.stopped = 1;
-        if (elapsed >= budget)
-            break;
+    while (r->sgb_picture && gb_sgb_holds_cpu(&r->sgb))
+        sgb_frame(r);
+    return 0;
+}
+
+/* Runs one instruction of a console and checks, where a frame ends, the
+ * budget and the memory-result stop, as gb_run_frame() runs whole frames
+ * (D2). Returns 0 while the run goes on, 1 once it has ended, or -1 after
+ * reporting an error. */
+static int step_console(const options *o, run *r)
+{
+    uint32_t clocks;
+
+    if (r->stopped)
+        return 1;
+    if (r->script.count > 0u) {
+        gb_cpu_regs regs;
+        gb_get_cpu_regs(r->gb, &regs);
+        if (rt_script_boundary(&r->script, regs.pc, gb_clock_count(r->gb)))
+            set_buttons(r, r->script.pressed);
     }
-    if (o->stop == STOP_FRAME && !state.hang)
-        state.stopped = 1;
-    printf("ran %lu clocks (%lu frames)\n", (unsigned long)elapsed,
-           (unsigned long)(elapsed / GB_CLOCKS_PER_FRAME));
+    clocks = gb_step(r->gb);
+    if (clocks == 0)
+        return run_error("the core ran no clocks", NULL);
+    r->elapsed += clocks;
+    if (o->state_every != 0 && ++r->since_cut == o->state_every) {
+        r->since_cut = 0;
+        if (state_buffer == NULL) {
+            r->state_size = gb_state_size(r->gb);
+            /* With room for an SGB host's, and one byte at least:
+             * malloc(0) may return NULL. */
+            state_buffer =
+                malloc(r->state_size + gb_sgb_state_size(&r->sgb) + 1u);
+            if (state_buffer == NULL)
+                return run_error("out of memory", NULL);
+        }
+        if (cut(o, r, state_buffer, r->state_size) != 0)
+            return -1;
+        r->cuts++;
+    }
+    /* A core that ends no frame, such as a PPU frozen in STOP that
+     * hands over none, still meets the budget: one frame past it. */
+    if (r->elapsed >= r->budget + GB_CLOCKS_PER_FRAME)
+        return 1;
+    if (!r->frame_ended)
+        return r->stopped;
+    r->frame_ended = 0;
+    if (r->sgb_picture)
+        sgb_frame(r);
+    if (o->stop == STOP_MEMORY && rt_memory_finished(&o->memory, peek, r->gb))
+        r->stopped = 1;
+    return r->stopped || r->elapsed >= r->budget;
+}
+
+/* Judges a console whose run has ended. Returns the verdict, or -1 after
+ * reporting an error. */
+static int judge_console(const options *o, run *r)
+{
+    if (o->stop == STOP_FRAME && !r->hang)
+        r->stopped = 1;
+    printf("ran %lu clocks (%lu frames)\n", (unsigned long)r->elapsed,
+           (unsigned long)(r->elapsed / GB_CLOCKS_PER_FRAME));
     if (o->state_every != 0)
-        printf(
-            "state: %lu cuts of %lu bytes, one every %lu instructions\n", cuts,
-            (unsigned long)(state_size
-                            + (state.sgb_picture ? gb_sgb_state_size(&state.sgb)
+        printf("state: %lu cuts of %lu bytes, one every %lu instructions\n",
+               r->cuts,
+               (unsigned long)(r->state_size
+                               + (r->sgb_picture ? gb_sgb_state_size(&r->sgb)
                                                  : 0u)),
-            o->state_every);
-    if (state.hashing) {
+               o->state_every);
+    if (r->hashing) {
         char text[RT_HASHES_TEXT_SIZE];
-        rt_hashes_format(&state.hashes, text);
+        rt_hashes_format(&r->hashes, text);
         fputs(text, stdout);
     }
-    if (o->state_sha256 && print_state_sha256() != 0)
+    if (o->state_sha256 && print_state_sha256(r) != 0)
         return -1;
-    print_details(o, &state);
+    print_details(o, r);
 
-    if (state.hang) {
-        printf("hang: illegal opcode $%02X at $%04X\n", state.hang_opcode,
-               state.hang_pc);
+    if (r->hang) {
+        printf("hang: illegal opcode $%02X at $%04X\n", r->hang_opcode,
+               r->hang_pc);
         return RT_HANG;
     }
-    if (!state.stopped)
+    if (!r->stopped)
         return RT_TIMEOUT;
     switch (o->detector) {
     case DET_SERIAL:
-        return rt_serial_verdict(&state.serial);
+        return rt_serial_verdict(&r->serial);
     case DET_MOONEYE: {
         gb_cpu_regs regs;
-        gb_get_cpu_regs(state.gb, &regs);
+        gb_get_cpu_regs(r->gb, &regs);
         return rt_mooneye_verdict(&regs);
     }
     case DET_MEMORY:
-        return rt_memory_verdict(&o->memory, peek, state.gb);
+        return rt_memory_verdict(&o->memory, peek, r->gb);
     case DET_OUTAUDIO: {
-        rt_verdict v = rt_outaudio_verdict(&state.outaudio, o->sound);
+        rt_verdict v = rt_outaudio_verdict(&r->outaudio, o->sound);
         printf("outaudio: the mix %s over the last frame (expected %s)\n",
-               state.outaudio.changed ? "changed" : "stayed constant",
+               r->outaudio.changed ? "changed" : "stayed constant",
                o->sound ? "sound" : "silence");
         return v;
     }
     case DET_HEX:
-        return rt_hex_verdict(rt_frames_complete(&frames), o->hex);
+        return rt_hex_verdict(rt_frames_complete(&r->frames), o->hex);
     default: {
         rt_framebuffer_diff diff;
-        rt_verdict v = rt_framebuffer_verdict(rt_frames_complete(&frames),
-                                              reference, &diff);
+        rt_verdict v = rt_framebuffer_verdict(rt_frames_complete(&r->frames),
+                                              r->reference, &diff);
         if (v != RT_PASS)
             printf("framebuffer: %lu pixels differ, first at (%u,%u): %u, "
                    "expected shade %u\n",
@@ -982,58 +1046,110 @@ static int run_rom(const options *o, const uint8_t *rom, size_t rom_len,
     }
 }
 
+/* The files of one console and the memory its core lives in. */
+typedef struct assets {
+    uint8_t *rom, *boot, *png;
+    size_t rom_len, boot_len, png_len;
+    void *core_memory;
+} assets;
+
+/* Reads a console's files. Returns 1, 0 when one is missing (already
+ * reported: the run is skipped), or -1 on an error. */
+static int load_assets(const options *o, assets *a)
+{
+    int status = load_asset("ROM", o->rom, &a->rom, &a->rom_len);
+
+    if (status == 1 && o->boot_rom != NULL)
+        status = load_asset("boot ROM", o->boot_rom, &a->boot, &a->boot_len);
+    if (status == 1 && o->reference != NULL)
+        status = load_asset("reference", o->reference, &a->png, &a->png_len);
+    return status;
+}
+
+/* Checks a console's ROM against --rom-sha256, decodes its reference and
+ * allocates its core. Returns 0, or -1 after reporting an error. */
+static int prepare_console(const options *o, run *r, assets *a)
+{
+    if (o->rom_sha256 != NULL) {
+        char hex[65];
+        sha256_hex(a->rom, a->rom_len, hex);
+        if (!hex_equal(hex, o->rom_sha256)) {
+            fprintf(stderr,
+                    "gb-romtest: %s has SHA-256 %s, expected %s: "
+                    "refusing to use it\n",
+                    o->rom, hex, o->rom_sha256);
+            return -1;
+        }
+    }
+    if (a->png != NULL && load_reference(o, r, a->png, a->png_len) != 0)
+        return -1;
+    a->core_memory = malloc(gb_core_size());
+    if (a->core_memory == NULL)
+        return run_error("out of memory", NULL);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
-    options o;
-    uint8_t *rom = NULL, *boot = NULL, *png_data = NULL;
-    size_t rom_len = 0, boot_len = 0, png_len = 0;
-    void *core_memory = NULL;
-    int status, verdict;
+    options o[2];
+    assets a[2];
+    unsigned count, i;
+    int status, verdict = RT_PASS;
 
-    status = parse_args(argc, argv, &o);
+    memset(a, 0, sizeof a);
+    status = parse_args(argc, argv, &o[0], &o[1], &count);
     if (status != 0)
         return status;
+    if (count > 2u) /* never: parse_args() counts the consoles it filled */
+        return EXIT_ERROR;
 
     /* Missing assets first: a missing file is skipped, never failed. */
-    status = load_asset("ROM", o.rom, &rom, &rom_len);
-    if (status == 1 && o.boot_rom != NULL)
-        status = load_asset("boot ROM", o.boot_rom, &boot, &boot_len);
-    if (status == 1 && o.reference != NULL)
-        status = load_asset("reference", o.reference, &png_data, &png_len);
+    status = 1;
+    for (i = 0; i < count && status == 1; i++)
+        status = load_assets(&o[i], &a[i]);
     if (status <= 0) {
-        status = status == 0 ? finish(&o, RT_SKIPPED) : EXIT_ERROR;
+        status = status == 0 ? finish(&o[0], RT_SKIPPED) : EXIT_ERROR;
         goto done;
     }
 
     status = EXIT_ERROR;
-    if (o.rom_sha256 != NULL) {
-        char hex[65];
-        sha256_hex(rom, rom_len, hex);
-        if (!hex_equal(hex, o.rom_sha256)) {
-            fprintf(stderr,
-                    "gb-romtest: %s has SHA-256 %s, expected %s: "
-                    "refusing to use it\n",
-                    o.rom, hex, o.rom_sha256);
+    for (i = 0; i < count; i++) {
+        if (prepare_console(&o[i], &consoles[i], &a[i]) != 0
+            || start_console(&o[i], &consoles[i], a[i].rom, a[i].rom_len,
+                             a[i].boot, a[i].boot_len, a[i].core_memory)
+                   != 0)
             goto done;
-        }
     }
-    if (png_data != NULL && load_reference(&o, png_data, png_len) != 0)
-        goto done;
+    /* Two consoles are not connected yet (see the top of this file): each
+     * runs alone to its end, and the order does not matter. The link
+     * library's session takes this loop's place (phase-14.md, D6, D7). */
+    for (i = 0; i < count; i++) {
+        int ended, v;
 
-    core_memory = malloc(gb_core_size());
-    if (core_memory == NULL) {
-        error("out of memory", NULL);
-        goto done;
+        if (count == 2u)
+            printf("console %u\n", i + 1u);
+        printf("rom: %s\n", o[i].rom);
+        do {
+            ended = step_console(&o[i], &consoles[i]);
+        } while (ended == 0);
+        v = ended < 0 ? -1 : judge_console(&o[i], &consoles[i]);
+        if (v < 0)
+            goto done;
+        if (count == 2u)
+            printf("console %u verdict: %s\n", i + 1u,
+                   rt_verdict_name((rt_verdict)v));
+        if (verdict == RT_PASS)
+            verdict = v;
     }
-    verdict = run_rom(&o, rom, rom_len, boot, boot_len, core_memory);
-    if (verdict >= 0)
-        status = finish(&o, (rt_verdict)verdict);
+    status = finish(&o[0], (rt_verdict)verdict);
 
 done:
     free(state_buffer);
-    free(core_memory);
-    free(png_data);
-    free(boot);
-    free(rom);
+    for (i = 0; i < 2u; i++) {
+        free(a[i].core_memory);
+        free(a[i].png);
+        free(a[i].boot);
+        free(a[i].rom);
+    }
     return status;
 }

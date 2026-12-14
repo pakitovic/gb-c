@@ -24,6 +24,7 @@
  *                         [--input-file FILE]
  *   sameboy-compare dump --boot-rom FILE --synthetic KIND [--output FILE]
  *   sameboy-compare make-rom --synthetic KIND --output FILE
+ *   sameboy-compare link ...: two consoles and a cable (link_main.c)
  *
  * Every command but make-rom takes
  * [--model dmg-a|dmg-b|mgb|mgl|sgb|sgb-ntsc|sgb-pal|sgb2]: both cores are
@@ -151,6 +152,8 @@
 #include "gbc_side.h"
 #include "icd_rom.h"
 #include "joypad_rom.h"
+#include "link_main.h"
+#include "link_rom.h"
 #include "oam_bug_rom.h"
 #include "pcm.h"
 #include "ppu_rom.h"
@@ -231,6 +234,7 @@ static void usage(void)
           "  sameboy-compare dump --boot-rom FILE --synthetic KIND "
           "[--output FILE]\n"
           "  sameboy-compare make-rom --synthetic KIND --output FILE\n"
+          "  sameboy-compare link: two consoles, its own usage\n"
           "every command but make-rom: "
           "[--model dmg-a|dmg-b|mgb|mgl|sgb|sgb-ntsc|sgb-pal|sgb2], "
           "with that model's boot ROM\n"
@@ -505,6 +509,7 @@ static int load_rom(const options *o, uint8_t **rom, size_t *size)
         || gbsc_make_oam_bug_rom(*rom, o->synthetic) == 0
         || gbsc_make_joypad_rom(*rom, o->synthetic) == 0
         || gbsc_make_stop_rom(*rom, o->synthetic) == 0
+        || gbsc_make_link_rom(*rom, o->synthetic) == 0
         || gbsc_make_stat_rom(*rom, o->synthetic) == 0
         || gbsc_make_icd_rom(*rom, o->synthetic) == 0
         || gbsc_make_sgb_rom(*rom, o->synthetic) == 0
@@ -517,6 +522,29 @@ static int load_rom(const options *o, uint8_t **rom, size_t *size)
     }
     gbsc_make_rom(*rom, kind);
     return 0;
+}
+
+/* For the link command (link_main.h). */
+int gbsc_tool_read_file(const char *path, uint8_t **data, size_t *size)
+{
+    return read_file(path, data, size);
+}
+
+int gbsc_tool_load_rom(const char *file, const char *sha256,
+                       const char *synthetic, uint8_t **rom, size_t *size)
+{
+    options o;
+
+    memset(&o, 0, sizeof o);
+    o.rom = file;
+    o.rom_sha256 = sha256;
+    o.synthetic = synthetic;
+    return load_rom(&o, rom, size);
+}
+
+int gbsc_tool_add_input_file(rt_script *script, const char *path)
+{
+    return add_input_file(script, path);
 }
 
 static void emit_line(void *user, const char *line)
@@ -1576,6 +1604,8 @@ int main(int argc, char **argv)
 {
     options o;
 
+    if (argc >= 2 && strcmp(argv[1], "link") == 0)
+        return gbsc_link_main(argc, argv);
     if (parse_options(argc, argv, &o) != 0) {
         usage();
         return EXIT_USAGE;

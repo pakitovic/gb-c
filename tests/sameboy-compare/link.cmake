@@ -1,0 +1,172 @@
+# Phase 14: two consoles joined by a cable against two linked SameBoys
+# (tools/sameboy-compare, link; docs/research/phase-14.md, M3, M4, M6-M8,
+# D10, D14).
+#
+# The synthetic pairs (tools/sameboy-compare/link_rom.h), each registered
+# three times, 20,000 entries of each console from the $0100 handoff, past
+# the last of a pair's rounds:
+#
+#   sameboy_link_self_<pair>   two linked SameBoys against two more: the
+#     comparison of a pair agrees with itself, so the tool's own order of
+#     running two consoles is the same on every run.
+#   sameboy_link_cable_<pair>  two linked SameBoys against two with no
+#     cable: it must report a divergence, so each pair is one the cable
+#     changes and turns red without it (D10). link-slaves is the one pair
+#     with nothing to carry: two slaves wait for ever, cable or not (M6),
+#     and it must agree.
+#   sameboy_link_<pair>        two linked SameBoys against two gb-c cores:
+#     the gate's comparison.
+#
+# The gate's comparisons are pending until the core has its bit endpoint
+# and the link library its session (D14, steps 2 and 3): the two gb-c
+# cores run with nothing plugged in until then, and a pending comparison
+# passes only on the line the tool prints when a comparison has run to
+# its end on both consoles and found a divergence, as the earlier phases'
+# pending ones did (CMakeLists.txt, the oam_bug singles), so a crash or a
+# tool error stays red, and so does agreeing the day the cable lands. The
+# change that makes one agree removes it from gb_sc_link_pending in the
+# same commit. link-slaves agrees already.
+#
+# link-masters is pending too, against the dossier's first reading of M6:
+# on two linked SameBoys the console that ends its byte second reads $FE,
+# not $FF, since the other one has just cleared SC bit 7 and a console
+# with SC bit 7 clear answers a 0 (GB_serial_get_data_bit(), Core/gb.c:
+# 1350-1362); with no cable both read $FF (phase-14.md, "Step 1 as
+# built").
+#
+# The two STOP pairs wake their stopped console with a press of A, given
+# in clocks from the handoff.
+#
+# docboy's two-player pair is compared too, picture by picture from
+# power-on over 400 frames, 55 past the frame both screens show ok.png on
+# two linked SameBoys. Its self-test is the one that pins the SameBoy
+# side's cable to a result that is not its own: both of its screens must
+# be docboy's ok.png, which a cable that carries the wrong bit, or hands
+# over the pulse before it reads the other side's bit, does not show (the
+# PR #222 review, B1). The pair whose slave writes SC = $00 must show it
+# on neither screen (M3).
+#
+# link-halt with an SGB2 as the first console, the slave, and a DMG-B as
+# the second is the gate's fourth criterion. The SGB2's boot ROM ends
+# about 230 frames before the DMG-B's, so its slave arms and halts, and
+# the master finds it waiting. Its traces start at power-on (--from
+# 0000), so that CY is counted from the same instant on both consoles and
+# on both sides: from the handoff each console would count from its own,
+# and a gb-c side started at the handoff would wake its slave 21 million
+# clocks early for ever (the review, S1). 2,230,000 entries pass the
+# DMG-B's boot ROM, 2,205,106 entries, and its eight rounds.
+#
+# An SGB on the NTSC or PAL clock has no link port and the tool refuses
+# it, as the library will (D8).
+#
+# Included twice by CMakeLists.txt, as mgb.cmake is: with SameBoy built,
+# and with gb_sc_link_missing set when it was not downloaded.
+set(gb_sc_link_pairs basic dropped late sb-master sb-slave sc-master
+  sc-slave masters slaves halt stop-master stop-slave)
+set(gb_sc_link_pending ${gb_sc_link_pairs})
+list(REMOVE_ITEM gb_sc_link_pending slaves)
+list(TRANSFORM gb_sc_link_pending PREPEND sameboy_link_)
+list(APPEND gb_sc_link_pending sameboy_link_halt@sgb2+dmg-b
+  sameboy_link_docboy_two_players)
+set(gb_sc_link_instructions 20000)
+set(gb_sc_link_tests "")
+gb_rom_source_status(sgb2-boot-rom gb_sc_link_sgb2_dir gb_sc_link_sgb2_status)
+gb_rom_source_status(docboy gb_sc_link_docboy_dir gb_sc_link_docboy_status)
+
+# Registers one comparison: the test's name, whether it must agree (same)
+# or report a divergence (diverged), or the output that passes it, then
+# the link command's arguments.
+function(gb_sc_link_test name expect)
+  if(gb_sc_link_missing)
+    add_test(NAME ${name} COMMAND "${CMAKE_COMMAND}" -E echo
+             "skipped: SameBoy ${GB_SAMEBOY_COMMIT} was not downloaded")
+    set_tests_properties(${name} PROPERTIES
+      SKIP_REGULAR_EXPRESSION "skipped")
+  else()
+    add_test(NAME ${name} COMMAND sameboy-compare link ${ARGN})
+    if(expect STREQUAL "same")
+      set(pass "no (divergence|difference in [0-9]+ frames) on either console")
+    elseif(expect STREQUAL "diverged")
+      set(pass "link: the (traces diverge|pictures differ)")
+    else()
+      set(pass "${expect}")
+    endif()
+    set_tests_properties(${name} PROPERTIES
+      PASS_REGULAR_EXPRESSION "${pass}" SKIP_RETURN_CODE 77)
+  endif()
+  set(gb_sc_link_tests ${gb_sc_link_tests} ${name} PARENT_SCOPE)
+endfunction()
+
+# The gate's comparison of a test, by whether it is still pending.
+function(gb_sc_link_gate name)
+  if(name IN_LIST gb_sc_link_pending)
+    gb_sc_link_test(${name} diverged ${ARGN})
+  else()
+    gb_sc_link_test(${name} same ${ARGN})
+  endif()
+  set(gb_sc_link_tests ${gb_sc_link_tests} PARENT_SCOPE)
+endfunction()
+
+foreach(pair IN LISTS gb_sc_link_pairs)
+  set(first --boot-rom "${gb_sc_boot_rom}" --synthetic link-${pair}-1)
+  set(second --synthetic2 link-${pair}-2)
+  if(pair STREQUAL "stop-master")
+    list(APPEND first --input 400000:a:press)
+  elseif(pair STREQUAL "stop-slave")
+    list(APPEND second --input 400000:a:press)
+  endif()
+  set(args ${first} ${second} --max-instructions ${gb_sc_link_instructions})
+  gb_sc_link_test(sameboy_link_self_${pair} same ${args} --right sameboy)
+  if(pair STREQUAL "slaves")
+    gb_sc_link_test(sameboy_link_cable_${pair} same ${args}
+      --right sameboy-unlinked)
+  else()
+    gb_sc_link_test(sameboy_link_cable_${pair} diverged ${args}
+      --right sameboy-unlinked)
+  endif()
+  gb_sc_link_gate(sameboy_link_${pair} ${args})
+endforeach()
+
+# An SGB2 and a DMG-B (M9, D8), with the tool's own two runs of them.
+set(gb_sc_link_sgb2
+  --model sgb2 --boot-rom "${gb_sc_link_sgb2_dir}/sgb2_boot.bin"
+  --synthetic link-halt-1
+  --synthetic2 link-halt-2 --model dmg-b --boot-rom "${gb_sc_boot_rom}"
+  --from 0000 --max-instructions 2230000)
+gb_sc_link_test(sameboy_link_self_halt@sgb2+dmg-b same
+  ${gb_sc_link_sgb2} --right sameboy)
+gb_sc_link_test(sameboy_link_cable_halt@sgb2+dmg-b diverged
+  ${gb_sc_link_sgb2} --right sameboy-unlinked)
+gb_sc_link_gate(sameboy_link_halt@sgb2+dmg-b ${gb_sc_link_sgb2})
+
+# docboy's pairs on four SameBoys, judged by docboy's picture, and the
+# first against gb-c.
+set(gb_sc_link_docboy --boot-rom "${gb_sc_boot_rom}"
+  --rom "${gb_sc_link_docboy_dir}/serial/serial_two_players_basic_transfer_master.gb"
+  --rom2 "${gb_sc_link_docboy_dir}/serial/serial_two_players_basic_transfer_slave.gb"
+  --frames 400)
+gb_rom_source_status(docboy-results gb_sc_link_results_dir
+                     gb_sc_link_results_status)
+set(gb_sc_link_ok --right sameboy
+  --reference "${gb_sc_link_results_dir}/ok.png"
+  --palette 839500,4A6900,295500,104000)
+gb_sc_link_test(sameboy_link_self_docboy_two_players
+  "both consoles show the reference" ${gb_sc_link_docboy} ${gb_sc_link_ok})
+gb_sc_link_test(sameboy_link_self_docboy_two_players_sc_00
+  "console 1: [0-9]+ pixels off the reference\nconsole 2: [0-9]+ pixels off"
+  --boot-rom "${gb_sc_boot_rom}"
+  --rom "${gb_sc_link_docboy_dir}/serial/serial_two_players_basic_transfer_master.gb"
+  --rom2 "${gb_sc_link_docboy_dir}/serial/serial_two_players_basic_transfer_slave_sc_00.gb"
+  --frames 400 ${gb_sc_link_ok})
+gb_sc_link_gate(sameboy_link_docboy_two_players ${gb_sc_link_docboy})
+
+# No link port on an SGB (D8): a usage error, before any file is read.
+gb_sc_link_test(sameboy_link_refuses_sgb "the sgb has no link port"
+  --model sgb --boot-rom "${gb_sc_boot_rom}" --synthetic link-basic-1
+  --synthetic2 link-basic-2 --max-instructions 100)
+gb_sc_link_test(sameboy_link_refuses_sgb-pal "the sgb-pal has no link port"
+  --boot-rom "${gb_sc_boot_rom}" --synthetic link-basic-1
+  --synthetic2 link-basic-2 --model sgb-pal --max-instructions 100)
+
+set_tests_properties(${gb_sc_link_tests} PROPERTIES
+  LABELS "phase14;sameboy-compare;gate")
