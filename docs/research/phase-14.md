@@ -1,0 +1,530 @@
+# Phase 14 research dossier — Game Link
+
+This is the phase 14 dossier required by the phase cycle in `AGENTS.md`. It
+is written before any phase 14 code and reviewed by the maintainer first.
+It describes the link port and the cable between two consoles, how SameBoy,
+docboy, GBE+ and gb-cycle model them, the measurements taken for this
+dossier (the speed of one core and of several run together among them),
+the decisions proposed to the maintainer (D-numbers) and the questions put
+to the maintainer one at a time (Q-numbers).
+
+**Status: reviewed by the maintainer, 2026-12-14.** Q1–Q8 are decided
+(decision log). D1–D3 come from the roadmap and from the maintainer's
+instructions. D4, D10, D13 and D14 are proposals, confirmed one at a time
+when the code starts.
+
+It absorbs `docs/research/link-performance-notes.md` for what concerns
+phase 14: every claim that note marked *unverified* about the Game Link is
+checked here ("Measurements", "How the others link two consoles"). The
+note stays for phases 15, 17 and 20.
+
+Metaphor: two people on a seesaw. One of them pushes (the console with the
+internal clock), and at each push both move at once: one bit goes each
+way. The other can only wait to be pushed. The cable is the plank, and it
+holds nothing. The emulator's question is not the seesaw but the two
+clocks on the wall: each console lives in its own time, and the host must
+keep the two times close enough that a push arrives when it should.
+
+## Sources (pinned)
+
+| Source | Pin | Used for |
+|---|---|---|
+| SameBoy | `ea667ad79aa28409f034b1fd6da7304e1844750d` | `GB_serial_master_edge()`, `GB_set_internal_div_counter()` (`Core/timing.c`); the `SC` write (`Core/memory.c`); `GB_serial_get_data_bit()`, `GB_serial_set_data_bit()`, `GB_disconnect_serial()` (`Core/gb.c`); how its frontends link two consoles: `libretro/libretro.c` (`serial_start1`, `serial_end1`, `retro_run()`), `Cocoa/Document.m` (`run`, `_linkCableBitStart`, `_linkCableBitEnd`) |
+| docboy | `63fba7b07d8e7f5331bd1d61e18ddb89febcbb9b` | `src/docboy/docboy/serial/serial.cpp`, `endpoint.h`; its 78 DMG serial ROMs and 8 serial interrupt ROMs (`tests/roms/dmg/docboy/serial/`, `interrupts/`), `tests/config/dmg.json`, and its two-player runner (`tests/testutils/testutils/runners.h`, `TwoPlayersFramebufferRunner`) |
+| Pan Docs | "Serial Data Transfer (Link Cable)", "External Connectors", "INT $58" | Prose specification |
+| GBE+ | `4db249feade51e827d9690b28106b1273f2feebe` | `src/dmg/sio.cpp` (`send_byte()`, `receive_byte()`), the hard sync in `src/dmg/core.cpp` |
+| gb-cycle | `docs/hardware/SERIAL.md`, `docs/hardware/LINK.md`, `crates/gb-core/src/link/session.rs` on the maintainer's machine | An oracle for peripherals, read and never copied; its link session also as a lesson on speed (`AGENTS.md`, oracles) |
+| c-sp game-boy-test-roms | v7.0 | Mooneye `acceptance/serial/boot_sclk_align-dmgABCmgb`, already in the gate of phase 3 |
+
+## Where gb-c stands
+
+Measured on `main` at `78b447e`, preset `release`.
+
+- **The port has an internal clock only.** `src/core/serial.c` (130 lines
+  with its header, of 500) shifts one bit for every two falling edges of
+  counter bit 7, as SameBoy and docboy do (`docs/research/phase-3.md`, M6,
+  D3). A transfer that selects the external clock never ends. The bits
+  shifted in are 1.
+- **The clock is already a divider of the system counter.**
+  `gb_timer_set_counter()` (`src/core/timer.c`) calls
+  `gb_serial_counter_edge()` on a falling edge of one bit of the 16-bit
+  counter, so a `DIV` write moves the serial clock too. This is what the
+  roadmap asks for phase 15, which only has to choose bit 2 instead of bit
+  7 when `SC` bit 1 is set (SameBoy `serial_mask`, `Core/memory.c`).
+- **The frontend sees bytes, not bits.** `gb_callbacks.serial_byte` is
+  called at the eighth bit and its return value replaces `SB`. Its only
+  user is `gb-romtest` (the `serial` detector and Blargg's ROMs) and one
+  unit test.
+- **docboy's serial ROMs, never registered, almost all pass.** Run on
+  today's core with `gb-romtest` (result byte `$FFF0`, no boot ROM): 81 of
+  the 83 single-console ROMs (75 in `serial/`, 8 in `interrupts/`) pass.
+  SameBoy passes 82, run with a probe built outside the repository. The
+  two that gb-c fails:
+  - `serial_abort_to_81_sc_round1` fails on SameBoy too. docboy's model
+    differs on what an `SC` write does to a running transfer (M7).
+  - `serial_timing_change_sb_during_transfer_sb_round2` fails only under
+    `gb-romtest`: `tools/sameboy-compare compare` finds no divergence on it
+    in 2,255,349 instructions from `$0000`. The cause is the byte
+    callback, whose `$FF` replaces an `SB` that the ROM wrote in the
+    middle of the transfer. It is the artefact D3 of phase 3 recorded, now
+    seen by a test (D5).
+- **Room in the core's files:** `serial.c` 130 of 500, `state.c` 579 of
+  600. `state.c` is the tight one (D9).
+
+## Measurements: the speed of one core and of several
+
+The roadmap asks to measure one core against real time before the phase
+starts, on a commercial ROM. A throwaway probe outside the repository
+(`linkbench.c`, kept in the project's shared files) links `libgb_core.a`
+of the `release` preset (`-O3`), runs with the DMG boot ROM, no audio
+callback and a lent framebuffer, and times five ways of running:
+
+1. one core with `gb_run_frame()`;
+2. one core with `gb_step()`, one instruction a call;
+3. N cores, a whole frame each in turn (the cores never meet);
+4. N cores, a line (456 clocks) each in turn;
+5. N cores, the one that is behind runs one instruction: the rule of
+   SameBoy's frontends (below).
+
+**Cloud container** (Intel Xeon at 2.30 GHz, GCC), times real time, per
+core:
+
+| Way of running | `dmg-acid2`, 6,000 frames | Blargg `cpu_instrs`, 3,000 frames |
+|---|---|---|
+| 1 core, `gb_run_frame()` | 24.4× | 33.5× |
+| 1 core, `gb_step()` | 20.4× | 29.2× |
+| 2 cores, a frame in turn | 12.5× | 16.4× |
+| 2 cores, a line in turn | 10.2× | 14.6× |
+| 2 cores, an instruction in turn | 9.8× | 13.8× |
+| 4 cores, a frame in turn | 6.2× | 8.4× |
+| 4 cores, a line in turn | 5.2× | 7.4× |
+| 4 cores, an instruction in turn | 5.0× | 7.3× |
+
+SameBoy at its pin, on the same machine and ROMs, with a second probe:
+one core 21.2× and 29.1×; two cores under its own rule 11.3× and 15.0×
+each.
+
+**The maintainer's machine** (Apple M4, Apple Clang 21, `main` at
+`78b447e`), three commercial ROMs from power-on with no input, 6,000
+frames each, times real time, per core:
+
+| Way of running | Zelda: Link's Awakening | Pokémon Azul | Tetris |
+|---|---|---|---|
+| 1 core, `gb_run_frame()` | 18.3× | 17.9× | 19.0× |
+| 1 core, `gb_step()` | 15.3× | 14.3× | 16.5× |
+| 2 cores, a frame in turn | 9.2× | 8.7× | 9.9× |
+| 2 cores, a line in turn | 7.7× | 7.1× | 8.4× |
+| 2 cores, an instruction in turn | 7.6× | 6.9× | 8.3× |
+| 4 cores, a frame in turn | 4.7× | 4.4× | 4.9× |
+| 4 cores, a line in turn | 3.9× | 3.6× | 4.1× |
+| 4 cores, an instruction in turn | 3.8× | 3.4× | 4.2× |
+
+One pass for each ROM, on a machine that was not idle (other builds were
+running), so the figures are a floor, not a best case.
+
+What the figures say:
+
+- **A second console costs what a console costs.** Two cores run at half
+  the speed of one, four at a quarter. Nothing else is lost.
+- **Meeting at every instruction costs about a fifth**, not an order of
+  magnitude: 7.6× against 9.2× on Zelda, 9.8× against 12.5× on
+  `dmg-acid2`. Most of it is `gb_step()` itself (15.3× against 18.3× with
+  one core on Zelda), not the switching between cores. Meeting once a line
+  gains almost nothing over meeting at every instruction.
+- **A commercial game is heavier than a test ROM.** One core runs a game
+  at 18× to 19× on the maintainer's machine, below what the test ROMs gave
+  in the cloud.
+- **Phase 14's target is met with the simplest rule.** Two linked DMGs run
+  at 6.9× to 8.3× each on the maintainer's machine, above the comfortable
+  5×, and gb-c is on par with SameBoy, which links two consoles at full
+  speed with this rule.
+- **Phase 17's target is not met yet.** Four cores run at 3.4× to 4.2×
+  each, around the bare minimum of 4× and far from the comfortable 10×.
+  The cost is the cores themselves (4.4× to 4.9× with whole frames in
+  turn), not the rule that joins them, so the answer is a profile of one
+  core, which the note asks for before any adapter code. It is recorded
+  for phase 17's dossier and is outside this phase.
+
+## Mechanisms in scope
+
+### M1. The port and the cable
+
+The port has three signals: the clock (SCK), data out (SOUT) and data in
+(SIN) (Pan Docs, "External Connectors"). `SB` (`$FF01`) is the shift
+register. `SC` (`$FF02`) bit 7 starts a transfer and reads 1 while it
+runs; bit 0 chooses the clock: 1 internal, 0 external. The DMG-04 cable
+crosses the data lines (each SOUT to the other SIN) and joins the clocks.
+It is passive: it holds no state and has no protocol.
+
+### M2. The internal clock (built in phase 3)
+
+A divide-by-two stage toggles on each falling edge of counter bit 7; its
+falling edge shifts a bit, so a bit takes 512 clocks (8,192 Hz) and a byte
+4,096. The counter runs freely, so the bits fall on fixed counter values
+and a `DIV` write moves them. An `SC` write drives the stage low, and if it
+was high that is a falling edge taken with the old `SC` (SameBoy
+`Core/memory.c`, `GB_IO_SC`; `src/core/serial.c`).
+
+### M3. The external clock
+
+With `SC` bit 0 clear the port does not clock itself: each pulse on SCK
+from the other side shifts one bit. With nothing connected no pulse ever
+arrives and the transfer never ends (docboy
+`serial_transfer_slave_clock_never_ends`, which passes today). After the
+eighth pulse `SC` bit 7 clears and `IF` bit 3 is set, as with the internal
+clock.
+
+**SameBoy and docboy disagree on a pulse that arrives with `SC` bit 7
+clear.** SameBoy drops it: `GB_serial_set_data_bit()` returns at once
+("Serial disabled"), and `GB_serial_get_data_bit()` answers 0. docboy
+shifts `SB`, counts the bit and raises the interrupt at the eighth,
+whatever `SC` holds (`Serial::serial_write_bit()`). docboy has a ROM pair
+for each reading, and they were run for this dossier on two linked
+SameBoys under libretro's rule:
+
+| Pair | docboy | Two linked SameBoys |
+|---|---|---|
+| `serial_two_players_basic_transfer_master` + `..._slave` (the slave writes `SC` = `$80`) | both screens OK | both screens OK |
+| `serial_two_players_basic_transfer_master` + `..._slave_sc_00` (the slave writes `SC` = `$00`) | both screens OK | neither finishes |
+
+docboy's source says of its own link model "Need second GameBoy to test
+it" in three places, so its pairs are not known to be verified on two
+consoles. Pan Docs says the slave sets bit 7 and waits. gb-cycle follows
+Pan Docs and lists docboy's `sc_00` row as an open conflict in its
+`docs/TODO.md`. This was Q2.
+
+Maintainer's decision, 2026-12-14: SameBoy's reading. A pulse that arrives
+with `SC` bit 7 clear is dropped, and docboy's `sc_00` pair is registered
+`EXPECT fail`, with this section as its analysis.
+
+### M4. When a bit goes out and when it comes in
+
+SameBoy gives the master two moments for each bit:
+
+- **start**: the bit the master puts on SOUT, `SB` bit 7. It is called at
+  the `SC` write that starts a transfer on the internal clock, and after
+  each shift but the eighth.
+- **end**: the falling edge of the divide-by-two stage. `SB` shifts left
+  and the bit read on SIN enters at bit 0.
+
+The slave has no moments of its own. At the master's **end** the host
+reads the slave's `SB` bit 7 (`GB_serial_get_data_bit()`), which is the
+master's incoming bit, and then gives the slave one pulse with the bit the
+master latched at **start** (`GB_serial_set_data_bit()`). So the master's
+outgoing bit is fixed at start, and an `SB` write by the master in the
+middle of a bit does not change it; the slave's is read at the end.
+
+docboy reads both bits at the end, from each side's `SB` bit 7 at that
+moment, and its source marks the choice as untested. The two models differ
+only when the master writes `SB` in the middle of a bit.
+
+Both exchange the bit in an instant. Neither models the two edges of the
+real clock (SOUT changes on the falling edge and SIN is read on the rising
+one, half a bit later).
+
+### M5. Nothing connected
+
+The bits shifted in are 1 on the master; the slave never shifts. SameBoy
+(no callback), docboy (no endpoint) and gb-c today agree.
+
+### M6. Two masters, or two slaves
+
+Two slaves wait for ever. With two masters each console clocks its own
+transfer. In SameBoy each master's **end** asks the other side for a bit
+and gives it a pulse; both calls find the other on its internal clock, log
+it, answer 1 and change nothing. So each master reads `$FF` and the cable
+carries nothing. gb-cycle has the same policy (`LINK.md`: "unsupported /
+undefined"). On hardware two outputs drive the clock line against each
+other; no source read describes the result.
+
+### M7. `SC` and `SB` written in the middle of a transfer
+
+docboy's ROMs cover the single-console cases: aborts (`serial_abort_*`),
+restarts, a change from master to slave and back, `SB` written during the
+transfer, `DIV` reset before and during it. gb-c passes all of them but
+`serial_abort_to_81_sc_round1`, which SameBoy fails too: SameBoy's
+divide-by-two stage runs freely and an `SC` write is an edge of it, while
+docboy's stage counts only while a master transfer runs and an `SC` write
+restarts it (`Serial::write_sc()`). SameBoy marks two cases as unknown in
+its own source: "What happens when starting a transfer during external
+clock?" and the other side's clock affecting what it calls zombie serial
+clocking.
+
+### M8. `STOP`
+
+The counter freezes in `STOP` (phase 6), so a master's clock stops and its
+transfer waits. A slave in `STOP` still takes pulses in SameBoy:
+`GB_serial_set_data_bit()` does not look at the CPU. The eighth sets `IF`
+bit 3, which does not wake a stopped CPU (only a selected joypad line
+does; phase 6). gb-cycle drops pulses that arrive in `STOP`.
+
+### M9. Which models have the port
+
+The DMG, the Pocket and the Light have it, and so does the SGB2. The SGB
+has no connector. Every model with the port runs at 4,194,304 Hz, so two
+linked consoles of this phase always count the same clocks a second.
+SameBoy's Cocoa frontend links any two documents and weighs each one's
+clocks by the other's rate (`multiplication_table_for_frequency()`), which
+matters only for an SGB or, later, for a CGB in double speed.
+
+### M10. Keeping two consoles in step
+
+Each core has its own count of clocks. A pulse from the master must reach
+the slave when the slave's count is the master's, or close to it. Three
+ways were found (next section): every clock (gb-cycle, docboy's test
+runner), every instruction (SameBoy), and a network message for every byte
+(GBE+).
+
+SameBoy's rule, in `libretro.c` and in `Document.m`:
+
+```c
+if (delta >= 0) delta -= GB_run(&gameboy[0]);
+else            delta += GB_run(&gameboy[1]);
+```
+
+`GB_run()` runs one instruction and returns its clocks. The console that
+is behind runs next, so the two counts never differ by more than one
+instruction, 24 clocks at most. The bit moves inside the master's call,
+at once, into a slave that stands between two instructions.
+
+### M11. Save states and rewind with two consoles
+
+A session's state is the state of both cores at the same moment, plus
+whatever the host holds for the cable. In SameBoy the cable's only state
+is the bit latched at **start**, kept by the frontend (`bit_to_send1`,
+`_linkCableBit`), outside any save state.
+
+## How the others link two consoles
+
+- **SameBoy.** One process, two cores, the rule of M10. The note's
+  *unverified* claim, that SameBoy "runs each core ahead and aligns them at
+  serial events", is **rejected**: it meets at every instruction. That
+  costs little because switching cores is two function calls, and the
+  measurements above put it at about a fifth.
+- **docboy.** Its emulator links two instances through `ISerialEndpoint`
+  (`serial_read_bit()`, `serial_write_bit()`); its two-player test runner
+  runs the second core one M-cycle for every M-cycle of the first
+  (`on_cycle()`).
+- **GBE+.** Two processes joined by a network socket. A whole byte travels
+  at once (`send_byte()` blocks until the other side answers with its
+  `SB`), and a "hard sync" stops each instance every so many cycles until
+  the other reports. It is a model for play over a network, not for
+  timing.
+- **gb-cycle.** The note's *unverified* suspicion is **confirmed by
+  reading**, not by a profile: its linked session advances every machine
+  through every scheduler phase on every T-cycle
+  (`LinkedMachines::advance_t_cycle_with_observer()`, "shared T-cycle
+  timeline" in `LINK.md`). That is lockstep between consoles, on top of
+  the lockstep inside each one.
+
+## Pitfalls gb-cycle hit (lessons only)
+
+- **Lockstep between consoles**, above. gb-c's cores advance in blocks and
+  meet between instructions.
+- **A serial divider of its own**, which a `DIV` write does not move
+  (`SERIAL.md`). Pan Docs, SameBoy and docboy derive the clock from the
+  system counter, as gb-c does (`docs/research/phase-3.md`, D3).
+- **A staged outgoing byte apart from `SB`**, sent again when the game does
+  not rewrite `SB` (`SERIAL.md`, `LINK.md`). In SameBoy and docboy `SB` is
+  the shift register and nothing else: after a transfer it holds what came
+  in, and that is what the next transfer sends. Not adopted.
+- **Layers worth keeping**: serial hardware, endpoint, attachment (cable,
+  printer, adapter), linked session. D3 of phase 3 already points at them.
+
+## Decisions
+
+### D1. Scope (maintainer, roadmap)
+
+The serial port with an external clock, and two `gb_core_t` instances
+linked through the public API with a bit-level endpoint, an SGB2 linked
+to a DMG among the cases. The Four Player Adapter is phase 17, the Printer
+phase 18, the CGB's fast clock phase 15.
+
+### D2. SameBoy is the default (maintainer)
+
+Where a choice is open, gb-c does what SameBoy does. Every difference from
+SameBoy noted in this dossier says which kind it is: (a) internal to how
+SameBoy works, or (b) one that takes gb-c away from SameBoy and from the
+hardware (maintainer's rule, 2026-12-13).
+
+### D3. The serial clock is a divider of the system clock (maintainer, 2026-12-12)
+
+Already so (above). Phase 14 adds no clock of its own, and writes the bit
+the divider watches as one named place, so phase 15 changes that place
+alone.
+
+### D4. The endpoint is SameBoy's, bit by bit (proposed)
+
+In `gb_callbacks`:
+
+- `serial_bit_start(user, bit)`: the port, on its internal clock, puts
+  `bit` on SOUT (M4, start).
+- `serial_bit_end(user)`: the internal clock's edge; returns the bit on
+  SIN (M4, end). With no callback the bit is 1.
+
+In the API, for whoever stands on the far side:
+
+- `gb_serial_out(gb)`: the bit the port would give to an external clock
+  (`GB_serial_get_data_bit()`).
+- `gb_serial_clock(gb, bit)`: one external clock pulse with `bit` on SIN
+  (`GB_serial_set_data_bit()`).
+
+The two calls may be made on a core from inside another core's callback:
+that core is between two instructions, not running. Names are settled
+when the code starts.
+
+### D5. The byte callback goes (Q4, decided)
+
+`serial_byte` is removed. Its return value replacing `SB` is not hardware
+and makes a docboy ROM fail (above). `gb-romtest`'s `serial` detector
+gathers the bytes from `serial_bit_start`, in the benches' shared code.
+The API is 0.x. Maintainer's decision, 2026-12-14.
+
+### D6. The cable and the session are a library outside the core (Q3, decided)
+
+`src/link/` with `include/gb/gb_link.h`, in portable C with no allocation,
+as `src/audio/` and `src/sgb/` are. It holds the cable (the bit latched at
+start for each side, M4) and the session: the rule that says which core
+runs next (D7). The core knows nothing of a second core. The player, the
+headless mode and the benches all use the same library, so what the tests
+measure is what the player runs. Phase 17's adapter and phase 18's printer
+attach at the same seam. Maintainer's decision, 2026-12-14.
+
+### D7. The cores meet at every instruction, as SameBoy's (Q1, decided)
+
+The session runs one instruction of the core that is behind (M10). The
+roadmap says the cores meet "only at serial events, never at every cycle".
+The measurements show that meeting at every instruction costs about a
+fifth and meets the targets, and it is the only rule that can be compared
+with SameBoy bit for bit. Meeting only at serial events cannot be exact
+without knowing the future: a slave that has run ahead cannot take a pulse
+in its past, and a console may start a transfer at any instruction.
+Maintainer's decision, 2026-12-14: the rule is SameBoy's, and the roadmap's
+sentence is amended to say "at every instruction, never at every cycle".
+
+### D8. Only models with the port are linked (Q7, decided)
+
+The library links the DMG-0, DMG-B (and A), DMG-C, MGB (and MGL) and SGB2.
+It refuses an SGB on the NTSC or PAL clock, which has no connector. Kind
+(a): SameBoy's frontends link any two consoles, a freedom of its
+frontend, not a behaviour of its core. Every model linked runs at
+4,194,304 Hz, so the session compares plain clock counts, as libretro's
+rule does. The gate has an SGB2 linked to a DMG. Maintainer's decision,
+2026-12-14.
+
+### D9. Save states (Q8, decided)
+
+The core gains no state: the port's state is `SB`, `SC`, the stage and the
+bit count, all saved since phase 11. The cable's two latched bits are the
+library's state, a block of its own in the envelope that only a linked
+session's state has, as the SGB library's is (`docs/research/phase-13.md`,
+D15). A single console's state keeps its bytes, its version and its
+committed digests. A session's state is both cores' states and the cable's
+block, taken between two instructions of the session. The rewind and the
+slots of a session in the player belong to the addendum of D12.
+Maintainer's decision, 2026-12-14.
+
+### D10. The bench
+
+- `gb-romtest` takes a second ROM (`--rom2`) with its own model, detector
+  and input script, and runs both through the library.
+- `tools/sameboy-compare link`: two gb-c cores against two SameBoys under
+  the same rule, comparing both traces, or both pictures frame by frame.
+- Synthetic ROM pairs, as earlier phases made theirs: a transfer at every
+  phase of the slave's instruction; `SB` written in the middle of a bit by
+  each side; a slave that arms late; `SC` rewritten by each side in the
+  middle; two masters; two slaves; either side in `STOP`. Each case of
+  M3, M4, M6 and M8 has a pair that turns red without it.
+- A small speed bench kept in the repository (`tools/`), not a CI test:
+  CI machines vary, so the figure is read on the maintainer's machine at
+  closing.
+
+### D11. Test lists
+
+Gate: docboy `serial/` (75 single-console ROMs) and `interrupts/serial_*`
+(8), with `serial_abort_to_81_sc_round1` registered `EXPECT fail` as
+SameBoy fails it; docboy's two-player pair with `SC` = `$80`; the pair
+with `SC` = `$00` registered `EXPECT fail` (Q2). Mooneye `boot_sclk_align` stays. Commercial ROMs (Q6; maintainer's decision, 2026-12-14), local, `skipped`
+in CI, both pictures compared frame by frame with two linked SameBoys
+under the same rule, each side with its own input script and a frame count
+fixed when measured:
+
+- Gate: Tetris and Dr. Mario in their two-player modes, and a trade
+  between Pokémon Roja and Pokémon Azul, the case the maintainer saw fail
+  in gb-cycle. The trade starts from two `.sav` files the maintainer
+  provides, since the Cable Club cannot be reached from a new game.
+- Held-out: Tennis, F-1 Race (its two-player mode by cable), Street
+  Fighter II, Wario Blast and Faceball 2000.
+
+### D12. The SDL3 player: two windows, in a second part (Q5, decided)
+
+Maintainer's decision, 2026-12-14. Each linked console has a window of its
+own, as SameBoy's Cocoa frontend gives each a document, and each opens its
+own ROM: the two games often differ (two Pokémon versions). One window
+with both pictures was tried in gb-cycle and was confusing. The window
+that has the focus takes the usual controls (the keyboard or the first
+gamepad), so a trade is played by switching windows, and a setting assigns
+a control (keyboard, gamepad 1 to 4) to each player for games both play at
+once; phase 13's players 2 to 4 of the SGB move to the same setting.
+Phase 17 chooses again between one window and several, since its four
+consoles always run the same ROM.
+
+This is a large change to a player built around one core and one window,
+so the phase has two parts with one gate. The first is the link itself,
+judged by the benches and the headless mode (steps 1 to 4 of D14). The
+second is the player (step 5). Its details (the windows, the focus, the
+sound of two consoles, pause, rewind and the slots of a session, the
+controls setting) are written as an addendum to this dossier, with its own
+questions, once the first part is merged and the library can be read.
+
+### D13. Budgets
+
+`serial.c` stays within its 500 lines. A new strict row for the link
+library, 400 lines. `state.c` is not touched (D9).
+
+### D14. Order of the work
+
+1. Lists and bench: docboy's ROMs registered and pending, `--rom2`,
+   `sameboy-compare link`, the synthetic pairs.
+2. The core: the bit endpoint, the external clock, the byte callback
+   removed.
+3. The library: cable and session.
+4. Save states of a session, and the headless mode with two consoles.
+   Here the first part ends.
+5. Second part: the addendum of D12, then the SDL3 player with its two
+   windows and the controls setting.
+6. Closing: commercial ROMs, the speed read on the maintainer's machine,
+   dossier review, held-out.
+
+## Open questions (put to the maintainer one at a time)
+
+- **Q1.** How the two cores are kept in step (D7). Decided: at every
+  instruction, as SameBoy's.
+- **Q2.** A pulse that arrives with `SC` bit 7 clear: SameBoy or docboy
+  (M3). Decided: dropped, as SameBoy's.
+- **Q3.** Where the cable and the session live (D6). Decided: a library
+  of its own, `src/link/`.
+- **Q4.** The byte callback (D5). Decided: removed.
+- **Q5.** The SDL3 player's link session (D12). Decided: two windows, in
+  a second part of the phase.
+- **Q6.** The commercial ROMs and the held-out tests. Decided (D11).
+- **Q7.** The SGB2 and the models that may be linked (D8). Decided: only
+  the models with the port.
+- **Q8.** Save states and rewind in a linked session (D9). Decided: the
+  cable's state is a block of its own in the envelope.
+
+## Decision log
+
+| Date | Decision | By |
+|---|---|---|
+| 2026-12-02 | The byte callback is replaced by a bit-level endpoint in the Game Link phase (`phase-3.md`, D3) | Maintainer |
+| 2026-12-10 | One core's speed is measured before the phase starts (`link-performance-notes.md`) | Maintainer |
+| 2026-12-12 | The serial clock is a divider of the system clock (D3) | Maintainer |
+| 2026-12-14 | Q1: the cores meet at every instruction, as SameBoy's (D7) | Maintainer |
+| 2026-12-14 | Q2: an external pulse with `SC` bit 7 clear is dropped, as SameBoy's (M3) | Maintainer |
+| 2026-12-14 | Q3: the cable and the session are a library outside the core, `src/link/` (D6) | Maintainer |
+| 2026-12-14 | Q4: the byte callback `serial_byte` is removed (D5) | Maintainer |
+| 2026-12-14 | Q7: only the models with the port are linked; an SGB on the NTSC or PAL clock is refused (D8) | Maintainer |
+| 2026-12-14 | Q6: gate Tetris, Dr. Mario and a Pokémon Roja with Azul trade; held-out Tennis, F-1 Race, Street Fighter II, Wario Blast, Faceball 2000 (D11) | Maintainer |
+| 2026-12-14 | Q5: two windows, the focused one takes the usual controls, a setting assigns controls to players; the phase in two parts, the player second (D12) | Maintainer |
+| 2026-12-14 | Q8: the cable's state is a block of its own in the envelope; the core's state, its version and its digests do not change (D9) | Maintainer |
