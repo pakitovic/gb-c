@@ -1,0 +1,110 @@
+# The state of a linked session and the headless mode with two consoles
+# (docs/ROADMAP.md, phase 14's gate; docs/research/phase-14.md, D9, D14's
+# fourth step, "Step 4 as built"; tests/cmake/linked_session.cmake).
+#
+# Each pair runs through gb-romtest uncut and cut by a state of the
+# session, both cores' and the cable's block, after every EVERY-th
+# instruction either console runs, loaded back into the two cores and the
+# link filled with $A5, $00, $5A and $FF in turn; through the headless
+# mode, which must print gb-romtest's digests for each console; and
+# through the headless mode across two processes, the session's file
+# saved by one and loaded by the other. The state where the session ends
+# must match the SHA-256 committed here on every CI target. A commit that
+# changes what the cable's block holds raises STATE_VERSION in
+# src/link/link.c and these digests together, as one that changes a
+# core's state changes them with those of tests/roms/state.cmake.
+#
+#   docboy's two-player pair   a byte each way, with both pictures
+#   link-basic                 a byte each way, master and slave
+#   link-halt                  the slave in HALT, woken by the transfer
+#   link-masters               two masters (Q9): the cable's two bits
+#   link-stop-master           the master in STOP with a byte in flight,
+#                              woken by a button; the file is saved there
+#   link-stop-slave            the slave in STOP, an MGB linked to a DMG-B
+#
+# The synthetic pairs are sameboy-compare's (tools/sameboy-compare/
+# link_rom.c), written by gbsc-make-rom when the test runs. Their
+# transfers happen within two frames, so their budgets are short and the
+# cuts close: 97 is prime, and every pair has cuts with a byte in flight,
+# which the test demands. All run from the post-boot state: no boot ROM
+# to skip for. An SGB2 is not linked here yet: its host holds its CPU for
+# 106 frames, which the session cannot count ("Step 3 as built"; D14,
+# step 4b).
+
+string(REPLACE ";" "|" gb_ls_emulator "${CMAKE_CROSSCOMPILING_EMULATOR}")
+
+#   gb_link_session_test(<name>
+#     PAIR <pair> | SOURCE <source> ROM <path> SECOND_ROM <path>
+#     FRAMES <n> EVERY <n> HEADLESS_AT <frame> [FLIGHT]
+#     [ARGS <option>...] [SECOND_ARGS <option>...]
+#     STATE_SHA256 <hex>)
+#
+# ARGS and SECOND_ARGS are options both programs take for a console
+# (--model, --input). FLIGHT demands that the headless mode's file be
+# saved with a byte in flight.
+function(gb_link_session_test name)
+  cmake_parse_arguments(PARSE_ARGV 1 arg "FLIGHT"
+    "PAIR;SOURCE;ROM;SECOND_ROM;FRAMES;EVERY;HEADLESS_AT;STATE_SHA256"
+    "ARGS;SECOND_ARGS")
+  if(arg_UNPARSED_ARGUMENTS)
+    message(FATAL_ERROR "gb_link_session_test(${name}): unknown arguments "
+                        "${arg_UNPARSED_ARGUMENTS}")
+  endif()
+  foreach(required FRAMES EVERY HEADLESS_AT STATE_SHA256)
+    if(NOT DEFINED arg_${required})
+      message(FATAL_ERROR
+        "gb_link_session_test(${name}): ${required} is required")
+    endif()
+  endforeach()
+  if(DEFINED arg_PAIR)
+    set(roms "-DPAIR=${arg_PAIR}" "-DMAKE_ROM=$<TARGET_FILE:gbsc-make-rom>")
+  else()
+    gb_rom_source_status(${arg_SOURCE} root status)
+    if(NOT status)
+      message(FATAL_ERROR "gb_link_session_test(${name}): there is no "
+                          "gb_rom_source(${arg_SOURCE}) before this test")
+    endif()
+    set(roms "-DROM1=${root}/${arg_ROM}" "-DROM2=${root}/${arg_SECOND_ROM}")
+  endif()
+  string(REPLACE ";" "|" args1 "${arg_ARGS}")
+  string(REPLACE ";" "|" args2 "${arg_SECOND_ARGS}")
+  add_test(NAME ${name}
+    COMMAND "${CMAKE_COMMAND}"
+            "-DROMTEST=$<TARGET_FILE:gb-romtest>"
+            "-DHEADLESS=$<TARGET_FILE:gb-headless>"
+            "-DEMULATOR=${gb_ls_emulator}"
+            "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/link-session/${name}"
+            ${roms}
+            "-DARGS1=${args1}" "-DARGS2=${args2}"
+            -DFRAMES=${arg_FRAMES} -DEVERY=${arg_EVERY}
+            -DHEADLESS_AT=${arg_HEADLESS_AT} -DFLIGHT=${arg_FLIGHT}
+            -DSTATE_SHA256=${arg_STATE_SHA256}
+            -P "${PROJECT_SOURCE_DIR}/tests/cmake/linked_session.cmake")
+  set_tests_properties(${name} PROPERTIES
+    LABELS "phase14;rom;gate;active-phase;state;frontend;link"
+    SKIP_REGULAR_EXPRESSION "skipped: ")
+endfunction()
+
+gb_link_session_test(link-session-docboy-two-players
+  SOURCE docboy
+  ROM "serial/serial_two_players_basic_transfer_master.gb"
+  SECOND_ROM "serial/serial_two_players_basic_transfer_slave.gb"
+  FRAMES 120 EVERY 499 HEADLESS_AT 40
+  STATE_SHA256 dd65fa8d40728dab91a4e86a66ddeafd56fde968f75a8e6712a6dae65f6ff16b)
+gb_link_session_test(link-session-basic PAIR basic
+  FRAMES 12 EVERY 97 HEADLESS_AT 1
+  STATE_SHA256 9b92e9ba8c2165aaa1c44fc8c6e27ee2bff4f6aaca506360cfd4c7ab0f8b717e)
+gb_link_session_test(link-session-halt PAIR halt
+  FRAMES 12 EVERY 97 HEADLESS_AT 1
+  STATE_SHA256 42cc77e4850fd97919efa8ff112605a1b338a0b97f7388ecc6cd8f0c04f5f4a8)
+gb_link_session_test(link-session-masters PAIR masters
+  FRAMES 12 EVERY 97 HEADLESS_AT 1
+  STATE_SHA256 f8037bcdf45c7d0c201ecd5e20b512b02d03bb01e89410b4a4a097ecf242989d)
+gb_link_session_test(link-session-stop-master PAIR stop-master
+  ARGS --input 400000:a:press
+  FRAMES 10 EVERY 97 HEADLESS_AT 3 FLIGHT
+  STATE_SHA256 8f7a047a85668e094c37e8c8484e041cceb06895a66b80b10ab30d9179e59cf9)
+gb_link_session_test(link-session-stop-slave@mgb PAIR stop-slave
+  SECOND_ARGS --model mgb --input 400000:a:press
+  FRAMES 10 EVERY 97 HEADLESS_AT 3
+  STATE_SHA256 16952c270dff15bc4ccf72581e5027b88c30ab620f8db05b2cdf60dea082ff17)
