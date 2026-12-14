@@ -77,3 +77,18 @@ void rt_hashes_format(const rt_hashes *h, char text[RT_HASHES_TEXT_SIZE])
                    frames_hex, (unsigned long long)h->frame_count, audio_hex,
                    (unsigned long long)h->change_count);
 }
+
+void rt_hashes_print(const rt_hashes *h, const char *prefix)
+{
+    char text[RT_HASHES_TEXT_SIZE];
+    const char *line = text;
+
+    rt_hashes_format(h, text);
+    while (*line != '\0') {
+        const char *end = strchr(line, '\n');
+        size_t length = end != NULL ? (size_t)(end - line) + 1u : strlen(line);
+
+        printf("%s%.*s", prefix, (int)length, line);
+        line += length;
+    }
+}

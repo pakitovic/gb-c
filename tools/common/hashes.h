@@ -56,4 +56,9 @@ void rt_hashes_audio(rt_hashes *h, uint64_t clock, uint8_t what, uint8_t value);
  * text must hold RT_HASHES_TEXT_SIZE bytes. */
 void rt_hashes_format(const rt_hashes *h, char text[RT_HASHES_TEXT_SIZE]);
 
+/* Prints the two lines on stdout, each with prefix before it: "state-"
+ * for what followed a state, "console-1-" and "console-2-" for each of
+ * two linked consoles (docs/research/phase-14.md, "Step 4 as built"). */
+void rt_hashes_print(const rt_hashes *h, const char *prefix);
+
 #endif /* GB_BENCH_HASHES_H */

@@ -25,9 +25,8 @@
  * --frames-after-stop, the --memory-* ones, --reference, --palette,
  * --sound, --hex and --input. It declares its own detector and stop
  * condition, as the first does. --budget-frames and --expect are the
- * run's, wherever they stand, and --hashes, --state-every and
- * --state-sha256 are refused with two consoles until a linked session has
- * a state (phase-14.md, D9, D14). Each console is judged as it would be
+ * run's, wherever they stand, as --hashes, --state-every, --scramble and
+ * --state-sha256 are. Each console is judged as it would be
  * alone and prints its own verdict; the run's verdict is pass when both
  * pass, and otherwise the first console's if it is not pass, else the
  * second's. The two consoles are joined by the link library, its cable
@@ -36,6 +35,18 @@
  * plugged in, running on, until the other's ends too, as a console left
  * switched on does; the consoles print in the order they end. Two
  * models the library does not link are an error (D8).
+ *
+ * With two consoles (phase-14.md, D9, "Step 4 as built") --hashes prints
+ * each console's two lines where its own run ends, with "console-1-" or
+ * "console-2-" before each. --state-every N cuts the session after every
+ * N-th instruction either console runs: it saves both cores' states and
+ * the cable's block (gb_link_save_state()), scrambles the two cores and
+ * the link, and loads the three back; it also prints how many cuts fell
+ * with a byte in flight, a console's SC reading bits 7 and 0 set.
+ * --state-sha256 prints the digest of the three, in that order, where
+ * the session ends, once both runs have. The three are refused with a
+ * linked SGB2: its host holds its CPU for 106 frames, clocks the session
+ * cannot count yet ("Step 3 as built").
  *
  * Stop conditions (D2), checked together with the budget, which always
  * applies and is counted in emulated frames, never in wall-clock time:
@@ -232,6 +243,9 @@ typedef struct run {
 static run consoles[2];
 /* --state-every: the buffer of the state, allocated at the first cut. */
 static uint8_t *state_buffer;
+/* --state-every with two consoles: instructions of the session since the
+ * last cut, cuts made, and those that fell with a byte in flight. */
+static unsigned long session_since_cut, session_cuts, session_in_flight;
 
 /* --state-sha256: the digest of the state where the run ends, which the
  * gate commits for each ROM and checks on every CI target
@@ -532,11 +546,13 @@ static int parse_args(int argc, char **argv, options *run, options *second,
     if (check_console(run) != 0 || (*count == 2u && check_console(second) != 0))
         return EXIT_ERROR;
     second->budget_frames = run->budget_frames;
-    /* A linked session's state and hashes come with the library
-     * (docs/research/phase-14.md, D9, D14). */
-    if (*count == 2u && (o->hashes || o->state_every != 0 || o->state_sha256))
-        return error("--hashes, --state-every and --state-sha256 take one "
-                     "console",
+    second->hashes = run->hashes;
+    /* An SGB2's host holds its CPU for 106 frames, which the session
+     * cannot count yet (docs/research/phase-14.md, "Step 3 as built"). */
+    if (*count == 2u && (o->hashes || o->state_every != 0 || o->state_sha256)
+        && (run->model == RT_MODEL_SGB2 || second->model == RT_MODEL_SGB2))
+        return error("--hashes, --state-every and --state-sha256 do not "
+                     "take a linked SGB2 yet",
                      NULL);
     if (o->scramble_count > 0u && o->state_every == 0)
         return error("--scramble needs --state-every", NULL);
@@ -893,6 +909,104 @@ static int cut(const options *o, run *r, uint8_t *buffer, size_t size)
 #endif
 }
 
+/* A linked session's state: both cores' and then the cable's block
+ * (gb/gb_link.h; docs/research/phase-14.md, D9), saved into buffer, which
+ * holds session_state_size() bytes. Returns 0, or -1. */
+static size_t session_state_size(void)
+{
+    return gb_state_size(consoles[0].gb) + gb_state_size(consoles[1].gb)
+           + GB_LINK_STATE_SIZE;
+}
+
+static int save_session(const gb_link_t *cable, uint8_t *buffer)
+{
+    size_t first = gb_state_size(consoles[0].gb);
+    size_t second = gb_state_size(consoles[1].gb);
+
+    return gb_save_state(consoles[0].gb, buffer, first) == GB_OK
+                   && gb_save_state(consoles[1].gb, buffer + first, second)
+                          == GB_OK
+                   && gb_link_save_state(cable, buffer + first + second,
+                                         GB_LINK_STATE_SIZE)
+               ? 0
+               : -1;
+}
+
+/* Cuts the session (--state-every with two consoles): saves its state,
+ * scrambles the two cores and the link with the next pattern and loads
+ * the state back. Returns 0, or -1 after reporting an error. */
+static int cut_session(const options *o, gb_link_t *cable)
+{
+#ifdef GB_ROMTEST_EMPTY_CORE
+    (void)o;
+    (void)cable;
+    return run_error("the empty core has no state to cut", NULL);
+#else
+    uint8_t pattern = o->scramble[session_cuts % o->scramble_count];
+    size_t first = gb_state_size(consoles[0].gb);
+    size_t second = gb_state_size(consoles[1].gb);
+    gb_link_t joined = *cable;
+    unsigned i;
+
+    if (state_buffer == NULL) {
+        state_buffer = malloc(session_state_size());
+        if (state_buffer == NULL)
+            return run_error("out of memory", NULL);
+    }
+    for (i = 0; i < 2u; i++)
+        if ((gb_peek(consoles[i].gb, 0xFF02u) & 0x81u) == 0x81u) {
+            session_in_flight++;
+            break;
+        }
+    if (save_session(cable, state_buffer) != 0)
+        return run_error("the session's state was not saved", NULL);
+    if (!gbt_scramble_core(consoles[0].gb, pattern)
+        || !gbt_scramble_core(consoles[1].gb, pattern))
+        return run_error("out of memory", NULL);
+    /* The link too, but for the two cores it joins, which are not state. */
+    memset(cable, pattern, sizeof *cable);
+    cable->console[0] = joined.console[0];
+    cable->console[1] = joined.console[1];
+    if (gb_load_state(consoles[0].gb, state_buffer, first) != GB_OK
+        || gb_load_state(consoles[1].gb, state_buffer + first, second) != GB_OK
+        || !gb_link_load_state(cable, state_buffer + first + second,
+                               GB_LINK_STATE_SIZE)) {
+        fprintf(stderr,
+                "gb-romtest: cut %lu: the session refused its own state\n",
+                session_cuts + 1u);
+        return -1;
+    }
+    session_cuts++;
+    return 0;
+#endif
+}
+
+/* The session's run has ended: what --state-every and --state-sha256
+ * print for it. Returns 0, or -1 after reporting an error. */
+static int print_session(const options *o, const gb_link_t *cable)
+{
+    size_t size = session_state_size();
+    uint8_t *buffer;
+    char hex[65];
+
+    if (o->state_every != 0)
+        printf("state: %lu cuts of %lu bytes, one every %lu instructions of "
+               "the session, %lu with a byte in flight\n",
+               session_cuts, (unsigned long)size, o->state_every,
+               session_in_flight);
+    if (!o->state_sha256)
+        return 0;
+    buffer = malloc(size);
+    if (buffer == NULL || save_session(cable, buffer) != 0) {
+        free(buffer);
+        return run_error("cannot save the session's state", NULL);
+    }
+    sha256_hex(buffer, size, hex);
+    printf("state-sha256: %s (%lu bytes)\n", hex, (unsigned long)size);
+    free(buffer);
+    return 0;
+}
+
 /* Sets a console up at its reset, ready for its first step. Returns 0, or
  * -1 after reporting an error. */
 static int start_console(const options *o, run *r, const uint8_t *rom,
@@ -982,7 +1096,8 @@ static int step_console(const options *o, run *r)
     if (clocks == 0)
         return run_error("the core ran no clocks", NULL);
     r->elapsed += clocks;
-    if (o->state_every != 0 && ++r->since_cut == o->state_every) {
+    if (r->link == NULL && o->state_every != 0
+        && ++r->since_cut == o->state_every) {
         r->since_cut = 0;
         if (state_buffer == NULL) {
             r->state_size = gb_state_size(r->gb);
@@ -1019,19 +1134,18 @@ static int judge_console(const options *o, run *r)
         r->stopped = 1;
     printf("ran %lu clocks (%lu frames)\n", (unsigned long)r->elapsed,
            (unsigned long)(r->elapsed / GB_CLOCKS_PER_FRAME));
-    if (o->state_every != 0)
+    if (o->state_every != 0 && r->link == NULL)
         printf("state: %lu cuts of %lu bytes, one every %lu instructions\n",
                r->cuts,
                (unsigned long)(r->state_size
                                + (r->sgb_picture ? gb_sgb_state_size(&r->sgb)
                                                  : 0u)),
                o->state_every);
-    if (r->hashing) {
-        char text[RT_HASHES_TEXT_SIZE];
-        rt_hashes_format(&r->hashes, text);
-        fputs(text, stdout);
-    }
-    if (o->state_sha256 && print_state_sha256(r) != 0)
+    if (r->hashing)
+        rt_hashes_print(&r->hashes, r->link == NULL    ? ""
+                                    : r->console == 0u ? "console-1-"
+                                                       : "console-2-");
+    if (o->state_sha256 && r->link == NULL && print_state_sha256(r) != 0)
         return -1;
     print_details(o, r);
 
@@ -1173,9 +1287,18 @@ int main(int argc, char **argv)
                 run_error("the core ran no clocks", NULL);
                 goto done;
             }
-            continue;
+            ended = 0;
+        } else {
+            ended = step_console(&o[i], &consoles[i]);
         }
-        ended = step_console(&o[i], &consoles[i]);
+        /* Between two instructions of the session, whichever console ran
+         * the last one (phase-14.md, D9). */
+        if (count == 2u && o[0].state_every != 0 && ended >= 0
+            && ++session_since_cut == o[0].state_every) {
+            session_since_cut = 0;
+            if (cut_session(&o[0], &cable) != 0)
+                goto done;
+        }
         if (ended == 0)
             continue;
         if (count == 2u)
@@ -1195,6 +1318,8 @@ int main(int argc, char **argv)
     for (i = 0; i < count; i++)
         if (verdict == RT_PASS)
             verdict = judged[i];
+    if (count == 2u && print_session(&o[0], &cable) != 0)
+        goto done;
     status = finish(&o[0], (rt_verdict)verdict);
 
 done:
