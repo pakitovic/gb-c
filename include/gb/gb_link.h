@@ -35,6 +35,7 @@
 
 #include "gb/gb.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -83,6 +84,24 @@ int gb_link_bit_end(gb_link_t *link, unsigned console);
  * gb_link_next() first. */
 unsigned gb_link_next(const gb_link_t *link);
 uint32_t gb_link_step(gb_link_t *link);
+
+/* The link's save state (docs/research/phase-14.md, D9, "Step 3 as
+ * built"): GB_LINK_STATE_SIZE bytes, the same on every target, which a
+ * host keeps beside the two cores' (gb_save_state(); gb_persist.h's
+ * session carries the three). It is a version, the bit each console
+ * latched and the session's lead, low byte first: without the lead, two
+ * consoles up to one instruction apart would come back level, and the
+ * run after a load would not be the run that was never cut. A session's
+ * state is taken between two calls of gb_link_step(), with the two
+ * cores' at the same moment. Each call returns nonzero on success. A
+ * save needs at least that many bytes. A load takes exactly that many
+ * and refuses, leaving the link untouched, a state of another version or
+ * with a value the link never holds: a bit that is not 0 or 1, or a lead
+ * past one instruction. The two cores stay the ones gb_link_init()
+ * joined. */
+#define GB_LINK_STATE_SIZE 7u
+int gb_link_save_state(const gb_link_t *link, uint8_t *buffer, size_t size);
+int gb_link_load_state(gb_link_t *link, const uint8_t *buffer, size_t size);
 
 #ifdef __cplusplus
 }
