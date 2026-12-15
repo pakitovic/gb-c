@@ -26,9 +26,12 @@ typedef struct link_round {
                        * after SB and SC, and a short round (halted) */
 } link_round;
 
+/* With a type, the cartridge has that mapper and 8 KiB of RAM, and each
+ * round sends the RAM's first byte in place of sb. */
 typedef struct link_pair {
     const char *name;
     unsigned rounds;
+    uint8_t type; /* header byte $0147; 0: no mapper */
     link_round console[2][8];
 } link_pair;
 
@@ -43,50 +46,56 @@ typedef struct link_pair {
 
 /* clang-format off */
 static const link_pair pairs[] = {
-    {"link-basic", 8, {
+    {"link-basic", 8, 0, {
         {MASTER(0xA5), MASTER(0x3C), MASTER(0x00), MASTER(0xFF),
          MASTER(0x81), MASTER(0x7E), MASTER(0x12), MASTER(0xED)},
         {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 1), SLAVE(0xFF, 0x80, 2),
          SLAVE(0x00, 0x80, 3), SLAVE(0x18, 0x80, 4), SLAVE(0xE7, 0x80, 5),
          SLAVE(0x34, 0x80, 6), SLAVE(0xCB, 0x80, 7)}}},
-    {"link-dropped", 2, {
+    {"link-dropped", 2, 0, {
         {MASTER(0xA5), MASTER(0x3C)},
         {SLAVE(0x5A, 0x00, 0), SLAVE(0xC3, 0x01, 0)}}},
-    {"link-late", 2, {
+    {"link-late", 2, 0, {
         {MASTER(0xA5), MASTER(0x3C)},
         {SLAVE_MID(0x5A, 0x00, SC, 0x80), SLAVE_MID(0xC3, 0x00, SC, 0x80)}}},
-    {"link-sb-master", 2, {
+    {"link-sb-master", 2, 0, {
         {MASTER_MID(0xA5, SB, 0x00), MASTER_MID(0x00, SB, 0xFF)},
         {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 0)}}},
-    {"link-sb-slave", 2, {
+    {"link-sb-slave", 2, 0, {
         {MASTER(0xA5), MASTER(0x3C)},
         {SLAVE_MID(0xFF, 0x80, SB, 0x00), SLAVE_MID(0x00, 0x80, SB, 0xFF)}}},
-    {"link-sc-master", 4, {
+    {"link-sc-master", 4, 0, {
         {MASTER_MID(0xA5, SC, 0x81), MASTER_MID(0x3C, SC, 0x80),
          MASTER_MID(0x96, SC, 0x01), MASTER_MID(0x69, SC, 0x00)},
         {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 0), SLAVE(0x0F, 0x80, 0),
          SLAVE(0xF0, 0x80, 0)}}},
-    {"link-sc-slave", 3, {
+    {"link-sc-slave", 3, 0, {
         {MASTER(0xA5), MASTER(0x3C), MASTER(0x96)},
         {SLAVE_MID(0x5A, 0x80, SC, 0x80), SLAVE_MID(0xC3, 0x80, SC, 0x00),
          SLAVE_MID(0x0F, 0x80, SC, 0x81)}}},
-    {"link-masters", 2, {
+    {"link-masters", 2, 0, {
         {MASTER(0xA5), MASTER(0x3C)},
         {MASTER(0x5A), MASTER(0xC3)}}},
-    {"link-slaves", 2, {
+    {"link-slaves", 2, 0, {
         {SLAVE(0xA5, 0x80, 0), SLAVE(0x3C, 0x80, 0)},
         {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 0)}}},
-    {"link-halt", 8, {
+    {"link-halt", 8, 0, {
         {HALTED(0x5A), HALTED(0xC3), HALTED(0xFF), HALTED(0x00),
          HALTED(0x18), HALTED(0xE7), HALTED(0x34), HALTED(0xCB)},
         {MASTER(0xA5), MASTER(0x3C), MASTER(0x00), MASTER(0xFF),
          MASTER(0x81), MASTER(0x7E), MASTER(0x12), MASTER(0xED)}}},
-    {"link-stop-master", 1, {
+    {"link-stop-master", 1, 0, {
         {{0xA5, 0x00, 0, SC, 0x81, NONE, 0, 1}},
         {SLAVE(0x5A, 0x80, 0)}}},
-    {"link-stop-slave", 1, {
+    {"link-stop-slave", 1, 0, {
         {MASTER(0xA5)},
         {{0x5A, 0x80, 0, NONE, 0, NONE, 0, 1}}}},
+    {"link-battery", 2, 0x03, {
+        {MASTER(0x00), MASTER(0x00)},
+        {SLAVE(0x00, 0x80, 0), SLAVE(0x00, 0x80, 0)}}},
+    {"link-clock", 1, 0x10, {
+        {MASTER(0x00)},
+        {SLAVE(0x00, 0x80, 0)}}},
 };
 
 static const uint8_t start[] = {
@@ -122,6 +131,16 @@ static const uint8_t halt[] = {
     0x3E, 0x08, 0xE0, 0xFF, /* LD A,$08; LDH (IE),A */
     0x76, 0x00,             /* HALT; NOP */
 };
+
+/* Opens the cartridge RAM (Pan Docs, "MBC1", "0000-1FFF - RAM Enable"). */
+static const uint8_t open_ram[] = {
+    0x3E, 0x0A, 0xEA, 0x00, 0x00, /* LD A,$0A; LD ($0000),A */
+};
+
+/* SB from the first byte of cartridge RAM. */
+static const uint8_t send_ram[] = {
+    0xFA, 0x00, 0xA0, 0xE0, 0x01, /* LD A,($A000); LDH (SB),A */
+};
 /* clang-format on */
 
 static size_t emit_write(uint8_t *rom, size_t at, uint8_t reg, uint8_t value)
@@ -145,14 +164,19 @@ static size_t emit_observe(uint8_t *rom, size_t at, uint8_t times)
 
 /* A pass of the loop takes 92 clocks: 4 before the first write, 13 up to
  * the second, about 1,200 clocks into a byte of 4,096, and 60 more. */
-static size_t emit_round(uint8_t *rom, size_t at, const link_round *r)
+static size_t emit_round(uint8_t *rom, size_t at, const link_round *r, int ram)
 {
     unsigned i;
 
     rom[at++] = 0xAF; /* XOR A */
     rom[at++] = 0xE0; /* LDH (IF),A */
     rom[at++] = 0x0F;
-    at = emit_write(rom, at, SB, r->sb);
+    if (ram) {
+        memcpy(rom + at, send_ram, sizeof send_ram);
+        at += sizeof send_ram;
+    } else {
+        at = emit_write(rom, at, SB, r->sb);
+    }
     at = emit_write(rom, at, SC, r->sc);
     for (i = 0; i < r->nops; i++)
         rom[at++] = 0x00;
@@ -194,10 +218,17 @@ int gbsc_make_link_rom(uint8_t *rom, const char *name)
     memcpy(rom + 0x0100u, entry, sizeof entry);
     memcpy(rom + 0x0150u, start, sizeof start);
     memcpy(rom + 0x0160u, observe, sizeof observe);
+    if (pairs[p].type != 0u) {
+        memcpy(rom + at, open_ram, sizeof open_ram);
+        at += sizeof open_ram;
+    }
     for (i = 0; i < pairs[p].rounds; i++)
-        at = emit_round(rom, at, &pairs[p].console[console][i]);
+        at = emit_round(rom, at, &pairs[p].console[console][i],
+                        pairs[p].type != 0u);
     rom[at++] = 0x18; /* JR -2: the comparison reaches its bound */
     rom[at] = 0xFE;
+    rom[0x0147] = pairs[p].type;
+    rom[0x0149] = pairs[p].type != 0u ? 0x02u : 0x00u; /* 8 KiB of RAM */
     gbsc_rom_finish(rom, console ? "GB-C LINK 2" : "GB-C LINK 1");
     return 0;
 }

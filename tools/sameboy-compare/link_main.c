@@ -52,6 +52,22 @@
  * which show that a comparison of a pair agrees with itself and that
  * each synthetic pair is one the cable changes (D10).
  *
+ * --sav FILE gives a console its battery-backed game, loaded into both
+ * sides before the first instruction, as a frontend loads the .sav
+ * beside a ROM (sameboy_side.h and gbc_side.h, load_battery()); with
+ * --sav-sha256 the file is held to that digest. A missing file is a
+ * missing asset, and so is one with another digest, since a game played
+ * again writes its .sav anew. A cartridge with a clock is refused: its
+ * footer would be read against the host's time on SameBoy's side and
+ * against none on gb-c's (phase-7.md, D22), a difference of the bench's
+ * making. The Cable Club of a Pokemon trade cannot be reached from a new
+ * game (phase-14.md, D11). --right-sav no leaves the right side's
+ * consoles without theirs: the tool's own test that a .sav is loaded.
+ *
+ * With --frames, the line that reports no difference ends with a digest
+ * of the last frame of each console, so a test list can hold a script
+ * to the place a person saw it reach, as picture's does.
+ *
  * With --output, the last frame run of each console of the left side is
  * written as PREFIX-1.pgm and PREFIX-2.pgm, shade 0 white.
  *
@@ -90,6 +106,9 @@
 
 typedef struct console_options {
     const char *boot_rom, *rom, *rom_sha256, *synthetic;
+    const char *sav, *sav_sha256;
+    uint8_t *battery; /* --sav's bytes, once read */
+    size_t battery_size;
     rt_model model;
     rt_script script;
     int host; /* --host yes: an SGB2 with its Super NES side */
@@ -102,6 +121,7 @@ typedef struct link_options {
     const char *right, *output, *reference;
     uint32_t palette[4];
     int has_palette, from_power_on;
+    int right_unloaded; /* --right-sav no */
 } link_options;
 
 /* What a console's entries or frames wait in until they are asked for. */
@@ -151,13 +171,14 @@ static void usage(void)
           "(--rom FILE | --synthetic KIND) [--rom-sha256 HEX]\n"
           "                       [--model MODEL] [--host yes] "
           "[--input WHEN:BUTTON:press|release]...\n"
-          "                       [--input-file FILE]\n"
+          "                       [--input-file FILE] "
+          "[--sav FILE [--sav-sha256 HEX]]\n"
           "                       (--rom2 FILE | --synthetic2 KIND) "
           "[the same options, for the second console]\n"
           "                       (--max-instructions N [--from 0000|0100] "
           "| --frames N [--reference PNG --palette C,C,C,C])\n"
           "                       [--right gb-c|sameboy|sameboy-unlinked] "
-          "[--output PREFIX]\n",
+          "[--right-sav no] [--output PREFIX]\n",
           stderr);
 }
 
@@ -224,6 +245,10 @@ static int parse_options(int argc, char **argv, link_options *o)
             c->synthetic = value;
         } else if (strcmp(arg, "--rom-sha256") == 0) {
             c->rom_sha256 = value;
+        } else if (strcmp(arg, "--sav") == 0) {
+            c->sav = value;
+        } else if (strcmp(arg, "--sav-sha256") == 0) {
+            c->sav_sha256 = value;
         } else if (strcmp(arg, "--model") == 0) {
             c->model = rt_model_parse(value);
             if (!gbsc_sameboy_has_model(c->model)) {
@@ -256,6 +281,10 @@ static int parse_options(int argc, char **argv, link_options *o)
                 return -1;
         } else if (strcmp(arg, "--right") == 0) {
             o->right = value;
+        } else if (strcmp(arg, "--right-sav") == 0) {
+            if (strcmp(value, "no") != 0)
+                return -1;
+            o->right_unloaded = 1;
         } else if (strcmp(arg, "--output") == 0) {
             o->output = value;
         } else if (strcmp(arg, "--reference") == 0) {
@@ -295,6 +324,11 @@ static int parse_options(int argc, char **argv, link_options *o)
         return -1;
     for (i = 0; i < 2; i++) {
         rt_model m = o->console[i].model;
+
+        if (o->console[i].sav_sha256 != NULL && o->console[i].sav == NULL) {
+            fputs("sameboy-compare: --sav-sha256 needs --sav\n", stderr);
+            return -1;
+        }
 
         if (m == RT_MODEL_SGB || m == RT_MODEL_SGB_PAL) {
             /* SameBoy would link one; gb-c's library refuses it. */
@@ -588,6 +622,17 @@ static int check_reference(const link_options *o,
     return rc;
 }
 
+/* FNV-1a, 64 bits, over a frame's shades. */
+static uint64_t frame_digest(const uint8_t *shades)
+{
+    uint64_t h = UINT64_C(0xCBF29CE484222325);
+    size_t i;
+
+    for (i = 0; i < FRAME_PIXELS; i++)
+        h = (h ^ shades[i]) * UINT64_C(0x100000001B3);
+    return h;
+}
+
 static int compare_frames(const link_options *o, const link_side *left,
                           const link_side *right)
 {
@@ -620,8 +665,9 @@ static int compare_frames(const link_options *o, const link_side *left,
         }
     }
     if (rc == 0)
-        printf("no difference in %" PRIu64 " frames on either console\n",
-               o->frames);
+        printf("no difference in %" PRIu64 " frames on either console, "
+               "last frames %016" PRIx64 " %016" PRIx64 "\n",
+               o->frames, frame_digest(l[0]), frame_digest(l[1]));
     else if (rc == EXIT_DIVERGED)
         puts("link: the pictures differ");
     if (rc == 0 && o->reference != NULL)
@@ -673,6 +719,9 @@ static int pair_start(console_pair *p, const link_options *o,
         p->console[i] = s;
         if (s == NULL)
             return -1;
+        if (o->console[i].battery != NULL)
+            gbsc_sameboy_load_battery(s, o->console[i].battery,
+                                      o->console[i].battery_size);
         gbsc_sameboy_set_script(s, &o->console[i].script);
         if (o->from_power_on)
             gbsc_sameboy_set_from_power_on(s);
@@ -706,10 +755,27 @@ static int gbc_start(console_pair *p, const link_options *o,
         p->console[i] = g;
         if (g == NULL)
             return -1;
+        if (o->console[i].battery != NULL
+            && gbsc_gbc_load_battery(g, o->console[i].battery,
+                                     o->console[i].battery_size, 0u)
+                   != 0) {
+            fprintf(stderr, "sameboy-compare: gb-c cannot load %s\n",
+                    o->console[i].sav);
+            return -1;
+        }
         gbsc_gbc_set_script(g, &o->console[i].script);
         p->entries[i].limit = o->max_instructions;
     }
     return gbsc_gbc_link(p->console[0], p->console[1]);
+}
+
+/* Whether the cartridge keeps time: the MBC3 with its clock ($0F, $10)
+ * and the HuC3 ($FE) (Pan Docs, "The Cartridge Header", $0147). */
+static int has_clock(const uint8_t *rom, size_t size)
+{
+    return size > 0x0147u
+           && (rom[0x0147] == 0x0Fu || rom[0x0147] == 0x10u
+               || rom[0x0147] == 0xFEu);
 }
 
 int gbsc_link_main(int argc, char **argv)
@@ -733,15 +799,30 @@ int gbsc_link_main(int argc, char **argv)
         return EXIT_USAGE;
     }
     for (i = 0; i < 2u && rc == 0; i++) {
-        const console_options *c = &o.console[i];
+        console_options *c = &o.console[i];
 
         rc = gbsc_tool_read_file(c->boot_rom, &boot[i], &boot_size[i]);
         if (rc == 0)
             rc = gbsc_tool_load_rom(c->rom, c->rom_sha256, c->synthetic,
                                     &rom[i], &rom_size[i]);
+        if (rc == 0 && c->sav != NULL && has_clock(rom[i], rom_size[i])) {
+            fprintf(stderr,
+                    "sameboy-compare: %s has a clock, which --sav would "
+                    "set apart on the two sides\n",
+                    c->rom != NULL ? c->rom : c->synthetic);
+            rc = EXIT_USAGE;
+        }
+        if (rc == 0 && c->sav != NULL)
+            rc = gbsc_tool_load_sav(c->sav, c->sav_sha256, &c->battery,
+                                    &c->battery_size);
     }
     if (rc == 0 && pair_start(&sb, &o, boot, boot_size, rom, rom_size, 1) != 0)
         rc = EXIT_USAGE;
+    /* SameBoy copied each .sav (GB_load_battery_from_buffer()). */
+    for (i = 0; i < 2u && o.right_unloaded; i++) {
+        free(o.console[i].battery);
+        o.console[i].battery = NULL;
+    }
     left.name = "SameBoy";
     left.ctx = &sb;
     left.entry = pair_entry;
@@ -771,6 +852,7 @@ int gbsc_link_main(int argc, char **argv)
     for (i = 0; i < 2u; i++) {
         free(boot[i]);
         free(rom[i]);
+        free(o.console[i].battery);
     }
     return rc;
 }

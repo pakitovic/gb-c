@@ -525,6 +525,26 @@ static int load_rom(const options *o, uint8_t **rom, size_t *size)
     return 0;
 }
 
+/* A console's .sav. One with another digest is a missing asset, not an
+ * error: the game writes the file, so the one beside a local ROM changes
+ * with every session played. */
+int gbsc_tool_load_sav(const char *file, const char *sha256, uint8_t **data,
+                       size_t *size)
+{
+    char hex[65];
+    int rc = read_file(file, data, size);
+
+    if (rc != 0 || sha256 == NULL)
+        return rc;
+    sha256_hex(*data, *size, hex);
+    if (hex_equal(hex, sha256))
+        return 0;
+    printf("skipped: %s has SHA-256 %s, expected %s\n", file, hex, sha256);
+    free(*data);
+    *data = NULL;
+    return EXIT_SKIPPED;
+}
+
 /* For the link command (link_main.h). */
 int gbsc_tool_read_file(const char *path, uint8_t **data, size_t *size)
 {

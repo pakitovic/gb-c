@@ -47,6 +47,11 @@
  *   link-stop-slave the slave arms and enters STOP mode: it takes the
  *                   eight pulses stopped, and IF bit 3 does not wake it;
  *                   its script does, with a press of A (M8).
+ *   link-battery    an MBC1 with RAM and a battery: each console sends
+ *                   the first byte of its cartridge RAM, twice, so the
+ *                   .sav each was given crosses the cable (--sav).
+ *   link-clock      the same on an MBC3 with a clock, which --sav
+ *                   refuses.
  * The scripts are in tests/sameboy-compare/CMakeLists.txt.
  */
 #ifndef GBSC_LINK_ROM_H

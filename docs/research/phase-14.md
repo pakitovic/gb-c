@@ -573,6 +573,9 @@ run (D6).
 | 2026-12-15 | A6: the slots are each console's own, as SameBoy's: a window saves and loads its console alone | Maintainer |
 | 2026-12-15 | A7: a setting per player, "Auto", the keyboard or a gamepad; with "Auto" the keyboard and the first gamepad play the focused window and the second gamepad plays console 2, as it plays an SGB's second controller | Maintainer |
 | 2026-12-15 | A8: when both consoles open the same ROM file, console 2 keeps its game in `rom.sa2`, mGBA's name, and its slots in `rom.sa2.s0` to `rom.sa2.s9` | Maintainer |
+| 2026-12-15 | The second part's checklist passed on the maintainer's machine, every line ("The maintainer's checklist for the second part") | Maintainer |
+| 2026-12-15 | The held-out five are run at closing; five of five match on their first run and are gate tests from then on ("Held-out run") | Maintainer |
+| 2026-12-15 | The thirteen differences from SameBoy not yet decided, all of kind (a), are each left as they are and documented; the lead in plain clocks is looked at again in phase 15 ("The differences from SameBoy, one at a time") | Maintainer |
 
 ## Step 1 as built: lists and bench
 
@@ -1580,3 +1583,207 @@ On the maintainer's machine, with `gb-c` built from `main`:
    the other sent, and both `.sav` files written.
 10. With "Model" set to "Super Game Boy (NTSC)", "Link cable" is refused
     with a message; with "Super Game Boy 2", it links.
+
+Every line passed on the maintainer's machine on 2026-12-15, with the
+player built from step 5d's branch before it merged, the trade of line 9
+among them.
+
+## Commercial ROMs
+
+The gate's sixth criterion (D11): both pictures of two consoles joined
+by the cable, compared frame by frame from power-on with two linked
+SameBoys run under the same rule, on the maintainer's machine, all on
+the DMG-B (`tests/sameboy-compare/link.cmake`, `gb_sc_link_local()`).
+Each console has its own script, written as a plan in frames from the
+handoff (`tests/sameboy-compare/scripts/link-<name>-1.txt`, `-2.txt`),
+and each test holds a digest of both last frames, the ones a person
+looked at to see the game where the plan says.
+
+| Test | ROMs | Frames | What the scripts reach |
+|---|---|---|---|
+| `sameboy_link_tetris` | Tetris (W) (V1.1), twice | 4,000 | 2PLAYER from the first console, two rounds, a pause both consoles show |
+| `sameboy_link_dr_mario` | Dr. Mario (W) (V1.1), twice | 4,000 | 2PLAYER GAME from the first console, two rounds |
+| `sameboy_link_pokemon_trade` | Pokémon Roja and Pokémon Azul (Spain), each with its `.sav` | 7,500 | The Cable Club, the Trade Center, the first of each party offered, the trade completed |
+
+No frame of either console differs on any of them. The trade starts
+from two `.sav` files of the maintainer's, each in the Pokémon Center
+facing the Cable Club's counter, Roja with a Pidgey first in its party
+and Azul with a Rattata; `sameboy-compare link` gained `--sav` and
+`--sav-sha256` to load them into both sides. It ends with Roja holding a
+Squirtle and the Rattata and Azul a Squirtle and the Pidgey, so each
+screen shows what the other console sent. The Cable Club saves the game
+before it links, so a session played in the player rewrites those files:
+the list pins them by SHA-256 and the test is skipped, as for a missing
+ROM, when they are others. The tool first refused such a file as it
+refuses a ROM with another digest, which made the test fail; the
+independent review of the closing found it, and `--sav` now reports a
+missing asset. The same review asked for a pair that shows in CI that a
+`.sav` is loaded (`link-battery`, an MBC1 with a battery whose consoles
+send the first byte of their RAM: `sameboy_link_battery`, and
+`sameboy_link_battery_right_unloaded`, which diverges with the right
+side left without its files), and for `--sav` to refuse a cartridge with
+a clock, whose footer SameBoy reads against the host's time and gb-c
+against none: a difference of the bench's making, kind (a).
+
+That the cable matters to these runs was checked once by hand: Tetris
+with the right side replaced by two SameBoys with no cable
+(`--right sameboy-unlinked`) differs at frame 1,097, when the second
+console is drawn into the first one's game.
+
+## Speed
+
+The gate's ninth criterion, read on the maintainer's machine
+(Apple M4, on mains power, the `release` preset at the closing
+branch) with `tools/link-bench` (`gb-link-bench ROM 6000 BOOT
+1500`: 6,000 frames timed after 1,500 of warm-up, with no input, three
+runs each, the lowest shown), times real time, per core:
+
+| Way of running | Tetris | Dr. Mario | Pokémon Roja | Pokémon Azul |
+|---|---|---|---|---|
+| 1 core, a frame a call | 34.5× | 24.9× | 29.3× | 28.5× |
+| 1 core, an instruction a call | 27.8× | 20.6× | 24.1× | 24.0× |
+| 2 cores that never meet | 17.0× | 12.5× | 14.3× | 14.5× |
+| 2 cores linked by the library | 13.8× | 10.0× | 11.6× | 11.6× |
+| 4 cores that never meet | 8.6× | 6.2× | 7.4× | 7.3× |
+| 4 cores, an instruction in turn | 7.2× | 5.2× | 6.0× | 6.0× |
+
+Two linked DMGs run at 10.0× real time each on the slowest of the four,
+Dr. Mario, twice the 5× the gate asks for; the three runs of each ROM
+differ by less than 0.3×. The figures are well above those taken before
+the phase ("Measurements", 6.9× to 8.3× for two cores): that pass ran
+once, on a machine busy with other builds, and was called a floor; the
+cause was not looked for further. The bench gives no input, so each
+game runs its title and its demo, not a two-player game, and the Pokémon
+games run with no `.sav`. Four cores at 5.2× to 7.2× are still short of
+phase 17's comfortable 10×.
+
+## Held-out run
+
+Run on 2026-12-15, at closing, with the maintainer's go-ahead: the five
+of D11, each compared as the gate's three are.
+
+| Test | ROM, twice | Frames | What the scripts reach | First run |
+|---|---|---|---|---|
+| `sameboy_link_tennis` | Tennis (W) | 4,500 | 2PLAYERS, a match with serves, strokes and faults | no difference |
+| `sameboy_link_f1_race` | F-1 Race (World) (Rev 1) | 6,000 | MULTI GAME, two racers linked, the race | no difference |
+| `sameboy_link_street_fighter_ii` | Street Fighter II (USA, Europe) (Rev 1) | 5,000 | VERSUS, Ryu against Ken, a fight with pauses | no difference |
+| `sameboy_link_wario_blast` | Wario Blast (USA, Europe) | 3,000 | round 1-1 on each console | no difference |
+| `sameboy_link_faceball_2000` | Faceball 2000 (USA) | 5,500 | the arena with two players | no difference |
+
+Five of five match two linked SameBoys on their first run, with nothing
+debugged. They are gate tests from the closing on, as phase 13's are.
+Two notes on what they exercise:
+
+- **Wario Blast has no game by cable on a Game Boy.** Its title offers
+  START and PASSWORD only, its players 2 to 4 are a Super Game Boy's,
+  and its run with the cable in is frame for frame its run with none
+  (`--right sameboy-unlinked` agrees too). It was listed as a cable game
+  by mistake when D11 was written; it stays in the list as run, and it
+  measures only that a console with a neighbour plugged in and silent
+  behaves as one alone.
+- **Faceball 2000 needs its consoles to arrive apart.** Two consoles
+  that reach its Inter-face screen on the same frame never count each
+  other, and the second stops taking input: on two linked SameBoys as on
+  gb-c, so it is the game's own handshake and not a fault of either
+  cable. The scripts take the second console there about 500 frames
+  after the first; it then counts two players and both enter the arena.
+
+## Closing review
+
+**The mechanisms.** Each of M1 to M11 is in the code as a mechanism, with
+no case for a ROM, a test or a pattern of code:
+
+| Mechanism | Where it lives | What holds it |
+|---|---|---|
+| M1, M2 the port and the internal clock | `src/core/serial.c`, phase 3's divider of the system counter | docboy `serial/` and `interrupts/serial_*`, `test_serial` |
+| M3 the external clock, a pulse dropped with `SC` bit 7 clear | `gb_serial_clock()` | `test_serial`, `sameboy_link_basic`, `_dropped`, `_late`; docboy's `slave_sc_00` pair `EXPECT fail` |
+| M4 when a bit goes out and comes in | `serial_bit_start`, `serial_bit_end`, the cable's latch in `src/link/link.c` | `sameboy_link_sb-master`, `_sb-slave`, `test_link` |
+| M5 nothing connected | no callback set: `$FF` | `test_serial`, docboy `serial/` |
+| M6 two masters, two slaves | the cable and the session's order, no case of its own | `sameboy_link_masters`, `_slaves` |
+| M7 `SC` and `SB` rewritten in the middle | `serial.c` | docboy `serial/`, `sameboy_link_sc-master`, `_sc-slave` |
+| M8 `STOP` | phase 6's frozen counter; the session still gives the stopped console its turns | `sameboy_link_stop-master`, `_stop-slave`, `sameboy_link_halt` |
+| M9 the models with the port | `gb_link_init()` | `test_link`, `sameboy_link_halt@sgb2+dmg-b`, `@sgb2-host+dmg-b`, `sameboy_link_refuses_sgb` |
+| M10 keeping two consoles in step | `gb_link_next()`, `gb_link_step()`, `gb_link_hold()` | every `sameboy_link_*` comparison, `test_link` |
+| M11 states with two consoles | `gb_link_save_state()`, the session's file in the persistence codecs | the `link-session-*` tests, their digests on the seven CI targets |
+
+`docs/HACKS.md` gains nothing in this phase.
+
+**The questions.** Q1 to Q9 are decided (above). Left for later phases,
+each written where that phase will read it:
+
+- The 24 clocks of the longest step and the lead counted in plain
+  clocks hold while every linked model runs at 4,194,304 Hz. Phase 15
+  looks at both again for the CGB's double speed, where SameBoy weights
+  its offset by each console's rate ("Step 4 as built", the addendum's
+  differences).
+- Four cores under D7's rule run at 3.4× to 4.2× each: phase 17 starts
+  with a profile of one core ("Measurements").
+
+**The gate, criterion by criterion.**
+
+| Criterion | Evidence |
+|---|---|
+| docboy `serial/` (75) and `interrupts/serial_*` (8) | `tests/roms/docboy.cmake`: all pass but `serial_abort_to_81_sc_round1`, `EXPECT fail` as on SameBoy |
+| docboy's two-player pair | `docboy-serial-two-players-basic-transfer`: both screens show `ok.png`; the `slave_sc_00` pair `EXPECT fail` |
+| The synthetic pairs against two linked SameBoys | `sameboy_link_<pair>`, twelve pairs, each with its `sameboy_link_cable_<pair>` that must diverge with no cable |
+| An SGB2 linked to a DMG; an SGB refused | `sameboy_link_halt@sgb2+dmg-b`, `@sgb2-host+dmg-b`; `test_link` |
+| Unit tests | `test_serial`, `test_link`, `test_romtest_serial_bits`, `test_frontend_loop` |
+| Commercial ROMs | "Commercial ROMs" above |
+| A linked session's state round trip | the `link-session-*` tests, cut with a byte in flight, one digest on every target; single consoles' digests unchanged |
+| Every earlier test keeps its verdict | the whole suite on `main` and on the maintainer's machine: 3,666 of 3,666 pass on the maintainer's machine with the local ROMs and the held-out tests on, none skipped, no compiler warning |
+| Speed | "Speed" above |
+| The headless mode's hashes against `gb-romtest`'s | the `link-session-*` tests' headless runs |
+| Second part | every line of the addendum's checklist passed on the maintainer's machine on 2026-12-15, the Pokémon trade among them |
+| Dossier review | this section and the next |
+| Held-out | "Held-out run" above: five of five |
+| Budgets | below |
+
+**Budgets at closing.** `serial.c` with its header 197 of 500 lines; the
+link library 327 of 400; `state.c` 579 of 600, untouched by this phase;
+the SDL3 player 6,714 of its indicative 7,000, the headless mode 921 of
+1,200 and the linked pair 283 of 500.
+
+## The differences from SameBoy, one at a time
+
+Every difference from SameBoy noted in this dossier, gathered and put
+to the maintainer one at a time at closing. None is of kind (b), away
+from both SameBoy and the hardware; all are of kind (a), internal to
+how SameBoy or its frontends work.
+
+Nine were decided by the maintainer while the phase was built, each in
+the decision log:
+
+| Difference | Decided |
+|---|---|
+| The library refuses an SGB on the NTSC or PAL clock; SameBoy's frontends link any two consoles (D8) | Q7, 2026-12-14: refused |
+| `sent` stays in `gb_serial` and in the state, read by nothing ("Step 2 as built") | 2026-12-14: it stays |
+| The cable's latched bits and the lead are in a session's state; SameBoy keeps them in its frontend, outside any state ("Step 4 as built") | Q8, 2026-12-14 |
+| The clocks an SGB2 has been held of its frame are part of a session's state ("Step 4b as built") | 2026-12-15 |
+| The player's menu opens the second console; SameBoy joins two documents already open (A2) | 2026-12-15 |
+| Console 1's audio queue paces the session and console 2's is only capped; SameBoy's slave runs in turbo behind its master (A3) | 2026-12-15 |
+| The second window starts muted and says so (A3, amended) | 2026-12-15 |
+| The slots are each console's own and the player saves no session as one, as SameBoy's; the benches can (A6) | 2026-12-15 |
+| One ROM file on both consoles, the second with its files apart as `rom.sa2`; SameBoy never has it (A8) | 2026-12-15 |
+
+The other thirteen were noted as the steps were built and were put to
+the maintainer on 2026-12-15, one decision each. All thirteen are left
+as they are and documented:
+
+| # | Difference | Decision |
+|---|---|---|
+| 1 | SameBoy logs a pulse or a request that finds the port on its internal clock; gb-c drops it in silence ("Step 2 as built") | Left: the pulse is dropped on both |
+| 2 | SameBoy's bit callbacks pass `bool`; gb-c's pass `int`, as the public header's other callbacks do ("Step 2 as built") | Left |
+| 3 | The session's lead runs on from the start of the session; libretro's `delta`, a local of its `retro_run()`, starts anew at every frame, while SameBoy's Cocoa frontend keeps its `_linkOffset` ("Step 1 as built", "Step 3 as built") | Left: the bench runs both sides under gb-c's variant, and it is no obstacle to phase 22's libretro core, whose `retro_run()` asks the library for turns and finds the lead kept, and saved in the state |
+| 4 | SameBoy's frontend sets the cores' serial callbacks itself; here the frontend's own callbacks call the library ("Step 3 as built") | Left |
+| 5 | A session's state is one file of gb-c's own, for the benches and the headless mode; SameBoy's frontends save each console apart ("Step 4 as built") | Left: it is what the gate's round trip cuts |
+| 6 | SameBoy counts an SGB2's held frames in the console's own time and runs its display through them; gb-c's core is not run and the session and the host count the time ("Step 4b as built") | Left: the traces agree from power-on |
+| 7 | SameBoy's master is paced by the wall clock at each VBlank; gb-c's player by its audio queue, as since phase 9 (the addendum) | Left |
+| 8 | At its cap SameBoy's audio client drops its whole buffer, and its slave has no cap; gb-c drops only what is over the cap (the addendum, "Step 5b as built") | Left |
+| 9 | SameBoy weights its offset by each console's clock rate; the lead counts plain clocks, the same thing while every linked model runs at 4,194,304 Hz (the addendum) | Left, and phase 15 looks at it again for the CGB's double speed |
+| 10 | A state of one SGB2 loaded in the middle of its hold starts the held frame anew, since a single console's state does not carry the cable's count ("Step 5b as built") | Left: the CPU is let go less than a frame later |
+| 11 | SameBoy's `disconnectLinkCable` leaves the bit callbacks on both cores; gb-c takes both off, so a master reads `$FF`, as the hardware with nothing connected ("Step 5b as built") | Left: gb-c is on the hardware's side here |
+| 12 | Either of SameBoy's two documents may be closed; gb-c's first window is the player and closing it quits ("Step 5c as built") | Left |
+| 13 | With the cable in, a console's motor shakes only the gamepads that play it; SameBoy's frontends shake the gamepad of the one console they run ("Step 5d as built") | Left |
+
+The `$FE` of two masters is not in the list: it is SameBoy's own result,
+copied (Q9).
