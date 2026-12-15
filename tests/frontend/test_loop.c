@@ -1769,6 +1769,49 @@ static void test_a_reset_console_stays_plugged_and_is_held_anew(gbt_ctx *t)
     pair_fixture_free(&p);
 }
 
+/* A state loaded into one console of a paused session leaves the
+ * session paused, where a reset lifts the pause (the review of PR #246,
+ * S3), and the console's frame starts at the clock the state brought:
+ * nothing else starts it in a pair (S1). */
+static void
+test_a_loaded_console_keeps_the_pause_and_starts_its_frame(gbt_ctx *t)
+{
+    pair_fixture p;
+    gbf_loop *l;
+    uint8_t *state;
+    size_t size;
+
+    if (!GBT_CHECK(t, pair_fixture_new(&p))
+        || !GBT_CHECK(t, gbf_pair_init(&p.pair, p.f[0]->loop, p.f[1]->loop)
+                             == 0)) {
+        pair_fixture_free(&p);
+        return;
+    }
+    l = p.f[1]->loop;
+    GBT_CHECK(t, pair_pace(&p, 3) == 3u);
+    size = gb_state_size(gbf_loop_core(l));
+    state = malloc(size);
+    if (GBT_CHECK(t, state != NULL)
+        && GBT_CHECK(t,
+                     gb_save_state(gbf_loop_core(l), state, size) == GB_OK)) {
+        GBT_CHECK(t, pair_pace(&p, 5) == 5u);
+        gbf_pair_set_paused(&p.pair, GBF_PAUSE_USER, 1);
+        GBT_CHECK(t, gbf_loop_load_state(l, state, size, NULL, 0) == GB_OK);
+        GBT_CHECK(t, l->frame_start != gb_clock_count(gbf_loop_core(l)));
+        GBT_CHECK(t, gbf_pair_restart(&p.pair, 1) == 0);
+        GBT_CHECK(t, gbf_loop_paused(p.f[0]->loop, GBF_PAUSE_USER));
+        GBT_CHECK(t, gbf_loop_paused(l, GBF_PAUSE_USER));
+        GBT_CHECK(t, l->frame_start == gb_clock_count(gbf_loop_core(l)));
+        GBT_CHECK(t, l->rumble_last == l->frame_start);
+        /* A reset lifts the pause, for both. */
+        gbf_loop_reset(l);
+        GBT_CHECK(t, gbf_pair_restart(&p.pair, 1) == 0);
+        GBT_CHECK(t, !gbf_loop_paused(p.f[0]->loop, GBF_PAUSE_USER));
+    }
+    free(state);
+    pair_fixture_free(&p);
+}
+
 /* A console set up again as a model with no port cannot stay in the
  * session (D8): the restart says so and the host unplugs the cable. */
 static void test_a_console_with_no_port_cannot_restart(gbt_ctx *t)
@@ -2135,6 +2178,8 @@ int main(void)
         {"a pause holds both consoles", test_a_pause_holds_both_consoles},
         {"a reset console stays plugged and is held anew",
          test_a_reset_console_stays_plugged_and_is_held_anew},
+        {"a loaded console keeps the pause and starts its frame",
+         test_a_loaded_console_keeps_the_pause_and_starts_its_frame},
         {"a console with no port cannot restart",
          test_a_console_with_no_port_cannot_restart},
         {"a pair holds an SGB2 for 106 frames",

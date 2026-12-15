@@ -42,9 +42,12 @@ void gbf_pair_end(gbf_pair *p);
 /* The host has reset console, 0 or 1, loaded another ROM or model into
  * it or loaded a state of it, by its loop's own calls: the cable stays
  * plugged, as SameBoy's reset: and loadState: act on their own
- * document's console (A4, A6). The console's port is plugged again, its
- * frame and an SGB2's hold start anew (gb_link_restart()), and the
- * player's pause the reset lifted is lifted for the session. Returns 0,
+ * document's console (A4, A6). Its port stays plugged, its frame and an
+ * SGB2's hold start anew (gb_link_restart()), and the player's pause is
+ * copied from it to the other console: lifted for the session after a
+ * reset, which lifts it, and kept after a state is loaded, which does
+ * not, as SameBoy's reset: starts the session again and its loadState:
+ * does not. Returns 0,
  * or -1 when its model is now one the library does not link: the host
  * then ends the pair. */
 int gbf_pair_restart(gbf_pair *p, unsigned console);

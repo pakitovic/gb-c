@@ -1400,7 +1400,7 @@ that failed first.
     `gb_link_restart()` the new hold's 106 frames last half a frame
     less on the timeline, which is how the test was seen to fail.
 
-**Budgets.** The linked pair 278 of 500; the link library 327 of 400;
+**Budgets.** The linked pair 283 of 500; the link library 327 of 400;
 the persistence files 285 of 300; the loop's two lines for the held
 rewind count in the frontend's row.
 
@@ -1408,3 +1408,11 @@ rewind count in the frontend's row.
 slave has no pacing at all (turbo, no cap) and its audio client takes
 what it produces; here the second console's samples past the loop's cap
 are dropped, since the queue belongs to the host's device.
+Two more of kind (a), from the review of PR #246. A state of one SGB2
+loaded in the middle of its hold starts the held frame anew, since a
+single console's state does not carry the cable's count, where SameBoy
+keeps that phase inside its core: only the moment the Super NES side
+lets the CPU go moves, by less than a frame. And SameBoy's
+`disconnectLinkCable` leaves the bit callbacks on both cores, the other
+console's with no partner; gb-c takes both off, so a master reads `$FF`,
+which is what the hardware reads with nothing connected (Pan Docs).

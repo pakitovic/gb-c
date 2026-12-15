@@ -64,8 +64,10 @@ int gbf_pair_restart(gbf_pair *p, unsigned console)
 
     if (gb_link_init(&probe, p->loop[0]->gb, p->loop[1]->gb) != GB_OK)
         return -1;
-    gbf_loop_hold_rewind(l, 1);
-    plug(l, &p->link, console & 1u);
+    /* The loop's reset and loads lend its callbacks again, the cable's
+     * two among them, and its rewind stays held: neither needs redoing.
+     * The frame does: a pair never calls gbf_loop_frame(), which starts
+     * one for a console alone after a state is loaded. */
     gb_link_restart(&p->link, console & 1u);
     gbf_loop_begin_frame(l);
     gbf_loop_set_paused(other, GBF_PAUSE_USER,
