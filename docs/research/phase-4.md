@@ -429,7 +429,7 @@ Maintainer's decision (2026-12-03, at the dossier review; SameBoy's structure;
   way, so the DMA budget (600 lines) stays separate from the PPU's.
 - **Rejected:** docboy's per-dot dispatch table driven in lockstep
   (forbidden), and catch-up on demand (sync the PPU only when the CPU reads
-  or writes it): faster, but an optimisation for phase 23.
+  or writes it): faster, but an optimisation for phase 24.
 
 ### D2. Reference images and palettes, declared per suite
 
