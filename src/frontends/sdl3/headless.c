@@ -95,6 +95,7 @@
  */
 #include "loop/border.h"
 #include "loop/loop.h"
+#include "loop/pair.h"
 
 #include "hashes.h"
 #include "model.h"
