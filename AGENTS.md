@@ -77,6 +77,8 @@ These rules exist because passing tests with hacks produces an emulator that fai
 | Board detection (`cart/board.c`: the loader's type table and the rules that tell the boards no header declares; `docs/research/phase-10.md`, D9) | 250 |
 | Each mapper file (one per chip with its variants and RTC: `mbc1.c` with MBC1M, `mbc3.c` with MBC30, `huc3.c`…; the MBC3's clock is a file of its own, `mbc3_rtc.c`) | 350 each |
 | Save states (`src/core/state.c`; ROADMAP, phase 11) | 600 |
+| CGB system registers (`cgb.c`: the banks, `KEY0`, `KEY1`, the small registers and the speed switch; `docs/research/phase-15.md`, D8, D24) | 400 |
+| CGB save state (`src/core/state_cgb.c`: the blocks only a CGB model's state has, a row of its own as the Super Game Boy library's state has; `docs/research/phase-15.md`, D23; the figure is the dossier's estimate, confirmed when its step starts) | 300 |
 | Audio output module (outside the core, `src/audio/`; `docs/research/phase-8.md`, D28) | 600 |
 | Persistence codecs (outside the core, `src/persist/codec.c` and `sha256.c`; `docs/research/persistence-layer.md`) | 300 |
 | Persistence files (outside the core; same note) | 300 |

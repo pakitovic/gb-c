@@ -1,7 +1,7 @@
 # nitro2k01's test ROMs, for their ROM report (tests/roms/reports/
 # nitro2k01.toml; AGENTS.md, "ROM reports"). Sources: sources.cmake.
 #
-# The references do not weigh the same (docs/research/phase-15-notes.md,
+# The references do not weigh the same (docs/research/phase-15.md,
 # topic 17), so each test says what its picture is: for the two ROMs of
 # little-things-gb the picture their README shows, for whichboot.gb
 # gb-cycle's fixture. Measured on 2026-12-14: gb-c gives SameBoy's
