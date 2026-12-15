@@ -1487,11 +1487,12 @@ typedef struct pair_fixture {
     gbf_pair pair;
 } pair_fixture;
 
-/* Two loops with the master's and the slave's code, not yet joined. */
-static int pair_fixture_new(pair_fixture *p)
+/* Two loops with the master's and the slave's code, not yet joined; the
+ * master is of the model given. */
+static int pair_fixture_new_model(pair_fixture *p, gb_model model)
 {
     /* Both made before the check, so both can be freed. */
-    int made_master = fixture_new(&p->master, 0);
+    int made_master = fixture_new_model(&p->master, 0, model);
     int made_slave = fixture_new(&p->slave, 0);
 
     p->f[0] = &p->master;
@@ -1504,6 +1505,11 @@ static int pair_fixture_new(pair_fixture *p)
                == GB_OK
            && gbf_loop_load(p->f[1]->loop, p->f[1]->rom, ROM_SIZE, NULL, 0)
                   == GB_OK;
+}
+
+static int pair_fixture_new(pair_fixture *p)
+{
+    return pair_fixture_new_model(p, (gb_model)0);
 }
 
 static void pair_fixture_free(pair_fixture *p)
@@ -1556,13 +1562,11 @@ static void test_a_pair_trades_a_byte_and_ends_its_frames(gbt_ctx *t)
     pair_fixture_free(&p);
 }
 
-/* An SGB of any kind is not joined: the SGB has no port (D8), and the
- * SGB2's host holds its CPU, which the session cannot count yet ("Step 3
- * as built"). Nor is a loop with a rewind buffer. Nothing changes. */
+/* An SGB on the NTSC or PAL clock is not joined: it has no port (D8).
+ * Nor is a loop with a rewind buffer. Nothing changes. */
 static void test_a_pair_refuses_an_sgb_and_a_rewind_buffer(gbt_ctx *t)
 {
-    static const gb_model refused[] = {GB_MODEL_SGB_NTSC, GB_MODEL_SGB_PAL,
-                                       GB_MODEL_SGB2};
+    static const gb_model refused[] = {GB_MODEL_SGB_NTSC, GB_MODEL_SGB_PAL};
     fixture dmg, other;
     gbf_pair pair;
     size_t i;
@@ -1592,6 +1596,8 @@ static void test_a_pair_refuses_an_sgb_and_a_rewind_buffer(gbt_ctx *t)
 typedef struct session_state {
     uint8_t *core[2];
     size_t size[2];
+    uint8_t *host[2]; /* an SGB2's, after its core's */
+    size_t host_size[2];
     uint8_t cable[GB_LINK_STATE_SIZE];
 } session_state;
 
@@ -1603,11 +1609,18 @@ static int session_save(pair_fixture *p, session_state *s)
 
     for (c = 0; c < 2u; c++) {
         gb_core_t *gb = gbf_loop_core(p->f[c]->loop);
+        const gb_sgb_t *sgb = gbf_loop_sgb(p->f[c]->loop);
 
         s->size[c] = gb_state_size(gb);
         s->core[c] = malloc(s->size[c]);
         ok = ok && s->core[c] != NULL
              && gb_save_state(gb, s->core[c], s->size[c]) == GB_OK;
+        s->host_size[c] = gb_sgb_state_size(sgb);
+        if (sgb != NULL) {
+            s->host[c] = malloc(s->host_size[c]);
+            ok = ok && s->host[c] != NULL
+                 && gb_sgb_save_state(sgb, s->host[c], s->host_size[c]);
+        }
     }
     return ok;
 }
@@ -1615,11 +1628,147 @@ static int session_save(pair_fixture *p, session_state *s)
 static gb_status session_load(pair_fixture *p, const session_state *s,
                               size_t cable_size)
 {
-    const uint8_t *core[2];
+    const uint8_t *core[2], *host[2];
 
     core[0] = s->core[0];
     core[1] = s->core[1];
-    return gbf_pair_load_state(&p->pair, core, s->size, s->cable, cable_size);
+    host[0] = s->host[0];
+    host[1] = s->host[1];
+    return gbf_pair_load_state(&p->pair, core, s->size, host, s->host_size,
+                               s->cable, cable_size);
+}
+
+static void session_free(session_state *s)
+{
+    unsigned c;
+
+    for (c = 0; c < 2u; c++) {
+        free(s->core[c]);
+        free(s->host[c]);
+    }
+}
+
+/* Runs the session until the master's host lets its CPU go. Returns the
+ * frames the master ended on the way. */
+static unsigned pair_run_the_hold(pair_fixture *p)
+{
+    unsigned frames = 0;
+    int ended;
+
+    while (gb_sgb_holds_cpu(gbf_loop_sgb(p->f[0]->loop)))
+        if (gbf_pair_step(&p->pair, &ended) == 0u && ended)
+            frames++;
+    return frames;
+}
+
+/* An SGB2's host holds its CPU for 106 frames (gb_sgb.h; phase-13.md,
+ * D20): in a pair they pass turn by turn, 114 clocks each with no
+ * instruction run (gb_link_hold(); SameBoy Core/gb.c:1197-1210), while
+ * the other console runs, and each ends as a frame of the SGB2's with
+ * its picture. The cable then carries the byte each way. */
+static void test_a_pair_holds_an_sgb2_for_106_frames(gbt_ctx *t)
+{
+    pair_fixture p;
+    uint64_t slave, held = 106u * (uint64_t)GB_CLOCKS_PER_FRAME;
+    uint64_t timeline;
+
+    if (!GBT_CHECK(t, pair_fixture_new_model(&p, GB_MODEL_SGB2))
+        || !GBT_CHECK(t, gbf_pair_init(&p.pair, p.f[0]->loop, p.f[1]->loop)
+                             == 0)) {
+        pair_fixture_free(&p);
+        return;
+    }
+    timeline = gbf_loop_timeline(p.f[0]->loop);
+    GBT_CHECK(t, pair_run_the_hold(&p) == 106u);
+    GBT_CHECK(t, p.f[0]->host.frames == 106u);
+    GBT_CHECK(t, gbf_loop_sgb_picture(p.f[0]->loop) != NULL);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(p.f[0]->loop)) == 0u);
+    GBT_CHECK(t, gbf_loop_timeline(p.f[0]->loop) - timeline == held);
+    /* The slave ran all the while, and is a held step behind at most. */
+    slave = gb_clock_count(gbf_loop_core(p.f[1]->loop));
+    GBT_CHECK(t, slave + 114u >= held && slave <= held);
+    GBT_CHECK(t, p.f[1]->host.frames >= 105u && p.f[1]->host.frames <= 106u);
+    GBT_CHECK(t, gb_peek(gbf_loop_core(p.f[1]->loop), 0xFF01) == 0x5A);
+    pair_run_to(&p, 70224u);
+    GBT_CHECK(t, gb_peek(gbf_loop_core(p.f[0]->loop), 0xFF01) == 0x5A);
+    GBT_CHECK(t, gb_peek(gbf_loop_core(p.f[1]->loop), 0xFF01) == 0xA5);
+    pair_fixture_free(&p);
+}
+
+/* A session saved while the SGB2 is held, part of the way into a frame,
+ * and loaded into another pair runs on as the first: the hold ends after
+ * the frames that were left, and both end in the same state. The host's
+ * block is loaded with the cores'; where the two runs end it is not
+ * compared, since the phases of its start's jingle follow the samples
+ * each loop has rendered (gb_sgb_jingle()), which a state does not
+ * carry. */
+static void test_a_session_saved_in_the_hold_runs_on_the_same(gbt_ctx *t)
+{
+    pair_fixture p, q;
+    session_state s, end_p, end_q, loaded;
+    int made_p = pair_fixture_new_model(&p, GB_MODEL_SGB2);
+    int made_q = pair_fixture_new_model(&q, GB_MODEL_SGB2);
+    unsigned c, frames = 0, turns = 0;
+    int ended;
+
+    memset(&s, 0, sizeof s);
+    memset(&end_p, 0, sizeof end_p);
+    memset(&end_q, 0, sizeof end_q);
+    memset(&loaded, 0, sizeof loaded);
+    if (!GBT_CHECK(t, made_p && made_q)
+        || !GBT_CHECK(t,
+                      gbf_pair_init(&p.pair, p.f[0]->loop, p.f[1]->loop) == 0)
+        || !GBT_CHECK(t, gbf_pair_init(&q.pair, q.f[0]->loop, q.f[1]->loop)
+                             == 0)) {
+        pair_fixture_free(&p);
+        pair_fixture_free(&q);
+        return;
+    }
+    /* 50 frames of the hold and 200 turns of the SGB2 into the next. */
+    while (frames < 50u || turns < 200u) {
+        c = gbf_pair_step(&p.pair, &ended);
+        if (c == 0u && frames == 50u)
+            turns++;
+        frames += c == 0u && ended ? 1u : 0u;
+    }
+    GBT_CHECK(t, gbf_pair_link(&p.pair)->held[0] == 200u * 114u);
+    GBT_CHECK(t, session_save(&p, &s) && s.host[0] != NULL);
+    GBT_CHECK(t, s.host[1] == NULL && s.host_size[1] == 0u);
+    /* The other pair is elsewhere when the state arrives. */
+    for (frames = 0; frames < 3u;)
+        frames += gbf_pair_step(&q.pair, &ended) == 0u && ended ? 1u : 0u;
+    GBT_CHECK(t, session_load(&q, &s, sizeof s.cable) == GB_OK);
+    GBT_CHECK(t, session_save(&q, &loaded) && loaded.host[0] != NULL
+                     && loaded.host_size[0] == s.host_size[0]
+                     && memcmp(loaded.host[0], s.host[0], s.host_size[0]) == 0);
+    GBT_CHECK(t, memcmp(loaded.cable, s.cable, sizeof s.cable) == 0);
+    GBT_CHECK(t, pair_run_the_hold(&q) == 56u);
+    GBT_CHECK(t, pair_run_the_hold(&p) == 56u);
+    pair_run_to(&p, 70224u);
+    pair_run_to(&q, 70224u);
+    GBT_CHECK(t, gb_peek(gbf_loop_core(q.f[0]->loop), 0xFF01) == 0x5A);
+    GBT_CHECK(t, session_save(&p, &end_p) && session_save(&q, &end_q));
+    GBT_CHECK(t, memcmp(end_p.cable, end_q.cable, sizeof end_p.cable) == 0);
+    for (c = 0; c < 2u; c++)
+        GBT_CHECK(t, end_p.size[c] == end_q.size[c] && end_p.core[c] != NULL
+                         && end_q.core[c] != NULL
+                         && memcmp(end_p.core[c], end_q.core[c], end_p.size[c])
+                                == 0);
+    /* A host's block for a console that has no host, and none for the
+     * one that has, are refused. */
+    s.host[1] = s.host[0];
+    s.host_size[1] = s.host_size[0];
+    GBT_CHECK(t, session_load(&q, &s, sizeof s.cable) != GB_OK);
+    s.host[1] = NULL;
+    s.host_size[1] = 0u;
+    s.host_size[0] = 0u;
+    GBT_CHECK(t, session_load(&q, &s, sizeof s.cable) != GB_OK);
+    session_free(&s);
+    session_free(&loaded);
+    session_free(&end_p);
+    session_free(&end_q);
+    pair_fixture_free(&p);
+    pair_fixture_free(&q);
 }
 
 /* A session saved with a byte in flight and loaded into another pair
@@ -1672,10 +1821,10 @@ static void test_a_session_state_loads_into_another_pair(gbt_ctx *t)
                          && end_q.core[c] != NULL
                          && memcmp(end_p.core[c], end_q.core[c], end_p.size[c])
                                 == 0);
-        free(s.core[c]);
-        free(end_p.core[c]);
-        free(end_q.core[c]);
     }
+    session_free(&s);
+    session_free(&end_p);
+    session_free(&end_q);
     pair_fixture_free(&p);
     pair_fixture_free(&q);
 }
@@ -1710,8 +1859,8 @@ static void test_a_refused_cable_block_leaves_the_pair(gbt_ctx *t)
     GBT_CHECK(t, session_load(&q, &s, sizeof s.cable) == GB_ERR_BAD_STATE);
     for (c = 0; c < 2u; c++) {
         GBT_CHECK(t, gb_clock_count(gbf_loop_core(q.f[c]->loop)) == clock[c]);
-        free(s.core[c]);
     }
+    session_free(&s);
     pair_fixture_free(&p);
     pair_fixture_free(&q);
 }
@@ -1780,6 +1929,10 @@ int main(void)
          test_a_pair_trades_a_byte_and_ends_its_frames},
         {"a pair refuses an SGB and a rewind buffer",
          test_a_pair_refuses_an_sgb_and_a_rewind_buffer},
+        {"a pair holds an SGB2 for 106 frames",
+         test_a_pair_holds_an_sgb2_for_106_frames},
+        {"a session saved in the hold runs on the same",
+         test_a_session_saved_in_the_hold_runs_on_the_same},
         {"a session's state loads into another pair",
          test_a_session_state_loads_into_another_pair},
         {"a refused cable block leaves the pair",

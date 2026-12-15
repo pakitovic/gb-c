@@ -18,11 +18,26 @@
 #   gb-headless, a new process, started from the file: its digests are
 #     those, and it ends in the same state as the first run.
 #
+# HOST is set for a pair with an SGB2, which both programs give its host
+# (docs/research/phase-14.md, "Step 4b as built"): the host's state then
+# follows its core's, and it holds the phases of its start's jingle,
+# which move with each sample rendered (gb_sgb_jingle()). gb-headless
+# renders them and gb-romtest plays no sound, and a run started from a
+# file renders them from another point of its resampler, so the three
+# programs' states differ there alone. Both programs then print one more
+# line, "cores-sha256: ", the digest of the two cores' states and the
+# cable's block without the host's, and the two comparisons of
+# gb-headless's state with gb-romtest's read that line instead (the
+# review of PR #244, S1). The digests of every frame, the host's picture
+# with it, and gb-romtest's own whole states are compared as for any
+# pair.
+#
 #   cmake -DROMTEST=<gb-romtest> -DHEADLESS=<gb-headless>
 #         -DEMULATOR=<cross emulator, | for ;> -DDIR=<scratch folder>
 #         -DPAIR=<pair> -DMAKE_ROM=<gbsc-make-rom>
 #           | -DROM1=<file> -DROM2=<file>
 #         -DFRAMES=<n> -DEVERY=<n> -DHEADLESS_AT=<frame> [-DFLIGHT=1]
+#         [-DHOST=1]
 #         [-DARGS1=<the first console's options, | for ;>]
 #         [-DARGS2=<the second's>] -DSTATE_SHA256=<hex>
 #         -P linked_session.cmake
@@ -110,6 +125,17 @@ function(_state out label output)
   set(${out} "${line}" PARENT_SCOPE)
 endfunction()
 
+# The same for the line with the cores' states and the cable's block
+# alone, which a pair with a host prints.
+function(_cores out label output)
+  string(REGEX MATCH "cores-sha256: [0-9a-f]+ \\([0-9]+ bytes\\)" line
+         "${output}")
+  if(NOT line)
+    message(FATAL_ERROR "${label} printed no cores-sha256")
+  endif()
+  set(${out} "${line}" PARENT_SCOPE)
+endfunction()
+
 function(_same what a b)
   if(NOT a STREQUAL b)
     message(FATAL_ERROR "${what}:\n${a}\n${b}")
@@ -127,7 +153,7 @@ if(NOT uncut_state MATCHES "state-sha256: ${STATE_SHA256} ")
                       "committed one, ${STATE_SHA256}:\n${uncut_state}")
 endif()
 
-_run(cut "${ROMTEST}" "gb-romtest, cut every ${EVERY} instructions"
+_run(cut "${ROMTEST}" "gb-romtest, cut every ${EVERY} turns"
      --hashes --state-sha256 --state-every ${EVERY}
      --scramble 0xA5,0x00,0x5A,0xFF)
 _digests(cut_digests "gb-romtest (cut)" "" "${cut}")
@@ -145,6 +171,10 @@ _digests(straight_digests "gb-headless" "" "${straight}")
 _state(straight_state "gb-headless" "${straight}")
 _same("gb-headless and gb-romtest differ" "${uncut_digests}"
       "${straight_digests}")
+if(HOST)
+  _cores(uncut_state "gb-romtest (uncut)" "${uncut}")
+  _cores(straight_state "gb-headless" "${straight}")
+endif()
 _same("gb-headless and gb-romtest end in different states" "${uncut_state}"
       "${straight_state}")
 
@@ -161,5 +191,8 @@ _digests(from_file "gb-headless (loading)" "" "${loading}")
 _state(loading_state "gb-headless (loading)" "${loading}")
 _same("the session started from the file differs from what followed the save"
       "${after_save}" "${from_file}")
+if(HOST)
+  _cores(loading_state "gb-headless (loading)" "${loading}")
+endif()
 _same("the session started from the file ends in another state"
       "${uncut_state}" "${loading_state}")

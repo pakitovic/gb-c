@@ -56,6 +56,16 @@
 # clocks early for ever (the review, S1). 2,230,000 entries pass the
 # DMG-B's boot ROM, 2,205,106 entries, and its eight rounds.
 #
+# The same pair once more with the SGB2 under its host (--host yes; D14,
+# step 4b; "Step 4b as built"): SameBoy's own model of the console, with
+# its HLE of the Super NES side, against gb-c's core under the Super Game
+# Boy library. The host holds the CPU for 106 frames, during which
+# SameBoy's GB_run() returns 228 ticks a call with no instruction run
+# (Core/gb.c:1197-1210) and the session counts 114 clocks a turn
+# (gb_link_hold()): the SGB2's first entry has a CY of 7,443,748 on both
+# sides, and the DMG-B's bytes land on the same clocks only if every
+# held turn was counted.
+#
 # An SGB on the NTSC or PAL clock has no link port and the tool refuses
 # it, as the library will (D8).
 #
@@ -134,6 +144,24 @@ gb_sc_link_test(sameboy_link_self_halt@sgb2+dmg-b same
 gb_sc_link_test(sameboy_link_cable_halt@sgb2+dmg-b diverged
   ${gb_sc_link_sgb2} --right sameboy-unlinked)
 gb_sc_link_gate(sameboy_link_halt@sgb2+dmg-b ${gb_sc_link_sgb2})
+set(gb_sc_link_sgb2_host --host yes ${gb_sc_link_sgb2})
+gb_sc_link_test(sameboy_link_self_halt@sgb2-host+dmg-b same
+  ${gb_sc_link_sgb2_host} --right sameboy)
+gb_sc_link_test(sameboy_link_cable_halt@sgb2-host+dmg-b diverged
+  ${gb_sc_link_sgb2_host} --right sameboy-unlinked)
+gb_sc_link_gate(sameboy_link_halt@sgb2-host+dmg-b ${gb_sc_link_sgb2_host})
+# Two SGB2s, each under its host, both held at once: every turn of the
+# first 106 frames is a hold, of one console and then of the other (the
+# review of PR #244, S4).
+set(gb_sc_link_sgb2_hosts
+  --model sgb2 --host yes --boot-rom "${gb_sc_link_sgb2_dir}/sgb2_boot.bin"
+  --synthetic link-basic-1 --synthetic2 link-basic-2 --host yes
+  --from 0000 --max-instructions 400000)
+gb_sc_link_test(sameboy_link_self_basic@sgb2-host+sgb2-host same
+  ${gb_sc_link_sgb2_hosts} --right sameboy)
+gb_sc_link_test(sameboy_link_cable_basic@sgb2-host+sgb2-host diverged
+  ${gb_sc_link_sgb2_hosts} --right sameboy-unlinked)
+gb_sc_link_gate(sameboy_link_basic@sgb2-host+sgb2-host ${gb_sc_link_sgb2_hosts})
 
 # docboy's pairs on four SameBoys, judged by docboy's picture, and the
 # first against gb-c.
@@ -163,6 +191,16 @@ gb_sc_link_test(sameboy_link_refuses_sgb "the sgb has no link port"
 gb_sc_link_test(sameboy_link_refuses_sgb-pal "the sgb-pal has no link port"
   --boot-rom "${gb_sc_boot_rom}" --synthetic link-basic-1
   --synthetic2 link-basic-2 --model sgb-pal --max-instructions 100)
+# A host is an SGB2's, and its held frames are counted from power-on.
+gb_sc_link_test(sameboy_link_refuses_a_host_of_a_dmg
+  "--host yes is for an SGB2"
+  --boot-rom "${gb_sc_boot_rom}" --host yes --synthetic link-basic-1
+  --synthetic2 link-basic-2 --from 0000 --max-instructions 100)
+gb_sc_link_test(sameboy_link_refuses_a_host_from_the_handoff
+  "--host yes is for an SGB2"
+  --model sgb2 --host yes --boot-rom "${gb_sc_boot_rom}"
+  --synthetic link-basic-1 --synthetic2 link-basic-2 --model dmg-b
+  --max-instructions 100)
 
 set_tests_properties(${gb_sc_link_tests} PROPERTIES
   LABELS "phase14;sameboy-compare;gate")

@@ -39,14 +39,19 @@
  * With two consoles (phase-14.md, D9, "Step 4 as built") --hashes prints
  * each console's two lines where its own run ends, with "console-1-" or
  * "console-2-" before each. --state-every N cuts the session after every
- * N-th instruction either console runs: it saves both cores' states and
- * the cable's block (gb_link_save_state()), scrambles the two cores and
- * the link, and loads the three back; it also prints how many cuts fell
- * with a byte in flight, a console's SC reading bits 7 and 0 set.
- * --state-sha256 prints the digest of the three, in that order, where
- * the session ends, once both runs have. The three are refused with a
- * linked SGB2: its host holds its CPU for 106 frames, clocks the session
- * cannot count yet ("Step 3 as built").
+ * N-th turn of either console, an instruction or a hold: it saves both
+ * cores' states and the cable's block (gb_link_save_state()), scrambles
+ * the two cores and the link, and loads the three back; it also prints
+ * how many cuts fell with a byte in flight, a console's SC reading bits
+ * 7 and 0 set. --state-sha256 prints the digest of the three, in that
+ * order, where the session ends, once both runs have. With any of the
+ * three an SGB2 has its host (gb/gb_sgb.h), whose state follows its
+ * core's in a cut and in the digest, and a line "cores-sha256: " follows
+ * with the digest of the two cores' states and the cable's block alone. The
+ * host holds the CPU for its first 106 frames: the session counts them in steps
+ * of 114 clocks with no instruction run (gb_link_hold(); "Step 4b as built"),
+ * the other console runs meanwhile, and they are outside the SGB2's budget, as
+ * they are for an SGB alone.
  *
  * Stop conditions (D2), checked together with the budget, which always
  * applies and is counted in emulated frames, never in wall-clock time:
@@ -547,13 +552,6 @@ static int parse_args(int argc, char **argv, options *run, options *second,
         return EXIT_ERROR;
     second->budget_frames = run->budget_frames;
     second->hashes = run->hashes;
-    /* An SGB2's host holds its CPU for 106 frames, which the session
-     * cannot count yet (docs/research/phase-14.md, "Step 3 as built"). */
-    if (*count == 2u && (o->hashes || o->state_every != 0 || o->state_sha256)
-        && (run->model == RT_MODEL_SGB2 || second->model == RT_MODEL_SGB2))
-        return error("--hashes, --state-every and --state-sha256 do not "
-                     "take a linked SGB2 yet",
-                     NULL);
     if (o->scramble_count > 0u && o->state_every == 0)
         return error("--scramble needs --state-every", NULL);
 #ifdef GB_ROMTEST_EMPTY_CORE
@@ -909,32 +907,44 @@ static int cut(const options *o, run *r, uint8_t *buffer, size_t size)
 #endif
 }
 
-/* A linked session's state: both cores' and then the cable's block
- * (gb/gb_link.h; docs/research/phase-14.md, D9), saved into buffer, which
- * holds session_state_size() bytes. Returns 0, or -1. */
+/* A linked session's state: each console's, its core's and then its
+ * host's when it has one, and then the cable's block (gb/gb_link.h;
+ * docs/research/phase-14.md, D9, "Step 4b as built"), saved into buffer,
+ * which holds session_state_size() bytes. Returns 0, or -1. */
+static size_t console_state_size(run *r)
+{
+    return gb_state_size(r->gb)
+           + (r->sgb_picture ? gb_sgb_state_size(&r->sgb) : 0u);
+}
+
 static size_t session_state_size(void)
 {
-    return gb_state_size(consoles[0].gb) + gb_state_size(consoles[1].gb)
+    return console_state_size(&consoles[0]) + console_state_size(&consoles[1])
            + GB_LINK_STATE_SIZE;
 }
 
 static int save_session(const gb_link_t *cable, uint8_t *buffer)
 {
-    size_t first = gb_state_size(consoles[0].gb);
-    size_t second = gb_state_size(consoles[1].gb);
+    unsigned i;
 
-    return gb_save_state(consoles[0].gb, buffer, first) == GB_OK
-                   && gb_save_state(consoles[1].gb, buffer + first, second)
-                          == GB_OK
-                   && gb_link_save_state(cable, buffer + first + second,
-                                         GB_LINK_STATE_SIZE)
-               ? 0
-               : -1;
+    for (i = 0; i < 2u; i++) {
+        run *r = &consoles[i];
+        size_t core = gb_state_size(r->gb);
+
+        if (gb_save_state(r->gb, buffer, core) != GB_OK
+            || (r->sgb_picture
+                && !gb_sgb_save_state(&r->sgb, buffer + core,
+                                      gb_sgb_state_size(&r->sgb))))
+            return -1;
+        buffer += console_state_size(r);
+    }
+    return gb_link_save_state(cable, buffer, GB_LINK_STATE_SIZE) ? 0 : -1;
 }
 
 /* Cuts the session (--state-every with two consoles): saves its state,
- * scrambles the two cores and the link with the next pattern and loads
- * the state back. Returns 0, or -1 after reporting an error. */
+ * scrambles the two cores, their hosts and the link with the next
+ * pattern and loads the state back. Returns 0, or -1 after reporting an
+ * error. */
 static int cut_session(const options *o, gb_link_t *cable)
 {
 #ifdef GB_ROMTEST_EMPTY_CORE
@@ -943,9 +953,9 @@ static int cut_session(const options *o, gb_link_t *cable)
     return run_error("the empty core has no state to cut", NULL);
 #else
     uint8_t pattern = o->scramble[session_cuts % o->scramble_count];
-    size_t first = gb_state_size(consoles[0].gb);
-    size_t second = gb_state_size(consoles[1].gb);
     gb_link_t joined = *cable;
+    const uint8_t *at;
+    int ok = 1;
     unsigned i;
 
     if (state_buffer == NULL) {
@@ -967,10 +977,20 @@ static int cut_session(const options *o, gb_link_t *cable)
     memset(cable, pattern, sizeof *cable);
     cable->console[0] = joined.console[0];
     cable->console[1] = joined.console[1];
-    if (gb_load_state(consoles[0].gb, state_buffer, first) != GB_OK
-        || gb_load_state(consoles[1].gb, state_buffer + first, second) != GB_OK
-        || !gb_link_load_state(cable, state_buffer + first + second,
-                               GB_LINK_STATE_SIZE)) {
+    at = state_buffer;
+    for (i = 0; i < 2u && ok; i++) {
+        run *r = &consoles[i];
+        size_t core = gb_state_size(r->gb);
+
+        ok = gb_load_state(r->gb, at, core) == GB_OK;
+        if (ok && r->sgb_picture) {
+            memset(&r->sgb, pattern, sizeof r->sgb);
+            ok = gb_sgb_load_state(&r->sgb, at + core,
+                                   gb_sgb_state_size(&r->sgb));
+        }
+        at += console_state_size(r);
+    }
+    if (!ok || !gb_link_load_state(cable, at, GB_LINK_STATE_SIZE)) {
         fprintf(stderr,
                 "gb-romtest: cut %lu: the session refused its own state\n",
                 session_cuts + 1u);
@@ -990,7 +1010,7 @@ static int print_session(const options *o, const gb_link_t *cable)
     char hex[65];
 
     if (o->state_every != 0)
-        printf("state: %lu cuts of %lu bytes, one every %lu instructions of "
+        printf("state: %lu cuts of %lu bytes, one every %lu turns of "
                "the session, %lu with a byte in flight\n",
                session_cuts, (unsigned long)size, o->state_every,
                session_in_flight);
@@ -1003,6 +1023,26 @@ static int print_session(const options *o, const gb_link_t *cable)
     }
     sha256_hex(buffer, size, hex);
     printf("state-sha256: %s (%lu bytes)\n", hex, (unsigned long)size);
+    if (consoles[0].sgb_picture || consoles[1].sgb_picture) {
+        /* With a host, the two cores' states and the cable's block once
+         * more without it: a host's state holds the phases of its
+         * start's jingle, which move with the samples a host renders
+         * and gb-romtest renders none of, so only these bytes are the
+         * headless mode's too (phase-14.md, "Step 4b as built"). */
+        size_t first = gb_state_size(consoles[0].gb);
+        size_t second = gb_state_size(consoles[1].gb);
+
+        size = first + second + GB_LINK_STATE_SIZE;
+        if (gb_save_state(consoles[0].gb, buffer, first) != GB_OK
+            || gb_save_state(consoles[1].gb, buffer + first, second) != GB_OK
+            || !gb_link_save_state(cable, buffer + first + second,
+                                   GB_LINK_STATE_SIZE)) {
+            free(buffer);
+            return run_error("cannot save the session's state", NULL);
+        }
+        sha256_hex(buffer, size, hex);
+        printf("cores-sha256: %s (%lu bytes)\n", hex, (unsigned long)size);
+    }
     free(buffer);
     return 0;
 }
@@ -1067,11 +1107,6 @@ static int start_console(const options *o, run *r, const uint8_t *rom,
     if (boot == NULL && rom_len >= 0x0104u + GB_SGB_HEADER_SIZE)
         gb_sgb_set_header(&r->sgb, rom + 0x0104u);
 
-    /* The console holds the CPU for its first 106 frames (gb_sgb.h, D20):
-     * no core runs, and each is a frame of the host's, as the SDL3
-     * player's loop counts them (src/frontends/sdl3/loop/loop.h). */
-    while (r->sgb_picture && gb_sgb_holds_cpu(&r->sgb))
-        sgb_frame(r);
     return 0;
 }
 
@@ -1284,6 +1319,13 @@ int main(int argc, char **argv)
         }
         consoles[0].link = consoles[1].link = &cable;
     }
+    /* The console holds the CPU for its first 106 frames (gb_sgb.h, D20):
+     * no core runs, and each is a frame of the host's, as the SDL3
+     * player's loop counts them (src/frontends/sdl3/loop/loop.h). A
+     * linked one's pass turn by turn in the session, below. */
+    while (count == 1u && consoles[0].sgb_picture
+           && gb_sgb_holds_cpu(&consoles[0].sgb))
+        sgb_frame(&consoles[0]);
     /* One console runs alone to its end. Two run under the session's
      * rule (see the top of this file; phase-14.md, D6, D7): each is
      * judged where its run ends, and runs on, still plugged in, until
@@ -1292,7 +1334,13 @@ int main(int argc, char **argv)
         int ended, v;
 
         i = count == 2u ? gb_link_next(&cable) : 0u;
-        if (judged[i] >= 0) {
+        if (count == 2u && consoles[i].sgb_picture
+            && gb_sgb_holds_cpu(&consoles[i].sgb)) {
+            /* Its turn passes with no instruction (gb_link_hold()). */
+            if (gb_link_hold(&cable))
+                sgb_frame(&consoles[i]);
+            ended = 0;
+        } else if (judged[i] >= 0) {
             feed_script(&consoles[i]);
             if (gb_link_step(&cable) == 0u) {
                 run_error("the core ran no clocks", NULL);
@@ -1302,8 +1350,8 @@ int main(int argc, char **argv)
         } else {
             ended = step_console(&o[i], &consoles[i]);
         }
-        /* Between two instructions of the session, whichever console ran
-         * the last one (phase-14.md, D9). */
+        /* Between two turns of the session, whichever console took the
+         * last one (phase-14.md, D9). */
         if (count == 2u && o[0].state_every != 0 && ended >= 0
             && ++session_since_cut == o[0].state_every) {
             session_since_cut = 0;

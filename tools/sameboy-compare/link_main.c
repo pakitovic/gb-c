@@ -3,7 +3,7 @@
  * (docs/research/phase-14.md, M10, D7, D10).
  *
  *   sameboy-compare link --boot-rom FILE (--rom FILE | --synthetic KIND)
- *                        [--rom-sha256 HEX] [--model MODEL]
+ *                        [--rom-sha256 HEX] [--model MODEL] [--host yes]
  *                        [--input WHEN:BUTTON:press|release]...
  *                        [--input-file FILE]
  *                        (--rom2 FILE | --synthetic2 KIND) [the same
@@ -38,6 +38,14 @@
  * the one check of the two linked SameBoys against a result that is not
  * theirs. An SGB on the NTSC or PAL clock is refused: it has no link
  * port (D8).
+ *
+ * --host yes gives a console that is an SGB2 its Super NES side
+ * (phase-14.md, D14, step 4b; "Step 4b as built"): SameBoy's own model
+ * with its HLE on the left (sameboy_side.h, new_sgb()), and gb-c's core
+ * under the Super Game Boy library on the right (gbc_side.h, new_sgb()),
+ * in place of the two cores with no host. The host holds the CPU for 106
+ * frames, clocks both sides count though no instruction runs, so it goes
+ * with --from 0000 only: the traces start at power-on.
  *
  * --right sameboy puts a second pair of linked SameBoys on the right,
  * and sameboy-unlinked two SameBoys with no cable: the tool's own tests,
@@ -84,6 +92,7 @@ typedef struct console_options {
     const char *boot_rom, *rom, *rom_sha256, *synthetic;
     rt_model model;
     rt_script script;
+    int host; /* --host yes: an SGB2 with its Super NES side */
 } console_options;
 
 typedef struct link_options {
@@ -140,8 +149,9 @@ static void usage(void)
     fputs("usage:\n"
           "  sameboy-compare link --boot-rom FILE "
           "(--rom FILE | --synthetic KIND) [--rom-sha256 HEX]\n"
-          "                       [--model MODEL] "
-          "[--input WHEN:BUTTON:press|release]... [--input-file FILE]\n"
+          "                       [--model MODEL] [--host yes] "
+          "[--input WHEN:BUTTON:press|release]...\n"
+          "                       [--input-file FILE]\n"
           "                       (--rom2 FILE | --synthetic2 KIND) "
           "[the same options, for the second console]\n"
           "                       (--max-instructions N [--from 0000|0100] "
@@ -223,6 +233,13 @@ static int parse_options(int argc, char **argv, link_options *o)
                         value);
                 return -1;
             }
+        } else if (strcmp(arg, "--host") == 0) {
+            if (strcmp(value, "yes") != 0) {
+                fprintf(stderr, "sameboy-compare: --host takes yes, not '%s'\n",
+                        value);
+                return -1;
+            }
+            c->host = 1;
         } else if (strcmp(arg, "--input") == 0) {
             if (!rt_script_add(&c->script, value)) {
                 fprintf(stderr, "sameboy-compare: bad --input '%s'\n", value);
@@ -285,6 +302,11 @@ static int parse_options(int argc, char **argv, link_options *o)
                     "sameboy-compare: the %s has no link port: only the "
                     "models with one are linked (phase-14.md, D8)\n",
                     rt_model_name(m));
+            return -1;
+        }
+        if (o->console[i].host && (m != RT_MODEL_SGB2 || !o->from_power_on)) {
+            fprintf(stderr, "sameboy-compare: --host yes is for an SGB2 and "
+                            "traces from power-on (--from 0000)\n");
             return -1;
         }
     }
@@ -614,6 +636,23 @@ static int compare_frames(const link_options *o, const link_side *left,
     return rc;
 }
 
+/* SameBoy's HLE model of an SGB2, with gb-c's default border in place
+ * of its own, as the comparison of the composed picture hands it
+ * (sameboy_side.h, new_sgb()). */
+static gbsc_sameboy *hosted_sameboy(rt_model model, const uint8_t *boot,
+                                    size_t boot_size, const uint8_t *rom,
+                                    size_t rom_size)
+{
+    static uint8_t border[GBSC_BORDER_SIZE];
+    gbsc_gbc *g = gbsc_gbc_new_sgb(model, rom, rom_size, boot, boot_size);
+
+    if (g == NULL)
+        return NULL;
+    gbsc_gbc_border(g, border);
+    gbsc_gbc_free(g);
+    return gbsc_sameboy_new_sgb(model, boot, boot_size, rom, rom_size, border);
+}
+
 /* A pair of SameBoys at power-on. Returns 0, or -1. */
 static int pair_start(console_pair *p, const link_options *o,
                       uint8_t *const boot[2], const size_t boot_size[2],
@@ -624,8 +663,12 @@ static int pair_start(console_pair *p, const link_options *o,
 
     p->ops = &sameboy_ops;
     for (i = 0; i < 2u; i++) {
-        gbsc_sameboy *s = gbsc_sameboy_new_model(
-            o->console[i].model, boot[i], boot_size[i], rom[i], rom_size[i]);
+        gbsc_sameboy *s =
+            o->console[i].host
+                ? hosted_sameboy(o->console[i].model, boot[i], boot_size[i],
+                                 rom[i], rom_size[i])
+                : gbsc_sameboy_new_model(o->console[i].model, boot[i],
+                                         boot_size[i], rom[i], rom_size[i]);
 
         p->console[i] = s;
         if (s == NULL)
@@ -652,9 +695,13 @@ static int gbc_start(console_pair *p, const link_options *o,
 
     p->ops = &gbc_ops;
     for (i = 0; i < 2u; i++) {
-        gbsc_gbc *g = gbsc_gbc_new_model(o->console[i].model, rom[i],
-                                         rom_size[i], power_on ? boot[i] : NULL,
-                                         power_on ? boot_size[i] : 0u);
+        gbsc_gbc *g =
+            o->console[i].host
+                ? gbsc_gbc_new_sgb(o->console[i].model, rom[i], rom_size[i],
+                                   boot[i], boot_size[i])
+                : gbsc_gbc_new_model(o->console[i].model, rom[i], rom_size[i],
+                                     power_on ? boot[i] : NULL,
+                                     power_on ? boot_size[i] : 0u);
 
         p->console[i] = g;
         if (g == NULL)

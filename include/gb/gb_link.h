@@ -53,6 +53,9 @@ typedef struct gb_link {
     /* Clocks console 1 has run past console 0 since the session began
      * (libretro.c's delta), negative while console 0 is ahead. */
     int32_t lead;
+    /* Clocks each console has been held for in its frame in progress
+     * (gb_link_hold()). */
+    uint32_t held[GB_LINK_CONSOLES];
 } gb_link_t;
 
 /* Joins first, console 0, and second, console 1: both level, and each
@@ -85,21 +88,40 @@ int gb_link_bit_end(gb_link_t *link, unsigned console);
 unsigned gb_link_next(const gb_link_t *link);
 uint32_t gb_link_step(gb_link_t *link);
 
+/* A console whose host holds its CPU, as the Super Game Boy library does
+ * an SGB2's for its first 106 frames (gb_sgb_holds_cpu(), gb_sgb.h): the
+ * host runs no instruction of it, yet its time passes. gb_link_hold()
+ * takes the place of gb_link_step() for the console that runs next while
+ * it is held, and counts GB_LINK_HELD_CLOCKS for it without running it:
+ * SameBoy's GB_run() returns 228 of its ticks, 114 clocks, for a console
+ * held so (Core/gb.c:1197-1210). It returns nonzero when those clocks
+ * complete a frame of that console, GB_CLOCKS_PER_FRAME held clocks
+ * since the last one, which the host counts as it does a frame it runs
+ * no core for. */
+#define GB_LINK_HELD_CLOCKS 114u
+int gb_link_hold(gb_link_t *link);
+
 /* The link's save state (docs/research/phase-14.md, D9, "Step 3 as
- * built"): GB_LINK_STATE_SIZE bytes, the same on every target, which a
- * host keeps beside the two cores' (gb_save_state(); gb_persist.h's
- * session carries the three). It is a version, the bit each console
- * latched and the session's lead, low byte first: without the lead, two
- * consoles up to one instruction apart would come back level, and the
- * run after a load would not be the run that was never cut. A session's
- * state is taken between two calls of gb_link_step(), with the two
- * cores' at the same moment. Each call returns nonzero on success. A
- * save needs at least that many bytes. A load takes exactly that many
- * and refuses, leaving the link untouched, a state of another version or
- * with a value the link never holds: a bit that is not 0 or 1, or a lead
- * past one instruction. The two cores stay the ones gb_link_init()
- * joined. */
-#define GB_LINK_STATE_SIZE 7u
+ * built", "Step 4b as built"): GB_LINK_STATE_SIZE bytes, the same on
+ * every target, which a host keeps beside the two cores' (gb_save_state();
+ * gb_persist.h's session carries the three). It is a version, the bit
+ * each console latched, the session's lead and the clocks each console
+ * has been held for in its frame, each number low byte first: without
+ * the lead, two consoles up to one step apart would come back level, and
+ * without the held clocks a held console's frames would end elsewhere,
+ * so the run after a load would not be the run that was never cut. A
+ * session's state is taken between two calls of gb_link_step() or
+ * gb_link_hold(), with the two cores' at the same moment. Each call
+ * returns nonzero on success. A save needs at least that many bytes. A
+ * load takes exactly that many and refuses, leaving the link untouched,
+ * a state of another version or with a value the link never holds: a bit
+ * that is not 0 or 1, a lead past one step, or held clocks that are a
+ * frame or more or no whole number of held steps. The link does not know
+ * which console has a host, so the bounds are those of the longest step
+ * any session takes, a held one: a load takes a lead two consoles with
+ * no host never reach. The two cores stay the
+ * ones gb_link_init() joined. */
+#define GB_LINK_STATE_SIZE 15u
 int gb_link_save_state(const gb_link_t *link, uint8_t *buffer, size_t size);
 int gb_link_load_state(gb_link_t *link, const uint8_t *buffer, size_t size);
 

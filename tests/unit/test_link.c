@@ -426,8 +426,80 @@ static void test_the_consoles_stay_one_instruction_apart(gbt_ctx *t)
 
 static const uint8_t nops[] = {NOPS8};
 
-/* The layout in gb_link.h: a version, the two bits, the lead low byte
- * first, in two's complement. A save writes no byte past it. */
+/* Every byte of a state from `at` on, for `count` of them, is `value`. */
+static int all_bytes(const uint8_t *at, unsigned count, uint8_t value)
+{
+    while (count-- > 0u)
+        if (*at++ != value)
+            return 0;
+    return 1;
+}
+
+/* A console whose host holds its CPU (gb_link.h; SameBoy Core/gb.c:1197-
+ * 1210, 228 ticks for each GB_run() of a held console): a hold counts
+ * 114 clocks for the console that runs next and runs no instruction of
+ * either, so the other one catches up by its own steps. */
+static void test_a_hold_counts_clocks_and_runs_nothing(gbt_ctx *t)
+{
+    pair *p = pair_new(nops, sizeof nops, nops, sizeof nops);
+    unsigned steps = 0;
+
+    GBT_CHECK(t, GB_LINK_HELD_CLOCKS == 114u);
+    GBT_CHECK(t, gb_link_next(&p->link) == 0u);
+    GBT_CHECK(t, !gb_link_hold(&p->link));
+    GBT_CHECK(t, p->link.lead == -114 && p->link.held[0] == 114u);
+    GBT_CHECK(t, p->link.held[1] == 0u);
+    GBT_CHECK(t, gb_clock_count(p->s[0].gb) == 0u);
+    GBT_CHECK(t, gb_clock_count(p->s[1].gb) == 0u);
+    /* Console 1 runs NOPs, 4 clocks each, until it is level: 29 of them
+     * pass the 114. */
+    while (gb_link_next(&p->link) == 1u) {
+        GBT_CHECK(t, gb_link_step(&p->link) == 4u);
+        steps++;
+    }
+    GBT_CHECK(t, steps == 29u && p->link.lead == 2);
+    GBT_CHECK(t, gb_clock_count(p->s[0].gb) == 0u);
+    GBT_CHECK(t, gb_clock_count(p->s[1].gb) == 116u);
+
+    /* The far side held: the lead moves the other way, to its end. */
+    p->link.lead = -1;
+    GBT_CHECK(t, !gb_link_hold(&p->link));
+    GBT_CHECK(t, p->link.lead == 113 && p->link.held[1] == 114u);
+    GBT_CHECK(t, p->link.held[0] == 114u);
+    GBT_CHECK(t, gb_clock_count(p->s[1].gb) == 116u);
+    pair_free(p);
+}
+
+/* A frame of a held console is GB_CLOCKS_PER_FRAME held clocks, 616
+ * holds, counted apart for each console: 106 frames are the 7,443,744
+ * clocks SameBoy's SGB2 has at its first instruction. */
+static void test_a_held_frame_ends_every_616_holds(gbt_ctx *t)
+{
+    pair *p = pair_new(nops, sizeof nops, nops, sizeof nops);
+    unsigned i, frame, frames = 0;
+
+    GBT_CHECK(t, GB_CLOCKS_PER_FRAME / GB_LINK_HELD_CLOCKS == 616u);
+    p->link.lead = -1;
+    GBT_CHECK(t, !gb_link_hold(&p->link)); /* console 1, once */
+    for (frame = 0; frame < 2u; frame++) {
+        for (i = 1; i <= 616u; i++) {
+            int ended;
+
+            p->link.lead = 0;
+            ended = gb_link_hold(&p->link);
+            GBT_CHECK(t, ended == (i == 616u));
+            GBT_CHECK(t, p->link.held[0] == (i % 616u) * 114u);
+            frames += ended ? 1u : 0u;
+        }
+    }
+    GBT_CHECK(t, frames == 2u && p->link.held[1] == 114u);
+    GBT_CHECK(t, 106u * 616u * GB_LINK_HELD_CLOCKS == 7443744u);
+    pair_free(p);
+}
+
+/* The layout in gb_link.h: a version, the two bits, the lead in two's
+ * complement and each console's held clocks, every number low byte
+ * first. A save writes no byte past it. */
 static void test_the_state_is_the_bits_and_the_lead(gbt_ctx *t)
 {
     pair *p = pair_new(nops, sizeof nops, nops, sizeof nops);
@@ -435,24 +507,27 @@ static void test_the_state_is_the_bits_and_the_lead(gbt_ctx *t)
 
     memset(state, 0xEE, sizeof state);
     GBT_CHECK(t, gb_link_save_state(&p->link, state, sizeof state));
-    GBT_CHECK(t, state[0] == 1u && state[1] == 1u && state[2] == 1u);
-    GBT_CHECK(t, state[3] == 0u && state[4] == 0u && state[5] == 0u
-                     && state[6] == 0u);
+    GBT_CHECK(t, GB_LINK_STATE_SIZE == 15u);
+    GBT_CHECK(t, state[0] == 2u && state[1] == 1u && state[2] == 1u);
+    GBT_CHECK(t, all_bytes(state + 3, 12u, 0u));
     GBT_CHECK(t, state[GB_LINK_STATE_SIZE] == 0xEEu);
 
     gb_link_bit_start(&p->link, 0u, 0);
-    p->link.lead = -24;
+    p->link.lead = -114;
+    p->link.held[0] = 114u;
+    p->link.held[1] = 70110u; /* a frame less one hold: $0111DE */
     GBT_CHECK(t, gb_link_save_state(&p->link, state, GB_LINK_STATE_SIZE));
     GBT_CHECK(t, state[1] == 0u && state[2] == 1u);
-    GBT_CHECK(t, state[3] == 0xE8u && state[4] == 0xFFu && state[5] == 0xFFu
-                     && state[6] == 0xFFu);
+    GBT_CHECK(t, state[3] == 0x8Eu && all_bytes(state + 4, 3u, 0xFFu));
+    GBT_CHECK(t, state[7] == 114u && all_bytes(state + 8, 3u, 0u));
+    GBT_CHECK(t, state[11] == 0xDEu && state[12] == 0x11u && state[13] == 1u
+                     && state[14] == 0u);
     gb_link_bit_start(&p->link, 0u, 1);
     gb_link_bit_start(&p->link, 1u, 0);
-    p->link.lead = 23;
+    p->link.lead = 113;
     GBT_CHECK(t, gb_link_save_state(&p->link, state, GB_LINK_STATE_SIZE));
     GBT_CHECK(t, state[1] == 1u && state[2] == 0u);
-    GBT_CHECK(t, state[3] == 23u && state[4] == 0u && state[5] == 0u
-                     && state[6] == 0u);
+    GBT_CHECK(t, state[3] == 113u && all_bytes(state + 4, 3u, 0u));
 
     GBT_CHECK(t, !gb_link_save_state(&p->link, state, GB_LINK_STATE_SIZE - 1u));
     GBT_CHECK(t, !gb_link_save_state(&p->link, NULL, GB_LINK_STATE_SIZE));
@@ -464,7 +539,8 @@ static void test_the_state_is_the_bits_and_the_lead(gbt_ctx *t)
  * two cores the link joins. */
 static void test_a_load_brings_the_link_back(gbt_ctx *t)
 {
-    static const int32_t leads[] = {-24, -1, 0, 1, 23};
+    static const int32_t leads[] = {-114, -1, 0, 1, 113};
+    static const uint32_t helds[] = {0u, 114u, 35112u, 70110u, 228u};
     pair *p = pair_new(nops, sizeof nops, nops, sizeof nops);
     uint8_t state[GB_LINK_STATE_SIZE];
     unsigned i, bits;
@@ -474,11 +550,16 @@ static void test_a_load_brings_the_link_back(gbt_ctx *t)
             p->link.bit[0] = (uint8_t)(bits & 1u);
             p->link.bit[1] = (uint8_t)(bits >> 1);
             p->link.lead = leads[i];
+            p->link.held[0] = helds[i];
+            p->link.held[1] = helds[4u - i];
             GBT_CHECK(t, gb_link_save_state(&p->link, state, sizeof state));
             p->link.bit[0] ^= 1u;
             p->link.bit[1] ^= 1u;
             p->link.lead = 5;
+            p->link.held[0] = p->link.held[1] = 1140u;
             GBT_CHECK(t, gb_link_load_state(&p->link, state, sizeof state));
+            GBT_CHECK(t, p->link.held[0] == helds[i]);
+            GBT_CHECK(t, p->link.held[1] == helds[4u - i]);
             GBT_CHECK(t, p->link.bit[0] == (bits & 1u));
             GBT_CHECK(t, p->link.bit[1] == (bits >> 1));
             GBT_CHECK(t, p->link.lead == leads[i]);
@@ -489,16 +570,19 @@ static void test_a_load_brings_the_link_back(gbt_ctx *t)
     pair_free(p);
 }
 
-/* A refused load leaves the link untouched: another length or version, a
- * bit that is not 0 or 1, a lead past one instruction either way. */
+/* A refused load leaves the link untouched: another length or version
+ * (step 4's 1 among them), a bit that is not 0 or 1, a lead past one
+ * step either way, held clocks that are no whole number of holds or
+ * reach a frame ($011250 is 70,224). */
 static void test_a_refused_load_changes_nothing(gbt_ctx *t)
 {
     static const struct {
         unsigned at;
         uint8_t value;
     } bad[] = {
-        {0, 0},  {0, 2}, {1, 2},    {2, 2},    {1, 0xFF},
-        {3, 24}, {4, 1}, {6, 0x80}, {6, 0x7F}, {5, 1},
+        {0, 0},   {0, 1},  {0, 3},    {1, 2},    {2, 2},  {1, 0xFF},
+        {3, 114}, {4, 1},  {6, 0x80}, {6, 0x7F}, {5, 1},  {7, 113},
+        {7, 115}, {11, 1}, {8, 0x13}, {10, 1},   {14, 1}, {12, 0x12},
     };
     pair *p = pair_new(nops, sizeof nops, nops, sizeof nops);
     uint8_t good[GB_LINK_STATE_SIZE + 1u], state[GB_LINK_STATE_SIZE + 1u];
@@ -506,12 +590,15 @@ static void test_a_refused_load_changes_nothing(gbt_ctx *t)
 
     gb_link_bit_start(&p->link, 1u, 0);
     p->link.lead = -7;
+    p->link.held[0] = 114u;
     GBT_CHECK(t, gb_link_save_state(&p->link, good, sizeof good));
     good[GB_LINK_STATE_SIZE] = 0;
     p->link.bit[0] = 0u;
     p->link.bit[1] = 1u;
     p->link.lead = 11;
-    for (i = 0; i <= GBT_COUNT(bad) + 3u; i++) {
+    p->link.held[0] = 228u;
+    p->link.held[1] = 342u;
+    for (i = 0; i <= GBT_COUNT(bad) + 4u; i++) {
         size_t size = GB_LINK_STATE_SIZE;
 
         memcpy(state, good, sizeof state);
@@ -522,21 +609,28 @@ static void test_a_refused_load_changes_nothing(gbt_ctx *t)
         else if (i == GBT_COUNT(bad) + 1u)
             size++;
         else if (i == GBT_COUNT(bad) + 2u) {
-            /* a lead of -25: $FFFFFFE7 */
-            state[3] = 0xE7u;
+            /* a lead of -115: $FFFFFF8D */
+            state[3] = 0x8Du;
             state[4] = state[5] = state[6] = 0xFFu;
+        } else if (i == GBT_COUNT(bad) + 3u) {
+            /* a whole frame held: $011250 */
+            state[7] = 0x50u;
+            state[8] = 0x12u;
+            state[9] = 1u;
         }
         GBT_CHECK(t,
                   !gb_link_load_state(
-                      &p->link, i == GBT_COUNT(bad) + 3u ? NULL : state, size));
+                      &p->link, i == GBT_COUNT(bad) + 4u ? NULL : state, size));
         GBT_CHECK(t, p->link.bit[0] == 0u && p->link.bit[1] == 1u);
         GBT_CHECK(t, p->link.lead == 11);
+        GBT_CHECK(t, p->link.held[0] == 228u && p->link.held[1] == 342u);
         GBT_CHECK(t, p->link.console[0] == p->s[0].gb);
     }
     GBT_CHECK(t, !gb_link_load_state(NULL, good, GB_LINK_STATE_SIZE));
     GBT_CHECK(t, gb_link_load_state(&p->link, good, GB_LINK_STATE_SIZE));
     GBT_CHECK(t, p->link.bit[0] == 1u && p->link.bit[1] == 0u);
     GBT_CHECK(t, p->link.lead == -7);
+    GBT_CHECK(t, p->link.held[0] == 114u && p->link.held[1] == 0u);
     pair_free(p);
 }
 
@@ -661,6 +755,10 @@ int main(void)
         {"the console behind runs next", test_the_console_behind_runs_next},
         {"the consoles stay one instruction apart",
          test_the_consoles_stay_one_instruction_apart},
+        {"a hold counts clocks and runs nothing",
+         test_a_hold_counts_clocks_and_runs_nothing},
+        {"a held frame ends every 616 holds",
+         test_a_held_frame_ends_every_616_holds},
         {"the state is the bits and the lead",
          test_the_state_is_the_bits_and_the_lead},
         {"a load brings the link back", test_a_load_brings_the_link_back},
