@@ -1564,8 +1564,8 @@ static void test_a_pair_trades_a_byte_and_ends_its_frames(gbt_ctx *t)
 }
 
 /* An SGB on the NTSC or PAL clock is not joined: it has no port (D8).
- * Nor is a loop with a rewind buffer. Nothing changes. */
-static void test_a_pair_refuses_an_sgb_and_a_rewind_buffer(gbt_ctx *t)
+ * Nothing changes. */
+static void test_a_pair_refuses_an_sgb(gbt_ctx *t)
 {
     static const gb_model refused[] = {GB_MODEL_SGB_NTSC, GB_MODEL_SGB_PAL};
     fixture dmg, other;
@@ -1584,13 +1584,254 @@ static void test_a_pair_refuses_an_sgb_and_a_rewind_buffer(gbt_ctx *t)
         }
         fixture_free(&other);
     }
-    if (GBT_CHECK(t, fixture_new(&other, 1))) {
-        GBT_CHECK(t, gbf_pair_init(&pair, dmg.loop, other.loop) == -1);
-        GBT_CHECK(t, gbf_pair_init(&pair, other.loop, dmg.loop) == -1);
-    }
     GBT_CHECK(t, dmg.loop->link == NULL);
-    fixture_free(&other);
     fixture_free(&dmg);
+}
+
+static unsigned pair_run_the_hold(pair_fixture *p);
+
+/* Runs frames frames of the first console as the player does. */
+static unsigned pair_pace(pair_fixture *p, unsigned frames)
+{
+    unsigned ended[2];
+
+    return gbf_pair_pace(&p->pair, frames, ended);
+}
+
+/* No rewind while the cable is plugged, as the linked branch of
+ * SameBoy's run has none (Cocoa/Document.m, run; phase-14.md, the
+ * addendum of D12, A5): joining a loop that rewinds empties its history
+ * and keeps none; unplugging gives the rewind back, empty, and leaves
+ * each console with nothing on its port. */
+static void test_a_pair_has_no_rewind_until_it_is_unplugged(gbt_ctx *t)
+{
+    pair_fixture p;
+    fixture *m = &p.master;
+    unsigned i;
+
+    memset(&p, 0, sizeof p);
+    p.f[0] = &p.master;
+    p.f[1] = &p.slave;
+    if (!GBT_CHECK(t, fixture_new(&p.master, 1))
+        || !GBT_CHECK(t, fixture_new(&p.slave, 0))) {
+        pair_fixture_free(&p);
+        return;
+    }
+    for (i = 0; i < 4u; i++)
+        (void)gbf_loop_frame(m->loop);
+    GBT_CHECK(t, gbf_pair_init(&p.pair, m->loop, p.slave.loop) == 0);
+    GBT_CHECK(t, gbf_loop_rewind(m->loop, 1) == 0u);
+    GBT_CHECK(t, pair_pace(&p, 4) == 4u);
+    GBT_CHECK(t, gbf_loop_rewind(m->loop, 1) == 0u);
+    gbf_pair_end(&p.pair);
+    GBT_CHECK(t, m->loop->link == NULL && p.slave.loop->link == NULL);
+    GBT_CHECK(t, m->loop->callbacks.serial_bit_start == NULL);
+    GBT_CHECK(t, m->loop->callbacks.serial_bit_end == NULL);
+    GBT_CHECK(t, gbf_loop_rewind(m->loop, 1) == 0u);
+    for (i = 0; i < 4u; i++)
+        (void)gbf_loop_frame(m->loop);
+    GBT_CHECK(t, gbf_loop_rewind(m->loop, 10) == 3u);
+    pair_fixture_free(&p);
+}
+
+/* The cable unplugged, each console's port has nothing on it: a slave
+ * armed and a master that then clocks a byte out trade nothing, and the
+ * master reads $FF (Pan Docs, "Serial Data Transfer": a disconnected
+ * link reads 1 bits). With the callbacks left on the cores the master
+ * would read the slave's $5A. */
+static void test_an_unplugged_console_transfers_alone(gbt_ctx *t)
+{
+    pair_fixture p;
+    unsigned i;
+
+    if (!GBT_CHECK(t, pair_fixture_new(&p))
+        || !GBT_CHECK(t, gbf_pair_init(&p.pair, p.f[0]->loop, p.f[1]->loop)
+                             == 0)) {
+        pair_fixture_free(&p);
+        return;
+    }
+    GBT_CHECK(t, pair_pace(&p, 2) == 2u);
+    GBT_CHECK(t, gb_peek(gbf_loop_core(p.f[0]->loop), 0xFF01) == 0x5A);
+    gbf_pair_end(&p.pair);
+    gbf_loop_reset(p.f[0]->loop);
+    gbf_loop_reset(p.f[1]->loop);
+    for (i = 0; i < 2u; i++)
+        (void)gbf_loop_frame(p.f[1]->loop);
+    GBT_CHECK(t, (gb_peek(gbf_loop_core(p.f[1]->loop), 0xFF02) & 0x81) == 0x80);
+    for (i = 0; i < 2u; i++)
+        (void)gbf_loop_frame(p.f[0]->loop);
+    GBT_CHECK(t, gb_peek(gbf_loop_core(p.f[0]->loop), 0xFF01) == 0xFF);
+    GBT_CHECK(t, gb_peek(gbf_loop_core(p.f[1]->loop), 0xFF01) == 0x5A);
+    pair_fixture_free(&p);
+}
+
+/* The first console's queue paces the pair, as SameBoy paces the master
+ * and leaves the slave in turbo behind it (Cocoa/Document.m,
+ * connectLinkCable:; A3): a full queue runs nothing, an empty one runs
+ * the frames asked for, and the second console's queue stops nothing.
+ * The second console stays beside the first (D7). */
+static void test_the_first_console_paces_a_pair(gbt_ctx *t)
+{
+    pair_fixture p;
+    unsigned ended[2] = {9, 9};
+
+    if (!GBT_CHECK(t, pair_fixture_new(&p))
+        || !GBT_CHECK(t, gbf_pair_init(&p.pair, p.f[0]->loop, p.f[1]->loop)
+                             == 0)) {
+        pair_fixture_free(&p);
+        return;
+    }
+    p.f[0]->host.queued = GBF_AUDIO_TARGET;
+    GBT_CHECK(t, gbf_pair_pace(&p.pair, 10, ended) == 0u);
+    GBT_CHECK(t, ended[0] == 0u && ended[1] == 0u);
+    p.f[0]->host.queued = 0;
+    p.f[1]->host.queued = GBF_AUDIO_CAP;
+    GBT_CHECK(t, gbf_pair_pace(&p.pair, 5, ended) == 5u);
+    GBT_CHECK(t, ended[0] == 5u && ended[1] >= 4u && ended[1] <= 5u);
+    GBT_CHECK(t, p.f[0]->host.frames == 5u);
+    GBT_CHECK(t, p.f[1]->host.frames == ended[1]);
+    GBT_CHECK(t, gbf_pair_pace(&p.pair, 0, ended) == 0u);
+    /* Uncapped fast forward runs whatever the queue holds. */
+    p.f[0]->host.queued = GBF_AUDIO_TARGET;
+    gbf_pair_set_fast_forward(&p.pair, GBF_FAST_UNCAPPED);
+    GBT_CHECK(t, p.f[1]->loop->fast == GBF_FAST_UNCAPPED);
+    GBT_CHECK(t, gbf_pair_pace(&p.pair, 3, ended) == 3u);
+    pair_fixture_free(&p);
+}
+
+/* The pause is the session's: from either console it holds both, as
+ * SameBoy's togglePause: of a linked document is its master's
+ * (Cocoa/Document.m; A4). */
+static void test_a_pause_holds_both_consoles(gbt_ctx *t)
+{
+    pair_fixture p;
+    unsigned c;
+
+    if (!GBT_CHECK(t, pair_fixture_new(&p))
+        || !GBT_CHECK(t, gbf_pair_init(&p.pair, p.f[0]->loop, p.f[1]->loop)
+                             == 0)) {
+        pair_fixture_free(&p);
+        return;
+    }
+    for (c = 0; c < 2u; c++) {
+        gbf_loop_set_paused(p.f[c]->loop, GBF_PAUSE_MENU, 1);
+        GBT_CHECK(t, pair_pace(&p, 3) == 0u);
+        GBT_CHECK(t, p.f[0]->host.frames == 0u && p.f[1]->host.frames == 0u);
+        gbf_loop_set_paused(p.f[c]->loop, GBF_PAUSE_MENU, 0);
+    }
+    gbf_pair_set_paused(&p.pair, GBF_PAUSE_USER, 1);
+    GBT_CHECK(t, gbf_loop_paused(p.f[0]->loop, GBF_PAUSE_USER));
+    GBT_CHECK(t, gbf_loop_paused(p.f[1]->loop, GBF_PAUSE_USER));
+    GBT_CHECK(t, pair_pace(&p, 3) == 0u);
+    /* A reset lifts the player's pause (gbf_loop_reset()), and in a pair
+     * it lifts the session's. */
+    gbf_loop_reset(p.f[1]->loop);
+    GBT_CHECK(t, gbf_pair_restart(&p.pair, 1) == 0);
+    GBT_CHECK(t, !gbf_loop_paused(p.f[0]->loop, GBF_PAUSE_USER));
+    GBT_CHECK(t, pair_pace(&p, 3) == 3u);
+    pair_fixture_free(&p);
+}
+
+/* A reset is one console's alone and the cable stays plugged, as
+ * SameBoy's reset: resets its own document's console (Cocoa/Document.m;
+ * A4). An SGB2 reset in the middle of a held frame is held again for
+ * 106 whole frames of 616 turns (gb_link_restart(); the review of step
+ * 4b, S2), and the cable then carries the byte each way. */
+static void test_a_reset_console_stays_plugged_and_is_held_anew(gbt_ctx *t)
+{
+    pair_fixture p;
+    uint64_t timeline, held = 106u * (uint64_t)GB_CLOCKS_PER_FRAME;
+    int ended;
+
+    if (!GBT_CHECK(t, pair_fixture_new_model(&p, GB_MODEL_SGB2))
+        || !GBT_CHECK(t, gbf_pair_init(&p.pair, p.f[0]->loop, p.f[1]->loop)
+                             == 0)) {
+        pair_fixture_free(&p);
+        return;
+    }
+    GBT_CHECK(t, pair_pace(&p, 50) == 50u);
+    /* Half a frame into the hold. */
+    while (p.pair.link.held[0] < GB_CLOCKS_PER_FRAME / 2u)
+        (void)gbf_pair_step(&p.pair, &ended);
+    gbf_loop_reset(p.f[0]->loop);
+    GBT_CHECK(t, gbf_pair_restart(&p.pair, 0) == 0);
+    GBT_CHECK(t, p.f[0]->loop->link == &p.pair.link);
+    timeline = gbf_loop_timeline(p.f[0]->loop);
+    GBT_CHECK(t, pair_run_the_hold(&p) == 106u);
+    GBT_CHECK(t, gbf_loop_timeline(p.f[0]->loop) - timeline == held);
+    GBT_CHECK(t, gb_clock_count(gbf_loop_core(p.f[0]->loop)) == 0u);
+    /* The slave is armed anew, and the two trade. */
+    gbf_loop_reset(p.f[1]->loop);
+    GBT_CHECK(t, gbf_pair_restart(&p.pair, 1) == 0);
+    pair_run_to(&p, 70224u);
+    GBT_CHECK(t, gb_peek(gbf_loop_core(p.f[0]->loop), 0xFF01) == 0x5A);
+    GBT_CHECK(t, gb_peek(gbf_loop_core(p.f[1]->loop), 0xFF01) == 0xA5);
+    pair_fixture_free(&p);
+}
+
+/* A state loaded into one console of a paused session leaves the
+ * session paused, where a reset lifts the pause (the review of PR #246,
+ * S3), and the console's frame starts at the clock the state brought:
+ * nothing else starts it in a pair (S1). */
+static void
+test_a_loaded_console_keeps_the_pause_and_starts_its_frame(gbt_ctx *t)
+{
+    pair_fixture p;
+    gbf_loop *l;
+    uint8_t *state;
+    size_t size;
+
+    if (!GBT_CHECK(t, pair_fixture_new(&p))
+        || !GBT_CHECK(t, gbf_pair_init(&p.pair, p.f[0]->loop, p.f[1]->loop)
+                             == 0)) {
+        pair_fixture_free(&p);
+        return;
+    }
+    l = p.f[1]->loop;
+    GBT_CHECK(t, pair_pace(&p, 3) == 3u);
+    size = gb_state_size(gbf_loop_core(l));
+    state = malloc(size);
+    if (GBT_CHECK(t, state != NULL)
+        && GBT_CHECK(t,
+                     gb_save_state(gbf_loop_core(l), state, size) == GB_OK)) {
+        GBT_CHECK(t, pair_pace(&p, 5) == 5u);
+        gbf_pair_set_paused(&p.pair, GBF_PAUSE_USER, 1);
+        GBT_CHECK(t, gbf_loop_load_state(l, state, size, NULL, 0) == GB_OK);
+        GBT_CHECK(t, l->frame_start != gb_clock_count(gbf_loop_core(l)));
+        GBT_CHECK(t, gbf_pair_restart(&p.pair, 1) == 0);
+        GBT_CHECK(t, gbf_loop_paused(p.f[0]->loop, GBF_PAUSE_USER));
+        GBT_CHECK(t, gbf_loop_paused(l, GBF_PAUSE_USER));
+        GBT_CHECK(t, l->frame_start == gb_clock_count(gbf_loop_core(l)));
+        GBT_CHECK(t, l->rumble_last == l->frame_start);
+        /* A reset lifts the pause, for both. */
+        gbf_loop_reset(l);
+        GBT_CHECK(t, gbf_pair_restart(&p.pair, 1) == 0);
+        GBT_CHECK(t, !gbf_loop_paused(p.f[0]->loop, GBF_PAUSE_USER));
+    }
+    free(state);
+    pair_fixture_free(&p);
+}
+
+/* A console set up again as a model with no port cannot stay in the
+ * session (D8): the restart says so and the host unplugs the cable. */
+static void test_a_console_with_no_port_cannot_restart(gbt_ctx *t)
+{
+    pair_fixture p;
+    fixture *m = &p.master;
+
+    if (!GBT_CHECK(t, pair_fixture_new(&p))
+        || !GBT_CHECK(t, gbf_pair_init(&p.pair, p.f[0]->loop, p.f[1]->loop)
+                             == 0)) {
+        pair_fixture_free(&p);
+        return;
+    }
+    GBT_CHECK(t, gbf_loop_set_model(m->loop, GB_MODEL_SGB_NTSC) == 0);
+    GBT_CHECK(t, gbf_loop_load(m->loop, m->rom, ROM_SIZE, NULL, 0) == GB_OK);
+    GBT_CHECK(t, gbf_pair_restart(&p.pair, 0) == -1);
+    gbf_pair_end(&p.pair);
+    GBT_CHECK(t, m->loop->link == NULL);
+    GBT_CHECK(t, gbf_loop_frame(m->loop) > 0u);
+    pair_fixture_free(&p);
 }
 
 /* The three parts of a session's state, saved from p. */
@@ -1928,8 +2169,19 @@ int main(void)
          test_an_sgb_state_loads_core_and_library_as_one},
         {"a pair trades a byte and ends its frames",
          test_a_pair_trades_a_byte_and_ends_its_frames},
-        {"a pair refuses an SGB and a rewind buffer",
-         test_a_pair_refuses_an_sgb_and_a_rewind_buffer},
+        {"a pair refuses an SGB", test_a_pair_refuses_an_sgb},
+        {"a pair has no rewind until it is unplugged",
+         test_a_pair_has_no_rewind_until_it_is_unplugged},
+        {"an unplugged console transfers alone",
+         test_an_unplugged_console_transfers_alone},
+        {"the first console paces a pair", test_the_first_console_paces_a_pair},
+        {"a pause holds both consoles", test_a_pause_holds_both_consoles},
+        {"a reset console stays plugged and is held anew",
+         test_a_reset_console_stays_plugged_and_is_held_anew},
+        {"a loaded console keeps the pause and starts its frame",
+         test_a_loaded_console_keeps_the_pause_and_starts_its_frame},
+        {"a console with no port cannot restart",
+         test_a_console_with_no_port_cannot_restart},
         {"a pair holds an SGB2 for 106 frames",
          test_a_pair_holds_an_sgb2_for_106_frames},
         {"a session saved in the hold runs on the same",

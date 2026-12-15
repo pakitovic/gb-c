@@ -19,28 +19,96 @@ static int on_serial_bit_end(void *user)
     return gb_link_bit_end(l->link, l->console);
 }
 
+/* Plugs l's port into the cable: its core's two serial callbacks. */
+static void plug(gbf_loop *l, gb_link_t *link, unsigned console)
+{
+    l->link = link;
+    l->console = console;
+    l->callbacks.serial_bit_start = link != NULL ? on_serial_bit_start : NULL;
+    l->callbacks.serial_bit_end = link != NULL ? on_serial_bit_end : NULL;
+    gb_set_callbacks(l->gb, &l->callbacks);
+}
+
 int gbf_pair_init(gbf_pair *p, gbf_loop *first, gbf_loop *second)
 {
     gb_link_t link;
     unsigned c;
 
-    if (first->rewind_enabled || second->rewind_enabled
-        || gb_link_init(&link, first->gb, second->gb) != GB_OK)
+    if (gb_link_init(&link, first->gb, second->gb) != GB_OK)
         return -1;
     p->link = link;
     p->loop[0] = first;
     p->loop[1] = second;
     for (c = 0; c < GB_LINK_CONSOLES; c++) {
-        gbf_loop *l = p->loop[c];
-
-        l->link = &p->link;
-        l->console = c;
-        l->callbacks.serial_bit_start = on_serial_bit_start;
-        l->callbacks.serial_bit_end = on_serial_bit_end;
-        gb_set_callbacks(l->gb, &l->callbacks);
-        gbf_loop_begin_frame(l);
+        gbf_loop_hold_rewind(p->loop[c], 1);
+        plug(p->loop[c], &p->link, c);
+        gbf_loop_begin_frame(p->loop[c]);
     }
     return 0;
+}
+
+void gbf_pair_end(gbf_pair *p)
+{
+    unsigned c;
+
+    for (c = 0; c < GB_LINK_CONSOLES; c++) {
+        plug(p->loop[c], NULL, 0);
+        gbf_loop_hold_rewind(p->loop[c], 0);
+    }
+}
+
+int gbf_pair_restart(gbf_pair *p, unsigned console)
+{
+    gbf_loop *l = p->loop[console & 1u], *other = p->loop[~console & 1u];
+    gb_link_t probe;
+
+    if (gb_link_init(&probe, p->loop[0]->gb, p->loop[1]->gb) != GB_OK)
+        return -1;
+    /* The loop's reset and loads lend its callbacks again, the cable's
+     * two among them, and its rewind stays held: neither needs redoing.
+     * The frame does: a pair never calls gbf_loop_frame(), which starts
+     * one for a console alone after a state is loaded. */
+    gb_link_restart(&p->link, console & 1u);
+    gbf_loop_begin_frame(l);
+    gbf_loop_set_paused(other, GBF_PAUSE_USER,
+                        gbf_loop_paused(l, GBF_PAUSE_USER));
+    return 0;
+}
+
+void gbf_pair_set_paused(gbf_pair *p, uint8_t reason, int on)
+{
+    gbf_loop_set_paused(p->loop[0], reason, on);
+    gbf_loop_set_paused(p->loop[1], reason, on);
+}
+
+void gbf_pair_set_fast_forward(gbf_pair *p, uint8_t speed)
+{
+    gbf_loop_set_fast_forward(p->loop[0], speed);
+    gbf_loop_set_fast_forward(p->loop[1], speed);
+}
+
+unsigned gbf_pair_pace(gbf_pair *p, unsigned max_frames,
+                       unsigned frames[GB_LINK_CONSOLES])
+{
+    gbf_loop *first = p->loop[0];
+
+    frames[0] = frames[1] = 0;
+    if (first->paused || p->loop[1]->paused)
+        return 0;
+    while (frames[0] < max_frames
+           && (first->fast == GBF_FAST_UNCAPPED
+               || first->host.audio_queued(first->host.user)
+                      < first->audio_target)) {
+        unsigned before = frames[0];
+
+        while (frames[0] == before) {
+            int ended;
+            unsigned c = gbf_pair_step(p, &ended);
+
+            frames[c] += ended ? 1u : 0u;
+        }
+    }
+    return frames[0];
 }
 
 unsigned gbf_pair_step(gbf_pair *p, int *frame_ended)

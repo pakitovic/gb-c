@@ -1364,3 +1364,55 @@ two frontends, and are noted as kind (a), how SameBoy's own host works:
   names the second console's files apart (A8).
 - gb-c can save a session as one (step 4); the player, as SameBoy, does
   not (A6).
+
+## Step 5b as built: the pair as the player needs it
+
+No SDL yet: what the two windows of step 5c will call, each with a test
+that failed first.
+
+- **The link library**: `gb_link_restart()` starts one console's held
+  clocks again and leaves the bits, the lead and the other console's
+  count (A4; the review of step 4b, S2). `test_link`, "a restarted
+  console holds a whole frame".
+- **The persistence library**: `gb_persist_second_sav_path()` and
+  `gb_persist_second_state_path()`, `.sa2` and `.sa2.s0` to `.sa2.s9`
+  (A8). Which console takes them, the one that opens the file second,
+  is the player's to say in step 5c. `test_persist_file`, "second console names".
+- **The pair** (`loop/pair.c`; `test_loop`):
+  - `gbf_pair_init()` no longer refuses a loop that rewinds: it holds
+    its rewind (`gbf_loop_hold_rewind()`) and `gbf_pair_end()`, the
+    cable unplugged, gives it back empty and takes the cable's two
+    callbacks off each core (A5): a master that then clocks a byte out
+    reads `$FF`, where with the callbacks left on it reads the slave's
+    byte (the review of PR #245, S2).
+  - `gbf_pair_pace()` is the pair's `gbf_loop_pace()`: turns run while
+    the first console's queue holds less than its target; the second
+    console's queue stops nothing and is capped as any loop's (A3).
+  - `gbf_pair_set_paused()` and `gbf_pair_set_fast_forward()` set both
+    loops', and a pause either loop holds, the menu's of either window
+    among them, holds the pair (A4).
+  - `gbf_pair_restart()` after the host has reset one console, loaded a
+    ROM or a model into it, or loaded a state of it, with the loop's own
+    calls: the port is plugged again, the frame and the hold start anew,
+    and the player's pause a reset lifts is lifted for the session. It
+    returns -1 for a model with no port, and the host then unplugs (A4,
+    A6). The test resets an SGB2 half a frame into its hold: without
+    `gb_link_restart()` the new hold's 106 frames last half a frame
+    less on the timeline, which is how the test was seen to fail.
+
+**Budgets.** The linked pair 283 of 500; the link library 327 of 400;
+the persistence files 285 of 300; the loop's two lines for the held
+rewind count in the frontend's row.
+
+**Differences from SameBoy.** None of kind (b). Of kind (a): SameBoy's
+slave has no pacing at all (turbo, no cap) and its audio client takes
+what it produces; here the second console's samples past the loop's cap
+are dropped, since the queue belongs to the host's device.
+Two more of kind (a), from the review of PR #246. A state of one SGB2
+loaded in the middle of its hold starts the held frame anew, since a
+single console's state does not carry the cable's count, where SameBoy
+keeps that phase inside its core: only the moment the Super NES side
+lets the CPU go moves, by less than a frame. And SameBoy's
+`disconnectLinkCable` leaves the bit callbacks on both cores, the other
+console's with no partner; gb-c takes both off, so a master reads `$FF`,
+which is what the hardware reads with nothing connected (Pan Docs).

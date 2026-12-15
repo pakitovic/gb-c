@@ -497,6 +497,34 @@ static void test_a_held_frame_ends_every_616_holds(gbt_ctx *t)
     pair_free(p);
 }
 
+/* A host that resets a held console, or loads another moment of it,
+ * starts that console's frame again: its held clocks go, the other
+ * console's and the lead stay, so the frame of the new hold lasts its
+ * 616 holds and not what was left of the old one (docs/research/
+ * phase-14.md, the addendum of D12, A4; the review of step 4b, S2). */
+static void test_a_restarted_console_holds_a_whole_frame(gbt_ctx *t)
+{
+    pair *p = pair_new(nops, sizeof nops, nops, sizeof nops);
+    unsigned i;
+
+    for (i = 0; i < 300u; i++) {
+        p->link.lead = 0;
+        GBT_CHECK(t, !gb_link_hold(&p->link));
+        p->link.lead = -1;
+        GBT_CHECK(t, !gb_link_hold(&p->link));
+    }
+    p->link.lead = -7;
+    gb_link_restart(&p->link, 0);
+    GBT_CHECK(t, p->link.held[0] == 0u);
+    GBT_CHECK(t, p->link.held[1] == 300u * GB_LINK_HELD_CLOCKS);
+    GBT_CHECK(t, p->link.lead == -7);
+    for (i = 1; i <= 616u; i++) {
+        p->link.lead = 0;
+        GBT_CHECK(t, gb_link_hold(&p->link) == (i == 616u));
+    }
+    pair_free(p);
+}
+
 /* The layout in gb_link.h: a version, the two bits, the lead in two's
  * complement and each console's held clocks, every number low byte
  * first. A save writes no byte past it. */
@@ -759,6 +787,8 @@ int main(void)
          test_a_hold_counts_clocks_and_runs_nothing},
         {"a held frame ends every 616 holds",
          test_a_held_frame_ends_every_616_holds},
+        {"a restarted console holds a whole frame",
+         test_a_restarted_console_holds_a_whole_frame},
         {"the state is the bits and the lead",
          test_the_state_is_the_bits_and_the_lead},
         {"a load brings the link back", test_a_load_brings_the_link_back},

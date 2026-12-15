@@ -109,6 +109,11 @@ int gb_link_hold(gb_link_t *link)
     return 1;
 }
 
+void gb_link_restart(gb_link_t *link, unsigned console)
+{
+    link->held[console & 1u] = 0u;
+}
+
 /* --- Save state -----------------------------------------------------------
  * As the Super Game Boy library's (src/sgb/state.c): a version, then
  * every value the link holds but the two cores it joins. */

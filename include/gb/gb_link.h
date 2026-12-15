@@ -101,6 +101,12 @@ uint32_t gb_link_step(gb_link_t *link);
 #define GB_LINK_HELD_CLOCKS 114u
 int gb_link_hold(gb_link_t *link);
 
+/* The host has reset console, 0 or 1, or loaded another moment of it:
+ * the frame it was held in is gone, so its held clocks start again. The
+ * cable's bits and the lead stay, as the other console and the cable do
+ * when one of two real consoles is switched off and on. */
+void gb_link_restart(gb_link_t *link, unsigned console);
+
 /* The link's save state (docs/research/phase-14.md, D9, "Step 3 as
  * built", "Step 4b as built"): GB_LINK_STATE_SIZE bytes, the same on
  * every target, which a host keeps beside the two cores' (gb_save_state();

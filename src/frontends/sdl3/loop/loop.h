@@ -178,6 +178,7 @@ typedef struct gbf_loop {
     uint64_t rumble_last;   /* clock the share was counted to */
     uint64_t rumble_clocks; /* clocks on in the frame */
     int rewind_enabled;
+    int rewind_held; /* off while the loop is in a pair */
     /* The Super Game Boy's host side, used on the SGB models only. */
     gb_sgb_t sgb;
     gb_sgb_t sgb_copy; /* gbf_loop_load_state() tries a state on it */
@@ -334,6 +335,11 @@ void gbf_loop_set_muted(gbf_loop *l, uint8_t channels);
 
 /* The audio timeline's clock: the core's clock plus the offset. */
 uint64_t gbf_loop_timeline(const gbf_loop *l);
+
+/* Turns the rewind off, emptying its history, or back on: a loop in a
+ * pair does not rewind (pair.h). Nothing for a loop with no rewind
+ * buffer. */
+void gbf_loop_hold_rewind(gbf_loop *l, int hold);
 
 /* A frame's two ends, for a pair (pair.h), which runs its consoles an
  * instruction at a time and so ends their frames itself; a loop that

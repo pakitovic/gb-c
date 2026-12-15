@@ -539,6 +539,18 @@ unsigned gbf_loop_rewind(gbf_loop *l, unsigned frames)
     return gone;
 }
 
+void gbf_loop_hold_rewind(gbf_loop *l, int hold)
+{
+    if (hold && l->rewind_enabled) {
+        gbf_rewind_clear(&l->rewind);
+        l->rewind_enabled = 0;
+        l->rewind_held = 1;
+    } else if (!hold && l->rewind_held) {
+        l->rewind_enabled = 1;
+        l->rewind_held = 0;
+    }
+}
+
 unsigned gbf_loop_pace(gbf_loop *l, unsigned max_frames)
 {
     unsigned run = 0;
