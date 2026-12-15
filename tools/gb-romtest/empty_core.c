@@ -6,7 +6,9 @@
  * benches' self-tests see their own work: the CPU sits at $0100, the
  * handoff an input script counts from, and $FF00 reads back the buttons
  * last set with gb_set_joypad(), active low, one bit each (not JOYP's
- * matrix: $FF with none pressed).
+ * matrix: $FF with none pressed). It takes two models, the DMG-B and the
+ * CGB-E, so that the self-tests have a console for a picture in shades and
+ * one for a picture in colours (docs/research/phase-15.md, D10).
  *
  * gb-romtest is linked with it in phase 1 to show that every detector
  * reports fail or timeout when the core does nothing, instead of passing
@@ -25,6 +27,7 @@ struct gb_core {
     const uint8_t *rom;
     size_t rom_size;
     uint64_t clocks;
+    gb_model model;
     uint8_t pressed;
 };
 
@@ -40,17 +43,17 @@ gb_status gb_init(void *memory, size_t memory_size, gb_model model,
 
     if (memory == NULL || out == NULL || memory_size < sizeof *gb)
         return GB_ERR_INVALID_ARGUMENT;
-    if (model != GB_MODEL_DMG_B)
+    if (model != GB_MODEL_DMG_B && model != GB_MODEL_CGB_E)
         return GB_ERR_UNSUPPORTED;
     memset(gb, 0, sizeof *gb);
+    gb->model = model;
     *out = gb;
     return GB_OK;
 }
 
 gb_model gb_get_model(const gb_core_t *gb)
 {
-    (void)gb;
-    return GB_MODEL_DMG_B; /* the one model gb_init() takes */
+    return gb->model;
 }
 
 void gb_reset(gb_core_t *gb)

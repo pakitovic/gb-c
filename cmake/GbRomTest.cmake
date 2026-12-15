@@ -108,7 +108,8 @@
 # which is compared as 15-bit colours: it names the rule that widened each
 # 5-bit channel to the picture's 8 bits, replicate for (X << 3) | (X >> 2)
 # (gb-romtest --colours; tools/gb-romtest/detect.h;
-# docs/research/phase-15.md, D10). EXPECT and EMPTY_CORE are for
+# docs/research/phase-15.md, D10). The model says which of the two a test
+# takes: COLOURS on a CGB model, a PALETTE on any other. EXPECT and EMPTY_CORE are for
 # gb-romtest's own self-tests: a listed ROM test expects pass, on the real
 # core. The one exception is a
 # held-out test of a closed phase whose failure was analysed at closing and
@@ -364,6 +365,17 @@ function(_gb_rom_console_args name out)
     elseif(NOT palette_len EQUAL 4)
       message(FATAL_ERROR "gb_rom_test(${name}): REFERENCE needs a PALETTE "
                           "of four colours, shade 0 to 3, or COLOURS")
+    endif()
+    # The model says which: a CGB's picture is in colours and any other
+    # console's in shades (docs/research/phase-15.md, D10).
+    if(arg_MODEL MATCHES "^cgb-" AND NOT DEFINED arg_COLOURS)
+      message(FATAL_ERROR "gb_rom_test(${name}): a reference on the model "
+                          "${arg_MODEL} is a CGB's picture and takes "
+                          "COLOURS, not a PALETTE")
+    elseif(DEFINED arg_COLOURS AND NOT arg_MODEL MATCHES "^cgb-")
+      message(FATAL_ERROR "gb_rom_test(${name}): COLOURS needs a CGB model, "
+                          "and the model ${arg_MODEL} draws shades: it "
+                          "takes a PALETTE")
     endif()
     set(reference_root "${root}")
     set(reference_verified ${verified})

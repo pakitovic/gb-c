@@ -391,14 +391,27 @@ static int check_console(const options *o)
         && !(o->has_memory_address && o->has_memory_pass))
         return error("memory-byte needs --memory-address and --memory-pass",
                      NULL);
-    /* Shades or colours, never both: a reference is a DMG's or a CGB's
-     * (docs/research/phase-15.md, D10). */
-    if (o->detector == DET_FRAMEBUFFER
-        && (o->reference == NULL
-            || o->has_palette == (o->colours != RT_COLOURS_NONE)))
-        return error("framebuffer needs --reference and one of --palette "
-                     "and --colours",
-                     NULL);
+    /* Shades or colours, and the model says which: a CGB's picture is in
+     * colours and any other console's in shades, so a reference of one
+     * kind never judges a console of the other (docs/research/phase-15.md,
+     * D10). */
+    if (o->detector == DET_FRAMEBUFFER) {
+        int cgb = rt_model_is_cgb(o->model);
+
+        if (o->reference == NULL
+            || o->has_palette == (o->colours != RT_COLOURS_NONE))
+            return error("framebuffer needs --reference and one of "
+                         "--palette and --colours",
+                         NULL);
+        if (cgb && o->has_palette)
+            return error("a CGB model's picture is in colours: it takes "
+                         "--colours, not --palette",
+                         NULL);
+        if (!cgb && !o->has_palette)
+            return error("--colours needs a CGB model: this model's picture "
+                         "is in shades and takes --palette",
+                         NULL);
+    }
     if (o->detector == DET_OUTAUDIO && o->sound < 0)
         return error("outaudio needs --sound", NULL);
     if (o->detector == DET_HEX && o->hex == NULL)

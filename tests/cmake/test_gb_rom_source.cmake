@@ -577,6 +577,29 @@ if(code EQUAL 0 OR NOT out MATCHES "COLOURS takes the rule replicate")
   message(FATAL_ERROR "COLOURS beside a PALETTE did not stop the "
                       "configure:\n${out}")
 endif()
+# The model says which of the two a reference takes: COLOURS on a model
+# that draws shades and a PALETTE on a CGB both stop the configure, the
+# second also when the CGB comes from MODELS.
+configure(colours_on_dmg "
+gb_rom_test(shades PHASE 1 SOURCE suite ROM top.gb MODEL mgb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 1 REFERENCE dir/test.gb
+  COLOURS replicate)
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "COLOURS needs a CGB model")
+  message(FATAL_ERROR "COLOURS on a model that draws shades did not stop "
+                      "the configure:\n${out}")
+endif()
+foreach(model_args "MODEL cgb-e" "MODELS cgb-e")
+  configure(palette_on_cgb "
+gb_rom_test(colours PHASE 15 SOURCE suite ROM top.gb ${model_args}
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 1 REFERENCE dir/test.gb
+  PALETTE 000000 555555 AAAAAA FFFFFF)
+" code out)
+  if(code EQUAL 0 OR NOT out MATCHES "takes COLOURS, not a PALETTE")
+    message(FATAL_ERROR "a PALETTE on a CGB (${model_args}) did not stop "
+                        "the configure:\n${out}")
+  endif()
+endforeach()
 configure(colours_unknown "
 gb_rom_test(rule PHASE 1 SOURCE suite ROM top.gb
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 1 REFERENCE dir/test.gb

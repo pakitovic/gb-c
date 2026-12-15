@@ -817,11 +817,17 @@ bits, as the core will hand them over in `gb_pixel`.
   place of `PALETTE`) reads a reference back through
   `(X << 3) | (X >> 2)`: a pixel whose channels that rule cannot give
   is a configuration error that names the pixel, never a fail, and a
-  pixel the core did not write never matches, and a DMG's
-  `GB_PIXEL_LCD_OFF` is no white here but the colour 4. The rule is the one cgb-acid2's and Mealybug's READMEs and
-  c-sp v7.0's how-tos for Blargg, AGE, cgb-acid-hell, Mealybug and
-  wilbertpol state. Gambatte's pictures use another, which enters with
-  step 17 as a second rule name.
+  pixel the core did not write never matches. The rule is the one
+  cgb-acid2's and Mealybug's READMEs and c-sp v7.0's how-tos for
+  Blargg, AGE, cgb-acid-hell, Mealybug and wilbertpol state. Gambatte's
+  pictures use another, which enters with step 17 as a second rule
+  name.
+- The model says which of the two a picture is: `--colours` needs a CGB
+  model and `--palette` any other, in the tool and in `gb_rom_test()`,
+  each refusal with a self-test. Without it a black reference read as
+  colours passed a DMG's all-white screen, shade 0 being colour 0 (the
+  review of the bench's pull request). The empty core takes the CGB-E
+  beside the DMG-B so the self-tests have a console of each kind.
 - `sameboy-compare frames` on a CGB model runs SameBoy with
   `GB_COLOR_CORRECTION_DISABLED`, whose `scale_channel()` is the same
   rule (`Core/display.c:334-365`), and takes each pixel back to 15
@@ -840,7 +846,13 @@ registered with the list that fetches that ROM.
 15-bit colour with red at level 4: step 4 must give the CGB's frame a
 marker outside the 15 bits before a picture is compared. The core's
 boot ROM buffer and `test_power_on_ram` hold 256 bytes; D9 grows the
-buffer in step 3.
+buffer in step 3. SameBoy shows a CGB's screen white, `$7FFF`, while the
+LCD is off and while the PPU is stopped in `STOP`, where gb-c's frame
+holds `GB_PIXEL_LCD_OFF`: a difference of kind (a), the marker being
+gb-c's own, which the same step 4 turns into white on the comparison's
+side. `tools/sameboy-compare link` compares its pictures as shades, so
+it refuses `--frames` on a CGB model (`sameboy_link_refuses_cgb_pictures`)
+until step 15 compares two linked CGBs' pictures as colours.
 
 ## The notes' topics, one by one
 

@@ -13,7 +13,7 @@
  * never the screen's.
  *
  * Plain C, no SameBoy and no core: unit-tested on every CI job
- * (tests/sameboy-compare/test_compare.c).
+ * (tests/sameboy-compare/test_colour.c).
  */
 #ifndef GBSC_COLOUR_H
 #define GBSC_COLOUR_H

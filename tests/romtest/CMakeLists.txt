@@ -174,17 +174,39 @@ list(APPEND gb_romtest_self_tests romtest_rejects_palette_far_from_reference)
 # a reference whose channels the rule cannot have produced (the DMG greens)
 # is a configuration error, never a fail.
 gb_rom_test(romtest_empty_core_colours_fail PHASE 1 EMPTY_CORE
-  ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
+  ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256} MODEL cgb-e
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 60
   REFERENCE "${gb_romtest_data}/reference-colours.png" COLOURS replicate
   EXPECT fail)
 gb_rom_test(romtest_rejects_reference_not_in_colours PHASE 1 EMPTY_CORE
-  ROM "${gb_nop_rom}" DETECTOR framebuffer STOP frame BUDGET_FRAMES 1
+  ROM "${gb_nop_rom}" MODEL cgb-e
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 1
   REFERENCE "${gb_romtest_data}/reference-greens.png" COLOURS replicate)
 set_tests_properties(romtest_rejects_reference_not_in_colours PROPERTIES
   PASS_REGULAR_EXPRESSION "is not a 15-bit colour widened by the declared rule")
+
+# The model says which of the two a picture is: colours on a model that
+# draws shades, or a palette on a CGB, is a configuration error, never a
+# verdict. Without it a black reference read as colours passes the shades
+# of a DMG whose screen is all shade 0, since colour 0 is black. Both are
+# registered by hand: gb_rom_test() refuses them before the tool can.
+add_test(NAME romtest_rejects_colours_on_dmg
+  COMMAND gb-romtest-empty-core --rom "${gb_nop_rom}" --model dmg-b
+    --detector framebuffer --stop frame --budget-frames 1
+    --reference "${gb_romtest_data}/reference-colours.png"
+    --colours replicate)
+set_tests_properties(romtest_rejects_colours_on_dmg PROPERTIES
+  PASS_REGULAR_EXPRESSION "--colours needs a CGB model")
+add_test(NAME romtest_rejects_palette_on_cgb
+  COMMAND gb-romtest-empty-core --rom "${gb_nop_rom}" --model cgb-e
+    --detector framebuffer --stop frame --budget-frames 1
+    --reference "${gb_romtest_data}/reference-greens.png"
+    --palette E0F8D0,88C070,346856,081820)
+set_tests_properties(romtest_rejects_palette_on_cgb PROPERTIES
+  PASS_REGULAR_EXPRESSION "it takes --colours, not --palette")
 list(APPEND gb_romtest_self_tests romtest_empty_core_colours_fail
-  romtest_rejects_reference_not_in_colours)
+  romtest_rejects_reference_not_in_colours
+  romtest_rejects_colours_on_dmg romtest_rejects_palette_on_cgb)
 
 # The input script reaches the core (docs/research/phase-6.md, D7): the
 # empty core reads the buttons last set back at $FF00, active low
