@@ -866,9 +866,9 @@ D11 was confirmed as proposed by the maintainer on 2026-12-15. Its
 table is registered in `tests/roms/cgb.cmake`, but for docboy's ROMs
 (the third part), Gambatte's (step 17) and MagenTests' (below): 825
 gate tests on the five models, each pending on the core's refusal of
-its model, and `cgb-acid-hell` held out (D25). Mooneye's tests with no suffix and
-AGE's and SameSuite's ROMs that already ran on a DMG take their CGB
-models where they were listed (`mooneye.cmake`, `age.cmake`,
+its model, and `cgb-acid-hell` held out (D25). Mooneye's tests with
+no suffix and AGE's and SameSuite's ROMs that already ran on a DMG take
+their CGB models where they were listed (`mooneye.cmake`, `age.cmake`,
 `same-suite.cmake`). `sameboy_frames_cgb-acid2@cgb-e` joins the pending
 comparisons.
 
@@ -1018,6 +1018,20 @@ about 3% of the suite, so the rest guides the steps. They are
 registered `held-out` on the CGB-E, disabled until the phase closes.
 The other families enter as gate tests with the step of their
 mechanism.
+
+The ten SameBoy fails, through the boot ROM, are
+`double_speed_hdma_remaining_length_{a,b}_scx{1,3}_round2` (4),
+`speed_switch_to_double_timers_tima_262khz_round{2,2b,6}`,
+`speed_switch_to_double_timers_tima_262khz_tma_reload_round{4,8}` and
+`speed_switch_to_single_timers_tima_262khz_round2`. At the closing the
+three families are measured again on SameBoy with no boot ROM, as the
+tests run, before a failure of gb-c is read as shared.
+
+`double_speed/timers` holds the four
+`speed_switch_to_double_duration_div_{a,b}_round{1,2}` ROMs, which time
+the switch's pause against `DIV`, where SameBoy and Pan Docs differ
+(M8). So step 12 measures the pause without them: with AGE's `spsw-*`,
+daid's ROMs and docboy's families outside the held-out list.
 
 ## The notes' topics, one by one
 

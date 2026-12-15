@@ -23,8 +23,10 @@
 #
 # PHASE 15, held-out (D25; maintainer's decision, 2026-12-15): the three
 # families below, chosen after the first run on SameBoy's CGB-E, which
-# passes 69 of 69, 46 of 50 and 70 of 76 of them. Disabled until phase 15
-# closes (GB_RUN_HELD_OUT=ON).
+# passes 69 of 69, 46 of 50 and 70 of 76 of them through the CGB-E boot
+# ROM; it is measured again with no boot ROM, as these tests run, before
+# a failure is read as shared (D20; phase-15.md, "Step 1 as built, third
+# part"). Disabled until phase 15 closes (GB_RUN_HELD_OUT=ON).
 
 if(CMAKE_CROSSCOMPILING)
   return()
