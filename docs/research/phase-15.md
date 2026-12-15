@@ -536,7 +536,10 @@ the boot ROM would, and the state at `$0100` from SameBoy's, one dump
 per boot ROM and per mode. What it does for a DMG cartridge's colours
 is D19.
 
-### D10. Colours in the bench (proposal)
+### D10. Colours in the bench (maintainer)
+
+Confirmed as proposed by the maintainer on 2026-12-15, when step 1
+started.
 
 Frames are compared with SameBoy as 15-bit colours, before any curve:
 SameBoy is run with its colour correction disabled and each channel is
@@ -785,6 +788,72 @@ demos and speed (20) and the closing (21). The revisions stay in this
 phase and before the commercial ROMs, since Gambatte's 3,154 results
 may show faults before the games are called good.
 
+## Step 1 as built, first part: the bench
+
+The first step (D17) is split in parts, each a pull request: the bench
+first, then the lists of c-sp's and the other suites' ROMs (D11), then
+docboy's (D20). This is the bench. Nothing in `src/core` changes.
+
+**The models' names.** `gb_model` declares `GB_MODEL_CGB_E` (8), `_D`
+(9), `_C` (10), `_B` (11) and `_0` (12), with `GB_MODEL_CGB_A` equal to
+`GB_MODEL_CGB_B` (D3), and `gb_init()` still refuses all of them: its
+clock rate table has no row for them, so the refusal needed no code
+(`tests/unit/test_core.c`). The tools take `--model cgb-0`, `cgb-a`
+(the B), `cgb-b`, `cgb-c`, `cgb-d` and `cgb-e` and report the refusal
+with the words every pending test passes on (`tests/roms/models.cmake`,
+`GB_ROM_PENDING_MODELS`), as phases 12 and 13 started. There is no
+plain `cgb`: a list names the revision its reference was taken on.
+
+**The boot ROMs.** `cgb0_boot.bin`, `cgb_boot.bin` and `cgbE_boot.bin`
+are sources of `tests/roms/bootroms.cmake` with the SHA-256 of
+"Evidence", fetched from the pinned source and its archived copy; the
+CGB-B, C and D share `cgb_boot.bin`. A CGB boot ROM with another
+SHA-256 is refused and not kept (`tests/cmake/test_gb_rom_source.cmake`).
+
+**Colours (D10).** A CGB's frame is 15-bit colours, red in the low five
+bits, as the core will hand them over in `gb_pixel`.
+
+- `gb-romtest --colours replicate` (`COLOURS replicate` in a list, in
+  place of `PALETTE`) reads a reference back through
+  `(X << 3) | (X >> 2)`: a pixel whose channels that rule cannot give
+  is a configuration error that names the pixel, never a fail, and a
+  pixel the core did not write never matches. The rule is the one
+  cgb-acid2's and Mealybug's READMEs and c-sp v7.0's how-tos for
+  Blargg, AGE, cgb-acid-hell, Mealybug and wilbertpol state. Gambatte's
+  pictures use another, which enters with step 17 as a second rule
+  name.
+- The model says which of the two a picture is: `--colours` needs a CGB
+  model and `--palette` any other, in the tool and in `gb_rom_test()`,
+  each refusal with a self-test. Without it a black reference read as
+  colours passed a DMG's all-white screen, shade 0 being colour 0 (the
+  review of the bench's pull request). The empty core takes the CGB-E
+  beside the DMG-B so the self-tests have a console of each kind.
+- `sameboy-compare frames` on a CGB model runs SameBoy with
+  `GB_COLOR_CORRECTION_DISABLED`, whose `scale_channel()` is the same
+  rule (`Core/display.c:334-365`), and takes each pixel back to 15
+  bits; a pixel that is not a widened colour stops the run. Its light
+  temperature stays at its default, 0, which leaves the channels alone
+  (`Core/display.c:466-469`). `test_sameboy_colours` holds SameBoy's
+  CGB-E to that through its boot ROM's animation.
+
+**Pending comparisons** (`tests/sameboy-compare/cgb.cmake`): the boot
+ROM from `$0000` with a zero and a non-zero header checksum and Blargg
+`cpu_instrs`, each on the CGB-E and each passing only on the refusal
+until step 3. The first comparison of pictures, `cgb-acid2`'s, is
+registered with the list that fetches that ROM.
+
+**Noted for later steps.** `GB_PIXEL_LCD_OFF` is 4, which is also the
+15-bit colour with red at level 4: step 4 must give the CGB's frame a
+marker outside the 15 bits before a picture is compared. The core's
+boot ROM buffer and `test_power_on_ram` hold 256 bytes; D9 grows the
+buffer in step 3. SameBoy shows a CGB's screen white, `$7FFF`, while the
+LCD is off and while the PPU is stopped in `STOP`, where gb-c's frame
+holds `GB_PIXEL_LCD_OFF`: a difference of kind (a), the marker being
+gb-c's own, which the same step 4 turns into white on the comparison's
+side. `tools/sameboy-compare link` compares its pictures as shades, so
+it refuses `--frames` on a CGB model (`sameboy_link_refuses_cgb_pictures`)
+until step 15 compares two linked CGBs' pictures as colours.
+
 ## The notes' topics, one by one
 
 | Topic | Where |
@@ -827,6 +896,7 @@ may show faults before the games are called good.
 | 2026-12-15 | Colour correction: SameBoy's modes and default (maintainer; D27) |
 | 2026-12-15 | "Automatic" under "Model", the frontend's choice at load (maintainer; D28) |
 | 2026-12-15 | The CGB-E whole, then the other revisions, then the player and the games (maintainer; D29) |
+| 2026-12-15 | Colours in the bench confirmed as proposed (maintainer; D10) |
 
 ## Evidence
 

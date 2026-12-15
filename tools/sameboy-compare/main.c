@@ -27,16 +27,19 @@
  *   sameboy-compare link ...: two consoles and a cable (link_main.c)
  *
  * Every command but make-rom takes
- * [--model dmg-a|dmg-b|mgb|mgl|sgb|sgb-ntsc|sgb-pal|sgb2]: both cores are
+ * [--model dmg-a|dmg-b|mgb|mgl|sgb|sgb-ntsc|sgb-pal|sgb2|cgb-0|cgb-a|cgb-b
+ *          |cgb-c|cgb-d|cgb-e]: both cores are
  * set up as that model, and --boot-rom names that model's boot ROM. The
  * DMG-B when not given. SameBoy emulates no DMG-0 and no DMG-C, so those
  * names are refused (tools/common/model.h; docs/research/phase-12.md, D4,
- * D12). On an SGB model SameBoy is its _NO_SFC model, the Game Boy side
- * alone (compare, dump). frames then compares the picture the ICD
- * interface hands over, 160x144 shades, a frame being whole at the 144th
- * horizontal reset since the vertical one, the vblank callbacks of both
- * cores are compared beside it (with the LCD on, how many and in which
- * instructions; with it off, how many), and a run with an input script
+ * D12). On a CGB model frames compares the picture as 15-bit colours,
+ * the values of the palette memory, with SameBoy's colour correction
+ * disabled (colour.h; docs/research/phase-15.md, D10). On an SGB model SameBoy
+ * is its _NO_SFC model, the Game Boy side alone (compare, dump). frames then
+ * compares the picture the ICD interface hands over, 160x144 shades, a frame
+ * being whole at the 144th horizontal reset since the vertical one, the vblank
+ * callbacks of both cores are compared beside it (with the LCD on, how many and
+ * in which instructions; with it off, how many), and a run with an input script
  * drives the four lines of JOYP as a host with one controller
  * (tools/common/script.h; phase-13.md, D7, "Step 4 as built"). audio
  * refuses the SGB models: it waits for the library's sound side
@@ -237,8 +240,8 @@ static void usage(void)
           "  sameboy-compare make-rom --synthetic KIND --output FILE\n"
           "  sameboy-compare link: two consoles, its own usage\n"
           "every command but make-rom: "
-          "[--model dmg-a|dmg-b|mgb|mgl|sgb|sgb-ntsc|sgb-pal|sgb2], "
-          "with that model's boot ROM\n"
+          "[--model dmg-a|dmg-b|mgb|mgl|sgb|sgb-ntsc|sgb-pal|sgb2|cgb-0|cgb-a"
+          "|cgb-b|cgb-c|cgb-d|cgb-e], with that model's boot ROM\n"
           "KIND: checksum-zero, checksum-nonzero or a PPU ROM "
           "(window-sweep-8, objects-tall, ...)\n",
           stderr);
@@ -379,7 +382,8 @@ static int parse_options(int argc, char **argv, options *o)
                 fprintf(stderr,
                         "sameboy-compare: '%s' is not a model SameBoy "
                         "emulates (dmg-a, dmg-b, mgb, mgl, sgb, sgb-ntsc, "
-                        "sgb-pal, sgb2)\n",
+                        "sgb-pal, sgb2, cgb-0, cgb-a, cgb-b, cgb-c, cgb-d, "
+                        "cgb-e)\n",
                         value);
                 return -1;
             }
@@ -662,6 +666,56 @@ static void show_frame_diff(const uint8_t *sb, const uint8_t *gc)
     }
 }
 
+/* On a CGB model the pictures are 15-bit colours (colour.h): the first
+ * SHOWN_LINES lines that differ, each with how many of its pixels do and
+ * the first of them, SameBoy's colour then gb-c's. */
+static void show_colour_diff(const uint16_t *sb, const uint16_t *gc,
+                             unsigned skip_columns)
+{
+    unsigned x, y, shown = 0;
+
+    for (y = 0; y < GBSC_FRAME_HEIGHT && shown < SHOWN_LINES; y++) {
+        const uint16_t *a = sb + y * GBSC_FRAME_WIDTH;
+        const uint16_t *b = gc + y * GBSC_FRAME_WIDTH;
+        unsigned count = 0, first = 0;
+
+        for (x = skip_columns; x < GBSC_FRAME_WIDTH; x++) {
+            if (a[x] == b[x] && (a[x] & 0x8000u) == 0u)
+                continue;
+            if (count++ == 0u)
+                first = x;
+        }
+        if (count == 0u)
+            continue;
+        printf("%3u: %u pixels differ, the first at column %u: SameBoy "
+               "$%04X, gb-c $%04X\n",
+               y, count, first, (unsigned)a[first], (unsigned)b[first]);
+        shown++;
+    }
+}
+
+/* One frame of a CGB model, compared as 15-bit colours. Returns 0,
+ * EXIT_DIVERGED, or EXIT_USAGE when SameBoy's picture is not one of
+ * colours. */
+static int compare_colours(const options *o, uint64_t frame,
+                           const gbsc_sameboy *sb, const gbsc_gbc *gc,
+                           uint16_t *sb_px, uint16_t *gc_px)
+{
+    if (gbsc_sameboy_colours(sb, sb_px) != 0) {
+        fprintf(stderr,
+                "sameboy-compare: SameBoy's frame %" PRIu64 " holds a pixel "
+                "that is not a 15-bit colour\n",
+                frame);
+        return EXIT_USAGE;
+    }
+    gbsc_gbc_colours(gc, gc_px);
+    if (gbsc_colours_compare(sb_px, gc_px, o->skip_columns, NULL) == 0u)
+        return 0;
+    printf("frame %" PRIu64 " differs\n", frame);
+    show_colour_diff(sb_px, gc_px, o->skip_columns);
+    return EXIT_DIVERGED;
+}
+
 /* On an SGB model the picture's frame is the host's, so the core's own
  * frame boundary, the vblank callback, is compared apart: both cores must
  * have called it as often, and with the screen on in the same
@@ -689,6 +743,8 @@ static int run_frames(const options *o)
     gbsc_sameboy *sb = NULL;
     gbsc_gbc *gc = NULL;
     uint8_t *sb_px = NULL, *gc_px = NULL;
+    uint16_t *sb_colours = NULL, *gc_colours = NULL;
+    int colours = rt_model_is_cgb(o->model);
     uint64_t f;
     size_t i;
     int rc;
@@ -712,7 +768,12 @@ static int run_frames(const options *o)
         gc = gbsc_gbc_new_model(o->model, rom, rom_size, boot, boot_size);
         sb_px = malloc(FRAME_PIXELS);
         gc_px = malloc(FRAME_PIXELS);
-        if (sb == NULL || gc == NULL || sb_px == NULL || gc_px == NULL) {
+        if (colours) {
+            sb_colours = malloc(FRAME_PIXELS * sizeof *sb_colours);
+            gc_colours = malloc(FRAME_PIXELS * sizeof *gc_colours);
+        }
+        if (sb == NULL || gc == NULL || sb_px == NULL || gc_px == NULL
+            || (colours && (sb_colours == NULL || gc_colours == NULL))) {
             start_error(o);
             rc = EXIT_USAGE;
         } else {
@@ -731,6 +792,14 @@ static int run_frames(const options *o)
             break;
         }
         gbsc_gbc_frame(gc, gc_px);
+        if (colours) {
+            /* The shades the two frame() calls wrote mean nothing on a
+             * CGB: the pictures are read again as colours. */
+            rc = compare_colours(o, f, sb, gc, sb_colours, gc_colours);
+            if (rc != 0)
+                break;
+            continue;
+        }
         for (i = 0; i < FRAME_PIXELS; i++) {
             if (i % 160u < o->skip_columns)
                 gc_px[i] = sb_px[i];
@@ -750,6 +819,8 @@ static int run_frames(const options *o)
     gbsc_gbc_free(gc);
     free(sb_px);
     free(gc_px);
+    free(sb_colours);
+    free(gc_colours);
     free(boot);
     free(rom);
     return rc;
@@ -1468,6 +1539,16 @@ static const char *dump_model(rt_model model)
         return "SGB (PAL)";
     case RT_MODEL_SGB2:
         return "SGB2";
+    case RT_MODEL_CGB_0:
+        return "CGB-0";
+    case RT_MODEL_CGB_B:
+        return "CGB-B";
+    case RT_MODEL_CGB_C:
+        return "CGB-C";
+    case RT_MODEL_CGB_D:
+        return "CGB-D";
+    case RT_MODEL_CGB_E:
+        return "CGB-E";
     default:
         return "DMG-B";
     }
@@ -1483,6 +1564,14 @@ static const char *dump_boot_rom(rt_model model)
         return "sgb_boot.bin";
     case RT_MODEL_SGB2:
         return "sgb2_boot.bin";
+    case RT_MODEL_CGB_0:
+        return "cgb0_boot.bin";
+    case RT_MODEL_CGB_B:
+    case RT_MODEL_CGB_C:
+    case RT_MODEL_CGB_D:
+        return "cgb_boot.bin";
+    case RT_MODEL_CGB_E:
+        return "cgbE_boot.bin";
     default:
         return "dmg_boot.bin";
     }

@@ -371,6 +371,11 @@ void gbsc_gbc_shades(const gbsc_gbc *g, uint8_t *shades)
                            : (uint8_t)g->pixels[i]; /* or GB_PIXEL_LCD_OFF */
 }
 
+void gbsc_gbc_colours(const gbsc_gbc *g, uint16_t *colours)
+{
+    memcpy(colours, g->pixels, sizeof g->pixels);
+}
+
 int gbsc_gbc_link(gbsc_gbc *a, gbsc_gbc *b)
 {
     if (gb_link_init(&a->cable, a->gb, b->gb) != GB_OK)

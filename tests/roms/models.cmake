@@ -1,10 +1,11 @@
 # Models in the ROM test lists (docs/research/phase-12.md, M6, D21, D24;
-# docs/research/phase-13.md, D3, D12; cmake/GbRomTest.cmake, "Models").
+# docs/research/phase-13.md, D3, D12; docs/research/phase-15.md, D3;
+# cmake/GbRomTest.cmake, "Models").
 #
 # A test whose reference was verified on other models than the DMG-B names
 # them with MODELS and is registered once more for each, as <name>@<model>,
-# a gate test of the phase that brought the model (12, or 13 for the
-# SGBs). Which suites name which models:
+# a gate test of the phase that brought the model (12, 13 for the SGBs,
+# 15 for the CGBs). Which suites name which models:
 #
 #   - Mooneye: the suffix says where a test passes. No suffix or -GS runs
 #     on the DMG-0, the DMG-C, the MGB and the SGB too; -dmgABC on the
@@ -47,7 +48,12 @@
 # first step): sgb, sgb-pal and sgb2 were names the tools and the lists
 # took and gb_init() refused, until the second step landed them. No model
 # is pending.
-set(GB_ROM_PENDING_MODELS)
+#
+# Phase 15 starts the same way with its five (phase-15.md, D3, D17, first
+# step): each is a name the tools and the lists take and gb_init()
+# refuses, until the step that implements it lands it: the third for the
+# CGB-E, the sixteenth to the eighteenth for the others.
+set(GB_ROM_PENDING_MODELS cgb-0 cgb-b cgb-c cgb-d cgb-e)
 
 # GB_ROM_MODEL_HELD_OUT: the <name>@<model> registrations that are
 # held-out instead of gate (phase-12.md, D24), disabled until the phase

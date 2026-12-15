@@ -191,6 +191,13 @@ gb_sc_link_test(sameboy_link_refuses_sgb "the sgb has no link port"
 gb_sc_link_test(sameboy_link_refuses_sgb-pal "the sgb-pal has no link port"
   --boot-rom "${gb_sc_boot_rom}" --synthetic link-basic-1
   --synthetic2 link-basic-2 --model sgb-pal --max-instructions 100)
+# The linked pictures are compared as shades, so a CGB's are refused
+# until the link's step compares them as colours
+# (docs/research/phase-15.md, D10, D14; step 15).
+gb_sc_link_test(sameboy_link_refuses_cgb_pictures
+  "the cgb-e draws colours"
+  --model cgb-e --boot-rom "${gb_sc_boot_rom}" --synthetic link-basic-1
+  --synthetic2 link-basic-2 --frames 10)
 # A host is an SGB2's, and its held frames are counted from power-on.
 gb_sc_link_test(sameboy_link_refuses_a_host_of_a_dmg
   "--host yes is for an SGB2"

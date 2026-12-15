@@ -338,6 +338,16 @@ static int parse_options(int argc, char **argv, link_options *o)
                     rt_model_name(m));
             return -1;
         }
+        if (rt_model_is_cgb(m) && o->frames != 0u) {
+            /* The linked pictures are compared as shades, which would
+             * call two colours of one shade the same. */
+            fprintf(stderr,
+                    "sameboy-compare: link compares pictures as shades, "
+                    "and the %s draws colours: only its traces are "
+                    "compared (phase-15.md, D10, D14)\n",
+                    rt_model_name(m));
+            return -1;
+        }
         if (o->console[i].host && (m != RT_MODEL_SGB2 || !o->from_power_on)) {
             fprintf(stderr, "sameboy-compare: --host yes is for an SGB2 and "
                             "traces from power-on (--from 0000)\n");

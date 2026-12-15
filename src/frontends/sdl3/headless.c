@@ -4,7 +4,7 @@
  *
  *   gb-headless --rom FILE [--boot-rom FILE] --budget-frames N
  *               [--model dmg-0|dmg-a|dmg-b|dmg-c|mgb|mgl|sgb|sgb-ntsc|sgb-pal
- *                       |sgb2]
+ *                       |sgb2|cgb-0|cgb-a|cgb-b|cgb-c|cgb-d|cgb-e]
  *               [--input WHEN:BUTTON:press|release]...
  *               [--rewind-at F --rewind-frames N]
  *               [--save-state-at F FILE | --state FILE]

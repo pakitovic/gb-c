@@ -76,6 +76,11 @@ int gbsc_gbc_pair_step(gbsc_gbc *a, gbsc_gbc *b, unsigned *console,
                        gbsc_entry *out);
 void gbsc_gbc_shades(const gbsc_gbc *g, uint8_t *shades);
 
+/* On a CGB model, the picture as it stands as 160x144 15-bit colours, the
+ * core's own pixels (gb/gb.h, gb_pixel; docs/research/phase-15.md, D10),
+ * as gbsc_sameboy_colours() gives SameBoy's. */
+void gbsc_gbc_colours(const gbsc_gbc *g, uint16_t *colours);
+
 /* The comparison of an SGB's composed picture (main.c, picture): the
  * core as model, an SGB, with the Super Game Boy library as its host
  * (gb/gb_sgb.h). NULL for another model, or as gbsc_gbc_new_model(). */

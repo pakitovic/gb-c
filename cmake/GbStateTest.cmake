@@ -5,7 +5,7 @@
 #   gb_state_test(<name>
 #     PHASE <n>
 #     ROM <path> SOURCE <source> | ROM <file> LOCAL SHA256 <hex>
-#     [BOOT_ROM <source>] [MODEL dmg-0|dmg-b|dmg-c|mgb|sgb|sgb-pal|sgb2]
+#     [BOOT_ROM <source>] [MODEL <model>, one of GB_MODELS]
 #     BUDGET_FRAMES <n>
 #     [INPUTS <when>:<button>:press|release...] [INPUT_FILE <file>]
 #     [HEADLESS_AT <frame>]

@@ -509,6 +509,16 @@ static GB_model_t sameboy_model(rt_model model)
         return GB_MODEL_SGB_PAL_NO_SFC;
     case RT_MODEL_SGB2:
         return GB_MODEL_SGB2_NO_SFC;
+    case RT_MODEL_CGB_0:
+        return GB_MODEL_CGB_0;
+    case RT_MODEL_CGB_B:
+        return GB_MODEL_CGB_B;
+    case RT_MODEL_CGB_C:
+        return GB_MODEL_CGB_C;
+    case RT_MODEL_CGB_D:
+        return GB_MODEL_CGB_D;
+    case RT_MODEL_CGB_E:
+        return GB_MODEL_CGB_E;
     case RT_MODEL_NONE:
     case RT_MODEL_DMG_0:
     case RT_MODEL_DMG_B:
@@ -606,6 +616,15 @@ static gbsc_sameboy *new_side(rt_model model, int hle, const uint8_t *boot_rom,
     GB_set_rgb_encode_callback(&s->gb, rgb_encode);
     GB_set_pixels_output(&s->gb, s->pixels);
     GB_set_palette(&s->gb, &shade_palette);
+    /* A CGB's picture is compared as the 15-bit colours of its palette
+     * memory, before any curve (docs/research/phase-15.md, D10): with the
+     * correction disabled SameBoy only widens each channel, which
+     * colours() undoes. The light temperature stays at its default, 0,
+     * at which no tint is applied (Core/display.c:466-469).
+     * A DMG cartridge on a CGB shows the boot ROM's palettes, not
+     * shade_palette, so its picture is colours too. */
+    if (rt_model_is_cgb(model))
+        GB_set_color_correction_mode(&s->gb, GB_COLOR_CORRECTION_DISABLED);
     GB_set_vblank_callback(&s->gb, on_vblank);
     s->icd = !hle
              && (model == RT_MODEL_SGB || model == RT_MODEL_SGB_PAL
@@ -816,6 +835,16 @@ int gbsc_sameboy_pair_step(gbsc_sameboy *a, gbsc_sameboy *b, unsigned *console,
 void gbsc_sameboy_shades(const gbsc_sameboy *s, uint8_t *shades)
 {
     read_shades(s, shades);
+}
+
+int gbsc_sameboy_colours(const gbsc_sameboy *s, uint16_t *colours)
+{
+    size_t i;
+
+    for (i = 0; i < GBSC_FRAME_PIXELS; i++)
+        if (!gbsc_colour_from_rgb(s->pixels[i], &colours[i]))
+            return -1;
+    return 0;
 }
 
 /* With no colour correction SameBoy scales each 5-bit channel to 8 bits
