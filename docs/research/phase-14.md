@@ -567,6 +567,7 @@ run (D6).
 | 2026-12-15 | Addendum of D12, A1: the SDL3 frontend's budget is split by what the code is for before its figure is raised: the headless mode a row of 1,200 lines, the linked pair a file and a row of 500, the player stays at 7,000 | Maintainer |
 | 2026-12-15 | A2: the second console is opened from the menu ("Link cable", with the dialog for its ROM) and from the command line (`--link ROM2`) | Maintainer |
 | 2026-12-15 | A3: both consoles sound, each window with its own audio stream and its own mute, as SameBoy's; console 1 paces the session | Maintainer |
+| 2026-12-15 | A3, amended after the maintainer's first trial: the second window starts muted and says so, the mute hotkey turns its sound on | Maintainer |
 | 2026-12-15 | A4: pause and fast forward are the session's; a reset is the focused console's alone, the cable stays plugged, and an SGB2's held clocks are cleared | Maintainer |
 | 2026-12-15 | A5: no rewind while the cable is plugged, as SameBoy's | Maintainer |
 | 2026-12-15 | A6: the slots are each console's own, as SameBoy's: a window saves and loads its console alone | Maintainer |
@@ -1245,7 +1246,12 @@ question and are the maintainer's to change.
 
 Each window has its own audio stream and the system mixes them, as
 SameBoy's two audio clients. The mute hotkey, the volume and the channel
-switches act on the focused window's console. Console 1's stream paces
+switches act on the focused window's console. The second window starts
+silent, since two consoles sounding at once proved tiring on the
+maintainer's machine, and while the cable is plugged a silent window
+shows "MUTE" in its corner (maintainer's decisions, 2026-12-15; a
+difference from SameBoy of kind (a), its frontend's choice). Console 1's
+stream paces
 the session: the pair runs turns until console 1's queue holds its
 target, as `gbf_loop_pace()` does for a console alone, and console 2,
 which the session keeps beside it, is never paced by its own queue, as
@@ -1530,14 +1536,23 @@ the player and closing it quits.
   PR #247, N1). A difference of kind (a): SameBoy's frontends shake the
   gamepad of the one console they run.
 
-**Budgets.** The player 6,688 of its indicative 7,000.
+- **The second window's sound** (A3, amended): it starts muted, says
+  "Sound off" beside "Link cable plugged", and a muted window shows
+  "MUTE" while the cable is plugged, after the pause's and the fast
+  forward's marks (`sdl/link.c`, `sdl/video.c`). The settings file
+  takes the first console's volume and mute alone, whichever window's
+  menu writes it (`gbs_config_save()`), so the second window's silence
+  never reaches the next start.
+
+**Budgets.** The player 6,696 of its indicative 7,000.
 
 ### The maintainer's checklist for the second part
 
 On the maintainer's machine, with `gb-c` built from `main`:
 
 1. `gb-c tetris.gb`, menu, "Link cable", the same ROM: a second window
-   opens, titled "(link)", and both consoles sound.
+   opens, titled "(link)", silent and marked "MUTE"; its mute hotkey
+   makes both consoles sound. The player started again alone sounds.
 2. Each window plays with the keyboard while it has the focus; with two
    gamepads, the second plays the second window whatever the focus.
 3. A two-player game of Tetris starts and both windows play it.

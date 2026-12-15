@@ -398,14 +398,18 @@ void gbs_config_load(gbs_app *app)
 
 void gbs_config_save(gbs_app *app)
 {
+    /* The file is the first console's: the second's volume and mute,
+     * which starts on, are its window's alone (link.c; A3). */
+    const gbs_app *kept = GBS_FIRST(app);
     char *text;
     size_t n = 0;
 
+    gbs_link_settings(app);
     if (app->settings_path[0] == '\0')
         return;
     text = SDL_malloc(FILE_MAX);
     if (text != NULL)
-        n = gbf_settings_format(app->settings, text, FILE_MAX);
+        n = gbf_settings_format(kept->settings, text, FILE_MAX);
     if (n == 0u
         || gb_persist_write_file(app->settings_path, (const uint8_t *)text, n)
                != GB_PERSIST_OK) {
@@ -413,7 +417,6 @@ void gbs_config_save(gbs_app *app)
         gbs_error(app, "Cannot write\nsettings.txt");
     }
     SDL_free(text);
-    gbs_link_settings(app);
 }
 
 void gbs_config_set_int(gbs_app *app, const char *key, long value)
