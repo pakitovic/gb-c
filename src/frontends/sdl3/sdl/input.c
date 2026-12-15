@@ -101,23 +101,34 @@ void gbs_input_toggle_channel(gbs_app *app, unsigned ch)
 /* Fast forward and rewind follow the keys and buttons that hold them;
  * fast forward follows a press instead with fast_toggle (the
  * maintainer's choice, 2026-12-10; rewind is always held). */
+static int holds(const gbs_app *app, gbs_action a)
+{
+    return app != NULL && (app->held_key[a] || app->held_pad[a]);
+}
+
+/* With the cable plugged fast forward is the session's, held from
+ * either window, and nothing rewinds (link.c; docs/research/phase-14.md,
+ * the addendum of D12, A4, A5). */
 static void update_held(gbs_app *app)
 {
+    gbs_app *first = GBS_FIRST(app);
     int fast = app->options.fast_toggle
-                   ? app->fast_latched
-                   : app->held_key[GBS_FAST_FORWARD]
-                         || app->held_pad[GBS_FAST_FORWARD];
-    int rewinding = app->held_key[GBS_REWIND] || app->held_pad[GBS_REWIND];
+                   ? first->fast_latched
+                   : holds(app, GBS_FAST_FORWARD)
+                         || holds(app->peer, GBS_FAST_FORWARD);
+    int rewinding = holds(app, GBS_REWIND);
 
-    if (fast != app->fast) {
-        app->fast = fast;
-        gbf_loop_set_fast_forward(app->loop, fast ? app->options.fast_forward
-                                                  : (uint8_t)GBF_FAST_OFF);
-        gbs_audio_clear(app);
+    if (fast != first->fast) {
+        first->fast = fast;
+        gbs_set_fast_forward(app, fast ? app->options.fast_forward
+                                       : (uint8_t)GBF_FAST_OFF);
     }
     if (rewinding != app->rewinding) {
         app->rewinding = rewinding;
-        gbf_loop_set_rewinding(app->loop, rewinding);
+        if (app->pair == NULL)
+            gbf_loop_set_rewinding(app->loop, rewinding);
+        else if (rewinding)
+            gbs_message(app, "No rewind with\nthe link cable");
     }
 }
 
@@ -160,8 +171,11 @@ void gbs_input_dialog_check(gbs_app *app)
         gbs_input_dialog_closed(app, 0);
 }
 
-void gbs_input_open_dialog(gbs_app *app)
+void gbs_input_open_dialog(gbs_app *asking, int link)
 {
+    /* The first console keeps the dialog's state and takes its answer:
+     * the second may be gone by then (link.c). */
+    gbs_app *app = GBS_FIRST(asking);
     static const SDL_DialogFileFilter filters[] = {
         {"Game Boy ROMs", "gb;gbc;sgb"},
         {"All files", "*"},
@@ -174,11 +188,13 @@ void gbs_input_open_dialog(gbs_app *app)
      * stops its loop, with no "PAUSE" text: the player's own pause is
      * left as it was. Set before the call, which may answer at once. */
     app->dialog_open = 1;
+    app->dialog_for = link ? GBS_DIALOG_LINK : (int)asking->console;
     SDL_SetAtomicInt(&app->dialog_lost, 0);
-    gbs_input_release(app);
+    gbs_input_release(asking);
+    /* A pause of either console holds the pair (../loop/pair.h). */
     gbf_loop_set_paused(app->loop, GBF_PAUSE_DIALOG, 1);
-    gbs_flush_battery(app);
-    SDL_ShowOpenFileDialog(dialog_done, app, app->window, filters,
+    gbs_flush_battery(asking);
+    SDL_ShowOpenFileDialog(dialog_done, app, asking->window, filters,
                            (int)SDL_arraysize(filters), recent, false);
 }
 
@@ -189,12 +205,14 @@ static void act(gbs_app *app, gbs_action a)
     case GBS_PAUSE:
         if (!app->have_rom)
             break;
-        gbf_loop_set_paused(app->loop, GBF_PAUSE_USER,
-                            !gbf_loop_paused(app->loop, GBF_PAUSE_USER));
+        gbs_set_paused(app, !gbf_loop_paused(app->loop, GBF_PAUSE_USER));
         /* SameBoy writes the .sav on pausing (SDL/main.c:590-595): a
          * pause is often followed by closing the program. */
-        if (gbf_loop_paused(app->loop, GBF_PAUSE_USER))
+        if (gbf_loop_paused(app->loop, GBF_PAUSE_USER)) {
             gbs_flush_battery(app);
+            if (app->peer != NULL)
+                gbs_flush_battery(app->peer);
+        }
         break;
     case GBS_RESET:
         if (app->have_rom) {
@@ -205,7 +223,7 @@ static void act(gbs_app *app, gbs_action a)
         }
         break;
     case GBS_OPEN:
-        gbs_input_open_dialog(app);
+        gbs_input_open_dialog(app, 0);
         break;
     case GBS_FULLSCREEN:
         gbs_video_toggle_fullscreen(app);
@@ -216,7 +234,14 @@ static void act(gbs_app *app, gbs_action a)
     case GBS_MUTE:
         app->options.mute = !app->options.mute;
         gbs_audio_apply_options(app);
-        gbs_config_set_int(app, "mute", app->options.mute);
+        /* The second console's is its window's alone: kept in its copy
+         * of the settings, which its menu and the next change of an
+         * option read, and never written to the file (A3). */
+        if (app->console == 0u)
+            gbs_config_set_int(app, "mute", app->options.mute);
+        else
+            (void)gbf_settings_set_int(app->settings, "mute",
+                                       app->options.mute);
         gbs_message(app, app->options.mute ? "Sound off" : "Sound on");
         break;
     case GBS_LAYER_BG:
@@ -235,7 +260,7 @@ static void act(gbs_app *app, gbs_action a)
         gbs_input_toggle_channel(app, (unsigned)(a - GBS_CH1));
         break;
     case GBS_QUIT:
-        app->quit = 1;
+        GBS_FIRST(app)->quit = 1;
         break;
     case GBS_MENU:
         gbs_menu_open(app);
@@ -270,7 +295,7 @@ static void key_event(gbs_app *app, const SDL_KeyboardEvent *k)
             return;
         app->held_key[act_on] = 1;
         if (!k->repeat && act_on == GBS_FAST_FORWARD)
-            app->fast_latched = !app->fast_latched;
+            GBS_FIRST(app)->fast_latched = !GBS_FIRST(app)->fast_latched;
         if (!k->repeat && act_on >= GBS_PAUSE)
             act(app, act_on);
     } else {
@@ -284,8 +309,9 @@ static void key_event(gbs_app *app, const SDL_KeyboardEvent *k)
 }
 
 /* The slot of the gamepad an event names; the first for one not open. */
-static unsigned pad_slot(const gbs_app *app, SDL_JoystickID id)
+static unsigned pad_slot(const gbs_app *console, SDL_JoystickID id)
 {
+    const gbs_app *app = GBS_FIRST(console); /* which keeps the gamepads */
     unsigned i;
 
     for (i = 0; i < GBS_MAX_PADS; i++)
@@ -319,7 +345,7 @@ static void pad_button(gbs_app *app, unsigned pad, int b, int down)
          * what is held, this button included, and takes its release. */
         app->held_pad[a] = (uint8_t)down;
         if (press && a == GBS_FAST_FORWARD)
-            app->fast_latched = !app->fast_latched;
+            GBS_FIRST(app)->fast_latched = !GBS_FIRST(app)->fast_latched;
         if (press && a >= GBS_PAUSE) {
             act(app, (gbs_action)a);
             if (app->menu.open)
@@ -412,14 +438,20 @@ static void pad_removed(gbs_app *app, SDL_JoystickID id)
         if (app->pads[i] != NULL && SDL_GetGamepadID(app->pads[i]) == id) {
             SDL_CloseGamepad(app->pads[i]);
             app->pads[i] = NULL;
-            /* What it held is let go; the other players' gamepads keep
-             * theirs. */
+            /* What it held is let go, on either console; the other
+             * players' gamepads keep theirs. */
             app->pad_buttons[i] = 0;
             app->pad_stick[i] = 0;
+            if (app->peer != NULL)
+                app->peer->pad_buttons[i] = app->peer->pad_stick[i] = 0;
         }
     }
     SDL_memset(app->held_pad, 0, sizeof app->held_pad);
     SDL_memset(app->trigger, 0, sizeof app->trigger);
+    if (app->peer != NULL) {
+        SDL_memset(app->peer->held_pad, 0, sizeof app->peer->held_pad);
+        SDL_memset(app->peer->trigger, 0, sizeof app->peer->trigger);
+    }
     update_held(app);
 }
 
@@ -481,7 +513,8 @@ uint8_t gbs_input_buttons(const gbs_app *app, unsigned player)
 
 void gbs_input_rumble(void *user, uint32_t share)
 {
-    gbs_app *app = user;
+    gbs_app *console = user;
+    gbs_app *app = GBS_FIRST(console); /* which keeps the gamepads */
     /* Strong plays the share whole, weak a half (D24). */
     uint32_t a = app->options.rumble == 2u   ? share
                  : app->options.rumble == 1u ? share / 2u

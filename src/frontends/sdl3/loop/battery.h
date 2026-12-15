@@ -83,6 +83,23 @@ typedef struct gbf_battery {
 gb_persist_status gbf_battery_open(gbf_battery *b, gb_core_t *gb,
                                    const char *rom_path, const char *saves_dir,
                                    uint64_t unix_time);
+/* The same for the console that opens a ROM file another console is
+ * already running: its game is the .sa2 beside the .sav, which it never
+ * reads or writes (gb_persist_second_sav_path();
+ * docs/research/phase-14.md, the addendum of D12, A8). */
+gb_persist_status gbf_battery_open_second(gbf_battery *b, gb_core_t *gb,
+                                          const char *rom_path,
+                                          const char *saves_dir,
+                                          uint64_t unix_time);
+
+/* Whether the console that opens rom_path takes the second files (the
+ * .sa2 and its slots) beside a console that runs peer_rom_path (NULL or
+ * "" for none): when the two games would be one .sav file, by the text
+ * of the paths gb_persist_sav_path() builds with saves_dir, and the
+ * other console is not on the second files itself (peer_second), so the
+ * two never hold the same file (A8). */
+int gbf_battery_is_second(const char *rom_path, const char *peer_rom_path,
+                          const char *saves_dir, int peer_second);
 
 /* After every frame: compares every period frames (GBF_BATTERY_PERIOD
  * from gbf_battery_open(); tests shorten it to save emulated time) and writes

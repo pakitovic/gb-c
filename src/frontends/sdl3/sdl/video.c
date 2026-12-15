@@ -168,9 +168,9 @@ static const char *current_text(const gbs_app *app)
     if (gbf_loop_paused(app->loop, GBF_PAUSE_USER))
         return "PAUSE";
     /* A VCR's marks, short so that they cover little of the game. */
-    if (app->rewinding)
+    if (app->rewinding && app->pair == NULL)
         return "<<REW";
-    if (app->fast)
+    if (GBS_FIRST(app)->fast)
         return "FF>>";
     return NULL;
 }

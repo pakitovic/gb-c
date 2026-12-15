@@ -398,6 +398,7 @@ void gbs_config_save(gbs_app *app)
         gbs_error(app, "Cannot write\nsettings.txt");
     }
     SDL_free(text);
+    gbs_link_settings(app);
 }
 
 void gbs_config_set_int(gbs_app *app, const char *key, long value)
@@ -421,11 +422,11 @@ void gbs_config_changed(gbs_app *app, const char *key)
         gbs_video_apply_options(app);
     else if (strcmp(key, "volume") == 0 || strcmp(key, "mute") == 0)
         gbs_audio_apply_options(app);
-    else if (strcmp(key, "fast_forward") == 0 && app->fast)
-        gbf_loop_set_fast_forward(app->loop, app->options.fast_forward);
+    else if (strcmp(key, "fast_forward") == 0 && GBS_FIRST(app)->fast)
+        gbs_set_fast_forward(app, app->options.fast_forward);
     else if (strcmp(key, "fast_forward_mode") == 0) {
         /* A change of mode starts with fast forward off. */
-        app->fast_latched = 0;
+        GBS_FIRST(app)->fast_latched = 0;
         gbs_input_release(app);
     } else if (strncmp(key, "rewind_", 7) == 0)
         /* The rewind pool is taken once, at start-up (D15). */

@@ -56,6 +56,7 @@ enum {
     DO_OPEN,
     DO_RESET,
     DO_QUIT,
+    DO_LINK,
     DO_FULLSCREEN,
     DO_LAYER_BG,
     DO_LAYER_WINDOW,
@@ -136,15 +137,11 @@ static const char *const rumble_values[] = {"off", "weak", "strong"};
 static const char *const rumble_names[] = {"Off", "Weak", "Strong"};
 
 static const gbf_menu_item root_items[] = {
-    ACTION("Resume", DO_RESUME),
-    ACTION("Open ROM", DO_OPEN),
-    PAGE("Recent ROMs", PAGE_RECENT),
-    PAGE("Save state", PAGE_SAVE_STATE),
-    PAGE("Load state", PAGE_LOAD_STATE),
-    PAGE("Options", PAGE_OPTIONS),
-    PAGE("Debug", PAGE_DEBUG),
-    ACTION("Reset", DO_RESET),
-    ACTION("Quit", DO_QUIT),
+    ACTION("Resume", DO_RESUME),         ACTION("Open ROM", DO_OPEN),
+    PAGE("Recent ROMs", PAGE_RECENT),    PAGE("Save state", PAGE_SAVE_STATE),
+    PAGE("Load state", PAGE_LOAD_STATE), ACTION("Link cable", DO_LINK),
+    PAGE("Options", PAGE_OPTIONS),       PAGE("Debug", PAGE_DEBUG),
+    ACTION("Reset", DO_RESET),           ACTION("Quit", DO_QUIT),
 };
 
 /* The ten slots (slots.c; docs/research/phase-11.md, D6). */
@@ -360,11 +357,13 @@ _Static_assert(SDL_arraysize(keyboard_items) == GBS_ACTION_COUNT,
 _Static_assert(SDL_arraysize(gamepad_items) == GBS_ACTION_COUNT + 2u,
                "a gamepad binding per action");
 
-/* The host's values: the debug switches and fullscreen. */
+/* The host's values: the debug switches, fullscreen and the cable. */
 static const char *action_value(void *user, unsigned id)
 {
     const gbs_app *app = user;
 
+    if (id == DO_LINK)
+        return app->peer != NULL ? "On" : "Off";
     if (id == DO_FULLSCREEN)
         return (SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN)
                    ? "On"
@@ -438,17 +437,29 @@ static void handle(gbs_app *app, gbf_menu_event e)
             /* Resume plays the game, lifting the player's pause too; Back
              * or Escape only close the menu. SameBoy's Resume keeps its
              * pause (SDL/gui.c:929, main.c:592): the maintainer's choice. */
-            gbf_loop_set_paused(app->loop, GBF_PAUSE_USER, 0);
+            gbs_set_paused(app, 0);
             gbs_menu_close(app);
         } else if (e.id == DO_OPEN) {
             /* The menu stays open, the game paused, while the dialog is;
              * the ROM it opens closes the menu (gbs_open_rom()). */
-            gbs_input_open_dialog(app);
+            gbs_input_open_dialog(app, 0);
+        } else if (e.id == DO_LINK) {
+            /* A2: the dialog picks the second console's ROM, which opens
+             * its window; with the cable plugged, either window's entry
+             * unplugs it. */
+            if (app->peer != NULL) {
+                gbs_menu_close(app);
+                gbs_link_unplug(app, NULL);
+            } else if (app->have_rom) {
+                gbs_input_open_dialog(app, 1);
+            } else {
+                gbs_error(app, "No ROM loaded");
+            }
         } else if (e.id == DO_RESET) {
             gbs_menu_close(app);
             gbs_reset(app);
         } else if (e.id == DO_QUIT) {
-            app->quit = 1;
+            GBS_FIRST(app)->quit = 1;
         } else if (e.id == DO_FULLSCREEN) {
             gbs_video_toggle_fullscreen(app);
         } else if (e.id >= DO_LAYER_BG && e.id <= DO_LAYER_OBJ) {
@@ -479,8 +490,10 @@ static void handle(gbs_app *app, gbf_menu_event e)
     case GBF_MENU_ASK_FOLDER: {
         const char *now = gbf_settings_get(app->settings, e.key);
 
-        app->folder_key = e.key;
-        SDL_ShowOpenFolderDialog(ask_folder_done, app, app->window,
+        /* The first console takes the answer, as the open dialog's: the
+         * second may be gone by then (link.c). */
+        GBS_FIRST(app)->folder_key = e.key;
+        SDL_ShowOpenFolderDialog(ask_folder_done, GBS_FIRST(app), app->window,
                                  now != NULL && *now != '\0' ? now : NULL,
                                  false);
         break;
