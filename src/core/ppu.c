@@ -246,11 +246,13 @@ static void scan_oam(gb_core_t *gb, unsigned dot)
  * mode 3, the DMA runs over the clocks of the bus's stretch (bus.c) that
  * the PPU has run so far, so the read sees it as it is on this dot; the
  * DMA's 2-clock phase decides whether a step is before or after it.
+ * The DMA counts the CPU's T-cycles, so the dots run are turned into
+ * them, as SameBoy halves its offset in single speed (:808-810).
  * Outside a stretch dma_due, dma_paid and stretch_clock are 0, so a direct
  * gb_ppu_advance() (the unit tests) syncs nothing. */
 static void dma_sync(gb_core_t *gb)
 {
-    uint32_t now = gb->stretch_clock;
+    uint32_t now = gb->stretch_clock * GB_TICKS_PER_CLOCK / GB_TICKS_PER_T;
     uint32_t to = now < gb->dma_due ? now : gb->dma_due;
 
     if (to > gb->dma_paid) {
@@ -1372,9 +1374,17 @@ static void vblank_event(gb_core_t *gb)
     }
 }
 
-void gb_ppu_advance(gb_core_t *gb, unsigned clocks)
+/* The bus hands over ticks of 8 MiHz (bus.h) and the PPU runs dots, 2
+ * ticks each at either speed (SameBoy GB_STATE_MACHINE(gb, display,
+ * cycles, 2), display.c). In single speed they come in pairs. A lone
+ * tick is double speed's, and SameBoy does not round it one way: a wait
+ * ends on the first tick past its dot and a batched stretch on the
+ * second (docs/research/phase-15.md, "Step 2 as built"); the PPU takes
+ * that up with double speed (step 13). */
+void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
 {
     gb_ppu *p = &gb->ppu;
+    unsigned clocks = ticks / GB_TICKS_PER_CLOCK;
     unsigned total = clocks;
 
     p->clocks_since_vblank += clocks;

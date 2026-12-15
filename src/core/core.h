@@ -55,32 +55,35 @@ struct gb_core {
     uint8_t layer_bg_mask[2];
     uint8_t layer_obj_mask;
 
-    uint64_t clocks; /* since gb_reset() */
-    /* The clock up to which the cartridge's own clock has run: the bus
+    /* Time since gb_reset() in ticks of 8 MiHz, half a clock of the API's
+     * (bus.h; docs/research/phase-15.md, M2, D6). */
+    uint64_t ticks;
+    /* The tick up to which the cartridge's own clock has run: the bus
      * runs it lazily, before each write to the cartridge (bus.c). */
-    uint64_t cart_clock;
-    /* Clocks of past M-cycles the bus has not handed the PPU yet (bus.c):
+    uint64_t cart_tick;
+    /* Ticks of past M-cycles the bus has not handed the PPU yet (bus.c):
      * those of the M-cycles since the last access. */
     uint32_t ppu_owed;
-    /* The same for the OAM DMA, counting only M-cycles in which the CPU
-     * was neither halted, stopped nor locked (bus.c). */
+    /* The same for the OAM DMA, in the CPU's T-cycles and counting only
+     * M-cycles in which the CPU was neither halted, stopped nor locked
+     * (bus.c). */
     uint32_t dma_owed;
     /* While the bus runs a stretch of owed time (bus.c, run_stretch): the
-     * DMA clocks in it, those the PPU has caught the DMA up by in mode 3,
-     * and the clocks of it the PPU has run (ppu.c, dma_sync). 0 between
-     * stretches. */
+     * DMA's T-cycles in it, those the PPU has caught the DMA up by in
+     * mode 3, and the dots of it the PPU has run (ppu.c, dma_sync). 0
+     * between stretches. */
     uint32_t dma_due;
     uint32_t dma_paid;
     uint32_t stretch_clock;
-    /* The clock the PPU has run to (bus.c, run_stretch), and the clock
-     * the DMA's reads see and drive the external bus at (run_owed). */
-    uint64_t ppu_clock;
-    uint64_t dma_bus_clock;
+    /* The tick the PPU has run to (bus.c, run_stretch), and the tick the
+     * DMA's reads see and drive the external bus at (run_owed). */
+    uint64_t ppu_tick;
+    uint64_t dma_bus_tick;
     uint8_t stop_requested;
     /* The external data bus (bus.c): the last value an access drove on
-     * it, and the clock it was driven at. */
+     * it, and the tick it was driven at. */
     uint8_t ext_bus;
-    uint64_t ext_bus_clock;
+    uint64_t ext_bus_tick;
 
     /* Seed of the power-on RAM, set by gb_init() (power_on.h; phase-4.md,
      * D6). */

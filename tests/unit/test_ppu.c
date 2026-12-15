@@ -685,7 +685,7 @@ static void at(bench *b, unsigned line, unsigned dot)
     poke(b, 0xFF40u, 0x00u);
     poke(b, 0xFF40u, LCD_ON);
     while (b->gb->ppu.line != line || b->gb->ppu.dot != dot)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
 }
 
 /* Whether the CPU can read and write one byte at addr where the PPU is:
@@ -854,7 +854,7 @@ static int raised_at(bench *b, unsigned line, unsigned dot, uint8_t bit)
 
     at(b, prev_line, prev_dot);
     b->gb->iflag = 0u;
-    gb_ppu_advance(b->gb, 1u);
+    gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     return (b->gb->iflag & bit) != 0u;
 }
 
@@ -1004,7 +1004,7 @@ static void test_lyc_line_holds_through_gap(gbt_ctx *t)
     at(b, 5u, 3u);
     gb_ppu_write(b->gb, LYC, 5u);
     b->gb->iflag = 0u;
-    gb_ppu_advance(b->gb, 1u);
+    gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, lyc_bit(b));
     GBT_CHECK(t, (b->gb->iflag & IF_STAT) == 0u);
     bench_free(b);
@@ -1106,7 +1106,8 @@ static void test_dispatch_samples_if_as_the_push_lands(gbt_ctx *t)
     GBT_CHECK(t, b->gb->iflag == IF_STAT);
     at(b, 5u, 2u);
     b->gb->iflag = 0x04u;
-    gb_ppu_advance(b->gb, 1u); /* the request comes before the M-cycle */
+    gb_ppu_advance(
+        b->gb, GB_TICKS_PER_CLOCK); /* the request comes before the M-cycle */
     GBT_CHECK(t, dispatch_push(b, 0xD000u, 0x12u, 0x06u) == IF_STAT);
     GBT_CHECK(t, b->gb->iflag == 0x04u);
     GBT_CHECK(t, b->gb->wram[0x1000u] == 0x12u);
@@ -1144,9 +1145,9 @@ static void test_post_boot_position(gbt_ctx *t)
 
     GBT_CHECK(t, b->gb->ppu.line == 153u && b->gb->ppu.dot == 403u);
     GBT_CHECK(t, ly(b) == 0u && peek(b, STAT) == 0x85u);
-    gb_ppu_advance(b->gb, 52u);
+    gb_ppu_advance(b->gb, 52u * GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, b->gb->ppu.line == 153u);
-    gb_ppu_advance(b->gb, 1u);
+    gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, b->gb->ppu.line == 0u && b->gb->ppu.dot == 0u);
     bench_free(b);
 }
@@ -1336,7 +1337,7 @@ static void draw_at(bench *b, uint8_t lcdc, unsigned line, unsigned dot)
     poke(b, 0xFF40u, 0x00u);
     poke(b, 0xFF40u, (uint8_t)(LCD_ON | lcdc));
     while (b->gb->ppu.line != line || b->gb->ppu.dot != dot)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
 }
 
 /* The fetcher reads SCX when it fetches each tile's map entry, not once per
@@ -1361,7 +1362,7 @@ static void test_fetcher_reads_scx_per_tile(gbt_ctx *t)
     draw_at(b, TILES_8000 | BG_ON, 8u, 128u);
     gb_ppu_write(b->gb, SCX, 128u);
     while (b->gb->ppu.line != 9u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     for (x = 0; x < GB_SCREEN_WIDTH; x++)
         ok &= pixel(b, x, 8u) == (x < 40u || x >= 128u ? 1u : 2u);
     GBT_CHECK(t, ok);
@@ -1384,7 +1385,7 @@ static void test_palette_read_per_pixel(gbt_ctx *t)
     draw_at(b, TILES_8000 | BG_ON, 8u, 136u);
     gb_ppu_write(b->gb, BGP, 0xE8u); /* colour 1 -> shade 2 */
     while (b->gb->ppu.line != 9u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     for (x = 0; x < GB_SCREEN_WIDTH; x++)
         ok &= pixel(b, x, 8u) == (x < 40u ? 1u : 2u);
     GBT_CHECK(t, ok);
@@ -1431,7 +1432,7 @@ static unsigned first_pixels(gb_model model, uint8_t before, uint8_t after,
         }
         gb_ppu_write(b->gb, BGP, after);
         while (b->gb->ppu.line != 9u)
-            gb_ppu_advance(b->gb, 1u);
+            gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
         out = (unsigned)pixel(b, 0u, 8u) + 16u * (unsigned)pixel(b, 1u, 8u);
     }
     bench_free(b);
@@ -1514,9 +1515,9 @@ static void test_fine_scroll_compared_per_pixel(gbt_ctx *t)
     draw_at(b, TILES_8000 | BG_ON, 8u, 90u);
     gb_ppu_write(b->gb, SCX, 5u);
     while (b->gb->ppu.dot != 260u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, mode(b) == 3u);
-    gb_ppu_advance(b->gb, 1u);
+    gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, mode(b) == 0u);
     GBT_CHECK(t, pixel(b, 0u, 8u) == 1u && pixel(b, 2u, 8u) == 3u);
     bench_free(b);
@@ -1573,7 +1574,7 @@ static void test_lcdc_bg_enable_lands_two_clocks_early(gbt_ctx *t)
     gb_cpu_cycle_write(&b->gb->cpu, 0xFF40u,
                        (uint8_t)(LCD_ON | TILES_8000 | BG_ON));
     while (b->gb->ppu.line != 9u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     for (x = 0; x < GB_SCREEN_WIDTH; x++)
         ok &= pixel(b, x, 8u) == (x < 42u ? 0u : 1u);
     GBT_CHECK(t, ok);
@@ -1598,7 +1599,7 @@ static void test_lcdc_bg_disable_lands_one_clock_early(gbt_ctx *t)
     gb_cpu_cycle_no_access(&b->gb->cpu);
     gb_cpu_cycle_write(&b->gb->cpu, 0xFF40u, (uint8_t)(LCD_ON | TILES_8000));
     while (b->gb->ppu.line != 9u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     for (x = 0; x < GB_SCREEN_WIDTH; x++)
         ok &= pixel(b, x, 8u) == (x < 43u ? 1u : 0u);
     GBT_CHECK(t, ok);
@@ -1673,7 +1674,7 @@ static int landing_lines(gb_model model, uint8_t lcdc, uint8_t scy, uint8_t reg,
     gb_cpu_cycle_no_access(&b->gb->cpu);
     gb_cpu_cycle_write(&b->gb->cpu, (uint16_t)(0xFF00u | reg), value);
     while (b->gb->ppu.line != 10u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     memcpy(out, &b->screen[8u * GB_SCREEN_WIDTH], SWEEP_LINES * sizeof *out);
     bench_free(b);
     return 1;
@@ -1865,7 +1866,7 @@ static int window_lines(gb_model model, int from_cpu, uint8_t lcdc,
     draw_at(b, lcdc | WIN_ON, 7u, 300u);
     gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | lcdc));
     while (b->gb->ppu.line != 8u || b->gb->ppu.dot != dot)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     if (from_cpu) {
         gb_cpu_cycle_no_access(&b->gb->cpu);
         gb_cpu_cycle_write(&b->gb->cpu, 0xFF00u | LCDC, value);
@@ -1873,7 +1874,7 @@ static int window_lines(gb_model model, int from_cpu, uint8_t lcdc,
         gb_ppu_write(b->gb, LCDC, value);
     }
     while (b->gb->ppu.line != 10u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     memcpy(out, &b->screen[8u * GB_SCREEN_WIDTH], SWEEP_LINES * sizeof *out);
     bench_free(b);
     return 1;
@@ -1952,7 +1953,7 @@ static void test_bgp_write_lands_early_through_the_or(gbt_ctx *t)
     gb_cpu_cycle_write(&b->gb->cpu, 0xFF47u, 0xE8u);
     GBT_CHECK(t, peek(b, BGP) == 0xE8u);
     while (b->gb->ppu.line != 9u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     for (x = 0; x < GB_SCREEN_WIDTH; x++)
         ok &= pixel(b, x, 8u) == (x < 42u ? 1u : x == 42u ? 3u : 2u);
     GBT_CHECK(t, ok);
@@ -1989,7 +1990,7 @@ static void test_object_palette_writes_land_like_bgp(gbt_ctx *t)
         gb_cpu_cycle_no_access(&b->gb->cpu);
         gb_cpu_cycle_write(&b->gb->cpu, cases[i].reg, 0xE8u);
         while (b->gb->ppu.line != 9u)
-            gb_ppu_advance(b->gb, 1u);
+            gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
         for (x = 0; x < GB_SCREEN_WIDTH; x++)
             line[i][x] = pixel(b, x, 8u);
         bench_free(b);
@@ -2034,7 +2035,7 @@ static void window_setup(bench *b, uint8_t wx)
 static unsigned run_mode3(bench *b)
 {
     while (mode(b) == 3u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     return b->gb->ppu.dot;
 }
 
@@ -2095,7 +2096,7 @@ static void test_window_at_wx_166(gbt_ctx *t)
         ok &= pixel(b, x, 8u) == 1u;
     GBT_CHECK(t, ok);
     while (b->gb->ppu.line != 9u || b->gb->ppu.dot != 88u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, run_mode3(b) == 256u);
     GBT_CHECK(t, pixel(b, 0u, 9u) == 2u && pixel(b, 7u, 9u) == 2u);
     GBT_CHECK(t, pixel(b, 8u, 9u) == 3u);
@@ -2147,7 +2148,7 @@ static void test_window_off_inserts_a_pixel(gbt_ctx *t)
     draw_at(b, WIN_ON | WIN_LCDC, 7u, 300u); /* WY matched on line 4 */
     gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_LCDC));
     while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 88u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, run_mode3(b) == 256u);
     for (x = 0; x < GB_SCREEN_WIDTH; x++)
         ok &= pixel(b, x, 8u)
@@ -2171,7 +2172,7 @@ static void test_wy_write_checks_four_dots_later(gbt_ctx *t)
     draw_at(b, WIN_ON | WIN_LCDC, 8u, 120u);
     gb_ppu_write(b->gb, WY, 8u);
     GBT_CHECK(t, !b->gb->ppu.wy_triggered);
-    gb_ppu_advance(b->gb, 1u);
+    gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, b->gb->ppu.wy_triggered);
     GBT_CHECK(t, run_mode3(b) == 262u);
     GBT_CHECK(t, pixel(b, 39u, 8u) == 1u && pixel(b, 40u, 8u) == 3u);
@@ -2179,9 +2180,9 @@ static void test_wy_write_checks_four_dots_later(gbt_ctx *t)
     poke(b, 0xFF4Au, 200u);
     draw_at(b, WIN_ON | WIN_LCDC, 8u, 121u);
     gb_ppu_write(b->gb, WY, 8u);
-    gb_ppu_advance(b->gb, 3u);
+    gb_ppu_advance(b->gb, 3u * GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, !b->gb->ppu.wy_triggered);
-    gb_ppu_advance(b->gb, 1u);
+    gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, b->gb->ppu.wy_triggered);
     bench_free(b);
 }
@@ -2223,7 +2224,7 @@ static void test_window_late_start_desyncs(gbt_ctx *t)
     draw_at(b, WIN_ON | WIN_LCDC, 7u, 300u);
     gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_LCDC));
     while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 137u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_ON | WIN_LCDC));
     GBT_CHECK(t, run_mode3(b) == 262u);
     GBT_CHECK(t, pixel(b, 39u, 8u) == 1u);
@@ -2252,7 +2253,7 @@ static void late_start_keeps_the_column(gbt_ctx *t, gb_model model)
     draw_at(b, WIN_ON | WIN_LCDC, 7u, 300u);
     gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_LCDC));
     while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 137u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_ON | WIN_LCDC));
     GBT_CHECK(t, run_mode3(b) == 262u);
     GBT_CHECK(t, pixel(b, 39u, 8u) == 1u && pixel(b, 40u, 8u) == 0u);
@@ -2312,7 +2313,7 @@ static void test_window_start_scx_7_quirk(gbt_ctx *t)
     draw_at(b, WIN_ON | WIN_LCDC, 7u, 300u);
     gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_LCDC));
     while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 94u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_ON | WIN_LCDC));
     GBT_CHECK(t, run_mode3(b) == 269u);
     bench_free(b);
@@ -2520,7 +2521,7 @@ static void test_object_position_read_by_the_scan(gbt_ctx *t)
     objects_line_8(b, &one[0][0], 1u, 0u, OBJ_ON);
     gb_run_frame(b->gb);
     while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 88u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     b->gb->oam[1] = 80u; /* X */
     b->gb->oam[2] = 2u;  /* tile */
     GBT_CHECK(t, run_mode3(b) == 256u + 11u);
@@ -2538,12 +2539,12 @@ static void test_lcd_on_selects_no_object(gbt_ctx *t)
 
     objects_line_8(b, &one[0][0], 1u, 0u, OBJ_ON);
     while (b->gb->ppu.line != 9u || b->gb->ppu.dot != 88u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, b->gb->ppu.object_count == 1u);
     poke(b, 0xFF40u, 0x00u);
     poke(b, 0xFF40u, (uint8_t)(LCD_ON | TILES_8000 | OBJ_ON | BG_ON));
     while (mode(b) != 3u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, run_mode3(b) == 258u);
     bench_free(b);
 }
@@ -2559,7 +2560,7 @@ static unsigned draw_line_8(bench *b, uint8_t lcdc, uint8_t scx, int per_dot)
     if (per_dot)
         gb_ppu_write(b->gb, BGP, b->gb->ppu.bgp);
     while (mode(b) == 3u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     return b->gb->ppu.dot;
 }
 
@@ -2609,7 +2610,7 @@ static void test_batched_mode3(gbt_ctx *t)
 static int line_8_batched(bench *b)
 {
     while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 90u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     return b->gb->ppu.batched != 0u;
 }
 
@@ -2713,13 +2714,13 @@ static void test_object_reads_the_dma_word(gbt_ctx *t)
     b->gb->oam[0x11] = 0x00u;
     gb_run_frame(b->gb);
     while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 88u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     dma_freeze(b, 0x11u, 0xC011u);
     run_mode3(b);
     GBT_CHECK(t, pixel(b, 32u, 8u) == 2u && pixel(b, 39u, 8u) == 2u);
     dma_idle(b);
     while (b->gb->ppu.line != 9u || b->gb->ppu.dot != 88u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     dma_freeze(b, 0xA0u, 0xC0A0u);
     run_mode3(b);
     GBT_CHECK(t, pixel(b, 32u, 9u) == 3u);
@@ -2752,7 +2753,7 @@ static void test_scan_holds_its_buses_during_dma(gbt_ctx *t)
     scan_setup(b, 39u);
     dma_freeze(b, 0x50u, 0xC050u);
     while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 88u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, b->gb->ppu.object_count == 10u);
     for (k = 0; k < b->gb->ppu.object_count; k++) {
         GBT_CHECK(t, b->gb->ppu.object_x[k] == 40u);
@@ -2761,7 +2762,7 @@ static void test_scan_holds_its_buses_during_dma(gbt_ctx *t)
     GBT_CHECK(t, seen == 0x3FFu);
     dma_idle(b);
     while (b->gb->ppu.line != 9u || b->gb->ppu.dot != 88u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, b->gb->ppu.object_count == 1u
                      && b->gb->ppu.object_index[0] == 39u);
     bench_free(b);
@@ -2781,11 +2782,11 @@ static void test_halted_dma_selects_no_object(gbt_ctx *t)
     dma_freeze(b, 0x50u, 0xC050u);
     b->gb->cpu.halted = 1u;
     while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 88u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, b->gb->ppu.object_count == 0u);
     dma_idle(b);
     while (b->gb->ppu.line != 9u || b->gb->ppu.dot != 88u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, b->gb->ppu.object_count == 1u
                      && b->gb->ppu.object_index[0] == 20u);
     b->gb->cpu.halted = 0u;
@@ -2808,7 +2809,7 @@ static void test_stat_reads_mode_0_in_the_scan_during_dma(gbt_ctx *t)
     GBT_CHECK(t, mode(b) == 2u);
     dma_freeze(b, 0x50u, 0xC050u);
     while (mode(b) != 3u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, b->gb->ppu.line == 8u); /* mode 3 still reads 3 */
     dma_idle(b);
     bench_free(b);
@@ -2834,7 +2835,7 @@ static void test_vram_reads_cross_a_dma_from_vram(gbt_ctx *t)
     dma_freeze(b, 0x10u, 0x8401u);
     b->gb->oam[0x0F] = 0x5Au;
     while (mode(b) != 3u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     run_mode3(b);
     for (x = 0; x < GB_SCREEN_WIDTH; x++)
         ok &= pixel(b, x, 8u) == 2u;
@@ -2939,13 +2940,13 @@ static int oam_row_line_matches(bench *b, unsigned line, int visible)
     int ok = 1;
 
     while (b->gb->ppu.line != line || b->gb->ppu.dot != 0u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     for (dot = 0; dot < 456u; dot++) {
         uint8_t want = visible ? measured_oam_row(dot) : GB_OAM_ROW_NONE;
 
         if (gb_ppu_oam_row(b->gb) != want)
             ok = 0;
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     }
     return ok;
 }
@@ -2985,7 +2986,7 @@ static void test_oam_row_lcd_off_and_first_line(gbt_ctx *t)
     while (b->gb->ppu.line == 0u) {
         if (gb_ppu_oam_row(b->gb) != GB_OAM_ROW_NONE)
             ok = 0;
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     }
     GBT_CHECK(t, ok);
     GBT_CHECK(t, oam_row_line_matches(b, 1u, 1));
@@ -3005,7 +3006,7 @@ static void test_oam_row_runs_during_dma(gbt_ctx *t)
     while (b->gb->ppu.dot < 84u) {
         if (gb_ppu_oam_row(b->gb) != measured_oam_row(b->gb->ppu.dot))
             ok = 0;
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     }
     GBT_CHECK(t, ok);
     GBT_CHECK(t, gb_ppu_oam_row(b->gb) == GB_OAM_ROW_NONE);
@@ -3168,7 +3169,7 @@ static void test_layers_window_off_mid_fetch(gbt_ctx *t)
     while (b->gb->ppu.line != 5u || !b->gb->ppu.drawing
            || b->gb->ppu.x_pos < 40u || b->gb->ppu.x_pos >= 160u
            || !b->gb->ppu.wx_triggered || b->gb->ppu.fetch_step != 2u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     gb_ppu_write(b->gb, LCDC, (uint8_t)(lcdc & ~WIN_ON));
     gb_run_frame(b->gb);
     for (x = 8u; x < 160u; x++)

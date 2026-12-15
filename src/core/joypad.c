@@ -41,21 +41,21 @@ static int has_host(const gb_core_t *gb)
            || gb->model == GB_MODEL_SGB2;
 }
 
-/* The clocks a select line let go of takes to rise (memory.c:1605-1613:
+/* The ticks a select line let go of takes to rise (memory.c:1605-1613:
  * any change setting bit 4 waits 48, one setting only bit 5 waits 24, in
- * SameBoy's 8 MiHz units, which GB_advance_cycles doubles from clocks on a
- * single-speed DMG before GB_joypad_run counts them, timing.c:518-520,
- * 553). */
-#define P14_RISE 24u
-#define P15_RISE 12u
+ * SameBoy's 8 MiHz units, the bus's ticks, which GB_advance_cycles
+ * doubles from clocks in single speed before GB_joypad_run counts them,
+ * timing.c:518-520, 553). */
+#define P14_RISE 48u
+#define P15_RISE 24u
 
 /* The MGB's rise sooner (memory.c:1607, 1614-1616; docs/research/
  * phase-12.md, M3, f): SameBoy takes 16 of its units, 8 clocks, off every
  * delay, after giving 56 instead of 48 to its case $6, the write that
- * lets go of P14 while it pulls P15 low (20 -> 10). */
-#define MGB_P14_RISE 16u
-#define MGB_P14_SWAP 20u
-#define MGB_P15_RISE 4u
+ * lets go of P14 while it pulls P15 low (40 -> 20). */
+#define MGB_P14_RISE 32u
+#define MGB_P14_SWAP 40u
+#define MGB_P15_RISE 8u
 
 /* The lines as the matrix drives them now (SameBoy GB_update_joyp,
  * joypad.c:85-134, with no SGB): each selected row pulls low the lines of
@@ -126,17 +126,17 @@ void gb_joypad_set_buttons(gb_core_t *gb, uint8_t pressed)
     gb->joypad.changed = 1u;
 }
 
-/* The clocks advance: a selection switch that runs out within them wires
+/* The ticks advance: a selection switch that runs out within them wires
  * the new rows, and buttons the frontend changed reach the lines, both
- * at the start of the clocks (SameBoy GB_joypad_run, joypad.c:212-251). */
-void gb_joypad_advance(gb_core_t *gb, unsigned clocks)
+ * at the start of the ticks (SameBoy GB_joypad_run, joypad.c:212-251). */
+void gb_joypad_advance(gb_core_t *gb, unsigned ticks)
 {
     gb_joypad *j = &gb->joypad;
     int update = j->changed;
 
     if (j->delay) {
-        if (j->delay > clocks) {
-            j->delay = (uint8_t)(j->delay - clocks);
+        if (j->delay > ticks) {
+            j->delay = (uint8_t)(j->delay - ticks);
         } else {
             j->delay = 0u;
             j->wired = j->select;

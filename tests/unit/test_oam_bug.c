@@ -97,7 +97,7 @@ static void at(bench *b, unsigned line, unsigned dot)
     gb_bus_write(b->gb, 0xFF40u, 0x00u);
     gb_bus_write(b->gb, 0xFF40u, LCD_ON);
     while (b->gb->ppu.line != line || b->gb->ppu.dot != dot)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
 }
 
 static void snapshot(bench *b)
@@ -411,7 +411,7 @@ static void test_no_corruption_outside_the_scan(gbt_ctx *t)
     GBT_CHECK(t, untouched(b));
     gb_bus_write(b->gb, 0xFF40u, LCD_ON);
     while (b->gb->ppu.dot != 22u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, b->gb->ppu.first_line);
     idu(b, 0xFE00u);
     GBT_CHECK(t, untouched(b));
@@ -630,7 +630,7 @@ static void test_no_read_corruption_without_the_scan(gbt_ctx *t)
     GBT_CHECK(t, untouched(b));
     gb_bus_write(b->gb, 0xFF40u, LCD_ON);
     while (b->gb->ppu.dot != 22u)
-        gb_ppu_advance(b->gb, 1u);
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
     GBT_CHECK(t, b->gb->ppu.first_line);
     (void)cpu_read(b, 0xFE00u);
     (void)cpu_read(b, 0xFEA0u);

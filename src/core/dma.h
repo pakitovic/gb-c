@@ -16,14 +16,14 @@ typedef struct gb_dma {
      * all 160 are copied, $A1 idle. */
     uint8_t dest;
     uint16_t src;       /* the address read next */
-    uint8_t phase;      /* clocks toward the next step, 0-3 */
+    uint8_t phase;      /* T-cycles toward the next step, 0-3 */
     uint8_t restarting; /* the write started it over a running transfer */
 } gb_dma;
 
 /* Idle, DMA reading $FF (SameBoy GB_reset, gb.c:1745, 1783). */
 void gb_dma_reset(gb_core_t *gb);
-/* Runs the transfer for that many clocks. */
-void gb_dma_advance(gb_core_t *gb, unsigned clocks);
+/* Runs the transfer for that many T-cycles of the CPU (bus.h). */
+void gb_dma_advance(gb_core_t *gb, unsigned cycles);
 uint8_t gb_dma_read(const gb_core_t *gb);
 void gb_dma_write(gb_core_t *gb, uint8_t value);
 /* 1 while a transfer is active, its warm-up included. */

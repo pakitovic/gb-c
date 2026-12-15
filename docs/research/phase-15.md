@@ -149,12 +149,14 @@ decay, the infrared port and the cartridge's clock. A dot is 2 ticks; a
 double-speed T-cycle is 1 tick, half a dot.
 
 The PPU itself still moves in dots: its state machine divides the ticks
-by 2 and every wait in `display.c` is a count of dots (inferred from
-`GB_STATE_MACHINE(gb, display, cycles, 2)` and the waits adding up to 80,
-456 and so on; to be measured in step 2). What a half dot changes is on
-which side of a dot's edge a CPU access falls: in double speed a write
-lands 0, 1 or 2 T-cycles before the end of its M-cycle (M9), so at a
-whole or at a half dot.
+by 2 and every wait in `display.c` is a count of dots
+(`GB_STATE_MACHINE(gb, display, cycles, 2)`, the waits adding up to 80,
+456 and so on). What a half dot changes is on which side of a dot's edge
+a CPU access falls: in double speed a write lands 0, 1 or 2 T-cycles
+before the end of its M-cycle (M9), so at a whole or at a half dot. A
+lone tick is not simply kept, though: step 2 measured that SameBoy's
+waits end on the first tick past a dot's edge and its batched stretches
+on the second ("Step 2 as built").
 
 gb-c counts whole clocks today (above). gb-cycle's lesson: "Do not model
 double speed as a global frame, dot, or host-sample-rate multiplier"
@@ -495,8 +497,9 @@ model (`phase-12.md`, D7, D8; topic 9). The sites where SameBoy's
 ### D6. The core counts half clocks inside; the API keeps clocks (proposal)
 
 The bus and what it owes the PPU are counted in 8 MiHz ticks, half a
-clock, as SameBoy's are; the PPU still runs dots and keeps the odd
-tick; the timer, the serial port and the OAM DMA count CPU T-cycles.
+clock, as SameBoy's are; the PPU still runs dots, and what it does with
+a lone tick is step 13's, on step 2's measurement ("Step 2 as built");
+the timer, the serial port and the OAM DMA count CPU T-cycles.
 `include/gb/gb.h` keeps its clock of 4,194,304 Hz, and `gb_step()`
 still reports clocks. It comes as a `refactor:` step of its own,
 before any CGB code, with every committed state digest and every
@@ -1033,6 +1036,88 @@ the switch's pause against `DIV`, where SameBoy and Pan Docs differ
 (M8). So step 12 measures the pause without them: with AGE's `spsw-*`,
 daid's ROMs and docboy's families outside the held-out list.
 
+## Step 2 as built: the half clock
+
+D6 confirmed by the maintainer as proposed (2026-12-15). A `refactor:`
+with no CGB code and no change of behaviour.
+
+**The units** (`src/core/bus.h`):
+
+- `gb->ticks`, what the bus owes the PPU (`ppu_owed`), the tick the PPU
+  has run to, the external bus's last drive and its hold (12 ticks, now
+  SameBoy's own figure, `memory.c:805-818`), and the joypad's selection
+  delays (48, 24 and the MGB's, now SameBoy's own figures,
+  `memory.c:1605-1616`) are in ticks of 8,388,608 Hz, as everything
+  after `cycles <<= 1` in `GB_advance_cycles()` is (`timing.c:518-561`).
+- Where an access lands inside its M-cycle, and what the OAM DMA is
+  owed (`dma_owed`, `dma_due`, `dma_paid`), are in the CPU's T-cycles,
+  as SameBoy's `pending_cycles` and `dma_cycles` are. `GB_TICKS_PER_T`
+  is 2, single speed's; step 12 makes it the speed's.
+- The timer and the serial port step once per M-cycle, as before.
+- The PPU is handed ticks and runs dots (`GB_TICKS_PER_CLOCK`); inside
+  it nothing changes. The APU keeps its 2 MiHz cycles.
+- `include/gb/gb.h` keeps clocks: `gb_clock_count()`, what `gb_step()`
+  and `gb_run_frame()` return and the callbacks' clocks are ticks / 2.
+
+**Two differences from SameBoy**, both of kind (a), internal accounting
+that nothing outside can see:
+
+1. The cartridge's own clock still counts clocks (`cart.h`), where
+   SameBoy's `rtc_run()` counts ticks: it runs on real time, a clock is
+   2 ticks at either speed, and the bus keeps a half clock for its next
+   run (`gb_bus_run_cart()`).
+2. A save state holds its times in clocks, the ticks halved
+   (`state.c`, `clk()`), so that the DMG family's states keep their
+   bytes, their version and their committed digests (D13). A state is
+   taken between two instructions. An M-cycle is 4 ticks in double
+   speed, 2 clocks, so the count is whole there too, unless the speed
+   switch's pause is an odd number of ticks: step 12 measures it, and
+   an odd tick, if there is one, goes in the CGB's block (D23).
+   The joypad's delay is not a time since the reset and can be left
+   odd without it: in double speed a write that lands one T-cycle
+   early (`lands_early()`) cuts the stretch at an odd tick, and the
+   delay it is taken from stays odd at the instruction's end. Step 12
+   keeps that tick in the CGB's block too, or refuses it.
+
+**For step 12** (the independent review of this step): `GB_TICKS_PER_T`
+and `GB_TICKS_PER_CLOCK` are both 2, so no test of today tells one from
+the other in `run_stretch()`, `run_owed()`, `run_now()`,
+`m_cycle_rest()` and the PPU's `dma_sync()`. Step 12 starts with a test
+that fails if any of the five uses the wrong one. The APU's
+`gb_apu_count()` still takes an M-cycle as 4 clocks, which step 14
+reviews.
+
+**The measurement D17 asked for**, and it does not say what M2
+inferred. A throwaway harness linked SameBoy (`ea667ad7`) as a CGB-E,
+ran `cgbE_boot.bin` to `$0100` with the LCD on, set `cgb_double_speed`
+and called `GB_advance_cycles(gb, 1)`, one tick at a time, for 160
+lines, watching `display_state`, `cycles_for_line`, `STAT` and `LY`:
+
+| Ticks | Changes on the first tick of a dot | On the second |
+|---|---|---|
+| in pairs from a dot's edge | 1,794 | 288 |
+| after one tick more at the start | 288 | 1,794 |
+
+SameBoy's PPU does change on an odd tick, and not always on the same
+side. `GB_SLEEP` returns while `display_cycles <= 0` and each sleep
+takes 2 per dot (`timing.h:25-32`), so a wait ends on the first tick
+that makes the count positive, the first tick past the dot's edge: the
+1,794. `GB_BATCHPOINT` returns while `display_cycles < cycles * 2`
+(`timing.h:34-40`), so a batched stretch waits for the dot's second
+tick: the 288, two per visible line, the ends of mode 2's and mode 3's
+batched stretches (`display_state` 5 to 8, and 3 to 4). After a lone
+tick the count is odd and the two kinds of edge sit one tick apart.
+
+In single speed ticks come in pairs and both rules give the same dot,
+which is why this step changes nothing. So step 2 only changes the
+unit: `gb_ppu_advance()` divides by 2. Step 13 gives the PPU a signed
+count of ticks, as SameBoy's `display_cycles`, with its tests in double
+speed; a remainder kept and rounded one way, which D6 first proposed,
+would be wrong for one of the two kinds.
+
+**Budgets after the step:** `state.c` 598 of 600, which leaves it no
+room, as D23 foresaw; the bus 860 of 1,000; the joypad 248 of 250.
+
 ## The notes' topics, one by one
 
 | Topic | Where |
@@ -1079,6 +1164,7 @@ daid's ROMs and docboy's families outside the held-out list.
 | 2026-12-15 | The lists' models confirmed as proposed (maintainer; D11) |
 | 2026-12-15 | docboy's held-out families: `apu/ch4`, `double_speed/hdma` and `double_speed/timers` (maintainer; D25) |
 | 2026-12-15 | MagenTests' ROMs are registered with the steps of their mechanisms, 4, 5 and 10, not in step 1 (maintainer; D11) |
+| 2026-12-15 | The half clock confirmed as proposed, SameBoy's split; the PPU's lone tick waits for step 13 (maintainer; D6) |
 
 ## Evidence
 
