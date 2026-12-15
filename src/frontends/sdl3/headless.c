@@ -63,7 +63,7 @@
  * does not tell, are refused with --state.
  *
  * --rom2 names the ROM of a second console, joined to the first by a
- * cable (loop/loop.h, gbf_pair; docs/research/phase-14.md, D6, D7, D9,
+ * cable (loop/pair.h, gbf_pair; docs/research/phase-14.md, D6, D7, D9,
  * "Step 4 as built"). --boot-rom, --model and --input after it are the
  * second console's, as in gb-romtest; the budget is the run's. The two
  * run under the link library's session, the console that is behind one
