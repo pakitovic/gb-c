@@ -199,6 +199,25 @@ gb_persist_status gb_persist_state_path(const char *rom_path, const char *dir,
     return save_path(rom_path, dir, ext, sizeof ext, out, out_size);
 }
 
+gb_persist_status gb_persist_second_sav_path(const char *rom_path,
+                                             const char *dir, char *out,
+                                             size_t out_size)
+{
+    return save_path(rom_path, dir, ".sa2", sizeof ".sa2", out, out_size);
+}
+
+gb_persist_status gb_persist_second_state_path(const char *rom_path,
+                                               const char *dir, unsigned slot,
+                                               char *out, size_t out_size)
+{
+    char ext[] = ".sa2.s0";
+
+    if (slot > 9u)
+        return GB_PERSIST_INVALID_ARGUMENT;
+    ext[6] = (char)('0' + slot);
+    return save_path(rom_path, dir, ext, sizeof ext, out, out_size);
+}
+
 gb_persist_status gb_persist_read_file(const char *path, uint8_t *buffer,
                                        size_t capacity, size_t *size)
 {

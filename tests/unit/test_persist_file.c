@@ -95,6 +95,44 @@ static void test_state_names(gbt_ctx *t)
                      == GB_PERSIST_INVALID_ARGUMENT);
 }
 
+/* The files of a second console that runs the ROM file the first one
+ * runs: its game in mGBA's name for another player's save (src/platform/
+ * qt/Window.cpp, ".sa%1"), and its slots in that name with .s0 to .s9
+ * added (docs/research/phase-14.md, the addendum of D12, A8). */
+static void test_second_console_names(gbt_ctx *t)
+{
+    char out[32];
+
+    GBT_CHECK(
+        t, gb_persist_second_sav_path("roms/Tetris.gb", NULL, out, sizeof out)
+               == GB_PERSIST_OK);
+    GBT_CHECK(t, strcmp(out, "roms/Tetris.sa2") == 0);
+    GBT_CHECK(t, gb_persist_second_sav_path("roms/Tetris.gb", "saves", out,
+                                            sizeof out)
+                     == GB_PERSIST_OK);
+    GBT_CHECK(t, strcmp(out, "saves/Tetris.sa2") == 0);
+    GBT_CHECK(t, gb_persist_second_state_path("roms/Tetris.gb", NULL, 0, out,
+                                              sizeof out)
+                     == GB_PERSIST_OK);
+    GBT_CHECK(t, strcmp(out, "roms/Tetris.sa2.s0") == 0);
+    GBT_CHECK(t, gb_persist_second_state_path("roms/Tetris.gb", "saves/", 9,
+                                              out, sizeof out)
+                     == GB_PERSIST_OK);
+    GBT_CHECK(t, strcmp(out, "saves/Tetris.sa2.s9") == 0);
+    /* "roms/Tetris.sa2.s3" is 18 characters and its null. */
+    GBT_CHECK(t,
+              gb_persist_second_state_path("roms/Tetris.gb", NULL, 3, out, 19u)
+                  == GB_PERSIST_OK);
+    GBT_CHECK(t,
+              gb_persist_second_state_path("roms/Tetris.gb", NULL, 3, out, 18u)
+                  == GB_PERSIST_TOO_LARGE);
+    GBT_CHECK(t, gb_persist_second_state_path("roms/Tetris.gb", NULL, 10, out,
+                                              sizeof out)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+    GBT_CHECK(t, gb_persist_second_sav_path("roms/", NULL, out, sizeof out)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+}
+
 static void test_write_then_read(gbt_ctx *t)
 {
     uint8_t data[1000];
@@ -320,6 +358,7 @@ int main(void)
         {"save names", test_save_names},
         {"save name must fit", test_save_name_must_fit},
         {"state names", test_state_names},
+        {"second console names", test_second_console_names},
         {"write then read", test_write_then_read},
         {"overwrite replaces and leaves no temporary",
          test_overwrite_replaces_and_leaves_no_temporary},
