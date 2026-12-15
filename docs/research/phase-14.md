@@ -1015,3 +1015,140 @@ frame of its own ends, which costs one frame of the first console's
 digests and is kept, since it holds wherever a state is taken; and the
 24 clocks of the longest step are a fact of the DMG's CPU held in the
 link library, to be checked again when phase 15 adds double speed.
+
+## Step 4b as built: an SGB2 with its host in a session
+
+Step 3's review (S1) found that an SGB2 with its host could not sit in a
+session: the Super Game Boy library holds the console's CPU for its
+first 106 frames (`gb_sgb_holds_cpu()`; `docs/research/phase-13.md`,
+D20), a host runs no instruction of it meanwhile, and `gb_link_step()`
+always runs one. Step 4 refused the linked SGB2 wherever a host was
+needed. This step counts those frames in the session and lifts the
+refusals.
+
+**What SameBoy does.** While its HLE's counter is below 96,
+`GB_run()` runs the display for 228 of its ticks, adds them to the
+console's time and returns them, with no instruction run and no timer,
+serial port or APU advanced (`Core/gb.c:1197-1210`). 228 ticks are 114
+clocks; a frame's 70,224 clocks are exactly 616 of them, and the 106
+frames 65,296 calls, 7,443,744 clocks. Its frontends' rule (D7) sees
+each call as one step of that console, so the other console runs about
+114 clocks of instructions between two of them, and the first
+instruction of the SGB2 is fetched with the DMG at that same time.
+
+**The call** (`gb_link_hold()`, `include/gb/gb_link.h`,
+`src/link/link.c`). A host that holds a console's CPU calls it in place
+of `gb_link_step()` when that console is the one that runs next. It
+counts `GB_LINK_HELD_CLOCKS`, 114, for it, moves the lead by as much,
+runs nothing, and returns nonzero when 70,224 held clocks, 616 calls,
+complete a frame of that console, which the host then counts as it
+counts a frame it runs no core for (`gb_sgb_frame()`). The link keeps
+the clocks each console has been held for in its frame in progress
+(`held[2]`). The lead now runs from -114 to 113: a held step is longer
+than a core's longest instruction.
+
+**The cable's block is version 2**, 15 bytes: the version, the two
+bits, the lead and each console's held clocks, every number in four
+bytes, low first. A load refuses step 4's version 1, a lead past one
+held step, and held clocks that reach a frame or are no whole number of
+held steps. Without the held clocks a session cut during the 106 frames
+would come back with the held console's frames ending elsewhere. The
+seven committed digests of step 4's sessions changed with the block,
+and only they: a single console's state and digests are untouched.
+
+Where the held clocks live was put to the maintainer with three
+choices: the link library, as built; the Super Game Boy library, whose
+`start.c` and `state.c` have no line to spare (299 of 300, 150 of 150)
+and whose four committed digests would change; or outside any state,
+with no save of a session during its first 106 frames. The link library
+is the proposal this step builds, to be confirmed.
+
+**The hosts.**
+
+- `gb-romtest --rom2` gives an SGB2 its host with `--hashes`,
+  `--state-every` or `--state-sha256`, as it does an SGB alone. The 106
+  frames pass turn by turn in the session, each ending as a frame of
+  the host's with its picture hashed, and stay outside the console's
+  budget, as for an SGB alone. A cut and the session's digest take each
+  console's state, its core's and then its host's, and then the cable's
+  block; `--state-every` now counts turns, an instruction or a hold.
+- `gbf_pair_init()` joins an SGB2. `gbf_pair_step()` takes a held
+  console's turn with `gb_link_hold()`, with no boundary hook, moves the
+  loop's timeline by the 114 clocks and ends the frame the call
+  reports, as `gbf_loop_frame()` ends a held frame of a console alone.
+  `gbf_pair_load_state()` takes each console's host block.
+- `gb-headless --rom2` links an SGB2: its file in the session is the one
+  an SGB2 alone saves, the host's block after the core's, and its
+  frames' digests take the host's picture.
+- `sameboy-compare link --host yes` puts SameBoy's own SGB2, with its
+  HLE, on the left and gb-c's core under the library on the right, in
+  place of the two cores with no host that step 3 compares.
+
+**Tests.**
+
+- `tests/unit/test_link.c`: a hold counts 114 clocks for the console
+  that runs next and runs no instruction of either; a held frame ends at
+  every 616th hold, counted apart for each console; and the block's 15
+  bytes, its load and its refusals, version 1 among them.
+- `tests/frontend/test_loop.c`: a pair holds an SGB2 for 106 frames,
+  each handed to its host with its picture, while the DMG runs 7,443,744
+  clocks less a held step at most, and then trades a byte with it; a
+  session saved 50 frames and 200 turns into the hold and loaded into
+  another pair ends the hold 56 frames later, as the first, and both
+  run on to the same cores and cable; a host's block for a console with
+  no host, or none for the SGB2, is refused. An SGB on the NTSC or PAL
+  clock stays refused.
+- `sameboy_link_halt@sgb2-host+dmg-b` (`tests/sameboy-compare/
+  link.cmake`), with its self and cable tests: `link-halt` from power-on
+  with both boot ROMs, 2,230,000 entries of each console, no divergence.
+  The SGB2's first entry has a CY of 7,443,748 on both sides.
+- `link-session-halt@dmg-b+sgb2` (`tests/roms/link.cmake`): `link-halt`
+  with the SGB2 as the master, 12 frames of each console's own, cut
+  every 997 turns: 2,093 cuts all along the hold and the bytes after it,
+  11 of them with a byte in flight.
+  The headless mode saves its file at the DMG-B's fifth frame, inside
+  the hold, and a new process runs on from it to the same digests.
+
+Each piece was changed in turn and a test turned red: the lead not
+moved by a hold, the frame ended one hold late, the lead moved by 110
+for a hold
+(the comparison with SameBoy); the held clocks not saved or not loaded,
+the timeline not moved, the host's block left out of the session's
+file, a host's frame at every hold, and the held clocks left out of the
+gb-c side's CY. Every test registered before this step keeps its
+verdict (preset `release` with the SameBoy comparisons, 3,644 of
+3,644).
+
+**One comparison the SGB2's pair leaves out.** The library's state
+holds the phases of its start's jingle (`docs/research/sgb-start.md`,
+D6), which move with every sample a host renders. The headless mode
+renders them and `gb-romtest` plays no sound, and a process started
+from a file renders from another point of its resampler, so the
+session's state where the run ends differs between the three in those
+bytes alone: with the jingle not rendered the three digests are equal
+(checked by hand). For this pair the test compares every frame's
+digest, the host's picture with it, and `gb-romtest`'s own states, cut
+and uncut, against the committed digest, and leaves out the two
+comparisons of the headless mode's state (`HOST`,
+`tests/cmake/linked_session.cmake`). It is not a difference from
+SameBoy, which keeps its jingle's state outside any save state.
+
+**The gate.** The fourth criterion, an SGB2 linked to a DMG against
+SameBoy's, was met by step 3 for the SGB2 with no host; this step adds
+the console as the player runs it, with its host.
+
+**Budgets.** The link library 313 of 400; the persistence codecs and
+the Super Game Boy library untouched. The SDL3 frontend has 7,193 lines
+against its indicative 7,000 (7,149 before this step).
+
+**Differences from SameBoy.** None of kind (b). Two of kind (a),
+internal to how SameBoy counts:
+
+- SameBoy counts the held frames in the console's own time and runs its
+  display through them; gb-c's core is not run at all, its clock stays
+  at 0 through the hold, and the session and the host count the time.
+  The LCD is off through the hold on both, nothing but the display
+  advances in SameBoy, and the traces agree from power-on with the held
+  clocks added to gb-c's CY by the bench.
+- The held clocks within a frame are part of a session's state here;
+  SameBoy's frontends keep no session state at all (step 4).
