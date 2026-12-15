@@ -539,7 +539,31 @@ int gbf_pad_trigger(unsigned char *pressed, int value)
     return 1;
 }
 
-unsigned gbf_pad_player(unsigned pad, unsigned players)
+unsigned gbf_player_of(const uint8_t control[GBF_PLAYERS], unsigned device,
+                       int linked, unsigned focus, unsigned sgb_players)
 {
-    return pad < players ? pad : 0u;
+    unsigned named = device == 0u ? (unsigned)GBF_CONTROL_KEYBOARD
+                                  : (unsigned)GBF_CONTROL_PAD1 + device - 1u;
+    unsigned p;
+
+    for (p = 0; p < GBF_PLAYERS; p++)
+        if (control[p] == named)
+            return p;
+    if (linked)
+        return device == 2u ? 1u : focus & 1u;
+    return device >= 2u && device <= sgb_players ? device - 1u : 0u;
+}
+
+unsigned gbf_player_console(unsigned player, int linked, unsigned sgb_console)
+{
+    if (!linked)
+        return 0u;
+    return player < 2u ? player : sgb_console & 1u;
+}
+
+unsigned gbf_player_controller(unsigned player, int linked)
+{
+    if (!linked)
+        return player;
+    return player < 2u ? 0u : player - 1u;
 }

@@ -130,6 +130,9 @@ typedef struct gbs_options {
     gbs_key keys[GBS_ACTION_COUNT];
     int pad[GBS_ACTION_COUNT]; /* a control (GBS_PAD_*), or GBS_PAD_NONE */
     gbs_directions directions;
+    /* What plays each player, GBF_CONTROL_* (../loop/menu.h;
+     * docs/research/phase-14.md, the addendum of D12, A7). */
+    uint8_t player[GBF_PLAYERS];
     unsigned rumble; /* 0 off, 1 weak, 2 strong (D24) */
     unsigned scale;  /* window scale, 1-8 */
     gbf_palette_id palette;
@@ -198,8 +201,9 @@ typedef struct gbs_app {
     uint8_t held_key[GBS_ACTION_COUNT];
     uint8_t held_pad[GBS_ACTION_COUNT];
     /* GB_BUTTON_* bits each gamepad holds, by its slot in pads, and its
-     * left stick's directions: a slot is a controller of an SGB game
-     * that reads several (gbs_input_buttons()). */
+     * left stick's directions, kept by the first console for both
+     * (GBS_FIRST()): the players' setting says whose they are
+     * (gbs_input_buttons()). */
     uint8_t pad_buttons[GBS_MAX_PADS];
     uint8_t pad_stick[GBS_MAX_PADS];
     unsigned char trigger[2]; /* the triggers pressed (gbf_pad_trigger) */
@@ -279,11 +283,11 @@ void gbs_audio_push(void *user, const int16_t *samples, size_t frames);
 
 /* input.c */
 void gbs_input_event(gbs_app *app, const SDL_Event *e);
-/* The buttons held for controller player: 0 is the keyboard and the
- * first gamepad; 1 to 3 are the second to fourth gamepads while an SGB
- * game reads that many controllers, which otherwise play as the first
- * (gbf_pad_player(); docs/research/phase-13.md, D23). */
-uint8_t gbs_input_buttons(const gbs_app *app, unsigned player);
+/* The buttons held for controller 0 to 3 of app's console: those of
+ * every device, the keyboard and the gamepads, that plays the player
+ * who sits there (gbf_player_of(), ../loop/menu.h; the "Player N"
+ * settings, docs/research/phase-14.md, the addendum of D12, A7). */
+uint8_t gbs_input_buttons(const gbs_app *app, unsigned controller);
 void gbs_input_rumble(void *user, uint32_t share);
 void gbs_input_quit(gbs_app *app);
 /* GBS_MOD_* of SDL's modifiers. */

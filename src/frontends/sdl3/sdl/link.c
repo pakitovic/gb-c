@@ -49,7 +49,8 @@ void gbs_link_settings(gbs_app *app)
     *peer->settings = *app->settings;
     peer->options = app->options;
     /* Its volume and mute stay its own, in its copy of the settings
-     * too, which its menu shows; the file holds the last one set. */
+     * too, which its menu shows; the file holds the first console's
+     * (gbs_config_save()). */
     peer->options.volume = old.volume;
     peer->options.mute = old.mute;
     (void)gbf_settings_set_int(peer->settings, "volume", (long)old.volume);
@@ -92,6 +93,11 @@ int gbs_link_open(gbs_app *first, const char *path)
     second->console = 1;
     *second->settings = *first->settings;
     second->options = first->options;
+    /* Two consoles sounding at once tire the ear: the second window
+     * starts silent, its mute hotkey away from sounding (the
+     * maintainer's decision, 2026-12-15; A3). */
+    second->options.mute = 1;
+    (void)gbf_settings_set_int(second->settings, "mute", 1);
     memcpy(second->settings_path, first->settings_path,
            sizeof second->settings_path);
     second->open_event = first->open_event;
@@ -119,7 +125,7 @@ int gbs_link_open(gbs_app *first, const char *path)
     if (first->menu.open)
         gbs_menu_close(first);
     gbs_message(first, "Link cable\nplugged");
-    gbs_message(second, "Link cable\nplugged");
+    gbs_message(second, "Link cable\nplugged\nSound off");
     return 0;
 
 failed:

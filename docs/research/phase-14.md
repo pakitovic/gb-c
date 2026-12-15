@@ -567,6 +567,7 @@ run (D6).
 | 2026-12-15 | Addendum of D12, A1: the SDL3 frontend's budget is split by what the code is for before its figure is raised: the headless mode a row of 1,200 lines, the linked pair a file and a row of 500, the player stays at 7,000 | Maintainer |
 | 2026-12-15 | A2: the second console is opened from the menu ("Link cable", with the dialog for its ROM) and from the command line (`--link ROM2`) | Maintainer |
 | 2026-12-15 | A3: both consoles sound, each window with its own audio stream and its own mute, as SameBoy's; console 1 paces the session | Maintainer |
+| 2026-12-15 | A3, amended after the maintainer's first trial: the second window starts muted and says so, the mute hotkey turns its sound on | Maintainer |
 | 2026-12-15 | A4: pause and fast forward are the session's; a reset is the focused console's alone, the cable stays plugged, and an SGB2's held clocks are cleared | Maintainer |
 | 2026-12-15 | A5: no rewind while the cable is plugged, as SameBoy's | Maintainer |
 | 2026-12-15 | A6: the slots are each console's own, as SameBoy's: a window saves and loads its console alone | Maintainer |
@@ -1245,7 +1246,12 @@ question and are the maintainer's to change.
 
 Each window has its own audio stream and the system mixes them, as
 SameBoy's two audio clients. The mute hotkey, the volume and the channel
-switches act on the focused window's console. Console 1's stream paces
+switches act on the focused window's console. The second window starts
+silent, since two consoles sounding at once proved tiring on the
+maintainer's machine, and while the cable is plugged a silent window
+shows "MUTE" in its corner (maintainer's decisions, 2026-12-15; a
+difference from SameBoy of kind (a), its frontend's choice). Console 1's
+stream paces
 the session: the pair runs turns until console 1's queue holds its
 target, as `gbf_loop_pace()` does for a console alone, and console 2,
 which the session keeps beside it, is never paced by its own queue, as
@@ -1494,3 +1500,83 @@ of them); the linked pair 283 of 500; the headless mode unchanged.
 **Differences from SameBoy.** None of kind (b). Of kind (a): SameBoy
 joins two documents and either may be closed; here the first window is
 the player and closing it quits.
+
+## Step 5d as built: the players' setting
+
+- **The rule** has no SDL (`loop/menu.c`, `test_menu`):
+  `gbf_player_of()` says which player a device plays, the keyboard or
+  one of four gamepads, and `gbf_player_console()` with
+  `gbf_player_controller()` where that player sits. It replaces phase
+  13's `gbf_pad_player()`, whose rule is its "Auto" with no cable, with
+  the same checks.
+- **Auto with the cable** (A7): the keyboard and the first gamepad play
+  the console whose window has the focus; the second gamepad always
+  plays console 2, also when console 1 is an SGB2 whose game reads
+  several controllers; the third and fourth follow the focus
+  (maintainer's decision, 2026-12-15).
+- **A device named for a player** plays it whatever the focus and the
+  game, and no longer plays by Auto. With no cable a player is the
+  controller of its number, so a device named for a player the game does
+  not read plays nothing. With the cable, players 1 and 2 are the two
+  consoles and players 3 and 4 the second and third controllers of the
+  console that is an SGB2, the only way to them while linked; its
+  fourth controller has no player then. With two SGB2s they are the
+  first console's, and the second's are out of reach (the review of
+  PR #248, N2).
+- **Devices that play the same player have their buttons combined**, as
+  every gamepad has played a one-player game since phase 9 (maintainer's
+  decision, 2026-12-15).
+- **The player**: `player.1` to `player.4` in the settings file (`auto`,
+  `keyboard`, `pad1` to `pad4`), a "Players" page under "Options", and
+  `gbs_input_buttons()`, which asks the rule for each device. The first
+  console keeps what the gamepads hold for both; the keyboard's keys
+  still reach the window with the focus, whoever they play. The hotkeys
+  and the menu always act on the focused window.
+- **Rumble**: a console's motor shakes the gamepads that play it by the
+  same rule (`gbs_input_rumble()`), every gamepad with no cable, as
+  before; step 5c shook them all for either console (the review of
+  PR #247, N1). A difference of kind (a): SameBoy's frontends shake the
+  gamepad of the one console they run.
+
+- **A change of focus lets go what the gamepads hold**, for every
+  player, while two windows are open: the gamepads' events follow the
+  focus, and a release that reaches the other window may not count,
+  since each window has its own trigger state and an open menu takes
+  the event (the review of PR #248, B1, read from the code and not
+  reproduced). The buttons are pressed again to count, as before step
+  5d.
+- **The second window's sound** (A3, amended): it starts muted, says
+  "Sound off" beside "Link cable plugged", and a muted window shows
+  "MUTE" while the cable is plugged, after the pause's and the fast
+  forward's marks (`sdl/link.c`, `sdl/video.c`). The settings file
+  takes the first console's volume and mute alone, whichever window's
+  menu writes it (`gbs_config_save()`), so the second window's silence
+  never reaches the next start.
+
+**Budgets.** The player 6,714 of its indicative 7,000.
+
+### The maintainer's checklist for the second part
+
+On the maintainer's machine, with `gb-c` built from `main`:
+
+1. `gb-c tetris.gb`, menu, "Link cable", the same ROM: a second window
+   opens, titled "(link)", silent and marked "MUTE"; its mute hotkey
+   makes both consoles sound. The player started again alone sounds.
+2. Each window plays with the keyboard while it has the focus; with two
+   gamepads, the second plays the second window whatever the focus.
+3. A two-player game of Tetris starts and both windows play it.
+4. Pause from either window shows "PAUSE" in both; fast forward speeds
+   both; the rewind hotkey says there is none.
+5. Reset in one window restarts that console alone.
+6. A slot saved and loaded in the second window: `tetris.sa2.s0` beside
+   the ROM, and the first window's game is untouched.
+7. "Players", "Player 2" set to "Keyboard": the keyboard plays the
+   second window with the focus on the first.
+8. Closing the second window leaves the first running, with its rewind
+   back. "Link cable" again, then quitting from the first window, ends
+   both.
+9. `gb-c "Pokemon Roja.gb" --link "Pokemon Azul.gb"`, each with its
+   `.sav` at the Cable Club: a trade, each window showing the Pokémon
+   the other sent, and both `.sav` files written.
+10. With "Model" set to "Super Game Boy (NTSC)", "Link cable" is refused
+    with a message; with "Super Game Boy 2", it links.

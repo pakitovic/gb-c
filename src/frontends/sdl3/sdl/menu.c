@@ -75,6 +75,7 @@ enum {
     PAGE_EMULATION,
     PAGE_KEYBOARD,
     PAGE_GAMEPAD,
+    PAGE_PLAYERS,
     PAGE_DEBUG,
     PAGE_SAVE_STATE,
     PAGE_LOAD_STATE,
@@ -171,7 +172,26 @@ static const gbf_menu_item recent_items[] = {
 static const gbf_menu_item options_items[] = {
     PAGE("Video", PAGE_VIDEO),         PAGE("Sound", PAGE_SOUND),
     PAGE("Emulation", PAGE_EMULATION), PAGE("Keyboard", PAGE_KEYBOARD),
-    PAGE("Gamepad", PAGE_GAMEPAD),
+    PAGE("Gamepad", PAGE_GAMEPAD),     PAGE("Players", PAGE_PLAYERS),
+};
+
+/* What plays each player: a linked console, or a controller of a Super
+ * Game Boy game that reads several (../loop/menu.h;
+ * docs/research/phase-14.md, the addendum of D12, A7). */
+static const char *const control_values[] = {"auto", "keyboard", "pad1",
+                                             "pad2", "pad3",     "pad4"};
+static const char *const control_names[] = {
+    "Auto", "Keyboard", "Gamepad 1", "Gamepad 2", "Gamepad 3", "Gamepad 4"};
+_Static_assert(SDL_arraysize(control_values)
+                       == (size_t)GBF_CONTROL_PAD1 + GBS_MAX_PADS
+                   && SDL_arraysize(control_names)
+                          == SDL_arraysize(control_values),
+               "a row for every control a player can have");
+static const gbf_menu_item players_items[] = {
+    CHOICE("Player 1", "player.1", control_values, control_names, 0),
+    CHOICE("Player 2", "player.2", control_values, control_names, 0),
+    CHOICE("Player 3", "player.3", control_values, control_names, 0),
+    CHOICE("Player 4", "player.4", control_values, control_names, 0),
 };
 
 static const gbf_menu_item video_items[] = {
@@ -345,6 +365,7 @@ static const gbf_menu_page pages[PAGE_COUNT] = {
     PAGE_OF("Emulation", emulation_items),
     PAGE_OF("Keyboard", keyboard_items),
     PAGE_OF("Gamepad", gamepad_items),
+    PAGE_OF("Players", players_items),
     PAGE_OF("Debug", debug_items),
     PAGE_OF("Save state", save_state_items),
     PAGE_OF("Load state", load_state_items),

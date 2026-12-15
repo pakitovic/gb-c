@@ -172,6 +172,10 @@ static const char *current_text(const gbs_app *app)
         return "<<REW";
     if (GBS_FIRST(app)->fast)
         return "FF>>";
+    /* With two windows, which one is silent stays in sight (the
+     * maintainer's decision, 2026-12-15; A3). */
+    if (app->pair != NULL && app->options.mute)
+        return "MUTE";
     return NULL;
 }
 

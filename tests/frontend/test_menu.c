@@ -839,18 +839,88 @@ static void test_pad_trigger_hysteresis(gbt_ctx *t)
     GBT_CHECK(t, !gbf_pad_trigger(&pressed, 0) && !pressed);
 }
 
-/* A gamepad past the first plays as its own controller only while the
- * SGB game reads that many (docs/research/phase-13.md, D23). */
-static void test_pad_player(gbt_ctx *t)
+/* The players' setting (docs/research/phase-14.md, the addendum of D12,
+ * A7). Devices: 0 the keyboard, 1 to 4 the gamepads. */
+static const uint8_t all_auto[GBF_PLAYERS] = {
+    GBF_CONTROL_AUTO, GBF_CONTROL_AUTO, GBF_CONTROL_AUTO, GBF_CONTROL_AUTO};
+
+/* Auto with no cable is phase 13's rule: a gamepad past the first plays
+ * as its own controller only while the SGB game reads that many (D23). */
+static void test_auto_alone_is_the_sgb_rule(gbt_ctx *t)
 {
     unsigned pad;
 
+    GBT_CHECK(t, gbf_player_of(all_auto, 0, 0, 0, 4) == 0u);
     for (pad = 0; pad < 4u; pad++) {
-        GBT_CHECK(t, gbf_pad_player(pad, 1) == 0u);
-        GBT_CHECK(t, gbf_pad_player(pad, 2) == (pad < 2u ? pad : 0u));
-        GBT_CHECK(t, gbf_pad_player(pad, 4) == pad);
+        GBT_CHECK(t, gbf_player_of(all_auto, pad + 1u, 0, 0, 1) == 0u);
+        GBT_CHECK(t, gbf_player_of(all_auto, pad + 1u, 0, 0, 2)
+                         == (pad < 2u ? pad : 0u));
+        GBT_CHECK(t, gbf_player_of(all_auto, pad + 1u, 0, 0, 4) == pad);
     }
-    GBT_CHECK(t, gbf_pad_player(3, 0) == 0u);
+    GBT_CHECK(t, gbf_player_of(all_auto, 4, 0, 0, 0) == 0u);
+    /* The focus means nothing with one console. */
+    GBT_CHECK(t, gbf_player_of(all_auto, 0, 0, 1, 1) == 0u);
+}
+
+/* Auto with the cable: the keyboard and the first gamepad play the
+ * focused console; the second gamepad always console 2, also when an
+ * SGB2's game reads several controllers (the maintainer's decision,
+ * 2026-12-15); the third and fourth follow the focus. */
+static void test_auto_linked_follows_the_focus(gbt_ctx *t)
+{
+    unsigned focus, players;
+
+    for (focus = 0; focus < 2u; focus++) {
+        for (players = 1; players <= 4u; players *= 2u) {
+            GBT_CHECK(t,
+                      gbf_player_of(all_auto, 0, 1, focus, players) == focus);
+            GBT_CHECK(t,
+                      gbf_player_of(all_auto, 1, 1, focus, players) == focus);
+            GBT_CHECK(t, gbf_player_of(all_auto, 2, 1, focus, players) == 1u);
+            GBT_CHECK(t,
+                      gbf_player_of(all_auto, 3, 1, focus, players) == focus);
+            GBT_CHECK(t,
+                      gbf_player_of(all_auto, 4, 1, focus, players) == focus);
+        }
+    }
+}
+
+/* A device named for a player plays it whatever the focus and the
+ * game, and no longer plays by Auto; the others still do. Named for two
+ * players, it plays the first. */
+static void test_a_named_device_plays_its_player(gbt_ctx *t)
+{
+    uint8_t control[GBF_PLAYERS] = {GBF_CONTROL_AUTO, GBF_CONTROL_KEYBOARD,
+                                    GBF_CONTROL_AUTO, GBF_CONTROL_PAD1 + 1};
+
+    GBT_CHECK(t, gbf_player_of(control, 0, 1, 0, 1) == 1u);
+    GBT_CHECK(t, gbf_player_of(control, 0, 0, 0, 1) == 1u);
+    GBT_CHECK(t, gbf_player_of(control, 2, 1, 0, 1) == 3u);
+    GBT_CHECK(t, gbf_player_of(control, 1, 1, 0, 1) == 0u);
+    GBT_CHECK(t, gbf_player_of(control, 1, 1, 1, 1) == 1u);
+    control[0] = GBF_CONTROL_KEYBOARD;
+    GBT_CHECK(t, gbf_player_of(control, 0, 1, 1, 1) == 0u);
+}
+
+/* Where a player sits: alone, at the controller of its number; with
+ * the cable, players 1 and 2 at the two consoles, and 3 and 4 at the
+ * second and third controllers of the console that is an SGB2. */
+static void test_player_seats(gbt_ctx *t)
+{
+    unsigned p;
+
+    for (p = 0; p < GBF_PLAYERS; p++) {
+        GBT_CHECK(t, gbf_player_console(p, 0, 1) == 0u);
+        GBT_CHECK(t, gbf_player_controller(p, 0) == p);
+    }
+    GBT_CHECK(t, gbf_player_console(0, 1, 1) == 0u);
+    GBT_CHECK(t, gbf_player_console(1, 1, 0) == 1u);
+    GBT_CHECK(t, gbf_player_console(2, 1, 0) == 0u);
+    GBT_CHECK(t, gbf_player_console(3, 1, 1) == 1u);
+    GBT_CHECK(t, gbf_player_controller(0, 1) == 0u);
+    GBT_CHECK(t, gbf_player_controller(1, 1) == 0u);
+    GBT_CHECK(t, gbf_player_controller(2, 1) == 1u);
+    GBT_CHECK(t, gbf_player_controller(3, 1) == 2u);
 }
 
 int main(void)
@@ -882,8 +952,12 @@ int main(void)
         {"pad select clears", test_pad_select_clears},
         {"selected key", test_selected_key},
         {"pad trigger hysteresis", test_pad_trigger_hysteresis},
-        {"gamepads play as the SGB's controllers (phase 13, D23)",
-         test_pad_player},
+        {"auto alone is the SGB's rule (phase 13, D23)",
+         test_auto_alone_is_the_sgb_rule},
+        {"auto linked follows the focus", test_auto_linked_follows_the_focus},
+        {"a named device plays its player",
+         test_a_named_device_plays_its_player},
+        {"player seats", test_player_seats},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }
