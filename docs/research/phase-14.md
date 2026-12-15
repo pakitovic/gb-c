@@ -1520,7 +1520,9 @@ the player and closing it quits.
   not read plays nothing. With the cable, players 1 and 2 are the two
   consoles and players 3 and 4 the second and third controllers of the
   console that is an SGB2, the only way to them while linked; its
-  fourth controller has no player then.
+  fourth controller has no player then. With two SGB2s they are the
+  first console's, and the second's are out of reach (the review of
+  PR #248, N2).
 - **Devices that play the same player have their buttons combined**, as
   every gamepad has played a one-player game since phase 9 (maintainer's
   decision, 2026-12-15).
@@ -1536,6 +1538,13 @@ the player and closing it quits.
   PR #247, N1). A difference of kind (a): SameBoy's frontends shake the
   gamepad of the one console they run.
 
+- **A change of focus lets go what the gamepads hold**, for every
+  player, while two windows are open: the gamepads' events follow the
+  focus, and a release that reaches the other window may not count,
+  since each window has its own trigger state and an open menu takes
+  the event (the review of PR #248, B1, read from the code and not
+  reproduced). The buttons are pressed again to count, as before step
+  5d.
 - **The second window's sound** (A3, amended): it starts muted, says
   "Sound off" beside "Link cable plugged", and a muted window shows
   "MUTE" while the cable is plugged, after the pause's and the fast
@@ -1544,7 +1553,7 @@ the player and closing it quits.
   menu writes it (`gbs_config_save()`), so the second window's silence
   never reaches the next start.
 
-**Budgets.** The player 6,696 of its indicative 7,000.
+**Budgets.** The player 6,714 of its indicative 7,000.
 
 ### The maintainer's checklist for the second part
 

@@ -182,6 +182,11 @@ static const char *const control_values[] = {"auto", "keyboard", "pad1",
                                              "pad2", "pad3",     "pad4"};
 static const char *const control_names[] = {
     "Auto", "Keyboard", "Gamepad 1", "Gamepad 2", "Gamepad 3", "Gamepad 4"};
+_Static_assert(SDL_arraysize(control_values)
+                       == (size_t)GBF_CONTROL_PAD1 + GBS_MAX_PADS
+                   && SDL_arraysize(control_names)
+                          == SDL_arraysize(control_values),
+               "a row for every control a player can have");
 static const gbf_menu_item players_items[] = {
     CHOICE("Player 1", "player.1", control_values, control_names, 0),
     CHOICE("Player 2", "player.2", control_values, control_names, 0),

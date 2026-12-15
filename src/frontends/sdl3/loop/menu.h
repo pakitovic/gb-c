@@ -252,7 +252,8 @@ unsigned gbf_player_of(const uint8_t control[GBF_PLAYERS], unsigned device,
 /* Where a player sits. With no cable, at the first console's controller
  * of its number. With the cable, players 1 and 2 at the first
  * controller of consoles 0 and 1, and players 3 and 4 at the second and
- * third controllers of sgb_console, the console that is an SGB2: the
+ * third controllers of sgb_console, the console that is an SGB2 (the
+ * first when both are, so the second's are then out of reach): the
  * only way to them while linked. */
 unsigned gbf_player_console(unsigned player, int linked, unsigned sgb_console);
 unsigned gbf_player_controller(unsigned player, int linked);

@@ -474,11 +474,17 @@ void gbs_input_event(gbs_app *app, const SDL_Event *e)
                  (SDL_GamepadAxis)e->gaxis.axis, e->gaxis.value);
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
-        /* Keys released while the window is away never arrive; with a
-         * second window, a gamepad's hotkeys held go to it (main.c). */
+        /* Keys released while the window is away never arrive. With a
+         * second window the gamepads' events go to it (main.c), where a
+         * release may never be seen as one: its trigger state is its
+         * own, and its open menu takes the event. So what the gamepads
+         * hold is let go, for every player, and pressed again to count
+         * (review of PR #248, B1). */
         SDL_memset(app->held_key, 0, sizeof app->held_key);
-        if (app->peer != NULL)
-            SDL_memset(app->held_pad, 0, sizeof app->held_pad);
+        if (app->peer != NULL) {
+            release_pads(app);
+            SDL_memset(app->trigger, 0, sizeof app->trigger);
+        }
         update_held(app);
         break;
     default:
@@ -512,6 +518,9 @@ static unsigned device_seat(const gbs_app *first, unsigned device,
     *controller = gbf_player_controller(player, linked);
     return gbf_player_console(player, linked, sgb_console);
 }
+
+_Static_assert(GBF_DEVICES == GBS_MAX_PADS + 1u,
+               "a device is the keyboard or one of the gamepads");
 
 uint8_t gbs_input_buttons(const gbs_app *app, unsigned controller)
 {

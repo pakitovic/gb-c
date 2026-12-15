@@ -159,6 +159,9 @@ static const char *const direction_names[3] = {"dpad", "stick", "both"};
 /* In GBF_CONTROL_* order (../loop/menu.h). */
 static const char *const control_names[6] = {"auto", "keyboard", "pad1",
                                              "pad2", "pad3",     "pad4"};
+_Static_assert(SDL_arraysize(control_names)
+                   == (size_t)GBF_CONTROL_PAD1 + GBS_MAX_PADS,
+               "a name for every control a player can have");
 static const char *const border_names[3] = {"off", "sgb", "always"};
 static const char *const fast_mode_names[2] = {"hold", "toggle"};
 
