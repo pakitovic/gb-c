@@ -743,7 +743,10 @@ of about 300 lines read off SameBoy's code, not from a measurement.
 - `cgb-acid-hell`.
 - wilbertpol's `-C` tests.
 - Three docboy families, named in step 1 after the first run on
-  SameBoy and shown to the maintainer before they are fixed.
+  SameBoy and shown to the maintainer before they are fixed:
+  `apu/ch4` (69 ROMs), `double_speed/hdma` (50) and
+  `double_speed/timers` (76), the maintainer's choice of 2026-12-15
+  ("Step 1 as built, third part").
 - D22's demos: Prehistorik Man, Demotronic and one video of each
   GBVideoPlayer.
 - The state round trip on a ROM outside the gate's list.
@@ -863,9 +866,9 @@ D11 was confirmed as proposed by the maintainer on 2026-12-15. Its
 table is registered in `tests/roms/cgb.cmake`, but for docboy's ROMs
 (the third part), Gambatte's (step 17) and MagenTests' (below): 825
 gate tests on the five models, each pending on the core's refusal of
-its model, and `cgb-acid-hell` held out (D25). Mooneye's tests with no suffix and
-AGE's and SameSuite's ROMs that already ran on a DMG take their CGB
-models where they were listed (`mooneye.cmake`, `age.cmake`,
+its model, and `cgb-acid-hell` held out (D25). Mooneye's tests with
+no suffix and AGE's and SameSuite's ROMs that already ran on a DMG take
+their CGB models where they were listed (`mooneye.cmake`, `age.cmake`,
 `same-suite.cmake`). `sameboy_frames_cgb-acid2@cgb-e` joins the pending
 comparisons.
 
@@ -903,7 +906,7 @@ CGB-E, from the E's boot ROM. The five and the four stay on the models
 their names give, for the steps of their mechanisms to read.
 
 MagenTests are in D11's table and are not registered in this step, a
-choice of this step for the maintainer to confirm: the release ships
+deferral the maintainer confirmed on 2026-12-15: the release ships
 no reference picture, only three in its README that the bench must
 convert by a written rule, and two ROMs have prose alone (topic 17),
 so their source and each rule are settled with the steps of their
@@ -946,6 +949,89 @@ were, for the maintainer to place:
 - The rows of suites D11 does not name: Ashiepaws' on the CGB-D,
   little-things-gb, mbc3-tester, rtc3test and nitro2k01's on the CGB.
 - MagenTests' rows, deferred as said above.
+
+### Step 1 as built, third part: docboy's CGB ROMs
+
+**The source (D20).** `gb_rom_source()` takes a third kind, a git
+repository at a pinned commit (`COMMIT`, with the directories the tests
+use as `PATHS`), fetched as SameBoy's sources are: by the full hash,
+so git checks every object against it, partial and sparse, so only the
+listed directories' files are downloaded. `gb_rom_source_pins_commit`
+tests it against a local repository: the pinned tree and not the tip,
+nothing of a directory left out, new `PATHS` fetched again, a
+directory the commit lacks fatal. `tests/roms/docboy-cgb.cmake`
+declares docboy's at `63fba7b`, on native builds only, with the
+directories of the families registered so far: each step adds its own.
+
+**The first run on SameBoy.** docboy's `tests/config/cgb.json` lists
+6,102 ROMs under `docboy/` judged by the result byte at `$FFF0`, once
+its 642 disabled entries, the 18 with inputs and the 118 judged by a
+picture are set apart. A throwaway program, not the bench, ran them on
+SameBoy's CGB-E (`ea667ad7`) from `cgbE_boot.bin`, each for at most
+1,424 frames; four of `double_speed/ppu` gave no result:
+
+| Family | Pass | Fail | Timeout |
+|---|---:|---:|---:|
+| `apu/ch1` | 1,113 | 21 | 0 |
+| `apu/ch2` | 26 | 0 | 0 |
+| `apu/ch3` | 109 | 0 | 0 |
+| `apu/ch4` | 69 | 0 | 0 |
+| `banks` | 2 | 0 | 0 |
+| `boot` | 65 | 3 | 0 |
+| `dma` | 41 | 0 | 0 |
+| `double_speed/apu` | 2,525 | 245 | 0 |
+| `double_speed/core` | 8 | 0 | 0 |
+| `double_speed/dma` | 9 | 5 | 0 |
+| `double_speed/hdma` | 46 | 4 | 0 |
+| `double_speed/interactive` | 51 | 11 | 0 |
+| `double_speed/interrupts` | 232 | 14 | 0 |
+| `double_speed/ppu` | 352 | 1 | 0 |
+| `double_speed/serial` | 4 | 0 | 0 |
+| `double_speed/timers` | 70 | 6 | 0 |
+| `hdma` | 506 | 134 | 0 |
+| `interrupts` | 27 | 0 | 0 |
+| `ir` | 0 | 1 | 0 |
+| `mbc/mbc7` | 12 | 0 | 5 |
+| `memory` | 20 | 13 | 0 |
+| `mode` | 6 | 0 | 0 |
+| `oam_bug` | 5 | 0 | 0 |
+| `ppu` | 279 | 36 | 0 |
+| `serial` | 17 | 0 | 0 |
+| `stat_write_bug` | 1 | 0 | 0 |
+| `undocumented` | 4 | 0 | 0 |
+| Total | 5,599 | 494 | 5 |
+
+The families with most failures are `double_speed/apu` (245 of 2,770)
+and `hdma` (134 of 640). On part of the double speed ROMs SameBoy
+reports an "odd mode" of the PPU or of the APU, the half-dot offset it
+does not model (`sm83_cpu.c:412-420`, read above); how many ROMs do it
+was not counted. docboy runs its ROMs with no boot ROM, and they are
+registered so; this run went through the boot ROM, so each step
+measures its families again with the bench before a failure is read as
+shared with SameBoy (D20).
+
+**The held-out families (D25).** Shown this table, the maintainer chose
+`apu/ch4`, `double_speed/hdma` and `double_speed/timers` (2026-12-15):
+three different mechanisms (the noise channel, HDMA in double speed
+and the timer in double speed), 195 ROMs of which SameBoy passes 185,
+about 3% of the suite, so the rest guides the steps. They are
+registered `held-out` on the CGB-E, disabled until the phase closes.
+The other families enter as gate tests with the step of their
+mechanism.
+
+The ten SameBoy fails, through the boot ROM, are
+`double_speed_hdma_remaining_length_{a,b}_scx{1,3}_round2` (4),
+`speed_switch_to_double_timers_tima_262khz_round{2,2b,6}`,
+`speed_switch_to_double_timers_tima_262khz_tma_reload_round{4,8}` and
+`speed_switch_to_single_timers_tima_262khz_round2`. At the closing the
+three families are measured again on SameBoy with no boot ROM, as the
+tests run, before a failure of gb-c is read as shared.
+
+`double_speed/timers` holds the four
+`speed_switch_to_double_duration_div_{a,b}_round{1,2}` ROMs, which time
+the switch's pause against `DIV`, where SameBoy and Pan Docs differ
+(M8). So step 12 measures the pause without them: with AGE's `spsw-*`,
+daid's ROMs and docboy's families outside the held-out list.
 
 ## The notes' topics, one by one
 
@@ -991,6 +1077,8 @@ were, for the maintainer to place:
 | 2026-12-15 | The CGB-E whole, then the other revisions, then the player and the games (maintainer; D29) |
 | 2026-12-15 | Colours in the bench confirmed as proposed (maintainer; D10) |
 | 2026-12-15 | The lists' models confirmed as proposed (maintainer; D11) |
+| 2026-12-15 | docboy's held-out families: `apu/ch4`, `double_speed/hdma` and `double_speed/timers` (maintainer; D25) |
+| 2026-12-15 | MagenTests' ROMs are registered with the steps of their mechanisms, 4, 5 and 10, not in step 1 (maintainer; D11) |
 
 ## Evidence
 

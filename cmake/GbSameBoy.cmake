@@ -13,7 +13,11 @@
 # and the listed directories are checked out, and only their file contents
 # are downloaded (a partial fetch, --filter=blob:none, with a sparse
 # checkout; git 2.25 or later): for a repository whose test data dwarfs
-# the sources a tool builds.
+# the sources a tool builds, or whose test ROMs a list uses a few
+# directories of (gb_rom_source(... COMMIT ...), cmake/GbRomSource.cmake).
+# A listed directory the commit does not hold is a typo and stops the
+# configure, and the marker holds the list beside the commit, so a tree
+# checked out for another list is fetched again.
 #
 # The commit is fetched by its full 40-character hash with `git fetch`, so
 # git itself verifies every object it receives against that hash: the tree
@@ -53,10 +57,14 @@ function(gb_fetch_git_commit name url commit dest result_var)
   endif()
 
   set(marker "${dest}/.gb-${name}")
+  set(wanted "${commit}")
+  if(arg_SPARSE)
+    string(APPEND wanted " ${arg_SPARSE}")
+  endif()
   if(EXISTS "${marker}")
     file(READ "${marker}" done)
     string(STRIP "${done}" done)
-    if(done STREQUAL commit)
+    if(done STREQUAL wanted)
       set(${result_var} OK PARENT_SCOPE)
       return()
     endif()
@@ -124,6 +132,14 @@ function(gb_fetch_git_commit name url commit dest result_var)
                         "expected ${commit}")
   endif()
 
-  file(WRITE "${marker}" "${commit}\n")
+  foreach(dir IN LISTS arg_SPARSE)
+    if(NOT IS_DIRECTORY "${dest}/${dir}")
+      file(REMOVE_RECURSE "${dest}")
+      message(FATAL_ERROR "gb_fetch_${name}: ${commit} of ${url} has no "
+                          "directory '${dir}'")
+    endif()
+  endforeach()
+
+  file(WRITE "${marker}" "${wanted}\n")
   set(${result_var} OK PARENT_SCOPE)
 endfunction()

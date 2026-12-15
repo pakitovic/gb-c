@@ -19,7 +19,7 @@ option(GB_RUN_HELD_OUT
 foreach(list pending models long sources bootroms blargg mooneye gbmicrotest
              acid shootout ashiepaws mealybug age same-suite wilbertpol docboy
              little-things-gb rtc3test gambatte mbc3-tester turtle-tests
-             nitro2k01 cgb frontend
+             nitro2k01 cgb docboy-cgb frontend
              state link)
   include("${CMAKE_CURRENT_SOURCE_DIR}/${list}.cmake")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
@@ -37,5 +37,17 @@ add_test(NAME gb_rom_source_verifies_sha256
           "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/gb_rom_source_test"
           "-DGENERATOR=${CMAKE_GENERATOR}"
           -P "${PROJECT_SOURCE_DIR}/tests/cmake/test_gb_rom_source.cmake")
+# A source pinned by a commit is fetched with git (phase-15.md, D20).
+find_package(Git QUIET)
+if(GIT_FOUND)
+  add_test(NAME gb_rom_source_pins_commit
+    COMMAND "${CMAKE_COMMAND}"
+            "-DGB_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
+            "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/gb_rom_source_commit_test"
+            "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+            -P "${PROJECT_SOURCE_DIR}/tests/cmake/test_gb_rom_source_commit.cmake")
+  set_tests_properties(gb_rom_source_pins_commit PROPERTIES
+    LABELS "phase15;romtest")
+endif()
 set_tests_properties(gb_rom_source_verifies_sha256 PROPERTIES
   LABELS "phase1;romtest")

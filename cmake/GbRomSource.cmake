@@ -4,6 +4,7 @@
 #   gb_rom_source(<name> URL <url>... SHA256 <hex>
 #                 PATHS <path>... | FILE <file name>)
 #   gb_rom_source(<name> URL <base url>... FILES <path> <hex>...)
+#   gb_rom_source(<name> URL <repository> COMMIT <hash> PATHS <dir>...)
 #
 # With PATHS the source is an archive. It is downloaded into
 # GB_ASSET_CACHE_DIR/archives, where it stays (the CI caches that
@@ -31,6 +32,17 @@
 # configure. The source is verified only when every file is; one
 # unreachable file makes it missing.
 #
+# With COMMIT the source is a git repository's tree at a pinned commit,
+# fetched by its full 40-character hash with `git fetch`, as SameBoy's
+# sources are (gb_fetch_git_commit(), cmake/GbSameBoy.cmake): git checks
+# every object it receives against that hash, so the commit pins every
+# file with no SHA-256 each. It is for a suite of thousands of ROMs
+# (docboy's CGB tests; docs/research/phase-15.md, D20). Only the listed
+# directories are checked out, and only their files downloaded, into
+# GB_ASSET_CACHE_DIR/git/<name>; a directory the commit does not hold is a
+# typo and stops the configure, and new PATHS fetch the tree again. It
+# takes one URL and no SHA256.
+#
 # Several URLs are mirrors of the same bytes, tried in order; only an
 # unreachable URL falls through to the next one (gb_fetch). With FILES they
 # are mirrors of the base URL.
@@ -49,12 +61,18 @@
 # GB_ASSET_CACHE_DIR, GB_ROM_DIR and GB_DOWNLOAD_ASSETS (ON when unset).
 
 include("${CMAKE_CURRENT_LIST_DIR}/GbFetch.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/GbSameBoy.cmake") # gb_fetch_git_commit()
 
 function(gb_rom_source name)
-  cmake_parse_arguments(PARSE_ARGV 1 arg "" "SHA256;FILE" "URL;PATHS;FILES")
+  cmake_parse_arguments(PARSE_ARGV 1 arg "" "SHA256;FILE;COMMIT"
+                        "URL;PATHS;FILES")
   if(arg_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR
       "gb_rom_source(${name}): unknown arguments ${arg_UNPARSED_ARGUMENTS}")
+  endif()
+  if(arg_COMMIT)
+    _gb_rom_source_commit(${name})
+    return()
   endif()
   set(kinds 0)
   foreach(kind FILE PATHS FILES)
@@ -167,6 +185,33 @@ function(gb_rom_source name)
   endif()
   set_property(GLOBAL PROPERTY GB_ROM_SOURCE_DIR_${name} "${dir}")
   set_property(GLOBAL PROPERTY GB_ROM_SOURCE_FILE_${name} "${arg_FILE}")
+  set_property(GLOBAL PROPERTY GB_ROM_SOURCE_STATUS_${name} "${status}")
+endfunction()
+
+# The COMMIT kind of gb_rom_source(), whose arg_* variables it reads from
+# its caller.
+function(_gb_rom_source_commit name)
+  list(LENGTH arg_URL urls)
+  if(NOT urls EQUAL 1 OR NOT arg_PATHS OR arg_SHA256 OR arg_FILE OR arg_FILES)
+    message(FATAL_ERROR "gb_rom_source(${name}): COMMIT takes one URL, the "
+                        "repository's, and PATHS, the directories the tests "
+                        "use; the commit is the pin, so no SHA256")
+  endif()
+  if(NOT GB_ASSET_CACHE_DIR)
+    message(FATAL_ERROR "gb_rom_source(${name}): GB_ASSET_CACHE_DIR is not set")
+  endif()
+  set(dir "${GB_ASSET_CACHE_DIR}/git/${name}")
+  gb_fetch_git_commit(${name} "${arg_URL}" ${arg_COMMIT} "${dir}" result
+                      SPARSE ${arg_PATHS})
+  set(status MISSING)
+  if(result STREQUAL "OK")
+    set(status VERIFIED)
+  else()
+    message(STATUS "gb_rom_source: ${name} is missing; its tests will report "
+                   "skipped")
+  endif()
+  set_property(GLOBAL PROPERTY GB_ROM_SOURCE_DIR_${name} "${dir}")
+  set_property(GLOBAL PROPERTY GB_ROM_SOURCE_FILE_${name} "")
   set_property(GLOBAL PROPERTY GB_ROM_SOURCE_STATUS_${name} "${status}")
 endfunction()
 
