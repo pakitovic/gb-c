@@ -721,6 +721,8 @@ static const limit limits[] = {
 static void test_refuses_out_of_range(gbt_ctx *t)
 {
     bench *b = bench_new(0x10u, 0x03u, nops, sizeof nops, 0);
+    static const char *const times[] = {"clocks", "cart_clock", "ppu_clock",
+                                        "dma_bus_clock", "ext_bus_clock"};
     size_t size = gb_state_size(b->gb), i;
     uint8_t *s, *bad = malloc(size);
     layout l;
@@ -780,9 +782,11 @@ static void test_refuses_out_of_range(gbt_ctx *t)
     /* A state holds clocks and the core counts ticks, two to a clock
      * (bus.h; phase-15.md, D6): a time or a joypad delay that does not
      * fit doubled is refused. */
-    memcpy(bad, s, size);
-    bad[find(&l, "core", "clocks")->offset + 7u] = 0x80u;
-    check_refused(t, b, bad, size);
+    for (i = 0; i < sizeof times / sizeof times[0]; i++) {
+        memcpy(bad, s, size);
+        bad[find(&l, "core", times[i])->offset + 7u] = 0x80u;
+        check_refused(t, b, bad, size);
+    }
     memcpy(bad, s, size);
     bad[find(&l, "joypad", "delay")->offset] = 0x80u;
     check_refused(t, b, bad, size);

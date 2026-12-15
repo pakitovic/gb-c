@@ -1073,6 +1073,19 @@ that nothing outside can see:
    speed, 2 clocks, so the count is whole there too, unless the speed
    switch's pause is an odd number of ticks: step 12 measures it, and
    an odd tick, if there is one, goes in the CGB's block (D23).
+   The joypad's delay is not a time since the reset and can be left
+   odd without it: in double speed a write that lands one T-cycle
+   early (`lands_early()`) cuts the stretch at an odd tick, and the
+   delay it is taken from stays odd at the instruction's end. Step 12
+   keeps that tick in the CGB's block too, or refuses it.
+
+**For step 12** (the independent review of this step): `GB_TICKS_PER_T`
+and `GB_TICKS_PER_CLOCK` are both 2, so no test of today tells one from
+the other in `run_stretch()`, `run_owed()`, `run_now()`,
+`m_cycle_rest()` and the PPU's `dma_sync()`. Step 12 starts with a test
+that fails if any of the five uses the wrong one. The APU's
+`gb_apu_count()` still takes an M-cycle as 4 clocks, which step 14
+reviews.
 
 **The measurement D17 asked for**, and it does not say what M2
 inferred. A throwaway harness linked SameBoy (`ea667ad7`) as a CGB-E,
@@ -1102,7 +1115,7 @@ count of ticks, as SameBoy's `display_cycles`, with its tests in double
 speed; a remainder kept and rounded one way, which D6 first proposed,
 would be wrong for one of the two kinds.
 
-**Budgets after the step:** `state.c` 597 of 600, which leaves it no
+**Budgets after the step:** `state.c` 598 of 600, which leaves it no
 room, as D23 foresaw; the bus 860 of 1,000; the joypad 248 of 250.
 
 ## The notes' topics, one by one

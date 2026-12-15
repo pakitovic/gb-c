@@ -24,7 +24,7 @@ void gb_joypad_reset(gb_core_t *gb, int power_on);
 void gb_joypad_set_buttons(gb_core_t *gb, uint8_t pressed);
 /* The SGB's host drives the four lines; nothing on another model. */
 void gb_joypad_host_lines(gb_core_t *gb, uint8_t lines);
-/* `clocks` clocks advance: a selection switch under way may end, and
+/* `ticks` ticks advance: a selection switch under way may end, and
  * changed buttons reach the lines. */
 void gb_joypad_advance(gb_core_t *gb, unsigned ticks);
 uint8_t gb_joypad_read(const gb_core_t *gb);
