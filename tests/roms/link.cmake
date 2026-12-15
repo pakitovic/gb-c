@@ -93,20 +93,20 @@ gb_link_session_test(link-session-docboy-two-players
   ROM "serial/serial_two_players_basic_transfer_master.gb"
   SECOND_ROM "serial/serial_two_players_basic_transfer_slave.gb"
   FRAMES 120 EVERY 499 HEADLESS_AT 40
-  STATE_SHA256 dd65fa8d40728dab91a4e86a66ddeafd56fde968f75a8e6712a6dae65f6ff16b)
+  STATE_SHA256 392d643dad58e2ec3a10d5cc85719301e97a434467020fa447345ee728e26670)
 gb_link_session_test(link-session-basic PAIR basic
   FRAMES 12 EVERY 97 HEADLESS_AT 1
-  STATE_SHA256 9b92e9ba8c2165aaa1c44fc8c6e27ee2bff4f6aaca506360cfd4c7ab0f8b717e)
+  STATE_SHA256 63ebc73561c6ab00e91d27fc32ef31f0efa052b3bcfd9d33c9a87bd66a7f3461)
 gb_link_session_test(link-session-halt PAIR halt
   FRAMES 12 EVERY 97 HEADLESS_AT 1
-  STATE_SHA256 42cc77e4850fd97919efa8ff112605a1b338a0b97f7388ecc6cd8f0c04f5f4a8)
+  STATE_SHA256 5143834efc827d5fd92e83ebce7f6eceb83a063b29720f37e116a00e825dbff4)
 gb_link_session_test(link-session-masters PAIR masters
   FRAMES 12 EVERY 97 HEADLESS_AT 1
-  STATE_SHA256 f8037bcdf45c7d0c201ecd5e20b512b02d03bb01e89410b4a4a097ecf242989d)
+  STATE_SHA256 c3dc2f9a8ed873c088975bce17060aba6b84739a15f27360424e3530d685327e)
 gb_link_session_test(link-session-stop-master PAIR stop-master
   ARGS --input 400000:a:press
   FRAMES 10 EVERY 97 HEADLESS_AT 3 FLIGHT
-  STATE_SHA256 8f7a047a85668e094c37e8c8484e041cceb06895a66b80b10ab30d9179e59cf9)
+  STATE_SHA256 9227a6f2a103ce819e4daa7a545c2ca89294ea1b22743470719b34a87af6d934)
 # The first console's run ends at clock 744,812 and the second's at
 # 767,964: the release lands on a console already judged, which runs on,
 # plugged in, and must still take it in both programs (review of PR #240,
@@ -114,8 +114,8 @@ gb_link_session_test(link-session-stop-master PAIR stop-master
 gb_link_session_test(link-session-stop-master-late-input PAIR stop-master
   ARGS --input 400000:a:press --input 750000:a:release
   FRAMES 10 EVERY 97 HEADLESS_AT 3 FLIGHT
-  STATE_SHA256 df528b379d3747c3379b2134fe3dffd0d5769e798d0c2076d7832a31d9a3fc72)
+  STATE_SHA256 7a67ba82c0f1f27af0f31434f615de3367658f584985cc5bd71da6d2dad7aaa0)
 gb_link_session_test(link-session-stop-slave@mgb PAIR stop-slave
   SECOND_ARGS --model mgb --input 400000:a:press
   FRAMES 10 EVERY 97 HEADLESS_AT 3
-  STATE_SHA256 16952c270dff15bc4ccf72581e5027b88c30ab620f8db05b2cdf60dea082ff17)
+  STATE_SHA256 249eef782cf37d8a2239b5f511e38f6e4fc145be6a0f2017800d383176cef296)

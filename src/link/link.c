@@ -43,6 +43,7 @@ gb_status gb_link_init(gb_link_t *link, gb_core_t *first, gb_core_t *second)
     /* "bit_to_send1 = true, bit_to_send2 = true" (libretro.c:336). */
     link->bit[0] = link->bit[1] = 1u;
     link->lead = 0;
+    link->held[0] = link->held[1] = 0u;
     return GB_OK;
 }
 
@@ -90,54 +91,94 @@ uint32_t gb_link_step(gb_link_t *link)
     return clocks;
 }
 
+_Static_assert(GB_CLOCKS_PER_FRAME % GB_LINK_HELD_CLOCKS == 0u,
+               "a frame is a whole number of held steps");
+
+int gb_link_hold(gb_link_t *link)
+{
+    unsigned next = gb_link_next(link);
+
+    if (next == 0u)
+        link->lead -= (int32_t)GB_LINK_HELD_CLOCKS;
+    else
+        link->lead += (int32_t)GB_LINK_HELD_CLOCKS;
+    link->held[next] += GB_LINK_HELD_CLOCKS;
+    if (link->held[next] < GB_CLOCKS_PER_FRAME)
+        return 0;
+    link->held[next] = 0u;
+    return 1;
+}
+
 /* --- Save state -----------------------------------------------------------
  * As the Super Game Boy library's (src/sgb/state.c): a version, then
  * every value the link holds but the two cores it joins. */
 
-#define STATE_VERSION 1u
-/* The longest step of a core, in clocks (CALL, or a HALT's last cycle
- * and the dispatch it wakes to, 4 + 20): console 0 runs at a lead of 0
- * or more, console 1 below it, so the lead stays from -24 to 23. It is a
- * fact of the DMG's CPU held here: a core with a longer step, phase 15's
- * double speed to be checked, must raise it, or a session would save a
- * state it then refuses to load. */
-#define LONGEST       24
+#define STATE_VERSION 2u
+/* The longest step of a console, in clocks: a held one's
+ * GB_LINK_HELD_CLOCKS, past a core's own longest (CALL, or a HALT's last
+ * cycle and the dispatch it wakes to, 4 + 20). Console 0 runs at a lead
+ * of 0 or more, console 1 below it, so the lead stays from -114 to 113.
+ * A core with a longer step, phase 15's double speed to be checked, must
+ * raise it, or a session would save a state it then refuses to load. */
+#define LONGEST       ((uint32_t)GB_LINK_HELD_CLOCKS)
 
-_Static_assert(GB_LINK_STATE_SIZE == 1u + GB_LINK_CONSOLES + 4u,
-               "version, a bit for each console, the lead");
+_Static_assert(GB_LINK_STATE_SIZE == 1u + GB_LINK_CONSOLES * 5u + 4u,
+               "version, a bit for each console, the lead, the held clocks");
+
+static void put32(uint8_t *at, uint32_t value)
+{
+    unsigned i;
+
+    for (i = 0; i < 4u; i++)
+        at[i] = (uint8_t)(value >> (8u * i));
+}
+
+static uint32_t get32(const uint8_t *at)
+{
+    uint32_t value = 0;
+    unsigned i;
+
+    for (i = 0; i < 4u; i++)
+        value |= (uint32_t)at[i] << (8u * i);
+    return value;
+}
 
 int gb_link_save_state(const gb_link_t *link, uint8_t *buffer, size_t size)
 {
-    uint32_t lead;
-    unsigned i;
-
     if (link == NULL || buffer == NULL || size < GB_LINK_STATE_SIZE)
         return 0;
-    /* Two's complement, whatever the target's int32_t is made of. */
-    lead = link->lead < 0 ? 0u - (uint32_t)(-link->lead) : (uint32_t)link->lead;
     buffer[0] = STATE_VERSION;
     buffer[1] = link->bit[0];
     buffer[2] = link->bit[1];
-    for (i = 0; i < 4u; i++)
-        buffer[3u + i] = (uint8_t)(lead >> (8u * i));
+    /* Two's complement, whatever the target's int32_t is made of. */
+    put32(buffer + 3,
+          link->lead < 0 ? 0u - (uint32_t)(-link->lead) : (uint32_t)link->lead);
+    put32(buffer + 7, link->held[0]);
+    put32(buffer + 11, link->held[1]);
     return 1;
 }
 
 int gb_link_load_state(gb_link_t *link, const uint8_t *buffer, size_t size)
 {
-    uint32_t lead = 0;
+    uint32_t lead, held[GB_LINK_CONSOLES];
     unsigned i;
 
     if (link == NULL || buffer == NULL || size != GB_LINK_STATE_SIZE
         || buffer[0] != STATE_VERSION || buffer[1] > 1u || buffer[2] > 1u)
         return 0;
-    for (i = 0; i < 4u; i++)
-        lead |= (uint32_t)buffer[3u + i] << (8u * i);
-    if (lead >= (uint32_t)LONGEST && lead < 0u - (uint32_t)LONGEST)
+    lead = get32(buffer + 3);
+    if (lead >= LONGEST && lead < 0u - LONGEST)
         return 0;
+    for (i = 0; i < GB_LINK_CONSOLES; i++) {
+        held[i] = get32(buffer + 7u + 4u * i);
+        if (held[i] >= GB_CLOCKS_PER_FRAME
+            || held[i] % GB_LINK_HELD_CLOCKS != 0u)
+            return 0;
+    }
     link->bit[0] = buffer[1];
     link->bit[1] = buffer[2];
-    link->lead =
-        lead < (uint32_t)LONGEST ? (int32_t)lead : -(int32_t)(0u - lead);
+    link->lead = lead < LONGEST ? (int32_t)lead : -(int32_t)(0u - lead);
+    link->held[0] = held[0];
+    link->held[1] = held[1];
     return 1;
 }
