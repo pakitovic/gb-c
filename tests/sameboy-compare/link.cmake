@@ -150,6 +150,18 @@ gb_sc_link_test(sameboy_link_self_halt@sgb2-host+dmg-b same
 gb_sc_link_test(sameboy_link_cable_halt@sgb2-host+dmg-b diverged
   ${gb_sc_link_sgb2_host} --right sameboy-unlinked)
 gb_sc_link_gate(sameboy_link_halt@sgb2-host+dmg-b ${gb_sc_link_sgb2_host})
+# Two SGB2s, each under its host, both held at once: every turn of the
+# first 106 frames is a hold, of one console and then of the other (the
+# review of PR #244, S4).
+set(gb_sc_link_sgb2_hosts
+  --model sgb2 --host yes --boot-rom "${gb_sc_link_sgb2_dir}/sgb2_boot.bin"
+  --synthetic link-basic-1 --synthetic2 link-basic-2 --host yes
+  --from 0000 --max-instructions 400000)
+gb_sc_link_test(sameboy_link_self_basic@sgb2-host+sgb2-host same
+  ${gb_sc_link_sgb2_hosts} --right sameboy)
+gb_sc_link_test(sameboy_link_cable_basic@sgb2-host+sgb2-host diverged
+  ${gb_sc_link_sgb2_hosts} --right sameboy-unlinked)
+gb_sc_link_gate(sameboy_link_basic@sgb2-host+sgb2-host ${gb_sc_link_sgb2_hosts})
 
 # docboy's pairs on four SameBoys, judged by docboy's picture, and the
 # first against gb-c.

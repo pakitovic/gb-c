@@ -46,10 +46,11 @@
  * 7 and 0 set. --state-sha256 prints the digest of the three, in that
  * order, where the session ends, once both runs have. With any of the
  * three an SGB2 has its host (gb/gb_sgb.h), whose state follows its
- * core's in a cut and in the digest. The host holds the CPU for its
- * first 106 frames: the session counts them in steps of 114 clocks with
- * no instruction run (gb_link_hold(); "Step 4b as built"), the other
- * console runs meanwhile, and they are outside the SGB2's budget, as
+ * core's in a cut and in the digest, and a line "cores-sha256: " follows
+ * with the digest of the two cores' states and the cable's block alone. The
+ * host holds the CPU for its first 106 frames: the session counts them in steps
+ * of 114 clocks with no instruction run (gb_link_hold(); "Step 4b as built"),
+ * the other console runs meanwhile, and they are outside the SGB2's budget, as
  * they are for an SGB alone.
  *
  * Stop conditions (D2), checked together with the budget, which always
@@ -1022,6 +1023,26 @@ static int print_session(const options *o, const gb_link_t *cable)
     }
     sha256_hex(buffer, size, hex);
     printf("state-sha256: %s (%lu bytes)\n", hex, (unsigned long)size);
+    if (consoles[0].sgb_picture || consoles[1].sgb_picture) {
+        /* With a host, the two cores' states and the cable's block once
+         * more without it: a host's state holds the phases of its
+         * start's jingle, which move with the samples a host renders
+         * and gb-romtest renders none of, so only these bytes are the
+         * headless mode's too (phase-14.md, "Step 4b as built"). */
+        size_t first = gb_state_size(consoles[0].gb);
+        size_t second = gb_state_size(consoles[1].gb);
+
+        size = first + second + GB_LINK_STATE_SIZE;
+        if (gb_save_state(consoles[0].gb, buffer, first) != GB_OK
+            || gb_save_state(consoles[1].gb, buffer + first, second) != GB_OK
+            || !gb_link_save_state(cable, buffer + first + second,
+                                   GB_LINK_STATE_SIZE)) {
+            free(buffer);
+            return run_error("cannot save the session's state", NULL);
+        }
+        sha256_hex(buffer, size, hex);
+        printf("cores-sha256: %s (%lu bytes)\n", hex, (unsigned long)size);
+    }
     free(buffer);
     return 0;
 }

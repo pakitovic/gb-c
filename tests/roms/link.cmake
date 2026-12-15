@@ -40,10 +40,13 @@
 # cuts fall all along the hold, most of them part of the way into a held
 # frame, and with a byte in flight after it; 997 is prime, and wider
 # than the others' 97 for a run ten times as long. gb-headless saves its
-# file at the DMG-B's fifth frame, inside the hold. HOST leaves out the
-# two comparisons of gb-headless's state with gb-romtest's, which differ
-# in the phases of the host's jingle alone (tests/cmake/
-# linked_session.cmake).
+# file at the DMG-B's fifth frame, inside the hold. link-basic runs with
+# an SGB2 as its slave too: the DMG-B clocks its eight bytes into a
+# console that is held, which drops them, its SC bit 7 clear, and
+# gb-headless saves its file at the DMG-B's first frame, between two of
+# them (the review of PR #244, S4). HOST compares gb-headless's state
+# with gb-romtest's without the hosts' blocks, which differ in the phases
+# of the host's jingle alone (tests/cmake/linked_session.cmake).
 
 string(REPLACE ";" "|" gb_ls_emulator "${CMAKE_CROSSCOMPILING_EMULATOR}")
 
@@ -135,3 +138,7 @@ gb_link_session_test(link-session-halt@dmg-b+sgb2 PAIR halt
   SECOND_ARGS --model sgb2
   FRAMES 12 EVERY 997 HEADLESS_AT 5 HOST
   STATE_SHA256 4c542202af642894b15b3e1f36945d4ac3e52c98221cc196e83e9a7feebb816c)
+gb_link_session_test(link-session-basic@dmg-b+sgb2 PAIR basic
+  SECOND_ARGS --model sgb2
+  FRAMES 12 EVERY 997 HEADLESS_AT 1 HOST
+  STATE_SHA256 279e816e1007d750ab9b174e46aa427968fe015907735188695e68701598b7cb)

@@ -116,7 +116,10 @@ int gb_link_hold(gb_link_t *link);
  * load takes exactly that many and refuses, leaving the link untouched,
  * a state of another version or with a value the link never holds: a bit
  * that is not 0 or 1, a lead past one step, or held clocks that are a
- * frame or more or no whole number of held steps. The two cores stay the
+ * frame or more or no whole number of held steps. The link does not know
+ * which console has a host, so the bounds are those of the longest step
+ * any session takes, a held one: a load takes a lead two consoles with
+ * no host never reach. The two cores stay the
  * ones gb_link_init() joined. */
 #define GB_LINK_STATE_SIZE 15u
 int gb_link_save_state(const gb_link_t *link, uint8_t *buffer, size_t size);

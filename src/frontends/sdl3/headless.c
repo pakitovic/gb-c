@@ -86,7 +86,9 @@
  * linked: it has no port (D8). A linked SGB2 has its host: the 106
  * frames it holds the CPU pass in the session ("Step 4b as built") and
  * count as its frames, and its host's state follows its core's in its
- * file of the session and in the digest.
+ * file of the session and in the digest, and one more line,
+ * "cores-sha256: ", has the digest of the two cores' states and the
+ * cable's block alone, as gb-romtest prints it.
  *
  * Exit status: 0 the run ended, 2 usage or configuration error, 77 a ROM
  * or boot ROM is missing (CTest's SKIP_RETURN_CODE).
@@ -567,6 +569,21 @@ static int print_session_digest(linked *k)
     if (ok) {
         gb_persist_sha256(bytes, all, digest);
         printf("state-sha256: ");
+        for (i = 0; i < sizeof digest; i++)
+            printf("%02x", digest[i]);
+        printf(" (%lu bytes)\n", (unsigned long)all);
+    }
+    if (ok && host[0] + host[1] != 0u) {
+        /* With a host, the cores' states and the cable's block once
+         * more without it, as gb-romtest prints them: the bytes of the
+         * session that do not follow the samples rendered. */
+        all -= host[0] + host[1];
+        memmove(bytes + core[0], bytes + core[0] + host[0],
+                all - core[0] + host[1]);
+        memmove(bytes + core[0] + core[1], bytes + core[0] + core[1] + host[1],
+                GB_LINK_STATE_SIZE);
+        gb_persist_sha256(bytes, all, digest);
+        printf("cores-sha256: ");
         for (i = 0; i < sizeof digest; i++)
             printf("%02x", digest[i]);
         printf(" (%lu bytes)\n", (unsigned long)all);

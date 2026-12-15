@@ -562,6 +562,7 @@ run (D6).
 | 2026-12-14 | D14 confirmed, the bench landing in parts: step 1 the lists, the pairs and the SameBoy side; gb-c's side joins in steps 2 and 3, with no stand-in cable | Maintainer |
 | 2026-12-14 | Q9: with two masters the console that ends second reads `$FE`, as on two linked SameBoys (M6, "Step 3 as built") | Maintainer |
 | 2026-12-14 | The SGB2 with its host in a session (the call for clocks not run, and its comparison) is step 4b, a change apart; step 4 refuses a linked SGB2 in the headless mode and in the benches' states (D14, "Step 4 as built") | Maintainer |
+| 2026-12-15 | The clocks a held console has run of its frame are kept in the link library and saved in the cable's block, version 2, not in the Super Game Boy library nor outside any state ("Step 4b as built") | Maintainer |
 | 2026-12-14 | The field `sent` stays in `gb_serial` and in the state though nothing reads it since the byte callback went, so a state keeps its format and its digests ("Step 2 as built") | Maintainer |
 
 ## Step 1 as built: lists and bench
@@ -1060,8 +1061,8 @@ Where the held clocks live was put to the maintainer with three
 choices: the link library, as built; the Super Game Boy library, whose
 `start.c` and `state.c` have no line to spare (299 of 300, 150 of 150)
 and whose four committed digests would change; or outside any state,
-with no save of a session during its first 106 frames. The link library
-is the proposal this step builds, to be confirmed.
+with no save of a session during its first 106 frames. The maintainer
+chose the link library (2026-12-15).
 
 **The hosts.**
 
@@ -1108,6 +1109,13 @@ is the proposal this step builds, to be confirmed.
   11 of them with a byte in flight.
   The headless mode saves its file at the DMG-B's fifth frame, inside
   the hold, and a new process runs on from it to the same digests.
+- `link-session-basic@dmg-b+sgb2`: `link-basic` with the SGB2 as the
+  slave, so the DMG-B clocks its eight bytes into a console that is
+  held, which drops them with its `SC` bit 7 clear, as SameBoy's does
+  before its boot ROM has run (the review, S4).
+- `sameboy_link_basic@sgb2-host+sgb2-host`, with its self and cable
+  tests: two SGB2s, each under its host and both held at once, 400,000
+  entries of each from power-on, no divergence (the review, S4).
 
 Each piece was changed in turn and a test turned red: the lead not
 moved by a hold, the frame ended one hold late, the lead moved by 110
@@ -1119,27 +1127,44 @@ gb-c side's CY. Every test registered before this step keeps its
 verdict (preset `release` with the SameBoy comparisons, 3,644 of
 3,644).
 
-**One comparison the SGB2's pair leaves out.** The library's state
+**The state a pair with a host compares.** The library's state
 holds the phases of its start's jingle (`docs/research/sgb-start.md`,
 D6), which move with every sample a host renders. The headless mode
 renders them and `gb-romtest` plays no sound, and a process started
 from a file renders from another point of its resampler, so the
 session's state where the run ends differs between the three in those
 bytes alone: with the jingle not rendered the three digests are equal
-(checked by hand). For this pair the test compares every frame's
-digest, the host's picture with it, and `gb-romtest`'s own states, cut
-and uncut, against the committed digest, and leaves out the two
-comparisons of the headless mode's state (`HOST`,
-`tests/cmake/linked_session.cmake`). It is not a difference from
-SameBoy, which keeps its jingle's state outside any save state.
+(checked by hand). For a pair with a host both programs print one more
+digest, `cores-sha256`, of the two cores' states and the cable's block
+without the hosts', and the headless mode's two state comparisons with
+`gb-romtest` read that line (`HOST`, `tests/cmake/linked_session.cmake`;
+the review, S1). Every frame's digest, the host's picture with it, and
+`gb-romtest`'s own whole states, cut and uncut, against the committed
+digest, are compared as for any pair. It is not a difference from
+SameBoy, which keeps its jingle's state outside any save state; it does
+mean that a slot loaded during the start plays the jingle from another
+phase than the run that was never cut.
+
+**The review of this step** (PR #244) found no blocker. Its S1 and S4
+are the `cores-sha256` line and the two tests above. S3: the load's
+bounds are those of the longest step any session takes, so a session of
+two consoles with no host loads a lead or held clocks it never reaches;
+the link does not know which console has a host, and the header says
+so. S2, for step 5: nothing clears one console's held clocks, so a
+player that resets an SGB2 inside a session while it is held must
+clear them, or join the link again, or the first frame of the new hold
+ends early. No host resets one console of a pair yet.
 
 **The gate.** The fourth criterion, an SGB2 linked to a DMG against
 SameBoy's, was met by step 3 for the SGB2 with no host; this step adds
 the console as the player runs it, with its host.
 
-**Budgets.** The link library 313 of 400; the persistence codecs and
-the Super Game Boy library untouched. The SDL3 frontend has 7,193 lines
-against its indicative 7,000 (7,149 before this step).
+**Budgets.** The link library 316 of 400; the persistence codecs and
+the Super Game Boy library untouched. The SDL3 frontend has 7,210 lines
+against its indicative 7,000 (7,149 before this step), 920 of them the
+headless mode's, which is a bench and not the player: the maintainer
+chose to count it apart, in a row of its own, as the first decision of
+step 5's addendum (2026-12-15).
 
 **Differences from SameBoy.** None of kind (b). Two of kind (a),
 internal to how SameBoy counts:
