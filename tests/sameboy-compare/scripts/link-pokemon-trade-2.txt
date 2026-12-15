@@ -1,0 +1,187 @@
+# Pokemon Azul, a trade with Pokemon Roja by cable, the second console
+# (docs/research/phase-14.md, D11, "Commercial ROMs"):
+# sameboy_link_pokemon_trade, 7,500 frames. Its game is loaded from a
+# .sav file that stands in the Pokemon Center, facing the Cable Club's
+# counter, with a Rattata first in its party.
+#   500                     Start: the title
+#   600, 700                A: the menu, CONTINUE
+#   1200-1700, every 40     A: nothing yet, the game is fading in
+#   1800                    Up, held 10: a step towards the counter, which
+#                           A does not reach without it
+#   1850-2640, every 40     A: the attendant, the save, the Trade Center
+#   2800                    Right, held 6: the step to the table
+#   2860                    A: the table, and the two parties
+#   3300                    A: the first of the party
+#   3350, 3400              Right and A: TRADE in its menu
+#   3900, 4000, 4100, 4200  A, held 6, 20, 6 and 6: the trade is confirmed
+#   4300-6400, every 60     A: the animation and its texts
+# The trade completes: this console ends with a Squirtle and a Pidgey.
+# Inputs are WHEN:BUTTON:ACTION as sameboy-compare --input takes them,
+# WHEN in clocks from the $0100 handoff (tools/common/script.h), which a
+# DMG reaches some 336 frames after power-on. Written from the plan
+# above, in frames of 70,224 clocks from the handoff, every press held
+# for 4 frames unless it gives its own length.
+35112000:start:press
+35392896:start:release
+42134400:a:press
+42415296:a:release
+49156800:a:press
+49437696:a:release
+84268800:a:press
+84549696:a:release
+87077760:a:press
+87358656:a:release
+89886720:a:press
+90167616:a:release
+92695680:a:press
+92976576:a:release
+95504640:a:press
+95785536:a:release
+98313600:a:press
+98594496:a:release
+101122560:a:press
+101403456:a:release
+103931520:a:press
+104212416:a:release
+106740480:a:press
+107021376:a:release
+109549440:a:press
+109830336:a:release
+112358400:a:press
+112639296:a:release
+115167360:a:press
+115448256:a:release
+117976320:a:press
+118257216:a:release
+126403200:up:press
+127105440:up:release
+129914400:a:press
+130195296:a:release
+132723360:a:press
+133004256:a:release
+135532320:a:press
+135813216:a:release
+138341280:a:press
+138622176:a:release
+141150240:a:press
+141431136:a:release
+143959200:a:press
+144240096:a:release
+146768160:a:press
+147049056:a:release
+149577120:a:press
+149858016:a:release
+152386080:a:press
+152666976:a:release
+155195040:a:press
+155475936:a:release
+158004000:a:press
+158284896:a:release
+160812960:a:press
+161093856:a:release
+163621920:a:press
+163902816:a:release
+166430880:a:press
+166711776:a:release
+169239840:a:press
+169520736:a:release
+172048800:a:press
+172329696:a:release
+174857760:a:press
+175138656:a:release
+177666720:a:press
+177947616:a:release
+180475680:a:press
+180756576:a:release
+183284640:a:press
+183565536:a:release
+196627200:right:press
+197048544:right:release
+200840640:a:press
+201121536:a:release
+231739200:a:press
+232020096:a:release
+235250400:right:press
+235531296:right:release
+238761600:a:press
+239042496:a:release
+273873600:a:press
+274294944:a:release
+280896000:a:press
+282300480:a:release
+287918400:a:press
+288339744:a:release
+294940800:a:press
+295362144:a:release
+301963200:a:press
+302244096:a:release
+306176640:a:press
+306457536:a:release
+310390080:a:press
+310670976:a:release
+314603520:a:press
+314884416:a:release
+318816960:a:press
+319097856:a:release
+323030400:a:press
+323311296:a:release
+327243840:a:press
+327524736:a:release
+331457280:a:press
+331738176:a:release
+335670720:a:press
+335951616:a:release
+339884160:a:press
+340165056:a:release
+344097600:a:press
+344378496:a:release
+348311040:a:press
+348591936:a:release
+352524480:a:press
+352805376:a:release
+356737920:a:press
+357018816:a:release
+360951360:a:press
+361232256:a:release
+365164800:a:press
+365445696:a:release
+369378240:a:press
+369659136:a:release
+373591680:a:press
+373872576:a:release
+377805120:a:press
+378086016:a:release
+382018560:a:press
+382299456:a:release
+386232000:a:press
+386512896:a:release
+390445440:a:press
+390726336:a:release
+394658880:a:press
+394939776:a:release
+398872320:a:press
+399153216:a:release
+403085760:a:press
+403366656:a:release
+407299200:a:press
+407580096:a:release
+411512640:a:press
+411793536:a:release
+415726080:a:press
+416006976:a:release
+419939520:a:press
+420220416:a:release
+424152960:a:press
+424433856:a:release
+428366400:a:press
+428647296:a:release
+432579840:a:press
+432860736:a:release
+436793280:a:press
+437074176:a:release
+441006720:a:press
+441287616:a:release
+445220160:a:press
+445501056:a:release
+449433600:a:press
+449714496:a:release

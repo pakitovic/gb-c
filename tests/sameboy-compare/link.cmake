@@ -202,5 +202,118 @@ gb_sc_link_test(sameboy_link_refuses_a_host_from_the_handoff
   --synthetic link-basic-1 --synthetic2 link-basic-2 --model dmg-b
   --max-instructions 100)
 
+# --sav is refused without its file's digest matching, and --sav-sha256
+# without a file.
+gb_sc_link_test(sameboy_link_refuses_a_sav_digest_alone
+  "--sav-sha256 needs --sav"
+  --boot-rom "${gb_sc_boot_rom}" --synthetic link-basic-1
+  --sav-sha256 00 --synthetic2 link-basic-2 --max-instructions 100)
+gb_sc_link_test(sameboy_link_refuses_another_sav
+  "has SHA-256 [0-9a-f]+, expected 0000"
+  --boot-rom "${gb_sc_boot_rom}" --synthetic link-basic-1
+  --sav "${CMAKE_CURRENT_SOURCE_DIR}/scripts/link-tetris-2.txt"
+  --sav-sha256
+  0000000000000000000000000000000000000000000000000000000000000000
+  --synthetic2 link-basic-2 --max-instructions 100)
+
 set_tests_properties(${gb_sc_link_tests} PROPERTIES
   LABELS "phase14;sameboy-compare;gate")
+
+# Local commercial ROMs, two consoles by cable on both pictures from
+# power-on (D11; phase-14.md, "Commercial ROMs", "Held-out run"): skipped
+# where GB_LOCAL_ROMS does not hold them, so in CI, and checked on the
+# maintainer's machine. Each console has its own script,
+# scripts/link-<name>-1.txt and -2.txt, and the two digests are of the
+# last frame of each console, the ones a person looked at to see the
+# scripts had the game in play, as sgb.cmake's are. The scripts are also
+# loaded over a synthetic pair, so a line the tool refuses is seen where
+# the game is missing. Arguments after the digests: a second ROM with its
+# SHA-256 and the two .sav files with theirs (SECOND, SAVES), and
+# held-out for the phase's held-out tests, disabled while the phase was
+# developed, as gb_rom_test()'s are, and gate tests since it closed.
+if(GB_LOCAL_ROMS STREQUAL "")
+  set(gb_sc_link_local "GB_LOCAL_ROMS-is-not-set")
+else()
+  set(gb_sc_link_local "${GB_LOCAL_ROMS}")
+endif()
+function(gb_sc_link_local name file sha frames digest1 digest2)
+  cmake_parse_arguments(PARSE_ARGV 6 arg "held-out" "" "SECOND;SAVES")
+  string(REPLACE "_" "-" script "${name}")
+  set(script "${CMAKE_CURRENT_SOURCE_DIR}/scripts/link-${script}")
+  set(first --rom "${gb_sc_link_local}/${file}" --rom-sha256 ${sha})
+  if(arg_SECOND)
+    list(GET arg_SECOND 0 file)
+    list(GET arg_SECOND 1 sha)
+  endif()
+  set(second --rom2 "${gb_sc_link_local}/${file}" --rom-sha256 ${sha})
+  if(arg_SAVES)
+    list(GET arg_SAVES 0 sav1)
+    list(GET arg_SAVES 1 sha1)
+    list(GET arg_SAVES 2 sav2)
+    list(GET arg_SAVES 3 sha2)
+    list(APPEND first --sav "${gb_sc_link_local}/${sav1}" --sav-sha256 ${sha1})
+    list(APPEND second --sav "${gb_sc_link_local}/${sav2}"
+         --sav-sha256 ${sha2})
+  endif()
+  gb_sc_link_test(sameboy_link_script_${name}
+    "^no difference in 1 frames on either console"
+    --boot-rom "${gb_sc_boot_rom}" --synthetic link-basic-1
+    --input-file "${script}-1.txt" --synthetic2 link-basic-2
+    --input-file "${script}-2.txt" --frames 1)
+  string(CONCAT same "^no difference in ${frames} frames on either "
+         "console, last frames ${digest1} ${digest2}")
+  gb_sc_link_test(sameboy_link_${name} "${same}"
+    --boot-rom "${gb_sc_boot_rom}" ${first} --input-file "${script}-1.txt"
+    ${second} --input-file "${script}-2.txt" --frames ${frames})
+  set_tests_properties(sameboy_link_script_${name} PROPERTIES
+    LABELS "phase14;sameboy-compare;gate")
+  set(labels phase14 sameboy-compare gate local)
+  if(arg_held-out)
+    list(APPEND labels held-out)
+    if(GB_ACTIVE_PHASE EQUAL 14 AND NOT GB_RUN_HELD_OUT)
+      set_tests_properties(sameboy_link_${name} PROPERTIES DISABLED TRUE)
+    endif()
+  endif()
+  set_tests_properties(sameboy_link_${name} PROPERTIES LABELS "${labels}")
+endfunction()
+
+# The gate's three (D11). The first console of Tetris and of Dr. Mario
+# asks for the two-player game and plays two rounds of it; the trade
+# starts from two .sav files of the maintainer's, each in front of the
+# Cable Club's counter, and completes.
+gb_sc_link_local(tetris "Tetris (W) (V1.1) [!].gb"
+  0d6535aef23969c7e5af2b077acaddb4a445b3d0df7bf34c8acef07b51b015c3 4000
+  92a353ac6a19b552 ff5915f9c9fdeb3e)
+gb_sc_link_local(dr_mario "Dr. Mario (W) (V1.1).gb"
+  507939ba5a53506d0ee52abb0eb6749f497c492e8be79eb106010020b50065bd 4000
+  dee486a5ac5ffeae d31b64715ad71ce0)
+gb_sc_link_local(pokemon_trade
+  "Pokemon - Edicion Roja (Spain) (SGB Enhanced).gb"
+  a756cf7ad888aa46de4b9699a177a0edf1775e59eb6330014c6f5c139be9c45d 7500
+  27b907aaad2d0d7c 7e0fd76ad93fe6cc
+  SECOND "Pokemon - Edicion Azul (Spain) (SGB Enhanced).gb"
+  31317f74fed2935dfc5fbb6ada766cf8515949c85c6c6e8d32d0f752b85b8f9e
+  SAVES "Pokemon - Edicion Roja (Spain) (SGB Enhanced).sav"
+  9441913dd6900ac4a068641f548826a9c97d0a11478a7b37a9139cb6334f0335
+  "Pokemon - Edicion Azul (Spain) (SGB Enhanced).sav"
+  22f8378c0230d36f63a9d5b93c54a4016a9b01a59a231bef3c6f62b9ca13d806)
+
+# The held-out five (D11), run at closing ("Held-out run") and gate
+# tests since: each matched two linked SameBoys on its first run.
+gb_sc_link_local(tennis "Tennis (W) [!].gb"
+  cdcb6ba23ea2c32a2af47abb267d8bd065a8bc10777b435de6a9be421e5bf919 4500
+  83631c334272ade5 c451508348dfeefc held-out)
+gb_sc_link_local(f1_race "F-1 Race (World) (Rev 1).gb"
+  32ff6a1b3e5a53584dfe9e90ce5311b5afac48c9e0d2c0a3ac81fc39d333a961 6000
+  c667f18a0fda3297 6504cc3aa5f39b8e held-out)
+gb_sc_link_local(street_fighter_ii
+  "Street Fighter II (USA, Europe) (Rev 1) (SGB Enhanced).gb"
+  8730c69cb2aa82260ac07257e0e29d61f598de2f8fa3e65da1d694790fa5db16 5000
+  74a7417cf59ff0ba 24fbcf383571a260 held-out)
+gb_sc_link_local(wario_blast
+  "Wario Blast Featuring Bomberman! (USA, Europe) (SGB Enhanced).gb"
+  1af2d4b29552fb2cf141955e1d77f8dd99e856b1f04fbff5240d5a1c3c2c41bf 3000
+  7db15cabba47a3f8 25b50eacfe451081 held-out)
+gb_sc_link_local(faceball_2000 "Faceball 2000 (USA).gb"
+  7689773cb3f483aa7bfcef61aa965041b3d11cd88642083992d50c0856dc9ddd 5500
+  2dc18af9c8d795b5 13fa250f492f5c11 held-out)
