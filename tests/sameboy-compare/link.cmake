@@ -202,19 +202,52 @@ gb_sc_link_test(sameboy_link_refuses_a_host_from_the_handoff
   --synthetic link-basic-1 --synthetic2 link-basic-2 --model dmg-b
   --max-instructions 100)
 
-# --sav is refused without its file's digest matching, and --sav-sha256
-# without a file.
+# --sav-sha256 is refused without a file, and --sav on a cartridge with
+# a clock. A .sav with another digest is a missing asset: the run says
+# "skipped" and leaves with 77, which this test reads as text, since a
+# skipped test would show nothing.
 gb_sc_link_test(sameboy_link_refuses_a_sav_digest_alone
   "--sav-sha256 needs --sav"
   --boot-rom "${gb_sc_boot_rom}" --synthetic link-basic-1
   --sav-sha256 00 --synthetic2 link-basic-2 --max-instructions 100)
-gb_sc_link_test(sameboy_link_refuses_another_sav
-  "has SHA-256 [0-9a-f]+, expected 0000"
+gb_sc_link_test(sameboy_link_skips_another_sav
+  "skipped: [^\n]* has SHA-256 [0-9a-f]+, expected 0000"
   --boot-rom "${gb_sc_boot_rom}" --synthetic link-basic-1
   --sav "${CMAKE_CURRENT_SOURCE_DIR}/scripts/link-tetris-2.txt"
   --sav-sha256
   0000000000000000000000000000000000000000000000000000000000000000
   --synthetic2 link-basic-2 --max-instructions 100)
+if(NOT gb_sc_link_missing)
+  set_property(TEST sameboy_link_skips_another_sav
+               PROPERTY SKIP_RETURN_CODE)
+endif()
+
+# link-battery sends each console's first byte of cartridge RAM over the
+# cable, so each .sav must reach its own console on both sides: the run
+# with the right side left without them diverges.
+string(REPEAT "Z" 8192 gb_sc_link_sav1)
+string(REPEAT "3" 8192 gb_sc_link_sav2)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/link-battery-1.sav"
+     "${gb_sc_link_sav1}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/link-battery-2.sav"
+     "${gb_sc_link_sav2}")
+string(SHA256 gb_sc_link_sha1 "${gb_sc_link_sav1}")
+string(SHA256 gb_sc_link_sha2 "${gb_sc_link_sav2}")
+set(gb_sc_link_battery
+  --boot-rom "${gb_sc_boot_rom}" --synthetic link-battery-1
+  --sav "${CMAKE_CURRENT_BINARY_DIR}/link-battery-1.sav"
+  --sav-sha256 ${gb_sc_link_sha1}
+  --synthetic2 link-battery-2
+  --sav "${CMAKE_CURRENT_BINARY_DIR}/link-battery-2.sav"
+  --sav-sha256 ${gb_sc_link_sha2} --max-instructions 3000)
+gb_sc_link_test(sameboy_link_battery same ${gb_sc_link_battery})
+gb_sc_link_test(sameboy_link_battery_right_unloaded diverged
+  ${gb_sc_link_battery} --right-sav no)
+gb_sc_link_test(sameboy_link_refuses_a_sav_with_a_clock
+  "link-clock-1 has a clock"
+  --boot-rom "${gb_sc_boot_rom}" --synthetic link-clock-1
+  --sav "${CMAKE_CURRENT_BINARY_DIR}/link-battery-1.sav"
+  --synthetic2 link-clock-2 --max-instructions 100)
 
 set_tests_properties(${gb_sc_link_tests} PROPERTIES
   LABELS "phase14;sameboy-compare;gate")

@@ -55,11 +55,14 @@
  * --sav FILE gives a console its battery-backed game, loaded into both
  * sides before the first instruction, as a frontend loads the .sav
  * beside a ROM (sameboy_side.h and gbc_side.h, load_battery()); with
- * --sav-sha256 the file is held to that digest, as --rom-sha256 holds a
- * ROM, and a missing one is a missing asset. It is for a cartridge with
- * no clock: a clock's footer would be read against the host's time
- * (phase-7.md, D22). The Cable Club of a Pokemon trade cannot be reached
- * from a new game (phase-14.md, D11).
+ * --sav-sha256 the file is held to that digest. A missing file is a
+ * missing asset, and so is one with another digest, since a game played
+ * again writes its .sav anew. A cartridge with a clock is refused: its
+ * footer would be read against the host's time on SameBoy's side and
+ * against none on gb-c's (phase-7.md, D22), a difference of the bench's
+ * making. The Cable Club of a Pokemon trade cannot be reached from a new
+ * game (phase-14.md, D11). --right-sav no leaves the right side's
+ * consoles without theirs: the tool's own test that a .sav is loaded.
  *
  * With --frames, the line that reports no difference ends with a digest
  * of the last frame of each console, so a test list can hold a script
@@ -118,6 +121,7 @@ typedef struct link_options {
     const char *right, *output, *reference;
     uint32_t palette[4];
     int has_palette, from_power_on;
+    int right_unloaded; /* --right-sav no */
 } link_options;
 
 /* What a console's entries or frames wait in until they are asked for. */
@@ -174,7 +178,7 @@ static void usage(void)
           "                       (--max-instructions N [--from 0000|0100] "
           "| --frames N [--reference PNG --palette C,C,C,C])\n"
           "                       [--right gb-c|sameboy|sameboy-unlinked] "
-          "[--output PREFIX]\n",
+          "[--right-sav no] [--output PREFIX]\n",
           stderr);
 }
 
@@ -277,6 +281,10 @@ static int parse_options(int argc, char **argv, link_options *o)
                 return -1;
         } else if (strcmp(arg, "--right") == 0) {
             o->right = value;
+        } else if (strcmp(arg, "--right-sav") == 0) {
+            if (strcmp(value, "no") != 0)
+                return -1;
+            o->right_unloaded = 1;
         } else if (strcmp(arg, "--output") == 0) {
             o->output = value;
         } else if (strcmp(arg, "--reference") == 0) {
@@ -761,6 +769,15 @@ static int gbc_start(console_pair *p, const link_options *o,
     return gbsc_gbc_link(p->console[0], p->console[1]);
 }
 
+/* Whether the cartridge keeps time: the MBC3 with its clock ($0F, $10)
+ * and the HuC3 ($FE) (Pan Docs, "The Cartridge Header", $0147). */
+static int has_clock(const uint8_t *rom, size_t size)
+{
+    return size > 0x0147u
+           && (rom[0x0147] == 0x0Fu || rom[0x0147] == 0x10u
+               || rom[0x0147] == 0xFEu);
+}
+
 int gbsc_link_main(int argc, char **argv)
 {
     link_options o;
@@ -788,12 +805,24 @@ int gbsc_link_main(int argc, char **argv)
         if (rc == 0)
             rc = gbsc_tool_load_rom(c->rom, c->rom_sha256, c->synthetic,
                                     &rom[i], &rom_size[i]);
+        if (rc == 0 && c->sav != NULL && has_clock(rom[i], rom_size[i])) {
+            fprintf(stderr,
+                    "sameboy-compare: %s has a clock, which --sav would "
+                    "set apart on the two sides\n",
+                    c->rom != NULL ? c->rom : c->synthetic);
+            rc = EXIT_USAGE;
+        }
         if (rc == 0 && c->sav != NULL)
-            rc = gbsc_tool_load_rom(c->sav, c->sav_sha256, NULL, &c->battery,
+            rc = gbsc_tool_load_sav(c->sav, c->sav_sha256, &c->battery,
                                     &c->battery_size);
     }
     if (rc == 0 && pair_start(&sb, &o, boot, boot_size, rom, rom_size, 1) != 0)
         rc = EXIT_USAGE;
+    /* SameBoy copied each .sav (GB_load_battery_from_buffer()). */
+    for (i = 0; i < 2u && o.right_unloaded; i++) {
+        free(o.console[i].battery);
+        o.console[i].battery = NULL;
+    }
     left.name = "SameBoy";
     left.ctx = &sb;
     left.entry = pair_entry;

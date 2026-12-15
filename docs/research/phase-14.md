@@ -1614,7 +1614,16 @@ Squirtle and the Rattata and Azul a Squirtle and the Pidgey, so each
 screen shows what the other console sent. The Cable Club saves the game
 before it links, so a session played in the player rewrites those files:
 the list pins them by SHA-256 and the test is skipped, as for a missing
-ROM, when they are others.
+ROM, when they are others. The tool first refused such a file as it
+refuses a ROM with another digest, which made the test fail; the
+independent review of the closing found it, and `--sav` now reports a
+missing asset. The same review asked for a pair that shows in CI that a
+`.sav` is loaded (`link-battery`, an MBC1 with a battery whose consoles
+send the first byte of their RAM: `sameboy_link_battery`, and
+`sameboy_link_battery_right_unloaded`, which diverges with the right
+side left without its files), and for `--sav` to refuse a cartridge with
+a clock, whose footer SameBoy reads against the host's time and gb-c
+against none: a difference of the bench's making, kind (a).
 
 That the cable matters to these runs was checked once by hand: Tetris
 with the right side replaced by two SameBoys with no cable
