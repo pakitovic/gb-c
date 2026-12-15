@@ -1311,8 +1311,14 @@ claimed by path): the console that opens a ROM file the other is
 already running, whichever of the two it is, keeps its game in the
 ROM's name with `.sa2` in place of `.sav`, and its slots in that name
 with `.s0` to `.s9` added (`rom.sa2.s0`), so a file says whose it is.
-Two files are the same when their paths are the same text, as in mGBA;
-the same file reached by two different paths is not noticed. With two
+Only one console is ever on the `.sa2`: when the other one already
+holds it (the first console opens the ROM again, or the cable is
+plugged back beside a console that kept the `.sa2`), the `.sav` is the
+free one and the console takes it. Two games are the same file when
+their `.sav` paths are the same text, mGBA's comparison made on the
+file the consoles would share: with a saves folder two ROMs of the same
+name in different folders share one, and the same ROM reached by two
+different paths with no saves folder is not noticed. With two
 different ROM files nothing changes: each console has its usual `.sav`
 and slots. The names are built by the persistence library beside
 `gb_persist_sav_path()`, with unit tests.
@@ -1451,16 +1457,26 @@ What it calls has them (step 5b), and the one new call outside it does.
   reset, another ROM or a slot loaded in a window acts on its console
   and calls `gbf_pair_restart()`; a model with no port then unplugs
   (A4, A6).
-- **The same ROM file** (A8): the console that opens the path the other
-  is running takes `.sa2` and `.sa2.s0` to `.sa2.s9`
+- **The same ROM file** (A8): the console that opens a ROM whose
+  `.sav` the other holds takes `.sa2` and `.sa2.s0` to `.sa2.s9`
   (`gbf_battery_open_second()`, `test_battery_policy`, "a second console
   keeps its own .sav"), and keeps them until it opens another ROM, also
   after the cable is unplugged, so a game never changes files under a
-  running console.
+  running console. The rule is one function with no SDL,
+  `gbf_battery_is_second()`, which compares the two `.sav` paths and
+  gives the `.sav` to the console whose peer is on the `.sa2` already
+  ("only one console takes the second files"). The review of PR #247
+  found the first rule, the ROM paths alone, putting both consoles on
+  one `.sa2` when the first opened its ROM again (B1), and two ROMs of
+  one name on one `.sav` in the saves folder (S2).
 - **Settings**: the second console starts with a copy of the first's,
   and a change from either window's menu reaches both and the file, but
   for the volume and the mute, each window's own (A3). The second
-  window's mute hotkey is not written to the file.
+  window's mute hotkey is not written to the file, only to its own copy
+  of the settings, so its menu shows it and a later change of another
+  option keeps it (the review's S1).
+- **Rumble**: either console's motor shakes every gamepad, until step 5d
+  says which gamepads play which console (the review's N1).
 
 **Driven by hand**, in the cloud on a virtual X display, with the
 sanitizers: docboy's two-player pair shows `ok.png`'s stripes in both
@@ -1472,7 +1488,7 @@ back; an SGB on the NTSC clock refuses the cable; quitting while linked
 reports nothing. No sound was heard there: the two streams are for the
 maintainer's machine.
 
-**Budgets.** The player 6,532 of its indicative 7,000 (`sdl/link.c` 171
+**Budgets.** The player 6,565 of its indicative 7,000 (`sdl/link.c` 171
 of them); the linked pair 283 of 500; the headless mode unchanged.
 
 **Differences from SameBoy.** None of kind (b). Of kind (a): SameBoy

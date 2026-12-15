@@ -525,6 +525,30 @@ static void test_a_second_console_keeps_its_own_sav(gbt_ctx *t)
     fixture_free(&f);
 }
 
+/* Which console takes the .sa2: the one whose game would be the file
+ * the other already holds, and never both (A8; review of PR #247, B1,
+ * S2). */
+static void test_only_one_console_takes_the_second_files(gbt_ctx *t)
+{
+    /* Alone, or beside another game: the usual files. */
+    GBT_CHECK(t, !gbf_battery_is_second("a/game.gb", NULL, NULL, 0));
+    GBT_CHECK(t, !gbf_battery_is_second("a/game.gb", "", NULL, 0));
+    GBT_CHECK(t, !gbf_battery_is_second("a/game.gb", "a/other.gb", NULL, 0));
+    /* The file the other runs on its .sav. */
+    GBT_CHECK(t, gbf_battery_is_second("a/game.gb", "a/game.gb", NULL, 0));
+    /* The other already took the .sa2 (this one opens the ROM again, or
+     * the cable is plugged back): the .sav is free, and two consoles on
+     * the .sa2 would overwrite each other. */
+    GBT_CHECK(t, !gbf_battery_is_second("a/game.gb", "a/game.gb", NULL, 1));
+    /* The files compared are the .sav files: two folders with a ROM of
+     * the same name share one in the saves folder, and none beside the
+     * ROMs. */
+    GBT_CHECK(t, !gbf_battery_is_second("a/game.gb", "b/game.gb", NULL, 0));
+    GBT_CHECK(t, gbf_battery_is_second("a/game.gb", "b/game.gb", "s", 0));
+    GBT_CHECK(t, gbf_battery_is_second("a/game.gb", "b/game.gbc", "s", 0));
+    GBT_CHECK(t, !gbf_battery_is_second("a/game.gb", "b/game.gb", "s", 1));
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -542,6 +566,8 @@ int main(void)
         {"backup time and failure", test_backup_time_and_failure},
         {"a second console keeps its own .sav",
          test_a_second_console_keeps_its_own_sav},
+        {"only one console takes the second files",
+         test_only_one_console_takes_the_second_files},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

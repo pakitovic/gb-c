@@ -92,6 +92,15 @@ gb_persist_status gbf_battery_open_second(gbf_battery *b, gb_core_t *gb,
                                           const char *saves_dir,
                                           uint64_t unix_time);
 
+/* Whether the console that opens rom_path takes the second files (the
+ * .sa2 and its slots) beside a console that runs peer_rom_path (NULL or
+ * "" for none): when the two games would be one .sav file, by the text
+ * of the paths gb_persist_sav_path() builds with saves_dir, and the
+ * other console is not on the second files itself (peer_second), so the
+ * two never hold the same file (A8). */
+int gbf_battery_is_second(const char *rom_path, const char *peer_rom_path,
+                          const char *saves_dir, int peer_second);
+
 /* After every frame: compares every period frames (GBF_BATTERY_PERIOD
  * from gbf_battery_open(); tests shorten it to save emulated time) and writes
  * when the RAM changed. Returns 1 written, 0 nothing to do, -1 the write

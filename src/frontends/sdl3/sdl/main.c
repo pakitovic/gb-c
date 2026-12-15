@@ -172,9 +172,14 @@ int gbs_open_rom(gbs_app *app, const char *path)
     }
     /* D22: the running cartridge's .sav is written before another ROM. */
     gbs_flush_battery(app);
-    /* A8: the same file as the other console's, by its path's text. */
+    /* A8: the same .sav as the other console's, unless that one is on
+     * the .sa2 already. */
     app->second_files =
-        app->peer != NULL && strcmp(path, app->peer->rom_path) == 0;
+        app->peer != NULL
+        && gbf_battery_is_second(
+            path, app->peer->rom_path,
+            app->options.saves_dir[0] != '\0' ? app->options.saves_dir : NULL,
+            app->peer->second_files);
     if (start_rom(app, next, size, path) != 0) {
         app->second_files = second;
         return -1;

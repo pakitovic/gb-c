@@ -234,10 +234,14 @@ static void act(gbs_app *app, gbs_action a)
     case GBS_MUTE:
         app->options.mute = !app->options.mute;
         gbs_audio_apply_options(app);
-        /* The second console's is its window's alone, not the file's
-         * (A3). */
+        /* The second console's is its window's alone: kept in its copy
+         * of the settings, which its menu and the next change of an
+         * option read, and never written to the file (A3). */
         if (app->console == 0u)
             gbs_config_set_int(app, "mute", app->options.mute);
+        else
+            (void)gbf_settings_set_int(app->settings, "mute",
+                                       app->options.mute);
         gbs_message(app, app->options.mute ? "Sound off" : "Sound on");
         break;
     case GBS_LAYER_BG:

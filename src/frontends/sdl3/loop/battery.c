@@ -85,6 +85,21 @@ gb_persist_status gbf_battery_open_second(gbf_battery *b, gb_core_t *gb,
     return open_as(b, gb, rom_path, saves_dir, unix_time, 1);
 }
 
+int gbf_battery_is_second(const char *rom_path, const char *peer_rom_path,
+                          const char *saves_dir, int peer_second)
+{
+    char own[GBF_BATTERY_PATH], other[GBF_BATTERY_PATH];
+
+    if (peer_second || peer_rom_path == NULL || peer_rom_path[0] == '\0')
+        return 0;
+    if (gb_persist_sav_path(rom_path, saves_dir, own, sizeof own)
+            != GB_PERSIST_OK
+        || gb_persist_sav_path(peer_rom_path, saves_dir, other, sizeof other)
+               != GB_PERSIST_OK)
+        return 0;
+    return strcmp(own, other) == 0;
+}
+
 static int write_now(gbf_battery *b, const gb_core_t *gb, uint64_t unix_time)
 {
     (void)gb_save_battery(gb, b->current, b->size, unix_time);
