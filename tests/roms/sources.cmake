@@ -67,7 +67,7 @@ gb_rom_source(gbemu-shootout
 # nitro2k01's test ROMs (tests/roms/nitro2k01.cmake), each from the release
 # its report list names, with the SHA-256 gb-cycle's source data pins,
 # checked against the downloaded files. No release holds a reference
-# picture (docs/research/phase-15-notes.md, topic 17).
+# picture (docs/research/phase-15.md, topic 17).
 #
 # little-things-gb: the pictures are the ones the READMEs show, fetched
 # file by file from the repository at a pinned commit; gb-cycle's
