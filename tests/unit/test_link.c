@@ -421,6 +421,230 @@ static void test_the_consoles_stay_one_instruction_apart(gbt_ctx *t)
     pair_free(p);
 }
 
+/* --- The link's save state (docs/research/phase-14.md, D9) -----------------
+ */
+
+static const uint8_t nops[] = {NOPS8};
+
+/* The layout in gb_link.h: a version, the two bits, the lead low byte
+ * first, in two's complement. A save writes no byte past it. */
+static void test_the_state_is_the_bits_and_the_lead(gbt_ctx *t)
+{
+    pair *p = pair_new(nops, sizeof nops, nops, sizeof nops);
+    uint8_t state[GB_LINK_STATE_SIZE + 1u];
+
+    memset(state, 0xEE, sizeof state);
+    GBT_CHECK(t, gb_link_save_state(&p->link, state, sizeof state));
+    GBT_CHECK(t, state[0] == 1u && state[1] == 1u && state[2] == 1u);
+    GBT_CHECK(t, state[3] == 0u && state[4] == 0u && state[5] == 0u
+                     && state[6] == 0u);
+    GBT_CHECK(t, state[GB_LINK_STATE_SIZE] == 0xEEu);
+
+    gb_link_bit_start(&p->link, 0u, 0);
+    p->link.lead = -24;
+    GBT_CHECK(t, gb_link_save_state(&p->link, state, GB_LINK_STATE_SIZE));
+    GBT_CHECK(t, state[1] == 0u && state[2] == 1u);
+    GBT_CHECK(t, state[3] == 0xE8u && state[4] == 0xFFu && state[5] == 0xFFu
+                     && state[6] == 0xFFu);
+    gb_link_bit_start(&p->link, 0u, 1);
+    gb_link_bit_start(&p->link, 1u, 0);
+    p->link.lead = 23;
+    GBT_CHECK(t, gb_link_save_state(&p->link, state, GB_LINK_STATE_SIZE));
+    GBT_CHECK(t, state[1] == 1u && state[2] == 0u);
+    GBT_CHECK(t, state[3] == 23u && state[4] == 0u && state[5] == 0u
+                     && state[6] == 0u);
+
+    GBT_CHECK(t, !gb_link_save_state(&p->link, state, GB_LINK_STATE_SIZE - 1u));
+    GBT_CHECK(t, !gb_link_save_state(&p->link, NULL, GB_LINK_STATE_SIZE));
+    GBT_CHECK(t, !gb_link_save_state(NULL, state, GB_LINK_STATE_SIZE));
+    pair_free(p);
+}
+
+/* A load brings back every value at each end of its range and keeps the
+ * two cores the link joins. */
+static void test_a_load_brings_the_link_back(gbt_ctx *t)
+{
+    static const int32_t leads[] = {-24, -1, 0, 1, 23};
+    pair *p = pair_new(nops, sizeof nops, nops, sizeof nops);
+    uint8_t state[GB_LINK_STATE_SIZE];
+    unsigned i, bits;
+
+    for (i = 0; i < GBT_COUNT(leads); i++) {
+        for (bits = 0; bits < 4u; bits++) {
+            p->link.bit[0] = (uint8_t)(bits & 1u);
+            p->link.bit[1] = (uint8_t)(bits >> 1);
+            p->link.lead = leads[i];
+            GBT_CHECK(t, gb_link_save_state(&p->link, state, sizeof state));
+            p->link.bit[0] ^= 1u;
+            p->link.bit[1] ^= 1u;
+            p->link.lead = 5;
+            GBT_CHECK(t, gb_link_load_state(&p->link, state, sizeof state));
+            GBT_CHECK(t, p->link.bit[0] == (bits & 1u));
+            GBT_CHECK(t, p->link.bit[1] == (bits >> 1));
+            GBT_CHECK(t, p->link.lead == leads[i]);
+            GBT_CHECK(t, p->link.console[0] == p->s[0].gb);
+            GBT_CHECK(t, p->link.console[1] == p->s[1].gb);
+        }
+    }
+    pair_free(p);
+}
+
+/* A refused load leaves the link untouched: another length or version, a
+ * bit that is not 0 or 1, a lead past one instruction either way. */
+static void test_a_refused_load_changes_nothing(gbt_ctx *t)
+{
+    static const struct {
+        unsigned at;
+        uint8_t value;
+    } bad[] = {
+        {0, 0},  {0, 2}, {1, 2},    {2, 2},    {1, 0xFF},
+        {3, 24}, {4, 1}, {6, 0x80}, {6, 0x7F}, {5, 1},
+    };
+    pair *p = pair_new(nops, sizeof nops, nops, sizeof nops);
+    uint8_t good[GB_LINK_STATE_SIZE + 1u], state[GB_LINK_STATE_SIZE + 1u];
+    unsigned i;
+
+    gb_link_bit_start(&p->link, 1u, 0);
+    p->link.lead = -7;
+    GBT_CHECK(t, gb_link_save_state(&p->link, good, sizeof good));
+    good[GB_LINK_STATE_SIZE] = 0;
+    p->link.bit[0] = 0u;
+    p->link.bit[1] = 1u;
+    p->link.lead = 11;
+    for (i = 0; i <= GBT_COUNT(bad) + 3u; i++) {
+        size_t size = GB_LINK_STATE_SIZE;
+
+        memcpy(state, good, sizeof state);
+        if (i < GBT_COUNT(bad))
+            state[bad[i].at] = bad[i].value;
+        else if (i == GBT_COUNT(bad))
+            size--;
+        else if (i == GBT_COUNT(bad) + 1u)
+            size++;
+        else if (i == GBT_COUNT(bad) + 2u) {
+            /* a lead of -25: $FFFFFFE7 */
+            state[3] = 0xE7u;
+            state[4] = state[5] = state[6] = 0xFFu;
+        }
+        GBT_CHECK(t,
+                  !gb_link_load_state(
+                      &p->link, i == GBT_COUNT(bad) + 3u ? NULL : state, size));
+        GBT_CHECK(t, p->link.bit[0] == 0u && p->link.bit[1] == 1u);
+        GBT_CHECK(t, p->link.lead == 11);
+        GBT_CHECK(t, p->link.console[0] == p->s[0].gb);
+    }
+    GBT_CHECK(t, !gb_link_load_state(NULL, good, GB_LINK_STATE_SIZE));
+    GBT_CHECK(t, gb_link_load_state(&p->link, good, GB_LINK_STATE_SIZE));
+    GBT_CHECK(t, p->link.bit[0] == 1u && p->link.bit[1] == 0u);
+    GBT_CHECK(t, p->link.lead == -7);
+    pair_free(p);
+}
+
+/* What a run leaves behind, for two runs to be told apart. */
+typedef struct outcome {
+    uint8_t sb[2], sc[2], b[2];
+    uint64_t clock[2];
+    gb_link_t link;
+} outcome;
+
+static void outcome_of(pair *p, outcome *o)
+{
+    unsigned c;
+
+    for (c = 0; c < 2u; c++) {
+        o->sb[c] = sb(p, c);
+        o->sc[c] = sc(p, c);
+        o->b[c] = reg_b(p, c);
+        o->clock[c] = gb_clock_count(p->s[c].gb);
+    }
+    o->link = p->link;
+}
+
+static int same_outcome(const outcome *a, const outcome *b)
+{
+    return memcmp(a->sb, b->sb, 2) == 0 && memcmp(a->sc, b->sc, 2) == 0
+           && memcmp(a->b, b->b, 2) == 0 && a->clock[0] == b->clock[0]
+           && a->clock[1] == b->clock[1] && a->link.bit[0] == b->link.bit[0]
+           && a->link.bit[1] == b->link.bit[1] && a->link.lead == b->link.lead;
+}
+
+/* A session cut by a state between any two of its instructions, a byte
+ * in flight each way included, and loaded into two other cores and
+ * another link, runs on as the session that was never cut: both
+ * consoles' states and the cable's block are one moment (D9). The
+ * consoles run instructions of 4, 8, 12 and 16 clocks, so the cuts find
+ * them level and apart, either one ahead. */
+static void test_a_session_cut_at_any_instruction_runs_on_the_same(gbt_ctx *t)
+{
+    /* The master sends $A5 and then, the slave armed again, $3C. */
+    static const uint8_t master[] = {ARM(0xA5, 0x81),
+                                     0x21,
+                                     0x00,
+                                     0xC0,
+                                     0x34,
+                                     0x34,
+                                     0xF0,
+                                     0x02,
+                                     0xCB,
+                                     0x7F,
+                                     0x20,
+                                     0xF8,
+                                     ARM(0x3C, 0x81),
+                                     MARK};
+    static const uint8_t slave[] = {
+        ARM(0x5A, 0x80), 0xF0, 0x02, 0xCB, 0x7F, 0x20, 0xFA,
+        ARM(0xC3, 0x80), MARK};
+    const unsigned steps = 3000u;
+    pair *whole = pair_new(master, sizeof master, slave, sizeof slave);
+    outcome uncut;
+    size_t core = gb_state_size(whole->s[0].gb);
+    uint8_t *state = malloc(2u * core + GB_LINK_STATE_SIZE);
+    unsigned cut, i, in_flight = 0, apart = 0;
+
+    if (state == NULL)
+        abort();
+    for (i = 0; i < steps; i++)
+        (void)gb_link_step(&whole->link);
+    outcome_of(whole, &uncut);
+    GBT_CHECK(t, uncut.sb[0] == 0xC3u && uncut.sb[1] == 0x3Cu);
+    GBT_CHECK(t, uncut.b[0] == 0x77u && uncut.b[1] == 0x77u);
+
+    for (cut = 1u; cut < steps; cut += 1u) {
+        pair *first = pair_new(master, sizeof master, slave, sizeof slave);
+        pair *second = pair_new(master, sizeof master, slave, sizeof slave);
+        outcome o;
+
+        for (i = 0; i < cut; i++)
+            (void)gb_link_step(&first->link);
+        in_flight += (sc(first, 0u) & 0x80u) != 0u && sb(first, 0u) != 0xA5u
+                     && sb(first, 0u) != 0x3Cu;
+        apart += first->link.lead != 0;
+        if (gb_save_state(first->s[0].gb, state, core) != GB_OK
+            || gb_save_state(first->s[1].gb, state + core, core) != GB_OK
+            || !gb_link_save_state(&first->link, state + 2u * core,
+                                   GB_LINK_STATE_SIZE)
+            || gb_load_state(second->s[0].gb, state, core) != GB_OK
+            || gb_load_state(second->s[1].gb, state + core, core) != GB_OK
+            || !gb_link_load_state(&second->link, state + 2u * core,
+                                   GB_LINK_STATE_SIZE))
+            abort();
+        pair_free(first);
+        for (i = cut; i < steps; i++)
+            (void)gb_link_step(&second->link);
+        outcome_of(second, &o);
+        if (!GBT_CHECK(t, same_outcome(&o, &uncut))) {
+            pair_free(second);
+            break;
+        }
+        pair_free(second);
+    }
+    /* The cuts did fall inside a byte, and with the consoles apart. */
+    GBT_CHECK(t, in_flight > 100u);
+    GBT_CHECK(t, apart > 100u);
+    free(state);
+    pair_free(whole);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -437,6 +661,12 @@ int main(void)
         {"the console behind runs next", test_the_console_behind_runs_next},
         {"the consoles stay one instruction apart",
          test_the_consoles_stay_one_instruction_apart},
+        {"the state is the bits and the lead",
+         test_the_state_is_the_bits_and_the_lead},
+        {"a load brings the link back", test_a_load_brings_the_link_back},
+        {"a refused load changes nothing", test_a_refused_load_changes_nothing},
+        {"a session cut at any instruction runs on the same",
+         test_a_session_cut_at_any_instruction_runs_on_the_same},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
