@@ -861,9 +861,9 @@ until step 15 compares two linked CGBs' pictures as colours.
 
 D11 was confirmed as proposed by the maintainer on 2026-12-15. Its
 table is registered in `tests/roms/cgb.cmake`, but for docboy's ROMs
-(the third part) and Gambatte's (step 17): 779 gate tests on the five
-models, each pending on the core's refusal of its model, and
-`cgb-acid-hell` held out (D25). Mooneye's tests with no suffix and
+(the third part), Gambatte's (step 17) and MagenTests' (below): 825
+gate tests on the five models, each pending on the core's refusal of
+its model, and `cgb-acid-hell` held out (D25). Mooneye's tests with no suffix and
 AGE's and SameSuite's ROMs that already ran on a DMG take their CGB
 models where they were listed (`mooneye.cmake`, `age.cmake`,
 `same-suite.cmake`). `sameboy_frames_cgb-acid2@cgb-e` joins the pending
@@ -874,6 +874,57 @@ Mooneye's `sprite_priority-cgb.png`, AGE's eight, Mealybug's 47 and
 daid's six) reads back through the `replicate` rule with no pixel
 refused (measured with `gb-romtest`), daid's among them, whose rule the
 shootout does not state.
+
+Two rows of D11 depend on what SameBoy gives: AGE "on the D where
+SameBoy's D passes" and Mealybug's `_cgb_d` pictures "on the E where
+SameBoy's E gives the D's picture". Both were measured with a throwaway
+harness on SameBoy `ea667ad7`, each model from its own boot ROM
+(`cgb_boot.bin` for the D, `cgbE_boot.bin` for the E), the registers
+read at `LD B,B` and the picture two frames later, with no colour
+correction:
+
+- AGE's ROMs judged by their registers: SameBoy's D and E agree on
+  every one. Of those named for the E (`cgbE`, `ncmE`, `cgbBCE`,
+  `ncmBCE`, the `dmgC-cgbBCE` ones among them), both pass 25 and both
+  fail three: `lcd-align-ly-cgbE`, `spsw-tima-cgbE` and
+  `spsw-ch2-lc-delay-cgbBCE` (topic 16).
+- AGE's pictures of the E, pixels off on the D and on the E:
+  `m3-bg-bgp-ncmE`, `m3-bg-lcdc-ds-cgbBCE` and the three `m3-bg-scx`
+  ones 0 and 0; `m3-bg-lcdc-cgbBCE` and `m3-bg-lcdc-nocgb-ncmBCE` 768
+  and 512, so SameBoy's E does not give those two either.
+- Mealybug's 20 `_cgb_d` pictures, pixels off on the D and on the E: 0
+  and 0 on 16; `m3_lcdc_obj_size_change_scx` 15 and 15;
+  `m3_lcdc_tile_sel_change` 520 and 8; `m3_lcdc_tile_sel_win_change`
+  260 and 8; `m3_wx_4_change_sprites` 10 and 10.
+
+So 30 AGE tests are registered on the CGB-D too, every ROM and picture
+of the E but those five, and 16 of Mealybug's `_cgb_d` pictures on the
+CGB-E, from the E's boot ROM. The five and the four stay on the models
+their names give, for the steps of their mechanisms to read.
+
+MagenTests are in D11's table and are not registered in this step, a
+choice of this step for the maintainer to confirm: the release ships
+no reference picture, only three in its README that the bench must
+convert by a written rule, and two ROMs have prose alone (topic 17),
+so their source and each rule are settled with the steps of their
+mechanisms: `key0_lock_after_boot` with step 5, the picture ROMs with
+step 4 and `hblank_vram_dma` with step 10.
+
+SameSuite's ROMs with no suffix run on the D and E, as D11 says. One of
+them, `apu/channel_1/channel_1_sweep_restart_2`, SameBoy's D fails
+("Evidence: the tests run on SameBoy at every revision"), and its
+hardware reference is the E's (c-sp: "only work on CPU CGB E"). It is
+registered on the D by D11's rule and the gate's CGB-D criterion names
+it; if step 16 makes it pass on the D, that is a difference from
+SameBoy of kind (b), unless a reference taken on a D turns up.
+
+daid's three DMG cartridges (`ppu_scanline_bgp.gb`, `stop_instr.gb`,
+`stop_instr_gbc_mode3.gb`) start with no boot ROM, as the shootout's
+runtime counts, though their pictures carry the boot ROM's
+compatibility colours: they lean on D19's palette set `$00` being what
+the boot ROM picks for them, which step 5 checks (D9). SameBoy's CGB-E
+from `cgbE_boot.bin` gives the three pictures (the reviewer's run);
+`stop_instr.gbc.png` is all black, so it pins little.
 
 The budgets are the DMG's, with 600 frames where a boot ROM runs first,
 and are measured against SameBoy by the step of each mechanism. Whether
@@ -888,13 +939,13 @@ were, for the maintainer to place:
 
 - SameSuite's 17 rows of ROMs with no suffix on the CGB-C, where D11
   registers them on the D and E alone.
-- Mealybug's rows on the CGB-C of four ROMs with no `_cgb_c.png`
-  (`m3_lcdc_win_en_change_multiple_wx`, `m3_wx_4_change`,
-  `m3_wx_5_change`, `m3_wx_6_change`) and of `mbc/mbc3_rtc`.
+- Mealybug's rows of ROMs with no CGB picture:
+  `m3_lcdc_win_en_change_multiple_wx` on the CGB-C and the CGB-D,
+  `m3_wx_4_change`, `m3_wx_5_change` and `m3_wx_6_change` on the CGB-D,
+  and `mbc/mbc3_rtc` on the CGB-C.
 - The rows of suites D11 does not name: Ashiepaws' on the CGB-D,
-  little-things-gb, mbc3-tester, rtc3test and nitro2k01's on the CGB,
-  and MagenTests, whose pictures enter with steps 4, 5 and 10 (topic
-  17).
+  little-things-gb, mbc3-tester, rtc3test and nitro2k01's on the CGB.
+- MagenTests' rows, deferred as said above.
 
 ## The notes' topics, one by one
 

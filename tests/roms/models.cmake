@@ -25,12 +25,15 @@
 #   - The CGB's five models, cgb-0, cgb-b, cgb-c, cgb-d and cgb-e
 #     (phase-15.md, D11): Mooneye's -C, -cgb and -cgbABCDE tests and its
 #     tests with no suffix on all five, boot_div-cgb0 on the CGB-0 alone;
-#     AGE by its suffix, cgbE, cgbBC or cgbBCE; Mealybug's _cgb_c pictures
-#     on the CGB-C and its _cgb_d ones on the CGB-D; SameSuite by its
-#     suffix, and with none on the CGB-D and E; Blargg, the acid tests
-#     and daid's on the CGB-E (cgb.cmake). A picture of a CGB is compared
-#     in colours (COLOURS), so a test with a DMG picture is registered
-#     apart for a CGB model, never through MODELS.
+#     AGE by its suffix, cgbE, cgbBC or cgbBCE, and on the CGB-D where
+#     SameBoy's D passes; Mealybug's _cgb_c pictures on the CGB-C and its
+#     _cgb_d ones on the CGB-D, and on the CGB-E where SameBoy's E gives
+#     the D's picture; SameSuite by its suffix, and with none on the
+#     CGB-D and E; Blargg, the acid tests and daid's on the CGB-E
+#     (cgb.cmake); MagenTests' wait for the steps of their mechanisms
+#     (phase-15.md, "Step 1 as built, second part"). A picture of a CGB
+#     is compared in colours (COLOURS), so a test with a DMG picture is
+#     registered apart for a CGB model, never through MODELS.
 #
 # GB_ROM_PENDING_MODELS: the models the core does not run yet. gb_init()
 # refuses them, so every gate test of theirs is pending: it passes only

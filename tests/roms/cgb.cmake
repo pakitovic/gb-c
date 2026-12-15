@@ -10,14 +10,21 @@
 #     on the five through gb_mooneye_test() (mooneye.cmake).
 #   - AGE by its suffix: cgbE and ncmE on the CGB-E, cgbBC and ncmBC on the
 #     B and C, cgbBCE and ncmBCE on the three; ncm is a DMG cartridge on a
-#     CGB (c-sp v7.0, age-test-roms/game-boy-test-roms-howto.md). The ROMs
-#     named for the DMG-C too take their CGB models in age.cmake.
+#     CGB (c-sp v7.0, age-test-roms/game-boy-test-roms-howto.md). AGE was
+#     not verified on a CGB-D, so a ROM or picture of the E runs on the D
+#     only where SameBoy's D passes it (measured, phase-15.md, "Step 1 as
+#     built, second part"): all but the five of gb_age_cgb_not_on_d. The
+#     ROMs named for the DMG-C too take their CGB models in age.cmake.
 #   - Mealybug Tearoom: the *_cgb_c.png pictures on the CGB-C and the
-#     *_cgb_d.png ones on the CGB-D.
+#     *_cgb_d.png ones on the CGB-D, and on the CGB-E the 16 of the D's
+#     that SameBoy's E gives with no pixel off (measured, same section).
 #   - SameSuite by its suffix, and with none on the CGB-D and E (c-sp:
 #     "some apu tests only work on CPU CGB E"; SameBoy passes them on its
 #     D and E alone, phase-15.md, "Evidence: the tests run on SameBoy at
-#     every revision"). The -A ROM is the AGB's, phase 16.
+#     every revision", but for channel_1_sweep_restart_2, which SameBoy's
+#     D fails: it is registered on the D by D11's rule, with the E's
+#     hardware reference and against SameBoy's D, for step 16 to settle).
+#     The -A ROM is the AGB's, phase 16.
 #   - Blargg's cgb_sound and interrupt_time, the acid tests and daid's
 #     ROMs on the CGB-E.
 #
@@ -35,6 +42,13 @@
 
 set(gb_cgb_models cgb-0 cgb-b cgb-c cgb-d cgb-e)
 set(gb_cgb_registers DETECTOR mooneye-registers STOP ld-b-b)
+
+# AGE's ROMs and pictures of the CGB-E that SameBoy's CGB-D does not pass
+# (its D fails the first three as its E does; on the two pictures its D
+# is 768 pixels off and its E 512): not registered on the D (D11).
+set(gb_age_cgb_not_on_d
+  lcd-align-ly-cgbE spsw-ch2-lc-delay-cgbBCE spsw-tima-cgbE
+  m3-bg-lcdc-cgbBCE m3-bg-lcdc-nocgb-ncmBCE)
 
 # gb_cgb_models_of(<out model> <out others> <rom name>): the models a
 # suffix names, the newest first: it is the test's own, the others its
@@ -63,6 +77,11 @@ function(gb_cgb_models_of model_var others_var rom)
   else()
     message(FATAL_ERROR "gb_cgb_models_of(${rom}): a suffix this list does "
                         "not know")
+  endif()
+  # AGE on the CGB-D, where SameBoy's D passes what the E's name gives.
+  if(rom MATCHES "-(cgb|ncm)(BCE|E)$"
+     AND NOT rom IN_LIST gb_age_cgb_not_on_d)
+    list(INSERT models 1 cgb-d)
   endif()
   list(POP_FRONT models model)
   set(${model_var} ${model} PARENT_SCOPE)
@@ -213,6 +232,24 @@ foreach(revision c d)
       REFERENCE mealybug-tearoom-tests/ppu/${rom}_cgb_${revision}.png
       COLOURS replicate)
   endforeach()
+endforeach()
+# The CGB-D's pictures SameBoy's CGB-E gives with no pixel off (D11),
+# from the E's own boot ROM: all but m3_lcdc_obj_size_change_scx (15
+# pixels off on SameBoy's D and E alike), m3_lcdc_tile_sel_change and
+# m3_lcdc_tile_sel_win_change (8 on its E) and m3_wx_4_change_sprites (10
+# on both).
+set(gb_mealybug_cgb_e ${gb_mealybug_cgb_both})
+list(REMOVE_ITEM gb_mealybug_cgb_e
+  m3_lcdc_obj_size_change_scx m3_lcdc_tile_sel_change
+  m3_lcdc_tile_sel_win_change m3_wx_4_change_sprites)
+foreach(rom IN LISTS gb_mealybug_cgb_e)
+  string(REPLACE "_" "-" name "${rom}")
+  gb_cgb_test(mealybug-ppu-${name}@cgb-e cgb-e ""
+    ROM mealybug-tearoom-tests/ppu/${rom}.gb
+    BOOT_ROM cgbe-boot-rom
+    DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 600
+    REFERENCE mealybug-tearoom-tests/ppu/${rom}_cgb_d.png
+    COLOURS replicate)
 endforeach()
 # dma/: HDMA around HALT and its timing, judged by their registers.
 foreach(rom hdma_during_halt-C hdma_timing-C)
@@ -374,7 +411,13 @@ gb_rom_test(cgb-acid-hell PHASE 15
 # --- daid (GBEmulatorShootout, testroms/daid.py) ------------------------------
 # The shootout's pictures, with no end signal: judged at its runtime,
 # 0.5 s, 30 frames, on the last complete frame, as the DMG's are
-# (shootout.cmake). <ROM> <picture>.
+# (shootout.cmake). <ROM> <picture>. The three .gb ROMs are DMG
+# cartridges whose pictures carry the boot ROM's compatibility colours:
+# they start with no boot ROM, as the shootout's runtime counts, so they
+# lean on D19's palette set $00 being the boot ROM's choice for them,
+# which D9 leaves to step 5 to check (SameBoy's CGB-E from cgbE_boot.bin
+# gives the three pictures; stop_instr.gbc.png is all black and pins
+# little).
 set(gb_daid_cgb
   ppu_scanline_bgp.gb          ppu_scanline_bgp.gbc.png
   stop_instr.gb                stop_instr.gbc.png

@@ -83,7 +83,8 @@ foreach(rom
   # cgb.cmake).
   set(models dmg-c)
   if(rom MATCHES "-cgbBCE$")
-    list(APPEND models cgb-b cgb-c cgb-e)
+    # And the CGB-D, where SameBoy's D passes all five of them (D11).
+    list(APPEND models cgb-b cgb-c cgb-d cgb-e)
   elseif(rom MATCHES "-cgbBC$")
     list(APPEND models cgb-b cgb-c)
   endif()
