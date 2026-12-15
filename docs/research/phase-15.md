@@ -8,10 +8,12 @@ suites agree or do not, the measurements taken for it, the decisions
 proposed to the maintainer (D-numbers) and the questions put to the
 maintainer one at a time (Q-numbers).
 
-**Status: draft, not reviewed.** D1 to D4 come from the roadmap and from
-the maintainer's earlier decisions. Every other D is a proposal. Q1 to
-Q11 are open. No code is written from this file until the maintainer has
-reviewed it.
+**Status: reviewed by the maintainer on 2026-12-15.** D1 to D4 come from
+the roadmap and from the maintainer's earlier decisions. Q1 to Q11 were
+put to the maintainer one at a time and are decided: D18 to D29. D5 to
+D17 are proposals where a question did not settle them, and are
+confirmed one at a time when the code starts, as phases 13 and 14
+confirmed theirs.
 
 It absorbs and replaces the pre-research notes
 `docs/research/phase-15-notes.md` (the file is deleted; git history keeps
@@ -76,7 +78,7 @@ Measured on `main` at `25fffe1`.
   | DMA (OAM and HDMA) | 197 | 600 | HDMA was planned in this row |
   | Bus and memory map | 826 | 1,000 | tight: every CGB register is decoded here (D8) |
   | Serial | 197 | 500 | |
-  | Save states | 579 | 600 | will not hold the CGB's state (Q6) |
+  | Save states | 579 | 600 | will not hold the CGB's state (D23) |
 
 - **The test bench** registers a test once per model in `MODELS`, pairs
   one boot ROM per model by SHA-256, and compares frames with SameBoy as
@@ -367,7 +369,7 @@ to VRAM"), CGB mode only:
   cycle the byte is written to the two addresses ANDed. SameBoy: "They
   happen only on my CGB-E" in single speed (`:1956-1968`), and one
   block compiled out as depending on "my specific GB-Live32"
-  (`:1922-1928`). This is one of topic 8's cases (Q1).
+  (`:1922-1928`). This is one of topic 8's cases (D18).
 
 ### M11. The CGB's APU
 
@@ -383,7 +385,7 @@ changes, from "Evidence" and `apu.c`:
   goes to the byte being played at any time; the phantom duty step of
   channels 1 and 2 (CGB-D and E); in double speed the envelope's tick
   put off to the next pass of `DIV` (`apu.c:736-738`); the `NR43`
-  glitch with the CGB-E's two tables (`:1532`, `:1668`; Q1).
+  glitch with the CGB-E's two tables (`:1532`, `:1668`; D18).
 - **`PCM12` and `PCM34`** read each channel's 4-bit output; clean on
   the CGB-D and E.
 - **Wave RAM at power-on** is written by the boot ROM, `$00`, `$FF`,
@@ -509,15 +511,15 @@ M1's three predicates are state of the core: the model, `cgb_mode` and
 the boot ROM's mapping. Each register and each PPU path names the one
 it depends on, with SameBoy's line.
 
-### D8. A unit for the CGB's system registers (proposal; Q7)
+### D8. A unit for the CGB's system registers (maintainer; D24)
 
 `KEY0`, `KEY1` and the speed switch, `VBK`, `SVBK`, `$FF72`–`$FF75`,
 `RP`'s register and the mode predicates go in a new unit,
 `src/core/cgb.c` with its header, so that the bus keeps to decoding.
 HDMA goes in `dma.c`, whose row was sized for it. The palettes and
-their ports go in the PPU. The budget of the new unit is Q7's.
+their ports go in the PPU. The budget of the new unit is D24's.
 
-### D9. Boot ROMs and the start without one (proposal; Q2)
+### D9. Boot ROMs and the start without one (maintainer; D19)
 
 Four images, `cgb0_boot.bin`, `cgb_boot.bin`, `cgbE_boot.bin` and (in
 phase 16) `cgb_agb_boot.bin`, fetched from the pinned source and paired
@@ -532,7 +534,7 @@ see.
 A start with no boot ROM sets the mode from the header's CGB flag, as
 the boot ROM would, and the state at `$0100` from SameBoy's, one dump
 per boot ROM and per mode. What it does for a DMG cartridge's colours
-is Q2.
+is D19.
 
 ### D10. Colours in the bench (proposal)
 
@@ -560,13 +562,13 @@ names the models its reference was verified on:
 | SameSuite | the suffix where it has one; no suffix, the D and E (c-sp: "only work on CPU CGB E") |
 | Blargg, the acid tests, daid, MagenTests | the E, and every model once it exists |
 | Gambatte `cgb04c` | the C (topic 3: the board is not the chip; two of c-sp's how-tos call the CGB-CPU-04 a "CPU CGB C", and gbhwdb was not reachable from here to check) |
-| docboy | the E, each failure compared with SameBoy's E first, as the DMG-C's references were (Q3) |
+| docboy | the E, each failure compared with SameBoy's E first, as the DMG-C's references were (D20) |
 
 A ROM is registered as pending in step 1 and leaves `pending.cmake`
 with the step that makes it pass. A ROM SameBoy fails on its model is
 `EXPECT fail` with its analysis here, as before.
 
-### D12. Cases with no mechanism (proposal; Q1)
+### D12. Cases with no mechanism (maintainer; D18)
 
 SameBoy's `NR10` corruption table, its `NR43` glitch maps and the
 HDMA collision are tables of observed results, which rule 2 forbids,
@@ -576,7 +578,7 @@ the CGB: none enters unless a registered test turns red without it;
 one that does enters behind `GB_HACKS` under rule 8, listed in
 `docs/HACKS.md`. Left out, each is a difference of kind (b), noted.
 
-### D13. Save states (proposal; Q6)
+### D13. Save states (maintainer; D23)
 
 The state gains what M1 to M12 add: the mode and the lock, the speed
 and its three countdowns, both VRAM banks, all WRAM banks, the bank
@@ -586,7 +588,7 @@ in the fetcher and the FIFOs, and the APU's CGB state. A DMG family
 model's state keeps its bytes and its committed digests, as phases 13
 and 14 kept them: the CGB's blocks are written only for a CGB. A state
 of another model is refused. Whether that needs a new format version,
-and `state.c`'s row, are Q6. Every step from 3 on adds its state and
+and `state.c`'s row, are D23. Every step from 3 on adds its state and
 its round trip (`docs/ROADMAP.md`, phase 11).
 
 ### D14. The serial clock and the link (proposal)
@@ -601,9 +603,9 @@ at each of the four rates.
 One CGB core in double speed is timed on the maintainer's machine with
 phase 14's bench, on the gate's commercial ROM and on a synthetic ROM
 that stays in double speed, and two linked. The figure is recorded for
-phases 17 and 20. The target is Q9's.
+phases 17 and 20. The target is D26's.
 
-### D16. The player (proposal; Q10)
+### D16. The player (maintainer; D27, D28)
 
 The CGB models under "Model", each paired with its boot ROM by
 SHA-256; a "Colour correction" setting with SameBoy's modes, applied
@@ -627,7 +629,7 @@ checked.
 | 3 | The model, the memory and the small registers | M1, M3, M4 | unit tests per register and predicate, each citing its line; Mooneye `misc/bits/unused_hwio-C`; power-on RAM against SameBoy's | `GB_MODEL_CGB_E` runs a ROM with no picture; the state round trip covers the new memory |
 | 4 | Palettes and the picture in CGB mode | M5 (ports, no blocking), M6 | `cgb-acid2`; synthetic `sameboy_frames` ROMs for attributes, banks, flips, the two priorities and `OPRI` | `cgb-acid2` matches its picture from the post-boot state |
 | 5 | The boot ROM and compatibility mode | M1, M5 (compatibility), D9 | `sameboy-compare` on `cgbE_boot.bin` from `$0000`, on a CGB and on a DMG cartridge; Mooneye `boot_regs-cgb`, `boot_hwio-C`, `boot_div-cgbABCDE`; `dmg-acid2` on the CGB; MagenTests `key0_lock_after_boot`; the post-boot dumps regenerate | no divergence through the boot ROM; both ways of starting pass the three Mooneye boot tests |
-| 6 | The CGB's line: locks, `STAT`, `LY` | M7, M5 (blocking) | Mooneye `-C` and unsuffixed `ppu/` tests; AGE `ly-cgbE`, `oam-read-cgbE`, `oam-write-cgbBCE`, `vram-read-cgbBCE`, `stat-mode-cgbE`, `stat-int`; SameSuite `ppu/blocking_bgpi_increase`; wilbertpol's `-C` | those pass; `sameboy-compare` finds no divergence on Blargg `cpu_instrs` on the CGB-E |
+| 6 | The CGB's line: locks, `STAT`, `LY` | M7, M5 (blocking) | Mooneye `-C` and unsuffixed `ppu/` tests; AGE `ly-cgbE`, `oam-read-cgbE`, `oam-write-cgbBCE`, `vram-read-cgbBCE`, `stat-mode-cgbE`, `stat-int`; SameSuite `ppu/blocking_bgpi_increase` | those pass; `sameboy-compare` finds no divergence on Blargg `cpu_instrs` on the CGB-E |
 | 7 | Writes in mode 3, single speed | M9 (first column), M6 (fetcher cases) | AGE `m3-bg-bgp`, `m3-bg-lcdc`, `m3-bg-scx` and their `-nocgb` twins; Mealybug's `_cgb_d` pictures the E gives; synthetic `sameboy_frames` sweeps of each register on the CGB-E | the pictures match and the sweeps show no differing frame |
 | 8 | `HALT`, `STOP` and interrupts | M13 | AGE `halt/*`; Mooneye's timing tests on the CGB; daid `stop_instr`, `stop_instr_gbc_mode3`; `sameboy-compare` with an input script on phase 6's `STOP` ROMs | those pass |
 | 9 | OAM DMA on a CGB | M10 | Mooneye `oam_dma/*` on the CGB; SameSuite `dma/` where it is OAM DMA; docboy `dma/`; a synthetic comparison of a CPU write during a DMA | those pass |
@@ -641,72 +643,147 @@ checked.
 | 17 | The CGB-C | "Evidence", ≤ C | AGE `cgbBC`; Mealybug `_cgb_c`; Gambatte `cgb04c` by family, several pull requests | each family passes or is analysed |
 | 18 | The CGB-B, A and 0 | the extra length clock; `cgb0_boot.bin` | SameSuite's three `extra_length_clocking` ROMs; Mooneye `boot_div-cgb0`; a unit test that the A is the B | those pass |
 | 19 | The player | D16 | the headless mode's hashes against `gb-romtest`'s on CGB ROMs; unit tests of the colour curves; the borrowed border on a CGB | those pass, and the addendum's checklist on the maintainer's machine |
-| 20 | Commercial ROMs, the demos and speed | topic 18, D15 | `sameboy-compare frames` on the local programs (Q5); the bench's figures | no differing frame over the counts fixed here; the figures recorded |
+| 20 | Commercial ROMs, the demos and speed | topic 18, D15 | `sameboy-compare frames` on the local programs (D22); the bench's figures | no differing frame over the counts fixed here; the figures recorded |
 | 21 | Closing | — | the dossier's review; every difference from SameBoy, one at a time; the held-out run; the budgets | the maintainer confirms |
 
 The docboy and Gambatte families are spread over the steps their
-mechanism belongs to once Q3 and Q4 are decided. Steps 16 to 18 can be
+mechanism belongs to as D20 and D21 say. Steps 16 to 18 can be
 reordered or moved after step 20 without touching the others: the
 CGB-E is whole at step 15.
 
-## Proposed gate
+## The gate
 
-For the roadmap's phase 15 section, written once the questions below
-are decided. In outline, one line per step of D17: its tests; no
-divergence from SameBoy's CGB-E on its boot ROM from `$0000` and on
-Blargg `cpu_instrs`; `cgb-acid2` and `cgb-acid-hell`; Blargg
-`cgb_sound` and `interrupt_time`; every model's state round trip with
-one SHA-256 on all seven targets; every test registered before the
-phase keeping its verdict and the committed digests unchanged; the
-local programs without a differing frame; the speed figures; the
-player's checklist; the dossier review with the differences one at a
-time; the held-out run; the budgets.
+The gate is in `docs/ROADMAP.md`, phase 15, written from D17's steps and
+from D18 to D29. `cgb-acid-hell` is not in it: it is held out (D25).
 
-## Open questions (put to the maintainer one at a time)
+## The questions, as decided
 
-- **Q1. The cases with no mechanism** (D12; topic 8): leave them out
-  until a test needs them and then bring them behind `GB_HACKS`
-  (proposed); or take SameBoy's CGB-E tables as its fixed model from
-  the start, as phase 8 did for the DMG.
-- **Q2. A DMG cartridge started on a CGB with no boot ROM.** The
-  colours are the boot ROM's choice, from its own table by title. The
-  choices: the core gives palette set `$00`, what the boot ROM gives a
-  title it does not know, and the real colours need the boot ROM
-  (proposed: the core holds no table by title, and the tests' pictures
-  use that set, D10); or the table lives outside the core, as the SGB
-  library's does (`phase-13.md`, D21), and the frontend hands the
-  palettes over.
-- **Q3. docboy's 7,934 CGB ROMs:** how they are fetched (proposed: its
-  repository at the pinned commit by `git fetch`, as SameBoy is
-  fetched, instead of a SHA-256 per file) and what they are (proposed:
-  registered by family with the step of their mechanism after a first
-  run on SameBoy's CGB-E, run on the native jobs only, with a few
-  families named as held-out in Q8).
-- **Q4. Gambatte's 3,154 `cgb04c` results** belong to the CGB-C, which
-  comes after the E. Proposed: they are step 17's gate, by family; run
-  on the E before that for information only, never as a criterion.
-- **Q5. The local programs** (topic 18): which are gate and which
-  held-out (proposed: Super Mario Bros. Deluxe in the gate with an
-  input script that reaches play; Prehistorik Man in compatibility
-  mode, Demotronic and one video of each GBVideoPlayer held out);
-  whether `sameboy-compare audio` also runs on them (proposed: on the
-  game only); on which revisions (proposed: the E).
-- **Q6. Save states:** `state.c` is at 579 of 600. Proposed: the CGB's
-  blocks in a file of its own with a row of its own, and no new format
-  version if a DMG family state keeps its bytes.
-- **Q7. Budgets:** a row for `cgb.c` (proposed: 400, strict); the bus
-  stays at 1,000; the others as they are until a step comes near.
-- **Q8. The held-out list:** proposed in outline: `cgb-acid-hell`;
-  wilbertpol's `-C` tests; three docboy families; the demos of Q5; the
-  state round trip on a ROM outside the gate.
-- **Q9. The speed target** for one CGB core in double speed and for two
-  linked (`link-performance-notes.md` left both "to measure").
-- **Q10. The player:** which colour correction modes and which default;
-  whether a `.gbc` file may change the model the player starts, a
-  frontend choice that the core never makes (`phase-12.md`, D23).
-- **Q11. The order of D17:** the CGB-E whole before the other
-  revisions, as proposed, or the CGB-D and C before the player and the
-  commercial ROMs.
+Each question was put to the maintainer on a card of its own on
+2026-12-15, with a recommendation; the maintainer chose the recommended
+answer on all eleven. Each is recorded as a decision.
+
+### D18. Cases with no mechanism stay out (maintainer; Q1)
+
+SameBoy's `NR10` corruption table, its `NR43` glitch maps and the HDMA
+collision do not enter the CGB models. One enters only when a
+registered test turns red without it, and then behind `GB_HACKS` under
+rule 8, with the maintainer's approval and its line in `docs/HACKS.md`.
+The other choice, SameBoy's CGB-E tables as its fixed model from the
+start, as phase 8 took the DMG's, was not taken. Left out, each is a
+difference from SameBoy of kind (b), noted for the closing review. D12
+is confirmed.
+
+### D19. A DMG cartridge on a CGB with no boot ROM gets palette set `$00` (maintainer; Q2)
+
+The colours of a DMG game on a CGB are the boot ROM's choice, from its
+own table by title. The core holds no such table and reads no title
+(rule 3): a CGB model started with no boot ROM gives palette set `$00`,
+what the boot ROM gives a title it does not know, and the colours of
+each game come only from running the real boot ROM. The table is not
+rewritten in a library outside the core either, and a CGB model still
+starts with no boot ROM. D9 is confirmed.
+
+### D20. docboy's CGB ROMs: all of them, by family, on the native jobs (maintainer; Q3)
+
+docboy's 7,934 CGB ROMs are fetched from its repository at the pinned
+commit by `git fetch`, as SameBoy is fetched, instead of a SHA-256 per
+file. Each step of D17 registers the families of its mechanism, after a
+first run on SameBoy's CGB-E, with the failures SameBoy shares read
+before they are counted as gb-c's. They run on the native CI jobs only,
+not under QEMU: 4,245 of them are double speed ROMs, the QEMU jobs are
+already the slow ones, and byte order and data model are covered by
+the rest of the suite. Three families are held out (D25).
+
+### D21. Gambatte's `cgb04c` results are the CGB-C's, at step 17 (maintainer; Q4)
+
+The 3,154 results are registered on the CGB-C when that model exists,
+by family, as step 17's gate. Until then their rows in the ROM report
+stay `missing`. They are not run on the CGB-E as a criterion: a failure
+there would mix a difference of revision with a fault. That the unit
+is a CGB-C is c-sp's reading and has not been checked against gbhwdb
+(inferred).
+
+### D22. The local programs (maintainer; Q5)
+
+Super Mario Bros. Deluxe is in the gate, with an input script that
+reaches play, compared with SameBoy's CGB-E on the picture
+(`sameboy-compare frames`) and on the sound (`sameboy-compare audio`).
+Prehistorik Man in compatibility mode, Demotronic and one video of each
+GBVideoPlayer are held out, on the picture only. All on the CGB-E;
+local, `skipped` in CI and checked on the maintainer's machine. The
+frame counts are fixed in step 20 after measuring.
+
+### D23. The CGB's state in a file of its own (maintainer; Q6)
+
+`state.c` is at 579 of 600 and does not grow. The CGB's blocks are
+serialised in a file of their own, `src/core/state_cgb.c`, with a
+strict row of its own in `AGENTS.md`, as the Super Game Boy library's
+state has (`phase-13.md`, D33). A DMG family model's state keeps its
+bytes, its format version and its committed digests. The row's figure,
+300 lines, is this dossier's estimate and is confirmed with D13 when
+step 3 starts. Raising `state.c`'s row and a redesign of the
+serialiser were not taken.
+
+### D24. `cgb.c` has a strict row of 400 lines (maintainer; Q7)
+
+The new unit `src/core/cgb.c` with its header (the banks, `KEY0`,
+`KEY1`, the small registers and the speed switch; D8) has a row of 400
+lines, strict. The palettes count with the PPU and HDMA with `dma.c`,
+in their rows. The bus stays at 1,000. The 400 comes from an estimate
+of about 300 lines read off SameBoy's code, not from a measurement.
+
+### D25. The held-out list (maintainer; Q8)
+
+- `cgb-acid-hell`.
+- wilbertpol's `-C` tests.
+- Three docboy families, named in step 1 after the first run on
+  SameBoy and shown to the maintainer before they are fixed.
+- D22's demos: Prehistorik Man, Demotronic and one video of each
+  GBVideoPlayer.
+- The state round trip on a ROM outside the gate's list.
+
+They are not debugged while the phase is developed and are run in step
+21 (`AGENTS.md`, rule 5).
+
+### D26. The speed target (maintainer; Q9)
+
+On the maintainer's machine, with phase 14's bench: one CGB core in
+double speed above 10x real time, and two linked CGBs in double speed
+above 5x each, the bar phase 14 set for two DMGs. It is first measured
+in step 12, as soon as double speed exists, not only in step 20. Today
+one DMG core runs at 24.9x to 34.5x and two linked at 10.0x to 13.8x
+(`phase-14.md`, "Speed"); that double speed leaves room over the bar
+is a rough count, not a measurement.
+
+### D27. Colour correction: SameBoy's modes and its default (maintainer; Q10)
+
+The player's "Colour correction" setting has SameBoy's seven modes
+(`GB_color_correction_mode_t`, `Core/display.h:86-92`): disabled,
+correct curves, modern balanced, modern boost contrast, reduce
+contrast, low contrast and modern accurate. It starts on modern
+balanced, as SameBoy's SDL frontend does (`SDL/configuration.c:41`).
+The curves are rewritten in standard C in the player, never in the
+core: the core hands over 15-bit colours and the benches compare those
+(D10).
+
+### D28. "Automatic" under "Model" (maintainer; Q10)
+
+The player's "Model" entry gains "Automatic": when a ROM is loaded the
+player reads the header's CGB flag and starts the CGB-E for a game
+that asks for colour, and the DMG family model the user chose
+otherwise. A fixed model in the setting always wins, so a dual game
+can still be played on a DMG. It is the frontend's choice at load
+time, as picking the console a cartridge goes into; the core never
+guesses its model (`phase-12.md`, D23). Its details are in the
+player's addendum (D16).
+
+### D29. The order of D17 stands (maintainer; Q11)
+
+The CGB-E whole in steps 1 to 15, then the CGB-D, the CGB-C and the
+CGB-B, A and 0 (16 to 18), the player (19), the commercial ROMs, the
+demos and speed (20) and the closing (21). The revisions stay in this
+phase and before the commercial ROMs, since Gambatte's 3,154 results
+may show faults before the games are called good.
 
 ## The notes' topics, one by one
 
@@ -719,17 +796,17 @@ time; the held-out run; the budgets.
 | 5. Power-on RAM by revision | M3; each model's own pattern, with steps 3, 16 and 17; the committed digests are the DMG family's and do not move |
 | 6. `NR44` and the extra length clock | step 18 reads both ROMs' sources first |
 | 7. The CGB-D's `LCDC.4` glitch | step 16; left out until settled (D3) |
-| 8. Cases with no mechanism | D12, Q1 |
+| 8. Cases with no mechanism | D12, D18 |
 | 9. The ≤ C family is mostly the DMG | D5 |
 | 10. Double speed multiplies the cases | D17: steps 12 to 14 |
 | 11. The AGB | "The models" |
 | 12. What stays outside the core | D10, D16 |
 | 13. Save states and BESS | D13; BESS is phase 22 |
-| 14. docboy's CGB tests | D11, Q3 |
+| 14. docboy's CGB tests | D11, D20 |
 | 15. Evidence worth gathering | open; nothing new found |
 | 16. AGE's B and C behaviours SameBoy lacks | step 17: researched or `EXPECT fail` with the analysis; the E's three (`lcd-align-ly-cgbE`, `spsw-tima-cgbE`, `spsw-ch2-lc-delay-cgbBCE`) the same in steps 12 and 14 |
 | 17. Pictures that live in a README | "Evidence"; MagenTests' rows enter with steps 4, 5 and 10 |
-| 18. Local ROMs | step 20, Q5 |
+| 18. Local ROMs | step 20, D22 |
 
 ## Decision log
 
@@ -738,6 +815,18 @@ time; the held-out run; the budgets.
 | 2026-12-12 | The CGB's dossier is split into many small steps (maintainer; D4) |
 | 2026-12-14 | The models follow what a test can tell apart (maintainer; D3) |
 | 2026-12-14 | Four local programs are compared with SameBoy's CGB (maintainer; topic 18) |
+| 2026-12-15 | Cases with no mechanism stay out until a test needs one, then behind `GB_HACKS` (maintainer; D18) |
+| 2026-12-15 | A DMG cartridge on a CGB with no boot ROM gets palette set `$00`; no table by title (maintainer; D19) |
+| 2026-12-15 | docboy's CGB ROMs: all, by family, on the native jobs only (maintainer; D20) |
+| 2026-12-15 | Gambatte's `cgb04c` results run on the CGB-C, at step 17 (maintainer; D21) |
+| 2026-12-15 | Super Mario Bros. Deluxe in the gate; Prehistorik Man, Demotronic and the videos held out (maintainer; D22) |
+| 2026-12-15 | The CGB's state in a file of its own with its own row (maintainer; D23) |
+| 2026-12-15 | `cgb.c`: a strict row of 400 lines (maintainer; D24) |
+| 2026-12-15 | The held-out list (maintainer; D25) |
+| 2026-12-15 | Speed: above 10x for one core and 5x each for two linked, in double speed (maintainer; D26) |
+| 2026-12-15 | Colour correction: SameBoy's modes and default (maintainer; D27) |
+| 2026-12-15 | "Automatic" under "Model", the frontend's choice at load (maintainer; D28) |
+| 2026-12-15 | The CGB-E whole, then the other revisions, then the player and the games (maintainer; D29) |
 
 ## Evidence
 
