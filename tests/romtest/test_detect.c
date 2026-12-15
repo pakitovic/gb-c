@@ -685,6 +685,182 @@ static void test_hex(gbt_ctx *t)
     GBT_CHECK(t, !rt_hex_digits_valid("012345678"));
 }
 
+/* --- framebuffer, in colours (docs/research/phase-15.md, D10) ------------- */
+
+static uint16_t colours[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
+
+/* A level widened as the references widen it: (X << 3) | (X >> 2). */
+static uint8_t widen(unsigned level)
+{
+    return (uint8_t)(level << 3 | level >> 2);
+}
+
+/* A reference whose pixel i holds the 15-bit colour (i * 37) & $7FFF. */
+static void fill_colour_reference(void)
+{
+    size_t i;
+
+    for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++) {
+        unsigned c = (unsigned)(i * 37u) & 0x7FFFu;
+
+        rgba[4u * i] = widen(c & 0x1Fu);
+        rgba[4u * i + 1u] = widen(c >> 5 & 0x1Fu);
+        rgba[4u * i + 2u] = widen(c >> 10);
+        rgba[4u * i + 3u] = 255;
+    }
+}
+
+static void test_colour_rule_names(gbt_ctx *t)
+{
+    GBT_CHECK(t, rt_colour_rule_parse("replicate") == RT_COLOURS_REPLICATE);
+    GBT_CHECK(t, strstr(RT_COLOUR_RULE_NAMES, "replicate") != NULL);
+    GBT_CHECK(t, rt_colour_rule_parse("") == RT_COLOURS_NONE);
+    GBT_CHECK(t, rt_colour_rule_parse(NULL) == RT_COLOURS_NONE);
+    GBT_CHECK(t, rt_colour_rule_parse("Replicate") == RT_COLOURS_NONE);
+    GBT_CHECK(t, rt_colour_rule_parse("gambatte") == RT_COLOURS_NONE);
+}
+
+/* Each channel comes back as its 5 bits, red in the low ones (gb/gb.h,
+ * gb_pixel; Pan Docs, "LCD Color Palettes (CGB only)"). */
+static void test_colour_reference_mapping(gbt_ctx *t)
+{
+    char err[160];
+    size_t i;
+    unsigned long wrong = 0;
+
+    fill_colour_reference();
+    GBT_CHECK(t, rt_reference_to_colours(rgba, GB_SCREEN_WIDTH,
+                                         GB_SCREEN_HEIGHT, RT_COLOURS_REPLICATE,
+                                         colours, err, sizeof err));
+    for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
+        wrong += colours[i] != ((unsigned)(i * 37u) & 0x7FFFu);
+    GBT_CHECK(t, wrong == 0u);
+
+    /* The colours c-sp's how-tos give a DMG cartridge on a CGB: the
+     * background's #0063C6 is red 0, green 12, blue 24, and an object's
+     * #FF8484 red 31, green 16, blue 16. */
+    fill_rgba(0x00, 0x63, 0xC6);
+    GBT_CHECK(t, rt_reference_to_colours(rgba, GB_SCREEN_WIDTH,
+                                         GB_SCREEN_HEIGHT, RT_COLOURS_REPLICATE,
+                                         colours, err, sizeof err));
+    GBT_CHECK(t, colours[0] == (12u << 5 | 24u << 10));
+    fill_rgba(0xFF, 0x84, 0x84);
+    GBT_CHECK(t, rt_reference_to_colours(rgba, GB_SCREEN_WIDTH,
+                                         GB_SCREEN_HEIGHT, RT_COLOURS_REPLICATE,
+                                         colours, err, sizeof err));
+    GBT_CHECK(t, colours[100] == (31u | 16u << 5 | 16u << 10));
+}
+
+/* What the rule cannot have given is a configuration error, never a
+ * nearest colour: a DMG reference's grey #555555 or #AAAAAA, one channel
+ * a level off in its low bits, no rule, or a picture of another size. */
+static void test_colour_reference_errors(gbt_ctx *t)
+{
+    static const uint8_t bad[][3] = {
+        {0x55, 0x55, 0x55}, {0xAA, 0xAA, 0xAA}, {0x01, 0x00, 0x00},
+        {0x00, 0x62, 0xC6}, {0xFF, 0xFF, 0xFE},
+    };
+    char err[160];
+    size_t i;
+
+    for (i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        fill_colour_reference();
+        rgba[4u * 9000u] = bad[i][0];
+        rgba[4u * 9000u + 1u] = bad[i][1];
+        rgba[4u * 9000u + 2u] = bad[i][2];
+        err[0] = '\0';
+        GBT_CHECK(t, !rt_reference_to_colours(
+                         rgba, GB_SCREEN_WIDTH, GB_SCREEN_HEIGHT,
+                         RT_COLOURS_REPLICATE, colours, err, sizeof err));
+        GBT_CHECK(t, strstr(err, "(40,56)") != NULL); /* 9000 = 56 * 160 + 40 */
+    }
+    fill_colour_reference();
+    GBT_CHECK(t, !rt_reference_to_colours(rgba, GB_SCREEN_WIDTH,
+                                          GB_SCREEN_HEIGHT, RT_COLOURS_NONE,
+                                          colours, err, sizeof err));
+    GBT_CHECK(t, !rt_reference_to_colours(
+                     rgba, GB_SCREEN_WIDTH - 1u, GB_SCREEN_HEIGHT,
+                     RT_COLOURS_REPLICATE, colours, err, sizeof err));
+    GBT_CHECK(t, !rt_reference_to_colours(rgba, 0, 0, RT_COLOURS_REPLICATE,
+                                          colours, err, sizeof err));
+}
+
+/* A reference at twice the size: each screen pixel is a 2x2 block of one
+ * colour, and a block with two is refused. */
+static void test_colour_reference_scaled(gbt_ctx *t)
+{
+    char err[160];
+    unsigned x, y;
+
+    for (y = 0; y < GB_SCREEN_HEIGHT * 2u; y++) {
+        for (x = 0; x < GB_SCREEN_WIDTH * 2u; x++)
+            set_rgba2(x, y, 0xFF);
+    }
+    /* Screen pixel (5, 7) is the block at (10, 14). */
+    set_rgba2(10, 14, widen(8));
+    set_rgba2(11, 14, widen(8));
+    set_rgba2(10, 15, widen(8));
+    set_rgba2(11, 15, widen(8));
+    GBT_CHECK(t, rt_reference_to_colours(
+                     rgba2, GB_SCREEN_WIDTH * 2u, GB_SCREEN_HEIGHT * 2u,
+                     RT_COLOURS_REPLICATE, colours, err, sizeof err));
+    GBT_CHECK(t,
+              colours[7u * GB_SCREEN_WIDTH + 5u] == (8u | 8u << 5 | 8u << 10));
+    GBT_CHECK(t, colours[7u * GB_SCREEN_WIDTH + 4u] == 0x7FFFu);
+    set_rgba2(11, 15, widen(9));
+    GBT_CHECK(t, !rt_reference_to_colours(
+                     rgba2, GB_SCREEN_WIDTH * 2u, GB_SCREEN_HEIGHT * 2u,
+                     RT_COLOURS_REPLICATE, colours, err, sizeof err));
+    GBT_CHECK(t, strstr(err, "more than one colour") != NULL);
+}
+
+/* The phase's first step is done when a CGB picture equal to its
+ * reference passes and one a pixel off fails (phase-15.md, D17). */
+static void test_colours_compare(gbt_ctx *t)
+{
+    rt_colours_diff diff;
+    char err[160];
+    size_t i;
+
+    fill_colour_reference();
+    GBT_CHECK(t, rt_reference_to_colours(rgba, GB_SCREEN_WIDTH,
+                                         GB_SCREEN_HEIGHT, RT_COLOURS_REPLICATE,
+                                         colours, err, sizeof err));
+    for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
+        framebuffer[i] = (gb_pixel)((unsigned)(i * 37u) & 0x7FFFu);
+    memset(&diff, 0xFF, sizeof diff);
+    GBT_CHECK(t, rt_colours_verdict(framebuffer, colours, &diff) == RT_PASS);
+    GBT_CHECK(t, diff.mismatches == 0u);
+
+    /* One pixel, one level of one channel: red, green, then blue. */
+    for (i = 0; i < 3u; i++) {
+        size_t at = GB_SCREEN_WIDTH * 7u + 5u;
+        gb_pixel was = framebuffer[at];
+
+        framebuffer[at] ^= (gb_pixel)(1u << (5u * i));
+        GBT_CHECK(t,
+                  rt_colours_verdict(framebuffer, colours, &diff) == RT_FAIL);
+        GBT_CHECK(t, diff.mismatches == 1u && diff.x == 5u && diff.y == 7u);
+        GBT_CHECK(t, diff.actual == framebuffer[at] && diff.expected == was);
+        GBT_CHECK(t, rt_colours_verdict(framebuffer, colours, NULL) == RT_FAIL);
+        framebuffer[at] = was;
+    }
+    GBT_CHECK(t, rt_colours_verdict(framebuffer, colours, NULL) == RT_PASS);
+
+    /* A pixel the core never wrote matches nothing, and a DMG's
+     * GB_PIXEL_LCD_OFF is no white here: 4 is a colour of its own. */
+    framebuffer[0] = RT_UNWRITTEN_PIXEL;
+    GBT_CHECK(t, rt_colours_verdict(framebuffer, colours, &diff) == RT_FAIL);
+    GBT_CHECK(t, diff.x == 0u && diff.y == 0u);
+    colours[0] = 0xFFFFu; /* not even a reference that held that value */
+    GBT_CHECK(t, rt_colours_verdict(framebuffer, colours, NULL) == RT_FAIL);
+    colours[0] = 0x7FFFu;
+    framebuffer[0] = GB_PIXEL_LCD_OFF;
+    GBT_CHECK(t, rt_colours_verdict(framebuffer, colours, NULL) == RT_FAIL);
+    framebuffer[0] = 0x7FFFu;
+    GBT_CHECK(t, rt_colours_verdict(framebuffer, colours, NULL) == RT_PASS);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -696,6 +872,11 @@ int main(void)
         {"reference_mapping", test_reference_mapping},
         {"reference_scaled", test_reference_scaled},
         {"framebuffer_compare", test_framebuffer_compare},
+        {"colour_rule_names", test_colour_rule_names},
+        {"colour_reference_mapping", test_colour_reference_mapping},
+        {"colour_reference_errors", test_colour_reference_errors},
+        {"colour_reference_scaled", test_colour_reference_scaled},
+        {"colours_compare", test_colours_compare},
         {"last_complete_frame", test_last_complete_frame},
         {"illegal_opcodes", test_illegal_opcodes},
         {"opcode_events", test_opcode_events},

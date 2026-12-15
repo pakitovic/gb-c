@@ -188,6 +188,61 @@ rt_verdict rt_framebuffer_verdict(const gb_pixel *actual,
                                   const uint8_t *expected,
                                   rt_framebuffer_diff *diff);
 
+/* --- framebuffer, in colours (docs/research/phase-15.md, D10) --------------
+ * A CGB's pixel is a 15-bit colour, 5 bits a channel, red in the low bits
+ * (gb/gb.h, gb_pixel), and its references are RGB pictures of them, so a
+ * suite declares the rule that widened each channel to 8 bits instead of
+ * four shades. The rule is undone and the comparison is exact, colour by
+ * colour: no nearest match and no tolerance, since a level of one channel
+ * is a different palette entry.
+ *
+ * RT_COLOURS_REPLICATE: each channel is (X << 3) | (X >> 2), its top bits
+ * repeated in the low ones. It is the rule cgb-acid2 and Mealybug state
+ * for their pictures (cgb-acid2 README.md; mealybug-tearoom-tests
+ * README.md, "Usage") and c-sp's collection for its own (c-sp
+ * game-boy-test-roms v7.0, game-boy-test-roms-howto.md of blargg,
+ * age-test-roms, cgb-acid-hell, mealybug-tearoom-tests and
+ * mooneye-test-suite-wilbertpol), and SameBoy's with its colour correction
+ * disabled (scale_channel(), Core/display.c:334-337). The colours those
+ * how-tos list for a DMG cartridge on a CGB (#0063C6, #7BFF31, #943939,
+ * #FF8484 beside black and white) are 15-bit colours widened this way, so
+ * compatibility mode needs no rule of its own. Gambatte's pictures follow
+ * another formula, which comes with them (phase-15.md, D21). */
+typedef enum rt_colour_rule {
+    RT_COLOURS_NONE = 0, /* not a rule: an unknown name */
+    RT_COLOURS_REPLICATE
+} rt_colour_rule;
+
+/* The names --colours takes, for a usage line. */
+#define RT_COLOUR_RULE_NAMES "replicate"
+
+/* The rule a name stands for, or RT_COLOURS_NONE. */
+rt_colour_rule rt_colour_rule_parse(const char *name);
+
+/* Maps a width x height RGBA reference to 15-bit colours through rule.
+ * The reference is 160x144 or a whole multiple of it on both axes, as for
+ * rt_reference_to_shades(), each block then holding one colour. Returns 1
+ * on success; returns 0 and writes a message into err if the size is
+ * neither, if a channel of a pixel is not a value the rule gives, or if a
+ * block holds more than one colour. */
+int rt_reference_to_colours(
+    const uint8_t *rgba, uint32_t width, uint32_t height, rt_colour_rule rule,
+    uint16_t colours[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT], char *err,
+    size_t errlen);
+
+typedef struct rt_colours_diff {
+    unsigned long mismatches;
+    unsigned x, y;     /* first mismatching pixel */
+    gb_pixel actual;   /* its value in the framebuffer */
+    uint16_t expected; /* its colour in the reference */
+} rt_colours_diff;
+
+/* Exact comparison, colour by colour. A pixel the core never wrote
+ * (RT_UNWRITTEN_PIXEL) has bit 15 set, which no colour has, and can never
+ * match. diff may be NULL. */
+rt_verdict rt_colours_verdict(const gb_pixel *actual, const uint16_t *expected,
+                              rt_colours_diff *diff);
+
 /* --- Last complete frame (docs/research/phase-4.md, D3) --------------------
  * The core writes pixels into the buffer it was lent as the PPU produces
  * them, so the buffer holds a complete frame only at the vblank callback

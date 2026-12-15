@@ -4,7 +4,7 @@
  *
  *   gb-romtest --rom FILE [--rom-sha256 HEX] [--boot-rom FILE]
  *              [--model dmg-0|dmg-a|dmg-b|dmg-c|mgb|mgl|sgb|sgb-ntsc|sgb-pal
- *                       |sgb2]
+ *                       |sgb2|cgb-0|cgb-a|cgb-b|cgb-c|cgb-d|cgb-e]
  *              --budget-frames N
  *              --detector serial|mooneye-registers|memory-byte|framebuffer
  *                         |outaudio|gambatte-hex
@@ -12,7 +12,8 @@
  *              [--frames-after-stop N]
  *              [--memory-address ADDR --memory-pass V [--memory-running V]
  *               [--memory-fail V,V...] [--memory-signature ADDR=V,V...]]
- *              [--reference PNG --palette RRGGBB,RRGGBB,RRGGBB,RRGGBB]
+ *              [--reference PNG (--palette RRGGBB,RRGGBB,RRGGBB,RRGGBB
+ *                                | --colours replicate)]
  *              [--sound 0|1] [--hex DIGITS]
  *              [--input WHEN:BUTTON:press|release]...
  *              [--expect pass|fail|timeout|hang|skipped] [--hashes]
@@ -23,7 +24,7 @@
  * D10). The options that describe a console and come after it are the
  * second console's: --rom-sha256, --boot-rom, --model, --detector, --stop,
  * --frames-after-stop, the --memory-* ones, --reference, --palette,
- * --sound, --hex and --input. It declares its own detector and stop
+ * --colours, --sound, --hex and --input. It declares its own detector and stop
  * condition, as the first does. --budget-frames and --expect are the
  * run's, wherever they stand, as --hashes, --state-every, --scramble and
  * --state-sha256 are. Each console is judged as it would be
@@ -202,6 +203,7 @@ typedef struct options {
     const char *hex;
     rt_memory_spec memory;
     uint32_t palette[4];
+    rt_colour_rule colours; /* --colours: the reference is in colours */
     rt_verdict expect;
     rt_script script;
     unsigned long state_every; /* 0: the run is never cut */
@@ -237,6 +239,8 @@ typedef struct run {
     int sgb_picture;
     rt_frames frames;
     uint8_t reference[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
+    /* --colours: the reference as 15-bit colours instead. */
+    uint16_t reference_colours[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
     uint64_t budget, elapsed; /* clocks: the run's budget, and run so far */
     /* --state-every: instructions since the last cut, cuts made, and the
      * size of the core's state. */
@@ -290,7 +294,9 @@ static void usage_message(void)
             "         [--memory-address ADDR --memory-pass V "
             "[--memory-running V] [--memory-fail V,...]\n"
             "          [--memory-signature ADDR=V,...]]\n"
-            "         [--reference PNG --palette RRGGBB,RRGGBB,RRGGBB,RRGGBB]\n"
+            "         [--reference PNG (--palette RRGGBB,RRGGBB,RRGGBB,RRGGBB\n"
+            "                           | --colours " RT_COLOUR_RULE_NAMES
+            ")]\n"
             "         [--sound 0|1] [--hex DIGITS]\n"
             "         [--input WHEN:BUTTON:press|release]... "
             "[--expect VERDICT] [--hashes]\n"
@@ -385,9 +391,14 @@ static int check_console(const options *o)
         && !(o->has_memory_address && o->has_memory_pass))
         return error("memory-byte needs --memory-address and --memory-pass",
                      NULL);
+    /* Shades or colours, never both: a reference is a DMG's or a CGB's
+     * (docs/research/phase-15.md, D10). */
     if (o->detector == DET_FRAMEBUFFER
-        && (o->reference == NULL || !o->has_palette))
-        return error("framebuffer needs --reference and --palette", NULL);
+        && (o->reference == NULL
+            || o->has_palette == (o->colours != RT_COLOURS_NONE)))
+        return error("framebuffer needs --reference and one of --palette "
+                     "and --colours",
+                     NULL);
     if (o->detector == DET_OUTAUDIO && o->sound < 0)
         return error("outaudio needs --sound", NULL);
     if (o->detector == DET_HEX && o->hex == NULL)
@@ -516,6 +527,10 @@ static int parse_args(int argc, char **argv, options *run, options *second,
             if (!parse_palette(val, c->palette))
                 return error("bad --palette", val);
             c->has_palette = 1;
+        } else if (strcmp(opt, "--colours") == 0) {
+            c->colours = rt_colour_rule_parse(val);
+            if (c->colours == RT_COLOURS_NONE)
+                return error("bad --colours", val);
         } else if (strcmp(opt, "--sound") == 0) {
             if (strcmp(val, "0") != 0 && strcmp(val, "1") != 0)
                 return error("--sound needs 0 or 1", val);
@@ -786,7 +801,8 @@ static void print_details(const options *o, const run *r)
     }
 }
 
-/* Loads the reference and maps it to shades. Returns 0 or an exit code. */
+/* Loads the reference and maps it to shades, or to 15-bit colours with
+ * --colours. Returns 0 or an exit code. */
 static int load_reference(const options *o, run *r, const uint8_t *data,
                           size_t len)
 {
@@ -796,8 +812,13 @@ static int load_reference(const options *o, run *r, const uint8_t *data,
 
     if (!png_decode(data, len, &img, err, sizeof err))
         return error(o->reference, err);
-    ok = rt_reference_to_shades(img.rgba, img.width, img.height, o->palette,
-                                r->reference, err, sizeof err);
+    if (o->colours != RT_COLOURS_NONE)
+        ok =
+            rt_reference_to_colours(img.rgba, img.width, img.height, o->colours,
+                                    r->reference_colours, err, sizeof err);
+    else
+        ok = rt_reference_to_shades(img.rgba, img.width, img.height, o->palette,
+                                    r->reference, err, sizeof err);
     png_free(&img);
     return ok ? 0 : error(o->reference, err);
 }
@@ -1222,8 +1243,22 @@ static int judge_console(const options *o, run *r)
         return rt_hex_verdict(rt_frames_complete(&r->frames), o->hex);
     default: {
         rt_framebuffer_diff diff;
-        rt_verdict v = rt_framebuffer_verdict(rt_frames_complete(&r->frames),
-                                              r->reference, &diff);
+        rt_verdict v;
+
+        if (o->colours != RT_COLOURS_NONE) {
+            rt_colours_diff cd;
+
+            v = rt_colours_verdict(rt_frames_complete(&r->frames),
+                                   r->reference_colours, &cd);
+            if (v != RT_PASS)
+                printf("framebuffer: %lu pixels differ, first at (%u,%u): "
+                       "$%04X, expected colour $%04X\n",
+                       cd.mismatches, cd.x, cd.y, (unsigned)cd.actual,
+                       (unsigned)cd.expected);
+            return v;
+        }
+        v = rt_framebuffer_verdict(rt_frames_complete(&r->frames), r->reference,
+                                   &diff);
         if (v != RT_PASS)
             printf("framebuffer: %lu pixels differ, first at (%u,%u): %u, "
                    "expected shade %u\n",

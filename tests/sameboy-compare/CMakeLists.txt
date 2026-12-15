@@ -10,6 +10,11 @@ set(gb_sc_labels "phase1;sameboy-compare")
 gb_add_test(test_sameboy_compare test_compare.c)
 target_link_libraries(test_sameboy_compare PRIVATE gbsc)
 
+# The 15-bit colours of a CGB's frame comparison (docs/research/
+# phase-15.md, D10).
+gb_add_test(test_sameboy_compare_colour test_colour.c)
+target_link_libraries(test_sameboy_compare_colour PRIVATE gbsc)
+
 # The synthetic ROMs' header.
 gb_add_test(test_sameboy_compare_rom test_rom.c)
 target_link_libraries(test_sameboy_compare_rom PRIVATE gbsc)
@@ -127,6 +132,7 @@ set_tests_properties(test_sameboy_compare_battery PROPERTIES
 
 set(gb_sc_tests
   sameboy_vs_sameboy
+  sameboy_colours
   sameboy_compare_empty_core
   sameboy_post_boot_dmg_checksum_zero
   sameboy_post_boot_dmg_checksum_nonzero
@@ -582,6 +588,8 @@ if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
     include("${CMAKE_CURRENT_SOURCE_DIR}/sgb.cmake")
     set(gb_sc_link_missing ON)
     include("${CMAKE_CURRENT_SOURCE_DIR}/link.cmake")
+    set(gb_sc_cgb_missing ON)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cgb.cmake")
   endif()
   return()
 endif()
@@ -593,6 +601,17 @@ set_target_properties(test_sameboy_vs_sameboy PROPERTIES
 target_link_libraries(test_sameboy_vs_sameboy PRIVATE gbt gbsc_sameboy)
 add_test(NAME sameboy_vs_sameboy
   COMMAND test_sameboy_vs_sameboy "${gb_sc_boot_rom}")
+
+# SameBoy's CGB picture read back as 15-bit colours, and a DMG model's
+# refused (docs/research/phase-15.md, D10; tools/sameboy-compare/colour.h).
+gb_rom_source_status(cgbe-boot-rom gb_sc_cgbe_dir gb_sc_cgbe_status)
+add_executable(test_sameboy_colours test_sameboy_colours.c)
+set_target_properties(test_sameboy_colours PROPERTIES
+  C_STANDARD 11 C_EXTENSIONS ON)
+target_link_libraries(test_sameboy_colours PRIVATE gbt gbsc_sameboy)
+add_test(NAME sameboy_colours
+  COMMAND test_sameboy_colours "${gb_sc_cgbe_dir}/cgbE_boot.bin"
+          "${gb_sc_boot_rom}")
 
 # SameBoy against gb-c's empty core: it never fetches an opcode, so the
 # comparison stops at the first entry, not in a hang.
@@ -1280,7 +1299,8 @@ target_link_libraries(test_power_on_ram PRIVATE gbt gbsc_sameboy gb::core)
 add_test(NAME sameboy_power_on_ram
   COMMAND test_power_on_ram "${gb_sc_boot_rom}")
 
-set_tests_properties(sameboy_vs_sameboy sameboy_compare_empty_core
+set_tests_properties(sameboy_vs_sameboy sameboy_colours
+  sameboy_compare_empty_core
   sameboy_compare_cpu_instrs sameboy_power_on_ram
   PROPERTIES SKIP_RETURN_CODE 77)
 set_tests_properties(${gb_sc_tests} PROPERTIES LABELS "${gb_sc_labels}")
@@ -1384,3 +1404,6 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/sgb.cmake")
 # Phase 14: two consoles and a cable against two linked SameBoys
 # (link.cmake).
 include("${CMAKE_CURRENT_SOURCE_DIR}/link.cmake")
+
+# Phase 15: the CGB-E against SameBoy's (cgb.cmake).
+include("${CMAKE_CURRENT_SOURCE_DIR}/cgb.cmake")

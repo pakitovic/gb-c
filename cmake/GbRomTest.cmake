@@ -5,7 +5,8 @@
 #     PHASE <n>
 #     ROM <path> [SOURCE <source> | LOCAL] [SHA256 <hex>]
 #     [BOOT_ROM <source>]
-#     [MODEL dmg-0|dmg-b|dmg-c|mgb|sgb|sgb-pal|sgb2] [MODELS <model>...]
+#     [MODEL dmg-0|dmg-b|dmg-c|mgb|sgb|sgb-pal|sgb2|cgb-0|cgb-b|cgb-c|cgb-d
+#            |cgb-e] [MODELS <model>...]
 #     DETECTOR serial|mooneye-registers|memory-byte|framebuffer|outaudio
 #              |gambatte-hex
 #     STOP serial|ld-b-b|ed|memory-result|frame
@@ -14,7 +15,7 @@
 #     [MEMORY ADDRESS <addr> PASS <value> [RUNNING <value>]
 #             [FAIL <value>...] [SIGNATURE <addr> <byte>...]]
 #     [REFERENCE <png> [REFERENCE_SOURCE <source>]
-#      PALETTE <RRGGBB> <RRGGBB> <RRGGBB> <RRGGBB>]
+#      (PALETTE <RRGGBB> <RRGGBB> <RRGGBB> <RRGGBB> | COLOURS replicate)]
 #     [SOUND 0|1] [HEX <digits>]
 #     [INPUTS <when>:<button>:press|release...]
 #     [EXPECT pass|fail|timeout|hang|skipped]
@@ -79,8 +80,9 @@
 # Where the test names a BOOT_ROM, each of those takes its model's
 # (GB_BOOT_ROM_<model>, tests/roms/bootroms.cmake). These registrations
 # belong to the phase that brought their model, GB_MODEL_PHASE_<model>
-# (12 for the DMG-0, the DMG-C and the MGB, 13 for the three SGBs;
-# docs/research/phase-13.md, D12), whatever PHASE says, with the labels
+# (12 for the DMG-0, the DMG-C and the MGB, 13 for the three SGBs, 15 for
+# the five CGBs; docs/research/phase-13.md, D12; phase-15.md, D11),
+# whatever PHASE says, with the labels
 # gate and model-<model>; one named in
 # GB_ROM_MODEL_HELD_OUT (tests/roms/models.cmake) is held-out instead of
 # gate. They do not take the test's EXPECT, which is the verdict on its
@@ -88,7 +90,7 @@
 # is registered apart for each model); one named in GB_ROM_MODEL_OWN is
 # left to its list, which registers that name itself; a model named in
 # GB_ROM_PENDING_MODELS has every gate test of its own pending. The lists
-# name real models only, never the aliases dmg-a, mgl and sgb-ntsc.
+# name real models only, never the aliases dmg-a, mgl, sgb-ntsc and cgb-a.
 #
 # SECOND_ROM gives the test a second console (gb-romtest --rom2;
 # docs/research/phase-14.md, D10). Its ROM, model, detector, stop
@@ -102,8 +104,13 @@
 #
 # Every test declares its detector, stop condition and budget; nothing is
 # guessed (D1, D2). PALETTE lists the colours of the reference's shades 0
-# to 3 (D1). EXPECT and EMPTY_CORE are for gb-romtest's own self-tests: a
-# listed ROM test expects pass, on the real core. The one exception is a
+# to 3 (D1). COLOURS takes its place for a reference of a CGB's picture,
+# which is compared as 15-bit colours: it names the rule that widened each
+# 5-bit channel to the picture's 8 bits, replicate for (X << 3) | (X >> 2)
+# (gb-romtest --colours; tools/gb-romtest/detect.h;
+# docs/research/phase-15.md, D10). EXPECT and EMPTY_CORE are for
+# gb-romtest's own self-tests: a listed ROM test expects pass, on the real
+# core. The one exception is a
 # held-out test of a closed phase whose failure was analysed at closing and
 # kept by the maintainer's decision: it is registered EXPECT fail, with its
 # reason beside it in the test list. EMPTY_CORE runs gb-romtest-empty-core,
@@ -166,19 +173,25 @@ endfunction()
 
 # The models a test list may name, and the phase the tests of each belong
 # to when MODELS registers them (the DMG-B's are their own test's).
-set(GB_MODELS dmg-0 dmg-b dmg-c mgb sgb sgb-pal sgb2)
+set(GB_MODELS dmg-0 dmg-b dmg-c mgb sgb sgb-pal sgb2
+  cgb-0 cgb-b cgb-c cgb-d cgb-e)
 set(GB_MODEL_PHASE_dmg-0 12)
 set(GB_MODEL_PHASE_dmg-c 12)
 set(GB_MODEL_PHASE_mgb 12)
 set(GB_MODEL_PHASE_sgb 13)
 set(GB_MODEL_PHASE_sgb-pal 13)
 set(GB_MODEL_PHASE_sgb2 13)
+set(GB_MODEL_PHASE_cgb-0 15)
+set(GB_MODEL_PHASE_cgb-b 15)
+set(GB_MODEL_PHASE_cgb-c 15)
+set(GB_MODEL_PHASE_cgb-d 15)
+set(GB_MODEL_PHASE_cgb-e 15)
 # What every tool prints when gb_init() refuses the model it was given.
 set(GB_MODEL_REFUSED "the core does not run the model")
 
 # The second console's keywords: the first's, with SECOND_ before each.
 set(GB_ROM_CONSOLE_ONE ROM SOURCE SHA256 BOOT_ROM MODEL DETECTOR STOP
-  FRAMES_AFTER_STOP REFERENCE REFERENCE_SOURCE SOUND HEX)
+  FRAMES_AFTER_STOP REFERENCE REFERENCE_SOURCE COLOURS SOUND HEX)
 set(GB_ROM_CONSOLE_MULTI MEMORY PALETTE INPUTS)
 list(TRANSFORM GB_ROM_CONSOLE_ONE PREPEND SECOND_
      OUTPUT_VARIABLE GB_ROM_SECOND_ONE)
@@ -188,7 +201,7 @@ list(TRANSFORM GB_ROM_CONSOLE_MULTI PREPEND SECOND_
 function(gb_rom_test name)
   cmake_parse_arguments(PARSE_ARGV 1 arg
     "LOCAL;EMPTY_CORE;HASHES;SECOND_LOCAL"
-    "PHASE;ROM;SOURCE;SHA256;BOOT_ROM;MODEL;DETECTOR;STOP;BUDGET_FRAMES;FRAMES_AFTER_STOP;REFERENCE;REFERENCE_SOURCE;EXPECT;SOUND;HEX;${GB_ROM_SECOND_ONE}"
+    "PHASE;ROM;SOURCE;SHA256;BOOT_ROM;MODEL;DETECTOR;STOP;BUDGET_FRAMES;FRAMES_AFTER_STOP;REFERENCE;REFERENCE_SOURCE;COLOURS;EXPECT;SOUND;HEX;${GB_ROM_SECOND_ONE}"
     "MEMORY;PALETTE;INPUTS;LABELS;MODELS;${GB_ROM_SECOND_MULTI}")
   if(arg_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR
@@ -343,9 +356,14 @@ function(_gb_rom_console_args name out)
 
   if(DEFINED arg_REFERENCE)
     list(LENGTH arg_PALETTE palette_len)
-    if(NOT palette_len EQUAL 4)
+    if(DEFINED arg_COLOURS)
+      if(NOT palette_len EQUAL 0 OR NOT arg_COLOURS STREQUAL "replicate")
+        message(FATAL_ERROR "gb_rom_test(${name}): COLOURS takes the rule "
+                            "replicate, and no PALETTE beside it")
+      endif()
+    elseif(NOT palette_len EQUAL 4)
       message(FATAL_ERROR "gb_rom_test(${name}): REFERENCE needs a PALETTE "
-                          "of four colours, shade 0 to 3")
+                          "of four colours, shade 0 to 3, or COLOURS")
     endif()
     set(reference_root "${root}")
     set(reference_verified ${verified})
@@ -367,8 +385,13 @@ function(_gb_rom_console_args name out)
     if(reference_verified)
       _gb_rom_check_in_source(${name} "${reference}" ${reference_source})
     endif()
-    list(JOIN arg_PALETTE "," palette)
-    list(APPEND args --reference "${reference}" --palette ${palette})
+    list(APPEND args --reference "${reference}")
+    if(DEFINED arg_COLOURS)
+      list(APPEND args --colours ${arg_COLOURS})
+    else()
+      list(JOIN arg_PALETTE "," palette)
+      list(APPEND args --palette ${palette})
+    endif()
   endif()
 
   if(DEFINED arg_FRAMES_AFTER_STOP)

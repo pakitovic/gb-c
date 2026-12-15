@@ -168,6 +168,24 @@ set_tests_properties(romtest_rejects_palette_far_from_reference PROPERTIES
   PASS_REGULAR_EXPRESSION "further than 50 grey levels")
 list(APPEND gb_romtest_self_tests romtest_rejects_palette_far_from_reference)
 
+# A CGB's picture is compared as 15-bit colours (docs/research/phase-15.md,
+# D10): the reference's 8-bit channels are read back through the rule
+# COLOURS names. The empty core drew nothing, so it fails against one, and
+# a reference whose channels the rule cannot have produced (the DMG greens)
+# is a configuration error, never a fail.
+gb_rom_test(romtest_empty_core_colours_fail PHASE 1 EMPTY_CORE
+  ROM "${gb_nop_rom}" SHA256 ${gb_nop_rom_sha256}
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 60
+  REFERENCE "${gb_romtest_data}/reference-colours.png" COLOURS replicate
+  EXPECT fail)
+gb_rom_test(romtest_rejects_reference_not_in_colours PHASE 1 EMPTY_CORE
+  ROM "${gb_nop_rom}" DETECTOR framebuffer STOP frame BUDGET_FRAMES 1
+  REFERENCE "${gb_romtest_data}/reference-greens.png" COLOURS replicate)
+set_tests_properties(romtest_rejects_reference_not_in_colours PROPERTIES
+  PASS_REGULAR_EXPRESSION "is not a 15-bit colour widened by the declared rule")
+list(APPEND gb_romtest_self_tests romtest_empty_core_colours_fail
+  romtest_rejects_reference_not_in_colours)
+
 # The input script reaches the core (docs/research/phase-6.md, D7): the
 # empty core reads the buttons last set back at $FF00, active low
 # (tools/gb-romtest/empty_core.c), and its CPU sits at the $0100 handoff

@@ -94,7 +94,14 @@ typedef enum gb_status {
  * rate. gb_init() answers GB_ERR_UNSUPPORTED for a model the build does
  * not implement. On the SGB models the core is the Game Boy side alone,
  * what SameBoy calls a NO_SFC model (phase-13.md, D7, D18). A save state
- * names its model and only a core of that model loads it. */
+ * names its model and only a core of that model loads it.
+ *
+ * The Game Boy Color is five models, told apart by what a test can see
+ * (docs/research/phase-15.md, "The models", D3): the CGB-E, the reference;
+ * the CGB-D; the CGB-C; the CGB-B, with GB_MODEL_CGB_A a name for it; and
+ * the CGB-0, the B with its own boot ROM. They have a name here and no
+ * core yet: gb_init() answers GB_ERR_UNSUPPORTED for each until the step
+ * of phase 15 that implements it lands (phase-15.md, D17). */
 typedef enum gb_model {
     GB_MODEL_DMG_B = 1, /* DMG, CPU revision B */
     GB_MODEL_DMG_A = GB_MODEL_DMG_B,
@@ -105,7 +112,13 @@ typedef enum gb_model {
     GB_MODEL_SGB_NTSC = 5, /* Super Game Boy on an NTSC Super NES */
     GB_MODEL_SGB = GB_MODEL_SGB_NTSC,
     GB_MODEL_SGB_PAL = 6, /* Super Game Boy on a PAL Super NES */
-    GB_MODEL_SGB2 = 7     /* Super Game Boy 2 */
+    GB_MODEL_SGB2 = 7,    /* Super Game Boy 2 */
+    GB_MODEL_CGB_E = 8,   /* Game Boy Color, CPU revision E */
+    GB_MODEL_CGB_D = 9,   /* Game Boy Color, CPU revision D */
+    GB_MODEL_CGB_C = 10,  /* Game Boy Color, CPU revision C */
+    GB_MODEL_CGB_B = 11,  /* Game Boy Color, CPU revision B */
+    GB_MODEL_CGB_A = GB_MODEL_CGB_B,
+    GB_MODEL_CGB_0 = 12 /* Game Boy Color, CPU revision 0: its own boot ROM */
 } gb_model;
 
 /* --- Joypad ----------------------------------------------------------------

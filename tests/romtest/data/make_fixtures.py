@@ -134,3 +134,15 @@ write_png("reference-greens.png", 160, 144, 2, 8, rows)
 # against it, since gb-romtest marks every pixel as unwritten first.
 rows = [bytes(GREENS[0]) * 160 for y in range(144)]
 write_png("reference-blank.png", 160, 144, 2, 8, rows)
+
+# A 160x144 reference of a CGB's picture: 15-bit colours, each 5-bit
+# channel widened to eight bits as (X << 3) | (X >> 2), the rule gb-romtest
+# calls replicate (docs/research/phase-15.md, D10). Red follows the column,
+# green the row and blue their sum, so every level of each channel is there.
+def widen(level):
+    return (level << 3) | (level >> 2)
+
+
+rows = [b"".join(bytes((widen(x % 32), widen(y % 32), widen((x + y) % 32)))
+                 for x in range(160)) for y in range(144)]
+write_png("reference-colours.png", 160, 144, 2, 8, rows)

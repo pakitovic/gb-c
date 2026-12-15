@@ -276,6 +276,107 @@ rt_verdict rt_framebuffer_verdict(const gb_pixel *actual,
     return mismatches == 0 ? RT_PASS : RT_FAIL;
 }
 
+/* --- framebuffer, in colours ---------------------------------------------- */
+
+rt_colour_rule rt_colour_rule_parse(const char *name)
+{
+    if (name != NULL && strcmp(name, "replicate") == 0)
+        return RT_COLOURS_REPLICATE;
+    return RT_COLOURS_NONE;
+}
+
+/* The 15-bit colour of one RGBA pixel, or 0 if a channel is not one the
+ * rule gives. */
+static int pixel_colour(const uint8_t *px, uint16_t *colour)
+{
+    unsigned c, result = 0;
+
+    for (c = 0; c < 3u; c++) {
+        unsigned level = px[c] >> 3;
+
+        if ((level << 3 | level >> 2) != px[c])
+            return 0;
+        result |= level << (5u * c);
+    }
+    *colour = (uint16_t)result;
+    return 1;
+}
+
+int rt_reference_to_colours(
+    const uint8_t *rgba, uint32_t width, uint32_t height, rt_colour_rule rule,
+    uint16_t colours[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT], char *err,
+    size_t errlen)
+{
+    uint32_t scale = width / GB_SCREEN_WIDTH;
+    uint32_t x, y, bx, by;
+
+    if (rule != RT_COLOURS_REPLICATE) {
+        snprintf(err, errlen, "no colour rule was declared");
+        return 0;
+    }
+    if (scale == 0 || width != scale * GB_SCREEN_WIDTH
+        || height != scale * GB_SCREEN_HEIGHT) {
+        snprintf(err, errlen,
+                 "reference is %lux%lu, expected %ux%u or a whole multiple "
+                 "of it",
+                 (unsigned long)width, (unsigned long)height, GB_SCREEN_WIDTH,
+                 GB_SCREEN_HEIGHT);
+        return 0;
+    }
+    for (y = 0; y < GB_SCREEN_HEIGHT; y++) {
+        for (x = 0; x < GB_SCREEN_WIDTH; x++) {
+            const uint8_t *px =
+                rgba + 4u * ((size_t)y * scale * width + (size_t)x * scale);
+            uint16_t colour;
+
+            if (!pixel_colour(px, &colour)) {
+                snprintf(err, errlen,
+                         "reference pixel (%lu,%lu) #%02X%02X%02X is not a "
+                         "15-bit colour widened by the declared rule",
+                         (unsigned long)x, (unsigned long)y, px[0], px[1],
+                         px[2]);
+                return 0;
+            }
+            for (by = 0; by < scale; by++) {
+                for (bx = 0; bx < scale; bx++) {
+                    if (memcmp(px + 4u * ((size_t)by * width + bx), px, 3u)
+                        != 0) {
+                        snprintf(err, errlen,
+                                 "reference pixel (%lu,%lu) holds more than "
+                                 "one colour in its %lux%lu block",
+                                 (unsigned long)x, (unsigned long)y,
+                                 (unsigned long)scale, (unsigned long)scale);
+                        return 0;
+                    }
+                }
+            }
+            colours[(size_t)y * GB_SCREEN_WIDTH + x] = colour;
+        }
+    }
+    return 1;
+}
+
+rt_verdict rt_colours_verdict(const gb_pixel *actual, const uint16_t *expected,
+                              rt_colours_diff *diff)
+{
+    unsigned long mismatches = 0;
+    size_t i;
+
+    for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++) {
+        if (actual[i] == expected[i] && (actual[i] & 0x8000u) == 0u)
+            continue;
+        if (mismatches++ == 0 && diff != NULL) {
+            diff->x = (unsigned)(i % GB_SCREEN_WIDTH);
+            diff->y = (unsigned)(i / GB_SCREEN_WIDTH);
+            diff->actual = actual[i];
+            diff->expected = expected[i];
+        }
+    }
+    if (diff != NULL)
+        diff->mismatches = mismatches;
+    return mismatches == 0 ? RT_PASS : RT_FAIL;
+}
+
 /* --- Last complete frame -------------------------------------------------- */
 
 static void clear_frame(gb_pixel *frame)

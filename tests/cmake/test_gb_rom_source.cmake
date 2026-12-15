@@ -62,6 +62,7 @@ set(GB_DOWNLOAD_ASSETS ON)
 file_url(zip_url "${fixtures}/suite.zip")
 file_url(other_url "${fixtures}/other.zip")
 file_url(boot_url "${fixtures}/boot.bin")
+file_url(cgbe_url "${fixtures}/cgbE_boot.bin")
 file_url(missing_url "${fixtures}/missing.zip")
 file_url(tree_url "${fixtures}/content")
 file_url(no_tree_url "${fixtures}/no-such-tree")
@@ -92,6 +93,12 @@ if(DEFINED CASE)
     # holds the right file, must never be tried.
     gb_rom_source(boot FILE boot.bin
       URL "${other_url}" "${boot_url}" SHA256 ${boot_sha})
+  elseif(CASE STREQUAL "cgb_boot_rom_bad_hash")
+    # A CGB's boot ROM is a single file as the DMG's is: one whose bytes
+    # are not the pinned ones is refused (docs/research/phase-15.md, D9,
+    # D17, first step).
+    gb_rom_source(cgbe-boot-rom FILE cgbE_boot.bin
+      URL "${cgbe_url}" SHA256 ${bad})
   endif()
   message(STATUS "case ${CASE}: no fatal error")
   return()
@@ -118,6 +125,7 @@ file(MAKE_DIRECTORY "${fixtures}/content/dir")
 file(WRITE "${fixtures}/content/dir/test.gb" "gb-c fixture ROM\n")
 file(WRITE "${fixtures}/content/top.gb" "another fixture ROM\n")
 file(WRITE "${fixtures}/boot.bin" "gb-c fixture boot ROM\n")
+file(WRITE "${fixtures}/cgbE_boot.bin" "gb-c fixture CGB-E boot ROM\n")
 file(WRITE "${fixtures}/other.zip" "reachable, but not the expected file\n")
 # Built from inside the content directory, so the archive holds the
 # relative paths dir/test.gb and top.gb.
@@ -227,6 +235,21 @@ gb_rom_source_status(boot dir status)
 file(GLOB_RECURSE left "${GB_ROM_DIR}/*boot.bin" "${GB_ASSET_CACHE_DIR}/*boot.bin")
 if(left)
   message(FATAL_ERROR "the second URL was tried after a wrong file")
+endif()
+
+# A CGB's boot ROM with the right SHA-256 is verified, and with a wrong
+# one refused and left out of the cache (phase-15.md, D9).
+file(SHA256 "${fixtures}/cgbE_boot.bin" cgbe_sha)
+gb_rom_source(cgbe-boot-rom FILE cgbE_boot.bin
+  URL "${cgbe_url}" SHA256 ${cgbe_sha})
+gb_rom_source_status(cgbe-boot-rom dir status)
+expect("${status}" VERIFIED "a CGB boot ROM with its SHA-256")
+file(REMOVE_RECURSE "${GB_ROM_DIR}" "${GB_ASSET_CACHE_DIR}")
+expect_fatal(cgb_boot_rom_bad_hash "does not match its pinned SHA-256")
+file(GLOB_RECURSE left "${GB_ROM_DIR}/*cgbE_boot.bin"
+     "${GB_ASSET_CACHE_DIR}/*cgbE_boot.bin")
+if(left)
+  message(FATAL_ERROR "a CGB boot ROM with a wrong SHA-256 was kept")
 endif()
 
 # --- Single files, one SHA-256 each (GBEmulatorShootout; phase-4.md, D5) --------
@@ -510,6 +533,57 @@ gb_rom_test(bad_boot PHASE 1 SOURCE suite ROM top.gb BOOT_ROM suite ${common})
 " code out)
 if(code EQUAL 0 OR NOT out MATCHES "BOOT_ROM must name a single-file")
   message(FATAL_ERROR "a BOOT_ROM naming an archive did not stop the "
+                      "configure:\n${out}")
+endif()
+
+# --- CGB models (phase-15.md, D9, D10, D11) ----------------------------------
+
+# A test registered once more on a CGB model takes that model's boot ROM
+# and, while the core refuses the model, passes only on the report of the
+# refusal; COLOURS hands gb-romtest the rule of a CGB picture's reference.
+file(SHA256 "${fixtures}/cgbE_boot.bin" cgbe_sha)
+configure(cgb_model "
+set(GB_ACTIVE_PHASE 15)
+gb_rom_source(boot FILE boot.bin URL \"${boot_url}\" SHA256 ${boot_sha})
+gb_rom_source(cgbe FILE cgbE_boot.bin URL \"${cgbe_url}\" SHA256 ${cgbe_sha})
+set(GB_BOOT_ROM_cgb-e cgbe)
+set(GB_ROM_PENDING_MODELS cgb-e)
+gb_rom_test(shared PHASE 1 SOURCE suite ROM top.gb BOOT_ROM boot
+  MODELS cgb-e ${common})
+gb_rom_test(picture PHASE 15 SOURCE suite ROM top.gb MODEL cgb-e
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 1
+  REFERENCE dir/test.gb COLOURS replicate)
+" code out)
+expect("${code}" 0 "configure with a CGB model:\n${out}")
+file(READ "${WORK_DIR}/cgb_model/build/CTestTestfile.cmake" ctest_file)
+foreach(wanted
+    "\"--boot-rom\" \"${WORK_DIR}/cgb_model-assets/files/cgbe/cgbE_boot.bin\""
+    "\"--model\" \"cgb-e\""
+    "\"--colours\" \"replicate\""
+    "shared@cgb-e"
+    "the core does not run the model")
+  string(FIND "${ctest_file}" "${wanted}" found)
+  if(found EQUAL -1)
+    message(FATAL_ERROR "a CGB model's tests lack ${wanted}:\n${ctest_file}")
+  endif()
+endforeach()
+
+configure(colours_and_palette "
+gb_rom_test(both PHASE 1 SOURCE suite ROM top.gb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 1 REFERENCE dir/test.gb
+  PALETTE 000000 555555 AAAAAA FFFFFF COLOURS replicate)
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "COLOURS takes the rule replicate")
+  message(FATAL_ERROR "COLOURS beside a PALETTE did not stop the "
+                      "configure:\n${out}")
+endif()
+configure(colours_unknown "
+gb_rom_test(rule PHASE 1 SOURCE suite ROM top.gb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 1 REFERENCE dir/test.gb
+  COLOURS gambatte)
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "COLOURS takes the rule replicate")
+  message(FATAL_ERROR "an unknown COLOURS rule did not stop the "
                       "configure:\n${out}")
 endif()
 

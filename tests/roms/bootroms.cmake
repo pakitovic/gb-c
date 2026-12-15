@@ -9,7 +9,11 @@
 #
 # Phase 1 listed dmg_boot.bin only. Phase 12 adds the DMG-0's and the MGB's
 # (docs/research/phase-12.md, M2, D21), phase 13 the SGB's and the SGB2's
-# (docs/research/phase-13.md, M2, D5); cgb comes with its phase.
+# (docs/research/phase-13.md, M2, D5), phase 15 the CGB's three
+# (docs/research/phase-15.md, D9, "Evidence: the boot ROMs"): cgb0_boot.bin
+# for the CGB-0, cgb_boot.bin for the CGB-B, C and D, and cgbE_boot.bin,
+# which differs from it in two bytes, for the CGB-E. They are 2,304 bytes
+# each. The AGB's two come with phase 16.
 # The DMG-A, DMG-B and DMG-C share dmg_boot.bin, and the SGB on an NTSC
 # Super NES and on a PAL one share sgb_boot.bin.
 
@@ -38,6 +42,21 @@ gb_rom_source(sgb2-boot-rom FILE sgb2_boot.bin
       https://web.archive.org/web/2024id_/https://gbdev.gg8.se/files/roms/bootroms/sgb2_boot.bin
   SHA256 fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988)
 
+gb_rom_source(cgb0-boot-rom FILE cgb0_boot.bin
+  URL https://gbdev.gg8.se/files/roms/bootroms/cgb0_boot.bin
+      https://web.archive.org/web/2024id_/https://gbdev.gg8.se/files/roms/bootroms/cgb0_boot.bin
+  SHA256 3a307a41689bee99a9a32ea021bf45136906c86b2e4f06c806738398e4f92e45)
+
+gb_rom_source(cgb-boot-rom FILE cgb_boot.bin
+  URL https://gbdev.gg8.se/files/roms/bootroms/cgb_boot.bin
+      https://web.archive.org/web/2024id_/https://gbdev.gg8.se/files/roms/bootroms/cgb_boot.bin
+  SHA256 b4f2e416a35eef52cba161b159c7c8523a92594facb924b3ede0d722867c50c7)
+
+gb_rom_source(cgbe-boot-rom FILE cgbE_boot.bin
+  URL https://gbdev.gg8.se/files/roms/bootroms/cgbE_boot.bin
+      https://web.archive.org/web/2024id_/https://gbdev.gg8.se/files/roms/bootroms/cgbE_boot.bin
+  SHA256 c56299bedd56debdbf36442238636bf5887a65c5173b33995682052353804da9)
+
 # Each model's boot ROM source: what a test's BOOT_ROM becomes on a model
 # of its MODELS (cmake/GbRomTest.cmake).
 set(GB_BOOT_ROM_dmg-0 dmg0-boot-rom)
@@ -47,3 +66,8 @@ set(GB_BOOT_ROM_mgb mgb-boot-rom)
 set(GB_BOOT_ROM_sgb sgb-boot-rom)
 set(GB_BOOT_ROM_sgb-pal sgb-boot-rom)
 set(GB_BOOT_ROM_sgb2 sgb2-boot-rom)
+set(GB_BOOT_ROM_cgb-0 cgb0-boot-rom)
+set(GB_BOOT_ROM_cgb-b cgb-boot-rom)
+set(GB_BOOT_ROM_cgb-c cgb-boot-rom)
+set(GB_BOOT_ROM_cgb-d cgb-boot-rom)
+set(GB_BOOT_ROM_cgb-e cgbe-boot-rom)

@@ -9,6 +9,7 @@
 #define GBSC_SAMEBOY_SIDE_H
 
 #include "audio.h"
+#include "colour.h"
 #include "compare.h"
 #include "model.h"
 
@@ -46,10 +47,12 @@ typedef void (*gbsc_sameboy_hook)(void *user, uint64_t index, void *gameboy);
 gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
                                const uint8_t *rom, size_t rom_size);
 
-/* Whether SameBoy emulates the model: the DMG-B, the MGB and the three
- * SGBs, as its _NO_SFC models (the Game Boy side alone, as gb-c's core).
- * It has no DMG-0 and no DMG-C (docs/research/phase-12.md, D4;
- * phase-13.md, D12). */
+/* Whether SameBoy emulates the model: the DMG-B, the MGB, the three SGBs,
+ * as its _NO_SFC models (the Game Boy side alone, as gb-c's core), and
+ * the five CGBs, the CGB-A among them as the bench's name for the CGB-B
+ * (SameBoy has a GB_MODEL_CGB_A of its own, which no test tells from its
+ * B; docs/research/phase-15.md, D3). It has no DMG-0 and no DMG-C
+ * (docs/research/phase-12.md, D4; phase-13.md, D12). */
 int gbsc_sameboy_has_model(rt_model model);
 
 /* The same as model, with that model's boot ROM. NULL too for a model
@@ -117,6 +120,13 @@ int gbsc_sameboy_pair_step(gbsc_sameboy *a, gbsc_sameboy *b, unsigned *console,
 
 /* The picture as it stands, as frame() writes it. */
 void gbsc_sameboy_shades(const gbsc_sameboy *s, uint8_t *shades);
+
+/* On a CGB model, the picture as it stands as GBSC_FRAME_PIXELS 15-bit
+ * colours, red in the low bits (colour.h; docs/research/phase-15.md,
+ * D10); frame() runs to the next one, and the shades it writes mean
+ * nothing there. Returns 0, or -1 if a pixel is not a 15-bit colour
+ * widened, which would mean the colour correction was left on. */
+int gbsc_sameboy_colours(const gbsc_sameboy *s, uint16_t *colours);
 
 /* The comparison of an SGB's composed picture (main.c, picture;
  * docs/research/phase-13.md, D12): SameBoy's HLE model of model, an SGB,

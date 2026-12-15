@@ -105,7 +105,22 @@ static void test_init_rejects_bad_arguments(gbt_ctx *t)
     /* The models the core runs so far (docs/research/phase-12.md, D17):
      * the DMG-0, the DMG-C, the DMG-A as the DMG-B's name, and the MGB,
      * with the Game Boy Light as its name. */
-    GBT_CHECK(t, gb_init(memory, size, (gb_model)8, &gb) == GB_ERR_UNSUPPORTED);
+    GBT_CHECK(t,
+              gb_init(memory, size, (gb_model)13, &gb) == GB_ERR_UNSUPPORTED);
+    /* The five CGB models have a name and no core yet: each lands with
+     * its step of phase 15 (docs/research/phase-15.md, D3, D17). */
+    GBT_CHECK(t,
+              gb_init(memory, size, GB_MODEL_CGB_E, &gb) == GB_ERR_UNSUPPORTED);
+    GBT_CHECK(t,
+              gb_init(memory, size, GB_MODEL_CGB_D, &gb) == GB_ERR_UNSUPPORTED);
+    GBT_CHECK(t,
+              gb_init(memory, size, GB_MODEL_CGB_C, &gb) == GB_ERR_UNSUPPORTED);
+    GBT_CHECK(t,
+              gb_init(memory, size, GB_MODEL_CGB_B, &gb) == GB_ERR_UNSUPPORTED);
+    GBT_CHECK(t,
+              gb_init(memory, size, GB_MODEL_CGB_A, &gb) == GB_ERR_UNSUPPORTED);
+    GBT_CHECK(t,
+              gb_init(memory, size, GB_MODEL_CGB_0, &gb) == GB_ERR_UNSUPPORTED);
     /* The three SGB models, the SGB by its other name too
      * (docs/research/phase-13.md, D4, D17, second step). */
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_SGB_NTSC, &gb) == GB_OK);
