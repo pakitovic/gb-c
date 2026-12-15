@@ -576,6 +576,7 @@ run (D6).
 | 2026-12-15 | The second part's checklist passed on the maintainer's machine, every line ("The maintainer's checklist for the second part") | Maintainer |
 | 2026-12-15 | The held-out five are run at closing; five of five match on their first run and are gate tests from then on ("Held-out run") | Maintainer |
 | 2026-12-15 | The thirteen differences from SameBoy not yet decided, all of kind (a), are each left as they are and documented; the lead in plain clocks is looked at again in phase 15 ("The differences from SameBoy, one at a time") | Maintainer |
+| 2026-12-15 | Phase 14 is closed: every criterion of its gate is met ("Closing review") | Maintainer |
 
 ## Step 1 as built: lists and bench
 
@@ -1737,6 +1738,10 @@ each written where that phase will read it:
 | Dossier review | this section and the next |
 | Held-out | "Held-out run" above: five of five |
 | Budgets | below |
+
+The maintainer confirmed the closing on 2026-12-15: phase 14 is closed
+and phase 15 is the active one. The held-out five run as gate tests from
+then on.
 
 **Budgets at closing.** `serial.c` with its header 197 of 500 lines; the
 link library 327 of 400; `state.c` 579 of 600, untouched by this phase;

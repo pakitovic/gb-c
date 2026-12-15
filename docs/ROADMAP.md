@@ -4,7 +4,7 @@ Each phase has a scope, deliverables and a **gate**: objective criteria that mus
 
 States: `[ ]` pending · `[~]` in progress · `[x]` closed
 
-> **Active phase: 14.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
+> **Active phase: 15.** Work only happens in the active phase. The maintainer changes it when a gate is passed.
 
 Every phase follows the cycle in `AGENTS.md`: research dossier → development → dossier review → held-out run.
 
@@ -425,7 +425,7 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 
 ---
 
-## Phase 14 — Game Link `[~]`
+## Phase 14 — Game Link `[x]`
 
 **Scope:** the link port in full and two consoles joined by a DMG-04 cable. The port gains its external clock: with `SC` bit 0 clear, each pulse from the other side shifts one bit, and a pulse that arrives with `SC` bit 7 clear is dropped, as SameBoy's (`GB_serial_set_data_bit()`, `Core/gb.c`; maintainer's decision, `docs/research/phase-14.md`, M3). The frontend meets the port bit by bit, with SameBoy's two moments for the console on its internal clock (the bit put on the line, and the clock's edge) and two calls for the far side; phase 3's byte callback is removed (D4, D5). The cable and the session of two cores live in a library outside the core, `src/link/` (D6). The two cores are kept in step as SameBoy's frontends keep theirs: the one that is behind runs one instruction, so they meet at every instruction, never at every cycle (maintainer's decision, 2026-12-14; D7). One core's speed was measured before the phase started: 18× to 19× real time on commercial ROMs on the maintainer's machine, and 6.9× to 8.3× for each of two cores under that rule, which costs about a fifth over cores that never meet (`docs/research/phase-14.md`, "Measurements"). Only the models that have the port are linked: the DMG-0, DMG-B, DMG-C, MGB and SGB2; an SGB on the NTSC or PAL clock is refused (D8). The serial clock stays a divider of the system clock, never a fixed 8,192 Hz, so that phase 15 only adds the CGB's fast internal clock (`SC` bit 1) and double speed to it, with no redesign of the transfer, `SB` or the endpoint (Pan Docs, "Serial Data Transfer (Link Cable)"; maintainer's decision, 2026-12-12). The phase has two parts and one gate: the link itself, judged by the benches and the headless mode, and then the SDL3 player, whose details are an addendum to the dossier written once the first part is merged (D12). Research dossier: `docs/research/phase-14.md`.
 
