@@ -83,6 +83,14 @@ typedef struct gbf_battery {
 gb_persist_status gbf_battery_open(gbf_battery *b, gb_core_t *gb,
                                    const char *rom_path, const char *saves_dir,
                                    uint64_t unix_time);
+/* The same for the console that opens a ROM file another console is
+ * already running: its game is the .sa2 beside the .sav, which it never
+ * reads or writes (gb_persist_second_sav_path();
+ * docs/research/phase-14.md, the addendum of D12, A8). */
+gb_persist_status gbf_battery_open_second(gbf_battery *b, gb_core_t *gb,
+                                          const char *rom_path,
+                                          const char *saves_dir,
+                                          uint64_t unix_time);
 
 /* After every frame: compares every period frames (GBF_BATTERY_PERIOD
  * from gbf_battery_open(); tests shorten it to save emulated time) and writes

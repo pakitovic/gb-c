@@ -481,6 +481,50 @@ static void test_backup_time_and_failure(gbt_ctx *t)
     fixture_free(&f);
 }
 
+/* The console that opens a ROM file another console is running keeps
+ * its game in the .sa2 beside it and never reads or writes the .sav
+ * (docs/research/phase-14.md, the addendum of D12, A8). */
+static void test_a_second_console_keeps_its_own_sav(gbt_ctx *t)
+{
+    static const char sav[] = DIR "/shared.sav", sa2[] = DIR "/shared.sa2";
+    static uint8_t first[RAM_8K], back[RAM_8K];
+    fixture f = {0};
+
+    memset(first, 0x5A, sizeof first);
+    remove(sa2);
+    if (!GBT_CHECK(t, put_file(sav, first, sizeof first))
+        || !GBT_CHECK(t, fixture_new(&f, 0x03, 0x02))) {
+        fixture_free(&f);
+        return;
+    }
+    GBT_CHECK(t, gbf_battery_open_second(f.battery, f.gb, DIR "/shared.gb",
+                                         NULL, 1000)
+                     == GB_PERSIST_OK);
+    /* The first console's .sav is not this one's game. */
+    GBT_CHECK(t, gb_save_battery(f.gb, back, sizeof back, 0) == GB_OK);
+    GBT_CHECK(t, back[1] != 0x5A);
+    gb_set_joypad(f.gb, GB_BUTTON_A);
+    GBT_CHECK(t, run(&f, PERIOD) == 1);
+    GBT_CHECK(t, file_size(sa2) == (long)RAM_8K);
+    GBT_CHECK(t, gbf_battery_flush(f.battery, f.gb, 2000) == 1);
+    {
+        FILE *fp = fopen(sav, "rb");
+
+        if (GBT_CHECK(t, fp != NULL)) {
+            GBT_CHECK(t, fread(back, 1, sizeof back, fp) == sizeof back);
+            fclose(fp);
+        }
+    }
+    GBT_CHECK(t, memcmp(back, first, sizeof first) == 0);
+    /* Opened again as the second console, its own game comes back. */
+    GBT_CHECK(t, gbf_battery_open_second(f.battery, f.gb, DIR "/shared.gb",
+                                         NULL, 3000)
+                     == GB_PERSIST_OK);
+    GBT_CHECK(t, gb_save_battery(f.gb, back, sizeof back, 0) == GB_OK);
+    GBT_CHECK(t, back[0] == 0x42);
+    fixture_free(&f);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -496,6 +540,8 @@ int main(void)
         {"backup before a state", test_backup_before_a_state},
         {"backup kept across two loads", test_backup_kept_across_two_loads},
         {"backup time and failure", test_backup_time_and_failure},
+        {"a second console keeps its own .sav",
+         test_a_second_console_keeps_its_own_sav},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }
