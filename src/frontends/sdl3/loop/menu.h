@@ -47,6 +47,7 @@
 #include "settings.h"
 
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -218,13 +219,43 @@ int gbf_menu_pad_button(const gbf_menu_pad *pad, int button,
 #define GBF_PAD_RELEASE 0x3000
 int gbf_pad_trigger(unsigned char *pressed, int value);
 
-/* The controller the gamepad in slot pad (0 for the first one connected)
- * plays as, 0 for the first, when the game has asked the Super Game Boy
- * for players controllers (gb_sgb_players(): 1, 2 or 4; 1 on any other
- * model): its own while the game reads that many, else the first, so
- * every gamepad plays a one-player game as it did before phase 13
- * (docs/research/phase-13.md, D23). */
-unsigned gbf_pad_player(unsigned pad, unsigned players);
+/* The players' setting (docs/research/phase-14.md, the addendum of D12,
+ * A7): what plays each of the four players. A player is a linked
+ * console, or a controller of a Super Game Boy game that reads several.
+ * A device is the keyboard, 0, or the gamepad in slot 1 to 4, in the
+ * order they were connected. */
+#define GBF_PLAYERS 4u
+#define GBF_DEVICES 5u
+enum {
+    GBF_CONTROL_AUTO,
+    GBF_CONTROL_KEYBOARD,
+    GBF_CONTROL_PAD1 /* to GBF_CONTROL_PAD1 + 3 */
+};
+
+/* The player, 0 to 3, device plays. A device a player's control names
+ * plays that player, the first of them, whatever the rest. Any other
+ * plays by "Auto":
+ *   - with no cable, the first player, but a gamepad past the first
+ *     its own number while the game has asked the Super Game Boy for
+ *     sgb_players controllers (gb_sgb_players(): 1, 2 or 4; 1 on any
+ *     other model), so every gamepad plays a one-player game
+ *     (docs/research/phase-13.md, D23);
+ *   - with the cable, linked, the console whose window has the focus,
+ *     0 or 1, but the second gamepad always console 2, also when an
+ *     SGB2's game reads several controllers (the maintainer's decision,
+ *     2026-12-15).
+ * Devices that play the same player have their buttons combined (the
+ * maintainer's decision, 2026-12-15). */
+unsigned gbf_player_of(const uint8_t control[GBF_PLAYERS], unsigned device,
+                       int linked, unsigned focus, unsigned sgb_players);
+
+/* Where a player sits. With no cable, at the first console's controller
+ * of its number. With the cable, players 1 and 2 at the first
+ * controller of consoles 0 and 1, and players 3 and 4 at the second and
+ * third controllers of sgb_console, the console that is an SGB2: the
+ * only way to them while linked. */
+unsigned gbf_player_console(unsigned player, int linked, unsigned sgb_console);
+unsigned gbf_player_controller(unsigned player, int linked);
 
 #ifdef __cplusplus
 }
