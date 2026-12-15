@@ -44,6 +44,9 @@ struct gbsc_gbc {
                       * with LCDC.7 set */
     gbsc_vblanks vblanks;
     gb_sgb_t *sgb; /* new_sgb(): the Super Game Boy library is the host */
+    /* Clocks the host held the CPU for in a linked pair, which no core
+     * ran and SameBoy's count of its own includes (pair_step()). */
+    uint64_t held;
     /* link(): the cable and the session, the link library's, kept by the
      * pair's first console, and which end of it this console is. */
     gb_link_t *link;
@@ -118,7 +121,7 @@ static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
     g->entry.pc = pc;
     for (i = 0; i < 4u; i++)
         g->entry.pcmem[i] = gb_peek(g->gb, (uint16_t)(pc + i));
-    g->entry.cy = gb_clock_count(g->gb);
+    g->entry.cy = gb_clock_count(g->gb) + g->held;
     g->have_entry = 1;
 }
 
@@ -240,7 +243,11 @@ gbsc_gbc *gbsc_gbc_new_sgb(rt_model model, const uint8_t *rom, size_t rom_size,
     gb_sgb_reset(g->sgb);
     memset(&cb, 0, sizeof cb);
     cb.user = g;
+    cb.instruction = on_instruction;
     cb.vblank = on_vblank;
+    cb.audio = on_audio;
+    cb.serial_bit_start = on_serial_bit_start;
+    cb.serial_bit_end = on_serial_bit_end;
     cb.icd_pixel = on_icd_pixel;
     cb.icd_hreset = on_icd_hreset;
     cb.icd_vreset = on_icd_vreset;
@@ -271,7 +278,7 @@ void gbsc_gbc_set_pcm(gbsc_gbc *g, gb_audio_t *a)
 
 uint64_t gbsc_gbc_clock(const gbsc_gbc *g)
 {
-    return gb_clock_count(g->gb);
+    return gb_clock_count(g->gb) + g->held;
 }
 
 void gbsc_gbc_set_budget(gbsc_gbc *g, uint64_t budget)
@@ -376,6 +383,10 @@ int gbsc_gbc_link(gbsc_gbc *a, gbsc_gbc *b)
     return 0;
 }
 
+/* Where a hosted console's library composes the pictures the traces'
+ * comparison does not read. */
+static uint16_t host_picture[GB_SGB_WIDTH * GB_SGB_HEIGHT];
+
 int gbsc_gbc_pair_step(gbsc_gbc *a, gbsc_gbc *b, unsigned *console,
                        gbsc_entry *out)
 {
@@ -387,9 +398,25 @@ int gbsc_gbc_pair_step(gbsc_gbc *a, gbsc_gbc *b, unsigned *console,
     *console = g->console;
     g->have_entry = 0;
     g->frame_ended = 0;
+    if (g->sgb != NULL && gb_sgb_holds_cpu(g->sgb)) {
+        /* The host holds the CPU (phase-13.md, D20): no core runs, the
+         * session counts the console's time, and each frame of it is one
+         * of the library's. */
+        g->held += GB_LINK_HELD_CLOCKS;
+        if (!gb_link_hold(a->link))
+            return 0;
+        gb_sgb_frame(g->sgb, host_picture);
+        return GBSC_PAIR_FRAME;
+    }
     feed_script(g);
+    g->vblank_seen = 0;
     if (gb_link_step(a->link) == 0u)
         return -1; /* the empty core runs no clocks */
+    if (g->sgb != NULL && g->vblank_seen) {
+        /* After the step that ended the frame (gb_sgb.h). */
+        gb_sgb_frame(g->sgb, host_picture);
+        g->frame_ended = 1;
+    }
     if (g->have_entry) {
         *out = g->entry;
         events |= GBSC_PAIR_ENTRY;

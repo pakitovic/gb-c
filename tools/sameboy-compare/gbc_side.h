@@ -64,9 +64,13 @@ void gbsc_gbc_frame(gbsc_gbc *g, uint8_t *shades);
  * console the library's session names, fed its input script first, and
  * returns that run's events, GBSC_PAIR_ENTRY with the entry in *out and
  * GBSC_PAIR_FRAME when its frame ended, or -1 when the core ran no
- * clocks; *console is the one that ran. shades() is the picture as it
- * stands, as frame() writes it. Once linked, next() and frame() must
- * not be called. */
+ * clocks; *console is the one that ran. A console made by new_sgb()
+ * whose host holds its CPU runs no instruction: the session counts its
+ * turn (gb_link_hold(); phase-14.md, "Step 4b as built"), its entries'
+ * CY and clock() include the clocks held, as SameBoy's count of its own
+ * does, and each frame held is one of its host's. shades() is the
+ * picture as it stands, as frame() writes it. Once linked, next() and
+ * frame() must not be called. */
 int gbsc_gbc_link(gbsc_gbc *a, gbsc_gbc *b);
 int gbsc_gbc_pair_step(gbsc_gbc *a, gbsc_gbc *b, unsigned *console,
                        gbsc_entry *out);
