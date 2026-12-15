@@ -1376,12 +1376,15 @@ that failed first.
   console holds a whole frame".
 - **The persistence library**: `gb_persist_second_sav_path()` and
   `gb_persist_second_state_path()`, `.sa2` and `.sa2.s0` to `.sa2.s9`
-  (A8). `test_persist_file`, "second console names".
+  (A8). Which console takes them, the one that opens the file second,
+  is the player's to say in step 5c. `test_persist_file`, "second console names".
 - **The pair** (`loop/pair.c`; `test_loop`):
   - `gbf_pair_init()` no longer refuses a loop that rewinds: it holds
     its rewind (`gbf_loop_hold_rewind()`) and `gbf_pair_end()`, the
     cable unplugged, gives it back empty and takes the cable's two
-    callbacks off each core (A5).
+    callbacks off each core (A5): a master that then clocks a byte out
+    reads `$FF`, where with the callbacks left on it reads the slave's
+    byte (the review of PR #245, S2).
   - `gbf_pair_pace()` is the pair's `gbf_loop_pace()`: turns run while
     the first console's queue holds less than its target; the second
     console's queue stops nothing and is capped as any loop's (A3).

@@ -1634,6 +1634,37 @@ static void test_a_pair_has_no_rewind_until_it_is_unplugged(gbt_ctx *t)
     pair_fixture_free(&p);
 }
 
+/* The cable unplugged, each console's port has nothing on it: a slave
+ * armed and a master that then clocks a byte out trade nothing, and the
+ * master reads $FF (Pan Docs, "Serial Data Transfer": a disconnected
+ * link reads 1 bits). With the callbacks left on the cores the master
+ * would read the slave's $5A. */
+static void test_an_unplugged_console_transfers_alone(gbt_ctx *t)
+{
+    pair_fixture p;
+    unsigned i;
+
+    if (!GBT_CHECK(t, pair_fixture_new(&p))
+        || !GBT_CHECK(t, gbf_pair_init(&p.pair, p.f[0]->loop, p.f[1]->loop)
+                             == 0)) {
+        pair_fixture_free(&p);
+        return;
+    }
+    GBT_CHECK(t, pair_pace(&p, 2) == 2u);
+    GBT_CHECK(t, gb_peek(gbf_loop_core(p.f[0]->loop), 0xFF01) == 0x5A);
+    gbf_pair_end(&p.pair);
+    gbf_loop_reset(p.f[0]->loop);
+    gbf_loop_reset(p.f[1]->loop);
+    for (i = 0; i < 2u; i++)
+        (void)gbf_loop_frame(p.f[1]->loop);
+    GBT_CHECK(t, (gb_peek(gbf_loop_core(p.f[1]->loop), 0xFF02) & 0x81) == 0x80);
+    for (i = 0; i < 2u; i++)
+        (void)gbf_loop_frame(p.f[0]->loop);
+    GBT_CHECK(t, gb_peek(gbf_loop_core(p.f[0]->loop), 0xFF01) == 0xFF);
+    GBT_CHECK(t, gb_peek(gbf_loop_core(p.f[1]->loop), 0xFF01) == 0x5A);
+    pair_fixture_free(&p);
+}
+
 /* The first console's queue paces the pair, as SameBoy paces the master
  * and leaves the slave in turbo behind it (Cocoa/Document.m,
  * connectLinkCable:; A3): a full queue runs nothing, an empty one runs
@@ -2098,6 +2129,8 @@ int main(void)
         {"a pair refuses an SGB", test_a_pair_refuses_an_sgb},
         {"a pair has no rewind until it is unplugged",
          test_a_pair_has_no_rewind_until_it_is_unplugged},
+        {"an unplugged console transfers alone",
+         test_an_unplugged_console_transfers_alone},
         {"the first console paces a pair", test_the_first_console_paces_a_pair},
         {"a pause holds both consoles", test_a_pause_holds_both_consoles},
         {"a reset console stays plugged and is held anew",

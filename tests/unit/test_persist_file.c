@@ -95,10 +95,11 @@ static void test_state_names(gbt_ctx *t)
                      == GB_PERSIST_INVALID_ARGUMENT);
 }
 
-/* The files of a second console that runs the ROM file the first one
- * runs: its game in mGBA's name for another player's save (src/platform/
- * qt/Window.cpp, ".sa%1"), and its slots in that name with .s0 to .s9
- * added (docs/research/phase-14.md, the addendum of D12, A8). */
+/* The files of the console that opens a ROM file another console is
+ * already running: its game in mGBA's name for the save claimed second
+ * (src/platform/qt/CoreController.cpp, updatePlayerSave(), ".sa%1"),
+ * and its slots in that name with .s0 to .s9 added (docs/research/
+ * phase-14.md, the addendum of D12, A8). */
 static void test_second_console_names(gbt_ctx *t)
 {
     char out[32];

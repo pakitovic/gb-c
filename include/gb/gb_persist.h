@@ -195,11 +195,12 @@ gb_persist_status gb_persist_state_path(const char *rom_path, const char *dir,
                                         unsigned slot, char *out,
                                         size_t out_size);
 
-/* The same two names for a second console that runs the ROM file the
- * first one runs, so the two never write one file: ".sa2" in place of
- * ".sav", as mGBA names another player's save, and ".sa2.s0" to
- * ".sa2.s9" for its slots (docs/research/phase-14.md, the addendum of
- * D12, A8). */
+/* The same two names for the console that opens a ROM file another
+ * console is already running, so the two never write one file: ".sa2"
+ * in place of ".sav", as mGBA names the save of the player that claims
+ * a file second (src/platform/qt/CoreController.cpp,
+ * updatePlayerSave(), ".sa%1"), and ".sa2.s0" to ".sa2.s9" for its
+ * slots (docs/research/phase-14.md, the addendum of D12, A8). */
 gb_persist_status gb_persist_second_sav_path(const char *rom_path,
                                              const char *dir, char *out,
                                              size_t out_size);
