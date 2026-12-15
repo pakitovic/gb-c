@@ -305,19 +305,11 @@ add_test(NAME romtest_hashes_name_each_console
 set_tests_properties(romtest_hashes_name_each_console PROPERTIES
   PASS_REGULAR_EXPRESSION
   "console-1-frames-sha256: .*console-2-audio-sha256: ")
-foreach(option hashes state-sha256)
-  add_test(NAME romtest_${option}_refuses_a_linked_sgb2
-    COMMAND ${gb_romtest_two} --rom "${gb_nop_rom}" ${gb_romtest_passes}
-      --${option} --rom2 "${gb_nop_rom}" --model sgb2 ${gb_romtest_passes})
-  set_tests_properties(romtest_${option}_refuses_a_linked_sgb2 PROPERTIES
-    PASS_REGULAR_EXPRESSION "do not take a linked SGB2 yet")
-endforeach()
 set(gb_romtest_two_tests romtest_two_consoles_pass
   romtest_two_consoles_second_fails romtest_two_consoles_first_fails
   romtest_two_consoles_report_each
   romtest_second_console_rejects_wrong_sha256
   romtest_rejects_a_third_console romtest_second_console_needs_a_detector
-  romtest_hashes_name_each_console romtest_hashes_refuses_a_linked_sgb2
-  romtest_state-sha256_refuses_a_linked_sgb2)
+  romtest_hashes_name_each_console)
 set_tests_properties(${gb_romtest_two_tests} PROPERTIES
   FIXTURES_REQUIRED romtest_nop_rom LABELS "phase14;romtest")

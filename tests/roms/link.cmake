@@ -30,23 +30,34 @@
 # transfers happen within two frames, so their budgets are short and the
 # cuts close: 97 is prime, and every pair has cuts with a byte in flight,
 # which the test demands. All run from the post-boot state: no boot ROM
-# to skip for. An SGB2 is not linked here yet: its host holds its CPU for
-# 106 frames, which the session cannot count ("Step 3 as built"; D14,
-# step 4b).
+# to skip for.
+#
+# link-halt runs once more with an SGB2 as its second console, the
+# master, with its host (D14, step 4b; "Step 4b as built"): the host
+# holds its CPU for 106 frames, which pass in the session 114 clocks a
+# turn while the DMG-B arms, halts, ends its own run and waits, plugged
+# in; the eight bytes go in the SGB2's first two frames of its own. The
+# cuts fall all along the hold, most of them part of the way into a held
+# frame, and with a byte in flight after it; 997 is prime, and wider
+# than the others' 97 for a run ten times as long. gb-headless saves its
+# file at the DMG-B's fifth frame, inside the hold. HOST leaves out the
+# two comparisons of gb-headless's state with gb-romtest's, which differ
+# in the phases of the host's jingle alone (tests/cmake/
+# linked_session.cmake).
 
 string(REPLACE ";" "|" gb_ls_emulator "${CMAKE_CROSSCOMPILING_EMULATOR}")
 
 #   gb_link_session_test(<name>
 #     PAIR <pair> | SOURCE <source> ROM <path> SECOND_ROM <path>
-#     FRAMES <n> EVERY <n> HEADLESS_AT <frame> [FLIGHT]
+#     FRAMES <n> EVERY <n> HEADLESS_AT <frame> [FLIGHT] [HOST]
 #     [ARGS <option>...] [SECOND_ARGS <option>...]
 #     STATE_SHA256 <hex>)
 #
 # ARGS and SECOND_ARGS are options both programs take for a console
 # (--model, --input). FLIGHT demands that the headless mode's file be
-# saved with a byte in flight.
+# saved with a byte in flight. HOST names a pair with an SGB2.
 function(gb_link_session_test name)
-  cmake_parse_arguments(PARSE_ARGV 1 arg "FLIGHT"
+  cmake_parse_arguments(PARSE_ARGV 1 arg "FLIGHT;HOST"
     "PAIR;SOURCE;ROM;SECOND_ROM;FRAMES;EVERY;HEADLESS_AT;STATE_SHA256"
     "ARGS;SECOND_ARGS")
   if(arg_UNPARSED_ARGUMENTS)
@@ -81,6 +92,7 @@ function(gb_link_session_test name)
             "-DARGS1=${args1}" "-DARGS2=${args2}"
             -DFRAMES=${arg_FRAMES} -DEVERY=${arg_EVERY}
             -DHEADLESS_AT=${arg_HEADLESS_AT} -DFLIGHT=${arg_FLIGHT}
+            -DHOST=${arg_HOST}
             -DSTATE_SHA256=${arg_STATE_SHA256}
             -P "${PROJECT_SOURCE_DIR}/tests/cmake/linked_session.cmake")
   set_tests_properties(${name} PROPERTIES
@@ -119,3 +131,7 @@ gb_link_session_test(link-session-stop-slave@mgb PAIR stop-slave
   SECOND_ARGS --model mgb --input 400000:a:press
   FRAMES 10 EVERY 97 HEADLESS_AT 3
   STATE_SHA256 249eef782cf37d8a2239b5f511e38f6e4fc145be6a0f2017800d383176cef296)
+gb_link_session_test(link-session-halt@dmg-b+sgb2 PAIR halt
+  SECOND_ARGS --model sgb2
+  FRAMES 12 EVERY 997 HEADLESS_AT 5 HOST
+  STATE_SHA256 4c542202af642894b15b3e1f36945d4ac3e52c98221cc196e83e9a7feebb816c)

@@ -18,11 +18,23 @@
 #   gb-headless, a new process, started from the file: its digests are
 #     those, and it ends in the same state as the first run.
 #
+# HOST is set for a pair with an SGB2, which both programs give its host
+# (docs/research/phase-14.md, "Step 4b as built"): the host's state then
+# follows its core's, and it holds the phases of its start's jingle,
+# which move with each sample rendered (gb_sgb_jingle()). gb-headless
+# renders them and gb-romtest plays no sound, and a run started from a
+# file renders them from another point of its resampler, so the three
+# programs' states differ there alone and the two comparisons of
+# gb-headless's state are left out. The digests of every frame, the
+# host's picture with it, and gb-romtest's own states are compared as
+# for any pair.
+#
 #   cmake -DROMTEST=<gb-romtest> -DHEADLESS=<gb-headless>
 #         -DEMULATOR=<cross emulator, | for ;> -DDIR=<scratch folder>
 #         -DPAIR=<pair> -DMAKE_ROM=<gbsc-make-rom>
 #           | -DROM1=<file> -DROM2=<file>
 #         -DFRAMES=<n> -DEVERY=<n> -DHEADLESS_AT=<frame> [-DFLIGHT=1]
+#         [-DHOST=1]
 #         [-DARGS1=<the first console's options, | for ;>]
 #         [-DARGS2=<the second's>] -DSTATE_SHA256=<hex>
 #         -P linked_session.cmake
@@ -127,7 +139,7 @@ if(NOT uncut_state MATCHES "state-sha256: ${STATE_SHA256} ")
                       "committed one, ${STATE_SHA256}:\n${uncut_state}")
 endif()
 
-_run(cut "${ROMTEST}" "gb-romtest, cut every ${EVERY} instructions"
+_run(cut "${ROMTEST}" "gb-romtest, cut every ${EVERY} turns"
      --hashes --state-sha256 --state-every ${EVERY}
      --scramble 0xA5,0x00,0x5A,0xFF)
 _digests(cut_digests "gb-romtest (cut)" "" "${cut}")
@@ -145,8 +157,10 @@ _digests(straight_digests "gb-headless" "" "${straight}")
 _state(straight_state "gb-headless" "${straight}")
 _same("gb-headless and gb-romtest differ" "${uncut_digests}"
       "${straight_digests}")
-_same("gb-headless and gb-romtest end in different states" "${uncut_state}"
-      "${straight_state}")
+if(NOT HOST)
+  _same("gb-headless and gb-romtest end in different states" "${uncut_state}"
+        "${straight_state}")
+endif()
 
 set(file "${DIR}/session.state")
 file(REMOVE "${file}")
@@ -161,5 +175,7 @@ _digests(from_file "gb-headless (loading)" "" "${loading}")
 _state(loading_state "gb-headless (loading)" "${loading}")
 _same("the session started from the file differs from what followed the save"
       "${after_save}" "${from_file}")
-_same("the session started from the file ends in another state"
-      "${uncut_state}" "${loading_state}")
+if(NOT HOST)
+  _same("the session started from the file ends in another state"
+        "${uncut_state}" "${loading_state}")
+endif()

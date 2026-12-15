@@ -589,8 +589,7 @@ int gbf_pair_init(gbf_pair *p, gbf_loop *first, gbf_loop *second)
     gb_link_t link;
     unsigned c;
 
-    if (first->rewind_enabled || second->rewind_enabled || is_sgb(first)
-        || is_sgb(second)
+    if (first->rewind_enabled || second->rewind_enabled
         || gb_link_init(&link, first->gb, second->gb) != GB_OK)
         return -1;
     p->link = link;
@@ -614,6 +613,19 @@ unsigned gbf_pair_step(gbf_pair *p, int *frame_ended)
     unsigned console = gb_link_next(&p->link);
     gbf_loop *l = p->loop[console];
 
+    if (is_sgb(l) && gb_sgb_holds_cpu(&l->sgb)) {
+        /* No instruction runs, as in gbf_loop_frame(): the console's
+         * turn passes on the timeline and in the session alone, and a
+         * frame's worth of turns ends a frame. */
+        l->offset += GB_LINK_HELD_CLOCKS;
+        l->frame_ended = gb_link_hold(&p->link);
+        *frame_ended = l->frame_ended;
+        if (l->frame_ended) {
+            end_frame(l);
+            begin_frame(l);
+        }
+        return console;
+    }
     if (l->host.boundary != NULL) {
         gb_cpu_regs regs;
         uint8_t pressed;
@@ -640,6 +652,8 @@ gb_link_t *gbf_pair_link(gbf_pair *p)
 gb_status gbf_pair_load_state(gbf_pair *p,
                               const uint8_t *const state[GB_LINK_CONSOLES],
                               const size_t size[GB_LINK_CONSOLES],
+                              const uint8_t *const host[GB_LINK_CONSOLES],
+                              const size_t host_size[GB_LINK_CONSOLES],
                               const uint8_t *cable, size_t cable_size)
 {
     gb_link_t link = p->link;
@@ -649,7 +663,8 @@ gb_status gbf_pair_load_state(gbf_pair *p,
     if (!gb_link_load_state(&link, cable, cable_size))
         return GB_ERR_BAD_STATE;
     for (c = 0; c < GB_LINK_CONSOLES; c++) {
-        status = gbf_loop_load_state(p->loop[c], state[c], size[c], NULL, 0u);
+        status = gbf_loop_load_state(p->loop[c], state[c], size[c], host[c],
+                                     host_size[c]);
         if (status != GB_OK)
             return status;
         /* The frame in progress is counted from the state on. */

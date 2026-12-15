@@ -82,9 +82,11 @@
  * "console-N-state-" lines. The run ends with a line "state-sha256: ",
  * the digest of the session's state there, both cores' and then the
  * cable's block, as gb-romtest --state-sha256 prints it. --rewind-at and
- * --border take one console, and an SGB model is not linked: the SGB has no
- * port (D8), and the session cannot yet count the 106 frames the host of an
- * SGB2 holds its CPU ("Step 3 as built").
+ * --border take one console. An SGB on the NTSC or PAL clock is not
+ * linked: it has no port (D8). A linked SGB2 has its host: the 106
+ * frames it holds the CPU pass in the session ("Step 4b as built") and
+ * count as its frames, and its host's state follows its core's in its
+ * file of the session and in the digest.
  *
  * Exit status: 0 the run ended, 2 usage or configuration error, 77 a ROM
  * or boot ROM is missing (CTest's SKIP_RETURN_CODE).
@@ -141,13 +143,14 @@ typedef struct bench {
     /* Two linked consoles: the next frame is left out of hashes, or of
      * after, since its top was drawn before the state (see above). */
     int skip_frame, skip_after;
+    /* The console's loop, for the frame hook: an SGB's picture is read
+     * from it. */
+    gbf_loop *loop;
 } bench;
 
 /* One for each console: the first, and --rom2's. */
 static bench benches[2];
 #define state benches[0]
-/* The loop, for the frame hook: an SGB's picture is read from it. */
-static gbf_loop *hashed_loop;
 
 static int error(const char *what, const char *arg)
 {
@@ -302,9 +305,8 @@ static void on_frame(void *user, const gb_pixel *pixels)
 {
     static uint16_t both[GB_SGB_SCREEN + GBF_SGB_PIXELS];
     bench *b = user;
-    /* Two linked consoles have no SGB among them, and no loop here. */
     const uint16_t *picture =
-        hashed_loop != NULL ? gbf_loop_sgb_picture(hashed_loop) : NULL;
+        b->loop != NULL ? gbf_loop_sgb_picture(b->loop) : NULL;
     size_t count = (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT;
 
     if (picture != NULL) { /* an SGB: the core's frame, then its host's */
@@ -445,7 +447,8 @@ static int save_session(linked *k, const char *path)
 
     for (c = 0; c < 2u; c++) {
         size[c] = GB_PERSIST_STATE_HEADER_SIZE
-                  + gb_state_size(gbf_loop_core(k->loop[c]));
+                  + gb_state_size(gbf_loop_core(k->loop[c]))
+                  + gb_sgb_state_size(gbf_loop_sgb(k->loop[c]));
         all += size[c];
     }
     file = malloc(all);
@@ -457,13 +460,16 @@ static int save_session(linked *k, const char *path)
          && gb_link_save_state(gbf_pair_link(&k->pair), at, GB_LINK_STATE_SIZE);
     at += GB_LINK_STATE_SIZE;
     for (c = 0; c < 2u && ok; c++) {
-        size_t core = size[c] - GB_PERSIST_STATE_HEADER_SIZE;
+        const gb_sgb_t *sgb = gbf_loop_sgb(k->loop[c]);
+        size_t core = gb_state_size(gbf_loop_core(k->loop[c]));
+        uint8_t *bytes = at + GB_PERSIST_STATE_HEADER_SIZE;
 
         ok = gb_persist_state_header(k->rom_sha256[c], core, at, size[c])
                  == GB_PERSIST_OK
-             && gb_save_state(gbf_loop_core(k->loop[c]),
-                              at + GB_PERSIST_STATE_HEADER_SIZE, core)
-                    == GB_OK;
+             && gb_save_state(gbf_loop_core(k->loop[c]), bytes, core) == GB_OK
+             && (sgb == NULL
+                 || gb_sgb_save_state(sgb, bytes + core,
+                                      gb_sgb_state_size(sgb)));
         at += size[c];
     }
     ok = ok && gb_persist_write_file(path, file, all) == GB_PERSIST_OK;
@@ -478,13 +484,16 @@ static int load_session(linked *k, const char *path)
     size_t capacity = GB_PERSIST_SESSION_HEADER_SIZE + GB_LINK_STATE_SIZE;
     const uint8_t *cable = NULL, *part[2] = {NULL, NULL}, *core[2];
     size_t file_size, cable_size = 0, part_size[2] = {0, 0}, core_size[2];
+    const uint8_t *host[2] = {NULL, NULL};
+    size_t host_size[2] = {0, 0};
     uint8_t *file;
     int ok;
     unsigned c;
 
     for (c = 0; c < 2u; c++)
         capacity += GB_PERSIST_STATE_HEADER_SIZE
-                    + gb_state_size(gbf_loop_core(k->loop[c]));
+                    + gb_state_size(gbf_loop_core(k->loop[c]))
+                    + gb_sgb_state_size(gbf_loop_sgb(k->loop[c]));
     file = malloc(capacity);
     if (file == NULL)
         return error("out of memory", NULL);
@@ -492,12 +501,19 @@ static int load_session(linked *k, const char *path)
          && gb_persist_session_open(file, file_size, &cable, &cable_size, part,
                                     part_size)
                 == GB_PERSIST_OK;
-    for (c = 0; c < 2u && ok; c++)
+    /* Only an SGB2's file has a block after the core's state. */
+    for (c = 0; c < 2u && ok; c++) {
+        int hosted = gbf_loop_sgb(k->loop[c]) != NULL;
+
         ok = gb_persist_state_open(k->rom_sha256[c], part[c], part_size[c],
-                                   &core[c], &core_size[c], NULL, NULL)
+                                   &core[c], &core_size[c],
+                                   hosted ? &host[c] : NULL,
+                                   hosted ? &host_size[c] : NULL)
              == GB_PERSIST_OK;
+    }
     ok = ok
-         && gbf_pair_load_state(&k->pair, core, core_size, cable, cable_size)
+         && gbf_pair_load_state(&k->pair, core, core_size, host, host_size,
+                                cable, cable_size)
                 == GB_OK;
     free(file);
     return ok ? 0 : error("the session's state was refused", path);
@@ -518,27 +534,36 @@ static void print_console(unsigned c, const char *rom, gbf_loop *loop)
         rt_hashes_print(&benches[c].after, after[c]);
 }
 
-/* Prints the digest of the session's state where the run ends, both
- * cores' and then the cable's block, as gb-romtest --state-sha256 prints
- * it for the same run. Returns 0, or EXIT_ERROR (reported). */
+/* Prints the digest of the session's state where the run ends, each
+ * console's, its core's and then its host's when it has one, and then
+ * the cable's block, as gb-romtest --state-sha256 prints it for the same
+ * run. Returns 0, or EXIT_ERROR (reported). */
 static int print_session_digest(linked *k)
 {
-    size_t size[2], all = GB_LINK_STATE_SIZE, i;
+    size_t core[2], host[2], all = GB_LINK_STATE_SIZE, i;
     uint8_t digest[GB_PERSIST_SHA256_SIZE];
-    uint8_t *bytes;
-    int ok;
+    uint8_t *bytes, *at;
+    int ok = 1;
+    unsigned c;
 
-    size[0] = gb_state_size(gbf_loop_core(k->loop[0]));
-    size[1] = gb_state_size(gbf_loop_core(k->loop[1]));
-    all += size[0] + size[1];
+    for (c = 0; c < 2u; c++) {
+        core[c] = gb_state_size(gbf_loop_core(k->loop[c]));
+        host[c] = gb_sgb_state_size(gbf_loop_sgb(k->loop[c]));
+        all += core[c] + host[c];
+    }
     bytes = malloc(all);
     if (bytes == NULL)
         return error("out of memory", NULL);
-    ok = gb_save_state(gbf_loop_core(k->loop[0]), bytes, size[0]) == GB_OK
-         && gb_save_state(gbf_loop_core(k->loop[1]), bytes + size[0], size[1])
-                == GB_OK
-         && gb_link_save_state(gbf_pair_link(&k->pair),
-                               bytes + size[0] + size[1], GB_LINK_STATE_SIZE);
+    at = bytes;
+    for (c = 0; c < 2u && ok; c++) {
+        const gb_sgb_t *sgb = gbf_loop_sgb(k->loop[c]);
+
+        ok = gb_save_state(gbf_loop_core(k->loop[c]), at, core[c]) == GB_OK
+             && (sgb == NULL || gb_sgb_save_state(sgb, at + core[c], host[c]));
+        at += core[c] + host[c];
+    }
+    ok = ok
+         && gb_link_save_state(gbf_pair_link(&k->pair), at, GB_LINK_STATE_SIZE);
     if (ok) {
         gb_persist_sha256(bytes, all, digest);
         printf("state-sha256: ");
@@ -562,6 +587,7 @@ static int run_pair(const options *o, linked *k)
         gbf_host host;
 
         memset(&host, 0, sizeof host);
+        benches[c].loop = k->loop[c];
         host.user = &benches[c];
         host.audio_queued = queue_never_fills;
         host.frame = on_frame;
@@ -585,8 +611,7 @@ static int run_pair(const options *o, linked *k)
     }
     if (gbf_pair_init(&k->pair, k->loop[0], k->loop[1]) != 0)
         return error("these two models are not linked: the SGB has no link "
-                     "port, and a linked SGB2 waits for its host's held "
-                     "frames to be counted",
+                     "port",
                      NULL);
     if (o->state_file != NULL) {
         if (load_session(k, o->state_file) != 0)
@@ -717,7 +742,7 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
         != 0)
         return error("the core does not run the model",
                      rt_model_name(o->model));
-    hashed_loop = loop;
+    state.loop = loop;
     rt_hashes_init(&state.hashes);
     if (gbf_loop_load(loop, rom, rom_size, boot, boot_size) != GB_OK)
         return error("the core rejected the ROM or boot ROM", o->rom);
