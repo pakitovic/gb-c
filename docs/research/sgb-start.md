@@ -166,7 +166,7 @@ no digest moved. The bench's tool defines `gb_sgb_start_logo()` over
 SameBoy's data as a source of its own, so the linker never takes
 `start_logo.o` from the library. On the maintainer's machine the eleven
 commercial `sameboy_picture` comparisons pass with the 210 frames
-compared. A note for phase 23: `gb_sgb_start_picture()` unpacks the
+compared. A note for phase 24: `gb_sgb_start_picture()` unpacks the
 logo's 8,960 bytes on the stack each frame, which a console with a small
 stack may not have.
 
