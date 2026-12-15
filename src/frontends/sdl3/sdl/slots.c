@@ -38,7 +38,11 @@ static int slot_path(gbs_app *app, unsigned slot, char *path, size_t size)
     const char *dir =
         app->options.saves_dir[0] != '\0' ? app->options.saves_dir : NULL;
 
-    if (gb_persist_state_path(app->rom_path, dir, slot, path, size)
+    /* The console that opened the file the other runs has slots of its
+     * own (docs/research/phase-14.md, the addendum of D12, A8). */
+    if ((app->second_files
+             ? gb_persist_second_state_path
+             : gb_persist_state_path)(app->rom_path, dir, slot, path, size)
         != GB_PERSIST_OK) {
         gbs_error(app, "Path too long");
         return -1;
@@ -131,6 +135,8 @@ void gbs_load_state(gbs_app *app, unsigned slot)
         gbs_error(app, "Damaged state\nor other version");
     } else {
         gbf_battery_state_loaded(app->battery, gbf_loop_core(app->loop));
+        /* A6: the console alone moved; the cable stays plugged. */
+        gbs_link_restarted(app);
         (void)snprintf(text, sizeof text, "State %u loaded", slot);
         gbs_message(app, text);
     }

@@ -16,6 +16,8 @@
  *   input.c   bindings, keyboard, gamepads and their rumble (D13, D24)
  *   config.c  the settings file, the options it holds, the boot ROMs
  *   menu.c    the menu: its pages, its input and its drawing (D7, D13)
+ *   link.c    the second console's window and the cable between the two
+ *             (docs/research/phase-14.md, the addendum of D12)
  *
  * Unlike the core, this layer may allocate, and it does so once at
  * start-up (D15).
@@ -28,6 +30,7 @@
 #include "loop/loop.h"
 #include "loop/menu.h"
 #include "loop/model.h"
+#include "loop/pair.h"
 #include "loop/picture.h"
 #include "loop/settings.h"
 
@@ -215,9 +218,35 @@ typedef struct gbs_app {
     uint64_t message_until; /* SDL_GetTicks() */
     int message_is_error;   /* shown even with the HUD off */
     int quit;
+
+    /* The link cable (link.c): a second gbs_app is the second console,
+     * with its own window, stream, loop, cartridge and menu, while the
+     * cable is plugged. */
+    struct gbs_app *peer; /* the other console, or NULL with no cable */
+    gbf_pair *pair;       /* the session, the same one for both */
+    unsigned console;     /* 0, or 1 for the second console */
+    int second_files;     /* it opened the ROM file the other was running:
+                             its game is the .sa2 and its slots the
+                             .sa2.s0 to .sa2.s9 (A8) */
+    /* Kept by the first console alone (GBS_FIRST()), with the gamepads,
+     * the open dialog's state, fast, fast_latched and quit above: */
+    int focus;      /* the console whose window has the focus */
+    int dialog_for; /* whose ROM the open dialog picks: a console, or
+                       GBS_DIALOG_LINK for a second console to plug */
+    int unplug;     /* the cable is unplugged before the next frames */
 } gbs_app;
 
+/* The first console of app's session: app itself with no cable. */
+#define GBS_FIRST(app)  ((app)->console != 0u ? (app)->peer : (app))
+#define GBS_DIALOG_LINK 2
+
 /* main.c */
+/* A console with its memory, nothing started; NULL when there is none. */
+gbs_app *gbs_app_new(void);
+void gbs_app_free(gbs_app *app);
+/* Starts its loop, with the rewind of the options when rewind is set:
+ * 0, or -1. */
+int gbs_app_start_loop(gbs_app *app, int rewind);
 uint64_t gbs_unix_time(void);
 int gbs_open_rom(gbs_app *app, const char *path);
 void gbs_reset(gbs_app *app);
@@ -266,13 +295,37 @@ unsigned gbs_input_mods(SDL_Keymod mod);
 int gbs_input_trigger(gbs_app *app, SDL_GamepadAxis axis, int value, int *down);
 /* Lets go of every key and button held (the menu opened). */
 void gbs_input_release(gbs_app *app);
-void gbs_input_open_dialog(gbs_app *app);
+/* The open dialog for app's ROM or, with link, for the ROM of a second
+ * console to plug (A2). */
+void gbs_input_open_dialog(gbs_app *app, int link);
 /* The open dialog closed (failed: it could not be shown). */
 void gbs_input_dialog_closed(gbs_app *app, int failed);
 /* Lifts the dialog's pause if its closing event was lost. */
 void gbs_input_dialog_check(gbs_app *app);
 void gbs_input_toggle_layer(gbs_app *app, uint8_t layer);
 void gbs_input_toggle_channel(gbs_app *app, unsigned channel);
+
+/* link.c */
+/* Plugs the cable: opens a second window on the ROM at path, as the
+ * model of the options, and joins it to first's console. 0, or -1 with
+ * a message, first running on alone. */
+int gbs_link_open(gbs_app *first, const char *path);
+/* Asks for the cable to be unplugged before the next frames, from
+ * either console, with why as an error or, when NULL, a plain message:
+ * the second window is not closed under the event being handled. */
+void gbs_link_unplug(gbs_app *app, const char *why);
+/* Unplugs now: the second console is saved, closed and freed. */
+void gbs_link_close(gbs_app *first);
+/* app was reset, or loaded a ROM or a state: it stays plugged, or the
+ * cable is unplugged when its model has no port (A4, A6). */
+void gbs_link_restarted(gbs_app *app);
+/* app's settings changed: the other console takes them, but for its
+ * own volume and mute (A3). */
+void gbs_link_settings(gbs_app *app);
+/* The player's pause and fast forward, the session's with the cable
+ * plugged (A4). */
+void gbs_set_paused(gbs_app *app, int on);
+void gbs_set_fast_forward(gbs_app *app, uint8_t speed);
 
 /* menu.c */
 void gbs_menu_init(gbs_app *app);
