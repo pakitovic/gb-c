@@ -28,9 +28,42 @@ typedef struct gbf_pair {
 /* Joins first, console 0, and second, console 1, each with its ROM
  * loaded, by a cable: both level and each data line high
  * (gb_link_init()). The loops stay the host's and must outlive the pair.
- * Returns 0, or -1, with nothing changed, for a model the link library
- * does not link (phase-14.md, D8) or for a loop with a rewind buffer. */
+ * A loop that rewinds stops doing so and loses its history: a pair has
+ * no rewind, as the linked branch of SameBoy's run has none
+ * (Cocoa/Document.m; phase-14.md, the addendum of D12, A5). Returns 0,
+ * or -1, with nothing changed, for a model the link library does not
+ * link (D8). */
 int gbf_pair_init(gbf_pair *p, gbf_loop *first, gbf_loop *second);
+
+/* Unplugs the cable: each loop runs alone again, with nothing on its
+ * port and its rewind back, empty. */
+void gbf_pair_end(gbf_pair *p);
+
+/* The host has reset console, 0 or 1, loaded another ROM or model into
+ * it or loaded a state of it, by its loop's own calls: the cable stays
+ * plugged, as SameBoy's reset: and loadState: act on their own
+ * document's console (A4, A6). The console's port is plugged again, its
+ * frame and an SGB2's hold start anew (gb_link_restart()), and the
+ * player's pause the reset lifted is lifted for the session. Returns 0,
+ * or -1 when its model is now one the library does not link: the host
+ * then ends the pair. */
+int gbf_pair_restart(gbf_pair *p, unsigned console);
+
+/* The pause and fast forward are the session's (A4): both loops', as
+ * gbf_loop_set_paused() and gbf_loop_set_fast_forward() set one's. A
+ * pause either loop holds, the menu's of either window among them,
+ * holds the pair. */
+void gbf_pair_set_paused(gbf_pair *p, uint8_t reason, int on);
+void gbf_pair_set_fast_forward(gbf_pair *p, uint8_t speed);
+
+/* The pair's gbf_loop_pace(): runs turns while the first console's
+ * queue holds less than its target and it has ended fewer than
+ * max_frames frames in this call, as SameBoy paces the master and
+ * leaves the slave in turbo behind it (connectLinkCable:; A3). The
+ * second console's queue is only capped, as any loop's. Returns the
+ * frames the first console ended, and in frames those of each. */
+unsigned gbf_pair_pace(gbf_pair *p, unsigned max_frames,
+                       unsigned frames[GB_LINK_CONSOLES]);
 
 /* Runs one instruction of the console that is behind (gb_link_next()),
  * after its host's boundary hook, when it has one, as a loop that runs
