@@ -79,12 +79,20 @@ foreach(rom
   if(name IN_LIST gb_age_known_fail)
     set(expect EXPECT fail)
   endif()
+  # The CGB models its name gives (docs/research/phase-15.md, D11;
+  # cgb.cmake).
+  set(models dmg-c)
+  if(rom MATCHES "-cgbBCE$")
+    list(APPEND models cgb-b cgb-c cgb-e)
+  elseif(rom MATCHES "-cgbBC$")
+    list(APPEND models cgb-b cgb-c)
+  endif()
   gb_rom_test(age-${name} PHASE 4
     SOURCE game-boy-test-roms
     ROM age-test-roms/${rom}.gb
     DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 180
     ${expect}
-    MODELS dmg-c
+    MODELS ${models}
     LABELS held-out)
 endforeach()
 

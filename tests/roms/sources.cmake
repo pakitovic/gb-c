@@ -13,7 +13,7 @@ gb_rom_source(game-boy-test-roms
   URL https://github.com/c-sp/game-boy-test-roms/releases/download/v7.0/game-boy-test-roms-v7.0.zip
   SHA256 b9a9d7a1075aa35a3d07c07c34974048672d8520dca9e07a50178f5860c3832c
   PATHS blargg gbmicrotest mooneye-test-suite
-        dmg-acid2 bully strikethrough
+        dmg-acid2 cgb-acid2 cgb-acid-hell bully strikethrough
         mealybug-tearoom-tests age-test-roms same-suite
         mooneye-test-suite-wilbertpol little-things-gb rtc3test
         gambatte/sound mbc3-tester
@@ -44,6 +44,26 @@ gb_rom_source(gbemu-shootout
       7807e380ce4531f4f9425427b47d7216a92ef2283ab706ea4a33eb84f589ac42
     daid/stop_instr.dmg.png
       4a17cdbaa7d108eab02da64e95bb08b350f32b290819319af9d6c611b66bb1b0
+    daid/ppu_scanline_bgp.gbc.png
+      49e0438aca7c762b8392db65ee77a59e55155925624461a161e9530a982fb25b
+    daid/stop_instr.gbc.png
+      dde322b8d635522880d31e8a336c3f6d2308e0b943456bf13279faab89502614
+    daid/stop_instr_gbc_mode3.gb
+      a16550bc85a2f5f8462694094e49cfd087780d731a4148e9056adfa3fbda7cff
+    daid/stop_instr_gbc_mode3.png
+      63bab5e13e22dadaa1257de56a02e5dc0a51f5cb7239cb83133d3daa5aeea37d
+    daid/speed_switch_timing_div.gbc
+      7569d79d9bf2918f8f5a930f01643358a87f58a5fb0dfd33ee82d5b4badc5e94
+    daid/speed_switch_timing_div.png
+      acb8bd2ccb3e0c720946d6c2365eb58116e627cceea74dd02c06408859253184
+    daid/speed_switch_timing_ly.gbc
+      acbe324c11b5e168d34c546cb9f3e641f3e85faffac3108fa0a933f6e6b95fb2
+    daid/speed_switch_timing_ly.png
+      a64252ec9e245773ffc8dc1dab3712fe3be11fd5a5081cc722dab61461165dc0
+    daid/speed_switch_timing_stat.gbc
+      21e088c4d4c110ef76912a2c4fd05293ac8cbf22740b35f2e362ee7b5450c1be
+    daid/speed_switch_timing_stat.png
+      9bc6fd0feef711611423f047ce8d3d0bceb9894ec96de6ac5b96938ad6691b3c
     cpp/latch-rtc-test.gb
       2df0db7b8cc5719a208bd59a2a0e3096cc278fe8614c0ee986b587e7803bffa5
     cpp/latch-rtc-test.png

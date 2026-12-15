@@ -7,12 +7,11 @@
 #
 #   - the boot ROM from $0000 with a DMG cartridge, with a zero and a
 #     non-zero header checksum, as phases 4, 12 and 13 did for theirs;
-#   - Blargg's cpu_instrs from the $0100 handoff.
+#   - Blargg's cpu_instrs from the $0100 handoff;
+#   - the picture, compared as 15-bit colours (D10;
+#     tools/sameboy-compare/colour.h), on cgb-acid2.
 #
-# The picture, compared as 15-bit colours (D10;
-# tools/sameboy-compare/colour.h), joins with the list that fetches its
-# first ROM, cgb-acid2. The rest of the gate comes with the step that
-# builds its mechanism (D17):
+# The rest of the gate comes with the step that builds its mechanism (D17):
 # the power-on RAM and the post-boot dumps with the third, the boot ROM
 # with a CGB cartridge with the fifth, the synthetic sweeps of each
 # register with theirs.
@@ -22,7 +21,7 @@
 # tool's report of that refusal (GB_MODEL_REFUSED), so a usage error or a
 # crash stays red. The step that lands the model in the core empties
 # gb_sc_cgb_pending or gives each test left in it the first difference it
-# must report. The instruction counts are the DMG-B's budgets
+# must report. The instruction and frame counts are the DMG-B's budgets
 # and are measured against SameBoy then. A missing ROM or boot ROM exits
 # 77 (skipped).
 #
@@ -65,6 +64,11 @@ gb_sc_cgb_test(cgb-e sameboy_compare_cpu_instrs
   sameboy-compare compare
   --rom "${gb_sc_roms_dir}/blargg/cpu_instrs/cpu_instrs.gb"
   --max-instructions 100000000 ${gb_sc_cgb_args})
+gb_sc_cgb_test(cgb-e sameboy_frames_cgb-acid2
+  "^no difference in 450 frames"
+  sameboy-compare frames
+  --rom "${gb_sc_roms_dir}/cgb-acid2/cgb-acid2.gbc" --frames 450
+  ${gb_sc_cgb_args})
 
 set(gb_sc_cgb_pending ${gb_sc_cgb_tests})
 if(NOT gb_sc_cgb_missing)

@@ -552,7 +552,10 @@ colours of AGE's how-to (background `#000000`, `#0063C6`, `#7BFF31`,
 palette set `$00` (inferred, to be checked against the boot ROM's run
 in step 5).
 
-### D11. Test lists and the models they name (proposal; topic 2)
+### D11. Test lists and the models they name (maintainer; topic 2)
+
+Confirmed as proposed by the maintainer on 2026-12-15, when step 1
+started.
 
 `MODELS` gains `cgb-0`, `cgb-b`, `cgb-c`, `cgb-d`, `cgb-e`. A list
 names the models its reference was verified on:
@@ -854,6 +857,45 @@ side. `tools/sameboy-compare link` compares its pictures as shades, so
 it refuses `--frames` on a CGB model (`sameboy_link_refuses_cgb_pictures`)
 until step 15 compares two linked CGBs' pictures as colours.
 
+## Step 1 as built, second part: the lists
+
+D11 was confirmed as proposed by the maintainer on 2026-12-15. Its
+table is registered in `tests/roms/cgb.cmake`, but for docboy's ROMs
+(the third part) and Gambatte's (step 17): 779 gate tests on the five
+models, each pending on the core's refusal of its model, and
+`cgb-acid-hell` held out (D25). Mooneye's tests with no suffix and
+AGE's and SameSuite's ROMs that already ran on a DMG take their CGB
+models where they were listed (`mooneye.cmake`, `age.cmake`,
+`same-suite.cmake`). `sameboy_frames_cgb-acid2@cgb-e` joins the pending
+comparisons.
+
+Every CGB picture the lists name (67: the acid tests', Blargg's,
+Mooneye's `sprite_priority-cgb.png`, AGE's eight, Mealybug's 47 and
+daid's six) reads back through the `replicate` rule with no pixel
+refused (measured with `gb-romtest`), daid's among them, whose rule the
+shootout does not state.
+
+The budgets are the DMG's, with 600 frames where a boot ROM runs first,
+and are measured against SameBoy by the step of each mechanism. Whether
+a ROM starts from its boot ROM follows the DMG's lists: the pictures of
+AGE and Mealybug, `dmg-acid2` and `sprite_priority` (a DMG cartridge's
+colours are the boot ROM's choice), the APU ROMs, and the post-boot
+tests both ways.
+
+The ROM reports drop `missing` from the 262 rows a test now runs; no
+row is added or moved, and the totals are unchanged. Rows left as they
+were, for the maintainer to place:
+
+- SameSuite's 17 rows of ROMs with no suffix on the CGB-C, where D11
+  registers them on the D and E alone.
+- Mealybug's rows on the CGB-C of four ROMs with no `_cgb_c.png`
+  (`m3_lcdc_win_en_change_multiple_wx`, `m3_wx_4_change`,
+  `m3_wx_5_change`, `m3_wx_6_change`) and of `mbc/mbc3_rtc`.
+- The rows of suites D11 does not name: Ashiepaws' on the CGB-D,
+  little-things-gb, mbc3-tester, rtc3test and nitro2k01's on the CGB,
+  and MagenTests, whose pictures enter with steps 4, 5 and 10 (topic
+  17).
+
 ## The notes' topics, one by one
 
 | Topic | Where |
@@ -897,6 +939,7 @@ until step 15 compares two linked CGBs' pictures as colours.
 | 2026-12-15 | "Automatic" under "Model", the frontend's choice at load (maintainer; D28) |
 | 2026-12-15 | The CGB-E whole, then the other revisions, then the player and the games (maintainer; D29) |
 | 2026-12-15 | Colours in the bench confirmed as proposed (maintainer; D10) |
+| 2026-12-15 | The lists' models confirmed as proposed (maintainer; D11) |
 
 ## Evidence
 
