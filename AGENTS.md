@@ -24,7 +24,9 @@ A Game Boy emulation core (DMG first; CGB, SGB and the rest later) written in **
 | **SameBoy** | Hardware mechanisms, block-based advance model, edge cases (CGB, write conflicts, revisions), `NO_SFC` interface + ICD callbacks | — |
 | **docboy** | Seeing what happens T-cycle by T-cycle (fetcher, buses, OAM/VRAM locking); inspiration for structure and naming | Copying its lockstep scheduler |
 | **Pan Docs, GBEDG, Gekkio (GBCTR)** | Prose specification; first source before reading any code | — |
-| **GBE+** | Link-port peripherals (Game Link, Four Player Adapter, Game Boy Printer), the CGB infrared port and the HuC cartridges' infrared, beside SameBoy and gb-cycle, and the MBC6, which SameBoy and docboy do not model; Shonumi's Dan Docs and articles with it; the main reference for the Four Player Adapter, which SameBoy does not emulate | CPU, bus, PPU, timer, DMA and APU timing |
+| **GBE+** | Link-port peripherals (Game Link, Four Player Adapter, Game Boy Printer), the CGB infrared port and the HuC cartridges' infrared, beside SameBoy and gb-cycle, and the cartridge boards SameBoy does not model that it does: the MBC6, TAMA5 and the Pocket Sonar (MBC1S), the last with GBE+ as its only oracle (phase 21; maintainer's decision, 2026-12-15); Shonumi's Dan Docs and articles with it; the main reference for the Four Player Adapter, which SameBoy does not emulate | CPU, bus, PPU, timer, DMA and APU timing |
+| **mGBA**, **Gearboy** | Phase 21's cartridge boards that SameBoy does not model (TAMA5, MBC6, Wisdom Tree and the unlicensed boards), read against each other and beside Pan Docs, GBE+ and docboy where those have the board; for each board, which of them it follows is in `docs/ROADMAP.md`, phase 21 (maintainer's decision, 2026-12-15). Gearboy's database of games is never followed (rule 3) | Anything else: CPU, bus, PPU, timer, DMA, APU, and every board SameBoy models |
+| **Mesen2**, **Gambatte** | Read beside the others on the two phase 21 boards they model, the MBC6 (Mesen2) and Wisdom Tree (both); never the only oracle of a board | Anything else; Gambatte's test ROMs stay test sources, as before |
 | **gb-cycle** | **Peripherals** (link port and its accessories: Game Link, Four Player Adapter, Game Boy Printer; CGB infrared port): an oracle with the same standing as SameBoy, read but never copied. **Everything else:** lessons-learned register only: which mechanisms were hard, where it ended up patching, what fails on demos and commercial ROMs. Its test-source data (URLs, paths, SHA-256) may be reused. One scoped exception: its fixtures of nitro2k01's `whichboot.gb` v1.1, a release its author publishes no reference picture of, judge that release in its ROM report, fetched from gb-cycle's repository at a pinned commit and noted in the test list as an emulator's output (maintainer's decision, 2026-12-14; `tests/roms/nitro2k01.cmake`) | CPU, bus, PPU, timer, DMA and APU: code, test-runner logic, fixtures but for that exception, or hardware truth. Any claim taken from its notes in those areas must be confirmed by Pan Docs, GBCTR, SameBoy or docboy |
 
 An emulator's source code **is not hardware truth**: it is a well-tested hypothesis. When two oracles disagree, the disagreement is documented and settled with a test.
@@ -175,4 +177,9 @@ docs/            ROADMAP.md, hardware notes and decisions
 - SameBoy — https://github.com/LIJI32/SameBoy
 - docboy — https://github.com/Docheinstein/docboy
 - GBE+ — https://github.com/shonumi/gbe-plus
+- mGBA — https://github.com/mgba-emu/mgba
+- Gearboy — https://github.com/drhelius/Gearboy
+- Mesen2 — https://github.com/SourMesen/Mesen2
+- Gambatte (gambatte-core) — https://github.com/pokemon-speedrunning/gambatte-core
+- TPP1 specification — https://github.com/TwitchPlaysPokemon/tpp1
 - SingleStepTests SM83 — https://github.com/SingleStepTests/sm83
