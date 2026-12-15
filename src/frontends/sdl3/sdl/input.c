@@ -322,6 +322,7 @@ static unsigned pad_slot(const gbs_app *console, SDL_JoystickID id)
 
 static void pad_button(gbs_app *app, unsigned pad, int b, int down)
 {
+    gbs_app *first = GBS_FIRST(app); /* which keeps what the gamepads hold */
     unsigned a;
 
     for (a = 0; a < GBS_ACTION_COUNT; a++) {
@@ -334,9 +335,9 @@ static void pad_button(gbs_app *app, unsigned pad, int b, int down)
         if (a < GBS_BUTTON_COUNT) { /* a Game Boy button: this gamepad's */
             uint8_t bit = (uint8_t)(1u << a);
 
-            app->pad_buttons[pad] =
-                (uint8_t)(down ? app->pad_buttons[pad] | bit
-                               : app->pad_buttons[pad] & ~bit);
+            first->pad_buttons[pad] =
+                (uint8_t)(down ? first->pad_buttons[pad] | bit
+                               : first->pad_buttons[pad] & ~bit);
             continue;
         }
         press = down && !app->held_pad[a];
@@ -376,7 +377,7 @@ int gbs_input_trigger(gbs_app *app, SDL_GamepadAxis axis, int value, int *down)
 static void pad_axis(gbs_app *app, unsigned pad, SDL_GamepadAxis axis,
                      int value)
 {
-    uint8_t minus, plus, stick = app->pad_stick[pad];
+    uint8_t minus, plus, stick = GBS_FIRST(app)->pad_stick[pad];
     int down;
     int trigger = gbs_input_trigger(app, axis, value, &down);
 
@@ -404,15 +405,17 @@ static void pad_axis(gbs_app *app, unsigned pad, SDL_GamepadAxis axis,
         stick = (uint8_t)((stick & ~plus) | minus);
     else if (value < STICK_LOW && value > -STICK_LOW)
         stick = (uint8_t)(stick & ~(minus | plus));
-    app->pad_stick[pad] = stick;
+    GBS_FIRST(app)->pad_stick[pad] = stick;
 }
 
 /* Lets go of what every gamepad holds. */
 static void release_pads(gbs_app *app)
 {
+    gbs_app *first = GBS_FIRST(app);
+
     SDL_memset(app->held_pad, 0, sizeof app->held_pad);
-    SDL_memset(app->pad_buttons, 0, sizeof app->pad_buttons);
-    SDL_memset(app->pad_stick, 0, sizeof app->pad_stick);
+    SDL_memset(first->pad_buttons, 0, sizeof first->pad_buttons);
+    SDL_memset(first->pad_stick, 0, sizeof first->pad_stick);
 }
 
 static void pad_added(gbs_app *app, SDL_JoystickID id)
@@ -438,12 +441,10 @@ static void pad_removed(gbs_app *app, SDL_JoystickID id)
         if (app->pads[i] != NULL && SDL_GetGamepadID(app->pads[i]) == id) {
             SDL_CloseGamepad(app->pads[i]);
             app->pads[i] = NULL;
-            /* What it held is let go, on either console; the other
-             * players' gamepads keep theirs. */
+            /* What it held is let go; the other players' gamepads keep
+             * theirs. */
             app->pad_buttons[i] = 0;
             app->pad_stick[i] = 0;
-            if (app->peer != NULL)
-                app->peer->pad_buttons[i] = app->peer->pad_stick[i] = 0;
         }
     }
     SDL_memset(app->held_pad, 0, sizeof app->held_pad);
@@ -478,8 +479,11 @@ void gbs_input_event(gbs_app *app, const SDL_Event *e)
                  (SDL_GamepadAxis)e->gaxis.axis, e->gaxis.value);
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
-        /* Keys released while the window is away never arrive. */
+        /* Keys released while the window is away never arrive; with a
+         * second window, a gamepad's hotkeys held go to it (main.c). */
         SDL_memset(app->held_key, 0, sizeof app->held_key);
+        if (app->peer != NULL)
+            SDL_memset(app->held_pad, 0, sizeof app->held_pad);
         update_held(app);
         break;
     default:
@@ -494,20 +498,37 @@ void gbs_input_release(gbs_app *app)
     update_held(app);
 }
 
-uint8_t gbs_input_buttons(const gbs_app *app, unsigned player)
+uint8_t gbs_input_buttons(const gbs_app *app, unsigned controller)
 {
-    const gb_sgb_t *sgb = gbf_loop_sgb(app->loop);
+    const gbs_app *first = GBS_FIRST(app), *second = first->peer;
+    const gb_sgb_t *sgb = gbf_loop_sgb(first->loop);
+    int linked = first->pair != NULL;
+    /* The console whose third and fourth players' controllers are: the
+     * first unless only the second is a Super Game Boy. */
+    unsigned sgb_console =
+        sgb == NULL && linked && gbf_loop_sgb(second->loop) != NULL;
     unsigned players = sgb != NULL ? gb_sgb_players(sgb) : 1u;
     uint8_t pressed = 0;
-    unsigned b, pad;
+    unsigned device, b;
 
-    for (b = 0; player == 0u && b < GBS_BUTTON_COUNT; b++)
-        if (app->held_key[b])
-            pressed = (uint8_t)(pressed | (1u << b));
-    for (pad = 0; pad < GBS_MAX_PADS; pad++)
-        if (gbf_pad_player(pad, players) == player)
-            pressed = (uint8_t)(pressed | app->pad_buttons[pad]
-                                | app->pad_stick[pad]);
+    for (device = 0; device < GBF_DEVICES; device++) {
+        unsigned player = gbf_player_of(first->options.player, device, linked,
+                                        (unsigned)first->focus, players);
+        uint8_t held = 0;
+
+        if (gbf_player_console(player, linked, sgb_console) != app->console
+            || gbf_player_controller(player, linked) != controller)
+            continue;
+        /* The keyboard's keys reach the window with the focus, whoever
+         * they play. */
+        for (b = 0; device == 0u && b < GBS_BUTTON_COUNT; b++)
+            if (first->held_key[b] || (second != NULL && second->held_key[b]))
+                held = (uint8_t)(held | (1u << b));
+        if (device > 0u)
+            held = (uint8_t)(first->pad_buttons[device - 1u]
+                             | first->pad_stick[device - 1u]);
+        pressed = (uint8_t)(pressed | held);
+    }
     return pressed;
 }
 

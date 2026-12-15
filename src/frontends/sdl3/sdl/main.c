@@ -290,8 +290,9 @@ void gbs_app_free(gbs_app *app)
 /* --- The main loop -------------------------------------------------------- */
 
 /* The console an event is for: the one whose window it names; a
- * gamepad's, which names none, the one whose window has the focus (A7's
- * "Auto", until the players' setting of step 5d). */
+ * gamepad's, which names none, the one whose window has the focus, for
+ * its hotkeys and the menu; whose its Game Boy buttons are is the
+ * players' setting's to say (input.c, gbs_input_buttons(); A7). */
 static gbs_app *event_app(gbs_app *first, const SDL_Event *e)
 {
     gbs_app *peer = first->peer;
@@ -345,13 +346,10 @@ static void handle_event(gbs_app *first, SDL_Event *e)
         }
         SDL_free(e->user.data1);
     } else {
-        /* What the console whose window lost the focus held is let go:
-         * its releases go to the other one. */
-        if (e->type == SDL_EVENT_WINDOW_FOCUS_GAINED && first->peer != NULL
-            && first->focus != (app != first)) {
-            gbs_input_release(first->focus ? first->peer : first);
+        /* The window that lost the focus lets go of what it held
+         * (input.c): the releases go to this one. */
+        if (e->type == SDL_EVENT_WINDOW_FOCUS_GAINED && first->peer != NULL)
             first->focus = app != first;
-        }
         if ((first->dialog_open && e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION)
             || !gbs_menu_event(app, e))
             gbs_input_event(app, e);

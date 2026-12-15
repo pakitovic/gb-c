@@ -13,6 +13,9 @@
  *   key.<action>   a key: an SDL scancode name ("X", "Return", "F12"),
  *                  after any of "Mod+" (Cmd on macOS, Ctrl elsewhere),
  *                  "Alt+" and "Shift+"; empty leaves the action unbound
+ *   player.<n>     what plays player 1 to 4: "auto", "keyboard" or
+ *                  "pad1" to "pad4" (docs/research/phase-14.md, the
+ *                  addendum of D12, A7)
  *   pad.<action>   a gamepad button, SDL's name ("a", "dpup", "start")
  *   pad.directions dpad, stick or both
  *   rumble         off, weak or strong (D24)
@@ -153,6 +156,9 @@ _Static_assert(GBS_HUD_RIGHT == 1u && GBS_HUD_TOP == 2u && GBS_HUD_OFF == 4u
                    && SDL_arraysize(hud_names) == 5u,
                "hud_names follows the GBS_HUD_* bits");
 static const char *const direction_names[3] = {"dpad", "stick", "both"};
+/* In GBF_CONTROL_* order (../loop/menu.h). */
+static const char *const control_names[6] = {"auto", "keyboard", "pad1",
+                                             "pad2", "pad3",     "pad4"};
 static const char *const border_names[3] = {"off", "sgb", "always"};
 static const char *const fast_mode_names[2] = {"hold", "toggle"};
 
@@ -260,6 +266,10 @@ static int add_defaults(gbf_settings *s)
         added |= ensure(s, key, default_pad[a]);
     }
     added |= ensure(s, "pad.directions", "both");
+    for (a = 0; a < GBF_PLAYERS; a++) {
+        (void)snprintf(key, sizeof key, "player.%u", a + 1u);
+        added |= ensure(s, key, "auto");
+    }
     added |= ensure(s, "rumble", "strong");
     added |= ensure(s, "scale", "2");
     added |= ensure(s, "palette", "dmg");
@@ -311,6 +321,11 @@ static void read_options(gbs_app *app)
     }
     o->directions = (gbs_directions)pick(gbf_settings_get(s, "pad.directions"),
                                          direction_names, 3, 2);
+    for (a = 0; a < GBF_PLAYERS; a++) {
+        (void)snprintf(key, sizeof key, "player.%u", a + 1u);
+        o->player[a] = (uint8_t)pick(gbf_settings_get(s, key), control_names, 6,
+                                     GBF_CONTROL_AUTO);
+    }
     o->rumble = pick(gbf_settings_get(s, "rumble"), rumble_names, 3, 2);
     o->scale = (unsigned)gbf_settings_get_int(s, "scale", 2, 1, 8);
     o->palette = (gbf_palette_id)pick(gbf_settings_get(s, "palette"),
