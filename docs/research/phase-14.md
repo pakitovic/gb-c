@@ -1494,3 +1494,60 @@ of them); the linked pair 283 of 500; the headless mode unchanged.
 **Differences from SameBoy.** None of kind (b). Of kind (a): SameBoy
 joins two documents and either may be closed; here the first window is
 the player and closing it quits.
+
+## Step 5d as built: the players' setting
+
+- **The rule** has no SDL (`loop/menu.c`, `test_menu`):
+  `gbf_player_of()` says which player a device plays, the keyboard or
+  one of four gamepads, and `gbf_player_console()` with
+  `gbf_player_controller()` where that player sits. It replaces phase
+  13's `gbf_pad_player()`, whose rule is its "Auto" with no cable, with
+  the same checks.
+- **Auto with the cable** (A7): the keyboard and the first gamepad play
+  the console whose window has the focus; the second gamepad always
+  plays console 2, also when console 1 is an SGB2 whose game reads
+  several controllers; the third and fourth follow the focus
+  (maintainer's decision, 2026-12-15).
+- **A device named for a player** plays it whatever the focus and the
+  game, and no longer plays by Auto. With no cable a player is the
+  controller of its number, so a device named for a player the game does
+  not read plays nothing. With the cable, players 1 and 2 are the two
+  consoles and players 3 and 4 the second and third controllers of the
+  console that is an SGB2, the only way to them while linked; its
+  fourth controller has no player then.
+- **Devices that play the same player have their buttons combined**, as
+  every gamepad has played a one-player game since phase 9 (maintainer's
+  decision, 2026-12-15).
+- **The player**: `player.1` to `player.4` in the settings file (`auto`,
+  `keyboard`, `pad1` to `pad4`), a "Players" page under "Options", and
+  `gbs_input_buttons()`, which asks the rule for each device. The first
+  console keeps what the gamepads hold for both; the keyboard's keys
+  still reach the window with the focus, whoever they play. The hotkeys
+  and the menu always act on the focused window.
+
+**Budgets.** The player 6,641 of its indicative 7,000.
+
+### The maintainer's checklist for the second part
+
+On the maintainer's machine, with `gb-c` built from `main`:
+
+1. `gb-c tetris.gb`, menu, "Link cable", the same ROM: a second window
+   opens, titled "(link)", and both consoles sound.
+2. Each window plays with the keyboard while it has the focus; with two
+   gamepads, the second plays the second window whatever the focus.
+3. A two-player game of Tetris starts and both windows play it.
+4. Pause from either window shows "PAUSE" in both; fast forward speeds
+   both; the rewind hotkey says there is none.
+5. Reset in one window restarts that console alone.
+6. A slot saved and loaded in the second window: `tetris.sa2.s0` beside
+   the ROM, and the first window's game is untouched.
+7. "Players", "Player 2" set to "Keyboard": the keyboard plays the
+   second window with the focus on the first.
+8. Closing the second window leaves the first running, with its rewind
+   back. "Link cable" again, then quitting from the first window, ends
+   both.
+9. `gb-c "Pokemon Roja.gb" --link "Pokemon Azul.gb"`, each with its
+   `.sav` at the Cable Club: a trade, each window showing the Pokémon
+   the other sent, and both `.sav` files written.
+10. With "Model" set to "Super Game Boy (NTSC)", "Link cable" is refused
+    with a message; with "Super Game Boy 2", it links.
