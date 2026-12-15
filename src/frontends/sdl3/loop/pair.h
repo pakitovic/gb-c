@@ -1,0 +1,69 @@
+/*
+ * pair.h - two linked consoles in the frontend (docs/research/phase-14.md,
+ * D6, D7, D9, "Step 4 as built"; the addendum of D12): a gbf_pair joins
+ * two loops (loop.h), each with its own core, host and output module, by
+ * the link library (include/gb/gb_link.h). The cores' serial callbacks
+ * call the cable, and the session, not either loop, says which console
+ * runs its next instruction, so a pair is run with gbf_pair_step() and
+ * never with gbf_loop_frame() or gbf_loop_pace().
+ *
+ * A file and a budget row of its own (AGENTS.md; maintainer's decision,
+ * 2026-12-15). C17 under the core's rules, as the loop.
+ */
+#ifndef GBF_PAIR_H
+#define GBF_PAIR_H
+
+#include "loop.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Two loops joined by a cable. Private, as gbf_loop. */
+typedef struct gbf_pair {
+    gbf_loop *loop[GB_LINK_CONSOLES];
+    gb_link_t link;
+} gbf_pair;
+
+/* Joins first, console 0, and second, console 1, each with its ROM
+ * loaded, by a cable: both level and each data line high
+ * (gb_link_init()). The loops stay the host's and must outlive the pair.
+ * Returns 0, or -1, with nothing changed, for a model the link library
+ * does not link (phase-14.md, D8) or for a loop with a rewind buffer. */
+int gbf_pair_init(gbf_pair *p, gbf_loop *first, gbf_loop *second);
+
+/* Runs one instruction of the console that is behind (gb_link_next()),
+ * after its host's boundary hook, when it has one, as a loop that runs
+ * alone calls it. Returns that console, 0 or 1, and sets *frame_ended
+ * when the instruction ended one of its frames: its samples were handed
+ * over and its hooks called, as gbf_loop_frame() does for a console
+ * alone. An SGB2 whose host holds its CPU, its first 106 frames, runs no
+ * instruction and calls no boundary hook: its turn counts
+ * GB_LINK_HELD_CLOCKS (gb_link_hold(); phase-14.md, "Step 4b as built"),
+ * and 616 such turns end one of its frames. */
+unsigned gbf_pair_step(gbf_pair *p, int *frame_ended);
+
+/* The link, for a save state (gb_link_save_state()). */
+gb_link_t *gbf_pair_link(gbf_pair *p);
+
+/* Loads the state of a session as one (gb_persist_session_open(),
+ * gb_persist.h): each console's core state and, for an SGB2, its host's
+ * block (NULL and 0 for the others), as gbf_loop_load_state() loads
+ * them, and the cable's block. Returns GB_OK, or the first refusal:
+ * GB_ERR_BAD_STATE for a cable block the link library refuses. The
+ * cable's block is tried first, on a copy, and console 0's state before
+ * console 1's, so only console 1's refusal leaves the pair changed, with
+ * console 0 loaded; a host that must keep a running session keeps a
+ * state to go back to. */
+gb_status gbf_pair_load_state(gbf_pair *p,
+                              const uint8_t *const state[GB_LINK_CONSOLES],
+                              const size_t size[GB_LINK_CONSOLES],
+                              const uint8_t *const host[GB_LINK_CONSOLES],
+                              const size_t host_size[GB_LINK_CONSOLES],
+                              const uint8_t *cable, size_t cable_size);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GBF_PAIR_H */

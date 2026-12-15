@@ -8,7 +8,7 @@ dossier (the speed of one core and of several run together among them),
 the decisions proposed to the maintainer (D-numbers) and the questions put
 to the maintainer one at a time (Q-numbers).
 
-**Status: reviewed by the maintainer, 2026-12-14.** Q1–Q8 are decided
+**Status: reviewed by the maintainer, 2026-12-14; the addendum of D12 decided 2026-12-15.** Q1–Q8 are decided
 (decision log). D1–D3 come from the roadmap and from the maintainer's
 instructions. D4, D10, D13 and D14 are proposals, confirmed one at a time
 when the code starts.
@@ -564,6 +564,14 @@ run (D6).
 | 2026-12-14 | The SGB2 with its host in a session (the call for clocks not run, and its comparison) is step 4b, a change apart; step 4 refuses a linked SGB2 in the headless mode and in the benches' states (D14, "Step 4 as built") | Maintainer |
 | 2026-12-15 | The clocks a held console has run of its frame are kept in the link library and saved in the cable's block, version 2, not in the Super Game Boy library nor outside any state ("Step 4b as built") | Maintainer |
 | 2026-12-14 | The field `sent` stays in `gb_serial` and in the state though nothing reads it since the byte callback went, so a state keeps its format and its digests ("Step 2 as built") | Maintainer |
+| 2026-12-15 | Addendum of D12, A1: the SDL3 frontend's budget is split by what the code is for before its figure is raised: the headless mode a row of 1,200 lines, the linked pair a file and a row of 500, the player stays at 7,000 | Maintainer |
+| 2026-12-15 | A2: the second console is opened from the menu ("Link cable", with the dialog for its ROM) and from the command line (`--link ROM2`) | Maintainer |
+| 2026-12-15 | A3: both consoles sound, each window with its own audio stream and its own mute, as SameBoy's; console 1 paces the session | Maintainer |
+| 2026-12-15 | A4: pause and fast forward are the session's; a reset is the focused console's alone, the cable stays plugged, and an SGB2's held clocks are cleared | Maintainer |
+| 2026-12-15 | A5: no rewind while the cable is plugged, as SameBoy's | Maintainer |
+| 2026-12-15 | A6: the slots are each console's own, as SameBoy's: a window saves and loads its console alone | Maintainer |
+| 2026-12-15 | A7: a setting per player, "Auto", the keyboard or a gamepad; with "Auto" the keyboard and the first gamepad play the focused window and the second gamepad plays console 2, as it plays an SGB's second controller | Maintainer |
+| 2026-12-15 | A8: when both consoles open the same ROM file, console 2 keeps its game in `rom.sa2`, mGBA's name, and its slots in `rom.sa2.s0` to `rom.sa2.s9` | Maintainer |
 
 ## Step 1 as built: lists and bench
 
@@ -1177,3 +1185,182 @@ internal to how SameBoy counts:
   clocks added to gb-c's CY by the bench.
 - The held clocks within a frame are part of a session's state here;
   SameBoy's frontends keep no session state at all (step 4).
+
+## Addendum of D12: the SDL3 player with two linked consoles
+
+Written when the first part was merged (PR #244), as D12 asked, and
+decided by the maintainer one question at a time on 2026-12-15 (A1 to
+A8, decision log). It is the plan of step 5.
+
+**What SameBoy's frontends do** (read at the pinned commit; they are the
+default, as everywhere). Only the Cocoa frontend links two consoles in
+one process (`Cocoa/Document.m`); the SDL frontend has no link. Two open
+documents are joined from a menu (`connectLinkCable:`): the one the menu
+was used on becomes the master of the session and the other its slave,
+which has nothing to do with which console drives the serial clock.
+
+- One thread runs both, the rule of D7 (`run`, `_linkOffset`). The slave
+  is put in turbo with no cap (`GB_set_turbo_mode()`,
+  `GB_set_turbo_cap(0)`), so only the master is paced.
+- Each document keeps its own audio client, its own mute and its own
+  window: both sound.
+- A pause from either window is the master's (`togglePause:`), so it
+  stops both. `reset:` resets its own document's console and leaves the
+  cable plugged.
+- The linked branch of `run` has no rewind; only a console alone
+  rewinds. The core still records at each VBlank; nothing pops.
+- `saveState:` and `loadState:` save and load their own document's
+  console. Nothing saves a session.
+- Closing a document unplugs the cable (`disconnectLinkCable`) and the
+  other runs on alone.
+- macOS does not open one document twice, so two consoles never share a
+  ROM file, and never a `.sav`.
+
+### A1. The frontend's budget, split by what the code is for
+
+The frontend had 7,210 lines against its indicative 7,000 before this
+step. The headless mode (`headless.c`, 921 lines) is a bench, not the
+player, and gets a row of its own, 1,200 lines. The linked pair, the
+session's turns and state, leaves `loop.c` for `loop/pair.c` with
+`pair.h` and gets a row of 500. Both are indicative, as the frontend's.
+The player they leave has 6,138 lines against its 7,000, unchanged
+(`AGENTS.md`). The move is a `refactor:` commit with no behaviour change;
+the loop's two frame ends, which the pair calls, become
+`gbf_loop_begin_frame()` and `gbf_loop_end_frame()`.
+
+### A2. Opening the second console
+
+A "Link cable" entry in the menu opens the file dialog for the second
+console's ROM and, once it loads, a second window; with the cable
+plugged the entry reads "Unplug link cable". `gb-c ROM --link ROM2`
+starts linked. The second console is the model of the "Model" setting
+when it opens, with that model's boot ROM, as any ROM that is opened. A
+console the link library does not link, an SGB on the NTSC or PAL clock
+on either side (D8), is refused with a message and the first console
+runs on alone. Closing the second window unplugs the cable and frees its
+console; closing the first quits the player. Both were settled without a
+question and are the maintainer's to change.
+
+### A3. Sound and pacing
+
+Each window has its own audio stream and the system mixes them, as
+SameBoy's two audio clients. The mute hotkey, the volume and the channel
+switches act on the focused window's console. Console 1's stream paces
+the session: the pair runs turns until console 1's queue holds its
+target, as `gbf_loop_pace()` does for a console alone, and console 2,
+which the session keeps beside it, is never paced by its own queue, as
+SameBoy's slave is in turbo. Its queue is kept under the loop's cap
+(`docs/research/phase-9.md`, D19) by dropping what is over it. Every
+model that links today runs at 4,194,304 Hz, so the cap only guards
+against the two streams drifting apart.
+
+### A4. Pause, fast forward and reset
+
+The pause and fast forward are the session's, from either window. The
+menu opened on either window pauses both, since it pauses with the same
+switch. A reset is the focused console's alone and the cable stays
+plugged, as on two real consoles and in SameBoy. It clears that
+console's held clocks in the link (the review of PR #244, S2): the link
+library gains a call for it, with a unit test that turns red without
+it, an SGB2 reset in the middle of a held frame whose next frame must
+last 616 turns. A reset that changes the model to one the library does
+not link unplugs the cable, with a message.
+
+### A5. No rewind with the cable plugged
+
+As SameBoy. Plugging the cable frees nothing but turns the rewind off
+for both consoles and empties its history (step 4's `gbf_pair_init()`
+refused a loop that rewinds; from step 5b it holds that loop's rewind
+instead); the rewind hotkey says so on the screen. Unplugging turns it
+on again with an empty history.
+
+### A6. The slots are each console's own
+
+As SameBoy: a slot hotkey saves or loads the focused console alone, in
+its usual files. Loading one moves that console to another moment while
+the other and the cable stay, so a byte in flight is lost, as when one
+of two real consoles is reset. A load clears that console's held clocks
+as a reset does (A4). The session's state of step 4 stays what the gate
+asks of it, a bench's and the headless mode's; the player does not use
+it.
+
+### A7. The controls of each player
+
+A setting per player, "Player 1" to "Player 4": "Auto", "Keyboard" or
+"Gamepad 1" to "Gamepad 4". A player is a linked console (1 and 2) or a
+controller of a Super Game Boy game that reads several; phase 13's
+fixed rule for the second to fourth gamepads (`gbf_pad_player()`;
+`docs/research/phase-13.md`, D23) becomes this setting's "Auto". With
+"Auto", the keyboard and the first gamepad play the focused window, so
+a trade is played by switching windows, and the second gamepad always
+plays console 2, so two people play at once with nothing set. A device
+assigned to a player by name plays that player whatever the focus, and
+no longer follows it. The hotkeys (pause, slots, the menu) always act on
+the focused window. Two cases are put to the maintainer when 5d starts
+(the review of PR #245, S6): whether the second gamepad plays console 2
+or the second controller when console 1 is an SGB2 whose game reads
+several, and whether two gamepads that both play the focused console
+have their buttons combined.
+
+### A8. The same ROM on both consoles
+
+Two consoles on one `.sav` would overwrite each other. The rule is
+mGBA's (`src/platform/qt/CoreController.cpp`, `updatePlayerSave()`,
+`.sa%1`; `MultiplayerController::attachGame()`, which keeps the saves
+claimed by path): the console that opens a ROM file the other is
+already running, whichever of the two it is, keeps its game in the
+ROM's name with `.sa2` in place of `.sav`, and its slots in that name
+with `.s0` to `.s9` added (`rom.sa2.s0`), so a file says whose it is.
+Two files are the same when their paths are the same text, as in mGBA;
+the same file reached by two different paths is not noticed. With two
+different ROM files nothing changes: each console has its usual `.sav`
+and slots. The names are built by the persistence library beside
+`gb_persist_sav_path()`, with unit tests.
+
+### Order of the work in step 5
+
+Each is a pull request of its own, test first, reviewed by a thread
+that did not write it.
+
+- **5a.** This addendum, the pair's file and the budget rows (A1).
+- **5b.** The pair as the player needs it, with no SDL (`pair.c`, the
+  link library's call of A4, the persistence names of A8): pacing by
+  console 1's queue, the session's pause and fast forward, one
+  console's reset and load, the rewind off, and the cable unplugged:
+  the serial callbacks taken off both cores and the rewind given back,
+  with a test that a console then transfers as with nothing connected.
+  A console reset into a model with no port is found after the reset,
+  and the host then unplugs. Unit tests in `test_loop`,
+  `test_link` and `test_persist_file`.
+- **5c.** The SDL layer: a console's window, stream and files apart from
+  the player's own state, the second window, the focus, "Link cable",
+  `--link`, closing (A2, A3, A6).
+- **5d.** The "Player N" setting in the settings file, the menu and the
+  input (A7), the SGB's controllers moved to it with their unit tests.
+- Then the gate's criterion for the second part: the maintainer's
+  checklist on his machine, written with 5d.
+
+### Differences from SameBoy, each with its kind
+
+None of kind (b), away from both SameBoy and the hardware: the player
+changes nothing the cores or the cable do. The differences are between
+two frontends, and are noted as kind (a), how SameBoy's own host works:
+
+- SameBoy joins two documents already open; gb-c's player has one
+  process and one ROM, so its menu opens the second (A2).
+- SameBoy's slave runs in turbo behind a paced master; here console 1's
+  queue paces the pair's turns and console 2's queue is only capped
+  (A3). The cores take the same turns either way (D7).
+- SameBoy's master is paced by the wall clock at each VBlank
+  (`GB_timing_sync()`, `Core/display.c`); gb-c's by its audio queue, as
+  since phase 9 (D19).
+- At its cap SameBoy's audio client drops its whole buffer
+  (`gotNewSample:`); gb-c's loop drops only what is over the cap.
+- SameBoy weights its offset by each console's clock rate
+  (`multiplication_table_for_frequency()`); D7's lead counts clocks,
+  the same thing while both rates are equal, as they are for every
+  model that links today. Phase 15 must look at it again.
+- SameBoy never has one ROM file on two consoles; gb-c allows it and
+  names the second console's files apart (A8).
+- gb-c can save a session as one (step 4); the player, as SameBoy, does
+  not (A6).

@@ -18,6 +18,7 @@
 #include "core.h"
 #include "gbt.h"
 #include "loop/loop.h"
+#include "loop/pair.h"
 
 #include <stdlib.h>
 #include <string.h>

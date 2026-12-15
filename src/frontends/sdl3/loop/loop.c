@@ -463,8 +463,7 @@ static void step_frame(gbf_loop *l)
     }
 }
 
-/* A frame begins: what its end reports is counted from here. */
-static void begin_frame(gbf_loop *l)
+void gbf_loop_begin_frame(gbf_loop *l)
 {
     l->frame_start = gb_clock_count(l->gb);
     l->rumble_clocks = 0;
@@ -475,7 +474,7 @@ static void begin_frame(gbf_loop *l)
 /* The core has run to a frame's end, or as far as it was asked to: the
  * samples go to the host, an SGB's picture is composed, the motor's share
  * is reported and the rewind takes its snapshot. */
-static void end_frame(gbf_loop *l)
+void gbf_loop_end_frame(gbf_loop *l)
 {
     uint64_t start = l->frame_start, end = gb_clock_count(l->gb);
 
@@ -510,7 +509,7 @@ uint32_t gbf_loop_frame(gbf_loop *l)
 {
     uint64_t before = gbf_loop_timeline(l);
 
-    begin_frame(l);
+    gbf_loop_begin_frame(l);
     if (is_sgb(l) && gb_sgb_holds_cpu(&l->sgb)) {
         /* No core runs (SameBoy GB_run(), Core/gb.c:1197-1205): the
          * frame's time passes on the timeline alone. */
@@ -521,7 +520,7 @@ uint32_t gbf_loop_frame(gbf_loop *l)
     } else {
         (void)gb_run_frame(l->gb);
     }
-    end_frame(l);
+    gbf_loop_end_frame(l);
     return (uint32_t)(gbf_loop_timeline(l) - before);
 }
 
@@ -564,114 +563,6 @@ unsigned gbf_loop_pace(gbf_loop *l, unsigned max_frames)
         run++;
     }
     return run;
-}
-
-/* --- Two linked consoles ---------------------------------------------------
- */
-
-/* The cable's two moments (gb/gb_link.h), from each core's callbacks. */
-static void on_serial_bit_start(void *user, int bit)
-{
-    gbf_loop *l = user;
-
-    gb_link_bit_start(l->link, l->console, bit);
-}
-
-static int on_serial_bit_end(void *user)
-{
-    gbf_loop *l = user;
-
-    return gb_link_bit_end(l->link, l->console);
-}
-
-int gbf_pair_init(gbf_pair *p, gbf_loop *first, gbf_loop *second)
-{
-    gb_link_t link;
-    unsigned c;
-
-    if (first->rewind_enabled || second->rewind_enabled
-        || gb_link_init(&link, first->gb, second->gb) != GB_OK)
-        return -1;
-    p->link = link;
-    p->loop[0] = first;
-    p->loop[1] = second;
-    for (c = 0; c < GB_LINK_CONSOLES; c++) {
-        gbf_loop *l = p->loop[c];
-
-        l->link = &p->link;
-        l->console = c;
-        l->callbacks.serial_bit_start = on_serial_bit_start;
-        l->callbacks.serial_bit_end = on_serial_bit_end;
-        gb_set_callbacks(l->gb, &l->callbacks);
-        begin_frame(l);
-    }
-    return 0;
-}
-
-unsigned gbf_pair_step(gbf_pair *p, int *frame_ended)
-{
-    unsigned console = gb_link_next(&p->link);
-    gbf_loop *l = p->loop[console];
-
-    if (is_sgb(l) && gb_sgb_holds_cpu(&l->sgb)) {
-        /* No instruction runs, as in gbf_loop_frame(): the console's
-         * turn passes on the timeline and in the session alone, and a
-         * frame's worth of turns ends a frame. */
-        l->offset += GB_LINK_HELD_CLOCKS;
-        l->frame_ended = gb_link_hold(&p->link);
-        *frame_ended = l->frame_ended;
-        if (l->frame_ended) {
-            end_frame(l);
-            begin_frame(l);
-        }
-        return console;
-    }
-    if (l->host.boundary != NULL) {
-        gb_cpu_regs regs;
-        uint8_t pressed;
-
-        gb_get_cpu_regs(l->gb, &regs);
-        if (l->host.boundary(l->host.user, regs.pc, gb_clock_count(l->gb),
-                             &pressed))
-            gbf_loop_set_joypad(l, pressed);
-    }
-    (void)gb_link_step(&p->link);
-    *frame_ended = l->frame_ended;
-    if (l->frame_ended) {
-        end_frame(l);
-        begin_frame(l);
-    }
-    return console;
-}
-
-gb_link_t *gbf_pair_link(gbf_pair *p)
-{
-    return &p->link;
-}
-
-gb_status gbf_pair_load_state(gbf_pair *p,
-                              const uint8_t *const state[GB_LINK_CONSOLES],
-                              const size_t size[GB_LINK_CONSOLES],
-                              const uint8_t *const host[GB_LINK_CONSOLES],
-                              const size_t host_size[GB_LINK_CONSOLES],
-                              const uint8_t *cable, size_t cable_size)
-{
-    gb_link_t link = p->link;
-    gb_status status;
-    unsigned c;
-
-    if (!gb_link_load_state(&link, cable, cable_size))
-        return GB_ERR_BAD_STATE;
-    for (c = 0; c < GB_LINK_CONSOLES; c++) {
-        status = gbf_loop_load_state(p->loop[c], state[c], size[c], host[c],
-                                     host_size[c]);
-        if (status != GB_OK)
-            return status;
-        /* The frame in progress is counted from the state on. */
-        begin_frame(p->loop[c]);
-    }
-    p->link = link;
-    return GB_OK;
 }
 
 const gb_pixel *gbf_loop_picture(const gbf_loop *l)
