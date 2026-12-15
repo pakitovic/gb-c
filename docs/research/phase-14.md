@@ -1416,3 +1416,65 @@ lets the CPU go moves, by less than a frame. And SameBoy's
 `disconnectLinkCable` leaves the bit callbacks on both cores, the other
 console's with no partner; gb-c takes both off, so a master reads `$FF`,
 which is what the hardware reads with nothing connected (Pan Docs).
+
+## Step 5c as built: the second window
+
+The SDL layer has no unit tests, as since phase 9: it was driven by hand
+on a virtual display (below) and goes to the maintainer's checklist.
+What it calls has them (step 5b), and the one new call outside it does.
+
+- **The second console is a second `gbs_app`** (`sdl/link.c`): its own
+  window, audio stream, loop with no rewind, cartridge buffers, `.sav`
+  policy, menu and on-screen text, as each of SameBoy's linked documents
+  has its own. The first console keeps what there is one of: the
+  gamepads, the open dialog and its state, the fast forward's switch,
+  the main loop and the quit (`GBS_FIRST()`). The main loop runs
+  `gbf_pair_pace()` in place of `gbf_loop_pace()` while the cable is
+  plugged, and the `.sav` policy after each frame either console ended.
+- **Opening** (A2): "Link cable" in the menu, an entry with a value as
+  "Fullscreen", `Off` or `On`, in place of an entry whose label changes
+  to "Unplug link cable": the menu's labels are constants. `Off` opens
+  the dialog for the second ROM; `On`, from either window, unplugs.
+  `gb-c ROM --link ROM2` starts linked. A ROM that does not load, or a
+  model with no port on either side, leaves the first console alone
+  with a message.
+- **Events** go to the window they name. A gamepad's go to the window
+  with the focus, and what the window that lost it held is let go: the
+  whole of A7's "Auto" but for the second gamepad, which waits for step
+  5d with the setting.
+- **Closing** (A2): the second window, or "Link cable" again, unplugs,
+  after the event being handled, so no window is freed under its own
+  menu; the first window quits. The open dialog and the folder dialog
+  always answer to the first console, which outlives the second.
+- **Pause and fast forward** are the session's from either window, and
+  the rewind hotkey says "No rewind with the link cable" (A4, A5). A
+  reset, another ROM or a slot loaded in a window acts on its console
+  and calls `gbf_pair_restart()`; a model with no port then unplugs
+  (A4, A6).
+- **The same ROM file** (A8): the console that opens the path the other
+  is running takes `.sa2` and `.sa2.s0` to `.sa2.s9`
+  (`gbf_battery_open_second()`, `test_battery_policy`, "a second console
+  keeps its own .sav"), and keeps them until it opens another ROM, also
+  after the cable is unplugged, so a game never changes files under a
+  running console.
+- **Settings**: the second console starts with a copy of the first's,
+  and a change from either window's menu reaches both and the file, but
+  for the volume and the mute, each window's own (A3). The second
+  window's mute hotkey is not written to the file.
+
+**Driven by hand**, in the cloud on a virtual X display, with the
+sanitizers: docboy's two-player pair shows `ok.png`'s stripes in both
+windows; the pause from the second window shows "PAUSE" in both; the
+rewind hotkey its message; fast forward its mark in both; the same ROM
+twice leaves `game.sav`, `game.sa2`, `game.s1` and `game.sa2.s0`;
+closing the second window leaves the first running with its rewind
+back; an SGB on the NTSC clock refuses the cable; quitting while linked
+reports nothing. No sound was heard there: the two streams are for the
+maintainer's machine.
+
+**Budgets.** The player 6,532 of its indicative 7,000 (`sdl/link.c` 171
+of them); the linked pair 283 of 500; the headless mode unchanged.
+
+**Differences from SameBoy.** None of kind (b). Of kind (a): SameBoy
+joins two documents and either may be closed; here the first window is
+the player and closing it quits.
