@@ -1524,8 +1524,13 @@ the player and closing it quits.
   console keeps what the gamepads hold for both; the keyboard's keys
   still reach the window with the focus, whoever they play. The hotkeys
   and the menu always act on the focused window.
+- **Rumble**: a console's motor shakes the gamepads that play it by the
+  same rule (`gbs_input_rumble()`), every gamepad with no cable, as
+  before; step 5c shook them all for either console (the review of
+  PR #247, N1). A difference of kind (a): SameBoy's frontends shake the
+  gamepad of the one console they run.
 
-**Budgets.** The player 6,641 of its indicative 7,000.
+**Budgets.** The player 6,688 of its indicative 7,000.
 
 ### The maintainer's checklist for the second part
 

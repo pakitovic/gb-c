@@ -498,9 +498,12 @@ void gbs_input_release(gbs_app *app)
     update_held(app);
 }
 
-uint8_t gbs_input_buttons(const gbs_app *app, unsigned controller)
+/* The console a device plays now, and at which of its controllers
+ * (loop/menu.h, gbf_player_of()). */
+static unsigned device_seat(const gbs_app *first, unsigned device,
+                            unsigned *controller)
 {
-    const gbs_app *first = GBS_FIRST(app), *second = first->peer;
+    const gbs_app *second = first->peer;
     const gb_sgb_t *sgb = gbf_loop_sgb(first->loop);
     int linked = first->pair != NULL;
     /* The console whose third and fourth players' controllers are: the
@@ -508,16 +511,24 @@ uint8_t gbs_input_buttons(const gbs_app *app, unsigned controller)
     unsigned sgb_console =
         sgb == NULL && linked && gbf_loop_sgb(second->loop) != NULL;
     unsigned players = sgb != NULL ? gb_sgb_players(sgb) : 1u;
+    unsigned player = gbf_player_of(first->options.player, device, linked,
+                                    (unsigned)first->focus, players);
+
+    *controller = gbf_player_controller(player, linked);
+    return gbf_player_console(player, linked, sgb_console);
+}
+
+uint8_t gbs_input_buttons(const gbs_app *app, unsigned controller)
+{
+    const gbs_app *first = GBS_FIRST(app), *second = first->peer;
     uint8_t pressed = 0;
     unsigned device, b;
 
     for (device = 0; device < GBF_DEVICES; device++) {
-        unsigned player = gbf_player_of(first->options.player, device, linked,
-                                        (unsigned)first->focus, players);
+        unsigned at = 0;
         uint8_t held = 0;
 
-        if (gbf_player_console(player, linked, sgb_console) != app->console
-            || gbf_player_controller(player, linked) != controller)
+        if (device_seat(first, device, &at) != app->console || at != controller)
             continue;
         /* The keyboard's keys reach the window with the focus, whoever
          * they play. */
@@ -541,10 +552,13 @@ void gbs_input_rumble(void *user, uint32_t share)
                  : app->options.rumble == 1u ? share / 2u
                                              : 0u;
     Uint16 level = (Uint16)(a >= GBF_RUMBLE_FULL ? 0xFFFFu : a);
-    unsigned i;
+    unsigned i, at;
 
+    /* A console's motor shakes the gamepads that play it: all of them
+     * with no cable, as a cartridge shakes the hands that hold it. */
     for (i = 0; i < GBS_MAX_PADS; i++)
-        if (app->pads[i] != NULL)
+        if (app->pads[i] != NULL
+            && device_seat(app, i + 1u, &at) == console->console)
             (void)SDL_RumbleGamepad(app->pads[i], level, level, 100);
 }
 
