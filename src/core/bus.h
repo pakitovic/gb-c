@@ -14,15 +14,29 @@
  * same function serves gb_peek(). */
 uint8_t gb_bus_read(const gb_core_t *gb, uint16_t addr);
 void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value);
-/* Hands the PPU the clocks the bus still owes it (bus.c). gb_step() and
+/* Hands the PPU the ticks the bus still owes it (bus.c). gb_step() and
  * gb_run_frame() call it after every instruction. */
 void gb_bus_sync(gb_core_t *gb);
 
+/* Time inside the core (docs/research/phase-15.md, M2, D6). The bus counts
+ * ticks of 8,388,608 Hz, half a clock of the API's (gb.h), as SameBoy's
+ * GB_advance_cycles() does once it has doubled its cycles in single speed
+ * (timing.c:518-520): the PPU, the joypad and the external bus's decay are
+ * handed ticks, and a dot is 2 of them at either speed. The CPU's
+ * T-cycles, which the timer, the serial port and the OAM DMA count, are 2
+ * ticks each in single speed, the only speed until the CGB's double speed
+ * makes them 1 (phase 15, step 12). */
+#define GB_TICKS_PER_CLOCK 2u
+#define GB_TICKS_PER_T     2u
+
+/* Runs the cartridge's own clock up to now (bus.c). */
+void gb_bus_run_cart(gb_core_t *gb);
+
 /* The external data bus (bus.c): whether a read at addr is answered, the
- * bus's value at clock, and a value driven on it at clock. */
+ * bus's value at a tick, and a value driven on it at a tick. */
 int gb_bus_answers(const gb_core_t *gb, uint16_t addr);
-uint8_t gb_ext_bus_at(const gb_core_t *gb, uint64_t clock);
+uint8_t gb_ext_bus_at(const gb_core_t *gb, uint64_t tick);
 void gb_ext_bus_drive(gb_core_t *gb, uint16_t addr, uint8_t value,
-                      uint64_t clock);
+                      uint64_t tick);
 
 #endif /* GB_CORE_BUS_H */

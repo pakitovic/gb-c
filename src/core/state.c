@@ -98,6 +98,18 @@ static uint64_t u64(walker *w, uint64_t *p)
     return v;
 }
 
+/* A time the core counts in ticks of 8 MiHz (bus.h) is in a state in
+ * clocks, as it was before the core counted them (phase-15.md, D6): a
+ * state is taken between two instructions, a whole number of clocks. */
+static uint64_t clk(walker *w, uint64_t *ticks)
+{
+    uint64_t v = field(w, *ticks / GB_TICKS_PER_CLOCK, 8u);
+
+    if (!w->dry)
+        *ticks = v * GB_TICKS_PER_CLOCK;
+    return v;
+}
+
 static void bytes(walker *w, uint8_t *p, size_t n)
 {
     if (w->size - w->pos < n) {
@@ -154,19 +166,20 @@ static void walk_cpu(walker *w, gb_cpu *c)
  * state (D20). */
 static void walk_core(walker *w, gb_core_t *gb)
 {
-    uint64_t clocks = u64(w, &gb->clocks);
+    uint64_t clocks = clk(w, &gb->ticks);
 
-    need(w, u64(w, &gb->cart_clock) <= clocks);
+    need(w, clocks <= UINT64_MAX / GB_TICKS_PER_CLOCK);
+    need(w, clk(w, &gb->cart_tick) <= clocks);
     need(w, u32(w, &gb->ppu_owed) == 0u);
     need(w, u32(w, &gb->dma_owed) == 0u);
     need(w, u32(w, &gb->dma_due) == 0u);
     need(w, u32(w, &gb->dma_paid) == 0u);
     u32(w, &gb->stretch_clock);
-    u64(w, &gb->ppu_clock);
-    u64(w, &gb->dma_bus_clock);
+    clk(w, &gb->ppu_tick);
+    clk(w, &gb->dma_bus_tick);
     u8(w, &gb->stop_requested);
     u8(w, &gb->ext_bus);
-    u64(w, &gb->ext_bus_clock);
+    clk(w, &gb->ext_bus_tick);
     need(w, !u8(w, &gb->boot_rom_mapped) || gb->boot_rom_loaded);
     u8(w, &gb->ie);
     u8(w, &gb->iflag);
@@ -192,14 +205,19 @@ static void walk_serial(walker *w, gb_serial *s)
     u8(w, &s->sent);
 }
 
-/* The buttons held are emulated state in gb-c (D12). */
+/* The buttons held are emulated state in gb-c (D12). The delay is in
+ * clocks, as clk()'s times are. */
 static void walk_joypad(walker *w, gb_joypad *j)
 {
+    uint8_t delay = (uint8_t)(j->delay / GB_TICKS_PER_CLOCK);
+
     u8(w, &j->buttons);
     u8(w, &j->changed);
     u8(w, &j->select);
     u8(w, &j->wired);
-    u8(w, &j->delay);
+    need(w, u8(w, &delay) <= UINT8_MAX / GB_TICKS_PER_CLOCK);
+    if (!w->dry)
+        j->delay = (uint8_t)(delay * GB_TICKS_PER_CLOCK);
     u8(w, &j->lines);
 }
 

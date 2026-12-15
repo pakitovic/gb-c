@@ -279,8 +279,8 @@ static unsigned sgb_boot_packets(gb_core_t *gb)
 static void power_on_reset(gb_core_t *gb)
 {
     memset(&gb->cpu, 0, sizeof gb->cpu);
-    gb->clocks = 0u;
-    gb->cart_clock = 0u;
+    gb->ticks = 0u;
+    gb->cart_tick = 0u;
     gb->ppu_owed = 0u;
     gb->dma_owed = 0u;
     gb->dma_due = 0u;
@@ -288,9 +288,9 @@ static void power_on_reset(gb_core_t *gb)
     gb->stretch_clock = 0u;
     gb->stop_requested = 0u;
     gb->ext_bus = 0xFFu;
-    gb->ext_bus_clock = 0u;
-    gb->ppu_clock = 0u;
-    gb->dma_bus_clock = 0u;
+    gb->ext_bus_tick = 0u;
+    gb->ppu_tick = 0u;
+    gb->dma_bus_tick = 0u;
     gb->ie = 0u;
     gb->iflag = 0u;
     gb->boot_rom_mapped = 1u;
@@ -311,7 +311,7 @@ static void power_on_reset(gb_core_t *gb)
 static void report_motor_off(const gb_core_t *gb, uint8_t was_on)
 {
     if (was_on && gb->callbacks.rumble != NULL)
-        gb->callbacks.rumble(gb->callbacks.user, 0, gb->clocks);
+        gb->callbacks.rumble(gb->callbacks.user, 0, gb_clock_count(gb));
 }
 
 static void reset(gb_core_t *gb)
@@ -320,7 +320,7 @@ static void reset(gb_core_t *gb)
      * neither stops nor clears it (SameBoy keeps its rtc section through
      * GB_reset(), gb.c:1713-1716; phase-7.md, D14). It runs up to now,
      * then counts on from clock 0 with the system. */
-    gb_cart_advance(&gb->cart, gb->clocks - gb->cart_clock, cart_second(gb));
+    gb_bus_run_cart(gb);
     gb_cart_reset(&gb->cart);
     if (gb->boot_rom_loaded) {
         power_on_reset(gb);
@@ -356,8 +356,8 @@ static void reset(gb_core_t *gb)
     }
     gb->cpu.pc = 0x0100u;
     gb->cpu.sp = 0xFFFEu;
-    gb->clocks = 0u;
-    gb->cart_clock = 0u;
+    gb->ticks = 0u;
+    gb->cart_tick = 0u;
     gb->ppu_owed = 0u;
     gb->dma_owed = 0u;
     gb->dma_due = 0u;
@@ -365,9 +365,9 @@ static void reset(gb_core_t *gb)
     gb->stretch_clock = 0u;
     gb->stop_requested = 0u;
     gb->ext_bus = 0xFFu;
-    gb->ext_bus_clock = 0u;
-    gb->ppu_clock = 0u;
-    gb->dma_bus_clock = 0u;
+    gb->ext_bus_tick = 0u;
+    gb->ppu_tick = 0u;
+    gb->dma_bus_tick = 0u;
     gb->ie = 0u;
     gb->iflag = 0x01u;
     gb_timer_reset(gb, 0);
@@ -407,7 +407,7 @@ gb_status gb_load_rom(gb_core_t *gb, const uint8_t *rom, size_t size)
     gb_status status = gb_cart_load(&gb->cart, rom, size);
 
     if (status == GB_OK) {
-        gb->cart_clock = gb->clocks; /* the new clock starts now (D14) */
+        gb->cart_tick = gb->ticks; /* the new clock starts now (D14) */
         report_motor_off(gb, motor);
         gb_apu_report_all(gb); /* gb.h: the audio values start again */
     }
@@ -457,15 +457,15 @@ size_t gb_battery_size(const gb_core_t *gb)
 gb_status gb_save_battery(const gb_core_t *gb, uint8_t *buffer, size_t size,
                           uint64_t unix_time)
 {
-    return gb_cart_save_battery(&gb->cart, gb->clocks - gb->cart_clock,
-                                cart_second(gb), buffer, size, unix_time);
+    return gb_cart_save_battery(
+        &gb->cart, (gb->ticks - gb->cart_tick) / GB_TICKS_PER_CLOCK,
+        cart_second(gb), buffer, size, unix_time);
 }
 
 gb_status gb_load_battery(gb_core_t *gb, const uint8_t *buffer, size_t size,
                           uint64_t unix_time)
 {
-    gb_cart_advance(&gb->cart, gb->clocks - gb->cart_clock, cart_second(gb));
-    gb->cart_clock = gb->clocks;
+    gb_bus_run_cart(gb);
     return gb_cart_load_battery(&gb->cart, buffer, size, unix_time);
 }
 
@@ -480,11 +480,11 @@ static void run_instruction(gb_core_t *gb)
 
 uint32_t gb_step(gb_core_t *gb)
 {
-    uint64_t start = gb->clocks;
+    uint64_t start = gb_clock_count(gb);
 
     run_instruction(gb);
     gb_apu_run(gb); /* the audio callback reaches the step's end (D13) */
-    return (uint32_t)(gb->clocks - start);
+    return (uint32_t)(gb_clock_count(gb) - start);
 }
 
 /* Runs to the next frame boundary: the PPU entering VBlank, or, with the
@@ -492,7 +492,7 @@ uint32_t gb_step(gb_core_t *gb)
  * call ends at the first instruction boundary at or past it. */
 uint32_t gb_run_frame(gb_core_t *gb)
 {
-    uint64_t start = gb->clocks;
+    uint64_t start = gb_clock_count(gb);
 
     gb->stop_requested = 0u;
     gb->ppu.frame_ended = 0u;
@@ -501,7 +501,7 @@ uint32_t gb_run_frame(gb_core_t *gb)
     gb_apu_run(gb); /* the audio callback reaches the frame's end (D13) */
     gb->ppu.frame_ended = 0u;
     gb->stop_requested = 0u;
-    return (uint32_t)(gb->clocks - start);
+    return (uint32_t)(gb_clock_count(gb) - start);
 }
 
 void gb_request_stop(gb_core_t *gb)
@@ -540,7 +540,7 @@ uint8_t gb_peek(const gb_core_t *gb, uint16_t addr)
 
 uint64_t gb_clock_count(const gb_core_t *gb)
 {
-    return gb->clocks;
+    return gb->ticks / GB_TICKS_PER_CLOCK;
 }
 
 uint8_t gb_mixer_value(const gb_core_t *gb, gb_audio_what what)

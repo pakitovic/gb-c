@@ -66,7 +66,7 @@ int main(int argc, char **argv)
         return fail("the core does not run the model", argv[1]);
     gb_reset(gb);
     while (gb->boot_rom_mapped || gb->cpu.pc != 0x0100u) {
-        if (gb->clocks > CLOCK_LIMIT)
+        if (gb_clock_count(gb) > CLOCK_LIMIT)
             return fail("the boot ROM never reaches $0100", argv[2]);
         gb_step(gb);
     }
@@ -91,7 +91,7 @@ int main(int argc, char **argv)
             (unsigned)gb->cpu.a, (unsigned)gb->cpu.f, (unsigned)gb->cpu.b,
             (unsigned)gb->cpu.c, (unsigned)gb->cpu.d, (unsigned)gb->cpu.e,
             (unsigned)gb->cpu.h, (unsigned)gb->cpu.l, (unsigned)gb->cpu.sp,
-            (unsigned)gb->cpu.pc, (unsigned long)(gb->clocks + 4u));
+            (unsigned)gb->cpu.pc, (unsigned long)(gb_clock_count(gb) + 4u));
     fprintf(f, "IME %u\n", (unsigned)gb->cpu.ime);
     fprintf(f, "DIV_COUNTER %04X\n", (unsigned)gb->timer.counter);
     for (i = 0; i < 0x80u; i++) {

@@ -126,7 +126,7 @@ static uint64_t check_handoff_header(gbt_ctx *t, gbsc_rom_kind kind,
     bench *without = bench_at_handoff(kind, licensee, 0);
     const gb_core_t *booted = with->gb;
     const gb_core_t *reset = without->gb;
-    uint64_t clocks = booted->clocks;
+    uint64_t clocks = gb_clock_count(booted);
 
     /* The boot ROM path has run the NOP at $0100; the reset path runs it
      * too, so both stand at $0101 with every clock handed out. The boot
@@ -141,7 +141,7 @@ static uint64_t check_handoff_header(gbt_ctx *t, gbsc_rom_kind kind,
     else
         GBT_CHECK(t,
                   clocks == (model == GB_MODEL_DMG_0 ? 24844332u : 23440328u));
-    GBT_CHECK(t, reset->clocks == 4u);
+    GBT_CHECK(t, gb_clock_count(reset) == 4u);
     /* The packets the SGB's boot ROM built at $C000, and the rest of
      * WRAM, which no boot ROM of an SGB writes. */
     if (is_sgb())

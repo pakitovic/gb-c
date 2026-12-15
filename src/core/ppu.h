@@ -152,7 +152,8 @@ typedef struct gb_ppu {
 /* Power-on state if power_on, else the DMG boot ROM's handoff at $0100
  * (phase-4.md, D9). */
 void gb_ppu_reset(gb_core_t *gb, int power_on);
-void gb_ppu_advance(gb_core_t *gb, unsigned clocks);
+/* Runs the PPU for that many ticks of 8 MiHz, 2 to a dot (bus.h). */
+void gb_ppu_advance(gb_core_t *gb, unsigned ticks);
 /* The PPU's locks on the CPU's access to VRAM and OAM at the current dot
  * (M7): a set of GB_LOCK_* bits. */
 #define GB_LOCK_OAM_READ   0x01u

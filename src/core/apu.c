@@ -270,7 +270,7 @@ void gb_apu_reset(gb_core_t *gb, int power_on)
     memset(apu->regs, 0, WAVE);
     clear_state(apu);
     apu->cycles = 0u;
-    apu->clock = gb->clocks;
+    apu->clock = gb_clock_count(gb);
     if (!power_on) {
         gb_apu_square *ch1 = &apu->square[0];
 
@@ -352,7 +352,7 @@ void gb_apu_count(gb_core_t *gb)
     /* After STOP mode the owed cycles start again where the counter does
      * (gb_apu_run() ran them all on entry, timer.c). */
     if (apu->cycles == 0u)
-        apu->clock = gb->clocks - 4u;
+        apu->clock = gb_clock_count(gb) - 4u;
     apu->cycles = (uint16_t)(apu->cycles + 2u);
 }
 

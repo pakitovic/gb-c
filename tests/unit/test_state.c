@@ -774,7 +774,17 @@ static void test_refuses_out_of_range(gbt_ctx *t)
     bad[find(&l, "core", "ppu_owed")->offset + 3u] = 0xFFu;
     check_refused(t, b, bad, size);
     memcpy(bad, s, size);
-    put_at(bad, find(&l, "core", "cart_clock")->offset, 8u, b->gb->clocks + 1u);
+    put_at(bad, find(&l, "core", "cart_clock")->offset, 8u,
+           gb_clock_count(b->gb) + 1u);
+    check_refused(t, b, bad, size);
+    /* A state holds clocks and the core counts ticks, two to a clock
+     * (bus.h; phase-15.md, D6): a time or a joypad delay that does not
+     * fit doubled is refused. */
+    memcpy(bad, s, size);
+    bad[find(&l, "core", "clocks")->offset + 7u] = 0x80u;
+    check_refused(t, b, bad, size);
+    memcpy(bad, s, size);
+    bad[find(&l, "joypad", "delay")->offset] = 0x80u;
     check_refused(t, b, bad, size);
     free(bad);
     free(s);
@@ -831,6 +841,42 @@ static void test_boot_rom(gbt_ctx *t)
     bench_free(other);
 }
 
+/* --- Times (docs/research/phase-15.md, D6) -------------------------------- */
+
+/* The core counts ticks of 8 MiHz, two to a clock (bus.h), and a state
+ * holds clocks, as it did when the core counted them: the times and the
+ * joypad's delay are halved on the way out and doubled on the way in. */
+static void test_times_are_in_clocks(gbt_ctx *t)
+{
+    bench *b = bench_new(0x00u, 0x00u, nops, sizeof nops, 0);
+    uint64_t ticks, bus_tick;
+    layout l;
+    uint8_t *s;
+
+    steps(b, 1000u);
+    b->gb->joypad.delay = 48u; /* P14 let go of: 24 clocks (joypad.c) */
+    ticks = b->gb->ticks;
+    bus_tick = b->gb->ext_bus_tick;
+    s = save(b);
+    layout_of(&l, b->gb);
+    GBT_CHECK(t, ticks == gb_clock_count(b->gb) * GB_TICKS_PER_CLOCK);
+    GBT_CHECK(t, value_at(s, find(&l, "core", "clocks")->offset, 8u)
+                     == gb_clock_count(b->gb));
+    GBT_CHECK(t, value_at(s, find(&l, "core", "ppu_clock")->offset, 8u)
+                     == gb_clock_count(b->gb));
+    GBT_CHECK(t, value_at(s, find(&l, "core", "ext_bus_clock")->offset, 8u)
+                     == bus_tick / GB_TICKS_PER_CLOCK);
+    GBT_CHECK(t, s[find(&l, "joypad", "delay")->offset] == 24u);
+    steps(b, 1000u);
+    b->gb->joypad.delay = 0u;
+    GBT_CHECK(t, gb_load_state(b->gb, s, gb_state_size(b->gb)) == GB_OK);
+    GBT_CHECK(t, b->gb->ticks == ticks && b->gb->ppu_tick == ticks);
+    GBT_CHECK(t, b->gb->ext_bus_tick == bus_tick);
+    GBT_CHECK(t, b->gb->joypad.delay == 48u);
+    free(s);
+    bench_free(b);
+}
+
 /* --- The MBC3's clock (D5, M6) ------------------------------------------- */
 
 /* The clock comes back as saved: registers, latch and sub-second count,
@@ -840,7 +886,7 @@ static void test_rtc_restored_as_saved(gbt_ctx *t)
     bench *b = bench_new(0x10u, 0x03u, nops, sizeof nops, 0);
     gb_mbc3 *m = &b->gb->cart.regs.mbc3;
     gb_mbc3 saved;
-    uint64_t clocks, cart_clock;
+    uint64_t ticks, cart_tick;
     uint8_t *s;
 
     m->live[0] = 58u;
@@ -848,22 +894,19 @@ static void test_rtc_restored_as_saved(gbt_ctx *t)
     m->live[2] = 23u;
     m->latched[3] = 0x42u;
     steps(b, 300000u);
-    gb_cart_advance(&b->gb->cart, b->gb->clocks - b->gb->cart_clock,
-                    GB_CLOCK_HZ);
-    b->gb->cart_clock = b->gb->clocks;
+    gb_bus_run_cart(b->gb);
     saved = *m;
-    clocks = b->gb->clocks;
-    cart_clock = b->gb->cart_clock;
+    ticks = b->gb->ticks;
+    cart_tick = b->gb->cart_tick;
     s = save(b);
     steps(b, 2000000u); /* about two emulated seconds */
-    gb_cart_advance(&b->gb->cart, b->gb->clocks - b->gb->cart_clock,
-                    GB_CLOCK_HZ);
+    gb_bus_run_cart(b->gb);
     GBT_CHECK(t, memcmp(m->live, saved.live, sizeof saved.live) != 0);
     GBT_CHECK(t, gb_load_state(b->gb, s, gb_state_size(b->gb)) == GB_OK);
     GBT_CHECK(t, memcmp(m->live, saved.live, sizeof saved.live) == 0);
     GBT_CHECK(t, memcmp(m->latched, saved.latched, sizeof saved.latched) == 0);
     GBT_CHECK(t, m->sub_second == saved.sub_second);
-    GBT_CHECK(t, b->gb->clocks == clocks && b->gb->cart_clock == cart_clock);
+    GBT_CHECK(t, b->gb->ticks == ticks && b->gb->cart_tick == cart_tick);
     free(s);
     bench_free(b);
 }
@@ -1177,6 +1220,7 @@ int main(void)
         {"refuses_header_and_length", test_refuses_header_and_length},
         {"refuses_out_of_range", test_refuses_out_of_range},
         {"boot_rom", test_boot_rom},
+        {"times_are_in_clocks", test_times_are_in_clocks},
         {"rtc_restored_as_saved", test_rtc_restored_as_saved},
         {"flipped_and_truncated", test_flipped_and_truncated},
         {"cuts_in_oam_dma", test_cuts_in_oam_dma},

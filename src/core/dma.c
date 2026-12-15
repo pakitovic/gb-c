@@ -74,14 +74,14 @@ uint8_t gb_dma_read(const gb_core_t *gb)
  * what it reads, and where nothing answers (cartridge RAM off or absent)
  * it reads the bus (GB_dma_run calls GB_read_memory, memory.c:1899-1906,
  * which sets data_bus, :805-818; phase-8.md, D30). */
-static uint8_t source_read(gb_core_t *gb, uint16_t addr, uint64_t clock)
+static uint8_t source_read(gb_core_t *gb, uint16_t addr, uint64_t tick)
 {
     uint8_t value;
 
     if (addr >= 0xE000u)
         addr = (uint16_t)(addr & ~0x2000u);
     if (!gb_bus_answers(gb, addr))
-        return gb_ext_bus_at(gb, clock);
+        return gb_ext_bus_at(gb, tick);
     if (addr < GB_DMG_BOOT_ROM_SIZE && gb->boot_rom_mapped)
         value = gb->boot_rom[addr];
     else if (addr < 0x8000u || (addr >= 0xA000u && addr < 0xC000u))
@@ -90,7 +90,7 @@ static uint8_t source_read(gb_core_t *gb, uint16_t addr, uint64_t clock)
         value = gb->vram[addr - 0x8000u];
     else
         value = gb->wram[addr & 0x1FFFu];
-    gb_ext_bus_drive(gb, addr, value, clock);
+    gb_ext_bus_drive(gb, addr, value, tick);
     return value;
 }
 
@@ -102,7 +102,7 @@ static void step(gb_core_t *gb)
         d->dest = (uint8_t)(d->dest + 1u);
         return;
     }
-    gb->oam[d->dest] = source_read(gb, d->src, gb->dma_bus_clock);
+    gb->oam[d->dest] = source_read(gb, d->src, gb->dma_bus_tick);
     d->dest = (uint8_t)(d->dest + 1u);
     d->src = (uint16_t)(d->src + 1u);
 }
@@ -114,18 +114,18 @@ static void step(gb_core_t *gb)
  * access before the next sync. No SM83 write is (PUSH, CALL, RST,
  * LD (nn),SP and the dispatch end on their write), and a wake adds its
  * M-cycle where SameBoy runs it, so both give the same steps. */
-void gb_dma_advance(gb_core_t *gb, unsigned clocks)
+void gb_dma_advance(gb_core_t *gb, unsigned cycles)
 {
     gb_dma *d = &gb->dma;
 
     if (d->dest == DEST_IDLE)
         return;
-    clocks += d->phase;
-    while (clocks >= 4u && d->dest != DEST_IDLE) {
-        clocks -= 4u;
+    cycles += d->phase;
+    while (cycles >= 4u && d->dest != DEST_IDLE) {
+        cycles -= 4u;
         step(gb);
     }
-    d->phase = (uint8_t)(clocks & 3u);
+    d->phase = (uint8_t)(cycles & 3u);
 }
 
 /* The bus a DMG address is on (SameBoy bus_for_addr, memory.c:15-27): VRAM

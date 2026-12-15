@@ -23,6 +23,13 @@
  * access that lands early holds some of them back. Every other access
  * syncs first and sees what it saw before; the CPU's IF reads sync too,
  * and gb.c syncs after every instruction, as SameBoy does.
+ *
+ * Units (docs/research/phase-15.md, M2, D6; bus.h): where an access lands
+ * inside its M-cycle is counted in the CPU's T-cycles, as SameBoy's
+ * pending_cycles are, and what the bus owes the PPU in ticks of 8 MiHz,
+ * as GB_advance_cycles() hands them on (timing.c:518-558). In single
+ * speed a T-cycle is one clock, so the comments below that give a landing
+ * point in clocks hold as written.
  */
 #include "core.h"
 #include "oam_bug.h"
@@ -163,7 +170,7 @@ static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
  * through GB_read_memory() too (GB_dma_run(), memory.c:1899-1906; dma.c).
  * SameBoy calls its model naive; it is the maintainer's choice (phase-7.md,
  * D24, reopened by Blargg oam_bug/7-timing_effect). */
-#define EXT_BUS_HOLD 6u /* clocks: 12 ticks of 8 MiHz */
+#define EXT_BUS_HOLD 12u /* ticks */
 
 static int on_ext_bus(uint16_t addr)
 {
@@ -181,27 +188,27 @@ int gb_bus_answers(const gb_core_t *gb, uint16_t addr)
     return 1;
 }
 
-/* The bus at clock: a value driven at or after it is still there. */
-uint8_t gb_ext_bus_at(const gb_core_t *gb, uint64_t clock)
+/* The bus at a tick: a value driven at or after it is still there. */
+uint8_t gb_ext_bus_at(const gb_core_t *gb, uint64_t tick)
 {
-    return clock < gb->ext_bus_clock || clock - gb->ext_bus_clock < EXT_BUS_HOLD
+    return tick < gb->ext_bus_tick || tick - gb->ext_bus_tick < EXT_BUS_HOLD
                ? gb->ext_bus
                : 0xFFu;
 }
 
 void gb_ext_bus_drive(gb_core_t *gb, uint16_t addr, uint8_t value,
-                      uint64_t clock)
+                      uint64_t tick)
 {
     if (on_ext_bus(addr)) {
         gb->ext_bus = value;
-        gb->ext_bus_clock = clock;
+        gb->ext_bus_tick = tick;
     }
 }
 
 uint8_t gb_bus_read(const gb_core_t *gb, uint16_t addr)
 {
     if (!gb_bus_answers(gb, addr))
-        return gb_ext_bus_at(gb, gb->clocks);
+        return gb_ext_bus_at(gb, gb->ticks);
     /* The boot ROM answers $0000-$00FF while mapped (M11; SameBoy
      * read_rom, memory.c:273). */
     if (addr < GB_DMG_BOOT_ROM_SIZE && gb->boot_rom_mapped)
@@ -225,6 +232,17 @@ uint8_t gb_bus_read(const gb_core_t *gb, uint16_t addr)
     return gb->ie;
 }
 
+/* The cartridge's clock runs on real time, which it counts in clocks
+ * (cart.h): the whole clocks since its last run, with a half clock left
+ * for the next. */
+void gb_bus_run_cart(gb_core_t *gb)
+{
+    uint64_t clocks = (gb->ticks - gb->cart_tick) / GB_TICKS_PER_CLOCK;
+
+    gb_cart_advance(&gb->cart, clocks, gb_clock_rate((gb_model)gb->model));
+    gb->cart_tick += clocks * GB_TICKS_PER_CLOCK;
+}
+
 /* A write to the cartridge, after its own clock has run up to now. Only
  * a write can see that clock: one to a clock register, its halt bit or
  * the latch; a read shows the latched copy, which only the latch fills.
@@ -233,9 +251,7 @@ uint8_t gb_bus_read(const gb_core_t *gb, uint16_t addr)
  * timing.c:560), STOP and HALT included (phase-7.md, M3, D11). */
 static void write_cart(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
-    gb_cart_advance(&gb->cart, gb->clocks - gb->cart_clock,
-                    gb_clock_rate((gb_model)gb->model));
-    gb->cart_clock = gb->clocks;
+    gb_bus_run_cart(gb);
     gb_cart_write(&gb->cart, addr, value);
 }
 
@@ -248,7 +264,8 @@ static void write_cart_register(gb_core_t *gb, uint16_t addr, uint8_t value)
 
     write_cart(gb, addr, value);
     if (gb_cart_motor(&gb->cart) != motor && gb->callbacks.rumble != NULL)
-        gb->callbacks.rumble(gb->callbacks.user, !motor, gb->clocks);
+        gb->callbacks.rumble(gb->callbacks.user, !motor,
+                             gb->ticks / GB_TICKS_PER_CLOCK);
 }
 
 void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
@@ -283,55 +300,58 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 /* --- Time ----------------------------------------------------------------- */
 
 /* One stretch of owed time: the PPU runs it, then the DMA runs over the
- * same clocks those the CPU was running in (dma_owed counts them from the
- * stretch's start), as SameBoy's GB_advance_cycles runs GB_display_run and
- * then GB_dma_run (timing.c:555-558). In mode 3 the PPU catches the DMA up
- * before each read, as SameBoy's dma_sync does (ppu.c, gb_ppu_dma_sync);
- * dma_due and dma_paid tell it how far it may go. The joypad comes first,
- * as SameBoy's GB_joypad_run (timing.c:553): buttons the frontend set land
- * at the first clock run after the call (phase-6.md, M4, D2), and a JOYP
- * selection switch ends within the stretch it runs out in (M3). */
-static void run_stretch(gb_core_t *gb, unsigned clocks)
+ * same time those of its T-cycles the CPU was running in (dma_owed counts
+ * them from the stretch's start), as SameBoy's GB_advance_cycles runs
+ * GB_display_run and then GB_dma_run (timing.c:555-558). In mode 3 the PPU
+ * catches the DMA up before each read, as SameBoy's dma_sync does (ppu.c,
+ * gb_ppu_dma_sync); dma_due and dma_paid tell it how far it may go. The joypad
+ * comes first, as SameBoy's GB_joypad_run (timing.c:553): buttons the frontend
+ * set land at the first clock run after the call (phase-6.md, M4, D2), and a
+ * JOYP selection switch ends within the stretch it runs out in (M3). */
+static void run_stretch(gb_core_t *gb, unsigned ticks)
 {
-    unsigned dma = clocks < gb->dma_owed ? clocks : gb->dma_owed;
+    unsigned cycles = ticks / GB_TICKS_PER_T;
+    unsigned dma = cycles < gb->dma_owed ? cycles : gb->dma_owed;
 
-    gb_joypad_advance(gb, clocks);
+    gb_joypad_advance(gb, ticks);
     gb->dma_owed -= dma;
-    gb->ppu_owed -= clocks;
+    gb->ppu_owed -= ticks;
     gb->dma_due = dma;
     gb->dma_paid = 0u;
-    gb->ppu_clock += clocks;
-    gb_ppu_advance(gb, clocks);
+    gb->ppu_tick += ticks;
+    gb_ppu_advance(gb, ticks);
     gb_dma_advance(gb, gb->dma_due - gb->dma_paid);
     gb->dma_due = 0u;
     gb->dma_paid = 0u;
 }
 
-/* Runs the owed clocks but the last `early`. SameBoy advances its PPU and
- * DMA M-cycle by M-cycle, as each access starts; gb-c owes the PPU the
- * clocks since the last access, M-cycles with no access included. Without
- * a transfer the PPU runs them in one go; with one, M-cycle by M-cycle, so
- * the PPU sees the DMA after each, as SameBoy's does. The owed clocks end
- * on an M-cycle boundary (m_cycle_rest), so the next boundary is
- * ppu_owed % 4 clocks away. */
+/* Runs the owed ticks but those of the last `early` T-cycles. SameBoy
+ * advances its PPU and DMA M-cycle by M-cycle, as each access starts; gb-c
+ * owes the PPU the ticks since the last access, M-cycles with no access
+ * included. Without a transfer the PPU runs them in one go; with one,
+ * M-cycle by M-cycle, so the PPU sees the DMA after each, as SameBoy's
+ * does. The owed ticks end on an M-cycle boundary (m_cycle_rest), so the
+ * next boundary is ppu_owed modulo an M-cycle's ticks away. */
 static void run_owed(gb_core_t *gb, unsigned early)
 {
+    const unsigned m_cycle_ticks = 4u * GB_TICKS_PER_T;
     unsigned left;
 
+    early *= GB_TICKS_PER_T;
     if (early > gb->ppu_owed)
         early = gb->ppu_owed;
     left = gb->ppu_owed - early;
     /* SameBoy's data bus decay runs at the start of GB_advance_cycles,
      * before GB_dma_run (timing.c:543-558): a DMA read in it sees and
      * drives the bus as it is at the end of the time run. */
-    gb->dma_bus_clock = gb->ppu_clock + left;
+    gb->dma_bus_tick = gb->ppu_tick + left;
     while (left > 0u) {
         unsigned n = left;
 
         if (gb_dma_active(gb)) {
-            n = gb->ppu_owed & 3u;
+            n = gb->ppu_owed % m_cycle_ticks;
             if (n == 0u || n > left)
-                n = left < 4u ? left : 4u;
+                n = left < m_cycle_ticks ? left : m_cycle_ticks;
         }
         run_stretch(gb, n);
         left -= n;
@@ -343,25 +363,25 @@ void gb_bus_sync(gb_core_t *gb)
     run_owed(gb, 0u);
 }
 
-/* Whether the OAM DMA runs the clocks of this M-cycle (m_cycle_rest). */
+/* Whether the OAM DMA runs the T-cycles of this M-cycle (m_cycle_rest). */
 static int dma_runs(const gb_core_t *gb)
 {
     return !gb->cpu.halted && !gb->cpu.stopped && !gb->cpu.waking
            && !gb->cpu.locked;
 }
 
-/* Clocks run at once, in the M-cycle under way, after a sync: the DMA
+/* T-cycles run at once, in the M-cycle under way, after a sync: the DMA
  * runs them too unless the CPU is halted (m_cycle_rest). */
-static void run_now(gb_core_t *gb, unsigned clocks)
+static void run_now(gb_core_t *gb, unsigned cycles)
 {
-    gb->ppu_owed += clocks;
+    gb->ppu_owed += cycles * GB_TICKS_PER_T;
     if (dma_runs(gb))
-        gb->dma_owed += clocks;
+        gb->dma_owed += cycles;
     run_owed(gb, 0u);
 }
 
 /* The rest of the system after one M-cycle (D4), of which the PPU and the
- * DMA have already run `done` clocks (run_now): the rest is owed to them.
+ * DMA have already run `done` T-cycles (run_now): the rest is owed to them.
  *
  * The OAM DMA does not run while the CPU is halted (SameBoy GB_dma_run
  * returns when halted or stopped, memory.c:1882, and GB_advance_cycles
@@ -380,9 +400,9 @@ static void run_now(gb_core_t *gb, unsigned clocks)
  * dma_stop_during_transfer_timing_round1/2 do not. */
 static void m_cycle_rest(gb_core_t *gb, unsigned done)
 {
-    gb->clocks += 4u;
+    gb->ticks += 4u * GB_TICKS_PER_T;
     gb_timer_m_cycle(gb);
-    gb->ppu_owed += 4u - done;
+    gb->ppu_owed += (4u - done) * GB_TICKS_PER_T;
     if (dma_runs(gb))
         gb->dma_owed += 4u - done;
 }
@@ -460,7 +480,7 @@ static int is_sgb(const gb_core_t *gb)
            || gb->model == GB_MODEL_SGB2;
 }
 
-/* The clocks before its M-cycle at which a write to addr lands. */
+/* The T-cycles before its M-cycle at which a write to addr lands. */
 static unsigned lands_early(const gb_core_t *gb, uint16_t addr)
 {
     switch (addr) {
@@ -479,8 +499,8 @@ static unsigned lands_early(const gb_core_t *gb, uint16_t addr)
     }
 }
 
-/* Runs the PPU (and the DMA) up to `early` clocks before the end of what
- * it is owed. */
+/* Runs the PPU (and the DMA) up to `early` T-cycles before the end of
+ * what it is owed. */
 static void sync_but(gb_core_t *gb, unsigned early)
 {
     run_owed(gb, early);
@@ -526,14 +546,14 @@ static uint8_t cpu_read(gb_core_t *gb, uint16_t addr)
         if (!gb_bus_answers(gb, addr))
             return value; /* the bus keeps its value */
     }
-    gb_ext_bus_drive(gb, addr, value, gb->clocks);
+    gb_ext_bus_drive(gb, addr, value, gb->ticks);
     return value;
 }
 
 static void cpu_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
     /* Before any lock or conflict (memory.c:1828). */
-    gb_ext_bus_drive(gb, addr, value, gb->clocks);
+    gb_ext_bus_drive(gb, addr, value, gb->ticks);
     /* A write the PPU's OAM lock drops corrupts the row being read, checked
      * before the OAM DMA as SameBoy does (write_high_memory,
      * memory.c:1373-1383; M6, D3). Here the order changes nothing: the DMA
@@ -563,7 +583,7 @@ static void cpu_write(gb_core_t *gb, uint16_t addr, uint8_t value)
     gb_bus_write(gb, addr, value);
 }
 
-/* Lands a CPU write where D8 puts it and returns how many clocks of its
+/* Lands a CPU write where D8 puts it and returns how many T-cycles of its
  * M-cycle the PPU has run; m_cycle_rest() then ends the M-cycle. */
 static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
@@ -784,7 +804,7 @@ void gb_cpu_woken(gb_cpu *cpu)
     gb_core_t *gb = core_of(cpu);
 
     gb_bus_sync(gb);
-    gb->dma_bus_clock = gb->ppu_clock; /* outside any advance */
+    gb->dma_bus_tick = gb->ppu_tick; /* outside any advance */
     gb_dma_advance(gb, 4u);
 }
 

@@ -97,11 +97,11 @@ static void check_poured(gbt_ctx *t, uint8_t pattern)
 
     GBT_CHECK(t, gbt_scramble_core(b->gb, pattern) == 1);
     GBT_CHECK(t, all_bytes(&gb->cpu, sizeof gb->cpu, pattern));
-    GBT_CHECK(t, all_bytes(&gb->clocks, sizeof gb->clocks, pattern));
-    GBT_CHECK(t, all_bytes(&gb->cart_clock, sizeof gb->cart_clock, pattern));
+    GBT_CHECK(t, all_bytes(&gb->ticks, sizeof gb->ticks, pattern));
+    GBT_CHECK(t, all_bytes(&gb->cart_tick, sizeof gb->cart_tick, pattern));
     GBT_CHECK(t, all_bytes(&gb->ppu_owed, sizeof gb->ppu_owed, pattern));
     GBT_CHECK(t,
-              all_bytes(&gb->ext_bus_clock, sizeof gb->ext_bus_clock, pattern));
+              all_bytes(&gb->ext_bus_tick, sizeof gb->ext_bus_tick, pattern));
     GBT_CHECK(t, gb->boot_rom_mapped == pattern);
     GBT_CHECK(t, gb->ie == pattern && gb->iflag == pattern);
     GBT_CHECK(t, all_bytes(&gb->cart.regs, sizeof gb->cart.regs, pattern));
