@@ -10,11 +10,17 @@
 # logic).
 #
 # PHASE 4, held-out: disabled until phase 4 closes (GB_RUN_HELD_OUT=ON).
+#
+# A SameSuite ROM with no revision in its name also runs on the CGB-D and
+# the CGB-E, gate tests of phase 15 (docs/research/phase-15.md, D11;
+# cgb.cmake): this one, and the two of phase 8 below from each model's
+# boot ROM.
 
 gb_rom_test(same-suite-interrupt-ei-delay-halt PHASE 4
   SOURCE game-boy-test-roms
   ROM same-suite/interrupt/ei_delay_halt.gb
   DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 180
+  MODELS cgb-d cgb-e
   LABELS held-out)
 
 # Phase 8 (docs/research/phase-8.md, "ROM test lists"): the two SameSuite
@@ -32,6 +38,7 @@ foreach(rom div_write_trigger div_write_trigger_10)
     ROM same-suite/apu/${rom}.gb
     BOOT_ROM dmg-boot-rom
     DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 600
+    MODELS cgb-d cgb-e
     LABELS gate)
 endforeach()
 

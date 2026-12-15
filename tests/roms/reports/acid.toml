@@ -9,7 +9,7 @@ source = "game-boy-test-roms"
 root = "dmg-acid2/"
 rows = [
   "dmg-acid2.gb",
-  { rom = "dmg-acid2.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "dmg-acid2.gb", model = "CGB-E" },
 ]
 
 [[family]]
@@ -18,7 +18,7 @@ source = "game-boy-test-roms"
 root = "cgb-acid2/"
 model = "CGB-E"
 rows = [
-  { rom = "cgb-acid2.gbc", missing = "missing CGB" },
+  { rom = "cgb-acid2.gbc" },
 ]
 
 [[family]]
@@ -27,5 +27,5 @@ source = "game-boy-test-roms"
 root = "cgb-acid-hell/"
 model = "CGB-E"
 rows = [
-  { rom = "cgb-acid-hell.gbc", missing = "missing CGB" },
+  { rom = "cgb-acid-hell.gbc" },
 ]

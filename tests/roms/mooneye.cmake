@@ -24,8 +24,9 @@
 #     since D18's fourth step);
 #   - bits/unused_hwio-GS and boot_hwio-dmgABCmgb read APU registers:
 #     phase 8 (phase-4.md, D7; below);
-#   - other models: *-C, *-A, *-cgb*. The *-dmg0 and *-mgb tests joined
-#     in phase 12 and the *-S, *-sgb and *-sgb2 ones in phase 13 (below).
+#   - the AGB's: *-A. The *-dmg0 and *-mgb tests joined in phase 12, the
+#     *-S, *-sgb and *-sgb2 ones in phase 13 (below) and the *-C and
+#     *-cgb* ones in phase 15 (cgb.cmake).
 
 # Reference palette of this suite (phase-4.md, D2): c-sp's
 # sprite_priority-dmg.png, shades 0 to 3 (c-sp v7.0,
@@ -44,7 +45,10 @@ set(gb_mooneye DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 180)
 # Of the SGBs a test with no suffix or -GS runs on the SGB alone, never on
 # the SGB2 or the PAL one (docs/research/phase-13.md, D3, D12). Any other
 # suffix names models the test is not registered on through here: it
-# stops the configure. The -S, -sgb and -sgb2 tests have no DMG
+# stops the configure. A test with no suffix passes on every model, the
+# five CGBs among them (docs/research/phase-15.md, D11), which a test
+# judged by its registers takes here; one judged by its screen has
+# another picture on a CGB and is registered apart (cgb.cmake). The -S, -sgb and -sgb2 tests have no DMG
 # registration and are listed with phase 13's (below).
 function(gb_mooneye_test name)
   cmake_parse_arguments(mooneye "" "ROM" "" ${ARGN})
@@ -53,8 +57,13 @@ function(gb_mooneye_test name)
     set(models dmg-c mgb)
   elseif(rom MATCHES "-dmgABC$")
     set(models dmg-c)
-  elseif(rom MATCHES "-GS$" OR NOT rom MATCHES "-[A-Za-z0-9]+$")
+  elseif(rom MATCHES "-GS$")
     set(models dmg-0 dmg-c mgb sgb)
+  elseif(NOT rom MATCHES "-[A-Za-z0-9]+$")
+    set(models dmg-0 dmg-c mgb sgb)
+    if(NOT "REFERENCE" IN_LIST ARGN)
+      list(APPEND models cgb-0 cgb-b cgb-c cgb-d cgb-e)
+    endif()
   else()
     message(FATAL_ERROR "gb_mooneye_test(${name}): ${rom} names models "
                         "this list does not know")

@@ -9,19 +9,19 @@ root = "blargg/cgb_sound/"
 model = "CGB-E"
 whole = true
 rows = [
-  { rom = "cgb_sound.gb", missing = "missing CGB" },
-  { rom = "rom_singles/01-registers.gb", missing = "missing CGB" },
-  { rom = "rom_singles/02-len ctr.gb", missing = "missing CGB" },
-  { rom = "rom_singles/03-trigger.gb", missing = "missing CGB" },
-  { rom = "rom_singles/04-sweep.gb", missing = "missing CGB" },
-  { rom = "rom_singles/05-sweep details.gb", missing = "missing CGB" },
-  { rom = "rom_singles/06-overflow on trigger.gb", missing = "missing CGB" },
-  { rom = "rom_singles/07-len sweep period sync.gb", missing = "missing CGB" },
-  { rom = "rom_singles/08-len ctr during power.gb", missing = "missing CGB" },
-  { rom = "rom_singles/09-wave read while on.gb", missing = "missing CGB" },
-  { rom = "rom_singles/10-wave trigger while on.gb", missing = "missing CGB" },
-  { rom = "rom_singles/11-regs after power.gb", missing = "missing CGB" },
-  { rom = "rom_singles/12-wave.gb", missing = "missing CGB" },
+  { rom = "cgb_sound.gb" },
+  { rom = "rom_singles/01-registers.gb" },
+  { rom = "rom_singles/02-len ctr.gb" },
+  { rom = "rom_singles/03-trigger.gb" },
+  { rom = "rom_singles/04-sweep.gb" },
+  { rom = "rom_singles/05-sweep details.gb" },
+  { rom = "rom_singles/06-overflow on trigger.gb" },
+  { rom = "rom_singles/07-len sweep period sync.gb" },
+  { rom = "rom_singles/08-len ctr during power.gb" },
+  { rom = "rom_singles/09-wave read while on.gb" },
+  { rom = "rom_singles/10-wave trigger while on.gb" },
+  { rom = "rom_singles/11-regs after power.gb" },
+  { rom = "rom_singles/12-wave.gb" },
 ]
 
 [[family]]
@@ -81,7 +81,7 @@ root = "blargg/interrupt_time/"
 model = "CGB-E"
 whole = true
 rows = [
-  { rom = "interrupt_time.gb", missing = "missing CGB" },
+  { rom = "interrupt_time.gb" },
 ]
 
 [[family]]
