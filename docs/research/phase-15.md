@@ -552,8 +552,7 @@ its suite declares, written in its test list: c-sp's pictures use
 colours of AGE's how-to (background `#000000`, `#0063C6`, `#7BFF31`,
 `#FFFFFF`; objects `#000000`, `#943939`, `#FF8484`, `#FFFFFF`; read in
 `age-test-roms/game-boy-test-roms-howto.md`), which are the colours of
-palette set `$00` (inferred, to be checked against the boot ROM's run
-in step 5).
+palette set `$00` (checked against the boot ROM's run in step 5).
 
 ### D11. Test lists and the models they name (maintainer; topic 2)
 
@@ -1356,6 +1355,104 @@ runs it on SameBoy first (review of PR #264, S2).
 `state.h` 120 of 300; the bus 923 of 1,000; `state.c` 595 of 600; the
 joypad 250 of 250.
 
+## Step 5 as built: the boot ROM and compatibility mode
+
+Two questions settled by the maintainer before the code (2026-12-16):
+the general transfer the boot ROM starts enters in this step, HBlank
+transfers and the conflicts staying step 10's (Q1); and a start with no
+boot ROM follows the time of the boot ROM's licensee check, but not its
+search of titles (Q2).
+
+**The general transfer.** The boot ROM from `$0000` diverged at `$020C`,
+where it writes `$12` to `HDMA5` and SameBoy holds the CPU for 612
+clocks. `dma.c` now holds the VRAM DMA's registers and its general
+transfer, SameBoy's (`memory.c:676-678`, `:1703-1743`, `GB_hdma_run`
+`:1919-1983`): `HDMA1`-`HDMA4` are write-only and set the current
+addresses in CGB mode, bits 3-0 clear, a source at `$E000` or above
+read at `$F000` or above; `HDMA5` sets the blocks and starts a general
+transfer (bit 7 clear), or arms an HBlank one, which a write with bit 7
+clear cancels; it reads bit 7 clear while a transfer is on, and the
+blocks left minus one. The transfer runs right after the next opcode's
+fetch (`GB_cpu_run`, `sm83_cpu.c:1704-1706`): 2 T-cycles, then each
+byte read, 2 more, and written to the CPU's VRAM bank at bits 12-0 of
+the destination; it ends when no block is left or the destination
+wraps to `$0000`; 2 more T-cycles in single speed. n blocks hold the
+CPU 8n + 1 M-cycles, Pan Docs' 8 a block ("LCD VRAM DMA Transfers"). A
+source in VRAM or at `$F000` and above reads the data bus. The bus runs
+that time with the fetch's 4 T-cycles still owed, as SameBoy leaves
+them pending (`gb_bus_stall`), and the timer steps once per M-cycle,
+the transfer's time being whole M-cycles.
+
+The instruction callback reports the clock at the fetch, before the
+transfer, where SameBoy calls its execution callback after it: SameBoy's
+frontends, `sameboy-compare` among them, read the time when `GB_run`
+returns, so the transfer shows in the next entry on both. A difference
+of kind (a): what the callback reports is the fetch's clock, the same
+on both, and nothing in the core sees the order.
+
+Left for step 10: an armed HBlank transfer keeps its register's state
+but runs no block; the transfer's conflicts with the CPU, the PPU's
+VRAM lock (`vram_write_blocked`) and the OAM DMA, which SameBoy skips
+bytes of while a transfer runs (`memory.c:1895-1897`), where gb-c's
+OAM DMA copies on; double speed's 4 T-cycles a byte (step 12).
+
+**The handoff without a boot ROM.** SameBoy's dumps gained the VRAM
+DMA's addresses (`HDMA SRC D430 DEST 99D0 STEPS 00`, both paths), which
+`gb_reset()` hands over and `test_post_boot` holds it to, with `HDMA1`-
+`HDMA5` among the CGB's registers it reads. The boot ROM's licensee
+check runs before it turns the LCD on, so its time moves the system
+counter and CH4's alignment and never the PPU (measured on SameBoy, both
+paths, `display_cycles` the same): from `$0478` it compares the old code
+with `$33`, then with `$33` the new code's bytes with `'0'` and `'1'`,
+otherwise the old code with `$01`, each failure leaving for `$04CE` at
+once. That is 16 M-cycles for `$33` and a first byte that is not `'0'`,
+17 for an old code that is not `$33`, 25 for `$33`, `'0'` and a second
+byte that is not `'1'`: the counter `$2678`, `$267C` and `$269C` on the
+DMG path, `$1E9C`, `$1EA0` and `$1EC0` on the CGB path, and CH4's
+alignment 2 APU cycles back or 16 on (`cgb_licensee_clocks()`,
+`test_post_boot`). Mooneye's header is `$33` and `"ZZ"`, so
+`boot_div-cgbABCDE` now passes from the handoff too.
+
+**One difference from SameBoy, of kind (b), narrowed.** A Nintendo
+licensee sends the boot ROM to its search of titles, whose time depends
+on the title and the CGB flag (measured: 3,088 to 5,472 more clocks on
+the counter, and on a title the table holds, Zelda's, the PPU's place
+too). The core follows none of it (D19): it hands over as for a code
+that is not `$33`. With the boot ROM nothing differs.
+
+**Compatibility mode's colours.** The DMG path's dump leaves palette set
+`$00` in background palette 0 and object palettes 0 and 1: `$7FFF`,
+`$1BEF`, `$6180`, `$0000` and `$7FFF`, `$421F`, `$1CF2`, `$0000`, which
+the replicate rule widens to AGE's how-to colours (`#FFFFFF`, `#7BFF31`,
+`#0063C6`, `#000000`; `#FFFFFF`, `#FF8484`, `#943939`, `#000000`): D10's
+inference is checked. daid's three `.gb` ROMs carry licensee `$00`, so
+set `$00` is the boot ROM's choice for them, as D19 gives them with no
+boot ROM.
+
+**The tests.** `tests/unit/test_hdma.c`: the transfer's bytes, time and
+counter, its banks and sources, the wrap, the HBlank arming and
+cancelling, and nothing outside CGB mode or on a DMG. The state round
+trip holds the VRAM DMA (`state_cgb.c`: the addresses on a block, at
+most 128 blocks, a block left while armed; `test_state`). Each was
+checked to turn red without its mechanism. Nine pending tests pass:
+Mooneye's `boot_div-cgbABCDE` both ways; `dmg-acid2` on the CGB;
+Mealybug's `m2_win_en_toggle`, `m3_lcdc_win_en_change_multiple`,
+`m3_scx_low_3_bits` and `m3_window_timing` on the E, whose first 300
+frames, the boot ROM's included, are now SameBoy's, where they differed
+from frame 186 on; SameSuite's `gbc_dma_cont`, a step 10 test that needs
+no HBlank transfer. New gate tests: `sameboy-compare` from `$0000` on a
+CGB cartridge; `sameboy_frames_dmg-acid2` and `window-wx-static` on the
+CGB-E in compatibility mode, objects ordered by X through the boot
+ROM's `OPRI` (the DMG ROMs that write a register mid-line are step 7's,
+a CGB's write landings); MagenTests' `key0_lock_after_boot` with and
+without the boot ROM, against a picture of `$03E0` on every pixel,
+stated from its README ("The screen should be all green!") and its
+source (`GREEN EQU $03E0`), and written by
+`tests/roms/references/make_references.py`.
+
+**Budgets after the step:** DMA 343 of 600; the bus 964 of 1,000;
+`state_cgb.c` and `state.h` 156 of 300; `state.c` 595 of 600.
+
 ## The notes' topics, one by one
 
 | Topic | Where |
@@ -1405,6 +1502,7 @@ joypad 250 of 250.
 | 2026-12-15 | The half clock confirmed as proposed, SameBoy's split; the PPU's lone tick waits for step 13 (maintainer; D6) |
 | 2026-12-16 | D5, D7, D8 and D9 confirmed as proposed; `state.h` counts in `state_cgb.c`'s row (maintainer; step 3) |
 | 2026-12-16 | A CGB's frame with the LCD off is white, `$7FFF`; the palettes start as SameBoy's; objects are fetched with `LCDC.1` clear from step 4 (maintainer; step 4, Q1-Q3) |
+| 2026-12-16 | The general transfer enters in step 5, HBlank transfers and the conflicts in step 10; with no boot ROM the handoff follows the time of the licensee check, not of the search of titles (maintainer; step 5, Q1-Q2) |
 
 ## Evidence
 
