@@ -679,7 +679,7 @@ static void test_a_restore_keeps_the_hidden_layers(gbt_ctx *t)
     gbf_loop_set_hidden_layers(f.loop, GB_LAYER_BG | GB_LAYER_OBJ);
     GBT_CHECK(t, gbf_loop_rewind(f.loop, 2) == 2u);
     GBT_CHECK(t, gbf_loop_core(f.loop)->layer_bg_mask[0] == 0x00u);
-    GBT_CHECK(t, gbf_loop_core(f.loop)->layer_bg_mask[1] == 0x03u);
+    GBT_CHECK(t, gbf_loop_core(f.loop)->layer_bg_mask[1] == 0xFFu);
     GBT_CHECK(t, gbf_loop_core(f.loop)->layer_obj_mask == 0xFCu);
     fixture_free(&f);
 }

@@ -16,7 +16,8 @@
  * are DMG-Bs. SameBoy's MGB draws WRAM and wave RAM its own way
  * (reset_ram(), Core/gb.c; docs/research/phase-12.md, M3 a, b), and so
  * does its CGB-E, whose WRAM is 32 KiB, every bank compared byte by byte,
- * and whose boot ROM is 2,304 bytes (docs/research/phase-15.md, D8, D9).
+ * whose palette memories are drawn last (step 4), and whose boot ROM is
+ * 2,304 bytes (docs/research/phase-15.md, D8, D9).
  */
 #include "core.h"
 #include "gbt.h"
@@ -81,6 +82,17 @@ static void test_power_on_ram_matches_sameboy(gbt_ctx *t)
                 fprintf(stderr, "  WRAM[$%04X]: gb-c $%02X, SameBoy $%02X\n",
                         (unsigned)i, (unsigned)gb->wram[i],
                         (unsigned)gbsc_sameboy_wram(s, i));
+        GBT_CHECK(t, differing == 0u);
+        /* and the palette memories (phase-15.md, step 4) */
+        for (differing = 0u, i = 0; i < 128u; i++) {
+            uint8_t got = i < 64u ? gb->ppu.bg_palettes[i]
+                                  : gb->ppu.obj_palettes[i - 64u];
+
+            if (got != gbsc_sameboy_palette(s, i) && differing++ < 4u)
+                fprintf(stderr, "  palette[$%02X]: gb-c $%02X, SameBoy $%02X\n",
+                        (unsigned)i, (unsigned)got,
+                        (unsigned)gbsc_sameboy_palette(s, i));
+        }
         GBT_CHECK(t, differing == 0u);
     }
     compare_range(t, s, gb, 0xFF80u, 0xFFFEu); /* HRAM */

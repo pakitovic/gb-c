@@ -82,8 +82,10 @@ static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
     case 0x49:
     case 0x4A:
     case 0x4B:
-    case 0x68: /* BGPI, OBPI: the CGB's palette indexes */
+    case 0x68: /* BGPI, BGPD, OBPI, OBPD: the CGB's palettes */
+    case 0x69:
     case 0x6A:
+    case 0x6B:
         return gb_ppu_read(gb, reg);
     case 0x76: /* PCM12, PCM34: the CGB's digital outputs */
     case 0x77:
@@ -138,7 +140,9 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
     case 0x4A:
     case 0x4B:
     case 0x68:
+    case 0x69:
     case 0x6A:
+    case 0x6B:
         gb_ppu_write(gb, reg, value);
         break;
     case 0x46: /* DMA: a new transfer starts (dma.c) */

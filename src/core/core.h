@@ -49,8 +49,10 @@ struct gb_core {
     /* Debug layer switches (gb_set_hidden_layers; debug-layers.md;
      * phase-9.md, D16), not emulated state: AND masks applied to the pixel
      * leaving the FIFO (ppu.c, output_pixel). layer_bg_mask is indexed by
-     * the FIFO load's window flag: 3 shows the background (0) or the
-     * window (1) colour, 0 makes it colour 0. layer_obj_mask is $FF to
+     * the FIFO load's window flag: $FF shows the background (0) or the
+     * window (1) colour, with a CGB's palette and priority bits (ppu.c,
+     * attr_bits), 0 makes it colour 0 of palette 0, as SameBoy's empty
+     * item (display.c:725-729). layer_obj_mask is $FF to
      * show the object pixel, $FC to drop its colour, which leaves it
      * transparent. gb_init() shows every layer; gb_reset() keeps them. */
     uint8_t layer_bg_mask[2];

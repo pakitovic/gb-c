@@ -106,6 +106,8 @@ _Static_assert(DOT_FIRST_FIFO + 167u + 7u + 8u + 10u * 11u + 1u < DOT_NEXT_OAM,
 #define OBJ_Y_FLIP    0x40u
 #define OBJ_X_FLIP    0x20u
 #define OBJ_OBP1      0x10u
+#define OBJ_BANK      0x08u /* CGB mode */
+#define OBJ_PALETTE   0x07u /* CGB mode */
 
 #define IF_VBLANK 0x01u
 #define IF_STAT   0x02u
@@ -287,34 +289,45 @@ static uint8_t vram_read(gb_core_t *gb, unsigned off)
 
 /* --- Pixels (M5, M12) ----------------------------------------------------- */
 
-/* Colour number (0-3) of pixel x (0 leftmost) of row y of the tile whose
- * data starts at addr in VRAM: two bytes per row, low bits first, bit 7
- * leftmost (Pan Docs, "Tile Data"). */
-static uint8_t tile_pixel(const gb_core_t *gb, uint16_t addr, unsigned y,
-                          unsigned x)
-{
-    unsigned row = (addr - 0x8000u + 2u * y) & 0x1FFFu;
-    unsigned bit = 7u - x;
+/* A CGB's tile attributes, the byte at the map entry's address in VRAM
+ * bank 1 (Pan Docs, "BG Map Attributes"): the palette, bits 2-0; the tile
+ * data's bank, bit 3; horizontal and vertical flip, bits 5 and 6; the
+ * priority over objects, bit 7. A pixel's colour carries the palette in
+ * bits 4-2 and the priority in bit 7 to the mixing (mix_cgb). */
+#define ATTR_PALETTE  0x07u
+#define ATTR_BANK     0x08u
+#define ATTR_X_FLIP   0x20u
+#define ATTR_Y_FLIP   0x40u
+#define ATTR_PRIORITY 0x80u
 
-    return (uint8_t)(((gb->vram[row] >> bit) & 1u)
-                     | (((gb->vram[row + 1u] >> bit) & 1u) << 1));
+static uint8_t attr_bits(uint8_t attr)
+{
+    return (uint8_t)(((attr & ATTR_PALETTE) << 2) | (attr & ATTR_PRIORITY));
 }
 
 /* Colour of (x, y) of the 256x256 background or window plane whose map
  * starts at $9800 or $9C00. LCDC.4 set: unsigned tile numbers from $8000;
- * clear: signed ones from $9000 (Pan Docs, "Tile Maps", "LCDC.4"). */
+ * clear: signed ones from $9000 (Pan Docs, "Tile Maps", "LCDC.4"). A
+ * tile's row is two bytes, low bits first, bit 7 leftmost (Pan Docs,
+ * "Tile Data"); on a CGB its attributes pick the bank and flip it. */
 static uint8_t plane_pixel(const gb_core_t *gb, unsigned map_9c00, unsigned x,
-                           unsigned y)
+                           unsigned y, int cgb)
 {
     unsigned map = (map_9c00 ? 0x1C00u : 0x1800u) + (y / 8u) * 32u + x / 8u;
     unsigned tile = gb->vram[map];
-    uint16_t addr;
+    uint8_t attr = cgb ? gb->vram[0x2000u + map] : 0u;
+    unsigned row = (attr & ATTR_Y_FLIP) ? 7u - y % 8u : y % 8u;
+    unsigned bit = (attr & ATTR_X_FLIP) ? x % 8u : 7u - x % 8u;
+    unsigned off;
 
     if (gb->ppu.lcdc & LCDC_TILES_8000)
-        addr = (uint16_t)(0x8000u + tile * 16u);
+        off = tile * 16u;
     else
-        addr = (uint16_t)(0x8800u + (tile ^ 0x80u) * 16u);
-    return tile_pixel(gb, addr, y % 8u, x % 8u);
+        off = 0x800u + (tile ^ 0x80u) * 16u;
+    off += 2u * row + ((attr & ATTR_BANK) ? 0x2000u : 0u);
+    return (uint8_t)(((gb->vram[off] >> bit) & 1u)
+                     | (((gb->vram[off + 1u] >> bit) & 1u) << 1)
+                     | attr_bits(attr));
 }
 
 static uint8_t shade(uint8_t palette, uint8_t colour)
@@ -390,14 +403,32 @@ static unsigned fetch_y(const gb_ppu *p)
 /* Address of the row of the fetched tile the line shows: LCDC.4 set,
  * unsigned tile numbers from $8000; clear, signed ones from $9000 (Pan
  * Docs, "Tile Data"). LCDC.4 and the row are read at this dot, as on a
- * DMG (display.c:996-1012). */
+ * DMG (display.c:996-1012); a CGB's vertical flip reverses the rows
+ * (:974-976). The bank is added as the byte is read (tile_bank). */
 static uint16_t tile_row_addr(const gb_ppu *p)
 {
     unsigned base = (p->lcdc & LCDC_TILES_8000)
                         ? p->fetch_tile * 16u
                         : 0x800u + (p->fetch_tile ^ 0x80u) * 16u;
+    unsigned row = fetch_y(p) & 7u;
 
-    return (uint16_t)(base + 2u * (fetch_y(p) & 7u));
+    if (p->fetch_attr & ATTR_Y_FLIP)
+        row ^= 7u;
+    return (uint16_t)(base + 2u * row);
+}
+
+static uint8_t reverse_bits(uint8_t b)
+{
+    b = (uint8_t)((b & 0xF0u) >> 4 | (b & 0x0Fu) << 4);
+    b = (uint8_t)((b & 0xCCu) >> 2 | (b & 0x33u) << 2);
+    return (uint8_t)((b & 0xAAu) >> 1 | (b & 0x55u) << 1);
+}
+
+/* VRAM bank 1's offset when the fetched tile's attributes pick it
+ * (display.c:971-973). */
+static unsigned tile_bank(const gb_ppu *p)
+{
+    return (p->fetch_attr & ATTR_BANK) ? 0x2000u : 0u;
 }
 
 /* The SGB and the SGB2, whose PPU cases are SameBoy's GB_is_sgb() ones
@@ -414,13 +445,17 @@ static int is_sgb(const gb_core_t *gb)
  * tries again next dot (SameBoy display.c:1081-1099, documented in its
  * issue 278), unless an LCDC write cleared LCDC.5 while the window was
  * being fetched (sm83_cpu.c:241-243; write_lcdc, which sees the clear a
- * clock before SameBoy does but on the MGB). */
-static void fetcher_push(gb_ppu *p)
+ * clock before SameBoy does but on the MGB). A CGB has no such push
+ * (display.c:1086), and its attributes go with the row, X flip
+ * reversing it (fifo_push_bg_row, display.c:95-123). */
+static void fetcher_push(gb_core_t *gb)
 {
+    gb_ppu *p = &gb->ppu;
+
     if (p->fifo_count > 0u)
         return;
-    if (p->wy_triggered && !(p->lcdc & LCDC_WIN_ON)
-        && !p->no_insertion_glitch) {
+    if (p->wy_triggered && !(p->lcdc & LCDC_WIN_ON) && !p->no_insertion_glitch
+        && !gb_is_cgb(gb)) {
         uint8_t at = (uint8_t)(p->x_pos + 7u);
 
         if (at > 167u)
@@ -430,11 +465,17 @@ static void fetcher_push(gb_ppu *p)
             p->fifo_hi = 0u;
             p->fifo_count = 1u;
             p->fifo_window = 0u;
+            p->fifo_attr = 0u;
             return;
         }
     }
     p->fifo_lo = p->fetch_lo;
     p->fifo_hi = p->fetch_hi;
+    if (p->fetch_attr & ATTR_X_FLIP) {
+        p->fifo_lo = reverse_bits(p->fifo_lo);
+        p->fifo_hi = reverse_bits(p->fifo_hi);
+    }
+    p->fifo_attr = attr_bits(p->fetch_attr);
     p->fifo_count = 8u;
     /* The map the row came from: wx_triggered changes only as the fetcher
      * reads a map entry, or with a window start that throws the row away
@@ -473,8 +514,11 @@ static void fetcher_step(gb_core_t *gb)
         p->fetch_step++;
         break;
     }
-    case FETCH_MAP_READ:
+    case FETCH_MAP_READ: /* a CGB reads the attributes in the same cycle
+                          * (display.c:957-963) */
         p->fetch_tile = vram_read(gb, p->fetch_addr);
+        p->fetch_attr =
+            gb_is_cgb(gb) ? vram_read(gb, p->fetch_addr + 0x2000u) : 0u;
         p->fetch_step++;
         break;
     case FETCH_LOW_ADDR:
@@ -482,7 +526,7 @@ static void fetcher_step(gb_core_t *gb)
         p->fetch_step++;
         break;
     case FETCH_LOW_READ:
-        p->fetch_lo = vram_read(gb, p->fetch_addr);
+        p->fetch_lo = vram_read(gb, p->fetch_addr + tile_bank(p));
         p->fetch_step++;
         break;
     case FETCH_HIGH_ADDR:
@@ -490,14 +534,14 @@ static void fetcher_step(gb_core_t *gb)
         p->fetch_step++;
         break;
     case FETCH_HIGH_READ: /* the push is tried on the same dot */
-        p->fetch_hi = vram_read(gb, p->fetch_addr);
+        p->fetch_hi = vram_read(gb, p->fetch_addr + tile_bank(p));
         if (p->wx_triggered)
             p->window_tile_x = (uint8_t)((p->window_tile_x + 1u) & 0x1Fu);
         p->fetch_step = FETCH_PUSH;
-        fetcher_push(p);
+        fetcher_push(gb);
         break;
     default:
-        fetcher_push(p);
+        fetcher_push(gb);
         break;
     }
 }
@@ -519,10 +563,15 @@ static void fetcher_step(gb_core_t *gb)
  * m3_lcdc_win_en_change_multiple_wx (phase-12.md, D25). The SGB and
  * the SGB2 keep it too: they have no LCD (display.c:1904, `!GB_is_sgb`;
  * phase-13.md, M3, e).
+ * A CGB has none of the DMG's cases: no start at 6 more, no extra dot for
+ * WX = 0, no counter advance for WX = 166, which starts the window on its
+ * last pixel instead (display.c:1896-1931; docs/research/phase-15.md,
+ * M6).
  * Returns 1 when this dot does nothing else. */
 static unsigned window_check(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
+    int cgb = gb_is_cgb(gb);
     unsigned start = 0u;
 
     if (p->wx_triggered || !p->wy_triggered || !(p->lcdc & LCDC_WIN_ON))
@@ -531,10 +580,11 @@ static unsigned window_check(gb_core_t *gb)
         start = p->x_pos == (uint8_t)-7
                 || (p->x_pos == (uint8_t)-16 && (p->scx & 7u))
                 || (p->x_pos >= (uint8_t)-15 && p->x_pos <= (uint8_t)-8);
-    } else if (p->wx < 166u) {
+    } else if (p->wx < 166u + (cgb ? 1u : 0u)) {
         if (p->wx == (uint8_t)(p->x_pos + 7u)) {
             start = 1u;
-        } else if (p->wx == (uint8_t)(p->x_pos + 6u) && !p->wx_just_changed) {
+        } else if (!cgb && p->wx == (uint8_t)(p->x_pos + 6u)
+                   && !p->wx_just_changed) {
             start = 1u;
             if ((gb->model == GB_MODEL_DMG_0 || gb->model == GB_MODEL_DMG_B)
                 && p->lcd_x > 0u)
@@ -542,7 +592,7 @@ static unsigned window_check(gb_core_t *gb)
         }
     }
     if (!start) {
-        if (p->wx == 166u && p->wx == (uint8_t)(p->x_pos + 7u))
+        if (!cgb && p->wx == 166u && p->wx == (uint8_t)(p->x_pos + 7u))
             p->window_y++;
         return 0u;
     }
@@ -552,7 +602,7 @@ static unsigned window_check(gb_core_t *gb)
     p->wx_triggered = 1u;
     p->window_fetching = 1u;
     p->fetch_step = FETCH_MAP_ADDR;
-    return p->wx == 0u && (p->scx & 7u);
+    return p->wx == 0u && (p->scx & 7u) && !cgb;
 }
 
 /* --- Mode 3: object fetches and the OBJ FIFO (M5) ------------------------- */
@@ -587,10 +637,12 @@ static uint8_t object_match_x(const gb_ppu *p)
 
 /* VRAM address of the row of the object being fetched that the line
  * shows: LCDC.2 read now; in 8x16 objects bit 0 of the tile number is
- * ignored; Y flip reverses the rows (Pan Docs, "OAM"; SameBoy
- * get_object_line_address, display.c:1109-1124). */
-static unsigned object_row_addr(const gb_ppu *p)
+ * ignored; Y flip reverses the rows; in CGB mode attribute bit 3 picks
+ * VRAM bank 1 (Pan Docs, "OAM"; SameBoy get_object_line_address,
+ * display.c:1109-1124). */
+static unsigned object_row_addr(const gb_core_t *gb)
 {
+    const gb_ppu *p = &gb->ppu;
     unsigned last = p->object_count - 1u;
     unsigned mask = object_height(p) - 1u;
     unsigned row = (p->line - p->object_y[last]) & mask;
@@ -600,49 +652,68 @@ static unsigned object_row_addr(const gb_ppu *p)
         tile &= 0xFEu;
     if (p->oam_odd & OBJ_Y_FLIP)
         row ^= mask;
-    return tile * 16u + 2u * row;
-}
-
-static uint8_t reverse_bits(uint8_t b)
-{
-    b = (uint8_t)((b & 0xF0u) >> 4 | (b & 0x0Fu) << 4);
-    b = (uint8_t)((b & 0xCCu) >> 2 | (b & 0x33u) << 2);
-    return (uint8_t)((b & 0xAAu) >> 1 | (b & 0x55u) << 1);
+    return tile * 16u + 2u * row
+           + ((gb_cgb_mode(gb) && (p->oam_odd & OBJ_BANK)) ? 0x2000u : 0u);
 }
 
 /* The fetched row goes into the OBJ FIFO, padded to 8 transparent
  * entries first; a pixel fills only an entry still transparent, so the
  * object fetched first wins, the smaller X and on equal X the earlier in
  * OAM (Pan Docs, "Drawing priority"; SameBoy fifo_overlay_object_row,
- * display.c:125-145). X flip reverses the row. */
-static void object_overlay(gb_ppu *p, uint8_t lo, uint8_t hi)
+ * display.c:125-145). X flip reverses the row. In CGB mode the palette is
+ * attribute bits 2-0, else OBP1's bit (display.c:2013-2016). On a CGB
+ * whose objects are ordered by OAM index (OPRI, cgb.h), a pixel also
+ * takes an entry drawn by an object later in OAM, as SameBoy compares
+ * each entry's index (display.c:2021, :137). */
+static void object_overlay(gb_core_t *gb, uint8_t lo, uint8_t hi)
 {
-    uint8_t free_entries, put;
+    gb_ppu *p = &gb->ppu;
+    uint8_t index = p->object_index[p->object_count - 1u];
+    uint8_t take = (uint8_t)~(p->obj_fifo_lo | p->obj_fifo_hi);
+    uint8_t pal = (p->oam_odd & OBJ_OBP1) ? 1u : 0u;
+    uint8_t put;
+    unsigned i;
 
     if (p->oam_odd & OBJ_X_FLIP) {
         lo = reverse_bits(lo);
         hi = reverse_bits(hi);
     }
+    if (gb_cgb_mode(gb))
+        pal = p->oam_odd & OBJ_PALETTE;
+    if (gb_is_cgb(gb) && !gb->cgb.priority_by_x) {
+        for (i = 0; i < 8u; i++) {
+            if (p->obj_fifo_index[(p->obj_fifo_head + i) & 7u] > index)
+                take = (uint8_t)(take | (0x80u >> i));
+        }
+    }
     p->obj_fifo_count = 8u;
-    free_entries = (uint8_t)~(p->obj_fifo_lo | p->obj_fifo_hi);
-    put = (uint8_t)((lo | hi) & free_entries);
-    p->obj_fifo_lo = (uint8_t)(p->obj_fifo_lo | (lo & put));
-    p->obj_fifo_hi = (uint8_t)(p->obj_fifo_hi | (hi & put));
-    p->obj_fifo_pal = (uint8_t)((p->obj_fifo_pal & ~put)
-                                | ((p->oam_odd & OBJ_OBP1) ? put : 0u));
+    put = (uint8_t)((lo | hi) & take);
+    p->obj_fifo_lo = (uint8_t)((p->obj_fifo_lo & ~put) | (lo & put));
+    p->obj_fifo_hi = (uint8_t)((p->obj_fifo_hi & ~put) | (hi & put));
+    p->obj_fifo_pal =
+        (uint8_t)((p->obj_fifo_pal & ~put) | ((pal & 1u) ? put : 0u));
+    p->obj_fifo_pal1 =
+        (uint8_t)((p->obj_fifo_pal1 & ~put) | ((pal & 2u) ? put : 0u));
+    p->obj_fifo_pal2 =
+        (uint8_t)((p->obj_fifo_pal2 & ~put) | ((pal & 4u) ? put : 0u));
     p->obj_fifo_behind = (uint8_t)((p->obj_fifo_behind & ~put)
                                    | ((p->oam_odd & OBJ_BEHIND_BG) ? put : 0u));
+    for (i = 0; i < 8u; i++) {
+        if (put & (0x80u >> i))
+            p->obj_fifo_index[(p->obj_fifo_head + i) & 7u] = index;
+    }
 }
 
 /* One dot of the object fetch, if one runs; returns 1 when it takes the
  * dot (SameBoy display.c:1942-2030, DMG paths). Objects whose X has
  * passed are dropped first. An object is fetched when its X is the match
- * X, LCDC.1 set: a DMG skips the fetch with LCDC.1 clear (display.c:
- * 1943-1944). The background fetcher then runs on, one step per dot,
- * while it has not read its high byte or the BG FIFO is empty, and one
- * step more; the pixels wait meanwhile. The fetch reads the tile and the
- * attributes from OAM, then the two tile bytes, and merges the row into
- * the OBJ FIFO. The next object at the same X is checked on the next dot
+ * X, LCDC.1 set: a DMG skips the fetch with LCDC.1 clear, a CGB fetches
+ * it anyway and reads LCDC.1 only as the pixel leaves (display.c:
+ * 1943-1944, 1953; docs/research/phase-15.md, M6). The background fetcher then
+ * runs on, one step per dot, while it has not read its high byte or the BG FIFO
+ * is empty, and one step more; the pixels wait meanwhile. The fetch reads the
+ * tile and the attributes from OAM, then the two tile bytes, and merges the row
+ * into the OBJ FIFO. The next object at the same X is checked on the next dot
  * and finds the background fetcher ready, so it costs 6 dots.
  * After an aborted fetch (object_fetch_abort) the next dot pops a pixel
  * and steps the background fetcher, with no window or object check, and
@@ -663,7 +734,7 @@ static unsigned object_fetch(gb_core_t *gb)
         /* fall through */
     case PPU_OBJ_NEXT:
         p->obj_step = PPU_OBJ_NONE;
-        if (p->object_count == 0u || !(p->lcdc & LCDC_OBJ_ON)
+        if (p->object_count == 0u || !((p->lcdc & LCDC_OBJ_ON) || gb_is_cgb(gb))
             || p->object_x[p->object_count - 1u] != object_match_x(p))
             return 0u;
         p->obj_step = PPU_OBJ_WAIT;
@@ -688,14 +759,14 @@ static unsigned object_fetch(gb_core_t *gb)
         return 1u;
     }
     case PPU_OBJ_LOW:
-        p->obj_lo = vram_read(gb, object_row_addr(p));
+        p->obj_lo = vram_read(gb, object_row_addr(gb));
         p->obj_step++;
         return 1u;
     case PPU_OBJ_ABORTED:
         p->obj_step = PPU_OBJ_NONE;
         return 0u;
     case PPU_OBJ_HIGH:
-        object_overlay(p, p->obj_lo, vram_read(gb, object_row_addr(p) + 1u));
+        object_overlay(gb, p->obj_lo, vram_read(gb, object_row_addr(gb) + 1u));
         p->object_count--;
         p->obj_run_fetched = 1u;
         p->obj_step = PPU_OBJ_NEXT;
@@ -706,7 +777,8 @@ static unsigned object_fetch(gb_core_t *gb)
     }
 }
 
-/* Clearing LCDC.1 on a DMG while an object is being fetched, from its
+/* Clearing LCDC.1 on a DMG, not a CGB (memory.c:1552), while an object is
+ * being fetched, from its
  * first dot until its high tile byte is read, aborts the fetch: the dots
  * left of the step under way are not spent and the pipeline resumes on
  * the next dot (SameBoy GB_write_memory, memory.c:1551-1557, with
@@ -722,9 +794,12 @@ static int object_fetching(const gb_ppu *p)
            && p->obj_step <= PPU_OBJ_HIGH;
 }
 
-static void object_fetch_abort(gb_ppu *p, uint8_t value)
+static void object_fetch_abort(gb_core_t *gb, uint8_t value)
 {
-    if ((p->lcdc & LCDC_OBJ_ON) && !(value & LCDC_OBJ_ON) && object_fetching(p))
+    gb_ppu *p = &gb->ppu;
+
+    if ((p->lcdc & LCDC_OBJ_ON) && !(value & LCDC_OBJ_ON) && object_fetching(p)
+        && !gb_is_cgb(gb))
         p->obj_step = PPU_OBJ_ABORTED;
 }
 
@@ -774,7 +849,8 @@ uint8_t gb_ppu_stat_write_conflict(const gb_core_t *gb)
 
 /* One entry leaves the OBJ FIFO with every background pixel, when it holds
  * one (render_pixel_if_possible, display.c:678-684): bits 1-0 the colour,
- * bit 2 OBP1, bit 3 behind the background; 0 for none. */
+ * bit 2 the palette's bit 0 (OBP1 on a DMG), bit 3 behind the background,
+ * bits 5-4 the palette's bits 2-1; 0 for none. */
 #define OBJ_PIXEL_OBP1   0x04u
 #define OBJ_PIXEL_BEHIND 0x08u
 
@@ -786,11 +862,16 @@ static uint8_t pop_object_pixel(gb_ppu *p)
         return 0u;
     px = (uint8_t)(((p->obj_fifo_lo >> 7) & 1u) | ((p->obj_fifo_hi >> 6) & 2u)
                    | ((p->obj_fifo_pal >> 5) & OBJ_PIXEL_OBP1)
-                   | ((p->obj_fifo_behind >> 4) & OBJ_PIXEL_BEHIND));
+                   | ((p->obj_fifo_behind >> 4) & OBJ_PIXEL_BEHIND)
+                   | ((p->obj_fifo_pal1 >> 3) & 0x10u)
+                   | ((p->obj_fifo_pal2 >> 2) & 0x20u));
     p->obj_fifo_lo = (uint8_t)(p->obj_fifo_lo << 1);
     p->obj_fifo_hi = (uint8_t)(p->obj_fifo_hi << 1);
     p->obj_fifo_pal = (uint8_t)(p->obj_fifo_pal << 1);
+    p->obj_fifo_pal1 = (uint8_t)(p->obj_fifo_pal1 << 1);
+    p->obj_fifo_pal2 = (uint8_t)(p->obj_fifo_pal2 << 1);
     p->obj_fifo_behind = (uint8_t)(p->obj_fifo_behind << 1);
+    p->obj_fifo_head = (uint8_t)((p->obj_fifo_head + 1u) & 7u);
     p->obj_fifo_count--;
     return px;
 }
@@ -828,7 +909,8 @@ static void pop_pixel(gb_core_t *gb)
         p->insert_pixel = 0u;
         colour = 0u;
     } else {
-        colour = (uint8_t)(((p->fifo_lo >> 7) & 1u) | ((p->fifo_hi >> 6) & 2u));
+        colour = (uint8_t)(((p->fifo_lo >> 7) & 1u) | ((p->fifo_hi >> 6) & 2u)
+                           | p->fifo_attr);
         p->fifo_lo = (uint8_t)(p->fifo_lo << 1);
         p->fifo_hi = (uint8_t)(p->fifo_hi << 1);
         p->fifo_count--;
@@ -856,6 +938,56 @@ static void pop_pixel(gb_core_t *gb)
     p->x_pos++;
 }
 
+/* The 15-bit colour `index` (0-31: palette * 4 + colour) of a CGB palette
+ * memory, little-endian, bit 15 dropped (Pan Docs, "LCD Color Palettes
+ * (CGB only)"; SameBoy GB_palette_changed, display.c:477-484). */
+static gb_pixel palette_colour(const uint8_t *palettes, unsigned index)
+{
+    return (gb_pixel)((palettes[2u * index]
+                       | ((unsigned)palettes[2u * index + 1u] << 8))
+                      & 0x7FFFu);
+}
+
+/* A CGB's pixel, mixed as SameBoy's render_pixel_if_possible does
+ * (display.c:678-790; docs/research/phase-15.md, M5, M6): the BG pixel's
+ * priority is its attribute bit 7, ORed with the object's bit 7 when an
+ * object pixel is drawn; in CGB mode LCDC.0 clear takes that priority
+ * away, so every object pixel is on top, and the background still shows;
+ * a priority over a BG colour 1-3 hides the object. In compatibility mode
+ * LCDC.0 clear makes the background colour 0, as on a DMG, and each colour
+ * first goes through BGP, OBP0 or OBP1 into palette 0 or 1 (Pan Docs,
+ * "Compatibility palettes"). */
+static gb_pixel mix_cgb(const gb_core_t *gb, uint8_t colour, uint8_t obj)
+{
+    const gb_ppu *p = &gb->ppu;
+    int cgb_mode = gb_cgb_mode(gb);
+    unsigned bg = colour & 3u, bg_pal = (colour >> 2) & 7u;
+    unsigned priority = colour & ATTR_PRIORITY;
+    int draw = (obj & 3u) != 0u && (p->lcdc & LCDC_OBJ_ON);
+
+    if (draw && (obj & OBJ_PIXEL_BEHIND))
+        priority = 1u;
+    if (!(p->lcdc & LCDC_BG_ON)) {
+        if (cgb_mode)
+            priority = 0u;
+        else
+            bg = 0u;
+    }
+    if (bg != 0u && priority != 0u)
+        draw = 0;
+    if (draw) {
+        unsigned pal = ((obj >> 2) & 1u) | ((obj >> 3) & 6u);
+        unsigned c = obj & 3u;
+
+        if (!cgb_mode)
+            c = shade((pal & 1u) ? p->obp1 : p->obp0, (uint8_t)c);
+        return palette_colour(p->obj_palettes, pal * 4u + c);
+    }
+    if (!cgb_mode)
+        bg = shade(p->bgp, (uint8_t)bg);
+    return palette_colour(p->bg_palettes, bg_pal * 4u + bg);
+}
+
 /* The shade of a pixel of BG or window colour `colour` and object pixel
  * obj (pop_object_pixel), mixed with LCDC.0,
  * LCDC.1 and the palettes as they are now (SameBoy
@@ -865,11 +997,13 @@ static void pop_pixel(gb_core_t *gb)
  * colour 1-3 (Pan Docs, "OAM", byte 3). The debug layer masks come first,
  * as SameBoy's switches act before its mixing (display.c:680, 725-729):
  * a hidden background or window pixel is colour 0, a hidden object pixel
- * transparent (phase-9.md, D16). */
+ * transparent (phase-9.md, D16). A CGB's pixel is a colour (mix_cgb). */
 static gb_pixel mix_pixel(const gb_core_t *gb, uint8_t colour, uint8_t obj)
 {
     const gb_ppu *p = &gb->ppu;
 
+    if (gb_is_cgb(gb))
+        return mix_cgb(gb, colour, obj);
     if (!(p->lcdc & LCDC_BG_ON))
         colour = 0u;
     if ((obj & 3u) != 0u && (p->lcdc & LCDC_OBJ_ON)
@@ -982,7 +1116,8 @@ static void icd_pixels(gb_core_t *gb, unsigned count)
 
 /* Mode 3 has drawn its 160th pixel (display.c:2044-2087). Columns the
  * horizontal desync left unwritten repeat the last one written. The window
- * line counter starts over after line 143; on a DMG, with WY matched,
+ * line counter starts over after line 143; on a DMG, not a CGB
+ * (display.c:2080), with WY matched,
  * LCDC.5 set and WX = 166, the next line starts on the window, at its
  * column 1, with the counter advanced; otherwise it starts on the
  * background. */
@@ -1001,7 +1136,8 @@ static void mode3_end(gb_core_t *gb)
     p->drawing = 2u;
     if (p->line == VISIBLE_LINES - 1u)
         p->window_y = 0xFFu;
-    if (p->wy_triggered && (p->lcdc & LCDC_WIN_ON) && p->wx == 166u) {
+    if (p->wy_triggered && (p->lcdc & LCDC_WIN_ON) && p->wx == 166u
+        && !gb_is_cgb(gb)) {
         p->wx_triggered = 1u;
         p->window_tile_x = 1u;
         p->window_y++;
@@ -1015,7 +1151,8 @@ static void mode3_end(gb_core_t *gb)
  * STAT reads mode 0 at once and the mode 0 condition rises one dot later
  * (display.c:1870-2044, 2088-2108). With the window on, WX matching again
  * the pixel about to leave, as the fetcher is about to read a map entry
- * with a full FIFO, slips a colour 0 pixel in (display.c:1934-1941). The
+ * with a full FIFO, slips a colour 0 pixel in (display.c:1934-1941), on a
+ * CGB only with WX = 0. The
  * window and that pixel are checked as a dot starts, not on the dots an
  * object fetch takes nor the one after it (display.c:1952). */
 static void mode3_dot(gb_core_t *gb)
@@ -1034,6 +1171,7 @@ static void mode3_dot(gb_core_t *gb)
             return;
         if (p->wx_triggered && !p->window_fetching
             && p->wx == (uint8_t)(p->x_pos + 7u)
+            && (p->wx == 0u || !gb_is_cgb(gb))
             && p->fetch_step == FETCH_MAP_ADDR && p->fifo_count == 8u)
             p->insert_pixel = 1u;
     }
@@ -1061,7 +1199,8 @@ static void mode3_dot(gb_core_t *gb)
  * is locked out (M7).
  * A line the window can reach is not batched: the fetcher is on the
  * window already (WX = 166), WY has matched with LCDC.5 set, or with
- * LCDC.5 clear and WX < 167, where the one-pixel push can happen, or a WY
+ * LCDC.5 clear and WX < 167 on a DMG, where the one-pixel push can
+ * happen (display.c:1486), or a WY
  * check is pending. SameBoy leaves out the same lines, but can batch a
  * window line with no HBlank interrupt as 300 dots long, leaving the
  * batch whenever a read of STAT, LY or IF syncs its PPU; gb-c simply runs
@@ -1079,7 +1218,8 @@ static void batch_start(gb_core_t *gb)
 
     if (gb_dma_active(gb) || p->object_count != 0u || p->wx_triggered
         || p->wy_check_in != 0u
-        || (p->wy_triggered && ((p->lcdc & LCDC_WIN_ON) || p->wx < 167u)))
+        || (p->wy_triggered
+            && ((p->lcdc & LCDC_WIN_ON) || (p->wx < 167u && !gb_is_cgb(gb)))))
         return;
     p->batched = 1u;
     p->batch_start = p->dot;
@@ -1120,11 +1260,13 @@ static void batch_finish(gb_core_t *gb)
     gb_ppu *p = &gb->ppu;
     unsigned map = p->lcdc & LCDC_BG_MAP;
     unsigned y = (p->line + p->scy) & 0xFFu;
+    int cgb = gb_is_cgb(gb);
     unsigned x;
 
     p->batched = 0u;
     for (x = 0; x < GB_SCREEN_WIDTH; x++)
-        output_pixel(gb, plane_pixel(gb, map, (p->scx + x) & 0xFFu, y), 0u);
+        output_pixel(gb, plane_pixel(gb, map, (p->scx + x) & 0xFFu, y, cgb),
+                     0u);
     p->x_pos = GB_SCREEN_WIDTH;
     mode3_end(gb);
 }
@@ -1139,15 +1281,22 @@ static void batch_finish(gb_core_t *gb)
  * phase-6.md, D9). A write turning the LCD on ends its frame before LCDC
  * holds the new value (write_lcdc; memory.c:1514-1524), so with the LCD
  * on here only STOP mode gives shade 0. An SGB's frame is never blanked:
- * its picture is what the ICD hands over (display.c:225). */
+ * its picture is what the ICD hands over (display.c:225). A CGB's frame
+ * with the LCD off is white, $7FFF, which SameBoy puts through the same
+ * curve as any other colour (display.c:226-228; docs/research/
+ * phase-15.md, step 4). In STOP with the LCD on a CGB keeps $0000, black,
+ * which daid's stop_instr shows on hardware; how SameBoy gets there is
+ * step 8's. */
+#define CGB_WHITE ((gb_pixel)0x7FFFu)
+
 static void end_frame(gb_core_t *gb, int blank)
 {
     gb_ppu *p = &gb->ppu;
 
     if (blank && gb->framebuffer != NULL && !is_sgb(gb)) {
-        gb_pixel fill = (p->lcdc & LCDC_ON) && gb->cpu.stopped
-                            ? (gb_pixel)0u
-                            : GB_PIXEL_LCD_OFF;
+        gb_pixel off = gb_is_cgb(gb) ? CGB_WHITE : GB_PIXEL_LCD_OFF;
+        gb_pixel fill =
+            (p->lcdc & LCDC_ON) && gb->cpu.stopped ? (gb_pixel)0u : off;
         size_t i;
 
         for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
@@ -1588,6 +1737,38 @@ static void post_boot_cgb(gb_core_t *gb)
     p->obpi = mode ? 0x81u : 0x90u;
 }
 
+/* cgbE_boot.bin writes white, $7FFF, to all 32 background colours; then on
+ * its CGB path one $00 into OBPD's first byte, and on its DMG path palette
+ * set $00 (D19) over BG palette 0 and OBJ palettes 0 and 1, which leaves
+ * the indexes as post_boot_cgb() sets them ($C0 and $81, $88 and $90).
+ * The other object colours keep their power-on bytes (read off SameBoy at
+ * the $0100 handoff, tests/sameboy-compare/post-boot-cgbe-*.txt; Pan Docs,
+ * "Compatibility palettes", the colours of set $00, its first entry). */
+void gb_ppu_boot_palettes(gb_core_t *gb)
+{
+    static const uint16_t set00_bg[4] = {0x7FFFu, 0x1BEFu, 0x6180u, 0x0000u};
+    static const uint16_t set00_obj[4] = {0x7FFFu, 0x421Fu, 0x1CF2u, 0x0000u};
+    gb_ppu *p = &gb->ppu;
+    unsigned i;
+
+    for (i = 0; i < 32u; i++) {
+        p->bg_palettes[2u * i] = 0xFFu;
+        p->bg_palettes[2u * i + 1u] = 0x7Fu;
+    }
+    if (gb_cgb_boot_path(gb)) {
+        p->obj_palettes[0] = 0x00u;
+        return;
+    }
+    for (i = 0; i < 4u; i++) {
+        p->bg_palettes[2u * i] = (uint8_t)set00_bg[i];
+        p->bg_palettes[2u * i + 1u] = (uint8_t)(set00_bg[i] >> 8);
+        p->obj_palettes[2u * i] = (uint8_t)set00_obj[i];
+        p->obj_palettes[2u * i + 1u] = (uint8_t)(set00_obj[i] >> 8);
+        p->obj_palettes[8u + 2u * i] = (uint8_t)set00_obj[i];
+        p->obj_palettes[8u + 2u * i + 1u] = (uint8_t)(set00_obj[i] >> 8);
+    }
+}
+
 static void power_on(gb_ppu *p, int cgb)
 {
     uint8_t obp = cgb ? 0x00u : 0xFFu;
@@ -1663,6 +1844,27 @@ static uint8_t stat_mode(const gb_core_t *gb)
     return gb->ppu.mode;
 }
 
+/* BGPD and OBPD, $FF69 and $FF6B, reach the palette memory on a CGB in
+ * CGB mode, or while its boot ROM is mapped; after a boot into
+ * compatibility mode they read $FF and drop writes, as SameBoy takes "a
+ * broken Game & Watch Gallery 2 ROM on a real CGB" to show (memory.c:
+ * 701-702, 1674-1678; docs/research/phase-15.md, M5). That the PPU blocks
+ * them in mode 3 is step 6's. */
+static int palette_ports_live(const gb_core_t *gb)
+{
+    return gb_is_cgb(gb) && (gb_cgb_mode(gb) || gb->boot_rom_mapped);
+}
+
+/* A data port's write stores at the index's bits 5-0, and with the
+ * index's bit 7 set moves it on, its carry running into bit 6, which
+ * reads 1 anyway (memory.c:1680-1695). */
+static void palette_write(uint8_t *palettes, uint8_t *index, uint8_t value)
+{
+    palettes[*index & 0x3Fu] = value;
+    if (*index & 0x80u)
+        *index = (uint8_t)((*index + 1u) | 0x80u);
+}
+
 uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
 {
     const gb_ppu *p = &gb->ppu;
@@ -1695,6 +1897,11 @@ uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
         return gb_is_cgb(gb) ? (uint8_t)(p->bgpi | 0x40u) : 0xFFu;
     case 0x6A:
         return gb_is_cgb(gb) ? (uint8_t)(p->obpi | 0x40u) : 0xFFu;
+    case 0x69:
+        return palette_ports_live(gb) ? p->bg_palettes[p->bgpi & 0x3Fu] : 0xFFu;
+    case 0x6B:
+        return palette_ports_live(gb) ? p->obj_palettes[p->obpi & 0x3Fu]
+                                      : 0xFFu;
     default:
         return 0xFFu;
     }
@@ -1731,7 +1938,7 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
     if ((p->lcdc & LCDC_WIN_ON) && !(value & LCDC_WIN_ON) && p->window_fetching
         && !is_sgb(gb))
         p->no_insertion_glitch = 1u;
-    object_fetch_abort(p, value);
+    object_fetch_abort(gb, value);
     /* Turned on: a frame ends first, while LCDC still holds the old
      * value, if more than 10 lines' clocks have passed since the last
      * one (memory.c:1519-1524). */
@@ -1823,6 +2030,14 @@ void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
     case 0x6A:
         if (gb_is_cgb(gb))
             p->obpi = value;
+        break;
+    case 0x69:
+        if (palette_ports_live(gb))
+            palette_write(p->bg_palettes, &p->bgpi, value);
+        break;
+    case 0x6B:
+        if (palette_ports_live(gb))
+            palette_write(p->obj_palettes, &p->obpi, value);
         break;
     default:
         break; /* LY is read-only; DMA ($FF46) is rung 6's */
