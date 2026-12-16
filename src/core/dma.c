@@ -41,6 +41,12 @@ void gb_dma_reset(gb_core_t *gb)
     gb->dma.src = 0x0000u;
     gb->dma.phase = 0u;
     gb->dma.restarting = 0u;
+    gb->dma.hdma.src = 0x0000u;
+    gb->dma.hdma.dest = 0x0000u;
+    gb->dma.hdma.steps_left = 0u;
+    gb->dma.hdma.on = 0u;
+    gb->dma.hdma.on_hblank = 0u;
+    gb->dma.hdma.stall = 0u;
 }
 
 int gb_dma_active(const gb_core_t *gb)
@@ -163,4 +169,114 @@ int gb_dma_conflict(const gb_core_t *gb, uint16_t addr)
 int gb_dma_blocks_oam_read(const gb_core_t *gb)
 {
     return gb_dma_active(gb) && (gb->dma.dest != 0u || gb->dma.restarting);
+}
+
+/*
+ * The CGB's VRAM DMA (docs/research/phase-15.md, M10, D8; Pan Docs, "LCD
+ * VRAM DMA Transfers"). Every read and write is SameBoy's
+ * (read_high_memory, Core/memory.c:676-678; write_high_memory,
+ * :1703-1743, at commit ea667ad7). HDMA1-HDMA4 are write-only and set the
+ * source's and the destination's current address, bits 3-0 always 0,
+ * in CGB mode only; a source at $E000 or above reads as $F000 or above
+ * (memory.c:1708-1711). HDMA5 sets the length in blocks of 16 bytes and
+ * starts a general transfer (bit 7 clear) or arms an HBlank one (bit 7
+ * set); bit 7 clear while one is armed cancels it. It reads bit 7 clear
+ * while a transfer is on, and the blocks left minus one.
+ *
+ * Step 5 builds the general transfer, which the boot ROM starts. An
+ * armed HBlank transfer keeps its register's state, but its blocks run
+ * from step 10, with the transfers' conflicts with the CPU, the PPU and
+ * the OAM DMA (D17).
+ */
+uint8_t gb_hdma_read(const gb_core_t *gb)
+{
+    const gb_hdma *h = &gb->dma.hdma;
+
+    if (!gb_cgb_mode(gb))
+        return 0xFFu;
+    return (uint8_t)((h->on || h->on_hblank ? 0x00u : 0x80u)
+                     | ((h->steps_left - 1u) & 0x7Fu));
+}
+
+void gb_hdma_write(gb_core_t *gb, uint8_t reg, uint8_t value)
+{
+    gb_hdma *h = &gb->dma.hdma;
+    int cgb = gb_cgb_mode(gb);
+
+    switch (reg) {
+    case 0x51u:
+        if (cgb)
+            h->src = (uint16_t)((h->src & 0x00F0u) | (value << 8));
+        if (h->src >= 0xE000u)
+            h->src |= 0xF000u;
+        break;
+    case 0x52u:
+        if (cgb)
+            h->src = (uint16_t)((h->src & 0xFF00u) | (value & 0xF0u));
+        break;
+    case 0x53u:
+        if (cgb)
+            h->dest = (uint16_t)((h->dest & 0x00F0u) | (value << 8));
+        break;
+    case 0x54u:
+        if (cgb)
+            h->dest = (uint16_t)((h->dest & 0xFF00u) | (value & 0xF0u));
+        break;
+    default: /* HDMA5 */
+        if (!cgb)
+            break;
+        h->steps_left = (uint8_t)((value & 0x7Fu) + 1u);
+        if ((value & 0x80u) == 0u && h->on_hblank) {
+            h->on_hblank = 0u;
+            break;
+        }
+        h->on = (uint8_t)((value & 0x80u) == 0u);
+        h->on_hblank = (uint8_t)((value & 0x80u) != 0u);
+        break;
+    }
+}
+
+/* The byte the transfer reads at addr: ROM, cartridge RAM and WRAM
+ * answer, through the external bus as the OAM DMA's reads do; any other
+ * source, VRAM and $F000 and above, reads the data bus as it stands
+ * (GB_hdma_run, memory.c:1934-1941). */
+static uint8_t hdma_source(gb_core_t *gb, uint16_t addr)
+{
+    if (addr < 0x8000u || (addr & 0xE000u) == 0xA000u
+        || (addr & 0xE000u) == 0xC000u)
+        return source_read(gb, addr, gb->ppu_tick);
+    return gb_ext_bus_at(gb, gb->ppu_tick);
+}
+
+/* SameBoy's GB_hdma_run (memory.c:1919-1983), which GB_cpu_run calls
+ * right after an opcode's fetch while a transfer is on (sm83_cpu.c:
+ * 1704-1706): the CPU waits 2 T-cycles, then each byte is read, 2 more
+ * pass and it is written to the CPU's VRAM bank, bits 12-0 of the
+ * destination; after each block of 16 the transfer ends if no block is
+ * left, or if the destination wrapped to $0000. In single speed 2 more
+ * T-cycles end it, so n blocks hold the CPU 8n + 1 M-cycles (Pan Docs,
+ * "LCD VRAM DMA Transfers": 8 M-cycles a block). The bus runs that time
+ * with the fetch's own 4 T-cycles still owed, as SameBoy leaves them
+ * pending (gb_bus_stall). Double speed's 4 T-cycles a byte, with no
+ * last wait, are step 12's. */
+void gb_hdma_run(gb_core_t *gb)
+{
+    gb_hdma *h = &gb->dma.hdma;
+    uint16_t bank = (uint16_t)(gb->cgb.vram_bank * 0x2000u);
+
+    gb_bus_stall(gb, 2u);
+    while (h->on) {
+        uint8_t byte = hdma_source(gb, h->src);
+
+        h->src = (uint16_t)(h->src + 1u);
+        gb_bus_stall(gb, 2u);
+        gb->vram[bank + (h->dest & 0x1FFFu)] = byte;
+        h->dest = (uint16_t)(h->dest + 1u);
+        if ((h->dest & 0xFu) == 0u
+            && (--h->steps_left == 0u || h->dest == 0u)) {
+            h->on = 0u;
+            h->on_hblank = 0u;
+        }
+    }
+    gb_bus_stall(gb, 2u);
 }
