@@ -287,6 +287,21 @@ static void add_all(layout *l, const char *unit, const field *f, size_t n)
 
 #define ADD_ALL(l, unit, table) add_all(l, unit, table, GBT_COUNT(table))
 
+/* The CGB's system registers (state_cgb.c, D13, D23), a CGB model's
+ * only. */
+static const field cgb_fields[] = {
+    {"mode", 1u, 1u},      {"key0", 1u, 1u},          {"key1", 1u, 1u},
+    {"vram_bank", 1u, 1u}, {"svbk", 1u, 1u},          {"wram_bank", 1u, 1u},
+    {"opri", 1u, 1u},      {"priority_by_x", 1u, 1u}, {"rp", 1u, 1u},
+    {"ff72", 1u, 1u},      {"ff73", 1u, 1u},          {"ff74", 1u, 1u},
+    {"ff75", 1u, 1u},
+};
+
+static int is_cgb(gb_model m)
+{
+    return m >= GB_MODEL_CGB_E && m <= GB_MODEL_CGB_0;
+}
+
 /* The layout of gb's state, with the registers of its board's mapper. */
 static void layout_of(layout *l, const gb_core_t *gb)
 {
@@ -330,10 +345,18 @@ static void layout_of(layout *l, const gb_core_t *gb)
     ADD_ALL(l, "ppu", ppu_fields);
     ADD_ALL(l, "dma", dma_fields);
     ADD_ALL(l, "apu", apu_fields);
-    add(l, "core", "vram", 1u, sizeof gb->vram);
-    add(l, "core", "wram", 1u, sizeof gb->wram);
+    add(l, "core", "vram", 1u, 0x2000u); /* bank 0 */
+    add(l, "core", "wram", 1u, 0x2000u); /* banks 0 and 1 */
     add(l, "core", "oam", 1u, sizeof gb->oam);
     add(l, "core", "hram", 1u, sizeof gb->hram);
+    if (is_cgb(
+            (gb_model)gb->model)) { /* state_cgb.c, after every other block */
+        ADD_ALL(l, "cgb", cgb_fields);
+        add(l, "ppu", "bgpi", 1u, 1u);
+        add(l, "ppu", "obpi", 1u, 1u);
+        add(l, "cgb", "vram", 1u, sizeof gb->vram - 0x2000u);
+        add(l, "cgb", "wram", 1u, sizeof gb->wram - 0x2000u);
+    }
 }
 
 static const entry *find(const layout *l, const char *unit, const char *name)
@@ -413,7 +436,7 @@ static int same_state(const layout *l, const uint8_t *a, const uint8_t *b)
 typedef struct bench {
     gb_core_t *gb;
     uint8_t *rom;
-    uint8_t boot[GB_DMG_BOOT_ROM_SIZE];
+    uint8_t boot[GB_CGB_BOOT_ROM_SIZE];
 } bench;
 
 /* The model of the next bench: the DMG-B but in test_models. */
@@ -441,7 +464,11 @@ static bench *bench_titled(uint8_t type, uint8_t ram, const char *title,
         b->boot[i] = (uint8_t)(i * 7u + 3u);
     if (gb_init(memory, gb_core_size(), bench_model, &b->gb) != GB_OK
         || gb_load_rom(b->gb, b->rom, ROM_SIZE) != GB_OK
-        || (boot && gb_load_boot_rom(b->gb, b->boot, sizeof b->boot) != GB_OK))
+        || (boot
+            && gb_load_boot_rom(b->gb, b->boot,
+                                is_cgb(bench_model) ? GB_CGB_BOOT_ROM_SIZE
+                                                    : GB_DMG_BOOT_ROM_SIZE)
+                   != GB_OK))
         abort();
     gb_reset(b->gb);
     return b;
@@ -571,7 +598,8 @@ static void test_save_and_load(gbt_ctx *t)
  * flipped in turn (each byte of a memory's first 16), the state loaded,
  * and saved again: a field the load reads but does not store keeps the
  * core's old value and the two buffers differ (review of PR #159, S1). A
- * flip the load refuses (a value out of its range) is skipped. */
+ * flip the load refuses (a value out of its range) is skipped. On the
+ * DMG-B and on the CGB-E, whose state adds the CGB's blocks (D13, D23). */
 typedef struct board {
     const char *name, *title;
     uint8_t type, ram, mapper;
@@ -591,16 +619,22 @@ static const board boards[] = {
 
 static void test_every_field_stored(gbt_ctx *t)
 {
+    static const gb_model models[] = {GB_MODEL_DMG_B, GB_MODEL_CGB_E};
     size_t k;
 
-    for (k = 0; k < GBT_COUNT(boards); k++) {
-        const board *d = &boards[k];
-        bench *b =
-            bench_titled(d->type, d->ram, d->title, nops, sizeof nops, 0);
-        size_t size = gb_state_size(b->gb), i, j, stored = 0u, lost = 0u;
-        uint8_t *s, *flipped = malloc(size), *again = malloc(size);
+    for (k = 0; k < GBT_COUNT(boards) * GBT_COUNT(models); k++) {
+        const board *d = &boards[k % GBT_COUNT(boards)];
+        bench *b;
+        size_t size, i, j, stored = 0u, lost = 0u;
+        uint8_t *s, *flipped, *again;
         layout l;
 
+        bench_model = models[k / GBT_COUNT(boards)];
+        b = bench_titled(d->type, d->ram, d->title, nops, sizeof nops, 0);
+        bench_model = GB_MODEL_DMG_B;
+        size = gb_state_size(b->gb);
+        flipped = malloc(size);
+        again = malloc(size);
         if (flipped == NULL || again == NULL)
             abort();
         GBT_CHECK(t, b->gb->cart.mapper == d->mapper);
@@ -1215,6 +1249,107 @@ static void test_sgb_models(gbt_ctx *t)
     }
 }
 
+/* The CGB-E's state (docs/research/phase-15.md, D8, D13, D23; ROADMAP,
+ * phase 15 gate): the DMG's blocks, then the CGB's system registers, the
+ * palette indexes and the banks a DMG does not have, so the state is the
+ * DMG-B's plus those bytes. A load brings back the banks and what they
+ * hold; a bank SVBK or VBK cannot pick is refused, as is a state of
+ * another model either way. */
+static void test_cgb_state(gbt_ctx *t)
+{
+    bench *dmg = bench_new(0x00u, 0x00u, nops, sizeof nops, 0), *cgb;
+    size_t size;
+    layout l;
+    uint8_t *s, *bad;
+
+    bench_model = GB_MODEL_CGB_E;
+    cgb = bench_new(0x00u, 0x00u, nops, sizeof nops, 0);
+    bench_model = GB_MODEL_DMG_B;
+    size = gb_state_size(cgb->gb);
+    layout_of(&l, cgb->gb);
+    GBT_CHECK(t, l.size == size);
+    GBT_CHECK(t, size
+                     == gb_state_size(dmg->gb) + GBT_COUNT(cgb_fields) + 2u
+                            + 0x2000u + 0x6000u);
+
+    steps(cgb, 2000u);
+    cgb->gb->cgb.svbk = 0xFBu;
+    cgb->gb->cgb.wram_bank = 3u;
+    cgb->gb->cgb.vram_bank = 1u;
+    cgb->gb->wram[3u * 0x1000u + 0x123u] = 0x5Au;
+    cgb->gb->vram[0x2000u + 0x456u] = 0xA5u;
+    cgb->gb->ppu.bgpi = 0xBFu;
+    s = save(cgb);
+    GBT_CHECK(t, s[find(&l, "header", "model")->offset] == GB_MODEL_CGB_E);
+    GBT_CHECK(t, s[find(&l, "cgb", "svbk")->offset] == 0xFBu);
+    GBT_CHECK(t, s[find(&l, "ppu", "bgpi")->offset] == 0xBFu);
+    GBT_CHECK(t, gbt_scramble_core(cgb->gb, 0x3Cu) == 1);
+    GBT_CHECK(t, gb_load_state(cgb->gb, s, size) == GB_OK);
+    GBT_CHECK(t, gb_peek(cgb->gb, 0xD123u) == 0x5Au);
+    GBT_CHECK(t, gb_peek(cgb->gb, 0x8456u) == 0xA5u);
+    GBT_CHECK(t, cgb->gb->ppu.bgpi == 0xBFu);
+
+    bad = malloc(size);
+    if (bad == NULL)
+        abort();
+    memcpy(bad, s, size); /* a bank SVBK does not pick */
+    bad[find(&l, "cgb", "wram_bank")->offset] = 2u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size);
+    bad[find(&l, "cgb", "wram_bank")->offset] = 0u;
+    bad[find(&l, "cgb", "svbk")->offset] = 0xF8u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* SVBK's bits 7-3 read as written */
+    bad[find(&l, "cgb", "svbk")->offset] = 0x03u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size);
+    bad[find(&l, "cgb", "vram_bank")->offset] = 2u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size);
+    bad[find(&l, "cgb", "mode")->offset] = 2u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size);
+    bad[find(&l, "cgb", "key1")->offset] = 2u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* FF75 holds bits 6-4 only */
+    bad[find(&l, "cgb", "ff75")->offset] = 0x01u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size);
+    bad[find(&l, "cgb", "opri")->offset] = 2u;
+    check_refused(t, cgb, bad, size);
+    free(bad);
+
+    /* A DMG's state holds no bank, yet a load into a scrambled core
+     * gives it its fixed ones: WRAM bank 1 at $D000, VRAM bank 0. */
+    dmg->gb->wram[0x1000u] = 0x77u;
+    dmg->gb->vram[0x0000u] = 0x66u;
+    {
+        uint8_t *d = save(dmg);
+
+        GBT_CHECK(t, gbt_scramble_core(dmg->gb, 0x5Au) == 1);
+        GBT_CHECK(t,
+                  gb_load_state(dmg->gb, d, gb_state_size(dmg->gb)) == GB_OK);
+        GBT_CHECK(t, gb_peek(dmg->gb, 0xD000u) == 0x77u);
+        GBT_CHECK(t, gb_peek(dmg->gb, 0x8000u) == 0x66u);
+        GBT_CHECK(t, dmg->gb->cgb.priority_by_x == 1u);
+        free(d);
+    }
+
+    /* Another model's state, at its own length or at this one's. */
+    {
+        uint8_t *d = save(dmg);
+        size_t n = gb_state_size(dmg->gb);
+
+        check_refused(t, cgb, d, n);
+        check_refused(t, dmg, s, size);
+        check_refused(t, dmg, s, n);
+        free(d);
+    }
+    free(s);
+    bench_free(cgb);
+    bench_free(dmg);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -1232,6 +1367,7 @@ int main(void)
         {"cuts_in_stop", test_cuts_in_stop},
         {"models", test_models},
         {"the SGB's models", test_sgb_models},
+        {"the CGB-E's state", test_cgb_state},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

@@ -39,4 +39,12 @@ uint8_t gb_ext_bus_at(const gb_core_t *gb, uint64_t tick);
 void gb_ext_bus_drive(gb_core_t *gb, uint16_t addr, uint8_t value,
                       uint64_t tick);
 
+/* The banked memories (bus.c; docs/research/phase-15.md, M3): whether the
+ * boot ROM answers at addr, and the index in the core's VRAM of addr in
+ * $8000-$9FFF and in its WRAM of addr in $C000-$FDFF, through the banks
+ * VBK and SVBK pick (cgb.h). */
+int gb_boot_rom_at(const gb_core_t *gb, uint16_t addr);
+uint16_t gb_vram_index(const gb_core_t *gb, uint16_t addr);
+uint16_t gb_wram_index(const gb_core_t *gb, uint16_t addr);
+
 #endif /* GB_CORE_BUS_H */

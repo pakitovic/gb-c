@@ -170,6 +170,10 @@ void gbsc_sameboy_load_battery(gbsc_sameboy *s, const uint8_t *buffer,
 /* What SameBoy's CPU would read at addr now (GB_safe_read_memory). */
 uint8_t gbsc_sameboy_peek(gbsc_sameboy *s, uint16_t addr);
 
+/* SameBoy's WRAM, every bank: byte index of gb->ram (ram_size bytes, 8 KiB
+ * on a DMG and 32 KiB on a CGB, Core/gb.c), or $FF past its end. */
+uint8_t gbsc_sameboy_wram(const gbsc_sameboy *s, size_t index);
+
 /* At the handoff, also capture SameBoy's APU state into post_boot.apu,
  * caught up to that point as an APU register read would catch it up
  * (GB_apu_run(gb, true), Core/apu.c). Only for the dump: catching up

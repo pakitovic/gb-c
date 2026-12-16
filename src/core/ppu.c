@@ -1556,11 +1556,45 @@ uint8_t gb_ppu_oam_row(const gb_core_t *gb)
  * (GB_reset_internal, gb.c:1716) and sets those two (gb.c:1781-1783).
  * With the LCD off the PPU sits at line 0, dot 0, as GB_lcd_off() leaves
  * it, until the boot ROM turns it on (M9, M11). */
-static void power_on(gb_ppu *p)
+/* The CGB-E's boot ROM hands over in the vertical blank too, at a place
+ * that depends on the mode it chose (D9): line 144, dot 171, in CGB mode,
+ * and line 148, dot 359, in compatibility mode, where SameBoy's
+ * GB_MODEL_CGB_E stands at the $0100 fetch after cgbE_boot.bin with a
+ * cartridge whose title no lookup of the boot ROM's runs on (measured at
+ * commit ea667ad7: display state 13, the line's last wait, with 568 and
+ * 192 ticks left, so 285 and 97 dots; tests/sameboy-compare/
+ * post-boot-cgbe-*.txt read LY $90 and $94, STAT $81). Its palette
+ * indexes are the boot ROM's last writes, and the objects' palettes 0
+ * (docs/research/phase-15.md, M4, D9). A title the boot ROM looks up
+ * hands over later; without a boot ROM the core holds no table of
+ * titles (D19), so it keeps this place. */
+#define POST_BOOT_CGB_LINE     144u
+#define POST_BOOT_CGB_DOT      171u
+#define POST_BOOT_CGB_DMG_LINE 148u
+#define POST_BOOT_CGB_DMG_DOT  359u
+
+static void post_boot_cgb(gb_core_t *gb)
 {
+    gb_ppu *p = &gb->ppu;
+    int mode = gb_cgb_boot_path(gb);
+    uint8_t line =
+        (uint8_t)(mode ? POST_BOOT_CGB_LINE : POST_BOOT_CGB_DMG_LINE);
+
+    p->line = line;
+    p->dot = (uint16_t)(mode ? POST_BOOT_CGB_DOT : POST_BOOT_CGB_DMG_DOT);
+    p->ly = line;
+    p->ly_cmp = line;
+    p->bgpi = mode ? 0xC0u : 0x88u;
+    p->obpi = mode ? 0x81u : 0x90u;
+}
+
+static void power_on(gb_ppu *p, int cgb)
+{
+    uint8_t obp = cgb ? 0x00u : 0xFFu;
+
     memset(p, 0, sizeof *p);
-    p->obp0 = 0xFFu;
-    p->obp1 = 0xFFu;
+    p->obp0 = obp;
+    p->obp1 = obp;
     p->ly_cmp_valid = 1u;
     p->irq_mode = PPU_IRQ_NONE;
     p->window_y = 0xFFu;
@@ -1573,7 +1607,7 @@ void gb_ppu_reset(gb_core_t *gb, int power_on_state)
     /* Every internal latch starts clear, as SameBoy's GB_reset() clears
      * its whole PPU state (gb.c:1716); the boot ROM's exit state is then
      * written over it. */
-    power_on(p);
+    power_on(p, gb_is_cgb(gb));
     if (power_on_state)
         return;
     p->lcdc = 0x91u;
@@ -1582,8 +1616,6 @@ void gb_ppu_reset(gb_core_t *gb, int power_on_state)
     p->scx = 0x00u;
     p->lyc = 0x00u;
     p->bgp = 0xFCu;
-    p->obp0 = 0xFFu;
-    p->obp1 = 0xFFu;
     p->wy = 0x00u;
     p->wx = 0x00u;
     p->frame_ended = 0u;
@@ -1604,7 +1636,9 @@ void gb_ppu_reset(gb_core_t *gb, int power_on_state)
     p->wy_check_in = 0u;
     p->window_y = 0xFFu; /* line 143 started it over */
     p->wx_triggered = 0u;
-    if (gb->model == GB_MODEL_DMG_0) {
+    if (gb_is_cgb(gb)) {
+        post_boot_cgb(gb);
+    } else if (gb->model == GB_MODEL_DMG_0) {
         p->line = POST_BOOT_LINE_DMG_0;
         p->dot = POST_BOOT_DOT_DMG_0;
         p->ly = POST_BOOT_LINE_DMG_0;
@@ -1656,6 +1690,11 @@ uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
         return p->wy;
     case 0x4B:
         return p->wx;
+    case 0x68: /* BGPI, OBPI: bit 6 reads 1, on any CGB (SameBoy
+                * read_high_memory, memory.c:691-698) */
+        return gb_is_cgb(gb) ? (uint8_t)(p->bgpi | 0x40u) : 0xFFu;
+    case 0x6A:
+        return gb_is_cgb(gb) ? (uint8_t)(p->obpi | 0x40u) : 0xFFu;
     default:
         return 0xFFu;
     }
@@ -1776,6 +1815,14 @@ void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
         break;
     case 0x4B:
         p->wx = value;
+        break;
+    case 0x68: /* BGPI, OBPI: written on any CGB (memory.c:1664-1670) */
+        if (gb_is_cgb(gb))
+            p->bgpi = value;
+        break;
+    case 0x6A:
+        if (gb_is_cgb(gb))
+            p->obpi = value;
         break;
     default:
         break; /* LY is read-only; DMA ($FF46) is rung 6's */

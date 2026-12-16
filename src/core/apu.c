@@ -262,12 +262,39 @@ static void clear_state(gb_apu *apu)
     apu->lf_div = 0u;
 }
 
+/* The CGB-E's boot ROM plays the chime too and hands over sooner
+ * (tests/sameboy-compare/post-boot-cgbe-*.txt, SameBoy's dumps after
+ * cgbE_boot.bin; docs/research/phase-15.md, D9): the counts that run with
+ * time stand elsewhere, a few APU cycles apart in its two modes. It
+ * leaves wave RAM $00, $FF, ... (CH3 never plays), which its power-on
+ * does not draw (gb.c, power_on_ram()). */
+static void post_boot_cgb(gb_core_t *gb)
+{
+    gb_apu *apu = &gb->apu;
+    gb_apu_square *ch1 = &apu->square[0];
+    int mode = gb_cgb_boot_path(gb);
+    unsigned i;
+
+    apu->div_divider = mode ? 0x38u : 0x39u;
+    apu->sweep_countdown = 0u;
+    ch1->countdown = mode ? 0x49u : 0x4Fu;
+    ch1->index = 6u;
+    ch1->duty_output = 1u;
+    ch1->env.countdown = 2u;
+    apu->square[1].env.countdown = 1u;
+    apu->noise.env.countdown = 1u;
+    apu->noise.alignment = mode ? 0x16u : 0x04u;
+    for (i = 0; i < 16u; i++)
+        apu->regs[WAVE + i] = (i & 1u) ? 0xFFu : 0x00u;
+}
+
 void gb_apu_reset(gb_core_t *gb, int power_on)
 {
     gb_apu *apu = &gb->apu;
 
-    /* Wave RAM is power_on_ram()'s (gb.c), drawn after this. */
-    memset(apu->regs, 0, WAVE);
+    /* Wave RAM is power_on_ram()'s (gb.c), drawn after this, but on a
+     * CGB, where nothing draws it (post_boot_cgb()). */
+    memset(apu->regs, 0, gb_is_cgb(gb) ? sizeof apu->regs : WAVE);
     clear_state(apu);
     apu->cycles = 0u;
     apu->clock = gb_clock_count(gb);
@@ -339,6 +366,8 @@ void gb_apu_reset(gb_core_t *gb, int power_on)
             ch1->clock_active = 0u;
             apu->noise.alignment = 0xF8u;
         }
+        if (gb_is_cgb(gb))
+            post_boot_cgb(gb);
     }
     gb_apu_report_all(gb);
 }
@@ -1391,6 +1420,24 @@ static void write_nr43(gb_core_t *gb, uint8_t value)
 static unsigned channel_of(uint8_t off)
 {
     return off / 5u;
+}
+
+/* PCM12 and PCM34, $FF76 and $FF77, on any CGB: each channel's digital
+ * output, the level its DAC was last fed, 0 while the channel is off; the
+ * lower-numbered channel in bits 3-0 (Pan Docs, "Undocumented registers";
+ * SameBoy read_high_memory, memory.c:637-646). The CGB-C's and older
+ * models' mask comes with step 17 (docs/research/phase-15.md, M11). */
+uint8_t gb_apu_pcm(const gb_core_t *gb, uint8_t reg)
+{
+    const gb_apu *apu = &gb->apu;
+    unsigned low = reg == 0x76u ? 0u : 2u;
+    unsigned high = reg == 0x76u ? 1u : 3u;
+
+    if (!gb_is_cgb(gb))
+        return 0xFFu;
+    return (
+        uint8_t)((apu->active[high] ? (unsigned)apu->samples[high] << 4 : 0u)
+                 | (apu->active[low] ? (unsigned)apu->samples[low] : 0u));
 }
 
 uint8_t gb_apu_read(const gb_core_t *gb, uint8_t reg)

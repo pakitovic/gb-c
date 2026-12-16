@@ -64,8 +64,10 @@
 # Phase 15 starts the same way with its five (phase-15.md, D3, D17, first
 # step): each is a name the tools and the lists take and gb_init()
 # refuses, until the step that implements it lands it: the third for the
-# CGB-E, the sixteenth to the eighteenth for the others.
-set(GB_ROM_PENDING_MODELS cgb-0 cgb-b cgb-c cgb-d cgb-e)
+# CGB-E, the sixteenth to the eighteenth for the others. The third step
+# landed the CGB-E, whose tests that wait for a later step are named in
+# pending.cmake.
+set(GB_ROM_PENDING_MODELS cgb-0 cgb-b cgb-c cgb-d)
 
 # GB_ROM_MODEL_HELD_OUT: the <name>@<model> registrations that are
 # held-out instead of gate (phase-12.md, D24), disabled until the phase

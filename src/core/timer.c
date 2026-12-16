@@ -98,6 +98,14 @@ static void sample_input(gb_timer *t)
  * docs/research/phase-13.md, D5). */
 #define POST_BOOT_COUNTER_SGB 0xD844u
 
+/* The CGB-E's boot ROM hands over sooner, at $1EA0 in CGB mode and $267C
+ * in compatibility mode (tests/sameboy-compare/post-boot-cgbe-*.txt,
+ * SameBoy's dumps after cgbE_boot.bin; docs/research/phase-15.md, D9),
+ * for a title it looks nothing up for: a lookup hands over later, which
+ * the core, with no table of titles (D19), does not follow. */
+#define POST_BOOT_COUNTER_CGB     0x1EA0u
+#define POST_BOOT_COUNTER_CGB_DMG 0x267Cu
+
 /* At power-on SameBoy starts the counter at 8 on every model
  * (GB_set_internal_div_counter(gb, 8), gb.c:1768); no hardware source
  * gives it, so it is SameBoy's value, kept because the official boot ROM
@@ -110,6 +118,9 @@ void gb_timer_reset(gb_core_t *gb, int power_on)
 
     if (power_on)
         t->counter = POWER_ON_COUNTER;
+    else if (gb_is_cgb(gb))
+        t->counter = gb_cgb_boot_path(gb) ? POST_BOOT_COUNTER_CGB
+                                          : POST_BOOT_COUNTER_CGB_DMG;
     else if (gb->model == GB_MODEL_DMG_0)
         t->counter = POST_BOOT_COUNTER_DMG_0;
     else if (gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL

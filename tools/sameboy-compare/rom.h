@@ -19,7 +19,10 @@ typedef enum gbsc_rom_kind {
      * clear (Pan Docs, "Power Up Sequence"). */
     GBSC_ROM_CHECKSUM_ZERO = 1,
     /* The header checksum is not $00: H and C are left set. */
-    GBSC_ROM_CHECKSUM_NONZERO = 2
+    GBSC_ROM_CHECKSUM_NONZERO = 2,
+    /* The non-zero checksum's ROM with the CGB flag ($0143) $80: a CGB
+     * runs it in CGB mode (Pan Docs, "CGB flag"; phase-15.md, D9). */
+    GBSC_ROM_CGB = 3
 } gbsc_rom_kind;
 
 /* Writes the ROM of the given kind into rom (GBSC_ROM_SIZE bytes). */

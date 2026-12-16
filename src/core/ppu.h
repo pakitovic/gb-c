@@ -19,6 +19,10 @@ typedef struct gb_ppu {
     uint8_t lyc;
     uint8_t bgp, obp0, obp1;
     uint8_t wy, wx;
+    /* BGPI and OBPI, $FF68 and $FF6A, as written: the CGB's palette
+     * indexes (docs/research/phase-15.md, M4, M5). Their data ports and
+     * the palettes are step 4's. */
+    uint8_t bgpi, obpi;
 
     uint8_t line;       /* 0-153 */
     uint16_t dot;       /* 0-456 into the line */

@@ -952,6 +952,11 @@ uint8_t gbsc_sameboy_peek(gbsc_sameboy *s, uint16_t addr)
     return GB_safe_read_memory(&s->gb, addr);
 }
 
+uint8_t gbsc_sameboy_wram(const gbsc_sameboy *s, size_t index)
+{
+    return index < s->gb.ram_size ? s->gb.ram[index] : 0xFFu;
+}
+
 const gbsc_post_boot *gbsc_sameboy_post_boot(const gbsc_sameboy *s)
 {
     return s->handed_off ? &s->post_boot : NULL;

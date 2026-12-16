@@ -60,7 +60,7 @@
  * PREFIX-sameboy.ppm and PREFIX-gb-c.ppm, to see where a script has
  * taken a game.
  *
- * KIND is checksum-zero or checksum-nonzero (rom.h), a PPU ROM's
+ * KIND is checksum-zero, checksum-nonzero or cgb (rom.h), a PPU ROM's
  * name (ppu_rom.h), a dispatch ROM's (dispatch_rom.h), an OAM DMA
  * ROM's (dma_rom.h), an OAM DMA against the PPU ROM's (dma_ppu_rom.h), an
  * OAM corruption bug ROM's (oam_bug_rom.h), a joypad ROM's
@@ -242,7 +242,7 @@ static void usage(void)
           "every command but make-rom: "
           "[--model dmg-a|dmg-b|mgb|mgl|sgb|sgb-ntsc|sgb-pal|sgb2|cgb-0|cgb-a"
           "|cgb-b|cgb-c|cgb-d|cgb-e], with that model's boot ROM\n"
-          "KIND: checksum-zero, checksum-nonzero or a PPU ROM "
+          "KIND: checksum-zero, checksum-nonzero, cgb or a PPU ROM "
           "(window-sweep-8, objects-tall, ...)\n",
           stderr);
 }
@@ -345,6 +345,10 @@ static int parse_kind(const char *text, gbsc_rom_kind *kind)
     }
     if (strcmp(text, "checksum-nonzero") == 0) {
         *kind = GBSC_ROM_CHECKSUM_NONZERO;
+        return 0;
+    }
+    if (strcmp(text, "cgb") == 0) {
+        *kind = GBSC_ROM_CGB;
         return 0;
     }
     fprintf(stderr, "sameboy-compare: unknown synthetic ROM '%s'\n", text);

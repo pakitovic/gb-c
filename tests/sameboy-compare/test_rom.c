@@ -92,6 +92,25 @@ static void test_checksum_nonzero(gbt_ctx *t)
     GBT_CHECK(t, rom[0x014D] != 0x00u);
 }
 
+/* The CGB-mode ROM: the non-zero checksum's but for the CGB flag, $80
+ * (Pan Docs, "CGB flag"), with the checksum that flag makes. */
+static void test_cgb(gbt_ctx *t)
+{
+    static uint8_t rom[GBSC_ROM_SIZE], dmg[GBSC_ROM_SIZE];
+    size_t i, differing = 0u;
+
+    gbsc_make_rom(rom, GBSC_ROM_CGB);
+    gbsc_make_rom(dmg, GBSC_ROM_CHECKSUM_NONZERO);
+    GBT_CHECK(t, rom[0x0143] == 0x80u);
+    GBT_CHECK(t, rom[0x014D] == header_checksum(rom));
+    GBT_CHECK(t, ((unsigned)rom[0x014E] << 8 | rom[0x014F])
+                     == global_checksum(rom));
+    for (i = 0; i < GBSC_ROM_SIZE; i++)
+        if (i != 0x0143u && i != 0x014Du && i != 0x014Eu && i != 0x014Fu)
+            differing += rom[i] != dmg[i];
+    GBT_CHECK(t, differing == 0u);
+}
+
 /* Deterministic: the same call gives the same bytes. */
 static void test_deterministic(gbt_ctx *t)
 {
@@ -537,6 +556,7 @@ int main(void)
     static const gbt_case cases[] = {
         {"checksum_zero", test_checksum_zero},
         {"checksum_nonzero", test_checksum_nonzero},
+        {"cgb", test_cgb},
         {"deterministic", test_deterministic},
         {"ppu_roms", test_ppu_roms},
         {"dispatch_roms", test_dispatch_roms},

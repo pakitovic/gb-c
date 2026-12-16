@@ -62,8 +62,13 @@ extern "C" {
 #define GB_LINES_PER_FRAME  UINT32_C(154)
 #define GB_CLOCKS_PER_FRAME (GB_CLOCKS_PER_LINE * GB_LINES_PER_FRAME)
 
-/* Size of the DMG boot ROM in bytes (Pan Docs, "Power Up Sequence"). */
+/* Size of the DMG boot ROM in bytes (Pan Docs, "Power Up Sequence"), the
+ * MGB's and the SGB's included. */
 #define GB_DMG_BOOT_ROM_SIZE 256u
+/* Size of the CGB boot ROM in bytes: mapped at $0000-$00FF and
+ * $0200-$08FF, with the cartridge's header between them (Pan Docs, "Power
+ * Up Sequence", "Size"; docs/research/phase-15.md, M3, D9). */
+#define GB_CGB_BOOT_ROM_SIZE 2304u
 
 /* --- Status codes --------------------------------------------------------- */
 
@@ -99,9 +104,10 @@ typedef enum gb_status {
  * The Game Boy Color is five models, told apart by what a test can see
  * (docs/research/phase-15.md, "The models", D3): the CGB-E, the reference;
  * the CGB-D; the CGB-C; the CGB-B, with GB_MODEL_CGB_A a name for it; and
- * the CGB-0, the B with its own boot ROM. They have a name here and no
- * core yet: gb_init() answers GB_ERR_UNSUPPORTED for each until the step
- * of phase 15 that implements it lands (phase-15.md, D17). */
+ * the CGB-0, the B with its own boot ROM. gb_init() runs the CGB-E from
+ * phase 15's third step on, and answers GB_ERR_UNSUPPORTED for each of
+ * the others until the step that implements it lands (phase-15.md,
+ * D17). */
 typedef enum gb_model {
     GB_MODEL_DMG_B = 1, /* DMG, CPU revision B */
     GB_MODEL_DMG_A = GB_MODEL_DMG_B,
@@ -324,7 +330,9 @@ void gb_reset(gb_core_t *gb);
  * stay valid too. */
 gb_status gb_load_rom(gb_core_t *gb, const uint8_t *rom, size_t size);
 
-/* Copies the boot ROM into the core (it is small). NULL removes it. */
+/* Copies the boot ROM into the core (it is small). NULL removes it. Its
+ * size is the model's: GB_CGB_BOOT_ROM_SIZE on a CGB model,
+ * GB_DMG_BOOT_ROM_SIZE on every other; any other size is GB_ERR_BAD_ROM. */
 gb_status gb_load_boot_rom(gb_core_t *gb, const uint8_t *boot_rom, size_t size);
 
 /* Replaces every callback at once. NULL clears them all. */

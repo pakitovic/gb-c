@@ -34,7 +34,9 @@
 
 void gb_dma_reset(gb_core_t *gb)
 {
-    gb->dma.reg = 0xFFu; /* SameBoy GB_reset, gb.c:1783: DMG powers on $FF */
+    /* SameBoy GB_reset, gb.c:1780-1783: $FF on a DMG, $00 on a CGB, which
+     * the CGB's boot ROM leaves (docs/research/phase-15.md, D9) */
+    gb->dma.reg = gb_is_cgb(gb) ? 0x00u : 0xFFu;
     gb->dma.dest = DEST_IDLE;
     gb->dma.src = 0x0000u;
     gb->dma.phase = 0u;
@@ -82,14 +84,17 @@ static uint8_t source_read(gb_core_t *gb, uint16_t addr, uint64_t tick)
         addr = (uint16_t)(addr & ~0x2000u);
     if (!gb_bus_answers(gb, addr))
         return gb_ext_bus_at(gb, tick);
-    if (addr < GB_DMG_BOOT_ROM_SIZE && gb->boot_rom_mapped)
+    if (gb_boot_rom_at(gb, addr))
+        /* gb_boot_rom_at() keeps addr below GB_CGB_BOOT_ROM_SIZE, in bus.c,
+         * which the analyser does not read from here. */
+        /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound) */
         value = gb->boot_rom[addr];
     else if (addr < 0x8000u || (addr >= 0xA000u && addr < 0xC000u))
         value = gb_cart_read(&gb->cart, addr);
     else if (addr < 0xA000u)
-        value = gb->vram[addr - 0x8000u];
+        value = gb->vram[gb_vram_index(gb, addr)];
     else
-        value = gb->wram[addr & 0x1FFFu];
+        value = gb->wram[gb_wram_index(gb, addr)];
     gb_ext_bus_drive(gb, addr, value, tick);
     return value;
 }

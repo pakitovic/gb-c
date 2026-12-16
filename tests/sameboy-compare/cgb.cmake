@@ -9,21 +9,19 @@
 #     non-zero header checksum, as phases 4, 12 and 13 did for theirs;
 #   - Blargg's cpu_instrs from the $0100 handoff;
 #   - the picture, compared as 15-bit colours (D10;
-#     tools/sameboy-compare/colour.h), on cgb-acid2.
+#     tools/sameboy-compare/colour.h), on cgb-acid2;
+#   - the power-on RAM and the two post-boot dumps (third step).
 #
 # The rest of the gate comes with the step that builds its mechanism (D17):
-# the power-on RAM and the post-boot dumps with the third, the boot ROM
-# with a CGB cartridge with the fifth, the synthetic sweeps of each
-# register with theirs.
+# the boot ROM with a CGB cartridge with the fifth, the synthetic sweeps
+# of each register with theirs.
 #
-# Every one is pending while the core refuses the model
-# (tests/roms/models.cmake, GB_ROM_PENDING_MODELS): it passes only on the
-# tool's report of that refusal (GB_MODEL_REFUSED), so a usage error or a
-# crash stays red. The step that lands the model in the core empties
-# gb_sc_cgb_pending or gives each test left in it the first difference it
-# must report. The instruction and frame counts are the DMG-B's budgets
-# and are measured against SameBoy then. A missing ROM or boot ROM exits
-# 77 (skipped).
+# Every one was pending while the core refused the model
+# (tests/roms/models.cmake, GB_ROM_PENDING_MODELS), passing only on the
+# tool's report of that refusal (GB_MODEL_REFUSED). The third step landed
+# the model and gave each test left in gb_sc_cgb_pending the first
+# difference it must report (below). The instruction and frame counts are
+# the DMG-B's budgets. A missing ROM or boot ROM exits 77 (skipped).
 #
 # Included twice by CMakeLists.txt: with SameBoy built, and with
 # gb_sc_cgb_missing set when it was not downloaded, where every test is
@@ -53,6 +51,30 @@ gb_rom_source_status(cgbe-boot-rom gb_sc_cgb_boot_dir gb_sc_cgb_boot_status)
 set(gb_sc_cgb_boot_rom "${gb_sc_cgb_boot_dir}/cgbE_boot.bin")
 set(gb_sc_cgb_args --model cgb-e --boot-rom "${gb_sc_cgb_boot_rom}")
 
+# The power-on RAM, every WRAM bank (D8), and the two committed post-boot
+# dumps, regenerated and compared as the DMG-B's are (check_dump.cmake):
+# compatibility mode, on the checksum-zero ROM, and CGB mode, on the ROM
+# whose CGB flag is $80 (D9); test_post_boot holds gb_reset() to them.
+gb_sc_cgb_test(cgb-e sameboy_power_on_ram "1/1 cases passed"
+  test_power_on_ram "${gb_sc_cgb_boot_rom}" cgb-e)
+foreach(mode dmg cgb)
+  if(mode STREQUAL "dmg")
+    set(kind checksum-zero)
+  else()
+    set(kind cgb)
+  endif()
+  gb_sc_cgb_test(cgb-e sameboy_post_boot_cgbe_${mode} "identical to"
+    "${CMAKE_COMMAND}" "-DTOOL=$<TARGET_FILE:sameboy-compare>"
+    -DSB_MODEL=cgb-e "-DBOOT_ROM=${gb_sc_cgb_boot_rom}" -DKIND=${kind}
+    "-DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/post-boot-cgbe-${mode}.txt"
+    "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/post-boot-cgbe-${mode}.txt"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/check_dump.cmake")
+  if(NOT gb_sc_cgb_missing)
+    set_tests_properties(sameboy_post_boot_cgbe_${mode}@cgb-e PROPERTIES
+      SKIP_REGULAR_EXPRESSION "skipped")
+  endif()
+endforeach()
+
 foreach(kind zero nonzero)
   gb_sc_cgb_test(cgb-e sameboy_compare_cgb-e_boot_rom_checksum_${kind}
     "^no divergence in 2300000 instructions"
@@ -70,11 +92,36 @@ gb_sc_cgb_test(cgb-e sameboy_frames_cgb-acid2
   --rom "${gb_sc_roms_dir}/cgb-acid2/cgb-acid2.gbc" --frames 450
   ${gb_sc_cgb_args})
 
-set(gb_sc_cgb_pending ${gb_sc_cgb_tests})
+# The third step landed the CGB-E (D17). What stays pending is each
+# comparison that reaches a mechanism of a later step, held to the first
+# difference it reports now, so that anything else turns it red:
+#
+#   - the boot ROM from $0000 starts a general transfer at $020C (HDMA5,
+#     $FF55), where SameBoy stalls the CPU for 612 clocks (steps 5 and
+#     10);
+#   - cpu_instrs writes KEY1 and runs STOP, the speed switch (step 12):
+#     SameBoy runs on, gb-c's CPU stops.
+#
+# cgb-acid2 is disabled instead until step 4: its first frame, with the
+# LCD off, already differs (SameBoy draws white, $7FFF, gb-c
+# GB_PIXEL_LCD_OFF), and the tool stops there, so a first difference
+# would hold nothing of the picture (review of PR #263, N1).
+set(gb_sc_cgb_pending
+  "sameboy_compare_cgb-e_boot_rom_checksum_zero@cgb-e|^divergence at entry 1140495: CY"
+  "sameboy_compare_cgb-e_boot_rom_checksum_nonzero@cgb-e|^divergence at entry 1140495: CY"
+  "sameboy_compare_cpu_instrs@cgb-e|^divergence at entry 1668686: missing")
 if(NOT gb_sc_cgb_missing)
-  foreach(test IN LISTS gb_sc_cgb_pending)
+  set_tests_properties(sameboy_frames_cgb-acid2@cgb-e PROPERTIES
+    DISABLED TRUE)
+endif()
+if(NOT gb_sc_cgb_missing)
+  foreach(entry IN LISTS gb_sc_cgb_pending)
+    string(FIND "${entry}" "|" bar)
+    string(SUBSTRING "${entry}" 0 ${bar} test)
+    math(EXPR bar "${bar} + 1")
+    string(SUBSTRING "${entry}" ${bar} -1 first)
     set_property(TEST ${test} APPEND PROPERTY LABELS pending)
     set_tests_properties(${test} PROPERTIES
-      PASS_REGULAR_EXPRESSION "${GB_MODEL_REFUSED}")
+      PASS_REGULAR_EXPRESSION "${first}")
   endforeach()
 endif()

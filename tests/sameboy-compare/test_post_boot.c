@@ -181,6 +181,12 @@ static const uint8_t compared_io[] = {
     0x4Bu  /* WX */
 };
 
+/* The CGB's: KEY0 (never read back), KEY1, VBK, RP, BGPI, OBPI, OPRI,
+ * SVBK, $FF72-$FF75, PCM12 and PCM34 (phase-15.md, M3, M4). */
+static const uint8_t cgb_io[] = {0x4Cu, 0x4Du, 0x4Fu, 0x56u, 0x68u,
+                                 0x6Au, 0x6Cu, 0x70u, 0x72u, 0x73u,
+                                 0x74u, 0x75u, 0x76u, 0x77u};
+
 static void check_against(gbt_ctx *t, gb_model model, gbsc_rom_kind kind,
                           const char *file)
 {
@@ -228,6 +234,15 @@ static void check_against(gbt_ctx *t, gb_model model, gbsc_rom_kind kind,
         if (!GBT_CHECK(t, gb_peek(b->gb, addr) == want.io[i]))
             fprintf(stderr, "  $%04X: gb-c $%02X, dump $%02X\n", (unsigned)addr,
                     (unsigned)gb_peek(b->gb, addr), want.io[i]);
+    }
+    /* The CGB's registers (docs/research/phase-15.md, step 3), but for
+     * the palettes' data (step 4) and HDMA (step 10). */
+    for (i = 0; gb_is_cgb(b->gb) && i < sizeof cgb_io; i++) {
+        uint16_t addr = (uint16_t)(0xFF00u | cgb_io[i]);
+
+        if (!GBT_CHECK(t, gb_peek(b->gb, addr) == want.io[cgb_io[i]]))
+            fprintf(stderr, "  $%04X: gb-c $%02X, dump $%02X\n", (unsigned)addr,
+                    (unsigned)gb_peek(b->gb, addr), want.io[cgb_io[i]]);
     }
     GBT_CHECK(t, gb_peek(b->gb, 0xFFFFu) == want.ie);
     /* JOYP's select lines, bits 5-4: low after a DMG's boot ROM, which
@@ -331,6 +346,83 @@ static void test_checksum_low_nibble_zero(gbt_ctx *t)
     bench_free(b);
 }
 
+/* The CGB-E's are SameBoy's after cgbE_boot.bin (docs/research/
+ * phase-15.md, D9): one in compatibility mode, the header's CGB flag
+ * $00, whatever the checksum, and one in CGB mode, the flag $80. */
+static void test_cgb_e(gbt_ctx *t)
+{
+    check_against(t, GB_MODEL_CGB_E, GBSC_ROM_CHECKSUM_ZERO,
+                  GB_POST_BOOT_DIR "/post-boot-cgbe-dmg.txt");
+    check_against(t, GB_MODEL_CGB_E, GBSC_ROM_CHECKSUM_NONZERO,
+                  GB_POST_BOOT_DIR "/post-boot-cgbe-dmg.txt");
+    check_against(t, GB_MODEL_CGB_E, GBSC_ROM_CGB,
+                  GB_POST_BOOT_DIR "/post-boot-cgbe-cgb.txt");
+}
+
+/* In compatibility mode the CGB's boot ROM leaves in B the sum of the
+ * title bytes, $0134-$0143, when the licensee is Nintendo's (old code
+ * $01, or $33 with new code "01"), and 0 otherwise: it sums them to look
+ * the game's palette up (Pan Docs, "Compatibility palettes"). Read off
+ * SameBoy's CGB-E with cgbE_boot.bin at $0100 on this ROM with each
+ * licensee. In CGB mode B is 0. */
+static void test_cgb_e_title_sum(gbt_ctx *t)
+{
+    uint8_t rom[GBSC_ROM_SIZE];
+    unsigned sum = 0u, i;
+    bench *b;
+
+    gbsc_make_rom(rom, GBSC_ROM_CHECKSUM_ZERO);
+    for (i = 0x0134u; i <= 0x0143u; i++)
+        sum += rom[i];
+    rom[0x014B] = 0x01u;
+    b = bench_new(GB_MODEL_CGB_E, rom);
+    GBT_CHECK(t, b->gb->cpu.b == (sum & 0xFFu));
+    bench_free(b);
+    rom[0x014B] = 0x33u;
+    rom[0x0144] = '0';
+    rom[0x0145] = '1';
+    b = bench_new(GB_MODEL_CGB_E, rom);
+    GBT_CHECK(t, b->gb->cpu.b == (sum & 0xFFu));
+    bench_free(b);
+    rom[0x0145] = '2';
+    b = bench_new(GB_MODEL_CGB_E, rom);
+    GBT_CHECK(t, b->gb->cpu.b == 0x00u);
+    bench_free(b);
+    rom[0x0143] = 0x80u;
+    rom[0x0145] = '1';
+    b = bench_new(GB_MODEL_CGB_E, rom);
+    GBT_CHECK(t, b->gb->cpu.b == 0x00u);
+    bench_free(b);
+}
+
+/* HL is $991A when the title's sum is $43 or $58 and $007C otherwise, on
+ * the DMG path with Nintendo's licensee (Pan Docs, "Power Up Sequence",
+ * footnote "cgbdmg_hl"; read off SameBoy's CGB-E with cgbE_boot.bin at
+ * $0100 on this ROM, its title retuned to each sum: B $43 and $58 HL
+ * $991A, B $44 HL $007C; review of PR #263, B1). */
+static void test_cgb_e_title_hl(gbt_ctx *t)
+{
+    static const struct {
+        uint8_t sum, h, l;
+    } cases[] = {
+        {0x43u, 0x99u, 0x1Au}, {0x58u, 0x99u, 0x1Au}, {0x44u, 0x00u, 0x7Cu}};
+    uint8_t rom[GBSC_ROM_SIZE];
+    unsigned i, j, sum;
+    bench *b;
+
+    for (i = 0; i < GBT_COUNT(cases); i++) {
+        gbsc_make_rom(rom, GBSC_ROM_CHECKSUM_ZERO);
+        rom[0x014B] = 0x01u;
+        for (sum = 0u, j = 0x0134u; j <= 0x0143u; j++)
+            sum += rom[j];
+        rom[0x0142] = (uint8_t)(rom[0x0142] + cases[i].sum - sum);
+        b = bench_new(GB_MODEL_CGB_E, rom);
+        GBT_CHECK(t, b->gb->cpu.b == cases[i].sum);
+        GBT_CHECK(t, b->gb->cpu.h == cases[i].h && b->gb->cpu.l == cases[i].l);
+        bench_free(b);
+    }
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -342,6 +434,12 @@ int main(void)
         {"the MGB's post-boot state equals SameBoy's dumps", test_mgb},
         {"the SGB's post-boot state equals SameBoy's dumps", test_sgb},
         {"the SGB2's post-boot state equals SameBoy's dumps", test_sgb2},
+        {"the CGB-E's post-boot state equals SameBoy's dumps", test_cgb_e},
+        {"the CGB-E's compatibility mode leaves the title's sum in B",
+         test_cgb_e_title_sum},
+        {"the CGB-E's compatibility mode hands HL $991A over for sums $43 "
+         "and $58",
+         test_cgb_e_title_hl},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

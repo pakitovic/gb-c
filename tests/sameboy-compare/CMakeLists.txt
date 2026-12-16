@@ -1296,6 +1296,8 @@ endforeach()
 # same seed (docs/research/phase-4.md, D6).
 add_executable(test_power_on_ram test_power_on_ram.c)
 target_link_libraries(test_power_on_ram PRIVATE gbt gbsc_sameboy gb::core)
+target_include_directories(test_power_on_ram PRIVATE
+  "${PROJECT_SOURCE_DIR}/src/core")
 add_test(NAME sameboy_power_on_ram
   COMMAND test_power_on_ram "${gb_sc_boot_rom}")
 

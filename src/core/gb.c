@@ -25,10 +25,11 @@ gb_status gb_init(void *memory, size_t memory_size, gb_model model,
     if (memory == NULL || out == NULL || memory_size < sizeof *gb
         || (uintptr_t)memory % alignof(struct gb_core) != 0u)
         return GB_ERR_INVALID_ARGUMENT;
-    /* Every model of gb.h has a rate, and nothing else has
-     * (docs/research/phase-12.md, D17; phase-13.md, D4); GB_MODEL_DMG_A
-     * is the DMG-B's enumerator, GB_MODEL_MGL the MGB's and GB_MODEL_SGB
-     * the NTSC SGB's. */
+    /* Every model the core runs has a rate, and nothing else has
+     * (docs/research/phase-12.md, D17; phase-13.md, D4; phase-15.md,
+     * D17: the CGB-E from step 3); GB_MODEL_DMG_A is the DMG-B's
+     * enumerator, GB_MODEL_MGL the MGB's and GB_MODEL_SGB the NTSC
+     * SGB's. */
     if (gb_clock_rate(model) == 0u)
         return GB_ERR_UNSUPPORTED;
     memset(gb, 0, sizeof *gb);
@@ -51,6 +52,7 @@ uint32_t gb_clock_rate(gb_model model)
     case GB_MODEL_DMG_C:
     case GB_MODEL_MGB:
     case GB_MODEL_SGB2:
+    case GB_MODEL_CGB_E:
         return GB_CLOCK_HZ;
     case GB_MODEL_SGB_NTSC:
         return UINT32_C(21477272) / 5u;
@@ -103,13 +105,27 @@ static uint8_t power_on_random(uint64_t *state)
  * The SGB's is the DMG-B's, every case of it marked "Unverified" by
  * SameBoy. The SGB2's WRAM is $55 XOR the AND of three draws; the rest of
  * it is the DMG-B's (GB_MODEL_SGB*, GB_MODEL_SGB2* in the same function;
- * docs/research/phase-13.md, M2, D5, D19, D22). */
+ * docs/research/phase-13.md, M2, D5, D19, D22).
+ *
+ * The CGB-E's (GB_MODEL_CGB_E in the same function; docs/research/
+ * phase-15.md, M3) draws its eight banks of WRAM, 32 KiB, then HRAM, one
+ * plain draw a byte. OAM and wave RAM are not drawn: its boot ROM clears
+ * OAM and writes wave RAM, so they power on as SameBoy's reset leaves
+ * them, 0 (wave RAM: gb_apu_reset()). */
 static void power_on_ram(gb_core_t *gb)
 {
     uint64_t state = gb->power_on_seed;
     unsigned i;
 
-    for (i = 0; i < sizeof gb->wram; i++) {
+    if (gb_is_cgb(gb)) {
+        for (i = 0; i < sizeof gb->wram; i++)
+            gb->wram[i] = power_on_random(&state);
+        for (i = 0; i < sizeof gb->hram; i++)
+            gb->hram[i] = power_on_random(&state);
+        memset(gb->oam, 0, sizeof gb->oam);
+        return;
+    }
+    for (i = 0; i < 0x2000u; i++) {
         uint8_t v = power_on_random(&state);
 
         if (gb->model == GB_MODEL_MGB) {
@@ -294,6 +310,7 @@ static void power_on_reset(gb_core_t *gb)
     gb->ie = 0u;
     gb->iflag = 0u;
     gb->boot_rom_mapped = 1u;
+    gb_cgb_reset(gb, 1, 0x00u);
     gb_timer_reset(gb, 1);
     gb_serial_reset(gb, 1);
     gb_joypad_reset(gb, 1);
@@ -312,6 +329,49 @@ static void report_motor_off(const gb_core_t *gb, uint8_t was_on)
 {
     if (was_on && gb->callbacks.rumble != NULL)
         gb->callbacks.rumble(gb->callbacks.user, 0, gb_clock_count(gb));
+}
+
+/* The CGB-E's boot ROM hands over A = $11, the CGB's mark, F = $80 and
+ * SP = $FFFE whatever the cartridge; DE = $FF56 and HL = $000D on its CGB
+ * path (the header's flag bit 7, $84 and $88 included), DE = $0008 and
+ * HL = $007C on its DMG path, where B is the sum of the sixteen title
+ * bytes, $0134-$0143, when the licensee is Nintendo's (old code $01, or
+ * $33 with the new code "01") and 0 otherwise: the checksum its palette
+ * lookup starts from. HL is $991A when that sum is $43 or $58, the boot
+ * ROM's own branch on B (Pan Docs, "Power Up Sequence", CGB columns and
+ * footnote "cgbdmg_hl"; measured on SameBoy's GB_MODEL_CGB_E with
+ * cgbE_boot.bin, at commit ea667ad7, on headers of each kind;
+ * tests/sameboy-compare/post-boot-cgbe-*.txt; review of PR #263). The
+ * lookup itself, a table by title, is the boot ROM's alone
+ * (docs/research/phase-15.md, D19). */
+static void post_boot_cgb_cpu(gb_core_t *gb)
+{
+    const gb_cart *cart = &gb->cart;
+    uint8_t old = gb_cart_read(cart, 0x014Bu);
+    unsigned i, sum = 0u;
+
+    gb->cpu.a = 0x11u;
+    gb->cpu.f = 0x80u;
+    gb->cpu.c = 0x00u;
+    if (gb_cgb_boot_path(gb)) {
+        gb->cpu.d = 0xFFu;
+        gb->cpu.e = 0x56u;
+        gb->cpu.l = 0x0Du;
+        return;
+    }
+    gb->cpu.e = 0x08u;
+    gb->cpu.l = 0x7Cu;
+    if (old == 0x01u
+        || (old == 0x33u && gb_cart_read(cart, 0x0144u) == '0'
+            && gb_cart_read(cart, 0x0145u) == '1')) {
+        for (i = 0x0134u; i <= 0x0143u; i++)
+            sum += gb_cart_read(cart, (uint16_t)i);
+        gb->cpu.b = (uint8_t)sum;
+    }
+    if (gb->cpu.b == 0x43u || gb->cpu.b == 0x58u) {
+        gb->cpu.h = 0x99u;
+        gb->cpu.l = 0x1Au;
+    }
 }
 
 static void reset(gb_core_t *gb)
@@ -335,7 +395,10 @@ static void reset(gb_core_t *gb)
     gb->cpu.a =
         gb->model == GB_MODEL_MGB || gb->model == GB_MODEL_SGB2 ? 0xFFu : 0x01u;
     gb->cpu.c = 0x13u;
-    if (gb->model == GB_MODEL_DMG_0) {
+    gb_cgb_reset(gb, 0, gb_cart_read(&gb->cart, 0x0143u));
+    if (gb_is_cgb(gb)) {
+        post_boot_cgb_cpu(gb);
+    } else if (gb->model == GB_MODEL_DMG_0) {
         gb->cpu.b = 0xFFu;
         gb->cpu.e = 0xC1u;
         gb->cpu.h = 0x84u;
@@ -415,16 +478,17 @@ gb_status gb_load_rom(gb_core_t *gb, const uint8_t *rom, size_t size)
 }
 
 /* gb-c runs the boot ROM itself from phase 4 on (docs/ROADMAP.md;
- * phase-4.md, M11). It takes effect at the next gb_reset(). */
+ * phase-4.md, M11). It takes effect at the next gb_reset(). A CGB's is
+ * 2,304 bytes (docs/research/phase-15.md, M3, D9). */
 gb_status gb_load_boot_rom(gb_core_t *gb, const uint8_t *boot_rom, size_t size)
 {
     if (boot_rom == NULL) {
         gb->boot_rom_loaded = 0u;
         return GB_OK;
     }
-    if (size != GB_DMG_BOOT_ROM_SIZE)
+    if (size != (gb_is_cgb(gb) ? GB_CGB_BOOT_ROM_SIZE : GB_DMG_BOOT_ROM_SIZE))
         return GB_ERR_BAD_ROM;
-    memcpy(gb->boot_rom, boot_rom, GB_DMG_BOOT_ROM_SIZE);
+    memcpy(gb->boot_rom, boot_rom, size);
     gb->boot_rom_loaded = 1u;
     return GB_OK;
 }

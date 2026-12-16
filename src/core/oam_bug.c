@@ -12,7 +12,11 @@
  * from a list of opcodes"). Each trigger asks for the row with the PPU
  * caught up to the start of its M-cycle, as SameBoy's cycle_write and
  * cycle_oam_bug apply their pending clocks first (sm83_cpu.c:113-135,
- * 326-333; D3). DMG and MGB only: the CGB does not have the bug (D1).
+ * 326-333; D3). DMG and MGB only: the CGB does not have the bug (D1;
+ * phase-15.md, M1): on a CGB each trigger changes nothing, and a write
+ * that goes through is stored as it is (SameBoy GB_trigger_oam_bug() and
+ * GB_trigger_oam_bug_read() return on GB_is_cgb(), memory.c:95, :198;
+ * write_high_memory() writes it with write_oam(), :1384-1387).
  *
  * The bus (bus.c) decides which trigger an access is, from the PPU's
  * locks and the OAM DMA, and calls in here; this file only changes OAM.
@@ -37,6 +41,9 @@ void gb_oam_bug_write(gb_core_t *gb)
     uint8_t *cur;
     const uint8_t *prev;
     unsigned i;
+
+    if (gb_is_cgb(gb))
+        return;
 
     if (row < 0x08u || row >= 0xA0u) /* also GB_OAM_ROW_NONE */
         return;
@@ -87,6 +94,9 @@ void gb_oam_bug_read(gb_core_t *gb)
     uint8_t row = gb_ppu_oam_row(gb);
     uint8_t *oam = gb->oam;
     unsigned kind, i;
+
+    if (gb_is_cgb(gb))
+        return;
 
     /* Row $A0 never comes under the write lock, which lifts while the row
      * is still $98 (display.c:1815-1822); were it reached, SameBoy would
@@ -189,6 +199,9 @@ void gb_oam_bug_edge_read(gb_core_t *gb, uint16_t addr)
     uint8_t row = gb_ppu_oam_row(gb);
     unsigned a = addr & 0xFFu, r = a & 0xF8u, t = 0x98u | (a & 6u), i;
 
+    if (gb_is_cgb(gb))
+        return;
+
     if (addr >= 0xFEA0u)
         return;
     if (row == 0x00u) {
@@ -231,6 +244,11 @@ void gb_oam_bug_edge_write(gb_core_t *gb, uint16_t addr, uint8_t value)
     uint8_t row = gb_ppu_oam_row(gb);
     unsigned a = addr & 0xFFu, r = a & 0xF8u, i;
 
+    if (gb_is_cgb(gb)) { /* the CGB-E's $FEA0-$FEFF keeps no write */
+        if (addr < 0xFEA0u)
+            oam[a] = value;
+        return;
+    }
     if (addr >= 0xFEA0u) {
         if (row == 0x00u)
             oam[a & 7u] = value;

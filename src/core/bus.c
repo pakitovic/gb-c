@@ -42,11 +42,11 @@ static gb_core_t *core_of(gb_cpu *cpu)
 
 /* --- Memory map (Pan Docs, "Memory Map"; GBCTR, memory map appendix) ----- */
 
-/* $FF00-$FF7F. Only the registers phases 3, 4, 6 and 8 build are mapped;
- * every other address is driven by nothing and reads $FF, because the
- * internal bus is precharged at the start of each M-cycle (GBCTR,
- * "Undriven bus values"; D5). $FF10-$FF3F are the APU's (SameBoy
- * memory.c:741-742, 1780-1782). */
+/* $FF00-$FF7F. Only the registers phases 3, 4, 6, 8 and 15 build are
+ * mapped (the CGB's system registers in cgb.c); every other address is
+ * driven by nothing and reads $FF, because the internal bus is
+ * precharged at the start of each M-cycle (GBCTR, "Undriven bus values";
+ * D5). $FF10-$FF3F are the APU's (SameBoy memory.c:741-742, 1780-1782). */
 static int is_apu(uint8_t reg)
 {
     return reg >= 0x10u && reg <= 0x3Fu;
@@ -56,6 +56,8 @@ static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
 {
     if (is_apu(reg))
         return gb_apu_read(gb, reg);
+    if (gb_cgb_owns(reg))
+        return gb_cgb_read(gb, reg);
     switch (reg) {
     case 0x00: /* JOYP */
         return gb_joypad_read(gb);
@@ -80,7 +82,12 @@ static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
     case 0x49:
     case 0x4A:
     case 0x4B:
+    case 0x68: /* BGPI, OBPI: the CGB's palette indexes */
+    case 0x6A:
         return gb_ppu_read(gb, reg);
+    case 0x76: /* PCM12, PCM34: the CGB's digital outputs */
+    case 0x77:
+        return gb_apu_pcm(gb, reg);
     case 0x46: /* DMA */
         return gb_dma_read(gb);
     case 0x50: /* BANK: bit 0 set once the boot ROM is unmapped, bits 7-1
@@ -96,6 +103,10 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
 {
     if (is_apu(reg)) {
         gb_apu_write(gb, reg, value);
+        return;
+    }
+    if (gb_cgb_owns(reg)) {
+        gb_cgb_write(gb, reg, value);
         return;
     }
     switch (reg) {
@@ -126,6 +137,8 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
     case 0x49:
     case 0x4A:
     case 0x4B:
+    case 0x68:
+    case 0x6A:
         gb_ppu_write(gb, reg, value);
         break;
     case 0x46: /* DMA: a new transfer starts (dma.c) */
@@ -147,13 +160,21 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
  * 160 bytes of OAM, reads $00 when not blocked (Pan Docs, "FEA0-FEFF
  * range"; SameBoy GB_read_oam, memory.c:502, DMG-B). An OAM DMA reads
  * $FF over the whole range too (dma.c). The OAM corruption a read
- * triggers is cpu_read()'s; a write's is cpu_write()'s. */
+ * triggers is cpu_read()'s; a write's is cpu_write()'s. The CGB-E has no
+ * RAM past OAM either: the range reads its address's high nibble twice
+ * (GB_read_oam, memory.c:508-511; docs/research/phase-15.md, M3). How a
+ * CGB locks OAM is step 6's (M7), and the CGB-D's and older models' RAM
+ * there steps 16 to 18's. */
 static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
 {
+    uint8_t low = (uint8_t)addr;
+
     if ((gb_ppu_locks(gb) & (GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE))
         || gb_dma_blocks_oam_read(gb))
         return 0xFFu;
-    return addr < 0xFEA0u ? gb->oam[addr - 0xFE00u] : 0x00u;
+    if (addr < 0xFEA0u)
+        return gb->oam[low];
+    return gb_is_cgb(gb) ? (uint8_t)((low & 0xF0u) | (low >> 4)) : 0x00u;
 }
 
 /* --- The external data bus (phase-8.md, step 8) ---------------------------
@@ -177,11 +198,39 @@ static int on_ext_bus(uint16_t addr)
     return addr < 0xFF00u && (addr < 0x8000u || addr >= 0xA000u);
 }
 
+/* The boot ROM is mapped at $0000-$00FF, and a CGB's, 2,304 bytes, at
+ * $0200-$08FF too, with the cartridge's header showing through between
+ * them (Pan Docs, "Power-Up Sequence", "Size"; SameBoy read_rom,
+ * memory.c:273-283; docs/research/phase-15.md, M3). */
+int gb_boot_rom_at(const gb_core_t *gb, uint16_t addr)
+{
+    if (!gb->boot_rom_mapped)
+        return 0;
+    if (addr < 0x0100u)
+        return 1;
+    return addr >= 0x0200u && addr < GB_CGB_BOOT_ROM_SIZE && gb_is_cgb(gb);
+}
+
+/* VBK picks the bank at $8000-$9FFF, and SVBK the one at $D000-$DFFF and
+ * its echo; $C000-$CFFF is always bank 0 (SameBoy read_vram,
+ * memory.c:294; read_ram and read_banked_ram, :461-469; M3). */
+uint16_t gb_vram_index(const gb_core_t *gb, uint16_t addr)
+{
+    return (uint16_t)(gb->cgb.vram_bank * 0x2000u + (addr & 0x1FFFu));
+}
+
+uint16_t gb_wram_index(const gb_core_t *gb, uint16_t addr)
+{
+    if (!(addr & 0x1000u))
+        return (uint16_t)(addr & 0x0FFFu);
+    return (uint16_t)(gb->cgb.wram_bank * 0x1000u + (addr & 0x0FFFu));
+}
+
 /* Whether something answers a read at addr: the boot ROM, the cartridge
  * where it drives the bus, or anything else. */
 int gb_bus_answers(const gb_core_t *gb, uint16_t addr)
 {
-    if (addr < GB_DMG_BOOT_ROM_SIZE && gb->boot_rom_mapped)
+    if (gb_boot_rom_at(gb, addr))
         return 1;
     if (addr < 0x8000u || (addr >= 0xA000u && addr < 0xC000u))
         return gb_cart_drives(&gb->cart, addr);
@@ -209,20 +258,20 @@ uint8_t gb_bus_read(const gb_core_t *gb, uint16_t addr)
 {
     if (!gb_bus_answers(gb, addr))
         return gb_ext_bus_at(gb, gb->ticks);
-    /* The boot ROM answers $0000-$00FF while mapped (M11; SameBoy
-     * read_rom, memory.c:273). */
-    if (addr < GB_DMG_BOOT_ROM_SIZE && gb->boot_rom_mapped)
+    /* The boot ROM answers while mapped (M11; SameBoy read_rom,
+     * memory.c:273). */
+    if (gb_boot_rom_at(gb, addr))
         return gb->boot_rom[addr];
     if (addr < 0x8000u)
         return gb_cart_read(&gb->cart, addr);
     if (addr < 0xA000u) /* VRAM: a locked read is $FF (M7) */
         return (gb_ppu_locks(gb) & GB_LOCK_VRAM_READ)
                    ? 0xFFu
-                   : gb->vram[addr - 0x8000u];
+                   : gb->vram[gb_vram_index(gb, addr)];
     if (addr < 0xC000u)
         return gb_cart_read(&gb->cart, addr);
     if (addr < 0xFE00u) /* WRAM, and its echo at $E000-$FDFF */
-        return gb->wram[addr & 0x1FFFu];
+        return gb->wram[gb_wram_index(gb, addr)];
     if (addr < 0xFF00u) /* OAM and $FEA0-$FEFF */
         return read_oam(gb, addr);
     if (addr < 0xFF80u)
@@ -277,11 +326,11 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
         write_cart_register(gb, addr, value);
     else if (addr < 0xA000u) {
         if (!(gb_ppu_locks(gb) & GB_LOCK_VRAM_WRITE))
-            gb->vram[addr - 0x8000u] = value;
+            gb->vram[gb_vram_index(gb, addr)] = value;
     } else if (addr < 0xC000u)
         write_cart(gb, addr, value);
     else if (addr < 0xFE00u)
-        gb->wram[addr & 0x1FFFu] = value;
+        gb->wram[gb_wram_index(gb, addr)] = value;
     else if (addr < 0xFEA0u) {
         /* Nothing written while the PPU locks OAM or an OAM DMA is
          * active (SameBoy GB_write_memory, memory.c:1374-1383). */
@@ -681,8 +730,10 @@ uint8_t gb_cpu_cycle_read(gb_cpu *cpu, uint16_t addr)
     gb_bus_sync(gb);
     /* The APU runs what it owes before a read of its registers (SameBoy
      * GB_apu_read(), Core/apu.c:1181): NR52's channel flags see a sweep
-     * calculation that landed in this instruction. */
-    if (addr >= 0xFF10u && addr <= 0xFF3Fu)
+     * calculation that landed in this instruction. So it does before a
+     * read of PCM12 and PCM34 (memory.c:637-646). */
+    if ((addr >= 0xFF10u && addr <= 0xFF3Fu) || addr == 0xFF76u
+        || addr == 0xFF77u)
         gb_apu_run(gb);
     value = cpu_read(gb, addr);
     m_cycle(gb);
