@@ -128,7 +128,8 @@ static void test_deterministic(gbt_ctx *t)
 /* The window and object ROMs (ppu_rom.c): the same header rules, the
  * entry point's JP $0150, the STAT vector's JP to a handler or, for the
  * objects-lcdc1-e* and -p* ROMs, the handler itself (and the VBlank
- * vector's JP, for the object ROMs), every name distinct, the bytes the
+ * vector's JP, for the object ROMs), the CGB flag on the "cgb-" ones
+ * alone, every name distinct, the bytes the
  * same on every call whatever the buffer held, and an unknown name
  * refused. */
 static void test_ppu_roms(gbt_ctx *t)
@@ -151,7 +152,9 @@ static void test_ppu_roms(gbt_ctx *t)
         GBT_CHECK(t, x[0x0102] == 0x50u && x[0x0103] == 0x01u);
         GBT_CHECK(t,
                   memcmp(x + 0x0104, nintendo_logo, sizeof nintendo_logo) == 0);
-        GBT_CHECK(t, x[0x0143] == 0x00u && x[0x0147] == 0x00u);
+        /* The "cgb-" ones run in CGB mode: flag $80 (Pan Docs). */
+        GBT_CHECK(t, x[0x0143] == (strncmp(name, "cgb-", 4) == 0 ? 0x80u : 0u)
+                         && x[0x0147] == 0x00u);
         GBT_CHECK(t, x[0x0148] == 0x00u && x[0x0149] == 0x00u);
         GBT_CHECK(t, x[0x014D] == header_checksum(x));
         GBT_CHECK(t,
@@ -172,7 +175,9 @@ static void test_ppu_roms(gbt_ctx *t)
             GBT_CHECK(t, x[0x0048] == 0xC3u); /* JP handler */
             GBT_CHECK(t, ((unsigned)x[0x004A] << 8 | x[0x0049]) >= 0x0150u);
         }
-        if (strncmp(name, "objects-", 8) == 0) {
+        if (strncmp(strncmp(name, "cgb-", 4) == 0 ? name + 4 : name, "objects-",
+                    8)
+            == 0) {
             GBT_CHECK(t, x[0x0040] == 0xC3u);
             GBT_CHECK(t, ((unsigned)x[0x0042] << 8 | x[0x0041]) >= 0x0150u);
         }
