@@ -213,6 +213,47 @@ static void test_hblank_register(gbt_ctx *t)
     bench_free(b);
 }
 
+/* A state saved between LDH ($55),A and the fetch that runs the
+ * transfer holds it started (gb.h: a state is taken between steps):
+ * loaded into another core, HDMA5 reads it running with one block left
+ * ($00) and the next step moves the block in the same clocks. An HBlank
+ * transfer armed with all 128 blocks reads $7F and survives the round
+ * trip. */
+static void test_state_keeps_start(gbt_ctx *t)
+{
+    bench *b = bench_new(GB_MODEL_CGB_E, 0x80u);
+    bench *c = bench_new(GB_MODEL_CGB_E, 0x80u);
+    size_t size = gb_state_size(b->gb);
+    uint8_t *s = malloc(size);
+    unsigned i, wrong = 0u;
+
+    if (s == NULL)
+        abort();
+    set_addresses(b, 0x4000u, 0x8000u);
+    b->gb->cpu.a = 0x00u;
+    GBT_CHECK(t, gb_step(b->gb) == 12u && b->gb->dma.hdma.on);
+    GBT_CHECK(t, gb_save_state(b->gb, s, size) == GB_OK);
+    GBT_CHECK(t, gb_load_state(c->gb, s, size) == GB_OK);
+    GBT_CHECK(t, rd(c, 0xFF55u) == 0x00u);
+    GBT_CHECK(t, gb_step(c->gb) == 4u + 36u);
+    for (i = 0; i < 0x10u; i++)
+        wrong += c->gb->vram[i] != b->rom[0x4000u + i];
+    GBT_CHECK(t, wrong == 0u);
+    GBT_CHECK(t, gb_step(b->gb) == 4u + 36u); /* the saved core's own */
+
+    b->gb->cpu.pc = 0x0100u;
+    set_addresses(b, 0xC000u, 0x8000u);
+    GBT_CHECK(t, start(b, 0xFFu, NULL) == 4u);
+    GBT_CHECK(t, b->gb->dma.hdma.steps_left == 128u);
+    GBT_CHECK(t, rd(b, 0xFF55u) == 0x7Fu);
+    GBT_CHECK(t, gb_save_state(b->gb, s, size) == GB_OK);
+    GBT_CHECK(t, gb_load_state(c->gb, s, size) == GB_OK);
+    GBT_CHECK(t, rd(c, 0xFF55u) == 0x7Fu && c->gb->dma.hdma.on_hblank);
+    free(s);
+    bench_free(b);
+    bench_free(c);
+}
+
 /* Outside CGB mode HDMA5 reads $FF and no write starts anything, nor
  * sets an address; HDMA1 still moves a source already at $E000 up
  * (memory.c:1703-1711, :1732). A DMG has no such registers at all. */
@@ -248,6 +289,7 @@ int main(void)
         {"the transfer ends where its destination wraps",
          test_destination_wraps},
         {"HDMA5 arms and cancels an HBlank transfer", test_hblank_register},
+        {"a state keeps a transfer HDMA5 started", test_state_keeps_start},
         {"outside CGB mode nothing transfers", test_not_cgb_mode},
     };
 

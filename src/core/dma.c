@@ -239,7 +239,10 @@ void gb_hdma_write(gb_core_t *gb, uint8_t reg, uint8_t value)
 /* The byte the transfer reads at addr: ROM, cartridge RAM and WRAM
  * answer, through the external bus as the OAM DMA's reads do; any other
  * source, VRAM and $F000 and above, reads the data bus as it stands
- * (GB_hdma_run, memory.c:1934-1941). */
+ * (GB_hdma_run, memory.c:1934-1941). Both are read at ppu_tick, the time
+ * the bus has run to, not at ticks: the fetch's 4 T-cycles are still
+ * owed (gb_bus_stall), as SameBoy reads with its own still pending
+ * (sm83_cpu.c:1704-1706), so the data bus has not yet reached ticks. */
 static uint8_t hdma_source(gb_core_t *gb, uint16_t addr)
 {
     if (addr < 0x8000u || (addr & 0xE000u) == 0xA000u

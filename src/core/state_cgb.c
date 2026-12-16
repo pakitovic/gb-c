@@ -74,22 +74,26 @@ static unsigned walk_u16(walker *w, uint16_t *p)
 }
 
 /* A general transfer runs inside the step its fetch starts (dma.c), so
- * a state, taken between steps, never holds one running: both addresses
- * then end on a block of 16, and at most 128 blocks are left, one at
- * least while an HBlank transfer is armed (memory.c:1731-1742). */
+ * a state, taken between steps, never holds one half done: both
+ * addresses then end on a block of 16, and at most 128 blocks are left,
+ * one at least while a transfer is started or an HBlank one armed
+ * (memory.c:1731-1742). One started by the step's last write still runs
+ * at the next fetch, so `on` is kept; it is never set beside an armed
+ * HBlank transfer, since HDMA5 starts one or the other. */
 static void walk_hdma(walker *w, gb_hdma *h)
 {
-    unsigned steps;
+    unsigned steps, hblank;
 
     gb_state_need(w, ((walk_u16(w, &h->src) | walk_u16(w, &h->dest)) & 0xFu)
                          == 0u);
     steps = gb_state_u8(w, &h->steps_left);
     gb_state_need(w, steps <= 128u);
-    gb_state_need(w, gb_state_u8(w, &h->on_hblank) <= (steps != 0u ? 1u : 0u));
-    if (w->in != NULL && !w->dry) {
-        h->on = 0u;
+    hblank = gb_state_u8(w, &h->on_hblank);
+    gb_state_need(w, hblank <= (steps != 0u ? 1u : 0u));
+    gb_state_need(w, gb_state_u8(w, &h->on)
+                         <= (steps != 0u && hblank == 0u ? 1u : 0u));
+    if (w->in != NULL && !w->dry)
         h->stall = 0u;
-    }
 }
 
 /* Any other model's state holds none of it: a load gives it the

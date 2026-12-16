@@ -307,10 +307,9 @@ static const field cgb_ppu_fields[] = {
 
 /* Step 5's: the VRAM DMA (dma.h), its addresses low byte first. */
 static const field cgb_hdma_fields[] = {
-    {"hdma_src", 1u, 2u},
-    {"hdma_dest", 1u, 2u},
-    {"hdma_steps_left", 1u, 1u},
-    {"hdma_on_hblank", 1u, 1u},
+    {"hdma_src", 1u, 2u},        {"hdma_dest", 1u, 2u},
+    {"hdma_steps_left", 1u, 1u}, {"hdma_on_hblank", 1u, 1u},
+    {"hdma_on", 1u, 1u},
 };
 
 static int is_cgb(gb_model m)
@@ -1288,7 +1287,7 @@ static void test_cgb_state(gbt_ctx *t)
     GBT_CHECK(t, l.size == size);
     GBT_CHECK(t, size
                      == gb_state_size(dmg->gb) + GBT_COUNT(cgb_fields) + 2u
-                            + 0x2000u + 0x6000u + 128u + 13u + 6u);
+                            + 0x2000u + 0x6000u + 128u + 13u + 7u);
 
     steps(cgb, 2000u);
     cgb->gb->cgb.svbk = 0xFBu;
@@ -1312,11 +1311,11 @@ static void test_cgb_state(gbt_ctx *t)
     GBT_CHECK(t, gb_peek(cgb->gb, 0x8456u) == 0xA5u);
     GBT_CHECK(t, cgb->gb->ppu.bgpi == 0xBFu);
     GBT_CHECK(t, cgb->gb->ppu.obj_palettes[0x3Eu] == 0x6Du);
-    GBT_CHECK(t, cgb->gb->dma.hdma.src == 0xC3A0u
-                     && cgb->gb->dma.hdma.dest == 0x8D70u
-                     && cgb->gb->dma.hdma.steps_left == 0x41u
-                     && cgb->gb->dma.hdma.on_hblank == 1u
-                     && cgb->gb->dma.hdma.on == 0u);
+    GBT_CHECK(
+        t, cgb->gb->dma.hdma.src == 0xC3A0u && cgb->gb->dma.hdma.dest == 0x8D70u
+               && cgb->gb->dma.hdma.steps_left == 0x41u
+               && cgb->gb->dma.hdma.on_hblank == 1u
+               && cgb->gb->dma.hdma.on == 0u && cgb->gb->dma.hdma.stall == 0u);
 
     bad = malloc(size);
     if (bad == NULL)
@@ -1367,6 +1366,18 @@ static void test_cgb_state(gbt_ctx *t)
     memcpy(bad, s, size); /* an armed HBlank transfer has a block left */
     bad[find(&l, "dma", "hdma_steps_left")->offset] = 0u;
     bad[find(&l, "dma", "hdma_on_hblank")->offset] = 1u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* HDMA5 starts one transfer or arms the other */
+    bad[find(&l, "dma", "hdma_on")->offset] = 1u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* a started transfer has a block left */
+    bad[find(&l, "dma", "hdma_on_hblank")->offset] = 0u;
+    bad[find(&l, "dma", "hdma_steps_left")->offset] = 0u;
+    bad[find(&l, "dma", "hdma_on")->offset] = 1u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size);
+    bad[find(&l, "dma", "hdma_on_hblank")->offset] = 0u;
+    bad[find(&l, "dma", "hdma_on")->offset] = 2u;
     check_refused(t, cgb, bad, size);
     free(bad);
 
