@@ -34,4 +34,15 @@ void gbsc_make_rom(uint8_t *rom, gbsc_rom_kind kind);
  * when rom was zeroed). For the other synthetic ROMs (ppu_rom.h). */
 void gbsc_rom_finish(uint8_t *rom, const char *name);
 
+/* The licensee ROMs (phase-15.md, "Step 5 as built"): the CGB boot ROM
+ * compares the old licensee code ($014B) and the new one ($0144-$0145)
+ * before it hands over, and the time those comparisons take moves DIV.
+ * Each ROM reads DIV with LDH A,($04) back to back from $0150, 12 clocks
+ * apart: 256 mod 12 is 4, so over three reads DIV's edge is found to
+ * within 4 clocks. NAME is licensee-00 (old code $00), licensee-33zz,
+ * licensee-3302 or licensee-3310 (old code $33, new code "ZZ", "02" or
+ * "10"), with -cgb for the CGB flag $80. Writes the ROM into rom
+ * (GBSC_ROM_SIZE bytes) and returns 0, or -1 if NAME is not one. */
+int gbsc_make_licensee_rom(uint8_t *rom, const char *name);
+
 #endif /* GBSC_ROM_H */

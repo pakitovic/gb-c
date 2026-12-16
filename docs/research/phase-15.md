@@ -1388,7 +1388,10 @@ transfer, where SameBoy calls its execution callback after it: SameBoy's
 frontends, `sameboy-compare` among them, read the time when `GB_run`
 returns, so the transfer shows in the next entry on both. A difference
 of kind (a): what the callback reports is the fetch's clock, the same
-on both, and nothing in the core sees the order.
+on both, and no emulated state sees the order. A host's instruction
+callback that peeks VRAM does: it sees the bytes before the transfer,
+where SameBoy's sees them after. The API is not hardware, so the kind
+stays (a).
 
 Left for step 10: an armed HBlank transfer keeps its register's state
 but runs no block; the transfer's conflicts with the CPU, the PPU's
@@ -1410,7 +1413,12 @@ once. That is 16 M-cycles for `$33` and a first byte that is not `'0'`,
 byte that is not `'1'`: the counter `$2678`, `$267C` and `$269C` on the
 DMG path, `$1E9C`, `$1EA0` and `$1EC0` on the CGB path, and CH4's
 alignment 2 APU cycles back or 16 on (`cgb_licensee_clocks()`,
-`test_post_boot`). Mooneye's header is `$33` and `"ZZ"`, so
+`test_post_boot`). `sameboy_compare_licensee-*` holds the figures
+against SameBoy's run of the boot ROM rather than hand-read constants:
+synthetic ROMs with old code `$00`, and `$33` with `"ZZ"`, `"02"` and
+`"10"`, each with and without the CGB flag, read `DIV` every 12 clocks
+from `$0100` (256 mod 12 is 4, so three reads find its edge to 4
+clocks). Mooneye's header is `$33` and `"ZZ"`, so
 `boot_div-cgbABCDE` now passes from the handoff too.
 
 **One difference from SameBoy, of kind (b), narrowed.** A Nintendo
@@ -1433,7 +1441,10 @@ boot ROM.
 counter, its banks and sources, the wrap, the HBlank arming and
 cancelling, and nothing outside CGB mode or on a DMG. The state round
 trip holds the VRAM DMA (`state_cgb.c`: the addresses on a block, at
-most 128 blocks, a block left while armed; `test_state`). Each was
+most 128 blocks, a block left while one is started or armed, never
+both; `test_state`). A general transfer started by a step's last write
+runs at the next step's fetch, so a state saved between the two keeps
+it started (`test_hdma`, found by the review of PR #266). Each was
 checked to turn red without its mechanism. Nine pending tests pass:
 Mooneye's `boot_div-cgbABCDE` both ways; `dmg-acid2` on the CGB;
 Mealybug's `m2_win_en_toggle`, `m3_lcdc_win_en_change_multiple`,

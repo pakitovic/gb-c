@@ -7,7 +7,8 @@
 #
 #   - the boot ROM from $0000 with a DMG cartridge, with a zero and a
 #     non-zero header checksum, as phases 4, 12 and 13 did for theirs, and
-#     with a CGB cartridge (fifth step);
+#     with a CGB cartridge, and the handoff's DIV after each kind of
+#     licensee comparison (fifth step);
 #   - Blargg's cpu_instrs from the $0100 handoff;
 #   - the picture, compared as 15-bit colours (D10;
 #     tools/sameboy-compare/colour.h), on cgb-acid2, and in compatibility
@@ -87,6 +88,18 @@ gb_sc_cgb_test(cgb-e sameboy_compare_cgb-e_boot_rom_cgb
   "^no divergence in 2300000 instructions"
   sameboy-compare compare --synthetic cgb --from 0000
   --max-instructions 2300000 ${gb_sc_cgb_args})
+# The handoff without a boot ROM against SameBoy's run of it (default
+# --from 0100): DIV read every 12 clocks after the licensee comparisons
+# the boot ROM makes before it hands over (tools/sameboy-compare/rom.h;
+# src/core/gb.c, cgb_licensee_clocks), in both modes.
+foreach(code 00 33zz 3302 3310)
+  foreach(suffix "" -cgb)
+    gb_sc_cgb_test(cgb-e sameboy_compare_licensee-${code}${suffix}
+      "^no divergence in 1500 instructions"
+      sameboy-compare compare --synthetic licensee-${code}${suffix}
+      --max-instructions 1500 ${gb_sc_cgb_args})
+  endforeach()
+endforeach()
 gb_sc_cgb_test(cgb-e sameboy_compare_cpu_instrs
   "^no divergence in 100000000 instructions"
   sameboy-compare compare
