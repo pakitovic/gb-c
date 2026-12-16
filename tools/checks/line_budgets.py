@@ -3,9 +3,11 @@
 
   python3 tools/checks/line_budgets.py [--root DIR]
 
-The table below is the only place the figures live: AGENTS.md states the
-rule and points here. A line is a physical line, as `wc -l` counts them,
-and each unit's header counts with its .c file (AGENTS.md, rule 7).
+The figures live in line_budgets.toml, beside this script, so that a new
+figure shows in a pull request as a change of data: AGENTS.md states the
+rule and points there. A line is a physical line, as `wc -l` counts them,
+and each unit's header counts with its .c file (AGENTS.md, rule 7). Needs
+Python 3.11 or later (tomllib).
 
 The check fails (exit 1) when
   - a strict row is over its figure: the work stops for a design review;
@@ -25,6 +27,7 @@ import fnmatch
 import os
 import subprocess
 import sys
+import tomllib
 from typing import Dict, List, NamedTuple, Tuple
 
 
@@ -32,7 +35,7 @@ class Row(NamedTuple):
     name: str
     limit: int
     # Paths relative to the repository's root, fnmatch patterns ("*" also
-    # crosses "/"). A file a later pattern of "exclude" matches is left out.
+    # crosses "/"). A file a pattern of "exclude" matches is left out.
     files: Tuple[str, ...]
     exclude: Tuple[str, ...] = ()
     # Strict rows stop the work; the others are indicative.
@@ -45,91 +48,24 @@ class Row(NamedTuple):
     source: str = ""
 
 
-CORE = "src/core/"
-CART = "src/core/cart/"
-SGB = "src/sgb/"
-SDL3 = "src/frontends/sdl3/"
+TABLE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                     "line_budgets.toml")
 
 
-def unit(path: str) -> Tuple[str, ...]:
-    """A unit: path.c with its header path.h."""
-    return (path + ".c", path + ".h")
+def load(path: str) -> Tuple[Tuple[Row, ...], Tuple[str, ...]]:
+    """The rows and the files that count towards no row, from the table."""
+    with open(path, "rb") as f:
+        data = tomllib.load(f)
+    rows = []
+    for r in data["row"]:
+        unknown = set(r) - set(Row._fields)
+        if unknown:
+            raise ValueError(f"{path}: row {r.get('name')!r}: unknown "
+                             f"key(s) {sorted(unknown)}")
+        rows.append(Row(**{k: tuple(v) if isinstance(v, list) else v
+                           for k, v in r.items()}))
+    return tuple(rows), tuple(data.get("no_row", ()))
 
-
-# The rows, in AGENTS.md's order. How each figure was set is in
-# docs/ROADMAP-closed.md, "How the line budgets were set".
-ROWS: Tuple[Row, ...] = (
-    Row("CPU", 2000, unit(CORE + "cpu")),
-    Row("PPU", 4000, unit(CORE + "ppu")),
-    Row("APU", 2500, unit(CORE + "apu")),
-    Row("Timer + interrupts", 500, unit(CORE + "timer")),
-    Row("DMA (OAM + HDMA)", 600, unit(CORE + "dma")),
-    Row("Joypad", 250, unit(CORE + "joypad")),
-    Row("Serial port", 500, unit(CORE + "serial"),
-        source="the link port from phase 14"),
-    Row("Bus + memory map (without the cartridge)", 1000,
-        unit(CORE + "bus")),
-    Row("OAM corruption bug", 400, unit(CORE + "oam_bug"),
-        source="docs/research/phase-12.md, D22"),
-    Row("Cartridge loader", 500, unit(CART + "cart"),
-        source="docs/research/phase-10.md, D8, D17"),
-    Row("Board detection", 250, unit(CART + "board"),
-        source="docs/research/phase-10.md, D9"),
-    Row("Each mapper file", 350, (CART + "*.c", CART + "*.h"),
-        exclude=unit(CART + "cart") + unit(CART + "board"),
-        per_file=True, source="docs/research/phase-10.md, D8, D16, D17"),
-    Row("Save states", 600, (CORE + "state.c",),
-        source="ROADMAP, phase 11"),
-    Row("CGB system registers", 400, unit(CORE + "cgb"), planned=True,
-        source="docs/research/phase-15.md, D8, D24"),
-    Row("CGB save state", 300, (CORE + "state_cgb.c",), planned=True,
-        source="docs/research/phase-15.md, D23; the dossier's estimate,"
-        " confirmed when its step starts"),
-    Row("Audio output module", 600,
-        ("src/audio/*.c", "src/audio/*.h", "include/gb/gb_audio.h"),
-        source="docs/research/phase-8.md, D28"),
-    Row("Persistence codecs", 300,
-        ("src/persist/codec.c", "src/persist/sha256.c"),
-        source="docs/research/persistence-layer.md"),
-    Row("Persistence files", 300, ("src/persist/file.c",),
-        source="docs/research/persistence-layer.md"),
-    Row("Super Game Boy library", 900,
-        (SGB + "*.c", SGB + "*.h", "include/gb/gb_sgb.h"),
-        exclude=(SGB + "state.c",) + unit(SGB + "default_border")
-        + unit(SGB + "start") + (SGB + "start_logo.c",),
-        source="docs/research/phase-13.md, D16, D18"),
-    Row("Super Game Boy library's save state", 150, (SGB + "state.c",),
-        source="docs/research/phase-13.md, D33"),
-    Row("Super Game Boy library's default border", 300,
-        unit(SGB + "default_border"),
-        source="docs/research/phase-13.md, D37"),
-    Row("Super Game Boy library's start", 300, unit(SGB + "start"),
-        source="docs/research/sgb-start.md, D2"),
-    Row("Super Game Boy library's start logo", 250,
-        (SGB + "start_logo.c",), source="docs/research/sgb-start.md, D2"),
-    Row("Link library", 400,
-        ("src/link/*.c", "src/link/*.h", "include/gb/gb_link.h"),
-        source="docs/research/phase-14.md, D6, D13"),
-    Row("SDL3 frontend", 7000, (SDL3 + "*.c", SDL3 + "*.h"),
-        exclude=(SDL3 + "headless.c",) + unit(SDL3 + "loop/pair"),
-        strict=False, source="docs/research/phase-13.md, D36"),
-    Row("Headless mode", 1200, (SDL3 + "headless.c",), strict=False,
-        source="docs/research/phase-14.md, the addendum of D12"),
-    Row("Linked pair", 500, unit(SDL3 + "loop/pair"), strict=False,
-        source="docs/research/phase-14.md, the addendum of D12"),
-)
-
-# The files that count towards no row (AGENTS.md, rule 7): core.h, which
-# assembles gb_core_t from the units' headers, gb.c, the public API's glue,
-# power_on.h, the power-on RAM's seed, and the public headers that are the
-# API itself rather than one library's.
-NO_ROW: Tuple[str, ...] = (
-    CORE + "core.h",
-    CORE + "gb.c",
-    CORE + "power_on.h",
-    "include/gb/gb.h",
-    "include/gb/gb_persist.h",
-)
 
 # The C files the check looks at: every one under these folders.
 SCOPE: Tuple[str, ...] = ("src/", "include/")
@@ -193,7 +129,7 @@ def check(rows: Tuple[Row, ...], no_row: Tuple[str, ...],
     for p in files:
         if p not in owner and p not in no_row:
             errors.append(f"{p}: in no row; a new unit needs a row of its "
-                          "own (tools/checks/line_budgets.py)")
+                          "own (tools/checks/line_budgets.toml)")
     for p in no_row:
         if p in owner:
             errors.append(f"{p}: counts towards no row but is in "
@@ -233,10 +169,14 @@ def main(argv: List[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", default=".",
                         help="the repository's root (default: .)")
+    parser.add_argument("--table", default=TABLE,
+                        help="the budgets (default: line_budgets.toml "
+                        "beside this script)")
     args = parser.parse_args(argv)
+    rows, no_row = load(args.table)
     paths = [p for p in tracked_files(args.root) if is_c(p)]
     lines = {p: count_lines(os.path.join(args.root, p)) for p in paths}
-    result = check(ROWS, NO_ROW, lines)
+    result = check(rows, no_row, lines)
     text, md = render(result)
     print("\n".join(text))
     for line in result.over_indicative:

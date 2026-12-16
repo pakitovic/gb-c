@@ -1,0 +1,212 @@
+# The line budgets of AGENTS.md, anti-hack rule 7: one row per
+# subsystem, in AGENTS.md's order. line_budgets.py reads this file and CI
+# runs it in the format job. A figure changes only by the maintainer's
+# decision; how each was set is in docs/ROADMAP-closed.md, "How the line
+# budgets were set".
+#
+# A row:
+#   name     what it budgets
+#   limit    the figure, in physical lines (wc -l)
+#   files    paths from the repository's root, fnmatch patterns ("*" also
+#            crosses "/"); each unit's header is listed with its .c file
+#   exclude  patterns of files the row leaves to others
+#   strict   false for an indicative row, reported when over and never
+#            failed (default true: exceeding it stops the work)
+#   per_file true when the figure is for each .c file with its header
+#   planned  true while its files do not exist yet
+#   source   where the figure was decided
+
+# The files that count towards no row: core.h, which assembles gb_core_t
+# from the units' headers, gb.c, the public API's glue, power_on.h, the
+# power-on RAM's seed (maintainer's decision, 2026-12-10), and the public
+# headers that are the API itself rather than one library's.
+no_row = [
+  "src/core/core.h",
+  "src/core/gb.c",
+  "src/core/power_on.h",
+  "include/gb/gb.h",
+  "include/gb/gb_persist.h",
+]
+
+[[row]]
+name = "CPU"
+limit = 2000
+files = ["src/core/cpu.c", "src/core/cpu.h"]
+
+[[row]]
+name = "PPU"
+limit = 4000
+files = ["src/core/ppu.c", "src/core/ppu.h"]
+
+[[row]]
+name = "APU"
+limit = 2500
+files = ["src/core/apu.c", "src/core/apu.h"]
+
+[[row]]
+name = "Timer + interrupts"
+limit = 500
+files = ["src/core/timer.c", "src/core/timer.h"]
+
+[[row]]
+name = "DMA (OAM + HDMA)"
+limit = 600
+files = ["src/core/dma.c", "src/core/dma.h"]
+
+[[row]]
+name = "Joypad"
+limit = 250
+files = ["src/core/joypad.c", "src/core/joypad.h"]
+
+[[row]]
+name = "Serial port"
+limit = 500
+files = ["src/core/serial.c", "src/core/serial.h"]
+source = "the link port from phase 14"
+
+[[row]]
+name = "Bus + memory map (without the cartridge)"
+limit = 1000
+files = ["src/core/bus.c", "src/core/bus.h"]
+
+[[row]]
+name = "OAM corruption bug"
+limit = 400
+files = ["src/core/oam_bug.c", "src/core/oam_bug.h"]
+source = "docs/research/phase-12.md, D22"
+
+[[row]]
+name = "Cartridge loader"
+limit = 500
+files = ["src/core/cart/cart.c", "src/core/cart/cart.h"]
+source = "docs/research/phase-10.md, D8, D17"
+
+[[row]]
+name = "Board detection"
+limit = 250
+files = ["src/core/cart/board.c", "src/core/cart/board.h"]
+source = "docs/research/phase-10.md, D9"
+
+[[row]]
+name = "Each mapper file"
+limit = 350
+files = ["src/core/cart/*.c", "src/core/cart/*.h"]
+exclude = [
+  "src/core/cart/cart.c",
+  "src/core/cart/cart.h",
+  "src/core/cart/board.c",
+  "src/core/cart/board.h",
+]
+per_file = true
+source = "docs/research/phase-10.md, D8, D16, D17"
+
+[[row]]
+name = "Save states"
+limit = 600
+files = ["src/core/state.c"]
+source = "ROADMAP, phase 11"
+
+[[row]]
+name = "CGB system registers"
+limit = 400
+files = ["src/core/cgb.c", "src/core/cgb.h"]
+planned = true
+source = "docs/research/phase-15.md, D8, D24"
+
+[[row]]
+name = "CGB save state"
+limit = 300
+files = ["src/core/state_cgb.c"]
+planned = true
+source = "docs/research/phase-15.md, D23; the dossier's estimate"
+
+[[row]]
+name = "Audio output module"
+limit = 600
+files = ["src/audio/*.c", "src/audio/*.h", "include/gb/gb_audio.h"]
+source = "docs/research/phase-8.md, D28"
+
+[[row]]
+name = "Persistence codecs"
+limit = 300
+files = ["src/persist/codec.c", "src/persist/sha256.c"]
+source = "docs/research/persistence-layer.md"
+
+[[row]]
+name = "Persistence files"
+limit = 300
+files = ["src/persist/file.c"]
+source = "docs/research/persistence-layer.md"
+
+[[row]]
+name = "Super Game Boy library"
+limit = 900
+files = ["src/sgb/*.c", "src/sgb/*.h", "include/gb/gb_sgb.h"]
+exclude = [
+  "src/sgb/state.c",
+  "src/sgb/default_border.c",
+  "src/sgb/default_border.h",
+  "src/sgb/start.c",
+  "src/sgb/start.h",
+  "src/sgb/start_logo.c",
+]
+source = "docs/research/phase-13.md, D16, D18"
+
+[[row]]
+name = "Super Game Boy library's save state"
+limit = 150
+files = ["src/sgb/state.c"]
+source = "docs/research/phase-13.md, D33"
+
+[[row]]
+name = "Super Game Boy library's default border"
+limit = 300
+files = ["src/sgb/default_border.c", "src/sgb/default_border.h"]
+source = "docs/research/phase-13.md, D37"
+
+[[row]]
+name = "Super Game Boy library's start"
+limit = 300
+files = ["src/sgb/start.c", "src/sgb/start.h"]
+source = "docs/research/sgb-start.md, D2"
+
+[[row]]
+name = "Super Game Boy library's start logo"
+limit = 250
+files = ["src/sgb/start_logo.c"]
+source = "docs/research/sgb-start.md, D2"
+
+[[row]]
+name = "Link library"
+limit = 400
+files = ["src/link/*.c", "src/link/*.h", "include/gb/gb_link.h"]
+source = "docs/research/phase-14.md, D6, D13"
+
+[[row]]
+name = "SDL3 frontend"
+limit = 7000
+files = ["src/frontends/sdl3/*.c", "src/frontends/sdl3/*.h"]
+exclude = [
+  "src/frontends/sdl3/headless.c",
+  "src/frontends/sdl3/loop/pair.c",
+  "src/frontends/sdl3/loop/pair.h",
+]
+strict = false
+source = "docs/research/phase-13.md, D36"
+
+[[row]]
+name = "Headless mode"
+limit = 1200
+files = ["src/frontends/sdl3/headless.c"]
+strict = false
+source = "docs/research/phase-14.md, the addendum of D12"
+
+[[row]]
+name = "Linked pair"
+limit = 500
+files = [
+  "src/frontends/sdl3/loop/pair.c",
+  "src/frontends/sdl3/loop/pair.h",
+]
+strict = false
+source = "docs/research/phase-14.md, the addendum of D12"

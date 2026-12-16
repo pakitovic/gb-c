@@ -11,6 +11,7 @@ be clean.
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -20,10 +21,11 @@ import code_rules  # noqa: E402  pylint: disable=wrong-import-position
 import line_budgets as lb  # noqa: E402  pylint: disable=wrong-import-position
 
 ROWS = (
-    lb.Row("CPU", 10, lb.unit("src/core/cpu")),
+    lb.Row("CPU", 10, ("src/core/cpu.c", "src/core/cpu.h")),
     lb.Row("Mappers", 5, ("src/core/cart/*.c", "src/core/cart/*.h"),
-           exclude=lb.unit("src/core/cart/cart"), per_file=True),
-    lb.Row("Loader", 8, lb.unit("src/core/cart/cart")),
+           exclude=("src/core/cart/cart.c", "src/core/cart/cart.h"),
+           per_file=True),
+    lb.Row("Loader", 8, ("src/core/cart/cart.c", "src/core/cart/cart.h")),
     lb.Row("Later", 4, ("src/core/later.c",), planned=True),
     lb.Row("Player", 3, ("src/frontends/*.c",), strict=False),
 )
@@ -108,6 +110,26 @@ class LineBudgets(unittest.TestCase):
         result = lb.check(ROWS, NO_ROW + ("src/core/cpu.h",), dict(CLEAN))
         self.assertEqual(len(result.errors), 1)
         self.assertIn("counts towards no row", result.errors[0])
+
+    def test_table_loads(self):
+        rows, no_row = lb.load(lb.TABLE)
+        names = [r.name for r in rows]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertIn("src/core/core.h", no_row)
+        cpu = rows[names.index("CPU")]
+        self.assertEqual(cpu.files, ("src/core/cpu.c", "src/core/cpu.h"))
+        self.assertTrue(cpu.strict)
+
+    def test_table_refuses_an_unknown_key(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".toml",
+                                         delete=False) as f:
+            f.write('[[row]]\nname = "CPU"\nlimit = 1\n'
+                    'files = ["a.c"]\nstrikt = false\n')
+        try:
+            with self.assertRaises(ValueError):
+                lb.load(f.name)
+        finally:
+            os.unlink(f.name)
 
 
 def rules(path, text):
