@@ -36,7 +36,10 @@ is_doc() {
 tier=full
 platform=true
 if [ "$event" = pull_request ] && [ -n "$files" ]; then
-    if ! grep -v '^tests/' "$files" | grep -Eq "$platform_paths"; then
+    # Not a pipe: under pipefail, grep -q leaving at the first match can
+    # kill the grep before it with SIGPIPE, and the pipe's status would
+    # read as no match (ShellCheck SC2337).
+    if ! grep -Eq "$platform_paths" < <(grep -v '^tests/' "$files"); then
         platform=false
     fi
     all_docs=true

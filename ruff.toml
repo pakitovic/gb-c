@@ -1,0 +1,9 @@
+# ruff's settings for the Python of tools/ and tests/ (AGENTS.md, "Way of
+# working"). The rules that find faults: pyflakes (F), pycodestyle (E, W)
+# and bugbear (B), at the 80 columns of the C. ruff's formatter is not
+# used: the Python is laid out by hand. A false positive is silenced at
+# its line with "# noqa: <rule>" and the reason beside it.
+line-length = 80
+
+[lint]
+select = ["E", "W", "F", "B"]

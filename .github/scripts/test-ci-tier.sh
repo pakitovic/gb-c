@@ -58,6 +58,13 @@ check "tools beside a test list" full true pull_request '[]' \
     tests/roms/mooneye.cmake tools/sameboy-compare/CMakeLists.txt
 check "a renamed file's old name counts" full true pull_request '[]' \
     docs/notes.md cmake/Old.cmake
+# A platform-sensitive file first, then far more names than a pipe holds:
+# the first match must not be lost to SIGPIPE under pipefail (ShellCheck
+# SC2337), which would turn the run's status and send it to the fast tier.
+many=()
+for i in $(seq 1 20000); do many+=("src/core/file$i.c"); done
+check "a long list keeps its first match" full true pull_request '[]' \
+    CMakeLists.txt "${many[@]}"
 check "the label full-ci" full false pull_request '["full-ci"]' \
     src/core/ppu.c
 check "full-ci beside another label" full false pull_request \

@@ -1,0 +1,8 @@
+# ShellCheck's settings for the scripts under .github/scripts/ and, through
+# actionlint, the run: blocks of the workflows (AGENTS.md, "Way of
+# working"). A false positive is silenced at its line with
+# "# shellcheck disable=SCxxxx" and the reason beside it.
+#
+# SC2016 warns of a $ inside single quotes, which is how every jq and awk
+# program here is written on purpose.
+disable=SC2016

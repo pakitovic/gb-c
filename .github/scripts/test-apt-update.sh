@@ -26,7 +26,7 @@ for f in ubuntu.sources other.list; do
 done
 if [ ! -e "$tmp/updated" ]; then echo "FAIL: no update ran"; fail=1; fi
 # An empty directory is not an error.
-rm -f "$src"/*
+rm -f "${src:?}"/*
 APT_SOURCES_DIR="$src" SUDO='' APT_GET_UPDATE=true "$here/apt-update.sh" \
   || { echo "FAIL: empty directory"; fail=1; }
 # A failed refresh fails the script.

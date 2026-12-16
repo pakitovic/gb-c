@@ -409,9 +409,15 @@ jobs:
   # binary on Linux, macOS and Windows; AGENTS.md says how to install it).
   # Format before committing with
   #   git ls-files '*.c' '*.h' '*.cpp' | xargs clang-format -i
+  # The same job lints the shell scripts, the workflows and the Python with
+  # pinned ShellCheck, actionlint and ruff, also PyPI wheels, every warning
+  # an error (.shellcheckrc, ruff.toml). Run them locally with
+  #   git ls-files -z '*.sh' | xargs -0 shellcheck
+  #   actionlint
+  #   ruff check
   format:
     if: inputs.target != 'macos'
-    name: Code format (clang-format 21.1.8)
+    name: Code format and lint
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -419,21 +425,25 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # In a venv of its own, run by full path: the runner image ships an
-      # older clang-format earlier on PATH, and pipx's bin directory is not
-      # ~/.local/bin there.
-      - name: Install clang-format
+      # older clang-format and ShellCheck earlier on PATH, and pipx's bin
+      # directory is not ~/.local/bin there.
+      - name: Install clang-format, ShellCheck, actionlint and ruff
         run: |
-          python3 -m venv "$RUNNER_TEMP/clang-format"
-          "$RUNNER_TEMP/clang-format/bin/pip" install --quiet clang-format==21.1.8
+          python3 -m venv "$RUNNER_TEMP/format"
+          "$RUNNER_TEMP/format/bin/pip" install --quiet clang-format==21.1.8 \
+            shellcheck-py==0.12.0.1 actionlint-py==1.7.12.25 ruff==0.17.7
       # Every tracked C source and header, and the C++ of the tools. The
       # column check also covers the hand-aligned regions between
       # clang-format off and on, which clang-format does not look at.
       - name: Check the format of every C source and header
         run: |
-          cf="$RUNNER_TEMP/clang-format/bin/clang-format"
+          cf="$RUNNER_TEMP/format/bin/clang-format"
           "$cf" --version | grep -F 'clang-format version 21.1.8'
           git ls-files -z '*.c' '*.h' '*.cpp' \
             | xargs -0 "$cf" --dry-run --Werror
+          # The awk program's $0 and $... are awk's (actionlint runs
+          # ShellCheck with no .shellcheckrc).
+          # shellcheck disable=SC2016
           git ls-files -z '*.c' '*.h' '*.cpp' \
             | xargs -0 awk 'length($0) > 80 {
                   printf "%s:%d: %d columns, limit 80\n", FILENAME, FNR,
@@ -441,6 +451,17 @@ jobs:
                   bad = 1
               }
               END { exit bad }'
+      # actionlint runs the venv's ShellCheck on every run: block, so it is
+      # first on PATH here.
+      - name: Lint the shell scripts, workflows and Python
+        run: |
+          export PATH="$RUNNER_TEMP/format/bin:$PATH"
+          shellcheck --version | grep -Fx 'version: 0.12.0'
+          actionlint --version | head -n 1 | grep -Fx '1.7.12'
+          ruff --version | grep -Fx 'ruff 0.17.7'
+          git ls-files -z '*.sh' | xargs -0 shellcheck
+          actionlint
+          ruff check --no-cache
       # The scripts that pick the tier and report a red main have tests of
       # their own, with no runner or GitHub API behind them.
       - name: Test the CI scripts
