@@ -17,6 +17,11 @@ int gb_cgb_mode(const gb_core_t *gb)
     return gb->cgb.mode;
 }
 
+int gb_cgb_boot_path(const gb_core_t *gb)
+{
+    return gb_is_cgb(gb) && (gb->cgb.key0 & 0x80u) != 0u;
+}
+
 /* A power-on runs the boot ROM in CGB mode, WRAM bank 1 at $D000 and the
  * objects ordered by OAM index on a CGB, by X on any other model (SameBoy
  * GB_reset(), gb.c:1724-1739). Every register is 0, SVBK included: it
@@ -25,8 +30,9 @@ int gb_cgb_mode(const gb_core_t *gb)
  * The handoff is the boot ROM's last writes (M1; Pan Docs, "Power-Up
  * Sequence", "Behavior"): KEY0 gets the header's CGB flag if its bit 7 is
  * set, $04 otherwise, and that picks the mode (cgb_mode = !(KEY0 & $0C),
- * memory.c:1633-1638); OPRI gets 0 in CGB mode and 1 in compatibility
- * mode, while it is still a live switch; SVBK reads $F8, bank 1. Read off
+ * memory.c:1633-1638); OPRI gets 0 on the boot ROM's CGB path (flag bit
+ * 7, $84 and $88 included, which then leave CGB mode) and 1 on its DMG
+ * path, while it is still a live switch; SVBK reads $F8, bank 1. Read off
  * SameBoy's GB_MODEL_CGB_E after cgbE_boot.bin at the $0100 fetch, with a
  * CGB cartridge and with a DMG one (tests/sameboy-compare/
  * post-boot-cgbe-*.txt); the rest of the registers are 0. */
@@ -53,7 +59,7 @@ void gb_cgb_reset(gb_core_t *gb, int power_on, uint8_t cgb_flag)
     c->key0 = (cgb_flag & 0x80u) ? cgb_flag : 0x04u;
     c->mode = (uint8_t)!(c->key0 & 0x0Cu);
     c->svbk = 0xF8u;
-    c->opri = (uint8_t)!c->mode;
+    c->opri = (uint8_t)!(c->key0 & 0x80u);
     c->priority_by_x = c->opri;
 }
 

@@ -18,10 +18,12 @@
  * set (cgb.c). */
 static void walk_cgb(walker *w, gb_cgb *c)
 {
-    unsigned svbk, bank;
+    unsigned mode, svbk, bank;
 
-    gb_state_need(w, gb_state_u8(w, &c->mode) <= 1u);
-    gb_state_u8(w, &c->key0);
+    mode = gb_state_u8(w, &c->mode);
+
+    /* the mode is only ever KEY0's (memory.c:1633-1638) */
+    gb_state_need(w, mode == ((gb_state_u8(w, &c->key0) & 0x0Cu) == 0u));
     gb_state_need(w, gb_state_u8(w, &c->key1) <= 1u);
     gb_state_need(w, gb_state_u8(w, &c->vram_bank) <= 1u);
     svbk = gb_state_u8(w, &c->svbk);

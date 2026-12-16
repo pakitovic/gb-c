@@ -100,14 +100,20 @@ gb_sc_cgb_test(cgb-e sameboy_frames_cgb-acid2
 #     $FF55), where SameBoy stalls the CPU for 612 clocks (steps 5 and
 #     10);
 #   - cpu_instrs writes KEY1 and runs STOP, the speed switch (step 12):
-#     SameBoy runs on, gb-c's CPU stops;
-#   - cgb-acid2 starts with the LCD off, which SameBoy draws white ($7FFF)
-#     and gb-c as GB_PIXEL_LCD_OFF, then needs the palettes (step 4).
+#     SameBoy runs on, gb-c's CPU stops.
+#
+# cgb-acid2 is disabled instead until step 4: its first frame, with the
+# LCD off, already differs (SameBoy draws white, $7FFF, gb-c
+# GB_PIXEL_LCD_OFF), and the tool stops there, so a first difference
+# would hold nothing of the picture (review of PR #263, N1).
 set(gb_sc_cgb_pending
   "sameboy_compare_cgb-e_boot_rom_checksum_zero@cgb-e|^divergence at entry 1140495: CY"
   "sameboy_compare_cgb-e_boot_rom_checksum_nonzero@cgb-e|^divergence at entry 1140495: CY"
-  "sameboy_compare_cpu_instrs@cgb-e|^divergence at entry 1668686: missing"
-  "sameboy_frames_cgb-acid2@cgb-e|^frame 0 differs")
+  "sameboy_compare_cpu_instrs@cgb-e|^divergence at entry 1668686: missing")
+if(NOT gb_sc_cgb_missing)
+  set_tests_properties(sameboy_frames_cgb-acid2@cgb-e PROPERTIES
+    DISABLED TRUE)
+endif()
 if(NOT gb_sc_cgb_missing)
   foreach(entry IN LISTS gb_sc_cgb_pending)
     string(FIND "${entry}" "|" bar)

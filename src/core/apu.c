@@ -272,7 +272,7 @@ static void post_boot_cgb(gb_core_t *gb)
 {
     gb_apu *apu = &gb->apu;
     gb_apu_square *ch1 = &apu->square[0];
-    int mode = gb_cgb_mode(gb);
+    int mode = gb_cgb_boot_path(gb);
     unsigned i;
 
     apu->div_divider = mode ? 0x38u : 0x39u;

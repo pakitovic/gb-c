@@ -332,15 +332,18 @@ static void report_motor_off(const gb_core_t *gb, uint8_t was_on)
 }
 
 /* The CGB-E's boot ROM hands over A = $11, the CGB's mark, F = $80 and
- * SP = $FFFE whatever the cartridge; DE = $FF56 and HL = $000D in CGB mode,
- * DE = $0008 and HL = $007C in compatibility mode, where B is the sum of
- * the sixteen title bytes, $0134-$0143, when the licensee is Nintendo's
- * (old code $01, or $33 with the new code "01") and 0 otherwise: the
- * checksum its palette lookup starts from (Pan Docs, "Power Up
- * Sequence", CGB columns; measured on SameBoy's GB_MODEL_CGB_E with
+ * SP = $FFFE whatever the cartridge; DE = $FF56 and HL = $000D on its CGB
+ * path (the header's flag bit 7, $84 and $88 included), DE = $0008 and
+ * HL = $007C on its DMG path, where B is the sum of the sixteen title
+ * bytes, $0134-$0143, when the licensee is Nintendo's (old code $01, or
+ * $33 with the new code "01") and 0 otherwise: the checksum its palette
+ * lookup starts from. HL is $991A when that sum is $43 or $58, the boot
+ * ROM's own branch on B (Pan Docs, "Power Up Sequence", CGB columns and
+ * footnote "cgbdmg_hl"; measured on SameBoy's GB_MODEL_CGB_E with
  * cgbE_boot.bin, at commit ea667ad7, on headers of each kind;
- * tests/sameboy-compare/post-boot-cgbe-*.txt). The lookup itself, a table
- * by title, is the boot ROM's alone (docs/research/phase-15.md, D19). */
+ * tests/sameboy-compare/post-boot-cgbe-*.txt; review of PR #263). The
+ * lookup itself, a table by title, is the boot ROM's alone
+ * (docs/research/phase-15.md, D19). */
 static void post_boot_cgb_cpu(gb_core_t *gb)
 {
     const gb_cart *cart = &gb->cart;
@@ -350,7 +353,7 @@ static void post_boot_cgb_cpu(gb_core_t *gb)
     gb->cpu.a = 0x11u;
     gb->cpu.f = 0x80u;
     gb->cpu.c = 0x00u;
-    if (gb_cgb_mode(gb)) {
+    if (gb_cgb_boot_path(gb)) {
         gb->cpu.d = 0xFFu;
         gb->cpu.e = 0x56u;
         gb->cpu.l = 0x0Du;
@@ -364,6 +367,10 @@ static void post_boot_cgb_cpu(gb_core_t *gb)
         for (i = 0x0134u; i <= 0x0143u; i++)
             sum += gb_cart_read(cart, (uint16_t)i);
         gb->cpu.b = (uint8_t)sum;
+    }
+    if (gb->cpu.b == 0x43u || gb->cpu.b == 0x58u) {
+        gb->cpu.h = 0x99u;
+        gb->cpu.l = 0x1Au;
     }
 }
 

@@ -395,6 +395,34 @@ static void test_cgb_e_title_sum(gbt_ctx *t)
     bench_free(b);
 }
 
+/* HL is $991A when the title's sum is $43 or $58 and $007C otherwise, on
+ * the DMG path with Nintendo's licensee (Pan Docs, "Power Up Sequence",
+ * footnote "cgbdmg_hl"; read off SameBoy's CGB-E with cgbE_boot.bin at
+ * $0100 on this ROM, its title retuned to each sum: B $43 and $58 HL
+ * $991A, B $44 HL $007C; review of PR #263, B1). */
+static void test_cgb_e_title_hl(gbt_ctx *t)
+{
+    static const struct {
+        uint8_t sum, h, l;
+    } cases[] = {
+        {0x43u, 0x99u, 0x1Au}, {0x58u, 0x99u, 0x1Au}, {0x44u, 0x00u, 0x7Cu}};
+    uint8_t rom[GBSC_ROM_SIZE];
+    unsigned i, j, sum;
+    bench *b;
+
+    for (i = 0; i < GBT_COUNT(cases); i++) {
+        gbsc_make_rom(rom, GBSC_ROM_CHECKSUM_ZERO);
+        rom[0x014B] = 0x01u;
+        for (sum = 0u, j = 0x0134u; j <= 0x0143u; j++)
+            sum += rom[j];
+        rom[0x0142] = (uint8_t)(rom[0x0142] + cases[i].sum - sum);
+        b = bench_new(GB_MODEL_CGB_E, rom);
+        GBT_CHECK(t, b->gb->cpu.b == cases[i].sum);
+        GBT_CHECK(t, b->gb->cpu.h == cases[i].h && b->gb->cpu.l == cases[i].l);
+        bench_free(b);
+    }
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -409,6 +437,9 @@ int main(void)
         {"the CGB-E's post-boot state equals SameBoy's dumps", test_cgb_e},
         {"the CGB-E's compatibility mode leaves the title's sum in B",
          test_cgb_e_title_sum},
+        {"the CGB-E's compatibility mode hands HL $991A over for sums $43 "
+         "and $58",
+         test_cgb_e_title_hl},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

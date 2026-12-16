@@ -1151,7 +1151,7 @@ committed dumps, `post-boot-cgbe-dmg.txt` (a DMG cartridge, flag `$00`)
 and `post-boot-cgbe-cgb.txt` (flag `$80`), which `test_post_boot` holds
 `gb_reset()` to, CGB registers included:
 
-| | Compatibility mode | CGB mode |
+| | DMG path (flag bit 7 clear) | CGB path (flag bit 7 set) |
 |---|---|---|
 | A F B C D E H L | `11 80 00 00 00 08 00 7C` | `11 80 00 00 FF 56 00 0D` |
 | System counter | `$267C` | `$1EA0` |
@@ -1162,10 +1162,24 @@ and `post-boot-cgbe-cgb.txt` (flag `$80`), which `test_post_boot` holds
 
 The PPU's place comes from SameBoy's `display_state` 13 and its
 `display_cycles` (dots left: `-display_cycles / 2 + 1`), checked on the
-DMG-B's dump first. In compatibility mode B holds the sum of the title
-bytes `$0134`-`$0143` when the licensee is Nintendo's (`$01`, or `$33`
-with `"01"`), the sum the boot ROM looks the palette up with; measured on
-SameBoy with each licensee, and a unit test.
+DMG-B's dump first. On the DMG path B holds the sum of the title bytes
+`$0134`-`$0143` when the licensee is Nintendo's (`$01`, or `$33` with
+`"01"`), the sum the boot ROM looks the palette up with, and HL is
+`$991A` when that sum is `$43` or `$58`, the boot ROM's own branch on B
+(Pan Docs, "Power Up Sequence", footnote "cgbdmg_hl"); measured on
+SameBoy with each licensee and with titles retuned to sums `$43`, `$58`
+and `$44`, and unit tests (`test_post_boot`).
+
+The handoff follows the boot ROM's path, the flag's bit 7, which `KEY0`
+keeps (`gb_cgb_boot_path()`), not the mode: a flag of `$84` or `$88`
+takes the CGB path and then leaves CGB mode as the boot ROM writes it
+to `KEY0`. Measured on SameBoy, licensee `$00`: the CGB path's
+registers, counter, line, `JOYP`, `BGPI`, `OBPI`, `OPRI` (reads `$FE`,
+objects by OAM index) and APU counters, while the registers CGB mode
+gates read `$FF` (`KEY1`, `RP`, `SVBK`, `$FF74`); a unit test reads
+every register of `$FF00`-`$FF0F`, `$FF40`-`$FF4F` and `$FF60`-`$FF7F`
+against that dump (`test_cgb`, `flag_84`). Found by the review of PR
+#263, with the HL branch.
 
 **One difference from SameBoy, of kind (b).** The boot ROM's time to
 the handoff depends on the header: with the licensee bytes (`$33` and
@@ -1189,26 +1203,36 @@ boot ROM, among them. The other 108 are named in `tests/roms/pending.cmake` by t
 of their mechanism, each checked to fail on a verdict or a timeout, not
 a crash: the picture (steps 4 and 7), the boot ROM's path (5), the
 line (6), `STOP` (8), HDMA (10), the APU (11), double speed (12 to 14).
-The four SameBoy comparisons of `cgb.cmake` that wait for a later step
+The three SameBoy comparisons of `cgb.cmake` that wait for a later step
 are held to the first difference they report now: the boot ROM from
 `$0000` diverges where it starts a general transfer (`HDMA5`, steps 5
-and 10), `cpu_instrs` at its speed switch (step 12), and `cgb-acid2` on
-its first frame, the LCD off, which SameBoy draws white and gb-c as
-`GB_PIXEL_LCD_OFF` (step 4).
+and 10), and `cpu_instrs` at its speed switch (step 12). `cgb-acid2`'s
+frame comparison is disabled until step 4: its first frame, the LCD
+off, already differs (SameBoy draws white, gb-c `GB_PIXEL_LCD_OFF`), and
+the tool stops at the first differing frame, so holding it there would
+say nothing of the picture.
+
+**Left for step 9.** The CPU's conflicts with an OAM DMA keep the DMG's
+rule: on a CGB, WRAM has a bus of its own (`bus_for_addr()`,
+`memory.c:15-27`, and `is_addr_in_dma_use()`, `:253-269`), so a CPU
+fetch from ROM during a DMA from WRAM reads ROM there and the DMA's
+byte here. The unit test of a DMA's banked source runs the DMA alone
+for that reason (M10).
 
 **The state** (D13, D23). A CGB model's state adds, after every other
 block, the system registers, the palette indexes, VRAM bank 1 and WRAM
 banks 2 to 7 (`state_cgb.c`); a load refuses a bank `VBK` or `SVBK`
-cannot pick and a state of another model (`test_state`, which stores
-and flips every field on the CGB-E too). The DMG family's states keep
+cannot pick, a mode byte that is not `KEY0`'s, and a state of another
+model (`test_state`, which stores and flips every field on the CGB-E
+too). The DMG family's states keep
 their bytes and digests; a load of one gives the core the fixed
 registers every DMG family model has (WRAM bank 1, VRAM bank 0, objects
 by X), whatever the core held before. gb-romtest's round trips on the
 CGB come with the gate's own list.
 
-**Budgets after the step:** `cgb.c` and `cgb.h` 235 of 400; `state_cgb.c`
-and `state.h` 90 of 300; `state.c` 595 of 600; the bus 919 of 1,000;
-the joypad 249 of 250; the OAM corruption bug 292 of 400.
+**Budgets after the step:** `cgb.c` and `cgb.h` 246 of 400; `state_cgb.c`
+and `state.h` 92 of 300; `state.c` 595 of 600; the bus 919 of 1,000;
+the joypad 250 of 250; the OAM corruption bug 292 of 400.
 
 ## The notes' topics, one by one
 

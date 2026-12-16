@@ -119,8 +119,8 @@ void gb_timer_reset(gb_core_t *gb, int power_on)
     if (power_on)
         t->counter = POWER_ON_COUNTER;
     else if (gb_is_cgb(gb))
-        t->counter =
-            gb_cgb_mode(gb) ? POST_BOOT_COUNTER_CGB : POST_BOOT_COUNTER_CGB_DMG;
+        t->counter = gb_cgb_boot_path(gb) ? POST_BOOT_COUNTER_CGB
+                                          : POST_BOOT_COUNTER_CGB_DMG;
     else if (gb->model == GB_MODEL_DMG_0)
         t->counter = POST_BOOT_COUNTER_DMG_0;
     else if (gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL

@@ -112,7 +112,8 @@ void gb_joypad_reset(gb_core_t *gb, int power_on)
      * and leaves both high, the end of its last packet's stop bit (its
      * $00AD: LD A,$30; LD ($FF00+C),A; docs/research/phase-13.md, M4), as
      * the CGB's does in compatibility mode (phase-15.md, D9). */
-    if (!power_on && (has_host(gb) || (gb_is_cgb(gb) && !gb_cgb_mode(gb)))) {
+    if (!power_on
+        && (has_host(gb) || (gb_is_cgb(gb) && !gb_cgb_boot_path(gb)))) {
         gb->joypad.select = P14 | P15;
         gb->joypad.wired = P14 | P15;
     }

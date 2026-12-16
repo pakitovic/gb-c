@@ -54,6 +54,11 @@ typedef struct gb_cgb {
 int gb_is_cgb(const gb_core_t *gb);
 /* The CGB is in CGB mode: always 0 on any other model (M1). */
 int gb_cgb_mode(const gb_core_t *gb);
+/* The boot ROM took its CGB path: the header's CGB flag has bit 7 set,
+ * which KEY0 keeps. The handoff's registers, time and place follow it,
+ * even when the flag's bit 2 or 3 then leaves compatibility mode ($84,
+ * $88); only the registers CGB mode gates follow the mode (D9). */
+int gb_cgb_boot_path(const gb_core_t *gb);
 
 /* Power-on state if power_on, else the boot ROM's handoff at $0100 for a
  * cartridge whose header's CGB flag is cgb_flag ($0143). */

@@ -1576,7 +1576,7 @@ uint8_t gb_ppu_oam_row(const gb_core_t *gb)
 static void post_boot_cgb(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
-    int mode = gb_cgb_mode(gb);
+    int mode = gb_cgb_boot_path(gb);
     uint8_t line =
         (uint8_t)(mode ? POST_BOOT_CGB_LINE : POST_BOOT_CGB_DMG_LINE);
 

@@ -229,6 +229,13 @@ static void test_wram_banks(gbt_ctx *t)
     wr(b, 0xFF70u, 0x05u);
     GBT_CHECK(t, b->gb->cgb.wram_bank == 1u);
     bench_free(b);
+
+    /* but live while the boot ROM is mapped (memory.c:1649-1657) */
+    b = bench_boot(GB_MODEL_CGB_E, 0x00u, GB_CGB_BOOT_ROM_SIZE);
+    wr(b, 0xFF4Cu, 0x04u);
+    wr(b, 0xFF70u, 0x05u);
+    GBT_CHECK(t, !gb_cgb_mode(b->gb) && b->gb->cgb.wram_bank == 5u);
+    bench_free(b);
 }
 
 /* The boot ROM (D9; SameBoy read_rom(), memory.c:270-285; Pan Docs,
@@ -321,6 +328,11 @@ static void test_opri(gbt_ctx *t)
     wr(b, 0xFF6Cu, 0x00u);
     GBT_CHECK(t, !b->gb->cgb.priority_by_x);
     bench_free(b);
+
+    b = bench_new(GB_MODEL_CGB_E, 0x00u); /* KEY0 $04: a dead latch */
+    wr(b, 0xFF6Cu, 0x00u);
+    GBT_CHECK(t, b->gb->cgb.priority_by_x && rd(b, 0xFF6Cu) == 0xFFu);
+    bench_free(b);
 }
 
 /* RP (memory.c:1765-1775, read :665-672): bits 7-6 and 0 as written,
@@ -400,7 +412,123 @@ static void test_pcm(gbt_ctx *t)
     b->gb->apu.samples[1] = 0x0Fu;
     GBT_CHECK(t, rd(b, 0xFF76u) == 0xF0u);
     GBT_CHECK(t, rd(b, 0xFF77u) == 0x00u);
+    b->gb->apu.active[0] = 0u; /* off: reads 0 whatever it holds */
+    b->gb->apu.samples[0] = 0x05u;
+    b->gb->apu.active[2] = 1u;
+    b->gb->apu.samples[2] = 0x03u;
+    b->gb->apu.active[3] = 1u;
+    b->gb->apu.samples[3] = 0x0Au;
+    GBT_CHECK(t, rd(b, 0xFF76u) == 0xF0u);
+    GBT_CHECK(t, rd(b, 0xFF77u) == 0xA3u); /* CH3 low, CH4 high */
+    b->gb->apu.active[3] = 0u;
+    GBT_CHECK(t, rd(b, 0xFF77u) == 0x03u);
     bench_free(b);
+}
+
+/* OAM DMA reads its source through the banks VBK and SVBK pick
+ * (SameBoy GB_dma_run(), memory.c:1879-1910, reads with GB_read_memory):
+ * from $8000 with VBK 1, from $D000 with SVBK 3. The DMA runs alone, the
+ * CPU stopped: the CGB's own bus for WRAM, which spares a CPU fetch from
+ * ROM the DMA's conflict (bus_for_addr(), memory.c:15-27), comes with
+ * step 9 (M10). */
+static void test_oam_dma_banks(gbt_ctx *t)
+{
+    bench *b = bench_new(GB_MODEL_CGB_E, 0x80u);
+    size_t i;
+    unsigned wrong = 0u;
+
+    for (i = 0; i < 0xA0u; i++) {
+        b->gb->vram[i] = 0x11u;
+        b->gb->vram[0x2000u + i] = (uint8_t)(i ^ 0x5Au);
+        b->gb->wram[0x1000u + i] = 0x22u;
+        b->gb->wram[0x3000u + i] = (uint8_t)(i ^ 0xA5u);
+    }
+    wr(b, 0xFF4Fu, 0x01u);
+    wr(b, 0xFF46u, 0x80u);
+    gb_dma_advance(b->gb, 4u * 162u);
+    GBT_CHECK(t, !gb_dma_active(b->gb));
+    for (i = 0; i < 0xA0u; i++)
+        wrong += b->gb->oam[i] != (uint8_t)(i ^ 0x5Au);
+    GBT_CHECK(t, wrong == 0u);
+    wrong = 0u;
+    wr(b, 0xFF70u, 0x03u);
+    wr(b, 0xFF46u, 0xD0u);
+    gb_dma_advance(b->gb, 4u * 162u);
+    for (i = 0; i < 0xA0u; i++)
+        wrong += b->gb->oam[i] != (uint8_t)(i ^ 0xA5u);
+    GBT_CHECK(t, wrong == 0u);
+    bench_free(b);
+}
+
+/* A state's mode is KEY0's, never its own (memory.c:1633-1638): one
+ * whose mode byte disagrees with KEY0 is refused (review of PR #263,
+ * N2). */
+static void test_state_mode(gbt_ctx *t)
+{
+    bench *b = bench_new(GB_MODEL_CGB_E, 0x80u);
+    size_t size = gb_state_size(b->gb);
+    uint8_t *s = malloc(size);
+
+    if (s == NULL)
+        abort();
+    GBT_CHECK(t, gb_save_state(b->gb, s, size) == GB_OK);
+    GBT_CHECK(t, gb_load_state(b->gb, s, size) == GB_OK);
+    b->gb->cgb.mode = 0u;
+    GBT_CHECK(t, gb_save_state(b->gb, s, size) == GB_OK);
+    GBT_CHECK(t, gb_load_state(b->gb, s, size) != GB_OK);
+    b->gb->cgb.mode = 1u;
+    b->gb->cgb.key0 = 0x84u;
+    GBT_CHECK(t, gb_save_state(b->gb, s, size) == GB_OK);
+    GBT_CHECK(t, gb_load_state(b->gb, s, size) != GB_OK);
+    b->gb->cgb.mode = 0u;
+    GBT_CHECK(t, gb_save_state(b->gb, s, size) == GB_OK);
+    GBT_CHECK(t, gb_load_state(b->gb, s, size) == GB_OK);
+    free(s);
+    bench_free(b);
+}
+
+/* A header flag with bit 7 and bit 2 or 3 set ($84, $88) takes the boot
+ * ROM's CGB path, then leaves CGB mode as it writes KEY0 (memory.c:1633-
+ * 1638): the handoff's registers, time and place are the CGB path's (DE
+ * $FF56, HL $000D, DIV $1E, LY 144, JOYP $CF, BGPI $C0, OBPI $C1, OPRI
+ * $FE), and only the registers CGB mode gates read $FF (KEY1, RP, SVBK,
+ * $FF74). Read off SameBoy's GB_MODEL_CGB_E
+ * after cgbE_boot.bin at the $0100 fetch on such a header, licensee $00
+ * (review of PR #263, S1). */
+static void test_flag_84(gbt_ctx *t)
+{
+    static const uint8_t flags[] = {0x84u, 0x88u};
+    /* $FF00-$FF0F, $FF40-$FF4F, $FF60-$FF6F, $FF70-$FF7F */
+    static const uint8_t io[4][16] = {
+        {0xCF, 0x00, 0x7E, 0xFF, 0x1E, 0x00, 0x00, 0xF8, 0xFF, 0xFF, 0xFF, 0xFF,
+         0xFF, 0xFF, 0xFF, 0xE1},
+        {0x91, 0x81, 0x00, 0x00, 0x90, 0x00, 0x00, 0xFC, 0x00, 0x00, 0x00, 0x00,
+         0xFF, 0xFF, 0xFF, 0xFE},
+        {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xC0, 0xFF, 0xC1, 0xFF,
+         0xFE, 0xFF, 0xFF, 0xFF},
+        {0xFF, 0xFF, 0x00, 0x00, 0xFF, 0x8F, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF,
+         0xFF, 0xFF, 0xFF, 0xFF}};
+    static const uint16_t rows[4] = {0xFF00u, 0xFF40u, 0xFF60u, 0xFF70u};
+    size_t f, r, i;
+
+    for (f = 0; f < GBT_COUNT(flags); f++) {
+        bench *b = bench_new(GB_MODEL_CGB_E, flags[f]);
+        const gb_cpu *c = &b->gb->cpu;
+
+        GBT_CHECK(t, !gb_cgb_mode(b->gb));
+        GBT_CHECK(t, c->a == 0x11u && c->f == 0x80u && c->b == 0x00u
+                         && c->c == 0x00u && c->d == 0xFFu && c->e == 0x56u
+                         && c->h == 0x00u && c->l == 0x0Du);
+        for (r = 0; r < 4u; r++)
+            for (i = 0; i < 16u; i++)
+                GBT_CHECK(t, rd(b, (uint16_t)(rows[r] + i)) == io[r][i]);
+        GBT_CHECK(t, !b->gb->cgb.priority_by_x);
+        /* the APU's counters too: the CGB path's (post-boot-cgbe-cgb.txt) */
+        GBT_CHECK(t, b->gb->apu.div_divider == 0x38u
+                         && b->gb->apu.square[0].countdown == 0x49u
+                         && b->gb->apu.noise.alignment == 0x16u);
+        bench_free(b);
+    }
 }
 
 /* $FEA0-$FEFF on the CGB-E (M3; GB_read_oam(), memory.c:520-528): reads
@@ -414,7 +542,38 @@ static void test_oam_tail(gbt_ctx *t)
     GBT_CHECK(t, rd(b, 0xFEA5u) == 0xAAu);
     GBT_CHECK(t, rd(b, 0xFEB3u) == 0xBBu);
     GBT_CHECK(t, rd(b, 0xFEFFu) == 0xFFu);
+    { /* a write is stored below $FEA0 and dropped from it on */
+        uint8_t before[sizeof b->gb->oam];
+
+        wr(b, 0xFE10u, 0x5Au);
+        GBT_CHECK(t, b->gb->oam[0x10] == 0x5Au);
+        memcpy(before, b->gb->oam, sizeof before);
+        wr(b, 0xFEA0u, 0x77u);
+        wr(b, 0xFEC5u, 0x77u);
+        GBT_CHECK(t, memcmp(before, b->gb->oam, sizeof before) == 0);
+        GBT_CHECK(t, rd(b, 0xFEA0u) == 0xAAu);
+    }
     bench_free(b);
+
+    { /* the same through the CPU, whose OAM writes take the edge-row path
+       * (gb_oam_bug_edge_write): LD A,$5A; LD ($FE10),A; LD ($FEA0),A;
+       * JR -2, in VBlank */
+        static const uint8_t code[] = {0x3E, 0x5A, 0xEA, 0x10, 0xFE,
+                                       0xEA, 0xA0, 0xFE, 0x18, 0xFE};
+        uint8_t before[sizeof b->gb->oam];
+        size_t i;
+        unsigned changed = 0u;
+
+        b = bench_new(GB_MODEL_CGB_E, 0x80u);
+        memcpy(b->rom + 0x0100u, code, sizeof code);
+        for (i = 0; i < sizeof before; i++)
+            b->gb->oam[i] = before[i] = (uint8_t)(i * 37u + 11u);
+        (void)gb_run_frame(b->gb);
+        for (i = 0; i < sizeof before; i++)
+            changed += i != 0x10u && b->gb->oam[i] != before[i];
+        GBT_CHECK(t, b->gb->oam[0x10] == 0x5Au && changed == 0u);
+        bench_free(b);
+    }
 }
 
 /* No OAM corruption bug on a CGB (M1; SameBoy GB_trigger_oam_bug() and
@@ -462,6 +621,9 @@ int main(void)
         {"undocumented", test_undocumented},
         {"palette_indexes", test_palette_indexes},
         {"pcm", test_pcm},
+        {"oam_dma_banks", test_oam_dma_banks},
+        {"flag_84", test_flag_84},
+        {"state_mode", test_state_mode},
         {"oam_tail", test_oam_tail},
         {"no_oam_bug", test_no_oam_bug},
     };
