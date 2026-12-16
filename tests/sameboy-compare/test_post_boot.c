@@ -58,6 +58,10 @@ typedef struct dump {
     /* The APU fields gb-c models so far, by SameBoy's names (D15). */
     unsigned apu[APU_FIELDS];
     unsigned char apu_found[APU_FIELDS];
+    /* A CGB's palette memories, BGPD's then OBPD's bytes (phase-15.md,
+     * step 4), and how many of their 16-byte lines were found. */
+    unsigned palettes[128];
+    unsigned palette_lines;
 } dump;
 
 /* Parses a dump written by sameboy-compare's dump command. Returns 0 if
@@ -107,6 +111,22 @@ static int read_dump(const char *path, dump *out)
             out->has_position |= 1;
         } else if (sscanf(line, "SERIAL CLOCK %u", &out->serial_clock) == 1) {
             out->has_position |= 2;
+        } else if ((strncmp(line, "BGPD ", 5) == 0
+                    || strncmp(line, "OBPD ", 5) == 0)
+                   && sscanf(line + 5, "%2x%n", &base, &pos) == 1 && base < 64u
+                   && (base & 0x0Fu) == 0u) {
+            const char *p = line + 5 + pos;
+
+            base += line[0] == 'O' ? 64u : 0u;
+            for (i = 0; i < 16u; i++) {
+                int n = 0;
+
+                if (sscanf(p, " %2x%n", &out->palettes[base + i], &n) != 1)
+                    break;
+                p += n;
+            }
+            if (i == 16u)
+                out->palette_lines++;
         } else {
             char name[64];
             unsigned value;
@@ -236,7 +256,7 @@ static void check_against(gbt_ctx *t, gb_model model, gbsc_rom_kind kind,
                     (unsigned)gb_peek(b->gb, addr), want.io[i]);
     }
     /* The CGB's registers (docs/research/phase-15.md, step 3), but for
-     * the palettes' data (step 4) and HDMA (step 10). */
+     * the palettes' data, compared below (step 4), and HDMA (step 10). */
     for (i = 0; gb_is_cgb(b->gb) && i < sizeof cgb_io; i++) {
         uint16_t addr = (uint16_t)(0xFF00u | cgb_io[i]);
 
@@ -245,6 +265,20 @@ static void check_against(gbt_ctx *t, gb_model model, gbsc_rom_kind kind,
                     (unsigned)gb_peek(b->gb, addr), want.io[cgb_io[i]]);
     }
     GBT_CHECK(t, gb_peek(b->gb, 0xFFFFu) == want.ie);
+    /* A CGB's palette memories (step 4): the power-on bytes drawn from the
+     * seed, under what the boot ROM wrote (gb.c, power_on_ram();
+     * ppu.c, gb_ppu_boot_palettes()). */
+    if (GBT_CHECK(t, want.palette_lines == (gb_is_cgb(b->gb) ? 8u : 0u))) {
+        for (i = 0; i < want.palette_lines * 16u; i++) {
+            unsigned have = i < 64u ? b->gb->ppu.bg_palettes[i]
+                                    : b->gb->ppu.obj_palettes[i - 64u];
+
+            if (!GBT_CHECK(t, have == want.palettes[i]))
+                fprintf(stderr, "  %s byte $%02X: gb-c $%02X, dump $%02X\n",
+                        i < 64u ? "BGPD" : "OBPD", (unsigned)(i % 64u), have,
+                        want.palettes[i]);
+        }
+    }
     /* JOYP's select lines, bits 5-4: low after a DMG's boot ROM, which
      * never writes them, and both high after an SGB's, whose last packet
      * ends with them released (SameBoy's dump reads $3F there). */

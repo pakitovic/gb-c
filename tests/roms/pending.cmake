@@ -285,6 +285,15 @@
 #   - the CGB's APU (step 11), which most of SameSuite's apu/ ROMs reach
 #     only after switching to double speed (step 12);
 #   - double speed (steps 12 to 14).
+#
+# The fourth step, the palettes and the CGB's attributes, objects and
+# priorities (docs/research/phase-15.md, step 4), made five of them pass:
+# cgb-acid2; Mooneye's sprite_priority, objects ordered by OAM index;
+# Mealybug's m3_obp0_change, the compatibility palettes mixed through
+# OBP0 as each pixel leaves; Mooneye's boot_hwio-C with the boot ROM,
+# which reads BGPD and OBPD; and SameSuite's blocking_bgpi_increase, the
+# index moving on with a write in mode 3, which needs no blocking to pass
+# and stays a gate test of step 6.
 set(GB_ROM_PENDING
   # The picture (steps 4 and 7).
   age-m3-bg-bgp-ncme
@@ -292,7 +301,6 @@ set(GB_ROM_PENDING
   age-m3-bg-lcdc-nocgb-ncmbce
   age-m3-bg-scx-cgbbce
   age-m3-bg-scx-nocgb-ncmbce
-  cgb-acid2
   daid-ppu-scanline-bgp@cgb-e
   dmg-acid2@cgb-e
   mealybug-ppu-m2-win-en-toggle@cgb-e
@@ -305,17 +313,14 @@ set(GB_ROM_PENDING
   mealybug-ppu-m3-lcdc-obj-size-change@cgb-e
   mealybug-ppu-m3-lcdc-win-en-change-multiple@cgb-e
   mealybug-ppu-m3-lcdc-win-map-change@cgb-e
-  mealybug-ppu-m3-obp0-change@cgb-e
   mealybug-ppu-m3-scx-high-5-bits@cgb-e
   mealybug-ppu-m3-scx-low-3-bits@cgb-e
   mealybug-ppu-m3-scy-change@cgb-e
   mealybug-ppu-m3-window-timing-wx-0@cgb-e
   mealybug-ppu-m3-window-timing@cgb-e
-  mooneye-manual-only-sprite-priority@cgb-e
   # The boot ROM's path (step 5).
   mooneye-misc-boot-div-cgbabcde
   mooneye-misc-boot-div-cgbabcde-boot-rom
-  mooneye-misc-boot-hwio-c-boot-rom
   # The CGB's line (step 6).
   age-lcd-align-ly-cgbe
   age-ly-cgbe
@@ -332,7 +337,6 @@ set(GB_ROM_PENDING
   age-vram-read-cgbbce
   age-vram-read-ncmbce
   mooneye-misc-ppu-vblank-stat-intr-c
-  same-suite-ppu-blocking-bgpi-increase
   # STOP (step 8).
   daid-stop-instr-gbc-mode3@cgb-e
   # HDMA (step 10).

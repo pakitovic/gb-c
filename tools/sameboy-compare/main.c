@@ -1614,6 +1614,21 @@ static void write_dump(FILE *out, const gbsc_post_boot *p, uint8_t checksum,
         fputc('\n', out);
     }
     fprintf(out, "IE %02X\n", (unsigned)p->ie);
+    if (p->cgb) {
+        fputs("# The palette memories, 16 bytes a line: BGPD's, then OBPD's "
+              "(docs/research/\n"
+              "# phase-15.md, step 4).\n",
+              out);
+        for (i = 0; i < 128u; i += 16u) {
+            const uint8_t *pal =
+                i < 64u ? p->bg_palettes + i : p->obj_palettes + (i - 64u);
+
+            fprintf(out, "%s %02X", i < 64u ? "BGPD" : "OBPD", i % 64u);
+            for (j = 0; j < 16u; j++)
+                fprintf(out, " %02X", (unsigned)pal[j]);
+            fputc('\n', out);
+        }
+    }
     if (p->apu[0] != '\0') {
         fputs("# APU: every field of SameBoy's APU state (GB_apu_t, "
               "Core/apu.h), caught up\n"

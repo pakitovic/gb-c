@@ -58,7 +58,8 @@ typedef enum wx_mode {
     WX_FRAME, /* WX = frame counter, SCX = wraps & 7 (the sweep's too) */
     WX_166,   /* WX = 166: the window never starts inside a line */
     WX_0,     /* WX = 0, SCX = frame counter & 7 */
-    WX_47     /* WX = 47 */
+    WX_47,    /* WX = 47 */
+    WX_SCX0   /* WX = frame counter, SCX = 0 */
 } wx_mode;
 
 typedef struct window_rom {
@@ -73,7 +74,7 @@ typedef struct window_rom {
     wx_mode wx;
 } window_rom;
 
-#define WINDOW_ROM_COUNT 25u
+#define WINDOW_ROM_COUNT 26u
 
 static const window_rom roms[WINDOW_ROM_COUNT] = {
     /* LCDC.0 cleared for 6 NOPs on every line, WX 0-167 x SCX 0-7. */
@@ -112,6 +113,10 @@ static const window_rom roms[WINDOW_ROM_COUNT] = {
     {"palette-bgp-1", 0, 0x47u, 0x1Bu, 0xE4, 3u, 0xD1u, 200u, WX_0},
     {"palette-bgp-2", 0, 0x47u, 0x1Bu, 0xE4, 0u, 0xD1u, 200u, WX_0},
     {"palette-bgp-window", 0, 0x47u, 0x1Bu, 0xE4, 2u, 0xF1u, 16u, WX_FRAME},
+    /* WX 0-167 with SCX = 0 and only OBP1 written mid-line, which CGB
+     * mode ignores: its "cgb-" variant judges the CGB's window starts
+     * alone (docs/research/phase-15.md, step 4; review of PR #264, S1). */
+    {"window-wx-static", 0, 0x49u, 0xE4u, -1, 0u, 0xF1u, 16u, WX_SCX0},
 };
 
 /* An object ROM: the STAT handler writes `reg` = v1, `gap` NOPs, then
@@ -130,7 +135,7 @@ typedef struct object_rom {
     int probe;
 } object_rom;
 
-#define OBJECT_ROM_COUNT (GBSC_PPU_ROM_COUNT - WINDOW_ROM_COUNT)
+#define OBJECT_ROM_COUNT 37u
 
 static const object_rom object_roms[OBJECT_ROM_COUNT] = {
     /* LCDC.0 cleared mid-line (its write lands as rung 5's first part
@@ -158,6 +163,10 @@ static const object_rom object_roms[OBJECT_ROM_COUNT] = {
     {"objects-bgp", 0x47u, 0x1Bu, 0xE4u, 2u, 0x93u, 200u, 0u, 0, 0u, 0},
     {"objects-obp0", 0x48u, 0x1Bu, 0xE4u, 2u, 0x93u, 200u, 0u, 0, 0u, 0},
     {"objects-obp1", 0x49u, 0xE4u, 0x1Bu, 2u, 0x93u, 200u, 0u, 0, 0u, 0},
+    /* The same with LCDC.0 clear throughout: on a CGB in CGB mode the
+     * objects come out on top of every background pixel, which is still
+     * drawn (Pan Docs, "LCDC.0"; docs/research/phase-15.md, step 4). */
+    {"objects-obp1-lcdc0", 0x49u, 0xE4u, 0x1Bu, 2u, 0x92u, 200u, 0u, 0, 0u, 0},
     /* LCDC.1 cleared mid-line, then set again: where the clear lands
      * against an object fetch (D8; HACKS.md, H1), late in mode 3 with
      * the sliding delay, and as mode 3 starts at the vector. */
@@ -198,6 +207,7 @@ static const object_rom object_roms[OBJECT_ROM_COUNT] = {
 typedef struct as {
     uint8_t *rom;
     unsigned pc;
+    int cgb; /* a "cgb-" variant: CGB mode, palettes, attributes */
 } as;
 
 static void db(as *a, uint8_t byte)
@@ -360,15 +370,118 @@ static void start(as *a, uint8_t ie, uint8_t lcdc)
     jr_back(a, 0x18u, loop);
 }
 
+/* --- CGB variants --------------------------------------------------------- */
+
+/* Each "cgb-" ROM is the ROM it names with its header's CGB flag $80, so
+ * the boot ROM hands over in CGB mode (Pan Docs, "The Cartridge Header",
+ * $0143), and with the CGB's picture filled in as the LCD is off: the 64
+ * bytes of each palette memory through BCPS/BCPD and OCPS/OCPD with
+ * auto-increment, three tiles of VRAM bank 1 that differ from bank 0's
+ * and whose rows differ from each other (so a Y flip shows), and both
+ * background maps' attributes in bank 1, cycling palette, bank, X and Y
+ * flip and priority in rhythms of their own (Pan Docs, "CGB Registers",
+ * "VRAM Banks", "BG Map Attributes"). Objects take palette k % 8 and bank
+ * 1 every fourth one; OBP1's bit stays set on odd ones, which CGB mode
+ * ignores (Pan Docs, "OAM", byte 3). */
+#define CGB_TABLES   0x3000u /* palettes: 64 BG bytes, then 64 OBJ bytes */
+#define CGB_TILES    0x3080u /* 48 bytes: tiles 1-3 of bank 1 */
+#define CGB_ATTRS    0x3100u /* 256 attribute bytes, 256-aligned */
+#define CGB_BANK1    0x08u
+#define CGB_PRIORITY 0x80u
+
+static void cgb_tables(uint8_t *rom)
+{
+    unsigned i;
+
+    for (i = 0; i < 64u; i++) {
+        unsigned p = i >> 3, c = (i >> 1) & 3u;
+        unsigned colour = ((p * 7u + c * 11u + 3u) & 31u)
+                          | (((p * 13u + c * 5u + 9u) & 31u) << 5)
+                          | (((p * 3u + c * 9u + 17u) & 31u) << 10);
+        unsigned obj = colour ^ 0x5294u; /* every channel moved */
+
+        rom[CGB_TABLES + i] = (uint8_t)((i & 1u) ? colour >> 8 : colour);
+        rom[CGB_TABLES + 64u + i] = (uint8_t)((i & 1u) ? obj >> 8 : obj);
+    }
+    for (i = 0; i < 48u; i++)
+        rom[CGB_TILES + i] = (uint8_t)((i * 0x3Bu + 0x17u) ^ (i << 3));
+    for (i = 0; i < 256u; i++)
+        rom[CGB_ATTRS + i] =
+            (uint8_t)((i & 7u) | (i % 3u == 1u ? CGB_BANK1 : 0u)
+                      | (i % 5u >= 3u ? 0x20u : 0u)
+                      | ((i >> 5) & 1u ? 0x40u : 0u)
+                      | (i % 7u == 0u ? CGB_PRIORITY : 0u));
+}
+
+/* LD HL,src; LD B,n; then n times A = (HL+), LDH (port),A. */
+static void copy_to_port(as *a, unsigned src, uint8_t n, uint8_t port)
+{
+    unsigned loop;
+
+    db(a, 0x21u);
+    db2(a, (uint8_t)(src & 0xFFu), (uint8_t)(src >> 8));
+    db2(a, 0x06u, n);
+    loop = a->pc;
+    db(a, 0x2Au); /* LD A,(HL+) */
+    db2(a, 0xE0u, port);
+    db(a, 0x05u); /* DEC B */
+    jr_back(a, 0x20u, loop);
+}
+
+/* With the LCD off: both palette memories, then VBK = 1, tiles 1-3 and
+ * the attributes of both maps ($9800-$9FFF, the 256-byte table over and
+ * over), VBK = 0. */
+static void cgb_setup(as *a)
+{
+    unsigned loop;
+
+    if (!a->cgb)
+        return;
+    cgb_tables(a->rom);
+    ldh_write(a, 0x68u, 0x80u); /* BCPS: index 0, auto-increment */
+    copy_to_port(a, CGB_TABLES, 64u, 0x69u);
+    ldh_write(a, 0x6Au, 0x80u); /* OCPS */
+    copy_to_port(a, CGB_TABLES + 64u, 64u, 0x6Bu);
+    ldh_write(a, 0x4Fu, 0x01u); /* VBK = 1 */
+    db(a, 0x11u);               /* LD DE,tiles */
+    db2(a, (uint8_t)(CGB_TILES & 0xFFu), (uint8_t)(CGB_TILES >> 8));
+    db(a, 0x21u); /* LD HL,$8010 */
+    db2(a, 0x10u, 0x80u);
+    db2(a, 0x06u, 48u); /* LD B,48 */
+    loop = a->pc;
+    db(a, 0x1Au); /* LD A,(DE) */
+    db(a, 0x13u); /* INC DE */
+    db(a, 0x22u); /* LD (HL+),A */
+    db(a, 0x05u); /* DEC B */
+    jr_back(a, 0x20u, loop);
+    db(a, 0x11u); /* LD DE,attributes */
+    db2(a, 0x00u, (uint8_t)(CGB_ATTRS >> 8));
+    db(a, 0x21u); /* LD HL,$9800 */
+    db2(a, 0x00u, 0x98u);
+    db(a, 0x01u); /* LD BC,$0800 */
+    db2(a, 0x00u, 0x08u);
+    loop = a->pc;
+    db(a, 0x1Au); /* LD A,(DE) */
+    db(a, 0x1Cu); /* INC E: the table wraps */
+    db(a, 0x22u); /* LD (HL+),A */
+    db(a, 0x0Bu); /* DEC BC */
+    db(a, 0x78u); /* LD A,B */
+    db(a, 0xB1u); /* OR C */
+    jr_back(a, 0x20u, loop);
+    ldh_write(a, 0x4Fu, 0x00u); /* VBK = 0 */
+}
+
 static void setup(as *a, const window_rom *r)
 {
     video_setup(a, r->wy, 0);
+    cgb_setup(a);
     start(a, 0x02u, r->lcdc); /* IE: STAT */
 }
 
 /* As line 0 starts: $FF80 + 1, wrapping at 168 into $FF81 + 1 (& 7),
- * which is also written to SCX; leaves A = $FF80 written back. */
-static void count_frame(as *a)
+ * which is also written to SCX unless scx0 (SCX stays 0); leaves A =
+ * $FF80 written back. */
+static void count_frame_scx(as *a, int scx0)
 {
     unsigned nowrap;
 
@@ -380,10 +493,16 @@ static void count_frame(as *a)
     db(a, 0x3Cu);
     db2(a, 0xE6u, 7u); /* AND 7 */
     db2(a, 0xE0u, 0x81u);
-    db2(a, 0xE0u, 0x43u); /* SCX */
+    if (!scx0)
+        db2(a, 0xE0u, 0x43u); /* SCX */
     db(a, 0xAFu);
     jr_here(a, nowrap);
     db2(a, 0xE0u, 0x80u); /* LDH ($FF80),A */
+}
+
+static void count_frame(as *a)
+{
+    count_frame_scx(a, 0);
 }
 
 static void sweep_handler(as *a, const window_rom *r)
@@ -416,7 +535,7 @@ static void write_handler(as *a, const window_rom *r)
     db2(a, 0xF0u, 0x44u); /* LDH A,(LY) */
     db(a, 0xB7u);         /* OR A */
     not_zero = jr_forward(a, 0x20u);
-    count_frame(a);
+    count_frame_scx(a, r->wx == WX_SCX0);
     switch (r->wx) {
     case WX_FRAME:
         db2(a, 0xE0u, 0x4Bu);
@@ -432,6 +551,9 @@ static void write_handler(as *a, const window_rom *r)
         break;
     case WX_47:
         ldh_write(a, 0x4Bu, 47u);
+        break;
+    case WX_SCX0:
+        db2(a, 0xE0u, 0x4Bu);
         break;
     }
     if (r->reg == 0x4Au)
@@ -493,10 +615,13 @@ static uint8_t object_tile(unsigned k)
     return (uint8_t)(1u + k % 3u);
 }
 
-static uint8_t object_attributes(unsigned k)
+static uint8_t object_attributes(const as *a, unsigned k)
 {
+    unsigned cgb = a->cgb ? (k & 7u) | (k % 4u == 3u ? CGB_BANK1 : 0u) : 0u;
+
     return (uint8_t)(((k & 1u) ? 0x10u : 0u) | ((k & 2u) ? 0x20u : 0u)
-                     | ((k & 4u) ? 0x40u : 0u) | (k % 3u == 0u ? 0x80u : 0u));
+                     | ((k & 4u) ? 0x40u : 0u) | (k % 3u == 0u ? 0x80u : 0u)
+                     | cgb);
 }
 
 /* The window ROMs' setup, with OBP0 = $E4, OBP1 = $1B, WX and the 40
@@ -507,6 +632,7 @@ static void object_setup(as *a, const object_rom *r)
 
     /* A ROM that toggles LCDC.4 fills the tile data the clear bit selects. */
     video_setup(a, r->wy, r->reg == 0x40u && ((r->v1 ^ r->v2) & 0x10u) != 0u);
+    cgb_setup(a);
     ldh_write(a, 0x48u, 0xE4u);
     ldh_write(a, 0x49u, 0x1Bu);
     ldh_write(a, 0x4Bu, r->wx);
@@ -520,7 +646,7 @@ static void object_setup(as *a, const object_rom *r)
             db(a, 0x2Cu);
             db2(a, 0x36u, object_tile(k));
             db(a, 0x2Cu);
-            db2(a, 0x36u, object_attributes(k));
+            db2(a, 0x36u, object_attributes(a, k));
             db(a, 0x2Cu);
         }
     if (r->pre > 0u) {
@@ -613,15 +739,55 @@ static void make_object_rom(as *a, const object_rom *r)
     jp(a, stat);
 }
 
+/* The CGB variants (cgb_setup): "cgb-" and the ROM each one builds. */
+static const char *const cgb_roms[] = {
+    "cgb-objects-lcdc0-1",    "cgb-objects-lcdc0-2", "cgb-objects-lcdc0-3",
+    "cgb-objects-tall",       "cgb-objects-scy",     "cgb-objects-window-1",
+    "cgb-objects-window-2",   "cgb-objects-lcdc1-1", "cgb-objects-lcdc1-2",
+    "cgb-objects-lcdc1-3",    "cgb-objects-lcdc3",   "cgb-objects-obp1",
+    "cgb-objects-obp1-lcdc0", "cgb-window-sweep-8",  "cgb-window-lcdc5-1",
+    "cgb-window-wx-1",        "cgb-window-wx0-1",    "cgb-window-wx-conflict-1",
+    "cgb-window-wx-static",
+};
+
+#define CGB_ROM_COUNT (sizeof cgb_roms / sizeof cgb_roms[0])
+_Static_assert(WINDOW_ROM_COUNT + OBJECT_ROM_COUNT + CGB_ROM_COUNT
+                   == GBSC_PPU_ROM_COUNT,
+               "GBSC_PPU_ROM_COUNT counts every ROM");
+
 const char *gbsc_ppu_rom_name(unsigned i)
 {
     if (i < WINDOW_ROM_COUNT)
         return roms[i].name;
-    return i < GBSC_PPU_ROM_COUNT ? object_roms[i - WINDOW_ROM_COUNT].name
-                                  : NULL;
+    i -= WINDOW_ROM_COUNT;
+    if (i < OBJECT_ROM_COUNT)
+        return object_roms[i].name;
+    i -= OBJECT_ROM_COUNT;
+    return i < CGB_ROM_COUNT ? cgb_roms[i] : NULL;
 }
 
+static int make_rom(uint8_t *rom, const char *name, int cgb);
+
 int gbsc_make_ppu_rom(uint8_t *rom, const char *name)
+{
+    unsigned i;
+
+    for (i = 0; i < CGB_ROM_COUNT; i++)
+        if (strcmp(cgb_roms[i], name) == 0)
+            return make_rom(rom, name + 4, 1);
+    return make_rom(rom, name, 0);
+}
+
+/* Sets the header's CGB flag (a "cgb-" variant), then its title and
+ * checksums. */
+static void finish(uint8_t *rom, int cgb, const char *title)
+{
+    if (cgb)
+        rom[0x0143] = 0x80u;
+    gbsc_rom_finish(rom, title);
+}
+
+static int make_rom(uint8_t *rom, const char *name, int cgb)
 {
     const window_rom *r = NULL;
     unsigned i, handler;
@@ -632,13 +798,14 @@ int gbsc_make_ppu_rom(uint8_t *rom, const char *name)
             r = &roms[i];
     memset(rom, 0x00, GBSC_ROM_SIZE);
     a.rom = rom;
+    a.cgb = cgb;
     for (i = 0; r == NULL && i < OBJECT_ROM_COUNT; i++)
         if (strcmp(object_roms[i].name, name) == 0) {
             make_object_rom(&a, &object_roms[i]);
             a.pc = 0x0100u; /* entry point: NOP; JP $0150 */
             db(&a, 0x00u);
             jp(&a, 0x0150u);
-            gbsc_rom_finish(rom, "GB-C OBJECTS");
+            finish(rom, cgb, "GB-C OBJECTS");
             return 0;
         }
     if (r == NULL)
@@ -647,6 +814,8 @@ int gbsc_make_ppu_rom(uint8_t *rom, const char *name)
      * $0400. */
     a.pc = 0x0150u;
     setup(&a, r);
+    if (a.pc > 0x0400u)
+        abort();
     handler = r->sweep_delay > 0u ? a.pc : 0x0400u;
     a.pc = handler;
     if (r->sweep_delay > 0u)
@@ -658,6 +827,6 @@ int gbsc_make_ppu_rom(uint8_t *rom, const char *name)
     a.pc = 0x0100u; /* entry point: NOP; JP $0150 */
     db(&a, 0x00u);
     jp(&a, 0x0150u);
-    gbsc_rom_finish(rom, "GB-C WINDOW");
+    finish(rom, cgb, "GB-C WINDOW");
     return 0;
 }

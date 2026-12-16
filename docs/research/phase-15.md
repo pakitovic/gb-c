@@ -1234,6 +1234,128 @@ CGB come with the gate's own list.
 and `state.h` 92 of 300; `state.c` 595 of 600; the bus 919 of 1,000;
 the joypad 250 of 250; the OAM corruption bug 292 of 400.
 
+## Step 4 as built: the palettes and the picture in CGB mode
+
+Three questions settled by the maintainer before the code (2026-12-16):
+a CGB's frame with the LCD off is white, `$7FFF`, as SameBoy's
+(`display.c:221-229`), with no marker of gb-c's own (Q1); both palette
+memories start as SameBoy's, drawn from the power-on seed after the RAM
+and the boot ROM's writes read off its dumps (Q2); and the CGB's fetch of
+a line's objects with `LCDC.1` clear enters in this step, with a unit
+test of mode 3's length (Q3).
+
+**What the step builds.** The 64-byte background and object palette
+memories live in the PPU beside `BGPI` and `OBPI`, behind `BCPD` and
+`OCPD`: a write stores at the index's bits 5-0 and, with bit 7 set,
+moves the index on, the carry running into bit 6 and bit 7 set again;
+a read does not move it (`memory.c:1680-1695`). In compatibility mode,
+once the boot ROM is unmapped, both ports read `$FF` and drop writes
+(`memory.c:701-702`, `:1674-1678`). Blocking during mode 3 is step 6's.
+The fetcher reads a map entry's attributes from VRAM bank 1 with its tile
+number: palette, the tile's bank, X and Y flip and priority (Pan Docs,
+"BG Map Attributes"), on the batched lines too (`plane_pixel()`). An
+object in CGB mode takes one of eight palettes and its tile's bank from
+OAM byte 3, and the DMG palette bit is ignored. Objects are mixed by OAM
+index unless `OPRI` asks for X, as the boot ROM sets it in
+compatibility mode (`fifo_overlay_object_row`, `display.c:125-145`,
+`:2021`). The pixel's priority is the tile's bit 7 or the object's;
+`LCDC.0` clear puts objects on top in CGB mode, the background still
+drawn, and in compatibility mode turns the background to colour 0
+(`render_pixel_if_possible`, `display.c:678-790`); compatibility colours
+go through `BGP`, `OBP0` and `OBP1` into palettes 0 and 1. A CGB fetches
+the line's objects whatever `LCDC.1` says (`display.c:662`, `:1953`), so
+they cost mode 3 the same dots. The window's DMG cases leave the CGB as
+SameBoy has them: no one-pixel push, a start at WX 166, no `WX + 6`
+start or desync, no extra dot at WX 0 with `SCX % 8`, no WX 166 count or
+next-line start (`display.c:1086`, `:1486`, `:1896-1934`, `:2080`).
+
+**Power-on and the handoff.** The palettes are drawn after the RAM, as
+SameBoy's CGB-E: 96 draws for the extra OAM it keeps, which gb-c
+discards, then 64 pairs of a background byte and an object byte
+(`reset_ram()`, `gb.c:1624-1636`), compared by
+`sameboy_power_on_ram@cgb-e`. Without a boot ROM, `gb_reset()` writes
+what `cgbE_boot.bin` leaves, read off SameBoy at `$0100` and now in both
+dumps: all 32 background colours white; on the CGB path one `$00` in
+`OCPD`'s first byte; on the DMG path palette set `$00` over background
+palette 0 and object palettes 0 and 1 (D19). The other object bytes keep
+their power-on values.
+
+**The tests.** `tests/unit/test_cgb_ppu.c`: the ports, the dead ports,
+the attributes (batched and through the fetcher), the objects' palette
+and bank, both priorities and `LCDC.0`, the OAM order against `OPRI`,
+the objects' cost with `LCDC.1` clear (the CGB against the DMG-B), the
+white frame, and compatibility mode's mixing through `BGP`, its
+`LCDC.0` and its object bank (review of PR #264, B1). Each was checked to turn red when its mechanism is
+removed. Five pending tests now pass: `cgb-acid2`; Mooneye's
+`sprite_priority`; Mealybug's `m3_obp0_change` on the E; Mooneye's
+`boot_hwio-C` with the boot ROM; SameSuite's `blocking_bgpi_increase`,
+which needs no blocking and stays a gate test of step 6.
+`sameboy_frames_cgb-acid2` shows no difference in 450 frames, the boot
+ROM's included. The synthetic ROMs gained "cgb-" variants
+(`tools/sameboy-compare/ppu_rom.c`): the header's flag `$80`, both
+palette memories, three tiles of bank 1 and both maps' attributes in
+rhythms of their own, objects with CGB palettes and banks. Two judge
+the picture alone, since CGB mode ignores the `OBP1` they write mid-line:
+`cgb-objects-obp1`, `cgb-objects-obp1-lcdc0` (the new
+`objects-obp1-lcdc0`, `LCDC.0` clear) and `cgb-window-wx-static` (the
+new `window-wx-static`: WX 0-167, SCX 0), no difference in 1,700
+frames.
+The other sixteen write a register in mode 3, or start the window at
+WX 0 with `SCX % 8 > 0`, where SameBoy shows the fetcher's last
+attributes in the first pixels: step 7's cases, each held to the first
+difference it shows now (`tests/sameboy-compare/cgb.cmake`).
+
+**`OPRI` by X** is reached in CGB mode only while the boot ROM is
+mapped, so the frames cannot show it after the handoff; the unit test
+sets it directly, and compatibility mode's frames come with step 5,
+where the DMG ROMs on the CGB-E first differ inside the boot ROM.
+
+**The window's CGB guards.** Three of them are reached only when WX or
+WY changes inside a line: the DMG's start at `WX + 6`, which needs the
+`WX + 7` match to have been missed, and the pixel inserted at `WX + 7`
+after the window has started, both step 7's sweeps; the third, the
+DMG's `window_y` step at WX 166 with no start, is equivalent on the CGB,
+which starts the window there (`display.c:1929-1931`) and steps the
+counter that way (review of PR #264, S1). `cgb-window-wx-static`
+checks every static start.
+
+**Differences from SameBoy.** One, open for step 8: in `STOP` with the
+LCD on a CGB's frame is `$0000`, black, and gb-c stops its PPU
+(`gb_ppu_advance`), where SameBoy does not blank a CGB
+(`is_ppu_stopped`, `display.c:221`, is `!GB_is_cgb(gb) && ...`). Of kind
+(b) until step 8 measures it: daid's `stop_instr` passes on its hardware
+picture, so the case is SameBoy's against that test. It predates this
+step. The note of step 1 on `GB_PIXEL_LCD_OFF` is settled: the core
+hands a CGB white, so the marker never meets the colour `$0004`.
+
+**The state's size.** A CGB state grows by 141 bytes while the format
+version stays 1: a state of step 3's is refused by its size, and no CGB
+state digest is committed yet, so no version is needed until one is.
+
+**Left for later steps.** Palette blocking in mode 3 and the WX 166
+interrupt glitch (step 6); the CGB's write landings and the fetcher's
+CGB cases, the stale attributes at WX 0 among them (step 7); the picture
+in `STOP` (step 8); compatibility mode's palettes through the boot ROM,
+and `dmg-acid2` on the CGB (step 5); the OAM DMA's conflict with the
+fetcher, which keeps SameBoy's DMG branch and now ORs the source into an
+address of bank 1, where SameBoy's CGB branch takes the CPU's `VBK` bank
+(`display.c:838-856`; step 9).
+
+**For step 7: WX 0 and the DMG's extra dot.** With the DMG's extra dot
+at WX 0 with `SCX % 8` given to the CGB too (dropping `!cgb` in
+`window_check`), Mealybug's `m3_window_timing_wx_0` passes on the CGB-E
+against its `_cgb_d` picture; with SameBoy's rule, as built, 126 pixels
+differ. Either SameBoy fails that ROM on the CGB too, or the extra dot
+stands in for a fetcher mechanism gb-c lacks, most likely SameBoy's map
+X minus one on a CGB outside object fetches (`display.c:940`), which
+`FETCH_MAP_ADDR` does not have, or the CGB-D's cached `fetcher_y`
+(`:944-947`). The ROM is not made to pass by dropping `!cgb`: step 7
+runs it on SameBoy first (review of PR #264, S2).
+
+**Budgets after the step:** the PPU 2,255 of 4,000; `state_cgb.c` and
+`state.h` 120 of 300; the bus 923 of 1,000; `state.c` 595 of 600; the
+joypad 250 of 250.
+
 ## The notes' topics, one by one
 
 | Topic | Where |
@@ -1282,6 +1404,7 @@ the joypad 250 of 250; the OAM corruption bug 292 of 400.
 | 2026-12-15 | MagenTests' ROMs are registered with the steps of their mechanisms, 4, 5 and 10, not in step 1 (maintainer; D11) |
 | 2026-12-15 | The half clock confirmed as proposed, SameBoy's split; the PPU's lone tick waits for step 13 (maintainer; D6) |
 | 2026-12-16 | D5, D7, D8 and D9 confirmed as proposed; `state.h` counts in `state_cgb.c`'s row (maintainer; step 3) |
+| 2026-12-16 | A CGB's frame with the LCD off is white, `$7FFF`; the palettes start as SameBoy's; objects are fetched with `LCDC.1` clear from step 4 (maintainer; step 4, Q1-Q3) |
 
 ## Evidence
 

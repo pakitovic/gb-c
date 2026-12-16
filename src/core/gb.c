@@ -111,7 +111,10 @@ static uint8_t power_on_random(uint64_t *state)
  * phase-15.md, M3) draws its eight banks of WRAM, 32 KiB, then HRAM, one
  * plain draw a byte. OAM and wave RAM are not drawn: its boot ROM clears
  * OAM and writes wave RAM, so they power on as SameBoy's reset leaves
- * them, 0 (wave RAM: gb_apu_reset()). */
+ * them, 0 (wave RAM: gb_apu_reset()). SameBoy then draws the 96 bytes of
+ * $FEA0-$FEFF, which the CGB-E does not keep (cgb.c), and the palette
+ * memories, a BGPD byte then an OBPD byte (gb.c:1624-1632; phase-15.md,
+ * step 4). */
 static void power_on_ram(gb_core_t *gb)
 {
     uint64_t state = gb->power_on_seed;
@@ -123,6 +126,12 @@ static void power_on_ram(gb_core_t *gb)
         for (i = 0; i < sizeof gb->hram; i++)
             gb->hram[i] = power_on_random(&state);
         memset(gb->oam, 0, sizeof gb->oam);
+        for (i = 0; i < 0x60u; i++)
+            (void)power_on_random(&state);
+        for (i = 0; i < sizeof gb->ppu.bg_palettes; i++) {
+            gb->ppu.bg_palettes[i] = power_on_random(&state);
+            gb->ppu.obj_palettes[i] = power_on_random(&state);
+        }
         return;
     }
     for (i = 0; i < 0x2000u; i++) {
@@ -441,6 +450,8 @@ static void reset(gb_core_t *gb)
     gb_apu_reset(gb, 0);
     memset(gb->vram, 0, sizeof gb->vram);
     power_on_ram(gb);
+    if (gb_is_cgb(gb))
+        gb_ppu_boot_palettes(gb);
     if (is_sgb(gb)) {
         /* Each unit stands where the earliest handoff leaves it; the
          * header's bits make it 0 to 28 clocks later: the counter, the
@@ -497,8 +508,8 @@ gb_status gb_load_boot_rom(gb_core_t *gb, const uint8_t *boot_rom, size_t size)
  * branch. */
 void gb_set_hidden_layers(gb_core_t *gb, uint8_t layers)
 {
-    gb->layer_bg_mask[0] = (layers & GB_LAYER_BG) ? 0x00u : 0x03u;
-    gb->layer_bg_mask[1] = (layers & GB_LAYER_WINDOW) ? 0x00u : 0x03u;
+    gb->layer_bg_mask[0] = (layers & GB_LAYER_BG) ? 0x00u : 0xFFu;
+    gb->layer_bg_mask[1] = (layers & GB_LAYER_WINDOW) ? 0x00u : 0xFFu;
     gb->layer_obj_mask = (layers & GB_LAYER_OBJ) ? 0xFCu : 0xFFu;
 }
 

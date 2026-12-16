@@ -297,6 +297,14 @@ static const field cgb_fields[] = {
     {"ff75", 1u, 1u},
 };
 
+/* Step 4's: the palette memories and the pipeline's CGB bits (ppu.h). */
+static const field cgb_ppu_fields[] = {
+    {"bg_palettes", 1u, 64u},   {"obj_palettes", 1u, 64u},
+    {"fetch_attr", 1u, 1u},     {"fifo_attr", 1u, 1u},
+    {"obj_fifo_pal1", 1u, 1u},  {"obj_fifo_pal2", 1u, 1u},
+    {"obj_fifo_index", 1u, 8u}, {"obj_fifo_head", 1u, 1u},
+};
+
 static int is_cgb(gb_model m)
 {
     return m >= GB_MODEL_CGB_E && m <= GB_MODEL_CGB_0;
@@ -356,6 +364,7 @@ static void layout_of(layout *l, const gb_core_t *gb)
         add(l, "ppu", "obpi", 1u, 1u);
         add(l, "cgb", "vram", 1u, sizeof gb->vram - 0x2000u);
         add(l, "cgb", "wram", 1u, sizeof gb->wram - 0x2000u);
+        ADD_ALL(l, "ppu", cgb_ppu_fields);
     }
 }
 
@@ -1270,7 +1279,7 @@ static void test_cgb_state(gbt_ctx *t)
     GBT_CHECK(t, l.size == size);
     GBT_CHECK(t, size
                      == gb_state_size(dmg->gb) + GBT_COUNT(cgb_fields) + 2u
-                            + 0x2000u + 0x6000u);
+                            + 0x2000u + 0x6000u + 128u + 13u);
 
     steps(cgb, 2000u);
     cgb->gb->cgb.svbk = 0xFBu;
@@ -1279,6 +1288,7 @@ static void test_cgb_state(gbt_ctx *t)
     cgb->gb->wram[3u * 0x1000u + 0x123u] = 0x5Au;
     cgb->gb->vram[0x2000u + 0x456u] = 0xA5u;
     cgb->gb->ppu.bgpi = 0xBFu;
+    cgb->gb->ppu.obj_palettes[0x3Eu] = 0x6Du;
     s = save(cgb);
     GBT_CHECK(t, s[find(&l, "header", "model")->offset] == GB_MODEL_CGB_E);
     GBT_CHECK(t, s[find(&l, "cgb", "svbk")->offset] == 0xFBu);
@@ -1288,6 +1298,7 @@ static void test_cgb_state(gbt_ctx *t)
     GBT_CHECK(t, gb_peek(cgb->gb, 0xD123u) == 0x5Au);
     GBT_CHECK(t, gb_peek(cgb->gb, 0x8456u) == 0xA5u);
     GBT_CHECK(t, cgb->gb->ppu.bgpi == 0xBFu);
+    GBT_CHECK(t, cgb->gb->ppu.obj_palettes[0x3Eu] == 0x6Du);
 
     bad = malloc(size);
     if (bad == NULL)
@@ -1317,6 +1328,15 @@ static void test_cgb_state(gbt_ctx *t)
     memcpy(bad, s, size);
     bad[find(&l, "cgb", "opri")->offset] = 2u;
     check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* an OBJ FIFO entry's object is one of 40 */
+    bad[find(&l, "ppu", "obj_fifo_index")->offset + 7u] = 40u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size);
+    bad[find(&l, "ppu", "obj_fifo_head")->offset] = 8u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* the BG FIFO's attributes: palette, priority */
+    bad[find(&l, "ppu", "fifo_attr")->offset] = 0x01u;
+    check_refused(t, cgb, bad, size);
     free(bad);
 
     /* A DMG's state holds no bank, yet a load into a scrambled core
@@ -1332,6 +1352,10 @@ static void test_cgb_state(gbt_ctx *t)
         GBT_CHECK(t, gb_peek(dmg->gb, 0xD000u) == 0x77u);
         GBT_CHECK(t, gb_peek(dmg->gb, 0x8000u) == 0x66u);
         GBT_CHECK(t, dmg->gb->cgb.priority_by_x == 1u);
+        GBT_CHECK(t, dmg->gb->ppu.fetch_attr == 0u
+                         && dmg->gb->ppu.fifo_attr == 0u
+                         && dmg->gb->ppu.obj_fifo_pal1 == 0u
+                         && dmg->gb->ppu.obj_fifo_pal2 == 0u);
         free(d);
     }
 

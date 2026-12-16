@@ -20,9 +20,13 @@ typedef struct gb_ppu {
     uint8_t bgp, obp0, obp1;
     uint8_t wy, wx;
     /* BGPI and OBPI, $FF68 and $FF6A, as written: the CGB's palette
-     * indexes (docs/research/phase-15.md, M4, M5). Their data ports and
-     * the palettes are step 4's. */
+     * indexes (docs/research/phase-15.md, M4, M5), and the two palette
+     * memories they address through BGPD and OBPD, eight palettes of four
+     * 15-bit colours each, little-endian (Pan Docs, "LCD Color Palettes
+     * (CGB only)"; SameBoy background_palettes_data, object_palettes_data).
+     * A CGB's state alone holds them (state_cgb.c). */
     uint8_t bgpi, obpi;
+    uint8_t bg_palettes[64], obj_palettes[64];
 
     uint8_t line;       /* 0-153 */
     uint16_t dot;       /* 0-456 into the line */
@@ -77,6 +81,16 @@ typedef struct gb_ppu {
     uint8_t obj_lo;
     uint8_t obj_fifo_lo, obj_fifo_hi, obj_fifo_pal, obj_fifo_behind;
     uint8_t obj_fifo_count;
+    /* A CGB's OBJ FIFO also holds, per entry, the palette's bits 2 and 1
+     * as two more shift registers (obj_fifo_pal is bit 0, OBP1 on a DMG),
+     * and the OAM index of the object that drew it, which decides an
+     * overlap when objects are ordered by index (M6; SameBoy
+     * GB_fifo_item_t.priority, fifo_overlay_object_row, display.c:
+     * 125-145): obj_fifo_index[(obj_fifo_head + i) & 7] is entry i,
+     * entry 0 leaving next. */
+    uint8_t obj_fifo_pal1, obj_fifo_pal2;
+    uint8_t obj_fifo_index[8];
+    uint8_t obj_fifo_head;
 
     /* The window (M5; Pan Docs, "Window"), as SameBoy's DMG paths
      * (display.c:508-521, 916-1107, 1870-1945, 2077-2087): wy_triggered,
@@ -115,6 +129,12 @@ typedef struct gb_ppu {
     uint8_t x_pos;
     uint8_t lcd_x;
     uint8_t fifo_lo, fifo_hi, fifo_count;
+    /* A CGB's tile attributes travel with the FIFO's load, which is always
+     * one fetch: fetch_attr is read from VRAM bank 1 with the tile index,
+     * fifo_attr goes with the eight pixels (palette, bits 2-0; priority,
+     * bit 7). 0 on any other model (M6; Pan Docs, "BG Map Attributes";
+     * SameBoy display.c:957-963). */
+    uint8_t fetch_attr, fifo_attr;
     /* Debug state, not hardware: 1 if the FIFO's current load was fetched
      * on the window. Read only by the layer mask in output_pixel(), never
      * by a timing decision (debug-layers.md, point 3; phase-9.md, D16). A
@@ -156,6 +176,9 @@ typedef struct gb_ppu {
 /* Power-on state if power_on, else the DMG boot ROM's handoff at $0100
  * (phase-4.md, D9). */
 void gb_ppu_reset(gb_core_t *gb, int power_on);
+/* The palettes a CGB's boot ROM leaves at $0100 over the power-on ones
+ * (gb.c), for its path (gb_cgb_boot_path()). */
+void gb_ppu_boot_palettes(gb_core_t *gb);
 /* Runs the PPU for that many ticks of 8 MiHz, 2 to a dot (bus.h). */
 void gb_ppu_advance(gb_core_t *gb, unsigned ticks);
 /* The PPU's locks on the CPU's access to VRAM and OAM at the current dot

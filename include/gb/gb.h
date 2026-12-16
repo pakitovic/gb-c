@@ -156,7 +156,10 @@ typedef uint16_t gb_pixel;
  * palette's fifth entry, the colour of an LCD that is off, a little
  * lighter than shade 0 on its green palettes (Core/display.c:8-11,
  * 221-247; docs/research/phase-9.md, D29). STOP mode with the LCD on
- * hands over shade 0 instead (phase-6.md, D9). */
+ * hands over shade 0 instead (phase-6.md, D9). A CGB hands those frames
+ * over white, the colour $7FFF, as SameBoy does (display.c:226-228;
+ * docs/research/phase-15.md, step 4), so this value never meets a CGB's
+ * 15-bit colour $0004. */
 #define GB_PIXEL_LCD_OFF ((gb_pixel)4u)
 
 /* --- Audio ----------------------------------------------------------------

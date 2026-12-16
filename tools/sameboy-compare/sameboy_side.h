@@ -30,6 +30,12 @@ typedef struct gbsc_post_boot {
     uint16_t div_counter; /* internal 16-bit DIV counter (GB_INTERNAL) */
     uint8_t io[0x80];     /* $FF00-$FF7F as the CPU would read them */
     uint8_t ie;           /* $FFFF */
+    /* A CGB model's palette memories, BGPD's then OBPD's 64 bytes
+     * (background_palettes_data, object_palettes_data); unused, and not
+     * written to a dump, on any other model (docs/research/phase-15.md,
+     * step 4). */
+    uint8_t cgb;
+    uint8_t bg_palettes[64], obj_palettes[64];
     /* With gbsc_sameboy_capture_apu(): every field of SameBoy's APU
      * state, one "APU <field> <hex>" line each, NUL-terminated; empty
      * otherwise (docs/research/phase-8.md, D15). */
@@ -173,6 +179,9 @@ uint8_t gbsc_sameboy_peek(gbsc_sameboy *s, uint16_t addr);
 /* SameBoy's WRAM, every bank: byte index of gb->ram (ram_size bytes, 8 KiB
  * on a DMG and 32 KiB on a CGB, Core/gb.c), or $FF past its end. */
 uint8_t gbsc_sameboy_wram(const gbsc_sameboy *s, size_t index);
+/* Byte index of a CGB model's palette memories, 0-63 BGPD's and 64-127
+ * OBPD's (background_palettes_data, object_palettes_data). */
+uint8_t gbsc_sameboy_palette(const gbsc_sameboy *s, size_t index);
 
 /* At the handoff, also capture SameBoy's APU state into post_boot.apu,
  * caught up to that point as an APU register read would catch it up

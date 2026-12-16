@@ -439,6 +439,9 @@ static void on_execution(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
             s->post_boot.io[i] =
                 GB_safe_read_memory(gb, (uint16_t)(0xFF00u + i));
         s->post_boot.ie = GB_safe_read_memory(gb, 0xFFFFu);
+        s->post_boot.cgb = GB_is_cgb(gb) ? 1u : 0u;
+        memcpy(s->post_boot.bg_palettes, gb->background_palettes_data, 64u);
+        memcpy(s->post_boot.obj_palettes, gb->object_palettes_data, 64u);
         if (s->capture_apu) {
             GB_apu_run(gb, true);
             capture_apu_state(gb, s->post_boot.apu, sizeof s->post_boot.apu);
@@ -955,6 +958,12 @@ uint8_t gbsc_sameboy_peek(gbsc_sameboy *s, uint16_t addr)
 uint8_t gbsc_sameboy_wram(const gbsc_sameboy *s, size_t index)
 {
     return index < s->gb.ram_size ? s->gb.ram[index] : 0xFFu;
+}
+
+uint8_t gbsc_sameboy_palette(const gbsc_sameboy *s, size_t index)
+{
+    return index < 64u ? s->gb.background_palettes_data[index]
+                       : s->gb.object_palettes_data[(index - 64u) & 63u];
 }
 
 const gbsc_post_boot *gbsc_sameboy_post_boot(const gbsc_sameboy *s)
