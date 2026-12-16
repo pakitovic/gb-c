@@ -127,6 +127,8 @@ void gb_apu_reset(gb_core_t *gb, int power_on);
 /* $FF10-$FF3F, reg = $10-$3F. */
 uint8_t gb_apu_read(const gb_core_t *gb, uint8_t reg);
 void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value);
+/* PCM12 and PCM34, reg = $76 or $77: the CGB's digital outputs. */
+uint8_t gb_apu_pcm(const gb_core_t *gb, uint8_t reg);
 /* The DIV-APU event: a falling edge of counter bit 12 (timer.c). */
 void gb_apu_div_event(gb_core_t *gb);
 /* The secondary event: a rising edge of counter bit 12 (timer.c). */

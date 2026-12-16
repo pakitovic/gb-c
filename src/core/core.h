@@ -20,6 +20,7 @@
 #include "apu.h"
 #include "bus.h"
 #include "cart/cart.h"
+#include "cgb.h"
 #include "cpu.h"
 #include "dma.h"
 #include "joypad.h"
@@ -90,8 +91,9 @@ struct gb_core {
     uint64_t power_on_seed;
 
     /* The boot ROM (phase-4.md, M11): loaded by gb_load_boot_rom(), mapped
-     * over $0000-$00FF from gb_reset() until $FF50 bit 0 is written. */
-    uint8_t boot_rom[GB_DMG_BOOT_ROM_SIZE];
+     * over $0000-$00FF from gb_reset() until $FF50 bit 0 is written, and
+     * over $0200-$08FF too on a CGB (docs/research/phase-15.md, M3, D9). */
+    uint8_t boot_rom[GB_CGB_BOOT_ROM_SIZE];
     uint8_t boot_rom_loaded;
     uint8_t boot_rom_mapped;
 
@@ -105,9 +107,13 @@ struct gb_core {
     gb_ppu ppu;
     gb_dma dma;
     gb_apu apu;
+    gb_cgb cgb;
 
-    uint8_t vram[0x2000];
-    uint8_t wram[0x2000];
+    /* Every bank on every model, as SameBoy's CGB holds them (memory.c,
+     * :679-689; docs/research/phase-15.md, M3, D8): two of VRAM, eight of
+     * WRAM. A DMG uses VRAM bank 0 and WRAM banks 0 and 1 (cgb.h). */
+    uint8_t vram[0x4000];
+    uint8_t wram[0x8000];
     uint8_t oam[0xA0];
     uint8_t hram[0x7F];
 };

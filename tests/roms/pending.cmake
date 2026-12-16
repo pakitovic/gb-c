@@ -263,4 +263,142 @@
 # serial_timing_change_sb_during_transfer_sb_round2 pass, and the link
 # library's cable (D6; third step) the two-player pair: the list is empty
 # again.
-set(GB_ROM_PENDING)
+#
+# Phase 14 closed with the list empty. Phase 15's five CGB models were
+# pending by model (docs/research/phase-15.md, D3, D17, first step). The
+# third step lands the CGB-E: its model, memory and small registers, from
+# the boot ROM's handoff. Its gate tests that pass from there are gate
+# tests at once, Mooneye's unused_hwio-C among them (the ones the report
+# reads as passed); these wait for the step of their mechanism, each
+# failing now on a verdict or a timeout, never on a crash or a usage
+# error (checked when they were listed):
+#
+#   - the picture: the palettes and the CGB's attributes (step 4), then
+#     the writes in mode 3 (step 7);
+#   - the boot ROM's path (step 5): boot_div-cgbABCDE reads DIV one
+#     count off from the handoff, which moves with the header's licensee
+#     bytes ($33 and "ZZ" here, 4 clocks before the synthetic ROM's $00),
+#     and the boot ROM itself starts a general transfer (step 10);
+#   - the CGB's line, STAT, LY and the locks (step 6);
+#   - STOP in mode 3 (step 8);
+#   - HDMA and the general transfer (step 10);
+#   - the CGB's APU (step 11), which most of SameSuite's apu/ ROMs reach
+#     only after switching to double speed (step 12);
+#   - double speed (steps 12 to 14).
+set(GB_ROM_PENDING
+  # The picture (steps 4 and 7).
+  age-m3-bg-bgp-ncme
+  age-m3-bg-lcdc-cgbbce
+  age-m3-bg-lcdc-nocgb-ncmbce
+  age-m3-bg-scx-cgbbce
+  age-m3-bg-scx-nocgb-ncmbce
+  cgb-acid2
+  daid-ppu-scanline-bgp@cgb-e
+  dmg-acid2@cgb-e
+  mealybug-ppu-m2-win-en-toggle@cgb-e
+  mealybug-ppu-m3-bgp-change-sprites@cgb-e
+  mealybug-ppu-m3-bgp-change@cgb-e
+  mealybug-ppu-m3-lcdc-bg-en-change@cgb-e
+  mealybug-ppu-m3-lcdc-bg-map-change@cgb-e
+  mealybug-ppu-m3-lcdc-obj-en-change-variant@cgb-e
+  mealybug-ppu-m3-lcdc-obj-en-change@cgb-e
+  mealybug-ppu-m3-lcdc-obj-size-change@cgb-e
+  mealybug-ppu-m3-lcdc-win-en-change-multiple@cgb-e
+  mealybug-ppu-m3-lcdc-win-map-change@cgb-e
+  mealybug-ppu-m3-obp0-change@cgb-e
+  mealybug-ppu-m3-scx-high-5-bits@cgb-e
+  mealybug-ppu-m3-scx-low-3-bits@cgb-e
+  mealybug-ppu-m3-scy-change@cgb-e
+  mealybug-ppu-m3-window-timing-wx-0@cgb-e
+  mealybug-ppu-m3-window-timing@cgb-e
+  mooneye-manual-only-sprite-priority@cgb-e
+  # The boot ROM's path (step 5).
+  mooneye-misc-boot-div-cgbabcde
+  mooneye-misc-boot-div-cgbabcde-boot-rom
+  mooneye-misc-boot-hwio-c-boot-rom
+  # The CGB's line (step 6).
+  age-lcd-align-ly-cgbe
+  age-ly-cgbe
+  age-ly-ncme
+  age-oam-read-cgbe
+  age-oam-read-ncme
+  age-oam-write-cgbbce
+  age-oam-write-ncmbce
+  age-stat-int-dmgc-cgbbce@cgb-e
+  age-stat-mode-cgbe
+  age-stat-mode-ncme
+  age-stat-mode-window-cgbbce
+  age-stat-mode-window-ncmbce
+  age-vram-read-cgbbce
+  age-vram-read-ncmbce
+  mooneye-misc-ppu-vblank-stat-intr-c
+  same-suite-ppu-blocking-bgpi-increase
+  # STOP (step 8).
+  daid-stop-instr-gbc-mode3@cgb-e
+  # HDMA (step 10).
+  mealybug-dma-hdma-during-halt-c
+  mealybug-dma-hdma-timing-c
+  same-suite-dma-gbc-dma-cont
+  same-suite-dma-gdma-addr-mask
+  same-suite-dma-hdma-lcd-off
+  same-suite-dma-hdma-mode0
+  # The APU (step 11).
+  blargg-cgb-sound
+  blargg-cgb-sound-08-len-ctr-during-power
+  blargg-cgb-sound-09-wave-read-while-on
+  blargg-cgb-sound-10-wave-trigger-while-on
+  blargg-cgb-sound-11-regs-after-power
+  blargg-cgb-sound-12-wave
+  same-suite-apu-channel-1-align
+  same-suite-apu-channel-1-align-cpu
+  same-suite-apu-channel-1-duty
+  same-suite-apu-channel-1-freq-change-timing-cgbde
+  same-suite-apu-channel-1-nrx2-glitch
+  same-suite-apu-channel-1-sweep-restart
+  same-suite-apu-channel-1-sweep-restart-2
+  same-suite-apu-channel-1-volume
+  same-suite-apu-channel-2-align
+  same-suite-apu-channel-2-align-cpu
+  same-suite-apu-channel-2-duty
+  same-suite-apu-channel-2-nrx2-glitch
+  same-suite-apu-channel-2-volume
+  same-suite-apu-channel-3-and-glitch
+  same-suite-apu-channel-3-delay
+  same-suite-apu-channel-3-first-sample
+  same-suite-apu-channel-3-freq-change-delay
+  same-suite-apu-channel-3-restart-delay
+  same-suite-apu-channel-3-restart-during-delay
+  same-suite-apu-channel-3-restart-stop-delay
+  same-suite-apu-channel-3-shift-delay
+  same-suite-apu-channel-3-shift-skip-delay
+  same-suite-apu-channel-3-stop-delay
+  same-suite-apu-channel-3-stop-div
+  same-suite-apu-channel-3-wave-ram-sync
+  same-suite-apu-channel-4-align
+  same-suite-apu-channel-4-delay
+  same-suite-apu-channel-4-equivalent-frequencies
+  same-suite-apu-channel-4-freq-change
+  same-suite-apu-channel-4-frequency-alignment
+  same-suite-apu-channel-4-lfsr
+  same-suite-apu-channel-4-lfsr-15-7
+  same-suite-apu-channel-4-lfsr-7-15
+  same-suite-apu-channel-4-lfsr-restart
+  same-suite-apu-channel-4-lfsr-restart-fast
+  same-suite-apu-channel-4-lfsr15
+  # Double speed (steps 12 to 14).
+  age-m3-bg-lcdc-ds-cgbbce
+  age-m3-bg-scx-ds-cgbbce
+  age-spsw-ch2-lc-delay-cgbbce
+  age-spsw-div-cgbbce
+  age-spsw-interrupts-cgbe
+  age-spsw-mode0-cgbbce
+  age-spsw-stop-prefetch-cgbbce
+  age-spsw-tima-cgbe
+  age-stat-mode-ds-cgbbce
+  age-stat-mode-sprites-ds-cgbbce
+  age-stat-mode-window-ds-cgbbce
+  blargg-interrupt-time
+  daid-speed-switch-timing-div@cgb-e
+  daid-speed-switch-timing-ly@cgb-e
+  daid-speed-switch-timing-stat@cgb-e
+)

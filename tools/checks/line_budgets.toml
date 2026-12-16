@@ -111,14 +111,12 @@ source = "ROADMAP, phase 11"
 name = "CGB system registers"
 limit = 400
 files = ["src/core/cgb.c", "src/core/cgb.h"]
-planned = true
 source = "docs/research/phase-15.md, D8, D24"
 
 [[row]]
 name = "CGB save state"
 limit = 300
-files = ["src/core/state_cgb.c"]
-planned = true
+files = ["src/core/state_cgb.c", "src/core/state.h"]
 source = "docs/research/phase-15.md, D23; the dossier's estimate"
 
 [[row]]

@@ -14,9 +14,11 @@
  * (skipped) when the boot ROM is missing. The model is a name of
  * tools/common/model.h and the boot ROM its own; without one both cores
  * are DMG-Bs. SameBoy's MGB draws WRAM and wave RAM its own way
- * (reset_ram(), Core/gb.c; docs/research/phase-12.md, M3 a, b).
+ * (reset_ram(), Core/gb.c; docs/research/phase-12.md, M3 a, b), and so
+ * does its CGB-E, whose WRAM is 32 KiB, every bank compared byte by byte,
+ * and whose boot ROM is 2,304 bytes (docs/research/phase-15.md, D8, D9).
  */
-#include "gb/gb.h"
+#include "core.h"
 #include "gbt.h"
 #include "rom.h"
 #include "sameboy_side.h"
@@ -24,7 +26,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static uint8_t boot_rom[GB_DMG_BOOT_ROM_SIZE];
+static uint8_t boot_rom[GB_CGB_BOOT_ROM_SIZE];
+static size_t boot_size = GB_DMG_BOOT_ROM_SIZE;
 static uint8_t rom[GBSC_ROM_SIZE];
 static rt_model model = RT_MODEL_DMG_B;
 
@@ -52,8 +55,7 @@ static void test_power_on_ram_matches_sameboy(gbt_ctx *t)
     gb_core_t *gb;
 
     gbsc_make_rom(rom, GBSC_ROM_CHECKSUM_ZERO);
-    s = gbsc_sameboy_new_model(model, boot_rom, sizeof boot_rom, rom,
-                               sizeof rom);
+    s = gbsc_sameboy_new_model(model, boot_rom, boot_size, rom, sizeof rom);
     if (s == NULL || memory == NULL)
         abort();
     if (gb_init(memory, gb_core_size(), (gb_model)rt_model_core(model), &gb)
@@ -66,11 +68,21 @@ static void test_power_on_ram_matches_sameboy(gbt_ctx *t)
         return;
     }
     if (gb_load_rom(gb, rom, sizeof rom) != GB_OK
-        || gb_load_boot_rom(gb, boot_rom, sizeof boot_rom) != GB_OK)
+        || gb_load_boot_rom(gb, boot_rom, boot_size) != GB_OK)
         abort();
     gb_reset(gb);
 
-    compare_range(t, s, gb, 0xC000u, 0xDFFFu); /* WRAM */
+    compare_range(t, s, gb, 0xC000u, 0xDFFFu); /* WRAM, banks 0 and 1 */
+    if (gb_is_cgb(gb)) {                       /* and every other bank */
+        size_t i, differing = 0u;
+
+        for (i = 0; i < sizeof gb->wram; i++)
+            if (gb->wram[i] != gbsc_sameboy_wram(s, i) && differing++ < 4u)
+                fprintf(stderr, "  WRAM[$%04X]: gb-c $%02X, SameBoy $%02X\n",
+                        (unsigned)i, (unsigned)gb->wram[i],
+                        (unsigned)gbsc_sameboy_wram(s, i));
+        GBT_CHECK(t, differing == 0u);
+    }
     compare_range(t, s, gb, 0xFF80u, 0xFFFEu); /* HRAM */
     compare_range(t, s, gb, 0xFE00u, 0xFE9Fu); /* OAM */
     compare_range(t, s, gb, 0xFF30u, 0xFF3Fu); /* wave RAM */
@@ -97,9 +109,11 @@ int main(int argc, char **argv)
         printf("skipped: no boot ROM\n");
         return 77;
     }
-    if (fread(boot_rom, 1, sizeof boot_rom, f) != sizeof boot_rom) {
+    if (model >= RT_MODEL_CGB_0 && model <= RT_MODEL_CGB_E)
+        boot_size = GB_CGB_BOOT_ROM_SIZE;
+    if (fread(boot_rom, 1, boot_size, f) != boot_size) {
         fclose(f);
-        printf("skipped: the boot ROM is not %u bytes\n", GB_DMG_BOOT_ROM_SIZE);
+        printf("skipped: the boot ROM is not %u bytes\n", (unsigned)boot_size);
         return 77;
     }
     fclose(f);

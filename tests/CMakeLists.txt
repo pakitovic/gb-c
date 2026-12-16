@@ -115,6 +115,10 @@ target_include_directories(test_state PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 target_link_libraries(test_state PRIVATE core_scramble)
 set_tests_properties(test_state PROPERTIES LABELS "phase11;core")
 
+gb_add_test(test_cgb unit/test_cgb.c)
+target_include_directories(test_cgb PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_cgb PROPERTIES LABELS "phase15;core")
+
 # MBC2 on the cartridge unit (docs/research/phase-7.md, M1, D12).
 gb_add_test(test_mbc2 unit/test_mbc2.c)
 target_include_directories(test_mbc2 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")

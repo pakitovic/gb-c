@@ -20,25 +20,21 @@
  * byte copy of the core (D13); the round trip of D22 proves this walk restores
  * the same machine.
  */
+#include "state.h"
 #include "core.h"
 
 #include <string.h>
+
+/* The primitives state_cgb.c shares (state.h), by their short names. */
+#define u8    gb_state_u8
+#define bytes gb_state_bytes
+#define need  gb_state_need
 
 /* The core's header (D8): its magic, then the format version, raised by
  * one on any change to what is written, with the committed cross-target
  * hashes (tests/roms/state.cmake), then the model (D9). */
 #define STATE_MAGIC   "GBCS"
 #define STATE_VERSION 1u
-
-/* save: out is the buffer; load: in is; neither: only the size is
- * counted. dry: nothing is stored into the core (a save, or a load's
- * first pass). bad: the buffer ran short or a value was refused. */
-typedef struct walker {
-    uint8_t *out;
-    const uint8_t *in;
-    size_t pos, size;
-    unsigned dry, bad;
-} walker;
 
 /* Writes the n low bytes of v, or reads n bytes; returns the value read,
  * or v when writing or counting. */
@@ -62,7 +58,7 @@ static uint64_t field(walker *w, uint64_t v, unsigned n)
     return v;
 }
 
-static unsigned u8(walker *w, uint8_t *p)
+unsigned u8(walker *w, uint8_t *p)
 {
     uint8_t v = (uint8_t)field(w, *p, 1u);
 
@@ -98,7 +94,7 @@ static uint64_t u64(walker *w, uint64_t *p)
     return v;
 }
 
-static void bytes(walker *w, uint8_t *p, size_t n)
+void bytes(walker *w, uint8_t *p, size_t n)
 {
     if (w->size - w->pos < n) {
         w->bad = 1u;
@@ -113,7 +109,7 @@ static void bytes(walker *w, uint8_t *p, size_t n)
 
 /* A value the core uses as an index, a count or a step must lie in the
  * range the hardware reaches (M5, D21). */
-static void need(walker *w, int ok)
+void need(walker *w, int ok)
 {
     if (!ok)
         w->bad = 1u;
@@ -545,10 +541,11 @@ static void walk(walker *w, gb_core_t *gb)
                  || gb->model == GB_MODEL_SGB2);
     walk_dma(w, &gb->dma);
     walk_apu(w, &gb->apu);
-    bytes(w, gb->vram, sizeof gb->vram);
-    bytes(w, gb->wram, sizeof gb->wram);
+    bytes(w, gb->vram, 0x2000u); /* bank 0, and WRAM's banks 0 and 1 */
+    bytes(w, gb->wram, 0x2000u);
     bytes(w, gb->oam, sizeof gb->oam);
     bytes(w, gb->hram, sizeof gb->hram);
+    gb_state_walk_cgb(w, gb);
 }
 
 /* --- Public API (include/gb/gb.h, "Save states"; D17) -------------------- */
