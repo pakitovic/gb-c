@@ -48,6 +48,10 @@ class Row(NamedTuple):
     source: str = ""
 
 
+# The type of each key of a row in the table.
+KINDS = {"name": str, "limit": int, "files": list, "exclude": list,
+         "strict": bool, "per_file": bool, "planned": bool, "source": str}
+
 TABLE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                      "line_budgets.toml")
 
@@ -58,13 +62,29 @@ def load(path: str) -> Tuple[Tuple[Row, ...], Tuple[str, ...]]:
         data = tomllib.load(f)
     rows = []
     for r in data["row"]:
-        unknown = set(r) - set(Row._fields)
+        where = f"{path}: row {r.get('name')!r}"
+        unknown = set(r) - set(KINDS)
         if unknown:
-            raise ValueError(f"{path}: row {r.get('name')!r}: unknown "
-                             f"key(s) {sorted(unknown)}")
+            raise ValueError(f"{where}: unknown key(s) {sorted(unknown)}")
+        for key in ("name", "limit", "files"):
+            if key not in r:
+                raise ValueError(f"{where}: no {key!r}")
+        for key, value in r.items():
+            kind = KINDS[key]
+            ok = isinstance(value, kind) and not (
+                kind is int and isinstance(value, bool))
+            if kind is list:
+                ok = ok and all(isinstance(v, str) for v in value)
+            if not ok:
+                raise ValueError(f"{where}: {key!r} must be "
+                                 f"{kind.__name__}, not {value!r}")
         rows.append(Row(**{k: tuple(v) if isinstance(v, list) else v
                            for k, v in r.items()}))
-    return tuple(rows), tuple(data.get("no_row", ()))
+    no_row = data.get("no_row", [])
+    if not (isinstance(no_row, list)
+            and all(isinstance(v, str) for v in no_row)):
+        raise ValueError(f"{path}: no_row must be a list of paths")
+    return tuple(rows), tuple(no_row)
 
 
 # The C files the check looks at: every one under these folders.

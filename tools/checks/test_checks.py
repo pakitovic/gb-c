@@ -120,16 +120,42 @@ class LineBudgets(unittest.TestCase):
         self.assertEqual(cpu.files, ("src/core/cpu.c", "src/core/cpu.h"))
         self.assertTrue(cpu.strict)
 
-    def test_table_refuses_an_unknown_key(self):
+    def refused(self, text):
         with tempfile.NamedTemporaryFile("w", suffix=".toml",
                                          delete=False) as f:
-            f.write('[[row]]\nname = "CPU"\nlimit = 1\n'
-                    'files = ["a.c"]\nstrikt = false\n')
+            f.write(text)
         try:
             with self.assertRaises(ValueError):
                 lb.load(f.name)
         finally:
             os.unlink(f.name)
+
+    def test_table_refuses_a_wrong_row(self):
+        row = '[[row]]\nname = "CPU"\nlimit = 1\nfiles = ["a.c"]\n'
+        self.refused(row + "strikt = false\n")
+        # A string where a boolean goes would be read as true.
+        self.refused(row + 'strict = "false"\n')
+        self.refused(row.replace('["a.c"]', '"a.c"'))
+        self.refused(row.replace("limit = 1", "limit = true"))
+        self.refused(row.replace('limit = 1\n', ''))
+        self.refused('no_row = "a.c"\n' + row)
+
+    def test_summary(self):
+        with tempfile.NamedTemporaryFile("r", suffix=".md",
+                                         delete=False) as f:
+            name = f.name
+        try:
+            result = subprocess.run(
+                [sys.executable, os.path.join(HERE, "line_budgets.py"),
+                 "--root", ROOT], capture_output=True, text=True,
+                check=False, env={**os.environ, "GITHUB_STEP_SUMMARY": name})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with open(name, encoding="utf-8") as f:
+                summary = f.read()
+        finally:
+            os.unlink(name)
+        self.assertIn("## Line budgets", summary)
+        self.assertIn("| CPU |", summary)
 
 
 def rules(path, text):
@@ -156,6 +182,23 @@ class CodeRules(unittest.TestCase):
                    "#define NORETURN __attribute__((noreturn))\n"
                    "#else\n#define NORETURN\n#endif\n")
         self.assertEqual(rules("src/frontends/a.c", guarded), [])
+        # A header's include guard is no fallback, nor is any #if.
+        header = ("#ifndef GB_X_H\n#define GB_X_H\n"
+                  "void gbz(void) __attribute__((unused));\n#endif\n")
+        self.assertEqual(rules("include/gb/x.h", header),
+                         [("portability", 3)])
+        any_if = "#if 1\nstatic void f(void) __attribute__((unused));\n#endif\n"
+        self.assertEqual(rules("src/core/a.c", any_if), [("portability", 2)])
+        no_else = ("#ifdef __GNUC__\nvoid f(void) __attribute__((cold));\n"
+                   "#endif\n")
+        self.assertEqual(rules("src/core/a.c", no_else), [("portability", 2)])
+        # An #if that does not test the compiler gives no fallback for it.
+        other = ("#if GB_FAST\nvoid f(void) __attribute__((hot));\n#else\n"
+                 "void f(void);\n#endif\n")
+        self.assertEqual(rules("src/core/a.c", other), [("portability", 2)])
+        in_else = ("#ifdef __GNUC__\n#define X\n#else\n"
+                   "#define X __attribute__((cold))\n#endif\n")
+        self.assertEqual(rules("src/core/a.c", in_else), [("portability", 4)])
         # tools/ may use what its dependencies need (rule 9).
         self.assertEqual(rules("tools/x/a.c", "typeof(1) y;\n"), [])
 
@@ -164,6 +207,15 @@ class CodeRules(unittest.TestCase):
             rules("src/core/a.c",
                   "void f(uint8_t *p) { (void)*(const uint16_t *)p; }\n"),
             [("endianness", 1)])
+        self.assertEqual(
+            rules("src/core/a.c",
+                  "void f(uint8_t *p) {\n"
+                  "    (void)((const unsigned short *)p)[0];\n}\n"),
+            [("endianness", 2)])
+        # A byte has no byte order.
+        self.assertEqual(rules("src/core/a.c",
+                               "void f(void *p) { (void)*(uint8_t *)p; }\n"),
+                         [])
         self.assertEqual(rules("src/core/a.c",
                                "void f(int *p) { int x = *p * (2); }\n"), [])
 
@@ -172,6 +224,12 @@ class CodeRules(unittest.TestCase):
         self.assertEqual(rules("src/core/a.c", text),
                          [("malloc", 1), ("malloc", 1)])
         self.assertEqual(rules("src/frontends/a.c", text), [])
+        self.assertEqual(rules("src/core/a.c",
+                               "char *f(void) { return strdup(\"a\"); }\n"),
+                         [("malloc", 1)])
+        self.assertEqual(rules("src/core/a.c",
+                               "char *f(void) { return strndup(\"a\", 1); }\n"),
+                         [("malloc", 1)])
         # A member that happens to be called free is not the function.
         self.assertEqual(rules("src/core/a.c", "int is_free(int x);\n"), [])
 
@@ -180,6 +238,11 @@ class CodeRules(unittest.TestCase):
                 '#include "cpu.h"\n#include <stdio.h>\n#include <time.h>\n')
         self.assertEqual(rules("src/core/a.c", text),
                          [("platform", 4), ("platform", 5)])
+        # In quotes, a library header is found on the system's path all
+        # the same.
+        quoted = '#include "stdio.h"\n#include "sys/time.h"\n'
+        self.assertEqual(rules("src/core/a.c", quoted),
+                         [("platform", 1), ("platform", 2)])
         self.assertEqual(rules("src/frontends/a.c", text), [])
 
     def test_global_state(self):
@@ -200,6 +263,25 @@ class CodeRules(unittest.TestCase):
                           ("global-state", 15), ("global-state", 18)])
         self.assertEqual(rules("src/sgb/a.c", text), [])
 
+    def test_global_state_hidden_by_a_parenthesis(self):
+        # An array sized by sizeof is an object, not a prototype.
+        self.assertEqual(
+            rules("src/core/a.c", "static unsigned char s[sizeof(int)];\n"),
+            [("global-state", 1)])
+        # A macro on several lines does not swallow what follows it, and
+        # its own lines declare nothing.
+        text = ("#define GBX(a) \\\n    do { (void)(a); } while (0)\n"
+                "static int leak;\n"
+                "#define GBY \\\n    int y; \\\n    int z;\n")
+        self.assertEqual(rules("src/core/a.c", text), [("global-state", 3)])
+        # An array of pointers to const is an array of writable pointers.
+        self.assertEqual(
+            rules("src/core/a.c", 'static const char *names[] = {"a"};\n'),
+            [("global-state", 1)])
+        self.assertEqual(
+            rules("src/core/a.c",
+                  'static const char *const names[] = {"a"};\n'), [])
+
     def test_hacks_behind_the_switch(self):
         inside = ("#ifdef GB_HACKS\n/* HACK: H1 */\n#endif\n"
                   "#if defined(GB_HACKS) && 1\n/* HACK: H2 */\n#endif\n"
@@ -208,9 +290,18 @@ class CodeRules(unittest.TestCase):
         self.assertEqual(rules("src/core/a.c", inside), [])
         outside = ("/* HACK: bare */\n"
                    "#ifdef GB_HACKS\n#else\n/* HACK: else */\n#endif\n"
-                   "#ifndef GB_HACKS\n/* HACK: ifndef */\n#endif\n")
+                   "#ifndef GB_HACKS\n/* HACK: ifndef */\n#endif\n"
+                   "#if !defined(GB_HACKS)\n/* HACK: negated */\n#endif\n"
+                   "#if defined(GB_HACKS) || 1\n/* HACK: or */\n#endif\n")
         self.assertEqual(rules("src/frontends/a.c", outside),
-                         [("hacks", 1), ("hacks", 4), ("hacks", 7)])
+                         [("hacks", 1), ("hacks", 4), ("hacks", 7),
+                          ("hacks", 10), ("hacks", 13)])
+        # The #else of #ifndef GB_HACKS and an #elif that tests it are the
+        # hacks' branches.
+        branches = ("#ifndef GB_HACKS\n#else\n/* HACK: H1 */\n#endif\n"
+                    "#if X\n#elif defined(GB_HACKS)\n/* HACK: H2 */\n"
+                    "#endif\n")
+        self.assertEqual(rules("src/core/a.c", branches), [])
 
     def test_allow_comment(self):
         text = "static int x; /* gb-rules: allow global-state: reason */\n"

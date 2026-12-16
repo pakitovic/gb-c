@@ -19,7 +19,8 @@
 # The files that count towards no row: core.h, which assembles gb_core_t
 # from the units' headers, gb.c, the public API's glue, power_on.h, the
 # power-on RAM's seed (maintainer's decision, 2026-12-10), and the public
-# headers that are the API itself rather than one library's.
+# headers that are the API itself rather than one library's (maintainer's
+# decision, 2026-12-16); a library's own header counts with it.
 no_row = [
   "src/core/core.h",
   "src/core/gb.c",
