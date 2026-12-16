@@ -25,7 +25,8 @@ event=$1 labels=$2 files=$3
 # tools/ either.
 platform_paths='(^|/)CMakeLists\.txt$|\.cmake$|^CMakePresets\.json$|^cmake/|^\.github/|^tools/'
 # Markdown and the licence, wherever they are: no Markdown file feeds the
-# build or the CI (the active phase lives in cmake/GbActivePhase.cmake).
+# build (the active phase lives in cmake/GbActivePhase.cmake). The format
+# job, which runs on every tier, checks the roadmap against it.
 is_doc() {
     case "$1" in
     *.md | LICENSE) return 0 ;;

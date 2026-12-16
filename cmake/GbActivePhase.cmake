@@ -1,7 +1,8 @@
 # The active phase: the one source the build, the CI and the agents read it
 # from (maintainer's decision, 2026-12-16). docs/ROADMAP.md links here and
 # no Markdown file feeds the build, so a change of documentation alone
-# never needs the CI (.github/scripts/ci-tier.sh).
+# needs only the format job (.github/scripts/ci-tier.sh), which checks
+# that the roadmap marks this phase [~] (check-active-phase.sh).
 #
 # ROM tests of later phases are registered disabled, and the held-out tests
 # of this one stay disabled until its closing (cmake/GbRomTest.cmake;

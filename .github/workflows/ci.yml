@@ -463,11 +463,18 @@ jobs:
           git ls-files -z '*.sh' | xargs -0 shellcheck
           actionlint
           ruff check --no-cache
+      # The roadmap's phase in progress is the build's active phase: a
+      # check over the documentation, since the build reads only
+      # cmake/GbActivePhase.cmake, and here because this job also runs on
+      # a pull request of documentation only.
+      - name: Check the roadmap's active phase
+        run: .github/scripts/check-active-phase.sh
       # The scripts that pick the tier and report a red main have tests of
       # their own, with no runner or GitHub API behind them.
       - name: Test the CI scripts
         run: |
           .github/scripts/test-ci-tier.sh
+          .github/scripts/test-check-active-phase.sh
           .github/scripts/test-ci-shard.sh
           .github/scripts/test-report-ci.sh
           python3 tools/rom-report/test_rom_report.py

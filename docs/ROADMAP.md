@@ -4,7 +4,7 @@ Each phase has a scope, deliverables and a **gate**: objective criteria that mus
 
 States: `[ ]` pending · `[~]` in progress · `[x]` closed
 
-> **Active phase:** the one `cmake/GbActivePhase.cmake` sets, the single source the build and the agents read it from (maintainer's decision, 2026-12-16); here it is the phase marked `[~]`. Work only happens in the active phase. The maintainer changes it when a gate is passed.
+> **Active phase:** the one `cmake/GbActivePhase.cmake` sets, the single source the build and the agents read it from (maintainer's decision, 2026-12-16); here it is the phase marked `[~]`, which the format job checks against that file. Work only happens in the active phase. The maintainer changes it when a gate is passed.
 
 Every phase follows the cycle in `AGENTS.md`: research dossier → development → dossier review → held-out run.
 
