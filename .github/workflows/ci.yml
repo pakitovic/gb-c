@@ -26,8 +26,9 @@
 #         .github/, tools/) or carries the label full-ci. Adding that
 #         label starts the full tier at once, through
 #         .github/workflows/ci-full-label.yml, which calls this workflow.
-#   docs  A pull request of Markdown only (but docs/ROADMAP.md, which the
-#         build reads the active phase from): the format job alone.
+#   docs  A pull request of Markdown only, the roadmap included (the build
+#         reads the active phase from cmake/GbActivePhase.cmake): the
+#         format job alone.
 #
 # The full tier is what guards main, so it must be seen and finished. On
 # main a run in progress is never cancelled; the newest push waits behind
@@ -471,11 +472,18 @@ jobs:
       - name: Check the code rules
         if: ${{ !cancelled() }}
         run: python3 tools/checks/code_rules.py
+      # The roadmap's phase in progress is the build's active phase: a
+      # check over the documentation, since the build reads only
+      # cmake/GbActivePhase.cmake, and here because this job also runs on
+      # a pull request of documentation only.
+      - name: Check the roadmap's active phase
+        run: .github/scripts/check-active-phase.sh
       # The scripts that pick the tier and report a red main have tests of
       # their own, with no runner or GitHub API behind them.
       - name: Test the CI scripts
         run: |
           .github/scripts/test-ci-tier.sh
+          .github/scripts/test-check-active-phase.sh
           .github/scripts/test-ci-shard.sh
           .github/scripts/test-report-ci.sh
           python3 tools/rom-report/test_rom_report.py

@@ -319,22 +319,9 @@ add_subdirectory(sst)
 
 # --- ROM tests: gb-romtest and its self-tests (phase 1, D1-D4) --------------
 
-# The active phase of docs/ROADMAP.md. ROM tests of later phases are
-# registered disabled ("D3 refined for gate criterion 2"). It changes in the
-# same commit as the roadmap, and the configure stops if they disagree.
-set(GB_ACTIVE_PHASE 15)
-file(STRINGS "${PROJECT_SOURCE_DIR}/docs/ROADMAP.md" gb_roadmap_active
-     REGEX "Active phase: [0-9]+")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-  "${PROJECT_SOURCE_DIR}/docs/ROADMAP.md")
-string(REGEX MATCH "Active phase: ([0-9]+)" gb_roadmap_active
-       "${gb_roadmap_active}")
-if(NOT CMAKE_MATCH_1 STREQUAL GB_ACTIVE_PHASE)
-  message(FATAL_ERROR "GB_ACTIVE_PHASE is ${GB_ACTIVE_PHASE} but "
-                      "docs/ROADMAP.md says the active phase is "
-                      "'${CMAKE_MATCH_1}': change both together.")
-endif()
-
+# The active phase (cmake/GbActivePhase.cmake): ROM tests of later phases
+# are registered disabled ("D3 refined for gate criterion 2").
+include(GbActivePhase)
 include(GbRomTest)
 include(GbHeadlessTest)
 include(GbStateTest)
