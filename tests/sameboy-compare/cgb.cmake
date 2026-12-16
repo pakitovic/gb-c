@@ -97,15 +97,17 @@ gb_sc_cgb_test(cgb-e sameboy_frames_cgb-acid2
 # memories filled, three tiles of VRAM bank 1 and both maps' attributes
 # cycling palette, bank, X and Y flip and priority, and the 40 objects
 # with CGB palettes and banks swept over every X against SCX % 8
-# (docs/research/phase-15.md, step 4). cgb-objects-obp1 and -obp1-lcdc0
-# write OBP1 mid-line, which CGB mode ignores, so their frames judge the
-# picture alone: attributes, banks, flips, the object's and the tile's
-# priority and the OAM order with LCDC.0 set, and objects on top with it
-# clear. The rest write a register mid-line, or start the window at WX =
+# (docs/research/phase-15.md, step 4). cgb-objects-obp1, -obp1-lcdc0
+# and cgb-window-wx-static write OBP1 mid-line, which CGB mode ignores,
+# so their frames judge the picture alone: attributes, banks, flips, the
+# object's and the tile's priority and the OAM order with LCDC.0 set,
+# objects on top with it clear, and the window started at every WX with
+# SCX = 0. The rest write a register mid-line, or start the window at WX =
 # 0 with SCX % 8 > 0, both step 7's (CGB writes in mode 3 and the
 # fetcher's cases): each is held below to the first difference it shows
 # now. The frame counts are the DMG-B's.
 foreach(rom IN ITEMS cgb-objects-obp1 cgb-objects-obp1-lcdc0
+        cgb-window-wx-static
         cgb-objects-lcdc0-1 cgb-objects-lcdc0-2 cgb-objects-lcdc0-3
         cgb-objects-tall cgb-objects-scy cgb-objects-window-1
         cgb-objects-window-2 cgb-objects-lcdc1-1 cgb-objects-lcdc1-2

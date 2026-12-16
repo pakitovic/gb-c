@@ -382,6 +382,44 @@ static void test_objects_cost_with_lcdc1_clear(gbt_ctx *t)
     }
 }
 
+/* Compatibility mode (flag $00, no boot ROM: palette set $00, D19):
+ * the background's colour goes through BGP into palette 0, so colour 1
+ * through BGP $1B is entry 2; LCDC.0 clear makes the background colour
+ * 0, through BGP entry 3, not the CGB mode's master priority; and OAM
+ * bit 3 picks no bank, since VRAM bank 1 is CGB mode's (display.c:
+ * 718-725, render_pixel_if_possible; :1121, get_object_line_address,
+ * cgb_mode). VBK is dead here, so VRAM is written directly. From the
+ * review of PR #264, B1. */
+static void test_compatibility_mode(gbt_ctx *t)
+{
+    bench *b = bench_model(GB_MODEL_CGB_E, 0x00u);
+    const gb_ppu *p = &b->gb->ppu;
+    unsigned addr;
+
+    wr(b, LCDC, 0x00u);
+    for (addr = 0x8000u; addr < 0xA000u; addr++)
+        wr(b, (uint16_t)addr, 0x00u);
+    for (addr = 0xFE00u; addr < 0xFEA0u; addr++)
+        wr(b, (uint16_t)addr, 0x00u);
+    b->gb->vram[0x2000u + 16u] = 0xFFu; /* bank 1, tile 1: colour 3 */
+    b->gb->vram[0x2000u + 17u] = 0xFFu;
+    tile(b, 0u, 1u, 0xFFu, 0x00u, 0xFFu, 0x00u); /* bank 0: colour 1 */
+    b->gb->vram[0x1820u] = 1u;
+    object(b, 0u, 8u + 16u, 1u, A_BANK1);
+    wr(b, 0xFF47u, 0x1Bu); /* BGP: colour 1 is entry 2, colour 0 entry 3 */
+    wr(b, 0xFF48u, 0xE4u);
+    draw_line_8(b, TILES_8000 | OBJ_ON | BG_ON);
+    GBT_CHECK(t, px(b, 0u)
+                     == (gb_pixel)(p->bg_palettes[4] | p->bg_palettes[5] << 8));
+    GBT_CHECK(t,
+              px(b, 16u)
+                  == (gb_pixel)(p->obj_palettes[2] | p->obj_palettes[3] << 8));
+    draw_line_8(b, TILES_8000 | OBJ_ON);
+    GBT_CHECK(t, px(b, 0u)
+                     == (gb_pixel)(p->bg_palettes[6] | p->bg_palettes[7] << 8));
+    bench_free(b);
+}
+
 /* With the LCD off a CGB's frame is white, $7FFF, where a DMG's is
  * GB_PIXEL_LCD_OFF (SameBoy display.c:221-229, GB_display_vblank; the
  * maintainer's decision, docs/research/phase-15.md, step 4, Q1). */
@@ -411,6 +449,7 @@ int main(void)
         {"object_order", test_object_order},
         {"objects_cost_with_lcdc1_clear", test_objects_cost_with_lcdc1_clear},
         {"lcd_off_frame_is_white", test_lcd_off_frame_is_white},
+        {"compatibility_mode", test_compatibility_mode},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

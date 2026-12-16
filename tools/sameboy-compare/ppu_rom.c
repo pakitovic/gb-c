@@ -58,7 +58,8 @@ typedef enum wx_mode {
     WX_FRAME, /* WX = frame counter, SCX = wraps & 7 (the sweep's too) */
     WX_166,   /* WX = 166: the window never starts inside a line */
     WX_0,     /* WX = 0, SCX = frame counter & 7 */
-    WX_47     /* WX = 47 */
+    WX_47,    /* WX = 47 */
+    WX_SCX0   /* WX = frame counter, SCX = 0 */
 } wx_mode;
 
 typedef struct window_rom {
@@ -73,7 +74,7 @@ typedef struct window_rom {
     wx_mode wx;
 } window_rom;
 
-#define WINDOW_ROM_COUNT 25u
+#define WINDOW_ROM_COUNT 26u
 
 static const window_rom roms[WINDOW_ROM_COUNT] = {
     /* LCDC.0 cleared for 6 NOPs on every line, WX 0-167 x SCX 0-7. */
@@ -112,6 +113,10 @@ static const window_rom roms[WINDOW_ROM_COUNT] = {
     {"palette-bgp-1", 0, 0x47u, 0x1Bu, 0xE4, 3u, 0xD1u, 200u, WX_0},
     {"palette-bgp-2", 0, 0x47u, 0x1Bu, 0xE4, 0u, 0xD1u, 200u, WX_0},
     {"palette-bgp-window", 0, 0x47u, 0x1Bu, 0xE4, 2u, 0xF1u, 16u, WX_FRAME},
+    /* WX 0-167 with SCX = 0 and only OBP1 written mid-line, which CGB
+     * mode ignores: its "cgb-" variant judges the CGB's window starts
+     * alone (docs/research/phase-15.md, step 4; review of PR #264, S1). */
+    {"window-wx-static", 0, 0x49u, 0xE4u, -1, 0u, 0xF1u, 16u, WX_SCX0},
 };
 
 /* An object ROM: the STAT handler writes `reg` = v1, `gap` NOPs, then
@@ -474,8 +479,9 @@ static void setup(as *a, const window_rom *r)
 }
 
 /* As line 0 starts: $FF80 + 1, wrapping at 168 into $FF81 + 1 (& 7),
- * which is also written to SCX; leaves A = $FF80 written back. */
-static void count_frame(as *a)
+ * which is also written to SCX unless scx0 (SCX stays 0); leaves A =
+ * $FF80 written back. */
+static void count_frame_scx(as *a, int scx0)
 {
     unsigned nowrap;
 
@@ -487,10 +493,16 @@ static void count_frame(as *a)
     db(a, 0x3Cu);
     db2(a, 0xE6u, 7u); /* AND 7 */
     db2(a, 0xE0u, 0x81u);
-    db2(a, 0xE0u, 0x43u); /* SCX */
+    if (!scx0)
+        db2(a, 0xE0u, 0x43u); /* SCX */
     db(a, 0xAFu);
     jr_here(a, nowrap);
     db2(a, 0xE0u, 0x80u); /* LDH ($FF80),A */
+}
+
+static void count_frame(as *a)
+{
+    count_frame_scx(a, 0);
 }
 
 static void sweep_handler(as *a, const window_rom *r)
@@ -523,7 +535,7 @@ static void write_handler(as *a, const window_rom *r)
     db2(a, 0xF0u, 0x44u); /* LDH A,(LY) */
     db(a, 0xB7u);         /* OR A */
     not_zero = jr_forward(a, 0x20u);
-    count_frame(a);
+    count_frame_scx(a, r->wx == WX_SCX0);
     switch (r->wx) {
     case WX_FRAME:
         db2(a, 0xE0u, 0x4Bu);
@@ -539,6 +551,9 @@ static void write_handler(as *a, const window_rom *r)
         break;
     case WX_47:
         ldh_write(a, 0x4Bu, 47u);
+        break;
+    case WX_SCX0:
+        db2(a, 0xE0u, 0x4Bu);
         break;
     }
     if (r->reg == 0x4Au)
@@ -732,6 +747,7 @@ static const char *const cgb_roms[] = {
     "cgb-objects-lcdc1-3",    "cgb-objects-lcdc3",   "cgb-objects-obp1",
     "cgb-objects-obp1-lcdc0", "cgb-window-sweep-8",  "cgb-window-lcdc5-1",
     "cgb-window-wx-1",        "cgb-window-wx0-1",    "cgb-window-wx-conflict-1",
+    "cgb-window-wx-static",
 };
 
 #define CGB_ROM_COUNT (sizeof cgb_roms / sizeof cgb_roms[0])
