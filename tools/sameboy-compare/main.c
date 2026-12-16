@@ -1621,7 +1621,7 @@ static void write_dump(FILE *out, const gbsc_post_boot *p, uint8_t checksum,
               out);
         for (i = 0; i < 128u; i += 16u) {
             const uint8_t *pal =
-                i < 64u ? p->bg_palettes + i : p->obj_palettes + i - 64u;
+                i < 64u ? p->bg_palettes + i : p->obj_palettes + (i - 64u);
 
             fprintf(out, "%s %02X", i < 64u ? "BGPD" : "OBPD", i % 64u);
             for (j = 0; j < 16u; j++)
