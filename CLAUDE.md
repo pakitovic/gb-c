@@ -5,6 +5,7 @@ The project rules are in `AGENTS.md`, the way agents work in `docs/AGENT_WORKFLO
 @AGENTS.md
 @docs/AGENT_WORKFLOW.md
 @docs/ROADMAP.md
+@cmake/GbActivePhase.cmake
 
 ## Language
 
@@ -13,7 +14,7 @@ The project rules are in `AGENTS.md`, the way agents work in `docs/AGENT_WORKFLO
 
 ## Checklist before every task
 
-1. Which phase is active according to `docs/ROADMAP.md`? Work only on that one.
+1. Which phase is active according to `cmake/GbActivePhase.cmake` (brought in below)? Work only on that one; its scope and gate are in `docs/ROADMAP.md`.
 2. Which gate criterion does this task move forward? If none, it is not the right time.
 3. Is there a test that fails before the change? If not, write it first.
 4. Is the change explained by a hardware mechanism with a cited source?

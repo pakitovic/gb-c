@@ -42,8 +42,16 @@ check "the bench's CMakeLists.txt is fast" fast false pull_request '[]' \
     tests/CMakeLists.txt tests/unit/CMakeLists.txt
 check "documentation only" docs false pull_request '[]' \
     docs/research/phase-12.md README.md AGENTS.md LICENSE
-check "the roadmap is read by the build" fast false pull_request '[]' \
+# The build reads the active phase from cmake/GbActivePhase.cmake, so
+# every Markdown file, the roadmap included, is documentation.
+check "the roadmap is documentation" docs false pull_request '[]' \
     docs/ROADMAP.md
+check "the roadmap beside other documentation" docs false pull_request \
+    '[]' docs/ROADMAP.md docs/research/phase-15.md AGENTS.md
+check "Markdown anywhere is documentation" docs false pull_request '[]' \
+    tests/roms/README.md .github/notes.md
+check "the active phase is platform-sensitive" full true pull_request \
+    '[]' cmake/GbActivePhase.cmake docs/ROADMAP.md
 check "the root CMakeLists.txt is platform-sensitive" full true \
     pull_request '[]' src/core/ppu.c CMakeLists.txt
 check "a CMakeLists.txt outside tests/" full true pull_request '[]' \

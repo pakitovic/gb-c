@@ -21,13 +21,13 @@ event=$1 labels=$2 files=$3
 # out: they are the test lists and the bench that most pull requests touch
 # (17 of the 21 code pull requests #144 to #171), so counting them would
 # send nearly every pull request to the full tier; main checks them on
-# every target.
+# every target. Markdown is never platform-sensitive, under .github/ or
+# tools/ either.
 platform_paths='(^|/)CMakeLists\.txt$|\.cmake$|^CMakePresets\.json$|^cmake/|^\.github/|^tools/'
-# Markdown and the licence, but for the roadmap: tests/CMakeLists.txt reads
-# the active phase from it.
+# Markdown and the licence, wherever they are: no Markdown file feeds the
+# build or the CI (the active phase lives in cmake/GbActivePhase.cmake).
 is_doc() {
     case "$1" in
-    docs/ROADMAP.md) return 1 ;;
     *.md | LICENSE) return 0 ;;
     *) return 1 ;;
     esac
@@ -39,7 +39,8 @@ if [ "$event" = pull_request ] && [ -n "$files" ]; then
     # Not a pipe: under pipefail, grep -q leaving at the first match can
     # kill the grep before it with SIGPIPE, and the pipe's status would
     # read as no match (ShellCheck SC2337).
-    if ! grep -Eq "$platform_paths" < <(grep -v '^tests/' "$files"); then
+    if ! grep -Eq "$platform_paths" \
+        < <(grep -Ev '^tests/|\.md$' "$files"); then
         platform=false
     fi
     all_docs=true

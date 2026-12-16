@@ -26,8 +26,9 @@
 #         .github/, tools/) or carries the label full-ci. Adding that
 #         label starts the full tier at once, through
 #         .github/workflows/ci-full-label.yml, which calls this workflow.
-#   docs  A pull request of Markdown only (but docs/ROADMAP.md, which the
-#         build reads the active phase from): the format job alone.
+#   docs  A pull request of Markdown only, the roadmap included (the build
+#         reads the active phase from cmake/GbActivePhase.cmake): the
+#         format job alone.
 #
 # The full tier is what guards main, so it must be seen and finished. On
 # main a run in progress is never cancelled; the newest push waits behind

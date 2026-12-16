@@ -33,7 +33,7 @@ The author's thread merges with **squash**, without asking again, when:
 
 Two kinds of PR merge at once, without waiting for CI or the Mac:
 
-- **Documentation only.** A change to `docs/ROADMAP.md` is not one: the build reads the active phase from it, so it waits for CI like code.
+- **Documentation only:** Markdown and nothing else, `docs/ROADMAP.md` included. Changing the active phase is not one: it is `cmake/GbActivePhase.cmake`, so it waits for CI like code.
 - **ROM report lists only** (`tests/roms/reports/`), but only after `make rom-report` has been run locally on the change.
 
 ## The maintainer's Mac
