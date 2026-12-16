@@ -15,7 +15,8 @@ static const uint8_t logo[48] = {
     0xDC, 0xCC, 0x6E, 0xE6, 0xDD, 0xDD, 0xD9, 0x99, 0xBB, 0xBB, 0x67, 0x63,
     0x6E, 0x0E, 0xEC, 0xCC, 0xDD, 0xDC, 0x99, 0x9F, 0xBB, 0xB9, 0x33, 0x3E};
 
-/* Title at $0134; 15 bytes, so $0143 (the CGB flag) stays $00 (DMG). */
+/* Title at $0134; 15 bytes, so $0143 (the CGB flag) stays $00 (DMG) but
+ * for GBSC_ROM_CGB's. */
 static const char title[] = "GB-C SYNTHETIC";
 
 /* The title byte tuned to set the header checksum. */
@@ -66,6 +67,8 @@ void gbsc_make_rom(uint8_t *rom, gbsc_rom_kind kind)
     /* The checksum falls by one for each unit added to a header byte, so
      * the tuned byte can give any checksum. Zero: tuned to the checksum
      * computed with it at $00. Not zero: the title as written. */
+    if (kind == GBSC_ROM_CGB)
+        rom[0x0143] = 0x80u;
     rom[TUNED_BYTE] = 0x00u;
     checksum = header_checksum(rom);
     if (kind == GBSC_ROM_CHECKSUM_ZERO)
