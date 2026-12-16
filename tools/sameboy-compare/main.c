@@ -1628,6 +1628,13 @@ static void write_dump(FILE *out, const gbsc_post_boot *p, uint8_t checksum,
                 fprintf(out, " %02X", (unsigned)pal[j]);
             fputc('\n', out);
         }
+        fputs("# The VRAM DMA's addresses and blocks left, which HDMA1-HDMA4 "
+              "do not read back\n"
+              "# (docs/research/phase-15.md, step 5).\n",
+              out);
+        fprintf(out, "HDMA SRC %04X DEST %04X STEPS %02X\n",
+                (unsigned)p->hdma_src, (unsigned)p->hdma_dest,
+                (unsigned)p->hdma_steps);
     }
     if (p->apu[0] != '\0') {
         fputs("# APU: every field of SameBoy's APU state (GB_apu_t, "

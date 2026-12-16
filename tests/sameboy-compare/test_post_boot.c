@@ -62,6 +62,9 @@ typedef struct dump {
      * step 4), and how many of their 16-byte lines were found. */
     unsigned palettes[128];
     unsigned palette_lines;
+    /* A CGB's VRAM DMA (step 5), when has_hdma. */
+    unsigned hdma_src, hdma_dest, hdma_steps;
+    int has_hdma;
 } dump;
 
 /* Parses a dump written by sameboy-compare's dump command. Returns 0 if
@@ -109,6 +112,10 @@ static int read_dump(const char *path, dump *out)
         } else if (sscanf(line, "PPU LINE %u DOT %u", &out->line, &out->dot)
                    == 2) {
             out->has_position |= 1;
+        } else if (sscanf(line, "HDMA SRC %4x DEST %4x STEPS %2x",
+                          &out->hdma_src, &out->hdma_dest, &out->hdma_steps)
+                   == 3) {
+            out->has_hdma = 1;
         } else if (sscanf(line, "SERIAL CLOCK %u", &out->serial_clock) == 1) {
             out->has_position |= 2;
         } else if ((strncmp(line, "BGPD ", 5) == 0
@@ -203,9 +210,9 @@ static const uint8_t compared_io[] = {
 
 /* The CGB's: KEY0 (never read back), KEY1, VBK, RP, BGPI, OBPI, OPRI,
  * SVBK, $FF72-$FF75, PCM12 and PCM34 (phase-15.md, M3, M4). */
-static const uint8_t cgb_io[] = {0x4Cu, 0x4Du, 0x4Fu, 0x56u, 0x68u,
-                                 0x6Au, 0x6Cu, 0x70u, 0x72u, 0x73u,
-                                 0x74u, 0x75u, 0x76u, 0x77u};
+static const uint8_t cgb_io[] = {
+    0x4Cu, 0x4Du, 0x4Fu, 0x51u, 0x52u, 0x53u, 0x54u, 0x55u, 0x56u, 0x68u,
+    0x6Au, 0x6Cu, 0x70u, 0x72u, 0x73u, 0x74u, 0x75u, 0x76u, 0x77u};
 
 static void check_against(gbt_ctx *t, gb_model model, gbsc_rom_kind kind,
                           const char *file)
@@ -256,7 +263,7 @@ static void check_against(gbt_ctx *t, gb_model model, gbsc_rom_kind kind,
                     (unsigned)gb_peek(b->gb, addr), want.io[i]);
     }
     /* The CGB's registers (docs/research/phase-15.md, step 3), but for
-     * the palettes' data, compared below (step 4), and HDMA (step 10). */
+     * the palettes' data, compared below (step 4). */
     for (i = 0; gb_is_cgb(b->gb) && i < sizeof cgb_io; i++) {
         uint16_t addr = (uint16_t)(0xFF00u | cgb_io[i]);
 
@@ -278,6 +285,18 @@ static void check_against(gbt_ctx *t, gb_model model, gbsc_rom_kind kind,
                         i < 64u ? "BGPD" : "OBPD", (unsigned)(i % 64u), have,
                         want.palettes[i]);
         }
+    }
+    /* A CGB's VRAM DMA (step 5): where the boot ROM's general transfer
+     * left its addresses (gb.c, reset()). */
+    if (GBT_CHECK(t, want.has_hdma == gb_is_cgb(b->gb)) && want.has_hdma) {
+        const gb_hdma *h = &b->gb->dma.hdma;
+
+        if (!GBT_CHECK(t, h->src == want.hdma_src && h->dest == want.hdma_dest
+                              && h->steps_left == want.hdma_steps))
+            fprintf(
+                stderr, "  HDMA: gb-c %04X %04X %02X, dump %04X %04X %02X\n",
+                (unsigned)h->src, (unsigned)h->dest, (unsigned)h->steps_left,
+                want.hdma_src, want.hdma_dest, want.hdma_steps);
     }
     /* JOYP's select lines, bits 5-4: low after a DMG's boot ROM, which
      * never writes them, and both high after an SGB's, whose last packet
@@ -457,6 +476,47 @@ static void test_cgb_e_title_hl(gbt_ctx *t)
     }
 }
 
+/* The boot ROM's licensee check runs before it turns the LCD on, so its
+ * time moves the system counter and CH4's alignment, never the PPU
+ * (gb.c, cgb_licensee_clocks()). Read off SameBoy's CGB-E with
+ * cgbE_boot.bin at $0100 on this ROM, on both paths: against the old
+ * code $00, $33 with "ZZ" hands over 4 clocks sooner (DIV counter $2678
+ * and $1E9C) and $33 with "02" 32 later ($269C and $1EC0), CH4's
+ * alignment 2 APU cycles back or 16 on, the PPU's place the same. */
+static void test_cgb_e_licensee(gbt_ctx *t)
+{
+    static const struct {
+        uint8_t flag;
+        char code[2];
+        uint16_t counter;
+    } cases[] = {{0x00u, {'Z', 'Z'}, 0x2678u},
+                 {0x00u, {'0', '2'}, 0x269Cu},
+                 {0x80u, {'Z', 'Z'}, 0x1E9Cu},
+                 {0x80u, {'0', '2'}, 0x1EC0u}};
+    uint8_t rom[GBSC_ROM_SIZE];
+    unsigned i;
+
+    for (i = 0; i < GBT_COUNT(cases); i++) {
+        bench *base, *b;
+
+        gbsc_make_rom(rom,
+                      cases[i].flag ? GBSC_ROM_CGB : GBSC_ROM_CHECKSUM_ZERO);
+        base = bench_new(GB_MODEL_CGB_E, rom);
+        rom[0x014B] = 0x33u;
+        rom[0x0144] = (uint8_t)cases[i].code[0];
+        rom[0x0145] = (uint8_t)cases[i].code[1];
+        b = bench_new(GB_MODEL_CGB_E, rom);
+        GBT_CHECK(t, b->gb->timer.counter == cases[i].counter);
+        GBT_CHECK(t, (uint8_t)(b->gb->apu.noise.alignment
+                               - base->gb->apu.noise.alignment)
+                         == (cases[i].code[0] == 'Z' ? 0xFEu : 0x10u));
+        GBT_CHECK(t, b->gb->ppu.line == base->gb->ppu.line
+                         && b->gb->ppu.dot == base->gb->ppu.dot);
+        bench_free(base);
+        bench_free(b);
+    }
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -474,6 +534,8 @@ int main(void)
         {"the CGB-E's compatibility mode hands HL $991A over for sums $43 "
          "and $58",
          test_cgb_e_title_hl},
+        {"the CGB-E's licensee check moves the counter, not the PPU",
+         test_cgb_e_licensee},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

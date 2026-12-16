@@ -26,6 +26,9 @@ OBPD 00 FF 7F 1F 42 F2 1C 00 00 FF 7F 1F 42 F2 1C 00 00
 OBPD 10 CF AD 66 9B 5A 7A 1D A1 92 DE 68 02 06 D2 0E 1B
 OBPD 20 1D AD F1 AB 9A 34 61 5A 83 36 94 D8 55 B7 17 EF
 OBPD 30 07 A1 26 4F 05 AB 56 E0 3C E1 2B 4B B4 AB 77 8E
+# The VRAM DMA's addresses and blocks left, which HDMA1-HDMA4 do not read back
+# (docs/research/phase-15.md, step 5).
+HDMA SRC D430 DEST 99D0 STEPS 00
 # APU: every field of SameBoy's APU state (GB_apu_t, Core/apu.h), caught up
 # to the handoff as an APU register read would catch it up (docs/research/
 # phase-8.md, D15). Values in hexadecimal.
