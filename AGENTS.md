@@ -62,39 +62,7 @@ These rules exist because passing tests with hacks produces an emulator that fai
 4. **Every timing fix cites its source** in the commit or a comment: Pan Docs, GBCTR, a SameBoy line, a docboy line or a hardware test.
 5. **Held-out tests.** Each phase dossier names a few tests that are not debugged while the phase is developed; they are run when closing it. It is a discipline, not a mechanism: no tooling hides them and reading their source is allowed. If they fail, look for the mechanism, not a patch.
 6. **Demos and commercial ROMs are first-class tests** (Prehistorik Man, Demotronic, GBVideoPlayer, Pinball Fantasies…), compared frame by frame against SameBoy.
-7. **Line budget per subsystem** (excluding tests). Exceeding it means stopping to review the design before continuing:
-
-| Subsystem | Indicative budget |
-|---|---|
-| CPU | 2,000 |
-| PPU | 4,000 |
-| APU | 2,500 |
-| Timer + interrupts | 500 |
-| DMA (OAM + HDMA) | 600 |
-| Joypad | 250 |
-| Serial port (`serial.c`; the link port from phase 14) | 500 |
-| Bus + memory map (without the cartridge) | 1,000 |
-| OAM corruption bug (`oam_bug.c`; `docs/research/phase-12.md`, D22) | 400 |
-| Cartridge loader (`cart.c`: header, dispatch, `.sav`) | 500 |
-| Board detection (`cart/board.c`: the loader's type table and the rules that tell the boards no header declares; `docs/research/phase-10.md`, D9) | 250 |
-| Each mapper file (one per chip with its variants and RTC: `mbc1.c` with MBC1M, `mbc3.c` with MBC30, `huc3.c`…; the MBC3's clock is a file of its own, `mbc3_rtc.c`) | 350 each |
-| Save states (`src/core/state.c`; ROADMAP, phase 11) | 600 |
-| CGB system registers (`cgb.c`: the banks, `KEY0`, `KEY1`, the small registers and the speed switch; `docs/research/phase-15.md`, D8, D24) | 400 |
-| CGB save state (`src/core/state_cgb.c`: the blocks only a CGB model's state has, a row of its own as the Super Game Boy library's state has; `docs/research/phase-15.md`, D23; the figure is the dossier's estimate, confirmed when its step starts) | 300 |
-| Audio output module (outside the core, `src/audio/`; `docs/research/phase-8.md`, D28) | 600 |
-| Persistence codecs (outside the core, `src/persist/codec.c` and `sha256.c`; `docs/research/persistence-layer.md`) | 300 |
-| Persistence files (outside the core; same note) | 300 |
-| Super Game Boy library (outside the core, `src/sgb/` but for `state.c`, `default_border.c`, `start.c` and `start_logo.c`, with `include/gb/gb_sgb.h`: the Super NES side in HLE; `docs/research/phase-13.md`, D16, D18; strict) | 900 |
-| Super Game Boy library's save state (`src/sgb/state.c`, a row of its own as the core's `state.c` has; `docs/research/phase-13.md`, D33; strict) | 150 |
-| Super Game Boy library's default border (`src/sgb/default_border.c` with its header: the data of the border shown until a game sends one, and nothing else; `docs/research/phase-13.md`, D37; strict) | 300 |
-| Super Game Boy library's start (`src/sgb/start.c` with its header: the animation and the jingle of the console's start, rewritten from SameBoy's; `docs/research/sgb-start.md`, D2; strict) | 300 |
-| Super Game Boy library's start logo (`src/sgb/start_logo.c`: the data of the logo the start draws, and nothing else; `docs/research/sgb-start.md`, D2; strict) | 250 |
-| Link library (outside the core, `src/link/` with `include/gb/gb_link.h`: the cable and the session of two linked consoles; `docs/research/phase-14.md`, D6, D13; strict) | 400 |
-| SDL3 frontend (outside the core, `src/frontends/sdl3/` but for `headless.c` and `loop/pair.c` with its header; ROADMAP, phase 9; indicative only, see below) | 7,000 |
-| Headless mode (`src/frontends/sdl3/headless.c`: the loop with no window and no audio device, a bench and not the player; `docs/research/phase-14.md`, the addendum of D12; indicative only) | 1,200 |
-| Linked pair (`src/frontends/sdl3/loop/pair.c` with its header: two loops joined by the link library, the session's turns and its state; same note; indicative only) | 500 |
-
-   Each unit's header counts with its `.c` file, as `cpu.h` always has with `cpu.c` (`apu.h` with `apu.c`, `ppu.h` with `ppu.c`, and so on); `src/core/core.h`, which assembles `gb_core_t` from them, `gb.c`, the public API's glue, and `power_on.h`, which holds only the power-on RAM's seed, count towards no row (maintainer's decision, 2026-12-10). Nothing else is added to `core.h`, and a new unit gets a header of its own. The cartridge is counted per file, not as one total, so that each new board adds a file without stretching the others; its files live in `src/core/cart/`, `cart/cart.h` counted with `cart.c` and each mapper's header with its file (maintainer's decisions, 2026-12-10; `docs/research/phase-10.md`, D8, D17). The core's rows (CPU to save states) are strict: exceeding one stops the work for a design review. The SDL3 frontend's row is indicative only: a player for day-to-day use grows with its options and menu, so exceeding it is reported when its phase closes and the maintainer sets the figure again. How each figure was set is in `docs/ROADMAP-closed.md`, "How the line budgets were set".
+7. **Line budget per subsystem** (excluding tests). Exceeding it means stopping to review the design before continuing. The figures, one row per subsystem with the decision that set it, live in `tools/checks/line_budgets.py`, and CI checks them in the format job (`python3 tools/checks/line_budgets.py` prints the table). A line is a physical line, as `wc -l` counts it. Each unit's header counts with its `.c` file, as `cpu.h` always has with `cpu.c`; `src/core/core.h`, which assembles `gb_core_t` from them, `gb.c`, the public API's glue, and `power_on.h`, which holds only the power-on RAM's seed, count towards no row (maintainer's decision, 2026-12-10), nor do the public headers that are the API itself, `gb.h` and `gb_persist.h`. Nothing else is added to `core.h`, and a new unit gets a header of its own and a row: the check fails on a C file under `src/` or `include/` that no row counts. The cartridge is counted per file, not as one total, so that each new board adds a file without stretching the others; its files live in `src/core/cart/` (maintainer's decisions, 2026-12-10; `docs/research/phase-10.md`, D8, D17). Every row is strict, and the check fails when one is exceeded, but for the SDL3 player's, the headless mode's and the linked pair's, which are indicative: a player for day-to-day use grows with its options and menu, so exceeding one is reported when its phase closes and the maintainer sets the figure again. A figure changes only by the maintainer's decision, in the same change that edits the script. How each figure was set is in `docs/ROADMAP-closed.md`, "How the line budgets were set".
 
 8. **Last-resort exception.** A test that stays red after its mechanism has been researched in depth (Pan Docs, GBCTR, hardware tests) and compared against SameBoy, docboy and other open-source emulators may be made to pass with a hack, only with the maintainer's explicit approval, recorded in the phase's decision log. The hack must:
    - be shaped like a mechanism: state the core can hold (a latch, a delay, a phase) and that reacts only to what the hardware sees. Following SameBoy's or docboy's own model of the case is allowed;
