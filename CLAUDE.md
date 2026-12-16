@@ -1,8 +1,9 @@
 # CLAUDE.md — gb-c
 
-The project rules are in `AGENTS.md` and the phases in `docs/ROADMAP.md`. They are mandatory.
+The project rules are in `AGENTS.md`, the way agents work in `docs/AGENT_WORKFLOW.md` and the phases in `docs/ROADMAP.md`. They are mandatory. Closed phases are in `docs/ROADMAP-closed.md`: read a phase there when a task cites it.
 
 @AGENTS.md
+@docs/AGENT_WORKFLOW.md
 @docs/ROADMAP.md
 
 ## Language
@@ -16,4 +17,4 @@ The project rules are in `AGENTS.md` and the phases in `docs/ROADMAP.md`. They a
 2. Which gate criterion does this task move forward? If none, it is not the right time.
 3. Is there a test that fails before the change? If not, write it first.
 4. Is the change explained by a hardware mechanism with a cited source?
-5. No push or PR without the maintainer's explicit permission.
+5. No push or PR without the maintainer's explicit permission, asked once per thread (`docs/AGENT_WORKFLOW.md`).
