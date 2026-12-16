@@ -275,10 +275,6 @@
 #
 #   - the picture: the palettes and the CGB's attributes (step 4), then
 #     the writes in mode 3 (step 7);
-#   - the boot ROM's path (step 5): boot_div-cgbABCDE reads DIV one
-#     count off from the handoff, which moves with the header's licensee
-#     bytes ($33 and "ZZ" here, 4 clocks before the synthetic ROM's $00),
-#     and the boot ROM itself starts a general transfer (step 10);
 #   - the CGB's line, STAT, LY and the locks (step 6);
 #   - STOP in mode 3 (step 8);
 #   - HDMA and the general transfer (step 10);
@@ -294,6 +290,19 @@
 # which reads BGPD and OBPD; and SameSuite's blocking_bgpi_increase, the
 # index moving on with a write in mode 3, which needs no blocking to pass
 # and stays a gate test of step 6.
+#
+# The fifth step, the boot ROM's general transfer and the licensee
+# check's time without it (docs/research/phase-15.md, step 5), made nine
+# of them pass: Mooneye's boot_div-cgbABCDE both ways; dmg-acid2 on the
+# CGB from the boot ROM, its compatibility palettes and its objects
+# ordered by X; Mealybug's m2_win_en_toggle, m3_lcdc_win_en_change_multiple,
+# m3_scx_low_3_bits and m3_window_timing on the E, from a boot ROM that
+# now runs as SameBoy's (their first 300 frames, the boot ROM's included,
+# are SameBoy's, where the boot ROM's own frames differed from frame 186
+# on before); and
+# SameSuite's gbc_dma_cont, a general transfer carried on from where the
+# last one left its addresses, a gate test of step 10 that needs no
+# HBlank transfer.
 set(GB_ROM_PENDING
   # The picture (steps 4 and 7).
   age-m3-bg-bgp-ncme
@@ -302,8 +311,6 @@ set(GB_ROM_PENDING
   age-m3-bg-scx-cgbbce
   age-m3-bg-scx-nocgb-ncmbce
   daid-ppu-scanline-bgp@cgb-e
-  dmg-acid2@cgb-e
-  mealybug-ppu-m2-win-en-toggle@cgb-e
   mealybug-ppu-m3-bgp-change-sprites@cgb-e
   mealybug-ppu-m3-bgp-change@cgb-e
   mealybug-ppu-m3-lcdc-bg-en-change@cgb-e
@@ -311,16 +318,10 @@ set(GB_ROM_PENDING
   mealybug-ppu-m3-lcdc-obj-en-change-variant@cgb-e
   mealybug-ppu-m3-lcdc-obj-en-change@cgb-e
   mealybug-ppu-m3-lcdc-obj-size-change@cgb-e
-  mealybug-ppu-m3-lcdc-win-en-change-multiple@cgb-e
   mealybug-ppu-m3-lcdc-win-map-change@cgb-e
   mealybug-ppu-m3-scx-high-5-bits@cgb-e
-  mealybug-ppu-m3-scx-low-3-bits@cgb-e
   mealybug-ppu-m3-scy-change@cgb-e
   mealybug-ppu-m3-window-timing-wx-0@cgb-e
-  mealybug-ppu-m3-window-timing@cgb-e
-  # The boot ROM's path (step 5).
-  mooneye-misc-boot-div-cgbabcde
-  mooneye-misc-boot-div-cgbabcde-boot-rom
   # The CGB's line (step 6).
   age-lcd-align-ly-cgbe
   age-ly-cgbe
@@ -342,7 +343,6 @@ set(GB_ROM_PENDING
   # HDMA (step 10).
   mealybug-dma-hdma-during-halt-c
   mealybug-dma-hdma-timing-c
-  same-suite-dma-gbc-dma-cont
   same-suite-dma-gdma-addr-mask
   same-suite-dma-hdma-lcd-off
   same-suite-dma-hdma-mode0
