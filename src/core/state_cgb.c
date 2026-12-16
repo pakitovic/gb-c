@@ -11,9 +11,12 @@
  * Step 4: the palette memories and the PPU's CGB pipeline state, the
  * attributes in the fetcher and the BG FIFO, and the OBJ FIFO's palette
  * bits and OAM indexes (ppu.h).
+ * Step 5: the VRAM DMA's addresses, blocks left and HBlank arming (dma.h).
  */
 #include "core.h"
 #include "state.h"
+
+#include <string.h>
 
 /* A bank is an index into VRAM or WRAM, so a state is refused unless it
  * is one SVBK and VBK can pick (D21), SVBK's bits 2-0 included: 0 picks
@@ -59,10 +62,48 @@ static void walk_cgb_ppu(walker *w, gb_ppu *p)
     gb_state_need(w, gb_state_u8(w, &p->obj_fifo_head) < 8u);
 }
 
+/* A 16-bit field, low byte first as state.c writes them: its value.
+ * The two bytes are walked in two statements, since the order a
+ * compiler evaluates an expression's operands in is unspecified (C17
+ * 6.5p3): MSVC read the high byte first. */
+static unsigned walk_u16(walker *w, uint16_t *p)
+{
+    uint8_t lo = (uint8_t)*p, hi = (uint8_t)(*p >> 8);
+    unsigned v = gb_state_u8(w, &lo);
+
+    v |= (unsigned)gb_state_u8(w, &hi) << 8;
+    if (!w->dry)
+        *p = (uint16_t)v;
+    return v;
+}
+
+/* A general transfer runs inside the step its fetch starts (dma.c), so
+ * a state, taken between steps, never holds one half done: both
+ * addresses then end on a block of 16, and at most 128 blocks are left,
+ * one at least while a transfer is started or an HBlank one armed
+ * (memory.c:1731-1742). One started by the step's last write still runs
+ * at the next fetch, so `on` is kept; it is never set beside an armed
+ * HBlank transfer, since HDMA5 starts one or the other. */
+static void walk_hdma(walker *w, gb_hdma *h)
+{
+    unsigned src = walk_u16(w, &h->src), steps, hblank;
+
+    gb_state_need(w, ((src | walk_u16(w, &h->dest)) & 0xFu) == 0u);
+    steps = gb_state_u8(w, &h->steps_left);
+    gb_state_need(w, steps <= 128u);
+    hblank = gb_state_u8(w, &h->on_hblank);
+    gb_state_need(w, hblank <= (steps != 0u ? 1u : 0u));
+    gb_state_need(w, gb_state_u8(w, &h->on)
+                         <= (steps != 0u && hblank == 0u ? 1u : 0u));
+    if (w->in != NULL && !w->dry)
+        h->stall = 0u;
+}
+
 /* Any other model's state holds none of it: a load gives it the
  * registers every DMG family model has, fixed (WRAM bank 1, VRAM bank
- * 0, objects by X), and the pipeline's CGB bits clear, as a DMG's
- * fetcher leaves them (ppu.c), into whatever core it lands in. */
+ * 0, objects by X), the pipeline's CGB bits clear, as a DMG's fetcher
+ * leaves them (ppu.c), and no VRAM DMA, into whatever core it lands
+ * in. */
 void gb_state_walk_cgb(walker *w, gb_core_t *gb)
 {
     if (!gb_is_cgb(gb)) {
@@ -70,6 +111,7 @@ void gb_state_walk_cgb(walker *w, gb_core_t *gb)
             gb_ppu *p = &gb->ppu;
 
             gb_cgb_reset(gb, 1, 0x00u);
+            memset(&gb->dma.hdma, 0, sizeof gb->dma.hdma);
             p->fetch_attr = p->fifo_attr = 0u;
             p->obj_fifo_pal1 = p->obj_fifo_pal2 = 0u;
             p->obj_fifo_head = 0u;
@@ -82,4 +124,5 @@ void gb_state_walk_cgb(walker *w, gb_core_t *gb)
     gb_state_bytes(w, gb->vram + 0x2000u, sizeof gb->vram - 0x2000u);
     gb_state_bytes(w, gb->wram + 0x2000u, sizeof gb->wram - 0x2000u);
     walk_cgb_ppu(w, &gb->ppu);
+    walk_hdma(w, &gb->dma.hdma);
 }

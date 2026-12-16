@@ -305,6 +305,13 @@ static const field cgb_ppu_fields[] = {
     {"obj_fifo_index", 1u, 8u}, {"obj_fifo_head", 1u, 1u},
 };
 
+/* Step 5's: the VRAM DMA (dma.h), its addresses low byte first. */
+static const field cgb_hdma_fields[] = {
+    {"hdma_src", 1u, 2u},        {"hdma_dest", 1u, 2u},
+    {"hdma_steps_left", 1u, 1u}, {"hdma_on_hblank", 1u, 1u},
+    {"hdma_on", 1u, 1u},
+};
+
 static int is_cgb(gb_model m)
 {
     return m >= GB_MODEL_CGB_E && m <= GB_MODEL_CGB_0;
@@ -365,6 +372,7 @@ static void layout_of(layout *l, const gb_core_t *gb)
         add(l, "cgb", "vram", 1u, sizeof gb->vram - 0x2000u);
         add(l, "cgb", "wram", 1u, sizeof gb->wram - 0x2000u);
         ADD_ALL(l, "ppu", cgb_ppu_fields);
+        ADD_ALL(l, "dma", cgb_hdma_fields);
     }
 }
 
@@ -1279,7 +1287,7 @@ static void test_cgb_state(gbt_ctx *t)
     GBT_CHECK(t, l.size == size);
     GBT_CHECK(t, size
                      == gb_state_size(dmg->gb) + GBT_COUNT(cgb_fields) + 2u
-                            + 0x2000u + 0x6000u + 128u + 13u);
+                            + 0x2000u + 0x6000u + 128u + 13u + 7u);
 
     steps(cgb, 2000u);
     cgb->gb->cgb.svbk = 0xFBu;
@@ -1289,6 +1297,10 @@ static void test_cgb_state(gbt_ctx *t)
     cgb->gb->vram[0x2000u + 0x456u] = 0xA5u;
     cgb->gb->ppu.bgpi = 0xBFu;
     cgb->gb->ppu.obj_palettes[0x3Eu] = 0x6Du;
+    cgb->gb->dma.hdma.src = 0xC3A0u;
+    cgb->gb->dma.hdma.dest = 0x8D70u;
+    cgb->gb->dma.hdma.steps_left = 0x41u;
+    cgb->gb->dma.hdma.on_hblank = 1u;
     s = save(cgb);
     GBT_CHECK(t, s[find(&l, "header", "model")->offset] == GB_MODEL_CGB_E);
     GBT_CHECK(t, s[find(&l, "cgb", "svbk")->offset] == 0xFBu);
@@ -1299,6 +1311,11 @@ static void test_cgb_state(gbt_ctx *t)
     GBT_CHECK(t, gb_peek(cgb->gb, 0x8456u) == 0xA5u);
     GBT_CHECK(t, cgb->gb->ppu.bgpi == 0xBFu);
     GBT_CHECK(t, cgb->gb->ppu.obj_palettes[0x3Eu] == 0x6Du);
+    GBT_CHECK(
+        t, cgb->gb->dma.hdma.src == 0xC3A0u && cgb->gb->dma.hdma.dest == 0x8D70u
+               && cgb->gb->dma.hdma.steps_left == 0x41u
+               && cgb->gb->dma.hdma.on_hblank == 1u
+               && cgb->gb->dma.hdma.on == 0u && cgb->gb->dma.hdma.stall == 0u);
 
     bad = malloc(size);
     if (bad == NULL)
@@ -1337,6 +1354,31 @@ static void test_cgb_state(gbt_ctx *t)
     memcpy(bad, s, size); /* the BG FIFO's attributes: palette, priority */
     bad[find(&l, "ppu", "fifo_attr")->offset] = 0x01u;
     check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* the VRAM DMA's addresses end on a block */
+    bad[find(&l, "dma", "hdma_src")->offset] = 0x08u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size);
+    bad[find(&l, "dma", "hdma_dest")->offset] = 0x01u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* 128 blocks at most */
+    bad[find(&l, "dma", "hdma_steps_left")->offset] = 129u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* an armed HBlank transfer has a block left */
+    bad[find(&l, "dma", "hdma_steps_left")->offset] = 0u;
+    bad[find(&l, "dma", "hdma_on_hblank")->offset] = 1u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* HDMA5 starts one transfer or arms the other */
+    bad[find(&l, "dma", "hdma_on")->offset] = 1u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* a started transfer has a block left */
+    bad[find(&l, "dma", "hdma_on_hblank")->offset] = 0u;
+    bad[find(&l, "dma", "hdma_steps_left")->offset] = 0u;
+    bad[find(&l, "dma", "hdma_on")->offset] = 1u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size);
+    bad[find(&l, "dma", "hdma_on_hblank")->offset] = 0u;
+    bad[find(&l, "dma", "hdma_on")->offset] = 2u;
+    check_refused(t, cgb, bad, size);
     free(bad);
 
     /* A DMG's state holds no bank, yet a load into a scrambled core
@@ -1352,6 +1394,7 @@ static void test_cgb_state(gbt_ctx *t)
         GBT_CHECK(t, gb_peek(dmg->gb, 0xD000u) == 0x77u);
         GBT_CHECK(t, gb_peek(dmg->gb, 0x8000u) == 0x66u);
         GBT_CHECK(t, dmg->gb->cgb.priority_by_x == 1u);
+        GBT_CHECK(t, !dmg->gb->dma.hdma.on && dmg->gb->dma.hdma.src == 0u);
         GBT_CHECK(t, dmg->gb->ppu.fetch_attr == 0u
                          && dmg->gb->ppu.fifo_attr == 0u
                          && dmg->gb->ppu.obj_fifo_pal1 == 0u

@@ -6,15 +6,18 @@
 # part of the gate the bench of earlier phases already judges:
 #
 #   - the boot ROM from $0000 with a DMG cartridge, with a zero and a
-#     non-zero header checksum, as phases 4, 12 and 13 did for theirs;
+#     non-zero header checksum, as phases 4, 12 and 13 did for theirs, and
+#     with a CGB cartridge, and the handoff's DIV after each kind of
+#     licensee comparison (fifth step);
 #   - Blargg's cpu_instrs from the $0100 handoff;
 #   - the picture, compared as 15-bit colours (D10;
-#     tools/sameboy-compare/colour.h), on cgb-acid2;
+#     tools/sameboy-compare/colour.h), on cgb-acid2, and in compatibility
+#     mode on dmg-acid2 and the window ROM that writes nothing mid-line
+#     (fifth step);
 #   - the power-on RAM and the two post-boot dumps (third step).
 #
 # The rest of the gate comes with the step that builds its mechanism (D17):
-# the boot ROM with a CGB cartridge with the fifth, the synthetic sweeps
-# of each register with theirs.
+# the synthetic sweeps of each register with theirs.
 #
 # Every one was pending while the core refused the model
 # (tests/roms/models.cmake, GB_ROM_PENDING_MODELS), passing only on the
@@ -81,6 +84,22 @@ foreach(kind zero nonzero)
     sameboy-compare compare --synthetic checksum-${kind} --from 0000
     --max-instructions 2300000 ${gb_sc_cgb_args})
 endforeach()
+gb_sc_cgb_test(cgb-e sameboy_compare_cgb-e_boot_rom_cgb
+  "^no divergence in 2300000 instructions"
+  sameboy-compare compare --synthetic cgb --from 0000
+  --max-instructions 2300000 ${gb_sc_cgb_args})
+# The handoff without a boot ROM against SameBoy's run of it (default
+# --from 0100): DIV read every 12 clocks after the licensee comparisons
+# the boot ROM makes before it hands over (tools/sameboy-compare/rom.h;
+# src/core/gb.c, cgb_licensee_clocks), in both modes.
+foreach(code 00 33zz 3302 3310)
+  foreach(suffix "" -cgb)
+    gb_sc_cgb_test(cgb-e sameboy_compare_licensee-${code}${suffix}
+      "^no divergence in 1500 instructions"
+      sameboy-compare compare --synthetic licensee-${code}${suffix}
+      --max-instructions 1500 ${gb_sc_cgb_args})
+  endforeach()
+endforeach()
 gb_sc_cgb_test(cgb-e sameboy_compare_cpu_instrs
   "^no divergence in 100000000 instructions"
   sameboy-compare compare
@@ -90,6 +109,23 @@ gb_sc_cgb_test(cgb-e sameboy_frames_cgb-acid2
   "^no difference in 450 frames"
   sameboy-compare frames
   --rom "${gb_sc_roms_dir}/cgb-acid2/cgb-acid2.gbc" --frames 450
+  ${gb_sc_cgb_args})
+
+# Compatibility mode (fifth step): a DMG cartridge from the boot ROM, its
+# palettes the boot ROM's set $00 (D19) and its objects ordered by X, as
+# OPRI leaves them. dmg-acid2's objects overlap by X and by OAM index, and
+# window-wx-static starts the window at every WX with nothing written
+# mid-line; the DMG ROMs that write a register mid-line are step 7's, a
+# CGB's write landings. The frame counts are the DMG-B's, past the boot
+# ROM's 190 frames.
+gb_sc_cgb_test(cgb-e sameboy_frames_dmg-acid2
+  "^no difference in 450 frames"
+  sameboy-compare frames
+  --rom "${gb_sc_roms_dir}/dmg-acid2/dmg-acid2.gb" --frames 450
+  ${gb_sc_cgb_args})
+gb_sc_cgb_test(cgb-e sameboy_frames_window-wx-static
+  "^no difference in 1700 frames"
+  sameboy-compare frames --synthetic window-wx-static --frames 1700
   ${gb_sc_cgb_args})
 
 # Step 4's synthetic ROMs (tools/sameboy-compare/ppu_rom.c, "cgb-"): the
@@ -124,21 +160,20 @@ endforeach()
 # comparison that reaches a mechanism of a later step, held to the first
 # difference it reports now, so that anything else turns it red:
 #
-#   - the boot ROM from $0000 starts a general transfer at $020C (HDMA5,
-#     $FF55), where SameBoy stalls the CPU for 612 clocks (steps 5 and
-#     10);
 #   - cpu_instrs writes KEY1 and runs STOP, the speed switch (step 12):
 #     SameBoy runs on, gb-c's CPU stops.
 #   - step 4's synthetic ROMs that write a register in mode 3 or start
 #     the window at WX = 0 with SCX % 8 > 0 (step 7).
+#
+# The boot ROM from $0000 diverged where it starts a general transfer at
+# $020C (HDMA5, $FF55), which holds the CPU for 612 clocks: the fifth step
+# runs it, and no comparison of the boot ROM diverges now.
 #
 # cgb-acid2 was disabled until step 4, which gives a CGB's frame with the
 # LCD off SameBoy's white, $7FFF, and the palettes and attributes that
 # draw the rest: its 450 frames, the boot ROM's included, show no
 # difference (docs/research/phase-15.md, step 4).
 set(gb_sc_cgb_pending
-  "sameboy_compare_cgb-e_boot_rom_checksum_zero@cgb-e|^divergence at entry 1140495: CY"
-  "sameboy_compare_cgb-e_boot_rom_checksum_nonzero@cgb-e|^divergence at entry 1140495: CY"
   "sameboy_compare_cpu_instrs@cgb-e|^divergence at entry 1668686: missing"
   "sameboy_frames_cgb-objects-lcdc0-1@cgb-e|^frame 191 differs\n 72: 1 pixels differ, the first at column 43: SameBoy \\$06B7, gb-c \\$4A9C"
   "sameboy_frames_cgb-objects-lcdc0-2@cgb-e|^frame 191 differs\n107: 2 pixels differ, the first at column 83: SameBoy \\$2A5A, gb-c \\$25A7"

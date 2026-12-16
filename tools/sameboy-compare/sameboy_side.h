@@ -36,6 +36,10 @@ typedef struct gbsc_post_boot {
      * step 4). */
     uint8_t cgb;
     uint8_t bg_palettes[64], obj_palettes[64];
+    /* A CGB model's VRAM DMA, which HDMA1-HDMA4 do not read back
+     * (hdma_current_src, hdma_current_dest, hdma_steps_left; step 5). */
+    uint16_t hdma_src, hdma_dest;
+    uint8_t hdma_steps;
     /* With gbsc_sameboy_capture_apu(): every field of SameBoy's APU
      * state, one "APU <field> <hex>" line each, NUL-terminated; empty
      * otherwise (docs/research/phase-8.md, D15). */

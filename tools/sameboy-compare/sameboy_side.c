@@ -442,6 +442,9 @@ static void on_execution(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
         s->post_boot.cgb = GB_is_cgb(gb) ? 1u : 0u;
         memcpy(s->post_boot.bg_palettes, gb->background_palettes_data, 64u);
         memcpy(s->post_boot.obj_palettes, gb->object_palettes_data, 64u);
+        s->post_boot.hdma_src = gb->hdma_current_src;
+        s->post_boot.hdma_dest = gb->hdma_current_dest;
+        s->post_boot.hdma_steps = gb->hdma_steps_left;
         if (s->capture_apu) {
             GB_apu_run(gb, true);
             capture_apu_state(gb, s->post_boot.apu, sizeof s->post_boot.apu);

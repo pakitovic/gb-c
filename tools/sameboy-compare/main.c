@@ -65,8 +65,8 @@
  * ROM's (dma_rom.h), an OAM DMA against the PPU ROM's (dma_ppu_rom.h), an
  * OAM corruption bug ROM's (oam_bug_rom.h), a joypad ROM's
  * (joypad_rom.h), a STOP ROM's (stop_rom.h), the STAT write ROM's
- * (stat_rom.h), an ICD ROM's (icd_rom.h) or an SGB command ROM's
- * (sgb_rom.h).
+ * (stat_rom.h), an ICD ROM's (icd_rom.h), an SGB command ROM's
+ * (sgb_rom.h) or a licensee ROM's (rom.h).
  * By default the comparison starts at the $0100 handoff: SameBoy runs the
  * official boot ROM up to it, gb-c starts there without one (phases 2-3).
  * With --from 0000 both run the boot ROM from power-on and every entry is
@@ -522,7 +522,8 @@ static int load_rom(const options *o, uint8_t **rom, size_t *size)
         || gbsc_make_stat_rom(*rom, o->synthetic) == 0
         || gbsc_make_icd_rom(*rom, o->synthetic) == 0
         || gbsc_make_sgb_rom(*rom, o->synthetic) == 0
-        || gbsc_make_apu_rom(*rom, o->synthetic) == 0)
+        || gbsc_make_apu_rom(*rom, o->synthetic) == 0
+        || gbsc_make_licensee_rom(*rom, o->synthetic) == 0)
         return 0;
     if (parse_kind(o->synthetic, &kind) != 0) {
         free(*rom);
@@ -1628,6 +1629,13 @@ static void write_dump(FILE *out, const gbsc_post_boot *p, uint8_t checksum,
                 fprintf(out, " %02X", (unsigned)pal[j]);
             fputc('\n', out);
         }
+        fputs("# The VRAM DMA's addresses and blocks left, which HDMA1-HDMA4 "
+              "do not read back\n"
+              "# (docs/research/phase-15.md, step 5).\n",
+              out);
+        fprintf(out, "HDMA SRC %04X DEST %04X STEPS %02X\n",
+                (unsigned)p->hdma_src, (unsigned)p->hdma_dest,
+                (unsigned)p->hdma_steps);
     }
     if (p->apu[0] != '\0') {
         fputs("# APU: every field of SameBoy's APU state (GB_apu_t, "

@@ -29,6 +29,9 @@ void gb_bus_sync(gb_core_t *gb);
 #define GB_TICKS_PER_CLOCK 2u
 #define GB_TICKS_PER_T     2u
 
+/* T-cycles the CPU is held by a general transfer (bus.c, dma.c). */
+void gb_bus_stall(gb_core_t *gb, unsigned cycles);
+
 /* Runs the cartridge's own clock up to now (bus.c). */
 void gb_bus_run_cart(gb_core_t *gb);
 

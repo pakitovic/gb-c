@@ -383,6 +383,29 @@ static void post_boot_cgb_cpu(gb_core_t *gb)
     }
 }
 
+/* Clocks the CGB-E's boot ROM takes over its licensee check after the
+ * earliest of its paths, all before it turns the LCD on, so that only
+ * the system counter and the APU's alignment see them, never the PPU
+ * (measured on SameBoy's GB_MODEL_CGB_E, cgbE_boot.bin, commit ea667ad7;
+ * docs/research/phase-15.md, step 5). From $0478 it reads the old
+ * licensee code, $014B, and compares it with $33; with $33 it compares
+ * the new code's first byte, $0144, with '0', then its second, $0145,
+ * with '1'; otherwise the old code with $01 ($0478-$048F). A failed
+ * comparison leaves at once for $04CE: in M-cycles, 16 for $33 and a
+ * first byte that is not '0', 17 for an old code that is not $33, and 25
+ * for $33, '0' and a second byte that is not '1'. A licensee that passes
+ * is Nintendo's, and the boot ROM then looks the title up in its table,
+ * which the core does not follow (D19): it hands over as for a code that
+ * is not $33. */
+static unsigned cgb_licensee_clocks(const gb_cart *cart)
+{
+    if (gb_cart_read(cart, 0x014Bu) != 0x33u)
+        return 4u;
+    if (gb_cart_read(cart, 0x0144u) != '0')
+        return 0u;
+    return gb_cart_read(cart, 0x0145u) != '1' ? 36u : 4u;
+}
+
 static void reset(gb_core_t *gb)
 {
     /* The cartridge's clock runs on its own battery and crystal: a reset
@@ -450,8 +473,24 @@ static void reset(gb_core_t *gb)
     gb_apu_reset(gb, 0);
     memset(gb->vram, 0, sizeof gb->vram);
     power_on_ram(gb);
-    if (gb_is_cgb(gb))
+    if (gb_is_cgb(gb)) {
+        /* The counter and CH4's alignment, in APU cycles, stand where
+         * a licensee other than $33 leaves them (timer.c), 4 clocks
+         * after the earliest; neither crosses an edge within the 4 back
+         * or the 32 on ($267C and $1EA0 move between $2678 and $269C,
+         * $1E9C and $1EC0). */
+        unsigned late = cgb_licensee_clocks(&gb->cart);
+
+        gb->timer.counter = (uint16_t)(gb->timer.counter + late - 4u);
+        gb->apu.noise.alignment =
+            (uint8_t)(gb->apu.noise.alignment + late / 2u - 2u);
+        /* where the boot ROM's general transfers left the VRAM DMA's
+         * addresses, its blocks all run (SameBoy's hdma_current_src,
+         * hdma_current_dest; tests/sameboy-compare/post-boot-cgbe-*.txt) */
+        gb->dma.hdma.src = 0xD430u;
+        gb->dma.hdma.dest = 0x99D0u;
         gb_ppu_boot_palettes(gb);
+    }
     if (is_sgb(gb)) {
         /* Each unit stands where the earliest handoff leaves it; the
          * header's bits make it 0 to 28 clocks later: the counter, the

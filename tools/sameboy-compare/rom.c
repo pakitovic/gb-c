@@ -94,3 +94,48 @@ void gbsc_rom_finish(uint8_t *rom, const char *name)
     rom[0x014D] = header_checksum(rom);
     write_global_checksum(rom);
 }
+
+/* The DIV reads run up to here, then INC B; JR -3. */
+#define LICENSEE_READS 1500u
+
+int gbsc_make_licensee_rom(uint8_t *rom, const char *name)
+{
+    static const char prefix[] = "licensee-";
+    static const struct {
+        const char *code;
+        uint8_t old_code;
+        char new_code[2];
+    } codes[] = {{"00", 0x00u, {'\0', '\0'}},
+                 {"33zz", 0x33u, {'Z', 'Z'}},
+                 {"3302", 0x33u, {'0', '2'}},
+                 {"3310", 0x33u, {'1', '0'}}};
+    size_t i, n, at = 0x0150u;
+
+    if (strncmp(name, prefix, sizeof prefix - 1u) != 0)
+        return -1;
+    name += sizeof prefix - 1u;
+    for (i = 0; i < sizeof codes / sizeof codes[0]; i++) {
+        n = strlen(codes[i].code);
+        if (strncmp(name, codes[i].code, n) == 0
+            && (name[n] == '\0' || strcmp(name + n, "-cgb") == 0))
+            break;
+    }
+    if (i == sizeof codes / sizeof codes[0])
+        return -1;
+
+    gbsc_make_rom(rom,
+                  name[n] == '\0' ? GBSC_ROM_CHECKSUM_NONZERO : GBSC_ROM_CGB);
+    rom[0x0144] = (uint8_t)codes[i].new_code[0];
+    rom[0x0145] = (uint8_t)codes[i].new_code[1];
+    rom[0x014B] = codes[i].old_code;
+    for (n = 0; n < LICENSEE_READS; n++) {
+        rom[at++] = 0xF0u; /* LDH A,($04) */
+        rom[at++] = 0x04u;
+    }
+    rom[at++] = 0x04u; /* INC B */
+    rom[at++] = 0x18u; /* JR -3 */
+    rom[at] = 0xFDu;
+    rom[0x014D] = header_checksum(rom);
+    write_global_checksum(rom);
+    return 0;
+}

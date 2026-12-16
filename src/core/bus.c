@@ -92,6 +92,8 @@ static uint8_t read_io(const gb_core_t *gb, uint8_t reg)
         return gb_apu_pcm(gb, reg);
     case 0x46: /* DMA */
         return gb_dma_read(gb);
+    case 0x55: /* HDMA5; HDMA1-HDMA4 read $FF (dma.c) */
+        return gb_hdma_read(gb);
     case 0x50: /* BANK: bit 0 set once the boot ROM is unmapped, bits 7-1
                 * read 1 (GBCTR, "Boot ROM registers"; SameBoy
                 * read_high_memory, memory.c:719-720) */
@@ -147,6 +149,14 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
         break;
     case 0x46: /* DMA: a new transfer starts (dma.c) */
         gb_dma_write(gb, value);
+        break;
+    case 0x51: /* HDMA1-HDMA5: the CGB's VRAM DMA (dma.c) */
+    case 0x52:
+    case 0x53:
+    case 0x54:
+    case 0x55:
+        if (gb_is_cgb(gb))
+            gb_hdma_write(gb, reg, value);
         break;
     case 0x50: /* BANK: bit 0 only goes from 0 to 1, which unmaps the boot
                 * ROM until the next power cycle (GBCTR, "Boot ROM
@@ -463,6 +473,26 @@ static void m_cycle_rest(gb_core_t *gb, unsigned done)
 static void m_cycle(gb_core_t *gb)
 {
     m_cycle_rest(gb, 0u);
+}
+
+/* T-cycles a general transfer holds the CPU for, after its opcode's
+ * fetch (dma.c, gb_hdma_run). SameBoy runs them with the fetch's 4
+ * T-cycles still pending (cycle_read, then GB_hdma_run; sm83_cpu.c:
+ * 1704-1706), so the PPU is caught up to all but those 4 before each of
+ * the transfer's accesses; they run with the next sync. The OAM DMA runs
+ * through them as through any M-cycle of a running CPU, and the timer
+ * steps at each whole M-cycle: a transfer's time is whole M-cycles. */
+void gb_bus_stall(gb_core_t *gb, unsigned cycles)
+{
+    gb_hdma *h = &gb->dma.hdma;
+
+    h->stall = (uint8_t)(h->stall + cycles);
+    gb->ticks += cycles * GB_TICKS_PER_T;
+    gb->ppu_owed += cycles * GB_TICKS_PER_T;
+    gb->dma_owed += cycles;
+    for (; h->stall >= 4u; h->stall = (uint8_t)(h->stall - 4u))
+        gb_timer_m_cycle(gb);
+    run_owed(gb, 4u);
 }
 
 /* A CPU write to $FF00-$FF7F lands where SameBoy's dmg_conflict_map puts
@@ -863,11 +893,19 @@ void gb_cpu_woken(gb_cpu *cpu)
     gb_dma_advance(gb, 4u);
 }
 
-/* gb.h's instruction callback, at SameBoy's execution callback point. */
+/* gb.h's instruction callback, at SameBoy's execution callback point,
+ * then a general transfer HDMA5 started, which SameBoy runs just before
+ * that callback (GB_cpu_run, sm83_cpu.c:1704-1710). Every entry of a
+ * trace reports the clock at its opcode's fetch, as SameBoy's frontends
+ * read it, which count GB_run's time when an instruction ends; the
+ * transfer's time follows the fetch, so it shows in the next entry on
+ * both. */
 void gb_cpu_opcode_fetched(gb_cpu *cpu, uint16_t pc, uint8_t opcode)
 {
     gb_core_t *gb = core_of(cpu);
 
     if (gb->callbacks.instruction != NULL)
         gb->callbacks.instruction(gb->callbacks.user, pc, opcode);
+    if (gb->dma.hdma.on)
+        gb_hdma_run(gb);
 }

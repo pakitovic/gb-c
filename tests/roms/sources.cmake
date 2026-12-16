@@ -141,3 +141,17 @@ gb_rom_source(gb-cycle-whichboot-fixtures
       0f0a1b2253acc39f7e7919e7cfaa533ea1505ac5b65d13e6909e3e8313e0573f
     whichboot-sgb2.png
       f4d7b8f4c467b58f8872b11688a5bdde6f6d9cc4773c52fab990a9c1813dfccc)
+
+# MagenTests 0.5.0 (alloncm/MagenTests, tag 0.5.0 at 3f9c090): its ROMs
+# are assets of the release, with the hashes gb-cycle's source data pins
+# (crates/gb-test-runner/data/magen/sources.report.toml), checked against
+# the download. The release holds no picture (docs/research/phase-15.md,
+# "Evidence: reference pictures that live only in a README"). Each ROM is
+# fetched with the step of its mechanism (maintainer's decision,
+# 2026-12-15): key0_lock_after_boot with step 5 (tests/roms/magen.cmake).
+
+gb_rom_source(magentests
+  URL https://github.com/alloncm/MagenTests/releases/download/0.5.0
+  FILES
+    key0_lock_after_boot.gbc
+      5f71946a80bb4d52b3e9c88cd8634beac6a490ff78c74c3a28f956b24c0c542c)
