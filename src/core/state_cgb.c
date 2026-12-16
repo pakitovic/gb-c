@@ -62,12 +62,16 @@ static void walk_cgb_ppu(walker *w, gb_ppu *p)
     gb_state_need(w, gb_state_u8(w, &p->obj_fifo_head) < 8u);
 }
 
-/* A 16-bit field, low byte first as state.c writes them: its value. */
+/* A 16-bit field, low byte first as state.c writes them: its value.
+ * The two bytes are walked in two statements, since the order a
+ * compiler evaluates an expression's operands in is unspecified (C17
+ * 6.5p3): MSVC read the high byte first. */
 static unsigned walk_u16(walker *w, uint16_t *p)
 {
     uint8_t lo = (uint8_t)*p, hi = (uint8_t)(*p >> 8);
-    unsigned v = gb_state_u8(w, &lo) | (gb_state_u8(w, &hi) << 8);
+    unsigned v = gb_state_u8(w, &lo);
 
+    v |= (unsigned)gb_state_u8(w, &hi) << 8;
     if (!w->dry)
         *p = (uint16_t)v;
     return v;
@@ -82,10 +86,9 @@ static unsigned walk_u16(walker *w, uint16_t *p)
  * HBlank transfer, since HDMA5 starts one or the other. */
 static void walk_hdma(walker *w, gb_hdma *h)
 {
-    unsigned steps, hblank;
+    unsigned src = walk_u16(w, &h->src), steps, hblank;
 
-    gb_state_need(w, ((walk_u16(w, &h->src) | walk_u16(w, &h->dest)) & 0xFu)
-                         == 0u);
+    gb_state_need(w, ((src | walk_u16(w, &h->dest)) & 0xFu) == 0u);
     steps = gb_state_u8(w, &h->steps_left);
     gb_state_need(w, steps <= 128u);
     hblank = gb_state_u8(w, &h->on_hblank);
