@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Tests of line_budgets.py, with no build behind them.
+"""Tests of line_budgets.py and code_rules.py, with no build behind them.
 
   python3 tools/checks/test_checks.py
 
-Each case gives the check a few files by hand and looks at what it
-finds; the last one runs the script on the repository itself, which must
+Each case gives the checks a few files by hand and looks at what they
+find; the last ones run both scripts on the repository itself, which must
 be clean.
 """
 
@@ -16,6 +16,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
+import code_rules  # noqa: E402  pylint: disable=wrong-import-position
 import line_budgets as lb  # noqa: E402  pylint: disable=wrong-import-position
 
 ROWS = (
@@ -109,8 +110,95 @@ class LineBudgets(unittest.TestCase):
         self.assertIn("counts towards no row", result.errors[0])
 
 
+def rules(path, text):
+    return [(f.rule, f.line) for f in code_rules.check_file(path, text)]
+
+
+class CodeRules(unittest.TestCase):
+    def test_comments_and_strings_do_not_count(self):
+        text = ('/* malloc(n), typeof(x), ({ 1; }), *(uint16_t *)p */\n'
+                'static const char s[] = "free(p) __attribute__";\n'
+                "// static int counter;\n")
+        self.assertEqual(rules("src/core/a.c", text), [])
+
+    def test_gnu_extensions(self):
+        self.assertEqual(rules("src/sgb/a.c", "int x = ({ 1; });\n"),
+                         [("portability", 1)])
+        self.assertEqual(rules("include/gb/a.h", "typeof(1) y;\n"),
+                         [("portability", 1)])
+        self.assertEqual(
+            rules("src/frontends/a.c",
+                  "void f(void) __attribute__((noreturn));\n"),
+            [("portability", 1)])
+        guarded = ("#ifdef __GNUC__\n"
+                   "#define NORETURN __attribute__((noreturn))\n"
+                   "#else\n#define NORETURN\n#endif\n")
+        self.assertEqual(rules("src/frontends/a.c", guarded), [])
+        # tools/ may use what its dependencies need (rule 9).
+        self.assertEqual(rules("tools/x/a.c", "typeof(1) y;\n"), [])
+
+    def test_type_punned_load(self):
+        self.assertEqual(
+            rules("src/core/a.c",
+                  "void f(uint8_t *p) { (void)*(const uint16_t *)p; }\n"),
+            [("endianness", 1)])
+        self.assertEqual(rules("src/core/a.c",
+                               "void f(int *p) { int x = *p * (2); }\n"), [])
+
+    def test_malloc_only_in_the_core(self):
+        text = "void f(void) { void *p = malloc(4); free(p); }\n"
+        self.assertEqual(rules("src/core/a.c", text),
+                         [("malloc", 1), ("malloc", 1)])
+        self.assertEqual(rules("src/frontends/a.c", text), [])
+        # A member that happens to be called free is not the function.
+        self.assertEqual(rules("src/core/a.c", "int is_free(int x);\n"), [])
+
+    def test_platform_headers(self):
+        text = ('#include <stdint.h>\n#include <string.h>\n'
+                '#include "cpu.h"\n#include <stdio.h>\n#include <time.h>\n')
+        self.assertEqual(rules("src/core/a.c", text),
+                         [("platform", 4), ("platform", 5)])
+        self.assertEqual(rules("src/frontends/a.c", text), [])
+
+    def test_global_state(self):
+        text = ("typedef struct gb_cpu {\n    uint8_t a;\n} gb_cpu;\n"
+                "struct tag { int x; };\n"
+                "enum { A, B };\n"
+                "static const uint8_t table[2] = {1, 2};\n"
+                "_Static_assert(sizeof(int) >= 2, \"int\");\n"
+                "uint8_t f(gb_cpu *c);\n"
+                "static uint8_t g(gb_cpu *c)\n{\n    return c->a;\n}\n"
+                "static uint8_t counter;\n"
+                "int seen = 0;\n"
+                "void (*hook)(void);\n"
+                "void h(void)\n{\n    static int calls;\n"
+                "    static const int k = 1;\n    (void)k;\n}\n")
+        self.assertEqual(rules("src/core/a.c", text),
+                         [("global-state", 13), ("global-state", 14),
+                          ("global-state", 15), ("global-state", 18)])
+        self.assertEqual(rules("src/sgb/a.c", text), [])
+
+    def test_hacks_behind_the_switch(self):
+        inside = ("#ifdef GB_HACKS\n/* HACK: H1 */\n#endif\n"
+                  "#if defined(GB_HACKS) && 1\n/* HACK: H2 */\n#endif\n"
+                  "#ifdef GB_HACKS\n#if X\n/* HACK: nested */\n#endif\n"
+                  "#endif\n")
+        self.assertEqual(rules("src/core/a.c", inside), [])
+        outside = ("/* HACK: bare */\n"
+                   "#ifdef GB_HACKS\n#else\n/* HACK: else */\n#endif\n"
+                   "#ifndef GB_HACKS\n/* HACK: ifndef */\n#endif\n")
+        self.assertEqual(rules("src/frontends/a.c", outside),
+                         [("hacks", 1), ("hacks", 4), ("hacks", 7)])
+
+    def test_allow_comment(self):
+        text = "static int x; /* gb-rules: allow global-state: reason */\n"
+        self.assertEqual(rules("src/core/a.c", text), [])
+        text = "static int x; /* gb-rules: allow malloc: wrong rule */\n"
+        self.assertEqual(rules("src/core/a.c", text), [("global-state", 1)])
+
+
 class Repository(unittest.TestCase):
-    """The script on the tree as it is: it must keep its budgets."""
+    """Both scripts on the tree as it is: it must keep its rules."""
 
     def run_script(self, name):
         return subprocess.run([sys.executable, os.path.join(HERE, name),
@@ -120,6 +208,10 @@ class Repository(unittest.TestCase):
 
     def test_line_budgets(self):
         result = self.run_script("line_budgets.py")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_code_rules(self):
+        result = self.run_script("code_rules.py")
         self.assertEqual(result.returncode, 0, result.stderr)
 
 
