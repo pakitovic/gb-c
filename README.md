@@ -2,46 +2,69 @@
 
 A Game Boy emulation core written in portable C17 (C11-compatible).
 
-The goal is a DMG core first, with CGB, SGB and other models later, that runs
-unchanged on PC, libretro, a bsnes plugin and homebrew consoles. The project
+The goal is a core for the whole Game Boy family, from the DMG to the Game
+Boy Color and the Super Game Boy, that runs unchanged on PC, libretro, a bsnes
+plugin and homebrew consoles. The project
 moves slowly on purpose: every phase must pass an objective gate before the
 next one starts, every behaviour change starts with a failing test, and every
 timing decision cites a hardware source. SameBoy is the reference oracle.
 
 ## Status
 
-gb-c plays the original Game Boy (DMG) library. It emulates a DMG-B, the
-revision SameBoy models, and runs the official boot ROM. `gb-c`, an SDL3
-player, runs it on PC with sound, rewind and fast forward.
+gb-c plays the original Game Boy library on every monochrome model, the
+Super Game Boy included, and links two consoles by cable. The Game Boy Color
+is the phase in progress. `gb-c`, an SDL3 player, runs it on PC with sound,
+rewind, fast forward and save states.
 
 What the core covers today:
 
+- **Models:** the DMG-B, the revision SameBoy models, and the DMG-0, DMG-C,
+  Game Boy Pocket (MGB), Super Game Boy on NTSC and PAL clocks and Super Game
+  Boy 2, each with its own boot ROM, power-on state and the differences a
+  hardware reference shows. The DMG-A is a name for the DMG-B and the Game
+  Boy Light one for the MGB. The model is chosen by the frontend, never
+  guessed from the ROM.
 - **CPU:** the SM83, every M-cycle observable on the bus, interrupts, `HALT`
   with its bug, and `STOP` with the joypad wake-up.
 - **Timer and interrupts:** modelled on the edges of the 16-bit internal
   counter, including the `TIMA` reload delay.
 - **PPU:** a state machine with fetcher and pixel FIFOs, variable-length
-  mode 3, `STAT`/`LY`/`LYC` timing, LCD on/off, OAM DMA and the DMG OAM
-  corruption bug.
+  mode 3, `STAT`/`LY`/`LYC` timing, LCD on/off, OAM DMA and the OAM
+  corruption bug of each model that has it.
 - **APU:** the four channels, frame sequencer, `NR52` power and the DMG
   glitches SameBoy models; a separate output module filters and resamples.
-- **Joypad and serial:** the `JOYP` matrix with its interrupt edge, and
-  serial output.
+- **Joypad and link port:** the `JOYP` matrix with its interrupt edge, and
+  the serial port bit by bit with its internal and external clocks.
 - **Cartridges:** no mapper, ROM+RAM, MBC1 and MBC1M multicarts, MBC2, MBC3
   with its real-time clock and MBC30, MBC5 with rumble, MMM01, M161, HuC1 and
   HuC3 with its clock. Battery RAM and clocks are saved in the standard
   `.sav` layout that SameBoy, BGB and VBA-M use.
+- **Save states:** the whole emulated state, written field by field with an
+  explicit byte order, so a state holds the same bytes on every target.
+
+Beside the core, two portable libraries with no allocation of their own:
+
+- **Super Game Boy** (`src/sgb/`): the Super NES side in HLE, as SameBoy's:
+  command packets, multiplayer, palettes, attributes, transfers, the border,
+  the 256×224 picture and the start animation. The core meets it only
+  through its ICD interface, the one a bsnes plugin will use.
+- **Link** (`src/link/`): the cable and the session of two linked consoles,
+  which meet at every instruction, never at every cycle.
 
 The core is checked against SameBoy, instruction by instruction, frame by
-frame and audio change by audio change, and against hardware test suites:
-Blargg, Mooneye, gbmicrotest, docboy, Gambatte, SameSuite, Mealybug Tearoom,
-dmg-acid2 and others. The few behaviours that pass by a last-resort hack
-rather than an understood mechanism are listed in
-[docs/HACKS.md](docs/HACKS.md).
+frame and audio change by audio change, linked pairs included, and against
+hardware test suites: Blargg, Mooneye, gbmicrotest, docboy, Gambatte,
+SameSuite, Mealybug Tearoom, AGE, dmg-acid2 and others. The few behaviours
+that pass by a last-resort hack rather than an understood mechanism are
+listed in [docs/HACKS.md](docs/HACKS.md); every hack sits behind one switch,
+`GB_HACKS`, and CI also runs the tests without them.
 
-Not emulated yet: save states, the Game Boy Pocket and other DMG revisions,
-the Super Game Boy, the link port, the Game Boy Color and the Game Boy
-Advance in GB mode.
+How much of each published suite gb-c passes is shown row by row in the ROM
+reports, published from `main` at https://pakitovic.github.io/gb-c/.
+
+Not emulated yet: the Game Boy Color (in progress), the Game Boy Advance in
+GB mode, the Four Player Adapter, the Printer, the Camera, infrared, and the
+CGB-only and unlicensed cartridge boards.
 
 | Phase | Scope | State |
 |---|---|---|
@@ -59,11 +82,15 @@ Advance in GB mode.
 | 11 | Save states | Closed |
 | 12 | Models and revisions (MGB, DMG-0, DMG-C) | Closed |
 | 13 | Super Game Boy and SGB2 | Closed |
-| 14 | Game Link | In progress |
-| 15–16 | CGB, AGB | Not started |
+| 14 | Game Link | Closed |
+| 15 | Game Boy Color | In progress |
+| 16 | Game Boy Advance in GB/CGB mode and the Game Boy Player | Not started |
 | 17–19 | Four Player Adapter, Printer, Camera | Not started |
-| 20–21 | Infrared, CGB mappers | Not started |
-| 22–23 | libretro and bsnes integrations, homebrew ports | Not started |
+| 20 | Infrared | Not started |
+| 21 | More cartridge boards (MBC6, MBC7, TAMA5, TPP1, unlicensed) | Not started |
+| 22 | libretro and bsnes integrations | Not started |
+| 23 | Tools: debugger and an MCP server for agents | Not started |
+| 24 | Homebrew ports (3DS, Switch, Wii U) | Not started |
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the full plan and each phase's gate.
 
@@ -103,6 +130,7 @@ Other presets:
 | `asan-ubsan` | Debug with AddressSanitizer and UndefinedBehaviorSanitizer |
 | `ubsan`, `asan` | One sanitizer only |
 | `release` | Release, C17 |
+| `release-no-hacks` | Release without `GB_HACKS`, to see what passes by mechanism alone |
 | `s390x`, `ppc32`, `arm32` (and `-c11`, sanitizer variants) | Cross builds run under QEMU |
 
 Tests are labelled by phase and kind, so `ctest --preset dev -L phase2` or
@@ -123,6 +151,7 @@ lists.
 cmake --preset dev -DGB_SDL3=ON            # or add -DGB_SDL3_SYSTEM=ON
 cmake --build --preset dev --target gb_sdl3
 build/dev/src/frontends/sdl3/gb-c game.gb
+build/dev/src/frontends/sdl3/gb-c game.gb --link other.gb   # two consoles
 ```
 
 `cmake --build build/dev --target play` builds it and opens it with no ROM,
@@ -138,16 +167,22 @@ REPORT=blargg` for one; the lists are in `tests/roms/reports/`). The
 reports of `main` are published at https://pakitovic.github.io/gb-c/.
 
 It pauses, resets, rewinds and fast-forwards from remappable hotkeys,
-reads keyboard and gamepad, drives rumble, offers SameBoy's four DMG
-palettes with frame blending, and can hide each picture layer and mute each
-audio channel for debugging. The `.sav` is written on its own as the game
-changes it. Its options live in `settings.txt` in SDL's per-user folder,
-written with their defaults on the first run, and are also reachable from
-an in-window menu; `docs/research/phase-9.md` describes them.
+keeps ten save-state slots per ROM, reads keyboard and gamepad (players 2
+to 4 of a Super Game Boy on the second to fourth gamepads), drives rumble,
+offers SameBoy's four DMG palettes with frame blending, and can hide each
+picture layer and mute each audio channel for debugging. The model is
+picked from its menu, each paired with its boot ROM by SHA-256; on a Super
+Game Boy it shows the border, and it can borrow an SGB game's border for
+the other models, as SameBoy does. With `--link`, a second console runs in
+a window of its own, joined by a cable. The `.sav` is written on its own as
+the game changes it. Its options live in `settings.txt` in SDL's per-user
+folder, written with their defaults on the first run, and are also
+reachable from an in-window menu; `docs/research/phase-9.md` describes them.
 
 `gb-headless` runs the same loop with no window and no audio device, driven
 by an input script, and prints frame and audio hashes; the CI uses it to
-test the player's loop and its rewind on every target.
+test the player's loop, its rewind, save states and linked pairs on every
+target.
 
 ### Test assets
 
@@ -162,7 +197,8 @@ trees):
   (Blargg, Mooneye, gbmicrotest and more).
 - docboy's and GBEmulatorShootout's test ROMs, file by file from pinned
   commits.
-- The official DMG boot ROM, from the gbdev mirror.
+- The official boot ROMs of every model (DMG, DMG-0, MGB, SGB, SGB2 and the
+  CGB's), from the gbdev mirror, never stored in the repository.
 - [SameBoy](https://github.com/LIJI32/SameBoy) at a pinned commit, for
   `tools/sameboy-compare` (native GCC and Clang builds only).
 
@@ -172,13 +208,18 @@ local directory to enable the tests that use them.
 ## Repository layout
 
 ```text
-include/gb/      Public API: gb.h (core), gb_audio.h, gb_persist.h
-src/core/        Portable core: cpu, bus, ppu, apu, timer, dma, joypad, serial
+include/gb/      Public API: gb.h (core), gb_audio.h, gb_persist.h,
+                 gb_sgb.h, gb_link.h
+src/core/        Portable core: cpu, bus, ppu, apu, timer, dma, joypad,
+                 serial, oam_bug, state
 src/core/cart/   Cartridge loader, board detection and one file per mapper
 src/audio/       Audio output module: high-pass filter and resampling
 src/persist/     Save-file codecs and atomic file writes
-src/frontends/   SDL3 player and its headless loop
-tools/           gb-romtest, sameboy-compare and docboy-compare
+src/sgb/         Super Game Boy library: the Super NES side in HLE
+src/link/        Link library: the cable and a session of two consoles
+src/frontends/   SDL3 player, its headless loop and the linked pair
+tools/           gb-romtest, sameboy-compare, docboy-compare, rom-report
+                 and link-bench
 tests/           Unit tests, SingleStepTests runner and ROM test lists
 docs/            Roadmap, research dossiers and the hacks register
 ```
@@ -190,6 +231,8 @@ docs/            Roadmap, research dossiers and the hacks register
 - Game Boy: Complete Technical Reference (Gekkio)
 - [SameBoy](https://github.com/LIJI32/SameBoy)
 - [docboy](https://github.com/Docheinstein/docboy)
+- [GBE+](https://github.com/shonumi/gbe-plus), for link-port peripherals,
+  infrared and some cartridge boards
 
 ## License
 
