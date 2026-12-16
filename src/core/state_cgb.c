@@ -85,7 +85,7 @@ static void walk_hdma(walker *w, gb_hdma *h)
                          == 0u);
     steps = gb_state_u8(w, &h->steps_left);
     gb_state_need(w, steps <= 128u);
-    gb_state_need(w, gb_state_u8(w, &h->on_hblank) <= (steps != 0u));
+    gb_state_need(w, gb_state_u8(w, &h->on_hblank) <= (steps != 0u ? 1u : 0u));
     if (w->in != NULL && !w->dry) {
         h->on = 0u;
         h->stall = 0u;
