@@ -1464,6 +1464,131 @@ source (`GREEN EQU $03E0`), and written by
 **Budgets after the step:** DMA 343 of 600; the bus 964 of 1,000;
 `state_cgb.c` and `state.h` 156 of 300; `state.c` 595 of 600.
 
+## Step 6 as built: the CGB's line
+
+The CGB-E's line in single speed, each point read in SameBoy
+(`display.c`, `memory.c` and `sm83_cpu.c` at `ea667ad7`) and placed on
+gb-c's dots (`ppu.c`: LY changes at dot 3, mode 2 starts at dot 4, mode 3
+at dot 84).
+
+**The locks (M7).** A CGB locks OAM writes from the line's first dot,
+not from the dot LY changes on, and keeps them locked to the end of mode
+2: the DMG's last four dots of mode 2, with OAM writes free and VRAM
+reads locked, are not the CGB's (`display.c:1767-1771`, `:1818-1821`).
+OAM reads stay locked for the first dot of mode 0 on a CGB-D and E
+(`:2093`). On the first line after the LCD turns on, mode 3 leaves VRAM
+free for the five dots before the fetcher starts (`:1698-1711`). A read
+that only the write lock covers returns the byte, where a DMG reads
+`$FF` and corrupts OAM (`memory.c:548`).
+
+**`STAT` and `LY`.** On line 0, for the dot between LY's change and mode
+2, `STAT` keeps mode 1 where a DMG reads mode 0 (`display.c:1780-1786`).
+While the comparator sees no line, the D and E keep `STAT`'s bit 2 as it
+was, where a DMG and the CGB-C clear it (`GB_STAT_update`, `:532`). On
+line 153 the comparator sees 153 from dot 4, `LY` reads 0 from dot 8
+with the comparator still on 153, and the comparator sees 0 from dot 12
+(`:2218-2237`); a DMG's `LY` reads 0 from dot 6.
+
+**The palette lock (M5).** The palette memories are locked from three
+dots into mode 3, two on the first line after the LCD turns on, until
+five dots into mode 0 (`cgb_palettes_blocked`, `display.c:1707`,
+`:1842`, `:2113-2121`): a read gives `$FF`, and a write stores nothing
+but still moves the index (`memory.c:705-707`, `:1681-1687`). The PPU
+holds the dot mode 0 began on, `hblank_dot`, to time the lock's end.
+
+**The window.** A single-speed CGB compares `WY` with the line being
+drawn, never with the line the `LY` comparator sees (`wy_check`,
+`display.c:512-515`), which differs on line 153's last dots. Its window
+comparator holds the fetcher while it matches (`GB_update_wx_glitch`,
+`:900-914`; `:954`, `:995`, `:1045-1052`): the map read keeps the
+tile and attributes it had, and the fetch's last step does not push, so
+the row enters the FIFO a dot late. With `WX` = 0 it matches while the
+line's first tile is thrown away. This, not the DMG's rule for `WX` = 0,
+is what makes a CGB's mode 3 one dot longer with `SCX` % 8 > 0 there
+(AGE `stat-mode-window`), and it makes Mealybug's `m3_window_timing_wx_0`
+match its CGB picture on the E: step 4's note for step 7 on that test is
+settled here, with no `!cgb` removed.
+
+**The CPU's side.** A halted CGB samples `IF` at the start of each
+M-cycle, a DMG two clocks into it (`sm83_cpu.c:1625-1633`). A CGB's
+write to `LYC` lands one clock later than a DMG's
+(`GB_CONFLICT_WRITE_CPU`, `:34`, `:143-147`). A CGB's write to `STAT`
+never passes through `$FF`: its bit 6 keeps the old value for the
+write's first clock, the other bits landing at once
+(`GB_CONFLICT_STAT_CGB`, `:36`, `:168-178`). Both maps are the
+single-speed one; double speed has its own (step 13).
+
+**Left out, each for a later step or behind D18.**
+
+- *The six AGE ROMs that switch speed.* `ly-cgbE`, `lcd-align-ly-cgbE`,
+  `oam-read-cgbE`, `oam-write-cgbBCE`, `vram-read-cgbBCE` and
+  `stat-int-dmgC-cgbBCE` write `KEY1` and run `STOP` to repeat their
+  checks in double speed, and Blargg's `cpu_instrs` does the same:
+  SameBoy runs on and gb-c's CPU stops. D17's row for this step named
+  them and "no divergence on `cpu_instrs`"; neither can be met before
+  step 12, where they stay pending. Their `ncm` versions, which run the
+  same checks in compatibility mode with no switch, pass, and
+  `sameboy-compare` finds no divergence on any of the six before the
+  switch.
+- *`LYC` written at a line's edge.* SameBoy moves its own state machine
+  when `LYC` is written in six of its states on a CGB
+  (`memory.c:1462-1490`, "This hack is disgusting"). No registered test
+  reaches them; they stay out (D18). Kind (b) until a test shows one.
+- *The rest of the window comparator.* SameBoy's other matches (`WX`
+  from 1 on, and `WX` = 0 on the first tile's last pixel when the line
+  scrolled by a fraction, `display.c:909-913`), its update when `WX` is
+  written (`memory.c:1432`) and the bit planes it swaps under a match
+  (`:996`, `:1046`) were built and removed: no test, frame
+  comparison or mutation told them from their absence without a write
+  in mode 3. Step 7's sweeps bring them in. Kind (b) until then.
+- *The scheduled `WY` check.* After a write to `WY` or `LCDC` a CGB's
+  check falls on another dot of the 4-dot clock than a DMG's
+  (`display.c:1542-1550`), and the dot after a check at the line's start
+  skips the window test (`wy_just_checked`, `:1556-1558`, `:1880`). The three
+  `window-wy` sweeps run in compatibility mode show the same frames with
+  any phase, and `window-wy-3` differs from SameBoy at frame 525 with
+  all of them, so the phase is not what it shows: step 7's. Kind (b).
+- *`LCDC`'s landing and the first line.* A CGB's `LCDC` write lands a
+  clock later than a DMG's and its PPU sleeps a dot less after turning
+  on (`display.c:1661`), which cancel: the first line's dots stay the
+  DMG's until step 7 moves the landing.
+- *The frame after the LCD turns on.* SameBoy's CGB repeats the last
+  picture for that frame where gb-c shows what the PPU draws
+  (`display.c:211-218`, `:2206`). No test in this step reads that frame;
+  step 7's frame comparisons decide it. Kind (b).
+- *`STOP`.* Step 8's, as step 4 noted.
+
+**Seen and not this step's.** From `$0100`, `sameboy-compare` on
+Mooneye's `vblank_stat_intr-C` reports a byte of HRAM the ROM never
+writes (`$FF94`, read ahead of the program counter): the committed
+post-boot dump is another header's. From `$0000` it shows no divergence
+in 3,000,000 instructions, and the ROM passes both ways. Kind (a).
+
+**The tests.** `tests/unit/test_cgb_line.c`, ten cases, each on the
+CGB-E and the DMG-B: the locks dot by dot and the read under the write
+lock; the first line's locks; mode 1 at line 0; the `LYC` bit kept; line
+153; the palette lock's two ends, its index and an LCD turned off under
+it; mode 3's length with `WX` = 0 over `SCX`; `WY` against the line; a
+halted CPU's sample; and the landings of `LYC` and `STAT`'s bit 6, found
+by sweeping the dot a write cycle starts on. `test_state` holds the two
+new fields (`wx_glitch`, `hblank_dot`; a CGB's state grows by three
+bytes, and a DMG's load clears them). Each mechanism was checked to turn
+a test red when removed: 26 mutations by the unit tests, and the map
+read held under the match by `sameboy_frames_cgb-window-sweep-8`, whose
+first difference it moves from frame 358 to 526. Ten pending tests pass:
+AGE's `ly-ncmE`, `oam-read-ncmE`, `oam-write-ncmBCE`, `vram-read-ncmBCE`,
+`stat-mode-cgbE` and `-ncmE`, `stat-mode-window-cgbBCE` and `-ncmBCE`;
+Mooneye's `vblank_stat_intr-C`; Mealybug's `m3_window_timing_wx_0` on
+the E. SameSuite's `blocking_bgpi_increase` keeps passing, now with the
+lock. Four of step 4's pinned frame comparisons moved their first
+difference later (`cgb-window-wx0-1` from frame 358 to 1198,
+`cgb-window-sweep-8` from 358 to 526, line 0 of `cgb-objects-lcdc3` and
+`-scy`).
+
+**Budgets after the step:** the PPU 2,338 of 4,000; the bus 980 of
+1,000; the CPU 1,211 of 2,000; `state_cgb.c` and `state.h` 175 of 300;
+`state.c` 595 of 600.
+
 ## The notes' topics, one by one
 
 | Topic | Where |
