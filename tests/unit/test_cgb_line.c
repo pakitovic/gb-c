@@ -260,13 +260,12 @@ static void test_line_153(gbt_ctx *t)
             run_to(b, 153u, 0u);
             for (dot = 0; dot < 16u; dot++) {
                 unsigned ly = dot < 2u ? 152u : dot < zero ? 153u : 0u;
+                int set = lyc != 0u ? dot >= 12u : dot >= 4u && dot < 12u;
                 unsigned bit = (rd(b, STAT) >> 2) & 1u;
 
                 GBT_CHECK(t, rd(b, LY) == ly);
                 if (m == 0u)
-                    GBT_CHECK(t, bit
-                                     == (lyc == 0u ? dot >= 4u && dot < 12u
-                                                   : dot >= 12u));
+                    GBT_CHECK(t, bit == (set ? 1u : 0u));
                 dots(b, 1u);
             }
             bench_free(b);
