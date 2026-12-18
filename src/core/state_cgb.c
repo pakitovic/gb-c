@@ -12,6 +12,7 @@
  * attributes in the fetcher and the BG FIFO, and the OBJ FIFO's palette
  * bits and OAM indexes (ppu.h).
  * Step 5: the VRAM DMA's addresses, blocks left and HBlank arming (dma.h).
+ * Step 6: the PPU's CGB line state (ppu.h).
  */
 #include "core.h"
 #include "state.h"
@@ -77,6 +78,14 @@ static unsigned walk_u16(walker *w, uint16_t *p)
     return v;
 }
 
+/* Step 6: the window comparator's match, a flag, and the dot mode 0
+ * began on, inside the line. */
+static void walk_cgb_line(walker *w, gb_ppu *p)
+{
+    gb_state_need(w, gb_state_u8(w, &p->wx_glitch) <= 1u);
+    gb_state_need(w, walk_u16(w, &p->hblank_dot) < GB_CLOCKS_PER_LINE);
+}
+
 /* A general transfer runs inside the step its fetch starts (dma.c), so
  * a state, taken between steps, never holds one half done: both
  * addresses then end on a block of 16, and at most 128 blocks are left,
@@ -115,6 +124,8 @@ void gb_state_walk_cgb(walker *w, gb_core_t *gb)
             p->fetch_attr = p->fifo_attr = 0u;
             p->obj_fifo_pal1 = p->obj_fifo_pal2 = 0u;
             p->obj_fifo_head = 0u;
+            p->wx_glitch = 0u;
+            p->hblank_dot = 0u;
         }
         return;
     }
@@ -125,4 +136,5 @@ void gb_state_walk_cgb(walker *w, gb_core_t *gb)
     gb_state_bytes(w, gb->wram + 0x2000u, sizeof gb->wram - 0x2000u);
     walk_cgb_ppu(w, &gb->ppu);
     walk_hdma(w, &gb->dma.hdma);
+    walk_cgb_line(w, &gb->ppu);
 }

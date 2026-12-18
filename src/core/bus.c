@@ -176,15 +176,16 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
  * $FF over the whole range too (dma.c). The OAM corruption a read
  * triggers is cpu_read()'s; a write's is cpu_write()'s. The CGB-E has no
  * RAM past OAM either: the range reads its address's high nibble twice
- * (GB_read_oam, memory.c:508-511; docs/research/phase-15.md, M3). How a
- * CGB locks OAM is step 6's (M7), and the CGB-D's and older models' RAM
- * there steps 16 to 18's. */
+ * (GB_read_oam, memory.c:508-511; docs/research/phase-15.md, M3). On a
+ * CGB only the read lock blocks a read (memory.c:548). The CGB-D's and
+ * older models' RAM there is steps 16 to 18's. */
 static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
 {
     uint8_t low = (uint8_t)addr;
+    unsigned locks =
+        GB_LOCK_OAM_READ | (gb_is_cgb(gb) ? 0u : GB_LOCK_OAM_WRITE);
 
-    if ((gb_ppu_locks(gb) & (GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE))
-        || gb_dma_blocks_oam_read(gb))
+    if ((gb_ppu_locks(gb) & locks) || gb_dma_blocks_oam_read(gb))
         return 0xFFu;
     if (addr < 0xFEA0u)
         return gb->oam[low];
@@ -615,7 +616,8 @@ static uint8_t cpu_read(gb_core_t *gb, uint16_t addr)
     /* A read the PPU's OAM write lock covers corrupts the row being read
      * and returns $FF, before the OAM DMA is considered (SameBoy
      * read_high_memory, memory.c:546-552; M6, D3). */
-    if (in_oam_range(addr) && (gb_ppu_locks(gb) & GB_LOCK_OAM_WRITE)) {
+    if (in_oam_range(addr) && (gb_ppu_locks(gb) & GB_LOCK_OAM_WRITE)
+        && !gb_is_cgb(gb)) {
         gb_oam_bug_read(gb);
     } else if (in_oam_range(addr) && !gb_dma_blocks_oam_read(gb)
                && (gb_ppu_locks(gb) & GB_LOCK_OAM_READ)) {
@@ -721,7 +723,19 @@ static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
         return 0u;
     }
     gb_bus_sync(gb);
-    if (addr == 0xFF0Fu) {
+    /* IF, and a CGB's LYC, a clock into the landing (GB_CONFLICT_WRITE_CPU,
+     * sm83_cpu.c:34, 143-147). */
+    if (addr == 0xFF0Fu || (addr == 0xFF45u && gb_is_cgb(gb))) {
+        run_now(gb, 1u);
+        gb_bus_write(gb, addr, value);
+        return 1u;
+    }
+    if (addr == 0xFF41u && gb_is_cgb(gb)) {
+        /* A CGB's STAT keeps its old bit 6 for the write's first clock
+         * (GB_CONFLICT_STAT_CGB, sm83_cpu.c:168-178). */
+        uint8_t old = gb_bus_read(gb, addr);
+
+        gb_bus_write(gb, addr, (uint8_t)((old & 0x40u) | (value & ~0x40u)));
         run_now(gb, 1u);
         gb_bus_write(gb, addr, value);
         return 1u;
@@ -786,16 +800,18 @@ void gb_cpu_cycle_no_access(gb_cpu *cpu)
     m_cycle(core_of(cpu));
 }
 
-/* The halted CPU samples IF 2 clocks into the M-cycle (cpu.h). */
+/* The halted CPU samples IF 2 clocks into the M-cycle, and a CGB's at
+ * its start (cpu.h). */
 uint8_t gb_cpu_cycle_halted(gb_cpu *cpu)
 {
     gb_core_t *gb = core_of(cpu);
     uint8_t flags;
+    unsigned at = gb_is_cgb(gb) ? 0u : 2u;
 
     gb_bus_sync(gb);
-    run_now(gb, 2u);
+    run_now(gb, at);
     flags = gb->iflag;
-    m_cycle_rest(gb, 2u);
+    m_cycle_rest(gb, at);
     return flags;
 }
 

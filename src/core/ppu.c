@@ -142,7 +142,8 @@ static void stat_update(gb_core_t *gb)
         return;
     if (p->ly_cmp_valid)
         p->lyc_line = (uint8_t)(p->ly_cmp == p->lyc);
-    p->lyc_flag = (uint8_t)(p->ly_cmp_valid && p->lyc_line);
+    if (p->ly_cmp_valid || !gb_is_cgb(gb))
+        p->lyc_flag = (uint8_t)(p->ly_cmp_valid && p->lyc_line);
     line =
         (uint8_t)(((p->stat & STAT_LYC) && p->lyc_line)
                   || ((p->stat & STAT_MODE0) && p->irq_mode == PPU_IRQ_MODE0)
@@ -345,9 +346,10 @@ static uint8_t shade(uint8_t palette, uint8_t colour)
  * fourth dot after a WY or LCDC write (below). The check as a line starts
  * shows after turning the LCD on: the comparator still sees 0 as line 1
  * starts, so WY = 0 starts the window on line 1. */
-static void wy_check(gb_ppu *p)
+static void wy_check(gb_core_t *gb)
 {
-    uint8_t line = p->ly_cmp_valid ? p->ly_cmp : p->line;
+    gb_ppu *p = &gb->ppu;
+    uint8_t line = p->ly_cmp_valid && !gb_is_cgb(gb) ? p->ly_cmp : p->line;
 
     if ((p->lcdc & LCDC_ON) && (p->lcdc & LCDC_WIN_ON) && p->wy == line)
         p->wy_triggered = 1u;
@@ -368,13 +370,15 @@ static void schedule_wy_check(gb_ppu *p)
 
 /* The PPU has run `dots` more dots: the scheduled check runs once its dot
  * has come, before what happens at that dot. */
-static void run_wy_check(gb_ppu *p, unsigned dots)
+static void run_wy_check(gb_core_t *gb, unsigned dots)
 {
+    gb_ppu *p = &gb->ppu;
+
     if (p->wy_check_in == 0u)
         return;
     p->wy_check_in = (uint8_t)(p->wy_check_in - dots);
     if (p->wy_check_in == 0u)
-        wy_check(p);
+        wy_check(gb);
 }
 
 /* --- Mode 3: background fetcher and FIFO (M5) ----------------------------- */
@@ -484,6 +488,30 @@ static void fetcher_push(gb_core_t *gb)
     p->fetch_step = FETCH_MAP_ADDR;
 }
 
+/* A CGB's fetcher reads no VRAM while the window comparator matches:
+ * with LCDC.5 set, WY matched and WX = 0, while the first tile is thrown
+ * away. The match is taken as each of the three reads sets its address;
+ * under it the map read keeps the tile and attributes the fetcher held,
+ * and the row is pushed a dot later (SameBoy GB_update_wx_glitch and
+ * cgb_wx_glitch, display.c:900-914, 954, 995, 1045-1052). So WX = 0
+ * with SCX % 8 != 0 costs a CGB's mode 3 one dot, as AGE's
+ * stat-mode-window shows on the CGB-B, C and E. SameBoy's other matches
+ * (WX from 1 on, and WX = 0 on the first tile's last pixel), its update
+ * on a write to WX and the planes it swaps under a match need a write
+ * in mode 3 to show: step 7's. */
+static void wx_glitch_update(gb_core_t *gb)
+{
+    gb_ppu *p = &gb->ppu;
+
+    if (!gb_is_cgb(gb))
+        return;
+    if (!(p->lcdc & LCDC_WIN_ON) || !p->wy_triggered)
+        p->wx_glitch = 0u;
+    else
+        p->wx_glitch =
+            (uint8_t)(p->wx == 0u && (uint8_t)(p->x_pos + 16u) <= 8u);
+}
+
 /* One dot of the background fetcher (SameBoy advance_fetcher_state_machine,
  * display.c:916-1107, DMG paths). LCDC.5 clear sends it back to the
  * background as it reads the next map entry. On the window it reads the
@@ -495,6 +523,8 @@ static void fetcher_step(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
 
+    if (!(p->fetch_step & 1u) && p->fetch_step != FETCH_PUSH)
+        wx_glitch_update(gb);
     switch (p->fetch_step) {
     case FETCH_MAP_ADDR: {
         unsigned map, x;
@@ -516,9 +546,11 @@ static void fetcher_step(gb_core_t *gb)
     }
     case FETCH_MAP_READ: /* a CGB reads the attributes in the same cycle
                           * (display.c:957-963) */
-        p->fetch_tile = vram_read(gb, p->fetch_addr);
-        p->fetch_attr =
-            gb_is_cgb(gb) ? vram_read(gb, p->fetch_addr + 0x2000u) : 0u;
+        if (!p->wx_glitch) {
+            p->fetch_tile = vram_read(gb, p->fetch_addr);
+            p->fetch_attr =
+                gb_is_cgb(gb) ? vram_read(gb, p->fetch_addr + 0x2000u) : 0u;
+        }
         p->fetch_step++;
         break;
     case FETCH_LOW_ADDR:
@@ -538,7 +570,8 @@ static void fetcher_step(gb_core_t *gb)
         if (p->wx_triggered)
             p->window_tile_x = (uint8_t)((p->window_tile_x + 1u) & 0x1Fu);
         p->fetch_step = FETCH_PUSH;
-        fetcher_push(gb);
+        if (!p->wx_glitch)
+            fetcher_push(gb);
         break;
     default:
         fetcher_push(gb);
@@ -1134,6 +1167,7 @@ static void mode3_end(gb_core_t *gb)
     icd_pixels(gb, GB_SCREEN_WIDTH);
     p->mode = 0u;
     p->drawing = 2u;
+    p->hblank_dot = p->dot;
     if (p->line == VISIBLE_LINES - 1u)
         p->window_y = 0xFFu;
     if (p->wy_triggered && (p->lcdc & LCDC_WIN_ON) && p->wx == 166u
@@ -1320,14 +1354,17 @@ static const uint16_t vblank_events[] = {DOT_VBLANK_LY, DOT_VBLANK_CMP,
                                          DOT_VBLANK, LINE_DOTS};
 static const uint16_t last_line_events[] = {
     DOT_VBLANK_LY, DOT_153_LY_0, DOT_153_CMP_GAP, DOT_153_CMP_0, LINE_DOTS};
+static const uint16_t cgb_last_line_events[] = {
+    DOT_VBLANK_LY, DOT_VBLANK_CMP, DOT_153_CMP_GAP, DOT_153_CMP_0, LINE_DOTS};
 
 /* The dot of the next event of the current line; while mode 3 draws,
  * every dot is one (gb_ppu_advance). */
-static unsigned next_event(const gb_ppu *p)
+static unsigned next_event(const gb_ppu *p, int cgb)
 {
     const uint16_t *e = p->first_line                ? first_line_events
                         : p->line < VISIBLE_LINES    ? visible_events
                         : p->line < FRAME_LINES - 1u ? vblank_events
+                        : cgb                        ? cgb_last_line_events
                                                      : last_line_events;
 
     while (*e <= p->dot)
@@ -1384,6 +1421,7 @@ static void start_line(gb_core_t *gb)
 
     p->dot = 0u;
     p->first_line = 0u;
+    p->hblank_dot = 0u;
     if (is_sgb(gb))
         sgb_line_end(gb);
     if (++p->line == FRAME_LINES)
@@ -1391,7 +1429,7 @@ static void start_line(gb_core_t *gb)
     if (p->line >= VISIBLE_LINES)
         compare_ly(gb, 0u, 0u);
     else
-        wy_check(p);
+        wy_check(gb);
 }
 
 /* A visible line (display.c:1757-1836, 2088-2140). */
@@ -1408,7 +1446,8 @@ static void visible_event(gb_core_t *gb)
          * whose LY was already 0 on line 153. Coming from VBlank, STAT
          * reads mode 0 for this dot. */
         p->ly = p->line;
-        p->mode = 0u;
+        if (!gb_is_cgb(gb))
+            p->mode = 0u;
         if (p->line != 0u) {
             p->irq_mode = PPU_IRQ_MODE2;
             p->ly_cmp_valid = 0u;
@@ -1424,7 +1463,7 @@ static void visible_event(gb_core_t *gb)
         p->object_count = 0u;
         p->irq_mode = PPU_IRQ_MODE2;
         compare_ly(gb, p->line, 1u);
-        wy_check(p);
+        wy_check(gb);
         p->irq_mode = PPU_IRQ_NONE;
         stat_update(gb);
         break;
@@ -1512,7 +1551,12 @@ static void vblank_event(gb_core_t *gb)
         compare_ly(gb, p->line, 1u);
         break;
     case DOT_153_CMP_GAP:
-        compare_ly(gb, 0u, 0u);
+        if (gb_is_cgb(gb)) {
+            p->ly = 0u;
+            stat_update(gb);
+        } else {
+            compare_ly(gb, 0u, 0u);
+        }
         break;
     case DOT_153_CMP_0:
         compare_ly(gb, 0u, 1u);
@@ -1570,10 +1614,10 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
             gb->stretch_clock = total - clocks;
             clocks--;
             mode3_dot(gb);
-            run_wy_check(p, 1u);
+            run_wy_check(gb, 1u);
             continue;
         }
-        target = next_event(p);
+        target = next_event(p, gb_is_cgb(gb));
         unsigned step = target - p->dot;
 
         if (step > clocks)
@@ -1593,7 +1637,7 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
             else
                 vblank_event(gb);
         }
-        run_wy_check(p, step);
+        run_wy_check(gb, step);
     }
 }
 
@@ -1614,26 +1658,38 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
  *   - mode 3 locks both memories, and both unlock as STAT reads mode 0.
  * With the LCD off nothing is locked (M9). The first line after the LCD
  * is turned on scans no OAM and only locks OAM writes for the 2 dots
- * before its mode 3 (display.c:1682-1700). */
+ * before its mode 3 (display.c:1682-1700).
+ * A single-speed CGB moves them otherwise (docs/research/phase-15.md,
+ * step 6): OAM writes lock from the line's first dot and stay locked to
+ * the end of mode 2, with no early VRAM lock (:1767-1771, 1818-1821);
+ * OAM reads stay locked for the first dot of mode 0 on a CGB-D and E
+ * (:2093); and the first line's mode 3 leaves VRAM free until its
+ * fetcher starts, 5 dots in (:1698-1711). */
 unsigned gb_ppu_locks(const gb_core_t *gb)
 {
     const gb_ppu *p = &gb->ppu;
+    int cgb = gb_is_cgb(gb);
 
     if (!(p->lcdc & LCDC_ON))
         return 0u;
+    if (p->drawing == 2u)
+        return cgb ? GB_LOCK_OAM_READ : 0u;
     if (p->first_line && p->mode != 3u)
         return p->dot >= DOT_FIRST_OAM_W && p->dot < DOT_FIRST_MODE3
                    ? GB_LOCK_OAM_WRITE
                    : 0u;
     if (p->mode == 3u)
-        return GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE | GB_LOCK_VRAM_READ
-               | GB_LOCK_VRAM_WRITE;
+        return cgb && p->first_line && p->dot < DOT_FIRST_FIFO
+                   ? GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE
+                   : GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE | GB_LOCK_VRAM_READ
+                         | GB_LOCK_VRAM_WRITE;
     if (p->mode == 2u)
-        return p->dot < SCAN_ENTRY_37_READ
+        return p->dot < SCAN_ENTRY_37_READ || cgb
                    ? GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE
                    : GB_LOCK_OAM_READ | GB_LOCK_VRAM_READ;
-    if (p->line < VISIBLE_LINES && p->dot == DOT_LY)
-        return GB_LOCK_OAM_READ;
+    if (p->line < VISIBLE_LINES && p->dot <= DOT_LY && !p->first_line)
+        return (p->dot == DOT_LY ? GB_LOCK_OAM_READ : 0u)
+               | (cgb ? GB_LOCK_OAM_WRITE : 0u);
     return 0u;
 }
 
@@ -1848,19 +1904,37 @@ static uint8_t stat_mode(const gb_core_t *gb)
  * CGB mode, or while its boot ROM is mapped; after a boot into
  * compatibility mode they read $FF and drop writes, as SameBoy takes "a
  * broken Game & Watch Gallery 2 ROM on a real CGB" to show (memory.c:
- * 701-702, 1674-1678; docs/research/phase-15.md, M5). That the PPU blocks
- * them in mode 3 is step 6's. */
+ * 701-702, 1674-1678; docs/research/phase-15.md, M5). */
 static int palette_ports_live(const gb_core_t *gb)
 {
     return gb_is_cgb(gb) && (gb_cgb_mode(gb) || gb->boot_rom_mapped);
 }
 
+/* The PPU keeps the CPU out of the palette memories while it reads them:
+ * from 3 dots after STAT reads mode 3, 2 on the first line after the LCD
+ * is turned on, until 5 dots after it reads mode 0 (SameBoy
+ * cgb_palettes_blocked, display.c:1707, 1842, 2113-2121; single speed).
+ * A read then gives $FF and a write stores nothing, but still moves the
+ * index on (memory.c:705-707, 1681-1687; SameSuite
+ * ppu/blocking_bgpi_increase). */
+static int palettes_blocked(const gb_ppu *p)
+{
+    if (!(p->lcdc & LCDC_ON))
+        return 0;
+    if (p->mode == 3u)
+        return p->dot
+               >= (p->first_line ? DOT_FIRST_MODE3 + 2u : DOT_MODE3 + 3u);
+    return p->hblank_dot != 0u && p->dot < p->hblank_dot + 5u;
+}
+
 /* A data port's write stores at the index's bits 5-0, and with the
  * index's bit 7 set moves it on, its carry running into bit 6, which
  * reads 1 anyway (memory.c:1680-1695). */
-static void palette_write(uint8_t *palettes, uint8_t *index, uint8_t value)
+static void palette_write(const gb_ppu *p, uint8_t *palettes, uint8_t *index,
+                          uint8_t value)
 {
-    palettes[*index & 0x3Fu] = value;
+    if (!palettes_blocked(p))
+        palettes[*index & 0x3Fu] = value;
     if (*index & 0x80u)
         *index = (uint8_t)((*index + 1u) | 0x80u);
 }
@@ -1898,10 +1972,13 @@ uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
     case 0x6A:
         return gb_is_cgb(gb) ? (uint8_t)(p->obpi | 0x40u) : 0xFFu;
     case 0x69:
-        return palette_ports_live(gb) ? p->bg_palettes[p->bgpi & 0x3Fu] : 0xFFu;
+        return palette_ports_live(gb) && !palettes_blocked(p)
+                   ? p->bg_palettes[p->bgpi & 0x3Fu]
+                   : 0xFFu;
     case 0x6B:
-        return palette_ports_live(gb) ? p->obj_palettes[p->obpi & 0x3Fu]
-                                      : 0xFFu;
+        return palette_ports_live(gb) && !palettes_blocked(p)
+                   ? p->obj_palettes[p->obpi & 0x3Fu]
+                   : 0xFFu;
     default:
         return 0xFFu;
     }
@@ -1959,6 +2036,7 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
     p->wx_triggered = 0u;
     p->wy_check_in = 0u;
     p->dot = 0u;
+    p->hblank_dot = 0u;
     p->drawing = 0u;
     p->batched = 0u;
     p->ly = 0u;
@@ -2033,11 +2111,11 @@ void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
         break;
     case 0x69:
         if (palette_ports_live(gb))
-            palette_write(p->bg_palettes, &p->bgpi, value);
+            palette_write(p, p->bg_palettes, &p->bgpi, value);
         break;
     case 0x6B:
         if (palette_ports_live(gb))
-            palette_write(p->obj_palettes, &p->obpi, value);
+            palette_write(p, p->obj_palettes, &p->obpi, value);
         break;
     default:
         break; /* LY is read-only; DMA ($FF46) is rung 6's */

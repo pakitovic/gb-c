@@ -1,0 +1,488 @@
+/*
+ * The CGB's line in single speed (docs/research/phase-15.md, step 6: M7,
+ * and M5's palette lock; ROADMAP, phase 15 gate, "Unit tests for each
+ * register and predicate, each citing its source").
+ *
+ * Each case runs a CGB-E and a DMG-B from the handoff, turns the LCD on
+ * and walks the PPU dot by dot to the place it looks at, so that every
+ * check shows where the CGB's line leaves the DMG's. The dots are
+ * gb-c's, counted from the line's start (ppu.c: LY changes at dot 3,
+ * mode 2 starts at dot 4, mode 3 at dot 84). Each expected value cites
+ * SameBoy (Core/display.c, Core/memory.c and Core/sm83_cpu.c at commit
+ * ea667ad7).
+ */
+#include "core.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "gbt.h"
+
+#define ROM_SIZE 0x8000u
+
+#define IF   0xFF0Fu
+#define LCDC 0xFF40u
+#define STAT 0xFF41u
+#define SCX  0xFF43u
+#define LY   0xFF44u
+#define LYC  0xFF45u
+#define WY   0xFF4Au
+#define WX   0xFF4Bu
+#define BCPS 0xFF68u
+#define BCPD 0xFF69u
+
+#define OAM_R  GB_LOCK_OAM_READ
+#define OAM_W  GB_LOCK_OAM_WRITE
+#define VRAM_R GB_LOCK_VRAM_READ
+#define VRAM_W GB_LOCK_VRAM_WRITE
+
+static const gb_model models[] = {GB_MODEL_CGB_E, GB_MODEL_DMG_B};
+
+typedef struct bench {
+    gb_core_t *gb;
+    uint8_t rom[ROM_SIZE];
+    gb_pixel screen[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
+} bench;
+
+/* Model m of `models`, the LCD off and OAM cleared. */
+static bench *bench_new(unsigned m)
+{
+    bench *b = calloc(1, sizeof *b);
+    void *memory = malloc(gb_core_size());
+    unsigned addr;
+
+    if (b == NULL || memory == NULL)
+        abort();
+    b->rom[0x0100u] = 0x18u; /* JR -2 */
+    b->rom[0x0101u] = 0xFEu;
+    b->rom[0x0143u] = 0x80u;
+    if (gb_init(memory, gb_core_size(), models[m], &b->gb) != GB_OK
+        || gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
+        abort();
+    gb_set_framebuffer(b->gb, b->screen);
+    gb_reset(b->gb);
+    gb_bus_write(b->gb, LCDC, 0x00u);
+    for (addr = 0xFE00u; addr < 0xFEA0u; addr++)
+        gb_bus_write(b->gb, (uint16_t)addr, 0x00u);
+    gb_bus_write(b->gb, SCX, 0x00u);
+    gb_bus_write(b->gb, STAT, 0x00u);
+    gb_bus_write(b->gb, LYC, 0xFFu);
+    return b;
+}
+
+static void bench_free(bench *b)
+{
+    free(b->gb);
+    free(b);
+}
+
+static uint8_t rd(const bench *b, uint16_t addr)
+{
+    return gb_bus_read(b->gb, addr);
+}
+
+static void wr(bench *b, uint16_t addr, uint8_t value)
+{
+    gb_bus_write(b->gb, addr, value);
+}
+
+static void dots(bench *b, unsigned n)
+{
+    while (n-- != 0u)
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
+}
+
+/* Runs to the next time the PPU stands on `dot` of `line`. */
+static void run_to(bench *b, unsigned line, unsigned dot)
+{
+    do
+        dots(b, 1u);
+    while (b->gb->ppu.line != line || b->gb->ppu.dot != dot);
+}
+
+static unsigned mode(const bench *b)
+{
+    return rd(b, STAT) & 3u;
+}
+
+/* Runs from mode 3 to the first dot of mode 0 and returns it. */
+static unsigned run_to_mode0(bench *b)
+{
+    while (mode(b) == 3u)
+        dots(b, 1u);
+    return b->gb->ppu.dot;
+}
+
+static unsigned locks(const bench *b)
+{
+    return gb_ppu_locks(b->gb);
+}
+
+/* The locks of a line that is not the first after the LCD turns on.
+ * A CGB locks OAM writes from the line's first dot, where a DMG leaves
+ * them free until LY changes (display.c:1767-1772, `oam_write_blocked =
+ * GB_is_cgb(gb)`), and keeps the write lock through the whole of mode 2
+ * with no early VRAM read lock, where a DMG frees OAM writes and locks
+ * VRAM reads for the last dots (:1817-1822). OAM reads stay locked one
+ * dot into mode 0 on a CGB-D and E (:2091-2107). A read that only the
+ * write lock covers returns the byte on a CGB and $FF on a DMG
+ * (memory.c:548, `oam_write_blocked && !GB_is_cgb(gb)`). */
+static void test_locks(gbt_ctx *t)
+{
+    unsigned m;
+
+    for (m = 0; m < 2u; m++) {
+        bench *b = bench_new(m);
+        int cgb = m == 0u;
+        unsigned dot, end;
+
+        wr(b, 0xFE00u, 0x5Au);
+        wr(b, LCDC, 0x91u);
+        run_to(b, 8u, 0u);
+        for (dot = 0; dot < 3u; dot++) {
+            GBT_CHECK(t, locks(b) == (cgb ? OAM_W : 0u));
+            GBT_CHECK(t, rd(b, 0xFE00u) == 0x5Au);
+            dots(b, 1u);
+        }
+        GBT_CHECK(t, locks(b) == (cgb ? OAM_R | OAM_W : OAM_R));
+        dots(b, 1u);
+        GBT_CHECK(t, mode(b) == 2u && locks(b) == (OAM_R | OAM_W));
+        run_to(b, 8u, 82u);
+        GBT_CHECK(t, mode(b) == 2u);
+        GBT_CHECK(t, locks(b) == (cgb ? OAM_R | OAM_W : OAM_R | VRAM_R));
+        run_to(b, 8u, 84u);
+        GBT_CHECK(t, mode(b) == 3u);
+        GBT_CHECK(t, locks(b) == (OAM_R | OAM_W | VRAM_R | VRAM_W));
+        end = run_to_mode0(b);
+        GBT_CHECK(t, end == 256u);
+        GBT_CHECK(t, locks(b) == (cgb ? OAM_R : 0u));
+        GBT_CHECK(t, rd(b, 0xFE00u) == (cgb ? 0xFFu : 0x5Au));
+        dots(b, 1u);
+        GBT_CHECK(t, locks(b) == 0u && rd(b, 0xFE00u) == 0x5Au);
+        /* The CPU's own read, on line 9's second dot. */
+        run_to(b, 9u, 1u);
+        GBT_CHECK(t, gb_cpu_cycle_read(&b->gb->cpu, 0xFE00u) == 0x5Au);
+        bench_free(b);
+    }
+}
+
+/* The first line after the LCD turns on: mode 3 starts two dots late
+ * and a single-speed CGB leaves VRAM free for the five dots before the
+ * fetcher starts, where a DMG locks it with OAM (display.c:1696-1711:
+ * `vram_read_blocked = gb->cgb_double_speed`, set at once only `if
+ * (!GB_is_cgb(gb))`, and for all after the sleeps of 2 and 3 dots). */
+static void test_first_line_locks(gbt_ctx *t)
+{
+    unsigned m;
+
+    for (m = 0; m < 2u; m++) {
+        bench *b = bench_new(m);
+        int cgb = m == 0u;
+        unsigned all = OAM_R | OAM_W | VRAM_R | VRAM_W, dot;
+
+        wr(b, LCDC, 0x91u);
+        while (mode(b) != 3u)
+            dots(b, 1u);
+        GBT_CHECK(t, b->gb->ppu.line == 0u && b->gb->ppu.dot == 86u);
+        for (dot = 0; dot < 5u; dot++) {
+            GBT_CHECK(t, locks(b) == (cgb ? OAM_R | OAM_W : all));
+            dots(b, 1u);
+        }
+        GBT_CHECK(t, locks(b) == all);
+        bench_free(b);
+    }
+}
+
+/* Line 0 after the vertical blank: for the dot LY has changed on and
+ * mode 2 has not started, a DMG's STAT reads mode 0 and a CGB's still
+ * mode 1 (display.c:1780-1786: on line 0 the mode bits are cleared only
+ * `else if (!GB_is_cgb(gb))`). */
+static void test_mode_at_line_0(gbt_ctx *t)
+{
+    unsigned m;
+
+    for (m = 0; m < 2u; m++) {
+        bench *b = bench_new(m);
+
+        wr(b, LCDC, 0x91u);
+        run_to(b, 153u, 400u);
+        run_to(b, 0u, 2u);
+        GBT_CHECK(t, mode(b) == 1u);
+        dots(b, 1u);
+        GBT_CHECK(t, mode(b) == (m == 0u ? 1u : 0u));
+        dots(b, 1u);
+        GBT_CHECK(t, mode(b) == 2u);
+        bench_free(b);
+    }
+}
+
+/* While the comparator sees no line (the dot LY changes on, before its
+ * new value reaches the comparator), a DMG clears STAT's bit 2 and a
+ * CGB-D or E keeps the bit as it was (GB_STAT_update, display.c:532:
+ * the bit is updated `if (gb->ly_for_comparison != (uint16_t)-1 ||
+ * (gb->model <= GB_MODEL_CGB_C && !gb->cgb_double_speed))`). */
+static void test_lyc_bit_kept(gbt_ctx *t)
+{
+    unsigned m;
+
+    for (m = 0; m < 2u; m++) {
+        bench *b = bench_new(m);
+
+        wr(b, LYC, 8u);
+        wr(b, LCDC, 0x91u);
+        run_to(b, 8u, 100u);
+        GBT_CHECK(t, (rd(b, STAT) & 4u) != 0u);
+        run_to(b, 9u, 3u);
+        GBT_CHECK(t, b->gb->ppu.ly_cmp_valid == 0u);
+        GBT_CHECK(t, ((rd(b, STAT) & 4u) != 0u) == (m == 0u));
+        run_to(b, 9u, 4u);
+        GBT_CHECK(t, (rd(b, STAT) & 4u) == 0u);
+        bench_free(b);
+    }
+}
+
+/* Line 153 on a CGB-D and E: the comparator sees 153 from dot 4, LY
+ * reads 0 from dot 8 with the comparator still on 153, and the
+ * comparator sees 0 from dot 12 (display.c:2218-2237, the `model >
+ * GB_MODEL_CGB_C` sides of each choice). A DMG's LY reads 0 from dot
+ * 6. */
+static void test_line_153(gbt_ctx *t)
+{
+    unsigned m, lyc;
+
+    for (m = 0; m < 2u; m++) {
+        for (lyc = 0; lyc < 2u; lyc++) {
+            bench *b = bench_new(m);
+            unsigned dot, zero = m == 0u ? 8u : 6u;
+
+            wr(b, LYC, lyc == 0u ? 153u : 0u);
+            wr(b, LCDC, 0x91u);
+            run_to(b, 153u, 0u);
+            for (dot = 0; dot < 16u; dot++) {
+                unsigned ly = dot < 2u ? 152u : dot < zero ? 153u : 0u;
+                unsigned bit = (rd(b, STAT) >> 2) & 1u;
+
+                GBT_CHECK(t, rd(b, LY) == ly);
+                if (m == 0u)
+                    GBT_CHECK(t, bit
+                                     == (lyc == 0u ? dot >= 4u && dot < 12u
+                                                   : dot >= 12u));
+                dots(b, 1u);
+            }
+            bench_free(b);
+        }
+    }
+}
+
+/* The palette memories are locked from three dots into mode 3 (two on
+ * the first line after the LCD turns on) until five dots into mode 0:
+ * a locked read gives $FF, and a locked write stores nothing yet moves
+ * the index (cgb_palettes_blocked, display.c:1707, 1842 and 2113-2121;
+ * memory.c:705-707 and 1681-1687). */
+static void test_palette_lock(gbt_ctx *t)
+{
+    bench *b = bench_new(0u);
+    unsigned end;
+
+    wr(b, BCPS, 0x80u);
+    wr(b, BCPD, 0x12u);
+    wr(b, BCPD, 0x34u);
+    wr(b, BCPS, 0x80u);
+    wr(b, LCDC, 0x91u);
+    run_to(b, 0u, 87u); /* mode 3 started at dot 86 */
+    GBT_CHECK(t, mode(b) == 3u && rd(b, BCPD) == 0x12u);
+    dots(b, 1u);
+    GBT_CHECK(t, rd(b, BCPD) == 0xFFu);
+    run_to(b, 8u, 86u); /* mode 3 started at dot 84 */
+    GBT_CHECK(t, mode(b) == 3u && rd(b, BCPD) == 0x12u);
+    dots(b, 1u);
+    GBT_CHECK(t, rd(b, BCPD) == 0xFFu);
+    wr(b, BCPD, 0x56u);
+    GBT_CHECK(t, rd(b, BCPS) == 0xC1u);
+    end = run_to_mode0(b);
+    dots(b, 4u);
+    GBT_CHECK(t, b->gb->ppu.dot == end + 4u && rd(b, BCPD) == 0xFFu);
+    dots(b, 1u);
+    GBT_CHECK(t, rd(b, BCPD) == 0x34u);
+    run_to(b, 9u, 40u); /* the lock ended with its line */
+    GBT_CHECK(t, mode(b) == 2u && rd(b, BCPD) == 0x34u);
+    wr(b, BCPS, 0x00u);
+    GBT_CHECK(t, rd(b, BCPD) == 0x12u);
+    wr(b, BCPD, 0x56u);
+    GBT_CHECK(t, rd(b, BCPD) == 0x56u);
+    run_to(b, 10u, 100u); /* an LCD turned off under the lock drops it */
+    run_to_mode0(b);
+    GBT_CHECK(t, rd(b, BCPD) == 0xFFu);
+    wr(b, LCDC, 0x00u);
+    GBT_CHECK(t, rd(b, BCPD) == 0x56u);
+    wr(b, LCDC, 0x91u);
+    GBT_CHECK(t, rd(b, BCPD) == 0x56u);
+    bench_free(b);
+}
+
+/* LCD on with the window at WX and SCX set; the dot line 8's mode 3
+ * ends on. */
+static unsigned window_line(bench *b, uint8_t wx, uint8_t scx)
+{
+    wr(b, LCDC, 0x00u);
+    wr(b, WY, 0u);
+    wr(b, WX, wx);
+    wr(b, SCX, scx);
+    wr(b, LCDC, 0xB1u);
+    run_to(b, 8u, 88u);
+    return run_to_mode0(b);
+}
+
+/* A CGB's window comparator holds the fetcher while it matches: its
+ * map read keeps what it held and its last step does not push, so the
+ * tile comes a dot late (display.c:900-914, GB_update_wx_glitch; :954,
+ * 995 and 1045-1052, the three reads, the last one ending before its
+ * push). With WX 0 it matches while the line's first tile is thrown
+ * away, which with a fraction in SCX is the extra dot a DMG gets from
+ * its own rule for WX 0 (:940); with WX 7 or more the window starts
+ * with no extra dot on either. */
+static void test_wx_glitch(gbt_ctx *t)
+{
+    unsigned m;
+
+    for (m = 0; m < 2u; m++) {
+        bench *b = bench_new(m);
+        unsigned whole = window_line(b, 0u, 0u);
+
+        GBT_CHECK(t, window_line(b, 0u, 1u) == whole + 2u);
+        GBT_CHECK(t, window_line(b, 0u, 7u) == whole + 8u);
+        GBT_CHECK(t, window_line(b, 15u, 0u) == window_line(b, 23u, 0u));
+        bench_free(b);
+    }
+}
+
+/* The WY comparison: a DMG compares WY with the line the LY comparator
+ * sees, which is 0 for the last dots of line 153, and a single-speed
+ * CGB with the line being drawn, still 153 there (wy_check,
+ * display.c:512-515: `comparison = gb->current_line`, replaced by
+ * ly_for_comparison only `if (!GB_is_cgb(gb) || gb->cgb_double_speed)`). */
+static void test_wy_compares_the_line(gbt_ctx *t)
+{
+    unsigned m;
+
+    for (m = 0; m < 2u; m++) {
+        bench *b = bench_new(m);
+
+        wr(b, WY, 0u);
+        wr(b, LCDC, 0x91u);
+        run_to(b, 153u, 100u);
+        wr(b, LCDC, 0xB1u);
+        dots(b, 8u);
+        GBT_CHECK(t, b->gb->ppu.ly_cmp_valid && b->gb->ppu.ly_cmp == 0u);
+        GBT_CHECK(t, b->gb->ppu.wy_triggered == (m == 0u ? 0u : 1u));
+        run_to(b, 0u, 8u);
+        GBT_CHECK(t, b->gb->ppu.wy_triggered == 1u);
+        bench_free(b);
+    }
+}
+
+/* A halted CGB samples IF at the start of the M-cycle and a DMG two
+ * clocks into it (sm83_cpu.c:1625-1633: `if (gb->halted &&
+ * !GB_is_cgb(gb) && !gb->just_halted) GB_advance_cycles(gb, 2)` before
+ * the sample, and after it `GB_advance_cycles(gb, (GB_is_cgb(gb) ||
+ * gb->just_halted) ? 4 : 2)`). The VBlank request comes one dot into
+ * the cycle here, so only the DMG's cycle sees it. */
+static void test_halt_samples_if(gbt_ctx *t)
+{
+    unsigned m;
+
+    for (m = 0; m < 2u; m++) {
+        bench *b = bench_new(m);
+        uint8_t seen;
+
+        wr(b, LCDC, 0x91u);
+        run_to(b, 144u, 0u);
+        wr(b, IF, 0x00u);
+        while ((rd(b, IF) & 1u) == 0u)
+            dots(b, 1u);
+        run_to(b, 144u, b->gb->ppu.dot - 1u);
+        wr(b, IF, 0x00u);
+        seen = gb_cpu_cycle_halted(&b->gb->cpu);
+        GBT_CHECK(t, (seen & 1u) == (m == 0u ? 0u : 1u));
+        gb_bus_sync(b->gb);
+        GBT_CHECK(t, (rd(b, IF) & 1u) == 1u);
+        bench_free(b);
+    }
+}
+
+/* Runs to `dot` of `line`, clears IF and writes `value` to `addr` as
+ * the CPU does; whether the STAT interrupt was requested. */
+static int write_requests(bench *b, unsigned line, unsigned dot, uint16_t addr,
+                          uint8_t value)
+{
+    run_to(b, line, dot);
+    wr(b, IF, 0x00u);
+    gb_cpu_cycle_write(&b->gb->cpu, addr, value);
+    gb_bus_sync(b->gb);
+    return (rd(b, IF) & 2u) != 0u;
+}
+
+/* The comparator sees line 9 until LY changes on line 10. The last dot
+ * of line 10 a write cycle may start on and still raise the STAT
+ * interrupt through the comparison with 9: after it, the write lands
+ * when the comparator has left the line. `stat` picks the write: STAT's
+ * bit 6 with LYC already 9, or LYC with the bit already set. */
+static unsigned last_lyc_request(unsigned m, int stat)
+{
+    unsigned dot, last = 99u;
+
+    for (dot = 0u; dot < 8u; dot++) {
+        bench *b = bench_new(m);
+
+        wr(b, LCDC, 0x91u);
+        wr(b, stat ? LYC : STAT, stat ? 9u : 0x40u);
+        if (write_requests(b, 10u, dot, stat ? STAT : LYC, stat ? 0x40u : 9u))
+            last = dot;
+        bench_free(b);
+    }
+    return last;
+}
+
+/* Where a write lands inside its M-cycle. A CGB's LYC write lands a
+ * clock after a DMG's (sm83_cpu.c:34, cgb_conflict_map: LYC is
+ * GB_CONFLICT_WRITE_CPU, `GB_advance_cycles(gb, gb->pending_cycles +
+ * 1)`, :143-147; the DMG's is GB_CONFLICT_READ_OLD, :58). A CGB's STAT
+ * write lands its bit 6 a clock after the others, at the same clock as
+ * LYC (GB_CONFLICT_STAT_CGB, :168-178: the old bit 6 is written
+ * first); it reaches a dot further than the LYC write, the dot LY
+ * changes on, where the comparator sees no line and a CGB keeps the bit
+ * of line 9 (display.c:532). It never passes through $FF, which on a
+ * DMG requests the interrupt in mode 0 with no source enabled
+ * (GB_CONFLICT_STAT_DMG, :150-166). */
+static void test_write_landings(gbt_ctx *t)
+{
+    unsigned m, lyc = last_lyc_request(0u, 0);
+
+    GBT_CHECK(t, lyc == 1u && last_lyc_request(1u, 0) == lyc + 1u);
+    GBT_CHECK(t, last_lyc_request(0u, 1) == lyc + 1u);
+    for (m = 0; m < 2u; m++) {
+        bench *b = bench_new(m);
+
+        wr(b, LCDC, 0x91u);
+        GBT_CHECK(t, write_requests(b, 9u, 300u, STAT, 0x00u) == (m == 1u));
+        bench_free(b);
+    }
+}
+
+int main(void)
+{
+    static const gbt_case cases[] = {
+        {"locks", test_locks},
+        {"first_line_locks", test_first_line_locks},
+        {"mode_at_line_0", test_mode_at_line_0},
+        {"lyc_bit_kept", test_lyc_bit_kept},
+        {"line_153", test_line_153},
+        {"palette_lock", test_palette_lock},
+        {"wx_glitch", test_wx_glitch},
+        {"wy_compares_the_line", test_wy_compares_the_line},
+        {"halt_samples_if", test_halt_samples_if},
+        {"write_landings", test_write_landings},
+    };
+
+    return gbt_run(cases, GBT_COUNT(cases));
+}

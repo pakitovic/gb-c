@@ -135,6 +135,12 @@ typedef struct gb_ppu {
      * bit 7). 0 on any other model (M6; Pan Docs, "BG Map Attributes";
      * SameBoy display.c:957-963). */
     uint8_t fetch_attr, fifo_attr;
+    /* A CGB's line (docs/research/phase-15.md, M7, step 6): wx_glitch,
+     * the window comparator matches and holds the fetcher (SameBoy's
+     * cgb_wx_glitch); hblank_dot, the dot STAT read mode 0 on this line,
+     * 0 before it, from which the palette memories stay locked 5 dots. */
+    uint8_t wx_glitch;
+    uint16_t hblank_dot;
     /* Debug state, not hardware: 1 if the FIFO's current load was fetched
      * on the window. Read only by the layer mask in output_pixel(), never
      * by a timing decision (debug-layers.md, point 3; phase-9.md, D16). A

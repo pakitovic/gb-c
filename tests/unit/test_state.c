@@ -312,6 +312,12 @@ static const field cgb_hdma_fields[] = {
     {"hdma_on", 1u, 1u},
 };
 
+/* Step 6's: the PPU's CGB line state (ppu.h), the dot low byte first. */
+static const field cgb_line_fields[] = {
+    {"wx_glitch", 1u, 1u},
+    {"hblank_dot", 1u, 2u},
+};
+
 static int is_cgb(gb_model m)
 {
     return m >= GB_MODEL_CGB_E && m <= GB_MODEL_CGB_0;
@@ -373,6 +379,7 @@ static void layout_of(layout *l, const gb_core_t *gb)
         add(l, "cgb", "wram", 1u, sizeof gb->wram - 0x2000u);
         ADD_ALL(l, "ppu", cgb_ppu_fields);
         ADD_ALL(l, "dma", cgb_hdma_fields);
+        ADD_ALL(l, "ppu", cgb_line_fields);
     }
 }
 
@@ -1287,7 +1294,7 @@ static void test_cgb_state(gbt_ctx *t)
     GBT_CHECK(t, l.size == size);
     GBT_CHECK(t, size
                      == gb_state_size(dmg->gb) + GBT_COUNT(cgb_fields) + 2u
-                            + 0x2000u + 0x6000u + 128u + 13u + 7u);
+                            + 0x2000u + 0x6000u + 128u + 13u + 7u + 3u);
 
     steps(cgb, 2000u);
     cgb->gb->cgb.svbk = 0xFBu;
@@ -1379,6 +1386,13 @@ static void test_cgb_state(gbt_ctx *t)
     bad[find(&l, "dma", "hdma_on_hblank")->offset] = 0u;
     bad[find(&l, "dma", "hdma_on")->offset] = 2u;
     check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* the line's flag, and a dot inside the line */
+    bad[find(&l, "ppu", "wx_glitch")->offset] = 2u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* 456 is $01C8 */
+    bad[find(&l, "ppu", "hblank_dot")->offset] = 0xC8u;
+    bad[find(&l, "ppu", "hblank_dot")->offset + 1u] = 0x01u;
+    check_refused(t, cgb, bad, size);
     free(bad);
 
     /* A DMG's state holds no bank, yet a load into a scrambled core
@@ -1399,6 +1413,8 @@ static void test_cgb_state(gbt_ctx *t)
                          && dmg->gb->ppu.fifo_attr == 0u
                          && dmg->gb->ppu.obj_fifo_pal1 == 0u
                          && dmg->gb->ppu.obj_fifo_pal2 == 0u);
+        GBT_CHECK(t, dmg->gb->ppu.wx_glitch == 0u
+                         && dmg->gb->ppu.hblank_dot == 0u);
         free(d);
     }
 
