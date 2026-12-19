@@ -182,6 +182,9 @@ static uint8_t oam_read(const gb_core_t *gb, unsigned addr)
 {
     uint8_t dest = gb->dma.dest;
 
+    if ((gb->ppu.stop_blocked & GB_LOCK_OAM_READ) && gb->cpu.stopped)
+        return 0xFFu; /* gb_ppu_stop */
+
     if (dest > 0u && dest < 0xA0u)
         return gb->oam[(dest & 0xFEu) | (addr & 1u)];
     return gb->oam[addr];
@@ -279,6 +282,8 @@ static uint8_t vram_read(gb_core_t *gb, unsigned off)
 {
     const gb_dma *d = &gb->dma;
 
+    if ((gb->ppu.stop_blocked & GB_LOCK_VRAM_READ) && gb->cpu.stopped)
+        return 0xFFu; /* gb_ppu_stop */
     dma_sync(gb);
     if (d->dest > 0u && d->dest <= 0xA0u && (d->src & 0xE000u) == 0x8000u) {
         unsigned back = cpu_halted(gb) ? 0u : 1u;
@@ -1097,7 +1102,9 @@ static gb_pixel mix_pixel(const gb_core_t *gb, uint8_t colour, uint8_t obj)
     const gb_ppu *p = &gb->ppu;
 
     if (gb_is_cgb(gb))
-        return mix_cgb(gb, colour, obj);
+        return (p->stop_blocked & GB_STOP_PALETTES) && gb->cpu.stopped
+                   ? (gb_pixel)0u
+                   : mix_cgb(gb, colour, obj);
     if (!(p->lcdc & LCDC_BG_ON))
         colour = 0u;
     if ((obj & 3u) != 0u && (p->lcdc & LCDC_OBJ_ON)
@@ -1322,7 +1329,7 @@ static void batch_start(gb_core_t *gb)
     gb_ppu *p = &gb->ppu;
 
     if (gb_dma_active(gb) || p->object_count != 0u || p->wx_triggered
-        || p->wy_check_in != 0u
+        || gb->cpu.stopped || p->wy_check_in != 0u
         || (p->wy_triggered
             && ((p->lcdc & LCDC_WIN_ON) || (p->wx < 167u && !gb_is_cgb(gb)))))
         return;
@@ -1421,9 +1428,8 @@ static void batch_finish(gb_core_t *gb)
  * its picture is what the ICD hands over (display.c:225). A CGB's frame
  * with the LCD off is white, $7FFF, which SameBoy puts through the same
  * curve as any other colour (display.c:226-228; docs/research/
- * phase-15.md, step 4). In STOP with the LCD on a CGB keeps $0000, black,
- * which daid's stop_instr shows on hardware; how SameBoy gets there is
- * step 8's. */
+ * phase-15.md, step 4). A CGB's PPU runs on in STOP, so its frames end
+ * at VBlank and are never blanked here (gb_ppu_stop). */
 #define CGB_WHITE ((gb_pixel)0x7FFFu)
 
 static void end_frame(gb_core_t *gb, int blank)
@@ -1684,12 +1690,13 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
     unsigned total = clocks;
 
     p->clocks_since_vblank += clocks;
-    if (!(p->lcdc & LCDC_ON) || gb->cpu.stopped) {
+    if (!(p->lcdc & LCDC_ON) || (gb->cpu.stopped && !gb_is_cgb(gb))) {
         /* No VBlank with the LCD off: a blank frame ends when one frame's
          * clocks have passed since the last one, as SameBoy's artificial
          * VBlank does (cycles_since_vblank_callback, display.c:1595,
          * 1648-1655). Nor in STOP mode, where the DMG PPU does not advance
-         * and keeps its state (display.c:1593-1599; phase-6.md, D9). */
+         * and keeps its state (display.c:1593-1599; phase-6.md, D9); a
+         * CGB's runs on (gb_ppu_stop). */
         if (p->clocks_since_vblank >= GB_CLOCKS_PER_FRAME) {
             uint32_t late = p->clocks_since_vblank - GB_CLOCKS_PER_FRAME;
 
@@ -2034,6 +2041,31 @@ static int palettes_blocked(const gb_ppu *p)
         return p->dot
                >= (p->first_line ? DOT_FIRST_MODE3 + 2u : DOT_MODE3 + 3u);
     return p->hblank_dot != 0u && p->dot < p->hblank_dot + 5u;
+}
+
+/* STOP mode is entered, the PPU caught up: STOP read JOYP's lines first,
+ * which syncs the bus (gb_cpu_joypad_lines). A CGB's PPU keeps running in
+ * STOP mode (display.c:1593-1599, the DMG alone stops), but it can no
+ * longer read OAM, VRAM or the palette memories, but for those the CPU
+ * was locked out of as STOP came (SameBoy enter_stop_mode, sm83_cpu.c:
+ * 356-367, and leave_stop_mode, :378-381): OAM and VRAM read $FF
+ * (oam_read, vram_read; display.c:597-599, 826-828) and a pixel is black,
+ * $0000 (display.c:760-761, 784-785). Mode 3 locks all three, so its
+ * picture goes on; outside it the LCD shows black (Pan Docs, "Using the
+ * STOP Instruction"; daid's stop_instr and stop_instr_gbc_mode3
+ * photograph both). docboy draws the same two pictures
+ * (stopcontroller.cpp:98-112, at 63fba7b0). The latch is read only while
+ * the CPU is stopped, as SameBoy clears its flags on the wake, and a line
+ * drawn in STOP is never batched (mode3_batching_length, display.c:1475).
+ * SameBoy latches on every model; a DMG's PPU does not run in STOP, so it
+ * never reads the latch. */
+void gb_ppu_stop(gb_core_t *gb)
+{
+    gb_ppu *p = &gb->ppu;
+
+    p->stop_blocked =
+        (uint8_t)((~gb_ppu_locks(gb) & (GB_LOCK_OAM_READ | GB_LOCK_VRAM_READ))
+                  | (palettes_blocked(p) ? 0u : GB_STOP_PALETTES));
 }
 
 /* A data port's write stores at the index's bits 5-0, and with the

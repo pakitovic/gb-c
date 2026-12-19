@@ -15,6 +15,11 @@
  *     branch runs is compared.
  *   - stop-frames: STOP with the LCD on and BGP $1B, never woken, for the
  *     frame comparison: the frames handed over while stopped.
+ *   - stop-cgb-mode0, -mode2 and -mode3: CGB ROMs that run STOP over and
+ *     over as STAT reads that mode, each woken by the script, with a
+ *     background and objects on every line, for the frame comparison
+ *     of what a CGB's PPU draws in STOP mode and right after it
+ *     (docs/research/phase-15.md, step 8).
  * Their scripts are in tests/sameboy-compare/CMakeLists.txt.
  */
 #ifndef GBSC_STOP_ROM_H

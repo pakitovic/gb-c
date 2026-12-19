@@ -13,12 +13,16 @@
 
 /* save: out is the buffer; load: in is; neither: only the size is
  * counted. dry: nothing is stored into the core (a save, or a load's
- * first pass). bad: the buffer ran short or a value was refused. */
+ * first pass). bad: the buffer ran short or a value was refused. mode,
+ * dot and drawing: the PPU's, as the state holds them, for the CGB's
+ * blocks to check against, since a load's first pass leaves the core's
+ * own unchanged. */
 typedef struct walker {
     uint8_t *out;
     const uint8_t *in;
     size_t pos, size;
     unsigned dry, bad;
+    unsigned mode, dot, drawing;
 } walker;
 
 /* One byte, n bytes in index order, and a value refused unless ok

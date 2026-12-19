@@ -325,6 +325,11 @@
 # SCX and SCY landing there too, with the row the fetcher keeps; and
 # AGE's m3-bg-lcdc-cgbBCE and -nocgb-ncmBCE, LCDC.4 changed on the clock
 # of a tile data read.
+#
+# The eighth step, HALT and STOP (docs/research/phase-15.md, step 8), made
+# daid's stop_instr_gbc_mode3 pass: a CGB's PPU runs on in STOP mode,
+# blocked from the reads the CPU could make as STOP came, so the picture
+# goes on when STOP comes in mode 3 (SameBoy's enter_stop_mode).
 set(GB_ROM_PENDING
   # The CGB's line in double speed: each passes its single-speed half
   # and then switches speed (step 6 for the line, step 12 for the switch).
@@ -334,8 +339,6 @@ set(GB_ROM_PENDING
   age-oam-write-cgbbce
   age-stat-int-dmgc-cgbbce@cgb-e
   age-vram-read-cgbbce
-  # STOP (step 8).
-  daid-stop-instr-gbc-mode3@cgb-e
   # HDMA (step 10).
   mealybug-dma-hdma-during-halt-c
   mealybug-dma-hdma-timing-c
