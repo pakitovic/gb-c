@@ -30,3 +30,26 @@ foreach(boot "" "-boot-rom")
     COLOURS replicate
     LABELS gate model-cgb-e)
 endforeach()
+
+# hblank_vram_dma (step 10): an HBlank transfer copies a block in each
+# HBlank, and none while the CPU is halted (Pan Docs, "LCD VRAM DMA
+# Transfers"; SameBoy display.c:2113-2117). Its README says "The screen
+# should be all green!", red when the transfer did not run and blue when
+# it ran with the CPU halted, so the reference is key0_lock_after_boot's.
+foreach(boot "" "-boot-rom")
+  if(boot STREQUAL "")
+    set(gb_magen_boot "")
+    set(gb_magen_frames 60)
+  else()
+    set(gb_magen_boot BOOT_ROM cgbe-boot-rom)
+    set(gb_magen_frames 300)
+  endif()
+  gb_rom_test(magen-hblank-vram-dma${boot}@cgb-e PHASE 15
+    SOURCE magentests
+    ROM hblank_vram_dma.gbc
+    MODEL cgb-e ${gb_magen_boot}
+    DETECTOR framebuffer STOP frame BUDGET_FRAMES ${gb_magen_frames}
+    REFERENCE "${CMAKE_CURRENT_SOURCE_DIR}/references/magen-all-green.png"
+    COLOURS replicate
+    LABELS gate model-cgb-e)
+endforeach()

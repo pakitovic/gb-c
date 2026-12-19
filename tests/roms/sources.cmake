@@ -153,5 +153,7 @@ gb_rom_source(gb-cycle-whichboot-fixtures
 gb_rom_source(magentests
   URL https://github.com/alloncm/MagenTests/releases/download/0.5.0
   FILES
+    hblank_vram_dma.gbc
+      e8124ce687d37a2402e20af92af1299610bfbda0871d605084c0bba2bf57135c
     key0_lock_after_boot.gbc
       5f71946a80bb4d52b3e9c88cd8634beac6a490ff78c74c3a28f956b24c0c542c)
