@@ -1881,6 +1881,128 @@ not run in `STOP`, so it never reads the latch. daid's
 500; `state_cgb.c` and `state.h` 201 of 300; `state.c` 595 of 600; the
 bus 991 of 1,000, unchanged.
 
+## Step 9 as built: the OAM DMA on a CGB
+
+D17's step 9: M10's OAM DMA on the CGB-E, in single speed. Every rule is
+SameBoy's at `ea667ad7`; the CGB-0 to D's branches of the same lines
+are left to steps 16 to 18, and double speed to steps 12 and 13.
+
+**The CPU against the DMA.** A CGB's WRAM, `$C000` and up, has a bus of
+its own (`bus_for_addr`, `memory.c:15-27`), so the external bus holds
+only ROM and cartridge RAM and an access to WRAM drives nothing on it
+(`bus.c`, `on_ext_bus`). Which accesses the DMA takes is SameBoy's
+`is_addr_in_dma_use` (`:253-269`) with its CGB branches: one at `$C000`
+and up while the DMA reads anything but VRAM, and any access not to
+VRAM while it reads `$E000` and up. Where a taken access goes
+(`GB_read_memory`, `:785-801`; `GB_write_memory`, `:1838-1870`;
+`dma.c`, `gb_dma_conflict`): an access to WRAM goes to WRAM, keeping its
+offset in a 4 KiB bank whose bank is bit 12 of the DMA's last address,
+unless the DMA reads WRAM itself; one to the external bus while the DMA
+reads `$E000` and up reads `$FF` and writes nothing (SameBoy: "This is
+cart specific!"); any other goes to the DMA's last address, as on a DMG.
+A write taken below `$A000` first clears the byte the DMA has just
+copied to OAM and then lands; at `$A000` and up it is lost, where a DMG
+ANDs it into that byte (`gb_dma_cpu_write`; the CGB-E's branch,
+`:1857-1867`). A transfer from `$E000` and up copies `$FF` (`GB_dma_run`,
+`:1901-1907`). This settles step 3's note for this step ("Left for step
+9"): a fetch from ROM during a DMA from WRAM no longer meets it.
+
+**The PPU against the DMA.** Three rules of `display.c`:
+
+- the OAM scan of a CGB reads each entry as its two dots start, a DMG's
+  as they end (`:1807-1815`), which a DMA starting in the scan shows;
+- with the CPU halted and the transfer frozen, the CGB-E's scan selects
+  objects from the words it reads (`add_object_from_index`, `:621-629`;
+  SameBoy: "CGB-0 to CGB-D: Halted DMA blocks Mode 2"), where the DMG
+  selects none (phase 5's decision);
+- the PPU's VRAM read against a transfer from VRAM (`vram_read`,
+  `:834-857`, the CGB branch, which SameBoy marks "Research this when
+  researching odd modes"): the PPU's bank is kept and the rest of the
+  address is the DMA's last one alone if the DMA is between the two
+  halves of its M-cycle, else the two ANDed, and that address is then
+  held for the PPU's reads until the DMA's next copy
+  (`dma_ppu_vram_conflict`); the byte the DMA copies comes from the
+  CPU's bank, `VBK`. Step 4 kept the DMG's OR here; it is gone.
+
+**The VRAM read on the dot after mode 3** (the maintainer's decision on
+this step's card, 2026-12-19: in this pull request, a commit of its
+own). On the dot from which `STAT` reads mode 0 (`display_state` 22,
+`:2100`), a CGB's read of VRAM in single speed, the CPU's or the DMA's,
+mixes with the fetcher's last addresses (`read_vram`, `memory.c:
+307-336`): an address with bit 12 set reads the fetcher's last map
+entry; one without reads its last tile data address, unless that has
+bit 12 set, when the CGB-E gives the bus's last byte and latches the
+new one. The CPU's VRAM reads now go through `gb_ppu_vram_bus_read`,
+which keeps that last byte (`cpu_vram_bus`). `dma-ppu-vram` showed it:
+before it, the DMA copied the plain byte at frame 224 where SameBoy
+copied the fetcher's. The CGB-C family's `$00` and the D's missing
+latch are steps 16 to 18's; SameBoy's DMG case (`:311-314`) is not
+built, as no DMG test shows it.
+
+**The tests.** `tests/unit/test_cgb_dma.c`, five cases: the sources at
+`$E000` and up, the CPU's reads and writes against each kind of source
+(the WRAM bank, the external bus, the clear below `$A000`, the loss
+above), WRAM off the external bus, and the CPU's and the DMA's VRAM
+reads on the dot after mode 3. `test_ppu`: the halted scan
+selecting on the CGB-E, the scan's early read, the VRAM read crossing a
+DMA (the held address, the phase, `VBK`), the same with the CPU halted
+(nothing held, the two ANDed, the byte to `oam[dest]`), a held clash
+keeping the PPU's bank, and the read after mode 3.
+`test_state`: the new fields, their ranges refused. docboy's `dma`
+family, 41 ROMs SameBoy's CGB-E passes whole, is registered here as gate
+tests: 9 failed before the step, all pass. Mooneye's `oam_dma/*` pass on
+the CGB-E. SameSuite's `dma/` is HDMA alone (step 10). Phase 4's
+synthetic sweeps run on the CGB-E (`tests/sameboy-compare/cgb.cmake`):
+the eight CPU sweeps, which all diverged within their first transfer,
+show no divergence; of the six PPU sweeps, five show no difference in
+520 frames and `dma-ppu-vram` is held to its first difference, below.
+They run from `$0000`, with the boot ROM: gb-c's handoff without one
+holds the power-on HRAM, where the CGB-E's boot ROM leaves its own bytes
+at `$FF80-$FFAF` and on its stack, beside the routines these ROMs copy
+to HRAM. That is a gap of step 3's post-boot state, of kind (b), noted
+for the closing. Each mechanism was removed in turn (24 mutants: each bus
+rule, each landing, the scan's two rules, the three cases of the VRAM
+clash and of the read after mode 3, the reads through the VRAM bus, the
+state's clearing and range) and a test turned red; the DMA's release of
+the held address only in the frame comparisons.
+
+**Open question: `dma-ppu-vram`, frame 249.** With `d` = 121 the
+transfer starts on line 63's seventh M-cycle, so line 63's whole OAM
+scan runs with it active, reads nothing and selects every entry at the
+bus's last Y and X. Both cores select ten objects; their X differs:
+SameBoy's is `$11`, the last entry line 62's scan read, gb-c's `$B7`,
+the attributes of line 62's last object fetch (SameBoy's `mode2_x_bus`
+and `object_flags` are one byte, `gb.h:606-611`, as gb-c's `oam_odd`
+is). The scan's reads and the DMA's copies are the same byte for byte
+in both cores; a first trace suggests SameBoy fetches no object on line
+62 of that frame, where gb-c fetches seven, but it was not confirmed.
+The mechanism is not found, so the
+comparison is held to that difference (30 pixels of line 63 and 4 of
+line 64) and turns red on any other.
+
+**Differences from SameBoy.** Kind (a): none new. Kind (b): the HRAM
+left by the boot ROM missing from the handoff without one (above); the
+open question; and, until steps 16 to 18 give each model its branch,
+three of the CGB-E's rules that `gb_is_cgb` gives the CGB-0 to D too,
+whose Mooneye `oam_dma/*` tests already run (review of PR #275, S1):
+
+- a write the DMA takes below `$A000` lands; on the CGB-0 to D it is
+  lost after the clear (`memory.c:1867`, `model < GB_MODEL_CGB_E`);
+- the halted scan selects objects; the CGB-0 to D select none
+  (`display.c:621-623`);
+- the read on the dot after mode 3 takes the E's branches; the CGB-C
+  family reads `$00` for an address with bit 12 set, and the D does not
+  latch (`memory.c:318-331`).
+
+**For steps 12 and 13.** `gb_ppu_vram_bus_read` has no double speed
+guard yet: SameBoy's case runs in single speed alone
+(`!gb->cgb_double_speed`, `memory.c:316`), and step 12, which adds the
+switch, adds the guard with a test (review of PR #275, N2).
+
+**Budgets after the step:** the PPU 2,582 of 4,000; the DMA 440 of 600;
+the bus 990 of 1,000; `state_cgb.c` and `state.h` 223 of 300; `state.c`
+595 of 600, unchanged.
+
 ## The notes' topics, one by one
 
 | Topic | Where |

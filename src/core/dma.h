@@ -34,6 +34,11 @@ typedef struct gb_dma {
     uint16_t src;       /* the address read next */
     uint8_t phase;      /* T-cycles toward the next step, 0-3 */
     uint8_t restarting; /* the write started it over a running transfer */
+    /* A CGB's PPU met the DMA on the VRAM bus at ppu_clash_addr, which its
+     * reads keep until the DMA's next copy (SameBoy dma_ppu_vram_conflict
+     * and its address; ppu.c, vram_read). */
+    uint8_t ppu_clash;
+    uint16_t ppu_clash_addr;
     gb_hdma hdma;
 } gb_dma;
 
@@ -45,8 +50,19 @@ uint8_t gb_dma_read(const gb_core_t *gb);
 void gb_dma_write(gb_core_t *gb, uint8_t value);
 /* 1 while a transfer is active, its warm-up included. */
 int gb_dma_active(const gb_core_t *gb);
-/* 1 if a CPU access to addr would meet the DMA on its bus. */
-int gb_dma_conflict(const gb_core_t *gb, uint16_t addr);
+/* What a CPU access to addr meets on the DMA's bus (dma.c): FREE, it goes
+ * to addr; TAKEN, to *to, the address the DMA has just read; WRAM, a CGB's
+ * access goes to WRAM at *to; OPEN, a CGB's access goes nowhere. */
+typedef enum gb_dma_clash {
+    GB_DMA_FREE,
+    GB_DMA_TAKEN,
+    GB_DMA_WRAM,
+    GB_DMA_OPEN
+} gb_dma_clash;
+gb_dma_clash gb_dma_conflict(const gb_core_t *gb, uint16_t addr, uint16_t *to);
+/* A CPU write at *addr through the DMA's bus: 1 if it lands, at *addr,
+ * 0 if it reaches no memory (dma.c). */
+int gb_dma_cpu_write(gb_core_t *gb, uint16_t *addr, uint8_t value);
 /* 1 if a CPU read of $FE00-$FEFF sees $FF because of the DMA. */
 int gb_dma_blocks_oam_read(const gb_core_t *gb);
 

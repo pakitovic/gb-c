@@ -195,8 +195,9 @@ static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
 /* --- The external data bus (phase-8.md, step 8) ---------------------------
  *
  * ROM, cartridge RAM, WRAM and, on a DMG, OAM share the external bus;
- * VRAM has its own, and I/O and HRAM are inside the SoC (SameBoy
- * bus_for_addr(), memory.c:15-27, and addr < $FF00). A read nothing
+ * VRAM has its own, on a CGB so do WRAM and everything up to $FEFF, and
+ * I/O and HRAM are inside the SoC (SameBoy bus_for_addr(), memory.c:15-27,
+ * and addr < $FF00; docs/research/phase-15.md, step 9). A read nothing
  * answers (disabled or absent cartridge RAM, gb_cart_drives()) returns
  * the last value an access drove on it and leaves it be; the value
  * decays to $FF 12 of SameBoy's 8 MiHz ticks after it was driven
@@ -208,8 +209,10 @@ static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
  * D24, reopened by Blargg oam_bug/7-timing_effect). */
 #define EXT_BUS_HOLD 12u /* ticks */
 
-static int on_ext_bus(uint16_t addr)
+static int on_ext_bus(const gb_core_t *gb, uint16_t addr)
 {
+    if (addr >= 0xC000u && gb_is_cgb(gb))
+        return 0;
     return addr < 0xFF00u && (addr < 0x8000u || addr >= 0xA000u);
 }
 
@@ -263,7 +266,7 @@ uint8_t gb_ext_bus_at(const gb_core_t *gb, uint64_t tick)
 void gb_ext_bus_drive(gb_core_t *gb, uint16_t addr, uint8_t value,
                       uint64_t tick)
 {
-    if (on_ext_bus(addr)) {
+    if (on_ext_bus(gb, addr)) {
         gb->ext_bus = value;
         gb->ext_bus_tick = tick;
     }
@@ -611,7 +614,8 @@ static int in_oam_range(uint16_t addr)
  *   - a write below $A000 (ROM, so a mapper register, or VRAM) lands
  *     there; at $A000 or above it does not reach memory, and the byte the
  *     DMA has just copied to OAM is ANDed with the value instead.
- * HRAM and I/O are on neither bus and stay free. */
+ * HRAM and I/O are on neither bus and stay free. A CGB's rules are in
+ * dma.c (gb_dma_conflict, gb_dma_cpu_write; phase-15.md, step 9). */
 static uint8_t cpu_read(gb_core_t *gb, uint16_t addr)
 {
     uint8_t value = 0xFFu;
@@ -628,8 +632,11 @@ static uint8_t cpu_read(gb_core_t *gb, uint16_t addr)
          * 555-561), a read at the edge rows corrupts by its address. */
         gb_oam_bug_edge_read(gb, addr);
     } else {
-        if (gb_dma_conflict(gb, addr))
-            addr = (uint16_t)(gb->dma.src - 1u);
+        if (gb_dma_conflict(gb, addr, &addr) == GB_DMA_OPEN)
+            return 0xFFu; /* nothing driven */
+        if (addr >= 0x8000u && addr < 0xA000u
+            && !(gb_ppu_locks(gb) & GB_LOCK_VRAM_READ))
+            return gb_ppu_vram_bus_read(gb, addr); /* its own bus */
         value = gb_bus_read(gb, addr);
         if (!gb_bus_answers(gb, addr))
             return value; /* the bus keeps its value */
@@ -659,16 +666,8 @@ static void cpu_write(gb_core_t *gb, uint16_t addr, uint8_t value)
         gb_oam_bug_edge_write(gb, addr, value);
         return;
     }
-    if (gb_dma_conflict(gb, addr)) {
-        addr = (uint16_t)(gb->dma.src - 1u);
-        if (addr >= 0xA000u) {
-            uint8_t *copied = &gb->oam[gb->dma.dest - 1u];
-
-            *copied = (uint8_t)(*copied & value);
-            return;
-        }
-    }
-    gb_bus_write(gb, addr, value);
+    if (gb_dma_cpu_write(gb, &addr, value))
+        gb_bus_write(gb, addr, value);
 }
 
 /* Lands a CPU write where D8 puts it and returns how many T-cycles of its

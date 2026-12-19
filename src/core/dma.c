@@ -41,6 +41,8 @@ void gb_dma_reset(gb_core_t *gb)
     gb->dma.src = 0x0000u;
     gb->dma.phase = 0u;
     gb->dma.restarting = 0u;
+    gb->dma.ppu_clash = 0u;
+    gb->dma.ppu_clash_addr = 0x0000u;
     gb->dma.hdma.src = 0x0000u;
     gb->dma.hdma.dest = 0x0000u;
     gb->dma.hdma.steps_left = 0u;
@@ -98,7 +100,7 @@ static uint8_t source_read(gb_core_t *gb, uint16_t addr, uint64_t tick)
     else if (addr < 0x8000u || (addr >= 0xA000u && addr < 0xC000u))
         value = gb_cart_read(&gb->cart, addr);
     else if (addr < 0xA000u)
-        value = gb->vram[gb_vram_index(gb, addr)];
+        value = gb_ppu_vram_bus_read(gb, addr);
     else
         value = gb->wram[gb_wram_index(gb, addr)];
     gb_ext_bus_drive(gb, addr, value, tick);
@@ -113,9 +115,14 @@ static void step(gb_core_t *gb)
         d->dest = (uint8_t)(d->dest + 1u);
         return;
     }
-    gb->oam[d->dest] = source_read(gb, d->src, gb->dma_bus_tick);
+    /* A CGB's DMA from $E000 and up copies $FF, where a DMG's reads WRAM
+     * (SameBoy GB_dma_run, memory.c:1901-1907). */
+    gb->oam[d->dest] = d->src >= 0xE000u && gb_is_cgb(gb)
+                           ? 0xFFu
+                           : source_read(gb, d->src, gb->dma_bus_tick);
     d->dest = (uint8_t)(d->dest + 1u);
     d->src = (uint16_t)(d->src + 1u);
+    d->ppu_clash = 0u; /* memory.c:1912 */
 }
 
 /* SameBoy's GB_dma_run leaves its loop after the warm-up and the end
@@ -139,18 +146,28 @@ void gb_dma_advance(gb_core_t *gb, unsigned cycles)
     d->phase = (uint8_t)(cycles & 3u);
 }
 
-/* The bus a DMG address is on (SameBoy bus_for_addr, memory.c:15-27): VRAM
- * has its own; ROM, cartridge RAM and WRAM share the external one. */
-static int on_vram_bus(uint16_t addr)
+/* The bus an address is on (SameBoy bus_for_addr, memory.c:15-27): VRAM
+ * has its own; ROM and cartridge RAM share the external one, and so does
+ * WRAM on a DMG, where on a CGB WRAM, $C000 and up, has a bus of its own
+ * (docs/research/phase-15.md, M10, step 9). */
+enum { BUS_EXT, BUS_WRAM, BUS_VRAM };
+
+static int bus_of(const gb_core_t *gb, uint16_t addr)
 {
-    return addr >= 0x8000u && addr < 0xA000u;
+    if (addr >= 0x8000u && addr < 0xA000u)
+        return BUS_VRAM;
+    if (addr >= 0xC000u && gb_is_cgb(gb))
+        return BUS_WRAM;
+    return BUS_EXT;
 }
 
-/* SameBoy is_addr_in_dma_use (memory.c:253-269), DMG: while a byte is
- * being copied (from the first copy on, not once idle), a CPU access
- * below $FE00 on the bus the DMA reads from is the DMA's; an access to
- * the very address the DMA reads next is not. */
-int gb_dma_conflict(const gb_core_t *gb, uint16_t addr)
+/* SameBoy is_addr_in_dma_use (memory.c:253-269): while a byte is being
+ * copied (from the first copy on, not once idle), a CPU access below
+ * $FE00 on the bus the DMA reads from is the DMA's; an access to the very
+ * address the DMA reads next is not. A CGB's WRAM bus is crossed both
+ * ways: an access to $C000 and up meets any transfer not from VRAM, and a
+ * transfer from $E000 and up meets any access not to VRAM. */
+static int in_dma_use(const gb_core_t *gb, uint16_t addr)
 {
     const gb_dma *d = &gb->dma;
 
@@ -160,7 +177,68 @@ int gb_dma_conflict(const gb_core_t *gb, uint16_t addr)
     if (addr == d->src
         || (d->src >= 0xE000u && (uint16_t)(d->src & ~0x2000u) == addr))
         return 0;
-    return on_vram_bus(addr) == on_vram_bus(d->src);
+    if (gb_is_cgb(gb) && addr >= 0xC000u)
+        return bus_of(gb, d->src) != BUS_VRAM;
+    if (gb_is_cgb(gb) && d->src >= 0xE000u)
+        return bus_of(gb, addr) != BUS_VRAM;
+    return bus_of(gb, addr) == bus_of(gb, d->src);
+}
+
+/* Where an access the DMA takes goes (SameBoy GB_read_memory,
+ * memory.c:785-801, and GB_write_memory, :1838-1856):
+ *   - on a DMG, and on a CGB below $C000, to the address the DMA has just
+ *     read, src - 1;
+ *   - on a CGB, to WRAM at $C000 and up unless the DMA reads WRAM itself
+ *     ($C000-$DFFF): the access keeps its offset in a 4 KiB bank, and the
+ *     bank, $C000 or $D000, is bit 12 of src - 1 (SameBoy: "this should
+ *     probably affect the DMA dest as well");
+ *   - on a CGB, nowhere for an access to the external bus while the DMA
+ *     reads $E000 and up: a read is $FF and a write is lost (SameBoy:
+ *     "This is cart specific! Everdrive 7X on a CGB-A or 0 behaves
+ *     differently"). */
+gb_dma_clash gb_dma_conflict(const gb_core_t *gb, uint16_t addr, uint16_t *to)
+{
+    uint16_t last = (uint16_t)(gb->dma.src - 1u);
+
+    *to = addr;
+    if (!in_dma_use(gb, addr))
+        return GB_DMA_FREE;
+    if (gb_is_cgb(gb) && bus_of(gb, addr) == BUS_EXT && gb->dma.src >= 0xE000u)
+        return GB_DMA_OPEN;
+    if (gb_is_cgb(gb) && addr >= 0xC000u
+        && (gb->dma.src < 0xC000u || gb->dma.src >= 0xE000u)) {
+        *to = (uint16_t)(0xC000u | (last & 0x1000u) | (addr & 0x0FFFu));
+        return GB_DMA_WRAM;
+    }
+    *to = last;
+    return GB_DMA_TAKEN;
+}
+
+/* A CPU write the DMA may take (SameBoy GB_write_memory, memory.c:
+ * 1838-1870): 1 if it then lands at *addr, 0 if it reaches no memory.
+ * One the DMA takes at $A000 or above does not land: on a DMG the byte
+ * the DMA has just copied to OAM is ANDed with the value, on a CGB it is
+ * lost. Below $A000 a CGB-E first clears that byte, then the write lands
+ * at src - 1 (the CGB-E's branch, :1857-1867; the CGB-0 to D's are steps
+ * 16 to 18's; docs/research/phase-15.md, M10, step 9). */
+int gb_dma_cpu_write(gb_core_t *gb, uint16_t *addr, uint8_t value)
+{
+    gb_dma_clash clash = gb_dma_conflict(gb, *addr, addr);
+    uint8_t *copied;
+
+    if (clash == GB_DMA_OPEN)
+        return 0;
+    if (clash != GB_DMA_TAKEN)
+        return 1;
+    copied = &gb->oam[gb->dma.dest - 1u]; /* dest is 1-$A0 here */
+    if (*addr >= 0xA000u) {
+        if (!gb_is_cgb(gb))
+            *copied = (uint8_t)(*copied & value);
+        return 0;
+    }
+    if (gb_is_cgb(gb))
+        *copied = 0x00u;
+    return 1;
 }
 
 /* The CPU reads OAM as $FF while a transfer runs, but before the first

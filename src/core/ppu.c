@@ -214,15 +214,21 @@ static int cpu_halted(const gb_core_t *gb)
  *   - with the CPU halted, the transfer frozen, the scan reads OAM
  *     through oam_read() but selects nothing. SameBoy calls this unit
  *     specific on DMG (some read $FF, some corrupt) and selects nothing
- *     (maintainer's decision, 2026-12-04). */
+ *     (maintainer's decision, 2026-12-04). The CGB-E selects as usual,
+ *     from the words oam_read() gives; the CGB-0 to D select nothing,
+ *     steps 16 to 18's model check (display.c:621-629;
+ *     docs/research/phase-15.md, "CGB-E alone", step 9). */
 static void scan_oam(gb_core_t *gb, unsigned dot)
 {
     gb_ppu *p = &gb->ppu;
     unsigned top = p->ly + 16u;
     int dma = gb_dma_active(gb);
     int halted = cpu_halted(gb);
+    int frozen = dma && halted && !gb_is_cgb(gb);
+    unsigned late = gb_is_cgb(gb) ? 0u : 2u;
 
-    while (p->scan_index < 40u && DOT_MODE2 + 2u * p->scan_index + 2u <= dot) {
+    while (p->scan_index < 40u
+           && DOT_MODE2 + 2u * p->scan_index + late <= dot) {
         uint8_t y, x;
 
         if (!dma || halted) {
@@ -231,7 +237,7 @@ static void scan_oam(gb_core_t *gb, unsigned dot)
         }
         y = p->oam_even;
         x = p->oam_odd;
-        if (p->object_count < 10u && !(dma && halted) && top >= y
+        if (p->object_count < 10u && !frozen && top >= y
             && top < (unsigned)y + object_height(p)) {
             unsigned j = 0u, k;
 
@@ -270,30 +276,87 @@ static void dma_sync(gb_core_t *gb)
     }
 }
 
-/* The PPU's VRAM read in mode 3, offset off into VRAM. On DMG, while the
- * DMA copies from VRAM, the two reads share the VRAM bus: the PPU's
- * address is ORed with the address the DMA has just read, src - 1 (src
- * itself with the CPU halted, the transfer frozen), and the byte read
+/* The PPU's VRAM read in mode 3, offset off into VRAM. While the DMA
+ * copies from VRAM, the two reads share the VRAM bus, and the byte read
  * there is the one the DMA writes to OAM (SameBoy vram_read, display.c:
- * 819-860, DMG branch; "TODO: what happens in the last and first M
- * cycles?"). SameBoy writes oam[$A0] past its OAM on the last step with
- * the CPU halted; gb-c writes nothing there. */
+ * 819-860; "TODO: what happens in the last and first M cycles?"). The
+ * DMA's address is the one it has just read, src - 1 (src itself with
+ * the CPU halted, the transfer frozen):
+ *   - on a DMG, the PPU's address is ORed with it;
+ *   - on a CGB, the PPU's bank (bit 13) is kept and the rest is the
+ *     DMA's address alone if the DMA is between two steps of its M-cycle
+ *     (phase not 0), else the two ANDed, and that address is then held
+ *     for the PPU's reads until the DMA's next copy (dma_ppu_vram_conflict
+ *     and its address); the DMA's byte comes from the CPU's bank (VBK).
+ *     SameBoy: "Research this when researching odd modes"
+ *     (docs/research/phase-15.md, M10, step 9).
+ * SameBoy writes oam[$A0] past its OAM on the last step with the CPU
+ * halted; gb-c writes nothing there. */
 static uint8_t vram_read(gb_core_t *gb, unsigned off)
 {
-    const gb_dma *d = &gb->dma;
+    gb_dma *d = &gb->dma;
 
     if ((gb->ppu.stop_blocked & GB_LOCK_VRAM_READ) && gb->cpu.stopped)
         return 0xFFu; /* gb_ppu_stop */
     dma_sync(gb);
     if (d->dest > 0u && d->dest <= 0xA0u && (d->src & 0xE000u) == 0x8000u) {
-        unsigned back = cpu_halted(gb) ? 0u : 1u;
+        int halted = cpu_halted(gb);
+        unsigned back = halted ? 0u : 1u;
         unsigned dest = d->dest - back;
+        unsigned last = (unsigned)(d->src - back) & 0x1FFFu;
+        unsigned bank = gb->cgb.vram_bank != 0u ? 0x2000u : 0x0000u;
 
-        off |= (unsigned)(d->src - back) & 0x1FFFu;
+        if (!gb_is_cgb(gb)) {
+            off |= last;
+            bank = off & 0x2000u;
+        } else if (d->ppu_clash) {
+            off = (d->ppu_clash_addr & 0x1FFFu) | (off & 0x2000u);
+        } else if (d->phase != 0u && !halted) {
+            off = (off & 0x2000u) | last;
+        } else {
+            off &= 0x2000u | last;
+            d->ppu_clash_addr = (uint16_t)off;
+            d->ppu_clash = (uint8_t)!halted;
+        }
         if (dest < 0xA0u)
-            gb->oam[dest] = gb->vram[off];
+            gb->oam[dest] = gb->vram[(off & 0x1FFFu) | bank];
     }
     return gb->vram[off];
+}
+
+/* A VRAM read of the CPU or the OAM DMA (SameBoy read_vram, memory.c:
+ * 307-336): VRAM at addr in the CPU's bank, VBK, the byte read kept as
+ * the last on the CPU's VRAM bus. On a CGB in single speed, on the dot
+ * after mode 3 (display_state 22, display.c:2100, from where STAT reads
+ * mode 0), the address mixes with the fetcher's last ones: an address
+ * with bit 12 set reads the fetcher's last map entry; one without, the
+ * fetcher's last tile data address, unless that has bit 12 set, when the
+ * CGB-E reads the bus's last byte and then latches the new one. The
+ * CGB-C's family reads $00 in the first case and the D latches nothing
+ * in the last (steps 16 to 18's model checks; docs/research/phase-15.md,
+ * M3, step 9); double speed reads as usual (step 13); SameBoy's DMG case
+ * (:311-314) is not built. */
+uint8_t gb_ppu_vram_bus_read(gb_core_t *gb, uint16_t addr)
+{
+    gb_ppu *p = &gb->ppu;
+    unsigned bank = gb->cgb.vram_bank != 0u ? 0x2000u : 0x0000u;
+    unsigned off = addr & 0x1FFFu;
+
+    if (gb_is_cgb(gb) && p->mode == 0u && p->hblank_dot != 0u
+        && p->dot == p->hblank_dot) {
+        if (off & 0x1000u) {
+            off = p->index_addr & 0x1FFFu;
+        } else if (p->data_addr & 0x1000u) {
+            uint8_t last = p->vram_bus;
+
+            p->vram_bus = gb->vram[bank + off];
+            return last;
+        } else {
+            off = p->data_addr & 0x1FFFu;
+        }
+    }
+    p->vram_bus = gb->vram[bank + off];
+    return p->vram_bus;
 }
 
 /* --- Pixels (M5, M12) ----------------------------------------------------- */
@@ -604,6 +667,7 @@ static void fetcher_step(gb_core_t *gb)
         }
         p->fetch_row = (uint8_t)fetch_y(p);
         p->fetch_addr = (uint16_t)(map + x + (p->fetch_row >> 3) * 32u);
+        p->index_addr = p->fetch_addr;
         p->fetch_step++;
         break;
     }
@@ -618,6 +682,7 @@ static void fetcher_step(gb_core_t *gb)
         break;
     case FETCH_LOW_ADDR:
         p->fetch_addr = tile_row_addr(gb);
+        p->data_addr = (uint16_t)(p->fetch_addr + tile_bank(p));
         p->fetch_step++;
         break;
     case FETCH_LOW_READ:
@@ -626,6 +691,7 @@ static void fetcher_step(gb_core_t *gb)
         break;
     case FETCH_HIGH_ADDR:
         p->fetch_addr = (uint16_t)(tile_row_addr(gb) + 1u);
+        p->data_addr = (uint16_t)(p->fetch_addr + tile_bank(p));
         p->fetch_step++;
         break;
     case FETCH_HIGH_READ: /* the push is tried on the same dot */

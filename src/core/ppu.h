@@ -158,6 +158,14 @@ typedef struct gb_ppu {
      * GB_STOP_PALETTES (ppu.c, gb_ppu_stop). Read only while the CPU is
      * stopped; the next STOP sets it again. */
     uint8_t stop_blocked;
+    /* A CGB's VRAM read on the dot after mode 3 (step 9; ppu.c,
+     * gb_ppu_vram_bus_read): the fetcher's last map entry and tile data
+     * addresses, offsets into VRAM, the data's with its bank as SameBoy's
+     * last_tile_data_address has it, though no read sees the bank (SameBoy's
+     * last_tile_index_address and last_tile_data_address), and the last
+     * byte the CPU's or the DMA's VRAM read gave (cpu_vram_bus). */
+    uint16_t index_addr, data_addr;
+    uint8_t vram_bus;
     /* Debug state, not hardware: 1 if the FIFO's current load was fetched
      * on the window. Read only by the layer mask in output_pixel(), never
      * by a timing decision (debug-layers.md, point 3; phase-9.md, D16). A
@@ -224,6 +232,9 @@ unsigned gb_ppu_locks(const gb_core_t *gb);
 uint8_t gb_ppu_oam_row(const gb_core_t *gb);
 /* $FF40-$FF4B, reg = $40-$4B. */
 uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg);
+/* A VRAM read of the CPU or the OAM DMA at addr, $8000-$9FFF, in the
+ * CPU's bank, not locked (ppu.c). */
+uint8_t gb_ppu_vram_bus_read(gb_core_t *gb, uint16_t addr);
 void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value);
 #ifdef GB_HACKS
 /* HACK: (docs/HACKS.md, H1) whether clearing LCDC.1 now lands with the
