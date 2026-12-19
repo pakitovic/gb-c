@@ -136,6 +136,9 @@ set_tests_properties(test_cgb_mode3 PROPERTIES LABELS "phase15;core")
 gb_add_test(test_hdma unit/test_hdma.c)
 target_include_directories(test_hdma PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 set_tests_properties(test_hdma PROPERTIES LABELS "phase15;core")
+gb_add_test(test_hdma_hblank unit/test_hdma_hblank.c)
+target_include_directories(test_hdma_hblank PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_hdma_hblank PROPERTIES LABELS "phase15;core")
 
 # MBC2 on the cartridge unit (docs/research/phase-7.md, M1, D12).
 gb_add_test(test_mbc2 unit/test_mbc2.c)

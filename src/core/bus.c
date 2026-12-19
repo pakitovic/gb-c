@@ -807,6 +807,8 @@ void gb_cpu_cycle_write(gb_cpu *cpu, uint16_t addr, uint8_t value)
  * here needs the PPU caught up. */
 void gb_cpu_cycle_no_access(gb_cpu *cpu)
 {
+    if (cpu->halted) /* HALT's first M-cycle, the one run here (dma.c) */
+        gb_hdma_halted(core_of(cpu));
     m_cycle(core_of(cpu));
 }
 
@@ -915,6 +917,7 @@ void gb_cpu_woken(gb_cpu *cpu)
     gb_core_t *gb = core_of(cpu);
 
     gb_bus_sync(gb);
+    gb_hdma_woken(gb);
     gb->dma_bus_tick = gb->ppu_tick; /* outside any advance */
     gb_dma_advance(gb, 4u);
 }

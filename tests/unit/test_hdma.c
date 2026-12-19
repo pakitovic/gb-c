@@ -5,7 +5,7 @@
  * read_high_memory() and write_high_memory() (:676-678, :1703-1743) and
  * the transfer's GB_hdma_run() (:1919-1983), which GB_cpu_run() calls
  * after an opcode's fetch (sm83_cpu.c:1704-1706). The HBlank transfer's
- * blocks are step 10's.
+ * blocks are in test_hdma_hblank.c.
  *
  * Each case starts a CGB-E from the boot ROM's handoff on a cartridge
  * whose code at $0100 is LDH ($55),A; NOP; JR -2, at line 144 or 148, in
@@ -197,9 +197,9 @@ static void test_destination_wraps(gbt_ctx *t)
 }
 
 /* HDMA5 with bit 7 set arms an HBlank transfer: it reads bit 7 clear and
- * the blocks left minus one, and runs nothing after the next fetch; bit 7
- * clear then cancels it, reading $80 (memory.c:1731-1742). Its blocks
- * are step 10's. */
+ * the blocks left minus one, and in VBlank runs nothing after the next
+ * fetch; bit 7 clear then cancels it, reading $80 (memory.c:1731-1742).
+ * Its blocks are in test_hdma_hblank.c. */
 static void test_hblank_register(gbt_ctx *t)
 {
     bench *b = bench_new(GB_MODEL_CGB_E, 0x80u);
