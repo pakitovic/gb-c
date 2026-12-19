@@ -121,7 +121,7 @@ ok "the deal of a list does not depend on its order" same \
 # The committed list: names and whole seconds, longest first.
 weights="$here/../ci-test-weights.txt"
 ok "the committed weights are well formed" same \
-    "$(grep -v '^#' "$weights" | grep -cvE '^[a-z0-9_.@-]+ [0-9]+$' \
+    "$(grep -v '^#' "$weights" | grep -cvE '^[a-z0-9_.@+-]+ [0-9]+$' \
         || true)" 0
 ok "the committed weights name each test once" same \
     "$(grep -v '^#' "$weights" | cut -d' ' -f1 | sort | uniq -d | wc -l)" 0
