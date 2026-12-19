@@ -90,6 +90,14 @@ static void walk_cgb_line(walker *w, gb_ppu *p)
     hblank = walk_u16(w, &p->hblank_dot);
     gb_state_need(
         w, hblank == 0u || (p->mode == 0u && hblank > 84u && hblank <= p->dot));
+    /* Step 7: the row the fetcher keeps, and two flags; the one a WY
+     * check leaves is cleared by mode 3's next dot, so it is up only
+     * while pixels leave (ppu.c, gb_ppu_advance). */
+    gb_state_u8(w, &p->fetch_row);
+    gb_state_u8(w, &p->sel_data);
+    gb_state_need(w, gb_state_u8(w, &p->tile_sel_glitch) <= 1u);
+    gb_state_need(w, gb_state_u8(w, &p->wy_just_checked)
+                         <= (p->drawing == 1u ? 1u : 0u));
 }
 
 /* A general transfer runs inside the step its fetch starts (dma.c), so
@@ -131,6 +139,8 @@ void gb_state_walk_cgb(walker *w, gb_core_t *gb)
             p->obj_fifo_pal1 = p->obj_fifo_pal2 = 0u;
             p->obj_fifo_head = 0u;
             p->wx_glitch = p->fractional = 0u;
+            p->fetch_row = p->tile_sel_glitch = p->wy_just_checked = 0u;
+            p->sel_data = 0u;
             p->hblank_dot = 0u;
         }
         return;

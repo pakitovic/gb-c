@@ -273,8 +273,6 @@
 # failing now on a verdict or a timeout, never on a crash or a usage
 # error (checked when they were listed):
 #
-#   - the picture: the palettes and the CGB's attributes (step 4), then
-#     the writes in mode 3 (step 7);
 #   - the CGB's line, STAT, LY and the locks (step 6);
 #   - STOP in mode 3 (step 8);
 #   - HDMA and the general transfer (step 10);
@@ -316,22 +314,18 @@
 # vram-read-cgbBCE and stat-int-dmgC-cgbBCE) write KEY1 and run STOP to
 # repeat their checks in double speed: SameBoy runs on, gb-c's CPU stops,
 # so they wait for step 12 and are listed with it.
+#
+# The seventh step, a CGB's writes in mode 3 in single speed
+# (docs/research/phase-15.md, step 7), made the fourteen left of the
+# picture pass: AGE's m3-bg-bgp-ncmE, the palettes landing whole two
+# clocks early; daid's ppu_scanline_bgp and Mealybug's m3_bgp_change and
+# _sprites, the same; Mealybug's m3_lcdc_bg_en_change, _bg_map_change,
+# _obj_en_change and its variant, _obj_size_change and _win_map_change,
+# LCDC landing as the cycle starts; m3_scx_high_5_bits and m3_scy_change,
+# SCX and SCY landing there too, with the row the fetcher keeps; and
+# AGE's m3-bg-lcdc-cgbBCE and -nocgb-ncmBCE, LCDC.4 changed on the clock
+# of a tile data read.
 set(GB_ROM_PENDING
-  # The picture (steps 4 and 7).
-  age-m3-bg-bgp-ncme
-  age-m3-bg-lcdc-cgbbce
-  age-m3-bg-lcdc-nocgb-ncmbce
-  daid-ppu-scanline-bgp@cgb-e
-  mealybug-ppu-m3-bgp-change-sprites@cgb-e
-  mealybug-ppu-m3-bgp-change@cgb-e
-  mealybug-ppu-m3-lcdc-bg-en-change@cgb-e
-  mealybug-ppu-m3-lcdc-bg-map-change@cgb-e
-  mealybug-ppu-m3-lcdc-obj-en-change-variant@cgb-e
-  mealybug-ppu-m3-lcdc-obj-en-change@cgb-e
-  mealybug-ppu-m3-lcdc-obj-size-change@cgb-e
-  mealybug-ppu-m3-lcdc-win-map-change@cgb-e
-  mealybug-ppu-m3-scx-high-5-bits@cgb-e
-  mealybug-ppu-m3-scy-change@cgb-e
   # The CGB's line in double speed: each passes its single-speed half
   # and then switches speed (step 6 for the line, step 12 for the switch).
   age-lcd-align-ly-cgbe
