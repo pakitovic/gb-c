@@ -55,7 +55,8 @@
 # native Linux ones into a job per preset, see below). Each of the other
 # jobs builds and tests several CMake presets one
 # after another instead of adding matrix axes, so C17 and C11 are both
-# covered on every target without multiplying the number of jobs:
+# covered on every target without multiplying the number of jobs (the
+# native Linux jobs build dev-c11 and test only dev, see below):
 #
 #   Target                      Model            Presets
 #   Linux x86-64 GCC            LE LP64  signed  dev, dev-c11, asan-ubsan, release
@@ -129,6 +130,10 @@
 # passing, twice. dev, dev-c11 and release are therefore a job each
 # (maintainer's decision, 2026-12-13), five jobs a compiler, in every run
 # of the full tier, so the nightly run's longest native job is one preset.
+# dev-c11 is the same language as dev (AGENTS.md, rule 1), so running its
+# tests repeated dev's verdicts at 5 to 6 minutes a job (run 50420744812):
+# it is now built in the dev job and runs no tests, as in the fast tier,
+# four jobs a compiler (maintainer's decision, 2026-12-19).
 # Every other test of
 # the preset still runs in both jobs, and a job whose SameBoy fetch failed
 # stops instead of counting its half as skipped. The macOS job,

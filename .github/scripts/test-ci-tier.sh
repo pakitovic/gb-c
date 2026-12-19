@@ -140,14 +140,29 @@ expect "no full job tests the sanitizers and the plain presets at once" \
 expect "a native Linux job of the full tier tests one preset" \
     'all(.[] | select((.tiers | index("full")) and .os == "ubuntu-24.04"
                       and (.cross | not));
-         .presets | split(" ") | length == 1)'
-expect "both Linux compilers test every plain preset in the full tier" \
+         (.presets | split(" ")) - ((.build_only // "") | split(" "))
+         | length == 1)'
+# dev-c11 is the same language as dev (AGENTS.md, rule 1), so in the full
+# tier it is built beside dev and runs no tests, as in the fast tier
+# (maintainer's decision, 2026-12-19).
+expect "both Linux compilers test dev and release in the full tier" \
     '[.[] | select((.tiers | index("full")) and .os == "ubuntu-24.04"
-                   and (.cross | not) and (.build_only | not))
-      | {cc, presets}] as $j
-     | all(("gcc", "clang") as $cc | ("dev", "dev-c11", "release") as $p
+                   and (.cross | not))
+      | {cc, tested: ((.presets | split(" "))
+                      - ((.build_only // "") | split(" ")))}] as $j
+     | all(("gcc", "clang") as $cc | ("dev", "release") as $p
            | [$cc, $p];
-           . as [$cc, $p] | any($j[]; .cc == $cc and .presets == $p))'
+           . as [$cc, $p] | any($j[]; .cc == $cc and .tested == [$p]))'
+expect "both Linux compilers build dev-c11 without testing it" \
+    '[.[] | select((.tiers | index("full")) and .os == "ubuntu-24.04"
+                   and (.cross | not))] as $j
+     | all("gcc", "clang"; . as $cc
+           | any($j[]; .cc == $cc
+                       and ((.build_only // "") | split(" ")
+                            | index("dev-c11"))))
+       and all($j[]; ((.presets | split(" ")) | index("dev-c11")) as $i
+                     | $i == null or ((.build_only // "") | split(" ")
+                                      | index("dev-c11")) != null)'
 # The jobs of a compiler share an SDL cache, which the first to finish
 # saves: one that builds no Debug SDL must not save it for the others.
 expect "a Linux job that builds only Release SDL has a cache of its own" \
