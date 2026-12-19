@@ -239,6 +239,7 @@ void gb_cpu_div_reset(gb_cpu *cpu, unsigned held)
 
     /* The APU counts nothing while stopped (timing.c:299-305): what it is
      * owed runs now, so its clock starts again with the counter. */
+    gb_ppu_stop(gb);
     gb_apu_run(gb);
     gb_timer_write(gb, 0x04u, 0x00u);
     gb->timer.held = (uint8_t)held;
