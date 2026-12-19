@@ -1945,7 +1945,9 @@ built, as no DMG test shows it.
 above), WRAM off the external bus, and the CPU's and the DMA's VRAM
 reads on the dot after mode 3. `test_ppu`: the halted scan
 selecting on the CGB-E, the scan's early read, the VRAM read crossing a
-DMA (the held address, the phase, `VBK`), and the read after mode 3.
+DMA (the held address, the phase, `VBK`), the same with the CPU halted
+(nothing held, the two ANDed, the byte to `oam[dest]`), a held clash
+keeping the PPU's bank, and the read after mode 3.
 `test_state`: the new fields, their ranges refused. docboy's `dma`
 family, 41 ROMs SameBoy's CGB-E passes whole, is registered here as gate
 tests: 9 failed before the step, all pass. Mooneye's `oam_dma/*` pass on
@@ -1980,7 +1982,22 @@ line 64) and turns red on any other.
 
 **Differences from SameBoy.** Kind (a): none new. Kind (b): the HRAM
 left by the boot ROM missing from the handoff without one (above); the
-open question.
+open question; and, until steps 16 to 18 give each model its branch,
+three of the CGB-E's rules that `gb_is_cgb` gives the CGB-0 to D too,
+whose Mooneye `oam_dma/*` tests already run (review of PR #275, S1):
+
+- a write the DMA takes below `$A000` lands; on the CGB-0 to D it is
+  lost after the clear (`memory.c:1867`, `model < GB_MODEL_CGB_E`);
+- the halted scan selects objects; the CGB-0 to D select none
+  (`display.c:621-623`);
+- the read on the dot after mode 3 takes the E's branches; the CGB-C
+  family reads `$00` for an address with bit 12 set, and the D does not
+  latch (`memory.c:318-331`).
+
+**For steps 12 and 13.** `gb_ppu_vram_bus_read` has no double speed
+guard yet: SameBoy's case runs in single speed alone
+(`!gb->cgb_double_speed`, `memory.c:316`), and step 12, which adds the
+switch, adds the guard with a test (review of PR #275, N2).
 
 **Budgets after the step:** the PPU 2,582 of 4,000; the DMA 440 of 600;
 the bus 990 of 1,000; `state_cgb.c` and `state.h` 223 of 300; `state.c`

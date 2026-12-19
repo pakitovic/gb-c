@@ -2935,6 +2935,76 @@ static void test_cgb_vram_reads_cross_a_dma_from_vram(gbt_ctx *t)
     bench_free(b);
 }
 
+/* The same with the CPU halted, the transfer frozen: the DMA's address is
+ * src itself, the two are ANDed whatever the DMA's phase, nothing is held
+ * (dma_ppu_vram_conflict needs a running CPU), and the byte goes to
+ * oam[dest] (vram_read, display.c:834-857). Bank 0 holds $A5/$A6 at
+ * $0000/$0001 and bank 1 $3C/$3D; $0400 and $0401, which only an OR or
+ * the DMA's address alone would reach from the map at $1800, hold $96
+ * and $69 in both. */
+static void test_cgb_halted_vram_reads_cross_a_dma(gbt_ctx *t)
+{
+    bench *b = bench_new_model(GB_MODEL_CGB_E);
+    uint8_t got;
+
+    lcd_off_and_clear(b);
+    b->gb->vram[0x0000] = 0xA5u;
+    b->gb->vram[0x0001] = 0xA6u;
+    b->gb->vram[0x2000] = 0x3Cu;
+    b->gb->vram[0x2001] = 0x3Du;
+    b->gb->vram[0x0400] = b->gb->vram[0x2400] = 0x96u;
+    b->gb->vram[0x0401] = b->gb->vram[0x2401] = 0x69u;
+    b->gb->cgb.vram_bank = 1u;
+    draw_at(b, TILES_8000 | BG_ON, 8u, 40u);
+    dma_freeze(b, 0x10u, 0x8401u);
+    b->gb->dma.phase = 2u;
+    b->gb->oam[0x0F] = 0xEEu;
+    b->gb->oam[0x10] = 0xEEu;
+    b->gb->cpu.halted = 1u;
+    while (mode(b) != 3u)
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
+    run_mode3(b);
+    b->gb->cpu.halted = 0u;
+    got = b->gb->oam[0x10];
+    GBT_CHECK(t, b->gb->dma.ppu_clash == 0u);
+    GBT_CHECK(t, b->gb->oam[0x0F] == 0xEEu);
+    GBT_CHECK(t, got == 0x3Cu || got == 0x3Du); /* ANDed, VBK's bank */
+    dma_idle(b);
+    b->gb->cgb.vram_bank = 0u;
+    bench_free(b);
+}
+
+/* A held clash keeps the PPU's own bank: the attribute read, in bank 1,
+ * reads $2400 and the tile index, in bank 0, $0400 (vram_read, display.c:
+ * 838-841). Attributes $69 pick palette 1, $96 would pick palette 6;
+ * palette p's colour c is p * 4 + c + 1. */
+static void test_cgb_held_clash_keeps_the_ppu_bank(gbt_ctx *t)
+{
+    bench *b = bench_new_model(GB_MODEL_CGB_E);
+    unsigned i, x;
+    int ok = 1;
+
+    lcd_off_and_clear(b);
+    b->gb->vram[0x0400] = 0x96u;
+    b->gb->vram[0x2400] = 0x69u;
+    for (i = 0; i < 32u; i++) {
+        b->gb->ppu.bg_palettes[2u * i] = (uint8_t)(i + 1u);
+        b->gb->ppu.bg_palettes[2u * i + 1u] = 0x00u;
+    }
+    draw_at(b, TILES_8000 | BG_ON, 8u, 40u);
+    dma_freeze(b, 0x10u, 0x8401u);
+    b->gb->dma.ppu_clash = 1u;
+    b->gb->dma.ppu_clash_addr = 0x0400u;
+    while (mode(b) != 3u)
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
+    run_mode3(b);
+    for (x = 8u; x < GB_SCREEN_WIDTH; x++)
+        ok &= pixel(b, x, 8u) >= 5u && pixel(b, x, 8u) <= 8u;
+    GBT_CHECK(t, ok);
+    dma_idle(b);
+    bench_free(b);
+}
+
 /* A CGB's VRAM read on the dot after mode 3 (SameBoy read_vram,
  * memory.c:307-336, display_state 22): an address with bit 12 set reads
  * the fetcher's last map entry, one without its last tile data address
@@ -3517,6 +3587,10 @@ int main(void)
         {"VRAM reads cross a DMA from VRAM",
          test_vram_reads_cross_a_dma_from_vram},
         {"CGB VRAM read after mode 3", test_cgb_vram_read_after_mode_3},
+        {"CGB halted VRAM reads cross a DMA",
+         test_cgb_halted_vram_reads_cross_a_dma},
+        {"CGB held clash keeps the PPU's bank",
+         test_cgb_held_clash_keeps_the_ppu_bank},
         {"DMA lines not batched", test_dma_lines_not_batched},
         {"DMA runs after the PPU each M-cycle",
          test_dma_runs_after_the_ppu_each_m_cycle},

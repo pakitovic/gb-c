@@ -160,7 +160,8 @@ typedef struct gb_ppu {
     uint8_t stop_blocked;
     /* A CGB's VRAM read on the dot after mode 3 (step 9; ppu.c,
      * gb_ppu_vram_bus_read): the fetcher's last map entry and tile data
-     * addresses, offsets into VRAM, the data's with its bank (SameBoy's
+     * addresses, offsets into VRAM, the data's with its bank as SameBoy's
+     * last_tile_data_address has it, though no read sees the bank (SameBoy's
      * last_tile_index_address and last_tile_data_address), and the last
      * byte the CPU's or the DMA's VRAM read gave (cpu_vram_bus). */
     uint16_t index_addr, data_addr;
