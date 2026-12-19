@@ -1404,6 +1404,17 @@ static void test_cgb_state(gbt_ctx *t)
     memcpy(bad, s, size); /* no pixel leaves 2,000 NOPs in: line 153 */
     bad[find(&l, "ppu", "wy_just_checked")->offset] = 1u;
     check_refused(t, cgb, bad, size);
+    {
+        /* Refused by the state's line 153, not the core's line: a core
+         * drawing pixels refuses it too (state.h, walker). */
+        uint8_t *now = save(cgb);
+
+        while (cgb->gb->ppu.drawing != 1u)
+            steps(cgb, 1u);
+        check_refused(t, cgb, bad, size);
+        GBT_CHECK(t, gb_load_state(cgb->gb, now, size) == GB_OK);
+        free(now);
+    }
     memcpy(bad, s, size); /* 456 is $01C8 */
     bad[find(&l, "ppu", "hblank_dot")->offset] = 0xC8u;
     bad[find(&l, "ppu", "hblank_dot")->offset + 1u] = 0x01u;
@@ -1436,6 +1447,10 @@ static void test_cgb_state(gbt_ctx *t)
         bad[h->offset] = (uint8_t)((p->dot + 1u) & 0xFFu);
         bad[h->offset + 1u] = (uint8_t)((p->dot + 1u) >> 8);
         check_refused(t, cgb, bad, size);
+        /* Checked against the state's mode and dot, not the core's: a
+         * core gone on to mode 2 takes it (state.h, walker). */
+        while (p->mode == 0u)
+            steps(cgb, 1u);
         GBT_CHECK(t, gb_load_state(cgb->gb, m, size) == GB_OK);
         free(m);
     }

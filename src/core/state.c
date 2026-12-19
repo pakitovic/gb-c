@@ -252,8 +252,8 @@ static void walk_ppu(walker *w, gb_ppu *p, int sgb)
     u8(w, &p->wy);
     u8(w, &p->wx);
     need(w, (line = u8(w, &p->line)) <= 153u);
-    need(w, (dot = u16(w, &p->dot)) <= 456u);
-    need(w, u8(w, &p->mode) <= 3u);
+    need(w, (w->dot = dot = u16(w, &p->dot)) <= 456u);
+    need(w, (w->mode = u8(w, &p->mode)) <= 3u);
     u8(w, &p->first_line);
     u8(w, &p->ly_cmp);
     u8(w, &p->ly_cmp_valid);
@@ -287,7 +287,7 @@ static void walk_ppu(walker *w, gb_ppu *p, int sgb)
     u8(w, &p->insert_pixel);
     u8(w, &p->no_insertion_glitch);
     u8(w, &p->wx_just_changed);
-    drawing = u8(w, &p->drawing);
+    w->drawing = drawing = u8(w, &p->drawing);
     need(w, drawing <= 2u && (drawing != 1u || line < 144u));
     x_pos = u8(w, &p->x_pos);
     need(w, (lcd_x = u8(w, &p->lcd_x)) <= GB_SCREEN_WIDTH);
@@ -554,7 +554,7 @@ static void walk(walker *w, gb_core_t *gb)
  * one walk serve both directions. */
 size_t gb_state_size(const gb_core_t *gb)
 {
-    walker w = {NULL, NULL, 0u, SIZE_MAX, 1u, 0u};
+    walker w = {NULL, NULL, 0u, SIZE_MAX, 1u, 0u, 0u, 0u, 0u};
 
     if (gb == NULL)
         return 0u;
@@ -564,7 +564,7 @@ size_t gb_state_size(const gb_core_t *gb)
 
 gb_status gb_save_state(const gb_core_t *gb, uint8_t *buffer, size_t size)
 {
-    walker w = {NULL, NULL, 0u, 0u, 1u, 0u};
+    walker w = {NULL, NULL, 0u, 0u, 1u, 0u, 0u, 0u, 0u};
 
     if (gb == NULL || buffer == NULL || size < gb_state_size(gb))
         return GB_ERR_INVALID_ARGUMENT;
@@ -577,7 +577,7 @@ gb_status gb_save_state(const gb_core_t *gb, uint8_t *buffer, size_t size)
 /* Two passes over one walk (M4): the first refuses, the second stores. */
 gb_status gb_load_state(gb_core_t *gb, const uint8_t *buffer, size_t size)
 {
-    walker w = {NULL, NULL, 0u, 0u, 1u, 0u};
+    walker w = {NULL, NULL, 0u, 0u, 1u, 0u, 0u, 0u, 0u};
 
     if (gb == NULL || buffer == NULL)
         return GB_ERR_INVALID_ARGUMENT;
