@@ -224,8 +224,13 @@
 # those weights were taken have none, so they are dealt blind to their
 # cost, and one shard of s390x and one of ARM took 51 minutes on a push
 # to main (run 49914289750) and passed 90 at night. The night's limit is
-# now 120 (see the job); taking the weights again is what gives the room
-# back.
+# now 120 (see the job), and the weights were taken again from the
+# nightly run 50270385735 (2026-12-19). That run's five s390x shards
+# ran 9,128, 18,602, 9,832, 9,263 and 7,587 s of tests, summed over
+# their three presets; its tests dealt again with the new list come to
+# between 10,553 and 11,154 s a shard, a simulation that deals them as
+# one list. A weight is one run's seconds, and a test's time moves with
+# what runs beside it, so the list only needs to be roughly right.
 #
 # The SDL3 player (src/frontends/sdl3/sdl/, the executable gb-c) is built
 # in every preset of the native jobs, Linux, macOS and Windows
