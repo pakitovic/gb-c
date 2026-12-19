@@ -144,12 +144,116 @@ static const uint8_t frames_code[] = {
     0x18, 0xFE,             /* JR -2 */
 };
 
+/* --- stop-cgb-mode0, -mode2, -mode3 ---------------------------------------
+ *
+ * A CGB ROM (docs/research/phase-15.md, step 8): with the LCD off it
+ * clears the map and its attributes, makes tile 1 colour 3 and puts one
+ * object of it on line 60, X 80; background palette 0 white, 7 red and
+ * object palette 0 green. Then, over and over: about three frames awake,
+ * wait for STAT to read the ROM's mode, STOP, wait for A's release.
+ * Each wake of the script lands somewhere in a line, so the frames show
+ * what the PPU drew in STOP mode and right after it: black where it could
+ * not read the palettes, VRAM read as $FF (tile colour 3, palette 7)
+ * where it fetched in STOP, and the object only where it could read OAM
+ * (SameBoy enter_stop_mode, sm83_cpu.c:356-367). */
+static const uint8_t cgb_setup[] = {
+    0xF3,                   /* DI */
+    0x31, 0xFE, 0xDF,       /* LD SP,$DFFE */
+    0xAF, 0xE0, 0x40,       /* XOR A; LDH (LCDC),A: the LCD off */
+    0x3E, 0x01, 0xE0, 0x4F, /* LD A,1; LDH (VBK),A */
+    0xCD, 0x00, 0x02,       /* CALL $0200: clear the attributes */
+    0xAF, 0xE0, 0x4F,       /* XOR A; LDH (VBK),A */
+    0xCD, 0x00, 0x02,       /* CALL $0200: clear the map */
+    0x21, 0x00, 0x80,       /* LD HL,$8000 */
+    0x0E, 0x10,             /* LD C,16 */
+    0xAF, 0x22, 0x0D,       /* XOR A; LD (HL+),A; DEC C */
+    0x20, 0xFB,             /* JR NZ,-5: tile 0 colour 0 */
+    0x0E, 0x10,             /* LD C,16 */
+    0x3E, 0xFF, 0x22, 0x0D, /* LD A,$FF; LD (HL+),A; DEC C */
+    0x20, 0xFA,             /* JR NZ,-6: tile 1 colour 3 */
+    0x21, 0x00, 0xFE,       /* LD HL,$FE00 */
+    0x0E, 0xA0,             /* LD C,$A0 */
+    0xAF, 0x22, 0x0D,       /* XOR A; LD (HL+),A; DEC C */
+    0x20, 0xFB,             /* JR NZ,-5: OAM clear */
+    0x21, 0x00, 0xFE,       /* LD HL,$FE00 */
+    0x3E, 0x4C, 0x22,       /* LD A,76; LD (HL+),A: Y, line 60 */
+    0x3E, 0x58, 0x22,       /* LD A,88; LD (HL+),A: X, 80 */
+    0x3E, 0x01, 0x22,       /* LD A,1; LD (HL+),A: tile 1 */
+    0x3E, 0x80, 0xE0, 0x68, /* LD A,$80; LDH (BCPS),A */
+    0x0E, 0x04,             /* LD C,4 */
+    0x3E, 0xFF, 0xE0, 0x69, /* LD A,$FF; LDH (BCPD),A */
+    0x3E, 0x7F, 0xE0, 0x69, /* LD A,$7F; LDH (BCPD),A */
+    0x0D, 0x20, 0xF5,       /* DEC C; JR NZ,-11: palette 0 white */
+    0x3E, 0xB8, 0xE0, 0x68, /* LD A,$B8; LDH (BCPS),A */
+    0x0E, 0x04,             /* LD C,4 */
+    0x3E, 0x1F, 0xE0, 0x69, /* LD A,$1F; LDH (BCPD),A */
+    0xAF, 0xE0, 0x69,       /* XOR A; LDH (BCPD),A */
+    0x0D, 0x20, 0xF6,       /* DEC C; JR NZ,-10: palette 7 red */
+    0x3E, 0x80, 0xE0, 0x6A, /* LD A,$80; LDH (OCPS),A */
+    0x0E, 0x04,             /* LD C,4 */
+    0x3E, 0xE0, 0xE0, 0x6B, /* LD A,$E0; LDH (OCPD),A */
+    0x3E, 0x03, 0xE0, 0x6B, /* LD A,$03; LDH (OCPD),A */
+    0x0D, 0x20, 0xF5,       /* DEC C; JR NZ,-11: object palette 0 green */
+    0x3E, 0x10, 0xE0, 0x00, /* LD A,$10; LDH (JOYP),A: the buttons */
+    0x3E, 0x93, 0xE0, 0x40, /* LD A,$93; LDH (LCDC),A: on, $8000, OBJ */
+};
+
+/* The loop; byte 13 is the mode, and the JP at its end goes back to it.
+ * The wait comes first, so the first STOP is not in the frame the LCD
+ * turned on in, which SameBoy does not show (display.c:211-218). */
+static const uint8_t cgb_loop[] = {
+    0x01, 0x00, 0x20,       /* LD BC,$2000 */
+    0x0B, 0x78, 0xB1,       /* DEC BC; LD A,B; OR C */
+    0x20, 0xFB,             /* JR NZ,-5: about three frames */
+    0xF0, 0x41, 0xE6, 0x03, /* LDH A,(STAT); AND 3 */
+    0xFE, 0x00, 0x20, 0xF8, /* CP mode; JR NZ,-8 */
+    0x10, 0x00,             /* STOP */
+    0xF0, 0x00, 0xE6, 0x01, /* LDH A,(JOYP); AND $01 */
+    0x28, 0xFA,             /* JR Z,-6: until A is released */
+};
+
+/* At $0200: 1,024 zeros from $9800, in the bank VBK selects. */
+static const uint8_t cgb_clear[] = {
+    0x21, 0x00, 0x98,       /* LD HL,$9800 */
+    0x01, 0x00, 0x04,       /* LD BC,$0400 */
+    0xAF, 0x22, 0x0B,       /* XOR A; LD (HL+),A; DEC BC */
+    0x78, 0xB1, 0x20, 0xF9, /* LD A,B; OR C; JR NZ,-7 */
+    0xC9,                   /* RET */
+};
+
+static void make_cgb_rom(uint8_t *rom, uint8_t mode)
+{
+    size_t at = emit(rom, 0x0150u, cgb_setup, sizeof cgb_setup);
+    size_t loop = at;
+
+    at = emit(rom, at, cgb_loop, sizeof cgb_loop);
+    rom[loop + 13u] = mode;
+    rom[at++] = 0xC3; /* JP loop */
+    rom[at++] = (uint8_t)(loop & 0xFFu);
+    rom[at] = (uint8_t)(loop >> 8);
+    emit(rom, 0x0200u, cgb_clear, sizeof cgb_clear);
+    rom[0x0143u] = 0x80u; /* CGB mode */
+}
+
 /* clang-format on */
 
 int gbsc_make_stop_rom(uint8_t *rom, const char *name)
 {
     static const uint8_t entry[] = {0x00, 0xC3, 0x50, 0x01}; /* JP $0150 */
 
+    static const char *const cgb[] = {"stop-cgb-mode0", "stop-cgb-mode2",
+                                      "stop-cgb-mode3"};
+    unsigned i;
+
+    for (i = 0; i < 3u; i++) {
+        if (strcmp(name, cgb[i]) == 0) {
+            memset(rom, 0x00, GBSC_ROM_SIZE);
+            memcpy(rom + 0x0100u, entry, sizeof entry);
+            make_cgb_rom(rom, (uint8_t)(i == 0u ? 0u : i + 1u));
+            gbsc_rom_finish(rom, "GB-C STOP CGB");
+            return 0;
+        }
+    }
     if (strcmp(name, "stop-wake") != 0 && strcmp(name, "stop-halt-dma") != 0
         && strcmp(name, "stop-frames") != 0)
         return -1;
