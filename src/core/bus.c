@@ -568,7 +568,7 @@ static int is_sgb(const gb_core_t *gb)
 /* The T-cycles before its M-cycle at which a write to addr lands. */
 static unsigned lands_early(const gb_core_t *gb, uint16_t addr)
 {
-    if (gb_is_cgb(gb))
+    if (gb_is_cgb(gb)) /* the D and E; 1 on the C's family, step 17's */
         return addr >= 0xFF47u && addr <= 0xFF49u ? 2u : 0u;
     switch (addr) {
     case 0xFF40u:

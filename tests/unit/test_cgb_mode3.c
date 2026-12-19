@@ -563,6 +563,85 @@ static void test_wy_check_phase(gbt_ctx *t)
     }
 }
 
+/* The flag is the pixels' loop's alone (display_state 21): a check that
+ * runs on the dot mode 3 ends, or on a dot of an object's fetch (states
+ * 20 and 39), leaves none, and the LCD turning off drops it
+ * (`wy_just_checked = false` as the display restarts, display.c:1647),
+ * so that a state saved there loads (review of PR #273, B1 and S1). */
+static void test_wy_flag_ends(gbt_ctx *t)
+{
+    bench *b = bench_new(0u, 0);
+    const gb_ppu *p = &b->gb->ppu;
+    size_t size = gb_state_size(b->gb);
+    uint8_t *state = malloc(size);
+    unsigned from, at_end = 0u, in_fetch = 0u, dropped = 0u;
+
+    if (state == NULL)
+        abort();
+    wr(b, SCX, 3u); /* mode 3 ends on a dot that is 3 modulo 4 */
+    for (from = 236u; from < 262u; from++) {
+        unsigned dot = wy_check_dot(b, from);
+
+        if (p->hblank_dot == dot) {
+            at_end++;
+            GBT_CHECK(t, p->drawing == 2u && p->wy_just_checked == 0u);
+        }
+    }
+    wr(b, SCX, 0u);
+    for (from = 120u; from < 128u; from++) {
+        wy_check_dot(b, from);
+        dropped += p->wy_just_checked;
+        wr(b, LCDC, 0x00u);
+        GBT_CHECK(t, p->wy_just_checked == 0u);
+        GBT_CHECK(t, gb_save_state(b->gb, state, size) == GB_OK
+                         && gb_load_state(b->gb, state, size) == GB_OK);
+    }
+    wr(b, 0xFE00u, LINE + 16u);
+    wr(b, 0xFE01u, 40u);
+    for (from = 110u; from < 140u; from++) {
+        wy_check_dot(b, from);
+        if (p->drawing == 1u && p->obj_step != 0u) { /* PPU_OBJ_NONE is 0 */
+            in_fetch++;
+            GBT_CHECK(t, p->wy_just_checked == 0u);
+        }
+    }
+    GBT_CHECK(t, at_end != 0u && in_fetch != 0u && dropped == 8u);
+    free(state);
+    bench_free(b);
+}
+
+/* An LCD turned off inside an object's fetch leaves no fetch: the line
+ * it was on is gone, and a state saved there loads (state.c refuses a
+ * fetch with no object selected). On any model, with LCDC.1 left set. */
+static void test_lcd_off_ends_object_fetch(gbt_ctx *t)
+{
+    unsigned m, dot, in_fetch = 0u;
+
+    for (m = 0; m < 2u; m++) {
+        bench *b = bench_new(m, 0);
+        const gb_ppu *p = &b->gb->ppu;
+        size_t size = gb_state_size(b->gb);
+        uint8_t *state = malloc(size);
+
+        if (state == NULL)
+            abort();
+        wr(b, 0xFE00u, LINE + 16u);
+        wr(b, 0xFE01u, 40u);
+        for (dot = 125u; dot < 140u; dot++) {
+            wr(b, LCDC, 0x93u);
+            run_to(b, LINE, dot);
+            in_fetch += p->obj_step != 0u ? 1u : 0u;
+            wr(b, LCDC, 0x13u);
+            GBT_CHECK(t, p->obj_step == 0u);
+            GBT_CHECK(t, gb_save_state(b->gb, state, size) == GB_OK
+                             && gb_load_state(b->gb, state, size) == GB_OK);
+        }
+        free(state);
+        bench_free(b);
+    }
+    GBT_CHECK(t, in_fetch >= 10u);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -576,6 +655,8 @@ int main(void)
         {"wx_write_matches", test_wx_write_matches},
         {"latch_at_line_end", test_latch_at_line_end},
         {"wy_check_phase", test_wy_check_phase},
+        {"wy_flag_ends", test_wy_flag_ends},
+        {"lcd_off_ends_object_fetch", test_lcd_off_ends_object_fetch},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

@@ -1678,7 +1678,11 @@ DMG. Measured: of the four phases, only this one leaves the
 `window-lcdc5` sweeps with no differing frame on the CGB-E. And a check
 that runs on a dot of mode 3 that looks for the window's start makes
 the next dot look for none (`wy_just_checked`, `:1554-1558`,
-`:1880-1882`); without the flag the same sweeps differ.
+`:1880-1882`); without the flag the same sweeps differ. The flag is
+the pixels' loop's: a check on the dot mode 3 ends or inside an
+object's fetch leaves none, and the LCD turning off drops it
+(`:1647`), which the first version missed, leaving a state saved there
+that the load refused (review of PR #273, B1).
 
 **`LCDC.4` changed on the clock of a tile data read.** The write raises
 a flag for its first clock (`tile_sel_glitch`). A read of tile data on
@@ -1702,10 +1706,15 @@ gb-c builds both, so the two AGE ROMs pass. **This is a difference from
 SameBoy, kind (b) towards the hardware reference:** the gate names
 AGE's `m3-*` pictures, the reference was taken on the model (`AGENTS.md`,
 "Other models"), and the case is a mechanism (a flag of one clock and a
-latch), not a table. It is put to the maintainer as a decision of this
-step; the synthetic comparison `objects-lcdc4` on the CGB-E is pinned
+latch), not a table. The maintainer decided it so (2026-12-19); the
+synthetic comparison `objects-lcdc4` on the CGB-E is pinned
 to the difference it makes against SameBoy (frame 191, line 72, 2
-pixels). That is the first frame after the boot ROM, so the comparison
+pixels). On the cleared case docboy differs from both: it reads again
+at the new address, where SameBoy, Mealybug's document and gb-c give
+the index. And SameBoy's double-speed path would give the latch for a
+tile from `$80` on as well (`data_for_tile_sel_glitch` with
+`last_tileset` clear), unlike docboy and this step: step 13 reads it.
+That is the first frame after the boot ROM, so the comparison
 says nothing of that ROM's later frames on the CGB-E: the two AGE
 pictures are what judge `LCDC.4` there. SameBoy does not apply
 the first case on a CGB-D (`:1005`); step 16's.
@@ -1738,14 +1747,22 @@ both tile sets. A CGB only, for the same reason as the latch.
   clears them. `tile_sel_glitch` is up only inside a write, so it is 0
   in every state a frontend can save. Kind (a).
 
-**The tests.** `tests/unit/test_cgb_mode3.c`, ten cases: each landing,
+**An LCD turned off inside an object's fetch.** Found while testing
+the above, and older than this step: the fetch's step outlived the
+line, with no object selected, and `state.c` refuses that state. A
+CGB reached it with any `LCDC` write that cleared bit 7, a DMG with
+one that left bit 1 set. The write now ends the fetch. Kind (a):
+nothing read the step before the next line reset it.
+
+**The tests.** `tests/unit/test_cgb_mode3.c`, twelve cases: each landing,
 found as the one clock at which a direct write gives the same line as
 the CPU's for a write cycle started on every dot of a sweep; the two
 `LCDC.4` reads, with tiles on both sides of `$80` and on a DMG; the
 last unsigned byte from tiles and from an object's two reads; the
 batched line's latches; the kept row; the comparator after a `WX`
-write; the latch at a line's end; and the `WY` check's dot and flag.
-Each mechanism was removed in turn (28 mutants) and a test turned red,
+write; the latch at a line's end; the `WY` check's dot and flag, and where the
+flag is not left; and the LCD turned off inside an object's fetch.
+Each mechanism was removed in turn (32 mutants) and a test turned red,
 but for one equivalent mutant: `gb_is_cgb()` in the `LCDC.4` flag's
 condition in `bus.c`, which a DMG's `LCDC` write never reaches.
 Fourteen pending tests pass: AGE's `m3-bg-bgp-ncmE`, `m3-bg-lcdc-cgbBCE`
@@ -1760,7 +1777,7 @@ the DMG-B's list are also compared on the CGB-E, in compatibility mode:
 the pinned `objects-lcdc4`. `cpu_instrs` stays pinned at the speed switch (step
 12).
 
-**Budgets after the step:** the PPU 2,457 of 4,000; the bus 991 of
+**Budgets after the step:** the PPU 2,464 of 4,000; the bus 991 of
 1,000; `state_cgb.c` and `state.h` 191 of 300; `state.c` 595 of 600.
 
 ## The notes' topics, one by one
@@ -1813,6 +1830,7 @@ the pinned `objects-lcdc4`. `cpu_instrs` stays pinned at the speed switch (step
 | 2026-12-16 | D5, D7, D8 and D9 confirmed as proposed; `state.h` counts in `state_cgb.c`'s row (maintainer; step 3) |
 | 2026-12-16 | A CGB's frame with the LCD off is white, `$7FFF`; the palettes start as SameBoy's; objects are fetched with `LCDC.1` clear from step 4 (maintainer; step 4, Q1-Q3) |
 | 2026-12-16 | The general transfer enters in step 5, HBlank transfers and the conflicts in step 10; with no boot ROM the handoff follows the time of the licensee check, not of the search of titles (maintainer; step 5, Q1-Q2) |
+| 2026-12-19 | The CGB-E follows AGE's `m3-bg-lcdc` pictures where SameBoy's single speed fails them: a set `LCDC.4` on the clock of a tile data read gives the last unsigned byte (maintainer; step 7) |
 
 ## Evidence
 

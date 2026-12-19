@@ -420,7 +420,11 @@ static unsigned fetch_y(const gb_ppu *p)
  * unsigned tile numbers from $8000; clear, signed ones from $9000 (Pan
  * Docs, "Tile Data"). LCDC.4 and the row are read at this dot, as on a
  * DMG (display.c:996-1012); a CGB's vertical flip reverses the rows
- * (:974-976). The bank is added as the byte is read (tile_bank). */
+ * (:974-976). The bank is added as the byte is read (tile_bank). A
+ * CGB-D and E keep the row read with the tile's index (fetch_row); the
+ * CGB-C's family reads it again like a DMG (`model > GB_MODEL_CGB_C`,
+ * :945-948), which step 17 gives a model check: gb_is_cgb() here gives
+ * the E's to every CGB. */
 static uint16_t tile_row_addr(const gb_core_t *gb)
 {
     const gb_ppu *p = &gb->ppu;
@@ -544,7 +548,8 @@ static void wx_glitch_update(gb_core_t *gb)
  * 272-296); docboy has the second (handle_bg_tile_data_sel_change_low_
  * glitch, last_unsigned_fetch_data, ppu.cpp); AGE's m3-bg-lcdc, verified
  * on the CGB-B, C and E, shows both in single speed
- * (docs/research/phase-15.md, step 7). */
+ * (docs/research/phase-15.md, step 7). SameBoy's CGB-D reads the byte
+ * and not the index (display.c:884-894): step 16's model check. */
 static uint8_t tile_data_read(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
@@ -2139,6 +2144,8 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
     p->window_y = 0xFFu;
     p->wx_triggered = 0u;
     p->wy_check_in = 0u;
+    p->wy_just_checked = 0u;    /* display.c:1647, as the display restarts */
+    p->obj_step = PPU_OBJ_NONE; /* no fetch outlives the line it was on */
     p->dot = 0u;
     p->hblank_dot = 0u;
     p->fractional = 0u;
