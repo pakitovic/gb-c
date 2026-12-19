@@ -490,15 +490,17 @@ static void fetcher_push(gb_core_t *gb)
 
 /* A CGB's fetcher reads no VRAM while the window comparator matches:
  * with LCDC.5 set, WY matched and WX = 0, while the first tile is thrown
- * away. The match is taken as each of the three reads sets its address;
+ * away, and on its last pixel if the line scrolled by a fraction of a
+ * tile. The match is taken as each of the three reads sets its address;
  * under it the map read keeps the tile and attributes the fetcher held,
- * and the row is pushed a dot later (SameBoy GB_update_wx_glitch and
- * cgb_wx_glitch, display.c:900-914, 954, 995, 1045-1052). So WX = 0
- * with SCX % 8 != 0 costs a CGB's mode 3 one dot, as AGE's
- * stat-mode-window shows on the CGB-B, C and E. SameBoy's other matches
- * (WX from 1 on, and WX = 0 on the first tile's last pixel), its update
- * on a write to WX and the planes it swaps under a match need a write
- * in mode 3 to show: step 7's. */
+ * each plane's read takes the other plane's byte, and the row is pushed
+ * a dot later (SameBoy GB_update_wx_glitch and cgb_wx_glitch,
+ * display.c:900-914, 954, 995-996, 1045-1052). So WX = 0 with SCX % 8
+ * != 0 costs a CGB's mode 3 one dot, as AGE's stat-mode-window shows on
+ * the CGB-B, C and E. SameBoy's match for WX from 1 on and its update
+ * on a write to WX need a write in mode 3 to show: step 7's. */
+static int object_fetching(const gb_ppu *p);
+
 static void wx_glitch_update(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
@@ -509,7 +511,9 @@ static void wx_glitch_update(gb_core_t *gb)
         p->wx_glitch = 0u;
     else
         p->wx_glitch =
-            (uint8_t)(p->wx == 0u && (uint8_t)(p->x_pos + 16u) <= 8u);
+            (uint8_t)(p->wx == 0u
+                      && ((uint8_t)(p->x_pos + 16u) <= 8u
+                          || (p->x_pos == (uint8_t)-7 && p->fractional)));
 }
 
 /* One dot of the background fetcher (SameBoy advance_fetcher_state_machine,
@@ -527,6 +531,9 @@ static void fetcher_step(gb_core_t *gb)
         wx_glitch_update(gb);
     switch (p->fetch_step) {
     case FETCH_MAP_ADDR: {
+        /* A CGB's map column is the tile of the pixel about to leave,
+         * one less, but while an object is fetched (display.c:943). */
+        unsigned late = gb_is_cgb(gb) && !object_fetching(p) ? 1u : 0u;
         unsigned map, x;
 
         if (!(p->lcdc & LCDC_WIN_ON))
@@ -538,7 +545,7 @@ static void fetcher_step(gb_core_t *gb)
             map = (p->lcdc & LCDC_BG_MAP) ? 0x1C00u : 0x1800u;
             x = (uint8_t)(p->x_pos + 16u) < 8u
                     ? p->scx >> 3
-                    : ((p->scx + p->x_pos + 8u) >> 3) & 0x1Fu;
+                    : ((p->scx + p->x_pos + 8u - late) >> 3) & 0x1Fu;
         }
         p->fetch_addr = (uint16_t)(map + x + (fetch_y(p) >> 3) * 32u);
         p->fetch_step++;
@@ -558,7 +565,9 @@ static void fetcher_step(gb_core_t *gb)
         p->fetch_step++;
         break;
     case FETCH_LOW_READ:
-        p->fetch_lo = vram_read(gb, p->fetch_addr + tile_bank(p));
+        p->fetch_lo = p->wx_glitch
+                          ? p->fetch_hi
+                          : vram_read(gb, p->fetch_addr + tile_bank(p));
         p->fetch_step++;
         break;
     case FETCH_HIGH_ADDR:
@@ -566,7 +575,9 @@ static void fetcher_step(gb_core_t *gb)
         p->fetch_step++;
         break;
     case FETCH_HIGH_READ: /* the push is tried on the same dot */
-        p->fetch_hi = vram_read(gb, p->fetch_addr + tile_bank(p));
+        p->fetch_hi = p->wx_glitch
+                          ? p->fetch_lo
+                          : vram_read(gb, p->fetch_addr + tile_bank(p));
         if (p->wx_triggered)
             p->window_tile_x = (uint8_t)((p->window_tile_x + 1u) & 0x1Fu);
         p->fetch_step = FETCH_PUSH;
@@ -958,6 +969,8 @@ static void pop_pixel(gb_core_t *gb)
         } else if (p->x_pos == (uint8_t)-9) {
             p->x_pos = (uint8_t)-16;
             return;
+        } else {
+            p->fractional = 1u; /* display.c:701-703 */
         }
     }
     p->window_fetching = 0u;
@@ -1168,6 +1181,7 @@ static void mode3_end(gb_core_t *gb)
     p->mode = 0u;
     p->drawing = 2u;
     p->hblank_dot = p->dot;
+    p->fractional = 0u;
     if (p->line == VISIBLE_LINES - 1u)
         p->window_y = 0xFFu;
     if (p->wy_triggered && (p->lcdc & LCDC_WIN_ON) && p->wx == 166u
@@ -2037,6 +2051,7 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
     p->wy_check_in = 0u;
     p->dot = 0u;
     p->hblank_dot = 0u;
+    p->fractional = 0u;
     p->drawing = 0u;
     p->batched = 0u;
     p->ly = 0u;

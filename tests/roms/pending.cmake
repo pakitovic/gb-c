@@ -305,12 +305,13 @@
 # HBlank transfer.
 #
 # The sixth step, the CGB's line in single speed (docs/research/
-# phase-15.md, step 6), made ten of them pass: AGE's ly-ncmE,
+# phase-15.md, step 6), made twelve of them pass: AGE's ly-ncmE,
 # oam-read-ncmE, oam-write-ncmBCE, vram-read-ncmBCE, stat-mode-cgbE and
 # -ncmE and stat-mode-window-cgbBCE and -ncmBCE, the locks, LY and STAT
 # dot by dot; Mooneye's vblank_stat_intr-C, a halted CGB sampling IF at
 # the start of its cycle; and Mealybug's m3_window_timing_wx_0 on the E,
-# the window comparator holding the fetcher. AGE's six other ROMs of the
+# the window comparator holding the fetcher; and AGE's m3-bg-scx-cgbBCE
+# and -nocgb-ncmBCE, a CGB's map column. AGE's six other ROMs of the
 # line (ly-cgbE, lcd-align-ly-cgbE, oam-read-cgbE, oam-write-cgbBCE,
 # vram-read-cgbBCE and stat-int-dmgC-cgbBCE) write KEY1 and run STOP to
 # repeat their checks in double speed: SameBoy runs on, gb-c's CPU stops,
@@ -320,8 +321,6 @@ set(GB_ROM_PENDING
   age-m3-bg-bgp-ncme
   age-m3-bg-lcdc-cgbbce
   age-m3-bg-lcdc-nocgb-ncmbce
-  age-m3-bg-scx-cgbbce
-  age-m3-bg-scx-nocgb-ncmbce
   daid-ppu-scanline-bgp@cgb-e
   mealybug-ppu-m3-bgp-change-sprites@cgb-e
   mealybug-ppu-m3-bgp-change@cgb-e

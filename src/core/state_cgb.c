@@ -78,12 +78,18 @@ static unsigned walk_u16(walker *w, uint16_t *p)
     return v;
 }
 
-/* Step 6: the window comparator's match, a flag, and the dot mode 0
- * began on, inside the line. */
+/* Step 6: the window comparator's match and the line's fractional
+ * scroll, flags, and the dot mode 0 began on: none before it, and in
+ * mode 0 a dot already passed, after mode 3's first (ppu.c, dot 84). */
 static void walk_cgb_line(walker *w, gb_ppu *p)
 {
+    unsigned hblank;
+
     gb_state_need(w, gb_state_u8(w, &p->wx_glitch) <= 1u);
-    gb_state_need(w, walk_u16(w, &p->hblank_dot) < GB_CLOCKS_PER_LINE);
+    gb_state_need(w, gb_state_u8(w, &p->fractional) <= 1u);
+    hblank = walk_u16(w, &p->hblank_dot);
+    gb_state_need(
+        w, hblank == 0u || (p->mode == 0u && hblank > 84u && hblank <= p->dot));
 }
 
 /* A general transfer runs inside the step its fetch starts (dma.c), so
@@ -124,7 +130,7 @@ void gb_state_walk_cgb(walker *w, gb_core_t *gb)
             p->fetch_attr = p->fifo_attr = 0u;
             p->obj_fifo_pal1 = p->obj_fifo_pal2 = 0u;
             p->obj_fifo_head = 0u;
-            p->wx_glitch = 0u;
+            p->wx_glitch = p->fractional = 0u;
             p->hblank_dot = 0u;
         }
         return;

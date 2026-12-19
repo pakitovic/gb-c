@@ -355,6 +355,45 @@ static void test_wx_glitch(gbt_ctx *t)
     }
 }
 
+/* How long the match holds on a line with WX 0, in dots, for each SCX %
+ * 8: it is taken again at each of the fetch's three address steps, so
+ * it ends inside a fetch, at the low or the high byte's (display.c:954,
+ * 995, 1045), and with a fraction in SCX it holds through the first
+ * tile's last pixel, position -7, as well (:909-910; review of PR #269,
+ * B1 and S1). */
+static void test_wx_glitch_span(gbt_ctx *t)
+{
+    static const uint8_t held[8] = {0u, 9u, 11u, 11u, 15u, 15u, 15u, 15u};
+    bench *b = bench_new(0u);
+    unsigned scx;
+
+    for (scx = 0; scx < 8u; scx++) {
+        unsigned n = 0u;
+
+        wr(b, LCDC, 0x00u);
+        wr(b, WY, 0u);
+        wr(b, WX, 0u);
+        wr(b, SCX, (uint8_t)scx);
+        wr(b, LCDC, 0xB1u);
+        run_to(b, 8u, 88u);
+        while (mode(b) == 3u) {
+            n += b->gb->ppu.wx_glitch;
+            dots(b, 1u);
+        }
+        GBT_CHECK(t, n == held[scx]);
+    }
+    wr(b, LCDC, 0xB1u); /* the fraction is the line's, and an LCD's on */
+    run_to(b, 8u, 110u);
+    GBT_CHECK(t, mode(b) == 3u && b->gb->ppu.fractional == 1u);
+    run_to_mode0(b);
+    GBT_CHECK(t, b->gb->ppu.fractional == 0u);
+    run_to(b, 9u, 110u);
+    GBT_CHECK(t, b->gb->ppu.fractional == 1u);
+    wr(b, LCDC, 0x00u);
+    GBT_CHECK(t, b->gb->ppu.fractional == 0u);
+    bench_free(b);
+}
+
 /* The WY comparison: a DMG compares WY with the line the LY comparator
  * sees, which is 0 for the last dots of line 153, and a single-speed
  * CGB with the line being drawn, still 153 there (wy_check,
@@ -478,6 +517,7 @@ int main(void)
         {"line_153", test_line_153},
         {"palette_lock", test_palette_lock},
         {"wx_glitch", test_wx_glitch},
+        {"wx_glitch_span", test_wx_glitch_span},
         {"wy_compares_the_line", test_wy_compares_the_line},
         {"halt_samples_if", test_halt_samples_if},
         {"write_landings", test_write_landings},
