@@ -289,6 +289,36 @@ foreach(rom IN ITEMS dma-ppu-rom dma-ppu-wram dma-ppu-vram dma-ppu-halt
     ${gb_sc_cgb_args})
 endforeach()
 
+# Step 10: the VRAM DMA on the CGB-E (docs/research/phase-15.md, step
+# 10, M10; tools/sameboy-compare/hdma_rom.c). Each ROM starts a transfer
+# once per frame, a delay swept one M-cycle at a time over 128, more than
+# a line, and reads HDMA5 and what was written to both VRAM banks back
+# into A: a general transfer in VBlank and across a visible line, an
+# HBlank transfer armed at every M-cycle, HALT entered and left at every
+# one with IME clear and set, an interrupt dispatched with the transfer
+# armed, the LCD turned off, and an OAM DMA with a general transfer
+# started on each of its first 128 M-cycles. The CGB-E boot ROM runs
+# about 1,146,000 instructions first, and no sweep's frame takes 1,000.
+# hdma-stop runs from the handoff under step 8's script, which wakes
+# its STOP 61 times, and ends asleep at the count noted.
+# Before this step hdma-hblank, the HALT ROMs, hdma-irq, hdma-lcd-off and
+# hdma-stop diverged on their first armed transfer and hdma-dma on its
+# first frame; the two general transfers alone agreed, as step 5 left
+# them. hdma-gdma-line and the HALT ROMs read nothing back: a byte
+# written while the PPU holds the VRAM bus is lost, where SameBoy's
+# CGB-E writes it elsewhere (the dossier's decision log, 2026-12-19).
+foreach(rom IN ITEMS hdma-gdma hdma-gdma-line hdma-hblank hdma-halt
+    hdma-halt-ime hdma-irq hdma-lcd-off hdma-dma)
+  gb_sc_cgb_test(cgb-e sameboy_compare_${rom}
+    "^no divergence in 1400000 instructions"
+    sameboy-compare compare --synthetic ${rom} --from 0000
+    --max-instructions 1400000 ${gb_sc_cgb_args})
+endforeach()
+gb_sc_cgb_test(cgb-e sameboy_compare_hdma-stop
+  "^no divergence in 37501 instructions"
+  sameboy-compare compare --synthetic hdma-stop --max-instructions 200000
+  ${gb_sc_stop_inputs} ${gb_sc_cgb_args})
+
 # The third step landed the CGB-E (D17). What stays pending is each
 # comparison that reaches a mechanism of a later step, held to the first
 # difference it reports now, so that anything else turns it red:
