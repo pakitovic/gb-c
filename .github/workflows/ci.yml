@@ -301,7 +301,7 @@ on:
   # A manual run takes the tier it is asked for: the full one on any
   # branch, or the fast one, to measure it or to repeat a pull request's.
   # nightly is the full tier run as the nightly run runs it (SameBoy and
-  # the ROM tests in every preset, the 90-minute limit), so a change to
+  # the ROM tests in every preset, the 120-minute limit), so a change to
   # that run can be measured without waiting for the night; on main it
   # also reports as the nightly run does, so it opens or closes its issue.
   workflow_dispatch:
@@ -610,10 +610,14 @@ jobs:
     # The nightly run compares with SameBoy in every preset, not only in
     # sameboy_preset, which took about 50 minutes on the Linux jobs
     # (2026-12-07: dev 10, dev-c11 10, asan-ubsan 21.5, then release), so it
-    # gets 90. Those jobs now test one preset each (see the header), 30-38
+    # got 90. Those jobs now test one preset each (see the header), 30-38
     # minutes in dev by phase 13; the cross jobs, which run the ROM tests
-    # in every preset at night, still need it.
-    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.tier == 'nightly') && 90 || 60 }}
+    # in every preset at night, still need it. With phase 15's CGB tests
+    # the cross shards reached that limit with every test so far green:
+    # five were cut on run 50028380111 and three on 50270385735 (s390x,
+    # ARM and PowerPC, both at dfb3e05), so the nightly run gets 120
+    # (maintainer's decision, 2026-12-19).
+    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.tier == 'nightly') && 120 || 60 }}
     defaults:
       run:
         shell: ${{ matrix.shell || 'bash' }}
