@@ -535,9 +535,10 @@ void gb_bus_stall(gb_core_t *gb, unsigned cycles)
  * (GB_CONFLICT_PALETTE_DMG, sm83_cpu.c:195-203; docboy last_bgp, citing
  * Mealybug m3_bgp_change; daid ppu_scanline_bgp). The OR is the same step
  * as LCDC's earlier write, whose OR covers the BG enable bit only.
- * These landing points are DMG's: a CGB lands its palettes 1 or 2 clocks
- * early with no OR (GB_CONFLICT_PALETTE_CGB, sm83_cpu.c:205-216) and LCDC
- * and SCX otherwise, so phase 15 splits this table by model.
+ * A single-speed CGB has a map of its own (cgb_conflict_map, sm83_cpu.c:
+ * 31-42; docs/research/phase-15.md, M9): its palettes land whole 2 clocks
+ * before the M-cycle on the CGB-D and E (GB_CONFLICT_PALETTE_CGB, :205-216),
+ * LCDC, SCX and SCY as it starts, and WX a clock in.
  * Every other write lands as the M-cycle starts (GB_CONFLICT_READ_OLD),
  * LYC included. */
 
@@ -567,6 +568,8 @@ static int is_sgb(const gb_core_t *gb)
 /* The T-cycles before its M-cycle at which a write to addr lands. */
 static unsigned lands_early(const gb_core_t *gb, uint16_t addr)
 {
+    if (gb_is_cgb(gb)) /* the D and E; 1 on the C's family, step 17's */
+        return addr >= 0xFF47u && addr <= 0xFF49u ? 2u : 0u;
     switch (addr) {
     case 0xFF40u:
         return 2u; /* LCDC: its first step; the rest 1 */
@@ -690,7 +693,7 @@ static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
                     gb_bus_write(gb, addr, old);
                 sync_but(gb, 1u);
             }
-        } else if (addr == 0xFF40u || (addr >= 0xFF47u && addr <= 0xFF49u)) {
+        } else if (!gb_is_cgb(gb) && addr != 0xFF42u && addr != 0xFF43u) {
             /* One clock of the old value OR the new bits: LCDC's BG enable
              * bit, or the whole palette; on the DMG-C, LCDC's fetcher bits
              * replace the old ones instead. */
@@ -723,9 +726,10 @@ static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
         return 0u;
     }
     gb_bus_sync(gb);
-    /* IF, and a CGB's LYC, a clock into the landing (GB_CONFLICT_WRITE_CPU,
-     * sm83_cpu.c:34, 143-147). */
-    if (addr == 0xFF0Fu || (addr == 0xFF45u && gb_is_cgb(gb))) {
+    /* IF, and a CGB's LYC and WX, a clock into the landing
+     * (GB_CONFLICT_WRITE_CPU, sm83_cpu.c:33-34, 41, 143-147). */
+    if (addr == 0xFF0Fu
+        || ((addr == 0xFF45u || addr == 0xFF4Bu) && gb_is_cgb(gb))) {
         run_now(gb, 1u);
         gb_bus_write(gb, addr, value);
         return 1u;
@@ -752,11 +756,18 @@ static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
         gb_bus_write(gb, addr, value);
         return 1u;
     }
-    if (addr == 0xFF4Bu) {
+    /* A DMG's WX, and a CGB's LCDC when its bit 4 changes: the PPU's
+     * flag of each is up for the write's first clock (GB_CONFLICT_WX_DMG,
+     * GB_CONFLICT_LCDC_CGB, sm83_cpu.c:263-281, which raises LCDC's when
+     * the bit is cleared only; ppu.c, tile_data_read). */
+    if (addr == 0xFF4Bu
+        || (addr == 0xFF40u && gb_is_cgb(gb)
+            && ((gb->ppu.lcdc ^ value) & 0x10u))) {
         gb_bus_write(gb, addr, value);
-        gb->ppu.wx_just_changed = 1u;
+        gb->ppu.wx_just_changed = addr == 0xFF4Bu ? 1u : 0u;
+        gb->ppu.tile_sel_glitch = addr == 0xFF40u ? 1u : 0u;
         run_now(gb, 1u);
-        gb->ppu.wx_just_changed = 0u;
+        gb->ppu.wx_just_changed = gb->ppu.tile_sel_glitch = 0u;
         return 1u;
     }
     cpu_write(gb, addr, value);

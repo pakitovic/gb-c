@@ -317,6 +317,11 @@ static const field cgb_line_fields[] = {
     {"wx_glitch", 1u, 1u},
     {"fractional", 1u, 1u},
     {"hblank_dot", 1u, 2u},
+    /* Step 7's: the fetcher's row and the two flags of a write. */
+    {"fetch_row", 1u, 1u},
+    {"sel_data", 1u, 1u},
+    {"tile_sel_glitch", 1u, 1u},
+    {"wy_just_checked", 1u, 1u},
 };
 
 static int is_cgb(gb_model m)
@@ -1295,7 +1300,7 @@ static void test_cgb_state(gbt_ctx *t)
     GBT_CHECK(t, l.size == size);
     GBT_CHECK(t, size
                      == gb_state_size(dmg->gb) + GBT_COUNT(cgb_fields) + 2u
-                            + 0x2000u + 0x6000u + 128u + 13u + 7u + 4u);
+                            + 0x2000u + 0x6000u + 128u + 13u + 7u + 4u + 4u);
 
     steps(cgb, 2000u);
     cgb->gb->cgb.svbk = 0xFBu;
@@ -1393,6 +1398,12 @@ static void test_cgb_state(gbt_ctx *t)
     memcpy(bad, s, size);
     bad[find(&l, "ppu", "fractional")->offset] = 2u;
     check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size);
+    bad[find(&l, "ppu", "tile_sel_glitch")->offset] = 2u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* no pixel leaves 2,000 NOPs in: line 153 */
+    bad[find(&l, "ppu", "wy_just_checked")->offset] = 1u;
+    check_refused(t, cgb, bad, size);
     memcpy(bad, s, size); /* 456 is $01C8 */
     bad[find(&l, "ppu", "hblank_dot")->offset] = 0xC8u;
     bad[find(&l, "ppu", "hblank_dot")->offset + 1u] = 0x01u;
@@ -1451,6 +1462,10 @@ static void test_cgb_state(gbt_ctx *t)
         GBT_CHECK(t, dmg->gb->ppu.wx_glitch == 0u
                          && dmg->gb->ppu.fractional == 0u
                          && dmg->gb->ppu.hblank_dot == 0u);
+        GBT_CHECK(t, dmg->gb->ppu.fetch_row == 0u
+                         && dmg->gb->ppu.tile_sel_glitch == 0u
+                         && dmg->gb->ppu.wy_just_checked == 0u
+                         && dmg->gb->ppu.sel_data == 0u);
         free(d);
     }
 

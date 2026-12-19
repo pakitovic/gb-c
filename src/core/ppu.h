@@ -143,6 +143,16 @@ typedef struct gb_ppu {
      * memories stay locked 5 dots. */
     uint8_t wx_glitch, fractional;
     uint16_t hblank_dot;
+    /* A CGB's writes in mode 3 (step 7): fetch_row, the map's row as the
+     * fetcher read the tile's index, which its two data reads keep (a
+     * CGB-D and E; SameBoy's fetcher_y, display.c:945-948, 974);
+     * tile_sel_glitch, the clock on which a write changed LCDC.4 (bus.c),
+     * and sel_data, the last tile data byte read with unsigned tile
+     * numbers, which a read on that clock can give (ppu.c,
+     * tile_data_read); wy_just_checked, a scheduled WY check ran on a
+     * pixel's dot, and the next dot starts no window (SameBoy's flag of
+     * that name, display.c:1556-1558, 1880-1882). */
+    uint8_t fetch_row, tile_sel_glitch, sel_data, wy_just_checked;
     /* Debug state, not hardware: 1 if the FIFO's current load was fetched
      * on the window. Read only by the layer mask in output_pixel(), never
      * by a timing decision (debug-layers.md, point 3; phase-9.md, D16). A

@@ -58,7 +58,10 @@
  * OAM, so STAT reads mode 0 until mode 3, which starts 2 dots later than
  * on other lines (SameBoy GB_display_run, display.c:1663-1712, measured
  * from the LCDC write at commit ea667ad7; phase-4.md, M9). The write's own
- * place inside its M-cycle is rung 4's. */
+ * place inside its M-cycle is rung 4's. A CGB's line starts a dot further
+ * in: it skips the dot a DMG waits before anything else (`if
+ * (!GB_is_cgb(gb)) GB_SLEEP(gb, display, 23, 1)`, display.c:1660-1662;
+ * write_lcdc). */
 #define DOT_LCD_ON      6u
 #define DOT_FIRST_OAM_W (DOT_MODE3)
 #define DOT_FIRST_MODE3 (DOT_MODE3 + 2u)
@@ -360,25 +363,34 @@ static void wy_check(gb_core_t *gb)
  * 3 modulo 4 T-cycles (wy_check_scheduled, wy_check_modulo, display.c:
  * 1534-1559; memory.c:1460, 1560), and that clock is the dot plus 2 modulo
  * 4 on every line, the first one after turning the LCD on included, which
- * starts at dot 6 (DOT_LCD_ON); 456 is a multiple of 4. wy_check_in counts
- * the dots left, 1-4, 0 for none. */
-static void schedule_wy_check(gb_ppu *p)
+ * starts at dot 6 (DOT_LCD_ON); 456 is a multiple of 4. A single-speed
+ * CGB runs it when that clock is 0 modulo 4 (`8 - ((wy_check_modulo + 0)
+ * & 7)` against the DMG's `+ 2`, in half clocks, :1542-1550), and its
+ * clock is the dot plus 1, its first line starting at dot 7: the dots
+ * that are 3 modulo 4. wy_check_in counts the dots left, 1-4, 0 for
+ * none. */
+static void schedule_wy_check(gb_core_t *gb)
 {
+    gb_ppu *p = &gb->ppu;
+    unsigned phase = gb_is_cgb(gb) ? 1u : 3u;
+
     if ((p->lcdc & LCDC_ON) && !p->wy_triggered)
-        p->wy_check_in = (uint8_t)(4u - ((p->dot + 3u) & 3u));
+        p->wy_check_in = (uint8_t)(4u - ((p->dot + phase) & 3u));
 }
 
 /* The PPU has run `dots` more dots: the scheduled check runs once its dot
  * has come, before what happens at that dot. */
-static void run_wy_check(gb_core_t *gb, unsigned dots)
+static unsigned run_wy_check(gb_core_t *gb, unsigned dots)
 {
     gb_ppu *p = &gb->ppu;
 
     if (p->wy_check_in == 0u)
-        return;
+        return 0u;
     p->wy_check_in = (uint8_t)(p->wy_check_in - dots);
-    if (p->wy_check_in == 0u)
-        wy_check(gb);
+    if (p->wy_check_in != 0u)
+        return 0u;
+    wy_check(gb);
+    return 1u;
 }
 
 /* --- Mode 3: background fetcher and FIFO (M5) ----------------------------- */
@@ -408,13 +420,18 @@ static unsigned fetch_y(const gb_ppu *p)
  * unsigned tile numbers from $8000; clear, signed ones from $9000 (Pan
  * Docs, "Tile Data"). LCDC.4 and the row are read at this dot, as on a
  * DMG (display.c:996-1012); a CGB's vertical flip reverses the rows
- * (:974-976). The bank is added as the byte is read (tile_bank). */
-static uint16_t tile_row_addr(const gb_ppu *p)
+ * (:974-976). The bank is added as the byte is read (tile_bank). A
+ * CGB-D and E keep the row read with the tile's index (fetch_row); the
+ * CGB-C's family reads it again like a DMG (`model > GB_MODEL_CGB_C`,
+ * :945-948), which step 17 gives a model check: gb_is_cgb() here gives
+ * the E's to every CGB. */
+static uint16_t tile_row_addr(const gb_core_t *gb)
 {
+    const gb_ppu *p = &gb->ppu;
     unsigned base = (p->lcdc & LCDC_TILES_8000)
                         ? p->fetch_tile * 16u
                         : 0x800u + (p->fetch_tile ^ 0x80u) * 16u;
-    unsigned row = fetch_y(p) & 7u;
+    unsigned row = (gb_is_cgb(gb) ? p->fetch_row : fetch_y(p)) & 7u;
 
     if (p->fetch_attr & ATTR_Y_FLIP)
         row ^= 7u;
@@ -497,8 +514,10 @@ static void fetcher_push(gb_core_t *gb)
  * a dot later (SameBoy GB_update_wx_glitch and cgb_wx_glitch,
  * display.c:900-914, 954, 995-996, 1045-1052). So WX = 0 with SCX % 8
  * != 0 costs a CGB's mode 3 one dot, as AGE's stat-mode-window shows on
- * the CGB-B, C and E. SameBoy's match for WX from 1 on and its update
- * on a write to WX need a write in mode 3 to show: step 7's. */
+ * the CGB-B, C and E. With WX from 1 on it matches at the position the
+ * window starts on, a pixel later while the window's first tile is
+ * fetched (:911-913), and a write to WX takes the match again
+ * (memory.c:1430-1433): both need a write in mode 3 to show. */
 static int object_fetching(const gb_ppu *p);
 
 static void wx_glitch_update(gb_core_t *gb)
@@ -509,11 +528,42 @@ static void wx_glitch_update(gb_core_t *gb)
         return;
     if (!(p->lcdc & LCDC_WIN_ON) || !p->wy_triggered)
         p->wx_glitch = 0u;
+    else if (p->wx == 0u)
+        p->wx_glitch = (uint8_t)((uint8_t)(p->x_pos + 16u) <= 8u
+                                 || (p->x_pos == (uint8_t)-7 && p->fractional));
     else
         p->wx_glitch =
-            (uint8_t)(p->wx == 0u
-                      && ((uint8_t)(p->x_pos + 16u) <= 8u
-                          || (p->x_pos == (uint8_t)-7 && p->fractional)));
+            (uint8_t)(p->wx == (uint8_t)(p->x_pos + 7u + p->window_fetching));
+}
+
+/* A tile data read. On a CGB, a write that changes LCDC.4 on the clock
+ * of the read (bus.c) leaves the address of the other tile set on the
+ * bus, and for a tile under $80, whose two addresses differ, the read
+ * does not give the byte there: bit 4 cleared, it gives the tile's
+ * index; set, the last byte the PPU read with unsigned tile numbers,
+ * a tile's or an object's (sel_data). Mealybug's PPU document has both,
+ * "TILE_SEL", on every CGB but the CGB-D for the first; SameBoy has the
+ * first (tile_sel_glitch, data_for_tile_sel_glitch, display.c:874-898,
+ * 1003-1011) and raises the second in double speed only (sm83_cpu.c:
+ * 272-296); docboy has the second (handle_bg_tile_data_sel_change_low_
+ * glitch, last_unsigned_fetch_data, ppu.cpp); AGE's m3-bg-lcdc, verified
+ * on the CGB-B, C and E, shows both in single speed
+ * (docs/research/phase-15.md, step 7). SameBoy's CGB-D reads the byte
+ * and not the index (display.c:884-894): step 16's model check. */
+static uint8_t tile_data_read(gb_core_t *gb)
+{
+    gb_ppu *p = &gb->ppu;
+    unsigned set = p->lcdc & LCDC_TILES_8000;
+    uint8_t v;
+
+    if (p->tile_sel_glitch && set && !(p->fetch_tile & 0x80u))
+        return p->sel_data;
+    v = vram_read(gb, p->fetch_addr + tile_bank(p));
+    if (set)
+        p->sel_data = v;
+    if (p->tile_sel_glitch && !(p->fetch_tile & 0x80u))
+        return p->fetch_tile;
+    return v;
 }
 
 /* One dot of the background fetcher (SameBoy advance_fetcher_state_machine,
@@ -547,7 +597,8 @@ static void fetcher_step(gb_core_t *gb)
                     ? p->scx >> 3
                     : ((p->scx + p->x_pos + 8u - late) >> 3) & 0x1Fu;
         }
-        p->fetch_addr = (uint16_t)(map + x + (fetch_y(p) >> 3) * 32u);
+        p->fetch_row = (uint8_t)fetch_y(p);
+        p->fetch_addr = (uint16_t)(map + x + (p->fetch_row >> 3) * 32u);
         p->fetch_step++;
         break;
     }
@@ -561,23 +612,19 @@ static void fetcher_step(gb_core_t *gb)
         p->fetch_step++;
         break;
     case FETCH_LOW_ADDR:
-        p->fetch_addr = tile_row_addr(p);
+        p->fetch_addr = tile_row_addr(gb);
         p->fetch_step++;
         break;
     case FETCH_LOW_READ:
-        p->fetch_lo = p->wx_glitch
-                          ? p->fetch_hi
-                          : vram_read(gb, p->fetch_addr + tile_bank(p));
+        p->fetch_lo = p->wx_glitch ? p->fetch_hi : tile_data_read(gb);
         p->fetch_step++;
         break;
     case FETCH_HIGH_ADDR:
-        p->fetch_addr = (uint16_t)(tile_row_addr(p) + 1u);
+        p->fetch_addr = (uint16_t)(tile_row_addr(gb) + 1u);
         p->fetch_step++;
         break;
     case FETCH_HIGH_READ: /* the push is tried on the same dot */
-        p->fetch_hi = p->wx_glitch
-                          ? p->fetch_lo
-                          : vram_read(gb, p->fetch_addr + tile_bank(p));
+        p->fetch_hi = p->wx_glitch ? p->fetch_lo : tile_data_read(gb);
         if (p->wx_triggered)
             p->window_tile_x = (uint8_t)((p->window_tile_x + 1u) & 0x1Fu);
         p->fetch_step = FETCH_PUSH;
@@ -803,14 +850,15 @@ static unsigned object_fetch(gb_core_t *gb)
         return 1u;
     }
     case PPU_OBJ_LOW:
-        p->obj_lo = vram_read(gb, object_row_addr(gb));
+        p->obj_lo = p->sel_data = vram_read(gb, object_row_addr(gb));
         p->obj_step++;
         return 1u;
     case PPU_OBJ_ABORTED:
         p->obj_step = PPU_OBJ_NONE;
         return 0u;
     case PPU_OBJ_HIGH:
-        object_overlay(gb, p->obj_lo, vram_read(gb, object_row_addr(gb) + 1u));
+        p->sel_data = vram_read(gb, object_row_addr(gb) + 1u);
+        object_overlay(gb, p->obj_lo, p->sel_data);
         p->object_count--;
         p->obj_run_fetched = 1u;
         p->obj_step = PPU_OBJ_NEXT;
@@ -1182,6 +1230,13 @@ static void mode3_end(gb_core_t *gb)
     p->drawing = 2u;
     p->hblank_dot = p->dot;
     p->fractional = 0u;
+    /* The fetcher's high byte latch keeps the last byte read (display.c:
+     * 2050-2053), which a CGB's next line shows if its window comparator
+     * holds the fetcher from the start (wx_glitch_update). Nothing reads
+     * the latch before a fetch fills it on another model. */
+    if (gb_is_cgb(gb) && p->fetch_step >= FETCH_HIGH_ADDR
+        && p->fetch_step <= FETCH_HIGH_READ)
+        p->fetch_hi = p->fetch_lo;
     if (p->line == VISIBLE_LINES - 1u)
         p->window_y = 0xFFu;
     if (p->wy_triggered && (p->lcdc & LCDC_WIN_ON) && p->wx == 166u
@@ -1215,7 +1270,9 @@ static void mode3_dot(gb_core_t *gb)
         return;
     }
     if (p->obj_step == PPU_OBJ_NONE) {
-        if (window_check(gb))
+        if (p->wy_just_checked)
+            p->wy_just_checked = 0u;
+        else if (window_check(gb))
             return;
         if (p->wx_triggered && !p->window_fetching
             && p->wx == (uint8_t)(p->x_pos + 7u)
@@ -1300,6 +1357,36 @@ static void batch_replay(gb_core_t *gb)
     p->dot = now;
 }
 
+/* The fetcher's latches as the pipeline leaves them on a CGB, where a
+ * later line can show them (wx_glitch_update, tile_data_read): the 21st
+ * tile of the line fetched whole and the 22nd as far as the fetcher
+ * gets, a step for each dot SCX % 8 adds to the line
+ * (test_cgb_mode3's "batch leaves the latches" compares the two paths). */
+static void batch_latches(gb_core_t *gb)
+{
+    gb_ppu *p = &gb->ppu;
+    unsigned map = (p->lcdc & LCDC_BG_MAP) ? 0x1C00u : 0x1800u;
+    unsigned steps = p->scx & 7u, i;
+
+    p->fetch_row = (uint8_t)(p->line + p->scy);
+    map += (p->fetch_row >> 3) * 32u;
+    for (i = 0; i < 2u && (i == 0u || steps >= FETCH_LOW_ADDR); i++) {
+        unsigned at = map + (((p->scx >> 3) + 20u + i) & 0x1Fu);
+
+        p->fetch_tile = gb->vram[at];
+        p->fetch_attr = gb->vram[0x2000u + at];
+        p->fetch_addr = tile_row_addr(gb);
+        if (i == 1u && steps < FETCH_HIGH_ADDR)
+            break;
+        p->fetch_lo = tile_data_read(gb);
+        if (i == 1u && steps < FETCH_PUSH)
+            break;
+        p->fetch_addr++;
+        p->fetch_hi = tile_data_read(gb);
+    }
+    p->fetch_step = (uint8_t)(steps < FETCH_PUSH ? steps : FETCH_PUSH);
+}
+
 /* The batch's last dot: the background of the whole line from the map at
  * (SCX + x, LY + SCY), the pixels the pipeline would have pushed with the
  * registers unchanged, mixed as they leave, with no object. */
@@ -1316,6 +1403,8 @@ static void batch_finish(gb_core_t *gb)
         output_pixel(gb, plane_pixel(gb, map, (p->scx + x) & 0xFFu, y, cgb),
                      0u);
     p->x_pos = GB_SCREEN_WIDTH;
+    if (cgb)
+        batch_latches(gb);
     mode3_end(gb);
 }
 
@@ -1628,7 +1717,13 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
             gb->stretch_clock = total - clocks;
             clocks--;
             mode3_dot(gb);
-            run_wy_check(gb, 1u);
+            /* A single-speed CGB whose scheduled WY check ran on a dot
+             * that looks for the window's start looks for none on the
+             * next (wy_just_checked, display.c:1554-1558, 1880-1882:
+             * set in display_state 21, the pixels' loop). */
+            if (run_wy_check(gb, 1u))
+                p->wy_just_checked = (uint8_t)(gb_is_cgb(gb) && p->drawing == 1u
+                                               && p->obj_step == PPU_OBJ_NONE);
             continue;
         }
         target = next_event(p, gb_is_cgb(gb));
@@ -2038,7 +2133,7 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
         end_frame(gb, 1);
     p->lcdc = value;
     if (was_on == (value & LCDC_ON)) {
-        schedule_wy_check(p);
+        schedule_wy_check(gb);
         return;
     }
     /* The LCD turned off in the middle of mode 3: the SGB's host has the
@@ -2049,6 +2144,8 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
     p->window_y = 0xFFu;
     p->wx_triggered = 0u;
     p->wy_check_in = 0u;
+    p->wy_just_checked = 0u;    /* display.c:1647, as the display restarts */
+    p->obj_step = PPU_OBJ_NONE; /* no fetch outlives the line it was on */
     p->dot = 0u;
     p->hblank_dot = 0u;
     p->fractional = 0u;
@@ -2068,11 +2165,11 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
         end_frame(gb, 1);
     if (value & LCDC_ON) {
         p->frame_hidden = !is_sgb(gb);
-        p->dot = DOT_LCD_ON;
+        p->dot = (uint16_t)(DOT_LCD_ON + (gb_is_cgb(gb) ? 1u : 0u));
         p->first_line = 1u;
         p->irq_mode = PPU_IRQ_NONE;
         stat_update(gb);
-        schedule_wy_check(p);
+        schedule_wy_check(gb);
     }
 }
 
@@ -2111,10 +2208,11 @@ void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
         break;
     case 0x4A: /* memory.c:1458-1461 */
         p->wy = value;
-        schedule_wy_check(p);
+        schedule_wy_check(gb);
         break;
-    case 0x4B:
+    case 0x4B: /* memory.c:1430-1433 */
         p->wx = value;
+        wx_glitch_update(gb);
         break;
     case 0x68: /* BGPI, OBPI: written on any CGB (memory.c:1664-1670) */
         if (gb_is_cgb(gb))

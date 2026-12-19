@@ -1619,6 +1619,167 @@ difference now and three moved their first difference later
 1,000; the CPU 1,211 of 2,000; `state_cgb.c` and `state.h` 181 of 300;
 `state.c` 595 of 600.
 
+## Step 7 as built: a CGB's writes in mode 3, in single speed
+
+D17's step 7: M9's first column and M6's fetcher cases, on the CGB-E.
+It starts from the comparison step 6 left pinned red,
+`sameboy_frames_window-wx0-static`.
+
+**The landings (M9).** A single-speed CGB has a map of its own
+(`cgb_conflict_map`, `sm83_cpu.c:31-42`), and `bus.c` now follows it
+where it followed the DMG's:
+
+| Register | DMG-B | CGB-E, single speed | SameBoy |
+|---|---|---|---|
+| `LCDC` | 2 clocks early, one clock of the old value OR the new | as the M-cycle starts | `GB_CONFLICT_LCDC_CGB`, `:263-281` |
+| `SCX` | 2 clocks early | as the M-cycle starts | not in the map: `GB_CONFLICT_READ_OLD` |
+| `SCY` | 1 clock early | as the M-cycle starts | the same |
+| `BGP`, `OBP0`, `OBP1` | 2 clocks early, one clock of the OR | 2 clocks early, whole | `GB_CONFLICT_PALETTE_CGB` on a D and E, `:205-216` |
+| `WX` | as the M-cycle starts, its flag up a clock | a clock in | `GB_CONFLICT_WRITE_CPU`, `:41`, `:143-147` |
+| `WY` | as the M-cycle starts | the same | `GB_CONFLICT_READ_OLD` |
+
+`LYC` and `STAT` were step 6's. The CGB-C and earlier land a palette
+one clock early (`:209`); the code asks `gb_is_cgb()` and step 17 gives
+it the model check.
+
+**The first line.** A CGB skips the dot a DMG waits after the LCD turns
+on (`if (!GB_is_cgb(gb)) GB_SLEEP(gb, display, 23, 1)`,
+`display.c:1660-1662`), so its first line starts at dot 7 where a DMG's
+starts at 6. Step 6 noted that this and `LCDC`'s landing cancelled; with
+the landing moved, the dot moved too.
+
+**The window comparator, the rest of it.** `GB_update_wx_glitch`
+matches `WX` from 1 on at the position the window starts on, a pixel
+later while the window's first tile is fetched (`display.c:911-913`),
+and a write to `WX` takes the match again (`memory.c:1430-1433`). Both
+are in `wx_glitch_update()`.
+
+**The fetcher's high latch at a line's end.** If mode 3 ends between
+the two data reads of a fetch, SameBoy copies the low byte to the high
+one (`current_tile_data[1] = current_tile_data[0]`,
+`display.c:2050-2053`). The next line shows it where the comparator
+holds the fetcher from the start (`WX` = 0 with `SCX` % 8 of 4 or 5),
+which was the pinned red frame. It is kept to a CGB: on a DMG nothing
+reads the latch before a fetch fills it, and its states keep their
+bytes. Kind (a).
+
+**The row the fetcher keeps (M6).** A CGB-D and E read `SCY` once per
+tile, as the map's address is set, and use that row for the tile's two
+data reads (`fetcher_y`, `display.c:945-948`, `:974`, `:1023`, `model >
+GB_MODEL_CGB_C`); a DMG reads it again for each. `fetch_row` holds it.
+Asked with `gb_is_cgb()` until step 17.
+
+**The scheduled `WY` check.** After a write to `WY` or `LCDC`, a
+single-speed CGB runs the check when its clock since the LCD turned on
+is 0 modulo 4, where a DMG runs it at 3 (`8 - ((wy_check_modulo + 0) &
+7)` against `+ 2`, in half clocks, `display.c:1542-1550`). With the
+first line's dot that is gb-c's dots 3 modulo 4 on a CGB and 1 on a
+DMG. Measured: of the four phases, only this one leaves the
+`window-lcdc5` sweeps with no differing frame on the CGB-E. And a check
+that runs on a dot of mode 3 that looks for the window's start makes
+the next dot look for none (`wy_just_checked`, `:1554-1558`,
+`:1880-1882`); without the flag the same sweeps differ. The flag is
+the pixels' loop's: a check on the dot mode 3 ends or inside an
+object's fetch leaves none, and the LCD turning off drops it
+(`:1647`), which the first version missed, leaving a state saved there
+that the load refused (review of PR #273, B1).
+
+**`LCDC.4` changed on the clock of a tile data read.** The write raises
+a flag for its first clock (`tile_sel_glitch`). A read of tile data on
+that clock, for a tile under `$80`, whose address differs between the
+two sets, does not give the byte there:
+
+- *bit 4 cleared:* it gives the tile's index. SameBoy has it
+  (`sm83_cpu.c:272-281`, `data_for_tile_sel_glitch`,
+  `display.c:874-898`, `:1003-1011`), and Mealybug's PPU document
+  ("TILE_SEL") on every CGB but the D.
+- *bit 4 set:* it gives the last byte the PPU read with unsigned tile
+  numbers, a tile's or an object's (`sel_data`). SameBoy raises this
+  one in double speed only (`:288-296`), so its CGB-E fails AGE's
+  `m3-bg-lcdc-cgbBCE` and `-nocgb-ncmBCE` by 512 pixels; docboy has it
+  (`handle_bg_tile_data_sel_change_low_glitch`,
+  `last_unsigned_fetch_data`), Mealybug's document describes it, and
+  AGE's two pictures, verified on the CGB-B, C and E, show both in
+  single speed.
+
+gb-c builds both, so the two AGE ROMs pass. **This is a difference from
+SameBoy, kind (b) towards the hardware reference:** the gate names
+AGE's `m3-*` pictures, the reference was taken on the model (`AGENTS.md`,
+"Other models"), and the case is a mechanism (a flag of one clock and a
+latch), not a table. The maintainer decided it so (2026-12-19); the
+synthetic comparison `objects-lcdc4` on the CGB-E is pinned
+to the difference it makes against SameBoy (frame 191, line 72, 2
+pixels). On the cleared case docboy differs from both: it reads again
+at the new address, where SameBoy, Mealybug's document and gb-c give
+the index. And SameBoy's double-speed path would give the latch for a
+tile from `$80` on as well (`data_for_tile_sel_glitch` with
+`last_tileset` clear), unlike docboy and this step: step 13 reads it.
+That is the first frame after the boot ROM, so the comparison
+says nothing of that ROM's later frames on the CGB-E: the two AGE
+pictures are what judge `LCDC.4` there. SameBoy does not apply
+the first case on a CGB-D (`:1005`); step 16's.
+
+**A batched line leaves the latches.** A line with nothing written
+under it is drawn whole (`ppu.c`, "Batched mode 3"), and until now it
+left the fetcher's latches as the line before had. A later line can
+show them on a CGB, through the comparator's hold or a set `LCDC.4`, so
+`batch_latches()` leaves the tile, its attributes, the two bytes, the
+row and `sel_data` as the pipeline does: the line's 21st tile whole and
+the 22nd as far as the fetcher gets, one step per dot `SCX` % 8 adds.
+The unit test compares the two paths over `SCX`, `SCY`, both maps and
+both tile sets. A CGB only, for the same reason as the latch.
+
+**What stays out, and what is noted.**
+
+- *Double speed.* The second column of M9's table and SameBoy's
+  double-speed branches (`:288-296`, `display.c:1544`) are step 13's.
+- *The CGB-D and the C's family.* Every point above that SameBoy keeps
+  to some CGBs (`model > GB_MODEL_CGB_C`, `<= GB_MODEL_CGB_C`, the D's
+  missing tile-index read) asks `gb_is_cgb()`; steps 16 and 17.
+- *The frame after the LCD turns on* (step 6's note). No frame
+  comparison of this step differs on it: the 85 comparisons show no
+  differing frame as it is. Kind (b), for the closing review.
+- *The window's extra dot with `WX` = 0* (PR #264, S2) needed nothing
+  more: `m3_window_timing_wx_0` passes since step 6 and the
+  `window-wx0` comparisons show no difference.
+- *A state's new bytes.* A CGB's state grows by four (`fetch_row`,
+  `sel_data`, `tile_sel_glitch`, `wy_just_checked`); a DMG's load
+  clears them. `tile_sel_glitch` is up only inside a write, so it is 0
+  in every state a frontend can save. Kind (a).
+
+**An LCD turned off inside an object's fetch.** Found while testing
+the above, and older than this step: the fetch's step outlived the
+line, with no object selected, and `state.c` refuses that state. A
+CGB reached it with any `LCDC` write that cleared bit 7, a DMG with
+one that left bit 1 set. The write now ends the fetch. Kind (a):
+nothing read the step before the next line reset it.
+
+**The tests.** `tests/unit/test_cgb_mode3.c`, twelve cases: each landing,
+found as the one clock at which a direct write gives the same line as
+the CPU's for a write cycle started on every dot of a sweep; the two
+`LCDC.4` reads, with tiles on both sides of `$80` and on a DMG; the
+last unsigned byte from tiles and from an object's two reads; the
+batched line's latches; the kept row; the comparator after a `WX`
+write; the latch at a line's end; the `WY` check's dot and flag, and where the
+flag is not left; and the LCD turned off inside an object's fetch.
+Each mechanism was removed in turn (32 mutants) and a test turned red,
+but for one equivalent mutant: `gb_is_cgb()` in the `LCDC.4` flag's
+condition in `bus.c`, which a DMG's `LCDC` write never reaches.
+Fourteen pending tests pass: AGE's `m3-bg-bgp-ncmE`, `m3-bg-lcdc-cgbBCE`
+and `-nocgb-ncmBCE`; daid's `ppu_scanline_bgp`; and on the E Mealybug's
+`m3_bgp_change` and `_sprites`, `m3_lcdc_bg_en_change`,
+`_bg_map_change`, `_obj_en_change` and its variant, `_obj_size_change`,
+`_win_map_change`, `m3_scx_high_5_bits` and `m3_scy_change`. Of the
+frame comparisons pinned to a first difference, all sixteen of step 4
+and step 6's two show none now, and the 65 window and object ROMs of
+the DMG-B's list are also compared on the CGB-E, in compatibility mode:
+85 comparisons with no differing frame in 1,700 frames each, but for
+the pinned `objects-lcdc4`. `cpu_instrs` stays pinned at the speed switch (step
+12).
+
+**Budgets after the step:** the PPU 2,464 of 4,000; the bus 991 of
+1,000; `state_cgb.c` and `state.h` 191 of 300; `state.c` 595 of 600.
+
 ## The notes' topics, one by one
 
 | Topic | Where |
@@ -1669,6 +1830,7 @@ difference now and three moved their first difference later
 | 2026-12-16 | D5, D7, D8 and D9 confirmed as proposed; `state.h` counts in `state_cgb.c`'s row (maintainer; step 3) |
 | 2026-12-16 | A CGB's frame with the LCD off is white, `$7FFF`; the palettes start as SameBoy's; objects are fetched with `LCDC.1` clear from step 4 (maintainer; step 4, Q1-Q3) |
 | 2026-12-16 | The general transfer enters in step 5, HBlank transfers and the conflicts in step 10; with no boot ROM the handoff follows the time of the licensee check, not of the search of titles (maintainer; step 5, Q1-Q2) |
+| 2026-12-19 | The CGB-E follows AGE's `m3-bg-lcdc` pictures where SameBoy's single speed fails them: a set `LCDC.4` on the clock of a tile data read gives the last unsigned byte (maintainer; step 7) |
 
 ## Evidence
 

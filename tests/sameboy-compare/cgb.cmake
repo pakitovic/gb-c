@@ -115,9 +115,8 @@ gb_sc_cgb_test(cgb-e sameboy_frames_cgb-acid2
 # palettes the boot ROM's set $00 (D19) and its objects ordered by X, as
 # OPRI leaves them. dmg-acid2's objects overlap by X and by OAM index, and
 # window-wx-static starts the window at every WX with nothing written
-# mid-line; the DMG ROMs that write a register mid-line are step 7's, a
-# CGB's write landings. The frame counts are the DMG-B's, past the boot
-# ROM's 190 frames.
+# mid-line. The frame counts are the DMG-B's, past the boot ROM's 190
+# frames.
 gb_sc_cgb_test(cgb-e sameboy_frames_dmg-acid2
   "^no difference in 450 frames"
   sameboy-compare frames
@@ -128,8 +127,9 @@ gb_sc_cgb_test(cgb-e sameboy_frames_window-wx-static
   sameboy-compare frames --synthetic window-wx-static --frames 1700
   ${gb_sc_cgb_args})
 # window-wx0-static starts the window at WX = 0 against every SCX % 8,
-# with nothing written mid-line (step 6; review of PR #269, B1): held
-# below to its first difference, SCX % 8 = 4.
+# with nothing written mid-line (step 6; review of PR #269, B1). It
+# differed at SCX % 8 = 4 until step 7 gave the fetcher's high byte latch
+# the last byte read as a line ends (ppu.c, mode3_end).
 gb_sc_cgb_test(cgb-e sameboy_frames_window-wx0-static
   "^no difference in 1700 frames"
   sameboy-compare frames --synthetic window-wx0-static --frames 1700
@@ -146,17 +146,9 @@ gb_sc_cgb_test(cgb-e sameboy_frames_window-wx0-static
 # object's and the tile's priority and the OAM order with LCDC.0 set,
 # objects on top with it clear, and the window started at every WX with
 # SCX = 0. The rest write a register mid-line, or start the window at WX =
-# 0 with SCX % 8 > 0, both step 7's (CGB writes in mode 3 and the
-# fetcher's cases): each is held below to the first difference it shows
-# now. The frame counts are the DMG-B's. Step 6's line (the locks, the
-# first line after the LCD turns on, the window comparator holding the
-# fetcher at WX = 0 and a CGB's map column) made cgb-window-wx0-1 show no
-# difference and moved three of those first differences later:
-# cgb-window-sweep-8 from frame 358 to 862, and line 0 of
-# cgb-objects-lcdc3 and -scy. cgb-window-wx0-static, the window at WX = 0
-# against every SCX % 8 with only OBP1 written, is held to its first
-# difference too, SCX % 8 = 4 (review of PR #269, B1): step 7 starts
-# from it.
+# 0 with SCX % 8 > 0: a CGB's writes in mode 3 and its fetcher's cases,
+# which step 7 built (docs/research/phase-15.md, step 7), so none shows a
+# difference now. The frame counts are the DMG-B's.
 foreach(rom IN ITEMS cgb-objects-obp1 cgb-objects-obp1-lcdc0
         cgb-window-wx-static
         cgb-objects-lcdc0-1 cgb-objects-lcdc0-2 cgb-objects-lcdc0-3
@@ -171,14 +163,37 @@ foreach(rom IN ITEMS cgb-objects-obp1 cgb-objects-obp1-lcdc0
     ${gb_sc_cgb_args})
 endforeach()
 
+# Step 7's sweeps in compatibility mode: every window and object ROM of
+# the DMG-B's list (CMakeLists.txt, gb_sc_window_roms) on the CGB-E from
+# its boot ROM, a register written in mode 3 on every line, through
+# BGP, OBP0 and OBP1, which only compatibility mode reads. The window
+# turned on mid-line (window-lcdc5-3 to -6, objects-window-lcdc5) is
+# what tells the dot of a CGB's scheduled WY check and the dot after it,
+# which starts no window (ppu.c, schedule_wy_check, wy_just_checked).
+foreach(rom IN LISTS gb_sc_window_roms)
+  gb_sc_cgb_test(cgb-e sameboy_frames_${rom}
+    "^no difference in 1700 frames"
+    sameboy-compare frames --synthetic ${rom} --frames 1700
+    ${gb_sc_cgb_args})
+endforeach()
+# One differs from SameBoy and is held to that difference: objects-lcdc4
+# sets LCDC.4 on the clock of a tile data read, where gb-c follows AGE's
+# m3-bg-lcdc, verified on a CGB-E, and SameBoy raises that case in double
+# speed only (ppu.c, tile_data_read; docs/research/phase-15.md, step 7).
+# Frame 191 is the first after the boot ROM, so this says nothing of the
+# ROM's later frames: AGE's two pictures judge LCDC.4 on the CGB-E.
+if(NOT gb_sc_cgb_missing)
+  set_tests_properties(sameboy_frames_objects-lcdc4@cgb-e PROPERTIES
+    PASS_REGULAR_EXPRESSION
+    "^frame 191 differs\n 72: 2 pixels differ, the first at column 59: SameBoy \\$1BEF, gb-c \\$0000")
+endif()
+
 # The third step landed the CGB-E (D17). What stays pending is each
 # comparison that reaches a mechanism of a later step, held to the first
 # difference it reports now, so that anything else turns it red:
 #
 #   - cpu_instrs writes KEY1 and runs STOP, the speed switch (step 12):
 #     SameBoy runs on, gb-c's CPU stops.
-#   - step 4's synthetic ROMs that write a register in mode 3 or start
-#     the window at WX = 0 with SCX % 8 > 0 (step 7).
 #
 # The boot ROM from $0000 diverged where it starts a general transfer at
 # $020C (HDMA5, $FF55), which holds the CPU for 612 clocks: the fifth step
@@ -189,24 +204,7 @@ endforeach()
 # draw the rest: its 450 frames, the boot ROM's included, show no
 # difference (docs/research/phase-15.md, step 4).
 set(gb_sc_cgb_pending
-  "sameboy_compare_cpu_instrs@cgb-e|^divergence at entry 1668686: missing"
-  "sameboy_frames_cgb-objects-lcdc0-1@cgb-e|^frame 191 differs\n 72: 1 pixels differ, the first at column 43: SameBoy \\$06B7, gb-c \\$4A9C"
-  "sameboy_frames_cgb-objects-lcdc0-2@cgb-e|^frame 191 differs\n107: 2 pixels differ, the first at column 83: SameBoy \\$2A5A, gb-c \\$25A7"
-  "sameboy_frames_cgb-objects-lcdc0-3@cgb-e|^frame 191 differs\n 76: 1 pixels differ, the first at column 66: SameBoy \\$4A94, gb-c \\$3304"
-  "sameboy_frames_cgb-objects-lcdc1-1@cgb-e|^frame 191 differs\n 77: 1 pixels differ, the first at column 44: SameBoy \\$610C, gb-c \\$0146"
-  "sameboy_frames_cgb-objects-lcdc1-2@cgb-e|^frame 191 differs\n 73: 1 pixels differ, the first at column 50: SameBoy \\$78CE, gb-c \\$54E1"
-  "sameboy_frames_cgb-objects-lcdc1-3@cgb-e|^frame 191 differs\n 72: 1 pixels differ, the first at column 60: SameBoy \\$0675, gb-c \\$5CED"
-  "sameboy_frames_cgb-objects-lcdc3@cgb-e|^frame 191 differs\n 78: 3 pixels differ, the first at column 58: SameBoy \\$61CA, gb-c \\$3D3F"
-  "sameboy_frames_cgb-objects-scy@cgb-e|^frame 191 differs\n  0: 4 pixels differ, the first at column 74: SameBoy \\$3CAB, gb-c \\$1800"
-  "sameboy_frames_cgb-objects-tall@cgb-e|^frame 191 differs\n 52: 1 pixels differ, the first at column 9: SameBoy \\$3CAB, gb-c \\$6E3F"
-  "sameboy_frames_cgb-objects-window-1@cgb-e|^frame 191 differs\n110: 1 pixels differ, the first at column 89: SameBoy \\$06B7, gb-c \\$5423"
-  "sameboy_frames_cgb-objects-window-2@cgb-e|^frame 191 differs\n 72: 1 pixels differ, the first at column 42: SameBoy \\$5423, gb-c \\$610C"
-  "sameboy_frames_cgb-window-lcdc5-1@cgb-e|^frame 192 differs\n 16: 8 pixels differ, the first at column 91: SameBoy \\$6180, gb-c \\$6A18"
-  "sameboy_frames_cgb-window-sweep-8@cgb-e|^frame 862 differs\n 16: 3 pixels differ, the first at column 0: SameBoy \\$0146, gb-c \\$6F27"
-  "sameboy_frames_cgb-window-wx-1@cgb-e|^frame 526 differs\n 16: 71 pixels differ, the first at column 89: SameBoy \\$69CE, gb-c \\$334E"
-  "sameboy_frames_cgb-window-wx-conflict-1@cgb-e|^frame 191 differs\n 23: 1 pixels differ, the first at column 159: SameBoy \\$6A18, gb-c \\$69CE"
-  "sameboy_frames_cgb-window-wx0-static@cgb-e|^frame 194 differs\n 16: 3 pixels differ, the first at column 0: SameBoy \\$0146, gb-c \\$6F27"
-  "sameboy_frames_window-wx0-static@cgb-e|^frame 193 differs\n 16: 3 pixels differ, the first at column 0: SameBoy \\$7FFF, gb-c \\$0000")
+  "sameboy_compare_cpu_instrs@cgb-e|^divergence at entry 1668686: missing")
 if(NOT gb_sc_cgb_missing)
   foreach(entry IN LISTS gb_sc_cgb_pending)
     string(FIND "${entry}" "|" bar)
