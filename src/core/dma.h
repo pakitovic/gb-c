@@ -85,8 +85,8 @@ void gb_hdma_write(gb_core_t *gb, uint8_t reg, uint8_t value);
 void gb_hdma_run(gb_core_t *gb);
 /* What starts a block of an armed HBlank transfer but HDMA5's write
  * (dma.c): the PPU 2 dots into a visible line's mode 0, the LCD turned
- * off, the STAT mode read before it changes, and the CPU's wake; and
- * HALT or STOP entered, which the wake depends on. */
+ * off, called while STAT still reads the mode it was turned off in, and
+ * the CPU's wake; and HALT or STOP entered, which the wake depends on. */
 void gb_hdma_hblank(gb_core_t *gb);
 void gb_hdma_lcd_off(gb_core_t *gb);
 void gb_hdma_halted(gb_core_t *gb);

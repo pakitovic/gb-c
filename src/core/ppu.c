@@ -2117,10 +2117,6 @@ static uint8_t stat_mode(const gb_core_t *gb)
     return gb->ppu.mode;
 }
 
-/* Whether an HBlank VRAM DMA armed now copies its first block at once:
- * STAT reads mode 0, the LCD off included, but on the dot before a
- * visible line's mode 2 (SameBoy write_high_memory, memory.c:1740-1742:
- * display_state 7, display.c:1789). */
 uint32_t gb_ppu_frame_dot(const gb_core_t *gb)
 {
     return gb->ppu.line * LINE_DOTS + gb->ppu.dot;
@@ -2131,11 +2127,16 @@ void gb_ppu_unbatch(gb_core_t *gb)
     batch_replay(gb);
 }
 
+/* Whether an HBlank VRAM DMA armed now copies its first block at once:
+ * STAT reads mode 0, the LCD off included, but on the dot before a
+ * visible line's mode 2 (SameBoy write_high_memory, memory.c:1740-1742:
+ * display_state 7, display.c:1789). The first line after the LCD turns on
+ * never passes through that state (display.c:1661-1678). */
 int gb_ppu_hdma_starts(const gb_core_t *gb)
 {
     const gb_ppu *p = &gb->ppu;
 
-    if (p->line < VISIBLE_LINES && p->dot == DOT_LY)
+    if (p->line < VISIBLE_LINES && p->dot == DOT_LY && !p->first_line)
         return 0;
     return stat_mode(gb) == 0u;
 }

@@ -2036,7 +2036,16 @@ SameBoy's as it stands, not an edge: it is not cleared when a block runs
 for another reason, where docboy asks for the block on mode 0's edge.
 Nothing registered tells the two apart but docboy's
 `hdma_halt_resume_with_stat_vblank`, which SameBoy fails and gb-c with it
-(below). These are the two rules step 8 left for this step.
+(below). The flag is read at every dispatch, the CPU running too
+(`sm83_cpu.c:1654-1658`), so it needs no `HALT` nearby: once a `HALT`
+has been entered outside mode 0, an interrupt dispatched in mode 0 after
+that line's block has run starts a second block in the same HBlank,
+where docboy's edge (`hdma.cpp:228-245`) starts none. A timer or serial
+interrupt can do it; a mode 0 `STAT` interrupt cannot, since its dispatch
+comes before the block's start. The unit case "a dispatch reads what
+HALT last saw" pins it. It is a disagreement between the oracles with no
+hardware test on either side, listed for the closing (difference 6).
+These are the two rules step 8 left for this step.
 
 **The bytes and the buses.** A transfer takes 2 dots before its first
 byte, 2 a byte and 2 after its last (step 5). While it runs:
@@ -2094,9 +2103,15 @@ a transfer is pending (SameBoy refuses the same, `display.c:1475`).
    transfer's source (`display.c:601-603`). Only a mode 3 object fetch
    reaches it; no test does, so it is not built.
 4. `STOP` entered through SameBoy's halt branch (a button held, no
-   interrupt pending) was not checked for the flag's 4 T-cycles.
+   interrupt pending) was not checked for the flag's 4 T-cycles:
+   `gb_hdma_halted` runs from the M-cycle after the one that halts, since
+   `STOP` reads its second byte first, one M-cycle later than SameBoy's
+   `sm83_cpu.c:447`.
 5. Until steps 16 to 18 the CGB-0 to D get the E's rules here, as in
    step 9.
+6. Not a difference from SameBoy but one between the oracles: the wake
+   flag read at every dispatch, above, which gb-c takes from SameBoy and
+   docboy's edge does not have (review of PR #276, S1).
 
 **The tests.** `tests/unit/test_hdma_hblank.c`, eleven cases: a block
 each HBlank and its dot, swept; none in VBlank; armed in mode 0; the LCD
@@ -2157,7 +2172,9 @@ docboy's `double_speed/hdma` is held out (D25).
 
 **Budgets after the step:** the DMA 552 of 600; the PPU 2,650 of 4,000;
 the bus 993 of 1,000; the timer 284 of 500; `state_cgb.c` and `state.h`
-225 of 300; `state.c` 595 of 600, unchanged.
+225 of 300; `state.c` 595 of 600, unchanged. The bus has 7 lines left
+and steps 12 to 14 touch it, so step 12 starts with the review of its
+design that anti-hack rule 7 asks for (review of PR #276, S3).
 
 ## The notes' topics, one by one
 

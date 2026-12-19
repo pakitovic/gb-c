@@ -270,6 +270,17 @@ static void test_armed_in_mode_0(gbt_ctx *t)
     GBT_CHECK(t, gb_step(b->gb) == BLOCK_STEP);
     GBT_CHECK(t, copied(b, 0u, 0x200u) == 16u);
     GBT_CHECK(t, gb_step(b->gb) == 4u); /* and no other with it off */
+
+    /* the first line after the LCD turns on has no such dot (SameBoy
+     * display.c:1661-1678); no single speed write reaches it, so the
+     * PPU is put there */
+    wr(b, 0xFF40u, 0x11u);
+    wr(b, 0xFF40u, 0x91u);
+    GBT_CHECK(t, b->gb->ppu.first_line);
+    b->gb->ppu.dot = 3u;
+    GBT_CHECK(t, gb_ppu_hdma_starts(b->gb));
+    b->gb->ppu.first_line = 0u;
+    GBT_CHECK(t, !gb_ppu_hdma_starts(b->gb));
     bench_free(b);
 }
 
