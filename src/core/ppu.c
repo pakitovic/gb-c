@@ -214,15 +214,21 @@ static int cpu_halted(const gb_core_t *gb)
  *   - with the CPU halted, the transfer frozen, the scan reads OAM
  *     through oam_read() but selects nothing. SameBoy calls this unit
  *     specific on DMG (some read $FF, some corrupt) and selects nothing
- *     (maintainer's decision, 2026-12-04). */
+ *     (maintainer's decision, 2026-12-04). The CGB-E selects as usual,
+ *     from the words oam_read() gives; the CGB-0 to D select nothing,
+ *     steps 16 to 18's model check (display.c:621-629;
+ *     docs/research/phase-15.md, "CGB-E alone", step 9). */
 static void scan_oam(gb_core_t *gb, unsigned dot)
 {
     gb_ppu *p = &gb->ppu;
     unsigned top = p->ly + 16u;
     int dma = gb_dma_active(gb);
     int halted = cpu_halted(gb);
+    int frozen = dma && halted && !gb_is_cgb(gb);
+    unsigned late = gb_is_cgb(gb) ? 0u : 2u;
 
-    while (p->scan_index < 40u && DOT_MODE2 + 2u * p->scan_index + 2u <= dot) {
+    while (p->scan_index < 40u
+           && DOT_MODE2 + 2u * p->scan_index + late <= dot) {
         uint8_t y, x;
 
         if (!dma || halted) {
@@ -231,7 +237,7 @@ static void scan_oam(gb_core_t *gb, unsigned dot)
         }
         y = p->oam_even;
         x = p->oam_odd;
-        if (p->object_count < 10u && !(dma && halted) && top >= y
+        if (p->object_count < 10u && !frozen && top >= y
             && top < (unsigned)y + object_height(p)) {
             unsigned j = 0u, k;
 
@@ -270,28 +276,50 @@ static void dma_sync(gb_core_t *gb)
     }
 }
 
-/* The PPU's VRAM read in mode 3, offset off into VRAM. On DMG, while the
- * DMA copies from VRAM, the two reads share the VRAM bus: the PPU's
- * address is ORed with the address the DMA has just read, src - 1 (src
- * itself with the CPU halted, the transfer frozen), and the byte read
+/* The PPU's VRAM read in mode 3, offset off into VRAM. While the DMA
+ * copies from VRAM, the two reads share the VRAM bus, and the byte read
  * there is the one the DMA writes to OAM (SameBoy vram_read, display.c:
- * 819-860, DMG branch; "TODO: what happens in the last and first M
- * cycles?"). SameBoy writes oam[$A0] past its OAM on the last step with
- * the CPU halted; gb-c writes nothing there. */
+ * 819-860; "TODO: what happens in the last and first M cycles?"). The
+ * DMA's address is the one it has just read, src - 1 (src itself with
+ * the CPU halted, the transfer frozen):
+ *   - on a DMG, the PPU's address is ORed with it;
+ *   - on a CGB, the PPU's bank (bit 13) is kept and the rest is the
+ *     DMA's address alone if the DMA is between two steps of its M-cycle
+ *     (phase not 0), else the two ANDed, and that address is then held
+ *     for the PPU's reads until the DMA's next copy (dma_ppu_vram_conflict
+ *     and its address); the DMA's byte comes from the CPU's bank (VBK).
+ *     SameBoy: "Research this when researching odd modes"
+ *     (docs/research/phase-15.md, M10, step 9).
+ * SameBoy writes oam[$A0] past its OAM on the last step with the CPU
+ * halted; gb-c writes nothing there. */
 static uint8_t vram_read(gb_core_t *gb, unsigned off)
 {
-    const gb_dma *d = &gb->dma;
+    gb_dma *d = &gb->dma;
 
     if ((gb->ppu.stop_blocked & GB_LOCK_VRAM_READ) && gb->cpu.stopped)
         return 0xFFu; /* gb_ppu_stop */
     dma_sync(gb);
     if (d->dest > 0u && d->dest <= 0xA0u && (d->src & 0xE000u) == 0x8000u) {
-        unsigned back = cpu_halted(gb) ? 0u : 1u;
+        int halted = cpu_halted(gb);
+        unsigned back = halted ? 0u : 1u;
         unsigned dest = d->dest - back;
+        unsigned last = (unsigned)(d->src - back) & 0x1FFFu;
+        unsigned bank = gb->cgb.vram_bank != 0u ? 0x2000u : 0x0000u;
 
-        off |= (unsigned)(d->src - back) & 0x1FFFu;
+        if (!gb_is_cgb(gb)) {
+            off |= last;
+            bank = off & 0x2000u;
+        } else if (d->ppu_clash) {
+            off = (d->ppu_clash_addr & 0x1FFFu) | (off & 0x2000u);
+        } else if (d->phase != 0u && !halted) {
+            off = (off & 0x2000u) | last;
+        } else {
+            off &= 0x2000u | last;
+            d->ppu_clash_addr = (uint16_t)off;
+            d->ppu_clash = (uint8_t)!halted;
+        }
         if (dest < 0xA0u)
-            gb->oam[dest] = gb->vram[off];
+            gb->oam[dest] = gb->vram[(off & 0x1FFFu) | bank];
     }
     return gb->vram[off];
 }

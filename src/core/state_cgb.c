@@ -127,6 +127,16 @@ static void walk_hdma(walker *w, gb_hdma *h)
         h->stall = 0u;
 }
 
+/* Step 9: a CGB's PPU met the OAM DMA on the VRAM bus and holds the
+ * address until the DMA's next copy (dma.h; ppu.c, vram_read). */
+static void walk_vram_bus(walker *w, gb_core_t *gb)
+{
+    gb_dma *d = &gb->dma;
+
+    gb_state_need(w, gb_state_u8(w, &d->ppu_clash) <= 1u);
+    gb_state_need(w, walk_u16(w, &d->ppu_clash_addr) < 0x4000u);
+}
+
 /* Any other model's state holds none of it: a load gives it the
  * registers every DMG family model has, fixed (WRAM bank 1, VRAM bank
  * 0, objects by X), the pipeline's CGB bits clear, as a DMG's fetcher
@@ -148,6 +158,8 @@ void gb_state_walk_cgb(walker *w, gb_core_t *gb)
             p->stop_blocked = 0u;
             p->sel_data = 0u;
             p->hblank_dot = 0u;
+            gb->dma.ppu_clash = 0u;
+            gb->dma.ppu_clash_addr = 0x0000u;
         }
         return;
     }
@@ -159,4 +171,5 @@ void gb_state_walk_cgb(walker *w, gb_core_t *gb)
     walk_cgb_ppu(w, &gb->ppu);
     walk_hdma(w, &gb->dma.hdma);
     walk_cgb_line(w, &gb->ppu);
+    walk_vram_bus(w, gb);
 }

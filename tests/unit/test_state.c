@@ -326,6 +326,12 @@ static const field cgb_line_fields[] = {
     {"stop_blocked", 1u, 1u},
 };
 
+/* Step 9's: the VRAM bus the PPU and the OAM DMA met on (dma.h). */
+static const field cgb_dma_fields[] = {
+    {"ppu_clash", 1u, 1u},
+    {"ppu_clash_addr", 1u, 2u},
+};
+
 static int is_cgb(gb_model m)
 {
     return m >= GB_MODEL_CGB_E && m <= GB_MODEL_CGB_0;
@@ -388,6 +394,7 @@ static void layout_of(layout *l, const gb_core_t *gb)
         ADD_ALL(l, "ppu", cgb_ppu_fields);
         ADD_ALL(l, "dma", cgb_hdma_fields);
         ADD_ALL(l, "ppu", cgb_line_fields);
+        ADD_ALL(l, "dma", cgb_dma_fields);
     }
 }
 
@@ -1302,8 +1309,8 @@ static void test_cgb_state(gbt_ctx *t)
     GBT_CHECK(t, l.size == size);
     GBT_CHECK(t, size
                      == gb_state_size(dmg->gb) + GBT_COUNT(cgb_fields) + 2u
-                            + 0x2000u + 0x6000u + 128u + 13u + 7u + 4u + 4u
-                            + 1u);
+                            + 0x2000u + 0x6000u + 128u + 13u + 7u + 4u + 4u + 1u
+                            + 3u);
 
     steps(cgb, 2000u);
     cgb->gb->cgb.svbk = 0xFBu;
@@ -1420,6 +1427,12 @@ static void test_cgb_state(gbt_ctx *t)
     }
     memcpy(bad, s, size);
     bad[find(&l, "ppu", "stop_blocked")->offset] = 0x20u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size);
+    bad[find(&l, "dma", "ppu_clash")->offset] = 2u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* VRAM holds 16 KiB */
+    bad[find(&l, "dma", "ppu_clash_addr")->offset + 1u] = 0x40u;
     check_refused(t, cgb, bad, size);
     memcpy(bad, s, size); /* 456 is $01C8 */
     bad[find(&l, "ppu", "hblank_dot")->offset] = 0xC8u;
