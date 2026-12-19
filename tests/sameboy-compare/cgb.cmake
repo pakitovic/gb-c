@@ -127,6 +127,13 @@ gb_sc_cgb_test(cgb-e sameboy_frames_window-wx-static
   "^no difference in 1700 frames"
   sameboy-compare frames --synthetic window-wx-static --frames 1700
   ${gb_sc_cgb_args})
+# window-wx0-static starts the window at WX = 0 against every SCX % 8,
+# with nothing written mid-line (step 6; review of PR #269, B1): held
+# below to its first difference, SCX % 8 = 4.
+gb_sc_cgb_test(cgb-e sameboy_frames_window-wx0-static
+  "^no difference in 1700 frames"
+  sameboy-compare frames --synthetic window-wx0-static --frames 1700
+  ${gb_sc_cgb_args})
 
 # Step 4's synthetic ROMs (tools/sameboy-compare/ppu_rom.c, "cgb-"): the
 # window and object ROMs of phases 4 and 12 in CGB mode, with both palette
@@ -141,7 +148,15 @@ gb_sc_cgb_test(cgb-e sameboy_frames_window-wx-static
 # SCX = 0. The rest write a register mid-line, or start the window at WX =
 # 0 with SCX % 8 > 0, both step 7's (CGB writes in mode 3 and the
 # fetcher's cases): each is held below to the first difference it shows
-# now. The frame counts are the DMG-B's.
+# now. The frame counts are the DMG-B's. Step 6's line (the locks, the
+# first line after the LCD turns on, the window comparator holding the
+# fetcher at WX = 0 and a CGB's map column) made cgb-window-wx0-1 show no
+# difference and moved three of those first differences later:
+# cgb-window-sweep-8 from frame 358 to 862, and line 0 of
+# cgb-objects-lcdc3 and -scy. cgb-window-wx0-static, the window at WX = 0
+# against every SCX % 8 with only OBP1 written, is held to its first
+# difference too, SCX % 8 = 4 (review of PR #269, B1): step 7 starts
+# from it.
 foreach(rom IN ITEMS cgb-objects-obp1 cgb-objects-obp1-lcdc0
         cgb-window-wx-static
         cgb-objects-lcdc0-1 cgb-objects-lcdc0-2 cgb-objects-lcdc0-3
@@ -149,7 +164,7 @@ foreach(rom IN ITEMS cgb-objects-obp1 cgb-objects-obp1-lcdc0
         cgb-objects-window-2 cgb-objects-lcdc1-1 cgb-objects-lcdc1-2
         cgb-objects-lcdc1-3 cgb-objects-lcdc3 cgb-window-sweep-8
         cgb-window-lcdc5-1 cgb-window-wx-1 cgb-window-wx0-1
-        cgb-window-wx-conflict-1)
+        cgb-window-wx-conflict-1 cgb-window-wx0-static)
   gb_sc_cgb_test(cgb-e sameboy_frames_${rom}
     "^no difference in 1700 frames"
     sameboy-compare frames --synthetic ${rom} --frames 1700
@@ -181,16 +196,17 @@ set(gb_sc_cgb_pending
   "sameboy_frames_cgb-objects-lcdc1-1@cgb-e|^frame 191 differs\n 77: 1 pixels differ, the first at column 44: SameBoy \\$610C, gb-c \\$0146"
   "sameboy_frames_cgb-objects-lcdc1-2@cgb-e|^frame 191 differs\n 73: 1 pixels differ, the first at column 50: SameBoy \\$78CE, gb-c \\$54E1"
   "sameboy_frames_cgb-objects-lcdc1-3@cgb-e|^frame 191 differs\n 72: 1 pixels differ, the first at column 60: SameBoy \\$0675, gb-c \\$5CED"
-  "sameboy_frames_cgb-objects-lcdc3@cgb-e|^frame 191 differs\n  0: 8 pixels differ, the first at column 72: SameBoy \\$3CAB, gb-c \\$1800"
-  "sameboy_frames_cgb-objects-scy@cgb-e|^frame 191 differs\n  0: 10 pixels differ, the first at column 74: SameBoy \\$3CAB, gb-c \\$1800"
+  "sameboy_frames_cgb-objects-lcdc3@cgb-e|^frame 191 differs\n 78: 3 pixels differ, the first at column 58: SameBoy \\$61CA, gb-c \\$3D3F"
+  "sameboy_frames_cgb-objects-scy@cgb-e|^frame 191 differs\n  0: 4 pixels differ, the first at column 74: SameBoy \\$3CAB, gb-c \\$1800"
   "sameboy_frames_cgb-objects-tall@cgb-e|^frame 191 differs\n 52: 1 pixels differ, the first at column 9: SameBoy \\$3CAB, gb-c \\$6E3F"
   "sameboy_frames_cgb-objects-window-1@cgb-e|^frame 191 differs\n110: 1 pixels differ, the first at column 89: SameBoy \\$06B7, gb-c \\$5423"
   "sameboy_frames_cgb-objects-window-2@cgb-e|^frame 191 differs\n 72: 1 pixels differ, the first at column 42: SameBoy \\$5423, gb-c \\$610C"
   "sameboy_frames_cgb-window-lcdc5-1@cgb-e|^frame 192 differs\n 16: 8 pixels differ, the first at column 91: SameBoy \\$6180, gb-c \\$6A18"
-  "sameboy_frames_cgb-window-sweep-8@cgb-e|^frame 358 differs\n 16: 7 pixels differ, the first at column 0: SameBoy \\$184A, gb-c \\$7775"
+  "sameboy_frames_cgb-window-sweep-8@cgb-e|^frame 862 differs\n 16: 3 pixels differ, the first at column 0: SameBoy \\$0146, gb-c \\$6F27"
   "sameboy_frames_cgb-window-wx-1@cgb-e|^frame 526 differs\n 16: 71 pixels differ, the first at column 89: SameBoy \\$69CE, gb-c \\$334E"
   "sameboy_frames_cgb-window-wx-conflict-1@cgb-e|^frame 191 differs\n 23: 1 pixels differ, the first at column 159: SameBoy \\$6A18, gb-c \\$69CE"
-  "sameboy_frames_cgb-window-wx0-1@cgb-e|^frame 358 differs\n  0: 8 pixels differ, the first at column 81: SameBoy \\$6A18, gb-c \\$5C71")
+  "sameboy_frames_cgb-window-wx0-static@cgb-e|^frame 194 differs\n 16: 3 pixels differ, the first at column 0: SameBoy \\$0146, gb-c \\$6F27"
+  "sameboy_frames_window-wx0-static@cgb-e|^frame 193 differs\n 16: 3 pixels differ, the first at column 0: SameBoy \\$7FFF, gb-c \\$0000")
 if(NOT gb_sc_cgb_missing)
   foreach(entry IN LISTS gb_sc_cgb_pending)
     string(FIND "${entry}" "|" bar)

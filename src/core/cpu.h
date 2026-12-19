@@ -122,7 +122,8 @@ void gb_cpu_cycle_no_access(gb_cpu *cpu);
  * but the first, so a request raised in the first half wakes it one
  * M-cycle earlier than one raised in the second (SameBoy GB_cpu_run,
  * sm83_cpu.c:1625-1633; docs/research/phase-4.md, M8; Mooneye
- * halt_ime1_timing2-GS, di_timing-GS). An owner with nothing that raises
+ * halt_ime1_timing2-GS, di_timing-GS). A CGB's looks at them at the
+ * start of the M-cycle (:1625, 1632). An owner with nothing that raises
  * requests mid-cycle returns IF as it is. */
 uint8_t gb_cpu_cycle_halted(gb_cpu *cpu);
 

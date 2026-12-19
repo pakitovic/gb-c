@@ -303,13 +303,24 @@
 # SameSuite's gbc_dma_cont, a general transfer carried on from where the
 # last one left its addresses, a gate test of step 10 that needs no
 # HBlank transfer.
+#
+# The sixth step, the CGB's line in single speed (docs/research/
+# phase-15.md, step 6), made twelve of them pass: AGE's ly-ncmE,
+# oam-read-ncmE, oam-write-ncmBCE, vram-read-ncmBCE, stat-mode-cgbE and
+# -ncmE and stat-mode-window-cgbBCE and -ncmBCE, the locks, LY and STAT
+# dot by dot; Mooneye's vblank_stat_intr-C, a halted CGB sampling IF at
+# the start of its cycle; and Mealybug's m3_window_timing_wx_0 on the E,
+# the window comparator holding the fetcher; and AGE's m3-bg-scx-cgbBCE
+# and -nocgb-ncmBCE, a CGB's map column. AGE's six other ROMs of the
+# line (ly-cgbE, lcd-align-ly-cgbE, oam-read-cgbE, oam-write-cgbBCE,
+# vram-read-cgbBCE and stat-int-dmgC-cgbBCE) write KEY1 and run STOP to
+# repeat their checks in double speed: SameBoy runs on, gb-c's CPU stops,
+# so they wait for step 12 and are listed with it.
 set(GB_ROM_PENDING
   # The picture (steps 4 and 7).
   age-m3-bg-bgp-ncme
   age-m3-bg-lcdc-cgbbce
   age-m3-bg-lcdc-nocgb-ncmbce
-  age-m3-bg-scx-cgbbce
-  age-m3-bg-scx-nocgb-ncmbce
   daid-ppu-scanline-bgp@cgb-e
   mealybug-ppu-m3-bgp-change-sprites@cgb-e
   mealybug-ppu-m3-bgp-change@cgb-e
@@ -321,23 +332,14 @@ set(GB_ROM_PENDING
   mealybug-ppu-m3-lcdc-win-map-change@cgb-e
   mealybug-ppu-m3-scx-high-5-bits@cgb-e
   mealybug-ppu-m3-scy-change@cgb-e
-  mealybug-ppu-m3-window-timing-wx-0@cgb-e
-  # The CGB's line (step 6).
+  # The CGB's line in double speed: each passes its single-speed half
+  # and then switches speed (step 6 for the line, step 12 for the switch).
   age-lcd-align-ly-cgbe
   age-ly-cgbe
-  age-ly-ncme
   age-oam-read-cgbe
-  age-oam-read-ncme
   age-oam-write-cgbbce
-  age-oam-write-ncmbce
   age-stat-int-dmgc-cgbbce@cgb-e
-  age-stat-mode-cgbe
-  age-stat-mode-ncme
-  age-stat-mode-window-cgbbce
-  age-stat-mode-window-ncmbce
   age-vram-read-cgbbce
-  age-vram-read-ncmbce
-  mooneye-misc-ppu-vblank-stat-intr-c
   # STOP (step 8).
   daid-stop-instr-gbc-mode3@cgb-e
   # HDMA (step 10).

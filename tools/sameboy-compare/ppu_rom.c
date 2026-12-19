@@ -74,7 +74,7 @@ typedef struct window_rom {
     wx_mode wx;
 } window_rom;
 
-#define WINDOW_ROM_COUNT 26u
+#define WINDOW_ROM_COUNT 27u
 
 static const window_rom roms[WINDOW_ROM_COUNT] = {
     /* LCDC.0 cleared for 6 NOPs on every line, WX 0-167 x SCX 0-7. */
@@ -117,6 +117,11 @@ static const window_rom roms[WINDOW_ROM_COUNT] = {
      * mode ignores: its "cgb-" variant judges the CGB's window starts
      * alone (docs/research/phase-15.md, step 4; review of PR #264, S1). */
     {"window-wx-static", 0, 0x49u, 0xE4u, -1, 0u, 0xF1u, 16u, WX_SCX0},
+    /* WX = 0 against every SCX % 8 with only OBP1 written: the "cgb-"
+     * variant judges the CGB's window comparator at WX = 0 on a picture
+     * nothing is written under (docs/research/phase-15.md, step 6; review
+     * of PR #269, B1). */
+    {"window-wx0-static", 0, 0x49u, 0xE4u, -1, 0u, 0xF1u, 16u, WX_0},
 };
 
 /* An object ROM: the STAT handler writes `reg` = v1, `gap` NOPs, then
@@ -741,13 +746,16 @@ static void make_object_rom(as *a, const object_rom *r)
 
 /* The CGB variants (cgb_setup): "cgb-" and the ROM each one builds. */
 static const char *const cgb_roms[] = {
-    "cgb-objects-lcdc0-1",    "cgb-objects-lcdc0-2", "cgb-objects-lcdc0-3",
-    "cgb-objects-tall",       "cgb-objects-scy",     "cgb-objects-window-1",
-    "cgb-objects-window-2",   "cgb-objects-lcdc1-1", "cgb-objects-lcdc1-2",
-    "cgb-objects-lcdc1-3",    "cgb-objects-lcdc3",   "cgb-objects-obp1",
-    "cgb-objects-obp1-lcdc0", "cgb-window-sweep-8",  "cgb-window-lcdc5-1",
-    "cgb-window-wx-1",        "cgb-window-wx0-1",    "cgb-window-wx-conflict-1",
-    "cgb-window-wx-static",
+    "cgb-objects-lcdc0-1",    "cgb-objects-lcdc0-2",
+    "cgb-objects-lcdc0-3",    "cgb-objects-tall",
+    "cgb-objects-scy",        "cgb-objects-window-1",
+    "cgb-objects-window-2",   "cgb-objects-lcdc1-1",
+    "cgb-objects-lcdc1-2",    "cgb-objects-lcdc1-3",
+    "cgb-objects-lcdc3",      "cgb-objects-obp1",
+    "cgb-objects-obp1-lcdc0", "cgb-window-sweep-8",
+    "cgb-window-lcdc5-1",     "cgb-window-wx-1",
+    "cgb-window-wx0-1",       "cgb-window-wx-conflict-1",
+    "cgb-window-wx-static",   "cgb-window-wx0-static",
 };
 
 #define CGB_ROM_COUNT (sizeof cgb_roms / sizeof cgb_roms[0])
