@@ -1845,12 +1845,21 @@ ROM's `JOYP`, `$CF`, with both rows selected, and the CGB-E's boot ROM
 leaves `$FF`, so their first `STOP` enters `STOP` mode for good, held
 button or not, 501 and 264 entries in, with both cores agreeing. Three
 synthetic ROMs are new (`tools/sameboy-compare/stop_rom.c`,
-`stop-cgb-mode0`, `-mode2` and `-mode3`): an object, a red palette and
-a green one, `STOP` entered in that mode and woken by A 61 times, the
-presses spread over every point of a line, 420 frames compared with no
-difference. Without the palette block the first differs at frame 191,
-without the VRAM block at frame 391; the OAM block shows on no frame,
-and the unit tests hold it.
+`stop-cgb-mode0`, `-mode2` and `-mode3`): an object every four lines,
+a red palette and a green one, `STOP` entered in that mode and woken by
+A 61 times, the presses spread over every point of a line from 400,000
+clocks after the handoff (a script counts from `$0100`), 420 frames
+compared with no difference. Each block shows in SameBoy's frames:
+without the palette block the first differs at frame 191 (mode 3's at
+217), without the VRAM block at frame 196, without the OAM block at
+frame 192 (mode 3's at 217) (review of PR #274, B1 and S1).
+
+**For step 10.** SameBoy's `STOP` has two rules for HBlank HDMA: none
+starts while the CPU is stopped (`display.c:2115`, `!gb->halted &&
+!gb->stopped`), and a wake in mode 0 starts one if `STOP` was entered
+outside mode 0 (`allow_hdma_on_wake`, set in `enter_stop_mode`,
+`sm83_cpu.c:363`, read in `leave_stop_mode`, `:373-375`). gb-c has no
+HBlank HDMA yet; step 10 builds both with it (review of PR #274, S2).
 
 **The tests.** `tests/unit/test_cgb_stop.c`, six cases: black from
 modes 0, 1 and 2 with the PPU running (lines pass, VBlank is

@@ -276,7 +276,7 @@ static void test_state_keeps_black(gbt_ctx *t)
 /* The palettes stay locked to the CPU for the first dots of mode 0
  * (cgb_palettes_blocked, display.c:2113-2121), so STOP there still keeps
  * the picture, and a dot later it is black: the latch reads the palettes'
- * lock, not the mode (sm83_cpu.c:363). */
+ * lock, not the mode (sm83_cpu.c:367). */
 static void test_latch_follows_palette_lock(gbt_ctx *t)
 {
     bench *b = bench_new(0xFFu); /* never stops */

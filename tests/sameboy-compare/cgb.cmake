@@ -235,14 +235,15 @@ endforeach()
 
 # Step 8's own ROMs (tools/sameboy-compare/stop_rom.c, "stop-cgb-"):
 # STOP with the LCD on, entered in mode 0, 2 or 3 and woken by A 61
-# times, a press each 250,013 clocks for 3,001 clocks, so that the wakes
-# land at every point of a line. Entered outside mode 3 the screen is
-# black (the palette block); a wake in mode 3 shows the tiles fetched in
-# STOP, VRAM read as $FF (the VRAM block: frame 391 differs without it).
-# The OAM block shows on no frame here; test_cgb_stop holds it.
+# times, a press each 250,013 clocks for 3,001 clocks from 400,000 after
+# the handoff (a script counts from $0100), so that the wakes land at
+# every point of a line. Entered outside mode 3 the screen is black (the
+# palette block: frame 191 differs without it); a wake in mode 3 shows
+# the tiles fetched in STOP, VRAM read as $FF (frame 196), and the
+# objects only where OAM could be read (frame 192).
 set(gb_sc_stop_inputs "")
 foreach(k RANGE 60)
-  math(EXPR press "14100000 + ${k} * 250013")
+  math(EXPR press "400000 + ${k} * 250013")
   math(EXPR release "${press} + 3001")
   list(APPEND gb_sc_stop_inputs --input ${press}:a:press
        --input ${release}:a:release)

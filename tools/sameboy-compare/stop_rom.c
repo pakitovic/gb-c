@@ -147,8 +147,9 @@ static const uint8_t frames_code[] = {
 /* --- stop-cgb-mode0, -mode2, -mode3 ---------------------------------------
  *
  * A CGB ROM (docs/research/phase-15.md, step 8): with the LCD off it
- * clears the map and its attributes, makes tile 1 colour 3 and puts one
- * object of it on line 60, X 80; background palette 0 white, 7 red and
+ * clears the map and its attributes, makes tile 1 colour 3 and puts the
+ * 40 objects on it, one every 4 lines from line 0, X 80, so every line
+ * has two; background palette 0 white, 7 red and
  * object palette 0 green. Then, over and over: about three frames awake,
  * wait for STAT to read the ROM's mode, STOP, wait for A's release.
  * Each wake of the script lands somewhere in a line, so the frames show
@@ -172,13 +173,12 @@ static const uint8_t cgb_setup[] = {
     0x3E, 0xFF, 0x22, 0x0D, /* LD A,$FF; LD (HL+),A; DEC C */
     0x20, 0xFA,             /* JR NZ,-6: tile 1 colour 3 */
     0x21, 0x00, 0xFE,       /* LD HL,$FE00 */
-    0x0E, 0xA0,             /* LD C,$A0 */
-    0xAF, 0x22, 0x0D,       /* XOR A; LD (HL+),A; DEC C */
-    0x20, 0xFB,             /* JR NZ,-5: OAM clear */
-    0x21, 0x00, 0xFE,       /* LD HL,$FE00 */
-    0x3E, 0x4C, 0x22,       /* LD A,76; LD (HL+),A: Y, line 60 */
-    0x3E, 0x58, 0x22,       /* LD A,88; LD (HL+),A: X, 80 */
-    0x3E, 0x01, 0x22,       /* LD A,1; LD (HL+),A: tile 1 */
+    0x3E, 0x10, 0x0E, 0x28, /* LD A,16; LD C,40 */
+    0x22, 0x36, 0x58, 0x23, /* LD (HL+),A: Y; LD (HL),88: X, 80 */
+    0x36, 0x01, 0x23,       /* INC HL; LD (HL),1: tile 1 */
+    0x36, 0x00, 0x23,       /* INC HL; LD (HL),0: attributes; INC HL */
+    0xC6, 0x04, 0x0D,       /* ADD A,4; DEC C */
+    0x20, 0xF1,             /* JR NZ,-15: 40 objects, one each 4 lines */
     0x3E, 0x80, 0xE0, 0x68, /* LD A,$80; LDH (BCPS),A */
     0x0E, 0x04,             /* LD C,4 */
     0x3E, 0xFF, 0xE0, 0x69, /* LD A,$FF; LDH (BCPD),A */
