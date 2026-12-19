@@ -324,6 +324,41 @@ static uint8_t vram_read(gb_core_t *gb, unsigned off)
     return gb->vram[off];
 }
 
+/* A VRAM read of the CPU or the OAM DMA (SameBoy read_vram, memory.c:
+ * 307-336): VRAM at addr in the CPU's bank, VBK, the byte read kept as
+ * the last on the CPU's VRAM bus. On a CGB in single speed, on the dot
+ * after mode 3 (display_state 22, display.c:2100, from where STAT reads
+ * mode 0), the address mixes with the fetcher's last ones: an address
+ * with bit 12 set reads the fetcher's last map entry; one without, the
+ * fetcher's last tile data address, unless that has bit 12 set, when the
+ * CGB-E reads the bus's last byte and then latches the new one. The
+ * CGB-C's family reads $00 in the first case and the D latches nothing
+ * in the last (steps 16 to 18's model checks; docs/research/phase-15.md,
+ * M3, step 9); double speed reads as usual (step 13); SameBoy's DMG case
+ * (:311-314) is not built. */
+uint8_t gb_ppu_vram_bus_read(gb_core_t *gb, uint16_t addr)
+{
+    gb_ppu *p = &gb->ppu;
+    unsigned bank = gb->cgb.vram_bank != 0u ? 0x2000u : 0x0000u;
+    unsigned off = addr & 0x1FFFu;
+
+    if (gb_is_cgb(gb) && p->mode == 0u && p->hblank_dot != 0u
+        && p->dot == p->hblank_dot) {
+        if (off & 0x1000u) {
+            off = p->index_addr & 0x1FFFu;
+        } else if (p->data_addr & 0x1000u) {
+            uint8_t last = p->vram_bus;
+
+            p->vram_bus = gb->vram[bank + off];
+            return last;
+        } else {
+            off = p->data_addr & 0x1FFFu;
+        }
+    }
+    p->vram_bus = gb->vram[bank + off];
+    return p->vram_bus;
+}
+
 /* --- Pixels (M5, M12) ----------------------------------------------------- */
 
 /* A CGB's tile attributes, the byte at the map entry's address in VRAM
@@ -632,6 +667,7 @@ static void fetcher_step(gb_core_t *gb)
         }
         p->fetch_row = (uint8_t)fetch_y(p);
         p->fetch_addr = (uint16_t)(map + x + (p->fetch_row >> 3) * 32u);
+        p->index_addr = p->fetch_addr;
         p->fetch_step++;
         break;
     }
@@ -646,6 +682,7 @@ static void fetcher_step(gb_core_t *gb)
         break;
     case FETCH_LOW_ADDR:
         p->fetch_addr = tile_row_addr(gb);
+        p->data_addr = (uint16_t)(p->fetch_addr + tile_bank(p));
         p->fetch_step++;
         break;
     case FETCH_LOW_READ:
@@ -654,6 +691,7 @@ static void fetcher_step(gb_core_t *gb)
         break;
     case FETCH_HIGH_ADDR:
         p->fetch_addr = (uint16_t)(tile_row_addr(gb) + 1u);
+        p->data_addr = (uint16_t)(p->fetch_addr + tile_bank(p));
         p->fetch_step++;
         break;
     case FETCH_HIGH_READ: /* the push is tried on the same dot */

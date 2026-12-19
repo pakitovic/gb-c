@@ -2935,6 +2935,55 @@ static void test_cgb_vram_reads_cross_a_dma_from_vram(gbt_ctx *t)
     bench_free(b);
 }
 
+/* A CGB's VRAM read on the dot after mode 3 (SameBoy read_vram,
+ * memory.c:307-336, display_state 22): an address with bit 12 set reads
+ * the fetcher's last map entry, one without its last tile data address
+ * in the CPU's bank, unless that has bit 12 set, when the CGB-E gives the
+ * bus's last byte and latches the new one. Any other dot, or a DMG,
+ * reads the address. */
+static void test_cgb_vram_read_after_mode_3(gbt_ctx *t)
+{
+    bench *b = bench_new_model(GB_MODEL_CGB_E);
+    gb_ppu *p = &b->gb->ppu;
+
+    lcd_off_and_clear(b);
+    b->gb->vram[0x1900] = 0x11u;
+    b->gb->vram[0x0123] = 0x22u;
+    b->gb->vram[0x2123] = 0x55u;
+    b->gb->vram[0x0050] = 0x33u;
+    b->gb->vram[0x1050] = 0x44u;
+    p->mode = 0u;
+    p->dot = 200u;
+    p->hblank_dot = 200u;
+    p->index_addr = 0x1900u;
+    p->data_addr = 0x0123u;
+    GBT_CHECK(t, gb_ppu_vram_bus_read(b->gb, 0x9050u) == 0x11u);
+    GBT_CHECK(t, gb_ppu_vram_bus_read(b->gb, 0x8050u) == 0x22u);
+    b->gb->cgb.vram_bank = 1u;
+    GBT_CHECK(t, gb_ppu_vram_bus_read(b->gb, 0x8050u) == 0x55u);
+    b->gb->cgb.vram_bank = 0u;
+    p->data_addr = 0x1123u;
+    p->vram_bus = 0x77u;
+    GBT_CHECK(t, gb_ppu_vram_bus_read(b->gb, 0x8050u) == 0x77u);
+    GBT_CHECK(t, p->vram_bus == 0x33u);
+    GBT_CHECK(t, gb_ppu_vram_bus_read(b->gb, 0x9050u) == 0x11u);
+    p->dot = 201u;
+    GBT_CHECK(t, gb_ppu_vram_bus_read(b->gb, 0x9050u) == 0x44u);
+    GBT_CHECK(t, p->vram_bus == 0x44u);
+    bench_free(b);
+
+    b = bench_new();
+    p = &b->gb->ppu;
+    lcd_off_and_clear(b);
+    b->gb->vram[0x1050] = 0x44u;
+    p->mode = 0u;
+    p->dot = 200u;
+    p->hblank_dot = 200u;
+    p->index_addr = 0x1900u;
+    GBT_CHECK(t, gb_ppu_vram_bus_read(b->gb, 0x9050u) == 0x44u);
+    bench_free(b);
+}
+
 /* No line is batched while a transfer is active (SameBoy
  * mode3_batching_length, display.c:1477). */
 static void test_dma_lines_not_batched(gbt_ctx *t)
@@ -3467,6 +3516,7 @@ int main(void)
          test_stat_reads_mode_0_in_the_scan_during_dma},
         {"VRAM reads cross a DMA from VRAM",
          test_vram_reads_cross_a_dma_from_vram},
+        {"CGB VRAM read after mode 3", test_cgb_vram_read_after_mode_3},
         {"DMA lines not batched", test_dma_lines_not_batched},
         {"DMA runs after the PPU each M-cycle",
          test_dma_runs_after_the_ppu_each_m_cycle},

@@ -229,6 +229,31 @@ static void test_wram_is_off_the_external_bus(gbt_ctx *t)
     bench_free(b);
 }
 
+/* On the dot after mode 3 the CPU's and the DMA's VRAM reads go through
+ * the PPU's VRAM bus and mix with the fetcher's last addresses (SameBoy
+ * read_vram, memory.c:307-336; ppu.c, gb_ppu_vram_bus_read). The LCD is
+ * off, so the PPU stays on the dot set here. */
+static void test_vram_reads_after_mode_3(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    gb_ppu *p = &b->gb->ppu;
+
+    b->gb->vram[0x1900] = 0x11u;
+    b->gb->vram[0x0123] = 0x22u;
+    p->mode = 0u;
+    p->dot = 200u;
+    p->hblank_dot = 200u;
+    p->index_addr = 0x1900u;
+    p->data_addr = 0x0123u;
+    GBT_CHECK(t, rd(b, 0x9050u) == 0x11u);
+    GBT_CHECK(t, rd(b, 0x8050u) == 0x22u);
+    start(b, 0x80u);
+    idle(b, 3u);
+    gb_bus_sync(b->gb);
+    GBT_CHECK(t, b->gb->oam[0] == 0x22u && b->gb->oam[1] == 0x22u);
+    bench_free(b);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -236,6 +261,7 @@ int main(void)
         {"CPU read conflicts", test_cpu_read_conflicts},
         {"CPU write conflicts", test_cpu_write_conflicts},
         {"WRAM is off the external bus", test_wram_is_off_the_external_bus},
+        {"VRAM reads after mode 3", test_vram_reads_after_mode_3},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

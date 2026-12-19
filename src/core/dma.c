@@ -100,7 +100,7 @@ static uint8_t source_read(gb_core_t *gb, uint16_t addr, uint64_t tick)
     else if (addr < 0x8000u || (addr >= 0xA000u && addr < 0xC000u))
         value = gb_cart_read(&gb->cart, addr);
     else if (addr < 0xA000u)
-        value = gb->vram[gb_vram_index(gb, addr)];
+        value = gb_ppu_vram_bus_read(gb, addr);
     else
         value = gb->wram[gb_wram_index(gb, addr)];
     gb_ext_bus_drive(gb, addr, value, tick);
