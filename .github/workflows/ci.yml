@@ -218,9 +218,14 @@
 # checksum of their names (ci-shard.sh). On that run's times s390x-ubsan
 # comes to 21-22 minutes a shard over five and ppc32-ubsan to 24-27 over
 # four. The counts went to six, five and four so that a night's shard
-# takes about 45 minutes of its 90, which leaves room for a slow runner
+# took about 45 minutes of its 90, which left room for a slow runner
 # and for the phases to come (maintainer's decision for s390x,
-# 2026-12-13).
+# 2026-12-13). By phase 15 that room was gone: tests registered since
+# those weights were taken have none, so they are dealt blind to their
+# cost, and one shard of s390x and one of ARM took 51 minutes on a push
+# to main (run 49914289750) and passed 90 at night. The night's limit is
+# now 120 (see the job); taking the weights again is what gives the room
+# back.
 #
 # The SDL3 player (src/frontends/sdl3/sdl/, the executable gb-c) is built
 # in every preset of the native jobs, Linux, macOS and Windows
