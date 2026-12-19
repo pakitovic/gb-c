@@ -39,7 +39,8 @@ gb_rom_source(docboy-cgb
   PATHS
     ${gb_docboy_cgb_dir}/apu/ch4
     ${gb_docboy_cgb_dir}/double_speed/hdma
-    ${gb_docboy_cgb_dir}/double_speed/timers)
+    ${gb_docboy_cgb_dir}/double_speed/timers
+    ${gb_docboy_cgb_dir}/interrupts)
 
 # gb_docboy_cgb_family(<directory> <labels> <ROM name>...): the ROMs of
 # one family, each named docboy-cgb-<ROM name>.
@@ -260,3 +261,35 @@ gb_docboy_cgb_family(double_speed/timers held-out
   speed_switch_to_single_timers_tima_4khz_round2
   speed_switch_to_single_timers_tima_65khz_round1
   speed_switch_to_single_timers_tima_65khz_round2)
+
+# --- interrupts (27), step 8 --------------------------------------------------
+# HALT and interrupt dispatch in single speed (D17, step 8; M13). SameBoy's
+# CGB-E passes all 27 ("Step 1 as built, third part").
+gb_docboy_cgb_family(interrupts gate
+  serial_interrupt
+  serial_interrupt_halted_round1
+  serial_interrupt_halted_round2
+  serial_interrupt_manual
+  serial_interrupt_manual_ei
+  stat_interrupt_halted_scx0_round1
+  stat_interrupt_halted_scx0_round2
+  stat_interrupt_halted_scx1_round1
+  stat_interrupt_halted_scx1_round2
+  stat_interrupt_halted_scx2_round1
+  stat_interrupt_halted_scx2_round2
+  stat_interrupt_halted_scx3_round1
+  stat_interrupt_halted_scx3_round2
+  stat_interrupt_scx0
+  stat_interrupt_scx1
+  stat_interrupt_scx2
+  stat_interrupt_scx3
+  timers_interrupt
+  timers_interrupt_halted_round1
+  timers_interrupt_halted_round2
+  timers_interrupt_manual
+  timers_interrupt_manual_ei
+  vblank_interrupt
+  vblank_interrupt_halted_round1
+  vblank_interrupt_halted_round2
+  vblank_interrupt_manual
+  vblank_interrupt_manual_ei)

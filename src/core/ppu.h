@@ -153,6 +153,11 @@ typedef struct gb_ppu {
      * pixel's dot, and the next dot starts no window (SameBoy's flag of
      * that name, display.c:1556-1558, 1880-1882). */
     uint8_t fetch_row, tile_sel_glitch, sel_data, wy_just_checked;
+    /* A CGB's STOP (step 8): the PPU's reads STOP mode blocks, latched as
+     * it is entered, GB_LOCK_OAM_READ, GB_LOCK_VRAM_READ and
+     * GB_STOP_PALETTES (ppu.c, gb_ppu_stop). Read only while the CPU is
+     * stopped; the next STOP sets it again. */
+    uint8_t stop_blocked;
     /* Debug state, not hardware: 1 if the FIFO's current load was fetched
      * on the window. Read only by the layer mask in output_pixel(), never
      * by a timing decision (debug-layers.md, point 3; phase-9.md, D16). A
@@ -199,6 +204,9 @@ void gb_ppu_reset(gb_core_t *gb, int power_on);
 void gb_ppu_boot_palettes(gb_core_t *gb);
 /* Runs the PPU for that many ticks of 8 MiHz, 2 to a dot (bus.h). */
 void gb_ppu_advance(gb_core_t *gb, unsigned ticks);
+/* STOP mode is entered (gb_cpu_div_reset): latches what a CGB's
+ * PPU cannot read while it lasts (stop_blocked). */
+void gb_ppu_stop(gb_core_t *gb);
 /* The PPU's locks on the CPU's access to VRAM and OAM at the current dot
  * (M7): a set of GB_LOCK_* bits. */
 #define GB_LOCK_OAM_READ   0x01u
@@ -206,11 +214,13 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks);
 #define GB_LOCK_VRAM_READ  0x04u
 #define GB_LOCK_VRAM_WRITE 0x08u
 unsigned gb_ppu_locks(const gb_core_t *gb);
+/* Not a lock: STOP mode blocks the PPU's palette reads (stop_blocked). */
+#define GB_STOP_PALETTES 0x10u
 /* The byte offset in OAM of the 8-byte row the OAM scan is reading at the
  * current dot, $00-$A0, or GB_OAM_ROW_NONE when it reads none (phase 5,
  * docs/research/phase-5.md, M2, D2): what the OAM corruption bug
  * corrupts. */
-#define GB_OAM_ROW_NONE 0xFFu
+#define GB_OAM_ROW_NONE  0xFFu
 uint8_t gb_ppu_oam_row(const gb_core_t *gb);
 /* $FF40-$FF4B, reg = $40-$4B. */
 uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg);

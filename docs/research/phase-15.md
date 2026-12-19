@@ -1318,13 +1318,10 @@ which starts the window there (`display.c:1929-1931`) and steps the
 counter that way (review of PR #264, S1). `cgb-window-wx-static`
 checks every static start.
 
-**Differences from SameBoy.** One, open for step 8: in `STOP` with the
-LCD on a CGB's frame is `$0000`, black, and gb-c stops its PPU
-(`gb_ppu_advance`), where SameBoy does not blank a CGB
-(`is_ppu_stopped`, `display.c:221`, is `!GB_is_cgb(gb) && ...`). Of kind
-(b) until step 8 measures it: daid's `stop_instr` passes on its hardware
-picture, so the case is SameBoy's against that test. It predates this
-step. The note of step 1 on `GB_PIXEL_LCD_OFF` is settled: the core
+**Differences from SameBoy.** One was noted open for step 8, `STOP`
+with the LCD on, and step 8 settled it with no difference: SameBoy
+blocks a CGB's palettes in `STOP` too (`enter_stop_mode`,
+`sm83_cpu.c:356-367`; "Step 8 as built"). The note of step 1 on `GB_PIXEL_LCD_OFF` is settled: the core
 hands a CGB white, so the marker never meets the colour `$0004`.
 
 **The state's size.** A CGB state grows by 141 bytes while the format
@@ -1779,6 +1776,110 @@ the pinned `objects-lcdc4`. `cpu_instrs` stays pinned at the speed switch (step
 
 **Budgets after the step:** the PPU 2,464 of 4,000; the bus 991 of
 1,000; `state_cgb.c` and `state.h` 191 of 300; `state.c` 595 of 600.
+
+## Step 8 as built: `HALT`, `STOP` and interrupts
+
+D17's step 8: M13 on the CGB-E, in single speed.
+
+**`HALT` and the interrupts.** Nothing to build: step 6 already samples a
+halted CGB's `IF` at the start of its M-cycle (`sm83_cpu.c:1625-1633`).
+AGE's three `halt/*-dmgC-cgbBCE` ROMs and Mooneye's timing tests pass on
+the CGB-E as registered, and docboy's `interrupts` family, 27 ROMs that
+SameBoy's CGB-E passes all of ("Step 1 as built, third part"), is
+registered here as gate tests and passes whole.
+
+**`STOP` with the LCD on.** A CGB's PPU runs on in `STOP` mode
+(`display.c:1593-1599`, the DMG alone stops; docboy
+`stopcontroller.cpp:30-39`, at `63fba7b0`). gb-c stopped it, as it
+stops a DMG's: `sameboy_compare_stop-wake` on the CGB-E read `LY` `$95`
+after the first wake where SameBoy reads `$26`. What the PPU can read
+while it runs is SameBoy's mechanism: entering `STOP` mode latches the
+reads the CPU was locked out of at that dot, and while `STOP` mode lasts
+the PPU can make none of the others (`enter_stop_mode`,
+`sm83_cpu.c:356-367`; `leave_stop_mode`, `:378-381`): OAM reads `$FF`
+(`display.c:597-599, 631-633`), VRAM reads `$FF` (`:826-828`) and the
+palettes give black, `$0000` (`:760-761, 784-785`). Mode 3 locks all
+three, so a `STOP` there keeps the picture; outside it the screen is
+black, Pan Docs' two pictures ("Reducing Power Consumption", "Using the
+STOP Instruction"), which daid's `stop_instr` and
+`stop_instr_gbc_mode3` photograph. The latch follows the palettes' own
+lock, not the mode, so a `STOP` in the first dots of mode 0, with the
+palettes still locked (`display.c:2113-2121`), keeps the picture too.
+docboy draws the two pictures by the mode instead (its colour resolver,
+`stopcontroller.cpp:98-112`; `ppu.cpp:1786-1796`), and blocks no OAM or
+VRAM read; it was not followed.
+
+gb-c latches the three blocks in `ppu.stop_blocked` as `STOP` mode is
+entered (`gb_ppu_stop`, from `gb_cpu_div_reset`; `STOP`'s read of
+`JOYP`'s lines has already caught the PPU up), from `gb_ppu_locks` and
+the palettes' lock, and reads it only while the CPU is stopped, as
+SameBoy clears its flags on the wake. A line drawn in `STOP` is never
+batched (`mode3_batching_length`, `display.c:1475`), so a wake in mode 3
+splits it on its dot: black up to the wake, then the tiles fetched in
+`STOP` (VRAM read as `$FF`: tile colour 3), then the picture. The latch
+is one byte of the CGB's state.
+
+**No difference from SameBoy.** Step 4 noted one, open for this step:
+SameBoy's `is_ppu_stopped` (`display.c:221`) blanks a DMG only, which
+read as SameBoy showing a CGB's colours in `STOP`. It does not:
+`enter_stop_mode` blocks the palettes on every model, and
+`sameboy-compare frames` on `stop_instr` gives the same black frames on
+both cores. The note is settled with no difference.
+
+**A fault of steps 6 and 7, fixed here.** The CGB's line flags were
+checked on a load against the PPU's mode, dot and `drawing` as the core
+held them, not as the state did: a load's first pass stores nothing, so
+a state taken in mode 0 with `hblank_dot` set was refused by a core
+standing in another mode, and a state of a fresh core taken in `STOP`
+by any other core. The walker now carries the state's three values
+(`state.h`) for `state_cgb.c` to check against. `test_state` loads a
+mode 0 state into the same core gone on to mode 2, and `test_cgb_stop`
+a state taken in `STOP` into another core.
+
+**The comparisons (D17).** Phase 6's `STOP` comparisons run on the
+CGB-E with their scripts: `stop-wake` and `stop-frames`, and docboy's
+four `stop_joypad*` ROMs and `stop_immediate_exit`, each ending asleep
+at the count noted (`tests/sameboy-compare/cgb.cmake`). `stop-halt-dma`
+and docboy's three timer ROMs are left out: they lean on the DMG boot
+ROM's `JOYP`, `$CF`, with both rows selected, and the CGB-E's boot ROM
+leaves `$FF`, so their first `STOP` enters `STOP` mode for good, held
+button or not, 501 and 264 entries in, with both cores agreeing. Three
+synthetic ROMs are new (`tools/sameboy-compare/stop_rom.c`,
+`stop-cgb-mode0`, `-mode2` and `-mode3`): an object every four lines,
+a red palette and a green one, `STOP` entered in that mode and woken by
+A 61 times, the presses spread over every point of a line from 400,000
+clocks after the handoff (a script counts from `$0100`), 420 frames
+compared with no difference. Each block shows in SameBoy's frames:
+without the palette block the first differs at frame 191 (mode 3's at
+217), without the VRAM block at frame 196, without the OAM block at
+frame 192 (mode 3's at 217) (review of PR #274, B1 and S1).
+
+**For step 10.** SameBoy's `STOP` has two rules for HBlank HDMA: none
+starts while the CPU is stopped (`display.c:2115`, `!gb->halted &&
+!gb->stopped`), and a wake in mode 0 starts one if `STOP` was entered
+outside mode 0 (`allow_hdma_on_wake`, set in `enter_stop_mode`,
+`sm83_cpu.c:363`, read in `leave_stop_mode`, `:373-375`). gb-c has no
+HBlank HDMA yet; step 10 builds both with it (review of PR #274, S2).
+
+**The tests.** `tests/unit/test_cgb_stop.c`, six cases: black from
+modes 0, 1 and 2 with the PPU running (lines pass, VBlank is
+requested), the object selected only from mode 2; the picture and the
+object kept from mode 3; colour and object back after the wake; a wake
+in mode 3 splitting its line; a state taken in `STOP` keeping the latch;
+the latch following the palettes' lock into mode 0. `test_state`
+refuses an unknown latch bit, clears it on a DMG's load, and checks the
+line's flags against the state's mode and `drawing` with the core
+elsewhere. Each mechanism was removed in turn (13 mutants: each block,
+each `cpu.stopped` guard, the batch's, the latch's call, the palettes'
+lock read as the mode, the state's mask and its clearing) and a test
+turned red. One guard that first stood in `gb_ppu_stop`, latching on a
+CGB only, survived and was dropped as SameBoy has none: a DMG's PPU does
+not run in `STOP`, so it never reads the latch. daid's
+`stop_instr_gbc_mode3` passes on the CGB-E and leaves the pending list.
+
+**Budgets after the step:** the PPU 2,506 of 4,000; the timer 283 of
+500; `state_cgb.c` and `state.h` 201 of 300; `state.c` 595 of 600; the
+bus 991 of 1,000, unchanged.
 
 ## The notes' topics, one by one
 

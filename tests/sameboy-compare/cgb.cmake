@@ -188,6 +188,73 @@ if(NOT gb_sc_cgb_missing)
     "^frame 191 differs\n 72: 2 pixels differ, the first at column 59: SameBoy \\$1BEF, gb-c \\$0000")
 endif()
 
+# Step 8: STOP on the CGB-E (docs/research/phase-15.md, step 8, M13),
+# phase 6's STOP comparisons (CMakeLists.txt) with their input scripts.
+# stop-wake reads LY, STAT, DIV, TIMA, IF and JOYP after three wakes from
+# STOP mode with the LCD on: a CGB's PPU runs on in STOP, where a DMG's
+# stands still, and gb-c's stood still on the CGB too before this step
+# (entry 15 read LY $95 where SameBoy reads $26). stop-frames and docboy's
+# five ROMs that wake by the joypad keep the DMG-B's script; each docboy
+# ROM ends asleep, both cores giving their last entry at the count noted
+# ("<ROM>|<inputs>|<entries>", measured on SameBoy's CGB-E). Left out,
+# with both cores agreeing: stop-halt-dma and docboy's three timer ROMs
+# rely on the DMG boot ROM's JOYP, $CF, with both rows selected; the CGB-E
+# boot ROM leaves $FF (post-boot-cgbe-dmg.txt), so their first STOP, A
+# held or not, enters STOP mode for good, 501 and 264 entries in.
+gb_sc_cgb_test(cgb-e sameboy_compare_stop-wake
+  "^no divergence in 30000 instructions"
+  sameboy-compare compare --synthetic stop-wake --max-instructions 30000
+  --input 20001:a:press --input 60000:a:release
+  --input 123457:a:press --input 200000:a:release
+  --input 300003:a:press ${gb_sc_cgb_args})
+gb_sc_cgb_test(cgb-e sameboy_frames_stop-frames
+  "^no difference in 400 frames"
+  sameboy-compare frames --synthetic stop-frames --frames 400
+  ${gb_sc_cgb_args})
+foreach(entry IN ITEMS
+    "cpu/interactive/stop_joypad0_interrupt0|8192:up:press|49819"
+    "cpu/interactive/stop_joypad0_interrupt1|8192:up:press|49820"
+    "cpu/interactive/stop_joypad1_interrupt0|0:up:press|49820"
+    "cpu/interactive/stop_joypad1_interrupt1|0:up:press|49821"
+    "cpu/interactive_visual/stop_immediate_exit|0:a:press,131072:a:release,262144:a:press|1150")
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 inputs)
+  list(GET entry 2 entries)
+  get_filename_component(name "${rom}" NAME)
+  string(REPLACE "," ";" inputs "${inputs}")
+  set(input_args "")
+  foreach(input IN LISTS inputs)
+    list(APPEND input_args --input ${input})
+  endforeach()
+  gb_sc_cgb_test(cgb-e sameboy_compare_docboy_${name}
+    "^no divergence in ${entries} instructions"
+    sameboy-compare compare --rom "${gb_sc_docboy_dir}/${rom}.gb"
+    --max-instructions 2000000 ${input_args} ${gb_sc_cgb_args})
+endforeach()
+
+# Step 8's own ROMs (tools/sameboy-compare/stop_rom.c, "stop-cgb-"):
+# STOP with the LCD on, entered in mode 0, 2 or 3 and woken by A 61
+# times, a press each 250,013 clocks for 3,001 clocks from 400,000 after
+# the handoff (a script counts from $0100), so that the wakes land at
+# every point of a line. Entered outside mode 3 the screen is black (the
+# palette block: frame 191 differs without it); a wake in mode 3 shows
+# the tiles fetched in STOP, VRAM read as $FF (frame 196), and the
+# objects only where OAM could be read (frame 192).
+set(gb_sc_stop_inputs "")
+foreach(k RANGE 60)
+  math(EXPR press "400000 + ${k} * 250013")
+  math(EXPR release "${press} + 3001")
+  list(APPEND gb_sc_stop_inputs --input ${press}:a:press
+       --input ${release}:a:release)
+endforeach()
+foreach(mode IN ITEMS 0 2 3)
+  gb_sc_cgb_test(cgb-e sameboy_frames_stop-cgb-mode${mode}
+    "^no difference in 420 frames"
+    sameboy-compare frames --synthetic stop-cgb-mode${mode} --frames 420
+    ${gb_sc_stop_inputs} ${gb_sc_cgb_args})
+endforeach()
+
 # The third step landed the CGB-E (D17). What stays pending is each
 # comparison that reaches a mechanism of a later step, held to the first
 # difference it reports now, so that anything else turns it red:
