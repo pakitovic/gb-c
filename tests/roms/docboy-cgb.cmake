@@ -38,6 +38,7 @@ gb_rom_source(docboy-cgb
   COMMIT 63fba7b07d8e7f5331bd1d61e18ddb89febcbb9b
   PATHS
     ${gb_docboy_cgb_dir}/apu/ch4
+    ${gb_docboy_cgb_dir}/dma
     ${gb_docboy_cgb_dir}/double_speed/hdma
     ${gb_docboy_cgb_dir}/double_speed/timers
     ${gb_docboy_cgb_dir}/interrupts)
@@ -293,3 +294,51 @@ gb_docboy_cgb_family(interrupts gate
   vblank_interrupt_halted_round2
   vblank_interrupt_manual
   vblank_interrupt_manual_ei)
+
+# --- dma (41), step 9 ---------------------------------------------------------
+# The OAM DMA in single speed: its timing and, for each source (cartridge,
+# VRAM, WRAM), a routine run from each bus reading each other bus while
+# the transfer runs (D17, step 9; M10). SameBoy's CGB-E passes all 41
+# ("Step 1 as built, third part").
+gb_docboy_cgb_family(dma gate
+  dma_source_ext_routine_cpu_read_cpu
+  dma_source_ext_routine_cpu_read_ext
+  dma_source_ext_routine_cpu_read_vram
+  dma_source_ext_routine_cpu_read_wram
+  dma_source_ext_routine_ext
+  dma_source_ext_routine_vram_read_cpu
+  dma_source_ext_routine_vram_read_ext
+  dma_source_ext_routine_vram_read_vram
+  dma_source_ext_routine_vram_read_wram
+  dma_source_ext_routine_wram_read_cpu
+  dma_source_ext_routine_wram_read_ext
+  dma_source_ext_routine_wram_read_vram
+  dma_source_ext_routine_wram_read_wram
+  dma_source_vram_routine_cpu_read_cpu
+  dma_source_vram_routine_cpu_read_ext
+  dma_source_vram_routine_cpu_read_vram
+  dma_source_vram_routine_cpu_read_wram
+  dma_source_vram_routine_ext_read_cpu
+  dma_source_vram_routine_ext_read_ext
+  dma_source_vram_routine_ext_read_vram
+  dma_source_vram_routine_ext_read_wram
+  dma_source_vram_routine_vram
+  dma_source_vram_routine_wram_read_cpu
+  dma_source_vram_routine_wram_read_ext
+  dma_source_vram_routine_wram_read_vram
+  dma_source_vram_routine_wram_read_wram
+  dma_source_wram_routine_cpu_read_cpu
+  dma_source_wram_routine_cpu_read_ext
+  dma_source_wram_routine_cpu_read_vram
+  dma_source_wram_routine_cpu_read_wram
+  dma_source_wram_routine_ext_read_cpu
+  dma_source_wram_routine_ext_read_ext
+  dma_source_wram_routine_ext_read_vram
+  dma_source_wram_routine_ext_read_wram
+  dma_source_wram_routine_vram_read_cpu
+  dma_source_wram_routine_vram_read_ext
+  dma_source_wram_routine_vram_read_vram
+  dma_source_wram_routine_vram_read_wram
+  dma_source_wram_routine_wram
+  dma_timing_round1
+  dma_timing_round2)

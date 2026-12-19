@@ -255,6 +255,40 @@ foreach(mode IN ITEMS 0 2 3)
     ${gb_sc_stop_inputs} ${gb_sc_cgb_args})
 endforeach()
 
+# Step 9: the OAM DMA on the CGB-E (docs/research/phase-15.md, step 9,
+# M10), phase 4's synthetic sweeps (CMakeLists.txt, rungs 6 and 7) run
+# on the CGB-E. The ROMs are DMG cartridges, so compatibility mode, but
+# the mechanisms are the silicon's: a CGB's WRAM on a bus of its own, a
+# transfer from $E000 and up copying $FF, the scan reading each entry as
+# its 2 dots start and selecting with the transfer frozen, and the VRAM
+# bus the PPU shares with a transfer from VRAM. Before this step the
+# seven CPU sweeps diverged within their first transfer and the PPU's
+# differed from their first sweep frame on. They run from $0000: gb-c's
+# handoff without a boot ROM holds the power-on HRAM, where the CGB-E's
+# boot ROM leaves its own bytes at $FF80-$FFAF and on its stack, which the
+# routines these ROMs copy to HRAM end beside (PCMEM). The CGB-E boot ROM
+# runs about 1,146,000 instructions with these headers, added to each
+# DMG-B budget; the frames' 520 cover its 191 frames and the 128-frame
+# sweep.
+foreach(entry IN ITEMS dma-read:1400000 dma-write:4500000
+    dma-restart:2500000 dma-halt:1350000 dma-halt-ime:1260000
+    dma-fetch:1260000 dma-bus:2500000 dma-stat:1300000)
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 budget)
+  gb_sc_cgb_test(cgb-e sameboy_compare_${rom}
+    "^no divergence in ${budget} instructions"
+    sameboy-compare compare --synthetic ${rom} --from 0000
+    --max-instructions ${budget} ${gb_sc_cgb_args})
+endforeach()
+foreach(rom IN ITEMS dma-ppu-rom dma-ppu-wram dma-ppu-vram dma-ppu-halt
+    dma-ppu-halt-vram dma-ppu-halt-ime)
+  gb_sc_cgb_test(cgb-e sameboy_frames_${rom}
+    "^no difference in 520 frames"
+    sameboy-compare frames --synthetic ${rom} --frames 520
+    ${gb_sc_cgb_args})
+endforeach()
+
 # The third step landed the CGB-E (D17). What stays pending is each
 # comparison that reaches a mechanism of a later step, held to the first
 # difference it reports now, so that anything else turns it red:
@@ -270,8 +304,18 @@ endforeach()
 # LCD off SameBoy's white, $7FFF, and the palettes and attributes that
 # draw the rest: its 450 frames, the boot ROM's included, show no
 # difference (docs/research/phase-15.md, step 4).
+#
+# dma-ppu-vram, step 9's sweep of a transfer from VRAM against the PPU,
+# first differs in frame 249 (d = 121, the transfer starting on line 63's
+# seventh M-cycle): the whole OAM scan of line 63 runs with the transfer
+# active, so every entry is selected at the X the OAM bus last held, and
+# that byte differs ($11 in SameBoy, the scan's last entry; $B7 in gb-c,
+# the flags of line 62's last object fetch). Its mechanism is not found
+# yet, so the comparison is held to that difference
+# (docs/research/phase-15.md, "Step 9 as built", open question).
 set(gb_sc_cgb_pending
-  "sameboy_compare_cpu_instrs@cgb-e|^divergence at entry 1668686: missing")
+  "sameboy_compare_cpu_instrs@cgb-e|^divergence at entry 1668686: missing"
+  "sameboy_frames_dma-ppu-vram@cgb-e|^frame 249 differs\n 63: 30 pixels differ")
 if(NOT gb_sc_cgb_missing)
   foreach(entry IN LISTS gb_sc_cgb_pending)
     string(FIND "${entry}" "|" bar)
