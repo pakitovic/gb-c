@@ -2372,6 +2372,7 @@ starts with the review of its design (step 10's note).
 | 2026-12-19 | The CGB-E follows AGE's `m3-bg-lcdc` pictures where SameBoy's single speed fails them: a set `LCDC.4` on the clock of a tile data read gives the last unsigned byte (maintainer; step 7) |
 | 2026-12-19 | A VRAM DMA byte written while the PPU holds the VRAM bus in mode 3 is lost, as docboy's hardware-verified collision ROMs show, where SameBoy's CGB-E writes it to a mixed address; a mechanism, not behind `GB_HACKS` (maintainer; step 10, D18) |
 | 2026-12-20 | SameBoy's CGB-E `NR43` glitch tables enter behind `GB_HACKS` as H3: phase 8's synthetic `NR43`/`NR42` ROM of the gate differs in audio without them (maintainer; step 11, D18) |
+| 2026-12-20 | `AGENTS.md`, rule 8, names D18's tables as a scoped exception to "no tables of observed results" in a hack (maintainer; review of PR #277, Q1) |
 
 ## Evidence
 
