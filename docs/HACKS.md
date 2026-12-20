@@ -226,7 +226,7 @@ Copy this block for each new hack, newest last.
 - **Approved:** 2026-12-20, by the maintainer; decision log of
   `docs/research/phase-15.md` (D18, "Step 13 as built").
 - **Behaviour:** on a CGB, a write to `LYC` that lands in the two dots
-  before a visible line's `LY` changes stores the value and evaluates
+  before a line's `LY` changes stores the value and evaluates
   nothing: the `STAT` interrupt line neither rises nor falls for it.
   The comparison is next evaluated when `LY` changes, a dot after those
   two, where a CGB's comparator sees no line and keeps the bit it had,
@@ -234,7 +234,10 @@ Copy this block for each new hack, newest last.
 - **Source it follows:** SameBoy `ea667ad7`, `Core/memory.c:1474-1480`:
   the write skips `GB_STAT_update` in `display_state` 35, the first two
   dots of a visible line (`display.c:1770`), "the states when LY
-  changes, let the display routine call GB_STAT_update". SameBoy's
+  changes, let the display routine call GB_STAT_update". That state is
+  a visible line's; gb-c does not ask the line, since on the other
+  lines the comparator sees no line on those dots and a CGB's
+  evaluation changes nothing (`display.c:532`). SameBoy's
   comment above it reads "Probably completely wrong in double speed
   mode".
 - **What was tried:** the write evaluated where it lands, as every
@@ -272,14 +275,16 @@ Copy this block for each new hack, newest last.
 - **Approved:** 2026-12-20, by the maintainer; decision log of
   `docs/research/phase-15.md` (D18, "Step 13 as built").
 - **Behaviour:** in double speed, a `STAT` write with the mode 2
-  select set that lands a dot after a visible line's OAM scan starts,
-  the first line after the LCD is turned on apart, requests the mode 2
-  interrupt, though the condition fell on the scan's first dot.
+  select set that lands a dot after a visible line's OAM scan starts
+  requests the mode 2 interrupt, though the condition fell on the
+  scan's first dot, and the interrupt line stays up until the PPU's
+  next update, as mode 3 starts. The first line after the LCD is
+  turned on starts past that dot.
 - **Source it follows:** SameBoy `ea667ad7`, `Core/memory.c:1568-1577`,
   "Annoying edge timing case": with `cgb_double_speed`, the new bit 5
   set, `display_state` 8, `oam_search_index` 0 and `display_cycles` 0,
-  it runs `GB_STAT_update` with `mode_for_interrupt` 2 before the
-  write's own.
+  it runs `GB_STAT_update` with `mode_for_interrupt` 2 in place of the
+  write's own (`else`).
 - **What was tried:** the mode 2 condition held one dot longer in
   double speed, which a `STAT` read and the interrupt's own time then
   show (the sweep diverges earlier); the write landing a T-cycle
@@ -290,7 +295,8 @@ Copy this block for each new hack, newest last.
   (`63fba7b0`, `src/docboy/docboy/ppu/ppu.cpp:805-810`, `:3772-3774`),
   with no such case.
 - **Guard test:** `sameboy_compare_ds-stat-write@cgb-e`, and
-  `test_cgb_line`'s `stat_write_as_the_scan_starts`.
+  `test_cgb_line`'s `stat_write_as_the_scan_starts` and
+  `stat_write_keeps_the_line_up`.
 - **Switch:** behind `GB_HACKS`. Without it the comparison is
   registered with that first divergence expected.
 - **What would remove it:** a hardware test of `STAT` writes at every

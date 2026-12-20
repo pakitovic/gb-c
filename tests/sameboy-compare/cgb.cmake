@@ -173,19 +173,21 @@ endforeach()
 foreach(rom IN LISTS gb_sc_window_roms)
   gb_sc_cgb_test(cgb-e sameboy_frames_${rom}
     "^no difference in 1700 frames"
-    sameboy-compare frames --synthetic ${rom} --frames 1700
+    sameboy-compare frames --synthetic ${rom} --frames 1700 --every-frame
     ${gb_sc_cgb_args})
 endforeach()
 # One differs from SameBoy and is held to that difference: objects-lcdc4
 # sets LCDC.4 on the clock of a tile data read, where gb-c follows AGE's
 # m3-bg-lcdc, verified on a CGB-E, and SameBoy raises that case in double
 # speed only (ppu.c, tile_data_read; docs/research/phase-15.md, step 7).
-# Frame 191 is the first after the boot ROM, so this says nothing of the
-# ROM's later frames: AGE's two pictures judge LCDC.4 on the CGB-E.
+# Frame 191 is the first after the boot ROM. --every-frame goes on past
+# it, so the test holds the count of frames and pixels that differ in
+# the whole sweep (review of PR #283, B2); what each of them is, AGE's
+# two pictures judge.
 if(NOT gb_sc_cgb_missing)
   set_tests_properties(sameboy_frames_objects-lcdc4@cgb-e PROPERTIES
     PASS_REGULAR_EXPRESSION
-    "^frame 191 differs\n 72: 2 pixels differ, the first at column 59: SameBoy \\$1BEF, gb-c \\$0000")
+    "^frame 191 differs\n 72: 2 pixels differ, the first at column 59: SameBoy \\$1BEF, gb-c \\$0000\n(.|\n)*\n1218 of 1700 frames differ, 14698 pixels in all")
 endif()
 
 # Step 8: STOP on the CGB-E (docs/research/phase-15.md, step 8, M13),
@@ -414,7 +416,7 @@ set(gb_sc_ds_roms
 foreach(rom IN LISTS gb_sc_ds_roms)
   gb_sc_cgb_test(cgb-e sameboy_frames_ds-${rom}
     "^no difference in 1700 frames"
-    sameboy-compare frames --synthetic ds-${rom} --frames 1700
+    sameboy-compare frames --synthetic ds-${rom} --frames 1700 --every-frame
     ${gb_sc_cgb_args})
 endforeach()
 # ds-objects-lcdc4 differs and is held to that difference, as
@@ -426,7 +428,7 @@ endforeach()
 if(NOT gb_sc_cgb_missing)
   set_tests_properties(sameboy_frames_ds-objects-lcdc4@cgb-e PROPERTIES
     PASS_REGULAR_EXPRESSION
-    "^frame 191 differs\n108: 4 pixels differ, the first at column 32: SameBoy \\$77BF, gb-c \\$184A")
+    "^frame 191 differs\n108: 4 pixels differ, the first at column 32: SameBoy \\$77BF, gb-c \\$184A\n(.|\n)*\n322 of 1700 frames differ, 2487 pixels in all")
 endif()
 # Three sweeps read back what a picture does not show
 # (tools/sameboy-compare/speed_rom.c): STAT, IF and LYC written at every

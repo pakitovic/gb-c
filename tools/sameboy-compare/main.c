@@ -14,7 +14,7 @@
  *                          [--input-file FILE]
  *                          [--hide-layers background|objects|
  *                                         background,objects]
- *                          [--skip-columns N]
+ *                          [--skip-columns N] [--every-frame]
  *   sameboy-compare battery --boot-rom FILE --rom FILE [--rom-sha256 HEX]
  *                           --frames N --max-instructions N
  *                           [--rtc-width-mask]
@@ -96,7 +96,9 @@
  * leftmost columns of every frame out of the comparison, for a ROM whose
  * column 0 is a known difference from SameBoy, the first pixel of a line
  * (docs/research/phase-12.md, D19), so the rest of its picture is still
- * compared in every frame; SameBoy runs frames without its
+ * compared in every frame; --every-frame, on a CGB model, goes on after
+ * a frame that differs, shows the first and counts them and their
+ * pixels at the end; SameBoy runs frames without its
  * execution callback, so an LD B,B or LD C,C trigger is refused.
  * --input-file reads such inputs from a file, one per line ('#' starts a
  * comment line), for the scripts too long for a command line.
@@ -202,6 +204,7 @@ typedef struct options {
     uint64_t frames;
     int from_power_on;
     int rtc_width_mask;    /* battery: mask the RTC words to D21's widths */
+    int every_frame;       /* frames: go on after a frame that differs */
     int host_second;       /* battery: SameBoy's HuC3 host second, or -1 */
     uint8_t hide_layers;   /* frames: gb-c's GB_LAYER_* mask, 0 if none */
     unsigned skip_columns; /* frames: leftmost columns not compared */
@@ -224,7 +227,7 @@ static void usage(void)
           "[--input-file FILE]\n"
           "                         [--hide-layers background|objects|"
           "background,objects]\n"
-          "                         [--skip-columns N]\n"
+          "                         [--skip-columns N] [--every-frame]\n"
           "  sameboy-compare battery --boot-rom FILE --rom FILE "
           "[--rom-sha256 HEX]\n"
           "                          --frames N --max-instructions N "
@@ -378,6 +381,11 @@ static int parse_options(int argc, char **argv, options *o)
         if (strcmp(arg, "--rtc-width-mask") == 0) {
             o->rtc_width_mask = 1;
             i--; /* a flag: no value follows */
+            continue;
+        }
+        if (strcmp(arg, "--every-frame") == 0) {
+            o->every_frame = 1;
+            i--;
             continue;
         }
         if (value == NULL)
@@ -708,10 +716,22 @@ static void show_colour_diff(const uint16_t *sb, const uint16_t *gc,
 /* One frame of a CGB model, compared as 15-bit colours. Returns 0,
  * EXIT_DIVERGED, or EXIT_USAGE when SameBoy's picture is not one of
  * colours. */
+/* A CGB's frame, as colours. With --every-frame a frame that differs
+ * does not end the run: the first is shown, and `differ` counts the
+ * frames and their pixels, so a test that holds a sweep to a known
+ * difference holds every frame of it, not only those before the first
+ * (review of PR #283, B2). */
+typedef struct differing {
+    uint64_t frames;
+    uint64_t pixels;
+} differing;
+
 static int compare_colours(const options *o, uint64_t frame,
                            const gbsc_sameboy *sb, const gbsc_gbc *gc,
-                           uint16_t *sb_px, uint16_t *gc_px)
+                           uint16_t *sb_px, uint16_t *gc_px, differing *differ)
 {
+    unsigned long pixels;
+
     if (gbsc_sameboy_colours(sb, sb_px) != 0) {
         fprintf(stderr,
                 "sameboy-compare: SameBoy's frame %" PRIu64 " holds a pixel "
@@ -720,11 +740,15 @@ static int compare_colours(const options *o, uint64_t frame,
         return EXIT_USAGE;
     }
     gbsc_gbc_colours(gc, gc_px);
-    if (gbsc_colours_compare(sb_px, gc_px, o->skip_columns, NULL) == 0u)
+    pixels = gbsc_colours_compare(sb_px, gc_px, o->skip_columns, NULL);
+    if (pixels == 0u)
         return 0;
-    printf("frame %" PRIu64 " differs\n", frame);
-    show_colour_diff(sb_px, gc_px, o->skip_columns);
-    return EXIT_DIVERGED;
+    if (differ->frames++ == 0u) {
+        printf("frame %" PRIu64 " differs\n", frame);
+        show_colour_diff(sb_px, gc_px, o->skip_columns);
+    }
+    differ->pixels += pixels;
+    return o->every_frame ? 0 : EXIT_DIVERGED;
 }
 
 /* On an SGB model the picture's frame is the host's, so the core's own
@@ -749,6 +773,7 @@ static int compare_vblanks(uint64_t frame, const gbsc_vblanks *sb,
 
 static int run_frames(const options *o)
 {
+    differing differ = {0u, 0u};
     uint8_t *boot = NULL, *rom = NULL;
     size_t boot_size = 0, rom_size = 0;
     gbsc_sameboy *sb = NULL;
@@ -806,7 +831,7 @@ static int run_frames(const options *o)
         if (colours) {
             /* The shades the two frame() calls wrote mean nothing on a
              * CGB: the pictures are read again as colours. */
-            rc = compare_colours(o, f, sb, gc, sb_colours, gc_colours);
+            rc = compare_colours(o, f, sb, gc, sb_colours, gc_colours, &differ);
             if (rc != 0)
                 break;
             continue;
@@ -823,6 +848,12 @@ static int run_frames(const options *o)
         if (rc == 0)
             rc = compare_vblanks(f, gbsc_sameboy_vblanks(sb),
                                  gbsc_gbc_vblanks(gc));
+    }
+    if (rc == 0 && differ.frames != 0u) {
+        printf("%" PRIu64 " of %" PRIu64 " frames differ, %" PRIu64
+               " pixels in all\n",
+               differ.frames, o->frames, differ.pixels);
+        rc = EXIT_DIVERGED;
     }
     if (rc == 0)
         printf("no difference in %" PRIu64 " frames\n", o->frames);

@@ -2392,11 +2392,11 @@ void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
          * memory.c:1568-1577, "Annoying edge timing case"; guarded by
          * sameboy_compare_ds-stat-write. */
         if (gb->cgb.double_speed && (value & STAT_MODE2)
-            && p->line < VISIBLE_LINES && !p->first_line
-            && p->dot == DOT_MODE2 + 1u) {
+            && p->line < VISIBLE_LINES && p->dot == DOT_MODE2 + 1u) {
             p->irq_mode = PPU_IRQ_MODE2;
             stat_update(gb);
             p->irq_mode = PPU_IRQ_NONE;
+            break; /* in place of the write's own update (`else`) */
         }
 #endif
         stat_update(gb);
@@ -2411,12 +2411,15 @@ void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
         p->lyc = value;
 #ifdef GB_HACKS
         /* HACK: (docs/HACKS.md, H4) on a CGB a LYC write in the two dots
-         * before a visible line's LY changes evaluates nothing: the line
-         * is seen again as LY changes. SameBoy memory.c:1474-1480, its
+         * before a line's LY changes evaluates nothing: the line is seen
+         * again as LY changes. SameBoy memory.c:1474-1480, its
          * display_state 35, "let the display routine call
-         * GB_STAT_update"; guarded by sameboy_compare_ds-lyc-write. */
-        if (gb_is_cgb(gb) && p->line < VISIBLE_LINES && !p->first_line
-            && p->dot >= DOT_LY - 2u && p->dot < DOT_LY)
+         * GB_STAT_update"; guarded by sameboy_compare_ds-lyc-write. That
+         * state is a visible line's; on the others the comparator sees
+         * no line on those dots and a CGB's evaluation changes nothing
+         * (display.c:532), so the line is not asked. The first line
+         * after the LCD turns on starts past these dots, and past H5's. */
+        if (gb_is_cgb(gb) && p->dot >= DOT_LY - 2u && p->dot < DOT_LY)
             break;
 #endif
         stat_update(gb);

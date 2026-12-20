@@ -2610,15 +2610,15 @@ when `cgb.double_speed` is set:
 
 | Register | SameBoy's case | In gb-c |
 |---|---|---|
-| `LCDC` | `LCDC_CGB_DOUBLE` (`:283-295`): the value with the old bits 0 and 7 one T-cycle early, then whole | two steps, a dot apart; the first dot also carries the `LCDC.4` glitch |
+| `LCDC` | `LCDC_CGB_DOUBLE` (`:283-295`): the value with the old bits 0 and 7 two T-cycles early, then whole | two steps, a dot apart; the first dot also carries the `LCDC.4` glitch |
 | `SCX` | `SCX_DMG_AND_CGB_DOUBLE` (`:296-300`) | lands 2 ticks early, as on a DMG |
 | `STAT` | `STAT_CGB_DOUBLE` (`:301-309`): the old bit 3 kept for one T-cycle | the kept bit is 3, not single speed's 6 |
 | `IF` | `WRITE_CPU` | unchanged |
-| `LYC`, `WY`, `WX` | `READ_OLD` | written at the M-cycle's end; single speed's `WRITE_CPU` for `LYC` and `WX` is not double speed's |
+| `LYC`, `WY`, `WX` | `READ_OLD` | written as the M-cycle starts; single speed's `WRITE_CPU` for `LYC` and `WX` is not double speed's |
 | `NR10` | `NR10_CGB_DOUBLE` | step 17's, with the early models' sweep |
 
 A register outside the map (`SCY`, the palettes' ports) lands as the
-M-cycle ends. In double speed an M-cycle is 2 dots, so the CPU's
+M-cycle starts too. In double speed an M-cycle is 2 dots, so the CPU's
 accesses only ever fall on one parity of dot.
 
 **`half_dot` stays.** The dossier and step 12 expected the PPU's "dot
@@ -2637,7 +2637,10 @@ next line's OAM scan is up from the line's last dot, not its last two
 speed `STAT` sweep showed it; single speed's ROMs do not tell the two
 dots apart, since no access of theirs falls on dot 454 with the select
 freshly written, and every verdict registered before stays
-(`test_next_line_mode2`).
+(`test_next_line_mode2`). Not measured: single speed after a switch
+made with the LCD on, if that leaves the CPU's M-cycles on the other
+phase of the line; step 12's switch ROMs still show no divergence
+(review of PR #283, Q1). For the closing.
 
 **The VRAM bus after mode 3.** The read of the dot after mode 3, which
 mixes the fetcher's last address into the CPU's, is single speed's only
@@ -2665,14 +2668,17 @@ it: the phase is pinned by the frames, not by the formula
 decision, 2026-12-20; `docs/HACKS.md`, H4 and H5). The double-speed
 trace ROMs reach two cases SameBoy keys on its PPU's state number:
 
-- H4: a CGB's `LYC` write in the two dots before `LY` changes compares
-  at once with the line to come (`memory.c:1474-1480`, `display_state
-  == 35`, "This hack is disgusting"). It is not keyed on the speed, so
+- H4: a CGB's `LYC` write in the two dots before `LY` changes
+  evaluates nothing, and the comparison is seen again as `LY` changes
+  (`memory.c:1474-1480`, `display_state == 35`). It is not keyed on
+  the speed, so
   it also moves single speed's landing by a dot there; a single-speed
   `LYC` and `STAT` sweep shows no divergence with it.
 - H5: a double-speed `STAT` write that sets the mode 2 select a dot
-  after the OAM scan starts requests the interrupt
-  (`memory.c:1568-1577`, "Annoying edge timing case").
+  after the OAM scan starts requests the interrupt, in place of the
+  write's own update, so the interrupt line stays up until mode 3
+  starts (`memory.c:1568-1579`, "Annoying edge timing case";
+  `stat_write_keeps_the_line_up`; review of PR #283, B1).
 
 docboy's PPU has neither as a case of its own: it keeps the `LYC` flag
 through the dots where the comparison is off (`ppu.cpp:536-542`,
@@ -2686,8 +2692,12 @@ SameBoy's single speed fails them. In double speed SameBoy passes AGE's
 `m3-bg-lcdc-ds` and so does gb-c with the same rule, AGE's and
 docboy's (`sel_data`), at both speeds; but SameBoy's byte differs from
 that rule's on `ds-objects-lcdc4`, a case AGE's picture does not reach
-(frame 191, line 108, 4 pixels). The comparison is held to that
-difference and turns red on any other.
+(frame 191, line 108, 4 pixels). The comparison goes on past the first
+frame that differs (`frames --every-frame`) and is held to the sweep's
+count, 322 of 1,700 frames and 2,487 pixels; step 7's single-speed
+`objects-lcdc4`, which was held to its first frame alone, now to 1,218
+frames and 14,698 pixels (review of PR #283, B2). A count does not say
+what each pixel is: AGE's pictures judge that.
 
 **The OAM DMA in double speed, and step 9's open question.** Four
 double-speed variants of step 9's sweeps (`dma-ppu-rom-ds`, `-wram-ds`,
@@ -2752,13 +2762,17 @@ leaves the pending list.
 **Mutations.** Sixteen: the map's rows one at a time (no early landing,
 `SCX` not early, `LCDC` whole in one step, `STAT`'s kept bit, `LYC` and
 `WX` as in single speed), the next line's dot, the VRAM read at either
-speed, each hack's window and guard, `run_owed()`'s cut at a
+speed, each hack's window, `run_owed()`'s cut at a
 single-speed M-cycle and with no cut, `dma_sync()` without its turn of
 dots into T-cycles, and the `WY` check's phase; fifteen turn a test or
 a comparison red. The survivor is step 12's third: `gb_cgb_switch_run()`
 changing speed without first running what is owed. What is owed there
 is the PPU's ticks alone, which are not counted in T-cycles, so nothing
-changes; step 14's audio comparison in double speed is where owed
+changes (the review of PR #283 found four more, guards of the two
+hacks: two were dead code, the first line after the LCD turns on
+starting past those dots, and left; H4's visible-line guard changed
+nothing a probe of every line and dot could see, and left; H5's has a
+test now); step 14's audio comparison in double speed is where owed
 T-cycles of the APU would show, and it is noted there.
 
 **For step 14.** The general transfer during an OAM DMA in double speed

@@ -548,6 +548,33 @@ static void test_stat_write_as_the_scan_starts(gbt_ctx *t)
 #endif
     GBT_CHECK(t, !mode2_select_requests(10u, 6u, 1));
     GBT_CHECK(t, !mode2_select_requests(10u, 5u, 0));
+    GBT_CHECK(t, !mode2_select_requests(150u, 5u, 1)); /* no scan */
+}
+
+/* H5's update stands in for the write's own (SameBoy's `else`,
+ * memory.c:1577-1579), so the interrupt line it raised stays up until
+ * the PPU's next update, as mode 3 starts: a source that rises during
+ * the scan requests nothing more. Here LY = LYC, selected two dots
+ * later. With no hacks the first write raises nothing and the second
+ * requests (review of PR #283, B1). */
+static void test_stat_write_keeps_the_line_up(gbt_ctx *t)
+{
+    bench *b = bench_new(0u);
+
+    wr(b, LCDC, 0x91u);
+    wr(b, LYC, 10u);
+    b->gb->cgb.double_speed = 1u;
+    run_to(b, 10u, 5u);
+    gb_ppu_write(b->gb, 0x41u, 0x20u);
+    wr(b, IF, 0x00u);
+    dots(b, 2u);
+    gb_ppu_write(b->gb, 0x41u, 0x60u);
+#ifdef GB_HACKS
+    GBT_CHECK(t, (rd(b, IF) & 2u) == 0u);
+#else
+    GBT_CHECK(t, (rd(b, IF) & 2u) != 0u);
+#endif
+    bench_free(b);
 }
 
 /* The comparator sees line 9 until LY changes on line 10. The last dot
@@ -627,6 +654,7 @@ int main(void)
         {"write_landings", test_write_landings},
         {"next_line_mode2", test_next_line_mode2},
         {"stat_write_as_the_scan_starts", test_stat_write_as_the_scan_starts},
+        {"stat_write_keeps_the_line_up", test_stat_write_keeps_the_line_up},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
