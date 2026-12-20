@@ -26,7 +26,7 @@ cmake --build --preset release-no-hacks
 ctest --preset release-no-hacks -L needs-hack
 ```
 
-**Current hacks: 2** (H1, H2).
+**Current hacks: 3** (H1, H2, H3).
 
 ## Template
 
@@ -166,3 +166,50 @@ Copy this block for each new hack, newest last.
   lowered there) that yields SameBoy's case and the other STAT write
   conflicts as one mechanism, or a hardware test of a STAT write at that
   clock.
+
+### H3. The CGB-E's `NR43` write with the new bit 7 set
+
+- **Where:** `src/core/apu.c:nr43_high_pulse` and `nr43_low_pulse`,
+  called from `nr43_glitch` (each carries a `HACK:` comment).
+- **Motivating test:** `sameboy_audio_apu-noise@cgb-e`, phase 8's
+  synthetic `NR43`/`NR42` ROM run on the CGB-E, which the phase 15 gate
+  names (`docs/ROADMAP.md`, "CGB-E, APU").
+- **Approved:** 2026-12-20, by the maintainer; decision log of
+  `docs/research/phase-15.md` (D18, "Step 11 as built").
+- **Behaviour:** an `NR43` write on the CGB-D and E moves the counter
+  bit that clocks the LFSR from the old shift to the new through one
+  selection between, the old shift with the new bit 7. When that
+  selection makes a pulse, the same level before and after and the
+  other between, and the new bit 7 is clear, the pulse steps the LFSR:
+  that part is a mechanism and is outside the switch. With the new bit
+  7 set, the hack follows SameBoy's two cases. A high pulse, unless the
+  two shifts are a pair that does nothing, copies bit 8 of the LFSR to
+  bit 7, for some pairs clears bits whose neighbour above is clear,
+  gives bit 6 the bit 7 the last clock found when the width has gone
+  from 7 bits to 15 since, and sets the LFSR's input bit. A low pulse
+  does what a 6 by 6 map of the old and the new shift says: a step, a
+  step with some bits cleared afterwards, or bit 0 taking bit 1 with
+  no step.
+- **Source it follows:** SameBoy `ea667ad7`, `Core/apu.c:1536-1575`
+  (the high pulse) and `:1668-1750` (the low pulse and its map), which
+  it marks as measured on its author's CGB-E.
+- **What was tried:** the write as edges alone, a rising edge and
+  either pulse stepping the LFSR with the feedback of the instant,
+  which is what the code does with the new bit 7 clear; it matches
+  SameBoy on SameSuite's `channel_4_*` ROMs and Blargg's `cgb_sound`,
+  and differs on the synthetic ROM at the first write with bit 7 set
+  that lands on a pulse.
+- **Emulators read:** SameBoy (the two cases above). docboy stores the
+  new shift, width and divisor and takes them when CH4's counter next
+  reloads, with no case for the write itself (`63fba7b0`,
+  `src/docboy/docboy/audio/apu.cpp`, `Apu::update_nr43`, `:2154-2161`,
+  and `:1320-1342`).
+- **Guard test:** `sameboy_audio_apu-noise@cgb-e`: without the two
+  cases the audio differs at change 5,987 (frame 188).
+- **Switch:** behind `GB_HACKS`. Without it the comparison is
+  registered with that first difference expected.
+- **What would remove it:** an account of the CGB-E's noise counter and
+  LFSR clocking, from the schematics or a hardware test of `NR43`
+  writes at each counter phase, that gives the two cases as one
+  mechanism; or such a test showing that they are particular to one
+  unit.

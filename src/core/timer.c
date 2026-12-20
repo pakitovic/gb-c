@@ -162,8 +162,13 @@ void gb_timer_m_cycle(gb_core_t *gb)
 {
     gb_timer *t = &gb->timer;
 
-    if (gb->cpu.stopped)
+    if (gb->cpu.stopped) {
+        /* A CGB's APU runs on in STOP mode, with no DIV-APU events
+         * (SameBoy timers_run(), Core/timing.c:299-304). */
+        if (gb_is_cgb(gb))
+            gb_apu_count(gb);
         return;
+    }
     if (t->held > 0u) {
         t->held = (uint8_t)(t->held - 4u);
         return;

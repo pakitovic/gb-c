@@ -276,8 +276,8 @@
 #   - the CGB's line, STAT, LY and the locks (step 6);
 #   - STOP in mode 3 (step 8);
 #   - HDMA and the general transfer (step 10);
-#   - the CGB's APU (step 11), which most of SameSuite's apu/ ROMs reach
-#     only after switching to double speed (step 12);
+#   - the CGB's APU in double speed, 20 of SameSuite's apu/ ROMs (steps
+#     12 and 14);
 #   - double speed (steps 12 to 14).
 #
 # The fourth step, the palettes and the CGB's attributes, objects and
@@ -338,6 +338,15 @@
 # when STAT reads mode 0 too; and Mealybug's hdma_during_halt-C, no
 # block copied while the CPU is halted. Mealybug's hdma_timing-C switches
 # to double speed first, so it waits for step 12 and is listed with it.
+#
+# The eleventh step, the CGB-E's APU in single speed
+# (docs/research/phase-15.md, "Step 11 as built"), made 22 pass:
+# Blargg's cgb_sound 08 to 12 and the combined ROM, which need a CGB's
+# lengths cleared at power-on and its wave RAM reachable while CH3
+# plays; and the 16 of SameSuite's apu/ ROMs that stay in single speed,
+# the NRx2 write, the sweep's restart, the volumes and CH4's counter and
+# LFSR. The other 20 switch to double speed before their first
+# measurement and stay listed for steps 12 and 14.
 set(GB_ROM_PENDING
   # The CGB's line in double speed: each passes its single-speed half
   # and then switches speed (step 6 for the line, step 12 for the switch).
@@ -350,26 +359,15 @@ set(GB_ROM_PENDING
   # The HBlank transfer's timing, measured in double speed (step 10 for
   # the transfer, step 12 for the switch).
   mealybug-dma-hdma-timing-c
-  # The APU (step 11).
-  blargg-cgb-sound
-  blargg-cgb-sound-08-len-ctr-during-power
-  blargg-cgb-sound-09-wave-read-while-on
-  blargg-cgb-sound-10-wave-trigger-while-on
-  blargg-cgb-sound-11-regs-after-power
-  blargg-cgb-sound-12-wave
+  # The APU in double speed: each switches speed before its first
+  # measurement (step 11 for the APU, steps 12 and 14 for the switch).
   same-suite-apu-channel-1-align
   same-suite-apu-channel-1-align-cpu
   same-suite-apu-channel-1-duty
   same-suite-apu-channel-1-freq-change-timing-cgbde
-  same-suite-apu-channel-1-nrx2-glitch
-  same-suite-apu-channel-1-sweep-restart
-  same-suite-apu-channel-1-sweep-restart-2
-  same-suite-apu-channel-1-volume
   same-suite-apu-channel-2-align
   same-suite-apu-channel-2-align-cpu
   same-suite-apu-channel-2-duty
-  same-suite-apu-channel-2-nrx2-glitch
-  same-suite-apu-channel-2-volume
   same-suite-apu-channel-3-and-glitch
   same-suite-apu-channel-3-delay
   same-suite-apu-channel-3-first-sample
@@ -383,16 +381,6 @@ set(GB_ROM_PENDING
   same-suite-apu-channel-3-stop-div
   same-suite-apu-channel-3-wave-ram-sync
   same-suite-apu-channel-4-align
-  same-suite-apu-channel-4-delay
-  same-suite-apu-channel-4-equivalent-frequencies
-  same-suite-apu-channel-4-freq-change
-  same-suite-apu-channel-4-frequency-alignment
-  same-suite-apu-channel-4-lfsr
-  same-suite-apu-channel-4-lfsr-15-7
-  same-suite-apu-channel-4-lfsr-7-15
-  same-suite-apu-channel-4-lfsr-restart
-  same-suite-apu-channel-4-lfsr-restart-fast
-  same-suite-apu-channel-4-lfsr15
   # Double speed (steps 12 to 14).
   age-m3-bg-lcdc-ds-cgbbce
   age-m3-bg-scx-ds-cgbbce

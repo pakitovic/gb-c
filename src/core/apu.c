@@ -1,12 +1,15 @@
 /*
- * apu.c - the DMG audio processing unit behind $FF10-$FF3F
- * (docs/research/phase-8.md).
+ * apu.c - the audio processing unit behind $FF10-$FF3F: the DMG's
+ * (docs/research/phase-8.md) and, in single speed, the CGB-E's
+ * (docs/research/phase-15.md, M11, "Step 11 as built").
  *
- * SameBoy is the model (Core/apu.c, pinned commit ea667ad7, DMG-B paths
- * only); line numbers below are that file's. The registers live as
- * SameBoy's io_registers[] do: one byte per address as last written, a
- * read ORing in the bits that read 1 (GB_apu_read(), 1197-1207), and wave
- * RAM in the same array.
+ * SameBoy is the model (Core/apu.c, pinned commit ea667ad7); line numbers
+ * below are that file's. Where it tells the CGB-D and E from the CGB-C
+ * and older, cgb_de() asks; its branches for an odd 2 MiHz alignment and
+ * for lf_div at 0 are double speed's and wait for it (phase 15, step 14). The
+ * registers live as SameBoy's io_registers[] do: one byte per address as last
+ * written, a read ORing in the bits that read 1 (GB_apu_read(), 1197-1207), and
+ * wave RAM in the same array.
  *
  * D22, second step: the register file and NR52's power. Third step: the
  * frame sequencer and the length counters (M1, M5). Fourth step: the APU
@@ -100,6 +103,15 @@ static const uint8_t duties[4][8] = {
  * (Pan Docs, "NR32"; SameBoy's NR32 case, 2066). */
 static const uint8_t wave_shifts[4] = {4, 0, 1, 2};
 
+/* The CGB-D and E, where SameBoy tests `model > GB_MODEL_CGB_C` or names
+ * the two: the CGB-C and older keep the DMG's variant of each case this
+ * guards, which steps 16 to 18 give them (docs/research/phase-15.md, M11,
+ * "Step 11 as built"). */
+static int cgb_de(const gb_core_t *gb)
+{
+    return gb_is_cgb(gb);
+}
+
 /* --- Reporting the mix (D13) ---------------------------------------------- */
 
 /* Channel ch's NRx2, NR30 for CH3. ch is 0-3, CH1-CH4. */
@@ -177,16 +189,19 @@ static void update_sample(gb_core_t *gb, unsigned ch, uint8_t value,
 }
 
 /* update_square_sample(), 462-482: on a DMG the duty bit is the one
- * latched at the last duty step (PR #790, "DUWO/DOME"), and the volume
+ * latched at the last duty step (PR #790, "DUWO/DOME"), on a CGB the one
+ * NRx1's duty has now at the duty position (476-477), and the volume
  * applies at once. Before the first step after a trigger the channel
  * feeds nothing new. */
 static void update_square_sample(gb_core_t *gb, unsigned ch, unsigned offset)
 {
     const gb_apu_square *sq = &gb->apu.square[ch];
+    unsigned duty = (unsigned)gb->apu.regs[ch == 0u ? NR11 : NR21] >> 6;
+    unsigned bit = gb_is_cgb(gb) ? duties[duty][sq->index] : sq->duty_output;
 
     if (sq->suppressed)
         return;
-    update_sample(gb, ch, sq->duty_output ? sq->env.volume : 0u, offset);
+    update_sample(gb, ch, bit ? sq->env.volume : 0u, offset);
 }
 
 /* update_wave_sample(), 484-496: the sample buffer's high nibble for an
@@ -433,6 +448,10 @@ static void shift_lfsr(gb_core_t *gb, unsigned high, unsigned offset)
     gb_apu_noise *n = &gb->apu.noise;
     uint16_t mask = n->narrow ? 0x4040u : 0x4000u;
 
+    if (gb_is_cgb(gb)) { /* read by the CGB-E's NR43 writes alone (H3) */
+        n->bit7_before = (uint8_t)(n->lfsr >> 7 & 1u);
+        n->stepped_narrow = n->narrow;
+    }
     n->lfsr = (uint16_t)(n->lfsr >> 1);
     n->lfsr = (uint16_t)(high ? n->lfsr | mask : n->lfsr & ~mask);
     n->sample = (uint8_t)(n->lfsr & 1u);
@@ -449,10 +468,14 @@ static void step_lfsr(gb_core_t *gb, unsigned offset)
 
 /* clock_lfsr(), 865-871: a DMG shifts in its feedback latch, "JOTO",
  * which took the feedback on the selected counter bit's last falling edge
- * (PR #790, commit 3b0d5d4, measured on one DMG). */
+ * (PR #790, commit 3b0d5d4, measured on one DMG); a CGB shifts in the
+ * feedback of this instant. */
 static void clock_lfsr(gb_core_t *gb, unsigned offset)
 {
-    shift_lfsr(gb, gb->apu.noise.feedback, offset);
+    if (gb_is_cgb(gb))
+        step_lfsr(gb, offset);
+    else
+        shift_lfsr(gb, gb->apu.noise.feedback, offset);
 }
 
 /* NR43's divisor in APU cycles between counter steps: 4 per divisor
@@ -536,9 +559,14 @@ static void run_channels(gb_core_t *gb, uint16_t cycles)
     uint32_t done = 0u;
     unsigned ch, running = 0u, stepped = 0u;
 
-    for (ch = 0; ch < 2u; ch++)
-        if (apu->active[ch] || apu->square[ch].clock_active)
+    for (ch = 0; ch < 2u; ch++) {
+        gb_apu_square *sq = &apu->square[ch];
+
+        if (apu->active[ch] || (sq->clock_active && !gb_is_cgb(gb))) {
             running |= 1u << ch;
+            sq->delay = sq->delay > cycles ? (uint8_t)(sq->delay - cycles) : 0u;
+        }
+    }
     if (apu->active[CH3])
         running |= 1u << CH3;
     if (apu->noise.counting || apu->noise.background) {
@@ -597,7 +625,7 @@ static void run_channels(gb_core_t *gb, uint16_t cycles)
  * the wave bus pulled high (read_wave_sample_bus(), 873-883), and feed
  * nothing. A read on the run's last cycle, or due on the next, is left to
  * the next run (bugged_read_countdown). */
-static void run_wave_bus(gb_apu *apu, uint16_t cycles)
+static void run_wave_bus(gb_apu *apu, uint16_t cycles, int cgb)
 {
     gb_apu_wave *w = &apu->wave;
     uint32_t left = cycles;
@@ -608,7 +636,7 @@ static void run_wave_bus(gb_apu *apu, uint16_t cycles)
         left -= (uint32_t)w->countdown + 1u;
         w->countdown = (uint16_t)(w->period ^ 0x7FFu);
         if (left)
-            w->buffer = 0xFFu;
+            w->buffer = cgb ? apu->regs[WAVE + w->bus] : 0xFFu;
         else
             w->bugged_read = 1u;
     }
@@ -627,12 +655,31 @@ static void land_bugged_read(gb_core_t *gb, unsigned offset)
     gb_apu_wave *w = &apu->wave;
 
     w->bugged_read = 0u;
-    if (!apu->active[CH3] && w->pulsed && dac_on(apu, CH3))
+    if (!apu->active[CH3] && w->pulsed && dac_on(apu, CH3) && !gb_is_cgb(gb))
         w->buffer = 0xFFu;
     else
         w->buffer = apu->regs[WAVE + w->bus];
     if (apu->active[CH3])
         update_wave_sample(gb, offset);
+}
+
+/* The CPU puts an address on its bus (SameBoy's address_bus, set at each
+ * access, sm83_cpu.c:90, :318, :331). While CH3 is not playing, wave RAM
+ * is addressed by the bus's low four bits, and a CGB's CH3 stopped by its
+ * length goes on reading it there (read_wave_sample_bus(), 873-883, where
+ * a DMG's reads meet the bus pulled high): the reads owed run before the
+ * address changes. A DMG's late read sees only the address of an APU
+ * write (gb_apu_write()). */
+void gb_apu_address(gb_core_t *gb, uint16_t addr)
+{
+    gb_apu *apu = &gb->apu;
+
+    if (!gb_is_cgb(gb))
+        return;
+    if (apu->wave.bugged_read
+        || (!apu->active[CH3] && apu->wave.pulsed && dac_on(apu, CH3)))
+        gb_apu_run(gb);
+    apu->wave.bus = (uint8_t)(addr & 0xFu);
 }
 
 /* --- CH1's sweep (M4) ----------------------------------------------------- */
@@ -785,7 +832,7 @@ void gb_apu_run(gb_core_t *gb)
         run_channels(gb, n);
         if (late)
             land_bugged_read(gb, 1u);
-        run_wave_bus(apu, n);
+        run_wave_bus(apu, n, gb_is_cgb(gb));
         apu->clock += 2u * (uint64_t)n;
         cycles = (uint16_t)(cycles - n);
         if (start) {
@@ -915,7 +962,8 @@ void gb_apu_div_secondary_event(gb_core_t *gb)
  * cleared, lf_div at 1, the pulse countdowns at -1, and while counter bit
  * 12 is set the first DIV-APU event is skipped with the divider at 1. A
  * DMG keeps its four lengths through it (GB_apu_write(), NR52 case,
- * old_pulse_lengths, 1825-1848). */
+ * old_pulse_lengths, 1825-1848); a CGB's are 0 here, since it takes no
+ * length write while off (1779-1788). */
 static void power_on(gb_core_t *gb)
 {
     gb_apu *apu = &gb->apu;
@@ -993,8 +1041,13 @@ static void nrx2_glitch_pass(gb_apu_envelope *e, uint8_t value, uint8_t old)
 
 /* nrx2_glitch(), 555-569: on a DMG a write to a playing channel's NRx2
  * reaches the envelope through $FF first, old -> $FF -> new. */
-static void nrx2_glitch(gb_apu_envelope *e, uint8_t value, uint8_t old)
+static void nrx2_glitch(const gb_core_t *gb, gb_apu_envelope *e, uint8_t value,
+                        uint8_t old)
 {
+    if (cgb_de(gb)) {
+        nrx2_glitch_pass(e, value, old);
+        return;
+    }
     nrx2_glitch_pass(e, 0xFFu, old);
     nrx2_glitch_pass(e, value, 0xFFu);
 }
@@ -1015,7 +1068,7 @@ static void write_nrx2(gb_core_t *gb, unsigned ch, uint8_t off, uint8_t value)
         sq->clock_active = 0u;
         stop_channel(gb, ch);
     } else if (apu->active[ch]) {
-        nrx2_glitch(&sq->env, value, apu->regs[off]);
+        nrx2_glitch(gb, &sq->env, value, apu->regs[off]);
         update_square_sample(gb, ch, 0u);
     }
 }
@@ -1037,13 +1090,33 @@ static void write_period(gb_apu_square *sq, uint16_t period)
  * a channel off with its DAC on turns on, feeding nothing new until its
  * first step. On a DMG the duty clock runs while the DAC is on (PR #790).
  * CH1's sweep has its own part (trigger_sweep()). */
-static void trigger_square(gb_core_t *gb, unsigned ch)
+static void trigger_square(gb_core_t *gb, unsigned ch, uint8_t value,
+                           uint16_t old_period)
 {
     gb_apu *apu = &gb->apu;
     gb_apu_square *sq = &apu->square[ch];
     uint8_t nrx2 = apu->regs[ch == 0u ? NR12 : NR22];
     unsigned delay = apu->active[ch] ? 4u - apu->lf_div : 6u - apu->lf_div;
+    int phantom = 0;
 
+    if (cgb_de(gb)) {
+        /* How far the countdown is into the period it last loaded, less
+         * the trigger's delay, halved: SameBoy's int arithmetic, which
+         * can go below 0. */
+        int32_t left = (int32_t)sq->countdown - (int32_t)sq->delay
+                       - (apu->active[ch] ? 1 : 0);
+
+        phantom = !(value & 4u) && !((uint32_t)(left / 2) & 0x400u)
+                  && !(apu->active[ch] && sq->just_reloaded);
+        if (phantom)
+            sq->index = (uint8_t)((sq->index + 1u) & 7u);
+        else if (apu->active[ch] && sq->period == 0x7FFu && old_period != 0x7FFu
+                 && sq->suppressed)
+            delay += 2u;
+        if (phantom && apu->active[ch])
+            sq->suppressed = 0u;
+        sq->delay = (uint8_t)delay;
+    }
     sq->clock_active = (uint8_t)((nrx2 & 0xF8u) != 0u);
     sq->env.locked = 0u;
     sq->env.clock = 0u;
@@ -1055,7 +1128,7 @@ static void trigger_square(gb_core_t *gb, unsigned ch)
     if ((nrx2 & 0xF8u) && !apu->active[ch]) {
         apu->active[ch] = 1u;
         update_sample(gb, ch, 0u, 0u);
-        sq->suppressed = 1u;
+        sq->suppressed = (uint8_t)!phantom;
     }
 }
 
@@ -1076,25 +1149,36 @@ static void trigger_sweep(gb_core_t *gb, int was_active)
     apu->sweep_addend = 0u;
     if (shift) {
         apu->sweep_calc = (uint8_t)shift;
-        apu->sweep_reload = (uint8_t)(apu->lf_div ? 2u : 3u);
+        apu->sweep_reload = (uint8_t)(apu->lf_div || cgb_de(gb) ? 2u : 3u);
         apu->sweep_unshifted = 0u;
         if (!was_active)
             apu->sweep_reload++;
         apu->sweep_addend = (uint16_t)(apu->square[0].period >> shift);
     }
-    apu->restart_hold = (uint8_t)(2u - apu->lf_div);
+    apu->restart_hold = (uint8_t)(2u - apu->lf_div + (gb_is_cgb(gb) ? 2u : 0u));
     apu->sweep_countdown = (uint8_t)(((nr10 >> 4) & 7u) ^ 7u);
 }
 
 /* nr10_write_glitch(), 1223-1291, a DMG in single speed: an NR10 write
  * while a calculation is pending, past its timer, with the shift at 0
  * (the countdown paused) and lf_div 1, steps the countdown once, and
- * lands the calculation if that leaves 1 or less. SameBoy's other cases
- * are the CGB's double speed. */
-static void nr10_glitch(gb_core_t *gb)
+ * lands the calculation if that leaves 1 or less. On the CGB-D and E
+ * (1271-1289) a write while the calculation's timer is at 2 gives the
+ * countdown the new shift, and with a shift of 0 drops the timer; the
+ * branch for lf_div 0 there, and the cases of the CGB-C and older, are
+ * double speed's (phase 15, step 14). */
+static void nr10_glitch(gb_core_t *gb, uint8_t value)
 {
     gb_apu *apu = &gb->apu;
 
+    if (cgb_de(gb)) {
+        if (apu->sweep_reload == 2u) {
+            apu->sweep_calc = (uint8_t)(value & 7u);
+            if (!apu->sweep_calc)
+                apu->sweep_reload = 0u;
+        }
+        return;
+    }
     if (apu->sweep_reload > 1u || (apu->sweep_reload == 1u && !apu->lf_div))
         return;
     if (apu->sweep_calc && !(apu->regs[NR10] & 7u) && apu->lf_div) {
@@ -1114,10 +1198,12 @@ static void write_nr10(gb_core_t *gb, uint8_t value)
 {
     gb_apu *apu = &gb->apu;
 
+    unsigned negate = cgb_de(gb) ? (apu->regs[NR10] >> 3) & 1u : 1u;
+
     if (apu->sweep_calc || apu->sweep_reload)
-        nr10_glitch(gb);
+        nr10_glitch(gb, value);
     apu->regs[NR10] = value;
-    if (apu->sweep_shadow + apu->completed_addend + 1u > 0x7FFu
+    if (apu->sweep_shadow + apu->completed_addend + negate > 0x7FFu
         && !(value & 8u))
         stop_channel(gb, 0u);
     start_sweep(gb);
@@ -1138,7 +1224,7 @@ static void write_nr30_off(gb_core_t *gb)
         return;
     if (w->countdown == 0u)
         w->buffer = apu->regs[WAVE + (gb->cpu.pc & 0xFu)];
-    else if (w->just_read)
+    else if (w->just_read && !cgb_de(gb))
         w->buffer = apu->regs[WAVE + 0xAu]; /* $FF1A & $F */
 }
 
@@ -1182,7 +1268,7 @@ static void trigger_wave(gb_core_t *gb)
     int due = apu->active[CH3] && w->countdown == 0u;
 
     w->pulsed = 1u;
-    if (due)
+    if (due && !gb_is_cgb(gb))
         corrupt_wave_ram(gb);
     w->index = 0u;
     if (due)
@@ -1196,18 +1282,19 @@ static void trigger_wave(gb_core_t *gb)
 
 /* --- CH4's writes (M8) ---------------------------------------------------- */
 
-/* prepare_noise_start(), 1293-1430, on a single-speed DMG: the feedback
+/* prepare_noise_start(), 1293-1430, in single speed: the feedback
  * latch clears; the counter runs from now on, counting while the DAC is
  * on and on in the background past length expiry; a trigger that finds
  * the counter a cycle or two from its step steps it now, or with divisor
  * 1 may clock the LFSR at once; and the first step comes after a
  * countdown set by the divisor, the counter's last state and the 2 MiHz
- * alignment. A single-speed DMG counts APU cycles in pairs, so its
- * alignment and every countdown it loads are even, and it starts CH4 only
- * on an alignment that is a multiple of 4 (write_nr44()): SameBoy's
- * branches for an odd alignment, an alignment of 2 mod 4, a countdown of
- * 1 (1314-1317) and double speed are the CGB's (phase 15) and are left
- * out, and the LFSR starts at 0 (1424-1431). */
+ * alignment. In single speed the APU counts its cycles in pairs, so the
+ * alignment and every countdown loaded are even. A DMG starts CH4 only
+ * on an alignment that is a multiple of 4 (write_nr44()); a CGB starts
+ * it at once, so `phase` may be 2, where SameBoy's rules differ. Its
+ * branches for an odd alignment, a countdown of 1 (1314-1317) and double
+ * speed wait for step 14 of phase 15, and the LFSR starts at 0
+ * (1424-1431). */
 static void prepare_noise(gb_core_t *gb)
 {
     gb_apu *apu = &gb->apu;
@@ -1216,13 +1303,13 @@ static void prepare_noise(gb_core_t *gb)
     unsigned was_no_dac = n->started_no_dac;
     unsigned was_background = n->background;
     int instant = 0, div1 = 0;
-    unsigned countdown;
+    unsigned countdown, phase = n->alignment & 3u;
 
     n->feedback = 0u;
     n->counting = (uint8_t)((apu->regs[NR42] & 0xF8u) != 0u);
     n->started_no_dac = (uint8_t)!n->counting;
     n->background = 1u;
-    if (n->countdown == 2u && apu->active[CH4]) {
+    if (n->countdown == 2u && phase == 0u && apu->active[CH4]) {
         if (divisor == 0u) {
             divisor = 8u;
         } else if (divisor == 1u) {
@@ -1235,11 +1322,16 @@ static void prepare_noise(gb_core_t *gb)
         }
     }
     countdown = divisor == 0u ? 6u : divisor * 4u + 6u;
-    if (divisor > 1u
-        || (divisor == 1u && apu->active[CH4] && !(apu->regs[NR43] & 0xF0u)))
+    if (divisor && phase)
+        countdown -= 2u;
+    else if (divisor > 1u
+             || (divisor == 1u && apu->active[CH4]
+                 && !(apu->regs[NR43] & 0xF0u)))
         countdown -= 4u;
     /* Background counting (1400-1415). */
-    if (divisor > 1u) {
+    if (phase) {
+        /* None of it 2 APU cycles off the 512 KiHz phase. */
+    } else if (divisor > 1u) {
         if (!n->counting)
             countdown += 4u;
     } else if (was_background && !apu->active[CH4]) {
@@ -1271,7 +1363,7 @@ static void start_noise(gb_core_t *gb)
     n->env.volume = (uint8_t)(nr42 >> 4);
     n->sample = 0u;
     n->env.countdown = (uint8_t)(nr42 & 7u);
-    /* Always 0 here: a DMG starts CH4 only at alignment 0 mod 4. */
+    /* Always 0 on a DMG, which starts CH4 only at alignment 0 mod 4. */
     n->did_step = (uint8_t)((n->alignment & 3u) == 2u);
     if (nr42 & 0xF8u) {
         apu->active[CH4] = 1u;
@@ -1295,7 +1387,7 @@ static void write_nr44(gb_core_t *gb, uint8_t value)
     if (value & TRIGGER) {
         n->env.locked = 0u;
         n->env.clock = 0u;
-        if (n->alignment & 3u)
+        if ((n->alignment & 3u) && !gb_is_cgb(gb))
             n->delayed_start = 6u;
         else
             start_noise(gb);
@@ -1316,17 +1408,118 @@ static void write_nr42(gb_core_t *gb, uint8_t value)
     gb_apu_noise *n = &apu->noise;
 
     if (!(value & 0xF8u)) {
-        if (apu->active[CH4] && (apu->regs[NR43] & 7u) && n->countdown <= 2u)
-            n->counter++;
-        n->background = 0u;
+        if (apu->active[CH4] && (apu->regs[NR43] & 7u)) {
+            if (n->countdown <= 2u)
+                n->counter++;
+            n->background = 0u;
+        }
+        if (!gb_is_cgb(gb))
+            n->background = 0u;
         n->counting = 0u;
         apu->regs[NR42] = value;
         stop_channel(gb, CH4);
     } else if (apu->active[CH4]) {
-        nrx2_glitch(&n->env, value, apu->regs[NR42]);
+        nrx2_glitch(gb, &n->env, value, apu->regs[NR42]);
         update_noise_sample(gb, n->sample, 0u);
     }
 }
+
+#ifdef GB_HACKS
+/* The level CH4's DAC is fed follows the LFSR's bit 0 after a write that
+ * changed it without a shift (update_lfsr(), 824-833). */
+static void update_lfsr(gb_core_t *gb)
+{
+    gb_apu_noise *n = &gb->apu.noise;
+
+    n->sample = (uint8_t)(n->lfsr & 1u);
+    if (gb->apu.active[CH4])
+        update_noise_sample(gb, n->sample, 0u);
+}
+
+/* HACK: SameBoy's CGB-E, a write of NR43 with bit 7 set whose selection
+ * pulses high, low, high between two shifts (nr43_write(), 1536-1575,
+ * "Category 1"): what the LFSR holds afterwards, as SameBoy's author
+ * measured it on one CGB-E. No mechanism is known (docs/HACKS.md, H3;
+ * needed by sameboy_audio_apu-noise@cgb-e). */
+static void nr43_high_pulse(gb_core_t *gb, uint8_t old, uint8_t value,
+                            uint8_t old_narrow)
+{
+    gb_apu_noise *n = &gb->apu.noise;
+    unsigned t1 = (old >> 4) & 7u, t2 = (value >> 4) & 7u;
+    unsigned lfsr = n->lfsr;
+
+    if ((t1 ^ 7u) + t2 <= 7u && !((t1 ^ 7u) & t2))
+        return;
+    lfsr = (lfsr & ~0x80u) | (lfsr >> 1 & 0x80u);
+    if (t2 == 3u && (t1 == 0u || t1 == 2u || t1 == 4u)) {
+        unsigned mask = t1 == 2u ? 0x555u : 0x545u;
+
+        if (t1 == 2u && (lfsr & 0xCu) == 0xCu)
+            mask |= 8u;
+        if (t1 == 2u && (lfsr & 0xC00u) == 0xC00u)
+            mask |= 0x800u;
+        lfsr &= (lfsr >> 1) | mask;
+        n->lfsr = (uint16_t)lfsr;
+        update_lfsr(gb);
+    }
+    if (!n->narrow && old_narrow && n->stepped_narrow)
+        lfsr = (lfsr & ~0x40u) | (n->bit7_before ? 0x40u : 0u);
+    n->lfsr = (uint16_t)(lfsr | (n->narrow ? 0x4040u : 0x4000u));
+    n->stepped_narrow = n->narrow;
+}
+
+/* HACK: SameBoy's CGB-E, a write of NR43 with bit 7 set whose selection
+ * pulses low, high, low (nr43_write(), 1668-1750, "Category 2"): the
+ * LFSR steps, and for some pairs of old and new shift some of its bits
+ * are also cleared, by SameBoy's map of that console (docs/HACKS.md, H3;
+ * needed by sameboy_audio_apu-noise@cgb-e). */
+static void nr43_low_pulse(gb_core_t *gb, uint8_t old, uint8_t value)
+{
+    /* clang-format off */
+    static const uint8_t map[6][6] = {
+        /* to 8  9  A  B  C  D     from */
+        {0, 0, 4, 2, 2, 2}, /* 0 */
+        {0, 0, 2, 4, 2, 2}, /* 1 */
+        {1, 2, 0, 1, 5, 3}, /* 2 */
+        {0, 0, 0, 0, 2, 2}, /* 3 */
+        {0, 2, 2, 2, 0, 0}, /* 4 */
+        {6, 0, 2, 2, 0, 0}  /* 5 */
+    };
+    /* clang-format on */
+    gb_apu_noise *n = &gb->apu.noise;
+    unsigned from = (old >> 4) & 7u, to = (value >> 4) & 7u;
+    unsigned kind = from < 6u && to < 6u ? map[from][to] : 0u;
+    unsigned prev = n->lfsr, lfsr;
+
+    if (kind == 5u) {
+        if ((n->lfsr & 3u) == 2u)
+            n->lfsr = (uint16_t)(n->lfsr & (n->narrow ? ~0x4040u : ~0x4000u));
+        if ((n->lfsr & 0x19u) == 8u)
+            n->lfsr = (uint16_t)(n->lfsr & ~8u);
+    }
+    if (kind == 3u || kind == 5u) {
+        n->lfsr = (uint16_t)((n->lfsr & ~1u) | (n->lfsr >> 1 & 1u));
+        update_lfsr(gb);
+        n->stepped_narrow = n->narrow;
+        return;
+    }
+    step_lfsr(gb, 0u);
+    lfsr = n->lfsr;
+    if (kind == 6u) {
+        if ((n->narrow && (lfsr & 0x71u) == 0x20u) || (lfsr & 0x71u) == 0x61u)
+            lfsr &= ~0x20u;
+        if ((lfsr & 0x7001u) == 0x2000u || (lfsr & 0x7001u) == 0x6001u)
+            lfsr &= ~0x2000u;
+    }
+    if ((kind == 1u || kind == 6u) && (lfsr & 3u) == 2u)
+        lfsr &= ~2u;
+    if (kind == 2u)
+        lfsr &= prev | 1u;
+    if (kind == 4u)
+        lfsr &= prev | (n->narrow ? ~0x2022u : ~0x2002u);
+    n->lfsr = (uint16_t)lfsr;
+}
+#endif
 
 /* nr43_write(), 1441-1775, for a DMG-B: NR43 takes the new value, and if
  * the shift changed, the counter bit selected moves from the old shift's
@@ -1344,17 +1537,40 @@ static void nr43_glitch(gb_core_t *gb, uint8_t value)
     uint8_t old = apu->regs[NR43];
     unsigned eff = n->counter, glitch, old_bit, glitch_bit, new_bit;
     uint16_t high;
+#ifdef GB_HACKS
+    uint8_t old_narrow = n->narrow;
+#endif
 
     n->narrow = (uint8_t)((value & 8u) != 0u);
     apu->regs[NR43] = value;
     if ((old & 0xF0u) == (value & 0xF0u))
         return;
-    if (n->just_reloaded)
+    if (n->just_reloaded && !cgb_de(gb))
         eff |= (eff - 1u) & 0x3FFFu;
     glitch = (old & 0x7Fu) | (value & 0x80u);
     old_bit = eff >> (old >> 4) & 1u;
     glitch_bit = eff >> (glitch >> 4) & 1u;
     new_bit = eff >> (value >> 4) & 1u;
+    if (cgb_de(gb)) {
+        /* The CGB-E (1528-1535, 1668-1764): a pulse of the selection or
+         * its rising edge steps the LFSR with the feedback of the instant.
+         * SameBoy's maps of what some pairs of shifts do to the LFSR
+         * beside that, and its high pulse with the new bit 7 set, are
+         * tables of one console's results and stay out (D18). */
+        int pulse = old_bit == new_bit && new_bit != glitch_bit;
+#ifdef GB_HACKS
+        if (pulse && (value & 0x80u)) {
+            if (new_bit)
+                nr43_high_pulse(gb, old, value, old_narrow);
+            else
+                nr43_low_pulse(gb, old, value);
+            return;
+        }
+#endif
+        if (pulse ? !(new_bit && (value & 0x80u)) : new_bit && !old_bit)
+            step_lfsr(gb, 0u);
+        return;
+    }
     if (old_bit && !glitch_bit)
         n->feedback = (uint8_t)lfsr_feedback(n);
     if (old_bit == new_bit && new_bit != glitch_bit) {
@@ -1389,10 +1605,11 @@ static void nr43_glitch(gb_core_t *gb, uint8_t value)
 }
 
 /* NR43 (2196-2231): written just as the counter stepped, the countdown
- * reloads from the new divisor, offset by the alignment; and on a DMG a
+ * reloads from the new divisor, offset by the alignment ({2, 1, 4, 3};
+ * {2, 1, 0, 3} from the CGB-D on, 2202-2204); and before the CGB-D a
  * selection rising from the old shift to the new that fell between the
- * previous count and this one clocks the LFSR first. Then the write goes
- * through $FF, as a DMG's does (old -> $FF -> new). */
+ * previous count and this one clocks the LFSR first, and the write then
+ * goes through $FF (old -> $FF -> new). */
 static void write_nr43(gb_core_t *gb, uint8_t value)
 {
     static const uint8_t offset[4] = {2u, 1u, 4u, 3u};
@@ -1403,15 +1620,18 @@ static void write_nr43(gb_core_t *gb, uint8_t value)
     if (n->just_reloaded) {
         unsigned divisor = (value & 7u) << 2;
         unsigned c = n->counter, p = (n->counter - 1u) & 0x3FFFu;
+        unsigned phase = n->alignment & 3u;
 
-        n->countdown =
-            (uint8_t)(divisor ? divisor + offset[n->alignment & 3u] : 2u);
-        if (!(c >> (old >> 4) & 1u) && (c >> (value >> 4) & 1u) && (c >> 7 & 1u)
-            && (p >> (old >> 4) & 1u) && !(p >> (value >> 4) & 1u)
-            && (p >> 7 & 1u))
+        n->countdown = (uint8_t)(divisor ? divisor + offset[phase] : 2u);
+        if (cgb_de(gb) && divisor && phase == 2u)
+            n->countdown = (uint8_t)divisor;
+        if (!cgb_de(gb) && !(c >> (old >> 4) & 1u) && (c >> (value >> 4) & 1u)
+            && (c >> 7 & 1u) && (p >> (old >> 4) & 1u)
+            && !(p >> (value >> 4) & 1u) && (p >> 7 & 1u))
             step_lfsr(gb, 0u);
     }
-    nr43_glitch(gb, 0xFFu);
+    if (!cgb_de(gb))
+        nr43_glitch(gb, 0xFFu);
     nr43_glitch(gb, value);
 }
 
@@ -1458,7 +1678,7 @@ uint8_t gb_apu_read(const gb_core_t *gb, uint8_t reg)
      * pattern RAM"; 1209-1218); otherwise it meets the bus pulled high.
      * The bus has run the APU up to the read (bus.c). */
     if (off >= WAVE && apu->active[CH3]) {
-        if (!apu->wave.just_read)
+        if (!apu->wave.just_read && !gb_is_cgb(gb))
             return 0xFFu;
         off = (uint8_t)(WAVE + (apu->wave.index >> 1));
     }
@@ -1474,12 +1694,13 @@ void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
     gb_apu_run(gb);
     /* Powered off, NR10-NR51 are read-only, except that a DMG still takes
      * the four length registers (Pan Docs, "NR52"; 1779-1788). */
-    if (!apu->enabled && off < WAVE && off != NR52 && off != NR11 && off != NR21
-        && off != NR31 && off != NR41)
+    if (!apu->enabled && off < WAVE && off != NR52
+        && (gb_is_cgb(gb)
+            || (off != NR11 && off != NR21 && off != NR31 && off != NR41)))
         return;
     apu->wave.bus = (uint8_t)(reg & 0xFu);
     if (off >= WAVE) { /* as reads (1790-1796) */
-        if (apu->active[CH3] && !apu->wave.just_read)
+        if (apu->active[CH3] && !apu->wave.just_read && !gb_is_cgb(gb))
             return;
         if (apu->active[CH3])
             off = (uint8_t)(WAVE + (apu->wave.index >> 1));
@@ -1533,12 +1754,13 @@ void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
     case NR14:
     case NR24: {
         int was_active = apu->active[ch];
+        uint16_t old_period = apu->square[ch].period;
 
         write_period(
             &apu->square[ch],
             (uint16_t)((apu->square[ch].period & 0xFFu) | ((value & 7u) << 8)));
         if (value & TRIGGER) {
-            trigger_square(gb, ch);
+            trigger_square(gb, ch, value, old_period);
             if (ch == 0u)
                 trigger_sweep(gb, was_active);
         }

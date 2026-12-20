@@ -340,6 +340,13 @@ static const field cgb_vram_bus_fields[] = {
     {"vram_bus", 1u, 1u},
 };
 
+/* Step 11's: what a CGB's APU keeps that a DMG's does not (apu.h). */
+static const field cgb_apu_fields[] = {
+    {"square_delay", 1u, 2u},
+    {"bit7_before", 1u, 1u},
+    {"stepped_narrow", 1u, 1u},
+};
+
 static int is_cgb(gb_model m)
 {
     return m >= GB_MODEL_CGB_E && m <= GB_MODEL_CGB_0;
@@ -404,6 +411,7 @@ static void layout_of(layout *l, const gb_core_t *gb)
         ADD_ALL(l, "ppu", cgb_line_fields);
         ADD_ALL(l, "dma", cgb_dma_fields);
         ADD_ALL(l, "ppu", cgb_vram_bus_fields);
+        ADD_ALL(l, "cgb_apu", cgb_apu_fields);
     }
 }
 
@@ -1319,7 +1327,7 @@ static void test_cgb_state(gbt_ctx *t)
     GBT_CHECK(t, size
                      == gb_state_size(dmg->gb) + GBT_COUNT(cgb_fields) + 2u
                             + 0x2000u + 0x6000u + 128u + 13u + 8u + 4u + 4u + 1u
-                            + 3u + 5u);
+                            + 3u + 5u + 4u);
 
     steps(cgb, 2000u);
     cgb->gb->cgb.svbk = 0xFBu;
@@ -1415,6 +1423,15 @@ static void test_cgb_state(gbt_ctx *t)
     memcpy(bad, s, size);
     bad[find(&l, "dma", "hdma_on_hblank")->offset] = 0u;
     bad[find(&l, "dma", "hdma_on")->offset] = 2u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* a trigger's delay is 6 APU cycles at most */
+    bad[find(&l, "cgb_apu", "square_delay")->offset + 1u] = 7u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* the LFSR's last shift left two flags */
+    bad[find(&l, "cgb_apu", "bit7_before")->offset] = 2u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size);
+    bad[find(&l, "cgb_apu", "stepped_narrow")->offset] = 2u;
     check_refused(t, cgb, bad, size);
     memcpy(bad, s, size); /* the line's flags */
     bad[find(&l, "ppu", "wx_glitch")->offset] = 2u;
