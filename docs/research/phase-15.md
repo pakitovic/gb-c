@@ -1980,6 +1980,10 @@ The mechanism is not found, so the
 comparison is held to that difference (30 pixels of line 63 and 4 of
 line 64) and turns red on any other.
 
+*Closed in step 13:* SameBoy draws such a line in one batch that takes
+each object's X from OAM; with its dot-by-dot path forced the frames
+agree ("Step 13 as built").
+
 **Differences from SameBoy.** Kind (a): none new. Kind (b): the HRAM
 left by the boot ROM missing from the handoff without one (above); the
 open question; and, until steps 16 to 18 give each model its branch,
@@ -2419,10 +2423,10 @@ on locks VRAM from the start of its mode 3 (1698-1711); and OAM writes
 lock 2 dots into the line (1767-1770). A dot of the PPU runs on the
 first of its two ticks (`half_dot`): a CPU in double speed that reads
 one tick into a dot sees that dot done, which is the reading SameBoy's
-`GB_SLEEP` gives (step 2's measurement). This is provisional: step 13
-gives the PPU its signed balance of ticks and the write side, the `WY`
-comparison's phase (`display.c:513`, 1542, 1556) and a write in mode 3
-(`m3-bg-lcdc-ds`, pending). The cases SameBoy keys on `model <= CGB_C`
+`GB_SLEEP` gives (step 2's measurement). Step 13 has the write side,
+the `WY` comparison's phase (`display.c:513`, 1542, 1556) and a write
+in mode 3 (`m3-bg-lcdc-ds`), and keeps the dot on its first tick
+("Step 13 as built"). The cases SameBoy keys on `model <= CGB_C`
 (1775, 532, 2224, 2232) are step 17's.
 
 **The state.** Seven bytes, last in the CGB's block (`walk_speed()`,
@@ -2454,8 +2458,8 @@ no instruction ends on it.
    from SameBoy towards the hardware as docboy's ROMs show it, as
    step 10's lost byte did, and the maintainer chose it (2026-12-20).
 3. *A dot on its first tick* is gb-c's stand-in for SameBoy's signed
-   `display_cycles` until step 13. No ROM or comparison of this step
-   tells them apart. Kind (a), provisional.
+   `display_cycles`. No ROM or comparison of this step tells them
+   apart, nor of step 13, which keeps it. Kind (a).
 4. *Mode 3 taken as 300 dots.* With objects on a line and no HBlank
    `STAT` interrupt enabled SameBoy runs mode 3 as one batch of 300
    dots until something reads the PPU (`mode3_batching_length`,
@@ -2593,6 +2597,178 @@ work. D26 is read on the maintainer's Mac, with Apple Clang.
 **Budgets after the move:** the bus 830 of 1,000; `write_land.c` and
 `write_land.h` 220 of 400; every other row unchanged.
 
+## Step 13 as built: the PPU's side of double speed
+
+The step builds M9's second column on the CGB-E: where a write to the
+PPU's registers lands in an M-cycle of double speed, and the PPU's
+cases SameBoy keys on `cgb_double_speed` that step 12's read side left.
+Code: `src/core/write_land.c` (the map), `src/core/ppu.c`.
+
+**The landing map.** SameBoy's `cgb_double_conflict_map`
+(`sm83_cpu.c:44-54`) has seven registers, and gb-c's map follows it
+when `cgb.double_speed` is set:
+
+| Register | SameBoy's case | In gb-c |
+|---|---|---|
+| `LCDC` | `LCDC_CGB_DOUBLE` (`:283-295`): the value with the old bits 0 and 7 one T-cycle early, then whole | two steps, a dot apart; the first dot also carries the `LCDC.4` glitch |
+| `SCX` | `SCX_DMG_AND_CGB_DOUBLE` (`:296-300`) | lands 2 ticks early, as on a DMG |
+| `STAT` | `STAT_CGB_DOUBLE` (`:301-309`): the old bit 3 kept for one T-cycle | the kept bit is 3, not single speed's 6 |
+| `IF` | `WRITE_CPU` | unchanged |
+| `LYC`, `WY`, `WX` | `READ_OLD` | written at the M-cycle's end; single speed's `WRITE_CPU` for `LYC` and `WX` is not double speed's |
+| `NR10` | `NR10_CGB_DOUBLE` | step 17's, with the early models' sweep |
+
+A register outside the map (`SCY`, the palettes' ports) lands as the
+M-cycle ends. In double speed an M-cycle is 2 dots, so the CPU's
+accesses only ever fall on one parity of dot.
+
+**`half_dot` stays.** The dossier and step 12 expected the PPU's "dot
+on its first tick" to give way to a signed balance of ticks, SameBoy's
+`display_cycles`. It does not: with every landing of the map in, the 43
+double-speed sweeps and the three trace ROMs below show no access that
+tells the two apart, since the CPU reads and writes only at a tick
+where both have run the same dots. `half_dot` is one byte of state that
+is already in the CGB's block; a signed balance would be SameBoy's
+bookkeeping under another name. Step 12's difference 3 is therefore
+final, kind (a).
+
+**The next line's mode 2 a dot later.** The `STAT` condition of the
+next line's OAM scan is up from the line's last dot, not its last two
+(`DOT_NEXT_OAM`, `LINE_DOTS - 1`; `display.c:2135-2138`). The double
+speed `STAT` sweep showed it; single speed's ROMs do not tell the two
+dots apart, since no access of theirs falls on dot 454 with the select
+freshly written, and every verdict registered before stays
+(`test_next_line_mode2`).
+
+**The VRAM bus after mode 3.** The read of the dot after mode 3, which
+mixes the fetcher's last address into the CPU's, is single speed's only
+(`memory.c:316`, `else if (!gb->cgb_double_speed)`):
+`gb_ppu_vram_bus_read()` asks the speed. The double-speed OAM DMA
+sweeps from VRAM turned red without it.
+
+**The `WY` comparison.** In double speed the window's `WY` check
+compares with the line the `LY` comparator sees, as a DMG's does, and a
+single-speed CGB's with the line being drawn (`display.c:512-515`);
+`wy_check()` asks the speed (`test_wy_compares_the_line`). Only line
+153 tells them apart, and the condition is cleared as it ends, so no
+picture shows it. The phase of the check a `WY` or `LCDC` write
+schedules is single speed's, the dots that are 3 modulo 4: SameBoy's
+figure differs (`+ 6` against `+ 0`, `:1542-1547`), but so do its
+clock's origin and where its CPU's writes stand, and each of the other
+three phases differs from SameBoy on the `ds-window-lcdc5-3`,
+`ds-window-wy-3` and `ds-objects-window-lcdc5` frames. A first reading
+of SameBoy alone, writing `WY` at each half clock after `LY` changes
+with no CPU, gave the dots that are 0 modulo 4, and the sweeps refuted
+it: the phase is pinned by the frames, not by the formula
+(`test_wy_check_phase`).
+
+**Two cases with no mechanism, behind `GB_HACKS`** (maintainer's
+decision, 2026-12-20; `docs/HACKS.md`, H4 and H5). The double-speed
+trace ROMs reach two cases SameBoy keys on its PPU's state number:
+
+- H4: a CGB's `LYC` write in the two dots before `LY` changes compares
+  at once with the line to come (`memory.c:1474-1480`, `display_state
+  == 35`, "This hack is disgusting"). It is not keyed on the speed, so
+  it also moves single speed's landing by a dot there; a single-speed
+  `LYC` and `STAT` sweep shows no divergence with it.
+- H5: a double-speed `STAT` write that sets the mode 2 select a dot
+  after the OAM scan starts requests the interrupt
+  (`memory.c:1568-1577`, "Annoying edge timing case").
+
+docboy's PPU has neither as a case of its own: it keeps the `LYC` flag
+through the dots where the comparison is off (`ppu.cpp:536-542`,
+634-651) and stores the selects as written (805-810, 3772-3774).
+Without the hacks `ds-lyc-write` diverges at entry 1,150,027 and
+`ds-stat-write` at 1,155,565, which the build without hacks expects.
+
+**The `LCDC.4` glitch byte: one rule at both speeds** (maintainer's
+decision, 2026-12-20). Step 7 follows AGE's `m3-bg-lcdc` pictures where
+SameBoy's single speed fails them. In double speed SameBoy passes AGE's
+`m3-bg-lcdc-ds` and so does gb-c with the same rule, AGE's and
+docboy's (`sel_data`), at both speeds; but SameBoy's byte differs from
+that rule's on `ds-objects-lcdc4`, a case AGE's picture does not reach
+(frame 191, line 108, 4 pixels). The comparison is held to that
+difference and turns red on any other.
+
+**The OAM DMA in double speed, and step 9's open question.** Four
+double-speed variants of step 9's sweeps (`dma-ppu-rom-ds`, `-wram-ds`,
+`-vram-ds`, `-halt-ds`) kill two of step 12's three surviving mutants.
+They first differed from SameBoy, and the cause was the one behind
+step 9's open question (`dma-ppu-vram`, frame 249): with objects on a
+line and no HBlank `STAT` interrupt enabled, SameBoy draws the line in
+one batch (`render_line`, `display.c:1166`; `mode3_batching_length`,
+`:1471-1506`), which takes each object's X from OAM and not from what
+the scan's bus held, so a scan that ran under an OAM DMA shows other
+objects than SameBoy's own dot-by-dot path does. The sweeps now enable
+`STAT`'s mode 0 interrupt (with `IME` clear) around the picture, which
+keeps SameBoy on its dot-by-dot path, and all ten, the six of single
+speed too, show no differing frame on the CGB-E, `dma-ppu-vram` with
+them; the three that run on the DMG-B and the MGB keep their verdict.
+Step 9's question is closed: it was SameBoy's shortcut, kind (a), and
+step 12's difference 4 is the same one.
+
+**An M-cycle with no access.** SameBoy advances the PPU and the DMA at
+each access, and adds an M-cycle with no access (an internal cycle) to
+the next access's advance, the PPU first: its OAM scan sees an OAM DMA
+one M-cycle late after such a cycle. gb-c's `run_owed()` cuts a
+stretch M-cycle by M-cycle while a transfer is active, as the hardware
+runs both every cycle (Pan Docs, "OAM DMA Transfer"). Tried with the
+sweeps' wait made of `ADD HL,HL`, which has such a cycle: with the cut
+gb-c differs from SameBoy, and with the cut removed it matches on all
+of them but `dma-ppu-vram-ds` (frame 212). The cut stays;
+the sweeps wait with instructions that access the bus on every M-cycle,
+where both agree, and a unit test holds the cut
+(`test_scan_sees_each_m_cycle`). Kind (b) in the letter, towards the
+hardware: for the closing.
+
+**docboy.** `double_speed/ppu` is registered whole, 353 ROMs, all
+passing; SameBoy fails one of them,
+`single_speed_ppu_s3_px_round2`. The single-speed `ppu` family stays
+unregistered: 285 of 323 pass, and 37 of the 38 that fail are
+`ly_bug_*`, of which SameBoy fails 36; when it is registered is an
+open question for the maintainer.
+
+**Differences from SameBoy.** Kind (a): `half_dot` for the signed
+balance; the batched line (above). Kind (b): `ds-objects-lcdc4`'s byte
+(the maintainer's choice, above); the M-cycle with no access (above).
+Not a difference: docboy's `single_speed_ppu_s3_px_round2`, which gb-c
+passes.
+
+**Tests.** `tests/unit/test_cgb_mode3.c`
+(`landings_in_double_speed`, the `WX` landing at each speed),
+`test_cgb_line.c` (`write_landings` with and without hacks,
+`next_line_mode2`, `stat_write_as_the_scan_starts`,
+`wy_compares_the_line`, `wy_check_phase`), `test_ppu.c` (the VRAM read
+after mode 3 at each speed), `test_cgb_dma.c`
+(`scan_sees_each_m_cycle`) and `test_cgb_speed.c`
+(`dma_keeps_cpu_phase`, each way). 43 "ds-" variants of the window and
+object sweeps (`tools/sameboy-compare/ppu_rom.c`), 1,700 frames each
+against SameBoy's CGB-E: 42 with no differing frame and
+`ds-objects-lcdc4` held to its difference. Three trace ROMs
+(`speed_rom.c`: `ds-stat-write`, `ds-if-write`, `ds-lyc-write`), a
+write swept one M-cycle at a time across the line in double speed, 1.5
+million instructions each with no divergence. AGE's `m3-bg-lcdc-ds`
+leaves the pending list.
+
+**Mutations.** Sixteen: the map's rows one at a time (no early landing,
+`SCX` not early, `LCDC` whole in one step, `STAT`'s kept bit, `LYC` and
+`WX` as in single speed), the next line's dot, the VRAM read at either
+speed, each hack's window and guard, `run_owed()`'s cut at a
+single-speed M-cycle and with no cut, `dma_sync()` without its turn of
+dots into T-cycles, and the `WY` check's phase; fifteen turn a test or
+a comparison red. The survivor is step 12's third: `gb_cgb_switch_run()`
+changing speed without first running what is owed. What is owed there
+is the PPU's ticks alone, which are not counted in T-cycles, so nothing
+changes; step 14's audio comparison in double speed is where owed
+T-cycles of the APU would show, and it is noted there.
+
+**For step 14.** The general transfer during an OAM DMA in double speed
+(the reviewer's ROM of step 12); the audio comparison in double speed;
+the surviving mutant. **For step 17:** `NR10`'s double-speed landing.
+
+**Budgets after the step:** `write_land.c` and its header 243 of 400;
+the PPU 2,720 of 4,000; the bus 835 of 1,000; the rest unchanged.
+Hacks: 5.
+
 ## The notes' topics, one by one
 
 | Topic | Where |
@@ -2649,6 +2825,8 @@ work. D26 is read on the maintainer's Mac, with Apple Clang.
 | 2026-12-20 | `AGENTS.md`, rule 8, names D18's tables as a scoped exception to "no tables of observed results" in a hack (maintainer; review of PR #277, Q1) |
 | 2026-12-20 | An OAM DMA copies no byte for the `STOP` of a speed switch, as docboy's `double_speed/dma` ROMs show, where SameBoy's `stop()` runs it once more and fails five of them (maintainer; step 12, difference 2) |
 | 2026-12-20 | The landing map of writes leaves `bus.c` for `write_land.c`, with a strict row of 400 lines (maintainer; before step 13) |
+| 2026-12-20 | SameBoy's `LYC` write case of a CGB and its double-speed `STAT` write case enter behind `GB_HACKS` as H4 and H5: the double-speed trace ROMs diverge without them (maintainer; step 13, D18) |
+| 2026-12-20 | The `LCDC.4` glitch byte follows one rule at both speeds, AGE's and docboy's; `ds-objects-lcdc4` is held to its difference from SameBoy (maintainer; step 13) |
 
 ## Evidence
 
