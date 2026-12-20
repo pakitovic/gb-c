@@ -377,7 +377,7 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
  * JOYP selection switch ends within the stretch it runs out in (M3). */
 static void run_stretch(gb_core_t *gb, unsigned ticks)
 {
-    unsigned cycles = ticks / GB_TICKS_PER_T(gb);
+    unsigned cycles = GB_TICKS_TO_T(gb, ticks);
     unsigned dma = cycles < gb->dma_owed ? cycles : gb->dma_owed;
 
     gb_joypad_advance(gb, ticks);

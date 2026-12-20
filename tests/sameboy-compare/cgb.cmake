@@ -389,10 +389,15 @@ endforeach()
 # AGE's two ROMs of the E that SameBoy's E fails (tests/roms/cgb.cmake,
 # EXPECT fail): gb-c fails them as SameBoy does, instruction by
 # instruction, until the ROM ends (LD B,B and a loop the tool stops at).
-foreach(rom lcd-align-ly/lcd-align-ly-cgbE speed-switch/spsw-tima-cgbE)
+# The count is the ROM's whole run, so a tool that stops early fails.
+foreach(entry lcd-align-ly/lcd-align-ly-cgbE:1298904
+    speed-switch/spsw-tima-cgbE:64730)
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 count)
   get_filename_component(name "${rom}" NAME)
   gb_sc_cgb_test(cgb-e sameboy_compare_age_${name}
-    "^no divergence in [0-9]+ instructions"
+    "^no divergence in ${count} instructions"
     sameboy-compare compare
     --rom "${gb_sc_roms_dir}/age-test-roms/${rom}.gb"
     --max-instructions 1500000 ${gb_sc_cgb_args})

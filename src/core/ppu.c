@@ -270,7 +270,7 @@ static void scan_oam(gb_core_t *gb, unsigned dot)
  * gb_ppu_advance() (the unit tests) syncs nothing. */
 static void dma_sync(gb_core_t *gb)
 {
-    uint32_t now = gb->stretch_clock * GB_TICKS_PER_CLOCK / GB_TICKS_PER_T(gb);
+    uint32_t now = GB_TICKS_TO_T(gb, gb->stretch_clock * GB_TICKS_PER_CLOCK);
     uint32_t to = now < gb->dma_due ? now : gb->dma_due;
 
     if (to > gb->dma_paid) {

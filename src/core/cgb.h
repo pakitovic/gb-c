@@ -79,7 +79,9 @@ int gb_cgb_boot_path(const gb_core_t *gb);
  * double speed, where the timer, the serial port and the OAM DMA run
  * twice as fast against the PPU (M2, M8; Pan Docs, "FF4D - KEY1/SPD";
  * SameBoy doubles its cycles in single speed, timing.c:518-520). */
-#define GB_TICKS_PER_T(gb) (2u >> (gb)->cgb.double_speed)
+#define GB_TICKS_PER_T(gb)   (2u >> (gb)->cgb.double_speed)
+/* n ticks in T-cycles: a shift, on the bus's every stretch. */
+#define GB_TICKS_TO_T(gb, n) ((n) >> (1u - (gb)->cgb.double_speed))
 
 /* `cycles` T-cycles of the M-cycle under way while a speed switch is
  * under way, in place of the bus's own count (bus.c, owe): time and

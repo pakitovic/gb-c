@@ -81,7 +81,7 @@ static void lcd_off(bench *b)
 
 /* KEY1 reads its bit 0, armed, and bit 7, the speed, the rest set; only
  * bit 0 is written (Pan Docs, "FF4D - KEY1/SPD"; SameBoy memory.c:
- * 760-764, 1713-1715). A reset is back in single speed. */
+ * 714-718, 1697-1701). A reset is back in single speed. */
 static void test_key1(gbt_ctx *t)
 {
     bench *b = bench_new();
@@ -135,6 +135,50 @@ static void test_pause(gbt_ctx *t)
     GBT_CHECK(t, run_to(b, 0x0156u) == 4u + 0x20003u + 4u);
     GBT_CHECK(t, gb_bus_read(b->gb, KEY1) == 0x7Eu);
     GBT_CHECK(t, gb_step(b->gb) == 4u);
+    bench_free(b);
+}
+
+/* The pause is entered as a HALT is: its first M-cycle notes whether
+ * the PPU is in HBlank, for an HBlank transfer to copy a block on the
+ * wake or not (allow_hdma_on_wake = STAT & 3, after STOP's second byte
+ * is read: sm83_cpu.c:404-405, 444-447). STOP is placed so that mode 3
+ * ends during that read: the pause begins in mode 0 and notes it. */
+static void test_pause_notes_the_mode(gbt_ctx *t)
+{
+    bench *b = bench_new();
+    gb_core_t *gb = b->gb;
+    size_t size = gb_core_size();
+    void *last[2];
+    unsigned n;
+
+    last[0] = malloc(size);
+    last[1] = malloc(size);
+    if (last[0] == NULL || last[1] == NULL)
+        abort();
+    gb->cpu.pc = 0x0200u; /* NOPs */
+    memcpy(last[0], gb, size);
+    memcpy(last[1], gb, size);
+    for (n = 0; n < 40000u; n++) {
+        unsigned before = gb_bus_read(gb, 0xFF41u) & 0x03u;
+
+        memcpy(last[1], last[0], size);
+        memcpy(last[0], gb, size);
+        gb_step(gb);
+        if (before == 3u && (gb_bus_read(gb, 0xFF41u) & 0x03u) == 0u)
+            break;
+    }
+    GBT_CHECK(t, n < 40000u);
+    memcpy(gb, last[1], size); /* mode 3 ends 2 M-cycles from here */
+    gb->cgb.key1 = 1u;
+    gb->cpu.pc = STOP_AT;
+    gb->dma.hdma.wake = 1u;
+    gb_step(gb);
+    gb_step(gb);
+    GBT_CHECK(t, gb->cpu.halted && gb->cgb.pause != 0u);
+    GBT_CHECK(t, (gb_bus_read(gb, 0xFF41u) & 0x03u) == 0u);
+    GBT_CHECK(t, gb->dma.hdma.wake == 0u);
+    free(last[0]);
+    free(last[1]);
     bench_free(b);
 }
 
@@ -211,7 +255,7 @@ static void test_button_held(gbt_ctx *t)
 /* In double speed everything the CPU clocks keeps its count of
  * M-cycles: DIV, and the OAM DMA's byte per M-cycle; the frame
  * sequencer follows the divider's bit 13, not 12, so it keeps its 512
- * Hz (timing.c:239-240; Pan Docs, "Speed switch"). */
+ * Hz (timing.c:283-285; Pan Docs, "Speed switch"). */
 static void test_cpu_clocked_units(gbt_ctx *t)
 {
     bench *b = bench_new();
@@ -667,6 +711,7 @@ int main(void)
     static const gbt_case cases[] = {
         {"key1", test_key1},
         {"pause", test_pause},
+        {"pause_notes_the_mode", test_pause_notes_the_mode},
         {"no_pause_with_request", test_no_pause_with_request},
         {"request_ends_pause", test_request_ends_pause},
         {"button_held", test_button_held},

@@ -2450,8 +2450,9 @@ no instruction ends on it.
    `_alt_round1`, `speed_switch_to_single_during_dma_round1`,
    `_alt_round1` and `_b_round1`), reading OAM one M-cycle early, and
    with that extra byte copied gb-c's trace is SameBoy's on all 14 and
-   it fails the same five. Towards the hardware as docboy's ROMs show
-   it and away from SameBoy; for the maintainer to confirm.
+   it fails the same five. Neither kind (a) nor (b): it moves away
+   from SameBoy towards the hardware as docboy's ROMs show it, as
+   step 10's lost byte did, and the maintainer chose it (2026-12-20).
 3. *A dot on its first tick* is gb-c's stand-in for SameBoy's signed
    `display_cycles` until step 13. No ROM or comparison of this step
    tells them apart. Kind (a), provisional.
@@ -2463,9 +2464,11 @@ no instruction ends on it.
    the `speed-dma` ROMs put no object on a line so as not to measure
    it. Kind (a).
 
-**Tests.** `tests/unit/test_cgb_speed.c`, 16 cases, each citing its
+**Tests.** `tests/unit/test_cgb_speed.c`, 17 cases, each citing its
 source: `KEY1`; the pause each way, with a request pending, ended by a
-request and with a button held; the units (`cpu_clocked_units`,
+request and with a button held, and the mode its first M-cycle notes
+for an HBlank transfer's wake (`pause_notes_the_mode`; review of PR
+#279, S1); the units (`cpu_clocked_units`,
 `dots_per_t_cycle`, `dma_keeps_cpu_phase`, `pause_holds_dma`), which
 turn red when `run_stretch()`, `run_now()`, `m_cycle_rest()` or the
 DMA's count take the wrong one (step 2's note); the realignment with
@@ -2532,6 +2535,19 @@ is step 13's, `double_speed/apu` step 14's, `double_speed/serial` step
 **Speed** (D26) is read on the maintainer's machine; this step's run
 there is in the pull request.
 
+**For step 14: a general transfer during an OAM DMA** (review of PR
+#279, S2). SameBoy writes every byte of a general transfer to OAM in
+double speed while an OAM DMA runs (`dma_cycles_modulo == 2 ||
+gb->cgb_double_speed`, `memory.c:1942`); gb-c asks only the DMA's
+phase, which stays fixed through a transfer of 4 T-cycles a byte, so it
+agrees only when the transfer starts on phase 2. The reviewer's ROM, an
+OAM DMA from `$8000` started 40 M-cycles before `HDMA5` with OAM read
+back, diverges at the first transfer in double speed, and in single
+speed too, later, so part of it is step 10's source read during an OAM
+DMA. Step 14 has the transfers' conflicts in double speed and starts
+with that ROM; docboy's `double_speed/hdma` is held out and may meet
+it.
+
 **For step 13.** The PPU's signed balance of ticks in place of
 `half_dot`; the write side in double speed and the landing map's home
 (above); double-speed frame sweeps with an OAM DMA, which the three
@@ -2540,7 +2556,7 @@ in double speed, the audio comparison in double speed, the HBlank
 transfer. **For step 15:** `SC`'s bit 1.
 
 **Budgets after the step:** the bus 993 of 1,000; `cgb.c` and `cgb.h`
-358 of 400; `state_cgb.c` and `state.h` 270 of 300; the DMA 555 of 600;
+360 of 400; `state_cgb.c` and `state.h` 270 of 300; the DMA 555 of 600;
 the PPU 2,681 of 4,000; the APU 1,961 of 2,500; the timer 291 of 500;
 `state.c` 595 of 600 and the joypad 250 of 250, unchanged.
 
@@ -2598,6 +2614,7 @@ the PPU 2,681 of 4,000; the APU 1,961 of 2,500; the timer 291 of 500;
 | 2026-12-19 | A VRAM DMA byte written while the PPU holds the VRAM bus in mode 3 is lost, as docboy's hardware-verified collision ROMs show, where SameBoy's CGB-E writes it to a mixed address; a mechanism, not behind `GB_HACKS` (maintainer; step 10, D18) |
 | 2026-12-20 | SameBoy's CGB-E `NR43` glitch tables enter behind `GB_HACKS` as H3: phase 8's synthetic `NR43`/`NR42` ROM of the gate differs in audio without them (maintainer; step 11, D18) |
 | 2026-12-20 | `AGENTS.md`, rule 8, names D18's tables as a scoped exception to "no tables of observed results" in a hack (maintainer; review of PR #277, Q1) |
+| 2026-12-20 | An OAM DMA copies no byte for the `STOP` of a speed switch, as docboy's `double_speed/dma` ROMs show, where SameBoy's `stop()` runs it once more and fails five of them (maintainer; step 12, difference 2) |
 
 ## Evidence
 
