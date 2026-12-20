@@ -156,7 +156,8 @@ static const gb_pixel *line_with(bench *b, uint8_t lcdc, unsigned dot,
  * same line for a write cycle started on each of 48 dots of mode 3; 99
  * if no count or more than one does. The background is noise, so every
  * register a case writes changes the pixels wherever it lands. */
-static unsigned landing(unsigned m, int compat, uint16_t addr, uint8_t value)
+static unsigned landing_at(unsigned m, int compat, int ds, uint16_t addr,
+                           uint8_t value)
 {
     unsigned clock, found = 99u, count = 0u;
 
@@ -168,10 +169,12 @@ static unsigned landing(unsigned m, int compat, uint16_t addr, uint8_t value)
             bench *b = bench_new(m, compat);
 
             fill(b, 0x8000u, 0x9FFFu, 1, 0u);
+            b->gb->cgb.double_speed = (uint8_t)ds;
             memcpy(cpu, line_with(b, 0x91u, dot, -1, addr, value), sizeof cpu);
             bench_free(b);
             b = bench_new(m, compat);
             fill(b, 0x8000u, 0x9FFFu, 1, 0u);
+            b->gb->cgb.double_speed = (uint8_t)ds;
             same =
                 memcmp(cpu, line_with(b, 0x91u, dot, (int)clock, addr, value),
                        sizeof cpu)
@@ -186,6 +189,11 @@ static unsigned landing(unsigned m, int compat, uint16_t addr, uint8_t value)
         }
     }
     return count == 1u ? found : 99u;
+}
+
+static unsigned landing(unsigned m, int compat, uint16_t addr, uint8_t value)
+{
+    return landing_at(m, compat, 0, addr, value);
 }
 
 /* Where a write lands on a single-speed CGB (cgb_conflict_map,
@@ -207,12 +215,31 @@ static void test_landings(gbt_ctx *t)
     GBT_CHECK(t, landing(1u, 0, SCY, 0x2Bu) == 3u);
 }
 
+/* Where a write lands in double speed (cgb_double_conflict_map,
+ * sm83_cpu.c:44-54). The M-cycle of the write starts 2 dots after the
+ * one before it, 4 T-cycles. SCX lands 2 T-cycles before it, a dot
+ * (GB_CONFLICT_SCX_DMG_AND_CGB_DOUBLE, :296-300). LCDC lands in two
+ * steps: all but bits 0 and 7 with SCX, the whole value as the M-cycle
+ * starts (GB_CONFLICT_LCDC_CGB_DOUBLE, :283-295), so a write that moves
+ * the background's map lands a dot before one that clears bit 0, which
+ * blanks the background of a DMG cartridge. SCY, which the map does not
+ * name, lands as the M-cycle starts (GB_CONFLICT_READ_OLD). */
+static void test_landings_in_double_speed(gbt_ctx *t)
+{
+    GBT_CHECK(t, landing_at(0u, 0, 1, SCX, 0x15u) == 1u);
+    GBT_CHECK(t, landing_at(0u, 0, 1, LCDC, 0x99u) == 1u);
+    GBT_CHECK(t, landing_at(0u, 1, 1, LCDC, 0x90u) == 2u);
+    GBT_CHECK(t, landing_at(0u, 0, 1, SCY, 0x2Bu) == 2u);
+}
+
 /* WX lands a clock into its M-cycle on a CGB (GB_CONFLICT_WRITE_CPU,
  * sm83_cpu.c:41, 143-147): with the window on from line 0 and out of
  * reach, a write of the position the line is about to reach starts the
  * window or comes too late for it, and the last dot it starts from is
- * a direct write's 5 clocks later. */
-static void test_wx_landing(gbt_ctx *t)
+ * a direct write's 5 clocks later. In double speed it lands as its
+ * M-cycle starts, 2 dots after the one before it
+ * (cgb_double_conflict_map, :53, GB_CONFLICT_READ_OLD). */
+static unsigned wx_landing(int ds)
 {
     unsigned clock, at = 99u, count = 0u;
 
@@ -225,11 +252,13 @@ static void test_wx_landing(gbt_ctx *t)
 
             fill(b, 0x8000u, 0x9FFFu, 1, 0u);
             wr(b, WX, 0xA7u);
+            b->gb->cgb.double_speed = (uint8_t)ds;
             memcpy(cpu, line_with(b, 0xB1u, dot, -1, WX, 0x47u), sizeof cpu);
             bench_free(b);
             b = bench_new(0u, 0);
             fill(b, 0x8000u, 0x9FFFu, 1, 0u);
             wr(b, WX, 0xA7u);
+            b->gb->cgb.double_speed = (uint8_t)ds;
             same = memcmp(cpu, line_with(b, 0xB1u, dot, (int)clock, WX, 0x47u),
                           sizeof cpu)
                            == 0
@@ -242,7 +271,13 @@ static void test_wx_landing(gbt_ctx *t)
             count++;
         }
     }
-    GBT_CHECK(t, count == 1u && at == 5u);
+    return count == 1u ? at : 99u;
+}
+
+static void test_wx_landing(gbt_ctx *t)
+{
+    GBT_CHECK(t, wx_landing(0) == 5u);
+    GBT_CHECK(t, wx_landing(1) == 2u);
 }
 
 /* The colour index (0-3) of a pixel of a bench in CGB mode. */
@@ -646,6 +681,7 @@ int main(void)
 {
     static const gbt_case cases[] = {
         {"landings", test_landings},
+        {"landings_in_double_speed", test_landings_in_double_speed},
         {"wx_landing", test_wx_landing},
         {"tile_sel_glitch", test_tile_sel_glitch},
         {"sel_data", test_sel_data},

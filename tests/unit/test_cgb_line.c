@@ -396,18 +396,20 @@ static void test_wx_glitch_span(gbt_ctx *t)
 
 /* The WY comparison: a DMG compares WY with the line the LY comparator
  * sees, which is 0 for the last dots of line 153, and a single-speed
- * CGB with the line being drawn, still 153 there (wy_check,
- * display.c:512-515: `comparison = gb->current_line`, replaced by
- * ly_for_comparison only `if (!GB_is_cgb(gb) || gb->cgb_double_speed)`). */
+ * CGB with the line being drawn, still 153 there; a CGB in double speed
+ * compares as a DMG does (wy_check, display.c:512-515: `comparison =
+ * gb->current_line`, replaced by ly_for_comparison only `if
+ * (!GB_is_cgb(gb) || gb->cgb_double_speed)`). */
 static void test_wy_compares_the_line(gbt_ctx *t)
 {
     unsigned m;
 
-    for (m = 0; m < 2u; m++) {
-        bench *b = bench_new(m);
+    for (m = 0; m < 3u; m++) {
+        bench *b = bench_new(m == 2u ? 0u : m);
 
         wr(b, WY, 0u);
         wr(b, LCDC, 0x91u);
+        b->gb->cgb.double_speed = (uint8_t)(m == 2u);
         run_to(b, 153u, 100u);
         wr(b, LCDC, 0xB1u);
         dots(b, 8u);
@@ -416,6 +418,46 @@ static void test_wy_compares_the_line(gbt_ctx *t)
         run_to(b, 0u, 8u);
         GBT_CHECK(t, b->gb->ppu.wy_triggered == 1u);
         bench_free(b);
+    }
+}
+
+/* The dots from a WY write made directly on `dot` of line 50 to the
+ * check it schedules. */
+static unsigned wy_check_delay(unsigned dot, int ds)
+{
+    bench *b = bench_new(0u);
+    unsigned n = 0;
+
+    wr(b, WY, 200u);
+    wr(b, LCDC, 0xB1u);
+    b->gb->cgb.double_speed = (uint8_t)ds;
+    run_to(b, 50u, dot);
+    gb_ppu_write(b->gb, 0x4Au, 50u);
+    while (!b->gb->ppu.wy_triggered && n < 9u) {
+        dots(b, 1u);
+        n++;
+    }
+    bench_free(b);
+    return n;
+}
+
+/* The check a WY write schedules runs at the next dot that is 3 modulo
+ * 4 on a CGB, at either speed. SameBoy's figures differ, `8 -
+ * ((wy_check_modulo + 0) & 7)` in single speed and `+ 6` in double
+ * (display.c:1542-1547), but its clock and its CPU's writes stand
+ * elsewhere there, and frame by frame the check falls on the same dots:
+ * with any other phase in double speed the "ds-window-lcdc5-3",
+ * "ds-window-wy-3" and "ds-objects-window-lcdc5" sweeps differ from
+ * SameBoy (tests/sameboy-compare/cgb.cmake). */
+static void test_wy_check_phase(gbt_ctx *t)
+{
+    int ds;
+
+    for (ds = 0; ds < 2; ds++) {
+        GBT_CHECK(t, wy_check_delay(120u, ds) == 3u);
+        GBT_CHECK(t, wy_check_delay(121u, ds) == 2u);
+        GBT_CHECK(t, wy_check_delay(122u, ds) == 1u);
+        GBT_CHECK(t, wy_check_delay(123u, ds) == 4u);
     }
 }
 
@@ -460,22 +502,73 @@ static int write_requests(bench *b, unsigned line, unsigned dot, uint16_t addr,
     return (rd(b, IF) & 2u) != 0u;
 }
 
+/* Whether a STAT write that sets the mode 2 select, made directly on
+ * `dot` of `line`, requests the STAT interrupt. */
+static int mode2_select_requests(unsigned line, unsigned dot, int ds)
+{
+    bench *b = bench_new(0u);
+    int requested;
+
+    wr(b, LCDC, 0x91u);
+    b->gb->cgb.double_speed = (uint8_t)ds;
+    run_to(b, line, dot);
+    wr(b, IF, 0x00u);
+    gb_ppu_write(b->gb, 0x41u, 0x20u);
+    requested = (rd(b, IF) & 2u) != 0u;
+    bench_free(b);
+    return requested;
+}
+
+/* The next line's mode 2 condition is up from a line's last dot, with
+ * no update of the interrupt line: a STAT write that selects mode 2
+ * there requests the interrupt, a dot sooner it does not (display.c:
+ * 2135-2138, `mode_for_interrupt = 2` and the dot's sleep before the
+ * next line starts). Line 143's last dot holds no such condition: line
+ * 144 has no mode 2 (:2140-2141). Only a write in double speed can land
+ * on that dot or the one before it and not on both sides of them. */
+static void test_next_line_mode2(gbt_ctx *t)
+{
+    GBT_CHECK(t, !mode2_select_requests(9u, 454u, 0));
+    GBT_CHECK(t, mode2_select_requests(9u, 455u, 0));
+    GBT_CHECK(t, !mode2_select_requests(143u, 455u, 0));
+}
+
+/* H5 (docs/HACKS.md): in double speed a STAT write with the mode 2
+ * select set, a dot after the scan starts, still requests the mode 2
+ * interrupt, though the scan's first dot dropped the condition (SameBoy
+ * memory.c:1568-1577, "Annoying edge timing case": display_state 8,
+ * oam_search_index 0, display_cycles 0). Not a dot later, not in single
+ * speed, and never with no hacks. */
+static void test_stat_write_as_the_scan_starts(gbt_ctx *t)
+{
+#ifdef GB_HACKS
+    GBT_CHECK(t, mode2_select_requests(10u, 5u, 1));
+#else
+    GBT_CHECK(t, !mode2_select_requests(10u, 5u, 1));
+#endif
+    GBT_CHECK(t, !mode2_select_requests(10u, 6u, 1));
+    GBT_CHECK(t, !mode2_select_requests(10u, 5u, 0));
+}
+
 /* The comparator sees line 9 until LY changes on line 10. The last dot
  * of line 10 a write cycle may start on and still raise the STAT
  * interrupt through the comparison with 9: after it, the write lands
  * when the comparator has left the line. `stat` picks the write: STAT's
- * bit 6 with LYC already 9, or LYC with the bit already set. */
+ * bit 6 with LYC already 9, or LYC with the bit already set. The cycle
+ * starts are swept from line 9's dot 452, the result counted from it. */
 static unsigned last_lyc_request(unsigned m, int stat)
 {
-    unsigned dot, last = 99u;
+    unsigned k, last = 99u;
 
-    for (dot = 0u; dot < 8u; dot++) {
+    for (k = 0u; k < 12u; k++) {
         bench *b = bench_new(m);
+        unsigned line = k < 4u ? 9u : 10u;
+        unsigned dot = k < 4u ? 452u + k : k - 4u;
 
         wr(b, LCDC, 0x91u);
         wr(b, stat ? LYC : STAT, stat ? 9u : 0x40u);
-        if (write_requests(b, 10u, dot, stat ? STAT : LYC, stat ? 0x40u : 9u))
-            last = dot;
+        if (write_requests(b, line, dot, stat ? STAT : LYC, stat ? 0x40u : 9u))
+            last = k;
         bench_free(b);
     }
     return last;
@@ -491,13 +584,23 @@ static unsigned last_lyc_request(unsigned m, int stat)
  * changes on, where the comparator sees no line and a CGB keeps the bit
  * of line 9 (display.c:532). It never passes through $FF, which on a
  * DMG requests the interrupt in mode 0 with no source enabled
- * (GB_CONFLICT_STAT_DMG, :150-166). */
+ * (GB_CONFLICT_STAT_DMG, :150-166).
+ * H4 (docs/HACKS.md): a CGB's LYC write that lands in the 2 dots before
+ * LY changes evaluates nothing (memory.c:1474-1480, display_state 35),
+ * so the last one that requests starts 2 dots sooner; a STAT write
+ * there still evaluates. */
 static void test_write_landings(gbt_ctx *t)
 {
     unsigned m, lyc = last_lyc_request(0u, 0);
 
-    GBT_CHECK(t, lyc == 1u && last_lyc_request(1u, 0) == lyc + 1u);
-    GBT_CHECK(t, last_lyc_request(0u, 1) == lyc + 1u);
+    /* counted from line 9's dot 452: 4 is line 10's dot 0 */
+    GBT_CHECK(t, last_lyc_request(1u, 0) == 6u);
+    GBT_CHECK(t, last_lyc_request(0u, 1) == 6u);
+#ifdef GB_HACKS
+    GBT_CHECK(t, lyc == 3u); /* H4 */
+#else
+    GBT_CHECK(t, lyc == 5u);
+#endif
     for (m = 0; m < 2u; m++) {
         bench *b = bench_new(m);
 
@@ -519,8 +622,11 @@ int main(void)
         {"wx_glitch", test_wx_glitch},
         {"wx_glitch_span", test_wx_glitch_span},
         {"wy_compares_the_line", test_wy_compares_the_line},
+        {"wy_check_phase", test_wy_check_phase},
         {"halt_samples_if", test_halt_samples_if},
         {"write_landings", test_write_landings},
+        {"next_line_mode2", test_next_line_mode2},
+        {"stat_write_as_the_scan_starts", test_stat_write_as_the_scan_starts},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

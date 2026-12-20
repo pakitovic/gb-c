@@ -52,6 +52,12 @@
  * 31-42; docs/research/phase-15.md, M9): its palettes land whole 2 clocks
  * before the M-cycle on the CGB-D and E (GB_CONFLICT_PALETTE_CGB, :205-216),
  * LCDC, SCX and SCY as it starts, and WX a clock in.
+ * So has a CGB in double speed (cgb_double_conflict_map, :44-54; step
+ * 13), where an M-cycle is 2 dots: SCX lands 2 T-cycles before the
+ * M-cycle, a dot, and LCDC in two steps, all but bits 0 and 7 there and
+ * the whole value as the M-cycle starts; STAT keeps its old bit 3, not
+ * bit 6, for the first T-cycle, half a dot; LYC and WX land as the
+ * M-cycle starts, and the palettes too.
  * Every other write lands as the M-cycle starts (GB_CONFLICT_READ_OLD),
  * LYC included. */
 
@@ -81,6 +87,8 @@ static int is_sgb(const gb_core_t *gb)
 /* The T-cycles before its M-cycle at which a write to addr lands. */
 static unsigned lands_early(const gb_core_t *gb, uint16_t addr)
 {
+    if (gb_is_cgb(gb) && gb->cgb.double_speed)
+        return addr == 0xFF40u || addr == 0xFF43u ? 2u : 0u;
     if (gb_is_cgb(gb)) /* the D and E; 1 on the C's family, step 17's */
         return addr >= 0xFF47u && addr <= 0xFF49u ? 2u : 0u;
     switch (addr) {
@@ -119,6 +127,17 @@ unsigned gb_land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
                     gb_bus_write(gb, addr, old);
                 gb_bus_run_owed(gb, 1u);
             }
+        } else if (gb_is_cgb(gb) && addr == 0xFF40u) {
+            /* Double speed: LCDC's first step keeps the old bits 0 and
+             * 7, and the PPU's flag of a change of bit 4 is up for the
+             * 2 T-cycles to the second, one dot
+             * (GB_CONFLICT_LCDC_CGB_DOUBLE, sm83_cpu.c:283-295). */
+            uint8_t old = gb->ppu.lcdc;
+
+            gb_bus_write(gb, addr, (uint8_t)((value & ~0x81u) | (old & 0x81u)));
+            gb->ppu.tile_sel_glitch = ((old ^ value) & 0x10u) ? 1u : 0u;
+            gb_bus_run_owed(gb, 0u);
+            gb->ppu.tile_sel_glitch = 0u;
         } else if (!gb_is_cgb(gb) && addr != 0xFF42u && addr != 0xFF43u) {
             /* One clock of the old value OR the new bits: LCDC's BG enable
              * bit, or the whole palette; on the DMG-C, LCDC's fetcher bits
@@ -155,17 +174,21 @@ unsigned gb_land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
     /* IF, and a CGB's LYC and WX, a clock into the landing
      * (GB_CONFLICT_WRITE_CPU, sm83_cpu.c:33-34, 41, 143-147). */
     if (addr == 0xFF0Fu
-        || ((addr == 0xFF45u || addr == 0xFF4Bu) && gb_is_cgb(gb))) {
+        || ((addr == 0xFF45u || addr == 0xFF4Bu) && gb_is_cgb(gb)
+            && !gb->cgb.double_speed)) {
         gb_bus_run_now(gb, 1u);
         gb_bus_write(gb, addr, value);
         return 1u;
     }
     if (addr == 0xFF41u && gb_is_cgb(gb)) {
         /* A CGB's STAT keeps its old bit 6 for the write's first clock
-         * (GB_CONFLICT_STAT_CGB, sm83_cpu.c:168-178). */
+         * (GB_CONFLICT_STAT_CGB, sm83_cpu.c:168-178); in double speed
+         * its old bit 3, for a T-cycle (GB_CONFLICT_STAT_CGB_DOUBLE,
+         * :301-309). */
         uint8_t old = gb_bus_read(gb, addr);
+        uint8_t keep = gb->cgb.double_speed ? 0x08u : 0x40u;
 
-        gb_bus_write(gb, addr, (uint8_t)((old & 0x40u) | (value & ~0x40u)));
+        gb_bus_write(gb, addr, (uint8_t)((old & keep) | (value & ~keep)));
         gb_bus_run_now(gb, 1u);
         gb_bus_write(gb, addr, value);
         return 1u;
@@ -186,7 +209,7 @@ unsigned gb_land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
      * flag of each is up for the write's first clock (GB_CONFLICT_WX_DMG,
      * GB_CONFLICT_LCDC_CGB, sm83_cpu.c:263-281, which raises LCDC's when
      * the bit is cleared only; ppu.c, tile_data_read). */
-    if (addr == 0xFF4Bu
+    if ((addr == 0xFF4Bu && !gb_is_cgb(gb))
         || (addr == 0xFF40u && gb_is_cgb(gb)
             && ((gb->ppu.lcdc ^ value) & 0x10u))) {
         gb_bus_write(gb, addr, value);

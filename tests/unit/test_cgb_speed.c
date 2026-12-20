@@ -342,31 +342,41 @@ static void test_dots_per_t_cycle(gbt_ctx *t)
 
 /* The PPU's T-cycles are held, not the CPU's: an OAM DMA keeps its
  * place in the CPU's M-cycle through a switch (timing.c:492 hands the
- * DMA every T-cycle before :508-515 hold the rest). */
+ * DMA every T-cycle before :508-515 hold the rest), to double speed
+ * and back: the time owed before the speed changes is run at the old
+ * speed, whose T-cycles the transfer was owed (cgb.c,
+ * gb_cgb_switch_run). */
 static void test_dma_keeps_cpu_phase(gbt_ctx *t)
 {
-    bench *b = bench_new();
-    gb_core_t *gb = b->gb;
-    unsigned n, dest;
-    uint8_t phase;
+    unsigned back;
 
-    lcd_off(b);
-    gb->ie = 0x04u;
-    GBT_CHECK(t, run_to(b, STOP_AT) != 0u);
-    gb->iflag = 0x04u;
-    gb_bus_write(gb, 0xFF46u, 0xC1u);
-    gb_step(gb); /* STOP's one M-cycle starts the transfer */
-    gb_bus_sync(gb);
-    phase = gb->dma.phase;
-    dest = gb->dma.dest;
-    for (n = 0; n < 8u; n++) {
-        gb_step(gb);
+    for (back = 0; back < 2u; back++) {
+        bench *b = bench_new();
+        gb_core_t *gb = b->gb;
+        unsigned n, dest;
+        uint8_t phase;
+
+        lcd_off(b);
+        gb->ie = 0x04u;
+        gb->iflag = 0x04u;
+        if (back)
+            GBT_CHECK(t, run_to(b, 0x0150u) != 0u);
+        GBT_CHECK(t, run_to(b, back ? 0x0154u : STOP_AT) != 0u);
+        GBT_CHECK(t, gb->cgb.double_speed == back);
+        gb_bus_write(gb, 0xFF46u, 0xC1u);
+        gb_step(gb); /* STOP's one M-cycle starts the transfer */
         gb_bus_sync(gb);
-        GBT_CHECK(t, gb->dma.phase == phase);
+        phase = gb->dma.phase;
+        dest = gb->dma.dest;
+        for (n = 0; n < 8u; n++) {
+            gb_step(gb);
+            gb_bus_sync(gb);
+            GBT_CHECK(t, gb->dma.phase == phase);
+        }
+        GBT_CHECK(t, gb->cgb.double_speed == !back);
+        GBT_CHECK(t, (uint8_t)(gb->dma.dest - dest) == 8u);
+        bench_free(b);
     }
-    GBT_CHECK(t, gb->cgb.double_speed);
-    GBT_CHECK(t, (uint8_t)(gb->dma.dest - dest) == 8u);
-    bench_free(b);
 }
 
 /* The pause is a HALT, which holds an OAM DMA where it is (GB_dma_run,
@@ -459,9 +469,8 @@ static void test_back_in_step_with_the_lcd(gbt_ctx *t)
     }
 }
 
-/* Until the PPU's side of double speed (step 13) a dot runs on the
- * first of its two ticks, and the second adds nothing (ppu.c,
- * gb_ppu_advance): a T-cycle in double speed is one tick. */
+/* A dot runs on the first of its two ticks, and the second adds nothing
+ * (ppu.c, gb_ppu_advance): a T-cycle in double speed is one tick. */
 static void test_dot_on_its_first_tick(gbt_ctx *t)
 {
     bench *b = bench_new();
