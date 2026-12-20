@@ -135,7 +135,7 @@ static void reads(as *a)
 }
 
 /* LD A,n; DEC A; JR NZ,-3: 4n M-cycles, for a transfer to end. */
-static void wait(as *a, uint8_t n)
+static void wait_m(as *a, uint8_t n)
 {
     db2(a, 0x3Eu, n);
     db(a, 0x3Du);
@@ -174,11 +174,11 @@ static void make_routine(as *a, const speed_rom *r)
     }
     reads(a);
     if (r->body == BODY_DMA) {
-        wait(a, 45u); /* the first transfer ends */
+        wait_m(a, 45u); /* the first transfer ends */
         db16(a, 0xCDu, READ_OAM);
         ldh_write(a, 0x46u, 0xC1u);
         reads(a);
-        wait(a, 45u);
+        wait_m(a, 45u);
         db16(a, 0xCDu, READ_OAM);
     }
     if (r->body == BODY_LCD_OFF)
