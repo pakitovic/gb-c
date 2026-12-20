@@ -251,7 +251,10 @@
 # under QEMU slows some tests more than others, and on a push to main
 # (run 50665435377, 80c06ea) ARM's six shards held between 7,205 and
 # 12,816 s of tests by the s390x list, and the second was cut at 60
-# minutes on both attempts (issue 282). ARM's jobs therefore deal by
+# minutes on both attempts (issue 282), by its load: the two summed the
+# same seconds. Shard 6 was cut on its first attempt too, by its runner:
+# the same tests summed 1.84 times the seconds of its second attempt,
+# which passed in 39 minutes. ARM's jobs therefore deal by
 # weights of their own, taken on arm32-asan-ubsan, its ROM preset
 # (matrix.test_weights, .github/ci-test-weights-arm32.txt), which put the
 # same tests at 8,333-8,597 s a shard; s390x and PowerPC keep the list

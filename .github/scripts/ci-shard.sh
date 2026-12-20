@@ -57,7 +57,7 @@ LC_ALL=C awk -v k="$shard" -v n="$shards" '
     END {
         close(deal)
         # Longest first, by name among equals: an insertion sort, since
-        # the list is a few dozen names.
+        # the list is a few hundred names at most.
         for (i = 2; i <= heavies; i++) {
             name = heavy[i]
             for (j = i - 1; j >= 1; j--) {

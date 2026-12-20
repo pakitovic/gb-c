@@ -118,6 +118,17 @@ ok "the deal of a list does not depend on its order" same \
         "$here/ci-shard.sh" 2 3 "$work/reversed" "$work/none" | sort \
             | paste -sd' ' -)"
 
+# The shards of a target each work out the whole deal and keep their own
+# share, so they must all read the same list: a shard that fell back to
+# the default would run some tests twice and others never, every job
+# green. The jobs named "<target>, shard k/n" agree on test_weights.
+ok "the shards of each target deal by the same weights" same \
+    "$(jq -r '[.[] | select(.shards)
+        | {t: (.name | sub(", shard [0-9]+/[0-9]+$"; "")),
+           w: (.test_weights // "")}]
+        | group_by(.t) | map(select(([.[].w] | unique | length) > 1))
+        | .[][0].t' "$here/../ci-matrix.json")" ""
+
 # The committed lists: names and whole seconds, longest first. The default
 # one and each one a job of .github/ci-matrix.json names in test_weights,
 # which must exist: a path that names no file would stop that job's deal.
