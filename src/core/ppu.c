@@ -62,6 +62,9 @@
  * in: it skips the dot a DMG waits before anything else (`if
  * (!GB_is_cgb(gb)) GB_SLEEP(gb, display, 23, 1)`, display.c:1660-1662;
  * write_lcdc). */
+/* From mode 3's last dot to an HBlank VRAM DMA's block: STAT reads mode
+ * 0 a dot later, and the block starts 2 after that (display.c:2100-2117). */
+#define HDMA_DOTS       3u
 #define DOT_LCD_ON      6u
 #define DOT_FIRST_OAM_W (DOT_MODE3)
 #define DOT_FIRST_MODE3 (DOT_MODE3 + 2u)
@@ -298,6 +301,15 @@ static uint8_t vram_read(gb_core_t *gb, unsigned off)
 
     if ((gb->ppu.stop_blocked & GB_LOCK_VRAM_READ) && gb->cpu.stopped)
         return 0xFFu; /* gb_ppu_stop */
+    if (d->hdma.busy) {
+        /* A VRAM DMA under way has the bus: the PPU reads $00 (SameBoy
+         * vram_read, display.c:829-832, on the lines it does not batch),
+         * and the transfer loses the byte it writes meanwhile (dma.c,
+         * gb_hdma_run). The background's fetcher reads on the second dot
+         * of its 2-dot step, and the step holds the bus from its first. */
+        d->hdma.ppu_dot = gb_ppu_frame_dot(gb) - 1u;
+        return 0x00u;
+    }
     dma_sync(gb);
     if (d->dest > 0u && d->dest <= 0xA0u && (d->src & 0xE000u) == 0x8000u) {
         int halted = cpu_halted(gb);
@@ -818,6 +830,22 @@ static unsigned object_row_addr(const gb_core_t *gb)
            + ((gb_cgb_mode(gb) && (p->oam_odd & OBJ_BANK)) ? 0x2000u : 0u);
 }
 
+/* A byte of that row, the low or the high one. The two reads hold the
+ * VRAM bus for 4 dots from the low one's, a dot later than the reads of
+ * the background's fetcher do (vram_read). */
+static uint8_t object_data_read(gb_core_t *gb, unsigned high)
+{
+    gb_hdma *h = &gb->dma.hdma;
+    uint32_t fetcher = h->ppu_dot;
+    uint8_t v = vram_read(gb, object_row_addr(gb) + high);
+
+    if (h->busy) {
+        h->obj_dot = gb_ppu_frame_dot(gb) - 2u * high;
+        h->ppu_dot = fetcher;
+    }
+    return v;
+}
+
 /* The fetched row goes into the OBJ FIFO, padded to 8 transparent
  * entries first; a pixel fills only an entry still transparent, so the
  * object fetched first wins, the smaller X and on equal X the earlier in
@@ -921,14 +949,14 @@ static unsigned object_fetch(gb_core_t *gb)
         return 1u;
     }
     case PPU_OBJ_LOW:
-        p->obj_lo = p->sel_data = vram_read(gb, object_row_addr(gb));
+        p->obj_lo = p->sel_data = object_data_read(gb, 0u);
         p->obj_step++;
         return 1u;
     case PPU_OBJ_ABORTED:
         p->obj_step = PPU_OBJ_NONE;
         return 0u;
     case PPU_OBJ_HIGH:
-        p->sel_data = vram_read(gb, object_row_addr(gb) + 1u);
+        p->sel_data = object_data_read(gb, 1u);
         object_overlay(gb, p->obj_lo, p->sel_data);
         p->object_count--;
         p->obj_run_fetched = 1u;
@@ -1386,8 +1414,9 @@ static void mode3_dot(gb_core_t *gb)
  * either: SameBoy batches it only as 300 dots with no HBlank interrupt
  * possible, under the same syncs (display.c:1495-1505). Nor is a line
  * whose mode 3 starts during an OAM DMA, which the PPU's reads meet
- * (display.c:1477; M10). A transfer started after the fetch does not
- * break the batch, in SameBoy either. */
+ * (display.c:1477; M10), or while a VRAM DMA is started (:1475). A
+ * transfer started after the fetch does not break the batch, in SameBoy
+ * either. */
 #define BATCH_DOTS 167u
 
 static void batch_start(gb_core_t *gb)
@@ -1395,7 +1424,7 @@ static void batch_start(gb_core_t *gb)
     gb_ppu *p = &gb->ppu;
 
     if (gb_dma_active(gb) || p->object_count != 0u || p->wx_triggered
-        || gb->cpu.stopped || p->wy_check_in != 0u
+        || gb->cpu.stopped || p->wy_check_in != 0u || gb->dma.hdma.on
         || (p->wy_triggered
             && ((p->lcdc & LCDC_WIN_ON) || (p->wx < 167u && !gb_is_cgb(gb)))))
         return;
@@ -1806,6 +1835,12 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
             step = clocks;
         if (p->wy_check_in != 0u && step > p->wy_check_in)
             step = p->wy_check_in;
+        /* 2 dots into mode 0 an armed VRAM DMA starts its block (dma.c) */
+        if (p->hblank_dot != 0u && p->dot < p->hblank_dot + HDMA_DOTS
+            && step >= p->hblank_dot + HDMA_DOTS - p->dot) {
+            step = p->hblank_dot + HDMA_DOTS - p->dot;
+            gb_hdma_hblank(gb);
+        }
         p->dot = (uint16_t)(p->dot + step);
         clocks -= step;
         gb->stretch_clock = total - clocks - 1u;
@@ -2082,6 +2117,30 @@ static uint8_t stat_mode(const gb_core_t *gb)
     return gb->ppu.mode;
 }
 
+uint32_t gb_ppu_frame_dot(const gb_core_t *gb)
+{
+    return gb->ppu.line * LINE_DOTS + gb->ppu.dot;
+}
+
+void gb_ppu_unbatch(gb_core_t *gb)
+{
+    batch_replay(gb);
+}
+
+/* Whether an HBlank VRAM DMA armed now copies its first block at once:
+ * STAT reads mode 0, the LCD off included, but on the dot before a
+ * visible line's mode 2 (SameBoy write_high_memory, memory.c:1740-1742:
+ * display_state 7, display.c:1789). The first line after the LCD turns on
+ * never passes through that state (display.c:1661-1678). */
+int gb_ppu_hdma_starts(const gb_core_t *gb)
+{
+    const gb_ppu *p = &gb->ppu;
+
+    if (p->line < VISIBLE_LINES && p->dot == DOT_LY && !p->first_line)
+        return 0;
+    return stat_mode(gb) == 0u;
+}
+
 /* BGPD and OBPD, $FF69 and $FF6B, reach the palette memory on a CGB in
  * CGB mode, or while its boot ROM is mapped; after a boot into
  * compatibility mode they read $FF and drop writes, as SameBoy takes "a
@@ -2234,6 +2293,8 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
         schedule_wy_check(gb);
         return;
     }
+    if (was_on)
+        gb_hdma_lcd_off(gb); /* before STAT's mode falls to 0 (dma.c) */
     /* The LCD turned off in the middle of mode 3: the SGB's host has the
      * pixels that left, and no reset for the line (display.c:790-794). */
     if (p->drawing == 1u)

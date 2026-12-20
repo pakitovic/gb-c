@@ -238,6 +238,7 @@ void gb_cpu_div_reset(gb_cpu *cpu, unsigned held)
     gb_core_t *gb = (gb_core_t *)(void *)cpu;
 
     gb_ppu_stop(gb); /* the PPU's reads STOP mode blocks (ppu.c) */
+    gb_hdma_halted(gb);
     /* The APU counts nothing while stopped (timing.c:299-305): what it is
      * owed runs now, so its clock starts again with the counter. */
     gb_apu_run(gb);

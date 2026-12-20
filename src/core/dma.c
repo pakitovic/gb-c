@@ -48,6 +48,8 @@ void gb_dma_reset(gb_core_t *gb)
     gb->dma.hdma.steps_left = 0u;
     gb->dma.hdma.on = 0u;
     gb->dma.hdma.on_hblank = 0u;
+    gb->dma.hdma.wake = 0u;
+    gb->dma.hdma.busy = 0u;
     gb->dma.hdma.stall = 0u;
 }
 
@@ -110,16 +112,20 @@ static uint8_t source_read(gb_core_t *gb, uint16_t addr, uint64_t tick)
 static void step(gb_core_t *gb)
 {
     gb_dma *d = &gb->dma;
+    const gb_hdma *h = &d->hdma;
 
     if (d->dest >= DEST_LAST) { /* the warm-up, or the end */
         d->dest = (uint8_t)(d->dest + 1u);
         return;
     }
-    /* A CGB's DMA from $E000 and up copies $FF, where a DMG's reads WRAM
+    /* A step inside a VRAM DMA's block copies nothing, but for the
+     * block's last byte when it ends the transfer (memory.c:1895-1897).
+     * A CGB's DMA from $E000 and up copies $FF, where a DMG's reads WRAM
      * (SameBoy GB_dma_run, memory.c:1901-1907). */
-    gb->oam[d->dest] = d->src >= 0xE000u && gb_is_cgb(gb)
-                           ? 0xFFu
-                           : source_read(gb, d->src, gb->dma_bus_tick);
+    if (!h->busy || (h->steps_left <= 1u && (h->dest & 0xFu) == 0xFu))
+        gb->oam[d->dest] = d->src >= 0xE000u && gb_is_cgb(gb)
+                               ? 0xFFu
+                               : source_read(gb, d->src, gb->dma_bus_tick);
     d->dest = (uint8_t)(d->dest + 1u);
     d->src = (uint16_t)(d->src + 1u);
     d->ppu_clash = 0u; /* memory.c:1912 */
@@ -261,10 +267,9 @@ int gb_dma_blocks_oam_read(const gb_core_t *gb)
  * set); bit 7 clear while one is armed cancels it. It reads bit 7 clear
  * while a transfer is on, and the blocks left minus one.
  *
- * Step 5 builds the general transfer, which the boot ROM starts. An
- * armed HBlank transfer keeps its register's state, but its blocks run
- * from step 10, with the transfers' conflicts with the CPU, the PPU and
- * the OAM DMA (D17).
+ * An HBlank transfer armed while STAT reads mode 0 copies its first
+ * block at once (gb_ppu_hdma_starts, memory.c:1740-1742); what starts
+ * the others is below.
  */
 uint8_t gb_hdma_read(const gb_core_t *gb)
 {
@@ -310,8 +315,54 @@ void gb_hdma_write(gb_core_t *gb, uint8_t reg, uint8_t value)
         }
         h->on = (uint8_t)((value & 0x80u) == 0u);
         h->on_hblank = (uint8_t)((value & 0x80u) != 0u);
+        /* Armed while STAT reads mode 0, the LCD off included, the
+         * first block runs at once, but not on the dot before mode 2
+         * (memory.c:1740-1742, display_state 7). */
+        if (h->on_hblank && gb_ppu_hdma_starts(gb))
+            h->on = 1u;
         break;
     }
+}
+
+static unsigned stat_mode(const gb_core_t *gb)
+{
+    return gb_ppu_read(gb, 0x41u) & 3u;
+}
+
+/* SameBoy's display.c:2115-2117: 2 dots after STAT reads mode 0 at the
+ * end of a visible line's mode 3, unless the CPU is halted or stopped. */
+void gb_hdma_hblank(gb_core_t *gb)
+{
+    if (gb->dma.hdma.on_hblank && !gb->cpu.halted && !gb->cpu.stopped)
+        gb->dma.hdma.on = 1u;
+}
+
+/* The LCD is turned off outside mode 0 (GB_lcd_off, display.c:569-571):
+ * STAT falls to mode 0, and that is an HBlank to the transfer. */
+void gb_hdma_lcd_off(gb_core_t *gb)
+{
+    if (gb->dma.hdma.on_hblank && stat_mode(gb) != 0u)
+        gb->dma.hdma.on = 1u;
+}
+
+/* HALT or STOP is entered: an HBlank that starts with the CPU asleep
+ * copies no block, and the wake copies it if it comes in mode 0, unless
+ * the CPU went to sleep in mode 0 too, when the block of that HBlank
+ * has run (allow_hdma_on_wake, sm83_cpu.c:364, 447, 1051; leave_stop_mode
+ * :373-375 and GB_cpu_run :1645-1647, 1656-1658). SameBoy also reads the
+ * flag when a running CPU dispatches an interrupt, as HALT or STOP last
+ * left it, and so does this. */
+void gb_hdma_halted(gb_core_t *gb)
+{
+    gb->dma.hdma.wake = (uint8_t)(stat_mode(gb) != 0u);
+}
+
+void gb_hdma_woken(gb_core_t *gb)
+{
+    gb_hdma *h = &gb->dma.hdma;
+
+    if (h->on_hblank && h->wake && stat_mode(gb) == 0u)
+        h->on = 1u;
 }
 
 /* The byte the transfer reads at addr: ROM, cartridge RAM and WRAM
@@ -329,35 +380,78 @@ static uint8_t hdma_source(gb_core_t *gb, uint16_t addr)
     return gb_ext_bus_at(gb, gb->ppu_tick);
 }
 
+/* 1 if the PPU held the VRAM bus on the dot before the one the PPU has
+ * run to: in mode 3 a read of the background's fetcher holds it for the
+ * 2 dots of its step and an object's two reads for their 4 (ppu.c,
+ * vram_read), and the byte the transfer writes then is lost. docboy
+ * drops the write when the PPU reads VRAM in the T-cycle the write is
+ * requested or the one it is flushed (hdma.cpp, vrambus.tpp), and its
+ * gdma_ppu_on_pixel_transfer_conflict ROMs, verified on hardware, sweep
+ * it. SameBoy drops it too on every CGB but its CGB-E, where the byte
+ * goes to the destination ANDed with the PPU's address, "only on my
+ * CGB-E" (memory.c:1956-1968); the maintainer chose the lost byte
+ * (docs/research/phase-15.md, decision log, 2026-12-19). */
+#define HDMA_NO_READ 0xFFFFFF00u /* no dot of a frame is within 4 of it */
+
+static int ppu_has_bus(const gb_core_t *gb)
+{
+    const gb_hdma *h = &gb->dma.hdma;
+
+    uint32_t now = gb_ppu_frame_dot(gb);
+
+    return now - h->ppu_dot - 1u < 2u || now - h->obj_dot - 1u < 4u;
+}
+
 /* SameBoy's GB_hdma_run (memory.c:1919-1983), which GB_cpu_run calls
  * right after an opcode's fetch while a transfer is on (sm83_cpu.c:
  * 1704-1706): the CPU waits 2 T-cycles, then each byte is read, 2 more
  * pass and it is written to the CPU's VRAM bank, bits 12-0 of the
- * destination; after each block of 16 the transfer ends if no block is
- * left, or if the destination wrapped to $0000. In single speed 2 more
- * T-cycles end it, so n blocks hold the CPU 8n + 1 M-cycles (Pan Docs,
- * "LCD VRAM DMA Transfers": 8 M-cycles a block). The bus runs that time
- * with the fetch's own 4 T-cycles still owed, as SameBoy leaves them
- * pending (gb_bus_stall). Double speed's 4 T-cycles a byte, with no
- * last wait, are step 12's. */
+ * destination, and to the other bank too while the PPU locks VRAM
+ * writes (:1951-1953); after each block of 16 the transfer ends if no
+ * block is left, or if the destination wrapped to $0000, and an HBlank
+ * transfer waits for its next start. In single speed 2 more T-cycles
+ * end it, so n blocks hold the CPU 8n + 1 M-cycles (Pan Docs, "LCD VRAM
+ * DMA Transfers": 8 M-cycles a block), and an HBlank block 9. The bus
+ * runs that time with the fetch's own 4 T-cycles still owed, as SameBoy
+ * leaves them pending (gb_bus_stall). A byte read while an OAM DMA is 2
+ * T-cycles into its step also lands in OAM, at the low byte of the
+ * source (:1943-1945, write_oam). Double speed's 4 T-cycles a byte,
+ * with no last wait, are step 12's. A mode 3 batched so far is run dot
+ * by dot first, since the transfer meets its fetches (ppu_has_bus). */
 void gb_hdma_run(gb_core_t *gb)
 {
     gb_hdma *h = &gb->dma.hdma;
-    uint16_t bank = (uint16_t)(gb->cgb.vram_bank * 0x2000u);
+    unsigned bank = gb->cgb.vram_bank != 0u ? 0x2000u : 0x0000u;
 
+    h->busy = 1u;
+    h->ppu_dot = HDMA_NO_READ;
+    h->obj_dot = HDMA_NO_READ;
+    gb_ppu_unbatch(gb);
     gb_bus_stall(gb, 2u);
     while (h->on) {
         uint8_t byte = hdma_source(gb, h->src);
+        unsigned at = h->dest & 0x1FFFu;
 
+        if (gb_dma_active(gb) && gb->dma.phase == 2u
+            && (h->src & 0xFFu) < 0xA0u)
+            gb->oam[h->src & 0xFFu] = byte;
         h->src = (uint16_t)(h->src + 1u);
         gb_bus_stall(gb, 2u);
-        gb->vram[bank + (h->dest & 0x1FFFu)] = byte;
+        if (!ppu_has_bus(gb)) {
+            gb->vram[bank + at] = byte;
+            if (gb_ppu_locks(gb) & GB_LOCK_VRAM_WRITE)
+                gb->vram[(bank ^ 0x2000u) + at] = byte;
+        }
         h->dest = (uint16_t)(h->dest + 1u);
-        if ((h->dest & 0xFu) == 0u
-            && (--h->steps_left == 0u || h->dest == 0u)) {
+        if ((h->dest & 0xFu) != 0u)
+            continue;
+        if (--h->steps_left == 0u || h->dest == 0u) {
             h->on = 0u;
             h->on_hblank = 0u;
+        } else if (h->on_hblank) {
+            h->on = 0u;
         }
     }
+    h->busy = 0u;
     gb_bus_stall(gb, 2u);
 }

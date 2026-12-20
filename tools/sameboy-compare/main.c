@@ -62,7 +62,8 @@
  *
  * KIND is checksum-zero, checksum-nonzero or cgb (rom.h), a PPU ROM's
  * name (ppu_rom.h), a dispatch ROM's (dispatch_rom.h), an OAM DMA
- * ROM's (dma_rom.h), an OAM DMA against the PPU ROM's (dma_ppu_rom.h), an
+ * ROM's (dma_rom.h), an OAM DMA against the PPU ROM's (dma_ppu_rom.h), a
+ * VRAM DMA ROM's (hdma_rom.h), an
  * OAM corruption bug ROM's (oam_bug_rom.h), a joypad ROM's
  * (joypad_rom.h), a STOP ROM's (stop_rom.h), the STAT write ROM's
  * (stat_rom.h), an ICD ROM's (icd_rom.h), an SGB command ROM's
@@ -154,6 +155,7 @@
 #include "dma_ppu_rom.h"
 #include "dma_rom.h"
 #include "gbc_side.h"
+#include "hdma_rom.h"
 #include "icd_rom.h"
 #include "joypad_rom.h"
 #include "link_main.h"
@@ -515,6 +517,7 @@ static int load_rom(const options *o, uint8_t **rom, size_t *size)
         || gbsc_make_dispatch_rom(*rom, o->synthetic) == 0
         || gbsc_make_dma_rom(*rom, o->synthetic) == 0
         || gbsc_make_dma_ppu_rom(*rom, o->synthetic) == 0
+        || gbsc_make_hdma_rom(*rom, o->synthetic) == 0
         || gbsc_make_oam_bug_rom(*rom, o->synthetic) == 0
         || gbsc_make_joypad_rom(*rom, o->synthetic) == 0
         || gbsc_make_stop_rom(*rom, o->synthetic) == 0
@@ -1710,6 +1713,7 @@ static int run_make_rom(const options *o)
         && gbsc_make_dispatch_rom(rom, o->synthetic) != 0
         && gbsc_make_dma_rom(rom, o->synthetic) != 0
         && gbsc_make_dma_ppu_rom(rom, o->synthetic) != 0
+        && gbsc_make_hdma_rom(rom, o->synthetic) != 0
         && gbsc_make_oam_bug_rom(rom, o->synthetic) != 0
         && gbsc_make_joypad_rom(rom, o->synthetic) != 0
         && gbsc_make_stop_rom(rom, o->synthetic) != 0

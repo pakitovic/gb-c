@@ -309,7 +309,7 @@ static const field cgb_ppu_fields[] = {
 static const field cgb_hdma_fields[] = {
     {"hdma_src", 1u, 2u},        {"hdma_dest", 1u, 2u},
     {"hdma_steps_left", 1u, 1u}, {"hdma_on_hblank", 1u, 1u},
-    {"hdma_on", 1u, 1u},
+    {"hdma_on", 1u, 1u},         {"hdma_wake", 1u, 1u},
 };
 
 /* Step 6's: the PPU's CGB line state (ppu.h), the dot low byte first. */
@@ -1318,7 +1318,7 @@ static void test_cgb_state(gbt_ctx *t)
     GBT_CHECK(t, l.size == size);
     GBT_CHECK(t, size
                      == gb_state_size(dmg->gb) + GBT_COUNT(cgb_fields) + 2u
-                            + 0x2000u + 0x6000u + 128u + 13u + 7u + 4u + 4u + 1u
+                            + 0x2000u + 0x6000u + 128u + 13u + 8u + 4u + 4u + 1u
                             + 3u + 5u);
 
     steps(cgb, 2000u);
@@ -1333,6 +1333,9 @@ static void test_cgb_state(gbt_ctx *t)
     cgb->gb->dma.hdma.dest = 0x8D70u;
     cgb->gb->dma.hdma.steps_left = 0x41u;
     cgb->gb->dma.hdma.on_hblank = 1u;
+    cgb->gb->dma.hdma.on = 1u; /* an HBlank's block, started (step 10) */
+    cgb->gb->dma.hdma.wake = 1u;
+    cgb->gb->dma.hdma.busy = 1u; /* never between steps: a load clears it */
     s = save(cgb);
     GBT_CHECK(t, s[find(&l, "header", "model")->offset] == GB_MODEL_CGB_E);
     GBT_CHECK(t, s[find(&l, "cgb", "svbk")->offset] == 0xFBu);
@@ -1347,7 +1350,9 @@ static void test_cgb_state(gbt_ctx *t)
         t, cgb->gb->dma.hdma.src == 0xC3A0u && cgb->gb->dma.hdma.dest == 0x8D70u
                && cgb->gb->dma.hdma.steps_left == 0x41u
                && cgb->gb->dma.hdma.on_hblank == 1u
-               && cgb->gb->dma.hdma.on == 0u && cgb->gb->dma.hdma.stall == 0u);
+               && cgb->gb->dma.hdma.on == 1u && cgb->gb->dma.hdma.wake == 1u
+               && cgb->gb->dma.hdma.busy == 0u
+               && cgb->gb->dma.hdma.stall == 0u);
 
     bad = malloc(size);
     if (bad == NULL)
@@ -1399,8 +1404,8 @@ static void test_cgb_state(gbt_ctx *t)
     bad[find(&l, "dma", "hdma_steps_left")->offset] = 0u;
     bad[find(&l, "dma", "hdma_on_hblank")->offset] = 1u;
     check_refused(t, cgb, bad, size);
-    memcpy(bad, s, size); /* HDMA5 starts one transfer or arms the other */
-    bad[find(&l, "dma", "hdma_on")->offset] = 1u;
+    memcpy(bad, s, size); /* what HALT or STOP last saw is a flag */
+    bad[find(&l, "dma", "hdma_wake")->offset] = 2u;
     check_refused(t, cgb, bad, size);
     memcpy(bad, s, size); /* a started transfer has a block left */
     bad[find(&l, "dma", "hdma_on_hblank")->offset] = 0u;

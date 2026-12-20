@@ -2003,6 +2003,179 @@ switch, adds the guard with a test (review of PR #275, N2).
 the bus 990 of 1,000; `state_cgb.c` and `state.h` 223 of 300; `state.c`
 595 of 600, unchanged.
 
+## Step 10 as built: the VRAM DMA in single speed
+
+The step builds M10 on the CGB-E in single speed: the HBlank transfer,
+which step 5 left armed and still, and the transfer's meetings with the
+PPU, the CPU's `HALT` and `STOP` and the OAM DMA. The general transfer's
+bytes and registers are step 5's. Code: `src/core/dma.c`, with the cut in
+`ppu.c` that starts a block.
+
+**When a block starts.** The PPU asks for a block 2 dots after `STAT`
+reads mode 0 on a visible line (SameBoy `display.c:2113-2117`), unless
+the CPU is halted or stopped. gb-c's block advance cuts mode 0 there
+(`HDMA_DOTS`) and calls `gb_hdma_hblank`; the block itself runs after the
+next opcode fetch, as the general transfer does (`gb_hdma_run`). A write
+of `HDMA5` that arms a transfer while `STAT` reads mode 0 starts its
+first block at once, but on the dot `LY` changes (`memory.c:1740-1742`,
+`display_state` 7; `gb_ppu_hdma_starts`), and so does one armed with the
+LCD off, whose `STAT` reads mode 0 (SameSuite `gdma_addr_mask`). Turning
+the LCD off copies one block of an armed transfer (`GB_lcd_off`,
+`display.c:569-571`; SameSuite `hdma_lcd_off`). No block starts in
+VBlank.
+
+**`HALT` and `STOP`.** A halted or stopped CPU starts no block
+(`display.c:2115`). SameBoy keeps one flag, `allow_hdma_on_wake`, set as
+the CPU halts or stops outside mode 0 with a transfer armed
+(`sm83_cpu.c:364`, `:1051`, `:1645-1658`) and read as it wakes: a wake in
+mode 0 then starts the block the halt held back (`:373-375`, `:447`).
+gb-c holds the same flag (`gb_hdma.wake`, in the state) and sets and
+reads it at the same points (`gb_hdma_halted`, from the halt's first
+M-cycle and from `STOP`'s reset of `DIV`; `gb_hdma_woken`). The flag is
+SameBoy's as it stands, not an edge: it is not cleared when a block runs
+for another reason, where docboy asks for the block on mode 0's edge.
+Nothing registered tells the two apart but docboy's
+`hdma_halt_resume_with_stat_vblank`, which SameBoy fails and gb-c with it
+(below). The flag is read at every dispatch, the CPU running too
+(`sm83_cpu.c:1654-1658`), so it needs no `HALT` nearby: once a `HALT`
+has been entered outside mode 0, an interrupt dispatched in mode 0 after
+that line's block has run starts a second block in the same HBlank,
+where docboy's edge (`hdma.cpp:228-245`) starts none. A timer or serial
+interrupt can do it; a mode 0 `STAT` interrupt cannot, since its dispatch
+comes before the block's start. The unit case "a dispatch reads what
+HALT last saw" pins it. It is a disagreement between the oracles with no
+hardware test on either side, listed for the closing (difference 6).
+These are the two rules step 8 left for this step.
+
+**The bytes and the buses.** A transfer takes 2 dots before its first
+byte, 2 a byte and 2 after its last (step 5). While it runs:
+
+- the PPU's VRAM reads return `$00` (`display.c:829-832`,
+  `hdma_in_progress`), so a line drawn through a transfer shows colour 0
+  of palette 0 for the tiles fetched then;
+- a byte is written to both VRAM banks when the PPU has VRAM locked for
+  writes (`memory.c:1951-1953`), which is what leaves a copy in the other
+  bank during mode 3 and for the four dots before it;
+- an OAM DMA 2 T-cycles into its step sees the transfer's byte on the
+  bus: the byte lands in OAM at the low byte of the transfer's source, if
+  below `$A0` (`:1943-1945`), and the OAM DMA's own copies are skipped
+  while a block runs, but for the last byte of the last block
+  (`:1895-1897`; `gb_hdma.busy`).
+
+**The lost byte (maintainer's decision, 2026-12-19).** In mode 3 the
+transfer and the PPU want the VRAM bus at once. SameBoy's CGB-E writes
+the byte to an address made of the destination and the PPU's, and its
+other CGBs drop it (`memory.c:1956-1968`, "only on my CGB-E"); docboy
+loses the write when the PPU reads VRAM in that T-cycle (`hdma.cpp`,
+`vrambus.tpp`), and its 83 `gdma_ppu_on_pixel_transfer_conflict*` ROMs,
+verified on hardware, show which bytes survive with the background, the
+window and objects on the line. The maintainer chose docboy's lost byte:
+a mechanism, a bus held by another reader, with hardware tests behind
+it, where SameBoy's address mix is one console's observation and fails
+69 of those 83 ROMs. As built: a byte is lost when the PPU held the VRAM
+bus on the dot before the one the PPU has run to as the byte is written
+(`ppu_has_bus`). The background fetcher's read holds the bus for the 2
+dots of its step, from the dot before the read; an object's two data
+reads hold it for 4 dots from the low read's. Against a plain background
+one byte in four lands: the fetcher's three reads hold the bus for 6 of
+a tile's 8 dots. The PPU records the frame dot of its last read of each kind
+(`gb_hdma.ppu_dot`, `obj_dot`, set only while a transfer runs and not in
+the state: a transfer runs inside one `gb_step`). All 83 ROMs pass.
+
+A line whose mode 3 gb-c had batched is replayed dot by dot when a
+transfer starts in it (`gb_ppu_unbatch`), and no line is batched while
+a transfer is pending (SameBoy refuses the same, `display.c:1475`).
+
+**Differences from SameBoy.** Kind (a): none. Kind (b):
+
+1. The lost byte, above: gb-c loses it, SameBoy's CGB-E writes it to a
+   mixed address. The maintainer's decision; for the closing's list.
+2. A general transfer started in a mode 3 that SameBoy drew as a batch:
+   SameBoy's batch reads the whole line's tiles at its start, so its
+   picture shows the tiles and nothing collides; gb-c replays the line,
+   shows `$00` for the reads made during the transfer and loses bytes.
+   gb-c follows SameBoy's unbatched line, which is its accurate path; the
+   difference is the batch's, but it is seen (`hdma-gdma-line` differs in
+   frames either way), so it is noted as (b). No frame comparison of a
+   transfer in mode 3 is registered for it; the unit test fixes the
+   pixels.
+3. `oam_read` during an OAM DMA with a transfer running reads at the
+   transfer's source (`display.c:601-603`). Only a mode 3 object fetch
+   reaches it; no test does, so it is not built.
+4. `STOP` entered through SameBoy's halt branch (a button held, no
+   interrupt pending) was not checked for the flag's 4 T-cycles:
+   `gb_hdma_halted` runs from the M-cycle after the one that halts, since
+   `STOP` reads its second byte first, one M-cycle later than SameBoy's
+   `sm83_cpu.c:447`.
+5. Until steps 16 to 18 the CGB-0 to D get the E's rules here, as in
+   step 9.
+6. Not a difference from SameBoy but one between the oracles: the wake
+   flag read at every dispatch, above, which gb-c takes from SameBoy and
+   docboy's edge does not have (review of PR #276, S1).
+
+**The tests.** `tests/unit/test_hdma_hblank.c`, eleven cases: a block
+each HBlank and its dot, swept; none in VBlank; armed in mode 0; the LCD
+turned off; `HALT`, and the block at the wake; `STOP`; the lost byte
+(the mask of bytes that land against a plain background and with an
+object at four X positions, both banks, and the `$00` pixels); a long
+transfer across lines and across a frame's start; the OAM DMA's skipped
+steps and the byte it takes. `test_state`: the flag, its range. Each
+mechanism was removed in turn, 40 mutants, and a unit test turned red.
+
+Nine synthetic CGB ROMs (`tools/sameboy-compare/hdma_rom.c`) each start
+one kind of transfer at a delay that moves one M-cycle a frame through
+128, more than a line: `hdma-gdma` (VBlank, VRAM read back),
+`hdma-gdma-line` (a visible line; `HDMA5`, `LY`, `STAT` and `DIV`),
+`hdma-hblank`, `hdma-halt`, `hdma-halt-ime`, `hdma-irq`, `hdma-lcd-off`,
+`hdma-stop` and `hdma-dma`. All show no divergence from SameBoy's CGB-E
+over 1,400,000 instructions from `$0000` (`hdma-stop` from the handoff,
+under step 8's inputs). On `main` before the step the two general ones
+already agreed and the other seven diverged at their first armed
+transfer. `hdma-gdma-line` and the two `HALT` ROMs read no VRAM back: a
+block in mode 3 loses bytes, difference 1. A delay moves in M-cycles, so
+a transfer starts on every fourth dot; the dots between need double
+speed (step 12).
+
+SameSuite `dma/`: `hdma_mode0`, `hdma_lcd_off` and `gdma_addr_mask` left
+the pending list and pass with `gbc_dma_cont`. MagenTests
+`hblank_vram_dma` is registered and passes, with the boot ROM and
+without. Mealybug `hdma_during_halt-C` passes; `hdma_timing-C` switches
+to double speed first and waits for step 12.
+
+**docboy's `hdma` family** (D20), 641 ROMs, registered as gate tests,
+with no boot ROM: 576 pass, 64 fail and one never ends. Step 1's run on
+SameBoy's CGB-E had 506 passes. Every one of the 65 is a failure of
+SameBoy's too, and from `$0000` with the boot ROM gb-c's trace is
+SameBoy's instruction by instruction in 572 of the 641; the 69 that
+diverge are the collision ROMs SameBoy fails and gb-c passes. So the 64
+are registered `EXPECT fail` and the one `EXPECT timeout`:
+
+| ROMs | Count | What SameBoy's model has there |
+|---|---|---|
+| `hdma_remaining_length_*` | 20 | `HDMA5` read while a block runs |
+| `hdma_tima_timing_trigger*` | 10 | a block's start, measured with `TIMA` |
+| `hdma_source_vram_scx*`, `gdma_source_vram*`, `gdma_source_from_vram_to_ram` | 12 | a source in VRAM |
+| `gdma_source_echo_ram`, `_hram`, `_io`, `_oam`, `_not_usable`, `_overflow_source_illegal` | 6 | a source at `$E000` and above |
+| `*_source_wram_dma_source_ram_*` | 15 | a transfer beside an OAM DMA from WRAM |
+| `hdma_halt_resume_with_stat_vblank` | 1 | the wake flag, above |
+| `gdma_stop_remaining_length` | 1 (timeout) | waits in `STOP` for a button; docboy keeps the same file under `hdma/interactive/` |
+
+`gdma_source_overflow_source_rollback` was a failure in step 1's run and
+passes in gb-c with and without the boot ROM, with no divergence and no
+differing frame from SameBoy here; that run's verdict was not reproduced
+and is checked again when the closing repeats the run (step 1, third
+part).
+
+**For steps 12 to 14.** Double speed's 4 T-cycles a byte and the
+transfers started on the dots between (step 12, with `hdma_timing-C`);
+docboy's `double_speed/hdma` is held out (D25).
+
+**Budgets after the step:** the DMA 552 of 600; the PPU 2,650 of 4,000;
+the bus 993 of 1,000; the timer 284 of 500; `state_cgb.c` and `state.h`
+225 of 300; `state.c` 595 of 600, unchanged. The bus has 7 lines left
+and steps 12 to 14 touch it, so step 12 starts with the review of its
+design that anti-hack rule 7 asks for (review of PR #276, S3).
+
 ## The notes' topics, one by one
 
 | Topic | Where |
@@ -2054,6 +2227,7 @@ the bus 990 of 1,000; `state_cgb.c` and `state.h` 223 of 300; `state.c`
 | 2026-12-16 | A CGB's frame with the LCD off is white, `$7FFF`; the palettes start as SameBoy's; objects are fetched with `LCDC.1` clear from step 4 (maintainer; step 4, Q1-Q3) |
 | 2026-12-16 | The general transfer enters in step 5, HBlank transfers and the conflicts in step 10; with no boot ROM the handoff follows the time of the licensee check, not of the search of titles (maintainer; step 5, Q1-Q2) |
 | 2026-12-19 | The CGB-E follows AGE's `m3-bg-lcdc` pictures where SameBoy's single speed fails them: a set `LCDC.4` on the clock of a tile data read gives the last unsigned byte (maintainer; step 7) |
+| 2026-12-19 | A VRAM DMA byte written while the PPU holds the VRAM bus in mode 3 is lost, as docboy's hardware-verified collision ROMs show, where SameBoy's CGB-E writes it to a mixed address; a mechanism, not behind `GB_HACKS` (maintainer; step 10, D18) |
 
 ## Evidence
 

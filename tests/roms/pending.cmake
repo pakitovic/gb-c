@@ -330,6 +330,14 @@
 # daid's stop_instr_gbc_mode3 pass: a CGB's PPU runs on in STOP mode,
 # blocked from the reads the CPU could make as STOP came, so the picture
 # goes on when STOP comes in mode 3 (SameBoy's enter_stop_mode).
+#
+# The tenth step, the HBlank transfer (docs/research/phase-15.md, step
+# 10), made four pass: SameSuite's hdma_mode0, a transfer armed in mode 0
+# copying its first block at once, hdma_lcd_off, a block copied as the
+# LCD turns off, and gdma_addr_mask, a transfer armed with the LCD off,
+# when STAT reads mode 0 too; and Mealybug's hdma_during_halt-C, no
+# block copied while the CPU is halted. Mealybug's hdma_timing-C switches
+# to double speed first, so it waits for step 12 and is listed with it.
 set(GB_ROM_PENDING
   # The CGB's line in double speed: each passes its single-speed half
   # and then switches speed (step 6 for the line, step 12 for the switch).
@@ -339,12 +347,9 @@ set(GB_ROM_PENDING
   age-oam-write-cgbbce
   age-stat-int-dmgc-cgbbce@cgb-e
   age-vram-read-cgbbce
-  # HDMA (step 10).
-  mealybug-dma-hdma-during-halt-c
+  # The HBlank transfer's timing, measured in double speed (step 10 for
+  # the transfer, step 12 for the switch).
   mealybug-dma-hdma-timing-c
-  same-suite-dma-gdma-addr-mask
-  same-suite-dma-hdma-lcd-off
-  same-suite-dma-hdma-mode0
   # The APU (step 11).
   blargg-cgb-sound
   blargg-cgb-sound-08-len-ctr-during-power

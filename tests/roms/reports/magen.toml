@@ -10,7 +10,7 @@ source = "magentests"
 model = "CGB-E"
 rows = [
   { rom = "bg_oam_priority.gbc", missing = "missing CGB" },
-  { rom = "hblank_vram_dma.gbc", missing = "missing CGB" },
+  "hblank_vram_dma.gbc",
   "key0_lock_after_boot.gbc",
   { rom = "mbc_oob_sram_mbc1.gbc", missing = "missing CGB" },
   { rom = "mbc_oob_sram_mbc3.gbc", missing = "missing CGB" },

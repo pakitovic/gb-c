@@ -232,6 +232,13 @@ unsigned gb_ppu_locks(const gb_core_t *gb);
 uint8_t gb_ppu_oam_row(const gb_core_t *gb);
 /* $FF40-$FF4B, reg = $40-$4B. */
 uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg);
+/* 1 if an HBlank VRAM DMA armed now starts its first block (ppu.c). */
+int gb_ppu_hdma_starts(const gb_core_t *gb);
+/* The dot the PPU has run to, counted from line 0's first. */
+uint32_t gb_ppu_frame_dot(const gb_core_t *gb);
+/* Runs the dots a batched mode 3 holds back, so that a VRAM DMA started
+ * inside it meets the fetches the line makes (dma.c, gb_hdma_run). */
+void gb_ppu_unbatch(gb_core_t *gb);
 /* A VRAM read of the CPU or the OAM DMA at addr, $8000-$9FFF, in the
  * CPU's bank, not locked (ppu.c). */
 uint8_t gb_ppu_vram_bus_read(gb_core_t *gb, uint16_t addr);
