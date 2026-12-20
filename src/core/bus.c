@@ -16,6 +16,8 @@
  * access is applied, and the rest of the M-cycle follows. The timer still
  * steps once per M-cycle, at its end, where SameBoy's div state machine
  * steps (timers_run, timing.c:297-322).
+ * Where inside its M-cycle each write lands, by register and model, is
+ * write_land.c's (SameBoy's conflict maps).
  *
  * Rung 4 (M9): a DMG LCDC write lands before its M-cycle starts, so the
  * PPU's side of SameBoy's lazy model comes back: the bus hands the PPU an
@@ -33,6 +35,7 @@
  */
 #include "core.h"
 #include "oam_bug.h"
+#include "write_land.h"
 
 /* The CPU is the core's first member (core.h). */
 static gb_core_t *core_of(gb_cpu *cpu)
@@ -174,11 +177,11 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
  * 160 bytes of OAM, reads $00 when not blocked (Pan Docs, "FEA0-FEFF
  * range"; SameBoy GB_read_oam, memory.c:502, DMG-B). An OAM DMA reads
  * $FF over the whole range too (dma.c). The OAM corruption a read
- * triggers is cpu_read()'s; a write's is cpu_write()'s. The CGB-E has no
- * RAM past OAM either: the range reads its address's high nibble twice
- * (GB_read_oam, memory.c:508-511; docs/research/phase-15.md, M3). On a
- * CGB only the read lock blocks a read (memory.c:548). The CGB-D's and
- * older models' RAM there is steps 16 to 18's. */
+ * triggers is cpu_read()'s; a write's is gb_bus_cpu_write()'s. The
+ * CGB-E has no RAM past OAM either: the range reads its address's high
+ * nibble twice (GB_read_oam, memory.c:508-511; docs/research/phase-15.md,
+ * M3). On a CGB only the read lock blocks a read (memory.c:548). The
+ * CGB-D's and older models' RAM there is steps 16 to 18's. */
 static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
 {
     uint8_t low = (uint8_t)addr;
@@ -399,7 +402,7 @@ static void run_stretch(gb_core_t *gb, unsigned ticks)
  * M-cycle by M-cycle, so the PPU sees the DMA after each, as SameBoy's
  * does. The owed ticks end on an M-cycle boundary (m_cycle_rest), so the
  * next boundary is ppu_owed modulo an M-cycle's ticks away. */
-static void run_owed(gb_core_t *gb, unsigned early)
+void gb_bus_run_owed(gb_core_t *gb, unsigned early)
 {
     const unsigned m_cycle_ticks = 4u * GB_TICKS_PER_T(gb);
     unsigned left;
@@ -427,7 +430,7 @@ static void run_owed(gb_core_t *gb, unsigned early)
 
 void gb_bus_sync(gb_core_t *gb)
 {
-    run_owed(gb, 0u);
+    gb_bus_run_owed(gb, 0u);
 }
 
 /* Whether the OAM DMA runs the T-cycles of this M-cycle (m_cycle_rest). */
@@ -456,14 +459,15 @@ static void owe(gb_core_t *gb, unsigned cycles)
 }
 
 /* T-cycles run at once, in the M-cycle under way, after a sync. */
-static void run_now(gb_core_t *gb, unsigned cycles)
+void gb_bus_run_now(gb_core_t *gb, unsigned cycles)
 {
     owe(gb, cycles);
-    run_owed(gb, 0u);
+    gb_bus_run_owed(gb, 0u);
 }
 
 /* The rest of the system after one M-cycle (D4), of which the PPU and the
- * DMA have already run `done` T-cycles (run_now): the rest is owed to them.
+ * DMA have already run `done` T-cycles (gb_bus_run_now): the rest is owed
+ * to them.
  *
  * The OAM DMA does not run while the CPU is halted (SameBoy GB_dma_run
  * returns when halted or stopped, memory.c:1882, and GB_advance_cycles
@@ -501,97 +505,7 @@ void gb_bus_stall(gb_core_t *gb, unsigned cycles)
     owe(gb, cycles);
     for (; h->stall >= 4u; h->stall = (uint8_t)(h->stall - 4u))
         gb_timer_m_cycle(gb);
-    run_owed(gb, 4u);
-}
-
-/* A CPU write to $FF00-$FF7F lands where SameBoy's dmg_conflict_map puts
- * it (sm83_cpu.c:56-68, 113-178; phase-4.md, D8). Those rung 3 needs:
- *   - IF one clock into the M-cycle (GB_CONFLICT_WRITE_CPU): a request
- *     the PPU raises in that first clock is overwritten by the CPU's
- *     value (Mooneye di_timing-GS, intr_1_2_timing-GS);
- *   - STAT, on DMG, as $FF for one clock and then the value
- *     (GB_CONFLICT_STAT_DMG; Pan Docs, "Spurious STAT interrupts"): every
- *     select bit is set for that clock, so the line rises if any condition
- *     holds. SameBoy's special case at display_state 7, which it calls "a
- *     hack" (sm83_cpu.c:153-159), was not copied by D8; F-1 Race needs
- *     it, and it is hack H2 (docs/HACKS.md; phase-7.md).
- * Rung 4 adds LCDC, on DMG one clock BEFORE the M-cycle starts
- * (GB_CONFLICT_DMG_LCDC, sm83_cpu.c:218-243: it applies the pending clocks
- * but 2, writes the old value with the new BG enable bit, applies one
- * more clock and writes the new value; "these interact directly with the
- * LCD, so they appear to be affected by it"): turning the LCD on or off is
- * seen one dot earlier than any other write (Mooneye lcdon_timing-GS), and
- * setting the BG enable bit one dot earlier still, by the pixel leaving
- * the FIFO on that dot (rung 5). The earlier write is the old value OR
- * the new bit 0 (sm83_cpu.c:237), so clearing the bit lands with the rest
- * of LCDC, 1 clock early. Of SameBoy's object fetch cases ("Hacks
- * ahead"), clearing LCDC.1 lands with the earlier write during an object
- * fetch or at pixel 0, a last-resort hack (docs/HACKS.md, H1). Rung 5
- * adds the scroll registers, which the fetcher reads: SCX 2 clocks before
- * the M-cycle (GB_CONFLICT_SCX_DMG_AND_CGB_DOUBLE, sm83_cpu.c:302-306) and
- * SCY 1 clock before (GB_CONFLICT_READ_NEW, sm83_cpu.c:137-141). WX lands as
- * the M-cycle starts, but for its first clock the window does not start on WX
- * being 6 more than the pixel about to leave (GB_CONFLICT_WX_DMG,
- * wx_just_changed, sm83_cpu.c:263-269).
- * An early write runs the PPU through the owed clocks but those it lands
- * before, and those clocks stay owed; nothing is owed only when a test
- * drives the bus with no M-cycle before, and the write then lands as the
- * M-cycle starts.
- * Rung 5's last part adds the palettes, which the pixel leaving the FIFO
- * reads: on DMG, BGP, OBP0 and OBP1 land 2 clocks before the M-cycle, and
- * for that first clock the PPU sees the old value OR the new one
- * (GB_CONFLICT_PALETTE_DMG, sm83_cpu.c:195-203; docboy last_bgp, citing
- * Mealybug m3_bgp_change; daid ppu_scanline_bgp). The OR is the same step
- * as LCDC's earlier write, whose OR covers the BG enable bit only.
- * A single-speed CGB has a map of its own (cgb_conflict_map, sm83_cpu.c:
- * 31-42; docs/research/phase-15.md, M9): its palettes land whole 2 clocks
- * before the M-cycle on the CGB-D and E (GB_CONFLICT_PALETTE_CGB, :205-216),
- * LCDC, SCX and SCY as it starts, and WX a clock in.
- * Every other write lands as the M-cycle starts (GB_CONFLICT_READ_OLD),
- * LYC included. */
-
-/* The DMG-C (docs/research/phase-12.md, M5, D13): LCDC's first step
- * carries bits 2, 3, 4 and 6, the fetcher's, where the DMG-B's carries bit
- * 0 when it is set, and SCY lands with SCX, 2 clocks before the M-cycle.
- * Photographs of the blob revision show both (Mealybug *_dmg_blob.png;
- * docs/research/dmg-revisions.md, 1 and 2); SameBoy has no DMG-C. */
-#define DMG_C_LCDC_EARLY 0x5Cu
-
-/* The SGB and the SGB2 (docs/research/phase-13.md, M3, a and b; D19):
- * SameBoy's sgb_conflict_map (sm83_cpu.c:70-82), which it heads "Todo:
- * Verify on an SGB1". A palette lands whole 1 clock before the M-cycle
- * (GB_CONFLICT_READ_NEW). LCDC's new value lands 2 clocks before and
- * the old one comes back at once, then the new one lands for good a
- * clock later (GB_CONFLICT_SGB_LCDC, sm83_cpu.c:248-259, "Hack to force
- * aborting object fetch"): what a write does as it lands happens a clock
- * early, an object fetch's abort and the LCD turning off among them,
- * but the PPU reads the old value for that clock, with no OR of bit 0
- * and no pixel 0 case. */
-static int is_sgb(const gb_core_t *gb)
-{
-    return gb->model == GB_MODEL_SGB_NTSC || gb->model == GB_MODEL_SGB_PAL
-           || gb->model == GB_MODEL_SGB2;
-}
-
-/* The T-cycles before its M-cycle at which a write to addr lands. */
-static unsigned lands_early(const gb_core_t *gb, uint16_t addr)
-{
-    if (gb_is_cgb(gb)) /* the D and E; 1 on the C's family, step 17's */
-        return addr >= 0xFF47u && addr <= 0xFF49u ? 2u : 0u;
-    switch (addr) {
-    case 0xFF40u:
-        return 2u; /* LCDC: its first step; the rest 1 */
-    case 0xFF42u:  /* SCY: with SCX on the DMG-C */
-        return gb->model == GB_MODEL_DMG_C ? 2u : 1u;
-    case 0xFF43u: /* SCX */
-        return 2u;
-    case 0xFF47u: /* BGP */
-    case 0xFF48u: /* OBP0 */
-    case 0xFF49u: /* OBP1 */
-        return is_sgb(gb) ? 1u : 2u;
-    default:
-        return 0u;
-    }
+    gb_bus_run_owed(gb, 4u);
 }
 
 /* $FE00-$FEFF, where a CPU access or an IDU cycle in mode 2 triggers the
@@ -643,7 +557,7 @@ static uint8_t cpu_read(gb_core_t *gb, uint16_t addr)
     return value;
 }
 
-static void cpu_write(gb_core_t *gb, uint16_t addr, uint8_t value)
+void gb_bus_cpu_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
     /* Before any lock or conflict (memory.c:1828). */
     gb_ext_bus_drive(gb, addr, value, gb->ticks);
@@ -668,112 +582,9 @@ static void cpu_write(gb_core_t *gb, uint16_t addr, uint8_t value)
         gb_bus_write(gb, addr, value);
 }
 
-/* Lands a CPU write where D8 puts it and returns how many T-cycles of its
- * M-cycle the PPU has run; m_cycle_rest() then ends the M-cycle. */
-static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
-{
-    unsigned early = lands_early(gb, addr);
-
-    if (early > 0u) {
-        run_owed(gb, early);
-        if (is_sgb(gb)) {
-            if (addr == 0xFF40u) {
-                uint8_t old = gb_bus_read(gb, addr);
-
-                /* A PPU just turned on does nothing in its first clock
-                 * (display.c:1660-1662), so the clock of the old value
-                 * shows only in an LCD that stays on: one turned off is
-                 * off from here, and one turned on a clock later. */
-                if (!((old ^ value) & 0x80u) || (old & 0x80u))
-                    gb_bus_write(gb, addr, value);
-                if (!((old ^ value) & 0x80u))
-                    gb_bus_write(gb, addr, old);
-                run_owed(gb, 1u);
-            }
-        } else if (!gb_is_cgb(gb) && addr != 0xFF42u && addr != 0xFF43u) {
-            /* One clock of the old value OR the new bits: LCDC's BG enable
-             * bit, or the whole palette; on the DMG-C, LCDC's fetcher bits
-             * replace the old ones instead. */
-            uint8_t ored = addr == 0xFF40u ? (uint8_t)(value & 0x01u) : value;
-            uint8_t old = gb_bus_read(gb, addr);
-
-            if (addr == 0xFF40u && gb->model == GB_MODEL_DMG_C) {
-                ored = (uint8_t)(value & DMG_C_LCDC_EARLY);
-                old = (uint8_t)(old & ~DMG_C_LCDC_EARLY);
-            }
-
-            /* Clearing LCDC.5 travels with this step on the DMG-0, B and
-             * C, a clock before SameBoy's DMG lands it: Mealybug's
-             * m3_lcdc_win_en_change_multiple_wx photographs, _dmg_b and
-             * _dmg_blob (phase-12.md, D25). The MGB keeps SameBoy's. */
-            if (addr == 0xFF40u && gb->model != GB_MODEL_MGB)
-                old = (uint8_t)(old & (value | ~0x20u));
-#ifdef GB_HACKS
-            /* HACK: (docs/HACKS.md, H1; gb_ppu_obj_clear_lands_early)
-             * clearing LCDC.1 lands with this write during an object
-             * fetch or at pixel 0 (SameBoy sm83_cpu.c:230-235). */
-            if (addr == 0xFF40u && !(value & 0x02u)
-                && gb_ppu_obj_clear_lands_early(gb))
-                old = (uint8_t)(old & ~0x02u);
-#endif
-            gb_bus_write(gb, addr, (uint8_t)(old | ored));
-            run_owed(gb, 1u);
-        }
-        gb_bus_write(gb, addr, value);
-        return 0u;
-    }
-    gb_bus_sync(gb);
-    /* IF, and a CGB's LYC and WX, a clock into the landing
-     * (GB_CONFLICT_WRITE_CPU, sm83_cpu.c:33-34, 41, 143-147). */
-    if (addr == 0xFF0Fu
-        || ((addr == 0xFF45u || addr == 0xFF4Bu) && gb_is_cgb(gb))) {
-        run_now(gb, 1u);
-        gb_bus_write(gb, addr, value);
-        return 1u;
-    }
-    if (addr == 0xFF41u && gb_is_cgb(gb)) {
-        /* A CGB's STAT keeps its old bit 6 for the write's first clock
-         * (GB_CONFLICT_STAT_CGB, sm83_cpu.c:168-178). */
-        uint8_t old = gb_bus_read(gb, addr);
-
-        gb_bus_write(gb, addr, (uint8_t)((old & 0x40u) | (value & ~0x40u)));
-        run_now(gb, 1u);
-        gb_bus_write(gb, addr, value);
-        return 1u;
-    }
-    if (addr == 0xFF41u) {
-#ifdef GB_HACKS
-        /* HACK: (docs/HACKS.md, H2; gb_ppu_stat_write_conflict) not $FF
-         * at the HBlank to OAM edge with the mode 0 select alone. */
-        gb_bus_write(gb, addr, gb_ppu_stat_write_conflict(gb));
-#else
-        gb_bus_write(gb, addr, 0xFFu);
-#endif
-        run_now(gb, 1u);
-        gb_bus_write(gb, addr, value);
-        return 1u;
-    }
-    /* A DMG's WX, and a CGB's LCDC when its bit 4 changes: the PPU's
-     * flag of each is up for the write's first clock (GB_CONFLICT_WX_DMG,
-     * GB_CONFLICT_LCDC_CGB, sm83_cpu.c:263-281, which raises LCDC's when
-     * the bit is cleared only; ppu.c, tile_data_read). */
-    if (addr == 0xFF4Bu
-        || (addr == 0xFF40u && gb_is_cgb(gb)
-            && ((gb->ppu.lcdc ^ value) & 0x10u))) {
-        gb_bus_write(gb, addr, value);
-        gb->ppu.wx_just_changed = addr == 0xFF4Bu ? 1u : 0u;
-        gb->ppu.tile_sel_glitch = addr == 0xFF40u ? 1u : 0u;
-        run_now(gb, 1u);
-        gb->ppu.wx_just_changed = gb->ppu.tile_sel_glitch = 0u;
-        return 1u;
-    }
-    cpu_write(gb, addr, value);
-    return 0u;
-}
-
 static void write_m_cycle(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
-    m_cycle_rest(gb, land_write(gb, addr, value));
+    m_cycle_rest(gb, gb_land_write(gb, addr, value));
 }
 
 /* --- The CPU's owner (src/core/cpu.h) ------------------------------------- */
@@ -821,7 +632,7 @@ uint8_t gb_cpu_cycle_halted(gb_cpu *cpu)
     unsigned at = gb_is_cgb(gb) ? 0u : 2u;
 
     gb_bus_sync(gb);
-    run_now(gb, at);
+    gb_bus_run_now(gb, at);
     flags = gb->iflag;
     m_cycle_rest(gb, at);
     return flags;
@@ -894,13 +705,13 @@ uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
         gb_bus_write(gb, addr, value);
         done = 0u;
     } else {
-        done = land_write(gb, addr, value);
+        done = gb_land_write(gb, addr, value);
         sampled = gb->iflag;
     }
     pending = (unsigned)enabled & sampled & 0x1Fu;
     pending &= ~pending + 1u; /* the lowest bit */
     gb_bus_sync(gb);
-    run_now(gb, 2u - done);
+    gb_bus_run_now(gb, 2u - done);
     gb->iflag = (uint8_t)(gb->iflag & ~pending & 0x1Fu);
     m_cycle_rest(gb, 2u);
     return (uint8_t)pending;

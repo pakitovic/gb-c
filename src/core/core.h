@@ -79,7 +79,7 @@ struct gb_core {
     uint32_t dma_paid;
     uint32_t stretch_clock;
     /* The tick the PPU has run to (bus.c, run_stretch), and the tick the
-     * DMA's reads see and drive the external bus at (run_owed). */
+     * DMA's reads see and drive the external bus at (gb_bus_run_owed). */
     uint64_t ppu_tick;
     uint64_t dma_bus_tick;
     uint8_t stop_requested;

@@ -27,6 +27,15 @@ void gb_bus_sync(gb_core_t *gb);
  * GB_TICKS_PER_T(gb) ticks each, by the speed (cgb.h). */
 #define GB_TICKS_PER_CLOCK 2u
 
+/* The bus's side of a write that lands inside its M-cycle (bus.c;
+ * write_land.c): run the ticks owed to the PPU and the DMA but those of
+ * the last `early` T-cycles; run `cycles` T-cycles of the M-cycle under
+ * way at once, after a sync; and a CPU write through the locks and the
+ * OAM DMA's conflicts, as the M-cycle starts. */
+void gb_bus_run_owed(gb_core_t *gb, unsigned early);
+void gb_bus_run_now(gb_core_t *gb, unsigned cycles);
+void gb_bus_cpu_write(gb_core_t *gb, uint16_t addr, uint8_t value);
+
 /* T-cycles the CPU is held by a general transfer (bus.c, dma.c). */
 void gb_bus_stall(gb_core_t *gb, unsigned cycles);
 
