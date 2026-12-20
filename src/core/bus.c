@@ -377,7 +377,7 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
  * JOYP selection switch ends within the stretch it runs out in (M3). */
 static void run_stretch(gb_core_t *gb, unsigned ticks)
 {
-    unsigned cycles = ticks / GB_TICKS_PER_T;
+    unsigned cycles = GB_TICKS_TO_T(gb, ticks);
     unsigned dma = cycles < gb->dma_owed ? cycles : gb->dma_owed;
 
     gb_joypad_advance(gb, ticks);
@@ -401,10 +401,10 @@ static void run_stretch(gb_core_t *gb, unsigned ticks)
  * next boundary is ppu_owed modulo an M-cycle's ticks away. */
 static void run_owed(gb_core_t *gb, unsigned early)
 {
-    const unsigned m_cycle_ticks = 4u * GB_TICKS_PER_T;
+    const unsigned m_cycle_ticks = 4u * GB_TICKS_PER_T(gb);
     unsigned left;
 
-    early *= GB_TICKS_PER_T;
+    early *= GB_TICKS_PER_T(gb);
     if (early > gb->ppu_owed)
         early = gb->ppu_owed;
     left = gb->ppu_owed - early;
@@ -437,13 +437,28 @@ static int dma_runs(const gb_core_t *gb)
            && !gb->cpu.locked;
 }
 
-/* T-cycles run at once, in the M-cycle under way, after a sync: the DMA
- * runs them too unless the CPU is halted (m_cycle_rest). */
+/* T-cycles of the M-cycle under way pass: the PPU is owed their ticks,
+ * by the speed, and the DMA the T-cycles themselves unless the CPU is
+ * halted (m_cycle_rest). A speed switch counts its own (cgb.c). */
+static void owe(gb_core_t *gb, unsigned cycles)
+{
+    unsigned ticks = cycles * GB_TICKS_PER_T(gb);
+    int dma = dma_runs(gb);
+
+    if (gb->cgb.switching) {
+        gb_cgb_switch_run(gb, cycles, dma);
+        return;
+    }
+    gb->ticks += ticks;
+    gb->ppu_owed += ticks;
+    if (dma)
+        gb->dma_owed += cycles;
+}
+
+/* T-cycles run at once, in the M-cycle under way, after a sync. */
 static void run_now(gb_core_t *gb, unsigned cycles)
 {
-    gb->ppu_owed += cycles * GB_TICKS_PER_T;
-    if (dma_runs(gb))
-        gb->dma_owed += cycles;
+    owe(gb, cycles);
     run_owed(gb, 0u);
 }
 
@@ -467,16 +482,8 @@ static void run_now(gb_core_t *gb, unsigned cycles)
  * dma_stop_during_transfer_timing_round1/2 do not. */
 static void m_cycle_rest(gb_core_t *gb, unsigned done)
 {
-    gb->ticks += 4u * GB_TICKS_PER_T;
+    owe(gb, 4u - done);
     gb_timer_m_cycle(gb);
-    gb->ppu_owed += (4u - done) * GB_TICKS_PER_T;
-    if (dma_runs(gb))
-        gb->dma_owed += 4u - done;
-}
-
-static void m_cycle(gb_core_t *gb)
-{
-    m_cycle_rest(gb, 0u);
 }
 
 /* T-cycles a general transfer holds the CPU for, after its opcode's
@@ -491,9 +498,7 @@ void gb_bus_stall(gb_core_t *gb, unsigned cycles)
     gb_hdma *h = &gb->dma.hdma;
 
     h->stall = (uint8_t)(h->stall + cycles);
-    gb->ticks += cycles * GB_TICKS_PER_T;
-    gb->ppu_owed += cycles * GB_TICKS_PER_T;
-    gb->dma_owed += cycles;
+    owe(gb, cycles);
     for (; h->stall >= 4u; h->stall = (uint8_t)(h->stall - 4u))
         gb_timer_m_cycle(gb);
     run_owed(gb, 4u);
@@ -589,13 +594,6 @@ static unsigned lands_early(const gb_core_t *gb, uint16_t addr)
     }
 }
 
-/* Runs the PPU (and the DMA) up to `early` T-cycles before the end of
- * what it is owed. */
-static void sync_but(gb_core_t *gb, unsigned early)
-{
-    run_owed(gb, early);
-}
-
 /* $FE00-$FEFF, where a CPU access or an IDU cycle in mode 2 triggers the
  * OAM corruption bug (oam_bug.c). */
 static int in_oam_range(uint16_t addr)
@@ -677,7 +675,7 @@ static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
     unsigned early = lands_early(gb, addr);
 
     if (early > 0u) {
-        sync_but(gb, early);
+        run_owed(gb, early);
         if (is_sgb(gb)) {
             if (addr == 0xFF40u) {
                 uint8_t old = gb_bus_read(gb, addr);
@@ -690,7 +688,7 @@ static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
                     gb_bus_write(gb, addr, value);
                 if (!((old ^ value) & 0x80u))
                     gb_bus_write(gb, addr, old);
-                sync_but(gb, 1u);
+                run_owed(gb, 1u);
             }
         } else if (!gb_is_cgb(gb) && addr != 0xFF42u && addr != 0xFF43u) {
             /* One clock of the old value OR the new bits: LCDC's BG enable
@@ -719,7 +717,7 @@ static unsigned land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
                 old = (uint8_t)(old & ~0x02u);
 #endif
             gb_bus_write(gb, addr, (uint8_t)(old | ored));
-            sync_but(gb, 1u);
+            run_owed(gb, 1u);
         }
         gb_bus_write(gb, addr, value);
         return 0u;
@@ -795,7 +793,7 @@ uint8_t gb_cpu_cycle_read(gb_cpu *cpu, uint16_t addr)
         || addr == 0xFF77u)
         gb_apu_run(gb);
     value = cpu_read(gb, addr);
-    m_cycle(gb);
+    m_cycle_rest(gb, 0u);
     return value;
 }
 
@@ -811,7 +809,7 @@ void gb_cpu_cycle_no_access(gb_cpu *cpu)
 {
     if (cpu->halted) /* HALT's first M-cycle, the one run here (dma.c) */
         gb_hdma_halted(core_of(cpu));
-    m_cycle(core_of(cpu));
+    m_cycle_rest(core_of(cpu), 0u);
 }
 
 /* The halted CPU samples IF 2 clocks into the M-cycle, and a CGB's at
@@ -849,7 +847,7 @@ void gb_cpu_cycle_idu(gb_cpu *cpu, uint16_t addr)
     gb_bus_sync(gb);
     if (in_oam_range(addr))
         gb_oam_bug_write(gb);
-    m_cycle(gb);
+    m_cycle_rest(gb, 0u);
 }
 
 uint8_t gb_cpu_interrupt_enable(gb_cpu *cpu)

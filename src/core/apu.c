@@ -396,8 +396,8 @@ void gb_apu_count(gb_core_t *gb)
     /* After STOP mode the owed cycles start again where the counter does
      * (gb_apu_run() ran them all on entry, timer.c). */
     if (apu->cycles == 0u)
-        apu->clock = gb_clock_count(gb) - 4u;
-    apu->cycles = (uint16_t)(apu->cycles + 2u);
+        apu->clock = gb_clock_count(gb) - 2u * GB_TICKS_PER_T(gb);
+    apu->cycles = (uint16_t)(apu->cycles + GB_TICKS_PER_T(gb));
 }
 
 /* A pulse channel's duty step (GB_apu_run(), 1027-1045): the period

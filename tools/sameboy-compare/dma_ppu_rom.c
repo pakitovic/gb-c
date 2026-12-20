@@ -37,6 +37,10 @@
  *     the whole transfer; compared instruction by instruction, A shows
  *     the mode STAT reads, which a transfer during the OAM scan changes.
  *     Source $C0.
+ *   - dma-stat-ds: the same on a CGB in double speed (the header's CGB
+ *     flag set; KEY1 and STOP once, with the LCD off): the delays are
+ *     128 of a line's 228 M-cycles, enough for the transfer to meet the
+ *     scan and mode 3 of lines 62 and 63 at every phase.
  */
 #include "dma_ppu_rom.h"
 
@@ -51,16 +55,18 @@ typedef struct dma_ppu_rom {
     const char *name;
     enum body body;
     uint8_t source;
+    uint8_t double_speed;
 } dma_ppu_rom;
 
 static const dma_ppu_rom roms[GBSC_DMA_PPU_ROM_COUNT] = {
-    {"dma-ppu-rom", BODY_WAIT, 0x40u},
-    {"dma-ppu-wram", BODY_WAIT, 0xC0u},
-    {"dma-ppu-vram", BODY_WAIT, 0x88u},
-    {"dma-ppu-halt", BODY_HALT, 0xC0u},
-    {"dma-ppu-halt-vram", BODY_HALT, 0x88u},
-    {"dma-ppu-halt-ime", BODY_HALT_IME, 0x88u},
-    {"dma-stat", BODY_STAT, 0xC0u},
+    {"dma-ppu-rom", BODY_WAIT, 0x40u, 0u},
+    {"dma-ppu-wram", BODY_WAIT, 0xC0u, 0u},
+    {"dma-ppu-vram", BODY_WAIT, 0x88u, 0u},
+    {"dma-ppu-halt", BODY_HALT, 0xC0u, 0u},
+    {"dma-ppu-halt-vram", BODY_HALT, 0x88u, 0u},
+    {"dma-ppu-halt-ime", BODY_HALT_IME, 0x88u, 0u},
+    {"dma-stat", BODY_STAT, 0xC0u, 0u},
+    {"dma-stat-ds", BODY_STAT, 0xC0u, 1u},
 };
 
 #define LINE        62u /* the line whose start the delay counts from */
@@ -183,6 +189,10 @@ static void make(as *a, const dma_ppu_rom *r)
     db2(a, 0x20u, 0xFAu);    /* JR NZ,-6 */
     db(a, 0xAFu);            /* XOR A */
     db2(a, 0xE0u, 0x40u);    /* LDH (LCDC),A: the LCD off */
+    if (r->double_speed) {
+        ldh_write(a, 0x4Du, 0x01u); /* KEY1: armed */
+        db2(a, 0x10u, 0x00u);       /* STOP: the switch */
+    }
     /* VRAM: L ^ H. LD HL,$8000; LD A,L; XOR H; LD (HL+),A; LD A,H;
      * CP $A0; JR NZ,-8. */
     db16(a, 0x21u, 0x8000u);
@@ -278,6 +288,8 @@ int gbsc_make_dma_ppu_rom(uint8_t *rom, const char *name)
     a.pc = 0x0100u; /* entry point: NOP; JP $0150 */
     db(&a, 0x00u);
     db16(&a, 0xC3u, 0x0150u);
+    if (roms[i].double_speed)
+        rom[0x0143u] = 0x80u; /* CGB mode, where KEY1 answers */
     gbsc_rom_finish(rom, "GB-C DMA PPU");
     return 0;
 }

@@ -347,6 +347,13 @@ uint8_t gb_cpu_joypad_lines(gb_cpu *cpu)
     return 0x0Fu;
 }
 
+int gb_cpu_speed_switch(gb_cpu *cpu, int pause)
+{
+    (void)cpu;
+    (void)pause;
+    return 0;
+}
+
 void gb_cpu_div_reset(gb_cpu *cpu, unsigned held)
 {
     (void)cpu;

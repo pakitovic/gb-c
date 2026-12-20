@@ -2319,6 +2319,247 @@ part). `apu/ch4` is held out (D25).
 `state.c` 595 of 600, unchanged. The bus has 3 lines left: step 12
 starts with the review of its design (step 10's note).
 
+## Step 12 as built: the speed switch, the timer and the DMA
+
+The step builds M8 on the CGB-E: `KEY1`, the switch `STOP` makes, its
+pause, and what follows the CPU's clock in double speed, the timer, the
+OAM DMA and the general transfer. Code: `src/core/cgb.c`
+(`gb_cpu_speed_switch()`, `gb_cgb_switch_run()`), with the unit of the
+bus in `cgb.h` (`GB_TICKS_PER_T()`).
+
+**The review of the bus's design** (step 10's note; anti-hack rule 7).
+The bus was 997 lines of 1,000 with three steps left that touch it.
+Read whole, its lines are the memory map (about a third), the lazy
+advance (`run_stretch()`, `run_owed()`, `run_now()`, `m_cycle_rest()`,
+`gb_bus_stall()`) and the map of where each register's write lands in
+its M-cycle. Double speed adds no path to it: it changes one figure,
+the 8 MiHz ticks a T-cycle of the CPU is worth, 2 in single speed and 1
+in double. So the step made that figure a macro, `GB_TICKS_PER_T(gb)`,
+which is `2 >> double_speed`, folded the three places that owed the PPU
+its ticks into one helper (`owe()`) and removed two wrappers with a
+single caller. The speed switch itself, the only new mechanism, lives
+in `cgb.c`, which had the room. The bus ends the step at 993 lines.
+What does not fit in the 7 left is step 13's side: SameBoy lands some
+registers' writes on other T-cycles in double speed, and the landing
+map is the part of the bus that would grow. Before step 13 adds a row
+to it, the maintainer is asked whether that map moves to a unit of its
+own with its own row; nothing was moved here.
+
+**The switch** (SameBoy, `sm83_cpu.c:385-453`, `stop()`;
+`timing.c:472-516`, `GB_advance_cycles()`). In CGB mode `KEY1` reads `$7E`,
+bit 0 as written and bit 7 the speed, and only bit 0 is written
+(`memory.c:718`); outside it the register reads `$FF`. `STOP` with bit 0 set clears it and arms the switch instead of
+stopping. To double speed the speed changes 6 T-cycles later
+(`speed_switch_countdown`), with one T-cycle withheld from everything
+but the CPU's own clock (`speed_switch_freeze = 1`); to single speed it
+changes at once, and 2 T-cycles are withheld when the LCD is on and
+the switch lands off the phase the LCD was turned on at
+(`double_speed_alignment & 7`), which puts the CPU back in step with
+the dots. A switch that pauses withholds 5 instead, either way
+(`sm83_cpu.c:431-434`). `gb_cgb_switch_run()` runs this a T-cycle at a time and is
+called only while a switch or its pause is under way (`switching`), so
+the bus's ordinary path pays nothing for it. A withheld T-cycle passes
+for the CPU, the timer, the OAM DMA and the pause's count, and gives no
+tick to the PPU nor to the core's count of time. `DIV` is reset by the
+`STOP`, as on a DMG.
+
+**The pause.** With no interrupt requested (`IE & IF & $1F` clear) the
+CPU halts for `$20008` of its T-cycles
+(`sm83_cpu.c:431-433`, `speed_switch_halt_countdown`), and a request
+that comes during the pause ends it early (AGE's `caution/` ROMs). With
+a request already pending there is no pause: `STOP` is one byte long
+then, and the instructions run on. Measured in gb-c, where it follows
+SameBoy clock by clock on the eight `speed-*` synthetic ROMs below:
+from the start of `STOP` to the start of the next instruction a switch
+to double speed takes 65,546 clocks of 4 MiHz as the core counts time
+(8 and a pause of 65,538), and a switch back to single speed 131,079
+(4 and a pause of `$20003`, the 5 withheld T-cycles not counted). **Pan Docs'
+figure differs**: "Speed switch" gives 2,050 M-cycles, 8,200 T-cycles,
+where SameBoy counts `$20008`, 131,080. gb-c follows SameBoy, and the
+tests agree with it: AGE's `spsw-div`, `spsw-mode0` and
+`spsw-stop-prefetch`, daid's `speed_switch_timing_div`, `_ly` and
+`_stat` and docboy's `double_speed/core` all pass with it. The four
+docboy ROMs that time the pause against `DIV`
+(`speed_switch_to_double_duration_div_*`) are held out (D25) and were
+not run.
+
+**No odd tick outlives an instruction** (step 2's notes 2 and 3). The
+pause is a whole number of clocks each way, and so is every instruction
+across a switch: a unit test steps through both switches, with and
+without a request, and checks the core's count of ticks is even at
+every instruction's end (`state_round_trip`, `pause`). The joypad's
+delay and the external bus's decay are stamped at the start of an
+M-cycle, and the only writes that land early on a CGB are `BGP`, `OBP0`
+and `OBP1`, 2 T-cycles, so on the CGB-E nothing the state holds is ever
+an odd number of ticks. The state therefore keeps its clocks and gains
+no half-clock byte; a time that would not fit is still refused on load.
+
+**What follows the CPU's clock.** The timer counts the CPU's T-cycles,
+so it runs twice as fast against the dots with no change but the
+DIV-APU's bit, 12 in single speed and 13 in double
+(`timing.c:284`). The OAM DMA copies a byte
+each M-cycle of the CPU: `dma_owed` was already in T-cycles (step 2),
+and the PPU's `dma_sync()` turns the dots it has run into them. The
+general transfer takes 4 T-cycles a byte in double speed, 2 in single,
+and has no trailing 2 T-cycles in double speed (`memory.c:1921`,
+1983); step 14 has the HBlank transfer and the conflicts. The
+APU's `gb_apu_count()` counts 8 MiHz ticks, so that SameSuite's `apu/`
+ROMs, which switch to double speed before they measure, run: 18 of the
+20 step 11 left pending pass with that alone. The other two read
+`PCM12` and `PCM34` in double speed and stay pending for step 14, with
+AGE's `spsw-ch2-lc-delay`, which gb-c already fails as SameBoy does.
+
+**The line as a CPU in double speed reads it.** Step 6's seven deferred
+ROMs repeat their checks in double speed, so the step brings in the
+read side of the line, which SameBoy keys on `cgb_double_speed`:
+`STAT` reads mode 3, and OAM and VRAM are locked, one dot longer at the
+end of mode 3 (`display.c:2090-2103`); the palettes open 3 dots after
+the last pixel, not 5 (2113-2121); the first line after the LCD turns
+on locks VRAM from the start of its mode 3 (1698-1711); and OAM writes
+lock 2 dots into the line (1767-1770). A dot of the PPU runs on the
+first of its two ticks (`half_dot`): a CPU in double speed that reads
+one tick into a dot sees that dot done, which is the reading SameBoy's
+`GB_SLEEP` gives (step 2's measurement). This is provisional: step 13
+gives the PPU its signed balance of ticks and the write side, the `WY`
+comparison's phase (`display.c:513`, 1542, 1556) and a write in mode 3
+(`m3-bg-lcdc-ds`, pending). The cases SameBoy keys on `model <= CGB_C`
+(1775, 532, 2224, 2232) are step 17's.
+
+**The state.** Seven bytes, last in the CGB's block (`walk_speed()`,
+`state_cgb.c`): the speed, the T-cycles to the change (at most 6, and 0
+once in double speed), the T-cycles withheld (at most 5), the pause's
+count in three bytes (at most `$20008`) and the LCD's phase (at most
+7). `switching` is rebuilt on load, and the PPU's `half_dot` is cleared:
+no instruction ends on it.
+
+**Differences from SameBoy.**
+
+1. *The change after exactly 6 T-cycles.* SameBoy toggles the speed
+   when its countdown equals the cycles of an advance and otherwise
+   subtracts them (`timing.c:497-505`), which is the same instant on
+   every path `stop()` takes. Kind (a).
+2. *The byte SameBoy's `STOP` copies.* When a switch pauses, SameBoy's
+   `stop()` calls `GB_dma_run()` once more before it halts the CPU
+   (`sm83_cpu.c:444`), with the cycles of the advance that has just run
+   it still in `dma_cycles`: an OAM DMA under way copies one byte more
+   than the CPU's clock gave it. gb-c copies a byte each M-cycle of the
+   CPU and none for the `STOP` itself. docboy's `double_speed/dma`, a
+   switch each way one M-cycle into a transfer, tells the two apart on
+   the M-cycle OAM opens again: gb-c passes its 14 ROMs, SameBoy's
+   CGB-E fails five (`speed_switch_to_double_during_dma_round1` and
+   `_alt_round1`, `speed_switch_to_single_during_dma_round1`,
+   `_alt_round1` and `_b_round1`), reading OAM one M-cycle early, and
+   with that extra byte copied gb-c's trace is SameBoy's on all 14 and
+   it fails the same five. Neither kind (a) nor (b): it moves away
+   from SameBoy towards the hardware as docboy's ROMs show it, as
+   step 10's lost byte did, and the maintainer chose it (2026-12-20).
+3. *A dot on its first tick* is gb-c's stand-in for SameBoy's signed
+   `display_cycles` until step 13. No ROM or comparison of this step
+   tells them apart. Kind (a), provisional.
+4. *Mode 3 taken as 300 dots.* With objects on a line and no HBlank
+   `STAT` interrupt enabled SameBoy runs mode 3 as one batch of 300
+   dots until something reads the PPU (`mode3_batching_length`,
+   `display.c:1471-1505`), and an OAM read from the DMA in that window
+   sees OAM locked. It is SameBoy's bookkeeping, known since step 9;
+   the `speed-dma` ROMs put no object on a line so as not to measure
+   it. Kind (a).
+
+**Tests.** `tests/unit/test_cgb_speed.c`, 17 cases, each citing its
+source: `KEY1`; the pause each way, with a request pending, ended by a
+request and with a button held, and the mode its first M-cycle notes
+for an HBlank transfer's wake (`pause_notes_the_mode`; review of PR
+#279, S1); the units (`cpu_clocked_units`,
+`dots_per_t_cycle`, `dma_keeps_cpu_phase`, `pause_holds_dma`), which
+turn red when `run_stretch()`, `run_now()`, `m_cycle_rest()` or the
+DMA's count take the wrong one (step 2's note); the realignment with
+the LCD; the dot on its first tick; the general transfer's time; the
+line and the first line in double speed; and the state, round trip and
+refusals. Eight synthetic ROMs (`tools/sameboy-compare/speed_rom.c`)
+are compared with SameBoy's CGB-E instruction by instruction from
+`$0000`, 1.5 million instructions each, with no divergence: a switch
+each way once per frame at a delay swept one M-cycle at a time across
+more than a line, reading `DIV`, `TIMA`, `LY`, `STAT` and `KEY1` after
+it (`speed-switch`); the same with a request pending, with `IME` set,
+woken early by the timer, and with the LCD off; a switch during an OAM
+DMA, and with an interrupt (`speed-dma`, `speed-dma-irq`; neither
+reads OAM on the M-cycle the transfer ends, so neither sees difference
+2); and a general transfer in double speed (`speed-gdma`).
+`dma-stat-ds` is step 9's `dma-stat` in double speed. Blargg
+`cpu_instrs` on the CGB-E, which switches speed, shows no divergence in
+100 million instructions from the handoff, and Blargg `interrupt_time`
+passes.
+
+**Mutations.** 43 mutants of the step's lines; 39 turn a unit test or a
+ROM red. Four survive and are recorded for the steps that can see them.
+Three need a picture in double speed with an OAM DMA under way, step
+13's sweeps: `run_owed()` cutting its stretches at an M-cycle of single
+speed, `dma_sync()` without the turn from dots into T-cycles, and the
+switch changing speed without first running what is owed. One is the
+time stamp `gb_apu_count()` gives the audio callback, which only the
+audio comparison in double speed reads (step 14). A fifth,
+`run_owed()`'s `early` in the wrong unit, is equivalent on the CGB-D
+and E, where only the DMG palette registers land early and CGB mode
+ignores them in double speed; step 17's family lands more of them
+early and brings its test.
+
+**The deferred ROMs and the three that fail as SameBoy does.** Step
+6's seven pass or are settled: Blargg `cpu_instrs`, and AGE's
+`oam-read-cgbE`, `oam-write-cgbBCE`, `vram-read-cgbBCE`,
+`stat-int-dmgC-cgbBCE` and `stat-mode-cgbBCE` (which need 196 frames,
+since a switch back pauses for nearly two; the budget is 400). The
+seventh, `lcd-align-ly-cgbE`, fails, and so does `spsw-tima-cgbE`: on
+both SameBoy's CGB-E logs "PPU odd mode, which is currently not
+supported" (`sm83_cpu.c:412-417`), the half-dot offset between the CPU
+and the PPU that a switch at an odd dot leaves on hardware, and fails
+them; gb-c's trace is SameBoy's on each, instruction by instruction to
+the verdict (`sameboy_compare_age_*`), so they are registered `EXPECT
+fail` (topic 16). Mealybug's `hdma_timing-C` fails on SameBoy's E too;
+gb-c differs from it there only in `SC`'s bit 1 read back, the fast
+clock of step 15, and fails the same way: `EXPECT fail`. All three
+leave the pending list, which keeps four ROMs: two of SameSuite's
+`apu/` and `spsw-ch2-lc-delay` (step 14) and `m3-bg-lcdc-ds` (step 13).
+
+**docboy's `double_speed/core`, `dma` and `interrupts`** (D20), 268
+ROMs, registered as gate tests with no boot ROM: 254 pass. The 14 that
+fail are in `interrupts`: a `STAT` or VBlank request aligned with the
+`STOP` of a switch to double speed
+(`speed_switch_to_double_interrupt_*_aligned_with_stop_*_round2`, 5)
+and one raised while a switch meets an OAM DMA
+(`..._during_dma_*_round1`, 9). They are the 14 SameBoy's CGB-E failed
+in step 1's run, and from `$0000` with the boot ROM gb-c's trace is
+SameBoy's on each for 3 million instructions, so they are registered
+`EXPECT fail`. `double_speed/dma` is difference 2. `double_speed/ppu`
+is step 13's, `double_speed/apu` step 14's, `double_speed/serial` step
+15's; `double_speed/hdma` and `double_speed/timers` are held out.
+
+**Speed** (D26) is read on the maintainer's machine; this step's run
+there is in the pull request.
+
+**For step 14: a general transfer during an OAM DMA** (review of PR
+#279, S2). SameBoy writes every byte of a general transfer to OAM in
+double speed while an OAM DMA runs (`dma_cycles_modulo == 2 ||
+gb->cgb_double_speed`, `memory.c:1942`); gb-c asks only the DMA's
+phase, which stays fixed through a transfer of 4 T-cycles a byte, so it
+agrees only when the transfer starts on phase 2. The reviewer's ROM, an
+OAM DMA from `$8000` started 40 M-cycles before `HDMA5` with OAM read
+back, diverges at the first transfer in double speed, and in single
+speed too, later, so part of it is step 10's source read during an OAM
+DMA. Step 14 has the transfers' conflicts in double speed and starts
+with that ROM; docboy's `double_speed/hdma` is held out and may meet
+it.
+
+**For step 13.** The PPU's signed balance of ticks in place of
+`half_dot`; the write side in double speed and the landing map's home
+(above); double-speed frame sweeps with an OAM DMA, which the three
+surviving mutants wait for. **For step 14:** `PCM12` and `PCM34` read
+in double speed, the audio comparison in double speed, the HBlank
+transfer. **For step 15:** `SC`'s bit 1.
+
+**Budgets after the step:** the bus 993 of 1,000; `cgb.c` and `cgb.h`
+360 of 400; `state_cgb.c` and `state.h` 270 of 300; the DMA 555 of 600;
+the PPU 2,681 of 4,000; the APU 1,961 of 2,500; the timer 291 of 500;
+`state.c` 595 of 600 and the joypad 250 of 250, unchanged.
+
 ## The notes' topics, one by one
 
 | Topic | Where |
@@ -2373,6 +2614,7 @@ starts with the review of its design (step 10's note).
 | 2026-12-19 | A VRAM DMA byte written while the PPU holds the VRAM bus in mode 3 is lost, as docboy's hardware-verified collision ROMs show, where SameBoy's CGB-E writes it to a mixed address; a mechanism, not behind `GB_HACKS` (maintainer; step 10, D18) |
 | 2026-12-20 | SameBoy's CGB-E `NR43` glitch tables enter behind `GB_HACKS` as H3: phase 8's synthetic `NR43`/`NR42` ROM of the gate differs in audio without them (maintainer; step 11, D18) |
 | 2026-12-20 | `AGENTS.md`, rule 8, names D18's tables as a scoped exception to "no tables of observed results" in a hack (maintainer; review of PR #277, Q1) |
+| 2026-12-20 | An OAM DMA copies no byte for the `STOP` of a speed switch, as docboy's `double_speed/dma` ROMs show, where SameBoy's `stop()` runs it once more and fails five of them (maintainer; step 12, difference 2) |
 
 ## Evidence
 

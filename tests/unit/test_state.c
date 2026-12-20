@@ -347,6 +347,13 @@ static const field cgb_apu_fields[] = {
     {"stepped_narrow", 1u, 1u},
 };
 
+/* Step 12's: the speed and a switch under way (cgb.h), the pause low
+ * byte first. */
+static const field cgb_speed_fields[] = {
+    {"double_speed", 1u, 1u}, {"switch_in", 1u, 1u}, {"freeze", 1u, 1u},
+    {"pause", 1u, 3u},        {"lcd_phase", 1u, 1u},
+};
+
 static int is_cgb(gb_model m)
 {
     return m >= GB_MODEL_CGB_E && m <= GB_MODEL_CGB_0;
@@ -412,6 +419,7 @@ static void layout_of(layout *l, const gb_core_t *gb)
         ADD_ALL(l, "dma", cgb_dma_fields);
         ADD_ALL(l, "ppu", cgb_vram_bus_fields);
         ADD_ALL(l, "cgb_apu", cgb_apu_fields);
+        ADD_ALL(l, "cgb_speed", cgb_speed_fields);
     }
 }
 
@@ -1327,7 +1335,7 @@ static void test_cgb_state(gbt_ctx *t)
     GBT_CHECK(t, size
                      == gb_state_size(dmg->gb) + GBT_COUNT(cgb_fields) + 2u
                             + 0x2000u + 0x6000u + 128u + 13u + 8u + 4u + 4u + 1u
-                            + 3u + 5u + 4u);
+                            + 3u + 5u + 4u + 7u);
 
     steps(cgb, 2000u);
     cgb->gb->cgb.svbk = 0xFBu;

@@ -14,9 +14,16 @@
  * GB_advance_cycles). Inside the call that fetches an opcode nothing
  * advances before the fetch, whose 4 T-cycles cycle_read() leaves pending,
  * and the execution callback runs right after it (Core/sm83_cpu.c). So at
- * the callback CY = (sum of earlier GB_run results) / 2 + 4. The one
- * assumption that can be observed, one callback per GB_run() at most, is
- * checked on every call.
+ * the callback CY = (sum of earlier GB_run results) / 2 + 4, or plus what
+ * those 4 T-cycles will count for in a CGB's double speed or during its
+ * speed switch (fetch_ticks()). One thing does advance before a fetch:
+ * the halted M-cycle that ends a speed switch's pause, in the same call
+ * (GB_cpu_run(), sm83_cpu.c:1632-1634, 1703), so what a call that began
+ * halted has already counted is added (cycles_since_run; a call that
+ * began running has counted there only a VRAM DMA, which follows its
+ * fetch). The one assumption that
+ * can be observed, one callback per GB_run() at most, is checked on
+ * every call.
  *
  * RTC (docs/research/phase-7.md, D3): SameBoy's MBC3 clock counts emulated
  * clocks (GB_RTC_MODE_ACCURATE, rtc_run(), Core/timing.c), never the host
@@ -69,8 +76,9 @@ struct gbsc_sameboy {
     const uint8_t *lent_boot; /* borrowed_border(): the SGB's boot ROM */
     size_t lent_boot_size;
     uint8_t icd_pixels[160 * 144];
-    int vblank_seen; /* the vblank callback ran in this GB_run(): 1, or
-                      * 2 with LCDC.7 set */
+    int began_halted; /* the CPU was halted as this GB_run() began */
+    int vblank_seen;  /* the vblank callback ran in this GB_run(): 1, or
+                       * 2 with LCDC.7 set */
     gbsc_vblanks vblanks;
     int frames_mode; /* frame() called: no trace entries */
     rt_script script;
@@ -414,10 +422,36 @@ void gbsc_sameboy_capture_apu(gbsc_sameboy *s)
     s->capture_apu = 1;
 }
 
+/* The 8 MiHz ticks GB_advance_cycles() will count for the fetch's 4
+ * pending T-cycles (Core/timing.c:472-520): 2 each, 1 in double speed,
+ * none while a speed switch holds the count, and the speed changing
+ * when its countdown runs out. */
+static unsigned fetch_ticks(const GB_gameboy_t *gb)
+{
+    unsigned freeze = gb->speed_switch_freeze;
+    unsigned in = gb->speed_switch_countdown;
+    unsigned fast = gb->cgb_double_speed ? 1u : 0u;
+    unsigned ticks = 0u, t;
+
+    for (t = 0; t < 4u; t++) {
+        if (freeze > 0u)
+            freeze--;
+        else
+            ticks += 2u >> fast;
+        if (in == 1u)
+            fast ^= 1u;
+        in -= in > 0u ? 1u : 0u;
+    }
+    return ticks;
+}
+
 static void on_execution(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
 {
     gbsc_sameboy *s = GB_get_user_data(gb);
-    uint64_t now = s->ticks / 2u + 4u; /* T-cycles since power-on */
+    /* clocks since power-on */
+    uint64_t now = (s->ticks + (s->began_halted ? gb->cycles_since_run : 0u)
+                    + fetch_ticks(gb))
+                   / 2u;
     unsigned i;
 
     s->callbacks++;
@@ -429,7 +463,7 @@ static void on_execution(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
     if (!s->handed_off && address == 0x0100u) {
         s->handed_off = 1;
         if (!s->from_power_on)
-            s->origin = now - 4u;
+            s->origin = now - 4u; /* a boot ROM hands over in single speed */
 
         /* Post-boot state, at the same point as every entry. */
         capture(gb, address, &s->post_boot.cpu, now);
@@ -690,6 +724,13 @@ void gbsc_sameboy_hide_layers(gbsc_sameboy *s, int background, int objects)
     GB_set_object_rendering_disabled(&s->gb, objects != 0);
 }
 
+/* One GB_run(), its time in 8 MiHz ticks. */
+static unsigned run(gbsc_sameboy *s)
+{
+    s->began_halted = s->gb.halted;
+    return GB_run(&s->gb);
+}
+
 /* An instruction boundary: the next GB_run() fetches at r->pc. SameBoy's
  * clock is the sum of GB_run() results, in T-cycles; the script counts
  * from the boundary where PC reaches $0100. */
@@ -723,7 +764,7 @@ int gbsc_sameboy_next(void *ctx, gbsc_entry *out)
             return GBSC_NEXT_END;
         s->callbacks = 0;
         feed_script(s);
-        s->ticks += GB_run(&s->gb);
+        s->ticks += run(s);
         if (s->callbacks > 1u) {
             fprintf(stderr,
                     "sameboy-compare: SameBoy called its execution "
@@ -762,7 +803,7 @@ int gbsc_sameboy_frame(gbsc_sameboy *s, uint8_t *shades)
             return -1;
         feed_script(s);
         s->vblank_seen = 0;
-        s->ticks += GB_run(&s->gb);
+        s->ticks += run(s);
         if (s->vblank_seen && s->icd)
             gbsc_vblanks_add(&s->vblanks, s->ticks / 2u, s->vblank_seen == 2);
     }
@@ -822,7 +863,7 @@ int gbsc_sameboy_pair_step(gbsc_sameboy *a, gbsc_sameboy *b, unsigned *console,
     s->have_entry = 0;
     s->callbacks = 0;
     feed_script(s);
-    s->ticks += GB_run(&s->gb);
+    s->ticks += run(s);
     if (s->callbacks > 1u) {
         fprintf(stderr, "sameboy-compare: SameBoy called its execution "
                         "callback more than once in one GB_run()\n");
@@ -923,7 +964,7 @@ int gbsc_sameboy_picture(gbsc_sameboy *s, uint16_t *colours)
         if ((s->ticks - start) / 2u > s->budget)
             return -1;
         feed_script(s);
-        s->ticks += GB_run(&s->gb);
+        s->ticks += run(s);
     }
     picture_colours(s, colours);
     return 0;

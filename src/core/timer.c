@@ -37,7 +37,9 @@
 #include "core.h"
 
 #define SERIAL_CLOCK_BIT 0x0080u /* Pan Docs, "Serial Data Transfer" */
-#define DIV_APU_BIT      0x1000u /* Pan Docs, "DIV-APU": DIV bit 4 */
+/* Pan Docs, "DIV-APU": DIV bit 4, and bit 5 in double speed, so that the
+ * events keep their rate (SameBoy, timing.c:284). */
+#define DIV_APU_BIT(gb)  (0x1000u << (gb)->cgb.double_speed)
 
 #define TAC_ENABLE 0x04u
 #define TAC_SELECT 0x03u
@@ -149,9 +151,9 @@ void gb_timer_set_counter(gb_core_t *gb, uint16_t value)
     /* DIV bit 4 falling is the APU's DIV-APU event (Pan Docs, "DIV-APU");
      * rising, its secondary event, which arms the envelopes (SameBoy
      * GB_set_internal_div_counter(), Core/timing.c:283-292). */
-    if (falling & DIV_APU_BIT)
+    if (falling & DIV_APU_BIT(gb))
         gb_apu_div_event(gb);
-    else if (rising & DIV_APU_BIT)
+    else if (rising & DIV_APU_BIT(gb))
         gb_apu_div_secondary_event(gb);
 }
 

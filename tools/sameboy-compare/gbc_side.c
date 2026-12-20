@@ -17,9 +17,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* One frame of emulated time: an instruction takes at most 24 T-cycles, and
- * a halted CPU is woken by the next VBlank at the latest when it is on. */
-#define DEFAULT_BUDGET ((uint64_t)GB_CLOCKS_PER_FRAME)
+/* Two frames of emulated time: an instruction takes at most 24 T-cycles,
+ * a halted CPU is woken by the next VBlank at the latest when it is on,
+ * and a CGB's switch back to single speed pauses the CPU 131,080 clocks,
+ * interrupts off (src/core/cgb.c). */
+#define DEFAULT_BUDGET ((uint64_t)GB_CLOCKS_PER_FRAME * 2u)
 
 /* With an input script a stopped or halted CPU may wait for an input far
  * later than a frame: SameBoy's side's budget, 10 s of emulated time. */

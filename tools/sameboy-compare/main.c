@@ -65,7 +65,8 @@
  * ROM's (dma_rom.h), an OAM DMA against the PPU ROM's (dma_ppu_rom.h), a
  * VRAM DMA ROM's (hdma_rom.h), an
  * OAM corruption bug ROM's (oam_bug_rom.h), a joypad ROM's
- * (joypad_rom.h), a STOP ROM's (stop_rom.h), the STAT write ROM's
+ * (joypad_rom.h), a STOP ROM's (stop_rom.h), a speed switch ROM's
+ * (speed_rom.h), the STAT write ROM's
  * (stat_rom.h), an ICD ROM's (icd_rom.h), an SGB command ROM's
  * (sgb_rom.h) or a licensee ROM's (rom.h).
  * By default the comparison starts at the $0100 handoff: SameBoy runs the
@@ -168,6 +169,7 @@
 #include "script.h"
 #include "sgb_rom.h"
 #include "sha256.h"
+#include "speed_rom.h"
 #include "stat_rom.h"
 #include "stop_rom.h"
 
@@ -521,6 +523,7 @@ static int load_rom(const options *o, uint8_t **rom, size_t *size)
         || gbsc_make_oam_bug_rom(*rom, o->synthetic) == 0
         || gbsc_make_joypad_rom(*rom, o->synthetic) == 0
         || gbsc_make_stop_rom(*rom, o->synthetic) == 0
+        || gbsc_make_speed_rom(*rom, o->synthetic) == 0
         || gbsc_make_link_rom(*rom, o->synthetic) == 0
         || gbsc_make_stat_rom(*rom, o->synthetic) == 0
         || gbsc_make_icd_rom(*rom, o->synthetic) == 0
@@ -1717,6 +1720,7 @@ static int run_make_rom(const options *o)
         && gbsc_make_oam_bug_rom(rom, o->synthetic) != 0
         && gbsc_make_joypad_rom(rom, o->synthetic) != 0
         && gbsc_make_stop_rom(rom, o->synthetic) != 0
+        && gbsc_make_speed_rom(rom, o->synthetic) != 0
         && gbsc_make_stat_rom(rom, o->synthetic) != 0
         && gbsc_make_icd_rom(rom, o->synthetic) != 0
         && gbsc_make_sgb_rom(rom, o->synthetic) != 0

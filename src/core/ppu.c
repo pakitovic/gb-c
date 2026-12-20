@@ -270,7 +270,7 @@ static void scan_oam(gb_core_t *gb, unsigned dot)
  * gb_ppu_advance() (the unit tests) syncs nothing. */
 static void dma_sync(gb_core_t *gb)
 {
-    uint32_t now = gb->stretch_clock * GB_TICKS_PER_CLOCK / GB_TICKS_PER_T;
+    uint32_t now = GB_TICKS_TO_T(gb, gb->stretch_clock * GB_TICKS_PER_CLOCK);
     uint32_t to = now < gb->dma_due ? now : gb->dma_due;
 
     if (to > gb->dma_paid) {
@@ -1774,15 +1774,24 @@ static void vblank_event(gb_core_t *gb)
 /* The bus hands over ticks of 8 MiHz (bus.h) and the PPU runs dots, 2
  * ticks each at either speed (SameBoy GB_STATE_MACHINE(gb, display,
  * cycles, 2), display.c). In single speed they come in pairs. A lone
- * tick is double speed's, and SameBoy does not round it one way: a wait
- * ends on the first tick past its dot and a batched stretch on the
- * second (docs/research/phase-15.md, "Step 2 as built"); the PPU takes
- * that up with double speed (step 13). */
+ * tick is double speed's, where an access can land half a dot in, and
+ * SameBoy does not round it one way: a wait ends on the first tick past
+ * its dot and a batched stretch on the second (docs/research/
+ * phase-15.md, "Step 2 as built"). Until the PPU's side of double speed
+ * (step 13) every dot runs on its first tick, as a wait's does, and
+ * half_dot is 1 while its second is still to come: never between two
+ * instructions, whose M-cycles are whole dots. */
 void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
 {
     gb_ppu *p = &gb->ppu;
-    unsigned clocks = ticks / GB_TICKS_PER_CLOCK;
-    unsigned total = clocks;
+    unsigned clocks, total;
+
+    if (p->half_dot && ticks > 0u) {
+        ticks--;
+        p->half_dot = 0u;
+    }
+    total = clocks = (ticks + 1u) / GB_TICKS_PER_CLOCK;
+    p->half_dot |= (uint8_t)(ticks & 1u);
 
     p->clocks_since_vblank += clocks;
     if (!(p->lcdc & LCDC_ON) || (gb->cpu.stopped && !gb_is_cgb(gb))) {
@@ -1881,32 +1890,39 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
  * the end of mode 2, with no early VRAM lock (:1767-1771, 1818-1821);
  * OAM reads stay locked for the first dot of mode 0 on a CGB-D and E
  * (:2093); and the first line's mode 3 leaves VRAM free until its
- * fetcher starts, 5 dots in (:1698-1711). */
+ * fetcher starts, 5 dots in (:1698-1711).
+ * In double speed three of those go back (step 12): OAM writes lock 2
+ * dots into the line (:1767-1770), the first line's mode 3 locks VRAM
+ * from its start (:1698-1699), and every lock outlasts mode 3 by a dot,
+ * as STAT's mode does (:2090-2097; stat_mode()). */
+#define LOCK_ALL                                                               \
+    (GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE | GB_LOCK_VRAM_READ                  \
+     | GB_LOCK_VRAM_WRITE)
 unsigned gb_ppu_locks(const gb_core_t *gb)
 {
     const gb_ppu *p = &gb->ppu;
     int cgb = gb_is_cgb(gb);
+    int ds = gb->cgb.double_speed;
 
     if (!(p->lcdc & LCDC_ON))
         return 0u;
     if (p->drawing == 2u)
-        return cgb ? GB_LOCK_OAM_READ : 0u;
+        return ds ? LOCK_ALL : cgb ? GB_LOCK_OAM_READ : 0u;
     if (p->first_line && p->mode != 3u)
         return p->dot >= DOT_FIRST_OAM_W && p->dot < DOT_FIRST_MODE3
                    ? GB_LOCK_OAM_WRITE
                    : 0u;
     if (p->mode == 3u)
-        return cgb && p->first_line && p->dot < DOT_FIRST_FIFO
+        return cgb && !ds && p->first_line && p->dot < DOT_FIRST_FIFO
                    ? GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE
-                   : GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE | GB_LOCK_VRAM_READ
-                         | GB_LOCK_VRAM_WRITE;
+                   : LOCK_ALL;
     if (p->mode == 2u)
         return p->dot < SCAN_ENTRY_37_READ || cgb
                    ? GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE
                    : GB_LOCK_OAM_READ | GB_LOCK_VRAM_READ;
     if (p->line < VISIBLE_LINES && p->dot <= DOT_LY && !p->first_line)
         return (p->dot == DOT_LY ? GB_LOCK_OAM_READ : 0u)
-               | (cgb ? GB_LOCK_OAM_WRITE : 0u);
+               | (cgb && (!ds || p->dot >= 2u) ? GB_LOCK_OAM_WRITE : 0u);
     return 0u;
 }
 
@@ -2109,11 +2125,16 @@ void gb_ppu_reset(gb_core_t *gb, int power_on_state)
  * whenever it runs then, and GB_dma_run, memory.c:1889-1892, which sets
  * them back as the transfer ends during the scan; M10). SameBoy's update
  * runs as the scan starts and as DMA is written, so its STAT reads 0 for
- * the whole overlap, as here. */
+ * the whole overlap, as here. In double speed they read 3 for a dot
+ * longer: SameBoy clears them as the 160th pixel is drawn only in single
+ * speed, and a dot later, with the interrupt's mode, in both
+ * (display.c:2090-2103). */
 static uint8_t stat_mode(const gb_core_t *gb)
 {
     if (gb->ppu.mode == 2u && gb_dma_active(gb))
         return 0u;
+    if (gb->ppu.drawing == 2u && gb->cgb.double_speed)
+        return 3u;
     return gb->ppu.mode;
 }
 
@@ -2154,18 +2175,22 @@ static int palette_ports_live(const gb_core_t *gb)
 /* The PPU keeps the CPU out of the palette memories while it reads them:
  * from 3 dots after STAT reads mode 3, 2 on the first line after the LCD
  * is turned on, until 5 dots after it reads mode 0 (SameBoy
- * cgb_palettes_blocked, display.c:1707, 1842, 2113-2121; single speed).
+ * cgb_palettes_blocked, display.c:1707, 1842, 2113-2121), 3 dots after
+ * the 160th pixel in double speed, where :2113 frees them.
  * A read then gives $FF and a write stores nothing, but still moves the
  * index on (memory.c:705-707, 1681-1687; SameSuite
  * ppu/blocking_bgpi_increase). */
-static int palettes_blocked(const gb_ppu *p)
+static int palettes_blocked(const gb_core_t *gb)
 {
+    const gb_ppu *p = &gb->ppu;
+
     if (!(p->lcdc & LCDC_ON))
         return 0;
     if (p->mode == 3u)
         return p->dot
                >= (p->first_line ? DOT_FIRST_MODE3 + 2u : DOT_MODE3 + 3u);
-    return p->hblank_dot != 0u && p->dot < p->hblank_dot + 5u;
+    return p->hblank_dot != 0u
+           && p->dot < p->hblank_dot + (gb->cgb.double_speed ? 3u : 5u);
 }
 
 /* STOP mode is entered, the PPU caught up: STOP read JOYP's lines first,
@@ -2190,16 +2215,16 @@ void gb_ppu_stop(gb_core_t *gb)
 
     p->stop_blocked =
         (uint8_t)((~gb_ppu_locks(gb) & (GB_LOCK_OAM_READ | GB_LOCK_VRAM_READ))
-                  | (palettes_blocked(p) ? 0u : GB_STOP_PALETTES));
+                  | (palettes_blocked(gb) ? 0u : GB_STOP_PALETTES));
 }
 
 /* A data port's write stores at the index's bits 5-0, and with the
  * index's bit 7 set moves it on, its carry running into bit 6, which
  * reads 1 anyway (memory.c:1680-1695). */
-static void palette_write(const gb_ppu *p, uint8_t *palettes, uint8_t *index,
-                          uint8_t value)
+static void palette_write(const gb_core_t *gb, uint8_t *palettes,
+                          uint8_t *index, uint8_t value)
 {
-    if (!palettes_blocked(p))
+    if (!palettes_blocked(gb))
         palettes[*index & 0x3Fu] = value;
     if (*index & 0x80u)
         *index = (uint8_t)((*index + 1u) | 0x80u);
@@ -2238,11 +2263,11 @@ uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
     case 0x6A:
         return gb_is_cgb(gb) ? (uint8_t)(p->obpi | 0x40u) : 0xFFu;
     case 0x69:
-        return palette_ports_live(gb) && !palettes_blocked(p)
+        return palette_ports_live(gb) && !palettes_blocked(gb)
                    ? p->bg_palettes[p->bgpi & 0x3Fu]
                    : 0xFFu;
     case 0x6B:
-        return palette_ports_live(gb) && !palettes_blocked(p)
+        return palette_ports_live(gb) && !palettes_blocked(gb)
                    ? p->obj_palettes[p->obpi & 0x3Fu]
                    : 0xFFu;
     default:
@@ -2326,6 +2351,7 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
         p->frame_hidden = !is_sgb(gb);
         p->dot = (uint16_t)(DOT_LCD_ON + (gb_is_cgb(gb) ? 1u : 0u));
         p->first_line = 1u;
+        gb->cgb.lcd_phase = (uint8_t)(gb->ppu_tick & 7u); /* cgb.h */
         p->irq_mode = PPU_IRQ_NONE;
         stat_update(gb);
         schedule_wy_check(gb);
@@ -2383,11 +2409,11 @@ void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
         break;
     case 0x69:
         if (palette_ports_live(gb))
-            palette_write(p, p->bg_palettes, &p->bgpi, value);
+            palette_write(gb, p->bg_palettes, &p->bgpi, value);
         break;
     case 0x6B:
         if (palette_ports_live(gb))
-            palette_write(p, p->obj_palettes, &p->obpi, value);
+            palette_write(gb, p->obj_palettes, &p->obpi, value);
         break;
     default:
         break; /* LY is read-only; DMA ($FF46) is rung 6's */

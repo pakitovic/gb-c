@@ -30,9 +30,24 @@ typedef struct gb_cgb {
     /* KEY0, $FF4C, as written (SameBoy keeps io_registers[GB_IO_KEY0]):
      * its bit 3 keeps OPRI live after the boot ROM (M4). */
     uint8_t key0;
-    /* KEY1, $FF4D, bit 0: the speed switch armed. The switch itself, and
-     * bit 7, come with step 12 (M8). */
+    /* KEY1, $FF4D, bit 0: the speed switch armed; and its bit 7, the
+     * speed (SameBoy's cgb_double_speed; M8). */
     uint8_t key1;
+    uint8_t double_speed;
+    /* A speed switch under way (gb_cpu_speed_switch, gb_cgb_switch_run),
+     * in the CPU's T-cycles: those until the speed changes, those the 8
+     * MiHz side is still held for, and those the CPU stays halted for
+     * (SameBoy's speed_switch_countdown, _freeze and _halt_countdown);
+     * switching is 1 while any is left. */
+    uint8_t switch_in;
+    uint8_t freeze;
+    uint8_t switching;
+    uint32_t pause;
+    /* Bits 2-0 of the tick the LCD was last turned on at: a CPU in
+     * double speed whose M-cycles since then are not a whole number of
+     * single speed's is realigned as it switches back (SameBoy's
+     * double_speed_alignment). */
+    uint8_t lcd_phase;
     /* VBK, $FF4F, bit 0: the VRAM bank the CPU sees. */
     uint8_t vram_bank;
     /* SVBK, $FF70, as it reads in CGB mode, and the WRAM bank at
@@ -59,6 +74,19 @@ int gb_cgb_mode(const gb_core_t *gb);
  * even when the flag's bit 2 or 3 then leaves compatibility mode ($84,
  * $88); only the registers CGB mode gates follow the mode (D9). */
 int gb_cgb_boot_path(const gb_core_t *gb);
+
+/* The 8 MiHz ticks (bus.h) of one of the CPU's T-cycles: 2, and 1 in
+ * double speed, where the timer, the serial port and the OAM DMA run
+ * twice as fast against the PPU (M2, M8; Pan Docs, "FF4D - KEY1/SPD";
+ * SameBoy doubles its cycles in single speed, timing.c:518-520). */
+#define GB_TICKS_PER_T(gb)   (2u >> (gb)->cgb.double_speed)
+/* n ticks in T-cycles: a shift, on the bus's every stretch. */
+#define GB_TICKS_TO_T(gb, n) ((n) >> (1u - (gb)->cgb.double_speed))
+
+/* `cycles` T-cycles of the M-cycle under way while a speed switch is
+ * under way, in place of the bus's own count (bus.c, owe): time and
+ * what the PPU is owed, and the OAM DMA if dma. */
+void gb_cgb_switch_run(gb_core_t *gb, unsigned cycles, int dma);
 
 /* Power-on state if power_on, else the boot ROM's handoff at $0100 for a
  * cartridge whose header's CGB flag is cgb_flag ($0143). */
