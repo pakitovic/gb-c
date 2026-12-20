@@ -5,7 +5,8 @@
 # the shard with the fewest seconds so far; without the list three of the
 # four longest once fell in the same shard (run 48797106520). The seconds
 # only rank the tests and size them against each other, so the list serves
-# every sharded job. A test missing from it is dealt blind to its cost,
+# every sharded job but ARM's, where AddressSanitizer slows the tests too
+# unevenly for it (.github/ci-test-weights-arm32.txt). A test missing from it is dealt blind to its cost,
 # and a stale list costs more than it seems: the list of 2026-12-13 missed
 # the tests registered once per model since (the SGB's headless and state
 # copies of dmg-acid2, 300-450 s each), and by phase 15 one shard of s390x

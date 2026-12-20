@@ -118,13 +118,37 @@ ok "the deal of a list does not depend on its order" same \
         "$here/ci-shard.sh" 2 3 "$work/reversed" "$work/none" | sort \
             | paste -sd' ' -)"
 
-# The committed list: names and whole seconds, longest first.
-weights="$here/../ci-test-weights.txt"
-ok "the committed weights are well formed" same \
-    "$(grep -v '^#' "$weights" | grep -cvE '^[a-z0-9_.@+-]+ [0-9]+$' \
-        || true)" 0
-ok "the committed weights name each test once" same \
-    "$(grep -v '^#' "$weights" | cut -d' ' -f1 | sort | uniq -d | wc -l)" 0
+# The shards of a target each work out the whole deal and keep their own
+# share, so they must all read the same list: a shard that fell back to
+# the default would run some tests twice and others never, every job
+# green. The jobs named "<target>, shard k/n" agree on test_weights.
+ok "the shards of each target deal by the same weights" same \
+    "$(jq -r '[.[] | select(.shards)
+        | {t: (.name | sub(", shard [0-9]+/[0-9]+$"; "")),
+           w: (.test_weights // "")}]
+        | group_by(.t) | map(select(([.[].w] | unique | length) > 1))
+        | .[][0].t' "$here/../ci-matrix.json")" ""
+
+# The committed lists: names and whole seconds, longest first. The default
+# one and each one a job of .github/ci-matrix.json names in test_weights,
+# which must exist: a path that names no file would stop that job's deal.
+for weights in "$here/../ci-test-weights.txt" $(jq -r \
+    '[.[] | .test_weights // empty] | unique | .[]' \
+    "$here/../ci-matrix.json" | sed "s|^\.github/|$here/../|"); do
+    list=${weights##*/}
+    ok "$list exists" test -f "$weights"
+    [ -f "$weights" ] || continue
+    ok "$list is well formed" same \
+        "$(grep -v '^#' "$weights" | grep -cvE '^[a-z0-9_.@+-]+ [0-9]+$' \
+            || true)" 0
+    ok "$list names each test once" same \
+        "$(grep -v '^#' "$weights" | cut -d' ' -f1 | sort | uniq -d \
+            | wc -l | tr -d ' ')" 0
+    ok "$list is sorted by weight" same \
+        "$(grep -v '^#' "$weights" | cut -d' ' -f2 | sort -rn \
+            | paste -sd' ' -)" \
+        "$(grep -v '^#' "$weights" | cut -d' ' -f2 | paste -sd' ' -)"
+done
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures ci-shard.sh test(s) failed."
