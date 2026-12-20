@@ -639,7 +639,8 @@ jobs:
       # header); rom_preset, the one cross preset
       # that runs the ROM tests; sdl3, to build the player, and sdl3_cache,
       # the name of its SDL cache where it is not the compiler's shared
-      # one; and informative_on_prs.
+      # one; timeout_minutes, its limit outside the nightly run where it is
+      # not 60 (see below); and informative_on_prs.
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.matrix) }}
     # GitHub's default limit is 6 hours. The native jobs took 21-25 minutes
@@ -657,7 +658,14 @@ jobs:
     # five were cut on run 50028380111 and three on 50270385735 (s390x,
     # ARM and PowerPC, both at dfb3e05), so the nightly run gets 120
     # (maintainer's decision, 2026-12-19).
-    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.tier == 'nightly') && 120 || 60 }}
+    # A job may set its own limit for the other runs (matrix
+    # timeout_minutes). ARM's shards have 90: on run 50665435377 the same
+    # tests took 1.84 times longer on one ARM runner than on another, and
+    # a balanced shard of about 40 minutes cut at 60 on such a runner
+    # would turn main red with every test passing (issue 282). ARM runs in
+    # the full tier only, so no pull request of the fast tier waits on it
+    # (maintainer's decision, 2026-12-20).
+    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.tier == 'nightly') && 120 || matrix.timeout_minutes || 60 }}
     defaults:
       run:
         shell: ${{ matrix.shell || 'bash' }}

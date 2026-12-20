@@ -392,6 +392,7 @@
     "presets": "arm32 arm32-c11 arm32-asan-ubsan",
     "rom_preset": "arm32-asan-ubsan",
     "test_weights": ".github/ci-test-weights-arm32.txt",
+    "timeout_minutes": 90,
     "abi": "LITTLE_ENDIAN ILP32 UNSIGNED",
     "tiers": [
       "full"
@@ -408,6 +409,7 @@
     "presets": "arm32 arm32-c11 arm32-asan-ubsan",
     "rom_preset": "arm32-asan-ubsan",
     "test_weights": ".github/ci-test-weights-arm32.txt",
+    "timeout_minutes": 90,
     "abi": "LITTLE_ENDIAN ILP32 UNSIGNED",
     "tiers": [
       "full"
@@ -424,6 +426,7 @@
     "presets": "arm32 arm32-c11 arm32-asan-ubsan",
     "rom_preset": "arm32-asan-ubsan",
     "test_weights": ".github/ci-test-weights-arm32.txt",
+    "timeout_minutes": 90,
     "abi": "LITTLE_ENDIAN ILP32 UNSIGNED",
     "tiers": [
       "full"
@@ -440,6 +443,7 @@
     "presets": "arm32 arm32-c11 arm32-asan-ubsan",
     "rom_preset": "arm32-asan-ubsan",
     "test_weights": ".github/ci-test-weights-arm32.txt",
+    "timeout_minutes": 90,
     "abi": "LITTLE_ENDIAN ILP32 UNSIGNED",
     "tiers": [
       "full"
@@ -456,6 +460,7 @@
     "presets": "arm32 arm32-c11 arm32-asan-ubsan",
     "rom_preset": "arm32-asan-ubsan",
     "test_weights": ".github/ci-test-weights-arm32.txt",
+    "timeout_minutes": 90,
     "abi": "LITTLE_ENDIAN ILP32 UNSIGNED",
     "tiers": [
       "full"
@@ -472,6 +477,7 @@
     "presets": "arm32 arm32-c11 arm32-asan-ubsan",
     "rom_preset": "arm32-asan-ubsan",
     "test_weights": ".github/ci-test-weights-arm32.txt",
+    "timeout_minutes": 90,
     "abi": "LITTLE_ENDIAN ILP32 UNSIGNED",
     "tiers": [
       "full"
