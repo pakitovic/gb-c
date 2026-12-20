@@ -133,10 +133,21 @@
 # dev-c11 is the same language as dev (AGENTS.md, rule 1), so running its
 # tests repeated dev's verdicts at 5 to 6 minutes a job (run 50420744812):
 # it is now built in the dev job and runs no tests, as in the fast tier,
-# four jobs a compiler (maintainer's decision, 2026-12-19).
-# Every other test of
-# the preset still runs in both jobs, and a job whose SameBoy fetch failed
-# stops instead of counting its half as skipped. The macOS job,
+# four jobs a compiler (maintainer's decision, 2026-12-19). By phase 15 the
+# checksum dealt the four quarters 8,863, 6,547, 8,891 and 5,297 s of
+# comparisons, summed over tests (main, run 50617981393): a test of 760 s
+# and the slow SGB copies fell together, GCC's first job took 56 of its
+# 60 minutes, and Clang's first, on a runner a fifth slower, was cut at 60
+# three tests short, every test so far passing. The comparisons are now
+# dealt as the cross jobs' tests are (.github/scripts/ci-shard.sh), the
+# longest first by their seconds in .github/ci-sameboy-weights.txt, and
+# asan-ubsan has three jobs a compiler, each with a third of the preset's
+# tests and a sixth of the comparisons (GCC's take the first three sixths,
+# Clang's the last three), five jobs a compiler: on that run's times a
+# sixth comes to 4,870-5,058 s and a third of the other tests to 2,362-
+# 2,857 s, about 35 minutes a job where balanced quarters would still
+# have taken about 50. A job whose SameBoy fetch failed stops instead of
+# counting its share as skipped. The macOS job,
 # informative on most pull requests, compares in release instead
 # (matrix.sameboy_preset), where all of them took 101 s on a 4-core x86-64
 # machine against about 33 minutes in its asan-ubsan run: it keeps an
@@ -900,18 +911,6 @@ jobs:
                 echo "::error::SameBoy is not available in $preset"
                 exit 1
               }
-              # A test's share is a checksum of its name, so it does not
-              # move when tests are added elsewhere or registered
-              # differently by the two compilers.
-              shard_regex=$(
-                ctest --preset "$preset" -N -L '^sameboy-compare$' \
-                  | sed -nE 's/^ *Test +#[0-9]+: (.*)$/\1/p' \
-                  | while read -r name; do
-                      sum=$(printf '%s' "$name" | cksum | cut -d' ' -f1)
-                      if [ $((sum % ${{ matrix.sameboy_shards || 1 }} + 1)) = "$shard" ]; then
-                        printf '%s\n' "$name" | sed 's/[.]/\\./g'
-                      fi
-                    done | paste -sd'|' -)
             fi
             # The cross jobs share their target's tests (see the header).
             # run_tests lists the tests a ctest call selects, keeps this
@@ -924,11 +923,20 @@ jobs:
             # 30,000 characters (CTest 3.28). --tests-from-file needs CMake
             # 3.29; the runner image has 3.31, and an older ctest would
             # reject the option and fail the job.
+            # run_share does it for a share given by its arguments: the
+            # share, the number of shares and the weights' file, then the
+            # ctest call's options.
             run_tests() {
               if [ -z "${{ matrix.shards }}" ]; then
                 ctest --preset "$preset" "$@"
                 return
               fi
+              run_share "${{ matrix.shard }}" "${{ matrix.shards }}" \
+                .github/ci-test-weights.txt "$@"
+            }
+            run_share() {
+              k=$1 n=$2 weights=$3
+              shift 3
               list="$RUNNER_TEMP/shard-tests.txt"
               all="$RUNNER_TEMP/selected-tests.txt"
               listing=$(ctest --preset "$preset" -N "$@")
@@ -942,8 +950,8 @@ jobs:
                 echo "::error::read $(wc -l < "$all") test names, CTest lists ${total:-none}"
                 exit 1
               fi
-              .github/scripts/ci-shard.sh "${{ matrix.shard }}" \
-                "${{ matrix.shards }}" "$all" > "$list"
+              .github/scripts/ci-shard.sh "$k" "$n" "$all" "$weights" \
+                > "$list"
               echo "This shard runs $(wc -l < "$list") of these tests."
               ctest --preset "$preset" "$@" --tests-from-file "$list"
             }
@@ -951,9 +959,14 @@ jobs:
             if [ -n "$long_args" ]; then
               run_tests $long_args
             fi
+            # This job's share of the comparisons, dealt like the cross
+            # jobs' tests with weights of their own (see the header). The
+            # six jobs list the same comparisons, since they configure the
+            # same preset from the same source, so together they run each
+            # one once.
             if [ -n "$shard" ]; then
-              ctest --preset "$preset" -L '^sameboy-compare$' \
-                -R "^($shard_regex)$"
+              run_share "$shard" "${{ matrix.sameboy_shards }}" \
+                .github/ci-sameboy-weights.txt -L '^sameboy-compare$'
             fi
             echo "::endgroup::"
           done
