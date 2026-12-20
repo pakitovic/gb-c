@@ -415,19 +415,21 @@ static int ppu_has_bus(const gb_core_t *gb)
  * runs that time with the fetch's own 4 T-cycles still owed, as SameBoy
  * leaves them pending (gb_bus_stall). A byte read while an OAM DMA is 2
  * T-cycles into its step also lands in OAM, at the low byte of the
- * source (:1943-1945, write_oam). Double speed's 4 T-cycles a byte,
- * with no last wait, are step 12's. A mode 3 batched so far is run dot
- * by dot first, since the transfer meets its fetches (ppu_has_bus). */
+ * source (:1943-1945, write_oam). In double speed each wait is 4
+ * T-cycles, the same time, and there is no last one (:1921, :1983).
+ * A mode 3 batched so far is run dot by dot first, since the transfer
+ * meets its fetches (ppu_has_bus). */
 void gb_hdma_run(gb_core_t *gb)
 {
     gb_hdma *h = &gb->dma.hdma;
     unsigned bank = gb->cgb.vram_bank != 0u ? 0x2000u : 0x0000u;
+    unsigned wait = gb->cgb.double_speed ? 4u : 2u;
 
     h->busy = 1u;
     h->ppu_dot = HDMA_NO_READ;
     h->obj_dot = HDMA_NO_READ;
     gb_ppu_unbatch(gb);
-    gb_bus_stall(gb, 2u);
+    gb_bus_stall(gb, wait);
     while (h->on) {
         uint8_t byte = hdma_source(gb, h->src);
         unsigned at = h->dest & 0x1FFFu;
@@ -436,7 +438,7 @@ void gb_hdma_run(gb_core_t *gb)
             && (h->src & 0xFFu) < 0xA0u)
             gb->oam[h->src & 0xFFu] = byte;
         h->src = (uint16_t)(h->src + 1u);
-        gb_bus_stall(gb, 2u);
+        gb_bus_stall(gb, wait);
         if (!ppu_has_bus(gb)) {
             gb->vram[bank + at] = byte;
             if (gb_ppu_locks(gb) & GB_LOCK_VRAM_WRITE)
@@ -453,5 +455,6 @@ void gb_hdma_run(gb_core_t *gb)
         }
     }
     h->busy = 0u;
-    gb_bus_stall(gb, 2u);
+    if (!gb->cgb.double_speed)
+        gb_bus_stall(gb, 2u);
 }

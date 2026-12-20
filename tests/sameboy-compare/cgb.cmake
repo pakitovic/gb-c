@@ -272,7 +272,8 @@ endforeach()
 # sweep.
 foreach(entry IN ITEMS dma-read:1400000 dma-write:4500000
     dma-restart:2500000 dma-halt:1350000 dma-halt-ime:1260000
-    dma-fetch:1260000 dma-bus:2500000 dma-stat:1300000)
+    dma-fetch:1260000 dma-bus:2500000 dma-stat:1300000
+    dma-stat-ds:1500000) # in double speed (step 12)
   string(REPLACE ":" ";" entry "${entry}")
   list(GET entry 0 rom)
   list(GET entry 1 budget)
@@ -371,12 +372,38 @@ if(NOT GB_HACKS AND NOT gb_sc_cgb_missing)
     PASS_REGULAR_EXPRESSION "^audio differs at change 5987, frame 188")
 endif()
 
+# The speed switch (step 12; tools/sameboy-compare/speed_rom.c): each
+# ROM switches speed once a frame, d M-cycles into line 62, d the frame
+# modulo 255, to double speed and back in turn, and reads KEY1, DIV,
+# TIMA, LY and STAT eight times over; 1,500,000 instructions from $0000
+# are the boot ROM and more than 510 frames, every delay in both
+# directions.
+foreach(rom speed-switch speed-switch-irq speed-switch-ime
+    speed-switch-wake speed-switch-lcd-off speed-dma speed-dma-irq
+    speed-gdma)
+  gb_sc_cgb_test(cgb-e sameboy_compare_${rom}
+    "^no divergence in 1500000 instructions"
+    sameboy-compare compare --synthetic ${rom} --from 0000
+    --max-instructions 1500000 ${gb_sc_cgb_args})
+endforeach()
+# AGE's two ROMs of the E that SameBoy's E fails (tests/roms/cgb.cmake,
+# EXPECT fail): gb-c fails them as SameBoy does, instruction by
+# instruction, until the ROM ends (LD B,B and a loop the tool stops at).
+foreach(rom lcd-align-ly/lcd-align-ly-cgbE speed-switch/spsw-tima-cgbE)
+  get_filename_component(name "${rom}" NAME)
+  gb_sc_cgb_test(cgb-e sameboy_compare_age_${name}
+    "^no divergence in [0-9]+ instructions"
+    sameboy-compare compare
+    --rom "${gb_sc_roms_dir}/age-test-roms/${rom}.gb"
+    --max-instructions 1500000 ${gb_sc_cgb_args})
+endforeach()
+
 # The third step landed the CGB-E (D17). What stays pending is each
 # comparison that reaches a mechanism of a later step, held to the first
 # difference it reports now, so that anything else turns it red:
 #
-#   - cpu_instrs writes KEY1 and runs STOP, the speed switch (step 12):
-#     SameBoy runs on, gb-c's CPU stops.
+#   - cpu_instrs wrote KEY1 and ran STOP, the speed switch: step 12
+#     runs it, and the comparison finds no divergence now.
 #
 # The boot ROM from $0000 diverged where it starts a general transfer at
 # $020C (HDMA5, $FF55), which holds the CPU for 612 clocks: the fifth step
@@ -396,7 +423,6 @@ endif()
 # yet, so the comparison is held to that difference
 # (docs/research/phase-15.md, "Step 9 as built", open question).
 set(gb_sc_cgb_pending
-  "sameboy_compare_cpu_instrs@cgb-e|^divergence at entry 1668686: missing"
   "sameboy_frames_dma-ppu-vram@cgb-e|^frame 249 differs\n 63: 30 pixels differ")
 if(NOT gb_sc_cgb_missing)
   foreach(entry IN LISTS gb_sc_cgb_pending)

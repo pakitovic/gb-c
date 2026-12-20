@@ -44,6 +44,12 @@ void gb_cgb_reset(gb_core_t *gb, int power_on, uint8_t cgb_flag)
     c->mode = (uint8_t)cgb;
     c->key0 = 0u;
     c->key1 = 0u;
+    c->double_speed = 0u;
+    c->switch_in = 0u;
+    c->freeze = 0u;
+    c->switching = 0u;
+    c->pause = 0u;
+    c->lcd_phase = 0u;
     c->vram_bank = 0u;
     c->svbk = 0u;
     c->wram_bank = 1u;
@@ -90,7 +96,8 @@ uint8_t gb_cgb_read(const gb_core_t *gb, uint8_t reg)
 
     switch (reg) {
     case 0x4Du: /* KEY1: bit 0 armed, bits 6-1 read 1, bit 7 the speed */
-        return c->mode ? (uint8_t)(0x7Eu | c->key1) : 0xFFu;
+        return c->mode ? (uint8_t)(0x7Eu | c->key1 | (c->double_speed << 7))
+                       : 0xFFu;
     case 0x4Fu: /* VBK */
         return cgb ? (uint8_t)(0xFEu | c->vram_bank) : 0xFFu;
     case 0x56u: /* RP: bits 7-6 and 0 as written, bits 5 and 3-1 read 1
@@ -170,4 +177,83 @@ void gb_cgb_write(gb_core_t *gb, uint8_t reg, uint8_t value)
     default:
         break;
     }
+}
+
+/* STOP with KEY1's bit 0 set and no selected button held switches the
+ * speed instead of stopping (cpu.h; M8; Pan Docs, "FF4D - KEY1/SPD";
+ * SameBoy stop(), sm83_cpu.c:408-438, "Speed switch timing needs far
+ * more tests"). KEY1 is cleared. To double speed, the speed changes 6
+ * T-cycles later ("to compensate for the lack of pipeline emulation",
+ * gb.h); to single speed, at once. The 8 MiHz side is held meanwhile:
+ * for 5 T-cycles if the CPU pauses, else for 1 on the way to double
+ * speed, and on the way back for 2 if the LCD is on and was turned on
+ * a number of ticks ago that is not a multiple of 8 ("PPU odd mode,
+ * which is currently not supported. Reverting to even-mode"). With no
+ * request pending the CPU then pauses, halted, for $20008 T-cycles.
+ * Pan Docs gives 2050 M-cycles, with DIV not counting; the dossier
+ * records the measurement ("Step 12 as built"). */
+#define SWITCH_DELAY 6u
+#define SWITCH_PAUSE 0x20008u
+
+int gb_cpu_speed_switch(gb_cpu *cpu, int pause)
+{
+    gb_core_t *gb = (gb_core_t *)(void *)cpu;
+    gb_cgb *c = &gb->cgb;
+
+    if (!c->key1)
+        return 0;
+    gb_bus_sync(gb);
+    c->key1 = 0u;
+    c->freeze = 0u;
+    if (!c->double_speed) {
+        c->switch_in = SWITCH_DELAY;
+        c->freeze = 1u;
+    } else {
+        c->double_speed = 0u;
+        if ((gb->ppu.lcdc & 0x80u) && ((gb->ppu_tick - c->lcd_phase) & 7u))
+            c->freeze = 2u;
+    }
+    c->pause = 0u;
+    if (pause) {
+        c->pause = SWITCH_PAUSE;
+        c->freeze = 5u;
+    }
+    c->switching = (uint8_t)(c->freeze || c->switch_in || c->pause);
+    return 1;
+}
+
+/* SameBoy's GB_advance_cycles() (timing.c:472-516), a T-cycle at a
+ * time: a held T-cycle passes for the CPU, the timer, the OAM DMA and
+ * the pause, and gives no tick to the PPU or the core's count of time;
+ * the speed changes between two T-cycles, with nothing owed across it;
+ * and the pause ends the HALT it is, unless a request already has. */
+void gb_cgb_switch_run(gb_core_t *gb, unsigned cycles, int dma)
+{
+    gb_cgb *c = &gb->cgb;
+
+    for (; cycles > 0u; cycles--) {
+        if (c->freeze > 0u) {
+            c->freeze--;
+            if (dma) { /* the CPU's clock runs on: timing.c:492 */
+                gb_bus_sync(gb);
+                gb_dma_advance(gb, 1u);
+            }
+        } else {
+            gb->ticks += GB_TICKS_PER_T(gb);
+            gb->ppu_owed += GB_TICKS_PER_T(gb);
+            gb->dma_owed += dma ? 1u : 0u;
+        }
+        if (c->switch_in == 1u) {
+            gb_bus_sync(gb);
+            c->double_speed ^= 1u;
+        }
+        c->switch_in -= c->switch_in > 0u ? 1u : 0u;
+        if (!gb->cpu.halted) {
+            c->pause = 0u;
+        } else if (c->pause > 0u) {
+            c->pause--;
+            gb->cpu.halted = (uint8_t)(c->pause != 0u);
+        }
+    }
+    c->switching = (uint8_t)(c->freeze || c->switch_in || c->pause);
 }

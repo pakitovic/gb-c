@@ -23,11 +23,9 @@ void gb_bus_sync(gb_core_t *gb);
  * GB_advance_cycles() does once it has doubled its cycles in single speed
  * (timing.c:518-520): the PPU, the joypad and the external bus's decay are
  * handed ticks, and a dot is 2 of them at either speed. The CPU's
- * T-cycles, which the timer, the serial port and the OAM DMA count, are 2
- * ticks each in single speed, the only speed until the CGB's double speed
- * makes them 1 (phase 15, step 12). */
+ * T-cycles, which the timer, the serial port and the OAM DMA count, are
+ * GB_TICKS_PER_T(gb) ticks each, by the speed (cgb.h). */
 #define GB_TICKS_PER_CLOCK 2u
-#define GB_TICKS_PER_T     2u
 
 /* T-cycles the CPU is held by a general transfer (bus.c, dma.c). */
 void gb_bus_stall(gb_core_t *gb, unsigned cycles);

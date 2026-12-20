@@ -347,54 +347,25 @@
 # the NRx2 write, the sweep's restart, the volumes and CH4's counter and
 # LFSR. The other 20 switch to double speed before their first
 # measurement and stay listed for steps 12 and 14.
+#
+# The twelfth step, the speed switch (docs/research/phase-15.md, "Step 12
+# as built"), made 35 pass. AGE's spsw-div, spsw-mode0, spsw-stop-prefetch
+# and spsw-interrupts, daid's speed_switch_timing_div, _ly and _stat and
+# Blargg's interrupt_time: the switch, its pause and DIV. Five of AGE's
+# six ROMs of the line that repeat their checks in double speed, and its
+# stat-mode-ds, -sprites-ds and -window-ds and m3-bg-scx-ds: STAT and the
+# locks as a CPU in double speed reads them. And 18 of SameSuite's apu/
+# ROMs, which only needed the frame sequencer and the APU's cycles to
+# follow the speed. AGE's lcd-align-ly-cgbE and spsw-tima-cgbE fail as
+# SameBoy's E does, and Mealybug's hdma_timing-C too: they are
+# registered EXPECT fail (cgb.cmake) and leave the list.
 set(GB_ROM_PENDING
-  # The CGB's line in double speed: each passes its single-speed half
-  # and then switches speed (step 6 for the line, step 12 for the switch).
-  age-lcd-align-ly-cgbe
-  age-ly-cgbe
-  age-oam-read-cgbe
-  age-oam-write-cgbbce
-  age-stat-int-dmgc-cgbbce@cgb-e
-  age-vram-read-cgbbce
-  # The HBlank transfer's timing, measured in double speed (step 10 for
-  # the transfer, step 12 for the switch).
-  mealybug-dma-hdma-timing-c
-  # The APU in double speed: each switches speed before its first
-  # measurement (step 11 for the APU, steps 12 and 14 for the switch).
-  same-suite-apu-channel-1-align
-  same-suite-apu-channel-1-align-cpu
-  same-suite-apu-channel-1-duty
+  # The APU in double speed (step 11 for the APU, step 14 for the rest):
+  # PCM12 and PCM34 read in double speed, and CH2's length against the
+  # switch.
   same-suite-apu-channel-1-freq-change-timing-cgbde
-  same-suite-apu-channel-2-align
-  same-suite-apu-channel-2-align-cpu
-  same-suite-apu-channel-2-duty
-  same-suite-apu-channel-3-and-glitch
-  same-suite-apu-channel-3-delay
-  same-suite-apu-channel-3-first-sample
-  same-suite-apu-channel-3-freq-change-delay
-  same-suite-apu-channel-3-restart-delay
-  same-suite-apu-channel-3-restart-during-delay
-  same-suite-apu-channel-3-restart-stop-delay
-  same-suite-apu-channel-3-shift-delay
-  same-suite-apu-channel-3-shift-skip-delay
-  same-suite-apu-channel-3-stop-delay
-  same-suite-apu-channel-3-stop-div
-  same-suite-apu-channel-3-wave-ram-sync
   same-suite-apu-channel-4-align
-  # Double speed (steps 12 to 14).
-  age-m3-bg-lcdc-ds-cgbbce
-  age-m3-bg-scx-ds-cgbbce
   age-spsw-ch2-lc-delay-cgbbce
-  age-spsw-div-cgbbce
-  age-spsw-interrupts-cgbe
-  age-spsw-mode0-cgbbce
-  age-spsw-stop-prefetch-cgbbce
-  age-spsw-tima-cgbe
-  age-stat-mode-ds-cgbbce
-  age-stat-mode-sprites-ds-cgbbce
-  age-stat-mode-window-ds-cgbbce
-  blargg-interrupt-time
-  daid-speed-switch-timing-div@cgb-e
-  daid-speed-switch-timing-ly@cgb-e
-  daid-speed-switch-timing-stat@cgb-e
+  # A write in mode 3 in double speed (step 13).
+  age-m3-bg-lcdc-ds-cgbbce
 )

@@ -201,6 +201,15 @@ uint8_t gb_cpu_joypad_lines(gb_cpu *cpu);
  * M-cycle. */
 void gb_cpu_div_reset(gb_cpu *cpu, unsigned held);
 
+/* STOP has entered STOP mode with no JOYP line low, its last M-cycle
+ * run: 1 if the owner starts a speed switch instead (a CGB with KEY1's
+ * bit 0 set; Pan Docs, "FF4D - KEY1/SPD"), and the CPU then leaves STOP
+ * mode at once. With `pause`, no request pending, the CPU goes on into
+ * HALT mode, and the owner clears cpu->halted when the switch's pause
+ * has passed (SameBoy stop, sm83_cpu.c:408-452). Costs no M-cycle.
+ * Owners with no speed switch return 0. */
+int gb_cpu_speed_switch(gb_cpu *cpu, int pause);
+
 /*
  * Opcode fetch report (docs/research/phase-3.md, M9). Called once the read
  * M-cycle that fetched an instruction's opcode has ended and before the

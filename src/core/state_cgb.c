@@ -14,6 +14,7 @@
  * Step 5: the VRAM DMA's addresses, blocks left and HBlank arming (dma.h).
  * Step 6: the PPU's CGB line state (ppu.h).
  * Step 11: what a CGB's APU keeps that a DMG's does not (apu.h).
+ * Step 12: the speed and a switch under way (cgb.h).
  */
 #include "core.h"
 #include "state.h"
@@ -157,6 +158,31 @@ static void walk_cgb_apu(walker *w, gb_apu *a)
     gb_state_need(w, gb_state_u8(w, &a->noise.stepped_narrow) <= 1u);
 }
 
+/* Step 12: the speed; of a switch under way, the T-cycles to the change
+ * of speed, 6 at most and only towards double speed, those the 8 MiHz
+ * side is held for, 5 at most, and the pause's, $20008 at most (cgb.c,
+ * gb_cpu_speed_switch); the LCD's phase, a tick modulo 8. state.c's
+ * times stay whole clocks in double speed: an instruction ends on one,
+ * and nothing stamps a time inside an M-cycle (phase-15.md, step 12). */
+static void walk_speed(walker *w, gb_cgb *c)
+{
+    uint16_t lo = (uint16_t)c->pause;
+    uint8_t hi = (uint8_t)(c->pause >> 16);
+    unsigned speed = gb_state_u8(w, &c->double_speed), pause;
+
+    gb_state_need(w, speed <= 1u);
+    gb_state_need(w, gb_state_u8(w, &c->switch_in) <= (speed ? 0u : 6u));
+    gb_state_need(w, gb_state_u8(w, &c->freeze) <= 5u);
+    pause = walk_u16(w, &lo);
+    pause |= (unsigned)gb_state_u8(w, &hi) << 16;
+    gb_state_need(w, pause <= 0x20008u);
+    gb_state_need(w, gb_state_u8(w, &c->lcd_phase) <= 7u);
+    if (w->in != NULL && !w->dry) {
+        c->pause = pause;
+        c->switching = (uint8_t)(c->freeze || c->switch_in || pause);
+    }
+}
+
 /* Any other model's state holds none of it: a load gives it the
  * registers every DMG family model has, fixed (WRAM bank 1, VRAM bank
  * 0, objects by X), the pipeline's CGB bits clear, as a DMG's fetcher
@@ -164,6 +190,9 @@ static void walk_cgb_apu(walker *w, gb_apu *a)
  * in. */
 void gb_state_walk_cgb(walker *w, gb_core_t *gb)
 {
+    /* A dot is whole between two instructions (ppu.c, gb_ppu_advance). */
+    if (w->in != NULL && !w->dry)
+        gb->ppu.half_dot = 0u;
     if (!gb_is_cgb(gb)) {
         if (w->in != NULL && !w->dry) {
             gb_ppu *p = &gb->ppu;
@@ -198,4 +227,5 @@ void gb_state_walk_cgb(walker *w, gb_core_t *gb)
     walk_cgb_line(w, &gb->ppu);
     walk_vram_bus(w, gb);
     walk_cgb_apu(w, &gb->apu);
+    walk_speed(w, &gb->cgb);
 }

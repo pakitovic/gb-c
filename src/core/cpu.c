@@ -787,7 +787,11 @@ static void halt(gb_cpu *cpu, uint8_t opcode)
  * In the HALT branch the CPU is halted before that read: SameBoy flushes
  * its clocks halted, so they run no OAM DMA (GB_dma_run, memory.c:1882).
  * SameBoy's untimed read of [PC] on entry is not emitted (phase-5.md,
- * D3). CGB's speed switch is phase 15. */
+ * D3). A CGB with a speed switch armed and no line low enters STOP mode
+ * the same way, DIV reset and second byte included, and leaves it at
+ * once as a low line does, the owner starting the switch: into HALT
+ * mode with no request pending, for the owner to end (:408-452;
+ * gb_cpu_speed_switch(); phase-15.md, M8). */
 static void stop(gb_cpu *cpu, uint8_t opcode)
 {
     int line_low = gb_cpu_joypad_lines(cpu) != 0x0Fu;
@@ -803,6 +807,11 @@ static void stop(gb_cpu *cpu, uint8_t opcode)
     }
     if (!pending)
         (void)read_pc(cpu);
+    if (!line_low && gb_cpu_speed_switch(cpu, !pending)) {
+        cpu->stopped = 0;
+        cpu->halted = cpu->just_halted = (uint8_t)(pending == 0u);
+        line_low = 1;
+    }
     if (line_low)
         gb_cpu_woken(cpu);
 }

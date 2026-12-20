@@ -592,11 +592,16 @@ static void run_instruction(gb_core_t *gb)
     gb_bus_sync(gb);
 }
 
+/* A step runs a clock at least: the M-cycle a CGB's speed switch holds
+ * the clock through gives the core's time none (cgb.c), so the halted
+ * M-cycle after it runs in the same step. */
 uint32_t gb_step(gb_core_t *gb)
 {
     uint64_t start = gb_clock_count(gb);
 
-    run_instruction(gb);
+    do
+        run_instruction(gb);
+    while (gb_clock_count(gb) == start);
     gb_apu_run(gb); /* the audio callback reaches the step's end (D13) */
     return (uint32_t)(gb_clock_count(gb) - start);
 }

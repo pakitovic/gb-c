@@ -137,7 +137,15 @@ gb_cgb_test(mooneye-manual-only-sprite-priority@cgb-e cgb-e ""
 # --- AGE ---------------------------------------------------------------------
 # Judged by their Fibonacci registers at LD B,B. The two under caution/
 # end the HALT that follows a speed switch early, which their author
-# warns against on hardware (speed-switch/caution/WARNING.md).
+# warns against on hardware (speed-switch/caution/WARNING.md). A switch
+# back to single speed pauses for 131,080 clocks, nearly two frames, so
+# the ROMs that repeat their checks at both speeds take up to 196
+# frames, and lcd-align-ly-cgbE 372 (step 12). lcd-align-ly-cgbE and
+# spsw-tima-cgbE fail on SameBoy's E, which logs "PPU odd mode, which is
+# currently not supported" (sm83_cpu.c:412-417), and gb-c fails them as
+# it does,
+# instruction by instruction (tests/sameboy-compare/cgb.cmake): EXPECT
+# fail (docs/research/phase-15.md, topic 16 and "Step 12 as built").
 foreach(rom
     lcd-align-ly/lcd-align-ly-cgbBC
     lcd-align-ly/lcd-align-ly-cgbE
@@ -171,9 +179,13 @@ foreach(rom
   get_filename_component(file "${rom}" NAME)
   string(TOLOWER "${file}" name)
   gb_cgb_models_of(model others ${file})
+  set(expect "")
+  if(file MATCHES "^(lcd-align-ly|spsw-tima)-cgbE$")
+    set(expect EXPECT fail)
+  endif()
   gb_cgb_test(age-${name} ${model} "${others}"
     ROM age-test-roms/${rom}.gb
-    ${gb_cgb_registers} BUDGET_FRAMES 180)
+    ${gb_cgb_registers} BUDGET_FRAMES 400 ${expect})
 endforeach()
 # The m3-* pictures, from the model's boot ROM as the DMG-C's are
 # (age.cmake): <ROM> <picture>, the picture's suffix naming the models.
@@ -252,13 +264,21 @@ foreach(rom IN LISTS gb_mealybug_cgb_e)
     COLOURS replicate)
 endforeach()
 # dma/: HDMA around HALT and its timing, judged by their registers.
+# hdma_timing-C measures in double speed and fails on SameBoy's E; gb-c
+# fails it the same way, with no divergence from SameBoy but SC's bit 1
+# read back, the fast clock of step 15: EXPECT fail
+# (docs/research/phase-15.md, "Step 12 as built").
 foreach(rom hdma_during_halt-C hdma_timing-C)
   string(TOLOWER "${rom}" name)
   string(REPLACE "_" "-" name "${name}")
   gb_cgb_models_of(model others ${rom})
+  set(expect "")
+  if(rom STREQUAL "hdma_timing-C")
+    set(expect EXPECT fail)
+  endif()
   gb_cgb_test(mealybug-dma-${name} ${model} "${others}"
     ROM mealybug-tearoom-tests/dma/${rom}.gb
-    ${gb_cgb_registers} BUDGET_FRAMES 180)
+    ${gb_cgb_registers} BUDGET_FRAMES 180 ${expect})
 endforeach()
 
 # --- SameSuite ---------------------------------------------------------------

@@ -158,6 +158,10 @@ typedef struct gb_ppu {
      * GB_STOP_PALETTES (ppu.c, gb_ppu_stop). Read only while the CPU is
      * stopped; the next STOP sets it again. */
     uint8_t stop_blocked;
+    /* The dot under way has run on its first tick and its second is
+     * still to come (ppu.c, gb_ppu_advance): double speed, inside an
+     * M-cycle. 0 between instructions, so no state holds it. */
+    uint8_t half_dot;
     /* A CGB's VRAM read on the dot after mode 3 (step 9; ppu.c,
      * gb_ppu_vram_bus_read): the fetcher's last map entry and tile data
      * addresses, offsets into VRAM, the data's with its bank as SameBoy's
