@@ -2176,6 +2176,149 @@ the bus 993 of 1,000; the timer 284 of 500; `state_cgb.c` and `state.h`
 and steps 12 to 14 touch it, so step 12 starts with the review of its
 design that anti-hack rule 7 asks for (review of PR #276, S3).
 
+## Step 11 as built: the CGB-E's APU in single speed
+
+The step builds M11 on the CGB-E in single speed. The frame sequencer,
+the channels and the mix are phase 8's; what follows is each place where
+SameBoy's `Core/apu.c` asks for the model. Where it asks "a CGB", the
+code asks `gb_is_cgb()`; where it tells the CGB-D and E from the CGB-C
+and older (`model > GB_MODEL_CGB_C`, or the two by name), `apu.c` asks
+its own `cgb_de()`, which is every CGB until steps 16 to 18 split the
+family, since only the CGB-E can be initialised. Code: `src/core/apu.c`,
+with one call from the bus and one from the timer.
+
+**The pulse channels.** A CGB's output is the duty `NRx1` holds now at
+the duty position, not a bit latched at the last duty step
+(`update_square_sample()`, 462-482), and its duty clock stops with the
+channel (1022). On the CGB-D and E a trigger keeps its wait (`delay`,
+6 or 4 less `lf_div`) and, when `NRx4` clears period bit 10 and the
+count left, less that wait, halved, has bit 10 clear, steps the duty
+position at once, the channel then feeding its DAC before its first
+step; a trigger from on that brings the period to `$7FF` with no step
+since the last trigger waits 2 cycles more (1939-1985). An `NRx2` write
+goes through the glitch once, not through `$FF` (555-569).
+
+**The sweep.** On the CGB-D and E `NR10`'s overflow check adds the old
+negate bit, where a DMG adds 1 (1857-1866); the write during a
+calculation only reloads the shift (1271-1289); the trigger's calculation
+is 2 steps away, never 3 (1995-2020), and the trigger's hold is 2 cycles
+longer on every CGB but the CGB-D (2019), an exception step 16 takes out
+of `gb_is_cgb()` there (SameSuite `channel_1_sweep_restart_2`).
+
+**CH3.** A CGB's CPU reaches wave RAM at any time, at the byte CH3 is
+playing (1209-1218, 1790-1796); a retrigger corrupts nothing
+(2084-2117); `NR30` turning the DAC off just after a read reads nothing
+on the CGB-D and E (2045-2061). Once its length has stopped CH3 with the
+DAC on, CH3 goes on reading wave RAM, which is then addressed by the
+CPU's address bus (`read_wave_sample_bus()`, 873-883; `address_bus`,
+`sm83_cpu.c:90`, `:318`, `:331`): the bus tells the APU each address it
+drives (`gb_apu_address()`), and a CGB's read takes the byte the low
+four bits select, where a DMG's meets the bus pulled high.
+`sameboy_audio_apu-wave@cgb-e` differed at change 309,716 (frame 228)
+without it.
+
+**The lengths.** With the APU off a CGB takes no write but `NR52`'s, the
+length registers included, so turning it on finds them cleared
+(1779-1788, 1843-1848).
+
+**CH4.** A CGB starts CH4 at once, with no delayed start (2236-2246), so
+a trigger may come 2 cycles off a multiple of 4, where SameBoy's
+countdown rules differ (1293-1430); `NR42` turning the DAC off leaves
+the counter running in the background unless CH4 was playing with a
+divisor (2167-2180); the LFSR shifts in the feedback of the instant, not
+a latch (865-871). An `NR43` write on the CGB-D and E moves the selected
+counter bit from the old shift to the new through one selection between,
+the old shift with the new bit 7, not through `$FF`: a rising edge
+steps the LFSR, and so does a pulse of the selection between, low or
+high, when the new bit 7 is clear (1441-1775, 2196-2231).
+
+**H3, behind `GB_HACKS`.** With the new bit 7 set, SameBoy's CGB-E gives
+a pulse of that selection two tables of observed results: for a high
+pulse, the LFSR's bits rewritten by what the last clock found
+(1536-1575); for a low one, a map by the old and new shift (1668-1750).
+D18 kept them out until a registered test needed one.
+`sameboy_audio_apu-noise@cgb-e`, phase 8's synthetic `NR43`/`NR42` ROM
+of the gate, is that test: without them the audio differs at change
+5,987 (frame 188), and with them there is no difference in 700 frames.
+They entered as H3 (maintainer's decision, 2026-12-20; `docs/HACKS.md`).
+The two bits of state they read are kept by a CGB at every clock of the
+LFSR and saved in the CGB's block.
+
+**`STOP`.** A CGB's APU runs on while the CPU is stopped, with `DIV`
+still and so no DIV-APU event; a DMG's stands (`timers_run()`,
+`timing.c:299-304`).
+
+**Save states.** The CGB's block gains 4 bytes: the two triggers' waits
+and the two bits H3 reads (`state_cgb.c`, `walk_cgb_apu()`). A DMG
+family model's state keeps its bytes.
+
+**Left for later steps.** SameBoy's branches for an odd 2 MiHz alignment
+and for `lf_div` at 0 are double speed's (step 14): the envelope's tick
+put off (736-738), the `NR10` glitch with `lf_div` clear, CH4's
+countdowns of 1, the `PCM12`/`PCM34` masks of the CGB-C and older. The
+CGB-0 to D get the E's rules until steps 16 to 18.
+
+**The differences from SameBoy.**
+
+1. Phase 8's two (D17 there), unchanged on a CGB: the sample index
+   step-back on an `NRx4` write (1915-1929) and the sweep reload on a
+   `DIV` write (673-677) stay out; no gate test of this step needs
+   either. Kind (b) until a test shows one.
+2. A DMG's stopped CH3 keeps phase 8's model of the bus, the last APU
+   write's address; a CGB's follows the CPU's address bus as SameBoy's
+   does. Kind (a) on a DMG, whose read meets `$FF` either way.
+3. SameBoy keeps the two bits H3 reads on every model; gb-c on a CGB
+   only. Kind (a): nothing else reads them.
+4. The third M-cycle of an interrupt's dispatch. gb-c's CPU puts `SP`
+   on the address bus there, as GBCTR describes the cycle, and a
+   stopped CH3 reads wave RAM by it; SameBoy's `cycle_no_access` leaves
+   its `address_bus` at `PC` (`sm83_cpu.c:1665-1681`). Observable only
+   by a CGB's CH3 stopped by its length with the DAC on that reads in
+   that M-cycle and is then retriggered; no test reaches it. Not
+   internal to SameBoy, and towards GBCTR's account, not away from the
+   hardware as far as is known: for the closing review to decide
+   (review of PR #277, B1). The other cycles of the dispatch, the `PCL`
+   push among them, drive the bus as SameBoy's do.
+
+**Tests.** `tests/unit/test_cgb_apu.c`, 15 cases, one for each mechanism
+above, the DMG-B beside the CGB-E where the two differ; each model test
+in `apu.c` replaced by a constant turns one of them red, and so do the
+three calls from the bus, the one from the timer and H3's branches
+(the last two in the comparisons). Blargg `cgb_sound`: the twelve
+singles and the combined ROM pass. SameSuite `apu/` on the E: the 16
+ROMs that stay in single speed pass (`channel_1_nrx2_glitch`,
+`_sweep_restart`, `_sweep_restart_2`, `_volume`, `channel_2_nrx2_glitch`,
+`_volume`, and CH4's `delay`, `equivalent_frequencies`, `freq_change`,
+`frequency_alignment`, `lfsr`, `lfsr15`, `lfsr_15_7`, `lfsr_7_15`,
+`lfsr_restart`, `lfsr_restart_fast`); the other 20 switch to double
+speed first and wait in the pending list for steps 12 and 14, so the
+gate's "SameSuite `apu/` on the E" is met only for those 16 here.
+`tools/sameboy-compare audio` on the CGB-E finds no difference on the
+twelve singles nor on phase 8's five synthetic ROMs (`apu-pulse`,
+`apu-wave`, `apu-noise`, `apu-mix`, `apu-stop`), registered as
+`sameboy_audio_*@cgb-e`.
+
+**docboy's `apu/ch1`, `ch2` and `ch3` families** (D20), 1,270 ROMs,
+registered as gate tests with no boot ROM: 1,253 pass and 17 fail. The
+17 are CH1's sweep written or retriggered while a calculation is under
+way (`ch1_period_sweep_change_*_during_recalc_*`, 13, and
+`ch1_period_sweep_disable_on_double_trigger_*`, 4). Each is a failure
+of SameBoy's CGB-E in step 1's run, and from `$0000` with the boot ROM
+gb-c's trace is SameBoy's instruction by instruction on all of them, so
+they are registered `EXPECT fail`. Four more that SameBoy failed in
+that run, through the boot ROM, pass here with no boot ROM
+(`ch1_change_volume_sweep_pace_1_timer_1_div_apu_4_round1`,
+`ch1_period_sweep_change_step_during_recalc_0_to_4_round0_period_round1`,
+`ch1_write_nr12_92_a0`, `_ad_a0`); with the boot ROM gb-c's trace is
+SameBoy's on them too, so the difference is the boot ROM's time, and
+the closing's run with no boot ROM reads them again (step 1, third
+part). `apu/ch4` is held out (D25).
+
+**Budgets after the step:** the APU 1,961 of 2,500; the bus 997 of
+1,000; the timer 289 of 500; `state_cgb.c` and `state.h` 240 of 300;
+`state.c` 595 of 600, unchanged. The bus has 3 lines left: step 12
+starts with the review of its design (step 10's note).
+
 ## The notes' topics, one by one
 
 | Topic | Where |
@@ -2228,6 +2371,8 @@ design that anti-hack rule 7 asks for (review of PR #276, S3).
 | 2026-12-16 | The general transfer enters in step 5, HBlank transfers and the conflicts in step 10; with no boot ROM the handoff follows the time of the licensee check, not of the search of titles (maintainer; step 5, Q1-Q2) |
 | 2026-12-19 | The CGB-E follows AGE's `m3-bg-lcdc` pictures where SameBoy's single speed fails them: a set `LCDC.4` on the clock of a tile data read gives the last unsigned byte (maintainer; step 7) |
 | 2026-12-19 | A VRAM DMA byte written while the PPU holds the VRAM bus in mode 3 is lost, as docboy's hardware-verified collision ROMs show, where SameBoy's CGB-E writes it to a mixed address; a mechanism, not behind `GB_HACKS` (maintainer; step 10, D18) |
+| 2026-12-20 | SameBoy's CGB-E `NR43` glitch tables enter behind `GB_HACKS` as H3: phase 8's synthetic `NR43`/`NR42` ROM of the gate differs in audio without them (maintainer; step 11, D18) |
+| 2026-12-20 | `AGENTS.md`, rule 8, names D18's tables as a scoped exception to "no tables of observed results" in a hack (maintainer; review of PR #277, Q1) |
 
 ## Evidence
 

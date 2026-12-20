@@ -319,6 +319,58 @@ gb_sc_cgb_test(cgb-e sameboy_compare_hdma-stop
   sameboy-compare compare --synthetic hdma-stop --max-instructions 200000
   ${gb_sc_stop_inputs} ${gb_sc_cgb_args})
 
+# The eleventh step, the CGB-E's APU in single speed (docs/research/
+# phase-15.md, "Step 11 as built"; ROADMAP, phase 15 gate): the audio
+# streams of the two cores, each channel's level, NR50, NR51 and the DAC
+# mask at the same clock, from power-on through cgbE_boot.bin.
+#
+#   - Blargg's twelve cgb_sound singles, up to the frame gb-c writes the
+#     single's result, rounded up to 50;
+#   - phase 8's synthetic ROMs (apu_rom.h) run on the CGB-E, for the
+#     frames phase 8 gave them: the pulse channels, CH3, CH4 with its
+#     NR43 and NR42 writes at every phase of the counter, the mix, and
+#     STOP with two channels playing, which a CGB's APU runs through.
+#
+# apu-wave differed at change 309,716 until CH3's reads, once its length
+# has stopped it, took the byte the CPU's address bus selects. apu-noise
+# needs SameBoy's maps of the CGB-E's NR43 writes (docs/HACKS.md, H3):
+# built without GB_HACKS it must report the first difference measured
+# without them, as CMakeLists.txt's needs-hack comparisons do.
+set(gb_sc_cgb_sound_dir "${gb_sc_roms_dir}/blargg/cgb_sound/rom_singles")
+foreach(entry IN ITEMS "01-registers|250" "02-len ctr|800" "03-trigger|1200"
+    "04-sweep|300" "05-sweep details|300" "06-overflow on trigger|250"
+    "07-len sweep period sync|250" "08-len ctr during power|350"
+    "09-wave read while on|250" "10-wave trigger while on|450"
+    "11-regs after power|250" "12-wave|250")
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 frames)
+  string(REGEX MATCH "^[0-9]+" number "${rom}")
+  gb_sc_cgb_test(cgb-e sameboy_audio_blargg_cgb_sound_${number}
+    "^no difference in ${frames} frames"
+    sameboy-compare audio --rom "${gb_sc_cgb_sound_dir}/${rom}.gb"
+    --frames ${frames} ${gb_sc_cgb_args})
+endforeach()
+foreach(entry IN ITEMS apu-pulse:780 apu-wave:450 apu-noise:700 apu-mix:360)
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 frames)
+  gb_sc_cgb_test(cgb-e sameboy_audio_${rom}
+    "^no difference in ${frames} frames"
+    sameboy-compare audio --synthetic ${rom} --frames ${frames}
+    ${gb_sc_cgb_args})
+endforeach()
+gb_sc_cgb_test(cgb-e sameboy_audio_apu-stop "^no difference in 360 frames"
+  sameboy-compare audio --synthetic apu-stop --frames 360
+  --input 100000:a:press --input 200000:a:release
+  --input 400000:a:press --input 500000:a:release ${gb_sc_cgb_args})
+set_property(TEST sameboy_audio_apu-noise@cgb-e APPEND PROPERTY
+  LABELS needs-hack)
+if(NOT GB_HACKS AND NOT gb_sc_cgb_missing)
+  set_tests_properties(sameboy_audio_apu-noise@cgb-e PROPERTIES
+    PASS_REGULAR_EXPRESSION "^audio differs at change 5987, frame 188")
+endif()
+
 # The third step landed the CGB-E (D17). What stays pending is each
 # comparison that reaches a mechanism of a later step, held to the first
 # difference it reports now, so that anything else turns it red:

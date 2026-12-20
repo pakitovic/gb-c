@@ -785,6 +785,7 @@ uint8_t gb_cpu_cycle_read(gb_cpu *cpu, uint16_t addr)
     gb_core_t *gb = core_of(cpu);
     uint8_t value;
 
+    gb_apu_address(gb, addr);
     gb_bus_sync(gb);
     /* The APU runs what it owes before a read of its registers (SameBoy
      * GB_apu_read(), Core/apu.c:1181): NR52's channel flags see a sweep
@@ -800,6 +801,7 @@ uint8_t gb_cpu_cycle_read(gb_cpu *cpu, uint16_t addr)
 
 void gb_cpu_cycle_write(gb_cpu *cpu, uint16_t addr, uint8_t value)
 {
+    gb_apu_address(core_of(cpu), addr);
     write_m_cycle(core_of(cpu), addr, value);
 }
 
@@ -843,6 +845,7 @@ void gb_cpu_cycle_idu(gb_cpu *cpu, uint16_t addr)
 {
     gb_core_t *gb = core_of(cpu);
 
+    gb_apu_address(gb, addr);
     gb_bus_sync(gb);
     if (in_oam_range(addr))
         gb_oam_bug_write(gb);
@@ -886,6 +889,7 @@ uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
     unsigned pending;
     uint8_t sampled;
 
+    gb_apu_address(gb, addr);
     if (addr == 0xFF0Fu) {
         gb_bus_sync(gb);
         sampled = gb->iflag;

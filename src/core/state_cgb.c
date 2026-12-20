@@ -13,6 +13,7 @@
  * bits and OAM indexes (ppu.h).
  * Step 5: the VRAM DMA's addresses, blocks left and HBlank arming (dma.h).
  * Step 6: the PPU's CGB line state (ppu.h).
+ * Step 11: what a CGB's APU keeps that a DMG's does not (apu.h).
  */
 #include "core.h"
 #include "state.h"
@@ -145,6 +146,17 @@ static void walk_vram_bus(walker *w, gb_core_t *gb)
     gb_state_u8(w, &p->vram_bus);
 }
 
+/* Step 11: what is left of each pulse channel's trigger delay, 6 APU
+ * cycles at most (apu.c, trigger_square), and the two notes the LFSR's
+ * last shift left for the CGB-E's NR43 writes (shift_lfsr). */
+static void walk_cgb_apu(walker *w, gb_apu *a)
+{
+    gb_state_need(w, gb_state_u8(w, &a->square[0].delay) <= 6u);
+    gb_state_need(w, gb_state_u8(w, &a->square[1].delay) <= 6u);
+    gb_state_need(w, gb_state_u8(w, &a->noise.bit7_before) <= 1u);
+    gb_state_need(w, gb_state_u8(w, &a->noise.stepped_narrow) <= 1u);
+}
+
 /* Any other model's state holds none of it: a load gives it the
  * registers every DMG family model has, fixed (WRAM bank 1, VRAM bank
  * 0, objects by X), the pipeline's CGB bits clear, as a DMG's fetcher
@@ -171,6 +183,8 @@ void gb_state_walk_cgb(walker *w, gb_core_t *gb)
             p->index_addr = 0x0000u;
             p->data_addr = 0x0000u;
             p->vram_bus = 0x00u;
+            gb->apu.square[0].delay = gb->apu.square[1].delay = 0u;
+            gb->apu.noise.bit7_before = gb->apu.noise.stepped_narrow = 0u;
         }
         return;
     }
@@ -183,4 +197,5 @@ void gb_state_walk_cgb(walker *w, gb_core_t *gb)
     walk_hdma(w, &gb->dma.hdma);
     walk_cgb_line(w, &gb->ppu);
     walk_vram_bus(w, gb);
+    walk_cgb_apu(w, &gb->apu);
 }

@@ -1,5 +1,6 @@
 /*
- * apu.h - the DMG APU (apu.c; phase-8.md).
+ * apu.h - the APU, a DMG's and a CGB's (apu.c; phase-8.md; phase-15.md,
+ * M11).
  * Private to src/core, which reaches it through core.h.
  */
 #ifndef GB_CORE_APU_H
@@ -33,6 +34,8 @@ typedef struct gb_apu_square {
     uint8_t suppressed;    /* sample_surpressed: no step since a trigger */
     uint8_t clock_active;  /* PR #790: the duty clock runs past expiry */
     uint8_t duty_output;   /* PR #790: the duty bit latched at each step */
+    uint8_t delay;         /* delay: what is left of a trigger's wait before
+                              its first period, a CGB's (apu.c) */
 } gb_apu_square;
 
 /* CH3, the wave channel, as SameBoy's GB_apu_t holds it (M7):
@@ -71,6 +74,8 @@ typedef struct gb_apu_noise {
     uint8_t background;     /* noise_background_counter_active */
     uint8_t started_no_dac; /* noise_started_with_dac_disabled */
     uint8_t feedback;       /* noise_feedback_latch, DMG "JOTO" */
+    uint8_t bit7_before;    /* lfsr_bit_7_before_step, a CGB's */
+    uint8_t stepped_narrow; /* lfsr_stepped_in_narrow, a CGB's */
 } gb_apu_noise;
 
 typedef struct gb_apu {
@@ -127,6 +132,8 @@ void gb_apu_reset(gb_core_t *gb, int power_on);
 /* $FF10-$FF3F, reg = $10-$3F. */
 uint8_t gb_apu_read(const gb_core_t *gb, uint8_t reg);
 void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value);
+/* The CPU's bus takes addr, at the start of an M-cycle (bus.c). */
+void gb_apu_address(gb_core_t *gb, uint16_t addr);
 /* PCM12 and PCM34, reg = $76 or $77: the CGB's digital outputs. */
 uint8_t gb_apu_pcm(const gb_core_t *gb, uint8_t reg);
 /* The DIV-APU event: a falling edge of counter bit 12 (timer.c). */
