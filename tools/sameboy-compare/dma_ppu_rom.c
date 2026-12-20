@@ -21,7 +21,8 @@
  * 128, more than the 114 M-cycles of a line, so the transfer's 162
  * M-cycles start at every M-cycle of line 62 and cover its OAM scan and
  * mode 3 and those of line 63 at every phase. The routine's body:
- *   - dma-ppu-rom, -wram, -vram: waits 176 M-cycles, past the transfer.
+ *   - dma-ppu-rom, -wram, -vram: STAT = $48 from the wake to the next
+ *     frame's HALT (make()), and it waits 176 M-cycles, past the transfer.
  *     Sources $40 (ROM), $C0 (WRAM) and $88 (VRAM, whose bus the PPU's
  *     own reads share in mode 3).
  *   - dma-ppu-halt, -halt-vram: HALT right after the write to DMA, with
@@ -41,6 +42,11 @@
  *     flag set; KEY1 and STOP once, with the LCD off): the delays are
  *     128 of a line's 228 M-cycles, enough for the transfer to meet the
  *     scan and mode 3 of lines 62 and 63 at every phase.
+ *   - dma-ppu-rom-ds, -wram-ds, -vram-ds and -halt-ds: the ROMs they
+ *     name in double speed the same way, judged by their frames: the
+ *     transfer's 162 M-cycles are 324 dots there, so it runs through the
+ *     scan and mode 3 of line 62 or 63 at twice the bytes a dot
+ *     (docs/research/phase-15.md, step 13).
  */
 #include "dma_ppu_rom.h"
 
@@ -67,6 +73,10 @@ static const dma_ppu_rom roms[GBSC_DMA_PPU_ROM_COUNT] = {
     {"dma-ppu-halt-ime", BODY_HALT_IME, 0x88u, 0u},
     {"dma-stat", BODY_STAT, 0xC0u, 0u},
     {"dma-stat-ds", BODY_STAT, 0xC0u, 1u},
+    {"dma-ppu-rom-ds", BODY_WAIT, 0x40u, 1u},
+    {"dma-ppu-wram-ds", BODY_WAIT, 0xC0u, 1u},
+    {"dma-ppu-vram-ds", BODY_WAIT, 0x88u, 1u},
+    {"dma-ppu-halt-ds", BODY_HALT, 0xC0u, 1u},
 };
 
 #define LINE        62u /* the line whose start the delay counts from */
@@ -172,6 +182,15 @@ static unsigned make_routine(as *a, const dma_ppu_rom *r)
 static void make(as *a, const dma_ppu_rom *r)
 {
     unsigned len, loop, k;
+    /* SameBoy draws a line in one go, from OAM, when nothing can watch
+     * its mode 3 (render_line, display.c:1166; mode3_batching_length,
+     * :1471-1506). That shortcut puts an object the scan selected with a
+     * transfer active at the X of its OAM entry, not at the X the scan's
+     * bus held, where its own dot by dot path draws it. The ROMs that
+     * wait through the transfer therefore enable mode 0's STAT interrupt
+     * while it runs, with IME clear, which keeps SameBoy on the dot by
+     * dot path (docs/research/phase-15.md, "Step 13 as built"). */
+    int slow = r->body == BODY_WAIT;
 
     for (k = 0; k < 40u; k++) {
         a->rom[IMAGE + 4u * k] = (uint8_t)(16u + LINE - 3u + (k & 7u));
@@ -226,9 +245,13 @@ static void make(as *a, const dma_ppu_rom *r)
     ldh_write(a, 0x40u, 0x93u);                /* LCDC: on */
 
     loop = a->pc;
+    if (slow)
+        ldh_write(a, 0x41u, 0x40u); /* STAT: the LYC interrupt alone */
     db(a, 0xAFu);
     db2(a, 0xE0u, 0x0Fu); /* IF = 0 */
     db2(a, 0x76u, 0x00u); /* HALT; NOP: line 62 starts */
+    if (slow)
+        ldh_write(a, 0x41u, 0x48u); /* STAT: and mode 0's */
     /* The delay: B = (d >> 2) + 1 and HL = SLED_END - (d & 3). */
     db16(a, 0xFAu, VARS); /* LD A,(d) */
     db(a, 0x4Fu);         /* LD C,A */

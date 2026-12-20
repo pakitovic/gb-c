@@ -6,8 +6,9 @@
  * ROMs. Each one switches speed once per frame, to double speed and
  * back in turn, at a delay swept one M-cycle at a time across a line,
  * so each direction meets every M-cycle of a line, and then reads the
- * registers the switch moves. They are judged instruction by
- * instruction (compare).
+ * registers the switch moves. The "ds-" ones stay in double speed and
+ * write STAT, IF or LYC at every M-cycle of a line (step 13). They are
+ * judged instruction by instruction (compare).
  */
 #ifndef GBSC_SPEED_ROM_H
 #define GBSC_SPEED_ROM_H
@@ -16,7 +17,7 @@
 
 /* The number of these ROMs, and the name of the i-th (i < the count),
  * which --synthetic takes. */
-#define GBSC_SPEED_ROM_COUNT 8u
+#define GBSC_SPEED_ROM_COUNT 11u
 const char *gbsc_speed_rom_name(unsigned i);
 
 /* Writes the named ROM into rom (GBSC_ROM_SIZE bytes). Returns 0, or -1

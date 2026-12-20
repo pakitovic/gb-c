@@ -41,6 +41,18 @@
  *   - speed-gdma: after the switch a general transfer of 2 blocks from
  *     $C100 to $8800, then HDMA5 and the five registers: the time it
  *     holds the CPU at each speed.
+ *
+ * The line ROMs ("ds-") switch to double speed once, in the setup with
+ * the LCD off, and their bodies switch nothing: they write a register
+ * the PPU reads at every M-cycle of lines 62 and 63, 2 dots apart, and
+ * read IF and STAT back (docs/research/phase-15.md, step 13):
+ *   - ds-stat-write: STAT = $08, $20, $10, $40, $00 and $28 in turn,
+ *     twice over, IF read and cleared after each: the T-cycle a write
+ *     keeps the old bit 3 for, and the line as each write sees it.
+ *   - ds-if-write: every select of STAT set, then IF = 0 and IF read 40
+ *     times: the request a write to IF meets a T-cycle in.
+ *   - ds-lyc-write: LYC = 62 and 63 in turn, STAT and IF read after
+ *     each: the comparator as a write at the M-cycle's start moves it.
  */
 #include "speed_rom.h"
 
@@ -57,24 +69,31 @@ enum body {
     BODY_LCD_OFF,
     BODY_DMA,
     BODY_DMA_IRQ,
-    BODY_GDMA
+    BODY_GDMA,
+    BODY_STAT_WRITE,
+    BODY_IF_WRITE,
+    BODY_LYC_WRITE
 };
 
 typedef struct speed_rom {
     const char *name;
     enum body body;
     uint8_t ie; /* IE while the body runs */
+    uint8_t ds; /* a line ROM: double speed from the setup on */
 } speed_rom;
 
 static const speed_rom roms[GBSC_SPEED_ROM_COUNT] = {
-    {"speed-switch", BODY_SWITCH, 0x00u},
-    {"speed-switch-irq", BODY_IRQ, 0x04u},
-    {"speed-switch-ime", BODY_IME, 0x04u},
-    {"speed-switch-wake", BODY_WAKE, 0x04u},
-    {"speed-switch-lcd-off", BODY_LCD_OFF, 0x00u},
-    {"speed-dma", BODY_DMA, 0x00u},
-    {"speed-dma-irq", BODY_DMA_IRQ, 0x04u},
-    {"speed-gdma", BODY_GDMA, 0x00u},
+    {"speed-switch", BODY_SWITCH, 0x00u, 0u},
+    {"speed-switch-irq", BODY_IRQ, 0x04u, 0u},
+    {"speed-switch-ime", BODY_IME, 0x04u, 0u},
+    {"speed-switch-wake", BODY_WAKE, 0x04u, 0u},
+    {"speed-switch-lcd-off", BODY_LCD_OFF, 0x00u, 0u},
+    {"speed-dma", BODY_DMA, 0x00u, 0u},
+    {"speed-dma-irq", BODY_DMA_IRQ, 0x04u, 0u},
+    {"speed-gdma", BODY_GDMA, 0x00u, 0u},
+    {"ds-stat-write", BODY_STAT_WRITE, 0x00u, 1u},
+    {"ds-if-write", BODY_IF_WRITE, 0x00u, 1u},
+    {"ds-lyc-write", BODY_LYC_WRITE, 0x00u, 1u},
 };
 
 #define ROUTINE  0x0700u
@@ -142,6 +161,50 @@ static void wait_m(as *a, uint8_t n)
     db2(a, 0x20u, 0xFDu);
 }
 
+/* The line ROMs' bodies, which run in double speed and switch nothing.
+ * Each write lands on a different M-cycle of the line every frame. */
+static void line_body(as *a, const speed_rom *r)
+{
+    static const uint8_t selects[6] = {0x08u, 0x20u, 0x10u,
+                                       0x40u, 0x00u, 0x28u};
+    unsigned i;
+
+    switch (r->body) {
+    case BODY_STAT_WRITE:
+        /* STAT = each select in turn; IF read, then cleared. */
+        for (i = 0; i < 12u; i++) {
+            ldh_write(a, 0x41u, selects[i % 6u]);
+            db2(a, 0xF0u, 0x0Fu); /* LDH A,(IF) */
+            db(a, 0xAFu);         /* XOR A */
+            db2(a, 0xE0u, 0x0Fu); /* LDH (IF),A */
+        }
+        break;
+    case BODY_IF_WRITE:
+        /* Every mode's request and LYC's: IF = 0 and IF read, 7 M-cycles
+         * a round, so the writes meet every request of the line. */
+        ldh_write(a, 0x41u, 0x78u);
+        for (i = 0; i < 40u; i++) {
+            db(a, 0xAFu);
+            db2(a, 0xE0u, 0x0Fu);
+            db2(a, 0xF0u, 0x0Fu);
+        }
+        break;
+    default:
+        /* LYC = this line, the next, this one: STAT and IF after each. */
+        for (i = 0; i < 12u; i++) {
+            ldh_write(a, 0x45u, (uint8_t)(LINE + (i & 1u)));
+            db2(a, 0xF0u, 0x41u);
+            db2(a, 0xF0u, 0x0Fu);
+            db(a, 0xAFu);
+            db2(a, 0xE0u, 0x0Fu);
+        }
+        break;
+    }
+    ldh_write(a, 0x41u, 0x40u); /* STAT: the LYC interrupt again */
+    reads(a);
+    db(a, 0xC9u); /* RET */
+}
+
 /* The routine: the delay, then the body. On entry: B the delay loop's
  * count, HL the sled entry. */
 static void make_routine(as *a, const speed_rom *r)
@@ -155,6 +218,10 @@ static void make_routine(as *a, const speed_rom *r)
     db2(a, 0x00u, 0x00u);
     if (a->pc != SLED_END)
         abort();
+    if (r->ds != 0u) {
+        line_body(a, r);
+        return;
+    }
     if (r->body == BODY_LCD_OFF)
         ldh_write(a, 0x40u, 0x11u); /* LCDC: off */
     if (r->body == BODY_WAKE)
@@ -207,6 +274,10 @@ static void make(as *a, const speed_rom *r)
     db2(a, 0x20u, 0xFAu);    /* JR NZ,-6 */
     db(a, 0xAFu);            /* XOR A */
     db2(a, 0xE0u, 0x40u);    /* LDH (LCDC),A: the LCD off */
+    if (r->ds != 0u) {
+        ldh_write(a, 0x4Du, 0x01u); /* KEY1 and STOP: double speed */
+        db2(a, 0x10u, 0x00u);
+    }
     /* WRAM: L | $C0. LD HL,$C100; LD A,L; OR $C0; NOP; LD (HL+),A;
      * LD A,H; CP $C2; JR NZ,-10. */
     db16(a, 0x21u, 0xC100u);
