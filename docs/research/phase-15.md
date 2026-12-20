@@ -2780,7 +2780,7 @@ T-cycles of the APU would show, and it is noted there.
 the surviving mutant. **For step 17:** `NR10`'s double-speed landing.
 
 **Budgets after the step:** `write_land.c` and its header 243 of 400;
-the PPU 2,720 of 4,000; the bus 835 of 1,000; the rest unchanged.
+the PPU 2,723 of 4,000; the bus 835 of 1,000; the rest unchanged.
 Hacks: 5.
 
 ## The notes' topics, one by one
