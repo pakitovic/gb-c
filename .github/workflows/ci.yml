@@ -246,7 +246,16 @@
 # their three presets; its tests dealt again with the new list come to
 # between 10,553 and 11,154 s a shard, a simulation that deals them as
 # one list. A weight is one run's seconds, and a test's time moves with
-# what runs beside it, so the list only needs to be roughly right.
+# what runs beside it, so the list only needs to be roughly right. Roughly
+# right on one target is not right on another, though: AddressSanitizer
+# under QEMU slows some tests more than others, and on a push to main
+# (run 50665435377, 80c06ea) ARM's six shards held between 7,205 and
+# 12,816 s of tests by the s390x list, and the second was cut at 60
+# minutes on both attempts (issue 282). ARM's jobs therefore deal by
+# weights of their own, taken on arm32-asan-ubsan, its ROM preset
+# (matrix.test_weights, .github/ci-test-weights-arm32.txt), which put the
+# same tests at 8,333-8,597 s a shard; s390x and PowerPC keep the list
+# above.
 #
 # The SDL3 player (src/frontends/sdl3/sdl/, the executable gb-c) is built
 # in every preset of the native jobs, Linux, macOS and Windows
@@ -622,7 +631,9 @@ jobs:
       # sameboy_shards, its share of the comparisons; require_sameboy, to
       # fail without SameBoy;
       # build_only, the presets that are built but run no tests; shard of
-      # shards, its share of the tests; rom_preset, the one cross preset
+      # shards, its share of the tests, and test_weights, the weights that
+      # deal it where they are not .github/ci-test-weights.txt (see the
+      # header); rom_preset, the one cross preset
       # that runs the ROM tests; sdl3, to build the player, and sdl3_cache,
       # the name of its SDL cache where it is not the compiler's shared
       # one; and informative_on_prs.
@@ -932,7 +943,8 @@ jobs:
                 return
               fi
               run_share "${{ matrix.shard }}" "${{ matrix.shards }}" \
-                .github/ci-test-weights.txt "$@"
+                "${{ matrix.test_weights || '.github/ci-test-weights.txt' }}" \
+                "$@"
             }
             run_share() {
               k=$1 n=$2 weights=$3
