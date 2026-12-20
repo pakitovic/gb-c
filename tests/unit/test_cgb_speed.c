@@ -296,10 +296,10 @@ static void test_cpu_clocked_units(gbt_ctx *t)
 }
 
 /* What each of the bus's paths takes a T-cycle for (bus.c: run_stretch,
- * gb_bus_run_owed, gb_bus_run_now, m_cycle_rest; ppu.c: dma_sync): in
- * double speed the PPU runs a dot per T-cycle whatever the instruction, a
- * write to one of its registers that lands inside its M-cycle included,
- * with an OAM DMA running and in mode 3, where the PPU catches the DMA up. */
+ * run_owed, run_now, m_cycle_rest; ppu.c: dma_sync): in double speed
+ * the PPU runs a dot per T-cycle whatever the instruction, a write to
+ * one of its registers that lands inside its M-cycle included, with an
+ * OAM DMA running and in mode 3, where the PPU catches the DMA up. */
 static void test_dots_per_t_cycle(gbt_ctx *t)
 {
     /* LD A,$C1; LDH (DMA),A; then LDH (SCX),A; LD (HL),A; LDH A,(STAT);

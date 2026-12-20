@@ -339,8 +339,8 @@ one per speed (`sm83_cpu.c:31-54`, `:113-317`; read):
 
 SameBoy's own notes on them: "TODO: Verify for CGB ≤ C for BG_EN and
 OBJ_EN", "This condition is different from single speed mode. Why? What
-about odd modes?" (`:285-289`). gb-c lands writes in `land_write()`
-(`src/core/bus.c:568`), by the model, with no table (`phase-12.md`, D13).
+about odd modes?" (`:285-289`). gb-c lands writes in `gb_land_write()`
+(`src/core/write_land.c`; in `bus.c` until step 13), by the model, with no table (`phase-12.md`, D13).
 
 ### M10. OAM DMA on a CGB, and HDMA
 
@@ -2571,11 +2571,26 @@ header, with a strict row of 400 lines (maintainer's decision,
 2026-12-20). It is a refactor with no change of behaviour: the code moves
 as it was, `land_write()` becomes `gb_land_write()`, and the bus exports
 the three steps the map runs the M-cycle with, `gb_bus_run_owed()`,
-`gb_bus_run_now()` and `gb_bus_cpu_write()` (`bus.h`); the M-cycle
-around the write (`m_cycle_rest()`) and the dispatch's push stay in the
-bus. Step 13 adds SameBoy's `cgb_double_conflict_map` there.
+`gb_bus_run_now()` and `gb_bus_cpu_write()` (`bus.h`): one-line
+wrappers around `run_owed()`, `run_now()` and `cpu_write()`, which stay
+`static` and keep their names, so the notes above that name them still
+hold. The M-cycle around the write (`m_cycle_rest()`) and the dispatch's
+push stay in the bus. Step 13 adds SameBoy's `cgb_double_conflict_map`
+there.
 
-**Budgets after the move:** the bus 813 of 1,000; `write_land.c` and
+**Speed.** The review of the move measured `gb-link-bench`, one DMG-B
+core, a frame a call, 1,200 frames: with GCC 13 at `-O3` a loop of
+register writes ran at 19.8-19.9x against `main`'s 20.8-21.1x, and a
+loop with no writes at 24.1-24.5x against 25.5-26.1x, about 5% slower;
+with Clang 18 at `-O3` the loss is under 1%. Most of it came from the
+bus's own `run_owed()` and `run_now()` losing `static`, which changed
+how GCC inlines the rest of `bus.c`; the wrappers keep them `static`
+and recover about a third of the loss on the loop with no writes
+(24.6-24.9x). The rest, a call into another translation unit, is
+accepted; link-time optimization is left for phase 24's performance
+work. D26 is read on the maintainer's Mac, with Apple Clang.
+
+**Budgets after the move:** the bus 830 of 1,000; `write_land.c` and
 `write_land.h` 220 of 400; every other row unchanged.
 
 ## The notes' topics, one by one

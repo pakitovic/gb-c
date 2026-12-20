@@ -177,11 +177,11 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
  * 160 bytes of OAM, reads $00 when not blocked (Pan Docs, "FEA0-FEFF
  * range"; SameBoy GB_read_oam, memory.c:502, DMG-B). An OAM DMA reads
  * $FF over the whole range too (dma.c). The OAM corruption a read
- * triggers is cpu_read()'s; a write's is gb_bus_cpu_write()'s. The
- * CGB-E has no RAM past OAM either: the range reads its address's high
- * nibble twice (GB_read_oam, memory.c:508-511; docs/research/phase-15.md,
- * M3). On a CGB only the read lock blocks a read (memory.c:548). The
- * CGB-D's and older models' RAM there is steps 16 to 18's. */
+ * triggers is cpu_read()'s; a write's is cpu_write()'s. The CGB-E has no
+ * RAM past OAM either: the range reads its address's high nibble twice
+ * (GB_read_oam, memory.c:508-511; docs/research/phase-15.md, M3). On a
+ * CGB only the read lock blocks a read (memory.c:548). The CGB-D's and
+ * older models' RAM there is steps 16 to 18's. */
 static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
 {
     uint8_t low = (uint8_t)addr;
@@ -402,7 +402,7 @@ static void run_stretch(gb_core_t *gb, unsigned ticks)
  * M-cycle by M-cycle, so the PPU sees the DMA after each, as SameBoy's
  * does. The owed ticks end on an M-cycle boundary (m_cycle_rest), so the
  * next boundary is ppu_owed modulo an M-cycle's ticks away. */
-void gb_bus_run_owed(gb_core_t *gb, unsigned early)
+static void run_owed(gb_core_t *gb, unsigned early)
 {
     const unsigned m_cycle_ticks = 4u * GB_TICKS_PER_T(gb);
     unsigned left;
@@ -430,7 +430,7 @@ void gb_bus_run_owed(gb_core_t *gb, unsigned early)
 
 void gb_bus_sync(gb_core_t *gb)
 {
-    gb_bus_run_owed(gb, 0u);
+    run_owed(gb, 0u);
 }
 
 /* Whether the OAM DMA runs the T-cycles of this M-cycle (m_cycle_rest). */
@@ -459,15 +459,14 @@ static void owe(gb_core_t *gb, unsigned cycles)
 }
 
 /* T-cycles run at once, in the M-cycle under way, after a sync. */
-void gb_bus_run_now(gb_core_t *gb, unsigned cycles)
+static void run_now(gb_core_t *gb, unsigned cycles)
 {
     owe(gb, cycles);
-    gb_bus_run_owed(gb, 0u);
+    run_owed(gb, 0u);
 }
 
 /* The rest of the system after one M-cycle (D4), of which the PPU and the
- * DMA have already run `done` T-cycles (gb_bus_run_now): the rest is owed
- * to them.
+ * DMA have already run `done` T-cycles (run_now): the rest is owed to them.
  *
  * The OAM DMA does not run while the CPU is halted (SameBoy GB_dma_run
  * returns when halted or stopped, memory.c:1882, and GB_advance_cycles
@@ -505,7 +504,7 @@ void gb_bus_stall(gb_core_t *gb, unsigned cycles)
     owe(gb, cycles);
     for (; h->stall >= 4u; h->stall = (uint8_t)(h->stall - 4u))
         gb_timer_m_cycle(gb);
-    gb_bus_run_owed(gb, 4u);
+    run_owed(gb, 4u);
 }
 
 /* $FE00-$FEFF, where a CPU access or an IDU cycle in mode 2 triggers the
@@ -557,7 +556,7 @@ static uint8_t cpu_read(gb_core_t *gb, uint16_t addr)
     return value;
 }
 
-void gb_bus_cpu_write(gb_core_t *gb, uint16_t addr, uint8_t value)
+static void cpu_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 {
     /* Before any lock or conflict (memory.c:1828). */
     gb_ext_bus_drive(gb, addr, value, gb->ticks);
@@ -580,6 +579,24 @@ void gb_bus_cpu_write(gb_core_t *gb, uint16_t addr, uint8_t value)
     }
     if (gb_dma_cpu_write(gb, &addr, value))
         gb_bus_write(gb, addr, value);
+}
+
+/* The bus's side of a write that lands inside its M-cycle (bus.h,
+ * write_land.c). Wrappers, so that the bus's own paths keep calls GCC
+ * inlines (review of PR #281, S1). */
+void gb_bus_run_owed(gb_core_t *gb, unsigned early)
+{
+    run_owed(gb, early);
+}
+
+void gb_bus_run_now(gb_core_t *gb, unsigned cycles)
+{
+    run_now(gb, cycles);
+}
+
+void gb_bus_cpu_write(gb_core_t *gb, uint16_t addr, uint8_t value)
+{
+    cpu_write(gb, addr, value);
 }
 
 static void write_m_cycle(gb_core_t *gb, uint16_t addr, uint8_t value)
@@ -632,7 +649,7 @@ uint8_t gb_cpu_cycle_halted(gb_cpu *cpu)
     unsigned at = gb_is_cgb(gb) ? 0u : 2u;
 
     gb_bus_sync(gb);
-    gb_bus_run_now(gb, at);
+    run_now(gb, at);
     flags = gb->iflag;
     m_cycle_rest(gb, at);
     return flags;
@@ -711,7 +728,7 @@ uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
     pending = (unsigned)enabled & sampled & 0x1Fu;
     pending &= ~pending + 1u; /* the lowest bit */
     gb_bus_sync(gb);
-    gb_bus_run_now(gb, 2u - done);
+    run_now(gb, 2u - done);
     gb->iflag = (uint8_t)(gb->iflag & ~pending & 0x1Fu);
     m_cycle_rest(gb, 2u);
     return (uint8_t)pending;
