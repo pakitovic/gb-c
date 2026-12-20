@@ -1135,8 +1135,10 @@ static void trigger_square(gb_core_t *gb, unsigned ch, uint8_t value,
 /* CH1's trigger, the sweep's part (1995-2020): the shadow period and the
  * last addend clear; with a shift the trigger runs a calculation and its
  * overflow check (Pan Docs, "Frequency Sweep"), 2 1 MiHz steps away (3
- * with lf_div 0) and one more from off; the trigger's hold keeps the
- * next tick's addend for 2 - lf_div APU cycles. */
+ * with lf_div 0, never on the CGB-D and E) and one more from off; the
+ * trigger's hold keeps the next tick's addend for 2 - lf_div APU cycles,
+ * and 2 more on every CGB but the CGB-D (2019), which step 16 takes out
+ * (SameSuite channel_1_sweep_restart_2). */
 static void trigger_sweep(gb_core_t *gb, int was_active)
 {
     gb_apu *apu = &gb->apu;
@@ -1556,7 +1558,7 @@ static void nr43_glitch(gb_core_t *gb, uint8_t value)
          * its rising edge steps the LFSR with the feedback of the instant.
          * SameBoy's maps of what some pairs of shifts do to the LFSR
          * beside that, and its high pulse with the new bit 7 set, are
-         * tables of one console's results and stay out (D18). */
+         * tables of one console's results: H3, behind GB_HACKS (D18). */
         int pulse = old_bit == new_bit && new_bit != glitch_bit;
 #ifdef GB_HACKS
         if (pulse && (value & 0x80u)) {

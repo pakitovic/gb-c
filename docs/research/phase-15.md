@@ -2201,8 +2201,9 @@ goes through the glitch once, not through `$FF` (555-569).
 **The sweep.** On the CGB-D and E `NR10`'s overflow check adds the old
 negate bit, where a DMG adds 1 (1857-1866); the write during a
 calculation only reloads the shift (1271-1289); the trigger's calculation
-is 2 steps away, never 3, and the trigger's hold is 2 cycles longer on
-any CGB (1995-2020).
+is 2 steps away, never 3 (1995-2020), and the trigger's hold is 2 cycles
+longer on every CGB but the CGB-D (2019), an exception step 16 takes out
+of `gb_is_cgb()` there (SameSuite `channel_1_sweep_restart_2`).
 
 **CH3.** A CGB's CPU reaches wave RAM at any time, at the byte CH3 is
 playing (1209-1218, 1790-1796); a retrigger corrupts nothing
@@ -2268,6 +2269,16 @@ CGB-0 to D get the E's rules until steps 16 to 18.
    does. Kind (a) on a DMG, whose read meets `$FF` either way.
 3. SameBoy keeps the two bits H3 reads on every model; gb-c on a CGB
    only. Kind (a): nothing else reads them.
+4. The third M-cycle of an interrupt's dispatch. gb-c's CPU puts `SP`
+   on the address bus there, as GBCTR describes the cycle, and a
+   stopped CH3 reads wave RAM by it; SameBoy's `cycle_no_access` leaves
+   its `address_bus` at `PC` (`sm83_cpu.c:1665-1681`). Observable only
+   by a CGB's CH3 stopped by its length with the DAC on that reads in
+   that M-cycle and is then retriggered; no test reaches it. Not
+   internal to SameBoy, and towards GBCTR's account, not away from the
+   hardware as far as is known: for the closing review to decide
+   (review of PR #277, B1). The other cycles of the dispatch, the `PCL`
+   push among them, drive the bus as SameBoy's do.
 
 **Tests.** `tests/unit/test_cgb_apu.c`, 15 cases, one for each mechanism
 above, the DMG-B beside the CGB-E where the two differ; each model test
@@ -2303,9 +2314,9 @@ SameBoy's on them too, so the difference is the boot ROM's time, and
 the closing's run with no boot ROM reads them again (step 1, third
 part). `apu/ch4` is held out (D25).
 
-**Budgets after the step:** the APU 1,959 of 2,500; the bus 996 of
+**Budgets after the step:** the APU 1,961 of 2,500; the bus 997 of
 1,000; the timer 289 of 500; `state_cgb.c` and `state.h` 240 of 300;
-`state.c` 595 of 600, unchanged. The bus has 4 lines left: step 12
+`state.c` 595 of 600, unchanged. The bus has 3 lines left: step 12
 starts with the review of its design (step 10's note).
 
 ## The notes' topics, one by one

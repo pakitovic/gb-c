@@ -889,6 +889,7 @@ uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
     unsigned pending;
     uint8_t sampled;
 
+    gb_apu_address(gb, addr);
     if (addr == 0xFF0Fu) {
         gb_bus_sync(gb);
         sampled = gb->iflag;

@@ -245,6 +245,15 @@ static void test_wave_follows_address_bus(gbt_ctx *t)
         gb_apu_run(c->gb);
         GBT_CHECK(t, c->gb->apu.wave.buffer == byte[i]);
     }
+    /* An interrupt's dispatch ends on the push of PCL at SP - 2, here
+     * $FFFC (sm83_cpu.c:1665-1681). */
+    c->gb->cpu.ime = 1u;
+    c->gb->ie = 0x01u;
+    c->gb->iflag = 0x01u;
+    gb_step(c->gb);
+    gb_apu_run(c->gb);
+    GBT_CHECK(t, c->gb->cpu.pc == 0x0040u);
+    GBT_CHECK(t, c->gb->apu.wave.buffer == 0xCCu);
     /* the DAC off ends it */
     wr(c, NR30, 0x00u);
     steps(c, 1u); /* a read left for the next run still lands */
@@ -383,11 +392,21 @@ static void test_trigger_phantom_step(gbt_ctx *t)
     wr(c, NR14, 0x87u);
     wr(c, NR14, 0x87u);
     GBT_CHECK(t, sq->index == 1u);
-    /* Not when the last run ended on a step. */
+    /* Not when the last run ended on a step (1960): the period write
+     * then reloads the count, 2 * ($7FF - $3FF) + 1, which less 1 and
+     * the 3 cycles of wait left, halved, is under $400. */
+    wr(c, NR13, 0xFFu);
     sq->just_reloaded = 1u;
     wr(c, NR14, 0x83u);
-    GBT_CHECK(t, sq->index == 1u);
+    GBT_CHECK(t, sq->index == 1u && sq->countdown == 0x400u * 2u + 3u);
     sq->just_reloaded = 0u;
+    wr(c, NR13, 0x00u);
+    /* From on the count is taken 1 less (1960): at $800 past the wait
+     * it steps, and from off, as it is, it would not. */
+    sq->countdown = (uint16_t)(0x800u + sq->delay);
+    wr(c, NR14, 0x83u);
+    GBT_CHECK(t, sq->index == 2u);
+    sq->index = 1u;
     /* From off: the DAC off and on, then a trigger. */
     wr(c, NR14, 0x87u);
     wr(c, NR12, 0x00u);
@@ -719,6 +738,18 @@ static void test_nr43(gbt_ctx *t)
     b->gb->apu.noise.just_reloaded = 1u;
     wr(b, NR43, 0x10u);
     GBT_CHECK(t, b->gb->apu.noise.lfsr == 0x4000u);
+    bench_free(b);
+    /* H3: with the new bit 7 set a low pulse from shift 5 to 8 steps
+     * the LFSR and clears bit 13 when bits 14, 12 and 0 are clear
+     * (1668-1750); with no hacks it only steps */
+    b = noise_at(0x50u, 0x2000u);
+    b->gb->apu.noise.lfsr = 0x4001u;
+    wr(b, NR43, 0x80u);
+#ifdef GB_HACKS
+    GBT_CHECK(t, b->gb->apu.noise.lfsr == 0x0000u);
+#else
+    GBT_CHECK(t, b->gb->apu.noise.lfsr == 0x2000u);
+#endif
     bench_free(b);
     /* the count before is not ORed in from the CGB-D on (1470-1472) */
     b = noise_at(0x00u, 0x0002u);
