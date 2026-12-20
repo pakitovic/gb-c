@@ -71,6 +71,12 @@ limit = 1000
 files = ["src/core/bus.c", "src/core/bus.h"]
 
 [[row]]
+name = "Write landing (the conflict maps)"
+limit = 400
+files = ["src/core/write_land.c", "src/core/write_land.h"]
+source = "maintainer's decision, 2026-12-20 (out of bus.c)"
+
+[[row]]
 name = "OAM corruption bug"
 limit = 400
 files = ["src/core/oam_bug.c", "src/core/oam_bug.h"]

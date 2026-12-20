@@ -39,3 +39,4 @@ GB_CORE_SOURCES += serial.c
 GB_CORE_SOURCES += state.c
 GB_CORE_SOURCES += state_cgb.c
 GB_CORE_SOURCES += timer.c
+GB_CORE_SOURCES += write_land.c

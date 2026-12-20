@@ -144,7 +144,7 @@ Closed. Scope, deliverables and gate: `docs/ROADMAP-closed.md`, phase 14.
 - [ ] The player: the headless mode's frame and audio hashes match `gb-romtest`'s on CGB ROMs; unit tests of the colour curves against SameBoy's; the CGB models, "Automatic", the colour correction and the borrowed border on a CGB checked on the maintainer's machine against the addendum's checklist.
 - [ ] Dossier review done, with every difference from SameBoy noted in it, each with its kind, decided one at a time by the maintainer; difference 9 of phase 14 among them.
 - [ ] **Held-out** tests run at the end (D25): `cgb-acid-hell`; wilbertpol's `-C` tests; three docboy families, `apu/ch4`, `double_speed/hdma` and `double_speed/timers`, chosen by the maintainer after the first run on SameBoy; Prehistorik Man in compatibility mode, Demotronic and one video of each GBVideoPlayer compared with SameBoy's CGB-E on the picture (local, `skipped` in CI); the state round trip on a ROM outside the gate's list. Failures are analysed by mechanism; debugged tests become normal gate tests.
-- [ ] `cgb.c` within its 400 lines and `state_cgb.c` within its row, the CPU, PPU, APU, timer, DMA, bus, serial port and `state.c` within theirs, and the SDL3 player's size reported against its indicative 7,000 (`AGENTS.md`).
+- [ ] `cgb.c` within its 400 lines, `write_land.c` within its 400 and `state_cgb.c` within its row, the CPU, PPU, APU, timer, DMA, bus, serial port and `state.c` within theirs, and the SDL3 player's size reported against its indicative 7,000 (`AGENTS.md`).
 
 ---
 

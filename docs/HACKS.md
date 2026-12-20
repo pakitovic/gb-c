@@ -50,7 +50,7 @@ Copy this block for each new hack, newest last.
 ### H1. LCDC.1 cleared one clock early during an object fetch or at pixel 0
 
 - **Where:** `src/core/ppu.c:gb_ppu_obj_clear_lands_early`, used by
-  `src/core/bus.c:land_write` (both carry a `HACK:` comment).
+  `src/core/write_land.c:gb_land_write` (both carry a `HACK:` comment).
 - **Motivating test:** Mealybug `m3_lcdc_obj_en_change` and
   `m3_lcdc_obj_en_change_variant`, phase 4 held-out tests moved to the gate
   by the maintainer's decision so that this could be modelled.
@@ -114,7 +114,7 @@ Copy this block for each new hack, newest last.
 ### H2. A DMG STAT write leaves the mode 2 select clear at the HBlank to OAM edge
 
 - **Where:** `src/core/ppu.c:gb_ppu_stat_write_conflict`, used by
-  `src/core/bus.c:land_write` (both carry a `HACK:` comment).
+  `src/core/write_land.c:gb_land_write` (both carry a `HACK:` comment).
 - **Motivating test:** `sameboy_frames_f1_race` (F-1 Race, a local
   commercial ROM of the phase 7 gate), which differed from SameBoy at
   frame 914 with its script and at frame 1,459 with no input.

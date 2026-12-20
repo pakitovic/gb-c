@@ -996,9 +996,9 @@ static void object_fetch_abort(gb_core_t *gb, uint8_t value)
 
 #ifdef GB_HACKS
 /* HACK: a DMG LCDC write lands in two steps, 2 clocks and 1 clock before
- * its M-cycle (bus.c, land_write); clearing LCDC.1 lands with the first
- * one, not the second, while an object is being fetched or when the
- * pixel about to leave is pixel 0. SameBoy ea667ad7 GB_CONFLICT_DMG_LCDC
+ * its M-cycle (write_land.c, gb_land_write); clearing LCDC.1 lands with
+ * the first one, not the second, while an object is being fetched or when
+ * the pixel about to leave is pixel 0. SameBoy ea667ad7 GB_CONFLICT_DMG_LCDC
  * (sm83_cpu.c:218-235), which it calls "Hacks ahead": LCDC.1 is read both
  * by the object fetch and by the pixel leaving the FIFO, "and both behave
  * differently when it comes to access conflicts"; no mechanism is known.
@@ -1013,12 +1013,13 @@ int gb_ppu_obj_clear_lands_early(const gb_core_t *gb)
            || object_fetching(&gb->ppu);
 }
 
-/* HACK: a DMG STAT write is $FF for one clock and then the value (bus.c,
- * land_write; Pan Docs, "Spurious STAT interrupts"). In the dot where a
- * visible line's LY has changed and STAT still reads mode 0, the mode 2
- * condition is already evaluated (DOT_LY); there, with the mode 0 select
- * set and the mode 2 select clear, that clock leaves the mode 2 select
- * clear, so the line, dropped by the mode 2 condition, does not rise.
+/* HACK: a DMG STAT write is $FF for one clock and then the value
+ * (write_land.c, gb_land_write; Pan Docs, "Spurious STAT interrupts"). In
+ * the dot where a visible line's LY has changed and STAT still reads mode
+ * 0, the mode 2 condition is already evaluated (DOT_LY); there, with the
+ * mode 0 select set and the mode 2 select clear, that clock leaves the
+ * mode 2 select clear, so the line, dropped by the mode 2 condition, does
+ * not rise.
  * SameBoy ea667ad7 GB_CONFLICT_STAT_DMG (sm83_cpu.c:153-159) writes ~$20
  * at display_state 7 when STAT & $28 is $08: "The OAM interrupt seems to
  * be blocked by HBlank interrupts in that case, despite the timing not
@@ -2292,10 +2293,10 @@ uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
  * Clearing LCDC.5 while the window is being fetched turns off the one-pixel
  * push for the rest of the line (sm83_cpu.c:241-243). SameBoy reads the
  * fetcher there after the whole value lands; here the clear arrives with
- * LCDC's first step on every model but the MGB (bus.c, land_write), so
- * the fetcher is read a clock earlier (phase-12.md, D25). Clearing LCDC.1
- * aborts an object fetch (object_fetch_abort), and every LCDC write
- * schedules a WY check (memory.c:1560). */
+ * LCDC's first step on every model but the MGB (write_land.c,
+ * gb_land_write), so the fetcher is read a clock earlier (phase-12.md,
+ * D25). Clearing LCDC.1 aborts an object fetch (object_fetch_abort), and
+ * every LCDC write schedules a WY check (memory.c:1560). */
 static void write_lcdc(gb_core_t *gb, uint8_t value)
 {
     gb_ppu *p = &gb->ppu;
@@ -2341,9 +2342,9 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
     p->ly_cmp_valid = 1u;
     p->object_count = 0u;
     /* The SGB's LCDC write puts the old value back for an instant
-     * (bus.c, land_write; sm83_cpu.c:248-259), so in SameBoy a write
-     * that turns the LCD off turns it on once more on the way, and that
-     * ends a frame as turning it on does. */
+     * (write_land.c, gb_land_write; sm83_cpu.c:248-259), so in SameBoy a
+     * write that turns the LCD off turns it on once more on the way, and
+     * that ends a frame as turning it on does. */
     if (!(value & LCDC_ON) && is_sgb(gb)
         && p->clocks_since_vblank > 10u * LINE_DOTS)
         end_frame(gb, 1);
