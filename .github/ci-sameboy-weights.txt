@@ -13,7 +13,10 @@
 # s there and 4,308 on GCC's runner); the list only ranks the tests and
 # sizes them against each other, so it needs to be roughly right. A test
 # missing from it is dealt blind to its cost: take it again when a phase
-# registers comparisons of minutes. Sorted by weight.
+# registers comparisons of minutes. The double speed sweeps of phase 15,
+# step 13 (sameboy_frames_ds-*, sameboy_compare_ds-*) are estimates: 4.6
+# times their seconds in a debug build without sanitizers, the ratio the
+# single-speed sweeps have. Sorted by weight.
 sameboy_compare_cpu_instrs@sgb 761
 sameboy_compare_cpu_instrs 760
 sameboy_frames_objects-lcdc1-p27@sgb2 108
@@ -127,6 +130,49 @@ sameboy_frames_objects-bgp 78
 sameboy_frames_window-wx0-3 78
 sameboy_compare_blargg_oam_bug_5-timing_bug@mgb 76
 sameboy_frames_palette-bgp-2 76
+sameboy_frames_ds-window-sweep-8@cgb-e 76
+sameboy_frames_ds-window-sweep-9@cgb-e 76
+sameboy_frames_ds-window-lcdc5-1@cgb-e 76
+sameboy_frames_ds-window-lcdc5-2@cgb-e 76
+sameboy_frames_ds-window-lcdc5-3@cgb-e 76
+sameboy_frames_ds-window-lcdc5-4@cgb-e 76
+sameboy_frames_ds-window-lcdc5-5@cgb-e 76
+sameboy_frames_ds-window-lcdc5-6@cgb-e 76
+sameboy_frames_ds-window-wx-1@cgb-e 76
+sameboy_frames_ds-window-wx-2@cgb-e 76
+sameboy_frames_ds-window-wx-3@cgb-e 76
+sameboy_frames_ds-window-wx-4@cgb-e 76
+sameboy_frames_ds-window-wy-1@cgb-e 76
+sameboy_frames_ds-window-wy-2@cgb-e 76
+sameboy_frames_ds-window-wy-3@cgb-e 76
+sameboy_frames_ds-window-wx-conflict-1@cgb-e 76
+sameboy_frames_ds-window-wx-conflict-2@cgb-e 76
+sameboy_frames_ds-window-wx0-1@cgb-e 76
+sameboy_frames_ds-window-wx0-2@cgb-e 76
+sameboy_frames_ds-window-wx0-3@cgb-e 76
+sameboy_frames_ds-window-wx-static@cgb-e 76
+sameboy_frames_ds-window-wx0-static@cgb-e 76
+sameboy_frames_ds-objects-lcdc0-1@cgb-e 76
+sameboy_frames_ds-objects-lcdc0-2@cgb-e 76
+sameboy_frames_ds-objects-lcdc0-3@cgb-e 76
+sameboy_frames_ds-objects-scy@cgb-e 76
+sameboy_frames_ds-objects-tall@cgb-e 76
+sameboy_frames_ds-objects-window-1@cgb-e 76
+sameboy_frames_ds-objects-window-2@cgb-e 76
+sameboy_frames_ds-objects-window-lcdc5@cgb-e 76
+sameboy_frames_ds-objects-window-wx@cgb-e 76
+sameboy_frames_ds-objects-obp1@cgb-e 76
+sameboy_frames_ds-objects-lcdc1-1@cgb-e 76
+sameboy_frames_ds-objects-lcdc1-2@cgb-e 76
+sameboy_frames_ds-objects-lcdc1-3@cgb-e 76
+sameboy_frames_ds-objects-lcdc1-e14@cgb-e 76
+sameboy_frames_ds-objects-lcdc1-e17@cgb-e 76
+sameboy_frames_ds-objects-lcdc1-p21@cgb-e 76
+sameboy_frames_ds-objects-lcdc1-p25@cgb-e 76
+sameboy_frames_ds-objects-lcdc2@cgb-e 76
+sameboy_frames_ds-objects-lcdc3@cgb-e 76
+sameboy_frames_ds-objects-lcdc4@cgb-e 76
+sameboy_frames_ds-objects-lcdc6@cgb-e 76
 sameboy_compare_blargg_oam_bug_3-non_causes 75
 sameboy_compare_blargg_oam_bug_6-timing_no_bug@mgb 74
 sameboy_compare_blargg_oam_bug_2-causes 73
@@ -199,6 +245,7 @@ sameboy_frames_window-sweep-8 67
 sameboy_frames_window-wx-4 67
 sameboy_frames_window-wx0-1@mgb 67
 sameboy_frames_window-wx0-3@mgb 67
+sameboy_compare_ds-stat-write@cgb-e 67
 sameboy_frames_objects-lcdc1-e14@cgb-e 66
 sameboy_frames_objects-lcdc1-e15 66
 sameboy_frames_objects-lcdc1-e16@sgb2 66
@@ -220,6 +267,7 @@ sameboy_frames_objects-lcdc0-2@sgb 63
 sameboy_frames_objects-lcdc1-2@sgb2 63
 sameboy_frames_objects-scy@sgb 63
 sameboy_frames_window-wx-conflict-2@sgb2 63
+sameboy_compare_ds-lyc-write@cgb-e 63
 sameboy_audio_blargg_dmg_sound_03@mgb 62
 sameboy_compare_blargg_oam_bug_5-timing_bug 62
 sameboy_frames_objects-lcdc0-1@sgb 62
@@ -299,6 +347,7 @@ sameboy_frames_objects-lcdc1-2@cgb-e 52
 sameboy_frames_objects-lcdc1-p28 52
 sameboy_frames_objects-lcdc1-p29 52
 sameboy_frames_window-wx-1@mgb 52
+sameboy_compare_ds-if-write@cgb-e 52
 sameboy_frames_objects-lcdc1-e19@cgb-e 51
 sameboy_frames_objects-lcdc1-p26 51
 sameboy_frames_objects-lcdc1-p27 51

@@ -3009,8 +3009,8 @@ static void test_cgb_held_clash_keeps_the_ppu_bank(gbt_ctx *t)
  * memory.c:307-336, display_state 22): an address with bit 12 set reads
  * the fetcher's last map entry, one without its last tile data address
  * in the CPU's bank, unless that has bit 12 set, when the CGB-E gives the
- * bus's last byte and latches the new one. Any other dot, or a DMG,
- * reads the address. */
+ * bus's last byte and latches the new one. Any other dot, double speed,
+ * or a DMG, reads the address. */
 static void test_cgb_vram_read_after_mode_3(gbt_ctx *t)
 {
     bench *b = bench_new_model(GB_MODEL_CGB_E);
@@ -3040,6 +3040,12 @@ static void test_cgb_vram_read_after_mode_3(gbt_ctx *t)
     p->dot = 201u;
     GBT_CHECK(t, gb_ppu_vram_bus_read(b->gb, 0x9050u) == 0x44u);
     GBT_CHECK(t, p->vram_bus == 0x44u);
+    /* nor in double speed (memory.c:316, `else if (!gb->cgb_double_speed)`) */
+    p->dot = 200u;
+    b->gb->cgb.double_speed = 1u;
+    GBT_CHECK(t, gb_ppu_vram_bus_read(b->gb, 0x9050u) == 0x44u);
+    GBT_CHECK(t, gb_ppu_vram_bus_read(b->gb, 0x8050u) == 0x33u);
+    b->gb->cgb.double_speed = 0u;
     bench_free(b);
 
     b = bench_new();

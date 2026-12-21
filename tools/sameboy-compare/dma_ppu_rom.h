@@ -19,7 +19,7 @@
 
 /* The number of these ROMs, and the name of the i-th (i < the count),
  * which --synthetic takes. */
-#define GBSC_DMA_PPU_ROM_COUNT 8u
+#define GBSC_DMA_PPU_ROM_COUNT 12u
 const char *gbsc_dma_ppu_rom_name(unsigned i);
 
 /* Writes the named ROM into rom (GBSC_ROM_SIZE bytes). Returns 0, or -1

@@ -254,6 +254,73 @@ static void test_vram_reads_after_mode_3(gbt_ctx *t)
     bench_free(b);
 }
 
+/* The scan's state after a transfer from WRAM, started `k` M-cycles
+ * into the second line, has run 156 M-cycles and then six pairs of
+ * M-cycles, each a read of HRAM and, with `quiet`, an M-cycle with no
+ * access, else a second read: the objects selected, in a checksum. */
+static unsigned scan_after(unsigned k, int ds, int quiet)
+{
+    bench *b = bench_new();
+    gb_ppu *p = &b->gb->ppu;
+    unsigned i, sum;
+
+    for (i = 0; i < 40u; i++) {
+        gb_bus_write(b->gb, (uint16_t)(0xC000u + 4u * i),
+                     (uint8_t)(16u + (i & 7u)));
+        gb_bus_write(b->gb, (uint16_t)(0xC001u + 4u * i),
+                     (uint8_t)(8u + 4u * i));
+        b->gb->oam[4u * i] = (uint8_t)(16u + (i & 7u));
+        b->gb->oam[4u * i + 1u] = (uint8_t)(8u + 4u * i);
+    }
+    b->gb->cgb.double_speed = (uint8_t)ds;
+    wr(b, 0xFF40u, 0x97u); /* 16 lines tall: every object, lines 7-15 */
+    for (i = 0; i < (ds ? 228u : 114u) + k; i++)
+        rd(b, 0xFF90u);
+    start(b, 0xC0u);
+    for (i = 0; i < 156u; i++)
+        rd(b, 0xFF90u);
+    for (i = 0; i < 6u; i++) {
+        rd(b, 0xFF90u);
+        if (quiet)
+            idle(b, 1u);
+        else
+            rd(b, 0xFF90u);
+    }
+    gb_bus_sync(b->gb);
+    sum = p->scan_index + 41u * p->object_count;
+    for (i = 0; i < p->object_count; i++)
+        sum = sum * 31u + p->object_index[i] + 7u * p->object_x[i];
+    bench_free(b);
+    return sum;
+}
+
+/* The transfer copies a byte every M-cycle whatever the CPU does in it
+ * (Pan Docs, "OAM DMA Transfer": 160 M-cycles, one byte each), so the
+ * scan sees it end at the same entry after an M-cycle with no access as
+ * after one with an access: the bus runs the time it owes M-cycle by
+ * M-cycle while a transfer is active (bus.c, run_owed). SameBoy runs an
+ * M-cycle with no access together with the next access's, its PPU
+ * first (cycle_no_access, sm83_cpu.c:104-107; GB_advance_cycles,
+ * timing.c:555-558), and its scan then sees the transfer one M-cycle
+ * late: its bookkeeping, noted in docs/research/phase-15.md, "Step 13 as
+ * built". At either speed, the transfer started at every M-cycle of a
+ * line. */
+static void test_scan_sees_each_m_cycle(gbt_ctx *t)
+{
+    unsigned ds, k, same = 0u, told = 0u;
+
+    for (ds = 0; ds < 2u; ds++) {
+        for (k = 0; k < (ds ? 228u : 114u); k++) {
+            unsigned quiet = scan_after(k, (int)ds, 1);
+
+            same += quiet == scan_after(k, (int)ds, 0) ? 1u : 0u;
+            told += quiet != scan_after(k + 1u, (int)ds, 0) ? 1u : 0u;
+        }
+    }
+    GBT_CHECK(t, same == 114u + 228u);
+    GBT_CHECK(t, told >= 60u); /* the checksum tells a start from the next */
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -262,6 +329,7 @@ int main(void)
         {"CPU write conflicts", test_cpu_write_conflicts},
         {"WRAM is off the external bus", test_wram_is_off_the_external_bus},
         {"VRAM reads after mode 3", test_vram_reads_after_mode_3},
+        {"the scan sees each M-cycle", test_scan_sees_each_m_cycle},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

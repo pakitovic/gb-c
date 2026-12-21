@@ -395,13 +395,18 @@ static void run_stretch(gb_core_t *gb, unsigned ticks)
     gb->dma_paid = 0u;
 }
 
-/* Runs the owed ticks but those of the last `early` T-cycles. SameBoy
- * advances its PPU and DMA M-cycle by M-cycle, as each access starts; gb-c
- * owes the PPU the ticks since the last access, M-cycles with no access
+/* Runs the owed ticks but those of the last `early` T-cycles. gb-c owes
+ * the PPU the ticks since the last access, M-cycles with no access
  * included. Without a transfer the PPU runs them in one go; with one,
- * M-cycle by M-cycle, so the PPU sees the DMA after each, as SameBoy's
- * does. The owed ticks end on an M-cycle boundary (m_cycle_rest), so the
- * next boundary is ppu_owed modulo an M-cycle's ticks away. */
+ * M-cycle by M-cycle, at either speed, so the PPU sees the DMA after
+ * each: the transfer copies a byte every M-cycle whatever the CPU does
+ * (Pan Docs, "OAM DMA Transfer"). SameBoy advances as each access
+ * starts, an M-cycle with no access together with the next one's, so
+ * its scan sees the transfer one M-cycle late after such a cycle: its
+ * bookkeeping (docs/research/phase-15.md, "Step 13 as built";
+ * test_cgb_dma, "the scan sees each M-cycle"). The owed ticks end on an
+ * M-cycle boundary (m_cycle_rest), so the next boundary is ppu_owed
+ * modulo an M-cycle's ticks away. */
 static void run_owed(gb_core_t *gb, unsigned early)
 {
     const unsigned m_cycle_ticks = 4u * GB_TICKS_PER_T(gb);

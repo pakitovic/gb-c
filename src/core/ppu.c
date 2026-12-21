@@ -44,7 +44,12 @@
 #define DOT_LY       3u /* LY changes; the mode 2 interrupt, but line 0 */
 #define DOT_MODE2    4u /* STAT reads mode 2; the scan starts */
 #define DOT_MODE3    (DOT_MODE2 + MODE2_DOTS)
-#define DOT_NEXT_OAM (LINE_DOTS - 2u) /* the mode 2 condition, line 143 not */
+/* The next line's mode 2 condition, line 143 not: a dot before the line
+ * ends. A write in single speed lands every 4 dots and cannot tell that
+ * dot from the two around it; one in double speed can, and STAT written
+ * at every M-cycle of the line agrees with SameBoy here only
+ * (display.c:2135-2138; sameboy_compare_ds-stat-write). */
+#define DOT_NEXT_OAM (LINE_DOTS - 1u)
 
 /* The fetch starts 5 dots after STAT reads mode 3 (display.c:1838-1845),
  * with the FIFO holding 8 pixels of junk that are thrown away (display.c:
@@ -346,16 +351,17 @@ static uint8_t vram_read(gb_core_t *gb, unsigned off)
  * CGB-E reads the bus's last byte and then latches the new one. The
  * CGB-C's family reads $00 in the first case and the D latches nothing
  * in the last (steps 16 to 18's model checks; docs/research/phase-15.md,
- * M3, step 9); double speed reads as usual (step 13); SameBoy's DMG case
- * (:311-314) is not built. */
+ * M3, step 9); double speed reads as usual (:316; step 13, where an OAM
+ * DMA from VRAM that reads on that dot shows it, sameboy_frames_
+ * dma-ppu-vram-ds); SameBoy's DMG case (:311-314) is not built. */
 uint8_t gb_ppu_vram_bus_read(gb_core_t *gb, uint16_t addr)
 {
     gb_ppu *p = &gb->ppu;
     unsigned bank = gb->cgb.vram_bank != 0u ? 0x2000u : 0x0000u;
     unsigned off = addr & 0x1FFFu;
 
-    if (gb_is_cgb(gb) && p->mode == 0u && p->hblank_dot != 0u
-        && p->dot == p->hblank_dot) {
+    if (gb_is_cgb(gb) && !gb->cgb.double_speed && p->mode == 0u
+        && p->hblank_dot != 0u && p->dot == p->hblank_dot) {
         if (off & 0x1000u) {
             off = p->index_addr & 0x1FFFu;
         } else if (p->data_addr & 0x1000u) {
@@ -422,7 +428,8 @@ static uint8_t shade(uint8_t palette, uint8_t colour)
 /* --- The window's WY condition (M5) --------------------------------------- */
 
 /* WY is compared with the line the comparator sees (LY's value, or the
- * line when it sees none), with LCDC.5 set, and once it matches the
+ * line when it sees none; a single-speed CGB compares the line itself,
+ * display.c:512-515), with LCDC.5 set, and once it matches the
  * window may start on every later line of the frame (Pan Docs, "Window";
  * SameBoy wy_check, display.c:508-521). It is checked as each visible line
  * starts, against the line before, as the OAM scan starts, and at the next
@@ -432,7 +439,8 @@ static uint8_t shade(uint8_t palette, uint8_t colour)
 static void wy_check(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
-    uint8_t line = p->ly_cmp_valid && !gb_is_cgb(gb) ? p->ly_cmp : p->line;
+    int cmp = p->ly_cmp_valid && (!gb_is_cgb(gb) || gb->cgb.double_speed);
+    uint8_t line = cmp ? p->ly_cmp : p->line;
 
     if ((p->lcdc & LCDC_ON) && (p->lcdc & LCDC_WIN_ON) && p->wy == line)
         p->wy_triggered = 1u;
@@ -447,8 +455,11 @@ static void wy_check(gb_core_t *gb)
  * CGB runs it when that clock is 0 modulo 4 (`8 - ((wy_check_modulo + 0)
  * & 7)` against the DMG's `+ 2`, in half clocks, :1542-1550), and its
  * clock is the dot plus 1, its first line starting at dot 7: the dots
- * that are 3 modulo 4. wy_check_in counts the dots left, 1-4, 0 for
- * none. */
+ * that are 3 modulo 4. In double speed SameBoy's figure is `+ 6`
+ * (:1543), and against a CPU's writes there the check falls on the same
+ * dots, 3 modulo 4: each other phase differs from SameBoy on the
+ * "ds-window-lcdc5-3" frames (docs/research/phase-15.md, "Step 13 as
+ * built"). wy_check_in counts the dots left, 1-4, 0 for none. */
 static void schedule_wy_check(gb_core_t *gb)
 {
     gb_ppu *p = &gb->ppu;
@@ -1775,13 +1786,16 @@ static void vblank_event(gb_core_t *gb)
 /* The bus hands over ticks of 8 MiHz (bus.h) and the PPU runs dots, 2
  * ticks each at either speed (SameBoy GB_STATE_MACHINE(gb, display,
  * cycles, 2), display.c). In single speed they come in pairs. A lone
- * tick is double speed's, where an access can land half a dot in, and
- * SameBoy does not round it one way: a wait ends on the first tick past
- * its dot and a batched stretch on the second (docs/research/
- * phase-15.md, "Step 2 as built"). Until the PPU's side of double speed
- * (step 13) every dot runs on its first tick, as a wait's does, and
- * half_dot is 1 while its second is still to come: never between two
- * instructions, whose M-cycles are whole dots. */
+ * tick is double speed's, where a write to STAT or IF lands a T-cycle
+ * into its M-cycle, half a dot (write_land.c). SameBoy keeps a signed
+ * count of ticks, display_cycles, and a wait ends on the first tick that
+ * makes it positive (GB_SLEEP, timing.h:25-32): each dot runs on its
+ * first tick, and half_dot, 1 while the second is still to come, is all
+ * of that count a CPU can see. A batched stretch waits for its last
+ * dot's second tick (GB_BATCHPOINT, timing.h:34-40), but anything that
+ * reads the PPU first runs it unbatched, so that is SameBoy's
+ * bookkeeping (docs/research/phase-15.md, "Step 13 as built"). half_dot
+ * is never 1 between two instructions, whose M-cycles are whole dots. */
 void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
 {
     gb_ppu *p = &gb->ppu;
@@ -2371,6 +2385,20 @@ void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
         break;
     case 0x41:
         p->stat = (uint8_t)(value & STAT_SELECT);
+#ifdef GB_HACKS
+        /* HACK: (docs/HACKS.md, H5) in double speed a STAT write with the
+         * mode 2 select set, landing a dot after the scan starts, still
+         * sees the mode 2 condition the scan's first dot dropped. SameBoy
+         * memory.c:1568-1577, "Annoying edge timing case"; guarded by
+         * sameboy_compare_ds-stat-write. */
+        if (gb->cgb.double_speed && (value & STAT_MODE2)
+            && p->line < VISIBLE_LINES && p->dot == DOT_MODE2 + 1u) {
+            p->irq_mode = PPU_IRQ_MODE2;
+            stat_update(gb);
+            p->irq_mode = PPU_IRQ_NONE;
+            break; /* in place of the write's own update (`else`) */
+        }
+#endif
         stat_update(gb);
         break;
     case 0x42:
@@ -2381,6 +2409,19 @@ void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
         break;
     case 0x45:
         p->lyc = value;
+#ifdef GB_HACKS
+        /* HACK: (docs/HACKS.md, H4) on a CGB a LYC write in the two dots
+         * before a line's LY changes evaluates nothing: the line is seen
+         * again as LY changes. SameBoy memory.c:1474-1480, its
+         * display_state 35, "let the display routine call
+         * GB_STAT_update"; guarded by sameboy_compare_ds-lyc-write. That
+         * state is a visible line's; on the others the comparator sees
+         * no line on those dots and a CGB's evaluation changes nothing
+         * (display.c:532), so the line is not asked. The first line
+         * after the LCD turns on starts past these dots, and past H5's. */
+        if (gb_is_cgb(gb) && p->dot >= DOT_LY - 2u && p->dot < DOT_LY)
+            break;
+#endif
         stat_update(gb);
         break;
     case 0x47:

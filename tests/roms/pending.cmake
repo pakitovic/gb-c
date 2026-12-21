@@ -366,6 +366,4 @@ set(GB_ROM_PENDING
   same-suite-apu-channel-1-freq-change-timing-cgbde
   same-suite-apu-channel-4-align
   age-spsw-ch2-lc-delay-cgbbce
-  # A write in mode 3 in double speed (step 13).
-  age-m3-bg-lcdc-ds-cgbbce
 )

@@ -132,6 +132,18 @@ static void test_deterministic(gbt_ctx *t)
  * alone, every name distinct, the bytes the
  * same on every call whatever the buffer held, and an unknown name
  * refused. */
+/* Whether the setup holds LD A,1; LDH (KEY1),A; STOP. */
+static int has_speed_switch(const uint8_t *rom)
+{
+    static const uint8_t code[6] = {0x3Eu, 0x01u, 0xE0u, 0x4Du, 0x10u, 0x00u};
+    unsigned k;
+
+    for (k = 0x0150u; k < 0x0200u; k++)
+        if (memcmp(rom + k, code, sizeof code) == 0)
+            return 1;
+    return 0;
+}
+
 static void test_ppu_roms(gbt_ctx *t)
 {
     static uint8_t x[GBSC_ROM_SIZE], y[GBSC_ROM_SIZE];
@@ -139,22 +151,27 @@ static void test_ppu_roms(gbt_ctx *t)
 
     GBT_CHECK(t, gbsc_ppu_rom_name(GBSC_PPU_ROM_COUNT) == NULL);
     for (i = 0; i < GBSC_PPU_ROM_COUNT; i++) {
-        const char *name = gbsc_ppu_rom_name(i);
+        const char *full = gbsc_ppu_rom_name(i);
+        int ds = strncmp(full, "ds-", 3) == 0;
+        const char *name = ds ? full + 3 : full;
 
         for (j = 0; j < i; j++)
-            GBT_CHECK(t, strcmp(name, gbsc_ppu_rom_name(j)) != 0);
+            GBT_CHECK(t, strcmp(full, gbsc_ppu_rom_name(j)) != 0);
         memset(x, 0x55, sizeof x);
         memset(y, 0xAA, sizeof y);
-        GBT_CHECK(t, gbsc_make_ppu_rom(x, name) == 0);
-        GBT_CHECK(t, gbsc_make_ppu_rom(y, name) == 0);
+        GBT_CHECK(t, gbsc_make_ppu_rom(x, full) == 0);
+        GBT_CHECK(t, gbsc_make_ppu_rom(y, full) == 0);
         GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
         GBT_CHECK(t, x[0x0100] == 0x00u && x[0x0101] == 0xC3u);
         GBT_CHECK(t, x[0x0102] == 0x50u && x[0x0103] == 0x01u);
         GBT_CHECK(t,
                   memcmp(x + 0x0104, nintendo_logo, sizeof nintendo_logo) == 0);
-        /* The "cgb-" ones run in CGB mode: flag $80 (Pan Docs). */
-        GBT_CHECK(t, x[0x0143] == (strncmp(name, "cgb-", 4) == 0 ? 0x80u : 0u)
-                         && x[0x0147] == 0x00u);
+        /* The "cgb-" and "ds-" ones run in CGB mode: flag $80 (Pan
+         * Docs), and only a "ds-" one holds KEY1 = 1 and STOP. */
+        GBT_CHECK(
+            t, x[0x0143] == (ds || strncmp(name, "cgb-", 4) == 0 ? 0x80u : 0u)
+                   && x[0x0147] == 0x00u);
+        GBT_CHECK(t, has_speed_switch(x) == ds);
         GBT_CHECK(t, x[0x0148] == 0x00u && x[0x0149] == 0x00u);
         GBT_CHECK(t, x[0x014D] == header_checksum(x));
         GBT_CHECK(t,

@@ -43,6 +43,9 @@
  * ("palette-*", "objects-bgp", "objects-obp0", "objects-obp1") write
  * BGP, OBP0 or OBP1 mid-line: the DMG palette write conflict (rung 5's
  * fourth part).
+ *
+ * The "cgb-" and "ds-" variants run a ROM in CGB mode, the second in
+ * double speed (below, cgb_roms and ds_roms).
  */
 #include "ppu_rom.h"
 
@@ -213,6 +216,7 @@ typedef struct as {
     uint8_t *rom;
     unsigned pc;
     int cgb; /* a "cgb-" variant: CGB mode, palettes, attributes */
+    int ds;  /* a "ds-" variant: the same in double speed */
 } as;
 
 static void db(as *a, uint8_t byte)
@@ -237,6 +241,13 @@ static void ldh_write(as *a, uint8_t reg, uint8_t value)
 {
     db2(a, 0x3Eu, value);
     db2(a, 0xE0u, reg);
+}
+
+/* KEY1 = 1 and STOP: the speed switch (Pan Docs, "FF4D - KEY1/SPD"). */
+static void speed_switch(as *a)
+{
+    ldh_write(a, 0x4Du, 0x01u);
+    db2(a, 0x10u, 0x00u); /* STOP */
 }
 
 /* JR op,target with target already emitted. */
@@ -305,7 +316,9 @@ static void video_setup(as *a, uint8_t wy, int tiles_9000)
     db2(a, 0xFEu, 144u);  /* CP 144 */
     jr_back(a, 0x20u, wait);
     ldh_write(a, 0x40u, 0x00u); /* LCD off */
-    db(a, 0x21u);               /* LD HL,$8010 */
+    if (a->ds)
+        speed_switch(a);
+    db(a, 0x21u); /* LD HL,$8010 */
     db2(a, 0x10u, 0x80u);
     for (row = 0; row < 8u; row++) {
         db2(a, 0x3Eu, tile1_lo[row & 1u]);
@@ -583,15 +596,19 @@ static void write_handler(as *a, const window_rom *r)
 }
 
 /* JP slide + 15 - (LY & 15), then the 15 NOPs of the slide: what follows
- * runs one M-cycle later on each line. Uses A and HL. */
+ * runs one M-cycle later on each line. Uses A and HL. In double speed an
+ * M-cycle is 2 dots, so the slide is 31 - (LY & 31) NOPs after 12 more:
+ * the write still lands inside mode 3, over 64 dots of it. */
 static void slide(as *a)
 {
     unsigned add_at, hi_at, target;
+    uint8_t mask = a->ds ? 0x1Fu : 0x0Fu;
 
+    nops(a, a->ds ? 12u : 0u);
     db2(a, 0xF0u, 0x44u); /* LDH A,(LY) */
-    db2(a, 0xE6u, 0x0Fu); /* AND 15 */
+    db2(a, 0xE6u, mask);  /* AND 15 */
     db(a, 0x2Fu);         /* CPL */
-    db2(a, 0xE6u, 0x0Fu); /* AND 15 */
+    db2(a, 0xE6u, mask);  /* AND 15 */
     db2(a, 0xC6u, 0x00u); /* ADD A,low(slide) */
     add_at = a->pc - 1u;
     db(a, 0x6Fu);         /* LD L,A */
@@ -603,7 +620,7 @@ static void slide(as *a)
     target = a->pc;
     a->rom[add_at] = (uint8_t)(target & 0xFFu);
     a->rom[hi_at] = (uint8_t)(target >> 8);
-    nops(a, 15u);
+    nops(a, mask);
 }
 
 /* --- Object ROMs ---------------------------------------------------------- */
@@ -759,7 +776,42 @@ static const char *const cgb_roms[] = {
 };
 
 #define CGB_ROM_COUNT (sizeof cgb_roms / sizeof cgb_roms[0])
+
+/* The double speed variants: each is the ROM it names as its "cgb-"
+ * variant would be, with KEY1 = 1 and STOP as soon as the LCD
+ * is off, so everything after runs in double speed (Pan Docs, "FF4D -
+ * KEY1/SPD"; docs/research/phase-15.md, step 13). An M-cycle is 2 dots
+ * there, so the sliding delay has 32 steps (slide). Left out: the ROMs
+ * that write BGP or OBP0, which CGB mode ignores, and those that differ
+ * from another only in a delay of the DMG's LCDC.1 cases. */
+static const char *const ds_roms[] = {
+    "ds-window-sweep-8",       "ds-window-sweep-9",
+    "ds-window-lcdc5-1",       "ds-window-lcdc5-2",
+    "ds-window-lcdc5-3",       "ds-window-lcdc5-4",
+    "ds-window-lcdc5-5",       "ds-window-lcdc5-6",
+    "ds-window-wx-1",          "ds-window-wx-2",
+    "ds-window-wx-3",          "ds-window-wx-4",
+    "ds-window-wy-1",          "ds-window-wy-2",
+    "ds-window-wy-3",          "ds-window-wx-conflict-1",
+    "ds-window-wx-conflict-2", "ds-window-wx0-1",
+    "ds-window-wx0-2",         "ds-window-wx0-3",
+    "ds-window-wx-static",     "ds-window-wx0-static",
+    "ds-objects-lcdc0-1",      "ds-objects-lcdc0-2",
+    "ds-objects-lcdc0-3",      "ds-objects-scy",
+    "ds-objects-tall",         "ds-objects-window-1",
+    "ds-objects-window-2",     "ds-objects-window-lcdc5",
+    "ds-objects-window-wx",    "ds-objects-obp1",
+    "ds-objects-lcdc1-1",      "ds-objects-lcdc1-2",
+    "ds-objects-lcdc1-3",      "ds-objects-lcdc1-e14",
+    "ds-objects-lcdc1-e17",    "ds-objects-lcdc1-p21",
+    "ds-objects-lcdc1-p25",    "ds-objects-lcdc2",
+    "ds-objects-lcdc3",        "ds-objects-lcdc4",
+    "ds-objects-lcdc6",
+};
+
+#define DS_ROM_COUNT (sizeof ds_roms / sizeof ds_roms[0])
 _Static_assert(WINDOW_ROM_COUNT + OBJECT_ROM_COUNT + CGB_ROM_COUNT
+                       + DS_ROM_COUNT
                    == GBSC_PPU_ROM_COUNT,
                "GBSC_PPU_ROM_COUNT counts every ROM");
 
@@ -771,10 +823,13 @@ const char *gbsc_ppu_rom_name(unsigned i)
     if (i < OBJECT_ROM_COUNT)
         return object_roms[i].name;
     i -= OBJECT_ROM_COUNT;
-    return i < CGB_ROM_COUNT ? cgb_roms[i] : NULL;
+    if (i < CGB_ROM_COUNT)
+        return cgb_roms[i];
+    i -= CGB_ROM_COUNT;
+    return i < DS_ROM_COUNT ? ds_roms[i] : NULL;
 }
 
-static int make_rom(uint8_t *rom, const char *name, int cgb);
+static int make_rom(uint8_t *rom, const char *name, int cgb, int ds);
 
 int gbsc_make_ppu_rom(uint8_t *rom, const char *name)
 {
@@ -782,8 +837,11 @@ int gbsc_make_ppu_rom(uint8_t *rom, const char *name)
 
     for (i = 0; i < CGB_ROM_COUNT; i++)
         if (strcmp(cgb_roms[i], name) == 0)
-            return make_rom(rom, name + 4, 1);
-    return make_rom(rom, name, 0);
+            return make_rom(rom, name + 4, 1, 0);
+    for (i = 0; i < DS_ROM_COUNT; i++)
+        if (strcmp(ds_roms[i], name) == 0)
+            return make_rom(rom, name + 3, 1, 1);
+    return make_rom(rom, name, 0, 0);
 }
 
 /* Sets the header's CGB flag (a "cgb-" variant), then its title and
@@ -795,7 +853,7 @@ static void finish(uint8_t *rom, int cgb, const char *title)
     gbsc_rom_finish(rom, title);
 }
 
-static int make_rom(uint8_t *rom, const char *name, int cgb)
+static int make_rom(uint8_t *rom, const char *name, int cgb, int ds)
 {
     const window_rom *r = NULL;
     unsigned i, handler;
@@ -807,6 +865,7 @@ static int make_rom(uint8_t *rom, const char *name, int cgb)
     memset(rom, 0x00, GBSC_ROM_SIZE);
     a.rom = rom;
     a.cgb = cgb;
+    a.ds = ds;
     for (i = 0; r == NULL && i < OBJECT_ROM_COUNT; i++)
         if (strcmp(object_roms[i].name, name) == 0) {
             make_object_rom(&a, &object_roms[i]);

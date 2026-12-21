@@ -173,19 +173,21 @@ endforeach()
 foreach(rom IN LISTS gb_sc_window_roms)
   gb_sc_cgb_test(cgb-e sameboy_frames_${rom}
     "^no difference in 1700 frames"
-    sameboy-compare frames --synthetic ${rom} --frames 1700
+    sameboy-compare frames --synthetic ${rom} --frames 1700 --every-frame
     ${gb_sc_cgb_args})
 endforeach()
 # One differs from SameBoy and is held to that difference: objects-lcdc4
 # sets LCDC.4 on the clock of a tile data read, where gb-c follows AGE's
 # m3-bg-lcdc, verified on a CGB-E, and SameBoy raises that case in double
 # speed only (ppu.c, tile_data_read; docs/research/phase-15.md, step 7).
-# Frame 191 is the first after the boot ROM, so this says nothing of the
-# ROM's later frames: AGE's two pictures judge LCDC.4 on the CGB-E.
+# Frame 191 is the first after the boot ROM. --every-frame goes on past
+# it, so the test holds the count of frames and pixels that differ in
+# the whole sweep (review of PR #283, B2); what each of them is, AGE's
+# two pictures judge.
 if(NOT gb_sc_cgb_missing)
   set_tests_properties(sameboy_frames_objects-lcdc4@cgb-e PROPERTIES
     PASS_REGULAR_EXPRESSION
-    "^frame 191 differs\n 72: 2 pixels differ, the first at column 59: SameBoy \\$1BEF, gb-c \\$0000")
+    "^frame 191 differs\n 72: 2 pixels differ, the first at column 59: SameBoy \\$1BEF, gb-c \\$0000\n(.|\n)*\n1218 of 1700 frames differ, 14698 pixels in all")
 endif()
 
 # Step 8: STOP on the CGB-E (docs/research/phase-15.md, step 8, M13),
@@ -282,8 +284,11 @@ foreach(entry IN ITEMS dma-read:1400000 dma-write:4500000
     sameboy-compare compare --synthetic ${rom} --from 0000
     --max-instructions ${budget} ${gb_sc_cgb_args})
 endforeach()
+# The four -ds sweeps are step 13's: the transfer against the scan and
+# mode 3 in double speed, two bytes a dot pair.
 foreach(rom IN ITEMS dma-ppu-rom dma-ppu-wram dma-ppu-vram dma-ppu-halt
-    dma-ppu-halt-vram dma-ppu-halt-ime)
+    dma-ppu-halt-vram dma-ppu-halt-ime dma-ppu-rom-ds dma-ppu-wram-ds
+    dma-ppu-vram-ds dma-ppu-halt-ds)
   gb_sc_cgb_test(cgb-e sameboy_frames_${rom}
     "^no difference in 520 frames"
     sameboy-compare frames --synthetic ${rom} --frames 520
@@ -386,6 +391,70 @@ foreach(rom speed-switch speed-switch-irq speed-switch-ime
     sameboy-compare compare --synthetic ${rom} --from 0000
     --max-instructions 1500000 ${gb_sc_cgb_args})
 endforeach()
+# Step 13: the PPU's side of double speed (docs/research/phase-15.md,
+# "Step 13 as built", M9). The ds- ROMs are phase 4's window and object
+# sweeps with the CGB flag set and one speed switch in their setup, the
+# LCD off (tools/sameboy-compare/ppu_rom.c): a register written in mode 3
+# at every M-cycle of a line, 2 dots apart where single speed's are 4,
+# landing by cgb_double_conflict_map (write_land.c). The palette ROMs
+# are left out: CGB mode does not read BGP, OBP0 or OBP1.
+set(gb_sc_ds_roms
+  window-sweep-8 window-sweep-9
+  window-lcdc5-1 window-lcdc5-2 window-lcdc5-3 window-lcdc5-4
+  window-lcdc5-5 window-lcdc5-6
+  window-wx-1 window-wx-2 window-wx-3 window-wx-4
+  window-wy-1 window-wy-2 window-wy-3
+  window-wx-conflict-1 window-wx-conflict-2
+  window-wx0-1 window-wx0-2 window-wx0-3
+  window-wx-static window-wx0-static
+  objects-lcdc0-1 objects-lcdc0-2 objects-lcdc0-3 objects-scy objects-tall
+  objects-window-1 objects-window-2 objects-window-lcdc5 objects-window-wx
+  objects-obp1
+  objects-lcdc1-1 objects-lcdc1-2 objects-lcdc1-3
+  objects-lcdc1-e14 objects-lcdc1-e17 objects-lcdc1-p21 objects-lcdc1-p25
+  objects-lcdc2 objects-lcdc3 objects-lcdc4 objects-lcdc6)
+foreach(rom IN LISTS gb_sc_ds_roms)
+  gb_sc_cgb_test(cgb-e sameboy_frames_ds-${rom}
+    "^no difference in 1700 frames"
+    sameboy-compare frames --synthetic ds-${rom} --frames 1700 --every-frame
+    ${gb_sc_cgb_args})
+endforeach()
+# ds-objects-lcdc4 differs and is held to that difference, as
+# objects-lcdc4 is above: the byte LCDC.4's change shows is the last one
+# read with unsigned tile numbers or an object's, AGE's and docboy's
+# rule at either speed, where SameBoy's is the last high byte. SameBoy's
+# rule fails AGE's m3-bg-lcdc in single speed and both pass m3-bg-lcdc-ds
+# (maintainer's decision, 2026-12-20; a difference of kind (b)).
+if(NOT gb_sc_cgb_missing)
+  set_tests_properties(sameboy_frames_ds-objects-lcdc4@cgb-e PROPERTIES
+    PASS_REGULAR_EXPRESSION
+    "^frame 191 differs\n108: 4 pixels differ, the first at column 32: SameBoy \\$77BF, gb-c \\$184A\n(.|\n)*\n322 of 1700 frames differ, 2487 pixels in all")
+endif()
+# Three sweeps read back what a picture does not show
+# (tools/sameboy-compare/speed_rom.c): STAT, IF and LYC written at every
+# M-cycle of a line in double speed, IF, STAT and LY read after each.
+# STAT's and IF's writes land a T-cycle into their M-cycle, half a dot.
+# ds-stat-write and ds-lyc-write each reach a case SameBoy keys on its
+# PPU's state (docs/HACKS.md, H5 and H4): built without GB_HACKS they
+# must report the first divergence measured without them.
+foreach(rom IN ITEMS ds-stat-write ds-if-write ds-lyc-write)
+  gb_sc_cgb_test(cgb-e sameboy_compare_${rom}
+    "^no divergence in 1500000 instructions"
+    sameboy-compare compare --synthetic ${rom} --from 0000
+    --max-instructions 1500000 ${gb_sc_cgb_args})
+endforeach()
+foreach(entry IN ITEMS ds-stat-write:1155565 ds-lyc-write:1150027)
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 first)
+  set_property(TEST sameboy_compare_${rom}@cgb-e APPEND PROPERTY
+    LABELS needs-hack)
+  if(NOT GB_HACKS AND NOT gb_sc_cgb_missing)
+    set_tests_properties(sameboy_compare_${rom}@cgb-e PROPERTIES
+      PASS_REGULAR_EXPRESSION "^divergence at entry ${first}:")
+  endif()
+endforeach()
+
 # AGE's two ROMs of the E that SameBoy's E fails (tests/roms/cgb.cmake,
 # EXPECT fail): gb-c fails them as SameBoy does, instruction by
 # instruction, until the ROM ends (LD B,B and a loop the tool stops at).
@@ -420,15 +489,14 @@ endforeach()
 # difference (docs/research/phase-15.md, step 4).
 #
 # dma-ppu-vram, step 9's sweep of a transfer from VRAM against the PPU,
-# first differs in frame 249 (d = 121, the transfer starting on line 63's
-# seventh M-cycle): the whole OAM scan of line 63 runs with the transfer
-# active, so every entry is selected at the X the OAM bus last held, and
-# that byte differs ($11 in SameBoy, the scan's last entry; $B7 in gb-c,
-# the flags of line 62's last object fetch). Its mechanism is not found
-# yet, so the comparison is held to that difference
-# (docs/research/phase-15.md, "Step 9 as built", open question).
-set(gb_sc_cgb_pending
-  "sameboy_frames_dma-ppu-vram@cgb-e|^frame 249 differs\n 63: 30 pixels differ")
+# differed in frame 249 until step 13 found why: SameBoy drew line 63
+# with its batched renderer, which places an object the scan selected
+# during the transfer at its OAM entry's X, where SameBoy's own dot by
+# dot path, and gb-c, draw it at the X the scan's bus held. The ROMs now
+# keep SameBoy on that path (tools/sameboy-compare/dma_ppu_rom.c, make())
+# and the sweep shows no difference (docs/research/phase-15.md, "Step 13
+# as built"). Nothing is pending now.
+set(gb_sc_cgb_pending "")
 if(NOT gb_sc_cgb_missing)
   foreach(entry IN LISTS gb_sc_cgb_pending)
     string(FIND "${entry}" "|" bar)

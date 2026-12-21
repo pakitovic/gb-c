@@ -26,7 +26,7 @@ cmake --build --preset release-no-hacks
 ctest --preset release-no-hacks -L needs-hack
 ```
 
-**Current hacks: 3** (H1, H2, H3).
+**Current hacks: 5** (H1, H2, H3, H4, H5).
 
 ## Template
 
@@ -213,3 +213,92 @@ Copy this block for each new hack, newest last.
   writes at each counter phase, that gives the two cases as one
   mechanism; or such a test showing that they are particular to one
   unit.
+
+### H4. A CGB's `LYC` write in the two dots before `LY` changes
+
+- **Where:** `src/core/ppu.c:gb_ppu_write`, case `$45` (the code
+  carries a `HACK:` comment).
+- **Motivating test:** `sameboy_compare_ds-lyc-write@cgb-e`, step 13's
+  synthetic sweep of `LYC` writes at every M-cycle of a line in double
+  speed, which the phase 15 gate names (`docs/ROADMAP.md`, "Double
+  speed": "no divergence on a synthetic ROM", "the synthetic sweeps in
+  double speed").
+- **Approved:** 2026-12-20, by the maintainer; decision log of
+  `docs/research/phase-15.md` (D18, "Step 13 as built").
+- **Behaviour:** on a CGB, a write to `LYC` that lands in the two dots
+  before a line's `LY` changes stores the value and evaluates
+  nothing: the `STAT` interrupt line neither rises nor falls for it.
+  The comparison is next evaluated when `LY` changes, a dot after those
+  two, where a CGB's comparator sees no line and keeps the bit it had,
+  and then as mode 2 starts.
+- **Source it follows:** SameBoy `ea667ad7`, `Core/memory.c:1474-1480`:
+  the write skips `GB_STAT_update` in `display_state` 35, the first two
+  dots of a visible line (`display.c:1770`), "the states when LY
+  changes, let the display routine call GB_STAT_update". That state is
+  a visible line's; gb-c does not ask the line, since on the other
+  lines the comparator sees no line on those dots and a CGB's
+  evaluation changes nothing (`display.c:532`). SameBoy's
+  comment above it reads "Probably completely wrong in double speed
+  mode".
+- **What was tried:** the write evaluated where it lands, as every
+  other one is (`GB_CONFLICT_READ_OLD` in double speed,
+  `GB_CONFLICT_WRITE_CPU` in single speed): the sweep diverges at entry
+  1,150,027, the first `LYC` write that lands on those dots with the
+  comparison changing. The case is not tied to the speed, as SameBoy's
+  is not: the same sweep in single speed shows no divergence with it.
+- **Emulators read:** SameBoy (above; its other states with the same
+  treatment, 26, 15 and 16, and its two cases at states 14 and 29,
+  which it calls "disgusting", are not reached by a registered test and
+  stay out, D18). docboy compares the `LYC` and `LY` of the T-cycle
+  before on every T-cycle, and turns the comparison off for some dots,
+  one before `LY` changes among them, where its CGB keeps the flag it
+  had: "My hypothesis, mostly to make things works" (`63fba7b0`,
+  `src/docboy/docboy/ppu/ppu.cpp:536-542`, `:634-651`). The two agree
+  that a CGB's comparator holds its state around the change of `LY`
+  and differ in how long.
+- **Guard test:** `sameboy_compare_ds-lyc-write@cgb-e`, and
+  `test_cgb_line`'s `write_landings`, whose last `LYC` write that
+  requests the interrupt starts 2 dots sooner with the hack.
+- **Switch:** behind `GB_HACKS`. Without it the comparison is
+  registered with that first divergence expected.
+- **What would remove it:** a hardware test of `LYC` writes at every
+  T-cycle around a line's start, in double speed, that shows where the
+  comparator's input is sampled.
+
+### H5. A double-speed `STAT` write a dot after the OAM scan starts
+
+- **Where:** `src/core/ppu.c:gb_ppu_write`, case `$41` (the code
+  carries a `HACK:` comment).
+- **Motivating test:** `sameboy_compare_ds-stat-write@cgb-e`, step
+  13's synthetic sweep of `STAT` writes at every M-cycle of a line in
+  double speed (`docs/ROADMAP.md`, "Double speed").
+- **Approved:** 2026-12-20, by the maintainer; decision log of
+  `docs/research/phase-15.md` (D18, "Step 13 as built").
+- **Behaviour:** in double speed, a `STAT` write with the mode 2
+  select set that lands a dot after a visible line's OAM scan starts
+  requests the mode 2 interrupt, though the condition fell on the
+  scan's first dot, and the interrupt line stays up until the PPU's
+  next update, as mode 3 starts. The first line after the LCD is
+  turned on starts past that dot.
+- **Source it follows:** SameBoy `ea667ad7`, `Core/memory.c:1568-1577`,
+  "Annoying edge timing case": with `cgb_double_speed`, the new bit 5
+  set, `display_state` 8, `oam_search_index` 0 and `display_cycles` 0,
+  it runs `GB_STAT_update` with `mode_for_interrupt` 2 in place of the
+  write's own (`else`).
+- **What was tried:** the mode 2 condition held one dot longer in
+  double speed, which a `STAT` read and the interrupt's own time then
+  show (the sweep diverges earlier); the write landing a T-cycle
+  sooner, which moves every other write of the sweep. Without the case
+  the sweep diverges at entry 1,155,565.
+- **Emulators read:** SameBoy (above). docboy's CGB stores the four
+  selects as the write lands and evaluates the line on each T-cycle
+  (`63fba7b0`, `src/docboy/docboy/ppu/ppu.cpp:805-810`, `:3772-3774`),
+  with no such case.
+- **Guard test:** `sameboy_compare_ds-stat-write@cgb-e`, and
+  `test_cgb_line`'s `stat_write_as_the_scan_starts` and
+  `stat_write_keeps_the_line_up`.
+- **Switch:** behind `GB_HACKS`. Without it the comparison is
+  registered with that first divergence expected.
+- **What would remove it:** a hardware test of `STAT` writes at every
+  T-cycle of a line's first dots in double speed, or an account of the
+  mode 2 condition's fall as two signals a T-cycle apart.
