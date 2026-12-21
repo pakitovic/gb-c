@@ -16,8 +16,9 @@
 # leaves the next night to run the same commit again, one night spent to
 # stay on the safe side. A red last night runs again, so a runner's slip
 # does not leave its issue open until the next merge, and so does any
-# doubt: no earlier run, or an API call that fails. A night that was skipped counts as green on its
-# commit, so the skips chain until main moves.
+# doubt: no earlier run, or an API call that fails. A night that was
+# skipped counts as green on its commit, so the skips chain until main
+# moves.
 #
 # Reads GITHUB_REPOSITORY and calls gh (GH_TOKEN with actions: read). GH
 # names the gh to run, which test-ci-nightly-due.sh replaces with a fake.
