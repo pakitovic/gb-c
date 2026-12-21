@@ -3076,6 +3076,27 @@ settling these points with the maintainer, one at a time:
    `channel_4_extra_length_clocking-cgb0B`, which fails on all six of
    SameBoy's revisions. Step 18 reads the ROM's source before deciding.
 
+Two readings from the same comparison concern step 17 and the
+E's open failures, not step 18:
+
+- **The "odd mode" after a speed switch.** SameBoy leaves it out and
+  fails AGE `lcd-align-ly-cgbE` and `spsw-tima-cgbE`, which gb-c keeps
+  `EXPECT fail` (`tests/roms/cgb.cmake:144`), and the `cgbBC` ROMs of
+  `stat-mode`, `spsw-interrupts` and `spsw-tima` on every revision.
+  vibeEmu passes all of AGE (119 of 119, its `TEST_STATUS.md`) with a
+  model that fits SameBoy's own description of the case: the PPU keeps
+  the speed it was enabled at, and a switch away from it moves the CPU's
+  strobe by one dot (`ppu.rs:2194-2203`, `switched_lcd_double_speed`,
+  `:4987`), with the B and C told apart from the E only in the timer
+  (`timer.rs:248-253`, from AGE's `spsw-tima`). It is a candidate
+  mechanism to read when step 17 reaches AGE `cgbBC`, never a model to
+  follow: no hardware source is cited, and its author warns that the
+  code is written by an agent that tends to fit tests.
+- **The CGB-C's `STOP`**: vibeEmu also gives the B and C an immediate
+  interrupt on leaving `STOP` (`cpu.rs:794-798`), which SameBoy does not
+  have. Step 17 checks whether a registered test needs it before
+  reading it further (D18).
+
 If the maintainer changes D3, the change touches `include/gb/gb.h` (the
 enumerator of `GB_MODEL_CGB_A`), the unit test that the A is the B, "The
 models" above and the gate's line in `docs/ROADMAP.md`.
