@@ -301,7 +301,6 @@
     "presets": "dev dev-c11 asan-ubsan release",
     "sameboy_preset": "release",
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
-    "informative_on_prs": true,
     "tiers": [
       "full"
     ]

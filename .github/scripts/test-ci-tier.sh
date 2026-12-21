@@ -8,11 +8,11 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 failures=0
 
-# check <name> <expected tier> <expected platform> <event> <labels>
-#       <file>...   (the single file "-" means "could not list")
+# check <name> <expected tier> <event> <labels> <file>...
+#       (the single file "-" means "could not list")
 check() {
-    local name=$1 tier=$2 platform=$3 event=$4 labels=$5
-    shift 5
+    local name=$1 tier=$2 event=$3 labels=$4
+    shift 4
     local files="$work/files" got
     if [ "${1:-}" = - ]; then
         files=
@@ -20,9 +20,8 @@ check() {
         printf '%s\n' "$@" > "$files"
         [ $# -gt 0 ] || : > "$files"
     fi
-    got=$("$here/ci-tier.sh" "$event" "$labels" "$files" \
-        | paste -sd' ' -)
-    if [ "$got" = "tier=$tier platform_sensitive=$platform" ]; then
+    got=$("$here/ci-tier.sh" "$event" "$labels" "$files")
+    if [ "$got" = "tier=$tier" ]; then
         echo "ok   $name"
     else
         echo "FAIL $name: $got"
@@ -30,59 +29,55 @@ check() {
     fi
 }
 
-check "a push runs everything" full true push '[]' -
-check "the nightly run runs everything" full true schedule '[]' -
-check "core code is fast" fast false pull_request '[]' \
+# The full tier is the nightly run's and a manual run's; a push to main
+# runs the fast one (maintainer's decision, 2026-12-21).
+check "a push to main runs the fast tier" fast push '[]' -
+check "the nightly run runs everything" full schedule '[]' -
+check "a manual run runs everything" full workflow_dispatch '[]' -
+check "core code is fast" fast pull_request '[]' \
     src/core/ppu.c docs/research/phase-12.md
-check "a test list is fast" fast false pull_request '[]' \
+check "a test list is fast" fast pull_request '[]' \
     tests/roms/pending.txt
-check "a CMake test list is fast" fast false pull_request '[]' \
+check "a CMake test list is fast" fast pull_request '[]' \
     src/core/ppu.c tests/roms/mooneye.cmake
-check "the bench's CMakeLists.txt is fast" fast false pull_request '[]' \
-    tests/CMakeLists.txt tests/unit/CMakeLists.txt
-check "documentation only" docs false pull_request '[]' \
+check "documentation only" docs pull_request '[]' \
     docs/research/phase-12.md README.md AGENTS.md LICENSE
 # The build reads the active phase from cmake/GbActivePhase.cmake, so
 # every Markdown file, the roadmap included, is documentation.
-check "the roadmap is documentation" docs false pull_request '[]' \
+check "the roadmap is documentation" docs pull_request '[]' \
     docs/ROADMAP.md
-check "the roadmap beside other documentation" docs false pull_request \
+check "the roadmap beside other documentation" docs pull_request \
     '[]' docs/ROADMAP.md docs/research/phase-15.md AGENTS.md
-check "Markdown anywhere is documentation" docs false pull_request '[]' \
+check "Markdown anywhere is documentation" docs pull_request '[]' \
     tests/roms/README.md .github/notes.md
-check "the active phase is platform-sensitive" full true pull_request \
+# No file sends a pull request to the full tier on its own: its author
+# adds the label full-ci when the change has a reason to need it.
+check "the active phase is fast" fast pull_request \
     '[]' cmake/GbActivePhase.cmake docs/ROADMAP.md
-check "the root CMakeLists.txt is platform-sensitive" full true \
-    pull_request '[]' src/core/ppu.c CMakeLists.txt
-check "a CMakeLists.txt outside tests/" full true pull_request '[]' \
-    src/core/CMakeLists.txt
-check "the presets" full true pull_request '[]' CMakePresets.json
-check "a CMake module" full true pull_request '[]' cmake/Assets.cmake
-check "the workflow and its scripts" full true pull_request '[]' \
+check "the root CMakeLists.txt is fast" fast pull_request '[]' \
+    src/core/ppu.c CMakeLists.txt
+check "the presets are fast" fast pull_request '[]' CMakePresets.json
+check "a CMake module is fast" fast pull_request '[]' cmake/Assets.cmake
+check "the workflow and its scripts are fast" fast pull_request '[]' \
     .github/ci-matrix.json
-check "tools build third-party code" full true pull_request '[]' \
+check "tools are fast" fast pull_request '[]' \
     tools/sameboy-compare/main.c
-check "tools beside a test list" full true pull_request '[]' \
-    tests/roms/mooneye.cmake tools/sameboy-compare/CMakeLists.txt
-check "a renamed file's old name counts" full true pull_request '[]' \
-    docs/notes.md cmake/Old.cmake
-# A platform-sensitive file first, then far more names than a pipe holds:
-# the first match must not be lost to SIGPIPE under pipefail (ShellCheck
-# SC2337), which would turn the run's status and send it to the fast tier.
+check "the label full-ci" full pull_request '["full-ci"]' \
+    src/core/ppu.c
+check "full-ci beside another label" full pull_request \
+    '["bug", "full-ci"]' src/core/ppu.c
+check "full-ci on documentation" full pull_request '["full-ci"]' \
+    README.md
+check "another label changes nothing" fast pull_request '["bug"]' \
+    src/core/ppu.c
+check "files not listed: fast, never documentation" fast pull_request \
+    '[]' -
+check "no files at all is not documentation" fast pull_request '[]'
+# Documentation first, then far more names than a pipe holds.
 many=()
 for i in $(seq 1 20000); do many+=("src/core/file$i.c"); done
-check "a long list keeps its first match" full true pull_request '[]' \
-    CMakeLists.txt "${many[@]}"
-check "the label full-ci" full false pull_request '["full-ci"]' \
-    src/core/ppu.c
-check "full-ci beside another label" full false pull_request \
-    '["bug", "full-ci"]' src/core/ppu.c
-check "full-ci on documentation" full false pull_request '["full-ci"]' \
-    README.md
-check "another label changes nothing" fast false pull_request '["bug"]' \
-    src/core/ppu.c
-check "files not listed: when in doubt, full" full true pull_request '[]' -
-check "no files at all is not documentation" fast false pull_request '[]'
+check "a long list with code is fast" fast pull_request '[]' \
+    README.md "${many[@]}"
 
 # The matrix: every job names its tiers, the full tier keeps every target
 # of the roadmap's table, and the fast one keeps the machine models that
@@ -111,7 +106,7 @@ expect "the fast tier has Linux, PowerPC, Windows and no hacks" \
      | all(("Linux x86-64 GCC", "Linux x86-64 Clang", "PowerPC", "MSVC",
             "MinGW", "no hacks", "SameBoy");
            . as $t | any($n[]; contains($t)))'
-expect "the fast tier leaves macOS, s390x and ARM to main" \
+expect "the fast tier leaves macOS, s390x and ARM to the nightly run" \
     '[.[] | select(.tiers | index("fast")) | .name]
      | all(.[]; (contains("macOS") or contains("s390x")
                  or contains("ARM")) | not)'

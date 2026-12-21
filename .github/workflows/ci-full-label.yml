@@ -4,6 +4,8 @@
 # the commit's newest run, and green, over one that may be red. Here another
 # label leaves one skipped job under another name, which hides no check.
 # Later pushes to a labelled pull request run the full tier from ci.yml.
+# The macOS job is not among them: it runs only at night and by hand
+# (ci-macos.yml).
 
 name: CI, label full-ci
 
@@ -27,15 +29,3 @@ jobs:
       actions: read
       issues: write
     uses: ./.github/workflows/ci.yml
-  # The macOS job runs apart (ci-macos.yml), from the same file.
-  macos:
-    name: macOS
-    if: github.event.label.name == 'full-ci'
-    permissions:
-      contents: read
-      pull-requests: read
-      actions: read
-      issues: write
-    uses: ./.github/workflows/ci.yml
-    with:
-      target: macos

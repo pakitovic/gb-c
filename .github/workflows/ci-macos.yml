@@ -7,20 +7,17 @@
 # opens no issue and stops no merge.
 #
 # The job itself is ci.yml's, called with target: macos, so its steps live
-# in one place. It runs when ci.yml's full tier does: on each push to main,
-# on the nightly run, by hand, and on a pull request that is
-# platform-sensitive or carries the label full-ci (ci-full-label.yml calls
-# it when the label is added); on any other pull request ci.yml's changes
-# job finds no job for it and the run ends in seconds. On a pull request
-# the macOS job stays informative unless the pull request is
-# platform-sensitive, as before.
+# in one place. It runs on the nightly run, when main has changed since
+# the last green one (ci.yml, the tier skip), and by hand. It no longer
+# runs on pull requests or pushes, nor with the label full-ci (maintainer's
+# decision, 2026-12-21): in December it had never been the only job to
+# find a fault of the core, and the account has five macOS runners for
+# every repository. Start it by hand when a change needs Apple Clang
+# sooner.
 
 name: CI macOS
 
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
   # The same minute as ci.yml's nightly run.
   schedule:
