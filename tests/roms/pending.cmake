@@ -364,7 +364,7 @@
 # "Step 14 as built"), emptied the list. SameSuite's channel_4_align
 # passes with CH4's start at an odd alignment of its 2 MiHz clock, and
 # channel_1_freq_change_timing-cgbDE with H6 (docs/HACKS.md), so without
-# GB_HACKS it is expected to fail (same-suite.cmake). AGE's
+# GB_HACKS it is expected to fail (cgb.cmake). AGE's
 # spsw-ch2-lc-delay-cgbBCE fails as SameBoy's E does, CH2's length a
 # M-cycle early after a switch to double speed: it is registered EXPECT
 # fail (cgb.cmake; maintainer's decision, 2026-12-21).

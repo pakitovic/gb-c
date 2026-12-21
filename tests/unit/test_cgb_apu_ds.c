@@ -101,6 +101,27 @@ static void test_envelope_step_waits(gbt_ctx *t)
     GBT_CHECK(t, a->square[1].env.volume == 14u);
     bench_free(b);
 
+    /* The counter's own step that makes the event leaves it pending
+     * too: the step after it runs it, not that one. */
+    b = armed(GB_MODEL_CGB_E, 1u);
+    a = &b->gb->apu;
+    b->gb->timer.counter = 0x3FFCu; /* bit 13 falls on the next step */
+    gb_timer_m_cycle(b->gb);
+    GBT_CHECK(t, a->env_pending == 1u && a->square[1].env.volume == 15u);
+    gb_timer_m_cycle(b->gb);
+    GBT_CHECK(t, a->env_pending == 0u && a->square[1].env.volume == 14u);
+    bench_free(b);
+
+    /* With the APU off, as only a loaded state can hold it, the step
+     * is dropped (GB_apu_delayed_envelope_tick(), 689). */
+    b = armed(GB_MODEL_CGB_E, 1u);
+    a = &b->gb->apu;
+    a->env_pending = 1u;
+    a->enabled = 0u;
+    gb_timer_m_cycle(b->gb);
+    GBT_CHECK(t, a->env_pending == 0u && a->square[1].env.volume == 15u);
+    bench_free(b);
+
     b = armed(GB_MODEL_CGB_E, 0u);
     gb_apu_div_event(b->gb);
     GBT_CHECK(t, b->gb->apu.env_pending == 0u);

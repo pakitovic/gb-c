@@ -909,7 +909,8 @@ static void tick_envelopes(gb_core_t *gb)
  * the step that follows the event's (timers_run(), timing.c:318-321).
  * A DIV write starts the counter's steps over (memory.c:1588), so a
  * step put off then waits one more: reset is 1 from gb_timer_write().
- * Turning the APU off drops it (clear_state()). */
+ * Turning the APU off drops it (clear_state()); one a loaded state
+ * holds with the APU off steps nothing (689). */
 void gb_apu_env_pending(gb_core_t *gb, int reset)
 {
     gb_apu *apu = &gb->apu;
@@ -920,7 +921,7 @@ void gb_apu_env_pending(gb_core_t *gb, int reset)
         apu->env_pending = 2u;
         return;
     }
-    if (--apu->env_pending != 0u)
+    if (--apu->env_pending != 0u || !apu->enabled)
         return;
     gb_apu_run(gb);
     tick_envelopes(gb);
@@ -1133,7 +1134,7 @@ static void nrx4_step_back(const gb_core_t *gb, gb_apu_square *sq,
         return;
     if ((sq->period >> 8) != 7u || (value & 7u) == 7u)
         return;
-    if (sq->countdown >> 1 != (sq->period ^ 0x7FFu))
+    if ((unsigned)sq->countdown >> 1 != (sq->period ^ 0x7FFu))
         return;
     sq->index = (uint8_t)((sq->index - 1u) & 7u);
     sq->suppressed = 0u;
