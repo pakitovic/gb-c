@@ -149,13 +149,19 @@ static void walk_vram_bus(walker *w, gb_core_t *gb)
 
 /* Step 11: what is left of each pulse channel's trigger delay, 6 APU
  * cycles at most (apu.c, trigger_square), and the two notes the LFSR's
- * last shift left for the CGB-E's NR43 writes (shift_lfsr). */
+ * last shift left for the CGB-E's NR43 writes (shift_lfsr). Step 14:
+ * the envelope step a DIV-APU event leaves for the next counter step in
+ * double speed (gb_apu_env_pending), and whether each pulse channel has
+ * stepped since its trigger (H6). */
 static void walk_cgb_apu(walker *w, gb_apu *a)
 {
     gb_state_need(w, gb_state_u8(w, &a->square[0].delay) <= 6u);
     gb_state_need(w, gb_state_u8(w, &a->square[1].delay) <= 6u);
     gb_state_need(w, gb_state_u8(w, &a->noise.bit7_before) <= 1u);
     gb_state_need(w, gb_state_u8(w, &a->noise.stepped_narrow) <= 1u);
+    gb_state_need(w, gb_state_u8(w, &a->env_pending) <= 2u);
+    gb_state_need(w, gb_state_u8(w, &a->square[0].did_tick) <= 1u);
+    gb_state_need(w, gb_state_u8(w, &a->square[1].did_tick) <= 1u);
 }
 
 /* Step 12: the speed; of a switch under way, the T-cycles to the change
@@ -214,6 +220,8 @@ void gb_state_walk_cgb(walker *w, gb_core_t *gb)
             p->vram_bus = 0x00u;
             gb->apu.square[0].delay = gb->apu.square[1].delay = 0u;
             gb->apu.noise.bit7_before = gb->apu.noise.stepped_narrow = 0u;
+            gb->apu.env_pending = 0u;
+            gb->apu.square[0].did_tick = gb->apu.square[1].did_tick = 0u;
         }
         return;
     }

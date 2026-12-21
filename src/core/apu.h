@@ -32,6 +32,7 @@ typedef struct gb_apu_square {
     gb_apu_envelope env;
     uint8_t just_reloaded; /* the last run ended on a duty step */
     uint8_t suppressed;    /* sample_surpressed: no step since a trigger */
+    uint8_t did_tick;      /* did_tick: a duty step since a trigger */
     uint8_t clock_active;  /* PR #790: the duty clock runs past expiry */
     uint8_t duty_output;   /* PR #790: the duty bit latched at each step */
     uint8_t delay;         /* delay: what is left of a trigger's wait before
@@ -99,6 +100,9 @@ typedef struct gb_apu {
     uint16_t cycles;
     uint64_t clock;
     uint8_t lf_div; /* SameBoy's 1 MiHz phase, 1 from GB_apu_init() */
+    /* pending_envelope_tick: the counter's steps until the envelopes'
+     * step a double-speed DIV-APU event put off, 0 for none (apu.c). */
+    uint8_t env_pending;
     gb_apu_square square[2];
     gb_apu_wave wave;
     gb_apu_noise noise;
@@ -140,6 +144,9 @@ uint8_t gb_apu_pcm(const gb_core_t *gb, uint8_t reg);
 void gb_apu_div_event(gb_core_t *gb);
 /* The secondary event: a rising edge of counter bit 12 (timer.c). */
 void gb_apu_div_secondary_event(gb_core_t *gb);
+/* The counter is about to step, or with reset its steps start over: an
+ * envelope step put off in double speed (timer.c). */
+void gb_apu_env_pending(gb_core_t *gb, int reset);
 /* The counter stepped: two APU cycles more are owed (timer.c). */
 void gb_apu_count(gb_core_t *gb);
 /* Runs the APU cycles owed (SameBoy's GB_apu_run(gb, true)). */

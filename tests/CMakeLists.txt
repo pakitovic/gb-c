@@ -131,6 +131,12 @@ if(GB_HACKS)
   target_compile_definitions(test_cgb_line PRIVATE GB_HACKS) # H4, H5
 endif()
 set_tests_properties(test_cgb_apu PROPERTIES LABELS "phase15;core")
+gb_add_test(test_cgb_apu_ds unit/test_cgb_apu_ds.c)
+target_include_directories(test_cgb_apu_ds PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+if(GB_HACKS)
+  target_compile_definitions(test_cgb_apu_ds PRIVATE GB_HACKS) # H6, H7
+endif()
+set_tests_properties(test_cgb_apu_ds PROPERTIES LABELS "phase15;core")
 gb_add_test(test_cgb_stop unit/test_cgb_stop.c)
 target_include_directories(test_cgb_stop PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 set_tests_properties(test_cgb_stop PROPERTIES LABELS "phase15;core")
