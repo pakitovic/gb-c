@@ -181,12 +181,59 @@ gb-c does today.
   "hardware and instance dependent". gb-c is judged by the one SameBoy
   (DMG-B) produces, `_1` (`docs/research/phase-4.md`, D5); docboy produces
   the same one. Which revision or unit produced `_0` and `_2` is not known.
+- Gambatte `dmgpalette_during_m3` (2026-12-14 and 2026-12-21): seven ROMs
+  (`dmgpalette_during_m3_3`, `_4`, `_5`, `lycint_dmgpalette_during_m3_3`
+  and `_4`, `scx3/dmgpalette_during_m3_4` and `_5`) fail on every DMG
+  model gb-c has, as on SameBoy, and are registered `EXPECT fail`
+  (`tests/roms/gambatte.cmake`). Each writes `BGP` `$00` and then `$FF`
+  from the mode 2 interrupt, one M-cycle later in each ROM. Gambatte's
+  console (a DMG-CPU-08) shows the `$FF` to `$00` change one dot earlier
+  than gb-c in the first ten or so columns, always on the dot where gb-c,
+  as SameBoy, shows the old value ORed with the new one
+  (`GB_CONFLICT_PALETTE_DMG`); the `$00` to `$FF` change at the end of the
+  line matches. Tried outside the repository: without the OR, five of the
+  seven pass, but Mealybug `m3_bgp_change` and `m3_bgp_change_sprites` (on
+  the DMG-B and the DMG-C), AGE `m3-bg-bgp` (DMG-C), daid
+  `ppu_scanline_bgp` and the four `sameboy_frames_palette-*` comparisons
+  break; keeping the OR and landing the write one clock earlier passes the
+  seven but breaks the eight Gambatte ROMs of the family that pass today
+  and the same Mealybug and AGE pictures. The DMG-B and DMG-C references
+  show the OR dot and Gambatte's unit does not, so what the LCD samples on
+  the write's dot varies from one console to another, as the three
+  accepted pictures of `ppu_scanline_bgp` above already suggest. **No
+  mechanism: the seven stay `EXPECT fail` and are not to be tried again**
+  without a new reference that tells the units apart, such as a DMG-B
+  capture of one of these ROMs.
+- vibeEmu (`vulcandth/vibeEmu` `ecee9df`) passes all of them, and its
+  pass is no evidence against the above: it has a per-instance setting,
+  `DmgBgpWriteSample` (`BitwiseOr`, its default, `Previous` and `Written`;
+  `crates/vibe-emu-core/src/hardware.rs:26-52`, whose own comment says
+  "the relative latch timing varies between individual Game Boys"), and
+  its Gambatte runner alone switches it to `Written` and loads the
+  DMG-08's WRAM dump before each DMG ROM
+  (`tests/roms/gambatte/catalog.rs:290-299`), while its AGE runner keeps
+  the OR. It chooses the sample by test suite, which anti-hack rules 2 and
+  3 rule out in gb-c.
 
 ### 6. Echo RAM and power-on RAM (BullyGB)
 
 - c-sp reports that its own DMG-C fails BullyGB's echo RAM test
   (`docs/research/phase-4.md`, findings). gb-c passes it as SameBoy's DMG-B.
   Power-on RAM contents also vary per unit (D6).
+- gbmicrotest `poweron_oam_000`, `_005`, `_070`, `_119`, `_184` and `_233`
+  (2026-12-21): each reads `$FE35` at a cycle where OAM is not locked and
+  fails if the byte is `$FF`, so it judges the power-on contents of its
+  author's OAM, which no boot ROM writes. gb-c draws SameBoy's DMG-B
+  power-on pattern (`src/core/gb.c`, `power_on_ram()`), which leaves `$FF`
+  there; the seven `poweron_oam` ROMs at locked cycles expect `$FF` and
+  pass. Like power-on RAM, the OAM's contents belong to one console and
+  no mechanism explains them, so the six **stay `EXPECT fail`**
+  (`tests/roms/gbmicrotest.cmake`), as AGE's two OAM tests do
+  (`docs/research/phase-12.md`, D18), and are not to be tried again.
+  vibeEmu (`ecee9df`) and nubo (`208abe8`) pass them only because they
+  start with the OAM all zeros (vibeEmu: `Ppu::new`,
+  `crates/vibe-emu-core/src/ppu.rs:618`): a choice of contents, not a
+  mechanism, and one that SameBoy's DMG-B pattern does not share.
 
 ### 7. Not a revision difference: the OAM corruption bug
 
