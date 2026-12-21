@@ -123,10 +123,10 @@ void gb_link_restart(gb_link_t *link, unsigned console);
  * a state of another version or with a value the link never holds: a bit
  * that is not 0 or 1, a lead past one step, or held clocks that are a
  * frame or more or no whole number of held steps. The link does not know
- * which console has a host, so the bounds are those of the longest step
- * any session takes, a held one: a load takes a lead two consoles with
- * no host never reach. The two cores stay the
- * ones gb_link_init() joined. */
+ * which console has a host or runs a CGB's general transfer, so the
+ * bounds are those of the longest step any session takes, a transfer of
+ * 2,048 bytes (phase-15.md, "Step 15 as built"): a load takes a lead two
+ * DMGs never reach. The two cores stay the ones gb_link_init() joined. */
 #define GB_LINK_STATE_SIZE 15u
 int gb_link_save_state(const gb_link_t *link, uint8_t *buffer, size_t size);
 int gb_link_load_state(gb_link_t *link, const uint8_t *buffer, size_t size);

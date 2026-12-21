@@ -61,6 +61,8 @@ static gb_core_t *core_new(side *s, gb_model model, const uint8_t *code,
     memset(s->rom, fill, sizeof s->rom);
     memset(s->rom + 0x0104, 0x00, 0x4C);
     memcpy(s->rom + 0x0100, code, len);
+    if (model == GB_MODEL_CGB_E)
+        s->rom[0x0143] = 0x80u; /* CGB mode */
     s->memory = malloc(gb_core_size());
     if (s->memory == NULL
         || gb_init(s->memory, gb_core_size(), model, &s->gb) != GB_OK
@@ -75,9 +77,10 @@ static gb_core_t *core_new(side *s, gb_model model, const uint8_t *code,
     return s->gb;
 }
 
-/* Two linked DMG-Bs: console 0 runs first, console 1 second, over HALTs. */
-static pair *pair_new(const uint8_t *first, size_t first_len,
-                      const uint8_t *second, size_t second_len)
+/* Two linked consoles of model: console 0 runs first, console 1 second,
+ * over HALTs. */
+static pair *pair_of(gb_model model, const uint8_t *first, size_t first_len,
+                     const uint8_t *second, size_t second_len)
 {
     pair *p = calloc(1, sizeof *p);
 
@@ -85,11 +88,18 @@ static pair *pair_new(const uint8_t *first, size_t first_len,
         abort();
     p->s[0].p = p->s[1].p = p;
     p->s[1].console = 1u;
-    core_new(&p->s[0], GB_MODEL_DMG_B, first, first_len, 0x76u);
-    core_new(&p->s[1], GB_MODEL_DMG_B, second, second_len, 0x76u);
+    core_new(&p->s[0], model, first, first_len, 0x76u);
+    core_new(&p->s[1], model, second, second_len, 0x76u);
     if (gb_link_init(&p->link, p->s[0].gb, p->s[1].gb) != GB_OK)
         abort();
     return p;
+}
+
+/* Two linked DMG-Bs. */
+static pair *pair_new(const uint8_t *first, size_t first_len,
+                      const uint8_t *second, size_t second_len)
+{
+    return pair_of(GB_MODEL_DMG_B, first, first_len, second, second_len);
 }
 
 static void pair_free(pair *p)
@@ -147,14 +157,15 @@ static const uint8_t slave_3c[] = {ARM(0x3C, 0x80), 0x76};
 
 /* --- The models (D8) ------------------------------------------------------ */
 
-/* The models with the port are linked, in either place; an SGB on the
- * NTSC or PAL clock has no connector and is refused, in either place
- * (phase-14.md, M9, D8). A refusal leaves the link as it was. */
+/* The models with the port are linked, in either place, the CGB among
+ * them (phase-15.md, D14); an SGB on the NTSC or PAL clock has no
+ * connector and is refused, in either place (phase-14.md, M9, D8). A
+ * refusal leaves the link as it was. */
 static void test_only_models_with_the_port_are_linked(gbt_ctx *t)
 {
     static const gb_model with[] = {
         GB_MODEL_DMG_0, GB_MODEL_DMG_B, GB_MODEL_DMG_C, GB_MODEL_MGB,
-        GB_MODEL_SGB2,  GB_MODEL_DMG_A, GB_MODEL_MGL};
+        GB_MODEL_SGB2,  GB_MODEL_DMG_A, GB_MODEL_MGL,   GB_MODEL_CGB_E};
     static const gb_model without[] = {GB_MODEL_SGB_NTSC, GB_MODEL_SGB_PAL,
                                        GB_MODEL_SGB};
     static const uint8_t code[] = {0x76};
@@ -426,6 +437,41 @@ static void test_the_consoles_stay_one_instruction_apart(gbt_ctx *t)
 
 static const uint8_t nops[] = {NOPS8};
 
+/* A CGB's general transfer stops the CPU until its last byte, so the step
+ * that starts one of 2,048 bytes runs 4,100 clocks more than its
+ * instruction, in either speed (Pan Docs, "VRAM DMA Transfers"; SameBoy
+ * GB_hdma_run(); phase-15.md, "Step 15 as built"). The lead goes that far
+ * from level, and a state saved there loads. */
+static void test_a_general_transfer_is_one_long_step(gbt_ctx *t)
+{
+    /* The LCD off, HDMA1-4 = 0 (from $0000 to $8000), HDMA5 = $7F: 128
+     * blocks of 16 bytes. */
+    static const uint8_t gdma[] = {
+        0xAF, 0xE0, 0x40, 0xE0, 0x51, 0xE0, 0x52, 0xE0, 0x53,
+        0xE0, 0x54, 0x3E, 0x7F, 0xE0, 0x55, 0x18, 0xFE,
+    };
+    pair *p = pair_of(GB_MODEL_CGB_E, gdma, sizeof gdma, nops, sizeof nops);
+    gb_link_t back = p->link;
+    uint8_t state[GB_LINK_STATE_SIZE];
+    int32_t worst = 0;
+    unsigned i;
+    int loads = 1;
+
+    for (i = 0; i < 2000u; i++) {
+        gb_link_step(&p->link);
+        if (p->link.lead > worst)
+            worst = p->link.lead;
+        if (-p->link.lead > worst)
+            worst = -p->link.lead;
+        loads &= gb_link_save_state(&p->link, state, sizeof state)
+                 && gb_link_load_state(&back, state, sizeof state)
+                 && back.lead == p->link.lead;
+    }
+    GBT_CHECK(t, worst > 4100);
+    GBT_CHECK(t, loads);
+    pair_free(p);
+}
+
 /* Every byte of a state from `at` on, for `count` of them, is `value`. */
 static int all_bytes(const uint8_t *at, unsigned count, uint8_t value)
 {
@@ -567,7 +613,7 @@ static void test_the_state_is_the_bits_and_the_lead(gbt_ctx *t)
  * two cores the link joins. */
 static void test_a_load_brings_the_link_back(gbt_ctx *t)
 {
-    static const int32_t leads[] = {-114, -1, 0, 1, 113};
+    static const int32_t leads[] = {-4124, -1, 0, 1, 4123};
     static const uint32_t helds[] = {0u, 114u, 35112u, 70110u, 228u};
     pair *p = pair_new(nops, sizeof nops, nops, sizeof nops);
     uint8_t state[GB_LINK_STATE_SIZE];
@@ -609,7 +655,7 @@ static void test_a_refused_load_changes_nothing(gbt_ctx *t)
         uint8_t value;
     } bad[] = {
         {0, 0},   {0, 1},  {0, 3},    {1, 2},    {2, 2},  {1, 0xFF},
-        {3, 114}, {4, 1},  {6, 0x80}, {6, 0x7F}, {5, 1},  {7, 113},
+        {5, 0},   {4, 1},  {6, 0x80}, {6, 0x7F}, {5, 1},  {7, 113},
         {7, 115}, {11, 1}, {8, 0x13}, {10, 1},   {14, 1}, {12, 0x12},
     };
     pair *p = pair_new(nops, sizeof nops, nops, sizeof nops);
@@ -626,7 +672,7 @@ static void test_a_refused_load_changes_nothing(gbt_ctx *t)
     p->link.lead = 11;
     p->link.held[0] = 228u;
     p->link.held[1] = 342u;
-    for (i = 0; i <= GBT_COUNT(bad) + 4u; i++) {
+    for (i = 0; i <= GBT_COUNT(bad) + 5u; i++) {
         size_t size = GB_LINK_STATE_SIZE;
 
         memcpy(state, good, sizeof state);
@@ -637,18 +683,24 @@ static void test_a_refused_load_changes_nothing(gbt_ctx *t)
         else if (i == GBT_COUNT(bad) + 1u)
             size++;
         else if (i == GBT_COUNT(bad) + 2u) {
-            /* a lead of -115: $FFFFFF8D */
-            state[3] = 0x8Du;
-            state[4] = state[5] = state[6] = 0xFFu;
+            /* a lead of -4,125: $FFFFEFE3 */
+            state[3] = 0xE3u;
+            state[4] = 0xEFu;
+            state[5] = state[6] = 0xFFu;
         } else if (i == GBT_COUNT(bad) + 3u) {
             /* a whole frame held: $011250 */
             state[7] = 0x50u;
             state[8] = 0x12u;
             state[9] = 1u;
+        } else if (i == GBT_COUNT(bad) + 4u) {
+            /* a lead of 4,124: $0000101C */
+            state[3] = 0x1Cu;
+            state[4] = 0x10u;
+            state[5] = state[6] = 0x00u;
         }
         GBT_CHECK(t,
                   !gb_link_load_state(
-                      &p->link, i == GBT_COUNT(bad) + 4u ? NULL : state, size));
+                      &p->link, i == GBT_COUNT(bad) + 5u ? NULL : state, size));
         GBT_CHECK(t, p->link.bit[0] == 0u && p->link.bit[1] == 1u);
         GBT_CHECK(t, p->link.lead == 11);
         GBT_CHECK(t, p->link.held[0] == 228u && p->link.held[1] == 342u);
@@ -791,6 +843,8 @@ int main(void)
          test_a_restarted_console_holds_a_whole_frame},
         {"the state is the bits and the lead",
          test_the_state_is_the_bits_and_the_lead},
+        {"a general transfer is one long step",
+         test_a_general_transfer_is_one_long_step},
         {"a load brings the link back", test_a_load_brings_the_link_back},
         {"a refused load changes nothing", test_a_refused_load_changes_nothing},
         {"a session cut at any instruction runs on the same",

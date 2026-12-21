@@ -15,9 +15,9 @@
 
 _Static_assert(GB_LINK_CONSOLES == 2u, "a cable has two ends");
 
-/* The DMG, the Pocket and the Light have the connector, and so does the
- * SGB2; the SGB has none (phase-14.md, M9, D8). SameBoy's frontends link
- * any two consoles. */
+/* The DMG, the Pocket and the Light have the connector, and so do the
+ * SGB2 and the CGB; the SGB has none (phase-14.md, M9, D8; phase-15.md,
+ * D14). SameBoy's frontends link any two consoles. */
 static int has_port(const gb_core_t *gb)
 {
     switch (gb_get_model(gb)) {
@@ -26,6 +26,11 @@ static int has_port(const gb_core_t *gb)
     case GB_MODEL_DMG_C:
     case GB_MODEL_MGB:
     case GB_MODEL_SGB2:
+    case GB_MODEL_CGB_E:
+    case GB_MODEL_CGB_D:
+    case GB_MODEL_CGB_C:
+    case GB_MODEL_CGB_B:
+    case GB_MODEL_CGB_0:
         return 1;
     default:
         return 0;
@@ -83,7 +88,8 @@ uint32_t gb_link_step(gb_link_t *link)
     unsigned next = gb_link_next(link);
     uint32_t clocks = gb_step(link->console[next]);
 
-    /* One instruction is 24 clocks at most, so the lead stays small. */
+    /* One instruction is 24 clocks at most, and a CGB's general transfer
+     * 4,100 more, so the lead stays within a step (LONGEST, below). */
     if (next == 0u)
         link->lead -= (int32_t)clocks;
     else
@@ -119,13 +125,18 @@ void gb_link_restart(gb_link_t *link, unsigned console)
  * every value the link holds but the two cores it joins. */
 
 #define STATE_VERSION 2u
-/* The longest step of a console, in clocks: a held one's
+/* The longest step of a console, in clocks. On a DMG it is a held one's,
  * GB_LINK_HELD_CLOCKS, past a core's own longest (CALL, or a HALT's last
- * cycle and the dispatch it wakes to, 4 + 20). Console 0 runs at a lead
- * of 0 or more, console 1 below it, so the lead stays from -114 to 113.
- * A core with a longer step, phase 15's double speed to be checked, must
- * raise it, or a session would save a state it then refuses to load. */
-#define LONGEST       ((uint32_t)GB_LINK_HELD_CLOCKS)
+ * cycle and the dispatch it wakes to, 4 + 20). A CGB's general transfer
+ * holds the CPU from the write to HDMA5 to its last byte, 2 clocks a
+ * byte in either speed, 2,048 bytes at most, and 4 clocks to start
+ * (Pan Docs, "VRAM DMA Transfers"; SameBoy GB_hdma_run(); measured in
+ * phase-15.md, "Step 15 as built"): 4,100 clocks inside the instruction
+ * that writes HDMA5, 24 at most. Console 0 runs at a lead of 0 or more,
+ * console 1 below it, so the lead stays from -LONGEST to LONGEST - 1; a
+ * step longer than this would save a state that its load refuses. */
+#define LONGEST       (4u + 2048u * 2u + 24u)
+_Static_assert(LONGEST >= GB_LINK_HELD_CLOCKS, "a held step is a step");
 
 _Static_assert(GB_LINK_STATE_SIZE == 1u + GB_LINK_CONSOLES * 5u + 4u,
                "version, a bit for each console, the lead, the held clocks");
