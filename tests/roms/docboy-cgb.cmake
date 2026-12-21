@@ -48,9 +48,11 @@ gb_rom_source(docboy-cgb
     ${gb_docboy_cgb_dir}/double_speed/hdma
     ${gb_docboy_cgb_dir}/double_speed/interrupts
     ${gb_docboy_cgb_dir}/double_speed/ppu
+    ${gb_docboy_cgb_dir}/double_speed/serial
     ${gb_docboy_cgb_dir}/double_speed/timers
     ${gb_docboy_cgb_dir}/hdma
-    ${gb_docboy_cgb_dir}/interrupts)
+    ${gb_docboy_cgb_dir}/interrupts
+    ${gb_docboy_cgb_dir}/serial)
 
 # gb_docboy_cgb_family(<directory> <labels> <ROM name>...): the ROMs of
 # one family, each named docboy-cgb-<ROM name>. A ROM named in
@@ -6116,3 +6118,32 @@ gb_docboy_cgb_family(double_speed/apu/ch4 gate
   double_speed_apu_ch4_width1_shift2_divider4_nops4_round1_2
   speed_switch_to_double_duration_apu_ch4
   speed_switch_to_single_apu_ch4)
+
+# --- serial (17) and double_speed/serial (4), step 15 ------------------------
+# SC read back and the transfer's timing on the normal clock and on the
+# fast one, SC bit 1, changed in the middle of a transfer too, in single
+# and double speed (D17, step 15; M12). SameBoy's CGB-E passes all 21
+# ("Step 1 as built, third part").
+gb_docboy_cgb_family(serial gate
+  sc_write_read
+  serial_timing_change_to_high_speed_during_transfer_alt_round1
+  serial_timing_change_to_high_speed_during_transfer_alt_round2
+  serial_timing_change_to_high_speed_during_transfer_round1
+  serial_timing_change_to_high_speed_during_transfer_round2
+  serial_timing_high_speed_nops0_round1
+  serial_timing_high_speed_nops0_round2
+  serial_timing_high_speed_nops1_round1
+  serial_timing_high_speed_nops1_round2
+  serial_timing_high_speed_nops2_round1
+  serial_timing_high_speed_nops2_round2
+  serial_timing_high_speed_nops32_round1
+  serial_timing_high_speed_nops32_round2
+  serial_timing_high_speed_nops3_round1
+  serial_timing_high_speed_nops3_round2
+  serial_timing_round1
+  serial_timing_round2)
+gb_docboy_cgb_family(double_speed/serial gate
+  double_speed_serial_high_speed_round1
+  double_speed_serial_high_speed_round2
+  double_speed_serial_speed_round1
+  double_speed_serial_speed_round2)

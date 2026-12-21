@@ -583,3 +583,23 @@ if(NOT gb_sc_cgb_missing)
       PASS_REGULAR_EXPRESSION "${first}")
   endforeach()
 endif()
+
+# Step 15: three ROMs whose traces left SameBoy's only at SC's bit 1 read
+# back, after their verdict (docs/research/phase-15.md, "Step 12 as
+# built", "Step 14 as built"), traced from $0000 with the boot ROM to
+# their end, or to 3,000,000 instructions: Mealybug's hdma_timing-C,
+# which fails on both (EXPECT fail in tests/roms/cgb.cmake), and
+# SameSuite's channel_4_align and channel_1_freq_change_timing-cgbDE.
+foreach(entry
+    "mealybug-tearoom-tests/dma/hdma_timing-C.gb|3000000"
+    "same-suite/apu/channel_4/channel_4_align.gb|1185233"
+    "same-suite/apu/channel_1/channel_1_freq_change_timing-cgbDE.gb|1182488")
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 entries)
+  get_filename_component(name "${rom}" NAME_WE)
+  gb_sc_cgb_test(cgb-e sameboy_compare_${name}
+    "^no divergence in ${entries} instructions"
+    sameboy-compare compare --rom "${gb_sc_roms_dir}/${rom}" --from 0000
+    --max-instructions 3000000 ${gb_sc_cgb_args})
+endforeach()

@@ -10,6 +10,13 @@
  * fixed counter values; writing SC never restarts it (Mooneye
  * boot_sclk_align).
  *
+ * A CGB's SC bit 1 picks the fast clock: counter bit 2 in place of bit 7,
+ * 32 times the rate, but only in CGB mode. Out of it the bit is forced to
+ * 1 and does nothing (Pan Docs, "FF02 - SC"; SameBoy serial_mask =
+ * cgb_mode && (value & 2) ? 4 : $80, memory.c:1747-1756; phase-15.md,
+ * M12). The counter counts the CPU's cycles, so double speed doubles
+ * both: 8,192, 16,384, 262,144 and 524,288 Hz.
+ *
  * SB shifts one bit at a time, MSB out. On the internal clock the far
  * side is met at SameBoy's two moments for each bit (gb.h
  * serial_bit_start, serial_bit_end): the bit put on SOUT, and the edge,
@@ -21,6 +28,7 @@
 #include "core.h"
 
 #define SC_START    0x80u
+#define SC_FAST     0x02u
 #define SC_INTERNAL 0x01u
 #define IF_SERIAL   0x08u
 
@@ -34,11 +42,12 @@
  * both paths reach $0100 in the same state (phase-4.md, D9;
  * test_boot_handoff). The DMG-0's boot ROM reaches $0100 at counter $1830,
  * after an even number of falls: low (docs/research/phase-12.md, D20).
- * So do the SGB's and the SGB2's, at $D844 to $D860 (phase-13.md, D5). */
+ * So do the SGB's and the SGB2's, at $D844 to $D860 (phase-13.md, D5).
+ * A CGB's SC reads $7E too, bit 1 set (SameBoy gb.c:1743). */
 void gb_serial_reset(gb_core_t *gb, int power_on)
 {
     gb->serial.sb = 0u;
-    gb->serial.sc = 0u;
+    gb->serial.sc = gb_is_cgb(gb) ? SC_FAST : 0u;
     gb->serial.clock =
         !power_on
         && (gb->model == GB_MODEL_DMG_B || gb->model == GB_MODEL_DMG_C
@@ -101,25 +110,41 @@ static void clock_falls_or_rises(gb_core_t *gb)
         master_edge(gb);
 }
 
-void gb_serial_counter_edge(gb_core_t *gb)
+/* The clock select is SC bit 1 itself, read in CGB mode. SameBoy keeps
+ * it apart (serial_mask), set at each SC write, so the two differ only
+ * until SC is first written, when bit 1 reads 1 and SameBoy's clock is
+ * the slow one: unseen, since a transfer starts with that write, which
+ * drives the stage low first (gb_serial_write). */
+void gb_serial_counter_edge(gb_core_t *gb, unsigned falling)
 {
-    clock_falls_or_rises(gb);
+    unsigned bit =
+        (gb->serial.sc & SC_FAST) && gb_cgb_mode(gb) ? 0x0004u : 0x0080u;
+
+    if (falling & bit)
+        clock_falls_or_rises(gb);
 }
 
-/* SC reads 1 in its unused bits, $7E on DMG, where bit 1 (clock speed) is
- * CGB only (Pan Docs; SameBoy stores value | ~$83 with bit 1 set). */
+/* SC reads 1 in its unused bits: $7E on DMG, where bit 1 (clock speed)
+ * is CGB only, and bit 1 as kept on a CGB (Pan Docs; SameBoy stores
+ * value | ~$83). */
 uint8_t gb_serial_read(const gb_core_t *gb, uint8_t reg)
 {
-    return reg == 0x01u ? gb->serial.sb : (uint8_t)(gb->serial.sc | 0x7Eu);
+    if (reg == 0x01u)
+        return gb->serial.sb;
+    return (uint8_t)(gb->serial.sc | 0x7Cu | (gb_is_cgb(gb) ? 0u : SC_FAST));
 }
 
 /* Writing SC restarts the bit count and drives the divide-by-two stage
  * low; if it was high, that is its falling edge, taken with the old SC, so
  * a running transfer shifts one more bit. A write that starts a transfer
  * on the internal clock puts its first bit on SOUT (SameBoy
- * memory.c:1747-1763). An SB write is no moment of the far side's. */
+ * memory.c:1747-1763). An SB write is no moment of the far side's. A CGB
+ * keeps bit 1, forced to 1 out of CGB mode; a DMG keeps none, so that its
+ * states keep their bytes. */
 void gb_serial_write(gb_core_t *gb, uint8_t reg, uint8_t value)
 {
+    unsigned kept = SC_START | SC_INTERNAL;
+
     if (reg == 0x01u) {
         gb->serial.sb = value;
         return;
@@ -127,8 +152,13 @@ void gb_serial_write(gb_core_t *gb, uint8_t reg, uint8_t value)
     gb->serial.count = 0u;
     if (gb->serial.clock)
         clock_falls_or_rises(gb);
-    gb->serial.sc = (uint8_t)(value & (SC_START | SC_INTERNAL));
-    if (gb->serial.sc == (SC_START | SC_INTERNAL))
+    if (gb_is_cgb(gb)) {
+        kept |= SC_FAST;
+        if (!gb_cgb_mode(gb))
+            value = (uint8_t)(value | SC_FAST);
+    }
+    gb->serial.sc = (uint8_t)(value & kept);
+    if ((gb->serial.sc & (SC_START | SC_INTERNAL)) == (SC_START | SC_INTERNAL))
         bit_start(gb);
 }
 
