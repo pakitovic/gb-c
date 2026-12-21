@@ -11,7 +11,8 @@
 # (.github/scripts/ci-tier.sh), which also picks its jobs from
 # .github/ci-matrix.json:
 #
-#   fast  A pull request. Linux GCC builds dev and dev-c11 and tests dev;
+#   fast  A pull request, and a push to main. Linux GCC builds dev and
+#         dev-c11 and tests dev;
 #         Linux Clang tests asan-ubsan, without the SameBoy comparisons, in
 #         two shards; Linux GCC tests release with every SameBoy comparison,
 #         and release-no-hacks; PowerPC 32-bit, the one target that is
@@ -19,21 +20,35 @@
 #         tier; MSVC and MinGW-w64 build dev and dev-c11 and test release.
 #         The SameBoy comparisons run under the sanitizers only in the full
 #         tier, so undefined behaviour that only they reach is first seen
-#         on main.
-#   full  The table below: a push to main, the nightly run, a manual run,
-#         and a pull request that touches what is platform-sensitive (the
-#         CMake build but for the test lists and bench under tests/,
-#         .github/, tools/) or carries the label full-ci. Adding that
-#         label starts the full tier at once, through
-#         .github/workflows/ci-full-label.yml, which calls this workflow.
+#         at night.
+#   full  The table below: the nightly run, a manual run, and a pull
+#         request that carries the label full-ci. Its author adds the label
+#         when the change has a reason to behave differently on another
+#         target (AGENTS.md, "Way of working", lists them), never because
+#         of which files it touches. Adding the label starts the full tier
+#         at once, through .github/workflows/ci-full-label.yml, which calls
+#         this workflow.
 #   docs  A pull request of Markdown only, the roadmap included (the build
 #         reads the active phase from cmake/GbActivePhase.cmake): the
 #         format job alone.
+#   skip  The nightly run when main has not changed since the last nightly
+#         run passed (.github/scripts/ci-nightly-due.sh): only the changes
+#         job runs, and nothing is reported.
 #
-# The full tier is what guards main, so it must be seen and finished. On
-# main a run in progress is never cancelled; the newest push waits behind
-# it (see concurrency). A red full run on main, or a red nightly run, opens
-# an issue, and the next green one closes it (the report job,
+# Since 2026-12-21 a push to main runs the fast tier and the full tier is
+# the nightly run's (maintainer's decisions). In December the CI used
+# 189,000 runner-minutes in 21 days, 99.8% of the account's, and its jobs
+# queued: 115 of the 165 pull request runs since the tiers had gone to the
+# full tier because they touched tools/ or a CMakeLists.txt (about 400
+# runner-minutes each against 110 in the fast tier), main ran the full tier
+# again on the same code (about 780 runner-minutes a push), and in 865 runs
+# no QEMU job had been the only one to catch a fault of the core. A
+# fault only the full tier sees therefore reaches main and shows the next
+# morning, in the nightly run's issue.
+#
+# On main a run in progress is never cancelled; the newest push waits
+# behind it (see concurrency). A red run on main, or a red nightly run,
+# opens an issue, and the next green one closes it (the report job,
 # .github/scripts/report-ci.sh); no code change is merged while it is open
 # (AGENTS.md, "Way of working").
 #
@@ -47,7 +62,10 @@
 # macOS job of the tier, and no other job runs; with no target the macOS
 # job is left out. So the run named CI is red only for what the other
 # targets found. The run named CI macOS is there to be read by hand: it
-# opens no issue and stops no merge.
+# opens no issue and stops no merge. Since 2026-12-21 it runs only at
+# night and by hand, never on a pull request or a push (maintainer's
+# decision): it had never been the only job to find a fault of the core,
+# and the account has five macOS runners for every repository.
 #
 # The rest of this header describes the full tier.
 #
@@ -147,8 +165,8 @@
 # sixth comes to 4,870-5,058 s and a third of the other tests to 2,362-
 # 2,857 s, about 35 minutes a job where balanced quarters would still
 # have taken about 50. A job whose SameBoy fetch failed stops instead of
-# counting its share as skipped. The macOS job,
-# informative on most pull requests, compares in release instead
+# counting its share as skipped. The macOS job, which runs at night,
+# compares in release instead
 # (matrix.sameboy_preset), where all of them took 101 s on a 4-core x86-64
 # machine against about 33 minutes in its asan-ubsan run: it keeps an
 # optimised build and the ARM64 machine checked against SameBoy.
@@ -313,10 +331,8 @@
 # unpredictable (0-10 minutes when a runner is assigned, and some runs sat
 # queued for 15 minutes before being cancelled), while the Linux jobs
 # already cover its machine model (LE, LP64, signed char) and Clang. It
-# runs in the workflow CI macOS (see "macOS runs apart" above), where a
-# failure is looked at by hand and blocks nothing. On a pull request that
-# is not platform-sensitive its name also says so and its failure does not
-# fail that run (matrix.informative_on_prs).
+# runs in the workflow CI macOS (see "macOS runs apart" above), at night
+# and by hand, where a failure is looked at by hand and blocks nothing.
 
 name: CI
 
@@ -350,8 +366,10 @@ on:
         options: [full, fast, nightly]
         default: full
   # Nightly run on main (scheduled runs always use the default branch), so
-  # every target is checked at least once a day (ci-macos.yml runs the
-  # macOS job at the same minute), and so dead or changed asset sources show up even without commits.
+  # every target is checked once a day that main changes (ci-macos.yml
+  # runs the macOS job at the same minute). A night with no change since
+  # the last green one runs nothing (the tier skip), so a dead or changed
+  # asset source shows up at the next change, or in a manual run.
   # An off-the-hour minute, because GitHub delays runs scheduled at :00.
   schedule:
     - cron: '23 3 * * *'
@@ -377,22 +395,22 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'push' && github.event_name != 'schedule' && inputs.tier != 'nightly' }}
 
 jobs:
-  # Picks the run's tier and its jobs (see "Tiers" in the header), and
-  # decides whether a pull request is platform-sensitive. Every event but a
-  # pull request runs the full tier, and so does a failure to list the
-  # files: when in doubt, everything runs.
-  # .github/scripts/ci-tier.sh holds the rules, with their tests beside it.
+  # Picks the run's tier and its jobs (see "Tiers" in the header).
+  # .github/scripts/ci-tier.sh holds the rules, and ci-nightly-due.sh
+  # whether a nightly run has a change to check, with their tests beside
+  # them.
   changes:
-    name: Tier and platform-sensitive changes
+    name: Tier
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
+      # The last nightly run of the calling workflow (ci-nightly-due.sh).
+      actions: read
     outputs:
       tier: ${{ steps.check.outputs.tier }}
       matrix: ${{ steps.check.outputs.matrix }}
-      platform_sensitive: ${{ steps.check.outputs.platform_sensitive }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -414,7 +432,7 @@ jobs:
             while :; do
               if ! gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100&page=$page" \
                   --jq '.[] | .filename, (.previous_filename // empty)' > page.txt; then
-                echo "::warning::Could not list the pull request's files; the full tier runs."
+                echo "::warning::Could not list the pull request's files; the fast tier runs."
                 files=
                 break
               fi
@@ -433,10 +451,22 @@ jobs:
               && [ "$DISPATCH_TIER" = fast ]; then
             sed -i 's/^tier=.*/tier=fast/' tier.txt
           fi
+          # A nightly run with nothing new to check: the calling workflow's
+          # file (ci.yml, or ci-macos.yml for the macOS job) names whose
+          # last night counts, since each workflow's runs are its own.
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            workflow=${GITHUB_WORKFLOW_REF%@*}
+            workflow=${workflow##*/}
+            due=$(.github/scripts/ci-nightly-due.sh "$workflow" "$GITHUB_SHA")
+            if [ "$due" = due=false ]; then
+              sed -i 's/^tier=.*/tier=skip/' tier.txt
+            fi
+          fi
           cat tier.txt
           cat tier.txt >> "$GITHUB_OUTPUT"
           tier=$(sed -n 's/^tier=//p' tier.txt)
-          # The macOS job alone for ci-macos.yml, every other job here.
+          # The macOS job alone for ci-macos.yml, every other job here; no
+          # job names the tiers docs and skip.
           matrix=$(.github/scripts/ci-matrix.sh "$tier" "$TARGET")
           echo "Jobs of the $tier tier:"
           jq -r '.[].name' <<<"$matrix"
@@ -455,7 +485,8 @@ jobs:
   #   actionlint
   #   ruff check
   format:
-    if: inputs.target != 'macos'
+    needs: changes
+    if: inputs.target != 'macos' && needs.changes.outputs.tier != 'skip'
     name: Code format and lint
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -521,6 +552,7 @@ jobs:
       - name: Test the CI scripts
         run: |
           .github/scripts/test-ci-tier.sh
+          .github/scripts/test-ci-nightly-due.sh
           .github/scripts/test-check-active-phase.sh
           .github/scripts/test-ci-shard.sh
           .github/scripts/test-report-ci.sh
@@ -617,15 +649,8 @@ jobs:
     # The docs tier has no jobs, and neither has the macOS workflow in the
     # fast tier: an empty matrix would be an error.
     if: needs.changes.outputs.matrix != '[]'
-    # Informative jobs say so in their name, so the checks list tells them
-    # apart from the binding ones.
-    name: >-
-      ${{ matrix.name }}${{ matrix.informative_on_prs == true && github.event_name == 'pull_request'
-      && needs.changes.outputs.platform_sensitive != 'true' && ' (informative)' || '' }}
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    continue-on-error: >-
-      ${{ matrix.informative_on_prs == true && github.event_name == 'pull_request'
-      && needs.changes.outputs.platform_sensitive != 'true' }}
     strategy:
       fail-fast: false
       # The tier's jobs, from .github/ci-matrix.json (see the changes job).
@@ -640,7 +665,7 @@ jobs:
       # that runs the ROM tests; sdl3, to build the player, and sdl3_cache,
       # the name of its SDL cache where it is not the compiler's shared
       # one; timeout_minutes, its limit outside the nightly run where it is
-      # not 60 (see below); and informative_on_prs.
+      # not 60 (see below).
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.matrix) }}
     # GitHub's default limit is 6 hours. The native jobs took 21-25 minutes
@@ -878,9 +903,9 @@ jobs:
             # matrix.rom_preset run them in every preset.
             # The boot-variant ROM tests (the same ROMs again through the
             # boot ROM) are left to the native jobs, nightly aside.
-            # On pull requests the ROM preset also skips the long tests
+            # In the fast tier the ROM preset also skips the long tests
             # (tests/roms/long.cmake) and runs those of the active phase
-            # in a second ctest call; a push to main keeps them all.
+            # in a second ctest call; the full tier keeps them all.
             ctest_args=
             long_args=
             if [ -n "${{ matrix.rom_preset }}" ] \
@@ -1051,16 +1076,18 @@ jobs:
           python3 tools/rom-report/rom_report.py --build build/release
           --summary "$GITHUB_STEP_SUMMARY"
 
-  # A red run of the full tier on main, or of the nightly run, opens an
-  # issue, and a green one closes it (see "Tiers" in the header). On a pull
-  # request the run's own checks say it all. A manual run as the nightly
-  # one reports only on main: on a branch it measures and reports nothing.
+  # A red run on main, or of the nightly run, opens an issue, and a green
+  # one closes it (see "Tiers" in the header). On a pull request the run's
+  # own checks say it all. A manual run as the nightly one reports only on
+  # main: on a branch it measures and reports nothing. A skipped night
+  # checked nothing, so it says nothing either.
   report:
     name: Report
-    needs: [format, tidy, build-test, rom-reports]
+    needs: [changes, format, tidy, build-test, rom-reports]
     # Not for the macOS workflow, which reports nothing.
     if: >-
       always() && inputs.target != 'macos'
+      && needs.changes.outputs.tier != 'skip'
       && (github.event_name == 'push' || github.event_name == 'schedule'
           || (inputs.tier == 'nightly' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04

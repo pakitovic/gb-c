@@ -7,6 +7,7 @@ How agents work on gb-c day to day. `AGENTS.md` says *what* is built and the rul
 - **The maintainer approves each thread before it starts.** A thread does one small task tied to a gate criterion of the active phase, with an objective definition of done. Steps that the dossier's order allows in parallel run in parallel only when the maintainer says so.
 - **Questions one at a time.** When a decision is the maintainer's, ask it as one question with a recommended answer, not as a list.
 - **Permission to push, open a PR and merge is asked once, in writing, at the start of the thread.** Once given, it covers the thread's push, pull request and merge under the merge rule below. A thread with no decision of the maintainer's pending may push and open its PR without asking again.
+- **Before opening a PR, decide whether it needs the full tier.** A PR carries the label `full-ci` only for one of the reasons `AGENTS.md` lists ("CI runs in tiers"), and its description names the reason; with none, it runs the fast tier, and the nightly run checks the other targets after the merge.
 - **A PR a thread opens is followed to the end:** CI, review, the Mac and the merge. It is never left adrift.
 - **Report when finished:** which gate criterion it advances, which tests prove it, what is pending and any open questions. State the preset the tests ran in and whether the SameBoy comparisons were on, since the counts differ.
 
@@ -39,7 +40,7 @@ Two kinds of PR merge at once, without waiting for CI or the Mac:
 ## The maintainer's Mac
 
 - Whenever a change touches code, it is also tested on the maintainer's Mac (Remote Control, `~/workspace/gb-c`), **in parallel** with opening the PR. The session on the Mac only tests.
-- **The Mac does not block the merge.** If the maintainer allows the session, its result counts; if not, `main` and the nightly run will see the change.
+- **The Mac does not block the merge.** If the maintainer allows the session, its result counts; if not, the nightly run will see the change on every target.
 - After a merge, the session on the Mac cleans up what it created (`AGENTS.md`, "Clean up after a merge").
 
 ## Testing discipline

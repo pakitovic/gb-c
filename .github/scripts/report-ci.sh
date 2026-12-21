@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reports a run of the full CI on main (push) or of the nightly run
+# Reports a run of the CI on main (push, the fast tier) or of the nightly run
 # (schedule) as a GitHub issue, so a red main is seen and blocks merges
 # (AGENTS.md, "Way of working"; .github/workflows/ci.yml, "Tiers").
 #
