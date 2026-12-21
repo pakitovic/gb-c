@@ -135,7 +135,7 @@ Closed. Scope, deliverables and gate: `docs/ROADMAP-closed.md`, phase 14.
 - [ ] The fast serial clock: unit tests of the four rates, and `tools/sameboy-compare link` finds no divergence on either trace on synthetic pairs of CGBs, one at each rate and one with the two consoles at different speeds.
 - [ ] CGB-D: Mealybug's `_cgb_d` pictures and SameSuite `channel_1_sweep_restart_2`, each difference from the E with a test that turns red without it, and the E's verdicts unchanged.
 - [ ] CGB-C: AGE's `cgbBC` tests, Mealybug's `_cgb_c` pictures and Gambatte's `cgb04c` results, family by family; each family passes or is analysed in the dossier, failures compared with SameBoy first (D21).
-- [ ] CGB-B, A and 0: SameSuite's three `extra_length_clocking` ROMs, Mooneye `boot_div-cgb0`, and a unit test that the CGB-A is the CGB-B.
+- [ ] CGB-B, A and 0: SameSuite's three `extra_length_clocking` ROMs, Mooneye `boot_div-cgb0`, and a unit test that the CGB-A is the model D3 names; before the code, the maintainer settles the five points of the dossier's "Before step 18" (the OAM DMA collision the CGB-0 and A do not share with the B in SameBoy, which model the CGB-A names, the CGB-0's `PCM12` mask, vibeEmu's A/B cases, `NR44`).
 - [ ] Unit tests for each register and predicate, each citing its source; a DMG cartridge on a CGB with no boot ROM shows palette set `$00` (D19).
 - [ ] Every CGB model: the state round trip of phase 11, its SHA-256 the same on all seven CI targets; a state of another model refused. The committed digests of the models before this phase do not change.
 - [ ] Every test registered before this phase keeps its verdict.
