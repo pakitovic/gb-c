@@ -146,6 +146,10 @@ gb_cgb_test(mooneye-manual-only-sprite-priority@cgb-e cgb-e ""
 # it does,
 # instruction by instruction (tests/sameboy-compare/cgb.cmake): EXPECT
 # fail (docs/research/phase-15.md, topic 16 and "Step 12 as built").
+# spsw-ch2-lc-delay-cgbBCE fails on SameBoy's E too, which clocks CH2's
+# length a M-cycle before the hardware does after a switch to double
+# speed; gb-c follows SameBoy there as well (maintainer's decision,
+# 2026-12-21; "Step 14 as built", difference 3).
 foreach(rom
     lcd-align-ly/lcd-align-ly-cgbBC
     lcd-align-ly/lcd-align-ly-cgbE
@@ -180,7 +184,8 @@ foreach(rom
   string(TOLOWER "${file}" name)
   gb_cgb_models_of(model others ${file})
   set(expect "")
-  if(file MATCHES "^(lcd-align-ly|spsw-tima)-cgbE$")
+  if(file MATCHES "^(lcd-align-ly|spsw-tima)-cgbE$"
+      OR file STREQUAL "spsw-ch2-lc-delay-cgbBCE")
     set(expect EXPECT fail)
   endif()
   gb_cgb_test(age-${name} ${model} "${others}"
@@ -296,7 +301,6 @@ foreach(rom
     apu/channel_1/channel_1_extra_length_clocking-cgb0B
     apu/channel_1/channel_1_freq_change
     apu/channel_1/channel_1_freq_change_timing-cgb0BC
-    apu/channel_1/channel_1_freq_change_timing-cgbDE
     apu/channel_1/channel_1_nrx2_glitch
     apu/channel_1/channel_1_nrx2_speed_change
     apu/channel_1/channel_1_restart
@@ -380,6 +384,26 @@ foreach(rom
   gb_cgb_test(same-suite-${family}-${name} ${model} "${others}"
     ROM same-suite/${rom}.gb ${boot}
     ${gb_cgb_registers} BUDGET_FRAMES ${frames})
+endforeach()
+# channel_1_freq_change_timing-cgbDE changes CH1's period with NR14 at
+# every M-cycle of a duty step, in single and in double speed. Its double
+# speed row needs H6 (docs/HACKS.md; phase-15.md, "Step 14 as built"), so
+# without GB_HACKS it is expected to fail, and each model is registered
+# apart (GbRomTest.cmake).
+set(gb_same_suite_h6_expect "")
+if(NOT GB_HACKS)
+  set(gb_same_suite_h6_expect EXPECT fail)
+endif()
+foreach(model cgb-e cgb-d)
+  set(name same-suite-apu-channel-1-freq-change-timing-cgbde)
+  if(NOT model STREQUAL "cgb-e")
+    string(APPEND name "@${model}")
+  endif()
+  gb_rom_test(${name} PHASE 15 SOURCE game-boy-test-roms MODEL ${model}
+    ROM same-suite/apu/channel_1/channel_1_freq_change_timing-cgbDE.gb
+    BOOT_ROM ${GB_BOOT_ROM_${model}}
+    ${gb_cgb_registers} BUDGET_FRAMES 600 ${gb_same_suite_h6_expect}
+    LABELS gate needs-hack model-${model})
 endforeach()
 
 # --- Blargg ------------------------------------------------------------------

@@ -49,6 +49,17 @@
  *   - hdma-dma: line 144; an OAM DMA from $C100 is started before the
  *     delay, so the general transfer of 3 blocks starts on each of its
  *     first 128 M-cycles; after it ends, OAM is read back too.
+ *   - hdma-dma-vram: the same with the OAM DMA from $8000, the block the
+ *     transfer writes, so each byte the OAM DMA copies afterwards is one
+ *     the transfer has or has not yet written.
+ *
+ * Step 14, "-ds": each of them in double speed (KEY1 and STOP in the
+ * setup, with the LCD off and IE clear), where a transfer's byte takes 4
+ * T-cycles of the CPU's clock and every byte of a general transfer goes
+ * to OAM too while an OAM DMA runs (SameBoy, memory.c:1919-1983). d is
+ * the frame number modulo 256, more than a line's 228 M-cycles, the
+ * reads of HDMA5 are 140 and the timer's reloads are set for the same
+ * wakes, in M-cycles twice as many.
  */
 #include "hdma_rom.h"
 
@@ -66,7 +77,8 @@ enum body {
     BODY_IRQ,
     BODY_LCD_OFF,
     BODY_STOP,
-    BODY_DMA
+    BODY_DMA,
+    BODY_DMA_VRAM
 };
 
 typedef struct hdma_rom {
@@ -75,18 +87,30 @@ typedef struct hdma_rom {
     uint8_t line;
     uint8_t hdma5;
     uint8_t ie; /* IE while the body runs */
+    uint8_t ds; /* double speed from the setup on */
 } hdma_rom;
 
 static const hdma_rom roms[GBSC_HDMA_ROM_COUNT] = {
-    {"hdma-gdma", BODY_GDMA, 144u, 0x02u, 0x02u},
-    {"hdma-gdma-line", BODY_GDMA_LINE, 62u, 0x02u, 0x02u},
-    {"hdma-hblank", BODY_HBLANK, 62u, 0x82u, 0x02u},
-    {"hdma-halt", BODY_HALT, 62u, 0x83u, 0x04u},
-    {"hdma-halt-ime", BODY_HALT_IME, 62u, 0x83u, 0x04u},
-    {"hdma-irq", BODY_IRQ, 62u, 0x83u, 0x04u},
-    {"hdma-lcd-off", BODY_LCD_OFF, 62u, 0x83u, 0x02u},
-    {"hdma-stop", BODY_STOP, 62u, 0x83u, 0x00u},
-    {"hdma-dma", BODY_DMA, 144u, 0x02u, 0x02u},
+    {"hdma-gdma", BODY_GDMA, 144u, 0x02u, 0x02u, 0u},
+    {"hdma-gdma-line", BODY_GDMA_LINE, 62u, 0x02u, 0x02u, 0u},
+    {"hdma-hblank", BODY_HBLANK, 62u, 0x82u, 0x02u, 0u},
+    {"hdma-halt", BODY_HALT, 62u, 0x83u, 0x04u, 0u},
+    {"hdma-halt-ime", BODY_HALT_IME, 62u, 0x83u, 0x04u, 0u},
+    {"hdma-irq", BODY_IRQ, 62u, 0x83u, 0x04u, 0u},
+    {"hdma-lcd-off", BODY_LCD_OFF, 62u, 0x83u, 0x02u, 0u},
+    {"hdma-stop", BODY_STOP, 62u, 0x83u, 0x00u, 0u},
+    {"hdma-dma", BODY_DMA, 144u, 0x02u, 0x02u, 0u},
+    {"hdma-dma-vram", BODY_DMA_VRAM, 144u, 0x02u, 0x02u, 0u},
+    {"hdma-gdma-ds", BODY_GDMA, 144u, 0x02u, 0x02u, 1u},
+    {"hdma-gdma-line-ds", BODY_GDMA_LINE, 62u, 0x02u, 0x02u, 1u},
+    {"hdma-hblank-ds", BODY_HBLANK, 62u, 0x82u, 0x02u, 1u},
+    {"hdma-halt-ds", BODY_HALT, 62u, 0x83u, 0x04u, 1u},
+    {"hdma-halt-ime-ds", BODY_HALT_IME, 62u, 0x83u, 0x04u, 1u},
+    {"hdma-irq-ds", BODY_IRQ, 62u, 0x83u, 0x04u, 1u},
+    {"hdma-lcd-off-ds", BODY_LCD_OFF, 62u, 0x83u, 0x02u, 1u},
+    {"hdma-stop-ds", BODY_STOP, 62u, 0x83u, 0x00u, 1u},
+    {"hdma-dma-ds", BODY_DMA, 144u, 0x02u, 0x02u, 1u},
+    {"hdma-dma-vram-ds", BODY_DMA_VRAM, 144u, 0x02u, 0x02u, 1u},
 };
 
 #define ROUTINE  0x0700u
@@ -94,7 +118,6 @@ static const hdma_rom roms[GBSC_HDMA_ROM_COUNT] = {
 #define READ     0x0600u /* reads $8800-$882F back */
 #define READ_OAM 0x0640u /* reads OAM back */
 #define VARS     0xD000u /* d */
-#define DELAYS   128u
 #define READS    70u
 
 typedef struct as {
@@ -147,6 +170,8 @@ static void repeat(as *a, uint8_t op, unsigned n)
 static void make_routine(as *a, const hdma_rom *r)
 {
     static const uint8_t timas[3] = {0xE5u, 0xF0u, 0xFAu};
+    static const uint8_t ds_timas[3] = {0xCAu, 0xE0u, 0xF4u};
+    unsigned reads = r->ds != 0u ? 2u * READS : READS;
     unsigned i;
 
     a->pc = ROUTINE;
@@ -158,7 +183,7 @@ static void make_routine(as *a, const hdma_rom *r)
     if (a->pc != SLED_END)
         abort();
     if (r->body == BODY_IRQ) {
-        ldh_write(a, 0x05u, 0xF0u); /* TIMA */
+        ldh_write(a, 0x05u, r->ds != 0u ? 0xE0u : 0xF0u); /* TIMA */
         db(a, 0xAFu);
         db2(a, 0xE0u, 0x0Fu); /* IF = 0 */
         db(a, 0xFBu);         /* EI */
@@ -170,6 +195,7 @@ static void make_routine(as *a, const hdma_rom *r)
         db(a, 0xF2u); /* LDH A,(C) */
         break;
     case BODY_DMA:
+    case BODY_DMA_VRAM:
         db(a, 0xF2u);
         db2(a, 0x3Eu, 0x32u); /* LD A,50; DEC A; JR NZ,-3: the DMA ends */
         db(a, 0x3Du);
@@ -184,16 +210,16 @@ static void make_routine(as *a, const hdma_rom *r)
         db2(a, 0xF0u, 0x04u); /* LDH A,(DIV) */
         break;
     case BODY_HBLANK:
-        repeat(a, 0xF2u, READS);
+        repeat(a, 0xF2u, reads);
         break;
     case BODY_IRQ:
-        repeat(a, 0xF2u, READS);
+        repeat(a, 0xF2u, reads);
         db(a, 0xF3u); /* DI */
         break;
     case BODY_HALT:
     case BODY_HALT_IME:
         for (i = 0; i < 3u; i++) {
-            ldh_write(a, 0x05u, timas[i]); /* TIMA */
+            ldh_write(a, 0x05u, r->ds != 0u ? ds_timas[i] : timas[i]);
             db(a, 0xAFu);
             db2(a, 0xE0u, 0x0Fu); /* IF = 0 */
             if (r->body == BODY_HALT_IME)
@@ -279,6 +305,12 @@ static void make(as *a, const hdma_rom *r)
     ldh_write(a, 0x00u, 0x10u); /* JOYP: the buttons */
     db(a, 0xAFu);               /* XOR A */
     db16(a, 0xEAu, VARS);       /* d = 0 */
+    if (r->ds != 0u) {
+        db2(a, 0xE0u, 0xFFu);       /* IE = 0 */
+        db2(a, 0xE0u, 0x0Fu);       /* IF = 0 */
+        ldh_write(a, 0x4Du, 0x01u); /* KEY1 and STOP: double speed */
+        db2(a, 0x10u, 0x00u);
+    }
     ldh_write(a, 0x40u, 0x91u); /* LCDC: on */
 
     loop = a->pc;
@@ -311,6 +343,8 @@ static void make(as *a, const hdma_rom *r)
     db2(a, 0xE0u, 0x0Fu); /* IF = 0 */
     if (r->body == BODY_DMA)
         ldh_write(a, 0x46u, 0xC1u); /* DMA from $C100 */
+    if (r->body == BODY_DMA_VRAM)
+        ldh_write(a, 0x46u, 0x80u); /* DMA from $8000 */
     db16(a, 0xCDu, ROUTINE);        /* CALL routine */
 
     if (r->line != 144u && r->body != BODY_LCD_OFF)
@@ -330,16 +364,16 @@ static void make(as *a, const hdma_rom *r)
         db16(a, 0xCDu, READ);
         ldh_write(a, 0x4Fu, 0x00u);
     }
-    if (r->body == BODY_DMA)
+    if (r->body == BODY_DMA || r->body == BODY_DMA_VRAM)
         db16(a, 0xCDu, READ_OAM);
     if (r->body == BODY_LCD_OFF)
         ldh_write(a, 0x40u, 0x91u); /* LCDC: on */
-    /* d = (d + 1) % DELAYS */
-    db16(a, 0x21u, VARS);                  /* LD HL,d */
-    db(a, 0x7Eu);                          /* LD A,(HL) */
-    db(a, 0x3Cu);                          /* INC A */
-    db2(a, 0xE6u, (uint8_t)(DELAYS - 1u)); /* AND 127 */
-    db(a, 0x77u);                          /* LD (HL),A */
+    /* d = (d + 1) modulo the delays, 128 or 256 */
+    db16(a, 0x21u, VARS);                       /* LD HL,d */
+    db(a, 0x7Eu);                               /* LD A,(HL) */
+    db(a, 0x3Cu);                               /* INC A */
+    db2(a, 0xE6u, r->ds != 0u ? 0xFFu : 0x7Fu); /* modulo the delays */
+    db(a, 0x77u);                               /* LD (HL),A */
     db16(a, 0xC3u, loop);
     if (a->pc > READ)
         abort();

@@ -88,6 +88,8 @@ struct gbsc_sameboy {
     uint64_t lost;         /* clocks the sample count skipped (on_sample) */
     uint32_t held;         /* clocks the STOP being run will skip */
     int stopped;           /* the last sample was rendered in STOP */
+    uint64_t ahead;        /* clocks the sample count ran ahead (on_sample) */
+    int fast;              /* the last sample was in or going to double speed */
     void (*pcm)(void *user, int16_t left, int16_t right); /* set_pcm() */
     void *pcm_user;
     gbsc_sameboy *peer; /* link(): the console at the cable's other end */
@@ -339,13 +341,26 @@ static void capture_apu_state(GB_gameboy_t *gb, char *text, size_t size)
  * such a STOP came 4 clocks later on gb-c's side (docs/research/
  * phase-8.md, step 10, open question 5). The debt is read from
  * div_cycles in STOP, where timers_run() leaves it untouched (a DIV
- * write, which STOP's entry is, zeroes it, Core/memory.c:1583-1589). */
+ * write, which STOP's entry is, zeroes it, Core/memory.c:1583-1589).
+ *
+ * A speed switch that pauses does the opposite: for 5 T-cycles of single
+ * speed SameBoy runs its timers, and with them the sample count, and
+ * gives the rest of the machine no time (speed_switch_freeze,
+ * Core/timing.c:509-516), so the count runs 5 clocks ahead of the clock
+ * GB_run() returns. On the way to double speed the speed changes 6
+ * T-cycles after the STOP, 2 into a step of the DIV machine, and that
+ * step, 3 clocks long, counts the one sample of a double speed step, 2
+ * clocks: 4 clocks ahead in all. gb-c stamps a change with its clock,
+ * which the freeze does not move either (src/core/cgb.c), so the clocks
+ * ahead are taken off here. Seen at the first sample after the switch:
+ * a change in the STOP's own few T-cycles could be a sample off. */
 static void on_sample(GB_gameboy_t *gb, GB_sample_t *sample)
 {
     gbsc_sameboy *s = GB_get_user_data(gb);
     uint64_t clock;
     uint8_t dacs = 0;
     unsigned i;
+    int fast;
 
     (void)sample;
     if (gb->stopped) {
@@ -356,7 +371,13 @@ static void on_sample(GB_gameboy_t *gb, GB_sample_t *sample)
         s->lost += s->held;
         s->stopped = 0;
     }
-    clock = 2u * s->samples + s->lost;
+    fast = gb->cgb_double_speed || gb->speed_switch_countdown != 0;
+    if (fast != s->fast) {
+        if (gb->speed_switch_halt_countdown != 0)
+            s->ahead += fast ? 4u : 5u;
+        s->fast = fast;
+    }
+    clock = 2u * s->samples + s->lost - s->ahead;
     s->samples++;
     if (s->audio == NULL)
         return;
@@ -386,6 +407,8 @@ void gbsc_sameboy_set_audio(gbsc_sameboy *s, gbsc_audio_log *log)
     s->lost = 0;
     s->held = 0;
     s->stopped = 0;
+    s->ahead = 0;
+    s->fast = 0;
     GB_set_sample_rate_by_clocks(&s->gb, 4);
     GB_set_highpass_filter_mode(&s->gb, GB_HIGHPASS_OFF);
     GB_apu_set_sample_callback(&s->gb, on_sample);

@@ -325,6 +325,33 @@ gb_sc_cgb_test(cgb-e sameboy_compare_hdma-stop
   sameboy-compare compare --synthetic hdma-stop --max-instructions 200000
   ${gb_sc_stop_inputs} ${gb_sc_cgb_args})
 
+# Step 14: the VRAM DMA in double speed (docs/research/phase-15.md, "Step
+# 14 as built"; M10). hdma-dma-vram is hdma-dma with the OAM DMA reading
+# the block the general transfer writes. The "-ds" ROMs are step 10's in
+# double speed, the delay swept over 256 M-cycles, more than a line's
+# 228: a byte takes 4 T-cycles of the CPU's clock, with no 2 after the
+# last, and every byte of a general transfer goes to OAM too while an OAM
+# DMA runs (SameBoy, memory.c:1919-1983). gb-c agreed on all of them
+# before the step changed anything: dma.c already asked the speed (step
+# 12). hdma-gdma-line-ds and the HALT ROMs read nothing back, as their
+# single speed twins do not.
+gb_sc_cgb_test(cgb-e sameboy_compare_hdma-dma-vram
+  "^no divergence in 1400000 instructions"
+  sameboy-compare compare --synthetic hdma-dma-vram --from 0000
+  --max-instructions 1400000 ${gb_sc_cgb_args})
+foreach(rom IN ITEMS hdma-gdma-ds hdma-gdma-line-ds hdma-hblank-ds
+    hdma-halt-ds hdma-halt-ime-ds hdma-irq-ds hdma-lcd-off-ds hdma-dma-ds
+    hdma-dma-vram-ds)
+  gb_sc_cgb_test(cgb-e sameboy_compare_${rom}
+    "^no divergence in 1700000 instructions"
+    sameboy-compare compare --synthetic ${rom} --from 0000
+    --max-instructions 1700000 ${gb_sc_cgb_args})
+endforeach()
+gb_sc_cgb_test(cgb-e sameboy_compare_hdma-stop-ds
+  "^no divergence in 53846 instructions"
+  sameboy-compare compare --synthetic hdma-stop-ds
+  --max-instructions 200000 ${gb_sc_stop_inputs} ${gb_sc_cgb_args})
+
 # The eleventh step, the CGB-E's APU in single speed (docs/research/
 # phase-15.md, "Step 11 as built"; ROADMAP, phase 15 gate): the audio
 # streams of the two cores, each channel's level, NR50, NR51 and the DAC
@@ -376,6 +403,53 @@ if(NOT GB_HACKS AND NOT gb_sc_cgb_missing)
   set_tests_properties(sameboy_audio_apu-noise@cgb-e PROPERTIES
     PASS_REGULAR_EXPRESSION "^audio differs at change 5987, frame 188")
 endif()
+
+# Step 14: the same four in double speed ("-ds": KEY1 and STOP before
+# anything else) and after a round trip to double speed and back
+# ("-rt"), which leaves single speed's M-cycles where the switches put
+# them (docs/research/phase-15.md, "Step 14 as built"; ROADMAP, phase 15
+# gate, "no ... audio difference on the synthetic sweeps in double
+# speed"). In double speed an M-cycle is one APU cycle, so the writes
+# these ROMs sweep an M-cycle at a time land on both halves of the 1 MiHz
+# period and on CH4's four alignments, and the envelope's step comes a
+# counter step after its event. The noise ROMs start CH4 where H7 acts
+# (docs/HACKS.md), besides H3: without GB_HACKS each must report the
+# first difference measured without them.
+foreach(entry IN ITEMS apu-pulse:780 apu-wave:450 apu-noise:700 apu-mix:360)
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 frames)
+  foreach(speed IN ITEMS ds rt)
+    gb_sc_cgb_test(cgb-e sameboy_audio_${rom}-${speed}
+      "^no difference in ${frames} frames"
+      sameboy-compare audio --synthetic ${rom}-${speed} --frames ${frames}
+      ${gb_sc_cgb_args})
+  endforeach()
+endforeach()
+# DIV written around the frame sequencer's event, a little under and
+# over an event apart, with an envelope at pace 1: in double speed the
+# write finds the envelope's step put off and starts the counter's steps
+# over (SameBoy, Core/memory.c:1583-1589; Core/timing.c:318-321). The
+# only comparison that reaches gb_apu_env_pending()'s restart.
+foreach(entry IN ITEMS apu-div:380 apu-div-ds:300 apu-div-rt:380)
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 frames)
+  gb_sc_cgb_test(cgb-e sameboy_audio_${rom}
+    "^no difference in ${frames} frames"
+    sameboy-compare audio --synthetic ${rom} --frames ${frames}
+    ${gb_sc_cgb_args})
+endforeach()
+foreach(entry IN ITEMS "ds:3031, frame 186" "rt:3039, frame 188")
+  string(REGEX REPLACE ":.*" "" speed "${entry}")
+  string(REGEX REPLACE "^[^:]*:" "" first "${entry}")
+  set_property(TEST sameboy_audio_apu-noise-${speed}@cgb-e APPEND PROPERTY
+    LABELS needs-hack)
+  if(NOT GB_HACKS AND NOT gb_sc_cgb_missing)
+    set_tests_properties(sameboy_audio_apu-noise-${speed}@cgb-e PROPERTIES
+      PASS_REGULAR_EXPRESSION "^audio differs at change ${first}")
+  endif()
+endforeach()
 
 # The speed switch (step 12; tools/sameboy-compare/speed_rom.c): each
 # ROM switches speed once a frame, d M-cycles into line 62, d the frame
@@ -455,12 +529,13 @@ foreach(entry IN ITEMS ds-stat-write:1155565 ds-lyc-write:1150027)
   endif()
 endforeach()
 
-# AGE's two ROMs of the E that SameBoy's E fails (tests/roms/cgb.cmake,
+# AGE's three ROMs of the E that SameBoy's E fails (tests/roms/cgb.cmake,
 # EXPECT fail): gb-c fails them as SameBoy does, instruction by
 # instruction, until the ROM ends (LD B,B and a loop the tool stops at).
 # The count is the ROM's whole run, so a tool that stops early fails.
 foreach(entry lcd-align-ly/lcd-align-ly-cgbE:1298904
-    speed-switch/spsw-tima-cgbE:64730)
+    speed-switch/spsw-tima-cgbE:64730
+    speed-switch/spsw-ch2-lc-delay-cgbBCE:228377)
   string(REPLACE ":" ";" entry "${entry}")
   list(GET entry 0 rom)
   list(GET entry 1 count)

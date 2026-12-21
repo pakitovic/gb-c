@@ -41,8 +41,17 @@
  *     ended by a press from the test's input script, then CH2 retriggered
  *     and NR43 written: the APU stands still in STOP, and 4 clocks more
  *     after an IME-clear STOP, the DIV reset held.
+ *   - apu-div: DIV written a little under and over one frame sequencer
+ *     event apart (2,048 M-cycles in single speed, 4,096 in double), at
+ *     every spacing in a window of 17 M-cycles, with CH2's envelope at
+ *     pace 1: the event a write causes and, in double speed, the write
+ *     that finds the envelope's step put off (docs/research/phase-15.md,
+ *     "Step 14 as built").
+ * A name but apu-stop takes a suffix: "-ds" switches to double speed
+ * (KEY1 and STOP, with the header's CGB flag) before anything else, and
+ * "-rt" switches to double speed and back, a round trip.
  * The comparison runs them for the frames tests/sameboy-compare/
- * CMakeLists.txt gives.
+ * CMakeLists.txt and cgb.cmake give.
  */
 #ifndef GBSC_APU_ROM_H
 #define GBSC_APU_ROM_H
