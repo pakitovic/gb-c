@@ -32,6 +32,8 @@ typedef struct bench {
     gb_pixel screen[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
 } bench;
 
+static gb_model bench_model = GB_MODEL_CGB_E;
+
 static bench *bench_new(void)
 {
     bench *b = calloc(1, sizeof *b);
@@ -45,7 +47,7 @@ static bench *bench_new(void)
     b->rom[0x3FFFu] = 0x01u;
     b->rom[0x4000u] = 0x76u; /* HALT */
     b->rom[0x5000u] = 0x10u; /* STOP */
-    if (gb_init(memory, gb_core_size(), GB_MODEL_CGB_E, &b->gb) != GB_OK
+    if (gb_init(memory, gb_core_size(), bench_model, &b->gb) != GB_OK
         || gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
         abort();
     gb_reset(b->gb);
@@ -571,8 +573,9 @@ static void test_long_transfer(gbt_ctx *t)
 /* An OAM DMA from $C100 in VBlank, then `nops` NOPs and a general
  * transfer of `blocks` from $C040. Returns the OAM bytes the DMA did not
  * copy, *first the first of them. */
-static bench *dma_then_transfer(unsigned nops, uint8_t blocks, unsigned *first,
-                                unsigned *skipped)
+static bench *dma_then_transfer_from(unsigned src, unsigned nops,
+                                     uint8_t blocks, unsigned *first,
+                                     unsigned *skipped)
 {
     bench *b = bench_new();
     unsigned i;
@@ -587,7 +590,7 @@ static bench *dma_then_transfer(unsigned nops, uint8_t blocks, unsigned *first,
     wr(b, 0xFF46u, 0xC1u);
     for (i = 0; i < nops; i++)
         gb_step(b->gb);
-    arm(b, 0x040u, 0x000u, (uint8_t)(blocks - 1u));
+    arm(b, src, 0x000u, (uint8_t)(blocks - 1u));
     gb_step(b->gb);
     for (i = 0; i < 200u; i++)
         gb_step(b->gb);
@@ -600,6 +603,12 @@ static bench *dma_then_transfer(unsigned nops, uint8_t blocks, unsigned *first,
         }
     }
     return b;
+}
+
+static bench *dma_then_transfer(unsigned nops, uint8_t blocks, unsigned *first,
+                                unsigned *skipped)
+{
+    return dma_then_transfer_from(0x040u, nops, blocks, first, skipped);
 }
 
 /* An OAM DMA's steps inside a VRAM DMA's block copy nothing, but the
@@ -649,6 +658,21 @@ static void test_oam_dma(gbt_ctx *t)
     GBT_CHECK(t, from_transfer == 16u);
     GBT_CHECK(t, copied(b, 0x40u, 0u) == 16u);
     bench_free(b);
+
+    /* A source whose low byte is $A0 and up lands past OAM: in the CGB-D's
+     * RAM there (write_oam, memory.c:1340-1345; cgb.c, gb_cgb_fea0), and
+     * nowhere on the CGB-E. */
+    for (i = 0; i < 2u; i++) {
+        unsigned k, landed = 0u;
+
+        bench_model = i == 0u ? GB_MODEL_CGB_E : GB_MODEL_CGB_D;
+        b = dma_then_transfer_from(0x0A0u, 100u, 1u, &first, &skipped);
+        bench_model = GB_MODEL_CGB_E;
+        for (k = 1u; k < 0x10u; k += 2u)
+            landed += b->gb->cgb.fea0[k] == b->gb->wram[0xA0u + k];
+        GBT_CHECK(t, landed == (i == 0u ? 0u : 8u));
+        bench_free(b);
+    }
 
     /* the fetch's M-cycle, the first wait's and the 16 bytes', 2 clocks
      * each, where single speed's block takes 4 + 36 */

@@ -232,7 +232,7 @@ static void scan_oam(gb_core_t *gb, unsigned dot)
     unsigned top = p->ly + 16u;
     int dma = gb_dma_active(gb);
     int halted = cpu_halted(gb);
-    int frozen = dma && halted && !gb_is_cgb(gb);
+    int frozen = dma && halted && !gb_is_cgb_e(gb);
     unsigned late = gb_is_cgb(gb) ? 0u : 2u;
 
     while (p->scan_index < 40u
@@ -348,12 +348,13 @@ static uint8_t vram_read(gb_core_t *gb, unsigned off)
  * mode 0), the address mixes with the fetcher's last ones: an address
  * with bit 12 set reads the fetcher's last map entry; one without, the
  * fetcher's last tile data address, unless that has bit 12 set, when the
- * CGB-E reads the bus's last byte and then latches the new one. The
- * CGB-C's family reads $00 in the first case and the D latches nothing
- * in the last (steps 16 to 18's model checks; docs/research/phase-15.md,
- * M3, step 9); double speed reads as usual (:316; step 13, where an OAM
- * DMA from VRAM that reads on that dot shows it, sameboy_frames_
- * dma-ppu-vram-ds); SameBoy's DMG case (:311-314) is not built. */
+ * CGB-E reads the bus's last byte and then latches the new one, where
+ * the CGB-D reads it and latches nothing (:324-329). The CGB-C's family
+ * reads $00 in the first case (steps 17 and 18's model check;
+ * docs/research/phase-15.md, M3, steps 9 and 16); double speed reads as usual
+ * (:316; step 13, where an OAM DMA from VRAM that reads on that dot shows it,
+ * sameboy_frames_ dma-ppu-vram-ds); SameBoy's DMG case (:311-314) is not built.
+ */
 uint8_t gb_ppu_vram_bus_read(gb_core_t *gb, uint16_t addr)
 {
     gb_ppu *p = &gb->ppu;
@@ -367,7 +368,8 @@ uint8_t gb_ppu_vram_bus_read(gb_core_t *gb, uint16_t addr)
         } else if (p->data_addr & 0x1000u) {
             uint8_t last = p->vram_bus;
 
-            p->vram_bus = gb->vram[bank + off];
+            if (gb_is_cgb_e(gb))
+                p->vram_bus = gb->vram[bank + off];
             return last;
         } else {
             off = p->data_addr & 0x1FFFu;

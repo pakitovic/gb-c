@@ -26,7 +26,7 @@ cmake --build --preset release-no-hacks
 ctest --preset release-no-hacks -L needs-hack
 ```
 
-**Current hacks: 7** (H1, H2, H3, H4, H5, H6, H7).
+**Current hacks: 8** (H1, H2, H3, H4, H5, H6, H7, H8).
 
 ## Template
 
@@ -182,7 +182,8 @@ Copy this block for each new hack, newest last.
   selection makes a pulse, the same level before and after and the
   other between, and the new bit 7 is clear, the pulse steps the LFSR:
   that part is a mechanism and is outside the switch. With the new bit
-  7 set, the hack follows SameBoy's two cases. A high pulse, unless the
+  7 set, the hack follows SameBoy's two cases on the CGB-E; the CGB-D's
+  writes whose selection ends high follow its own maps instead (H8). A high pulse, unless the
   two shifts are a pair that does nothing, copies bit 8 of the LFSR to
   bit 7, for some pairs clears bits whose neighbour above is clear,
   gives bit 6 the bit 7 the last clock found when the width has gone
@@ -387,3 +388,44 @@ Copy this block for each new hack, newest last.
   do when a trigger meets a step on that alignment, or a hardware
   capture of `PCM34` after such a start at each shift that tells
   SameBoy's value from docboy's.
+
+### H8. The CGB-D's `NR43` write whose selection ends high
+
+- **Where:** `src/core/apu.c:nr43_d_glitch`, called from `nr43_glitch`
+  (the code carries a `HACK:` comment).
+- **Motivating test:** `sameboy_audio_apu-noise@cgb-d`, phase 8's
+  synthetic `NR43`/`NR42` ROM run on the CGB-D, which the gate's CGB-D
+  criterion reads as the E's verdicts carried to the D ("each difference
+  from the E with a test that turns red without it").
+- **Approved:** 2026-12-21, by the maintainer, against the recommendation
+  to leave the D on H3's mechanism part; decision log of
+  `docs/research/phase-15.md` (D18, "Step 16 as built").
+- **Behaviour:** on the CGB-D, an `NR43` write that changes the shift,
+  whose counter selection pulses high, low, high, or stays high while
+  the shift's bits 6-4 change (SameBoy's `force_glitch`, which the D
+  alone takes as a glitch), does to the LFSR what a map of the old and
+  new shift says, 8 by 8 with the old bit 7 clear and 6 by 8 with it
+  set: a
+  step, a step that keeps the old LFSR's bits or its top bit, the top
+  bit set, or bit 1 cleared beside a step. A pulse that ends low keeps
+  H3's mechanism part, the E's.
+- **Source it follows:** SameBoy `ea667ad7`, `Core/apu.c:1487-1493`
+  (`force_glitch`) and `:1578-1666` ("Category 1", the D's maps), which
+  its author measured on a CGB-D and notes "samples a second
+  intermediate value" that it does not emulate (`:1454-1455`).
+- **What was tried:** the D as the E: H3's mechanism part, a pulse or
+  a rising edge stepping the LFSR, and the D without the E's two cases.
+  The comparison differs at change 5,925 (frame 188) on the synthetic
+  ROM, 3,031 (frame 186) in double speed and 3,039 (frame 188) with the
+  restarts; every other comparison of the E's run on the D (237 in all)
+  keeps its verdict either way.
+- **Emulators read:** SameBoy (above). docboy models no CGB-D, and its
+  `NR43` write has no case for the write itself (H3).
+- **Guard test:** `sameboy_audio_apu-noise@cgb-d`, `-ds@cgb-d` and
+  `-rt@cgb-d`: without the maps each differs at the change above.
+- **Switch:** behind `GB_HACKS`. Without it the three comparisons are
+  registered with those first differences expected.
+- **What would remove it:** what removes H3, measured on a CGB-D: an
+  account of the noise counter's selection through the write that
+  gives the maps as one mechanism, or a hardware test of `NR43` writes
+  at each counter phase on a CGB-D.

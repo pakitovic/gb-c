@@ -180,11 +180,13 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
  * triggers is cpu_read()'s; a write's is cpu_write()'s. The CGB-E has no
  * RAM past OAM either: the range reads its address's high nibble twice
  * (GB_read_oam, memory.c:508-511; docs/research/phase-15.md, M3). On a
- * CGB only the read lock blocks a read (memory.c:548). The CGB-D's and
- * older models' RAM there is steps 16 to 18's. */
+ * CGB only the read lock blocks a read (memory.c:548). The CGB-D keeps a
+ * RAM there (cgb.c, gb_cgb_fea0); the older models' is steps 17 and
+ * 18's. */
 static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
 {
     uint8_t low = (uint8_t)addr;
+    int ram = gb_cgb_fea0(gb, low);
     unsigned locks =
         GB_LOCK_OAM_READ | (gb_is_cgb(gb) ? 0u : GB_LOCK_OAM_WRITE);
 
@@ -192,6 +194,8 @@ static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
         return 0xFFu;
     if (addr < 0xFEA0u)
         return gb->oam[low];
+    if (ram >= 0)
+        return gb->cgb.fea0[ram];
     return gb_is_cgb(gb) ? (uint8_t)((low & 0xF0u) | (low >> 4)) : 0x00u;
 }
 
@@ -357,9 +361,15 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
          * active (SameBoy GB_write_memory, memory.c:1374-1383). */
         if (!(gb_ppu_locks(gb) & GB_LOCK_OAM_WRITE) && !gb_dma_active(gb))
             gb->oam[addr - 0xFE00u] = value;
-    } else if (addr < 0xFF00u)
-        ; /* $FEA0-$FEFF: nothing to write on DMG (read_oam) */
-    else if (addr < 0xFF80u)
+    } else if (addr < 0xFF00u) {
+        /* $FEA0-$FEFF: the CGB-D's RAM, behind the same locks (read_oam;
+         * memory.c:1374-1388); nothing on any other model */
+        int ram = gb_cgb_fea0(gb, (uint8_t)addr);
+
+        if (ram >= 0 && !(gb_ppu_locks(gb) & GB_LOCK_OAM_WRITE)
+            && !gb_dma_active(gb))
+            gb->cgb.fea0[ram] = value;
+    } else if (addr < 0xFF80u)
         write_io(gb, (uint8_t)(addr & 0x7Fu), value);
     else if (addr < 0xFFFFu)
         gb->hram[addr - 0xFF80u] = value;

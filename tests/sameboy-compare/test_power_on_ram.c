@@ -96,7 +96,7 @@ static void test_power_on_ram_matches_sameboy(gbt_ctx *t)
         GBT_CHECK(t, differing == 0u);
     }
     compare_range(t, s, gb, 0xFF80u, 0xFFFEu); /* HRAM */
-    compare_range(t, s, gb, 0xFE00u, 0xFE9Fu); /* OAM */
+    compare_range(t, s, gb, 0xFE00u, 0xFEFFu); /* OAM and $FEA0-$FEFF */
     compare_range(t, s, gb, 0xFF30u, 0xFF3Fu); /* wave RAM */
 
     gbsc_sameboy_free(s);

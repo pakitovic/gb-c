@@ -509,6 +509,16 @@ static void test_sweep(gbt_ctx *t)
     GBT_CHECK(t, d->gb->apu.sweep_reload == 4u);
     GBT_CHECK(t, c->gb->apu.restart_hold == 4u);
     GBT_CHECK(t, d->gb->apu.restart_hold == 2u);
+    { /* the CGB-D's hold is the DMG's (2019; phase-15.md, step 16) */
+        bench *e = bench_new(GB_MODEL_CGB_D);
+
+        wr(e, NR12, 0xF0u);
+        wr(e, NR10, 0x11u);
+        e->gb->apu.lf_div = 0u;
+        wr(e, NR14, 0x80u);
+        GBT_CHECK(t, e->gb->apu.restart_hold == 2u);
+        bench_free(e);
+    }
     for (i = 0; i < 2u; i++) {
         gb_apu *a = &b[i]->gb->apu;
 

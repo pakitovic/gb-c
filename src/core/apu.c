@@ -1196,8 +1196,9 @@ static void trigger_square(gb_core_t *gb, unsigned ch, uint8_t value,
  * overflow check (Pan Docs, "Frequency Sweep"), 2 1 MiHz steps away (3
  * with lf_div 0, never on the CGB-D and E) and one more from off; the
  * trigger's hold keeps the next tick's addend for 2 - lf_div APU cycles,
- * and 2 more on every CGB but the CGB-D (2019), which step 16 takes out
- * (SameSuite channel_1_sweep_restart_2). */
+ * and 2 more on every CGB but the CGB-D (2019), whose hold is the DMG's
+ * (docs/research/phase-15.md, step 16; SameSuite channel_1_sweep_restart_2
+ * fails on it, as on SameBoy's CGB-D). */
 static void trigger_sweep(gb_core_t *gb, int was_active)
 {
     gb_apu *apu = &gb->apu;
@@ -1216,7 +1217,9 @@ static void trigger_sweep(gb_core_t *gb, int was_active)
             apu->sweep_reload++;
         apu->sweep_addend = (uint16_t)(apu->square[0].period >> shift);
     }
-    apu->restart_hold = (uint8_t)(2u - apu->lf_div + (gb_is_cgb(gb) ? 2u : 0u));
+    apu->restart_hold =
+        (uint8_t)(2u - apu->lf_div
+                  + (gb_is_cgb(gb) && gb->model != GB_MODEL_CGB_D ? 2u : 0u));
     apu->sweep_countdown = (uint8_t)(((nr10 >> 4) & 7u) ^ 7u);
 }
 
@@ -1605,6 +1608,74 @@ static void nr43_low_pulse(gb_core_t *gb, uint8_t old, uint8_t value)
 }
 #endif
 
+#ifdef GB_HACKS
+/* HACK: SameBoy's CGB-D, a write of NR43 whose selection pulses high, low,
+ * high, or stays high through a change of the shift's bits 6-4, which the
+ * CGB-D also takes as a glitch (nr43_write(), 1487-1493, "force_glitch";
+ * 1578-1666, "Category 1"): what the LFSR does by SameBoy's maps of its
+ * author's CGB-D, from the old and new shift and bit 7. No mechanism is
+ * known, and SameBoy says its CGB-D "samples a second intermediate value"
+ * it does not emulate (1454-1455; docs/HACKS.md, H8; needed by
+ * sameboy_audio_apu-noise@cgb-d). force: the selection stayed high. */
+static void nr43_d_glitch(gb_core_t *gb, uint8_t old, uint8_t value, int force)
+{
+    /* clang-format off */
+    static const uint8_t l2h[8][8] = {
+        {0x00, 0x01, 0x01, 0x21, 0x02, 0x21, 0x00, 0x00},
+        {0x03, 0x00, 0x21, 0x01, 0x04, 0x04, 0x00, 0x00},
+        {0x05, 0x01, 0x00, 0x01, 0x04, 0x21, 0x00, 0x00},
+        {0x03, 0x05, 0x05, 0x00, 0x01, 0x01, 0x00, 0x00},
+        {0x05, 0x01, 0x01, 0x21, 0x00, 0x01, 0x00, 0x00},
+        {0x05, 0x05, 0x21, 0x01, 0x05, 0x00, 0x00, 0x00},
+        {0x05, 0x01, 0x05, 0x01, 0x05, 0x01, 0x00, 0x00},
+        {0x03, 0x05, 0x05, 0x05, 0x05, 0x05, 0x00, 0x00}
+    };
+    static const uint8_t h2l[6][8] = {
+        {0x00, 0x27, 0x26, 0x37, 0x21, 0x38, 0x01, 0x01},
+        {0x01, 0x00, 0x38, 0x21, 0x21, 0x21, 0x01, 0x01},
+        {0x01, 0x27, 0x00, 0x28, 0x21, 0x38, 0x01, 0x01},
+        {0x01, 0x02, 0x01, 0x00, 0x31, 0x21, 0x01, 0x01},
+        {0x06, 0x28, 0x28, 0x38, 0x00, 0x27, 0x01, 0x01},
+        {0x01, 0x03, 0x38, 0x21, 0x01, 0x00, 0x01, 0x01}
+    };
+    /* clang-format on */
+    gb_apu_noise *n = &gb->apu.noise;
+    unsigned from = (old >> 4) & 7u, to = (value >> 4) & 7u;
+    unsigned glitch, old_lfsr = n->lfsr;
+    unsigned mask = n->narrow ? 0x4040u : 0x4000u;
+
+    if (old & 0x80u)
+        glitch = from < 6u ? h2l[from][to] : 0u;
+    else
+        glitch = l2h[from][to];
+    if (!force)
+        glitch &= 0xFu;
+    else if (!((value ^ old) & 0x80u))
+        glitch = glitch & 0x20u ? 5u : 0u;
+    else if (!(value & 0x80u))
+        glitch = glitch & 0x10u ? 5u : 0u;
+    else
+        glitch = (glitch & 0xFu) == 1u || (glitch & 0xFu) == 4u ? 5u : 0u;
+    if (glitch == 4u || glitch == 6u || glitch == 2u) {
+        if ((glitch == 2u
+             || (n->lfsr & (glitch == 4u ? 0x60u : 0x40u)) != 0x40u)
+            && !(n->lfsr & 1u))
+            n->lfsr = (uint16_t)(n->lfsr & ~2u);
+        glitch = 1u;
+    }
+    if (glitch == 3u || glitch == 7u || glitch == 1u || glitch == 8u)
+        step_lfsr(gb, 0u);
+    if (glitch == 3u) {
+        n->lfsr = (uint16_t)((n->lfsr & old_lfsr) | (old_lfsr & 1u) | mask);
+        update_lfsr(gb);
+    } else if (glitch == 7u || (glitch == 8u && (old_lfsr & 3u) == 2u)) {
+        n->lfsr = (uint16_t)(n->lfsr | (old_lfsr & mask));
+    } else if (glitch == 1u || glitch == 5u || glitch == 8u) {
+        n->lfsr = (uint16_t)(n->lfsr | mask);
+    }
+}
+#endif
+
 /* nr43_write(), 1441-1775, for a DMG-B: NR43 takes the new value, and if
  * the shift changed, the counter bit selected moves from the old shift's
  * to the new one's through an intermediate selection, the old value with
@@ -1643,7 +1714,13 @@ static void nr43_glitch(gb_core_t *gb, uint8_t value)
          * tables of one console's results: H3, behind GB_HACKS (D18). */
         int pulse = old_bit == new_bit && new_bit != glitch_bit;
 #ifdef GB_HACKS
-        if (pulse && (value & 0x80u)) {
+        int force = old_bit && glitch_bit && new_bit && ((old ^ value) & 0x70u);
+
+        if (gb->model == GB_MODEL_CGB_D && new_bit && (pulse || force)) {
+            nr43_d_glitch(gb, old, value, force);
+            return;
+        }
+        if (pulse && (value & 0x80u) && gb_is_cgb_e(gb)) {
             if (new_bit)
                 nr43_high_pulse(gb, old, value, old_narrow);
             else

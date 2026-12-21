@@ -91,6 +91,14 @@ static void test_predicates(gbt_ctx *t)
     }
     b = bench_new(GB_MODEL_CGB_E, 0x80u);
     GBT_CHECK(t, gb_is_cgb(b->gb) && gb_cgb_mode(b->gb));
+    GBT_CHECK(t, gb_is_cgb_e(b->gb));
+    bench_free(b);
+    b = bench_new(GB_MODEL_CGB_D, 0x80u); /* a CGB, not the E */
+    GBT_CHECK(t, gb_is_cgb(b->gb) && gb_cgb_mode(b->gb));
+    GBT_CHECK(t, !gb_is_cgb_e(b->gb));
+    bench_free(b);
+    b = bench_new(GB_MODEL_DMG_B, 0x80u);
+    GBT_CHECK(t, !gb_is_cgb_e(b->gb));
     bench_free(b);
     b = bench_new(GB_MODEL_CGB_E, 0xC0u); /* CGB only */
     GBT_CHECK(t, gb_is_cgb(b->gb) && gb_cgb_mode(b->gb));
@@ -335,9 +343,9 @@ static void test_opri(gbt_ctx *t)
     bench_free(b);
 }
 
-/* RP (memory.c:1765-1775, read :665-672): bits 7-6 and 0 as written,
+/* RP (memory.c:1765-1775, read :718-732): bits 7-6 and 0 as written,
  * bits 5 and 3-1 read 1 (no light reaches the receiver; phase 20), bit 4
- * reads 0 on the CGB-E; CGB mode only. */
+ * reads 0 on the CGB-E and 1 on the CGB-D (:725-727); CGB mode only. */
 static void test_rp(gbt_ctx *t)
 {
     bench *b = bench_new(GB_MODEL_CGB_E, 0x80u);
@@ -346,6 +354,15 @@ static void test_rp(gbt_ctx *t)
     GBT_CHECK(t, rd(b, 0xFF56u) == 0xEFu);
     wr(b, 0xFF56u, 0x00u);
     GBT_CHECK(t, rd(b, 0xFF56u) == 0x2Eu);
+    bench_free(b);
+    b = bench_new(GB_MODEL_CGB_D, 0x80u);
+    wr(b, 0xFF56u, 0xFFu);
+    GBT_CHECK(t, rd(b, 0xFF56u) == 0xFFu);
+    wr(b, 0xFF56u, 0x00u);
+    GBT_CHECK(t, rd(b, 0xFF56u) == 0x3Eu);
+    bench_free(b);
+    b = bench_new(GB_MODEL_CGB_D, 0x00u); /* compatibility mode */
+    GBT_CHECK(t, rd(b, 0xFF56u) == 0xFFu);
     bench_free(b);
 }
 
@@ -576,6 +593,37 @@ static void test_oam_tail(gbt_ctx *t)
     }
 }
 
+/* $FEA0-$FEFF on the CGB-D (GB_read_oam(), write_oam(), memory.c:513-517,
+ * :1340-1345): 96 bytes of RAM where $FEA0-$FEBF are 32 bytes of their
+ * own and each address from $FEC0 on reaches the byte at $FEF0 plus its
+ * low nibble; nothing past $FEA0 reaches OAM, and the PPU's OAM locks
+ * block it as they block OAM (read_high_memory, :547-561). */
+static void test_oam_tail_d(gbt_ctx *t)
+{
+    bench *b = bench_new(GB_MODEL_CGB_D, 0x80u);
+    uint8_t before[sizeof b->gb->oam];
+    unsigned i;
+
+    memcpy(before, b->gb->oam, sizeof before);
+    for (i = 0xA0u; i < 0xC0u; i++)
+        wr(b, (uint16_t)(0xFE00u + i), (uint8_t)i);
+    for (i = 0xA0u; i < 0xC0u; i++)
+        GBT_CHECK(t, rd(b, (uint16_t)(0xFE00u + i)) == i);
+    wr(b, 0xFEC5u, 0x5Cu);
+    GBT_CHECK(t, rd(b, 0xFED5u) == 0x5Cu && rd(b, 0xFEF5u) == 0x5Cu);
+    wr(b, 0xFEE7u, 0x7Eu);
+    GBT_CHECK(t, rd(b, 0xFEC7u) == 0x7Eu && rd(b, 0xFEA7u) == 0xA7u);
+    GBT_CHECK(t, memcmp(before, b->gb->oam, sizeof before) == 0);
+    while (gb_ppu_locks(b->gb) != (GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE))
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK); /* mode 2 or 3 */
+    wr(b, 0xFEA0u, 0x11u);
+    GBT_CHECK(t, rd(b, 0xFEA0u) == 0xFFu);
+    while (gb_ppu_locks(b->gb) != 0u)
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK); /* mode 0 */
+    GBT_CHECK(t, rd(b, 0xFEA0u) == 0xA0u);
+    bench_free(b);
+}
+
 /* No OAM corruption bug on a CGB (M1; SameBoy GB_trigger_oam_bug() and
  * GB_trigger_oam_bug_read() return on GB_is_cgb(), memory.c:95, :198):
  * a frame of INC HL and DEC HL with HL at $FE00, and of reads and writes
@@ -625,6 +673,7 @@ int main(void)
         {"flag_84", test_flag_84},
         {"state_mode", test_state_mode},
         {"oam_tail", test_oam_tail},
+        {"oam_tail_d", test_oam_tail_d},
         {"no_oam_bug", test_no_oam_bug},
     };
 

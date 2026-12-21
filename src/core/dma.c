@@ -224,9 +224,10 @@ gb_dma_clash gb_dma_conflict(const gb_core_t *gb, uint16_t addr, uint16_t *to)
  * 1838-1870): 1 if it then lands at *addr, 0 if it reaches no memory.
  * One the DMA takes at $A000 or above does not land: on a DMG the byte
  * the DMA has just copied to OAM is ANDed with the value, on a CGB it is
- * lost. Below $A000 a CGB-E first clears that byte, then the write lands
- * at src - 1 (the CGB-E's branch, :1857-1867; the CGB-0 to D's are steps
- * 16 to 18's; docs/research/phase-15.md, M10, step 9). */
+ * lost. Below $A000 a CGB first clears that byte; then the write lands
+ * at src - 1 on the CGB-E and is lost on the CGB-D (:1857-1867; the
+ * CGB-0 to C's are steps 17 and 18's; docs/research/phase-15.md, M10,
+ * steps 9 and 16). */
 int gb_dma_cpu_write(gb_core_t *gb, uint16_t *addr, uint8_t value)
 {
     gb_dma_clash clash = gb_dma_conflict(gb, *addr, addr);
@@ -242,9 +243,10 @@ int gb_dma_cpu_write(gb_core_t *gb, uint16_t *addr, uint8_t value)
             *copied = (uint8_t)(*copied & value);
         return 0;
     }
-    if (gb_is_cgb(gb))
-        *copied = 0x00u;
-    return 1;
+    if (!gb_is_cgb(gb))
+        return 1;
+    *copied = 0x00u;
+    return gb_is_cgb_e(gb);
 }
 
 /* The CPU reads OAM as $FF while a transfer runs, but before the first
@@ -402,6 +404,18 @@ static int ppu_has_bus(const gb_core_t *gb)
     return now - h->ppu_dot - 1u < 2u || now - h->obj_dot - 1u < 4u;
 }
 
+/* write_oam (memory.c:1333-1361) at $FE00 + low: OAM below $A0, past it
+ * the CGB-D's RAM (cgb.c, gb_cgb_fea0) and nothing on the CGB-E. */
+static void hdma_oam_write(gb_core_t *gb, uint8_t low, uint8_t byte)
+{
+    int ram = gb_cgb_fea0(gb, low);
+
+    if (low < 0xA0u)
+        gb->oam[low] = byte;
+    else if (ram >= 0)
+        gb->cgb.fea0[ram] = byte;
+}
+
 /* SameBoy's GB_hdma_run (memory.c:1919-1983), which GB_cpu_run calls
  * right after an opcode's fetch while a transfer is on (sm83_cpu.c:
  * 1704-1706): the CPU waits 2 T-cycles, then each byte is read, 2 more
@@ -434,9 +448,8 @@ void gb_hdma_run(gb_core_t *gb)
         uint8_t byte = hdma_source(gb, h->src);
         unsigned at = h->dest & 0x1FFFu;
 
-        if (gb_dma_active(gb) && gb->dma.phase == 2u
-            && (h->src & 0xFFu) < 0xA0u)
-            gb->oam[h->src & 0xFFu] = byte;
+        if (gb_dma_active(gb) && gb->dma.phase == 2u)
+            hdma_oam_write(gb, (uint8_t)h->src, byte);
         h->src = (uint16_t)(h->src + 1u);
         gb_bus_stall(gb, wait);
         if (!ppu_has_bus(gb)) {
