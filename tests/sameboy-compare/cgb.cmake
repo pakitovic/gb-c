@@ -603,3 +603,13 @@ foreach(entry
     sameboy-compare compare --rom "${gb_sc_roms_dir}/${rom}" --from 0000
     --max-instructions 3000000 ${gb_sc_cgb_args})
 endforeach()
+# channel_1_freq_change_timing-cgbDE writes NR14 where H6 steps CH1 back
+# (docs/HACKS.md): built without GB_HACKS its trace must leave SameBoy's
+# where the measured run without them did.
+set_property(TEST sameboy_compare_channel_1_freq_change_timing-cgbDE@cgb-e
+  APPEND PROPERTY LABELS needs-hack)
+if(NOT GB_HACKS AND NOT gb_sc_cgb_missing)
+  set_tests_properties(
+    sameboy_compare_channel_1_freq_change_timing-cgbDE@cgb-e PROPERTIES
+    PASS_REGULAR_EXPRESSION "^divergence at entry 1156022: A")
+endif()
