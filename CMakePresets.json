@@ -264,6 +264,15 @@
       }
     },
     {
+      "name": "emulated",
+      "hidden": true,
+      "inherits": "base",
+      "description": "Under QEMU a test runs several times slower than on the host, and a slow runner adds up to 1.84 times more (run 50665435377), so CTest's default limit of 1,500 s a test (DART_TESTING_TIMEOUT) cut state-blargg-cpu-instrs, 1,059 s on an ordinary ARM runner, with nothing hung (run 50684086675). The limit stays a guard against a hang, at twice the default.",
+      "execution": {
+        "timeout": 3000
+      }
+    },
+    {
       "name": "dev",
       "inherits": "base",
       "configurePreset": "dev"
@@ -300,47 +309,47 @@
     },
     {
       "name": "s390x",
-      "inherits": "base",
+      "inherits": "emulated",
       "configurePreset": "s390x"
     },
     {
       "name": "s390x-c11",
-      "inherits": "base",
+      "inherits": "emulated",
       "configurePreset": "s390x-c11"
     },
     {
       "name": "s390x-ubsan",
-      "inherits": "base",
+      "inherits": "emulated",
       "configurePreset": "s390x-ubsan"
     },
     {
       "name": "ppc32",
-      "inherits": "base",
+      "inherits": "emulated",
       "configurePreset": "ppc32"
     },
     {
       "name": "ppc32-c11",
-      "inherits": "base",
+      "inherits": "emulated",
       "configurePreset": "ppc32-c11"
     },
     {
       "name": "ppc32-ubsan",
-      "inherits": "base",
+      "inherits": "emulated",
       "configurePreset": "ppc32-ubsan"
     },
     {
       "name": "arm32",
-      "inherits": "base",
+      "inherits": "emulated",
       "configurePreset": "arm32"
     },
     {
       "name": "arm32-c11",
-      "inherits": "base",
+      "inherits": "emulated",
       "configurePreset": "arm32-c11"
     },
     {
       "name": "arm32-asan-ubsan",
-      "inherits": "base",
+      "inherits": "emulated",
       "configurePreset": "arm32-asan-ubsan",
       "environment": {
         "ASAN_OPTIONS": "detect_leaks=0:detect_stack_use_after_return=0"
