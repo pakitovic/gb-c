@@ -664,7 +664,10 @@ jobs:
     # a balanced shard of about 40 minutes cut at 60 on such a runner
     # would turn main red with every test passing (issue 282). ARM runs in
     # the full tier only, so no pull request of the fast tier waits on it
-    # (maintainer's decision, 2026-12-20).
+    # (maintainer's decision, 2026-12-20). The same slowness reaches a
+    # single test: CTest's default limit of 1,500 s a test cut one on such
+    # a runner (run 50684086675), so the emulated test presets give a test
+    # 3,000 s (CMakePresets.json, "emulated").
     timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.tier == 'nightly') && 120 || matrix.timeout_minutes || 60 }}
     defaults:
       run:
