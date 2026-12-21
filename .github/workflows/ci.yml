@@ -673,7 +673,10 @@ jobs:
     # ROM test ran about 2.5 times slower than on aa15cd8. At that pace
     # the shard needs about 75 minutes, so the margin is small (issue
     # 290; maintainer's decision, 2026-12-21, on a decision card in the
-    # step 15 thread). The same slowness reaches a
+    # step 15 thread). s390x's shards have 90 as well: on the same run its
+    # first shard was cut at 60 and took 20 on the re-run, and its fourth
+    # took 57 of 60 on both attempts; s390x runs in the full tier only
+    # (maintainer's decision, the same day). The same slowness reaches a
     # single test: CTest's default limit of 1,500 s a test cut one on such
     # a runner (run 50684086675), so the emulated test presets give a test
     # 3,000 s (CMakePresets.json, "emulated").
