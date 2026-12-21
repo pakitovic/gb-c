@@ -2949,6 +2949,84 @@ landing, the `PCM12`/`PCM34` masks.
 **Budgets after the step:** the APU 2,053 of 2,500; the timer 293 of
 500; `state_cgb.c` 278 of 300; `dma.c` 555 of 600, unchanged. Hacks: 7.
 
+## Step 15 as built: the fast serial clock and two linked CGBs
+
+**The clock** (M12, D14). `SC` bit 1 in CGB mode moves the internal
+clock from counter bit 7 to bit 2: `serial.c` picks the bit at each
+falling edge the counter reports, from `SC`'s bit 1 and the mode, and
+the timer reports the falls of both bits (`timer.c`). The counter
+counts the CPU's cycles, so double speed doubles both clocks: a bit
+every 512, 256, 16 and 8 clocks of 4 MiHz, Pan Docs' 8,192, 16,384,
+262,144 and 524,288 Hz. A CGB keeps bit 1 in `SC`, forced to 1 out of
+CGB mode (SameBoy `memory.c:1747-1756`), and its `SC` reads `$7E`
+after the boot ROM with bit 1 set (`gb.c:1743`); a DMG keeps none, so
+a DMG family model's state keeps its bytes and its committed digests.
+`tests/unit/test_cgb_serial.c` times the eight bits of a byte at each
+of the four rates, compatibility mode and a DMG writing `$83`, and
+`SC` as read: four of its seven cases fail before the change.
+
+**The link library.** `gb_link_init()` accepts the CGB models. A
+general transfer stops the CPU from the write to `HDMA5` to its last
+byte, so the step that starts one of 2,048 bytes is 4,112 clocks long
+with `LDH` in single speed and 4,104 in double, measured: 4,100 past
+its instruction. The library's lead then left the range its state's
+load accepts, the longest step of phase 14, 114 clocks, and a session
+saved there could not be loaded back
+(`test_link`, "a general transfer is one long step", red before). The
+bound is now 4 + 2 × 2,048 + 24 = 4,124 clocks; the state's version
+stays 2, since the range only widens and every earlier state loads.
+
+**Two consoles at different speeds** (phase-14.md, difference 9). The
+lead counts clocks, which a CGB's double speed does not change: the
+two pairs with the consoles at different speeds agree with two linked
+SameBoys, whose offset weights each console's clock rate, the same
+for a CGB at either speed. M12's inference is measured, and the
+library needs no weighting.
+
+**The comparison.** `sameboy-compare link` compares a CGB's pictures
+as 15-bit colours, as `frames` compares one console's (D10), with the
+digest over both bytes of each colour; a DMG's stay shades and keep
+their digests. `--reference` and `--output` are shades, so a CGB is
+refused there (`sameboy_link_refuses_a_cgb_reference`, in place of
+`sameboy_link_refuses_cgb_pictures`). Seven synthetic pairs
+(`link_rom.h`) run on two CGB-Es with `cgbE_boot.bin`: the normal and
+the fast clock in single speed and in double, the master moving from
+one to the other in the middle of a byte and the slave writing `$82`;
+two pairs with the consoles at different speeds, the master in double
+speed and in single; and a DMG cartridge in compatibility mode writing
+`$83`. Each is registered three times, as phase 14's: against itself,
+against two SameBoys with no cable (each diverges) and against gb-c,
+130,000 entries, past the last round of every pair and the pause of
+each switch: no divergence on either trace. The fast pair and the
+compatibility pair are also compared picture by picture for 300 frames
+from power-on, through the boot ROM's logo: no difference. With the
+clock left on bit 7 the fast pairs diverge within 70 entries and the
+normal ones at the master's switch, near entry 4,930; with the mode
+not read the compatibility pair diverges at entry 61; the unit test
+fails on both.
+
+**Tests registered.** docboy's `serial` (17) and `double_speed/serial`
+(4), the SC read back and transfers on both clocks at both speeds:
+all 21 pass, as on SameBoy's CGB-E; 13 fail before. Three ROMs whose
+traces left SameBoy's only at `SC`'s bit 1, after their verdict
+("Step 12 as built", "Step 14 as built"), now trace from `$0000` to
+their end with no divergence and are registered so: Mealybug's
+`hdma_timing-C`, still `EXPECT fail` as on SameBoy, and SameSuite's
+`channel_4_align` and `channel_1_freq_change_timing-cgbDE`.
+
+**The bench.** `gb-link-bench` takes the model, `dmg-b` or `cgb-e`, as
+its fifth argument, for D26's two linked CGBs in double speed, read on
+the maintainer's machine.
+
+**Differences from SameBoy.** Kind (a): the clock select is read from
+`SC` where SameBoy keeps `serial_mask`, set at each `SC` write; the two
+differ only before the first write, when bit 1 reads 1 and SameBoy's
+clock is the normal one, which no transfer sees, since the write that
+starts one drives the stage low first. Kind (b): none.
+
+**Budgets after the step:** the serial port 228 of 500; the timer 295
+of 500; the link library 338 of 400.
+
 ## The notes' topics, one by one
 
 | Topic | Where |
