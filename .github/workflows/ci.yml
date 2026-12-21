@@ -666,9 +666,14 @@ jobs:
     # the full tier only, so no pull request of the fast tier waits on it
     # (maintainer's decision, 2026-12-20). PowerPC's shards have 90 too:
     # on run 50768963171 (54fd120, main) its fourth shard was cut at 60
-    # twice with 951 of 962 tests passed, while the other three took 20,
-    # 27 and 40 minutes, so the weights deal it unevenly (issue 290;
-    # maintainer's decision, 2026-12-21). The same slowness reaches a
+    # twice, on two runners, with 951 of 962 tests passed, while the
+    # other three took 20, 27 and 40 minutes. The cause is not known: its
+    # weights were the lowest of the four and its mix of suites the same,
+    # its first two presets ran as fast as the others', and then every
+    # ROM test ran about 2.5 times slower than on aa15cd8. At that pace
+    # the shard needs about 75 minutes, so the margin is small (issue
+    # 290; maintainer's decision, 2026-12-21, on a decision card in the
+    # step 15 thread). The same slowness reaches a
     # single test: CTest's default limit of 1,500 s a test cut one on such
     # a runner (run 50684086675), so the emulated test presets give a test
     # 3,000 s (CMakePresets.json, "emulated").
