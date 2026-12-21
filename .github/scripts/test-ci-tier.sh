@@ -73,7 +73,8 @@ check "another label changes nothing" fast pull_request '["bug"]' \
 check "files not listed: fast, never documentation" fast pull_request \
     '[]' -
 check "no files at all is not documentation" fast pull_request '[]'
-# Documentation first, then far more names than a pipe holds.
+# One file that is not documentation, after the first, is enough to make
+# a pull request of thousands of files fast.
 many=()
 for i in $(seq 1 20000); do many+=("src/core/file$i.c"); done
 check "a long list with code is fast" fast pull_request '[]' \

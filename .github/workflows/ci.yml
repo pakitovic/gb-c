@@ -382,8 +382,8 @@ concurrency:
   # github.ref, from cancelling each other. A run called for the label
   # full-ci has the caller's workflow name, so a group of its own, and
   # does not cancel the pull request's run in progress.
-  # The target keeps the two calls of ci-full-label.yml, every job but
-  # macOS and macOS alone, from cancelling each other.
+  # The target keeps the macOS run (ci-macos.yml) and the run named CI,
+  # every job but macOS, from cancelling each other.
   # A manual run as the nightly one has a group of its own (the tier,
   # empty but in a manual run) and is not cancelled, as the nightly run is
   # not: on main its report would read the cancelled jobs as a red night.
@@ -451,13 +451,10 @@ jobs:
               && [ "$DISPATCH_TIER" = fast ]; then
             sed -i 's/^tier=.*/tier=fast/' tier.txt
           fi
-          # A nightly run with nothing new to check: the calling workflow's
-          # file (ci.yml, or ci-macos.yml for the macOS job) names whose
-          # last night counts, since each workflow's runs are its own.
+          # A nightly run with nothing new to check: the target says whose
+          # last night counts (ci.yml's, or ci-macos.yml's for macos).
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            workflow=${GITHUB_WORKFLOW_REF%@*}
-            workflow=${workflow##*/}
-            due=$(.github/scripts/ci-nightly-due.sh "$workflow" "$GITHUB_SHA")
+            due=$(.github/scripts/ci-nightly-due.sh "$TARGET" "$GITHUB_SHA")
             if [ "$due" = due=false ]; then
               sed -i 's/^tier=.*/tier=skip/' tier.txt
             fi
