@@ -614,6 +614,18 @@ static void test_oam_tail_d(gbt_ctx *t)
     wr(b, 0xFEE7u, 0x7Eu);
     GBT_CHECK(t, rd(b, 0xFEC7u) == 0x7Eu && rd(b, 0xFEA7u) == 0xA7u);
     GBT_CHECK(t, memcmp(before, b->gb->oam, sizeof before) == 0);
+    /* An OAM DMA drops the CPU's writes here and reads give $FF, as at
+     * $FE00-$FE9F (write_high_memory, memory.c:1380-1383; review of PR
+     * #294, B1). */
+    wr(b, 0xFF46u, 0xC0u);
+    gb_dma_advance(b->gb, 8u);
+    GBT_CHECK(t, gb_dma_active(b->gb));
+    wr(b, 0xFEA0u, 0x33u);
+    wr(b, 0xFEC5u, 0x44u);
+    GBT_CHECK(t, rd(b, 0xFEA0u) == 0xFFu);
+    gb_dma_advance(b->gb, 4u * 162u);
+    GBT_CHECK(t, !gb_dma_active(b->gb));
+    GBT_CHECK(t, rd(b, 0xFEA0u) == 0xA0u && rd(b, 0xFEC5u) == 0x5Cu);
     while (gb_ppu_locks(b->gb) != (GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE))
         gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK); /* mode 2 or 3 */
     wr(b, 0xFEA0u, 0x11u);

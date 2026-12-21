@@ -3096,8 +3096,9 @@ the E, 237 of them, was run once on the D: 230 give the E's verdict;
 of the rest, the two post-boot dumps are the D's own files, the two
 `LCDC.4` ROMs keep the difference above, and the three noise ROMs
 differ without H8 and match with it. Those that read what the D does
-apart from the E, or hold its boot ROM, are registered on the D (39,
-`tests/sameboy-compare/cgb.cmake`, "Step 16").
+apart from the E, or hold its boot ROM, are registered on the D (41,
+`tests/sameboy-compare/cgb.cmake`, "Step 16"), with the two Mealybug
+pictures below held to SameBoy's D frame by frame.
 
 **The ROM lists.** Every test D11 registers on the D runs (210): all
 pass but four, each failing as on SameBoy's D, registered `EXPECT
@@ -3120,7 +3121,7 @@ is lost on SameBoy's D as well, so the D matches SameBoy there.
 
 **Budgets after the step:** the CGB's registers 388 of 400; its state
 280 of 300; the APU 2,132 of 2,500; the DMA 568 of 600; the bus 846
-of 1,000; the PPU 2,724 of 4,000.
+of 1,000; the PPU 2,725 of 4,000.
 
 ## The notes' topics, one by one
 

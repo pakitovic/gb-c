@@ -237,7 +237,8 @@ set(gb_mealybug_cgb_c_only
   m3_scx_high_5_bits_change2 m3_scy_change2)
 # Two CGB-D pictures SameBoy's CGB-D misses too, with the pixels it gives
 # the E (15 for obj_size_change_scx, 10 for wx_4_change_sprites; step 16,
-# docs/research/phase-15.md, "Step 16 as built"): EXPECT fail on the D.
+# docs/research/phase-15.md, "Step 16 as built"): EXPECT fail on the D,
+# each held to SameBoy's D frame by frame (tests/sameboy-compare).
 set(gb_mealybug_cgb_d_fail
   m3_lcdc_obj_size_change_scx m3_wx_4_change_sprites)
 foreach(revision c d)

@@ -179,18 +179,18 @@ Copy this block for each new hack, newest last.
 - **Behaviour:** an `NR43` write on the CGB-D and E moves the counter
   bit that clocks the LFSR from the old shift to the new through one
   selection between, the old shift with the new bit 7. When that
-  selection makes a pulse, the same level before and after and the
-  other between, and the new bit 7 is clear, the pulse steps the LFSR:
-  that part is a mechanism and is outside the switch. With the new bit
-  7 set, the hack follows SameBoy's two cases on the CGB-E; the CGB-D's
-  writes whose selection ends high follow its own maps instead (H8). A high pulse, unless the
-  two shifts are a pair that does nothing, copies bit 8 of the LFSR to
-  bit 7, for some pairs clears bits whose neighbour above is clear,
-  gives bit 6 the bit 7 the last clock found when the width has gone
-  from 7 bits to 15 since, and sets the LFSR's input bit. A low pulse
-  does what a 6 by 6 map of the old and the new shift says: a step, a
-  step with some bits cleared afterwards, or bit 0 taking bit 1 with
-  no step.
+  selection makes a pulse, the same level before and after and the other
+  between, and the new bit 7 is clear, the pulse steps the LFSR: that
+  part is a mechanism and is outside the switch. With the new bit 7 set,
+  the hack follows SameBoy's two cases on the CGB-E; the CGB-D's writes
+  whose selection ends high follow its own maps instead (H8). A high
+  pulse, unless the two shifts are a pair that does nothing, copies bit
+  8 of the LFSR to bit 7, for some pairs clears bits whose neighbour
+  above is clear, gives bit 6 the bit 7 the last clock found when the
+  width has gone from 7 bits to 15 since, and sets the LFSR's input bit.
+  A low pulse does what a 6 by 6 map of the old and the new shift says:
+  a step, a step with some bits cleared afterwards, or bit 0 taking bit
+  1 with no step.
 - **Source it follows:** SameBoy `ea667ad7`, `Core/apu.c:1536-1575`
   (the high pulse) and `:1668-1750` (the low pulse and its map), which
   it marks as measured on its author's CGB-E.
@@ -405,10 +405,9 @@ Copy this block for each new hack, newest last.
   the shift's bits 6-4 change (SameBoy's `force_glitch`, which the D
   alone takes as a glitch), does to the LFSR what a map of the old and
   new shift says, 8 by 8 with the old bit 7 clear and 6 by 8 with it
-  set: a
-  step, a step that keeps the old LFSR's bits or its top bit, the top
-  bit set, or bit 1 cleared beside a step. A pulse that ends low keeps
-  H3's mechanism part, the E's.
+  set: a step, a step that keeps the old LFSR's bits or its top bit, the
+  top bit set, or bit 1 cleared beside a step. A pulse that ends low
+  keeps H3's mechanism part, the E's.
 - **Source it follows:** SameBoy `ea667ad7`, `Core/apu.c:1487-1493`
   (`force_glitch`) and `:1578-1666` ("Category 1", the D's maps), which
   its author measured on a CGB-D and notes "samples a second
@@ -422,7 +421,12 @@ Copy this block for each new hack, newest last.
 - **Emulators read:** SameBoy (above). docboy models no CGB-D, and its
   `NR43` write has no case for the write itself (H3).
 - **Guard test:** `sameboy_audio_apu-noise@cgb-d`, `-ds@cgb-d` and
-  `-rt@cgb-d`: without the maps each differs at the change above.
+  `-rt@cgb-d`: without the maps each differs at the change above. They
+  do not reach two of the maps' cases, both from the map with the old
+  bit 7 set and a high, low, high pulse: case 7 (a step that keeps the
+  old top bit) and case 8 (a step, then the top bit kept or set as the
+  old LFSR's bits 1 and 0 say); with either removed they stay green, so
+  those two follow SameBoy unchecked (review of PR #294, S1).
 - **Switch:** behind `GB_HACKS`. Without it the three comparisons are
   registered with those first differences expected.
 - **What would remove it:** what removes H3, measured on a CGB-D: an

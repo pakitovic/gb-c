@@ -630,7 +630,8 @@ endif()
 #   - SameSuite's channel_1_sweep_restart_2, whose CH1 restart hold is
 #     the DMG's on the D (maintainer's decision, 2026-12-21), traced from
 #     $0000 to its end: the ROM itself fails on both (tests/roms), and
-#     Mealybug's hdma_timing-C, which fails on both as on the E;
+#     Mealybug's hdma_timing-C, which fails on both as on the E, and its
+#     two _cgb_d pictures that fail on both;
 #   - objects-lcdc4 and ds-objects-lcdc4, held to their difference: the
 #     D reads the tile index on LCDC.4's glitch as the E does, where
 #     SameBoy's D reads $00 (maintainer's decision, 2026-12-21; kind (b)).
@@ -717,6 +718,16 @@ gb_sc_cgb_test(cgb-d sameboy_compare_hdma_timing-C
   sameboy-compare compare
   --rom "${gb_sc_roms_dir}/mealybug-tearoom-tests/dma/hdma_timing-C.gb"
   --from 0000 --max-instructions 3000000 ${gb_sc_cgbd_args})
+# Mealybug's two _cgb_d pictures that SameBoy's D misses too, EXPECT fail
+# in tests/roms/cgb.cmake, held to SameBoy's D frame by frame (review of
+# PR #294, S2).
+foreach(rom m3_lcdc_obj_size_change_scx m3_wx_4_change_sprites)
+  gb_sc_cgb_test(cgb-d sameboy_frames_mealybug_${rom}
+    "^no difference in 600 frames"
+    sameboy-compare frames
+    --rom "${gb_sc_roms_dir}/mealybug-tearoom-tests/ppu/${rom}.gb"
+    --frames 600 ${gb_sc_cgbd_args})
+endforeach()
 gb_sc_cgb_test(cgb-d sameboy_frames_objects-lcdc4
   "^frame 191 differs\n  0: 3 pixels differ, the first at column 76: SameBoy \\$0000, gb-c \\$6180\n(.|\n)*\n1509 of 1700 frames differ, 279160 pixels in all"
   sameboy-compare frames --synthetic objects-lcdc4 --frames 1700

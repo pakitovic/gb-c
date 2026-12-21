@@ -223,8 +223,8 @@ static int cpu_halted(const gb_core_t *gb)
  *     through oam_read() but selects nothing. SameBoy calls this unit
  *     specific on DMG (some read $FF, some corrupt) and selects nothing
  *     (maintainer's decision, 2026-12-04). The CGB-E selects as usual,
- *     from the words oam_read() gives; the CGB-0 to D select nothing,
- *     steps 16 to 18's model check (display.c:621-629;
+ *     from the words oam_read() gives; every model before it selects
+ *     nothing, the CGB-D since step 16 (display.c:621-629;
  *     docs/research/phase-15.md, "CGB-E alone", step 9). */
 static void scan_oam(gb_core_t *gb, unsigned dot)
 {
