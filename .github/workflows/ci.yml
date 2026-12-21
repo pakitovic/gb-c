@@ -664,7 +664,11 @@ jobs:
     # a balanced shard of about 40 minutes cut at 60 on such a runner
     # would turn main red with every test passing (issue 282). ARM runs in
     # the full tier only, so no pull request of the fast tier waits on it
-    # (maintainer's decision, 2026-12-20). The same slowness reaches a
+    # (maintainer's decision, 2026-12-20). PowerPC's shards have 90 too:
+    # on run 50768963171 (54fd120, main) its fourth shard was cut at 60
+    # twice with 951 of 962 tests passed, while the other three took 20,
+    # 27 and 40 minutes, so the weights deal it unevenly (issue 290;
+    # maintainer's decision, 2026-12-21). The same slowness reaches a
     # single test: CTest's default limit of 1,500 s a test cut one on such
     # a runner (run 50684086675), so the emulated test presets give a test
     # 3,000 s (CMakePresets.json, "emulated").
