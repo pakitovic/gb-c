@@ -71,6 +71,12 @@
  * With --output, the last frame run of each console of the left side is
  * written as PREFIX-1.pgm and PREFIX-2.pgm, shade 0 white.
  *
+ * A CGB's pictures are compared as 15-bit colours, as frames compares
+ * one console's (docs/research/phase-15.md, D10, D14; step 15), and its
+ * digest is over the two bytes of each colour, low byte first; a DMG's
+ * stay shades, so their digests do not move. --reference and --output
+ * judge and write shades, so they are refused on a CGB.
+ *
  * Exit status as the other commands: 0 no divergence, 1 a divergence, 2
  * usage or an error, 77 an asset is missing.
  */
@@ -132,18 +138,20 @@ typedef struct entry_queue {
     int closed;           /* its comparison is over: nothing more is kept */
 } entry_queue;
 
+/* A frame is shades widened, or a CGB's 15-bit colours. */
 typedef struct frame_queue {
-    uint8_t frames[FRAME_SLOTS][FRAME_PIXELS];
+    uint16_t frames[FRAME_SLOTS][FRAME_PIXELS];
     unsigned count, read;
 } frame_queue;
 
 /* How a pair of consoles of one emulator is run: one instruction of the
  * console its own rule names (pair_step() of sameboy_side.h and of
- * gbc_side.h), a console's clocks, its picture, and its end. */
+ * gbc_side.h), a console's clocks, its picture, as shades or as colours,
+ * 0 or -1, and its end. */
 typedef struct pair_ops {
     int (*step)(void *a, void *b, unsigned *console, gbsc_entry *out);
     uint64_t (*clock)(const void *console);
-    void (*shades)(const void *console, uint8_t *shades);
+    int (*picture)(const void *console, int colours, uint16_t *out);
     void (*free)(void *console);
 } pair_ops;
 
@@ -152,6 +160,7 @@ typedef struct pair_ops {
 typedef struct console_pair {
     const pair_ops *ops;
     void *console[2];
+    int colours[2]; /* a CGB's pictures are colours */
     entry_queue entries[2];
     frame_queue frames[2];
 } console_pair;
@@ -161,7 +170,7 @@ typedef struct link_side {
     const char *name;
     void *ctx;
     int (*entry)(void *ctx, unsigned console, gbsc_entry *out);
-    int (*frame)(void *ctx, unsigned console, uint8_t *shades);
+    int (*frame)(void *ctx, unsigned console, uint16_t *pixels);
 } link_side;
 
 static void usage(void)
@@ -338,13 +347,13 @@ static int parse_options(int argc, char **argv, link_options *o)
                     rt_model_name(m));
             return -1;
         }
-        if (rt_model_is_cgb(m) && o->frames != 0u) {
-            /* The linked pictures are compared as shades, which would
+        if (rt_model_is_cgb(m) && (o->reference != NULL || o->output != NULL)) {
+            /* A reference and the .pgm files are shades, which would
              * call two colours of one shade the same. */
             fprintf(stderr,
-                    "sameboy-compare: link compares pictures as shades, "
-                    "and the %s draws colours: only its traces are "
-                    "compared (phase-15.md, D10, D14)\n",
+                    "sameboy-compare: --reference and --output are "
+                    "shades, and the %s draws colours (phase-15.md, D10, "
+                    "D14)\n",
                     rt_model_name(m));
             return -1;
         }
@@ -370,9 +379,24 @@ static uint64_t sameboy_clock(const void *console)
     return gbsc_sameboy_clock(console);
 }
 
-static void sameboy_shades(const void *console, uint8_t *shades)
+/* Shades widened to the frame's pixels. */
+static void widen(const uint8_t *shades, uint16_t *out)
 {
+    size_t i;
+
+    for (i = 0; i < FRAME_PIXELS; i++)
+        out[i] = shades[i];
+}
+
+static int sameboy_picture(const void *console, int colours, uint16_t *out)
+{
+    static uint8_t shades[FRAME_PIXELS];
+
+    if (colours)
+        return gbsc_sameboy_colours(console, out);
     gbsc_sameboy_shades(console, shades);
+    widen(shades, out);
+    return 0;
 }
 
 static void sameboy_free(void *console)
@@ -381,7 +405,7 @@ static void sameboy_free(void *console)
 }
 
 static const pair_ops sameboy_ops = {sameboy_step, sameboy_clock,
-                                     sameboy_shades, sameboy_free};
+                                     sameboy_picture, sameboy_free};
 
 static int gbc_step(void *a, void *b, unsigned *console, gbsc_entry *out)
 {
@@ -393,9 +417,17 @@ static uint64_t gbc_clock(const void *console)
     return gbsc_gbc_clock(console);
 }
 
-static void gbc_shades(const void *console, uint8_t *shades)
+static int gbc_picture(const void *console, int colours, uint16_t *out)
 {
+    static uint8_t shades[FRAME_PIXELS];
+
+    if (colours) {
+        gbsc_gbc_colours(console, out);
+        return 0;
+    }
     gbsc_gbc_shades(console, shades);
+    widen(shades, out);
+    return 0;
 }
 
 static void gbc_free(void *console)
@@ -403,7 +435,7 @@ static void gbc_free(void *console)
     gbsc_gbc_free(console);
 }
 
-static const pair_ops gbc_ops = {gbc_step, gbc_clock, gbc_shades, gbc_free};
+static const pair_ops gbc_ops = {gbc_step, gbc_clock, gbc_picture, gbc_free};
 
 static int queue_push(entry_queue *q, const gbsc_entry *e)
 {
@@ -456,8 +488,15 @@ static int pair_run(console_pair *p, unsigned console, int wanted)
                         ran + 1u, FRAME_SLOTS);
                 return GBSC_NEXT_ERROR;
             }
-            p->ops->shades(p->console[ran],
-                           q->frames[q->count++ % FRAME_SLOTS]);
+            if (p->ops->picture(p->console[ran], p->colours[ran],
+                                q->frames[q->count++ % FRAME_SLOTS])
+                != 0) {
+                fprintf(stderr,
+                        "sameboy-compare: console %u's picture is no "
+                        "15-bit colours\n",
+                        ran + 1u);
+                return GBSC_NEXT_ERROR;
+            }
         }
         if (ran == console && (events & wanted) != 0)
             return GBSC_NEXT_ENTRY;
@@ -479,7 +518,7 @@ static int pair_entry(void *ctx, unsigned console, gbsc_entry *out)
     return GBSC_NEXT_ENTRY;
 }
 
-static int pair_frame(void *ctx, unsigned console, uint8_t *shades)
+static int pair_frame(void *ctx, unsigned console, uint16_t *pixels)
 {
     console_pair *p = ctx;
     frame_queue *q = &p->frames[console];
@@ -487,7 +526,7 @@ static int pair_frame(void *ctx, unsigned console, uint8_t *shades)
     if (q->read == q->count
         && pair_run(p, console, GBSC_PAIR_FRAME) != GBSC_NEXT_ENTRY)
         return -1;
-    memcpy(shades, q->frames[q->read++ % FRAME_SLOTS], FRAME_PIXELS);
+    memcpy(pixels, q->frames[q->read++ % FRAME_SLOTS], sizeof q->frames[0]);
     return 0;
 }
 
@@ -570,7 +609,7 @@ static int compare_traces(const link_options *o, const link_side *left,
 }
 
 static int write_pgm(const char *prefix, unsigned console,
-                     const uint8_t *shades)
+                     const uint16_t *shades)
 {
     char path[1024];
     FILE *out;
@@ -592,7 +631,7 @@ static int write_pgm(const char *prefix, unsigned console,
  * picture, as gb-romtest's framebuffer detector judges one: what pins
  * the two linked SameBoys to a result that is not their own. */
 static int check_reference(const link_options *o,
-                           uint8_t shades[2][FRAME_PIXELS])
+                           uint16_t shades[2][FRAME_PIXELS])
 {
     static uint8_t expected[FRAME_PIXELS];
     uint8_t *data = NULL;
@@ -632,21 +671,25 @@ static int check_reference(const link_options *o,
     return rc;
 }
 
-/* FNV-1a, 64 bits, over a frame's shades. */
-static uint64_t frame_digest(const uint8_t *shades)
+/* FNV-1a, 64 bits, over a frame's shades, or over its colours, two
+ * bytes each, low byte first. */
+static uint64_t frame_digest(const uint16_t *pixels, int colours)
 {
     uint64_t h = UINT64_C(0xCBF29CE484222325);
     size_t i;
 
-    for (i = 0; i < FRAME_PIXELS; i++)
-        h = (h ^ shades[i]) * UINT64_C(0x100000001B3);
+    for (i = 0; i < FRAME_PIXELS; i++) {
+        h = (h ^ (pixels[i] & 0xFFu)) * UINT64_C(0x100000001B3);
+        if (colours)
+            h = (h ^ (unsigned)(pixels[i] >> 8)) * UINT64_C(0x100000001B3);
+    }
     return h;
 }
 
 static int compare_frames(const link_options *o, const link_side *left,
                           const link_side *right)
 {
-    static uint8_t l[2][FRAME_PIXELS], r[FRAME_PIXELS];
+    static uint16_t l[2][FRAME_PIXELS], r[FRAME_PIXELS];
     uint64_t frame;
     unsigned k;
     int rc = 0;
@@ -660,13 +703,13 @@ static int compare_frames(const link_options *o, const link_side *left,
                         "\n",
                         k + 1u, frame);
                 rc = EXIT_USAGE;
-            } else if (memcmp(l[k], r, FRAME_PIXELS) != 0) {
+            } else if (memcmp(l[k], r, sizeof r) != 0) {
                 size_t i = 0;
 
                 while (l[k][i] == r[i])
                     i++;
                 printf("console %u: frame %" PRIu64 " differs, first at "
-                       "column %u, row %u: %s %u, %s %u\n",
+                       "column %u, row %u: %s $%04X, %s $%04X\n",
                        k + 1u, frame, (unsigned)(i % 160u),
                        (unsigned)(i / 160u), left->name, (unsigned)l[k][i],
                        right->name, (unsigned)r[i]);
@@ -677,7 +720,9 @@ static int compare_frames(const link_options *o, const link_side *left,
     if (rc == 0)
         printf("no difference in %" PRIu64 " frames on either console, "
                "last frames %016" PRIx64 " %016" PRIx64 "\n",
-               o->frames, frame_digest(l[0]), frame_digest(l[1]));
+               o->frames,
+               frame_digest(l[0], rt_model_is_cgb(o->console[0].model)),
+               frame_digest(l[1], rt_model_is_cgb(o->console[1].model)));
     else if (rc == EXIT_DIVERGED)
         puts("link: the pictures differ");
     if (rc == 0 && o->reference != NULL)
@@ -718,6 +763,8 @@ static int pair_start(console_pair *p, const link_options *o,
     unsigned i;
 
     p->ops = &sameboy_ops;
+    for (i = 0; i < 2u; i++)
+        p->colours[i] = rt_model_is_cgb(o->console[i].model);
     for (i = 0; i < 2u; i++) {
         gbsc_sameboy *s =
             o->console[i].host
@@ -754,8 +801,10 @@ static int gbc_start(console_pair *p, const link_options *o,
 
     p->ops = &gbc_ops;
     for (i = 0; i < 2u; i++) {
-        gbsc_gbc *g =
-            o->console[i].host
+        gbsc_gbc *g;
+
+        p->colours[i] = rt_model_is_cgb(o->console[i].model);
+        g = o->console[i].host
                 ? gbsc_gbc_new_sgb(o->console[i].model, rom[i], rom_size[i],
                                    boot[i], boot_size[i])
                 : gbsc_gbc_new_model(o->console[i].model, rom[i], rom_size[i],
