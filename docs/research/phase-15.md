@@ -649,7 +649,7 @@ checked.
 | 15 | The fast serial clock and two CGBs | M12, D14 | unit tests of the four rates; `sameboy-compare link` on synthetic pairs, one at each rate and one with the two consoles at different speeds | no divergence on either trace |
 | 16 | The CGB-D | "Evidence", C against D and D against E | Mealybug `_cgb_d`; SameSuite `channel_1_sweep_restart_2`; each difference a test that turns red without it | those pass on the D and keep their verdict on the E |
 | 17 | The CGB-C | "Evidence", ≤ C | AGE `cgbBC`; Mealybug `_cgb_c`; Gambatte `cgb04c` by family, several pull requests | each family passes or is analysed |
-| 18 | The CGB-B, A and 0 | the extra length clock; `cgb0_boot.bin` | SameSuite's three `extra_length_clocking` ROMs; Mooneye `boot_div-cgb0`; a unit test that the A is the B | those pass |
+| 18 | The CGB-B, A and 0 | the extra length clock; `cgb0_boot.bin`; first the five points of "Before step 18" | SameSuite's three `extra_length_clocking` ROMs; Mooneye `boot_div-cgb0`; a unit test that the A is the B | those pass |
 | 19 | The player | D16 | the headless mode's hashes against `gb-romtest`'s on CGB ROMs; unit tests of the colour curves; the borrowed border on a CGB | those pass, and the addendum's checklist on the maintainer's machine |
 | 20 | Commercial ROMs, the demos and speed | topic 18, D15 | `sameboy-compare frames` on the local programs (D22); the bench's figures | no differing frame over the counts fixed here; the figures recorded |
 | 21 | Closing | — | the dossier's review; every difference from SameBoy, one at a time; the held-out run; the budgets | the maintainer confirms |
@@ -3026,6 +3026,80 @@ starts one drives the stage low first. Kind (b): none.
 
 **Budgets after the step:** the serial port 228 of 500; the timer 295
 of 500; the link library 338 of 400.
+
+## Before step 18: what the CGB-0, A and B are, read again
+
+Read on 2026-12-21 for the maintainer, who asked that these points be
+written down so step 18 does not miss them. SameBoy at `ea667ad`, the
+oracle; vibeEmu at `ecee9df` and nubo at `208abe8`, two emulators that
+also model every CGB revision, read for information only (`AGENTS.md`:
+an emulator's model is never enough on its own). The full comparison,
+with the DMG models, is a project file outside the repository
+(`emulator-revisions/revisiones-emuladores.md`).
+
+D3 makes the CGB-A a name for the CGB-B and the CGB-0 "the B with
+`cgb0_boot.bin`". "Evidence: differences by revision" already shows that
+SameBoy disagrees with both, and nothing in D3 says so. Step 18 starts by
+settling these points with the maintainer, one at a time:
+
+1. **The OAM DMA collision** (`Core/memory.c:1861-1866`; "CGB-B alone, and
+   CGB-0 and A alone", above). A CPU write during an OAM DMA leaves the
+   old byte ANDed with the CPU's on the CGB-B, writes the CPU's value on
+   the CGB-0 and the CGB-A, and leaves the byte alone on the C, D and E.
+   So in SameBoy the CGB-0 does not have the B's collision: a CGB-0 built
+   as "the B with its boot ROM" moves gb-c away from SameBoy on a
+   behaviour a program can see, a difference of kind (b). nubo models the
+   same three answers (`address_bus/dma.rs:364-366`); vibeEmu does not
+   model the collision at all.
+2. **The CGB-A is closer to the CGB-0 than to the CGB-B** in SameBoy: the
+   A and the 0 differ only by the boot ROM and the `PCM12` mask below,
+   the A and the B by the collision above. If the A stays a name for one
+   model, SameBoy's reading makes it the CGB-0 with `cgb_boot.bin`, not
+   the B. No public test tells the A from either ("Evidence: what the
+   tests can tell apart"), so this is the maintainer's choice, not a
+   measure.
+3. **The CGB-0's `PCM12` mask in double speed** (`Core/apu.c:583-597`):
+   a behaviour of the 0 that is not its boot ROM. SameBoy calls it
+   "instance specific and non-deterministic", which argues for leaving it
+   out as D18 leaves out cases with no mechanism. nubo has a different
+   CGB-0-only case on channel 2's envelope (`apu/envelope.rs:224`). Either
+   way, D3's "the B with its boot ROM" should say that it leaves it out.
+4. **vibeEmu tells the A from the B by other means**, none of them in
+   SameBoy: an immediate interrupt on leaving `STOP` on the B and C
+   (`cpu.rs:796`), channel 3 seeing its previous count on the B
+   (`apu.rs:3442`) and an `NR43` bit on the B (`apu.rs:3265`). Its
+   comments cite SameSuite and AGE, not a hardware mechanism; they are
+   not candidates unless a registered test needs them, and then they go
+   through D18.
+5. **`NR44` and the extra length clock** (topic 6, above): SameBoy has no
+   case on `NR44`, though SameSuite has
+   `channel_4_extra_length_clocking-cgb0B`, which fails on all six of
+   SameBoy's revisions. Step 18 reads the ROM's source before deciding.
+
+Two readings from the same comparison concern step 17 and the
+E's open failures, not step 18:
+
+- **The "odd mode" after a speed switch.** SameBoy leaves it out and
+  fails AGE `lcd-align-ly-cgbE` and `spsw-tima-cgbE`, which gb-c keeps
+  `EXPECT fail` (`tests/roms/cgb.cmake:144`), and the `cgbBC` ROMs of
+  `stat-mode`, `spsw-interrupts` and `spsw-tima` on every revision.
+  vibeEmu passes all of AGE (119 of 119, its `TEST_STATUS.md`) with a
+  model that fits SameBoy's own description of the case: the PPU keeps
+  the speed it was enabled at, and a switch away from it moves the CPU's
+  strobe by one dot (`ppu.rs:2194-2203`, `switched_lcd_double_speed`,
+  `:4987`), with the B and C told apart from the E only in the timer
+  (`timer.rs:248-253`, from AGE's `spsw-tima`). It is a candidate
+  mechanism to read when step 17 reaches AGE `cgbBC`, never a model to
+  follow: no hardware source is cited, and its author warns that the
+  code is written by an agent that tends to fit tests.
+- **The CGB-C's `STOP`**: vibeEmu also gives the B and C an immediate
+  interrupt on leaving `STOP` (`cpu.rs:794-798`), which SameBoy does not
+  have. Step 17 checks whether a registered test needs it before
+  reading it further (D18).
+
+If the maintainer changes D3, the change touches `include/gb/gb.h` (the
+enumerator of `GB_MODEL_CGB_A`), the unit test that the A is the B, "The
+models" above and the gate's line in `docs/ROADMAP.md`.
 
 ## The notes' topics, one by one
 
