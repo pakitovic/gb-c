@@ -57,6 +57,7 @@
     "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
     "presets": "ppc32 ppc32-c11 ppc32-ubsan",
     "rom_preset": "ppc32-ubsan",
+    "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
       "fast",
@@ -73,6 +74,7 @@
     "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
     "presets": "ppc32 ppc32-c11 ppc32-ubsan",
     "rom_preset": "ppc32-ubsan",
+    "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
       "fast",
@@ -89,6 +91,7 @@
     "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
     "presets": "ppc32 ppc32-c11 ppc32-ubsan",
     "rom_preset": "ppc32-ubsan",
+    "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
       "fast",
@@ -105,6 +108,7 @@
     "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
     "presets": "ppc32 ppc32-c11 ppc32-ubsan",
     "rom_preset": "ppc32-ubsan",
+    "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
       "fast",
@@ -316,6 +320,7 @@
     "cross_libs": "libc6-dev-s390x-cross libubsan1-s390x-cross",
     "presets": "s390x s390x-c11 s390x-ubsan",
     "rom_preset": "s390x-ubsan",
+    "timeout_minutes": 90,
     "abi": "BIG_ENDIAN LP64 UNSIGNED",
     "tiers": [
       "full"
@@ -331,6 +336,7 @@
     "cross_libs": "libc6-dev-s390x-cross libubsan1-s390x-cross",
     "presets": "s390x s390x-c11 s390x-ubsan",
     "rom_preset": "s390x-ubsan",
+    "timeout_minutes": 90,
     "abi": "BIG_ENDIAN LP64 UNSIGNED",
     "tiers": [
       "full"
@@ -346,6 +352,7 @@
     "cross_libs": "libc6-dev-s390x-cross libubsan1-s390x-cross",
     "presets": "s390x s390x-c11 s390x-ubsan",
     "rom_preset": "s390x-ubsan",
+    "timeout_minutes": 90,
     "abi": "BIG_ENDIAN LP64 UNSIGNED",
     "tiers": [
       "full"
@@ -361,6 +368,7 @@
     "cross_libs": "libc6-dev-s390x-cross libubsan1-s390x-cross",
     "presets": "s390x s390x-c11 s390x-ubsan",
     "rom_preset": "s390x-ubsan",
+    "timeout_minutes": 90,
     "abi": "BIG_ENDIAN LP64 UNSIGNED",
     "tiers": [
       "full"
@@ -376,6 +384,7 @@
     "cross_libs": "libc6-dev-s390x-cross libubsan1-s390x-cross",
     "presets": "s390x s390x-c11 s390x-ubsan",
     "rom_preset": "s390x-ubsan",
+    "timeout_minutes": 90,
     "abi": "BIG_ENDIAN LP64 UNSIGNED",
     "tiers": [
       "full"
