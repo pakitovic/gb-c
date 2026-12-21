@@ -359,11 +359,13 @@
 # follow the speed. AGE's lcd-align-ly-cgbE and spsw-tima-cgbE fail as
 # SameBoy's E does, and Mealybug's hdma_timing-C too: they are
 # registered EXPECT fail (cgb.cmake) and leave the list.
-set(GB_ROM_PENDING
-  # The APU in double speed (step 11 for the APU, step 14 for the rest):
-  # PCM12 and PCM34 read in double speed, and CH2's length against the
-  # switch.
-  same-suite-apu-channel-1-freq-change-timing-cgbde
-  same-suite-apu-channel-4-align
-  age-spsw-ch2-lc-delay-cgbbce
-)
+#
+# The fourteenth step, the APU in double speed (docs/research/phase-15.md,
+# "Step 14 as built"), emptied the list. SameSuite's channel_4_align
+# passes with CH4's start at an odd alignment of its 2 MiHz clock, and
+# channel_1_freq_change_timing-cgbDE with H6 (docs/HACKS.md), so without
+# GB_HACKS it is expected to fail (cgb.cmake). AGE's
+# spsw-ch2-lc-delay-cgbBCE fails as SameBoy's E does, CH2's length a
+# M-cycle early after a switch to double speed: it is registered EXPECT
+# fail (cgb.cmake; maintainer's decision, 2026-12-21).
+set(GB_ROM_PENDING)

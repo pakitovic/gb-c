@@ -340,11 +340,12 @@ static const field cgb_vram_bus_fields[] = {
     {"vram_bus", 1u, 1u},
 };
 
-/* Step 11's: what a CGB's APU keeps that a DMG's does not (apu.h). */
+/* Step 11's: what a CGB's APU keeps that a DMG's does not (apu.h), and
+ * step 14's two: the envelope step double speed delays, and H6's flag. */
 static const field cgb_apu_fields[] = {
-    {"square_delay", 1u, 2u},
-    {"bit7_before", 1u, 1u},
-    {"stepped_narrow", 1u, 1u},
+    {"square_delay", 1u, 2u},   {"bit7_before", 1u, 1u},
+    {"stepped_narrow", 1u, 1u}, {"env_pending", 1u, 1u},
+    {"did_tick", 1u, 2u},
 };
 
 /* Step 12's: the speed and a switch under way (cgb.h), the pause low
@@ -1335,7 +1336,7 @@ static void test_cgb_state(gbt_ctx *t)
     GBT_CHECK(t, size
                      == gb_state_size(dmg->gb) + GBT_COUNT(cgb_fields) + 2u
                             + 0x2000u + 0x6000u + 128u + 13u + 8u + 4u + 4u + 1u
-                            + 3u + 5u + 4u + 7u);
+                            + 3u + 5u + 4u + 7u + 3u);
 
     steps(cgb, 2000u);
     cgb->gb->cgb.svbk = 0xFBu;
@@ -1440,6 +1441,12 @@ static void test_cgb_state(gbt_ctx *t)
     check_refused(t, cgb, bad, size);
     memcpy(bad, s, size);
     bad[find(&l, "cgb_apu", "stepped_narrow")->offset] = 2u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* the delayed envelope step: 2 counter steps */
+    bad[find(&l, "cgb_apu", "env_pending")->offset] = 3u;
+    check_refused(t, cgb, bad, size);
+    memcpy(bad, s, size); /* a step since the trigger is a flag */
+    bad[find(&l, "cgb_apu", "did_tick")->offset + 1u] = 2u;
     check_refused(t, cgb, bad, size);
     memcpy(bad, s, size); /* the line's flags */
     bad[find(&l, "ppu", "wx_glitch")->offset] = 2u;

@@ -196,6 +196,32 @@ static size_t armed_cases(uint8_t *rom, size_t at)
     return at;
 }
 
+/* DIV written around the frame sequencer's event with CH2's envelope at
+ * pace 1: a train of DIV writes a little under and over one event apart
+ * (2,048 M-cycles in single speed, 4,096 in double), every spacing in a
+ * window of 17 M-cycles, 24 writes at each, so that three envelope steps
+ * fall in it. A write with the counter's bit set is the event itself; a
+ * write after it finds, in double speed, the envelope's step put off
+ * (GB_apu_div_event(), 736-738) and starts the counter's steps over
+ * (memory.c:1583-1589). */
+static size_t div_cases(uint8_t *rom, size_t at)
+{
+    static const unsigned periods[] = {2048u, 4096u};
+    unsigned p, d, n;
+
+    for (p = 0; p < 2u; p++)
+        for (d = 0; d < 17u; d++) {
+            at = write_reg(rom, at, NR22, 0xF1);
+            at = write_reg(rom, at, NR24, 0x87); /* trigger */
+            for (n = 0; n < 24u; n++) {
+                rom[at++] = 0xE0; /* LDH (DIV),A */
+                rom[at++] = 0x04;
+                at = delay(rom, at, periods[p] - 12u + d);
+            }
+        }
+    return at;
+}
+
 /* clang-format off */
 static const uint8_t start[] = {
     0xF3,                   /* DI */
@@ -693,16 +719,55 @@ static size_t stop_cases(uint8_t *rom, size_t at)
     return stop_case(rom, at, 1);
 }
 
-int gbsc_make_apu_rom(uint8_t *rom, const char *name)
+/* The ROM's start, at $0150: for a "-ds" ROM a CGB cartridge that
+ * switches to double speed first (Pan Docs, "CGB Mode Only": KEY1 and
+ * STOP, with IE and IF clear so that the STOP is not skipped), and for
+ * a "-rt" ROM one that switches there and back, a round trip (ds is 1
+ * or 2, the switches); then the settings every ROM shares. Returns where
+ * the ROM's own code goes. */
+static size_t begin(uint8_t *rom, int ds)
 {
     static const uint8_t entry[] = {0x00, 0xC3, 0x50, 0x01}; /* JP $0150 */
+    /* clang-format off */
+    static const uint8_t to_double[] = {
+        0xAF, 0xE0, 0xFF, 0xE0, 0x0F, /* XOR A; LDH (IE),A; LDH (IF),A */
+        0x3E, 0x01, 0xE0, 0x4D,       /* LD A,1; LDH (KEY1),A */
+        0x10, 0x00,                   /* STOP */
+    };
+    /* clang-format on */
     size_t at = 0x0150u;
 
+    memset(rom, 0x00, GBSC_ROM_SIZE);
+    memcpy(rom + 0x0100u, entry, sizeof entry);
+    for (; ds > 0; ds--) {
+        rom[0x0143u] = 0x80u; /* CGB mode */
+        memcpy(rom + at, to_double, sizeof to_double);
+        at += sizeof to_double;
+    }
+    memcpy(rom + at, start, sizeof start);
+    return at + sizeof start;
+}
+
+int gbsc_make_apu_rom(uint8_t *rom, const char *full)
+{
+    char name[16];
+    size_t n = strlen(full), at;
+    int ds = n > 3u && strcmp(full + n - 3u, "-ds") == 0;
+
+    if (n > 3u && strcmp(full + n - 3u, "-rt") == 0)
+        ds = 2;
+    if (ds)
+        n -= 3u;
+    if (n >= sizeof name)
+        return -1;
+    memcpy(name, full, n);
+    name[n] = '\0';
+    if (ds && strcmp(name, "apu-stop") == 0)
+        return -1;
+    at = begin(rom, ds);
+
     if (strcmp(name, "apu-stop") == 0) {
-        memset(rom, 0x00, GBSC_ROM_SIZE);
-        memcpy(rom + 0x0100u, entry, sizeof entry);
-        memcpy(rom + at, start, sizeof start);
-        at = stop_cases(rom, at + sizeof start);
+        at = stop_cases(rom, at);
         rom[at++] = 0x18; /* JR -2 */
         rom[at] = 0xFE;
         gbsc_rom_finish(rom, "GB-C APU STOP");
@@ -710,10 +775,6 @@ int gbsc_make_apu_rom(uint8_t *rom, const char *name)
     }
 
     if (strcmp(name, "apu-wave") == 0) {
-        memset(rom, 0x00, GBSC_ROM_SIZE);
-        memcpy(rom + 0x0100u, entry, sizeof entry);
-        memcpy(rom + at, start, sizeof start);
-        at += sizeof start;
         rom[at++] = 0xC3; /* JP WAVE_MAIN */
         rom[at++] = (uint8_t)(WAVE_MAIN & 0xFFu);
         rom[at] = (uint8_t)(WAVE_MAIN >> 8);
@@ -723,10 +784,6 @@ int gbsc_make_apu_rom(uint8_t *rom, const char *name)
         return 0;
     }
     if (strcmp(name, "apu-noise") == 0) {
-        memset(rom, 0x00, GBSC_ROM_SIZE);
-        memcpy(rom + 0x0100u, entry, sizeof entry);
-        memcpy(rom + at, start, sizeof start);
-        at += sizeof start;
         rom[at++] = 0xC3; /* JP NOISE_QUICK */
         rom[at++] = (uint8_t)(NOISE_QUICK & 0xFFu);
         rom[at] = (uint8_t)(NOISE_QUICK >> 8);
@@ -736,10 +793,7 @@ int gbsc_make_apu_rom(uint8_t *rom, const char *name)
         return 0;
     }
     if (strcmp(name, "apu-mix") == 0) {
-        memset(rom, 0x00, GBSC_ROM_SIZE);
-        memcpy(rom + 0x0100u, entry, sizeof entry);
-        memcpy(rom + at, start, sizeof start);
-        at = mix_cases(rom, at + sizeof start);
+        at = mix_cases(rom, at);
         if (at + 2u > GBSC_ROM_SIZE)
             return -1;
         rom[at++] = 0x18; /* JR -2: the comparison reaches its bound */
@@ -747,12 +801,17 @@ int gbsc_make_apu_rom(uint8_t *rom, const char *name)
         gbsc_rom_finish(rom, "GB-C APU MIX");
         return 0;
     }
+    if (strcmp(name, "apu-div") == 0) {
+        at = div_cases(rom, at);
+        if (at + 2u > GBSC_ROM_SIZE)
+            return -1;
+        rom[at++] = 0x18; /* JR -2: the comparison reaches its bound */
+        rom[at] = 0xFE;
+        gbsc_rom_finish(rom, "GB-C APU DIV");
+        return 0;
+    }
     if (strcmp(name, "apu-pulse") != 0)
         return -1;
-    memset(rom, 0x00, GBSC_ROM_SIZE);
-    memcpy(rom + 0x0100u, entry, sizeof entry);
-    memcpy(rom + at, start, sizeof start);
-    at += sizeof start;
     at = timing_cases(rom, at);
     at = restart_cases(rom, at);
     at = armed_cases(rom, at);

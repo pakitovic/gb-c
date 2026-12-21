@@ -176,6 +176,7 @@ void gb_timer_m_cycle(gb_core_t *gb)
         return;
     }
 
+    gb_apu_env_pending(gb, 0);
     if (t->reload == TIMA_RELOADED) {
         t->reload = TIMA_RUNNING;
     } else if (t->reload == TIMA_OVERFLOWED) {
@@ -214,6 +215,7 @@ void gb_timer_write(gb_core_t *gb, uint8_t reg, uint8_t value)
     switch (reg) {
     case 0x04: /* any value zeroes the whole counter */
         gb_timer_set_counter(gb, 0u);
+        gb_apu_env_pending(gb, 1);
         break;
     case 0x05:
         /* In cycle B the load wins; in cycle A the write cancels the

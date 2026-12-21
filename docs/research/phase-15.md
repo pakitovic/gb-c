@@ -2783,6 +2783,172 @@ the surviving mutant. **For step 17:** `NR10`'s double-speed landing.
 the PPU 2,723 of 4,000; the bus 835 of 1,000; the rest unchanged.
 Hacks: 5.
 
+## Step 14 as built: HDMA and the APU in double speed
+
+The step is M10's and M11's double-speed side on the CGB-E: the VRAM
+DMA with the CPU at 8 MiHz, and the cases of SameBoy's `apu.c` that an
+APU cycle of one M-cycle reaches. Code: `src/core/apu.c`, `timer.c`
+(two calls) and `state_cgb.c`; `dma.c` does not change.
+
+**The VRAM DMA needed no code.** Step 12 had already given the
+transfer 4 T-cycles a byte and no trailing wait in double speed
+(`memory.c:1921`, 1983). What the step adds is the evidence: step 10's
+nine synthetic ROMs again in double speed ("-ds", the delay swept over
+256 M-cycles, more than a line's 228), and a new pair, `hdma-dma-vram`
+and its "-ds", the ROM the review of PR #279 asked for: an OAM DMA
+from `$8000`, the block the general transfer writes, started before
+the delay, so the transfer starts on each of the OAM DMA's M-cycles
+and OAM is read back. None diverges from SameBoy's CGB-E from `$0000`.
+SameBoy writes every byte of the transfer to OAM in double speed
+(`dma_cycles_modulo == 2 || gb->cgb_double_speed`, `:1942`); gb-c asks
+the OAM DMA's phase alone, and that is the same rule: a byte takes one
+M-cycle there, the transfer starts on the CPU's M-cycle, and so each
+byte is read with the OAM DMA 2 T-cycles into its step. The divergence
+the review saw in single speed does not show either: `hdma-dma-vram`
+runs 12,000,000 instructions at each speed with none.
+
+**The envelope's step waits for the counter** (M11;
+`GB_apu_div_event()`, 736-738; `timers_run()`, `timing.c:318-321`). In
+double speed a CGB-D's and E's frame sequencer event does not step the
+armed envelopes: it leaves the step pending, and the system counter
+runs it after its next step, an M-cycle later. A `DIV` write starts
+the counter's own steps over (`memory.c:1583-1589`), so a pending step
+then comes after the second step that follows. gb-c holds it as a
+count, `env_pending`: the event sets 1, a `DIV` write that finds it
+makes it 2, `gb_timer_m_cycle()` counts it down and steps the
+envelopes at 0, and turning the APU off drops it with the rest of the
+APU's state.
+
+**`NR10` on the odd APU cycle** (`nr10_write_glitch`, 1282-1288). On
+a CGB-D and E a shift written over a shift of 0 with `lf_div` clear,
+the odd 2 MiHz cycle, steps the calculation's countdown once when it
+is above 1.
+
+**CH4's start on its four alignments** (`prepare_noise_start()`,
+1293-1437). In single speed the APU counts in pairs and a start falls
+on an even alignment of CH4's 2 MiHz clock; in double speed it falls
+on any of the four, and the countdown to the first step follows the
+divisor, the alignment and whether the counter ran on in the
+background (1317-1320, 1348-1371). Those are the D's and E's branches;
+the ones SameBoy keys on the CGB-C and older are step 17's.
+
+**Two hacks, H6 and H7** (D18; `docs/HACKS.md`; the maintainer's
+decisions, 2026-12-21). H6 is SameBoy's step back of the duty position
+on an `NRx4` write that leaves period `$7xx` beside a duty step
+(1913-1929), which its own comment calls a hack around write timing
+that is not exact to the T-cycle; SameSuite's
+`channel_1_freq_change_timing-cgbDE` fails its double-speed row
+without it. It needs one byte of state a channel, `did_tick`: a duty
+step has come since the trigger. H7 is the LFSR left at `$0055` by a
+start of a playing CH4 with divisor 0 on alignment 3 (1428-1432), a
+number SameBoy measured and does not explain; the double-speed audio
+comparison of the synthetic noise ROM differs without it. docboy's
+ROMs do not settle either: H6 gains two of its ROMs and loses three,
+H7 gains 14 `round1` ROMs and loses their 14 `round2` twins, in each
+case to SameBoy's verdicts. The maintainer approved H7 first on a
+figure this thread gave wrong (28 ROMs gained) and again with the
+right one.
+
+**The audio comparison in double speed, and its clock.** The four
+synthetic APU ROMs take a suffix: "-ds" switches to double speed before
+anything else, "-rt" switches there and back. SameBoy's sample count
+then runs ahead of the clock: while its `speed_switch_freeze` holds
+the clock, 5 T-cycles of the faster speed, the timers and the sample
+counter still run, less one `DIV` step that straddles the change, so a
+paused switch to double speed leaves the count 4 clocks ahead and one
+back to single speed 5 more. `tools/sameboy-compare/sameboy_side.c`
+takes them off the time stamp of each change. Kind (a): the tool's
+reading of SameBoy's bookkeeping; the trace comparisons, which read
+the clock itself, never showed it. A third ROM, `apu-div`, writes
+`DIV` a little under and over one event apart with an envelope at pace
+1, at each speed: it is the one comparison that reaches the pending
+step's restart.
+
+**AGE `spsw-ch2-lc-delay-cgbBCE` fails as on SameBoy** (the
+maintainer's decision, 2026-12-21). The ROM measures CH2's length
+counter after a switch to double speed and expects it one M-cycle
+late, the delay toggling with each switch; AGE's own emulator carries
+a flag for it and neither SameBoy nor docboy models it. gb-c fails the
+same rows SameBoy does (1, 2, 3, 7 and 8), registered `EXPECT fail`
+with a comparison pinned at no divergence over the whole run (228,377
+instructions from the handoff).
+
+**docboy `double_speed/apu`** (D20), 2,770 ROMs, registered `gate` by
+channel, with no boot ROM:
+
+| Family | ROMs | gb-c fails | of those SameBoy fails |
+|---|---|---|---|
+| `double_speed/apu/ch1` | 613 | 115 | 115 |
+| `double_speed/apu/ch2` | 63 | 0 | — |
+| `double_speed/apu/ch3` | 169 | 0 | — |
+| `double_speed/apu/ch4` | 1,925 | 127 | 127 |
+
+The 242 failures are `EXPECT fail` (17 of them only with `GB_HACKS`,
+the hacks' lists), and each was compared with SameBoy's CGB-E from
+`$0000` for 2,000,000 instructions with no divergence, as were 855 of
+the ROMs that pass. Three ROMs pass here that step 1's run of SameBoy,
+taken with the boot ROM, failed; from `$0000` their traces match
+SameBoy's to the end, so the verdict follows the phase the boot ROM
+leaves. `double_speed/hdma` and
+`double_speed/timers` stay held out, and `apu/ch4` with them.
+
+**SameSuite.** The two `apu/` ROMs step 12 left pending pass:
+`channel_4_align` by mechanism, `channel_1_freq_change_timing-cgbDE`
+with H6. The pending list is empty.
+
+**Differences from SameBoy.** Kind (a): the audio tool's clock
+(above); `env_pending` as a count where SameBoy has a flag and its
+counter's state machine. Kind (b): none new. Carried over, not new: a
+byte of a VRAM DMA that meets the PPU's read in mode 3 is lost at
+either speed (step 10's decision), where SameBoy writes it to a mixed
+address, in double speed on every model; no ROM registered here reads
+such a byte back in double speed, and docboy's held-out
+`double_speed/hdma` may. Towards the hardware and away from neither
+emulator: AGE's length delay (above), for the closing. docboy says an
+OAM DMA takes a general transfer's bytes "once each two bytes" at
+either speed; gb-c follows SameBoy.
+
+**Save states.** The CGB's block gains 3 bytes: `env_pending` (0 to 2)
+and each pulse channel's `did_tick`. A DMG family model's state keeps
+its bytes and clears them on load.
+
+**Tests.** `tests/unit/test_cgb_apu_ds.c`, eight cases
+(`envelope_step_waits`, `_after_div_write`, `_pending_state`,
+`nr10_on_the_odd_cycle`, `noise_start_alignment`,
+`noise_start_counter`, `nrx4_step_back`, `did_tick`);
+`test_hdma_hblank.c`'s OAM DMA case in double speed (16 bytes to OAM, a
+block of 34 clocks after the fetch); `test_state.c`'s layout and
+refusals. Comparisons with SameBoy's CGB-E: eleven trace ROMs
+(`hdma-dma-vram` and the ten "-ds"), fifteen audio ROMs (the four
+synthetic ROMs' "-ds" and "-rt", and `apu-div` at each speed) with no
+difference, and AGE's pin. The build without hacks passes with the
+expectations above: the two noise comparisons held to their first
+difference (changes 3,031 and 3,039), SameSuite's ROM and docboy's
+lists swapped.
+
+**Mutations.** Fifteen of the APU's lines: every one turns a unit test
+red, and ten of them a ROM or a comparison too; the pending step's
+restart on a `DIV` write and its count died only in the unit test
+until `apu-div` was added, which kills both against SameBoy. Four of
+the transfer's double-speed lines (the wait, the trailing wait, the
+OAM write's phase, the OAM write itself): all four diverge on the
+"-ds" ROMs, and the unit test sees them too. Of the earlier steps'
+survivors, the time stamp `gb_apu_count()` gives the audio callback
+now turns `apu-pulse-ds` red. The speed switch changing speed without
+first running what is owed (`gb_cgb_switch_run()`) still changes
+nothing, in sound either: the APU owes ticks of 8 MiHz and the OAM DMA
+T-cycles of the CPU, and neither unit depends on the speed. It is an
+equivalent mutant, and the call stays as the plain reading.
+
+**For step 15:** `SC`'s bit 1; SameSuite's two ROMs diverge from
+SameBoy's trace only there, after their verdict. **For step 17:** the
+CGB-C's and older models' branches of `prepare_noise_start()` and of
+the `NRx4` case (`sample_countdown & 1`), `NR10`'s double-speed
+landing, the `PCM12`/`PCM34` masks.
+
+**Budgets after the step:** the APU 2,053 of 2,500; the timer 293 of
+500; `state_cgb.c` 278 of 300; `dma.c` 555 of 600, unchanged. Hacks: 7.
+
 ## The notes' topics, one by one
 
 | Topic | Where |
@@ -2841,6 +3007,9 @@ Hacks: 5.
 | 2026-12-20 | The landing map of writes leaves `bus.c` for `write_land.c`, with a strict row of 400 lines (maintainer; before step 13) |
 | 2026-12-20 | SameBoy's `LYC` write case of a CGB and its double-speed `STAT` write case enter behind `GB_HACKS` as H4 and H5: the double-speed trace ROMs diverge without them (maintainer; step 13, D18) |
 | 2026-12-20 | The `LCDC.4` glitch byte follows one rule at both speeds, AGE's and docboy's; `ds-objects-lcdc4` is held to its difference from SameBoy (maintainer; step 13) |
+| 2026-12-21 | SameBoy's step back of the duty position on an `NRx4` write enters behind `GB_HACKS` as H6, on the CGB-D and E: SameSuite's `channel_1_freq_change_timing-cgbDE` fails without it (maintainer; step 14, D18) |
+| 2026-12-21 | AGE's `spsw-ch2-lc-delay-cgbBCE` is registered `EXPECT fail` with a comparison pinned at no divergence: SameBoy fails it and gb-c follows SameBoy (maintainer; step 14) |
+| 2026-12-21 | SameBoy's LFSR of `$0055` at a start of CH4 on alignment 3 with divisor 0 enters behind `GB_HACKS` as H7, on the CGB-D and E; confirmed the same day with the corrected figure, that it swaps 14 of docboy's ROMs for 14 and gains none (maintainer; step 14, D18) |
 
 ## Evidence
 

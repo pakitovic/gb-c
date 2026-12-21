@@ -6,10 +6,10 @@
  * SameBoy is the model (Core/apu.c, pinned commit ea667ad7); line numbers
  * below are that file's. Where it tells the CGB-D and E from the CGB-C
  * and older, cgb_de() asks; its branches for an odd 2 MiHz alignment and
- * for lf_div at 0 are double speed's and wait for it (phase 15, step 14). The
- * registers live as SameBoy's io_registers[] do: one byte per address as last
- * written, a read ORing in the bits that read 1 (GB_apu_read(), 1197-1207), and
- * wave RAM in the same array.
+ * for lf_div at 0 are double speed's, where an M-cycle is one APU cycle
+ * ("Step 14 as built"). The registers live as SameBoy's io_registers[]
+ * do: one byte per address as last written, a read ORing in the bits that
+ * read 1 (GB_apu_read(), 1197-1207), and wave RAM in the same array.
  *
  * D22, second step: the register file and NR52's power. Third step: the
  * frame sequencer and the length counters (M1, M5). Fourth step: the APU
@@ -275,6 +275,7 @@ static void clear_state(gb_apu *apu)
     apu->div_divider = 0u;
     apu->skip_div_event = SKIP_INACTIVE;
     apu->lf_div = 0u;
+    apu->env_pending = 0u;
 }
 
 /* The CGB-E's boot ROM plays the chime too and hands over sooner
@@ -413,6 +414,7 @@ static void step_square(gb_core_t *gb, unsigned ch, unsigned offset)
     sq->index = (uint8_t)((sq->index + 1u) & 7u);
     sq->duty_output = duties[duty][sq->index];
     sq->suppressed = 0u;
+    sq->did_tick = 1u;
     if (apu->active[ch])
         update_square_sample(gb, ch, offset);
 }
@@ -894,6 +896,37 @@ static void tick_envelope(gb_core_t *gb, unsigned ch)
         update_channel_sample(gb, ch, 0u);
 }
 
+static void tick_envelopes(gb_core_t *gb)
+{
+    unsigned ch;
+
+    for (ch = 0; ch < 4u; ch++)
+        if (ch != CH3 && envelope_of(&gb->apu, ch)->clock)
+            tick_envelope(gb, ch);
+}
+
+/* GB_apu_delayed_envelope_tick(), 686-702, which the counter runs after
+ * the step that follows the event's (timers_run(), timing.c:318-321).
+ * A DIV write starts the counter's steps over (memory.c:1588), so a
+ * step put off then waits one more: reset is 1 from gb_timer_write().
+ * Turning the APU off drops it (clear_state()); one a loaded state
+ * holds with the APU off steps nothing (689). */
+void gb_apu_env_pending(gb_core_t *gb, int reset)
+{
+    gb_apu *apu = &gb->apu;
+
+    if (apu->env_pending == 0u)
+        return;
+    if (reset) {
+        apu->env_pending = 2u;
+        return;
+    }
+    if (--apu->env_pending != 0u || !apu->enabled)
+        return;
+    gb_apu_run(gb);
+    tick_envelopes(gb);
+}
+
 /* GB_apu_div_event(), 704-797: the frame sequencer steps. Every eighth
  * step counts each unarmed envelope down (722-734); an armed envelope
  * steps (739-748); odd steps clock the lengths (750-792), and a length
@@ -920,9 +953,12 @@ void gb_apu_div_event(gb_core_t *gb)
             if (ch != CH3 && !envelope_of(apu, ch)->clock)
                 envelope_of(apu, ch)->countdown =
                     (uint8_t)((envelope_of(apu, ch)->countdown - 1u) & 7u);
-    for (ch = 0; ch < 4u; ch++)
-        if (ch != CH3 && envelope_of(apu, ch)->clock)
-            tick_envelope(gb, ch);
+    /* In double speed a CGB-D's and E's armed envelopes step one counter
+     * step later (apu.c:736-738, pending_envelope_tick). */
+    if (gb->cgb.double_speed && cgb_de(gb))
+        apu->env_pending = 1u;
+    else
+        tick_envelopes(gb);
     if (apu->div_divider & 1u)
         for (ch = 0; ch < 4u; ch++)
             if (apu->length_enabled[ch] && clock_length(apu, ch))
@@ -1083,6 +1119,28 @@ static void write_period(gb_apu_square *sq, uint16_t period)
         sq->countdown = (uint16_t)((period ^ 0x7FFu) * 2u + 1u);
 }
 
+#ifdef GB_HACKS
+/* HACK: (docs/HACKS.md, H6) SameBoy's CGB-D and E, an NRx4 write with no
+ * trigger that takes a playing channel's period from $7xx to below $700
+ * within an APU cycle of a duty step: the step's reload stands and the
+ * duty position goes back one, as if the step had not come (1913-1929,
+ * which calls itself a hack for a write its timing cannot place). Motivated
+ * by SameSuite apu/channel_1/channel_1_freq_change_timing-cgbDE, whose
+ * double-speed row fails without it. */
+static void nrx4_step_back(const gb_core_t *gb, gb_apu_square *sq,
+                           uint8_t value)
+{
+    if (!cgb_de(gb) || (value & TRIGGER) || !sq->did_tick)
+        return;
+    if ((sq->period >> 8) != 7u || (value & 7u) == 7u)
+        return;
+    if ((unsigned)sq->countdown >> 1 != (sq->period ^ 0x7FFu))
+        return;
+    sq->index = (uint8_t)((sq->index - 1u) & 7u);
+    sq->suppressed = 0u;
+}
+#endif
+
 /* A pulse channel's trigger (1939-1985): the duty position is kept (Pan
  * Docs, "Obscure Behavior"), the first step comes 6 - lf_div APU cycles
  * after a period, 2 fewer if the channel was already playing; the volume
@@ -1120,6 +1178,7 @@ static void trigger_square(gb_core_t *gb, unsigned ch, uint8_t value,
     sq->clock_active = (uint8_t)((nrx2 & 0xF8u) != 0u);
     sq->env.locked = 0u;
     sq->env.clock = 0u;
+    sq->did_tick = 0u;
     sq->countdown = (uint16_t)((sq->period ^ 0x7FFu) * 2u + delay);
     sq->env.volume = (uint8_t)(nrx2 >> 4);
     if (apu->active[ch])
@@ -1166,9 +1225,8 @@ static void trigger_sweep(gb_core_t *gb, int was_active)
  * (the countdown paused) and lf_div 1, steps the countdown once, and
  * lands the calculation if that leaves 1 or less. On the CGB-D and E
  * (1271-1289) a write while the calculation's timer is at 2 gives the
- * countdown the new shift, and with a shift of 0 drops the timer; the
- * branch for lf_div 0 there, and the cases of the CGB-C and older, are
- * double speed's (phase 15, step 14). */
+ * countdown the new shift, and with a shift of 0 drops the timer. The
+ * cases of the CGB-C and older are step 17's. */
 static void nr10_glitch(gb_core_t *gb, uint8_t value)
 {
     gb_apu *apu = &gb->apu;
@@ -1179,6 +1237,12 @@ static void nr10_glitch(gb_core_t *gb, uint8_t value)
             if (!apu->sweep_calc)
                 apu->sweep_reload = 0u;
         }
+        /* A shift written over a shift of 0 on the odd 2 MiHz cycle,
+         * which only double speed reaches, steps a countdown above 1
+         * (1282-1288). */
+        if ((value & 7u) && !(apu->regs[NR10] & 7u) && !apu->lf_div
+            && apu->sweep_calc > 1u)
+            apu->sweep_calc--;
         return;
     }
     if (apu->sweep_reload > 1u || (apu->sweep_reload == 1u && !apu->lf_div))
@@ -1284,19 +1348,19 @@ static void trigger_wave(gb_core_t *gb)
 
 /* --- CH4's writes (M8) ---------------------------------------------------- */
 
-/* prepare_noise_start(), 1293-1430, in single speed: the feedback
- * latch clears; the counter runs from now on, counting while the DAC is
- * on and on in the background past length expiry; a trigger that finds
- * the counter a cycle or two from its step steps it now, or with divisor
- * 1 may clock the LFSR at once; and the first step comes after a
- * countdown set by the divisor, the counter's last state and the 2 MiHz
- * alignment. In single speed the APU counts its cycles in pairs, so the
- * alignment and every countdown loaded are even. A DMG starts CH4 only
- * on an alignment that is a multiple of 4 (write_nr44()); a CGB starts
- * it at once, so `phase` may be 2, where SameBoy's rules differ. Its
- * branches for an odd alignment, a countdown of 1 (1314-1317) and double
- * speed wait for step 14 of phase 15, and the LFSR starts at 0
- * (1424-1431). */
+/* prepare_noise_start(), 1293-1437: the feedback latch clears; the
+ * counter runs from now on, counting while the DAC is on and on in the
+ * background past length expiry; a trigger that finds the counter a
+ * cycle or two from its step steps it now, or with divisor 1 may clock
+ * the LFSR at once; and the first step comes after a countdown set by
+ * the divisor, the counter's last state and the 2 MiHz alignment. In
+ * single speed the APU counts its cycles in pairs, so the alignment and
+ * every countdown loaded are even, and a DMG starts CH4 only on an
+ * alignment that is a multiple of 4 (write_nr44()); a CGB starts it at
+ * once, and in double speed on an odd cycle too (1348-1371; H7 below).
+ * The branches are the CGB-D's and E's; those SameBoy keys on the CGB-C
+ * and older (1321-1324, 1350-1352, 1380-1382, 1395-1397, 1421-1423) are
+ * step 17's. */
 static void prepare_noise(gb_core_t *gb)
 {
     gb_apu *apu = &gb->apu;
@@ -1311,7 +1375,9 @@ static void prepare_noise(gb_core_t *gb)
     n->counting = (uint8_t)((apu->regs[NR42] & 0xF8u) != 0u);
     n->started_no_dac = (uint8_t)!n->counting;
     n->background = 1u;
-    if (n->countdown == 2u && phase == 0u && apu->active[CH4]) {
+    if (divisor > 1u && n->countdown == 1u) {
+        n->counter = (uint16_t)((n->counter + 1u) & 0x3FFFu);
+    } else if (n->countdown == 2u && phase == 0u && apu->active[CH4]) {
         if (divisor == 0u) {
             divisor = 8u;
         } else if (divisor == 1u) {
@@ -1324,7 +1390,14 @@ static void prepare_noise(gb_core_t *gb)
         }
     }
     countdown = divisor == 0u ? 6u : divisor * 4u + 6u;
-    if (divisor && phase)
+    if ((phase & 1u) && divisor == 0u)
+        countdown = was_background ? countdown - 1u : countdown + 1u;
+    else if (phase == 3u)
+        countdown = divisor == 1u && !apu->active[CH4] ? countdown + 1u
+                                                       : countdown - 3u;
+    else if (phase == 1u)
+        countdown -= divisor == 1u && apu->active[CH4] ? 5u : 1u;
+    else if (divisor && phase)
         countdown -= 2u;
     else if (divisor > 1u
              || (divisor == 1u && apu->active[CH4]
@@ -1332,7 +1405,7 @@ static void prepare_noise(gb_core_t *gb)
         countdown -= 4u;
     /* Background counting (1400-1415). */
     if (phase) {
-        /* None of it 2 APU cycles off the 512 KiHz phase. */
+        /* None of it off the 512 KiHz phase. */
     } else if (divisor > 1u) {
         if (!n->counting)
             countdown += 4u;
@@ -1346,6 +1419,15 @@ static void prepare_noise(gb_core_t *gb)
         countdown -= 4u;
     n->countdown = (uint8_t)countdown;
     n->lfsr = 0u;
+#ifdef GB_HACKS
+    /* HACK: (docs/HACKS.md, H7) SameBoy's CGB-D and E: with divisor 0, a
+     * start of a playing CH4 on alignment 3 of its 2 MiHz clock, which
+     * only double speed reaches, leaves the LFSR $0055, a value SameBoy
+     * measured and does not explain (1428-1432). Motivated by the audio
+     * comparison of the synthetic noise ROM in double speed. */
+    if (divisor == 0u && apu->active[CH4] && phase == 3u)
+        n->lfsr = 0x0055u;
+#endif
     if (instant)
         step_lfsr(gb, 0u);
 }
@@ -1758,6 +1840,10 @@ void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
         int was_active = apu->active[ch];
         uint16_t old_period = apu->square[ch].period;
 
+#ifdef GB_HACKS
+        if (was_active)
+            nrx4_step_back(gb, &apu->square[ch], value);
+#endif
         write_period(
             &apu->square[ch],
             (uint16_t)((apu->square[ch].period & 0xFFu) | ((value & 7u) << 8)));

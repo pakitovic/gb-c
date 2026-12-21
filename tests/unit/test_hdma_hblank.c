@@ -566,6 +566,8 @@ static void test_long_transfer(gbt_ctx *t)
     bench_free(b);
 }
 
+#define DOUBLE_SPEED 0x100u /* with nops: the console in double speed */
+
 /* An OAM DMA from $C100 in VBlank, then `nops` NOPs and a general
  * transfer of `blocks` from $C040. Returns the OAM bytes the DMA did not
  * copy, *first the first of them. */
@@ -574,6 +576,9 @@ static bench *dma_then_transfer(unsigned nops, uint8_t blocks, unsigned *first,
 {
     bench *b = bench_new();
     unsigned i;
+
+    b->gb->cgb.double_speed = (nops & DOUBLE_SPEED) != 0u ? 1u : 0u;
+    nops &= DOUBLE_SPEED - 1u;
 
     for (i = 0; i < 0xA0u; i++)
         b->gb->wram[0x100u + i] = (uint8_t)(i ^ 0x5Au);
@@ -630,6 +635,28 @@ static void test_oam_dma(gbt_ctx *t)
             from_transfer += b->gb->oam[i] == b->gb->wram[0x100u + i];
     }
     GBT_CHECK(t, from_transfer == 16u);
+    bench_free(b);
+
+    /* In double speed each wait is a whole M-cycle and there is no last
+     * one (memory.c:1921, 1983), so each byte is read an M-cycle after
+     * the one before, on the same T-cycle of the OAM DMA's step: every
+     * one lands in OAM. */
+    b = dma_then_transfer(DOUBLE_SPEED | 100u, 1u, &first, &skipped);
+    GBT_CHECK(t, first == 0x63u && skipped == 16u);
+    from_transfer = 0u;
+    for (i = 0x40u; i < 0x50u; i++)
+        from_transfer += b->gb->oam[i] == b->gb->wram[i];
+    GBT_CHECK(t, from_transfer == 16u);
+    GBT_CHECK(t, copied(b, 0x40u, 0u) == 16u);
+    bench_free(b);
+
+    /* the fetch's M-cycle, the first wait's and the 16 bytes', 2 clocks
+     * each, where single speed's block takes 4 + 36 */
+    b = bench_new();
+    b->gb->cgb.double_speed = 1u;
+    run_to(b, 145u, 1u);
+    arm(b, 0x040u, 0x000u, 0x00u);
+    GBT_CHECK(t, gb_step(b->gb) == 2u + 34u);
     bench_free(b);
 }
 
