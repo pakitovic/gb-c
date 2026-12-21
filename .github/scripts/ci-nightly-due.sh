@@ -6,11 +6,17 @@
 # green on this very commit, tonight's would repeat its verdict. Prints
 # one line for $GITHUB_OUTPUT: due=<true|false>.
 #
-#   ci-nightly-due.sh <workflow file> <commit>
+#   ci-nightly-due.sh <target> <commit>
 #
-# A red last night runs again, so a runner's slip does not leave its issue
-# open until the next merge, and so does any doubt: no earlier run, or an
-# API call that fails. A night that was skipped counts as green on its
+# <target> is ci.yml's input target: empty for the run named CI, whose
+# nights are ci.yml's runs, and macos for ci-macos.yml's. Each workflow's
+# runs are its own, so each skips by its own last night.
+#
+# Only scheduled runs count: a manual run as the nightly one, after a fix,
+# leaves the next night to run the same commit again, one night spent to
+# stay on the safe side. A red last night runs again, so a runner's slip
+# does not leave its issue open until the next merge, and so does any
+# doubt: no earlier run, or an API call that fails. A night that was skipped counts as green on its
 # commit, so the skips chain until main moves.
 #
 # Reads GITHUB_REPOSITORY and calls gh (GH_TOKEN with actions: read). GH
@@ -18,10 +24,19 @@
 set -euo pipefail
 
 GH=${GH:-gh}
-workflow=$1 sha=$2
+target=$1 sha=$2
+case "$target" in
+"") workflow=ci.yml ;;
+macos) workflow=ci-macos.yml ;;
+*)
+    echo "ci-nightly-due.sh: unknown target: $target" >&2
+    exit 2
+    ;;
+esac
 
-if ! last=$("$GH" api \
-    "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=schedule&branch=main&status=completed&per_page=1" \
+runs="repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs"
+query="event=schedule&branch=main&status=completed&per_page=1"
+if ! last=$("$GH" api "$runs?$query" \
     --jq '.workflow_runs[0] // empty | "\(.head_sha) \(.conclusion)"'); then
     echo "::warning::Could not read the last nightly run; this one runs." >&2
     echo "due=true"

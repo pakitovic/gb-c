@@ -30,7 +30,7 @@ The author's thread merges with **squash**, without asking again, when:
 
 1. every required CI job is green. The macOS workflow ("CI macOS") does not block a merge; it is read by hand;
 2. the review's blocking findings are in the PR;
-3. no issue "CI: main is red" or "CI: the nightly run is red" is open, unless this PR is the fix (`AGENTS.md`, "Way of working").
+3. no issue "CI: main is red" or "CI: the nightly run is red" is open, unless this PR is the fix (`AGENTS.md`, "Way of working"). The thread that merges the fix of a nightly failure starts a manual run of `ci.yml` on `main` with `tier: nightly` (`gh api -X POST repos/pakitovic/gb-c/actions/workflows/ci.yml/dispatches -f ref=main -f 'inputs[tier]=nightly'`), so the issue closes that day and merges are not held until the next night.
 
 Two kinds of PR merge at once, without waiting for CI or the Mac:
 
