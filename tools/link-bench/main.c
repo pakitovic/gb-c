@@ -2,9 +2,10 @@
  * gb-link-bench: how fast one core runs, and what running several in
  * step costs (docs/research/phase-14.md, "Measurements", D7, D10).
  *
- *   gb-link-bench ROM FRAMES [BOOT_ROM|-] [WARM_FRAMES]
+ *   gb-link-bench ROM FRAMES [BOOT_ROM|-] [WARM_FRAMES] [dmg-b|cgb-e]
  *
- * Runs FRAMES frames of emulated time of ROM on DMG-B cores, after
+ * Runs FRAMES frames of emulated time of ROM on DMG-B cores, or CGB-E
+ * cores for phase 15's figure (docs/research/phase-15.md, D15, D26), after
  * WARM_FRAMES frames that are not timed (to get past a title screen),
  * and prints how many times faster than a console each core ran:
  *
@@ -42,6 +43,7 @@ static void *memory[MAX_CORES];
 static gb_pixel pixels[MAX_CORES][GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
 static gb_link_t cable;
 static int ends[2] = {0, 1};
+static gb_model model = GB_MODEL_DMG_B;
 
 static void on_bit_start(void *user, int bit)
 {
@@ -108,8 +110,7 @@ static void start(int n, const uint8_t *rom, size_t rom_size,
         if (memory[i] == NULL)
             memory[i] = malloc(gb_core_size());
         if (memory[i] == NULL
-            || gb_init(memory[i], gb_core_size(), GB_MODEL_DMG_B, &cores[i])
-                   != GB_OK
+            || gb_init(memory[i], gb_core_size(), model, &cores[i]) != GB_OK
             || (boot != NULL
                 && gb_load_boot_rom(cores[i], boot, boot_size) != GB_OK)
             || gb_load_rom(cores[i], rom, rom_size) != GB_OK) {
@@ -143,8 +144,13 @@ int main(int argc, char **argv)
     clock_t t;
     int n, i;
 
-    if (argc < 3 || argc > 5 || (frames = strtol(argv[2], NULL, 10)) <= 0) {
-        fputs("usage: gb-link-bench ROM FRAMES [BOOT_ROM|-] [WARM_FRAMES]\n",
+    if (argc > 5 && strcmp(argv[5], "cgb-e") == 0)
+        model = GB_MODEL_CGB_E;
+    if (argc < 3 || argc > 6 || (frames = strtol(argv[2], NULL, 10)) <= 0
+        || (argc > 5 && model == GB_MODEL_DMG_B
+            && strcmp(argv[5], "dmg-b") != 0)) {
+        fputs("usage: gb-link-bench ROM FRAMES [BOOT_ROM|-] [WARM_FRAMES] "
+              "[dmg-b|cgb-e]\n",
               stderr);
         return 2;
     }

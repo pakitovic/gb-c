@@ -52,6 +52,25 @@
  *                   .sav each was given crosses the cable (--sav).
  *   link-clock      the same on an MBC3 with a clock, which --sav
  *                   refuses.
+ * The CGB's pairs set the CGB flag and run in CGB mode on a CGB
+ * (phase-15.md, M12, D14), the slave writing SC = $82 in some rounds,
+ * which bit 1 does not change on the external clock:
+ *   link-cgb-normal, link-cgb-ds-normal
+ *                   link-basic's rounds on the normal clock, SC = $81, in
+ *                   single speed and, after a switch, in double; the
+ *                   master moves to the fast clock in the middle of its
+ *                   seventh byte (SC = $83) and writes $82 in its eighth.
+ *   link-cgb-fast, link-cgb-ds-fast
+ *                   the same on the fast clock, SC = $83.
+ *   link-cgb-mixed  the master in double speed, alternating the two
+ *                   clocks, and a slave in single speed that halts until
+ *                   its byte has come, as link-halt's.
+ *   link-cgb-mixed-slave
+ *                   the same with the master in single speed, after a
+ *                   switch to double and back so that the slave, in
+ *                   double speed, is armed first.
+ *   link-cgb-compat no CGB flag: compatibility mode, where SC = $83 keeps
+ *                   the normal clock.
  * The scripts are in tests/sameboy-compare/CMakeLists.txt.
  */
 #ifndef GBSC_LINK_ROM_H

@@ -184,6 +184,46 @@ gb_sc_link_test(sameboy_link_self_docboy_two_players_sc_00
   --frames 400 ${gb_sc_link_ok})
 gb_sc_link_gate(sameboy_link_docboy_two_players ${gb_sc_link_docboy})
 
+# Phase 15, step 15: two linked CGB-Es (docs/research/phase-15.md, M12,
+# D14, "Step 15 as built"). The CGB pairs of link_rom.h run in CGB mode,
+# each at one of the serial port's four rates (8,192 and 262,144 Hz in
+# single speed, 16,384 and 524,288 in double), with the slave writing
+# SC = $82 in some rounds and the master moving from the normal clock to
+# the fast one in the middle of a byte; link-cgb-mixed and
+# link-cgb-mixed-slave put the two consoles at different speeds, the
+# master in double speed and in single, and link-cgb-compat is a DMG
+# cartridge in compatibility mode, where SC = $83 keeps the normal clock.
+# 130,000 entries pass the last round of every pair, the pause of each
+# speed switch included. The pictures are compared too, as 15-bit
+# colours, from power-on through the boot ROM's logo.
+set(gb_sc_link_cgb_pairs cgb-normal cgb-fast cgb-ds-normal cgb-ds-fast
+  cgb-mixed cgb-mixed-slave cgb-compat)
+gb_rom_source_status(cgbe-boot-rom gb_sc_link_cgb_dir gb_sc_link_cgb_status)
+set(gb_sc_link_cgb_boot --model cgb-e
+  --boot-rom "${gb_sc_link_cgb_dir}/cgbE_boot.bin")
+set(gb_sc_link_cgb_before ${gb_sc_link_tests})
+foreach(pair IN LISTS gb_sc_link_cgb_pairs)
+  set(args ${gb_sc_link_cgb_boot} --synthetic link-${pair}-1
+    --synthetic2 link-${pair}-2 --max-instructions 130000)
+  gb_sc_link_test(sameboy_link_self_${pair} same ${args} --right sameboy)
+  gb_sc_link_test(sameboy_link_cable_${pair} diverged ${args}
+    --right sameboy-unlinked)
+  gb_sc_link_gate(sameboy_link_${pair} ${args})
+endforeach()
+foreach(pair cgb-fast cgb-compat)
+  gb_sc_link_gate(sameboy_link_frames_${pair} ${gb_sc_link_cgb_boot}
+    --synthetic link-${pair}-1 --synthetic2 link-${pair}-2 --frames 300)
+endforeach()
+# A reference picture is judged as shades.
+gb_sc_link_test(sameboy_link_refuses_a_cgb_reference
+  "the cgb-e draws colours"
+  ${gb_sc_link_cgb_boot} --synthetic link-cgb-fast-1
+  --synthetic2 link-cgb-fast-2 --frames 10
+  --reference "${CMAKE_CURRENT_SOURCE_DIR}/link.cmake"
+  --palette FFFFFF,AAAAAA,555555,000000)
+set(gb_sc_link_cgb_tests ${gb_sc_link_tests})
+list(REMOVE_ITEM gb_sc_link_cgb_tests ${gb_sc_link_cgb_before})
+
 # No link port on an SGB (D8): a usage error, before any file is read.
 gb_sc_link_test(sameboy_link_refuses_sgb "the sgb has no link port"
   --model sgb --boot-rom "${gb_sc_boot_rom}" --synthetic link-basic-1
@@ -191,13 +231,6 @@ gb_sc_link_test(sameboy_link_refuses_sgb "the sgb has no link port"
 gb_sc_link_test(sameboy_link_refuses_sgb-pal "the sgb-pal has no link port"
   --boot-rom "${gb_sc_boot_rom}" --synthetic link-basic-1
   --synthetic2 link-basic-2 --model sgb-pal --max-instructions 100)
-# The linked pictures are compared as shades, so a CGB's are refused
-# until the link's step compares them as colours
-# (docs/research/phase-15.md, D10, D14; step 15).
-gb_sc_link_test(sameboy_link_refuses_cgb_pictures
-  "the cgb-e draws colours"
-  --model cgb-e --boot-rom "${gb_sc_boot_rom}" --synthetic link-basic-1
-  --synthetic2 link-basic-2 --frames 10)
 # A host is an SGB2's, and its held frames are counted from power-on.
 gb_sc_link_test(sameboy_link_refuses_a_host_of_a_dmg
   "--host yes is for an SGB2"
@@ -258,6 +291,8 @@ gb_sc_link_test(sameboy_link_refuses_a_sav_with_a_clock
 
 set_tests_properties(${gb_sc_link_tests} PROPERTIES
   LABELS "phase14;sameboy-compare;gate")
+set_tests_properties(${gb_sc_link_cgb_tests} PROPERTIES
+  LABELS "phase15;sameboy-compare;gate")
 
 # Local commercial ROMs, two consoles by cable on both pictures from
 # power-on (D11; phase-14.md, "Commercial ROMs", "Held-out run"): skipped

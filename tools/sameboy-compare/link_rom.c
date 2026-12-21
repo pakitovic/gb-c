@@ -2,7 +2,8 @@
  * link_rom.c - the synthetic ROM pairs of two linked consoles. See
  * link_rom.h. SM83 opcodes from Pan Docs ("CPU Instruction Set"); SB, SC
  * and IF from Pan Docs ("Serial Data Transfer (Link Cable)",
- * "Interrupts"); STOP and JOYP as stop_rom.c.
+ * "Interrupts"); STOP and JOYP as stop_rom.c; KEY1 and the CGB flag from
+ * Pan Docs ("FF4D - KEY1/SPD", "0143 - CGB flag").
  */
 #include "link_rom.h"
 
@@ -27,16 +28,22 @@ typedef struct link_round {
 } link_round;
 
 /* With a type, the cartridge has that mapper and 8 KiB of RAM, and each
- * round sends the RAM's first byte in place of sb. */
+ * round sends the RAM's first byte in place of sb. The CGB's pairs set
+ * the header's CGB flag, and each of their consoles may switch speed
+ * before its first round. */
 typedef struct link_pair {
     const char *name;
     unsigned rounds;
     uint8_t type; /* header byte $0147; 0: no mapper */
     link_round console[2][8];
+    uint8_t cgb;      /* header byte $0143: $80 for CGB mode */
+    uint8_t speed[2]; /* 0: single speed; 1: double; 2: double and back */
 } link_pair;
 
 /* A master's round: SB = sb, and SC = $81 as the first write. */
 #define MASTER(sb)                {(sb), 0x00, 0, SC, 0x81, NONE, 0, 0}
+/* The same on the CGB's fast clock, SC = $83 (phase-15.md, M12). */
+#define FAST(sb)                  {(sb), 0x00, 0, SC, 0x83, NONE, 0, 0}
 #define MASTER_MID(sb, reg, v)    {(sb), 0x00, 0, SC, 0x81, (reg), (v), 0}
 /* A slave's round: SB = sb and SC = sc at once. */
 #define SLAVE(sb, sc, nops)       {(sb), (sc), (nops), NONE, 0, NONE, 0, 0}
@@ -51,51 +58,112 @@ static const link_pair pairs[] = {
          MASTER(0x81), MASTER(0x7E), MASTER(0x12), MASTER(0xED)},
         {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 1), SLAVE(0xFF, 0x80, 2),
          SLAVE(0x00, 0x80, 3), SLAVE(0x18, 0x80, 4), SLAVE(0xE7, 0x80, 5),
-         SLAVE(0x34, 0x80, 6), SLAVE(0xCB, 0x80, 7)}}},
+         SLAVE(0x34, 0x80, 6), SLAVE(0xCB, 0x80, 7)}},
+     0x00, {0, 0}},
     {"link-dropped", 2, 0, {
         {MASTER(0xA5), MASTER(0x3C)},
-        {SLAVE(0x5A, 0x00, 0), SLAVE(0xC3, 0x01, 0)}}},
+        {SLAVE(0x5A, 0x00, 0), SLAVE(0xC3, 0x01, 0)}},
+     0x00, {0, 0}},
     {"link-late", 2, 0, {
         {MASTER(0xA5), MASTER(0x3C)},
-        {SLAVE_MID(0x5A, 0x00, SC, 0x80), SLAVE_MID(0xC3, 0x00, SC, 0x80)}}},
+        {SLAVE_MID(0x5A, 0x00, SC, 0x80), SLAVE_MID(0xC3, 0x00, SC, 0x80)}},
+     0x00, {0, 0}},
     {"link-sb-master", 2, 0, {
         {MASTER_MID(0xA5, SB, 0x00), MASTER_MID(0x00, SB, 0xFF)},
-        {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 0)}}},
+        {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 0)}},
+     0x00, {0, 0}},
     {"link-sb-slave", 2, 0, {
         {MASTER(0xA5), MASTER(0x3C)},
-        {SLAVE_MID(0xFF, 0x80, SB, 0x00), SLAVE_MID(0x00, 0x80, SB, 0xFF)}}},
+        {SLAVE_MID(0xFF, 0x80, SB, 0x00), SLAVE_MID(0x00, 0x80, SB, 0xFF)}},
+     0x00, {0, 0}},
     {"link-sc-master", 4, 0, {
         {MASTER_MID(0xA5, SC, 0x81), MASTER_MID(0x3C, SC, 0x80),
          MASTER_MID(0x96, SC, 0x01), MASTER_MID(0x69, SC, 0x00)},
         {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 0), SLAVE(0x0F, 0x80, 0),
-         SLAVE(0xF0, 0x80, 0)}}},
+         SLAVE(0xF0, 0x80, 0)}},
+     0x00, {0, 0}},
     {"link-sc-slave", 3, 0, {
         {MASTER(0xA5), MASTER(0x3C), MASTER(0x96)},
         {SLAVE_MID(0x5A, 0x80, SC, 0x80), SLAVE_MID(0xC3, 0x80, SC, 0x00),
-         SLAVE_MID(0x0F, 0x80, SC, 0x81)}}},
+         SLAVE_MID(0x0F, 0x80, SC, 0x81)}},
+     0x00, {0, 0}},
     {"link-masters", 2, 0, {
         {MASTER(0xA5), MASTER(0x3C)},
-        {MASTER(0x5A), MASTER(0xC3)}}},
+        {MASTER(0x5A), MASTER(0xC3)}},
+     0x00, {0, 0}},
     {"link-slaves", 2, 0, {
         {SLAVE(0xA5, 0x80, 0), SLAVE(0x3C, 0x80, 0)},
-        {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 0)}}},
+        {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 0)}},
+     0x00, {0, 0}},
     {"link-halt", 8, 0, {
         {HALTED(0x5A), HALTED(0xC3), HALTED(0xFF), HALTED(0x00),
          HALTED(0x18), HALTED(0xE7), HALTED(0x34), HALTED(0xCB)},
         {MASTER(0xA5), MASTER(0x3C), MASTER(0x00), MASTER(0xFF),
-         MASTER(0x81), MASTER(0x7E), MASTER(0x12), MASTER(0xED)}}},
+         MASTER(0x81), MASTER(0x7E), MASTER(0x12), MASTER(0xED)}},
+     0x00, {0, 0}},
     {"link-stop-master", 1, 0, {
         {{0xA5, 0x00, 0, SC, 0x81, NONE, 0, 1}},
-        {SLAVE(0x5A, 0x80, 0)}}},
+        {SLAVE(0x5A, 0x80, 0)}},
+     0x00, {0, 0}},
     {"link-stop-slave", 1, 0, {
         {MASTER(0xA5)},
-        {{0x5A, 0x80, 0, NONE, 0, NONE, 0, 1}}}},
+        {{0x5A, 0x80, 0, NONE, 0, NONE, 0, 1}}},
+     0x00, {0, 0}},
     {"link-battery", 2, 0x03, {
         {MASTER(0x00), MASTER(0x00)},
-        {SLAVE(0x00, 0x80, 0), SLAVE(0x00, 0x80, 0)}}},
+        {SLAVE(0x00, 0x80, 0), SLAVE(0x00, 0x80, 0)}},
+     0x00, {0, 0}},
     {"link-clock", 1, 0x10, {
         {MASTER(0x00)},
-        {SLAVE(0x00, 0x80, 0)}}},
+        {SLAVE(0x00, 0x80, 0)}},
+     0x00, {0, 0}},
+    {"link-cgb-normal", 8, 0, {
+        {MASTER(0xA5), MASTER(0x3C), MASTER(0x00), MASTER(0xFF),
+         MASTER(0x81), MASTER(0x7E), MASTER_MID(0x12, SC, 0x83),
+         MASTER_MID(0xED, SC, 0x82)},
+        {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 1), SLAVE(0xFF, 0x82, 2),
+         SLAVE(0x00, 0x80, 3), SLAVE(0x18, 0x80, 4), SLAVE(0xE7, 0x82, 5),
+         SLAVE(0x34, 0x80, 6), SLAVE(0xCB, 0x80, 7)}},
+     0x80, {0, 0}},
+    {"link-cgb-fast", 8, 0, {
+        {FAST(0xA5), FAST(0x3C), FAST(0x00), FAST(0xFF),
+         FAST(0x81), FAST(0x7E), FAST(0x12), FAST(0xED)},
+        {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 1), SLAVE(0xFF, 0x82, 2),
+         SLAVE(0x00, 0x80, 3), SLAVE(0x18, 0x80, 4), SLAVE(0xE7, 0x82, 5),
+         SLAVE(0x34, 0x80, 6), SLAVE(0xCB, 0x80, 7)}},
+     0x80, {0, 0}},
+    {"link-cgb-ds-normal", 8, 0, {
+        {MASTER(0xA5), MASTER(0x3C), MASTER(0x00), MASTER(0xFF),
+         MASTER(0x81), MASTER(0x7E), MASTER_MID(0x12, SC, 0x83),
+         MASTER_MID(0xED, SC, 0x82)},
+        {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 1), SLAVE(0xFF, 0x82, 2),
+         SLAVE(0x00, 0x80, 3), SLAVE(0x18, 0x80, 4), SLAVE(0xE7, 0x82, 5),
+         SLAVE(0x34, 0x80, 6), SLAVE(0xCB, 0x80, 7)}},
+     0x80, {1, 1}},
+    {"link-cgb-ds-fast", 8, 0, {
+        {FAST(0xA5), FAST(0x3C), FAST(0x00), FAST(0xFF),
+         FAST(0x81), FAST(0x7E), FAST(0x12), FAST(0xED)},
+        {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x80, 1), SLAVE(0xFF, 0x82, 2),
+         SLAVE(0x00, 0x80, 3), SLAVE(0x18, 0x80, 4), SLAVE(0xE7, 0x82, 5),
+         SLAVE(0x34, 0x80, 6), SLAVE(0xCB, 0x80, 7)}},
+     0x80, {1, 1}},
+    {"link-cgb-mixed", 8, 0, {
+        {FAST(0xA5), MASTER(0x3C), FAST(0x00), MASTER(0xFF),
+         FAST(0x81), MASTER(0x7E), FAST(0x12), MASTER(0xED)},
+        {HALTED(0x5A), HALTED(0xC3), HALTED(0xFF), HALTED(0x00),
+         HALTED(0x18), HALTED(0xE7), HALTED(0x34), HALTED(0xCB)}},
+     0x80, {1, 0}},
+    {"link-cgb-mixed-slave", 8, 0, {
+        {FAST(0xA5), MASTER(0x3C), FAST(0x00), MASTER(0xFF),
+         FAST(0x81), MASTER(0x7E), FAST(0x12), MASTER(0xED)},
+        {HALTED(0x5A), HALTED(0xC3), HALTED(0xFF), HALTED(0x00),
+         HALTED(0x18), HALTED(0xE7), HALTED(0x34), HALTED(0xCB)}},
+     0x80, {2, 1}},
+    {"link-cgb-compat", 4, 0, {
+        {FAST(0xA5), MASTER(0x3C), FAST(0x00), MASTER_MID(0xFF, SC, 0x83)},
+        {SLAVE(0x5A, 0x80, 0), SLAVE(0xC3, 0x82, 1), SLAVE(0xFF, 0x80, 2),
+         SLAVE(0x00, 0x80, 3)}},
+     0x00, {0, 0}},
 };
 
 static const uint8_t start[] = {
@@ -130,6 +198,12 @@ static const uint8_t stop[] = {
 static const uint8_t halt[] = {
     0x3E, 0x08, 0xE0, 0xFF, /* LD A,$08; LDH (IE),A */
     0x76, 0x00,             /* HALT; NOP */
+};
+
+/* KEY1 = 1 and STOP: a CGB switches speed (Pan Docs, "FF4D - KEY1/SPD"). */
+static const uint8_t switch_speed[] = {
+    0x3E, 0x01, 0xE0, 0x4D, /* LD A,$01; LDH (KEY1),A */
+    0x10, 0x00,             /* STOP */
 };
 
 /* Opens the cartridge RAM (Pan Docs, "MBC1", "0000-1FFF - RAM Enable"). */
@@ -218,6 +292,10 @@ int gbsc_make_link_rom(uint8_t *rom, const char *name)
     memcpy(rom + 0x0100u, entry, sizeof entry);
     memcpy(rom + 0x0150u, start, sizeof start);
     memcpy(rom + 0x0160u, observe, sizeof observe);
+    for (i = 0; i < pairs[p].speed[console]; i++) {
+        memcpy(rom + at, switch_speed, sizeof switch_speed);
+        at += sizeof switch_speed;
+    }
     if (pairs[p].type != 0u) {
         memcpy(rom + at, open_ram, sizeof open_ram);
         at += sizeof open_ram;
@@ -229,6 +307,7 @@ int gbsc_make_link_rom(uint8_t *rom, const char *name)
     rom[at] = 0xFE;
     rom[0x0147] = pairs[p].type;
     rom[0x0149] = pairs[p].type != 0u ? 0x02u : 0x00u; /* 8 KiB of RAM */
+    rom[0x0143] = pairs[p].cgb;
     gbsc_rom_finish(rom, console ? "GB-C LINK 2" : "GB-C LINK 1");
     return 0;
 }

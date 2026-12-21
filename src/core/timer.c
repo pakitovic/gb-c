@@ -7,9 +7,9 @@
  * obscure behaviour"; SameBoy timers_run, timing.c:297-322). DIV is its
  * upper byte. Every change of it goes through gb_timer_set_counter(),
  * which reports falling edges as SameBoy's GB_set_internal_div_counter()
- * does (timing.c:271-295): the serial clock is bit 7 (SameBoy serial_mask
- * = $80, gb.c:1742), the APU's DIV-APU event bit 12 (phase-8.md, M1),
- * and the timer watches its own input below.
+ * does (timing.c:271-295): the serial clock is bit 7, or bit 2 with a
+ * CGB's fast clock (SameBoy serial_mask, memory.c:1756), the APU's DIV-APU
+ * event bit 12 (phase-8.md, M1), and the timer watches its own input below.
  *
  * The timer is one edge detector and an explicit reload state (D2):
  *
@@ -36,10 +36,12 @@
  */
 #include "core.h"
 
-#define SERIAL_CLOCK_BIT 0x0080u /* Pan Docs, "Serial Data Transfer" */
+/* The bits the serial clock may watch: 7, or 2 for the CGB's fast clock
+ * (Pan Docs, "Serial Data Transfer"; serial.c picks one). */
+#define SERIAL_CLOCK_BITS 0x0084u
 /* Pan Docs, "DIV-APU": DIV bit 4, and bit 5 in double speed, so that the
  * events keep their rate (SameBoy, timing.c:284). */
-#define DIV_APU_BIT(gb)  (0x1000u << (gb)->cgb.double_speed)
+#define DIV_APU_BIT(gb)   (0x1000u << (gb)->cgb.double_speed)
 
 #define TAC_ENABLE 0x04u
 #define TAC_SELECT 0x03u
@@ -146,8 +148,8 @@ void gb_timer_set_counter(gb_core_t *gb, uint16_t value)
 
     t->counter = value;
     sample_input(t);
-    if (falling & SERIAL_CLOCK_BIT)
-        gb_serial_counter_edge(gb);
+    if (falling & SERIAL_CLOCK_BITS)
+        gb_serial_counter_edge(gb, falling);
     /* DIV bit 4 falling is the APU's DIV-APU event (Pan Docs, "DIV-APU");
      * rising, its secondary event, which arms the envelopes (SameBoy
      * GB_set_internal_div_counter(), Core/timing.c:283-292). */
