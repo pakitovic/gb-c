@@ -8,7 +8,7 @@
 # directory: *_out<hex>, digits drawn from the top left corner, black on
 # white, and *_outaudio0 and *_outaudio1, silence and sound over the last
 # frame. A result marked "xout" is not checked and not registered. The
-# pictures are not here yet.
+# pictures are at the end of the file.
 #
 # Runner (testrunner.cpp, runTestRom()): the boot ROM, 186 frames on a
 # CGB, then 15 frames, and the result judged on the last one. Here each
@@ -3774,3 +3774,281 @@ gb_gambatte_cgb_family(window
   m2int_wxDefault_m3stat_ds_1_cgb04c_out3.gbc
   m2int_wxDefault_m3stat_ds_2_cgb04c_out0.gbc
   reenable_ds_cgb04c_out3.gbc)
+
+# ============================================================================
+# Pictures
+# ============================================================================
+# The 198 ROMs with a picture taken for a CGB, <ROM>_cgb04c.png or, where
+# one serves both consoles, <ROM>_dmg08_cgb04c.png. The runner judges a CGB
+# on no other: a plain <ROM>.png beside a ROM is not registered. Its
+# colours go through Gambatte's own formula (COLOURS gambatte;
+# tools/gb-romtest/detect.h). The ROMs run as the results above do.
+#
+# The 3 that fail do so on SameBoy's CGB-C too, by the same 8 pixels: an
+# object shows a colour of an object palette the ROM never writes, so the
+# picture holds what that console's palette RAM powered on with ($4261,
+# as in Gambatte's dump of it, libgambatte/src/initstate.cpp,
+# cgbObjpDump), which is no behaviour to emulate. Nine of bgtiledata and 15
+# of scy pass here and fail on SameBoy (the dossier's "Step 17, Gambatte:
+# the pictures").
+set(gb_gambatte_cgb_picture_fail
+  scx_during_m3/scx_attrib_during_m3_spx2_ds.gbc
+  scx_during_m3/scx_during_m3_spx2.gbc
+  scx_during_m3/scx_during_m3_spx2_ds.gbc)
+
+# gb_gambatte_cgb_pictures(<directory> <ROM file>...): the ROMs of one
+# directory under gambatte/, each named gambatte-cgb-<directory>-<ROM>.
+function(gb_gambatte_cgb_pictures dir)
+  foreach(rom IN LISTS ARGN)
+    string(REGEX REPLACE "\\.gbc?$" "" stem "${rom}")
+    string(TOLOWER "${dir}-${stem}" name)
+    string(REGEX REPLACE "[/_]" "-" name "${name}")
+    set(expect "")
+    if("${dir}/${rom}" IN_LIST gb_gambatte_cgb_picture_fail)
+      set(expect EXPECT fail)
+    endif()
+    gb_rom_test(gambatte-cgb-${name} PHASE 15 ${expect}
+      SOURCE game-boy-test-roms ROM "gambatte/${dir}/${rom}"
+      MODEL cgb-c
+      DETECTOR framebuffer STOP frame BUDGET_FRAMES 15
+      REFERENCE "gambatte/${dir}/${stem}_cgb04c.png" COLOURS gambatte
+      LABELS gate model-cgb-c)
+  endforeach()
+endfunction()
+
+# --- bgen (2) ----------------------------------------------------------------
+gb_gambatte_cgb_pictures(bgen
+  bgoff_bgon_sprite_above_window.gbc
+  bgoff_bgon_sprite_below_window.gbc)
+
+# --- bgtiledata (18) ---------------------------------------------------------
+gb_gambatte_cgb_pictures(bgtiledata
+  bgtiledata_spx08_1.gbc
+  bgtiledata_spx08_2.gbc
+  bgtiledata_spx08_3.gbc
+  bgtiledata_spx08_4.gbc
+  bgtiledata_spx08_ds_3.gbc
+  bgtiledata_spx08_ds_4.gbc
+  bgtiledata_spx09_1.gbc
+  bgtiledata_spx09_3.gbc
+  bgtiledata_spx09_ds_1.gbc
+  bgtiledata_spx09_ds_2.gbc
+  bgtiledata_spx09_ds_3.gbc
+  bgtiledata_spx09_ds_4.gbc
+  bgtiledata_spx0A_1.gbc
+  bgtiledata_spx0A_2.gbc
+  bgtiledata_spx0A_3.gbc
+  bgtiledata_spx0A_4.gbc
+  bgtiledata_spx0B_2.gbc
+  bgtiledata_spx0B_4.gbc)
+
+# --- bgtilemap (24) ----------------------------------------------------------
+gb_gambatte_cgb_pictures(bgtilemap
+  bgtilemap_spx08_1.gbc
+  bgtilemap_spx08_2.gbc
+  bgtilemap_spx08_3.gbc
+  bgtilemap_spx08_4.gbc
+  bgtilemap_spx08_ds_1.gbc
+  bgtilemap_spx08_ds_2.gbc
+  bgtilemap_spx08_ds_3.gbc
+  bgtilemap_spx08_ds_4.gbc
+  bgtilemap_spx09_1.gbc
+  bgtilemap_spx09_2.gbc
+  bgtilemap_spx09_3.gbc
+  bgtilemap_spx09_4.gbc
+  bgtilemap_spx09_ds_1.gbc
+  bgtilemap_spx09_ds_2.gbc
+  bgtilemap_spx09_ds_3.gbc
+  bgtilemap_spx09_ds_4.gbc
+  bgtilemap_spx0A_1.gbc
+  bgtilemap_spx0A_2.gbc
+  bgtilemap_spx0A_3.gbc
+  bgtilemap_spx0A_4.gbc
+  bgtilemap_spx0B_1.gbc
+  bgtilemap_spx0B_2.gbc
+  bgtilemap_spx0B_3.gbc
+  bgtilemap_spx0B_4.gbc)
+
+# --- scx_during_m3 (9, 3 fail) -----------------------------------------------
+gb_gambatte_cgb_pictures(scx_during_m3
+  scx1_scx0_during_m3_1.gbc
+  scx2_scx0_during_m3_1.gbc
+  scx2_scx1_during_m3_1.gbc
+  scx_attrib_during_m3_spx1_ds.gbc
+  scx_attrib_during_m3_spx2_ds.gbc
+  scx_during_m3_spx0.gbc
+  scx_during_m3_spx1.gbc
+  scx_during_m3_spx2.gbc
+  scx_during_m3_spx2_ds.gbc)
+
+# --- scx_during_m3/scx_0060c0 (14) -------------------------------------------
+gb_gambatte_cgb_pictures(scx_during_m3/scx_0060c0
+  scx_during_m3_1.gbc
+  scx_during_m3_2.gbc
+  scx_during_m3_3.gbc
+  scx_during_m3_4.gbc
+  scx_during_m3_5.gbc
+  scx_during_m3_6.gbc
+  scx_during_m3_ds_1.gbc
+  scx_during_m3_ds_2.gbc
+  scx_during_m3_ds_3.gbc
+  scx_during_m3_ds_4.gbc
+  scx_during_m3_ds_5.gbc
+  scx_during_m3_ds_6.gbc
+  scx_during_m3_ds_7.gbc
+  scx_during_m3_ds_8.gbc)
+
+# --- scx_during_m3/scx_0063c0 (14) -------------------------------------------
+gb_gambatte_cgb_pictures(scx_during_m3/scx_0063c0
+  scx_during_m3_1.gbc
+  scx_during_m3_2.gbc
+  scx_during_m3_3.gbc
+  scx_during_m3_4.gbc
+  scx_during_m3_5.gbc
+  scx_during_m3_6.gbc
+  scx_during_m3_ds_1.gbc
+  scx_during_m3_ds_2.gbc
+  scx_during_m3_ds_3.gbc
+  scx_during_m3_ds_4.gbc
+  scx_during_m3_ds_5.gbc
+  scx_during_m3_ds_6.gbc
+  scx_during_m3_ds_7.gbc
+  scx_during_m3_ds_8.gbc)
+
+# --- scx_during_m3/scx_0360c0 (14) -------------------------------------------
+gb_gambatte_cgb_pictures(scx_during_m3/scx_0360c0
+  scx_during_m3_1.gbc
+  scx_during_m3_2.gbc
+  scx_during_m3_3.gbc
+  scx_during_m3_4.gbc
+  scx_during_m3_5.gbc
+  scx_during_m3_6.gbc
+  scx_during_m3_ds_1.gbc
+  scx_during_m3_ds_2.gbc
+  scx_during_m3_ds_3.gbc
+  scx_during_m3_ds_4.gbc
+  scx_during_m3_ds_5.gbc
+  scx_during_m3_ds_6.gbc
+  scx_during_m3_ds_7.gbc
+  scx_during_m3_ds_8.gbc)
+
+# --- scx_during_m3/scx_0363c0 (14) -------------------------------------------
+gb_gambatte_cgb_pictures(scx_during_m3/scx_0363c0
+  scx_during_m3_1.gbc
+  scx_during_m3_2.gbc
+  scx_during_m3_3.gbc
+  scx_during_m3_4.gbc
+  scx_during_m3_5.gbc
+  scx_during_m3_6.gbc
+  scx_during_m3_ds_1.gbc
+  scx_during_m3_ds_2.gbc
+  scx_during_m3_ds_3.gbc
+  scx_during_m3_ds_4.gbc
+  scx_during_m3_ds_5.gbc
+  scx_during_m3_ds_6.gbc
+  scx_during_m3_ds_7.gbc
+  scx_during_m3_ds_8.gbc)
+
+# --- scx_during_m3/scx_0367c0 (14) -------------------------------------------
+gb_gambatte_cgb_pictures(scx_during_m3/scx_0367c0
+  scx_during_m3_1.gbc
+  scx_during_m3_2.gbc
+  scx_during_m3_3.gbc
+  scx_during_m3_4.gbc
+  scx_during_m3_5.gbc
+  scx_during_m3_6.gbc
+  scx_during_m3_ds_1.gbc
+  scx_during_m3_ds_2.gbc
+  scx_during_m3_ds_3.gbc
+  scx_during_m3_ds_4.gbc
+  scx_during_m3_ds_5.gbc
+  scx_during_m3_ds_6.gbc
+  scx_during_m3_ds_7.gbc
+  scx_during_m3_ds_8.gbc)
+
+# --- scx_during_m3/scx_0761c0 (14) -------------------------------------------
+gb_gambatte_cgb_pictures(scx_during_m3/scx_0761c0
+  scx_during_m3_1.gbc
+  scx_during_m3_2.gbc
+  scx_during_m3_3.gbc
+  scx_during_m3_4.gbc
+  scx_during_m3_5.gbc
+  scx_during_m3_6.gbc
+  scx_during_m3_ds_1.gbc
+  scx_during_m3_ds_2.gbc
+  scx_during_m3_ds_3.gbc
+  scx_during_m3_ds_4.gbc
+  scx_during_m3_ds_5.gbc
+  scx_during_m3_ds_6.gbc
+  scx_during_m3_ds_7.gbc
+  scx_during_m3_ds_8.gbc)
+
+# --- scy/scx3 (6) ------------------------------------------------------------
+gb_gambatte_cgb_pictures(scy/scx3
+  scy_during_m3_1.gbc
+  scy_during_m3_2.gbc
+  scy_during_m3_3.gbc
+  scy_during_m3_4.gbc
+  scy_during_m3_5.gbc
+  scy_during_m3_6.gbc)
+
+# --- scy (37) ----------------------------------------------------------------
+gb_gambatte_cgb_pictures(scy
+  scy_during_m3_1.gbc
+  scy_during_m3_2.gbc
+  scy_during_m3_3.gbc
+  scy_during_m3_4.gbc
+  scy_during_m3_5.gbc
+  scy_during_m3_6.gbc
+  scy_during_m3_ds_1.gbc
+  scy_during_m3_ds_2.gbc
+  scy_during_m3_ds_3.gbc
+  scy_during_m3_ds_4.gbc
+  scy_during_m3_ds_5.gbc
+  scy_during_m3_ds_6.gbc
+  scy_during_m3_ds_7.gbc
+  scy_during_m3_spx08_1.gbc
+  scy_during_m3_spx08_2.gbc
+  scy_during_m3_spx08_3.gbc
+  scy_during_m3_spx08_4.gbc
+  scy_during_m3_spx08_ds_1.gbc
+  scy_during_m3_spx08_ds_2.gbc
+  scy_during_m3_spx08_ds_3.gbc
+  scy_during_m3_spx08_ds_4.gbc
+  scy_during_m3_spx09_1.gbc
+  scy_during_m3_spx09_2.gbc
+  scy_during_m3_spx09_3.gbc
+  scy_during_m3_spx09_4.gbc
+  scy_during_m3_spx09_ds_1.gbc
+  scy_during_m3_spx09_ds_2.gbc
+  scy_during_m3_spx09_ds_3.gbc
+  scy_during_m3_spx09_ds_4.gbc
+  scy_during_m3_spx0A_1.gbc
+  scy_during_m3_spx0A_2.gbc
+  scy_during_m3_spx0A_3.gbc
+  scy_during_m3_spx0A_4.gbc
+  scy_during_m3_spx0B_1.gbc
+  scy_during_m3_spx0B_2.gbc
+  scy_during_m3_spx0B_3.gbc
+  scy_during_m3_spx0B_4.gbc)
+
+# --- window/on_screen (18) ---------------------------------------------------
+gb_gambatte_cgb_pictures(window/on_screen
+  weon_wx18_weoff_weon_wx80.gbc
+  wx17_weoff_wxA5_weon.gbc
+  wx17_wxA5.gbc
+  wxA5_weoff_at_xposA5.gbc
+  wxA6_3.gbc
+  wxA6_late_we_reenable_1.gbc
+  wxA6_late_we_reenable_2.gbc
+  wxA6_late_we_reenable_3.gbc
+  wxA6_late_we_reenable_4.gbc
+  wxA6_scx7.gbc
+  wxA6_weoff_at_xposA6.gbc
+  wxA6_wy00.gbc
+  wxA6_wy01.gbc
+  wxA6_wy01_weoff_ly02.gbc
+  wxA6_wy01_weoff_ly02_weon_ly60.gbc
+  wxA6_wy01_wxA5_ly02.gbc
+  wxA6_wy01_wxA7_ly02.gbc
+  wxA6_wy8F.gbc)

@@ -742,7 +742,9 @@ static void test_colour_rule_names(gbt_ctx *t)
     GBT_CHECK(t, rt_colour_rule_parse("") == RT_COLOURS_NONE);
     GBT_CHECK(t, rt_colour_rule_parse(NULL) == RT_COLOURS_NONE);
     GBT_CHECK(t, rt_colour_rule_parse("Replicate") == RT_COLOURS_NONE);
-    GBT_CHECK(t, rt_colour_rule_parse("gambatte") == RT_COLOURS_NONE);
+    GBT_CHECK(t, rt_colour_rule_parse("gambatte") == RT_COLOURS_GAMBATTE);
+    GBT_CHECK(t, strstr(RT_COLOUR_RULE_NAMES, "gambatte") != NULL);
+    GBT_CHECK(t, rt_colour_rule_parse("gambatt") == RT_COLOURS_NONE);
 }
 
 /* Each channel comes back as its 5 bits, red in the low ones (gb/gb.h,
@@ -774,6 +776,42 @@ static void test_colour_reference_mapping(gbt_ctx *t)
                                          GB_SCREEN_HEIGHT, RT_COLOURS_REPLICATE,
                                          colours, err, sizeof err));
     GBT_CHECK(t, colours[100] == (31u | 16u << 5 | 16u << 10));
+}
+
+/* Every 15-bit colour comes back from Gambatte's formula, written here as
+ * its runner writes it (test/testrunner.cpp:313), and no two share a pixel. A
+ * pixel of the other rule, white but for its low bits, and one a level off are
+ * not its colours. */
+static void test_gambatte_colours(gbt_ctx *t)
+{
+    static const uint8_t bad[][3] = {
+        {0xFF, 0xFF, 0xFF}, {0xF8, 0xF9, 0xF8}, {0x01, 0x00, 0x00}};
+    char err[160];
+    unsigned long wrong = 0;
+    unsigned first, i;
+
+    for (first = 0; first < 0x8000u; first += GB_SCREEN_WIDTH * 100u) {
+        for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++) {
+            unsigned c = (first + i) & 0x7FFFu;
+            unsigned r = c & 0x1Fu, g = c >> 5 & 0x1Fu, b = c >> 10;
+
+            rgba[4u * i] = (uint8_t)((r * 13u + g * 2u + b) >> 1);
+            rgba[4u * i + 1u] = (uint8_t)((g * 3u + b) << 1);
+            rgba[4u * i + 2u] = (uint8_t)((r * 3u + g * 2u + b * 11u) >> 1);
+        }
+        GBT_CHECK(t, rt_reference_to_colours(
+                         rgba, GB_SCREEN_WIDTH, GB_SCREEN_HEIGHT,
+                         RT_COLOURS_GAMBATTE, colours, err, sizeof err));
+        for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
+            wrong += colours[i] != ((first + i) & 0x7FFFu);
+    }
+    GBT_CHECK(t, wrong == 0u);
+    for (i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        fill_rgba(bad[i][0], bad[i][1], bad[i][2]);
+        GBT_CHECK(t, !rt_reference_to_colours(
+                         rgba, GB_SCREEN_WIDTH, GB_SCREEN_HEIGHT,
+                         RT_COLOURS_GAMBATTE, colours, err, sizeof err));
+    }
 }
 
 /* What the rule cannot have given is a configuration error, never a
@@ -899,6 +937,7 @@ int main(void)
         {"framebuffer_compare", test_framebuffer_compare},
         {"colour_rule_names", test_colour_rule_names},
         {"colour_reference_mapping", test_colour_reference_mapping},
+        {"Gambatte's colours", test_gambatte_colours},
         {"colour_reference_errors", test_colour_reference_errors},
         {"colour_reference_scaled", test_colour_reference_scaled},
         {"colours_compare", test_colours_compare},

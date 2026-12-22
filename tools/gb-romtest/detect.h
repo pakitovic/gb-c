@@ -206,15 +206,22 @@ rt_verdict rt_framebuffer_verdict(const gb_pixel *actual,
  * disabled (scale_channel(), Core/display.c:334-337). The colours those
  * how-tos list for a DMG cartridge on a CGB (#0063C6, #7BFF31, #943939,
  * #FF8484 beside black and white) are 15-bit colours widened this way, so
- * compatibility mode needs no rule of its own. Gambatte's pictures follow
- * another formula, which comes with them (phase-15.md, D21). */
+ * compatibility mode needs no rule of its own.
+ *
+ * "gambatte" is the formula of Gambatte's own pictures, *_cgb04c.png
+ * (gambatte-core d819bad196, test/testrunner.cpp:313, the table its colour
+ * conversion reads; phase-15.md, D21), which mixes the channels as the CGB's
+ * screen does: for the levels r, g and b, red is (13r + 2g + b) / 2, green (3g
+ * + b) * 2 and blue (3r + 2g + 11b) / 2, rounded down. No two of the 32,768
+ * colours share a result, so it is undone exactly. */
 typedef enum rt_colour_rule {
     RT_COLOURS_NONE = 0, /* not a rule: an unknown name */
-    RT_COLOURS_REPLICATE
+    RT_COLOURS_REPLICATE,
+    RT_COLOURS_GAMBATTE
 } rt_colour_rule;
 
 /* The names --colours takes, for a usage line. */
-#define RT_COLOUR_RULE_NAMES "replicate"
+#define RT_COLOUR_RULE_NAMES "replicate, gambatte"
 
 /* The rule a name stands for, or RT_COLOURS_NONE. */
 rt_colour_rule rt_colour_rule_parse(const char *name);
@@ -223,7 +230,7 @@ rt_colour_rule rt_colour_rule_parse(const char *name);
  * The reference is 160x144 or a whole multiple of it on both axes, as for
  * rt_reference_to_shades(), each block then holding one colour. Returns 1
  * on success; returns 0 and writes a message into err if the size is
- * neither, if a channel of a pixel is not a value the rule gives, or if a
+ * neither, if a pixel is not a colour the rule gives, or if a
  * block holds more than one colour. */
 int rt_reference_to_colours(
     const uint8_t *rgba, uint32_t width, uint32_t height, rt_colour_rule rule,

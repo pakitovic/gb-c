@@ -553,6 +553,9 @@ gb_rom_test(shared PHASE 1 SOURCE suite ROM top.gb BOOT_ROM boot
 gb_rom_test(picture PHASE 15 SOURCE suite ROM top.gb MODEL cgb-e
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 1
   REFERENCE dir/test.gb COLOURS replicate)
+gb_rom_test(mixed PHASE 15 SOURCE suite ROM top.gb MODEL cgb-e
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 1
+  REFERENCE dir/test.gb COLOURS gambatte)
 " code out)
 expect("${code}" 0 "configure with a CGB model:\n${out}")
 file(READ "${WORK_DIR}/cgb_model/build/CTestTestfile.cmake" ctest_file)
@@ -560,6 +563,7 @@ foreach(wanted
     "\"--boot-rom\" \"${WORK_DIR}/cgb_model-assets/files/cgbe/cgbE_boot.bin\""
     "\"--model\" \"cgb-e\""
     "\"--colours\" \"replicate\""
+    "\"--colours\" \"gambatte\""
     "shared@cgb-e"
     "the core does not run the model")
   string(FIND "${ctest_file}" "${wanted}" found)
@@ -603,7 +607,7 @@ endforeach()
 configure(colours_unknown "
 gb_rom_test(rule PHASE 1 SOURCE suite ROM top.gb
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 1 REFERENCE dir/test.gb
-  COLOURS gambatte)
+  COLOURS Gambatte)
 " code out)
 if(code EQUAL 0 OR NOT out MATCHES "COLOURS takes the rule replicate")
   message(FATAL_ERROR "an unknown COLOURS rule did not stop the "

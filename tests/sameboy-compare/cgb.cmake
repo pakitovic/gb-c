@@ -886,6 +886,17 @@ foreach(entry IN ITEMS
     --rom "${gb_sc_roms_dir}/mealybug-tearoom-tests/ppu/${rom}.gb"
     --frames 600 ${gb_sc_cgbc_args})
 endforeach()
+# Gambatte's three pictures that fail by 8 pixels of a palette the ROM
+# never writes (tests/roms/gambatte-cgb.cmake): EXPECT fail takes any
+# wrong picture, so these hold the rest of the screen to SameBoy's.
+foreach(rom scx_attrib_during_m3_spx2_ds scx_during_m3_spx2
+        scx_during_m3_spx2_ds)
+  gb_sc_cgb_test(cgb-c sameboy_frames_gambatte_${rom}
+    "^no difference in 300 frames"
+    sameboy-compare frames
+    --rom "${gb_sc_roms_dir}/gambatte/scx_during_m3/${rom}.gbc"
+    --frames 300 ${gb_sc_cgbc_args})
+endforeach()
 gb_sc_cgb_test(cgb-c sameboy_frames_objects-lcdc4
   "^frame 191 differs\n 72: 2 pixels differ, the first at column 59: SameBoy \\$1BEF, gb-c \\$0000\n(.|\n)*\n1218 of 1700 frames differ, 14698 pixels in all"
   sameboy-compare frames --synthetic objects-lcdc4 --frames 1700
