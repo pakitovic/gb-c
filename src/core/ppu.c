@@ -49,12 +49,6 @@
  * it does; not on line 0 (dmg_c_late_lyc; docs/research/dmg-revisions.md,
  * 10). */
 #define DOT_DMG_C_LYC (DOT_MODE2 + 1u)
-/* The next line's mode 2 condition, line 143 not: a dot before the line
- * ends. A write in single speed lands every 4 dots and cannot tell that
- * dot from the two around it; one in double speed can, and STAT written
- * at every M-cycle of the line agrees with SameBoy here only
- * (display.c:2135-2138; sameboy_compare_ds-stat-write). */
-#define DOT_NEXT_OAM  (LINE_DOTS - 1u)
 
 /* The fetch starts 5 dots after STAT reads mode 3 (display.c:1838-1845),
  * with the FIFO holding 8 pixels of junk that are thrown away (display.c:
@@ -96,7 +90,7 @@ _Static_assert(FRAME_LINES == GB_LINES_PER_FRAME, "a frame is 154 lines");
  * (the FIFO emptied, a fetch of 6 dots, WX = 0's extra dot) and each of
  * the 10 objects at most 11 (a wait of up to 5 dots for the background
  * fetcher, then 6); mode 0 must follow on every line. */
-_Static_assert(DOT_FIRST_FIFO + 167u + 7u + 8u + 10u * 11u + 1u < DOT_NEXT_OAM,
+_Static_assert(DOT_FIRST_FIFO + 167u + 7u + 8u + 10u * 11u + 1u < LINE_DOTS,
                "mode 0 follows mode 3 on every line");
 
 /* LCDC bits (Pan Docs, "LCDC"). */
@@ -1392,6 +1386,11 @@ static void mode3_end(gb_core_t *gb)
     icd_pixels(gb, GB_SCREEN_WIDTH);
     p->mode = 0u;
     p->drawing = 2u;
+    /* In single speed the mode 0 condition is up already, with no update
+     * of the interrupt line until the next dot (mode3_dot): only a write
+     * that evaluates the line sees it (display.c:2090-2092). */
+    if (!gb->cgb.double_speed)
+        p->irq_mode = PPU_IRQ_MODE0;
     p->hblank_dot = p->dot;
     p->fractional = 0u;
     /* The fetcher's high byte latch keeps the last byte read (display.c:
@@ -1419,9 +1418,24 @@ static void mode3_end(gb_core_t *gb)
     }
 }
 
+/* Whether the window has just started on a CGB's last pixel, which only
+ * WX = 166 does: the mode 0 condition rises a dot after, while the pixel
+ * waits for the window's first tile and STAT still reads mode 3 (display.c:
+ * 1921-1923, 2037-2041, wx_166_interrupt_glitch: "it appears to activate
+ * the window during HBlank, as PPU X is temporarily 160", :1874-1877).
+ * An object fetched on that pixel holds it back, as it holds the dot. */
+static int window_ends_line(const gb_core_t *gb)
+{
+    const gb_ppu *p = &gb->ppu;
+
+    return p->x_pos == GB_SCREEN_WIDTH - 1u && p->window_fetching
+           && p->wx_triggered && p->window_tile_x == 0u && gb_is_cgb(gb)
+           && p->irq_mode != PPU_IRQ_MODE0;
+}
+
 /* One dot of mode 3: the window may start, an object may be fetched, then
  * a pixel leaves, the fetcher steps, and when the 160th pixel has left
- * STAT reads mode 0 at once and the mode 0 condition rises one dot later
+ * STAT reads mode 0 at once and the interrupt line follows one dot later
  * (display.c:1870-2044, 2088-2108). With the window on, WX matching again
  * the pixel about to leave, as the fetcher is about to read a map entry
  * with a full FIFO, slips a colour 0 pixel in (display.c:1934-1941), on a
@@ -1440,6 +1454,10 @@ static void mode3_dot(gb_core_t *gb)
         return;
     }
     if (p->obj_step == PPU_OBJ_NONE) {
+        if (window_ends_line(gb)) {
+            p->irq_mode = PPU_IRQ_MODE0;
+            stat_update(gb);
+        }
         if (p->wy_just_checked)
             p->wy_just_checked = 0u;
         else if (window_check(gb))
@@ -1635,10 +1653,9 @@ static void end_frame(gb_core_t *gb, int blank)
 /* The dots at which something happens on each kind of line, in order; the
  * last one ends the line. */
 static const uint16_t visible_events[] = {DOT_LY,    DOT_MODE2, DOT_DMG_C_LYC,
-                                          DOT_MODE3, DOT_FIFO,  DOT_NEXT_OAM,
-                                          LINE_DOTS};
+                                          DOT_MODE3, DOT_FIFO,  LINE_DOTS};
 static const uint16_t first_line_events[] = {DOT_FIRST_MODE3, DOT_FIRST_FIFO,
-                                             DOT_NEXT_OAM, LINE_DOTS};
+                                             LINE_DOTS};
 static const uint16_t vblank_events[] = {DOT_VBLANK_LY, DOT_VBLANK_CMP,
                                          DOT_VBLANK, LINE_DOTS};
 static const uint16_t last_line_events[] = {
@@ -1719,10 +1736,16 @@ static void start_line(gb_core_t *gb)
         sgb_line_end(gb);
     if (++p->line == FRAME_LINES)
         start_frame(p);
-    if (p->line >= VISIBLE_LINES)
+    if (p->line >= VISIBLE_LINES) {
         compare_ly(gb, 0u, 0u);
-    else
+    } else {
+        /* Its mode 2 condition is up from here, lines 1-143, with no
+         * update until LY changes: only a STAT or LYC write that
+         * evaluates the line sees it (display.c:2135-2139). */
+        if (p->line != 0u)
+            p->irq_mode = PPU_IRQ_MODE2;
         wy_check(gb);
+    }
 }
 
 /* Whether the comparator sees this line late (DOT_DMG_C_LYC): on the
@@ -1794,13 +1817,6 @@ static void visible_event(gb_core_t *gb)
         window_carry(p);
         mode3_start(gb);
         break;
-    case DOT_NEXT_OAM:
-        /* The next line's mode 2 condition is set here but only seen
-         * when something evaluates the line, a STAT or LYC write until
-         * LY changes; line 143 is followed by VBlank (display.c:2134). */
-        if (p->line != VISIBLE_LINES - 1u)
-            p->irq_mode = PPU_IRQ_MODE2;
-        break;
     default:
         start_line(gb);
         break;
@@ -1819,9 +1835,6 @@ static void first_line_event(gb_core_t *gb)
         break;
     case DOT_FIRST_FIFO:
         mode3_start(gb);
-        break;
-    case DOT_NEXT_OAM:
-        p->irq_mode = PPU_IRQ_MODE2;
         break;
     default:
         start_line(gb);
@@ -1867,20 +1880,19 @@ static void vblank_event(gb_core_t *gb)
         /* Line 153: LY reads 0 while the comparator sees 153 for two
          * dots, then nothing, then 0 (Pan Docs, "Line 153";
          * display.c:2214-2238). The CGB-C's family takes these dots too,
-         * but in double speed LY reads 153 until dot 8 and the comparator
-         * keeps 153 (:2222-2232); the D and E see 153 from dot 4
-         * (cgb_last_line_events). */
+         * but in double speed LY reads 153 until dot 8; the D and E see
+         * 153 from dot 4 (cgb_last_line_events). SameBoy holds 153
+         * through the gap on the D and E and in double speed (:2230),
+         * and leaves a LYC write there out of the comparison (memory.c:
+         * 1481, state 16): no line, with bit 2 kept (stat_update), is
+         * the same and needs no case for the write. */
         if (!gb->cgb.double_speed)
             p->ly = 0u;
         compare_ly(gb, p->line, 1u);
         break;
     case DOT_153_CMP_GAP:
-        if (cgb_de(gb) || gb->cgb.double_speed) {
-            p->ly = 0u;
-            stat_update(gb);
-        } else {
-            compare_ly(gb, 0u, 0u);
-        }
+        p->ly = 0u;
+        compare_ly(gb, 0u, 0u);
         break;
     case DOT_153_CMP_0:
         compare_ly(gb, 0u, 1u);
@@ -2502,12 +2514,14 @@ void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
         p->stat = (uint8_t)(value & STAT_SELECT);
 #ifdef GB_HACKS
         /* HACK: (docs/HACKS.md, H5) in double speed a STAT write with the
-         * mode 2 select set, landing a dot after the scan starts, still
+         * mode 2 select set, landing a dot after the scan starts, on
+         * the whole dot (display_cycles 0; half_dot is its -1), still
          * sees the mode 2 condition the scan's first dot dropped. SameBoy
          * memory.c:1568-1577, "Annoying edge timing case"; guarded by
          * sameboy_compare_ds-stat-write. */
         if (gb->cgb.double_speed && (value & STAT_MODE2)
-            && p->line < VISIBLE_LINES && p->dot == DOT_MODE2 + 1u) {
+            && p->line < VISIBLE_LINES && p->dot == DOT_MODE2 + 1u
+            && !p->half_dot) {
             p->irq_mode = PPU_IRQ_MODE2;
             stat_update(gb);
             p->irq_mode = PPU_IRQ_NONE;
@@ -2525,16 +2539,16 @@ void gb_ppu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
     case 0x45:
         p->lyc = value;
 #ifdef GB_HACKS
-        /* HACK: (docs/HACKS.md, H4) on a CGB a LYC write in the two dots
-         * before a line's LY changes evaluates nothing: the line is seen
-         * again as LY changes. SameBoy memory.c:1474-1480, its
-         * display_state 35, "let the display routine call
-         * GB_STAT_update"; guarded by sameboy_compare_ds-lyc-write. That
-         * state is a visible line's; on the others the comparator sees
-         * no line on those dots and a CGB's evaluation changes nothing
-         * (display.c:532), so the line is not asked. The first line
-         * after the LCD turns on starts past these dots, and past H5's. */
-        if (gb_is_cgb(gb) && p->dot >= DOT_LY - 2u && p->dot < DOT_LY)
+        /* HACK: (docs/HACKS.md, H4) on a CGB a LYC write in a line's
+         * first two dots evaluates nothing: the line is seen again as LY
+         * changes. SameBoy memory.c:1474-1480, its display_state 35,
+         * "let the display routine call GB_STAT_update"; guarded by
+         * sameboy_compare_ds-lyc-write. That state is a visible line's;
+         * on the others the comparator sees no line on those dots and a
+         * CGB's evaluation changes nothing (display.c:532), so the line
+         * is not asked. The first line after the LCD turns on starts
+         * past these dots, and past H5's. */
+        if (gb_is_cgb(gb) && p->dot < DOT_LY - 1u)
             break;
 #endif
         stat_update(gb);

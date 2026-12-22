@@ -39,9 +39,6 @@
 /* The bits the serial clock may watch: 7, or 2 for the CGB's fast clock
  * (Pan Docs, "Serial Data Transfer"; serial.c picks one). */
 #define SERIAL_CLOCK_BITS 0x0084u
-/* Pan Docs, "DIV-APU": DIV bit 4, and bit 5 in double speed, so that the
- * events keep their rate (SameBoy, timing.c:284). */
-#define DIV_APU_BIT(gb)   (0x1000u << (gb)->cgb.double_speed)
 
 #define TAC_ENABLE 0x04u
 #define TAC_SELECT 0x03u
