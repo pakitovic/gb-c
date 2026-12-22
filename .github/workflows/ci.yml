@@ -32,8 +32,10 @@
 #         reads the active phase from cmake/GbActivePhase.cmake): the
 #         format job alone.
 #   skip  The nightly run when main has not changed since the last nightly
-#         run passed (.github/scripts/ci-nightly-due.sh): only the changes
-#         job runs, and nothing is reported.
+#         run passed (.github/scripts/ci-nightly-due.sh), and a push to
+#         main whose code its pull request's green run already tested
+#         (.github/scripts/ci-tested-tree.sh): only the changes job runs,
+#         and nothing is reported.
 #
 # Since 2026-12-21 a push to main runs the fast tier and the full tier is
 # the nightly run's (maintainer's decisions). In December the CI used
@@ -45,6 +47,21 @@
 # no QEMU job had been the only one to catch a fault of the core. A
 # fault only the full tier sees therefore reaches main and shows the next
 # morning, in the nightly run's issue.
+#
+# Since 2026-12-22 a push to main runs nothing when its pull request has
+# already tested the same code (maintainer's decision). A pull request's
+# run tests GitHub's merge of it into main as main stood then, and its
+# fast tier runs the same jobs and tests as a push's; the squash merge
+# holds the same files unless main moved in between, so the push repeated
+# the verdict in most merges. Each pull request's Tier job records the git
+# tree it tests, the name of its files, as an annotation; the push's Tier
+# job reads it back from the merged pull request's green runs and skips
+# when one of the fast or full tier tested the push's own tree. A merge
+# that made a combination nobody tested runs, and so does any doubt: a
+# push with no pull request, a docs run, an open issue "CI: main is red",
+# or an API call that fails. A skipped push saves none of the caches the
+# pull requests restore from main; the nightly run, which runs whenever
+# main has changed, saves them under the same keys.
 #
 # On main a run in progress is never cancelled; the newest push waits
 # behind it (see concurrency). A red run on main, or a red nightly run,
@@ -409,8 +426,11 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      # The last nightly run of the calling workflow (ci-nightly-due.sh).
+      # The last nightly run of the calling workflow (ci-nightly-due.sh),
+      # and the merged pull request's runs and the issue "CI: main is red"
+      # (ci-tested-tree.sh).
       actions: read
+      issues: read
     outputs:
       tier: ${{ steps.check.outputs.tier }}
       matrix: ${{ steps.check.outputs.matrix }}
@@ -459,6 +479,20 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
             due=$(.github/scripts/ci-nightly-due.sh "$TARGET" "$GITHUB_SHA")
             if [ "$due" = due=false ]; then
+              sed -i 's/^tier=.*/tier=skip/' tier.txt
+            fi
+          fi
+          # The tree a pull request's run tests, GitHub's merge into main,
+          # recorded for the push that merges it; a push to main whose
+          # tree a green run of its pull request recorded runs nothing.
+          tree=$(git rev-parse 'HEAD^{tree}')
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            .github/scripts/ci-tested-tree.sh mark \
+              "$(sed -n 's/^tier=//p' tier.txt)" "$tree"
+          elif [ "$GITHUB_EVENT_NAME" = push ] && [ -z "$TARGET" ]; then
+            tested=$(.github/scripts/ci-tested-tree.sh check \
+              "$GITHUB_SHA" "$tree")
+            if [ "$tested" = tested=true ]; then
               sed -i 's/^tier=.*/tier=skip/' tier.txt
             fi
           fi
@@ -553,6 +587,7 @@ jobs:
         run: |
           .github/scripts/test-ci-tier.sh
           .github/scripts/test-ci-nightly-due.sh
+          .github/scripts/test-ci-tested-tree.sh
           .github/scripts/test-check-active-phase.sh
           .github/scripts/test-ci-shard.sh
           .github/scripts/test-report-ci.sh
@@ -1089,7 +1124,9 @@ jobs:
   # one closes it (see "Tiers" in the header). On a pull request the run's
   # own checks say it all. A manual run as the nightly one reports only on
   # main: on a branch it measures and reports nothing. A skipped night
-  # checked nothing, so it says nothing either.
+  # checked nothing, so it says nothing either, nor does a push to main
+  # that its pull request had tested, which skips only while the issue of
+  # main is closed (ci-tested-tree.sh).
   report:
     name: Report
     needs: [changes, format, tidy, build-test, rom-reports]
