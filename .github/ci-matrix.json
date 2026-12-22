@@ -21,7 +21,7 @@
     "tiers": [
       "fast"
     ],
-    "more_tests": "-L ^rom$ -L ^active-phase$ -E docboy --no-tests=error"
+    "more_tests": "-L ^rom$ -L ^active-phase$ -E docboy|gambatte-cgb --no-tests=error"
   },
   {
     "name": "Linux x86-64 GCC, release with SameBoy, shard 1/2",

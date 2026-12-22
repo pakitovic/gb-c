@@ -17,7 +17,8 @@
 #         every test but the comparisons, and the comparisons that guard a
 #         hack (label needs-hack); Linux Clang tests asan-ubsan on the tests
 #         with no ROM and on the active phase's ROM tests outside docboy's
-#         (matrix.tests, matrix.more_tests); PowerPC 32-bit, the one target
+#         and Gambatte's CGB ones (matrix.tests, matrix.more_tests);
+#         PowerPC 32-bit, the one target
 #         that is big-endian, ILP32 and unsigned-char at once, builds its
 #         three presets and runs the tests with no ROM in ppc32-ubsan under
 #         QEMU; MSVC and MinGW-w64 build dev and dev-c11 and test release.
@@ -61,7 +62,8 @@
 # twice (pull request 299, run 51030002571). The fast tier therefore
 # keeps every comparison once, in release over two shards, and the
 # comparisons that guard a hack without hacks, the sanitizers on the
-# active phase's ROMs outside docboy's, and leaves to the full tier the
+# active phase's ROMs outside docboy's and Gambatte's CGB ones, thousands
+# of ROMs each, and leaves to the full tier the
 # other ROM tests under the sanitizers and on PowerPC and the other
 # comparisons without hacks. No QEMU job had been the only one to catch
 # a fault of the core in 865 runs; MSVC, which had been eight times, all
@@ -1025,8 +1027,9 @@ jobs:
             # A fast-tier job may narrow its tests (matrix.tests, see
             # "Tiers" in the header) and add a second ctest call
             # (matrix.more_tests): Clang's sanitizers run the tests with no
-            # ROM, then the active phase's ROMs outside docboy; PowerPC runs
-            # the tests with no ROM; the no-hacks job runs every test but
+            # ROM, then the active phase's ROMs outside docboy and
+            # gambatte-cgb; PowerPC runs the tests with no ROM; the
+            # no-hacks job runs every test but
             # the comparisons, then the comparisons that guard a hack. The
             # full tier, where these jobs do not run, keeps every test. The
             # second call fails if it selects no test (--no-tests=error).
