@@ -12,37 +12,58 @@
     ]
   },
   {
-    "name": "Linux x86-64 Clang, sanitizers, shard 1/2",
+    "name": "Linux x86-64 Clang, sanitizers, no ROM tests",
+    "os": "ubuntu-24.04",
+    "cc": "clang",
+    "presets": "asan-ubsan",
+    "tests": "-LE ^rom$",
+    "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "tiers": [
+      "fast"
+    ]
+  },
+  {
+    "name": "Linux x86-64 GCC, release with SameBoy, shard 1/2",
     "shard": 1,
     "shards": 2,
-    "os": "ubuntu-24.04",
-    "cc": "clang",
-    "presets": "asan-ubsan",
-    "abi": "LITTLE_ENDIAN LP64 SIGNED",
-    "tiers": [
-      "fast"
-    ]
-  },
-  {
-    "name": "Linux x86-64 Clang, sanitizers, shard 2/2",
-    "shard": 2,
-    "shards": 2,
-    "os": "ubuntu-24.04",
-    "cc": "clang",
-    "presets": "asan-ubsan",
-    "abi": "LITTLE_ENDIAN LP64 SIGNED",
-    "tiers": [
-      "fast"
-    ]
-  },
-  {
-    "name": "Linux x86-64 GCC, release with SameBoy",
+    "sameboy_shard": 1,
+    "sameboy_shards": 2,
     "os": "ubuntu-24.04",
     "cc": "gcc",
     "presets": "release",
     "sameboy_preset": "release",
     "require_sameboy": true,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "tiers": [
+      "fast"
+    ]
+  },
+  {
+    "name": "Linux x86-64 GCC, release with SameBoy, shard 2/2",
+    "shard": 2,
+    "shards": 2,
+    "sameboy_shard": 2,
+    "sameboy_shards": 2,
+    "os": "ubuntu-24.04",
+    "cc": "gcc",
+    "presets": "release",
+    "sameboy_preset": "release",
+    "require_sameboy": true,
+    "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "tiers": [
+      "fast"
+    ]
+  },
+  {
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), unit tests",
+    "os": "ubuntu-24.04",
+    "cross": "powerpc-linux-gnu",
+    "cross_qemu": "ppc",
+    "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
+    "presets": "ppc32 ppc32-c11 ppc32-ubsan",
+    "build_only": "ppc32 ppc32-c11",
+    "tests": "-R ^(test_|selftest_)",
+    "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
       "fast"
     ]
@@ -60,7 +81,6 @@
     "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
-      "fast",
       "full"
     ]
   },
@@ -77,7 +97,6 @@
     "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
-      "fast",
       "full"
     ]
   },
@@ -94,7 +113,6 @@
     "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
-      "fast",
       "full"
     ]
   },
@@ -111,7 +129,6 @@
     "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
-      "fast",
       "full"
     ]
   },
@@ -285,6 +302,16 @@
     ]
   },
   {
+    "name": "Linux x86-64 GCC, no hacks, without SameBoy",
+    "os": "ubuntu-24.04",
+    "cc": "gcc",
+    "presets": "release-no-hacks",
+    "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "tiers": [
+      "fast"
+    ]
+  },
+  {
     "name": "Linux x86-64 GCC, no hacks",
     "os": "ubuntu-24.04",
     "cc": "gcc",
@@ -293,7 +320,6 @@
     "require_sameboy": true,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "tiers": [
-      "fast",
       "full"
     ]
   },

@@ -126,6 +126,15 @@ expect "the comparisons' shares are complete in the full tier" \
      | ($n | length) == 1
        and (map(.sameboy_shard) | sort) == [range(1; $n[0] + 1)]
        and all(.[]; .sameboy_preset == "asan-ubsan")'
+expect "the comparisons' shares are complete in the fast tier" \
+    '[.[] | select(.sameboy_shard and (.tiers | index("fast")))]
+     | (map(.sameboy_shards) | unique) as $n
+     | ($n | length) == 1
+       and (map(.sameboy_shard) | sort) == [range(1; $n[0] + 1)]
+       and all(.[]; .sameboy_preset == "release"
+                    and .require_sameboy == true)'
+expect "a job that narrows its tests runs only in the fast tier" \
+    'all(.[] | select(.tests); .tiers == ["fast"])'
 expect "no full job tests the sanitizers and the plain presets at once" \
     'all(.[] | select((.tiers | index("full")) and .os == "ubuntu-24.04"
                       and (.cross | not));
