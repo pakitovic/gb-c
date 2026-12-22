@@ -4,6 +4,11 @@
 # the commit's newest run, and green, over one that may be red. Here another
 # label leaves one skipped job under another name, which hides no check.
 # Later pushes to a labelled pull request run the full tier from ci.yml.
+# A push also starts this workflow, whose one job is then skipped: its run
+# only cancels the full tier the label started on the commit before, which
+# ci.yml's run of the push cannot, since its concurrency group is another.
+# On 2026-12-22 such a run, of a commit already replaced, held runners for
+# close to an hour on pull request 306 while the new commit's jobs waited.
 # The macOS job is not among them: it runs only at night and by hand
 # (ci-macos.yml).
 
@@ -11,15 +16,24 @@ name: CI, label full-ci
 
 on:
   pull_request:
-    types: [labeled]
+    types: [labeled, synchronize]
 
 permissions:
   contents: read
 
+concurrency:
+  # The label full-ci and a push share a group for each pull request, so
+  # the newest of them cancels the one in progress. Any other label gets a
+  # group of its own, or it would cancel the full tier and start nothing.
+  # Not the group ci.yml computes when it is called from here, which would
+  # make this run wait for itself.
+  group: full-ci-label-${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && github.run_id || github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   full:
     name: Full tier
-    if: github.event.label.name == 'full-ci'
+    if: github.event.action == 'labeled' && github.event.label.name == 'full-ci'
     # A called workflow's jobs may ask for no more than the caller grants,
     # so these are the widest of ci.yml's: its changes job reads the pull
     # request, and its report job, which only runs on main, writes issues.
