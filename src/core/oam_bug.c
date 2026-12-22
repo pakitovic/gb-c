@@ -235,6 +235,16 @@ void gb_oam_bug_edge_read(gb_core_t *gb, uint16_t addr)
     }
 }
 
+void gb_cgb_oam_store(gb_core_t *gb, uint8_t low, uint8_t value)
+{
+    int ram = gb_cgb_fea0(gb, low);
+
+    if (low < 0xA0u)
+        gb->oam[low] = value;
+    else if (ram >= 0)
+        gb->cgb.fea0[ram] = value;
+}
+
 /* A write that goes through (memory.c:1390-1417): it lands, with addr's
  * row corrupted before it at row $A0 and row 0 after it at row $00; at
  * $FEA0 and up, row $00 takes it at byte addr & 7. */
@@ -244,9 +254,8 @@ void gb_oam_bug_edge_write(gb_core_t *gb, uint16_t addr, uint8_t value)
     uint8_t row = gb_ppu_oam_row(gb);
     unsigned a = addr & 0xFFu, r = a & 0xF8u, i;
 
-    if (gb_is_cgb(gb)) { /* the CGB-E's $FEA0-$FEFF keeps no write */
-        if (addr < 0xFEA0u)
-            oam[a] = value;
+    if (gb_is_cgb(gb)) { /* no bug; write_oam (memory.c:1333-1361) */
+        gb_cgb_oam_store(gb, (uint8_t)a, value);
         return;
     }
     if (addr >= 0xFEA0u) {
