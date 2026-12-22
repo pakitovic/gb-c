@@ -572,7 +572,7 @@ static void mask_pcm(gb_core_t *gb, unsigned ch)
  * SameBoy runs one channel after the other; here they are stepped in time
  * order, from one step to the next, so the audio callback is called in
  * clock order (gb.h). */
-static void run_channels(gb_core_t *gb, uint16_t cycles, int last)
+static void run_channels(gb_core_t *gb, uint16_t cycles, int read_end)
 {
     /* No local arrays: under ASan every addressable local takes a fake
      * stack frame, which qemu-arm makes slow, and this runs at the end of
@@ -611,7 +611,7 @@ static void run_channels(gb_core_t *gb, uint16_t cycles, int last)
             if (!(running >> ch & 1u))
                 continue;
             if (next_event(apu, ch) == next) {
-                if (last && done == cycles)
+                if (read_end && done == cycles)
                     mask_pcm(gb, ch);
                 if (ch == CH4)
                     step_noise(gb, (unsigned)done - 1u);
