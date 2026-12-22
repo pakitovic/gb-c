@@ -371,8 +371,9 @@ on:
   # the last green one runs nothing (the tier skip), so a dead or changed
   # asset source shows up at the next change, or in a manual run.
   # An off-the-hour minute, because GitHub delays runs scheduled at :00.
-  # 00:20 UTC, so that GitHub's delays to scheduled runs, which reached
-  # seven hours at 03:23, still end the run before the working day.
+  # 00:20 UTC, moved from 03:23 to test whether an earlier start ends the
+  # run before the working day: GitHub started the 03:23 run between one
+  # and twenty hours late in December 2026 (PR #301).
   schedule:
     - cron: '20 0 * * *'
 
