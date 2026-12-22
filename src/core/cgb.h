@@ -63,7 +63,7 @@ typedef struct gb_cgb {
     uint8_t rp;
     /* $FF72-$FF75, the undocumented registers (M4). */
     uint8_t ff72, ff73, ff74, ff75;
-    /* The CGB-D's RAM at $FEA0-$FEFF (gb_cgb_fea0). */
+    /* The RAM at $FEA0-$FEFF of the CGB-D and older (gb_cgb_fea0). */
     uint8_t fea0[0x60];
 } gb_cgb;
 
@@ -73,8 +73,12 @@ int gb_is_cgb(const gb_core_t *gb);
  * GB_MODEL_CGB_E` among the CGBs, and its `model != GB_MODEL_CGB_E` for the
  * earlier ones (docs/research/phase-15.md, "CGB-E alone, or E and later"). */
 int gb_is_cgb_e(const gb_core_t *gb);
-/* The index in fea0 of the CGB-D's byte at $FE00 + low, low $A0-$FF, or
- * -1 on any other model, which keeps no RAM past OAM. */
+/* The CGB-C, B (and A) and 0, SameBoy's `model <= GB_MODEL_CGB_C`, which
+ * keep much of the DMG's that the CGB-D changed (docs/research/
+ * phase-15.md, "CGB-0 to C (<= C) against D and later", D5). */
+int gb_is_cgb_early(const gb_core_t *gb);
+/* The index in fea0 of the byte at $FE00 + low, low $A0-$FF, or -1 on a
+ * model with no RAM past OAM. */
 int gb_cgb_fea0(const gb_core_t *gb, uint8_t low);
 /* The CGB is in CGB mode: always 0 on any other model (M1). */
 int gb_cgb_mode(const gb_core_t *gb);

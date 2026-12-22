@@ -36,7 +36,10 @@
 #define VRAM_R GB_LOCK_VRAM_READ
 #define VRAM_W GB_LOCK_VRAM_WRITE
 
-static const gb_model models[] = {GB_MODEL_CGB_E, GB_MODEL_DMG_B};
+/* The cases loop over the first two; the CGB-C's are the last ones. */
+static const gb_model models[] = {GB_MODEL_CGB_E, GB_MODEL_DMG_B,
+                                  GB_MODEL_CGB_C};
+#define CGB_C 2u
 
 typedef struct bench {
     gb_core_t *gb;
@@ -637,6 +640,65 @@ static void test_write_landings(gbt_ctx *t)
     }
 }
 
+/* The CGB-C's family on the line (docs/research/phase-15.md, step 17),
+ * against the D and E above, each the `model <= GB_MODEL_CGB_C` side of
+ * SameBoy's choice:
+ *   - while the comparator sees no line, single speed clears STAT's bit 2
+ *     as a DMG does, and double speed keeps it (display.c:532);
+ *   - line 153 in single speed is the DMG's: LY reads 0 from dot 6 with
+ *     the comparator on 153 for two dots, then on nothing, then 0 from
+ *     dot 12; in double speed LY reads 153 to dot 8 and the comparator
+ *     sees 153 from dot 6 to dot 12 (:2222-2232);
+ *   - OAM reads are free on mode 0's first dot (:2093), and in double
+ *     speed on the dot LY changes (:1775). */
+static void test_cgb_c_line(gbt_ctx *t)
+{
+    unsigned ds, lyc, dot;
+
+    for (ds = 0; ds < 2u; ds++) {
+        bench *b = bench_new(CGB_C);
+
+        b->gb->cgb.double_speed = (uint8_t)ds;
+        wr(b, LYC, 8u);
+        wr(b, LCDC, 0x91u);
+        run_to(b, 8u, 100u);
+        GBT_CHECK(t, (rd(b, STAT) & 4u) != 0u);
+        run_to(b, 9u, 3u);
+        GBT_CHECK(t, b->gb->ppu.ly_cmp_valid == 0u);
+        GBT_CHECK(t, ((rd(b, STAT) & 4u) != 0u) == (ds != 0u));
+        GBT_CHECK(t, (locks(b) & OAM_R) == (ds ? 0u : OAM_R));
+        if (!ds) {
+            run_to(b, 9u, 84u);
+            run_to_mode0(b);
+            GBT_CHECK(t, locks(b) == 0u);
+        }
+        bench_free(b);
+        for (lyc = 0; lyc < 2u; lyc++) {
+            unsigned zero = ds ? 8u : 6u;
+
+            b = bench_new(CGB_C);
+            b->gb->cgb.double_speed = (uint8_t)ds;
+            wr(b, LYC, lyc == 0u ? 153u : 0u);
+            wr(b, LCDC, 0x91u);
+            run_to(b, 153u, 0u);
+            for (dot = 0; dot < 16u; dot++) {
+                unsigned ly = dot < 2u ? 152u : dot < zero ? 153u : 0u;
+                int on153 = dot >= 6u && dot < (ds ? 12u : 8u);
+                int set = lyc != 0u ? dot >= 12u : on153;
+                unsigned bit = (rd(b, STAT) >> 2) & 1u;
+
+                GBT_CHECK(t, rd(b, LY) == ly);
+                /* Single speed clears the bit while the comparator sees
+                 * no line; double speed keeps 0's, set at line 0. */
+                if (!(ds && lyc != 0u && dot < 6u))
+                    GBT_CHECK(t, bit == (set ? 1u : 0u));
+                dots(b, 1u);
+            }
+            bench_free(b);
+        }
+    }
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -655,6 +717,7 @@ int main(void)
         {"next_line_mode2", test_next_line_mode2},
         {"stat_write_as_the_scan_starts", test_stat_write_as_the_scan_starts},
         {"stat_write_keeps_the_line_up", test_stat_write_keeps_the_line_up},
+        {"cgb_c_line", test_cgb_c_line},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

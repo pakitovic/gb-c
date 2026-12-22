@@ -816,6 +816,146 @@ static void test_runs_in_stop(gbt_ctx *t)
     }
 }
 
+/* CH1's sweep on the CGB-C and older, which keep the DMG's cases: the
+ * old negate counts as set when NR10 leaves negate mode (1859-1861); a
+ * trigger's calculation waits a step more when lf_div is clear in single
+ * speed and set in double (2003-2008); and an NR10 write while a
+ * calculation is pending takes the DMG's branch of nr10_write_glitch()
+ * (1250-1270): past a timer above 1 double speed alone gives the
+ * countdown the new shift, and with no timer left the countdown steps on
+ * a shift of 0 when lf_div differs from the speed, and on another shift
+ * at 1 in double speed alone. */
+static bench *sweep_c(int ds, uint8_t lf_div, uint8_t nr10, uint8_t reload,
+                      uint8_t calc)
+{
+    bench *b = bench_new(GB_MODEL_CGB_C);
+    gb_apu *a = &b->gb->apu;
+
+    b->gb->cgb.double_speed = (uint8_t)ds;
+    wr(b, NR12, 0xF0u);
+    wr(b, NR14, 0x80u);
+    a->regs[NR10 - 0x10u] = nr10;
+    a->lf_div = lf_div;
+    a->sweep_reload = reload;
+    a->sweep_calc = calc;
+    a->sweep_countdown = 0u;
+    return b;
+}
+
+static void test_sweep_cgb_c(gbt_ctx *t)
+{
+    static const struct {
+        int ds;
+        uint8_t lf_div, reload;
+    } trig[] = {{0, 0u, 4u}, {0, 1u, 3u}, {1, 0u, 3u}, {1, 1u, 4u}};
+    bench *b;
+    size_t i;
+
+    b = sweep_c(0, 0u, 0x00u, 0u, 0u);
+    b->gb->apu.sweep_shadow = 0x400u;
+    b->gb->apu.completed_addend = 0x3FFu; /* $800 with the negate bit */
+    wr(b, NR10, 0x00u);
+    GBT_CHECK(t, b->gb->apu.active[0] == 0u);
+    bench_free(b);
+    for (i = 0; i < GBT_COUNT(trig); i++) {
+        b = sweep_c(trig[i].ds, trig[i].lf_div, 0x00u, 0u, 0u);
+        wr(b, NR12, 0xF0u);
+        b->gb->apu.active[0] = 0u;
+        wr(b, NR10, 0x11u);
+        b->gb->apu.lf_div = trig[i].lf_div;
+        wr(b, NR14, 0x80u); /* from off: one step more */
+        GBT_CHECK(t, b->gb->apu.sweep_reload == trig[i].reload);
+        bench_free(b);
+    }
+    b = sweep_c(0, 1u, 0x11u, 2u, 1u);
+    wr(b, NR10, 0x15u); /* single speed: left alone */
+    GBT_CHECK(t, b->gb->apu.sweep_calc == 1u && b->gb->apu.sweep_reload == 2u);
+    bench_free(b);
+    b = sweep_c(1, 1u, 0x11u, 2u, 1u);
+    wr(b, NR10, 0x15u); /* double speed: the new shift */
+    GBT_CHECK(t, b->gb->apu.sweep_calc == 5u);
+    bench_free(b);
+    b = sweep_c(1, 1u, 0x11u, 0u, 1u);
+    wr(b, NR10, 0x12u); /* at 1, a shift, double speed: steps and lands */
+    GBT_CHECK(t, b->gb->apu.sweep_calc == 0u);
+    bench_free(b);
+    b = sweep_c(0, 1u, 0x11u, 0u, 1u);
+    wr(b, NR10, 0x12u); /* single speed: no step */
+    GBT_CHECK(t, b->gb->apu.sweep_calc == 1u);
+    bench_free(b);
+    b = sweep_c(1, 0u, 0x10u, 0u, 3u);
+    wr(b, NR10, 0x10u); /* shift 0, lf_div 0 in double speed: a step */
+    GBT_CHECK(t, b->gb->apu.sweep_calc == 2u);
+    bench_free(b);
+    b = sweep_c(0, 0u, 0x10u, 0u, 3u);
+    wr(b, NR10, 0x10u); /* and none in single speed */
+    GBT_CHECK(t, b->gb->apu.sweep_calc == 3u);
+    bench_free(b);
+}
+
+/* PCM12 and PCM34 on a CGB-C and older (memory.c:637-646, pcm_mask): a
+ * channel that steps from a level of 0 on the last cycle the read runs
+ * reads 0, its old level; a pulse channel on its duty step (1040-1042),
+ * CH4 on a counter step that clocks its LFSR, in single speed alone
+ * (1128-1130). A step before the last cycle, even one that ends a run
+ * the APU splits, from a level other than 0, or on a CGB-D or E, reads
+ * the new level, and so does a read after the next run. */
+static unsigned pcm_after(gb_model model, unsigned ch, unsigned cycles, int ds,
+                          uint8_t old)
+{
+    bench *b = bench_new(model);
+    gb_apu *apu = &b->gb->apu;
+    unsigned value;
+
+    b->gb->cgb.double_speed = (uint8_t)ds;
+    if (ch == 1u) {
+        wr(b, NR21, 0xC0u); /* 75%: every position but one is high */
+        wr(b, NR22, 0xF0u);
+        wr(b, NR24, 0x80u);
+        apu->square[1].delay = 0u;
+        apu->square[1].suppressed = 0u;
+        apu->square[1].index = 2u;
+        apu->square[1].countdown = 1u; /* a step in 2 cycles */
+    } else {
+        wr(b, NR42, 0xF0u);
+        wr(b, NR43, 0x00u); /* the counter's bit 0 clocks the LFSR */
+        wr(b, NR44, 0x80u);
+        apu->noise.delayed_start = 0u;
+        apu->noise.counter = 0u;   /* bit 0 rises on the next step */
+        apu->noise.lfsr = 0x02u;   /* and bit 0 of the LFSR with it */
+        apu->noise.countdown = 2u; /* in 2 cycles */
+    }
+    apu->samples[ch] = old;
+    if (cycles > 2u)
+        apu->restart_hold = 8u; /* runs of 2 cycles, a step ending one */
+    apu->cycles = (uint16_t)cycles;
+    gb_apu_run(b->gb);
+    value = gb_apu_pcm(b->gb, ch == 1u ? 0x76u : 0x77u) >> 4;
+    if (apu->samples[ch] != 0xFu) /* the step did not come */
+        value = 99u;
+    apu->cycles = 1u; /* the next run shows the level */
+    gb_apu_run(b->gb);
+    if (gb_apu_pcm(b->gb, ch == 1u ? 0x76u : 0x77u) >> 4 != 0xFu)
+        value = 98u;
+    bench_free(b);
+    return value;
+}
+
+static void test_pcm_mask(gbt_ctx *t)
+{
+    unsigned ch;
+
+    for (ch = 1u; ch < 4u; ch += 2u) {
+        GBT_CHECK(t, pcm_after(GB_MODEL_CGB_C, ch, 2u, 0, 0u) == 0u);
+        GBT_CHECK(t, pcm_after(GB_MODEL_CGB_C, ch, 2u, 0, 5u) == 0xFu);
+        GBT_CHECK(t, pcm_after(GB_MODEL_CGB_C, ch, 4u, 0, 0u) == 0xFu);
+        GBT_CHECK(t, pcm_after(GB_MODEL_CGB_E, ch, 2u, 0, 0u) == 0xFu);
+        GBT_CHECK(t, pcm_after(GB_MODEL_CGB_D, ch, 2u, 0, 0u) == 0xFu);
+    }
+    GBT_CHECK(t, pcm_after(GB_MODEL_CGB_C, 1u, 2u, 1, 0u) == 0u);
+    GBT_CHECK(t, pcm_after(GB_MODEL_CGB_C, 3u, 2u, 1, 0u) == 0xFu);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -829,11 +969,13 @@ int main(void)
         {"trigger_phantom_step", test_trigger_phantom_step},
         {"nrx2_written_once", test_nrx2_written_once},
         {"sweep", test_sweep},
+        {"sweep_cgb_c", test_sweep_cgb_c},
         {"noise_trigger", test_noise_trigger},
         {"lfsr_feedback", test_lfsr_feedback},
         {"noise_background", test_noise_background},
         {"nr43", test_nr43},
         {"runs_in_stop", test_runs_in_stop},
+        {"pcm_mask", test_pcm_mask},
     };
 
     return gbt_run(cases, sizeof cases / sizeof cases[0]);

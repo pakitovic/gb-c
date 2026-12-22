@@ -54,6 +54,7 @@ uint32_t gb_clock_rate(gb_model model)
     case GB_MODEL_SGB2:
     case GB_MODEL_CGB_E:
     case GB_MODEL_CGB_D:
+    case GB_MODEL_CGB_C:
         return GB_CLOCK_HZ;
     case GB_MODEL_SGB_NTSC:
         return UINT32_C(21477272) / 5u;
@@ -120,7 +121,11 @@ static uint8_t power_on_random(uint64_t *state)
  * The CGB-D's (GB_MODEL_CGB_D in the same function; phase-15.md, step 16)
  * draws each WRAM byte twice and ANDs them where address bit 11 is set,
  * ORs them where it is clear; the rest is the CGB-E's, but that it keeps
- * the 96 bytes of $FEA0-$FEFF (cgb.c, gb_cgb_fea0). */
+ * the 96 bytes of $FEA0-$FEFF (cgb.c, gb_cgb_fea0).
+ *
+ * The early family's (GB_MODEL_CGB_C in the same function; phase-15.md,
+ * step 17) leaves 0 where address bits 3 and 11 differ, with no draw, and
+ * ORs five draws elsewhere; the rest is the CGB-D's. */
 static void power_on_ram(gb_core_t *gb)
 {
     uint64_t state = gb->power_on_seed;
@@ -128,14 +133,22 @@ static void power_on_ram(gb_core_t *gb)
 
     if (gb_is_cgb(gb)) {
         for (i = 0; i < sizeof gb->wram; i++) {
-            uint8_t v = power_on_random(&state);
+            uint8_t v;
+            unsigned k;
 
-            if (gb->model != GB_MODEL_CGB_D)
-                ; /* one plain draw */
-            else if (i & 0x800u)
-                v = (uint8_t)(v & power_on_random(&state));
-            else
-                v = (uint8_t)(v | power_on_random(&state));
+            if (gb_is_cgb_early(gb)
+                && ((i & 0x808u) == 0x800u || (i & 0x808u) == 0x008u)) {
+                gb->wram[i] = 0u;
+                continue;
+            }
+            v = power_on_random(&state);
+            if (gb_is_cgb_early(gb)) {
+                for (k = 1u; k < 5u; k++)
+                    v = (uint8_t)(v | power_on_random(&state));
+            } else if (gb->model == GB_MODEL_CGB_D) {
+                v = (uint8_t)(i & 0x800u ? v & power_on_random(&state)
+                                         : v | power_on_random(&state));
+            }
             gb->wram[i] = v;
         }
         for (i = 0; i < sizeof gb->hram; i++)

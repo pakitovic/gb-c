@@ -3382,6 +3382,24 @@ static void test_cgb_vram_read_after_mode_3(gbt_ctx *t)
     b->gb->cgb.double_speed = 0u;
     bench_free(b);
 
+    /* A CGB-C and older read $00 at an address with bit 12 set when the
+     * last tile data address has it clear (memory.c:318-320, `model <=
+     * GB_MODEL_CGB_C`), and the map entry when it has it set. */
+    b = bench_new_model(GB_MODEL_CGB_C);
+    p = &b->gb->ppu;
+    lcd_off_and_clear(b);
+    b->gb->vram[0x1900] = 0x11u;
+    b->gb->vram[0x1050] = 0x44u;
+    p->mode = 0u;
+    p->dot = 200u;
+    p->hblank_dot = 200u;
+    p->index_addr = 0x1900u;
+    p->data_addr = 0x0123u;
+    GBT_CHECK(t, gb_ppu_vram_bus_read(b->gb, 0x9050u) == 0x00u);
+    p->data_addr = 0x1123u;
+    GBT_CHECK(t, gb_ppu_vram_bus_read(b->gb, 0x9050u) == 0x11u);
+    bench_free(b);
+
     b = bench_new();
     p = &b->gb->ppu;
     lcd_off_and_clear(b);

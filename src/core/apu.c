@@ -105,11 +105,10 @@ static const uint8_t wave_shifts[4] = {4, 0, 1, 2};
 
 /* The CGB-D and E, where SameBoy tests `model > GB_MODEL_CGB_C` or names
  * the two: the CGB-C and older keep the DMG's variant of each case this
- * guards, which steps 16 to 18 give them (docs/research/phase-15.md, M11,
- * "Step 11 as built"). */
+ * guards (docs/research/phase-15.md, M11, "Step 11 as built", step 17). */
 static int cgb_de(const gb_core_t *gb)
 {
-    return gb_is_cgb(gb);
+    return gb_is_cgb(gb) && !gb_is_cgb_early(gb);
 }
 
 /* --- Reporting the mix (D13) ---------------------------------------------- */
@@ -262,6 +261,7 @@ static void clear_state(gb_apu *apu)
     memset(&apu->wave, 0, sizeof apu->wave);
     memset(&apu->noise, 0, sizeof apu->noise);
     memset(apu->samples, 0, sizeof apu->samples);
+    apu->pcm_mask[0] = apu->pcm_mask[1] = 0xFFu;
     apu->sweep_countdown = 0u;
     apu->sweep_calc = 0u;
     apu->sweep_reload = 0u;
@@ -541,6 +541,26 @@ static void count_down(gb_apu *apu, unsigned ch, uint32_t cycles)
             (uint16_t)(apu->square[ch].countdown - cycles);
 }
 
+/* A step on the last cycle before a read of PCM12 or PCM34, from a
+ * level of 0: the read takes the channel's old level, 0, on a pulse
+ * channel's step, and on a step of CH4's counter that clocks its LFSR in
+ * single speed (GB_apu_run(), 1040-1042, 1128-1130; read by a CGB-C and
+ * older alone, memory.c:637-646). */
+static void mask_pcm(gb_core_t *gb, unsigned ch)
+{
+    gb_apu *apu = &gb->apu;
+
+    /* SameBoy masks CH4 on a step that clocks the LFSR while it plays;
+     * any other step leaves its level at 0, which the read shows anyway,
+     * as it does a channel that does not play. */
+    if (apu->samples[ch] != 0u)
+        return;
+    if (ch < 2u)
+        apu->pcm_mask[0] &= ch == 0u ? 0xF0u : 0x0Fu;
+    else if (ch == CH4 && !gb->cgb.double_speed)
+        apu->pcm_mask[1] &= 0x0Fu;
+}
+
 /* The four channels through `cycles` APU cycles (GB_apu_run(),
  * 1016-1146). A pulse channel's duty clock runs while it plays, and on a
  * DMG past length expiry until its DAC or the APU is turned off (PR #790,
@@ -552,7 +572,7 @@ static void count_down(gb_apu *apu, unsigned ch, uint32_t cycles)
  * SameBoy runs one channel after the other; here they are stepped in time
  * order, from one step to the next, so the audio callback is called in
  * clock order (gb.h). */
-static void run_channels(gb_core_t *gb, uint16_t cycles)
+static void run_channels(gb_core_t *gb, uint16_t cycles, int last)
 {
     /* No local arrays: under ASan every addressable local takes a fake
      * stack frame, which qemu-arm makes slow, and this runs at the end of
@@ -591,6 +611,8 @@ static void run_channels(gb_core_t *gb, uint16_t cycles)
             if (!(running >> ch & 1u))
                 continue;
             if (next_event(apu, ch) == next) {
+                if (last && done == cycles)
+                    mask_pcm(gb, ch);
                 if (ch == CH4)
                     step_noise(gb, (unsigned)done - 1u);
                 else if (ch == CH3)
@@ -804,6 +826,8 @@ void gb_apu_run(gb_core_t *gb)
     uint16_t cycles = apu->cycles;
 
     apu->cycles = 0u;
+    if (cycles > 0u)
+        apu->pcm_mask[0] = apu->pcm_mask[1] = 0xFFu;
     while (cycles > 0u) {
         uint16_t n = cycles;
         int late = 0, start = 0;
@@ -831,7 +855,7 @@ void gb_apu_run(gb_core_t *gb)
         apu->lf_div = (uint8_t)(apu->lf_div ^ (n & 1u));
         apu->noise.alignment = (uint8_t)(apu->noise.alignment + n);
         run_sweep(gb, n);
-        run_channels(gb, n);
+        run_channels(gb, n, n == cycles);
         if (late)
             land_bugged_read(gb, 1u);
         run_wave_bus(apu, n, gb_is_cgb(gb));
@@ -1154,7 +1178,12 @@ static void trigger_square(gb_core_t *gb, unsigned ch, uint8_t value,
     gb_apu *apu = &gb->apu;
     gb_apu_square *sq = &apu->square[ch];
     uint8_t nrx2 = apu->regs[ch == 0u ? NR12 : NR22];
-    unsigned delay = apu->active[ch] ? 4u - apu->lf_div : 6u - apu->lf_div;
+    /* A start from silence waits 6 cycles less lf_div, more lf_div on the
+     * CGB-C's family in double speed (1954). */
+    unsigned delay = apu->active[ch] ? 4u - apu->lf_div
+                     : gb_is_cgb_early(gb) && gb->cgb.double_speed
+                         ? 6u + apu->lf_div
+                         : 6u - apu->lf_div;
     int phantom = 0;
 
     if (cgb_de(gb)) {
@@ -1211,7 +1240,12 @@ static void trigger_sweep(gb_core_t *gb, int was_active)
     apu->sweep_addend = 0u;
     if (shift) {
         apu->sweep_calc = (uint8_t)shift;
-        apu->sweep_reload = (uint8_t)(apu->lf_div || cgb_de(gb) ? 2u : 3u);
+        /* A cycle more on the DMG and the CGB-C's family when lf_div is
+         * clear in single speed, set in double (2003-2008). */
+        apu->sweep_reload =
+            (uint8_t)(!cgb_de(gb) && (apu->lf_div ^ !gb->cgb.double_speed)
+                          ? 3u
+                          : 2u);
         apu->sweep_unshifted = 0u;
         if (!was_active)
             apu->sweep_reload++;
@@ -1229,10 +1263,13 @@ static void trigger_sweep(gb_core_t *gb, int was_active)
  * lands the calculation if that leaves 1 or less. On the CGB-D and E
  * (1271-1289) a write while the calculation's timer is at 2 gives the
  * countdown the new shift, and with a shift of 0 drops the timer. The
- * cases of the CGB-C and older are step 17's. */
+ * CGB-C and older take the DMG's branch, which in double speed also
+ * gives a countdown whose timer is above 1 the new shift and steps a
+ * countdown of 1 whatever the shift (1250-1270; step 17). */
 static void nr10_glitch(gb_core_t *gb, uint8_t value)
 {
     gb_apu *apu = &gb->apu;
+    unsigned ds = gb->cgb.double_speed;
 
     if (cgb_de(gb)) {
         if (apu->sweep_reload == 2u) {
@@ -1248,9 +1285,19 @@ static void nr10_glitch(gb_core_t *gb, uint8_t value)
             apu->sweep_calc--;
         return;
     }
-    if (apu->sweep_reload > 1u || (apu->sweep_reload == 1u && !apu->lf_div))
+    /* With the timer at 1 and lf_div clear, double speed corrupts the
+     * countdown by a table of one console's results, "instance-specific"
+     * (1229-1248): left out (D18). */
+    if (apu->sweep_reload == 1u && !apu->lf_div)
         return;
-    if (apu->sweep_calc && !(apu->regs[NR10] & 7u) && apu->lf_div) {
+    if (apu->sweep_reload > 1u) {
+        if (ds) /* the new shift (1253-1257) */
+            apu->sweep_calc = (uint8_t)(value & 7u);
+        return;
+    }
+    if (apu->sweep_calc
+        && ((apu->regs[NR10] & 7u) ? ds && apu->sweep_calc == 1u
+                                   : (unsigned)apu->lf_div ^ ds)) {
         apu->sweep_calc--;
         if (apu->sweep_calc <= 1u) {
             apu->sweep_calc = 0u;
@@ -1361,9 +1408,11 @@ static void trigger_wave(gb_core_t *gb)
  * every countdown loaded are even, and a DMG starts CH4 only on an
  * alignment that is a multiple of 4 (write_nr44()); a CGB starts it at
  * once, and in double speed on an odd cycle too (1348-1371; H7 below).
- * The branches are the CGB-D's and E's; those SameBoy keys on the CGB-C
- * and older (1321-1324, 1350-1352, 1380-1382, 1395-1397, 1421-1423) are
- * step 17's. */
+ * The CGB-C and older (`early`, the cases SameBoy keys on `model <=
+ * GB_MODEL_CGB_C`, all but one in double speed: 1321-1324, 1350-1352,
+ * 1380-1382, 1387, 1395-1397, 1421-1423) step a counter two cycles from
+ * its step, and load other countdowns (docs/research/phase-15.md, step
+ * 17). */
 static void prepare_noise(gb_core_t *gb)
 {
     gb_apu *apu = &gb->apu;
@@ -1373,12 +1422,16 @@ static void prepare_noise(gb_core_t *gb)
     unsigned was_background = n->background;
     int instant = 0, div1 = 0;
     unsigned countdown, phase = n->alignment & 3u;
+    int early = gb_is_cgb_early(gb);
+    int early_ds = early && gb->cgb.double_speed;
 
     n->feedback = 0u;
     n->counting = (uint8_t)((apu->regs[NR42] & 0xF8u) != 0u);
     n->started_no_dac = (uint8_t)!n->counting;
     n->background = 1u;
-    if (divisor > 1u && n->countdown == 1u) {
+    if (divisor > 1u
+        && (n->countdown == 1u
+            || (n->countdown == 2u && apu->active[CH4] && early_ds))) {
         n->counter = (uint16_t)((n->counter + 1u) & 0x3FFFu);
     } else if (n->countdown == 2u && phase == 0u && apu->active[CH4]) {
         if (divisor == 0u) {
@@ -1394,18 +1447,20 @@ static void prepare_noise(gb_core_t *gb)
     }
     countdown = divisor == 0u ? 6u : divisor * 4u + 6u;
     if ((phase & 1u) && divisor == 0u)
-        countdown = was_background ? countdown - 1u : countdown + 1u;
+        countdown = was_background && !early ? countdown - 1u : countdown + 1u;
     else if (phase == 3u)
         countdown = divisor == 1u && !apu->active[CH4] ? countdown + 1u
                                                        : countdown - 3u;
     else if (phase == 1u)
         countdown -= divisor == 1u && apu->active[CH4] ? 5u : 1u;
     else if (divisor && phase)
-        countdown -= 2u;
-    else if (divisor > 1u
+        countdown = early_ds && divisor == 1u ? countdown + 2u : countdown - 2u;
+    else if ((divisor > 1u && !early_ds)
              || (divisor == 1u && apu->active[CH4]
                  && !(apu->regs[NR43] & 0xF0u)))
         countdown -= 4u;
+    else if (divisor == 0u && early_ds)
+        countdown += 2u;
     /* Background counting (1400-1415). */
     if (phase) {
         /* None of it off the 512 KiHz phase. */
@@ -1418,12 +1473,14 @@ static void prepare_noise(gb_core_t *gb)
         else if (was_no_dac)
             countdown += 28u;
     }
+    if (divisor == 0u && early_ds && was_background && !apu->active[CH4])
+        countdown--; /* "is the clock going out of sync?" (1420-1423) */
     if (div1)
         countdown -= 4u;
     n->countdown = (uint8_t)countdown;
     n->lfsr = 0u;
 #ifdef GB_HACKS
-    /* HACK: (docs/HACKS.md, H7) SameBoy's CGB-D and E: with divisor 0, a
+    /* HACK: (docs/HACKS.md, H7) SameBoy, every CGB: with divisor 0, a
      * start of a playing CH4 on alignment 3 of its 2 MiHz clock, which
      * only double speed reaches, leaves the LFSR $0055, a value SameBoy
      * measured and does not explain (1428-1432). Motivated by the audio
@@ -1732,6 +1789,9 @@ static void nr43_glitch(gb_core_t *gb, uint8_t value)
             step_lfsr(gb, 0u);
         return;
     }
+    /* From here the DMG's and the CGB-C's (1483-1485, 1743-1776); a CGB
+     * never reads the feedback latch, clocking with the feedback of the
+     * instant (clock_lfsr()). */
     if (old_bit && !glitch_bit)
         n->feedback = (uint8_t)lfsr_feedback(n);
     if (old_bit == new_bit && new_bit != glitch_bit) {
@@ -1806,8 +1866,9 @@ static unsigned channel_of(uint8_t off)
 /* PCM12 and PCM34, $FF76 and $FF77, on any CGB: each channel's digital
  * output, the level its DAC was last fed, 0 while the channel is off; the
  * lower-numbered channel in bits 3-0 (Pan Docs, "Undocumented registers";
- * SameBoy read_high_memory, memory.c:637-646). The CGB-C's and older
- * models' mask comes with step 17 (docs/research/phase-15.md, M11). */
+ * SameBoy read_high_memory, memory.c:637-646). A CGB-C and older read
+ * through pcm_mask (mask_pcm(); docs/research/phase-15.md, M11, step
+ * 17). */
 uint8_t gb_apu_pcm(const gb_core_t *gb, uint8_t reg)
 {
     const gb_apu *apu = &gb->apu;
@@ -1817,8 +1878,9 @@ uint8_t gb_apu_pcm(const gb_core_t *gb, uint8_t reg)
     if (!gb_is_cgb(gb))
         return 0xFFu;
     return (
-        uint8_t)((apu->active[high] ? (unsigned)apu->samples[high] << 4 : 0u)
-                 | (apu->active[low] ? (unsigned)apu->samples[low] : 0u));
+        uint8_t)(((apu->active[high] ? (unsigned)apu->samples[high] << 4 : 0u)
+                  | (apu->active[low] ? (unsigned)apu->samples[low] : 0u))
+                 & (gb_is_cgb_early(gb) ? apu->pcm_mask[low >> 1] : 0xFFu));
 }
 
 uint8_t gb_apu_read(const gb_core_t *gb, uint8_t reg)

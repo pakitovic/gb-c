@@ -421,7 +421,8 @@ static void layout_of(layout *l, const gb_core_t *gb)
         ADD_ALL(l, "ppu", cgb_vram_bus_fields);
         ADD_ALL(l, "cgb_apu", cgb_apu_fields);
         ADD_ALL(l, "cgb_speed", cgb_speed_fields);
-        if (gb->model == GB_MODEL_CGB_D) /* step 16: its RAM at $FEA0 */
+        if (gb->model == GB_MODEL_CGB_D || gb->model == GB_MODEL_CGB_C)
+            /* steps 16 and 17: a RAM at $FEA0 */
             add(l, "cgb", "fea0", 1u, sizeof gb->cgb.fea0);
     }
 }
@@ -687,7 +688,7 @@ static const board boards[] = {
 static void test_every_field_stored(gbt_ctx *t)
 {
     static const gb_model models[] = {GB_MODEL_DMG_B, GB_MODEL_CGB_E,
-                                      GB_MODEL_CGB_D};
+                                      GB_MODEL_CGB_D, GB_MODEL_CGB_C};
     size_t k;
 
     for (k = 0; k < GBT_COUNT(boards) * GBT_COUNT(models); k++) {

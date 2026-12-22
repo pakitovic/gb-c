@@ -32,7 +32,8 @@
 #define LINE  8u
 #define WIDTH GB_SCREEN_WIDTH
 
-static const gb_model models[] = {GB_MODEL_CGB_E, GB_MODEL_DMG_B};
+static const gb_model models[] = {GB_MODEL_CGB_E, GB_MODEL_DMG_B,
+                                  GB_MODEL_CGB_C};
 
 /* Background palette 0 of a bench in CGB mode, one colour per index. */
 static const gb_pixel colours[4] = {0x7FFFu, 0x001Fu, 0x03E0u, 0x7C00u};
@@ -213,6 +214,17 @@ static void test_landings(gbt_ctx *t)
     GBT_CHECK(t, landing(0u, 1, BGP, 0x1Bu) == 2u);
     GBT_CHECK(t, landing(1u, 0, SCX, 0x15u) == 2u);
     GBT_CHECK(t, landing(1u, 0, SCY, 0x2Bu) == 3u);
+}
+
+/* A CGB-C and older lands a palette of compatibility mode a clock before
+ * its M-cycle, 3 clocks into the one before, where a CGB-D and E land it
+ * 2 before (GB_CONFLICT_PALETTE_CGB, sm83_cpu.c:205-216: `pending_cycles
+ * - 1` below `GB_MODEL_CGB_D`), and LCDC and SCX land as on the E. */
+static void test_landings_on_cgb_c(gbt_ctx *t)
+{
+    GBT_CHECK(t, landing(2u, 1, BGP, 0x1Bu) == 3u);
+    GBT_CHECK(t, landing(2u, 0, LCDC, 0x99u) == 4u);
+    GBT_CHECK(t, landing(2u, 0, SCX, 0x15u) == 4u);
 }
 
 /* Where a write lands in double speed (cgb_double_conflict_map,
@@ -469,12 +481,13 @@ static void test_batch_leaves_the_latches(gbt_ctx *t)
  * `if (gb->model > GB_MODEL_CGB_C)`), where a DMG reads SCY again for
  * each. Rows 0 and 1 of every tile hold one plane each, so a tile that
  * takes its two bytes from different rows shows both planes, index 3,
- * and a SCY write between the reads does that on a DMG only. */
+ * and a SCY write between the reads does that on a DMG and a CGB-C only
+ * (Pan Docs, "Scrolling": models before the CGB-D read SCY again). */
 static void test_row_is_kept(gbt_ctx *t)
 {
     unsigned m;
 
-    for (m = 0; m < 2u; m++) {
+    for (m = 0; m < 3u; m++) {
         unsigned dot, torn = 0u;
 
         for (dot = 120u; dot < 128u; dot++) {
@@ -487,7 +500,7 @@ static void test_row_is_kept(gbt_ctx *t)
             tile_rows(b, 0u, 0xFFu, 0x00u);
             tile_rows(b, 1u, 0x00u, 0xFFu);
             line = line_with(b, 0x91u, dot, 0, SCY, 0x01u);
-            both = m == 0u ? colours[3] : (gb_pixel)3u;
+            both = m == 1u ? (gb_pixel)3u : colours[3];
             for (x = 0; x < WIDTH; x++)
                 if (line[x] == both) {
                     torn++;
@@ -681,6 +694,7 @@ int main(void)
 {
     static const gbt_case cases[] = {
         {"landings", test_landings},
+        {"landings_on_cgb_c", test_landings_on_cgb_c},
         {"landings_in_double_speed", test_landings_in_double_speed},
         {"wx_landing", test_wx_landing},
         {"tile_sel_glitch", test_tile_sel_glitch},

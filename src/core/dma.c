@@ -421,7 +421,7 @@ static int ppu_has_bus(const gb_core_t *gb)
 }
 
 /* write_oam (memory.c:1333-1361) at $FE00 + low: OAM below $A0, past it
- * the CGB-D's RAM (cgb.c, gb_cgb_fea0) and nothing on the CGB-E. */
+ * the RAM of the CGB-D and older (cgb.c, gb_cgb_fea0), nothing on the E. */
 static void hdma_oam_write(gb_core_t *gb, uint8_t low, uint8_t byte)
 {
     int ram = gb_cgb_fea0(gb, low);
