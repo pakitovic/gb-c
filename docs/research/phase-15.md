@@ -2640,7 +2640,9 @@ freshly written, and every verdict registered before stays
 (`test_next_line_mode2`). Not measured: single speed after a switch
 made with the LCD on, if that leaves the CPU's M-cycles on the other
 phase of the line; step 12's switch ROMs still show no divergence
-(review of PR #283, Q1). For the closing.
+(review of PR #283, Q1). For the closing. *Corrected in step 17:* the
+condition is up from the next line's first dot; see "Step 17, Gambatte:
+the line's edges".
 
 **The VRAM bus after mode 3.** The read of the dot after mode 3, which
 mixes the fetcher's last address into the CPU's, is single speed's only
@@ -2668,7 +2670,8 @@ it: the phase is pinned by the frames, not by the formula
 decision, 2026-12-20; `docs/HACKS.md`, H4 and H5). The double-speed
 trace ROMs reach two cases SameBoy keys on its PPU's state number:
 
-- H4: a CGB's `LYC` write in the two dots before `LY` changes
+- H4: a CGB's `LYC` write in a line's first two dots (dots 0 and 1;
+  this step took 1 and 2, corrected in step 17)
   evaluates nothing, and the comparison is seen again as `LY` changes
   (`memory.c:1474-1480`, `display_state == 35`). It is not keyed on
   the speed, so
@@ -3290,6 +3293,56 @@ double speed do reach the table. Kind (a): none.
 which step 18 meets first; its state 280 of 300; the APU 2,203 of
 2,500; the DMA 575 of 600; the bus 844 of 1,000; the PPU 2,843 of
 4,000; the write landing 260 of 400.
+
+### Step 17, Gambatte: the line's edges
+
+The first part of D21. Gambatte's 3,154 `cgb04c` results and its 255
+pictures ran on gb-c's CGB-C and on SameBoy's, 201 frames from the boot
+ROM and 15 from the post-boot state, with the same verdict either way.
+2,982 pass on both, 394 fail on both, 17 failed on gb-c alone and 16 on
+SameBoy alone. The 394 are registered and read by family with the lists;
+the 17 are every CGB's, not the C's, and are these, each located by
+tracing both cores to the first access that differs:
+
+- **A line's mode 2 condition rises on its first dot, 0**, not on the
+  last line's last (`start_line`; `display.c:2135-2139`, the wait of 2
+  dots to the line's end, then `mode_for_interrupt = 2`). Step 13 had
+  put it on dot 455. Four ROMs: `m0enable/late_enable_1` and
+  `m2enable/late_enable_m0disable_1`, `m2_late_m0disable_1` and
+  `lyc1_m2irq_late_lyc255_ds_1`.
+- **The mode 0 condition is up on the dot `STAT` first reads mode 0** in
+  single speed, with the interrupt line updated a dot later (`mode3_end`;
+  `:2090-2092`). Two: `m0enable/lycdisable_ff41_2`, `_ff45_3`.
+- **H4's two dots are 0 and 1**, SameBoy's state 35, not 1 and 2. Five
+  in `lycEnable/`:
+  `ff45_enable_weirdpoint_2`, its `_ds_lcdoffset1_3` and `_4`,
+  `late_ff45_enable_2`, `lyc0_late_ff45_enable_2`.
+- **Line 153's gap, dots 8 to 11, holds no line on every CGB and in
+  double speed**, with bit 2 kept as `stat_update` keeps it. SameBoy
+  holds 153 there and leaves a `LYC` write out by its state (16,
+  `memory.c:1481`); no line says the same with no case for the write.
+  One: `lycEnable/lyc153_late_ff45_enable_ds_6`.
+- **H5 needs the whole dot** (`half_dot` 0; SameBoy's `display_cycles ==
+  0`, `memory.c:1572`). One,
+  `m2enable/late_enable_ds_lcdoffset1_2`, and
+  `late_enable_ly0_ds_lcdoffset1_1` now fails as on SameBoy.
+- **`WX` = 166 starts the window on a CGB's last pixel, and the mode 0
+  condition rises a dot after**, while the pixel waits for the window's
+  tile and `STAT` reads mode 3 (`window_ends_line`; `display.c:1921-1923`,
+  `:2037-2041`; SameBoy's comment, `:1874-1877`, has the pixel counter
+  reach 160 there). Two: `window/m2int_wxA6_m0irq_2`, `_m0irq2_2`.
+- **The APU's skipped first event reads bit 13 in double speed**, the
+  bit that makes the events there, not 12 (`power_on`; `apu.c:1171-1175`;
+  Pan Docs, "DIV-APU"). One, `sound/ch2_late_reset_nr52_ds_1a`, and
+  `_ds_2b` now fails as on SameBoy.
+- **Left as it is:** `dma/hdma_transition_speedchange_oamdma`, which
+  reads the byte SameBoy's `stop()` copies once more in an OAM DMA. gb-c
+  leaves it out (step 12, difference decided 2026-12-20), and Gambatte's
+  own `oamdma/oamdmasrcC0_speedchange_readC000` agrees with gb-c and
+  fails on SameBoy.
+
+The first two are shared with the DMG, whose tests and comparisons keep
+their verdicts.
 
 ## Before step 18: what the CGB-0, A and B are, read again
 
