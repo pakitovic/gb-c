@@ -180,9 +180,8 @@ static void write_io(gb_core_t *gb, uint8_t reg, uint8_t value)
  * triggers is cpu_read()'s; a write's is cpu_write()'s. The CGB-E has no
  * RAM past OAM either: the range reads its address's high nibble twice
  * (GB_read_oam, memory.c:508-511; docs/research/phase-15.md, M3). On a
- * CGB only the read lock blocks a read (memory.c:548). The CGB-D keeps a
- * RAM there (cgb.c, gb_cgb_fea0); the older models' is steps 17 and
- * 18's. */
+ * CGB only the read lock blocks a read (memory.c:548). The CGB-D and the
+ * early family keep a RAM there (cgb.c, gb_cgb_fea0). */
 static uint8_t read_oam(const gb_core_t *gb, uint16_t addr)
 {
     uint8_t low = (uint8_t)addr;

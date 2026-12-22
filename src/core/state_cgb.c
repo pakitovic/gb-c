@@ -236,6 +236,6 @@ void gb_state_walk_cgb(walker *w, gb_core_t *gb)
     walk_vram_bus(w, gb);
     walk_cgb_apu(w, &gb->apu);
     walk_speed(w, &gb->cgb);
-    if (gb->model == GB_MODEL_CGB_D) /* its RAM at $FEA0-$FEFF (cgb.c) */
+    if (gb_cgb_fea0(gb, 0xA0u) >= 0) /* a RAM at $FEA0-$FEFF (cgb.c) */
         gb_state_bytes(w, gb->cgb.fea0, sizeof gb->cgb.fea0);
 }

@@ -81,17 +81,23 @@ foreach(rom
   endif()
   # The CGB models its name gives (docs/research/phase-15.md, D11;
   # cgb.cmake).
+  # A CGB runs them for up to 195 frames, the speed switches' pauses
+  # included: the budget of cgb.cmake's AGE ROMs, 400 (phase-15.md, step
+  # 12); the DMG-C stops at LD B,B well before 180.
   set(models dmg-c)
+  set(frames 180)
   if(rom MATCHES "-cgbBCE$")
     # And the CGB-D, where SameBoy's D passes all five of them (D11).
     list(APPEND models cgb-b cgb-c cgb-d cgb-e)
+    set(frames 400)
   elseif(rom MATCHES "-cgbBC$")
     list(APPEND models cgb-b cgb-c)
+    set(frames 400)
   endif()
   gb_rom_test(age-${name} PHASE 4
     SOURCE game-boy-test-roms
     ROM age-test-roms/${rom}.gb
-    DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 180
+    DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES ${frames}
     ${expect}
     MODELS ${models}
     LABELS held-out)
@@ -105,6 +111,18 @@ endforeach()
 # research of D18"): neither ROM initialises OAM, so they read the
 # power-on OAM of the author's device through the bug; both pass with OAM
 # at $00 and the bug's formulas unchanged.
+# stat-mode-dmgC-cgbBC on the CGB-C: SameBoy's C fails it too, with no
+# divergence from gb-c's trace from $0000 (tests/sameboy-compare/
+# cgb.cmake): registered apart (GB_ROM_MODEL_OWN), EXPECT fail
+# (docs/research/phase-15.md, "Step 17 as built"; cgb.cmake's AGE list).
+gb_rom_test(age-stat-mode-dmgc-cgbbc@cgb-c PHASE 15
+  SOURCE game-boy-test-roms
+  ROM age-test-roms/stat-mode/stat-mode-dmgC-cgbBC.gb
+  MODEL cgb-c
+  DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 400
+  EXPECT fail
+  LABELS gate model-cgb-c)
+
 foreach(rom oam/oam-read-dmgC-cgbBC oam/oam-write-dmgC)
   get_filename_component(name "${rom}" NAME)
   string(TOLOWER "${name}" name)

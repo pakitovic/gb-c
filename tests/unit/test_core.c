@@ -107,13 +107,13 @@ static void test_init_rejects_bad_arguments(gbt_ctx *t)
      * with the Game Boy Light as its name. */
     GBT_CHECK(t,
               gb_init(memory, size, (gb_model)13, &gb) == GB_ERR_UNSUPPORTED);
-    /* The CGB-E runs from phase 15's third step on and the CGB-D from its
-     * sixteenth; the other three CGB models have a name and no core yet,
-     * each landing with its step (docs/research/phase-15.md, D3, D17). */
+    /* The CGB-E runs from phase 15's third step on, the CGB-D from its
+     * sixteenth and the CGB-C from its seventeenth; the other two CGB
+     * models have a name and no core yet, each landing with its step
+     * (docs/research/phase-15.md, D3, D17). */
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_CGB_E, &gb) == GB_OK);
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_CGB_D, &gb) == GB_OK);
-    GBT_CHECK(t,
-              gb_init(memory, size, GB_MODEL_CGB_C, &gb) == GB_ERR_UNSUPPORTED);
+    GBT_CHECK(t, gb_init(memory, size, GB_MODEL_CGB_C, &gb) == GB_OK);
     GBT_CHECK(t,
               gb_init(memory, size, GB_MODEL_CGB_B, &gb) == GB_ERR_UNSUPPORTED);
     GBT_CHECK(t,
@@ -141,9 +141,9 @@ static void test_init_rejects_bad_arguments(gbt_ctx *t)
  * "Timing"), and the Super NES's master clock divided by 5 for the SGB,
  * 21,477,272 Hz on NTSC and 21,281,370 Hz on PAL (SameBoy
  * SGB_NTSC_FREQUENCY, SGB_PAL_FREQUENCY, Core/gb.h:67-70), and the CGB-E
- * and the CGB-D in single speed, double speed a step of its own
- * (phase-15.md, steps 12 and 16). What is not a model, or a model with no
- * core yet, has no rate. */
+ * the CGB-D and the CGB-C in single speed, double speed a step of its own
+ * (phase-15.md, steps 12, 16 and 17). What is not a model, or a model
+ * with no core yet, has no rate. */
 static void test_clock_rate_is_the_models(gbt_ctx *t)
 {
     GBT_CHECK(t, gb_clock_rate(GB_MODEL_DMG_0) == GB_CLOCK_HZ);
@@ -159,7 +159,8 @@ static void test_clock_rate_is_the_models(gbt_ctx *t)
     GBT_CHECK(t, gb_clock_rate((gb_model)0) == 0u);
     GBT_CHECK(t, gb_clock_rate(GB_MODEL_CGB_E) == GB_CLOCK_HZ);
     GBT_CHECK(t, gb_clock_rate(GB_MODEL_CGB_D) == GB_CLOCK_HZ);
-    GBT_CHECK(t, gb_clock_rate(GB_MODEL_CGB_C) == 0u); /* no core yet */
+    GBT_CHECK(t, gb_clock_rate(GB_MODEL_CGB_C) == GB_CLOCK_HZ);
+    GBT_CHECK(t, gb_clock_rate(GB_MODEL_CGB_B) == 0u); /* no core yet */
     GBT_CHECK(t, gb_clock_rate((gb_model)13) == 0u);
 }
 

@@ -306,7 +306,7 @@ Copy this block for each new hack, newest last.
   T-cycle of a line's first dots in double speed, or an account of the
   mode 2 condition's fall as two signals a T-cycle apart.
 
-### H6. A CGB-D's and E's `NRx4` write that leaves period `$7xx` beside a duty step
+### H6. A CGB's `NRx4` write that leaves period `$7xx` beside a duty step
 
 - **Where:** `src/core/apu.c:nrx4_step_back`, called from the `NR14`
   and `NR24` write (the code carries a `HACK:` comment).
@@ -320,13 +320,19 @@ Copy this block for each new hack, newest last.
   from 7 to less, when the channel's duty step has come since its
   trigger and its countdown still holds the whole old period: the duty
   position goes back one and the output is no longer suppressed, as if
-  the step had not come. The countdown the step loaded stands. Only
-  double speed, where an M-cycle is one APU cycle, puts a write there.
+  the step had not come. The countdown the step loaded stands. On the
+  CGB-C the same, only when that countdown is odd, SameBoy's condition
+  for the C and older. Writes in either speed reach it.
 - **Source it follows:** SameBoy `ea667ad7`, `Core/apu.c:1913-1929`,
   whose comment says what the hardware does (the countdown changes to
   the old period and the sample does not) and that it "hacks around"
   its write timing, which is not exact to the T-cycle, by stepping the
   sample index back.
+- **On the CGB-C:** approved 2026-12-22, by the maintainer; decision log
+  of `docs/research/phase-15.md` ("Step 17 as built"). Motivating test:
+  `sameboy_audio_apu-nrx4@cgb-c`, a comparison with SameBoy, which says
+  it tested the case on a CGB-0, B and C (`:1919-1920`). SameSuite's
+  `channel_1_freq_change_timing-cgb0BC` passes with it and without.
 - **What was tried:** the write as a mechanism alone: the new period
   for the next reload, and a reload redone when the run ended on it
   (`write_period()`, 1899-1938). SameSuite's ROM then passes its
@@ -341,8 +347,8 @@ Copy this block for each new hack, newest last.
   and without it the reverse (`tests/roms/docboy-cgb.cmake`,
   `gb_docboy_cgb_hack_passes` and `gb_docboy_cgb_hack_fails`).
 - **Guard test:** SameSuite's ROM on the CGB-E and the CGB-D, the five
-  docboy ROMs, and `test_cgb_apu_ds`'s `nrx4_step_back` and
-  `did_tick`.
+  docboy ROMs, `test_cgb_apu_ds`'s `nrx4_step_back` and `did_tick`, and
+  the synthetic `sameboy_audio_apu-nrx4` ROMs on the CGB-E, D and C.
 - **Switch:** behind `GB_HACKS`. Without it SameSuite's ROM and
   docboy's two are registered `EXPECT fail`, and docboy's three pass.
 - **What would remove it:** the write placed to the T-cycle against
@@ -360,7 +366,8 @@ Copy this block for each new hack, newest last.
 - **Approved:** 2026-12-21, by the maintainer, twice: the second time
   with the docboy figures below corrected; decision log of
   `docs/research/phase-15.md` (D18, "Step 14 as built").
-- **Behaviour:** on a CGB-D and E, a trigger of CH4 while it plays,
+- **Behaviour:** on every CGB (the CGB-C since step 17, as SameBoy
+  gives it no model check), a trigger of CH4 while it plays,
   with `NR43`'s divisor 0, on alignment 3 of the channel's 2 MiHz
   clock, leaves the LFSR at `$0055` where every other start leaves it
   0. In single speed the APU's cycles come in pairs and a start is
@@ -381,7 +388,8 @@ Copy this block for each new hack, newest last.
   on SameBoy, so the hack gains none of docboy's ROMs and the two
   emulators disagree on what those ROMs read.
 - **Guard test:** `sameboy_audio_apu-noise-ds@cgb-e` and
-  `sameboy_audio_apu-noise-rt@cgb-e`, the 28 docboy ROMs, and
+  `sameboy_audio_apu-noise-rt@cgb-e`, the same two `@cgb-c`, the 28
+  docboy ROMs, and
   `test_cgb_apu_ds`'s `noise_start_alignment`.
 - **Switch:** behind `GB_HACKS`. Without it the two comparisons are
   registered with the first difference measured without hacks, and

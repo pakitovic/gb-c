@@ -72,9 +72,10 @@ static void wr(bench *b, uint16_t addr, uint8_t value)
     gb_bus_write(b->gb, addr, value);
 }
 
-/* M1, D5: the model is a CGB on the five CGB models alone; CGB mode is
- * the header's flag's bit 7 after the handoff (Pan Docs, "CGB flag"), and
- * 0 on every other model. */
+/* M1, D5: the model is a CGB on the five CGB models alone, of the early
+ * family on the CGB-C and older (SameBoy's `model <= GB_MODEL_CGB_C`);
+ * CGB mode is the header's flag's bit 7 after the handoff (Pan Docs, "CGB
+ * flag"), and 0 on every other model. */
 static void test_predicates(gbt_ctx *t)
 {
     static const gb_model dmgs[] = {GB_MODEL_DMG_0, GB_MODEL_DMG_B,
@@ -99,6 +100,24 @@ static void test_predicates(gbt_ctx *t)
     bench_free(b);
     b = bench_new(GB_MODEL_DMG_B, 0x80u);
     GBT_CHECK(t, !gb_is_cgb_e(b->gb));
+    bench_free(b);
+    /* The early family, the CGB-C, B, A and 0, every enumerator (the B and
+     * 0 set by hand, as gb_init() refuses them until step 18). */
+    b = bench_new(GB_MODEL_CGB_C, 0x80u);
+    GBT_CHECK(t, gb_is_cgb(b->gb) && gb_is_cgb_early(b->gb));
+    b->gb->model = GB_MODEL_CGB_B;
+    GBT_CHECK(t, gb_is_cgb_early(b->gb));
+    b->gb->model = GB_MODEL_CGB_A;
+    GBT_CHECK(t, gb_is_cgb_early(b->gb));
+    b->gb->model = GB_MODEL_CGB_0;
+    GBT_CHECK(t, gb_is_cgb_early(b->gb));
+    b->gb->model = GB_MODEL_CGB_D;
+    GBT_CHECK(t, !gb_is_cgb_early(b->gb));
+    b->gb->model = GB_MODEL_CGB_E;
+    GBT_CHECK(t, !gb_is_cgb_early(b->gb));
+    b->gb->model = GB_MODEL_DMG_B;
+    GBT_CHECK(t, !gb_is_cgb_early(b->gb));
+    b->gb->model = GB_MODEL_CGB_C;
     bench_free(b);
     b = bench_new(GB_MODEL_CGB_E, 0xC0u); /* CGB only */
     GBT_CHECK(t, gb_is_cgb(b->gb) && gb_cgb_mode(b->gb));
@@ -636,6 +655,61 @@ static void test_oam_tail_d(gbt_ctx *t)
     bench_free(b);
 }
 
+/* $FEA0-$FEFF on the CGB-C's family: the same RAM, with address bits 3
+ * and 4 ignored, so the 96 bytes hold 24 (GB_read_oam, write_oam,
+ * memory.c:520-524, :1343-1348; docs/research/phase-15.md, step 17). */
+static void test_oam_tail_c(gbt_ctx *t)
+{
+    bench *b = bench_new(GB_MODEL_CGB_C, 0x80u);
+    uint8_t before[sizeof b->gb->oam];
+    unsigned i;
+
+    memcpy(before, b->gb->oam, sizeof before);
+    for (i = 0xA0u; i < 0x100u; i++)
+        wr(b, (uint16_t)(0xFE00u + i), (uint8_t)i);
+    for (i = 0xA0u; i < 0x100u; i++) {
+        uint8_t last = (uint8_t)((i & ~0x18u) | 0x18u); /* written last */
+
+        GBT_CHECK(t, rd(b, (uint16_t)(0xFE00u + i)) == last);
+    }
+    wr(b, 0xFEA1u, 0x5Cu);
+    GBT_CHECK(t, rd(b, 0xFEB9u) == 0x5Cu && rd(b, 0xFEA9u) == 0x5Cu);
+    GBT_CHECK(t, rd(b, 0xFEC1u) == 0xD9u);
+    GBT_CHECK(t, memcmp(before, b->gb->oam, sizeof before) == 0);
+    bench_free(b);
+}
+
+/* The same RAM written by the CPU, which takes OAM's write path
+ * (SameBoy write_high_memory(), memory.c:1374-1388, write_oam()): the
+ * D and the C keep a byte a program stores, the E does not. */
+static void test_oam_tail_cpu_write(gbt_ctx *t)
+{
+    /* LD A,$5A; LD ($FEA0),A; LD ($FEC1),A; LD A,$A5; LD ($FEB9),A;
+     * JR -2 */
+    static const uint8_t code[] = {0x3E, 0x5A, 0xEA, 0xA0, 0xFE,
+                                   0xEA, 0xC1, 0xFE, 0x3E, 0xA5,
+                                   0xEA, 0xB9, 0xFE, 0x18, 0xFE};
+    static const gb_model models[] = {GB_MODEL_CGB_D, GB_MODEL_CGB_C,
+                                      GB_MODEL_CGB_E};
+    size_t m, i;
+
+    for (m = 0; m < GBT_COUNT(models); m++) {
+        bench *b = bench_new(models[m], 0x80u);
+        const uint8_t *ram = b->gb->cgb.fea0;
+        int e = models[m] == GB_MODEL_CGB_E, c = models[m] == GB_MODEL_CGB_C;
+
+        wr(b, 0xFF40u, 0x00u); /* LCD off: no lock */
+        memset(b->gb->cgb.fea0, 0x11, sizeof b->gb->cgb.fea0);
+        memcpy(b->rom + 0x0100u, code, sizeof code);
+        for (i = 0; i < 8u; i++)
+            (void)gb_step(b->gb);
+        GBT_CHECK(t, ram[0x00] == (e ? 0x11u : 0x5Au));
+        GBT_CHECK(t, ram[c ? 0x21 : 0x51] == (e ? 0x11u : 0x5Au));
+        GBT_CHECK(t, ram[c ? 0x01 : 0x19] == (e ? 0x11u : 0xA5u));
+        bench_free(b);
+    }
+}
+
 /* No OAM corruption bug on a CGB (M1; SameBoy GB_trigger_oam_bug() and
  * GB_trigger_oam_bug_read() return on GB_is_cgb(), memory.c:95, :198):
  * a frame of INC HL and DEC HL with HL at $FE00, and of reads and writes
@@ -685,7 +759,9 @@ int main(void)
         {"flag_84", test_flag_84},
         {"state_mode", test_state_mode},
         {"oam_tail", test_oam_tail},
+        {"oam_tail_c", test_oam_tail_c},
         {"oam_tail_d", test_oam_tail_d},
+        {"oam_tail_cpu_write", test_oam_tail_cpu_write},
         {"no_oam_bug", test_no_oam_bug},
     };
 

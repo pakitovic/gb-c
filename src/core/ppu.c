@@ -128,6 +128,15 @@ _Static_assert(DOT_FIRST_FIFO + 167u + 7u + 8u + 10u * 11u + 1u < DOT_NEXT_OAM,
 #define IF_VBLANK 0x01u
 #define IF_STAT   0x02u
 
+/* The CGB-D and E, where SameBoy tests `model > GB_MODEL_CGB_C`: the
+ * CGB-C and older keep the DMG's variant of each case this guards
+ * (docs/research/phase-15.md, "CGB-0 to C (<= C) against D and later",
+ * step 17). */
+static int cgb_de(const gb_core_t *gb)
+{
+    return gb_is_cgb(gb) && !gb_is_cgb_early(gb);
+}
+
 /* gb_ppu.irq_mode: the mode the STAT interrupt logic sees, SameBoy's
  * mode_for_interrupt; NONE in modes 3 and during most of mode 2. */
 #define PPU_IRQ_MODE0 0u
@@ -158,7 +167,10 @@ static void stat_update(gb_core_t *gb)
         return;
     if (p->ly_cmp_valid)
         p->lyc_line = (uint8_t)(p->ly_cmp == p->lyc);
-    if (p->ly_cmp_valid || !gb_is_cgb(gb))
+    /* While the comparator sees no line a CGB-D and E, and any CGB in
+     * double speed, keep bit 2; the DMG and the CGB-C's family clear it
+     * (display.c:532). */
+    if (p->ly_cmp_valid || !(cgb_de(gb) || gb->cgb.double_speed))
         p->lyc_flag = (uint8_t)(p->ly_cmp_valid && p->lyc_line);
     line =
         (uint8_t)(((p->stat & STAT_LYC) && p->lyc_line)
@@ -383,9 +395,10 @@ static uint8_t vram_read(gb_core_t *gb, unsigned off)
  * with bit 12 set reads the fetcher's last map entry; one without, the
  * fetcher's last tile data address, unless that has bit 12 set, when the
  * CGB-E reads the bus's last byte and then latches the new one, where
- * the CGB-D reads it and latches nothing (:324-329). The CGB-C's family
- * reads $00 in the first case (steps 17 and 18's model check;
- * docs/research/phase-15.md, M3, steps 9 and 16); double speed reads as usual
+ * the CGB-D and older read it and latch nothing (:324-329). The CGB-C's
+ * family reads $00 in the first case when the fetcher's last tile data
+ * address has bit 12 clear (:318-320; docs/research/phase-15.md, M3,
+ * steps 9, 16 and 17); double speed reads as usual
  * (:316; step 13, where an OAM DMA from VRAM that reads on that dot shows it,
  * sameboy_frames_ dma-ppu-vram-ds); SameBoy's DMG case (:311-314) is not built.
  */
@@ -398,6 +411,8 @@ uint8_t gb_ppu_vram_bus_read(gb_core_t *gb, uint16_t addr)
     if (gb_is_cgb(gb) && !gb->cgb.double_speed && p->mode == 0u
         && p->hblank_dot != 0u && p->dot == p->hblank_dot) {
         if (off & 0x1000u) {
+            if (gb_is_cgb_early(gb) && !(p->data_addr & 0x1000u))
+                return 0x00u;
             off = p->index_addr & 0x1FFFu;
         } else if (p->data_addr & 0x1000u) {
             uint8_t last = p->vram_bus;
@@ -550,15 +565,15 @@ static unsigned fetch_y(const gb_ppu *p)
  * (:974-976). The bank is added as the byte is read (tile_bank). A
  * CGB-D and E keep the row read with the tile's index (fetch_row); the
  * CGB-C's family reads it again like a DMG (`model > GB_MODEL_CGB_C`,
- * :945-948), which step 17 gives a model check: gb_is_cgb() here gives
- * the E's to every CGB. */
+ * :945-948; Pan Docs, "Scrolling": "All models before the CGB-D read the
+ * Y coordinate once for each bitplane"). */
 static uint16_t tile_row_addr(const gb_core_t *gb)
 {
     const gb_ppu *p = &gb->ppu;
     unsigned base = (p->lcdc & LCDC_TILES_8000)
                         ? p->fetch_tile * 16u
                         : 0x800u + (p->fetch_tile ^ 0x80u) * 16u;
-    unsigned row = (gb_is_cgb(gb) ? p->fetch_row : fetch_y(p)) & 7u;
+    unsigned row = (cgb_de(gb) ? p->fetch_row : fetch_y(p)) & 7u;
 
     if (p->fetch_attr & ATTR_Y_FLIP)
         row ^= 7u;
@@ -1851,12 +1866,16 @@ static void vblank_event(gb_core_t *gb)
     case DOT_153_LY_0:
         /* Line 153: LY reads 0 while the comparator sees 153 for two
          * dots, then nothing, then 0 (Pan Docs, "Line 153";
-         * display.c:2214-2238). */
-        p->ly = 0u;
+         * display.c:2214-2238). The CGB-C's family takes these dots too,
+         * but in double speed LY reads 153 until dot 8 and the comparator
+         * keeps 153 (:2222-2232); the D and E see 153 from dot 4
+         * (cgb_last_line_events). */
+        if (!gb->cgb.double_speed)
+            p->ly = 0u;
         compare_ly(gb, p->line, 1u);
         break;
     case DOT_153_CMP_GAP:
-        if (gb_is_cgb(gb)) {
+        if (cgb_de(gb) || gb->cgb.double_speed) {
             p->ly = 0u;
             stat_update(gb);
         } else {
@@ -1941,7 +1960,7 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
                                                && p->obj_step == PPU_OBJ_NONE);
             continue;
         }
-        target = next_event(p, gb_is_cgb(gb));
+        target = next_event(p, cgb_de(gb));
         unsigned step = target - p->dot;
 
         if (step > clocks)
@@ -1998,7 +2017,8 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
  * In double speed three of those go back (step 12): OAM writes lock 2
  * dots into the line (:1767-1770), the first line's mode 3 locks VRAM
  * from its start (:1698-1699), and every lock outlasts mode 3 by a dot,
- * as STAT's mode does (:2090-2097; stat_mode()). */
+ * as STAT's mode does (:2090-2097; stat_mode()); there the CGB-C's
+ * family leaves OAM reads free on the dot LY changes (:1775; step 17). */
 #define LOCK_ALL                                                               \
     (GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE | GB_LOCK_VRAM_READ                  \
      | GB_LOCK_VRAM_WRITE)
@@ -2011,7 +2031,7 @@ unsigned gb_ppu_locks(const gb_core_t *gb)
     if (!(p->lcdc & LCDC_ON))
         return 0u;
     if (p->drawing == 2u)
-        return ds ? LOCK_ALL : cgb ? GB_LOCK_OAM_READ : 0u;
+        return ds ? LOCK_ALL : cgb_de(gb) ? GB_LOCK_OAM_READ : 0u;
     if (p->first_line && p->mode != 3u)
         return p->dot >= DOT_FIRST_OAM_W && p->dot < DOT_FIRST_MODE3
                    ? GB_LOCK_OAM_WRITE
@@ -2025,7 +2045,9 @@ unsigned gb_ppu_locks(const gb_core_t *gb)
                    ? GB_LOCK_OAM_READ | GB_LOCK_OAM_WRITE
                    : GB_LOCK_OAM_READ | GB_LOCK_VRAM_READ;
     if (p->line < VISIBLE_LINES && p->dot <= DOT_LY && !p->first_line)
-        return (p->dot == DOT_LY ? GB_LOCK_OAM_READ : 0u)
+        return (p->dot == DOT_LY && !(ds && gb_is_cgb_early(gb))
+                    ? GB_LOCK_OAM_READ
+                    : 0u)
                | (cgb && (!ds || p->dot >= 2u) ? GB_LOCK_OAM_WRITE : 0u);
     return 0u;
 }

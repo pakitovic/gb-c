@@ -50,8 +50,9 @@
  * as LCDC's earlier write, whose OR covers the BG enable bit only.
  * A single-speed CGB has a map of its own (cgb_conflict_map, sm83_cpu.c:
  * 31-42; docs/research/phase-15.md, M9): its palettes land whole 2 clocks
- * before the M-cycle on the CGB-D and E (GB_CONFLICT_PALETTE_CGB, :205-216),
- * LCDC, SCX and SCY as it starts, and WX a clock in.
+ * before the M-cycle on the CGB-D and E and 1 clock before it on the
+ * CGB-C's family (GB_CONFLICT_PALETTE_CGB, :205-216; step 17), LCDC, SCX
+ * and SCY as it starts, and WX a clock in.
  * So has a CGB in double speed (cgb_double_conflict_map, :44-54; step
  * 13), where an M-cycle is 2 dots: SCX lands 2 T-cycles before the
  * M-cycle, a dot, and LCDC in two steps, all but bits 0 and 7 there and
@@ -96,8 +97,10 @@ static unsigned lands_early(const gb_core_t *gb, uint16_t addr)
 {
     if (gb_is_cgb(gb) && gb->cgb.double_speed)
         return addr == 0xFF40u || addr == 0xFF43u ? 2u : 0u;
-    if (gb_is_cgb(gb)) /* the D and E; 1 on the C's family, step 17's */
-        return addr >= 0xFF47u && addr <= 0xFF49u ? 2u : 0u;
+    if (gb_is_cgb(gb)) /* 2 on the D and E, 1 on the C's family */
+        return addr >= 0xFF47u && addr <= 0xFF49u
+                   ? (gb_is_cgb_early(gb) ? 1u : 2u)
+                   : 0u;
     switch (addr) {
     case 0xFF40u:
         return 2u; /* LCDC: its first step; the rest 1 */

@@ -17,16 +17,24 @@ int gb_is_cgb_e(const gb_core_t *gb)
     return gb->model == GB_MODEL_CGB_E;
 }
 
-/* $FEA0-$FEFF on the CGB-D: 96 bytes of RAM, where an address from $FEC0
- * on reaches the byte of its low nibble at $FEFx (GB_read_oam,
- * write_oam, memory.c:513-517, :1340-1345; Pan Docs, "FEA0-FEFF range":
- * "masked with a revision-specific value"). Every other model keeps none
- * here (bus.c, read_oam). low is $A0-$FF. */
+int gb_is_cgb_early(const gb_core_t *gb)
+{
+    return gb->model >= GB_MODEL_CGB_C && gb->model <= GB_MODEL_CGB_0;
+}
+
+/* $FEA0-$FEFF on the CGB-D and older: 96 bytes of RAM, where on the D an
+ * address from $FEC0 on reaches the byte of its low nibble at $FEFx and
+ * on the C and older address bits 3 and 4 are ignored (GB_read_oam,
+ * write_oam, memory.c:513-524, :1337-1348; Pan Docs, "FEA0-FEFF range":
+ * "masked with a revision-specific value"). The CGB-E keeps none (bus.c,
+ * read_oam). low is $A0-$FF. */
 int gb_cgb_fea0(const gb_core_t *gb, uint8_t low)
 {
-    if (gb->model != GB_MODEL_CGB_D)
-        return -1;
-    return (int)(low >= 0xC0u ? low | 0xF0u : low) - 0xA0;
+    if (gb->model == GB_MODEL_CGB_D)
+        return (int)(low >= 0xC0u ? low | 0xF0u : low) - 0xA0;
+    if (gb_is_cgb_early(gb))
+        return (int)(low & ~0x18u) - 0xA0;
+    return -1;
 }
 
 int gb_cgb_mode(const gb_core_t *gb)

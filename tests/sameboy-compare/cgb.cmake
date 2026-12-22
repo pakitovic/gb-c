@@ -750,3 +750,211 @@ foreach(entry IN ITEMS "apu-noise:5925, frame 188"
       PASS_REGULAR_EXPRESSION "^audio differs at change ${first}")
   endif()
 endforeach()
+
+# Step 17: the CGB-C against SameBoy's GB_MODEL_CGB_C (docs/research/
+# phase-15.md, "Step 17 as built"), from cgb_boot.bin, as the D. Every
+# comparison of the E was run once on the C as well (the dossier records
+# the result); these are the D's, which hold the boot ROM, the handoff and
+# the APU, and those that read what the C does apart from the D:
+#
+#   - the post-boot dumps, the D's but for the palette memories its
+#     power-on draws leave, and the power-on RAM, whose early-family
+#     pattern leaves some bytes at $00;
+#   - SameSuite's channel_1_freq_change_timing-cgb0BC, whose PCM12 reads
+#     go through the early family's mask, traced from $0000 to its end;
+#   - AGE's six ROMs the C fails as SameBoy's C does (tests/roms), each
+#     traced from $0000 to its end, and Mealybug's hdma_timing-C;
+#   - Mealybug's four _cgb_c pictures that fail: the two SameBoy's C
+#     misses too, held to it frame by frame, and the two of LCDC.4's byte
+#     (step 13's one rule), held to their first differing frame;
+#   - objects-lcdc4 and ds-objects-lcdc4, held to the E's difference.
+set(gb_sc_cgbc_args --model cgb-c --boot-rom "${gb_sc_cgbd_boot_rom}")
+
+gb_sc_cgb_test(cgb-c sameboy_power_on_ram "1/1 cases passed"
+  test_power_on_ram "${gb_sc_cgbd_boot_rom}" cgb-c)
+foreach(mode dmg cgb)
+  if(mode STREQUAL "dmg")
+    set(kind checksum-zero)
+  else()
+    set(kind cgb)
+  endif()
+  gb_sc_cgb_test(cgb-c sameboy_post_boot_cgbc_${mode} "identical to"
+    "${CMAKE_COMMAND}" "-DTOOL=$<TARGET_FILE:sameboy-compare>"
+    -DSB_MODEL=cgb-c "-DBOOT_ROM=${gb_sc_cgbd_boot_rom}" -DKIND=${kind}
+    "-DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/post-boot-cgbc-${mode}.txt"
+    "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/post-boot-cgbc-${mode}.txt"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/check_dump.cmake")
+  if(NOT gb_sc_cgb_missing)
+    set_tests_properties(sameboy_post_boot_cgbc_${mode}@cgb-c PROPERTIES
+      SKIP_REGULAR_EXPRESSION "skipped")
+  endif()
+endforeach()
+foreach(kind checksum-zero checksum-nonzero cgb)
+  gb_sc_cgb_test(cgb-c sameboy_compare_cgb-c_boot_rom_${kind}
+    "^no divergence in 2300000 instructions"
+    sameboy-compare compare --synthetic ${kind} --from 0000
+    --max-instructions 2300000 ${gb_sc_cgbc_args})
+endforeach()
+foreach(code 00 33zz 3302 3310)
+  foreach(suffix "" -cgb)
+    gb_sc_cgb_test(cgb-c sameboy_compare_licensee-${code}${suffix}
+      "^no divergence in 1500 instructions"
+      sameboy-compare compare --synthetic licensee-${code}${suffix}
+      --max-instructions 1500 ${gb_sc_cgbc_args})
+  endforeach()
+endforeach()
+gb_sc_cgb_test(cgb-c sameboy_compare_cpu_instrs
+  "^no divergence in 100000000 instructions"
+  sameboy-compare compare
+  --rom "${gb_sc_roms_dir}/blargg/cpu_instrs/cpu_instrs.gb"
+  --max-instructions 100000000 ${gb_sc_cgbc_args})
+foreach(rom cgb-acid2/cgb-acid2.gbc dmg-acid2/dmg-acid2.gb)
+  get_filename_component(name "${rom}" NAME_WE)
+  gb_sc_cgb_test(cgb-c sameboy_frames_${name}
+    "^no difference in 450 frames"
+    sameboy-compare frames --rom "${gb_sc_roms_dir}/${rom}" --frames 450
+    ${gb_sc_cgbc_args})
+endforeach()
+foreach(entry IN ITEMS "01-registers|250" "02-len ctr|800" "03-trigger|1200"
+    "04-sweep|300" "05-sweep details|300" "06-overflow on trigger|250"
+    "07-len sweep period sync|250" "08-len ctr during power|350"
+    "09-wave read while on|250" "10-wave trigger while on|450"
+    "11-regs after power|250" "12-wave|250")
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 frames)
+  string(REGEX MATCH "^[0-9]+" number "${rom}")
+  gb_sc_cgb_test(cgb-c sameboy_audio_blargg_cgb_sound_${number}
+    "^no difference in ${frames} frames"
+    sameboy-compare audio --rom "${gb_sc_cgb_sound_dir}/${rom}.gb"
+    --frames ${frames} ${gb_sc_cgbc_args})
+endforeach()
+# Phase 8's synthetic ROMs in each speed and after a round trip, and the
+# DIV writes around the frame sequencer's event, as on the E: in double
+# speed they reach the early family's CH4 countdowns, CH1's sweep and
+# start delay, and its envelopes, which step on the event itself.
+foreach(entry IN ITEMS apu-pulse:780 apu-wave:450 apu-noise:700 apu-mix:360
+    apu-div:380)
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 frames)
+  foreach(speed IN ITEMS "" -ds -rt)
+    set(n ${frames})
+    if(rom STREQUAL "apu-div" AND speed STREQUAL "-ds")
+      set(n 300)
+    endif()
+    gb_sc_cgb_test(cgb-c sameboy_audio_${rom}${speed}
+      "^no difference in ${n} frames"
+      sameboy-compare audio --synthetic ${rom}${speed} --frames ${n}
+      ${gb_sc_cgbc_args})
+  endforeach()
+endforeach()
+foreach(entry IN ITEMS
+    "same-suite/apu/channel_1/channel_1_freq_change_timing-cgb0BC|1182488"
+    "age-test-roms/lcd-align-ly/lcd-align-ly-cgbBC|2444100"
+    "age-test-roms/speed-switch/spsw-ch2-lc-delay-cgbBCE|1373540"
+    "age-test-roms/speed-switch/caution/spsw-interrupts-cgbBC|1201238"
+    "age-test-roms/speed-switch/spsw-tima-cgbBC|1209917"
+    "age-test-roms/stat-mode/stat-mode-dmgC-cgbBC|2220772"
+    "age-test-roms/stat-mode/stat-mode-ncmBC|2221416"
+    "mealybug-tearoom-tests/dma/hdma_timing-C|3000000")
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 entries)
+  get_filename_component(name "${rom}" NAME)
+  gb_sc_cgb_test(cgb-c sameboy_compare_${name}
+    "^no divergence in ${entries} instructions"
+    sameboy-compare compare --rom "${gb_sc_roms_dir}/${rom}.gb" --from 0000
+    --max-instructions 3000000 ${gb_sc_cgbc_args})
+endforeach()
+foreach(rom m3_lcdc_obj_size_change_scx m3_wx_4_change_sprites)
+  gb_sc_cgb_test(cgb-c sameboy_frames_mealybug_${rom}
+    "^no difference in 600 frames"
+    sameboy-compare frames
+    --rom "${gb_sc_roms_dir}/mealybug-tearoom-tests/ppu/${rom}.gb"
+    --frames 600 ${gb_sc_cgbc_args})
+endforeach()
+foreach(entry IN ITEMS
+    "m3_lcdc_tile_sel_change2| 24: 12 pixels differ, the first at column 17: SameBoy \\$6180, gb-c \\$0000"
+    "m3_lcdc_tile_sel_win_change2| 40: 13 pixels differ, the first at column 16: SameBoy \\$7FFF, gb-c \\$1BEF")
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 first)
+  gb_sc_cgb_test(cgb-c sameboy_frames_mealybug_${rom}
+    "^frame 192 differs\n${first}\n"
+    sameboy-compare frames
+    --rom "${gb_sc_roms_dir}/mealybug-tearoom-tests/ppu/${rom}.gb"
+    --frames 600 ${gb_sc_cgbc_args})
+endforeach()
+gb_sc_cgb_test(cgb-c sameboy_frames_objects-lcdc4
+  "^frame 191 differs\n 72: 2 pixels differ, the first at column 59: SameBoy \\$1BEF, gb-c \\$0000\n(.|\n)*\n1218 of 1700 frames differ, 14698 pixels in all"
+  sameboy-compare frames --synthetic objects-lcdc4 --frames 1700
+  --every-frame ${gb_sc_cgbc_args})
+gb_sc_cgb_test(cgb-c sameboy_frames_ds-objects-lcdc4
+  "^frame 191 differs\n108: 4 pixels differ, the first at column 32: SameBoy \\$77BF, gb-c \\$184A\n(.|\n)*\n322 of 1700 frames differ, 2487 pixels in all"
+  sameboy-compare frames --synthetic ds-objects-lcdc4 --frames 1700
+  --every-frame ${gb_sc_cgbc_args})
+# The noise ROMs in double speed start CH4 where H7 acts (docs/HACKS.md),
+# which every CGB takes: built without GB_HACKS each must report the
+# first difference measured without it, the E's. H3 and H8, the E's and
+# the D's NR43 maps, do not reach the C, whose NR43 write is the DMG's.
+foreach(entry IN ITEMS "ds:3031, frame 186" "rt:3039, frame 188")
+  string(REGEX REPLACE ":.*" "" speed "${entry}")
+  string(REGEX REPLACE "^[^:]*:" "" first "${entry}")
+  set_property(TEST sameboy_audio_apu-noise-${speed}@cgb-c APPEND PROPERTY
+    LABELS needs-hack)
+  if(NOT GB_HACKS AND NOT gb_sc_cgb_missing)
+    set_tests_properties(sameboy_audio_apu-noise-${speed}@cgb-c PROPERTIES
+      PASS_REGULAR_EXPRESSION "^audio differs at change ${first}")
+  endif()
+endforeach()
+
+# CH1's sweep and the NRx4 writes beside a duty step, on each CGB
+# (apu_rom.h, apu-sweep and apu-nrx4; docs/research/phase-15.md, "Step
+# 17 as built"). After a round trip SameBoy stamps
+# CH1's stop by the sweep one sample, 2 clocks, later, which no read of
+# NR52 sees: that ROM is compared by trace, not by audio.
+foreach(model e d c)
+  if(model STREQUAL "e")
+    set(args ${gb_sc_cgb_args})
+  elseif(model STREQUAL "d")
+    set(args ${gb_sc_cgbd_args})
+  else()
+    set(args ${gb_sc_cgbc_args})
+  endif()
+  foreach(speed IN ITEMS "" -ds)
+    gb_sc_cgb_test(cgb-${model} sameboy_audio_apu-sweep${speed}
+      "^no difference in 570 frames"
+      sameboy-compare audio --synthetic apu-sweep${speed} --frames 570
+      ${args})
+  endforeach()
+  gb_sc_cgb_test(cgb-${model} sameboy_compare_apu-sweep-rt
+    "^no divergence in 4000000 instructions"
+    sameboy-compare compare --synthetic apu-sweep-rt --from 0000
+    --max-instructions 4000000 ${args})
+  # The NRx4 ROMs, which H6 answers (docs/HACKS.md); without GB_HACKS,
+  # each at the first difference measured without it, but the C's after
+  # a round trip, whose writes never meet the C's odd countdown.
+  set(entries ":3032, frame 186" "-ds:3058, frame 189"
+    "-rt:3039, frame 189")
+  if(model STREQUAL "c")
+    set(entries ":3033, frame 186" "-ds:3058, frame 189" "-rt:")
+  endif()
+  foreach(entry IN LISTS entries)
+    string(REGEX REPLACE ":.*" "" speed "${entry}")
+    string(REGEX REPLACE "^[^:]*:" "" first "${entry}")
+    gb_sc_cgb_test(cgb-${model} sameboy_audio_apu-nrx4${speed}
+      "^no difference in 300 frames"
+      sameboy-compare audio --synthetic apu-nrx4${speed} --frames 300
+      ${args})
+    if(first STREQUAL "")
+      continue()
+    endif()
+    set_property(TEST sameboy_audio_apu-nrx4${speed}@cgb-${model}
+      APPEND PROPERTY LABELS needs-hack)
+    if(NOT GB_HACKS AND NOT gb_sc_cgb_missing)
+      set_tests_properties(sameboy_audio_apu-nrx4${speed}@cgb-${model}
+        PROPERTIES PASS_REGULAR_EXPRESSION "^audio differs at change ${first}")
+    endif()
+  endforeach()
+endforeach()

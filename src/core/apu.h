@@ -126,6 +126,11 @@ typedef struct gb_apu {
     /* The level each channel's DAC was last fed, held while the DAC is
      * off (SameBoy's samples[], update_sample_internal()). */
     uint8_t samples[4];
+    /* PCM12's and PCM34's bits a CGB-C or older reads as 0 for a channel
+     * that steps from 0 on the read's own cycle (SameBoy's pcm_mask[]),
+     * set again by every run: no state, as no step ends between the run
+     * and the read. */
+    uint8_t pcm_mask[2];
     /* What gb_callbacks.audio last reported, by gb_audio_what (D13). */
     uint8_t reported[GB_AUDIO_WHAT_COUNT];
 } gb_apu;

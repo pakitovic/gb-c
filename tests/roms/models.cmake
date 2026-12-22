@@ -67,8 +67,9 @@
 # CGB-E, the sixteenth to the eighteenth for the others. The third step
 # landed the CGB-E, whose tests that wait for a later step are named in
 # pending.cmake. The sixteenth landed the CGB-D, none of whose tests waits:
-# the four it fails as SameBoy's D does are EXPECT fail in cgb.cmake.
-set(GB_ROM_PENDING_MODELS cgb-0 cgb-b cgb-c)
+# the four it fails as SameBoy's D does are EXPECT fail in cgb.cmake. The
+# seventeenth landed the CGB-C.
+set(GB_ROM_PENDING_MODELS cgb-0 cgb-b)
 
 # GB_ROM_MODEL_HELD_OUT: the <name>@<model> registrations that are
 # held-out instead of gate (phase-12.md, D24), disabled until the phase
@@ -96,9 +97,12 @@ set(GB_ROM_MODEL_HELD_OUT
 # arguments. D24's two held-out tests of the DMG-0 run from its boot ROM,
 # which their DMG-B registrations do not run: dmg-acid2 (acid.cmake) and
 # Mooneye's intr_2_mode0_timing_sprites (mooneye.cmake). AGE's two OAM
-# tests fail on the DMG-C and keep an EXPECT fail there (D18; age.cmake).
+# tests fail on the DMG-C and keep an EXPECT fail there (D18; age.cmake),
+# and its stat-mode-dmgC-cgbBC on the CGB-C, as SameBoy's C does
+# (phase-15.md, "Step 17 as built").
 set(GB_ROM_MODEL_OWN
   dmg-acid2@dmg-0
   mooneye-acceptance-ppu-intr-2-mode0-timing-sprites@dmg-0
   age-oam-read-dmgc-cgbbc@dmg-c
-  age-oam-write-dmgc@dmg-c)
+  age-oam-write-dmgc@dmg-c
+  age-stat-mode-dmgc-cgbbc@cgb-c)

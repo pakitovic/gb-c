@@ -308,11 +308,42 @@ static void test_noise_start_counter(gbt_ctx *t)
     bench_free(b);
 }
 
-/* H6 (docs/HACKS.md): on the CGB-D and E an NR14 or NR24 write with no
- * trigger that takes a playing channel's period from $7xx to below $700
- * within an APU cycle of a duty step, with a step since the trigger,
- * puts the duty position back one (SameBoy, 1913-1929). Without
- * GB_HACKS no write moves the position. */
+/* While the sweep is busy SameBoy runs the APU at every advance (898),
+ * an M-cycle: 1 APU cycle in double speed. So a run of 2 lets the
+ * trigger's hold end on its first cycle and the calculation, which lands
+ * on the second, take CH1's period (642-656); in single speed both come
+ * in one step, and the hold still covers the calculation. */
+static void test_sweep_steps(gbt_ctx *t)
+{
+    unsigned ds;
+
+    for (ds = 0; ds < 2u; ds++) {
+        bench *b = bench_new(GB_MODEL_CGB_E, 1u);
+        gb_apu *apu = &b->gb->apu;
+
+        b->gb->cgb.double_speed = (uint8_t)ds;
+        wr(b, NR10, 0x11u);
+        wr(b, NR12, 0xF0u);
+        wr(b, NR13, 0x23u);
+        wr(b, NR14, 0x81u);
+        apu->lf_div = 0u;
+        apu->sweep_reload = 0u;
+        apu->sweep_calc = 1u;
+        apu->restart_hold = 1u;
+        apu->sweep_shadow = 0u;
+        apu->cycles = 2u;
+        gb_apu_run(b->gb);
+        GBT_CHECK(t, apu->sweep_calc == 0u && apu->restart_hold == 0u);
+        GBT_CHECK(t, apu->sweep_shadow == (ds ? 0x123u : 0u));
+        bench_free(b);
+    }
+}
+
+/* H6 (docs/HACKS.md): on the CGB-D and E, and on the CGB-C with an odd
+ * countdown (1922), an NR14 or NR24 write with no trigger that takes a playing
+ * channel's period from $7xx to below $700 within an APU cycle of a duty step,
+ * with a step since the trigger, puts the duty position back one (SameBoy,
+ * 1913-1929). Without GB_HACKS no write moves the position. */
 static void test_nrx4_step_back(gbt_ctx *t)
 {
     static const struct {
@@ -327,6 +358,8 @@ static void test_nrx4_step_back(gbt_ctx *t)
         {GB_MODEL_CGB_E, 0u, 0x87u, 0x00u, 0u, 7u, 0u},     /* no step yet */
         {GB_MODEL_CGB_E, 1u, 0x87u, 0x07u, 0u, 7u, 0u},     /* still $7xx */
         {GB_MODEL_CGB_E, 1u, 0x86u, 0x00u, 0u, 0x207u, 0u}, /* from $6xx */
+        {GB_MODEL_CGB_C, 1u, 0x87u, 0x00u, 0u, 7u, 1u},     /* the C, odd */
+        {GB_MODEL_CGB_C, 1u, 0x87u, 0x00u, 0u, 6u, 0u},     /* and even */
         {GB_MODEL_DMG_B, 1u, 0x87u, 0x00u, 0u, 7u, 0u},     /* a DMG */
     };
     unsigned i;
@@ -392,6 +425,7 @@ int main(void)
         {"nr10_on_the_odd_cycle", test_nr10_on_the_odd_cycle},
         {"noise_start_alignment", test_noise_start_alignment},
         {"noise_start_counter", test_noise_start_counter},
+        {"sweep_steps", test_sweep_steps},
         {"nrx4_step_back", test_nrx4_step_back},
         {"did_tick", test_did_tick},
     };

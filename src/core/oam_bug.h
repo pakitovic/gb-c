@@ -19,5 +19,9 @@ void gb_oam_bug_read(gb_core_t *gb);
  * lock: a read where only reads are locked, and a write that lands. */
 void gb_oam_bug_edge_read(gb_core_t *gb, uint16_t addr);
 void gb_oam_bug_edge_write(gb_core_t *gb, uint16_t addr, uint8_t value);
+/* A byte stored at $FE00 + low on a CGB (SameBoy write_oam(), memory.c:
+ * 1333-1361): OAM below $A0, past it the RAM of the CGB-D and older
+ * (cgb.c, gb_cgb_fea0), nothing on the CGB-E. */
+void gb_cgb_oam_store(gb_core_t *gb, uint8_t low, uint8_t value);
 
 #endif /* GB_CORE_OAM_BUG_H */
