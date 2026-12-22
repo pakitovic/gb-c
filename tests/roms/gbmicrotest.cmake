@@ -367,16 +367,19 @@ endforeach()
 #    poweron_oam ROMs at locked cycles expect $FF and pass. As AGE's two
 #    OAM tests (age.cmake; docs/research/phase-12.md, D18).
 #  - lyc1_int_if_edge_c: IF reads $E0 where the ROM expects $E2, the STAT
-#    request of LYC = 1; _a, _b and _d pass.
+#    request of LYC = 1; _a, _b and _d pass. Analysed on 2026-12-21: the
+#    console compares LY 2 dots after the mode 2 condition rises, where
+#    SameBoy's DMG-B compares 1 dot after; gb-c's DMG-C has the gap of 2
+#    and passes the four (below; docs/research/dmg-revisions.md, 10).
 #  - stat_write_glitch_l154_d: IF reads $E1 where the ROM expects $E0;
 #    _a, _b and _c pass. gb-cycle's report fails it too.
 #  - halt_op_dupe_delay: its result is $01 where the ROM expects $55;
 #    gb-cycle's report fails it too.
-# The last three are known failures only because SameBoy shares them:
-# their mechanism has not been analysed. Each is one step of a sweep whose
-# other steps pass, which points to a one-cycle edge of SameBoy's model, a
-# difference from the hardware and not bookkeeping. They wait for a
-# research of their own, outside the active phase.
+# The last three are known failures only because SameBoy shares them.
+# The mechanism of the last two has not been analysed: each is one step
+# of a sweep whose other steps pass, which points to a one-cycle edge of
+# SameBoy's model, a difference from the hardware and not bookkeeping.
+# They wait for a research of their own, outside the active phase.
 set(gb_gbmicrotest_known_fail
   halt_op_dupe_delay
   lyc1_int_if_edge_c
@@ -829,4 +832,30 @@ foreach(rom
     DETECTOR memory-byte STOP memory-result BUDGET_FRAMES ${budget}
     MEMORY ADDRESS 0xFF82 PASS 0x01 FAIL 0xFF
     ${expect})
+endforeach()
+
+# The STAT requests of LYC = 1 and of mode 2 swept a cycle at a time, on
+# the DMG-C as well: the console the suite was checked on (a DMG-CPU-08, B
+# or C) compares LY 2 dots after the mode 2 condition rises, as gb-c's
+# DMG-C does, where the DMG-B keeps SameBoy's gap of 1 and fails
+# lyc1_int_if_edge_c (above). oam_int_if_edge, which the gap does not
+# move, is the control: both sweeps clear IF the same way, so the IF
+# write's landing cancels out (docs/research/dmg-revisions.md, 10;
+# maintainer's decision, 2026-12-21). Registered apart, not with MODELS,
+# as Gambatte's DMG-C rows are (gambatte.cmake).
+foreach(rom
+  lyc1_int_if_edge_a
+  lyc1_int_if_edge_b
+  lyc1_int_if_edge_c
+  lyc1_int_if_edge_d
+  oam_int_if_edge_a
+  oam_int_if_edge_b
+  oam_int_if_edge_c
+  oam_int_if_edge_d)
+  string(REPLACE "_" "-" name "${rom}")
+  gb_rom_test(gbmicrotest-${name}@dmg-c PHASE 12 MODEL dmg-c
+    SOURCE game-boy-test-roms
+    ROM gbmicrotest/${rom}.gb
+    DETECTOR memory-byte STOP memory-result BUDGET_FRAMES 2
+    MEMORY ADDRESS 0xFF82 PASS 0x01 FAIL 0xFF)
 endforeach()
