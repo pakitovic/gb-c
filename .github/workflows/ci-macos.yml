@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
   # The same minute as ci.yml's nightly run.
   schedule:
-    - cron: '23 3 * * *'
+    - cron: '20 0 * * *'
 
 permissions:
   contents: read
