@@ -379,10 +379,13 @@ static unsigned held_line(gb_model model, unsigned copies, uint8_t y, uint8_t x)
  * docs/research/dmg-revisions.md, "The MGB's OAM DMA held by HALT").
  * Halted on byte 2, as the ROM is: ($21 | $12) & $FC = $30, on lines 32
  * to 39, and $44 | $12 = $56. On byte 3, the same word with byte 2
- * copied: ($12 | $22) & $FC = $30 and $44 | $22 = $66. Before the first
- * copy and after the last no word is being written, and nothing is
- * selected, as on the models that select nothing while halted, as
- * SameBoy does (display.c:621-629). */
+ * copied: ($12 | $22) & $FC = $30 and $44 | $22 = $66; that is the
+ * model's own reading, the bytes taken by their place in the word, which
+ * neither the ROM nor its picture shows. Before the first copy and after
+ * the last the MGB is left as it was, and selects nothing, as do the
+ * models that select nothing while halted, as SameBoy does
+ * (display.c:621-629). STOP mode has no case: there a DMG family's PPU
+ * does not run (ppu.c, gb_ppu_advance). */
 static void test_mgb_halt_holds_the_oam_bus(gbt_ctx *t)
 {
     GBT_CHECK(t, held_line(GB_MODEL_MGB, 2u, 0x30u, 0x56u) == 103u);

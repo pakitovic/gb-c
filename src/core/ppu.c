@@ -189,7 +189,8 @@ static uint8_t object_height(const gb_ppu *p)
  * formulas and its picture shows them; the mask is as observed. vibeEmu
  * models it so (mmu.rs, set_dma_halted, at ecee9df); SameBoy's MGB reads
  * the stored word (docs/research/dmg-revisions.md, "The MGB's OAM DMA
- * held by HALT"). STOP is not HALT here: nothing shows it on an MGB. */
+ * held by HALT"). Only HALT is asked: an MGB's PPU does not run in STOP
+ * mode (gb_ppu_advance). */
 static int dma_held(const gb_core_t *gb)
 {
     return gb->model == GB_MODEL_MGB && gb->cpu.halted && gb->dma.dest != 0u

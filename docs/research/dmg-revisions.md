@@ -266,8 +266,14 @@ A model difference, not a DMG revision one: the MGB alone has it.
   ends when the CPU wakes, as before. The word is the one SameBoy's
   `oam_read` already gives during a transfer (`Core/display.c:595-609`);
   the OR and the selection are new. Only a transfer between its first
-  copy and its last (`dest` 1 to `$9F`) is held, and `STOP` is left as it
-  was: the test shows neither case.
+  copy and its last (`dest` 1 to `$9F`) is held, since the test shows no
+  other case. `STOP` has none: a DMG family's PPU does not run in STOP
+  mode, so it reads no OAM there. The ROM halts on an even byte, byte
+  2, alone. Halted on an odd byte the model takes the bytes by their
+  place in the word, so the even one is the byte just copied; the
+  author's terms, "the byte that was supposed to be replaced" and "the
+  next byte", could be read otherwise there, and nothing shows which is
+  right: that case is the model's own, not verified on hardware.
 - **Source read:** vibeEmu (`crates/vibe-emu-core/src/mmu.rs`,
   `set_dma_halted`, and `ppu.rs`, `oam_read_for_ppu`, at `ecee9df`), which
   passes the test with this model; read as a source by the maintainer's
