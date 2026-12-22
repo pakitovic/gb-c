@@ -3359,7 +3359,7 @@ The second part of D21: `tests/roms/gambatte-cgb.cmake` registers the
 directories, on the CGB-C, from the post-boot state for 15 frames and in
 native builds only (D20's reason). The digits are read as colours, black
 on white. 2,806 pass and 348 are `EXPECT fail`. The figures here are
-after the fixes above; the pictures come apart.
+after the fixes above; the pictures come after.
 
 SameBoy's CGB-C fails 347 of the 348, and on each of them it shows the
 digits, or makes the sound or the silence, that gb-c does. They are
@@ -3413,6 +3413,41 @@ in either case (`testrunner.cpp`, `tileFromChar()`, `toupper`) and
 the stop `frame` an illegal opcode locks the CPU and the run goes on, as
 on hardware, where another detector ends with the verdict hang: the ten
 `undef_ops` ROMs show their result with the CPU locked.
+
+### Step 17, Gambatte: the pictures
+
+The last part of D21: the 198 ROMs with a picture of a CGB-CPU-04,
+`<ROM>_cgb04c.png`, in the same list. The runner judges a CGB on no other
+(`testrunner.cpp`, `main()`), so the plain `<ROM>.png` of the ROM
+report's other 25 CGB rows gives them no reference. The pictures' colours
+go through the runner's own formula, which mixes the channels, and which
+no two of the 32,768 colours share, so `COLOURS gambatte` undoes it
+exactly (`tools/gb-romtest/detect.h`). 195 pass and 3 are `EXPECT fail`.
+
+- **`SCY` written in double speed lands with `SCX`, a dot before its
+  M-cycle, on the CGB-C's family.** SameBoy's double-speed map moves `SCX`
+  only (`sm83_cpu.c:44-54`), and its CGB-C fails 15 pictures, `scy/`'s
+  `scy_during_m3_ds_*` and `_spx08_ds_*`, `_spx09_ds_*`, by 8 to 1,152
+  pixels, as gb-c did. With `SCY` a dot earlier the 15 pass and no other
+  ROM of the phase changes its verdict, on any CGB. The mechanism is
+  `SCX`'s: both are scroll registers that the fetcher reads, and
+  Gambatte's core lands both alike (`video.cpp:513-522`). It enters on the
+  model the pictures were taken on, and its family; no reference shows it
+  on a CGB-D or E, which stay as SameBoy (maintainer's decision,
+  2026-12-22). A difference from SameBoy of kind (b), towards the
+  hardware.
+- **Nine of `bgtiledata` pass on gb-c and fail on SameBoy's CGB-C:**
+  `LCDC.4`'s glitch byte, which the maintainer settled for AGE's pictures
+  in steps 7 and 13. A second hardware reference agrees with the decision,
+  on a CGB-C.
+- **Three pictures show a colour nobody wrote.** `scx_during_m3_spx2`,
+  its `_ds` and `scx_attrib_during_m3_spx2_ds` put an object on the
+  screen's first pixel, for 8 lines, and never write an object palette:
+  the picture holds `$4261`, what that console's palette RAM powered on
+  with, colour 2 of palette 0 in the dump Gambatte starts from
+  (`initstate.cpp`, `cgbObjpDump`). gb-c starts from SameBoy's (D9) and
+  fails by those 8 pixels alone, as SameBoy does. The rest of each
+  picture matches.
 
 ## Before step 18: what the CGB-0, A and B are, read again
 
@@ -3554,6 +3589,7 @@ models" above and the gate's line in `docs/ROADMAP.md`.
 | 2026-12-21 | SameBoy's CGB-D `NR43` maps enter behind `GB_HACKS` as H8 (maintainer; step 16, D18) |
 | 2026-12-22 | AGE's five `cgbBC` ROMs of the "odd mode" and `spsw-ch2-lc-delay-cgbBCE` are `EXPECT fail` on the CGB-C, each pinned to SameBoy's C with no divergence (maintainer; step 17) |
 | 2026-12-22 | H6, the `NRx4` step back, covers the CGB-C too, with SameBoy's condition of an odd countdown, behind `GB_HACKS` (maintainer; step 17) |
+| 2026-12-22 | `SCY` written in double speed lands a dot before its M-cycle, with `SCX`, on the CGB-C's family, as 15 of Gambatte's `cgb04c` pictures show; the CGB-D and E stay as SameBoy, which lands it as the M-cycle starts (maintainer; step 17) |
 
 ## Evidence
 
