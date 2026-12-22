@@ -3434,6 +3434,21 @@ gb_gambatte_cgb_family(undef_ops
   undef_op_fc_dmg08_cgb04c_out01.gbc
   undef_op_fd_dmg08_cgb04c_out01.gbc)
 
+# An illegal opcode ends every other run with the verdict hang: with
+# another detector, and with gambatte-hex under another stop condition.
+gb_rom_test(gambatte-cgb-undef-op-registers-hang PHASE 15 EXPECT hang
+  SOURCE game-boy-test-roms
+  ROM gambatte/undef_ops/undef_op_d3_dmg08_cgb04c_out01.gbc
+  MODEL cgb-c
+  DETECTOR mooneye-registers STOP frame BUDGET_FRAMES 15
+  LABELS gate model-cgb-c)
+gb_rom_test(gambatte-cgb-undef-op-ld-b-b-hang PHASE 15 EXPECT hang
+  SOURCE game-boy-test-roms
+  ROM gambatte/undef_ops/undef_op_d3_dmg08_cgb04c_out01.gbc
+  MODEL cgb-c
+  DETECTOR gambatte-hex HEX 01 STOP ld-b-b BUDGET_FRAMES 15
+  LABELS gate model-cgb-c)
+
 # --- vram_m3 (35, 2 fail) ----------------------------------------------------
 gb_gambatte_cgb_family(vram_m3
   10spritesprline_postread_1_dmg08_cgb04c_out3.gbc

@@ -552,8 +552,14 @@ static int parse_args(int argc, char **argv, options *run, options *second,
                 return error("--sound needs 0 or 1", val);
             c->sound = val[0] - '0';
         } else if (strcmp(opt, "--hex") == 0) {
-            if (!rt_hex_digits_valid(val))
-                return error("--hex needs 1 to 8 hexadecimal digits", val);
+            if (!rt_hex_digits_valid(val)) {
+                char what[64];
+
+                snprintf(what, sizeof what,
+                         "--hex needs 1 to %u hexadecimal digits",
+                         RT_HEX_MAX_DIGITS);
+                return error(what, val);
+            }
             c->hex = val;
         } else if (strcmp(opt, "--input") == 0) {
             if (!rt_script_add(&c->script, val))
