@@ -1409,3 +1409,22 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/link.cmake")
 
 # Phase 15: the CGB-E against SameBoy's (cgb.cmake).
 include("${CMAKE_CURRENT_SOURCE_DIR}/cgb.cmake")
+
+# The comparisons on Blargg's cpu_instrs are the longest by far: up to six
+# minutes under asan-ubsan on CI, where few others take two. CTest starts
+# tests in the order they are registered, so on a later model one started
+# among a job's last and ran on alone, with three of the four slots idle:
+# five minutes of the job that was cut at 60 (.github/workflows/ci.yml,
+# "By 2026-12-22"). Of the tests a parallel run holds, CTest starts those
+# with a higher COST first; the others keep their order.
+set(gb_sc_long_tests 0)
+get_property(gb_sc_registered DIRECTORY PROPERTY TESTS)
+foreach(test IN LISTS gb_sc_registered)
+  if(test MATCHES "^sameboy_compare_cpu_instrs(@|$)")
+    set_tests_properties(${test} PROPERTIES COST 1000)
+    math(EXPR gb_sc_long_tests "${gb_sc_long_tests} + 1")
+  endif()
+endforeach()
+if(gb_sc_long_tests EQUAL 0)
+  message(FATAL_ERROR "no comparison on cpu_instrs to start first")
+endif()
