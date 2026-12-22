@@ -332,7 +332,10 @@ encoding.
   `RELOADING`, so `IF` bit 2 is still set and cycle B still follows
   (`memory.c`, `GB_IO_TIMA` write). No gate or held-out test observes it:
   `tima_write_reloading` checks `TIMA` only, and gbmicrotest
-  `timer_tima_write_*` do not read `IF`. Pinned by `test_timer`. An
+  `timer_tima_write_*` do not read `IF`. Pinned by `test_timer`, and since
+  phase 15 observed on hardware by Gambatte's `tima/tc01_late_tima_irq_1`,
+  which gb-c passes on the CGB-C and SameBoy fails (`phase-15.md`, "Step
+  17, Gambatte: the results by family"). An
   increment inside cycle A, where the two encodings would also differ,
   cannot happen: the edge that overflows `TIMA` leaves the input low, and
   an overflow made by a write is reloaded at the end of that write's
