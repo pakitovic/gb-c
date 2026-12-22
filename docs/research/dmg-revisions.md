@@ -242,6 +242,62 @@ gb-c does today.
   difference, not a DMG revision one; listed here so it is not mistaken
   for one.
 
+## The MGB's OAM DMA held by HALT
+
+A model difference, not a DMG revision one: the MGB alone has it.
+
+- **Test:** Mooneye `madness/mgb_oam_dma_halt_sprites`, verified on an MGB
+  only, with a picture taken on one. It starts an OAM DMA, halts with no
+  interrupt enabled while the transfer writes OAM byte 2, and leaves the
+  PPU drawing. Its source says a DMG shows "a different sprite", a CGB
+  none and an AGB another one.
+- **What the MGB shows:** one object whose Y and tile are
+  `(old | new) & $FC` and whose X and attributes are `next | new`: `new` is
+  the byte the transfer brings (`$1A`), `old` the byte it replaces (`$30`)
+  and `next` the one after it (`$40`).
+- **How gb-c models it** (`src/core/ppu.c`, `dma_held`; maintainer's
+  decisions, 2026-12-21 and 2026-12-22): `HALT` stops the transfer's clock
+  inside a copy, so the word being written stays selected and the byte the
+  transfer brings stays on the OAM's lines with it. While it lasts, the
+  PPU's every OAM read gives that word, the even byte for Y and the tile,
+  the odd one for X and the attributes, each ORed with the byte brought,
+  and the even byte's two low bits read 0. The scan selects from what it
+  reads, as it does with no transfer. Nothing is written to OAM: the copy
+  ends when the CPU wakes, as before. The word is the one SameBoy's
+  `oam_read` already gives during a transfer (`Core/display.c:595-609`);
+  the OR and the selection are new. Only a transfer between its first
+  copy and its last (`dest` 1 to `$9F`) is held, and `STOP` is left as it
+  was: the test shows neither case.
+- **Source read:** vibeEmu (`crates/vibe-emu-core/src/mmu.rs`,
+  `set_dma_halted`, and `ppu.rs`, `oam_read_for_ppu`, at `ecee9df`), which
+  passes the test with this model; read as a source by the maintainer's
+  decision of 2026-12-21, never copied.
+- **Difference from SameBoy, kind (b):** SameBoy's MGB selects no object
+  while a halted CPU freezes a transfer (`Core/display.c:621-629`, "unit
+  specific" on a DMG) and fails the test; gb-c's did the same until this
+  change. The other models keep SameBoy's behaviour. The comparison
+  `sameboy_frames_mooneye_mgb_oam_dma_halt_sprites@mgb` is held to the
+  first frame that differs.
+- **What is not modelled, and why.** The test's source says the object
+  shows only when some OAM entry holds four bytes in the ranges
+  `$98`-`$9F`, `$00`-`$A7`, `$09`-`$9F` and `$00`-`$A7`, wherever it is in
+  OAM, and that with none "the data will have no effect". Its author gives
+  no mechanism, the picture has such an entry and so shows only that case,
+  and no test turns red without the condition. vibeEmu copies the four
+  ranges as a check of OAM's contents. gb-c leaves them out (maintainer's
+  decision, 2026-12-22): they would be a table of observed results (anti-hack
+  rule 2). So gb-c's MGB draws the object where, by the author's notes, an
+  MGB with no such entry draws none. One reading of the ranges, not
+  checked on hardware: with 8-line objects, `$98`-`$9F` are the Y values
+  that reach line 143, the last one drawn before the transfer starts in
+  the vertical blank, `$09`-`$9F` the Y values that reach any visible line,
+  and `$00`-`$A7` the X values on the screen. The mask `$FC` is as the
+  author observed it ("Why & $FC? I have no idea") and the picture shows
+  it: without it the object would be 2 lines lower, with tile `$3A`.
+- **What would change it:** a test, or a capture of an MGB, that shows the
+  case with no enabling entry, or the DMG's "different sprite" with its
+  values.
+
 ## Mooneye: the four revisions and the MGB behave alike
 
 Gekkio runs every Mooneye test by hand on one DMG of each revision
@@ -251,7 +307,8 @@ boot: `boot_div-dmg0`, `boot_hwio-dmg0` and `boot_regs-dmg0` against the
 `-dmgABC` and `-dmgABCmgb` versions. No test tells A, B and C apart; the
 rest of `acceptance/` (`-GS` or no suffix) passes on all four. The MGB has
 `boot_regs-mgb` (A = `$FF`, Pan Docs "Power Up Sequence") and
-`madness/mgb_oam_dma_halt_sprites`, verified on an MGB only. Gekkio's
+`madness/mgb_oam_dma_halt_sprites`, verified on an MGB only (the section
+above). Gekkio's
 emulator, mooneye-gb, models `Dmg0`, `Dmg` and `Mgb` by swapping the boot
 ROM and nothing else (`core/src/config/model.rs`). The differences found so
 far are finer than Mooneye measures: the PPU edges above, and SameBoy's MGB

@@ -180,12 +180,37 @@ static uint8_t object_height(const gb_ppu *p)
     return (p->lcdc & LCDC_OBJ_TALL) ? 16u : 8u;
 }
 
+/* An MGB whose CPU is halted while the OAM DMA copies a byte (dest
+ * 1-$9F): HALT stops the transfer's clock inside the copy, and the PPU
+ * reads, on both bytes of the word being written, what is stored ORed
+ * with the byte the transfer brings, the even byte's two low bits clear.
+ * Nothing is written: the copy ends when the CPU wakes. Mooneye
+ * madness/mgb_oam_dma_halt_sprites, verified on an MGB, gives both
+ * formulas and its picture shows them; the mask is as observed. vibeEmu
+ * models it so (mmu.rs, set_dma_halted, at ecee9df); SameBoy's MGB reads
+ * the stored word (docs/research/dmg-revisions.md, "The MGB's OAM DMA
+ * held by HALT"). STOP is not HALT here: nothing shows it on an MGB. */
+static int dma_held(const gb_core_t *gb)
+{
+    return gb->model == GB_MODEL_MGB && gb->cpu.halted && gb->dma.dest != 0u
+           && gb->dma.dest < 0xA0u;
+}
+
+static uint8_t dma_held_read(const gb_core_t *gb, unsigned addr)
+{
+    uint8_t value = gb->oam[(gb->dma.dest & 0xFEu) | (addr & 1u)];
+
+    value |= gb_dma_next_byte(gb);
+    return (addr & 1u) ? value : (uint8_t)(value & 0xFCu);
+}
+
 /* The PPU's OAM read (SameBoy oam_read, display.c:595-609): while the DMA
  * copies a byte (dest 1-$9F), the PPU reads the word the DMA is writing,
  * (dest & ~1) | (addr & 1), not its own (Pan Docs, "OAM DMA Transfer";
  * docboy's oam.write_request, citing Ashiepaws strikethrough). SameBoy
  * leaves the transfer's first and last M-cycles reading OAM ("TODO: what
- * happens in the last and first M cycles?"). */
+ * happens in the last and first M cycles?"). A halted MGB reads that
+ * word mixed with the byte the DMA brings (dma_held). */
 static uint8_t oam_read(const gb_core_t *gb, unsigned addr)
 {
     uint8_t dest = gb->dma.dest;
@@ -193,6 +218,8 @@ static uint8_t oam_read(const gb_core_t *gb, unsigned addr)
     if ((gb->ppu.stop_blocked & GB_LOCK_OAM_READ) && gb->cpu.stopped)
         return 0xFFu; /* gb_ppu_stop */
 
+    if (dma_held(gb))
+        return dma_held_read(gb, addr);
     if (dest > 0u && dest < 0xA0u)
         return gb->oam[(dest & 0xFEu) | (addr & 1u)];
     return gb->oam[addr];
@@ -225,14 +252,15 @@ static int cpu_halted(const gb_core_t *gb)
  *     (maintainer's decision, 2026-12-04). The CGB-E selects as usual,
  *     from the words oam_read() gives; every model before it selects
  *     nothing, the CGB-D since step 16 (display.c:621-629;
- *     docs/research/phase-15.md, "CGB-E alone", step 9). */
+ *     docs/research/phase-15.md, "CGB-E alone", step 9), but the MGB,
+ *     which selects from the bus HALT holds (dma_held). */
 static void scan_oam(gb_core_t *gb, unsigned dot)
 {
     gb_ppu *p = &gb->ppu;
     unsigned top = p->ly + 16u;
     int dma = gb_dma_active(gb);
     int halted = cpu_halted(gb);
-    int frozen = dma && halted && !gb_is_cgb_e(gb);
+    int frozen = dma && halted && !gb_is_cgb_e(gb) && !dma_held(gb);
     unsigned late = gb_is_cgb(gb) ? 0u : 2u;
 
     while (p->scan_index < 40u

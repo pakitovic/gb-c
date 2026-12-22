@@ -85,11 +85,10 @@ uint8_t gb_dma_read(const gb_core_t *gb)
  * CPU's, the read goes through the external bus: it drives the bus with
  * what it reads, and where nothing answers (cartridge RAM off or absent)
  * it reads the bus (GB_dma_run calls GB_read_memory, memory.c:1899-1906,
- * which sets data_bus, :805-818; phase-8.md, D30). */
-static uint8_t source_read(gb_core_t *gb, uint16_t addr, uint64_t tick)
+ * which sets data_bus, :805-818; phase-8.md, D30). The peek is the byte
+ * alone, with nothing driven. */
+static uint8_t source_peek(const gb_core_t *gb, uint16_t addr, uint64_t tick)
 {
-    uint8_t value;
-
     if (addr >= 0xE000u)
         addr = (uint16_t)(addr & ~0x2000u);
     if (!gb_bus_answers(gb, addr))
@@ -98,13 +97,24 @@ static uint8_t source_read(gb_core_t *gb, uint16_t addr, uint64_t tick)
         /* gb_boot_rom_at() keeps addr below GB_CGB_BOOT_ROM_SIZE, in bus.c,
          * which the analyser does not read from here. */
         /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound) */
-        value = gb->boot_rom[addr];
-    else if (addr < 0x8000u || (addr >= 0xA000u && addr < 0xC000u))
-        value = gb_cart_read(&gb->cart, addr);
-    else if (addr < 0xA000u)
-        value = gb_ppu_vram_bus_read(gb, addr);
-    else
-        value = gb->wram[gb_wram_index(gb, addr)];
+        return gb->boot_rom[addr];
+    if (addr < 0x8000u || (addr >= 0xA000u && addr < 0xC000u))
+        return gb_cart_read(&gb->cart, addr);
+    if (addr < 0xA000u)
+        return gb->vram[addr & 0x1FFFu]; /* a DMG's (gb_dma_next_byte) */
+    return gb->wram[gb_wram_index(gb, addr)];
+}
+
+static uint8_t source_read(gb_core_t *gb, uint16_t addr, uint64_t tick)
+{
+    uint8_t value;
+
+    if (addr >= 0xE000u)
+        addr = (uint16_t)(addr & ~0x2000u);
+    if (!gb_bus_answers(gb, addr))
+        return gb_ext_bus_at(gb, tick);
+    value = addr >= 0x8000u && addr < 0xA000u ? gb_ppu_vram_bus_read(gb, addr)
+                                              : source_peek(gb, addr, tick);
     gb_ext_bus_drive(gb, addr, value, tick);
     return value;
 }
@@ -247,6 +257,12 @@ int gb_dma_cpu_write(gb_core_t *gb, uint16_t *addr, uint8_t value)
         return 1;
     *copied = 0x00u;
     return gb_is_cgb_e(gb);
+}
+
+/* The byte the next copy brings, peeked (ppu.c, dma_held_read). */
+uint8_t gb_dma_next_byte(const gb_core_t *gb)
+{
+    return source_peek(gb, gb->dma.src, gb->dma_bus_tick);
 }
 
 /* The CPU reads OAM as $FF while a transfer runs, but before the first
