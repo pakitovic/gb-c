@@ -653,22 +653,22 @@ static void test_hex(gbt_ctx *t)
 
     memset(frame, 0, sizeof frame);
     draw_01(frame);
-    GBT_CHECK(t, rt_hex_verdict(frame, "01") == RT_PASS);
-    GBT_CHECK(t, rt_hex_verdict(frame, "0") == RT_PASS);
-    GBT_CHECK(t, rt_hex_verdict(frame, "10") == RT_FAIL);
-    GBT_CHECK(t, rt_hex_verdict(frame, "00") == RT_FAIL);
+    GBT_CHECK(t, rt_hex_verdict(frame, "01", 0) == RT_PASS);
+    GBT_CHECK(t, rt_hex_verdict(frame, "0", 0) == RT_PASS);
+    GBT_CHECK(t, rt_hex_verdict(frame, "10", 0) == RT_FAIL);
+    GBT_CHECK(t, rt_hex_verdict(frame, "00", 0) == RT_FAIL);
     /* The third tile is blank, which no glyph is. */
-    GBT_CHECK(t, rt_hex_verdict(frame, "011") == RT_FAIL);
+    GBT_CHECK(t, rt_hex_verdict(frame, "011", 0) == RT_FAIL);
 
     /* One pixel off, and a pixel in shade 1 or 2 instead of 0 or 3. */
     frame[1u * GB_SCREEN_WIDTH + 1u] = 0;
-    GBT_CHECK(t, rt_hex_verdict(frame, "01") == RT_FAIL);
+    GBT_CHECK(t, rt_hex_verdict(frame, "01", 0) == RT_FAIL);
     draw_01(frame);
     frame[0] = 1;
-    GBT_CHECK(t, rt_hex_verdict(frame, "01") == RT_FAIL);
+    GBT_CHECK(t, rt_hex_verdict(frame, "01", 0) == RT_FAIL);
     draw_01(frame);
     frame[1u * GB_SCREEN_WIDTH + 12u] = 2;
-    GBT_CHECK(t, rt_hex_verdict(frame, "01") == RT_FAIL);
+    GBT_CHECK(t, rt_hex_verdict(frame, "01", 0) == RT_FAIL);
 
     /* A frame never drawn. */
     {
@@ -676,13 +676,38 @@ static void test_hex(gbt_ctx *t)
         for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
             frame[i] = RT_UNWRITTEN_PIXEL;
     }
-    GBT_CHECK(t, rt_hex_verdict(frame, "0") == RT_FAIL);
+    GBT_CHECK(t, rt_hex_verdict(frame, "0", 0) == RT_FAIL);
 
     GBT_CHECK(t, rt_hex_digits_valid("F0"));
     GBT_CHECK(t, rt_hex_digits_valid("0123abcd"));
     GBT_CHECK(t, !rt_hex_digits_valid(""));
     GBT_CHECK(t, !rt_hex_digits_valid("G"));
-    GBT_CHECK(t, !rt_hex_digits_valid("012345678"));
+    /* A line of the screen, enable_display/disable_display_regs's, and one
+     * digit more. */
+    GBT_CHECK(t, rt_hex_digits_valid("66e46666009266666666"));
+    GBT_CHECK(t, !rt_hex_digits_valid("66e466660092666666660"));
+}
+
+/* On a CGB the digits are colours: $0000 on $7FFF, and nothing near
+ * them; the shades' 0 and 3 do not count, nor the colours on a DMG. */
+static void test_hex_in_colours(gbt_ctx *t)
+{
+    static gb_pixel frame[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
+    size_t i;
+
+    memset(frame, 0, sizeof frame);
+    draw_01(frame);
+    GBT_CHECK(t, rt_hex_verdict(frame, "01", 1) == RT_FAIL);
+    for (i = 0; i < GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
+        frame[i] = frame[i] == 3u ? 0x0000u : 0x7FFFu;
+    GBT_CHECK(t, rt_hex_verdict(frame, "01", 1) == RT_PASS);
+    GBT_CHECK(t, rt_hex_verdict(frame, "10", 1) == RT_FAIL);
+    GBT_CHECK(t, rt_hex_verdict(frame, "01", 0) == RT_FAIL);
+    frame[0] = 0x7BFFu; /* a level of blue off white */
+    GBT_CHECK(t, rt_hex_verdict(frame, "01", 1) == RT_FAIL);
+    frame[0] = 0x7FFFu;
+    frame[1u * GB_SCREEN_WIDTH + 1u] = 0x0001u; /* a level of red */
+    GBT_CHECK(t, rt_hex_verdict(frame, "01", 1) == RT_FAIL);
 }
 
 /* --- framebuffer, in colours (docs/research/phase-15.md, D10) ------------- */
@@ -885,6 +910,7 @@ int main(void)
         {"audio_mix", test_audio_mix},
         {"outaudio", test_outaudio},
         {"hex", test_hex},
+        {"Gambatte's digits on a CGB", test_hex_in_colours},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

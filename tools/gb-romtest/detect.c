@@ -566,8 +566,11 @@ int rt_hex_digits_valid(const char *digits)
     return n >= 1u && n <= RT_HEX_MAX_DIGITS;
 }
 
-rt_verdict rt_hex_verdict(const gb_pixel *frame, const char *digits)
+rt_verdict rt_hex_verdict(const gb_pixel *frame, const char *digits,
+                          int colours)
 {
+    const gb_pixel white = colours ? 0x7FFFu : 0u;
+    const gb_pixel black = colours ? 0x0000u : 3u;
     size_t i;
 
     for (i = 0; digits[i] != '\0'; i++) {
@@ -577,8 +580,7 @@ rt_verdict rt_hex_verdict(const gb_pixel *frame, const char *digits)
             return RT_FAIL;
         for (y = 0; y < 8u; y++) {
             for (x = 0; x < 8u; x++) {
-                gb_pixel want =
-                    (hex_font[d][y] & (0x80u >> x)) ? (gb_pixel)3 : 0;
+                gb_pixel want = (hex_font[d][y] & (0x80u >> x)) ? black : white;
                 if (frame[y * GB_SCREEN_WIDTH + i * 8u + x] != want)
                     return RT_FAIL;
             }
