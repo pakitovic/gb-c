@@ -1038,7 +1038,7 @@ static void power_on(gb_core_t *gb)
     apu->square[0].countdown = 0xFFFFu;
     apu->square[1].countdown = 0xFFFFu;
     apu->wave.shift = 4u;
-    if (gb->timer.counter & 0x1000u) {
+    if (gb->timer.counter & DIV_APU_BIT(gb)) {
         apu->skip_div_event = SKIP_SKIP;
         apu->div_divider = 1u;
     }

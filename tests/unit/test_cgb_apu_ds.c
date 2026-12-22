@@ -135,6 +135,28 @@ static void test_envelope_step_waits(gbt_ctx *t)
     bench_free(b);
 }
 
+/* The first event is skipped when the APU turns on with the bit that
+ * makes the events set: counter bit 12, and 13 in double speed
+ * (GB_apu_init(), 1171-1175; Pan Docs, "DIV-APU"). Gambatte's
+ * sound/ch2_late_reset_nr52_ds_1a. */
+static void test_power_on_reads_the_event_bit(gbt_ctx *t)
+{
+    unsigned speed, bit;
+
+    for (speed = 0; speed < 2u; speed++) {
+        for (bit = 12u; bit < 14u; bit++) {
+            bench *b = bench_new(GB_MODEL_CGB_E, speed);
+
+            wr(b, NR52, 0x00u);
+            b->gb->timer.counter = (uint16_t)(1u << bit);
+            wr(b, NR52, 0x80u);
+            GBT_CHECK(t,
+                      b->gb->apu.div_divider == (bit == 12u + speed ? 1u : 0u));
+            bench_free(b);
+        }
+    }
+}
+
 /* A DIV write starts the counter's steps over (memory.c:1583-1589), so
  * a step left pending comes after the second step that follows it, not
  * the first. */
@@ -420,6 +442,7 @@ int main(void)
 {
     static const gbt_case cases[] = {
         {"envelope_step_waits", test_envelope_step_waits},
+        {"power_on_reads_the_event_bit", test_power_on_reads_the_event_bit},
         {"envelope_step_after_div_write", test_envelope_step_after_div_write},
         {"envelope_step_pending_state", test_envelope_step_pending_state},
         {"nr10_on_the_odd_cycle", test_nr10_on_the_odd_cycle},

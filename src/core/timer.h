@@ -24,6 +24,10 @@ typedef struct gb_timer {
     uint8_t held;   /* clocks STOP's DIV reset is still held (timer.c) */
 } gb_timer;
 
+/* Pan Docs, "DIV-APU": DIV bit 4, and bit 5 in double speed, so that the
+ * events keep their rate (SameBoy, timing.c:284). */
+#define DIV_APU_BIT(gb) (0x1000u << (gb)->cgb.double_speed)
+
 /* Power-on state if power_on, else the DMG boot ROM's handoff at $0100
  * (phase-3.md, D6). */
 void gb_timer_reset(gb_core_t *gb, int power_on);
