@@ -28,7 +28,7 @@ How agents work on gb-c day to day. `AGENTS.md` says *what* is built and the rul
   2. marks the PR ready for review;
   3. adds the label `full-ci`, only if the PR has a reason for it.
 
-  The full tier is about 36 jobs, more than GitHub runs at once for the account, and every push to a labelled PR starts it again: added at the end, it runs once, on the code that will be merged, and does not hold back the other PRs' runs. If a labelled PR needs more than one further push, take the label off and add it again after the last.
+  The full tier is about 36 jobs, more than GitHub runs at once for the account, and every push to a labelled PR cancels the run in progress and starts it again: added at the end, it runs once, on the code that will be merged, and does not hold back the other PRs' runs. If a labelled PR needs more than one further push, take the label off and add it again after the last.
 - **A finding that comes back in several reviews is proposed as a check** (a test, a lint, a CI step), so that the next PR does not depend on a reviewer remembering it.
 
 ## The merge rule
