@@ -420,16 +420,14 @@ gb_rom_test(wilbertpol-misc-boot-regs-mgb PHASE 12
 # greys are shades 0 to 2. Not debugged while the phase is developed.
 #
 # The held-out run at closing (docs/research/phase-12.md, "Held-out
-# run"): it fails, 18 pixels, as SameBoy's MGB fails it, gb-c and SameBoy
-# drawing the same 450 frames and running the same 2,307,401 instructions
-# from power-on. The picture is the same from frame 350 to frame 1,000,
-# so the budget is not the cause. The 18 pixels are the object the MGB
-# draws from the OAM DMA's bus while the CPU is halted, its position and
-# tile made of the byte being written, the byte it replaces and the next
-# one ORed and masked; the test's author gives the formula as observed
-# and no mechanism for it, on an MGB only, and neither SameBoy nor gb-c
-# draws an object there. Kept EXPECT fail, as SameBoy fails it
-# (maintainer's decision, 2026-12-11).
+# run"): it failed, 18 pixels, as SameBoy's MGB fails it, and was kept
+# EXPECT fail (maintainer's decision, 2026-12-11). The 18 pixels are the
+# object the MGB draws from the OAM DMA's bus while the CPU is halted,
+# its position and tile made of the byte being written, the byte it
+# replaces and the next one ORed and masked. It passes since the MGB reads
+# that bus (ppu.c, dma_held; maintainer's decisions, 2026-12-21 and
+# 2026-12-22; docs/research/dmg-revisions.md, "The MGB's OAM DMA held by
+# HALT"), where SameBoy's MGB draws no object.
 #
 # PHASE 12, held-out: disabled until phase 12 closed, a gate test since.
 gb_rom_test(mooneye-madness-mgb-oam-dma-halt-sprites PHASE 12
@@ -439,7 +437,6 @@ gb_rom_test(mooneye-madness-mgb-oam-dma-halt-sprites PHASE 12
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 394
   REFERENCE mooneye-test-suite/madness/mgb_oam_dma_halt_sprites_expected.png
   PALETTE FFFFFF B0B0B0 686868 000000
-  EXPECT fail
   LABELS held-out model-mgb)
 
 # --- Phase 13: the SGB and the SGB2 ------------------------------------------

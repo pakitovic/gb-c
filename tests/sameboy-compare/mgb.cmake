@@ -174,13 +174,16 @@ gb_sc_mgb_test(sameboy_frames_pokemon_pinball "^no difference in 6000 frames"
   6c98bfb838beb284be3665b3bc60db33fdce8fbd60544f6ee203ef0ba06d571e
   --frames 6000
   --input-file "${CMAKE_CURRENT_SOURCE_DIR}/scripts/pokemon-pinball.txt")
-# Mooneye's madness/mgb_oam_dma_halt_sprites fails as SameBoy's MGB fails
-# it (tests/roms/mooneye.cmake; phase-12.md, "Held-out run"). EXPECT fail
-# takes any failing picture there, so this comparison is what pins the
-# one gb-c draws: SameBoy's, frame by frame, 56 frames past the 394 of
-# its gb-romtest budget.
+# Mooneye's madness/mgb_oam_dma_halt_sprites passes on gb-c's MGB, which
+# draws the object its picture shows from the OAM bus a HALT holds
+# (tests/roms/mooneye.cmake; ppu.c, dma_held), and fails on SameBoy's,
+# which draws none: a difference of kind (b), by the maintainer's
+# decisions of 2026-12-21 and 2026-12-22
+# (docs/research/dmg-revisions.md, "The MGB's OAM DMA held by HALT"). The
+# comparison is held to it: the first frame with the object, 12 past the
+# boot ROM's 334.
 gb_sc_mgb_test(sameboy_frames_mooneye_mgb_oam_dma_halt_sprites
-  "^no difference in 450 frames" frames --rom
+  "^frame 346 differs\n 42 SameBoy" frames --rom
   "${gb_sc_roms_dir}/mooneye-test-suite/madness/mgb_oam_dma_halt_sprites.gb"
   --frames 450)
 list(APPEND gb_sc_mgb_held_out sameboy_frames_blargg_halt_bug@mgb

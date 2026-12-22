@@ -30,7 +30,7 @@ typedef struct bench {
 /* A ROM whose $4000-$40FF holds i ^ $C3, the LCD off, VRAM $8000-$80FF
  * holding i ^ $5A, WRAM $C000-$C0FF i ^ $A5 and $DE00-$DEFF i ^ $3C, and
  * OAM cleared: a byte tells where it came from. */
-static bench *bench_new(void)
+static bench *bench_new_model(gb_model model)
 {
     bench *b = calloc(1, sizeof *b);
     unsigned i;
@@ -41,7 +41,7 @@ static bench *bench_new(void)
         b->rom[0x4000u + i] = (uint8_t)(i ^ 0xC3u);
     b->memory = malloc(gb_core_size());
     if (b->memory == NULL
-        || gb_init(b->memory, gb_core_size(), GB_MODEL_DMG_B, &b->gb) != GB_OK
+        || gb_init(b->memory, gb_core_size(), model, &b->gb) != GB_OK
         || gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
         abort();
     gb_reset(b->gb);
@@ -54,6 +54,11 @@ static bench *bench_new(void)
     }
     memset(b->gb->oam, 0, sizeof b->gb->oam);
     return b;
+}
+
+static bench *bench_new(void)
+{
+    return bench_new_model(GB_MODEL_DMG_B);
 }
 
 static void bench_free(bench *b)
@@ -309,6 +314,89 @@ static void test_halt_freezes_the_dma(gbt_ctx *t)
     bench_free(b);
 }
 
+/* The scan and an object fetch of line 36, the CPU halted after the
+ * transfer has copied `copies` bytes: 10 times the objects selected, plus
+ * 1 if they are at `y` and `x`, plus 2 if the fetch then read `y` and `x`
+ * as its tile and attributes, plus 1000 if HALT wrote the next byte or
+ * the wake did not. OAM's first two words are $21 $44, the transfer
+ * brings $12 three times and then $22, and the other entries would be on
+ * line 36 at X 8, with tile $77. */
+static unsigned held_line(gb_model model, unsigned copies, uint8_t y, uint8_t x)
+{
+    static const uint8_t brought[4] = {0x12u, 0x12u, 0x12u, 0x22u};
+    bench *b = bench_new_model(model);
+    gb_cpu *cpu = &b->gb->cpu;
+    const gb_ppu *p = &b->gb->ppu;
+    uint8_t *oam = b->gb->oam;
+    unsigned i, result;
+    uint8_t old = 0u;
+
+    for (i = 0; i < 40u; i++) {
+        oam[4u * i] = 52u;
+        oam[4u * i + 1u] = 8u;
+        oam[4u * i + 2u] = 0x77u;
+        oam[4u * i + 3u] = 0x00u;
+    }
+    for (i = 0; i < 4u; i++) {
+        oam[i] = (i & 1u) ? 0x44u : 0x21u;
+        gb_bus_write(b->gb, (uint16_t)(0xC000u + i), brought[i]);
+    }
+    wr(b, 0xFF40u, 0x83u); /* the LCD on, with objects */
+    start(b, 0xC0u);       /* W */
+    for (i = 0; i < copies; i++)
+        (void)rd(b, 0xFF80u);
+    if (copies < 4u)
+        old = oam[copies];
+    cpu->halted = 1u;
+    for (i = 0; i < 36u * 114u + 27u - copies; i++)
+        (void)gb_cpu_cycle_halted(cpu); /* line 36, past its scan */
+    gb_bus_sync(b->gb);
+    result = 10u * p->object_count;
+    if (p->object_count != 0u && p->object_y[0] == y && p->object_x[0] == x)
+        result += 1u;
+    for (i = 0; i < 70u; i++) /* past its mode 3 */
+        (void)gb_cpu_cycle_halted(cpu);
+    gb_bus_sync(b->gb);
+    if (p->oam_even == y && p->oam_odd == x)
+        result += 2u;
+    if (copies < 4u && oam[copies] != old)
+        result += 1000u;
+    cpu->halted = 0u;
+    gb_cpu_woken(cpu);
+    gb_bus_sync(b->gb);
+    if (copies < 4u && oam[copies] != brought[copies])
+        result += 1000u;
+    bench_free(b);
+    return result;
+}
+
+/* An MGB halted during a transfer draws objects from the word the
+ * transfer was writing, ORed with the byte it brings, the even byte's
+ * two low bits clear: every entry of the scan reads its Y and X there,
+ * and each fetch its tile and attributes (Mooneye
+ * madness/mgb_oam_dma_halt_sprites, verified on an MGB, whose picture
+ * shows Y and tile ($30 | $1A) & $FC and X and attributes $40 | $1A;
+ * docs/research/dmg-revisions.md, "The MGB's OAM DMA held by HALT").
+ * Halted on byte 2, as the ROM is: ($21 | $12) & $FC = $30, on lines 32
+ * to 39, and $44 | $12 = $56. On byte 3, the same word with byte 2
+ * copied: ($12 | $22) & $FC = $30 and $44 | $22 = $66; that is the
+ * model's own reading, the bytes taken by their place in the word, which
+ * neither the ROM nor its picture shows. Before the first copy and after
+ * the last the MGB is left as it was, and selects nothing, as do the
+ * models that select nothing while halted, as SameBoy does
+ * (display.c:621-629). STOP mode has no case: there a DMG family's PPU
+ * does not run (ppu.c, gb_ppu_advance). */
+static void test_mgb_halt_holds_the_oam_bus(gbt_ctx *t)
+{
+    GBT_CHECK(t, held_line(GB_MODEL_MGB, 2u, 0x30u, 0x56u) == 103u);
+    GBT_CHECK(t, held_line(GB_MODEL_MGB, 3u, 0x30u, 0x66u) == 103u);
+    GBT_CHECK(t, held_line(GB_MODEL_MGB, 0u, 0x30u, 0x56u) == 0u);
+    GBT_CHECK(t, held_line(GB_MODEL_MGB, 160u, 0x30u, 0x56u) == 0u);
+    GBT_CHECK(t, held_line(GB_MODEL_DMG_B, 2u, 0x30u, 0x56u) == 0u);
+    GBT_CHECK(t, held_line(GB_MODEL_DMG_C, 2u, 0x30u, 0x56u) == 0u);
+    GBT_CHECK(t, held_line(GB_MODEL_SGB2, 2u, 0x30u, 0x56u) == 0u);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -321,6 +409,7 @@ int main(void)
         {"CPU write conflicts", test_cpu_write_conflicts},
         {"restart", test_restart},
         {"HALT freezes the DMA", test_halt_freezes_the_dma},
+        {"an MGB's HALT holds the OAM bus", test_mgb_halt_holds_the_oam_bus},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

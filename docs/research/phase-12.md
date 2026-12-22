@@ -1131,6 +1131,15 @@ a gate test once the phase closes). What would reopen the test is a
 model of the OAM bus during a stalled DMA that also gives the DMG's and
 the CGB's pictures.
 
+Reopened on 2026-12-22, after the phase closed: the MGB now reads the
+word the stalled DMA holds, ORed with the byte it brings, and the test
+passes. It was reopened by the maintainer's decision, not by the model
+this section asked for: nothing here gives the DMG's or the CGB's
+pictures, and the condition on OAM's contents stays out (maintainer's
+decisions, 2026-12-21 and 2026-12-22; `docs/research/dmg-revisions.md`,
+"The MGB's OAM DMA held by HALT"). The comparison above is now held to
+the first frame that differs from SameBoy's MGB.
+
 ## Closing review
 
 Every mechanism and decision of this dossier against the code,
