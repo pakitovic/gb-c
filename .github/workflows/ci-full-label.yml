@@ -8,7 +8,7 @@
 # only cancels the full tier the label started on the commit before, which
 # ci.yml's run of the push cannot, since its concurrency group is another.
 # On 2026-12-22 such a run, of a commit already replaced, held runners for
-# close to an hour on pull request 306 while the new commit's jobs waited.
+# 38 minutes on pull request 306 while most of the new commit's jobs waited.
 # The macOS job is not among them: it runs only at night and by hand
 # (ci-macos.yml).
 
