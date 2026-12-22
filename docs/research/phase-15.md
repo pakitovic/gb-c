@@ -3185,6 +3185,12 @@ without it:
   sequencer's event in double speed as on a DMG (`:736`). The DMG's
   feedback latch stays the DMG's: the C clocks its LFSR with the
   feedback of the instant (`clock_lfsr()`).
+- **The `NRx4` step back** (`apu.c`, `nrx4_step_back`, H6; SameBoy
+  `apu.c:1913-1929`): on the C only with an odd countdown. SameSuite's
+  ROM passes without it, but the C's audio then leaves SameBoy's in
+  either speed, so the hack covers the C (maintainer's decision,
+  2026-12-22). `test_cgb_apu_ds`, `nrx4_step_back`;
+  `sameboy_audio_apu-nrx4@cgb-c`.
 
 **Found by the independent review, on older models too.**
 
@@ -3221,10 +3227,6 @@ the APU's phase after the switch is not settled.
   masks in SameBoy and not here. No test registered on the C reads
   either case (SameSuite's `channel_1_nrx2_speed_change` is not
   registered on the C, D11).
-- **H6 on the C**: SameBoy steps the duty back on the C and older too
-  when the countdown is odd (`apu.c:1922`); the C's
-  `channel_1_freq_change_timing-cgb0BC` passes without it, so the hack
-  stays the D's and E's (anti-hack rule 8).
 - **`NR10`'s double-speed landing** (step 13's map, "For step 17"):
   SameBoy's `GB_CONFLICT_NR10` sets `square_sweep_disable_stepping`
   (`sm83_cpu.c:310`), which nothing reads at `ea667ad7`: no behaviour.
@@ -3285,7 +3287,7 @@ above; no registered test reads either, though random `NR10` writes in
 double speed do reach the table. Kind (a): none.
 
 **Budgets after the step:** the CGB's registers 400 of 400, full,
-which step 18 meets first; its state 280 of 300; the APU 2,200 of
+which step 18 meets first; its state 280 of 300; the APU 2,203 of
 2,500; the DMA 575 of 600; the bus 844 of 1,000; the PPU 2,843 of
 4,000; the write landing 260 of 400.
 
@@ -3428,6 +3430,7 @@ models" above and the gate's line in `docs/ROADMAP.md`.
 | 2026-12-21 | The CGB-D's own `LCDC.4` glitch stays out: the D reads the tile index as the E does; a difference of kind (b) (maintainer; step 16) |
 | 2026-12-21 | SameBoy's CGB-D `NR43` maps enter behind `GB_HACKS` as H8 (maintainer; step 16, D18) |
 | 2026-12-22 | AGE's five `cgbBC` ROMs of the "odd mode" and `spsw-ch2-lc-delay-cgbBCE` are `EXPECT fail` on the CGB-C, each pinned to SameBoy's C with no divergence (maintainer; step 17) |
+| 2026-12-22 | H6, the `NRx4` step back, covers the CGB-C too, with SameBoy's condition of an odd countdown, behind `GB_HACKS` (maintainer; step 17) |
 
 ## Evidence
 

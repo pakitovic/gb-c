@@ -339,11 +339,11 @@ static void test_sweep_steps(gbt_ctx *t)
     }
 }
 
-/* H6 (docs/HACKS.md): on the CGB-D and E an NR14 or NR24 write with no
- * trigger that takes a playing channel's period from $7xx to below $700
- * within an APU cycle of a duty step, with a step since the trigger,
- * puts the duty position back one (SameBoy, 1913-1929). Without
- * GB_HACKS no write moves the position. */
+/* H6 (docs/HACKS.md): on the CGB-D and E, and on the CGB-C with an odd
+ * countdown (1922), an NR14 or NR24 write with no trigger that takes a playing
+ * channel's period from $7xx to below $700 within an APU cycle of a duty step,
+ * with a step since the trigger, puts the duty position back one (SameBoy,
+ * 1913-1929). Without GB_HACKS no write moves the position. */
 static void test_nrx4_step_back(gbt_ctx *t)
 {
     static const struct {
@@ -358,6 +358,8 @@ static void test_nrx4_step_back(gbt_ctx *t)
         {GB_MODEL_CGB_E, 0u, 0x87u, 0x00u, 0u, 7u, 0u},     /* no step yet */
         {GB_MODEL_CGB_E, 1u, 0x87u, 0x07u, 0u, 7u, 0u},     /* still $7xx */
         {GB_MODEL_CGB_E, 1u, 0x86u, 0x00u, 0u, 0x207u, 0u}, /* from $6xx */
+        {GB_MODEL_CGB_C, 1u, 0x87u, 0x00u, 0u, 7u, 1u},     /* the C, odd */
+        {GB_MODEL_CGB_C, 1u, 0x87u, 0x00u, 0u, 6u, 0u},     /* and even */
         {GB_MODEL_DMG_B, 1u, 0x87u, 0x00u, 0u, 7u, 0u},     /* a DMG */
     };
     unsigned i;

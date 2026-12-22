@@ -1146,17 +1146,20 @@ static void write_period(gb_apu_square *sq, uint16_t period)
 }
 
 #ifdef GB_HACKS
-/* HACK: (docs/HACKS.md, H6) SameBoy's CGB-D and E, an NRx4 write with no
- * trigger that takes a playing channel's period from $7xx to below $700
- * within an APU cycle of a duty step: the step's reload stands and the
- * duty position goes back one, as if the step had not come (1913-1929,
- * which calls itself a hack for a write its timing cannot place). Motivated
- * by SameSuite apu/channel_1/channel_1_freq_change_timing-cgbDE, whose
- * double-speed row fails without it. */
+/* HACK: (docs/HACKS.md, H6) SameBoy's CGB-D and E, and the CGB-C and older
+ * with an odd countdown (1922), an NRx4 write with no trigger that takes a
+ * playing channel's period from $7xx to below $700 within an APU cycle of a
+ * duty step: the step's reload stands and the duty position goes back one, as
+ * if the step had not come (1913-1929, which calls itself a hack for a write
+ * its timing cannot place). Motivated by SameSuite
+ * apu/channel_1/channel_1_freq_change_timing-cgbDE, whose double-speed row
+ * fails without it. */
 static void nrx4_step_back(const gb_core_t *gb, gb_apu_square *sq,
                            uint8_t value)
 {
-    if (!cgb_de(gb) || (value & TRIGGER) || !sq->did_tick)
+    if (!cgb_de(gb) && !(gb_is_cgb(gb) && (sq->countdown & 1u)))
+        return;
+    if ((value & TRIGGER) || !sq->did_tick)
         return;
     if ((sq->period >> 8) != 7u || (value & 7u) == 7u)
         return;

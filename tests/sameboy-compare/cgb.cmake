@@ -932,19 +932,24 @@ foreach(model e d c)
     "^no divergence in 4000000 instructions"
     sameboy-compare compare --synthetic apu-sweep-rt --from 0000
     --max-instructions 4000000 ${args})
-  # The NRx4 ROMs on the models H6 covers (docs/HACKS.md); without
-  # GB_HACKS, each at the first difference measured without it.
+  # The NRx4 ROMs, which H6 answers (docs/HACKS.md); without GB_HACKS,
+  # each at the first difference measured without it, but the C's after
+  # a round trip, whose writes never meet the C's odd countdown.
+  set(entries ":3032, frame 186" "-ds:3058, frame 189"
+    "-rt:3039, frame 189")
   if(model STREQUAL "c")
-    continue()
+    set(entries ":3033, frame 186" "-ds:3058, frame 189" "-rt:")
   endif()
-  foreach(entry IN ITEMS ":3032, frame 186" "-ds:3058, frame 189"
-      "-rt:3039, frame 189")
+  foreach(entry IN LISTS entries)
     string(REGEX REPLACE ":.*" "" speed "${entry}")
     string(REGEX REPLACE "^[^:]*:" "" first "${entry}")
     gb_sc_cgb_test(cgb-${model} sameboy_audio_apu-nrx4${speed}
       "^no difference in 300 frames"
       sameboy-compare audio --synthetic apu-nrx4${speed} --frames 300
       ${args})
+    if(first STREQUAL "")
+      continue()
+    endif()
     set_property(TEST sameboy_audio_apu-nrx4${speed}@cgb-${model}
       APPEND PROPERTY LABELS needs-hack)
     if(NOT GB_HACKS AND NOT gb_sc_cgb_missing)
