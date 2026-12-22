@@ -360,7 +360,8 @@ Copy this block for each new hack, newest last.
 - **Approved:** 2026-12-21, by the maintainer, twice: the second time
   with the docboy figures below corrected; decision log of
   `docs/research/phase-15.md` (D18, "Step 14 as built").
-- **Behaviour:** on a CGB-D and E, a trigger of CH4 while it plays,
+- **Behaviour:** on every CGB (the CGB-C since step 17, as SameBoy
+  gives it no model check), a trigger of CH4 while it plays,
   with `NR43`'s divisor 0, on alignment 3 of the channel's 2 MiHz
   clock, leaves the LFSR at `$0055` where every other start leaves it
   0. In single speed the APU's cycles come in pairs and a start is
@@ -381,7 +382,8 @@ Copy this block for each new hack, newest last.
   on SameBoy, so the hack gains none of docboy's ROMs and the two
   emulators disagree on what those ROMs read.
 - **Guard test:** `sameboy_audio_apu-noise-ds@cgb-e` and
-  `sameboy_audio_apu-noise-rt@cgb-e`, the 28 docboy ROMs, and
+  `sameboy_audio_apu-noise-rt@cgb-e`, the same two `@cgb-c`, the 28
+  docboy ROMs, and
   `test_cgb_apu_ds`'s `noise_start_alignment`.
 - **Switch:** behind `GB_HACKS`. Without it the two comparisons are
   registered with the first difference measured without hacks, and

@@ -3123,6 +3123,151 @@ is lost on SameBoy's D as well, so the D matches SameBoy there.
 280 of 300; the APU 2,132 of 2,500; the DMA 568 of 600; the bus 846
 of 1,000; the PPU 2,725 of 4,000.
 
+## Step 17 as built: the CGB-C
+
+The CGB-C is the first model of the early family, the CGB-C, B (and A)
+and 0, which SameBoy `ea667ad7` names `model <= GB_MODEL_CGB_C` and
+which keeps much of the DMG's behaviour that the CGB-D changed
+("Evidence: differences by revision, as SameBoy has them", "CGB-0 to C
+(≤ C) against D and later"). `gb_init()` accepts `GB_MODEL_CGB_C`, at
+the CGB's clock; `gb_is_cgb_early()` (`cgb.c`) names the family, and
+the APU's and the PPU's `cgb_de()` helpers, which steps 11 and 16 gave
+every CGB, now ask for a CGB outside it. So every branch SameBoy keys
+on the D and E against the C and older now takes the C's side without
+a check of its own; the cases below are those where the C does
+something neither the D nor a DMG does, or where a test was missing.
+The B and 0 stay in `GB_ROM_PENDING_MODELS` until step 18, though the
+predicate already names them.
+
+**What the C does apart from the D**, each with a test that is red
+without it:
+
+- **Power-on RAM** (`gb.c`, `power_on_ram`; SameBoy `gb.c:1456-1513`):
+  WRAM is 0 where address bits 3 and 11 differ, with no draw, and the
+  OR of five draws elsewhere. `sameboy_power_on_ram@cgb-c`.
+- **`$FEA0`-`$FEFF`** (`cgb.c`, `gb_cgb_fea0`; SameBoy
+  `memory.c:518-524`, `:1337-1348`): the D's 96 bytes of RAM, with
+  address bits 3 and 4 ignored, so `$FEA8`, `$FEB0` and `$FEB8` reach
+  `$FEA0`; the state keeps them as the D's does. `test_cgb`,
+  `oam_tail_c`; `test_state`'s layout.
+- **Line 153 and `STAT` bit 2** (`ppu.c`; SameBoy `display.c:532`,
+  `:2222-2232`): `LY` reads 0 earlier in single speed, `LY`=`LYC` then
+  compares with nothing and clears the bit; the events of the last line
+  are the DMG's. In double speed the C keeps the D's comparison.
+  `test_cgb_line`, `cgb_c_line`.
+- **OAM's locks at the edges** (`ppu.c`, `gb_ppu_locks`; SameBoy
+  `display.c:1775`, `:2093`): no read lock on the first dot of mode 0
+  in single speed, and none at the start of mode 2 in double speed.
+  `test_cgb_line`, `cgb_c_line`.
+- **The fetcher's Y** (`ppu.c`, `tile_row_addr`; SameBoy
+  `display.c:945-948`; Pan Docs, "Scrolling"): read again for each bit
+  plane, as on a DMG. `test_cgb_mode3`, `row_is_kept`.
+- **A palette written in mode 3** (`write_land.c`; SameBoy
+  `sm83_cpu.c:205-216`): lands one clock before its M-cycle, not two.
+  `test_cgb_mode3`, `landings_on_cgb_c`.
+- **A VRAM read on the dot after mode 3** (`ppu.c`,
+  `gb_ppu_vram_bus_read`; SameBoy `memory.c:318-320`): `$00` at an
+  address with bit 12 set when the fetcher's last tile data address has
+  it clear. `test_ppu`, `cgb_vram_read_after_mode_3`.
+- **`PCM12` and `PCM34`** (`apu.c`, `mask_pcm`; SameBoy
+  `memory.c:637-646`, `apu.c:1040-1042`, `:1128-1130`): a channel that
+  steps from a level of 0 on the last cycle the read runs reads its old
+  level, 0: a pulse channel on its duty step, CH4 on a counter step in
+  single speed. SameSuite's `channel_1_freq_change_timing-cgb0BC`, the
+  C's own test, needs it; `test_cgb_apu`, `pcm_mask`.
+- **The APU's ≤ C cases** (`apu.c`): the `NRx2` write through `$FF`,
+  `NR10`'s negate flag taken as used, the `NR30` byte when the wave was
+  just read, the `NR43` write through `$FF` with the counter ORed with
+  its neighbour, the sweep's reload timer (`apu.c:2003`), the delay to
+  a pulse channel's first step in double speed (`:1954`), `NR10`'s
+  write glitches in double speed (`:1250-1270`), CH4's countdowns on a
+  trigger (`:1321-1423`), and the envelopes, which step on the frame
+  sequencer's event in double speed as on a DMG (`:736`). The DMG's
+  feedback latch stays the DMG's: the C clocks its LFSR with the
+  feedback of the instant (`clock_lfsr()`).
+
+**Left out, with the reason.**
+
+- **`NR10`'s corruption table** (`apu.c:1229-1248`): a write with the
+  timer at 1 and `lf_div` clear in double speed corrupts the countdown
+  by a table its author calls "instance-specific", listing six units
+  that disagree. Out under D18: no registered test needs it.
+- **The `PCM12`/`PCM34` mask on an envelope step in double speed**
+  (`apu.c:577-598`, `:624`): SameBoy clears its mask at every CPU
+  advance ("sort of hacky", `timing.c:490`), so the mask lasts until
+  the end of the M-cycle the envelope steps in, a window gb-c's runs do
+  not have; gb-c clears its mask at every run of the APU, so a step
+  that ends a run the frame sequencer starts within the read's M-cycle
+  masks in SameBoy and not here. No test registered on the C reads
+  either case (SameSuite's `channel_1_nrx2_speed_change` is not
+  registered on the C, D11).
+- **H6 on the C**: SameBoy steps the duty back on the C and older too
+  when the countdown is odd (`apu.c:1922`); the C's
+  `channel_1_freq_change_timing-cgb0BC` passes without it, so the hack
+  stays the D's and E's (anti-hack rule 8).
+- **`NR10`'s double-speed landing** (step 13's map, "For step 17"):
+  SameBoy's `GB_CONFLICT_NR10` sets `square_sweep_disable_stepping`
+  (`sm83_cpu.c:310`), which nothing reads at `ea667ad7`: no behaviour.
+- **The C's `STOP`** that vibeEmu ends with an immediate interrupt
+  ("Before step 18"): no test registered on the C reaches it.
+
+**Measured against SameBoy's CGB-C.** `sameboy-compare` takes
+`--model cgb-c` with `cgb_boot.bin`. The post-boot dumps are the D's
+but for the palette memories the power-on draws leave. Every
+comparison registered on the E, 237 of them, was run once on the C: 235
+give the E's verdict, and `objects-lcdc4` and `ds-objects-lcdc4` keep
+the E's difference to the pixel (step 13's `LCDC.4` byte). Those that
+hold the C's boot ROM, handoff and APU, and those that read what it
+does apart from the D, are registered on the C (58,
+`tests/sameboy-compare/cgb.cmake`, "Step 17"); built without
+`GB_HACKS` the two noise ROMs in double speed report the E's first
+difference (H7, which every CGB takes).
+
+**The ROM lists.** Every test D11 registers on the C runs. All pass
+but eleven, each failing as on SameBoy's C, registered `EXPECT fail`:
+
+- AGE's `lcd-align-ly-cgbBC`, `spsw-tima-cgbBC`,
+  `spsw-interrupts-cgbBC`, `stat-mode-ncmBC` and `stat-mode-dmgC-cgbBC`,
+  the "odd mode" SameBoy leaves out ("Before step 18"), and
+  `spsw-ch2-lc-delay-cgbBCE`, as on the E: SameBoy's C fails each, and
+  gb-c's trace from `$0000` shows no divergence from it to the ROM's
+  end (maintainer's decision, 2026-12-22). vibeEmu's model of the odd
+  mode stays a candidate to read, never one to follow, until a hardware
+  source backs it.
+- Mealybug's `m3_lcdc_obj_size_change_scx` and `m3_wx_4_change_sprites`
+  against their `_cgb_c` pictures, with no frame differing from
+  SameBoy's C in 600; and `m3_lcdc_tile_sel_change2` and
+  `m3_lcdc_tile_sel_win_change2`, 93 pixels off on the C, D and E
+  alike: the byte `LCDC.4`'s change shows, which step 13 settled for
+  every CGB with one rule (maintainer's decision); SameBoy's C is
+  further off, and the two are held to their first differing frame.
+- Mealybug's `hdma_timing-C`, as on the E and D.
+
+`cgb-c` leaves `GB_ROM_PENDING_MODELS`. AGE's DMG-C ROMs named for the
+CGB-B and C run up to 195 frames on a CGB, the speed switches' pauses
+included, so their budget there is 400 frames, as `cgb.cmake`'s AGE
+ROMs have. Gambatte's `cgb04c` results (D21) are registered family by
+family in the pull requests that follow this one, with Gambatte's
+colour rule.
+
+**Mutants.** Twenty-eight, each turning one guard of the early family
+back to the D's or the DMG's (the APU's ≤ C branches one by one, CH4's
+six countdown cases, `NR10`'s three double-speed paths, the sweep's
+reload, the negate flag, the line's four cases and the two locks), and
+eight on the `PCM` mask. The unit tests, the ROMs on the C or the
+comparisons on the C kill all but one, which was equivalent, so its
+guard is gone: the DMG's feedback latch, which no CGB reads, is no
+longer kept from the C's `NR43` writes.
+
+**Differences from SameBoy.** Kind (b): the envelope's `PCM` mask in
+double speed and the mask's window, above, which no test reads. Kind
+(a): none.
+
+**Budgets after the step:** the CGB's registers 400 of 400, full,
+which step 18 meets first; its state 280 of 300; the APU 2,198 of
+2,500; the DMA 586 of 600; the bus 844 of 1,000; the PPU 2,843 of
+4,000; the write landing 260 of 400.
+
 ## Before step 18: what the CGB-0, A and B are, read again
 
 Read on 2026-12-21 for the maintainer, who asked that these points be
@@ -3261,6 +3406,7 @@ models" above and the gate's line in `docs/ROADMAP.md`.
 | 2026-12-21 | The CGB-D keeps SameBoy's short channel 1 restart hold; SameSuite's `channel_1_sweep_restart_2` is `EXPECT fail` on it, as on SameBoy (maintainer; step 16) |
 | 2026-12-21 | The CGB-D's own `LCDC.4` glitch stays out: the D reads the tile index as the E does; a difference of kind (b) (maintainer; step 16) |
 | 2026-12-21 | SameBoy's CGB-D `NR43` maps enter behind `GB_HACKS` as H8 (maintainer; step 16, D18) |
+| 2026-12-22 | AGE's five `cgbBC` ROMs of the "odd mode" and `spsw-ch2-lc-delay-cgbBCE` are `EXPECT fail` on the CGB-C, each pinned to SameBoy's C with no divergence (maintainer; step 17) |
 
 ## Evidence
 
