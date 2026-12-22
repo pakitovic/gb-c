@@ -129,6 +129,6 @@ rows = [
   { rom = "logic-analysis/external-bus/read_timing/read_timing.gb", disabled = true, comment = "a stimulus for a logic analyzer that halts forever; its result is the author's .vcd capture, which no bench reads" },
   { rom = "logic-analysis/external-bus/write_timing/write_timing.gb", disabled = true, comment = "a stimulus for a logic analyzer that halts forever; its result is the author's .vcd capture, which no bench reads" },
   { rom = "logic-analysis/ppu/simple_scx/simple_scx.gb", disabled = true, comment = "a stimulus for a logic analyzer that halts forever; its result is the author's .vcd capture, which no bench reads" },
-  { rom = "madness/mgb_oam_dma_halt_sprites.gb", model = "MGB", disabled = true, comment = "Mooneye's ROM of that name, as in mooneye.toml: gb-c fails it as SameBoy's MGB does (phase-12.md, Held-out run)" },
+  { rom = "madness/mgb_oam_dma_halt_sprites.gb", model = "MGB", disabled = true, comment = "Mooneye's ROM of that name, which mooneye.toml reports; no test list registers wilbertpol's copy" },
   { rom = "utils/dump_boot_hwio.gb", disabled = true, comment = "a tool, not a test; not in gb-cycle's list" },
 ]

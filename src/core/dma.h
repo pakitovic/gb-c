@@ -75,6 +75,8 @@ gb_dma_clash gb_dma_conflict(const gb_core_t *gb, uint16_t addr, uint16_t *to);
 int gb_dma_cpu_write(gb_core_t *gb, uint16_t *addr, uint8_t value);
 /* 1 if a CPU read of $FE00-$FEFF sees $FF because of the DMA. */
 int gb_dma_blocks_oam_read(const gb_core_t *gb);
+/* The byte a DMG's transfer copies next, with nothing driven (dma.c). */
+uint8_t gb_dma_next_byte(const gb_core_t *gb);
 
 /* HDMA5's read (HDMA1-HDMA4 read $FF), and HDMA1-HDMA5's writes, reg =
  * $51-$55 (dma.c). */
