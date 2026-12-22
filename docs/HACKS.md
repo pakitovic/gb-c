@@ -265,6 +265,9 @@ Copy this block for each new hack, newest last.
 - **Guard test:** `sameboy_compare_ds-lyc-write@cgb-e`, and
   `test_cgb_line`'s `lyc_write_as_the_line_starts`, which pins both
   dots and the two around them.
+  Six of Gambatte's `lycEnable` results on a CGB-CPU-04, in both
+  speeds, pass only with it (`gb_gambatte_cgb_hack_passes`,
+  `tests/roms/gambatte-cgb.cmake`).
 - **Switch:** behind `GB_HACKS`. Without it the comparison is
   registered with that first divergence expected.
 - **What would remove it:** a hardware test of `LYC` writes at every
@@ -307,6 +310,10 @@ Copy this block for each new hack, newest last.
 - **Guard test:** `sameboy_compare_ds-stat-write@cgb-e`, and
   `test_cgb_line`'s `stat_write_as_the_scan_starts`,
   `stat_write_half_a_dot_sooner` and `stat_write_keeps_the_line_up`.
+  Five of Gambatte's `m2enable` results on a CGB-CPU-04 pass only
+  with it, and one, `m2_late_m1disable_ly0_ds_2`, only without
+  (`tests/roms/gambatte-cgb.cmake`), so on the hardware the case is
+  narrower than SameBoy's.
 - **Switch:** behind `GB_HACKS`. Without it the comparison is
   registered with that first divergence expected.
 - **What would remove it:** a hardware test of `STAT` writes at every

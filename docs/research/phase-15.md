@@ -3352,6 +3352,68 @@ condition's dot on a DMG, while its CGB result asks for it. SameBoy's
 DMG-B fails it too, with no divergence from gb-c, so the DMG-B stays
 SameBoy's model (`AGENTS.md`).
 
+### Step 17, Gambatte: the results by family
+
+The second part of D21: `tests/roms/gambatte-cgb.cmake` registers the
+3,154 ROMs whose name gives a `cgb04c` result, by Gambatte's
+directories, on the CGB-C, from the post-boot state for 15 frames and in
+native builds only (D20's reason). The digits are read as colours, black
+on white. 2,806 pass and 348 are `EXPECT fail`. The figures here are
+after the fixes above; the pictures come apart.
+
+SameBoy's CGB-C fails 347 of the 348, and on each of them it shows the
+digits, or makes the sound or the silence, that gb-c does. They are
+therefore what SameBoy's model does not reach, not gb-c's faults, and
+D18 keeps cases with no known mechanism out. The other is
+`hdma_transition_speedchange_oamdma`, above.
+
+The first column groups the failures by what the ROMs' names and
+directories say they vary; no mechanism is claimed for any of them. Most
+are one edge of a pair or a series whose other ROMs pass, so gb-c, with
+SameBoy, places the event an M-cycle, or in double speed half of one,
+from where the CGB-CPU-04 does.
+
+| Failures | Directories | What the ROMs vary |
+|---|---|---|
+| 73 | `lycEnable` 10, `m0enable` 17, `m1` 15, `m2enable` 11, `miscmstatirq` 10, `ly0` 7, `lyc153int_m2irq` 3 | `STAT`, `LYC` or `IF` written beside an edge of the interrupt line. 25 expect a different result on the DMG for the same ROM, so part of them is a CGB's own order of the write and the edge: SameBoy keeps the old bit 6 for a dot (`GB_CONFLICT_STAT_CGB`) and nothing for the other selects |
+| 70 | `dma` 59, `irq_precedence` 11 | An HBlank transfer that falls in a `HALT`, at the wake from it, in a speed switch or beside an interrupt's dispatch: whether the block is copied before, after or not at all, and which bytes the dispatch pushes. Nine are none of these: four short general transfers timed in double speed, four HBlank transfers started or stopped late in a line with `SCX` % 8 = 5, and one that meets the OAM DMA |
+| 57 | `oamdma`, `busypush`, `busycall`, `busyrst`, `busyint` | A push while the OAM DMA holds the same bus, 57 ROMs over most source and destination areas: the bytes left where the push and the DMA meet differ, the first one pushed above all |
+| 45 | `lcd_offset` 20, and the ROMs named `lcdoffset` in `lycEnable` 5, `window` 4, `m0enable`, `m1`, `m2enable`, `oam_access`, `vram_m3`, `cgbpal_m3` 2 each, `dma` 4 | The LCD turned on so that the PPU's line does not start on the CPU's M-cycle as it does after the boot ROM. In 15 of them gb-c returns to single speed with the PPU off the CPU's phase, SameBoy's "odd mode", which it puts back in phase; AGE's `cgbBC` ROMs fail for it too (above) |
+| 31 | `speedchange` | `TIMA`, `NR52` and channel 1's duty read after one or more speed switches, an M-cycle or one step off. SameBoy notes that a switch takes 2 T-cycles more than it emulates (`sm83_cpu.c`, `stop()`, "Todo") |
+| 25 | `window` 20, `window/arg` 5 | `LCDC.5` cleared, or set again, or `WY` written a dot or two before the window's match; 15 are `late_disable`. One is the mode 0 interrupt of `WX` = 166 with an object at X = 167 |
+| 22 | `oamdma`, the others | The DMA's start against the scan of an object (`late_sp`, 13), a pop across the end of VRAM from a DMA in VRAM (6), a source changed as the DMA runs, a write to ROM, and a `HALT` |
+| 10 | `sound` | Channel 1's duty step and the sweep's and envelope's counters at a trigger, one APU cycle off |
+| 15 | `sprites` 8, `cgbpal_m3` 2, `serial` 2, `tima` 2, `enable_display` 1 | The object size changed during the scan and ten objects at X = 167 beside the mode 0 interrupt; the palettes' lock at mode 3's end with `SCX` % 8 = 3; `IF` read as a serial or timer interrupt is requested again; `STAT` counted over the first frame |
+
+Twelve results depend on a hack and are labelled `needs-hack`: eleven of
+those that pass need H4 (six, `lycEnable`) or H5 (five, `m2enable`), and
+one of the 348, `m2enable/m2_late_m1disable_ly0_ds_2`, fails through H5.
+Without `GB_HACKS` 2,796 pass. They are the first results from hardware
+that show the two cases, which SameBoy models with no mechanism; the one
+that fails says H5 is wider than the hardware's.
+
+Five that pass on gb-c fail on SameBoy's CGB-C, so there the hardware is
+on gb-c's side; all are differences of kind (b), for the phase's closing:
+
+- `tima/tc01_late_tima_irq_1`: a `TIMA` write in the M-cycle after an
+  overflow cancels the interrupt with the reload, where SameBoy still
+  requests it (phase 3, D2, which had no ROM that observes it). The same
+  result is named for the DMG-CPU-08, and SameBoy's DMG-B diverges alike.
+- `oamdma/oamdmasrcC0_speedchange_readC000`: step 12's decision, above.
+- `sprites/late_sizechange_sp00_ds_1` and `late_sizechange2_sp00_ds_1`,
+  the object size changed during the scan in double speed, and
+  `lycEnable/lyc153_late_ff45_enable_lcdoffset1_1`, `LYC` written on line
+  153. Each differs first in the read that gives the result; the cause is
+  not traced.
+
+Two of the bench's rules changed with the list. `gambatte-hex` takes up
+to 20 digits, a row of the screen, since the runner reads a name's digits
+in either case (`testrunner.cpp`, `tileFromChar()`, `toupper`) and
+`enable_display/disable_display_regs_*` show that many. And with it and
+the stop `frame` an illegal opcode locks the CPU and the run goes on, as
+on hardware, where another detector ends with the verdict hang: the ten
+`undef_ops` ROMs show their result with the CPU locked.
+
 ## Before step 18: what the CGB-0, A and B are, read again
 
 Read on 2026-12-21 for the maintainer, who asked that these points be

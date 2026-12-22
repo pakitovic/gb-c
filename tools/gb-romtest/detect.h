@@ -314,19 +314,24 @@ void rt_outaudio_change(rt_outaudio *a, uint64_t clock, gb_audio_what what,
  * constant and sound is 0; fail otherwise. */
 rt_verdict rt_outaudio_verdict(rt_outaudio *a, int sound);
 
-/* --- Gambatte's hexadecimal result
- * -------------------------------------------- A Gambatte test named *_out<hex>
- * passes if its screen starts with those digits, drawn in Gambatte's 8x8 font
- * from the top-left corner, one tile per digit (testrunner.cpp, tileFromChar(),
- * frameBufferMatchesOut()). A font pixel is white or black, which with
- * Gambatte's DMG palette (shade n as (3 - n) * 85 grey, compared through the
- * mask $F8F8F8) only shades 0 and 3 match. Judged on the last complete frame.
- * Returns RT_PASS or RT_FAIL; digits holds 1 to RT_HEX_MAX_DIGITS characters
- * 0-9, A-F. */
-#define RT_HEX_MAX_DIGITS 8u
+/* --- Gambatte's hexadecimal result ---------------------------------------- */
+
+/* A Gambatte test named *_out<hex> passes if its screen starts with those
+ * digits, drawn in Gambatte's 8x8 font from the top-left corner, one tile
+ * per digit (testrunner.cpp, tileFromChar(), frameBufferMatchesOut()). A
+ * font pixel is white or black, compared through the mask $F8F8F8. On a
+ * console that draws shades Gambatte's DMG palette (shade n as (3 - n) * 85
+ * grey) lets only 0 and 3 match; with `colours` set, on a CGB, the font is
+ * $0000 on $7FFF, which its colour formula (gbcToRgb32()) takes to 0 and
+ * $F8F8F8. That is stricter than the runner, whose mask also takes the few
+ * colours a level from black. Judged on the last complete frame.
+ * Returns RT_PASS or RT_FAIL; digits holds 1 to RT_HEX_MAX_DIGITS
+ * characters 0-9, A-F. */
+#define RT_HEX_MAX_DIGITS 20u /* a tile row of the screen */
 
 int rt_hex_digits_valid(const char *digits);
 
-rt_verdict rt_hex_verdict(const gb_pixel *frame, const char *digits);
+rt_verdict rt_hex_verdict(const gb_pixel *frame, const char *digits,
+                          int colours);
 
 #endif /* GB_ROMTEST_DETECT_H */

@@ -64,7 +64,9 @@
  *                  byte announces completion; checked after every frame
  *   frame          the budget itself is the stop point: demos and
  *                  commercial ROMs are judged at a fixed, documented frame
- * Fetching any other illegal opcode stops the run with the verdict hang.
+ * Fetching any other illegal opcode stops the run with the verdict hang,
+ * except with gambatte-hex and the stop frame: it locks the CPU, the PPU
+ * draws on, and Gambatte's undef_ops ROMs show their result that way.
  *
  * --frames-after-stop N, with the stop ed only, lets the run go on for N
  * whole frames after $ED is fetched, and stops at the N-th VBlank after
@@ -220,6 +222,7 @@ typedef struct run {
     rt_after_stop after_stop;
     int stopped;
     int frame_ended; /* the vblank callback ran since the last check */
+    int locks;       /* an illegal opcode locks the CPU and the run goes on */
     int hang;
     uint16_t hang_pc;
     uint8_t hang_opcode;
@@ -549,8 +552,14 @@ static int parse_args(int argc, char **argv, options *run, options *second,
                 return error("--sound needs 0 or 1", val);
             c->sound = val[0] - '0';
         } else if (strcmp(opt, "--hex") == 0) {
-            if (!rt_hex_digits_valid(val))
-                return error("--hex needs 1 to 8 hexadecimal digits", val);
+            if (!rt_hex_digits_valid(val)) {
+                char what[64];
+
+                snprintf(what, sizeof what,
+                         "--hex needs 1 to %u hexadecimal digits",
+                         RT_HEX_MAX_DIGITS);
+                return error(what, val);
+            }
             c->hex = val;
         } else if (strcmp(opt, "--input") == 0) {
             if (!rt_script_add(&c->script, val))
@@ -675,6 +684,8 @@ static void on_instruction(void *user, uint16_t pc, uint8_t opcode)
     rt_script_fetched(&r->script, opcode);
     switch (rt_opcode_event(opcode, r->stop_opcode)) {
     case RT_EVENT_HANG:
+        if (r->locks)
+            break;
         r->hang = 1;
         r->hang_pc = pc;
         r->hang_opcode = opcode;
@@ -1104,6 +1115,7 @@ static int start_console(const options *o, run *r, const uint8_t *rom,
     gb_set_framebuffer(r->gb, rt_frames_drawing(&r->frames));
 
     r->stop = o->stop;
+    r->locks = o->detector == DET_HEX && o->stop == STOP_FRAME;
     r->stop_opcode = o->stop == STOP_LD_B_B ? (int)RT_OPCODE_LD_B_B
                      : o->stop == STOP_ED   ? (int)RT_OPCODE_ED
                                             : RT_NO_STOP_OPCODE;
@@ -1253,7 +1265,8 @@ static int judge_console(const options *o, run *r)
         return v;
     }
     case DET_HEX:
-        return rt_hex_verdict(rt_frames_complete(&r->frames), o->hex);
+        return rt_hex_verdict(rt_frames_complete(&r->frames), o->hex,
+                              rt_model_is_cgb(o->model));
     default: {
         rt_framebuffer_diff diff;
         rt_verdict v;
