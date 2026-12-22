@@ -242,6 +242,89 @@ gb-c does today.
   difference, not a DMG revision one; listed here so it is not mistaken
   for one.
 
+### 8. `SCX` lands in two steps (DMG-C)
+
+- **What / evidence** (2026-12-22): Gambatte
+  `scx_during_m3/scx_0761c0/scx_during_m3_2` and `_3`, judged on its
+  DMG-CPU-08 pictures. The mode 2 interrupt writes `SCX` = `$07`, `$61`
+  and `$C0`; in `_3` (and on line 0 in `_2`) the `$61` lands on the first
+  dot the pixel pipeline throws a pixel of the first tile away. With `SCX`
+  landing whole 2 clocks before the M-cycle, as SameBoy's DMG has it
+  (`GB_CONFLICT_SCX_DMG_AND_CGB_DOUBLE`, `Core/sm83_cpu.c:302-306`), the
+  comparison of that dot already reads fine scroll 1 where the counter
+  holds 1, the discard ends there and the row starts 6 pixels early. The
+  picture shows no such row.
+- **Mechanism:** `SCX` has two readers. The fetcher reads bits 3 to 7 for
+  the map column when it fetches a tile's map entry; the pixel pipeline
+  compares bits 0 to 2 with its counter on every pixel it throws away.
+  The two lands a clock apart: bits 3 to 7 two clocks before the M-cycle
+  and bits 0 to 2 one clock before. nubo (`208abe8`) models its only DMG
+  this way (`WriteTiming::DmgScx`, `write_timing.rs:244`), and the
+  project's own research of 2026-12-14 reached the same split.
+- **Why the DMG-C only:** landing the whole of `SCX` a clock later passes
+  the two ROMs but breaks Mealybug `m3_scx_high_5_bits`, photographed on
+  a DMG-B and on the blob, so the high bits stay. For the low bits the
+  only reference is Gambatte's console, which lands `LCDC`'s fetcher bits
+  and `SCY` as gb-c's DMG-C does (2, above); Mealybug's
+  `m3_scx_low_3_bits` passes on both models with either landing, so no
+  DMG-B reference shows it, and the DMG-B changes only with evidence from
+  a DMG-B (`AGENTS.md`). A difference from SameBoy of kind (b), on a
+  model SameBoy does not have.
+- **gb-c:** `src/core/write_land.c`, the DMG-C's `SCX`; the unit test
+  "DMG-C SCX fine bits land a clock later" and the two ROMs' `@dmg-c`
+  rows turn red without it. No test registered on the DMG-C before
+  changes its verdict.
+
+### 9. The window at `WX` = 166 carried to the next line (DMG-C)
+
+- **What / evidence** (2026-12-22): Gambatte's six
+  `window/on_screen/wxA6_*` ROMs that turn `LCDC.5` off and on again
+  (`late_we_reenable_1` to `_3`, `weoff_at_xposA6`, `wy01_weoff_ly02`,
+  `wy01_weoff_ly02_weon_ly60`), on its DMG-CPU-08 pictures. With `WX` =
+  166 the window never starts inside a line; SameBoy starts the next line
+  on it if `LCDC.5` is set as mode 3 ends (`Core/display.c:2077-2087`),
+  and marks the case with a TODO (`:1874-1878`, "seems to activate the
+  window during HBlank"). In the pictures a line whose mode 3 ended with
+  `LCDC.5` clear still starts the next one on the window when the bit is
+  set again in HBlank or mode 2, and the window's line counter then
+  advances by 2 a line.
+- **Mechanism,** as Gambatte holds it (`win_draw_start` against
+  `win_draw_started`, `libgambatte/src/video/ppu.cpp`, `plotPixel()`,
+  `PPU::setLcdc()`, `M3Start::f0()`) and vibeEmu after it
+  (`dmg_window_start_pending`, `crates/vibe-emu-core/src/ppu.rs:3297-3308`,
+  `:5015-5025`, `:5219-5224`; `ecee9df`): the match at `WX` = 166 leaves a
+  request whatever `LCDC.5` holds; the next mode 3 reads `LCDC.5` as its
+  fetch starts, and with the bit set the line is the window's from its
+  first pixel and the counter advances, while with it clear the request
+  is lost; setting `LCDC.5` while a request waits clocks the counter
+  once more; the counter starts over as line 0 starts, so a request that
+  crosses VBlank shows the window's row 0 whatever was clocked in
+  between (`weoff_at_xposA6`'s handler also runs on line 144).
+- **Against SameBoy:** with `LCDC.5` left alone the two agree on every
+  line, since SameBoy's advance as mode 3 ends is the request's advance as
+  the next fetch starts. SameBoy's extra advance at the match itself on
+  the first line, with `LCDC.5` set and the window not yet started
+  (`display.c:1874-1878`), stays on every model: Gambatte's `wxA6_3`,
+  `wxA6_scx7` and `wxA6_wy01` show it. The project's research of
+  2026-12-14 read that as Gambatte and SameBoy disagreeing on the counter;
+  they do not, their counters only start from different values.
+- **Why the DMG-C only:** the evidence is Gambatte's console again, and
+  SameBoy's DMG, the DMG-B's oracle, fails the six. The MGB, the SGB and
+  the SGB2 keep SameBoy's too. A difference from SameBoy of kind (b), on
+  a model SameBoy does not have.
+- **gb-c:** `src/core/ppu.c`, `mode3_end()`, `window_carry()`,
+  `write_lcdc()` and `start_frame()`; the request is a third value of
+  `wx_triggered` (`PPU_WX_REQUESTED`, `ppu.h`), so a state keeps its
+  bytes; a state holds a request only outside mode 3, and a load
+  refuses one inside it. Unit tests "DMG-C WX 166 request", "... after
+  the match", "... steady" and "... crosses VBlank", and the six ROMs'
+  `@dmg-c` rows.
+- **Left out:** the DMG-C's 2-dot gap between the mode 2 and the `LYC`
+  requests (gbmicrotest `lyc1_int_if_edge_c`), a change of its own.
+
+With 8 and 9, the only Gambatte pictures gb-c's DMG-C fails are the
+eight `dmgpalette_during_m3` ROMs of 5.
+
 ## The MGB's OAM DMA held by HALT
 
 A model difference, not a DMG revision one: the MGB alone has it.

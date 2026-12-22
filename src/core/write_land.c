@@ -65,7 +65,14 @@
  * carries bits 2, 3, 4 and 6, the fetcher's, where the DMG-B's carries bit
  * 0 when it is set, and SCY lands with SCX, 2 clocks before the M-cycle.
  * Photographs of the blob revision show both (Mealybug *_dmg_blob.png;
- * docs/research/dmg-revisions.md, 1 and 2); SameBoy has no DMG-C. */
+ * docs/research/dmg-revisions.md, 1 and 2); SameBoy has no DMG-C.
+ * SCX lands in two steps: bits 3 to 7, which the fetcher reads for the
+ * map column, 2 clocks before the M-cycle as on the DMG-B, and bits 0 to
+ * 2, which the pixel pipeline compares while it throws the first tile's
+ * pixels away, 1 clock before. Gambatte's DMG-CPU-08 pictures show it
+ * (scx_during_m3/scx_0761c0/scx_during_m3_2 and _3), and no DMG-B
+ * photograph does, so the DMG-B keeps SameBoy's single step
+ * (dmg-revisions.md, 8; nubo's WriteTiming::DmgScx models the same). */
 #define DMG_C_LCDC_EARLY 0x5Cu
 
 /* The SGB and the SGB2 (docs/research/phase-13.md, M3, a and b; D19):
@@ -138,6 +145,13 @@ unsigned gb_land_write(gb_core_t *gb, uint16_t addr, uint8_t value)
             gb->ppu.tile_sel_glitch = ((old ^ value) & 0x10u) ? 1u : 0u;
             gb_bus_run_owed(gb, 0u);
             gb->ppu.tile_sel_glitch = 0u;
+        } else if (addr == 0xFF43u && gb->model == GB_MODEL_DMG_C) {
+            /* The DMG-C's SCX in two steps: the fetcher's five bits
+             * here, the discard comparator's three a clock later. */
+            uint8_t old = gb_bus_read(gb, addr);
+
+            gb_bus_write(gb, addr, (uint8_t)((old & 0x07u) | (value & 0xF8u)));
+            gb_bus_run_owed(gb, 1u);
         } else if (!gb_is_cgb(gb) && addr != 0xFF42u && addr != 0xFF43u) {
             /* One clock of the old value OR the new bits: LCDC's BG enable
              * bit, or the whole palette; on the DMG-C, LCDC's fetcher bits

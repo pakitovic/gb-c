@@ -1383,8 +1383,14 @@ static void mode3_end(gb_core_t *gb)
         p->fetch_hi = p->fetch_lo;
     if (p->line == VISIBLE_LINES - 1u)
         p->window_y = 0xFFu;
-    if (p->wy_triggered && (p->lcdc & LCDC_WIN_ON) && p->wx == 166u
-        && !gb_is_cgb(gb)) {
+    /* WX = 166 starts the next line on the window, at its column 1
+     * (display.c:2077-2087, with LCDC.5 set here). On the DMG-C the match
+     * leaves a request whatever LCDC.5 holds, and the next mode 3 reads
+     * the bit (window_carry). */
+    if (p->wy_triggered && p->wx == 166u && gb->model == GB_MODEL_DMG_C) {
+        p->wx_triggered = PPU_WX_REQUESTED;
+    } else if (p->wy_triggered && (p->lcdc & LCDC_WIN_ON) && p->wx == 166u
+               && !gb_is_cgb(gb)) {
         p->wx_triggered = 1u;
         p->window_tile_x = 1u;
         p->window_y++;
@@ -1474,6 +1480,21 @@ static void batch_start(gb_core_t *gb)
     p->batched = 1u;
     p->batch_start = p->dot;
     p->batch_end = (uint16_t)(p->dot + BATCH_DOTS + (p->scx & 7u));
+}
+
+/* A WX = 166 match's request, on the DMG-C (ppu.h, PPU_WX_REQUESTED): the
+ * fetch that starts reads LCDC.5, and with it set the line is the
+ * window's from its first pixel, at column 1 of the counter's next row;
+ * with it clear the request is lost. A photograph cannot tell this from
+ * SameBoy's start as mode 3 ends unless LCDC.5 changes in between
+ * (docs/research/dmg-revisions.md, 9). */
+static void window_carry(gb_ppu *p)
+{
+    if (p->wx_triggered != PPU_WX_REQUESTED)
+        return;
+    p->wx_triggered = (p->lcdc & LCDC_WIN_ON) ? 1u : 0u;
+    p->window_tile_x = 1u;
+    p->window_y = (uint8_t)(p->window_y + p->wx_triggered);
 }
 
 /* The fetch starts, and its first dot runs at once: SameBoy enters its
@@ -1620,11 +1641,15 @@ static unsigned next_event(const gb_ppu *p, int cgb)
 }
 
 /* WY's condition holds until the frame ends (display.c:2242-2243); the
- * window line counter starts over after line 143 (mode3_end). */
+ * window line counter starts over after line 143 (mode3_end), and here
+ * once more under a request that crosses VBlank, which an LCDC write may
+ * have clocked since. */
 static void start_frame(gb_ppu *p)
 {
     p->line = 0u;
     p->wy_triggered = 0u;
+    if (p->wx_triggered == PPU_WX_REQUESTED)
+        p->window_y = 0xFFu;
 }
 
 /* A line ends on an SGB model. The host gets its horizontal reset after
@@ -1719,6 +1744,7 @@ static void visible_event(gb_core_t *gb)
         stat_update(gb);
         break;
     case DOT_FIFO:
+        window_carry(p);
         mode3_start(gb);
         break;
     case DOT_NEXT_OAM:
@@ -2352,6 +2378,10 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
     if ((p->lcdc & LCDC_WIN_ON) && !(value & LCDC_WIN_ON) && p->window_fetching
         && !is_sgb(gb))
         p->no_insertion_glitch = 1u;
+    /* Setting LCDC.5 while a WX = 166 request waits clocks the window's
+     * line counter, before the fetch's own advance (window_carry). */
+    if (p->wx_triggered == PPU_WX_REQUESTED && (value & ~p->lcdc & LCDC_WIN_ON))
+        p->window_y++;
     object_fetch_abort(gb, value);
     /* Turned on: a frame ends first, while LCDC still holds the old
      * value, if more than 10 lines' clocks have passed since the last
