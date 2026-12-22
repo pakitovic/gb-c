@@ -200,7 +200,7 @@ set(gb_gambatte_cgb_fail
   m1/m1irq_m2enable_lyc_ds_1_cgb04c_out1.gbc
   m1/m2m1irq_ifw_2_dmg08_cgb04c_out1.gbc
   m1/m2m1irq_ifw_ds_2_cgb04c_out1.gbc
-  # m2enable (13 of 78)
+  # m2enable (12 of 78)
   m2enable/late_enable_after_lycint_2_dmg08_out0_cgb04c_out2.gbc
   m2enable/late_enable_after_lycint_disable_1_dmg08_cgb04c_out2.gbc
   m2enable/late_enable_after_lycint_disable_2_dmg08_out0_cgb04c_out2.gbc
@@ -213,7 +213,6 @@ set(gb_gambatte_cgb_fail
   m2enable/lyc1_m2irq_late_lycdisable_1_dmg08_cgb04c_out2.gbc
   m2enable/lyc1_m2irq_late_lycdisable_ds_1_cgb04c_out2.gbc
   m2enable/m2_late_m0disable_ds_1_cgb04c_out2.gbc
-  m2enable/m2_late_m1disable_ly0_ds_2_cgb04c_out0.gbc
   # miscmstatirq (10 of 140)
   miscmstatirq/lycstatwirq_trigger_ly00_10_50_1_dmg08_cgb04c_outE0.gbc
   miscmstatirq/lycstatwirq_trigger_ly00_10_50_ds_1_cgb04c_outE0.gbc
@@ -401,6 +400,25 @@ set(gb_gambatte_cgb_fail
   window/late_wy_lcdoffset1_1_cgb04c_out0.gbc
   window/m2int_wxA6_spxA7_m0irq_2_dmg08_cgb04c_out2.gbc)
 
+# The ROMs a hack decides (docs/HACKS.md; AGENTS.md, anti-hack rule 8).
+# Eleven pass only with GB_HACKS: H4, a LYC write in a line's first two
+# dots, and H5, a STAT write as the scan starts. One fails only with it,
+# through H5, as on SameBoy, whose rule H5 is.
+set(gb_gambatte_cgb_hack_passes
+  lycEnable/ff45_enable_weirdpoint_2_dmg08_out3_cgb04c_out1.gbc
+  lycEnable/ff45_enable_weirdpoint_ds_2_cgb04c_out1.gbc
+  lycEnable/ff45_enable_weirdpoint_ds_lcdoffset1_3_cgb04c_out0.gbc
+  lycEnable/late_ff45_enable_2_dmg08_out3_cgb04c_out1.gbc
+  lycEnable/late_ff45_enable_ds_2_cgb04c_out1.gbc
+  lycEnable/lyc0_late_ff45_enable_2_dmg08_outE2_cgb04c_outE0.gbc
+  m2enable/late_enable_ds_1_cgb04c_out2.gbc
+  m2enable/late_enable_ly0_ds_1_cgb04c_out2.gbc
+  m2enable/late_enable_m0disable_ds_1_cgb04c_out2.gbc
+  m2enable/late_enable_m1disable_ly0_ds_1_cgb04c_out2.gbc
+  m2enable/lyc1_late_m2enable_lycdisable_ds_3_cgb04c_out2.gbc)
+set(gb_gambatte_cgb_hack_fails
+  m2enable/m2_late_m1disable_ly0_ds_2_cgb04c_out0.gbc)
+
 # gb_gambatte_cgb_family(<directory> <ROM file>...): the ROMs of one
 # directory under gambatte/, each named gambatte-cgb-<directory>-<ROM>-
 # out<result>, without the consoles.
@@ -422,14 +440,25 @@ function(gb_gambatte_cgb_family dir)
     string(TOLOWER "${dir}-${stem}-${result}" name)
     string(REGEX REPLACE "[/_]" "-" name "${name}")
     set(expect "")
+    set(hack "")
     if("${dir}/${rom}" IN_LIST gb_gambatte_cgb_fail)
       set(expect EXPECT fail)
+    elseif("${dir}/${rom}" IN_LIST gb_gambatte_cgb_hack_passes)
+      set(hack needs-hack)
+      if(NOT GB_HACKS)
+        set(expect EXPECT fail)
+      endif()
+    elseif("${dir}/${rom}" IN_LIST gb_gambatte_cgb_hack_fails)
+      set(hack needs-hack)
+      if(GB_HACKS)
+        set(expect EXPECT fail)
+      endif()
     endif()
     gb_rom_test(gambatte-cgb-${name} PHASE 15 ${expect}
       SOURCE game-boy-test-roms ROM "gambatte/${dir}/${rom}"
       MODEL cgb-c
       ${detector} STOP frame BUDGET_FRAMES 15
-      LABELS gate model-cgb-c)
+      LABELS gate ${hack} model-cgb-c)
   endforeach()
 endfunction()
 
