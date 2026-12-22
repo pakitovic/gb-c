@@ -506,10 +506,10 @@ static int write_requests(bench *b, unsigned line, unsigned dot, uint16_t addr,
 }
 
 /* Whether a STAT write that sets the mode 2 select, made directly on
- * `dot` of `line`, requests the STAT interrupt. */
-static int mode2_select_requests(unsigned line, unsigned dot, int ds)
+ * `dot` of `line` of model m, requests the STAT interrupt. */
+static int mode2_requests_on(unsigned m, unsigned line, unsigned dot, int ds)
 {
-    bench *b = bench_new(0u);
+    bench *b = bench_new(m);
     int requested;
 
     wr(b, LCDC, 0x91u);
@@ -522,13 +522,19 @@ static int mode2_select_requests(unsigned line, unsigned dot, int ds)
     return requested;
 }
 
+static int mode2_select_requests(unsigned line, unsigned dot, int ds)
+{
+    return mode2_requests_on(0u, line, dot, ds);
+}
+
 /* A line's mode 2 condition is up from its first dot, with no update of
  * the interrupt line: a STAT write that selects mode 2 there requests
  * the interrupt, a dot sooner it does not (display.c:2135-2139, `GB_SLEEP
  * (gb, display, 31, 2)` to the line's end, then `mode_for_interrupt =
  * 2`). Neither line 144 nor line 0 has it: the condition is set as lines
  * 0-142 end. Gambatte's m0enable/late_enable_1 reads it in single speed,
- * m2enable/lyc1_m2irq_late_lyc255_ds_1 in double speed. */
+ * m2enable/lyc1_m2irq_late_lyc255_ds_1 in double speed. A DMG is as a
+ * CGB in single speed: SameBoy's lines there ask no model. */
 static void test_next_line_mode2(gbt_ctx *t)
 {
     int ds;
@@ -540,6 +546,9 @@ static void test_next_line_mode2(gbt_ctx *t)
         GBT_CHECK(t, !mode2_select_requests(144u, 0u, ds));
         GBT_CHECK(t, !mode2_select_requests(0u, 0u, ds));
     }
+    GBT_CHECK(t, !mode2_requests_on(1u, 9u, 455u, 0));
+    GBT_CHECK(t, mode2_requests_on(1u, 10u, 0u, 0));
+    GBT_CHECK(t, !mode2_requests_on(1u, 144u, 0u, 0));
 }
 
 /* In single speed the mode 0 condition is up on the dot STAT first
@@ -595,6 +604,33 @@ static void test_wx_166_interrupt(gbt_ctx *t)
             GBT_CHECK(t, mode(b) == (wx == 166u ? 3u : 0u));
             bench_free(b);
         }
+    }
+}
+
+/* An object fetched on that last pixel, at X = 167, holds the condition
+ * back with the dot: the check comes after the object's fetch, as
+ * SameBoy's does in the same loop (display.c:1942-2041), so the
+ * interrupt waits for it and STAT reads mode 0 by then. */
+static void test_wx_166_waits_for_the_object(gbt_ctx *t)
+{
+    unsigned ds;
+
+    for (ds = 0; ds < 2u; ds++) {
+        bench *b = bench_new(0u);
+
+        wr(b, 0xFE00u, 9u + 16u);
+        wr(b, 0xFE01u, 167u);
+        wr(b, WX, 0xA6u);
+        wr(b, WY, 0x00u);
+        wr(b, STAT, 0x08u);
+        wr(b, LCDC, 0xB3u);
+        b->gb->cgb.double_speed = (uint8_t)ds;
+        run_to(b, 9u, 100u);
+        wr(b, IF, 0x00u);
+        while ((rd(b, IF) & 2u) == 0u)
+            dots(b, 1u);
+        GBT_CHECK(t, b->gb->ppu.dot == 274u && mode(b) == 0u);
+        bench_free(b);
     }
 }
 
@@ -859,6 +895,7 @@ int main(void)
         {"next_line_mode2", test_next_line_mode2},
         {"mode0_condition", test_mode0_condition},
         {"wx_166_interrupt", test_wx_166_interrupt},
+        {"wx_166_waits_for_the_object", test_wx_166_waits_for_the_object},
         {"stat_write_half_a_dot_sooner", test_stat_write_half_a_dot_sooner},
         {"lyc_write_as_the_line_starts", test_lyc_write_as_the_line_starts},
         {"line_153_gap", test_line_153_gap},
