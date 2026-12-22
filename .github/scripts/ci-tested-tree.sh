@@ -19,7 +19,8 @@
 #
 # check, in the Tier job of a push to main, prints one line for
 # $GITHUB_OUTPUT, tested=<true|false>: true when the pull request that the
-# commit merged has a green run of ci.yml, in the fast or the full tier,
+# commit merged has a green run of ci.yml (or of ci-full-label.yml, which
+# runs ci.yml's full tier for the label full-ci), in the fast or full tier,
 # whose recorded tree is this commit's tree. A push to main runs the fast
 # tier, and a pull request's fast tier runs the same jobs and tests
 # (ci.yml, CI_TIER), so that run's verdict is the one this push would give.
@@ -64,9 +65,12 @@ api_failed() {
     verdict false "::warning::Could not read $1; this push runs."
 }
 
+# The title report-ci.sh gives the issue; test-ci-tested-tree.sh checks
+# that the two scripts spell it the same.
+red_title="CI: main is red"
 issues=$("$GH" api "$repo/issues?state=open&per_page=100" \
-    --jq '[.[] | select(.pull_request == null
-                        and .title == "CI: main is red")] | length') ||
+    --jq "[.[] | select(.pull_request == null
+                        and .title == \"$red_title\")] | length") ||
     api_failed "the open issues"
 [ "$issues" = 0 ] ||
     verdict false "The issue \"CI: main is red\" is open; this push runs."
@@ -78,26 +82,32 @@ head=$("$GH" api "$repo/commits/$sha/pulls" \
     api_failed "the pull request of $sha"
 [ -n "$head" ] || verdict false "No pull request merged $sha; this push runs."
 
-runs=$("$GH" api \
-    "$repo/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$head&status=success&per_page=100" \
-    --jq '.workflow_runs[].id') || api_failed "the runs of $head"
-
-for run in $runs; do
-    job=$("$GH" api "$repo/actions/runs/$run/jobs?per_page=100" \
-        --jq '[.jobs[] | select(.name == "Tier")] | first // empty | .id') ||
-        api_failed "the jobs of run $run"
-    [ -n "$job" ] || continue
-    notes=$("$GH" api "$repo/check-runs/$job/annotations?per_page=100" \
-        --jq ".[] | select(.title == \"$title\") | .message") ||
-        api_failed "the annotations of run $run"
-    while IFS= read -r note; do
-        case "$note" in
-        "tree=$tree tier=fast" | "tree=$tree tier=full")
-            verdict true "Run $run of its pull request tested this tree \
+# The pull request's green runs: ci.yml's own, and the full tier that the
+# label full-ci starts from ci-full-label.yml, whose jobs carry its job's
+# name in front ("Full tier / Tier").
+for workflow in ci.yml ci-full-label.yml; do
+    runs=$("$GH" api \
+        "$repo/actions/workflows/$workflow/runs?event=pull_request&head_sha=$head&status=success&per_page=100" \
+        --jq '.workflow_runs[].id') || api_failed "the runs of $head"
+    for run in $runs; do
+        job=$("$GH" api "$repo/actions/runs/$run/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.name == "Tier"
+                                    or (.name | endswith(" / Tier")))]
+                  | first // empty | .id') ||
+            api_failed "the jobs of run $run"
+        [ -n "$job" ] || continue
+        notes=$("$GH" api "$repo/check-runs/$job/annotations?per_page=100" \
+            --jq ".[] | select(.title == \"$title\") | .message") ||
+            api_failed "the annotations of run $run"
+        while IFS= read -r note; do
+            case "$note" in
+            "tree=$tree tier=fast" | "tree=$tree tier=full")
+                verdict true "Run $run of its pull request tested this tree \
 ($tree) and passed; this push runs nothing."
-            ;;
-        esac
-    done <<<"$notes"
+                ;;
+            esac
+        done <<<"$notes"
+    done
 done
 
 verdict false "No green run of the pull request tested $tree; this push runs."
