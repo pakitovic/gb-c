@@ -12,15 +12,18 @@
 # .github/ci-matrix.json:
 #
 #   fast  A pull request, and a push to main. Linux GCC builds dev and
-#         dev-c11 and tests dev;
-#         Linux Clang tests asan-ubsan, without the SameBoy comparisons, in
-#         two shards; Linux GCC tests release with every SameBoy comparison,
-#         and release-no-hacks; PowerPC 32-bit, the one target that is
-#         big-endian, ILP32 and unsigned-char at once, runs as in the full
-#         tier; MSVC and MinGW-w64 build dev and dev-c11 and test release.
-#         The SameBoy comparisons run under the sanitizers only in the full
-#         tier, so undefined behaviour that only they reach is first seen
-#         at night.
+#         dev-c11 and tests dev; Linux GCC tests release with every SameBoy
+#         comparison, in two shards; Linux GCC tests release-no-hacks with
+#         every test but the comparisons, and the comparisons that guard a
+#         hack (label needs-hack); Linux Clang tests asan-ubsan on the tests
+#         with no ROM and on the active phase's ROM tests outside docboy's
+#         (matrix.tests, matrix.more_tests); PowerPC 32-bit, the one target
+#         that is big-endian, ILP32 and unsigned-char at once, builds its
+#         three presets and runs the tests with no ROM in ppc32-ubsan under
+#         QEMU; MSVC and MinGW-w64 build dev and dev-c11 and test release.
+#         The other ROM tests under the sanitizers, every ROM test on
+#         PowerPC and the other comparisons without hacks run only in the
+#         full tier, so a fault only they reach is first seen at night.
 #   full  The table below: the nightly run, a manual run, and a pull
 #         request that carries the label full-ci. Its author adds the label
 #         when the change has a reason to behave differently on another
@@ -47,6 +50,22 @@
 # no QEMU job had been the only one to catch a fault of the core. A
 # fault only the full tier sees therefore reaches main and shows the next
 # morning, in the nightly run's issue.
+#
+# Since 2026-12-22 a pull request's run aims at 15 minutes or less
+# (maintainer's decision). The fast tier had taken 33 minutes, median of
+# seven green pull request runs (49 at the 90th percentile), with every
+# job starting within a minute: PowerPC's four shards took 22-29 minutes
+# with their ROM tests under UBSan and QEMU, Clang's two sanitizer shards
+# 12-15, 90% of it 8,500 ROM tests under ASan, and the release and
+# no-hacks jobs 16 and 17, 85% of each the same SameBoy comparisons
+# twice (pull request 299, run 51030002571). The fast tier therefore
+# keeps every comparison once, in release over two shards, and the
+# comparisons that guard a hack without hacks, the sanitizers on the
+# active phase's ROMs outside docboy's, and leaves to the full tier the
+# other ROM tests under the sanitizers and on PowerPC and the other
+# comparisons without hacks. No QEMU job had been the only one to catch
+# a fault of the core in 865 runs; MSVC, which had been eight times, all
+# at compile time, keeps building every preset.
 #
 # Since 2026-12-22 a push to main runs nothing when its pull request has
 # already tested the same code (maintainer's decision). A pull request's
@@ -314,8 +333,10 @@
 #
 # The core's last-resort hacks (docs/HACKS.md) are compiled only with
 # GB_HACKS, which every preset defines but release-no-hacks (AGENTS.md,
-# anti-hack rule 8). The job "Linux x86-64 GCC, no hacks" builds that
-# preset and runs every test, the SameBoy comparisons included, so CI
+# anti-hack rule 8). The full tier's job "Linux x86-64 GCC, no hacks"
+# builds that preset and runs every test, the SameBoy comparisons
+# included (the fast tier's runs every test but the comparisons, then
+# the comparisons labelled needs-hack), so CI
 # shows what passes by mechanism alone: the tests that need a hack carry
 # the label needs-hack and are registered there as expected failures, each
 # reporting the first difference measured without its hack. It builds in
@@ -964,7 +985,20 @@ jobs:
                 ctest_args="-LE ^boot-variant$"
               fi
             fi
-            # The Linux sanitizer jobs share the comparisons (see the
+            # A fast-tier job may narrow its tests (matrix.tests, see
+            # "Tiers" in the header) and add a second ctest call
+            # (matrix.more_tests): Clang's sanitizers run the tests with no
+            # ROM, then the active phase's ROMs outside docboy; PowerPC runs
+            # the tests with no ROM; the no-hacks job runs every test but
+            # the comparisons, then the comparisons that guard a hack. The
+            # full tier, where these jobs do not run, keeps every test. The
+            # second call fails if it selects no test (--no-tests=error).
+            if [ -n "${{ matrix.tests }}" ] && [ "$CI_NIGHTLY" != true ]; then
+              ctest_args="${{ matrix.tests }}"
+              long_args="${{ matrix.more_tests }}"
+            fi
+            # The Linux sanitizer jobs of the full tier, and the release
+            # jobs of the fast one, share the comparisons (see the
             # header), except in the nightly run: the rest of the preset
             # first, then this job's share of the label sameboy-compare.
             shard=
@@ -1068,9 +1102,9 @@ jobs:
             fi
             # This job's share of the comparisons, dealt like the cross
             # jobs' tests with weights of their own (see the header). The
-            # six jobs list the same comparisons, since they configure the
-            # same preset from the same source, so together they run each
-            # one once.
+            # jobs that share them list the same comparisons, since they
+            # configure the same preset from the same source, so together
+            # they run each one once.
             if [ -n "$shard" ]; then
               run_share "$shard" "${{ matrix.sameboy_shards }}" \
                 .github/ci-sameboy-weights.txt -L '^sameboy-compare$'
