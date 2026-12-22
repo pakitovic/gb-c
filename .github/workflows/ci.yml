@@ -318,8 +318,10 @@
 # The nightly run of 2026-12-22 (run 51034801050, issue 303) cut
 # PowerPC's shard 4 at its 120 minutes, every test so far passing, on a
 # slow runner: the same tests ran 1.76 times their seconds in that day's
-# push to main, while shard 1's ran 0.63 times, nearly three to one, and
-# at the push's speed the four shards came to 8,000-10,000 s each. At
+# push to main (run 51015509108), against 1.07 and 0.89 times on shards
+# 2 and 3 (shard 1's push ran on a slow runner itself), and its ppc32
+# preset took 1,491 s against 820-1,003 s on the night's other shards.
+# At the push's speed the four shards came to 8,000-10,000 s each. At
 # night each PowerPC shard ran the ROM tests in all three presets, about
 # 85 minutes on an ordinary runner, so a runner twice as slow passes 120.
 # PowerPC now keeps its ROM tests in ppc32-ubsan at night too, where the
@@ -748,7 +750,8 @@ jobs:
     # (2026-12-07: dev 10, dev-c11 10, asan-ubsan 21.5, then release), so it
     # got 90. Those jobs now test one preset each (see the header), 30-38
     # minutes in dev by phase 13; the cross jobs, which run the ROM tests
-    # in every preset at night, still need it. With phase 15's CGB tests
+    # in every preset at night (PowerPC in ppc32-ubsan only since
+    # 2026-12-22, see the header), still need it. With phase 15's CGB tests
     # the cross shards reached that limit with every test so far green:
     # five were cut on run 50028380111 and three on 50270385735 (s390x,
     # ARM and PowerPC, both at dfb3e05), so the nightly run gets 120
