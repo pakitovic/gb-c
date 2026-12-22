@@ -3186,6 +3186,26 @@ without it:
   feedback latch stays the DMG's: the C clocks its LFSR with the
   feedback of the instant (`clock_lfsr()`).
 
+**Found by the independent review, on older models too.**
+
+- **A program's write to `$FEA0`-`$FEFF`** was lost on the D (step 16)
+  and the C: the CPU's write takes `oam_bug.c`'s path, which dropped it,
+  and the unit tests wrote through `gb_bus_write()`. The path now stores
+  it with `gb_cgb_oam_store()`, which HDMA's write shares. `test_cgb`,
+  `oam_tail_cpu_write`.
+- **The sweep in double speed**, on every CGB: a busy sweep cut the run
+  into steps of 2 APU cycles, two M-cycles there, where SameBoy runs the
+  APU at every advance (`apu.c:898`), so the trigger's hold could cover
+  a calculation it had ended before. The step is now an M-cycle's.
+  `test_cgb_apu_ds`, `sweep_steps`; `sameboy_audio_apu-sweep-ds`.
+
+**Open, for the closing.** After a round trip through double speed,
+SameBoy's audio stamps the sweep's stop of CH1 one sample, 2 clocks,
+later than gb-c, on the E, D and C alike (`apu-sweep-rt`). A trace that
+reads `NR52` 16 times after each write shows no divergence, so no read
+at M-cycle grain sees it; whether it is SameBoy's sample bookkeeping or
+the APU's phase after the switch is not settled.
+
 **Left out, with the reason.**
 
 - **`NR10`'s corruption table** (`apu.c:1229-1248`): a write with the
@@ -3260,12 +3280,13 @@ guard is gone: the DMG's feedback latch, which no CGB reads, is no
 longer kept from the C's `NR43` writes.
 
 **Differences from SameBoy.** Kind (b): the envelope's `PCM` mask in
-double speed and the mask's window, above, which no test reads. Kind
-(a): none.
+double speed and the mask's window, and `NR10`'s corruption table, both
+above; no registered test reads either, though random `NR10` writes in
+double speed do reach the table. Kind (a): none.
 
 **Budgets after the step:** the CGB's registers 400 of 400, full,
-which step 18 meets first; its state 280 of 300; the APU 2,198 of
-2,500; the DMA 586 of 600; the bus 844 of 1,000; the PPU 2,843 of
+which step 18 meets first; its state 280 of 300; the APU 2,200 of
+2,500; the DMA 575 of 600; the bus 844 of 1,000; the PPU 2,843 of
 4,000; the write landing 260 of 400.
 
 ## Before step 18: what the CGB-0, A and B are, read again
