@@ -698,7 +698,14 @@ jobs:
     # step 15 thread). s390x's shards have 90 as well: on the same run its
     # first shard was cut at 60 and took 20 on the re-run, and its fourth
     # took 57 of 60 on both attempts; s390x runs in the full tier only
-    # (maintainer's decision, the same day). The same slowness reaches a
+    # (maintainer's decision, the same day). The full Windows MSVC job,
+    # four presets of every test, has 90 as well: it took 52 and 49
+    # minutes on pull requests 283 and 288 and 29 on 289, and on 294 it
+    # was cut at 60 three times, with every test passed so far and each
+    # about twice as slow as on 289, tests that run no core included,
+    # while the light MSVC job ran as fast as on main (maintainer's
+    # decision, 2026-12-22, on a decision card in the step 16 thread).
+    # The same slowness reaches a
     # single test: CTest's default limit of 1,500 s a test cut one on such
     # a runner (run 50684086675), so the emulated test presets give a test
     # 3,000 s (CMakePresets.json, "emulated").

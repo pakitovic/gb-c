@@ -497,6 +497,7 @@
     "os": "windows-2025",
     "cc": "cl",
     "presets": "dev dev-c11 asan release",
+    "timeout_minutes": 90,
     "abi": "LITTLE_ENDIAN LLP64 SIGNED",
     "tiers": [
       "full"
