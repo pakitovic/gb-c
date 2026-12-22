@@ -46,7 +46,8 @@
 #define DOT_MODE3     (DOT_MODE2 + MODE2_DOTS)
 /* The DMG-C's comparator sees the line a dot after the scan starts, 2
  * dots after the mode 2 condition rises, and that condition holds until
- * it does (docs/research/dmg-revisions.md, 10). */
+ * it does; not on line 0 (dmg_c_late_lyc; docs/research/dmg-revisions.md,
+ * 10). */
 #define DOT_DMG_C_LYC (DOT_MODE2 + 1u)
 /* The next line's mode 2 condition, line 143 not: a dot before the line
  * ends. A write in single speed lands every 4 dots and cannot tell that
@@ -1680,6 +1681,14 @@ static void start_line(gb_core_t *gb)
         wy_check(gb);
 }
 
+/* Whether the comparator sees this line late (DOT_DMG_C_LYC): on the
+ * DMG-C, but on line 0, whose comparator already holds 0 from line 153,
+ * so the mode 2 condition has nothing to wait for. */
+static int dmg_c_late_lyc(const gb_core_t *gb)
+{
+    return gb->model == GB_MODEL_DMG_C && gb->ppu.line != 0u;
+}
+
 /* A visible line (display.c:1757-1836, 2088-2140). */
 static void visible_event(gb_core_t *gb)
 {
@@ -1710,8 +1719,7 @@ static void visible_event(gb_core_t *gb)
         p->scan_index = 0u;
         p->object_count = 0u;
         p->irq_mode = PPU_IRQ_MODE2;
-        if (gb->model == GB_MODEL_DMG_C) {
-            stat_update(gb);
+        if (dmg_c_late_lyc(gb)) { /* DMG_C_LYC; DOT_LY raised mode 2 */
             wy_check(gb);
             break;
         }
@@ -1728,7 +1736,7 @@ static void visible_event(gb_core_t *gb)
          * a DMG-CPU-08 (nubo gpu/stat.rs, LYC_COMPARE_DOT; vibeEmu
          * ppu.rs, oam_irq_lead). SameBoy's DMG-B compares a dot earlier,
          * at the scan's first dot (display.c:1774-1798). */
-        if (gb->model == GB_MODEL_DMG_C) {
+        if (dmg_c_late_lyc(gb)) {
             compare_ly(gb, p->line, 1u);
             p->irq_mode = PPU_IRQ_NONE;
             stat_update(gb);

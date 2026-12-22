@@ -375,11 +375,11 @@ endforeach()
 #    _a, _b and _c pass. gb-cycle's report fails it too.
 #  - halt_op_dupe_delay: its result is $01 where the ROM expects $55;
 #    gb-cycle's report fails it too.
-# The last three are known failures only because SameBoy shares them;
-# the mechanism of the last two has not been analysed. Each is one step of a sweep whose
-# other steps pass, which points to a one-cycle edge of SameBoy's model, a
-# difference from the hardware and not bookkeeping. They wait for a
-# research of their own, outside the active phase.
+# The last three are known failures only because SameBoy shares them.
+# The mechanism of the last two has not been analysed: each is one step
+# of a sweep whose other steps pass, which points to a one-cycle edge of
+# SameBoy's model, a difference from the hardware and not bookkeeping.
+# They wait for a research of their own, outside the active phase.
 set(gb_gbmicrotest_known_fail
   halt_op_dupe_delay
   lyc1_int_if_edge_c

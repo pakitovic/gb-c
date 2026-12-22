@@ -359,10 +359,15 @@ eight `dmgpalette_during_m3` ROMs of 5.
   SameBoy's gap of 1, and `sameboy_compare_stat-write-edge` (DMG-B) is
   unchanged. A difference from SameBoy of kind (b), on a model SameBoy
   does not have.
-- **gb-c:** `src/core/ppu.c`, `DOT_DMG_C_LYC` in `visible_event()`; the
-  comparator and the end of the mode 2 condition move a dot later on the
-  DMG-C's visible lines, line 0 included, where the comparator already
-  holds 0 from line 153. The unit test "DMG-C LYC gap of 2 dots" and
+- **Line 0:** the comparator already holds 0 from line 153, so the mode
+  2 condition has nothing to wait for and keeps the DMG-B's single dot.
+  The sweeps reach lines 1 and 2 only and no registered test tells the
+  two apart; this follows the mechanism, not a measurement (maintainer's
+  decision, 2026-12-22).
+- **gb-c:** `src/core/ppu.c`, `DOT_DMG_C_LYC` and `dmg_c_late_lyc()` in
+  `visible_event()`; the comparator and the end of the mode 2 condition
+  move a dot later on the DMG-C's lines 1 to 143. The unit test "DMG-C
+  LYC gap of 2 dots" and
   `gbmicrotest-lyc1-int-if-edge-c@dmg-c` turn red without it; the other
   seven `@dmg-c` rows of the two sweeps (`tests/roms/gbmicrotest.cmake`)
   pass either way and stand as the control. On the DMG-B
