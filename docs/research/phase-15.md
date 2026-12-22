@@ -3385,6 +3385,13 @@ from where the CGB-CPU-04 does.
 | 10 | `sound` | Channel 1's duty step and the sweep's and envelope's counters at a trigger, one APU cycle off |
 | 15 | `sprites` 8, `cgbpal_m3` 2, `serial` 2, `tima` 2, `enable_display` 1 | The object size changed during the scan and ten objects at X = 167 beside the mode 0 interrupt; the palettes' lock at mode 3's end with `SCX` % 8 = 3; `IF` read as a serial or timer interrupt is requested again; `STAT` counted over the first frame |
 
+Twelve results depend on a hack and are labelled `needs-hack`: eleven of
+those that pass need H4 (six, `lycEnable`) or H5 (five, `m2enable`), and
+one of the 348, `m2enable/m2_late_m1disable_ly0_ds_2`, fails through H5.
+Without `GB_HACKS` 2,796 pass. They are the first results from hardware
+that show the two cases, which SameBoy models with no mechanism; the one
+that fails says H5 is wider than the hardware's.
+
 Two of the bench's rules changed with the list. `gambatte-hex` takes up
 to 20 digits, a row of the screen, since the runner reads a name's digits
 in either case (`testrunner.cpp`, `tileFromChar()`, `toupper`) and
