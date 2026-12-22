@@ -2618,7 +2618,8 @@ when `cgb.double_speed` is set:
 | `NR10` | `NR10_CGB_DOUBLE` | step 17's, with the early models' sweep |
 
 A register outside the map (`SCY`, the palettes' ports) lands as the
-M-cycle starts too. In double speed an M-cycle is 2 dots, so the CPU's
+M-cycle starts too; on the CGB-C's family `SCY` lands with `SCX` ("Step
+17, Gambatte: the pictures"). In double speed an M-cycle is 2 dots, so the CPU's
 accesses only ever fall on one parity of dot.
 
 **`half_dot` stays.** The dossier and step 12 expected the PPU's "dot
@@ -3447,7 +3448,8 @@ exactly (`tools/gb-romtest/detect.h`). 195 pass and 3 are `EXPECT fail`.
   with, colour 2 of palette 0 in the dump Gambatte starts from
   (`initstate.cpp`, `cgbObjpDump`). gb-c starts from SameBoy's (D9) and
   fails by those 8 pixels alone, as SameBoy does. The rest of each
-  picture matches.
+  picture matches. Their `EXPECT fail` would accept any wrong picture, so
+  a `sameboy_frames` comparison of each on the CGB-C holds the rest.
 
 ## Before step 18: what the CGB-0, A and B are, read again
 

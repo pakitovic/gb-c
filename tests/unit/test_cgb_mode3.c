@@ -33,7 +33,7 @@
 #define WIDTH GB_SCREEN_WIDTH
 
 static const gb_model models[] = {GB_MODEL_CGB_E, GB_MODEL_DMG_B,
-                                  GB_MODEL_CGB_C};
+                                  GB_MODEL_CGB_C, GB_MODEL_CGB_D};
 
 /* Background palette 0 of a bench in CGB mode, one colour per index. */
 static const gb_pixel colours[4] = {0x7FFFu, 0x001Fu, 0x03E0u, 0x7C00u};
@@ -247,9 +247,11 @@ static void test_landings_in_double_speed(gbt_ctx *t)
 /* A CGB-C and older lands SCY with SCX in double speed, a dot before the
  * M-cycle: 15 of Gambatte's pictures of a CGB-CPU-04 (scy/
  * scy_during_m3*_ds_*_cgb04c.png), where SameBoy names no SCY and draws a
- * dot late. SCX and LCDC land as the E's do. */
+ * dot late. SCX and LCDC land as the E's do. No reference shows it on a
+ * CGB-D, which stays as SameBoy, like the E. */
 static void test_landings_in_double_speed_on_cgb_c(gbt_ctx *t)
 {
+    GBT_CHECK(t, landing_at(3u, 0, 1, SCY, 0x2Bu) == 2u);
     GBT_CHECK(t, landing_at(2u, 0, 1, SCY, 0x2Bu) == 1u);
     GBT_CHECK(t, landing_at(2u, 0, 1, SCX, 0x15u) == 1u);
     GBT_CHECK(t, landing_at(2u, 0, 1, LCDC, 0x99u) == 1u);
