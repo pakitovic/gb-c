@@ -1737,6 +1737,72 @@ static void test_dmg_c_scy_lands_with_scx(gbt_ctx *t)
     check_landing(t, SCENE, 8u, SCY, 0u, -1);
 }
 
+/* Line 8 of a background whose tiles are a ramp of the four colours,
+ * and whose map columns 16 to 31 hold its mirror, after `value` is written
+ * to SCX in the M-cycle that follows the one leaving dot + 1 to dot + 4
+ * owed: both the fine scroll and the map column show in the picture. */
+static void scx_line(gb_model model, uint8_t value, unsigned dot,
+                     gb_pixel out[GB_SCREEN_WIDTH])
+{
+    static const uint8_t ramp[8] = {0, 1, 2, 3, 0, 1, 2, 3};
+    static const uint8_t mirror[8] = {3, 2, 1, 0, 3, 2, 1, 0};
+    bench *b = bench_new_model(model);
+    unsigned i;
+
+    if (b == NULL)
+        abort();
+    lcd_off_and_clear(b);
+    tile_row_pattern(b, 0x8000u, ramp);
+    tile_row_pattern(b, 0x8010u, mirror);
+    for (i = 0; i < 0x400u; i++)
+        poke(b, (uint16_t)(0x9800u + i), (i & 16u) ? 0x01u : 0x00u);
+    draw_at(b, TILES_8000 | BG_ON, 8u, dot);
+    gb_cpu_cycle_no_access(&b->gb->cpu);
+    gb_cpu_cycle_write(&b->gb->cpu, 0xFF43u, value);
+    while (b->gb->ppu.line != 9u)
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
+    memcpy(out, &b->screen[8u * GB_SCREEN_WIDTH],
+           GB_SCREEN_WIDTH * sizeof *out);
+    bench_free(b);
+}
+
+/* Whether, over the sweep, the DMG-C at dot draws what the DMG-B draws
+ * at dot + shift, and the two differ at the same dot somewhere (or
+ * nowhere, when shift is 0). */
+static int scx_lands(uint8_t value, unsigned shift)
+{
+    gb_pixel dmg_b[GB_SCREEN_WIDTH], later[GB_SCREEN_WIDTH];
+    gb_pixel dmg_c[GB_SCREEN_WIDTH];
+    unsigned dot;
+    int same = 1, apart = 0;
+
+    for (dot = SWEEP_FIRST; dot <= SWEEP_LAST; dot++) {
+        scx_line(GB_MODEL_DMG_B, value, dot, dmg_b);
+        scx_line(GB_MODEL_DMG_B, value, dot + shift, later);
+        scx_line(GB_MODEL_DMG_C, value, dot, dmg_c);
+        same &= !memcmp(dmg_c, later, sizeof dmg_c);
+        apart |= memcmp(dmg_c, dmg_b, sizeof dmg_c) != 0;
+    }
+    return same && (shift != 0u ? apart : !apart);
+}
+
+/* SCX lands in two steps on the DMG-C: bits 3 to 7 with the DMG-B's, 2
+ * clocks before the M-cycle, and bits 0 to 2 a clock later (Gambatte
+ * scx_during_m3/scx_0761c0/scx_during_m3_2 and _3, DMG-CPU-08;
+ * docs/research/dmg-revisions.md, 8). A write that changes the map column
+ * alone is seen where the DMG-B sees it, one that changes the fine scroll
+ * alone a clock later, and the DMG-B's own writes differ from a dot to
+ * the next in both, so neither check is empty. */
+static void test_dmg_c_scx_fine_bits_land_a_clock_later(gbt_ctx *t)
+{
+    GBT_CHECK(t, scx_lands(0x80u, 0u));
+    GBT_CHECK(t, scx_lands(0x08u, 0u));
+    GBT_CHECK(t, scx_lands(0x03u, 1u));
+    GBT_CHECK(t, scx_lands(0x07u, 1u));
+    GBT_CHECK(t, !scx_lands(0x80u, 1u));
+    GBT_CHECK(t, !scx_lands(0x03u, 0u));
+}
+
 /* Setting LCDC.0 is seen 1 clock later on the DMG-C, with the rest of
  * LCDC; clearing it lands alike on both models. */
 static void test_dmg_c_bg_enable_lands_with_lcdc(gbt_ctx *t)
@@ -1745,7 +1811,7 @@ static void test_dmg_c_bg_enable_lands_with_lcdc(gbt_ctx *t)
     check_landing(t, SCENE, 0u, LCDC, (uint8_t)((LCD_ON | SCENE) & ~BG_ON), 0);
 }
 
-/* LCDC.1 and .5, SCX and BGP land alike on both models. The window's
+/* LCDC.1 and .5 and BGP land alike on both models. The window's
  * cases put the background on the other map, so that leaving the window
  * shows. */
 static void test_dmg_c_other_bits_land_alike(gbt_ctx *t)
@@ -1756,7 +1822,6 @@ static void test_dmg_c_other_bits_land_alike(gbt_ctx *t)
     check_landing(t, SCENE & ~OBJ_ON, 0u, LCDC, LCD_ON | SCENE, 0);
     check_landing(t, SCENE | BG_MAP, 0u, LCDC, (uint8_t)(on & ~WIN_ON), 0);
     check_landing(t, (SCENE | BG_MAP) & ~WIN_ON, 0u, LCDC, on, 0);
-    check_landing(t, SCENE, 0u, SCX, 3u, 0);
     check_landing(t, SCENE, 0u, BGP, 0x1Bu, 0);
 }
 
@@ -2100,6 +2165,180 @@ static void test_window_at_wx_166(gbt_ctx *t)
     GBT_CHECK(t, run_mode3(b) == 256u);
     GBT_CHECK(t, pixel(b, 0u, 9u) == 2u && pixel(b, 7u, 9u) == 2u);
     GBT_CHECK(t, pixel(b, 8u, 9u) == 3u);
+    bench_free(b);
+}
+
+/* On the DMG-C a WX = 166 match leaves a request whatever LCDC.5 holds,
+ * and the next line's fetch reads the bit as it starts: Gambatte's
+ * DMG-CPU-08 pictures (window/on_screen/wxA6_wy01_weoff_ly02 and its
+ * siblings; docs/research/dmg-revisions.md, 9). Line 8 matches WY and
+ * WX = 166, and LCDC.5 is cleared at dot `clear`: 200, before the match,
+ * or 280, in HBlank. `reenable` sets it again at dot 300, in HBlank;
+ * `save` saves and loads a state at dot 280, with the request waiting.
+ * Row 2 of the window's tile is colour 0. Returns 1 when line 9 starts on
+ * the window, at its column 1, 2 when it shows the window's row 2 there,
+ * 0 when it is the background's, -1 otherwise, and through *counter the
+ * window's line counter. */
+static int wx_166_carried(gb_model model, unsigned clear, int reenable,
+                          int save, unsigned *counter)
+{
+    bench *b = bench_new_model(model);
+    int window, loaded = 1;
+
+    if (b == NULL)
+        abort();
+    window_setup(b, 166u);
+    poke(b, 0x8025u, 0x00u);
+    poke(b, 0xFF4Au, 8u);
+    draw_at(b, WIN_ON | WIN_LCDC, 8u, 200u);
+    if (clear == 200u)
+        gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_LCDC));
+    while (b->gb->ppu.dot != 280u)
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_LCDC));
+    if (save) {
+        size_t size = gb_state_size(b->gb);
+        uint8_t *state = malloc(size);
+
+        if (state == NULL || gb_save_state(b->gb, state, size) != GB_OK)
+            abort();
+        b->gb->ppu.wx_triggered = 0u;
+        loaded = gb_load_state(b->gb, state, size) == GB_OK;
+        free(state);
+    }
+    while (b->gb->ppu.dot != 300u)
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
+    if (reenable)
+        gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_ON | WIN_LCDC));
+    while (b->gb->ppu.line != 9u || b->gb->ppu.dot != 200u)
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
+    /* Too late for the request: the fetch has started. */
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_ON | WIN_LCDC));
+    *counter = b->gb->ppu.window_y;
+    run_mode3(b);
+    window = pixel(b, 8u, 9u) != 3u   ? 0
+             : pixel(b, 0u, 9u) == 2u ? 1
+             : pixel(b, 0u, 9u) == 0u ? 2
+                                      : -1;
+    if (!loaded || (window == 0 && pixel(b, 0u, 9u) != 1u))
+        window = -1;
+    bench_free(b);
+    return window;
+}
+
+/* The request outlives LCDC.5 being clear at the match, and LCDC.5 set
+ * while it waits clocks the counter once, before the fetch's own advance:
+ * line 9 shows the window's row 1, where SameBoy's DMG, which reads
+ * LCDC.5 as mode 3 ends (display.c:2077-2087), shows the background.
+ * With LCDC.5 still clear as the fetch starts the request is lost, and
+ * the counter keeps $FF. The request is state the core saves. */
+static void test_dmg_c_wx_166_request(gbt_ctx *t)
+{
+    unsigned counter;
+
+    GBT_CHECK(t, wx_166_carried(GB_MODEL_DMG_C, 200u, 1, 0, &counter) == 1);
+    GBT_CHECK(t, counter == 1u);
+    GBT_CHECK(t, wx_166_carried(GB_MODEL_DMG_C, 200u, 1, 1, &counter) == 1);
+    GBT_CHECK(t, counter == 1u);
+    GBT_CHECK(t, wx_166_carried(GB_MODEL_DMG_C, 200u, 0, 0, &counter) == 0);
+    GBT_CHECK(t, counter == 0xFFu);
+    GBT_CHECK(t, wx_166_carried(GB_MODEL_DMG_B, 200u, 1, 0, &counter) == 0);
+    GBT_CHECK(t, counter == 0xFFu);
+}
+
+/* LCDC.5 set at the match, then cleared and set again in HBlank: the
+ * match clocks the counter with the window not yet started (SameBoy
+ * display.c:1874-1878), the request outlives the clear, the set clocks
+ * it and the fetch advances it, so the DMG-C's line 9 shows the window's
+ * row 2 (Gambatte plotPixel(), PPU::setLcdc() and M3Start::f0(),
+ * libgambatte/src/video/ppu.cpp). The DMG-B started the line on the
+ * window as mode 3 ended and shows row 1; cleared and left clear, the
+ * DMG-C's request is lost. */
+static void test_dmg_c_wx_166_request_after_the_match(gbt_ctx *t)
+{
+    unsigned counter;
+
+    GBT_CHECK(t, wx_166_carried(GB_MODEL_DMG_C, 280u, 1, 0, &counter) == 2);
+    GBT_CHECK(t, counter == 2u);
+    GBT_CHECK(t, wx_166_carried(GB_MODEL_DMG_B, 280u, 1, 0, &counter) == 1);
+    GBT_CHECK(t, counter == 1u);
+    GBT_CHECK(t, wx_166_carried(GB_MODEL_DMG_C, 280u, 0, 0, &counter) == 0);
+    GBT_CHECK(t, counter == 0u);
+}
+
+/* With LCDC.5 set all along the request changes nothing: the DMG-C's
+ * line 9 is the DMG-B's, the window from column 1 on its row 1. */
+static void test_dmg_c_wx_166_steady(gbt_ctx *t)
+{
+    static const gb_model models[] = {GB_MODEL_DMG_B, GB_MODEL_DMG_C};
+    unsigned i;
+
+    for (i = 0; i < GBT_COUNT(models); i++) {
+        bench *b = bench_new_model(models[i]);
+
+        if (b == NULL)
+            abort();
+        window_setup(b, 166u);
+        poke(b, 0xFF4Au, 8u);
+        draw_at(b, WIN_ON | WIN_LCDC, 9u, 200u);
+        GBT_CHECK(t, b->gb->ppu.wx_triggered == 1u);
+        GBT_CHECK(t, b->gb->ppu.window_y == 1u);
+        GBT_CHECK(t, run_mode3(b) == 256u);
+        GBT_CHECK(t, pixel(b, 0u, 9u) == 2u && pixel(b, 8u, 9u) == 3u);
+        bench_free(b);
+    }
+}
+
+/* A request that crosses VBlank starts line 0 on the window's row 0,
+ * though LCDC.5, cleared and set in VBlank, clocked the counter in
+ * between: the counter starts over as the frame does (vibeEmu ppu.rs,
+ * win_line_counter at LY = 0; Gambatte wxA6_weoff_at_xposA6, whose
+ * handler runs once in VBlank, on line 144's mode 2 interrupt). */
+static void test_dmg_c_wx_166_request_crosses_vblank(gbt_ctx *t)
+{
+    bench *b = bench_new_model(GB_MODEL_DMG_C);
+
+    if (b == NULL)
+        abort();
+    window_setup(b, 166u);
+    poke(b, 0xFF4Au, 8u);
+    draw_at(b, WIN_ON | WIN_LCDC, 144u, 100u);
+    GBT_CHECK(t, b->gb->ppu.wx_triggered == PPU_WX_REQUESTED);
+    /* Only LCDC.5 turning from 0 to 1 clocks the counter. */
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_ON | WIN_LCDC));
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_LCDC));
+    GBT_CHECK(t, b->gb->ppu.window_y == 0xFFu);
+    gb_ppu_write(b->gb, LCDC, (uint8_t)(LCD_ON | WIN_ON | WIN_LCDC));
+    GBT_CHECK(t, b->gb->ppu.window_y == 0u);
+    while (b->gb->ppu.line != 0u || b->gb->ppu.dot != 200u)
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
+    GBT_CHECK(t, b->gb->ppu.wx_triggered == 1u);
+    GBT_CHECK(t, b->gb->ppu.window_y == 0u);
+    run_mode3(b);
+    GBT_CHECK(t, pixel(b, 0u, 0u) == 2u && pixel(b, 8u, 0u) == 3u);
+    /* Turning the LCD off drops a request. */
+    while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 300u)
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
+    GBT_CHECK(t, b->gb->ppu.wx_triggered == PPU_WX_REQUESTED);
+    gb_ppu_write(b->gb, LCDC, 0x00u);
+    GBT_CHECK(t, b->gb->ppu.wx_triggered == 0u);
+    /* A state holds no other value than the three. */
+    {
+        size_t size = gb_state_size(b->gb);
+        uint8_t *state = malloc(size);
+
+        if (state == NULL)
+            abort();
+        b->gb->ppu.wx_triggered = PPU_WX_REQUESTED + 1u;
+        GBT_CHECK(t, gb_save_state(b->gb, state, size) == GB_OK);
+        GBT_CHECK(t, gb_load_state(b->gb, state, size) != GB_OK);
+        /* Nor a request inside mode 3, where the fetch has read it. */
+        draw_at(b, WIN_ON | WIN_LCDC, 20u, 120u);
+        b->gb->ppu.wx_triggered = PPU_WX_REQUESTED;
+        GBT_CHECK(t, gb_save_state(b->gb, state, size) == GB_OK);
+        GBT_CHECK(t, gb_load_state(b->gb, state, size) != GB_OK);
+        free(state);
+    }
     bench_free(b);
 }
 
@@ -3554,6 +3793,8 @@ int main(void)
         {"DMG-C fetcher bits land a clock earlier",
          test_dmg_c_fetcher_bits_land_a_clock_earlier},
         {"DMG-C SCY lands with SCX", test_dmg_c_scy_lands_with_scx},
+        {"DMG-C SCX fine bits land a clock later",
+         test_dmg_c_scx_fine_bits_land_a_clock_later},
         {"DMG-C BG enable lands with LCDC",
          test_dmg_c_bg_enable_lands_with_lcdc},
         {"DMG-C other bits land alike", test_dmg_c_other_bits_land_alike},
@@ -3575,6 +3816,12 @@ int main(void)
         {"window costs a fetch", test_window_costs_a_fetch},
         {"window at WX 0", test_window_at_wx_0},
         {"window at WX 166", test_window_at_wx_166},
+        {"DMG-C WX 166 request", test_dmg_c_wx_166_request},
+        {"DMG-C WX 166 request after the match",
+         test_dmg_c_wx_166_request_after_the_match},
+        {"DMG-C WX 166 steady", test_dmg_c_wx_166_steady},
+        {"DMG-C WX 166 request crosses VBlank",
+         test_dmg_c_wx_166_request_crosses_vblank},
         {"window off mid-line", test_window_off_mid_line},
         {"window off inserts a pixel", test_window_off_inserts_a_pixel},
         {"WY write checks four dots later",

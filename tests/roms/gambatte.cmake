@@ -273,21 +273,26 @@ endforeach()
 #    in column 0 only, the first pixel's rule (phase-12.md, D19); with
 #    --skip-columns 1 no frame differs.
 #  - the other seven dmgpalette_during_m3 ROMs (1 to 144 pixels, a BGP
-#    write one column from where the picture has it),
-#    scx_0761c0/scx_during_m3_2 and _3, and the six window/on_screen wxA6
-#    ROMs (the window at WX = $A6 turned off and on again) fail on gb-c's
-#    DMG-0, DMG-C and MGB too. Their mechanism has not been analysed: each
-#    is a known failure only because SameBoy shares it, a difference from
-#    the hardware Gambatte measured and not bookkeeping. They wait for a
-#    research of their own, outside the active phase. A lead for it, from
-#    the review of this list and not a finding: with SCX landing one clock
-#    later the two scx_0761c0 ROMs pass and only scx_during_m3_spx2 breaks.
+#    write one column from where the picture has it) fail on gb-c's
+#    DMG-0, DMG-C and MGB too: a variation between units, not a mechanism
+#    (docs/research/dmg-revisions.md, 5).
+#  - scx_0761c0/scx_during_m3_2 and _3 (2): SCX written on the first dot
+#    the pixel pipeline throws a pixel away. They pass on gb-c's DMG-C,
+#    whose SCX lands in two steps, bits 3 to 7 and then bits 0 to 2 a
+#    clock later (dmg-revisions.md, 8).
+#  - the six window/on_screen wxA6 ROMs: the window at WX = $A6 turned
+#    off and on again. They pass on gb-c's DMG-C, where the match leaves
+#    a request that the next mode 3 reads LCDC.5 for (dmg-revisions.md,
+#    9).
 #
-# The 16 of the first group above pass on gb-c's DMG-C, and are registered
-# there too, as <name>@dmg-c, so the report shows them on that model
-# (maintainer's decision, 2026-12-14). Gambatte's DMG-CPU-08 is of an
-# unknown revision, so this is no claim that it is a DMG-C: only that it
-# lands LCDC.3, LCDC.4 and SCY as gb-c's DMG-C does (phase-12.md, M5).
+# The 16 of the first group above and the 8 of the last two pass on
+# gb-c's DMG-C, and are registered there too, as <name>@dmg-c, so the
+# report shows them on that model (maintainer's decisions, 2026-12-14 and
+# 2026-12-21). Gambatte's DMG-CPU-08 is of an unknown revision, so this
+# is no claim that it is a DMG-C: only that it lands LCDC.3, LCDC.4, SCY
+# and SCX and carries the window at WX = $A6 as gb-c's DMG-C does
+# (phase-12.md, M5; dmg-revisions.md, 8 and 9). The DMG-B follows
+# SameBoy, which fails all 24.
 set(gb_gambatte_picture_dmg_c
   bgtiledata/bgtiledata_spx08_1
   bgtiledata/bgtiledata_spx08_2
@@ -304,7 +309,15 @@ set(gb_gambatte_picture_dmg_c
   scy/scy_during_m3_spx08_2
   scy/scy_during_m3_spx0A_1
   scy/scy_during_m3_spx0A_2
-  scy/scy_during_m3_spx0A_3)
+  scy/scy_during_m3_spx0A_3
+  scx_during_m3/scx_0761c0/scx_during_m3_2
+  scx_during_m3/scx_0761c0/scx_during_m3_3
+  window/on_screen/wxA6_late_we_reenable_1
+  window/on_screen/wxA6_late_we_reenable_2
+  window/on_screen/wxA6_late_we_reenable_3
+  window/on_screen/wxA6_weoff_at_xposA6
+  window/on_screen/wxA6_wy01_weoff_ly02
+  window/on_screen/wxA6_wy01_weoff_ly02_weon_ly60)
 
 # One ROM passes and leaves SameBoy: dmgpalette_during_m3_scx2_1. From
 # frame 334 gb-c draws column 159 of rows 1 to 143 in colour 3, as the
@@ -498,8 +511,8 @@ foreach(rom IN LISTS gb_gambatte_picture)
     REFERENCE "gambatte/${stem}_dmg08.png"
     PALETTE FFFFFF AAAAAA 555555 000000
     ${expect})
-  # On the DMG-C as well where gb-c's DMG-C lands the write as Gambatte's
-  # console does (the 16 below). Registered apart, not with MODELS, so
+  # On the DMG-C as well where gb-c's DMG-C does as Gambatte's console
+  # does (the 24 above). Registered apart, not with MODELS, so
   # they are no gate test of phase 12: no gate names Gambatte's pictures.
   if(stem IN_LIST gb_gambatte_picture_dmg_c)
     gb_rom_test(gambatte-${name}@dmg-c PHASE 12 MODEL dmg-c
