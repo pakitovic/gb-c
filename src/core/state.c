@@ -281,7 +281,7 @@ static void walk_ppu(walker *w, gb_ppu *p, int sgb)
     u8(w, &p->wy_triggered);
     u8(w, &p->wy_check_in);
     u8(w, &p->window_y);
-    u8(w, &p->wx_triggered);
+    need(w, u8(w, &p->wx_triggered) <= PPU_WX_REQUESTED);
     need(w, u8(w, &p->window_tile_x) <= 0x1Fu);
     u8(w, &p->window_fetching);
     u8(w, &p->insert_pixel);

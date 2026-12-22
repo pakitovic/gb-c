@@ -97,7 +97,11 @@ typedef struct gb_ppu {
      * WY matched the line the comparator sees in this frame; wy_check_in,
      * the dots left to a WY check a WY or LCDC write scheduled, or 0;
      * window_y, the window's line counter (0xFF before its first line);
-     * wx_triggered, the fetcher is on the window; window_tile_x, the
+     * wx_triggered, the fetcher is on the window, or PPU_WX_REQUESTED
+     * between a DMG-C's WX = 166 match and the next mode 3, which starts
+     * on the window if LCDC.5 is set by then (Gambatte's win_draw_start,
+     * libgambatte/src/video/ppu.cpp; vibeEmu's dmg_window_start_pending,
+     * ppu.rs; docs/research/dmg-revisions.md, 9); window_tile_x, the
      * window map column it fetches next; window_fetching, the window has
      * just restarted the fetcher and no pixel has left since (SameBoy's
      * window_is_being_fetched); insert_pixel, a colour 0 pixel leaves
@@ -105,6 +109,7 @@ typedef struct gb_ppu {
      * cleared LCDC.5 while the window was being fetched, which turns off
      * the one-pixel push of this line; wx_just_changed, the clock right
      * after a WX write lands. */
+#define PPU_WX_REQUESTED 2u
     uint8_t wy_triggered;
     uint8_t wy_check_in;
     uint8_t window_y;
