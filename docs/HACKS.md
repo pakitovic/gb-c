@@ -13,7 +13,9 @@ CMake's option `GB_HACKS` (on by default) defines it for the core, and a
 build that compiles `src/core/sources.mk` without CMake must pass
 `-DGB_HACKS` itself, or it gets the core without hacks; the
 preset `release-no-hacks` turns it off, and the CI job "Linux x86-64 GCC,
-no hacks" runs every test in it. Each test that needs a hack carries the
+no hacks" runs every test in it in the full tier; on a pull request, "Linux
+x86-64 GCC, no hacks, hack guards" runs every test but the SameBoy
+comparisons, then the comparisons labelled `needs-hack`. Each test that needs a hack carries the
 CTest label `needs-hack` and, without the switch, is registered as an
 expected failure: a ROM test with `EXPECT fail`, a SameBoy comparison
 with the first difference measured without its hack, so it stays red if

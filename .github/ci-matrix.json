@@ -12,7 +12,7 @@
     ]
   },
   {
-    "name": "Linux x86-64 Clang, sanitizers, no ROM tests",
+    "name": "Linux x86-64 Clang, sanitizers, active phase ROMs",
     "os": "ubuntu-24.04",
     "cc": "clang",
     "presets": "asan-ubsan",
@@ -20,7 +20,8 @@
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "tiers": [
       "fast"
-    ]
+    ],
+    "more_tests": "-L ^rom$ -L ^active-phase$ -E docboy --no-tests=error"
   },
   {
     "name": "Linux x86-64 GCC, release with SameBoy, shard 1/2",
@@ -55,14 +56,14 @@
     ]
   },
   {
-    "name": "PowerPC 32-bit big-endian GCC (QEMU), unit tests",
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), no ROM tests",
     "os": "ubuntu-24.04",
     "cross": "powerpc-linux-gnu",
     "cross_qemu": "ppc",
     "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
     "presets": "ppc32 ppc32-c11 ppc32-ubsan",
     "build_only": "ppc32 ppc32-c11",
-    "tests": "-R ^(test_|selftest_)",
+    "tests": "-LE ^rom$",
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
       "fast"
@@ -302,10 +303,14 @@
     ]
   },
   {
-    "name": "Linux x86-64 GCC, no hacks, without SameBoy",
+    "name": "Linux x86-64 GCC, no hacks, hack guards",
     "os": "ubuntu-24.04",
     "cc": "gcc",
     "presets": "release-no-hacks",
+    "sameboy_preset": "release-no-hacks",
+    "require_sameboy": true,
+    "tests": "-LE ^sameboy-compare$",
+    "more_tests": "-L ^sameboy-compare$ -L ^needs-hack$ --no-tests=error",
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "tiers": [
       "fast"
