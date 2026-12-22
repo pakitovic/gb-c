@@ -26,9 +26,9 @@ How agents work on gb-c day to day. `AGENTS.md` says *what* is built and the rul
 - **From draft to ready** (maintainer's decision, 2026-12-22). A draft runs the fast tier on each push, and the review works on it as it is. Then the author's thread, in this order:
   1. pushes the commits that apply the findings, together in one push, and answers the review in a comment, which also says why a finding is not applied; a review with no findings needs neither;
   2. marks the PR ready for review;
-  3. adds the label `full-ci`, only if the PR has a reason for it.
+  3. only if the PR has one of the reasons `AGENTS.md` lists, adds the label `full-ci`. Most PRs have none and are merged with the fast tier green.
 
-  The full tier is about 36 jobs, more than GitHub runs at once for the account, and every push to a labelled PR starts it again: added at the end, it runs once, on the code that will be merged, and does not hold back the other PRs' runs. If a labelled PR needs more than one further push, take the label off and add it again after the last.
+  The full tier is about 36 jobs, more than GitHub runs at once for the account, and every push to a labelled PR cancels the run in progress and starts it again: added at the end, it runs once, on the code that will be merged, and does not hold back the other PRs' runs. If a labelled PR needs more than one further push, take the label off and add it again after the last.
 - **A finding that comes back in several reviews is proposed as a check** (a test, a lint, a CI step), so that the next PR does not depend on a reviewer remembering it.
 
 ## The merge rule
