@@ -282,15 +282,42 @@ rt_colour_rule rt_colour_rule_parse(const char *name)
 {
     if (name != NULL && strcmp(name, "replicate") == 0)
         return RT_COLOURS_REPLICATE;
+    if (name != NULL && strcmp(name, "gambatte") == 0)
+        return RT_COLOURS_GAMBATTE;
     return RT_COLOURS_NONE;
 }
 
-/* The 15-bit colour of one RGBA pixel, or 0 if a channel is not one the
- * rule gives. */
-static int pixel_colour(const uint8_t *px, uint16_t *colour)
+/* The 15-bit colour Gambatte's formula takes to an RGBA pixel, or 0 if
+ * there is none. Green gives blue for each level of green. */
+static int gambatte_colour(const uint8_t *px, uint16_t *colour)
+{
+    unsigned r, g;
+
+    for (g = 0; g < 32u && 3u * g <= px[1] / 2u; g++) {
+        unsigned b = px[1] / 2u - 3u * g;
+
+        if (b >= 32u || px[1] % 2u != 0u)
+            continue;
+        for (r = 0; r < 32u; r++) {
+            if ((13u * r + 2u * g + b) / 2u == px[0]
+                && (3u * r + 2u * g + 11u * b) / 2u == px[2]) {
+                *colour = (uint16_t)(r | g << 5 | b << 10);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* The 15-bit colour of one RGBA pixel, or 0 if it is not one the rule
+ * gives. */
+static int pixel_colour(const uint8_t *px, rt_colour_rule rule,
+                        uint16_t *colour)
 {
     unsigned c, result = 0;
 
+    if (rule == RT_COLOURS_GAMBATTE)
+        return gambatte_colour(px, colour);
     for (c = 0; c < 3u; c++) {
         unsigned level = px[c] >> 3;
 
@@ -310,7 +337,7 @@ int rt_reference_to_colours(
     uint32_t scale = width / GB_SCREEN_WIDTH;
     uint32_t x, y, bx, by;
 
-    if (rule != RT_COLOURS_REPLICATE) {
+    if (rule != RT_COLOURS_REPLICATE && rule != RT_COLOURS_GAMBATTE) {
         snprintf(err, errlen, "no colour rule was declared");
         return 0;
     }
@@ -329,10 +356,10 @@ int rt_reference_to_colours(
                 rgba + 4u * ((size_t)y * scale * width + (size_t)x * scale);
             uint16_t colour;
 
-            if (!pixel_colour(px, &colour)) {
+            if (!pixel_colour(px, rule, &colour)) {
                 snprintf(err, errlen,
                          "reference pixel (%lu,%lu) #%02X%02X%02X is not a "
-                         "15-bit colour widened by the declared rule",
+                         "15-bit colour under the declared rule",
                          (unsigned long)x, (unsigned long)y, px[0], px[1],
                          px[2]);
                 return 0;

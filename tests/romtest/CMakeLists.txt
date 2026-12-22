@@ -183,7 +183,7 @@ gb_rom_test(romtest_rejects_reference_not_in_colours PHASE 1 EMPTY_CORE
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 1
   REFERENCE "${gb_romtest_data}/reference-greens.png" COLOURS replicate)
 set_tests_properties(romtest_rejects_reference_not_in_colours PROPERTIES
-  PASS_REGULAR_EXPRESSION "is not a 15-bit colour widened by the declared rule")
+  PASS_REGULAR_EXPRESSION "is not a 15-bit colour under the declared rule")
 
 # The model says which of the two a picture is: colours on a model that
 # draws shades, or a palette on a CGB, is a configuration error, never a

@@ -15,7 +15,7 @@
 #     [MEMORY ADDRESS <addr> PASS <value> [RUNNING <value>]
 #             [FAIL <value>...] [SIGNATURE <addr> <byte>...]]
 #     [REFERENCE <png> [REFERENCE_SOURCE <source>]
-#      (PALETTE <RRGGBB> <RRGGBB> <RRGGBB> <RRGGBB> | COLOURS replicate)]
+#      (PALETTE <RRGGBB> <RRGGBB> <RRGGBB> <RRGGBB> | COLOURS <replicate|gambatte>)]
 #     [SOUND 0|1] [HEX <digits>]
 #     [INPUTS <when>:<button>:press|release...]
 #     [EXPECT pass|fail|timeout|hang|skipped]
@@ -106,7 +106,8 @@
 # guessed (D1, D2). PALETTE lists the colours of the reference's shades 0
 # to 3 (D1). COLOURS takes its place for a reference of a CGB's picture,
 # which is compared as 15-bit colours: it names the rule that widened each
-# 5-bit channel to the picture's 8 bits, replicate for (X << 3) | (X >> 2)
+# 5-bit channel to the picture's 8 bits, replicate for (X << 3) | (X >> 2),
+# or gambatte for the mix of channels in Gambatte's own pictures
 # (gb-romtest --colours; tools/gb-romtest/detect.h;
 # docs/research/phase-15.md, D10). The model says which of the two a test
 # takes: COLOURS on a CGB model, a PALETTE on any other. EXPECT and EMPTY_CORE are for
@@ -358,9 +359,10 @@ function(_gb_rom_console_args name out)
   if(DEFINED arg_REFERENCE)
     list(LENGTH arg_PALETTE palette_len)
     if(DEFINED arg_COLOURS)
-      if(NOT palette_len EQUAL 0 OR NOT arg_COLOURS STREQUAL "replicate")
+      if(NOT palette_len EQUAL 0
+         OR NOT arg_COLOURS MATCHES "^(replicate|gambatte)$")
         message(FATAL_ERROR "gb_rom_test(${name}): COLOURS takes the rule "
-                            "replicate, and no PALETTE beside it")
+                            "replicate or gambatte, and no PALETTE beside it")
       endif()
     elseif(NOT palette_len EQUAL 4)
       message(FATAL_ERROR "gb_rom_test(${name}): REFERENCE needs a PALETTE "
