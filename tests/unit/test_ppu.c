@@ -2793,6 +2793,24 @@ static void test_halted_dma_selects_no_object(gbt_ctx *t)
     bench_free(b);
 }
 
+/* The CGB-D's scan selects nothing while a halted CPU freezes the
+ * transfer, as a DMG's (SameBoy add_object_from_index, display.c:621-629:
+ * "CGB-0 to CGB-D: Halted DMA blocks Mode 2"; phase-15.md, step 16). */
+static void test_cgb_d_halted_dma_selects_no_object(gbt_ctx *t)
+{
+    bench *b = bench_new_model(GB_MODEL_CGB_D);
+
+    scan_setup(b, 20u);
+    dma_freeze(b, 0x50u, 0xC050u);
+    b->gb->cpu.halted = 1u;
+    while (b->gb->ppu.line != 8u || b->gb->ppu.dot != 88u)
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
+    GBT_CHECK(t, b->gb->ppu.object_count == 0u);
+    b->gb->cpu.halted = 0u;
+    dma_idle(b);
+    bench_free(b);
+}
+
 /* The CGB-E's scan selects objects while a halted CPU freezes the transfer,
  * from the words oam_read() gives: the frozen destination's, object 20's
  * Y and X, read for every entry, so entries 0-9 are all selected at its X
@@ -3584,6 +3602,8 @@ int main(void)
         {"halted DMA selects no object", test_halted_dma_selects_no_object},
         {"CGB: halted DMA selects objects",
          test_cgb_halted_dma_selects_objects},
+        {"CGB-D: halted DMA selects no object",
+         test_cgb_d_halted_dma_selects_no_object},
         {"CGB: the scan reads entries early",
          test_cgb_scan_reads_entries_early},
         {"CGB: VRAM reads cross a DMA from VRAM",

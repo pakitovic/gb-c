@@ -412,6 +412,19 @@ static void test_cgb_e(gbt_ctx *t)
                   GB_POST_BOOT_DIR "/post-boot-cgbe-cgb.txt");
 }
 
+/* The CGB-D's are SameBoy's after cgb_boot.bin (phase-15.md, step 16):
+ * the E's handoff at the same clock, but for RP's bit 4 and the palette
+ * memories its power-on draws leave (gb.c, power_on_ram). */
+static void test_cgb_d(gbt_ctx *t)
+{
+    check_against(t, GB_MODEL_CGB_D, GBSC_ROM_CHECKSUM_ZERO,
+                  GB_POST_BOOT_DIR "/post-boot-cgbd-dmg.txt");
+    check_against(t, GB_MODEL_CGB_D, GBSC_ROM_CHECKSUM_NONZERO,
+                  GB_POST_BOOT_DIR "/post-boot-cgbd-dmg.txt");
+    check_against(t, GB_MODEL_CGB_D, GBSC_ROM_CGB,
+                  GB_POST_BOOT_DIR "/post-boot-cgbd-cgb.txt");
+}
+
 /* In compatibility mode the CGB's boot ROM leaves in B the sum of the
  * title bytes, $0134-$0143, when the licensee is Nintendo's (old code
  * $01, or $33 with new code "01"), and 0 otherwise: it sums them to look
@@ -529,6 +542,7 @@ int main(void)
         {"the SGB's post-boot state equals SameBoy's dumps", test_sgb},
         {"the SGB2's post-boot state equals SameBoy's dumps", test_sgb2},
         {"the CGB-E's post-boot state equals SameBoy's dumps", test_cgb_e},
+        {"the CGB-D's post-boot state equals SameBoy's dumps", test_cgb_d},
         {"the CGB-E's compatibility mode leaves the title's sum in B",
          test_cgb_e_title_sum},
         {"the CGB-E's compatibility mode hands HL $991A over for sums $43 "

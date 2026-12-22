@@ -12,6 +12,23 @@ int gb_is_cgb(const gb_core_t *gb)
     return gb->model >= GB_MODEL_CGB_E && gb->model <= GB_MODEL_CGB_0;
 }
 
+int gb_is_cgb_e(const gb_core_t *gb)
+{
+    return gb->model == GB_MODEL_CGB_E;
+}
+
+/* $FEA0-$FEFF on the CGB-D: 96 bytes of RAM, where an address from $FEC0
+ * on reaches the byte of its low nibble at $FEFx (GB_read_oam,
+ * write_oam, memory.c:513-517, :1340-1345; Pan Docs, "FEA0-FEFF range":
+ * "masked with a revision-specific value"). Every other model keeps none
+ * here (bus.c, read_oam). low is $A0-$FF. */
+int gb_cgb_fea0(const gb_core_t *gb, uint8_t low)
+{
+    if (gb->model != GB_MODEL_CGB_D)
+        return -1;
+    return (int)(low >= 0xC0u ? low | 0xF0u : low) - 0xA0;
+}
+
 int gb_cgb_mode(const gb_core_t *gb)
 {
     return gb->cgb.mode;
@@ -101,9 +118,11 @@ uint8_t gb_cgb_read(const gb_core_t *gb, uint8_t reg)
     case 0x4Fu: /* VBK */
         return cgb ? (uint8_t)(0xFEu | c->vram_bank) : 0xFFu;
     case 0x56u: /* RP: bits 7-6 and 0 as written, bits 5 and 3-1 read 1
-                 * (no light). Bit 4 reads 0 on the CGB-E; the earlier
-                 * revisions' 1 comes with their steps (16 to 18). */
-        return c->mode ? (uint8_t)((c->rp & 0xC1u) | 0x2Eu) : 0xFFu;
+                 * (no light). Bit 4 reads 0 on the CGB-E, 1 on every
+                 * earlier revision (memory.c:725-727). */
+        return c->mode ? (uint8_t)((c->rp & 0xC1u) | 0x2Eu
+                                   | (gb_is_cgb_e(gb) ? 0x00u : 0x10u))
+                       : 0xFFu;
     case 0x6Cu: /* OPRI */
         return cgb ? (uint8_t)(0xFEu | c->opri) : 0xFFu;
     case 0x70u: /* SVBK */

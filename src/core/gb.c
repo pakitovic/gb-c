@@ -53,6 +53,7 @@ uint32_t gb_clock_rate(gb_model model)
     case GB_MODEL_MGB:
     case GB_MODEL_SGB2:
     case GB_MODEL_CGB_E:
+    case GB_MODEL_CGB_D:
         return GB_CLOCK_HZ;
     case GB_MODEL_SGB_NTSC:
         return UINT32_C(21477272) / 5u;
@@ -114,20 +115,34 @@ static uint8_t power_on_random(uint64_t *state)
  * them, 0 (wave RAM: gb_apu_reset()). SameBoy then draws the 96 bytes of
  * $FEA0-$FEFF, which the CGB-E does not keep (cgb.c), and the palette
  * memories, a BGPD byte then an OBPD byte (gb.c:1624-1632; phase-15.md,
- * step 4). */
+ * step 4).
+ *
+ * The CGB-D's (GB_MODEL_CGB_D in the same function; phase-15.md, step 16)
+ * draws each WRAM byte twice and ANDs them where address bit 11 is set,
+ * ORs them where it is clear; the rest is the CGB-E's, but that it keeps
+ * the 96 bytes of $FEA0-$FEFF (cgb.c, gb_cgb_fea0). */
 static void power_on_ram(gb_core_t *gb)
 {
     uint64_t state = gb->power_on_seed;
     unsigned i;
 
     if (gb_is_cgb(gb)) {
-        for (i = 0; i < sizeof gb->wram; i++)
-            gb->wram[i] = power_on_random(&state);
+        for (i = 0; i < sizeof gb->wram; i++) {
+            uint8_t v = power_on_random(&state);
+
+            if (gb->model != GB_MODEL_CGB_D)
+                ; /* one plain draw */
+            else if (i & 0x800u)
+                v = (uint8_t)(v & power_on_random(&state));
+            else
+                v = (uint8_t)(v | power_on_random(&state));
+            gb->wram[i] = v;
+        }
         for (i = 0; i < sizeof gb->hram; i++)
             gb->hram[i] = power_on_random(&state);
         memset(gb->oam, 0, sizeof gb->oam);
-        for (i = 0; i < 0x60u; i++)
-            (void)power_on_random(&state);
+        for (i = 0; i < sizeof gb->cgb.fea0; i++)
+            gb->cgb.fea0[i] = power_on_random(&state);
         for (i = 0; i < sizeof gb->ppu.bg_palettes; i++) {
             gb->ppu.bg_palettes[i] = power_on_random(&state);
             gb->ppu.obj_palettes[i] = power_on_random(&state);

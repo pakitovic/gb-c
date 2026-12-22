@@ -23,7 +23,7 @@
 #     D and E alone, phase-15.md, "Evidence: the tests run on SameBoy at
 #     every revision", but for channel_1_sweep_restart_2, which SameBoy's
 #     D fails: it is registered on the D by D11's rule, with the E's
-#     hardware reference and against SameBoy's D, for step 16 to settle).
+#     hardware reference, and fails there as on SameBoy's D, step 16).
 #     The -A ROM is the AGB's, phase 16.
 #   - Blargg's cgb_sound and interrupt_time, the acid tests and daid's
 #     ROMs on the CGB-E.
@@ -235,6 +235,12 @@ set(gb_mealybug_cgb_c_only
   m3_lcdc_tile_sel_change2 m3_lcdc_tile_sel_win_change2
   m3_lcdc_win_map_change2
   m3_scx_high_5_bits_change2 m3_scy_change2)
+# Two CGB-D pictures SameBoy's CGB-D misses too, with the pixels it gives
+# the E (15 for obj_size_change_scx, 10 for wx_4_change_sprites; step 16,
+# docs/research/phase-15.md, "Step 16 as built"): EXPECT fail on the D,
+# each held to SameBoy's D frame by frame (tests/sameboy-compare).
+set(gb_mealybug_cgb_d_fail
+  m3_lcdc_obj_size_change_scx m3_wx_4_change_sprites)
 foreach(revision c d)
   set(roms ${gb_mealybug_cgb_both})
   if(revision STREQUAL "c")
@@ -242,12 +248,16 @@ foreach(revision c d)
   endif()
   foreach(rom IN LISTS roms)
     string(REPLACE "_" "-" name "${rom}")
+    set(expect "")
+    if(revision STREQUAL "d" AND rom IN_LIST gb_mealybug_cgb_d_fail)
+      set(expect EXPECT fail)
+    endif()
     gb_cgb_test(mealybug-ppu-${name}@cgb-${revision} cgb-${revision} ""
       ROM mealybug-tearoom-tests/ppu/${rom}.gb
       BOOT_ROM cgb-boot-rom
       DETECTOR framebuffer STOP ld-b-b BUDGET_FRAMES 600
       REFERENCE mealybug-tearoom-tests/ppu/${rom}_cgb_${revision}.png
-      COLOURS replicate)
+      COLOURS replicate ${expect})
   endforeach()
 endforeach()
 # The CGB-D's pictures SameBoy's CGB-E gives with no pixel off (D11),
@@ -280,6 +290,13 @@ foreach(rom hdma_during_halt-C hdma_timing-C)
   set(expect "")
   if(rom STREQUAL "hdma_timing-C")
     set(expect EXPECT fail)
+    # A model of MODELS does not inherit EXPECT (GbRomTest.cmake): the
+    # CGB-D, which SameBoy's D fails the same way, is registered apart
+    # (step 16).
+    list(REMOVE_ITEM others cgb-d)
+    gb_cgb_test(mealybug-dma-${name}@cgb-d cgb-d ""
+      ROM mealybug-tearoom-tests/dma/${rom}.gb
+      ${gb_cgb_registers} BUDGET_FRAMES 180 ${expect})
   endif()
   gb_cgb_test(mealybug-dma-${name} ${model} "${others}"
     ROM mealybug-tearoom-tests/dma/${rom}.gb
@@ -380,6 +397,16 @@ foreach(rom
   if(family STREQUAL "apu")
     set(boot BOOT_ROM ${GB_BOOT_ROM_${model}})
     set(frames 600)
+  endif()
+  # channel_1_sweep_restart_2 needs the E's longer CH1 restart hold;
+  # SameBoy's CGB-D fails it with the DMG's hold, and the D follows
+  # SameBoy (maintainer's decision, 2026-12-21; phase-15.md, "Step 16 as
+  # built"), so its D row is registered apart, EXPECT fail.
+  if(file STREQUAL "channel_1_sweep_restart_2")
+    set(others "")
+    gb_cgb_test(same-suite-${family}-${name}@cgb-d cgb-d ""
+      ROM same-suite/${rom}.gb BOOT_ROM ${GB_BOOT_ROM_cgb-d}
+      ${gb_cgb_registers} BUDGET_FRAMES ${frames} EXPECT fail)
   endif()
   gb_cgb_test(same-suite-${family}-${name} ${model} "${others}"
     ROM same-suite/${rom}.gb ${boot}

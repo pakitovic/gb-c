@@ -66,8 +66,9 @@
 # refuses, until the step that implements it lands it: the third for the
 # CGB-E, the sixteenth to the eighteenth for the others. The third step
 # landed the CGB-E, whose tests that wait for a later step are named in
-# pending.cmake.
-set(GB_ROM_PENDING_MODELS cgb-0 cgb-b cgb-c cgb-d)
+# pending.cmake. The sixteenth landed the CGB-D, none of whose tests waits:
+# the four it fails as SameBoy's D does are EXPECT fail in cgb.cmake.
+set(GB_ROM_PENDING_MODELS cgb-0 cgb-b cgb-c)
 
 # GB_ROM_MODEL_HELD_OUT: the <name>@<model> registrations that are
 # held-out instead of gate (phase-12.md, D24), disabled until the phase

@@ -27,7 +27,7 @@ typedef struct bench {
     uint8_t rom[ROM_SIZE];
 } bench;
 
-static bench *bench_new(void)
+static bench *bench_new_model(gb_model model)
 {
     bench *b = calloc(1, sizeof *b);
     unsigned i;
@@ -38,7 +38,7 @@ static bench *bench_new(void)
         b->rom[0x4000u + i] = (uint8_t)(i ^ 0xC3u);
     b->memory = malloc(gb_core_size());
     if (b->memory == NULL
-        || gb_init(b->memory, gb_core_size(), GB_MODEL_CGB_E, &b->gb) != GB_OK
+        || gb_init(b->memory, gb_core_size(), model, &b->gb) != GB_OK
         || gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
         abort();
     gb_reset(b->gb);
@@ -51,6 +51,11 @@ static bench *bench_new(void)
     }
     memset(b->gb->oam, 0, sizeof b->gb->oam);
     return b;
+}
+
+static bench *bench_new(void)
+{
+    return bench_new_model(GB_MODEL_CGB_E);
 }
 
 static void bench_free(bench *b)
@@ -175,6 +180,16 @@ static void test_cpu_write_conflicts(gbt_ctx *t)
     GBT_CHECK(t, b->gb->oam[2] == (0x02u ^ 0x5Au));
     bench_free(b);
 
+    b = bench_new_model(GB_MODEL_CGB_D); /* the clear, and the write lost */
+    start(b, 0x80u);
+    idle(b, 4u);
+    wr(b, 0x9000u, 0x11u);
+    gb_bus_sync(b->gb);
+    GBT_CHECK(t, b->gb->vram[0x1000] == 0x00u);
+    GBT_CHECK(t, b->gb->vram[0x0003] == (0x03u ^ 0x5Au));
+    GBT_CHECK(t, b->gb->oam[3] == 0x00u);
+    bench_free(b);
+
     b = bench_new();
     before = b->gb->wram[0x1000];
     start(b, 0xC0u);
@@ -252,6 +267,28 @@ static void test_vram_reads_after_mode_3(gbt_ctx *t)
     gb_bus_sync(b->gb);
     GBT_CHECK(t, b->gb->oam[0] == 0x22u && b->gb->oam[1] == 0x22u);
     bench_free(b);
+
+    /* With the fetcher's last tile data address in $9000-$97FF, a read
+     * without bit 12 gives the bus's last byte; the CGB-E then latches the
+     * byte it addressed, the CGB-D keeps the old one (memory.c:322-329). */
+    {
+        static const gb_model models[] = {GB_MODEL_CGB_E, GB_MODEL_CGB_D};
+        unsigned m;
+
+        for (m = 0; m < GBT_COUNT(models); m++) {
+            b = bench_new_model(models[m]);
+            p = &b->gb->ppu;
+            b->gb->vram[0x0050] = 0x33u;
+            p->vram_bus = 0x44u;
+            p->mode = 0u;
+            p->dot = 200u;
+            p->hblank_dot = 200u;
+            p->data_addr = 0x1123u;
+            GBT_CHECK(t, rd(b, 0x8050u) == 0x44u);
+            GBT_CHECK(t, rd(b, 0x8050u) == (m == 0u ? 0x33u : 0x44u));
+            bench_free(b);
+        }
+    }
 }
 
 /* The scan's state after a transfer from WRAM, started `k` M-cycles

@@ -3027,6 +3027,102 @@ starts one drives the stage low first. Kind (b): none.
 **Budgets after the step:** the serial port 228 of 500; the timer 295
 of 500; the link library 338 of 400.
 
+## Step 16 as built: the CGB-D
+
+The CGB-D is the E with its differences (D3), each where SameBoy
+`ea667ad7` puts it ("Evidence: differences by revision, as SameBoy has
+them", "CGB-D alone", and the sites where SameBoy tells the E from the
+D). `gb_init()` accepts `GB_MODEL_CGB_D`; `gb_is_cgb_e()` (`cgb.c`)
+names the E where a mechanism is the E's alone, and every predicate
+that asks for a CGB keeps giving the D what it gives the E. What the
+D shares with the E against the C and earlier (line 153, `STAT` bit 2,
+the fetcher's Y, the palette writes in mode 3, the OAM edges, `PCM12`
+and `PCM34`, the APU's ≤ C cases) is already the E's, and the
+early family gets its own in step 17.
+
+**What the D does apart from the E**, each with a test that is red
+without it:
+
+- **Power-on RAM** (`gb.c`, `power_on_ram`; SameBoy `gb.c:1456-1513`):
+  each WRAM byte is a random draw ANDed with a second where address
+  bit 11 is set and ORed with one where it is clear; HRAM stays plain.
+  `test_power_on_ram` compares the D's whole WRAM, HRAM and `$FE00`-
+  `$FEFF` with SameBoy's.
+- **`$FEA0`-`$FEFF`** (`cgb.c`, `gb_cgb_fea0`; `bus.c`; SameBoy
+  `memory.c:513-517`, `:1340-1345`): 96 bytes of RAM, an address from
+  `$FEC0` on reaching the byte of its low nibble at `$FEFx`, locked as
+  OAM is and written by neither the CPU nor the VRAM DMA while an OAM
+  DMA runs; the E keeps none. Its bytes start random, after WRAM and
+  HRAM, and the D's state stores them at the end of the CGB block
+  (`state_cgb.c`), so the E's and the DMG family's states keep their
+  bytes. `test_cgb`, `oam_tail_d`; `test_state`'s layout.
+- **`RP`** (`cgb.c`; SameBoy `memory.c:725-727`): bit 4 reads 1 on
+  every model but the E. The two post-boot dumps of SameBoy's D
+  (`post-boot-cgbd-dmg.txt`, `-cgb.txt`) differ from the E's at `RP`
+  and at the palettes the boot ROM's PRNG leaves, nothing else.
+- **A VRAM read on the dot after mode 3** (`ppu.c`,
+  `gb_ppu_vram_bus_read`; SameBoy `memory.c:322-329`): the D returns
+  the byte on the PPU's bus without latching the CPU's; the E latches
+  it. `test_cgb_dma`, the VRAM reads after mode 3.
+- **The OAM scan with the CPU halted during an OAM DMA** (`ppu.c`,
+  `scan_oam`; SameBoy `display.c:621-629`): models before the E select
+  no object. `test_ppu`, `cgb_d_halted_dma_selects_no_object`.
+- **A CPU write the OAM DMA takes below `$A000`** (`dma.c`,
+  `gb_dma_cpu_write`; SameBoy `memory.c:1867`): the D writes `$00` and
+  the write is lost; on the E it lands. `test_cgb_dma`.
+- **The VRAM DMA's bytes for `$FEA0` and above while an OAM DMA runs**
+  (`dma.c`, `hdma_oam_write`): they reach the D's RAM, where the E has
+  none. `test_hdma_hblank`.
+- **Channel 1's restart hold** (`apu.c`; SameBoy `apu.c:2019`): the
+  DMG's, two clocks shorter than the E's. `test_cgb_apu`; on the D the
+  trace of SameSuite's `channel_1_sweep_restart_2` leaves SameBoy's at
+  entry 1,266,074 with the E's hold.
+- **`NR43` writes whose selection ends high**: SameBoy's CGB-D maps,
+  behind `GB_HACKS` as H8 (`docs/HACKS.md`); H3, the E's, is now the
+  E's alone.
+
+**Left out, by decision.** The CGB-D's own `LCDC.4` glitch, which
+SameBoy draws from Mealybug's document (`display.c:874-895`): the D
+reads the tile index as the E does, since the DMG-B photographs and
+AGE's pictures show that byte and nothing taken on a D shows `$00`
+(maintainer's decision, 2026-12-21). `objects-lcdc4` and
+`ds-objects-lcdc4` are held to their difference on the D.
+
+**Measured against SameBoy's CGB-D.** `sameboy-compare` takes
+`--model cgb-d` with `cgb_boot.bin`, the boot ROM the B, C and D share.
+The boot ROM from `$0000` with each kind of cartridge and the handoff
+after each licensee show no divergence. Every comparison registered on
+the E, 237 of them, was run once on the D: 230 give the E's verdict;
+of the rest, the two post-boot dumps are the D's own files, the two
+`LCDC.4` ROMs keep the difference above, and the three noise ROMs
+differ without H8 and match with it. Those that read what the D does
+apart from the E, or hold its boot ROM, are registered on the D (41,
+`tests/sameboy-compare/cgb.cmake`, "Step 16"), with the two Mealybug
+pictures below held to SameBoy's D frame by frame.
+
+**The ROM lists.** Every test D11 registers on the D runs (210): all
+pass but four, each failing as on SameBoy's D, registered `EXPECT
+fail`: Mealybug's `m3_lcdc_obj_size_change_scx` and
+`m3_wx_4_change_sprites` against their `_cgb_d` pictures (15 and 10
+pixels off on SameBoy's D, as on its E, where D11 already left them
+out); `hdma_timing-C`, as on the E; and SameSuite's
+`channel_1_sweep_restart_2`, which needs the E's hold (maintainer's
+decision, 2026-12-21). `cgb-d` leaves `GB_ROM_PENDING_MODELS`.
+
+**Mutants.** Thirteen, on each mechanism above (the WRAM pattern's
+AND and OR swapped; the RAM's read, write, lock and mask; `RP`; the
+latch; the halted scan; the lost write; the VRAM DMA's byte; the hold;
+the state's bytes) and on `gb_is_cgb_e()` itself, all killed by the
+unit tests or the comparisons on the D; H8 by the build without hacks.
+
+**Differences from SameBoy.** Kind (b): the `LCDC.4` glitch above.
+Kind (a): none. The VRAM DMA byte lost to the PPU in mode 3 (step 10)
+is lost on SameBoy's D as well, so the D matches SameBoy there.
+
+**Budgets after the step:** the CGB's registers 388 of 400; its state
+280 of 300; the APU 2,132 of 2,500; the DMA 568 of 600; the bus 846
+of 1,000; the PPU 2,725 of 4,000.
+
 ## Before step 18: what the CGB-0, A and B are, read again
 
 Read on 2026-12-21 for the maintainer, who asked that these points be
@@ -3162,6 +3258,9 @@ models" above and the gate's line in `docs/ROADMAP.md`.
 | 2026-12-21 | SameBoy's step back of the duty position on an `NRx4` write enters behind `GB_HACKS` as H6, on the CGB-D and E: SameSuite's `channel_1_freq_change_timing-cgbDE` fails without it (maintainer; step 14, D18) |
 | 2026-12-21 | AGE's `spsw-ch2-lc-delay-cgbBCE` is registered `EXPECT fail` with a comparison pinned at no divergence: SameBoy fails it and gb-c follows SameBoy (maintainer; step 14) |
 | 2026-12-21 | SameBoy's LFSR of `$0055` at a start of CH4 on alignment 3 with divisor 0 enters behind `GB_HACKS` as H7, on the CGB-D and E; confirmed the same day with the corrected figure, that it swaps 14 of docboy's ROMs for 14 and gains none (maintainer; step 14, D18) |
+| 2026-12-21 | The CGB-D keeps SameBoy's short channel 1 restart hold; SameSuite's `channel_1_sweep_restart_2` is `EXPECT fail` on it, as on SameBoy (maintainer; step 16) |
+| 2026-12-21 | The CGB-D's own `LCDC.4` glitch stays out: the D reads the tile index as the E does; a difference of kind (b) (maintainer; step 16) |
+| 2026-12-21 | SameBoy's CGB-D `NR43` maps enter behind `GB_HACKS` as H8 (maintainer; step 16, D18) |
 
 ## Evidence
 
