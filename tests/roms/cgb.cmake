@@ -150,6 +150,15 @@ gb_cgb_test(mooneye-manual-only-sprite-priority@cgb-e cgb-e ""
 # length a M-cycle before the hardware does after a switch to double
 # speed; gb-c follows SameBoy there as well (maintainer's decision,
 # 2026-12-21; "Step 14 as built", difference 3).
+# On the CGB-C, SameBoy's C fails five of them too, with no divergence
+# from gb-c's trace from $0000 (tests/sameboy-compare/cgb.cmake): the
+# BC ROMs of the "odd mode" above and stat-mode-ncmBC, which read the
+# line where SameBoy's early family takes its own landing, and
+# spsw-ch2-lc-delay-cgbBCE as on the E: EXPECT fail
+# (docs/research/phase-15.md, "Step 17 as built").
+set(gb_age_cgb_c_fail
+  lcd-align-ly-cgbBC spsw-ch2-lc-delay-cgbBCE spsw-interrupts-cgbBC
+  spsw-tima-cgbBC stat-mode-ncmBC)
 foreach(rom
     lcd-align-ly/lcd-align-ly-cgbBC
     lcd-align-ly/lcd-align-ly-cgbE
@@ -187,6 +196,17 @@ foreach(rom
   if(file MATCHES "^(lcd-align-ly|spsw-tima)-cgbE$"
       OR file STREQUAL "spsw-ch2-lc-delay-cgbBCE")
     set(expect EXPECT fail)
+  endif()
+  if(file IN_LIST gb_age_cgb_c_fail)
+    if(model STREQUAL "cgb-c")
+      set(expect EXPECT fail)
+    else()
+      # A model of MODELS does not inherit EXPECT (GbRomTest.cmake).
+      list(REMOVE_ITEM others cgb-c)
+      gb_cgb_test(age-${name}@cgb-c cgb-c ""
+        ROM age-test-roms/${rom}.gb
+        ${gb_cgb_registers} BUDGET_FRAMES 400 EXPECT fail)
+    endif()
   endif()
   gb_cgb_test(age-${name} ${model} "${others}"
     ROM age-test-roms/${rom}.gb
@@ -241,6 +261,15 @@ set(gb_mealybug_cgb_c_only
 # each held to SameBoy's D frame by frame (tests/sameboy-compare).
 set(gb_mealybug_cgb_d_fail
   m3_lcdc_obj_size_change_scx m3_wx_4_change_sprites)
+# On the CGB-C the same two fail, SameBoy's C with no differing frame
+# from gb-c's in 500 (tests/sameboy-compare), and two pictures of the
+# CGB-C alone: gb-c is 93 pixels off m3_lcdc_tile_sel_change2 and
+# m3_lcdc_tile_sel_win_change2 on the C, D and E alike, the byte of
+# LCDC.4's change that step 13 settled for every CGB with one rule, and
+# SameBoy's C is further off (docs/research/phase-15.md, "Step 17 as
+# built"): EXPECT fail.
+set(gb_mealybug_cgb_c_fail ${gb_mealybug_cgb_d_fail}
+  m3_lcdc_tile_sel_change2 m3_lcdc_tile_sel_win_change2)
 foreach(revision c d)
   set(roms ${gb_mealybug_cgb_both})
   if(revision STREQUAL "c")
@@ -249,7 +278,7 @@ foreach(revision c d)
   foreach(rom IN LISTS roms)
     string(REPLACE "_" "-" name "${rom}")
     set(expect "")
-    if(revision STREQUAL "d" AND rom IN_LIST gb_mealybug_cgb_d_fail)
+    if(rom IN_LIST gb_mealybug_cgb_${revision}_fail)
       set(expect EXPECT fail)
     endif()
     gb_cgb_test(mealybug-ppu-${name}@cgb-${revision} cgb-${revision} ""
@@ -291,12 +320,14 @@ foreach(rom hdma_during_halt-C hdma_timing-C)
   if(rom STREQUAL "hdma_timing-C")
     set(expect EXPECT fail)
     # A model of MODELS does not inherit EXPECT (GbRomTest.cmake): the
-    # CGB-D, which SameBoy's D fails the same way, is registered apart
-    # (step 16).
-    list(REMOVE_ITEM others cgb-d)
-    gb_cgb_test(mealybug-dma-${name}@cgb-d cgb-d ""
-      ROM mealybug-tearoom-tests/dma/${rom}.gb
-      ${gb_cgb_registers} BUDGET_FRAMES 180 ${expect})
+    # CGB-D and C, which SameBoy's D and C fail the same way, are
+    # registered apart (steps 16 and 17).
+    list(REMOVE_ITEM others cgb-d cgb-c)
+    foreach(apart cgb-d cgb-c)
+      gb_cgb_test(mealybug-dma-${name}@${apart} ${apart} ""
+        ROM mealybug-tearoom-tests/dma/${rom}.gb
+        ${gb_cgb_registers} BUDGET_FRAMES 180 ${expect})
+    endforeach()
   endif()
   gb_cgb_test(mealybug-dma-${name} ${model} "${others}"
     ROM mealybug-tearoom-tests/dma/${rom}.gb
