@@ -3341,8 +3341,16 @@ tracing both cores to the first access that differs:
   own `oamdma/oamdmasrcC0_speedchange_readC000` agrees with gb-c and
   fails on SameBoy.
 
-The first two are shared with the DMG, whose tests and comparisons keep
-their verdicts.
+The first two are shared with the DMG, whose registered tests and
+comparisons keep their verdicts. Three of Gambatte's `dmg08` results that
+no list registers move, the same on the DMG-B, the DMG-C and the MGB:
+`m0enable/lycdisable_ff45_scx3_3` and
+`m2enable/lyc1_m2irq_late_lyc255_2` now pass, and
+`m0enable/lycdisable_ff41_2` (`dmg08` 2, `cgb04c` 0) no longer does. The
+last is a result from a DMG-CPU-08 of unknown revision against the mode 0
+condition's dot on a DMG, while its CGB result asks for it. SameBoy's
+DMG-B fails it too, with no divergence from gb-c, so the DMG-B stays
+SameBoy's model (`AGENTS.md`).
 
 ## Before step 18: what the CGB-0, A and B are, read again
 
