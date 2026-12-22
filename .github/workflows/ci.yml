@@ -212,7 +212,8 @@
 # only, the sanitizer one (matrix.rom_preset); the plain and C11 presets run
 # every test without the label, with ctest -LE '^rom$' (anchored, because a
 # bare rom also matches the label romtest). The
-# nightly run keeps them in every preset. All three cross presets are Debug
+# nightly run keeps them in every preset, but on PowerPC
+# (matrix.rom_preset_always). All three cross presets are Debug
 # builds of the same source, so the plain and C11 runs repeat the
 # sanitizer run's verdict, and the sanitizer run is the one that also
 # catches undefined behaviour on big-endian and ILP32. When phase 4 closed,
@@ -251,7 +252,7 @@
 # minutes and PowerPC 23, and the s390x nightly run had taken 89.6 of its
 # 90 (run 48084451103). Each cross target is therefore split into jobs
 # that share its tests (matrix.shard of matrix.shards): six for ARM,
-# five for s390x and four for PowerPC. Every job builds every preset of its
+# five for s390x and six for PowerPC. Every job builds every preset of its
 # target and, in each ctest call, lists the tests the call selects and
 # runs its share of that list, by name (.github/scripts/ci-shard.sh), plus
 # the build-mode, machine-model and sanitizer canaries, which all of them
@@ -313,6 +314,19 @@
 # (matrix.test_weights, .github/ci-test-weights-arm32.txt), which put the
 # same tests at 8,333-8,597 s a shard; s390x and PowerPC keep the list
 # above.
+#
+# The nightly run of 2026-12-22 (run 51034801050, issue 303) cut
+# PowerPC's shard 4 at its 120 minutes, every test so far passing, on a
+# slow runner: the same tests ran 1.76 times their seconds in that day's
+# push to main, while shard 1's ran 0.63 times, nearly three to one, and
+# at the push's speed the four shards came to 8,000-10,000 s each. At
+# night each PowerPC shard ran the ROM tests in all three presets, about
+# 85 minutes on an ordinary runner, so a runner twice as slow passes 120.
+# PowerPC now keeps its ROM tests in ppc32-ubsan at night too, where the
+# plain and C11 runs only repeated its verdict (above), and has six
+# shards: about 32 minutes a shard on an ordinary runner, 96 on one
+# three times as slow, and about 190 runner-minutes a night against
+# about 300 (maintainer's decision, 2026-12-22).
 #
 # The SDL3 player (src/frontends/sdl3/sdl/, the executable gb-c) is built
 # in every preset of the native jobs, Linux, macOS and Windows
@@ -971,12 +985,17 @@ jobs:
             # In the fast tier the ROM preset also skips the long tests
             # (tests/roms/long.cmake) and runs those of the active phase
             # in a second ctest call; the full tier keeps them all.
+            # PowerPC keeps the rule at night too (matrix.rom_preset_always,
+            # see the header): its ROM preset then runs every ROM test.
             ctest_args=
             long_args=
             if [ -n "${{ matrix.rom_preset }}" ] \
-                && [ "$CI_NIGHTLY" != true ]; then
+                && { [ "$CI_NIGHTLY" != true ] \
+                     || [ "${{ matrix.rom_preset_always }}" = true ]; }; then
               if [ "$preset" != "${{ matrix.rom_preset }}" ]; then
                 ctest_args="-LE ^rom$"
+              elif [ "$CI_NIGHTLY" = true ]; then
+                ctest_args=
               elif [ "$GITHUB_EVENT_NAME" = pull_request ] \
                   || [ "$CI_TIER" = fast ]; then
                 ctest_args="-LE ^(boot-variant|long)$"
