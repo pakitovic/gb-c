@@ -569,6 +569,35 @@ static void test_mode0_condition(gbt_ctx *t)
     }
 }
 
+/* On a CGB WX = 166 starts the window on the line's last pixel. Its
+ * mode 0 condition rises on the dot after, while the pixel still waits
+ * for the window's first tile and STAT reads mode 3 (display.c:1921-1923,
+ * 2037-2041, wx_166_interrupt_glitch); WX = 165 waits for the pixel.
+ * Gambatte's window/m2int_wxA6_m0irq_2. */
+static void test_wx_166_interrupt(gbt_ctx *t)
+{
+    unsigned wx, ds;
+
+    for (ds = 0; ds < 2u; ds++) {
+        for (wx = 165u; wx < 167u; wx++) {
+            bench *b = bench_new(0u);
+
+            wr(b, WX, (uint8_t)wx);
+            wr(b, WY, 0x00u);
+            wr(b, STAT, 0x08u);
+            wr(b, LCDC, 0xB1u);
+            b->gb->cgb.double_speed = (uint8_t)ds;
+            run_to(b, 9u, 100u);
+            wr(b, IF, 0x00u);
+            while ((rd(b, IF) & 2u) == 0u)
+                dots(b, 1u);
+            GBT_CHECK(t, b->gb->ppu.dot == (wx == 166u ? 257u : 263u));
+            GBT_CHECK(t, mode(b) == (wx == 166u ? 3u : 0u));
+            bench_free(b);
+        }
+    }
+}
+
 /* H5 (docs/HACKS.md): in double speed a STAT write with the mode 2
  * select set, a dot after the scan starts, still requests the mode 2
  * interrupt, though the scan's first dot dropped the condition (SameBoy
@@ -829,6 +858,7 @@ int main(void)
         {"write_landings", test_write_landings},
         {"next_line_mode2", test_next_line_mode2},
         {"mode0_condition", test_mode0_condition},
+        {"wx_166_interrupt", test_wx_166_interrupt},
         {"stat_write_half_a_dot_sooner", test_stat_write_half_a_dot_sooner},
         {"lyc_write_as_the_line_starts", test_lyc_write_as_the_line_starts},
         {"line_153_gap", test_line_153_gap},

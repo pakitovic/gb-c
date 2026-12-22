@@ -1418,6 +1418,21 @@ static void mode3_end(gb_core_t *gb)
     }
 }
 
+/* Whether the window has just started on a CGB's last pixel, which only
+ * WX = 166 does: the mode 0 condition rises a dot after, while the pixel
+ * waits for the window's first tile and STAT still reads mode 3 (display.c:
+ * 1921-1923, 2037-2041, wx_166_interrupt_glitch: "it appears to activate
+ * the window during HBlank, as PPU X is temporarily 160", :1874-1877).
+ * An object fetched on that pixel holds it back, as it holds the dot. */
+static int window_ends_line(const gb_core_t *gb)
+{
+    const gb_ppu *p = &gb->ppu;
+
+    return p->x_pos == GB_SCREEN_WIDTH - 1u && p->window_fetching
+           && p->wx_triggered && p->window_tile_x == 0u && gb_is_cgb(gb)
+           && p->irq_mode != PPU_IRQ_MODE0;
+}
+
 /* One dot of mode 3: the window may start, an object may be fetched, then
  * a pixel leaves, the fetcher steps, and when the 160th pixel has left
  * STAT reads mode 0 at once and the interrupt line follows one dot later
@@ -1439,6 +1454,10 @@ static void mode3_dot(gb_core_t *gb)
         return;
     }
     if (p->obj_step == PPU_OBJ_NONE) {
+        if (window_ends_line(gb)) {
+            p->irq_mode = PPU_IRQ_MODE0;
+            stat_update(gb);
+        }
         if (p->wy_just_checked)
             p->wy_just_checked = 0u;
         else if (window_check(gb))
