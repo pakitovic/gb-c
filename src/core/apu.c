@@ -815,15 +815,17 @@ static void write_nr44(gb_core_t *gb, uint8_t value);
  * end of its run does (1157-1159). While a sweep calculation or the trigger's
  * hold is pending SameBoy runs the APU at every advance (898, forced), so a
  * calculation that turns CH1 off silences the duty steps after it, not those
- * before; the run is cut into steps of 2 APU cycles, one counter step, to do
- * the same. A late read of the wave bus due on the run's second cycle cuts the
- * run there, an even count that leaves lf_div alone, so a level it feeds is
- * reported after the steps before it; one due on the first cycle lands first.
- * lf_div only changes on an odd count, which a single-speed DMG never owes. */
+ * before; the run is cut into steps of an M-cycle to do the same, 2 APU
+ * cycles, one counter step, or 1 in double speed. A late read of the
+ * wave bus due on the run's second cycle cuts the run there, an even count
+ * that leaves lf_div alone, so a level it feeds is reported after the steps
+ * before it; one due on the first cycle lands first. lf_div only changes on an
+ * odd count, which a single-speed DMG never owes. */
 void gb_apu_run(gb_core_t *gb)
 {
     gb_apu *apu = &gb->apu;
     uint16_t cycles = apu->cycles;
+    uint16_t step = gb->cgb.double_speed ? 1u : 2u;
 
     apu->cycles = 0u;
     if (cycles > 0u)
@@ -832,8 +834,8 @@ void gb_apu_run(gb_core_t *gb)
         uint16_t n = cycles;
         int late = 0, start = 0;
 
-        if (sweep_busy(apu) && n > 2u)
-            n = 2u;
+        if (sweep_busy(apu) && n > step)
+            n = step;
         if (apu->noise.delayed_start && n > apu->noise.delayed_start)
             n = apu->noise.delayed_start;
         if (apu->wave.bugged_read == 1u) {

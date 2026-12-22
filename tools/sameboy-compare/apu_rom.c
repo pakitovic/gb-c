@@ -10,6 +10,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#define NR10 0x10u
 #define NR11 0x11u
 #define NR12 0x12u
 #define NR13 0x13u
@@ -219,6 +220,69 @@ static size_t div_cases(uint8_t *rom, size_t at)
                 at = delay(rom, at, periods[p] - 12u + d);
             }
         }
+    return at;
+}
+
+/* An NRx4 write with no trigger that takes a fast period from $7xx to
+ * $0xx, at each M-cycle of 32 after the trigger, for each pulse channel
+ * and three periods: beside a duty step the write moves the duty
+ * position (SameBoy GB_apu_write(), 1913-1929), which shows in the long
+ * steps that follow. */
+static size_t nrx4_cases(uint8_t *rom, size_t at)
+{
+    static const uint8_t regs[2][4] = {{NR11, NR12, NR13, NR14},
+                                       {NR21, NR22, NR23, NR24}};
+    static const uint8_t periods[] = {0xFC, 0xFE, 0xF9};
+    unsigned ch, p, d;
+
+    for (ch = 0; ch < 2u; ch++)
+        for (p = 0; p < 3u; p++)
+            for (d = 0; d < 32u; d++) {
+                const uint8_t *r = regs[ch];
+
+                at = write_reg(rom, at, r[0], 0x80); /* duty 50% */
+                at = write_reg(rom, at, r[1], 0xF0);
+                at = write_reg(rom, at, r[2], periods[p]);
+                at = write_reg(rom, at, r[3], 0x87);
+                at = delay(rom, at, d);
+                at = write_reg(rom, at, r[3], 0x00);
+                at = delay(rom, at, 9000u);
+                at = write_reg(rom, at, r[1], 0x00);
+            }
+    return at;
+}
+
+/* CH1's sweep: a trigger, then at each M-cycle of 16 a retrigger, a
+ * period write or an NR10 write, so each meets the calculation the
+ * trigger starts and the hold after it (GB_apu_run(), 885-960), with
+ * NR52 read 16 times for a trace to see CH1 stop; then two sweep steps
+ * at pace 1. */
+static size_t sweep_cases(uint8_t *rom, size_t at)
+{
+    static const uint8_t sweeps[] = {0x11, 0x19, 0x12, 0x17};
+    unsigned s, kind, d, i;
+
+    for (s = 0; s < sizeof sweeps; s++)
+        for (kind = 0; kind < 3u; kind++)
+            for (d = 0; d < 16u; d++) {
+                at = write_reg(rom, at, NR10, sweeps[s]);
+                at = write_reg(rom, at, NR11, 0x80);
+                at = write_reg(rom, at, NR12, 0xF0);
+                at = write_reg(rom, at, NR13, 0x80);
+                at = write_reg(rom, at, NR14, 0x84);
+                at = delay(rom, at, d);
+                if (kind == 0u)
+                    at = write_reg(rom, at, NR14, 0x85);
+                else if (kind == 1u)
+                    at = write_reg(rom, at, NR13, 0xFF);
+                else
+                    at = write_reg(rom, at, NR10, 0x13);
+                for (i = 0; i < 16u; i++) {
+                    rom[at++] = 0xF0; /* LDH A,(NR52) */
+                    rom[at++] = NR52;
+                }
+                at = delay(rom, at, 33000u);
+            }
     return at;
 }
 
@@ -808,6 +872,17 @@ int gbsc_make_apu_rom(uint8_t *rom, const char *full)
         rom[at++] = 0x18; /* JR -2: the comparison reaches its bound */
         rom[at] = 0xFE;
         gbsc_rom_finish(rom, "GB-C APU DIV");
+        return 0;
+    }
+    if (strcmp(name, "apu-nrx4") == 0 || strcmp(name, "apu-sweep") == 0) {
+        int sweep = strcmp(name, "apu-sweep") == 0;
+
+        at = sweep ? sweep_cases(rom, at) : nrx4_cases(rom, at);
+        if (at + 2u > GBSC_ROM_SIZE)
+            return -1;
+        rom[at++] = 0x18; /* JR -2: the comparison reaches its bound */
+        rom[at] = 0xFE;
+        gbsc_rom_finish(rom, sweep ? "GB-C APU SWEEP" : "GB-C APU NRX4");
         return 0;
     }
     if (strcmp(name, "apu-pulse") != 0)

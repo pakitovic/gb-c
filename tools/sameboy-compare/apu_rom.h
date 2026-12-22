@@ -47,6 +47,13 @@
  *     pace 1: the event a write causes and, in double speed, the write
  *     that finds the envelope's step put off (docs/research/phase-15.md,
  *     "Step 14 as built").
+ *   - apu-nrx4: CH1 and CH2 at three fast periods, NRx4 written with no
+ *     trigger and the high bits 0 at each of 32 M-cycles after the
+ *     trigger: the duty position the write leaves beside a duty step
+ *     (docs/HACKS.md, H6).
+ *   - apu-sweep: CH1's sweep, retriggered or with NR13 or NR10 written at
+ *     each of 16 M-cycles after a trigger, for four NR10 values: the
+ *     calculation and the hold a trigger starts, and two sweep steps.
  * A name but apu-stop takes a suffix: "-ds" switches to double speed
  * (KEY1 and STOP, with the header's CGB flag) before anything else, and
  * "-rt" switches to double speed and back, a round trip.

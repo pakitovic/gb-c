@@ -908,3 +908,48 @@ foreach(entry IN ITEMS "ds:3031, frame 186" "rt:3039, frame 188")
       PASS_REGULAR_EXPRESSION "^audio differs at change ${first}")
   endif()
 endforeach()
+
+# CH1's sweep and the NRx4 writes beside a duty step, on each CGB
+# (apu_rom.h, apu-sweep and apu-nrx4; docs/research/phase-15.md, "Step
+# 17 as built"). After a round trip SameBoy stamps
+# CH1's stop by the sweep one sample, 2 clocks, later, which no read of
+# NR52 sees: that ROM is compared by trace, not by audio.
+foreach(model e d c)
+  if(model STREQUAL "e")
+    set(args ${gb_sc_cgb_args})
+  elseif(model STREQUAL "d")
+    set(args ${gb_sc_cgbd_args})
+  else()
+    set(args ${gb_sc_cgbc_args})
+  endif()
+  foreach(speed IN ITEMS "" -ds)
+    gb_sc_cgb_test(cgb-${model} sameboy_audio_apu-sweep${speed}
+      "^no difference in 570 frames"
+      sameboy-compare audio --synthetic apu-sweep${speed} --frames 570
+      ${args})
+  endforeach()
+  gb_sc_cgb_test(cgb-${model} sameboy_compare_apu-sweep-rt
+    "^no divergence in 4000000 instructions"
+    sameboy-compare compare --synthetic apu-sweep-rt --from 0000
+    --max-instructions 4000000 ${args})
+  # The NRx4 ROMs on the models H6 covers (docs/HACKS.md); without
+  # GB_HACKS, each at the first difference measured without it.
+  if(model STREQUAL "c")
+    continue()
+  endif()
+  foreach(entry IN ITEMS ":3032, frame 186" "-ds:3058, frame 189"
+      "-rt:3039, frame 189")
+    string(REGEX REPLACE ":.*" "" speed "${entry}")
+    string(REGEX REPLACE "^[^:]*:" "" first "${entry}")
+    gb_sc_cgb_test(cgb-${model} sameboy_audio_apu-nrx4${speed}
+      "^no difference in 300 frames"
+      sameboy-compare audio --synthetic apu-nrx4${speed} --frames 300
+      ${args})
+    set_property(TEST sameboy_audio_apu-nrx4${speed}@cgb-${model}
+      APPEND PROPERTY LABELS needs-hack)
+    if(NOT GB_HACKS AND NOT gb_sc_cgb_missing)
+      set_tests_properties(sameboy_audio_apu-nrx4${speed}@cgb-${model}
+        PROPERTIES PASS_REGULAR_EXPRESSION "^audio differs at change ${first}")
+    endif()
+  endforeach()
+endforeach()
