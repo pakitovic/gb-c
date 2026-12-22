@@ -522,18 +522,51 @@ static int mode2_select_requests(unsigned line, unsigned dot, int ds)
     return requested;
 }
 
-/* The next line's mode 2 condition is up from a line's last dot, with
- * no update of the interrupt line: a STAT write that selects mode 2
- * there requests the interrupt, a dot sooner it does not (display.c:
- * 2135-2138, `mode_for_interrupt = 2` and the dot's sleep before the
- * next line starts). Line 143's last dot holds no such condition: line
- * 144 has no mode 2 (:2140-2141). Only a write in double speed can land
- * on that dot or the one before it and not on both sides of them. */
+/* A line's mode 2 condition is up from its first dot, with no update of
+ * the interrupt line: a STAT write that selects mode 2 there requests
+ * the interrupt, a dot sooner it does not (display.c:2135-2139, `GB_SLEEP
+ * (gb, display, 31, 2)` to the line's end, then `mode_for_interrupt =
+ * 2`). Neither line 144 nor line 0 has it: the condition is set as lines
+ * 0-142 end. Gambatte's m0enable/late_enable_1 reads it in single speed,
+ * m2enable/lyc1_m2irq_late_lyc255_ds_1 in double speed. */
 static void test_next_line_mode2(gbt_ctx *t)
 {
-    GBT_CHECK(t, !mode2_select_requests(9u, 454u, 0));
-    GBT_CHECK(t, mode2_select_requests(9u, 455u, 0));
-    GBT_CHECK(t, !mode2_select_requests(143u, 455u, 0));
+    int ds;
+
+    for (ds = 0; ds < 2; ds++) {
+        GBT_CHECK(t, !mode2_select_requests(9u, 455u, ds));
+        GBT_CHECK(t, mode2_select_requests(10u, 0u, ds));
+        GBT_CHECK(t, mode2_select_requests(1u, 0u, ds));
+        GBT_CHECK(t, !mode2_select_requests(144u, 0u, ds));
+        GBT_CHECK(t, !mode2_select_requests(0u, 0u, ds));
+    }
+}
+
+/* In single speed the mode 0 condition is up on the dot STAT first
+ * reads mode 0, though the PPU only updates the interrupt line a dot
+ * later: a STAT write there that selects mode 0 requests the interrupt
+ * (display.c:2090-2092, `mode_for_interrupt = 0` with no update). In
+ * double speed it rises with the update (:2100-2105). A DMG is as a CGB
+ * in single speed. Gambatte's m0enable/lycdisable_ff41_2. */
+static void test_mode0_condition(gbt_ctx *t)
+{
+    unsigned m;
+
+    for (m = 0; m < 3u; m++) { /* the CGB-E, the DMG, the E's double speed */
+        bench *b = bench_new(m == 1u ? 1u : 0u);
+
+        wr(b, LCDC, 0x91u);
+        b->gb->cgb.double_speed = m == 2u ? 1u : 0u;
+        run_to(b, 9u, 100u);
+        while (b->gb->ppu.mode == 3u)
+            dots(b, 1u);
+        wr(b, IF, 0x00u);
+        gb_ppu_write(b->gb, 0x41u, 0x08u);
+        GBT_CHECK(t, ((rd(b, IF) & 2u) != 0u) == (m != 2u));
+        dots(b, 1u);
+        GBT_CHECK(t, (rd(b, IF) & 2u) != 0u);
+        bench_free(b);
+    }
 }
 
 /* H5 (docs/HACKS.md): in double speed a STAT write with the mode 2
@@ -552,6 +585,93 @@ static void test_stat_write_as_the_scan_starts(gbt_ctx *t)
     GBT_CHECK(t, !mode2_select_requests(10u, 6u, 1));
     GBT_CHECK(t, !mode2_select_requests(10u, 5u, 0));
     GBT_CHECK(t, !mode2_select_requests(150u, 5u, 1)); /* no scan */
+}
+
+/* H5 again: half a dot sooner, with the dot's second tick still to come,
+ * SameBoy's display_cycles is -1, not 0, and the case is not met.
+ * Gambatte's m2enable/late_enable_ds_lcdoffset1_2. */
+static void test_stat_write_half_a_dot_sooner(gbt_ctx *t)
+{
+    bench *b = bench_new(0u);
+
+    wr(b, LCDC, 0x91u);
+    b->gb->cgb.double_speed = 1u;
+    run_to(b, 10u, 4u);
+    wr(b, IF, 0x00u);
+    gb_ppu_advance(b->gb, 1u);
+    GBT_CHECK(t, b->gb->ppu.dot == 5u && b->gb->ppu.half_dot == 1u);
+    gb_ppu_write(b->gb, 0x41u, 0x20u);
+    GBT_CHECK(t, (rd(b, IF) & 2u) == 0u);
+    bench_free(b);
+}
+
+/* Whether a LYC write of `value`, made directly on `dot` of `line` with
+ * only the comparison selected, requests the STAT interrupt. */
+static int lyc_requests(unsigned m, unsigned line, unsigned dot, int ds,
+                        uint8_t value)
+{
+    bench *b = bench_new(m);
+    int requested;
+
+    wr(b, STAT, 0x40u);
+    wr(b, LCDC, 0x91u);
+    b->gb->cgb.double_speed = (uint8_t)ds;
+    run_to(b, line, dot);
+    wr(b, IF, 0x00u);
+    gb_ppu_write(b->gb, 0x45u, value);
+    requested = (rd(b, IF) & 2u) != 0u;
+    bench_free(b);
+    return requested;
+}
+
+/* H4 (docs/HACKS.md): on a CGB a LYC write in a line's first two dots
+ * evaluates nothing (memory.c:1474-1491, display_state 35, the wait of 2
+ * dots at display.c:1770); on the third, state 6, it is seen against the
+ * last line again, and from the dot LY changes the comparator sees no
+ * line. A DMG has no such case. Gambatte's
+ * lycEnable/ff45_enable_weirdpoint_2. */
+static void test_lyc_write_as_the_line_starts(gbt_ctx *t)
+{
+    int ds;
+
+    for (ds = 0; ds < 2; ds++) {
+        GBT_CHECK(t, lyc_requests(0u, 9u, 455u, ds, 9u));
+#ifdef GB_HACKS
+        GBT_CHECK(t, !lyc_requests(0u, 10u, 0u, ds, 9u));
+        GBT_CHECK(t, !lyc_requests(0u, 10u, 1u, ds, 9u));
+#else
+        GBT_CHECK(t, lyc_requests(0u, 10u, 0u, ds, 9u));
+        GBT_CHECK(t, lyc_requests(0u, 10u, 1u, ds, 9u));
+#endif
+        GBT_CHECK(t, lyc_requests(0u, 10u, 2u, ds, 9u));
+        GBT_CHECK(t, !lyc_requests(0u, 10u, 3u, ds, 9u));
+    }
+    GBT_CHECK(t, lyc_requests(1u, 10u, 0u, 0, 9u));
+    GBT_CHECK(t, lyc_requests(1u, 10u, 1u, 0, 9u));
+}
+
+/* Line 153's gap, dots 8-11, with LY already 0: the comparator sees no
+ * line on every CGB and in both speeds, as on a DMG, so a LYC write
+ * there raises nothing, neither for 153 nor for 0; where bit 2 is kept
+ * through it, that is the D's, the E's and double speed's own rule
+ * (stat_update). SameBoy holds 153 there and leaves the write out
+ * (memory.c:1481, display_state 16). Gambatte's
+ * lycEnable/lyc153_late_ff45_enable_ds_6. */
+static void test_line_153_gap(gbt_ctx *t)
+{
+    unsigned m, dot;
+    int ds;
+
+    for (m = 0; m < 3u; m++) {
+        for (ds = 0; ds < (m == 1u ? 1 : 2); ds++) {
+            for (dot = 8u; dot < 12u; dot++) {
+                GBT_CHECK(t, !lyc_requests(m, 153u, dot, ds, 153u));
+                GBT_CHECK(t, !lyc_requests(m, 153u, dot, ds, 0u));
+            }
+            GBT_CHECK(t, lyc_requests(m, 153u, 7u, ds, 153u));
+            GBT_CHECK(t, lyc_requests(m, 153u, 12u, ds, 0u));
+        }
+    }
 }
 
 /* H5's update stands in for the write's own (SameBoy's `else`,
@@ -612,25 +732,18 @@ static unsigned last_lyc_request(unsigned m, int stat)
  * LYC (GB_CONFLICT_STAT_CGB, :168-178: the old bit 6 is written
  * first); it reaches a dot further than the LYC write, the dot LY
  * changes on, where the comparator sees no line and a CGB keeps the bit
- * of line 9 (display.c:532). It never passes through $FF, which on a
- * DMG requests the interrupt in mode 0 with no source enabled
- * (GB_CONFLICT_STAT_DMG, :150-166).
- * H4 (docs/HACKS.md): a CGB's LYC write that lands in the 2 dots before
- * LY changes evaluates nothing (memory.c:1474-1480, display_state 35),
- * so the last one that requests starts 2 dots sooner; a STAT write
- * there still evaluates. */
+ * of line 9 (display.c:532). The last one of LYC lands past the 2 dots
+ * of H4 (test_lyc_write_as_the_line_starts). It never passes through $FF, which
+ * on a DMG requests the interrupt in mode 0 with no source enabled
+ * (GB_CONFLICT_STAT_DMG, :150-166). */
 static void test_write_landings(gbt_ctx *t)
 {
-    unsigned m, lyc = last_lyc_request(0u, 0);
+    unsigned m;
 
     /* counted from line 9's dot 452: 4 is line 10's dot 0 */
     GBT_CHECK(t, last_lyc_request(1u, 0) == 6u);
     GBT_CHECK(t, last_lyc_request(0u, 1) == 6u);
-#ifdef GB_HACKS
-    GBT_CHECK(t, lyc == 3u); /* H4 */
-#else
-    GBT_CHECK(t, lyc == 5u);
-#endif
+    GBT_CHECK(t, last_lyc_request(0u, 0) == 5u);
     for (m = 0; m < 2u; m++) {
         bench *b = bench_new(m);
 
@@ -715,6 +828,10 @@ int main(void)
         {"halt_samples_if", test_halt_samples_if},
         {"write_landings", test_write_landings},
         {"next_line_mode2", test_next_line_mode2},
+        {"mode0_condition", test_mode0_condition},
+        {"stat_write_half_a_dot_sooner", test_stat_write_half_a_dot_sooner},
+        {"lyc_write_as_the_line_starts", test_lyc_write_as_the_line_starts},
+        {"line_153_gap", test_line_153_gap},
         {"stat_write_as_the_scan_starts", test_stat_write_as_the_scan_starts},
         {"stat_write_keeps_the_line_up", test_stat_write_keeps_the_line_up},
         {"cgb_c_line", test_cgb_c_line},

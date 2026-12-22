@@ -217,7 +217,7 @@ Copy this block for each new hack, newest last.
   mechanism; or such a test showing that they are particular to one
   unit.
 
-### H4. A CGB's `LYC` write in the two dots before `LY` changes
+### H4. A CGB's `LYC` write in a line's first two dots
 
 - **Where:** `src/core/ppu.c:gb_ppu_write`, case `$45` (the code
   carries a `HACK:` comment).
@@ -228,12 +228,15 @@ Copy this block for each new hack, newest last.
   double speed").
 - **Approved:** 2026-12-20, by the maintainer; decision log of
   `docs/research/phase-15.md` (D18, "Step 13 as built").
-- **Behaviour:** on a CGB, a write to `LYC` that lands in the two dots
-  before a line's `LY` changes stores the value and evaluates
-  nothing: the `STAT` interrupt line neither rises nor falls for it.
-  The comparison is next evaluated when `LY` changes, a dot after those
-  two, where a CGB's comparator sees no line and keeps the bit it had,
-  and then as mode 2 starts.
+- **Behaviour:** on a CGB, a write to `LYC` that lands in a line's
+  first two dots, 0 and 1, stores the value and evaluates nothing: the
+  `STAT` interrupt line neither rises nor falls for it. The comparison
+  is next evaluated by another write on dot 2, or as `LY` changes on
+  dot 3, where a CGB's comparator sees no line and keeps the bit it had,
+  and then as mode 2 starts. Until step 17 gb-c took dots 1 and 2, one
+  late: Gambatte's `lycEnable/ff45_enable_weirdpoint_2` and four more of
+  its ROMs tell the two apart on the hardware (`docs/research/
+  phase-15.md`, "Step 17, Gambatte: the line's edges").
 - **Source it follows:** SameBoy `ea667ad7`, `Core/memory.c:1474-1480`:
   the write skips `GB_STAT_update` in `display_state` 35, the first two
   dots of a visible line (`display.c:1770`), "the states when LY
@@ -260,8 +263,8 @@ Copy this block for each new hack, newest last.
   that a CGB's comparator holds its state around the change of `LY`
   and differ in how long.
 - **Guard test:** `sameboy_compare_ds-lyc-write@cgb-e`, and
-  `test_cgb_line`'s `write_landings`, whose last `LYC` write that
-  requests the interrupt starts 2 dots sooner with the hack.
+  `test_cgb_line`'s `lyc_write_as_the_line_starts`, which pins both
+  dots and the two around them.
 - **Switch:** behind `GB_HACKS`. Without it the comparison is
   registered with that first divergence expected.
 - **What would remove it:** a hardware test of `LYC` writes at every
@@ -282,7 +285,11 @@ Copy this block for each new hack, newest last.
   requests the mode 2 interrupt, though the condition fell on the
   scan's first dot, and the interrupt line stays up until the PPU's
   next update, as mode 3 starts. The first line after the LCD is
-  turned on starts past that dot.
+  turned on starts past that dot. The dot must be whole: with its
+  second tick still to come (`half_dot`, SameBoy's `display_cycles` of
+  -1) the case is not met, as Gambatte's
+  `m2enable/late_enable_ds_lcdoffset1_2` shows on the hardware; its
+  `late_enable_ly0_ds_lcdoffset1_1` then fails as it does on SameBoy.
 - **Source it follows:** SameBoy `ea667ad7`, `Core/memory.c:1568-1577`,
   "Annoying edge timing case": with `cgb_double_speed`, the new bit 5
   set, `display_state` 8, `oam_search_index` 0 and `display_cycles` 0,
@@ -298,8 +305,8 @@ Copy this block for each new hack, newest last.
   (`63fba7b0`, `src/docboy/docboy/ppu/ppu.cpp:805-810`, `:3772-3774`),
   with no such case.
 - **Guard test:** `sameboy_compare_ds-stat-write@cgb-e`, and
-  `test_cgb_line`'s `stat_write_as_the_scan_starts` and
-  `stat_write_keeps_the_line_up`.
+  `test_cgb_line`'s `stat_write_as_the_scan_starts`,
+  `stat_write_half_a_dot_sooner` and `stat_write_keeps_the_line_up`.
 - **Switch:** behind `GB_HACKS`. Without it the comparison is
   registered with that first divergence expected.
 - **What would remove it:** a hardware test of `STAT` writes at every
