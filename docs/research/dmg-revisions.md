@@ -320,10 +320,57 @@ gb-c does today.
   the match", "... steady" and "... crosses VBlank", and the six ROMs'
   `@dmg-c` rows.
 - **Left out:** the DMG-C's 2-dot gap between the mode 2 and the `LYC`
-  requests (gbmicrotest `lyc1_int_if_edge_c`), a change of its own.
+  requests (gbmicrotest `lyc1_int_if_edge_c`), a change of its own (10).
 
 With 8 and 9, the only Gambatte pictures gb-c's DMG-C fails are the
 eight `dmgpalette_during_m3` ROMs of 5.
+
+### 10. The `LYC` comparator 2 dots after the mode 2 condition (DMG-C)
+
+- **What / evidence** (2026-12-21): gbmicrotest's `lyc1_int_if_edge_a`
+  to `_d` sweep the clear of `IF` a cycle at a time across the `STAT`
+  request of `LYC` = 1, and `oam_int_if_edge_a` to `_d` the same sweep
+  across line 2's mode 2 request, with the same clear and the same read,
+  so the `IF` write's landing cancels out between them. Counted within
+  each line, the `LYC` request lands one write M-cycle later than the
+  mode 2 one. SameBoy compares `LY` 1 dot after the mode 2 condition
+  rises (`Core/display.c:1774-1798`), so the two land in the same
+  M-cycle and it fails `lyc1_int_if_edge_c`, as the DMG-B and the CGB-E
+  of gb-c do. The suite was checked on a `DMG-CPU-08`, "a DMG-CPU B or a
+  DMG-CPU C" (the table above).
+- **Mechanism,** as nubo (`208abe8`, `gpu/stat.rs`, `LYC_COMPARE_DOT`
+  and `DMG_OAM_SOURCE_LAST_DOT`) and vibeEmu (`ecee9df`, `ppu.rs`,
+  `oam_irq_lead`) hold it, the two emulators that pass the sweep: the
+  comparator has no value for 2 dots as the line changes, and the mode 2
+  condition holds until it has one, so the `STAT` line does not drop
+  between the two. Delaying the comparator alone breaks Mooneye
+  `stat_irq_blocking` on every DMG model: with every select bit set and
+  `LYC` = next line, the line dropped in the gap and rose again with a new
+  request. `STAT.2` moves with the comparator. How long the mode 2 pulse
+  lasts beyond the comparator no registered test tells (nubo holds it 5
+  dots, vibeEmu 3); gb-c drops it as the comparator sees the line, as
+  SameBoy does a dot earlier.
+- **Why the DMG-C only:** the suite's console is a B or a C and the
+  DMG-B changes only with evidence from a DMG-B (`AGENTS.md`); the other
+  `DMG-CPU-08` reference of the table, AGE's, carries a C, and gb-c's
+  DMG-C is the model of what the `DMG-CPU-08` references show, as in 2, 8
+  and 9 (maintainer's decision, 2026-12-21, option B of the project's
+  research). The DMG-B, the DMG-0, the MGB, the SGB and the SGB2 keep
+  SameBoy's gap of 1, and `sameboy_compare_stat-write-edge` (DMG-B) is
+  unchanged. A difference from SameBoy of kind (b), on a model SameBoy
+  does not have.
+- **gb-c:** `src/core/ppu.c`, `DOT_DMG_C_LYC` in `visible_event()`; the
+  comparator and the end of the mode 2 condition move a dot later on the
+  DMG-C's visible lines, line 0 included, where the comparator already
+  holds 0 from line 153. The unit test "DMG-C LYC gap of 2 dots" and
+  `gbmicrotest-lyc1-int-if-edge-c@dmg-c` turn red without it; the other
+  seven `@dmg-c` rows of the two sweeps (`tests/roms/gbmicrotest.cmake`)
+  pass either way and stand as the control. On the DMG-B
+  `lyc1_int_if_edge_c` stays `EXPECT fail`.
+- **Left out:** the CGB-E fails `lyc1_int_if_edge_c` too, and nubo and
+  vibeEmu use a gap of 2 on the CGB as well; the test names "dmg, ags",
+  and an AGS is an AGB, so that waits for phase 16's dossier. No CGB
+  reference allows touching the CGB now.
 
 ## Mooneye: the four revisions and the MGB behave alike
 

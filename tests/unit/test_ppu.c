@@ -1010,6 +1010,56 @@ static void test_lyc_line_holds_through_gap(gbt_ctx *t)
     bench_free(b);
 }
 
+/* The dots of line 5 on which the STAT line rises, from dot 2 to dot 6,
+ * as a bit mask (bit n for dot n), with STAT's select bits `select` and
+ * LYC = 5. */
+static unsigned stat_rises(gb_model model, uint8_t select)
+{
+    bench *b = bench_new_model(model);
+    unsigned dot, mask = 0u;
+
+    if (b == NULL)
+        abort();
+    poke(b, 0xFF41u, select);
+    poke(b, 0xFF45u, 5u);
+    at(b, 5u, 2u);
+    for (dot = 3u; dot <= 6u; dot++) {
+        b->gb->iflag = 0u;
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
+        if (b->gb->iflag & IF_STAT)
+            mask |= 1u << dot;
+    }
+    bench_free(b);
+    return mask;
+}
+
+/* The DMG-C's comparator sees a visible line's LY 2 dots after the mode 2
+ * condition rises, not 1, and the mode 2 condition holds until it does,
+ * so the STAT line does not drop between the two (gbmicrotest
+ * lyc1_int_if_edge_a-_d against oam_int_if_edge_a-_d; nubo gpu/stat.rs,
+ * LYC_COMPARE_DOT; vibeEmu ppu.rs, oam_irq_lead;
+ * docs/research/dmg-revisions.md, 10). The DMG-B keeps SameBoy's gap of
+ * 1 (display.c:1774-1798). */
+static void test_dmg_c_lyc_gap(gbt_ctx *t)
+{
+    bench *b = bench_new_model(GB_MODEL_DMG_C);
+
+    if (b == NULL)
+        abort();
+    poke(b, 0xFF45u, 5u);
+    at(b, 5u, 4u);
+    GBT_CHECK(t, ly(b) == 5u && mode(b) == 2u && !lyc_bit(b));
+    at(b, 5u, 5u);
+    GBT_CHECK(t, lyc_bit(b));
+    bench_free(b);
+
+    GBT_CHECK(t, stat_rises(GB_MODEL_DMG_C, 0x40u) == 1u << 5);
+    GBT_CHECK(t, stat_rises(GB_MODEL_DMG_B, 0x40u) == 1u << 4);
+    GBT_CHECK(t, stat_rises(GB_MODEL_DMG_C, 0x20u) == 1u << 3);
+    GBT_CHECK(t, stat_rises(GB_MODEL_DMG_C, 0x60u) == 1u << 3);
+    GBT_CHECK(t, stat_rises(GB_MODEL_DMG_B, 0x60u) == 1u << 3);
+}
+
 /* A CPU write to STAT on DMG behaves as $FF for one clock, so with no
  * select bit written it still requests the interrupt while a condition
  * holds: in mode 0 or on a LYC match, not in mode 3 (Pan Docs, "Spurious
@@ -3762,6 +3812,7 @@ int main(void)
         {"LYC comparator", test_lyc_comparator},
         {"STAT interrupt edges", test_stat_interrupt_edges},
         {"LYC line holds through the gap", test_lyc_line_holds_through_gap},
+        {"DMG-C LYC gap of 2 dots", test_dmg_c_lyc_gap},
         {"STAT write glitch", test_stat_write_glitch},
         {"IF write one clock in", test_if_write_one_clock_in},
         {"dispatch clears IF two clocks in",

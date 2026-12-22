@@ -41,15 +41,19 @@
 #define MODE2_DOTS    80u
 
 /* The dots of a visible line (display.c:1757-1860, 2088-2140). */
-#define DOT_LY       3u /* LY changes; the mode 2 interrupt, but line 0 */
-#define DOT_MODE2    4u /* STAT reads mode 2; the scan starts */
-#define DOT_MODE3    (DOT_MODE2 + MODE2_DOTS)
+#define DOT_LY        3u /* LY changes; the mode 2 interrupt, but line 0 */
+#define DOT_MODE2     4u /* STAT reads mode 2; the scan starts */
+#define DOT_MODE3     (DOT_MODE2 + MODE2_DOTS)
+/* The DMG-C's comparator sees the line a dot after the scan starts, 2
+ * dots after the mode 2 condition rises, and that condition holds until
+ * it does (docs/research/dmg-revisions.md, 10). */
+#define DOT_DMG_C_LYC (DOT_MODE2 + 1u)
 /* The next line's mode 2 condition, line 143 not: a dot before the line
  * ends. A write in single speed lands every 4 dots and cannot tell that
  * dot from the two around it; one in double speed can, and STAT written
  * at every M-cycle of the line agrees with SameBoy here only
  * (display.c:2135-2138; sameboy_compare_ds-stat-write). */
-#define DOT_NEXT_OAM (LINE_DOTS - 1u)
+#define DOT_NEXT_OAM  (LINE_DOTS - 1u)
 
 /* The fetch starts 5 dots after STAT reads mode 3 (display.c:1838-1845),
  * with the FIFO holding 8 pixels of junk that are thrown away (display.c:
@@ -1585,8 +1589,9 @@ static void end_frame(gb_core_t *gb, int blank)
 
 /* The dots at which something happens on each kind of line, in order; the
  * last one ends the line. */
-static const uint16_t visible_events[] = {DOT_LY,   DOT_MODE2,    DOT_MODE3,
-                                          DOT_FIFO, DOT_NEXT_OAM, LINE_DOTS};
+static const uint16_t visible_events[] = {DOT_LY,    DOT_MODE2, DOT_DMG_C_LYC,
+                                          DOT_MODE3, DOT_FIFO,  DOT_NEXT_OAM,
+                                          LINE_DOTS};
 static const uint16_t first_line_events[] = {DOT_FIRST_MODE3, DOT_FIRST_FIFO,
                                              DOT_NEXT_OAM, LINE_DOTS};
 static const uint16_t vblank_events[] = {DOT_VBLANK_LY, DOT_VBLANK_CMP,
@@ -1705,10 +1710,29 @@ static void visible_event(gb_core_t *gb)
         p->scan_index = 0u;
         p->object_count = 0u;
         p->irq_mode = PPU_IRQ_MODE2;
+        if (gb->model == GB_MODEL_DMG_C) {
+            stat_update(gb);
+            wy_check(gb);
+            break;
+        }
         compare_ly(gb, p->line, 1u);
         wy_check(gb);
         p->irq_mode = PPU_IRQ_NONE;
         stat_update(gb);
+        break;
+    case DOT_DMG_C_LYC:
+        /* The DMG-C's comparator sees the line, 2 dots after the mode 2
+         * condition rose, which holds until now so that the STAT line
+         * does not drop between the two: gbmicrotest
+         * lyc1_int_if_edge_a-_d against oam_int_if_edge_a-_d, checked on
+         * a DMG-CPU-08 (nubo gpu/stat.rs, LYC_COMPARE_DOT; vibeEmu
+         * ppu.rs, oam_irq_lead). SameBoy's DMG-B compares a dot earlier,
+         * at the scan's first dot (display.c:1774-1798). */
+        if (gb->model == GB_MODEL_DMG_C) {
+            compare_ly(gb, p->line, 1u);
+            p->irq_mode = PPU_IRQ_NONE;
+            stat_update(gb);
+        }
         break;
     case DOT_MODE3:
         p->mode = 3u;
