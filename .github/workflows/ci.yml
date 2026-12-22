@@ -203,13 +203,17 @@
 # have taken about 50. By 2026-12-22 three jobs a compiler were too few:
 # Clang's second was cut at 60 minutes with one comparison left and every
 # test so far passing (run 51076609504), and took 96 of its 120 in that
-# day's nightly run. The deal was not the cause: with each runner's speed
-# taken out, against the nightly run's dev job, the six shares were within
+# day's nightly run. The shares were not the cause: with each runner's
+# speed taken out, against the nightly run's dev job, the six were within
 # 9% of their mean, while the same work took up to 2.6 times longer on one
-# runner than on another. asan-ubsan now has four jobs a compiler, each with
+# runner than on another. The order inside the job added about five
+# minutes: CTest starts tests as they are registered, so cpu_instrs@cgb-d,
+# one of the longest, started among the last and ran on alone. Those
+# comparisons now start first (tests/sameboy-compare/CMakeLists.txt, the
+# COST property), and asan-ubsan has four jobs a compiler, each with
 # a quarter of the preset's tests and an eighth of the comparisons (GCC's
 # take the first four eighths, Clang's the last four), and the weights were
-# taken again: on that day's times about 43 minutes a job on the runner
+# taken again: on that day's times about 44 minutes a job on the runner
 # that was cut at 60, and about 25 on an ordinary one (maintainer's
 # decision, 2026-12-22). A job whose SameBoy fetch failed stops instead of
 # counting its share as skipped. The macOS job, which runs at night,
