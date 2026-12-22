@@ -238,7 +238,7 @@ static void walk_joypad(walker *w, gb_joypad *j)
 static void walk_ppu(walker *w, gb_ppu *p, int sgb)
 {
     unsigned line, dot, count, step, drawing, x_pos, lcd_x, i;
-    unsigned batched, start, end;
+    unsigned batched, start, end, win;
 
     u8(w, &p->lcdc);
     u8(w, &p->stat);
@@ -281,7 +281,7 @@ static void walk_ppu(walker *w, gb_ppu *p, int sgb)
     u8(w, &p->wy_triggered);
     u8(w, &p->wy_check_in);
     u8(w, &p->window_y);
-    need(w, u8(w, &p->wx_triggered) <= PPU_WX_REQUESTED);
+    win = u8(w, &p->wx_triggered);
     need(w, u8(w, &p->window_tile_x) <= 0x1Fu);
     u8(w, &p->window_fetching);
     u8(w, &p->insert_pixel);
@@ -289,6 +289,7 @@ static void walk_ppu(walker *w, gb_ppu *p, int sgb)
     u8(w, &p->wx_just_changed);
     w->drawing = drawing = u8(w, &p->drawing);
     need(w, drawing <= 2u && (drawing != 1u || line < 144u));
+    need(w, win <= (drawing == 1u ? 1u : PPU_WX_REQUESTED)); /* ppu.h */
     x_pos = u8(w, &p->x_pos);
     need(w, (lcd_x = u8(w, &p->lcd_x)) <= GB_SCREEN_WIDTH);
     need(w, drawing != 1u || lcd_x <= (x_pos <= GB_SCREEN_WIDTH ? x_pos : 0u));

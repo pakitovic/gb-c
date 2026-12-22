@@ -315,8 +315,10 @@ gb-c does today.
 - **gb-c:** `src/core/ppu.c`, `mode3_end()`, `window_carry()`,
   `write_lcdc()` and `start_frame()`; the request is a third value of
   `wx_triggered` (`PPU_WX_REQUESTED`, `ppu.h`), so a state keeps its
-  bytes. Unit tests "DMG-C WX 166 request", "DMG-C WX 166 steady" and
-  "DMG-C WX 166 request crosses VBlank", and the six ROMs' `@dmg-c` rows.
+  bytes; a state holds a request only outside mode 3, and a load
+  refuses one inside it. Unit tests "DMG-C WX 166 request", "... after
+  the match", "... steady" and "... crosses VBlank", and the six ROMs'
+  `@dmg-c` rows.
 - **Left out:** the DMG-C's 2-dot gap between the mode 2 and the `LYC`
   requests (gbmicrotest `lyc1_int_if_edge_c`), a change of its own.
 
