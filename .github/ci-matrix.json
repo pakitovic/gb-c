@@ -70,15 +70,16 @@
     ]
   },
   {
-    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 1/4",
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 1/6",
     "shard": 1,
-    "shards": 4,
+    "shards": 6,
     "os": "ubuntu-24.04",
     "cross": "powerpc-linux-gnu",
     "cross_qemu": "ppc",
     "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
     "presets": "ppc32 ppc32-c11 ppc32-ubsan",
     "rom_preset": "ppc32-ubsan",
+    "rom_preset_always": true,
     "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
@@ -86,15 +87,16 @@
     ]
   },
   {
-    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 2/4",
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 2/6",
     "shard": 2,
-    "shards": 4,
+    "shards": 6,
     "os": "ubuntu-24.04",
     "cross": "powerpc-linux-gnu",
     "cross_qemu": "ppc",
     "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
     "presets": "ppc32 ppc32-c11 ppc32-ubsan",
     "rom_preset": "ppc32-ubsan",
+    "rom_preset_always": true,
     "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
@@ -102,15 +104,16 @@
     ]
   },
   {
-    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 3/4",
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 3/6",
     "shard": 3,
-    "shards": 4,
+    "shards": 6,
     "os": "ubuntu-24.04",
     "cross": "powerpc-linux-gnu",
     "cross_qemu": "ppc",
     "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
     "presets": "ppc32 ppc32-c11 ppc32-ubsan",
     "rom_preset": "ppc32-ubsan",
+    "rom_preset_always": true,
     "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
@@ -118,15 +121,50 @@
     ]
   },
   {
-    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 4/4",
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 4/6",
     "shard": 4,
-    "shards": 4,
+    "shards": 6,
     "os": "ubuntu-24.04",
     "cross": "powerpc-linux-gnu",
     "cross_qemu": "ppc",
     "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
     "presets": "ppc32 ppc32-c11 ppc32-ubsan",
     "rom_preset": "ppc32-ubsan",
+    "rom_preset_always": true,
+    "timeout_minutes": 90,
+    "abi": "BIG_ENDIAN ILP32 UNSIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 5/6",
+    "shard": 5,
+    "shards": 6,
+    "os": "ubuntu-24.04",
+    "cross": "powerpc-linux-gnu",
+    "cross_qemu": "ppc",
+    "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
+    "presets": "ppc32 ppc32-c11 ppc32-ubsan",
+    "rom_preset": "ppc32-ubsan",
+    "rom_preset_always": true,
+    "timeout_minutes": 90,
+    "abi": "BIG_ENDIAN ILP32 UNSIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "PowerPC 32-bit big-endian GCC (QEMU), shard 6/6",
+    "shard": 6,
+    "shards": 6,
+    "os": "ubuntu-24.04",
+    "cross": "powerpc-linux-gnu",
+    "cross_qemu": "ppc",
+    "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
+    "presets": "ppc32 ppc32-c11 ppc32-ubsan",
+    "rom_preset": "ppc32-ubsan",
+    "rom_preset_always": true,
     "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [

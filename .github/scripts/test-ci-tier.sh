@@ -135,6 +135,12 @@ expect "the comparisons' shares are complete in the fast tier" \
                     and .require_sameboy == true)'
 expect "a job that narrows its tests runs only in the fast tier" \
     'all(.[] | select(.tests or .more_tests); .tiers == ["fast"])'
+expect "a job that keeps its ROM preset at night names one" \
+    'all(.[] | select(.rom_preset_always); .rom_preset)'
+expect "PowerPC keeps its ROM tests in ppc32-ubsan at night" \
+    'all(.[] | select((.name | startswith("PowerPC"))
+                      and (.tiers | index("full")));
+         .rom_preset == "ppc32-ubsan" and .rom_preset_always == true)'
 expect "a job with a second ctest call narrows its first" \
     'all(.[] | select(.more_tests); .tests)'
 expect "no full job tests the sanitizers and the plain presets at once" \
