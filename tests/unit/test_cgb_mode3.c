@@ -244,6 +244,17 @@ static void test_landings_in_double_speed(gbt_ctx *t)
     GBT_CHECK(t, landing_at(0u, 0, 1, SCY, 0x2Bu) == 2u);
 }
 
+/* A CGB-C and older lands SCY with SCX in double speed, a dot before the
+ * M-cycle: 15 of Gambatte's pictures of a CGB-CPU-04 (scy/
+ * scy_during_m3*_ds_*_cgb04c.png), where SameBoy names no SCY and draws a
+ * dot late. SCX and LCDC land as the E's do. */
+static void test_landings_in_double_speed_on_cgb_c(gbt_ctx *t)
+{
+    GBT_CHECK(t, landing_at(2u, 0, 1, SCY, 0x2Bu) == 1u);
+    GBT_CHECK(t, landing_at(2u, 0, 1, SCX, 0x15u) == 1u);
+    GBT_CHECK(t, landing_at(2u, 0, 1, LCDC, 0x99u) == 1u);
+}
+
 /* WX lands a clock into its M-cycle on a CGB (GB_CONFLICT_WRITE_CPU,
  * sm83_cpu.c:41, 143-147): with the window on from line 0 and out of
  * reach, a write of the position the line is about to reach starts the
@@ -696,6 +707,8 @@ int main(void)
         {"landings", test_landings},
         {"landings_on_cgb_c", test_landings_on_cgb_c},
         {"landings_in_double_speed", test_landings_in_double_speed},
+        {"landings in double speed on a CGB-C",
+         test_landings_in_double_speed_on_cgb_c},
         {"wx_landing", test_wx_landing},
         {"tile_sel_glitch", test_tile_sel_glitch},
         {"sel_data", test_sel_data},

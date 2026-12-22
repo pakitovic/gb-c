@@ -58,7 +58,12 @@
  * M-cycle, a dot, and LCDC in two steps, all but bits 0 and 7 there and
  * the whole value as the M-cycle starts; STAT keeps its old bit 3, not
  * bit 6, for the first T-cycle, half a dot; LYC and WX land as the
- * M-cycle starts, and the palettes too.
+ * M-cycle starts, and the palettes too. SCY does on the D and E, as
+ * SameBoy, which names none there; on the CGB-C's family it lands with
+ * SCX, a dot before: Gambatte's 15 pictures of a CGB-CPU-04 with SCY
+ * written in double speed (scy/scy_during_m3*_ds_*_cgb04c.png), and its
+ * own core lands the two registers alike (gambatte-core d819bad196,
+ * libgambatte/src/video.cpp:513-522).
  * Every other write lands as the M-cycle starts (GB_CONFLICT_READ_OLD),
  * LYC included. */
 
@@ -96,7 +101,10 @@ static int is_sgb(const gb_core_t *gb)
 static unsigned lands_early(const gb_core_t *gb, uint16_t addr)
 {
     if (gb_is_cgb(gb) && gb->cgb.double_speed)
-        return addr == 0xFF40u || addr == 0xFF43u ? 2u : 0u;
+        return addr == 0xFF40u || addr == 0xFF43u
+                       || (addr == 0xFF42u && gb_is_cgb_early(gb))
+                   ? 2u
+                   : 0u;
     if (gb_is_cgb(gb)) /* 2 on the D and E, 1 on the C's family */
         return addr >= 0xFF47u && addr <= 0xFF49u
                    ? (gb_is_cgb_early(gb) ? 1u : 2u)
