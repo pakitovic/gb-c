@@ -90,3 +90,41 @@ foreach(model dmg-0 dmg-b mgb sgb sgb2)
     REFERENCE_SOURCE gb-cycle-whichboot-fixtures
     PALETTE ${palette})
 endforeach()
+
+# The CGB rows. PHASE 15 (docs/research/phase-15.md, "Step 21: the report
+# rows"). whichboot.gb on the CGB-0 and the CGB-E, each from its own boot
+# ROM, on gb-cycle's fixtures as above. The one for the CGB has a grey,
+# #838583, that is no 15-bit colour, where the CGB-0's has #848484 for the
+# same pixels' $4210: the reference is that fixture with the CGB-0's grey
+# (references/make_references.py).
+gb_rom_test(nitro2k01-whichboot-cgb-0 PHASE 15
+  SOURCE nitro2k01-whichboot
+  ROM whichboot.gb
+  MODEL cgb-0 BOOT_ROM ${GB_BOOT_ROM_cgb-0}
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 600
+  REFERENCE whichboot-cgb0.png
+  REFERENCE_SOURCE gb-cycle-whichboot-fixtures
+  COLOURS replicate
+  LABELS gate model-cgb-0)
+gb_rom_test(nitro2k01-whichboot-cgb-e PHASE 15
+  SOURCE nitro2k01-whichboot
+  ROM whichboot.gb
+  MODEL cgb-e BOOT_ROM ${GB_BOOT_ROM_cgb-e}
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 600
+  REFERENCE "${CMAKE_CURRENT_SOURCE_DIR}/references/whichboot-cgb-e.png"
+  COLOURS replicate
+  LABELS gate model-cgb-e)
+# double-halt-cancel on the CGB-E, and its build for the CGB alone, against
+# BGB's screenshot for it, images/bgb-gbc.png, which the README gives as
+# the correct result.
+foreach(rom double-halt-cancel double-halt-cancel-gbconly)
+  gb_rom_test(nitro2k01-${rom}@cgb-e PHASE 15
+    SOURCE nitro2k01-little-things-gb
+    ROM Double-halt-cancel-v1.0/${rom}.gb
+    MODEL cgb-e
+    DETECTOR framebuffer STOP frame BUDGET_FRAMES 60
+    REFERENCE double-halt-cancel/images/bgb-gbc.png
+    REFERENCE_SOURCE nitro2k01-little-things-gb-pictures
+    COLOURS replicate
+    LABELS gate model-cgb-e)
+endforeach()

@@ -10,7 +10,7 @@ root = "little-things-gb/"
 whole = true
 rows = [
   "firstwhite.gb",
-  { rom = "firstwhite.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "firstwhite.gb", model = "CGB-E" },
   "tellinglys.gb",
-  { rom = "tellinglys.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "tellinglys.gb", model = "CGB-E" },
 ]

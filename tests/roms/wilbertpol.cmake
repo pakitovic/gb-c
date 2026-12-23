@@ -186,3 +186,46 @@ foreach(model sgb sgb2)
     MODEL ${model}
     DETECTOR mooneye-registers STOP ed BUDGET_FRAMES 180)
 endforeach()
+
+# The suite's CGB rows on the CGB-E, phase 15's held-out (D25;
+# docs/research/phase-15.md, "Step 21: the report rows"): the -C ROMs, the
+# -cgb one and sprite_priority in a CGB's colours. The ones that read what
+# the boot ROM leaves run from it, as Mooneye's own copies do (cgb.cmake).
+#
+# PHASE 15, held-out: disabled until the phase closes (GB_RUN_HELD_OUT=ON).
+foreach(rom
+    acceptance/gpu/hblank_ly_scx_timing-C
+    acceptance/gpu/ly00_mode1_2-C
+    acceptance/gpu/ly_lyc-C
+    acceptance/gpu/ly_lyc_0-C
+    acceptance/gpu/ly_lyc_0_write-C
+    acceptance/gpu/ly_lyc_144-C
+    acceptance/gpu/ly_lyc_153-C
+    acceptance/gpu/ly_lyc_153_write-C
+    acceptance/gpu/ly_lyc_write-C
+    acceptance/gpu/ly_new_frame-C
+    acceptance/gpu/stat_write_if-C
+    misc/bits/unused_hwio-C
+    misc/boot_hwio-C
+    misc/boot_regs-cgb
+    misc/gpu/vblank_stat_intr-C)
+  string(TOLOWER "${rom}" name)
+  string(REGEX REPLACE "[/_]" "-" name "${name}")
+  set(start BUDGET_FRAMES 180)
+  if(rom MATCHES "hwio|boot_regs")
+    set(start BOOT_ROM ${GB_BOOT_ROM_cgb-e} BUDGET_FRAMES 600)
+  endif()
+  gb_rom_test(wilbertpol-${name} PHASE 15
+    SOURCE game-boy-test-roms MODEL cgb-e
+    ROM mooneye-test-suite-wilbertpol/${rom}.gb
+    DETECTOR mooneye-registers STOP ed ${start}
+    LABELS held-out model-cgb-e)
+endforeach()
+gb_rom_test(wilbertpol-manual-only-sprite-priority@cgb-e PHASE 15
+  SOURCE game-boy-test-roms MODEL cgb-e
+  ROM mooneye-test-suite-wilbertpol/manual-only/sprite_priority.gb
+  BOOT_ROM ${GB_BOOT_ROM_cgb-e}
+  DETECTOR framebuffer STOP ed BUDGET_FRAMES 600 FRAMES_AFTER_STOP 2
+  REFERENCE mooneye-test-suite-wilbertpol/manual-only/sprite_priority-cgb.png
+  COLOURS replicate
+  LABELS held-out model-cgb-e)

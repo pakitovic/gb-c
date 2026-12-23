@@ -10,7 +10,7 @@ source = "game-boy-test-roms"
 root = "bully/"
 rows = [
   "bully.gb",
-  { rom = "bully.gb", model = "CGB-D", missing = "missing CGB" },
+  { rom = "bully.gb", model = "CGB-D" },
 ]
 
 [[family]]
@@ -19,7 +19,7 @@ source = "game-boy-test-roms"
 root = "strikethrough/"
 rows = [
   "strikethrough.gb",
-  { rom = "strikethrough.gb", model = "CGB-D", missing = "missing CGB" },
+  { rom = "strikethrough.gb", model = "CGB-D" },
 ]
 
 [[family]]
@@ -28,15 +28,15 @@ source = "game-boy-test-roms"
 root = "scribbltests/"
 rows = [
   "lycscx/lycscx.gb",
-  { rom = "lycscx/lycscx.gb", model = "CGB-D", missing = "missing CGB" },
+  { rom = "lycscx/lycscx.gb", model = "CGB-D" },
   "lycscy/lycscy.gb",
-  { rom = "lycscy/lycscy.gb", model = "CGB-D", missing = "missing CGB" },
+  { rom = "lycscy/lycscy.gb", model = "CGB-D" },
   "palettely/palettely.gb",
-  { rom = "palettely/palettely.gb", model = "CGB-D", missing = "missing CGB" },
+  { rom = "palettely/palettely.gb", model = "CGB-D" },
   "scxly/scxly.gb",
-  { rom = "scxly/scxly.gb", model = "CGB-D", missing = "missing CGB" },
+  { rom = "scxly/scxly.gb", model = "CGB-D" },
   "statcount/statcount-auto.gb",
-  { rom = "statcount/statcount-auto.gb", model = "CGB-D", missing = "missing CGB" },
+  { rom = "statcount/statcount-auto.gb", model = "CGB-D" },
   { rom = "fairylake/fairylake.gb", disabled = true, comment = "a work-in-progress demo; c-sp v7.0 ships no reference picture for it" },
   { rom = "statcount/statcount.gb", disabled = true, comment = "interactive; c-sp v7.0 ships no reference picture for it, and statcount-auto is its automated form" },
   { rom = "winpos/winpos.gb", disabled = true, comment = "an interactive tool that places the window; c-sp v7.0 ships no reference picture for it" },

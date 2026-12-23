@@ -10,7 +10,7 @@ source = "game-boy-test-roms"
 root = "rtc3test/"
 rows = [
   { rom = "rtc3test.gb", test = "rtc3test-basic-tests" },
-  { rom = "rtc3test.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "rtc3test.gb", model = "CGB-E", test = "rtc3test-basic-tests@cgb-e" },
 ]
 
 [[family]]
@@ -19,7 +19,7 @@ source = "game-boy-test-roms"
 root = "rtc3test/"
 rows = [
   { rom = "rtc3test.gb", test = "rtc3test-range-tests" },
-  { rom = "rtc3test.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "rtc3test.gb", model = "CGB-E", test = "rtc3test-range-tests@cgb-e" },
 ]
 
 [[family]]
@@ -28,5 +28,5 @@ source = "game-boy-test-roms"
 root = "rtc3test/"
 rows = [
   { rom = "rtc3test.gb", test = "rtc3test-sub-second-writes" },
-  { rom = "rtc3test.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "rtc3test.gb", model = "CGB-E", test = "rtc3test-sub-second-writes@cgb-e" },
 ]

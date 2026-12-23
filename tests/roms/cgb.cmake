@@ -24,7 +24,8 @@
 #     every revision", but for channel_1_sweep_restart_2, which SameBoy's
 #     D fails: it is registered on the D by D11's rule, with the E's
 #     hardware reference, and fails there as on SameBoy's D, step 16).
-#     The -A ROM is the AGB's, phase 16.
+#     17 with no suffix also run on the CGB-C, for the ROM report. The -A
+#     ROM is the AGB's, phase 16.
 #   - Blargg's cgb_sound and interrupt_time, the acid tests and daid's
 #     ROMs on the CGB-E.
 #
@@ -342,6 +343,27 @@ endforeach()
 # (same-suite.cmake, which gives div_write_trigger, div_write_trigger_10
 # and ei_delay_halt their CGB models).
 set(gb_same_suite_cgb_e cgb-e cgb-d)
+# With no suffix and passing on the CGB-C, the model of a second row in the
+# SameSuite ROM report (maintainer's decision, 2026-12-23;
+# docs/research/phase-15.md, "Step 21: the report rows").
+set(gb_same_suite_cgb_c
+  apu/channel_3/channel_3_and_glitch
+  apu/channel_3/channel_3_delay
+  apu/channel_3/channel_3_first_sample
+  apu/channel_3/channel_3_freq_change_delay
+  apu/channel_3/channel_3_restart_delay
+  apu/channel_3/channel_3_restart_during_delay
+  apu/channel_3/channel_3_restart_stop_delay
+  apu/channel_3/channel_3_shift_delay
+  apu/channel_3/channel_3_shift_skip_delay
+  apu/channel_3/channel_3_stop_delay
+  apu/channel_3/channel_3_stop_div
+  apu/channel_3/channel_3_wave_ram_dac_on_rw
+  apu/channel_3/channel_3_wave_ram_locked_write
+  apu/channel_3/channel_3_wave_ram_sync
+  apu/div_trigger_volume_10
+  apu/div_write_trigger_volume
+  apu/div_write_trigger_volume_10)
 foreach(rom
     apu/channel_1/channel_1_align
     apu/channel_1/channel_1_align_cpu
@@ -439,6 +461,10 @@ foreach(rom
     gb_cgb_test(same-suite-${family}-${name}@cgb-d cgb-d ""
       ROM same-suite/${rom}.gb BOOT_ROM ${GB_BOOT_ROM_cgb-d}
       ${gb_cgb_registers} BUDGET_FRAMES ${frames} EXPECT fail)
+  endif()
+  # The 17 the SameSuite ROM report shows on the CGB-C too.
+  if(rom IN_LIST gb_same_suite_cgb_c)
+    list(APPEND others cgb-c)
   endif()
   gb_cgb_test(same-suite-${family}-${name} ${model} "${others}"
     ROM same-suite/${rom}.gb ${boot}

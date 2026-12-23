@@ -91,9 +91,7 @@ gb_rom_source(gbemu-shootout
 # file by file from the repository at a pinned commit; gb-cycle's
 # fixtures, made by hand from them, are not used for these two ROMs. The
 # two releases are assets of one repository, and ce015ca is the commit of
-# both tags. double-halt-cancel-gbconly.gb waits
-# for the CGB; it is fetched so that its report row names a ROM the source
-# holds.
+# both tags.
 
 gb_rom_source(nitro2k01-little-things-gb
   URL https://github.com/nitro2k01/little-things-gb/releases/download
@@ -111,7 +109,9 @@ gb_rom_source(nitro2k01-little-things-gb-pictures
     windesync-validate/images/windesync-reference-sgb.png
       af7cf7cf30c185f6a93c792e12e5bf658010d97d3354752ab028e000d01b1d07
     double-halt-cancel/images/bgb-dmg.png
-      f1aa9ec57573feff3caff972e78adbbc09780fb4e27315313f4b386a47abb247)
+      f1aa9ec57573feff3caff972e78adbbc09780fb4e27315313f4b386a47abb247
+    double-halt-cancel/images/bgb-gbc.png
+      a2f310c10ff95cde06148b68feb439638ffb4d42763933b1e0b77a4402eed903)
 
 # whichboot.gb v1.1, the release gb-cycle's report runs (the hashes of its
 # source data, checked against the download); the ROM is the only file in
@@ -138,7 +138,9 @@ gb_rom_source(gb-cycle-whichboot-fixtures
     whichboot-sgb.png
       0f0a1b2253acc39f7e7919e7cfaa533ea1505ac5b65d13e6909e3e8313e0573f
     whichboot-sgb2.png
-      f4d7b8f4c467b58f8872b11688a5bdde6f6d9cc4773c52fab990a9c1813dfccc)
+      f4d7b8f4c467b58f8872b11688a5bdde6f6d9cc4773c52fab990a9c1813dfccc
+    whichboot-cgb0.png
+      110a60903f5801eb619562597ec778ab085a08cc5a7c26a61083af006b9c8454)
 
 # MagenTests 0.5.0 (alloncm/MagenTests, tag 0.5.0 at 3f9c090): its ROMs
 # are assets of the release, with the hashes gb-cycle's source data pins
@@ -146,11 +148,24 @@ gb_rom_source(gb-cycle-whichboot-fixtures
 # the download. The release holds no picture (docs/research/phase-15.md,
 # "Evidence: reference pictures that live only in a README"). Each ROM is
 # fetched with the step of its mechanism (maintainer's decision,
-# 2026-12-15): key0_lock_after_boot with step 5 (tests/roms/magen.cmake).
+# 2026-12-15), and the six with no step of their own at the closing
+# (tests/roms/magen.cmake).
 
 gb_rom_source(magentests
   URL https://github.com/alloncm/MagenTests/releases/download/0.5.0
   FILES
+    bg_oam_priority.gbc
+      1b2132b354370b1eff22d867da67d8f59eb94872fdad00c277203d8d8b67b84c
+    mbc_oob_sram_mbc1.gbc
+      83f1fc44cc26581163b58fe3df426f119dd5813c2e94a187ee0909d6ace1a8bb
+    mbc_oob_sram_mbc3.gbc
+      03e13fa796a9e06fa90f9b396b728c1de9f6e7351aa47a038e33c11d3a8df7dd
+    mbc_oob_sram_mbc5.gbc
+      e99f526386f72a8992a72137d0bd9a431b380807b551747bb3baa03421d6f54b
+    oam_internal_priority.gbc
+      f54fb6366b3ea8597d07917729aeb358d961ae6ece7cecd003fe9c45dcb97fe7
+    ppu_disabled_state.gbc
+      4808fe834ea6a6344d74f007a45628c405aca5acd13d6c25f76d02f442f1eea6
     hblank_vram_dma.gbc
       e8124ce687d37a2402e20af92af1299610bfbda0871d605084c0bba2bf57135c
     key0_lock_after_boot.gbc

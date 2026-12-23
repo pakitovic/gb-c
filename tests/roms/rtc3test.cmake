@@ -36,4 +36,14 @@ foreach(subtest IN LISTS gb_rtc3test_subtests)
     PALETTE ${gb_rtc3test_palette}
     INPUTS ${inputs}
     LABELS held-out)
+  # On the CGB-E, for the rtc3test and GBEmulatorShootout ROM reports: the
+  # same runs against c-sp's pictures for the CGB. PHASE 15
+  # (docs/research/phase-15.md, "Step 21: the report rows").
+  gb_rom_test(rtc3test-${picture}@cgb-e PHASE 15
+    SOURCE game-boy-test-roms MODEL cgb-e
+    ROM rtc3test/rtc3test.gb
+    DETECTOR framebuffer STOP frame BUDGET_FRAMES ${frames}
+    REFERENCE rtc3test/rtc3test-${picture}-cgb.png COLOURS replicate
+    INPUTS ${inputs}
+    LABELS gate model-cgb-e)
 endforeach()
