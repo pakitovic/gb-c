@@ -8,7 +8,8 @@
 #   500                     Start (4 frames): the title screen
 #   620, 680, 740, 800      A (4 frames): the original game, the first
 #                           file, the map of world 1-1
-#   860-5859                Right, held
+#   860                     Right, held to the end of the run, 6,000
+#                           frames from power-on: near 5,814 here
 #   870-5770, every 50      A (25 frames): the jumps, which take it past
 #                           half of the level; the lives run out against
 #                           the same enemies, and A continues from the
@@ -222,4 +223,3 @@
 403436880:a:release
 405192480:a:press
 406948080:a:release
-411512640:right:release
