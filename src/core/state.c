@@ -31,8 +31,8 @@
 #define need  gb_state_need
 
 /* The core's header (D8): its magic, then the format version, raised by
- * one on any change to what is written, with the committed cross-target
- * hashes (tests/roms/state.cmake), then the model (D9). */
+ * one on any change to what is written that its size does not tell, with the
+ * committed cross-target hashes (tests/roms/state.cmake), then the model. */
 #define STATE_MAGIC   "GBCS"
 #define STATE_VERSION 1u
 

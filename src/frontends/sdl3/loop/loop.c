@@ -88,6 +88,7 @@ static void on_vblank(void *user)
 {
     gbf_loop *l = user;
     unsigned next = 3u - l->drawing - l->complete;
+    const gb_pixel *drawn = l->frames[l->drawing];
 
     l->frame_ended = 1;
     /* A CGB that repeats its picture: the last frame stays the complete
@@ -102,7 +103,7 @@ static void on_vblank(void *user)
     }
     /* An SGB's frame is handed over with the library's picture. */
     if (l->host.frame != NULL && !is_sgb(l))
-        l->host.frame(l->host.user, l->frames[l->complete]);
+        l->host.frame(l->host.user, drawn);
 }
 
 /* The ICD interface: the library is the host (gb_sgb.h). It answers a

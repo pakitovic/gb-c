@@ -22,7 +22,9 @@
 #     holds the same bytes whatever its byte order and data model (M3;
 #     docs/ROADMAP.md, phase 11, second gate criterion). A change to what a
 #     state holds raises the format version and these digests together
-#     (D8).
+#     (D8), but one that changes the length of a CGB's state alone, whose
+#     length refuses the older one and whose digests alone change
+#     (docs/research/phase-15.md, "Step 21: the repeated frame").
 #   gb-romtest --state-every 7919 --scramble 0xA5,0x00,0x5A,0xFF: a state
 #     saved after every 7,919th instruction and loaded into the same core
 #     filled, but for what a state leaves out (tests/harness/scramble.h),

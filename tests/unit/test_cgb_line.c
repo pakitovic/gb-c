@@ -47,8 +47,15 @@ typedef struct bench {
     gb_pixel screen[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
 } bench;
 
+static bench *bench_new_flag(gb_model model, uint8_t cgb_flag);
+
 /* Model m of `models`, the LCD off and OAM cleared. */
 static bench *bench_new(unsigned m)
+{
+    return bench_new_flag(models[m], 0x80u);
+}
+
+static bench *bench_new_flag(gb_model model, uint8_t cgb_flag)
 {
     bench *b = calloc(1, sizeof *b);
     void *memory = malloc(gb_core_size());
@@ -58,8 +65,8 @@ static bench *bench_new(unsigned m)
         abort();
     b->rom[0x0100u] = 0x18u; /* JR -2 */
     b->rom[0x0101u] = 0xFEu;
-    b->rom[0x0143u] = 0x80u;
-    if (gb_init(memory, gb_core_size(), models[m], &b->gb) != GB_OK
+    b->rom[0x0143u] = cgb_flag;
+    if (gb_init(memory, gb_core_size(), model, &b->gb) != GB_OK
         || gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
         abort();
     gb_set_framebuffer(b->gb, b->screen);
@@ -896,10 +903,17 @@ static int repeats_after(bench *b, unsigned line, unsigned dots_later)
  * (display.c:211-218, 2204-2212). A DMG goes blank whenever it is. */
 static void test_repeated_frame(gbt_ctx *t)
 {
+    static const struct {
+        gb_model model;
+        uint8_t flag;
+    } on[] = {{GB_MODEL_CGB_E, 0x80u}, {GB_MODEL_CGB_E, 0x00u},
+              {GB_MODEL_CGB_D, 0x80u}, {GB_MODEL_CGB_C, 0x80u},
+              {GB_MODEL_CGB_B, 0x80u}, {GB_MODEL_CGB_A, 0x80u},
+              {GB_MODEL_CGB_0, 0x80u}, {GB_MODEL_DMG_B, 0x80u}};
     unsigned m, d, last = 0u;
 
-    for (m = 0; m < 2u; m++) {
-        bench *b = bench_new(m);
+    for (m = 0; m < GBT_COUNT(on); m++) {
+        bench *b = bench_new_flag(on[m].model, on[m].flag);
         int cgb = gb_is_cgb(b->gb);
 
         wr(b, LCDC, 0x91u);
@@ -913,6 +927,18 @@ static void test_repeated_frame(gbt_ctx *t)
         GBT_CHECK(t, repeats_after(b, 152u, 0u) == cgb);
         GBT_CHECK(t, repeats_after(b, 152u, 3u * 456u) == cgb);
         GBT_CHECK(t, !repeats_after(b, 100u, 0u)); /* not in VBlank */
+        /* More than ten lines after VBlank the write that turns the LCD on
+         * hands over a frame of its own, which is no VBlank's and never a
+         * repeat (GB_VBLANK_TYPE_ARTIFICIAL, memory.c:1519-1524); the next
+         * one is. */
+        run_to(b, 152u, 5u);
+        dots(b, 3u * 456u);
+        wr(b, LCDC, 0x11u);
+        wr(b, LCDC, 0x91u);
+        GBT_CHECK(t, b->gb->ppu.clocks_since_vblank < 456u);
+        GBT_CHECK(t, !gb_frame_repeated(b->gb));
+        run_to(b, 144u, 5u);
+        GBT_CHECK(t, gb_frame_repeated(b->gb) == cgb);
         run_to(b, 144u, 5u);
         GBT_CHECK(t, !gb_frame_repeated(b->gb));
         bench_free(b);
@@ -955,6 +981,8 @@ static void test_repeated_frame_state(gbt_ctx *t)
     wr(c, LCDC, 0x91u);
     run_to(c, 144u, 5u);
     GBT_CHECK(t, gb_frame_repeated(c->gb));
+    gb_reset(c->gb);
+    GBT_CHECK(t, !gb_frame_repeated(c->gb));
     GBT_CHECK(t, gb_load_state(c->gb, state, size) == GB_OK);
     GBT_CHECK(t, !gb_frame_repeated(c->gb));
     free(state);

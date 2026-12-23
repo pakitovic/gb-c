@@ -823,6 +823,12 @@ foreach(kind checksum-zero checksum-nonzero cgb)
     sameboy-compare compare --synthetic ${kind} --from 0000
     --max-instructions 2300000 ${gb_sc_cgbc_args})
 endforeach()
+# Step 21's repeated frame, which is every CGB's (sameboy_frames_
+# lcd-repeat-cgb, above).
+gb_sc_cgb_test(cgb-c sameboy_frames_lcd-repeat-cgb
+  "^no difference in 760 frames"
+  sameboy-compare frames --synthetic lcd-repeat-cgb --frames 760
+  ${gb_sc_cgbc_args})
 foreach(code 00 33zz 3302 3310)
   foreach(suffix "" -cgb)
     gb_sc_cgb_test(cgb-c sameboy_compare_licensee-${code}${suffix}

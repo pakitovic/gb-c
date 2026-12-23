@@ -2011,9 +2011,9 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
                 visible_event(gb);
             else
                 vblank_event(gb);
-            /* A line of VBlank starts: `clocks` more have been counted. */
-            if (p->dot == DOT_VBLANK && p->line >= VISIBLE_LINES
-                && p->line < FRAME_LINES - 1u)
+            /* A line of VBlank starts, 153 aside, which has no event on that
+             * dot: `clocks` more have been counted. */
+            if (p->dot == DOT_VBLANK && p->line >= VISIBLE_LINES)
                 p->vblank_line_clocks = clocks - p->clocks_since_vblank;
         }
         run_wy_check(gb, step);
@@ -2235,7 +2235,6 @@ void gb_ppu_reset(gb_core_t *gb, int power_on_state)
      * written over it. */
     power_on(p, gb_is_cgb(gb));
     p->vblank_line_clocks = GB_PPU_REPEAT_CLOCKS;
-    p->frame_repeated = 0u;
     if (power_on_state)
         return;
     p->lcdc = 0x91u;

@@ -431,8 +431,10 @@ void gb_set_framebuffer(gb_core_t *gb, gb_pixel *pixels);
  * LCD was turned off and on right after a VBlank keeps its picture for the
  * frame it does not show, where the other models and a longer pause go
  * blank. The framebuffer is blank then: the frontend goes on showing the
- * last picture and may lend the same buffer again (SameBoy's
- * GB_VBLANK_TYPE_REPEAT). Asked in the vblank callback, or after
+ * last frame it was handed, itself blank if the pause handed one over, and
+ * may lend the same buffer again (SameBoy's GB_VBLANK_TYPE_REPEAT). A state
+ * does not hold that frame: right after a load the frontend has the one
+ * from before it, or none. Asked in the vblank callback, or after
  * gb_run_frame(). */
 int gb_frame_repeated(const gb_core_t *gb);
 

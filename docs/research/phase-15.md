@@ -4048,7 +4048,23 @@ is not held.
 **What the core hands over.** The buffer of a repeated frame is blank, as
 SameBoy's, and `gb_frame_repeated()` says so in the VBlank callback, as
 its `GB_VBLANK_TYPE_REPEAT` does. The core keeps no copy of the picture:
-the player and `gb-romtest` keep showing the last one.
+the player and `gb-romtest` keep showing the last frame they were handed.
+That one is itself blank when the LCD comes back more than ten lines after
+VBlank, since the write that turns it on hands over a blank frame first,
+as in SameBoy.
+
+**What a state leaves out.** The picture, as SameBoy's leaves it out. If the
+first frame after a load or a rewind is a repeat, the player shows for that
+frame what it held before. The digests of the headless mode and of
+`gb-romtest` are of the frame the core drew, blank for a repeat, so a run
+that is cut, or goes back, gives those of the run that is not (review of PR
+#324, B2).
+
+**The format version stays 1.** A CGB's state grows by 3 bytes, so its
+length refuses an older one, and the only CGB digest committed,
+`link-session-basic-boot-rom@dmg-b+cgb-e`, changes. Raising the version
+would change every digest of the DMG family, which this phase must not
+(the gate; D23).
 
 **The tests.** `sameboy_frames_lcd-repeat-cgb` turns the LCD off and on
 after a VBlank with the pause swept one M-cycle at a time across the
