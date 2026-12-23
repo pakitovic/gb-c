@@ -1112,3 +1112,68 @@ foreach(model e d c)
     endif()
   endforeach()
 endforeach()
+
+# The local programs (docs/research/phase-15.md, D22, "Step 20 as built"),
+# from power-on on the CGB-E, the picture as 15-bit colours: named by their
+# SHA-256, skipped without GB_LOCAL_ROMS (AGENTS.md, rule 10) and checked
+# on the maintainer's machine.
+if(GB_LOCAL_ROMS STREQUAL "")
+  set(gb_sc_cgb_local "GB_LOCAL_ROMS-is-not-set")
+else()
+  set(gb_sc_cgb_local "${GB_LOCAL_ROMS}")
+endif()
+
+# The gate's game, on the picture and the sound, with a script that plays
+# it (scripts/cgb-super-mario-bros-deluxe.txt, with its plan). The audio
+# test also holds the number of the APU's changes and their hash, read in
+# the run whose frames were looked at: a script whose presses miss gives
+# others. The script is loaded over a synthetic ROM too, so a line the tool
+# refuses is seen where the game is missing.
+set(gb_sc_cgb_script --input-file
+  "${CMAKE_CURRENT_SOURCE_DIR}/scripts/cgb-super-mario-bros-deluxe.txt")
+set(gb_sc_cgb_game
+  --rom "${gb_sc_cgb_local}/Super Mario Bros. Deluxe (Europe) (Rev 2).gbc"
+  --rom-sha256
+  c06af1a1c2a804e4169fd9bfd6eee7073545d88c97febc96c345dd10efd77547
+  --frames 6000 ${gb_sc_cgb_script})
+gb_sc_cgb_test(cgb-e sameboy_script_super_mario_bros_deluxe
+  "^no difference in 1 frames"
+  sameboy-compare frames --synthetic cgb --frames 1 ${gb_sc_cgb_script}
+  ${gb_sc_cgb_args})
+gb_sc_cgb_test(cgb-e sameboy_frames_super_mario_bros_deluxe
+  "^no difference in 6000 frames"
+  sameboy-compare frames ${gb_sc_cgb_game} ${gb_sc_cgb_args})
+string(CONCAT gb_sc_cgb_game_audio "^no difference in 6000 frames\r?\n"
+  "SameBoy: 330308 changes, hash D579DBDF89F8F26B\r?\n")
+gb_sc_cgb_test(cgb-e sameboy_audio_super_mario_bros_deluxe
+  "${gb_sc_cgb_game_audio}"
+  sameboy-compare audio ${gb_sc_cgb_game} ${gb_sc_cgb_args})
+set_property(TEST sameboy_frames_super_mario_bros_deluxe@cgb-e
+  sameboy_audio_super_mario_bros_deluxe@cgb-e
+  APPEND PROPERTY LABELS local)
+
+# The held-out programs (D25), on the picture alone and with no input:
+# disabled until the phase's closing, as gb_rom_test()'s held-out tests
+# are. Their frame counts were chosen on SameBoy alone; gb-c has not run
+# them on a CGB.
+function(gb_sc_cgb_held_out name file sha frames)
+  gb_sc_cgb_test(cgb-e sameboy_frames_${name}
+    "^no difference in ${frames} frames"
+    sameboy-compare frames --rom "${gb_sc_cgb_local}/${file}"
+    --rom-sha256 ${sha} --frames ${frames} ${gb_sc_cgb_args})
+  set_property(TEST sameboy_frames_${name}@cgb-e APPEND PROPERTY
+    LABELS local held-out)
+  if(GB_ACTIVE_PHASE EQUAL 15 AND NOT GB_RUN_HELD_OUT)
+    set_tests_properties(sameboy_frames_${name}@cgb-e PROPERTIES
+      DISABLED TRUE)
+  endif()
+  set(gb_sc_cgb_tests ${gb_sc_cgb_tests} PARENT_SCOPE)
+endfunction()
+gb_sc_cgb_held_out(prehistorik_man "Prehistorik Man (USA, Europe).gb"
+  b81ff42ea4168aed1f8da3b36a61d1c6d6d6a646268aebee0a7c75dc1c26814e 9000)
+gb_sc_cgb_held_out(demotronic "test/mb-dtrnc.gbc"
+  72c96a1a488e29c031cc4e3dd69537fdc29f4d547790da0965b5675b32d9ae30 18000)
+gb_sc_cgb_held_out(gbvideoplayer "test/video/video.gbc"
+  24c5f7f835074ba86438c265a9cd88d3678d0e40b56888ee73f356da51e9bd27 4000)
+gb_sc_cgb_held_out(gbvideoplayer2 "test/mezase.gbc"
+  260cb096e102230b607688cf2d25cbe9bb9e06f4de5bce9bff4ec5d5aa34d47d 5600)
