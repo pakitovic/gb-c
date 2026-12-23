@@ -570,7 +570,7 @@ names the models its reference was verified on:
 | Mooneye `-C`, `-cgb`, `-cgbABCDE`, and its tests with no suffix | every CGB model; `boot_div-cgb0` the CGB-0 alone |
 | AGE | `cgbE` the E; `cgbBC` the B and C; `cgbBCE` the B, C and E; and the D where SameBoy's D passes |
 | Mealybug | `_cgb_c` the C; `_cgb_d` the D, and the E where SameBoy's E gives the D's picture |
-| SameSuite | the suffix where it has one; no suffix, the D and E (c-sp: "only work on CPU CGB E") |
+| SameSuite | the suffix where it has one; no suffix, the D and E (c-sp: "only work on CPU CGB E"), and the C for the 17 its ROM report shows there (2026-12-23) |
 | Blargg, the acid tests, daid, MagenTests | the E, and every model once it exists |
 | Gambatte `cgb04c` | the C (topic 3: the board is not the chip; two of c-sp's how-tos call the CGB-CPU-04 a "CPU CGB C", and gbhwdb was not reachable from here to check) |
 | docboy | the E, each failure compared with SameBoy's E first, as the DMG-C's references were (D20) |
@@ -943,7 +943,8 @@ tests both ways.
 
 The ROM reports drop `missing` from the 262 rows a test now runs; no
 row is added or moved, and the totals are unchanged. Rows left as they
-were, for the maintainer to place:
+were, for the maintainer to place (placed at the closing: "Step 21: the
+report rows"):
 
 - SameSuite's 17 rows of ROMs with no suffix on the CGB-C, where D11
   registers them on the D and E alone.
@@ -4120,6 +4121,69 @@ before. `test_cgb_line.c`, `repeated_frame` and `repeated_frame_state`;
 `test_state.c`, the field's range; `test_loop.c`, "a repeated frame keeps
 the picture".
 
+## Step 21: the report rows
+
+The ROM reports still had rows waiting for the CGB: those "Step 1 as
+built, second part" left for the maintainer, MagenTests' with no step of
+their own, and the shootout's `bully` and `rtc3test`. The maintainer had
+them registered before the closing (2026-12-23). None needed a change of
+the core: all pass.
+
+| Rows | Model | Judged by |
+|---|---|---|
+| SameSuite, 17 ROMs with no suffix | CGB-C | their registers, from the boot ROM |
+| Ashiepaws, 7 | CGB-D | the suites' pictures for the CGB; the scribbltests' author checked them on a CGB-D |
+| `bully`, `rtc3test` (3), little-things-gb (2) | CGB-E | c-sp's pictures for the CGB |
+| MagenTests, 6 | CGB-E | below |
+| `mbc3-tester` | CGB-E | c-sp's picture, restated |
+| Mealybug `mbc/mbc3_rtc` | CGB-C | its registers |
+| `whichboot` v1.1 | CGB-0, CGB-E | gb-cycle's fixtures, each from its own boot ROM |
+| `double-halt-cancel` and its CGB-only build | CGB-E | BGB's screenshot, which the README gives as the correct result |
+
+**Pictures restated.** Five published pictures cannot be compared as
+they are, and `tests/roms/references/make_references.py` rewrites each by
+a rule it states: one colour of `mbc3-tester-cgb.png` (`#7BFF4A`, where
+its own how-to says `#7BFF31`), the two greens of `scxly-cgb.png`, the
+grey of the CGB's `whichboot` fixture (`#838583` is no 15-bit colour; the
+CGB-0's has `#848484`), and MagenTests' two priority pictures, the
+photograph of a CGB (a hardware reference) and SameBoy's window (an
+emulator's). The other four of MagenTests ask for a green screen in
+prose. gb-c gives SameBoy's picture in every frame of 400 on MagenTests'
+six ROMs, `scxly` and `mbc3-tester`.
+
+**What two of them do not show** (review of PR #326).
+`oam_internal_priority`'s objects never overlap, so it passes with either
+order of objects and is no evidence for `OPRI`; `cgb-acid2` is.
+`mbc_oob_sram_mbc1` never leaves the MBC1's mode 0, so it does not reach
+the wrap of a RAM bank that the MBC3's and the MBC5's do.
+
+**Rows with no reference.** Mealybug publishes no picture of a CGB for
+`m3_lcdc_win_en_change_multiple_wx`, `m3_wx_4_change`, `m3_wx_5_change`
+and `m3_wx_6_change`: their five rows now say "no CGB reference", as
+Gambatte's do. gb-c gives SameBoy's picture on the C and the D in every
+frame of 260.
+
+**Held-out.** wilbertpol's 16 CGB rows are registered with the label
+`held-out`, disabled, for the closing's run (D25): the `-C` ROMs, and
+with them `boot_regs-cgb` and `sprite_priority`. They ran at the end, below.
+
+## Step 21: the state round trip of the CGB models
+
+The gate asks for phase 11's round trip on every CGB model, its SHA-256
+the same on all the CI's targets, and the dossier's review found none
+registered: the CGB's state had unit tests and the digest of a linked
+session only. `tests/roms/state.cmake` has them now, each also saved by
+one process of the headless mode and loaded by another, but for
+`cgb_sound`:
+
+- `cgb-acid2` on the six models, from each one's boot ROM;
+- on the CGB-E, Blargg's `cgb_sound` and `interrupt_time` (double speed)
+  and MagenTests' `hblank_vram_dma`.
+
+All pass, with and without hacks, and nothing in the core changes. The
+held-out one of D25, a ROM outside this list, is Blargg's `halt_bug` on
+the six models, as in phases 12 and 13.
+
 ## Step 21: the held-out run (D25)
 
 Run on 2026-12-23, after the dossier's review, with
@@ -4217,7 +4281,6 @@ turn red. With no evidence on either side SameBoy's reading stays.
 Phase 14's difference 9, the link's lead in plain clocks, is settled: step
 15 measured two linked CGBs at each mix of speeds with no divergence, so
 it needs no weighting.
-
 ## The notes' topics, one by one
 
 | Topic | Where |
@@ -4296,6 +4359,8 @@ it needs no weighting.
 | 2026-12-23 | `LY` read on the dot it changes is the AND of the old line and the new one on the CGB-D and E, as AGE's `lcd-align-ly-cgbE` and docboy's `ly_bug_*` show, where SameBoy gives one of the two; a difference of kind (b) (maintainer; step 21) |
 | 2026-12-23 | The same rule on the CGB-C, B, A and 0, two dots long in single speed, where line 153 is also held a dot longer, as AGE's `lcd-align-ly-cgbBC` shows (maintainer; step 21, after the review of PR #325) |
 | 2026-12-23 | The other differences from SameBoy stay as they are, documented, H9 among them, each decided on its own (maintainer; step 21, "The differences from SameBoy, one at a time") |
+| 2026-12-23 | The ROM reports' rows that waited for the CGB are registered before the closing, SameSuite's 17 on the CGB-C among them (maintainer; step 21, changes D11) |
+| 2026-12-23 | The exception in `AGENTS.md` for gb-cycle's `whichboot` fixtures covers the CGB-E's picture committed here with one grey corrected, made by `make_references.py` from the pinned file (maintainer; step 21) |
 
 ## Evidence
 
