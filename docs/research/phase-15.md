@@ -1580,7 +1580,8 @@ single-speed one; double speed has its own (step 13).
 - *The frame after the LCD turns on.* SameBoy's CGB repeats the last
   picture for that frame where gb-c shows what the PPU draws
   (`display.c:211-218`, `:2206`). No test in this step reads that frame;
-  step 7's frame comparisons decide it. Kind (b).
+  step 7's frame comparisons decide it. Kind (b). Matched in step
+  21 ("Step 21: the repeated frame").
 - *`STOP`.* Step 8's, as step 4 noted.
 
 **Seen and not this step's.** From `$0100`, `sameboy-compare` on
@@ -3806,8 +3807,8 @@ licensed by Nintendo to the CGB. Difference 12 of phase 13, an SGB's
 colours with no curve, is closed.
 
 **Budget.** The SDL3 player ends at 7,157 lines of an indicative 7,000
-(6,714 before), to be set again when the phase closes; the headless mode
-stays at 921 of 1,200.
+(6,714 before); the figure was set to 7,500 at the closing (maintainer's
+decision, 2026-12-23). The headless mode stays at 921 of 1,200.
 
 **On the maintainer's machine:** every line of P8's checklist passed on
 2026-12-23. Line 12, the cable, was played with the versus mode of Super
@@ -4021,11 +4022,56 @@ DMG shows, which as a CGB colour is black. SameBoy asks whether the console is
 stopped only for a DMG (`display.c`, `is_ppu_stopped`, whose test begins
 with `!GB_is_cgb`), so where a CGB's hidden frame is blank it is white,
 stopped or not. SameBoy's CGB does not blank it after a short pause of
-the LCD but repeats the picture (`display.c:211-218`), which step 6 left
-open and this change does not touch.
+the LCD but repeats the picture (`display.c:211-218`): the next section.
 `end_frame()` now does the same. `test_cgb_stop.c`, `first_frame_is_white`,
 and the comparison `sameboy_frames_stop_during_pixel_transfer_alt` were
 red before.
+
+## Step 21: the repeated frame
+
+**The difference.** Step 6 left one open: the LCD does not show the first
+frame after it is turned on, and gb-c's CGB always went blank for it, as a
+DMG does, where SameBoy's keeps the picture it had if the LCD was off only
+for a moment (`display.c:211-218`). The maintainer chose to match SameBoy
+(2026-12-23).
+
+**The mechanism.** SameBoy starts a count at every line from 144 to 152
+(`frame_repeat_countdown`, `display.c:2204-2212`): 144 lines and 1,820
+clocks, "a few cycles less than 4 lines [...] measured and confirmed". The
+hidden frame repeats the picture if its own VBlank comes before the count
+ends, so the LCD has to be back within about four lines of the last line
+of VBlank that started. gb-c keeps the clocks since that line, measured
+at each frame boundary (`vblank_line_clocks`), and compares them in
+`end_frame()`. The state of a CGB holds them, 3 bytes; the answer itself
+is not held.
+
+**What the core hands over.** The buffer of a repeated frame is blank, as
+SameBoy's, and `gb_frame_repeated()` says so in the VBlank callback, as
+its `GB_VBLANK_TYPE_REPEAT` does. The core keeps no copy of the picture:
+the player and `gb-romtest` keep showing the last frame they were handed.
+That one is itself blank when the LCD comes back more than ten lines after
+VBlank, since the write that turns it on hands over a blank frame first,
+as in SameBoy.
+
+**What a state leaves out.** The picture, as SameBoy's leaves it out. If the
+first frame after a load or a rewind is a repeat, the player shows for that
+frame what it held before. The digests of the headless mode and of
+`gb-romtest` are of the frame the core drew, blank for a repeat, so a run
+that is cut, or goes back, gives those of the run that is not (review of PR
+#324, B2).
+
+**The format version stays 1.** A CGB's state grows by 3 bytes, so its
+length refuses an older one, and the only CGB digest committed,
+`link-session-basic-boot-rom@dmg-b+cgb-e`, changes. Raising the version
+would change every digest of the DMG family, which this phase must not
+(the gate; D23).
+
+**The tests.** `sameboy_frames_lcd-repeat-cgb` turns the LCD off and on
+after a VBlank with the pause swept one M-cycle at a time across the
+limit, 760 frames with no difference; frame 190 was the first to differ
+before. `test_cgb_line.c`, `repeated_frame` and `repeated_frame_state`;
+`test_state.c`, the field's range; `test_loop.c`, "a repeated frame keeps
+the picture".
 
 ## The notes' topics, one by one
 
@@ -4100,6 +4146,8 @@ red before.
 | 2026-12-23 | The CGB-B's late stop of channel 3 enters behind `GB_HACKS` as H9: SameSuite's `channel_3_extra_length_clocking-cgbB` fails without it (maintainer; step 18, D18) |
 | 2026-12-23 | The extra length clock of the CGB-B, A and 0 reaches `NR44`, as SameSuite's `channel_4_extra_length_clocking-cgb0B` shows, where SameBoy leaves it out; a difference of kind (b) (maintainer; step 18) |
 | 2026-12-23 | The addendum of D16, the player, approved as written: "Automatic" first in "Model" and the default of a new settings file, "For GB" for the games with no colour, SameBoy's curves on an SGB and a borrowed border too (maintainer; step 19) |
+| 2026-12-23 | The SDL3 player's indicative budget goes from 7,000 to 7,500 lines: it ends the phase at 7,157 (maintainer; step 21) |
+| 2026-12-23 | A CGB repeats its picture for the hidden frame after a short pause of the LCD, as SameBoy's does (maintainer; step 21) |
 
 ## Evidence
 

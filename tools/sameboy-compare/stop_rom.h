@@ -20,6 +20,9 @@
  *     background and objects on every line, for the frame comparison
  *     of what a CGB's PPU draws in STOP mode and right after it
  *     (docs/research/phase-15.md, step 8).
+ *   - lcd-repeat-cgb: not STOP, but the same picture with the LCD turned
+ *     off and on after a VBlank, for the frame a CGB repeats
+ *     (docs/research/phase-15.md, step 21).
  * Their scripts are in tests/sameboy-compare/CMakeLists.txt.
  */
 #ifndef GBSC_STOP_ROM_H

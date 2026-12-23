@@ -706,6 +706,11 @@ uint8_t gb_mixer_value(const gb_core_t *gb, gb_audio_what what)
     return (unsigned)what < GB_AUDIO_WHAT_COUNT ? gb->apu.reported[what] : 0u;
 }
 
+int gb_frame_repeated(const gb_core_t *gb)
+{
+    return gb->ppu.frame_repeated;
+}
+
 int gb_motor_line(const gb_core_t *gb)
 {
     return gb_cart_motor(&gb->cart) != 0u;

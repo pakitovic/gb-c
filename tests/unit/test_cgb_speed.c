@@ -672,7 +672,8 @@ static void test_state_round_trip(gbt_ctx *t)
     bench_free(b);
 }
 
-/* The switch's fields end a CGB's state: the speed, the T-cycles to the
+/* The switch's fields end a CGB's state but for the repeated frame's 3
+ * bytes: the speed, the T-cycles to the
  * change, those held, the pause's 3 bytes and the LCD's phase. Each is
  * refused outside its range, and a change of speed pending in double
  * speed too (state_cgb.c, walk_speed). */
@@ -683,6 +684,7 @@ static void test_state_refused(gbt_ctx *t)
     } bad[] = {{7u, 2u}, {6u, 7u}, {5u, 6u}, {2u, 3u}, {1u, 8u}};
     bench *b = bench_new();
     size_t size = gb_state_size(b->gb);
+    size_t end = size - 3u;
     uint8_t *state = malloc(size);
     unsigned i;
 
@@ -692,23 +694,23 @@ static void test_state_refused(gbt_ctx *t)
     GBT_CHECK(t, run_to(b, STOP_AT) != 0u);
     gb_step(b->gb);
     GBT_CHECK(t, gb_save_state(b->gb, state, size) == GB_OK);
-    GBT_CHECK(t, state[size - 7u] == 0u && state[size - 6u] == 6u);
-    GBT_CHECK(t, state[size - 5u] == 5u && state[size - 4u] == 0x08u);
-    GBT_CHECK(t, state[size - 3u] == 0x00u && state[size - 2u] == 0x02u);
+    GBT_CHECK(t, state[end - 7u] == 0u && state[end - 6u] == 6u);
+    GBT_CHECK(t, state[end - 5u] == 5u && state[end - 4u] == 0x08u);
+    GBT_CHECK(t, state[end - 3u] == 0x00u && state[end - 2u] == 0x02u);
     GBT_CHECK(t, gb_load_state(b->gb, state, size) == GB_OK);
     for (i = 0; i < GBT_COUNT(bad); i++) {
-        uint8_t was = state[size - bad[i].at];
+        uint8_t was = state[end - bad[i].at];
 
-        state[size - bad[i].at] = bad[i].value;
+        state[end - bad[i].at] = bad[i].value;
         GBT_CHECK(t, gb_load_state(b->gb, state, size) != GB_OK);
-        state[size - bad[i].at] = was;
+        state[end - bad[i].at] = was;
     }
-    state[size - 4u] = 0x09u; /* a pause of $20009 */
+    state[end - 4u] = 0x09u; /* a pause of $20009 */
     GBT_CHECK(t, gb_load_state(b->gb, state, size) != GB_OK);
-    state[size - 4u] = 0x08u;
-    state[size - 7u] = 1u; /* double speed, a change of speed pending */
+    state[end - 4u] = 0x08u;
+    state[end - 7u] = 1u; /* double speed, a change of speed pending */
     GBT_CHECK(t, gb_load_state(b->gb, state, size) != GB_OK);
-    state[size - 6u] = 0u;
+    state[end - 6u] = 0u;
     GBT_CHECK(t, gb_load_state(b->gb, state, size) == GB_OK);
     GBT_CHECK(t, b->gb->cgb.double_speed && b->gb->cgb.switching);
     free(state);

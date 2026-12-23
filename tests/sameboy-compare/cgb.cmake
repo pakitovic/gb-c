@@ -275,6 +275,16 @@ gb_sc_cgb_test(cgb-e sameboy_frames_stop_during_pixel_transfer_alt
   "${gb_sc_docboy_cgb_dir}/stop_during_pixel_transfer_alt.gbc"
   ${gb_sc_cgb_args})
 
+# Step 21: the LCD turned off and on after a VBlank, the pause swept one
+# M-cycle at a time (stop_rom.c, "lcd-repeat-cgb"). Within about four
+# lines of VBlank's start the CGB keeps its picture for the next frame,
+# later it shows white; frame 190 was white before (docs/research/
+# phase-15.md, "Step 21: the repeated frame").
+gb_sc_cgb_test(cgb-e sameboy_frames_lcd-repeat-cgb
+  "^no difference in 760 frames"
+  sameboy-compare frames --synthetic lcd-repeat-cgb --frames 760
+  ${gb_sc_cgb_args})
+
 # Step 9: the OAM DMA on the CGB-E (docs/research/phase-15.md, step 9,
 # M10), phase 4's synthetic sweeps (CMakeLists.txt, rungs 6 and 7) run
 # on the CGB-E. The ROMs are DMG cartridges, so compatibility mode, but
@@ -813,6 +823,12 @@ foreach(kind checksum-zero checksum-nonzero cgb)
     sameboy-compare compare --synthetic ${kind} --from 0000
     --max-instructions 2300000 ${gb_sc_cgbc_args})
 endforeach()
+# Step 21's repeated frame, which is every CGB's (sameboy_frames_
+# lcd-repeat-cgb, above).
+gb_sc_cgb_test(cgb-c sameboy_frames_lcd-repeat-cgb
+  "^no difference in 760 frames"
+  sameboy-compare frames --synthetic lcd-repeat-cgb --frames 760
+  ${gb_sc_cgbc_args})
 foreach(code 00 33zz 3302 3310)
   foreach(suffix "" -cgb)
     gb_sc_cgb_test(cgb-c sameboy_compare_licensee-${code}${suffix}

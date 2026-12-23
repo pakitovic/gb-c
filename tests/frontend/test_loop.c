@@ -53,6 +53,7 @@ typedef struct host_state {
     size_t nonzero;   /* sample frames pushed whose left side is not 0 */
     unsigned frames;  /* frame hook calls */
     size_t written;   /* pixels of the last frame handed that the core wrote */
+    size_t white;     /* and those that are a CGB's white, $7FFF */
     uint32_t rumble;  /* the last share reported */
     unsigned rumbles; /* rumble hook calls */
 } host_state;
@@ -81,9 +82,11 @@ static void on_frame(void *user, const gb_pixel *pixels)
     host_state *h = user;
     size_t i;
 
-    h->written = 0;
-    for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)
+    h->written = h->white = 0;
+    for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++) {
         h->written += pixels[i] != GBF_PIXEL_UNWRITTEN;
+        h->white += pixels[i] == 0x7FFFu;
+    }
     h->frames++;
 }
 
@@ -779,6 +782,42 @@ static void test_pictures_follow_the_frames(gbt_ctx *t)
     (void)gbf_loop_frame(f.loop);
     GBT_CHECK(t, gbf_loop_previous_picture(f.loop) == first);
     GBT_CHECK(t, gbf_loop_picture(f.loop) != first);
+    fixture_free(&f);
+}
+
+/* A CGB whose LCD goes off and on in VBlank repeats its picture
+ * (gb_frame_repeated()): the loop goes on showing the last one, and the
+ * one before it stays the one it blends with, for one frame. The hook gets
+ * the core's own frame, blank, whatever the loop shows: a digest of the
+ * frames does not depend on a picture no state holds. */
+static void test_a_repeated_frame_keeps_the_picture(gbt_ctx *t)
+{
+    const gb_pixel *shown, *before;
+    unsigned frames;
+    fixture f;
+
+    if (!GBT_CHECK(t, fixture_new_model(&f, 0, GB_MODEL_CGB_E))) {
+        fixture_free(&f);
+        return;
+    }
+    (void)gbf_loop_frame(f.loop);
+    /* Every background pixel colour 3, black, so that blank is told. */
+    gb_bus_write(f.loop->gb, 0xFF47u, 0xFFu);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.white < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT);
+    shown = gbf_loop_picture(f.loop);
+    before = gbf_loop_previous_picture(f.loop);
+    frames = f.host.frames;
+    gb_bus_write(f.loop->gb, 0xFF40u, 0x11u);
+    gb_bus_write(f.loop->gb, 0xFF40u, 0x91u);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.frames == frames + 1u);
+    GBT_CHECK(t, f.host.white == (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT);
+    GBT_CHECK(t, gbf_loop_picture(f.loop) == shown);
+    GBT_CHECK(t, gbf_loop_previous_picture(f.loop) == before);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, gbf_loop_picture(f.loop) != shown);
+    GBT_CHECK(t, gbf_loop_previous_picture(f.loop) == shown);
     fixture_free(&f);
 }
 
@@ -2202,6 +2241,8 @@ int main(void)
         {"rumble reports each frame's share",
          test_rumble_reports_each_frames_share},
         {"pictures follow the frames", test_pictures_follow_the_frames},
+        {"a repeated frame keeps the picture",
+         test_a_repeated_frame_keeps_the_picture},
         {"a failed load leaves the loop as it was",
          test_a_failed_load_leaves_the_loop_as_it_was},
         {"loading a ROM empties the rewind buffer",

@@ -9,6 +9,9 @@
 
 #include <stdint.h>
 
+/* 144 lines and 1,820 clocks (ppu.c, end_frame). */
+#define GB_PPU_REPEAT_CLOCKS (144u * 456u + 1820u)
+
 typedef struct gb_ppu {
     /* Registers $FF40-$FF4B but DMA (Pan Docs, "LCD Control", "LCD Status
      * Registers", "Scrolling", "Palettes"). */
@@ -206,6 +209,12 @@ typedef struct gb_ppu {
     /* The frame after the LCD is turned on, which the panel does not show
      * (M9). */
     uint8_t frame_hidden;
+    /* A CGB's hidden frame that repeats the picture before it (end_frame):
+     * the clocks from the last line of VBlank to start to the last frame
+     * boundary, modulo 2^32, so with clocks_since_vblank those since that
+     * line; and what gb_frame_repeated() answers, which no state holds. */
+    uint32_t vblank_line_clocks;
+    uint8_t frame_repeated;
     /* SGB models only: the visible lines ended since line 153 last did.
      * Turning the LCD off and on does not clear it, and it wraps as
      * SameBoy's does (current_lcd_line, a uint8_t, gb.h:619). Their frame

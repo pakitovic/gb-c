@@ -705,10 +705,15 @@ static void on_vblank(void *user)
 {
     run *r = user;
 
+    const gb_pixel *drawn = rt_frames_drawing(&r->frames);
+
     r->frame_ended = 1;
-    gb_set_framebuffer(r->gb, rt_frames_vblank(&r->frames));
+    /* A repeat keeps the last picture as the complete one, and its digest is
+     * of what the core drew, blank, as no state holds that picture. */
+    if (!gb_frame_repeated(r->gb))
+        gb_set_framebuffer(r->gb, rt_frames_vblank(&r->frames));
     if (r->hashing && !r->sgb_picture) /* an SGB's: sgb_frame() */
-        rt_hashes_frame(&r->hashes, rt_frames_complete(&r->frames),
+        rt_hashes_frame(&r->hashes, drawn,
                         (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT);
     if (!r->stopped && rt_after_stop_vblank(&r->after_stop))
         stop_now(r);

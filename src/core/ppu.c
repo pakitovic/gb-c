@@ -1630,10 +1630,22 @@ static void batch_finish(gb_core_t *gb)
  * the LCD turns on is white in STOP too (is_ppu_stopped, display.c:221). */
 #define CGB_WHITE ((gb_pixel)0x7FFFu)
 
-static void end_frame(gb_core_t *gb, int blank)
+/* A CGB's panel holds its picture for a while after the last line of
+ * VBlank it saw start, 144 to 152, so an LCD turned off and on in VBlank
+ * comes back to it: the frame after, which the panel does not show, repeats
+ * the picture instead of going blank (display.c:211-218). It does if its
+ * VBlank comes before 144 lines and 1,820 clocks have passed, "a few
+ * cycles less than 4 lines [...] measured and confirmed" (:2204-2212, in 8
+ * MiHz units). */
+static void end_frame(gb_core_t *gb, int blank, int vblank)
 {
     gb_ppu *p = &gb->ppu;
 
+    p->vblank_line_clocks += p->clocks_since_vblank;
+    if (p->vblank_line_clocks > GB_PPU_REPEAT_CLOCKS)
+        p->vblank_line_clocks = GB_PPU_REPEAT_CLOCKS; /* never wraps */
+    p->frame_repeated = vblank && blank && gb_is_cgb(gb)
+                        && p->vblank_line_clocks < GB_PPU_REPEAT_CLOCKS;
     if (blank && gb->framebuffer != NULL && !is_sgb(gb)) {
         int shade_0 = (p->lcdc & LCDC_ON) && gb->cpu.stopped;
         gb_pixel fill = gb_is_cgb(gb) ? CGB_WHITE
@@ -1707,7 +1719,7 @@ static void sgb_line_end(gb_core_t *gb)
     if (p->line < VISIBLE_LINES) {
         p->lcd_line = (uint8_t)(p->lcd_line + 1u);
         if (p->lcd_line == VISIBLE_LINES)
-            end_frame(gb, 0);
+            end_frame(gb, 0, 1);
         if (cb->icd_hreset != NULL)
             cb->icd_hreset(cb->user);
     } else if (p->line == FRAME_LINES - 1u) {
@@ -1875,7 +1887,7 @@ static void vblank_event(gb_core_t *gb)
         /* Not the SGB's frame, which its line count ends (start_line;
          * display.c:2189-2199). */
         if (!is_sgb(gb))
-            end_frame(gb, p->frame_hidden);
+            end_frame(gb, p->frame_hidden, 1);
         p->frame_hidden = 0u;
         break;
     case DOT_153_LY_0:
@@ -1941,7 +1953,7 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
         if (p->clocks_since_vblank >= GB_CLOCKS_PER_FRAME) {
             uint32_t late = p->clocks_since_vblank - GB_CLOCKS_PER_FRAME;
 
-            end_frame(gb, 1);
+            end_frame(gb, 1, 0);
             p->clocks_since_vblank = late;
         }
         return;
@@ -1999,6 +2011,10 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
                 visible_event(gb);
             else
                 vblank_event(gb);
+            /* A line of VBlank starts, 153 aside, which has no event on that
+             * dot: `clocks` more have been counted. */
+            if (p->dot == DOT_VBLANK && p->line >= VISIBLE_LINES)
+                p->vblank_line_clocks = clocks - p->clocks_since_vblank;
         }
         run_wy_check(gb, step);
     }
@@ -2218,6 +2234,7 @@ void gb_ppu_reset(gb_core_t *gb, int power_on_state)
      * its whole PPU state (gb.c:1716); the boot ROM's exit state is then
      * written over it. */
     power_on(p, gb_is_cgb(gb));
+    p->vblank_line_clocks = GB_PPU_REPEAT_CLOCKS;
     if (power_on_state)
         return;
     p->lcdc = 0x91u;
@@ -2456,7 +2473,7 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
      * one (memory.c:1519-1524). */
     if (!was_on && (value & LCDC_ON)
         && p->clocks_since_vblank > 10u * LINE_DOTS)
-        end_frame(gb, 1);
+        end_frame(gb, 1, 0);
     p->lcdc = value;
     if (was_on == (value & LCDC_ON)) {
         schedule_wy_check(gb);
@@ -2490,7 +2507,7 @@ static void write_lcdc(gb_core_t *gb, uint8_t value)
      * that ends a frame as turning it on does. */
     if (!(value & LCDC_ON) && is_sgb(gb)
         && p->clocks_since_vblank > 10u * LINE_DOTS)
-        end_frame(gb, 1);
+        end_frame(gb, 1, 0);
     if (value & LCDC_ON) {
         p->frame_hidden = !is_sgb(gb);
         p->dot = (uint16_t)(DOT_LCD_ON + (gb_is_cgb(gb) ? 1u : 0u));

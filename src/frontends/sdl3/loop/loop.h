@@ -109,8 +109,11 @@ typedef struct gbf_host {
      * the samples are dropped. */
     void (*audio_push)(void *user, const int16_t *samples, size_t frames);
     /* A frame ended: pixels holds it (GB_SCREEN_WIDTH x GB_SCREEN_HEIGHT),
-     * valid until the next frame ends. May be NULL. On an SGB model it is
-     * called once the library has composed its picture
+     * valid until the next frame ends. May be NULL. A CGB's repeated frame
+     * (gb_frame_repeated()) is handed as the core drew it, blank, and not
+     * as the picture gbf_loop_picture() keeps, which no state holds: the
+     * frames after a rewind or a load are those of the run before it. On an SGB
+     * model it is called once the library has composed its picture
      * (gbf_loop_sgb_picture()), and also for each frame the console holds
      * the CPU, with pixels the core never wrote. */
     void (*frame)(void *user, const gb_pixel *pixels);
