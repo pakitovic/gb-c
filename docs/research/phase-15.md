@@ -3808,7 +3808,14 @@ colours with no curve, is closed.
 (6,714 before), to be set again when the phase closes; the headless mode
 stays at 921 of 1,200.
 
-**Pending:** P8's checklist on the maintainer's machine.
+**On the maintainer's machine:** every line of P8's checklist passed on
+2026-12-23. Line 12, the cable, was played with the versus mode of Super
+Mario Bros. Deluxe on two CGB-Es, at full speed with no slowdown, in place
+of the Pokémon Oro and Plata trade it names. So two linked CGBs that each
+write a `.sav` during a trade were not seen in the player on this step;
+phase 14's checklist passed that trade on the DMG-B
+(`docs/research/phase-14.md`), and the player writes a `.sav` the same
+way on every model.
 
 ## Before step 18: what the CGB-0, A and B are, read again
 
