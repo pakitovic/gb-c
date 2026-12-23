@@ -624,7 +624,7 @@ by the player to a CGB's 15-bit pixels and to an SGB's colours
 (`phase-13.md`, D35); the borrowed border on the CGB models
 (`phase-13.md`, D25); frame blending on colours; white for an LCD that
 is off. The details are an addendum written before that step, as
-phase 14's was.
+phase 14's was ("The addendum of D16", below).
 
 ### D17. Order of the work
 
@@ -3550,13 +3550,225 @@ does not say what stops CH3 when the length is enabled after the counter
 has emptied: the next length step does, as in vibeEmu, since otherwise
 CH3 would play for ever (review of PR #312, B1).
 
-**For step 19:** SameBoy tints the borrowed border by model, indigo on
-the CGB-0 and red on the CGB-A (`Core/display.c:261-266`); the core has
-nothing of it.
+**For step 19:** SameBoy tints its own drawing of the console by model,
+indigo on the CGB-0 and red on the CGB-A (`Core/display.c:261-266`), and
+never a border a game sent; gb-c does not copy that drawing (the addendum
+of D16, P5).
 
 **Budgets after the step:** the CGB's registers 400 of 400; its state
 280 of 300; the APU 2,263 of 2,500; the DMA 577 of 600. The save
 state gains no field: the model's byte tells the three apart.
+
+## The addendum of D16: the player (step 19)
+
+**Status: approved by the maintainer on 2026-12-23, "For GB" included,
+before any code.** D16, D27, D28 and phase 13's D25 and D35 say what the
+player gains; this says how. Its items are numbered P1 to P8. SameBoy is
+read at `ea667ad`. The curves were measured with a throwaway program
+outside the repository that compiles SameBoy's own function beside the
+tables proposed here.
+
+Metaphor: the core is the console and the player is the shelf it stands
+on. This step makes the shelf wider for one more console and hangs the
+right lamp over its screen; it opens no console.
+
+### P1. The models
+
+"Model" gains the six CGB models after the seven it has, with the
+benches' names as values (`cgb-0`, `cgb-a` to `cgb-e`) and "CGB-0" to
+"CGB-E" as labels, and "Automatic" (`auto`) before them all (P2). SameBoy
+splits the model and its revision into two entries (`SDL/gui.c:1228-1230`);
+one list is what the player already has, and it stays one list.
+
+| Models | Boot ROM file |
+|---|---|
+| CGB-0 | `cgb0_boot.bin` |
+| CGB-A, B, C and D | `cgb_boot.bin` |
+| CGB-E | `cgbE_boot.bin` |
+
+Each is paired by the SHA-256 `tests/roms/bootroms.cmake` pins, as the
+others are. A CGB's boot ROM is 2,304 bytes where every buffer and check
+of the player takes 256 (`loop.c`, `model.c`, `config.c`, `app.h`,
+`headless.c`), so the size becomes the model's: `gbf_loop_load()` checks
+it against the model it is about to set up, `gbf_loop_reset_boot()`
+against the one that runs. Today `gb-headless --model cgb-e` cannot run
+with a boot ROM at all, which is the first test to fail (P7).
+
+With no boot ROM a CGB starts from its post-boot state, and a DMG
+cartridge on it gets palette set `$00` (D19). The colours a game has on a
+real CGB need the file, and the player already says which file is missing.
+
+### P2. "Automatic" and the model of the other games
+
+With "Automatic" the player reads bit 7 of the header's byte `$0143` when
+it loads a ROM: set, the CGB-E; clear, the model of a second entry, "For
+GB" (`auto_gb`), which holds D28's "DMG family model the user chose". The
+bit is set in both `$80` (runs on both) and `$C0` (CGB only) (Pan Docs,
+"The Cartridge Header", "0143 — CGB flag"), and it is the bit SameBoy's
+frontend reads (`SDL/main.c:1109`) and the core's compatibility mode
+follows.
+
+- "For GB" offers the seven models that are not a CGB, the DMG-B at
+  first. It is needed because "Model" now holds "Automatic", so nothing
+  else says which DMG was chosen. It does nothing while "Model" names a
+  model. The alternative is no second entry and always the DMG-B: simpler
+  by one line of menu, but not what D28 says.
+- "Model" starts on "Automatic" in a new `settings.txt`, as SameBoy's
+  does (`SDL/configuration.c:46`), and any text the player does not know
+  reads as it. A file that exists keeps its value: the player has always
+  written `model` in it, so whoever has `dmg-b` there changes it once by
+  hand.
+- The model is worked out where a ROM starts and at a reset, so the
+  message of a reset names the model that runs ("Model: CGB-E"), not
+  "Automatic". Each console of a linked pair works out its own.
+- The choice lives in `loop/model.c`, with no SDL, and the core is told a
+  model as always.
+
+*Difference from SameBoy's player, of kind (a), its own presentation,
+settled by D28:* its "Pick Automatically" also sends a game with SGB
+functions to the SGB, and one licensed by Nintendo to the CGB for the boot
+ROM's palettes (`SDL/main.c:1112-1122`). Here those games go to "For GB",
+which may be an SGB.
+
+### P3. Colour correction
+
+A "Colour" entry on the "Video" page (`colour_correction`), applied at
+once, in the order of SameBoy's menu (`SDL/gui.c:1341-1355`). "Balanced"
+is the default (D27).
+
+| Value | Label | SameBoy's mode | A CGB's colour |
+|---|---|---|---|
+| `off` | Off | disabled | `(x << 3) \| (x >> 2)` per channel |
+| `curves` | Curves | correct curves | the CGB's curve per channel, 32 values (`Core/display.c:341`) |
+| `balanced` | Balanced | modern balanced | the curve, then green mixed 3 to 1 with blue at gamma 1.6 |
+| `accurate` | Accurate | modern accurate | the same mix at gamma 2.2 |
+| `boost` | Boost | modern boost contrast | as balanced, then stretched back to the brightest and darkest channel it had |
+| `reduced` | Reduced | reduce contrast | as accurate, then a little of each channel in the others and a narrower range |
+| `low` | Low | low contrast | the same with a range narrower still |
+
+The label and the value share 16 columns of a menu line, hence the short
+names.
+
+**What each picture gets,** as in `GB_convert_rgb15()`
+(`Core/display.c:355-475`):
+
+- a CGB's picture: the table above;
+- an SGB's picture, its border included: the SGB's curve
+  (`:351`) with any value but "Off", which has no mixing of channels;
+- a borrowed border, around any model: the SGB's curve, the same way;
+- a DMG's or an MGB's own picture: nothing, the palette stays its own.
+
+So an SGB's colours change on the maintainer's screen with the default
+value. That is what phase 13 left for this step, and it closes its
+difference 12 ("The differences from SameBoy, one at a time").
+
+**How.** A new file, `loop/colour.c`, fills a table of the 32,768 colours
+when the value changes, with floating point then and a lookup per pixel
+afterwards. **Measured** over every colour in the seven modes: no colour
+differs from SameBoy's function; a table takes under 0.5 ms to fill in the
+cloud. The rounding is safe on every target: the exact value nearest to
+a tie is 0.0003 of a level away from it, and an error of `pow()` in double
+is many orders of magnitude smaller. A SHA-256 of each table can therefore
+be committed and must be the same on every CI target.
+
+### P4. Blending, and an LCD that is off
+
+- **Blending** stays phase 9's simple mode: the two frames, each through
+  the colours of P3, half and half in linear light, as SameBoy's shader
+  does after the conversion. A CGB has too many pairs of colours for a
+  table of pairs, so the table is one of the 256 × 256 pairs of 8-bit
+  channels, which replaces the SGB's of 32 × 32 and gives it the same
+  values with "Off". **Measured:** 0.07 ms a frame in the cloud.
+- **An LCD that is off** is white: the core already hands over `$7FFF`
+  for it (step 4), which goes through P3 as SameBoy's does
+  (`Core/display.c:227`), so with "Low" it is a pale grey. The player
+  shows the same white before the first frame and for a pixel the core
+  did not write.
+
+### P5. The borrowed border on a CGB
+
+`gbf_border_borrow()` already works for any model that is not an SGB: it
+runs the ROM on a throwaway SGB (NTSC), and the running core is not
+touched. What is missing is the middle of the picture, drawn as a DMG's;
+it gets a CGB's colours. A game that carries both functions, such as
+Link's Awakening DX (`$0143` = `$80`, `$0146` = `$03`), then shows its SGB
+border around its colour picture. "Border" keeps its default, "SGB only",
+so this is seen with "Always".
+
+**A correction.** "Step 18 as built" said SameBoy tints the borrowed
+border by model, indigo on the CGB-0 and red on the CGB-A. It tints its
+own drawing of the console, shown only when the game sent no border
+(`!gb->has_sgb_border`, `Core/display.c:254`), and gb-c does not copy
+those drawings (`phase-13.md`, D25 and its difference 20). There is
+nothing to tint, and step 19 adds nothing for it.
+
+### P6. What should need no change, and is checked
+
+- **Rewind, slots and `.sav`.** The rewind copies the whole core, whose
+  size does not depend on the model. A slot holds its model, so one saved
+  on a DMG-B is refused on a CGB-E and the player says so; `.sav` files
+  are shared between models as before.
+- **The link cable.** The library links every CGB (step 15), so two
+  windows can be two CGBs, or a CGB and a DMG.
+- **Sound and speed.** The clock the audio follows does not change in
+  double speed, and the loop paces itself by the audio queue.
+
+Left out: SameBoy's colour temperature, its accurate blending mode
+(phase 9 chose the simple one) and its drawings of the consoles.
+
+### P7. Tests, written first
+
+| What | Test |
+|---|---|
+| The gate's hashes: `gb-headless` equals `gb-romtest`, and again through the rewind | `cgb-acid2` on the CGB-E from its boot ROM and from the post-boot state; `dmg-acid2` on each of the six models from its boot ROM (compatibility mode); Blargg `cgb_sound` and `interrupt_time`, the second in double speed |
+| Boot ROMs | `frontend-boot-rom@cgb-0` to `@cgb-e` on the real files; a boot ROM of the wrong size for the model is refused and leaves the loop as it was |
+| "Automatic" | `test_frontend_model`: `$00`, `$80`, `$C0`, bit 7 alone; each value of "For GB"; a named model wins over the header; an unknown text |
+| The curves | `test_frontend_colour`: the SHA-256 of the seven tables and of the SGB's curve, with a few colours written out by hand for each; `sameboy-colour`, a new comparison, holds all 32,768 to `GB_convert_rgb15()` for a CGB, an SGB and a border |
+| The pictures | `test_frontend_picture`: a CGB's picture, its blending, white for the LCD off, and the SGB with "Off" unchanged |
+| The border on a CGB | `sameboy-border` run also for the CGB-E, on the border ROM with the CGB flag set; `headless-borrowed-border` on the CGB-E |
+
+`cgb-acid-hell` is held out (D25) and is not among them. The window has no
+automated test, as since phase 9, so P8 covers it.
+
+**The work** is three pull requests: this addendum; the part with no SDL
+(models, "Automatic", colours, headless mode and their tests); the window
+(settings, menu, drawing). **Budgets:** the SDL3 frontend has 6,714 lines
+of an indicative 7,000, and about 300 more are expected (an estimate), so
+it may pass the figure; it is then reported at the phase's closing, as
+`AGENTS.md` says. The headless mode has 921 of 1,200.
+
+### P8. The maintainer's checklist
+
+On the maintainer's machine, with `cgb_boot.bin`, `cgbE_boot.bin` and
+`cgb0_boot.bin` in the boot ROM folder. The games are in the maintainer's
+local folder; the headers were read there on 2026-12-23.
+
+1. "Model" on "Automatic": Super Mario Bros. Deluxe starts as a CGB-E,
+   Tetris as the model of "For GB".
+2. "For GB" on "SGB (NTSC)": Donkey Kong starts on the SGB, and Super
+   Mario Bros. Deluxe still on the CGB-E.
+3. "Model" on "DMG-B": Tetris DX, a dual game, runs in four shades; after
+   changing to "Automatic" and a reset, in colour, and the message names
+   the CGB-E.
+4. Donkey Kong with "Model" on "CGB-E": the boot ROM's colours, and
+   others with a direction held during the logo.
+5. Each of the other five CGB models starts a colour game with its boot
+   ROM; without the file, the message names it and the game starts.
+6. "Colour": the seven values on one scene change it at once, with no
+   reset. The same scene beside SameBoy's player, both on "Balanced",
+   looks the same.
+7. "Colour" on Donkey Kong on an SGB: "Off" is the picture as it was
+   before this step; the other values all give one and the same picture.
+8. "Border" on "Always", Link's Awakening DX on the CGB-E: its SGB border
+   around the colour game. Super Mario Bros. Deluxe, with no SGB
+   functions: the plain picture.
+9. Blending on and off on a CGB game with a flickering sprite.
+10. On a CGB: a slot saved and loaded, a rewind, fast forward and a
+    screenshot, in Super Mario Bros. Deluxe.
+11. A slot saved on the DMG-B is refused on the CGB-E, with its message.
+12. Two windows, Pokémon Gold and Silver on two CGB-E, on copies of
+    their `.sav` files, which a trade rewrites: it ends well, with no cut
+    in the sound.
 
 ## Before step 18: what the CGB-0, A and B are, read again
 
@@ -3708,6 +3920,7 @@ models" above and the gate's line in `docs/ROADMAP.md`.
 | 2026-12-23 | The CGB-0's `PCM12` mask in double speed stays out, a difference of kind (b) (maintainer; step 18) |
 | 2026-12-23 | The CGB-B's late stop of channel 3 enters behind `GB_HACKS` as H9: SameSuite's `channel_3_extra_length_clocking-cgbB` fails without it (maintainer; step 18, D18) |
 | 2026-12-23 | The extra length clock of the CGB-B, A and 0 reaches `NR44`, as SameSuite's `channel_4_extra_length_clocking-cgb0B` shows, where SameBoy leaves it out; a difference of kind (b) (maintainer; step 18) |
+| 2026-12-23 | The addendum of D16, the player, approved as written: "Automatic" first in "Model" and the default of a new settings file, "For GB" for the games with no colour, SameBoy's curves on an SGB and a borrowed border too (maintainer; step 19) |
 
 ## Evidence
 
