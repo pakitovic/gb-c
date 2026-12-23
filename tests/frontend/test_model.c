@@ -24,6 +24,10 @@
  * (tools/common/model.h), "auto" for a missing or unknown one. */
 static void test_settings_values_name_the_models(gbt_ctx *t)
 {
+    static const char *const labels[GBF_MODEL_COUNT] = {
+        "Automatic",  "DMG-0",     "DMG-B", "DMG-C", "MGB",
+        "SGB (NTSC)", "SGB (PAL)", "SGB2",  "CGB-0", "CGB-A",
+        "CGB-B",      "CGB-C",     "CGB-D", "CGB-E"};
     unsigned i;
 
     GBT_CHECK(t, gbf_model_parse("dmg-0") == GB_MODEL_DMG_0);
@@ -48,6 +52,9 @@ static void test_settings_values_name_the_models(gbt_ctx *t)
     GBT_CHECK(t, gbf_model_ids[0] == GBF_MODEL_AUTO);
     for (i = 0; i < GBF_MODEL_COUNT; i++)
         GBT_CHECK(t, gbf_model_parse(gbf_model_values[i]) == gbf_model_ids[i]);
+    /* What the menu calls each, in the tables' order. */
+    for (i = 0; i < GBF_MODEL_COUNT; i++)
+        GBT_CHECK(t, strcmp(gbf_model_labels[i], labels[i]) == 0);
     /* "Automatic" is a choice, not a model a core runs. */
     GBT_CHECK(t, gbf_model_label(GBF_MODEL_AUTO) == NULL);
     for (i = 1; i < GBF_MODEL_COUNT; i++)

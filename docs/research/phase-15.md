@@ -3804,7 +3804,7 @@ Automatically" also sends a game with SGB functions to the SGB and one
 licensed by Nintendo to the CGB. Difference 12 of phase 13, an SGB's
 colours with no curve, is closed.
 
-**Budget.** The SDL3 player ends at 7,155 lines of an indicative 7,000
+**Budget.** The SDL3 player ends at 7,157 lines of an indicative 7,000
 (6,714 before), to be set again when the phase closes; the headless mode
 stays at 921 of 1,200.
 

@@ -142,3 +142,14 @@ gb_link_session_test(link-session-basic@dmg-b+sgb2 PAIR basic
   SECOND_ARGS --model sgb2
   FRAMES 12 EVERY 997 HEADLESS_AT 1 HOST
   STATE_SHA256 279e816e1007d750ab9b174e46aa427968fe015907735188695e68701598b7cb)
+
+# The second console with a boot ROM of its own size, 2,304 bytes: the
+# DMG-B's eight bytes reach a CGB-E still in its boot ROM (review of PR
+# #318, N1; docs/research/phase-15.md, the addendum of D16, P1).
+gb_rom_source_status(cgbe-boot-rom gb_ls_boot_dir gb_ls_boot_status)
+gb_link_session_test(link-session-basic-boot-rom@dmg-b+cgb-e PAIR basic
+  SECOND_ARGS --model cgb-e --boot-rom "${gb_ls_boot_dir}/cgbE_boot.bin"
+  FRAMES 12 EVERY 997 HEADLESS_AT 1
+  STATE_SHA256 f40d3d3e6a82d005107f4decc31ca42578013cb75b109c660d74d60896487502)
+set_property(TEST link-session-basic-boot-rom@dmg-b+cgb-e
+  PROPERTY LABELS "phase15;rom;gate;active-phase;state;frontend;link")

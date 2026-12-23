@@ -58,9 +58,11 @@
  *                  any other text
  *   boot_rom_dir, skip_boot_rom   the folder holding each model's boot
  *                  ROM (dmg0_boot.bin, dmg_boot.bin for the DMG-B and the
- *                  DMG-C, mgb_boot.bin, cgbE_boot.bin), checked by its SHA-256;
- * 1 runs without it saves_dir      where .sav files go; empty: beside the ROM
- * (D22) recent.1 ...   the recent ROMs
+ *                  DMG-C, mgb_boot.bin, cgb_boot.bin for the CGB-A to the
+ *                  CGB-D, cgbE_boot.bin), checked by its SHA-256; 1 runs
+ *                  without it
+ *   saves_dir      where .sav files go; empty: beside the ROM (D22)
+ *   recent.1 ...   the recent ROMs
  *
  * The defaults are SameBoy's where it has one (SDL/configuration.c,
  * SDL/main.c): its keys, its hotkeys with their modifier, a window scale

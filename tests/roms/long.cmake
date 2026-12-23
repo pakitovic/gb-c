@@ -45,6 +45,7 @@ set(GB_ROM_LONG
   docboy-mbc3-rtc-stopped-recover
   docboy-stop-immediate-exit
   docboy-stop-immediate-exit-joypad-interrupt
+  headless-blargg-cgb-sound@cgb-e
   headless-blargg-dmg-sound
   headless-blargg-oam-bug
   headless-mooneye-intr-2-mode0-timing-sprites

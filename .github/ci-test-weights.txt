@@ -13,8 +13,12 @@
 # and one of ARM took 51 minutes of a push to main's 60 and passed 90 at
 # night (runs 49914289750, 50028380111 and 50270385735). Take the list
 # again when a phase registers tests of minutes. Sorted by weight.
+# The headless-*@cgb-* tests of phase 15's step 19 are estimates, their
+# native seconds scaled by those of the DMG family's copies here, until
+# the list is taken again.
 headless-blargg-oam-bug 654
 state-blargg-dmg-sound-headless 536
+headless-blargg-cgb-sound@cgb-e 480
 state-blargg-dmg-sound 471
 headless-blargg-dmg-sound 448
 headless-dmg-acid2@sgb 446
@@ -39,6 +43,13 @@ rtc3test-sub-second-writes 184
 state-blargg-halt-bug@sgb 178
 blargg-cpu-instrs 173
 test_ppu 172
+headless-cgb-acid2@cgb-e 170
+headless-dmg-acid2@cgb-0 170
+headless-dmg-acid2@cgb-a 170
+headless-dmg-acid2@cgb-b 170
+headless-dmg-acid2@cgb-c 170
+headless-dmg-acid2@cgb-d 170
+headless-dmg-acid2@cgb-e 170
 blargg-oam-bug 166
 state-dmg-acid2@sgb 163
 blargg-dmg-sound@dmg-c 162
@@ -59,6 +70,7 @@ state-dmg-acid2@sgb2-headless 115
 state-blargg-halt-bug@sgb2 112
 blargg-oam-bug@dmg-c 110
 headless-borrowed-border 109
+headless-borrowed-border@cgb-e 109
 headless-dmg-acid2@dmg-0 107
 headless-mooneye-intr-2-mode0-timing-sprites 102
 state-sgb-ext-test@sgb 102
@@ -98,6 +110,7 @@ mooneye-acceptance-ppu-intr-2-mode0-timing-sprites@dmg-0 45
 blargg-dmg-sound-04-sweep 45
 mooneye-emulator-only-mbc2-bits-ramg@cgb-e 45
 mbc3-tester 45
+headless-blargg-interrupt-time@cgb-e 45
 blargg-dmg-sound-11-regs-after-power 44
 mooneye-emulator-only-mbc1-bits-ramg@sgb 43
 gambatte-ch1-duty0-pattern-pos2-boot 43
@@ -157,6 +170,7 @@ cpp-sgb-ext-test-post-boot 36
 cpp-sgb-ext-test 36
 test_boot_handoff@dmg-0 35
 docboy-joypad-dpad-interrupt-release 35
+headless-cgb-acid2-post-boot@cgb-e 35
 headless-dmg-acid2 32
 blargg-dmg-sound-12-wave-write-while-on 31
 blargg-cgb-sound-08-len-ctr-during-power 31
