@@ -26,9 +26,9 @@
 # (ci.yml, CI_TIER), so that run's verdict is the one this push would give.
 # Anything else runs: no pull request (a push by hand), a run of the docs
 # tier, a run that recorded no tree (one from before this script), an open
-# issue "CI: main is red" (whose next green run of main closes it,
-# report-ci.sh, and a push that ran nothing would leave it open), and any
-# API call that fails.
+# issue "CI: main is red" or "CI: main was cut by a time limit" (whose next
+# green run of main closes it, report-ci.sh, and a push that ran nothing
+# would leave it open), and any API call that fails.
 #
 # Reads GITHUB_REPOSITORY and calls gh (GH_TOKEN with contents, pull-requests,
 # actions and issues: read). GH names the gh to run, which
@@ -65,15 +65,17 @@ api_failed() {
     verdict false "::warning::Could not read $1; this push runs."
 }
 
-# The title report-ci.sh gives the issue; test-ci-tested-tree.sh checks
-# that the two scripts spell it the same.
+# The titles report-ci.sh gives the issues; test-ci-tested-tree.sh checks
+# that the two scripts spell them the same.
 red_title="CI: main is red"
+cut_title="CI: main was cut by a time limit"
 issues=$("$GH" api "$repo/issues?state=open&per_page=100" \
     --jq "[.[] | select(.pull_request == null
-                        and .title == \"$red_title\")] | length") ||
+                        and (.title == \"$red_title\"
+                             or .title == \"$cut_title\"))] | length") ||
     api_failed "the open issues"
 [ "$issues" = 0 ] ||
-    verdict false "The issue \"CI: main is red\" is open; this push runs."
+    verdict false "An issue on main's CI is open; this push runs."
 
 # The pull request this commit merged into main, and its last head.
 head=$("$GH" api "$repo/commits/$sha/pulls" \

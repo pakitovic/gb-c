@@ -137,6 +137,8 @@ check "the pull request merged into another branch: runs" false \
     FIX_PULLS="$(pull 2026-12-22T10:00:00Z other h1)"
 check "the issue CI: main is red is open: runs" false \
     FIX_ISSUES="$(issue 'CI: main is red')"
+check "the issue of a cut is open: runs" false \
+    FIX_ISSUES="$(issue 'CI: main was cut by a time limit')"
 check "an open issue of another title: skipped" true \
     FIX_ISSUES="$(issue 'CI: the nightly run is red')"
 check "a pull request titled CI: main is red: skipped" true \
@@ -168,10 +170,14 @@ else
     failures=$((failures + 1))
 fi
 
-# The issue this script looks for is the one report-ci.sh opens.
-if grep -qF 'title="CI: main is red"' "$here/report-ci.sh" &&
-    grep -qF 'red_title="CI: main is red"' "$here/ci-tested-tree.sh"; then
-    echo "ok   both scripts name the issue CI: main is red"
+# The issues this script looks for are the ones report-ci.sh opens.
+if grep -qF ' title="CI: main is red"' "$here/report-ci.sh" &&
+    grep -qF 'red_title="CI: main is red"' "$here/ci-tested-tree.sh" &&
+    grep -qF 'cut_title="CI: main was cut by a time limit"' \
+        "$here/report-ci.sh" &&
+    grep -qF 'cut_title="CI: main was cut by a time limit"' \
+        "$here/ci-tested-tree.sh"; then
+    echo "ok   both scripts name main's two issues"
 else
     echo "FAIL report-ci.sh and ci-tested-tree.sh name different issues"
     failures=$((failures + 1))
