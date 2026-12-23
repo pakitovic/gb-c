@@ -189,7 +189,7 @@ source = "docs/research/phase-14.md, D6, D13"
 
 [[row]]
 name = "SDL3 frontend"
-limit = 7000
+limit = 7500
 files = ["src/frontends/sdl3/*.c", "src/frontends/sdl3/*.h"]
 exclude = [
   "src/frontends/sdl3/headless.c",
@@ -197,7 +197,7 @@ exclude = [
   "src/frontends/sdl3/loop/pair.h",
 ]
 strict = false
-source = "docs/research/phase-13.md, D36"
+source = "docs/research/phase-15.md, the decision log, 2026-12-23"
 
 [[row]]
 name = "Headless mode"

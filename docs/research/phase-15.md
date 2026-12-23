@@ -3805,8 +3805,8 @@ licensed by Nintendo to the CGB. Difference 12 of phase 13, an SGB's
 colours with no curve, is closed.
 
 **Budget.** The SDL3 player ends at 7,157 lines of an indicative 7,000
-(6,714 before), to be set again when the phase closes; the headless mode
-stays at 921 of 1,200.
+(6,714 before); the figure was set to 7,500 at the closing (maintainer's
+decision, 2026-12-23). The headless mode stays at 921 of 1,200.
 
 **On the maintainer's machine:** every line of P8's checklist passed on
 2026-12-23. Line 12, the cable, was played with the versus mode of Super
@@ -4085,6 +4085,7 @@ red before.
 | 2026-12-23 | The CGB-B's late stop of channel 3 enters behind `GB_HACKS` as H9: SameSuite's `channel_3_extra_length_clocking-cgbB` fails without it (maintainer; step 18, D18) |
 | 2026-12-23 | The extra length clock of the CGB-B, A and 0 reaches `NR44`, as SameSuite's `channel_4_extra_length_clocking-cgb0B` shows, where SameBoy leaves it out; a difference of kind (b) (maintainer; step 18) |
 | 2026-12-23 | The addendum of D16, the player, approved as written: "Automatic" first in "Model" and the default of a new settings file, "For GB" for the games with no colour, SameBoy's curves on an SGB and a borrowed border too (maintainer; step 19) |
+| 2026-12-23 | The SDL3 player's indicative budget goes from 7,000 to 7,500 lines: it ends the phase at 7,157 (maintainer; step 21) |
 
 ## Evidence
 
