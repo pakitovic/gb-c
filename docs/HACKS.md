@@ -225,7 +225,8 @@ Copy this block for each new hack, newest last.
   synthetic sweep of `LYC` writes at every M-cycle of a line in double
   speed, which the phase 15 gate names (`docs/ROADMAP.md`, "Double
   speed": "no divergence on a synthetic ROM", "the synthetic sweeps in
-  double speed").
+  double speed"). Two of phase 15's held-out tests, run at its closing,
+  pass only with it: wilbertpol's `ly_lyc_0_write-C` and `ly_lyc_write-C`.
 - **Approved:** 2026-12-20, by the maintainer; decision log of
   `docs/research/phase-15.md` (D18, "Step 13 as built").
 - **Behaviour:** on a CGB, a write to `LYC` that lands in a line's

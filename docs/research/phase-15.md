@@ -4219,6 +4219,13 @@ interrupt one instruction before SameBoy, whose write skips the `STAT`
 update in the states where `LY` changes: difference 11, below. The test
 passes on gb-c, and the picture is SameBoy's after 400 frames.
 
+**Two pass only with a hack.** Built without `GB_HACKS`, the same run
+fails on wilbertpol's `ly_lyc_0_write-C` and `ly_lyc_write-C` too, and on
+nothing else. Both write `LYC` in a line's first two dots, and turning H4
+alone off is what fails them. H4 came in at step 13 for another test and
+was not touched for these. They are `EXPECT fail` without hacks from the
+closing on.
+
 **Two had run before.** The review of PR #326 ran `cgb-acid-hell` and
 `sprite_priority` by mistake, on a core it had changed for a mutation.
 Both passed and nothing was debugged with them.
