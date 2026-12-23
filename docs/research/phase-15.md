@@ -4160,7 +4160,7 @@ The review of PR #323 added one, and the closing put the rest, on
 | 12 | When CH3 of a CGB-B stops, once its length is enabled after the counter has emptied (H9, step 18) | H9 stays, behind `GB_HACKS`: SameSuite's ROM needs it and SameBoy fails it; the exact step is an assumption, as `docs/HACKS.md` says |
 | 13 | `LY` read as it changes, on every CGB (reviews of PR #323 and #325) | The AND of both lines, towards the hardware: "Step 21: LY read as it changes" |
 
-| 14 | A `STOP` with a button held, no request pending and an HBlank transfer armed: gb-c reads the mode one M-cycle after SameBoy (step 10) | DECISION14 |
+| 14 | A `STOP` with a button held, no request pending and an HBlank transfer armed: gb-c reads the mode one M-cycle after SameBoy (step 10) | Left: SameBoy marks its own order there "TODO: verify this", and no hardware test known to us measures it |
 
 The fourteenth was measured with synthetic ROMs, each running `STOP` with
 a button held at one M-cycle of a line, 236 positions in a row. After a
