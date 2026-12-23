@@ -347,12 +347,13 @@
 # about 300 (maintainer's decision, 2026-12-22). The next night's run
 # (51263351875) took 29-58 minutes on PowerPC, and cut s390x's fifth
 # shard and ARM's at 120, with 789 of 793 and 658 of 662 tests done in
-# their last preset and none failed. s390x's was a slow runner: the same
-# tests took 1.8 to 2.6 times their seconds of the night before, and 1.0
-# on two other shards. The plain and C11 presets had taken 55 and 41 of
-# the minutes. s390x and ARM therefore follow PowerPC, and every cross
-# job runs its ROM tests in matrix.rom_preset only, at night too: about
-# 70 and 80 minutes for those two shards on those runners (maintainer's
+# their last preset and none failed. Both runners were slow: s390x's ran
+# the sanitizer preset's tests at about twice their seconds of the night
+# before, and ARM's at 3.5 times those of its second attempt, which took
+# 46 minutes. The plain and C11 presets had taken 55 and 41 of the
+# minutes. s390x and ARM therefore follow PowerPC, and every cross job
+# runs its ROM tests in matrix.rom_preset only, at night too: about 70
+# and 80-87 minutes for those two shards on those runners (maintainer's
 # decision, 2026-12-23).
 #
 # The SDL3 player (src/frontends/sdl3/sdl/, the executable gb-c) is built

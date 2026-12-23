@@ -135,12 +135,12 @@ expect "the comparisons' shares are complete in the fast tier" \
                     and .require_sameboy == true)'
 expect "a job that narrows its tests runs only in the fast tier" \
     'all(.[] | select(.tests or .more_tests); .tiers == ["fast"])'
-expect "a full QEMU job runs its ROM tests in its sanitizer preset" \
-    '[.[] | select((.name | contains("QEMU")) and (.tiers | index("full")))]
-     | length > 0
-       and all(.[]; .rom_preset as $rom
-                    | ($rom // "" | endswith("ubsan"))
-                      and (.presets | split(" ") | index($rom)))'
+expect "a job runs the preset it keeps its ROM tests in" \
+    'all(.[] | select(.rom_preset);
+         .rom_preset as $rom | .presets | split(" ") | index($rom) != null)'
+expect "a full cross job keeps its ROM tests in its sanitizer preset" \
+    '[.[] | select(.cross and (.tiers | index("full")))]
+     | length > 0 and all(.[]; .rom_preset // "" | endswith("ubsan"))'
 expect "a job with a second ctest call narrows its first" \
     'all(.[] | select(.more_tests); .tests)'
 expect "no full job tests the sanitizers and the plain presets at once" \
