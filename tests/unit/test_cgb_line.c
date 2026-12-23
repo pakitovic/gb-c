@@ -36,9 +36,9 @@
 #define VRAM_R GB_LOCK_VRAM_READ
 #define VRAM_W GB_LOCK_VRAM_WRITE
 
-/* The cases loop over the first two; the CGB-C's are the last ones. */
+/* The cases loop over the first two; the CGB-C and D are some's own. */
 static const gb_model models[] = {GB_MODEL_CGB_E, GB_MODEL_DMG_B,
-                                  GB_MODEL_CGB_C};
+                                  GB_MODEL_CGB_C, GB_MODEL_CGB_D};
 #define CGB_C 2u
 
 typedef struct bench {
@@ -252,9 +252,9 @@ static void test_lyc_bit_kept(gbt_ctx *t)
 }
 
 /* Line 153 on a CGB-D and E: the comparator sees 153 from dot 4, LY
- * reads 0 from dot 8 with the comparator still on 153, and the
- * comparator sees 0 from dot 12 (display.c:2218-2237, the `model >
- * GB_MODEL_CGB_C` sides of each choice). A DMG's LY reads 0 from dot
+ * reads 153 from dot 3 (ly_as_it_changes) and 0 from dot 8 with the comparator
+ * still on 153, and the comparator sees 0 from dot 12 (display.c:2218-2237, the
+ * `model > GB_MODEL_CGB_C` sides of each choice). A DMG's LY reads 0 from dot
  * 6. */
 static void test_line_153(gbt_ctx *t)
 {
@@ -269,7 +269,9 @@ static void test_line_153(gbt_ctx *t)
             wr(b, LCDC, 0x91u);
             run_to(b, 153u, 0u);
             for (dot = 0; dot < 16u; dot++) {
-                unsigned ly = dot < 2u ? 152u : dot < zero ? 153u : 0u;
+                unsigned ly = dot < 2u + (m == 0u) ? 152u
+                              : dot < zero         ? 153u
+                                                   : 0u;
                 int set = lyc != 0u ? dot >= 12u : dot >= 4u && dot < 12u;
                 unsigned bit = (rd(b, STAT) >> 2) & 1u;
 
@@ -859,7 +861,7 @@ static void test_cgb_c_line(gbt_ctx *t)
         }
         bench_free(b);
         for (lyc = 0; lyc < 2u; lyc++) {
-            unsigned zero = ds ? 8u : 6u;
+            unsigned zero = ds ? 8u : 7u; /* ly_as_it_changes */
 
             b = bench_new(CGB_C);
             b->gb->cgb.double_speed = (uint8_t)ds;
@@ -867,7 +869,7 @@ static void test_cgb_c_line(gbt_ctx *t)
             wr(b, LCDC, 0x91u);
             run_to(b, 153u, 0u);
             for (dot = 0; dot < 16u; dot++) {
-                unsigned ly = dot < 2u ? 152u : dot < zero ? 153u : 0u;
+                unsigned ly = dot < 3u ? 152u : dot < zero ? 153u : 0u;
                 int on153 = dot >= 6u && dot < (ds ? 12u : 8u);
                 int set = lyc != 0u ? dot >= 12u : on153;
                 unsigned bit = (rd(b, STAT) >> 2) & 1u;
@@ -990,6 +992,61 @@ static void test_repeated_frame_state(gbt_ctx *t)
     bench_free(c);
 }
 
+/* LY read as it changes, the AND of the two lines on a CGB, which SameBoy
+ * does not give (docboy, ppu.cpp, generate_ly_update_table; Gambatte,
+ * video.h, getLyReg): on dot 2, and on the CGB-C and older in single speed
+ * on dot 1 too, where they also hold line 153 through dot 6 (AGE's
+ * lcd-align-ly-cgbE and -cgbBC). Line 144 follows 143, $90 and $8F, so
+ * $80. A DMG reads one line or the other. */
+static void test_ly_as_it_changes(gbt_ctx *t)
+{
+    static const uint8_t lines[] = {1u,   2u,   3u,   8u,   16u,  127u,
+                                    128u, 143u, 144u, 145u, 152u, 153u};
+    static const gb_model kinds[] = {
+        GB_MODEL_DMG_B, GB_MODEL_CGB_E, GB_MODEL_CGB_D, GB_MODEL_CGB_C,
+        GB_MODEL_CGB_B, GB_MODEL_CGB_A, GB_MODEL_CGB_0};
+    unsigned m, ds, i;
+
+    for (m = 0; m < GBT_COUNT(kinds); m++) {
+        for (ds = 0; ds < (m == 0u ? 1u : 2u); ds++) {
+            bench *b = bench_new_flag(kinds[m], 0x80u);
+            int early = m >= 3u && ds == 0u;
+
+            b->gb->cgb.double_speed = (uint8_t)ds;
+            wr(b, LCDC, 0x91u);
+            for (i = 0; i < GBT_COUNT(lines); i++) {
+                unsigned line = lines[i], was = line - 1u;
+
+                run_to(b, line, 0u);
+                GBT_CHECK(t, rd(b, LY) == was);
+                dots(b, 1u);
+                GBT_CHECK(t, rd(b, LY) == (early ? (line & was) : was));
+                dots(b, 1u);
+                GBT_CHECK(t, rd(b, LY)
+                                 == (m != 0u        ? (line & was)
+                                     : line >= 144u ? line
+                                                    : was));
+                dots(b, 1u);
+                GBT_CHECK(t, rd(b, LY) == line);
+            }
+            run_to(b, 153u, 5u);
+            GBT_CHECK(t, rd(b, LY) == 153u);
+            dots(b, 1u);
+            GBT_CHECK(t, rd(b, LY) == (m == 0u ? 0u : 153u));
+            dots(b, 1u);
+            GBT_CHECK(t, rd(b, LY) == (m == 0u || early ? 0u : 153u));
+            dots(b, 1u);
+            GBT_CHECK(t, rd(b, LY) == 0u);
+            run_to(b, 0u, 1u); /* from 153's 0, nothing changes */
+            GBT_CHECK(t, rd(b, LY) == 0u);
+            dots(b, 1u);
+            GBT_CHECK(t, rd(b, LY) == 0u);
+            wr(b, LCDC, 0x11u);
+            bench_free(b);
+        }
+    }
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -1016,6 +1073,7 @@ int main(void)
         {"stat_write_keeps_the_line_up", test_stat_write_keeps_the_line_up},
         {"cgb_c_line", test_cgb_c_line},
         {"repeated_frame", test_repeated_frame},
+        {"ly_as_it_changes", test_ly_as_it_changes},
         {"repeated_frame_state", test_repeated_frame_state},
     };
 

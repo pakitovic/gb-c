@@ -44,10 +44,10 @@ set(gb_cgb_models cgb-0 cgb-a cgb-b cgb-c cgb-d cgb-e)
 set(gb_cgb_registers DETECTOR mooneye-registers STOP ld-b-b)
 
 # AGE's ROMs and pictures of the CGB-E that SameBoy's CGB-D does not pass
-# (its D fails the first three as its E does; on the two pictures its D
+# (its D fails the first two as its E does; on the two pictures its D
 # is 768 pixels off and its E 512): not registered on the D (D11).
 set(gb_age_cgb_not_on_d
-  lcd-align-ly-cgbE spsw-ch2-lc-delay-cgbBCE spsw-tima-cgbE
+  spsw-ch2-lc-delay-cgbBCE spsw-tima-cgbE
   m3-bg-lcdc-cgbBCE m3-bg-lcdc-nocgb-ncmBCE)
 
 # gb_cgb_models_of(<out model> <out others> <rom name>): the models a
@@ -143,26 +143,28 @@ gb_cgb_test(mooneye-manual-only-sprite-priority@cgb-e cgb-e ""
 # warns against on hardware (speed-switch/caution/WARNING.md). A switch
 # back to single speed pauses for 131,080 clocks, nearly two frames, so
 # the ROMs that repeat their checks at both speeds take up to 196
-# frames, and lcd-align-ly-cgbE 372 (step 12). lcd-align-ly-cgbE and
-# spsw-tima-cgbE fail on SameBoy's E, which logs "PPU odd mode, which is
-# currently not supported" (sm83_cpu.c:412-417), and gb-c fails them as
-# it does,
-# instruction by instruction (tests/sameboy-compare/cgb.cmake): EXPECT
-# fail (docs/research/phase-15.md, topic 16 and "Step 12 as built").
+# frames, and lcd-align-ly-cgbE 372 (step 12). spsw-tima-cgbE fails on
+# SameBoy's E, which logs "PPU odd mode, which is currently not supported"
+# (sm83_cpu.c:412-417), and gb-c fails it as it does, instruction by
+# instruction (tests/sameboy-compare/cgb.cmake): EXPECT fail (docs/
+# research/phase-15.md, topic 16 and "Step 12 as built"). lcd-align-ly-cgbE
+# fails there too and passes here, on the D as well: it reads LY as it
+# changes (phase-15.md, "Step 21: LY read as it changes").
 # spsw-ch2-lc-delay-cgbBCE fails on SameBoy's E too, which clocks CH2's
 # length a M-cycle before the hardware does after a switch to double
 # speed; gb-c follows SameBoy there as well (maintainer's decision,
 # 2026-12-21; "Step 14 as built", difference 3).
-# On the CGB-C, SameBoy's C fails five of them too, with no divergence
-# from gb-c's trace from $0000 (tests/sameboy-compare/cgb.cmake): the
+# On the CGB-C, SameBoy's C fails four of them too, with no divergence
+# from gb-c's trace from $0000 (tests/sameboy-compare/cgb.cmake): two
 # BC ROMs of the "odd mode" above and stat-mode-ncmBC, which read the
 # line where SameBoy's early family takes its own landing, and
 # spsw-ch2-lc-delay-cgbBCE as on the E: EXPECT fail
 # (docs/research/phase-15.md, "Step 17 as built"). The CGB-B fails the
-# same five as SameBoy's B does, traced alike ("Step 18 as built").
+# same four as SameBoy's B does, traced alike ("Step 18 as built").
+# lcd-align-ly-cgbBC passes here on both, as the E's does.
 set(gb_age_cgb_bc_fail
-  lcd-align-ly-cgbBC spsw-ch2-lc-delay-cgbBCE spsw-interrupts-cgbBC
-  spsw-tima-cgbBC stat-mode-ncmBC)
+  spsw-ch2-lc-delay-cgbBCE spsw-interrupts-cgbBC spsw-tima-cgbBC
+  stat-mode-ncmBC)
 foreach(rom
     lcd-align-ly/lcd-align-ly-cgbBC
     lcd-align-ly/lcd-align-ly-cgbE
@@ -197,7 +199,7 @@ foreach(rom
   string(TOLOWER "${file}" name)
   gb_cgb_models_of(model others ${file})
   set(expect "")
-  if(file MATCHES "^(lcd-align-ly|spsw-tima)-cgbE$")
+  if(file MATCHES "^spsw-tima-cgbE$")
     set(expect EXPECT fail)
   endif()
   if(file IN_LIST gb_age_cgb_bc_fail)

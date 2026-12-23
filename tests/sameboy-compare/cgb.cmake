@@ -557,11 +557,13 @@ foreach(entry IN ITEMS ds-stat-write:1155565 ds-lyc-write:1150027)
   endif()
 endforeach()
 
-# AGE's three ROMs of the E that SameBoy's E fails (tests/roms/cgb.cmake,
-# EXPECT fail): gb-c fails them as SameBoy does, instruction by
+# AGE's ROMs of the E that SameBoy's E fails (tests/roms/cgb.cmake). gb-c
+# fails the last two as SameBoy does (EXPECT fail), instruction by
 # instruction, until the ROM ends (LD B,B and a loop the tool stops at).
+# It passes the first, and so does SameBoy here, since the tool gives it
+# the rule that ROM reads LY by (sameboy_side.c, on_read).
 # The count is the ROM's whole run, so a tool that stops early fails.
-foreach(entry lcd-align-ly/lcd-align-ly-cgbE:1298904
+foreach(entry lcd-align-ly/lcd-align-ly-cgbE:1298854
     speed-switch/spsw-tima-cgbE:64730
     speed-switch/spsw-ch2-lc-delay-cgbBCE:228377)
   string(REPLACE ":" ";" entry "${entry}")
@@ -885,7 +887,7 @@ foreach(entry IN ITEMS apu-pulse:780 apu-wave:450 apu-noise:700 apu-mix:360
 endforeach()
 foreach(entry IN ITEMS
     "same-suite/apu/channel_1/channel_1_freq_change_timing-cgb0BC|1182488"
-    "age-test-roms/lcd-align-ly/lcd-align-ly-cgbBC|2444100"
+    "age-test-roms/lcd-align-ly/lcd-align-ly-cgbBC|2444017"
     "age-test-roms/speed-switch/spsw-ch2-lc-delay-cgbBCE|1373540"
     "age-test-roms/speed-switch/caution/spsw-interrupts-cgbBC|1201238"
     "age-test-roms/speed-switch/spsw-tima-cgbBC|1209917"
@@ -1030,7 +1032,7 @@ foreach(model b a 0)
     "mealybug-tearoom-tests/dma/hdma_timing-C|3000000")
   if(model STREQUAL "b")
     list(APPEND entries
-      "age-test-roms/lcd-align-ly/lcd-align-ly-cgbBC|2444100"
+      "age-test-roms/lcd-align-ly/lcd-align-ly-cgbBC|2444017"
       "age-test-roms/speed-switch/spsw-ch2-lc-delay-cgbBCE|1373540"
       "age-test-roms/speed-switch/caution/spsw-interrupts-cgbBC|1201238"
       "age-test-roms/speed-switch/spsw-tima-cgbBC|1209917"

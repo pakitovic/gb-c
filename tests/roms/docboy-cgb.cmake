@@ -6166,50 +6166,9 @@ gb_docboy_cgb_family(double_speed/serial gate
 # --- ppu (322), step 21 -------------------------------------------------------
 # LY, LYC, STAT's modes and the locks in single speed (M7), registered at
 # the closing (maintainer's decision, 2026-12-22; phase-15.md, "Step 21,
-# before the review"). 285 pass. The 37 below read LY on the dot it
-# changes, where the read gives the AND of the old line and the new one
-# (docboy, ppu.cpp, generate_ly_update_table, every entry LY & (LY + 1);
-# Gambatte, video.h, getLyReg). SameBoy does not model it, and gb-c's
-# trace is SameBoy's CGB-E's on each, from $0000 and from $0100; whether
-# the rule enters is the maintainer's decision, open.
-set(gb_docboy_cgb_fail
-  ly_bug_11_round1
-  ly_bug_129_round1
-  ly_bug_131_round1
-  ly_bug_133_round1
-  ly_bug_135_round1
-  ly_bug_137_round1
-  ly_bug_139_round1
-  ly_bug_13_round1
-  ly_bug_141_round1
-  ly_bug_143_round1
-  ly_bug_144_round1
-  ly_bug_145_round1
-  ly_bug_146_round1
-  ly_bug_147_round1
-  ly_bug_148_round1
-  ly_bug_149_round1
-  ly_bug_150_round1
-  ly_bug_151_round1
-  ly_bug_152_round1
-  ly_bug_15_round1
-  ly_bug_17_round1
-  ly_bug_19_round1
-  ly_bug_1_round1
-  ly_bug_21_round1
-  ly_bug_23_round1
-  ly_bug_25_round1
-  ly_bug_27_round1
-  ly_bug_29_round1
-  ly_bug_31_round1
-  ly_bug_3_round1
-  ly_bug_5_round1
-  ly_bug_7_round1
-  ly_bug_9_round1
-  ly_bug_d3_round1
-  ly_bug_s2_round1
-  ly_bug_s2b_round1
-  ly_bug_s4_round1)
+# before the review"). All pass, the 37 ly_bug_*_round1 by reading LY on
+# the dot it changes as the AND of the old line and the new one
+# ("Step 21: LY read as it changes"), which SameBoy does not model.
 gb_docboy_cgb_family(ppu gate
   bcpd_write_read
   bcps_increment

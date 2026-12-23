@@ -4,9 +4,9 @@
  *
  * Builds as GNU C with GB_INTERNAL, like SameBoy's own Core (AGENTS.md,
  * rule 9: tools only). Everything is read through SameBoy's public API,
- * except two fields of the post-boot dump that have no accessor: the
- * internal DIV counter and IME. If a new pinned commit renames them, the
- * build fails, never a silent wrong value.
+ * except the PPU's state in on_read() and two fields of the post-boot dump
+ * that have no accessor: the internal DIV counter and IME. If a new pinned
+ * commit renames them, the build fails, never a silent wrong value.
  *
  * CY (docs/research/phase-1.md, "D5 refined for gate criteria 4 and 5"):
  * GB_run() runs exactly one GB_cpu_run() and returns the time it took in
@@ -109,6 +109,37 @@ static uint32_t rgb_encode(GB_gameboy_t *gb, uint8_t r, uint8_t g, uint8_t b)
  * (docs/research/phase-9.md, D29). */
 static const GB_palette_t shade_palette = {
     {{3, 3, 3}, {2, 2, 2}, {1, 1, 1}, {0, 0, 0}, {4, 4, 4}}};
+
+/* LY read as it changes: a CGB answers with the AND of the old line and the
+ * new one, which SameBoy does not model and gb-c does (docs/research/
+ * phase-15.md, "Step 21: LY read as it changes"). SameBoy's reads get the
+ * same rule here, so that one known difference does not end a comparison.
+ * The dot is the one before the write of LY on a visible line, state 6 of
+ * its display.c, and the one after it on lines 144 to 153, the first of
+ * states 12 and 14. The CGB-C and older in single speed have a second one
+ * before it, the last of states 35, 26 and 19, and read 153 for the first
+ * dot of state 15. A state of n dots starts with display_cycles at
+ * 1 - 2 * n and ends at 0. */
+static uint8_t on_read(GB_gameboy_t *gb, uint16_t addr, uint8_t data)
+{
+    unsigned line = gb->current_line;
+    uint8_t state = gb->display_state;
+    int cycles = gb->display_cycles;
+    bool early = gb->model <= GB_MODEL_CGB_C;
+    bool changing = state == 6 || (state == 12 && cycles <= -2)
+                    || (state == 14 && cycles <= (early ? -6 : -2));
+
+    if (addr != 0xFF00u + GB_IO_LY || !(gb->io_registers[GB_IO_LCDC] & 0x80)
+        || line == 0u)
+        return data;
+    if (early && !gb->cgb_double_speed) {
+        if (state == 15 && cycles <= -2)
+            return 153u;
+        if ((state == 35 || state == 26 || state == 19) && cycles >= -1)
+            changing = true;
+    }
+    return changing ? (uint8_t)(line & (line - 1u)) : data;
+}
 
 static void on_vblank(GB_gameboy_t *gb, GB_vblank_type_t type)
 {
@@ -696,6 +727,8 @@ static gbsc_sameboy *new_side(rt_model model, int hle, const uint8_t *boot_rom,
      * shade_palette, so its picture is colours too. */
     if (rt_model_is_cgb(model))
         GB_set_color_correction_mode(&s->gb, GB_COLOR_CORRECTION_DISABLED);
+    if (rt_model_is_cgb(model)) /* LY as it changes */
+        GB_set_read_memory_callback(&s->gb, on_read);
     GB_set_vblank_callback(&s->gb, on_vblank);
     s->icd = !hle
              && (model == RT_MODEL_SGB || model == RT_MODEL_SGB_PAL
