@@ -1,22 +1,24 @@
 # The borrowed Super Game Boy border in the headless mode
 # (docs/research/phase-13.md, D25; docs/ROADMAP.md, phase 13's gate), on
-# D13's border ROM, written by gbsc-make-rom:
+# D13's border ROM, written by gbsc-make-rom, on a DMG-B and, with the CGB
+# flag, on a CGB-E (docs/research/phase-15.md, the addendum of D16, P5):
 #
-#   the DMG-B with --border prints the border the player would borrow,
+#   MODEL with --border prints the border the player would borrow,
 #   whose digest is the committed one: the border SameBoy borrows for the
-#   ROM, which sameboy_border_sgb-border compares pixel by pixel where
+#   ROM, which sameboy_border_<ROM> compares pixel by pixel where
 #   SameBoy is built (tests/sameboy-compare/sgb.cmake), held here on
 #   every CI target;
-#   the DMG-B without --border prints the same frames and audio digests
+#   MODEL without --border prints the same frames and audio digests
 #   as with it: the running core is not touched, and the picture inside
 #   the border is its own;
 #   a ROM that asks for no SGB functions has none to borrow.
 #
 #   cmake -DMAKE_ROM=<gbsc-make-rom> -DHEADLESS=<gb-headless>
 #         -DEMULATOR=<cross emulator, | for ;> -DDIR=<scratch folder>
-#         -DSHA256=<digest> -P borrowed_border.cmake
+#         -DMODEL=<model> -DROM=<synthetic ROM> -DSHA256=<digest>
+#         -P borrowed_border.cmake
 
-foreach(var MAKE_ROM HEADLESS DIR SHA256)
+foreach(var MAKE_ROM HEADLESS DIR MODEL ROM SHA256)
   if(NOT ${var})
     message(FATAL_ERROR "borrowed_border.cmake: ${var} is not set")
   endif()
@@ -53,12 +55,12 @@ function(_line out pattern output)
   set(${out} "${line}" PARENT_SCOPE)
 endfunction()
 
-_rom(sgb-border)
+_rom(${ROM})
 _rom(sgb-title-zelda)
 
-_run(plain sgb-border --model dmg-b --budget-frames 300)
-_run(borrowed sgb-border --model dmg-b --budget-frames 300 --border)
-_run(none sgb-title-zelda --model dmg-b --budget-frames 10 --border)
+_run(plain ${ROM} --model ${MODEL} --budget-frames 300)
+_run(borrowed ${ROM} --model ${MODEL} --budget-frames 300 --border)
+_run(none sgb-title-zelda --model ${MODEL} --budget-frames 10 --border)
 
 if(plain MATCHES "border-sha256|border: ")
   message(FATAL_ERROR "a run without --border printed a border")

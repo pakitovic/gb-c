@@ -167,17 +167,19 @@ REPORT=blargg` for one; the lists are in `tests/roms/reports/`). The
 reports of `main` are published at https://pakitovic.github.io/gb-c/.
 
 It pauses, resets, rewinds and fast-forwards from remappable hotkeys,
-keeps ten save-state slots per ROM, reads keyboard and gamepad (players 2
-to 4 of a Super Game Boy on the second to fourth gamepads), drives rumble,
-offers SameBoy's four DMG palettes with frame blending, and can hide each
-picture layer and mute each audio channel for debugging. The model is
-picked from its menu, each paired with its boot ROM by SHA-256; on a Super
-Game Boy it shows the border, and it can borrow an SGB game's border for
-the other models, as SameBoy does. With `--link`, a second console runs in
-a window of its own, joined by a cable. The `.sav` is written on its own as
-the game changes it. Its options live in `settings.txt` in SDL's per-user
-folder, written with their defaults on the first run, and are also
-reachable from an in-window menu; `docs/research/phase-9.md` describes them.
+keeps ten save-state slots per ROM, reads keyboard and gamepad (players
+2 to 4 of a Super Game Boy on the second to fourth gamepads), drives
+rumble, offers SameBoy's four DMG palettes with frame blending and its
+colour correction for a Super Game Boy's picture and a borrowed border,
+and can hide each picture layer and mute each audio channel for
+debugging. The model is picked from its menu, each paired with its boot
+ROM by SHA-256; on a Super Game Boy it shows the border, and it can
+borrow an SGB game's border for the other models, as SameBoy does. With
+`--link`, a second console runs in a window of its own, joined by a
+cable. The `.sav` is written on its own as the game changes it. Its
+options live in `settings.txt` in SDL's per-user folder, written with
+their defaults on the first run, and are also reachable from an
+in-window menu; `docs/research/phase-9.md` describes them.
 
 `gb-headless` runs the same loop with no window and no audio device, driven
 by an input script, and prints frame and audio hashes; the CI uses it to

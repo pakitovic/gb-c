@@ -136,8 +136,8 @@ void gbs_video_quit(gbs_app *app)
 
 void gbs_video_apply_options(gbs_app *app)
 {
-    gbf_picture_init(&app->picture, app->options.palette,
-                     app->options.blending);
+    gbf_picture_init(&app->picture, app->options.palette, app->options.blending,
+                     app->options.colour);
 }
 
 void gbs_message(gbs_app *app, const char *text)
@@ -229,6 +229,7 @@ void gbs_video_present(gbs_app *app)
 {
     const gb_pixel *now = app->have_rom ? gbf_loop_picture(app->loop) : NULL;
     int sgb = app->have_rom && gbf_loop_sgb(app->loop) != NULL;
+    int cgb = app->have_rom && gbf_loop_cgb(app->loop);
     const uint16_t *composed = sgb ? gbf_loop_sgb_picture(app->loop) : NULL;
     const char *text = current_text(app);
 
@@ -240,8 +241,12 @@ void gbs_video_present(gbs_app *app)
                                app->view_w != GB_SCREEN_WIDTH, app->pixels);
     } else if (!sgb && app->view_w != GB_SCREEN_WIDTH) {
         gbf_picture_render_borrowed(&app->picture, app->borrowed, now,
-                                    gbf_loop_previous_picture(app->loop),
+                                    gbf_loop_previous_picture(app->loop), cgb,
                                     app->pixels);
+    } else if (cgb) {
+        gbf_picture_render_cgb(&app->picture, now,
+                               gbf_loop_previous_picture(app->loop),
+                               app->pixels);
     } else if (now != NULL && !sgb) {
         gbf_picture_render(&app->picture, now,
                            gbf_loop_previous_picture(app->loop), app->pixels);

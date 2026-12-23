@@ -2,13 +2,14 @@
  * sameboy-border - compares the Super Game Boy border the player borrows
  * for a model that is not an SGB (src/frontends/sdl3/loop/border.h;
  * docs/research/phase-13.md, D25) with the one SameBoy borrows for its
- * DMG-B (GB_borrow_sgb_border(), Core/gb.c:276-314), on one of the SGB
- * synthetic ROMs (sgb_rom.h). No hardware shows a borrowed border, so
- * SameBoy's is the only reference.
+ * DMG-B, or for its CGB-E (GB_borrow_sgb_border(), Core/gb.c:276-314),
+ * on one of the SGB synthetic ROMs (sgb_rom.h). No hardware shows a borrowed
+ * border, so SameBoy's is the only reference.
  *
- *   sameboy-border BOOT_ROM NAME
+ *   sameboy-border BOOT_ROM NAME [MODEL]
  *
- * BOOT_ROM is the SGB's. gb-c borrows twice, with the boot ROM and with
+ * BOOT_ROM is the SGB's, MODEL the one SameBoy borrows for, the DMG-B
+ * when not given. gb-c borrows twice, with the boot ROM and with
  * none (the header by hand, D9), and each must give SameBoy's border, or
  * none where SameBoy finds none. The 256x224 picture is compared around
  * its middle 160x144, which is each core's own screen.
@@ -64,11 +65,16 @@ int main(int argc, char **argv)
     gbf_loop *spare = malloc(sizeof *spare);
     void *core = malloc(gb_core_size());
     FILE *in;
+    rt_model model = RT_MODEL_DMG_B;
     int rc = 0, has, pass;
 
-    if (argc != 3 || gbsc_make_sgb_rom(rom, argv[2]) != 0 || spare == NULL
+    if (argc == 4)
+        model = rt_model_parse(argv[3]);
+    if (argc < 3 || argc > 4 || model == RT_MODEL_NONE
+        || gbsc_make_sgb_rom(rom, argv[2]) != 0 || spare == NULL
         || core == NULL) {
-        fputs("usage: sameboy-border BOOT_ROM NAME (an SGB ROM of sgb_rom.h)\n",
+        fputs("usage: sameboy-border BOOT_ROM NAME [MODEL] "
+              "(an SGB ROM of sgb_rom.h)\n",
               stderr);
         free(spare);
         free(core);
@@ -84,7 +90,8 @@ int main(int argc, char **argv)
         return 77;
     }
     (void)fclose(in);
-    has = gbsc_sameboy_borrowed_border(boot, sizeof boot, rom, sizeof rom, sb);
+    has = gbsc_sameboy_borrowed_border(model, boot, sizeof boot, rom,
+                                       sizeof rom, sb);
     if (has < 0) {
         fputs("sameboy-border: SameBoy gave no frame\n", stderr);
         rc = 2;

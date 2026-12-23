@@ -61,7 +61,8 @@ void gbs_link_settings(gbs_app *app)
                                 peer->view_w * (int)peer->options.scale,
                                 peer->view_h * (int)peer->options.scale);
     if (peer->options.palette != old.palette
-        || peer->options.blending != old.blending)
+        || peer->options.blending != old.blending
+        || peer->options.colour != old.colour)
         gbs_video_apply_options(peer);
 }
 

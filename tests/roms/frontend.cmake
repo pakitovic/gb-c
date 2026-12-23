@@ -134,15 +134,25 @@ gb_headless_test(headless-sgb-ext-test-post-boot@sgb PHASE 13
 # which is SameBoy's borrowed border (sameboy_border_sgb-border,
 # tests/sameboy-compare/sgb.cmake), and the DMG-B's own digests are those
 # of the run without it (tests/cmake/borrowed_border.cmake). No boot ROM:
-# nothing to skip.
+# nothing to skip. The CGB-E borrows the same border for the same game with
+# the CGB flag (docs/research/phase-15.md, the addendum of D16, P5;
+# sameboy_border_sgb-border-dual_cgb-e).
 string(REPLACE ";" "|" gb_bb_emulator "${CMAKE_CROSSCOMPILING_EMULATOR}")
-add_test(NAME headless-borrowed-border
-  COMMAND "${CMAKE_COMMAND}"
-          "-DMAKE_ROM=$<TARGET_FILE:gbsc-make-rom>"
-          "-DHEADLESS=$<TARGET_FILE:gb-headless>"
-          "-DEMULATOR=${gb_bb_emulator}"
-          "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/borrowed-border"
-          -DSHA256=dab470935f2094043895abbf836e10bb5f91610f5a8866a397d607b2900d90e8
-          -P "${PROJECT_SOURCE_DIR}/tests/cmake/borrowed_border.cmake")
-set_tests_properties(headless-borrowed-border PROPERTIES
-  LABELS "phase13;rom;gate;active-phase;frontend")
+foreach(run IN ITEMS "|dmg-b|sgb-border|13" "@cgb-e|cgb-e|sgb-border-dual|15")
+  string(REPLACE "|" ";" run "${run}")
+  list(GET run 0 suffix)
+  list(GET run 1 model)
+  list(GET run 2 rom)
+  list(GET run 3 phase)
+  add_test(NAME headless-borrowed-border${suffix}
+    COMMAND "${CMAKE_COMMAND}"
+            "-DMAKE_ROM=$<TARGET_FILE:gbsc-make-rom>"
+            "-DHEADLESS=$<TARGET_FILE:gb-headless>"
+            "-DEMULATOR=${gb_bb_emulator}"
+            -DMODEL=${model} -DROM=${rom}
+            "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/borrowed-border${suffix}"
+            -DSHA256=dab470935f2094043895abbf836e10bb5f91610f5a8866a397d607b2900d90e8
+            -P "${PROJECT_SOURCE_DIR}/tests/cmake/borrowed_border.cmake")
+  set_tests_properties(headless-borrowed-border${suffix} PROPERTIES
+    LABELS "phase${phase};rom;gate;active-phase;frontend")
+endforeach()

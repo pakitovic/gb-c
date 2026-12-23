@@ -110,6 +110,10 @@ target_link_libraries(sameboy-compare PRIVATE gbsc_sameboy gb::link
 add_executable(sameboy-border border_main.c)
 target_link_libraries(sameboy-border PRIVATE gbsc_sameboy gb_frontend_loop)
 
+# The player's colour correction against SameBoy's (colour_main.c).
+add_executable(sameboy-colour colour_main.c)
+target_link_libraries(sameboy-colour PRIVATE gbsc_sameboy gb_frontend_loop)
+
 add_executable(sameboy-compare-empty-core main.c link_main.c gbc_side.c
   sameboy_logo.c
   "${gb_empty_core_source}")

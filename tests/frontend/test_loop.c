@@ -1222,6 +1222,30 @@ static void test_the_first_controller_is_the_joypad_on_any_model(gbt_ctx *t)
     fixture_free(&f);
 }
 
+/* The six CGB models hand over 15-bit colours and no other does, which
+ * tells the host how to draw the frame (gb.h, gb_pixel). */
+static void test_the_cgb_models_are_told_apart(gbt_ctx *t)
+{
+    static const struct {
+        gb_model model;
+        int cgb;
+    } models[] = {
+        {GB_MODEL_DMG_0, 0}, {GB_MODEL_DMG_B, 0},    {GB_MODEL_DMG_C, 0},
+        {GB_MODEL_MGB, 0},   {GB_MODEL_SGB_NTSC, 0}, {GB_MODEL_SGB_PAL, 0},
+        {GB_MODEL_SGB2, 0},  {GB_MODEL_CGB_0, 1},    {GB_MODEL_CGB_A, 1},
+        {GB_MODEL_CGB_B, 1}, {GB_MODEL_CGB_C, 1},    {GB_MODEL_CGB_D, 1},
+        {GB_MODEL_CGB_E, 1},
+    };
+    fixture f;
+    unsigned i;
+
+    for (i = 0; i < sizeof models / sizeof models[0]; i++) {
+        if (GBT_CHECK(t, fixture_new_model(&f, 0, models[i].model)))
+            GBT_CHECK(t, gbf_loop_cgb(f.loop) == models[i].cgb);
+        fixture_free(&f);
+    }
+}
+
 /* The library is part of a snapshot: going back into the held frames
  * holds the CPU again for what was left of them. */
 static void test_an_sgb_rewinds_with_its_library(gbt_ctx *t)
@@ -2158,6 +2182,7 @@ int main(void)
          test_an_sgb_is_paced_at_its_own_rate},
         {"an SGB takes its buttons and hides its sound",
          test_an_sgb_takes_its_buttons_and_hides_its_sound},
+        {"the CGB models are told apart", test_the_cgb_models_are_told_apart},
         {"an SGB with no boot ROM gets its header",
          test_an_sgb_with_no_boot_rom_gets_its_header},
         {"an SGB starts again at a reset", test_an_sgb_starts_again_at_a_reset},

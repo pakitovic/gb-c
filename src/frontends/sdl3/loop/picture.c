@@ -1,6 +1,7 @@
 /*
- * picture.c - SameBoy's DMG palettes and simple frame blending
- * (picture.h; docs/research/phase-9.md, D25).
+ * picture.c - SameBoy's DMG palettes and simple frame blending, and the
+ * pictures of a CGB and an SGB (picture.h; docs/research/phase-9.md, D25;
+ * phase-15.md, the addendum of D16).
  */
 #include "picture.h"
 
@@ -21,6 +22,9 @@ static const uint32_t palettes[GBF_PALETTE_COUNT][GBF_PICTURE_COLOURS] = {
 /* SameBoy's shader: GAMMA 2.2 (Shaders/MasterShader.fsh). */
 #define GAMMA 2.2
 
+/* A CGB's LCD that is off. */
+#define CGB_WHITE ((gb_pixel)0x7FFFu)
+
 uint32_t gbf_palette_colour(gbf_palette_id palette, unsigned entry)
 {
     if ((unsigned)palette >= GBF_PALETTE_COUNT)
@@ -33,15 +37,23 @@ uint32_t gbf_palette_colour(gbf_palette_id palette, unsigned entry)
 /* One channel of the half-and-half mix in linear light, rounded to the
  * nearest 8-bit value, as a framebuffer of 8 bits per channel stores the
  * shader's output. */
-static uint32_t mix_channel(uint32_t a, uint32_t b)
+static double to_light(uint32_t level)
 {
-    double la = pow((double)a / 255.0, GAMMA);
-    double lb = pow((double)b / 255.0, GAMMA);
+    return pow((double)level / 255.0, GAMMA);
+}
+
+static uint32_t mix_light(double la, double lb)
+{
     double v = pow((la + lb) / 2.0, 1.0 / GAMMA) * 255.0 + 0.5;
 
     if (v > 255.0)
         v = 255.0;
     return (uint32_t)v;
+}
+
+static uint32_t mix_channel(uint32_t a, uint32_t b)
+{
+    return mix_light(to_light(a), to_light(b));
 }
 
 static uint32_t mix(uint32_t a, uint32_t b)
@@ -54,7 +66,22 @@ static uint32_t mix(uint32_t a, uint32_t b)
     return out;
 }
 
-void gbf_picture_init(gbf_picture *p, gbf_palette_id palette, int blending)
+/* mix_channel() of every pair, a level with itself staying the same. */
+static void fill_levels(gbf_picture *p)
+{
+    double light[256];
+    unsigned i, j;
+
+    for (i = 0; i < 256u; i++)
+        light[i] = to_light(i);
+    for (i = 0; i < 256u; i++)
+        for (j = 0; j <= i; j++)
+            p->level[i][j] = p->level[j][i] =
+                (uint8_t)mix_light(light[i], light[j]);
+}
+
+void gbf_picture_init(gbf_picture *p, gbf_palette_id palette, int blending,
+                      gbf_colour_mode colour)
 {
     unsigned i, j;
 
@@ -64,12 +91,8 @@ void gbf_picture_init(gbf_picture *p, gbf_palette_id palette, int blending)
     for (i = 0; i < GBF_PICTURE_COLOURS; i++)
         for (j = 0; j < GBF_PICTURE_COLOURS; j++)
             p->blend[i][j] = mix(p->colour[i], p->colour[j]);
-    /* A level stays itself: (x << 3) | (x >> 2), SameBoy's
-     * scale_channel() (Core/display.c:334-337). */
-    for (i = 0; i < 32u; i++)
-        for (j = 0; j < 32u; j++)
-            p->level[i][j] =
-                (uint8_t)mix_channel((i << 3) | (i >> 2), (j << 3) | (j >> 2));
+    gbf_colours_init(&p->colours, colour);
+    fill_levels(p);
     p->blending = blending != 0;
 }
 
@@ -104,12 +127,37 @@ void gbf_picture_render(const gbf_picture *p, const gb_pixel *current,
     render(p, current, previous, out, GB_SCREEN_WIDTH);
 }
 
-/* An RGB555 colour, red in bits 4-0 (gb_sgb.h), mixed with another. */
-static uint32_t rgb555(const gbf_picture *p, uint16_t a, uint16_t b)
+/* Two screen colours mixed. */
+static uint32_t blend(const gbf_picture *p, uint32_t a, uint32_t b)
 {
-    return (uint32_t)p->level[a & 0x1Fu][b & 0x1Fu] << 16
-           | (uint32_t)p->level[(a >> 5) & 0x1Fu][(b >> 5) & 0x1Fu] << 8
-           | p->level[(a >> 10) & 0x1Fu][(b >> 10) & 0x1Fu];
+    return (uint32_t)p->level[a >> 16][b >> 16] << 16
+           | (uint32_t)p->level[(a >> 8) & 0xFFu][(b >> 8) & 0xFFu] << 8
+           | p->level[a & 0xFFu][b & 0xFFu];
+}
+
+/* A CGB's 160x144 picture into rows of stride colours. */
+static void render_cgb(const gbf_picture *p, const gb_pixel *current,
+                       const gb_pixel *previous, uint32_t *out, size_t stride)
+{
+    unsigned x, y;
+
+    for (y = 0; y < GB_SCREEN_HEIGHT; y++, out += stride) {
+        for (x = 0; x < GB_SCREEN_WIDTH; x++) {
+            size_t i = (size_t)y * GB_SCREEN_WIDTH + x;
+
+            out[x] = gbf_colour_cgb(&p->colours,
+                                    current != NULL ? current[i] : CGB_WHITE);
+            if (p->blending && current != NULL && previous != NULL)
+                out[x] =
+                    blend(p, out[x], gbf_colour_cgb(&p->colours, previous[i]));
+        }
+    }
+}
+
+void gbf_picture_render_cgb(const gbf_picture *p, const gb_pixel *current,
+                            const gb_pixel *previous, uint32_t *out)
+{
+    render_cgb(p, current, previous, out, GB_SCREEN_WIDTH);
 }
 
 void gbf_picture_render_sgb(const gbf_picture *p, const uint16_t *current,
@@ -126,15 +174,18 @@ void gbf_picture_render_sgb(const gbf_picture *p, const uint16_t *current,
         size_t row = (size_t)(top + y) * GB_SGB_WIDTH + left;
 
         for (x = 0; x < width; x++)
-            *out++ = rgb555(p, current[row + x], previous[row + x]);
+            *out++ = blend(p, gbf_colour_sgb(&p->colours, current[row + x]),
+                           gbf_colour_sgb(&p->colours, previous[row + x]));
     }
 }
 
 void gbf_picture_render_borrowed(const gbf_picture *p, const uint16_t *border,
                                  const gb_pixel *current,
-                                 const gb_pixel *previous, uint32_t *out)
+                                 const gb_pixel *previous, int cgb,
+                                 uint32_t *out)
 {
     gbf_picture_render_sgb(p, border, NULL, 1, out);
-    render(p, current, previous, out + GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT,
-           GB_SGB_WIDTH);
+    (cgb ? render_cgb : render)(p, current, previous,
+                                out + GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT,
+                                GB_SGB_WIDTH);
 }

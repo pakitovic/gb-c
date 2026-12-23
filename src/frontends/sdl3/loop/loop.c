@@ -328,6 +328,21 @@ gb_sgb_t *gbf_loop_sgb(gbf_loop *l)
     return is_sgb(l) ? &l->sgb : NULL;
 }
 
+int gbf_loop_cgb(const gbf_loop *l)
+{
+    switch (l->model) {
+    case GB_MODEL_CGB_0:
+    case GB_MODEL_CGB_A:
+    case GB_MODEL_CGB_B:
+    case GB_MODEL_CGB_C:
+    case GB_MODEL_CGB_D:
+    case GB_MODEL_CGB_E:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 int gbf_loop_set_model(gbf_loop *l, gb_model model)
 {
     if (gbf_model_label(model) == NULL)
