@@ -28,7 +28,7 @@ cmake --build --preset release-no-hacks
 ctest --preset release-no-hacks -L needs-hack
 ```
 
-**Current hacks: 8** (H1, H2, H3, H4, H5, H6, H7, H8).
+**Current hacks: 9** (H1, H2, H3, H4, H5, H6, H7, H8, H9).
 
 ## Template
 
@@ -457,3 +457,51 @@ Copy this block for each new hack, newest last.
   account of the noise counter's selection through the write that
   gives the maps as one mechanism, or a hardware test of `NR43` writes
   at each counter phase on a CGB-D.
+
+### H9. The CGB-B's channel 3 stops one length clock late
+
+- **Where:** `src/core/apu.c:length_ends`, called from
+  `write_length_enable`, and `length_spent`, called from it and from the
+  frame sequencer's event (both carry a `HACK:` comment).
+- **Motivating test:** SameSuite's
+  `channel_3_extra_length_clocking-cgbB`, one of the three
+  `extra_length_clocking` ROMs the gate's CGB-B criterion names.
+- **Approved:** 2026-12-23, by the maintainer; decision log of
+  `docs/research/phase-15.md` (D18, "Step 18 as built").
+- **Behaviour:** on the CGB-B, a write to `NR34` with bits 6 and 7 clear
+  that finds the length disabled and empties CH3's counter does not stop
+  CH3; its next length clock, with the counter already at 0, does, be it
+  another such write's or, with the length enabled since, a step of the
+  frame sequencer's. A write that enables the length or triggers is as
+  on the other models. The clock such writes give, on the CGB-B, A and
+  0, is a mechanism and stays without the hack.
+- **Source it follows:** the ROM's own account, "On CPU CGB B, CH3
+  requires TWO writes to disable the channel when the length counter is
+  1", where its twin for the CGB-0 says one. It gives the count and no
+  reason. SameBoy has no such case and fails the ROM on every revision.
+- **What was tried:** the CGB-0's rule on the CGB-B, which stops CH3 at
+  the first write. No source read says what in the CGB-B delays CH3's
+  stop and not CH1's, CH2's or CH4's, whose ROM of the same rows passes
+  with one write.
+- **Emulators read:** SameBoy `ea667ad7`, `Core/apu.c:2128-2153` (no
+  case); vibeEmu `ecee9df`, `apu.rs:3438-3454` (`delayed_expiry`: "the
+  channel observes its *previous* terminal count"); nubo `208abe8`,
+  `apu/length.rs:132-148` (`turns_off_late`). Both cite only SameSuite
+  and agree on what its ROM measures, not beyond it. With the counter at
+  0 and the length enabled afterwards, vibeEmu stops CH3 at the next
+  length step (`apu.rs:636-643`) and nubo never does; a write with bit 6
+  set that empties the counter stops CH3 in vibeEmu and not in nubo. The
+  ROM writes only `$03` to `NR34`, so no test decides; gb-c follows
+  vibeEmu in both, since it keeps the hack to one clock late and never
+  leaves CH3 playing for ever (review of PR #312, B1). docboy models no
+  CGB-B.
+- **Guard test:** `same-suite-apu-channel-3-extra-length-clocking-cgbb`
+  and `test_cgb_apu`'s `extra_length_clock_ch3_b`; the difference from
+  SameBoy is held by `sameboy_compare_channel_3_extra_length_clocking-
+  cgb0@cgb-b` and `-cgbB@cgb-b`.
+- **Switch:** behind `GB_HACKS`. Without it the ROM is registered
+  `EXPECT fail` and the two comparisons with no divergence.
+- **What would remove it:** an account of how CH3's length counter
+  reaches its stop on a CGB-B (a decapped CPU CGB B beside a CPU CGB),
+  or a hardware test that reads the counter's state between the two
+  writes.

@@ -72,7 +72,7 @@ static void wr(bench *b, uint16_t addr, uint8_t value)
     gb_bus_write(b->gb, addr, value);
 }
 
-/* M1, D5: the model is a CGB on the five CGB models alone, of the early
+/* M1, D5: the model is a CGB on the six CGB models alone, of the early
  * family on the CGB-C and older (SameBoy's `model <= GB_MODEL_CGB_C`);
  * CGB mode is the header's flag's bit 7 after the handoff (Pan Docs, "CGB
  * flag"), and 0 on every other model. */
@@ -81,6 +81,10 @@ static void test_predicates(gbt_ctx *t)
     static const gb_model dmgs[] = {GB_MODEL_DMG_0, GB_MODEL_DMG_B,
                                     GB_MODEL_DMG_C, GB_MODEL_MGB,
                                     GB_MODEL_SGB,   GB_MODEL_SGB2};
+    static const gb_model early[] = {GB_MODEL_CGB_C, GB_MODEL_CGB_B,
+                                     GB_MODEL_CGB_A, GB_MODEL_CGB_0};
+    static const gb_model late[] = {GB_MODEL_CGB_D, GB_MODEL_CGB_E,
+                                    GB_MODEL_DMG_B};
     size_t i;
     bench *b;
 
@@ -101,24 +105,17 @@ static void test_predicates(gbt_ctx *t)
     b = bench_new(GB_MODEL_DMG_B, 0x80u);
     GBT_CHECK(t, !gb_is_cgb_e(b->gb));
     bench_free(b);
-    /* The early family, the CGB-C, B, A and 0, every enumerator (the B and
-     * 0 set by hand, as gb_init() refuses them until step 18). */
-    b = bench_new(GB_MODEL_CGB_C, 0x80u);
-    GBT_CHECK(t, gb_is_cgb(b->gb) && gb_is_cgb_early(b->gb));
-    b->gb->model = GB_MODEL_CGB_B;
-    GBT_CHECK(t, gb_is_cgb_early(b->gb));
-    b->gb->model = GB_MODEL_CGB_A;
-    GBT_CHECK(t, gb_is_cgb_early(b->gb));
-    b->gb->model = GB_MODEL_CGB_0;
-    GBT_CHECK(t, gb_is_cgb_early(b->gb));
-    b->gb->model = GB_MODEL_CGB_D;
-    GBT_CHECK(t, !gb_is_cgb_early(b->gb));
-    b->gb->model = GB_MODEL_CGB_E;
-    GBT_CHECK(t, !gb_is_cgb_early(b->gb));
-    b->gb->model = GB_MODEL_DMG_B;
-    GBT_CHECK(t, !gb_is_cgb_early(b->gb));
-    b->gb->model = GB_MODEL_CGB_C;
-    bench_free(b);
+    for (i = 0; i < GBT_COUNT(early); i++) { /* the CGB-C and older */
+        b = bench_new(early[i], 0x80u);
+        GBT_CHECK(t, gb_is_cgb(b->gb) && gb_cgb_mode(b->gb));
+        GBT_CHECK(t, gb_is_cgb_early(b->gb) && !gb_is_cgb_e(b->gb));
+        bench_free(b);
+    }
+    for (i = 0; i < GBT_COUNT(late); i++) {
+        b = bench_new(late[i], 0x80u);
+        GBT_CHECK(t, !gb_is_cgb_early(b->gb));
+        bench_free(b);
+    }
     b = bench_new(GB_MODEL_CGB_E, 0xC0u); /* CGB only */
     GBT_CHECK(t, gb_is_cgb(b->gb) && gb_cgb_mode(b->gb));
     bench_free(b);
@@ -681,7 +678,7 @@ static void test_oam_tail_c(gbt_ctx *t)
 
 /* The same RAM written by the CPU, which takes OAM's write path
  * (SameBoy write_high_memory(), memory.c:1374-1388, write_oam()): the
- * D and the C keep a byte a program stores, the E does not. */
+ * D and older keep a byte a program stores, the E does not. */
 static void test_oam_tail_cpu_write(gbt_ctx *t)
 {
     /* LD A,$5A; LD ($FEA0),A; LD ($FEC1),A; LD A,$A5; LD ($FEB9),A;
@@ -690,13 +687,14 @@ static void test_oam_tail_cpu_write(gbt_ctx *t)
                                    0xEA, 0xC1, 0xFE, 0x3E, 0xA5,
                                    0xEA, 0xB9, 0xFE, 0x18, 0xFE};
     static const gb_model models[] = {GB_MODEL_CGB_D, GB_MODEL_CGB_C,
-                                      GB_MODEL_CGB_E};
+                                      GB_MODEL_CGB_B, GB_MODEL_CGB_A,
+                                      GB_MODEL_CGB_0, GB_MODEL_CGB_E};
     size_t m, i;
 
     for (m = 0; m < GBT_COUNT(models); m++) {
         bench *b = bench_new(models[m], 0x80u);
         const uint8_t *ram = b->gb->cgb.fea0;
-        int e = models[m] == GB_MODEL_CGB_E, c = models[m] == GB_MODEL_CGB_C;
+        int e = models[m] == GB_MODEL_CGB_E, d = models[m] == GB_MODEL_CGB_D;
 
         wr(b, 0xFF40u, 0x00u); /* LCD off: no lock */
         memset(b->gb->cgb.fea0, 0x11, sizeof b->gb->cgb.fea0);
@@ -704,8 +702,8 @@ static void test_oam_tail_cpu_write(gbt_ctx *t)
         for (i = 0; i < 8u; i++)
             (void)gb_step(b->gb);
         GBT_CHECK(t, ram[0x00] == (e ? 0x11u : 0x5Au));
-        GBT_CHECK(t, ram[c ? 0x21 : 0x51] == (e ? 0x11u : 0x5Au));
-        GBT_CHECK(t, ram[c ? 0x01 : 0x19] == (e ? 0x11u : 0xA5u));
+        GBT_CHECK(t, ram[d ? 0x51 : 0x21] == (e ? 0x11u : 0x5Au));
+        GBT_CHECK(t, ram[d ? 0x19 : 0x01] == (e ? 0x11u : 0xA5u));
         bench_free(b);
     }
 }

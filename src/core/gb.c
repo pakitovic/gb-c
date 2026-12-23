@@ -55,6 +55,9 @@ uint32_t gb_clock_rate(gb_model model)
     case GB_MODEL_CGB_E:
     case GB_MODEL_CGB_D:
     case GB_MODEL_CGB_C:
+    case GB_MODEL_CGB_B:
+    case GB_MODEL_CGB_A:
+    case GB_MODEL_CGB_0:
         return GB_CLOCK_HZ;
     case GB_MODEL_SGB_NTSC:
         return UINT32_C(21477272) / 5u;
@@ -125,7 +128,8 @@ static uint8_t power_on_random(uint64_t *state)
  *
  * The early family's (GB_MODEL_CGB_C in the same function; phase-15.md,
  * step 17) leaves 0 where address bits 3 and 11 differ, with no draw, and
- * ORs five draws elsewhere; the rest is the CGB-D's. */
+ * ORs five draws elsewhere; the rest is the CGB-D's. Wave RAM stays 0 on
+ * the CGB-0, whose boot ROM does not write it. */
 static void power_on_ram(gb_core_t *gb)
 {
     uint64_t state = gb->power_on_seed;
@@ -509,6 +513,13 @@ static void reset(gb_core_t *gb)
          * $1E9C and $1EC0). */
         unsigned late = cgb_licensee_clocks(&gb->cart);
 
+        /* cgb0_boot.bin hands over 524 clocks later, all of them before
+         * it turns the LCD on and plays the chime, so the PPU and CH1
+         * stand where cgb_boot.bin leaves them (tests/sameboy-compare/
+         * post-boot-cgb0-*.txt; Mooneye's boot_div-cgb0). The event the
+         * counter crosses on the CGB path is the APU's (apu.c). */
+        if (gb->model == GB_MODEL_CGB_0)
+            late += 524u;
         gb->timer.counter = (uint16_t)(gb->timer.counter + late - 4u);
         gb->apu.noise.alignment =
             (uint8_t)(gb->apu.noise.alignment + late / 2u - 2u);

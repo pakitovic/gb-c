@@ -956,6 +956,146 @@ static void test_pcm_mask(gbt_ctx *t)
     GBT_CHECK(t, pcm_after(GB_MODEL_CGB_C, 3u, 2u, 1, 0u) == 0xFu);
 }
 
+/* Channel ch (0-3) of a core of `model` playing with its length disabled
+ * at `left`, the next frame sequencer step one that does not clock
+ * lengths. */
+static bench *length_bench(gb_model model, unsigned ch, unsigned left)
+{
+    static const uint8_t nrx1[] = {NR11, 0x16u, NR31, NR41};
+    static const uint8_t dac[] = {NR12, NR22, NR30, NR42};
+    static const uint8_t nrx4[] = {NR14, NR24, NR34, NR44};
+    bench *b = bench_new(model);
+
+    wr(b, dac[ch], 0xF0u);
+    wr(b, nrx1[ch], (uint8_t)(0u - left)); /* 64 or 256 minus left */
+    b->gb->apu.div_divider = 0u;
+    wr(b, nrx4[ch], 0x80u);
+    b->gb->apu.div_divider = 1u;
+    return b;
+}
+
+/* NR52's bit of channel ch. */
+static int playing(bench *b, unsigned ch)
+{
+    return (gb_apu_read(b->gb, NR52) >> ch) & 1;
+}
+
+/* On the CGB-B, A and 0 an NRx4 write that finds length disabled clocks
+ * it when the next step does not, whatever the write's bit 6 (SameBoy
+ * GB_apu_write(), 2025, 2138, `model <= GB_MODEL_CGB_B`, CH1 to CH3;
+ * SameSuite's channel_4_extra_length_clocking-cgb0B for CH4, where
+ * SameBoy does not); on every other model the bit must be set. The write
+ * that empties the counter stops the channel, but for CH3 on the CGB-B
+ * (test_extra_length_clock_ch3_b). */
+static void test_extra_length_clock(gbt_ctx *t)
+{
+    static const struct {
+        gb_model model;
+        int extra;
+    } rows[] = {{GB_MODEL_DMG_B, 0}, {GB_MODEL_CGB_E, 0}, {GB_MODEL_CGB_D, 0},
+                {GB_MODEL_CGB_C, 0}, {GB_MODEL_CGB_B, 1}, {GB_MODEL_CGB_A, 1},
+                {GB_MODEL_CGB_0, 1}};
+    static const uint8_t nrx4[] = {NR14, NR24, NR34, NR44};
+    unsigned m, ch;
+
+    for (m = 0; m < GBT_COUNT(rows); m++) {
+        unsigned x = rows[m].extra ? 1u : 0u;
+
+        for (ch = 0; ch < 4u; ch++) {
+            bench *b = length_bench(rows[m].model, ch, 3u);
+
+            GBT_CHECK(t, b->gb->apu.length[ch] == 3u);
+            wr(b, nrx4[ch], 0x00u);
+            GBT_CHECK(t, b->gb->apu.length[ch] == 3u - x);
+            b->gb->apu.div_divider = 0u; /* the next step clocks lengths */
+            wr(b, nrx4[ch], 0x00u);
+            GBT_CHECK(t, b->gb->apu.length[ch] == 3u - x);
+            b->gb->apu.div_divider = 1u;
+            wr(b, nrx4[ch], 0x40u); /* bit 6: every model clocks it */
+            GBT_CHECK(t, b->gb->apu.length[ch] == 2u - x);
+            wr(b, nrx4[ch], 0x40u); /* enabled already: none does */
+            GBT_CHECK(t, b->gb->apu.length[ch] == 2u - x);
+            GBT_CHECK(t, playing(b, ch));
+            bench_free(b);
+            b = length_bench(rows[m].model, ch, 3u);
+            wr(b, nrx4[ch], 0x80u); /* a trigger with bit 6 clear */
+            GBT_CHECK(t, b->gb->apu.length[ch] == 3u - x);
+            bench_free(b);
+            if (rows[m].model == GB_MODEL_CGB_B && ch == 2u)
+                continue;
+            b = length_bench(rows[m].model, ch, 1u);
+            wr(b, nrx4[ch], 0x00u);
+            GBT_CHECK(t, playing(b, ch) == (x == 0u));
+            bench_free(b);
+        }
+    }
+}
+
+/* H9 (docs/HACKS.md): on the CGB-B alone CH3 needs two such writes, the
+ * one that empties the counter and another; enabling length, or a write
+ * at a step that clocks lengths, is as on the other models. Without
+ * GB_HACKS the first stops it. */
+static void test_extra_length_clock_ch3_b(gbt_ctx *t)
+{
+#ifdef GB_HACKS
+    int late = 1;
+#else
+    int late = 0;
+#endif
+    bench *b = length_bench(GB_MODEL_CGB_B, 2u, 1u);
+
+    wr(b, NR34, 0x00u);
+    GBT_CHECK(t, b->gb->apu.length[2] == 0u);
+    GBT_CHECK(t, playing(b, 2u) == late);
+    b->gb->apu.div_divider = 0u;
+    wr(b, NR34, 0x00u);
+    GBT_CHECK(t, playing(b, 2u) == late);
+    b->gb->apu.div_divider = 1u;
+    wr(b, NR34, 0x00u);
+    GBT_CHECK(t, !playing(b, 2u));
+    bench_free(b);
+    b = length_bench(GB_MODEL_CGB_B, 2u, 1u);
+    wr(b, NR34, 0x00u);
+    wr(b, NR34, 0x40u); /* the second one may enable the length */
+    GBT_CHECK(t, !playing(b, 2u));
+    bench_free(b);
+    /* Enabled at a step that clocks lengths, that step stops it, where a
+     * counter at 0 would otherwise play for ever. */
+    b = length_bench(GB_MODEL_CGB_B, 2u, 1u);
+    b->gb->timer.counter = 0u;
+    wr(b, NR34, 0x00u);
+    b->gb->apu.div_divider = 2u;
+    wr(b, NR34, 0x40u);
+    GBT_CHECK(t, playing(b, 2u) == late);
+    steps(b, 0x2000u); /* 4 frame sequencer steps */
+    GBT_CHECK(t, !playing(b, 2u));
+    bench_free(b);
+    b = length_bench(GB_MODEL_CGB_B, 2u, 1u);
+    wr(b, NR34, 0x40u);
+    GBT_CHECK(t, !playing(b, 2u));
+    bench_free(b);
+    b = length_bench(GB_MODEL_CGB_B, 2u, 1u);
+    wr(b, NR34, 0x80u); /* a trigger reloads it, 256 less the clock */
+    GBT_CHECK(t, b->gb->apu.length[2] == 255u);
+    GBT_CHECK(t, playing(b, 2u));
+    bench_free(b);
+}
+
+/* cgb0_boot.bin writes no wave RAM ("Initialized by CGB-A and newer, 0s
+ * in CGB-0", SameBoy Core/gb.c:1583-1593). */
+static void test_wave_ram_after_boot(gbt_ctx *t)
+{
+    bench *z = bench_new(GB_MODEL_CGB_0), *a = bench_new(GB_MODEL_CGB_A);
+    unsigned i;
+
+    for (i = 0; i < 16u; i++) {
+        GBT_CHECK(t, z->gb->apu.regs[0x20u + i] == 0x00u);
+        GBT_CHECK(t, a->gb->apu.regs[0x20u + i] == ((i & 1u) ? 0xFFu : 0u));
+    }
+    bench_free(z);
+    bench_free(a);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -976,6 +1116,9 @@ int main(void)
         {"nr43", test_nr43},
         {"runs_in_stop", test_runs_in_stop},
         {"pcm_mask", test_pcm_mask},
+        {"extra_length_clock", test_extra_length_clock},
+        {"extra_length_clock_ch3_b", test_extra_length_clock_ch3_b},
+        {"wave_ram_after_boot", test_wave_ram_after_boot},
     };
 
     return gbt_run(cases, sizeof cases / sizeof cases[0]);

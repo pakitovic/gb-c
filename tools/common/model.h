@@ -5,9 +5,9 @@
  * gb-romtest, tools/sameboy-compare and the SDL3 frontend's headless mode
  * take --model with one name: dmg-0, dmg-a, dmg-b, dmg-c, mgb, mgl, sgb,
  * sgb-ntsc, sgb-pal, sgb2, cgb-0, cgb-a, cgb-b, cgb-c, cgb-d or cgb-e. The
- * DMG-A is the DMG-B, the Game Boy Light is the MGB, the SGB is the one on
- * an NTSC Super NES and the CGB-A is the CGB-B, so the four aliases parse
- * to the model they name. There is no plain "cgb": a Game Boy Color is
+ * DMG-A is the DMG-B, the Game Boy Light is the MGB and the SGB is the one
+ * on an NTSC Super NES, so the three aliases parse to the model they
+ * name. There is no plain "cgb": a Game Boy Color is
  * always one of its revisions.
  *
  * Like script.h it does not include gb/gb.h, whose names clash with
@@ -27,6 +27,7 @@ typedef enum rt_model {
     RT_MODEL_SGB_PAL,
     RT_MODEL_SGB2,
     RT_MODEL_CGB_0,
+    RT_MODEL_CGB_A,
     RT_MODEL_CGB_B,
     RT_MODEL_CGB_C,
     RT_MODEL_CGB_D,

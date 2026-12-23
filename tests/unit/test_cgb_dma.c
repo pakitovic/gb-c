@@ -223,6 +223,46 @@ static void test_cpu_write_conflicts(gbt_ctx *t)
     bench_free(b);
 }
 
+/* A write the DMA takes at $A000 or above, by model (GB_write_memory,
+ * memory.c:1857-1867): the byte the DMA has just copied to OAM is ANDed
+ * with the value on the CGB-B, becomes the value on the CGB-A and 0, and
+ * stays on every later one; the write lands nowhere. Below $A000 all of
+ * them clear that byte, and the early ones lose the write as the D. */
+static void test_write_collision_by_model(gbt_ctx *t)
+{
+    static const struct {
+        gb_model model;
+        uint8_t oam; /* $A6, copied, meeting $0F */
+    } rows[] = {{GB_MODEL_CGB_E, 0xA6u}, {GB_MODEL_CGB_D, 0xA6u},
+                {GB_MODEL_CGB_C, 0xA6u}, {GB_MODEL_CGB_B, 0x06u},
+                {GB_MODEL_CGB_A, 0x0Fu}, {GB_MODEL_CGB_0, 0x0Fu}};
+    size_t i;
+
+    for (i = 0; i < GBT_COUNT(rows); i++) {
+        bench *b = bench_new_model(rows[i].model);
+        uint8_t before = b->gb->wram[0x1000];
+
+        start(b, 0xC0u);
+        idle(b, 4u);
+        wr(b, 0xD000u, 0x0Fu); /* W+5: $C003 copied */
+        gb_bus_sync(b->gb);
+        GBT_CHECK(t, b->gb->wram[0x1000] == before);
+        GBT_CHECK(t, b->gb->wram[0x0003] == 0xA6u);
+        GBT_CHECK(t, b->gb->oam[2] == 0xA7u);
+        GBT_CHECK(t, b->gb->oam[3] == rows[i].oam);
+        bench_free(b);
+        b = bench_new_model(rows[i].model);
+        start(b, 0x80u);
+        idle(b, 4u);
+        wr(b, 0x9000u, 0x11u);
+        gb_bus_sync(b->gb);
+        GBT_CHECK(t, b->gb->oam[3] == 0x00u);
+        GBT_CHECK(t, b->gb->vram[0x0003]
+                         == (rows[i].model == GB_MODEL_CGB_E ? 0x11u : 0x59u));
+        bench_free(b);
+    }
+}
+
 /* A CGB's WRAM is not on the external bus: an access to it drives
  * nothing, so a read of absent cartridge RAM right after it returns the
  * bus as a read of ROM two M-cycles earlier left it, decayed to $FF 12
@@ -364,6 +404,7 @@ int main(void)
         {"sources", test_sources},
         {"CPU read conflicts", test_cpu_read_conflicts},
         {"CPU write conflicts", test_cpu_write_conflicts},
+        {"write_collision_by_model", test_write_collision_by_model},
         {"WRAM is off the external bus", test_wram_is_off_the_external_bus},
         {"VRAM reads after mode 3", test_vram_reads_after_mode_3},
         {"the scan sees each M-cycle", test_scan_sees_each_m_cycle},

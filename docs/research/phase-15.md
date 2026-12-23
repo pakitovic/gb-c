@@ -89,8 +89,9 @@ Measured on `main` at `25fffe1`.
 ## The models
 
 The maintainer's choice of 2026-12-14 (the notes' topic 1), recorded here
-as D3. The models follow what a test can tell apart, not SameBoy's list
-of six:
+as D3. The models followed what a test can tell apart, not SameBoy's list
+of six, until step 18 made the CGB-A one of its own (maintainer's
+decision, 2026-12-23), so they are now SameBoy's six:
 
 | Model | What it is | Behind |
 |---|---|---|
@@ -98,8 +99,8 @@ of six:
 | CGB-D | the E with its differences, one at a time | Mealybug `_cgb_d`, SameSuite `channel_1_sweep_restart_2`; its `LCDC.4` case left out until topic 7 is settled |
 | CGB-C | the early family | AGE `cgbBC`, Mealybug `_cgb_c`, Gambatte `cgb04c` |
 | CGB-B | the C with the extra length clock | SameSuite's `cgb0B` ROMs |
-| CGB-A | a name for the CGB-B | no test tells them apart |
-| CGB-0 | the B with `cgb0_boot.bin` | Mooneye `boot_div-cgb0` |
+| CGB-A | a model of its own, as SameBoy's: the B with the 0's OAM DMA collision (step 18) | SameBoy; no public test tells it from the B or the 0 |
+| CGB-0 | the A with `cgb0_boot.bin` | Mooneye `boot_div-cgb0` |
 
 The AGB is phase 16. A place where SameBoy tests `> GB_MODEL_CGB_E` is
 written so that a third answer fits later without moving code (topic 11).
@@ -474,7 +475,9 @@ maintainer one at a time at closing (maintainer's rules, 2026-12-13).
 ### D3. The models (maintainer, 2026-12-14)
 
 As in "The models". `GB_MODEL_CGB_E`, `_CGB_D`, `_CGB_C`, `_CGB_B`,
-`_CGB_0`, and `GB_MODEL_CGB_A` an enumerator equal to `GB_MODEL_CGB_B`.
+`_CGB_0`, and `GB_MODEL_CGB_A`, at first an enumerator equal to
+`GB_MODEL_CGB_B` and since step 18 a value of its own (maintainer,
+2026-12-23).
 Each enters `gb_model` with the step that implements it, so `gb_init()`
 never accepts a model that is only half there.
 
@@ -649,7 +652,7 @@ checked.
 | 15 | The fast serial clock and two CGBs | M12, D14 | unit tests of the four rates; `sameboy-compare link` on synthetic pairs, one at each rate and one with the two consoles at different speeds | no divergence on either trace |
 | 16 | The CGB-D | "Evidence", C against D and D against E | Mealybug `_cgb_d`; SameSuite `channel_1_sweep_restart_2`; each difference a test that turns red without it | those pass on the D and keep their verdict on the E |
 | 17 | The CGB-C | "Evidence", ≤ C | AGE `cgbBC`; Mealybug `_cgb_c`; Gambatte `cgb04c` by family, several pull requests | each family passes or is analysed |
-| 18 | The CGB-B, A and 0 | the extra length clock; `cgb0_boot.bin`; first the five points of "Before step 18" | SameSuite's three `extra_length_clocking` ROMs; Mooneye `boot_div-cgb0`; a unit test that the A is the B | those pass |
+| 18 | The CGB-B, A and 0 | the extra length clock; `cgb0_boot.bin`; first the five points of "Before step 18" | SameSuite's `extra_length_clocking` ROMs of the four channels; Mooneye `boot_div-cgb0`; a unit test of what tells the A from the B and the 0 | those pass |
 | 19 | The player | D16 | the headless mode's hashes against `gb-romtest`'s on CGB ROMs; unit tests of the colour curves; the borrowed border on a CGB | those pass, and the addendum's checklist on the maintainer's machine |
 | 20 | Commercial ROMs, the demos and speed | topic 18, D15 | `sameboy-compare frames` on the local programs (D22); the bench's figures | no differing frame over the counts fixed here; the figures recorded |
 | 21 | Closing | — | the dossier's review; every difference from SameBoy, one at a time; the held-out run; the budgets | the maintainer confirms |
@@ -3451,7 +3454,114 @@ exactly (`tools/gb-romtest/detect.h`). 195 pass and 3 are `EXPECT fail`.
   picture matches. Their `EXPECT fail` would accept any wrong picture, so
   a `sameboy_frames` comparison of each on the CGB-C holds the rest.
 
+## Step 18 as built: the CGB-B, A and 0
+
+The three oldest CGBs are the CGB-C's family (`gb_is_cgb_early`) with
+four things of their own, each a mechanism that asks the model where it
+lives. `cgb.c` is full (400 of 400) and did not grow: only the two
+family ranges change there.
+
+**The maintainer's five answers** (2026-12-23), to "Before step 18":
+
+1. The CGB-0 takes its own OAM DMA collision, as SameBoy's.
+2. The CGB-A is a model of its own, `GB_MODEL_CGB_A` = 13, as SameBoy's:
+   it boots as the B, from `cgb_boot.bin`, and collides as the 0. It
+   changes D3.
+3. The CGB-0's `PCM12` mask in double speed stays out: kind (b), below.
+4. The CGB-B's late stop of channel 3 enters behind `GB_HACKS` as H9
+   (`docs/HACKS.md`): SameSuite's
+   `channel_3_extra_length_clocking-cgbB` needs it. "Before step 18" had
+   said that no registered test needs one of vibeEmu's A and B cases;
+   it was wrong about this one. The other two, the interrupt on leaving
+   `STOP` and the `NR43` bit, stay out: no registered test reads them.
+5. The extra length clock reaches `NR44` too, as a mechanism: kind (b),
+   below.
+
+**What was built:**
+
+- **The extra length clock** (`apu.c`, `write_length_enable`; SameBoy
+  `Core/apu.c:2025`, `:2138`): an `NRx4` write that finds the length
+  disabled, at a step that will not clock it, clocks it once whatever
+  the write's bit 6. On the C and later the bit must be set. SameSuite's
+  sources state the rule for "NRx4" and for "revisions <= CPU CGB B",
+  "fixed on CPU CGB C". Blargg's `cgb_sound` agrees from another source:
+  on a real CGB-B its test 3 fails with code `$04` (c-sp's how-to), and
+  `03-trigger` is registered on the CGB-B with that code as its result.
+- **The collision** (`dma.c`, `gb_dma_cpu_write`; `Core/memory.c:
+  1857-1867`): a CPU write the OAM DMA takes at `$A000` or above leaves
+  the byte just copied ANDed with the value on the B, as on a DMG, equal
+  to the value on the A and 0, and alone on later CGBs. SameBoy's
+  condition on a CPU write to OAM (`:1865`) is never met:
+  `is_addr_in_dma_use` refuses every address from `$FE00` up, so the
+  core has no such case.
+- **The handoff** (`apu.c`, `post_boot_cgb`): the boot ROM's chime
+  writes `NR14` twice with the length disabled, so CH1's counter is
+  `$3E` on the three, `$40` on the C.
+- **The CGB-0's boot ROM** (`gb.c`, `apu.c`; "The boot ROMs", below): it
+  hands over 524 clocks after `cgb_boot.bin` with the PPU and CH1 where
+  that one leaves them, so the counter reads `$20AC` with a DMG
+  cartridge and `$2888` in CGB mode, and it writes no wave RAM, which
+  stays at SameBoy's power-on `$00`.
+
+**Measured against SameBoy.** `sameboy-compare` takes `--model cgb-b`,
+`cgb-a` and `cgb-0`. Every comparison registered on the E that needs no
+local ROM, 240 of them, was run once on each of the three: all agree
+with SameBoy as the E's do but two, `apu-noise`, by the `NR44` clock
+below, and `ds-objects-scy`, by `SCY`'s landing in double speed, which
+the early family takes from Gambatte's pictures (step 17's decision).
+84 are registered (`tests/sameboy-compare/cgb.cmake`, "Step 18"): the
+boot ROMs, the handoffs, the collision (`dma-write`), SameSuite's
+`extra_length_clocking` ROMs and the two differences held to their first
+entry.
+
+**The ROM lists.** Every test D11 registers on the three runs, and no
+CGB model is left in `GB_ROM_PENDING_MODELS`. The CGB-A runs what names
+"≤ B": Mooneye's tests with no suffix, `-C`, `-cgb` and `-cgbABCDE`, and
+SameSuite's `cgb0B` ROMs. Nine tests fail, each as on SameBoy's same
+model with no divergence from `$0000` to the ROM's end, `EXPECT fail`:
+AGE's six ROMs on the CGB-B, those the CGB-C fails, and Mealybug's
+`hdma_timing-C` on the three. SameSuite's five `extra_length_clocking`
+ROMs pass, two of which SameBoy fails: `channel_4_...-cgb0B` on the
+three and `channel_3_...-cgbB` on the B.
+
+**Mutants.** Eighteen: the family of the clock narrowed or widened by a
+model, `NR44` left out, H9 on another model, on every channel, on a
+write that triggers or enables, and without its second write; each
+collision on another model; the wave RAM, the 524 clocks, CH1's length
+and the divider's event. The unit tests and `test_post_boot` kill all
+but one, a test of H9 that CH3 still plays, which is equivalent. The
+review of PR #312 found two more alive, a trigger with bit 6 clear and
+H9's second write with it set; the unit tests now kill both.
+
+**Differences from SameBoy,** both of kind (b):
+
+- **`NR44` gives the extra clock** on the B, A and 0. SameBoy leaves
+  `NR44` out and fails SameSuite's `channel_4_extra_length_clocking-
+  cgb0B`, a ROM checked on hardware; gb-c is on the hardware's side.
+  `apu-noise` is held to its first difference on each model, and built
+  without that clock it shows none in 700 frames.
+- **The CGB-0's `PCM12` mask in double speed** (`Core/apu.c:583-597`,
+  "instance specific and non-deterministic") is not modelled, nor is the
+  mask of which it is a case, left out in step 17. No registered test
+  reads it.
+
+H9 differs from SameBoy on the B as well, behind its switch. Its ROM
+does not say what stops CH3 when the length is enabled after the counter
+has emptied: the next length step does, as in vibeEmu, since otherwise
+CH3 would play for ever (review of PR #312, B1).
+
+**For step 19:** SameBoy tints the borrowed border by model, indigo on
+the CGB-0 and red on the CGB-A (`Core/display.c:261-266`); the core has
+nothing of it.
+
+**Budgets after the step:** the CGB's registers 400 of 400; its state
+280 of 300; the APU 2,263 of 2,500; the DMA 577 of 600. The save
+state gains no field: the model's byte tells the three apart.
+
 ## Before step 18: what the CGB-0, A and B are, read again
+
+Settled by the maintainer on 2026-12-23 ("Step 18 as built", above); kept
+as it was read.
 
 Read on 2026-12-21 for the maintainer, who asked that these points be
 written down so step 18 does not miss them. SameBoy at `ea667ad`, the
@@ -3494,7 +3604,8 @@ settling these points with the maintainer, one at a time:
    (`apu.rs:3442`) and an `NR43` bit on the B (`apu.rs:3265`). Its
    comments cite SameSuite and AGE, not a hardware mechanism; they are
    not candidates unless a registered test needs them, and then they go
-   through D18.
+   through D18. (Step 18: SameSuite's
+   `channel_3_extra_length_clocking-cgbB` needs the second.)
 5. **`NR44` and the extra length clock** (topic 6, above): SameBoy has no
    case on `NR44`, though SameSuite has
    `channel_4_extra_length_clocking-cgb0B`, which fails on all six of
@@ -3592,6 +3703,11 @@ models" above and the gate's line in `docs/ROADMAP.md`.
 | 2026-12-22 | AGE's five `cgbBC` ROMs of the "odd mode" and `spsw-ch2-lc-delay-cgbBCE` are `EXPECT fail` on the CGB-C, each pinned to SameBoy's C with no divergence (maintainer; step 17) |
 | 2026-12-22 | H6, the `NRx4` step back, covers the CGB-C too, with SameBoy's condition of an odd countdown, behind `GB_HACKS` (maintainer; step 17) |
 | 2026-12-22 | `SCY` written in double speed lands a dot before its M-cycle, with `SCX`, on the CGB-C's family, as 15 of Gambatte's `cgb04c` pictures show; the CGB-D and E stay as SameBoy, which lands it as the M-cycle starts (maintainer; step 17) |
+| 2026-12-23 | The CGB-0 takes its own OAM DMA collision, as SameBoy's: the byte copied becomes the CPU's value (maintainer; step 18) |
+| 2026-12-23 | The CGB-A is a model of its own, as SameBoy's, no longer a name for the CGB-B (maintainer; step 18, changes D3) |
+| 2026-12-23 | The CGB-0's `PCM12` mask in double speed stays out, a difference of kind (b) (maintainer; step 18) |
+| 2026-12-23 | The CGB-B's late stop of channel 3 enters behind `GB_HACKS` as H9: SameSuite's `channel_3_extra_length_clocking-cgbB` fails without it (maintainer; step 18, D18) |
+| 2026-12-23 | The extra length clock of the CGB-B, A and 0 reaches `NR44`, as SameSuite's `channel_4_extra_length_clocking-cgb0B` shows, where SameBoy leaves it out; a difference of kind (b) (maintainer; step 18) |
 
 ## Evidence
 

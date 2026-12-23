@@ -30,6 +30,7 @@ static int has_port(const gb_core_t *gb)
     case GB_MODEL_CGB_D:
     case GB_MODEL_CGB_C:
     case GB_MODEL_CGB_B:
+    case GB_MODEL_CGB_A:
     case GB_MODEL_CGB_0:
         return 1;
     default:
