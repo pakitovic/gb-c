@@ -73,9 +73,9 @@ int main(int argc, char **argv)
     if (argc < 3 || argc > 4 || model == RT_MODEL_NONE
         || gbsc_make_sgb_rom(rom, argv[2]) != 0 || spare == NULL
         || core == NULL) {
-        fputs(
-            "usage: sameboy-border BOOT_ROM NAME [MODEL] (an SGB ROM of sgb_rom.h)\n",
-            stderr);
+        fputs("usage: sameboy-border BOOT_ROM NAME [MODEL] "
+              "(an SGB ROM of sgb_rom.h)\n",
+              stderr);
         free(spare);
         free(core);
         return 2;
