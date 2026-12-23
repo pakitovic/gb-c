@@ -39,6 +39,8 @@ struct gbsc_gbc {
     gbsc_audio_log *audio; /* set_audio(): where the changes go */
     gb_audio_t *pcm;       /* set_pcm(): the output module fed */
     gb_pixel pixels[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
+    /* The last picture, which a repeated frame shows again. */
+    gb_pixel shown[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
     int icd; /* an SGB model: the picture is the ICD's */
     unsigned icd_x, icd_y;
     uint8_t icd_pixels[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
@@ -131,8 +133,13 @@ static void on_vblank(void *user)
 {
     gbsc_gbc *g = user;
 
-    if (!g->icd)
+    if (!g->icd) {
         g->frame_ended = 1;
+        if (gb_frame_repeated(g->gb))
+            memcpy(g->pixels, g->shown, sizeof g->pixels);
+        else
+            memcpy(g->shown, g->pixels, sizeof g->shown);
+    }
     g->vblank_seen = 1 + ((gb_peek(g->gb, 0xFF40u) & 0x80u) != 0u);
 }
 

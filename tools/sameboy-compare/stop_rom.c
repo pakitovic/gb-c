@@ -235,6 +235,52 @@ static void make_cgb_rom(uint8_t *rom, uint8_t mode)
     rom[0x0143u] = 0x80u; /* CGB mode */
 }
 
+/* --- lcd-repeat-cgb -------------------------------------------------------
+ *
+ * The same picture, with the LCD turned off and on once every two frames,
+ * after a VBlank: colour 0 of palette 0 takes a new value first, so a
+ * repeated picture is told from a new one and from a blank one, and a
+ * slide of 512 NOPs entered one further each time moves the pause one
+ * M-cycle at a time, 257 to 512 of them, across the point four lines into
+ * VBlank from which a CGB no longer keeps its picture (display.c:211-218,
+ * 2204-2212; docs/research/phase-15.md, step 21). */
+#define SLIDE 0x1000u
+
+static const uint8_t repeat_loop[] = {
+    0x0E, 0x02,             /* LD C,2 */
+    0xF0, 0x44, 0xFE, 0x8F, /* LDH A,(LY); CP 143 */
+    0x20, 0xFA,             /* JR NZ,-6 */
+    0xF0, 0x44, 0xFE, 0x90, /* LDH A,(LY); CP 144 */
+    0x20, 0xFA,             /* JR NZ,-6 */
+    0x0D, 0x20, 0xF1,       /* DEC C; JR NZ,-15: two VBlanks */
+    0x3E, 0x80, 0xE0, 0x68, /* LD A,$80; LDH (BCPS),A */
+    0x78, 0xE0, 0x69,       /* LD A,B; LDH (BCPD),A */
+    0x68, 0x26, 0x10,       /* LD L,B; LD H,$10 */
+    0x04, 0xE9,             /* INC B; JP HL: into the slide */
+};
+
+static const uint8_t repeat_end[] = {
+    0xAF, 0xE0, 0x40,       /* XOR A; LDH (LCDC),A: off */
+    0x3E, 0x93, 0xE0, 0x40, /* LD A,$93; LDH (LCDC),A: on */
+};
+
+static void make_repeat_rom(uint8_t *rom)
+{
+    size_t at = emit(rom, 0x0150u, cgb_setup, sizeof cgb_setup);
+    size_t loop;
+
+    rom[at++] = 0x06; /* LD B,0 */
+    rom[at++] = 0x00;
+    loop = at;
+    emit(rom, at, repeat_loop, sizeof repeat_loop);
+    at = emit(rom, SLIDE + 512u, repeat_end, sizeof repeat_end);
+    rom[at++] = 0xC3; /* JP loop */
+    rom[at++] = (uint8_t)(loop & 0xFFu);
+    rom[at] = (uint8_t)(loop >> 8);
+    emit(rom, 0x0200u, cgb_clear, sizeof cgb_clear);
+    rom[0x0143u] = 0x80u; /* CGB mode */
+}
+
 /* clang-format on */
 
 int gbsc_make_stop_rom(uint8_t *rom, const char *name)
@@ -253,6 +299,13 @@ int gbsc_make_stop_rom(uint8_t *rom, const char *name)
             gbsc_rom_finish(rom, "GB-C STOP CGB");
             return 0;
         }
+    }
+    if (strcmp(name, "lcd-repeat-cgb") == 0) {
+        memset(rom, 0x00, GBSC_ROM_SIZE);
+        memcpy(rom + 0x0100u, entry, sizeof entry);
+        make_repeat_rom(rom);
+        gbsc_rom_finish(rom, "GB-C LCD CGB");
+        return 0;
     }
     if (strcmp(name, "stop-wake") != 0 && strcmp(name, "stop-halt-dma") != 0
         && strcmp(name, "stop-frames") != 0)

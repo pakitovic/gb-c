@@ -89,13 +89,17 @@ static void on_vblank(void *user)
     gbf_loop *l = user;
     unsigned next = 3u - l->drawing - l->complete;
 
-    if (l->frames_seen < 2u)
-        l->frames_seen++;
-    l->complete = l->drawing;
-    l->drawing = next;
     l->frame_ended = 1;
-    clear_frame(l->frames[next]);
-    gb_set_framebuffer(l->gb, l->frames[next]);
+    /* A CGB that repeats its picture: the last frame stays the complete
+     * one, and the one before it the one it blends with. */
+    if (!gb_frame_repeated(l->gb)) {
+        if (l->frames_seen < 2u)
+            l->frames_seen++;
+        l->complete = l->drawing;
+        l->drawing = next;
+        clear_frame(l->frames[next]);
+        gb_set_framebuffer(l->gb, l->frames[next]);
+    }
     /* An SGB's frame is handed over with the library's picture. */
     if (l->host.frame != NULL && !is_sgb(l))
         l->host.frame(l->host.user, l->frames[l->complete]);

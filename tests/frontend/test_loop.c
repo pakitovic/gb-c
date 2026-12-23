@@ -782,6 +782,36 @@ static void test_pictures_follow_the_frames(gbt_ctx *t)
     fixture_free(&f);
 }
 
+/* A CGB whose LCD goes off and on in VBlank repeats its picture
+ * (gb_frame_repeated()): the loop goes on showing the last one, and the
+ * one before it stays the one it blends with, for one frame. */
+static void test_a_repeated_frame_keeps_the_picture(gbt_ctx *t)
+{
+    const gb_pixel *shown, *before;
+    unsigned frames;
+    fixture f;
+
+    if (!GBT_CHECK(t, fixture_new_model(&f, 0, GB_MODEL_CGB_E))) {
+        fixture_free(&f);
+        return;
+    }
+    (void)gbf_loop_frame(f.loop);
+    (void)gbf_loop_frame(f.loop);
+    shown = gbf_loop_picture(f.loop);
+    before = gbf_loop_previous_picture(f.loop);
+    frames = f.host.frames;
+    gb_bus_write(f.loop->gb, 0xFF40u, 0x11u);
+    gb_bus_write(f.loop->gb, 0xFF40u, 0x91u);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.host.frames == frames + 1u);
+    GBT_CHECK(t, gbf_loop_picture(f.loop) == shown);
+    GBT_CHECK(t, gbf_loop_previous_picture(f.loop) == before);
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, gbf_loop_picture(f.loop) != shown);
+    GBT_CHECK(t, gbf_loop_previous_picture(f.loop) == shown);
+    fixture_free(&f);
+}
+
 /* A state from a file (docs/research/phase-11.md, D6, D19): the core's
  * own state, loaded with gb_load_state(), brings back its clock, and the
  * loop takes the mixer values and the motor line from the core by
@@ -2202,6 +2232,8 @@ int main(void)
         {"rumble reports each frame's share",
          test_rumble_reports_each_frames_share},
         {"pictures follow the frames", test_pictures_follow_the_frames},
+        {"a repeated frame keeps the picture",
+         test_a_repeated_frame_keeps_the_picture},
         {"a failed load leaves the loop as it was",
          test_a_failed_load_leaves_the_loop_as_it_was},
         {"loading a ROM empties the rewind buffer",

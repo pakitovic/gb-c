@@ -706,7 +706,8 @@ static void on_vblank(void *user)
     run *r = user;
 
     r->frame_ended = 1;
-    gb_set_framebuffer(r->gb, rt_frames_vblank(&r->frames));
+    if (!gb_frame_repeated(r->gb)) /* a repeat keeps the last one complete */
+        gb_set_framebuffer(r->gb, rt_frames_vblank(&r->frames));
     if (r->hashing && !r->sgb_picture) /* an SGB's: sgb_frame() */
         rt_hashes_frame(&r->hashes, rt_frames_complete(&r->frames),
                         (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT);

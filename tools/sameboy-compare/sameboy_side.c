@@ -58,6 +58,7 @@ const char gbsc_sameboy_commit[] = GBSC_SAMEBOY_COMMIT;
 struct gbsc_sameboy {
     GB_gameboy_t gb;
     uint32_t pixels[256 * 224]; /* SameBoy writes pixels unconditionally */
+    uint32_t shown[160 * 144];  /* a CGB's last picture, for a repeat */
     uint64_t ticks;             /* sum of GB_run results, 8 MHz units */
     uint64_t budget;
     uint64_t index;     /* entries recorded so far */
@@ -113,9 +114,14 @@ static void on_vblank(GB_gameboy_t *gb, GB_vblank_type_t type)
 {
     gbsc_sameboy *s = GB_get_user_data(gb);
 
-    (void)type;
     if (!s->icd)
         s->frames++;
+    /* A repeated frame shows the last picture again: SameBoy's frontends
+     * keep it on screen (SDL/main.c:759). */
+    if (GB_is_cgb(gb) && type == GB_VBLANK_TYPE_REPEAT)
+        memcpy(s->pixels, s->shown, sizeof s->shown);
+    else if (GB_is_cgb(gb))
+        memcpy(s->shown, s->pixels, sizeof s->shown);
     s->vblank_seen =
         1 + ((gb->io_registers[GB_IO_LCDC] & GB_LCDC_ENABLE) != 0u);
 }

@@ -351,8 +351,13 @@ static const field cgb_apu_fields[] = {
 /* Step 12's: the speed and a switch under way (cgb.h), the pause low
  * byte first. */
 static const field cgb_speed_fields[] = {
-    {"double_speed", 1u, 1u}, {"switch_in", 1u, 1u}, {"freeze", 1u, 1u},
-    {"pause", 1u, 3u},        {"lcd_phase", 1u, 1u},
+    {"double_speed", 1u, 1u},
+    {"switch_in", 1u, 1u},
+    {"freeze", 1u, 1u},
+    {"pause", 1u, 3u},
+    {"lcd_phase", 1u, 1u},
+    /* Step 21's: the clocks since a line of VBlank started, in the PPU. */
+    {"vblank_line", 1u, 3u},
 };
 
 static int is_cgb(gb_model m)
@@ -1341,7 +1346,7 @@ static void test_cgb_state(gbt_ctx *t)
     GBT_CHECK(t, size
                      == gb_state_size(dmg->gb) + GBT_COUNT(cgb_fields) + 2u
                             + 0x2000u + 0x6000u + 128u + 13u + 8u + 4u + 4u + 1u
-                            + 3u + 5u + 4u + 7u + 3u);
+                            + 3u + 5u + 4u + 7u + 3u + 3u);
 
     steps(cgb, 2000u);
     cgb->gb->cgb.svbk = 0xFBu;

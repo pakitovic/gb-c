@@ -877,6 +877,91 @@ static void test_cgb_c_line(gbt_ctx *t)
     }
 }
 
+/* Turns the LCD off and on again `dots_later` dots after dot 5 of line
+ * `line`, and runs to the end of the frame the panel does not show.
+ * Returns whether it repeats the picture before. */
+static int repeats_after(bench *b, unsigned line, unsigned dots_later)
+{
+    run_to(b, line, 5u);
+    dots(b, dots_later);
+    wr(b, LCDC, 0x11u);
+    wr(b, LCDC, 0x91u);
+    run_to(b, 144u, 5u);
+    return gb_frame_repeated(b->gb);
+}
+
+/* A CGB keeps its picture through the frame after the LCD turns on if the
+ * LCD went off and on in VBlank: that frame's VBlank comes within 144
+ * lines and 1,820 clocks of the last start of a line from 144 to 152
+ * (display.c:211-218, 2204-2212). A DMG goes blank whenever it is. */
+static void test_repeated_frame(gbt_ctx *t)
+{
+    unsigned m, d, last = 0u;
+
+    for (m = 0; m < 2u; m++) {
+        bench *b = bench_new(m);
+        int cgb = gb_is_cgb(b->gb);
+
+        wr(b, LCDC, 0x91u);
+        run_to(b, 144u, 5u);
+        GBT_CHECK(t, !gb_frame_repeated(b->gb)); /* off for long */
+        run_to(b, 144u, 5u);
+        GBT_CHECK(t, !gb_frame_repeated(b->gb)); /* an ordinary frame */
+        GBT_CHECK(t, repeats_after(b, 144u, 0u) == cgb);
+        GBT_CHECK(t, b->screen[0] != (gb_pixel)0u); /* blank all the same */
+        GBT_CHECK(t, repeats_after(b, 150u, 0u) == cgb);
+        GBT_CHECK(t, repeats_after(b, 152u, 0u) == cgb);
+        GBT_CHECK(t, repeats_after(b, 152u, 3u * 456u) == cgb);
+        GBT_CHECK(t, !repeats_after(b, 100u, 0u)); /* not in VBlank */
+        run_to(b, 144u, 5u);
+        GBT_CHECK(t, !gb_frame_repeated(b->gb));
+        bench_free(b);
+    }
+    /* Four lines after line 152's dot 5 the LCD still comes back in time,
+     * and a clock later than 1,821 it does not: the first line is some
+     * dots shorter, so this is a little over the 1,820. */
+    for (d = 1700u; d < 1900u; d++) {
+        bench *b = bench_new(0u);
+
+        wr(b, LCDC, 0x91u);
+        run_to(b, 144u, 5u);
+        run_to(b, 144u, 5u);
+        if (repeats_after(b, 152u, d)) {
+            GBT_CHECK(t, last == 0u || last == d - 1u);
+            last = d;
+        }
+        bench_free(b);
+    }
+    GBT_CHECK(t, last == 1821u);
+}
+
+/* The count crosses a state saved between the VBlank and the LCD's
+ * return, and a frame's answer does not outlive a load. */
+static void test_repeated_frame_state(gbt_ctx *t)
+{
+    bench *b = bench_new(0u), *c = bench_new(0u);
+    size_t size = gb_state_size(b->gb);
+    uint8_t *state = malloc(size);
+
+    if (state == NULL)
+        abort();
+    wr(b, LCDC, 0x91u);
+    run_to(b, 144u, 5u);
+    run_to(b, 152u, 5u);
+    dots(b, 200u);
+    GBT_CHECK(t, gb_save_state(b->gb, state, size) == GB_OK);
+    GBT_CHECK(t, gb_load_state(c->gb, state, size) == GB_OK);
+    wr(c, LCDC, 0x11u);
+    wr(c, LCDC, 0x91u);
+    run_to(c, 144u, 5u);
+    GBT_CHECK(t, gb_frame_repeated(c->gb));
+    GBT_CHECK(t, gb_load_state(c->gb, state, size) == GB_OK);
+    GBT_CHECK(t, !gb_frame_repeated(c->gb));
+    free(state);
+    bench_free(b);
+    bench_free(c);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -902,6 +987,8 @@ int main(void)
         {"stat_write_as_the_scan_starts", test_stat_write_as_the_scan_starts},
         {"stat_write_keeps_the_line_up", test_stat_write_keeps_the_line_up},
         {"cgb_c_line", test_cgb_c_line},
+        {"repeated_frame", test_repeated_frame},
+        {"repeated_frame_state", test_repeated_frame_state},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

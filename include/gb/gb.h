@@ -188,7 +188,8 @@ typedef struct gb_callbacks {
      * SameBoy's GB_set_vblank_callback, and called when SameBoy calls it:
      * at VBlank, and, with the LCD off, once per frame's clocks with a
      * blank frame. The first frame after the LCD is turned on is blank
-     * too, because the LCD does not show it. On an SGB model the frame is
+     * too, because the LCD does not show it, unless a CGB repeats its last
+     * picture (gb_frame_repeated()). On an SGB model the frame is
      * its host's: it ends as the 144th visible line since the vertical
      * reset does, before that line's icd_hreset, wherever LY is, no frame
      * is blanked, and one turned off and on in VBlank skips a frame
@@ -425,6 +426,15 @@ void gb_set_joypad(gb_core_t *gb, uint8_t pressed);
  * and an SGB model hands no ICD pixels over, which it reads from this
  * buffer. */
 void gb_set_framebuffer(gb_core_t *gb, gb_pixel *pixels);
+
+/* Whether the frame that just ended repeats the one before: a CGB whose
+ * LCD was turned off and on right after a VBlank keeps its picture for the
+ * frame it does not show, where the other models and a longer pause go
+ * blank. The framebuffer is blank then: the frontend goes on showing the
+ * last picture and may lend the same buffer again (SameBoy's
+ * GB_VBLANK_TYPE_REPEAT). Asked in the vblank callback, or after
+ * gb_run_frame(). */
+int gb_frame_repeated(const gb_core_t *gb);
 
 /* Debug layer switches (docs/research/debug-layers.md; phase-9.md, D16).
  * A set bit hides that layer from the picture: a hidden background or

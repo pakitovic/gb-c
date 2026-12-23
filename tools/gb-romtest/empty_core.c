@@ -215,6 +215,12 @@ uint8_t gb_mixer_value(const gb_core_t *gb, gb_audio_what what)
     return 0u;
 }
 
+int gb_frame_repeated(const gb_core_t *gb)
+{
+    (void)gb;
+    return 0;
+}
+
 int gb_motor_line(const gb_core_t *gb)
 {
     (void)gb;
