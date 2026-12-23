@@ -2739,10 +2739,10 @@ hardware: for the closing.
 
 **docboy.** `double_speed/ppu` is registered whole, 353 ROMs, all
 passing; SameBoy fails one of them,
-`single_speed_ppu_s3_px_round2`. The single-speed `ppu` family stays
-unregistered: 285 of 323 pass, and 37 of the 38 that fail are
-`ly_bug_*`, of which SameBoy fails 36; when it is registered is an
-open question for the maintainer.
+`single_speed_ppu_s3_px_round2`. The single-speed `ppu` family is
+registered in step 21, by the maintainer's decision (2026-12-22): 285 of
+322 pass, and the 37 that fail are `ly_bug_*`, on SameBoy too ("Step 21,
+before the review").
 
 **Differences from SameBoy.** Kind (a): `half_dot` for the signed
 balance; the batched line (above). Kind (b): `ds-objects-lcdc4`'s byte
@@ -3946,6 +3946,71 @@ tenth over the bar. The last two rows are for phase 17, whose adapter
 joins four cores.
 
 **Differences from SameBoy.** None new.
+
+## Step 21, before the review: docboy's last families
+
+**What was missing.** The single-speed `ppu` family was left for the
+closing (maintainer's decision, 2026-12-22). Going through docboy's
+directories showed that ten small ones had been left out of every step
+without a note: `banks`, `boot`, `ir`, `memory`, `mode`, `oam_bug`,
+`stat_write_bug`, `undocumented` and the `interactive` ones of
+`double_speed`, `hdma` and `timers`. All are registered now, 521 ROMs
+more on the CGB-E, so every ROM that docboy's `cgb.json` enables and
+judges by `$FFF0` is in a list, but for `mbc/mbc7` (17), phase 21's.
+Seven of the `ppu` ones are in its repository and not in that file. Each
+was also traced against SameBoy's CGB-E, from `$0000` through the boot ROM for
+2,500,000 instructions and from the handoff for 1,500,000.
+
+| Family | ROMs | Fail | Against SameBoy |
+|---|---|---|---|
+| `ppu` | 322 | 37 | no divergence |
+| `boot`, from the boot ROM | 68 | 3 | no divergence |
+| `memory` | 33 | 13 | no divergence |
+| `ir` | 1 | 1 | no divergence |
+| `banks`, `mode`, `oam_bug`, `stat_write_bug`, `undocumented` | 18 | 0 | no divergence |
+| `double_speed/interactive`, no button | 62 | 11 | no divergence |
+| `double_speed`, `hdma` and `timers/interactive`, with docboy's buttons | 18 | 0 | no divergence |
+
+So every failure is SameBoy's CGB-E's too, and `EXPECT fail` (D20). Read
+one by one:
+
+- **`ly_bug_*_round1` (37).** `LY` read on the dot it changes. docboy
+  answers with a third value, neither line, from a table its author
+  measured (`ppu.cpp`, `generate_ly_update_table`), in CGB mode alone.
+  docboy names no mechanism and SameBoy does not model it, so gb-c leaves
+  it out (D18).
+- **`not_usable_*` (13), `rp_write_read`, `boot_regs_cgb`.** docboy's
+  console has RAM at `$FEA0`-`$FEFF` and reads `RP` bit 4 as 1. SameBoy's
+  CGB-E has neither and its CGB-D has both. On gb-c's CGB-D the 15 pass,
+  and they are registered there as well. docboy calls its console a
+  CGB-E; on these two points it answers as SameBoy's D, a disagreement of
+  the oracles that no ROM settles.
+- **`boot_hram`, `boot_regs_serial`.** They expect at `$FFFE` a byte of
+  the stack, and `SC` `$7C` where the CGB-E gives `$7E`, that
+  `cgbE_boot.bin` does not leave on gb-c nor on SameBoy; they fail on the
+  CGB-C and D too.
+- **`double_speed/interactive` (11).** A `STOP` with `KEY1` armed and an
+  interrupt pending: `DIV`, `LY` or the serial interrupt one count off.
+
+With no boot ROM 29 more of `boot_div_*` fail, the ones with a Nintendo
+licensee: the time of the search of titles, which the handoff leaves out
+(step 5, Q2). They run from the boot ROM, where the time is real.
+
+**The pictures.** docboy judges 118 more ROMs by a picture, outside the
+gate's `$FFF0`, and they stay unregistered. 112 of them were compared with
+SameBoy's CGB-E on 420 frames: 103 show no difference and 8
+(`change_{bg,win}_tile_data_glitch_*`) the `LCDC.4` byte already decided
+(step 13). The ninth was a fault of gb-c's.
+
+**The fault: a black frame in `STOP`.** `stop_during_pixel_transfer_alt`
+sets `LCDC.7` and stops at once. The LCD does not show the first frame
+after it is turned on, and gb-c filled it with shade 0, what a stopped
+DMG shows, which as a CGB colour is black. SameBoy asks whether the console is
+stopped only for a DMG (`display.c`, `is_ppu_stopped`, whose test begins
+with `!GB_is_cgb`), so a CGB's hidden frame is white, stopped or not.
+`end_frame()` now does the same. `test_cgb_stop.c`, `first_frame_is_white`,
+and the comparison `sameboy_frames_stop_during_pixel_transfer_alt` were
+red before.
 
 ## The notes' topics, one by one
 

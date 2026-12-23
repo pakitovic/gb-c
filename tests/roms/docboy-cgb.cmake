@@ -41,25 +41,41 @@ gb_rom_source(docboy-cgb
     ${gb_docboy_cgb_dir}/apu/ch2
     ${gb_docboy_cgb_dir}/apu/ch3
     ${gb_docboy_cgb_dir}/apu/ch4
+    ${gb_docboy_cgb_dir}/banks
+    ${gb_docboy_cgb_dir}/boot
     ${gb_docboy_cgb_dir}/dma
     ${gb_docboy_cgb_dir}/double_speed/apu
     ${gb_docboy_cgb_dir}/double_speed/core
     ${gb_docboy_cgb_dir}/double_speed/dma
     ${gb_docboy_cgb_dir}/double_speed/hdma
+    ${gb_docboy_cgb_dir}/double_speed/interactive
     ${gb_docboy_cgb_dir}/double_speed/interrupts
     ${gb_docboy_cgb_dir}/double_speed/ppu
     ${gb_docboy_cgb_dir}/double_speed/serial
     ${gb_docboy_cgb_dir}/double_speed/timers
     ${gb_docboy_cgb_dir}/hdma
     ${gb_docboy_cgb_dir}/interrupts
-    ${gb_docboy_cgb_dir}/serial)
+    ${gb_docboy_cgb_dir}/ir
+    ${gb_docboy_cgb_dir}/memory
+    ${gb_docboy_cgb_dir}/mode
+    ${gb_docboy_cgb_dir}/oam_bug
+    ${gb_docboy_cgb_dir}/ppu
+    ${gb_docboy_cgb_dir}/serial
+    ${gb_docboy_cgb_dir}/stat_write_bug
+    ${gb_docboy_cgb_dir}/timers/interactive
+    ${gb_docboy_cgb_dir}/undocumented)
 
 # gb_docboy_cgb_family(<directory> <labels> <ROM name>...): the ROMs of
 # one family, each named docboy-cgb-<ROM name>. A ROM named in
-# gb_docboy_cgb_fail or gb_docboy_cgb_timeout is registered with that
-# verdict expected: a failure SameBoy's CGB-E shares, read in the dossier
-# (D20). One named in gb_docboy_cgb_hack_passes passes only with
-# GB_HACKS, and one in gb_docboy_cgb_hack_fails only without.
+# gb_docboy_cgb_fail is registered with that verdict expected: a failure
+# SameBoy's CGB-E shares, read in the dossier (D20). One named in
+# gb_docboy_cgb_hack_passes passes only with GB_HACKS, and one in
+# gb_docboy_cgb_hack_fails only without.
+# gb_docboy_cgb_run, if set, adds keywords to every ROM of the family (its
+# boot ROM, an input script), and gb_docboy_cgb_model runs it on a model
+# other than the CGB-E, as docboy-cgb-<ROM name>@<model>.
+set(gb_docboy_cgb_model cgb-e)
+set(gb_docboy_cgb_run)
 function(gb_docboy_cgb_family dir labels)
   foreach(rom IN LISTS ARGN)
     string(REPLACE "_" "-" name "${rom}")
@@ -67,8 +83,6 @@ function(gb_docboy_cgb_family dir labels)
     set(hack "")
     if(rom IN_LIST gb_docboy_cgb_fail)
       set(expect EXPECT fail)
-    elseif(rom IN_LIST gb_docboy_cgb_timeout)
-      set(expect EXPECT timeout)
     elseif(rom IN_LIST gb_docboy_cgb_hack_passes)
       set(hack needs-hack)
       if(NOT GB_HACKS)
@@ -80,14 +94,18 @@ function(gb_docboy_cgb_family dir labels)
         set(expect EXPECT fail)
       endif()
     endif()
+    if(NOT gb_docboy_cgb_model STREQUAL "cgb-e")
+      string(APPEND name "@${gb_docboy_cgb_model}")
+    endif()
     gb_rom_test(docboy-cgb-${name} PHASE 15 ${expect}
       SOURCE docboy-cgb
       ROM "${gb_docboy_cgb_dir}/${dir}/${rom}.gbc"
-      MODEL cgb-e
+      MODEL ${gb_docboy_cgb_model}
+      ${gb_docboy_cgb_run}
       DETECTOR memory-byte STOP memory-result
       MEMORY ADDRESS 0xFFF0 PASS 0x01 FAIL 0x02
       BUDGET_FRAMES 1424
-      LABELS ${labels} ${hack} model-cgb-e)
+      LABELS ${labels} ${hack} model-${gb_docboy_cgb_model})
   endforeach()
 endfunction()
 
@@ -375,18 +393,17 @@ gb_docboy_cgb_family(dma gate
   dma_timing_round1
   dma_timing_round2)
 
-# --- hdma (641), step 10 ------------------------------------------------------
+# --- hdma (640), step 10 ------------------------------------------------------
 # The VRAM DMA in single speed, the general transfer and the HBlank one
-# (D17, step 10; M10). 576 pass. The 65 below do not, and on each of them
+# (D17, step 10; M10). 576 pass. The 64 below do not, and on each of them
 # gb-c's trace is SameBoy's CGB-E's, instruction by instruction, from
 # $0000 through the boot ROM to the ROM's end (tools/sameboy-compare
 # compare; docs/research/phase-15.md, "Step 10 as built", which reads
 # them family by family): SameBoy's model of what a transfer reads from a
 # source that is not ROM or RAM, of HDMA5 read while a block runs and of
 # a transfer beside an OAM DMA, kept as it is (D20).
-# gdma_stop_remaining_length never writes its result on either: it waits
-# in STOP for a button, and docboy keeps the same file under
-# hdma/interactive/, with the ROMs a person has to drive.
+# gdma_stop_remaining_length waits in STOP for a button, and is run with
+# docboy's input script from hdma/interactive, the same file, below.
 # 69 of the 576 pass where SameBoy's CGB-E fails: a transfer's byte
 # written while the PPU holds the VRAM bus in mode 3 is lost
 # (src/core/dma.c, ppu_has_bus; maintainer's decision, 2026-12-19).
@@ -455,7 +472,6 @@ set(gb_docboy_cgb_fail
   hdma_tima_timing_trigger_phase2_12_nops_scx5
   hdma_tima_timing_trigger_phase3_11_nops_scx1
   hdma_tima_timing_trigger_phase3_12_nops_scx5)
-set(gb_docboy_cgb_timeout gdma_stop_remaining_length)
 gb_docboy_cgb_family(hdma gate
   gdma_basic_transfer
   gdma_dest_bits
@@ -616,7 +632,6 @@ gb_docboy_cgb_family(hdma gate
   gdma_source_wram_dma_source_ram_c110_8000
   gdma_source_wram_dma_source_ram_c120_8000
   gdma_source_wram_dma_source_ram_d000_8000
-  gdma_stop_remaining_length
   gdma_tima_timing_round1
   gdma_tima_timing_round2
   gdma_transfer_length
@@ -6147,3 +6162,662 @@ gb_docboy_cgb_family(double_speed/serial gate
   double_speed_serial_high_speed_round2
   double_speed_serial_speed_round1
   double_speed_serial_speed_round2)
+
+# --- ppu (322), step 21 -------------------------------------------------------
+# LY, LYC, STAT's modes and the locks in single speed (M7), registered at
+# the closing (maintainer's decision, 2026-12-22; phase-15.md, "Step 21 as
+# built"). 285 pass. The 37 below read LY on the dot it changes, where
+# docboy's console gives neither the old line nor the new one but a third
+# value (docboy, ppu.cpp, generate_ly_update_table: a table its author
+# measured, with no mechanism named); SameBoy models none of it, and
+# gb-c's trace is SameBoy's CGB-E's on each, from $0000 and from $0100.
+set(gb_docboy_cgb_fail
+  ly_bug_11_round1
+  ly_bug_129_round1
+  ly_bug_131_round1
+  ly_bug_133_round1
+  ly_bug_135_round1
+  ly_bug_137_round1
+  ly_bug_139_round1
+  ly_bug_13_round1
+  ly_bug_141_round1
+  ly_bug_143_round1
+  ly_bug_144_round1
+  ly_bug_145_round1
+  ly_bug_146_round1
+  ly_bug_147_round1
+  ly_bug_148_round1
+  ly_bug_149_round1
+  ly_bug_150_round1
+  ly_bug_151_round1
+  ly_bug_152_round1
+  ly_bug_15_round1
+  ly_bug_17_round1
+  ly_bug_19_round1
+  ly_bug_1_round1
+  ly_bug_21_round1
+  ly_bug_23_round1
+  ly_bug_25_round1
+  ly_bug_27_round1
+  ly_bug_29_round1
+  ly_bug_31_round1
+  ly_bug_3_round1
+  ly_bug_5_round1
+  ly_bug_7_round1
+  ly_bug_9_round1
+  ly_bug_d3_round1
+  ly_bug_s2_round1
+  ly_bug_s2b_round1
+  ly_bug_s4_round1)
+gb_docboy_cgb_family(ppu gate
+  bcpd_write_read
+  bcps_increment
+  bcps_increment_overflow
+  boot_hblank_timing_scx0_round1
+  boot_hblank_timing_scx0_round2
+  boot_hblank_timing_scx1_round1
+  boot_hblank_timing_scx1_round2
+  boot_hblank_timing_scx2_round1
+  boot_hblank_timing_scx2_round2
+  boot_hblank_timing_scx3_round1
+  boot_hblank_timing_scx3_round2
+  hblank_if_timing_scx0_round1
+  hblank_if_timing_scx0_round2
+  hblank_if_timing_scx1_round1
+  hblank_if_timing_scx1_round2
+  hblank_if_timing_scx2_round1
+  hblank_if_timing_scx2_round2
+  hblank_if_timing_scx3_round1
+  hblank_if_timing_scx3_round2
+  hblank_stat_interrupt_ly143
+  hblank_stat_interrupt_ly144
+  hblank_stat_interrupt_ly152
+  hblank_stat_interrupt_ly153
+  hblank_stat_interrupt_ly154
+  hblank_stat_interrupt_ly155
+  hblank_timing_scx0_round1
+  hblank_timing_scx0_round2
+  hblank_timing_scx1_round1
+  hblank_timing_scx1_round2
+  hblank_timing_scx2_round1
+  hblank_timing_scx2_round2
+  hblank_timing_scx3_round1
+  hblank_timing_scx3_round2
+  hblank_to_oam_clear_last_stat_irq_mode0
+  ly0_stat_hblank_interrupt
+  ly_143_ly_timing_round1
+  ly_143_ly_timing_round2
+  ly_152_lyc_eq_ly_lyc152_timing_round1
+  ly_152_lyc_eq_ly_lyc152_timing_round2
+  ly_152_lyc_eq_ly_lyc152_timing_round3
+  ly_152_lyc_eq_ly_lyc152_timing_round4
+  ly_152_lyc_eq_ly_lyc152_timing_round5
+  ly_152_lyc_eq_ly_lyc152_timing_round6
+  ly_152_lyc_eq_ly_lyc152_timing_round7
+  ly_153_lyc_eq_ly_lyc0_timing_round1
+  ly_153_lyc_eq_ly_lyc0_timing_round2
+  ly_153_lyc_eq_ly_lyc0_timing_round3
+  ly_153_lyc_eq_ly_lyc0_timing_round4
+  ly_153_lyc_eq_ly_lyc0_timing_round5
+  ly_153_lyc_eq_ly_lyc0_timing_round6
+  ly_153_lyc_eq_ly_lyc0_timing_round7
+  ly_153_lyc_eq_ly_lyc153_timing_round1
+  ly_153_lyc_eq_ly_lyc153_timing_round2
+  ly_153_lyc_eq_ly_lyc153_timing_round3
+  ly_153_lyc_eq_ly_lyc153_timing_round4
+  ly_153_lyc_eq_ly_lyc153_timing_round5
+  ly_153_timing_round1
+  ly_153_timing_round2
+  ly_153_timing_round3
+  ly_153_timing_round4
+  ly_bug_0_round0
+  ly_bug_0_round1
+  ly_bug_0_round2
+  ly_bug_10_round0
+  ly_bug_10_round1
+  ly_bug_10_round2
+  ly_bug_11_round0
+  ly_bug_11_round1
+  ly_bug_11_round2
+  ly_bug_128_round0
+  ly_bug_128_round1
+  ly_bug_128_round2
+  ly_bug_129_round0
+  ly_bug_129_round1
+  ly_bug_129_round2
+  ly_bug_12_round0
+  ly_bug_12_round1
+  ly_bug_12_round2
+  ly_bug_130_round0
+  ly_bug_130_round1
+  ly_bug_130_round2
+  ly_bug_131_round0
+  ly_bug_131_round1
+  ly_bug_131_round2
+  ly_bug_132_round0
+  ly_bug_132_round1
+  ly_bug_132_round2
+  ly_bug_133_round0
+  ly_bug_133_round1
+  ly_bug_133_round2
+  ly_bug_134_round0
+  ly_bug_134_round1
+  ly_bug_134_round2
+  ly_bug_135_round0
+  ly_bug_135_round1
+  ly_bug_135_round2
+  ly_bug_136_round0
+  ly_bug_136_round1
+  ly_bug_136_round2
+  ly_bug_137_round0
+  ly_bug_137_round1
+  ly_bug_137_round2
+  ly_bug_138_round0
+  ly_bug_138_round1
+  ly_bug_138_round2
+  ly_bug_139_round0
+  ly_bug_139_round1
+  ly_bug_139_round2
+  ly_bug_13_round0
+  ly_bug_13_round1
+  ly_bug_13_round2
+  ly_bug_140_round0
+  ly_bug_140_round1
+  ly_bug_140_round2
+  ly_bug_141_round0
+  ly_bug_141_round1
+  ly_bug_141_round2
+  ly_bug_142_round0
+  ly_bug_142_round1
+  ly_bug_142_round2
+  ly_bug_143_round0
+  ly_bug_143_round1
+  ly_bug_143_round2
+  ly_bug_144_round0
+  ly_bug_144_round1
+  ly_bug_144_round2
+  ly_bug_145_round0
+  ly_bug_145_round1
+  ly_bug_145_round2
+  ly_bug_146_round0
+  ly_bug_146_round1
+  ly_bug_146_round2
+  ly_bug_147_round0
+  ly_bug_147_round1
+  ly_bug_147_round2
+  ly_bug_148_round0
+  ly_bug_148_round1
+  ly_bug_148_round2
+  ly_bug_149_round0
+  ly_bug_149_round1
+  ly_bug_149_round2
+  ly_bug_14_round0
+  ly_bug_14_round1
+  ly_bug_14_round2
+  ly_bug_150_round0
+  ly_bug_150_round1
+  ly_bug_150_round2
+  ly_bug_151_round0
+  ly_bug_151_round1
+  ly_bug_151_round2
+  ly_bug_152_round0
+  ly_bug_152_round1
+  ly_bug_152_round2
+  ly_bug_15_round0
+  ly_bug_15_round1
+  ly_bug_15_round2
+  ly_bug_16_round0
+  ly_bug_16_round1
+  ly_bug_16_round2
+  ly_bug_17_round0
+  ly_bug_17_round1
+  ly_bug_17_round2
+  ly_bug_18_round0
+  ly_bug_18_round1
+  ly_bug_18_round2
+  ly_bug_19_round0
+  ly_bug_19_round1
+  ly_bug_19_round2
+  ly_bug_1_round0
+  ly_bug_1_round1
+  ly_bug_1_round2
+  ly_bug_20_round0
+  ly_bug_20_round1
+  ly_bug_20_round2
+  ly_bug_21_round0
+  ly_bug_21_round1
+  ly_bug_21_round2
+  ly_bug_22_round0
+  ly_bug_22_round1
+  ly_bug_22_round2
+  ly_bug_23_round0
+  ly_bug_23_round1
+  ly_bug_23_round2
+  ly_bug_24_round0
+  ly_bug_24_round1
+  ly_bug_24_round2
+  ly_bug_25_round0
+  ly_bug_25_round1
+  ly_bug_25_round2
+  ly_bug_26_round0
+  ly_bug_26_round1
+  ly_bug_26_round2
+  ly_bug_27_round0
+  ly_bug_27_round1
+  ly_bug_27_round2
+  ly_bug_28_round0
+  ly_bug_28_round1
+  ly_bug_28_round2
+  ly_bug_29_round0
+  ly_bug_29_round1
+  ly_bug_29_round2
+  ly_bug_2_round0
+  ly_bug_2_round1
+  ly_bug_2_round2
+  ly_bug_30_round0
+  ly_bug_30_round1
+  ly_bug_30_round2
+  ly_bug_31_round0
+  ly_bug_31_round1
+  ly_bug_31_round2
+  ly_bug_3_round0
+  ly_bug_3_round1
+  ly_bug_3_round2
+  ly_bug_4_round0
+  ly_bug_4_round1
+  ly_bug_4_round2
+  ly_bug_5_round0
+  ly_bug_5_round1
+  ly_bug_5_round2
+  ly_bug_6_round0
+  ly_bug_6_round1
+  ly_bug_6_round2
+  ly_bug_7_round0
+  ly_bug_7_round1
+  ly_bug_7_round2
+  ly_bug_8_round0
+  ly_bug_8_round1
+  ly_bug_8_round2
+  ly_bug_9_round0
+  ly_bug_9_round1
+  ly_bug_9_round2
+  ly_bug_d1_round1
+  ly_bug_d1_round2
+  ly_bug_d2_round1
+  ly_bug_d2_round2
+  ly_bug_d2b_round1
+  ly_bug_d2b_round2
+  ly_bug_d3_round1
+  ly_bug_d3_round2
+  ly_bug_d4_round1
+  ly_bug_d4_round2
+  ly_bug_d5_round1
+  ly_bug_d5_round2
+  ly_bug_dx_round1
+  ly_bug_dx_round2
+  ly_bug_s0_round1
+  ly_bug_s0_round2
+  ly_bug_s1_round1
+  ly_bug_s1_round2
+  ly_bug_s1b_round1
+  ly_bug_s1b_round2
+  ly_bug_s2_round1
+  ly_bug_s2_round2
+  ly_bug_s2b_round1
+  ly_bug_s2b_round2
+  ly_bug_s3_round1
+  ly_bug_s3_round2
+  ly_bug_s3b_round1
+  ly_bug_s3b_round2
+  ly_bug_s4_round1
+  ly_bug_s4_round2
+  ly_bug_s4b_round1
+  ly_bug_s4b_round2
+  ly_bug_s5_round1
+  ly_bug_s5_round2
+  ly_bug_stat_lyc_eq_ly_interrupt
+  ly_bug_sx2_round1
+  ly_bug_sx2_round2
+  ly_bug_sx_round1
+  ly_bug_sx_round2
+  ly_timing_round0
+  ly_timing_round0_0
+  ly_timing_round1
+  lyc_eq_ly_disabled_glitch_ly0_lyc0_timing
+  lyc_eq_ly_disabled_glitch_ly0_lyc1_timing
+  lyc_eq_ly_disabled_glitch_ly0_lyc2_timing
+  lyc_eq_ly_disabled_glitch_ly1_lyc0_timing
+  lyc_eq_ly_disabled_glitch_ly1_lyc1_timing
+  lyc_eq_ly_disabled_glitch_ly1_lyc2_timing
+  oam_stat_interrupt_during_last_hblank
+  oam_stat_interrupt_during_vblank
+  oam_write_block_ly0_timing
+  oam_write_block_timing
+  ocpd_write_read
+  ocps_increment
+  ocps_increment_overflow
+  opri_write_read
+  pixel_transfer_timing_10_sprites_x32_round1
+  pixel_transfer_timing_10_sprites_x32_round2
+  pixel_transfer_timing_1_sprite_x32_round1
+  pixel_transfer_timing_1_sprite_x32_round2
+  pixel_transfer_timing_2_sprites_x32_round1
+  pixel_transfer_timing_2_sprites_x32_round2
+  pixel_transfer_timing_3_sprites_x32_round1
+  pixel_transfer_timing_3_sprites_x32_round2
+  pixel_transfer_timing_4_sprites_x32_round1
+  pixel_transfer_timing_4_sprites_x32_round2
+  pixel_transfer_timing_5_sprites_x32_round1
+  pixel_transfer_timing_5_sprites_x32_round2
+  pixel_transfer_timing_6_sprites_x32_round1
+  pixel_transfer_timing_6_sprites_x32_round2
+  pixel_transfer_timing_7_sprites_x32_round1
+  pixel_transfer_timing_7_sprites_x32_round2
+  pixel_transfer_timing_8_sprites_x32_round1
+  pixel_transfer_timing_8_sprites_x32_round2
+  pixel_transfer_timing_9_sprites_x32_round1
+  pixel_transfer_timing_9_sprites_x32_round2
+  turn_off_read_stat
+  turn_on_pixel_transfer_timing_scx0_round1
+  turn_on_pixel_transfer_timing_scx0_round2
+  turn_on_pixel_transfer_timing_scx1_round1
+  turn_on_pixel_transfer_timing_scx1_round2
+  turn_on_pixel_transfer_timing_scx2_round1
+  turn_on_pixel_transfer_timing_scx2_round2
+  turn_on_pixel_transfer_timing_scx3_round1
+  turn_on_pixel_transfer_timing_scx3_round2
+  turn_on_pixel_transfer_timing_scx4_round1
+  turn_on_pixel_transfer_timing_scx4_round2
+  vblank_read_stat_last_line_round1
+  vblank_read_stat_last_line_round2
+  vblank_read_stat_last_line_round3
+  vram_write_block_timing)
+
+# --- the small families (52), step 21 ----------------------------------------
+# The banks, the mode byte, the memory map, OAM and what STAT and the
+# undocumented registers read (M1, M3, M4). The 14 below are what
+# SameBoy's CGB-E has apart from its CGB-D, no RAM at $FEA0-$FEFF and RP
+# bit 4 read as 0: docboy's console, which its source calls a CGB-E,
+# answers as SameBoy's CGB-D, so they are run on the CGB-D as well, where
+# they pass (phase-15.md, "Step 21 as built").
+set(gb_docboy_cgb_like_d
+  not_usable_area_write
+  not_usable_area_write_fea0_16_bytes
+  not_usable_area_write_feb0_16_bytes
+  not_usable_area_write_fec0_16_bytes
+  not_usable_area_write_fed0_16_bytes
+  not_usable_area_write_fee0_16_bytes
+  not_usable_read_hblank
+  not_usable_read_ppu_off
+  not_usable_read_vblank
+  not_usable_write_hblank
+  not_usable_write_oam_scan
+  not_usable_write_pixel_transfer
+  not_usable_write_vblank)
+set(gb_docboy_cgb_fail ${gb_docboy_cgb_like_d} rp_write_read)
+gb_docboy_cgb_family(banks gate
+  vram_bank_switch
+  wram_bank_switch)
+gb_docboy_cgb_family(ir gate
+  rp_write_read)
+gb_docboy_cgb_family(memory gate
+  not_usable_area_write
+  not_usable_area_write_fea0_16_bytes
+  not_usable_area_write_feb0_16_bytes
+  not_usable_area_write_fec0_16_bytes
+  not_usable_area_write_fed0_16_bytes
+  not_usable_area_write_fee0_16_bytes
+  not_usable_read_hblank
+  not_usable_read_oam_scan
+  not_usable_read_pixel_transfer
+  not_usable_read_ppu_off
+  not_usable_read_vblank
+  not_usable_write_hblank
+  not_usable_write_oam_scan
+  not_usable_write_pixel_transfer
+  not_usable_write_vblank
+  oam_read_hblank
+  oam_read_oam_scan
+  oam_read_pixel_transfer
+  oam_read_ppu_off
+  oam_read_vblank
+  oam_write_hblank
+  oam_write_oam_scan
+  oam_write_pixel_transfer
+  oam_write_vblank
+  vram_read_hblank
+  vram_read_oam_scan
+  vram_read_pixel_transfer
+  vram_read_ppu_off
+  vram_read_vblank
+  vram_write_hblank
+  vram_write_oam_scan
+  vram_write_pixel_transfer
+  vram_write_vblank)
+gb_docboy_cgb_family(mode gate
+  mode_cgb_flag_80
+  mode_cgb_flag_81
+  mode_cgb_flag_82
+  mode_cgb_flag_83
+  mode_cgb_flag_90
+  mode_cgb_flag_c0)
+gb_docboy_cgb_family(oam_bug gate
+  oam_bug_inc
+  oam_bug_ld_a_hl
+  oam_bug_ld_hl_a
+  oam_bug_pop
+  oam_bug_push)
+gb_docboy_cgb_family(stat_write_bug gate
+  stat_write_bug_hblank)
+gb_docboy_cgb_family(undocumented gate
+  ff72_write_read
+  ff73_write_read
+  ff74_write_read
+  ff75_write_read)
+
+# --- boot (68), step 21 -------------------------------------------------------
+# What the boot ROM leaves: DIV for each licensee and title, the
+# registers, HRAM and the palettes. They are run from the boot ROM: with
+# none, 29 of them read DIV after a Nintendo licensee's search of titles,
+# whose time gb-c does not follow (D19; "Step 5 as built"). Three fail,
+# with SameBoy's trace: boot_hram and boot_regs_serial expect a byte of the
+# stack and an SC ($7C for $7E) that cgbE_boot.bin does not leave, and
+# boot_regs_cgb RP's bit 4, above.
+set(gb_docboy_cgb_run BOOT_ROM cgbe-boot-rom)
+set(gb_docboy_cgb_fail boot_hram boot_regs_cgb boot_regs_serial)
+gb_docboy_cgb_family(boot gate
+  boot_bg_palettes
+  boot_div_title_00_cgb_flag_00_old_license_00_new_license_00_round1
+  boot_div_title_00_cgb_flag_00_old_license_00_new_license_00_round2
+  boot_div_title_00_cgb_flag_00_old_license_00_new_license_3030_round1
+  boot_div_title_00_cgb_flag_00_old_license_00_new_license_3030_round2
+  boot_div_title_00_cgb_flag_00_old_license_00_new_license_3031_round1
+  boot_div_title_00_cgb_flag_00_old_license_00_new_license_3031_round2
+  boot_div_title_00_cgb_flag_00_old_license_01_new_license_00_round1
+  boot_div_title_00_cgb_flag_00_old_license_01_new_license_00_round2
+  boot_div_title_00_cgb_flag_00_old_license_01_new_license_3030_round1
+  boot_div_title_00_cgb_flag_00_old_license_01_new_license_3030_round2
+  boot_div_title_00_cgb_flag_00_old_license_01_new_license_3031_round1
+  boot_div_title_00_cgb_flag_00_old_license_01_new_license_3031_round2
+  boot_div_title_00_cgb_flag_00_old_license_33_new_license_00_round1
+  boot_div_title_00_cgb_flag_00_old_license_33_new_license_00_round2
+  boot_div_title_00_cgb_flag_00_old_license_33_new_license_3030_round1
+  boot_div_title_00_cgb_flag_00_old_license_33_new_license_3030_round2
+  boot_div_title_00_cgb_flag_00_old_license_33_new_license_3031_round1
+  boot_div_title_00_cgb_flag_00_old_license_33_new_license_3031_round2
+  boot_div_title_00_cgb_flag_80_old_license_00_new_license_00_round1
+  boot_div_title_00_cgb_flag_80_old_license_00_new_license_00_round2
+  boot_div_title_00_cgb_flag_80_old_license_00_new_license_3030_round1
+  boot_div_title_00_cgb_flag_80_old_license_00_new_license_3030_round2
+  boot_div_title_00_cgb_flag_80_old_license_00_new_license_3031_round1
+  boot_div_title_00_cgb_flag_80_old_license_00_new_license_3031_round2
+  boot_div_title_00_cgb_flag_80_old_license_01_new_license_00_round1
+  boot_div_title_00_cgb_flag_80_old_license_01_new_license_00_round2
+  boot_div_title_00_cgb_flag_80_old_license_01_new_license_3030_round1
+  boot_div_title_00_cgb_flag_80_old_license_01_new_license_3030_round2
+  boot_div_title_00_cgb_flag_80_old_license_01_new_license_3031_round1
+  boot_div_title_00_cgb_flag_80_old_license_01_new_license_3031_round2
+  boot_div_title_00_cgb_flag_80_old_license_33_new_license_00_round1
+  boot_div_title_00_cgb_flag_80_old_license_33_new_license_00_round2
+  boot_div_title_00_cgb_flag_80_old_license_33_new_license_3030_round1
+  boot_div_title_00_cgb_flag_80_old_license_33_new_license_3030_round2
+  boot_div_title_00_cgb_flag_80_old_license_33_new_license_3031_round1
+  boot_div_title_00_cgb_flag_80_old_license_33_new_license_3031_round2
+  boot_div_title_16_cgb_flag_00_old_license_01_new_license_00_round1
+  boot_div_title_16_cgb_flag_00_old_license_01_new_license_00_round2
+  boot_div_title_46A_cgb_flag_00_old_license_01_new_license_00_round1
+  boot_div_title_46A_cgb_flag_00_old_license_01_new_license_00_round2
+  boot_div_title_46E_cgb_flag_00_old_license_01_new_license_00_round1
+  boot_div_title_46E_cgb_flag_00_old_license_01_new_license_00_round2
+  boot_div_title_46R_cgb_flag_00_old_license_01_new_license_00_round1
+  boot_div_title_46R_cgb_flag_00_old_license_01_new_license_00_round2
+  boot_div_title_6F_cgb_flag_00_old_license_01_new_license_00_round1
+  boot_div_title_6F_cgb_flag_00_old_license_01_new_license_00_round2
+  boot_div_title_BF__cgb_flag_00_old_license_01_new_license_00_round1
+  boot_div_title_BF__cgb_flag_00_old_license_01_new_license_00_round2
+  boot_div_title_EA_cgb_flag_00_old_license_01_new_license_00_round1
+  boot_div_title_EA_cgb_flag_00_old_license_01_new_license_00_round2
+  boot_div_title_F4-_cgb_flag_00_old_license_01_new_license_00_round1
+  boot_div_title_F4-_cgb_flag_00_old_license_01_new_license_00_round2
+  boot_hram
+  boot_oam
+  boot_regs_audio
+  boot_regs_audio_off
+  boot_regs_cgb
+  boot_regs_cpu
+  boot_regs_interrupts
+  boot_regs_joypad
+  boot_regs_serial
+  boot_regs_timers
+  boot_regs_video
+  boot_vram0
+  boot_vram1
+  boot_write_oam
+  boot_write_vram)
+
+# The CGB-D's answers, from the handoff and from its boot ROM.
+set(gb_docboy_cgb_model cgb-d)
+set(gb_docboy_cgb_fail)
+set(gb_docboy_cgb_run)
+gb_docboy_cgb_family(memory gate ${gb_docboy_cgb_like_d})
+gb_docboy_cgb_family(ir gate rp_write_read)
+set(gb_docboy_cgb_run BOOT_ROM cgb-boot-rom)
+gb_docboy_cgb_family(boot gate boot_regs_cgb)
+set(gb_docboy_cgb_model cgb-e)
+set(gb_docboy_cgb_run)
+
+# --- double_speed/interactive (75), hdma/interactive (3) and
+#     timers/interactive (2), step 21 ------------------------------------------
+# STOP with a button, KEY1 and a request in every combination, the wake
+# from it, and TIMA and an HBlank transfer across it (M8, M10, M13). 18 of
+# them need a button: the script is docboy's (tests/config/cgb.json), in
+# clocks from the handoff. The 11 below are a switch with a request
+# pending, timed against DIV, LY or the serial interrupt: failures of
+# SameBoy's CGB-E too, and gb-c's trace is SameBoy's on each.
+set(gb_docboy_cgb_fail
+  double_speed_stop_key1_joypad0_interrupt1_ime0_ly_b_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_ly_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_serial_scx3_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime1_serial_div_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime1_stat_div_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime1_timer_div_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime1_vblank_div_round1
+  stop_key1_joypad0_interrupt1_ime1_serial_div_round1
+  stop_key1_joypad0_interrupt1_ime1_stat_div_round1
+  stop_key1_joypad0_interrupt1_ime1_timer_div_round1
+  stop_key1_joypad0_interrupt1_ime1_vblank_div_round1)
+gb_docboy_cgb_family(double_speed/interactive gate
+  double_speed_stop_key1_joypad0_interrupt1_ime0_ly_b_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_ly_b_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime0_ly_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_ly_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime0_serial_b_div_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_serial_b_div_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime0_serial_div_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_serial_div_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime0_serial_scx0_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_serial_scx0_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime0_serial_scx1_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_serial_scx1_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime0_serial_scx2_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_serial_scx2_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime0_serial_scx3_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_serial_scx3_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime0_stat_div_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_stat_div_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime0_stat_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_stat_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime0_stat_scx0_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_stat_scx0_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime0_stat_scx1_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_stat_scx1_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime0_stat_scx2_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_stat_scx2_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime0_stat_scx3_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_stat_scx3_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime0_timer_b_div_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_timer_b_div_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime0_timer_div_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_timer_div_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime0_vblank_div_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime0_vblank_div_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime1_serial_div_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime1_serial_div_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime1_stat_div_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime1_stat_div_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime1_timer_div_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime1_timer_div_round2
+  double_speed_stop_key1_joypad0_interrupt1_ime1_vblank_div_round1
+  double_speed_stop_key1_joypad0_interrupt1_ime1_vblank_div_round2
+  stop_key1_joypad0_interrupt1_ime0_ly_round1
+  stop_key1_joypad0_interrupt1_ime0_ly_round2
+  stop_key1_joypad0_interrupt1_ime0_serial_div_round1
+  stop_key1_joypad0_interrupt1_ime0_serial_div_round2
+  stop_key1_joypad0_interrupt1_ime0_stat_div_round1
+  stop_key1_joypad0_interrupt1_ime0_stat_div_round2
+  stop_key1_joypad0_interrupt1_ime0_timer_div_round1
+  stop_key1_joypad0_interrupt1_ime0_timer_div_round2
+  stop_key1_joypad0_interrupt1_ime0_vblank_div_round1
+  stop_key1_joypad0_interrupt1_ime0_vblank_div_round2
+  stop_key1_joypad0_interrupt1_ime1_alt
+  stop_key1_joypad0_interrupt1_ime1_altalt
+  stop_key1_joypad0_interrupt1_ime1_serial_div_round1
+  stop_key1_joypad0_interrupt1_ime1_serial_div_round2
+  stop_key1_joypad0_interrupt1_ime1_stat_div_round1
+  stop_key1_joypad0_interrupt1_ime1_stat_div_round2
+  stop_key1_joypad0_interrupt1_ime1_timer_div_round1
+  stop_key1_joypad0_interrupt1_ime1_timer_div_round2
+  stop_key1_joypad0_interrupt1_ime1_vblank_div_round1
+  stop_key1_joypad0_interrupt1_ime1_vblank_div_round2)
+set(gb_docboy_cgb_fail)
+set(gb_docboy_cgb_run INPUTS 0:up:press)
+gb_docboy_cgb_family(double_speed/interactive gate
+  stop_key0_joypad1_interrupt0
+  stop_key0_joypad1_interrupt1
+  stop_key1_joypad1_interrupt0
+  stop_key1_joypad1_interrupt1)
+set(gb_docboy_cgb_run INPUTS 131072:a:press)
+gb_docboy_cgb_family(double_speed/interactive gate
+  double_speed_stop_read_tima_a_round1
+  double_speed_stop_read_tima_a_round2
+  double_speed_stop_read_tima_b_round1
+  double_speed_stop_read_tima_b_round2)
+set(gb_docboy_cgb_run INPUTS 8192:up:press)
+gb_docboy_cgb_family(double_speed/interactive gate
+  stop_key0_joypad0_interrupt0
+  stop_key0_joypad0_interrupt1
+  stop_key1_joypad0_interrupt0
+  stop_key1_joypad0_interrupt1_ime0
+  stop_key1_joypad0_interrupt1_ime1)
+set(gb_docboy_cgb_run INPUTS 20000:up:press)
+gb_docboy_cgb_family(hdma/interactive gate
+  hdma_stop_resume_47_nops_scx0
+  hdma_stop_resume_wait_hblanks)
+set(gb_docboy_cgb_run INPUTS 65536:a:press)
+gb_docboy_cgb_family(hdma/interactive gate
+  gdma_stop_remaining_length)
+set(gb_docboy_cgb_run INPUTS 65536:a:press)
+gb_docboy_cgb_family(timers/interactive gate
+  stop_read_tima_round1
+  stop_read_tima_round2)
+set(gb_docboy_cgb_run)
