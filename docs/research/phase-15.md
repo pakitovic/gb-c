@@ -3264,7 +3264,8 @@ but eleven, each failing as on SameBoy's C, registered `EXPECT fail`:
   gb-c's trace from `$0000` shows no divergence from it to the ROM's
   end (maintainer's decision, 2026-12-22). vibeEmu's model of the odd
   mode stays a candidate to read, never one to follow, until a hardware
-  source backs it.
+  source backs it. (`lcd-align-ly-cgbBC` failed for another reason, `LY`
+  read as it changes, and passes since "Step 21: LY read as it changes".)
 - Mealybug's `m3_lcdc_obj_size_change_scx` and `m3_wx_4_change_sprites`
   against their `_cgb_c` pictures, with no frame differing from
   SameBoy's C in 600; and `m3_lcdc_tile_sel_change2` and
@@ -3371,7 +3372,9 @@ SameBoy's CGB-C fails 347 of the 348, and on each of them it shows the
 digits, or makes the sound or the silence, that gb-c does. They are
 therefore what SameBoy's model does not reach, not gb-c's faults, and
 D18 keeps cases with no known mechanism out. The other is
-`hdma_transition_speedchange_oamdma`, above.
+`hdma_transition_speedchange_oamdma`, above. (Since "Step 21: LY read as
+it changes" three of `lcd_offset`'s pass, so 345 fail and that directory
+has 17.)
 
 The first column groups the failures by what the ROMs' names and
 directories say they vary; no mechanism is claimed for any of them. Most
@@ -3876,8 +3879,9 @@ Two readings from the same comparison concern step 17 and the
 E's open failures, not step 18:
 
 - **The "odd mode" after a speed switch.** SameBoy leaves it out and
-  fails AGE `lcd-align-ly-cgbE` and `spsw-tima-cgbE`, which gb-c keeps
-  `EXPECT fail` (`tests/roms/cgb.cmake:144`), and the `cgbBC` ROMs of
+  fails AGE `spsw-tima-cgbE`, which gb-c keeps `EXPECT fail`
+  (`tests/roms/cgb.cmake`; `lcd-align-ly-cgbE`, read here as a second
+  case, was `LY` read as it changes, step 21), and the `cgbBC` ROMs of
   `stat-mode`, `spsw-interrupts` and `spsw-tima` on every revision.
   vibeEmu passes all of AGE (119 of 119, its `TEST_STATUS.md`) with a
   model that fits SameBoy's own description of the case: the PPU keeps
@@ -4039,22 +4043,32 @@ Line 143 to 144, `$8F` to `$90`, gives `$80`.
 reads it at both speeds, and passes with the rule. SameBoy gives one line
 or the other, and fails that ROM and docboy's 37 `ly_bug_*_round1`.
 
-**As built.** `ly_read()` in `ppu.c`: dot 2 of every line but 0, where a
-visible line still read the old line and a line of VBlank the new one. It
-is a CGB-D's and E's (the D is the E with its differences, D3, and
-docboy's console answers as the D on other points). The CGB-C and older
-stay as SameBoy's: no test checked on one shows the rule, and AGE's
-`lcd-align-ly-cgbBC` fails with it and without. The DMG family does not
-change. A difference from SameBoy of kind (b), towards the hardware.
+**How long it lasts.** One dot, dot 2 of every line but 0, on the CGB-D
+and E at both speeds and on the CGB-C and older in double speed. In single
+speed the CGB-C and older read it for two dots, 1 and 2, and hold line 153
+for one dot more, through dot 6: AGE's `lcd-align-ly-cgbBC`, checked on a
+CGB-B and a CGB-C, expects both, and its author's emulator has them
+(`c-sp/AGE`, `age_gb_lcd_registers.cpp`, `read_ly()`). Three of Gambatte's
+`cgb04c` results ask for the same: `offset1_lyc98int_ly_count_1` and `_2`,
+for line 153, and `offset2_lyc98int_ly_count_2`, for the two dots.
+
+**As built.** `ly_read()` in `ppu.c`. Before it a visible line still read
+the old line on dot 2 and a line of VBlank the new one. No test names the
+CGB-A or the CGB-0: they take the B's, as the rest of the early family's
+line does. The comparator does not change, and nor does the DMG family. A
+difference from SameBoy of kind (b), towards the hardware. The first
+version kept the rule to the D and E; the review of PR #325 read AGE's
+`cgbBC` table and showed that it holds on the others.
 
 **The comparisons.** A loop that waits for a line reads this dot sooner or
 later, so nearly any long trace would end there, `cpu_instrs` first.
-`sameboy-compare` gives SameBoy's reads of `LY` the same rule on a CGB-D
-and E (`sameboy_side.c`, `on_read`), so every comparison keeps its length
+`sameboy-compare` gives SameBoy's reads of `LY` the same rule on every
+CGB (`sameboy_side.c`, `on_read`), so every comparison keeps its length
 and still finds any other difference.
 
-**The tests.** `test_cgb_line.c`, `ly_as_it_changes`, on the four kinds of
-model; the 37 ROMs of docboy's and AGE's, the last on the D as well.
+**The tests.** `test_cgb_line.c`, `ly_as_it_changes`, on a DMG-B and the
+six CGBs, at both speeds; docboy's 37 ROMs; AGE's `-cgbE` on the E and D
+and `-cgbBC` on the C and B; and the three of Gambatte's.
 
 ## Step 21: the repeated frame
 
@@ -4121,7 +4135,7 @@ the picture".
 | 13. Save states and BESS | D13; BESS is phase 22 |
 | 14. docboy's CGB tests | D11, D20 |
 | 15. Evidence worth gathering | open; nothing new found |
-| 16. AGE's B and C behaviours SameBoy lacks | step 17: researched or `EXPECT fail` with the analysis; the E's three (`lcd-align-ly-cgbE`, `spsw-tima-cgbE`, `spsw-ch2-lc-delay-cgbBCE`) the same in steps 12 and 14 |
+| 16. AGE's B and C behaviours SameBoy lacks | step 17: researched or `EXPECT fail` with the analysis; the E's (`spsw-tima-cgbE`, `spsw-ch2-lc-delay-cgbBCE`) the same in steps 12 and 14; both `lcd-align-ly` ROMs pass since step 21 |
 | 17. Pictures that live in a README | "Evidence"; MagenTests' rows enter with steps 4, 5 and 10 |
 | 18. Local ROMs | step 20, D22 |
 
@@ -4178,6 +4192,7 @@ the picture".
 | 2026-12-23 | The SDL3 player's indicative budget goes from 7,000 to 7,500 lines: it ends the phase at 7,157 (maintainer; step 21) |
 | 2026-12-23 | A CGB repeats its picture for the hidden frame after a short pause of the LCD, as SameBoy's does (maintainer; step 21) |
 | 2026-12-23 | `LY` read on the dot it changes is the AND of the old line and the new one on the CGB-D and E, as AGE's `lcd-align-ly-cgbE` and docboy's `ly_bug_*` show, where SameBoy gives one of the two; a difference of kind (b) (maintainer; step 21) |
+| 2026-12-23 | The same rule on the CGB-C, B, A and 0, two dots long in single speed, where line 153 is also held a dot longer, as AGE's `lcd-align-ly-cgbBC` shows (maintainer; step 21, after the review of PR #325) |
 
 ## Evidence
 

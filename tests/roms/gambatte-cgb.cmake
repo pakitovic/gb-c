@@ -113,19 +113,16 @@ set(gb_gambatte_cgb_fail
   irq_precedence/late_hdma_vs_tima_scx1_halt_1_cgb04c_out1234.gbc
   irq_precedence/late_hdma_vs_tima_scx2_1_cgb04c_out1234.gbc
   irq_precedence/late_hdma_vs_tima_scx2_halt_1_cgb04c_out1234.gbc
-  # lcd_offset (20 of 62)
+  # lcd_offset (17 of 62)
   lcd_offset/offset1_lyc8fint_m1irq_ds_2_cgb04c_outE3.gbc
   lcd_offset/offset1_lyc8fint_m1stat_1_cgb04c_outC4.gbc
   lcd_offset/offset1_lyc8fint_m1stat_ds_1_cgb04c_outC0.gbc
   lcd_offset/offset1_lyc8fint_m1stat_ds_2_cgb04c_outC1.gbc
-  lcd_offset/offset1_lyc98int_ly_count_1_cgb04c_out99.gbc
-  lcd_offset/offset1_lyc98int_ly_count_2_cgb04c_out9A.gbc
   lcd_offset/offset1_lyc98int_ly_count_ds_2_cgb04c_out9A.gbc
   lcd_offset/offset1_lyc98int_ly_count_ds_3_cgb04c_out9A.gbc
   lcd_offset/offset1_lyc99int_m2irq_count_1_cgb04c_out98.gbc
   lcd_offset/offset1_lyc99int_m2irq_count_ds_1_cgb04c_out98.gbc
   lcd_offset/offset2_lyc8fint_m1stat_1_cgb04c_outC4.gbc
-  lcd_offset/offset2_lyc98int_ly_count_2_cgb04c_out9A.gbc
   lcd_offset/offset2_lyc99int_m0stat_count_scx1_1_cgb04c_out90.gbc
   lcd_offset/offset2_lyc99int_m0stat_count_scx2_1_cgb04c_out90.gbc
   lcd_offset/offset2_lyc99int_m2irq_count_1_cgb04c_out98.gbc
@@ -1015,7 +1012,7 @@ gb_gambatte_cgb_family(irq_precedence
   late_m0irq_vs_tima_scx3_halt_1_dmg08_cgb04c_out4.gbc
   late_m0irq_vs_tima_scx3_halt_2_dmg08_cgb04c_out2.gbc)
 
-# --- lcd_offset (62, 20 fail) ------------------------------------------------
+# --- lcd_offset (62, 17 fail) ------------------------------------------------
 gb_gambatte_cgb_family(lcd_offset
   offset1_lyc8fint_m1irq_ds_1_cgb04c_outE0.gbc
   offset1_lyc8fint_m1irq_ds_2_cgb04c_outE3.gbc

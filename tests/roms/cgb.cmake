@@ -154,16 +154,17 @@ gb_cgb_test(mooneye-manual-only-sprite-priority@cgb-e cgb-e ""
 # length a M-cycle before the hardware does after a switch to double
 # speed; gb-c follows SameBoy there as well (maintainer's decision,
 # 2026-12-21; "Step 14 as built", difference 3).
-# On the CGB-C, SameBoy's C fails five of them too, with no divergence
-# from gb-c's trace from $0000 (tests/sameboy-compare/cgb.cmake): the
+# On the CGB-C, SameBoy's C fails four of them too, with no divergence
+# from gb-c's trace from $0000 (tests/sameboy-compare/cgb.cmake): two
 # BC ROMs of the "odd mode" above and stat-mode-ncmBC, which read the
 # line where SameBoy's early family takes its own landing, and
 # spsw-ch2-lc-delay-cgbBCE as on the E: EXPECT fail
 # (docs/research/phase-15.md, "Step 17 as built"). The CGB-B fails the
-# same five as SameBoy's B does, traced alike ("Step 18 as built").
+# same four as SameBoy's B does, traced alike ("Step 18 as built").
+# lcd-align-ly-cgbBC passes here on both, as the E's does.
 set(gb_age_cgb_bc_fail
-  lcd-align-ly-cgbBC spsw-ch2-lc-delay-cgbBCE spsw-interrupts-cgbBC
-  spsw-tima-cgbBC stat-mode-ncmBC)
+  spsw-ch2-lc-delay-cgbBCE spsw-interrupts-cgbBC spsw-tima-cgbBC
+  stat-mode-ncmBC)
 foreach(rom
     lcd-align-ly/lcd-align-ly-cgbBC
     lcd-align-ly/lcd-align-ly-cgbE

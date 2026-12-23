@@ -2387,20 +2387,26 @@ static void palette_write(const gb_core_t *gb, uint8_t *palettes,
         *index = (uint8_t)((*index + 1u) | 0x80u);
 }
 
-/* LY read. On the dot the counter changes, a CGB-D or E answers with the
- * old line and the new one together, their AND: a bit reads 1 only if it is
- * 1 in both. AGE's lcd-align-ly-cgbE, checked on a CGB-E, reads it at both
- * speeds; docboy has it as a table (ppu.cpp, generate_ly_update_table) and
- * Gambatte as `lyReg & (lyReg + 1)` (video.h, getLyReg), where SameBoy
- * gives one line or the other. No test on an earlier CGB shows it
- * (docs/research/phase-15.md, "Step 21: LY read as it changes"). */
+/* LY read. While the counter changes, a CGB answers with the old line and
+ * the new one together, their AND: a bit reads 1 only if it is 1 in both.
+ * That lasts one dot, and on the CGB-C and older a second one before it in
+ * single speed, where they also hold line 153 a dot longer. Checked on a
+ * CGB-E (AGE's lcd-align-ly-cgbE) and on a CGB-B and C (-cgbBC). docboy has
+ * the rule as a table (ppu.cpp, generate_ly_update_table) and Gambatte as
+ * `lyReg & (lyReg + 1)` (video.h, getLyReg), where SameBoy gives one line
+ * or the other (docs/research/phase-15.md, "Step 21: LY read as it
+ * changes"). */
 static uint8_t ly_read(const gb_core_t *gb)
 {
     const gb_ppu *p = &gb->ppu;
+    int early_single = gb_is_cgb_early(gb) && !gb->cgb.double_speed;
 
-    if (gb_is_cgb(gb) && !gb_is_cgb_early(gb) && p->line != 0u
-        && p->dot == DOT_VBLANK_LY)
+    if (gb_is_cgb(gb) && p->line != 0u
+        && (p->dot == DOT_VBLANK_LY
+            || (early_single && p->dot == DOT_VBLANK_LY - 1u)))
         return (uint8_t)(p->line & (p->line - 1u));
+    if (early_single && p->line == FRAME_LINES - 1u && p->dot == DOT_153_LY_0)
+        return FRAME_LINES - 1u;
     return p->ly;
 }
 
