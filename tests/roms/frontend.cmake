@@ -75,8 +75,10 @@ gb_headless_test(headless-blargg-oam-bug PHASE 9
 # pairs with that model by SHA-256 (src/frontends/sdl3/loop/model.c): the
 # digests there are tried on the real files, which are never stored.
 # Skipped where a boot ROM could not be fetched. Phase 13 adds the three
-# SGB models (docs/research/phase-13.md, D23).
-foreach(model IN ITEMS dmg-0 dmg-b dmg-c mgb sgb sgb-pal sgb2)
+# SGB models (docs/research/phase-13.md, D23) and phase 15 the six CGB
+# ones (docs/research/phase-15.md, the addendum of D16, P1).
+foreach(model IN ITEMS dmg-0 dmg-b dmg-c mgb sgb sgb-pal sgb2
+                       cgb-0 cgb-a cgb-b cgb-c cgb-d cgb-e)
   gb_rom_source_status(${GB_BOOT_ROM_${model}} gb_fm_dir gb_fm_status)
   get_property(gb_fm_file GLOBAL PROPERTY
     GB_ROM_SOURCE_FILE_${GB_BOOT_ROM_${model}})
@@ -87,6 +89,9 @@ foreach(model IN ITEMS dmg-0 dmg-b dmg-c mgb sgb sgb-pal sgb2)
 endforeach()
 set_property(TEST frontend-boot-rom@sgb frontend-boot-rom@sgb-pal
   frontend-boot-rom@sgb2 PROPERTY LABELS "phase13;frontend")
+set_property(TEST frontend-boot-rom@cgb-0 frontend-boot-rom@cgb-a
+  frontend-boot-rom@cgb-b frontend-boot-rom@cgb-c frontend-boot-rom@cgb-d
+  frontend-boot-rom@cgb-e PROPERTY LABELS "phase15;frontend")
 
 # gb-headless --model: the frontend's loop sets the core up as each new
 # model and runs dmg-acid2 from that model's boot ROM, 334 frames of boot
@@ -156,3 +161,39 @@ foreach(run IN ITEMS "|dmg-b|sgb-border|13" "@cgb-e|cgb-e|sgb-border-dual|15")
   set_tests_properties(headless-borrowed-border${suffix} PROPERTIES
     LABELS "phase${phase};rom;gate;active-phase;frontend")
 endforeach()
+
+# --- Phase 15: the CGB in the frontend (docs/research/phase-15.md, the
+# addendum of D16, P7) --------------------------------------------------------
+#
+# The frontend's loop on a CGB prints gb-romtest's hashes, and again
+# through the rewind buffer: cgb-acid2 from the boot ROM and from the
+# post-boot state, dmg-acid2 in compatibility mode from each model's boot
+# ROM, Blargg's cgb_sound for the APU's stream and interrupt_time in double
+# speed. The budgets are those of their gb_rom_test() (cgb.cmake, "acid").
+gb_headless_test(headless-cgb-acid2@cgb-e PHASE 15
+  SOURCE game-boy-test-roms ROM cgb-acid2/cgb-acid2.gbc
+  MODEL cgb-e BOOT_ROM cgbe-boot-rom
+  BUDGET_FRAMES 600
+  LABELS gate model-cgb-e)
+gb_headless_test(headless-cgb-acid2-post-boot@cgb-e PHASE 15
+  SOURCE game-boy-test-roms ROM cgb-acid2/cgb-acid2.gbc
+  MODEL cgb-e
+  BUDGET_FRAMES 90
+  LABELS gate model-cgb-e)
+foreach(model IN ITEMS cgb-0 cgb-a cgb-b cgb-c cgb-d cgb-e)
+  gb_headless_test(headless-dmg-acid2@${model} PHASE 15
+    SOURCE game-boy-test-roms ROM dmg-acid2/dmg-acid2.gb
+    MODEL ${model} BOOT_ROM ${GB_BOOT_ROM_${model}}
+    BUDGET_FRAMES 600
+    LABELS gate model-${model})
+endforeach()
+gb_headless_test(headless-blargg-cgb-sound@cgb-e PHASE 15
+  SOURCE game-boy-test-roms ROM "blargg/cgb_sound/cgb_sound.gb"
+  MODEL cgb-e BOOT_ROM cgbe-boot-rom
+  BUDGET_FRAMES 2700
+  LABELS gate model-cgb-e)
+gb_headless_test(headless-blargg-interrupt-time@cgb-e PHASE 15
+  SOURCE game-boy-test-roms ROM blargg/interrupt_time/interrupt_time.gb
+  MODEL cgb-e
+  BUDGET_FRAMES 120
+  LABELS gate model-cgb-e)

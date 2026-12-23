@@ -15,6 +15,10 @@
 # those of link-session-halt@dmg-b+sgb2 are its s390x seconds times the
 # 1.9 of link-session-basic@dmg-b+sgb2. Take the list again when a phase
 # registers tests of minutes. Sorted by weight.
+# The headless-*@cgb-* tests of phase 15's step 19 are estimates, their
+# native seconds scaled by those of the DMG family's copies here, until
+# the list is taken again.
+headless-blargg-cgb-sound@cgb-e 1250
 headless-blargg-dmg-sound 1130
 state-blargg-cpu-instrs 1059
 state-blargg-dmg-sound-headless 1027
@@ -37,6 +41,13 @@ blargg-cpu-instrs 458
 state-blargg-halt-bug@sgb-pal 450
 test_ppu 438
 headless-dmg-acid2@sgb 437
+headless-cgb-acid2@cgb-e 434
+headless-dmg-acid2@cgb-0 434
+headless-dmg-acid2@cgb-a 434
+headless-dmg-acid2@cgb-b 434
+headless-dmg-acid2@cgb-c 434
+headless-dmg-acid2@cgb-d 434
+headless-dmg-acid2@cgb-e 434
 test_frontend_loop 421
 state-blargg-oam-bug 413
 blargg-cgb-sound 402
@@ -79,6 +90,7 @@ state-blargg-halt-bug@mgb 164
 blargg-cpu-instrs-11-op-a-hl 156
 test_sgb_start 154
 headless-borrowed-border 152
+headless-borrowed-border@cgb-e 152
 blargg-cpu-instrs-10-bit-ops 148
 state-mooneye-intr-2-mode0-timing-sprites-headless 144
 blargg-dmg-sound-02-len-ctr 139
@@ -87,6 +99,7 @@ mooneye-emulator-only-mbc2-bits-ramg 135
 mooneye-emulator-only-mbc1-bits-ramg@dmg-c 135
 mooneye-emulator-only-mbc1-bits-ramg 134
 age-vram-read-cgbbce 130
+headless-blargg-interrupt-time@cgb-e 130
 state-dmg-acid2@dmg-c 127
 blargg-dmg-sound-09-wave-read-while-on 125
 dmg-acid2@dmg-0 125
@@ -117,6 +130,7 @@ test_frontend_border 113
 nitro2k01-whichboot-sgb 111
 test_link 108
 nitro2k01-whichboot-sgb2 105
+headless-cgb-acid2-post-boot@cgb-e 100
 state-dmg-acid2@dmg-0-headless 99
 mooneye-acceptance-ppu-intr-2-mode0-timing-sprites@dmg-0 99
 nitro2k01-whichboot-dmg-0 98

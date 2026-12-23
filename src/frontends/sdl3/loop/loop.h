@@ -213,7 +213,8 @@ int gbf_loop_init(gbf_loop *l, void *core_memory, const gbf_host *host,
  * optional boot ROM (copied), then resets: the core starts at clock 0 and
  * the rewind buffer is empty, and the player's pause is lifted, as by
  * gbf_loop_reset(). The core is first set up as the model of
- * gbf_loop_set_model(), when that is not the one it runs. Returns the
+ * gbf_loop_set_model(), when that is not the one it runs, and boot_size
+ * is that model's (gbf_model_boot_size(), model.h). Returns the
  * core's status; on any error the loop is left as it was, the previous
  * ROM still running as the model it ran. */
 gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
@@ -276,7 +277,7 @@ void gbf_loop_reset(gbf_loop *l);
  * the settings name then, as SameBoy's reset reads its boot ROM anew
  * (GB_reset() calls the boot ROM load callback, Core/gb.c, request_boot_
  * rom()). Returns GB_OK, or GB_ERR_BAD_ROM for a boot ROM of another
- * size, which resets nothing. */
+ * size than the running model's, which resets nothing. */
 gb_status gbf_loop_reset_boot(gbf_loop *l, const uint8_t *boot_rom,
                               size_t boot_size);
 

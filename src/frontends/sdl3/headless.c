@@ -850,7 +850,7 @@ int main(int argc, char **argv)
 
     status = EXIT_ERROR;
     rom = malloc(MAX_ROM_SIZE);
-    boot = malloc(GB_DMG_BOOT_ROM_SIZE);
+    boot = malloc(GB_CGB_BOOT_ROM_SIZE);
     core_memory = malloc(gb_core_size());
     rewind_memory = malloc(REWIND_MEMORY);
     loop = malloc(sizeof *loop);
@@ -861,7 +861,7 @@ int main(int argc, char **argv)
     }
     status = read_asset("ROM", o.rom, rom, MAX_ROM_SIZE, &rom_size);
     if (status == 1 && o.boot_rom != NULL)
-        status = read_asset("boot ROM", o.boot_rom, boot, GB_DMG_BOOT_ROM_SIZE,
+        status = read_asset("boot ROM", o.boot_rom, boot, GB_CGB_BOOT_ROM_SIZE,
                             &boot_size);
     if (status <= 0) {
         status = status == 0 ? EXIT_SKIPPED : EXIT_ERROR;
@@ -874,7 +874,7 @@ int main(int argc, char **argv)
     }
     status = EXIT_ERROR;
     rom2 = malloc(MAX_ROM_SIZE);
-    boot2 = malloc(GB_DMG_BOOT_ROM_SIZE);
+    boot2 = malloc(GB_CGB_BOOT_ROM_SIZE);
     k = calloc(1, sizeof *k);
     if (rom2 == NULL || boot2 == NULL || k == NULL) {
         error("out of memory", NULL);
@@ -891,7 +891,7 @@ int main(int argc, char **argv)
     status = read_asset("ROM", o.rom2, rom2, MAX_ROM_SIZE, &k->rom_size[1]);
     if (status == 1 && o.boot_rom2 != NULL)
         status = read_asset("boot ROM", o.boot_rom2, boot2,
-                            GB_DMG_BOOT_ROM_SIZE, &k->boot_size[1]);
+                            GB_CGB_BOOT_ROM_SIZE, &k->boot_size[1]);
     if (status <= 0) {
         status = status == 0 ? EXIT_SKIPPED : EXIT_ERROR;
         goto done;

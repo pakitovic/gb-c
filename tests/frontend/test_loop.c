@@ -618,6 +618,58 @@ static void test_a_reset_takes_the_boot_rom_given(gbt_ctx *t)
     fixture_free(&f);
 }
 
+/* A CGB's boot ROM is 2,304 bytes and every other model's 256 (gb.h,
+ * gb_load_boot_rom()): a load takes the size of the model it is about to
+ * set up, not of the one that runs, and a reset the size of the one that
+ * runs (docs/research/phase-15.md, the addendum of D16, P1). Another size
+ * leaves the loop as it was. */
+static void test_a_boot_rom_is_of_the_models_size(gbt_ctx *t)
+{
+    static const uint8_t boot[GB_CGB_BOOT_ROM_SIZE] = {0};
+    fixture f;
+    gb_cpu_regs regs;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 1))) {
+        fixture_free(&f);
+        return;
+    }
+    GBT_CHECK(t, !gbf_loop_cgb(f.loop));
+    GBT_CHECK(t, gbf_loop_set_model(f.loop, GB_MODEL_CGB_E) == 0);
+    /* The CGB-E waits for the load: the DMG-B still resets with its own. */
+    GBT_CHECK(t, gbf_loop_reset_boot(f.loop, boot, GB_CGB_BOOT_ROM_SIZE)
+                     == GB_ERR_BAD_ROM);
+    GBT_CHECK(t,
+              gbf_loop_reset_boot(f.loop, boot, GB_DMG_BOOT_ROM_SIZE) == GB_OK);
+    GBT_CHECK(t,
+              gbf_loop_load(f.loop, f.rom, ROM_SIZE, boot, GB_DMG_BOOT_ROM_SIZE)
+                  == GB_ERR_BAD_ROM);
+    GBT_CHECK(t, gbf_loop_model(f.loop) == GB_MODEL_DMG_B);
+    GBT_CHECK(t, !gbf_loop_cgb(f.loop));
+
+    GBT_CHECK(t,
+              gbf_loop_load(f.loop, f.rom, ROM_SIZE, boot, GB_CGB_BOOT_ROM_SIZE)
+                  == GB_OK);
+    GBT_CHECK(t, gbf_loop_model(f.loop) == GB_MODEL_CGB_E);
+    GBT_CHECK(t, gbf_loop_cgb(f.loop));
+    gb_get_cpu_regs(gbf_loop_core(f.loop), &regs);
+    GBT_CHECK(t, regs.pc == 0x0000u);
+
+    GBT_CHECK(t, gbf_loop_set_model(f.loop, GB_MODEL_MGB) == 0);
+    GBT_CHECK(t, gbf_loop_reset_boot(f.loop, boot, GB_DMG_BOOT_ROM_SIZE)
+                     == GB_ERR_BAD_ROM);
+    GBT_CHECK(t,
+              gbf_loop_reset_boot(f.loop, boot, GB_CGB_BOOT_ROM_SIZE) == GB_OK);
+    GBT_CHECK(t,
+              gbf_loop_load(f.loop, f.rom, ROM_SIZE, boot, GB_CGB_BOOT_ROM_SIZE)
+                  == GB_ERR_BAD_ROM);
+    GBT_CHECK(t, gbf_loop_model(f.loop) == GB_MODEL_CGB_E);
+    GBT_CHECK(t,
+              gbf_loop_load(f.loop, f.rom, ROM_SIZE, boot, GB_DMG_BOOT_ROM_SIZE)
+                  == GB_OK);
+    GBT_CHECK(t, gbf_loop_model(f.loop) == GB_MODEL_MGB);
+    fixture_free(&f);
+}
+
 /* Another ROM empties the rewind buffer: its states hold the previous
  * ROM. */
 static void test_loading_a_rom_empties_the_rewind_buffer(gbt_ctx *t)
@@ -2172,6 +2224,8 @@ int main(void)
         {"a failed load keeps the model", test_a_failed_load_keeps_the_model},
         {"a reset takes the boot ROM given",
          test_a_reset_takes_the_boot_rom_given},
+        {"a boot ROM is of the model's size",
+         test_a_boot_rom_is_of_the_models_size},
         {"a changed model is the model from the start",
          test_a_changed_model_is_the_model_from_the_start},
         {"a state of another model is refused",

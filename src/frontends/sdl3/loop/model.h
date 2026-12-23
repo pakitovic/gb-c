@@ -1,15 +1,18 @@
 /*
  * model.h - the models the player offers (docs/research/phase-12.md, D23;
- * phase-13.md, D23): the DMG-0, the DMG-B, the DMG-C, the MGB, the Super
- * Game Boy on an NTSC and on a PAL Super NES and the Super Game Boy 2, with
+ * phase-13.md, D23; phase-15.md, the addendum of D16, P1 and P2): the
+ * DMG-0, the DMG-B, the DMG-C, the MGB, the Super Game Boy on an NTSC and
+ * on a PAL Super NES, the Super Game Boy 2 and the CGB-0 to the CGB-E, with
  * the name each has in the settings file, the label the menu shows and the
  * boot ROM that goes with it. The menu's labels are short ("SGB (NTSC)"):
  * a row of the menu holds 20 characters, the option's name among them.
  *
- * The model is the host's choice, never a guess from the ROM (D7): the
- * settings file holds it ("model", the DMG-B when missing or unknown) and
- * the loop sets the core up as it at the next ROM load
- * (gbf_loop_set_model(), loop.h).
+ * The model is the host's choice, never a guess of the core's (D7): the
+ * settings file holds it ("model") and the loop sets the core up as it at
+ * the next ROM load (gbf_loop_set_model(), loop.h). "Automatic", the
+ * choice when it is missing or unknown, is the player picking the console
+ * a cartridge goes into, by the header's CGB flag (gbf_model_pick();
+ * phase-15.md, D28): the core is always told a model.
  *
  * Each model has one boot ROM file, looked for by name in the folder of
  * the settings and taken only when its SHA-256 is the one the tests'
@@ -17,7 +20,8 @@
  * (docs/research/phase-9.md, D13). The DMG-B and the DMG-C share
  * dmg_boot.bin (phase-12.md, M2), and the two SGBs sgb_boot.bin: the
  * cartridge is the same, only the Super NES's clock differs (phase-13.md,
- * M2).
+ * M2). The CGB-A, B, C and D share cgb_boot.bin; a CGB's is 2,304 bytes
+ * and every other 256.
  *
  * No I/O and no allocation: the host reads the file.
  */
@@ -33,26 +37,54 @@
 extern "C" {
 #endif
 
-#define GBF_MODEL_COUNT   7u
-#define GBF_MODEL_DEFAULT 1u /* the DMG-B's index in the tables */
+/* "Automatic": never a gb_model, so no core is set up as it. */
+#define GBF_MODEL_AUTO ((gb_model)0)
 
-/* In the same order: the values the settings file holds ("dmg-0", "dmg-b",
- * "dmg-c", "mgb", "sgb", "sgb-pal", "sgb2", the test benches' names,
- * tools/common/model.h), the labels of the menu, and the core's models. */
+#define GBF_MODEL_COUNT      14u /* "Automatic", the first, included */
+/* The models a game with no CGB flag can go to with "Automatic" ("For
+ * GB"): their first index in the tables, how many, and the DMG-B's index
+ * among them. */
+#define GBF_MODEL_GB_FIRST   1u
+#define GBF_MODEL_GB_COUNT   7u
+#define GBF_MODEL_GB_DEFAULT 1u
+
+/* In the same order: the values the settings file holds ("auto", then the
+ * test benches' names, tools/common/model.h: "dmg-0", "dmg-b", "dmg-c",
+ * "mgb", "sgb", "sgb-pal", "sgb2", "cgb-0", "cgb-a" to "cgb-e"), the labels
+ * of the menu, and the core's models. */
 extern const char *const gbf_model_values[GBF_MODEL_COUNT];
 extern const char *const gbf_model_labels[GBF_MODEL_COUNT];
 extern const gb_model gbf_model_ids[GBF_MODEL_COUNT];
 
-/* The model a settings value names; the DMG-B for NULL or any other
- * text, as every typed getter of the settings falls back. */
+/* The model a settings value names; GBF_MODEL_AUTO for "auto", NULL or
+ * any other text, as every typed getter of the settings falls back. */
 gb_model gbf_model_parse(const char *value);
 
-/* The label of model, or NULL when the player does not offer it. */
+/* The same of "For GB", which offers no CGB: the DMG-B for any text that
+ * does not name one of its models. */
+gb_model gbf_model_parse_gb(const char *value);
+
+/* The model the ROM of size bytes starts as: model, or with
+ * GBF_MODEL_AUTO the CGB-E for a game whose header has the CGB flag's bit
+ * 7 set and for_gb for any other (phase-15.md, D28; SameBoy,
+ * SDL/main.c:1109). */
+gb_model gbf_model_pick(gb_model model, gb_model for_gb, const uint8_t *rom,
+                        size_t size);
+
+/* 1 for the six CGB models, else 0. */
+int gbf_model_is_cgb(gb_model model);
+
+/* The label of model, or NULL when the player does not offer it, as for
+ * GBF_MODEL_AUTO. */
 const char *gbf_model_label(gb_model model);
 
 /* The file name of model's boot ROM ("dmg_boot.bin"), or NULL when the
  * player does not offer the model. */
 const char *gbf_model_boot_file(gb_model model);
+
+/* The bytes of model's boot ROM: GB_CGB_BOOT_ROM_SIZE, the largest, on a
+ * CGB and GB_DMG_BOOT_ROM_SIZE on any other. */
+size_t gbf_model_boot_size(gb_model model);
 
 /* 1 when the size bytes at boot are model's boot ROM, by their SHA-256;
  * 0 for any other bytes, size or model. */

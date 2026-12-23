@@ -330,17 +330,7 @@ gb_sgb_t *gbf_loop_sgb(gbf_loop *l)
 
 int gbf_loop_cgb(const gbf_loop *l)
 {
-    switch (l->model) {
-    case GB_MODEL_CGB_0:
-    case GB_MODEL_CGB_A:
-    case GB_MODEL_CGB_B:
-    case GB_MODEL_CGB_C:
-    case GB_MODEL_CGB_D:
-    case GB_MODEL_CGB_E:
-        return 1;
-    default:
-        return 0;
-    }
+    return gbf_model_is_cgb(l->model);
 }
 
 int gbf_loop_set_model(gbf_loop *l, gb_model model)
@@ -362,9 +352,10 @@ gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
     uint64_t timeline = gbf_loop_timeline(l);
     gb_status status;
 
-    /* A boot ROM the core would refuse is refused before the cartridge
-     * changes, so a failed load leaves the loop as it was. */
-    if (boot_rom != NULL && boot_size != GB_DMG_BOOT_ROM_SIZE)
+    /* A boot ROM the core would refuse, of another size than that of the
+     * model it is about to be, is refused before the cartridge changes, so a
+     * failed load leaves the loop as it was. */
+    if (boot_rom != NULL && boot_size != gbf_model_boot_size(l->next_model))
         return GB_ERR_BAD_ROM;
     /* As gb-romtest: the callbacks are lent after the ROM, so the core
      * reports the values it starts with at the reset (gb_audio.h). */
@@ -452,7 +443,7 @@ void gbf_loop_reset(gbf_loop *l)
 gb_status gbf_loop_reset_boot(gbf_loop *l, const uint8_t *boot_rom,
                               size_t boot_size)
 {
-    if (boot_rom != NULL && boot_size != GB_DMG_BOOT_ROM_SIZE)
+    if (boot_rom != NULL && boot_size != gbf_model_boot_size(l->model))
         return GB_ERR_BAD_ROM;
     (void)gb_load_boot_rom(l->gb, boot_rom, boot_size);
     l->boot = boot_rom != NULL;

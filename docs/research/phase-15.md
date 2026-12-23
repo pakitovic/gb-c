@@ -3770,6 +3770,46 @@ local folder; the headers were read there on 2026-12-23.
     their `.sav` files, which a trade rewrites: it ends well, with no cut
     in the sound.
 
+## Step 19 as built: the player
+
+Two pull requests of code after the addendum's, split otherwise than P7
+says: first the colours (P3 to P5), then the models, their boot ROMs and
+"Automatic" (P1, P2), each with its part of the window, so that `main`
+had a player that works after each. What was built is what P1 to P8 say;
+this records what the addendum left open or what differs from it.
+
+**The colours.** `loop/colour.c` gives SameBoy's colour for all 32,768 in
+the seven modes, on a CGB, an SGB and a borrowed border
+(`sameboy_colour_correction@cgb-e`, tool `sameboy-colour`), and
+`test_frontend_colour` holds the digest of each table on every CI target.
+SameBoy leaves a colour whose green and blue levels are equal out of the
+mix; mixing it gives the same value, so no test can tell the two apart.
+
+**The border on a CGB.** `sgb-border-dual` is phase 13's border ROM with
+the CGB flag `$80`. SameBoy's CGB-E borrows the border its DMG-B does, and
+so does gb-c (`sameboy_border_sgb-border-dual_cgb-e@sgb`;
+`headless-borrowed-border@cgb-e`, with the DMG-B's digest).
+
+**The models.** "Automatic" is the value 0 of the options
+(`GBF_MODEL_AUTO`), which is never a `gb_model`: `gbf_model_pick()` turns
+it into a model before the loop is told one, and the loop refuses it. The
+first test to fail was `gb-headless --model cgb-e` with `cgbE_boot.bin`,
+"unreadable or too large". The headless mode now prints `gb-romtest`'s
+hashes, straight and through the rewind, on the ten runs of P7
+(`tests/roms/frontend.cmake`, "Phase 15").
+
+**Differences from SameBoy.** None in the core, which this step does not
+touch. In the player, that of P2, of kind (a): SameBoy's "Pick
+Automatically" also sends a game with SGB functions to the SGB and one
+licensed by Nintendo to the CGB. Difference 12 of phase 13, an SGB's
+colours with no curve, is closed.
+
+**Budget.** The SDL3 player ends at 7,157 lines of an indicative 7,000
+(6,714 before), to be set again when the phase closes; the headless mode
+stays at 921 of 1,200.
+
+**Pending:** P8's checklist on the maintainer's machine.
+
 ## Before step 18: what the CGB-0, A and B are, read again
 
 Settled by the maintainer on 2026-12-23 ("Step 18 as built", above); kept
