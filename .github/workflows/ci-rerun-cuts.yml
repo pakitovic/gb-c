@@ -1,0 +1,43 @@
+# Runs again, once, the jobs of a run of main that only a time limit cut
+# (.github/scripts/ci-rerun-cuts.sh holds the rules). It is a workflow of
+# its own because GitHub does not run a run's jobs again while it is still
+# in progress, so no job of ci.yml can ask for it.
+#
+# workflow_run uses this file and the scripts as they are on main, whatever
+# the run tested. The runs of pull requests are left out: their author reads
+# them, and a fork's branch may be called main too.
+
+name: CI, run the cut jobs again
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  rerun:
+    name: Run the cut jobs again
+    if: >-
+      github.event.workflow_run.event != 'pull_request'
+      && github.event.workflow_run.conclusion != 'success'
+      && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
+      - name: Run the cut jobs again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+        run: .github/scripts/ci-rerun-cuts.sh

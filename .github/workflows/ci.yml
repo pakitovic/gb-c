@@ -79,7 +79,7 @@
 # job reads it back from the merged pull request's green runs and skips
 # when one of the fast or full tier tested the push's own tree. A merge
 # that made a combination nobody tested runs, and so does any doubt: a
-# push with no pull request, a docs run, an open issue "CI: main is red",
+# push with no pull request, a docs run, an open issue on main's CI,
 # or an API call that fails. A skipped push saves none of the caches the
 # pull requests restore from main; the nightly run, which runs whenever
 # main has changed, saves them under the same keys.
@@ -88,7 +88,12 @@
 # behind it (see concurrency). A red run on main, or a red nightly run,
 # opens an issue, and the next green one closes it (the report job,
 # .github/scripts/report-ci.sh); no code change is merged while it is open
-# (AGENTS.md, "Way of working").
+# (AGENTS.md, "Way of working"). A run that only a time limit cut, with no
+# failed test, is not red: the issue it opens blocks nothing, and its cut
+# jobs run again once (.github/workflows/ci-rerun-cuts.yml; maintainer's
+# decision, 2026-12-23). The 11 issues opened from 2026-12-14 to that day were all for time or for a
+# toolchain's installation that hung, none for a wrong result, and each
+# stopped every merge.
 #
 # macOS runs apart (maintainer's decisions, 2026-12-11). GitHub's macOS
 # runner queue sometimes gives a run no runner at all, which made 28 of
@@ -490,7 +495,7 @@ jobs:
       contents: read
       pull-requests: read
       # The last nightly run of the calling workflow (ci-nightly-due.sh),
-      # and the merged pull request's runs and the issue "CI: main is red"
+      # and the merged pull request's runs and the issues on main's CI
       # (ci-tested-tree.sh).
       actions: read
       issues: read
@@ -1201,7 +1206,8 @@ jobs:
           --summary "$GITHUB_STEP_SUMMARY"
 
   # A red run on main, or of the nightly run, opens an issue, and a green
-  # one closes it (see "Tiers" in the header). On a pull request the run's
+  # one closes it; one only cut by a time limit is run again (see "Tiers"
+  # in the header). On a pull request the run's
   # own checks say it all. A manual run as the nightly one reports only on
   # main: on a branch it measures and reports nothing. A skipped night
   # checked nothing, so it says nothing either, nor does a push to main
