@@ -903,6 +903,26 @@ static int clock_length(gb_apu *apu, unsigned ch)
     return apu->length[ch] == 0u;
 }
 
+/* 1 if the channel plays with its counter already at 0, where its next
+ * length clock stops it: only CH3 of a CGB-B, by H9. */
+static int length_spent(const gb_core_t *gb, unsigned ch)
+{
+#ifdef GB_HACKS
+    /* HACK: (docs/HACKS.md, H9) on a CGB-B, CH3 stops one clock late when
+     * an NR34 write that leaves the length disabled empties its counter.
+     * SameSuite's channel_3_extra_length_clocking-cgbB, whose source gives
+     * the count of writes and no reason ("CH3 requires TWO writes"), needs
+     * it; vibeEmu models it (apu.rs, delayed_expiry), and stops such a
+     * channel at a step of the frame sequencer too (clock_length). */
+    return gb->model == GB_MODEL_CGB_B && ch == CH3 && gb->apu.active[CH3]
+           && gb->apu.length[CH3] == 0u;
+#else
+    (void)gb;
+    (void)ch;
+    return 0;
+#endif
+}
+
 /* set_envelope_clock(), 498-509: arming a step notes whether it will lock
  * the envelope (the volume already at the end it moves to); disarming
  * locks it then. */
@@ -1002,7 +1022,8 @@ void gb_apu_div_event(gb_core_t *gb)
         tick_envelopes(gb);
     if (apu->div_divider & 1u)
         for (ch = 0; ch < 4u; ch++)
-            if (apu->length_enabled[ch] && clock_length(apu, ch))
+            if (apu->length_enabled[ch]
+                && (length_spent(gb, ch) || clock_length(apu, ch)))
                 stop_channel(gb, ch);
     if ((apu->div_divider & 3u) == 3u) {
         apu->sweep_countdown = (uint8_t)((apu->sweep_countdown + 1u) & 7u);
@@ -1065,27 +1086,18 @@ static void power_on(gb_core_t *gb)
 /* The clock of an NRx4 write: 1 if it ends the channel's length. */
 static int length_ends(gb_core_t *gb, unsigned ch, uint8_t value)
 {
-    gb_apu *apu = &gb->apu;
+    if (length_spent(gb, ch))
+        return 1;
+    if (!clock_length(&gb->apu, ch))
+        return 0;
 #ifdef GB_HACKS
-    int was_empty = apu->length[ch] == 0u;
-#endif
-    int ends = clock_length(apu, ch);
-
-#ifdef GB_HACKS
-    /* HACK: (docs/HACKS.md, H9) on a CGB-B, a write that leaves CH3's
-     * length disabled and empties its counter does not stop CH3; the next
-     * clock such a write gives stops it. SameSuite's channel_3_extra_
-     * length_clocking-cgbB, whose source gives the count of writes and no
-     * reason ("CH3 requires TWO writes"), needs it; vibeEmu (apu.rs,
-     * delayed_expiry) and nubo (length.rs, turns_off_late) model it. */
-    if (gb->model == GB_MODEL_CGB_B && ch == CH3) {
-        if (ends)
-            return (value & (LENGTH_ON | TRIGGER)) != 0u;
-        return was_empty;
-    }
+    /* HACK: (docs/HACKS.md, H9) the write that leaves the length disabled
+     * and empties the counter does not stop CH3; length_spent() does. */
+    if (gb->model == GB_MODEL_CGB_B && ch == CH3)
+        return (value & (LENGTH_ON | TRIGGER)) != 0u;
 #endif
     (void)value;
-    return ends;
+    return 1;
 }
 
 /* An NRx4 write's length part (Pan Docs, "Length timer", "Obscure

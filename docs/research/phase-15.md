@@ -652,7 +652,7 @@ checked.
 | 15 | The fast serial clock and two CGBs | M12, D14 | unit tests of the four rates; `sameboy-compare link` on synthetic pairs, one at each rate and one with the two consoles at different speeds | no divergence on either trace |
 | 16 | The CGB-D | "Evidence", C against D and D against E | Mealybug `_cgb_d`; SameSuite `channel_1_sweep_restart_2`; each difference a test that turns red without it | those pass on the D and keep their verdict on the E |
 | 17 | The CGB-C | "Evidence", ≤ C | AGE `cgbBC`; Mealybug `_cgb_c`; Gambatte `cgb04c` by family, several pull requests | each family passes or is analysed |
-| 18 | The CGB-B, A and 0 | the extra length clock; `cgb0_boot.bin`; first the five points of "Before step 18" | SameSuite's three `extra_length_clocking` ROMs; Mooneye `boot_div-cgb0`; a unit test of what tells the A from the B and the 0 | those pass |
+| 18 | The CGB-B, A and 0 | the extra length clock; `cgb0_boot.bin`; first the five points of "Before step 18" | SameSuite's `extra_length_clocking` ROMs of the four channels; Mooneye `boot_div-cgb0`; a unit test of what tells the A from the B and the 0 | those pass |
 | 19 | The player | D16 | the headless mode's hashes against `gb-romtest`'s on CGB ROMs; unit tests of the colour curves; the borrowed border on a CGB | those pass, and the addendum's checklist on the maintainer's machine |
 | 20 | Commercial ROMs, the demos and speed | topic 18, D15 | `sameboy-compare frames` on the local programs (D22); the bench's figures | no differing frame over the counts fixed here; the figures recorded |
 | 21 | Closing | — | the dossier's review; every difference from SameBoy, one at a time; the held-out run; the budgets | the maintainer confirms |
@@ -3484,7 +3484,9 @@ family ranges change there.
   disabled, at a step that will not clock it, clocks it once whatever
   the write's bit 6. On the C and later the bit must be set. SameSuite's
   sources state the rule for "NRx4" and for "revisions <= CPU CGB B",
-  "fixed on CPU CGB C".
+  "fixed on CPU CGB C". Blargg's `cgb_sound` agrees from another source:
+  on a real CGB-B its test 3 fails with code `$04` (c-sp's how-to), and
+  `03-trigger` is registered on the CGB-B with that code as its result.
 - **The collision** (`dma.c`, `gb_dma_cpu_write`; `Core/memory.c:
   1857-1867`): a CPU write the OAM DMA takes at `$A000` or above leaves
   the byte just copied ANDed with the value on the B, as on a DMG, equal
@@ -3527,8 +3529,9 @@ model, `NR44` left out, H9 on another model, on every channel, on a
 write that triggers or enables, and without its second write; each
 collision on another model; the wave RAM, the 524 clocks, CH1's length
 and the divider's event. The unit tests and `test_post_boot` kill all
-but one, a test of H9 that CH3 still plays, which was equivalent and is
-gone.
+but one, a test of H9 that CH3 still plays, which is equivalent. The
+review of PR #312 found two more alive, a trigger with bit 6 clear and
+H9's second write with it set; the unit tests now kill both.
 
 **Differences from SameBoy,** both of kind (b):
 
@@ -3542,10 +3545,17 @@ gone.
   mask of which it is a case, left out in step 17. No registered test
   reads it.
 
-H9 differs from SameBoy on the B as well, behind its switch.
+H9 differs from SameBoy on the B as well, behind its switch. Its ROM
+does not say what stops CH3 when the length is enabled after the counter
+has emptied: the next length step does, as in vibeEmu, since otherwise
+CH3 would play for ever (review of PR #312, B1).
+
+**For step 19:** SameBoy tints the borrowed border by model, indigo on
+the CGB-0 and red on the CGB-A (`Core/display.c:261-266`); the core has
+nothing of it.
 
 **Budgets after the step:** the CGB's registers 400 of 400; its state
-280 of 300; the APU 2,251 of 2,500; the DMA 577 of 600. The save
+280 of 300; the APU 2,263 of 2,500; the DMA 577 of 600. The save
 state gains no field: the model's byte tells the three apart.
 
 ## Before step 18: what the CGB-0, A and B are, read again

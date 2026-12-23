@@ -1017,6 +1017,10 @@ static void test_extra_length_clock(gbt_ctx *t)
             GBT_CHECK(t, b->gb->apu.length[ch] == 2u - x);
             GBT_CHECK(t, playing(b, ch));
             bench_free(b);
+            b = length_bench(rows[m].model, ch, 3u);
+            wr(b, nrx4[ch], 0x80u); /* a trigger with bit 6 clear */
+            GBT_CHECK(t, b->gb->apu.length[ch] == 3u - x);
+            bench_free(b);
             if (rows[m].model == GB_MODEL_CGB_B && ch == 2u)
                 continue;
             b = length_bench(rows[m].model, ch, 1u);
@@ -1048,6 +1052,22 @@ static void test_extra_length_clock_ch3_b(gbt_ctx *t)
     GBT_CHECK(t, playing(b, 2u) == late);
     b->gb->apu.div_divider = 1u;
     wr(b, NR34, 0x00u);
+    GBT_CHECK(t, !playing(b, 2u));
+    bench_free(b);
+    b = length_bench(GB_MODEL_CGB_B, 2u, 1u);
+    wr(b, NR34, 0x00u);
+    wr(b, NR34, 0x40u); /* the second one may enable the length */
+    GBT_CHECK(t, !playing(b, 2u));
+    bench_free(b);
+    /* Enabled at a step that clocks lengths, that step stops it, where a
+     * counter at 0 would otherwise play for ever. */
+    b = length_bench(GB_MODEL_CGB_B, 2u, 1u);
+    b->gb->timer.counter = 0u;
+    wr(b, NR34, 0x00u);
+    b->gb->apu.div_divider = 2u;
+    wr(b, NR34, 0x40u);
+    GBT_CHECK(t, playing(b, 2u) == late);
+    steps(b, 0x2000u); /* 4 frame sequencer steps */
     GBT_CHECK(t, !playing(b, 2u));
     bench_free(b);
     b = length_bench(GB_MODEL_CGB_B, 2u, 1u);
