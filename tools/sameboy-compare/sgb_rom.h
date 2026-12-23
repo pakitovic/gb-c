@@ -27,6 +27,8 @@
  *   - sgb-border: CHR_TRN of both halves and PCT_TRN, a border fading
  *     in, a second taking its place and a third sent in the middle of
  *     the second's fade, with map entries that are not drawn;
+ *   - sgb-border-dual: sgb-border with the CGB flag $80, a game for both
+ *     consoles, whose border a CGB borrows;
  *   - sgb-title-zelda, sgb-title-kirby, sgb-title-none: no SGB functions
  *     in the header and a title of their own, with and without a palette
  *     in the console's table, and commands that are not taken.

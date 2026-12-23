@@ -78,6 +78,12 @@ foreach(mode dmg cgb)
   endif()
 endforeach()
 
+# The player's colour correction, every 15-bit colour in each of SameBoy's
+# seven modes, on a CGB, an SGB and a borrowed border (step 19; the addendum
+# of D16, P3; tools/sameboy-compare/colour_main.c).
+gb_sc_cgb_test(cgb-e sameboy_colour_correction "^no difference in 7 modes"
+  sameboy-colour)
+
 foreach(kind zero nonzero)
   gb_sc_cgb_test(cgb-e sameboy_compare_cgb-e_boot_rom_checksum_${kind}
     "^no divergence in 2300000 instructions"

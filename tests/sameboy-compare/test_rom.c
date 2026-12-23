@@ -426,8 +426,9 @@ static void test_icd_rom(gbt_ctx *t)
 static void test_sgb_rom(gbt_ctx *t)
 {
     static const char *const names[] = {
-        "sgb-palettes", "sgb-attributes",  "sgb-mask",        "sgb-transfers",
-        "sgb-border",   "sgb-title-zelda", "sgb-title-kirby", "sgb-title-none"};
+        "sgb-palettes",    "sgb-attributes",  "sgb-mask",
+        "sgb-transfers",   "sgb-border",      "sgb-border-dual",
+        "sgb-title-zelda", "sgb-title-kirby", "sgb-title-none"};
     static uint8_t x[GBSC_ROM_SIZE], y[GBSC_ROM_SIZE];
     size_t n, at;
 
@@ -441,8 +442,9 @@ static void test_sgb_rom(gbt_ctx *t)
         GBT_CHECK(t, memcmp(x, y, sizeof x) == 0);
         GBT_CHECK(t, x[0x0100] == 0x00u && x[0x0101] == 0xC3u);
         /* SGB functions, but for the ROMs with a title of their own. */
-        GBT_CHECK(t, n >= 5u ? x[0x0146] == 0x00u
+        GBT_CHECK(t, n >= 6u ? x[0x0146] == 0x00u
                              : x[0x0146] == 0x03u && x[0x014B] == 0x33u);
+        GBT_CHECK(t, n >= 6u || x[0x0143] == (n == 5u ? 0x80u : 0x00u));
         GBT_CHECK(t, x[0x014D] == header_checksum(x));
         /* The stripes shown, then 100 frames. */
         GBT_CHECK(t, x[0x0400] == 4u && x[0x0402] == 0x70u);

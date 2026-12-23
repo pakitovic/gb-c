@@ -945,9 +945,29 @@ static void lend_sgb_boot_rom(GB_gameboy_t *gb, GB_boot_rom_t type)
         GB_load_boot_rom_from_buffer(gb, s->lent_boot, s->lent_boot_size);
 }
 
-int gbsc_sameboy_borrowed_border(const uint8_t *sgb_boot_rom, size_t boot_size,
-                                 const uint8_t *rom, size_t rom_size,
-                                 uint16_t *colours)
+int gbsc_sameboy_correction(gbsc_colour_of of, unsigned mode, uint32_t *out)
+{
+    static const GB_model_t models[] = {GB_MODEL_CGB_E, GB_MODEL_SGB,
+                                        GB_MODEL_DMG_B};
+    GB_gameboy_t *gb = calloc(1, sizeof *gb);
+    uint32_t i;
+
+    if (gb == NULL)
+        return -1;
+    GB_init(gb, models[of]);
+    GB_set_rgb_encode_callback(gb, rgb_encode);
+    GB_set_color_correction_mode(gb, (GB_color_correction_mode_t)mode);
+    gb->has_sgb_border = of == GBSC_COLOUR_BORDER;
+    for (i = 0; i < 0x8000u; i++)
+        out[i] = GB_convert_rgb15(gb, (uint16_t)i, of == GBSC_COLOUR_BORDER);
+    GB_free(gb);
+    free(gb);
+    return 0;
+}
+
+int gbsc_sameboy_borrowed_border(rt_model model, const uint8_t *sgb_boot_rom,
+                                 size_t boot_size, const uint8_t *rom,
+                                 size_t rom_size, uint16_t *colours)
 {
     gbsc_sameboy *s = calloc(1, sizeof *s);
     unsigned runs;
@@ -956,7 +976,7 @@ int gbsc_sameboy_borrowed_border(const uint8_t *sgb_boot_rom, size_t boot_size,
     if (s == NULL)
         return -1;
     GB_random_set_enabled(false);
-    GB_init(&s->gb, GB_MODEL_DMG_B);
+    GB_init(&s->gb, sameboy_model(model));
     GB_set_user_data(&s->gb, s);
     GB_set_log_callback(&s->gb, log_nothing);
     GB_set_rgb_encode_callback(&s->gb, rgb_encode);

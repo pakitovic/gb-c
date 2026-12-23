@@ -244,6 +244,11 @@ foreach(rom_pass IN ITEMS "sgb-border:no difference in the borrowed border"
   gb_sc_sgb_test(sgb sameboy_border_${rom} "${pass}"
     sameboy-border "${gb_sc_sgb_boot_dir}/sgb_boot.bin" ${rom})
 endforeach()
+# And on a CGB, for a game with both functions (docs/research/phase-15.md,
+# the addendum of D16, P5).
+gb_sc_sgb_test(sgb sameboy_border_sgb-border-dual_cgb-e
+  "no difference in the borrowed border"
+  sameboy-border "${gb_sc_sgb_boot_dir}/sgb_boot.bin" sgb-border-dual cgb-e)
 
 # The gate's five commercial ROMs (D24), each from power-on with an input
 # script that plays it (scripts/sgb-*.txt, each with its plan): the

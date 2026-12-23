@@ -500,15 +500,17 @@ int gbsc_make_sgb_rom(uint8_t *rom, const char *name)
     static const struct {
         const char *name, *title;
         void (*fill)(table *);
+        uint8_t cgb_flag;
     } roms[] = {
-        {"sgb-palettes", NULL, palettes},
-        {"sgb-attributes", NULL, attributes},
-        {"sgb-mask", NULL, mask},
-        {"sgb-transfers", NULL, transfers},
-        {"sgb-border", NULL, border},
-        {"sgb-title-zelda", "ZELDA", title},
-        {"sgb-title-kirby", "KIRBY DREAM LAND", title},
-        {"sgb-title-none", "KIRBY DREAM LANE", title},
+        {"sgb-palettes", NULL, palettes, 0x00u},
+        {"sgb-attributes", NULL, attributes, 0x00u},
+        {"sgb-mask", NULL, mask, 0x00u},
+        {"sgb-transfers", NULL, transfers, 0x00u},
+        {"sgb-border", NULL, border, 0x00u},
+        {"sgb-border-dual", NULL, border, 0x80u},
+        {"sgb-title-zelda", "ZELDA", title, 0x00u},
+        {"sgb-title-kirby", "KIRBY DREAM LAND", title, 0x00u},
+        {"sgb-title-none", "KIRBY DREAM LANE", title, 0x00u},
     };
     size_t n = 0, i;
     table t;
@@ -535,6 +537,7 @@ int gbsc_make_sgb_rom(uint8_t *rom, const char *name)
     memcpy(rom + SEND, send, sizeof send);
     memcpy(rom + LOAD, load, sizeof load);
     if (roms[n].title == NULL) {
+        rom[0x0143] = roms[n].cgb_flag;
         rom[0x0146] = 0x03u; /* SGB functions */
         rom[0x014B] = 0x33u; /* the new licensee code they need */
         gbsc_rom_finish(rom, "GB-C SGB");
