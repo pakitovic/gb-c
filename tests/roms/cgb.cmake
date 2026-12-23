@@ -488,6 +488,15 @@ foreach(rom "01-registers" "02-len ctr" "03-trigger" "04-sweep"
     BOOT_ROM cgbe-boot-rom
     ${gb_blargg_memory} BUDGET_FRAMES 1750)
 endforeach()
+# On a real CGB-B, 03-trigger fails with code $04 (c-sp, blargg/game-boy-
+# test-roms-howto.md, note 1): the extra length clock of an NRx4 write
+# with bit 6 clear (docs/research/phase-15.md, "Step 18 as built").
+gb_cgb_test(blargg-cgb-sound-03-trigger-cgbb cgb-b ""
+  ROM "blargg/cgb_sound/rom_singles/03-trigger.gb"
+  BOOT_ROM ${GB_BOOT_ROM_cgb-b}
+  DETECTOR memory-byte STOP memory-result
+  MEMORY ADDRESS 0xA000 PASS 0x04 RUNNING 0x80 SIGNATURE 0xA001 0xDE 0xB0 0x61
+  BUDGET_FRAMES 1750)
 gb_cgb_test(blargg-cgb-sound cgb-e ""
   ROM blargg/cgb_sound/cgb_sound.gb
   BOOT_ROM cgbe-boot-rom
