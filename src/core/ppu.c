@@ -1625,8 +1625,9 @@ static void batch_finish(gb_core_t *gb)
  * its picture is what the ICD hands over (display.c:225). A CGB's frame
  * with the LCD off is white, $7FFF, which SameBoy puts through the same
  * curve as any other colour (display.c:226-228; docs/research/
- * phase-15.md, step 4). A CGB's PPU runs on in STOP, so its frames end
- * at VBlank and are never blanked here (gb_ppu_stop). */
+ * phase-15.md, step 4). A CGB's PPU runs on in STOP and its frames end at
+ * VBlank (gb_ppu_stop), so STOP mode blanks none of them: the one after
+ * the LCD turns on is white in STOP too (is_ppu_stopped, display.c:221). */
 #define CGB_WHITE ((gb_pixel)0x7FFFu)
 
 static void end_frame(gb_core_t *gb, int blank)
@@ -1634,9 +1635,10 @@ static void end_frame(gb_core_t *gb, int blank)
     gb_ppu *p = &gb->ppu;
 
     if (blank && gb->framebuffer != NULL && !is_sgb(gb)) {
-        gb_pixel off = gb_is_cgb(gb) ? CGB_WHITE : GB_PIXEL_LCD_OFF;
-        gb_pixel fill =
-            (p->lcdc & LCDC_ON) && gb->cpu.stopped ? (gb_pixel)0u : off;
+        int shade_0 = (p->lcdc & LCDC_ON) && gb->cpu.stopped;
+        gb_pixel fill = gb_is_cgb(gb) ? CGB_WHITE
+                        : shade_0     ? (gb_pixel)0u
+                                      : GB_PIXEL_LCD_OFF;
         size_t i;
 
         for (i = 0; i < (size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT; i++)

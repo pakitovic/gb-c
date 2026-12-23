@@ -303,6 +303,28 @@ static void test_latch_follows_palette_lock(gbt_ctx *t)
     bench_free(b);
 }
 
+/* STOP entered in the frame after the LCD turns on, which the panel does not
+ * show: a CGB hands that frame over white, as when it is not stopped, since
+ * the shade 0 of a stopped LCD is a DMG's (GB_display_vblank, display.c:
+ * 221-233: is_ppu_stopped asks !GB_is_cgb). The next one is STOP's black.
+ * docboy's stop_during_pixel_transfer_alt showed it against SameBoy. */
+static void test_first_frame_is_white(gbt_ctx *t)
+{
+    bench *b = bench_new(0u);
+
+    gb_bus_write(b->gb, 0xFF40u, 0x11u);
+    gb_bus_write(b->gb, 0xFF40u, 0x91u);
+    GBT_CHECK(t, run_to_stop(b));
+    GBT_CHECK(t, b->gb->ppu.frame_hidden);
+    mark(b);
+    gb_run_frame(b->gb);
+    GBT_CHECK(t, b->gb->cpu.stopped);
+    GBT_CHECK(t, frame_is(b, WHITE));
+    gb_run_frame(b->gb);
+    GBT_CHECK(t, frame_is(b, (gb_pixel)0x0000u));
+    bench_free(b);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -312,6 +334,7 @@ int main(void)
         {"wake_mid_line", test_wake_mid_line},
         {"state_keeps_black", test_state_keeps_black},
         {"latch_follows_palette_lock", test_latch_follows_palette_lock},
+        {"first_frame_is_white", test_first_frame_is_white},
     };
 
     return gbt_run(cases, sizeof cases / sizeof cases[0]);
