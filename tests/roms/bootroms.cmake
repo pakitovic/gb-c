@@ -11,7 +11,7 @@
 # (docs/research/phase-12.md, M2, D21), phase 13 the SGB's and the SGB2's
 # (docs/research/phase-13.md, M2, D5), phase 15 the CGB's three
 # (docs/research/phase-15.md, D9, "Evidence: the boot ROMs"): cgb0_boot.bin
-# for the CGB-0, cgb_boot.bin for the CGB-B, C and D, and cgbE_boot.bin,
+# for the CGB-0, cgb_boot.bin for the CGB-A to D, and cgbE_boot.bin,
 # which differs from it in two bytes, for the CGB-E. They are 2,304 bytes
 # each. The AGB's two come with phase 16.
 # The DMG-A, DMG-B and DMG-C share dmg_boot.bin, and the SGB on an NTSC
@@ -67,6 +67,7 @@ set(GB_BOOT_ROM_sgb sgb-boot-rom)
 set(GB_BOOT_ROM_sgb-pal sgb-boot-rom)
 set(GB_BOOT_ROM_sgb2 sgb2-boot-rom)
 set(GB_BOOT_ROM_cgb-0 cgb0-boot-rom)
+set(GB_BOOT_ROM_cgb-a cgb-boot-rom)
 set(GB_BOOT_ROM_cgb-b cgb-boot-rom)
 set(GB_BOOT_ROM_cgb-c cgb-boot-rom)
 set(GB_BOOT_ROM_cgb-d cgb-boot-rom)

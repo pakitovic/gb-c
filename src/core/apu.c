@@ -111,6 +111,12 @@ static int cgb_de(const gb_core_t *gb)
     return gb_is_cgb(gb) && !gb_is_cgb_early(gb);
 }
 
+/* The CGB-B, A and 0 (SameBoy `model <= GB_MODEL_CGB_B` among the CGBs). */
+static int cgb_ba0(const gb_core_t *gb)
+{
+    return gb_is_cgb_early(gb) && gb->model != GB_MODEL_CGB_C;
+}
+
 /* --- Reporting the mix (D13) ---------------------------------------------- */
 
 /* Channel ch's NRx2, NR30 for CH3. ch is 0-3, CH1-CH4. */
@@ -283,7 +289,13 @@ static void clear_state(gb_apu *apu)
  * cgbE_boot.bin; docs/research/phase-15.md, D9): the counts that run with
  * time stand elsewhere, a few APU cycles apart in its two modes. It
  * leaves wave RAM $00, $FF, ... (CH3 never plays), which its power-on
- * does not draw (gb.c, power_on_ram()). */
+ * does not draw (gb.c, power_on_ram()).
+ *
+ * On the CGB-B, A and 0 each of the chime's two NR14 writes clocks CH1's
+ * length, left disabled (write_length_enable()). The CGB-0's
+ * boot ROM writes no wave RAM ("Initialized by CGB-A and newer, 0s in
+ * CGB-0", Core/gb.c:1583-1593) and hands over later: on its CGB path one
+ * DIV-APU event more has come (post-boot-cgb0-*.txt; step 18). */
 static void post_boot_cgb(gb_core_t *gb)
 {
     gb_apu *apu = &gb->apu;
@@ -291,7 +303,9 @@ static void post_boot_cgb(gb_core_t *gb)
     int mode = gb_cgb_boot_path(gb);
     unsigned i;
 
-    apu->div_divider = mode ? 0x38u : 0x39u;
+    apu->div_divider = mode && gb->model != GB_MODEL_CGB_0 ? 0x38u : 0x39u;
+    if (cgb_ba0(gb))
+        apu->length[0] = 0x3Eu;
     apu->sweep_countdown = 0u;
     ch1->countdown = mode ? 0x49u : 0x4Fu;
     ch1->index = 6u;
@@ -301,7 +315,8 @@ static void post_boot_cgb(gb_core_t *gb)
     apu->noise.env.countdown = 1u;
     apu->noise.alignment = mode ? 0x16u : 0x04u;
     for (i = 0; i < 16u; i++)
-        apu->regs[WAVE + i] = (i & 1u) ? 0xFFu : 0x00u;
+        apu->regs[WAVE + i] =
+            (i & 1u) && gb->model != GB_MODEL_CGB_0 ? 0xFFu : 0x00u;
 }
 
 void gb_apu_reset(gb_core_t *gb, int power_on)
@@ -1047,13 +1062,46 @@ static void power_on(gb_core_t *gb)
 
 /* --- Writes --------------------------------------------------------------- */
 
+/* The clock of an NRx4 write: 1 if it ends the channel's length. */
+static int length_ends(gb_core_t *gb, unsigned ch, uint8_t value)
+{
+    gb_apu *apu = &gb->apu;
+#ifdef GB_HACKS
+    int was_empty = apu->length[ch] == 0u;
+#endif
+    int ends = clock_length(apu, ch);
+
+#ifdef GB_HACKS
+    /* HACK: (docs/HACKS.md, H9) on a CGB-B, a write that leaves CH3's
+     * length disabled and empties its counter does not stop CH3; the next
+     * clock such a write gives stops it. SameSuite's channel_3_extra_
+     * length_clocking-cgbB, whose source gives the count of writes and no
+     * reason ("CH3 requires TWO writes"), needs it; vibeEmu (apu.rs,
+     * delayed_expiry) and nubo (length.rs, turns_off_late) model it. */
+    if (gb->model == GB_MODEL_CGB_B && ch == CH3) {
+        if (ends)
+            return (value & (LENGTH_ON | TRIGGER)) != 0u;
+        return was_empty;
+    }
+#endif
+    (void)value;
+    return ends;
+}
+
 /* An NRx4 write's length part (Pan Docs, "Length timer", "Obscure
  * Behavior"; SameBoy GB_apu_write(), NR14/NR24 1987-2040, NR34
  * 2128-2153, NR44 2254-2277). A trigger finding length 0 loads the
  * maximum and disables length, unless it is a DMG CH4 trigger held back,
  * whose reload comes when it starts (`reload` 0); then enabling length
  * while the divider is odd clocks it once, and if that empties it a
- * trigger loads the maximum minus one, anything else stops the channel. */
+ * trigger loads the maximum minus one, anything else stops the channel.
+ *
+ * The CGB-B, A and 0 do not look at the bit being written: any write that
+ * finds length disabled clocks it (2025, 2138). SameBoy leaves NR44 out;
+ * SameSuite's channel_4_extra_length_clocking-cgb0B, whose source gives
+ * the rule for every NRx4 ("the current length enable state doesn't
+ * matter ... fixed on CPU CGB C"), shows it on CH4 too (docs/research/
+ * phase-15.md, "Step 18 as built"). */
 static void write_length_enable(gb_core_t *gb, unsigned ch, uint8_t value,
                                 int reload)
 {
@@ -1063,8 +1111,8 @@ static void write_length_enable(gb_core_t *gb, unsigned ch, uint8_t value,
         apu->length[ch] = length_max(ch);
         apu->length_enabled[ch] = 0u;
     }
-    if ((value & LENGTH_ON) && !apu->length_enabled[ch]
-        && (apu->div_divider & 1u) && clock_length(apu, ch)) {
+    if (((value & LENGTH_ON) || cgb_ba0(gb)) && !apu->length_enabled[ch]
+        && (apu->div_divider & 1u) && length_ends(gb, ch, value)) {
         if (value & TRIGGER)
             apu->length[ch] = (uint16_t)(length_max(ch) - 1u);
         else

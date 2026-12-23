@@ -1583,6 +1583,8 @@ static const char *dump_model(rt_model model)
         return "SGB2";
     case RT_MODEL_CGB_0:
         return "CGB-0";
+    case RT_MODEL_CGB_A:
+        return "CGB-A";
     case RT_MODEL_CGB_B:
         return "CGB-B";
     case RT_MODEL_CGB_C:
@@ -1608,6 +1610,7 @@ static const char *dump_boot_rom(rt_model model)
         return "sgb2_boot.bin";
     case RT_MODEL_CGB_0:
         return "cgb0_boot.bin";
+    case RT_MODEL_CGB_A:
     case RT_MODEL_CGB_B:
     case RT_MODEL_CGB_C:
     case RT_MODEL_CGB_D:

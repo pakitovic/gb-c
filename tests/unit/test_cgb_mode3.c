@@ -32,8 +32,9 @@
 #define LINE  8u
 #define WIDTH GB_SCREEN_WIDTH
 
-static const gb_model models[] = {GB_MODEL_CGB_E, GB_MODEL_DMG_B,
-                                  GB_MODEL_CGB_C, GB_MODEL_CGB_D};
+static const gb_model models[] = {
+    GB_MODEL_CGB_E, GB_MODEL_DMG_B, GB_MODEL_CGB_C, GB_MODEL_CGB_D,
+    GB_MODEL_CGB_B, GB_MODEL_CGB_A, GB_MODEL_CGB_0};
 
 /* Background palette 0 of a bench in CGB mode, one colour per index. */
 static const gb_pixel colours[4] = {0x7FFFu, 0x001Fu, 0x03E0u, 0x7C00u};
@@ -222,7 +223,11 @@ static void test_landings(gbt_ctx *t)
  * - 1` below `GB_MODEL_CGB_D`), and LCDC and SCX land as on the E. */
 static void test_landings_on_cgb_c(gbt_ctx *t)
 {
+    unsigned m;
+
     GBT_CHECK(t, landing(2u, 1, BGP, 0x1Bu) == 3u);
+    for (m = 4u; m < GBT_COUNT(models); m++) /* the CGB-B, A and 0 */
+        GBT_CHECK(t, landing(m, 1, BGP, 0x1Bu) == 3u);
     GBT_CHECK(t, landing(2u, 0, LCDC, 0x99u) == 4u);
     GBT_CHECK(t, landing(2u, 0, SCX, 0x15u) == 4u);
 }
@@ -251,8 +256,12 @@ static void test_landings_in_double_speed(gbt_ctx *t)
  * CGB-D, which stays as SameBoy, like the E. */
 static void test_landings_in_double_speed_on_cgb_c(gbt_ctx *t)
 {
+    unsigned m;
+
     GBT_CHECK(t, landing_at(3u, 0, 1, SCY, 0x2Bu) == 2u);
     GBT_CHECK(t, landing_at(2u, 0, 1, SCY, 0x2Bu) == 1u);
+    for (m = 4u; m < GBT_COUNT(models); m++) /* the CGB-B, A and 0 */
+        GBT_CHECK(t, landing_at(m, 0, 1, SCY, 0x2Bu) == 1u);
     GBT_CHECK(t, landing_at(2u, 0, 1, SCX, 0x15u) == 1u);
     GBT_CHECK(t, landing_at(2u, 0, 1, LCDC, 0x99u) == 1u);
 }

@@ -437,6 +437,29 @@ static void test_cgb_c(gbt_ctx *t)
                   GB_POST_BOOT_DIR "/post-boot-cgbc-cgb.txt");
 }
 
+/* The CGB-B, A and 0's are SameBoy's after cgb_boot.bin and cgb0_boot.bin
+ * (phase-15.md, step 18): the C's but for CH1's length, which the chime's
+ * NR14 writes clock on them, and on the 0 a handoff 524 clocks later. */
+static void test_cgb_b_a_0(gbt_ctx *t)
+{
+    static const gb_model models[] = {GB_MODEL_CGB_B, GB_MODEL_CGB_A,
+                                      GB_MODEL_CGB_0};
+    static const char *const dumps[][2] = {
+        {GB_POST_BOOT_DIR "/post-boot-cgbb-dmg.txt",
+         GB_POST_BOOT_DIR "/post-boot-cgbb-cgb.txt"},
+        {GB_POST_BOOT_DIR "/post-boot-cgba-dmg.txt",
+         GB_POST_BOOT_DIR "/post-boot-cgba-cgb.txt"},
+        {GB_POST_BOOT_DIR "/post-boot-cgb0-dmg.txt",
+         GB_POST_BOOT_DIR "/post-boot-cgb0-cgb.txt"}};
+    size_t i;
+
+    for (i = 0; i < GBT_COUNT(models); i++) {
+        check_against(t, models[i], GBSC_ROM_CHECKSUM_ZERO, dumps[i][0]);
+        check_against(t, models[i], GBSC_ROM_CHECKSUM_NONZERO, dumps[i][0]);
+        check_against(t, models[i], GBSC_ROM_CGB, dumps[i][1]);
+    }
+}
+
 /* In compatibility mode the CGB's boot ROM leaves in B the sum of the
  * title bytes, $0134-$0143, when the licensee is Nintendo's (old code
  * $01, or $33 with new code "01"), and 0 otherwise: it sums them to look
@@ -556,6 +579,8 @@ int main(void)
         {"the CGB-E's post-boot state equals SameBoy's dumps", test_cgb_e},
         {"the CGB-D's post-boot state equals SameBoy's dumps", test_cgb_d},
         {"the CGB-C's post-boot state equals SameBoy's dumps", test_cgb_c},
+        {"the CGB-B, A and 0's post-boot state equals SameBoy's dumps",
+         test_cgb_b_a_0},
         {"the CGB-E's compatibility mode leaves the title's sum in B",
          test_cgb_e_title_sum},
         {"the CGB-E's compatibility mode hands HL $991A over for sums $43 "

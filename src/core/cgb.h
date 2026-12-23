@@ -67,13 +67,13 @@ typedef struct gb_cgb {
     uint8_t fea0[0x60];
 } gb_cgb;
 
-/* The model is one of the five CGBs (M1; SameBoy GB_is_cgb()). */
+/* The model is one of the six CGBs (M1; SameBoy GB_is_cgb()). */
 int gb_is_cgb(const gb_core_t *gb);
 /* The model is the CGB-E, the last revision: SameBoy's `model >=
  * GB_MODEL_CGB_E` among the CGBs, and its `model != GB_MODEL_CGB_E` for the
  * earlier ones (docs/research/phase-15.md, "CGB-E alone, or E and later"). */
 int gb_is_cgb_e(const gb_core_t *gb);
-/* The CGB-C, B (and A) and 0, SameBoy's `model <= GB_MODEL_CGB_C`, which
+/* The CGB-C, B, A and 0, SameBoy's `model <= GB_MODEL_CGB_C`, which
  * keep much of the DMG's that the CGB-D changed (docs/research/
  * phase-15.md, "CGB-0 to C (<= C) against D and later", D5). */
 int gb_is_cgb_early(const gb_core_t *gb);

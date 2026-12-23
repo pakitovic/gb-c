@@ -111,17 +111,20 @@ endforeach()
 # research of D18"): neither ROM initialises OAM, so they read the
 # power-on OAM of the author's device through the bug; both pass with OAM
 # at $00 and the bug's formulas unchanged.
-# stat-mode-dmgC-cgbBC on the CGB-C: SameBoy's C fails it too, with no
-# divergence from gb-c's trace from $0000 (tests/sameboy-compare/
+# stat-mode-dmgC-cgbBC on the CGB-C and B: SameBoy's C and B fail it too,
+# with no divergence from gb-c's trace from $0000 (tests/sameboy-compare/
 # cgb.cmake): registered apart (GB_ROM_MODEL_OWN), EXPECT fail
-# (docs/research/phase-15.md, "Step 17 as built"; cgb.cmake's AGE list).
-gb_rom_test(age-stat-mode-dmgc-cgbbc@cgb-c PHASE 15
-  SOURCE game-boy-test-roms
-  ROM age-test-roms/stat-mode/stat-mode-dmgC-cgbBC.gb
-  MODEL cgb-c
-  DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 400
-  EXPECT fail
-  LABELS gate model-cgb-c)
+# (docs/research/phase-15.md, "Step 17 as built" and "Step 18 as built";
+# cgb.cmake's AGE list).
+foreach(model cgb-c cgb-b)
+  gb_rom_test(age-stat-mode-dmgc-cgbbc@${model} PHASE 15
+    SOURCE game-boy-test-roms
+    ROM age-test-roms/stat-mode/stat-mode-dmgC-cgbBC.gb
+    MODEL ${model}
+    DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 400
+    EXPECT fail
+    LABELS gate model-${model})
+endforeach()
 
 foreach(rom oam/oam-read-dmgC-cgbBC oam/oam-write-dmgC)
   get_filename_component(name "${rom}" NAME)

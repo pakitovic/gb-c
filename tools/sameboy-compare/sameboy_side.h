@@ -59,9 +59,7 @@ gbsc_sameboy *gbsc_sameboy_new(const uint8_t *boot_rom, size_t boot_size,
 
 /* Whether SameBoy emulates the model: the DMG-B, the MGB, the three SGBs,
  * as its _NO_SFC models (the Game Boy side alone, as gb-c's core), and
- * the five CGBs, the CGB-A among them as the bench's name for the CGB-B
- * (SameBoy has a GB_MODEL_CGB_A of its own, which no test tells from its
- * B; docs/research/phase-15.md, D3). It has no DMG-0 and no DMG-C
+ * the six CGBs (docs/research/phase-15.md, D3). It has no DMG-0 and no DMG-C
  * (docs/research/phase-12.md, D4; phase-13.md, D12). */
 int gbsc_sameboy_has_model(rt_model model);
 

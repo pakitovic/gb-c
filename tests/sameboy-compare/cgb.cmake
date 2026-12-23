@@ -920,6 +920,143 @@ foreach(entry IN ITEMS "ds:3031, frame 186" "rt:3039, frame 188")
   endif()
 endforeach()
 
+# Step 18: the CGB-B, A and 0 against SameBoy's GB_MODEL_CGB_B, _A and
+# _0 (docs/research/phase-15.md, "Step 18 as built"), the 0 from
+# cgb0_boot.bin and the others from cgb_boot.bin. Every comparison of the
+# E was run once on the three as well (the dossier records the result).
+# These hold each one's boot ROM and handoff, and what they do apart from
+# the C:
+#
+#   - dma-write, the CPU's write that meets the OAM DMA, where the B, and
+#     the A and 0, each take their own;
+#   - SameSuite's extra_length_clocking ROMs of CH1 to CH3 and its
+#     channel_1_freq_change_timing-cgb0BC, and Mealybug's hdma_timing-C,
+#     each traced from $0000 to its end;
+#   - two differences from SameBoy, each held to its first entry: the
+#     NR44 write that clocks CH4's length, which SameBoy leaves out, and
+#     on the B the late stop of CH3 (H9, docs/HACKS.md);
+#   - on the B, AGE's six ROMs it fails as SameBoy's B does (tests/roms),
+#     Blargg's cpu_instrs, and phase 8's synthetic ROMs in each speed.
+gb_rom_source_status(cgb0-boot-rom gb_sc_cgb0_boot_dir gb_sc_cgb0_boot_status)
+set(gb_sc_cgbb_args --model cgb-b --boot-rom "${gb_sc_cgbd_boot_rom}")
+set(gb_sc_cgba_args --model cgb-a --boot-rom "${gb_sc_cgbd_boot_rom}")
+set(gb_sc_cgb0_args --model cgb-0
+  --boot-rom "${gb_sc_cgb0_boot_dir}/cgb0_boot.bin")
+foreach(model b a 0)
+  set(args ${gb_sc_cgb${model}_args})
+  list(GET args 3 boot_rom)
+  gb_sc_cgb_test(cgb-${model} sameboy_power_on_ram "1/1 cases passed"
+    test_power_on_ram "${boot_rom}" cgb-${model})
+  foreach(mode dmg cgb)
+    if(mode STREQUAL "dmg")
+      set(kind checksum-zero)
+    else()
+      set(kind cgb)
+    endif()
+    set(dump post-boot-cgb${model}-${mode}.txt)
+    set(test sameboy_post_boot_cgb${model}_${mode})
+    gb_sc_cgb_test(cgb-${model} ${test} "identical to"
+      "${CMAKE_COMMAND}" "-DTOOL=$<TARGET_FILE:sameboy-compare>"
+      -DSB_MODEL=cgb-${model} "-DBOOT_ROM=${boot_rom}" -DKIND=${kind}
+      "-DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/${dump}"
+      "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/${dump}"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/check_dump.cmake")
+    if(NOT gb_sc_cgb_missing)
+      set_tests_properties(${test}@cgb-${model} PROPERTIES
+        SKIP_REGULAR_EXPRESSION "skipped")
+    endif()
+  endforeach()
+  foreach(kind checksum-zero checksum-nonzero cgb)
+    gb_sc_cgb_test(cgb-${model} sameboy_compare_cgb-${model}_boot_rom_${kind}
+      "^no divergence in 2300000 instructions"
+      sameboy-compare compare --synthetic ${kind} --from 0000
+      --max-instructions 2300000 ${args})
+  endforeach()
+  foreach(code 00 33zz 3302 3310)
+    foreach(suffix "" -cgb)
+      gb_sc_cgb_test(cgb-${model} sameboy_compare_licensee-${code}${suffix}
+        "^no divergence in 1500 instructions"
+        sameboy-compare compare --synthetic licensee-${code}${suffix}
+        --max-instructions 1500 ${args})
+    endforeach()
+  endforeach()
+  gb_sc_cgb_test(cgb-${model} sameboy_compare_dma-write
+    "^no divergence in 4500000 instructions"
+    sameboy-compare compare --synthetic dma-write --from 0000
+    --max-instructions 4500000 ${args})
+  # On the B, CH3's ROMs part from SameBoy at their first result, the
+  # copy of NR52 after one write (H9), and CH4's on every model.
+  set(entries
+    "same-suite/apu/channel_1/channel_1_extra_length_clocking-cgb0B|1279685"
+    "same-suite/apu/channel_1/channel_1_freq_change_timing-cgb0BC|1182488"
+    "same-suite/apu/channel_2/channel_2_extra_length_clocking-cgb0B|1279685"
+    "same-suite/apu/channel_3/channel_3_extra_length_clocking-cgb0|h9|1312658"
+    "same-suite/apu/channel_3/channel_3_extra_length_clocking-cgbB|h9|1312756"
+    "same-suite/apu/channel_4/channel_4_extra_length_clocking-cgb0B|nr44"
+    "mealybug-tearoom-tests/dma/hdma_timing-C|3000000")
+  if(model STREQUAL "b")
+    list(APPEND entries
+      "age-test-roms/lcd-align-ly/lcd-align-ly-cgbBC|2444100"
+      "age-test-roms/speed-switch/spsw-ch2-lc-delay-cgbBCE|1373540"
+      "age-test-roms/speed-switch/caution/spsw-interrupts-cgbBC|1201238"
+      "age-test-roms/speed-switch/spsw-tima-cgbBC|1209917"
+      "age-test-roms/stat-mode/stat-mode-dmgC-cgbBC|2220772"
+      "age-test-roms/stat-mode/stat-mode-ncmBC|2221416")
+  endif()
+  set(late 0) # the 0's boot ROM is 79 instructions longer
+  if(model STREQUAL "0")
+    set(late 79)
+  endif()
+  math(EXPR first "1167625 + ${late}")
+  foreach(entry IN LISTS entries)
+    string(REPLACE "|" ";" entry "${entry}")
+    list(GET entry 0 rom)
+    list(GET entry 1 differs)
+    list(GET entry -1 count)
+    get_filename_component(name "${rom}" NAME)
+    if(differs STREQUAL "nr44" OR (differs STREQUAL "h9"
+        AND model STREQUAL "b" AND GB_HACKS))
+      set(pass "^divergence at entry ${first}:")
+    else()
+      if(count LESS 3000000)
+        math(EXPR count "${count} + ${late}")
+      endif()
+      set(pass "^no divergence in ${count} instructions")
+    endif()
+    gb_sc_cgb_test(cgb-${model} sameboy_compare_${name} "${pass}"
+      sameboy-compare compare --rom "${gb_sc_roms_dir}/${rom}.gb"
+      --from 0000 --max-instructions 3000000 ${args})
+    if(differs STREQUAL "h9" AND model STREQUAL "b")
+      set_property(TEST sameboy_compare_${name}@cgb-b APPEND PROPERTY
+        LABELS needs-hack)
+    endif()
+  endforeach()
+  # Its first NR44 write that empties CH4's counter with length disabled;
+  # built without that clock the ROM shows no difference in 700 frames.
+  set(first 81728)
+  if(model STREQUAL "0")
+    set(first 82068)
+  endif()
+  gb_sc_cgb_test(cgb-${model} sameboy_audio_apu-noise
+    "^audio differs at change ${first}, frame 239"
+    sameboy-compare audio --synthetic apu-noise --frames 700 ${args})
+endforeach()
+gb_sc_cgb_test(cgb-b sameboy_compare_cpu_instrs
+  "^no divergence in 100000000 instructions"
+  sameboy-compare compare
+  --rom "${gb_sc_roms_dir}/blargg/cpu_instrs/cpu_instrs.gb"
+  --max-instructions 100000000 ${gb_sc_cgbb_args})
+foreach(entry IN ITEMS apu-pulse:780 apu-pulse-ds:780 apu-wave:450
+    apu-wave-ds:450 apu-mix:360 apu-mix-ds:360 apu-div:380 apu-div-ds:300)
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 frames)
+  gb_sc_cgb_test(cgb-b sameboy_audio_${rom}
+    "^no difference in ${frames} frames"
+    sameboy-compare audio --synthetic ${rom} --frames ${frames}
+    ${gb_sc_cgbb_args})
+endforeach()
+
 # CH1's sweep and the NRx4 writes beside a duty step, on each CGB
 # (apu_rom.h, apu-sweep and apu-nrx4; docs/research/phase-15.md, "Step
 # 17 as built"). After a round trip SameBoy stamps

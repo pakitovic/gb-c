@@ -233,12 +233,12 @@ gb_dma_clash gb_dma_conflict(const gb_core_t *gb, uint16_t addr, uint16_t *to)
 
 /* A CPU write the DMA may take (SameBoy GB_write_memory, memory.c:
  * 1838-1870): 1 if it then lands at *addr, 0 if it reaches no memory.
- * One the DMA takes at $A000 or above does not land: on a DMG the byte
- * the DMA has just copied to OAM is ANDed with the value, on a CGB it is
+ * One the DMA takes at $A000 or above does not land: on a DMG and a
+ * CGB-B the byte the DMA has just copied to OAM is ANDed with the value,
+ * on a CGB-A and 0 it becomes the value, on a later CGB the write is
  * lost. Below $A000 a CGB first clears that byte; then the write lands
- * at src - 1 on the CGB-E and is lost on the CGB-D and C (:1857-1867;
- * the CGB-B, A and 0's are step 18's; docs/research/phase-15.md, M10,
- * steps 9, 16 and 17). */
+ * at src - 1 on the CGB-E and is lost on every earlier one (:1857-1867;
+ * docs/research/phase-15.md, M10, steps 9 and 16 to 18). */
 int gb_dma_cpu_write(gb_core_t *gb, uint16_t *addr, uint8_t value)
 {
     gb_dma_clash clash = gb_dma_conflict(gb, *addr, addr);
@@ -250,8 +250,10 @@ int gb_dma_cpu_write(gb_core_t *gb, uint16_t *addr, uint8_t value)
         return 1;
     copied = &gb->oam[gb->dma.dest - 1u]; /* dest is 1-$A0 here */
     if (*addr >= 0xA000u) {
-        if (!gb_is_cgb(gb))
+        if (!gb_is_cgb(gb) || gb->model == GB_MODEL_CGB_B)
             *copied = (uint8_t)(*copied & value);
+        else if (gb->model == GB_MODEL_CGB_A || gb->model == GB_MODEL_CGB_0)
+            *copied = value;
         return 0;
     }
     if (!gb_is_cgb(gb))

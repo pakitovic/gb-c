@@ -357,7 +357,7 @@ static const field cgb_speed_fields[] = {
 
 static int is_cgb(gb_model m)
 {
-    return m >= GB_MODEL_CGB_E && m <= GB_MODEL_CGB_0;
+    return m >= GB_MODEL_CGB_E && m <= GB_MODEL_CGB_A;
 }
 
 /* The layout of gb's state, with the registers of its board's mapper. */
@@ -421,8 +421,8 @@ static void layout_of(layout *l, const gb_core_t *gb)
         ADD_ALL(l, "ppu", cgb_vram_bus_fields);
         ADD_ALL(l, "cgb_apu", cgb_apu_fields);
         ADD_ALL(l, "cgb_speed", cgb_speed_fields);
-        if (gb->model == GB_MODEL_CGB_D || gb->model == GB_MODEL_CGB_C)
-            /* steps 16 and 17: a RAM at $FEA0 */
+        if (gb->model != GB_MODEL_CGB_E)
+            /* steps 16 to 18: a RAM at $FEA0 */
             add(l, "cgb", "fea0", 1u, sizeof gb->cgb.fea0);
     }
 }
@@ -687,8 +687,9 @@ static const board boards[] = {
 
 static void test_every_field_stored(gbt_ctx *t)
 {
-    static const gb_model models[] = {GB_MODEL_DMG_B, GB_MODEL_CGB_E,
-                                      GB_MODEL_CGB_D, GB_MODEL_CGB_C};
+    static const gb_model models[] = {
+        GB_MODEL_DMG_B, GB_MODEL_CGB_E, GB_MODEL_CGB_D, GB_MODEL_CGB_C,
+        GB_MODEL_CGB_B, GB_MODEL_CGB_A, GB_MODEL_CGB_0};
     size_t k;
 
     for (k = 0; k < GBT_COUNT(boards) * GBT_COUNT(models); k++) {

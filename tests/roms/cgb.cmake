@@ -5,9 +5,9 @@
 # Gambatte's cgb04c results (D21, step 17), each on the models its
 # reference was verified on:
 #
-#   - Mooneye: the -C and -cgb tests on all five models, boot_div-cgbABCDE
-#     on four and boot_div-cgb0 on the CGB-0. The tests with no suffix run
-#     on the five through gb_mooneye_test() (mooneye.cmake).
+#   - Mooneye: the -C and -cgb tests on all six models, boot_div-cgbABCDE
+#     on five and boot_div-cgb0 on the CGB-0. The tests with no suffix run
+#     on the six through gb_mooneye_test() (mooneye.cmake).
 #   - AGE by its suffix: cgbE and ncmE on the CGB-E, cgbBC and ncmBC on the
 #     B and C, cgbBCE and ncmBCE on the three; ncm is a DMG cartridge on a
 #     CGB (c-sp v7.0, age-test-roms/game-boy-test-roms-howto.md). AGE was
@@ -40,7 +40,7 @@
 #
 # Held-out (D25): cgb-acid-hell, disabled until the phase closes.
 
-set(gb_cgb_models cgb-0 cgb-b cgb-c cgb-d cgb-e)
+set(gb_cgb_models cgb-0 cgb-a cgb-b cgb-c cgb-d cgb-e)
 set(gb_cgb_registers DETECTOR mooneye-registers STOP ld-b-b)
 
 # AGE's ROMs and pictures of the CGB-E that SameBoy's CGB-D does not pass
@@ -65,15 +65,17 @@ function(gb_cgb_models_of model_var others_var rom)
   elseif(rom MATCHES "-cgb0BC$")
     set(models cgb-c cgb-b cgb-0)
   elseif(rom MATCHES "-cgb0B$")
-    set(models cgb-b cgb-0)
+    # And the CGB-A: the ROMs' source gives the rule for "revisions <= CPU
+    # CGB B" (phase-15.md, "Step 18 as built").
+    set(models cgb-b cgb-a cgb-0)
   elseif(rom MATCHES "-cgbB$")
     set(models cgb-b)
   elseif(rom MATCHES "-cgb0$")
     set(models cgb-0)
   elseif(rom MATCHES "-cgbABCDE$")
-    set(models cgb-e cgb-d cgb-c cgb-b)
+    set(models cgb-e cgb-d cgb-c cgb-b cgb-a)
   elseif(rom MATCHES "-(C|cgb)$")
-    set(models cgb-e cgb-d cgb-c cgb-b cgb-0)
+    set(models cgb-e cgb-d cgb-c cgb-b cgb-a cgb-0)
   else()
     message(FATAL_ERROR "gb_cgb_models_of(${rom}): a suffix this list does "
                         "not know")
@@ -117,12 +119,13 @@ foreach(rom boot_regs-cgb boot_div-cgbABCDE boot_div-cgb0 boot_hwio-C)
 endforeach()
 # unused_hwio-C reads the APU registers the boot ROM leaves, as its -GS
 # sibling does on the DMG.
-gb_cgb_test(mooneye-misc-bits-unused-hwio-c cgb-e "cgb-d;cgb-c;cgb-b;cgb-0"
+gb_cgb_test(mooneye-misc-bits-unused-hwio-c cgb-e
+  "cgb-d;cgb-c;cgb-b;cgb-a;cgb-0"
   ROM mooneye-test-suite/misc/bits/unused_hwio-C.gb
   BOOT_ROM cgbe-boot-rom
   ${gb_cgb_registers} BUDGET_FRAMES 600)
 gb_cgb_test(mooneye-misc-ppu-vblank-stat-intr-c cgb-e
-  "cgb-d;cgb-c;cgb-b;cgb-0"
+  "cgb-d;cgb-c;cgb-b;cgb-a;cgb-0"
   ROM mooneye-test-suite/misc/ppu/vblank_stat_intr-C.gb
   ${gb_cgb_registers} BUDGET_FRAMES 180)
 # sprite_priority, a DMG cartridge judged by its screen: on a CGB the
@@ -155,8 +158,9 @@ gb_cgb_test(mooneye-manual-only-sprite-priority@cgb-e cgb-e ""
 # BC ROMs of the "odd mode" above and stat-mode-ncmBC, which read the
 # line where SameBoy's early family takes its own landing, and
 # spsw-ch2-lc-delay-cgbBCE as on the E: EXPECT fail
-# (docs/research/phase-15.md, "Step 17 as built").
-set(gb_age_cgb_c_fail
+# (docs/research/phase-15.md, "Step 17 as built"). The CGB-B fails the
+# same five as SameBoy's B does, traced alike ("Step 18 as built").
+set(gb_age_cgb_bc_fail
   lcd-align-ly-cgbBC spsw-ch2-lc-delay-cgbBCE spsw-interrupts-cgbBC
   spsw-tima-cgbBC stat-mode-ncmBC)
 foreach(rom
@@ -193,20 +197,18 @@ foreach(rom
   string(TOLOWER "${file}" name)
   gb_cgb_models_of(model others ${file})
   set(expect "")
-  if(file MATCHES "^(lcd-align-ly|spsw-tima)-cgbE$"
-      OR file STREQUAL "spsw-ch2-lc-delay-cgbBCE")
+  if(file MATCHES "^(lcd-align-ly|spsw-tima)-cgbE$")
     set(expect EXPECT fail)
   endif()
-  if(file IN_LIST gb_age_cgb_c_fail)
-    if(model STREQUAL "cgb-c")
-      set(expect EXPECT fail)
-    else()
-      # A model of MODELS does not inherit EXPECT (GbRomTest.cmake).
-      list(REMOVE_ITEM others cgb-c)
-      gb_cgb_test(age-${name}@cgb-c cgb-c ""
+  if(file IN_LIST gb_age_cgb_bc_fail)
+    set(expect EXPECT fail)
+    # A model of MODELS does not inherit EXPECT (GbRomTest.cmake).
+    foreach(apart IN LISTS others)
+      gb_cgb_test(age-${name}@${apart} ${apart} ""
         ROM age-test-roms/${rom}.gb
         ${gb_cgb_registers} BUDGET_FRAMES 400 EXPECT fail)
-    endif()
+    endforeach()
+    set(others "")
   endif()
   gb_cgb_test(age-${name} ${model} "${others}"
     ROM age-test-roms/${rom}.gb
@@ -320,14 +322,14 @@ foreach(rom hdma_during_halt-C hdma_timing-C)
   if(rom STREQUAL "hdma_timing-C")
     set(expect EXPECT fail)
     # A model of MODELS does not inherit EXPECT (GbRomTest.cmake): the
-    # CGB-D and C, which SameBoy's D and C fail the same way, are
-    # registered apart (steps 16 and 17).
-    list(REMOVE_ITEM others cgb-d cgb-c)
-    foreach(apart cgb-d cgb-c)
+    # older models, which SameBoy's fail the same way, are registered
+    # apart (steps 16 to 18).
+    foreach(apart IN LISTS others)
       gb_cgb_test(mealybug-dma-${name}@${apart} ${apart} ""
         ROM mealybug-tearoom-tests/dma/${rom}.gb
         ${gb_cgb_registers} BUDGET_FRAMES 180 ${expect})
     endforeach()
+    set(others "")
   endif()
   gb_cgb_test(mealybug-dma-${name} ${model} "${others}"
     ROM mealybug-tearoom-tests/dma/${rom}.gb
@@ -378,7 +380,6 @@ foreach(rom
     apu/channel_3/channel_3_and_glitch
     apu/channel_3/channel_3_delay
     apu/channel_3/channel_3_extra_length_clocking-cgb0
-    apu/channel_3/channel_3_extra_length_clocking-cgbB
     apu/channel_3/channel_3_first_sample
     apu/channel_3/channel_3_freq_change_delay
     apu/channel_3/channel_3_restart_delay
@@ -448,9 +449,9 @@ endforeach()
 # speed row needs H6 (docs/HACKS.md; phase-15.md, "Step 14 as built"), so
 # without GB_HACKS it is expected to fail, and each model is registered
 # apart (GbRomTest.cmake).
-set(gb_same_suite_h6_expect "")
+set(gb_same_suite_hack_expect "")
 if(NOT GB_HACKS)
-  set(gb_same_suite_h6_expect EXPECT fail)
+  set(gb_same_suite_hack_expect EXPECT fail)
 endif()
 foreach(model cgb-e cgb-d)
   set(name same-suite-apu-channel-1-freq-change-timing-cgbde)
@@ -460,9 +461,17 @@ foreach(model cgb-e cgb-d)
   gb_rom_test(${name} PHASE 15 SOURCE game-boy-test-roms MODEL ${model}
     ROM same-suite/apu/channel_1/channel_1_freq_change_timing-cgbDE.gb
     BOOT_ROM ${GB_BOOT_ROM_${model}}
-    ${gb_cgb_registers} BUDGET_FRAMES 600 ${gb_same_suite_h6_expect}
+    ${gb_cgb_registers} BUDGET_FRAMES 600 ${gb_same_suite_hack_expect}
     LABELS gate needs-hack model-${model})
 endforeach()
+# channel_3_extra_length_clocking-cgbB needs H9 (docs/HACKS.md;
+# phase-15.md, "Step 18 as built"): SameBoy's CGB-B fails it.
+gb_rom_test(same-suite-apu-channel-3-extra-length-clocking-cgbb PHASE 15
+  SOURCE game-boy-test-roms MODEL cgb-b
+  ROM same-suite/apu/channel_3/channel_3_extra_length_clocking-cgbB.gb
+  BOOT_ROM ${GB_BOOT_ROM_cgb-b}
+  ${gb_cgb_registers} BUDGET_FRAMES 600 ${gb_same_suite_hack_expect}
+  LABELS gate needs-hack model-cgb-b)
 
 # --- Blargg ------------------------------------------------------------------
 # cgb_sound as dmg_sound (blargg.cmake): the twelve singles report on

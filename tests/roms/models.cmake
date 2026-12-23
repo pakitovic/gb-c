@@ -22,9 +22,9 @@
 #     DMG-B only, with MODELS. Gambatte's 16 pictures that gb-c's DMG-C
 #     passes are registered apart on it too, outside any gate
 #     (gambatte.cmake).
-#   - The CGB's five models, cgb-0, cgb-b, cgb-c, cgb-d and cgb-e
+#   - The CGB's six models, cgb-0, cgb-a, cgb-b, cgb-c, cgb-d and cgb-e
 #     (phase-15.md, D11): Mooneye's -C, -cgb and -cgbABCDE tests and its
-#     tests with no suffix on all five, boot_div-cgb0 on the CGB-0 alone;
+#     tests with no suffix on all six, boot_div-cgb0 on the CGB-0 alone;
 #     AGE by its suffix, cgbE, cgbBC or cgbBCE, and on the CGB-D where
 #     SameBoy's D passes; Mealybug's _cgb_c pictures on the CGB-C and its
 #     _cgb_d ones on the CGB-D, and on the CGB-E where SameBoy's E gives
@@ -61,15 +61,16 @@
 # took and gb_init() refused, until the second step landed them. No model
 # is pending.
 #
-# Phase 15 starts the same way with its five (phase-15.md, D3, D17, first
+# Phase 15 starts the same way with its CGBs (phase-15.md, D3, D17, first
 # step): each is a name the tools and the lists take and gb_init()
 # refuses, until the step that implements it lands it: the third for the
 # CGB-E, the sixteenth to the eighteenth for the others. The third step
 # landed the CGB-E, whose tests that wait for a later step are named in
 # pending.cmake. The sixteenth landed the CGB-D, none of whose tests waits:
 # the four it fails as SameBoy's D does are EXPECT fail in cgb.cmake. The
-# seventeenth landed the CGB-C.
-set(GB_ROM_PENDING_MODELS cgb-0 cgb-b)
+# seventeenth landed the CGB-C and the eighteenth the CGB-B, A and 0: no
+# model is pending.
+set(GB_ROM_PENDING_MODELS "")
 
 # GB_ROM_MODEL_HELD_OUT: the <name>@<model> registrations that are
 # held-out instead of gate (phase-12.md, D24), disabled until the phase
@@ -98,11 +99,12 @@ set(GB_ROM_MODEL_HELD_OUT
 # which their DMG-B registrations do not run: dmg-acid2 (acid.cmake) and
 # Mooneye's intr_2_mode0_timing_sprites (mooneye.cmake). AGE's two OAM
 # tests fail on the DMG-C and keep an EXPECT fail there (D18; age.cmake),
-# and its stat-mode-dmgC-cgbBC on the CGB-C, as SameBoy's C does
-# (phase-15.md, "Step 17 as built").
+# and its stat-mode-dmgC-cgbBC on the CGB-C and B, as SameBoy's do
+# (phase-15.md, "Step 17 as built", "Step 18 as built").
 set(GB_ROM_MODEL_OWN
   dmg-acid2@dmg-0
   mooneye-acceptance-ppu-intr-2-mode0-timing-sprites@dmg-0
   age-oam-read-dmgc-cgbbc@dmg-c
   age-oam-write-dmgc@dmg-c
-  age-stat-mode-dmgc-cgbbc@cgb-c)
+  age-stat-mode-dmgc-cgbbc@cgb-c
+  age-stat-mode-dmgc-cgbbc@cgb-b)
