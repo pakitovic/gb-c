@@ -9,12 +9,12 @@ name = "magen"
 source = "magentests"
 model = "CGB-E"
 rows = [
-  { rom = "bg_oam_priority.gbc", missing = "missing CGB" },
+  "bg_oam_priority.gbc",
   "hblank_vram_dma.gbc",
   "key0_lock_after_boot.gbc",
-  { rom = "mbc_oob_sram_mbc1.gbc", missing = "missing CGB" },
-  { rom = "mbc_oob_sram_mbc3.gbc", missing = "missing CGB" },
-  { rom = "mbc_oob_sram_mbc5.gbc", missing = "missing CGB" },
-  { rom = "oam_internal_priority.gbc", missing = "missing CGB" },
-  { rom = "ppu_disabled_state.gbc", missing = "missing CGB" },
+  "mbc_oob_sram_mbc1.gbc",
+  "mbc_oob_sram_mbc3.gbc",
+  "mbc_oob_sram_mbc5.gbc",
+  "oam_internal_priority.gbc",
+  "ppu_disabled_state.gbc",
 ]

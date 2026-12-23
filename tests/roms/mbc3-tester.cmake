@@ -25,3 +25,16 @@ gb_rom_test(mbc3-tester PHASE 10
   REFERENCE mbc3-tester/mbc3-tester-dmg.png
   PALETTE ${gb_mbc3_tester_palette}
   LABELS gate)
+
+# On the CGB-E, for the mbc3-tester ROM report: the same frame of the same
+# run. PHASE 15 (docs/research/phase-15.md, "Step 21: the report rows").
+# c-sp's mbc3-tester-cgb.png has #7BFF4A where the how-to beside it, the
+# boot ROM and SameBoy have #7BFF31, so the reference is that picture with
+# the how-to's colour (references/make_references.py).
+gb_rom_test(mbc3-tester@cgb-e PHASE 15
+  SOURCE game-boy-test-roms MODEL cgb-e
+  ROM mbc3-tester/mbc3-tester.gb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 700
+  REFERENCE "${CMAKE_CURRENT_SOURCE_DIR}/references/mbc3-tester-cgb.png"
+  COLOURS replicate
+  LABELS gate model-cgb-e)

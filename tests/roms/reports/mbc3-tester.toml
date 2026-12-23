@@ -10,5 +10,5 @@ root = "mbc3-tester/"
 whole = true
 rows = [
   "mbc3-tester.gb",
-  { rom = "mbc3-tester.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "mbc3-tester.gb", model = "CGB-E" },
 ]

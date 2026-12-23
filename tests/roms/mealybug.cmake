@@ -198,3 +198,11 @@ gb_rom_test(mealybug-mbc-mbc3-rtc PHASE 7
   ROM mealybug-tearoom-tests/mbc/mbc3_rtc.gb
   DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 2400
   LABELS held-out)
+
+# On the CGB-C, the model of its other report row. PHASE 15
+# (docs/research/phase-15.md, "Step 21: the report rows").
+gb_rom_test(mealybug-mbc-mbc3-rtc@cgb-c PHASE 15
+  SOURCE game-boy-test-roms MODEL cgb-c
+  ROM mealybug-tearoom-tests/mbc/mbc3_rtc.gb
+  DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 2400
+  LABELS gate model-cgb-c)

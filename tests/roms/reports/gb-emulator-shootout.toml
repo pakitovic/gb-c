@@ -96,9 +96,9 @@ name = "ax6"
 source = "game-boy-test-roms"
 model = "CGB-E"
 rows = [
-  { rom = "rtc3test-1.gb", missing = "missing CGB" },
-  { rom = "rtc3test-2.gb", missing = "missing CGB" },
-  { rom = "rtc3test-3.gb", missing = "missing CGB" },
+  { rom = "rtc3test-1.gb", path = "rtc3test/rtc3test.gb", test = "rtc3test-basic-tests@cgb-e" },
+  { rom = "rtc3test-2.gb", path = "rtc3test/rtc3test.gb", test = "rtc3test-range-tests@cgb-e" },
+  { rom = "rtc3test-3.gb", path = "rtc3test/rtc3test.gb", test = "rtc3test-sub-second-writes@cgb-e" },
 ]
 
 [[family]]
@@ -285,7 +285,7 @@ name = "ashiepaws"
 source = "game-boy-test-roms"
 rows = [
   { rom = "bully.gb", path = "bully/bully.gb" },
-  { rom = "bully.gb", path = "bully/bully.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "bully.gb", path = "bully/bully.gb", model = "CGB-E" },
   { rom = "strikethrough.gb", path = "strikethrough/strikethrough.gb" },
 ]
 

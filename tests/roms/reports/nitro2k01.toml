@@ -15,8 +15,8 @@ rows = [
   { rom = "whichboot.gb", model = "DMG-0" },
   "whichboot.gb",
   { rom = "whichboot.gb", model = "MGB" },
-  { rom = "whichboot.gb", model = "CGB-0", missing = "missing CGB" },
-  { rom = "whichboot.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "whichboot.gb", model = "CGB-0" },
+  { rom = "whichboot.gb", model = "CGB-E" },
   { rom = "whichboot.gb", model = "AGB", missing = "missing AGB" },
   { rom = "whichboot.gb", model = "SGB" },
   { rom = "whichboot.gb", model = "SGB2" },
@@ -36,6 +36,6 @@ source = "nitro2k01-little-things-gb"
 root = "Double-halt-cancel-v1.0/"
 rows = [
   "double-halt-cancel.gb",
-  { rom = "double-halt-cancel.gb", model = "CGB-E", missing = "missing CGB" },
-  { rom = "double-halt-cancel-gbconly.gb", model = "CGB-E", missing = "missing CGB" },
+  { rom = "double-halt-cancel.gb", model = "CGB-E" },
+  { rom = "double-halt-cancel-gbconly.gb", model = "CGB-E" },
 ]

@@ -54,3 +54,27 @@ gb_rom_test(little-things-gb-firstwhite PHASE 4
   DETECTOR framebuffer STOP frame BUDGET_FRAMES 30
   REFERENCE little-things-gb/firstwhite-dmg-cgb.png
   PALETTE ${gb_little_things_palette})
+
+# Both on the CGB-E, for the same report: the same runs, against c-sp's
+# pictures for the CGB, in the colours of a game with no colour. PHASE 15
+# (docs/research/phase-15.md, "Step 21: the report rows").
+gb_rom_test(little-things-gb-tellinglys@cgb-e PHASE 15
+  SOURCE game-boy-test-roms MODEL cgb-e
+  ROM little-things-gb/tellinglys.gb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 800
+  REFERENCE little-things-gb/tellinglys-cgb.png COLOURS replicate
+  INPUTS 2621440:a:press 3932160:a:release
+         6553600:b:press 7864320:b:release
+         9175040:start:press 10485760:start:release
+         11796480:select:press 13107200:select:release
+         14417920:left:press 15728640:left:release
+         17039360:right:press 19660800:right:release
+         22282240:up:press 23592960:up:release
+         24903680:down:press 26214400:down:release
+  LABELS gate model-cgb-e)
+gb_rom_test(little-things-gb-firstwhite@cgb-e PHASE 15
+  SOURCE game-boy-test-roms MODEL cgb-e
+  ROM little-things-gb/firstwhite.gb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 30
+  REFERENCE little-things-gb/firstwhite-dmg-cgb.png COLOURS replicate
+  LABELS gate model-cgb-e)

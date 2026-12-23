@@ -53,3 +53,36 @@ foreach(boot "" "-boot-rom")
     COLOURS replicate
     LABELS gate model-cgb-e)
 endforeach()
+
+# The other six, registered at the closing (docs/research/phase-15.md,
+# "Step 21: the report rows"), from the post-boot state, a second each.
+#
+#   - bg_oam_priority: the three places that order the background and an
+#     object. The README's photograph of a CGB's screen, sampled
+#     (references/make_references.py): a hardware reference.
+#   - oam_internal_priority: named for the order of objects by their place
+#     in OAM, but its objects never overlap (src/oam_internal_priority/
+#     graphics_data.asm: X 40 and 46, opaque in columns 1 to 6), so it
+#     passes with either order and is no evidence for OPRI, which cgb-acid2
+#     tests. The README's picture is SameBoy's window, by its name.
+#   - ppu_disabled_state: STAT reads mode 0 with the LCD off; and
+#     mbc_oob_sram_*: a RAM bank past the cartridge's RAM wraps, on the
+#     MBC3 and the MBC5. The MBC1's ROM never leaves mode 0, where the
+#     bank register is ignored, so it reads bank 0 and shows no wrap. The
+#     README asks for a green screen.
+foreach(rom bg_oam_priority oam_internal_priority ppu_disabled_state
+    mbc_oob_sram_mbc1 mbc_oob_sram_mbc3 mbc_oob_sram_mbc5)
+  string(REPLACE "_" "-" name ${rom})
+  set(picture magen-all-green)
+  if(rom MATCHES "priority$")
+    set(picture magen-${name})
+  endif()
+  gb_rom_test(magen-${name}@cgb-e PHASE 15
+    SOURCE magentests
+    ROM ${rom}.gbc
+    MODEL cgb-e
+    DETECTOR framebuffer STOP frame BUDGET_FRAMES 60
+    REFERENCE "${CMAKE_CURRENT_SOURCE_DIR}/references/${picture}.png"
+    COLOURS replicate
+    LABELS gate model-cgb-e)
+endforeach()

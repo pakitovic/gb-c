@@ -68,3 +68,59 @@ gb_scribbltests(palettely palettely/palettely.gb
 gb_scribbltests(scxly scxly/scxly.gb scxly/scxly-dmg.png 10)
 gb_scribbltests(statcount-auto statcount/statcount-auto.gb
   statcount/statcount_auto-cgb-dmg.png 270)
+
+# --- The CGB-D, for the ashiepaws ROM report ---
+
+# The report shows the suite on the CGB-D too, where the scribbltests'
+# author checked them; c-sp checked strikethrough and bully on a CGB-B, C
+# and E (the how-tos above), so on the D they are held to the same picture.
+# PHASE 15 (docs/research/phase-15.md, "Step 21: the report rows").
+# From the post-boot state with the budgets above, but for bully, which
+# reads the logo the boot ROM leaves: 340 frames, the CGB's boot ROM and
+# the 30 of its how-to.
+function(gb_ashiepaws_cgb name)
+  gb_rom_test(${name}@cgb-d PHASE 15
+    SOURCE game-boy-test-roms MODEL cgb-d ${ARGN}
+    COLOURS replicate LABELS gate model-cgb-d)
+endfunction()
+
+gb_ashiepaws_cgb(ashiepaws-strikethrough
+  ROM strikethrough/strikethrough.gb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 30
+  REFERENCE strikethrough/strikethrough-cgb.png)
+gb_ashiepaws_cgb(ashiepaws-bully
+  ROM bully/bully.gb BOOT_ROM ${GB_BOOT_ROM_cgb-d}
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 340
+  REFERENCE bully/bully.png)
+gb_ashiepaws_cgb(scribbltests-lycscx
+  ROM scribbltests/lycscx/lycscx.gb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 10
+  REFERENCE scribbltests/lycscx/lycscx-cgb-dmg.png)
+gb_ashiepaws_cgb(scribbltests-lycscy
+  ROM scribbltests/lycscy/lycscy.gb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 10
+  REFERENCE scribbltests/lycscy/lycscy-cgb-dmg.png)
+gb_ashiepaws_cgb(scribbltests-palettely
+  ROM scribbltests/palettely/palettely.gb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 10
+  REFERENCE scribbltests/palettely/palettely-cgb.png)
+# scxly-cgb.png is drawn in a green palette of two shades, not in a CGB's
+# colours: the reference is that picture in white and black
+# (references/make_references.py).
+gb_ashiepaws_cgb(scribbltests-scxly
+  ROM scribbltests/scxly/scxly.gb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 10
+  REFERENCE
+    "${CMAKE_CURRENT_SOURCE_DIR}/references/scribbltests-scxly-cgb.png")
+gb_ashiepaws_cgb(scribbltests-statcount-auto
+  ROM scribbltests/statcount/statcount-auto.gb
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 270
+  REFERENCE scribbltests/statcount/statcount_auto-cgb-dmg.png)
+
+# The shootout runs bully on the CGB-E.
+gb_rom_test(ashiepaws-bully@cgb-e PHASE 15
+  SOURCE game-boy-test-roms MODEL cgb-e
+  ROM bully/bully.gb BOOT_ROM ${GB_BOOT_ROM_cgb-e}
+  DETECTOR framebuffer STOP frame BUDGET_FRAMES 340
+  REFERENCE bully/bully.png COLOURS replicate
+  LABELS gate model-cgb-e)
