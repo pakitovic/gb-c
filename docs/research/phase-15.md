@@ -4221,6 +4221,70 @@ passes on gb-c, and the picture is SameBoy's after 400 frames.
 `sprite_priority` by mistake, on a core it had changed for a mutation.
 Both passed and nothing was debugged with them.
 
+## Closing review
+
+**The mechanisms.** Each of M1 to M13 is in the code as a mechanism, with
+no case for a ROM, a test or a pattern of code; M14 lists what the phase
+leaves out.
+
+| Mechanism | Where it lives | What holds it |
+|---|---|---|
+| M1, M4 the two modes and the small registers | `src/core/cgb.c` | `test_cgb`; Mooneye `misc/bits/unused_hwio-C`; MagenTests `key0_lock_after_boot` |
+| M2 the half clock | `bus.c`, `ppu.c`, `timer.c`: ticks inside, clocks in the API | every test before the phase; the committed state digests |
+| M3 the banks, the boot ROM and the power-on RAM | `cgb.c`, `bus.c`, `power_on.h` | `sameboy_compare` on the three boot ROMs from `$0000`, `sameboy_post_boot_*`, `sameboy_power_on_ram` |
+| M5, M6 the palettes and the picture | `ppu.c` | `cgb-acid2`, `dmg-acid2`, `test_cgb_ppu`, `sameboy_frames_cgb-*` |
+| M7 the line | `ppu.c` | Mooneye `ppu/`, AGE, `test_cgb_line` |
+| M8 double speed and the switch | `cgb.c`, `timer.c` | AGE `spsw-*`, daid's three, `test_cgb_speed`, `sameboy_compare_speed-*` |
+| M9 where a write lands | `write_land.c` | `test_cgb_mode3`, Mealybug, the `sameboy_frames` sweeps at both speeds |
+| M10 OAM DMA and the VRAM DMA | `dma.c` | `test_cgb_dma`, `test_hdma`, `test_hdma_hblank`, SameSuite `dma/`, `sameboy_compare_hdma-*` |
+| M11 the APU | `apu.c` | Blargg `cgb_sound`, SameSuite `apu/`, `test_cgb_apu`, `test_cgb_apu_ds`, `sameboy_audio_*` |
+| M12 the fast serial clock | `serial.c` | `test_cgb_serial`, `sameboy_link_cgb-*` |
+| M13 `HALT` and `STOP` | `cpu.c`, `bus.c`, `ppu.c` | AGE `halt/*`, daid's two, `test_cgb_stop` |
+
+`docs/HACKS.md` gains H3 to H9 in this phase, each approved by the
+maintainer and behind `GB_HACKS`.
+
+**The questions.** Q1 to Q11 are decided. D11's rows left for the
+maintainer entered at the closing ("Step 21: the report rows"). One
+question is deferred: whether every CGB-CPU-04 board carries a CGB-C, for
+which gbhwdb could not be read; no verdict hangs on it.
+
+**The gate, criterion by criterion.**
+
+| Criterion | Evidence |
+|---|---|
+| The half clock | "Step 2 as built"; PR #257 on the seven targets |
+| CGB-E: no divergence from SameBoy at the start | `sameboy_compare_cgb-*`, `sameboy_compare_cpu_instrs@cgb-e`; Mooneye's three `boot_*`, with the boot ROM and without; MagenTests `key0_lock_after_boot` |
+| CGB-E: the acid tests | `cgb-acid2`, `dmg-acid2@cgb-e` |
+| CGB-E: the line and mode 3 | the lists named, all pass; the sweeps show no differing frame but those decided below |
+| CGB-E: `HALT`, `STOP`, the timing and the OAM DMA | the lists named, all pass |
+| CGB-E: the VRAM DMA | SameSuite `dma/`, MagenTests `hblank_vram_dma`, `sameboy_compare_hdma-*` |
+| CGB-E: the APU | the thirteen of `cgb_sound`; SameSuite `apu/`; `sameboy_audio_*` |
+| Double speed | the lists named pass but AGE's `spsw-tima-cgbE` and `spsw-ch2-lc-delay-cgbBCE`, `EXPECT fail` as on SameBoy (steps 12 and 14); the pause measured in "Step 12 as built" |
+| docboy's families | 6,122 tests, 5,747 of them passing; the 375 `EXPECT fail` are SameBoy's too, each read in the step of its mechanism, the held-out ten included |
+| The fast serial clock | `test_cgb_serial`; `sameboy_link_cgb-*`, each with a pair that must diverge with no cable |
+| CGB-D | "Step 16 as built" |
+| CGB-C | AGE, Mealybug and Gambatte: every failure read by family in "Step 17 as built" |
+| CGB-B, A and 0 | "Step 18 as built" |
+| Unit tests | `test_cgb*`, `test_hdma*`; a DMG cartridge with no boot ROM on palette set `$00` in `test_cgb_ppu` |
+| The state round trip | "Step 21: the state round trip of the CGB models" |
+| Every earlier test keeps its verdict | the whole suite: SUITE |
+| Super Mario Bros. Deluxe | "Step 20 as built": 6,000 frames and their audio, no difference |
+| Speed | "Step 20 as built": 14.8x one core, 5.5x each of two linked |
+| The player | "Step 19 as built"; the checklist passed on the maintainer's machine on 2026-12-23 |
+| Dossier review | this section and the next |
+| Held-out | "Step 21: the held-out run" |
+| Budgets | below |
+
+**Budgets at closing.** With their headers: `cgb.c` 400 of 400 lines,
+`write_land.c` 268 of 400, `state_cgb.c` 300 of 300, the CPU 1,229 of
+2,000, the PPU 2,908 of 4,000, the APU 2,263 of 2,500, the timer 296 of
+500, the DMA 577 of 600, the bus 844 of 1,000, the serial port 228 of 500
+and `state.c` 596 of 600. The SDL3 player has 7,165 lines, over the
+indicative 7,000 the phase began with; the maintainer set the figure to
+7,500 (2026-12-23). `cgb.c`, `state_cgb.c`, `state.c` and the DMA have no
+room for phase 16: its dossier looks at their rows first.
+
 ## The differences from SameBoy, one at a time
 
 Every difference from SameBoy of kind (b) noted in this dossier, one that
