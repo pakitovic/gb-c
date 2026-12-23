@@ -39,7 +39,7 @@
 # lands each mechanism (D17), which also settles any failure SameBoy's
 # model shares (EXPECT fail, with its analysis in the dossier).
 #
-# Held-out (D25): cgb-acid-hell, disabled until the phase closes.
+# Held-out (D25): cgb-acid-hell.
 
 set(gb_cgb_models cgb-0 cgb-a cgb-b cgb-c cgb-d cgb-e)
 set(gb_cgb_registers DETECTOR mooneye-registers STOP ld-b-b)
