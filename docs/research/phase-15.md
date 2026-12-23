@@ -3916,7 +3916,25 @@ alone; gb-c has not run them on a CGB, which is left to step 21.
 | GBVideoPlayer | 4,000 | the video plays once and stops at frame 3,866 |
 | GBVideoPlayer2 (`mezase`) | 5,600 | the video loops; its last new picture is frame 5,503 |
 
-**Speed** (D26) is read on the maintainer's machine; pending.
+**Speed** (D15, D26), read on the maintainer's machine (MacBook Air, Apple
+M4, Apple clang 21, preset `release`, mains power) with `gb-link-bench ROM
+6000 - 1500 cgb-e`: no boot ROM, no input, 1,500 frames of warm-up, the
+lowest of three runs, times real time for each core. `KEY1`, read at the
+end of every timed frame, says double speed in all of them on both ROMs.
+The game is measured in its title and attract demo, not in play.
+
+| | Super Mario Bros. Deluxe | `apu-pulse-ds` | D26 |
+|---|---|---|---|
+| one core, a frame a call | 14.8x | 18.3x | above 10x |
+| one core, an instruction a call | 11.6x | 15.6x | |
+| two cores that never meet | 7.4x | 9.1x | |
+| two linked cores | 5.5x | 7.5x | above 5x |
+| four cores that never meet | 3.7x | 4.6x | |
+| four, the one behind runs | 2.9x | 3.8x | |
+
+Both targets are met; two linked CGBs on the game have the least room, a
+tenth over the bar. The last two rows are for phase 17, whose adapter
+joins four cores.
 
 **Differences from SameBoy.** None new.
 
