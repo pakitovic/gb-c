@@ -3,9 +3,14 @@
 # (schedule) as a GitHub issue, so a red main is seen and blocks merges
 # (AGENTS.md, "Way of working"; .github/workflows/ci.yml, "Tiers").
 #
-#   - A job that failed, was cut by its time limit or was cancelled opens
-#     the event's issue, or adds a comment to it when it is already open.
-#   - A run with no such job closes the event's issue.
+#   - A job that failed or was cancelled opens the event's issue, or adds
+#     a comment to it when it is already open. It blocks merges.
+#   - A run whose only bad jobs were cut by a time limit, with no failed
+#     test (ci-verdict.sh), is run again once (ci-rerun-cuts.sh). Cut again,
+#     it opens an issue of its own, which blocks nothing. It says nothing of
+#     the code, so it does not close the red issue either (maintainer's
+#     decision, 2026-12-23).
+#   - A run with no such job closes both of the event's issues.
 #
 # The macOS job is not among them: it runs in a workflow of its own
 # (ci-macos.yml), which is read by hand and reports nothing (maintainer's
@@ -21,32 +26,27 @@
 # left out of the verdict.
 set -euo pipefail
 
+here=$(cd "$(dirname "$0")" && pwd)
 GH=${GH:-gh}
 repo=$GITHUB_REPOSITORY
-report_job=${REPORT_JOB:-Report}
 
 event=${REPORT_EVENT:-$GITHUB_EVENT_NAME}
 case "$event" in
-push) what="main" title="CI: main is red" ;;
-schedule) what="the nightly run" title="CI: the nightly run is red" ;;
+push)
+    what="main"
+    title="CI: main is red"
+    cut_title="CI: main was cut by a time limit"
+    ;;
+schedule)
+    what="the nightly run"
+    title="CI: the nightly run is red"
+    cut_title="CI: the nightly run was cut by a time limit"
+    ;;
 *)
     echo "Nothing to report for the event $event."
     exit 0
     ;;
 esac
-
-# Every job of one attempt of a run, as one JSON array. The REST endpoint
-# returns at most 100 jobs a page.
-run_jobs() {
-    local path=$1 page=1 chunk all='[]'
-    while :; do
-        chunk=$("$GH" api "$path?per_page=100&page=$page" --jq '.jobs')
-        [ "$(jq 'length' <<<"$chunk")" -gt 0 ] || break
-        all=$(jq -s 'add' <(printf '%s' "$all") <(printf '%s' "$chunk"))
-        page=$((page + 1))
-    done
-    printf '%s' "$all"
-}
 
 # The number of the open issue with this exact title, or nothing.
 open_issue() {
@@ -82,22 +82,43 @@ settle() {
 }
 
 run_url="$GITHUB_SERVER_URL/$repo/actions/runs/$GITHUB_RUN_ID"
-jobs=$(run_jobs \
-    "repos/$repo/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs")
+answer=$("$here/ci-verdict.sh" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT")
+verdict=$(head -n 1 <<<"$answer")
+bad=$(tail -n +2 <<<"$answer")
 
-bad=$(jq -r --arg self "$report_job" '.[] | select(.name != $self
-        and (.conclusion == "failure" or .conclusion == "timed_out"
-             or .conclusion == "cancelled"))
-    | "- [\(.name)](\(.html_url)): \(.conclusion)"' <<<"$jobs")
-
-if [ -n "$bad" ]; then
+case "$verdict" in
+red)
     raise "$title" "[This run]($run_url) of $what, at $GITHUB_SHA, is red:
 
 $bad
 
-A job reported as cancelled was cut by its time limit or stopped by hand.
+A job reported as cancelled was stopped by hand or by GitHub.
 No code change is merged while this issue is open (AGENTS.md, \"Way of
 working\"); a green run of $what closes it."
-else
-    settle "$title" "[This run]($run_url) of $what, at $GITHUB_SHA, is green."
-fi
+    ;;
+cut)
+    if [ "$GITHUB_RUN_ATTEMPT" -eq 1 ]; then
+        echo "Only cut by a time limit; ci-rerun-cuts.yml runs it again:"
+        echo "$bad"
+        exit 0
+    fi
+    raise "$cut_title" "[This run]($run_url) of $what, at $GITHUB_SHA, was cut
+by a time limit a second time:
+
+$bad
+
+This issue blocks no merge (AGENTS.md, \"Way of working\"). The same shard
+cut twice may be too long for its limit, not only on a slow runner. A
+green run of $what closes it."
+    ;;
+green)
+    for issue_title in "$title" "$cut_title"; do
+        settle "$issue_title" \
+            "[This run]($run_url) of $what, at $GITHUB_SHA, is green."
+    done
+    ;;
+*)
+    echo "::error::ci-verdict.sh answered \"$verdict\""
+    exit 1
+    ;;
+esac
