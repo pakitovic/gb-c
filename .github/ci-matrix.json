@@ -79,7 +79,6 @@
     "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
     "presets": "ppc32 ppc32-c11 ppc32-ubsan",
     "rom_preset": "ppc32-ubsan",
-    "rom_preset_always": true,
     "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
@@ -96,7 +95,6 @@
     "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
     "presets": "ppc32 ppc32-c11 ppc32-ubsan",
     "rom_preset": "ppc32-ubsan",
-    "rom_preset_always": true,
     "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
@@ -113,7 +111,6 @@
     "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
     "presets": "ppc32 ppc32-c11 ppc32-ubsan",
     "rom_preset": "ppc32-ubsan",
-    "rom_preset_always": true,
     "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
@@ -130,7 +127,6 @@
     "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
     "presets": "ppc32 ppc32-c11 ppc32-ubsan",
     "rom_preset": "ppc32-ubsan",
-    "rom_preset_always": true,
     "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
@@ -147,7 +143,6 @@
     "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
     "presets": "ppc32 ppc32-c11 ppc32-ubsan",
     "rom_preset": "ppc32-ubsan",
-    "rom_preset_always": true,
     "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [
@@ -164,7 +159,6 @@
     "cross_libs": "libc6-dev-powerpc-cross libubsan1-powerpc-cross libatomic1-powerpc-cross",
     "presets": "ppc32 ppc32-c11 ppc32-ubsan",
     "rom_preset": "ppc32-ubsan",
-    "rom_preset_always": true,
     "timeout_minutes": 90,
     "abi": "BIG_ENDIAN ILP32 UNSIGNED",
     "tiers": [

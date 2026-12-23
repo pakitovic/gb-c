@@ -228,9 +228,8 @@
 # core) follow the same pattern on the cross jobs: they run in one preset
 # only, the sanitizer one (matrix.rom_preset); the plain and C11 presets run
 # every test without the label, with ctest -LE '^rom$' (anchored, because a
-# bare rom also matches the label romtest). The
-# nightly run keeps them in every preset, but on PowerPC
-# (matrix.rom_preset_always). All three cross presets are Debug
+# bare rom also matches the label romtest). The nightly run
+# does the same since 2026-12-23 (below). All three cross presets are Debug
 # builds of the same source, so the plain and C11 runs repeat the
 # sanitizer run's verdict, and the sanitizer run is the one that also
 # catches undefined behaviour on big-endian and ILP32. When phase 4 closed,
@@ -292,7 +291,7 @@
 # to three shards and the limit of a push or pull request job to 60
 # minutes, so a slow runner alone does not turn main red.
 #
-# The nightly run, which keeps the ROM tests in every preset, then outgrew
+# The nightly run, which kept the ROM tests in every preset, then outgrew
 # those shards. On run 49010991961 the third of s390x's three took 86 of
 # its 90 minutes, and on a manual run as the nightly one, with s390x at
 # four (49077096987, phase 13), ARM's fourth of four was cut at 90,
@@ -345,7 +344,17 @@
 # plain and C11 runs only repeated its verdict (above), and has six
 # shards: about 32 minutes a shard on an ordinary runner, 96 on one
 # three times as slow, and about 190 runner-minutes a night against
-# about 300 (maintainer's decision, 2026-12-22).
+# about 300 (maintainer's decision, 2026-12-22). The next night's run
+# (51263351875) took 29-58 minutes on PowerPC, and cut s390x's fifth
+# shard and ARM's at 120, with 789 of 793 and 658 of 662 tests done in
+# their last preset and none failed. Both runners were slow: s390x's ran
+# the sanitizer preset's tests at about twice their seconds of the night
+# before, and ARM's at 3.5 times those of its second attempt, which took
+# 46 minutes. The plain and C11 presets had taken 55 and 41 of the
+# minutes. s390x and ARM therefore follow PowerPC, and every cross job
+# runs its ROM tests in matrix.rom_preset only, at night too: about 70
+# and 80-87 minutes for those two shards on those runners (maintainer's
+# decision, 2026-12-23).
 #
 # The SDL3 player (src/frontends/sdl3/sdl/, the executable gb-c) is built
 # in every preset of the native jobs, Linux, macOS and Windows
@@ -425,8 +434,8 @@ on:
         default: ''
   # A manual run takes the tier it is asked for: the full one on any
   # branch, or the fast one, to measure it or to repeat a pull request's.
-  # nightly is the full tier run as the nightly run runs it (SameBoy and
-  # the ROM tests in every preset, the 120-minute limit), so a change to
+  # nightly is the full tier run as the nightly run runs it (SameBoy in
+  # every preset, every ROM test, the 120-minute limit), so a change to
   # that run can be measured without waiting for the night; on main it
   # also reports as the nightly run does, so it opens or closes its issue.
   workflow_dispatch:
@@ -766,10 +775,9 @@ jobs:
     # sameboy_preset, which took about 50 minutes on the Linux jobs
     # (2026-12-07: dev 10, dev-c11 10, asan-ubsan 21.5, then release), so it
     # got 90. Those jobs now test one preset each (see the header), 30-38
-    # minutes in dev by phase 13; the cross jobs, which run the ROM tests
-    # in every preset at night (PowerPC in ppc32-ubsan only since
-    # 2026-12-22, see the header), still need it. With phase 15's CGB tests
-    # the cross shards reached that limit with every test so far green:
+    # minutes in dev by phase 13; the cross jobs, which then ran the ROM
+    # tests in every preset at night, still needed it. With phase 15's CGB
+    # tests the cross shards reached that limit with every test so far green:
     # five were cut on run 50028380111 and three on 50270385735 (s390x,
     # ARM and PowerPC, both at dfb3e05), so the nightly run gets 120
     # (maintainer's decision, 2026-12-19).
@@ -998,20 +1006,18 @@ jobs:
               sameboy_args=-DGB_SAMEBOY_COMPARE=OFF
             fi
             # ROM tests in one preset only on the cross jobs (see the
-            # header), except in the nightly run. Jobs without
-            # matrix.rom_preset run them in every preset.
+            # header). Jobs without matrix.rom_preset run them in every
+            # preset.
             # The boot-variant ROM tests (the same ROMs again through the
             # boot ROM) are left to the native jobs, nightly aside.
             # In the fast tier the ROM preset also skips the long tests
             # (tests/roms/long.cmake) and runs those of the active phase
             # in a second ctest call; the full tier keeps them all.
-            # PowerPC keeps the rule at night too (matrix.rom_preset_always,
-            # see the header): its ROM preset then runs every ROM test.
+            # In the nightly run it runs every ROM test, the long and the
+            # boot-variant ones too.
             ctest_args=
             long_args=
-            if [ -n "${{ matrix.rom_preset }}" ] \
-                && { [ "$CI_NIGHTLY" != true ] \
-                     || [ "${{ matrix.rom_preset_always }}" = true ]; }; then
+            if [ -n "${{ matrix.rom_preset }}" ]; then
               if [ "$preset" != "${{ matrix.rom_preset }}" ]; then
                 ctest_args="-LE ^rom$"
               elif [ "$CI_NIGHTLY" = true ]; then
