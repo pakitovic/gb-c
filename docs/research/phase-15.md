@@ -3888,6 +3888,38 @@ If the maintainer changes D3, the change touches `include/gb/gb.h` (the
 enumerator of `GB_MODEL_CGB_A`), the unit test that the A is the B, "The
 models" above and the gate's line in `docs/ROADMAP.md`.
 
+## Step 20 as built: the local programs and speed
+
+No behaviour changes: the step registers D22's programs
+(`tests/sameboy-compare/cgb.cmake`, "The local programs") and records the
+speed.
+
+**Super Mario Bros. Deluxe** (the gate's) runs 6,000 frames from power-on
+on the CGB-E, on the picture and on the sound, with a script that plays it
+(`scripts/cgb-super-mario-bros-deluxe.txt`): Start at the title, A through
+the menu, the file and the map, then Right held and a jump every 50 frames
+in world 1-1. The run goes past half of the level, loses its lives, and
+continues from the game over. The frames were looked at on SameBoy, one in
+80. gb-c shows no difference on either, and none in 3,600 frames with no
+input, through the attract demo. The audio test also holds the count of
+the APU's changes, 330,308, and their hash, so a script whose presses miss
+turns it red.
+
+**The held-out programs** (D25) are registered disabled, with no input and
+on the picture alone. Their frame counts were chosen on SameBoy's CGB-E
+alone; gb-c has not run them on a CGB, which is left to step 21.
+
+| Program | Frames | Why |
+|---|---|---|
+| Prehistorik Man | 9,000 | the logo, the scroller and the intro's credits, once through; they start again before 9,000 |
+| Demotronic | 18,000 | the demo's effects with its scroller once through, which starts again near 17,000 |
+| GBVideoPlayer | 4,000 | the video plays once and stops at frame 3,866 |
+| GBVideoPlayer2 (`mezase`) | 5,600 | the video loops; its last new picture is frame 5,503 |
+
+**Speed** (D26) is read on the maintainer's machine; pending.
+
+**Differences from SameBoy.** None new.
+
 ## The notes' topics, one by one
 
 | Topic | Where |
