@@ -3813,7 +3813,7 @@ stays at 921 of 1,200.
 Mario Bros. Deluxe on two CGB-Es, at full speed with no slowdown, in place
 of the Pokémon Oro and Plata trade it names. So two linked CGBs that each
 write a `.sav` during a trade were not seen in the player on this step;
-phase 14's checklist passed that trade on the DMG-B
+phase 14's checklist passed a trade between Pokémon Roja and Azul
 (`docs/research/phase-14.md`), and the player writes a `.sav` the same
 way on every model.
 
