@@ -560,8 +560,10 @@ endforeach()
 # AGE's three ROMs of the E that SameBoy's E fails (tests/roms/cgb.cmake,
 # EXPECT fail): gb-c fails them as SameBoy does, instruction by
 # instruction, until the ROM ends (LD B,B and a loop the tool stops at).
+# The first one passes since step 21 and the tool gives SameBoy the rule it
+# reads LY by (sameboy_side.c, on_read), so both sides pass it here.
 # The count is the ROM's whole run, so a tool that stops early fails.
-foreach(entry lcd-align-ly/lcd-align-ly-cgbE:1298904
+foreach(entry lcd-align-ly/lcd-align-ly-cgbE:1298854
     speed-switch/spsw-tima-cgbE:64730
     speed-switch/spsw-ch2-lc-delay-cgbBCE:228377)
   string(REPLACE ":" ";" entry "${entry}")

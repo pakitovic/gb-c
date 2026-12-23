@@ -3975,8 +3975,8 @@ leaves out (below).
 | `double_speed/interactive`, no button | 62 | 11 | no divergence |
 | `double_speed`, `hdma` and `timers/interactive`, with docboy's buttons | 18 | 0 | no divergence |
 
-So every failure is SameBoy's CGB-E's too, and `EXPECT fail` (D20). Read
-one by one:
+So every failure is SameBoy's CGB-E's too, and `EXPECT fail` (D20) but
+for the first group, which passes since. Read one by one:
 
 - **`ly_bug_*_round1` (37).** `LY` read on the dot it changes: the read
   sees the counter's old and new value together, their AND. docboy writes
@@ -3988,9 +3988,8 @@ one by one:
   of PR #323 tried the rule on dot 2 of the new line at both speeds: the
   37 pass, and so does AGE's `lcd-align-ly-cgbE`, checked on a CGB-E, so
   that ROM's failure is this and not the "PPU odd mode" step 12 put it
-  down to; 11 trace comparisons with SameBoy diverge. Whether the rule
-  enters, and on which models, is the maintainer's decision and a change
-  of its own.
+  down to. gb-c has the rule now, and the 37 pass ("Step 21: LY read as
+  it changes").
 - **`not_usable_*` (13), `rp_write_read`, `boot_regs_cgb`.** docboy's
   console has RAM at `$FEA0`-`$FEFF` and reads `RP` bit 4 as 1. SameBoy's
   CGB-E has neither and its CGB-D has both. On gb-c's CGB-D the 15 pass,
@@ -4026,6 +4025,36 @@ the LCD but repeats the picture (`display.c:211-218`): the next section.
 `end_frame()` now does the same. `test_cgb_stop.c`, `first_frame_is_white`,
 and the comparison `sameboy_frames_stop_during_pixel_transfer_alt` were
 red before.
+
+## Step 21: LY read as it changes
+
+**The mechanism.** `LY` is a counter whose bits do not all change at once.
+A read on the dot of the change sees the old line and the new one
+together, and a bit reads 1 only where it is 1 in both: the AND of the two.
+Line 143 to 144, `$8F` to `$90`, gives `$80`.
+
+**The sources.** docboy has the rule as a table (`ppu.cpp`,
+`generate_ly_update_table`) and Gambatte as `lyReg & (lyReg + 1)`
+(`video.h`, `getLyReg`). AGE's `lcd-align-ly-cgbE`, checked on a CGB-E,
+reads it at both speeds, and passes with the rule. SameBoy gives one line
+or the other, and fails that ROM and docboy's 37 `ly_bug_*_round1`.
+
+**As built.** `ly_read()` in `ppu.c`: dot 2 of every line but 0, where a
+visible line still read the old line and a line of VBlank the new one. It
+is a CGB-D's and E's (the D is the E with its differences, D3, and
+docboy's console answers as the D on other points). The CGB-C and older
+stay as SameBoy's: no test checked on one shows the rule, and AGE's
+`lcd-align-ly-cgbBC` fails with it and without. The DMG family does not
+change. A difference from SameBoy of kind (b), towards the hardware.
+
+**The comparisons.** A loop that waits for a line reads this dot sooner or
+later, so nearly any long trace would end there, `cpu_instrs` first.
+`sameboy-compare` gives SameBoy's reads of `LY` the same rule on a CGB-D
+and E (`sameboy_side.c`, `on_read`), so every comparison keeps its length
+and still finds any other difference.
+
+**The tests.** `test_cgb_line.c`, `ly_as_it_changes`, on the four kinds of
+model; the 37 ROMs of docboy's and AGE's, the last on the D as well.
 
 ## Step 21: the repeated frame
 
@@ -4148,6 +4177,7 @@ the picture".
 | 2026-12-23 | The addendum of D16, the player, approved as written: "Automatic" first in "Model" and the default of a new settings file, "For GB" for the games with no colour, SameBoy's curves on an SGB and a borrowed border too (maintainer; step 19) |
 | 2026-12-23 | The SDL3 player's indicative budget goes from 7,000 to 7,500 lines: it ends the phase at 7,157 (maintainer; step 21) |
 | 2026-12-23 | A CGB repeats its picture for the hidden frame after a short pause of the LCD, as SameBoy's does (maintainer; step 21) |
+| 2026-12-23 | `LY` read on the dot it changes is the AND of the old line and the new one on the CGB-D and E, as AGE's `lcd-align-ly-cgbE` and docboy's `ly_bug_*` show, where SameBoy gives one of the two; a difference of kind (b) (maintainer; step 21) |
 
 ## Evidence
 

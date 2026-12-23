@@ -356,8 +356,8 @@
 # stat-mode-ds, -sprites-ds and -window-ds and m3-bg-scx-ds: STAT and the
 # locks as a CPU in double speed reads them. And 18 of SameSuite's apu/
 # ROMs, which only needed the frame sequencer and the APU's cycles to
-# follow the speed. AGE's lcd-align-ly-cgbE and spsw-tima-cgbE fail as
-# SameBoy's E does, and Mealybug's hdma_timing-C too: they are
+# follow the speed. AGE's lcd-align-ly-cgbE (until step 21) and
+# spsw-tima-cgbE fail as SameBoy's E does, and Mealybug's hdma_timing-C too: they are
 # registered EXPECT fail (cgb.cmake) and leave the list.
 #
 # The fourteenth step, the APU in double speed (docs/research/phase-15.md,

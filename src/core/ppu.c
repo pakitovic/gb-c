@@ -2387,6 +2387,23 @@ static void palette_write(const gb_core_t *gb, uint8_t *palettes,
         *index = (uint8_t)((*index + 1u) | 0x80u);
 }
 
+/* LY read. On the dot the counter changes, a CGB-D or E answers with the
+ * old line and the new one together, their AND: a bit reads 1 only if it is
+ * 1 in both. AGE's lcd-align-ly-cgbE, checked on a CGB-E, reads it at both
+ * speeds; docboy has it as a table (ppu.cpp, generate_ly_update_table) and
+ * Gambatte as `lyReg & (lyReg + 1)` (video.h, getLyReg), where SameBoy
+ * gives one line or the other. No test on an earlier CGB shows it
+ * (docs/research/phase-15.md, "Step 21: LY read as it changes"). */
+static uint8_t ly_read(const gb_core_t *gb)
+{
+    const gb_ppu *p = &gb->ppu;
+
+    if (gb_is_cgb(gb) && !gb_is_cgb_early(gb) && p->line != 0u
+        && p->dot == DOT_VBLANK_LY)
+        return (uint8_t)(p->line & (p->line - 1u));
+    return p->ly;
+}
+
 uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
 {
     const gb_ppu *p = &gb->ppu;
@@ -2401,7 +2418,7 @@ uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg)
     case 0x43:
         return p->scx;
     case 0x44:
-        return p->ly;
+        return ly_read(gb);
     case 0x45:
         return p->lyc;
     case 0x47:
