@@ -109,6 +109,15 @@ static const char *const border_names[] = {"Never", "SGB only", "Always"};
 static const char *const palette_values[] = {"grey", "dmg", "mgb", "gbl"};
 /* SameBoy's names, shortened (SDL/gui.c, current_palette()). */
 static const char *const palette_names[] = {"Grey", "Lime", "Olive", "Teal"};
+/* In gbf_colour_mode order; each name fits the ten columns "Colour"
+ * leaves (loop/menu.h). */
+static const char *const colour_values[] = {
+    "off", "curves", "balanced", "accurate", "boost", "reduced", "low"};
+static const char *const colour_names[] = {
+    "Off", "Curves", "Balanced", "Accurate", "Boost", "Reduced", "Low"};
+_Static_assert(SDL_arraysize(colour_values) == GBF_COLOUR_MODES
+                   && SDL_arraysize(colour_names) == GBF_COLOUR_MODES,
+               "a row for every mode of the colour correction");
 static const char *const fast_values[] = {"2", "4", "0"};
 static const char *const fast_names[] = {"x2", "x4", "None"};
 /* SameBoy's lengths (SDL/gui.c, rewind_strings). */
@@ -205,6 +214,8 @@ static const gbf_menu_item video_items[] = {
      .unit = "x"},
     CHOICE("Palette", "palette", palette_values, palette_names, 1),
     CHOICE("Blending", "blending", off_on_values, off_on_names, 1),
+    CHOICE("Colour", "colour_correction", colour_values, colour_names,
+           GBF_COLOUR_BALANCED),
     /* A Super Game Boy's border, and the one borrowed for the other
      * models (docs/research/phase-13.md, D23, D25). */
     CHOICE("Border", "border", border_values, border_names, 1),

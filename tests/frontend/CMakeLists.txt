@@ -18,6 +18,13 @@ endforeach()
 target_include_directories(test_frontend_loop PRIVATE
   "${PROJECT_SOURCE_DIR}/src/core")
 
+# The colour correction (docs/research/phase-15.md, the addendum of D16).
+add_executable(test_frontend_colour test_colour.c)
+target_link_libraries(test_frontend_colour PRIVATE gbt gb_frontend_loop)
+add_test(NAME test_frontend_colour COMMAND test_frontend_colour)
+set_tests_properties(test_frontend_colour PROPERTIES
+  LABELS "phase15;frontend")
+
 # The borrowed border (docs/research/phase-13.md, D25), on the synthetic
 # SGB ROMs of tools/sameboy-compare (gbsc, which needs no SameBoy).
 add_executable(test_frontend_border test_border.c)

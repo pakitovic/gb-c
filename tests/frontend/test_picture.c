@@ -16,6 +16,7 @@
 
 static gb_pixel current[PIXELS], previous[PIXELS];
 static uint32_t out[PIXELS];
+static gbf_picture p; /* some 200 KiB: not on the stack */
 
 static void test_palettes_are_sameboys(gbt_ctx *t)
 {
@@ -33,9 +34,8 @@ static void test_palettes_are_sameboys(gbt_ctx *t)
  * the core never wrote show the LCD off. */
 static void test_shades_map_lightest_first(gbt_ctx *t)
 {
-    gbf_picture p;
 
-    gbf_picture_init(&p, GBF_PALETTE_DMG, 0);
+    gbf_picture_init(&p, GBF_PALETTE_DMG, 0, GBF_COLOUR_OFF);
     current[0] = 0;
     current[1] = 1;
     current[2] = 2;
@@ -68,18 +68,17 @@ static uint32_t shader_mix(uint32_t a, uint32_t b)
 
 static void test_blending_mixes_in_linear_light(gbt_ctx *t)
 {
-    gbf_picture p;
     unsigned id, i, j;
 
     /* Black and white mix to 186, not to 128: (0.5)^(1/2.2) x 255. */
-    gbf_picture_init(&p, GBF_PALETTE_GREY, 1);
+    gbf_picture_init(&p, GBF_PALETTE_GREY, 1, GBF_COLOUR_OFF);
     current[0] = 3;
     previous[0] = 0;
     gbf_picture_render(&p, current, previous, out);
     GBT_CHECK(t, out[0] == 0xBABABAu);
 
     for (id = 0; id < GBF_PALETTE_COUNT; id++) {
-        gbf_picture_init(&p, (gbf_palette_id)id, 1);
+        gbf_picture_init(&p, (gbf_palette_id)id, 1, GBF_COLOUR_OFF);
         for (i = 0; i < 5u; i++) {
             for (j = 0; j < 5u; j++) {
                 current[0] = (gb_pixel)i;
@@ -95,14 +94,13 @@ static void test_blending_mixes_in_linear_light(gbt_ctx *t)
 
 static void test_blending_off_or_no_previous_frame(gbt_ctx *t)
 {
-    gbf_picture p;
 
     current[0] = 3;
     previous[0] = 0;
-    gbf_picture_init(&p, GBF_PALETTE_GREY, 0);
+    gbf_picture_init(&p, GBF_PALETTE_GREY, 0, GBF_COLOUR_OFF);
     gbf_picture_render(&p, current, previous, out);
     GBT_CHECK(t, out[0] == 0x000000u);
-    gbf_picture_init(&p, GBF_PALETTE_GREY, 1);
+    gbf_picture_init(&p, GBF_PALETTE_GREY, 1, GBF_COLOUR_OFF);
     gbf_picture_render(&p, current, NULL, out);
     GBT_CHECK(t, out[0] == 0x000000u);
 }
@@ -117,12 +115,11 @@ static uint32_t sgb_out[SGB_PIXELS + 1u];
 
 static void test_sgb_colours_and_border(gbt_ctx *t)
 {
-    gbf_picture p;
     size_t i, middle = (size_t)GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT;
     size_t last = (size_t)(GB_SGB_TOP + GB_SCREEN_HEIGHT - 1u) * GB_SGB_WIDTH
                   + GB_SGB_LEFT + GB_SCREEN_WIDTH - 1u;
 
-    gbf_picture_init(&p, GBF_PALETTE_DMG, 0);
+    gbf_picture_init(&p, GBF_PALETTE_DMG, 0, GBF_COLOUR_OFF);
     for (i = 0; i < SGB_PIXELS; i++)
         sgb_now[i] = 0x7FFFu;
     sgb_now[0] = 0x001Fu;           /* red */
@@ -158,10 +155,9 @@ static void test_sgb_colours_and_border(gbt_ctx *t)
 
 static void test_sgb_blending(gbt_ctx *t)
 {
-    gbf_picture p;
     unsigned a, b;
 
-    gbf_picture_init(&p, GBF_PALETTE_GREY, 1);
+    gbf_picture_init(&p, GBF_PALETTE_GREY, 1, GBF_COLOUR_OFF);
     for (a = 0; a < 32u; a++) {
         for (b = 0; b < 32u; b++) {
             uint32_t x = (a << 3) | (a >> 2), y = (b << 3) | (b >> 2);
@@ -182,11 +178,11 @@ static void test_sgb_blending(gbt_ctx *t)
     sgb_before[0] = 0;
     gbf_picture_render_sgb(&p, sgb_now, NULL, 1, sgb_out);
     GBT_CHECK(t, sgb_out[0] == 0xFFFFFFu);
-    gbf_picture_init(&p, GBF_PALETTE_GREY, 0);
+    gbf_picture_init(&p, GBF_PALETTE_GREY, 0, GBF_COLOUR_OFF);
     gbf_picture_render_sgb(&p, sgb_now, sgb_before, 1, sgb_out);
     GBT_CHECK(t, sgb_out[0] == 0xFFFFFFu);
     /* The blended middle follows the crop too. */
-    gbf_picture_init(&p, GBF_PALETTE_GREY, 1);
+    gbf_picture_init(&p, GBF_PALETTE_GREY, 1, GBF_COLOUR_OFF);
     sgb_before[(size_t)GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT] = 0x7FFFu;
     sgb_now[(size_t)GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT] = 0;
     gbf_picture_render_sgb(&p, sgb_now, sgb_before, 0, sgb_out);
@@ -198,7 +194,6 @@ static void test_sgb_blending(gbt_ctx *t)
  * palette and the blending, and nothing of the border over it. */
 static void test_borrowed_border(gbt_ctx *t)
 {
-    gbf_picture p;
     size_t i, middle = (size_t)GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT;
     size_t last = (size_t)(GB_SGB_TOP + GB_SCREEN_HEIGHT - 1u) * GB_SGB_WIDTH
                   + GB_SGB_LEFT + GB_SCREEN_WIDTH - 1u;
@@ -213,9 +208,9 @@ static void test_borrowed_border(gbt_ctx *t)
     current[0] = 0;
     current[PIXELS - 1u] = 1;
     previous[PIXELS - 1u] = 0;
-    gbf_picture_init(&p, GBF_PALETTE_DMG, 1);
+    gbf_picture_init(&p, GBF_PALETTE_DMG, 1, GBF_COLOUR_OFF);
     sgb_out[SGB_PIXELS] = 0xDEADu;
-    gbf_picture_render_borrowed(&p, sgb_now, current, previous, sgb_out);
+    gbf_picture_render_borrowed(&p, sgb_now, current, previous, 0, sgb_out);
     GBT_CHECK(t, sgb_out[0] == 0xFF0000u);
     GBT_CHECK(t, sgb_out[middle - 1u] == 0xFF0000u);
     GBT_CHECK(t, sgb_out[middle] == shader_mix(0xC6DE8Cu, 0x081810u));
@@ -233,10 +228,80 @@ static void test_borrowed_border(gbt_ctx *t)
     }
     GBT_CHECK(t, wrong == 0u);
     /* Nothing drawn yet: the LCD off inside the border. */
-    gbf_picture_render_borrowed(&p, sgb_now, NULL, NULL, sgb_out);
+    gbf_picture_render_borrowed(&p, sgb_now, NULL, NULL, 0, sgb_out);
     GBT_CHECK(t, sgb_out[middle] == 0xD2E6A6u);
     GBT_CHECK(t, sgb_out[last] == 0xD2E6A6u);
     GBT_CHECK(t, sgb_out[last + 1u] == 0xFF0000u);
+}
+
+/* A CGB's picture (docs/research/phase-15.md, the addendum of D16, P3 and
+ * P4): the correction's colour of each 15-bit colour, the two frames then
+ * mixed as the DMG's are. $0004 is a dark red here, not
+ * GB_PIXEL_LCD_OFF, and a pixel the core never wrote is white. */
+static void test_cgb_colours_and_blending(gbt_ctx *t)
+{
+    unsigned m;
+
+    for (m = 0; m < GBF_COLOUR_MODES; m++) {
+        static gbf_colours c;
+        size_t i;
+        unsigned wrong = 0;
+
+        gbf_colours_init(&c, (gbf_colour_mode)m);
+        for (i = 0; i < PIXELS; i++) {
+            current[i] = (gb_pixel)((i * 7919u) & 0x7FFFu);
+            previous[i] = (gb_pixel)((i * 10007u + 5u) & 0x7FFFu);
+        }
+        current[0] = GB_PIXEL_LCD_OFF;
+        current[1] = GBF_PIXEL_UNWRITTEN;
+        previous[1] = 0x7FFFu;
+        gbf_picture_init(&p, GBF_PALETTE_DMG, 1, (gbf_colour_mode)m);
+        gbf_picture_render_cgb(&p, current, previous, out);
+        for (i = 0; i < PIXELS; i++)
+            wrong += out[i]
+                     != shader_mix(gbf_colour_cgb(&c, current[i]),
+                                   gbf_colour_cgb(&c, previous[i]));
+        GBT_CHECK(t, wrong == 0u);
+        GBT_CHECK(t, out[1] == gbf_colour_cgb(&c, 0x7FFFu));
+        gbf_picture_render_cgb(&p, current, NULL, out);
+        GBT_CHECK(t, out[0] == gbf_colour_cgb(&c, 0x0004u));
+        gbf_picture_init(&p, GBF_PALETTE_DMG, 0, (gbf_colour_mode)m);
+        gbf_picture_render_cgb(&p, current, previous, out);
+        GBT_CHECK(t, out[7] == gbf_colour_cgb(&c, current[7]));
+        /* Nothing drawn yet: white, as an LCD that is off. */
+        gbf_picture_render_cgb(&p, NULL, NULL, out);
+        GBT_CHECK(t, out[0] == gbf_colour_cgb(&c, 0x7FFFu));
+        GBT_CHECK(t, out[PIXELS - 1u] == gbf_colour_cgb(&c, 0x7FFFu));
+    }
+}
+
+/* The correction reaches an SGB's picture and a borrowed border by the
+ * SGB's curve, the middle of a border by its own console's colours, and
+ * never a DMG's palette (GB_convert_rgb15(), Core/display.c:361-370). */
+static void test_the_correction_by_console(gbt_ctx *t)
+{
+    size_t i, middle = (size_t)GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT;
+
+    for (i = 0; i < SGB_PIXELS; i++)
+        sgb_now[i] = 0x2210u;
+    for (i = 0; i < PIXELS; i++)
+        current[i] = 0x2210u;
+    gbf_picture_init(&p, GBF_PALETTE_DMG, 1, GBF_COLOUR_BALANCED);
+    gbf_picture_render_sgb(&p, sgb_now, NULL, 1, sgb_out);
+    GBT_CHECK(t, sgb_out[0] == 0x72722Au);
+    GBT_CHECK(t, sgb_out[middle] == 0x72722Au);
+    gbf_picture_render_borrowed(&p, sgb_now, current, NULL, 1, sgb_out);
+    GBT_CHECK(t, sgb_out[0] == 0x72722Au);
+    GBT_CHECK(t, sgb_out[middle - 1u] == 0x72722Au);
+    GBT_CHECK(t, sgb_out[middle] == 0xA18D42u);
+    for (i = 0; i < PIXELS; i++)
+        current[i] = 3;
+    gbf_picture_render_borrowed(&p, sgb_now, current, NULL, 0, sgb_out);
+    GBT_CHECK(t, sgb_out[0] == 0x72722Au);
+    GBT_CHECK(t, sgb_out[middle] == 0x081810u);
+    /* Nothing drawn yet inside the border: each console's LCD off. */
+    gbf_picture_render_borrowed(&p, sgb_now, NULL, NULL, 1, sgb_out);
+    GBT_CHECK(t, sgb_out[middle] == 0xFFFFFFu);
 }
 
 int main(void)
@@ -250,6 +315,10 @@ int main(void)
         {"SGB colours and border (phase 13, D23)", test_sgb_colours_and_border},
         {"SGB blending (phase 13, D23)", test_sgb_blending},
         {"borrowed border (phase 13, D25)", test_borrowed_border},
+        {"CGB colours and blending (phase 15, D16)",
+         test_cgb_colours_and_blending},
+        {"the correction by console (phase 15, D16)",
+         test_the_correction_by_console},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

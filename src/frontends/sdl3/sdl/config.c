@@ -22,6 +22,9 @@
  *   scale          window scale, 1 to 8
  *   palette        grey, dmg, mgb or gbl (SameBoy's GB_PALETTE_*)
  *   blending       0 or 1
+ *   colour_correction  off, curves, balanced, accurate, boost, reduced or
+ *                  low: SameBoy's modes (../loop/colour.h), for a CGB's
+ *                  and an SGB's picture and a borrowed border
  *   border         off, sgb or always, as SameBoy's border modes: with
  *                  sgb a Super Game Boy shows its 256x224 picture with
  *                  the border; with off, only the Game Boy's 160x144 in
@@ -162,6 +165,9 @@ static const char *const control_names[6] = {"auto", "keyboard", "pad1",
 _Static_assert(SDL_arraysize(control_names)
                    == (size_t)GBF_CONTROL_PAD1 + GBS_MAX_PADS,
                "a name for every control a player can have");
+/* In gbf_colour_mode order (loop/colour.h). */
+static const char *const colour_names[GBF_COLOUR_MODES] = {
+    "off", "curves", "balanced", "accurate", "boost", "reduced", "low"};
 static const char *const border_names[3] = {"off", "sgb", "always"};
 static const char *const fast_mode_names[2] = {"hold", "toggle"};
 
@@ -277,6 +283,7 @@ static int add_defaults(gbf_settings *s)
     added |= ensure(s, "scale", "2");
     added |= ensure(s, "palette", "dmg");
     added |= ensure(s, "blending", "1");
+    added |= ensure(s, "colour_correction", "balanced");
     added |= ensure(s, "border", "sgb");
     added |= ensure(s, "hud", "bottom-left");
     added |= ensure(s, "volume", "100");
@@ -334,6 +341,9 @@ static void read_options(gbs_app *app)
     o->palette = (gbf_palette_id)pick(gbf_settings_get(s, "palette"),
                                       palette_names, GBF_PALETTE_COUNT, 1);
     o->blending = gbf_settings_get_int(s, "blending", 1, 0, 1) != 0;
+    o->colour = (gbf_colour_mode)pick(gbf_settings_get(s, "colour_correction"),
+                                      colour_names, GBF_COLOUR_MODES,
+                                      GBF_COLOUR_BALANCED);
     o->border =
         pick(gbf_settings_get(s, "border"), border_names, 3, GBS_BORDER_SGB);
     o->hud = pick(gbf_settings_get(s, "hud"), hud_names,
@@ -439,7 +449,8 @@ void gbs_config_changed(gbs_app *app, const char *key)
         (void)SDL_SetWindowSize(app->window,
                                 app->view_w * (int)app->options.scale,
                                 app->view_h * (int)app->options.scale);
-    else if (strcmp(key, "palette") == 0 || strcmp(key, "blending") == 0)
+    else if (strcmp(key, "palette") == 0 || strcmp(key, "blending") == 0
+             || strcmp(key, "colour_correction") == 0)
         gbs_video_apply_options(app);
     else if (strcmp(key, "volume") == 0 || strcmp(key, "mute") == 0)
         gbs_audio_apply_options(app);

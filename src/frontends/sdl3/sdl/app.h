@@ -137,9 +137,10 @@ typedef struct gbs_options {
     unsigned scale;  /* window scale, 1-8 */
     gbf_palette_id palette;
     int blending;
-    unsigned border; /* GBS_BORDER_* */
-    unsigned hud;    /* GBS_HUD_*: the status text's corner, or none */
-    unsigned volume; /* 0-100 */
+    gbf_colour_mode colour; /* the colour correction */
+    unsigned border;        /* GBS_BORDER_* */
+    unsigned hud;           /* GBS_HUD_*: the status text's corner, or none */
+    unsigned volume;        /* 0-100 */
     int mute;
     uint8_t fast_forward; /* 2, 4 or GBF_FAST_UNCAPPED */
     int fast_toggle;      /* a press turns fast forward on or off */
