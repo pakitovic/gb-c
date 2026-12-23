@@ -281,7 +281,7 @@ Copy this block for each new hack, newest last.
   carries a `HACK:` comment).
 - **Motivating test:** `sameboy_compare_ds-stat-write@cgb-e`, step
   13's synthetic sweep of `STAT` writes at every M-cycle of a line in
-  double speed (`docs/ROADMAP.md`, "Double speed").
+  double speed (`docs/ROADMAP-closed.md`, "Double speed").
 - **Approved:** 2026-12-20, by the maintainer; decision log of
   `docs/research/phase-15.md` (D18, "Step 13 as built").
 - **Behaviour:** in double speed, a `STAT` write with the mode 2
@@ -327,7 +327,8 @@ Copy this block for each new hack, newest last.
   and `NR24` write (the code carries a `HACK:` comment).
 - **Motivating test:** SameSuite
   `apu/channel_1/channel_1_freq_change_timing-cgbDE` on the CGB-E, one
-  of the gate's SameSuite `apu/` ROMs (`docs/ROADMAP.md`, "CGB-E, APU").
+  of the gate's SameSuite `apu/` ROMs (`docs/ROADMAP-closed.md`, "CGB-E,
+  APU").
 - **Approved:** 2026-12-21, by the maintainer; decision log of
   `docs/research/phase-15.md` (D18, "Step 14 as built").
 - **Behaviour:** on a CGB-D and E, an `NR14` or `NR24` write with no

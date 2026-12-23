@@ -11,9 +11,10 @@ timing decision cites a hardware source. SameBoy is the reference oracle.
 
 ## Status
 
-gb-c plays the original Game Boy library on every monochrome model, the
-Super Game Boy included, and links two consoles by cable. The Game Boy Color
-is the phase in progress. `gb-c`, an SDL3 player, runs it on PC with sound,
+gb-c plays the Game Boy library on every monochrome model, the Super Game
+Boy included, and the Game Boy Color's on every CGB revision SameBoy models,
+and links two consoles by cable. The Game Boy Advance in GB/CGB mode is the
+phase in progress. `gb-c`, an SDL3 player, runs it all on PC with sound,
 rewind, fast forward and save states.
 
 What the core covers today:
@@ -24,6 +25,10 @@ What the core covers today:
   hardware reference shows. The DMG-A is a name for the DMG-B and the Game
   Boy Light one for the MGB. The model is chosen by the frontend, never
   guessed from the ROM.
+- **Game Boy Color:** the CGB-0, A, B, C, D and E, in CGB mode and in
+  compatibility mode with the boot ROM's palettes: double speed, the VRAM and
+  WRAM banks, palettes and tile attributes, the VRAM DMA, the fast serial
+  clock and the differences of its APU.
 - **CPU:** the SM83, every M-cycle observable on the bus, interrupts, `HALT`
   with its bug, and `STOP` with the joypad wake-up.
 - **Timer and interrupts:** modelled on the edges of the 16-bit internal
@@ -62,9 +67,9 @@ listed in [docs/HACKS.md](docs/HACKS.md); every hack sits behind one switch,
 How much of each published suite gb-c passes is shown row by row in the ROM
 reports, published from `main` at https://pakitovic.github.io/gb-c/.
 
-Not emulated yet: the Game Boy Color (in progress), the Game Boy Advance in
-GB mode, the Four Player Adapter, the Printer, the Camera, infrared, and the
-CGB-only and unlicensed cartridge boards.
+Not emulated yet: the Game Boy Advance in GB/CGB mode (in progress), the Four
+Player Adapter, the Printer, the Camera, infrared, and the CGB-only and
+unlicensed cartridge boards.
 
 | Phase | Scope | State |
 |---|---|---|
@@ -83,8 +88,8 @@ CGB-only and unlicensed cartridge boards.
 | 12 | Models and revisions (MGB, DMG-0, DMG-C) | Closed |
 | 13 | Super Game Boy and SGB2 | Closed |
 | 14 | Game Link | Closed |
-| 15 | Game Boy Color | In progress |
-| 16 | Game Boy Advance in GB/CGB mode and the Game Boy Player | Not started |
+| 15 | Game Boy Color | Closed |
+| 16 | Game Boy Advance in GB/CGB mode and the Game Boy Player | In progress |
 | 17–19 | Four Player Adapter, Printer, Camera | Not started |
 | 20 | Infrared | Not started |
 | 21 | More cartridge boards (MBC6, MBC7, TAMA5, TPP1, unlicensed) | Not started |
