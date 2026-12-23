@@ -15,9 +15,9 @@
 # those of link-session-halt@dmg-b+sgb2 are its s390x seconds times the
 # 1.9 of link-session-basic@dmg-b+sgb2. Take the list again when a phase
 # registers tests of minutes. Sorted by weight.
-# The headless-*@cgb-* tests of phase 15's step 19 are estimates, their
-# native seconds scaled by those of the DMG family's copies here, until
-# the list is taken again.
+# The headless-*@cgb-* tests of phase 15's step 19 and the state-*@cgb-*
+# ones of its closing are estimates, their native seconds scaled by those
+# of the DMG family's copies here, until the list is taken again.
 headless-blargg-cgb-sound@cgb-e 1250
 headless-blargg-dmg-sound 1130
 state-blargg-cpu-instrs 1059
@@ -25,6 +25,7 @@ state-blargg-dmg-sound-headless 1027
 state-blargg-dmg-sound 844
 rtc3test-sub-second-writes 843
 headless-blargg-oam-bug 804
+state-blargg-cgb-sound@cgb-e 675
 headless-tellinglys 643
 headless-dmg-acid2@sgb-pal 609
 headless-dmg-acid2@sgb2 609
@@ -137,6 +138,12 @@ nitro2k01-whichboot-dmg-0 98
 state-dmg-acid2@mgb-headless 98
 same-suite-apu-channel-1-volume-div 97
 state-dmg-acid2@dmg-c-headless 97
+state-cgb-acid2@cgb-0 94
+state-cgb-acid2@cgb-a 94
+state-cgb-acid2@cgb-b 94
+state-cgb-acid2@cgb-c 94
+state-cgb-acid2@cgb-d 94
+state-cgb-acid2@cgb-e 94
 headless-dmg-acid2 93
 test_boot_handoff@dmg-0 93
 nitro2k01-whichboot-mgb 92
@@ -144,6 +151,13 @@ magen-key0-lock-after-boot-boot-rom@cgb-e 92
 blargg-dmg-sound-12-wave-write-while-on 87
 blargg-cgb-sound-04-sweep 80
 cpp-sgb-ext-test 79
+state-dmg-acid2@cgb-e 76
+state-cgb-acid2@cgb-0-headless 76
+state-cgb-acid2@cgb-a-headless 76
+state-cgb-acid2@cgb-b-headless 76
+state-cgb-acid2@cgb-c-headless 76
+state-cgb-acid2@cgb-d-headless 76
+state-cgb-acid2@cgb-e-headless 76
 state-blargg-mem-timing-2 75
 blargg-cpu-instrs-09-op-r-r 74
 mealybug-mbc-mbc3-rtc 72
@@ -156,6 +170,7 @@ wilbertpol-acceptance-gpu-intr-2-mode0-timing-sprites-scx4-nops 67
 mooneye-emulator-only-mbc2-bits-romb@mgb 66
 blargg-dmg-sound-08-len-ctr-during-power 65
 mooneye-emulator-only-mbc2-bits-unused@dmg-0 65
+state-magen-hblank-vram-dma@cgb-e 65
 test_boot_handoff 64
 mealybug-ppu-m3-lcdc-bg-en-change@cgb-e 64
 mealybug-ppu-m3-scy-change@cgb-e 64
@@ -240,6 +255,7 @@ mooneye-madness-mgb-oam-dma-halt-sprites 55
 gambatte-ch1-late-div-write-nr52-1a 55
 gambatte-ch2-late-reset-nr52-2a 55
 mealybug-ppu-m3-wx-4-change 55
+state-blargg-interrupt-time@cgb-e 55
 gambatte-ch2-late-reset-nr52-2b 54
 age-m3-bg-lcdc@dmg-c 54
 mooneye-acceptance-bits-unused-hwio-gs@dmg-0 54
@@ -292,6 +308,7 @@ mooneye-emulator-only-mbc1-bits-ramg@sgb 41
 wilbertpol-acceptance-gpu-stat-write-if-gs 41
 blargg-dmg-sound-07-len-sweep-period-sync 41
 gambatte-ch4-late-div-write-nr52-1b 40
+state-dmg-acid2@cgb-e-headless 40
 mealybug-ppu-m3-lcdc-tile-sel-change 39
 mealybug-ppu-m3-wx-4-change-sprites@dmg-c 39
 gambatte-ch3-reset-nr4init-freq7fd-read-ff30-1 39
