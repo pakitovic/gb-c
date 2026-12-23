@@ -299,8 +299,15 @@ gb_state_test(state-sgb-ext-test@sgb PHASE 13
 # on the first three and in the ROM on the others.
 #
 # The CGB-E carries the ROMs of what the others share: Blargg's cgb_sound
-# (the APU), interrupt_time (the speed switch and double speed) and
-# MagenTests' hblank_vram_dma (an HBlank transfer in flight).
+# (the APU), interrupt_time (the speed switch and double speed),
+# MagenTests' hblank_vram_dma (an HBlank transfer in flight) and dmg-acid2
+# (compatibility mode).
+#
+# hblank_vram_dma runs from the boot ROM because that puts one cut, the
+# 146th, inside its first transfer, on line 53 with 11 blocks left; the
+# rest see a transfer armed under the HALT the ROM ends in, which never
+# copies. A change of GB_STATE_EVERY or of the ROM's start can lose that
+# cut (review of PR #327).
 #
 # Held-out (D25), a ROM outside the gate's list: Blargg's halt_bug on each
 # model.
@@ -351,8 +358,15 @@ gb_state_test(state-blargg-interrupt-time@cgb-e PHASE 15
   LABELS gate model-cgb-e)
 gb_state_test(state-magen-hblank-vram-dma@cgb-e PHASE 15
   SOURCE magentests ROM hblank_vram_dma.gbc
-  MODEL cgb-e
-  BUDGET_FRAMES 60 HEADLESS_AT 30
+  MODEL cgb-e BOOT_ROM cgbe-boot-rom
+  BUDGET_FRAMES 300
   STATE_SHA256
-    458e8fd4bbe14e30df5ed1563b597a7b45dcf5be6f34d4941ac6804de0880ab1
+    e256767f06fdedfe9904132ca89e7e0b60ede4cd184c81c8afa5d96faa1e3f3d
+  LABELS gate model-cgb-e)
+gb_state_test(state-dmg-acid2@cgb-e PHASE 15
+  SOURCE game-boy-test-roms ROM dmg-acid2/dmg-acid2.gb
+  MODEL cgb-e BOOT_ROM cgbe-boot-rom
+  BUDGET_FRAMES 300 HEADLESS_AT 280
+  STATE_SHA256
+    f0677eff54a5e88e1cf323b7b2659088cacc66abdb623f4dcc0ff1d56a553374
   LABELS gate model-cgb-e)

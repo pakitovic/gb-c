@@ -13,11 +13,12 @@
 # and one of ARM took 51 minutes of a push to main's 60 and passed 90 at
 # night (runs 49914289750, 50028380111 and 50270385735). Take the list
 # again when a phase registers tests of minutes. Sorted by weight.
-# The headless-*@cgb-* tests of phase 15's step 19 are estimates, their
-# native seconds scaled by those of the DMG family's copies here, until
-# the list is taken again.
+# The headless-*@cgb-* tests of phase 15's step 19 and the state-*@cgb-*
+# ones of its closing are estimates, their native seconds scaled by those
+# of the DMG family's copies here, until the list is taken again.
 headless-blargg-oam-bug 654
 state-blargg-dmg-sound-headless 536
+state-blargg-cgb-sound@cgb-e 516
 headless-blargg-cgb-sound@cgb-e 480
 state-blargg-dmg-sound 471
 headless-blargg-dmg-sound 448
@@ -86,6 +87,12 @@ test_sgb 79
 blargg-cpu-instrs-11-op-a-hl 76
 blargg-cgb-sound-03-trigger 74
 state-dmg-acid2@dmg-0-headless 73
+state-cgb-acid2@cgb-0 72
+state-cgb-acid2@cgb-a 72
+state-cgb-acid2@cgb-b 72
+state-cgb-acid2@cgb-c 72
+state-cgb-acid2@cgb-d 72
+state-cgb-acid2@cgb-e 72
 mealybug-mbc-mbc3-rtc 71
 state-blargg-halt-bug@mgb 71
 state-blargg-halt-bug@dmg-c 71
@@ -98,8 +105,16 @@ test_frontend_border 59
 state-blargg-mem-timing-2 58
 rtc3test-range-tests 58
 little-things-gb-tellinglys 58
+state-dmg-acid2@cgb-e 58
+state-cgb-acid2@cgb-0-headless 58
+state-cgb-acid2@cgb-a-headless 58
+state-cgb-acid2@cgb-b-headless 58
+state-cgb-acid2@cgb-c-headless 58
+state-cgb-acid2@cgb-d-headless 58
+state-cgb-acid2@cgb-e-headless 58
 blargg-dmg-sound-02-len-ctr 52
 nitro2k01-whichboot-dmg-b 51
+state-magen-hblank-vram-dma@cgb-e 50
 blargg-cgb-sound-10-wave-trigger-while-on 49
 blargg-dmg-sound-08-len-ctr-during-power 49
 state-mooneye-intr-2-mode0-timing-sprites 48
@@ -128,6 +143,7 @@ mealybug-ppu-m3-lcdc-win-en-change-multiple 42
 mealybug-ppu-m3-bgp-change@dmg-c 42
 mealybug-ppu-m3-lcdc-obj-size-change-scx@dmg-c 42
 gambatte-ch1-init-reset-sweep-counter-timing-nr52-1 42
+state-blargg-interrupt-time@cgb-e 42
 gambatte-ch1-late-div-write-nr52-2b 41
 gambatte-ch4-div-write-reset-length-counter-timing-nr52-2 41
 gambatte-ch1-init-pos-8-boot 41
@@ -174,6 +190,7 @@ headless-cgb-acid2-post-boot@cgb-e 35
 headless-dmg-acid2 32
 blargg-dmg-sound-12-wave-write-while-on 31
 blargg-cgb-sound-08-len-ctr-during-power 31
+state-dmg-acid2@cgb-e-headless 31
 mooneye-madness-mgb-oam-dma-halt-sprites 30
 mooneye-emulator-only-mbc2-bits-ramg 30
 mooneye-emulator-only-mbc2-bits-ramg@dmg-0 30
