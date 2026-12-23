@@ -66,6 +66,14 @@ static const char *file_name(const char *path)
     return name;
 }
 
+/* The model the options give the ROM in buffer index: the one named, or
+ * with "Automatic" the one its header asks for (../loop/model.h). */
+static gb_model picked_model(const gbs_app *app, unsigned index, size_t size)
+{
+    return gbf_model_pick(app->options.model, app->options.for_gb,
+                          app->rom[index], size);
+}
+
 /* Starts the ROM in buffer index (size bytes, read from path) as the
  * model of the options, with that model's boot ROM, and opens its .sav
  * (D22; docs/research/phase-12.md, D23). The running cartridge's .sav was
@@ -76,13 +84,14 @@ static int start_rom(gbs_app *app, unsigned index, size_t size,
 {
     uint8_t *boot = app->boot;
     gb_persist_status s;
+    gb_model model = picked_model(app, index, size);
     int has_boot;
 
     /* Every model of the options is one the loop takes (config.c). */
-    (void)gbf_loop_set_model(app->loop, app->options.model);
-    has_boot = gbs_config_boot_rom(app, app->options.model, boot);
+    (void)gbf_loop_set_model(app->loop, model);
+    has_boot = gbs_config_boot_rom(app, model, boot);
     if (gbf_loop_load(app->loop, app->rom[index], size, has_boot ? boot : NULL,
-                      has_boot ? sizeof app->boot : 0u)
+                      has_boot ? gbf_model_boot_size(model) : 0u)
         != GB_OK) {
         gbs_error(app, "Not a supported\nROM");
         return -1;
@@ -110,11 +119,11 @@ static int start_rom(gbs_app *app, unsigned index, size_t size,
  * request_boot_rom()). */
 static void reset_same_model(gbs_app *app)
 {
-    int has_boot =
-        gbs_config_boot_rom(app, gbf_loop_model(app->loop), app->boot);
+    gb_model model = gbf_loop_model(app->loop);
+    int has_boot = gbs_config_boot_rom(app, model, app->boot);
 
     (void)gbf_loop_reset_boot(app->loop, has_boot ? app->boot : NULL,
-                              has_boot ? sizeof app->boot : 0u);
+                              has_boot ? gbf_model_boot_size(model) : 0u);
 }
 
 /* The loop's reset lifts the player's pause (gbf_loop_reset()). With
@@ -138,7 +147,8 @@ void gbs_reset(gbs_app *app)
     }
     if (!app->have_rom) {
         gbf_loop_reset(app->loop);
-    } else if (app->options.model == gbf_loop_model(app->loop)) {
+    } else if (picked_model(app, app->rom_live, app->rom_size)
+               == gbf_loop_model(app->loop)) {
         reset_same_model(app);
     } else if (written != 1 && gb_battery_size(gb) != 0u) {
         reset_same_model(app);
@@ -146,7 +156,7 @@ void gbs_reset(gbs_app *app)
     } else if (start_rom(app, app->rom_live, app->rom_size, app->rom_path)
                == 0) {
         (void)snprintf(text, sizeof text, "Model: %s",
-                       gbf_model_label(app->options.model));
+                       gbf_model_label(gbf_loop_model(app->loop)));
         gbs_message(app, text);
     }
     gbs_link_restarted(app);

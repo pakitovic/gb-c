@@ -147,8 +147,9 @@ typedef struct gbs_options {
     unsigned rewind_seconds;
     unsigned rewind_megabytes;
     unsigned audio_target, audio_cap; /* D19 */
-    gb_model model;                   /* of the next reset or ROM (D23) */
-    char boot_rom_dir[GBS_PATH];      /* "" none */
+    gb_model model;  /* of the next reset or ROM (D23), or GBF_MODEL_AUTO */
+    gb_model for_gb; /* the model of a game with no CGB flag, on AUTO */
+    char boot_rom_dir[GBS_PATH]; /* "" none */
     int skip_boot_rom;
     char saves_dir[GBS_PATH]; /* "" beside the ROM */
 } gbs_options;
@@ -190,7 +191,7 @@ typedef struct gbs_app {
     size_t rom_size; /* of the running one */
     char rom_path[GBS_PATH];
     uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE]; /* the states' envelope */
-    uint8_t boot[GB_DMG_BOOT_ROM_SIZE];
+    uint8_t boot[GB_CGB_BOOT_ROM_SIZE];
     gbf_battery *battery;
 
     /* Settings */
@@ -360,7 +361,7 @@ void gbs_config_format_key(SDL_Scancode scancode, unsigned mods, char *out,
 /* key changed in the settings (the menu): reads the options back,
  * applies what changed and writes the file. */
 void gbs_config_changed(gbs_app *app, const char *key);
-/* The boot ROM of model into boot (GB_DMG_BOOT_ROM_SIZE bytes), read
+/* The boot ROM of model into boot (gbf_model_boot_size() bytes), read
  * from the options' folder each time: 1 found and checked, 0 none to use
  * (a message says why when one was expected). */
 int gbs_config_boot_rom(gbs_app *app, gb_model model, uint8_t *boot);

@@ -44,19 +44,23 @@
  *                  cap counted 2^20 bytes) is used as it is, and the
  *                  menu shows its default for it until another is chosen
  *   audio_target, audio_cap   in sample frames at 48 kHz (D19)
- *   model          dmg-0, dmg-b, dmg-c, mgb, sgb, sgb-pal or sgb2: the
- *                  model the core is set up as at the next reset or ROM
- *                  (../loop/model.h; docs/research/phase-12.md, D23;
- *                  phase-13.md, D23). Only these seven: the benches'
- *                  other names, dmg-a and mgl, name the DMG-B
- *                  and the MGB again, and any other text is the DMG-B,
- *                  which the menu then shows
+ *   model          auto, dmg-0, dmg-b, dmg-c, mgb, sgb, sgb-pal, sgb2,
+ *                  cgb-0 or cgb-a to cgb-e: the model the core is set up
+ *                  as at the next reset or ROM (../loop/model.h;
+ *                  docs/research/phase-12.md, D23; phase-13.md, D23;
+ *                  phase-15.md, D28). auto is the CGB-E for a game with
+ *                  the CGB flag and auto_gb's model for any other. The
+ *                  benches' other names, dmg-a and mgl, name the DMG-B
+ *                  and the MGB again, and any other text is auto, which
+ *                  the menu then shows
+ *   auto_gb        the model of a game with no CGB flag when model is
+ *                  auto: one of the seven that are not a CGB, dmg-b for
+ *                  any other text
  *   boot_rom_dir, skip_boot_rom   the folder holding each model's boot
  *                  ROM (dmg0_boot.bin, dmg_boot.bin for the DMG-B and the
- *                  DMG-C, mgb_boot.bin), checked by its SHA-256; 1 runs
- *                  without it
- *   saves_dir      where .sav files go; empty: beside the ROM (D22)
- *   recent.1 ...   the recent ROMs
+ *                  DMG-C, mgb_boot.bin, cgbE_boot.bin), checked by its SHA-256;
+ * 1 runs without it saves_dir      where .sav files go; empty: beside the ROM
+ * (D22) recent.1 ...   the recent ROMs
  *
  * The defaults are SameBoy's where it has one (SDL/configuration.c,
  * SDL/main.c): its keys, its hotkeys with their modifier, a window scale
@@ -294,7 +298,8 @@ static int add_defaults(gbf_settings *s)
     added |= ensure(s, "rewind_megabytes", "256");
     added |= ensure(s, "audio_target", "2048");
     added |= ensure(s, "audio_cap", "6000");
-    added |= ensure(s, "model", gbf_model_values[GBF_MODEL_DEFAULT]);
+    added |= ensure(s, "model", "auto");
+    added |= ensure(s, "auto_gb", "dmg-b");
     added |= ensure(s, "boot_rom_dir", "");
     added |= ensure(s, "skip_boot_rom", "0");
     added |= ensure(s, "saves_dir", "");
@@ -365,6 +370,7 @@ static void read_options(gbs_app *app)
     o->audio_cap = (unsigned)gbf_settings_get_int(s, "audio_cap", GBF_AUDIO_CAP,
                                                   256, 96000);
     o->model = gbf_model_parse(gbf_settings_get(s, "model"));
+    o->for_gb = gbf_model_parse_gb(gbf_settings_get(s, "auto_gb"));
     copy_text(o->boot_rom_dir, sizeof o->boot_rom_dir,
               gbf_settings_get(s, "boot_rom_dir"));
     o->skip_boot_rom = gbf_settings_get_int(s, "skip_boot_rom", 0, 0, 1) != 0;
@@ -466,7 +472,7 @@ void gbs_config_changed(gbs_app *app, const char *key)
     else if (strcmp(key, "boot_rom_dir") == 0
              || strcmp(key, "skip_boot_rom") == 0)
         gbs_message(app, "Boot ROM: applies\nat the next reset");
-    else if (strcmp(key, "model") == 0)
+    else if (strcmp(key, "model") == 0 || strcmp(key, "auto_gb") == 0)
         /* Another model is another core: it starts with a reset or a
          * ROM, never under the running game (D23). */
         gbs_message(app, "Model: applies\nat the next reset");
@@ -488,9 +494,9 @@ static int boot_rom(gbs_app *app, gb_model model, uint8_t *boot, int report)
         return 0;
     /* One file per model, taken only by its SHA-256 (../loop/model.h). */
     (void)snprintf(path, sizeof path, "%s%s%s", dir, slash ? "" : "/", file);
-    if (gb_persist_read_file(path, boot, GB_DMG_BOOT_ROM_SIZE, &size)
+    if (gb_persist_read_file(path, boot, gbf_model_boot_size(model), &size)
             != GB_PERSIST_OK
-        || size != GB_DMG_BOOT_ROM_SIZE) {
+        || size != gbf_model_boot_size(model)) {
         /* Names the file, which depends on the model. */
         (void)snprintf(text, sizeof text, "No %s\nin boot_rom_dir", file);
         if (report)
