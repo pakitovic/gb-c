@@ -4120,6 +4120,43 @@ before. `test_cgb_line.c`, `repeated_frame` and `repeated_frame_state`;
 `test_state.c`, the field's range; `test_loop.c`, "a repeated frame keeps
 the picture".
 
+## Step 21: the held-out run (D25)
+
+Run on 2026-12-23, after the dossier's review, with
+`GB_RUN_HELD_OUT=ON` in release with hacks, on the code of PRs #324 and
+#325. The programs that are local ran on the maintainer's machine.
+
+| Held-out | Result |
+|---|---|
+| `cgb-acid-hell` | pass |
+| wilbertpol's 16 CGB rows: the `-C` tests, `boot_regs-cgb` and `sprite_priority` | pass, all |
+| docboy `apu/ch4` (69 ROMs) | pass, all |
+| docboy `double_speed/hdma` (50) | 46 pass, 4 fail |
+| docboy `double_speed/timers` (76) | 70 pass, 6 fail |
+| Blargg `halt_bug`, the state round trip on the six models | pass, all |
+| Prehistorik Man in compatibility mode, 9,000 frames | no difference from SameBoy |
+| Demotronic, 18,000 | no difference |
+| GBVideoPlayer, 4,000, and GBVideoPlayer2, 5,600 | no difference |
+
+**The ten failures are SameBoy's.** They are the ten SameBoy's CGB-E
+fails, named in step 1. As that step asks, they were run again with no
+boot ROM: from the handoff, for a million instructions, none of the 195
+docboy ROMs diverges from SameBoy, nor for 2,500,000 through the boot ROM.
+They are read as D20 says: four count `HDMA5`'s blocks left in double
+speed with `SCX` 1 or 3, six a `TIMA` at 262 kHz over a speed switch. The
+two oracles disagree, gb-c follows SameBoy, and they become `EXPECT
+fail` when the phase closes. Nothing was debugged with any of them.
+
+**One passes where the trace differs from SameBoy.** wilbertpol's
+`ly_lyc_153_write-C` writes `LYC` as line 153 begins. gb-c takes the
+interrupt one instruction before SameBoy, whose write skips the `STAT`
+update in the states where `LY` changes: difference 11, below. The test
+passes on gb-c, and the picture is SameBoy's after 400 frames.
+
+**Two had run before.** The review of PR #326 ran `cgb-acid-hell` and
+`sprite_priority` by mistake, on a core it had changed for a mutation.
+Both passed and nothing was debugged with them.
+
 ## The differences from SameBoy, one at a time
 
 Every difference from SameBoy of kind (b) noted in this dossier, one that
@@ -4156,7 +4193,7 @@ The review of PR #323 added one, and the closing put the rest, on
 | 8 | SameBoy's audio stamps the sweep's stop of CH1 2 clocks later after a round trip through double speed (step 17) | Left: inaudible, and no read of `NR52` sees it |
 | 9 | The `PCM12`/`PCM34` mask on an envelope step in double speed, on the CGB-C and older (step 17) | Left out: no registered test reads it |
 | 10 | Four of Gambatte's results on a CGB-C that gb-c gives and SameBoy does not: `TIMA` written after an overflow, the object size changed in the scan (two) and `LYC` on line 153 (step 17) | Left: the hardware is on gb-c's side; the cause of the last three is not traced |
-| 11 | The states in which SameBoy moves its own machine when `LYC` is written (`Core/memory.c:1462-1490`), past the one H4 follows (step 6) | Left out: "this hack is disgusting", and nothing registered reaches them |
+| 11 | The states in which SameBoy moves its own machine when `LYC` is written (`Core/memory.c:1462-1490`), past the one H4 follows (step 6) | Left out: "this hack is disgusting". Of the registered ROMs only a held-out one is known to reach one of them, and it passes on gb-c ("Step 21: the held-out run") |
 | 12 | When CH3 of a CGB-B stops, once its length is enabled after the counter has emptied (H9, step 18) | H9 stays, behind `GB_HACKS`: SameSuite's ROM needs it and SameBoy fails it; the exact step is an assumption, as `docs/HACKS.md` says |
 | 13 | `LY` read as it changes, on every CGB (reviews of PR #323 and #325) | The AND of both lines, towards the hardware: "Step 21: LY read as it changes" |
 
