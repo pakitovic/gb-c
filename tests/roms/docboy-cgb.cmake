@@ -6165,12 +6165,13 @@ gb_docboy_cgb_family(double_speed/serial gate
 
 # --- ppu (322), step 21 -------------------------------------------------------
 # LY, LYC, STAT's modes and the locks in single speed (M7), registered at
-# the closing (maintainer's decision, 2026-12-22; phase-15.md, "Step 21 as
-# built"). 285 pass. The 37 below read LY on the dot it changes, where
-# docboy's console gives neither the old line nor the new one but a third
-# value (docboy, ppu.cpp, generate_ly_update_table: a table its author
-# measured, with no mechanism named); SameBoy models none of it, and
-# gb-c's trace is SameBoy's CGB-E's on each, from $0000 and from $0100.
+# the closing (maintainer's decision, 2026-12-22; phase-15.md, "Step 21,
+# before the review"). 285 pass. The 37 below read LY on the dot it
+# changes, where the read gives the AND of the old line and the new one
+# (docboy, ppu.cpp, generate_ly_update_table, every entry LY & (LY + 1);
+# Gambatte, video.h, getLyReg). SameBoy does not model it, and gb-c's
+# trace is SameBoy's CGB-E's on each, from $0000 and from $0100; whether
+# the rule enters is the maintainer's decision, open.
 set(gb_docboy_cgb_fail
   ly_bug_11_round1
   ly_bug_129_round1
@@ -6539,7 +6540,7 @@ gb_docboy_cgb_family(ppu gate
 # SameBoy's CGB-E has apart from its CGB-D, no RAM at $FEA0-$FEFF and RP
 # bit 4 read as 0: docboy's console, which its source calls a CGB-E,
 # answers as SameBoy's CGB-D, so they are run on the CGB-D as well, where
-# they pass (phase-15.md, "Step 21 as built").
+# they pass (phase-15.md, "Step 21, before the review").
 set(gb_docboy_cgb_like_d
   not_usable_area_write
   not_usable_area_write_fea0_16_bytes
@@ -6618,9 +6619,9 @@ gb_docboy_cgb_family(undocumented gate
 # --- boot (68), step 21 -------------------------------------------------------
 # What the boot ROM leaves: DIV for each licensee and title, the
 # registers, HRAM and the palettes. They are run from the boot ROM: with
-# none, 29 of them read DIV after a Nintendo licensee's search of titles,
-# whose time gb-c does not follow (D19; "Step 5 as built"). Three fail,
-# with SameBoy's trace: boot_hram and boot_regs_serial expect a byte of the
+# none, 28 of them read DIV after a Nintendo licensee's search of titles,
+# whose time gb-c does not follow (D19; "Step 5 as built"), and
+# boot_vram0 the tiles the boot ROM draws. Three fail, with SameBoy's trace: boot_hram and boot_regs_serial expect a byte of the
 # stack and an SC ($7C for $7E) that cgbE_boot.bin does not leave, and
 # boot_regs_cgb RP's bit 4, above.
 set(gb_docboy_cgb_run BOOT_ROM cgbe-boot-rom)
