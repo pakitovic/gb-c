@@ -3919,8 +3919,10 @@ alone; gb-c has not run them on a CGB, which is left to step 21.
 **Speed** (D15, D26), read on the maintainer's machine (MacBook Air, Apple
 M4, Apple clang 21, preset `release`, mains power) with `gb-link-bench ROM
 6000 - 1500 cgb-e`: no boot ROM, no input, 1,500 frames of warm-up, the
-lowest of three runs, times real time for each core. `KEY1`, read at the
-end of every timed frame, says double speed in all of them on both ROMs.
+lowest of three runs, times real time for each core. The
+bench does not show the speed the CPU runs at, so a throwaway program,
+outside the repository, ran the same frames of both ROMs and read `KEY1`
+at the end of each: double speed in all 6,000.
 The game is measured in its title and attract demo, not in play.
 
 | | Super Mario Bros. Deluxe | `apu-pulse-ds` | D26 |
