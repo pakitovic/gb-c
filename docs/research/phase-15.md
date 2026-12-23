@@ -487,7 +487,7 @@ The phase is split into the steps of D17, each with its mechanisms, its
 tests and an objective definition of done, and each a pull request of
 its own behind an independent review.
 
-### D5. The model is asked by family, where the mechanism lives (proposal)
+### D5. The model is asked by family, where the mechanism lives (confirmed 2026-12-16)
 
 SameBoy orders its models and writes `model <= GB_MODEL_CGB_C`.
 gb-c's enumerators are not ordered and stay so (their values are in
@@ -497,7 +497,7 @@ one predicate named for what it means. No table of parameters per
 model (`phase-12.md`, D7, D8; topic 9). The sites where SameBoy's
 `<= CGB_C` is simply "as the DMG" need no code: gb-c already does it.
 
-### D6. The core counts half clocks inside; the API keeps clocks (proposal)
+### D6. The core counts half clocks inside; the API keeps clocks (confirmed 2026-12-15)
 
 The bus and what it owes the PPU are counted in 8 MiHz ticks, half a
 clock, as SameBoy's are; the PPU still runs dots, and what it does with
@@ -511,7 +511,7 @@ count in double speed (gb-cycle's pitfall), and running the PPU itself
 in half dots (SameBoy does not, and it would double the PPU's work on
 every model).
 
-### D7. Three predicates, never one "is colour" flag (proposal)
+### D7. Three predicates, never one "is colour" flag (confirmed 2026-12-16)
 
 M1's three predicates are state of the core: the model, `cgb_mode` and
 the boot ROM's mapping. Each register and each PPU path names the one
@@ -602,7 +602,7 @@ of another model is refused. Whether that needs a new format version,
 and `state.c`'s row, are D23. Every step from 3 on adds its state and
 its round trip (`docs/ROADMAP.md`, phase 11).
 
-### D14. The serial clock and the link (proposal)
+### D14. The serial clock and the link (built as proposed, step 15)
 
 `SC` bit 1 picks the counter's bit, in `serial.c`. The link library is
 not changed unless step 14's measurement contradicts M12; a linked
@@ -2052,7 +2052,8 @@ where docboy's edge (`hdma.cpp:228-245`) starts none. A timer or serial
 interrupt can do it; a mode 0 `STAT` interrupt cannot, since its dispatch
 comes before the block's start. The unit case "a dispatch reads what
 HALT last saw" pins it. It is a disagreement between the oracles with no
-hardware test on either side, listed for the closing (difference 6).
+hardware test on either side; the closing kept it ("The differences from
+SameBoy, one at a time").
 These are the two rules step 8 left for this step.
 
 **The bytes and the buses.** A transfer takes 2 dots before its first
@@ -2284,7 +2285,7 @@ CGB-0 to D get the E's rules until steps 16 to 18.
    by a CGB's CH3 stopped by its length with the DAC on that reads in
    that M-cycle and is then retriggered; no test reaches it. Not
    internal to SameBoy, and towards GBCTR's account, not away from the
-   hardware as far as is known: for the closing review to decide
+   hardware as far as is known; the closing review kept it
    (review of PR #277, B1). The other cycles of the dispatch, the `PCL`
    push among them, drive the bus as SameBoy's do.
 
@@ -2737,7 +2738,7 @@ of them but `dma-ppu-vram-ds` (frame 212). The cut stays;
 the sweeps wait with instructions that access the bus on every M-cycle,
 where both agree, and a unit test holds the cut
 (`test_scan_sees_each_m_cycle`). Kind (b) in the letter, towards the
-hardware: for the closing.
+hardware; the closing kept it.
 
 **docboy.** `double_speed/ppu` is registered whole, 353 ROMs, all
 passing; SameBoy fails one of them,
@@ -3214,12 +3215,13 @@ without it:
   a calculation it had ended before. The step is now an M-cycle's.
   `test_cgb_apu_ds`, `sweep_steps`; `sameboy_audio_apu-sweep-ds`.
 
-**Open, for the closing.** After a round trip through double speed,
+**Left as it is, at the closing.** After a round trip through double speed,
 SameBoy's audio stamps the sweep's stop of CH1 one sample, 2 clocks,
 later than gb-c, on the E, D and C alike (`apu-sweep-rt`). A trace that
 reads `NR52` 16 times after each write shows no divergence, so no read
 at M-cycle grain sees it; whether it is SameBoy's sample bookkeeping or
-the APU's phase after the switch is not settled.
+the APU's phase after the switch is not settled. The maintainer left it
+on 2026-12-23.
 
 **Left out, with the reason.**
 
@@ -4116,6 +4118,58 @@ before. `test_cgb_line.c`, `repeated_frame` and `repeated_frame_state`;
 `test_state.c`, the field's range; `test_loop.c`, "a repeated frame keeps
 the picture".
 
+## The differences from SameBoy, one at a time
+
+Every difference from SameBoy of kind (b) noted in this dossier, one that
+a program could observe, gathered and put to the maintainer one at a time
+at the closing. Those of kind (a), internal to how SameBoy works, change
+nothing observable and stay where each step notes them.
+
+Nine were decided while the phase was built, each in the decision log:
+
+| Difference | Decided |
+|---|---|
+| A byte of a VRAM DMA written while the PPU reads VRAM is lost; SameBoy writes it to a mixed address (step 10) | 2026-12-19: lost, as docboy's hardware ROMs show |
+| An OAM DMA copies no extra byte in the `STOP` of a speed switch (step 12) | 2026-12-20: as docboy, and Gambatte agrees |
+| The `LCDC.4` glitch byte follows one rule at both speeds (steps 7, 13) | 2026-12-19 and 20: as AGE's pictures |
+| The CGB-D's own `LCDC.4` glitch is left out (step 16) | 2026-12-21 |
+| `SCY` in double speed lands a dot sooner on the CGB-C and older (step 17) | 2026-12-22: as Gambatte's results |
+| The extra length clock reaches `NR44` on the B, A and 0 (step 18) | 2026-12-23: as SameSuite |
+| The CGB-0's `PCM12` mask in double speed is left out (step 18) | 2026-12-23 |
+| With no boot ROM the time of its search of titles is not counted (step 5) | 2026-12-16 (D19) |
+| `NR10`'s corruption table is left out (steps 11, 17) | 2026-12-15 (D18) |
+
+The review of PR #323 added one, and the closing put the rest, on
+2026-12-23:
+
+| # | Difference | Decision |
+|---|---|---|
+| 1 | The hidden frame after a short pause of the LCD: SameBoy repeats the picture (step 6) | Matched: "Step 21: the repeated frame" |
+| 2 | With no boot ROM, HRAM holds its power-on values and not the bytes the boot ROM leaves (step 9) | Left: with the boot ROM they agree |
+| 3 | A general transfer started in a mode 3 SameBoy drew as a batch shows the tiles as if nothing collided (step 10) | Left: the batch is SameBoy's shortcut, and its dot by dot path agrees with gb-c |
+| 4 | The PPU's read of OAM with an OAM DMA and a VRAM DMA both running (step 10) | Left out: SameBoy marks its own case as doubtful, and nothing reaches it |
+| 5 | The address bus in the third M-cycle of an interrupt's dispatch: `SP`, where SameBoy leaves `PC` (step 11) | Left: GBCTR describes `SP` |
+| 6 | CH1's sweep reloads its timer with 1 during a `DIV` write in SameBoy (`Core/apu.c:673-677`; step 11) | Left out: SameBoy calls it a hack that "will probably break on odd mode" |
+| 7 | An M-cycle with no access during an OAM DMA: gb-c runs the PPU and the DMA in it, SameBoy after it (step 13) | Left: the hardware runs both every cycle |
+| 8 | SameBoy's audio stamps the sweep's stop of CH1 2 clocks later after a round trip through double speed (step 17) | Left: inaudible, and no read of `NR52` sees it |
+| 9 | The `PCM12`/`PCM34` mask on an envelope step in double speed, on the CGB-C and older (step 17) | Left out: no registered test reads it |
+| 10 | Four of Gambatte's results on a CGB-C that gb-c gives and SameBoy does not: `TIMA` written after an overflow, the object size changed in the scan (two) and `LYC` on line 153 (step 17) | Left: the hardware is on gb-c's side; the cause of the last three is not traced |
+| 11 | The states in which SameBoy moves its own machine when `LYC` is written (`Core/memory.c:1462-1490`), past the one H4 follows (step 6) | Left out: "this hack is disgusting", and nothing registered reaches them |
+| 12 | When CH3 of a CGB-B stops, once its length is enabled after the counter has emptied (H9, step 18) | H9 stays, behind `GB_HACKS`: SameSuite's ROM needs it and SameBoy fails it; the exact step is an assumption, as `docs/HACKS.md` says |
+| 13 | `LY` read as it changes, on every CGB (reviews of PR #323 and #325) | The AND of both lines, towards the hardware: "Step 21: LY read as it changes" |
+
+One that was on the list is not a difference. The flag a `HALT` leaves for
+the VRAM DMA is read at every dispatch, as SameBoy does; it is docboy that
+starts a block only on an edge (step 10). docboy's edge was tried at the
+closing: of the 742 tests it could reach that run before the held-out
+ones, none registered from hardware changes its verdict, and only the unit
+case that pins the flag and SameBoy's traces `hdma-irq` and `hdma-irq-ds`
+turn red. With no evidence on either side SameBoy's reading stays.
+
+Phase 14's difference 9, the link's lead in plain clocks, is settled: step
+15 measured two linked CGBs at each mix of speeds with no divergence, so
+it needs no weighting.
+
 ## The notes' topics, one by one
 
 | Topic | Where |
@@ -4193,6 +4247,7 @@ the picture".
 | 2026-12-23 | A CGB repeats its picture for the hidden frame after a short pause of the LCD, as SameBoy's does (maintainer; step 21) |
 | 2026-12-23 | `LY` read on the dot it changes is the AND of the old line and the new one on the CGB-D and E, as AGE's `lcd-align-ly-cgbE` and docboy's `ly_bug_*` show, where SameBoy gives one of the two; a difference of kind (b) (maintainer; step 21) |
 | 2026-12-23 | The same rule on the CGB-C, B, A and 0, two dots long in single speed, where line 153 is also held a dot longer, as AGE's `lcd-align-ly-cgbBC` shows (maintainer; step 21, after the review of PR #325) |
+| 2026-12-23 | The other differences from SameBoy stay as they are, documented, H9 among them, each decided on its own (maintainer; step 21, "The differences from SameBoy, one at a time") |
 
 ## Evidence
 
