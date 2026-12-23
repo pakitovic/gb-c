@@ -4172,17 +4172,19 @@ with them `boot_regs-cgb` and `sprite_priority`. They ran at the end, below.
 The gate asks for phase 11's round trip on every CGB model, its SHA-256
 the same on all the CI's targets, and the dossier's review found none
 registered: the CGB's state had unit tests and the digest of a linked
-session only. `tests/roms/state.cmake` has them now, each also saved by
-one process of the headless mode and loaded by another, but for
-`cgb_sound`:
+session only. `tests/roms/state.cmake` has them now:
 
 - `cgb-acid2` on the six models, from each one's boot ROM;
-- on the CGB-E, Blargg's `cgb_sound` and `interrupt_time` (double speed)
-  and MagenTests' `hblank_vram_dma`.
+- on the CGB-E, Blargg's `cgb_sound` and `interrupt_time` (double speed),
+  `dmg-acid2` (compatibility mode) and MagenTests' `hblank_vram_dma`.
 
-All pass, with and without hacks, and nothing in the core changes. The
-held-out one of D25, a ROM outside this list, is Blargg's `halt_bug` on
-the six models, as in phases 12 and 13.
+Each but `cgb_sound` and `hblank_vram_dma` is also saved by one process
+of the headless mode and loaded by another. All pass, with and without
+hacks, and nothing in the core changes. `hblank_vram_dma` runs from the
+boot ROM so that one cut falls inside its transfer: from the post-boot
+state none did, and the test passed with the transfer lost on each load
+(review of PR #327). The held-out one of D25, a ROM outside this list, is
+Blargg's `halt_bug` on the six models, as in phases 12 and 13.
 
 ## Step 21: the held-out run (D25)
 
