@@ -4270,7 +4270,7 @@ which gbhwdb could not be read; no verdict hangs on it.
 | CGB-B, A and 0 | "Step 18 as built" |
 | Unit tests | `test_cgb*`, `test_hdma*`; a DMG cartridge with no boot ROM on palette set `$00` in `test_cgb_ppu` |
 | The state round trip | "Step 21: the state round trip of the CGB models" |
-| Every earlier test keeps its verdict | the whole suite: SUITE |
+| Every earlier test keeps its verdict | the whole suite in release with SameBoy, the held-out tests on and the ten read above as `EXPECT fail`: 14,631 of 14,683 pass and none fails; the 52 skipped need local ROMs |
 | Super Mario Bros. Deluxe | "Step 20 as built": 6,000 frames and their audio, no difference |
 | Speed | "Step 20 as built": 14.8x one core, 5.5x each of two linked |
 | The player | "Step 19 as built"; the checklist passed on the maintainer's machine on 2026-12-23 |
