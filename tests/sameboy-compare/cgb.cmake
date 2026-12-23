@@ -263,6 +263,18 @@ foreach(mode IN ITEMS 0 2 3)
     ${gb_sc_stop_inputs} ${gb_sc_cgb_args})
 endforeach()
 
+# Step 21: a STOP with the LCD on and no wake, right after LCDC.7 is set.
+# The first frame after that is not shown, so it is white on a CGB,
+# stopped or not (display.c, GB_display_vblank); frame 192 was black
+# before (docs/research/phase-15.md, "Step 21, before the review").
+gb_rom_source_status(docboy-cgb gb_sc_docboy_cgb_dir gb_sc_docboy_cgb_status)
+string(APPEND gb_sc_docboy_cgb_dir "/tests/roms/cgb/docboy/ppu/visual")
+gb_sc_cgb_test(cgb-e sameboy_frames_stop_during_pixel_transfer_alt
+  "^no difference in 420 frames"
+  sameboy-compare frames --frames 420 --rom
+  "${gb_sc_docboy_cgb_dir}/stop_during_pixel_transfer_alt.gbc"
+  ${gb_sc_cgb_args})
+
 # Step 9: the OAM DMA on the CGB-E (docs/research/phase-15.md, step 9,
 # M10), phase 4's synthetic sweeps (CMakeLists.txt, rungs 6 and 7) run
 # on the CGB-E. The ROMs are DMG cartridges, so compatibility mode, but
