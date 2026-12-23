@@ -2112,10 +2112,12 @@ a transfer is pending (SameBoy refuses the same, `display.c:1475`).
    transfer's source (`display.c:601-603`). Only a mode 3 object fetch
    reaches it; no test does, so it is not built.
 4. `STOP` entered through SameBoy's halt branch (a button held, no
-   interrupt pending) was not checked for the flag's 4 T-cycles:
-   `gb_hdma_halted` runs from the M-cycle after the one that halts, since
-   `STOP` reads its second byte first, one M-cycle later than SameBoy's
-   `sm83_cpu.c:447`.
+   interrupt pending) reads the mode one M-cycle later than SameBoy, both
+   to start a block and to leave the flag: SameBoy does it with the
+   second byte's M-cycle still pending (`leave_stop_mode`,
+   `sm83_cpu.c:370-383`, and `:447`), gb-c after it (`gb_cpu_woken`).
+   Measured at the closing ("The differences from SameBoy, one at a
+   time", 14).
 5. Until steps 16 to 18 the CGB-0 to D get the E's rules here, as in
    step 9.
 6. Not a difference from SameBoy but one between the oracles: the wake
@@ -4158,6 +4160,15 @@ The review of PR #323 added one, and the closing put the rest, on
 | 12 | When CH3 of a CGB-B stops, once its length is enabled after the counter has emptied (H9, step 18) | H9 stays, behind `GB_HACKS`: SameSuite's ROM needs it and SameBoy fails it; the exact step is an assumption, as `docs/HACKS.md` says |
 | 13 | `LY` read as it changes, on every CGB (reviews of PR #323 and #325) | The AND of both lines, towards the hardware: "Step 21: LY read as it changes" |
 
+| 14 | A `STOP` with a button held, no request pending and an HBlank transfer armed: gb-c reads the mode one M-cycle after SameBoy (step 10) | DECISION14 |
+
+The fourteenth was measured with synthetic ROMs, each running `STOP` with
+a button held at one M-cycle of a line, 236 positions in a row. After a
+reset none diverges on the CGB-E. With the flag left at 1 by an earlier
+sleep, one position does, where mode 3 ends in the M-cycle of `STOP`'s
+second byte: gb-c sees mode 0 and copies a block, SameBoy still sees
+mode 3 and copies none.
+
 One that was on the list is not a difference. The flag a `HALT` leaves for
 the VRAM DMA is read at every dispatch, as SameBoy does; it is docboy that
 starts a block only on an edge (step 10). docboy's edge was tried at the
@@ -4176,7 +4187,7 @@ it needs no weighting.
 |---|---|
 | 1. Which revisions enter | D3 |
 | 2. The reference revision for the lists | D11 |
-| 3. The board is not the chip | D11, open: gbhwdb not checked |
+| 3. The board is not the chip | D11; deferred: gbhwdb could not be reached from the sessions that built the phase, at the closing either, and no verdict hangs on it, since each list names the model it was verified on |
 | 4. Boot ROMs | D9: the pinned source has `cgbE_boot.bin` with the note's SHA-256; one post-boot dump per boot ROM and per mode |
 | 5. Power-on RAM by revision | M3; each model's own pattern, with steps 3, 16 and 17; the committed digests are the DMG family's and do not move |
 | 6. `NR44` and the extra length clock | step 18 reads both ROMs' sources first |
@@ -4188,7 +4199,7 @@ it needs no weighting.
 | 12. What stays outside the core | D10, D16 |
 | 13. Save states and BESS | D13; BESS is phase 22 |
 | 14. docboy's CGB tests | D11, D20 |
-| 15. Evidence worth gathering | open; nothing new found |
+| 15. Evidence worth gathering | nothing new found by the closing |
 | 16. AGE's B and C behaviours SameBoy lacks | step 17: researched or `EXPECT fail` with the analysis; the E's (`spsw-tima-cgbE`, `spsw-ch2-lc-delay-cgbBCE`) the same in steps 12 and 14; both `lcd-align-ly` ROMs pass since step 21 |
 | 17. Pictures that live in a README | "Evidence"; MagenTests' rows enter with steps 4, 5 and 10 |
 | 18. Local ROMs | step 20, D22 |
