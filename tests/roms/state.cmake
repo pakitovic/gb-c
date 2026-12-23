@@ -289,3 +289,70 @@ gb_state_test(state-sgb-ext-test@sgb PHASE 13
   STATE_SHA256
     d2631728b12d9c13b7048fddc131e82e2a2e7c7ed312036c29792b40e5d0ded1
   LABELS gate model-sgb)
+
+# --- Phase 15: the CGB models (docs/research/phase-15.md, D13; docs/
+# ROADMAP.md, phase 15 gate) ---------------------------------------------------
+#
+# cgb-acid2 from each model's own boot ROM: the palettes, both banks of
+# VRAM and the registers of cgb.c, over the boot ROM's own frames too. The
+# headless pair cuts at a frame of its own on each model, in the boot ROM
+# on the first three and in the ROM on the others.
+#
+# The CGB-E carries the ROMs of what the others share: Blargg's cgb_sound
+# (the APU), interrupt_time (the speed switch and double speed) and
+# MagenTests' hblank_vram_dma (an HBlank transfer in flight).
+#
+# Held-out (D25), a ROM outside the gate's list: Blargg's halt_bug on each
+# model.
+set(gb_state_sha256_cgb-0
+  bbbd0150954b2935e8428d771af646988ce4cf5a5df8cbd57817bd8fd2508909)
+set(gb_state_sha256_cgb-a
+  3cc1fbe7a70b2da24ec03125e1140cef92d3969f25464b1c550c2c0ff5e43429)
+set(gb_state_sha256_cgb-b
+  7a1ff1c6a1d100ff6aeb2e3e60facdc9a58fb33c8b99c64574cbebeacc762cd9)
+set(gb_state_sha256_cgb-c
+  d1ed1158c5e15b04d58dafcd1ba7c86de44383b981331dc971e42e6b66e4bc70)
+set(gb_state_sha256_cgb-d
+  4a846a1b7dd31f866d354f324ff1c8ce487ab371274bfd868074688d6d63e997)
+set(gb_state_sha256_cgb-e
+  7f3ae8e61b82ca44bf580ac4b080e3d20b1b65105d000efeeb71ca23f4061e83)
+set(gb_state_headless_at_cgb-0 60)
+set(gb_state_headless_at_cgb-a 100)
+set(gb_state_headless_at_cgb-b 150)
+set(gb_state_headless_at_cgb-c 270)
+set(gb_state_headless_at_cgb-d 280)
+set(gb_state_headless_at_cgb-e 290)
+foreach(model IN ITEMS cgb-0 cgb-a cgb-b cgb-c cgb-d cgb-e)
+  gb_state_test(state-cgb-acid2@${model} PHASE 15
+    SOURCE game-boy-test-roms ROM cgb-acid2/cgb-acid2.gbc
+    MODEL ${model} BOOT_ROM ${GB_BOOT_ROM_${model}}
+    BUDGET_FRAMES 300 HEADLESS_AT ${gb_state_headless_at_${model}}
+    STATE_SHA256 ${gb_state_sha256_${model}}
+    LABELS gate model-${model})
+  gb_state_test(state-blargg-halt-bug@${model} PHASE 15
+    SOURCE game-boy-test-roms ROM "blargg/halt_bug.gb"
+    MODEL ${model} BOOT_ROM ${GB_BOOT_ROM_${model}}
+    BUDGET_FRAMES 454
+    LABELS held-out model-${model})
+endforeach()
+gb_state_test(state-blargg-cgb-sound@cgb-e PHASE 15
+  SOURCE game-boy-test-roms ROM blargg/cgb_sound/cgb_sound.gb
+  MODEL cgb-e BOOT_ROM cgbe-boot-rom
+  BUDGET_FRAMES 2700
+  STATE_SHA256
+    53dc3ea0b437479a5846289cbfe4a2243c6056caf0954b297220e681e4ad7888
+  LABELS gate model-cgb-e)
+gb_state_test(state-blargg-interrupt-time@cgb-e PHASE 15
+  SOURCE game-boy-test-roms ROM blargg/interrupt_time/interrupt_time.gb
+  MODEL cgb-e
+  BUDGET_FRAMES 120 HEADLESS_AT 60
+  STATE_SHA256
+    a061da5ddc1670964f055e61db5d2d4fefc2b5604c2e201ec075b9ccc4210c99
+  LABELS gate model-cgb-e)
+gb_state_test(state-magen-hblank-vram-dma@cgb-e PHASE 15
+  SOURCE magentests ROM hblank_vram_dma.gbc
+  MODEL cgb-e
+  BUDGET_FRAMES 60 HEADLESS_AT 30
+  STATE_SHA256
+    458e8fd4bbe14e30df5ed1563b597a7b45dcf5be6f34d4941ac6804de0880ab1
+  LABELS gate model-cgb-e)
