@@ -376,8 +376,8 @@
 #
 #   - the TAC write's glitch, by the GBA's dumps (step 7, M8; landed, and
 #     its three tests have left the list);
-#   - the LCD on for one cycle more after LCDC.7 is cleared (step 8, M9).
-#     If that step finds no mechanism, the two are EXPECT fail there.
-set(GB_ROM_PENDING
-  gbc-hw-lcd-lcd-frame-timings-mode1-vbl-mode1-lcdoff-dmg-mode-gba
-  gbc-hw-lcd-lcd-frame-timings-mode1-vbl-mode1-lcdoff-gbc-mode-gba)
+#   - the LCD on for half an M-cycle more after LCDC.7 is cleared (step 8,
+#     M9; landed, and its two tests have left the list).
+#
+# The list is empty again.
+set(GB_ROM_PENDING "")

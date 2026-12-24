@@ -37,9 +37,9 @@
 # and CH3 stopped by its length ("Step 4 as built").
 # Step 6, the DMA and the repeated frame (M5, M7): the CGB-E's synthetic
 # ROMs of steps 9, 10, 14 and 21 of phase 15 (cgb.cmake), at both speeds.
-# Nothing may differ. dma-write shows the byte a taken write leaves in OAM
-# and the write that goes on below $A000, and lcd-repeat-cgb the clocks the
-# AGB keeps its picture for.
+# Nothing may differ, but for hdma-lcd-off since step 8 (below). dma-write
+# shows the byte a taken write leaves in OAM and the write that goes on
+# below $A000, and lcd-repeat-cgb the clocks the AGB keeps its picture for.
 function(gb_sc_agb_test name pass)
   gb_sc_cgb_test(agb-a ${name} "${pass}" ${ARGN})
   set_property(TEST ${name}@agb-a PROPERTY
@@ -181,7 +181,7 @@ foreach(entry IN ITEMS dma-read:1400000 dma-write:4500000
     dma-fetch:1260000 dma-bus:2500000 dma-stat:1300000 dma-stat-ds:1500000
     hdma-gdma:1400000 hdma-gdma-line:1400000 hdma-hblank:1400000
     hdma-halt:1400000 hdma-halt-ime:1400000 hdma-irq:1400000
-    hdma-lcd-off:1400000 hdma-dma:1400000 hdma-dma-vram:1400000
+    hdma-dma:1400000 hdma-dma-vram:1400000
     hdma-gdma-ds:1400000 hdma-gdma-line-ds:1400000 hdma-hblank-ds:1400000
     hdma-halt-ds:1400000 hdma-halt-ime-ds:1400000 hdma-irq-ds:1400000
     hdma-lcd-off-ds:1400000 hdma-dma-ds:1400000 hdma-dma-vram-ds:1400000)
@@ -193,6 +193,22 @@ foreach(entry IN ITEMS dma-read:1400000 dma-write:4500000
     sameboy-compare compare --synthetic ${rom} --from 0000
     --max-instructions ${budget} ${gb_sc_agb_args})
 endforeach()
+
+# Step 8, the LCD turned off (M9, "Step 8 as built"): in single speed
+# gb-c's AGB keeps the LCD on for 2 T-cycles after LCDC.7 is cleared, as
+# a GBA's dumps ask, and SameBoy's turns it off at once. hdma-lcd-off
+# sweeps the write over a line, and turning the LCD off outside mode 0
+# starts a block, so the two part where the late clear finds another
+# mode. The first such write is one that lands in mode 0 on SameBoy and
+# in the next line's mode 2 on gb-c, which copies a block: HDMA5 reads $01
+# where SameBoy's reads $02. It is held to that entry, with nothing
+# differing before it. A comparison stops there, so test_hdma_hblank holds
+# the other edge, the end of mode 3. In double speed nothing differs
+# (hdma-lcd-off-ds, above).
+gb_sc_agb_test(sameboy_compare_hdma-lcd-off
+  "^divergence at entry 1158730: A CY"
+  sameboy-compare compare --synthetic hdma-lcd-off --from 0000
+  --max-instructions 1400000 ${gb_sc_agb_args})
 foreach(entry IN ITEMS dma-ppu-rom:520 dma-ppu-wram:520 dma-ppu-vram:520
     dma-ppu-halt:520 dma-ppu-halt-vram:520 dma-ppu-halt-ime:520
     dma-ppu-rom-ds:520 dma-ppu-wram-ds:520 dma-ppu-vram-ds:520
