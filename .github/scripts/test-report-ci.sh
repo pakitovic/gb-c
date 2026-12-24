@@ -74,6 +74,8 @@ case "$path" in
         exit 1
     fi
     cat "$FAKE_DIR/log-$id"
+    # A read that breaks off half way.
+    [ ! -e "$FAKE_DIR/broken-$id" ] || exit 1
     exit 0
     ;;
 *) exit 2 ;;
@@ -164,6 +166,10 @@ notes 7 "$limit" "$canceled"
 empty_log=$(job "ARM 32-bit GCC (QEMU), shard 3/3" '"cancelled"' 8)
 notes 8 "$limit" "$canceled"
 : > "$work/log-8"
+broken_log=$(job "ARM 32-bit GCC (QEMU), shard 3/3" '"cancelled"' 26)
+notes 26 "$limit" "$canceled"
+printf '%s\n' "$started" "$passed" > "$work/log-26"
+: > "$work/broken-26"
 no_notes=$(job "ARM 32-bit GCC (QEMU), shard 3/3" '"cancelled"' 9)
 printf '%s\n' "$started" "$passed" > "$work/log-9"
 self=$(job "Report" null 99)
@@ -247,7 +253,7 @@ for bad in "${failed_cut[@]}"; do
 done
 check "a cut after a failed command is red" push "$failed_first" '[]' \
     "POST repos/o/r/issues  title=CI: main is red"
-for bad in "$no_log" "$empty_log" "$no_notes"; do
+for bad in "$no_log" "$empty_log" "$broken_log" "$no_notes"; do
     check "a cut that cannot be read is red" push "$bad" '[]' \
         "POST repos/o/r/issues  title=CI: main is red"
 done

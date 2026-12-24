@@ -102,10 +102,11 @@ AWK
 
 # A job's log has terminal colours, which the gh of the runners refuses to
 # print without the flag (the nightly run 51525342644, 2026-12-24, whose
-# cut was read as red); an older gh does not know the flag.
+# cut was read as red); an older gh does not know the flag. Both calls
+# keep their messages, so that the log shows why a read failed.
 job_log() { # job id
     local path=repos/$repo/actions/jobs/$1/logs
-    "$GH" api --allow-escape-sequences "$path" 2> /dev/null \
+    "$GH" api --allow-escape-sequences "$path" \
         || "$GH" api "$path"
 }
 
