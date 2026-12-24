@@ -485,8 +485,21 @@ asks for it for the same reason as the D's.
 `tests/unit/test_model.c` checks each predicate on every model and that no
 model lacks a row. **It cannot see which name a site uses:** `_d_up` and
 `_de`, and `_e_up` and `_e`, answer the same on all thirteen models, so
-swapping them at a site changes nothing until the AGB exists. Steps 2, 4
-and 6 owe each site a test on the AGB that turns red with the other name.
+swapping them at a site changes nothing until the AGB exists. Each site is
+owed a test on the AGB that turns red with the other name:
+
+- step 2, `RP`;
+- step 3, the PPU's six: the `LYC` bit kept, the cached fetch row, line
+  153, the OAM read lock (`_d_up`), the halted DMA's scan and the VRAM read
+  at the end of mode 3 (`_e_up`). Swapping each in turn shows which ones
+  Gambatte's pictures and AGE's ROMs see; the rest get a unit test;
+- step 4, the APU's. In a trial AGB, `channel_1_freq_change_timing-A` sees
+  the step back alone, not the postponed envelope or the phantom step
+  (review of step 1);
+- step 6, the DMA's write that goes on.
+
+Step 2 also widens the two test helpers that find a CGB by the range of
+its enumerators, in `tests/unit/test_state.c` and `test_link.c`.
 
 ## The gate (proposed)
 
