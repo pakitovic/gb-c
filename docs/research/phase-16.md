@@ -1096,9 +1096,10 @@ folder:
 2. "Automatic" still starts that game on the CGB-E.
 3. A DMG game on the AGB-A, in the boot ROM's colours, and others with a
    direction held during the logo.
-4. "Colour": the seven values change a scene at once. The same scene is
-   darker than on the CGB-E, but for "Off", which is the same on both; on
-   "Balanced" it looks as in SameBoy's player set to a Game Boy Advance.
+4. "Colour": the seven values change a scene at once. "Off" is the same on
+   both; on the others the mid tones are darker than on the CGB-E, and a
+   pure green or yellow can be a little brighter. On "Balanced" it looks as
+   in SameBoy's player set to a Game Boy Advance.
 5. "Border" on "Always", Link's Awakening DX: its SGB border around the
    game.
 6. The sound of a game known by ear, on the AGB-A and on the CGB-E: no
