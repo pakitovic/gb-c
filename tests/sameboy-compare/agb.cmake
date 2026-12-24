@@ -12,7 +12,8 @@
 #     boot ROM on gb-c's side;
 #   - dispatch-vector from the same handoff: the clock at which its first
 #     HALT wakes, as a line's mode 2 starts, pins the PPU's dot, which
-#     SameBoy's dump does not carry;
+#     SameBoy's dump does not carry; and dispatch-vector-cgb, since the
+#     boot ROM's CGB path hands over on another line;
 #   - Blargg's cpu_instrs from the $0100 handoff;
 #   - whichboot, which prints the registers, LY and DIV at the handoff, by
 #     its picture from each boot ROM.
@@ -66,10 +67,12 @@ foreach(code 00 33zz 3302 3310)
       --max-instructions 1500 ${gb_sc_agb_args})
   endforeach()
 endforeach()
-gb_sc_agb_test(sameboy_compare_dispatch-vector
-  "^no divergence in 20000 instructions"
-  sameboy-compare compare --synthetic dispatch-vector
-  --max-instructions 20000 ${gb_sc_agb_args})
+foreach(rom dispatch-vector dispatch-vector-cgb)
+  gb_sc_agb_test(sameboy_compare_${rom}
+    "^no divergence in 20000 instructions"
+    sameboy-compare compare --synthetic ${rom}
+    --max-instructions 20000 ${gb_sc_agb_args})
+endforeach()
 gb_sc_agb_test(sameboy_compare_cpu_instrs
   "^no divergence in 100000000 instructions"
   sameboy-compare compare

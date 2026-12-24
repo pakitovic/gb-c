@@ -112,7 +112,7 @@ uint8_t gb_cgb_read(const gb_core_t *gb, uint8_t reg)
         return cgb ? (uint8_t)(0xFEu | c->vram_bank) : 0xFFu;
     case 0x56u: /* RP: bits 7-6 and 0 as written, bits 5 and 3-1 read 1
                  * (no light). Bit 4 reads 0 on the CGB-E, 1 on every
-                 * earlier revision (memory.c:725-727). */
+                 * other model (memory.c:725-727). */
         return c->mode ? (uint8_t)((c->rp & 0xC1u) | 0x2Eu
                                    | (gb_is_cgb_e(gb) ? 0x00u : 0x10u))
                        : 0xFFu;

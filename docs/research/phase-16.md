@@ -520,7 +520,7 @@ CGB-E's, as in SameBoy.
 |---|---|
 | The registers, I/O, counter and APU at the handoff | `test_post_boot` against `post-boot-agb-dmg.txt` and `-cgb.txt`, dumped from SameBoy's AGB |
 | `B`, `Z` and `H` for title sums whose `inc b` sets each flag | `test_post_boot` |
-| The PPU's dot | `sameboy_compare_dispatch-vector@agb-a`: SameBoy's dump has no dot, and with 0, 2, 3, 5 or 6 dots in place of 4 it diverges |
+| The PPU's dot | `sameboy_compare_dispatch-vector@agb-a` with a DMG cartridge and `sameboy_compare_dispatch-vector-cgb@agb-a` with a CGB one, since the two paths hand over on different lines: SameBoy's dump has no dot, and with 3 or 5 dots in place of 4 each diverges |
 | The boot ROM, from `$0000` | 2,300,000 instructions with SameBoy's AGB, with a DMG and a CGB cartridge, and the AGB-0's with a CGB one |
 | The licensee check's time | 1,500 instructions after the handoff, for four codes on both paths |
 | `cpu_instrs` | 100,000,000 instructions |
@@ -539,6 +539,12 @@ and SameBoy already judges the ROM.
 
 **`docs/HACKS.md`** names the AGB in H4 to H7, which reach it through
 `gb_is_cgb()`, H6 with the odd countdown.
+
+**For step 4, from this step's review.** With M3's wave RAM lock added
+and the wave bus reads left out in a rough trial build, CH3 still diverged
+from SameBoy's AGB on 47 of 50 random ROMs. The cause was not looked for;
+the length stop M3 leaves out (SameBoy `Core/apu.c:766-775`) is one
+candidate, so step 4 starts there.
 
 **Until their steps**, the AGB is the CGB-E's in what steps 4 to 8 change,
 but for the three APU sites of `gb_is_cgb_de()`, and the player does not
