@@ -12,7 +12,8 @@
 # one, and the Game Boy Advance SP's (real_gba_sp*.sav) otherwise, which
 # the name says at its end. 28 of the 31 ROMs with both have the same bytes
 # in them. The author records neither console's chip revision. The CGB's
-# and the DMG's dumps are not used in this phase (D6).
+# and the DMG's dumps are not used in this phase (D6), but for three of the
+# GBC's, at the end of this file.
 #
 # From the post-boot state. 400 frames: every ROM below but the held-out
 # ones, which have not run, has its RAM as it will stay by frame 200, but
@@ -25,8 +26,8 @@
 # a GBA dump are gate tests. Some of the held-out ROMs may need what the
 # options below give others: a press, or BATTERY_BYTES.
 #
-# Pending (pending.cmake): the timer's TAC glitch (step 7), OAM DMA and
-# HDMA from $E000 up (step 6) and the LCD's turning off (step 8).
+# Pending (pending.cmake): the timer's TAC glitch (step 7) and the LCD's
+# turning off (step 8).
 #
 # Known failures, EXPECT fail: green while their verdict is fail, red the
 # day they stop failing. Every one is an SP dump with no GBA dump beside
@@ -869,6 +870,19 @@ while(rows)
   endif()
   list(APPEND gb_gbc_hw_files "${dir}/${dump}" ${dump_sha256})
 endwhile()
+# The GBC's dumps of the DMA's sources (below), the GBA's byte by byte.
+set(gb_gbc_hw_gbc_dumps
+  dma/dma_valid_sources_dmg_mode dma_valid_sources_dmg.gbc
+    2d4814e3de209acbab112cb73fa7a2e709af2c6a4ae2497d1c23f2fb8f8d4a8c
+  dma/dma_valid_sources_gbc_mode dma_valid_sources_gbc.gbc
+    31804c169c351d7b4d34e90bea3a7ed7a0439918d42103bf3c9cd06a2b45a926
+  dma/hdma_valid_sources hdma_valid_sources.gbc
+    ac6436105e8f9192aa813e0071f3661a85a81774230b6c1a8a3a931feb1c8a86)
+set(rows ${gb_gbc_hw_gbc_dumps})
+while(rows)
+  list(POP_FRONT rows dir rom dump_sha256)
+  list(APPEND gb_gbc_hw_files "${dir}/real_gbc.sav" ${dump_sha256})
+endwhile()
 gb_rom_source(gbc-hw-tests
   URL https://raw.githubusercontent.com/AntonioND/gbc-hw-tests/631e60000c885154a8526df0b148847f9c34ce42
   FILES ${gb_gbc_hw_files})
@@ -907,6 +921,23 @@ while(rows)
     BATTERY ${dir}/${dump}
     ${options}
     LABELS ${role} model-agb-a)
+endwhile()
+
+# An OAM DMA and an HDMA from $E000 up select the cartridge's RAM on the
+# CGBs too (docs/research/phase-16.md, "Step 6 as built"; maintainer's
+# decision, 2026-12-24): the CPU's reads during the first and the bytes the
+# second copies, where SameBoy gives $FF. The dump is of the author's GBC,
+# a CGB-D by his TCAGBD.
+set(rows ${gb_gbc_hw_gbc_dumps})
+while(rows)
+  list(POP_FRONT rows dir rom dump_sha256)
+  string(REGEX REPLACE "[/_]" "-" name "${dir}")
+  gb_rom_test(gbc-hw-${name}-gbc PHASE 16
+    SOURCE gbc-hw-tests MODEL cgb-d
+    ROM ${dir}/${rom}
+    DETECTOR battery-ram STOP frame BUDGET_FRAMES 400
+    BATTERY ${dir}/real_gbc.sav
+    LABELS gate model-cgb-d)
 endwhile()
 
 # speed_change_timing_fine's failure, pinned to its bytes.

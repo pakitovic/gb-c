@@ -12,9 +12,8 @@
  * GBCTR ("OAM DMA transfer timing") counts the same M-cycles: the write,
  * a setup M-cycle, 160 copies.
  *
- * Sources $E0-$FF read WRAM, bit 13 of the address cleared (SameBoy :1906;
- * Mooneye oam_dma/sources-GS, verified on DMG; GBCTR, "OAM DMA address
- * decoding"). The DMA reads without the PPU's VRAM lock (in_dma_read,
+ * Sources $E0-$FF read WRAM on a DMG (dma_bus_addr) and copy $FF on a CGB
+ * (step). The DMA reads without the PPU's VRAM lock (in_dma_read,
  * memory.c:307).
  *
  * The 2-clock phase cannot be seen by the CPU, whose accesses all start
@@ -79,19 +78,32 @@ uint8_t gb_dma_read(const gb_core_t *gb)
     return gb->dma.reg;
 }
 
+/* What a DMA's address at $E000-$FFFF selects on the external bus. A DMG's
+ * does not decode address bit 13 there, so it is WRAM (GBCTR, "OAM DMA
+ * address decoding"; SameBoy memory.c:1906; Mooneye oam_dma/sources-GS,
+ * verified on DMG). A CGB's WRAM is on a bus of its own, and the
+ * cartridge's RAM is selected instead, at the address without its bit 14,
+ * $E000 being $A000 and $FE00 $BE00: the VRAM DMA copies it, and a CPU's
+ * read meets it during an OAM DMA, on a GBC, a GBA and a GBA SP
+ * (gbc-hw-tests, hdma_valid_sources and dma_valid_sources_*). SameBoy has
+ * nothing there (docs/research/phase-16.md, M5, "Step 6 as built"; the
+ * maintainer's decision, 2026-12-24). */
+static uint16_t dma_bus_addr(const gb_core_t *gb, uint16_t addr)
+{
+    if (addr < 0xE000u)
+        return addr;
+    return (uint16_t)(addr & (gb_is_cgb(gb) ? 0xBFFFu : 0xDFFFu));
+}
+
 /* The byte the DMA reads at addr, with the external bus as it is at
- * clock. $E000-$FFFF read WRAM: the
- * external bus does not decode address bit 13 there (GBCTR, "OAM DMA
- * address decoding"), so the read is SameBoy's at addr & ~$2000. Like the
- * CPU's, the read goes through the external bus: it drives the bus with
- * what it reads, and where nothing answers (cartridge RAM off or absent)
- * it reads the bus (GB_dma_run calls GB_read_memory, memory.c:1899-1906,
- * which sets data_bus, :805-818; phase-8.md, D30). The peek is the byte
- * alone, with nothing driven. */
+ * tick. Like the CPU's, the read goes through the external bus: it drives the
+ * bus with what it reads, and where nothing answers (cartridge RAM off or
+ * absent) it reads the bus (GB_dma_run calls GB_read_memory,
+ * memory.c:1899-1906, which sets data_bus, :805-818; phase-8.md, D30). The peek
+ * is the byte alone, with nothing driven. */
 static uint8_t source_peek(const gb_core_t *gb, uint16_t addr, uint64_t tick)
 {
-    if (addr >= 0xE000u)
-        addr = (uint16_t)(addr & ~0x2000u);
+    addr = dma_bus_addr(gb, addr);
     if (!gb_bus_answers(gb, addr))
         return gb_ext_bus_at(gb, tick);
     if (gb_boot_rom_at(gb, addr))
@@ -110,8 +122,7 @@ static uint8_t source_read(gb_core_t *gb, uint16_t addr, uint64_t tick)
 {
     uint8_t value;
 
-    if (addr >= 0xE000u)
-        addr = (uint16_t)(addr & ~0x2000u);
+    addr = dma_bus_addr(gb, addr);
     if (!gb_bus_answers(gb, addr))
         return gb_ext_bus_at(gb, tick);
     value = addr >= 0x8000u && addr < 0xA000u ? gb_ppu_vram_bus_read(gb, addr)
@@ -132,7 +143,8 @@ static void step(gb_core_t *gb)
     /* A step inside a VRAM DMA's block copies nothing, but for the
      * block's last byte when it ends the transfer (memory.c:1895-1897).
      * A CGB's DMA from $E000 and up copies $FF, where a DMG's reads WRAM
-     * (SameBoy GB_dma_run, memory.c:1901-1907). */
+     * (SameBoy GB_dma_run, memory.c:1901-1907), with cartridge RAM enabled
+     * too (Gambatte oamdma_srcE000_readFE00, on a cgb04c). */
     if (!h->busy || (h->steps_left <= 1u && (h->dest & 0xFu) == 0xFu))
         gb->oam[d->dest] = d->src >= 0xE000u && gb_is_cgb(gb)
                                ? 0xFFu
@@ -209,10 +221,11 @@ static int in_dma_use(const gb_core_t *gb, uint16_t addr)
  *     ($C000-$DFFF): the access keeps its offset in a 4 KiB bank, and the
  *     bank, $C000 or $D000, is bit 12 of src - 1 (SameBoy: "this should
  *     probably affect the DMA dest as well");
- *   - on a CGB, nowhere for an access to the external bus while the DMA
- *     reads $E000 and up: a read is $FF and a write is lost (SameBoy:
- *     "This is cart specific! Everdrive 7X on a CGB-A or 0 behaves
- *     differently"). */
+ *   - on a CGB, for an access to the external bus while the DMA reads
+ *     $E000 and up: a write is lost, and a read finds the cartridge RAM
+ *     that src - 1 selects (dma_bus_addr), or $FF if none answers (bus.c,
+ *     cpu_read). SameBoy reads $FF always: "This is cart specific!
+ *     Everdrive 7X on a CGB-A or 0 behaves differently". */
 gb_dma_clash gb_dma_conflict(const gb_core_t *gb, uint16_t addr, uint16_t *to)
 {
     uint16_t last = (uint16_t)(gb->dma.src - 1u);
@@ -220,8 +233,11 @@ gb_dma_clash gb_dma_conflict(const gb_core_t *gb, uint16_t addr, uint16_t *to)
     *to = addr;
     if (!in_dma_use(gb, addr))
         return GB_DMA_FREE;
-    if (gb_is_cgb(gb) && bus_of(gb, addr) == BUS_EXT && gb->dma.src >= 0xE000u)
+    if (gb_is_cgb(gb) && bus_of(gb, addr) == BUS_EXT
+        && gb->dma.src >= 0xE000u) {
+        *to = dma_bus_addr(gb, last);
         return GB_DMA_OPEN;
+    }
     if (gb_is_cgb(gb) && addr >= 0xC000u
         && (gb->dma.src < 0xC000u || gb->dma.src >= 0xE000u)) {
         *to = (uint16_t)(0xC000u | (last & 0x1000u) | (addr & 0x0FFFu));
@@ -282,8 +298,7 @@ int gb_dma_blocks_oam_read(const gb_core_t *gb)
  * (read_high_memory, Core/memory.c:676-678; write_high_memory,
  * :1703-1743, at commit ea667ad7). HDMA1-HDMA4 are write-only and set the
  * source's and the destination's current address, bits 3-0 always 0,
- * in CGB mode only; a source at $E000 or above reads as $F000 or above
- * (memory.c:1708-1711). HDMA5 sets the length in blocks of 16 bytes and
+ * in CGB mode only. HDMA5 sets the length in blocks of 16 bytes and
  * starts a general transfer (bit 7 clear) or arms an HBlank one (bit 7
  * set); bit 7 clear while one is armed cancels it. It reads bit 7 clear
  * while a transfer is on, and the blocks left minus one.
@@ -311,8 +326,6 @@ void gb_hdma_write(gb_core_t *gb, uint8_t reg, uint8_t value)
     case 0x51u:
         if (cgb)
             h->src = (uint16_t)((h->src & 0x00F0u) | (value << 8));
-        if (h->src >= 0xE000u)
-            h->src |= 0xF000u;
         break;
     case 0x52u:
         if (cgb)
@@ -386,19 +399,18 @@ void gb_hdma_woken(gb_core_t *gb)
         h->on = 1u;
 }
 
-/* The byte the transfer reads at addr: ROM, cartridge RAM and WRAM
- * answer, through the external bus as the OAM DMA's reads do; any other
- * source, VRAM and $F000 and above, reads the data bus as it stands
- * (GB_hdma_run, memory.c:1934-1941). Both are read at ppu_tick, the time
+/* The byte the transfer reads at addr: ROM, cartridge RAM, from $E000 up
+ * too, and WRAM answer, through the external bus as the OAM DMA's reads
+ * do; VRAM, and RAM that is absent or disabled, reads the data bus as it
+ * stands (GB_hdma_run, memory.c:1934-1941). Both are read at ppu_tick, the time
  * the bus has run to, not at ticks: the fetch's 4 T-cycles are still
  * owed (gb_bus_stall), as SameBoy reads with its own still pending
  * (sm83_cpu.c:1704-1706), so the data bus has not yet reached ticks. */
 static uint8_t hdma_source(gb_core_t *gb, uint16_t addr)
 {
-    if (addr < 0x8000u || (addr & 0xE000u) == 0xA000u
-        || (addr & 0xE000u) == 0xC000u)
-        return source_read(gb, addr, gb->ppu_tick);
-    return gb_ext_bus_at(gb, gb->ppu_tick);
+    if ((addr & 0xE000u) == 0x8000u)
+        return gb_ext_bus_at(gb, gb->ppu_tick);
+    return source_read(gb, addr, gb->ppu_tick);
 }
 
 /* 1 if the PPU held the VRAM bus on the dot before the one the PPU has

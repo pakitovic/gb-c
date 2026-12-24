@@ -126,8 +126,9 @@ static void test_general_transfer(gbt_ctx *t)
 }
 
 /* HDMA1-HDMA4 are write-only and keep bits 3-0 of both addresses 0;
- * bits 15-13 of the destination are dropped as it writes, and a source
- * at $E000 or above is read at $F000 or above (memory.c:1708-1711). */
+ * bits 15-13 of the destination are dropped as it writes. A source at
+ * $E000 or above stays there, where SameBoy moves it to $F000 or above
+ * (memory.c:1708-1711), since it has nothing to read at either. */
 static void test_registers(gbt_ctx *t)
 {
     bench *b = bench_new(GB_MODEL_CGB_E, 0x80u);
@@ -138,16 +139,15 @@ static void test_registers(gbt_ctx *t)
     GBT_CHECK(t, rd(b, 0xFF51u) == 0xFFu && rd(b, 0xFF52u) == 0xFFu);
     GBT_CHECK(t, rd(b, 0xFF53u) == 0xFFu && rd(b, 0xFF54u) == 0xFFu);
     wr(b, 0xFF51u, 0xE1u);
-    GBT_CHECK(t, h->src == 0xF1B0u);
+    GBT_CHECK(t, h->src == 0xE1B0u);
     start(b, 0x00u, NULL);
     GBT_CHECK(t, h->dest == 0xF2E0u);
     bench_free(b);
 }
 
 /* The transfer writes the bank VBK picks, reads ROM and the WRAM bank
- * SVBK picks, and reads the data bus for a source in VRAM or at $F000
- * and above, where nothing answers it (memory.c:1934-1941): never the
- * VRAM it would read there. */
+ * SVBK picks, and reads the data bus for a source in VRAM, where nothing
+ * answers it (memory.c:1934-1941): never the VRAM it would read there. */
 static void test_banks_and_sources(gbt_ctx *t)
 {
     bench *b = bench_new(GB_MODEL_CGB_E, 0x80u);
@@ -178,6 +178,67 @@ static void test_banks_and_sources(gbt_ctx *t)
         vram += b->gb->vram[0x2020u + i] == (uint8_t)(0xC3u + i);
     GBT_CHECK(t, vram == 0u);
     bench_free(b);
+}
+
+/* A source at $E000 and up reads the cartridge's RAM at the address
+ * without its bit 14, and $E000 itself is $A000's, not $B000's: so it is on
+ * the GBC, the GBA and the GBA SP (gbc-hw-tests, hdma_valid_sources). One
+ * that starts below runs on into it, $DFF0's second block into $A000's. With
+ * the RAM disabled the data bus is read, as SameBoy reads it for all of
+ * them (memory.c:1934-1941): $FF here, long after the last access. */
+static void test_cartridge_ram_from_e000(gbt_ctx *t)
+{
+    static const gb_model models[] = {
+        GB_MODEL_AGB_A, GB_MODEL_CGB_E, GB_MODEL_CGB_D, GB_MODEL_CGB_C,
+        GB_MODEL_CGB_B, GB_MODEL_CGB_A, GB_MODEL_CGB_0};
+    static const uint16_t sources[] = {0xE000u, 0xE7F0u, 0xEFF0u, 0xF000u,
+                                       0xFE00u, 0xFEA0u, 0xFFE0u, 0xDFF0u};
+    size_t m, s;
+    unsigned i, a;
+
+    for (m = 0; m < GBT_COUNT(models); m++) {
+        bench *b = bench_new(models[m], 0x80u);
+
+        b->rom[0x0147u] = 0x1Bu; /* MBC5 with 8 KiB of RAM */
+        b->rom[0x0149u] = 0x02u;
+        if (gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
+            abort();
+        gb_reset(b->gb);
+        wr(b, 0x0000u, 0x0Au);
+        for (a = 0xA000u; a < 0xC000u; a++)
+            wr(b, (uint16_t)a, (uint8_t)(a ^ (a >> 8) ^ 0x96u));
+        memset(b->gb->wram, 0x00, sizeof b->gb->wram);
+        for (s = 0; s < GBT_COUNT(sources); s++) {
+            unsigned wrong = 0u;
+
+            set_addresses(b, sources[s], 0x8100u);
+            b->gb->cpu.pc = 0x0100u;
+            start(b, 0x01u, NULL);
+            for (i = 0; i < 0x20u; i++) {
+                uint8_t want;
+
+                a = sources[s] + i;
+                if (a > 0xFFFFu)
+                    break; /* wrapped to ROM */
+                want = (uint8_t)(a ^ ((a - 0x4000u) >> 8) ^ 0x96u);
+                if (a < 0xE000u)
+                    want = 0x00u; /* WRAM */
+                wrong += b->gb->vram[0x0100u + i] != want;
+            }
+            GBT_CHECK(t, wrong == 0u);
+        }
+        wr(b, 0x0000u, 0x00u);
+        set_addresses(b, 0xE000u, 0x8100u);
+        b->gb->cpu.pc = 0x0103u; /* off the ROM's bus for a while */
+        b->gb->ext_bus_tick = 0u;
+        b->gb->dma.hdma.on = 1u;
+        b->gb->dma.hdma.steps_left = 1u;
+        gb_hdma_run(b->gb);
+        for (i = 0, a = 0u; i < 0x10u; i++)
+            a += b->gb->vram[0x0100u + i] != 0xFFu;
+        GBT_CHECK(t, a == 0u);
+        bench_free(b);
+    }
 }
 
 /* The transfer ends when its destination wraps to $0000 after a block,
@@ -255,8 +316,8 @@ static void test_state_keeps_start(gbt_ctx *t)
 }
 
 /* Outside CGB mode HDMA5 reads $FF and no write starts anything, nor
- * sets an address; HDMA1 still moves a source already at $E000 up
- * (memory.c:1703-1711, :1732). A DMG has no such registers at all. */
+ * sets an address (memory.c:1703-1711, :1732). A DMG has no such registers
+ * at all. */
 static void test_not_cgb_mode(gbt_ctx *t)
 {
     bench *b = bench_new(GB_MODEL_CGB_E, 0x00u);
@@ -267,9 +328,6 @@ static void test_not_cgb_mode(gbt_ctx *t)
     GBT_CHECK(t, b->gb->dma.hdma.dest == 0x99D0u);
     GBT_CHECK(t, start(b, 0x00u, NULL) == 4u);
     GBT_CHECK(t, rd(b, 0xFF55u) == 0xFFu);
-    b->gb->dma.hdma.src = 0xE000u;
-    wr(b, 0xFF51u, 0x12u);
-    GBT_CHECK(t, b->gb->dma.hdma.src == 0xF000u);
     set_addresses(d, 0xC000u, 0x8000u);
     GBT_CHECK(t, start(d, 0x00u, NULL) == 4u);
     GBT_CHECK(t, rd(d, 0xFF55u) == 0xFFu);
@@ -286,6 +344,8 @@ int main(void)
         {"HDMA1-HDMA4 set the addresses and read $FF", test_registers},
         {"the transfer writes VBK's bank and reads only what answers",
          test_banks_and_sources},
+        {"a source from $E000 up reads the cartridge's RAM",
+         test_cartridge_ram_from_e000},
         {"the transfer ends where its destination wraps",
          test_destination_wraps},
         {"HDMA5 arms and cancels an HBlank transfer", test_hblank_register},

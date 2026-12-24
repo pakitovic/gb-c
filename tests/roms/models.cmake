@@ -40,7 +40,8 @@
 #     suffix where SameBoy's AGB passes them, three of AGE's where it does
 #     not (cgb.cmake), and SameSuite's -A one; Gambatte's 17
 #     _gba.png pictures (agb.cmake says where each is); and AntonioND's
-#     ROMs by their dumps of a GBA or a GBA SP (gbc-hw-tests.cmake).
+#     ROMs by their dumps of a GBA or a GBA SP (gbc-hw-tests.cmake), three
+#     of them on the CGB-D too, by their dumps of a GBC.
 #
 # GB_ROM_PENDING_MODELS: the models the core does not run yet. gb_init()
 # refuses them, so every gate test of theirs is pending: it passes only
