@@ -61,6 +61,8 @@ set(gb_blargg_memory
 # which it never draws.
 set(gb_outaudio SOUND 1)
 set(gb_hex HEX F0)
+# A console's battery RAM dump (docs/research/phase-16.md, D6).
+set(gb_battery BATTERY "${gb_romtest_data}/battery.dump")
 
 set(gb_romtest_self_tests romtest_make_nop_rom)
 
@@ -73,7 +75,8 @@ foreach(case
     "memory-byte;memory-result;gb_blargg_memory"
     "framebuffer;ld-b-b;gb_framebuffer"
     "outaudio;ld-b-b;gb_outaudio"
-    "gambatte-hex;ld-b-b;gb_hex")
+    "gambatte-hex;ld-b-b;gb_hex"
+    "battery-ram;ld-b-b;gb_battery")
   list(GET case 0 detector)
   list(GET case 1 stop)
   list(GET case 2 extra)
@@ -92,7 +95,8 @@ foreach(case
     "memory-byte;gb_blargg_memory"
     "framebuffer;gb_framebuffer"
     "outaudio;gb_outaudio"
-    "gambatte-hex;gb_hex")
+    "gambatte-hex;gb_hex"
+    "battery-ram;gb_battery")
   list(GET case 0 detector)
   list(GET case 1 extra)
   set(test romtest_empty_core_${detector}_fail)
@@ -127,8 +131,46 @@ gb_rom_test(romtest_missing_reference_is_skipped PHASE 1 EMPTY_CORE
   ROM "${gb_nop_rom}" DETECTOR framebuffer STOP frame BUDGET_FRAMES 1
   REFERENCE gb-c-missing-reference.png PALETTE ${gb_greens}
   EXPECT skipped)
+gb_rom_test(romtest_missing_battery_dump_is_skipped PHASE 16 EMPTY_CORE
+  ROM "${gb_nop_rom}" DETECTOR battery-ram STOP frame BUDGET_FRAMES 1
+  BATTERY gb-c-missing-dump.sav EXPECT skipped)
 list(APPEND gb_romtest_self_tests
-  romtest_missing_local_rom_is_skipped romtest_missing_reference_is_skipped)
+  romtest_missing_local_rom_is_skipped romtest_missing_reference_is_skipped
+  romtest_missing_battery_dump_is_skipped)
+
+# A cartridge with no RAM fails against a dump, and says where it ends. A
+# test that judges more bytes than the dump holds is a configuration error,
+# never a verdict, and so is a dump with no detector to read it, or the
+# detector with no dump.
+gb_rom_test(romtest_battery_reports_the_first_byte PHASE 16 EMPTY_CORE
+  ROM "${gb_nop_rom}" DETECTOR battery-ram STOP frame BUDGET_FRAMES 1
+  ${gb_battery} BATTERY_BYTES 5)
+set_tests_properties(romtest_battery_reports_the_first_byte PROPERTIES
+  PASS_REGULAR_EXPRESSION
+  "battery: 5 of 5 bytes differ, first at .00000, past the RAM's end")
+gb_rom_test(romtest_rejects_battery_bytes_past_the_dump PHASE 16 EMPTY_CORE
+  ROM "${gb_nop_rom}" DETECTOR battery-ram STOP frame BUDGET_FRAMES 1
+  ${gb_battery} BATTERY_BYTES 17)
+set_tests_properties(romtest_rejects_battery_bytes_past_the_dump PROPERTIES
+  PASS_REGULAR_EXPRESSION "the dump holds fewer bytes than the test judges")
+gb_rom_test(romtest_rejects_battery_without_its_detector PHASE 16 EMPTY_CORE
+  ROM "${gb_nop_rom}" DETECTOR serial STOP frame BUDGET_FRAMES 1
+  ${gb_battery})
+gb_rom_test(romtest_rejects_battery_ram_without_a_dump PHASE 16 EMPTY_CORE
+  ROM "${gb_nop_rom}" DETECTOR battery-ram STOP frame BUDGET_FRAMES 1)
+set_tests_properties(romtest_rejects_battery_without_its_detector
+  romtest_rejects_battery_ram_without_a_dump PROPERTIES
+  PASS_REGULAR_EXPRESSION "battery-ram and --battery need each other")
+gb_rom_test(romtest_rejects_battery_bytes_without_a_dump PHASE 16 EMPTY_CORE
+  ROM "${gb_nop_rom}" DETECTOR serial STOP frame BUDGET_FRAMES 1
+  BATTERY_BYTES 5)
+set_tests_properties(romtest_rejects_battery_bytes_without_a_dump PROPERTIES
+  PASS_REGULAR_EXPRESSION "--battery-bytes needs --battery")
+list(APPEND gb_romtest_self_tests romtest_battery_reports_the_first_byte
+  romtest_rejects_battery_bytes_past_the_dump
+  romtest_rejects_battery_without_its_detector
+  romtest_rejects_battery_ram_without_a_dump
+  romtest_rejects_battery_bytes_without_a_dump)
 
 # --expect must itself fail on any other verdict, or the tests above could
 # never turn red.

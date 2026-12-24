@@ -7,7 +7,7 @@
  *                       |sgb2|cgb-0|cgb-a|cgb-b|cgb-c|cgb-d|cgb-e|agb-a]
  *              --budget-frames N
  *              --detector serial|mooneye-registers|memory-byte|framebuffer
- *                         |outaudio|gambatte-hex
+ *                         |outaudio|gambatte-hex|battery-ram
  *              --stop serial|ld-b-b|ed|memory-result|frame
  *              [--frames-after-stop N]
  *              [--memory-address ADDR --memory-pass V [--memory-running V]
@@ -15,6 +15,7 @@
  *              [--reference PNG (--palette RRGGBB,RRGGBB,RRGGBB,RRGGBB
  *                                | --colours replicate)]
  *              [--sound 0|1] [--hex DIGITS]
+ *              [--battery DUMP [--battery-bytes N]]
  *              [--input WHEN:BUTTON:press|release]...
  *              [--expect pass|fail|timeout|hang|skipped] [--hashes]
  *              [--state-every N [--scramble V,V...]] [--state-sha256]
@@ -24,13 +25,13 @@
  * D10). The options that describe a console and come after it are the
  * second console's: --rom-sha256, --boot-rom, --model, --detector, --stop,
  * --frames-after-stop, the --memory-* ones, --reference, --palette,
- * --colours, --sound, --hex and --input. It declares its own detector and stop
- * condition, as the first does. --budget-frames and --expect are the
- * run's, wherever they stand, as --hashes, --state-every, --scramble and
- * --state-sha256 are. Each console is judged as it would be
- * alone and prints its own verdict; the run's verdict is pass when both
- * pass, and otherwise the first console's if it is not pass, else the
- * second's. The two consoles are joined by the link library, its cable
+ * --colours, --sound, --hex, --battery, --battery-bytes and --input. It
+ * declares its own detector and stop condition, as the first does.
+ * --budget-frames and --expect are the run's, wherever they stand, as
+ * --hashes, --state-every, --scramble and --state-sha256 are. Each console
+ * is judged as it would be alone and prints its own verdict; the run's verdict
+ * is pass when both pass, and otherwise the first console's if it is not pass,
+ * else the second's. The two consoles are joined by the link library, its cable
  * and its session (gb/gb_link.h; D6, D7): the console that is behind runs
  * one instruction. A console is judged where its own run ends and stays
  * plugged in, running on, until the other's ends too, as a console left
@@ -90,6 +91,13 @@
  * docs/research/phase-8.md, D21). Both are judged at the stop point, as
  * every detector is; Gambatte's tests run a fixed number of frames, so
  * they stop at frame.
+ *
+ * battery-ram compares the cartridge's battery RAM with DUMP, that RAM as
+ * read back from the cartridge after a run on a real console, over the
+ * dump's length, or over its first N bytes with --battery-bytes, for a
+ * dump of the whole chip that holds more than the test writes (detect.h;
+ * docs/research/phase-16.md, D6). gbc-hw-tests' ROMs do not say that they
+ * have ended, so they stop at frame.
  *
  * --hashes, a flag with no value, also prints two SHA-256 digests of the
  * run (hashes.h; docs/research/phase-9.md, D20): every complete frame
@@ -177,7 +185,8 @@ enum detector {
     DET_MEMORY,
     DET_FRAMEBUFFER,
     DET_OUTAUDIO,
-    DET_HEX
+    DET_HEX,
+    DET_BATTERY
 };
 enum stop {
     STOP_NONE,
@@ -203,6 +212,8 @@ typedef struct options {
     int state_sha256; /* --state-sha256 given */
     int sound;        /* outaudio: 1 expects sound, 0 silence, -1 not given */
     const char *hex;
+    const char *battery;         /* the console's dump of the battery RAM */
+    unsigned long battery_bytes; /* 0: the whole dump */
     rt_memory_spec memory;
     uint32_t palette[4];
     rt_colour_rule colours; /* --colours: the reference is in colours */
@@ -244,6 +255,8 @@ typedef struct run {
     uint8_t reference[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
     /* --colours: the reference as 15-bit colours instead. */
     uint16_t reference_colours[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
+    const uint8_t *battery; /* --battery's dump, the bytes judged */
+    size_t battery_len;
     uint64_t budget, elapsed; /* clocks: the run's budget, and run so far */
     /* --state-every: instructions since the last cut, cuts made, and the
      * size of the core's state. */
@@ -301,6 +314,7 @@ static void usage_message(void)
             "                           | --colours " RT_COLOUR_RULE_NAMES
             ")]\n"
             "         [--sound 0|1] [--hex DIGITS]\n"
+            "         [--battery DUMP [--battery-bytes N]]\n"
             "         [--input WHEN:BUTTON:press|release]... "
             "[--expect VERDICT] [--hashes]\n"
             "         [--state-every N [--scramble V,V...]] "
@@ -419,6 +433,10 @@ static int check_console(const options *o)
         return error("outaudio needs --sound", NULL);
     if (o->detector == DET_HEX && o->hex == NULL)
         return error("gambatte-hex needs --hex", NULL);
+    if ((o->detector == DET_BATTERY) != (o->battery != NULL))
+        return error("battery-ram and --battery need each other", NULL);
+    if (o->battery_bytes != 0 && o->battery == NULL)
+        return error("--battery-bytes needs --battery", NULL);
     if (o->frames_after_stop != 0 && o->stop != STOP_ED)
         return error("--frames-after-stop needs --stop ed", NULL);
     return 0;
@@ -495,6 +513,8 @@ static int parse_args(int argc, char **argv, options *run, options *second,
                 c->detector = DET_OUTAUDIO;
             else if (strcmp(val, "gambatte-hex") == 0)
                 c->detector = DET_HEX;
+            else if (strcmp(val, "battery-ram") == 0)
+                c->detector = DET_BATTERY;
             else
                 return error("unknown detector", val);
         } else if (strcmp(opt, "--stop") == 0) {
@@ -561,6 +581,12 @@ static int parse_args(int argc, char **argv, options *run, options *second,
                 return error(what, val);
             }
             c->hex = val;
+        } else if (strcmp(opt, "--battery") == 0) {
+            c->battery = val;
+        } else if (strcmp(opt, "--battery-bytes") == 0) {
+            if (!parse_number(val, 0xFFFFFFFFul, &v, NULL) || v == 0)
+                return error("--battery-bytes needs a number above 0", val);
+            c->battery_bytes = v;
         } else if (strcmp(opt, "--input") == 0) {
             if (!rt_script_add(&c->script, val))
                 return error("bad --input", val);
@@ -1222,6 +1248,37 @@ static int step_console(const options *o, run *r)
     return r->stopped || r->elapsed >= r->budget;
 }
 
+/* Judges the battery RAM where the run ends. Returns the verdict, or -1
+ * after reporting an error. */
+static int judge_battery(const run *r)
+{
+    size_t size = gb_battery_size(r->gb);
+    uint8_t *ram = malloc(size > 0u ? size : 1u);
+    rt_battery_diff diff;
+    rt_verdict v;
+
+    /* The RAM comes first in the .sav; the time is the RTC footer's, which
+     * no dump holds. A cartridge that keeps nothing fails the dump. */
+    if (ram == NULL
+        || (size > 0u && gb_save_battery(r->gb, ram, size, 0u) != GB_OK)) {
+        free(ram);
+        return run_error("cannot read the battery RAM", NULL);
+    }
+    v = rt_battery_verdict(ram, size, r->battery, r->battery_len, &diff);
+    free(ram);
+    printf("battery: %lu of %lu bytes differ", diff.mismatches,
+           (unsigned long)r->battery_len);
+    if (diff.mismatches != 0u && diff.actual < 0)
+        printf(", first at $%05lX, past the RAM's end",
+               (unsigned long)diff.offset);
+    else if (diff.mismatches != 0u)
+        printf(", first at $%05lX: $%02X, expected $%02X",
+               (unsigned long)diff.offset, (unsigned)diff.actual,
+               diff.expected);
+    printf("\n");
+    return v;
+}
+
 /* Judges a console whose run has ended. Returns the verdict, or -1 after
  * reporting an error. */
 static int judge_console(const options *o, run *r)
@@ -1272,6 +1329,8 @@ static int judge_console(const options *o, run *r)
     case DET_HEX:
         return rt_hex_verdict(rt_frames_complete(&r->frames), o->hex,
                               rt_model_is_cgb(o->model));
+    case DET_BATTERY:
+        return judge_battery(r);
     default: {
         rt_framebuffer_diff diff;
         rt_verdict v;
@@ -1301,8 +1360,8 @@ static int judge_console(const options *o, run *r)
 
 /* The files of one console and the memory its core lives in. */
 typedef struct assets {
-    uint8_t *rom, *boot, *png;
-    size_t rom_len, boot_len, png_len;
+    uint8_t *rom, *boot, *png, *battery;
+    size_t rom_len, boot_len, png_len, battery_len;
     void *core_memory;
 } assets;
 
@@ -1316,6 +1375,9 @@ static int load_assets(const options *o, assets *a)
         status = load_asset("boot ROM", o->boot_rom, &a->boot, &a->boot_len);
     if (status == 1 && o->reference != NULL)
         status = load_asset("reference", o->reference, &a->png, &a->png_len);
+    if (status == 1 && o->battery != NULL)
+        status = load_asset("battery dump", o->battery, &a->battery,
+                            &a->battery_len);
     return status;
 }
 
@@ -1336,6 +1398,14 @@ static int prepare_console(const options *o, run *r, assets *a)
     }
     if (a->png != NULL && load_reference(o, r, a->png, a->png_len) != 0)
         return -1;
+    if (a->battery != NULL) {
+        if (a->battery_len == 0u || o->battery_bytes > a->battery_len)
+            return run_error("the dump holds fewer bytes than the test judges",
+                             o->battery);
+        r->battery = a->battery;
+        r->battery_len =
+            o->battery_bytes != 0 ? (size_t)o->battery_bytes : a->battery_len;
+    }
     a->core_memory = malloc(gb_core_size());
     if (a->core_memory == NULL)
         return run_error("out of memory", NULL);
@@ -1451,6 +1521,7 @@ done:
     free(state_buffer);
     for (i = 0; i < 2u; i++) {
         free(a[i].core_memory);
+        free(a[i].battery);
         free(a[i].png);
         free(a[i].boot);
         free(a[i].rom);

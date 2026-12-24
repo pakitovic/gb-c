@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Writes the PNG fixtures of tests/romtest (test_png.c).
+"""Writes the fixtures of tests/romtest: the PNG files (test_png.c) and a
+battery RAM dump.
 
 Not part of the build: the fixtures are committed, and this script records
 how they were made. The PNG files are written by hand (struct + zlib)
@@ -146,3 +147,8 @@ def widen(level):
 rows = [b"".join(bytes((widen(x % 32), widen(y % 32), widen((x + y) % 32)))
                  for x in range(160)) for y in range(144)]
 write_png("reference-colours.png", 160, 144, 2, 8, rows)
+
+# A battery RAM dump, for the battery-ram detector on the empty core, whose
+# cartridge has no RAM to compare with it.
+with open("battery.dump", "wb") as f:
+    f.write(bytes(range(16)))
