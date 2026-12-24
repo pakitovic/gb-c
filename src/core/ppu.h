@@ -9,9 +9,6 @@
 
 #include <stdint.h>
 
-/* 144 lines and 1,820 clocks (ppu.c, end_frame). */
-#define GB_PPU_REPEAT_CLOCKS (144u * 456u + 1820u)
-
 typedef struct gb_ppu {
     /* Registers $FF40-$FF4B but DMA (Pan Docs, "LCD Control", "LCD Status
      * Registers", "Scrolling", "Palettes"). */
@@ -252,6 +249,9 @@ uint8_t gb_ppu_oam_row(const gb_core_t *gb);
 uint8_t gb_ppu_read(const gb_core_t *gb, uint8_t reg);
 /* 1 if an HBlank VRAM DMA armed now starts its first block (ppu.c). */
 int gb_ppu_hdma_starts(const gb_core_t *gb);
+/* The clocks since a line of VBlank last started within which a frame the
+ * panel does not show repeats the picture before it, by model (ppu.c). */
+uint32_t gb_ppu_repeat_clocks(const gb_core_t *gb);
 /* The dot the PPU has run to, counted from line 0's first. */
 uint32_t gb_ppu_frame_dot(const gb_core_t *gb);
 /* Runs the dots a batched mode 3 holds back, so that a VRAM DMA started
