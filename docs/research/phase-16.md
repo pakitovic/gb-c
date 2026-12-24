@@ -1,0 +1,625 @@
+# Phase 16 research dossier — Game Boy Advance in GB/CGB mode
+
+This is the phase 16 dossier required by the phase cycle in `AGENTS.md`.
+It is written before any phase 16 code and reviewed by the maintainer
+first. It describes what changes when a Game Boy or Game Boy Color
+cartridge runs on a Game Boy Advance, how SameBoy and the others model it,
+what the hardware dumps say, and the steps, gate and questions proposed.
+
+**Status: Q1 to Q5 were put to the maintainer one at a time on 2026-12-24
+and are decided** ("The questions, as decided"). D1 to D8 are proposals
+where a question did not settle them, and are confirmed when the step that
+needs them starts, as phase 15 did. No core code has been written.
+
+Metaphor: the AGB is not a new house, it is the CGB-E moved into a new
+building. The rooms are the same. What changes is the plumbing the
+builder replaced (the sound is mixed digitally), a window that was bricked
+up (infrared), and a few light switches that now flicker when you flip
+them (`TAC`, turning the LCD off).
+
+Every claim says how it is known: **read** (in a source at its pinned
+commit), **measured** (run or counted here), **inferred** (concluded from
+those, not checked).
+
+## The short version
+
+1. **One new model, the AGB-A.** The AGB-0 is the AGB-A with another boot
+   ROM, and the Game Boy Player is the AGB-A without switch bounce, which
+   gb-c does not emulate. Neither needs an enumerator (D2, Q2).
+2. **The size is small.** SameBoy tells the AGB from the CGB-E at about 20
+   places. No row of the budgets has to grow, if the model predicates
+   leave `cgb.c`, which is full, for a small unit of their own (D4, Q3).
+3. **The main risk is in gb-c's own predicates.** "CGB-D or later" is
+   written today as "a CGB that is not early". An AGB would fall into it
+   at four APU sites where SameBoy excludes it ("The predicates").
+4. **SameBoy's AGB is not the whole AGB.** A test suite that gb-c had not
+   used, AntonioND's `gbc-hw-tests`, has dumps from a real GBA and a real
+   GBA SP. They show behaviours SameBoy lacks, `TAC` writes and the LCD's
+   turning off among them. One of them already has a mechanism that
+   reproduces the GBA's dumps almost to the byte (M8). They enter under
+   three conditions (Q1).
+
+## Sources (pinned)
+
+| Source | Pin | Used for |
+|---|---|---|
+| SameBoy | `ea667ad79aa28409f034b1fd6da7304e1844750d` | The model: every place that tests `> GB_MODEL_CGB_E`, `<= GB_MODEL_CGB_E`, `>= GB_MODEL_CGB_E` or names a CGB so that the AGB falls outside |
+| Pan Docs | `728441a` | "Power-Up Sequence", "Game Boy Advance audio" (`Audio_details.md`), "Detecting GBA" (`CGB_Registers.md`), "FEA0-FEFF range" |
+| AntonioND, `gbc-hw-tests` | `631e60000c885154a8526df0b148847f9c34ce42` (2015, MIT) | 154 test directories with the battery RAM dumped from real consoles; new to gb-c |
+| AntonioND, "The Cycle-Accurate Game Boy Docs" (TCAGBD) | in `giibiiadvance` at `ccb40c3c` | The same author's prose on what those dumps mean |
+| Gambatte-Speedrun (`pokemon-speedrunning/gambatte-core`) | `5a41a68c` | The only emulator read with AGB timing SameBoy lacks |
+| docboy | `63fba7b0` | Has no AGB |
+| vibeEmu | `80bcb009` | An AGB-0 and an AGB, far less than SameBoy's |
+| gb-cycle | `6cd5e367` | Lessons only (`AGENTS.md`, oracles) |
+| Mooneye Test Suite | `31510e12` | README, "Hardware testing": the units each test was run on |
+| c-sp game-boy-test-roms | v7.0 (already the build's) | Mooneye, wilbertpol, SameSuite, AGE, Gambatte, Mealybug |
+| whichboot, which.gb | `137c95da`, `01411533` | What tells the AGB revisions apart |
+| The official boot ROMs | below | Kept outside the repository |
+
+## Where gb-c stands
+
+Measured on `main` at `c12a326` with `tools/checks/line_budgets.py`.
+
+| Unit | Lines | Budget | Left | What the AGB asks of it |
+|---|---|---|---|---|
+| CGB system registers (`cgb.c`) | 400 | 400 | **0** | the model predicates, `RP` |
+| CGB save state (`state_cgb.c`) | 300 | 300 | **0** | the repeat limit, if M7 enters (a replaced line) |
+| Save states (`state.c`) | 596 | 600 | **4** | nothing: the model is one byte already |
+| DMA | 577 | 600 | **23** | one model more in the collision (M5) |
+| Joypad | 250 | 250 | **0** | nothing: no bounce |
+| Board detection | 240 | 250 | 10 | nothing |
+| APU | 2,263 | 2,500 | 237 | M3, and what M2 reports |
+| Audio output module | 411 | 600 | 189 | M2, the digital mix |
+| Timer | 296 | 500 | 204 | M8 |
+| Write landing | 268 | 400 | 132 | M9, if it enters |
+| PPU | 2,908 | 4,000 | 1,092 | M7, M9 |
+| Bus | 844 | 1,000 | 156 | nothing |
+| CPU | 1,229 | 2,000 | 771 | nothing |
+
+**The AGB adds no block to the save state** (inferred): none of the
+mechanisms below holds state the CGB's does not, but for M7's parity,
+which is left out. The state's digest differs by the model's byte.
+
+The APU's work splits in two. The core reports each channel's level and
+the registers of the mix; `src/audio/` mixes them. So most of the AGB's
+sound (M2) lands in the audio module, not in `apu.c`.
+
+## The models
+
+**Read.** SameBoy has one AGB, `GB_MODEL_AGB_A` (`$207`), and
+`GB_MODEL_GBP_A`, the same number with bit `$20`. `GB_MODEL_AGB_0`,
+`_AGB_B`, `_AGB_E` and `_GBP_E` are named and commented out
+(`Core/model.h`).
+
+| Console | Chip (Mooneye README) | What it is here |
+|---|---|---|
+| GBA, first units | CPU AGB (0) | The AGB-A with `cgb_agb0_boot.bin` |
+| GBA | CPU AGB A | **The model of this phase** |
+| Game Boy Player | CPU AGB A E | The AGB-A: SameBoy reads the bit only for switch bounce (`Core/joypad.c:8`) |
+| GBA SP and later | CPU AGB B, B E | Out of scope (roadmap) |
+
+- **AGB-0.** `cgb_agb0_boot.bin` differs from `cgb_agb_boot.bin` in 2
+  bytes, the same logo fix that separates `cgb_boot.bin` from
+  `cgbE_boot.bin` (`docs/research/phase-15.md`, "Evidence: the boot
+  ROMs"). Measured: SameBoy's AGB gives the same verdict on Mooneye's
+  `boot_regs-A`, `boot_div-A` and `boot_hwio-C` with either. No source read
+  shows another difference. A boot ROM never makes a model in gb-c, so the
+  AGB-0 is a pairing.
+- **Game Boy Player.** The roadmap noted that Gambatte-Speedrun times it
+  as a platform of its own. Its core has one flag for the AGB and nothing
+  for the Game Boy Player (read), so nothing there tells the two chips
+  apart either.
+- **AGB-B and later are really different**, so leaving them out is a
+  choice and not a shortcut. `which.gb` v0.4 tells the AGB from the AGS by
+  a VRAM read at the end of mode 3, and the dumps differ too (M8).
+
+## Mechanisms in scope
+
+Each gives the mechanism, its sources, how SameBoy does it, what gb-c has
+and what evidence checks it.
+
+### M1. The boot ROM and the state it leaves
+
+- **Read.** `cgb_agb_boot.bin` is the CGB's boot ROM with an `inc b` near
+  its end. In CGB mode it leaves `AF` = `$1100` and `BC` = `$0100` where a
+  CGB leaves `$1180` and `$0000`. With a DMG cartridge `B` is the title's
+  checksum plus one, with `Z` and `H` from that `inc` (Pan Docs,
+  "Power-Up Sequence", footnotes `agbdmg_f` and `cgbdmg_b`; TCAGBD 3.2).
+  `B` bit 0 is the official way for a game to know it runs on an AGB (Pan
+  Docs, "Detecting GBA").
+- **Read.** The handoff comes 1 M-cycle later than a CGB's: the counter is
+  `$1EA4` and not `$1EA0` with a CGB cartridge, `$2680` and not `$267C`
+  with a DMG one (TCAGBD 5.1; whichboot's README; Gambatte-Speedrun's
+  initial state). The PPU is 4 dots further on too.
+- **gb-c.** `src/core/gb.c` has the CGB-E's handoff with no boot ROM; the
+  AGB's is that plus the `inc b` and 4 clocks. Power-on WRAM is random as
+  the CGB-E's in SameBoy, which marks it "Unverified" (`Core/gb.c:1459`).
+- **Tests.** Mooneye `boot_regs-A` and `boot_div-A` (and wilbertpol's
+  `boot_regs-A`); whichboot; `gbc-hw-tests` `cpu_registers_initial_*` and
+  `sys_clocks_init_*`, with GBA and SP dumps that agree.
+
+| Image | SHA-256 |
+|---|---|
+| `cgb_agb_boot.bin` | `fe3cceb79930c4cb6c6f62f742c2562fd4c96b827584ef8ea89d49b387bd6860` |
+| `cgb_agb0_boot.bin` | `fe2d45405531756d87622abde6127c804bd675cb968081b2c052497a470ffeb2` |
+
+### M2. Sound is mixed digitally
+
+- **Read** (Pan Docs, "Game Boy Advance audio"; SameBoy `Core/apu.c`,
+  `GB_apu_is_DAC_enabled()`, `agb_bias_for_channel()`,
+  `update_sample_internal()`). An AGB sums the channels as numbers. So:
+  1. there is no DAC per channel: one that is "off" is a channel playing
+     0, and nothing discharges;
+  2. a channel that `NR51` connects to no side is also a channel playing
+     0, not an absent one, so it adds a constant;
+  3. channel 3 comes out inverted, with a silence level of its own (7);
+  4. while pulse 1, pulse 2 or noise is active, SameBoy adds its current
+     volume as a bias, which centres the wave. It cites no source for it.
+
+  In SameBoy each side of a channel is `(15 - (2 * level + bias)) *
+  volume`, or `(15 - silence) * volume` when it is not connected.
+- **gb-c.** `src/audio/audio.c`, `channel_out()` and `dac_gain()`, is the
+  analog version. The AGB needs a second rule there, chosen by the model
+  when the module is initialised, and one more report from the core: the
+  bias is the channel's volume while it is active, which the module does
+  not know today.
+- **Not taken.** SameBoy's interference noise (`:287-335`) is tuned by ear;
+  phase 8 left the DMG's out (`docs/research/phase-8.md`, D13).
+- **Tests.** No test ROM can hear the output. The check is
+  `sameboy-compare audio` against SameBoy's AGB, and unit tests of each of
+  the four rules.
+
+### M3. The APU's glitches: neither a CGB-E nor a CGB-C
+
+**Read**, SameBoy `Core/apu.c`, and **measured** with SameSuite.
+
+| Case | CGB-C and older | CGB-D, E | AGB |
+|---|---|---|---|
+| Wave RAM read while channel 3 plays (`:1214`) | the byte being played | the same | `$FF` |
+| Wave RAM write while it plays (`:1792`) | lands on that byte | the same | ignored |
+| `NRx4` step back in double speed (`:1919-1930`; H6) | odd countdown only | always | **odd countdown only** |
+| `NRx4` restart, the phantom duty step and the extra delay (`:1945-1964`) | no | yes | **no** |
+| The double-speed variant of the restart delay | yes | no | no |
+| Envelope tick postponed in double speed (`:736`) | no | yes | **no** |
+| Channel 3's wave bus and `NR30`-off glitches (`:897`, `:1081`, `:2051`) | yes | yes | no |
+| `NR43` (`:1444-1530`) | theirs | theirs (H3, H8) | two passing values, "a *very* rough approximation" |
+| Everything else SameBoy splits at the CGB-C | old | new | new |
+
+- **The wave RAM lock** has a hardware source beside SameBoy: Pan Docs and
+  SameSuite's `channel_3_wave_ram_locked_write` ("Except on AGB, where the
+  write is simply ignored").
+- **The step back and restart** are checked by
+  `channel_1_freq_change_timing-A`, the one SameSuite ROM named for the
+  AGB. SameBoy's AGB passes it and its CGB-E and C fail it.
+- **Channel 3 stopped by its length** has a case SameBoy itself comments
+  "TODO: wtf?" (`:766-775`). No registered test asks for it: it stays out.
+- **`NR43`** stays out too, as proposed in Q4. SameBoy says the pattern
+  "isn't very consistent" and then uses the CGB-E's tables "arbitrarily".
+
+### M4. The small registers
+
+- **`RP` (`$FF56`)**: an AGB has no infrared port (Pan Docs,
+  `CGB_Registers.md`, the infrared section; SameBoy
+  `Core/memory.c:720-732`, `Core/timing.c:145`). It reads
+  `(written & $C1) | $3E`: bit 4 reads 1, as on every CGB but the E, and
+  it never sees light. **Measured** on
+  hardware: `misc_rw_registers_gbc_mode`, 64 bytes, where the SP reads bit
+  1 as 1 and the GBC as 0; SameBoy's AGB gives the SP's dump exactly.
+  gb-cycle reads `$FF` here, which that dump contradicts.
+- **`$FEA0`–`$FEFF`**: the nibble pattern of the CGB-E, writes ignored
+  (Pan Docs; TCAGBD 2). **Measured**: SameBoy's AGB gives the GBA's and
+  SP's dumps exactly on all four `oam_echo_ram_*` ROMs. gb-c already has
+  the pattern for the CGB-E.
+
+### M5. OAM DMA and HDMA collisions
+
+- **OAM DMA, a CPU write to the bus the DMA reads** (SameBoy
+  `Core/memory.c:1838-1870`). The byte copied becomes the CPU's, as on the
+  CGB-A and 0, unless the CPU wrote to OAM; and a write below `$A000` goes
+  on to the cartridge as on the CGB-E. In gb-c this is one model more at
+  `src/core/dma.c:255` and `:262`.
+- **HDMA against a CPU access** (`:1947-1976`). In single speed only
+  SameBoy's CGB-E corrupts a byte; the AGB loses it, which is what gb-c
+  does on every model (`docs/research/phase-15.md`, step 10). No change.
+- **HDMA from VRAM.** TCAGBD says the copy starts with two unknown bytes
+  on a CGB and AGB and one on an AGS. The dumps agree (one byte apart).
+  SameBoy fails this ROM on every model: not an AGB matter.
+
+### M6. The PPU
+
+- **Read.** At every place SameBoy splits at the CGB-C or at the CGB-E,
+  the AGB is with the later one: the line 153, `LY`=`LYC`, the fetcher,
+  OAM blocking, the halted DMA's scan, the VRAM read at the end of mode 3.
+- **Measured.** SameBoy's AGB and CGB-E give the same verdict on the 47
+  AGE ROMs, and both match Gambatte's **17 `_gba.png` pictures** with no
+  differing pixel (13 of them after matching the palettes, since they are
+  DMG cartridges). SameBoy's CGB-C fails all 17. These are the only PPU
+  pictures with an AGB reference.
+
+### M7. The repeated frame and the frame's parity
+
+- **The repeated frame.** With the LCD off a CGB keeps the last picture
+  for 144 lines and 1,820 clocks; the AGB for 144 lines and 2,991
+  (`Core/display.c:2203-2206`: "no clue where the AGB constant comes from
+  (These are measured and confirmed)"). It is one constant in gb-c,
+  `GB_PPU_REPEAT_CLOCKS`, which phase 15 matched to SameBoy's.
+- **Frame parity** (`:1515-1527`, `Core/memory.c:1544`). SameBoy counts
+  the odd and even frame by time on an AGB. It feeds only frame blending
+  in the presentation. gb-c's core has no parity: out.
+
+### M8. `TAC` writes: a glitch SameBoy does not have
+
+**What the hardware shows** (measured, on `gbc-hw-tests`' dumps). On a DMG
+or CGB, enabling the timer does not tick `TIMA` in general. On an AGB it
+does, when the counter bit the *old* clock select watched is 1 and the new
+one is 0, **even though the timer was off**.
+
+**Mechanism (inferred).** The timer ticks on a falling edge of `enable AND
+selected bit` (Pan Docs, "Timer obscure behaviour"). A `TAC` write changes
+the enable and the two select bits. If the enable arrives before the
+multiplexer switches, the edge detector sees 0, then 1 from the old bit,
+then 0 from the new one: a falling edge. TCAGBD says as much: "a race
+condition", and "AGB and AGS seem to have strange behaviour even in the
+other statements". One more case follows the same idea. From select 1
+(`01`) to select 2 (`10`) both select bits change, and the dumps need the
+multiplexer to pass through select 0 (`00`) on the way, whether the timer
+was on or off.
+
+**Checked** by adding that rule to a throwaway build of SameBoy's AGB and
+comparing with the dump of the GBA. Bytes that differ:
+
+| ROM | SameBoy | Gambatte-Speedrun's rule | With the pass through `00` |
+|---|---|---|---|
+| `tac_set_disabled` (31,748 bytes) | 1,404 | 124 | **4** |
+| `tac_set_enabled` (31,748) | 112 | 112 | **0** |
+| `tac_set_everything` (32,768) | 1,664 | 128 | **0** |
+
+Passing through select 3 instead leaves 128 bytes in the last ROM, so the
+dumps tell the two apart. The 4 bytes left are one case, repeated for
+the two speeds and two equal `TAC` values: the glitch overflows `TIMA` from
+`$FF` and an ordinary tick falls right after it, which the GBA loses and
+the trial build counts. It looks like the reload hiding the tick
+(inferred); step 7 settles it with gb-c's own reload states.
+
+**What this does not show.**
+
+- It is one GBA, whose chip revision its author does not record.
+- The SP is different: with the timer off only select 1 to 3 glitches. The
+  rule cut to that gives 3, 0 and 354 differing bytes on the SP's three
+  dumps and 0 on the five smaller ROMs.
+- The transition from `10` to `01` shows no pass through a third value.
+  The model does not say why it is not symmetric.
+- The two GBC dumps of `tac_set_everything` differ from each other and
+  from SameBoy, so the CGB has a race of its own. It is not this phase's.
+
+**gb-c.** `src/core/timer.c` already models the edge, with `sample_input()`
+after a `TAC` write. The AGB's case is two more samples of the same
+function, one with the new enable and the old select and one with select 0.
+It is a mechanism, not a table.
+
+### M9. The edges of the LCD: two more cases SameBoy lacks
+
+- **Turning the LCD off** (TCAGBD 8.2): "The LCD is turned off the same
+  cycle the bit 7 of LCDC is set to 0 in all GB models except for AGB and
+  AGS, where the LCD stays on for 1 more cycle", so an interrupt raised in
+  that cycle still reaches `IF`. **Measured**: `vbl_mode1_lcdoff_*`, one
+  byte, the same on the GBA and the SP; SameBoy's AGB gives the CGB's. In
+  gb-c it would be a landing point in `write_land.c`.
+- **The end of mode 1's `STAT` interrupt.** TCAGBD's tables have the
+  mode 1 source high one M-cycle less at the end of VBlank on an AGB
+  (8.10.2, 8.10.3). **Measured**: `mode1_disablestat_end_*`, one byte, SP
+  dumps only; SameBoy's AGB gives the CGB's.
+- **Gambatte-Speedrun** has related cases: on line 153 `LY` reads 0 one
+  clock later (`video.h:135`), the mode bits read 1 one clock longer
+  (`video.cpp:808`), and the `LYC` flag stays one clock longer in single
+  speed (`:820`). It cites no test, and its test runner says "FIXME:
+  Actual AGB results".
+- **Not reconciled.** One source says the mode 1 *interrupt* ends earlier
+  and the other that the mode 1 *bits* last longer. Both could come from
+  one cause, the CPU sampling the PPU at another point of the M-cycle, or
+  be two facts. The step starts by finding out, and what gets no mechanism
+  stays red (`AGENTS.md`, anti-hack rule 1).
+
+### M10. The serial port: seen, not understood
+
+`sio_irq_delay` and `sc_change_freq_gbc` differ on the SP. With the fast
+clock the interrupt comes after 27 or 29 M-cycles, alternating by the
+start's phase, where a GBC always gives 28 and SameBoy's AGB always 29.
+There is no GBA dump of either. **Proposed: out**, noted here.
+
+### What is not in this phase
+
+The AGS and the AGB-B and later; the GBA's own mode; the Game Boy Player's
+software; infrared for the CGB (phase 20); switch bounce; interference
+noise.
+
+## The predicates: the phase's main risk
+
+`gb_is_cgb()` is a range of enumerators, and `apu.c` and `ppu.c` each have
+a `cgb_de()` that means "a CGB that is not early". Once the AGB counts as a
+CGB, every site answers for it without anyone having looked. Sites read
+one by one against SameBoy:
+
+| Site | Today | The AGB needs |
+|---|---|---|
+| `ppu.c`, every `cgb_de()` | D, E | the same as D, E |
+| `apu.c:1169`, `:1311`, `:1382`, `:1408`, `:1825`, `:1831`, `:1912-1919` | D, E | the same as D, E |
+| `apu.c:1019`, envelope postponed | D, E | **not** |
+| `apu.c:1220`, step back (H6) | D, E; others with an odd countdown | **as the others** |
+| `apu.c:1254`, `:1339`, phantom step and extra delay | D, E | **not** |
+| `apu.c:1845`, `NR43` tables (H3) | E | **not** (Q4) |
+| `cgb.c:132`, `RP` bit 4 | 0 on the E | **1** |
+| `dma.c:262`, the write goes on | E | the same as E |
+| `dma.c:255`, the byte becomes the CPU's | A, 0 | the same as A, 0 |
+| `ppu.c:275`, `:414` | E | the same as E |
+| `gb.c`, power-on RAM and handoff | by model | M1 |
+
+So two names are needed where there is one: "D or later", with the AGB,
+and "exactly D or E", without it. The bold APU rows are the ones that
+would go wrong in silence, and one ROM, `channel_1_freq_change_timing-A`,
+covers only part of them: each needs a unit test of its own.
+
+### The hacks on an AGB
+
+None is added by this proposal. H4 and H5 (`LYC` and `STAT` writes on a
+CGB) and H7 (the LFSR's `$0055`) apply as on every CGB, since SameBoy does
+not ask the model there. H6 applies as on the CGB-C, with an odd countdown.
+H3, H8 and H9 name one CGB each and do not apply. `docs/HACKS.md` gains the
+AGB in the entries of the first four.
+
+## How the others do it
+
+| | SameBoy | docboy | vibeEmu | Gambatte-Speedrun | gb-cycle |
+|---|---|---|---|---|---|
+| Models | AGB-A, GBP-A | none | AGB-0, AGB | one flag | AGB-0, AGB-A |
+| Boot state, 4 clocks later | yes (boot ROM) | — | yes | yes | yes (boot ROM) |
+| Digital mix | yes | — | no | no | no |
+| Wave RAM lock | yes | — | partly | yes | yes |
+| `NRx4`, `NR43` of its own | yes | — | no | no | no |
+| `RP` with no receiver | yes | — | no | yes | reads `$FF` |
+| Collisions of the DMA | yes | — | no | no | no |
+| `TAC` glitch | **no** | — | no | **yes**, but for the pass through `00` | no |
+| LCD edges (M9) | **no** | — | no | partly | no |
+
+**gb-cycle's pitfall** is to have two names, AGB-0 and AGB-A, that behave
+the same and differ only by boot ROM. It costs a model everywhere (states,
+lists, menus) and buys nothing. D2 avoids it.
+
+**docboy** offers nothing to compare with, so it cannot arbitrate between
+SameBoy and the dumps, as it did in phase 15.
+
+## Decisions proposed
+
+### D1. Scope
+
+The AGB-A in GB and CGB mode: M1 to M8, and M9 as far as Q1's conditions
+let it in.
+
+### D2. One enumerator, `GB_MODEL_AGB_A = 14`
+
+The AGB-0 and the GBP get none (Q2). The tools call it `agb-a`. Both AGB
+boot ROMs are paired with it by SHA-256, `cgb_agb_boot.bin` by default.
+
+### D3. An AGB is a CGB, asked by family
+
+`gb_is_cgb()` answers yes for the AGB: it has the banks, the palettes, the
+double speed and the compatibility mode. The predicates are split as "The
+predicates" says, in a refactor of its own before the model exists.
+
+### D4. The predicates move out of `cgb.c`
+
+They are not registers, `cgb.c` has no line left, and they are the part
+that grows. A new unit, `src/core/model.c` with its header, takes them
+with a strict row of its own (Q3). No other row changes. Should M9 or M2
+not fit, the step stops and asks.
+
+### D5. SameBoy's AGB cases enter as its CGB's did
+
+Each behind a comparison or a unit test that turns red without it. What
+SameBoy itself calls a rough approximation or cannot explain stays out
+until a registered test asks for it (`NR43`, channel 3's length case).
+
+### D6. `gbc-hw-tests` is a new test source
+
+Fetched at the pinned commit with a SHA-256 per file, as docboy's ROMs
+are. It needs a new detector in `gb-romtest`: run for a fixed number of
+frames, then compare the battery RAM with the dump, over the dump's
+length. In this phase only the AGB's rows are registered. A row names the
+console its dump came from. A ROM that SameBoy's AGB and gb-c's both fail
+is read before it is registered `EXPECT fail`.
+
+### D7. The player
+
+The AGB joins the models under "Model", as "Game Boy Advance". "Automatic"
+stays with the CGB-E. SameBoy's colour correction has a curve and a green
+mix of its own for the AGB (`Core/display.c:342-470`), which the player's
+tables take. The step starts with a short addendum, as phase 15's did.
+
+### D8. Order of the work
+
+One thread per step. The model suggested for each is a proposal: Fable
+only where the timing is fine.
+
+| Step | What | Test written first | Done when | Model |
+|---|---|---|---|---|
+| 1 | The predicates split and moved (D3, D4), with no AGB yet | a unit test of each predicate over every model | every test and committed state digest unchanged | Opus 5.6 |
+| 2 | The model, its boot ROMs and handoff (M1), `RP` and `$FEA0` (M4), the tools' `--model agb-a` | Mooneye `boot_regs-A`, `boot_div-A`; whichboot; unit tests of `RP` and the handoff | those pass with and without the boot ROM; no trace divergence from SameBoy's AGB through the boot ROM and on `cpu_instrs` | Opus 5.6 |
+| 3 | The battery RAM detector and the lists (D6): `gbc-hw-tests`, Mooneye, AGE, SameSuite, Gambatte's 17 pictures | the lists, red where a later step owes them | each ROM is registered on `agb-a`, passing or tied to its step | Opus 5.6 |
+| 4 | The APU's glitches (M3) | `channel_1_freq_change_timing-A`; a unit test for each bold row and for the wave RAM lock | those pass; every CGB verdict unchanged | Opus 5.6 |
+| 5 | The digital mix (M2) | unit tests of the four rules | `sameboy-compare audio` finds no difference on Blargg's `cgb_sound` singles run on the AGB | Opus 5.6 |
+| 6 | The DMA collision (M5) and the repeated frame (M7) | a unit test of each | those pass; no divergence on phase 15's synthetic DMA and LCD-off ROMs | Opus 5.6 |
+| 7 | `TAC` (M8) | `tac_set_enabled` and `tac_set_everything` against the GBA's dumps | both match to the byte; the case left in `tac_set_disabled` settled | Opus 5.6 |
+| 8 | The LCD's edges (M9), under Q1's conditions | `vbl_mode1_lcdoff_*` | it passes by a mechanism, or stays red and analysed | Fable |
+| 9 | The player and the ROM reports' AGB rows (D7) | the headless hashes against `gb-romtest`'s; the curves' unit tests | those pass, and the maintainer's checklist | Opus 5.6 |
+| 10 | Local games and the closing | `sameboy-compare frames` and `audio` (Q5) | the dossier's review, the differences one at a time, the held-out run | Opus 5.6 |
+
+Steps 4, 5 and 6 do not depend on each other. Speed needs no step: the AGB
+runs the CGB's work, and the closing repeats phase 15's figure once.
+
+## The gate (proposed)
+
+`docs/ROADMAP.md`, phase 16, holds the gate that counts.
+
+- [ ] The predicates' refactor leaves every registered test, comparison
+      and state digest unchanged (step 1).
+- [ ] Mooneye `boot_regs-A`, `boot_div-A` and `boot_hwio-C`, and
+      whichboot, with the boot ROM and from the post-boot state; no trace
+      divergence from SameBoy's AGB on the boot ROM, with a CGB and a DMG
+      cartridge, and on Blargg `cpu_instrs`.
+- [ ] Every Mooneye, AGE and SameSuite ROM verified on an AGB, or that
+      SameBoy's AGB passes, passes; the rest are analysed.
+- [ ] Gambatte's 17 `_gba.png` pictures.
+- [ ] SameSuite `channel_1_freq_change_timing-A`, and a unit test that
+      turns red for each APU difference of M3.
+- [ ] `sameboy-compare audio` finds no difference from SameBoy's AGB on
+      the `cgb_sound` singles.
+- [ ] `gbc-hw-tests` with GBA dumps: each ROM passes or is analysed, and
+      what gb-c does differently from SameBoy is listed with its kind.
+- [ ] `tac_set_enabled` and `tac_set_everything` match the GBA's dumps to
+      the byte (Q1).
+- [ ] Shantae: no differing frame and no audio difference from SameBoy's
+      AGB; local, `skipped` in CI (Q5).
+- [ ] The state's round trip on the AGB, the same SHA-256 on every CI
+      target; no earlier model's digest changes.
+- [ ] Every test registered before this phase keeps its verdict.
+- [ ] The player's AGB, checked on the maintainer's machine.
+- [ ] The held-out run; the dossier's review with every difference from
+      SameBoy decided one at a time; the budgets.
+
+**Held-out list (proposed).** Run only at the closing:
+
+- `gbc-hw-tests`, the SP dumps of `interrupts/`, `lcd/mode2/`,
+  `lcd/mode3/` and `lcd/lcd_frame_timings/ly_equals_lyc/`. SameBoy's AGB
+  has been run on them for this dossier and its totals are below; gb-c has
+  not, and their failures have not been read.
+- wilbertpol's `boot_regs-A`.
+- The state's round trip on a ROM outside the gate.
+- One of the two Zelda Oracle games, against SameBoy's AGB (Q5).
+
+## The questions, as decided
+
+All five on 2026-12-24, by the maintainer, each the recommended answer.
+
+**Q1. Where the AGB's hardware dumps contradict SameBoy, gb-c follows the
+hardware, under three conditions:** the dump is from the GBA, or the GBA
+and the SP agree; there is a mechanism; and a registered test turns red
+without it. SameBoy stays the default everywhere else. Phase 15 followed
+the hardware in the same position (`LY` as it changes). The weak side is
+known: it is one unit of each console, from 2015, and the GBA's chip
+revision is not written anywhere. Today `TAC` (M8) qualifies. Turning the
+LCD off (M9) has the dumps and still needs its mechanism confirmed. The
+end of mode 1 has only the SP's dump, and so has the serial port (M10):
+they stay out unless new evidence comes, noted as differences.
+
+**Q2. One model, the AGB-A.** The AGB-0 is the AGB-A paired with its boot
+ROM by SHA-256. The Game Boy Player does not enter: what changes in it is
+the bounce of the buttons, which gb-c does not emulate.
+
+**Q3. A strict row of 120 lines for `src/core/model.c`,** with its header,
+and no other row moves. The predicates and their comments take about 30
+lines of `cgb.c` and its header today, which that unit gets back. Step 1
+adds the row to `tools/checks/line_budgets.toml`.
+
+**Q4. The AGB's `NR43` glitch stays out.** The AGB takes the CGB-D and E's
+mechanism without the tables of H3, a noted difference from SameBoy, until
+a registered test needs more. Following SameBoy would put borrowed tables
+behind `GB_HACKS` for something its author calls a rough approximation.
+
+**Q5. The local games.** Shantae is in the gate, on picture and audio
+against SameBoy's AGB: Pan Docs names it as a game that changes on a GBA.
+One of the two Zelda Oracle games is held out; that they open a shop only
+on a GBA is from memory and is checked before it is relied on. The
+maintainer provides both, and neither leaves the maintainer's machine.
+
+## Evidence
+
+### SameBoy on the console dumps
+
+**Measured**: `gbc-hw-tests`, 154 directories, each ROM run on SameBoy
+with the official boot ROMs until its battery RAM settled, and compared
+with the dumps. A ROM counts when it matches to the byte.
+
+| SameBoy's model | Dumps from | Match |
+|---|---|---|
+| AGB-A | GBA (31 dumps) | 20 |
+| AGB-A | GBA SP | 115 of 154 |
+| CGB-D | GBC | 124 of 154 |
+| CGB-E | GBC | 120 of 154 |
+| CGB-C | GBC | 92 of 154 |
+
+- TCAGBD says both of its author's GBCs are CGB-D, and SameBoy's CGB-D is
+  indeed its best match. That supports both sides.
+- Of the 40 ROMs on which SameBoy's AGB misses a GBA or SP dump, 29 are
+  also missed by its CGB-E against the GBC, mostly by the same number of
+  bytes. They are not AGB matters: ROMs that wait for a button, transfers
+  from VRAM, and reads as `LY` changes, where gb-c follows the hardware
+  since phase 15 and SameBoy does not (inferred; gb-c has not been run).
+- The other 11 are M8's five small ROMs, M9's four, `sio_irq_delay` and
+  `speed_change_cancel`, whose dump with the button pressed cannot be
+  matched with no input.
+- SameBoy's AGB misses 11 of the 31 GBA dumps: M8's three, M9's two, the
+  five of the DMA and `ly_timings_lyc_0_gbc_mode`.
+
+**Where the consoles differ.** The GBA's or SP's dump differs from the
+GBC's in 25 directories: the boot state (4), `$FEA0` (4), `RP` (1), `TAC`
+(8), LCD edges (4), and `hdma_halt`, `hdma_valid_sources`,
+`sc_change_freq_gbc` and `sio_irq_delay`.
+
+### SameBoy's AGB on the suites
+
+**Measured**, the same ROMs on SameBoy's AGB-A, CGB-E and CGB-C, judged by
+Mooneye's register signature. A ROM without that signature counts as "not
+judged or failed".
+
+| Suite | ROMs | AGB-A | CGB-E | CGB-C |
+|---|---|---|---|---|
+| Mooneye | 115 | 85 | 85 | 85 |
+| SameSuite | 78 | 65 | 69 | 36 |
+| AGE | 47 | 25 | 25 | 25 |
+
+- **AGB against CGB-E, Mooneye:** the AGB passes `boot_regs-A` and
+  `boot_div-A` and fails `boot_regs-cgb` and `boot_div-cgbABCDE`, as it
+  should.
+- **SameSuite:** it passes `channel_1_freq_change_timing-A`. It fails five
+  that the CGB-E passes: `channel_1_freq_change_timing-cgbDE`,
+  `channel_3_restart_during_delay`, `channel_3_wave_ram_locked_write`,
+  `channel_3_wave_ram_sync` (the last three read wave RAM while it plays,
+  which an AGB answers with `$FF`; the second one by its own comment, the
+  others inferred) and `channel_4_freq_change` (`NR43`).
+- **AGE:** no ROM names the AGB; it follows the `cgbE` ones.
+- wilbertpol's suite was not judged: its ROMs end another way.
+- Mealybug's `hdma_during_halt-C` passes on both; `hdma_timing-C` fails on
+  both, as phase 15 recorded.
+
+### Tests that name an AGB unit
+
+**Read.** Mooneye's README lists its units: CPU AGB, AGB A, AGB A E (the
+Game Boy Player), AGB B and AGB B E. 51 of its tests are marked as passing
+on every model with the AGB and AGS among them, three (`-C`) on the CGB, AGB
+and AGS, and two (`-A`) on the AGB and AGS alone. gbmicrotest has values
+its author read on an AGS, but the ROMs shipped are built for the DMG, so
+they are not proposed. MagenTests, TurtleTests, rtc3test and the acid
+tests name no AGB. The report rows waiting for the model are 22:
+Gambatte's 17, Mooneye's `boot_regs-A` and `boot_div-A`, wilbertpol's
+`boot_regs-A`, SameSuite's `channel_1_freq_change_timing-A` and whichboot.
+
+### A note for phase 15's deferred question
+
+Phase 15 left open whether every CGB-CPU-04 board carries a CGB-C, for
+Gambatte's `cgb04c`. Mooneye's README lists one that does not: unit
+C19220030, a CGB-CPU-04 with a CPU CGB D. So the board alone does not name
+the chip. It moves no verdict, since phase 15 compared each family with
+SameBoy's CGB-C; it is only noted here.
+
+### How the measurements were taken
+
+A throwaway program linked with SameBoy's core at the pinned commit, in
+turbo mode, with no input and the official boot ROMs. It is not in the
+repository. M8's rule was tried in a private copy of `Core/timing.c`,
+`GB_emulate_timer_glitch()`. No gb-c test was run for this dossier and no
+gb-c code was changed.
+
+## Decision log
+
+- 2026-12-24: the maintainer approves opening this dossier.
+- 2026-12-24: Q1 to Q5 decided, each with its recommended answer.
