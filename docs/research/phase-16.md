@@ -9,8 +9,8 @@ what the hardware dumps say, and the steps, gate and questions proposed.
 **Status: Q1 to Q5 were put to the maintainer one at a time on 2026-12-24
 and are decided** ("The questions, as decided"). D1 to D8 are proposals
 where a question did not settle them, and are confirmed when the step that
-needs them starts, as phase 15 did. Steps 1 to 3 are built ("Step 1 as
-built" and the two after it).
+needs them starts, as phase 15 did. Steps 1 to 4 are built ("Step 1 as
+built" and the three after it).
 
 Metaphor: the AGB is not a new house, it is the CGB-E moved into a new
 building. The rooms are the same. What changes is the plumbing the
@@ -194,6 +194,7 @@ and what evidence checks it.
   AGB. SameBoy's AGB passes it and its CGB-E and C fail it.
 - **Channel 3 stopped by its length** has a case SameBoy itself comments
   "TODO: wtf?" (`:766-775`). No registered test asks for it: it stays out.
+  Step 4 measured that it is all of CH3 that is left ("Step 4 as built").
 - **`NR43`** stays out too, as proposed in Q4. SameBoy says the pattern
   "isn't very consistent" and then uses the CGB-E's tables "arbitrarily".
 
@@ -664,6 +665,61 @@ which the closing will tell apart from a failure.
 
 The ROM reports' AGB rows still say "missing AGB" until step 9.
 
+### Step 4 as built
+
+Three of M3's rows needed code, all of CH3's; the rest were right since
+step 1's predicates, but nothing held them. `gb_is_agb()`, SameBoy's
+`model > GB_MODEL_CGB_E`, joins `model.c`.
+
+| Case | In `apu.c` |
+|---|---|
+| Wave RAM while CH3 plays: a read gives `$FF`, a write is lost | `wave_ram_locked()`, on the cycle of CH3's own read too |
+| `NR30` turning CH3 off on the cycle before a read: the sample buffer keeps its byte | `write_nr30_off()` |
+| CH3 stopped by its length: the reads stop with it | `run_wave_bus()` |
+
+**What parted CH3 from SameBoy on 47 of 50 random ROMs** (step 2's
+review) was the second row, which M3 lists and that trial build left out.
+With it taken out again the same generator diverges on 47 of 50; with it,
+on none of 100. The length stop suspected then has no part in it: that
+generator never stops CH3 by its length.
+
+**The length stop is the one difference left in CH3**, and M3's decision
+to leave it out stands. As the length's last clock stops CH3, SameBoy's
+AGB (`:766-775`) loads the sample buffer with a byte of wave RAM in two
+cases: with the read due on the next cycle, the byte of the next sample,
+with the index cut to 4 bits, so always one of the first eight bytes; and
+with the count at 9, byte 0. The first resembles a read cut short, but for
+the 4 bits; the second has no reading, and SameBoy says so. It has been
+there since SameBoy's `94776fc` (2021), "Better (But imperfect) emulation
+of the wave RAM address bug glitch", with no test ROM named. What it
+changes is one sample: the byte a later trigger plays until its first
+read. On random ROMs that stop CH3 by its length at short periods and look
+at that byte, gb-c parts from SameBoy's AGB on 13 of 50; with the two
+cases in a trial build, on none of 120. Which kind of difference it is
+(`docs/AGENT_WORKFLOW.md`) no hardware reference tells; the closing takes
+it with the others.
+
+**The unit tests**, `tests/unit/test_agb_apu.c`: the three cases above,
+red before the change, and one for each site of `apu.c` that asks for the
+CGB-D's family, which step 1 owed. With `gb_is_cgb_de()` in place of
+`gb_is_cgb_d_up()` at each of its ten sites, or the other way round at the
+three of `gb_is_cgb_de()` (the postponed envelope, the step back, the
+phantom step), a case turns red; so it does with `NR43`'s tables given to
+the AGB (Q4), the CGB-D's shorter sweep hold or the CGB-C's longer restart
+delay.
+
+**Against SameBoy's AGB.**
+
+| What | Result |
+|---|---|
+| Random writes to CH1 to CH3 with `PCM12` and `PCM34` read, 50 seeds in each speed | no divergence |
+| The same for CH3 alone; lengths and `NR52`, for CH3 alone (100 seeds a speed) and for CH1 to CH3 | no divergence |
+| `NR30` off at short periods, with wave RAM read and written, 25 seeds a speed | no divergence |
+| Blargg's `cgb_sound` 09 and 12 and SameSuite's `channel_3_restart_during_delay`, `channel_3_wave_ram_locked_write` and `channel_3_wave_ram_sync` | no divergence; registered (`tests/sameboy-compare/agb.cmake`); each diverged before |
+
+The three SameSuite ROMs are those step 3 left out of the AGB's list,
+since SameBoy's AGB fails them: gb-c's now fails them alike.
+
 ## The gate (proposed)
 
 `docs/ROADMAP.md`, phase 16, holds the gate that counts.
@@ -845,3 +901,5 @@ gb-c code was changed.
   committed copies with black and white swapped, each the exact inverse of
   the published file ("Step 3 as built"; maintainer's decision).
 - 2026-12-24: step 3 built ("Step 3 as built").
+- 2026-12-24: step 4 built, with the maintainer's approval ("Step 4 as
+  built"). CH3's length stop stays out, as M3 and D5 have it.
