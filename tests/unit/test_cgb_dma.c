@@ -310,9 +310,11 @@ static void test_vram_reads_after_mode_3(gbt_ctx *t)
 
     /* With the fetcher's last tile data address in $9000-$97FF, a read
      * without bit 12 gives the bus's last byte; the CGB-E then latches the
-     * byte it addressed, the CGB-D keeps the old one (memory.c:322-329). */
+     * byte it addressed, the CGB-D keeps the old one (memory.c:322-329).
+     * The AGB is with the E (docs/research/phase-16.md, M6). */
     {
-        static const gb_model models[] = {GB_MODEL_CGB_E, GB_MODEL_CGB_D};
+        static const gb_model models[] = {GB_MODEL_CGB_E, GB_MODEL_CGB_D,
+                                          GB_MODEL_AGB_A};
         unsigned m;
 
         for (m = 0; m < GBT_COUNT(models); m++) {
@@ -325,7 +327,7 @@ static void test_vram_reads_after_mode_3(gbt_ctx *t)
             p->hblank_dot = 200u;
             p->data_addr = 0x1123u;
             GBT_CHECK(t, rd(b, 0x8050u) == 0x44u);
-            GBT_CHECK(t, rd(b, 0x8050u) == (m == 0u ? 0x33u : 0x44u));
+            GBT_CHECK(t, rd(b, 0x8050u) == (m != 1u ? 0x33u : 0x44u));
             bench_free(b);
         }
     }

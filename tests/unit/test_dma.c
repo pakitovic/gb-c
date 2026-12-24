@@ -397,6 +397,30 @@ static void test_mgb_halt_holds_the_oam_bus(gbt_ctx *t)
     GBT_CHECK(t, held_line(GB_MODEL_SGB2, 2u, 0x30u, 0x56u) == 0u);
 }
 
+/* A CGB-E and the AGB halted during a transfer select from the word the
+ * transfer was writing, as with the CPU running, where every CGB before
+ * them selects nothing, as a DMG (display.c:621-629, `gb->model <
+ * GB_MODEL_CGB_E`; docs/research/phase-16.md, M6). Halted on byte 40, the
+ * word is entry 10's Y and X, 52 and 8, which every entry of line 36's
+ * scan reads: ten objects, some of them fetched already where held_line()
+ * counts those left. */
+static void test_halted_scan_by_model(gbt_ctx *t)
+{
+    static const struct {
+        gb_model model;
+        int selects;
+    } rows[] = {{GB_MODEL_CGB_E, 1},
+                {GB_MODEL_AGB_A, 1},
+                {GB_MODEL_CGB_D, 0},
+                {GB_MODEL_CGB_C, 0},
+                {GB_MODEL_DMG_B, 0}};
+    size_t i;
+
+    for (i = 0; i < GBT_COUNT(rows); i++)
+        GBT_CHECK(t, (held_line(rows[i].model, 40u, 52u, 8u) >= 10u)
+                         == rows[i].selects);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -410,6 +434,7 @@ int main(void)
         {"restart", test_restart},
         {"HALT freezes the DMA", test_halt_freezes_the_dma},
         {"an MGB's HALT holds the OAM bus", test_mgb_halt_holds_the_oam_bus},
+        {"halted scan by model", test_halted_scan_by_model},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

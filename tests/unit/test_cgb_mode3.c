@@ -34,7 +34,7 @@
 
 static const gb_model models[] = {
     GB_MODEL_CGB_E, GB_MODEL_DMG_B, GB_MODEL_CGB_C, GB_MODEL_CGB_D,
-    GB_MODEL_CGB_B, GB_MODEL_CGB_A, GB_MODEL_CGB_0};
+    GB_MODEL_CGB_B, GB_MODEL_CGB_A, GB_MODEL_CGB_0, GB_MODEL_AGB_A};
 
 /* Background palette 0 of a bench in CGB mode, one colour per index. */
 static const gb_pixel colours[4] = {0x7FFFu, 0x001Fu, 0x03E0u, 0x7C00u};
@@ -226,7 +226,7 @@ static void test_landings_on_cgb_c(gbt_ctx *t)
     unsigned m;
 
     GBT_CHECK(t, landing(2u, 1, BGP, 0x1Bu) == 3u);
-    for (m = 4u; m < GBT_COUNT(models); m++) /* the CGB-B, A and 0 */
+    for (m = 4u; m < 7u; m++) /* the CGB-B, A and 0 */
         GBT_CHECK(t, landing(m, 1, BGP, 0x1Bu) == 3u);
     GBT_CHECK(t, landing(2u, 0, LCDC, 0x99u) == 4u);
     GBT_CHECK(t, landing(2u, 0, SCX, 0x15u) == 4u);
@@ -260,7 +260,7 @@ static void test_landings_in_double_speed_on_cgb_c(gbt_ctx *t)
 
     GBT_CHECK(t, landing_at(3u, 0, 1, SCY, 0x2Bu) == 2u);
     GBT_CHECK(t, landing_at(2u, 0, 1, SCY, 0x2Bu) == 1u);
-    for (m = 4u; m < GBT_COUNT(models); m++) /* the CGB-B, A and 0 */
+    for (m = 4u; m < 7u; m++) /* the CGB-B, A and 0 */
         GBT_CHECK(t, landing_at(m, 0, 1, SCY, 0x2Bu) == 1u);
     GBT_CHECK(t, landing_at(2u, 0, 1, SCX, 0x15u) == 1u);
     GBT_CHECK(t, landing_at(2u, 0, 1, LCDC, 0x99u) == 1u);
@@ -498,8 +498,8 @@ static void test_batch_leaves_the_latches(gbt_ctx *t)
     GBT_CHECK(t, between != 0u);
 }
 
-/* A CGB-D and E's fetcher keeps the row it read the tile's index on for
- * the tile's two data reads (fetcher_y, display.c:945-948, 974, 1023:
+/* A CGB-D, E and AGB's fetcher keeps the row it read the tile's index
+ * on for the tile's two data reads (fetcher_y, display.c:945-948, 974, 1023:
  * `if (gb->model > GB_MODEL_CGB_C)`), where a DMG reads SCY again for
  * each. Rows 0 and 1 of every tile hold one plane each, so a tile that
  * takes its two bytes from different rows shows both planes, index 3,
@@ -507,10 +507,14 @@ static void test_batch_leaves_the_latches(gbt_ctx *t)
  * (Pan Docs, "Scrolling": models before the CGB-D read SCY again). */
 static void test_row_is_kept(gbt_ctx *t)
 {
-    unsigned m;
+    static const struct {
+        unsigned m; /* of `models` */
+        int kept;
+    } rows[] = {{0u, 1}, {1u, 0}, {2u, 0}, {3u, 1}, {7u, 1}};
+    size_t i;
 
-    for (m = 0; m < 3u; m++) {
-        unsigned dot, torn = 0u;
+    for (i = 0; i < GBT_COUNT(rows); i++) {
+        unsigned m = rows[i].m, dot, torn = 0u;
 
         for (dot = 120u; dot < 128u; dot++) {
             bench *b = bench_new(m, 0);
@@ -530,7 +534,7 @@ static void test_row_is_kept(gbt_ctx *t)
                 }
             bench_free(b);
         }
-        GBT_CHECK(t, m == 0u ? torn == 0u : torn != 0u);
+        GBT_CHECK(t, rows[i].kept ? torn == 0u : torn != 0u);
     }
 }
 
