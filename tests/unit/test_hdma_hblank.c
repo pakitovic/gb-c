@@ -334,7 +334,7 @@ static int lcd_off_starts_block(gb_model model, unsigned k)
     return on;
 }
 
-/* An AGB's LCD goes off 2 T-cycles into the write's M-cycle
+/* In single speed an AGB's LCD goes off 2 T-cycles into the write's M-cycle
  * (write_land.c, gb_land_write; docs/research/phase-16.md, "Step 8 as
  * built"), so STAT's mode is read 2 dots later than a CGB-E's, and the
  * block of test_lcd_off follows that mode at both of the line's edges.

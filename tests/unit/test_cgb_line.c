@@ -1156,16 +1156,17 @@ static unsigned dark_pixels_to_lcd_off(uint8_t value)
     return dark;
 }
 
-/* An AGB's LCD stays on for half an M-cycle after LCDC.7 is cleared: the
- * clear lands 2 T-cycles into the write's M-cycle, where a CGB's lands as
- * it starts (GB_CONFLICT_LCDC_CGB, sm83_cpu.c:271-281, and the second
- * step of _DOUBLE, :288-295), so an interrupt the PPU raises in those
- * T-cycles still reaches IF. Two dots in single speed and one in double
- * speed: a GBA's and a GBA SP's dumps of AntonioND's gbc-hw-tests,
- * vbl_mode1_lcdoff_dmg_mode and _gbc_mode, ask for at least 2 T-cycles
- * in single speed and at most 2 in double speed (TCAGBD, 8.2;
- * docs/research/phase-16.md, M9, "Step 8 as built"). SameBoy's AGB turns
- * the LCD off as its CGBs do. */
+/* An AGB's LCD stays on for half an M-cycle after LCDC.7 is cleared in
+ * single speed: the clear lands 2 T-cycles, 2 dots, into the write's
+ * M-cycle, where a CGB's lands as it starts (GB_CONFLICT_LCDC_CGB,
+ * sm83_cpu.c:271-281), so an interrupt the PPU raises in those T-cycles
+ * still reaches IF. A GBA's and a GBA SP's dumps of AntonioND's
+ * gbc-hw-tests, vbl_mode1_lcdoff_dmg_mode and _gbc_mode, ask for at least
+ * 2 T-cycles there (TCAGBD, 8.2; docs/research/phase-16.md, M9, "Step 8
+ * as built"). In double speed no dump asks for a delay, and the clear
+ * lands as a CGB's does, with the second step of
+ * GB_CONFLICT_LCDC_CGB_DOUBLE (:288-295). SameBoy's AGB turns the LCD off
+ * as its CGBs do in both. */
 static void test_agb_lcd_off_lands_late(gbt_ctx *t)
 {
     unsigned ds, k;
@@ -1181,7 +1182,7 @@ static void test_agb_lcd_off_lands_late(gbt_ctx *t)
             first_vblank_through_lcd_off(t, GB_MODEL_AGB_A, fast, value);
 
         GBT_CHECK(t, cgb != 99u && cgb >= 2u);
-        GBT_CHECK(t, agb == cgb - (fast ? 1u : 2u));
+        GBT_CHECK(t, agb == cgb - (fast ? 0u : 2u));
     }
     /* The other bits land where a CGB's do: with LCDC.0 cleared in the
      * same write, in compatibility mode, the background is blank for the
