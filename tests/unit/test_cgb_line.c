@@ -1103,27 +1103,57 @@ static void test_ly_as_it_changes(gbt_ctx *t)
  * that clears LCDC.7 starts too late to stop line 144's VBlank request;
  * 99 if every one stops it. The LCD is off when the cycle ends
  * either way. */
-static unsigned first_vblank_through_lcd_off(gbt_ctx *t, gb_model model, int ds)
+static unsigned first_vblank_through_lcd_off(gbt_ctx *t, gb_model model, int ds,
+                                             uint8_t value)
 {
     unsigned k, first = 99u;
 
     for (k = 0u; k < 16u; k++) {
         bench *b = bench_new_flag(model, 0x80u);
+        uint64_t tick;
 
         wr(b, LCDC, 0x91u);
         b->gb->cgb.double_speed = (uint8_t)ds;
         run_to(b, 143u, 300u);
         wr(b, IF, 0x00u);
         run_to(b, k < 8u ? 143u : 144u, (448u + k) % 456u);
-        gb_cpu_cycle_write(&b->gb->cpu, LCDC, 0x11u);
+        gb_bus_sync(b->gb);
+        tick = b->gb->ppu_tick;
+        gb_cpu_cycle_write(&b->gb->cpu, LCDC, value);
         gb_bus_sync(b->gb);
         if ((rd(b, IF) & 1u) != 0u && first == 99u)
             first = k;
-        GBT_CHECK(t, rd(b, LCDC) == 0x11u);
+        /* the M-cycle is 4 T-cycles long all the same */
+        GBT_CHECK(t, b->gb->ppu_tick - tick == 4u * GB_TICKS_PER_T(b->gb));
+        GBT_CHECK(t, rd(b, LCDC) == value);
         GBT_CHECK(t, rd(b, LY) == 0u && mode(b) == 0u);
         bench_free(b);
     }
     return first;
+}
+
+/* An AGB in compatibility mode draws line 10 dark and turns the LCD off
+ * with `value` in the middle of it: the dark pixels the line got. */
+static unsigned dark_pixels_to_lcd_off(uint8_t value)
+{
+    bench *b = bench_new_flag(GB_MODEL_AGB_A, 0x00u);
+    const gb_pixel *row = &b->screen[10u * GB_SCREEN_WIDTH];
+    unsigned addr, x, dark = 0u;
+
+    for (addr = 0x8000u; addr < 0x9800u; addr++)
+        wr(b, (uint16_t)addr, 0xFFu);
+    wr(b, 0xFF47u, 0xFCu); /* BGP: colour 3 dark, colour 0 white */
+    wr(b, LCDC, 0x91u);
+    run_to(b, 144u, 5u);
+    run_to(b, 144u, 5u); /* a frame that is shown */
+    memset(b->screen, 0, sizeof b->screen);
+    run_to(b, 10u, 150u);
+    gb_cpu_cycle_write(&b->gb->cpu, LCDC, value);
+    gb_bus_sync(b->gb);
+    for (x = 0u; x < GB_SCREEN_WIDTH; x++)
+        dark += row[x] == row[0] ? 1u : 0u;
+    bench_free(b);
+    return dark;
 }
 
 /* An AGB's LCD stays on for half an M-cycle after LCDC.7 is cleared: the
@@ -1140,13 +1170,24 @@ static void test_agb_lcd_off_lands_late(gbt_ctx *t)
 {
     unsigned ds, k;
 
-    for (ds = 0u; ds < 2u; ds++) {
-        unsigned cgb = first_vblank_through_lcd_off(t, GB_MODEL_CGB_E, (int)ds);
-        unsigned agb = first_vblank_through_lcd_off(t, GB_MODEL_AGB_A, (int)ds);
+    /* $01 changes bit 4 too, whose landing takes a T-cycle of its own
+     * (write_land.c): the clear still lands 2 T-cycles in. */
+    for (ds = 0u; ds < 4u; ds++) {
+        uint8_t value = ds < 2u ? 0x11u : 0x01u;
+        int fast = (int)(ds & 1u);
+        unsigned cgb =
+            first_vblank_through_lcd_off(t, GB_MODEL_CGB_E, fast, value);
+        unsigned agb =
+            first_vblank_through_lcd_off(t, GB_MODEL_AGB_A, fast, value);
 
         GBT_CHECK(t, cgb != 99u && cgb >= 2u);
-        GBT_CHECK(t, agb == cgb - (ds ? 1u : 2u));
+        GBT_CHECK(t, agb == cgb - (fast ? 1u : 2u));
     }
+    /* The other bits land where a CGB's do: with LCDC.0 cleared in the
+     * same write, in compatibility mode, the background is blank for the
+     * 2 dots the LCD stays on. */
+    GBT_CHECK(t, dark_pixels_to_lcd_off(0x11u)
+                     == dark_pixels_to_lcd_off(0x10u) + 2u);
     /* Only the clear: the write that turns the LCD on starts the PPU on
      * the same dot as a CGB-E's. */
     for (ds = 0u; ds < 2u; ds++) {

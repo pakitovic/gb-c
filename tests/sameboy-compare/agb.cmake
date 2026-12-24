@@ -197,10 +197,13 @@ endforeach()
 # Step 8, the LCD turned off (M9, "Step 8 as built"): gb-c's AGB keeps the
 # LCD on for 2 T-cycles after LCDC.7 is cleared, as a GBA's dumps ask, and
 # SameBoy's turns it off at once. hdma-lcd-off sweeps the write over a
-# line, so the two part on the first write that falls in mode 0 within
-# those T-cycles of the HBlank transfer's start: gb-c's PPU reaches it and
-# copies a block, and HDMA5 reads $01 where SameBoy's reads $02. Each is
-# held to that entry, with nothing differing before it.
+# line, and turning the LCD off outside mode 0 starts a block, so the two
+# part where the late clear finds another mode. The first such write is
+# one that lands in mode 0 on SameBoy and in the next line's mode 2 on
+# gb-c, which copies a block: HDMA5 reads $01 where SameBoy's reads $02.
+# Each is held to that entry, with nothing differing before it. A
+# comparison stops there, so test_hdma_hblank holds the other edge, the
+# end of mode 3.
 foreach(entry IN ITEMS hdma-lcd-off:1158730 hdma-lcd-off-ds:1180836)
   string(REPLACE ":" ";" entry "${entry}")
   list(GET entry 0 rom)

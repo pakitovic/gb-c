@@ -310,6 +310,61 @@ static void test_lcd_off(gbt_ctx *t)
     bench_free(b);
 }
 
+/* Whether the write cycle that turns the LCD off, started k dots after
+ * line 30's mode 3 was first read, starts a block of an armed transfer:
+ * the cycle alone, whatever the HBlank before it started. */
+static int lcd_off_starts_block(gb_model model, unsigned k)
+{
+    bench *b;
+    int on;
+
+    bench_model = model;
+    b = bench_new();
+    bench_model = GB_MODEL_CGB_E;
+    run_to(b, 30u, 3u);
+    arm(b, 0x000u, 0x000u, 0x83u);
+    gb_bus_sync(b->gb);
+    while (k-- != 0u)
+        gb_ppu_advance(b->gb, GB_TICKS_PER_CLOCK);
+    b->gb->dma.hdma.on = 0u;
+    gb_cpu_cycle_write(&b->gb->cpu, 0xFF40u, 0x11u);
+    gb_bus_sync(b->gb);
+    on = b->gb->dma.hdma.on != 0u;
+    bench_free(b);
+    return on;
+}
+
+/* An AGB's LCD goes off 2 T-cycles into the write's M-cycle
+ * (write_land.c, gb_land_write; docs/research/phase-16.md, "Step 8 as
+ * built"), so STAT's mode is read 2 dots later than a CGB-E's, and the
+ * block of test_lcd_off follows that mode at both of the line's edges.
+ * As mode 3 ends, the last two writes that start a block on the CGB-E
+ * start none on the AGB, whose clear lands in mode 0 before the HBlank's
+ * own block; as mode 2 starts, the last two that start none on the CGB-E
+ * start one on the AGB. SameBoy's AGB has the CGB-E's side of both. */
+static void test_agb_lcd_off_late(gbt_ctx *t)
+{
+    unsigned k, m0 = 0u, m2 = 0u;
+
+    for (k = 1u; k < 456u && m2 == 0u; k++) {
+        int on = lcd_off_starts_block(GB_MODEL_CGB_E, k);
+
+        if (m0 == 0u && !on)
+            m0 = k; /* the first clear that lands in mode 0 */
+        else if (m0 != 0u && on)
+            m2 = k; /* the first that lands in the next line's mode 2 */
+    }
+    GBT_CHECK(t, m0 > 2u && m2 > m0 + 2u);
+    for (k = 1u; k <= 2u; k++) {
+        GBT_CHECK(t, lcd_off_starts_block(GB_MODEL_CGB_E, m0 - k));
+        GBT_CHECK(t, !lcd_off_starts_block(GB_MODEL_AGB_A, m0 - k));
+        GBT_CHECK(t, !lcd_off_starts_block(GB_MODEL_CGB_E, m2 - k));
+        GBT_CHECK(t, lcd_off_starts_block(GB_MODEL_AGB_A, m2 - k));
+    }
+    GBT_CHECK(t, lcd_off_starts_block(GB_MODEL_AGB_A, m0 - 3u));
+    GBT_CHECK(t, !lcd_off_starts_block(GB_MODEL_AGB_A, m2 - 3u));
+}
+
 /* Halts the CPU on `line` as STAT reads `mode`, with the timer's
  * interrupt enabled and IME clear, so a request wakes it with no
  * dispatch. In mode 0 the HBlank's block, if it has not run, runs at
@@ -692,6 +747,7 @@ int main(void)
         {"VBlank copies no block", test_no_block_in_vblank},
         {"HDMA5 armed in mode 0 starts a block", test_armed_in_mode_0},
         {"the LCD turned off starts a block", test_lcd_off},
+        {"an AGB's LCD turned off late", test_agb_lcd_off_late},
         {"a halted CPU copies no block until it wakes", test_halt},
         {"a dispatch reads what HALT last saw", test_dispatch_after_halt},
         {"a stopped CPU copies no block until it wakes", test_stop},

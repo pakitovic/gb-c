@@ -251,14 +251,14 @@ static unsigned land(gb_core_t *gb, uint16_t addr, uint8_t value)
 }
 
 /* An AGB's LCD stays on for half an M-cycle after LCDC.7 is cleared
- * (docs/research/phase-16.md, M9, "Step 8 as built"): the rest of the
- * value lands where a CGB's does and the clear 2 T-cycles into the
- * M-cycle, 2 dots in single speed and 1 in double speed, so what the PPU
- * raises in them still reaches IF. TCAGBD, 8.2, has the LCD "on for 1 more
- * cycle"; a GBA's and a GBA SP's dumps of AntonioND's gbc-hw-tests,
- * vbl_mode1_lcdoff_dmg_mode and _gbc_mode, ask for 2 T-cycles or more in
- * single speed and 2 or fewer in double speed. SameBoy's AGB has the
- * CGB's landing. */
+ * (docs/research/phase-16.md, M9, "Step 8 as built"): the clear lands 2
+ * T-cycles into the M-cycle, 2 dots in single speed and 1 in double
+ * speed, so what the PPU raises in them still reaches IF. The rest of
+ * the value is left where a CGB's lands, which no dump measures. TCAGBD,
+ * 8.2, has the LCD "on for 1 more cycle"; a GBA's and a GBA SP's dumps of
+ * AntonioND's gbc-hw-tests, vbl_mode1_lcdoff_dmg_mode and _gbc_mode, ask
+ * for 2 T-cycles or more in single speed and 2 or fewer in double speed.
+ * SameBoy's AGB has the CGB's landing. */
 #define AGB_LCD_OFF_AT 2u
 
 unsigned gb_land_write(gb_core_t *gb, uint16_t addr, uint8_t value)

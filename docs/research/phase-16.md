@@ -926,7 +926,7 @@ which matters to the comparisons with local games (step 10).
 
 | Mechanism | Where |
 |---|---|
-| The clear of `LCDC.7` lands 2 T-cycles into the write's M-cycle; the rest of the value lands where a CGB's does | `gb_land_write()`, `write_land.c` |
+| The clear of `LCDC.7` lands 2 T-cycles into the write's M-cycle; the rest of the value is left where a CGB's lands, which no dump measures | `gb_land_write()`, `write_land.c` |
 
 **Result.** `vbl_mode1_lcdoff_dmg_mode` and `_gbc_mode` match the GBA's
 dumps to the byte, in both speeds, and leave `tests/roms/pending.cmake`,
@@ -995,25 +995,46 @@ it out, and the two ROMs stay `EXPECT fail`, held to SameBoy's trace.
 which a write cycle is too late to stop the VBlank request is 2 dots
 earlier on the AGB than on the CGB-E in single speed and 1 in double
 speed; the write that turns the LCD on starts the PPU on the same dot on
-both, and one that leaves bit 7 as it is lands once. It was red before the
-change, and kills the 8 mutants tried on the new code.
+both, and one that leaves bit 7 as it is lands once. A clear that changes
+bit 4 too lands as late, the M-cycle stays 4 T-cycles long, and `LCDC.0`
+cleared in the same write blanks the 2 dots left. It was red before the
+change, and kills the 12 mutants tried on the new code, the review's four
+among them.
 
 **What follows from it.** Whatever the PPU does in those 2 T-cycles
-happens: every interrupt request, not VBlank's alone, and the HBlank
-transfer's start. Phase 15's synthetic `hdma-lcd-off` and
-`hdma-lcd-off-ds`, which sweep the write over a line, part from SameBoy's
-AGB on the one write that falls in mode 0 within 2 T-cycles of that
-start: gb-c's PPU reaches it and copies a block, and `HDMA5` reads `$01`
-where SameBoy's reads `$02`. No dump shows this case. The two comparisons
-are held to that entry, with nothing differing before it
-(`tests/sameboy-compare/agb.cmake`); on the CGBs they find no divergence,
-as before. Of 15,146 tests in the release preset they were the only two
-to change.
+happens, and whatever reads the PPU as the LCD goes off reads it 2
+T-cycles later. Turning the LCD off outside mode 0 is an HBlank to an
+armed transfer (`gb_hdma_lcd_off()`; SameBoy, `display.c:569-571`), so the
+block follows the mode the late clear finds, at both edges of a line
+(**measured**, review of PR #341; `test_hdma_hblank`, "an AGB's LCD turned
+off late"):
+
+| The clear's write | CGB-E, and SameBoy's AGB | gb-c's AGB |
+|---|---|---|
+| The last two dots of mode 3 | lands in mode 3: a block | lands in mode 0, before the HBlank's own block: none |
+| The last two dots before mode 2 | lands in mode 0: none | lands in mode 2: a block |
+
+No dump shows either case. Phase 15's synthetic `hdma-lcd-off` and
+`hdma-lcd-off-ds` sweep the write over a line and part from SameBoy's AGB
+on the second row first, `HDMA5` reading `$01` where SameBoy's reads
+`$02`. A comparison stops at its first divergence, so the two are held to
+that entry, with nothing differing before it
+(`tests/sameboy-compare/agb.cmake`), and the unit test holds both rows. On
+the CGBs the comparisons find no divergence, as before. In the release
+preset they were the only two tests to change.
+
+**The other bits of the write.** In both ROMs every write that turns the
+LCD off goes from `$80` to `$00`, so the dumps do not say where the other
+bits land when bit 7 is cleared. gb-c lands them where a CGB's do
+(**inferred**: the smaller departure from SameBoy), and `test_cgb_line`
+holds it.
 
 **Differences from SameBoy, for the closing:** the late clear, on the AGB
 alone. As with `TAC`, gb-c follows a GBA's dump where SameBoy does not
-(Q1). A game that turns the LCD off within half an M-cycle of an interrupt
-of the PPU can part from SameBoy's AGB because of it (step 10).
+(Q1), and with it the two rows of the HBlank transfer above. A game that
+turns the LCD off within half an M-cycle of an interrupt of the PPU, or of
+an edge of mode 0 with a transfer armed, can part from SameBoy's AGB
+because of it (step 10).
 
 ## The gate (proposed)
 
