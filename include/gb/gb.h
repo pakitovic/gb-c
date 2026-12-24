@@ -169,7 +169,12 @@ typedef uint16_t gb_pixel;
  * The values the APU's mixer reads, reported through gb_callbacks.audio:
  * the four channel levels (0-15), NR50 ($FF24), NR51 ($FF25) and the mask of
  * enabled DACs (bit 0 CH1 to bit 3 CH4). Pan Docs, "Audio Details",
- * "Mixer"; docs/research/phase-8.md, D13. */
+ * "Mixer"; docs/research/phase-8.md, D13.
+ *
+ * An AGB sums the channels as numbers, with no DAC to turn off: its mask
+ * is always $0F, and the value of CH1, CH2 and CH4 holds in bits 4-7 the
+ * bias its mix adds, the channel's volume while it is active and 0 while
+ * it is not (docs/research/phase-16.md, M2). */
 typedef enum gb_audio_what {
     GB_AUDIO_CH1,
     GB_AUDIO_CH2,

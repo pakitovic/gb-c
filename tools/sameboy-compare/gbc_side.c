@@ -277,7 +277,15 @@ void gbsc_gbc_free(gbsc_gbc *g)
 
 void gbsc_gbc_set_audio(gbsc_gbc *g, gbsc_audio_log *log)
 {
+    unsigned what;
+
     g->audio = log;
+    /* The values the reset reported, before there was a log: an AGB's
+     * mask of DACs, which never changes. */
+    if (log != NULL)
+        for (what = 0; what < GB_AUDIO_WHAT_COUNT; what++)
+            gbsc_audio_log_push(log, gb_clock_count(g->gb), what,
+                                gb_mixer_value(g->gb, (gb_audio_what)what));
 }
 
 void gbsc_gbc_set_pcm(gbsc_gbc *g, gb_audio_t *a)
