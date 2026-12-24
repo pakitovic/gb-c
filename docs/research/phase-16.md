@@ -6,9 +6,10 @@ first. It describes what changes when a Game Boy or Game Boy Color
 cartridge runs on a Game Boy Advance, how SameBoy and the others model it,
 what the hardware dumps say, and the steps, gate and questions proposed.
 
-**Status: draft, for the maintainer's review.** The D-numbers are
-proposals. The Q-numbers are put to the maintainer one at a time, each
-with a recommended answer. No core code has been written.
+**Status: Q1 to Q5 were put to the maintainer one at a time on 2026-12-24
+and are decided** ("The questions, as decided"). D1 to D8 are proposals
+where a question did not settle them, and are confirmed when the step that
+needs them starts, as phase 15 did. No core code has been written.
 
 Metaphor: the AGB is not a new house, it is the CGB-E moved into a new
 building. The rooms are the same. What changes is the plumbing the
@@ -35,8 +36,8 @@ those, not checked).
    used, AntonioND's `gbc-hw-tests`, has dumps from a real GBA and a real
    GBA SP. They show behaviours SameBoy lacks, `TAC` writes and the LCD's
    turning off among them. One of them already has a mechanism that
-   reproduces the GBA's dumps almost to the byte (M8). Whether these enter
-   is the phase's main decision (Q1).
+   reproduces the GBA's dumps almost to the byte (M8). They enter under
+   three conditions (Q1).
 
 ## Sources (pinned)
 
@@ -69,7 +70,7 @@ Measured on `main` at `c12a326` with `tools/checks/line_budgets.py`.
 | Board detection | 240 | 250 | 10 | nothing |
 | APU | 2,263 | 2,500 | 237 | M3, and what M2 reports |
 | Audio output module | 411 | 600 | 189 | M2, the digital mix |
-| Timer | 296 | 500 | 204 | M8, if it enters |
+| Timer | 296 | 500 | 204 | M8 |
 | Write landing | 268 | 400 | 132 | M9, if it enters |
 | PPU | 2,908 | 4,000 | 1,092 | M7, M9 |
 | Bus | 844 | 1,000 | 156 | nothing |
@@ -346,7 +347,7 @@ one by one against SameBoy:
 | `apu.c:1019`, envelope postponed | D, E | **not** |
 | `apu.c:1220`, step back (H6) | D, E; others with an odd countdown | **as the others** |
 | `apu.c:1254`, `:1339`, phantom step and extra delay | D, E | **not** |
-| `apu.c:1845`, `NR43` tables (H3) | E | not (Q4) |
+| `apu.c:1845`, `NR43` tables (H3) | E | **not** (Q4) |
 | `cgb.c:132`, `RP` bit 4 | 0 on the E | **1** |
 | `dma.c:262`, the write goes on | E | the same as E |
 | `dma.c:255`, the byte becomes the CPU's | A, 0 | the same as A, 0 |
@@ -354,7 +355,7 @@ one by one against SameBoy:
 | `gb.c`, power-on RAM and handoff | by model | M1 |
 
 So two names are needed where there is one: "D or later", with the AGB,
-and "exactly D or E", without it. The four bold APU rows are the ones that
+and "exactly D or E", without it. The bold APU rows are the ones that
 would go wrong in silence, and one ROM, `channel_1_freq_change_timing-A`,
 covers only part of them: each needs a unit test of its own.
 
@@ -391,7 +392,8 @@ SameBoy and the dumps, as it did in phase 15.
 
 ### D1. Scope
 
-The AGB-A in GB and CGB mode: M1 to M7, and M8 and M9 as Q1 decides.
+The AGB-A in GB and CGB mode: M1 to M8, and M9 as far as Q1's conditions
+let it in.
 
 ### D2. One enumerator, `GB_MODEL_AGB_A = 14`
 
@@ -446,8 +448,8 @@ only where the timing is fine.
 | 4 | The APU's glitches (M3) | `channel_1_freq_change_timing-A`; a unit test for each bold row and for the wave RAM lock | those pass; every CGB verdict unchanged | Opus 5.6 |
 | 5 | The digital mix (M2) | unit tests of the four rules | `sameboy-compare audio` finds no difference on Blargg's `cgb_sound` singles run on the AGB | Opus 5.6 |
 | 6 | The DMA collision (M5) and the repeated frame (M7) | a unit test of each | those pass; no divergence on phase 15's synthetic DMA and LCD-off ROMs | Opus 5.6 |
-| 7 | `TAC` (M8), if Q1 says so | `tac_set_enabled` and `tac_set_everything` against the GBA's dumps | both match to the byte; the case left in `tac_set_disabled` settled | Opus 5.6 |
-| 8 | The LCD's edges (M9), if Q1 says so | `vbl_mode1_lcdoff_*`, `mode1_disablestat_end_*` | each passes by a mechanism, or stays red and analysed | Fable |
+| 7 | `TAC` (M8) | `tac_set_enabled` and `tac_set_everything` against the GBA's dumps | both match to the byte; the case left in `tac_set_disabled` settled | Opus 5.6 |
+| 8 | The LCD's edges (M9), under Q1's conditions | `vbl_mode1_lcdoff_*` | it passes by a mechanism, or stays red and analysed | Fable |
 | 9 | The player and the ROM reports' AGB rows (D7) | the headless hashes against `gb-romtest`'s; the curves' unit tests | those pass, and the maintainer's checklist | Opus 5.6 |
 | 10 | Local games and the closing | `sameboy-compare frames` and `audio` (Q5) | the dossier's review, the differences one at a time, the held-out run | Opus 5.6 |
 
@@ -456,7 +458,7 @@ runs the CGB's work, and the closing repeats phase 15's figure once.
 
 ## The gate (proposed)
 
-It goes to `docs/ROADMAP.md`, phase 16, once the questions are decided.
+`docs/ROADMAP.md`, phase 16, holds the gate that counts.
 
 - [ ] The predicates' refactor leaves every registered test, comparison
       and state digest unchanged (step 1).
@@ -473,8 +475,10 @@ It goes to `docs/ROADMAP.md`, phase 16, once the questions are decided.
       the `cgb_sound` singles.
 - [ ] `gbc-hw-tests` with GBA dumps: each ROM passes or is analysed, and
       what gb-c does differently from SameBoy is listed with its kind.
-- [ ] If Q1 accepts them: `tac_set_enabled` and `tac_set_everything` match
-      the GBA's dumps to the byte.
+- [ ] `tac_set_enabled` and `tac_set_everything` match the GBA's dumps to
+      the byte (Q1).
+- [ ] Shantae: no differing frame and no audio difference from SameBoy's
+      AGB; local, `skipped` in CI (Q5).
 - [ ] The state's round trip on the AGB, the same SHA-256 on every CI
       target; no earlier model's digest changes.
 - [ ] Every test registered before this phase keeps its verdict.
@@ -490,42 +494,42 @@ It goes to `docs/ROADMAP.md`, phase 16, once the questions are decided.
   not, and their failures have not been read.
 - wilbertpol's `boot_regs-A`.
 - The state's round trip on a ROM outside the gate.
-- One of the local games of Q5.
+- One of the two Zelda Oracle games, against SameBoy's AGB (Q5).
 
-## The questions
+## The questions, as decided
 
-One at a time, in this order.
+All five on 2026-12-24, by the maintainer, each the recommended answer.
 
-**Q1. Where the AGB's hardware dumps contradict SameBoy, does gb-c follow
-the hardware?** SameBoy is the default "when oracles disagree and nothing
-decides". Here a dump decides, and phase 15 followed the hardware in the
-same position (`LY` as it changes). The other side: it is one unit of each
-console, from 2015, and the chip revision of the GBA is not written
-anywhere. *Recommended: yes, under three conditions. The dump is from the
-GBA, or the GBA and SP agree; there is a mechanism; and a registered test
-turns red without it.* Then `TAC` (M8) and the LCD's turning off (M9)
-qualify, the end of mode 1 waits for its mechanism and for the maintainer,
-since only the SP has a dump, and the serial port (M10) stays out.
+**Q1. Where the AGB's hardware dumps contradict SameBoy, gb-c follows the
+hardware, under three conditions:** the dump is from the GBA, or the GBA
+and the SP agree; there is a mechanism; and a registered test turns red
+without it. SameBoy stays the default everywhere else. Phase 15 followed
+the hardware in the same position (`LY` as it changes). The weak side is
+known: it is one unit of each console, from 2015, and the GBA's chip
+revision is not written anywhere. Today `TAC` (M8) qualifies. Turning the
+LCD off (M9) has the dumps and still needs its mechanism confirmed. The
+end of mode 1 has only the SP's dump, and so has the serial port (M10):
+they stay out unless new evidence comes, noted as differences.
 
-**Q2. Are the AGB-0 and the Game Boy Player only names?** *Recommended:
-yes.* The AGB-0 is the AGB-A paired with its boot ROM; the Game Boy Player
-does not enter, since what changes in it is the bounce of the buttons.
+**Q2. One model, the AGB-A.** The AGB-0 is the AGB-A paired with its boot
+ROM by SHA-256. The Game Boy Player does not enter: what changes in it is
+the bounce of the buttons, which gb-c does not emulate.
 
-**Q3. A strict row for `src/core/model.c`?** *Recommended: 120 lines, and
-no other row moves.* The predicates and their comments take about 30 lines
-of `cgb.c` and its header today, which that unit gets back.
+**Q3. A strict row of 120 lines for `src/core/model.c`,** with its header,
+and no other row moves. The predicates and their comments take about 30
+lines of `cgb.c` and its header today, which that unit gets back. Step 1
+adds the row to `tools/checks/line_budgets.toml`.
 
-**Q4. The AGB's `NR43` glitch.** *Recommended: out.* The AGB then takes
-the CGB-D and E's mechanism without the tables of H3, a noted difference
-from SameBoy, until a registered test needs more. Following SameBoy would
-put borrowed tables behind `GB_HACKS` for something its author calls a
-rough approximation.
+**Q4. The AGB's `NR43` glitch stays out.** The AGB takes the CGB-D and E's
+mechanism without the tables of H3, a noted difference from SameBoy, until
+a registered test needs more. Following SameBoy would put borrowed tables
+behind `GB_HACKS` for something its author calls a rough approximation.
 
-**Q5. Which local games?** Some games change on an AGB: Pan Docs names
-Shantae, and the two Zelda Oracle games are known for a shop that opens
-only there (from memory, to be checked). *Recommended: one of them in the
-gate, compared with SameBoy's AGB on picture and audio, and another held
-out, from those the maintainer has.*
+**Q5. The local games.** Shantae is in the gate, on picture and audio
+against SameBoy's AGB: Pan Docs names it as a game that changes on a GBA.
+One of the two Zelda Oracle games is held out; that they open a shop only
+on a GBA is from memory and is checked before it is relied on. The
+maintainer provides both, and neither leaves the maintainer's machine.
 
 ## Evidence
 
@@ -618,3 +622,4 @@ gb-c code was changed.
 ## Decision log
 
 - 2026-12-24: the maintainer approves opening this dossier.
+- 2026-12-24: Q1 to Q5 decided, each with its recommended answer.
