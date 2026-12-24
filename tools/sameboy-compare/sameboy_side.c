@@ -1010,8 +1010,8 @@ static void lend_sgb_boot_rom(GB_gameboy_t *gb, GB_boot_rom_t type)
 
 int gbsc_sameboy_correction(gbsc_colour_of of, unsigned mode, uint32_t *out)
 {
-    static const GB_model_t models[] = {GB_MODEL_CGB_E, GB_MODEL_SGB,
-                                        GB_MODEL_DMG_B};
+    static const GB_model_t models[] = {GB_MODEL_CGB_E, GB_MODEL_AGB_A,
+                                        GB_MODEL_SGB, GB_MODEL_DMG_B};
     GB_gameboy_t *gb = calloc(1, sizeof *gb);
     uint32_t i;
 

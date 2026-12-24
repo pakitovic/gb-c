@@ -23,8 +23,8 @@
  *   palette        grey, dmg, mgb or gbl (SameBoy's GB_PALETTE_*)
  *   blending       0 or 1
  *   colour_correction  off, curves, balanced, accurate, boost, reduced or
- *                  low: SameBoy's modes (../loop/colour.h), for a CGB's
- *                  and an SGB's picture and a borrowed border
+ *                  low: SameBoy's modes (../loop/colour.h), for a CGB's,
+ *                  an AGB's and an SGB's picture and a borrowed border
  *   border         off, sgb or always, as SameBoy's border modes: with
  *                  sgb a Super Game Boy shows its 256x224 picture with
  *                  the border; with off, only the Game Boy's 160x144 in
@@ -45,8 +45,8 @@
  *                  menu shows its default for it until another is chosen
  *   audio_target, audio_cap   in sample frames at 48 kHz (D19)
  *   model          auto, dmg-0, dmg-b, dmg-c, mgb, sgb, sgb-pal, sgb2,
- *                  cgb-0 or cgb-a to cgb-e: the model the core is set up
- *                  as at the next reset or ROM (../loop/model.h;
+ *                  cgb-0, cgb-a to cgb-e or agb-a: the model the core is
+ *                  set up as at the next reset or ROM (../loop/model.h;
  *                  docs/research/phase-12.md, D23; phase-13.md, D23;
  *                  phase-15.md, D28). auto is the CGB-E for a game with
  *                  the CGB flag and auto_gb's model for any other. The
@@ -54,13 +54,13 @@
  *                  and the MGB again, and any other text is auto, which
  *                  the menu then shows
  *   auto_gb        the model of a game with no CGB flag when model is
- *                  auto: one of the seven that are not a CGB, dmg-b for
- *                  any other text
+ *                  auto: one of the seven that are neither a CGB nor the
+ *                  AGB, dmg-b for any other text
  *   boot_rom_dir, skip_boot_rom   the folder holding each model's boot
  *                  ROM (dmg0_boot.bin, dmg_boot.bin for the DMG-B and the
  *                  DMG-C, mgb_boot.bin, cgb_boot.bin for the CGB-A to the
- *                  CGB-D, cgbE_boot.bin), checked by its SHA-256; 1 runs
- *                  without it
+ *                  CGB-D, cgbE_boot.bin, cgb_agb_boot.bin), checked by its
+ *                  SHA-256; 1 runs without it
  *   saves_dir      where .sav files go; empty: beside the ROM (D22)
  *   recent.1 ...   the recent ROMs
  *

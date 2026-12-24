@@ -18,7 +18,9 @@
 # The headless-*@cgb-* tests of phase 15's step 19 and the state-*@cgb-*
 # ones of its closing are estimates, their native seconds scaled by those
 # of the DMG family's copies here, until the list is taken again.
+# So are phase 16's headless-*@agb-a: their copies on the CGB-E.
 headless-blargg-cgb-sound@cgb-e 1250
+headless-blargg-cgb-sound@agb-a 1250
 headless-blargg-dmg-sound 1130
 state-blargg-cpu-instrs 1059
 state-blargg-dmg-sound-headless 1027
@@ -43,12 +45,14 @@ state-blargg-halt-bug@sgb-pal 450
 test_ppu 438
 headless-dmg-acid2@sgb 437
 headless-cgb-acid2@cgb-e 434
+headless-cgb-acid2@agb-a 434
 headless-dmg-acid2@cgb-0 434
 headless-dmg-acid2@cgb-a 434
 headless-dmg-acid2@cgb-b 434
 headless-dmg-acid2@cgb-c 434
 headless-dmg-acid2@cgb-d 434
 headless-dmg-acid2@cgb-e 434
+headless-dmg-acid2@agb-a 434
 test_frontend_loop 421
 state-blargg-oam-bug 413
 blargg-cgb-sound 402
@@ -101,6 +105,7 @@ mooneye-emulator-only-mbc1-bits-ramg@dmg-c 135
 mooneye-emulator-only-mbc1-bits-ramg 134
 age-vram-read-cgbbce 130
 headless-blargg-interrupt-time@cgb-e 130
+headless-blargg-interrupt-time@agb-a 130
 state-dmg-acid2@dmg-c 127
 blargg-dmg-sound-09-wave-read-while-on 125
 dmg-acid2@dmg-0 125
@@ -132,6 +137,7 @@ nitro2k01-whichboot-sgb 111
 test_link 108
 nitro2k01-whichboot-sgb2 105
 headless-cgb-acid2-post-boot@cgb-e 100
+headless-cgb-acid2-post-boot@agb-a 100
 state-dmg-acid2@dmg-0-headless 99
 mooneye-acceptance-ppu-intr-2-mode0-timing-sprites@dmg-0 99
 nitro2k01-whichboot-dmg-0 98

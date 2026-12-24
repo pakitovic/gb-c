@@ -19,13 +19,13 @@
  * floating point, once), and the per-frame path is a table lookup.
  *
  * A Super Game Boy's picture comes from its library as RGB555 colours,
- * 256x224 with the border (include/gb/gb_sgb.h), and a CGB's from the core
- * as gb_pixel, 160x144. No palette of the player touches either: their
+ * 256x224 with the border (include/gb/gb_sgb.h), and a CGB's or an AGB's from
+ * the core as gb_pixel, 160x144. No palette of the player touches either: their
  * colours are the colour correction's (colour.h; docs/research/
- * phase-15.md, the addendum of D16). Blending mixes the two frames'
- * screen colours the same way, as SameBoy's shader does after its
- * conversion, from a table of the 256 x 256 pairs of a channel's levels.
- * A CGB's LCD that is off is the core's white, $7FFF, through the
+ * phase-15.md, the addendum of D16; phase-16.md, the addendum of D7). Blending
+ * mixes the two frames' screen colours the same way, as SameBoy's shader does
+ * after its conversion, from a table of the 256 x 256 pairs of a channel's
+ * levels. Their LCD that is off is the core's white, $7FFF, through the
  * correction as any colour (Core/display.c:227), and so is a pixel the
  * core never wrote, whose low 15 bits are the same.
  *
@@ -60,7 +60,7 @@ typedef enum gbf_palette_id {
 typedef struct gbf_picture {
     uint32_t colour[GBF_PICTURE_COLOURS];
     uint32_t blend[GBF_PICTURE_COLOURS][GBF_PICTURE_COLOURS];
-    gbf_colours colours;     /* of a CGB, an SGB and a border */
+    gbf_colours colours;     /* of a CGB, an AGB, an SGB, a border */
     uint8_t level[256][256]; /* two channels mixed */
     int blending;            /* nonzero: mix with the previous frame */
 } gbf_picture;
@@ -80,11 +80,12 @@ uint32_t gbf_palette_colour(gbf_palette_id palette, unsigned entry);
 void gbf_picture_render(const gbf_picture *p, const gb_pixel *current,
                         const gb_pixel *previous, uint32_t *out);
 
-/* The same of a CGB, whose pixels are 15-bit colours (gb.h, gb_pixel):
- * through the colour correction, mixed as above. White, as an LCD that is
- * off, when current is NULL. */
-void gbf_picture_render_cgb(const gbf_picture *p, const gb_pixel *current,
-                            const gb_pixel *previous, uint32_t *out);
+/* The same of a CGB or an AGB, model, whose pixels are 15-bit colours
+ * (gb.h, gb_pixel): through the colour correction of that model's LCD, mixed
+ * as above. White, as an LCD that is off, when current is NULL. */
+void gbf_picture_render_cgb(const gbf_picture *p, gb_model model,
+                            const gb_pixel *current, const gb_pixel *previous,
+                            uint32_t *out);
 
 /* An SGB's picture (GB_SGB_WIDTH x GB_SGB_HEIGHT RGB555 colours, the
  * library's) into out, mixed with previous as gbf_picture_render() mixes:
@@ -99,14 +100,13 @@ void gbf_picture_render_sgb(const gbf_picture *p, const uint16_t *current,
  * into out: border's colours as gbf_picture_render_sgb() gives them, and
  * in the middle (GB_SGB_LEFT, GB_SGB_TOP) the 160x144 picture as
  * gbf_picture_render() gives it, palette and blending, or
- * gbf_picture_render_cgb() with cgb nonzero. Nothing of the
+ * gbf_picture_render_cgb() when model is a CGB or the AGB. Nothing of the
  * border covers the middle, as SameBoy draws only the tiles around it
  * (Core/display.c:277-281); a NULL current leaves the middle to the
  * colour of an LCD that is off. */
 void gbf_picture_render_borrowed(const gbf_picture *p, const uint16_t *border,
-                                 const gb_pixel *current,
-                                 const gb_pixel *previous, int cgb,
-                                 uint32_t *out);
+                                 gb_model model, const gb_pixel *current,
+                                 const gb_pixel *previous, uint32_t *out);
 
 #ifdef __cplusplus
 }

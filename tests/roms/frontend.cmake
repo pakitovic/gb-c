@@ -76,9 +76,10 @@ gb_headless_test(headless-blargg-oam-bug PHASE 9
 # digests there are tried on the real files, which are never stored.
 # Skipped where a boot ROM could not be fetched. Phase 13 adds the three
 # SGB models (docs/research/phase-13.md, D23) and phase 15 the six CGB
-# ones (docs/research/phase-15.md, the addendum of D16, P1).
+# ones (docs/research/phase-15.md, the addendum of D16, P1), phase 16 the
+# AGB-A (docs/research/phase-16.md, the addendum of D7).
 foreach(model IN ITEMS dmg-0 dmg-b dmg-c mgb sgb sgb-pal sgb2
-                       cgb-0 cgb-a cgb-b cgb-c cgb-d cgb-e)
+                       cgb-0 cgb-a cgb-b cgb-c cgb-d cgb-e agb-a)
   gb_rom_source_status(${GB_BOOT_ROM_${model}} gb_fm_dir gb_fm_status)
   get_property(gb_fm_file GLOBAL PROPERTY
     GB_ROM_SOURCE_FILE_${GB_BOOT_ROM_${model}})
@@ -92,6 +93,7 @@ set_property(TEST frontend-boot-rom@sgb frontend-boot-rom@sgb-pal
 set_property(TEST frontend-boot-rom@cgb-0 frontend-boot-rom@cgb-a
   frontend-boot-rom@cgb-b frontend-boot-rom@cgb-c frontend-boot-rom@cgb-d
   frontend-boot-rom@cgb-e PROPERTY LABELS "phase15;frontend")
+set_property(TEST frontend-boot-rom@agb-a PROPERTY LABELS "phase16;frontend")
 
 # gb-headless --model: the frontend's loop sets the core up as each new
 # model and runs dmg-acid2 from that model's boot ROM, 334 frames of boot
@@ -197,3 +199,36 @@ gb_headless_test(headless-blargg-interrupt-time@cgb-e PHASE 15
   MODEL cgb-e
   BUDGET_FRAMES 120
   LABELS gate model-cgb-e)
+
+# --- Phase 16: the AGB in the frontend (docs/research/phase-16.md, the
+# addendum of D7) -------------------------------------------------------------
+#
+# The same on the AGB-A: cgb-acid2 from its boot ROM and from the
+# post-boot state, dmg-acid2 in compatibility mode, Blargg's cgb_sound,
+# whose channels the loop hands to the digital mix (M2), and
+# interrupt_time in double speed.
+gb_headless_test(headless-cgb-acid2@agb-a PHASE 16
+  SOURCE game-boy-test-roms ROM cgb-acid2/cgb-acid2.gbc
+  MODEL agb-a BOOT_ROM agb-boot-rom
+  BUDGET_FRAMES 600
+  LABELS gate model-agb-a)
+gb_headless_test(headless-cgb-acid2-post-boot@agb-a PHASE 16
+  SOURCE game-boy-test-roms ROM cgb-acid2/cgb-acid2.gbc
+  MODEL agb-a
+  BUDGET_FRAMES 90
+  LABELS gate model-agb-a)
+gb_headless_test(headless-dmg-acid2@agb-a PHASE 16
+  SOURCE game-boy-test-roms ROM dmg-acid2/dmg-acid2.gb
+  MODEL agb-a BOOT_ROM agb-boot-rom
+  BUDGET_FRAMES 600
+  LABELS gate model-agb-a)
+gb_headless_test(headless-blargg-cgb-sound@agb-a PHASE 16
+  SOURCE game-boy-test-roms ROM "blargg/cgb_sound/cgb_sound.gb"
+  MODEL agb-a BOOT_ROM agb-boot-rom
+  BUDGET_FRAMES 2700
+  LABELS gate model-agb-a)
+gb_headless_test(headless-blargg-interrupt-time@agb-a PHASE 16
+  SOURCE game-boy-test-roms ROM blargg/interrupt_time/interrupt_time.gb
+  MODEL agb-a
+  BUDGET_FRAMES 120
+  LABELS gate model-agb-a)
