@@ -882,7 +882,9 @@ way, as a level, as a low pulse and as a high one, 72 builds of the rule.
 Only 1 to 2, through 0, as a low pulse, matches the three dumps; every
 other choice leaves at least 128 bytes more. So the case is well measured,
 but why the multiplexer behaves so in that change alone (2 to 1, 0 to 3 and
-3 to 0 change both bits too) stays unexplained.
+3 to 0 change both bits too) stays unexplained. The maintainer
+accepts the narrowed rule under Q1, with that gap written down (review of
+PR #340, S2).
 
 **The 4 bytes left in the trial build** are the third row of the table. The
 `TAC` write overflows `TIMA` through select 0, the input is high again, and
@@ -904,7 +906,8 @@ pass through select 0.
 
 **The tests.** `test_timer` has three cases, red before the change; of 13
 mutants of the new code they kill 12, and the last changes nothing (from
-select 0 the pass is the old select). The three ROMs leave
+select 0 the pass is the old select). The review added the change from
+3 to 2, which only a ROM guarded. The three ROMs leave
 `tests/roms/pending.cmake`.
 
 **The SP's five ROMs** (`tac_set_timer_disabled`, `tac_set_when_inc_*`)
@@ -1111,4 +1114,7 @@ gb-c code was changed.
   one of step 3 above).
 - 2026-12-24: step 7 built, with the maintainer's approval ("Step 7 as
   built"). The pass through select 0 is a low pulse only, and a tick in
-  cycle B is lost.
+  cycle B is lost. The
+  maintainer accepts that pulse, seen only from select 1 to 2, as a
+  mechanism under Q1 although why it is only there is not known: the
+  GBA's dumps show it and leave no other choice.
