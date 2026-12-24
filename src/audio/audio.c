@@ -58,6 +58,21 @@ static int64_t mul_q30(int64_t x, uint32_t factor)
     return x < 0 ? -(int64_t)m : (int64_t)m;
 }
 
+/* The same on an AGB, which sums numbers (SameBoy update_sample_internal(),
+ * Core/apu.c:196-237): a side NR51 does not connect takes the channel's
+ * silence, and CH3 is inverted, its silence 7. The bias is SameBoy's,
+ * which cites no source for it: it centres the wave (docs/research/
+ * phase-16.md, M2). */
+static int32_t digital_out(const gb_audio_t *a, unsigned ch, int routed)
+{
+    int wave = ch == GB_AUDIO_CH3 - GB_AUDIO_CH1;
+    int32_t level = wave ? a->level[ch] ^ 0xF : a->level[ch];
+
+    if (!routed)
+        return wave ? 15 - 2 * 7 : 15;
+    return 15 - (2 * level + a->bias[ch]);
+}
+
 /* What channel ch puts on one side (0 left, 1 right) before its DAC's
  * gain: 15 - 2 x level, routed by NR51 and scaled by NR50 (Pan Docs,
  * "Mixer"; SameBoy update_sample_internal()). A muted channel is taken
@@ -74,20 +89,24 @@ static int32_t channel_out(const gb_audio_t *a, unsigned ch, unsigned side)
     unsigned volume = (side == 0 ? a->nr50 >> 4 : a->nr50) & 7u;
     unsigned live = a->nr51 & ~(a->muted * 0x11u);
 
+    if (a->digital)
+        return a->muted & (1u << ch) ? 0
+                                     : digital_out(a, ch, (live & routed) != 0)
+                                           * (int32_t)(volume + 1u);
     if ((live & routed) == 0)
         return 0;
     return (15 - 2 * (int32_t)a->level[ch]) * (int32_t)(volume + 1u);
 }
 
 /* A DAC's gain as 0.16: SameBoy's smooth(x) = 3x^2 - 2x^3 of its charge
- * (render()). */
+ * (render()); 1 on an AGB, which has none. */
 static uint64_t dac_gain(const gb_audio_t *a, unsigned ch)
 {
     uint64_t full = (uint64_t)a->rate * CLOCK;
     uint64_t x = (a->dac[ch] << 16) / full;
     uint64_t x2 = (x * x) >> 16, x3 = (x2 * x) >> 16;
 
-    return 3u * x2 - 2u * x3;
+    return a->digital ? UINT64_C(1) << 16 : 3u * x2 - 2u * x3;
 }
 
 /* units within one output sample: the mix and the DACs' charge move on. */
@@ -107,8 +126,10 @@ static void accumulate(gb_audio_t *a, uint64_t units)
     }
 }
 
-/* A guard only: the mix stays within +-16,320 and the filter's output
- * within twice that, so no sample reaches it. */
+/* With DACs a guard only: the mix stays within +-16,320 and the filter's
+ * output within twice that, so no sample reaches it. An
+ * AGB's mix goes from -28,560 to 16,320, so a jump from near one end to
+ * near the other can reach it. */
 static int16_t clamp16(int64_t v)
 {
     if (v > INT16_MAX)
@@ -122,7 +143,7 @@ static int16_t clamp16(int64_t v)
  * gain at the sample's end (SameBoy reads the gain once per sample too,
  * render()), mixed, then filtered. While every DAC is off the DMG mixer is
  * disconnected: silence, with the capacitor held (SameBoy render(), PR
- * #790; Pan Docs' high_pass() with dacs_enabled false). */
+ * #790; Pan Docs' high_pass() with dacs_enabled false); an AGB's never is. */
 static void emit(gb_audio_t *a)
 {
     int16_t out[2] = {0, 0};
@@ -135,7 +156,7 @@ static void emit(gb_audio_t *a)
             sum += a->area[ch][side] * (int64_t)dac_gain(a, ch);
             a->area[ch][side] = 0;
         }
-        if (a->dacs == 0)
+        if (a->dacs == 0 && !a->digital)
             continue;
         in = sum * CH_STEP / (int64_t)(CLOCK << 16);
         if (a->highpass) {
@@ -198,6 +219,11 @@ int gb_audio_set_clock_rate(gb_audio_t *a, uint32_t clocks_per_second)
     return 0;
 }
 
+void gb_audio_set_model(gb_audio_t *a, gb_model model)
+{
+    a->digital = (uint8_t)(model == GB_MODEL_AGB_A);
+}
+
 void gb_audio_reset(gb_audio_t *a, uint64_t clock)
 {
     a->clock = clock;
@@ -206,6 +232,7 @@ void gb_audio_reset(gb_audio_t *a, uint64_t clock)
     memset(a->dac, 0, sizeof a->dac);
     memset(a->capacitor, 0, sizeof a->capacitor);
     memset(a->level, 0, sizeof a->level);
+    memset(a->bias, 0, sizeof a->bias);
     a->nr50 = 0;
     a->nr51 = 0;
     a->dacs = 0;
@@ -245,9 +272,10 @@ void gb_audio_change(gb_audio_t *a, uint64_t clock, gb_audio_what what,
     case GB_AUDIO_CH2:
     case GB_AUDIO_CH3:
     case GB_AUDIO_CH4:
-        /* The core sends 0-15 (gb.h); the mask keeps the mix in range
-         * whatever a caller sends. */
+        /* The core sends 0-15, an AGB's bias above it (gb.h); the mask keeps
+         * the mix in range whatever a caller sends. */
         a->level[what - GB_AUDIO_CH1] = (uint8_t)(value & 0x0Fu);
+        a->bias[what - GB_AUDIO_CH1] = (uint8_t)(value >> 4);
         break;
     case GB_AUDIO_NR50:
         a->nr50 = value;

@@ -364,6 +364,28 @@ static void capture_apu_state(GB_gameboy_t *gb, char *text, size_t size)
 
 /* --- Audio recording ---------------------------------------------------- */
 
+/* A channel as gb-c reports it. */
+static uint8_t channel_value(const GB_gameboy_t *gb, unsigned ch)
+{
+    unsigned bias = 0;
+
+    /* agb_bias_for_channel(), static in Core/apu.c:176-192: what gb-c
+     * reports above an AGB's level (gb.h, gb_audio_what). */
+    if (gb->model > GB_MODEL_CGB_E && gb->apu.is_active[ch]) {
+        if (ch == GB_NOISE)
+            bias = gb->apu.noise_channel.current_volume;
+        else if (ch != GB_WAVE)
+            bias = gb->apu.square_channels[ch].current_volume;
+    }
+    if (gb->model <= GB_MODEL_CGB_E)
+        return gb->apu.samples[ch];
+    /* An envelope step past either end leaves SameBoy's volume at 16 or 255
+     * (Core/apu.c:599-609); gb-c reports the 4 bits of it, so this does not
+     * see what SameBoy's mix makes of the rest (docs/research/phase-16.md,
+     * "Step 5 as built"). */
+    return (uint8_t)((bias & 0xFu) << 4 | (gb->apu.samples[ch] & 0xFu));
+}
+
 /* Each sample is labelled with its clock, 2 T-cycles a sample from
  * set_audio() (GB_set_sample_rate_by_clocks(4) counts 8 MiHz ticks), plus
  * the clocks the count skipped. SameBoy counts samples in timers_run(),
@@ -419,7 +441,7 @@ static void on_sample(GB_gameboy_t *gb, GB_sample_t *sample)
     if (s->audio == NULL)
         return;
     for (i = 0; i < 4u; i++) {
-        gbsc_audio_log_push(s->audio, clock, i, gb->apu.samples[i]);
+        gbsc_audio_log_push(s->audio, clock, i, channel_value(gb, i));
         if (GB_apu_is_DAC_enabled(gb, (GB_channel_t)i))
             dacs |= (uint8_t)(1u << i);
     }

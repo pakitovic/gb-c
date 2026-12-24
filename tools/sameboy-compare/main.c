@@ -1093,8 +1093,10 @@ static int run_pcm(const options *o, const uint8_t *boot, size_t boot_size,
          * core on, which reported its values at clock 0 (gb.h asks for
          * gb_audio_reset() before gb_reset()). With the boot ROM, which
          * audio always takes, every one of them is 0, as gb_audio_init()
-         * starts; from the post-boot state NR50, NR51 and CH1's DAC would
+         * starts, but an AGB's mask of DACs, which its mix does not read;
+         * from the post-boot state NR50, NR51 and CH1's DAC would
          * be lost (review of PR #114, S1; of PR #115, S1). */
+        gb_audio_set_model(&au, (gb_model)rt_model_core(o->model));
         gbsc_gbc_set_pcm(gc, &au);
     }
     for (f = 0; rc == 0 && f < o->frames; f++) {

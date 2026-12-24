@@ -1234,6 +1234,28 @@ static void test_an_sgb_is_paced_at_its_own_rate(gbt_ctx *t)
     }
 }
 
+/* The module mixes as the model does (gb_audio_set_model(); docs/research/
+ * phase-16.md, M2): an AGB's digital mix from the start, and the one with
+ * DACs once a load makes it a CGB-E. The other way waits for the menu to
+ * offer the AGB (gbf_loop_set_model()). */
+static void test_the_agb_mixes_digitally(gbt_ctx *t)
+{
+    fixture f;
+
+    if (!GBT_CHECK(t, fixture_new_model(&f, 0, GB_MODEL_AGB_A))) {
+        fixture_free(&f);
+        return;
+    }
+    (void)gbf_loop_frame(f.loop);
+    GBT_CHECK(t, f.loop->audio.digital != 0u);
+    GBT_CHECK(t, f.loop->reported[GB_AUDIO_DACS] == 0x0Fu);
+    GBT_CHECK(t, gbf_loop_set_model(f.loop, GB_MODEL_CGB_E) == 0);
+    GBT_CHECK(t, f.loop->audio.digital != 0u); /* until the load */
+    GBT_CHECK(t, gbf_loop_load(f.loop, f.rom, ROM_SIZE, NULL, 0) == GB_OK);
+    GBT_CHECK(t, f.loop->audio.digital == 0u);
+    fixture_free(&f);
+}
+
 /* The buttons go to the library's first controller and reach the game
  * on the lines the host drives (gb_icd_set_joyp()); and nothing of the
  * Game Boy sounds until the console shows it, the 210th frame (SameBoy
@@ -2275,6 +2297,7 @@ int main(void)
          test_an_sgb_holds_the_cpu_at_the_start},
         {"an SGB is paced at its own rate",
          test_an_sgb_is_paced_at_its_own_rate},
+        {"the AGB mixes digitally", test_the_agb_mixes_digitally},
         {"an SGB takes its buttons and hides its sound",
          test_an_sgb_takes_its_buttons_and_hides_its_sound},
         {"the CGB models are told apart", test_the_cgb_models_are_told_apart},

@@ -293,6 +293,7 @@ int gbf_loop_init(gbf_loop *l, void *core_memory, const gbf_host *host,
     if (gb_audio_init(&l->audio, GBF_AUDIO_RATE, on_sample, l) != 0
         || gb_audio_set_clock_rate(&l->audio, gb_clock_rate(l->model)) != 0)
         return -1;
+    gb_audio_set_model(&l->audio, l->model);
     gb_sgb_reset(&l->sgb);
     if (rewind_memory != NULL) {
         size_t snap = gbf_loop_snapshot_size(host->extra_size);
@@ -381,6 +382,7 @@ gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
         l->model = l->next_model;
         /* Every model's rate is one the module takes at 48 kHz. */
         (void)gb_audio_set_clock_rate(&l->audio, gb_clock_rate(l->model));
+        gb_audio_set_model(&l->audio, l->model);
     }
     (void)gb_load_boot_rom(l->gb, boot_rom, boot_size);
     l->rom = rom;

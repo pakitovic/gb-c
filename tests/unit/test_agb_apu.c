@@ -423,6 +423,140 @@ static void test_nr43(gbt_ctx *t)
     }
 }
 
+/* A DIV-APU event with every envelope's step armed. */
+static void envelope_step(bench *b)
+{
+    b->gb->apu.square[0].env.clock = 1u;
+    b->gb->apu.square[1].env.clock = 1u;
+    b->gb->apu.noise.env.clock = 1u;
+    gb_apu_div_event(b->gb);
+}
+
+static uint8_t mixer(const bench *b, gb_audio_what what)
+{
+    return gb_mixer_value(b->gb, what);
+}
+
+/* What the mixer sees (docs/research/phase-16.md, M2): on an AGB the value
+ * of CH1, CH2 and CH4 carries in its high nibble the channel's volume while
+ * it is active, SameBoy's bias (agb_bias_for_channel(), 176-192), from the
+ * trigger on, before the first duty step feeds a level (463-469), through
+ * each envelope step and until the channel stops. CH3 has none, and no
+ * CGB's value has. */
+static void test_mixer_bias(gbt_ctx *t)
+{
+    static const struct {
+        uint8_t nrx2, nrx4;
+        gb_audio_what what;
+    } ch[] = {{NR12, NR14, GB_AUDIO_CH1},
+              {NR22, NR24, GB_AUDIO_CH2},
+              {NR42, NR44, GB_AUDIO_CH4}};
+    bench *b;
+    unsigned i;
+
+    for (i = 0; i < GBT_COUNT(ch); i++) {
+        b = bench_new(GB_MODEL_AGB_A, 0u);
+        wr(b, ch[i].nrx2, 0x91u); /* volume 9, down, pace 1 */
+        GBT_CHECK(t, mixer(b, ch[i].what) == 0x00u);
+        wr(b, ch[i].nrx4, 0x80u);
+        GBT_CHECK(t, mixer(b, ch[i].what) == 0x90u);
+        /* The step comes with the level still 0, unfed or low. */
+        envelope_step(b);
+        GBT_CHECK(t, mixer(b, ch[i].what) == 0x80u);
+        wr(b, ch[i].nrx2, 0x00u);
+        GBT_CHECK(t, mixer(b, ch[i].what) == 0x00u);
+        bench_free(b);
+
+        b = bench_new(GB_MODEL_CGB_E, 0u);
+        wr(b, ch[i].nrx2, 0x91u);
+        wr(b, ch[i].nrx4, 0x80u);
+        GBT_CHECK(t, mixer(b, ch[i].what) == 0x00u);
+        bench_free(b);
+    }
+    b = playing_wave(GB_MODEL_AGB_A);
+    b->gb->apu.square[0].env.volume = 7u; /* no other channel's */
+    GBT_CHECK(t, mixer(b, GB_AUDIO_CH3) == 0x01u);
+    wr(b, NR52, 0x00u);
+    GBT_CHECK(t, mixer(b, GB_AUDIO_CH3) == 0x00u);
+    bench_free(b);
+}
+
+/* CH1 just after duty 0's one high step, its volume counter at `volume`. */
+static bench *high_pulse(gb_model model, uint8_t volume)
+{
+    bench *b = bench_new(model, 0u);
+
+    wr(b, NR12, 0xA0u);
+    wr(b, NR14, 0x87u);
+    b->gb->apu.square[0].env.volume = volume;
+    b->gb->apu.square[0].index = 6u;
+    b->gb->apu.square[0].countdown = 0u;
+    run(b, 1u);
+    return b;
+}
+
+/* The bias is the AGB's alone, beside a high level too, and it is a nibble
+ * as the level is: a step up from 15 leaves the core's counter at 16, as
+ * SameBoy's (tick_square_envelope(), 599-609), which is 0 in 4 bits. */
+static void test_mixer_values_are_nibbles(gbt_ctx *t)
+{
+    static const struct {
+        gb_model model;
+        uint8_t volume, value;
+    } cases[] = {{GB_MODEL_AGB_A, 10u, 0xAAu},
+                 {GB_MODEL_CGB_E, 10u, 0x0Au},
+                 {GB_MODEL_AGB_A, 16u, 0x00u},
+                 {GB_MODEL_AGB_A, 0xFFu, 0xFFu}};
+    unsigned i;
+
+    for (i = 0; i < GBT_COUNT(cases); i++) {
+        bench *b = high_pulse(cases[i].model, cases[i].volume);
+
+        GBT_CHECK(t, mixer(b, GB_AUDIO_CH1) == cases[i].value);
+        bench_free(b);
+    }
+}
+
+/* A level beside its bias, and the values a reset reports: the post-boot
+ * state has CH1 active at volume 0. */
+static void test_mixer_level_and_bias(gbt_ctx *t)
+{
+    bench *b = high_pulse(GB_MODEL_AGB_A, 10u);
+
+    GBT_CHECK(t, mixer(b, GB_AUDIO_CH1) == 0xAAu);
+    /* A load reports from the state it finds (gb.h). */
+    b->gb->apu.reported[GB_AUDIO_CH1] = 0u;
+    gb_apu_report_all(b->gb);
+    GBT_CHECK(t, mixer(b, GB_AUDIO_CH1) == 0xAAu);
+    wr(b, NR52, 0x00u);
+    GBT_CHECK(t, mixer(b, GB_AUDIO_CH1) == 0x00u);
+    bench_free(b);
+}
+
+/* An AGB has no DAC to turn off (GB_apu_is_DAC_enabled(), 148-155): the
+ * mask is always full, and a channel stopped by its DAC bits plays 0,
+ * where a CGB's holds its last level. */
+static void test_mixer_has_no_dacs(gbt_ctx *t)
+{
+    static const struct {
+        gb_model model;
+        uint8_t mask, level;
+    } cases[] = {{GB_MODEL_AGB_A, 0x0Fu, 0x0u}, {GB_MODEL_CGB_E, 0x00u, 0x1u}};
+    unsigned i;
+
+    for (i = 0; i < GBT_COUNT(cases); i++) {
+        bench *b = playing_wave(cases[i].model);
+
+        GBT_CHECK(t, mixer(b, GB_AUDIO_CH3) == 0x01u);
+        wr(b, NR30, 0x00u);
+        GBT_CHECK(t, mixer(b, GB_AUDIO_DACS) == cases[i].mask);
+        GBT_CHECK(t, mixer(b, GB_AUDIO_CH3) == cases[i].level);
+        wr(b, NR52, 0x00u);
+        GBT_CHECK(t, mixer(b, GB_AUDIO_DACS) == cases[i].mask);
+        bench_free(b);
+    }
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -434,6 +568,10 @@ int main(void)
         {"step_back_on_an_odd_count", test_step_back_on_an_odd_count},
         {"pulse_as_the_cgb_e", test_pulse_as_the_cgb_e},
         {"nr43", test_nr43},
+        {"mixer_bias", test_mixer_bias},
+        {"mixer_values_are_nibbles", test_mixer_values_are_nibbles},
+        {"mixer_level_and_bias", test_mixer_level_and_bias},
+        {"mixer_has_no_dacs", test_mixer_has_no_dacs},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

@@ -27,6 +27,12 @@
 # AGB answers with $FF. Blargg's two and SameSuite's three are written for
 # a CGB, so none passes on an AGB, SameBoy's or gb-c's; what is checked is
 # that both fail them alike, to where each SameSuite ROM ends.
+#
+# Step 5, the digital mix (M2): what the mixer sees, change by change, the
+# bias and the mask of DACs included, on Blargg's cgb_sound singles and on
+# the synthetic ROMs of the APU. apu-noise and apu-wave are left out, since
+# what they meet on an AGB stays different by decision: NR43's glitch (Q4)
+# and CH3 stopped by its length ("Step 4 as built").
 function(gb_sc_agb_test name pass)
   gb_sc_cgb_test(agb-a ${name} "${pass}" ${ARGN})
   set_property(TEST ${name}@agb-a PROPERTY
@@ -139,3 +145,31 @@ foreach(case "restart_during_delay;59023" "wave_ram_locked_write;36278"
     --rom "${gb_sc_roms_dir}/same-suite/apu/channel_3/channel_3_${rom}.gb"
     --max-instructions 1000000 ${gb_sc_agb_args})
 endforeach()
+
+foreach(entry IN ITEMS "01-registers|250" "02-len ctr|800" "03-trigger|1200"
+    "04-sweep|300" "05-sweep details|300" "06-overflow on trigger|250"
+    "07-len sweep period sync|250" "08-len ctr during power|350"
+    "09-wave read while on|250" "10-wave trigger while on|450"
+    "11-regs after power|250" "12-wave|250")
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 frames)
+  string(REGEX MATCH "^[0-9]+" number "${rom}")
+  gb_sc_agb_test(sameboy_audio_blargg_cgb_sound_${number}
+    "^no difference in ${frames} frames"
+    sameboy-compare audio --rom "${gb_sc_cgb_sound_dir}/${rom}.gb"
+    --frames ${frames} ${gb_sc_agb_args})
+endforeach()
+foreach(entry IN ITEMS apu-pulse:780 apu-pulse-ds:780 apu-pulse-rt:780
+    apu-mix:360 apu-mix-ds:360 apu-div:380 apu-div-ds:300)
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 frames)
+  gb_sc_agb_test(sameboy_audio_${rom} "^no difference in ${frames} frames"
+    sameboy-compare audio --synthetic ${rom} --frames ${frames}
+    ${gb_sc_agb_args})
+endforeach()
+gb_sc_agb_test(sameboy_audio_apu-stop "^no difference in 360 frames"
+  sameboy-compare audio --synthetic apu-stop --frames 360
+  --input 100000:a:press --input 200000:a:release
+  --input 400000:a:press --input 500000:a:release ${gb_sc_agb_args})

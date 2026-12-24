@@ -721,6 +721,85 @@ which has none, from the review.
 The three SameSuite ROMs are those step 3 left out of the AGB's list,
 since SameBoy's AGB fails them: gb-c's now fails them alike.
 
+### Step 5 as built
+
+The core reports what an AGB's mixer sees and the output module mixes it.
+
+| M2's rule | Where |
+|---|---|
+| 1. No DAC: nothing fades, the mixer never disconnects, and a channel stopped by its DAC bits is fed 0, not left at its last level | the mask of DACs is always `$0F` (`report_mix()`), and `update_sample()` in `apu.c`; `dac_gain()` and `emit()` in `audio.c` |
+| 2. A channel `NR51` connects to no side adds its silence | `digital_out()`, `audio.c` |
+| 3. CH3 inverted, its silence 7 | `digital_out()` |
+| 4. The bias | `report_channel()`, `apu.c`: the volume of an active CH1, CH2 or CH4, in the high nibble of the channel's value, both cut to 4 bits |
+
+**The bias travels with the level**, in one `gb_audio_what` value, and not
+as three values more: the two change at the same clocks, and no other
+model's reports, saved states or committed digests change size or value.
+A trigger or an envelope step before the first duty step feeds no level
+but moves the bias, as in SameBoy (`:463-469`).
+
+**`gb_audio_set_model()`** chooses the mix. The loop calls it beside
+`gb_audio_set_clock_rate()`, and so does `sameboy-compare audio --output`.
+
+**The bias still has no source but SameBoy**, which cites none. No test can
+hear it: what is checked is that gb-c does as SameBoy does.
+
+**Against SameBoy's AGB**, change by change (`sameboy-compare audio`, which
+now reads the bias and the mask from SameBoy too):
+
+| What | Result |
+|---|---|
+| Blargg's 12 `cgb_sound` singles | no difference; registered |
+| `apu-pulse`, `apu-mix`, `apu-div`, in both speeds, `apu-pulse-rt` and `apu-stop` | no difference, in the 4 bits of each level and bias; registered |
+| 200 random ROMs, all four channels without `NR43`, and CH3 without lengths, 50 seeds each a speed | no difference |
+| `apu-wave` | differs at change 37,058: CH3 stopped by its length ("Step 4 as built"). With SameBoy's two cases in a trial build, no difference in either speed |
+| `apu-noise` | differs just after a write to `NR43`: its glitch, left out (Q4) |
+| `apu-sweep-rt` | phase 15's known 2 clocks after a round trip through double speed, on the CGBs alike |
+
+**The mix itself**, once, with a throwaway build: SameBoy's output with its
+filter off, a sample every 2 clocks, against the module's at the same rate,
+on the ROMs above that show no difference. Each sample is the same number,
+but for these, the first four with the mixer's inputs equal on both sides:
+
+- a change reaches SameBoy's output up to 3 samples later: its synthesis;
+- until the first write of `NR50` or `NR51` after power-on SameBoy's output
+  is 0, where gb-c's holds the four silences;
+- while `NR52` is off SameBoy's output keeps the volume and the bias it had,
+  since it mixes a channel again only when that channel is fed;
+- CH1 stopped by its sweep falls silent about 127 samples (60 microseconds)
+  late: SameBoy counts that change's place back from the end of the run and
+  the unsigned result wraps around its buffer (`:653`, `:92`);
+- three stretches of 156 to 282 samples on `apu-pulse-ds` and
+  `apu-pulse-rt`, where CH2's volume leaves its 4 bits: an envelope step
+  past either end takes SameBoy's counter to 16 or 255 (`:599-609`), and
+  its mixer uses that number (review of PR #338, B1). gb-c's counter does
+  the same, but it reports the 4 bits, 0 and 15, the width of `NRx2`'s
+  volume and of `PCM12`'s levels. `sameboy-compare audio` cuts SameBoy's
+  values the same way, so it does not show this difference.
+
+The first four are of kind (a), how SameBoy builds its output. The last is
+SameBoy's bookkeeping too, a counter wider than the hardware's, but it does
+reach its output, for at most 0.14 ms, three times in 26 seconds; the
+closing decides it with the others.
+
+By reading only: with the high-pass filter on, a sample past 16 bits is
+clamped in `audio.c`, where SameBoy stores it in an `int16_t` (`:393-395`)
+and it wraps around. Kind (a).
+
+**The tests**: the four rules in `tests/unit/test_audio.c`, the core's
+reports in `test_agb_apu.c`, and the loop's choice of mix in
+`test_loop.c`. Each of 23 mutations of the new code turns one red.
+A value's two nibbles, and the CGB-E's lack of a bias beside a high level,
+were added after the review.
+
+**Not covered**: `rt_audio_mix()` in `gb-romtest`, which judges the
+`outaudio` tests, keeps the mix with DACs. None is registered on `agb-a`;
+one that is needs the digital mix there first.
+
+**Left for step 9**: the menu does not offer the AGB yet, so the loop's
+change from another model to the AGB has no test
+(`gbf_loop_set_model()` refuses it).
+
 ## The gate (proposed)
 
 `docs/ROADMAP.md`, phase 16, holds the gate that counts.
@@ -904,3 +983,5 @@ gb-c code was changed.
 - 2026-12-24: step 3 built ("Step 3 as built").
 - 2026-12-24: step 4 built, with the maintainer's approval ("Step 4 as
   built"). CH3's length stop stays out, as M3 and D5 have it.
+- 2026-12-24: step 5 built, with the maintainer's approval ("Step 5 as
+  built"). The bias is reported in the high nibble of a channel's value.

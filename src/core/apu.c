@@ -132,6 +132,12 @@ static int dac_on(const gb_apu *apu, unsigned ch)
     return (apu->regs[nrx2_of(ch)] & 0xF8u) != 0u;
 }
 
+/* The envelope of CH1, CH2 or CH4. */
+static gb_apu_envelope *envelope_of(gb_apu *apu, unsigned ch)
+{
+    return ch == CH4 ? &apu->noise.env : &apu->square[ch].env;
+}
+
 static void report(gb_core_t *gb, gb_audio_what what, uint8_t value,
                    unsigned offset)
 {
@@ -145,7 +151,27 @@ static void report(gb_core_t *gb, gb_audio_what what, uint8_t value,
                             value);
 }
 
-/* NR50, NR51 and the DACs as the registers now hold them. */
+/* What the mixer sees of channel ch: its level and, on an AGB, which mixes
+ * without DACs, the bias in the high nibble, the volume of an active CH1,
+ * CH2 or CH4 (agb_bias_for_channel(), 176-192; docs/research/phase-16.md,
+ * M2). Both are 4 bits wide (Pan Docs: NRx2 bits 4-7, PCM12), though a
+ * step past either end leaves the counter outside them, as SameBoy's
+ * (599-609), whose mixer then takes 16 or 255. */
+static void report_channel(gb_core_t *gb, unsigned ch, unsigned offset)
+{
+    gb_apu *apu = &gb->apu;
+    unsigned value = apu->samples[ch];
+
+    if (gb_is_agb(gb)) {
+        value &= 0xFu;
+        if (ch != CH3 && apu->active[ch])
+            value |= (envelope_of(apu, ch)->volume & 0xFu) << 4;
+    }
+    report(gb, (gb_audio_what)(GB_AUDIO_CH1 + ch), (uint8_t)value, offset);
+}
+
+/* NR50, NR51 and the DACs as the registers now hold them; an AGB, with no
+ * DAC to turn off, has all four on (GB_apu_is_DAC_enabled(), 150-155). */
 static void report_mix(gb_core_t *gb)
 {
     gb_apu *apu = &gb->apu;
@@ -153,7 +179,7 @@ static void report_mix(gb_core_t *gb)
     unsigned ch;
 
     for (ch = 0; ch < 4u; ch++)
-        if (dac_on(apu, ch))
+        if (gb_is_agb(gb) || dac_on(apu, ch))
             dacs = (uint8_t)(dacs | (1u << ch));
     report(gb, GB_AUDIO_NR50, apu->regs[NR50], 0u);
     report(gb, GB_AUDIO_NR51, apu->regs[NR51], 0u);
@@ -167,7 +193,7 @@ void gb_apu_report_all(gb_core_t *gb)
 
     memset(apu->reported, 0, sizeof apu->reported);
     for (ch = 0; ch < 4u; ch++)
-        report(gb, (gb_audio_what)(GB_AUDIO_CH1 + ch), apu->samples[ch], 0u);
+        report_channel(gb, ch, 0u);
     report_mix(gb);
 }
 
@@ -175,32 +201,35 @@ void gb_apu_report_all(gb_core_t *gb)
  * counts the APU cycles of the current run before the one that makes the
  * change (SameBoy's cycles_offset less 1), so the change is reported at
  * that cycle's first clock: a write, between runs, at the clock it lands.
- * A DAC that is off keeps its last level; a 0 over a 0 is no change. */
+ * A DAC that is off keeps its last level; a 0 over a 0 is no change. An
+ * AGB has neither case (196-203): no DAC, and a bias beside the level. */
 static void update_sample(gb_core_t *gb, unsigned ch, uint8_t value,
                           unsigned offset)
 {
     gb_apu *apu = &gb->apu;
 
-    if (value == 0u && apu->samples[ch] == 0u)
+    if (value == 0u && apu->samples[ch] == 0u && !gb_is_agb(gb))
         return;
-    if (dac_on(apu, ch))
+    if (gb_is_agb(gb) || dac_on(apu, ch))
         apu->samples[ch] = value;
-    report(gb, (gb_audio_what)(GB_AUDIO_CH1 + ch), apu->samples[ch], offset);
+    report_channel(gb, ch, offset);
 }
 
 /* update_square_sample(), 462-482: on a DMG the duty bit is the one
  * latched at the last duty step (PR #790, "DUWO/DOME"), on a CGB the one
  * NRx1's duty has now at the duty position (476-477), and the volume
  * applies at once. Before the first step after a trigger the channel
- * feeds nothing new. */
+ * feeds nothing new, though an AGB's bias follows its volume (463-469). */
 static void update_square_sample(gb_core_t *gb, unsigned ch, unsigned offset)
 {
     const gb_apu_square *sq = &gb->apu.square[ch];
     unsigned duty = (unsigned)gb->apu.regs[ch == 0u ? NR11 : NR21] >> 6;
     unsigned bit = gb_is_cgb(gb) ? duties[duty][sq->index] : sq->duty_output;
 
-    if (sq->suppressed)
+    if (sq->suppressed) {
+        report_channel(gb, ch, offset);
         return;
+    }
     update_sample(gb, ch, bit ? sq->env.volume : 0u, offset);
 }
 
@@ -213,12 +242,6 @@ static void update_wave_sample(gb_core_t *gb, unsigned offset)
     unsigned nibble = w->index & 1u ? w->buffer & 0xFu : w->buffer >> 4;
 
     update_sample(gb, CH3, (uint8_t)(nibble >> w->shift), offset);
-}
-
-/* The envelope of CH1, CH2 or CH4. */
-static gb_apu_envelope *envelope_of(gb_apu *apu, unsigned ch)
-{
-    return ch == CH4 ? &apu->noise.env : &apu->square[ch].env;
 }
 
 /* CH4 feeds its volume while the LFSR's bit 0 is 1 (Pan Docs, "Noise

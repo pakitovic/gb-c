@@ -22,6 +22,16 @@
  *     capacitor with a charge factor of 0.999958 per clock), held while
  *     every DAC is off, when the DMG disconnects the mixer (SameBoy, PR #790).
  *
+ * An AGB mixes digitally instead (gb_audio_set_model(); docs/research/
+ * phase-16.md, M2; Pan Docs, "Game Boy Advance audio"; SameBoy
+ * update_sample_internal(), Core/apu.c:196-237):
+ *
+ *   - it has no DACs, so nothing fades and the mixer never disconnects;
+ *   - a channel that is silent, or that NR51 connects to no side, still
+ *     adds its silence, a constant;
+ *   - CH3 is inverted, and its silence is 7 and not 0;
+ *   - CH1, CH2 and CH4 add their volume as a bias while they are active.
+ *
  * It follows the core's rules (AGENTS.md): C17, integer arithmetic, no
  * malloc, no clock, no global state. The caller allocates gb_audio_t, whose
  * members are private. Output does not depend on how the calls are split:
@@ -70,7 +80,9 @@ typedef struct gb_audio {
     uint8_t nr50;
     uint8_t nr51;
     uint8_t dacs;
-    uint8_t muted; /* channels the listener muted, bit 0 CH1 to bit 3 CH4 */
+    uint8_t bias[4]; /* AGB: each channel's bias, 0-15 */
+    uint8_t digital; /* nonzero: the AGB's mix */
+    uint8_t muted;   /* channels the listener muted, bit 0 CH1 to bit 3 CH4 */
 } gb_audio_t;
 
 /* Sets up a at rate samples per second, sending each sample to
@@ -89,6 +101,12 @@ int gb_audio_init(gb_audio_t *a, uint32_t rate, gb_audio_sample_fn sample,
  * Returns 0, or -1, changing nothing, for fewer than two clocks a sample
  * or more than GB_AUDIO_MAX_CLOCK_RATE. */
 int gb_audio_set_clock_rate(gb_audio_t *a, uint32_t clocks_per_second);
+
+/* The model whose mix the module makes from the last clock it reached: the
+ * AGB's digital one for GB_MODEL_AGB_A, the one with DACs for every other,
+ * as after gb_audio_init(). Call it where a model starts, beside
+ * gb_audio_set_clock_rate(); gb_audio_reset() keeps it. */
+void gb_audio_set_model(gb_audio_t *a, gb_model model);
 
 /* Back to the state before any change: every value 0 (as gb_reset() and
  * gb_load_rom() start them, include/gb/gb.h), DACs discharged, the
