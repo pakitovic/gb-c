@@ -481,17 +481,48 @@ static void test_mixer_bias(gbt_ctx *t)
     bench_free(b);
 }
 
+/* CH1 just after duty 0's one high step, its volume counter at `volume`. */
+static bench *high_pulse(gb_model model, uint8_t volume)
+{
+    bench *b = bench_new(model, 0u);
+
+    wr(b, NR12, 0xA0u);
+    wr(b, NR14, 0x87u);
+    b->gb->apu.square[0].env.volume = volume;
+    b->gb->apu.square[0].index = 6u;
+    b->gb->apu.square[0].countdown = 0u;
+    run(b, 1u);
+    return b;
+}
+
+/* The bias is the AGB's alone, beside a high level too, and it is a nibble
+ * as the level is: a step up from 15 leaves the core's counter at 16, as
+ * SameBoy's (tick_square_envelope(), 599-609), which is 0 in 4 bits. */
+static void test_mixer_values_are_nibbles(gbt_ctx *t)
+{
+    static const struct {
+        gb_model model;
+        uint8_t volume, value;
+    } cases[] = {{GB_MODEL_AGB_A, 10u, 0xAAu},
+                 {GB_MODEL_CGB_E, 10u, 0x0Au},
+                 {GB_MODEL_AGB_A, 16u, 0x00u},
+                 {GB_MODEL_AGB_A, 0xFFu, 0xFFu}};
+    unsigned i;
+
+    for (i = 0; i < GBT_COUNT(cases); i++) {
+        bench *b = high_pulse(cases[i].model, cases[i].volume);
+
+        GBT_CHECK(t, mixer(b, GB_AUDIO_CH1) == cases[i].value);
+        bench_free(b);
+    }
+}
+
 /* A level beside its bias, and the values a reset reports: the post-boot
  * state has CH1 active at volume 0. */
 static void test_mixer_level_and_bias(gbt_ctx *t)
 {
-    bench *b = bench_new(GB_MODEL_AGB_A, 0u);
+    bench *b = high_pulse(GB_MODEL_AGB_A, 10u);
 
-    wr(b, NR12, 0xA0u);
-    wr(b, NR14, 0x87u);
-    b->gb->apu.square[0].index = 6u;
-    b->gb->apu.square[0].countdown = 0u;
-    run(b, 1u); /* duty 0's one high step */
     GBT_CHECK(t, mixer(b, GB_AUDIO_CH1) == 0xAAu);
     /* A load reports from the state it finds (gb.h). */
     b->gb->apu.reported[GB_AUDIO_CH1] = 0u;
@@ -538,6 +569,7 @@ int main(void)
         {"pulse_as_the_cgb_e", test_pulse_as_the_cgb_e},
         {"nr43", test_nr43},
         {"mixer_bias", test_mixer_bias},
+        {"mixer_values_are_nibbles", test_mixer_values_are_nibbles},
         {"mixer_level_and_bias", test_mixer_level_and_bias},
         {"mixer_has_no_dacs", test_mixer_has_no_dacs},
     };

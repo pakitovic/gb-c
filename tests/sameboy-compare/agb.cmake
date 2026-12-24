@@ -160,8 +160,8 @@ foreach(entry IN ITEMS "01-registers|250" "02-len ctr|800" "03-trigger|1200"
     sameboy-compare audio --rom "${gb_sc_cgb_sound_dir}/${rom}.gb"
     --frames ${frames} ${gb_sc_agb_args})
 endforeach()
-foreach(entry IN ITEMS apu-pulse:780 apu-pulse-ds:780 apu-mix:360
-    apu-mix-ds:360 apu-div:380 apu-div-ds:300)
+foreach(entry IN ITEMS apu-pulse:780 apu-pulse-ds:780 apu-pulse-rt:780
+    apu-mix:360 apu-mix-ds:360 apu-div:380 apu-div-ds:300)
   string(REPLACE ":" ";" entry "${entry}")
   list(GET entry 0 rom)
   list(GET entry 1 frames)

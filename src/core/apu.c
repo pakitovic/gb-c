@@ -154,14 +154,19 @@ static void report(gb_core_t *gb, gb_audio_what what, uint8_t value,
 /* What the mixer sees of channel ch: its level and, on an AGB, which mixes
  * without DACs, the bias in the high nibble, the volume of an active CH1,
  * CH2 or CH4 (agb_bias_for_channel(), 176-192; docs/research/phase-16.md,
- * M2). */
+ * M2). Both are 4 bits wide (Pan Docs: NRx2 bits 4-7, PCM12), though a
+ * step past either end leaves the counter outside them, as SameBoy's
+ * (599-609), whose mixer then takes 16 or 255. */
 static void report_channel(gb_core_t *gb, unsigned ch, unsigned offset)
 {
     gb_apu *apu = &gb->apu;
     unsigned value = apu->samples[ch];
 
-    if (gb_is_agb(gb) && ch != CH3 && apu->active[ch])
-        value |= (unsigned)envelope_of(apu, ch)->volume << 4;
+    if (gb_is_agb(gb)) {
+        value &= 0xFu;
+        if (ch != CH3 && apu->active[ch])
+            value |= (envelope_of(apu, ch)->volume & 0xFu) << 4;
+    }
     report(gb, (gb_audio_what)(GB_AUDIO_CH1 + ch), (uint8_t)value, offset);
 }
 

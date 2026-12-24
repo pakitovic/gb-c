@@ -377,7 +377,13 @@ static uint8_t channel_value(const GB_gameboy_t *gb, unsigned ch)
         else if (ch != GB_WAVE)
             bias = gb->apu.square_channels[ch].current_volume;
     }
-    return (uint8_t)(bias << 4 | (unsigned)gb->apu.samples[ch]);
+    if (gb->model <= GB_MODEL_CGB_E)
+        return gb->apu.samples[ch];
+    /* An envelope step past either end leaves SameBoy's volume at 16 or 255
+     * (Core/apu.c:599-609); gb-c reports the 4 bits of it, so this does not
+     * see what SameBoy's mix makes of the rest (docs/research/phase-16.md,
+     * "Step 5 as built"). */
+    return (uint8_t)((bias & 0xFu) << 4 | (gb->apu.samples[ch] & 0xFu));
 }
 
 /* Each sample is labelled with its clock, 2 T-cycles a sample from
