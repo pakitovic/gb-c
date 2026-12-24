@@ -25,13 +25,12 @@
 # a GBA dump are gate tests. Some of the held-out ROMs may need what the
 # options below give others: a press, or BATTERY_BYTES.
 #
-# Pending (pending.cmake): the timer's TAC glitch (step 7) and the LCD's
-# turning off (step 8).
+# Pending (pending.cmake): the LCD's turning off (step 8).
 #
 # Known failures, EXPECT fail: green while their verdict is fail, red the
-# day they stop failing. The first four are held to their bytes here and the
-# others to SameBoy's trace (tests/sameboy-compare/agb.cmake), so a
-# different failure shows. The first three have a GBA's dump:
+# day they stop failing. The dma, speed_change and tac_set ones are held to
+# their bytes here and the others to SameBoy's trace
+# (tests/sameboy-compare/agb.cmake), so a different failure shows. The first three have a GBA's dump:
 #   - dma_valid_sources_dmg_mode, _gbc_mode and hdma_valid_sources: the
 #     cartridge's RAM answers an OAM DMA and an HDMA from $E000 up, which
 #     GBCTR leaves to the cartridge and a board that decodes A14 does not
@@ -43,10 +42,10 @@
 #     a speed switch's pause. gb-c and SameBoy read $F5 where the GBC and
 #     the SP both read $F6, on the CGB-E too: no difference of the AGB.
 #   - tac_set_timer_disabled and _2, tac_set_when_inc_16, _64, _256 and
-#     _1024: the SP's TAC glitch, narrower than the GBA's that step 7
-#     builds (M8). With the GBA's rule in a trial build, 20 bytes of the
-#     first and 12 of each tac_set_when_inc still differ. _2 passes both
-#     with and without it, so it is a gate test.
+#     _1024: the SP's TAC glitch, narrower than the GBA's, which gb-c has
+#     and SameBoy does not (M8, "Step 7 as built"). 20 bytes of the first
+#     and 12 of each tac_set_when_inc differ. _2 passes both with and
+#     without it, so it is a gate test.
 #   - mode1_disablestat_end: the end of mode 1's STAT source (M9); step 8
 #     reads it again.
 #   - sc_change_freq_gbc and sio_irq_delay: the serial port (M10, out).
@@ -929,3 +928,12 @@ set_tests_properties(gbc-hw-dma-hdma-valid-sources-gba
 set_tests_properties(gbc-hw-cpu-speed-change-timing-fine-gba-sp
   PROPERTIES PASS_REGULAR_EXPRESSION
   "battery: 2 of 8 bytes differ, first at .00001: .F5, expected .F6")
+set_tests_properties(gbc-hw-timers-tac-set-timer-disabled-gba-sp
+  PROPERTIES PASS_REGULAR_EXPRESSION
+  "battery: 20 of 260 bytes differ, first at .00028: .01, expected .00")
+set_tests_properties(gbc-hw-timers-tac-set-when-inc-16-gba-sp
+  gbc-hw-timers-tac-set-when-inc-64-gba-sp
+  gbc-hw-timers-tac-set-when-inc-256-gba-sp
+  gbc-hw-timers-tac-set-when-inc-1024-gba-sp
+  PROPERTIES PASS_REGULAR_EXPRESSION
+  "battery: 12 of 1028 bytes differ, first at .00028: .01, expected .00")

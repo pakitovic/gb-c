@@ -30,7 +30,7 @@ typedef struct bench {
     uint8_t rom[ROM_SIZE];
 } bench;
 
-static bench *bench_new(void)
+static bench *bench_new_model(gb_model model)
 {
     bench *b = calloc(1, sizeof *b);
 
@@ -38,11 +38,16 @@ static bench *bench_new(void)
         abort();
     b->memory = malloc(gb_core_size());
     if (b->memory == NULL
-        || gb_init(b->memory, gb_core_size(), GB_MODEL_DMG_B, &b->gb) != GB_OK
+        || gb_init(b->memory, gb_core_size(), model, &b->gb) != GB_OK
         || gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
         abort();
     gb_reset(b->gb);
     return b;
+}
+
+static bench *bench_new(void)
+{
+    return bench_new_model(GB_MODEL_DMG_B);
 }
 
 static void bench_free(bench *b)
@@ -308,6 +313,97 @@ static void test_overflow_by_a_write(gbt_ctx *t)
     bench_free(b);
 }
 
+/* --- An AGB's TAC write (docs/research/phase-16.md, M8, "Step 7 as built") */
+
+/* TIMA after TAC goes from `before` to `after` at `counter`, which the write
+ * itself finds; TIMA holds `tima` until then, and TMA is $42. */
+static bench *tac_write(gb_model model, uint8_t before, unsigned counter,
+                        uint8_t after, uint8_t tima)
+{
+    bench *b = bench_new_model(model);
+
+    wr(b, TMA, 0x42);
+    wr(b, TAC, before);
+    wr(b, DIV, 0); /* counter 4 */
+    idle(b, counter / 4u - 2u);
+    wr(b, TIMA, tima); /* at counter - 4 */
+    wr(b, TAC, after);
+    return b;
+}
+
+static uint8_t ticks(gb_model model, uint8_t before, unsigned counter,
+                     uint8_t after)
+{
+    bench *b = tac_write(model, before, counter, after, 0x00);
+    uint8_t tima = peek(b, TIMA);
+
+    bench_free(b);
+    return tima;
+}
+
+/* The new enable reaches the timer's input before the multiplexer leaves
+ * the old bit, so turning the timer on ticks TIMA when the old bit is 1
+ * and the new one 0 (AntonioND's gbc-hw-tests, timers/tac_set_enabled and
+ * tac_set_disabled, a GBA's dumps). No other model does. */
+static void test_agb_tac_enable_ticks(gbt_ctx *t)
+{
+    /* At 8, bit 3 is 1 and bits 5, 7 and 9 are 0. */
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x01, 8, 0x04) == 1u);
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x01, 8, 0x06) == 1u);
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x01, 8, 0x07) == 1u);
+    GBT_CHECK(t, ticks(GB_MODEL_CGB_E, 0x01, 8, 0x04) == 0u);
+    GBT_CHECK(t, ticks(GB_MODEL_DMG_B, 0x01, 8, 0x04) == 0u);
+    /* The old bit is 0, the bit stays selected, or the timer stays off. */
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x00, 8, 0x07) == 0u);
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x00, 8, 0x05) == 0u);
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x01, 8, 0x05) == 0u);
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x01, 8, 0x00) == 0u);
+    /* A timer that is on ticks once, as on every model. */
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x05, 8, 0x04) == 1u);
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x05, 8, 0x00) == 1u);
+}
+
+/* From select 1 to 2 the multiplexer passes through select 0, bit 9: that
+ * pulse drops a high input, but never raises a low one (timers/
+ * tac_set_everything, the same GBA). */
+static void test_agb_tac_passes_through_select_0(gbt_ctx *t)
+{
+    /* At 40, bits 3 and 5 are 1 and bit 9 is 0. */
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x01, 40, 0x06) == 1u);
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x05, 40, 0x06) == 1u);
+    GBT_CHECK(t, ticks(GB_MODEL_CGB_E, 0x05, 40, 0x06) == 0u);
+    /* Turned off in the same write, only the disable ticks. */
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x05, 40, 0x02) == 1u);
+    /* Not from 2 to 1, nor from 1 to 1 or 2 to 2. */
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x02, 40, 0x05) == 0u);
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x01, 40, 0x05) == 0u);
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x02, 40, 0x06) == 0u);
+    /* Bit 9 is 1 too at 552: the input never drops. */
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x01, 552, 0x06) == 0u);
+    /* Only bit 9 is 1 at 516: the input never rises. */
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x01, 516, 0x06) == 0u);
+    /* From 1 to 3 there is no pass: bits 3 and 7 are 1 at 136. */
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x01, 136, 0x07) == 0u);
+}
+
+/* The write at 60 overflows TIMA through select 0, and bit 5 falls in the
+ * same M-cycle, as the reload loads TIMA: the load holds and the tick is
+ * lost (timers/tac_set_disabled, the same GBA). With no overflow the two
+ * ticks count. */
+static void test_agb_tick_in_cycle_b_is_lost(gbt_ctx *t)
+{
+    bench *a = tac_write(GB_MODEL_AGB_A, 0x01, 60, 0x06, 0xFF);
+    bench *b = tac_write(GB_MODEL_AGB_A, 0x01, 60, 0x06, 0x10);
+
+    GBT_CHECK(t, peek(a, TIMA) == 0x42u);
+    GBT_CHECK(t, timer_requested(a));
+    idle(a, 16); /* the next fall of bit 5 counts again */
+    GBT_CHECK(t, peek(a, TIMA) == 0x43u);
+    GBT_CHECK(t, peek(b, TIMA) == 0x12u);
+    bench_free(a);
+    bench_free(b);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -325,6 +421,10 @@ int main(void)
         {"TIMA write in cycle A cancels the reload",
          test_tima_write_in_cycle_a_cancels_the_reload},
         {"overflow by a write", test_overflow_by_a_write},
+        {"AGB: turning the timer on ticks it", test_agb_tac_enable_ticks},
+        {"AGB: select 1 to 2 passes through 0",
+         test_agb_tac_passes_through_select_0},
+        {"AGB: a tick in cycle B is lost", test_agb_tick_in_cycle_b_is_lost},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }
