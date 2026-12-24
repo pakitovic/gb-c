@@ -140,14 +140,11 @@ static bench *bench_new_ram(gb_model model, int enabled)
     return b;
 }
 
-/* A transfer from $E000 and up holds the external bus, where it selects
- * the cartridge's RAM at its address without bit 14, $FE00 being $BE00:
- * with the RAM enabled a CPU's read of ROM or of cartridge RAM returns the
- * byte at src - 1 there, on the GBC, the GBA and the GBA SP (gbc-hw-tests,
- * dma_valid_sources_*), where SameBoy reads $FF. OAM still gets $FF
- * (Gambatte's oamdma_srcE000_readFE00, on a cgb04c with that RAM enabled),
- * and a CPU's write is lost and leaves it so on every model. Disabled,
- * nothing answers, and a read is $FF. */
+/* A transfer from $E000 and up holds the external bus with an address that
+ * the cartridge's board, decoding A14, does not answer: with its RAM
+ * enabled as without, a CPU's read there is $FF, its write is lost and OAM
+ * gets $FF (SameBoy, memory.c:1838-1907; Gambatte's
+ * oamdma_srcE000_readFE00, on a cgb04c with that RAM enabled). */
 static void test_cartridge_ram_conflicts(gbt_ctx *t)
 {
     static const gb_model models[] = {
@@ -160,16 +157,16 @@ static void test_cartridge_ram_conflicts(gbt_ctx *t)
     for (m = 0; m < GBT_COUNT(models); m++) {
         for (p = 0; p < GBT_COUNT(pages); p++) {
             bench *b = bench_new_ram(models[m], 1);
-            unsigned key = (pages[p] - 0x40u) ^ 0x96u, wrong = 0u;
+            unsigned wrong = 0u;
 
             start(b, pages[p]);
             idle(b, 1u);
-            GBT_CHECK(t, rd(b, 0x4050u) == (0x00u ^ key)); /* W+2 */
-            GBT_CHECK(t, rd(b, 0xA050u) == (0x01u ^ key)); /* W+3 */
+            GBT_CHECK(t, rd(b, 0x4050u) == 0xFFu);
+            GBT_CHECK(t, rd(b, 0xA050u) == 0xFFu);
             GBT_CHECK(t, rd(b, 0x8050u) == (0x50u ^ 0x5Au));
             wr(b, 0xA000u, 0x0Fu); /* lost, and so is the next */
             wr(b, 0x0000u, 0x00u);
-            GBT_CHECK(t, rd(b, 0x4050u) == (0x05u ^ key)); /* W+7 */
+            GBT_CHECK(t, rd(b, 0x4050u) == 0xFFu);
             idle(b, 161u);
             gb_bus_sync(b->gb);
             for (i = 0; i < 0xA0u; i++)

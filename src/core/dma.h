@@ -62,8 +62,7 @@ void gb_dma_write(gb_core_t *gb, uint8_t value);
 int gb_dma_active(const gb_core_t *gb);
 /* What a CPU access to addr meets on the DMA's bus (dma.c): FREE, it goes
  * to addr; TAKEN, to *to, the address the DMA has just read; WRAM, a CGB's
- * access goes to WRAM at *to; OPEN, a CGB's write goes nowhere and its read
- * to *to, if cartridge RAM answers there. */
+ * access goes to WRAM at *to; OPEN, a CGB's access goes nowhere. */
 typedef enum gb_dma_clash {
     GB_DMA_FREE,
     GB_DMA_TAKEN,

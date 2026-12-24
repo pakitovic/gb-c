@@ -12,8 +12,7 @@
 # one, and the Game Boy Advance SP's (real_gba_sp*.sav) otherwise, which
 # the name says at its end. 28 of the 31 ROMs with both have the same bytes
 # in them. The author records neither console's chip revision. The CGB's
-# and the DMG's dumps are not used in this phase (D6), but for three of the
-# GBC's, at the end of this file.
+# and the DMG's dumps are not used in this phase (D6).
 #
 # From the post-boot state. 400 frames: every ROM below but the held-out
 # ones, which have not run, has its RAM as it will stay by frame 200, but
@@ -30,10 +29,16 @@
 # turning off (step 8).
 #
 # Known failures, EXPECT fail: green while their verdict is fail, red the
-# day they stop failing. Every one is an SP dump with no GBA dump beside
-# it, which the maintainer's decision Q1 does not follow by itself. The
-# first is held to its bytes here and the others to SameBoy's trace
-# (tests/sameboy-compare/agb.cmake), so a different failure shows.
+# day they stop failing. The first four are held to their bytes here and the
+# others to SameBoy's trace (tests/sameboy-compare/agb.cmake), so a
+# different failure shows. The first three have a GBA's dump:
+#   - dma_valid_sources_dmg_mode, _gbc_mode and hdma_valid_sources: the
+#     cartridge's RAM answers an OAM DMA and an HDMA from $E000 up, which
+#     GBCTR leaves to the cartridge and a board that decodes A14 does not
+#     do. gb-c and SameBoy read $FF and the open bus there (phase-16.md,
+#     "Step 6 as built"; maintainer's decision, 2026-12-24).
+# The rest are SP dumps with no GBA dump beside them, which the
+# maintainer's decision Q1 does not follow by itself:
 #   - speed_change_timing_fine: 2 of 8 bytes, TIMA's one count more across
 #     a speed switch's pause. gb-c and SameBoy read $F5 where the GBC and
 #     the SP both read $F6, on the CGB-E too: no difference of the AGB.
@@ -850,6 +855,9 @@ set(gb_gbc_hw_timers_timer_reset_2 BATTERY_BYTES 644)
 
 set(gb_gbc_hw_known_fail
   cpu/speed_change_timing_fine
+  dma/dma_valid_sources_dmg_mode
+  dma/dma_valid_sources_gbc_mode
+  dma/hdma_valid_sources
   lcd/lcd_frame_timings/mode1/mode1_disablestat_end_dmg_mode
   lcd/lcd_frame_timings/mode1/mode1_disablestat_end_gbc_mode
   serial/sc_change_freq_gbc
@@ -869,19 +877,6 @@ while(rows)
     list(APPEND gb_gbc_hw_files "${dir}/${rom}" ${rom_sha256})
   endif()
   list(APPEND gb_gbc_hw_files "${dir}/${dump}" ${dump_sha256})
-endwhile()
-# The GBC's dumps of the DMA's sources (below), the GBA's byte by byte.
-set(gb_gbc_hw_gbc_dumps
-  dma/dma_valid_sources_dmg_mode dma_valid_sources_dmg.gbc
-    2d4814e3de209acbab112cb73fa7a2e709af2c6a4ae2497d1c23f2fb8f8d4a8c
-  dma/dma_valid_sources_gbc_mode dma_valid_sources_gbc.gbc
-    31804c169c351d7b4d34e90bea3a7ed7a0439918d42103bf3c9cd06a2b45a926
-  dma/hdma_valid_sources hdma_valid_sources.gbc
-    ac6436105e8f9192aa813e0071f3661a85a81774230b6c1a8a3a931feb1c8a86)
-set(rows ${gb_gbc_hw_gbc_dumps})
-while(rows)
-  list(POP_FRONT rows dir rom dump_sha256)
-  list(APPEND gb_gbc_hw_files "${dir}/real_gbc.sav" ${dump_sha256})
 endwhile()
 gb_rom_source(gbc-hw-tests
   URL https://raw.githubusercontent.com/AntonioND/gbc-hw-tests/631e60000c885154a8526df0b148847f9c34ce42
@@ -923,24 +918,14 @@ while(rows)
     LABELS ${role} model-agb-a)
 endwhile()
 
-# An OAM DMA and an HDMA from $E000 up select the cartridge's RAM on the
-# CGBs too (docs/research/phase-16.md, "Step 6 as built"; maintainer's
-# decision, 2026-12-24): the CPU's reads during the first and the bytes the
-# second copies, where SameBoy gives $FF. The dump is of the author's GBC,
-# a CGB-D by his TCAGBD.
-set(rows ${gb_gbc_hw_gbc_dumps})
-while(rows)
-  list(POP_FRONT rows dir rom dump_sha256)
-  string(REGEX REPLACE "[/_]" "-" name "${dir}")
-  gb_rom_test(gbc-hw-${name}-gbc PHASE 16
-    SOURCE gbc-hw-tests MODEL cgb-d
-    ROM ${dir}/${rom}
-    DETECTOR battery-ram STOP frame BUDGET_FRAMES 400
-    BATTERY ${dir}/real_gbc.sav
-    LABELS gate model-cgb-d)
-endwhile()
-
-# speed_change_timing_fine's failure, pinned to its bytes.
+# The failures pinned to their bytes.
+set_tests_properties(gbc-hw-dma-dma-valid-sources-dmg-mode-gba
+  gbc-hw-dma-dma-valid-sources-gbc-mode-gba
+  PROPERTIES PASS_REGULAR_EXPRESSION
+  "battery: 32 of 260 bytes differ, first at .00080: .FF, expected .A0")
+set_tests_properties(gbc-hw-dma-hdma-valid-sources-gba
+  PROPERTIES PASS_REGULAR_EXPRESSION
+  "battery: 64 of 148 bytes differ, first at .00050: .3E, expected .06")
 set_tests_properties(gbc-hw-cpu-speed-change-timing-fine-gba-sp
   PROPERTIES PASS_REGULAR_EXPRESSION
   "battery: 2 of 8 bytes differ, first at .00001: .F5, expected .F6")

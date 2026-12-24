@@ -1909,10 +1909,8 @@ A write taken below `$A000` first clears the byte the DMA has just
 copied to OAM and then lands; at `$A000` and up it is lost, where a DMG
 ANDs it into that byte (`gb_dma_cpu_write`; the CGB-E's branch,
 `:1857-1867`). A transfer from `$E000` and up copies `$FF` (`GB_dma_run`,
-`:1901-1907`; from phase 16 on a CPU's read taken then finds cartridge RAM,
-`phase-16.md`, "Step 6 as built"). This settles step 3's note for this
-step ("Left for step 9"): a fetch from ROM during a DMA from WRAM no longer
-meets it.
+`:1901-1907`). This settles step 3's note for this step ("Left for step
+9"): a fetch from ROM during a DMA from WRAM no longer meets it.
 
 **The PPU against the DMA.** Three rules of `display.c`:
 

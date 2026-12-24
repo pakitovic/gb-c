@@ -224,16 +224,14 @@ and what evidence checks it.
   SameBoy's CGB-E corrupts a byte; the AGB loses it, which is what gb-c
   does on every model (`docs/research/phase-15.md`, step 10). No change.
 - **OAM DMA and HDMA from `$E000` up** (added by step 3; not an AGB
-  matter, but found by its lists). On the GBC, the GBA and the SP the copy
-  reads the cartridge's RAM: `$E000`, `$FE00`, `$FEA0` and `$FFE0` give
-  what `$A000`, `$BE00`, `$BEA0` and `$BFE0` hold, the address without its
-  bit 14 (**measured**: `dma_valid_sources_*` and `hdma_valid_sources`,
-  which fill each range with a number of its own; **corrected by step 6**:
-  the first two do not read OAM, which gets `$FF`). The mechanism
-  (**inferred**): the DMA drives the cartridge's bus, whose RAM the console
-  selects for every address from `$A000` that is not work RAM. SameBoy
-  copies `$FF`, and gb-c fails the three ROMs. Step 6 does it, on the CGBs
-  and the AGB (maintainer's decision, 2026-12-24).
+  matter, but found by its lists). In the dumps of the GBC, the GBA and the
+  SP the cartridge's RAM answers there: `$E000`, `$FE00`, `$FEA0` and
+  `$FFE0` give what `$A000`, `$BE00`, `$BEA0` and `$BFE0` hold, the address
+  without its bit 14 (`dma_valid_sources_*`, `hdma_valid_sources`).
+  SameBoy has nothing there. The console puts the address on the
+  cartridge's bus and selects its RAM, so the answer is the cartridge's,
+  and gb-c's does not give one ("Step 6 as built"; maintainer's decision,
+  2026-12-24).
 - **HDMA from VRAM.** TCAGBD says the copy starts with two unknown bytes
   on a CGB and AGB and one on an AGS. The dumps agree (one byte apart).
   SameBoy fails this ROM on every model: not an AGB matter.
@@ -465,7 +463,7 @@ only where the timing is fine.
 | 3 | The battery RAM detector and the lists (D6): `gbc-hw-tests`, Mooneye, AGE, SameSuite, Gambatte's 17 pictures | the lists, red where a later step owes them | each ROM is registered on `agb-a`, passing or tied to its step | Opus 5.6 |
 | 4 | The APU's glitches (M3) | `channel_1_freq_change_timing-A`; a unit test for each bold row and for the wave RAM lock | those pass; every CGB verdict unchanged | Opus 5.6 |
 | 5 | The digital mix (M2) | unit tests of the four rules | `sameboy-compare audio` finds no difference on Blargg's `cgb_sound` singles run on the AGB | Opus 5.6 |
-| 6 | The DMA collision and the copies from `$E000` up, on the CGBs and the AGB (M5), and the repeated frame (M7) | a unit test of each; `dma_valid_sources_*` and `hdma_valid_sources` | those pass; no divergence on phase 15's synthetic DMA and LCD-off ROMs | Opus 5.6 |
+| 6 | The DMA collision and the copies from `$E000` up, on the CGBs and the AGB (M5), and the repeated frame (M7) | a unit test of each | those pass; `dma_valid_sources_*` and `hdma_valid_sources` analysed (step 6); no divergence on phase 15's synthetic DMA and LCD-off ROMs | Opus 5.6 |
 | 7 | `TAC` (M8) | `tac_set_enabled` and `tac_set_everything` against the GBA's dumps | both match to the byte; the case left in `tac_set_disabled` settled | Opus 5.6 |
 | 8 | The LCD's edges (M9), under Q1's conditions | `vbl_mode1_lcdoff_*` | it passes by a mechanism, or stays red and analysed | Fable |
 | 9 | The player and the ROM reports' AGB rows (D7) | the headless hashes against `gb-romtest`'s; the curves' unit tests | those pass, and the maintainer's checklist | Opus 5.6 |
@@ -806,73 +804,56 @@ change from another model to the AGB has no test
 | Mechanism | Where |
 |---|---|
 | A CPU write the OAM DMA takes at `$A000` or above becomes the byte in OAM on the AGB, as on the CGB-A and 0; the write below `$A000` goes on to `src - 1`, as on the CGB-E | `gb_dma_cpu_write()`, `dma.c` |
-| From `$E000` up, an HDMA copies the cartridge's RAM at the address without its bit 14, on the seven models of the CGB's family | `dma_bus_addr()`, `dma.c` |
-| A CPU's read of the external bus during an OAM DMA from `$E000` up finds that RAM; OAM itself gets `$FF`, as before | `gb_dma_conflict()`, `dma.c`; `cpu_read()`, `bus.c` |
 | The picture kept for 144 lines and 2,991 clocks | `gb_ppu_repeat_clocks()`, `ppu.c` |
 
-The DMA's files have 592 lines of their 600, so a later change there will
-need room; the CGB's saved state stays at its 300 and its bytes do not
+The DMA's files have 581 lines of their 600; the CGB's saved state stays at its 300 and its bytes do not
 change on any CGB.
 
-**What `dma_valid_sources_*` read, and what OAM gets.** M5 and the decision
-of 2026-12-24 say that an OAM DMA from `$E000` up *copies* the cartridge's
-RAM. That was a misreading of the two ROMs, which do not look at OAM: they
-read the CPU's side of the bus while the DMA runs, one address a column
-(`$0000`, `$4000`, `$8000`...). With the copy alone changed both still failed
-by the same 32 bytes, the reads of ROM and of cartridge RAM during a DMA from
-`$E0`, `$E8`, `$F0`, `$F8` and `$FC` to `$FF`: the consoles give the byte of
-cartridge RAM the DMA selects, and SameBoy `$FF`. OAM is measured by another
-test, Gambatte's `oamdma_srcE000_readFE00_dmg08_out2_cgb04c_out0`, run on a
-CGB-C with cartridge RAM enabled and 1 in `$A000`: `$FE00` reads `$FF` after
-the DMA, as SameBoy copies. Three measurements, then, and one rule that keeps
-them all:
+**From `$E000` up, nothing changes: gb-c stays with SameBoy.** The plan was
+to give the cartridge's RAM to an OAM DMA and an HDMA from there, as the
+dumps show. It was built, and two other ROMs contradict it:
 
-| What | Value | Measured on |
+| ROM | Cartridge RAM | What it shows from `$E000` up |
 |---|---|---|
-| A CPU's read of the external bus during an OAM DMA from `$E000` up | the cartridge RAM at `src - 1` without bit 14 | GBC, GBA, GBA SP (`dma_valid_sources_*`) |
-| The byte that OAM DMA leaves in OAM | `$FF` | CGB-C (Gambatte) |
-| The bytes an HDMA from `$E000` up copies | the cartridge RAM at the source without bit 14 | GBC, GBA, GBA SP (`hdma_valid_sources`) |
+| `dma_valid_sources_*` (GBC, GBA, SP) | MBC5, enabled | a CPU's read of the external bus during an OAM DMA finds that RAM; they do not read OAM |
+| `hdma_valid_sources` (GBC, GBA, SP) | MBC5, enabled | an HDMA copies that RAM |
+| Gambatte `oamdma_srcE000_readFE00_dmg08_out2_cgb04c_out0` (CGB-C) | MBC5, enabled | an OAM DMA copies `$FF` |
+| docboy `gdma_source_overflow_source_illegal` | MBC1, enabled | an HDMA that counts up to `$E000` copies `$FF` from the second byte on |
 
-The mechanism is **inferred**: the DMA's address goes out on the cartridge's
-bus and selects its RAM, but the byte for OAM is taken from the work RAM's
-bus, where nothing answers from `$E000` up. Gambatte's ROM ran on one
-cartridge and the author's on another, so "it depends on the cartridge", as
-SameBoy notes of an Everdrive, is not ruled out; the rule above needs no such
-exception.
+The mechanism that fits the four is the cartridge's own decoding. For an OAM
+DMA from `$A000` up the console puts the address on the external bus, bit 14
+included, and asserts the RAM's chip select; "the resulting behaviour depends
+on several factors, including the connected cartridge. Some flash carts are
+not prepared for this" (GBCTR, "OAM DMA address decoding"). A board that uses
+A14 with that signal, as Pan Docs describes the decoding of the RAM's area
+("MBCs"), does not answer `$E000`; one that ignores A14 answers it as
+`$A000`. SameBoy notes the same: "This is cart specific!"
+(`Core/memory.c:787`, `:1841`).
 
-**HDMA's source stays where it was written.** SameBoy moves one from `$E000`
-up to `$F000` up (`Core/memory.c:1708-1711`), a shortcut that changes
-nothing there, as it has no memory at either. The dumps give `$A000`'s bytes
-for `$E000`, not `$B000`'s, so the shortcut is gone.
-
-**With no RAM to answer** (none in the cartridge, or disabled) everything is
-as before, SameBoy's: a taken read is `$FF` and an HDMA reads the data bus.
-
-**A CPU's write taken during such a DMA is lost** on every model, as in
-SameBoy, with RAM enabled or not. No dump shows it.
+That the dumps come from a flash cart that ignores A14 is **inferred**: the
+author's TCAGBD (2.9) describes such carts answering the echo area. The
+consoles of docboy's ROM and the cartridges of the other two are not
+recorded. No header says which board a ROM ran on, and nothing in the core
+may tell them apart (anti-hack rule 3), so gb-c models the board that
+decodes A14, and the three ROMs are known failures pinned to their bytes
+(maintainer's decision, 2026-12-24).
 
 **The tests.**
 
 | What | How |
 |---|---|
 | The write by model, the one that goes on among them | `test_cgb_dma`, "write_collision_by_model", with the AGB: the test step 1 owed `gb_is_cgb_e_up()` |
-| The CPU's reads and writes and the byte in OAM, with RAM on and off, on the seven models | `test_cgb_dma` |
-| The HDMA from eight sources, on the seven models | `test_hdma` |
+| From `$E000` up with cartridge RAM enabled, no RAM in OAM, in the CPU's reads or in an HDMA, one that counts up from `$DFF0` among them, on the seven models | `test_cgb_dma`, `test_hdma` |
 | The last clock that repeats the picture, and that count through a saved state | `test_cgb_line` |
-| `dma_valid_sources_*` and `hdma_valid_sources` | on `agb-a`, off the pending list; and on `cgb-d` with the GBC's dumps, which are the GBA's byte by byte: the only rows of `gbc-hw-tests` on a CGB (D6) |
 | Phase 15's synthetic DMA, HDMA and LCD-off ROMs, 38, at both speeds | no difference from SameBoy's AGB (`tests/sameboy-compare/agb.cmake`); none has cartridge RAM |
 
-**The checks.** Each of the 17 mutants tried on the mechanisms above (the
-model of each branch, the address bits, `$FF` in OAM, the clocks of the
-repeated picture, their clamp in a loaded state) turns a unit test red.
+**The checks.** Each of the 13 mutants tried on the code above (the model of
+each branch, what answers from `$E000` up, the clocks of the repeated
+picture, their clamp in a loaded state) turns a unit test red.
 Random ROMs that write and read during OAM DMAs from below `$E000`, with and
 without cartridge RAM, find no divergence from SameBoy's AGB and CGB-E.
 
-**Differences from SameBoy, for the closing:** the bytes an HDMA from `$E000`
-up copies, and the CPU's reads of the external bus during an OAM DMA from
-there, on the CGBs and the AGB with cartridge RAM enabled. gb-c follows the
-consoles and SameBoy does not, so it is the kind of difference "Step 3 as
-built" names.
+**Differences from SameBoy, for the closing:** none is new.
 
 ## The gate (proposed)
 
@@ -1060,6 +1041,7 @@ gb-c code was changed.
 - 2026-12-24: step 5 built, with the maintainer's approval ("Step 5 as
   built"). The bias is reported in the high nibble of a channel's value.
 - 2026-12-24: step 6 built, with the maintainer's approval ("Step 6 as
-  built"). It follows the dumps, as decided, but for the byte an OAM DMA
-  from `$E000` up leaves in OAM, which stays `$FF`: the dumps do not read
-  it, and a ROM run on a CGB-C shows it (maintainer's decision).
+  built"). The plan for `$E000` up is dropped: whether the cartridge's RAM
+  answers there is the cartridge's, and gb-c stays with SameBoy
+  (maintainer's decision, after the review of the step, which replaces the
+  one of step 3 above).

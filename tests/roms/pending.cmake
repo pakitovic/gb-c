@@ -377,10 +377,6 @@
 #   - the TAC write's glitch, by the GBA's dumps (step 7, M8);
 #   - the LCD on for one cycle more after LCDC.7 is cleared (step 8, M9).
 #     If that step finds no mechanism, the two are EXPECT fail there.
-#
-# The sixth step (phase-16.md, "Step 6 as built") made three pass:
-# dma_valid_sources_* and hdma_valid_sources, the cartridge's RAM that an
-# OAM DMA and an HDMA from $E000 up select.
 set(GB_ROM_PENDING
   gbc-hw-timers-tac-set-disabled-gba
   gbc-hw-timers-tac-set-enabled-gba

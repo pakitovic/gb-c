@@ -557,8 +557,7 @@ static uint8_t cpu_read(gb_core_t *gb, uint16_t addr)
          * 555-561), a read at the edge rows corrupts by its address. */
         gb_oam_bug_edge_read(gb, addr);
     } else {
-        if (gb_dma_conflict(gb, addr, &addr) == GB_DMA_OPEN
-            && !gb_bus_answers(gb, addr))
+        if (gb_dma_conflict(gb, addr, &addr) == GB_DMA_OPEN)
             return 0xFFu; /* nothing driven */
         if (addr >= 0x8000u && addr < 0xA000u
             && !(gb_ppu_locks(gb) & GB_LOCK_VRAM_READ))

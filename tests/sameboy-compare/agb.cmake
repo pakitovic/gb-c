@@ -35,10 +35,9 @@
 # and CH3 stopped by its length ("Step 4 as built").
 # Step 6, the DMA and the repeated frame (M5, M7): the CGB-E's synthetic
 # ROMs of steps 9, 10, 14 and 21 of phase 15 (cgb.cmake), at both speeds.
-# None has cartridge RAM, the one thing a transfer from $E000 up reads and
-# SameBoy does not (M5), so nothing may differ. dma-write shows the byte a
-# taken write leaves in OAM and the write that goes on below $A000, and
-# lcd-repeat-cgb the clocks the AGB keeps its picture for.
+# Nothing may differ. dma-write shows the byte a taken write leaves in OAM
+# and the write that goes on below $A000, and lcd-repeat-cgb the clocks the
+# AGB keeps its picture for.
 function(gb_sc_agb_test name pass)
   gb_sc_cgb_test(agb-a ${name} "${pass}" ${ARGN})
   set_property(TEST ${name}@agb-a PROPERTY
