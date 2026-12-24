@@ -13,20 +13,27 @@ trap 'rm -rf "$work"' EXIT
 # FAKE_ISSUES the open issues, FAKE_COMMENTS their comments, FAKE_NEWEST the
 # id of the newest push's run, and $work/notes-<job id> and
 # $work/log-<job id> a job's annotations and log, whose call fails where
-# there is no file. A path that contains FAKE_FAIL fails too. Writes go to
-# $work/log.
+# there is no file. A path that contains FAKE_FAIL fails too. Like the
+# runners' gh, it prints a log, which has terminal colours, only with
+# --allow-escape-sequences; with FAKE_OLD_GH it does not know that flag.
+# Writes go to $work/log.
 cat > "$work/gh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 [ "$1" = api ] || exit 2
 shift
-method=GET path= jq_filter=
+method=GET path= jq_filter= escapes=false
 while [ $# -gt 0 ]; do
     case "$1" in
     -X) method=$2; shift 2 ;;
     --jq) jq_filter=$2; shift 2 ;;
     -f) fields="${fields:-} $2"; shift 2 ;;
     --silent) shift ;;
+    --allow-escape-sequences)
+        [ -z "${FAKE_OLD_GH:-}" ] || { echo "unknown flag: $1" >&2; exit 1; }
+        escapes=true
+        shift
+        ;;
     *) path=$1; shift ;;
     esac
 done
@@ -62,6 +69,10 @@ case "$path" in
     ;;
 */actions/jobs/*/logs)
     id=$(sed -E 's|.*/jobs/([0-9]+)/.*|\1|' <<<"$path")
+    if [ "$escapes" = false ] && [ -z "${FAKE_OLD_GH:-}" ]; then
+        echo "the response contains terminal escape sequences" >&2
+        exit 1
+    fi
     cat "$FAKE_DIR/log-$id"
     exit 0
     ;;
@@ -204,6 +215,8 @@ check "red main opens the issue" push "$ok,$red,$self" '[]' \
     "POST repos/o/r/issues  title=CI: main is red"
 cut_opens="POST repos/o/r/issues  title=CI: main was cut by a time limit"
 check "a cut opens the issue that blocks nothing" \
+    push "$ok,$cut,$self" '[]' "$cut_opens"
+FAKE_OLD_GH=1 check "a cut is read with a gh that lacks the flag" \
     push "$ok,$cut,$self" '[]' "$cut_opens"
 check "a cut leaves the red issue" push "$ok,$cut" "$main_issue" "$cut_opens"
 ATTEMPT=2 check "a second cut comments on it" \

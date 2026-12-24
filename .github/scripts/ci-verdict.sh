@@ -100,6 +100,15 @@ END {
 }
 AWK
 
+# A job's log has terminal colours, which the gh of the runners refuses to
+# print without the flag (the nightly run 51525342644, 2026-12-24, whose
+# cut was read as red); an older gh does not know the flag.
+job_log() { # job id
+    local path=repos/$repo/actions/jobs/$1/logs
+    "$GH" api --allow-escape-sequences "$path" 2> /dev/null \
+        || "$GH" api "$path"
+}
+
 was_cut() { # job id
     local notes log why job_limit=0
     notes=$("$GH" api "repos/$repo/check-runs/$1/annotations?per_page=100" \
@@ -108,8 +117,7 @@ was_cut() { # job id
     ! grep -q '^Process completed with exit code' <<<"$notes" || return 1
     ! grep -q '^The job has exceeded' <<<"$notes" || job_limit=1
     log=$(mktemp)
-    if ! "$GH" api "repos/$repo/actions/jobs/$1/logs" > "$log" \
-        || [ ! -s "$log" ]; then
+    if ! job_log "$1" > "$log" || [ ! -s "$log" ]; then
         rm -f "$log"
         return 1
     fi
