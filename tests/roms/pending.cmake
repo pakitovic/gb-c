@@ -368,4 +368,23 @@
 # spsw-ch2-lc-delay-cgbBCE fails as SameBoy's E does, CH2's length a
 # M-cycle early after a switch to double speed: it is registered EXPECT
 # fail (cgb.cmake; maintainer's decision, 2026-12-21).
-set(GB_ROM_PENDING)
+#
+# Phase 15 closed with the list empty. Phase 16's third step registers the
+# AGB's lists (docs/research/phase-16.md, D8, "Step 3 as built"). Almost
+# all of them pass on what the AGB shares with the CGB-E; these wait for
+# the step of their mechanism, each failing on its battery RAM now:
+#
+#   - OAM DMA and HDMA from $E000 up, which read the cartridge's RAM (step
+#     6; maintainer's decision, 2026-12-24);
+#   - the TAC write's glitch, by the GBA's dumps (step 7, M8);
+#   - the LCD on for one cycle more after LCDC.7 is cleared (step 8, M9).
+#     If that step finds no mechanism, the two are EXPECT fail there.
+set(GB_ROM_PENDING
+  gbc-hw-dma-dma-valid-sources-dmg-mode-gba
+  gbc-hw-dma-dma-valid-sources-gbc-mode-gba
+  gbc-hw-dma-hdma-valid-sources-gba
+  gbc-hw-timers-tac-set-disabled-gba
+  gbc-hw-timers-tac-set-enabled-gba
+  gbc-hw-timers-tac-set-everything-gba
+  gbc-hw-lcd-lcd-frame-timings-mode1-vbl-mode1-lcdoff-dmg-mode-gba
+  gbc-hw-lcd-lcd-frame-timings-mode1-vbl-mode1-lcdoff-gbc-mode-gba)

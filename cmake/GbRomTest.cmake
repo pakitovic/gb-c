@@ -8,7 +8,7 @@
 #     [MODEL dmg-0|dmg-b|dmg-c|mgb|sgb|sgb-pal|sgb2|cgb-0|cgb-a|cgb-b|cgb-c
 #            |cgb-d|cgb-e|agb-a] [MODELS <model>...]
 #     DETECTOR serial|mooneye-registers|memory-byte|framebuffer|outaudio
-#              |gambatte-hex
+#              |gambatte-hex|battery-ram
 #     STOP serial|ld-b-b|ed|memory-result|frame
 #     BUDGET_FRAMES <n>
 #     [FRAMES_AFTER_STOP <n>]
@@ -16,7 +16,7 @@
 #             [FAIL <value>...] [SIGNATURE <addr> <byte>...]]
 #     [REFERENCE <png> [REFERENCE_SOURCE <source>]
 #      (PALETTE <RRGGBB> <RRGGBB> <RRGGBB> <RRGGBB> | COLOURS <replicate|gambatte>)]
-#     [SOUND 0|1] [HEX <digits>]
+#     [SOUND 0|1] [HEX <digits>] [BATTERY <dump> [BATTERY_BYTES <n>]]
 #     [INPUTS <when>:<button>:press|release...]
 #     [EXPECT pass|fail|timeout|hang|skipped]
 #     [EMPTY_CORE] [HASHES]
@@ -99,9 +99,9 @@
 # with SECOND_ before each: SECOND_SOURCE, SECOND_LOCAL, SECOND_SHA256,
 # SECOND_BOOT_ROM, SECOND_MODEL, SECOND_DETECTOR, SECOND_STOP,
 # SECOND_FRAMES_AFTER_STOP, SECOND_MEMORY, SECOND_REFERENCE,
-# SECOND_REFERENCE_SOURCE, SECOND_PALETTE, SECOND_SOUND, SECOND_HEX and
-# SECOND_INPUTS. The budget is the run's, and the test passes when both
-# consoles pass. Such a test takes no MODELS: each console names its own.
+# SECOND_REFERENCE_SOURCE, SECOND_PALETTE, SECOND_SOUND, SECOND_HEX,
+# SECOND_BATTERY, SECOND_BATTERY_BYTES and SECOND_INPUTS. The budget is
+# the run's, and the test passes when both consoles pass. Such a test takes no MODELS: each console names its own.
 #
 # Every test declares its detector, stop condition and budget; nothing is
 # guessed (D1, D2). PALETTE lists the colours of the reference's shades 0
@@ -128,6 +128,12 @@
 # last frame of the budget, and HEX gambatte-hex's digits: Gambatte's
 # *_outaudio<n> and *_out<hex> (tools/gb-romtest/detect.h;
 # docs/research/phase-8.md, D21).
+#
+# BATTERY is battery-ram's dump, the cartridge's battery RAM as read back
+# after a run on a real console, relative to the source as REFERENCE is.
+# The comparison covers the dump, or its first BATTERY_BYTES when the dump
+# is of the whole chip and the ROM writes only its start
+# (tools/gb-romtest/detect.h; docs/research/phase-16.md, D6).
 #
 # INPUTS is the run's input script, one gb-romtest --input each: a button
 # pressed or released at a clock count from the $0100 handoff, or right
@@ -196,7 +202,8 @@ set(GB_MODEL_REFUSED "the core does not run the model")
 
 # The second console's keywords: the first's, with SECOND_ before each.
 set(GB_ROM_CONSOLE_ONE ROM SOURCE SHA256 BOOT_ROM MODEL DETECTOR STOP
-  FRAMES_AFTER_STOP REFERENCE REFERENCE_SOURCE COLOURS SOUND HEX)
+  FRAMES_AFTER_STOP REFERENCE REFERENCE_SOURCE COLOURS SOUND HEX
+  BATTERY BATTERY_BYTES)
 set(GB_ROM_CONSOLE_MULTI MEMORY PALETTE INPUTS)
 list(TRANSFORM GB_ROM_CONSOLE_ONE PREPEND SECOND_
      OUTPUT_VARIABLE GB_ROM_SECOND_ONE)
@@ -206,7 +213,7 @@ list(TRANSFORM GB_ROM_CONSOLE_MULTI PREPEND SECOND_
 function(gb_rom_test name)
   cmake_parse_arguments(PARSE_ARGV 1 arg
     "LOCAL;EMPTY_CORE;HASHES;SECOND_LOCAL"
-    "PHASE;ROM;SOURCE;SHA256;BOOT_ROM;MODEL;DETECTOR;STOP;BUDGET_FRAMES;FRAMES_AFTER_STOP;REFERENCE;REFERENCE_SOURCE;COLOURS;EXPECT;SOUND;HEX;${GB_ROM_SECOND_ONE}"
+    "PHASE;ROM;SOURCE;SHA256;BOOT_ROM;MODEL;DETECTOR;STOP;BUDGET_FRAMES;FRAMES_AFTER_STOP;REFERENCE;REFERENCE_SOURCE;COLOURS;EXPECT;SOUND;HEX;BATTERY;BATTERY_BYTES;${GB_ROM_SECOND_ONE}"
     "MEMORY;PALETTE;INPUTS;LABELS;MODELS;${GB_ROM_SECOND_MULTI}")
   if(arg_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR
@@ -373,11 +380,11 @@ function(_gb_rom_console_args name out)
     endif()
     # The model says which: a CGB's picture is in colours and any other
     # console's in shades (docs/research/phase-15.md, D10).
-    if(arg_MODEL MATCHES "^cgb-" AND NOT DEFINED arg_COLOURS)
+    if(arg_MODEL MATCHES "^(cgb|agb)-" AND NOT DEFINED arg_COLOURS)
       message(FATAL_ERROR "gb_rom_test(${name}): a reference on the model "
                           "${arg_MODEL} is a CGB's picture and takes "
                           "COLOURS, not a PALETTE")
-    elseif(DEFINED arg_COLOURS AND NOT arg_MODEL MATCHES "^cgb-")
+    elseif(DEFINED arg_COLOURS AND NOT arg_MODEL MATCHES "^(cgb|agb)-")
       message(FATAL_ERROR "gb_rom_test(${name}): COLOURS needs a CGB model, "
                           "and the model ${arg_MODEL} draws shades: it "
                           "takes a PALETTE")
@@ -419,6 +426,16 @@ function(_gb_rom_console_args name out)
   endif()
   if(DEFINED arg_HEX)
     list(APPEND args --hex ${arg_HEX})
+  endif()
+  if(DEFINED arg_BATTERY)
+    _gb_rom_path(battery "${arg_BATTERY}" "${root}")
+    if(verified)
+      _gb_rom_check_in_source(${name} "${battery}" ${arg_SOURCE})
+    endif()
+    list(APPEND args --battery "${battery}")
+  endif()
+  if(DEFINED arg_BATTERY_BYTES)
+    list(APPEND args --battery-bytes ${arg_BATTERY_BYTES})
   endif()
 
   foreach(input IN LISTS arg_INPUTS)

@@ -55,7 +55,8 @@ write_png("magen-all-green.png", [GREEN * 160 for _ in range(144)])
 # in c-sp's game-boy-test-roms v7.0; whichboot-cgb.png in gb-cycle at
 # fca4fb1; hardware_screenshot.jpg and
 # oam_internal_priority_expected_sameboy.png in MagenTests at 3f9c090,
-# images/ (their addresses are in ../sources.cmake).
+# images/ (their addresses are in ../sources.cmake). The pictures under
+# gambatte/ are c-sp's too, at the same paths.
 PUBLISHED = {
     "hardware_screenshot.jpg":
         "779553756d20bfd07a591048be3c254a6ea5957ecbc3d667aebfb48159de848b",
@@ -67,6 +68,32 @@ PUBLISHED = {
         "6f4c4a8d7fe7a7b989aaee3486a26963685d7c24453fdd6cbdd3309fdfe623b1",
     "whichboot-cgb.png":
         "c3fe62acd00e254cac882a62662ec3159c492ae8b342f5fb451dad1c822b69e6",
+    "gambatte/dmgpalette_during_m3/dmgpalette_during_m3_2_gba.png":
+        "1324ee4b6a1ee8a284bdaed73dacb320ed53f02afc4ee5211ac847d53928e4e6",
+    "gambatte/dmgpalette_during_m3/dmgpalette_during_m3_3_gba.png":
+        "2ba3649d1c3c02ca79b34db78b57be3972964ba4028ca40860238ced2d33d756",
+    "gambatte/dmgpalette_during_m3/dmgpalette_during_m3_4_gba.png":
+        "a6ce3ae62674b144ac94abcacaa1610971b4bf84ee6105566a61ae2139a4b050",
+    "gambatte/dmgpalette_during_m3/dmgpalette_during_m3_5_gba.png":
+        "185525a756dd11cb7e91b5cbec8dcde93ee3587096b050ccffa3dd0d5f91f20f",
+    "gambatte/dmgpalette_during_m3/lycint_dmgpalette_during_m3_1_gba.png":
+        "0d04518ed24e84ce55f064c9bf4b9a99201ba9bfeba037db8099d84a0fd9ec41",
+    "gambatte/dmgpalette_during_m3/lycint_dmgpalette_during_m3_2_gba.png":
+        "10aa53c0eb863842e6dd77774749d15fb3b9545d06e86a8fb1a6d74a284ade00",
+    "gambatte/dmgpalette_during_m3/lycint_dmgpalette_during_m3_3_gba.png":
+        "78999eadf07c9cb8ae01c487db7f839d68acf917e47fc3aef2b6af2c3776b47e",
+    "gambatte/dmgpalette_during_m3/lycint_dmgpalette_during_m3_4_gba.png":
+        "b468f69228496834d7a0218b9f0724831b1feae9d02f1a294cf1332aa962df2a",
+    "gambatte/dmgpalette_during_m3/scx3/dmgpalette_during_m3_1_gba.png":
+        "c2496e1cace1454040ac839017e4ebdb6081f080b458b948d34d4d63914ba3e1",
+    "gambatte/dmgpalette_during_m3/scx3/dmgpalette_during_m3_2_gba.png":
+        "4595487710f5b5a89578a4bc8367a3df339268696cfce00f86b0e2df175f737f",
+    "gambatte/dmgpalette_during_m3/scx3/dmgpalette_during_m3_3_gba.png":
+        "6c0184c040034c22310f205ec1dc42c6b3acc96fbc8b3be4eda0c9519e5b143f",
+    "gambatte/dmgpalette_during_m3/scx3/dmgpalette_during_m3_4_gba.png":
+        "dba3c30e590d8c9d29c6fa1c7373f9ab02a0ffac70a570afa6c3e0afea7ac59f",
+    "gambatte/dmgpalette_during_m3/scx3/dmgpalette_during_m3_5_gba.png":
+        "0884e5671c18f316cbbde507fddfd1bff8f773d7b6bd115e0073efcad44ec02c",
 }
 
 
@@ -123,6 +150,20 @@ def restate(directory):
                        if 2 * x < shot.width and 8 + 2 * y < shot.height
                        else white) for x in range(160))
         for y in range(144)])
+    # Gambatte's <ROM>_gba.png of dmgpalette_during_m3/. Each ROM writes $FF
+    # to BGP before the line and $00 in mode 3 (its .asm), so its lines
+    # start black and turn white, as its own _dmg08.png shows; the GBA's
+    # picture has the two the other way round, as if the values were
+    # swapped. The ROMs of halt/, which do write $00 and then $FF, have
+    # them right, with the same pictures. Gambatte's own runner reads no
+    # _gba.png. The columns where the colour changes are what the picture
+    # measures, and they stay.
+    for source in PUBLISHED:
+        if source.startswith("gambatte/"):
+            name = source.removeprefix("gambatte/dmgpalette_during_m3/")
+            name = "gambatte-" + name.replace("/", "-").replace("_", "-")
+            recolour(f"{directory}/{source}", name,
+                     {white: black, black: white})
 
 
 if len(sys.argv) > 1:

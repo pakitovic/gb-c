@@ -615,3 +615,29 @@ rt_verdict rt_hex_verdict(const gb_pixel *frame, const char *digits,
     }
     return RT_PASS;
 }
+
+/* --- battery-ram -----------------------------------------------------------
+ */
+
+rt_verdict rt_battery_verdict(const uint8_t *ram, size_t ram_len,
+                              const uint8_t *dump, size_t dump_len,
+                              rt_battery_diff *diff)
+{
+    rt_battery_diff d = {0, 0, 0, 0};
+    size_t i;
+
+    for (i = 0; i < dump_len; i++) {
+        int actual = i < ram_len ? ram[i] : -1;
+
+        if (actual == dump[i])
+            continue;
+        if (d.mismatches++ == 0u) {
+            d.offset = i;
+            d.actual = actual;
+            d.expected = dump[i];
+        }
+    }
+    if (diff != NULL)
+        *diff = d;
+    return dump_len > 0u && d.mismatches == 0u ? RT_PASS : RT_FAIL;
+}

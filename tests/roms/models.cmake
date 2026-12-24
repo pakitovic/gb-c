@@ -35,6 +35,13 @@
 #     is compared in colours (COLOURS), so a test with a DMG picture is
 #     registered apart for a CGB model, never through MODELS.
 #
+#   - The AGB-A, agb-a (docs/research/phase-16.md, D6): Mooneye's tests
+#     with no suffix, -C and -A; AGE's of the CGB-E and SameSuite's with no
+#     suffix where SameBoy's AGB passes them, three of AGE's where it does
+#     not (cgb.cmake), and SameSuite's -A one; Gambatte's 17
+#     _gba.png pictures (agb.cmake says where each is); and AntonioND's
+#     ROMs by their dumps of a GBA or a GBA SP (gbc-hw-tests.cmake).
+#
 # GB_ROM_PENDING_MODELS: the models the core does not run yet. gb_init()
 # refuses them, so every gate test of theirs is pending: it passes only
 # on the tool's report of that refusal (GB_MODEL_REFUSED,

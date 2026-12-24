@@ -924,6 +924,46 @@ static void test_colours_compare(gbt_ctx *t)
     GBT_CHECK(t, rt_colours_verdict(framebuffer, colours, NULL) == RT_PASS);
 }
 
+static void test_battery_ram(gbt_ctx *t)
+{
+    static const uint8_t dump[4] = {0x12u, 0x34u, 0x56u, 0x78u};
+    uint8_t ram[6] = {0x12u, 0x34u, 0x56u, 0x78u, 0xFFu, 0x00u};
+    rt_battery_diff diff;
+    size_t i;
+
+    /* What the RAM holds past the dump is not judged. */
+    memset(&diff, 0xFF, sizeof diff);
+    GBT_CHECK(t, rt_battery_verdict(ram, 6u, dump, 4u, &diff) == RT_PASS);
+    GBT_CHECK(t, diff.mismatches == 0u);
+    GBT_CHECK(t, rt_battery_verdict(ram, 4u, dump, 4u, NULL) == RT_PASS);
+
+    /* Any one byte, the first and the last among them. */
+    for (i = 0; i < 4u; i++) {
+        ram[i] ^= 0x01u;
+        GBT_CHECK(t, rt_battery_verdict(ram, 6u, dump, 4u, &diff) == RT_FAIL);
+        GBT_CHECK(t, diff.mismatches == 1u && diff.offset == i);
+        GBT_CHECK(t, diff.actual == ram[i] && diff.expected == dump[i]);
+        GBT_CHECK(t, rt_battery_verdict(ram, 6u, dump, 4u, NULL) == RT_FAIL);
+        ram[i] ^= 0x01u;
+    }
+    /* The first of several is the one reported. */
+    ram[1] = 0u;
+    ram[3] = 0u;
+    GBT_CHECK(t, rt_battery_verdict(ram, 6u, dump, 4u, &diff) == RT_FAIL);
+    GBT_CHECK(t, diff.mismatches == 2u && diff.offset == 1u);
+    ram[1] = dump[1];
+    ram[3] = dump[3];
+
+    /* A RAM shorter than the dump, or none, as a cartridge with no
+     * battery has; and a dump that checks nothing. */
+    GBT_CHECK(t, rt_battery_verdict(ram, 3u, dump, 4u, &diff) == RT_FAIL);
+    GBT_CHECK(t, diff.mismatches == 1u && diff.offset == 3u);
+    GBT_CHECK(t, diff.actual == -1 && diff.expected == 0x78u);
+    GBT_CHECK(t, rt_battery_verdict(NULL, 0u, dump, 4u, &diff) == RT_FAIL);
+    GBT_CHECK(t, diff.mismatches == 4u && diff.offset == 0u);
+    GBT_CHECK(t, rt_battery_verdict(ram, 6u, dump, 0u, NULL) == RT_FAIL);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -950,6 +990,7 @@ int main(void)
         {"outaudio", test_outaudio},
         {"hex", test_hex},
         {"Gambatte's digits on a CGB", test_hex_in_colours},
+        {"battery_ram", test_battery_ram},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

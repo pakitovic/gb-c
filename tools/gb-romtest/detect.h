@@ -341,4 +341,26 @@ int rt_hex_digits_valid(const char *digits);
 rt_verdict rt_hex_verdict(const gb_pixel *frame, const char *digits,
                           int colours);
 
+/* --- battery-ram -----------------------------------------------------------
+ * AntonioND's gbc-hw-tests write what they measure to the cartridge's
+ * battery RAM, from $A000 of bank 0 on, and never say that they have
+ * ended; their repository holds that RAM as read back from the cartridge
+ * after a run on a real console (docs/research/phase-16.md, D6). The dump
+ * is compared byte by byte over its own length: what the RAM holds after
+ * it was not dumped. A dump of the whole chip also holds what earlier runs
+ * left there, so a test may say how many of its bytes the ROM writes. */
+typedef struct rt_battery_diff {
+    unsigned long mismatches;
+    size_t offset;    /* first mismatching byte */
+    int actual;       /* its value in the RAM, -1 past the RAM's end */
+    uint8_t expected; /* its value in the dump */
+} rt_battery_diff;
+
+/* pass if the first dump_len bytes of the RAM are the dump's. A RAM
+ * shorter than the dump fails, each byte it lacks a mismatch, and so does
+ * an empty dump, which checks nothing. diff may be NULL. */
+rt_verdict rt_battery_verdict(const uint8_t *ram, size_t ram_len,
+                              const uint8_t *dump, size_t dump_len,
+                              rt_battery_diff *diff);
+
 #endif /* GB_ROMTEST_DETECT_H */
