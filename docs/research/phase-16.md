@@ -1214,4 +1214,6 @@ gb-c code was changed.
 - 2026-12-24: step 8 built, with the maintainer's approval ("Step 8 as
   built"). An AGB's clear of `LCDC.7` lands 2 T-cycles into its M-cycle,
   the one delay the GBA's dumps allow in both speeds. The end of mode 1
-  stays out.
+  stays out. The maintainer accepts that landing point as a mechanism
+  under Q1, knowing that the figure rests on gb-c's alignment of the
+  VBlank request inside the M-cycle, which is SameBoy's.
