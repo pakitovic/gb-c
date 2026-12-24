@@ -243,8 +243,8 @@ and what evidence checks it.
   OAM blocking, the halted DMA's scan, the VRAM read at the end of mode 3.
 - **Measured.** SameBoy's AGB and CGB-E give the same verdict on the 47
   AGE ROMs, and both match Gambatte's **17 `_gba.png` pictures** with no
-  differing pixel (13 of them after matching the palettes, since they are
-  DMG cartridges). SameBoy's CGB-C fails all 17. These are the only PPU
+  differing pixel (13 of them with black and white swapped, which is the
+  pictures' own fault: "Step 3 as built"). SameBoy's CGB-C fails all 17. These are the only PPU
   pictures with an AGB reference.
 
 ### M7. The repeated frame and the frame's parity
@@ -565,8 +565,8 @@ are now registered.
 ### Step 3 as built
 
 No file of `src/` changed. `ctest -L model-agb-a`, without the comparisons
-with SameBoy, has 364 tests: 303 run, of which 285 pass, 8 wait for their
-step and 10 fail as noted, and 61 are held out. Without `GB_HACKS` the 303
+with SameBoy, has 365 tests: 304 run, of which 286 pass, 8 wait for their
+step and 10 fail as noted, and 61 are held out. Without `GB_HACKS` the 304
 end the same way, so no test of the AGB needs a hack.
 
 **The detector.** `battery-ram` runs a ROM for its frames, reads the
@@ -580,7 +580,7 @@ keeps less than the dump fails.
 | Source | Run | What is registered |
 |---|---|---|
 | `gbc-hw-tests` | 95 | a row a ROM (`speed_change_cancel` has two): the GBA's dump where there is one, 31, and the SP's otherwise |
-| Mooneye 93, AGE 33, SameSuite 64, Mealybug 1 | 191 | the ROMs with no suffix and the `-C`, `-A` and `cgbE` ones, where SameBoy's AGB passes them |
+| Mooneye 93, AGE 33, SameSuite 65, Mealybug 1 | 192 | the ROMs with no suffix and the `-C`, `-A` and `cgbE` ones, where SameBoy's AGB passes them |
 | Gambatte | 17 | the `_gba.png` pictures |
 
 - **Left out.** AGE's `spsw-ch2-lc-delay-cgbBCE` and `spsw-tima-cgbE` and
@@ -590,6 +590,13 @@ keeps less than the dump fails.
   `channel_3_wave_ram_locked_write`, `channel_3_wave_ram_sync` and
   `channel_4_freq_change`, which SameBoy's AGB fails (M3, Q4). They pass on
   gb-c today, since it has the CGB-E's wave RAM until step 4.
+- **Three AGE ROMs are registered though SameBoy's AGB fails them:**
+  `lcd-align-ly-cgbE`, `m3-bg-lcdc-cgbBCE` and `m3-bg-lcdc-nocgb-ncmBCE`.
+  SameBoy's CGB-E fails them the same way, and gb-c's follows AGE there
+  since phase 15. AGE verified none on an AGB. They stay because the AGB
+  has the CGB-E's PPU in every source read (M6): what they check is that
+  the two do not part, and the first is one of those that see line 153's
+  site.
 - **SameSuite's `channel_1_freq_change_timing-A` already passes**: step 1's
   predicates were enough. Step 4 owes the unit tests, not this ROM.
 - **28 of the 31 GBA dumps have the SP's bytes.** The others are
@@ -606,7 +613,8 @@ ones, have black and white the other way round: the ROMs write `BGP` =
 `halt/` are right. Gambatte's own runner reads no `_gba.png`, so nothing
 there would have shown it. The columns where the colour changes are what
 the test measures and are kept: `make_references.py` swaps the two colours
-of each picture, pinned by SHA-256, and writes the committed copies.
+of each picture, pinned by SHA-256, and writes the committed copies
+(maintainer's decision, 2026-12-24).
 
 **Waiting for their step** (`tests/roms/pending.cmake`):
 
@@ -635,7 +643,8 @@ with the CGB-E: `dma_copy_during_halt_speed`, `tima_set`,
 `tima_set_when_inc`, `timer_irq_delay_disable_irq` and
 `ly_timings_lyc_0_gbc_mode`. gb-c follows the hardware in them; they move
 it away from SameBoy alone, so neither kind of `docs/AGENT_WORKFLOW.md`
-fits and the closing names them.
+fits and the closing names them. The three AGE ROMs above are the same
+kind of difference, but with a CGB-E's reference and none from an AGB.
 
 **The PPU's six sites** that step 1 owed. Each predicate was swapped for
 the other name, one at a time, and every swap turns a test red:
@@ -832,4 +841,7 @@ gb-c code was changed.
   three consoles show, where SameBoy copies `$FF`, in step 6 and on the
   CGBs as well as the AGB (M5; maintainer's decision). The three ROMs that
   need it wait for that step.
+- 2026-12-24: 13 of Gambatte's 17 `_gba.png` pictures are judged by
+  committed copies with black and white swapped, each the exact inverse of
+  the published file ("Step 3 as built"; maintainer's decision).
 - 2026-12-24: step 3 built ("Step 3 as built").
