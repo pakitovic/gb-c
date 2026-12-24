@@ -323,6 +323,47 @@ static void test_the_correction_by_console(gbt_ctx *t)
     GBT_CHECK(t, sgb_out[middle] == 0xFFFFFFu);
 }
 
+/* Every colour model takes its own LCD's table, and the picture is the same
+ * inside a borrowed border as on its own, blending included. */
+static void test_every_colour_model_with_and_without_a_border(gbt_ctx *t)
+{
+    static const gb_model models[] = {
+        GB_MODEL_CGB_0, GB_MODEL_CGB_A, GB_MODEL_CGB_B, GB_MODEL_CGB_C,
+        GB_MODEL_CGB_D, GB_MODEL_CGB_E, GB_MODEL_AGB_A,
+    };
+    static gbf_colours c;
+    size_t i, m;
+
+    gbf_colours_init(&c, GBF_COLOUR_BALANCED);
+    gbf_picture_init(&p, GBF_PALETTE_DMG, 1, GBF_COLOUR_BALANCED);
+    for (i = 0; i < SGB_PIXELS; i++)
+        sgb_now[i] = 0x001Fu;
+    for (i = 0; i < PIXELS; i++) {
+        current[i] = (gb_pixel)((i * 7919u) & 0x7FFFu);
+        previous[i] = (gb_pixel)((i * 10007u + 5u) & 0x7FFFu);
+    }
+    for (m = 0; m < GBT_COUNT(models); m++) {
+        uint32_t (*colour)(const gbf_colours *, uint16_t) =
+            models[m] == GB_MODEL_AGB_A ? gbf_colour_agb : gbf_colour_cgb;
+        unsigned wrong = 0, wrong_inside = 0;
+
+        gbf_picture_render_cgb(&p, models[m], current, previous, out);
+        gbf_picture_render_borrowed(&p, sgb_now, models[m], current, previous,
+                                    sgb_out);
+        for (i = 0; i < PIXELS; i++) {
+            size_t x = GB_SGB_LEFT + i % GB_SCREEN_WIDTH;
+            size_t y = GB_SGB_TOP + i / GB_SCREEN_WIDTH;
+            uint32_t mixed =
+                shader_mix(colour(&c, current[i]), colour(&c, previous[i]));
+
+            wrong += out[i] != mixed;
+            wrong_inside += sgb_out[y * GB_SGB_WIDTH + x] != mixed;
+        }
+        GBT_CHECK(t, wrong == 0u);
+        GBT_CHECK(t, wrong_inside == 0u);
+    }
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -338,6 +379,8 @@ int main(void)
          test_cgb_colours_and_blending},
         {"the correction by console (phase 15, D16)",
          test_the_correction_by_console},
+        {"every colour model with and without a border (phase 16)",
+         test_every_colour_model_with_and_without_a_border},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

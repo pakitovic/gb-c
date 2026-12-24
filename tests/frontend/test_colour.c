@@ -1,12 +1,12 @@
 /*
  * Unit tests of the colour correction (src/frontends/sdl3/loop/colour.h;
  * docs/research/phase-15.md, the addendum of D16, P3; phase-16.md, the
- * addendum of D7): SameBoy's seven modes on every 15-bit colour, by the SHA-256
- * of each table, and a few colours in the open so that a failure says which
- * step is wrong. The expected values are what SameBoy's GB_convert_rgb15()
- * (Core/display.c: 355-475) gives for a CGB, an AGB and an SGB; sameboy-colour
- * compares the two functions again where SameBoy is built
- * (tests/sameboy-compare/ cgb.cmake). No mix of two channels falls nearer than
+ * addendum of D7): SameBoy's seven modes on every 15-bit colour, by the
+ * SHA-256 of each table, and a few colours in the open so that a failure says
+ * which step is wrong. The expected values are what SameBoy's
+ * GB_convert_rgb15() (Core/display.c:355-475) gives for a CGB, an AGB and an
+ * SGB; sameboy-colour compares the two functions again where SameBoy is built
+ * (tests/sameboy-compare/cgb.cmake). No mix of two channels falls nearer than
  * 0.0003 of a level to a tie, so the digests are the same on every target.
  */
 #include "gbt.h"
