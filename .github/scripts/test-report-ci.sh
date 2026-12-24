@@ -13,20 +13,27 @@ trap 'rm -rf "$work"' EXIT
 # FAKE_ISSUES the open issues, FAKE_COMMENTS their comments, FAKE_NEWEST the
 # id of the newest push's run, and $work/notes-<job id> and
 # $work/log-<job id> a job's annotations and log, whose call fails where
-# there is no file. A path that contains FAKE_FAIL fails too. Writes go to
-# $work/log.
+# there is no file. A path that contains FAKE_FAIL fails too. Like the
+# runners' gh, it prints a log, which has terminal colours, only with
+# --allow-escape-sequences; with FAKE_OLD_GH it does not know that flag.
+# Writes go to $work/log.
 cat > "$work/gh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 [ "$1" = api ] || exit 2
 shift
-method=GET path= jq_filter=
+method=GET path= jq_filter= escapes=false
 while [ $# -gt 0 ]; do
     case "$1" in
     -X) method=$2; shift 2 ;;
     --jq) jq_filter=$2; shift 2 ;;
     -f) fields="${fields:-} $2"; shift 2 ;;
     --silent) shift ;;
+    --allow-escape-sequences)
+        [ -z "${FAKE_OLD_GH:-}" ] || { echo "unknown flag: $1" >&2; exit 1; }
+        escapes=true
+        shift
+        ;;
     *) path=$1; shift ;;
     esac
 done
@@ -62,7 +69,13 @@ case "$path" in
     ;;
 */actions/jobs/*/logs)
     id=$(sed -E 's|.*/jobs/([0-9]+)/.*|\1|' <<<"$path")
+    if [ "$escapes" = false ] && [ -z "${FAKE_OLD_GH:-}" ]; then
+        echo "the response contains terminal escape sequences" >&2
+        exit 1
+    fi
     cat "$FAKE_DIR/log-$id"
+    # A read that breaks off half way.
+    [ ! -e "$FAKE_DIR/broken-$id" ] || exit 1
     exit 0
     ;;
 *) exit 2 ;;
@@ -153,6 +166,10 @@ notes 7 "$limit" "$canceled"
 empty_log=$(job "ARM 32-bit GCC (QEMU), shard 3/3" '"cancelled"' 8)
 notes 8 "$limit" "$canceled"
 : > "$work/log-8"
+broken_log=$(job "ARM 32-bit GCC (QEMU), shard 3/3" '"cancelled"' 26)
+notes 26 "$limit" "$canceled"
+printf '%s\n' "$started" "$passed" > "$work/log-26"
+: > "$work/broken-26"
 no_notes=$(job "ARM 32-bit GCC (QEMU), shard 3/3" '"cancelled"' 9)
 printf '%s\n' "$started" "$passed" > "$work/log-9"
 self=$(job "Report" null 99)
@@ -205,6 +222,8 @@ check "red main opens the issue" push "$ok,$red,$self" '[]' \
 cut_opens="POST repos/o/r/issues  title=CI: main was cut by a time limit"
 check "a cut opens the issue that blocks nothing" \
     push "$ok,$cut,$self" '[]' "$cut_opens"
+FAKE_OLD_GH=1 check "a cut is read with a gh that lacks the flag" \
+    push "$ok,$cut,$self" '[]' "$cut_opens"
 check "a cut leaves the red issue" push "$ok,$cut" "$main_issue" "$cut_opens"
 ATTEMPT=2 check "a second cut comments on it" \
     push "$ok,$cut" "$both_issues" "POST repos/o/r/issues/7/comments"
@@ -234,7 +253,7 @@ for bad in "${failed_cut[@]}"; do
 done
 check "a cut after a failed command is red" push "$failed_first" '[]' \
     "POST repos/o/r/issues  title=CI: main is red"
-for bad in "$no_log" "$empty_log" "$no_notes"; do
+for bad in "$no_log" "$empty_log" "$broken_log" "$no_notes"; do
     check "a cut that cannot be read is red" push "$bad" '[]' \
         "POST repos/o/r/issues  title=CI: main is red"
 done
