@@ -9,7 +9,7 @@
 # ci.yml's run of the push cannot, since its concurrency group is another.
 # On 2026-12-22 such a run, of a commit already replaced, held runners for
 # 38 minutes on pull request 306 while most of the new commit's jobs waited.
-# The macOS job is not among them: it runs only at night and by hand
+# The macOS jobs are not among them: they run only at night and by hand
 # (ci-macos.yml).
 
 name: CI, label full-ci

@@ -99,16 +99,25 @@
 # runner queue sometimes gives a run no runner at all, which made 28 of
 # the 35 red runs counted when the tiers were made: the run showed as
 # failed, on main and at night, for something no code caused. The macOS
-# job is still a job of this file, with the same steps, but a workflow of
-# its own starts it, .github/workflows/ci-macos.yml, which calls this one
-# with the input target set to macos: the changes job then keeps only the
-# macOS job of the tier, and no other job runs; with no target the macOS
-# job is left out. So the run named CI is red only for what the other
+# jobs are still jobs of this file, with the same steps, but a workflow of
+# their own starts them, .github/workflows/ci-macos.yml, which calls this
+# one with the input target set to macos: the changes job then keeps only
+# the macOS jobs of the tier, and no other job runs; with no target they
+# are left out. So the run named CI is red only for what the other
 # targets found. The run named CI macOS is there to be read by hand: it
 # opens no issue and stops no merge. Since 2026-12-21 it runs only at
 # night and by hand, never on a pull request or a push (maintainer's
 # decision): it had never been the only job to find a fault of the core,
 # and the account has five macOS runners for every repository.
+# One job tested the four presets until run 51264325678 (2026-12-23) was
+# cut at 120 minutes with no test failed: every preset compared with
+# SameBoy at night, dev took 55 minutes and dev-c11 62, and asan-ubsan had
+# just started. There are two now, one that builds dev and dev-c11 and
+# tests release, and one that tests asan-ubsan, and the comparisons run in
+# release only, at night too (matrix.sameboy_nightly): they are
+# deterministic, and the Linux jobs repeat them every night in dev, release
+# and asan-ubsan, with GCC and Clang. A manual run has the nightly run's
+# limit and tests what it tests (maintainer's decision, 2026-12-24).
 #
 # The rest of this header describes the full tier.
 #
@@ -125,6 +134,7 @@
 #     (a job per preset, and asan-ubsan in two; see below)
 #   Linux x86-64 GCC, no hacks  LE LP64  signed  release-no-hacks
 #   macOS ARM64 Apple Clang     LE LP64  signed  dev, dev-c11, asan-ubsan, release
+#     (two jobs, release and asan-ubsan; see above)
 #   s390x GCC (QEMU)            BE LP64  unsigned  s390x, s390x-c11, s390x-ubsan
 #   PowerPC 32-bit GCC (QEMU)   BE ILP32 unsigned  ppc32, ppc32-c11, ppc32-ubsan
 #   ARM 32-bit GCC (QEMU)       LE ILP32 unsigned  arm32, arm32-c11, arm32-asan-ubsan
@@ -151,9 +161,10 @@
 # On those jobs it is built and run in one preset only, asan-ubsan on
 # Linux and release on macOS (matrix.sameboy_preset); the other presets
 # configure with GB_SAMEBOY_COMPARE=OFF and still run its unit tests. The
-# nightly run compares in every preset. The comparisons are deterministic,
-# so a second preset would repeat the same verdict, and they
-# took over 95% of each preset's test time (Linux GCC, run 47349947818:
+# nightly run compares in every preset, but on macOS (above). The
+# comparisons are deterministic, so a second preset would repeat the same
+# verdict, and they took over 95% of each preset's test time (Linux GCC,
+# run 47349947818:
 # 722 s of 751 in dev, 721 of 750 in dev-c11, 272 of 282 in release,
 # 1,775 of 1,903 in asan-ubsan, summed over tests). asan-ubsan keeps them
 # because their sweeps (WX and object X over 0-167, OAM DMA at every
@@ -223,8 +234,8 @@
 # taken again: on that day's times about 44 minutes a job on the runner
 # that was cut at 60, and about 25 on an ordinary one (maintainer's
 # decision, 2026-12-22). A job whose SameBoy fetch failed stops instead of
-# counting its share as skipped. The macOS job, which runs at night,
-# compares in release instead
+# counting its share as skipped. The macOS jobs, which run at night,
+# compare in release instead
 # (matrix.sameboy_preset), where all of them took 101 s on a 4-core x86-64
 # machine against about 33 minutes in its asan-ubsan run: it keeps an
 # optimised build and the ARM64 machine checked against SameBoy.
@@ -367,9 +378,9 @@
 # jobs build only the loop with no SDL and the headless mode, which run
 # everywhere (docs/research/phase-9.md, D12). SDL 3.4.22 is fetched by its
 # full commit hash and built from source (cmake/GbSdl3.cmake, D14), once
-# per compiler and build type (Debug and Release on each job): with no
-# cache, the first fetch and build took 1.5-2.6 minutes and the second
-# 35-90 s, 2-4 minutes a job, and SDL's Ubuntu packages 15-40 s more
+# per compiler and build type (Debug and Release, or the one the job's
+# presets need): with no cache, the first fetch and build took 1.5-2.6
+# minutes and the second 35-90 s, 2-4 minutes a job, and SDL's Ubuntu packages 15-40 s more
 # (run 48382544016; .github/scripts/install-sdl3-deps.sh). Those
 # builds, without SDL's source, are cached per job, so a hit costs only the
 # restore. A failed fetch or build only warns at configure time, so each
@@ -412,11 +423,11 @@
 # MinGW-w64 is the GCC toolchain most Windows builds of libretro cores use.
 # MSVC implements ASan but not UBSan; MinGW-w64 GCC ships neither.
 #
-# The macOS job is informative: GitHub's macOS runner queue is
+# The macOS jobs are informative: GitHub's macOS runner queue is
 # unpredictable (0-10 minutes when a runner is assigned, and some runs sat
 # queued for 15 minutes before being cancelled), while the Linux jobs
-# already cover its machine model (LE, LP64, signed char) and Clang. It
-# runs in the workflow CI macOS (see "macOS runs apart" above), at night
+# already cover their machine model (LE, LP64, signed char) and Clang. They
+# run in the workflow CI macOS (see "macOS runs apart" above), at night
 # and by hand, where a failure is looked at by hand and blocks nothing.
 
 name: CI
@@ -428,13 +439,13 @@ on:
   # Called by ci-full-label.yml when the label full-ci is added to a pull
   # request. The event is not handled here, since a run for any other
   # label would check nothing and still be the commit's newest, green run.
-  # Also called by ci-macos.yml, for the macOS job alone (target).
+  # Also called by ci-macos.yml, for the macOS jobs alone (target).
   workflow_call:
     inputs:
       target:
         description: >-
-          Empty for every job of the tier but macOS, macos for the macOS
-          job alone
+          Empty for every job of the tier but macOS's, macos for the macOS
+          jobs alone
         type: string
         default: ''
   # A manual run takes the tier it is asked for: the full one on any
@@ -452,7 +463,7 @@ on:
         default: full
   # Nightly run on main (scheduled runs always use the default branch), so
   # every target is checked once a day that main changes (ci-macos.yml
-  # runs the macOS job at the same minute). A night with no change since
+  # runs the macOS jobs at the same minute). A night with no change since
   # the last green one runs nothing (the tier skip), so a dead or changed
   # asset source shows up at the next change, or in a manual run.
   # An off-the-hour minute, because GitHub delays runs scheduled at :00.
@@ -471,7 +482,7 @@ concurrency:
   # full-ci has the caller's workflow name, so a group of its own, and
   # does not cancel the pull request's run in progress.
   # The target keeps the macOS run (ci-macos.yml) and the run named CI,
-  # every job but macOS, from cancelling each other.
+  # every job but macOS's, from cancelling each other.
   # A manual run as the nightly one has a group of its own (the tier,
   # empty but in a manual run) and is not cancelled, as the nightly run is
   # not: on main its report would read the cancelled jobs as a red night.
@@ -567,7 +578,7 @@ jobs:
           cat tier.txt
           cat tier.txt >> "$GITHUB_OUTPUT"
           tier=$(sed -n 's/^tier=//p' tier.txt)
-          # The macOS job alone for ci-macos.yml, every other job here; no
+          # The macOS jobs alone for ci-macos.yml, every other job here; no
           # job names the tiers docs and skip.
           matrix=$(.github/scripts/ci-matrix.sh "$tier" "$TARGET")
           echo "Jobs of the $tier tier:"
@@ -759,8 +770,9 @@ jobs:
       # The tier's jobs, from .github/ci-matrix.json (see the changes job).
       # Each names its presets and, where it applies: sameboy_preset, the
       # one preset that compares with SameBoy, and sameboy_shard of
-      # sameboy_shards, its share of the comparisons; require_sameboy, to
-      # fail without SameBoy;
+      # sameboy_shards, its share of the comparisons; sameboy_nightly,
+      # "preset" where the nightly run too compares in sameboy_preset only,
+      # or nowhere with none; require_sameboy, to fail without SameBoy;
       # build_only, the presets that are built but run no tests; shard of
       # shards, its share of the tests, and test_weights, the weights that
       # deal it where they are not .github/ci-test-weights.txt (see the
@@ -776,8 +788,8 @@ jobs:
     # before they shared the SameBoy comparisons (see the header); a cold
     # asset cache adds the 161 MB SingleStepTests download. Anything slower
     # than this is stuck, not busy.
-    # The nightly run compares with SameBoy in every preset, not only in
-    # sameboy_preset, which took about 50 minutes on the Linux jobs
+    # The nightly run compares with SameBoy in every preset (but on macOS,
+    # matrix.sameboy_nightly), not only in sameboy_preset, which took about 50 minutes on the Linux jobs
     # (2026-12-07: dev 10, dev-c11 10, asan-ubsan 21.5, then release), so it
     # got 90. Those jobs now test one preset each (see the header), 30-38
     # minutes in dev by phase 13; the cross jobs, which then ran the ROM
@@ -958,9 +970,10 @@ jobs:
       # SDL's Linux packages: the static library links only libm.
       # The jobs of a compiler share one cache, saved by the first to
       # finish, so they must all build the same types: a job that builds
-      # only Release names a cache of its own (matrix.sdl3_cache), or it
-      # would save one with no Debug build, which the Debug jobs would hit
-      # and then build SDL on every run without its packages.
+      # only one names a cache of its own (matrix.sdl3_cache; release on
+      # Linux, debug on macOS), or it would save one without the other
+      # build, which the other jobs would hit and then build SDL on every
+      # run, on Linux without its packages.
       - name: Cache the SDL3 builds
         if: matrix.sdl3
         id: sdl3-cache
@@ -1001,13 +1014,14 @@ jobs:
           for preset in ${{ matrix.presets }}; do
             echo "::group::$preset"
             # SameBoy in one preset only (see the header), except in the
-            # nightly run, where time does not matter and every preset
-            # compares: it keeps the optimised and C11 builds checked
-            # against SameBoy once a day. Off is already the default on the
+            # nightly run, where every preset compares: it keeps the
+            # optimised and C11 builds checked against SameBoy once a day
+            # (not on macOS, matrix.sameboy_nightly). Off is already the default on the
             # jobs that cannot build it; passing it there too is harmless.
             sameboy_args=
             if [ "$preset" != "${{ matrix.sameboy_preset }}" ] \
-                && [ "$CI_NIGHTLY" != true ]; then
+                && { [ "$CI_NIGHTLY" != true ] \
+                  || [ "${{ matrix.sameboy_nightly }}" = preset ]; }; then
               sameboy_args=-DGB_SAMEBOY_COMPARE=OFF
             fi
             # ROM tests in one preset only on the cross jobs (see the

@@ -182,12 +182,35 @@ expect "a Linux job that builds only Release SDL has a cache of its own" \
     'all(.[] | select(.sdl3 and .os == "ubuntu-24.04");
          ((.presets | split(" ")) - ["release", "release-no-hacks"]
           | length == 0) == (.sdl3_cache == "release"))'
+# macOS has no push or pull request to repeat a cut night, and four presets
+# of every test no longer fitted in the nightly run's limit (ci.yml,
+# "macOS runs apart").
+expect "each macOS job tests one preset, release or asan-ubsan" \
+    '[.[] | select(.name | startswith("macOS"))
+      | (.presets | split(" ")) - ((.build_only // "") | split(" "))]
+     | sort == [["asan-ubsan"], ["release"]]'
+expect "macOS builds dev and dev-c11 without testing them" \
+    '[.[] | select(.name | startswith("macOS")) | .build_only // ""
+      | split(" ")[]] | sort == ["dev", "dev-c11"]'
+expect "macOS compares with SameBoy in release only, at night too" \
+    '[.[] | select(.name | startswith("macOS"))]
+     | all(.[]; .sameboy_nightly == "preset")
+       and ([.[] | select(.sameboy_preset)]
+            | length == 1 and .[0].sameboy_preset == "release"
+              and .[0].require_sameboy == true
+              and (.[0].presets | split(" ") | index("release") != null))'
+expect "a manual macOS run has the nightly run's 120 minutes" \
+    'all(.[] | select(.name | startswith("macOS")); .timeout_minutes == 120)'
+expect "a macOS job that builds no Release SDL has a cache of its own" \
+    'all(.[] | select(.name | startswith("macOS"));
+         ((.presets | split(" ") | index("release")) == null)
+         == (.sdl3_cache == "debug"))'
 expect "a build-only preset is one of the job's presets" \
     'all(.[] | select(.build_only);
          (.build_only | split(" ")) - (.presets | split(" ")) | length == 0)'
 
 # The jobs of a run (ci-matrix.sh): the run named CI takes every job of
-# its tier but macOS, and CI macOS takes the macOS job alone.
+# its tier but macOS's, and CI macOS takes the macOS jobs alone.
 jobs() { "$here/ci-matrix.sh" "$@" 2> /dev/null; }
 judge() { # name jq-filter tier target
     if jobs "$3" "$4" | jq -e "$2" > /dev/null; then
@@ -199,10 +222,10 @@ judge() { # name jq-filter tier target
 }
 macos='map(select(.name | startswith("macOS"))) | length'
 full=$(jq '[.[] | select(.tiers | index("full"))] | length' "$matrix")
-judge "CI, full tier: every job but the macOS one" \
-    "($macos) == 0 and length == $full - 1" full ""
-judge "CI macOS, full tier: the macOS job alone" \
-    "($macos) == 1 and length == 1" full macos
+judge "CI, full tier: every job but the macOS ones" \
+    "($macos) == 0 and length == $full - 2" full ""
+judge "CI macOS, full tier: the macOS jobs alone" \
+    "($macos) == 2 and length == 2" full macos
 judge "CI, fast tier: jobs, none of them macOS" \
     "($macos) == 0 and length > 5" fast ""
 judge "CI macOS, fast tier: no job" 'length == 0' fast macos
