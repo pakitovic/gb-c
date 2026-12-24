@@ -9,8 +9,8 @@ what the hardware dumps say, and the steps, gate and questions proposed.
 **Status: Q1 to Q5 were put to the maintainer one at a time on 2026-12-24
 and are decided** ("The questions, as decided"). D1 to D8 are proposals
 where a question did not settle them, and are confirmed when the step that
-needs them starts, as phase 15 did. Steps 1 to 6 are built ("Step 1 as
-built" and the five after it).
+needs them starts, as phase 15 did. Steps 1 to 8 are built ("Step 1 as
+built" and the seven after it).
 
 Metaphor: the AGB is not a new house, it is the CGB-E moved into a new
 building. The rooms are the same. What changes is the plumbing the
@@ -634,7 +634,7 @@ does; the tenth is held to the bytes it gives.
 | ROM | Why |
 |---|---|
 | `tac_set_timer_disabled`, `tac_set_when_inc_16`, `_64`, `_256`, `_1024` | the SP's `TAC` glitch, narrower than the GBA's (M8). With the GBA's rule in a trial build, 20 bytes of the first and 12 of each of the others still differ |
-| `mode1_disablestat_end_dmg_mode`, `_gbc_mode` | the end of mode 1 (M9); step 8 reads it again |
+| `mode1_disablestat_end_dmg_mode`, `_gbc_mode` | the end of mode 1 (M9); step 8 read it again and left it out ("Step 8 as built") |
 | `sc_change_freq_gbc`, `sio_irq_delay` | the serial port (M10) |
 | `speed_change_timing_fine` | `TIMA` across a speed switch's pause: 2 of 8 bytes, the first `$F5` where the GBC and the SP give `$F6`. The CGB-E and SameBoy give `$F5` too, so it is not the AGB's |
 
@@ -922,6 +922,99 @@ neither kind of `docs/AGENT_WORKFLOW.md` fits. A game that turns the timer
 on with another clock select can part from SameBoy's AGB because of it,
 which matters to the comparisons with local games (step 10).
 
+### Step 8 as built
+
+| Mechanism | Where |
+|---|---|
+| The clear of `LCDC.7` lands 2 T-cycles into the write's M-cycle; the rest of the value lands where a CGB's does | `gb_land_write()`, `write_land.c` |
+
+**Result.** `vbl_mode1_lcdoff_dmg_mode` and `_gbc_mode` match the GBA's
+dumps to the byte, in both speeds, and leave `tests/roms/pending.cmake`,
+which is empty again.
+
+**What the ROMs measure.** Each waits for line 143, turns the LCD off N
+M-cycles later and reads `IF`; a second sweep reads `STAT` at the same N.
+In single speed the GBC stops line 144's VBlank and mode 1 requests up to
+N = 4, and the GBA and the SP only up to N = 3. `STAT` reads the same on
+the three, mode 1 from N = 5. In double speed the three agree: the last
+write that stops the requests is the tenth, and mode 1 reads from the
+eleventh.
+
+**The landing point is measured in both speeds.** In a throwaway build the
+clear was landed d T-cycles into its M-cycle, with d from 0 to 4 for each
+speed apart:
+
+| d | Single speed | Double speed |
+|---|---|---|
+| 0 (the CGB's, and SameBoy's AGB) | 1 byte differs | matches |
+| 1 | 1 byte differs | matches |
+| 2 | **matches** | **matches** |
+| 3 | matches | 1 byte differs |
+| 4 (a whole M-cycle) | matches | 1 byte differs |
+
+So one delay counted in the CPU's T-cycles fits both speeds, and it is 2:
+half an M-cycle, 2 dots in single speed and 1 in double speed. No delay
+counted in dots fits both, since single speed asks for 2 dots or more and
+double speed for 1 or less. TCAGBD's "1 more cycle" (8.2) holds in single
+speed and not as a whole M-cycle in double speed, where its author's own
+GBA gives the GBC's bytes. **Inferred**: the AGB's chip takes the clear on
+the other half of the CPU's cycle. The dumps show when the LCD goes off,
+not what delays it.
+
+**What the dumps rule out.** That the VBlank request itself comes earlier
+on an AGB: `mode1_disablevbl_*`, which writes `IF` around the same edge,
+has the GBC's bytes on the SP. That every `LCDC` write lands later, the
+one that turns the LCD on too: the PPU would start as much later, and the
+write that turns it off would stand where it did. That the LCD starts
+earlier: the `STAT` sweep would move, and it reads the same on the three
+consoles (**inferred** from the sweep; not built).
+
+**What rests on gb-c's own alignment.** The table needs the dot on which
+line 144 requests VBlank to be right inside the M-cycle, at both speeds.
+That is SameBoy's model, held by the CGB's tests, and no AGB test checks
+it apart. Were it a T-cycle off, the same dumps would ask for another d.
+It is also one GBA and one SP, of 2015, as for `TAC`.
+
+**Other sources.** Pan Docs and GBCTR say nothing of the AGB's LCD.
+SameBoy, at its newest commit too, turns an AGB's LCD off as a CGB's, and
+so does GiiBiiAdvance, TCAGBD's author's own emulator. docboy has no AGB.
+Gambatte-Speedrun has no such case, and none of Gambatte's ROMs that turn
+the LCD off has an AGB result. Its three AGB cases at the end of line 153
+(M9) are another matter and stay out.
+
+**The end of mode 1, read again.** `mode1_disablestat_end_*` sets `STAT`'s
+mode 1 select N M-cycles into line 153 and reads `IF`. The SP requests the
+interrupt one write later than the GBC, in single speed only, while `STAT`
+reads the same. A write that landed later would request it less, not
+more, so this is not the delay above: it fits the mode 1 source lasting
+longer, as Gambatte-Speedrun has the mode bits. TCAGBD's tables say the
+opposite (8.10.2, "'0' in AGB and AGS"). There is no GBA dump, so Q1 keeps
+it out, and the two ROMs stay `EXPECT fail`, held to SameBoy's trace.
+
+**The tests.** `test_cgb_line`, `agb_lcd_off_lands_late`: the first dot on
+which a write cycle is too late to stop the VBlank request is 2 dots
+earlier on the AGB than on the CGB-E in single speed and 1 in double
+speed; the write that turns the LCD on starts the PPU on the same dot on
+both, and one that leaves bit 7 as it is lands once. It was red before the
+change, and kills the 8 mutants tried on the new code.
+
+**What follows from it.** Whatever the PPU does in those 2 T-cycles
+happens: every interrupt request, not VBlank's alone, and the HBlank
+transfer's start. Phase 15's synthetic `hdma-lcd-off` and
+`hdma-lcd-off-ds`, which sweep the write over a line, part from SameBoy's
+AGB on the one write that falls in mode 0 within 2 T-cycles of that
+start: gb-c's PPU reaches it and copies a block, and `HDMA5` reads `$01`
+where SameBoy's reads `$02`. No dump shows this case. The two comparisons
+are held to that entry, with nothing differing before it
+(`tests/sameboy-compare/agb.cmake`); on the CGBs they find no divergence,
+as before. Of 15,146 tests in the release preset they were the only two
+to change.
+
+**Differences from SameBoy, for the closing:** the late clear, on the AGB
+alone. As with `TAC`, gb-c follows a GBA's dump where SameBoy does not
+(Q1). A game that turns the LCD off within half an M-cycle of an interrupt
+of the PPU can part from SameBoy's AGB because of it (step 10).
+
 ## The gate (proposed)
 
 `docs/ROADMAP.md`, phase 16, holds the gate that counts.
@@ -1118,3 +1211,7 @@ gb-c code was changed.
   maintainer accepts that pulse, seen only from select 1 to 2, as a
   mechanism under Q1 although why it is only there is not known: the
   GBA's dumps show it and leave no other choice.
+- 2026-12-24: step 8 built, with the maintainer's approval ("Step 8 as
+  built"). An AGB's clear of `LCDC.7` lands 2 T-cycles into its M-cycle,
+  the one delay the GBA's dumps allow in both speeds. The end of mode 1
+  stays out.
