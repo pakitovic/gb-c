@@ -351,6 +351,12 @@ Copy this block for each new hack, newest last.
   `sameboy_audio_apu-nrx4@cgb-c`, a comparison with SameBoy, which says
   it tested the case on a CGB-0, B and C (`:1919-1920`). SameSuite's
   `channel_1_freq_change_timing-cgb0BC` passes with it and without.
+- **On the AGB:** as on the CGB-C, with an odd countdown alone, which
+  SameBoy's comment says of the AGB too (`:1919-1920`);
+  `docs/research/phase-16.md` has it in the dossier the maintainer
+  approved on 2026-12-24 ("The hacks on an AGB"). SameSuite's
+  `channel_1_freq_change_timing-A`, verified on an AGB, fails with the
+  CGB-D's and E's any countdown.
 - **What was tried:** the write as a mechanism alone: the new period
   for the next reload, and a reload redone when the run ended on it
   (`write_period()`, 1899-1938). SameSuite's ROM then passes its
@@ -365,7 +371,8 @@ Copy this block for each new hack, newest last.
   and without it the reverse (`tests/roms/docboy-cgb.cmake`,
   `gb_docboy_cgb_hack_passes` and `gb_docboy_cgb_hack_fails`).
 - **Guard test:** SameSuite's ROM on the CGB-E and the CGB-D, the five
-  docboy ROMs, `test_cgb_apu_ds`'s `nrx4_step_back` and `did_tick`, and
+  docboy ROMs, `test_cgb_apu_ds`'s `nrx4_step_back` and `did_tick`,
+  `test_agb_apu`'s `step_back_on_an_odd_count`, and
   the synthetic `sameboy_audio_apu-nrx4` ROMs on the CGB-E, D and C.
 - **Switch:** behind `GB_HACKS`. Without it SameSuite's ROM and
   docboy's two are registered `EXPECT fail`, and docboy's three pass.

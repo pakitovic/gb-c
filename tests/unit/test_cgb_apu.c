@@ -994,7 +994,7 @@ static void test_extra_length_clock(gbt_ctx *t)
         int extra;
     } rows[] = {{GB_MODEL_DMG_B, 0}, {GB_MODEL_CGB_E, 0}, {GB_MODEL_CGB_D, 0},
                 {GB_MODEL_CGB_C, 0}, {GB_MODEL_CGB_B, 1}, {GB_MODEL_CGB_A, 1},
-                {GB_MODEL_CGB_0, 1}};
+                {GB_MODEL_CGB_0, 1}, {GB_MODEL_AGB_A, 0}};
     static const uint8_t nrx4[] = {NR14, NR24, NR34, NR44};
     unsigned m, ch;
 

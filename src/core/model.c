@@ -32,3 +32,8 @@ int gb_is_cgb_e(const gb_core_t *gb)
 {
     return gb->model == GB_MODEL_CGB_E;
 }
+
+int gb_is_agb(const gb_core_t *gb)
+{
+    return gb->model == GB_MODEL_AGB_A;
+}

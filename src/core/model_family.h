@@ -36,5 +36,7 @@ int gb_is_cgb_de(const gb_core_t *gb);
 int gb_is_cgb_e_up(const gb_core_t *gb);
 /* The CGB-E alone, where SameBoy tests `model != GB_MODEL_CGB_E`. */
 int gb_is_cgb_e(const gb_core_t *gb);
+/* The AGB, SameBoy's `model > GB_MODEL_CGB_E`. */
+int gb_is_agb(const gb_core_t *gb);
 
 #endif /* GB_CORE_MODEL_FAMILY_H */

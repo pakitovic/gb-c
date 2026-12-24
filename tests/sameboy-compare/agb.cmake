@@ -22,6 +22,11 @@
 # dump as SameBoy's AGB does (tests/roms/gbc-hw-tests.cmake), from the
 # handoff to where each ROM ends, or for 8,000,000 instructions, so that
 # their EXPECT fail stays SameBoy's failure.
+#
+# Step 4, the APU (M3): ROMs that read wave RAM while CH3 plays, which an
+# AGB answers with $FF. Blargg's two and SameSuite's three are written for
+# a CGB, so none passes on an AGB, SameBoy's or gb-c's; what is checked is
+# that both fail them alike, to where each SameSuite ROM ends.
 function(gb_sc_agb_test name pass)
   gb_sc_cgb_test(agb-a ${name} "${pass}" ${ARGN})
   set_property(TEST ${name}@agb-a PROPERTY
@@ -114,4 +119,23 @@ foreach(case
     sameboy-compare compare
     --rom "${gb_sc_gbc_hw_dir}/${dir}/${rom}.gbc"
     --max-instructions 8000000 ${gb_sc_agb_args})
+endforeach()
+
+foreach(rom "09-wave read while on" "12-wave")
+  string(REGEX MATCH "^[0-9]+" number "${rom}")
+  gb_sc_agb_test(sameboy_compare_cgb_sound_${number}
+    "^no divergence in 1000000 instructions"
+    sameboy-compare compare --rom "${gb_sc_cgb_sound_dir}/${rom}.gb"
+    --max-instructions 1000000 ${gb_sc_agb_args})
+endforeach()
+foreach(case "restart_during_delay;59023" "wave_ram_locked_write;36278"
+    "wave_ram_sync;43189")
+  list(GET case 0 rom)
+  list(GET case 1 instructions)
+  string(REPLACE "_" "-" name "${rom}")
+  gb_sc_agb_test(sameboy_compare_same-suite-ch3-${name}
+    "^no divergence in ${instructions} instructions"
+    sameboy-compare compare
+    --rom "${gb_sc_roms_dir}/same-suite/apu/channel_3/channel_3_${rom}.gb"
+    --max-instructions 1000000 ${gb_sc_agb_args})
 endforeach()
