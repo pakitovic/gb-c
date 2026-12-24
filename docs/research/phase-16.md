@@ -447,7 +447,8 @@ is read before it is registered `EXPECT fail`.
 
 ### D7. The player
 
-The AGB joins the models under "Model", as "Game Boy Advance". "Automatic"
+The AGB joins the models under "Model", as "AGB-A" (the addendum below, A1;
+this plan said "Game Boy Advance"). "Automatic"
 stays with the CGB-E. SameBoy's colour correction has a curve and a green
 mix of its own for the AGB (`Core/display.c:342-470`), which the player's
 tables take. The step starts with a short addendum, as phase 15's did.
@@ -1044,6 +1045,97 @@ turns the LCD off within half an M-cycle of an interrupt of the PPU, or of
 an edge of mode 0 with a transfer armed, can part from SameBoy's AGB
 because of it (step 10).
 
+## The addendum of D7: the player and the reports (step 9)
+
+**Status:** the label of A1 is the maintainer's decision, 2026-12-24; the
+rest applies D7 and phase 15's rules for the player. Phase 15's addendum
+of D16 (`phase-15.md`, P1 to P8) says how the player holds a colour
+console; this says only what the AGB adds. SameBoy is read at `ea667ad`.
+
+**A1. The label.** The roadmap called the entry "Game Boy Advance". A line of
+the menu has 20 columns, of which "Model" leaves 11 for its value, and that
+name takes 16: it would read "...Advance" until selected, then scroll, and
+the message of a reset would be cut at "Model: Game Boy Adva". So the label
+is "AGB-A", as the other models have the name of their chip, and the
+settings value is the benches' `agb-a`. It comes last, after "CGB-E".
+
+**A2. The boot ROM.** `cgb_agb_boot.bin`, by its SHA-256. The AGB-0's file is
+not looked for: the player pairs one file with each model, and the 2 bytes
+that differ change nothing a player sees. `gb-headless` and the benches take
+either.
+
+**A3. "Automatic"** stays with the CGB-E (D7), and "For GB" offers neither a
+CGB nor the AGB.
+
+**A4. The colours.** `GB_convert_rgb15()` (`Core/display.c:355-475`) gives
+the AGB what no other model has, and the seven modes of "Colour" keep their
+names:
+
+| | CGB | AGB | `display.c` |
+|---|---|---|---|
+| The curve | `:341` | darker: level 16 is 112, not 161 | `:346` |
+| Green for each part of blue | 3 | 5 | `:387-393` |
+| "Reduced", red, green, blue | 40-220, 36-224, 32-216 | 20-224, 18-220, 16-216 | `:410-419` |
+| "Low" | 45-162, 41-167, 38-157 | 27-167, 24-165, 22-157 | `:430-439` |
+
+The player holds a table for each LCD and picks it by the model that runs,
+so a change of model needs nothing filled again. A borrowed border keeps the
+SGB's curve around either.
+
+**A5. The reports.** The 22 rows that wait for the model name it "AGB-A", as
+the others name a chip, and drop "missing AGB". Two still do not pass:
+wilbertpol's `boot_regs-A`, held out, and whichboot, which has no reference
+let in ("Step 2 as built").
+
+**A6. The maintainer's checklist,** with `cgb_agb_boot.bin` in the boot ROM
+folder:
+
+1. "Model" on "AGB-A": a colour game starts, and the message of a reset
+   says "Model: AGB-A". Without the file, the message names it and the game
+   starts.
+2. "Automatic" still starts that game on the CGB-E.
+3. A DMG game on the AGB-A, in the boot ROM's colours, and others with a
+   direction held during the logo.
+4. "Colour": the seven values change a scene at once. The same scene is
+   darker than on the CGB-E, but for "Off", which is the same on both; on
+   "Balanced" it looks as in SameBoy's player set to a Game Boy Advance.
+5. "Border" on "Always", Link's Awakening DX: its SGB border around the
+   game.
+6. The sound of a game known by ear, on the AGB-A and on the CGB-E: no
+   clicks or cuts, and no change of volume that surprises.
+7. A slot saved and loaded, a rewind, fast forward and a screenshot. A slot
+   of the CGB-E is refused on the AGB-A, with its message.
+8. Two windows on two AGB-A: a linked game plays.
+
+### Step 9 as built
+
+What A1 to A5 say, with no line of the core touched.
+
+**The colours.** `loop/colour.c` gives the AGB-A SameBoy's colour for all
+32,768 in the seven modes (`sameboy_colour_correction@cgb-e`, which now
+compares a CGB, an AGB, an SGB and a border), and `test_frontend_colour`
+holds the digest of each table on every CI target. No mix of green and blue
+comes nearer than 0.0004 of a level to a tie, so the rounding is as safe as
+the CGB's. Each of 11 mutations of the new code (the curve, the green, two
+of the ranges, the choice of the table, the model's rows and the audio's
+mix) turns a unit test red.
+
+**The model.** `gb-headless` prints `gb-romtest`'s hashes on the AGB-A,
+straight and through the rewind, on five runs (`tests/roms/frontend.cmake`,
+"Phase 16"), and `frontend-boot-rom@agb-a` pairs the real file. The change
+from another model to the AGB in the loop, which step 5 left without a
+test, has one (`test_loop.c`).
+
+**The reports.** 20 of the 22 rows pass: Gambatte's 17, Mooneye's two and
+SameSuite's one. The other two are those of A5.
+
+**Differences from SameBoy.** None new.
+
+**Budget.** The SDL3 player ends at 7,218 lines of an indicative 7,500
+(7,206 before).
+
+**On the maintainer's machine:** the checklist of A6 is still to be passed.
+
 ## The gate (proposed)
 
 `docs/ROADMAP.md`, phase 16, holds the gate that counts.
@@ -1249,3 +1341,6 @@ gb-c code was changed.
 - 2026-12-24: in double speed the clear lands as SameBoy's does: the
   dumps fit any delay up to 2 T-cycles there, none included, so nothing
   decides (maintainer's decision, after the review of PR #341).
+- 2026-12-24: step 9 built, with the maintainer's approval ("Step 9 as
+  built"). The menu calls the model "AGB-A", not "Game Boy Advance", which
+  does not fit its line (maintainer's decision; the addendum of D7, A1).
