@@ -9,7 +9,7 @@ what the hardware dumps say, and the steps, gate and questions proposed.
 **Status: Q1 to Q5 were put to the maintainer one at a time on 2026-12-24
 and are decided** ("The questions, as decided"). D1 to D8 are proposals
 where a question did not settle them, and are confirmed when the step that
-needs them starts, as phase 15 did. No core code has been written.
+needs them starts, as phase 15 did. Step 1 is built ("Step 1 as built").
 
 Metaphor: the AGB is not a new house, it is the CGB-E moved into a new
 building. The rooms are the same. What changes is the plumbing the
@@ -343,10 +343,10 @@ one by one against SameBoy:
 | Site | Today | The AGB needs |
 |---|---|---|
 | `ppu.c`, every `cgb_de()` | D, E | the same as D, E |
-| `apu.c:1169`, `:1311`, `:1382`, `:1408`, `:1825`, `:1831`, `:1912-1919` | D, E | the same as D, E |
+| `apu.c:1169`, `:1311`, `:1339`, `:1382`, `:1408`, `:1825`, `:1831`, `:1912-1919` | D, E | the same as D, E |
 | `apu.c:1019`, envelope postponed | D, E | **not** |
 | `apu.c:1220`, step back (H6) | D, E; others with an odd countdown | **as the others** |
-| `apu.c:1254`, `:1339`, phantom step and extra delay | D, E | **not** |
+| `apu.c:1254`, phantom step and extra delay | D, E | **not** |
 | `apu.c:1845`, `NR43` tables (H3) | E | **not** (Q4) |
 | `cgb.c:132`, `RP` bit 4 | 0 on the E | **1** |
 | `dma.c:262`, the write goes on | E | the same as E |
@@ -358,6 +358,11 @@ So two names are needed where there is one: "D or later", with the AGB,
 and "exactly D or E", without it. The bold APU rows are the ones that
 would go wrong in silence, and one ROM, `channel_1_freq_change_timing-A`,
 covers only part of them: each needs a unit test of its own.
+
+The lines are those of `main` at `c12a326`, before step 1. `:1339` is
+`NR10`'s glitch, which SameBoy splits at `model <= GB_MODEL_CGB_C`
+(`Core/apu.c:1226`): this table had it with the phantom step, whose two
+cases both sit under `:1254`, and step 1 corrected it.
 
 ### The hacks on an AGB
 
@@ -455,6 +460,46 @@ only where the timing is fine.
 
 Steps 4, 5 and 6 do not depend on each other. Speed needs no step: the AGB
 runs the CGB's work, and the closing repeats phase 15's figure once.
+
+### Step 1 as built
+
+The predicates live in `src/core/model.c` and `model_family.h`, 74 lines
+of the row's 120, and `cgb.c` with its header has 25 left of its 400. The
+header is not `model.h` because the benches have one (`tools/common/`), and
+the tests that read the core's private headers include both. `apu.c`'s and
+`ppu.c`'s own `cgb_de()` are gone. Each name says which of SameBoy's tests
+it stands for:
+
+| Predicate | SameBoy | Used at |
+|---|---|---|
+| `gb_is_cgb()` | `GB_is_cgb()` | everywhere |
+| `gb_is_cgb_early()` | `<= GB_MODEL_CGB_C` | as before |
+| `gb_is_cgb_d_up()` | `> GB_MODEL_CGB_C` | every site of the table that needs "the same as D, E" |
+| `gb_is_cgb_de()` | names the D and the E | the envelope postponed, the step back, the phantom step and extra delay |
+| `gb_is_cgb_e_up()` | `>= GB_MODEL_CGB_E` | the DMA's write that goes on, the halted DMA's scan, the VRAM read at the end of mode 3 |
+| `gb_is_cgb_e()` | `!= GB_MODEL_CGB_E`, and `NR43`'s tables (Q4) | `RP` bit 4, H3 |
+
+The "exactly E" and "E or later" pair was not in D3's text, but the table
+asks for it for the same reason as the D's.
+
+`tests/unit/test_model.c` checks each predicate on every model and that no
+model lacks a row. **It cannot see which name a site uses:** `_d_up` and
+`_de`, and `_e_up` and `_e`, answer the same on all thirteen models, so
+swapping them at a site changes nothing until the AGB exists. Each site is
+owed a test on the AGB that turns red with the other name:
+
+- step 2, `RP`;
+- step 3, the PPU's six: the `LYC` bit kept, the cached fetch row, line
+  153, the OAM read lock (`_d_up`), the halted DMA's scan and the VRAM read
+  at the end of mode 3 (`_e_up`). Swapping each in turn shows which ones
+  Gambatte's pictures and AGE's ROMs see; the rest get a unit test;
+- step 4, the APU's. In a trial AGB, `channel_1_freq_change_timing-A` sees
+  the step back alone, not the postponed envelope or the phantom step
+  (review of step 1);
+- step 6, the DMA's write that goes on.
+
+Step 2 also widens the two test helpers that find a CGB by the range of
+its enumerators, in `tests/unit/test_state.c` and `test_link.c`.
 
 ## The gate (proposed)
 
@@ -623,3 +668,5 @@ gb-c code was changed.
 
 - 2026-12-24: the maintainer approves opening this dossier.
 - 2026-12-24: Q1 to Q5 decided, each with its recommended answer.
+- 2026-12-24: step 1 built, with the maintainer's approval; the row of
+  Q3 is in `tools/checks/line_budgets.toml`.

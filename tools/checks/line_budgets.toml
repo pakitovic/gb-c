@@ -120,6 +120,12 @@ files = ["src/core/cgb.c", "src/core/cgb.h"]
 source = "docs/research/phase-15.md, D8, D24"
 
 [[row]]
+name = "Model predicates"
+limit = 120
+files = ["src/core/model.c", "src/core/model_family.h"]
+source = "docs/research/phase-16.md, Q3"
+
+[[row]]
 name = "CGB save state"
 limit = 300
 files = ["src/core/state_cgb.c", "src/core/state.h"]

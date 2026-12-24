@@ -122,15 +122,6 @@ _Static_assert(DOT_FIRST_FIFO + 167u + 7u + 8u + 10u * 11u + 1u < LINE_DOTS,
 #define IF_VBLANK 0x01u
 #define IF_STAT   0x02u
 
-/* The CGB-D and E, where SameBoy tests `model > GB_MODEL_CGB_C`: the
- * CGB-C and older keep the DMG's variant of each case this guards
- * (docs/research/phase-15.md, "CGB-0 to C (<= C) against D and later",
- * step 17). */
-static int cgb_de(const gb_core_t *gb)
-{
-    return gb_is_cgb(gb) && !gb_is_cgb_early(gb);
-}
-
 /* gb_ppu.irq_mode: the mode the STAT interrupt logic sees, SameBoy's
  * mode_for_interrupt; NONE in modes 3 and during most of mode 2. */
 #define PPU_IRQ_MODE0 0u
@@ -164,7 +155,7 @@ static void stat_update(gb_core_t *gb)
     /* While the comparator sees no line a CGB-D and E, and any CGB in
      * double speed, keep bit 2; the DMG and the CGB-C's family clear it
      * (display.c:532). */
-    if (p->ly_cmp_valid || !(cgb_de(gb) || gb->cgb.double_speed))
+    if (p->ly_cmp_valid || !(gb_is_cgb_d_up(gb) || gb->cgb.double_speed))
         p->lyc_flag = (uint8_t)(p->ly_cmp_valid && p->lyc_line);
     line =
         (uint8_t)(((p->stat & STAT_LYC) && p->lyc_line)
@@ -272,7 +263,7 @@ static void scan_oam(gb_core_t *gb, unsigned dot)
     unsigned top = p->ly + 16u;
     int dma = gb_dma_active(gb);
     int halted = cpu_halted(gb);
-    int frozen = dma && halted && !gb_is_cgb_e(gb) && !dma_held(gb);
+    int frozen = dma && halted && !gb_is_cgb_e_up(gb) && !dma_held(gb);
     unsigned late = gb_is_cgb(gb) ? 0u : 2u;
 
     while (p->scan_index < 40u
@@ -411,7 +402,7 @@ uint8_t gb_ppu_vram_bus_read(gb_core_t *gb, uint16_t addr)
         } else if (p->data_addr & 0x1000u) {
             uint8_t last = p->vram_bus;
 
-            if (gb_is_cgb_e(gb))
+            if (gb_is_cgb_e_up(gb))
                 p->vram_bus = gb->vram[bank + off];
             return last;
         } else {
@@ -567,7 +558,7 @@ static uint16_t tile_row_addr(const gb_core_t *gb)
     unsigned base = (p->lcdc & LCDC_TILES_8000)
                         ? p->fetch_tile * 16u
                         : 0x800u + (p->fetch_tile ^ 0x80u) * 16u;
-    unsigned row = (cgb_de(gb) ? p->fetch_row : fetch_y(p)) & 7u;
+    unsigned row = (gb_is_cgb_d_up(gb) ? p->fetch_row : fetch_y(p)) & 7u;
 
     if (p->fetch_attr & ATTR_Y_FLIP)
         row ^= 7u;
@@ -1986,7 +1977,7 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
                                                && p->obj_step == PPU_OBJ_NONE);
             continue;
         }
-        target = next_event(p, cgb_de(gb));
+        target = next_event(p, gb_is_cgb_d_up(gb));
         unsigned step = target - p->dot;
 
         if (step > clocks)
@@ -2061,7 +2052,7 @@ unsigned gb_ppu_locks(const gb_core_t *gb)
     if (!(p->lcdc & LCDC_ON))
         return 0u;
     if (p->drawing == 2u)
-        return ds ? LOCK_ALL : cgb_de(gb) ? GB_LOCK_OAM_READ : 0u;
+        return ds ? LOCK_ALL : gb_is_cgb_d_up(gb) ? GB_LOCK_OAM_READ : 0u;
     if (p->first_line && p->mode != 3u)
         return p->dot >= DOT_FIRST_OAM_W && p->dot < DOT_FIRST_MODE3
                    ? GB_LOCK_OAM_WRITE

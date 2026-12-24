@@ -160,6 +160,11 @@ gb_add_test(test_hdma_hblank unit/test_hdma_hblank.c)
 target_include_directories(test_hdma_hblank PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
 set_tests_properties(test_hdma_hblank PROPERTIES LABELS "phase15;core")
 
+# The model predicates over every model (docs/research/phase-16.md, D3, D4).
+gb_add_test(test_model unit/test_model.c)
+target_include_directories(test_model PRIVATE "${PROJECT_SOURCE_DIR}/src/core")
+set_tests_properties(test_model PROPERTIES LABELS "phase16;core")
+
 # MBC2 on the cartridge unit (docs/research/phase-7.md, M1, D12).
 gb_add_test(test_mbc2 unit/test_mbc2.c)
 target_include_directories(test_mbc2 PRIVATE "${PROJECT_SOURCE_DIR}/src/core")

@@ -4,10 +4,10 @@
  * M4, D5, D7, D8, D24).
  *
  * A CGB is two machines in one, and each mechanism names one of three
- * predicates (M1, D7): the model is a CGB (gb_is_cgb(), the silicon), the
- * CGB is in CGB mode (gb_cgb_mode(), what the game may use), and the boot
- * ROM is still mapped (gb->boot_rom_mapped). The model is asked by family
- * where the mechanism lives, never through one "is colour" flag (D5).
+ * predicates (M1, D7): the model is a CGB (model_family.h, the
+ * silicon), the CGB is in CGB mode (gb_cgb_mode(), what the game may use),
+ * and the boot ROM is still mapped (gb->boot_rom_mapped). The model is asked by
+ * family where the mechanism lives, never through one "is colour" flag (D5).
  *
  * The banks are indexes into the core's VRAM and WRAM, which hold every
  * bank on every model (core.h; D8), as SameBoy's are (memory.c:679-689):
@@ -67,16 +67,6 @@ typedef struct gb_cgb {
     uint8_t fea0[0x60];
 } gb_cgb;
 
-/* The model is one of the six CGBs (M1; SameBoy GB_is_cgb()). */
-int gb_is_cgb(const gb_core_t *gb);
-/* The model is the CGB-E, the last revision: SameBoy's `model >=
- * GB_MODEL_CGB_E` among the CGBs, and its `model != GB_MODEL_CGB_E` for the
- * earlier ones (docs/research/phase-15.md, "CGB-E alone, or E and later"). */
-int gb_is_cgb_e(const gb_core_t *gb);
-/* The CGB-C, B, A and 0, SameBoy's `model <= GB_MODEL_CGB_C`, which
- * keep much of the DMG's that the CGB-D changed (docs/research/
- * phase-15.md, "CGB-0 to C (<= C) against D and later", D5). */
-int gb_is_cgb_early(const gb_core_t *gb);
 /* The index in fea0 of the byte at $FE00 + low, low $A0-$FF, or -1 on a
  * model with no RAM past OAM. */
 int gb_cgb_fea0(const gb_core_t *gb, uint8_t low);

@@ -24,6 +24,7 @@
 #include "cpu.h"
 #include "dma.h"
 #include "joypad.h"
+#include "model_family.h"
 #include "ppu.h"
 #include "serial.h"
 #include "timer.h"

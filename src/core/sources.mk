@@ -34,6 +34,7 @@ GB_CORE_SOURCES += cart/mbc3.c
 GB_CORE_SOURCES += cart/mbc3_rtc.c
 GB_CORE_SOURCES += cart/mbc5.c
 GB_CORE_SOURCES += cart/mmm01.c
+GB_CORE_SOURCES += model.c
 GB_CORE_SOURCES += ppu.c
 GB_CORE_SOURCES += serial.c
 GB_CORE_SOURCES += state.c
