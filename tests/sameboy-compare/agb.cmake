@@ -21,7 +21,9 @@
 # Step 3: the gbc-hw-tests ROMs that fail against a Game Boy Advance SP's
 # dump as SameBoy's AGB does (tests/roms/gbc-hw-tests.cmake), from the
 # handoff to where each ROM ends, or for 8,000,000 instructions, so that
-# their EXPECT fail stays SameBoy's failure.
+# their EXPECT fail stays SameBoy's failure. Not the five of the SP's TAC
+# glitch: SameBoy has none and gb-c has the GBA's since step 7, so they are
+# held to their bytes in gbc-hw-tests.cmake.
 #
 # Step 4, the APU (M3): ROMs that read wave RAM while CH3 plays, which an
 # AGB answers with $FF. Blargg's two and SameSuite's three are written for
@@ -114,12 +116,7 @@ foreach(case
     "${gb_sc_mode1}/mode1_disablestat_end_dmg_mode;mode1_disableint_dmg;8000000"
     "${gb_sc_mode1}/mode1_disablestat_end_gbc_mode;mode1_disableint_gbc;8000000"
     "serial/sc_change_freq_gbc;sc_change_freq_gbc;5310488"
-    "serial/sio_irq_delay;sio_irq_delay;110329"
-    "timers/tac_set_timer_disabled;tac_set_timer_disabled;107909"
-    "timers/tac_set_when_inc_16;tac_set_when_inc_16;110469"
-    "timers/tac_set_when_inc_64;tac_set_when_inc_64;113029"
-    "timers/tac_set_when_inc_256;tac_set_when_inc_256;117637"
-    "timers/tac_set_when_inc_1024;tac_set_when_inc_1024;147397")
+    "serial/sio_irq_delay;sio_irq_delay;110329")
   list(GET case 0 dir)
   list(GET case 1 rom)
   list(GET case 2 instructions)

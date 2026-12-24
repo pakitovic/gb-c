@@ -274,7 +274,8 @@ condition", and "AGB and AGS seem to have strange behaviour even in the
 other statements". One more case follows the same idea. From select 1
 (`01`) to select 2 (`10`) both select bits change, and the dumps need the
 multiplexer to pass through select 0 (`00`) on the way, whether the timer
-was on or off.
+was on or off. That pass can drop a high input but not raise a low one
+("Step 7 as built").
 
 **Checked** by adding that rule to a throwaway build of SameBoy's AGB and
 comparing with the dump of the GBA. Bytes that differ:
@@ -305,8 +306,8 @@ the trial build counts. It looks like the reload hiding the tick
 
 **gb-c.** `src/core/timer.c` already models the edge, with `sample_input()`
 after a `TAC` write. The AGB's case is two more samples of the same
-function, one with the new enable and the old select and one with select 0.
-It is a mechanism, not a table.
+function, one with the new enable and the old select and one with select 0,
+the second only while the input is high. It is a mechanism, not a table.
 
 ### M9. The edges of the LCD: two more cases SameBoy lacks
 
@@ -855,6 +856,72 @@ without cartridge RAM, find no divergence from SameBoy's AGB and CGB-E.
 
 **Differences from SameBoy, for the closing:** none is new.
 
+### Step 7 as built
+
+| Mechanism | Where |
+|---|---|
+| The new enable reaches the timer's input before the multiplexer leaves the old bit | `agb_tac_transient()`, `timer.c` |
+| From select 1 to 2 the multiplexer passes through select 0, which drops a high input and never raises a low one | the same |
+| A tick in cycle B, while the reload loads `TIMA`, is lost | `increment_tima()`, `timer.c` |
+
+**Result.** `tac_set_disabled`, `tac_set_enabled` and `tac_set_everything`
+match the GBA's dumps to the byte, in both speeds; before, 1,404, 112 and
+1,664 bytes differed.
+
+**The pass through select 0 is one-sided.** Sampling select 0 as a level of
+its own leaves 128 bytes of `tac_set_everything`: with bit 3 at 0, bit 9 at
+1 and bit 5 at 0 it would raise the input and drop it again, and the GBA
+does not tick there. With bit 3 at 1, bit 9 at 0 and bit 5 at 1 it does
+tick. So the pulse is seen when it goes low and not when it goes high.
+**Inferred**: it is shorter than the one the early enable makes, too short
+to raise the input. The dumps show what happens, not why.
+
+**The rest of the transitions show no pass.** With a throwaway build, each
+of the 12 changes of select was given each of the two other selects on the
+way, as a level, as a low pulse and as a high one, 72 builds of the rule.
+Only 1 to 2, through 0, as a low pulse, matches the three dumps; every
+other choice leaves at least 128 bytes more. So the case is well measured,
+but why the multiplexer behaves so in that change alone (2 to 1, 0 to 3 and
+3 to 0 change both bits too) stays unexplained. The maintainer
+accepts the narrowed rule under Q1, with that gap written down (review of
+PR #340, S2).
+
+**The 4 bytes left in the trial build** are the third row of the table. The
+`TAC` write overflows `TIMA` through select 0, the input is high again, and
+bit 5 falls in the same M-cycle, just as the reload loads `TMA`: the GBA
+reads `TMA`, not `TMA` + 1. With `TIMA` one lower, so that the write does
+not overflow it, the dump counts both ticks. It is the rule a `TIMA` write
+in cycle B already follows (Pan Docs, "Timer overflow behavior"). It is
+written for every model, since it is no difference of the AGB, but only the
+AGB can reach it: elsewhere the overflow leaves the input at 0, and a tick
+in cycle B takes `TAC` or `DIV` written in two M-cycles running, which no
+instruction does (`$FF04` and `$FF07` are not adjacent). Random accesses
+without such pairs, 20 million M-cycles a model, bring none on the DMG-B
+and the CGB-E, and 1,753 on the AGB.
+
+**Other sources.** Pan Docs and GBCTR describe the timer's edge and nothing
+of the AGB's. docboy has no AGB, and none of Gambatte's `tima/` ROMs has an
+AGB result. Gambatte-Speedrun's "timer quirk" is the first row, without the
+pass through select 0.
+
+**The tests.** `test_timer` has three cases, red before the change; of 13
+mutants of the new code they kill 12, and the last changes nothing (from
+select 0 the pass is the old select). The review added the change from
+3 to 2, which only a ROM guarded. The three ROMs leave
+`tests/roms/pending.cmake`.
+
+**The SP's five ROMs** (`tac_set_timer_disabled`, `tac_set_when_inc_*`)
+stay `EXPECT fail`, now with 20 and 12 bytes that differ. They were held to
+SameBoy's trace, which has no glitch, so they are pinned to their bytes
+instead (`tests/roms/gbc-hw-tests.cmake`).
+
+**Differences from SameBoy, for the closing:** the glitch itself, on the
+AGB alone. gb-c follows a GBA's dump where SameBoy does not (Q1), so, like
+those of "Step 3 as built", it moves gb-c away from SameBoy alone and
+neither kind of `docs/AGENT_WORKFLOW.md` fits. A game that turns the timer
+on with another clock select can part from SameBoy's AGB because of it,
+which matters to the comparisons with local games (step 10).
+
 ## The gate (proposed)
 
 `docs/ROADMAP.md`, phase 16, holds the gate that counts.
@@ -1045,3 +1112,9 @@ gb-c code was changed.
   answers there is the cartridge's, and gb-c stays with SameBoy
   (maintainer's decision, after the review of the step, which replaces the
   one of step 3 above).
+- 2026-12-24: step 7 built, with the maintainer's approval ("Step 7 as
+  built"). The pass through select 0 is a low pulse only, and a tick in
+  cycle B is lost. The
+  maintainer accepts that pulse, seen only from select 1 to 2, as a
+  mechanism under Q1 although why it is only there is not known: the
+  GBA's dumps show it and leave no other choice.

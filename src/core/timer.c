@@ -58,8 +58,15 @@ static uint16_t selected_bit(uint8_t tac)
     return bits[tac & TAC_SELECT];
 }
 
+/* In cycle B the load still holds TIMA, so a tick there is lost, as a TIMA
+ * write is (gbc-hw-tests, timers/tac_set_disabled, a GBA's dump;
+ * phase-16.md, "Step 7 as built"). Only an AGB's TAC write can bring one:
+ * on the other models the overflow left the input at 0, and it would take
+ * TAC or DIV written in two M-cycles running, which no instruction does. */
 static void increment_tima(gb_timer *t)
 {
+    if (t->reload == TIMA_RELOADED)
+        return;
     t->tima = (uint8_t)(t->tima + 1u);
     if (t->tima == 0u)
         t->reload = TIMA_OVERFLOWED;
@@ -74,6 +81,26 @@ static void sample_input(gb_timer *t)
     if (t->input && !input)
         increment_tima(t);
     t->input = input;
+}
+
+/* What an AGB's timer input sees before a TAC write settles (inferred
+ * from a GBA's RAM dumps, AntonioND's gbc-hw-tests, timers/tac_set_*;
+ * phase-16.md, M8 and "Step 7 as built"). The new enable arrives while the
+ * multiplexer still selects the old bit, so turning the timer on can tick
+ * it. From select 1 to 2 both select bits change, and the multiplexer
+ * passes through select 0: that pulse is too short to raise the input, but
+ * it can drop it. */
+static void agb_tac_transient(gb_timer *t, uint8_t value)
+{
+    uint8_t enable = value & TAC_ENABLE;
+    uint8_t old = t->tac & TAC_SELECT;
+
+    t->tac = (uint8_t)(enable | old);
+    sample_input(t);
+    if (t->input && old == 1u && (value & TAC_SELECT) == 2u) {
+        t->tac = enable;
+        sample_input(t);
+    }
 }
 
 /* The DMG boot ROM writes none of the timer registers, so at the $0100
@@ -233,7 +260,10 @@ void gb_timer_write(gb_core_t *gb, uint8_t reg, uint8_t value)
             t->tima = value;
         break;
     default:
-        t->tac = (uint8_t)(value & (TAC_ENABLE | TAC_SELECT));
+        value &= TAC_ENABLE | TAC_SELECT;
+        if (gb_is_agb(gb))
+            agb_tac_transient(t, value);
+        t->tac = value;
         sample_input(t);
         break;
     }
