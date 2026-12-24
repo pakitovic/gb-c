@@ -87,8 +87,9 @@ foreach(rom
   set(models dmg-c)
   set(frames 180)
   if(rom MATCHES "-cgbBCE$")
-    # And the CGB-D, where SameBoy's D passes all five of them (D11).
-    list(APPEND models cgb-b cgb-c cgb-d cgb-e)
+    # And the CGB-D, where SameBoy's D passes all five of them (D11), and
+    # the AGB, where SameBoy's does (docs/research/phase-16.md, step 3).
+    list(APPEND models cgb-b cgb-c cgb-d cgb-e agb-a)
     set(frames 400)
   elseif(rom MATCHES "-cgbBC$")
     list(APPEND models cgb-b cgb-c)

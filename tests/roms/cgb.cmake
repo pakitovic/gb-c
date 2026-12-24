@@ -51,6 +51,11 @@ set(gb_age_cgb_not_on_d
   spsw-ch2-lc-delay-cgbBCE spsw-tima-cgbE
   m3-bg-lcdc-cgbBCE m3-bg-lcdc-nocgb-ncmBCE)
 
+# And the ones SameBoy's AGB does not pass, its CGB-E neither: not
+# registered on the AGB, on which AGE verified nothing
+# (docs/research/phase-16.md, "Step 3 as built").
+set(gb_age_not_on_agb spsw-ch2-lc-delay-cgbBCE spsw-tima-cgbE)
+
 # gb_cgb_models_of(<out model> <out others> <rom name>): the models a
 # suffix names, the newest first: it is the test's own, the others its
 # MODELS.
@@ -85,6 +90,11 @@ function(gb_cgb_models_of model_var others_var rom)
   if(rom MATCHES "-(cgb|ncm)(BCE|E)$"
      AND NOT rom IN_LIST gb_age_cgb_not_on_d)
     list(INSERT models 1 cgb-d)
+  endif()
+  # And on the AGB, a gate test of phase 16, by the same rule: its PPU is
+  # with the E's wherever the CGBs differ (phase-16.md, M6).
+  if(rom MATCHES "-(cgb|ncm)(BCE|E)$" AND NOT rom IN_LIST gb_age_not_on_agb)
+    list(APPEND models agb-a)
   endif()
   list(POP_FRONT models model)
   set(${model_var} ${model} PARENT_SCOPE)
@@ -121,12 +131,12 @@ endforeach()
 # unused_hwio-C reads the APU registers the boot ROM leaves, as its -GS
 # sibling does on the DMG.
 gb_cgb_test(mooneye-misc-bits-unused-hwio-c cgb-e
-  "cgb-d;cgb-c;cgb-b;cgb-a;cgb-0"
+  "cgb-d;cgb-c;cgb-b;cgb-a;cgb-0;agb-a"
   ROM mooneye-test-suite/misc/bits/unused_hwio-C.gb
   BOOT_ROM cgbe-boot-rom
   ${gb_cgb_registers} BUDGET_FRAMES 600)
 gb_cgb_test(mooneye-misc-ppu-vblank-stat-intr-c cgb-e
-  "cgb-d;cgb-c;cgb-b;cgb-a;cgb-0"
+  "cgb-d;cgb-c;cgb-b;cgb-a;cgb-0;agb-a"
   ROM mooneye-test-suite/misc/ppu/vblank_stat_intr-C.gb
   ${gb_cgb_registers} BUDGET_FRAMES 180)
 # sprite_priority, a DMG cartridge judged by its screen: on a CGB the
@@ -366,6 +376,13 @@ set(gb_same_suite_cgb_c
   apu/div_trigger_volume_10
   apu/div_write_trigger_volume
   apu/div_write_trigger_volume_10)
+# With no suffix and failing on SameBoy's AGB, whose APU parts from the
+# CGB-E's there (docs/research/phase-16.md, M3): SameSuite verified no ROM
+# but its -A one on an AGB, so they say nothing of it and are not
+# registered. They pass on gb-c's AGB until step 4 gives it that APU.
+set(gb_same_suite_not_on_agb
+  channel_3_restart_during_delay channel_3_wave_ram_locked_write
+  channel_3_wave_ram_sync channel_4_freq_change)
 foreach(rom
     apu/channel_1/channel_1_align
     apu/channel_1/channel_1_align_cpu
@@ -447,6 +464,12 @@ foreach(rom
   else()
     set(model cgb-e)
     set(others cgb-d)
+  endif()
+  # The AGB, a gate test of phase 16, where SameBoy's AGB passes a ROM
+  # with no suffix.
+  if(NOT file MATCHES "-cgb[0-9A-E]+$"
+     AND NOT file IN_LIST gb_same_suite_not_on_agb)
+    list(APPEND others agb-a)
   endif()
   set(boot "")
   set(frames 180)

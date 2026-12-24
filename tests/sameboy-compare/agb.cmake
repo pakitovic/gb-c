@@ -17,6 +17,11 @@
 #   - Blargg's cpu_instrs from the $0100 handoff;
 #   - whichboot, which prints the registers, LY and DIV at the handoff, by
 #     its picture from each boot ROM.
+#
+# Step 3: the gbc-hw-tests ROMs that fail against a Game Boy Advance SP's
+# dump as SameBoy's AGB does (tests/roms/gbc-hw-tests.cmake), from the
+# handoff to where each ROM ends, or for 8,000,000 instructions, so that
+# their EXPECT fail stays SameBoy's failure.
 function(gb_sc_agb_test name pass)
   gb_sc_cgb_test(agb-a ${name} "${pass}" ${ARGN})
   set_property(TEST ${name}@agb-a PROPERTY
@@ -85,4 +90,28 @@ foreach(boot agb agb0)
     "^no difference in 600 frames"
     sameboy-compare frames --rom "${gb_sc_whichboot_dir}/whichboot.gb"
     --frames 600 ${gb_sc_${boot}_args})
+endforeach()
+
+gb_rom_source_status(gbc-hw-tests gb_sc_gbc_hw_dir gb_sc_gbc_hw_status)
+set(gb_sc_mode1 lcd/lcd_frame_timings/mode1)
+foreach(case
+    "${gb_sc_mode1}/mode1_disablestat_end_dmg_mode;mode1_disableint_dmg;8000000"
+    "${gb_sc_mode1}/mode1_disablestat_end_gbc_mode;mode1_disableint_gbc;8000000"
+    "serial/sc_change_freq_gbc;sc_change_freq_gbc;5310488"
+    "serial/sio_irq_delay;sio_irq_delay;110329"
+    "timers/tac_set_timer_disabled;tac_set_timer_disabled;107909"
+    "timers/tac_set_when_inc_16;tac_set_when_inc_16;110469"
+    "timers/tac_set_when_inc_64;tac_set_when_inc_64;113029"
+    "timers/tac_set_when_inc_256;tac_set_when_inc_256;117637"
+    "timers/tac_set_when_inc_1024;tac_set_when_inc_1024;147397")
+  list(GET case 0 dir)
+  list(GET case 1 rom)
+  list(GET case 2 instructions)
+  get_filename_component(name "${dir}" NAME)
+  string(REPLACE "_" "-" name "${name}")
+  gb_sc_agb_test(sameboy_compare_gbc-hw-${name}
+    "^no divergence in ${instructions} instructions"
+    sameboy-compare compare
+    --rom "${gb_sc_gbc_hw_dir}/${dir}/${rom}.gbc"
+    --max-instructions 8000000 ${gb_sc_agb_args})
 endforeach()

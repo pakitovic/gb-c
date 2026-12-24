@@ -46,7 +46,8 @@ set(gb_mooneye DETECTOR mooneye-registers STOP ld-b-b BUDGET_FRAMES 180)
 # the SGB2 or the PAL one (docs/research/phase-13.md, D3, D12). Any other
 # suffix names models the test is not registered on through here: it
 # stops the configure. A test with no suffix passes on every model, the
-# six CGBs among them (docs/research/phase-15.md, D11), which a test
+# six CGBs (docs/research/phase-15.md, D11) and the AGB
+# (docs/research/phase-16.md, D8, step 3) among them, which a test
 # judged by its registers takes here; one judged by its screen has
 # another picture on a CGB and is registered apart (cgb.cmake). The -S, -sgb and -sgb2 tests have no DMG
 # registration and are listed with phase 13's (below).
@@ -62,7 +63,7 @@ function(gb_mooneye_test name)
   elseif(NOT rom MATCHES "-[A-Za-z0-9]+$")
     set(models dmg-0 dmg-c mgb sgb)
     if(NOT "REFERENCE" IN_LIST ARGN)
-      list(APPEND models cgb-0 cgb-a cgb-b cgb-c cgb-d cgb-e)
+      list(APPEND models cgb-0 cgb-a cgb-b cgb-c cgb-d cgb-e agb-a)
     endif()
   else()
     message(FATAL_ERROR "gb_mooneye_test(${name}): ${rom} names models "
