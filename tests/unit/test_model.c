@@ -13,26 +13,26 @@
 
 typedef struct answers {
     uint8_t model;
-    uint8_t cgb, early, d_up, de, e_up, e;
+    uint8_t cgb, early, d_up, de, e_up, e, agb;
 } answers;
 
 /* clang-format off */
 static const answers rows[] = {
-    /* model             cgb early d_up de e_up e */
-    {GB_MODEL_DMG_B,     0,  0,    0,   0, 0,   0},
-    {GB_MODEL_DMG_0,     0,  0,    0,   0, 0,   0},
-    {GB_MODEL_DMG_C,     0,  0,    0,   0, 0,   0},
-    {GB_MODEL_MGB,       0,  0,    0,   0, 0,   0},
-    {GB_MODEL_SGB_NTSC,  0,  0,    0,   0, 0,   0},
-    {GB_MODEL_SGB_PAL,   0,  0,    0,   0, 0,   0},
-    {GB_MODEL_SGB2,      0,  0,    0,   0, 0,   0},
-    {GB_MODEL_CGB_E,     1,  0,    1,   1, 1,   1},
-    {GB_MODEL_CGB_D,     1,  0,    1,   1, 0,   0},
-    {GB_MODEL_CGB_C,     1,  1,    0,   0, 0,   0},
-    {GB_MODEL_CGB_B,     1,  1,    0,   0, 0,   0},
-    {GB_MODEL_CGB_0,     1,  1,    0,   0, 0,   0},
-    {GB_MODEL_CGB_A,     1,  1,    0,   0, 0,   0},
-    {GB_MODEL_AGB_A,     1,  0,    1,   0, 1,   0},
+    /* model             cgb early d_up de e_up e agb */
+    {GB_MODEL_DMG_B,     0,  0,    0,   0, 0,   0,  0},
+    {GB_MODEL_DMG_0,     0,  0,    0,   0, 0,   0,  0},
+    {GB_MODEL_DMG_C,     0,  0,    0,   0, 0,   0,  0},
+    {GB_MODEL_MGB,       0,  0,    0,   0, 0,   0,  0},
+    {GB_MODEL_SGB_NTSC,  0,  0,    0,   0, 0,   0,  0},
+    {GB_MODEL_SGB_PAL,   0,  0,    0,   0, 0,   0,  0},
+    {GB_MODEL_SGB2,      0,  0,    0,   0, 0,   0,  0},
+    {GB_MODEL_CGB_E,     1,  0,    1,   1, 1,   1,  0},
+    {GB_MODEL_CGB_D,     1,  0,    1,   1, 0,   0,  0},
+    {GB_MODEL_CGB_C,     1,  1,    0,   0, 0,   0,  0},
+    {GB_MODEL_CGB_B,     1,  1,    0,   0, 0,   0,  0},
+    {GB_MODEL_CGB_0,     1,  1,    0,   0, 0,   0,  0},
+    {GB_MODEL_CGB_A,     1,  1,    0,   0, 0,   0,  0},
+    {GB_MODEL_AGB_A,     1,  0,    1,   0, 1,   0,  1},
 };
 /* clang-format on */
 
@@ -44,6 +44,7 @@ static void check_row(gbt_ctx *t, const gb_core_t *gb, const answers *want)
     GBT_CHECK(t, gb_is_cgb_de(gb) == want->de);
     GBT_CHECK(t, gb_is_cgb_e_up(gb) == want->e_up);
     GBT_CHECK(t, gb_is_cgb_e(gb) == want->e);
+    GBT_CHECK(t, gb_is_agb(gb) == want->agb);
 }
 
 /* Every model, through gb_init(), which refuses one the core lacks. */

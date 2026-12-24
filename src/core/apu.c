@@ -6,7 +6,8 @@
  * SameBoy is the model (Core/apu.c, pinned commit ea667ad7); line numbers
  * below are that file's. Where it tells the CGB-D and later from the
  * CGB-C and older, gb_is_cgb_d_up() asks, and gb_is_cgb_de() where it
- * names the CGB-D and E alone (model_family.h); its branches for an odd 2 MiHz
+ * names the CGB-D and E alone (model_family.h), which leaves out the AGB
+ * (docs/research/phase-16.md, M3); its branches for an odd 2 MiHz
  * alignment and for lf_div at 0 are double speed's, where an M-cycle is
  * one APU cycle ("Step 14 as built"). The registers live as SameBoy's
  * io_registers[] do: one byte per address as last written, a read ORing
@@ -657,19 +658,22 @@ static void run_channels(gb_core_t *gb, uint16_t cycles, int read_end)
  * 1081-1099; PR #790): until NR30 turns it off its reads go on, against
  * the wave bus pulled high (read_wave_sample_bus(), 873-883), and feed
  * nothing. A read on the run's last cycle, or due on the next, is left to
- * the next run (bugged_read_countdown). */
-static void run_wave_bus(gb_apu *apu, uint16_t cycles, int cgb)
+ * the next run (bugged_read_countdown). On the AGB the reads stop with
+ * the channel, and the sample buffer keeps its byte (1081; docs/research/
+ * phase-16.md, M3). */
+static void run_wave_bus(gb_core_t *gb, uint16_t cycles)
 {
+    gb_apu *apu = &gb->apu;
     gb_apu_wave *w = &apu->wave;
     uint32_t left = cycles;
 
-    if (apu->active[CH3] || !w->pulsed || !dac_on(apu, CH3))
+    if (apu->active[CH3] || !w->pulsed || !dac_on(apu, CH3) || gb_is_agb(gb))
         return;
     while (left > w->countdown) {
         left -= (uint32_t)w->countdown + 1u;
         w->countdown = (uint16_t)(w->period ^ 0x7FFu);
         if (left)
-            w->buffer = cgb ? apu->regs[WAVE + w->bus] : 0xFFu;
+            w->buffer = gb_is_cgb(gb) ? apu->regs[WAVE + w->bus] : 0xFFu;
         else
             w->bugged_read = 1u;
     }
@@ -869,7 +873,7 @@ void gb_apu_run(gb_core_t *gb)
         run_channels(gb, n, n == cycles);
         if (late)
             land_bugged_read(gb, 1u);
-        run_wave_bus(apu, n, gb_is_cgb(gb));
+        run_wave_bus(gb, n);
         apu->clock += 2u * (uint64_t)n;
         cycles = (uint16_t)(cycles - n);
         if (start) {
@@ -1200,12 +1204,12 @@ static void write_period(gb_apu_square *sq, uint16_t period)
 }
 
 #ifdef GB_HACKS
-/* HACK: (docs/HACKS.md, H6) SameBoy's CGB-D and E, and the CGB-C and older
- * with an odd countdown (1922), an NRx4 write with no trigger that takes a
- * playing channel's period from $7xx to below $700 within an APU cycle of a
- * duty step: the step's reload stands and the duty position goes back one, as
- * if the step had not come (1913-1929, which calls itself a hack for a write
- * its timing cannot place). Motivated by SameSuite
+/* HACK: (docs/HACKS.md, H6) SameBoy's CGB-D and E, and the CGB-C, the older
+ * and the AGB with an odd countdown (1919-1922), an NRx4 write with no trigger
+ * that takes a playing channel's period from $7xx to below $700 within an APU
+ * cycle of a duty step: the step's reload stands and the duty position goes
+ * back one, as if the step had not come (1913-1929, which calls itself a hack
+ * for a write its timing cannot place). Motivated by SameSuite
  * apu/channel_1/channel_1_freq_change_timing-cgbDE, whose double-speed row
  * fails without it. */
 static void nrx4_step_back(const gb_core_t *gb, gb_apu_square *sq,
@@ -1389,6 +1393,7 @@ static void write_nr10(gb_core_t *gb, uint8_t value)
  * forgotten. If it was playing, a pre-CGB DMG whose read is due on the
  * next APU cycle reads the byte of wave RAM the CPU's PC selects, and one
  * that has just read reads the byte NR30's own address selects, $FF1A.
+ * The CGB-D and E keep the first of the two and the AGB neither (2051-2056).
  * The stopped DAC keeps its level (stop_channel(), after the write). */
 static void write_nr30_off(gb_core_t *gb)
 {
@@ -1398,7 +1403,7 @@ static void write_nr30_off(gb_core_t *gb)
     w->pulsed = 0u;
     if (!apu->active[CH3])
         return;
-    if (w->countdown == 0u)
+    if (w->countdown == 0u && !gb_is_agb(gb))
         w->buffer = apu->regs[WAVE + (gb->cpu.pc & 0xFu)];
     else if (w->just_read && !gb_is_cgb_d_up(gb))
         w->buffer = apu->regs[WAVE + 0xAu]; /* $FF1A & $F */
@@ -1944,6 +1949,19 @@ uint8_t gb_apu_pcm(const gb_core_t *gb, uint8_t reg)
                  & (gb_is_cgb_early(gb) ? apu->pcm_mask[low >> 1] : 0xFFu));
 }
 
+/* While CH3 plays, a DMG's CPU reaches wave RAM only on the APU cycle CH3
+ * reads it, and then reaches the byte CH3 reads (Pan Docs, "Wave pattern
+ * RAM"; 1209-1218, 1790-1796); a CGB's reaches that byte at any time and
+ * an AGB's never (Pan Docs: "On AGB, reads return $FF, and writes are
+ * ignored"; SameSuite channel_3_wave_ram_locked_write's source). Locked
+ * out, a read gives $FF and a write is lost. */
+static int wave_ram_locked(const gb_core_t *gb)
+{
+    if (!gb->apu.active[CH3])
+        return 0;
+    return gb_is_cgb(gb) ? gb_is_agb(gb) : !gb->apu.wave.just_read;
+}
+
 uint8_t gb_apu_read(const gb_core_t *gb, uint8_t reg)
 {
     const gb_apu *apu = &gb->apu;
@@ -1957,12 +1975,9 @@ uint8_t gb_apu_read(const gb_core_t *gb, uint8_t reg)
             value = (uint8_t)(value | (apu->active[i] << i));
         return apu->enabled ? (uint8_t)(value | POWER_BIT) : value;
     }
-    /* While CH3 plays, a DMG reaches wave RAM only on the APU cycle CH3
-     * reads it, and then reaches the byte CH3 reads (Pan Docs, "Wave
-     * pattern RAM"; 1209-1218); otherwise it meets the bus pulled high.
-     * The bus has run the APU up to the read (bus.c). */
+    /* The bus has run the APU up to the read (bus.c). */
     if (off >= WAVE && apu->active[CH3]) {
-        if (!apu->wave.just_read && !gb_is_cgb(gb))
+        if (wave_ram_locked(gb))
             return 0xFFu;
         off = (uint8_t)(WAVE + (apu->wave.index >> 1));
     }
@@ -1983,8 +1998,8 @@ void gb_apu_write(gb_core_t *gb, uint8_t reg, uint8_t value)
             || (off != NR11 && off != NR21 && off != NR31 && off != NR41)))
         return;
     apu->wave.bus = (uint8_t)(reg & 0xFu);
-    if (off >= WAVE) { /* as reads (1790-1796) */
-        if (apu->active[CH3] && !apu->wave.just_read && !gb_is_cgb(gb))
+    if (off >= WAVE) { /* as reads */
+        if (wave_ram_locked(gb))
             return;
         if (apu->active[CH3])
             off = (uint8_t)(WAVE + (apu->wave.index >> 1));
