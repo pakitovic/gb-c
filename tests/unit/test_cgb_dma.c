@@ -310,12 +310,15 @@ static void test_write_collision_by_model(gbt_ctx *t)
     static const struct {
         gb_model model;
         uint8_t oam; /* $A6, copied, meeting $0F */
-    } rows[] = {{GB_MODEL_CGB_E, 0xA6u}, {GB_MODEL_CGB_D, 0xA6u},
-                {GB_MODEL_CGB_C, 0xA6u}, {GB_MODEL_CGB_B, 0x06u},
-                {GB_MODEL_CGB_A, 0x0Fu}, {GB_MODEL_CGB_0, 0x0Fu}};
+    } rows[] = {{GB_MODEL_AGB_A, 0x0Fu}, {GB_MODEL_CGB_E, 0xA6u},
+                {GB_MODEL_CGB_D, 0xA6u}, {GB_MODEL_CGB_C, 0xA6u},
+                {GB_MODEL_CGB_B, 0x06u}, {GB_MODEL_CGB_A, 0x0Fu},
+                {GB_MODEL_CGB_0, 0x0Fu}};
     size_t i;
 
     for (i = 0; i < GBT_COUNT(rows); i++) {
+        int goes_on =
+            rows[i].model == GB_MODEL_CGB_E || rows[i].model == GB_MODEL_AGB_A;
         bench *b = bench_new_model(rows[i].model);
         uint8_t before = b->gb->wram[0x1000];
 
@@ -334,8 +337,7 @@ static void test_write_collision_by_model(gbt_ctx *t)
         wr(b, 0x9000u, 0x11u);
         gb_bus_sync(b->gb);
         GBT_CHECK(t, b->gb->oam[3] == 0x00u);
-        GBT_CHECK(t, b->gb->vram[0x0003]
-                         == (rows[i].model == GB_MODEL_CGB_E ? 0x11u : 0x59u));
+        GBT_CHECK(t, b->gb->vram[0x0003] == (goes_on ? 0x11u : 0x59u));
         bench_free(b);
     }
 }
