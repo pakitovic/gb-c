@@ -384,6 +384,9 @@ static void test_agb_tac_passes_through_select_0(gbt_ctx *t)
     GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x01, 516, 0x06) == 0u);
     /* From 1 to 3 there is no pass: bits 3 and 7 are 1 at 136. */
     GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x01, 136, 0x07) == 0u);
+    /* Nor from 3 to 2: bits 5 and 7 are 1 at 160, and bits 3 and 9 are 0. */
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x03, 160, 0x06) == 0u);
+    GBT_CHECK(t, ticks(GB_MODEL_AGB_A, 0x07, 160, 0x06) == 0u);
 }
 
 /* The write at 60 overflows TIMA through select 0, and bit 5 falls in the
