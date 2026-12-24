@@ -58,8 +58,8 @@ gb_rom_test(mealybug-dma-hdma-during-halt-c@agb-a PHASE 16
   LABELS gate model-agb-a)
 
 # SameSuite's one ROM verified on an AGB alone: CH1's period changed with
-# NR14, without the CGB-D and E's step back (M3; H6, docs/HACKS.md, is
-# theirs). The AGB takes none of it, so the ROM passes before step 4.
+# NR14. The AGB steps the duty position back with an odd countdown alone,
+# as the CGB-C, where the CGB-D and E do with any (M3; docs/HACKS.md, H6).
 gb_rom_test(same-suite-apu-channel-1-freq-change-timing-a PHASE 16
   SOURCE game-boy-test-roms MODEL agb-a
   ROM same-suite/apu/channel_1/channel_1_freq_change_timing-A.gb

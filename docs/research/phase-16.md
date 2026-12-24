@@ -675,7 +675,7 @@ step 1's predicates, but nothing held them. `gb_is_agb()`, SameBoy's
 |---|---|
 | Wave RAM while CH3 plays: a read gives `$FF`, a write is lost | `wave_ram_locked()`, on the cycle of CH3's own read too |
 | `NR30` turning CH3 off on the cycle before a read: the sample buffer keeps its byte | `write_nr30_off()` |
-| CH3 stopped by its length: the reads stop with it | `run_wave_bus()` |
+| CH3 stopped by its length: the reads stop with it | `run_wave_bus()`, and `gb_apu_address()`, which need not run the APU for them |
 
 **What parted CH3 from SameBoy on 47 of 50 random ROMs** (step 2's
 review) was the second row, which M3 lists and that trial build left out.
@@ -706,7 +706,8 @@ CGB-D's family, which step 1 owed. With `gb_is_cgb_de()` in place of
 three of `gb_is_cgb_de()` (the postponed envelope, the step back, the
 phantom step), a case turns red; so it does with `NR43`'s tables given to
 the AGB (Q4), the CGB-D's shorter sweep hold or the CGB-C's longer restart
-delay.
+delay. `test_cgb_apu`'s table of the extra length clock gains the AGB,
+which has none, from the review.
 
 **Against SameBoy's AGB.**
 

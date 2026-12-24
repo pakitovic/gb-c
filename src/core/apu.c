@@ -705,8 +705,8 @@ static void land_bugged_read(gb_core_t *gb, unsigned offset)
  * is addressed by the bus's low four bits, and a CGB's CH3 stopped by its
  * length goes on reading it there (read_wave_sample_bus(), 873-883, where
  * a DMG's reads meet the bus pulled high): the reads owed run before the
- * address changes. A DMG's late read sees only the address of an APU
- * write (gb_apu_write()). */
+ * address changes. An AGB's stopped CH3 owes none (run_wave_bus()). A
+ * DMG's late read sees only the address of an APU write (gb_apu_write()). */
 void gb_apu_address(gb_core_t *gb, uint16_t addr)
 {
     gb_apu *apu = &gb->apu;
@@ -714,7 +714,8 @@ void gb_apu_address(gb_core_t *gb, uint16_t addr)
     if (!gb_is_cgb(gb))
         return;
     if (apu->wave.bugged_read
-        || (!apu->active[CH3] && apu->wave.pulsed && dac_on(apu, CH3)))
+        || (!apu->active[CH3] && apu->wave.pulsed && dac_on(apu, CH3)
+            && !gb_is_agb(gb)))
         gb_apu_run(gb);
     apu->wave.bus = (uint8_t)(addr & 0xFu);
 }

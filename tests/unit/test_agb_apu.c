@@ -148,6 +148,7 @@ static void test_nr30_off_keeps_the_sample(gbt_ctx *t)
         for (k = 0; k < 2u; k++) {
             bench *b = playing_wave(cases[i].model);
             gb_apu_wave *w = &b->gb->apu.wave;
+            uint8_t want = k ? cases[i].after_read : cases[i].before_read;
 
             w->buffer = 0x77u;
             w->just_read = (uint8_t)k;
@@ -156,9 +157,7 @@ static void test_nr30_off_keeps_the_sample(gbt_ctx *t)
             wr(b, NR30, 0x00u);
             wr(b, NR30, 0x80u);
             wr(b, NR34, 0x87u);
-            GBT_CHECK(t,
-                      (gb_apu_pcm(b->gb, 0x77u) & 0xFu)
-                          == (k ? cases[i].after_read : cases[i].before_read));
+            GBT_CHECK(t, (gb_apu_pcm(b->gb, 0x77u) & 0xFu) == want);
             bench_free(b);
         }
     }
