@@ -4,7 +4,8 @@
 # whichboot.gb is v1.1, the release gb-cycle's report runs, and its family
 # says so: it is judged on gb-cycle's fixtures, an emulator's output, the
 # author publishing pictures of v1.0 only (maintainer's decision,
-# 2026-12-14).
+# 2026-12-14). The AGB-A has no row judged: gb-cycle's picture for it is not
+# among the fixtures let in (docs/research/phase-16.md, "Step 2 as built").
 #
 # The format is in tools/rom-report/rom_report.py.
 
@@ -17,7 +18,7 @@ rows = [
   { rom = "whichboot.gb", model = "MGB" },
   { rom = "whichboot.gb", model = "CGB-0" },
   { rom = "whichboot.gb", model = "CGB-E" },
-  { rom = "whichboot.gb", model = "AGB", missing = "missing AGB" },
+  { rom = "whichboot.gb", model = "AGB-A", missing = "no AGB reference" },
   { rom = "whichboot.gb", model = "SGB" },
   { rom = "whichboot.gb", model = "SGB2" },
 ]

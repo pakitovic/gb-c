@@ -120,7 +120,7 @@ rows = [
   { rom = "misc/bits/unused_hwio-C.gb", model = "CGB-E" },
   { rom = "misc/boot_hwio-C.gb", model = "CGB-E" },
   { rom = "misc/boot_hwio-S.gb", model = "SGB" },
-  { rom = "misc/boot_regs-A.gb", model = "AGB", missing = "missing AGB" },
+  { rom = "misc/boot_regs-A.gb", model = "AGB-A" },
   { rom = "misc/boot_regs-cgb.gb", model = "CGB-E" },
   { rom = "misc/boot_regs-mgb.gb", model = "MGB" },
   { rom = "misc/boot_regs-sgb.gb", model = "SGB" },

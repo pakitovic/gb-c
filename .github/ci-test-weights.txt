@@ -16,10 +16,12 @@
 # The headless-*@cgb-* tests of phase 15's step 19 and the state-*@cgb-*
 # ones of its closing are estimates, their native seconds scaled by those
 # of the DMG family's copies here, until the list is taken again.
+# So are phase 16's headless-*@agb-a: their copies on the CGB-E.
 headless-blargg-oam-bug 654
 state-blargg-dmg-sound-headless 536
 state-blargg-cgb-sound@cgb-e 516
 headless-blargg-cgb-sound@cgb-e 480
+headless-blargg-cgb-sound@agb-a 480
 state-blargg-dmg-sound 471
 headless-blargg-dmg-sound 448
 headless-dmg-acid2@sgb 446
@@ -45,12 +47,14 @@ state-blargg-halt-bug@sgb 178
 blargg-cpu-instrs 173
 test_ppu 172
 headless-cgb-acid2@cgb-e 170
+headless-cgb-acid2@agb-a 170
 headless-dmg-acid2@cgb-0 170
 headless-dmg-acid2@cgb-a 170
 headless-dmg-acid2@cgb-b 170
 headless-dmg-acid2@cgb-c 170
 headless-dmg-acid2@cgb-d 170
 headless-dmg-acid2@cgb-e 170
+headless-dmg-acid2@agb-a 170
 blargg-oam-bug 166
 state-dmg-acid2@sgb 163
 blargg-dmg-sound@dmg-c 162
@@ -126,6 +130,7 @@ blargg-dmg-sound-04-sweep 45
 mooneye-emulator-only-mbc2-bits-ramg@cgb-e 45
 mbc3-tester 45
 headless-blargg-interrupt-time@cgb-e 45
+headless-blargg-interrupt-time@agb-a 45
 blargg-dmg-sound-11-regs-after-power 44
 mooneye-emulator-only-mbc1-bits-ramg@sgb 43
 gambatte-ch1-duty0-pattern-pos2-boot 43
@@ -187,6 +192,7 @@ cpp-sgb-ext-test 36
 test_boot_handoff@dmg-0 35
 docboy-joypad-dpad-interrupt-release 35
 headless-cgb-acid2-post-boot@cgb-e 35
+headless-cgb-acid2-post-boot@agb-a 35
 headless-dmg-acid2 32
 blargg-dmg-sound-12-wave-write-while-on 31
 blargg-cgb-sound-08-len-ctr-during-power 31

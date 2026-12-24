@@ -1,13 +1,13 @@
 /*
  * Unit tests of the colour correction (src/frontends/sdl3/loop/colour.h;
- * docs/research/phase-15.md, the addendum of D16, P3): SameBoy's seven
- * modes on every 15-bit colour, by the SHA-256 of each table, and a few
- * colours in the open so that a failure says which step is wrong. The
- * expected values are what SameBoy's GB_convert_rgb15() (Core/display.c:
- * 355-475) gives for a CGB and for an SGB; sameboy-colour compares the
- * two functions again where SameBoy is built (tests/sameboy-compare/
- * cgb.cmake). No mix of two channels falls nearer than 0.0003 of a level
- * to a tie, so the digests are the same on every target.
+ * docs/research/phase-15.md, the addendum of D16, P3; phase-16.md, the
+ * addendum of D7): SameBoy's seven modes on every 15-bit colour, by the
+ * SHA-256 of each table, and a few colours in the open so that a failure says
+ * which step is wrong. The expected values are what SameBoy's
+ * GB_convert_rgb15() (Core/display.c:355-475) gives for a CGB, an AGB and an
+ * SGB; sameboy-colour compares the two functions again where SameBoy is built
+ * (tests/sameboy-compare/cgb.cmake). No mix of two channels falls nearer than
+ * 0.0003 of a level to a tie, so the digests are the same on every target.
  */
 #include "gbt.h"
 #include "loop/colour.h"
@@ -52,10 +52,11 @@ static const uint16_t samples[SAMPLES] = {
 };
 
 /* In gbf_colour_mode order. */
-static const struct {
+typedef struct expected {
     uint32_t sample[SAMPLES];
     const char *sha256;
-} cgb[GBF_COLOUR_MODES] = {
+} expected;
+static const expected cgb[GBF_COLOUR_MODES] = {
     {{0xFFFFFFu, 0xFF0000u, 0x00FF00u, 0x0000FFu, 0x848442u, 0x080808u},
      "2a5ce4a7af86d02efefe0ab954c45e1a985cb4e012a61de2c0246a831549ead1"},
     {{0xFFFFFFu, 0xFF0000u, 0x00FF00u, 0x0000FFu, 0xA1A142u, 0x060606u},
@@ -72,7 +73,25 @@ static const struct {
      "59ba241d5fc3e5161a4b484a24d16378689ee7875651a5bccff6070c73694fc2"},
 };
 
-static void test_a_cgbs_colours_are_sameboys(gbt_ctx *t)
+static const expected agb[GBF_COLOUR_MODES] = {
+    {{0xFFFFFFu, 0xFF0000u, 0x00FF00u, 0x0000FFu, 0x848442u, 0x080808u},
+     "2a5ce4a7af86d02efefe0ab954c45e1a985cb4e012a61de2c0246a831549ead1"},
+    {{0xFFFFFFu, 0xFF0000u, 0x00FF00u, 0x0000FFu, 0x70702Fu, 0x030303u},
+     "f8c7d28c5a9454a3c6422eafb06a79324d1abe62c776fc1037833cf7bf7a349b"},
+    {{0xFFFFFFu, 0xFF0000u, 0x00E400u, 0x0053FFu, 0x70672Fu, 0x030303u},
+     "b3f61b0ac8e477923ab2a844c34aa069036f90ab00f97252166330e21359fb37"},
+    {{0xFFFFFFu, 0xFF0000u, 0x00EB00u, 0x0071FFu, 0x70682Fu, 0x030303u},
+     "14c7e9941bde5fbda5bbb3c9330aa170790e62ea3d1922940ebc6b38022204ce"},
+    {{0xFFFFFFu, 0xFF0000u, 0x00FF00u, 0x0053FFu, 0x70672Fu, 0x030303u},
+     "50d589fa0d5e0ef4504d6ffef96c03f2cada13c47515eac8ee8d53a253172029"},
+    {{0xDFDBD7u, 0xD31715u, 0x19C015u, 0x1C6ACDu, 0x6B6237u, 0x151311u},
+     "e1e7728598d122691c1d6c9e3e3920265b58c1d2699c67bbfb718fd0d2fb7242"},
+    {{0xA6A49Cu, 0x9E1B19u, 0x1E9119u, 0x215596u, 0x564F30u, 0x1C1917u},
+     "6a95db5f25eef734e44982502ccfefe9abb498cec22ececf7c335d860447435e"},
+};
+
+static void check(gbt_ctx *t, uint32_t (*colour)(const gbf_colours *, uint16_t),
+                  const expected *lcd)
 {
     char hex[2u * GB_PERSIST_SHA256_SIZE + 1u];
     unsigned m, i;
@@ -80,13 +99,24 @@ static void test_a_cgbs_colours_are_sameboys(gbt_ctx *t)
     for (m = 0; m < GBF_COLOUR_MODES; m++) {
         gbf_colours_init(&colours, (gbf_colour_mode)m);
         for (i = 0; i < SAMPLES; i++)
-            GBT_CHECK(t,
-                      gbf_colour_cgb(&colours, samples[i]) == cgb[m].sample[i]);
-        digest(gbf_colour_cgb, hex);
-        GBT_CHECK(t, strcmp(hex, cgb[m].sha256) == 0);
+            GBT_CHECK(t, colour(&colours, samples[i]) == lcd[m].sample[i]);
+        digest(colour, hex);
+        GBT_CHECK(t, strcmp(hex, lcd[m].sha256) == 0);
         /* Bit 15 is not a colour. */
-        GBT_CHECK(t, gbf_colour_cgb(&colours, 0xA210u) == cgb[m].sample[4]);
+        GBT_CHECK(t, colour(&colours, 0xA210u) == lcd[m].sample[4]);
     }
+}
+
+static void test_a_cgbs_colours_are_sameboys(gbt_ctx *t)
+{
+    check(t, gbf_colour_cgb, cgb);
+}
+
+/* The AGB's LCD: a darker curve, less blue in the green and its own
+ * ranges; with the correction off, the CGB's table. */
+static void test_an_agbs_colours_are_sameboys(gbt_ctx *t)
+{
+    check(t, gbf_colour_agb, agb);
 }
 
 /* An SGB has one curve, and none with the correction off: the modes that
@@ -115,12 +145,14 @@ static void test_an_unknown_mode_is_the_default(gbt_ctx *t)
 {
     gbf_colours_init(&colours, (gbf_colour_mode)GBF_COLOUR_MODES);
     GBT_CHECK(t, gbf_colour_cgb(&colours, 0x7C00u) == 0x006BFFu);
+    GBT_CHECK(t, gbf_colour_agb(&colours, 0x7C00u) == 0x0053FFu);
 }
 
 int main(void)
 {
     static const gbt_case cases[] = {
         {"a CGB's colours are SameBoy's", test_a_cgbs_colours_are_sameboys},
+        {"an AGB's colours are SameBoy's", test_an_agbs_colours_are_sameboys},
         {"an SGB has one curve", test_an_sgb_has_one_curve},
         {"an unknown mode is the default", test_an_unknown_mode_is_the_default},
     };

@@ -38,8 +38,8 @@ it yet; info, a note always shown; kind = "info" for a ROM that is not a
 test; disabled = true for a row kept in the list and left out of the report
 (not run, not shown, not counted); comment, a note for whoever curates the
 list, never shown. A model is written as it is called (DMG-0, DMG-B, DMG-C,
-MGB, SGB, CGB-E...), and a ROM listed twice in a report shows its model
-after its name.
+MGB, SGB, CGB-E, AGB-A...), and a ROM listed twice in a report shows its
+model after its name.
 
 A row has one of three states:
 
@@ -99,7 +99,7 @@ except ModuleNotFoundError:  # Python older than 3.11: parse_lists() below
 # phases to come, written as the hardware is called.
 MODELS = [
     "DMG-0", "DMG-B", "DMG-C", "MGB", "SGB", "SGB2",
-    "CGB-0", "CGB-A", "CGB-B", "CGB-C", "CGB-D", "CGB-E", "AGB",
+    "CGB-0", "CGB-A", "CGB-B", "CGB-C", "CGB-D", "CGB-E", "AGB-A",
 ]
 FAMILY_KEYS = {"name", "source", "root", "model", "whole", "rows"}
 ROW_KEYS = {"rom", "path", "model", "test", "missing", "info", "kind",

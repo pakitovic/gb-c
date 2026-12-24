@@ -79,9 +79,11 @@ foreach(mode dmg cgb)
 endforeach()
 
 # The player's colour correction, every 15-bit colour in each of SameBoy's
-# seven modes, on a CGB, an SGB and a borrowed border (step 19; the addendum
-# of D16, P3; tools/sameboy-compare/colour_main.c).
-gb_sc_cgb_test(cgb-e sameboy_colour_correction "^no difference in 7 modes"
+# seven modes, on a CGB, an AGB, an SGB and a borrowed border (step 19; the
+# addendum of D16, P3; phase-16.md, the addendum of D7;
+# tools/sameboy-compare/colour_main.c).
+gb_sc_cgb_test(cgb-e sameboy_colour_correction
+  "^no difference in 7 modes of 4 pictures"
   sameboy-colour)
 
 foreach(kind zero nonzero)

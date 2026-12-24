@@ -1,9 +1,12 @@
 /*
  * picture.c - SameBoy's DMG palettes and simple frame blending, and the
- * pictures of a CGB and an SGB (picture.h; docs/research/phase-9.md, D25;
- * phase-15.md, the addendum of D16).
+ * pictures of a CGB, an AGB and an SGB (picture.h; docs/research/
+ * phase-9.md, D25; phase-15.md, the addendum of D16; phase-16.md, the
+ * addendum of D7).
  */
 #include "picture.h"
+
+#include "model.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -22,7 +25,7 @@ static const uint32_t palettes[GBF_PALETTE_COUNT][GBF_PICTURE_COLOURS] = {
 /* SameBoy's shader: GAMMA 2.2 (Shaders/MasterShader.fsh). */
 #define GAMMA 2.2
 
-/* A CGB's LCD that is off. */
+/* A CGB's or an AGB's LCD that is off. */
 #define CGB_WHITE ((gb_pixel)0x7FFFu)
 
 uint32_t gbf_palette_colour(gbf_palette_id palette, unsigned entry)
@@ -135,29 +138,32 @@ static uint32_t blend(const gbf_picture *p, uint32_t a, uint32_t b)
            | p->level[a & 0xFFu][b & 0xFFu];
 }
 
-/* A CGB's 160x144 picture into rows of stride colours. */
-static void render_cgb(const gbf_picture *p, const gb_pixel *current,
-                       const gb_pixel *previous, uint32_t *out, size_t stride)
+/* A CGB's or an AGB's 160x144 picture into rows of stride colours. */
+static void render_cgb(const gbf_picture *p, gb_model model,
+                       const gb_pixel *current, const gb_pixel *previous,
+                       uint32_t *out, size_t stride)
 {
+    uint32_t (*colour)(const gbf_colours *, uint16_t) =
+        model == GB_MODEL_AGB_A ? gbf_colour_agb : gbf_colour_cgb;
     unsigned x, y;
 
     for (y = 0; y < GB_SCREEN_HEIGHT; y++, out += stride) {
         for (x = 0; x < GB_SCREEN_WIDTH; x++) {
             size_t i = (size_t)y * GB_SCREEN_WIDTH + x;
 
-            out[x] = gbf_colour_cgb(&p->colours,
-                                    current != NULL ? current[i] : CGB_WHITE);
+            out[x] =
+                colour(&p->colours, current != NULL ? current[i] : CGB_WHITE);
             if (p->blending && current != NULL && previous != NULL)
-                out[x] =
-                    blend(p, out[x], gbf_colour_cgb(&p->colours, previous[i]));
+                out[x] = blend(p, out[x], colour(&p->colours, previous[i]));
         }
     }
 }
 
-void gbf_picture_render_cgb(const gbf_picture *p, const gb_pixel *current,
-                            const gb_pixel *previous, uint32_t *out)
+void gbf_picture_render_cgb(const gbf_picture *p, gb_model model,
+                            const gb_pixel *current, const gb_pixel *previous,
+                            uint32_t *out)
 {
-    render_cgb(p, current, previous, out, GB_SCREEN_WIDTH);
+    render_cgb(p, model, current, previous, out, GB_SCREEN_WIDTH);
 }
 
 void gbf_picture_render_sgb(const gbf_picture *p, const uint16_t *current,
@@ -180,12 +186,14 @@ void gbf_picture_render_sgb(const gbf_picture *p, const uint16_t *current,
 }
 
 void gbf_picture_render_borrowed(const gbf_picture *p, const uint16_t *border,
-                                 const gb_pixel *current,
-                                 const gb_pixel *previous, int cgb,
-                                 uint32_t *out)
+                                 gb_model model, const gb_pixel *current,
+                                 const gb_pixel *previous, uint32_t *out)
 {
+    uint32_t *middle = out + GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT;
+
     gbf_picture_render_sgb(p, border, NULL, 1, out);
-    (cgb ? render_cgb : render)(p, current, previous,
-                                out + GB_SGB_TOP * GB_SGB_WIDTH + GB_SGB_LEFT,
-                                GB_SGB_WIDTH);
+    if (gbf_model_is_cgb(model))
+        render_cgb(p, model, current, previous, middle, GB_SGB_WIDTH);
+    else
+        render(p, current, previous, middle, GB_SGB_WIDTH);
 }

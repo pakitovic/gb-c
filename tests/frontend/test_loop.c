@@ -1085,7 +1085,8 @@ static void test_a_state_of_another_model_is_refused(gbt_ctx *t)
 static void test_a_changed_model_is_the_model_from_the_start(gbt_ctx *t)
 {
     static const gb_model models[] = {GB_MODEL_DMG_0, GB_MODEL_DMG_C,
-                                      GB_MODEL_MGB};
+                                      GB_MODEL_MGB, GB_MODEL_CGB_E,
+                                      GB_MODEL_AGB_A};
     unsigned m, i;
 
     for (m = 0; m < GBT_COUNT(models); m++) {
@@ -1235,9 +1236,9 @@ static void test_an_sgb_is_paced_at_its_own_rate(gbt_ctx *t)
 }
 
 /* The module mixes as the model does (gb_audio_set_model(); docs/research/
- * phase-16.md, M2): an AGB's digital mix from the start, and the one with
- * DACs once a load makes it a CGB-E. The other way waits for the menu to
- * offer the AGB (gbf_loop_set_model()). */
+ * phase-16.md, M2): an AGB's digital mix from the start, the one with DACs
+ * once a load makes it a CGB-E, and the digital one again once another
+ * makes it an AGB. */
 static void test_the_agb_mixes_digitally(gbt_ctx *t)
 {
     fixture f;
@@ -1253,6 +1254,10 @@ static void test_the_agb_mixes_digitally(gbt_ctx *t)
     GBT_CHECK(t, f.loop->audio.digital != 0u); /* until the load */
     GBT_CHECK(t, gbf_loop_load(f.loop, f.rom, ROM_SIZE, NULL, 0) == GB_OK);
     GBT_CHECK(t, f.loop->audio.digital == 0u);
+    GBT_CHECK(t, gbf_loop_set_model(f.loop, GB_MODEL_AGB_A) == 0);
+    GBT_CHECK(t, f.loop->audio.digital == 0u);
+    GBT_CHECK(t, gbf_loop_load(f.loop, f.rom, ROM_SIZE, NULL, 0) == GB_OK);
+    GBT_CHECK(t, f.loop->audio.digital != 0u);
     fixture_free(&f);
 }
 

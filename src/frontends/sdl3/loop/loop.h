@@ -266,7 +266,7 @@ gb_core_t *gbf_loop_core(gbf_loop *l);
  * other model. */
 gb_sgb_t *gbf_loop_sgb(gbf_loop *l);
 
-/* 1 when the core is a CGB model, whose pixels are 15-bit colours in
+/* 1 when the core is a CGB model or the AGB, whose pixels are 15-bit colours in
  * compatibility mode too (gb.h, gb_pixel); else 0. */
 int gbf_loop_cgb(const gbf_loop *l);
 

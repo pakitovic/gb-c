@@ -240,11 +240,11 @@ void gbs_video_present(gbs_app *app)
                                gbf_loop_sgb_previous_picture(app->loop),
                                app->view_w != GB_SCREEN_WIDTH, app->pixels);
     } else if (!sgb && app->view_w != GB_SCREEN_WIDTH) {
-        gbf_picture_render_borrowed(&app->picture, app->borrowed, now,
-                                    gbf_loop_previous_picture(app->loop), cgb,
-                                    app->pixels);
+        gbf_picture_render_borrowed(
+            &app->picture, app->borrowed, gbf_loop_model(app->loop), now,
+            gbf_loop_previous_picture(app->loop), app->pixels);
     } else if (cgb) {
-        gbf_picture_render_cgb(&app->picture, now,
+        gbf_picture_render_cgb(&app->picture, gbf_loop_model(app->loop), now,
                                gbf_loop_previous_picture(app->loop),
                                app->pixels);
     } else if (now != NULL && !sgb) {

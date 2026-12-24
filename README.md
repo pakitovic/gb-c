@@ -175,8 +175,8 @@ It pauses, resets, rewinds and fast-forwards from remappable hotkeys,
 keeps ten save-state slots per ROM, reads keyboard and gamepad (players
 2 to 4 of a Super Game Boy on the second to fourth gamepads), drives
 rumble, offers SameBoy's four DMG palettes with frame blending and its
-colour corrections for the pictures of a Game Boy Color, a Super Game
-Boy and a borrowed border, and can hide each picture layer and mute each
+colour corrections for the pictures of a Game Boy Color, a Game Boy
+Advance, a Super Game Boy and a borrowed border, and can hide each picture layer and mute each
 audio channel for debugging. The model is picked from its menu, each
 paired with its boot ROM by SHA-256, or left on "Automatic", which
 starts a game with the CGB flag on a CGB-E and any other on the model
@@ -206,8 +206,8 @@ trees):
   (Blargg, Mooneye, gbmicrotest and more).
 - docboy's and GBEmulatorShootout's test ROMs, file by file from pinned
   commits.
-- The official boot ROMs of every model (DMG, DMG-0, MGB, SGB, SGB2 and the
-  CGB's), from the gbdev mirror, never stored in the repository.
+- The official boot ROMs of every model (DMG, DMG-0, MGB, SGB, SGB2, the
+  CGB's and the AGB's), from the gbdev mirror, never stored in the repository.
 - [SameBoy](https://github.com/LIJI32/SameBoy) at a pinned commit, for
   `tools/sameboy-compare` (native GCC and Clang builds only).
 

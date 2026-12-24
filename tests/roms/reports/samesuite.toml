@@ -26,7 +26,7 @@ rows = [
   { rom = "apu/channel_1/channel_1_align_cpu.gb" },
   { rom = "apu/channel_1/channel_1_sweep_restart_2.gb" },
   { rom = "apu/channel_1/channel_1_volume_div.gb" },
-  { rom = "apu/channel_1/channel_1_freq_change_timing-A.gb", model = "AGB", missing = "missing AGB" },
+  { rom = "apu/channel_1/channel_1_freq_change_timing-A.gb", model = "AGB-A" },
   { rom = "apu/channel_1/channel_1_sweep_restart.gb" },
   { rom = "apu/channel_1/channel_1_volume.gb" },
   { rom = "apu/channel_1/channel_1_restart.gb" },

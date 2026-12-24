@@ -121,7 +121,7 @@ The dossier is written and its five questions are decided (maintainer's decision
 - A battery RAM detector in `gb-romtest` and the lists on `agb-a`: AntonioND's `gbc-hw-tests` at a pinned commit, with its dumps from a GBA and a GBA SP, Mooneye, AGE, SameSuite and Gambatte's `_gba.png` pictures (step 3).
 - The AGB's APU: the wave RAM lock and `NRx4` (step 4), and the digital mix in the audio module (step 5).
 - The OAM DMA collision and the repeated frame (step 6; OAM DMA and HDMA from `$E000` up stay as SameBoy has them, maintainer's decision, 2026-12-24), the `TAC` write glitch (step 7) and the LCD's turning off one cycle later, if its mechanism is found (step 8).
-- The SDL3 player's "Game Boy Advance" under "Model" and the AGB's colour curve; the ROM reports' AGB rows (step 9).
+- The SDL3 player's "AGB-A" under "Model" (maintainer's decision, 2026-12-24) and the AGB's colour curve; the ROM reports' AGB rows (step 9).
 
 **Gate**
 - [ ] The predicates' refactor leaves every registered test, comparison and state digest unchanged.

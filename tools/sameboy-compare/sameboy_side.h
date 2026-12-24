@@ -158,9 +158,10 @@ int gbsc_sameboy_borrowed_border(rt_model model, const uint8_t *sgb_boot_rom,
 /* The screen colours, 0xRRGGBB, SameBoy gives the 32,768 RGB555 colours
  * in its colour correction mode (GB_color_correction_mode_t's number):
  * GB_convert_rgb15() (Core/display.c:355-475) for the picture of a CGB-E,
- * for an SGB's, or for a borrowed border on a DMG-B. */
+ * for an AGB-A's, for an SGB's, or for a borrowed border on a DMG-B. */
 typedef enum gbsc_colour_of {
     GBSC_COLOUR_CGB,
+    GBSC_COLOUR_AGB,
     GBSC_COLOUR_SGB,
     GBSC_COLOUR_BORDER
 } gbsc_colour_of;
