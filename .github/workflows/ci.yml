@@ -161,9 +161,10 @@
 # On those jobs it is built and run in one preset only, asan-ubsan on
 # Linux and release on macOS (matrix.sameboy_preset); the other presets
 # configure with GB_SAMEBOY_COMPARE=OFF and still run its unit tests. The
-# nightly run compares in every preset. The comparisons are deterministic,
-# so a second preset would repeat the same verdict, and they
-# took over 95% of each preset's test time (Linux GCC, run 47349947818:
+# nightly run compares in every preset, but on macOS (above). The
+# comparisons are deterministic, so a second preset would repeat the same
+# verdict, and they took over 95% of each preset's test time (Linux GCC,
+# run 47349947818:
 # 722 s of 751 in dev, 721 of 750 in dev-c11, 272 of 282 in release,
 # 1,775 of 1,903 in asan-ubsan, summed over tests). asan-ubsan keeps them
 # because their sweeps (WX and object X over 0-167, OAM DMA at every
@@ -377,9 +378,9 @@
 # jobs build only the loop with no SDL and the headless mode, which run
 # everywhere (docs/research/phase-9.md, D12). SDL 3.4.22 is fetched by its
 # full commit hash and built from source (cmake/GbSdl3.cmake, D14), once
-# per compiler and build type (Debug and Release on each job): with no
-# cache, the first fetch and build took 1.5-2.6 minutes and the second
-# 35-90 s, 2-4 minutes a job, and SDL's Ubuntu packages 15-40 s more
+# per compiler and build type (Debug and Release, or the one the job's
+# presets need): with no cache, the first fetch and build took 1.5-2.6
+# minutes and the second 35-90 s, 2-4 minutes a job, and SDL's Ubuntu packages 15-40 s more
 # (run 48382544016; .github/scripts/install-sdl3-deps.sh). Those
 # builds, without SDL's source, are cached per job, so a hit costs only the
 # restore. A failed fetch or build only warns at configure time, so each
@@ -787,8 +788,8 @@ jobs:
     # before they shared the SameBoy comparisons (see the header); a cold
     # asset cache adds the 161 MB SingleStepTests download. Anything slower
     # than this is stuck, not busy.
-    # The nightly run compares with SameBoy in every preset, not only in
-    # sameboy_preset, which took about 50 minutes on the Linux jobs
+    # The nightly run compares with SameBoy in every preset (but on macOS,
+    # matrix.sameboy_nightly), not only in sameboy_preset, which took about 50 minutes on the Linux jobs
     # (2026-12-07: dev 10, dev-c11 10, asan-ubsan 21.5, then release), so it
     # got 90. Those jobs now test one preset each (see the header), 30-38
     # minutes in dev by phase 13; the cross jobs, which then ran the ROM
@@ -969,9 +970,10 @@ jobs:
       # SDL's Linux packages: the static library links only libm.
       # The jobs of a compiler share one cache, saved by the first to
       # finish, so they must all build the same types: a job that builds
-      # only Release names a cache of its own (matrix.sdl3_cache), or it
-      # would save one with no Debug build, which the Debug jobs would hit
-      # and then build SDL on every run without its packages.
+      # only one names a cache of its own (matrix.sdl3_cache; release on
+      # Linux, debug on macOS), or it would save one without the other
+      # build, which the other jobs would hit and then build SDL on every
+      # run, on Linux without its packages.
       - name: Cache the SDL3 builds
         if: matrix.sdl3
         id: sdl3-cache

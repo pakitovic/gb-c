@@ -14,7 +14,7 @@
 #     that a newer run has opened or commented on: a second attempt can end
 #     after a newer run, and says nothing of the newer code.
 #
-# The macOS job is not among them: it runs in a workflow of its own
+# The macOS jobs are not among them: they run in a workflow of their own
 # (ci-macos.yml), which is read by hand and reports nothing (maintainer's
 # decision, 2026-12-11).
 #

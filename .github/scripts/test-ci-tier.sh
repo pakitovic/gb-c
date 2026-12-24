@@ -199,6 +199,8 @@ expect "macOS compares with SameBoy in release only, at night too" \
             | length == 1 and .[0].sameboy_preset == "release"
               and .[0].require_sameboy == true
               and (.[0].presets | split(" ") | index("release") != null))'
+expect "a manual macOS run has the nightly run's 120 minutes" \
+    'all(.[] | select(.name | startswith("macOS")); .timeout_minutes == 120)'
 expect "a macOS job that builds no Release SDL has a cache of its own" \
     'all(.[] | select(.name | startswith("macOS"));
          ((.presets | split(" ") | index("release")) == null)
