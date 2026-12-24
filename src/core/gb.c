@@ -58,6 +58,7 @@ uint32_t gb_clock_rate(gb_model model)
     case GB_MODEL_CGB_B:
     case GB_MODEL_CGB_A:
     case GB_MODEL_CGB_0:
+    case GB_MODEL_AGB_A:
         return GB_CLOCK_HZ;
     case GB_MODEL_SGB_NTSC:
         return UINT32_C(21477272) / 5u;
@@ -129,7 +130,10 @@ static uint8_t power_on_random(uint64_t *state)
  * The early family's (GB_MODEL_CGB_C in the same function; phase-15.md,
  * step 17) leaves 0 where address bits 3 and 11 differ, with no draw, and
  * ORs five draws elsewhere; the rest is the CGB-D's. Wave RAM stays 0 on
- * the CGB-0, whose boot ROM does not write it. */
+ * the CGB-0, whose boot ROM does not write it.
+ *
+ * The AGB's (GB_MODEL_AGB_A in the same function, "Unverified"; docs/
+ * research/phase-16.md, M1) is the CGB-E's. */
 static void power_on_ram(gb_core_t *gb)
 {
     uint64_t state = gb->power_on_seed;
@@ -415,6 +419,18 @@ static void post_boot_cgb_cpu(gb_core_t *gb)
     }
 }
 
+/* cgb_agb_boot.bin, and cgb_agb0_boot.bin with it, is the CGB's boot ROM
+ * with an INC B near its end, on both paths, which a game reads to know it
+ * runs on an AGB (Pan Docs, "Power Up Sequence", AGB columns and footnotes
+ * "agbdmg_f", "cgbdmg_b"; "Detecting GBA"; docs/research/phase-16.md, M1).
+ * It sets Z and H, clears N and leaves C, 0 there. */
+static void post_boot_agb_cpu(gb_core_t *gb)
+{
+    gb->cpu.b++;
+    gb->cpu.f = (uint8_t)((gb->cpu.b == 0u ? 0x80u : 0x00u)
+                          | ((gb->cpu.b & 0x0Fu) == 0u ? 0x20u : 0x00u));
+}
+
 /* Clocks the CGB-E's boot ROM takes over its licensee check after the
  * earliest of its paths, all before it turns the LCD on, so that only
  * the system counter and the APU's alignment see them, never the PPU
@@ -462,6 +478,8 @@ static void reset(gb_core_t *gb)
     gb_cgb_reset(gb, 0, gb_cart_read(&gb->cart, 0x0143u));
     if (gb_is_cgb(gb)) {
         post_boot_cgb_cpu(gb);
+        if (gb->model == GB_MODEL_AGB_A)
+            post_boot_agb_cpu(gb);
     } else if (gb->model == GB_MODEL_DMG_0) {
         gb->cpu.b = 0xFFu;
         gb->cpu.e = 0xC1u;
@@ -520,6 +538,15 @@ static void reset(gb_core_t *gb)
          * counter crosses on the CGB path is the APU's (apu.c). */
         if (gb->model == GB_MODEL_CGB_0)
             late += 524u;
+        /* The AGB's INC B is an M-cycle with the LCD on and CH1 playing the
+         * chime, so the PPU's dot and CH1's countdown, in APU cycles, run
+         * on with the counter ($1EA4 and $2680, TCAGBD 5.1; tests/
+         * sameboy-compare/post-boot-agb-*.txt). None crosses an edge. */
+        if (gb->model == GB_MODEL_AGB_A) {
+            late += 4u;
+            gb->ppu.dot = (uint16_t)(gb->ppu.dot + 4u);
+            gb->apu.square[0].countdown -= 2u;
+        }
         gb->timer.counter = (uint16_t)(gb->timer.counter + late - 4u);
         gb->apu.noise.alignment =
             (uint8_t)(gb->apu.noise.alignment + late / 2u - 2u);

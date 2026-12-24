@@ -590,6 +590,7 @@ if(NOT GB_SAMEBOY_STATUS STREQUAL "OK")
     include("${CMAKE_CURRENT_SOURCE_DIR}/link.cmake")
     set(gb_sc_cgb_missing ON)
     include("${CMAKE_CURRENT_SOURCE_DIR}/cgb.cmake")
+    include("${CMAKE_CURRENT_SOURCE_DIR}/agb.cmake")
   endif()
   return()
 endif()
@@ -1409,6 +1410,9 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/link.cmake")
 
 # Phase 15: the CGB-E against SameBoy's (cgb.cmake).
 include("${CMAKE_CURRENT_SOURCE_DIR}/cgb.cmake")
+
+# Phase 16: the AGB-A against SameBoy's (agb.cmake).
+include("${CMAKE_CURRENT_SOURCE_DIR}/agb.cmake")
 
 # The comparisons on Blargg's cpu_instrs are the longest by far: up to six
 # minutes under asan-ubsan on CI, where few others take two. CTest starts

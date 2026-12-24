@@ -107,6 +107,7 @@ int gbf_model_is_cgb(gb_model model)
     case GB_MODEL_CGB_C:
     case GB_MODEL_CGB_D:
     case GB_MODEL_CGB_E:
+    case GB_MODEL_AGB_A: /* gb-headless's; the menu offers it later */
         return 1;
     default:
         return 0;

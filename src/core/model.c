@@ -5,7 +5,7 @@
 
 int gb_is_cgb(const gb_core_t *gb)
 {
-    return gb->model >= GB_MODEL_CGB_E && gb->model <= GB_MODEL_CGB_A;
+    return gb->model >= GB_MODEL_CGB_E && gb->model <= GB_MODEL_AGB_A;
 }
 
 int gb_is_cgb_early(const gb_core_t *gb)

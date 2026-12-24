@@ -2,8 +2,8 @@
  * The model predicates (src/core/model_family.h; docs/research/phase-16.md,
  * "The predicates", D3, D4): what each answers on every model gb.h names. A CGB
  * must be in exactly one of "early" and "D or later", and "or later" and
- * "alone" part only on a model after the CGB-E, which phase 16 adds with a row
- * of its own here.
+ * "alone" part only on the AGB-A, a CGB to every "or later" and to neither
+ * "alone".
  */
 #include "core.h"
 
@@ -32,6 +32,7 @@ static const answers rows[] = {
     {GB_MODEL_CGB_B,     1,  1,    0,   0, 0,   0},
     {GB_MODEL_CGB_0,     1,  1,    0,   0, 0,   0},
     {GB_MODEL_CGB_A,     1,  1,    0,   0, 0,   0},
+    {GB_MODEL_AGB_A,     1,  0,    1,   0, 1,   0},
 };
 /* clang-format on */
 

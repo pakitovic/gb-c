@@ -6,7 +6,7 @@
 #     ROM <path> [SOURCE <source> | LOCAL] [SHA256 <hex>]
 #     [BOOT_ROM <source>]
 #     [MODEL dmg-0|dmg-b|dmg-c|mgb|sgb|sgb-pal|sgb2|cgb-0|cgb-a|cgb-b|cgb-c
-#            |cgb-d|cgb-e] [MODELS <model>...]
+#            |cgb-d|cgb-e|agb-a] [MODELS <model>...]
 #     DETECTOR serial|mooneye-registers|memory-byte|framebuffer|outaudio
 #              |gambatte-hex
 #     STOP serial|ld-b-b|ed|memory-result|frame
@@ -81,7 +81,8 @@
 # (GB_BOOT_ROM_<model>, tests/roms/bootroms.cmake). These registrations
 # belong to the phase that brought their model, GB_MODEL_PHASE_<model>
 # (12 for the DMG-0, the DMG-C and the MGB, 13 for the three SGBs, 15 for
-# the six CGBs; docs/research/phase-13.md, D12; phase-15.md, D11),
+# the six CGBs, 16 for the AGB; docs/research/phase-13.md, D12;
+# phase-15.md, D11; phase-16.md, D2),
 # whatever PHASE says, with the labels
 # gate and model-<model>; one named in
 # GB_ROM_MODEL_HELD_OUT (tests/roms/models.cmake) is held-out instead of
@@ -176,7 +177,7 @@ endfunction()
 # The models a test list may name, and the phase the tests of each belong
 # to when MODELS registers them (the DMG-B's are their own test's).
 set(GB_MODELS dmg-0 dmg-b dmg-c mgb sgb sgb-pal sgb2
-  cgb-0 cgb-a cgb-b cgb-c cgb-d cgb-e)
+  cgb-0 cgb-a cgb-b cgb-c cgb-d cgb-e agb-a)
 set(GB_MODEL_PHASE_dmg-0 12)
 set(GB_MODEL_PHASE_dmg-c 12)
 set(GB_MODEL_PHASE_mgb 12)
@@ -189,6 +190,7 @@ set(GB_MODEL_PHASE_cgb-b 15)
 set(GB_MODEL_PHASE_cgb-c 15)
 set(GB_MODEL_PHASE_cgb-d 15)
 set(GB_MODEL_PHASE_cgb-e 15)
+set(GB_MODEL_PHASE_agb-a 16)
 # What every tool prints when gb_init() refuses the model it was given.
 set(GB_MODEL_REFUSED "the core does not run the model")
 

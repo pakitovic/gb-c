@@ -22,6 +22,7 @@ rt_model rt_model_parse(const char *name)
         {"cgb-0", RT_MODEL_CGB_0},     {"cgb-a", RT_MODEL_CGB_A},
         {"cgb-b", RT_MODEL_CGB_B},     {"cgb-c", RT_MODEL_CGB_C},
         {"cgb-d", RT_MODEL_CGB_D},     {"cgb-e", RT_MODEL_CGB_E},
+        {"agb-a", RT_MODEL_AGB_A},
     };
     size_t i;
 
@@ -62,6 +63,8 @@ const char *rt_model_name(rt_model model)
         return "cgb-d";
     case RT_MODEL_CGB_E:
         return "cgb-e";
+    case RT_MODEL_AGB_A:
+        return "agb-a";
     case RT_MODEL_NONE:
         break;
     }
@@ -72,7 +75,8 @@ int rt_model_is_cgb(rt_model model)
 {
     return model == RT_MODEL_CGB_0 || model == RT_MODEL_CGB_A
            || model == RT_MODEL_CGB_B || model == RT_MODEL_CGB_C
-           || model == RT_MODEL_CGB_D || model == RT_MODEL_CGB_E;
+           || model == RT_MODEL_CGB_D || model == RT_MODEL_CGB_E
+           || model == RT_MODEL_AGB_A;
 }
 
 int rt_model_core(rt_model model)
@@ -104,6 +108,8 @@ int rt_model_core(rt_model model)
         return GB_MODEL_CGB_D;
     case RT_MODEL_CGB_E:
         return GB_MODEL_CGB_E;
+    case RT_MODEL_AGB_A:
+        return GB_MODEL_AGB_A;
     case RT_MODEL_NONE:
         break;
     }

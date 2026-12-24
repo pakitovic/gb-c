@@ -460,6 +460,51 @@ static void test_cgb_b_a_0(gbt_ctx *t)
     }
 }
 
+/* The AGB's are SameBoy's GB_MODEL_AGB_A after cgb_agb_boot.bin
+ * (docs/research/phase-16.md, M1): the CGB-E's boot ROM with an INC B near
+ * its end, so one M-cycle later in every unit that counts. */
+static void test_agb(gbt_ctx *t)
+{
+    check_against(t, GB_MODEL_AGB_A, GBSC_ROM_CHECKSUM_ZERO,
+                  GB_POST_BOOT_DIR "/post-boot-agb-dmg.txt");
+    check_against(t, GB_MODEL_AGB_A, GBSC_ROM_CHECKSUM_NONZERO,
+                  GB_POST_BOOT_DIR "/post-boot-agb-dmg.txt");
+    check_against(t, GB_MODEL_AGB_A, GBSC_ROM_CGB,
+                  GB_POST_BOOT_DIR "/post-boot-agb-cgb.txt");
+}
+
+/* The AGB's INC B: B is the CGB's plus one, Z and H come from it, N is 0
+ * and C stays 0 (Pan Docs, "Power Up Sequence", footnotes "agbdmg_f" and
+ * "cgbdmg_b"). HL's $991A follows the sum before the INC. */
+static void test_agb_inc_b(gbt_ctx *t)
+{
+    static const struct {
+        uint8_t licensee, sum, b, f, h, l;
+    } cases[] = {{0x01u, 0x44u, 0x45u, 0x00u, 0x00u, 0x7Cu},
+                 {0x01u, 0x4Fu, 0x50u, 0x20u, 0x00u, 0x7Cu},
+                 {0x01u, 0xFFu, 0x00u, 0xA0u, 0x00u, 0x7Cu},
+                 {0x01u, 0x43u, 0x44u, 0x00u, 0x99u, 0x1Au},
+                 {0x01u, 0x58u, 0x59u, 0x00u, 0x99u, 0x1Au},
+                 {0x01u, 0x42u, 0x43u, 0x00u, 0x00u, 0x7Cu},
+                 {0x00u, 0xFFu, 0x01u, 0x00u, 0x00u, 0x7Cu}};
+    uint8_t rom[GBSC_ROM_SIZE];
+    unsigned i, j, sum;
+
+    for (i = 0; i < GBT_COUNT(cases); i++) {
+        bench *b;
+
+        gbsc_make_rom(rom, GBSC_ROM_CHECKSUM_ZERO);
+        rom[0x014B] = cases[i].licensee;
+        for (sum = 0u, j = 0x0134u; j <= 0x0143u; j++)
+            sum += rom[j];
+        rom[0x0142] = (uint8_t)(rom[0x0142] + cases[i].sum - sum);
+        b = bench_new(GB_MODEL_AGB_A, rom);
+        GBT_CHECK(t, b->gb->cpu.b == cases[i].b && b->gb->cpu.f == cases[i].f);
+        GBT_CHECK(t, b->gb->cpu.h == cases[i].h && b->gb->cpu.l == cases[i].l);
+        bench_free(b);
+    }
+}
+
 /* In compatibility mode the CGB's boot ROM leaves in B the sum of the
  * title bytes, $0134-$0143, when the licensee is Nintendo's (old code
  * $01, or $33 with new code "01"), and 0 otherwise: it sums them to look
@@ -581,6 +626,8 @@ int main(void)
         {"the CGB-C's post-boot state equals SameBoy's dumps", test_cgb_c},
         {"the CGB-B, A and 0's post-boot state equals SameBoy's dumps",
          test_cgb_b_a_0},
+        {"the AGB's post-boot state equals SameBoy's dumps", test_agb},
+        {"the AGB's INC B sets B, Z and H", test_agb_inc_b},
         {"the CGB-E's compatibility mode leaves the title's sum in B",
          test_cgb_e_title_sum},
         {"the CGB-E's compatibility mode hands HL $991A over for sums $43 "

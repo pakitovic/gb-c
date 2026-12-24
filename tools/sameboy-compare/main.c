@@ -28,7 +28,7 @@
  *
  * Every command but make-rom takes
  * [--model dmg-a|dmg-b|mgb|mgl|sgb|sgb-ntsc|sgb-pal|sgb2|cgb-0|cgb-a|cgb-b
- *          |cgb-c|cgb-d|cgb-e]: both cores are
+ *          |cgb-c|cgb-d|cgb-e|agb-a]: both cores are
  * set up as that model, and --boot-rom names that model's boot ROM. The
  * DMG-B when not given. SameBoy emulates no DMG-0 and no DMG-C, so those
  * names are refused (tools/common/model.h; docs/research/phase-12.md, D4,
@@ -248,7 +248,7 @@ static void usage(void)
           "  sameboy-compare link: two consoles, its own usage\n"
           "every command but make-rom: "
           "[--model dmg-a|dmg-b|mgb|mgl|sgb|sgb-ntsc|sgb-pal|sgb2|cgb-0|cgb-a"
-          "|cgb-b|cgb-c|cgb-d|cgb-e], with that model's boot ROM\n"
+          "|cgb-b|cgb-c|cgb-d|cgb-e|agb-a], with that model's boot ROM\n"
           "KIND: checksum-zero, checksum-nonzero, cgb or a PPU ROM "
           "(window-sweep-8, objects-tall, ...)\n",
           stderr);
@@ -399,7 +399,7 @@ static int parse_options(int argc, char **argv, options *o)
                         "sameboy-compare: '%s' is not a model SameBoy "
                         "emulates (dmg-a, dmg-b, mgb, mgl, sgb, sgb-ntsc, "
                         "sgb-pal, sgb2, cgb-0, cgb-a, cgb-b, cgb-c, cgb-d, "
-                        "cgb-e)\n",
+                        "cgb-e, agb-a)\n",
                         value);
                 return -1;
             }
@@ -1593,6 +1593,8 @@ static const char *dump_model(rt_model model)
         return "CGB-D";
     case RT_MODEL_CGB_E:
         return "CGB-E";
+    case RT_MODEL_AGB_A:
+        return "AGB-A";
     default:
         return "DMG-B";
     }
@@ -1617,6 +1619,8 @@ static const char *dump_boot_rom(rt_model model)
         return "cgb_boot.bin";
     case RT_MODEL_CGB_E:
         return "cgbE_boot.bin";
+    case RT_MODEL_AGB_A:
+        return "cgb_agb_boot.bin";
     default:
         return "dmg_boot.bin";
     }

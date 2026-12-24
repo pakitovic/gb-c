@@ -104,7 +104,12 @@ typedef enum gb_status {
  * The Game Boy Color is six models, one for each CPU revision, as in
  * SameBoy (docs/research/phase-15.md, "The models", D3): the CGB-E, the
  * reference; the CGB-D; the CGB-C; the CGB-B; the CGB-A; and the CGB-0,
- * with its own boot ROM. */
+ * with its own boot ROM.
+ *
+ * The Game Boy Advance running a Game Boy or Game Boy Color cartridge is
+ * one more, the AGB-A, a CGB with differences of its own (docs/research/
+ * phase-16.md, D2, D3). The AGB-0 is the same model with another boot ROM,
+ * and the Game Boy Player has no name here. */
 typedef enum gb_model {
     GB_MODEL_DMG_B = 1, /* DMG, CPU revision B */
     GB_MODEL_DMG_A = GB_MODEL_DMG_B,
@@ -121,7 +126,8 @@ typedef enum gb_model {
     GB_MODEL_CGB_C = 10,  /* Game Boy Color, CPU revision C */
     GB_MODEL_CGB_B = 11,  /* Game Boy Color, CPU revision B */
     GB_MODEL_CGB_0 = 12,  /* Game Boy Color, CPU revision 0: its own boot ROM */
-    GB_MODEL_CGB_A = 13   /* Game Boy Color, CPU revision A */
+    GB_MODEL_CGB_A = 13,  /* Game Boy Color, CPU revision A */
+    GB_MODEL_AGB_A = 14   /* Game Boy Advance, CPU revision A */
 } gb_model;
 
 /* --- Joypad ----------------------------------------------------------------

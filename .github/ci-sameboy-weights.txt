@@ -14,10 +14,12 @@
 # their mean. The list only ranks the tests and sizes them against each
 # other, so it needs to be roughly right. A test missing from it is dealt
 # blind to its cost: take it again when a phase registers comparisons of
-# minutes. Sorted by weight.
+# minutes. Sorted by weight. cpu_instrs@agb-a has the CGB-E's weight, not
+# one of its own: both take the same time in release.
 sameboy_compare_cpu_instrs@sgb 572
 sameboy_compare_cpu_instrs 504
 sameboy_compare_cpu_instrs@cgb-e 488
+sameboy_compare_cpu_instrs@agb-a 488
 sameboy_compare_cpu_instrs@cgb-d 289
 sameboy_compare_speed-switch-lcd-off@cgb-e 218
 sameboy_compare_speed-switch@cgb-e 209
