@@ -1,19 +1,19 @@
-# The macOS job of the CI, in a run of its own (ci.yml, "macOS runs apart";
-# maintainer's decision, 2026-12-11). GitHub's macOS runner queue sometimes
+# The macOS jobs of the CI, in a run of their own (ci.yml, "macOS runs
+# apart"; maintainer's decision, 2026-12-11). GitHub's macOS runner queue sometimes
 # gives a run no runner at all; in ci.yml that turned the whole run red,
 # on main and at night, for something that is not the code's fault. Here
 # such a night shows under this workflow's name and leaves the run named
 # CI to say what the other targets found. This run is read by hand: it
 # opens no issue and stops no merge.
 #
-# The job itself is ci.yml's, called with target: macos, so its steps live
-# in one place. It runs on the nightly run, when main has changed since
-# the last green one (ci.yml, the tier skip), and by hand. It no longer
-# runs on pull requests or pushes, nor with the label full-ci (maintainer's
-# decision, 2026-12-21): in December it had never been the only job to
-# find a fault of the core, and the account has five macOS runners for
-# every repository. Start it by hand when a change needs Apple Clang
-# sooner.
+# The jobs themselves are ci.yml's, called with target: macos, so their
+# steps live in one place. They run on the nightly run, when main has
+# changed since the last green one (ci.yml, the tier skip), and by hand.
+# They no longer run on pull requests or pushes, nor with the label
+# full-ci (maintainer's decision, 2026-12-21): in December macOS had never
+# been the only one to find a fault of the core, and the account has five
+# macOS runners for every repository. Start them by hand when a change
+# needs Apple Clang sooner.
 
 name: CI macOS
 

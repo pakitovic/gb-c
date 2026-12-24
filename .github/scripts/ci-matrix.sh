@@ -6,8 +6,8 @@
 #
 # <tier> is fast, full or docs; the jobs are those of .github/ci-matrix.json
 # that name it, so docs has none. <target> is empty for the run named CI,
-# which takes every job but the macOS one, and macos for ci-macos.yml,
-# which takes the macOS job alone. Any other target is an error.
+# which takes every job but the macOS ones, and macos for ci-macos.yml,
+# which takes the macOS jobs alone. Any other target is an error.
 set -euo pipefail
 
 tier=$1 target=$2

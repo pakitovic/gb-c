@@ -393,12 +393,30 @@
     ]
   },
   {
-    "name": "macOS ARM64 Clang",
+    "name": "macOS ARM64 Clang, release",
     "sdl3": true,
     "os": "macos-15",
     "cc": "clang",
-    "presets": "dev dev-c11 asan-ubsan release",
+    "presets": "dev dev-c11 release",
+    "build_only": "dev dev-c11",
     "sameboy_preset": "release",
+    "sameboy_nightly": "preset",
+    "require_sameboy": true,
+    "timeout_minutes": 120,
+    "abi": "LITTLE_ENDIAN LP64 SIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "macOS ARM64 Clang, sanitizers",
+    "sdl3": true,
+    "sdl3_cache": "debug",
+    "os": "macos-15",
+    "cc": "clang",
+    "presets": "asan-ubsan",
+    "sameboy_nightly": "preset",
+    "timeout_minutes": 120,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "tiers": [
       "full"
