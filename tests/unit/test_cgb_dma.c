@@ -27,6 +27,21 @@ typedef struct bench {
     uint8_t rom[ROM_SIZE];
 } bench;
 
+static void bench_reset(bench *b)
+{
+    unsigned i;
+
+    gb_reset(b->gb);
+    gb_cpu_cycle_write(&b->gb->cpu, 0xFF40u, 0x00u); /* LCD off */
+    gb_bus_sync(b->gb);
+    for (i = 0; i < 0x100u; i++) {
+        gb_bus_write(b->gb, (uint16_t)(0x8000u + i), (uint8_t)(i ^ 0x5Au));
+        gb_bus_write(b->gb, (uint16_t)(0xC000u + i), (uint8_t)(i ^ 0xA5u));
+        gb_bus_write(b->gb, (uint16_t)(0xDE00u + i), (uint8_t)(i ^ 0x3Cu));
+    }
+    memset(b->gb->oam, 0, sizeof b->gb->oam);
+}
+
 static bench *bench_new_model(gb_model model)
 {
     bench *b = calloc(1, sizeof *b);
@@ -41,15 +56,7 @@ static bench *bench_new_model(gb_model model)
         || gb_init(b->memory, gb_core_size(), model, &b->gb) != GB_OK
         || gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
         abort();
-    gb_reset(b->gb);
-    gb_cpu_cycle_write(&b->gb->cpu, 0xFF40u, 0x00u); /* LCD off */
-    gb_bus_sync(b->gb);
-    for (i = 0; i < 0x100u; i++) {
-        gb_bus_write(b->gb, (uint16_t)(0x8000u + i), (uint8_t)(i ^ 0x5Au));
-        gb_bus_write(b->gb, (uint16_t)(0xC000u + i), (uint8_t)(i ^ 0xA5u));
-        gb_bus_write(b->gb, (uint16_t)(0xDE00u + i), (uint8_t)(i ^ 0x3Cu));
-    }
-    memset(b->gb->oam, 0, sizeof b->gb->oam);
+    bench_reset(b);
     return b;
 }
 
@@ -110,6 +117,71 @@ static void test_sources(gbt_ctx *t)
                   == (cases[c].ff ? 0xFFu : (uint8_t)(i ^ cases[c].xor));
         GBT_CHECK(t, ok);
         bench_free(b);
+    }
+}
+
+/* The bench's cartridge as an MBC5 with 8 KiB of RAM, the byte at each
+ * address its low half ^ its high half ^ $96, left enabled or not. */
+static bench *bench_new_ram(gb_model model, int enabled)
+{
+    bench *b = bench_new_model(model);
+    unsigned a;
+
+    b->rom[0x0147u] = 0x1Bu;
+    b->rom[0x0149u] = 0x02u;
+    if (gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
+        abort();
+    bench_reset(b);
+    gb_bus_write(b->gb, 0x0000u, 0x0Au);
+    for (a = 0xA000u; a < 0xC000u; a++)
+        gb_bus_write(b->gb, (uint16_t)a, (uint8_t)(a ^ (a >> 8) ^ 0x96u));
+    if (!enabled)
+        gb_bus_write(b->gb, 0x0000u, 0x00u);
+    return b;
+}
+
+/* A transfer from $E000 and up holds the external bus with an address that
+ * the cartridge's board, decoding A14, does not answer: with its RAM
+ * enabled as without, a CPU's read there is $FF, its write is lost and OAM
+ * gets $FF (SameBoy, memory.c:1838-1907; Gambatte's
+ * oamdma_srcE000_readFE00, on a cgb04c with that RAM enabled). */
+static void test_cartridge_ram_conflicts(gbt_ctx *t)
+{
+    static const gb_model models[] = {
+        GB_MODEL_AGB_A, GB_MODEL_CGB_E, GB_MODEL_CGB_D, GB_MODEL_CGB_C,
+        GB_MODEL_CGB_B, GB_MODEL_CGB_A, GB_MODEL_CGB_0};
+    static const uint8_t pages[] = {0xE0u, 0xEFu, 0xF0u, 0xFEu, 0xFFu};
+    size_t m, p;
+    unsigned i;
+
+    for (m = 0; m < GBT_COUNT(models); m++) {
+        for (p = 0; p < GBT_COUNT(pages); p++) {
+            bench *b = bench_new_ram(models[m], 1);
+            unsigned wrong = 0u;
+
+            start(b, pages[p]);
+            idle(b, 1u);
+            GBT_CHECK(t, rd(b, 0x4050u) == 0xFFu);
+            GBT_CHECK(t, rd(b, 0xA050u) == 0xFFu);
+            GBT_CHECK(t, rd(b, 0x8050u) == (0x50u ^ 0x5Au));
+            wr(b, 0xA000u, 0x0Fu); /* lost, and so is the next */
+            wr(b, 0x0000u, 0x00u);
+            GBT_CHECK(t, rd(b, 0x4050u) == 0xFFu);
+            idle(b, 161u);
+            gb_bus_sync(b->gb);
+            for (i = 0; i < 0xA0u; i++)
+                wrong += b->gb->oam[i] != 0xFFu;
+            GBT_CHECK(t, wrong == 0u);
+            GBT_CHECK(t, rd(b, 0xA000u) == (0xA0u ^ 0x96u));
+            bench_free(b);
+
+            b = bench_new_ram(models[m], 0);
+            start(b, pages[p]);
+            idle(b, 3u);
+            GBT_CHECK(t, rd(b, 0x4050u) == 0xFFu);
+            GBT_CHECK(t, rd(b, 0xA050u) == 0xFFu);
+            bench_free(b);
+        }
     }
 }
 
@@ -226,19 +298,24 @@ static void test_cpu_write_conflicts(gbt_ctx *t)
 /* A write the DMA takes at $A000 or above, by model (GB_write_memory,
  * memory.c:1857-1867): the byte the DMA has just copied to OAM is ANDed
  * with the value on the CGB-B, becomes the value on the CGB-A and 0, and
- * stays on every later one; the write lands nowhere. Below $A000 all of
- * them clear that byte, and the early ones lose the write as the D. */
+ * stays on every later CGB; on the AGB it becomes the value again. The
+ * write lands nowhere. Below $A000 all of them clear that byte, and the
+ * write goes on to src - 1 on the CGB-E and the AGB alone (phase-16.md,
+ * M5). */
 static void test_write_collision_by_model(gbt_ctx *t)
 {
     static const struct {
         gb_model model;
         uint8_t oam; /* $A6, copied, meeting $0F */
-    } rows[] = {{GB_MODEL_CGB_E, 0xA6u}, {GB_MODEL_CGB_D, 0xA6u},
-                {GB_MODEL_CGB_C, 0xA6u}, {GB_MODEL_CGB_B, 0x06u},
-                {GB_MODEL_CGB_A, 0x0Fu}, {GB_MODEL_CGB_0, 0x0Fu}};
+    } rows[] = {{GB_MODEL_AGB_A, 0x0Fu}, {GB_MODEL_CGB_E, 0xA6u},
+                {GB_MODEL_CGB_D, 0xA6u}, {GB_MODEL_CGB_C, 0xA6u},
+                {GB_MODEL_CGB_B, 0x06u}, {GB_MODEL_CGB_A, 0x0Fu},
+                {GB_MODEL_CGB_0, 0x0Fu}};
     size_t i;
 
     for (i = 0; i < GBT_COUNT(rows); i++) {
+        int goes_on =
+            rows[i].model == GB_MODEL_CGB_E || rows[i].model == GB_MODEL_AGB_A;
         bench *b = bench_new_model(rows[i].model);
         uint8_t before = b->gb->wram[0x1000];
 
@@ -257,8 +334,7 @@ static void test_write_collision_by_model(gbt_ctx *t)
         wr(b, 0x9000u, 0x11u);
         gb_bus_sync(b->gb);
         GBT_CHECK(t, b->gb->oam[3] == 0x00u);
-        GBT_CHECK(t, b->gb->vram[0x0003]
-                         == (rows[i].model == GB_MODEL_CGB_E ? 0x11u : 0x59u));
+        GBT_CHECK(t, b->gb->vram[0x0003] == (goes_on ? 0x11u : 0x59u));
         bench_free(b);
     }
 }
@@ -404,6 +480,7 @@ int main(void)
 {
     static const gbt_case cases[] = {
         {"sources", test_sources},
+        {"cartridge RAM's conflicts", test_cartridge_ram_conflicts},
         {"CPU read conflicts", test_cpu_read_conflicts},
         {"CPU write conflicts", test_cpu_write_conflicts},
         {"write_collision_by_model", test_write_collision_by_model},

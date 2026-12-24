@@ -109,19 +109,19 @@ static void walk_cgb_line(walker *w, gb_ppu *p)
 
 /* Step 21: the clocks since a line of VBlank last started, up to the most
  * that still repeat a picture (ppu.c, end_frame). */
-static void walk_repeat(walker *w, gb_ppu *p)
+static void walk_repeat(walker *w, gb_ppu *p, uint32_t most)
 {
     uint32_t since = p->vblank_line_clocks + p->clocks_since_vblank;
     uint16_t lo;
     uint8_t hi;
 
-    if (since > GB_PPU_REPEAT_CLOCKS)
-        since = GB_PPU_REPEAT_CLOCKS;
+    if (since > most)
+        since = most;
     lo = (uint16_t)since;
     hi = (uint8_t)(since >> 16);
     since = walk_u16(w, &lo);
     since |= (uint32_t)gb_state_u8(w, &hi) << 16;
-    gb_state_need(w, since <= GB_PPU_REPEAT_CLOCKS);
+    gb_state_need(w, since <= most);
     if (w->in != NULL && !w->dry)
         p->vblank_line_clocks = since - p->clocks_since_vblank;
 }
@@ -255,7 +255,7 @@ void gb_state_walk_cgb(walker *w, gb_core_t *gb)
     walk_vram_bus(w, gb);
     walk_cgb_apu(w, &gb->apu);
     walk_speed(w, &gb->cgb);
-    walk_repeat(w, &gb->ppu);
+    walk_repeat(w, &gb->ppu, gb_ppu_repeat_clocks(gb));
     if (gb_cgb_fea0(gb, 0xA0u) >= 0) /* a RAM at $FEA0-$FEFF (cgb.c) */
         gb_state_bytes(w, gb->cgb.fea0, sizeof gb->cgb.fea0);
 }

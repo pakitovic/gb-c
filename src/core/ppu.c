@@ -1625,18 +1625,25 @@ static void batch_finish(gb_core_t *gb)
  * VBlank it saw start, 144 to 152, so an LCD turned off and on in VBlank
  * comes back to it: the frame after, which the panel does not show, repeats
  * the picture instead of going blank (display.c:211-218). It does if its
- * VBlank comes before 144 lines and 1,820 clocks have passed, "a few
- * cycles less than 4 lines [...] measured and confirmed" (:2204-2212, in 8
- * MiHz units). */
+ * VBlank comes before 144 lines and 1,820 clocks have passed, "just a few
+ * cycles less than 4 lines", or 144 lines and 2,991 on the AGB, "no clue
+ * where the AGB constant comes from (These are measured and confirmed)"
+ * (:2203-2212, in 8 MiHz units; docs/research/phase-16.md, M7). */
+uint32_t gb_ppu_repeat_clocks(const gb_core_t *gb)
+{
+    return 144u * LINE_DOTS + (gb_is_agb(gb) ? 2991u : 1820u);
+}
+
 static void end_frame(gb_core_t *gb, int blank, int vblank)
 {
     gb_ppu *p = &gb->ppu;
+    uint32_t most = gb_ppu_repeat_clocks(gb);
 
     p->vblank_line_clocks += p->clocks_since_vblank;
-    if (p->vblank_line_clocks > GB_PPU_REPEAT_CLOCKS)
-        p->vblank_line_clocks = GB_PPU_REPEAT_CLOCKS; /* never wraps */
-    p->frame_repeated = vblank && blank && gb_is_cgb(gb)
-                        && p->vblank_line_clocks < GB_PPU_REPEAT_CLOCKS;
+    if (p->vblank_line_clocks > most)
+        p->vblank_line_clocks = most; /* never wraps */
+    p->frame_repeated =
+        vblank && blank && gb_is_cgb(gb) && p->vblank_line_clocks < most;
     if (blank && gb->framebuffer != NULL && !is_sgb(gb)) {
         int shade_0 = (p->lcdc & LCDC_ON) && gb->cpu.stopped;
         gb_pixel fill = gb_is_cgb(gb) ? CGB_WHITE
@@ -2225,7 +2232,7 @@ void gb_ppu_reset(gb_core_t *gb, int power_on_state)
      * its whole PPU state (gb.c:1716); the boot ROM's exit state is then
      * written over it. */
     power_on(p, gb_is_cgb(gb));
-    p->vblank_line_clocks = GB_PPU_REPEAT_CLOCKS;
+    p->vblank_line_clocks = gb_ppu_repeat_clocks(gb);
     if (power_on_state)
         return;
     p->lcdc = 0x91u;

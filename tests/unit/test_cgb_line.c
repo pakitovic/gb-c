@@ -901,8 +901,9 @@ static int repeats_after(bench *b, unsigned line, unsigned dots_later)
 
 /* A CGB keeps its picture through the frame after the LCD turns on if the
  * LCD went off and on in VBlank: that frame's VBlank comes within 144
- * lines and 1,820 clocks of the last start of a line from 144 to 152
- * (display.c:211-218, 2204-2212). A DMG goes blank whenever it is. */
+ * lines and 1,820 clocks of the last start of a line from 144 to 152, 2,991
+ * on the AGB (display.c:211-218, 2204-2212). A DMG goes blank whenever it is.
+ */
 static void test_repeated_frame(gbt_ctx *t)
 {
     static const struct {
@@ -911,8 +912,15 @@ static void test_repeated_frame(gbt_ctx *t)
     } on[] = {{GB_MODEL_CGB_E, 0x80u}, {GB_MODEL_CGB_E, 0x00u},
               {GB_MODEL_CGB_D, 0x80u}, {GB_MODEL_CGB_C, 0x80u},
               {GB_MODEL_CGB_B, 0x80u}, {GB_MODEL_CGB_A, 0x80u},
-              {GB_MODEL_CGB_0, 0x80u}, {GB_MODEL_DMG_B, 0x80u}};
-    unsigned m, d, last = 0u;
+              {GB_MODEL_CGB_0, 0x80u}, {GB_MODEL_AGB_A, 0x80u},
+              {GB_MODEL_DMG_B, 0x80u}};
+    static const struct {
+        gb_model model;
+        unsigned last;
+    } edge[] = {{GB_MODEL_CGB_E, 1821u},
+                {GB_MODEL_CGB_0, 1821u},
+                {GB_MODEL_AGB_A, 2992u}};
+    unsigned m, d;
 
     for (m = 0; m < GBT_COUNT(on); m++) {
         bench *b = bench_new_flag(on[m].model, on[m].flag);
@@ -947,27 +955,36 @@ static void test_repeated_frame(gbt_ctx *t)
     }
     /* Four lines after line 152's dot 5 the LCD still comes back in time,
      * and a clock later than 1,821 it does not: the first line is some
-     * dots shorter, so this is a little over the 1,820. */
-    for (d = 1700u; d < 1900u; d++) {
-        bench *b = bench_new(0u);
+     * dots shorter, so this is a little over the 1,820. The AGB's is as
+     * much over its 2,991, past the ten lines after which the LCD's return
+     * hands over a frame of its own. */
+    for (m = 0; m < GBT_COUNT(edge); m++) {
+        unsigned last = 0u;
 
-        wr(b, LCDC, 0x91u);
-        run_to(b, 144u, 5u);
-        run_to(b, 144u, 5u);
-        if (repeats_after(b, 152u, d)) {
-            GBT_CHECK(t, last == 0u || last == d - 1u);
-            last = d;
+        for (d = edge[m].last - 100u; d < edge[m].last + 100u; d++) {
+            bench *b = bench_new_flag(edge[m].model, 0x80u);
+
+            wr(b, LCDC, 0x91u);
+            run_to(b, 144u, 5u);
+            run_to(b, 144u, 5u);
+            if (repeats_after(b, 152u, d)) {
+                GBT_CHECK(t, last == 0u || last == d - 1u);
+                last = d;
+            }
+            bench_free(b);
         }
-        bench_free(b);
+        GBT_CHECK(t, last == edge[m].last);
     }
-    GBT_CHECK(t, last == 1821u);
 }
 
 /* The count crosses a state saved between the VBlank and the LCD's
- * return, and a frame's answer does not outlive a load. */
-static void test_repeated_frame_state(gbt_ctx *t)
+ * return, and a frame's answer does not outlive a load. Saved with the LCD
+ * off for 2,400 clocks from line 152, the picture is still the AGB's to
+ * repeat and no longer a CGB's. */
+static void check_repeat_state(gbt_ctx *t, gb_model model, unsigned wait,
+                               int repeats)
 {
-    bench *b = bench_new(0u), *c = bench_new(0u);
+    bench *b = bench_new_flag(model, 0x80u), *c = bench_new_flag(model, 0x80u);
     size_t size = gb_state_size(b->gb);
     uint8_t *state = malloc(size);
 
@@ -976,13 +993,14 @@ static void test_repeated_frame_state(gbt_ctx *t)
     wr(b, LCDC, 0x91u);
     run_to(b, 144u, 5u);
     run_to(b, 152u, 5u);
-    dots(b, 200u);
+    wr(b, LCDC, wait > 456u ? 0x11u : 0x91u);
+    dots(b, wait);
     GBT_CHECK(t, gb_save_state(b->gb, state, size) == GB_OK);
     GBT_CHECK(t, gb_load_state(c->gb, state, size) == GB_OK);
     wr(c, LCDC, 0x11u);
     wr(c, LCDC, 0x91u);
     run_to(c, 144u, 5u);
-    GBT_CHECK(t, gb_frame_repeated(c->gb));
+    GBT_CHECK(t, gb_frame_repeated(c->gb) == repeats);
     gb_reset(c->gb);
     GBT_CHECK(t, !gb_frame_repeated(c->gb));
     GBT_CHECK(t, gb_load_state(c->gb, state, size) == GB_OK);
@@ -990,6 +1008,40 @@ static void test_repeated_frame_state(gbt_ctx *t)
     free(state);
     bench_free(b);
     bench_free(c);
+}
+
+/* What a state keeps of a count `since`: itself, up to the model's most. */
+static uint32_t kept_count(gb_model model, uint32_t since)
+{
+    bench *b = bench_new_flag(model, 0x80u);
+    size_t size = gb_state_size(b->gb);
+    uint8_t *state = malloc(size);
+    gb_ppu *p = &b->gb->ppu;
+
+    if (state == NULL)
+        abort();
+    p->vblank_line_clocks = since - p->clocks_since_vblank;
+    if (gb_save_state(b->gb, state, size) != GB_OK
+        || gb_load_state(b->gb, state, size) != GB_OK)
+        abort();
+    since = p->vblank_line_clocks + p->clocks_since_vblank;
+    free(state);
+    bench_free(b);
+    return since;
+}
+
+static void test_repeated_frame_state(gbt_ctx *t)
+{
+    const uint32_t cgb = 144u * 456u + 1820u, agb = 144u * 456u + 2991u;
+
+    GBT_CHECK(t, kept_count(GB_MODEL_CGB_E, cgb - 1u) == cgb - 1u);
+    GBT_CHECK(t, kept_count(GB_MODEL_CGB_E, agb) == cgb);
+    GBT_CHECK(t, kept_count(GB_MODEL_AGB_A, agb - 1u) == agb - 1u);
+    GBT_CHECK(t, kept_count(GB_MODEL_AGB_A, agb + 9u) == agb);
+    check_repeat_state(t, GB_MODEL_CGB_E, 200u, 1);
+    check_repeat_state(t, GB_MODEL_CGB_E, 2400u, 0);
+    check_repeat_state(t, GB_MODEL_AGB_A, 200u, 1);
+    check_repeat_state(t, GB_MODEL_AGB_A, 2400u, 1);
 }
 
 /* LY read as it changes, the AND of the two lines on a CGB, which SameBoy

@@ -180,6 +180,48 @@ static void test_banks_and_sources(gbt_ctx *t)
     bench_free(b);
 }
 
+/* From $E000 up nothing answers either with the cartridge's RAM enabled:
+ * its board decodes A14, so $E000 is not $A000 (phase-16.md, M5). A source
+ * that counts up from $DFF0 finds the same after WRAM's last block, as
+ * docboy's gdma_source_overflow_source_illegal does. */
+static void test_cartridge_ram_from_e000(gbt_ctx *t)
+{
+    static const gb_model models[] = {
+        GB_MODEL_AGB_A, GB_MODEL_CGB_E, GB_MODEL_CGB_D, GB_MODEL_CGB_C,
+        GB_MODEL_CGB_B, GB_MODEL_CGB_A, GB_MODEL_CGB_0};
+    static const uint16_t sources[] = {0xA000u, 0xDFF0u, 0xE000u, 0xF000u,
+                                       0xFE00u};
+    size_t m, s;
+    unsigned i, a;
+
+    for (m = 0; m < GBT_COUNT(models); m++) {
+        bench *b = bench_new(models[m], 0x80u);
+
+        b->rom[0x0147u] = 0x1Bu; /* MBC5 with 8 KiB of RAM */
+        b->rom[0x0149u] = 0x02u;
+        if (gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
+            abort();
+        gb_reset(b->gb);
+        wr(b, 0x0000u, 0x0Au);
+        for (a = 0xA000u; a < 0xC000u; a++)
+            wr(b, (uint16_t)a, 0x3Cu);
+        memset(b->gb->wram, 0x3C, sizeof b->gb->wram);
+        for (s = 0; s < GBT_COUNT(sources); s++) {
+            unsigned ram = 0u, answered = sources[s] == 0xA000u   ? 0x20u
+                                          : sources[s] == 0xDFF0u ? 0x10u
+                                                                  : 0u;
+
+            set_addresses(b, sources[s], 0x8100u);
+            b->gb->cpu.pc = 0x0100u;
+            start(b, 0x01u, NULL);
+            for (i = 0; i < 0x20u; i++)
+                ram += b->gb->vram[0x0100u + i] == 0x3Cu;
+            GBT_CHECK(t, ram == answered);
+        }
+        bench_free(b);
+    }
+}
+
 /* The transfer ends when its destination wraps to $0000 after a block,
  * whatever blocks are left: from $FFF0 one block, to VRAM $1FF0, then
  * HDMA5 reads $80 and the five blocks left, minus one. */
@@ -286,6 +328,8 @@ int main(void)
         {"HDMA1-HDMA4 set the addresses and read $FF", test_registers},
         {"the transfer writes VBK's bank and reads only what answers",
          test_banks_and_sources},
+        {"nothing answers a source from $E000 up",
+         test_cartridge_ram_from_e000},
         {"the transfer ends where its destination wraps",
          test_destination_wraps},
         {"HDMA5 arms and cancels an HBlank transfer", test_hblank_register},

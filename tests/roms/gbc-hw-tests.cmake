@@ -25,14 +25,20 @@
 # a GBA dump are gate tests. Some of the held-out ROMs may need what the
 # options below give others: a press, or BATTERY_BYTES.
 #
-# Pending (pending.cmake): the timer's TAC glitch (step 7), OAM DMA and
-# HDMA from $E000 up (step 6) and the LCD's turning off (step 8).
+# Pending (pending.cmake): the timer's TAC glitch (step 7) and the LCD's
+# turning off (step 8).
 #
 # Known failures, EXPECT fail: green while their verdict is fail, red the
-# day they stop failing. Every one is an SP dump with no GBA dump beside
-# it, which the maintainer's decision Q1 does not follow by itself. The
-# first is held to its bytes here and the others to SameBoy's trace
-# (tests/sameboy-compare/agb.cmake), so a different failure shows.
+# day they stop failing. The first four are held to their bytes here and the
+# others to SameBoy's trace (tests/sameboy-compare/agb.cmake), so a
+# different failure shows. The first three have a GBA's dump:
+#   - dma_valid_sources_dmg_mode, _gbc_mode and hdma_valid_sources: the
+#     cartridge's RAM answers an OAM DMA and an HDMA from $E000 up, which
+#     GBCTR leaves to the cartridge and a board that decodes A14 does not
+#     do. gb-c and SameBoy read $FF and the open bus there (phase-16.md,
+#     "Step 6 as built"; maintainer's decision, 2026-12-24).
+# The rest are SP dumps with no GBA dump beside them, which the
+# maintainer's decision Q1 does not follow by itself:
 #   - speed_change_timing_fine: 2 of 8 bytes, TIMA's one count more across
 #     a speed switch's pause. gb-c and SameBoy read $F5 where the GBC and
 #     the SP both read $F6, on the CGB-E too: no difference of the AGB.
@@ -849,6 +855,9 @@ set(gb_gbc_hw_timers_timer_reset_2 BATTERY_BYTES 644)
 
 set(gb_gbc_hw_known_fail
   cpu/speed_change_timing_fine
+  dma/dma_valid_sources_dmg_mode
+  dma/dma_valid_sources_gbc_mode
+  dma/hdma_valid_sources
   lcd/lcd_frame_timings/mode1/mode1_disablestat_end_dmg_mode
   lcd/lcd_frame_timings/mode1/mode1_disablestat_end_gbc_mode
   serial/sc_change_freq_gbc
@@ -909,7 +918,14 @@ while(rows)
     LABELS ${role} model-agb-a)
 endwhile()
 
-# speed_change_timing_fine's failure, pinned to its bytes.
+# The failures pinned to their bytes.
+set_tests_properties(gbc-hw-dma-dma-valid-sources-dmg-mode-gba
+  gbc-hw-dma-dma-valid-sources-gbc-mode-gba
+  PROPERTIES PASS_REGULAR_EXPRESSION
+  "battery: 32 of 260 bytes differ, first at .00080: .FF, expected .A0")
+set_tests_properties(gbc-hw-dma-hdma-valid-sources-gba
+  PROPERTIES PASS_REGULAR_EXPRESSION
+  "battery: 64 of 148 bytes differ, first at .00050: .3E, expected .06")
 set_tests_properties(gbc-hw-cpu-speed-change-timing-fine-gba-sp
   PROPERTIES PASS_REGULAR_EXPRESSION
   "battery: 2 of 8 bytes differ, first at .00001: .F5, expected .F6")

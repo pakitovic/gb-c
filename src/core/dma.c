@@ -132,7 +132,9 @@ static void step(gb_core_t *gb)
     /* A step inside a VRAM DMA's block copies nothing, but for the
      * block's last byte when it ends the transfer (memory.c:1895-1897).
      * A CGB's DMA from $E000 and up copies $FF, where a DMG's reads WRAM
-     * (SameBoy GB_dma_run, memory.c:1901-1907). */
+     * (SameBoy GB_dma_run, memory.c:1901-1907): the address selects the
+     * cartridge's RAM, but a board that decodes A14 does not answer it
+     * (GBCTR, "OAM DMA address decoding"; phase-16.md, M5). */
     if (!h->busy || (h->steps_left <= 1u && (h->dest & 0xFu) == 0xFu))
         gb->oam[d->dest] = d->src >= 0xE000u && gb_is_cgb(gb)
                                ? 0xFFu
@@ -235,10 +237,11 @@ gb_dma_clash gb_dma_conflict(const gb_core_t *gb, uint16_t addr, uint16_t *to)
  * 1838-1870): 1 if it then lands at *addr, 0 if it reaches no memory.
  * One the DMA takes at $A000 or above does not land: on a DMG and a
  * CGB-B the byte the DMA has just copied to OAM is ANDed with the value,
- * on a CGB-A and 0 it becomes the value, on a later CGB the write is
- * lost. Below $A000 a CGB first clears that byte; then the write lands
- * at src - 1 on the CGB-E and is lost on every earlier one (:1857-1867;
- * docs/research/phase-15.md, M10, steps 9 and 16 to 18). */
+ * on a CGB-A and 0 and on the AGB it becomes the value, on the CGBs
+ * between the write is lost. Below $A000 a CGB first clears that byte;
+ * then the write lands at src - 1 on the CGB-E and the AGB and is lost on
+ * every earlier one (:1857-1867; docs/research/phase-15.md, M10, steps 9
+ * and 16 to 18; phase-16.md, M5). */
 int gb_dma_cpu_write(gb_core_t *gb, uint16_t *addr, uint8_t value)
 {
     gb_dma_clash clash = gb_dma_conflict(gb, *addr, addr);
@@ -252,7 +255,8 @@ int gb_dma_cpu_write(gb_core_t *gb, uint16_t *addr, uint8_t value)
     if (*addr >= 0xA000u) {
         if (!gb_is_cgb(gb) || gb->model == GB_MODEL_CGB_B)
             *copied = (uint8_t)(*copied & value);
-        else if (gb->model == GB_MODEL_CGB_A || gb->model == GB_MODEL_CGB_0)
+        else if (gb->model == GB_MODEL_CGB_A || gb->model == GB_MODEL_CGB_0
+                 || gb_is_agb(gb))
             *copied = value;
         return 0;
     }
