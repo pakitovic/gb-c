@@ -9,8 +9,8 @@ what the hardware dumps say, and the steps, gate and questions proposed.
 **Status: Q1 to Q5 were put to the maintainer one at a time on 2026-12-24
 and are decided** ("The questions, as decided"). D1 to D8 are proposals
 where a question did not settle them, and are confirmed when the step that
-needs them starts, as phase 15 did. Steps 1 and 2 are built ("Step 1 as
-built", "Step 2 as built").
+needs them starts, as phase 15 did. Steps 1 to 3 are built ("Step 1 as
+built" and the two after it).
 
 Metaphor: the AGB is not a new house, it is the CGB-E moved into a new
 building. The rooms are the same. What changes is the plumbing the
@@ -222,6 +222,16 @@ and what evidence checks it.
 - **HDMA against a CPU access** (`:1947-1976`). In single speed only
   SameBoy's CGB-E corrupts a byte; the AGB loses it, which is what gb-c
   does on every model (`docs/research/phase-15.md`, step 10). No change.
+- **OAM DMA and HDMA from `$E000` up** (added by step 3; not an AGB
+  matter, but found by its lists). On the GBC, the GBA and the SP the copy
+  reads the cartridge's RAM: `$E000`, `$FE00`, `$FEA0` and `$FFE0` give
+  what `$A000`, `$BE00`, `$BEA0` and `$BFE0` hold, the address without its
+  bit 14 (**measured**: `dma_valid_sources_*` and `hdma_valid_sources`,
+  which fill each range with a number of its own). The mechanism
+  (**inferred**): the DMA drives the cartridge's bus, whose RAM the console
+  selects for every address from `$A000` that is not work RAM. SameBoy
+  copies `$FF`, and gb-c fails the three ROMs. Step 6 does it, on the CGBs
+  and the AGB (maintainer's decision, 2026-12-24).
 - **HDMA from VRAM.** TCAGBD says the copy starts with two unknown bytes
   on a CGB and AGB and one on an AGS. The dumps agree (one byte apart).
   SameBoy fails this ROM on every model: not an AGB matter.
@@ -453,7 +463,7 @@ only where the timing is fine.
 | 3 | The battery RAM detector and the lists (D6): `gbc-hw-tests`, Mooneye, AGE, SameSuite, Gambatte's 17 pictures | the lists, red where a later step owes them | each ROM is registered on `agb-a`, passing or tied to its step | Opus 5.6 |
 | 4 | The APU's glitches (M3) | `channel_1_freq_change_timing-A`; a unit test for each bold row and for the wave RAM lock | those pass; every CGB verdict unchanged | Opus 5.6 |
 | 5 | The digital mix (M2) | unit tests of the four rules | `sameboy-compare audio` finds no difference on Blargg's `cgb_sound` singles run on the AGB | Opus 5.6 |
-| 6 | The DMA collision (M5) and the repeated frame (M7) | a unit test of each | those pass; no divergence on phase 15's synthetic DMA and LCD-off ROMs | Opus 5.6 |
+| 6 | The DMA collision and the copies from `$E000` up, on the CGBs and the AGB (M5), and the repeated frame (M7) | a unit test of each; `dma_valid_sources_*` and `hdma_valid_sources` | those pass; no divergence on phase 15's synthetic DMA and LCD-off ROMs | Opus 5.6 |
 | 7 | `TAC` (M8) | `tac_set_enabled` and `tac_set_everything` against the GBA's dumps | both match to the byte; the case left in `tac_set_disabled` settled | Opus 5.6 |
 | 8 | The LCD's edges (M9), under Q1's conditions | `vbl_mode1_lcdoff_*` | it passes by a mechanism, or stays red and analysed | Fable |
 | 9 | The player and the ROM reports' AGB rows (D7) | the headless hashes against `gb-romtest`'s; the curves' unit tests | those pass, and the maintainer's checklist | Opus 5.6 |
@@ -551,6 +561,99 @@ but for the three APU sites of `gb_is_cgb_de()`, and the player does not
 offer it: `gb-headless --model agb-a` runs it, the menu waits for step 9. So
 do the ROM reports, whose AGB rows still say "missing AGB" though Mooneye's
 are now registered.
+
+### Step 3 as built
+
+No file of `src/` changed. `ctest -L model-agb-a`, without the comparisons
+with SameBoy, has 364 tests: 303 run, of which 285 pass, 8 wait for their
+step and 10 fail as noted, and 61 are held out. Without `GB_HACKS` the 303
+end the same way, so no test of the AGB needs a hack.
+
+**The detector.** `battery-ram` runs a ROM for its frames, reads the
+battery RAM through the public API and compares it with a dump, over the
+dump's length or its first `BATTERY_BYTES`. It reports how many bytes
+differ and the first one. A missing dump is `skipped`; a cartridge that
+keeps less than the dump fails.
+
+**The lists.**
+
+| Source | Run | What is registered |
+|---|---|---|
+| `gbc-hw-tests` | 95 | a row a ROM (`speed_change_cancel` has two): the GBA's dump where there is one, 31, and the SP's otherwise |
+| Mooneye 93, AGE 33, SameSuite 64, Mealybug 1 | 191 | the ROMs with no suffix and the `-C`, `-A` and `cgbE` ones, where SameBoy's AGB passes them |
+| Gambatte | 17 | the `_gba.png` pictures |
+
+- **Left out.** AGE's `spsw-ch2-lc-delay-cgbBCE` and `spsw-tima-cgbE` and
+  Mealybug's `hdma_timing-C`, which name other models and which neither
+  SameBoy's AGB nor gb-c passes; and SameSuite's
+  `channel_3_restart_during_delay`,
+  `channel_3_wave_ram_locked_write`, `channel_3_wave_ram_sync` and
+  `channel_4_freq_change`, which SameBoy's AGB fails (M3, Q4). They pass on
+  gb-c today, since it has the CGB-E's wave RAM until step 4.
+- **SameSuite's `channel_1_freq_change_timing-A` already passes**: step 1's
+  predicates were enough. Step 4 owes the unit tests, not this ROM.
+- **28 of the 31 GBA dumps have the SP's bytes.** The others are
+  `tac_set_disabled`, `tac_set_everything` and `hdma_valid_sources`.
+- **Options.** `corrupted_stop`, `dma_halt_stop_speedchange` and
+  `hdma_halt` wait for a button, which the test presses. Three tests
+  compare the first bytes alone, the ones the ROM writes; the list says
+  why for each. This corrects "Evidence", which counted ROMs that wait for
+  a button, or whose dump keeps bytes from before, as failures.
+
+**Gambatte's pictures.** Thirteen of the 17, the `dmgpalette_during_m3`
+ones, have black and white the other way round: the ROMs write `BGP` =
+`$FF` and then `$00`, and the pictures show the reverse. The four of
+`halt/` are right. Gambatte's own runner reads no `_gba.png`, so nothing
+there would have shown it. The columns where the colour changes are what
+the test measures and are kept: `make_references.py` swaps the two colours
+of each picture, pinned by SHA-256, and writes the committed copies.
+
+**Waiting for their step** (`tests/roms/pending.cmake`):
+
+| Tests | Bytes that differ | Step |
+|---|---|---|
+| `dma_valid_sources_dmg_mode`, `_gbc_mode` | 32 and 32 of 260 | 6 |
+| `hdma_valid_sources` | 64 of 148 | 6 |
+| `tac_set_disabled`, `_enabled`, `_everything` | 1,404, 112 and 1,664, as SameBoy's | 7 |
+| `vbl_mode1_lcdoff_dmg_mode`, `_gbc_mode` | 1 and 1 | 8 |
+
+**Known failures** (`EXPECT fail`), ten ROMs with an SP dump alone, which
+Q1 does not follow by itself. `tests/sameboy-compare/agb.cmake` checks
+nine against SameBoy's AGB to their end, so that they keep failing as it
+does; the tenth is held to the bytes it gives.
+
+| ROM | Why |
+|---|---|
+| `tac_set_timer_disabled`, `tac_set_when_inc_16`, `_64`, `_256`, `_1024` | the SP's `TAC` glitch, narrower than the GBA's (M8). With the GBA's rule in a trial build, 20 bytes of the first and 12 of each of the others still differ |
+| `mode1_disablestat_end_dmg_mode`, `_gbc_mode` | the end of mode 1 (M9); step 8 reads it again |
+| `sc_change_freq_gbc`, `sio_irq_delay` | the serial port (M10) |
+| `speed_change_timing_fine` | `TIMA` across a speed switch's pause: 2 of 8 bytes, the first `$F5` where the GBC and the SP give `$F6`. The CGB-E and SameBoy give `$F5` too, so it is not the AGB's |
+
+**Differences from SameBoy's AGB the lists show,** in ROMs where gb-c
+gives the dump's bytes and SameBoy does not, all from phase 15 and shared
+with the CGB-E: `dma_copy_during_halt_speed`, `tima_set`,
+`tima_set_when_inc`, `timer_irq_delay_disable_irq` and
+`ly_timings_lyc_0_gbc_mode`. gb-c follows the hardware in them; they move
+it away from SameBoy alone, so neither kind of `docs/AGENT_WORKFLOW.md`
+fits and the closing names them.
+
+**The PPU's six sites** that step 1 owed. Each predicate was swapped for
+the other name, one at a time, and every swap turns a test red:
+
+| Site | Name | What sees the other name |
+|---|---|---|
+| the `LYC` bit kept | `_d_up` | 9 of `gbc-hw-tests`, in `mode1/` and `mode2/` |
+| line 153 | `_d_up` | 5: AGE `lcd-align-ly-cgbE`, `ly-cgbE` and `ly-ncmE`, and 2 of `gbc-hw-tests` |
+| the OAM read lock | `_d_up` | AGE `oam-read-cgbE` and `oam-read-ncmE` |
+| the cached fetch row | `_d_up` | no list; `test_cgb_mode3` |
+| the halted DMA's scan | `_e_up` | no list; `test_dma` |
+| the VRAM read at the end of mode 3 | `_e_up` | no list; `test_cgb_dma` |
+
+**The held-out tests.** None of the 61 has been run on gb-c.
+Some of the SP's may need a press or `BATTERY_BYTES`, as the others did,
+which the closing will tell apart from a failure.
+
+The ROM reports' AGB rows still say "missing AGB" until step 9.
 
 ## The gate (proposed)
 
@@ -724,3 +827,9 @@ gb-c code was changed.
 - 2026-12-24: step 2 built, with the maintainer's approval, which adds a
   run of the tests that need the commercial ROMs on the maintainer's
   machine.
+- 2026-12-24: step 3 opened, with the maintainer's approval. OAM DMA and
+  HDMA from `$E000` up are to read the cartridge's RAM as the dumps of the
+  three consoles show, where SameBoy copies `$FF`, in step 6 and on the
+  CGBs as well as the AGB (M5; maintainer's decision). The three ROMs that
+  need it wait for that step.
+- 2026-12-24: step 3 built ("Step 3 as built").

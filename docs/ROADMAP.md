@@ -120,7 +120,7 @@ The dossier is written and its five questions are decided (maintainer's decision
 - `GB_MODEL_AGB_A`, with `cgb_agb_boot.bin` and `cgb_agb0_boot.bin` fetched from the pinned source with SHA-256, never stored; the handoff with no boot ROM; `RP` and `$FEA0`–`$FEFF` (step 2).
 - A battery RAM detector in `gb-romtest` and the lists on `agb-a`: AntonioND's `gbc-hw-tests` at a pinned commit, with its dumps from a GBA and a GBA SP, Mooneye, AGE, SameSuite and Gambatte's `_gba.png` pictures (step 3).
 - The AGB's APU: the wave RAM lock and `NRx4` (step 4), and the digital mix in the audio module (step 5).
-- The OAM DMA collision and the repeated frame (step 6), the `TAC` write glitch (step 7) and the LCD's turning off one cycle later, if its mechanism is found (step 8).
+- The OAM DMA collision, OAM DMA and HDMA from `$E000` up reading the cartridge's RAM, on the CGBs too (maintainer's decision, 2026-12-24), and the repeated frame (step 6), the `TAC` write glitch (step 7) and the LCD's turning off one cycle later, if its mechanism is found (step 8).
 - The SDL3 player's "Game Boy Advance" under "Model" and the AGB's colour curve; the ROM reports' AGB rows (step 9).
 
 **Gate**
