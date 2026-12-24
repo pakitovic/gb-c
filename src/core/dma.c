@@ -259,7 +259,7 @@ int gb_dma_cpu_write(gb_core_t *gb, uint16_t *addr, uint8_t value)
     if (!gb_is_cgb(gb))
         return 1;
     *copied = 0x00u;
-    return gb_is_cgb_e(gb);
+    return gb_is_cgb_e_up(gb);
 }
 
 /* The byte the next copy brings, peeked (ppu.c, dma_held_read). */

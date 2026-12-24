@@ -4,12 +4,14 @@
  * (docs/research/phase-15.md, M11, "Step 11 as built").
  *
  * SameBoy is the model (Core/apu.c, pinned commit ea667ad7); line numbers
- * below are that file's. Where it tells the CGB-D and E from the CGB-C
- * and older, cgb_de() asks; its branches for an odd 2 MiHz alignment and
- * for lf_div at 0 are double speed's, where an M-cycle is one APU cycle
- * ("Step 14 as built"). The registers live as SameBoy's io_registers[]
- * do: one byte per address as last written, a read ORing in the bits that
- * read 1 (GB_apu_read(), 1197-1207), and wave RAM in the same array.
+ * below are that file's. Where it tells the CGB-D and later from the
+ * CGB-C and older, gb_is_cgb_d_up() asks, and gb_is_cgb_de() where it
+ * names the CGB-D and E alone (model_family.h); its branches for an odd 2 MiHz
+ * alignment and for lf_div at 0 are double speed's, where an M-cycle is
+ * one APU cycle ("Step 14 as built"). The registers live as SameBoy's
+ * io_registers[] do: one byte per address as last written, a read ORing
+ * in the bits that read 1 (GB_apu_read(), 1197-1207), and wave RAM in the
+ * same array.
  *
  * D22, second step: the register file and NR52's power. Third step: the
  * frame sequencer and the length counters (M1, M5). Fourth step: the APU
@@ -102,14 +104,6 @@ static const uint8_t duties[4][8] = {
 /* NR32 bits 6-5: the right shift of CH3's sample, mute, 100%, 50%, 25%
  * (Pan Docs, "NR32"; SameBoy's NR32 case, 2066). */
 static const uint8_t wave_shifts[4] = {4, 0, 1, 2};
-
-/* The CGB-D and E, where SameBoy tests `model > GB_MODEL_CGB_C` or names
- * the two: the CGB-C and older keep the DMG's variant of each case this
- * guards (docs/research/phase-15.md, M11, "Step 11 as built", step 17). */
-static int cgb_de(const gb_core_t *gb)
-{
-    return gb_is_cgb(gb) && !gb_is_cgb_early(gb);
-}
 
 /* The CGB-B, A and 0 (SameBoy `model <= GB_MODEL_CGB_B` among the CGBs). */
 static int cgb_ba0(const gb_core_t *gb)
@@ -1016,7 +1010,7 @@ void gb_apu_div_event(gb_core_t *gb)
                     (uint8_t)((envelope_of(apu, ch)->countdown - 1u) & 7u);
     /* In double speed a CGB-D's and E's armed envelopes step one counter
      * step later (apu.c:736-738, pending_envelope_tick). */
-    if (gb->cgb.double_speed && cgb_de(gb))
+    if (gb->cgb.double_speed && gb_is_cgb_de(gb))
         apu->env_pending = 1u;
     else
         tick_envelopes(gb);
@@ -1166,7 +1160,7 @@ static void nrx2_glitch_pass(gb_apu_envelope *e, uint8_t value, uint8_t old)
 static void nrx2_glitch(const gb_core_t *gb, gb_apu_envelope *e, uint8_t value,
                         uint8_t old)
 {
-    if (cgb_de(gb)) {
+    if (gb_is_cgb_d_up(gb)) {
         nrx2_glitch_pass(e, value, old);
         return;
     }
@@ -1217,7 +1211,7 @@ static void write_period(gb_apu_square *sq, uint16_t period)
 static void nrx4_step_back(const gb_core_t *gb, gb_apu_square *sq,
                            uint8_t value)
 {
-    if (!cgb_de(gb) && !(gb_is_cgb(gb) && (sq->countdown & 1u)))
+    if (!gb_is_cgb_de(gb) && !(gb_is_cgb(gb) && (sq->countdown & 1u)))
         return;
     if ((value & TRIGGER) || !sq->did_tick)
         return;
@@ -1251,7 +1245,7 @@ static void trigger_square(gb_core_t *gb, unsigned ch, uint8_t value,
                          : 6u - apu->lf_div;
     int phantom = 0;
 
-    if (cgb_de(gb)) {
+    if (gb_is_cgb_de(gb)) {
         /* How far the countdown is into the period it last loaded, less
          * the trigger's delay, halved: SameBoy's int arithmetic, which
          * can go below 0. */
@@ -1308,7 +1302,8 @@ static void trigger_sweep(gb_core_t *gb, int was_active)
         /* A cycle more on the DMG and the CGB-C's family when lf_div is
          * clear in single speed, set in double (2003-2008). */
         apu->sweep_reload =
-            (uint8_t)(!cgb_de(gb) && (apu->lf_div ^ !gb->cgb.double_speed)
+            (uint8_t)(!gb_is_cgb_d_up(gb)
+                              && (apu->lf_div ^ !gb->cgb.double_speed)
                           ? 3u
                           : 2u);
         apu->sweep_unshifted = 0u;
@@ -1336,7 +1331,7 @@ static void nr10_glitch(gb_core_t *gb, uint8_t value)
     gb_apu *apu = &gb->apu;
     unsigned ds = gb->cgb.double_speed;
 
-    if (cgb_de(gb)) {
+    if (gb_is_cgb_d_up(gb)) {
         if (apu->sweep_reload == 2u) {
             apu->sweep_calc = (uint8_t)(value & 7u);
             if (!apu->sweep_calc)
@@ -1379,7 +1374,7 @@ static void write_nr10(gb_core_t *gb, uint8_t value)
 {
     gb_apu *apu = &gb->apu;
 
-    unsigned negate = cgb_de(gb) ? (apu->regs[NR10] >> 3) & 1u : 1u;
+    unsigned negate = gb_is_cgb_d_up(gb) ? (apu->regs[NR10] >> 3) & 1u : 1u;
 
     if (apu->sweep_calc || apu->sweep_reload)
         nr10_glitch(gb, value);
@@ -1405,7 +1400,7 @@ static void write_nr30_off(gb_core_t *gb)
         return;
     if (w->countdown == 0u)
         w->buffer = apu->regs[WAVE + (gb->cpu.pc & 0xFu)];
-    else if (w->just_read && !cgb_de(gb))
+    else if (w->just_read && !gb_is_cgb_d_up(gb))
         w->buffer = apu->regs[WAVE + 0xAu]; /* $FF1A & $F */
 }
 
@@ -1822,13 +1817,13 @@ static void nr43_glitch(gb_core_t *gb, uint8_t value)
     apu->regs[NR43] = value;
     if ((old & 0xF0u) == (value & 0xF0u))
         return;
-    if (n->just_reloaded && !cgb_de(gb))
+    if (n->just_reloaded && !gb_is_cgb_d_up(gb))
         eff |= (eff - 1u) & 0x3FFFu;
     glitch = (old & 0x7Fu) | (value & 0x80u);
     old_bit = eff >> (old >> 4) & 1u;
     glitch_bit = eff >> (glitch >> 4) & 1u;
     new_bit = eff >> (value >> 4) & 1u;
-    if (cgb_de(gb)) {
+    if (gb_is_cgb_d_up(gb)) {
         /* The CGB-E (1528-1535, 1668-1764): a pulse of the selection or
          * its rising edge steps the LFSR with the feedback of the instant.
          * SameBoy's maps of what some pairs of shifts do to the LFSR
@@ -1909,14 +1904,15 @@ static void write_nr43(gb_core_t *gb, uint8_t value)
         unsigned phase = n->alignment & 3u;
 
         n->countdown = (uint8_t)(divisor ? divisor + offset[phase] : 2u);
-        if (cgb_de(gb) && divisor && phase == 2u)
+        if (gb_is_cgb_d_up(gb) && divisor && phase == 2u)
             n->countdown = (uint8_t)divisor;
-        if (!cgb_de(gb) && !(c >> (old >> 4) & 1u) && (c >> (value >> 4) & 1u)
-            && (c >> 7 & 1u) && (p >> (old >> 4) & 1u)
-            && !(p >> (value >> 4) & 1u) && (p >> 7 & 1u))
+        if (!gb_is_cgb_d_up(gb) && !(c >> (old >> 4) & 1u)
+            && (c >> (value >> 4) & 1u) && (c >> 7 & 1u)
+            && (p >> (old >> 4) & 1u) && !(p >> (value >> 4) & 1u)
+            && (p >> 7 & 1u))
             step_lfsr(gb, 0u);
     }
-    if (!cgb_de(gb))
+    if (!gb_is_cgb_d_up(gb))
         nr43_glitch(gb, 0xFFu);
     nr43_glitch(gb, value);
 }

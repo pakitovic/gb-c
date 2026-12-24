@@ -7,21 +7,6 @@
  */
 #include "core.h"
 
-int gb_is_cgb(const gb_core_t *gb)
-{
-    return gb->model >= GB_MODEL_CGB_E && gb->model <= GB_MODEL_CGB_A;
-}
-
-int gb_is_cgb_e(const gb_core_t *gb)
-{
-    return gb->model == GB_MODEL_CGB_E;
-}
-
-int gb_is_cgb_early(const gb_core_t *gb)
-{
-    return gb->model >= GB_MODEL_CGB_C && gb->model <= GB_MODEL_CGB_A;
-}
-
 /* $FEA0-$FEFF on the CGB-D and older: 96 bytes of RAM, where on the D an
  * address from $FEC0 on reaches the byte of its low nibble at $FEFx and
  * on the C and older address bits 3 and 4 are ignored (GB_read_oam,
