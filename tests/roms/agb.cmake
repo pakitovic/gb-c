@@ -14,8 +14,10 @@
 #     ones (cgb.cmake);
 #   - AGE's ROMs and pictures of the CGB-E (cgb.cmake, age.cmake) and
 #     SameSuite's ROMs with no suffix (cgb.cmake, same-suite.cmake), which
-#     name no AGB: where SameBoy's AGB passes them.
-# AntonioND's are in gbc-hw-tests.cmake. The rest are here.
+#     name no AGB: where SameBoy's AGB passes them, and three of AGE's
+#     where it does not and gb-c's CGB-E follows AGE (cgb.cmake);
+#   - AntonioND's, in gbc-hw-tests.cmake.
+# The rest are here.
 set(gb_agb_registers DETECTOR mooneye-registers STOP ld-b-b)
 foreach(rom boot_regs-A boot_div-A boot_hwio-C)
   string(TOLOWER "${rom}" name)

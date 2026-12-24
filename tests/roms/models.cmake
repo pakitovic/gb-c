@@ -37,7 +37,8 @@
 #
 #   - The AGB-A, agb-a (docs/research/phase-16.md, D6): Mooneye's tests
 #     with no suffix, -C and -A; AGE's of the CGB-E and SameSuite's with no
-#     suffix where SameBoy's AGB passes them, and its -A one; Gambatte's 17
+#     suffix where SameBoy's AGB passes them, three of AGE's where it does
+#     not (cgb.cmake), and SameSuite's -A one; Gambatte's 17
 #     _gba.png pictures (agb.cmake says where each is); and AntonioND's
 #     ROMs by their dumps of a GBA or a GBA SP (gbc-hw-tests.cmake).
 #
