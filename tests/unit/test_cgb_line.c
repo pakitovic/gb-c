@@ -1099,6 +1099,96 @@ static void test_ly_as_it_changes(gbt_ctx *t)
     }
 }
 
+/* The first dot, counted from line 143's dot 448, on which a write cycle
+ * that clears LCDC.7 starts too late to stop line 144's VBlank request;
+ * 99 if every one stops it. The LCD is off when the cycle ends
+ * either way. */
+static unsigned first_vblank_through_lcd_off(gbt_ctx *t, gb_model model, int ds)
+{
+    unsigned k, first = 99u;
+
+    for (k = 0u; k < 16u; k++) {
+        bench *b = bench_new_flag(model, 0x80u);
+
+        wr(b, LCDC, 0x91u);
+        b->gb->cgb.double_speed = (uint8_t)ds;
+        run_to(b, 143u, 300u);
+        wr(b, IF, 0x00u);
+        run_to(b, k < 8u ? 143u : 144u, (448u + k) % 456u);
+        gb_cpu_cycle_write(&b->gb->cpu, LCDC, 0x11u);
+        gb_bus_sync(b->gb);
+        if ((rd(b, IF) & 1u) != 0u && first == 99u)
+            first = k;
+        GBT_CHECK(t, rd(b, LCDC) == 0x11u);
+        GBT_CHECK(t, rd(b, LY) == 0u && mode(b) == 0u);
+        bench_free(b);
+    }
+    return first;
+}
+
+/* An AGB's LCD stays on for half an M-cycle after LCDC.7 is cleared: the
+ * clear lands 2 T-cycles into the write's M-cycle, where a CGB's lands as
+ * it starts (GB_CONFLICT_LCDC_CGB, sm83_cpu.c:271-281, and the second
+ * step of _DOUBLE, :288-295), so an interrupt the PPU raises in those
+ * T-cycles still reaches IF. Two dots in single speed and one in double
+ * speed: a GBA's and a GBA SP's dumps of AntonioND's gbc-hw-tests,
+ * vbl_mode1_lcdoff_dmg_mode and _gbc_mode, ask for at least 2 T-cycles
+ * in single speed and at most 2 in double speed (TCAGBD, 8.2;
+ * docs/research/phase-16.md, M9, "Step 8 as built"). SameBoy's AGB turns
+ * the LCD off as its CGBs do. */
+static void test_agb_lcd_off_lands_late(gbt_ctx *t)
+{
+    unsigned ds, k;
+
+    for (ds = 0u; ds < 2u; ds++) {
+        unsigned cgb = first_vblank_through_lcd_off(t, GB_MODEL_CGB_E, (int)ds);
+        unsigned agb = first_vblank_through_lcd_off(t, GB_MODEL_AGB_A, (int)ds);
+
+        GBT_CHECK(t, cgb != 99u && cgb >= 2u);
+        GBT_CHECK(t, agb == cgb - (ds ? 1u : 2u));
+    }
+    /* Only the clear: the write that turns the LCD on starts the PPU on
+     * the same dot as a CGB-E's. */
+    for (ds = 0u; ds < 2u; ds++) {
+        bench *cgb = bench_new_flag(GB_MODEL_CGB_E, 0x80u);
+        bench *agb = bench_new_flag(GB_MODEL_AGB_A, 0x80u);
+
+        cgb->gb->cgb.double_speed = agb->gb->cgb.double_speed = (uint8_t)ds;
+        gb_cpu_cycle_write(&cgb->gb->cpu, LCDC, 0x91u);
+        gb_cpu_cycle_write(&agb->gb->cpu, LCDC, 0x91u);
+        gb_bus_sync(cgb->gb);
+        gb_bus_sync(agb->gb);
+        GBT_CHECK(t, agb->gb->ppu.dot == cgb->gb->ppu.dot);
+        bench_free(cgb);
+        bench_free(agb);
+    }
+    /* Nor a write that leaves bit 7 as it is, which lands once: a second
+     * landing would schedule the WY check again, or turn on for those
+     * T-cycles an LCD that is off. */
+    for (k = 0u; k < 5u; k++) {
+        bench *cgb = bench_new_flag(GB_MODEL_CGB_E, 0x80u);
+        bench *agb = bench_new_flag(GB_MODEL_AGB_A, 0x80u);
+        bench *both[2];
+        unsigned i;
+
+        both[0] = cgb;
+        both[1] = agb;
+        for (i = 0u; i < 2u; i++) {
+            wr(both[i], WY, 200u);
+            if (k < 4u) {
+                wr(both[i], LCDC, 0x91u);
+                run_to(both[i], 10u, 100u + k);
+            }
+            gb_cpu_cycle_write(&both[i]->gb->cpu, LCDC, k < 4u ? 0xB1u : 0x11u);
+            gb_bus_sync(both[i]->gb);
+        }
+        GBT_CHECK(t, agb->gb->ppu.wy_check_in == cgb->gb->ppu.wy_check_in);
+        GBT_CHECK(t, agb->gb->ppu.frame_hidden == cgb->gb->ppu.frame_hidden);
+        bench_free(cgb);
+        bench_free(agb);
+    }
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -1127,6 +1217,7 @@ int main(void)
         {"repeated_frame", test_repeated_frame},
         {"ly_as_it_changes", test_ly_as_it_changes},
         {"repeated_frame_state", test_repeated_frame_state},
+        {"agb_lcd_off_lands_late", test_agb_lcd_off_lands_late},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
