@@ -16,7 +16,7 @@
 
 /* The number of dispatch ROMs, and the name of the i-th (i < the count),
  * which --synthetic takes. */
-#define GBSC_DISPATCH_ROM_COUNT 4u
+#define GBSC_DISPATCH_ROM_COUNT 5u
 const char *gbsc_dispatch_rom_name(unsigned i);
 
 /* Writes the named dispatch ROM into rom (GBSC_ROM_SIZE bytes). Returns 0,

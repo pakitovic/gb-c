@@ -361,9 +361,14 @@ static void test_opri(gbt_ctx *t)
 
 /* RP (memory.c:1765-1775, read :718-732): bits 7-6 and 0 as written,
  * bits 5 and 3-1 read 1 (no light reaches the receiver; phase 20), bit 4
- * reads 0 on the CGB-E and 1 on the CGB-D (:725-727); CGB mode only. */
+ * reads 0 on the CGB-E and 1 on every other model (:725-727); CGB mode
+ * only. The AGB has no infrared port, and reads as the CGB-D with no light
+ * (docs/research/phase-16.md, M4; the GBA SP's dump of AntonioND's
+ * misc_rw_registers_gbc_mode). */
 static void test_rp(gbt_ctx *t)
 {
+    static const gb_model bit4[] = {GB_MODEL_CGB_D, GB_MODEL_AGB_A};
+    size_t m;
     bench *b = bench_new(GB_MODEL_CGB_E, 0x80u);
 
     wr(b, 0xFF56u, 0xFFu);
@@ -371,15 +376,17 @@ static void test_rp(gbt_ctx *t)
     wr(b, 0xFF56u, 0x00u);
     GBT_CHECK(t, rd(b, 0xFF56u) == 0x2Eu);
     bench_free(b);
-    b = bench_new(GB_MODEL_CGB_D, 0x80u);
-    wr(b, 0xFF56u, 0xFFu);
-    GBT_CHECK(t, rd(b, 0xFF56u) == 0xFFu);
-    wr(b, 0xFF56u, 0x00u);
-    GBT_CHECK(t, rd(b, 0xFF56u) == 0x3Eu);
-    bench_free(b);
-    b = bench_new(GB_MODEL_CGB_D, 0x00u); /* compatibility mode */
-    GBT_CHECK(t, rd(b, 0xFF56u) == 0xFFu);
-    bench_free(b);
+    for (m = 0; m < GBT_COUNT(bit4); m++) {
+        b = bench_new(bit4[m], 0x80u);
+        wr(b, 0xFF56u, 0xFFu);
+        GBT_CHECK(t, rd(b, 0xFF56u) == 0xFFu);
+        wr(b, 0xFF56u, 0x00u);
+        GBT_CHECK(t, rd(b, 0xFF56u) == 0x3Eu);
+        bench_free(b);
+        b = bench_new(bit4[m], 0x00u); /* compatibility mode */
+        GBT_CHECK(t, rd(b, 0xFF56u) == 0xFFu);
+        bench_free(b);
+    }
 }
 
 /* $FF72-$FF75 (M4; Pan Docs, "Undocumented registers"; memory.c:696-
@@ -564,12 +571,13 @@ static void test_flag_84(gbt_ctx *t)
     }
 }
 
-/* $FEA0-$FEFF on the CGB-E (M3; GB_read_oam(), memory.c:520-528): reads
- * the address's high nibble in both halves; the other revisions' RAM
- * there comes with steps 16 to 18. */
-static void test_oam_tail(gbt_ctx *t)
+/* $FEA0-$FEFF on the CGB-E (M3; GB_read_oam(), memory.c:520-528) and the
+ * AGB (phase-16.md, M4; the GBA's and the SP's dumps of AntonioND's
+ * oam_echo_ram_*): reads the address's high nibble in both halves; the
+ * other revisions' RAM there comes with steps 16 to 18. */
+static void check_oam_tail(gbt_ctx *t, gb_model model)
 {
-    bench *b = bench_new(GB_MODEL_CGB_E, 0x80u);
+    bench *b = bench_new(model, 0x80u);
 
     GBT_CHECK(t, rd(b, 0xFEA0u) == 0xAAu);
     GBT_CHECK(t, rd(b, 0xFEA5u) == 0xAAu);
@@ -597,7 +605,7 @@ static void test_oam_tail(gbt_ctx *t)
         size_t i;
         unsigned changed = 0u;
 
-        b = bench_new(GB_MODEL_CGB_E, 0x80u);
+        b = bench_new(model, 0x80u);
         memcpy(b->rom + 0x0100u, code, sizeof code);
         for (i = 0; i < sizeof before; i++)
             b->gb->oam[i] = before[i] = (uint8_t)(i * 37u + 11u);
@@ -607,6 +615,12 @@ static void test_oam_tail(gbt_ctx *t)
         GBT_CHECK(t, b->gb->oam[0x10] == 0x5Au && changed == 0u);
         bench_free(b);
     }
+}
+
+static void test_oam_tail(gbt_ctx *t)
+{
+    check_oam_tail(t, GB_MODEL_CGB_E);
+    check_oam_tail(t, GB_MODEL_AGB_A);
 }
 
 /* $FEA0-$FEFF on the CGB-D (GB_read_oam(), write_oam(), memory.c:513-517,
@@ -678,7 +692,7 @@ static void test_oam_tail_c(gbt_ctx *t)
 
 /* The same RAM written by the CPU, which takes OAM's write path
  * (SameBoy write_high_memory(), memory.c:1374-1388, write_oam()): the
- * D and older keep a byte a program stores, the E does not. */
+ * D and older keep a byte a program stores, the E and the AGB do not. */
 static void test_oam_tail_cpu_write(gbt_ctx *t)
 {
     /* LD A,$5A; LD ($FEA0),A; LD ($FEC1),A; LD A,$A5; LD ($FEB9),A;
@@ -686,15 +700,16 @@ static void test_oam_tail_cpu_write(gbt_ctx *t)
     static const uint8_t code[] = {0x3E, 0x5A, 0xEA, 0xA0, 0xFE,
                                    0xEA, 0xC1, 0xFE, 0x3E, 0xA5,
                                    0xEA, 0xB9, 0xFE, 0x18, 0xFE};
-    static const gb_model models[] = {GB_MODEL_CGB_D, GB_MODEL_CGB_C,
-                                      GB_MODEL_CGB_B, GB_MODEL_CGB_A,
-                                      GB_MODEL_CGB_0, GB_MODEL_CGB_E};
+    static const gb_model models[] = {
+        GB_MODEL_CGB_D, GB_MODEL_CGB_C, GB_MODEL_CGB_B, GB_MODEL_CGB_A,
+        GB_MODEL_CGB_0, GB_MODEL_CGB_E, GB_MODEL_AGB_A};
     size_t m, i;
 
     for (m = 0; m < GBT_COUNT(models); m++) {
         bench *b = bench_new(models[m], 0x80u);
         const uint8_t *ram = b->gb->cgb.fea0;
-        int e = models[m] == GB_MODEL_CGB_E, d = models[m] == GB_MODEL_CGB_D;
+        int e = models[m] == GB_MODEL_CGB_E || models[m] == GB_MODEL_AGB_A;
+        int d = models[m] == GB_MODEL_CGB_D;
 
         wr(b, 0xFF40u, 0x00u); /* LCD off: no lock */
         memset(b->gb->cgb.fea0, 0x11, sizeof b->gb->cgb.fea0);

@@ -1,7 +1,7 @@
 /*
  * Unit tests for the model names the benches take (tools/common/model.c;
  * docs/research/phase-12.md, D7, D15; phase-13.md, D4, D12; phase-15.md,
- * D3, D11).
+ * D3, D11; phase-16.md, D2).
  */
 #include "gb/gb.h"
 #include "gbt.h"
@@ -9,7 +9,7 @@
 
 #include <string.h>
 
-/* Each of the twelve models parses from its own name and gives it back. */
+/* Each of the models parses from its own name and gives it back. */
 static void test_names(gbt_ctx *t)
 {
     static const struct {
@@ -30,6 +30,7 @@ static void test_names(gbt_ctx *t)
         {"cgb-c", RT_MODEL_CGB_C, GB_MODEL_CGB_C},
         {"cgb-d", RT_MODEL_CGB_D, GB_MODEL_CGB_D},
         {"cgb-e", RT_MODEL_CGB_E, GB_MODEL_CGB_E},
+        {"agb-a", RT_MODEL_AGB_A, GB_MODEL_AGB_A},
     };
     size_t i;
 
@@ -58,12 +59,12 @@ static void test_aliases(gbt_ctx *t)
     GBT_CHECK(t, strstr(RT_MODEL_NAMES, "sgb-ntsc") != NULL);
 }
 
-/* The six CGB models are the ones whose pictures are colours, and no
- * other is (phase-15.md, D10). */
+/* The six CGB models and the AGB are the ones whose pictures are colours,
+ * and no other is (phase-15.md, D10; phase-16.md, D3). */
 static void test_is_cgb(gbt_ctx *t)
 {
-    static const char *const cgb[] = {"cgb-0", "cgb-a", "cgb-b",
-                                      "cgb-c", "cgb-d", "cgb-e"};
+    static const char *const cgb[] = {"cgb-0", "cgb-a", "cgb-b", "cgb-c",
+                                      "cgb-d", "cgb-e", "agb-a"};
     static const char *const other[] = {"dmg-0", "dmg-b",   "dmg-c", "mgb",
                                         "sgb",   "sgb-pal", "sgb2"};
     size_t i;

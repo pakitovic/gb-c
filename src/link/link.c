@@ -16,8 +16,9 @@
 _Static_assert(GB_LINK_CONSOLES == 2u, "a cable has two ends");
 
 /* The DMG, the Pocket and the Light have the connector, and so do the
- * SGB2 and the CGB; the SGB has none (phase-14.md, M9, D8; phase-15.md,
- * D14). SameBoy's frontends link any two consoles. */
+ * SGB2, the CGB and the AGB; the SGB has none (phase-14.md, M9, D8;
+ * phase-15.md, D14; phase-16.md, D3).
+ * SameBoy's frontends link any two consoles. */
 static int has_port(const gb_core_t *gb)
 {
     switch (gb_get_model(gb)) {
@@ -32,6 +33,7 @@ static int has_port(const gb_core_t *gb)
     case GB_MODEL_CGB_B:
     case GB_MODEL_CGB_A:
     case GB_MODEL_CGB_0:
+    case GB_MODEL_AGB_A:
         return 1;
     default:
         return 0;

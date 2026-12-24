@@ -621,6 +621,8 @@ static GB_model_t sameboy_model(rt_model model)
         return GB_MODEL_CGB_D;
     case RT_MODEL_CGB_E:
         return GB_MODEL_CGB_E;
+    case RT_MODEL_AGB_A:
+        return GB_MODEL_AGB_A;
     case RT_MODEL_NONE:
     case RT_MODEL_DMG_0:
     case RT_MODEL_DMG_B:

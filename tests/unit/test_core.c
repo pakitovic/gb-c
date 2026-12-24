@@ -106,7 +106,7 @@ static void test_init_rejects_bad_arguments(gbt_ctx *t)
      * the DMG-0, the DMG-C, the DMG-A as the DMG-B's name, and the MGB,
      * with the Game Boy Light as its name. */
     GBT_CHECK(t,
-              gb_init(memory, size, (gb_model)14, &gb) == GB_ERR_UNSUPPORTED);
+              gb_init(memory, size, (gb_model)15, &gb) == GB_ERR_UNSUPPORTED);
     /* The six CGB models (docs/research/phase-15.md, D3, D17). */
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_CGB_E, &gb) == GB_OK);
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_CGB_D, &gb) == GB_OK);
@@ -114,6 +114,8 @@ static void test_init_rejects_bad_arguments(gbt_ctx *t)
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_CGB_B, &gb) == GB_OK);
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_CGB_A, &gb) == GB_OK);
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_CGB_0, &gb) == GB_OK);
+    /* The AGB-A (docs/research/phase-16.md, D2). */
+    GBT_CHECK(t, gb_init(memory, size, GB_MODEL_AGB_A, &gb) == GB_OK);
     /* The three SGB models, the SGB by its other name too
      * (docs/research/phase-13.md, D4, D17, second step). */
     GBT_CHECK(t, gb_init(memory, size, GB_MODEL_SGB_NTSC, &gb) == GB_OK);
@@ -156,7 +158,8 @@ static void test_clock_rate_is_the_models(gbt_ctx *t)
     GBT_CHECK(t, gb_clock_rate(GB_MODEL_CGB_B) == GB_CLOCK_HZ);
     GBT_CHECK(t, gb_clock_rate(GB_MODEL_CGB_A) == GB_CLOCK_HZ);
     GBT_CHECK(t, gb_clock_rate(GB_MODEL_CGB_0) == GB_CLOCK_HZ);
-    GBT_CHECK(t, gb_clock_rate((gb_model)14) == 0u);
+    GBT_CHECK(t, gb_clock_rate(GB_MODEL_AGB_A) == GB_CLOCK_HZ);
+    GBT_CHECK(t, gb_clock_rate((gb_model)15) == 0u);
 }
 
 /* The ROM must hold a header (Pan Docs, "The Cartridge Header", $0100-

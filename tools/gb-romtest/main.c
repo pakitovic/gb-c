@@ -4,7 +4,7 @@
  *
  *   gb-romtest --rom FILE [--rom-sha256 HEX] [--boot-rom FILE]
  *              [--model dmg-0|dmg-a|dmg-b|dmg-c|mgb|mgl|sgb|sgb-ntsc|sgb-pal
- *                       |sgb2|cgb-0|cgb-a|cgb-b|cgb-c|cgb-d|cgb-e]
+ *                       |sgb2|cgb-0|cgb-a|cgb-b|cgb-c|cgb-d|cgb-e|agb-a]
  *              --budget-frames N
  *              --detector serial|mooneye-registers|memory-byte|framebuffer
  *                         |outaudio|gambatte-hex

@@ -121,7 +121,7 @@ int main(int argc, char **argv)
         printf("skipped: no boot ROM\n");
         return 77;
     }
-    if (model >= RT_MODEL_CGB_0 && model <= RT_MODEL_CGB_E)
+    if (model >= RT_MODEL_CGB_0 && model <= RT_MODEL_AGB_A)
         boot_size = GB_CGB_BOOT_ROM_SIZE;
     if (fread(boot_rom, 1, boot_size, f) != boot_size) {
         fclose(f);

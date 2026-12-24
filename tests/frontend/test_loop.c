@@ -1313,8 +1313,8 @@ static void test_the_first_controller_is_the_joypad_on_any_model(gbt_ctx *t)
     fixture_free(&f);
 }
 
-/* The six CGB models hand over 15-bit colours and no other does, which
- * tells the host how to draw the frame (gb.h, gb_pixel). */
+/* The six CGB models and the AGB hand over 15-bit colours and no other does,
+ * which tells the host how to draw the frame (gb.h, gb_pixel). */
 static void test_the_cgb_models_are_told_apart(gbt_ctx *t)
 {
     static const struct {
@@ -1325,7 +1325,7 @@ static void test_the_cgb_models_are_told_apart(gbt_ctx *t)
         {GB_MODEL_MGB, 0},   {GB_MODEL_SGB_NTSC, 0}, {GB_MODEL_SGB_PAL, 0},
         {GB_MODEL_SGB2, 0},  {GB_MODEL_CGB_0, 1},    {GB_MODEL_CGB_A, 1},
         {GB_MODEL_CGB_B, 1}, {GB_MODEL_CGB_C, 1},    {GB_MODEL_CGB_D, 1},
-        {GB_MODEL_CGB_E, 1},
+        {GB_MODEL_CGB_E, 1}, {GB_MODEL_AGB_A, 1},
     };
     fixture f;
     unsigned i;

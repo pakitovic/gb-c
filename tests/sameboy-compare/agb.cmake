@@ -1,0 +1,88 @@
+# Phase 16: the AGB-A against SameBoy's GB_MODEL_AGB_A (docs/research/
+# phase-16.md, D8), from cgb_agb_boot.bin (tests/roms/bootroms.cmake).
+# Included after cgb.cmake, whose gb_sc_cgb_test() it registers with.
+#
+# Step 2, the boot ROM and the state it leaves (M1):
+#
+#   - the power-on RAM and the two post-boot dumps, which test_post_boot
+#     holds gb_reset() to;
+#   - the boot ROM from $0000 with a DMG and a CGB cartridge, and with a
+#     CGB one the AGB-0's too, which runs on the same model (D2);
+#   - the handoff's DIV after each kind of licensee comparison, without a
+#     boot ROM on gb-c's side;
+#   - dispatch-vector from the same handoff: the clock at which its first
+#     HALT wakes, as a line's mode 2 starts, pins the PPU's dot, which
+#     SameBoy's dump does not carry; and dispatch-vector-cgb, since the
+#     boot ROM's CGB path hands over on another line;
+#   - Blargg's cpu_instrs from the $0100 handoff;
+#   - whichboot, which prints the registers, LY and DIV at the handoff, by
+#     its picture from each boot ROM.
+function(gb_sc_agb_test name pass)
+  gb_sc_cgb_test(agb-a ${name} "${pass}" ${ARGN})
+  set_property(TEST ${name}@agb-a PROPERTY
+    LABELS phase16 sameboy-compare gate model-agb-a)
+endfunction()
+
+gb_rom_source_status(agb-boot-rom gb_sc_agb_boot_dir gb_sc_agb_boot_status)
+gb_rom_source_status(agb0-boot-rom gb_sc_agb0_boot_dir gb_sc_agb0_boot_status)
+set(gb_sc_agb_boot_rom "${gb_sc_agb_boot_dir}/cgb_agb_boot.bin")
+set(gb_sc_agb0_boot_rom "${gb_sc_agb0_boot_dir}/cgb_agb0_boot.bin")
+set(gb_sc_agb_args --model agb-a --boot-rom "${gb_sc_agb_boot_rom}")
+set(gb_sc_agb0_args --model agb-a --boot-rom "${gb_sc_agb0_boot_rom}")
+
+gb_sc_agb_test(sameboy_power_on_ram "1/1 cases passed"
+  test_power_on_ram "${gb_sc_agb_boot_rom}" agb-a)
+foreach(mode dmg cgb)
+  if(mode STREQUAL "dmg")
+    set(kind checksum-zero)
+  else()
+    set(kind cgb)
+  endif()
+  gb_sc_agb_test(sameboy_post_boot_agb_${mode} "identical to"
+    "${CMAKE_COMMAND}" "-DTOOL=$<TARGET_FILE:sameboy-compare>"
+    -DSB_MODEL=agb-a "-DBOOT_ROM=${gb_sc_agb_boot_rom}" -DKIND=${kind}
+    "-DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/post-boot-agb-${mode}.txt"
+    "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/post-boot-agb-${mode}.txt"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/check_dump.cmake")
+  if(NOT gb_sc_cgb_missing)
+    set_tests_properties(sameboy_post_boot_agb_${mode}@agb-a PROPERTIES
+      SKIP_REGULAR_EXPRESSION "skipped")
+  endif()
+endforeach()
+foreach(kind checksum-zero checksum-nonzero cgb)
+  gb_sc_agb_test(sameboy_compare_agb-a_boot_rom_${kind}
+    "^no divergence in 2300000 instructions"
+    sameboy-compare compare --synthetic ${kind} --from 0000
+    --max-instructions 2300000 ${gb_sc_agb_args})
+endforeach()
+gb_sc_agb_test(sameboy_compare_agb-0_boot_rom_cgb
+  "^no divergence in 2300000 instructions"
+  sameboy-compare compare --synthetic cgb --from 0000
+  --max-instructions 2300000 ${gb_sc_agb0_args})
+foreach(code 00 33zz 3302 3310)
+  foreach(suffix "" -cgb)
+    gb_sc_agb_test(sameboy_compare_licensee-${code}${suffix}
+      "^no divergence in 1500 instructions"
+      sameboy-compare compare --synthetic licensee-${code}${suffix}
+      --max-instructions 1500 ${gb_sc_agb_args})
+  endforeach()
+endforeach()
+foreach(rom dispatch-vector dispatch-vector-cgb)
+  gb_sc_agb_test(sameboy_compare_${rom}
+    "^no divergence in 20000 instructions"
+    sameboy-compare compare --synthetic ${rom}
+    --max-instructions 20000 ${gb_sc_agb_args})
+endforeach()
+gb_sc_agb_test(sameboy_compare_cpu_instrs
+  "^no divergence in 100000000 instructions"
+  sameboy-compare compare
+  --rom "${gb_sc_roms_dir}/blargg/cpu_instrs/cpu_instrs.gb"
+  --max-instructions 100000000 ${gb_sc_agb_args})
+gb_rom_source_status(nitro2k01-whichboot gb_sc_whichboot_dir
+                     gb_sc_whichboot_status)
+foreach(boot agb agb0)
+  gb_sc_agb_test(sameboy_frames_whichboot-${boot}
+    "^no difference in 600 frames"
+    sameboy-compare frames --rom "${gb_sc_whichboot_dir}/whichboot.gb"
+    --frames 600 ${gb_sc_${boot}_args})
+endforeach()

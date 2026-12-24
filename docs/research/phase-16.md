@@ -9,7 +9,8 @@ what the hardware dumps say, and the steps, gate and questions proposed.
 **Status: Q1 to Q5 were put to the maintainer one at a time on 2026-12-24
 and are decided** ("The questions, as decided"). D1 to D8 are proposals
 where a question did not settle them, and are confirmed when the step that
-needs them starts, as phase 15 did. Step 1 is built ("Step 1 as built").
+needs them starts, as phase 15 did. Steps 1 and 2 are built ("Step 1 as
+built", "Step 2 as built").
 
 Metaphor: the AGB is not a new house, it is the CGB-E moved into a new
 building. The rooms are the same. What changes is the plumbing the
@@ -501,6 +502,56 @@ owed a test on the AGB that turns red with the other name:
 Step 2 also widens the two test helpers that find a CGB by the range of
 its enumerators, in `tests/unit/test_state.c` and `test_link.c`.
 
+### Step 2 as built
+
+`GB_MODEL_AGB_A` is 14 and `gb_is_cgb()` takes it in, so `_d_up` and
+`_e_up` hold on it and `_de` and `_e` do not, with no other line of
+`model.c` changed. `RP`'s bit 4 and the nibble pattern of `$FEA0` follow
+from that: `cgb.c` is as it was.
+
+**The handoff** (M1). With no boot ROM, `gb_reset()` gives the CGB-E's and
+then what the `inc b` does: `B` and its flags, and one M-cycle more in
+each unit that counts. That is 4 clocks of the system counter and of CH4's
+alignment, 4 dots of the PPU and, which M1 did not say, 2 APU cycles of
+CH1's countdown, since the chime is playing. The power-on RAM is the
+CGB-E's, as in SameBoy.
+
+| What is checked | How |
+|---|---|
+| The registers, I/O, counter and APU at the handoff | `test_post_boot` against `post-boot-agb-dmg.txt` and `-cgb.txt`, dumped from SameBoy's AGB |
+| `B`, `Z` and `H` for title sums whose `inc b` sets each flag | `test_post_boot` |
+| The PPU's dot | `sameboy_compare_dispatch-vector@agb-a` with a DMG cartridge and `sameboy_compare_dispatch-vector-cgb@agb-a` with a CGB one, since the two paths hand over on different lines: SameBoy's dump has no dot, and with 3 or 5 dots in place of 4 each diverges |
+| The boot ROM, from `$0000` | 2,300,000 instructions with SameBoy's AGB, with a DMG and a CGB cartridge, and the AGB-0's with a CGB one |
+| The licensee check's time | 1,500 instructions after the handoff, for four codes on both paths |
+| `cpu_instrs` | 100,000,000 instructions |
+| Mooneye `boot_regs-A`, `boot_div-A`, `boot_hwio-C` | with no boot ROM, with the AGB's and with the AGB-0's |
+| whichboot | 600 frames with SameBoy's AGB, from both boot ROMs |
+| `RP` on the D and the AGB; `$FEA0` on the E and the AGB | `test_cgb`; `RP` with `gb_is_cgb_e_up()` in place of `gb_is_cgb_e()` turns it red, the test step 1 owed |
+
+**whichboot's sources disagree.** Its README's text gives the GBA `AF` =
+`$1180`; Pan Docs, SameBoy and the boot ROM itself (the `inc b` clears `Z`
+unless `B` wraps) give `$1100`, which is what gb-c prints. gb-cycle has a
+picture of the ROM on an AGB (`whichboot-agb.png`, at `fca4fb1`), an
+emulator's output: gb-c gives the same picture pixel by pixel but for the
+grey, `#B7B7B7` there, which is no 15-bit colour, and `$4210` here, as on
+the CGB-E. It is not registered: `AGENTS.md` lets in the CGB-E's alone,
+and SameBoy already judges the ROM.
+
+**`docs/HACKS.md`** names the AGB in H4 to H7, which reach it through
+`gb_is_cgb()`, H6 with the odd countdown.
+
+**For step 4, from this step's review.** With M3's wave RAM lock added
+and the wave bus reads left out in a rough trial build, CH3 still diverged
+from SameBoy's AGB on 47 of 50 random ROMs. The cause was not looked for;
+the length stop M3 leaves out (SameBoy `Core/apu.c:766-775`) is one
+candidate, so step 4 starts there.
+
+**Until their steps**, the AGB is the CGB-E's in what steps 4 to 8 change,
+but for the three APU sites of `gb_is_cgb_de()`, and the player does not
+offer it: `gb-headless --model agb-a` runs it, the menu waits for step 9. So
+do the ROM reports, whose AGB rows still say "missing AGB" though Mooneye's
+are now registered.
+
 ## The gate (proposed)
 
 `docs/ROADMAP.md`, phase 16, holds the gate that counts.
@@ -670,3 +721,6 @@ gb-c code was changed.
 - 2026-12-24: Q1 to Q5 decided, each with its recommended answer.
 - 2026-12-24: step 1 built, with the maintainer's approval; the row of
   Q3 is in `tools/checks/line_budgets.toml`.
+- 2026-12-24: step 2 built, with the maintainer's approval, which adds a
+  run of the tests that need the commercial ROMs on the maintainer's
+  machine.

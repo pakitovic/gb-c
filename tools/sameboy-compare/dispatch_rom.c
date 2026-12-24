@@ -31,6 +31,8 @@
  *   - dispatch-timer: the timer's request is dispatched while the timer,
  *     running at 16 clocks with TMA = $FE, raises the next one at every
  *     M-cycle of the dispatch.
+ *   - dispatch-vector-cgb: dispatch-vector as a CGB cartridge, so a CGB's
+ *     or AGB's boot ROM hands over by its other path, on another line.
  */
 #include "dispatch_rom.h"
 
@@ -45,13 +47,15 @@ typedef struct dispatch_rom {
     uint8_t iflag; /* IF set before EI */
     uint16_t sp;   /* SP for the dispatch */
     int timer;     /* the timer runs at 16 clocks, TMA = $FE */
+    uint8_t cgb;   /* header byte $0143: $80 for CGB mode */
 } dispatch_rom;
 
 static const dispatch_rom roms[GBSC_DISPATCH_ROM_COUNT] = {
-    {"dispatch-vector", 0x06u, 0x04u, 0xDFFEu, 0},
-    {"dispatch-same-source", 0x02u, 0x02u, 0xDFFEu, 0},
-    {"dispatch-pcl-if", 0x1Eu, 0x04u, 0xFF11u, 0},
-    {"dispatch-timer", 0x04u, 0x04u, 0xDFFEu, 1},
+    {"dispatch-vector", 0x06u, 0x04u, 0xDFFEu, 0, 0x00u},
+    {"dispatch-same-source", 0x02u, 0x02u, 0xDFFEu, 0, 0x00u},
+    {"dispatch-pcl-if", 0x1Eu, 0x04u, 0xFF11u, 0, 0x00u},
+    {"dispatch-timer", 0x04u, 0x04u, 0xDFFEu, 1, 0x00u},
+    {"dispatch-vector-cgb", 0x06u, 0x04u, 0xDFFEu, 0, 0x80u},
 };
 
 /* NOPs before the sweep, so that its 16 steps straddle the mode 0
@@ -178,6 +182,7 @@ int gbsc_make_dispatch_rom(uint8_t *rom, const char *name)
     a.pc = 0x0100u; /* entry point: NOP; JP $0150 */
     db(&a, 0x00u);
     db16(&a, 0xC3u, 0x0150u);
+    rom[0x0143u] = roms[i].cgb;
     gbsc_rom_finish(rom, "GB-C DISPATCH");
     return 0;
 }

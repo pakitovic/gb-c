@@ -13,7 +13,9 @@
 # (docs/research/phase-15.md, D9, "Evidence: the boot ROMs"): cgb0_boot.bin
 # for the CGB-0, cgb_boot.bin for the CGB-A to D, and cgbE_boot.bin,
 # which differs from it in two bytes, for the CGB-E. They are 2,304 bytes
-# each. The AGB's two come with phase 16.
+# each. Phase 16 adds the AGB's two (docs/research/phase-16.md, M1, D2):
+# cgb_agb_boot.bin for the AGB-A, and cgb_agb0_boot.bin, the AGB-0's, 2
+# bytes apart from it, which runs on the same model.
 # The DMG-A, DMG-B and DMG-C share dmg_boot.bin, and the SGB on an NTSC
 # Super NES and on a PAL one share sgb_boot.bin.
 
@@ -57,6 +59,16 @@ gb_rom_source(cgbe-boot-rom FILE cgbE_boot.bin
       https://web.archive.org/web/2024id_/https://gbdev.gg8.se/files/roms/bootroms/cgbE_boot.bin
   SHA256 c56299bedd56debdbf36442238636bf5887a65c5173b33995682052353804da9)
 
+gb_rom_source(agb-boot-rom FILE cgb_agb_boot.bin
+  URL https://gbdev.gg8.se/files/roms/bootroms/cgb_agb_boot.bin
+      https://web.archive.org/web/2024id_/https://gbdev.gg8.se/files/roms/bootroms/cgb_agb_boot.bin
+  SHA256 fe3cceb79930c4cb6c6f62f742c2562fd4c96b827584ef8ea89d49b387bd6860)
+
+gb_rom_source(agb0-boot-rom FILE cgb_agb0_boot.bin
+  URL https://gbdev.gg8.se/files/roms/bootroms/cgb_agb0_boot.bin
+      https://web.archive.org/web/2024id_/https://gbdev.gg8.se/files/roms/bootroms/cgb_agb0_boot.bin
+  SHA256 fe2d45405531756d87622abde6127c804bd675cb968081b2c052497a470ffeb2)
+
 # Each model's boot ROM source: what a test's BOOT_ROM becomes on a model
 # of its MODELS (cmake/GbRomTest.cmake).
 set(GB_BOOT_ROM_dmg-0 dmg0-boot-rom)
@@ -72,3 +84,4 @@ set(GB_BOOT_ROM_cgb-b cgb-boot-rom)
 set(GB_BOOT_ROM_cgb-c cgb-boot-rom)
 set(GB_BOOT_ROM_cgb-d cgb-boot-rom)
 set(GB_BOOT_ROM_cgb-e cgbe-boot-rom)
+set(GB_BOOT_ROM_agb-a agb-boot-rom)

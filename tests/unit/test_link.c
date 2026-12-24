@@ -61,7 +61,7 @@ static gb_core_t *core_new(side *s, gb_model model, const uint8_t *code,
     memset(s->rom, fill, sizeof s->rom);
     memset(s->rom + 0x0104, 0x00, 0x4C);
     memcpy(s->rom + 0x0100, code, len);
-    if (model >= GB_MODEL_CGB_E && model <= GB_MODEL_CGB_A)
+    if (model >= GB_MODEL_CGB_E && model <= GB_MODEL_AGB_A)
         s->rom[0x0143] = 0x80u; /* CGB mode */
     s->memory = malloc(gb_core_size());
     if (s->memory == NULL
@@ -157,9 +157,9 @@ static const uint8_t slave_3c[] = {ARM(0x3C, 0x80), 0x76};
 
 /* --- The models (D8) ------------------------------------------------------ */
 
-/* The models with the port are linked, in either place, the CGB among
- * them (phase-15.md, D14); an SGB on the NTSC or PAL clock has no
- * connector and is refused, in either place (phase-14.md, M9, D8). A
+/* The models with the port are linked, in either place, the CGB
+ * (phase-15.md, D14) and the AGB among them; an SGB on the NTSC or PAL clock
+ * has no connector and is refused, in either place (phase-14.md, M9, D8). A
  * refusal leaves the link as it was. */
 static void test_only_models_with_the_port_are_linked(gbt_ctx *t)
 {
@@ -167,7 +167,7 @@ static void test_only_models_with_the_port_are_linked(gbt_ctx *t)
         GB_MODEL_DMG_0, GB_MODEL_DMG_B, GB_MODEL_DMG_C, GB_MODEL_MGB,
         GB_MODEL_SGB2,  GB_MODEL_DMG_A, GB_MODEL_MGL,   GB_MODEL_CGB_E,
         GB_MODEL_CGB_D, GB_MODEL_CGB_C, GB_MODEL_CGB_B, GB_MODEL_CGB_A,
-        GB_MODEL_CGB_0};
+        GB_MODEL_CGB_0, GB_MODEL_AGB_A};
     static const gb_model without[] = {GB_MODEL_SGB_NTSC, GB_MODEL_SGB_PAL,
                                        GB_MODEL_SGB};
     static const uint8_t code[] = {0x76};

@@ -71,7 +71,7 @@ gb_model gbf_model_parse_gb(const char *value);
 gb_model gbf_model_pick(gb_model model, gb_model for_gb, const uint8_t *rom,
                         size_t size);
 
-/* 1 for the six CGB models, else 0. */
+/* 1 for the six CGB models and the AGB, else 0. */
 int gbf_model_is_cgb(gb_model model);
 
 /* The label of model, or NULL when the player does not offer it, as for
