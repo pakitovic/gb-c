@@ -3,7 +3,8 @@
  * D27, D28): the DMG mix, each DAC's fade, resampling by area, Pan Docs'
  * high-pass filter and the mixer disconnect, and output that does not
  * depend on how the calls are split; and the channel mutes (docs/research/
- * phase-9.md, D17, D28).
+ * phase-9.md, D17, D28); and the AGB's digital mix (docs/research/
+ * phase-16.md, M2).
  *
  * The reference values are computed here in floating point from the
  * sources' own formulas (Pan Docs, "Audio Details", "Mixer"; SameBoy
@@ -25,6 +26,7 @@
 
 typedef struct capture {
     size_t n;
+    int16_t last_left; /* past MAX_SAMPLES too */
     int16_t left[MAX_SAMPLES];
     int16_t right[MAX_SAMPLES];
 } capture;
@@ -37,6 +39,7 @@ static void on_sample(void *user, int16_t left, int16_t right)
         c->left[c->n] = left;
         c->right[c->n] = right;
     }
+    c->last_left = left;
     c->n++;
 }
 
@@ -845,6 +848,137 @@ static void test_clock_rate(gbt_ctx *t)
     free(c);
 }
 
+/* The AGB's module, its filter off, with NR50 left 8, right 3, four clocks
+ * a sample. No DAC is reported on: an AGB has none. */
+static void digital(gb_audio_t *a, capture *c, uint8_t nr51)
+{
+    gb_audio_init(a, GB_AUDIO_CLOCK_RATE / 4u, on_sample, c);
+    gb_audio_set_model(a, GB_MODEL_AGB_A);
+    gb_audio_set_highpass(a, 0);
+    gb_audio_change(a, 0, GB_AUDIO_NR50, 0x72u);
+    gb_audio_change(a, 0, GB_AUDIO_NR51, nr51);
+}
+
+/* The next sample is left x 8 and right x 3 steps. */
+static int plays(gb_audio_t *a, const capture *c, int left, int right)
+{
+    gb_audio_advance(a, a->clock + 4u);
+    return c->left[c->n - 1u] == left * 8 * CH_STEP
+           && c->right[c->n - 1u] == right * 3 * CH_STEP;
+}
+
+/* The AGB sums the channels as numbers (docs/research/phase-16.md, M2;
+ * Pan Docs, "Game Boy Advance audio"; SameBoy update_sample_internal(),
+ * Core/apu.c:196-237). Rules 1 and 2: a channel is never absent. One that
+ * is silent, and one NR51 connects to no side, both play 0, which is 15,
+ * at once and on that side alone; CH3's own silence is 1. */
+static void test_agb_no_channel_is_absent(gbt_ctx *t)
+{
+    capture *c = capture_new();
+    gb_audio_t a;
+
+    digital(&a, c, 0x00u);
+    GBT_CHECK(t, plays(&a, c, 3 * 15 + 1, 3 * 15 + 1));
+    gb_audio_change(&a, 4u, GB_AUDIO_CH1, 0x05u);
+    gb_audio_change(&a, 4u, GB_AUDIO_CH3, 0x05u);
+    GBT_CHECK(t, plays(&a, c, 3 * 15 + 1, 3 * 15 + 1));
+    gb_audio_change(&a, 8u, GB_AUDIO_NR51, 0x10u); /* CH1 left */
+    GBT_CHECK(t, plays(&a, c, 3 * 15 + 1 - 10, 3 * 15 + 1));
+    gb_audio_change(&a, 12u, GB_AUDIO_NR51, 0x01u); /* CH1 right */
+    GBT_CHECK(t, plays(&a, c, 3 * 15 + 1, 3 * 15 + 1 - 10));
+    /* The mask of DACs changes nothing: no fade, no disconnected mixer. */
+    gb_audio_change(&a, 16u, GB_AUDIO_DACS, 0x0Fu);
+    GBT_CHECK(t, plays(&a, c, 3 * 15 + 1, 3 * 15 + 1 - 10));
+    gb_audio_change(&a, 20u, GB_AUDIO_DACS, 0x00u);
+    GBT_CHECK(t, plays(&a, c, 3 * 15 + 1, 3 * 15 + 1 - 10));
+    free(c);
+}
+
+/* Rule 3: CH3 comes out inverted, its 0 at -15 and its 15 at 15. */
+static void test_agb_ch3_is_inverted(gbt_ctx *t)
+{
+    capture *c = capture_new();
+    gb_audio_t a;
+
+    digital(&a, c, 0x44u);
+    GBT_CHECK(t, plays(&a, c, 3 * 15 - 15, 3 * 15 - 15));
+    gb_audio_change(&a, 4u, GB_AUDIO_CH3, 0x0Fu);
+    GBT_CHECK(t, plays(&a, c, 3 * 15 + 15, 3 * 15 + 15));
+    gb_audio_change(&a, 8u, GB_AUDIO_CH3, 0x04u);
+    GBT_CHECK(t, plays(&a, c, 3 * 15 - 7, 3 * 15 - 7));
+    free(c);
+}
+
+/* Rule 4: the volume in a value's high nibble is added as a bias, so a
+ * pulse at volume 6 swings by 6 around 15 - 2 x 6; on the connected side
+ * alone. A model with DACs ignores the nibble. */
+static void test_agb_bias(gbt_ctx *t)
+{
+    static const gb_audio_what biased[] = {GB_AUDIO_CH1, GB_AUDIO_CH2,
+                                           GB_AUDIO_CH4};
+    capture *c = capture_new();
+    gb_audio_t a;
+    unsigned i;
+
+    for (i = 0; i < GBT_COUNT(biased); i++) {
+        digital(&a, c, (uint8_t)(0x10u << (biased[i] - GB_AUDIO_CH1)));
+        gb_audio_change(&a, 0, biased[i], 0x60u);
+        GBT_CHECK(t, plays(&a, c, 2 * 15 + 1 + 9, 3 * 15 + 1));
+        gb_audio_change(&a, 4u, biased[i], 0x66u);
+        GBT_CHECK(t, plays(&a, c, 2 * 15 + 1 - 3, 3 * 15 + 1));
+        gb_audio_change(&a, 8u, biased[i], 0x00u);
+        GBT_CHECK(t, plays(&a, c, 3 * 15 + 1, 3 * 15 + 1));
+    }
+    gb_audio_init(&a, GB_AUDIO_CLOCK_RATE / 4u, on_sample, c);
+    gb_audio_set_highpass(&a, 0);
+    gb_audio_change(&a, 0, GB_AUDIO_NR50, 0x72u);
+    gb_audio_change(&a, 0, GB_AUDIO_NR51, 0x11u);
+    gb_audio_change(&a, 0, GB_AUDIO_DACS, 0x01u);
+    gb_audio_change(&a, 0, GB_AUDIO_CH1, 0x66u);
+    gb_audio_advance(&a, 1000u);
+    GBT_CHECK(t, plays(&a, c, 3, 3));
+    free(c);
+}
+
+/* A muted channel adds nothing, not even its silence (222-224 of the
+ * same function), the model outlives a reset, and only the AGB mixes so:
+ * every other model has DACs, off here. The loudest mix, which leaves 16
+ * bits once the filter follows it, is cut and does not wrap. */
+static void test_agb_mute_reset_and_model(gbt_ctx *t)
+{
+    capture *c = capture_new();
+    gb_audio_t a;
+    unsigned m;
+
+    digital(&a, c, 0xFFu);
+    gb_audio_set_muted(&a, 0x05u);
+    GBT_CHECK(t, plays(&a, c, 2 * 15, 2 * 15));
+    gb_audio_set_muted(&a, 0x00u);
+    gb_audio_change(&a, a.clock, GB_AUDIO_CH1, 0x66u);
+    gb_audio_reset(&a, 0); /* its level and its bias go */
+    gb_audio_change(&a, 0, GB_AUDIO_NR50, 0x72u);
+    gb_audio_change(&a, 0, GB_AUDIO_NR51, 0x11u);
+    GBT_CHECK(t, plays(&a, c, 3 * 15 + 1, 3 * 15 + 1));
+    for (m = GB_MODEL_DMG_B; m < GB_MODEL_AGB_A; m++) {
+        gb_audio_set_model(&a, (gb_model)m);
+        GBT_CHECK(t, plays(&a, c, 0, 0));
+    }
+    gb_audio_set_model(&a, GB_MODEL_AGB_A);
+    GBT_CHECK(t, plays(&a, c, 3 * 15 + 1, 3 * 15 + 1));
+
+    digital(&a, c, 0xFFu);
+    gb_audio_set_highpass(&a, 1);
+    gb_audio_change(&a, 0, GB_AUDIO_NR50, 0x77u);
+    gb_audio_change(&a, 0, GB_AUDIO_CH3, 0x0Fu);
+    gb_audio_advance(&a, GB_AUDIO_CLOCK_RATE / 8u); /* 60 steps charged */
+    for (m = GB_AUDIO_CH1; m <= GB_AUDIO_CH4; m++)
+        gb_audio_change(&a, a.clock, (gb_audio_what)m,
+                        m == GB_AUDIO_CH3 ? 0x00u : 0xFFu);
+    gb_audio_advance(&a, a.clock + 4u);
+    GBT_CHECK(t, c->last_left == INT16_MIN);
+    free(c);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -865,6 +999,10 @@ int main(void)
         {"mute timing and reset (D17)", test_mute_timing_and_reset},
         {"mute leaves the core alone (D17)", test_mute_leaves_the_core_alone},
         {"clock rate (phase 13, D23)", test_clock_rate},
+        {"AGB: no channel is absent", test_agb_no_channel_is_absent},
+        {"AGB: CH3 is inverted", test_agb_ch3_is_inverted},
+        {"AGB: the bias", test_agb_bias},
+        {"AGB: mute, reset and model", test_agb_mute_reset_and_model},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));
