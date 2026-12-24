@@ -4285,6 +4285,10 @@ which gbhwdb could not be read; no verdict hangs on it.
 | Held-out | "Step 21: the held-out run" |
 | Budgets | below |
 
+The maintainer confirmed the closing on 2026-12-23: phase 15 is closed
+and phase 16 is the active one. The held-out tests run as gate tests from
+then on, docboy's ten as `EXPECT fail`.
+
 **Budgets at closing.** With their headers: `cgb.c` 400 of 400 lines,
 `write_land.c` 268 of 400, `state_cgb.c` 300 of 300, the CPU 1,229 of
 2,000, the PPU 2,908 of 4,000, the APU 2,263 of 2,500, the timer 296 of
@@ -4434,6 +4438,7 @@ it needs no weighting.
 | 2026-12-23 | The other differences from SameBoy stay as they are, documented, H9 among them, each decided on its own (maintainer; step 21, "The differences from SameBoy, one at a time") |
 | 2026-12-23 | The ROM reports' rows that waited for the CGB are registered before the closing, SameSuite's 17 on the CGB-C among them (maintainer; step 21, changes D11) |
 | 2026-12-23 | The exception in `AGENTS.md` for gb-cycle's `whichboot` fixtures covers the CGB-E's picture committed here with one grey corrected, made by `make_references.py` from the pinned file (maintainer; step 21) |
+| 2026-12-23 | Phase 15 is closed: every criterion of its gate is met (maintainer; "Closing review") |
 
 ## Evidence
 

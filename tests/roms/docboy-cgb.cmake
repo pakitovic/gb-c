@@ -26,7 +26,9 @@
 # passes 69 of 69, 46 of 50 and 70 of 76 of them through the CGB-E boot
 # ROM; it is measured again with no boot ROM, as these tests run, before
 # a failure is read as shared (D20; phase-15.md, "Step 1 as built, third
-# part"). Disabled until phase 15 closes (GB_RUN_HELD_OUT=ON).
+# part"). gb-c passes and fails the same ones, and its traces are
+# SameBoy's from the handoff too: the ten are EXPECT fail ("Step 21: the
+# held-out run").
 
 if(CMAKE_CROSSCOMPILING)
   return()
@@ -182,6 +184,11 @@ gb_docboy_cgb_family(apu/ch4 held-out
   ch4_width1_shift0_divider4_nops3_round1_2)
 
 # --- double_speed/hdma (50), held-out ----------------------------------------
+set(gb_docboy_cgb_fail
+  double_speed_hdma_remaining_length_a_scx1_round2
+  double_speed_hdma_remaining_length_a_scx3_round2
+  double_speed_hdma_remaining_length_b_scx1_round2
+  double_speed_hdma_remaining_length_b_scx3_round2)
 gb_docboy_cgb_family(double_speed/hdma held-out
   double_speed_gdma_basic_transfer
   double_speed_gdma_speed_a_round1
@@ -235,6 +242,13 @@ gb_docboy_cgb_family(double_speed/hdma held-out
   speed_switch_to_single_during_hdma_stat_round2)
 
 # --- double_speed/timers (76), held-out --------------------------------------
+set(gb_docboy_cgb_fail
+  speed_switch_to_double_timers_tima_262khz_round2
+  speed_switch_to_double_timers_tima_262khz_round2b
+  speed_switch_to_double_timers_tima_262khz_round6
+  speed_switch_to_double_timers_tima_262khz_tma_reload_round4
+  speed_switch_to_double_timers_tima_262khz_tma_reload_round8
+  speed_switch_to_single_timers_tima_262khz_round2)
 gb_docboy_cgb_family(double_speed/timers held-out
   double_speed_timers_tima_262khz_reset_div_round1
   double_speed_timers_tima_262khz_reset_div_round2

@@ -191,8 +191,10 @@ endforeach()
 # docs/research/phase-15.md, "Step 21: the report rows"): the -C ROMs, the
 # -cgb one and sprite_priority in a CGB's colours. The ones that read what
 # the boot ROM leaves run from it, as Mooneye's own copies do (cgb.cmake).
+# ly_lyc_0_write-C and ly_lyc_write-C write LYC in a line's first two dots
+# and need H4 (docs/HACKS.md): without GB_HACKS they are expected to fail.
 #
-# PHASE 15, held-out: disabled until the phase closes (GB_RUN_HELD_OUT=ON).
+# PHASE 15, held-out.
 foreach(rom
     acceptance/gpu/hblank_ly_scx_timing-C
     acceptance/gpu/ly00_mode1_2-C
@@ -215,11 +217,19 @@ foreach(rom
   if(rom MATCHES "hwio|boot_regs")
     set(start BOOT_ROM ${GB_BOOT_ROM_cgb-e} BUDGET_FRAMES 600)
   endif()
+  set(expect)
+  set(hack)
+  if(rom MATCHES "/ly_lyc(_0)?_write-C$")
+    set(hack needs-hack)
+    if(NOT GB_HACKS)
+      set(expect EXPECT fail)
+    endif()
+  endif()
   gb_rom_test(wilbertpol-${name} PHASE 15
     SOURCE game-boy-test-roms MODEL cgb-e
     ROM mooneye-test-suite-wilbertpol/${rom}.gb
-    DETECTOR mooneye-registers STOP ed ${start}
-    LABELS held-out model-cgb-e)
+    DETECTOR mooneye-registers STOP ed ${start} ${expect}
+    LABELS held-out ${hack} model-cgb-e)
 endforeach()
 gb_rom_test(wilbertpol-manual-only-sprite-priority@cgb-e PHASE 15
   SOURCE game-boy-test-roms MODEL cgb-e

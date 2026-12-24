@@ -9,4 +9,4 @@
 # docs/research/phase-1.md, "D3 refined for gate criterion 2"). The
 # maintainer changes it when a gate is passed, in the same pull request
 # that marks the phase closed in docs/ROADMAP.md.
-set(GB_ACTIVE_PHASE 15)
+set(GB_ACTIVE_PHASE 16)
