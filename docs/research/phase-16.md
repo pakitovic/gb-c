@@ -1062,4 +1062,4 @@ gb-c code was changed.
 - 2026-12-24: step 6 built, with the maintainer's approval ("Step 6 as
   built"). It follows the dumps, as decided, but for the byte an OAM DMA
   from `$E000` up leaves in OAM, which stays `$FF`: the dumps do not read
-  it, and a ROM run on a CGB-C shows it.
+  it, and a ROM run on a CGB-C shows it (maintainer's decision).
