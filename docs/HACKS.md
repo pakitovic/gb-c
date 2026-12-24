@@ -229,9 +229,10 @@ Copy this block for each new hack, newest last.
   pass only with it: wilbertpol's `ly_lyc_0_write-C` and `ly_lyc_write-C`.
 - **Approved:** 2026-12-20, by the maintainer; decision log of
   `docs/research/phase-15.md` (D18, "Step 13 as built").
-- **Behaviour:** on a CGB, a write to `LYC` that lands in a line's
-  first two dots, 0 and 1, stores the value and evaluates nothing: the
-  `STAT` interrupt line neither rises nor falls for it. The comparison
+- **Behaviour:** on a CGB, and on the AGB, where SameBoy does not ask
+  the model either, a write to `LYC` that lands in a line's first two
+  dots, 0 and 1, stores the value and evaluates nothing: the `STAT`
+  interrupt line neither rises nor falls for it. The comparison
   is next evaluated by another write on dot 2, or as `LY` changes on
   dot 3, where a CGB's comparator sees no line and keeps the bit it had,
   and then as mode 2 starts. Until step 17 gb-c took dots 1 and 2, one
@@ -284,7 +285,8 @@ Copy this block for each new hack, newest last.
   double speed (`docs/ROADMAP-closed.md`, "Double speed").
 - **Approved:** 2026-12-20, by the maintainer; decision log of
   `docs/research/phase-15.md` (D18, "Step 13 as built").
-- **Behaviour:** in double speed, a `STAT` write with the mode 2
+- **Behaviour:** in double speed (the AGB's too: SameBoy does not ask the
+  model), a `STAT` write with the mode 2
   select set that lands a dot after a visible line's OAM scan starts
   requests the mode 2 interrupt, though the condition fell on the
   scan's first dot, and the interrupt line stays up until the PPU's
@@ -338,7 +340,7 @@ Copy this block for each new hack, newest last.
   position goes back one and the output is no longer suppressed, as if
   the step had not come. The countdown the step loaded stands. On the
   CGB-C the same, only when that countdown is odd, SameBoy's condition
-  for the C and older. Writes in either speed reach it.
+  for the C and older and for the AGB. Writes in either speed reach it.
 - **Source it follows:** SameBoy `ea667ad7`, `Core/apu.c:1913-1929`,
   whose comment says what the hardware does (the countdown changes to
   the old period and the sample does not) and that it "hacks around"
@@ -383,7 +385,7 @@ Copy this block for each new hack, newest last.
   with the docboy figures below corrected; decision log of
   `docs/research/phase-15.md` (D18, "Step 14 as built").
 - **Behaviour:** on every CGB (the CGB-C since step 17, as SameBoy
-  gives it no model check), a trigger of CH4 while it plays,
+  gives it no model check) and on the AGB, a trigger of CH4 while it plays,
   with `NR43`'s divisor 0, on alignment 3 of the channel's 2 MiHz
   clock, leaves the LFSR at `$0055` where every other start leaves it
   0. In single speed the APU's cycles come in pairs and a start is
