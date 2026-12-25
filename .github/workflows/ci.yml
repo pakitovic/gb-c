@@ -283,7 +283,7 @@
 # ran the ARM job past 45 minutes with every test green; s390x took 26
 # minutes and PowerPC 23, and the s390x nightly run had taken 89.6 of its
 # 90 (run 48084451103). Each cross target is therefore split into jobs
-# that share its tests (matrix.shard of matrix.shards): six for ARM,
+# that share its tests (matrix.shard of matrix.shards): eight for ARM,
 # five for s390x and six for PowerPC. Every job builds every preset of its
 # target and, in each ctest call, lists the tests the call selects and
 # runs its share of that list, by name (.github/scripts/ci-shard.sh), plus
@@ -371,6 +371,17 @@
 # runs its ROM tests in matrix.rom_preset only, at night too: about 70
 # and 80-87 minutes for those two shards on those runners (maintainer's
 # decision, 2026-12-23).
+#
+# Two nights later (run 51738636804) ARM's fourth and fifth shards were cut
+# at 120 again, with 738 and 742 of 746 tests done in their last preset and
+# none failed. The tests they shared with the night before took 2.4 and 2.1
+# times their seconds of then, and those registered since, most of them the
+# AGB's, had added about a sixth to the target's work. The second
+# attempts took 70 and 59 minutes. ARM has eight shards, and its weights
+# were taken again from that night, with the speed of each runner taken
+# out: its sanitizer preset comes to about 38 minutes a shard on an
+# ordinary runner, against about 50 over six, and to about 90 on one 2.4
+# times as slow (maintainer's decision, 2026-12-25).
 #
 # The SDL3 player (src/frontends/sdl3/sdl/, the executable gb-c) is built
 # in every preset of the native jobs, Linux, macOS and Windows
