@@ -223,6 +223,8 @@ and what evidence checks it.
 - **HDMA against a CPU access** (`:1947-1976`). In single speed only
   SameBoy's CGB-E corrupts a byte; the AGB loses it, which is what gb-c
   does on every model (`docs/research/phase-15.md`, step 10). No change.
+  In double speed SameBoy's AGB corrupts it too, and gb-c does not ("The
+  differences from SameBoy, gathered for the closing", 7).
 - **OAM DMA and HDMA from `$E000` up** (added by step 3; not an AGB
   matter, but found by its lists). In the dumps of the GBC, the GBA and the
   SP the cartridge's RAM answers there: `$E000`, `$FE00`, `$FEA0` and
@@ -1138,6 +1140,81 @@ SameSuite's one. The other two are those of A5.
 **On the maintainer's machine:** every line of A6's checklist passed on
 2026-12-26, the cable with the versus mode of Super Mario Bros. Deluxe on
 two AGB-As.
+
+## The differences from SameBoy, gathered for the closing
+
+Every difference from SameBoy's AGB that this dossier notes, and those of
+phase 15 that the AGB inherits with the CGB-E's code, gathered on
+2026-12-25 for the maintainer to go through one at a time. Nothing here is
+decided by being on the list. The kinds are those of
+`docs/AGENT_WORKFLOW.md`: (a) internal to how SameBoy works, nothing a
+program can observe; (b) away from SameBoy and from the hardware, or with
+no hardware reference to say. Where a hardware reference is on gb-c's side
+neither fits, and the table says "hardware".
+
+**Open: put off to the closing (maintainer, 2026-12-24).**
+
+| # | Difference | Kind | Where |
+|---|---|---|---|
+| 1 | CH3 stopped by its length: SameBoy loads the sample buffer with a byte of wave RAM in two cases (`Core/apu.c:766-775`, "TODO: wtf?"), gb-c leaves it as it was | (b): no hardware reference | "Step 4 as built" |
+| 2 | An envelope step past 0 or 15 takes the volume to 255 or 16: SameBoy's mix uses that number, gb-c's its low 4 bits | (a), SameBoy's counter being wider than the hardware's, though it reaches SameBoy's sound output; no register shows it | "Step 5 as built" |
+
+**The AGB's own, decided while the phase was built.**
+
+| # | Difference | Kind | Decided |
+|---|---|---|---|
+| 3 | `NR43`'s glitch on an AGB is left out | (b) | 2026-12-24 (Q4) |
+| 4 | A `TAC` write can tick `TIMA` through the old clock select, or through select 0 from 1 to 2 | hardware: a GBA's dumps | 2026-12-24 (Q1, step 7) |
+| 5 | In single speed the clear of `LCDC.7` lands 2 T-cycles into its M-cycle | hardware: a GBA's and an SP's dumps | 2026-12-24 (Q1, step 8) |
+| 6 | From 5, an armed HBlank transfer when the LCD goes off at either edge of mode 0 | (b): follows from 5, and no dump shows it | with 5 ("Step 8 as built") |
+
+**Inherited from the CGB-E.** Each was decided in phase 15
+(`phase-15.md`, "The differences from SameBoy, one at a time", whose
+numbers are in brackets) for the CGBs, before the AGB existed. SameBoy
+does not ask the model in any of them but the first, so the AGB takes them
+as they are; what the AGB adds is the last column.
+
+| # | Difference | Kind | On the AGB |
+|---|---|---|---|
+| 7 | A byte of a VRAM DMA that meets the PPU's read of VRAM is lost | hardware, on a CGB | the same as SameBoy in single speed; in double speed SameBoy's AGB writes it to a mixed address, as its CGB-E does (`Core/memory.c:1956`; read, not measured), which M5 did not say |
+| 8 | An OAM DMA copies no extra byte in the `STOP` of a speed switch | hardware | **a GBA's dump agrees**: `dma_copy_during_halt_speed` |
+| 9 | `TIMA` written in the M-cycle after an overflow cancels the interrupt too (10) | hardware | **an SP's dumps agree**: `tima_set`, `tima_set_when_inc`, `timer_irq_delay_disable_irq` |
+| 10 | `LY` read as it changes is the AND of both lines (13) | hardware | **a GBA's dump agrees**: `ly_timings_lyc_0_gbc_mode`; and AGE's `lcd-align-ly-cgbE` |
+| 11 | The byte `LCDC.4`'s change shows follows one rule at both speeds | hardware, on a CGB | AGE's `m3-bg-lcdc` ROMs in single speed, whose references are a CGB's |
+| 12 | The object size changed in the scan, and `LYC` written on line 153 (10) | hardware, on a CGB-C | no reference |
+| 13 | With no boot ROM: HRAM holds its power-on values (2), and the time of the search of titles is not counted | (b) | none with the boot ROM |
+| 14 | The PPU's read of OAM with an OAM DMA and a VRAM DMA both running (4) | (b) | no reference |
+| 15 | The address bus in the third M-cycle of an interrupt's dispatch: `SP`, not `PC` (5) | hardware: GBCTR describes it | no reference |
+| 16 | The sweep's reload during a `DIV` write in single speed (6) | (b): SameBoy calls its own a hack | no reference |
+| 17 | The states SameBoy moves its own machine through when `LYC` is written, past H4's (11) | (b) | no reference |
+| 18 | A `STOP` with a button held and an HBlank transfer armed: the mode is read one M-cycle later (14) | (b) | no reference |
+| 19 | A general transfer started in a mode 3 SameBoy drew as a batch (3) | (a) | none |
+| 20 | An M-cycle with no access during an OAM DMA: the PPU and the DMA run in it, not after it (7) | (a) | none |
+| 21 | The sweep's stop of CH1 is stamped 2 clocks later by SameBoy after a round trip through double speed (8) | (a) | measured, the same: `apu-sweep-rt` |
+
+**How 8 to 11 were traced.** "Step 3 as built" named the ROMs that gb-c
+passes and SameBoy's AGB fails, not the cause of each. Each was run now
+against SameBoy's AGB with `sameboy-compare` to its first divergence:
+
+| ROM | First divergence | Cause |
+|---|---|---|
+| `dma_copy_during_halt_speed` | the first read of OAM after the switch gives byte 6 on SameBoy, 5 on gb-c | 8 |
+| `tima_set`, `tima_set_when_inc` | `IF` read after a `TIMA` write: `$E4` on SameBoy, `$E0` on gb-c | 9 |
+| `timer_irq_delay_disable_irq` | SameBoy dispatches the timer's interrupt, gb-c does not | 9 |
+| `ly_timings_lyc_0_gbc_mode`, AGE `lcd-align-ly-cgbE` | none, once the bench gives SameBoy's reads of `LY` gb-c's rule (`sameboy_side.c`, `on_read()`) | 10 |
+| AGE `m3-bg-lcdc` and `-nocgb` | 16 pixels of a line, at column 56 | 11 |
+
+So none of the eight ROMs of "Step 3 as built" shows a difference of the
+AGB's own.
+
+**Internal, (a),** noted where each step says and not put one by one:
+SameBoy's output starts at 0 until the first write of `NR50` or `NR51`,
+keeps its volume while `NR52` is off, comes up to 3 samples late and
+delays CH1's sweep stop; a sample past 16 bits wraps around ("Step 5 as
+built"); and it counts the odd frame by time, for blending alone (M7).
+
+**Out of the core by earlier decisions:** the bounce of the buttons
+(phase 6) and the interference noise (phase 8, decision 10).
 
 ## The gate (proposed)
 
