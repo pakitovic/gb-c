@@ -840,6 +840,12 @@ jobs:
     # takes half of it: if the job nears 90, that preset moves to a job
     # of its own (maintainer's decision, 2026-12-22, on a decision card in
     # the step 16 thread; review of pull request 297).
+    # The Linux sanitizer jobs that compare with SameBoy have 90 too: on
+    # run 51787540688 Clang's first was cut at 60 on both attempts, with
+    # 142 of its 146 comparisons run and none failed, on two runners where
+    # each test took 1.8 times the ordinary runner's time. Its share is as
+    # even as the others': the same job took 36 minutes on a nightly run
+    # and 95 on another. At that pace it needs about 62.
     # The same slowness reaches a
     # single test: CTest's default limit of 1,500 s a test cut one on such
     # a runner (run 50684086675), so the emulated test presets give a test

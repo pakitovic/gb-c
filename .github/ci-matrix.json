@@ -226,6 +226,7 @@
     "sameboy_shard": 1,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "sameboy_shards": 8,
+    "timeout_minutes": 90,
     "tiers": [
       "full"
     ]
@@ -242,6 +243,7 @@
     "sameboy_shard": 2,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "sameboy_shards": 8,
+    "timeout_minutes": 90,
     "tiers": [
       "full"
     ]
@@ -258,6 +260,7 @@
     "sameboy_shard": 3,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "sameboy_shards": 8,
+    "timeout_minutes": 90,
     "tiers": [
       "full"
     ]
@@ -274,6 +277,7 @@
     "sameboy_shard": 4,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "sameboy_shards": 8,
+    "timeout_minutes": 90,
     "tiers": [
       "full"
     ]
@@ -314,6 +318,7 @@
     "sameboy_shard": 5,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "sameboy_shards": 8,
+    "timeout_minutes": 90,
     "tiers": [
       "full"
     ]
@@ -330,6 +335,7 @@
     "sameboy_shard": 6,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "sameboy_shards": 8,
+    "timeout_minutes": 90,
     "tiers": [
       "full"
     ]
@@ -346,6 +352,7 @@
     "sameboy_shard": 7,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "sameboy_shards": 8,
+    "timeout_minutes": 90,
     "tiers": [
       "full"
     ]
@@ -362,6 +369,7 @@
     "sameboy_shard": 8,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "sameboy_shards": 8,
+    "timeout_minutes": 90,
     "tiers": [
       "full"
     ]
