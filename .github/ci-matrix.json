@@ -226,6 +226,7 @@
     "sameboy_shard": 1,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "sameboy_shards": 8,
+    "timeout_minutes": 90,
     "tiers": [
       "full"
     ]
@@ -242,6 +243,7 @@
     "sameboy_shard": 2,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "sameboy_shards": 8,
+    "timeout_minutes": 90,
     "tiers": [
       "full"
     ]
@@ -258,6 +260,7 @@
     "sameboy_shard": 3,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "sameboy_shards": 8,
+    "timeout_minutes": 90,
     "tiers": [
       "full"
     ]
@@ -274,6 +277,7 @@
     "sameboy_shard": 4,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "sameboy_shards": 8,
+    "timeout_minutes": 90,
     "tiers": [
       "full"
     ]
@@ -314,6 +318,7 @@
     "sameboy_shard": 5,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "sameboy_shards": 8,
+    "timeout_minutes": 90,
     "tiers": [
       "full"
     ]
@@ -330,6 +335,7 @@
     "sameboy_shard": 6,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "sameboy_shards": 8,
+    "timeout_minutes": 90,
     "tiers": [
       "full"
     ]
@@ -346,6 +352,7 @@
     "sameboy_shard": 7,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "sameboy_shards": 8,
+    "timeout_minutes": 90,
     "tiers": [
       "full"
     ]
@@ -362,6 +369,7 @@
     "sameboy_shard": 8,
     "abi": "LITTLE_ENDIAN LP64 SIGNED",
     "sameboy_shards": 8,
+    "timeout_minutes": 90,
     "tiers": [
       "full"
     ]
@@ -503,9 +511,9 @@
     ]
   },
   {
-    "name": "ARM 32-bit GCC (QEMU), shard 1/6",
+    "name": "ARM 32-bit GCC (QEMU), shard 1/8",
     "shard": 1,
-    "shards": 6,
+    "shards": 8,
     "os": "ubuntu-24.04",
     "cross": "arm-linux-gnueabihf",
     "cross_qemu": "arm",
@@ -520,9 +528,9 @@
     ]
   },
   {
-    "name": "ARM 32-bit GCC (QEMU), shard 2/6",
+    "name": "ARM 32-bit GCC (QEMU), shard 2/8",
     "shard": 2,
-    "shards": 6,
+    "shards": 8,
     "os": "ubuntu-24.04",
     "cross": "arm-linux-gnueabihf",
     "cross_qemu": "arm",
@@ -537,9 +545,9 @@
     ]
   },
   {
-    "name": "ARM 32-bit GCC (QEMU), shard 3/6",
+    "name": "ARM 32-bit GCC (QEMU), shard 3/8",
     "shard": 3,
-    "shards": 6,
+    "shards": 8,
     "os": "ubuntu-24.04",
     "cross": "arm-linux-gnueabihf",
     "cross_qemu": "arm",
@@ -554,9 +562,9 @@
     ]
   },
   {
-    "name": "ARM 32-bit GCC (QEMU), shard 4/6",
+    "name": "ARM 32-bit GCC (QEMU), shard 4/8",
     "shard": 4,
-    "shards": 6,
+    "shards": 8,
     "os": "ubuntu-24.04",
     "cross": "arm-linux-gnueabihf",
     "cross_qemu": "arm",
@@ -571,9 +579,9 @@
     ]
   },
   {
-    "name": "ARM 32-bit GCC (QEMU), shard 5/6",
+    "name": "ARM 32-bit GCC (QEMU), shard 5/8",
     "shard": 5,
-    "shards": 6,
+    "shards": 8,
     "os": "ubuntu-24.04",
     "cross": "arm-linux-gnueabihf",
     "cross_qemu": "arm",
@@ -588,9 +596,43 @@
     ]
   },
   {
-    "name": "ARM 32-bit GCC (QEMU), shard 6/6",
+    "name": "ARM 32-bit GCC (QEMU), shard 6/8",
     "shard": 6,
-    "shards": 6,
+    "shards": 8,
+    "os": "ubuntu-24.04",
+    "cross": "arm-linux-gnueabihf",
+    "cross_qemu": "arm",
+    "cross_libs": "libc6-dev-armhf-cross libubsan1-armhf-cross libasan8-armhf-cross",
+    "presets": "arm32 arm32-c11 arm32-asan-ubsan",
+    "rom_preset": "arm32-asan-ubsan",
+    "test_weights": ".github/ci-test-weights-arm32.txt",
+    "timeout_minutes": 90,
+    "abi": "LITTLE_ENDIAN ILP32 UNSIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "ARM 32-bit GCC (QEMU), shard 7/8",
+    "shard": 7,
+    "shards": 8,
+    "os": "ubuntu-24.04",
+    "cross": "arm-linux-gnueabihf",
+    "cross_qemu": "arm",
+    "cross_libs": "libc6-dev-armhf-cross libubsan1-armhf-cross libasan8-armhf-cross",
+    "presets": "arm32 arm32-c11 arm32-asan-ubsan",
+    "rom_preset": "arm32-asan-ubsan",
+    "test_weights": ".github/ci-test-weights-arm32.txt",
+    "timeout_minutes": 90,
+    "abi": "LITTLE_ENDIAN ILP32 UNSIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "ARM 32-bit GCC (QEMU), shard 8/8",
+    "shard": 8,
+    "shards": 8,
     "os": "ubuntu-24.04",
     "cross": "arm-linux-gnueabihf",
     "cross_qemu": "arm",
