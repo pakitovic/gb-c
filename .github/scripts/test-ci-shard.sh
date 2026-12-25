@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests ci-shard.sh. Run from anywhere: .github/scripts/test-ci-shard.sh
+# Tests ci-shard.sh and ci-test-costs.sh. Run from anywhere:
+# .github/scripts/test-ci-shard.sh
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -152,6 +153,25 @@ for weights in "$here/../ci-test-weights.txt" \
             | paste -sd' ' -)" \
         "$(grep -v '^#' "$weights" | cut -d' ' -f2 | paste -sd' ' -)"
 done
+
+# CTest starts first what ci-test-costs.sh says is longest, whatever the
+# order of registration, and the rest in that order. The names are those
+# of a real ctest run over tests that do nothing.
+build="$work/build"
+mkdir "$build"
+for name in light-1 big-100 light-2 big-900 big-400 light-3; do
+    echo "add_test($name \"$(command -v true)\")"
+done > "$build/CTestTestfile.cmake"
+order() {
+    (cd "$build" && ctest -j 2 2>&1) \
+        | sed -nE 's/^ *Start +[0-9]+: (.*)$/\1/p' | paste -sd' ' -
+}
+ok "without costs CTest keeps the registered order" same "$(order)" \
+    "light-1 big-100 light-2 big-900 big-400 light-3"
+rm -r "$build/Testing"
+"$here/ci-test-costs.sh" "$build" "$work/weights"
+ok "with them the longest start first" same "$(order)" \
+    "big-900 big-400 big-100 light-1 light-2 light-3"
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures ci-shard.sh test(s) failed."

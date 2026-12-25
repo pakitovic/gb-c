@@ -379,8 +379,12 @@
 # AGB's, had added about a sixth to the target's work. The second
 # attempts took 70 and 59 minutes. ARM has eight shards, and its weights
 # were taken again from that night, with the speed of each runner taken
-# out: its sanitizer preset comes to about 38 minutes a shard on an
-# ordinary runner, against about 50 over six, and to about 90 on one 2.4
+# out. The order inside a job cost it too: CTest started the longest tests
+# among the last, and one ran on alone. Every sharded job now starts first
+# the tests with the highest weights (.github/scripts/ci-test-costs.sh).
+# Replayed on that night's times, ARM's sanitizer preset comes to 37-38
+# minutes a shard on an ordinary runner, against 49 on the longest in the
+# registered order and 54 over six shards, and to about 92 on one 2.4
 # times as slow (maintainer's decision, 2026-12-25).
 #
 # The SDL3 player (src/frontends/sdl3/sdl/, the executable gb-c) is built
@@ -1170,6 +1174,8 @@ jobs:
               .github/scripts/ci-shard.sh "$k" "$n" "$all" "$weights" \
                 > "$list"
               echo "This shard runs $(wc -l < "$list") of these tests."
+              # The longest first, or one of them ends the job alone.
+              .github/scripts/ci-test-costs.sh "build/$preset" "$weights"
               ctest --preset "$preset" "$@" --tests-from-file "$list"
             }
             run_tests $ctest_args
