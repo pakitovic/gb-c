@@ -143,11 +143,14 @@ expect "a full cross job keeps its ROM tests in its sanitizer preset" \
      | length > 0 and all(.[]; .rom_preset // "" | endswith("ubsan"))'
 expect "a job with a second ctest call narrows its first" \
     'all(.[] | select(.more_tests); .tests)'
-expect "no full job tests the sanitizers and the plain presets at once" \
-    'all(.[] | select((.tiers | index("full")) and .os == "ubuntu-24.04"
-                      and (.cross | not));
+expect "no native full job tests the sanitizers and the plain presets at once" \
+    'all(.[] | select((.tiers | index("full")) and (.cross | not));
          (.presets | split(" ")) as $p
-         | ($p | index("asan-ubsan") | not) or ($p | length) == 1)'
+         | all($p[]; startswith("asan") | not) or ($p | length) == 1)'
+expect "the full MSVC jobs run each preset once, ASan with them" \
+    '[.[] | select((.tiers | index("full")) and .cc == "cl")
+      | .presets | split(" ")[]]
+     | sort == ["asan", "dev", "dev-c11", "release"]'
 # The nightly run compares with SameBoy in every preset, which ran a job of
 # three presets past its 90 minutes (ci.yml, header).
 expect "a native Linux job of the full tier tests one preset" \
