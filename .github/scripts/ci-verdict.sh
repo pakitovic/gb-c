@@ -23,7 +23,7 @@
 #   - none says that a command failed;
 #   - its log shows no test that failed before the cut; and
 #   - no test had been running for more than 30 minutes at the cut. CTest
-#     stops a hung test at the test's own limit (25 minutes, 50 under
+#     stops a hung test at the test's own limit (25 minutes, 75 under
 #     QEMU) and marks it ***Timeout, but the job's limit may come first.
 #     The longest in a real cut had run for 7 minutes (s390x's fifth
 #     shard, 2026-12-23). A test that hangs in both attempts within the
