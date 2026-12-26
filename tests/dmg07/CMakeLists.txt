@@ -19,3 +19,12 @@ set_tests_properties(test_dmg07 PROPERTIES LABELS "phase17;dmg07")
 gb_add_test(test_dmg07_core test_dmg07_core.c)
 target_link_libraries(test_dmg07_core PRIVATE gb::dmg07)
 set_tests_properties(test_dmg07_core PROPERTIES LABELS "phase17;dmg07")
+
+# Replays a capture of a real adapter; tests/roms/dmg07.cmake has the four.
+add_executable(dmg07-replay replay.c)
+target_link_libraries(dmg07-replay PRIVATE gb::dmg07 dmg07_fake_core
+  gb_compile_options)
+if(MSVC)
+  # fopen() is standard C; MSVC's C4996 would reject it.
+  target_compile_definitions(dmg07-replay PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
