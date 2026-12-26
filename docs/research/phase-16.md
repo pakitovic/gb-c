@@ -1196,7 +1196,9 @@ loop's refusal) turns a test red.
 
 **On the maintainer's machine:** every line of A6's checklist passed on
 2026-12-26, the cable with the versus mode of Super Mario Bros. Deluxe on
-two AGB-As.
+two AGB-As. The menu of A7 and A8 was checked there the same day:
+"AGB-0" and "DMG-A" under "Model", no "For GB", and "Automatic" by the
+header.
 
 ### Step 10, its first part: Shantae
 
