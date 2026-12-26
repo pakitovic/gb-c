@@ -242,6 +242,18 @@ foreach(entry IN ITEMS "apu-noise:5977, frame 188"
     sameboy-compare audio --synthetic ${rom} --frames 700
     ${gb_sc_agb_args})
 endforeach()
+# In double speed, and after it, CH4 also starts on the alignment of H7:
+# without GB_HACKS those two part at the first such start.
+foreach(entry IN ITEMS "ds:3043, frame 186" "rt:3041, frame 188")
+  string(REGEX REPLACE ":.*" "" speed "${entry}")
+  string(REGEX REPLACE "^[^:]*:" "" first "${entry}")
+  set_property(TEST sameboy_audio_apu-noise-${speed}@agb-a APPEND PROPERTY
+    LABELS needs-hack)
+  if(NOT GB_HACKS AND NOT gb_sc_cgb_missing)
+    set_tests_properties(sameboy_audio_apu-noise-${speed}@agb-a PROPERTIES
+      PASS_REGULAR_EXPRESSION "^audio differs at change ${first}")
+  endif()
+endforeach()
 set(gb_sc_agb_script --input-file
   "${CMAKE_CURRENT_SOURCE_DIR}/scripts/agb-shantae.txt")
 set(gb_sc_agb_game --rom "${gb_sc_cgb_local}/Shantae (USA).gbc"
