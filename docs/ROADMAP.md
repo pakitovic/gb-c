@@ -133,13 +133,13 @@ The timing is measured on captures of a real adapter, which win where Pan Docs d
 - [ ] A unit test for each rule of M5, M6 and D5 that turns red without it.
 - [ ] The synthetic ROM on one, two, three and four consoles, and with a console that leaves and one that comes back.
 - [ ] Den of Snakes plays a four-console game in which the four agree.
-- [ ] The gate's commercial games play a four-console game (local, `skipped` in CI, checked on the maintainer's machine).
+- [ ] F-1 Race, Wave Race, Top Rank Tennis and F1 Pole Position play a four-console game (local, `skipped` in CI, checked on the maintainer's machine).
 - [ ] The state round trip of a four-console session, cut while a byte is in flight, with the same SHA-256 on every CI target. No earlier digest changes.
 - [ ] Speed on the maintainer's machine: four DMGs in a game above 3× real time each, three times what play needs.
 - [ ] Every test registered before this phase keeps its verdict.
 - [ ] The player's checklist passes on the maintainer's machine.
 - [ ] The dossier review is done, with O1 to O4 resolved or deferred.
-- [ ] **Held-out** games, run once at the end.
+- [ ] **Held-out** tests run at the end: Faceball 2000, Yoshi's Cookie and Super R.C. Pro-Am play a four-console game (local, `skipped` in CI).
 - [ ] Every row of `tools/checks/line_budgets.toml` within its figure.
 
 ---

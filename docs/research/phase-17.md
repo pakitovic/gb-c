@@ -5,9 +5,10 @@ It is written before any phase 17 code and reviewed by the maintainer
 first. It describes the adapter's protocol and timing, how other emulators
 model it, what four cores cost, and the steps, gate and questions proposed.
 
-**Status: draft for review.** Q1 to Q5 and Q7 are decided; D1 to
-D9 are otherwise proposals and Q6 is open. The decision log says what is
-decided.
+**Status: Q1 to Q7 were put to the maintainer one at a time on 2026-12-26
+and are decided** ("Questions for the maintainer", "Decision log"). D1 to D9
+are proposals where a question did not settle them, and are confirmed when
+the step that needs them starts. No code is written yet.
 
 Metaphor: the Game Link is two people talking on a telephone. The adapter
 is a postman with four letterboxes and a watch of his own. He walks his
@@ -434,8 +435,9 @@ Each step is a thread of its own. Steps 1 and 2 touch different files.
 - [ ] The synthetic ROM on one, two, three and four consoles, and with a
   console that leaves and one that comes back.
 - [ ] Den of Snakes plays a four-console game in which the four agree.
-- [ ] The gate's commercial games play a four-console game (local,
-  `skipped` in CI, checked on the maintainer's machine).
+- [ ] F-1 Race, Wave Race, Top Rank Tennis and F1 Pole Position play a
+  four-console game (local, `skipped` in CI, checked on the maintainer's
+  machine).
 - [ ] The state round trip of a four-console session, cut while a byte is
   in flight, with the same SHA-256 on every CI target. No earlier digest
   changes.
@@ -444,7 +446,8 @@ Each step is a thread of its own. Steps 1 and 2 touch different files.
 - [ ] Every test registered before this phase keeps its verdict.
 - [ ] The player's checklist passes on the maintainer's machine.
 - [ ] The dossier review is done, with O1 to O4 resolved or deferred.
-- [ ] **Held-out** games, run once at the end.
+- [ ] **Held-out** tests run at the end: Faceball 2000, Yoshi's Cookie and
+  Super R.C. Pro-Am play a four-console game (local, `skipped` in CI).
 - [ ] Every row of `tools/checks/line_budgets.toml` within its figure.
 
 ## Open in the hardware
@@ -480,12 +483,27 @@ Each goes to the maintainer on its own, with the recommendation first.
   lines (D2)? **Decided: yes.**
 - **Q5. The unmeasured cases** as D5 has them, models as D6?
   **Decided: yes.**
-- **Q6. Games.** Gate: F-1 Race, Wave Race and Top Rank Tennis, which cover
-  three rates and sizes 1, 3 and 4. Held-out: Faceball 2000, Yoshi's Cookie
-  and Super R.C. Pro-Am. It depends on which of them the maintainer has.
+- **Q6. Games.** **Decided:**
+  - Gate: F-1 Race, Wave Race, Top Rank Tennis and F1 Pole Position, four
+    settings from the fastest rate to the slowest, with sizes 1, 3 and 4.
+  - Held-out: Faceball 2000, Yoshi's Cookie and Super R.C. Pro-Am.
+  - Studied apart, neither gate nor held-out: Jantaku Boy (O4).
 - **Q7. The player.** One window with four pictures, or four windows?
   Phase 14 left this to phase 17 (its D12). **Decided: it is settled in step
   6's addendum**, with the library running and something to look at.
+
+### The games, by SHA-256
+
+| Game | Role | SHA-256 |
+|---|---|---|
+| F-1 Race (World) (Rev 1) | Gate | `32ff6a1b3e5a53584dfe9e90ce5311b5afac48c9e0d2c0a3ac81fc39d333a961` |
+| Wave Race (USA, Europe) | Gate | `5c11041f10b7ee96d433ef167dcb331acbf92deece796cdc10eb30ab7da1efee` |
+| Top Rank Tennis (USA) | Gate | `b6d848f3311331f2a73e1705ee08017ba49c22d70746dc3c7979998682a27982` |
+| F1 Pole Position (USA, Europe) | Gate | `333d1f46efb1582ea444950d6e820543fea445e907e597e921ccfd3e4e9304f8` |
+| Faceball 2000 (USA) | Held-out | `7689773cb3f483aa7bfcef61aa965041b3d11cd88642083992d50c0856dc9ddd` |
+| Yoshi's Cookie (USA, Europe) | Held-out | `fb29a19cae1b04bf0f3e20e9f9853d62a5b3bf536c8aece32943442d5bb0a049` |
+| Super R.C. Pro-Am (USA, Europe) | Held-out | `e1517cc2d44bbcde58ea547cc4a777b475b1ddd0770fe231e2c3c5331cf0d19e` |
+| Jantaku Boy (Japan) | Studied apart | `f27499879d49f68cdb4abe74bd992355b87523b89cb33d113d336c4d4996a9d6` |
 
 ## Decision log
 
@@ -498,3 +516,4 @@ Each goes to the maintainer on its own, with the recommendation first.
 | 2026-12-26 | Q4: a library of its own, `src/dmg07/`, with a strict row of 450 lines (D2); the row enters the table with the library's first file |
 | 2026-12-26 | Q5: what the captures do not show takes the simplest reading of the documents, marked in the code as unmeasured (D5), and every model with a link port can be on any port (D6) |
 | 2026-12-26 | Q7: one window or several is settled in step 6's addendum |
+| 2026-12-26 | Q6: the games of the gate, the held-out ones and Jantaku Boy apart; all eight are on the maintainer's machine, five of them copied from the maintainer's own set that day |
