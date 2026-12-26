@@ -32,9 +32,9 @@
 #
 # Step 5, the digital mix (M2): what the mixer sees, change by change, the
 # bias and the mask of DACs included, on Blargg's cgb_sound singles and on
-# the synthetic ROMs of the APU. apu-noise and apu-wave are left out, since
-# what they meet on an AGB stays different by decision: NR43's glitch (Q4)
-# and CH3 stopped by its length ("Step 4 as built").
+# the synthetic ROMs of the APU. apu-wave is left out, since what it meets
+# on an AGB stays different by decision: CH3 stopped by its length ("Step 4
+# as built"). apu-noise is held to where it parts since step 10 (below).
 # Step 6, the DMA and the repeated frame (M5, M7): the CGB-E's synthetic
 # ROMs of steps 9, 10, 14 and 21 of phase 15 (cgb.cmake), at both speeds.
 # Nothing may differ, but for hdma-lcd-off since step 8 (below). dma-write
@@ -220,3 +220,42 @@ foreach(entry IN ITEMS dma-ppu-rom:520 dma-ppu-wram:520 dma-ppu-vram:520
     sameboy-compare frames --synthetic ${rom} --frames ${frames}
     ${gb_sc_agb_args})
 endforeach()
+
+# Step 10, the gate's game (Q5), as the CGB-E's in cgb.cmake: local, from
+# power-on, with a script that plays it (scripts/agb-shantae.txt, with its
+# plan), on the picture and on the sound, whose number of changes and hash
+# are held too. The script is loaded over a synthetic ROM as well, so a
+# line the tool refuses is seen where the game is missing. Its noise
+# writes NR43 with bit 7 clear, which an AGB passes through two selections
+# on the way (test_agb_apu, nr43_passes).
+#
+# apu-noise writes NR43 with bit 7 clear and set. Each ROM is held to its
+# first difference, which a write of the second kind causes: there gb-c's
+# AGB keeps the CGB's one selection on the way, and SameBoy's has two and
+# the CGB-E's tables (Q4). Without the first kind's rule they part sooner.
+foreach(entry IN ITEMS "apu-noise:5977, frame 188"
+    "apu-noise-ds:4295, frame 188" "apu-noise-rt:6375, frame 190")
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 rom)
+  list(GET entry 1 first)
+  gb_sc_agb_test(sameboy_audio_${rom} "^audio differs at change ${first}"
+    sameboy-compare audio --synthetic ${rom} --frames 700
+    ${gb_sc_agb_args})
+endforeach()
+set(gb_sc_agb_script --input-file
+  "${CMAKE_CURRENT_SOURCE_DIR}/scripts/agb-shantae.txt")
+set(gb_sc_agb_game --rom "${gb_sc_cgb_local}/Shantae (USA).gbc"
+  --rom-sha256
+  1b92e22d5510c51bab97d23074e4aad7464d93eb15f7596ef7da0a5efa27a19d
+  --frames 9000 ${gb_sc_agb_script})
+gb_sc_agb_test(sameboy_script_shantae "^no difference in 1 frames"
+  sameboy-compare frames --synthetic cgb --frames 1 ${gb_sc_agb_script}
+  ${gb_sc_agb_args})
+gb_sc_agb_test(sameboy_frames_shantae "^no difference in 9000 frames"
+  sameboy-compare frames ${gb_sc_agb_game} ${gb_sc_agb_args})
+string(CONCAT gb_sc_agb_game_audio "^no difference in 9000 frames\r?\n"
+  "SameBoy: 3283392 changes, hash 236B234C273A4D89\r?\n")
+gb_sc_agb_test(sameboy_audio_shantae "${gb_sc_agb_game_audio}"
+  sameboy-compare audio ${gb_sc_agb_game} ${gb_sc_agb_args})
+set_property(TEST sameboy_frames_shantae@agb-a sameboy_audio_shantae@agb-a
+  APPEND PROPERTY LABELS local)

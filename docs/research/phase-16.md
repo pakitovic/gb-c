@@ -195,8 +195,10 @@ and what evidence checks it.
 - **Channel 3 stopped by its length** has a case SameBoy itself comments
   "TODO: wtf?" (`:766-775`). No registered test asks for it: it stays out.
   Step 4 measured that it is all of CH3 that is left ("Step 4 as built").
-- **`NR43`** stays out too, as proposed in Q4. SameBoy says the pattern
-  "isn't very consistent" and then uses the CGB-E's tables "arbitrarily".
+- **`NR43`** has the two passing values only when bit 7 of the new value
+  is clear, since step 10 ("Step 10, its first part"). With it set they
+  stay out, as Q4 has it: SameBoy says the pattern "isn't very consistent"
+  and then uses the CGB-E's tables "arbitrarily".
 
 ### M4. The small registers
 
@@ -437,6 +439,7 @@ not fit, the step stops and asks.
 Each behind a comparison or a unit test that turns red without it. What
 SameBoy itself calls a rough approximation or cannot explain stays out
 until a registered test asks for it (`NR43`, channel 3's length case).
+Shantae asked for a part of `NR43`'s ("Step 10, its first part").
 
 ### D6. `gbc-hw-tests` is a new test source
 
@@ -1141,6 +1144,57 @@ SameSuite's one. The other two are those of A5.
 2026-12-26, the cable with the versus mode of Super Mario Bros. Deluxe on
 two AGB-As.
 
+### Step 10, its first part: Shantae
+
+The gate's game (Q5), against SameBoy's AGB from power-on for 9,000 frames,
+with a script that starts a new file and plays the first level
+(`tests/sameboy-compare/scripts/agb-shantae.txt`, with its plan).
+
+| What | Result |
+|---|---|
+| Picture, 9,000 frames | no difference |
+| Sound, before this step | differs at change 1,007,766, frame 3,529: CH4, just after `NR43` goes from `$55` to `$33` |
+| Sound, with the rule below | no difference in 3,283,392 changes |
+
+Both are registered (`sameboy_frames_shantae`, `sameboy_audio_shantae`,
+`tests/sameboy-compare/agb.cmake`), local and skipped in CI.
+
+**The mechanism.** `NR43`'s bits 4 to 7 select the bit of CH4's counter
+that clocks the LFSR, and a write whose bits do not all arrive at once
+selects other bits on the way. A CGB-E passes one selection, the old one
+with the new bit 7. On an AGB, when the new bit 7 is clear, bit 5 of `NR43`
+arrives first, then bit 4, then the rest: two selections. A selected bit
+that rises at any of the three moves clocks the LFSR, once however often it
+rises. From `$55` to `$33` the select goes 5, 7, 7, 3, so bit 7 of the
+counter can clock the LFSR; on a CGB it cannot.
+
+**The source is SameBoy alone** (`Core/apu.c:1495-1527`), whose author
+calls it "a *very* rough approximation": an AGB sometimes passes three
+selections. No hardware reference decides. Written as edges it is SameBoy's
+rule for these writes, and needs none of the CGB-E's tables (H3), which
+SameBoy applies only when the new bit 7 is set; so it is no hack. `TAC`'s
+select on an AGB passes through another value too, on a GBA's dumps (M8).
+
+**Against SameBoy's AGB:** random ROMs that write `NR43` with bit 7 clear,
+50 seeds a speed, diverged on 49 in each and now on none. The synthetic
+`apu-noise` ROMs, which write both kinds, part later than they did (after
+5,977, 4,295 and 6,375 changes, from 4,477, 3,661 and 4,705), just after a
+write with bit 7 set, and are registered held to that difference.
+
+**The unit test**, `nr43_passes` in `test_agb_apu.c`, red before the
+change, has the CGB-E beside each case. Nine mutations of the rule (the
+order of the bits, each edge, a second step, the limit at bit 7, the model)
+turn it red.
+
+**Budget.** The APU ends at 2,316 lines of 2,500 (2,298 before).
+
+**The two differences put off to the closing do not show in Shantae.**
+Counted inside SameBoy on the script's run, and on eight more of 12,000
+frames with random buttons: CH3 is never stopped by its length while it
+plays, and no volume leaves its 4 bits. The counter was checked first on
+the synthetic ROMs that do show them (51 stops in `apu-wave`; 6 and 19
+mixes in `apu-pulse-ds` and `-rt`).
+
 ## The differences from SameBoy, gathered for the closing
 
 Every difference from SameBoy's AGB that this dossier notes, and those of
@@ -1163,7 +1217,7 @@ neither fits, and the table says "hardware".
 
 | # | Difference | Kind | Decided |
 |---|---|---|---|
-| 3 | `NR43`'s glitch on an AGB is left out | (b) | 2026-12-24 (Q4) |
+| 3 | `NR43`'s glitch on an AGB is left out when bit 7 of the new value is set | (b) | 2026-12-24 (Q4), narrowed on 2026-12-26 |
 | 4 | A `TAC` write can tick `TIMA` through the old clock select, or through select 0 from 1 to 2 | hardware: a GBA's dumps | 2026-12-24 (Q1, step 7) |
 | 5 | In single speed the clear of `LCDC.7` lands 2 T-cycles into its M-cycle | hardware: a GBA's and an SP's dumps | 2026-12-24 (Q1, step 8) |
 | 6 | From 5, an armed HBlank transfer when the LCD goes off at either edge of mode 0 | (b): follows from 5, and no dump shows it | with 5 ("Step 8 as built") |
@@ -1284,6 +1338,9 @@ adds the row to `tools/checks/line_budgets.toml`.
 mechanism without the tables of H3, a noted difference from SameBoy, until
 a registered test needs more. Following SameBoy would put borrowed tables
 behind `GB_HACKS` for something its author calls a rough approximation.
+**Narrowed on 2026-12-26:** Shantae's sound needs the part with no table,
+bit 7 of the new value clear, and it enters ("Step 10, its first part").
+The rest stays out.
 
 **Q5. The local games.** Shantae is in the gate, on picture and audio
 against SameBoy's AGB: Pan Docs names it as a game that changes on a GBA.
@@ -1424,3 +1481,7 @@ gb-c code was changed.
 - 2026-12-24: step 9 built, with the maintainer's approval ("Step 9 as
   built"). The menu calls the model "AGB-A", not "Game Boy Advance", which
   does not fit its line (maintainer's decision; the addendum of D7, A1).
+- 2026-12-26: Q4 narrowed (maintainer's decision). An `NR43` write with
+  the new bit 7 clear passes SameBoy's two selections on an AGB, since
+  Shantae's sound, which the gate asks for, needs it. With the bit set, the
+  AGB keeps the CGB's mechanism.

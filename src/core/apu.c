@@ -1874,6 +1874,24 @@ static void nr43_glitch(gb_core_t *gb, uint8_t value)
             return;
         }
 #endif
+        if (gb_is_agb(gb) && !(value & 0x80u)) {
+            /* An AGB's select changes bit by bit: bit 5 of NR43, then
+             * bit 4, then the rest, so the counter shows through two
+             * selections on the way, and a rising edge at any of the
+             * three moves steps the LFSR, once (1495-1527, which calls
+             * itself a rough approximation). With the new bit 7 set,
+             * what SameBoy does rests on H3's tables: it stays the
+             * CGB's here (phase-16.md, Q4). */
+            unsigned first = ((old & 0xDFu) | (value & 0x20u)) >> 4;
+            unsigned second = ((old & 0xCFu) | (value & 0x30u)) >> 4;
+
+            first = eff >> first & 1u;
+            second = eff >> second & 1u;
+            if ((!old_bit && first) || (!first && second)
+                || (!second && new_bit))
+                step_lfsr(gb, 0u);
+            return;
+        }
         if (pulse ? !(new_bit && (value & 0x80u)) : new_bit && !old_bit)
             step_lfsr(gb, 0u);
         return;
