@@ -1880,8 +1880,9 @@ static void nr43_glitch(gb_core_t *gb, uint8_t value)
              * selections on the way, and a rising edge at any of the
              * three moves steps the LFSR, once (1495-1527, which calls
              * itself a rough approximation). With the new bit 7 set,
-             * what SameBoy does rests on H3's tables: it stays the
-             * CGB's here (phase-16.md, Q4). */
+             * SameBoy passes two as well, by another path if the old
+             * one is set too, and a pulse there takes H3's tables: it
+             * stays the CGB's here (phase-16.md, Q4). */
             unsigned first = ((old & 0xDFu) | (value & 0x20u)) >> 4;
             unsigned second = ((old & 0xCFu) | (value & 0x30u)) >> 4;
 

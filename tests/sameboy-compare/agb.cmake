@@ -242,6 +242,15 @@ foreach(entry IN ITEMS "apu-noise:5977, frame 188"
     sameboy-compare audio --synthetic ${rom} --frames 700
     ${gb_sc_agb_args})
 endforeach()
+# SameSuite's channel_4_freq_change writes the first kind alone. It is
+# verified on no AGB and fails on SameBoy's; gb-c's fails it alike, to
+# where it ends, and parted at entry 14,719 without the rule.
+gb_sc_agb_test(sameboy_compare_same-suite-ch4-freq-change
+  "^no divergence in 34036 instructions"
+  sameboy-compare compare
+  --rom "${gb_sc_roms_dir}/same-suite/apu/channel_4/channel_4_freq_change.gb"
+  --max-instructions 1000000 ${gb_sc_agb_args})
+
 # In double speed, and after it, CH4 also starts on the alignment of H7:
 # without GB_HACKS those two part at the first such start.
 foreach(entry IN ITEMS "ds:3043, frame 186" "rt:3041, frame 188")

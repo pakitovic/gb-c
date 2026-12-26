@@ -1172,21 +1172,29 @@ counter can clock the LFSR; on a CGB it cannot.
 calls it "a *very* rough approximation": an AGB sometimes passes three
 selections. No hardware reference decides. Written as edges it is SameBoy's
 rule for these writes, and needs none of the CGB-E's tables (H3), which
-SameBoy applies only when the new bit 7 is set; so it is no hack. `TAC`'s
+SameBoy applies only when the new bit 7 is set; so it is no hack. With the
+bit set SameBoy's path is another one, and stays out with the tables. `TAC`'s
 select on an AGB passes through another value too, on a GBA's dumps (M8).
 
 **Against SameBoy's AGB:** random ROMs that write `NR43` with bit 7 clear,
 50 seeds a speed, diverged on 49 in each and now on none. The synthetic
 `apu-noise` ROMs, which write both kinds, part later than they did (after
 5,977, 4,295 and 6,375 changes, from 4,477, 3,661 and 4,705), just after a
-write with bit 7 set, and are registered held to that difference.
+write with bit 7 set, and are registered held to that difference. Without
+`GB_HACKS`, `-ds` and `-rt` part at 3,043 and 3,041, before any such write:
+CH4 started on H7's alignment.
+
+**A verdict changes, of a ROM not registered as a pass:** SameSuite's
+`channel_4_freq_change`, verified on no AGB, passed on gb-c's and now fails
+as on SameBoy's, with no divergence to where it ends
+(`sameboy_compare_same-suite-ch4-freq-change`; it parted at entry 14,719).
 
 **The unit test**, `nr43_passes` in `test_agb_apu.c`, red before the
 change, has the CGB-E beside each case. Nine mutations of the rule (the
 order of the bits, each edge, a second step, the limit at bit 7, the model)
 turn it red.
 
-**Budget.** The APU ends at 2,316 lines of 2,500 (2,298 before).
+**Budget.** The APU ends at 2,317 lines of 2,500 (2,298 before).
 
 **The two differences put off to the closing do not show in Shantae.**
 Counted inside SameBoy on the script's run, and on eight more of 12,000
@@ -1217,7 +1225,7 @@ neither fits, and the table says "hardware".
 
 | # | Difference | Kind | Decided |
 |---|---|---|---|
-| 3 | `NR43`'s glitch on an AGB is left out when bit 7 of the new value is set | (b) | 2026-12-24 (Q4), narrowed on 2026-12-26 |
+| 3 | `NR43` written on an AGB with bit 7 of the new value set. Two things are left out: the path, SameBoy's two selections on the way (bit 5, then 4; or bits 5 and 4, then 6, when the old bit 7 is set too, `Core/apu.c:1504-1512`), where gb-c passes the CGB's one; and the CGB-E's tables of what a pulse does to the LFSR (H3) | (b), both | 2026-12-24 (Q4), narrowed on 2026-12-26 |
 | 4 | A `TAC` write can tick `TIMA` through the old clock select, or through select 0 from 1 to 2 | hardware: a GBA's dumps | 2026-12-24 (Q1, step 7) |
 | 5 | In single speed the clear of `LCDC.7` lands 2 T-cycles into its M-cycle | hardware: a GBA's and an SP's dumps | 2026-12-24 (Q1, step 8) |
 | 6 | From 5, an armed HBlank transfer when the LCD goes off at either edge of mode 0 | (b): follows from 5, and no dump shows it | with 5 ("Step 8 as built") |
