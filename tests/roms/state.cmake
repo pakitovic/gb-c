@@ -370,3 +370,53 @@ gb_state_test(state-dmg-acid2@cgb-e PHASE 15
   STATE_SHA256
     f0677eff54a5e88e1cf323b7b2659088cacc66abdb623f4dcc0ff1d56a553374
   LABELS gate model-cgb-e)
+
+# --- Phase 16: the AGB-A (docs/ROADMAP.md, phase 16 gate) ----------------------
+#
+# The CGB-E's list: cgb-acid2, dmg-acid2 (compatibility mode) and
+# MagenTests' hblank_vram_dma from the AGB's boot ROM, Blargg's cgb_sound
+# (the APU) and interrupt_time (double speed). tests/unit/test_cgb_line.c
+# takes the clocks the AGB repeats a picture for through a state.
+#
+# Held-out (docs/ROADMAP.md, phase 16 gate), a ROM outside that list:
+# Blargg's halt_bug, as on the other models.
+gb_state_test(state-cgb-acid2@agb-a PHASE 16
+  SOURCE game-boy-test-roms ROM cgb-acid2/cgb-acid2.gbc
+  MODEL agb-a BOOT_ROM ${GB_BOOT_ROM_agb-a}
+  BUDGET_FRAMES 300 HEADLESS_AT 290
+  STATE_SHA256
+    02051b021fcaac1b53ab1e7b85189f0c1387212ab12dffc24f35f67b43d47bfb
+  LABELS gate model-agb-a)
+gb_state_test(state-dmg-acid2@agb-a PHASE 16
+  SOURCE game-boy-test-roms ROM dmg-acid2/dmg-acid2.gb
+  MODEL agb-a BOOT_ROM ${GB_BOOT_ROM_agb-a}
+  BUDGET_FRAMES 300 HEADLESS_AT 280
+  STATE_SHA256
+    15170e97075ff7028f899d77e2a170cb72a3664f2176d08071b02787d917cbd3
+  LABELS gate model-agb-a)
+gb_state_test(state-blargg-cgb-sound@agb-a PHASE 16
+  SOURCE game-boy-test-roms ROM blargg/cgb_sound/cgb_sound.gb
+  MODEL agb-a BOOT_ROM ${GB_BOOT_ROM_agb-a}
+  BUDGET_FRAMES 2700
+  STATE_SHA256
+    0d9998154bb2d393d2665dfbcfe654f3694fcbd17679af18056dbed02fccd045
+  LABELS gate model-agb-a)
+gb_state_test(state-blargg-interrupt-time@agb-a PHASE 16
+  SOURCE game-boy-test-roms ROM blargg/interrupt_time/interrupt_time.gb
+  MODEL agb-a
+  BUDGET_FRAMES 120 HEADLESS_AT 60
+  STATE_SHA256
+    cef23d3225fee4295a5f924863ac89c7ea4fa6e7ef277ca93b02471f34fb7ff0
+  LABELS gate model-agb-a)
+gb_state_test(state-magen-hblank-vram-dma@agb-a PHASE 16
+  SOURCE magentests ROM hblank_vram_dma.gbc
+  MODEL agb-a BOOT_ROM ${GB_BOOT_ROM_agb-a}
+  BUDGET_FRAMES 300
+  STATE_SHA256
+    45477d4659a6c821fd3eb1eaee8dae20f0633698c09d985d5d207a1dafa8c3c6
+  LABELS gate model-agb-a)
+gb_state_test(state-blargg-halt-bug@agb-a PHASE 16
+  SOURCE game-boy-test-roms ROM "blargg/halt_bug.gb"
+  MODEL agb-a BOOT_ROM ${GB_BOOT_ROM_agb-a}
+  BUDGET_FRAMES 454
+  LABELS held-out model-agb-a)
