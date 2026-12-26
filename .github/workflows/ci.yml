@@ -856,7 +856,9 @@ jobs:
     # The same slowness reaches a
     # single test: CTest's default limit of 1,500 s a test cut one on such
     # a runner (run 50684086675), so the emulated test presets give a test
-    # 3,000 s (CMakePresets.json, "emulated").
+    # 4,500 s, under the 90 minutes of the job (CMakePresets.json,
+    # "emulated"; maintainer's decision, 2026-12-26, after 3,000 s cut
+    # another with nothing hung on the nightly run 51907081926).
     timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.tier == 'nightly') && 120 || matrix.timeout_minutes || 60 }}
     defaults:
       run:
