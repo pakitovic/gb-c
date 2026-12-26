@@ -232,7 +232,8 @@ gb_status gbf_loop_load(gbf_loop *l, const uint8_t *rom, size_t rom_size,
  * emptied by the load, so no frame of the other model is gone back to;
  * a save state of another model is refused by the core
  * (gbf_loop_load_state()). Returns 0, or -1 for a model the player does
- * not offer (model.h), which changes nothing. */
+ * not offer or a core is not set up as (gbf_model_core(), model.h), which
+ * changes nothing. */
 int gbf_loop_set_model(gbf_loop *l, gb_model model);
 
 /* The model the core is set up as. */

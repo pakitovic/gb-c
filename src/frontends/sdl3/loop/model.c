@@ -13,17 +13,19 @@
 #define CGB_FLAG 0x0143u
 
 const char *const gbf_model_values[GBF_MODEL_COUNT] = {
-    "auto",  "dmg-0", "dmg-b", "dmg-c", "mgb",   "sgb",   "sgb-pal", "sgb2",
-    "cgb-0", "cgb-a", "cgb-b", "cgb-c", "cgb-d", "cgb-e", "agb-a"};
+    "auto",  "dmg-0",   "dmg-a", "dmg-b", "dmg-c", "mgb",
+    "sgb",   "sgb-pal", "sgb2",  "cgb-0", "cgb-a", "cgb-b",
+    "cgb-c", "cgb-d",   "cgb-e", "agb-0", "agb-a"};
 const char *const gbf_model_labels[GBF_MODEL_COUNT] = {
-    "Automatic",  "DMG-0",     "DMG-B", "DMG-C", "MGB",
-    "SGB (NTSC)", "SGB (PAL)", "SGB2",  "CGB-0", "CGB-A",
-    "CGB-B",      "CGB-C",     "CGB-D", "CGB-E", "AGB-A"};
+    "Automatic",  "DMG-0",     "DMG-A", "DMG-B", "DMG-C", "MGB",
+    "SGB (NTSC)", "SGB (PAL)", "SGB2",  "CGB-0", "CGB-A", "CGB-B",
+    "CGB-C",      "CGB-D",     "CGB-E", "AGB-0", "AGB-A"};
 const gb_model gbf_model_ids[GBF_MODEL_COUNT] = {
-    GBF_MODEL_AUTO, GB_MODEL_DMG_0,    GB_MODEL_DMG_B,   GB_MODEL_DMG_C,
-    GB_MODEL_MGB,   GB_MODEL_SGB_NTSC, GB_MODEL_SGB_PAL, GB_MODEL_SGB2,
-    GB_MODEL_CGB_0, GB_MODEL_CGB_A,    GB_MODEL_CGB_B,   GB_MODEL_CGB_C,
-    GB_MODEL_CGB_D, GB_MODEL_CGB_E,    GB_MODEL_AGB_A};
+    GBF_MODEL_AUTO, GB_MODEL_DMG_0, GBF_MODEL_DMG_A,   GB_MODEL_DMG_B,
+    GB_MODEL_DMG_C, GB_MODEL_MGB,   GB_MODEL_SGB_NTSC, GB_MODEL_SGB_PAL,
+    GB_MODEL_SGB2,  GB_MODEL_CGB_0, GB_MODEL_CGB_A,    GB_MODEL_CGB_B,
+    GB_MODEL_CGB_C, GB_MODEL_CGB_D, GB_MODEL_CGB_E,    GBF_MODEL_AGB_0,
+    GB_MODEL_AGB_A};
 
 /* The boot ROMs gb-c's tests fetch, with the SHA-256 their sources pin
  * (tests/roms/bootroms.cmake). */
@@ -34,6 +36,8 @@ static const struct {
     {NULL, NULL}, /* "Automatic" has none of its own */
     {"dmg0_boot.bin",
      "26e71cf01e301e5dc40e987cd2ecbf6d0276245890ac829db2a25323da86818e"},
+    {"dmg_boot.bin",
+     "cf053eccb4ccafff9e67339d4e78e98dce7d1ed59be819d2a1ba2232c6fce1c7"},
     {"dmg_boot.bin",
      "cf053eccb4ccafff9e67339d4e78e98dce7d1ed59be819d2a1ba2232c6fce1c7"},
     {"dmg_boot.bin",
@@ -58,6 +62,8 @@ static const struct {
      "b4f2e416a35eef52cba161b159c7c8523a92594facb924b3ede0d722867c50c7"},
     {"cgbE_boot.bin",
      "c56299bedd56debdbf36442238636bf5887a65c5173b33995682052353804da9"},
+    {"cgb_agb0_boot.bin",
+     "fe2d45405531756d87622abde6127c804bd675cb968081b2c052497a470ffeb2"},
     {"cgb_agb_boot.bin",
      "fe3cceb79930c4cb6c6f62f742c2562fd4c96b827584ef8ea89d49b387bd6860"},
 };
@@ -101,9 +107,16 @@ gb_model gbf_model_pick(gb_model model, gb_model for_gb, const uint8_t *rom,
                                                             : for_gb;
 }
 
+gb_model gbf_model_core(gb_model model)
+{
+    if (model == GBF_MODEL_DMG_A)
+        return GB_MODEL_DMG_B;
+    return model == GBF_MODEL_AGB_0 ? GB_MODEL_AGB_A : model;
+}
+
 int gbf_model_is_cgb(gb_model model)
 {
-    switch (model) {
+    switch (gbf_model_core(model)) {
     case GB_MODEL_CGB_0:
     case GB_MODEL_CGB_A:
     case GB_MODEL_CGB_B:

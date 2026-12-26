@@ -1062,7 +1062,7 @@ settings value is the benches' `agb-a`. It comes last, after "CGB-E".
 **A2. The boot ROM.** `cgb_agb_boot.bin`, by its SHA-256. The AGB-0's file is
 not looked for: the player pairs one file with each model, and the 2 bytes
 that differ change nothing a player sees. `gb-headless` and the benches take
-either.
+either. (A7 offers the AGB-0 after all.)
 
 **A3. "Automatic"** stays with the CGB-E (D7), and "For GB" offers neither a
 CGB nor the AGB.
@@ -1108,6 +1108,22 @@ folder:
    of the CGB-E is refused on the AGB-A, with its message.
 8. Two windows on two AGB-A: a linked game plays.
 
+**A7. The AGB-0 and the DMG-A in the menu** (maintainer's decisions,
+2026-12-26): "Model" lists the consoles there were, and which core runs each
+is the player's business. The core gains no model (Q2 stands):
+
+- "AGB-0", settings value `agb-0`, before "AGB-A": the AGB-A with
+  `cgb_agb0_boot.bin`, by its SHA-256. With a cartridge whose logo is right
+  the two run the same: `gb-headless` gives the same pictures and sound over
+  500 frames of `cgb-acid2` and of `dmg-acid2` from either boot ROM.
+- "DMG-A", settings value `dmg-a`, between "DMG-0" and "DMG-B", and in "For
+  GB" too: the DMG-B with the `dmg_boot.bin` it shares. This replaces step 7
+  of phase 12, which left it out of the menu.
+
+A save state holds the core's model, so a slot of one name loads under the
+other. A change of name at a reset loads the ROM anew, as any change of
+model does.
+
 ### Step 9 as built
 
 What A1 to A5 say, with no line of the core touched.
@@ -1131,6 +1147,12 @@ test, has one (`test_loop.c`).
 SameSuite's one. The other two are those of A5.
 
 **Differences from SameBoy.** None new.
+
+**The two names of A7.** `loop/model.c` holds them as choices of the player,
+as "Automatic" is one, and `gbf_model_core()` gives the model the loop is
+told; the loop refuses a name (`test_loop.c`). `test_model.c` holds the
+mapping and the pairs, and `frontend-boot-rom@agb-0` and `@dmg-a` the real
+files.
 
 **Budget.** The SDL3 player ends at 7,218 lines of an indicative 7,500
 (7,206 before).

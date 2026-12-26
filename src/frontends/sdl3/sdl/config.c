@@ -44,23 +44,23 @@
  *                  cap counted 2^20 bytes) is used as it is, and the
  *                  menu shows its default for it until another is chosen
  *   audio_target, audio_cap   in sample frames at 48 kHz (D19)
- *   model          auto, dmg-0, dmg-b, dmg-c, mgb, sgb, sgb-pal, sgb2,
- *                  cgb-0, cgb-a to cgb-e or agb-a: the model the core is
- *                  set up as at the next reset or ROM (../loop/model.h;
+ *   model          auto, dmg-0, dmg-a, dmg-b, dmg-c, mgb, sgb, sgb-pal,
+ *                  sgb2, cgb-0, cgb-a to cgb-e, agb-0 or agb-a: the model
+ *                  at the next reset or ROM (../loop/model.h;
  *                  docs/research/phase-12.md, D23; phase-13.md, D23;
- *                  phase-15.md, D28). auto is the CGB-E for a game with
- *                  the CGB flag and auto_gb's model for any other. The
- *                  benches' other names, dmg-a and mgl, name the DMG-B
- *                  and the MGB again, and any other text is auto, which
- *                  the menu then shows
+ *                  phase-15.md, D28; phase-16.md, the addendum of D7).
+ *                  auto is the CGB-E for a game with the CGB flag and
+ *                  auto_gb's model for any other. Any other text is auto,
+ *                  the benches' mgl among it, which the menu then shows
  *   auto_gb        the model of a game with no CGB flag when model is
- *                  auto: one of the seven that are neither a CGB nor the
+ *                  auto: one of the eight that are neither a CGB nor an
  *                  AGB, dmg-b for any other text
  *   boot_rom_dir, skip_boot_rom   the folder holding each model's boot
- *                  ROM (dmg0_boot.bin, dmg_boot.bin for the DMG-B and the
+ *                  ROM (dmg0_boot.bin, dmg_boot.bin for the DMG-A to the
  *                  DMG-C, mgb_boot.bin, cgb_boot.bin for the CGB-A to the
- *                  CGB-D, cgbE_boot.bin, cgb_agb_boot.bin), checked by its
- *                  SHA-256; 1 runs without it
+ *                  CGB-D, cgbE_boot.bin, cgb_agb0_boot.bin,
+ *                  cgb_agb_boot.bin), checked by its SHA-256; 1 runs
+ *                  without it
  *   saves_dir      where .sav files go; empty: beside the ROM (D22)
  *   recent.1 ...   the recent ROMs
  *

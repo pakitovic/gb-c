@@ -77,9 +77,13 @@ gb_headless_test(headless-blargg-oam-bug PHASE 9
 # Skipped where a boot ROM could not be fetched. Phase 13 adds the three
 # SGB models (docs/research/phase-13.md, D23) and phase 15 the six CGB
 # ones (docs/research/phase-15.md, the addendum of D16, P1), phase 16 the
-# AGB-A (docs/research/phase-16.md, the addendum of D7).
-foreach(model IN ITEMS dmg-0 dmg-b dmg-c mgb sgb sgb-pal sgb2
-                       cgb-0 cgb-a cgb-b cgb-c cgb-d cgb-e agb-a)
+# AGB-A and two names of the player's, the AGB-0, an AGB-A with another
+# boot ROM, and the DMG-A, a DMG-B (docs/research/phase-16.md, the addendum
+# of D7).
+set(GB_BOOT_ROM_agb-0 agb0-boot-rom)
+set(GB_BOOT_ROM_dmg-a ${GB_BOOT_ROM_dmg-b})
+foreach(model IN ITEMS dmg-0 dmg-a dmg-b dmg-c mgb sgb sgb-pal sgb2
+                       cgb-0 cgb-a cgb-b cgb-c cgb-d cgb-e agb-0 agb-a)
   gb_rom_source_status(${GB_BOOT_ROM_${model}} gb_fm_dir gb_fm_status)
   get_property(gb_fm_file GLOBAL PROPERTY
     GB_ROM_SOURCE_FILE_${GB_BOOT_ROM_${model}})
@@ -93,7 +97,9 @@ set_property(TEST frontend-boot-rom@sgb frontend-boot-rom@sgb-pal
 set_property(TEST frontend-boot-rom@cgb-0 frontend-boot-rom@cgb-a
   frontend-boot-rom@cgb-b frontend-boot-rom@cgb-c frontend-boot-rom@cgb-d
   frontend-boot-rom@cgb-e PROPERTY LABELS "phase15;frontend")
-set_property(TEST frontend-boot-rom@agb-a PROPERTY LABELS "phase16;frontend")
+set_property(TEST frontend-boot-rom@agb-0 frontend-boot-rom@agb-a
+  frontend-boot-rom@dmg-a
+  PROPERTY LABELS "phase16;frontend")
 
 # gb-headless --model: the frontend's loop sets the core up as each new
 # model and runs dmg-acid2 from that model's boot ROM, 334 frames of boot

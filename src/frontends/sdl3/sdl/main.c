@@ -66,7 +66,7 @@ static const char *file_name(const char *path)
     return name;
 }
 
-/* The model the options give the ROM in buffer index: the one named, or
+/* The choice the options give the ROM in buffer index: the one named, or
  * with "Automatic" the one its header asks for (../loop/model.h). */
 static gb_model picked_model(const gbs_app *app, unsigned index, size_t size)
 {
@@ -88,7 +88,7 @@ static int start_rom(gbs_app *app, unsigned index, size_t size,
     int has_boot;
 
     /* Every model of the options is one the loop takes (config.c). */
-    (void)gbf_loop_set_model(app->loop, model);
+    (void)gbf_loop_set_model(app->loop, gbf_model_core(model));
     has_boot = gbs_config_boot_rom(app, model, boot);
     if (gbf_loop_load(app->loop, app->rom[index], size, has_boot ? boot : NULL,
                       has_boot ? gbf_model_boot_size(model) : 0u)
@@ -98,6 +98,7 @@ static int start_rom(gbs_app *app, unsigned index, size_t size,
     }
     app->rom_live = index;
     app->rom_size = size;
+    app->running = model;
     app->have_rom = 1;
     /* Another ROM, or another model: its border is looked for anew when
      * it is first wanted (video.c). */
@@ -119,7 +120,7 @@ static int start_rom(gbs_app *app, unsigned index, size_t size,
  * request_boot_rom()). */
 static void reset_same_model(gbs_app *app)
 {
-    gb_model model = gbf_loop_model(app->loop);
+    gb_model model = app->running;
     int has_boot = gbs_config_boot_rom(app, model, app->boot);
 
     (void)gbf_loop_reset_boot(app->loop, has_boot ? app->boot : NULL,
@@ -148,7 +149,7 @@ void gbs_reset(gbs_app *app)
     if (!app->have_rom) {
         gbf_loop_reset(app->loop);
     } else if (picked_model(app, app->rom_live, app->rom_size)
-               == gbf_loop_model(app->loop)) {
+               == app->running) {
         reset_same_model(app);
     } else if (written != 1 && gb_battery_size(gb) != 0u) {
         reset_same_model(app);
@@ -156,7 +157,7 @@ void gbs_reset(gbs_app *app)
     } else if (start_rom(app, app->rom_live, app->rom_size, app->rom_path)
                == 0) {
         (void)snprintf(text, sizeof text, "Model: %s",
-                       gbf_model_label(gbf_loop_model(app->loop)));
+                       gbf_model_label(app->running));
         gbs_message(app, text);
     }
     gbs_link_restarted(app);

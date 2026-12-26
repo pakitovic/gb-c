@@ -188,7 +188,10 @@ typedef struct gbs_app {
     uint8_t *rom[2];
     unsigned rom_live; /* index of the running one */
     int have_rom;
-    size_t rom_size; /* of the running one */
+    size_t rom_size;  /* of the running one */
+    gb_model running; /* the choice it runs as: a DMG-A or an AGB-0 too,
+                         which the loop knows by the model the core
+                         runs (loop/model.h) */
     char rom_path[GBS_PATH];
     uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE]; /* the states' envelope */
     uint8_t boot[GB_CGB_BOOT_ROM_SIZE];

@@ -3,8 +3,9 @@
  * model.h; docs/research/phase-12.md, D23; phase-13.md, D23; phase-15.md,
  * the addendum of D16, P1 and P2; phase-16.md, the addendum of D7): the
  * settings values and their fallback, the model "Automatic" gives each
- * game, each model one the core runs, and each model's boot ROM taken only
- * by its SHA-256.
+ * game, each model one the core runs, the DMG-A and the AGB-0 as the
+ * models the core has for them, and each model's boot ROM taken only by its
+ * SHA-256.
  *
  *   test_frontend_model                      the unit tests
  *   test_frontend_model MODEL BOOT_ROM_FILE  checks that the file is the
@@ -26,12 +27,13 @@
 static void test_settings_values_name_the_models(gbt_ctx *t)
 {
     static const char *const labels[GBF_MODEL_COUNT] = {
-        "Automatic",  "DMG-0",     "DMG-B", "DMG-C", "MGB",
-        "SGB (NTSC)", "SGB (PAL)", "SGB2",  "CGB-0", "CGB-A",
-        "CGB-B",      "CGB-C",     "CGB-D", "CGB-E", "AGB-A"};
+        "Automatic",  "DMG-0",     "DMG-A", "DMG-B", "DMG-C", "MGB",
+        "SGB (NTSC)", "SGB (PAL)", "SGB2",  "CGB-0", "CGB-A", "CGB-B",
+        "CGB-C",      "CGB-D",     "CGB-E", "AGB-0", "AGB-A"};
     unsigned i;
 
     GBT_CHECK(t, gbf_model_parse("dmg-0") == GB_MODEL_DMG_0);
+    GBT_CHECK(t, gbf_model_parse("dmg-a") == GBF_MODEL_DMG_A);
     GBT_CHECK(t, gbf_model_parse("dmg-b") == GB_MODEL_DMG_B);
     GBT_CHECK(t, gbf_model_parse("dmg-c") == GB_MODEL_DMG_C);
     GBT_CHECK(t, gbf_model_parse("mgb") == GB_MODEL_MGB);
@@ -44,8 +46,9 @@ static void test_settings_values_name_the_models(gbt_ctx *t)
     GBT_CHECK(t, gbf_model_parse("cgb-c") == GB_MODEL_CGB_C);
     GBT_CHECK(t, gbf_model_parse("cgb-d") == GB_MODEL_CGB_D);
     GBT_CHECK(t, gbf_model_parse("cgb-e") == GB_MODEL_CGB_E);
+    GBT_CHECK(t, gbf_model_parse("agb-0") == GBF_MODEL_AGB_0);
     GBT_CHECK(t, gbf_model_parse("agb-a") == GB_MODEL_AGB_A);
-    GBT_CHECK(t, GBF_MODEL_COUNT == 15u);
+    GBT_CHECK(t, GBF_MODEL_COUNT == 17u);
     GBT_CHECK(t, gbf_model_parse("auto") == GBF_MODEL_AUTO);
     GBT_CHECK(t, gbf_model_parse(NULL) == GBF_MODEL_AUTO);
     GBT_CHECK(t, gbf_model_parse("") == GBF_MODEL_AUTO);
@@ -66,14 +69,14 @@ static void test_settings_values_name_the_models(gbt_ctx *t)
     GBT_CHECK(t, gbf_model_label((gb_model)99) == NULL);
 }
 
-/* "For GB" offers the seven models that are neither a CGB nor the AGB, in
+/* "For GB" offers the eight models that are neither a CGB nor the AGB, in
  * the menu's order; the DMG-B for any other text, a CGB's, the AGB's and
  * "auto" among them. */
 static void test_for_gb_is_no_cgb(gbt_ctx *t)
 {
     unsigned i, cgb = 0;
 
-    GBT_CHECK(t, GBF_MODEL_GB_COUNT == 7u);
+    GBT_CHECK(t, GBF_MODEL_GB_COUNT == 8u);
     for (i = 0; i < GBF_MODEL_COUNT; i++) {
         unsigned gb = i >= GBF_MODEL_GB_FIRST
                       && i < GBF_MODEL_GB_FIRST + GBF_MODEL_GB_COUNT;
@@ -83,7 +86,7 @@ static void test_for_gb_is_no_cgb(gbt_ctx *t)
         GBT_CHECK(t, !(gb && gbf_model_is_cgb(gbf_model_ids[i])));
         cgb += gbf_model_is_cgb(gbf_model_ids[i]) != 0;
     }
-    GBT_CHECK(t, cgb == 7u); /* the AGB among them */
+    GBT_CHECK(t, cgb == 8u); /* the two AGBs among them */
     GBT_CHECK(t, !gbf_model_is_cgb(GBF_MODEL_AUTO));
     GBT_CHECK(t, gbf_model_parse_gb(NULL) == GB_MODEL_DMG_B);
     GBT_CHECK(t, gbf_model_parse_gb("dmg") == GB_MODEL_DMG_B);
@@ -128,8 +131,9 @@ static void test_automatic_reads_the_cgb_flag(gbt_ctx *t)
                      == GB_MODEL_CGB_E);
 }
 
-/* Every model offered is one gb_init() takes, so the loop's change of
- * model cannot fail half way (loop.c, gbf_loop_load()). */
+/* Every model offered is one gb_init() takes, as gbf_model_core() names
+ * it, so the loop's change of model cannot fail half way (loop.c,
+ * gbf_loop_load()). */
 static void test_the_core_runs_every_model_offered(gbt_ctx *t)
 {
     void *memory = malloc(gb_core_size());
@@ -140,27 +144,49 @@ static void test_the_core_runs_every_model_offered(gbt_ctx *t)
     for (i = 1; i < GBF_MODEL_COUNT; i++) {
         gb_core_t *gb = NULL;
 
-        GBT_CHECK(t, gb_init(memory, gb_core_size(), gbf_model_ids[i], &gb)
+        GBT_CHECK(t, gb_init(memory, gb_core_size(),
+                             gbf_model_core(gbf_model_ids[i]), &gb)
                          == GB_OK);
     }
     free(memory);
 }
 
-/* One boot ROM file per model, the DMG-B and the DMG-C sharing theirs
+/* The DMG-A and the AGB-0 are names of the player's: the core runs a
+ * DMG-B, with the same boot ROM (gb.h), and an AGB-A, with another
+ * (phase-16.md, Q2). Every other choice is the core's own model. */
+static void test_two_names_run_as_another_model(gbt_ctx *t)
+{
+    unsigned i;
+
+    GBT_CHECK(t, gbf_model_core(GBF_MODEL_DMG_A) == GB_MODEL_DMG_B);
+    GBT_CHECK(t, gbf_model_core(GBF_MODEL_AGB_0) == GB_MODEL_AGB_A);
+    for (i = 0; i < GBF_MODEL_COUNT; i++) {
+        gb_model m = gbf_model_ids[i];
+
+        if (m != GBF_MODEL_DMG_A && m != GBF_MODEL_AGB_0)
+            GBT_CHECK(t, gbf_model_core(m) == m);
+    }
+}
+
+/* One boot ROM file per model, the DMG-A, B and C sharing theirs
  * (phase-12.md, M2) and the SGB on an NTSC and on a PAL Super NES theirs
  * (phase-13.md, M2), the CGB-A, B, C and D cgb_boot.bin, and the CGB-0 and
- * the CGB-E one each (phase-15.md, "Evidence"), and the AGB-A its own
- * (phase-16.md, M1); bytes that are not it are
- * refused, whatever their size, and so is a model not offered. */
+ * the CGB-E one each (phase-15.md, "Evidence"), and so the AGB-0 and the
+ * AGB-A (phase-16.md, M1); bytes that are not it are refused, whatever their
+ * size, and so is a model not offered. */
 static void test_boot_roms_are_paired_by_model(gbt_ctx *t)
 {
     static const struct {
         gb_model model;
         const char *file;
     } cgb[] = {
-        {GB_MODEL_CGB_0, "cgb0_boot.bin"},    {GB_MODEL_CGB_A, "cgb_boot.bin"},
-        {GB_MODEL_CGB_B, "cgb_boot.bin"},     {GB_MODEL_CGB_C, "cgb_boot.bin"},
-        {GB_MODEL_CGB_D, "cgb_boot.bin"},     {GB_MODEL_CGB_E, "cgbE_boot.bin"},
+        {GB_MODEL_CGB_0, "cgb0_boot.bin"},
+        {GB_MODEL_CGB_A, "cgb_boot.bin"},
+        {GB_MODEL_CGB_B, "cgb_boot.bin"},
+        {GB_MODEL_CGB_C, "cgb_boot.bin"},
+        {GB_MODEL_CGB_D, "cgb_boot.bin"},
+        {GB_MODEL_CGB_E, "cgbE_boot.bin"},
+        {GBF_MODEL_AGB_0, "cgb_agb0_boot.bin"},
         {GB_MODEL_AGB_A, "cgb_agb_boot.bin"},
     };
     static uint8_t boot[GB_CGB_BOOT_ROM_SIZE + 1u];
@@ -170,6 +196,8 @@ static void test_boot_roms_are_paired_by_model(gbt_ctx *t)
         GBT_CHECK(t,
                   strcmp(gbf_model_boot_file(cgb[i].model), cgb[i].file) == 0);
     GBT_CHECK(t, strcmp(gbf_model_boot_file(GB_MODEL_DMG_0), "dmg0_boot.bin")
+                     == 0);
+    GBT_CHECK(t, strcmp(gbf_model_boot_file(GBF_MODEL_DMG_A), "dmg_boot.bin")
                      == 0);
     GBT_CHECK(t,
               strcmp(gbf_model_boot_file(GB_MODEL_DMG_B), "dmg_boot.bin") == 0);
@@ -253,6 +281,7 @@ int main(int argc, char **argv)
         {"Automatic reads the CGB flag", test_automatic_reads_the_cgb_flag},
         {"the core runs every model offered",
          test_the_core_runs_every_model_offered},
+        {"two names run as another model", test_two_names_run_as_another_model},
         {"boot ROMs are paired by model", test_boot_roms_are_paired_by_model},
     };
 
