@@ -123,7 +123,8 @@ Clang loses about as much and recovers most of it. Link-time optimisation
 changes no source and gets most of the loss back, so the cost is mostly in calls
 between files that the compiler cannot inline. The model predicates of
 `model.c` (`gb_is_cgb()` alone is 3.3–3.6% of the profile) are the first
-suspects (inferred: no change has been tried).
+suspects. Step 1 tried them: in the cloud they were between a fifth and a
+quarter of the loss ("Step 1 as built").
 
 On the maintainer's machine, `sample` puts the predicates (`gb_is_cgb()`,
 `gb_is_cgb_d_up()` and `gb_is_agb()`) at 7.6% of one core's time on Dr.
@@ -518,6 +519,52 @@ Each goes to the maintainer on its own, with the recommendation first.
 | Yoshi's Cookie (USA, Europe) | Held-out | `fb29a19cae1b04bf0f3e20e9f9853d62a5b3bf536c8aece32943442d5bb0a049` |
 | Super R.C. Pro-Am (USA, Europe) | Held-out | `e1517cc2d44bbcde58ea547cc4a777b475b1ddd0770fe231e2c3c5331cf0d19e` |
 | Jantaku Boy (Japan) | Studied apart | `f27499879d49f68cdb4abe74bd992355b87523b89cb33d113d336c4d4996a9d6` |
+
+## Step 1 as built
+
+One DMG core's speed, recovered with no change of behaviour, of state or of
+compiler flags (`-flto` stays a measurement, M2). Phase 15 had added
+questions that the hot paths ask on every dot or M-cycle, most of them a
+call to another file. One change a commit:
+
+1. **The model predicates are inline** in `model_family.h`, which `core.h`
+   includes after `struct gb_core`; `model.c` is gone, and its row counts
+   the header alone.
+2. **The timer** asks for bit 2 of the counter, the CGB's fast serial
+   clock, only in CGB mode: on every model it was a call to `serial.c`
+   every other M-cycle. It calls the APU's put-off envelope step only with
+   one pending.
+3. **The bus** makes the first test of the OAM DMA, the joypad and the
+   APU's address itself, and a sync with nothing owed returns at once.
+4. **A batched line** reads each tile's row once, not once a pixel, and
+   `gb_ppu_advance()` no longer asks on every stretch what only a CGB or
+   double speed needs.
+
+Millions of instructions for 60 frames in the cloud (callgrind, `-O3`), each
+row with the changes above it:
+
+| | dmg-acid2, GCC | cpu_instrs, GCC | dmg-acid2, Clang | cpu_instrs, Clang |
+|---|---|---|---|---|
+| End of phase 14 (`25fffe1`) | 659 | 490 | 638 | 461 |
+| Before (`55a3165`) | 931 | 719 | 924 | 722 |
+| 1. Predicates | 872 | 671 | 867 | 663 |
+| 2. Timer | 849 | 648 | 845 | 640 |
+| 3. Bus | 774 | 574 | 785 | 586 |
+| 4. PPU | 748 | 534 | 746 | 522 |
+
+The speed of one core, a frame a call, times real time (the best of three
+runs, the range of two series):
+
+| | dmg-acid2, GCC | cpu_instrs, GCC | dmg-acid2, Clang | cpu_instrs, Clang |
+|---|---|---|---|---|
+| End of phase 14 | 23.6–24.9 | 34.5–35.3 | 21.9–23.1 | 31.5–33.3 |
+| Before | 17.4–17.5 | 23.2–23.4 | 15.2 | 20.7–21.5 |
+| After | 22.5–24.2 | 32.7–34.1 | 20.6–21.4 | 29.2–30.5 |
+
+What the profile still shows over phase 14 is time counted in ticks of 8
+MiHz and the CGB's questions about each access and each stretch.
+
+The gate's figure is the maintainer's machine's, still to be measured.
 
 ## Decision log
 
