@@ -30,8 +30,9 @@ What the core covers today:
   WRAM banks, palettes and tile attributes, the VRAM DMA, the fast serial
   clock and the differences of its APU.
 - **Game Boy Advance:** the AGB-A in GB/CGB mode, with its boot ROM or the
-  AGB-0's: the CGB-E but for its digital sound mix, its wave RAM, its colours
-  and the few timings a GBA's dumps show.
+  AGB-0's: the CGB-E but for its digital sound mix, its wave RAM, its colours,
+  its missing infrared port and a few timings, from SameBoy or from a GBA's
+  dumps.
 - **CPU:** the SM83, every M-cycle observable on the bus, interrupts, `HALT`
   with its bug, and `STOP` with the joypad wake-up.
 - **Timer and interrupts:** modelled on the edges of the 16-bit internal
