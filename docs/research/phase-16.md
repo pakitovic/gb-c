@@ -1177,9 +1177,12 @@ as "Automatic" is one, and `gbf_model_core()` gives the model the loop is
 told; the loop refuses a name (`test_loop.c`). `test_model.c` holds the
 mapping and the pairs, and `frontend-boot-rom@agb-0` and `@dmg-a` the real
 files.
+`gbf_model_pick()` holds the header's rules of A8. Each of 12 mutations of
+the three (the flags, the bounds, the mapping, the file and its SHA-256, the
+loop's refusal) turns a test red.
 
-**Budget.** The SDL3 player ends at 7,218 lines of an indicative 7,500
-(7,206 before).
+**Budget.** The SDL3 player ends at 7,225 lines of an indicative 7,500
+(7,206 before; A7 and A8 included).
 
 **On the maintainer's machine:** every line of A6's checklist passed on
 2026-12-26, the cable with the versus mode of Super Mario Bros. Deluxe on
