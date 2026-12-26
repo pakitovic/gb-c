@@ -999,7 +999,7 @@ jobs:
       # The jobs of a compiler share one cache, saved by the first to
       # finish, so they must all build the same types: a job that builds
       # only one names a cache of its own (matrix.sdl3_cache; release on
-      # Linux, debug on macOS), or it would save one without the other
+      # Linux, debug on macOS and for MSVC's asan), or it would save one without the other
       # build, which the other jobs would hit and then build SDL on every
       # run, on Linux without its packages.
       - name: Cache the SDL3 builds

@@ -147,10 +147,17 @@ expect "no native full job tests the sanitizers and the plain presets at once" \
     'all(.[] | select((.tiers | index("full")) and (.cross | not));
          (.presets | split(" ")) as $p
          | all($p[]; startswith("asan") | not) or ($p | length) == 1)'
-expect "the full MSVC jobs run each preset once, ASan with them" \
+expect "the full MSVC jobs test each preset once, ASan with them" \
     '[.[] | select((.tiers | index("full")) and .cc == "cl")
-      | .presets | split(" ")[]]
+      | (.presets | split(" ")) - ((.build_only // "") | split(" ")) | .[]]
      | sort == ["asan", "dev", "dev-c11", "release"]'
+# The first job to finish saves the cache; one without a build the others
+# need would be hit, never saved again, and SDL built on every run.
+expect "jobs that share an SDL cache build the same types" \
+    '[.[] | select(.sdl3)] | group_by([.os, .cc, .shell, .sdl3_cache])
+     | all(.[]; map(.presets | split(" ")
+                    | map(startswith("release")) | unique)
+                | unique | length == 1)'
 # The nightly run compares with SameBoy in every preset, which ran a job of
 # three presets past its 90 minutes (ci.yml, header).
 expect "a native Linux job of the full tier tests one preset" \

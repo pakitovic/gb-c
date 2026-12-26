@@ -661,6 +661,7 @@
   {
     "name": "Windows x64 MSVC, AddressSanitizer",
     "sdl3": true,
+    "sdl3_cache": "debug",
     "os": "windows-2025",
     "cc": "cl",
     "presets": "asan",
