@@ -413,8 +413,8 @@ Copy this block for each new hack, newest last.
   on SameBoy, so the hack gains none of docboy's ROMs and the two
   emulators disagree on what those ROMs read.
 - **Guard test:** `sameboy_audio_apu-noise-ds@cgb-e` and
-  `sameboy_audio_apu-noise-rt@cgb-e`, the same two `@cgb-c`, the 28
-  docboy ROMs, and
+  `sameboy_audio_apu-noise-rt@cgb-e`, the same two `@cgb-c` and, held to
+  a later difference, `@agb-a`, the 28 docboy ROMs, and
   `test_cgb_apu_ds`'s `noise_start_alignment`.
 - **Switch:** behind `GB_HACKS`. Without it the two comparisons are
   registered with the first difference measured without hacks, and

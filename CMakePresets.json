@@ -267,9 +267,9 @@
       "name": "emulated",
       "hidden": true,
       "inherits": "base",
-      "description": "Under QEMU a test runs several times slower than on the host, and a slow runner adds up to 1.84 times more (run 50665435377), so CTest's default limit of 1,500 s a test (DART_TESTING_TIMEOUT) cut state-blargg-cpu-instrs, 1,059 s on an ordinary ARM runner, with nothing hung (run 50684086675). The limit stays a guard against a hang, at twice the default.",
+      "description": "Under QEMU a test runs several times slower than on the host, and a slow runner adds up to 1.84 times more (run 50665435377), so CTest's default limit of 1,500 s a test (DART_TESTING_TIMEOUT) cut state-blargg-cpu-instrs, 1,059 s on an ordinary ARM runner, with nothing hung (run 50684086675). At twice the default it cut headless-blargg-cgb-sound@cgb-e, 1,204 s on an ordinary ARM runner, on one where every other test of the job took 2.6 times as long and passed (run 51907081926), so it is three times the default: that test fits on a runner 3.5 times slower, the slowest seen. It stays a guard against a hang.",
       "execution": {
-        "timeout": 3000
+        "timeout": 4500
       }
     },
     {
