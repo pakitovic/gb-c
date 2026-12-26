@@ -23,7 +23,8 @@
 # handoff to where each ROM ends, or for 8,000,000 instructions, so that
 # their EXPECT fail stays SameBoy's failure. Not the five of the SP's TAC
 # glitch: SameBoy has none and gb-c has the GBA's since step 7, so they are
-# held to their bytes in gbc-hw-tests.cmake.
+# held to their bytes in gbc-hw-tests.cmake. Step 10 adds
+# joy_interrupt_manual_delay, with the button its ROM waits for.
 #
 # Step 4, the APU (M3): ROMs that read wave RAM while CH3 plays, which an
 # AGB answers with $FF. Blargg's two and SameSuite's three are written for
@@ -128,6 +129,12 @@ foreach(case
     --rom "${gb_sc_gbc_hw_dir}/${dir}/${rom}.gbc"
     --max-instructions 8000000 ${gb_sc_agb_args})
 endforeach()
+
+gb_sc_agb_test(sameboy_compare_gbc-hw-joy-interrupt-manual-delay
+  "^no divergence in 3000000 instructions"
+  sameboy-compare compare
+  --rom "${gb_sc_gbc_hw_dir}/interrupts/joy_interrupt_manual_delay/joy_interrupt_manual_delay.gbc"
+  --max-instructions 3000000 --input 1500000:a:press ${gb_sc_agb_args})
 
 foreach(rom "09-wave read while on" "12-wave")
   string(REGEX MATCH "^[0-9]+" number "${rom}")

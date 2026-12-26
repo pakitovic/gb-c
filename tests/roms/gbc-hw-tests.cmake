@@ -15,15 +15,16 @@
 # and the DMG's dumps are not used in this phase (D6).
 #
 # From the post-boot state. 400 frames: every ROM below but the held-out
-# ones, which have not run, has its RAM as it will stay by frame 200, but
-# for tac_set_everything and sc_change_freq_gbc, by 400; and the AGB's boot
-# ROM, with 300 frames more, changes no result (measured, step 3).
+# ones has its RAM as it will stay by frame 200, but for tac_set_everything
+# and sc_change_freq_gbc, by 400; and the AGB's boot ROM, with 300 frames
+# more, changes no result (measured, step 3). Thirteen need more, below.
 #
 # Held-out (docs/ROADMAP.md, phase 16 gate): the SP's dumps of interrupts/,
-# lcd/mode2/, lcd/mode3/ and lcd/lcd_frame_timings/ly_equals_lyc/, 60 rows,
+# lcd/mode2/, lcd/mode3/ and lcd/lcd_frame_timings/ly_equals_lyc/, 46 rows,
 # disabled until the phase closes. The three ROMs of those directories with
-# a GBA dump are gate tests. Some of the held-out ROMs may need what the
-# options below give others: a press, or BATTERY_BYTES.
+# a GBA dump are gate tests. So are 14 rows since the held-out run of the
+# closing (phase-16.md, "Step 10: the held-out run"): 13 had not ended by
+# frame 400, and joy_interrupt_manual_delay waits for a button.
 #
 # Pending (pending.cmake): the LCD's turning off (step 8).
 #
@@ -49,6 +50,13 @@
 #   - mode1_disablestat_end: the end of mode 1's STAT source (M9); step 8
 #     reads it again.
 #   - sc_change_freq_gbc and sio_irq_delay: the serial port (M10, out).
+#   - joy_interrupt_manual_delay: with a button held, writing P1 raises the
+#     joypad interrupt, which every console dumped (GB, GBP, GBC and SP)
+#     takes one or two instructions later than gb-c and SameBoy, so A is
+#     $30 there and $00 here, on the DMG-B, the MGB and the CGBs too. It is
+#     an open fault of the joypad interrupt, not of the AGB. SameBoy leaves
+#     the DMG's circuit that filters the lines as a TODO
+#     (Core/joypad.c:135).
 
 # <directory>, <ROM> <SHA-256>, <dump> <SHA-256>.
 set(gb_gbc_hw_rows
@@ -839,12 +847,16 @@ set(gb_gbc_hw_rows
 #     choice of the run and not a measurement; the other 13 bytes are.
 #   - speed_change_cancel, the dump taken with the button held: from the
 #     start, so that it is down when STOP runs.
+#   - joy_interrupt_manual_delay: any time; the ROM raises the interrupt
+#     itself, in a write to P1 with the button held.
 set(gb_gbc_hw_cpu_corrupted_stop
   INPUTS 8000000:a:press 8100000:a:release)
 set(gb_gbc_hw_dma_dma_halt_stop_speedchange
   INPUTS 8000000:a:press 8100000:a:release)
 set(gb_gbc_hw_dma_hdma_halt
   INPUTS 4018400:a:press 4118400:a:release)
+set(gb_gbc_hw_interrupts_joy_interrupt_manual_delay
+  INPUTS 8000000:a:press 8100000:a:release)
 # Three dumps are of the whole 128 KiB chip, where the ROM writes only its
 # first bytes and the rest is what the chip held: the bytes the ROM's
 # source writes.
@@ -852,11 +864,34 @@ list(APPEND gb_gbc_hw_cpu_corrupted_stop BATTERY_BYTES 5)
 set(gb_gbc_hw_serial_sc_change_freq_gbc BATTERY_BYTES 4100)
 set(gb_gbc_hw_timers_timer_reset_2 BATTERY_BYTES 644)
 
+# The ROMs that take longer than 400 frames, with what they are given: they
+# end by frame 523, 1,037 and 1,295 (measured within 4 frames).
+set(gb_gbc_hw_600
+  lcd/mode2/mode2_oam_timing_spr_dis_dmg_mode
+  lcd/mode2/mode2_oam_timing_spr_en_dmg_mode
+  lcd/mode2/mode2_stat_timing_spr_dis_dmg_mode
+  lcd/mode2/mode2_stat_timing_spr_dis_dmg_mode_8x16
+  lcd/mode2/mode2_stat_timing_spr_en_dmg_mode
+  lcd/mode2/mode2_stat_timing_spr_en_dmg_mode_8x16)
+set(gb_gbc_hw_1100
+  lcd/mode2/mode2_oam_timing_spr_dis_gbc_mode
+  lcd/mode2/mode2_oam_timing_spr_en_gbc_mode
+  lcd/mode2/mode2_stat_timing_spr_dis_gbc_mode
+  lcd/mode2/mode2_stat_timing_spr_dis_gbc_mode_8x16
+  lcd/mode2/mode2_stat_timing_spr_en_gbc_mode
+  lcd/mode2/mode2_stat_timing_spr_en_gbc_mode_8x16)
+set(gb_gbc_hw_1400
+  lcd/mode3/mode3_stat_timing_spr_en_gbc_mode_8x16)
+# The held-out rows that a change of these tests made gate ones.
+set(gb_gbc_hw_was_held_out ${gb_gbc_hw_600} ${gb_gbc_hw_1100}
+  ${gb_gbc_hw_1400} interrupts/joy_interrupt_manual_delay)
+
 set(gb_gbc_hw_known_fail
   cpu/speed_change_timing_fine
   dma/dma_valid_sources_dmg_mode
   dma/dma_valid_sources_gbc_mode
   dma/hdma_valid_sources
+  interrupts/joy_interrupt_manual_delay
   lcd/lcd_frame_timings/mode1/mode1_disablestat_end_dmg_mode
   lcd/lcd_frame_timings/mode1/mode1_disablestat_end_gbc_mode
   serial/sc_change_freq_gbc
@@ -905,13 +940,20 @@ while(rows)
   endif()
   set(role gate)
   if(NOT dump STREQUAL "real_gba.sav" AND dir MATCHES
-     "^(interrupts|lcd/mode2|lcd/mode3|lcd/lcd_frame_timings/ly_equals_lyc)/")
+     "^(interrupts|lcd/mode2|lcd/mode3|lcd/lcd_frame_timings/ly_equals_lyc)/"
+     AND NOT dir IN_LIST gb_gbc_hw_was_held_out)
     set(role held-out)
   endif()
+  set(frames 400)
+  foreach(more 600 1100 1400)
+    if(dir IN_LIST gb_gbc_hw_${more})
+      set(frames ${more})
+    endif()
+  endforeach()
   gb_rom_test(gbc-hw-${name} PHASE 16
     SOURCE gbc-hw-tests MODEL agb-a
     ROM ${dir}/${rom}
-    DETECTOR battery-ram STOP frame BUDGET_FRAMES 400
+    DETECTOR battery-ram STOP frame BUDGET_FRAMES ${frames}
     BATTERY ${dir}/${dump}
     ${options}
     LABELS ${role} model-agb-a)
@@ -925,6 +967,9 @@ set_tests_properties(gbc-hw-dma-dma-valid-sources-dmg-mode-gba
 set_tests_properties(gbc-hw-dma-hdma-valid-sources-gba
   PROPERTIES PASS_REGULAR_EXPRESSION
   "battery: 64 of 148 bytes differ, first at .00050: .3E, expected .06")
+set_tests_properties(gbc-hw-interrupts-joy-interrupt-manual-delay-gba-sp
+  PROPERTIES PASS_REGULAR_EXPRESSION
+  "battery: 1 of 5 bytes differ, first at .00000: .00, expected .30")
 set_tests_properties(gbc-hw-cpu-speed-change-timing-fine-gba-sp
   PROPERTIES PASS_REGULAR_EXPRESSION
   "battery: 2 of 8 bytes differ, first at .00001: .F5, expected .F6")
