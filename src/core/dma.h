@@ -35,6 +35,7 @@ typedef struct gb_hdma {
     uint8_t stall;
 } gb_hdma;
 
+#define GB_DMA_IDLE 0xA1u /* dest with none (SameBoy gb.c:1745) */
 typedef struct gb_dma {
     uint8_t reg; /* what DMA ($FF46) reads: the last value written */
     /* SameBoy's dma_current_dest (Core/memory.c:1879-1917): $FF for the
