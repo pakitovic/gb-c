@@ -27,7 +27,8 @@ those, not checked).
    speed of the whole four-player session, which needs 1×. On the
    maintainer's machine it is 4.3× to 5.7× (M1, Q1).
 2. **One core did get slower since phase 14**, by about a quarter in the
-   cloud and a fifth on the maintainer's machine. The likely cause is cheap to undo (M2, Q1).
+   cloud and a fifth on the maintainer's machine. The
+   likely cause is cheap to undo (M2, Q1).
 3. **There is hardware evidence nobody seems to have used.** The author of
    Pan Docs' chapter published four logic-analyser captures of a real
    adapter. Decoded here, their 339,000 bytes give one timing rule for both
@@ -124,7 +125,7 @@ between files that the compiler cannot inline. The model predicates of
 `model.c` (`gb_is_cgb()` alone is 3.3–3.6% of the profile) are the first
 suspects (inferred: no change has been tried).
 
-On that machine, `sample` puts the predicates (`gb_is_cgb()`,
+On the maintainer's machine, `sample` puts the predicates (`gb_is_cgb()`,
 `gb_is_cgb_d_up()` and `gb_is_agb()`) at 7.6% of one core's time on Dr.
 Mario, called from another file. That is a large part of the loss but not
 all of it, so step 1 measures each change and does not stop at them.
