@@ -5,8 +5,8 @@ It is written before any phase 17 code and reviewed by the maintainer
 first. It describes the adapter's protocol and timing, how other emulators
 model it, what four cores cost, and the steps, gate and questions proposed.
 
-**Status: draft for review.** Q1 and Q2 are decided; D1 to D9 are
-otherwise proposals and Q3 to Q7 are open. The decision log says what is decided.
+**Status: draft for review.** Q1 to Q3 are decided; D1 to D9 are
+otherwise proposals and Q4 to Q7 are open. The decision log says what is decided.
 
 Metaphor: the Game Link is two people talking on a telephone. The adapter
 is a postman with four letterboxes and a watch of his own. He walks his
@@ -474,7 +474,7 @@ Each goes to the maintainer on its own, with the recommendation first.
 - **Q2. Timing.** Follow the captures where Pan Docs differs (D4)?
   **Decided: yes.**
 - **Q3. Session.** Run to the next pulse (D3), or phase 14's instruction in
-  turn? *Recommended: to the next pulse.*
+  turn? **Decided: to the next pulse.**
 - **Q4. Place and budget.** A library of its own with a strict row of 450
   lines (D2)? *Recommended: yes.*
 - **Q5. The unmeasured cases** as D5 has them, models as D6?
@@ -493,3 +493,4 @@ Each goes to the maintainer on its own, with the recommendation first.
 | 2026-12-26 | The maintainer approves the thread for this dossier, with no code before its review |
 | 2026-12-26 | Q1: M1's reading stands, and the notes and the roadmap are corrected; recovering what M2 shows is step 1, a change of its own with no change of behaviour |
 | 2026-12-26 | Q2: the timing is the captures' where Pan Docs differs (D4) |
+| 2026-12-26 | Q3: each console runs to the adapter's next pulse (D3) |
