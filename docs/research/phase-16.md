@@ -1144,6 +1144,11 @@ that run on the CGB-E. An `auto_gb` left in a settings file does nothing. A
 slot saved on the DMG-B is refused on the SGB2, as between any two models;
 the `.sav` is shared.
 
+The header read is the first one in the file. An MMM01 multicart whose file
+keeps its menu in the last 32 KiB (`src/core/cart/board.c`) starts from that
+menu, so there the first game's header picks the console, not the menu's:
+"Model" names another when that is wrong.
+
 *Differences from SameBoy's player, of kind (a):* it asks for `$0146` alone,
 and sends a game licensed by Nintendo to the CGB for the boot ROM's palettes
 (`SDL/main.c:1109-1122`).

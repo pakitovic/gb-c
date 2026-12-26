@@ -179,8 +179,8 @@ colour corrections for the pictures of a Game Boy Color, a Game Boy
 Advance, a Super Game Boy and a borrowed border, and can hide each picture layer and mute each
 audio channel for debugging. The model is picked from its menu, each
 paired with its boot ROM by SHA-256, or left on "Automatic", which
-starts a game with the CGB flag on a CGB-E and any other on the model
-chosen for them; on a Super Game Boy it shows the border, and it can
+starts a game with the CGB flag on a CGB-E, one with a Super Game Boy's
+functions on an SGB2 and any other on a DMG-B; on a Super Game Boy it shows the border, and it can
 borrow an SGB game's border for the other models, as SameBoy does. With
 `--link`, a second console runs in a window of its own, joined by a
 cable. The `.sav` is written on its own as the game changes it. Its

@@ -748,8 +748,9 @@ The model in the frontend (D23).
   SHA-256, the ones `tests/roms/bootroms.cmake` pins. The DMG-B and the
   DMG-C share `dmg_boot.bin` (M2). The DMG-A and the Game Boy Light are
   names, not models (D7, D15), so the player does not list them, and
-  the settings file does not take `dmg-a` or `mgl`: any text but the four
-  values is the DMG-B, as every option of the file falls back, and the
+  the settings file does not take `dmg-a` or `mgl` (the DMG-A is listed
+  since 2026-12-26: `phase-16.md`, the addendum of D7, A7): any text but the
+  four values is the DMG-B, as every option of the file falls back, and the
   menu shows what runs.
 - **The settings file** gains `model`, `dmg-b` when missing or unknown,
   and the menu's Emulation page a "Model" line that cycles through the
