@@ -383,7 +383,8 @@ static bench *noise_at(gb_model model, uint8_t old, uint16_t counter,
  * countdown reloaded with nothing added 2 cycles off a multiple of 4
  * (2202-2204). The maps of one CGB-E's results (H3) and of one CGB-D's
  * (H8) are not its own, and SameBoy's borrowed ones stay out (phase-16.md,
- * Q4): a low pulse with the new bit 7 set steps the LFSR and no more. */
+ * Q4): a low pulse with the new bit 7 set steps the LFSR and no more. The
+ * selections it passes on the way are its own (test_nr43_passes). */
 static void test_nr43(gbt_ctx *t)
 {
     static const struct {
@@ -420,6 +421,49 @@ static void test_nr43(gbt_ctx *t)
         wr(b, NR43, 0x80u);
         GBT_CHECK(t, b->gb->apu.noise.lfsr == cases[i].low);
         bench_free(b);
+    }
+}
+
+/* With bit 7 of the new value clear, an AGB's select reaches it bit by
+ * bit: bit 5 of NR43 first, then bit 4, then the rest (SameBoy,
+ * 1495-1527). A counter bit that rises anywhere on the way steps the LFSR,
+ * once however often it does. A CGB-E sees one selection on the way, the
+ * old one with the new bit 7. With the new bit 7 set the AGB keeps the
+ * CGB's (phase-16.md, Q4). */
+static void test_nr43_passes(gbt_ctx *t)
+{
+    static const struct {
+        uint8_t old, value;
+        uint16_t counter, agb, cgb;
+    } cases[] = {
+        {0x00u, 0x30u, 0x0004u, 0x4000u, 0u},      /* 0, 2, 3, 3 */
+        {0x00u, 0x50u, 0x0002u, 0x4000u, 0u},      /* 0, 0, 1, 5 */
+        {0x55u, 0x33u, 0x0080u, 0x4000u, 0u},      /* 5, 7, 7, 3 */
+        {0x00u, 0x70u, 0x0009u, 0x4000u, 0u},      /* high, low, high, low */
+        {0x00u, 0x70u, 0x0081u, 0x4000u, 0u},      /* high, low, low, high */
+        {0x00u, 0x70u, 0x0084u, 0x4000u, 0x4000u}, /* rises twice */
+        {0x00u, 0x70u, 0x0005u, 0u, 0u},           /* only falls */
+        {0x00u, 0x30u, 0x0002u, 0u, 0u},           /* 1 is not passed */
+        {0x00u, 0x70u, 0x0072u, 0u, 0u},           /* nor 1, 4, 5 and 6 */
+        {0x10u, 0x20u, 0x0008u, 0x4000u, 0u},      /* 1, 3, 2, 2 */
+        {0x80u, 0x30u, 0x0400u, 0x4000u, 0u},      /* 8, 10, 11, 3 */
+        {0x80u, 0x30u, 0x0800u, 0x4000u, 0u},
+        {0x00u, 0xB0u, 0x0004u, 0u, 0u}, /* bit 7 set: 0, 8, 11 */
+    };
+    unsigned i;
+
+    for (i = 0; i < GBT_COUNT(cases); i++) {
+        bench *a =
+            noise_at(GB_MODEL_AGB_A, cases[i].old, cases[i].counter, 0u, 0u);
+        bench *c =
+            noise_at(GB_MODEL_CGB_E, cases[i].old, cases[i].counter, 0u, 0u);
+
+        wr(a, NR43, cases[i].value);
+        wr(c, NR43, cases[i].value);
+        GBT_CHECK(t, a->gb->apu.noise.lfsr == cases[i].agb);
+        GBT_CHECK(t, c->gb->apu.noise.lfsr == cases[i].cgb);
+        bench_free(a);
+        bench_free(c);
     }
 }
 
@@ -568,6 +612,7 @@ int main(void)
         {"step_back_on_an_odd_count", test_step_back_on_an_odd_count},
         {"pulse_as_the_cgb_e", test_pulse_as_the_cgb_e},
         {"nr43", test_nr43},
+        {"nr43_passes", test_nr43_passes},
         {"mixer_bias", test_mixer_bias},
         {"mixer_values_are_nibbles", test_mixer_values_are_nibbles},
         {"mixer_level_and_bias", test_mixer_level_and_bias},

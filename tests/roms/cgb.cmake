@@ -381,9 +381,9 @@ set(gb_same_suite_cgb_c
 # With no suffix and failing on SameBoy's AGB, whose APU parts from the
 # CGB-E's there (docs/research/phase-16.md, M3): SameSuite verified no ROM
 # but its -A one on an AGB, so they say nothing of it and are not
-# registered. CH3's three fail on gb-c's AGB as on SameBoy's, which
-# tests/sameboy-compare/agb.cmake holds; channel_4_freq_change passes,
-# since gb-c leaves the AGB's NR43 glitch out (Q4).
+# registered. All four fail on gb-c's AGB as on SameBoy's, which
+# tests/sameboy-compare/agb.cmake holds: channel_4_freq_change since step
+# 10, whose NR43 writes pass two selections.
 set(gb_same_suite_not_on_agb
   channel_3_restart_during_delay channel_3_wave_ram_locked_write
   channel_3_wave_ram_sync channel_4_freq_change)
