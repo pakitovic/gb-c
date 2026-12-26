@@ -280,3 +280,28 @@ gb_sc_agb_test(sameboy_audio_shantae "${gb_sc_agb_game_audio}"
   sameboy-compare audio ${gb_sc_agb_game} ${gb_sc_agb_args})
 set_property(TEST sameboy_frames_shantae@agb-a sameboy_audio_shantae@agb-a
   APPEND PROPERTY LABELS local)
+
+# Held out (Q5), one of the two Zelda Oracle games, whose Advance Shop only
+# opens on a GBA (zeldadungeon.net/wiki/Advance_Shop): local, disabled
+# until the phase's closing, with the script and the count of frames chosen
+# on SameBoy alone. gb-c has not run it on an AGB. Only the loading of the
+# script, over a synthetic ROM, is not held out.
+set(gb_sc_agb_script --input-file
+  "${CMAKE_CURRENT_SOURCE_DIR}/scripts/agb-oracle-of-seasons.txt")
+string(CONCAT gb_sc_agb_oracle "${gb_sc_cgb_local}/Legend of Zelda, The - "
+  "Oracle of Seasons (Europe) (En,Fr,De,Es,It).gbc")
+gb_sc_agb_test(sameboy_script_oracle_of_seasons "^no difference in 1 frames"
+  sameboy-compare frames --synthetic cgb --frames 1 ${gb_sc_agb_script}
+  ${gb_sc_agb_args})
+foreach(what frames audio)
+  set(name sameboy_${what}_oracle_of_seasons)
+  gb_sc_agb_test(${name} "^no difference in 9000 frames"
+    sameboy-compare ${what} --rom "${gb_sc_agb_oracle}" --rom-sha256
+    35fd809a21df04c7dac16cf76f7cc5d04017e3beabca102d2e378912a48539d9
+    --frames 9000 ${gb_sc_agb_script} ${gb_sc_agb_args})
+  set_property(TEST ${name}@agb-a PROPERTY
+    LABELS phase16 sameboy-compare local held-out model-agb-a)
+  if(GB_ACTIVE_PHASE EQUAL 16 AND NOT GB_RUN_HELD_OUT)
+    set_tests_properties(${name}@agb-a PROPERTIES DISABLED TRUE)
+  endif()
+endforeach()
