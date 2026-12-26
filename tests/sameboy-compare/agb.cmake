@@ -285,7 +285,9 @@ set_property(TEST sameboy_frames_shantae@agb-a sameboy_audio_shantae@agb-a
 # opens on a GBA (zeldadungeon.net/wiki/Advance_Shop): local, disabled
 # until the phase's closing, with the script and the count of frames chosen
 # on SameBoy alone. gb-c has not run it on an AGB. Only the loading of the
-# script, over a synthetic ROM, is not held out.
+# script, over a synthetic ROM, is not held out. The script does not get as
+# far as the shop. The sound also holds the number of changes and the hash
+# of SameBoy's side, so a press that misses turns it red.
 set(gb_sc_agb_script --input-file
   "${CMAKE_CURRENT_SOURCE_DIR}/scripts/agb-oracle-of-seasons.txt")
 string(CONCAT gb_sc_agb_oracle "${gb_sc_cgb_local}/Legend of Zelda, The - "
@@ -293,9 +295,12 @@ string(CONCAT gb_sc_agb_oracle "${gb_sc_cgb_local}/Legend of Zelda, The - "
 gb_sc_agb_test(sameboy_script_oracle_of_seasons "^no difference in 1 frames"
   sameboy-compare frames --synthetic cgb --frames 1 ${gb_sc_agb_script}
   ${gb_sc_agb_args})
+string(CONCAT gb_sc_agb_oracle_audio "^no difference in 9000 frames\r?\n"
+  "SameBoy: 528083 changes, hash 84620B94B717BAAE\r?\n")
+set(gb_sc_agb_oracle_frames "^no difference in 9000 frames")
 foreach(what frames audio)
   set(name sameboy_${what}_oracle_of_seasons)
-  gb_sc_agb_test(${name} "^no difference in 9000 frames"
+  gb_sc_agb_test(${name} "${gb_sc_agb_oracle_${what}}"
     sameboy-compare ${what} --rom "${gb_sc_agb_oracle}" --rom-sha256
     35fd809a21df04c7dac16cf76f7cc5d04017e3beabca102d2e378912a48539d9
     --frames 9000 ${gb_sc_agb_script} ${gb_sc_agb_args})

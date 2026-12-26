@@ -378,6 +378,11 @@ gb_state_test(state-dmg-acid2@cgb-e PHASE 15
 # (the APU) and interrupt_time (double speed). tests/unit/test_cgb_line.c
 # takes the clocks the AGB repeats a picture for through a state.
 #
+# As on the CGB-E, a single cut falls inside hblank_vram_dma's transfer,
+# on line 53 with 11 blocks left. cgb_sound does not see every field of the
+# APU that a load could lose; tests/unit/test_state.c, every_field_stored,
+# holds each.
+#
 # Held-out (docs/ROADMAP.md, phase 16 gate), a ROM outside that list:
 # Blargg's halt_bug, as on the other models.
 gb_state_test(state-cgb-acid2@agb-a PHASE 16
