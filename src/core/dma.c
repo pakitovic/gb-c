@@ -31,7 +31,7 @@
 
 #define DEST_WARM_UP 0xFFu /* written; the next step copies nothing */
 #define DEST_LAST    0xA0u /* 160 bytes copied; the next step ends it */
-#define DEST_IDLE    0xA1u /* SameBoy's inactive value (gb.c:1745) */
+#define DEST_IDLE    GB_DMA_IDLE
 
 void gb_dma_reset(gb_core_t *gb)
 {
@@ -56,7 +56,7 @@ void gb_dma_reset(gb_core_t *gb)
 
 int gb_dma_active(const gb_core_t *gb)
 {
-    return gb->dma.dest != DEST_IDLE;
+    return gb_dma_running(&gb->dma);
 }
 
 /* A write to DMA starts a new transfer at once. The one running, unless it

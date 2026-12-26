@@ -122,7 +122,7 @@ source = "docs/research/phase-15.md, D8, D24"
 [[row]]
 name = "Model predicates"
 limit = 120
-files = ["src/core/model.c", "src/core/model_family.h"]
+files = ["src/core/model_family.h"]
 source = "docs/research/phase-16.md, Q3"
 
 [[row]]

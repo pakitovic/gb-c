@@ -35,6 +35,7 @@ typedef struct gb_hdma {
     uint8_t stall;
 } gb_hdma;
 
+#define GB_DMA_IDLE 0xA1u /* dest with none (SameBoy gb.c:1745) */
 typedef struct gb_dma {
     uint8_t reg; /* what DMA ($FF46) reads: the last value written */
     /* SameBoy's dma_current_dest (Core/memory.c:1879-1917): $FF for the
@@ -51,6 +52,12 @@ typedef struct gb_dma {
     uint16_t ppu_clash_addr;
     gb_hdma hdma;
 } gb_dma;
+
+/* gb_dma_active() inline, for the bus's every M-cycle. */
+static inline int gb_dma_running(const gb_dma *d)
+{
+    return d->dest != GB_DMA_IDLE;
+}
 
 /* Idle, DMA reading $FF (SameBoy GB_reset, gb.c:1745, 1783). */
 void gb_dma_reset(gb_core_t *gb);

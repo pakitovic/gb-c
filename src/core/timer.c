@@ -36,9 +36,10 @@
  */
 #include "core.h"
 
-/* The bits the serial clock may watch: 7, or 2 for the CGB's fast clock
- * (Pan Docs, "Serial Data Transfer"; serial.c picks one). */
-#define SERIAL_CLOCK_BITS 0x0084u
+/* The bits the serial clock may watch: 7, or 2 for the fast clock, which
+ * needs CGB mode (Pan Docs, "Serial Data Transfer"; serial.c picks one).
+ * Bit 2 falls every other M-cycle, so out of CGB mode nothing is asked. */
+#define SERIAL_CLOCK_BITS(gb) ((gb)->cgb.mode ? 0x0084u : 0x0080u)
 
 #define TAC_ENABLE 0x04u
 #define TAC_SELECT 0x03u
@@ -168,19 +169,21 @@ void gb_timer_set_counter(gb_core_t *gb, uint16_t value)
 {
     gb_timer *t = &gb->timer;
     unsigned falling = (unsigned)t->counter & ~(unsigned)value;
-    unsigned rising = ~(unsigned)t->counter & (unsigned)value;
+    unsigned changed = (unsigned)t->counter ^ (unsigned)value;
 
     t->counter = value;
     sample_input(t);
-    if (falling & SERIAL_CLOCK_BITS)
+    if (falling & SERIAL_CLOCK_BITS(gb))
         gb_serial_counter_edge(gb, falling);
     /* DIV bit 4 falling is the APU's DIV-APU event (Pan Docs, "DIV-APU");
      * rising, its secondary event, which arms the envelopes (SameBoy
      * GB_set_internal_div_counter(), Core/timing.c:283-292). */
-    if (falling & DIV_APU_BIT(gb))
-        gb_apu_div_event(gb);
-    else if (rising & DIV_APU_BIT(gb))
-        gb_apu_div_secondary_event(gb);
+    if (changed & DIV_APU_BIT(gb)) {
+        if (falling & DIV_APU_BIT(gb))
+            gb_apu_div_event(gb);
+        else
+            gb_apu_div_secondary_event(gb);
+    }
 }
 
 /* The end of cycle A loads TMA and requests the interrupt; the end of
@@ -202,7 +205,8 @@ void gb_timer_m_cycle(gb_core_t *gb)
         return;
     }
 
-    gb_apu_env_pending(gb, 0);
+    if (gb->apu.env_pending != 0u)
+        gb_apu_env_pending(gb, 0);
     if (t->reload == TIMA_RELOADED) {
         t->reload = TIMA_RUNNING;
     } else if (t->reload == TIMA_OVERFLOWED) {

@@ -24,7 +24,6 @@
 #include "cpu.h"
 #include "dma.h"
 #include "joypad.h"
-#include "model_family.h"
 #include "ppu.h"
 #include "serial.h"
 #include "timer.h"
@@ -120,5 +119,8 @@ struct gb_core {
     uint8_t oam[0xA0];
     uint8_t hram[0x7F];
 };
+
+/* The model predicates, inline, read the struct above. */
+#include "model_family.h"
 
 #endif /* GB_CORE_CORE_H */

@@ -431,29 +431,42 @@ static uint8_t attr_bits(uint8_t attr)
     return (uint8_t)(((attr & ATTR_PALETTE) << 2) | (attr & ATTR_PRIORITY));
 }
 
-/* Colour of (x, y) of the 256x256 background or window plane whose map
- * starts at $9800 or $9C00. LCDC.4 set: unsigned tile numbers from $8000;
+static uint8_t reverse_bits(uint8_t b)
+{
+    b = (uint8_t)((b & 0xF0u) >> 4 | (b & 0x0Fu) << 4);
+    b = (uint8_t)((b & 0xCCu) >> 2 | (b & 0x33u) << 2);
+    return (uint8_t)((b & 0xAAu) >> 1 | (b & 0x55u) << 1);
+}
+
+/* The row the line y shows of the tile in `column` (0-31) of the 256x256
+ * background or window plane whose map starts at $9800 or $9C00: its low
+ * bits in bits 7-0, its high bits in 15-8, leftmost pixel first, and its
+ * attr_bits() in 23-16. LCDC.4 set: unsigned tile numbers from $8000;
  * clear: signed ones from $9000 (Pan Docs, "Tile Maps", "LCDC.4"). A
  * tile's row is two bytes, low bits first, bit 7 leftmost (Pan Docs,
  * "Tile Data"); on a CGB its attributes pick the bank and flip it. */
-static uint8_t plane_pixel(const gb_core_t *gb, unsigned map_9c00, unsigned x,
-                           unsigned y, int cgb)
+static uint32_t plane_tile(const gb_core_t *gb, unsigned map_9c00,
+                           unsigned column, unsigned y, int cgb)
 {
-    unsigned map = (map_9c00 ? 0x1C00u : 0x1800u) + (y / 8u) * 32u + x / 8u;
+    unsigned map = (map_9c00 ? 0x1C00u : 0x1800u) + (y / 8u) * 32u + column;
     unsigned tile = gb->vram[map];
     uint8_t attr = cgb ? gb->vram[0x2000u + map] : 0u;
     unsigned row = (attr & ATTR_Y_FLIP) ? 7u - y % 8u : y % 8u;
-    unsigned bit = (attr & ATTR_X_FLIP) ? x % 8u : 7u - x % 8u;
     unsigned off;
+    uint8_t lo, hi;
 
     if (gb->ppu.lcdc & LCDC_TILES_8000)
         off = tile * 16u;
     else
         off = 0x800u + (tile ^ 0x80u) * 16u;
     off += 2u * row + ((attr & ATTR_BANK) ? 0x2000u : 0u);
-    return (uint8_t)(((gb->vram[off] >> bit) & 1u)
-                     | (((gb->vram[off + 1u] >> bit) & 1u) << 1)
-                     | attr_bits(attr));
+    lo = gb->vram[off];
+    hi = gb->vram[off + 1u];
+    if (attr & ATTR_X_FLIP) {
+        lo = reverse_bits(lo);
+        hi = reverse_bits(hi);
+    }
+    return lo | (uint32_t)hi << 8 | (uint32_t)attr_bits(attr) << 16;
 }
 
 static uint8_t shade(uint8_t palette, uint8_t colour)
@@ -563,13 +576,6 @@ static uint16_t tile_row_addr(const gb_core_t *gb)
     if (p->fetch_attr & ATTR_Y_FLIP)
         row ^= 7u;
     return (uint16_t)(base + 2u * row);
-}
-
-static uint8_t reverse_bits(uint8_t b)
-{
-    b = (uint8_t)((b & 0xF0u) >> 4 | (b & 0x0Fu) << 4);
-    b = (uint8_t)((b & 0xCCu) >> 2 | (b & 0x33u) << 2);
-    return (uint8_t)((b & 0xAAu) >> 1 | (b & 0x55u) << 1);
 }
 
 /* VRAM bank 1's offset when the fetched tile's attributes pick it
@@ -1201,11 +1207,13 @@ static gb_pixel palette_colour(const uint8_t *palettes, unsigned index)
 static gb_pixel mix_cgb(const gb_core_t *gb, uint8_t colour, uint8_t obj)
 {
     const gb_ppu *p = &gb->ppu;
-    int cgb_mode = gb_cgb_mode(gb);
+    int cgb_mode = gb->cgb.mode;
     unsigned bg = colour & 3u, bg_pal = (colour >> 2) & 7u;
     unsigned priority = colour & ATTR_PRIORITY;
     int draw = (obj & 3u) != 0u && (p->lcdc & LCDC_OBJ_ON);
 
+    if ((p->stop_blocked & GB_STOP_PALETTES) && gb->cpu.stopped)
+        return 0u;
     if (draw && (obj & OBJ_PIXEL_BEHIND))
         priority = 1u;
     if (!(p->lcdc & LCDC_BG_ON)) {
@@ -1244,9 +1252,7 @@ static gb_pixel mix_pixel(const gb_core_t *gb, uint8_t colour, uint8_t obj)
     const gb_ppu *p = &gb->ppu;
 
     if (gb_is_cgb(gb))
-        return (p->stop_blocked & GB_STOP_PALETTES) && gb->cpu.stopped
-                   ? (gb_pixel)0u
-                   : mix_cgb(gb, colour, obj);
+        return mix_cgb(gb, colour, obj);
     if (!(p->lcdc & LCDC_BG_ON))
         colour = 0u;
     if ((obj & 3u) != 0u && (p->lcdc & LCDC_OBJ_ON)
@@ -1591,12 +1597,20 @@ static void batch_finish(gb_core_t *gb)
     unsigned map = p->lcdc & LCDC_BG_MAP;
     unsigned y = (p->line + p->scy) & 0xFFu;
     int cgb = gb_is_cgb(gb);
+    uint32_t tile = 0u;
     unsigned x;
 
     p->batched = 0u;
-    for (x = 0; x < GB_SCREEN_WIDTH; x++)
-        output_pixel(gb, plane_pixel(gb, map, (p->scx + x) & 0xFFu, y, cgb),
+    for (x = 0; x < GB_SCREEN_WIDTH; x++) {
+        unsigned at = (p->scx + x) & 0xFFu, bit = 7u - at % 8u;
+
+        if (x == 0u || bit == 7u)
+            tile = plane_tile(gb, map, at / 8u, y, cgb);
+        output_pixel(gb,
+                     (uint8_t)(((tile >> bit) & 1u)
+                               | ((tile >> (bit + 7u)) & 2u) | tile >> 16),
                      0u);
+    }
     p->x_pos = GB_SCREEN_WIDTH;
     if (cgb)
         batch_latches(gb);
@@ -1677,12 +1691,13 @@ static const uint16_t cgb_last_line_events[] = {
 
 /* The dot of the next event of the current line; while mode 3 draws,
  * every dot is one (gb_ppu_advance). */
-static unsigned next_event(const gb_ppu *p, int cgb)
+static unsigned next_event(const gb_core_t *gb)
 {
+    const gb_ppu *p = &gb->ppu;
     const uint16_t *e = p->first_line                ? first_line_events
                         : p->line < VISIBLE_LINES    ? visible_events
                         : p->line < FRAME_LINES - 1u ? vblank_events
-                        : cgb                        ? cgb_last_line_events
+                        : gb_is_cgb_d_up(gb)         ? cgb_last_line_events
                                                      : last_line_events;
 
     while (*e <= p->dot)
@@ -1933,12 +1948,9 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
     gb_ppu *p = &gb->ppu;
     unsigned clocks, total;
 
-    if (p->half_dot && ticks > 0u) {
-        ticks--;
-        p->half_dot = 0u;
-    }
-    total = clocks = (ticks + 1u) / GB_TICKS_PER_CLOCK;
-    p->half_dot |= (uint8_t)(ticks & 1u);
+    /* the second tick of a dot already run runs none */
+    total = clocks = (ticks + 1u - p->half_dot) / GB_TICKS_PER_CLOCK;
+    p->half_dot ^= (uint8_t)(ticks & 1u);
 
     p->clocks_since_vblank += clocks;
     if (!(p->lcdc & LCDC_ON) || (gb->cpu.stopped && !gb_is_cgb(gb))) {
@@ -1984,7 +1996,7 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
                                                && p->obj_step == PPU_OBJ_NONE);
             continue;
         }
-        target = next_event(p, gb_is_cgb_d_up(gb));
+        target = next_event(gb);
         unsigned step = target - p->dot;
 
         if (step > clocks)
@@ -1992,7 +2004,8 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
         if (p->wy_check_in != 0u && step > p->wy_check_in)
             step = p->wy_check_in;
         /* 2 dots into mode 0 an armed VRAM DMA starts its block (dma.c) */
-        if (p->hblank_dot != 0u && p->dot < p->hblank_dot + HDMA_DOTS
+        if (gb->dma.hdma.on_hblank && p->hblank_dot != 0u
+            && p->dot < p->hblank_dot + HDMA_DOTS
             && step >= p->hblank_dot + HDMA_DOTS - p->dot) {
             step = p->hblank_dot + HDMA_DOTS - p->dot;
             gb_hdma_hblank(gb);

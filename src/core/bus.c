@@ -378,6 +378,10 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 
 /* --- Time ----------------------------------------------------------------- */
 
+/* The calls below cross files on every M-cycle and mostly find nothing to
+ * do, so the bus asks first: no transfer, no button or selection switch
+ * waiting, no tick owed (docs/research/phase-17.md, "Step 1 as built"). */
+
 /* One stretch of owed time: the PPU runs it, then the DMA runs over the
  * same time those of its T-cycles the CPU was running in (dma_owed counts
  * them from the stretch's start), as SameBoy's GB_advance_cycles runs
@@ -392,14 +396,16 @@ static void run_stretch(gb_core_t *gb, unsigned ticks)
     unsigned cycles = GB_TICKS_TO_T(gb, ticks);
     unsigned dma = cycles < gb->dma_owed ? cycles : gb->dma_owed;
 
-    gb_joypad_advance(gb, ticks);
+    if (gb->joypad.changed || gb->joypad.delay)
+        gb_joypad_advance(gb, ticks);
     gb->dma_owed -= dma;
     gb->ppu_owed -= ticks;
     gb->dma_due = dma;
     gb->dma_paid = 0u;
     gb->ppu_tick += ticks;
     gb_ppu_advance(gb, ticks);
-    gb_dma_advance(gb, gb->dma_due - gb->dma_paid);
+    if (gb_dma_running(&gb->dma))
+        gb_dma_advance(gb, gb->dma_due - gb->dma_paid);
     gb->dma_due = 0u;
     gb->dma_paid = 0u;
 }
@@ -432,7 +438,7 @@ static void run_owed(gb_core_t *gb, unsigned early)
     while (left > 0u) {
         unsigned n = left;
 
-        if (gb_dma_active(gb)) {
+        if (gb_dma_running(&gb->dma)) {
             n = gb->ppu_owed % m_cycle_ticks;
             if (n == 0u || n > left)
                 n = left < m_cycle_ticks ? left : m_cycle_ticks;
@@ -442,9 +448,18 @@ static void run_owed(gb_core_t *gb, unsigned early)
     }
 }
 
+/* run_owed(gb, 0), with its answer for nothing owed at hand. */
+static void sync(gb_core_t *gb)
+{
+    if (gb->ppu_owed == 0u)
+        gb->dma_bus_tick = gb->ppu_tick;
+    else
+        run_owed(gb, 0u);
+}
+
 void gb_bus_sync(gb_core_t *gb)
 {
-    run_owed(gb, 0u);
+    sync(gb);
 }
 
 /* Whether the OAM DMA runs the T-cycles of this M-cycle (m_cycle_rest). */
@@ -557,7 +572,8 @@ static uint8_t cpu_read(gb_core_t *gb, uint16_t addr)
          * 555-561), a read at the edge rows corrupts by its address. */
         gb_oam_bug_edge_read(gb, addr);
     } else {
-        if (gb_dma_conflict(gb, addr, &addr) == GB_DMA_OPEN)
+        if (gb_dma_running(&gb->dma)
+            && gb_dma_conflict(gb, addr, &addr) == GB_DMA_OPEN)
             return 0xFFu; /* nothing driven */
         if (addr >= 0x8000u && addr < 0xA000u
             && !(gb_ppu_locks(gb) & GB_LOCK_VRAM_READ))
@@ -620,13 +636,20 @@ static void write_m_cycle(gb_core_t *gb, uint16_t addr, uint8_t value)
 
 /* --- The CPU's owner (src/core/cpu.h) ------------------------------------- */
 
+/* Only a CGB's APU looks at the CPU's address (gb_apu_address). */
+static void cpu_address(gb_core_t *gb, uint16_t addr)
+{
+    if (gb_is_cgb(gb))
+        gb_apu_address(gb, addr);
+}
+
 uint8_t gb_cpu_cycle_read(gb_cpu *cpu, uint16_t addr)
 {
     gb_core_t *gb = core_of(cpu);
     uint8_t value;
 
-    gb_apu_address(gb, addr);
-    gb_bus_sync(gb);
+    cpu_address(gb, addr);
+    sync(gb);
     /* The APU runs what it owes before a read of its registers (SameBoy
      * GB_apu_read(), Core/apu.c:1181): NR52's channel flags see a sweep
      * calculation that landed in this instruction. So it does before a
@@ -641,7 +664,7 @@ uint8_t gb_cpu_cycle_read(gb_cpu *cpu, uint16_t addr)
 
 void gb_cpu_cycle_write(gb_cpu *cpu, uint16_t addr, uint8_t value)
 {
-    gb_apu_address(core_of(cpu), addr);
+    cpu_address(core_of(cpu), addr);
     write_m_cycle(core_of(cpu), addr, value);
 }
 
@@ -662,7 +685,7 @@ uint8_t gb_cpu_cycle_halted(gb_cpu *cpu)
     uint8_t flags;
     unsigned at = gb_is_cgb(gb) ? 0u : 2u;
 
-    gb_bus_sync(gb);
+    sync(gb);
     run_now(gb, at);
     flags = gb->iflag;
     m_cycle_rest(gb, at);
@@ -685,8 +708,8 @@ void gb_cpu_cycle_idu(gb_cpu *cpu, uint16_t addr)
 {
     gb_core_t *gb = core_of(cpu);
 
-    gb_apu_address(gb, addr);
-    gb_bus_sync(gb);
+    cpu_address(gb, addr);
+    sync(gb);
     if (in_oam_range(addr))
         gb_oam_bug_write(gb);
     m_cycle_rest(gb, 0u);
@@ -701,7 +724,7 @@ uint8_t gb_cpu_interrupt_flags(gb_cpu *cpu)
 {
     gb_core_t *gb = core_of(cpu);
 
-    gb_bus_sync(gb);
+    sync(gb);
     return gb->iflag;
 }
 
@@ -729,9 +752,9 @@ uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
     unsigned pending;
     uint8_t sampled;
 
-    gb_apu_address(gb, addr);
+    cpu_address(gb, addr);
     if (addr == 0xFF0Fu) {
-        gb_bus_sync(gb);
+        sync(gb);
         sampled = gb->iflag;
         gb_bus_write(gb, addr, value);
         done = 0u;
@@ -741,7 +764,7 @@ uint8_t gb_cpu_cycle_dispatch_push(gb_cpu *cpu, uint16_t addr, uint8_t value,
     }
     pending = (unsigned)enabled & sampled & 0x1Fu;
     pending &= ~pending + 1u; /* the lowest bit */
-    gb_bus_sync(gb);
+    sync(gb);
     run_now(gb, 2u - done);
     gb->iflag = (uint8_t)(gb->iflag & ~pending & 0x1Fu);
     m_cycle_rest(gb, 2u);
@@ -760,7 +783,7 @@ void gb_cpu_woken(gb_cpu *cpu)
 {
     gb_core_t *gb = core_of(cpu);
 
-    gb_bus_sync(gb);
+    sync(gb);
     gb_hdma_woken(gb);
     gb->dma_bus_tick = gb->ppu_tick; /* outside any advance */
     gb_dma_advance(gb, 4u);
