@@ -8,7 +8,8 @@ model it, what four cores cost, and the steps, gate and questions proposed.
 **Status: Q1 to Q7 were put to the maintainer one at a time on 2026-12-26
 and are decided** ("Questions for the maintainer", "Decision log"). D1 to D9
 are proposals where a question did not settle them, and are confirmed when
-the step that needs them starts. No code is written yet.
+the step that needs them starts. What each step built is in "Step 1 as
+built" and "Step 2 as built".
 
 Metaphor: the Game Link is two people talking on a telephone. The adapter
 is a postman with four letterboxes and a watch of his own. He walks his
@@ -221,7 +222,7 @@ bytes. With a size of 4 it is `AA AA AA 04` (measured).
 indicator is a whole packet of `$FF`, 4 × SIZE bytes, not four (measured;
 the hardware notes agree). The connected bits then start clear. With a size
 of 1 or 2 the indicator is the very next packet; with 3 or 4 one more data
-packet goes out first (measured). Why is not known: O1.
+packet goes out first (measured). O1 has the mechanism proposed.
 
 ### M6. One rule for the packets' period
 
@@ -279,8 +280,8 @@ and run against each capture:
 Port 4's block is left out of the count in transmission, since the model
 has no noise. The drift over a whole capture is at most 0.026%. The larger
 errors, 400 to 800 clocks, are all at the first data packets and the
-indicator, less than one byte step. One case is ten times worse and
-unexplained (O2).
+indicator, less than one byte step. One case was ten times worse, until O2
+explained it ("Step 2 as built").
 
 **What this does not prove.** The model was fitted to these same captures,
 so the match shows that the rule is complete, not that it predicts. Capture
@@ -467,14 +468,15 @@ Each step is a thread of its own. Steps 1 and 2 touch different files.
 
 ## Open in the hardware
 
-- **O1.** Why the indicator waits one more packet with sizes 3 and 4. It
-  may be that the third `$FF` arrives too late in the packet for the
-  adapter to change the next (inferred, not fitted). D4 would implement the
-  delay as observed, which rule 1 does not allow without a mechanism, so
-  step 2 looks for it first, and the maintainer decides if none is found.
+- **O1.** Why the indicator waits one more packet with sizes 3 and 4. A
+  mechanism that gives every measured case was found in step 2 (inferred):
+  a request completed by a data byte is seen only when the packet that
+  carries that byte has gone out ("Step 2 as built"). A capture with the
+  `$FF` placed elsewhere in the packet would confirm or refute it.
 - **O2.** In capture 1, nine ping packets just after a return with a rate
   of `$00` lasted 32 ms, the period of `$0F`, though the previous session's
-  rate should have ruled.
+  rate should have ruled. Explained in step 2: they ran at rate `$FF`, which
+  the request's own `$FF` had left in the buffer ("Step 2 as built").
 - **O3.** What D5 lists.
 - **O4.** Jantaku Boy's bulk transfer, for which coffee-gb has a case.
   Whether M6's timing is enough is not known.
@@ -593,6 +595,74 @@ slowest four-DMG row is 5.2×, before the adapter exists. The machine was not
 idle (another program held about a fifth of one core); the runs of a row
 were at most 4% apart. The whole `release` suite passes there with the
 commercial ROMs and the SameBoy comparisons: 15,174 tests, none skipped.
+
+## Step 2 as built
+
+The library is `src/dmg07/dmg07.c` with `include/gb/gb_dmg07.h`, 447 lines
+of its 450. It holds the adapter (M4 to M6) and the session (D3), and uses
+the core only through its public link-port calls.
+
+**The captures, replayed through the library** (`tests/dmg07/replay.c`,
+D7.1), the four at the pinned commit. Every byte is compared but port 4's
+block, and every byte's time:
+
+| Capture | Bytes | Wrong | Returns by port 4's noise | Worst error in a byte's time, in clocks |
+|---|---|---|---|---|
+| 1 | 91,356 | 0 | 46 | 649 |
+| 2 | 67,822 | 0 | 5 | 712 |
+| 3 | 46,008 | 0 | 0 | 713 |
+| 4 | 133,708 | 0 | 81 | 807 |
+
+The test allows 1,000 clocks; the shortest byte step is 4,203. The replay
+tells the adapter of a return by noise, since the model has none (M7), and
+each capture's count of them is fixed, so that a return the model misses
+cannot hide among them.
+
+**O2, explained.** The rate has its place in port 1's four-byte receive
+buffer, the third, and both phases fill that buffer. The `$FF $FF $FF` that
+ask for the return leave `$FF` there, and a ping rate of `$00` is not taken,
+so the pings run at rate `$FF`: 16.992 + 15 × 0.9975 = 31.955 ms. The worst
+error of capture 1 fell from 62,994 clocks to 649 with it.
+
+**O1, a mechanism that fits (inferred).** Replies 1 to SIZE of a packet are
+data, which the next packet carries. A request whose third `$FF` is one of
+them sits in the buffer with the data, and is seen when the packet that
+carries it has gone out. One completed by a reply that is no data is seen
+as its own packet ends. The captures' console sends its `$FF` from reply 1
+on, so the third is reply 3: data with sizes 3 and 4, and not with 1 and 2.
+That gives all of port 1's returns in the four captures, about 1,700, with
+no constant for any size.
+
+What it does not prove: every request measured starts at reply 1. For the
+other places the mechanism is a prediction, and a rule such as "sizes 3 and
+4 wait" would fit the captures as well. The unit test covers every place,
+and its comment says which are measured.
+
+**Seen in the captures and not modelled**, all within the test's 1,000
+clocks: the last packet before an indicator is about 155 µs short (67 µs at
+size 4 with slow rates), and the indicator's steps are about 20 µs long.
+
+**Unmeasured, beyond D5's list**, each the simplest reading and marked in
+the code:
+
+- The first ping comes one floor after the power, with rate `$00` and
+  size 1.
+- Rate and size count only from port 1, once it is connected.
+
+**A console on its own clock** sends zeros to the adapter. The core's port
+answers ones for it, the cable's rule, and three `$FF` would then read as a
+request.
+
+**Tests.** `tests/dmg07/test_dmg07.c` has 29 cases over fake consoles, for
+the rules of M5, M6, D3, D5 and D6; `test_dmg07_core.c`, 4 over real cores.
+78 mutants of the library were run against the first: 77 turn it red. The
+one left stores reply 0 in the buffer, which nothing can read before it is
+written over.
+
+**For step 4.** The row has 3 lines left and the state of a session needs
+its own; the link library's took about 80. The figure, or a file and row of
+its own for the state, is a decision to put to the maintainer then. An SGB2
+whose host holds its CPU has no call to hold it in this session either.
 
 ## Decision log
 
