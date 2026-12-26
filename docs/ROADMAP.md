@@ -116,7 +116,31 @@ Closed. Scope, deliverables and gate: `docs/ROADMAP-closed.md`, phase 16.
 
 **Scope:** the DMG-07 on the link port, for two to four players, with four cores and the hub in one process (`docs/research/link-performance-notes.md`). Four DMG cores under phase 14's rule ran at 5.2× to 7.2× real time each on the maintainer's machine when that phase closed, and a session needs 1×: the comfortable 10× is a target for one core running alone, which it passes (`docs/research/phase-17.md`, M1). One core did get slower in phase 15, so step 1 recovers that, with no change of behaviour (maintainer's decision, 2026-12-26).
 
-Deliverables and gate are written with the research dossier, `docs/research/phase-17.md`, which the maintainer reviews before any code. SameBoy does not emulate the adapter, so GBE+ and Shonumi's Dan Docs are the main references, beside gb-cycle (`AGENTS.md`, "Oracles and their role"). `state.c` has 4 lines left in its budget, so the dossier looks at that row first.
+The timing is measured on captures of a real adapter, which win where Pan Docs differs. Each console runs to the adapter's next pulse, since only the adapter drives the clock (maintainer's decisions, 2026-12-26; `docs/research/phase-17.md`, D3, D4). SameBoy does not emulate the adapter, so the captures take its place for the protocol, with GBE+, Shonumi's Dan Docs and gb-cycle read beside them (`AGENTS.md`, "Oracles and their role").
+
+**Depends on phase 14:** the external clock and the far side's two calls in the core, the envelope's extra block, and the players' controls setting.
+
+**Deliverables**
+- Research dossier `docs/research/phase-17.md`, reviewed by the maintainer.
+- Step 1: one core's speed, lost in phase 15, recovered with no change of behaviour.
+- The library `src/dmg07/` with `include/gb/gb_dmg07.h`, in portable C with no allocation, and a strict row of 450 lines (D2).
+- Bench: the replay of the captures, a synthetic ROM on one to four consoles, and Den of Snakes (D7).
+- The state of a four-console session as a block of its own in the envelope, and the headless mode with four consoles (D8).
+- The SDL3 player, after an addendum to the dossier that settles one window or several.
+
+**Gate** (the dossier's, "The gate, as proposed")
+- [ ] The four captures replayed: every byte equal but port 4's block, and each byte's time within one byte step.
+- [ ] A unit test for each rule of M5, M6 and D5 that turns red without it.
+- [ ] The synthetic ROM on one, two, three and four consoles, and with a console that leaves and one that comes back.
+- [ ] Den of Snakes plays a four-console game in which the four agree.
+- [ ] The gate's commercial games play a four-console game (local, `skipped` in CI, checked on the maintainer's machine).
+- [ ] The state round trip of a four-console session, cut while a byte is in flight, with the same SHA-256 on every CI target. No earlier digest changes.
+- [ ] Speed on the maintainer's machine: four DMGs in a game above 3× real time each, three times what play needs.
+- [ ] Every test registered before this phase keeps its verdict.
+- [ ] The player's checklist passes on the maintainer's machine.
+- [ ] The dossier review is done, with O1 to O4 resolved or deferred.
+- [ ] **Held-out** games, run once at the end.
+- [ ] Every row of `tools/checks/line_budgets.toml` within its figure.
 
 ---
 
