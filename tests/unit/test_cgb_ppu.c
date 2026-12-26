@@ -261,7 +261,7 @@ static void test_bg_attributes(gbt_ctx *t)
     map_entry(b, 4u, 2u, (uint8_t)(7u | A_Y_FLIP));
     for (pass = 0; pass < 2u; pass++) {
         /* An object of tile 0, transparent, keeps the line out of the
-         * batch: its pixels come from the fetcher, not plane_pixel(). */
+         * batch: its pixels come from the fetcher, not plane_tile(). */
         object(b, 0u, 160u, 0u, 0u);
         if (pass == 0u)
             wr(b, 0xFE00u, 0u); /* Y = 0: on no line */
