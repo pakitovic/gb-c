@@ -12,7 +12,8 @@
 # 50665435377 rtc3test-sub-second-writes took 4.6 times its s390x seconds
 # and state-blargg-dmg-sound-headless 1.9 times, so dealt by that list
 # ARM's shards came out uneven (issue 282). Take the list again when a phase
-# registers tests of minutes. Sorted by weight.
+# registers tests of minutes. The state-*@agb-a tests of phase 16's closing
+# are estimates, their copies on the CGB-E. Sorted by weight.
 headless-blargg-cgb-sound@cgb-e 1204
 headless-blargg-dmg-sound 1158
 headless-blargg-cgb-sound@agb-a 977
@@ -21,6 +22,7 @@ state-blargg-dmg-sound 765
 headless-blargg-oam-bug 735
 docboy-huc3-tick 644
 state-blargg-cgb-sound@cgb-e 597
+state-blargg-cgb-sound@agb-a 597
 state-blargg-dmg-sound-headless 583
 headless-tellinglys 527
 headless-dmg-acid2@sgb 500
@@ -86,6 +88,7 @@ little-things-gb-tellinglys 142
 state-blargg-halt-bug@cgb-0 141
 state-blargg-halt-bug@cgb-b 140
 state-blargg-halt-bug@cgb-e 140
+state-blargg-halt-bug@agb-a 140
 state-blargg-halt-bug@mgb 139
 state-blargg-halt-bug@dmg-c 135
 state-dmg-acid2@mgb 129
@@ -105,6 +108,7 @@ gbc-hw-lcd-lcd-frame-timings-mode1-vbl-mode1-lcdoff-gbc-mode-gba 112
 gbc-hw-lcd-last-ly-clocks-gba-sp 111
 gbc-hw-lcd-lcd-frame-timings-mode1-mode1-disablestat-end-gbc-mode-gba-sp 111
 state-dmg-acid2@cgb-e 109
+state-dmg-acid2@agb-a 109
 state-cgb-acid2@cgb-0 108
 state-cgb-acid2@cgb-c 108
 blargg-cpu-instrs-10-bit-ops 107
@@ -112,6 +116,7 @@ gbc-hw-dma-hdma-timing-fine-gba-sp 107
 gbc-hw-lcd-lcd-frame-timings-mode1-mode1-disablestat-gbc-mode-gba-sp 107
 state-cgb-acid2@cgb-b 107
 state-cgb-acid2@cgb-e 107
+state-cgb-acid2@agb-a 107
 rtc3test-range-tests@cgb-e 106
 gbc-hw-lcd-lcd-frame-timings-mode2-timings-mode2int-ly0-gbc-mode-gba-sp 105
 state-cgb-acid2@cgb-a 105
@@ -124,6 +129,7 @@ state-cgb-acid2@cgb-0-headless 101
 headless-blargg-interrupt-time@agb-a 100
 mbc3-tester 99
 state-magen-hblank-vram-dma@cgb-e 99
+state-magen-hblank-vram-dma@agb-a 99
 state-mooneye-intr-2-mode0-timing-sprites 98
 mbc3-tester@cgb-e 96
 gbc-hw-lcd-mode2-mode2-read-oam-spr-en-gbc-mode-gba 93
@@ -226,12 +232,15 @@ gbc-hw-serial-sio-irq-delay-gba-sp 57
 blargg-cgb-sound-10-wave-trigger-while-on 56
 state-cgb-acid2@cgb-d-headless 56
 state-dmg-acid2@cgb-e-headless 56
+state-dmg-acid2@agb-a-headless 56
 gbc-hw-dma-hdma-start-2-gba-sp 55
 blargg-dmg-sound-04-sweep 54
 gbc-hw-dma-hdma-modify-address-gba-sp 54
 gbc-hw-dma-hdma-start-gba-sp 54
 state-blargg-interrupt-time@cgb-e 54
+state-blargg-interrupt-time@agb-a 54
 state-cgb-acid2@cgb-e-headless 54
+state-cgb-acid2@agb-a-headless 54
 blargg-dmg-sound-08-len-ctr-during-power 53
 headless-docboy-joypad-buttons-dpad 53
 mooneye-emulator-only-mbc2-bits-ramg@dmg-c 53
@@ -518,6 +527,7 @@ gbc-hw-memory-echo-ram-write-gba 43
 gbc-hw-memory-oam-echo-ram-read-gba 43
 gbc-hw-memory-oam-echo-ram-read-gbc-in-dmg-mode-gba 43
 state-blargg-interrupt-time@cgb-e-headless 43
+state-blargg-interrupt-time@agb-a-headless 43
 age-oam-write-cgbbce@cgb-c 42
 age-oam-write-cgbbce@cgb-d 42
 blargg-dmg-sound-07-len-sweep-period-sync 42
