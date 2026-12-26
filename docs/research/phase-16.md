@@ -1263,19 +1263,25 @@ mixes in `apu-pulse-ds` and `-rt`).
 
 Every difference from SameBoy's AGB that this dossier notes, and those of
 phase 15 that the AGB inherits with the CGB-E's code, gathered on
-2026-12-25 for the maintainer to go through one at a time. Nothing here is
-decided by being on the list. The kinds are those of
+2026-12-25 and decided by the maintainer on 2026-12-26: 1 to 6 one at a
+time, 7 to 21 together, since each had been decided on its own for the
+CGBs. All stay as they are, documented. The kinds are those of
 `docs/AGENT_WORKFLOW.md`: (a) internal to how SameBoy works, nothing a
 program can observe; (b) away from SameBoy and from the hardware, or with
 no hardware reference to say. Where a hardware reference is on gb-c's side
 neither fits, and the table says "hardware".
 
-**Open: put off to the closing (maintainer, 2026-12-24).**
+**Put off to the closing (maintainer, 2026-12-24).**
 
 | # | Difference | Kind | Where |
 |---|---|---|---|
 | 1 | CH3 stopped by its length: SameBoy loads the sample buffer with a byte of wave RAM in two cases (`Core/apu.c:766-775`, "TODO: wtf?"), gb-c leaves it as it was | (b): no hardware reference | "Step 4 as built" |
 | 2 | An envelope step past 0 or 15 takes the volume to 255 or 16: SameBoy's mix uses that number, gb-c's its low 4 bits | (a), SameBoy's counter being wider than the hardware's, though it reaches SameBoy's sound output; no register shows it | "Step 5 as built" |
+
+Decided on 2026-12-26, with neither showing in Shantae ("Step 10, its first
+part"): **1 is not copied**, since it changes one sample of a later trigger
+and SameBoy gives no reason for it; **2 is not copied**, the volume staying
+the 4 bits the hardware has.
 
 **The AGB's own, decided while the phase was built.**
 
@@ -1285,6 +1291,11 @@ neither fits, and the table says "hardware".
 | 4 | A `TAC` write can tick `TIMA` through the old clock select, or through select 0 from 1 to 2 | hardware: a GBA's dumps | 2026-12-24 (Q1, step 7) |
 | 5 | In single speed the clear of `LCDC.7` lands 2 T-cycles into its M-cycle | hardware: a GBA's and an SP's dumps | 2026-12-24 (Q1, step 8) |
 | 6 | From 5, an armed HBlank transfer when the LCD goes off at either edge of mode 0 | (b): follows from 5, and no dump shows it | with 5 ("Step 8 as built") |
+
+Confirmed on 2026-12-26: **3 stays out**, the path and the tables, since no
+registered test asks for them; **4 and 5 stay** as the dumps have them, each
+resting on few units; **6 stays**, the same mechanism as 5, though no dump
+shows the case.
 
 **Inherited from the CGB-E.** Each was decided in phase 15
 (`phase-15.md`, "The differences from SameBoy, one at a time", whose
@@ -1309,6 +1320,10 @@ as they are; what the AGB adds is the last column.
 | 19 | A general transfer started in a mode 3 SameBoy drew as a batch (3) | (a) | none |
 | 20 | An M-cycle with no access during an OAM DMA: the PPU and the DMA run in it, not after it (7) | (a) | none |
 | 21 | The sweep's stop of CH1 is stamped 2 clocks later by SameBoy after a round trip through double speed (8) | (a) | measured, the same: `apu-sweep-rt` |
+
+On 2026-12-26 the maintainer extended phase 15's decisions on these fifteen
+to the AGB: it runs the same code, a GBA's or an SP's dumps are on gb-c's
+side in 8, 9 and 10, and nothing measured on an AGB contradicts the rest.
 
 **How 8 to 11 were traced.** "Step 3 as built" named the ROMs that gb-c
 passes and SameBoy's AGB fails, not the cause of each. Each was run now
@@ -1553,3 +1568,6 @@ gb-c code was changed.
   the new bit 7 clear passes SameBoy's two selections on an AGB, since
   Shantae's sound, which the gate asks for, needs it. With the bit set, the
   AGB keeps the CGB's mechanism.
+- 2026-12-26: the differences from SameBoy decided (maintainer), 1 to 6 one
+  at a time and 7 to 21 together, as phase 15 decided them for the CGBs.
+  All stay as they are, documented; none changes the code.
