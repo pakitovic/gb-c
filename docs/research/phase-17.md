@@ -1,0 +1,493 @@
+# Phase 17 research dossier — Four Player Adapter (DMG-07)
+
+This is the phase 17 dossier required by the phase cycle in `AGENTS.md`.
+It is written before any phase 17 code and reviewed by the maintainer
+first. It describes the adapter's protocol and timing, how other emulators
+model it, what four cores cost, and the steps, gate and questions proposed.
+
+**Status: draft for review.** D1 to D9 are proposals and Q1 to Q7 are open.
+Nothing here is decided until the decision log says so.
+
+Metaphor: the Game Link is two people talking on a telephone. The adapter
+is a postman with four letterboxes and a watch of his own. He walks his
+round at his own pace, takes one letter from each box, photocopies them
+all, and on the next round leaves every box the same bundle. Nobody can
+hurry him by ringing; they can only leave a note asking for a slower round.
+
+Every claim says how it is known: **read** (in a source at its pinned
+commit), **measured** (run or decoded here), **inferred** (concluded from
+those, not checked).
+
+## The short version
+
+1. **Speed does not block the phase; the bar was misread.** The note's 10×
+   is a target for *one* core. The bench's four-core rows are already the
+   speed of the whole four-player session, which needs 1×. On the
+   maintainer's machine it is 5.2× to 7.2× (M1, Q1).
+2. **One core did get slower in phase 15**, by about a quarter in the
+   cloud. The likely cause is cheap to undo (M2, Q1).
+3. **There is hardware evidence nobody seems to have used.** The author of
+   Pan Docs' chapter published four logic-analyser captures of a real
+   adapter. Decoded here, their 339,000 bytes give one timing rule for both
+   phases of the protocol, explain a term Pan Docs calls "not yet
+   understood", and contradict Dan Docs' formula (M4 to M7, Q2).
+4. **A 50-line model reproduces every byte of the captures**, but for the
+   noise of the empty fourth port ("The model against the captures").
+5. **The cores need not meet at every instruction.** The adapter owns the
+   clock and knows when its next pulse is, so each core can run up to it
+   (D3, Q3).
+6. **SameBoy cannot be the oracle**: it has no adapter. The captures take
+   its place for the protocol, which leaves the four-console games checked
+   by eye (D7, Q6).
+
+## Sources (pinned)
+
+| Source | Pin | Used for |
+|---|---|---|
+| Pan Docs, "4-Player Adapter" | `728441a` | The protocol. The chapter is by bbbbbr (pull request 608, merged 2025-08-13) |
+| bbbbbr, `gbdk-gb-4-player` | `44296d1fcd76b7d991189a5cdee3cdc3512e8c03` (2025-10-30; source in the public domain, graphics CC BY-NC-ND) | Four Saleae captures of a real adapter, the hardware notes, and the homebrew game Den of Snakes |
+| Shonumi, Dan Docs and article 9 | `490595c` | The protocol as first described; the list of games |
+| GBE+ | `4db249f` | Its adapter, and why its author calls it not playable |
+| gb-cycle | `4670844` | Its adapter, `docs/hardware/LINK.md`, four synthetic ROMs; read, not copied |
+| DoubleCherryGB (`TimOelrichs/doublecherryGB-libretro`) | `6be19af` | The settings each game sends; compatibility reports (its issue 43) |
+| coffee-gb | `4b54f80` | Its adapter and its notes on three games |
+| SameBoy, docboy | `ea667ad`, `63fba7b` | Neither has an adapter |
+
+GBE+ and DoubleCherryGB are GPL: they are read and never copied. The
+captures' decoder and the model were throwaway programs, kept outside the
+repository.
+
+## Where gb-c stands
+
+- **The far side of the port exists.** `gb_serial_out()` reads the bit a
+  console has on its line, and `gb_serial_clock()` gives it one pulse with
+  a bit. A pulse with `SC` bit 7 clear is dropped (phase 14, M3, Q2). The
+  adapter needs nothing more from the core.
+- **The link library joins two consoles** (`src/link/link.c`,
+  `GB_LINK_CONSOLES` is 2). Its cable is passive and its session runs the
+  core that is behind. Neither describes the adapter, which is an active
+  device with a clock and memory. Its budget row holds 341 lines of 400.
+- **The core's state has no room and needs none.** `state.c` has 596 lines
+  of 600. The adapter's state is outside the cores, as the cable's is
+  (phase 14, D9), so that row does not move.
+- **The player links two consoles** in two windows and already has a
+  controls setting for players 1 to 4 (phase 14, addendum, A7).
+
+## Measurements
+
+### M1. What four cores need
+
+`link-performance-notes.md` sets, for the adapter, "minimum 4×, comfortable
+~10×". Those are figures for **one core running alone**: a core at 4× has
+time for four consoles. `gb-link-bench` prints, on its four-core rows, how
+many times real time *each* of the four runs while the other three share
+the thread. That is the session's own speed, and it is playable above 1×.
+
+Phases 14 and 15 and the roadmap compared the second figure with the first
+target. Read as they should be, on the maintainer's Apple M4 (phase 14,
+"Speed"; phase 15, "Speed"):
+
+| | One core alone | Bar for one core | Four, an instruction in turn | Bar for the session |
+|---|---|---|---|---|
+| DMG, slowest game (Dr. Mario) | 24.9× | 10× | 5.2× | 1× |
+| DMG, fastest (Tetris) | 34.5× | 10× | 7.2× | 1× |
+| CGB, Super Mario Bros. Deluxe | 14.8× | 10× | 2.9× | 1× |
+
+The DMG rows were read before phase 15 and are about a quarter lower now if
+M2 holds on that machine. That still leaves the slowest session near 4×.
+They are titles and demos, not four-player games.
+
+### M2. One DMG core is slower since phase 15
+
+Measured in the cloud (Xeon at 2.1 GHz, GCC, `-O3`), one core, a frame a
+call, the range of three runs, times real time:
+
+| Core | dmg-acid2 | cpu_instrs |
+|---|---|---|
+| End of phase 14 (`25fffe1`) | 19.4–21.1 | 27.5–27.7 |
+| End of phase 15 (`c12a326`) | 14.0–14.8 | 18.1–20.5 |
+| Now (`30377a8`) | 15.2–15.7 | 20.2–21.1 |
+| Now, with `-flto` | 18.2–18.5 | 25.3–27.9 |
+
+Clang loses about as much and recovers most of it. Link-time optimisation
+changes no source and gets most of the loss back, so the cost is mostly in calls
+between files that the compiler cannot inline. The model predicates of
+`model.c` (`gb_is_cgb()` alone is 3.3–3.6% of the profile) are the first
+suspects (inferred: no change has been tried).
+
+The profile of one core now, in instructions counted (callgrind):
+
+| Function | dmg-acid2 | cpu_instrs |
+|---|---|---|
+| `gb_ppu_advance` | 24.3% | 24.6% |
+| `run_owed` | 17.8% | 14.3% |
+| `mode3_dot` | 15.5% | 1.3% |
+| `gb_cpu_cycle_read` | 0.7% | 11.1% |
+| `gb_cpu_cycle_halted` | 4.7% | — |
+| `fetcher_step` | 4.3% | — |
+| `gb_timer_set_counter` | 4.2% | 5.6% |
+| `gb_cpu_run` | 3.7% | 3.4% |
+| `mix_pixel` | 3.4% | 4.6% |
+| `gb_is_cgb` | 3.3% | 3.6% |
+
+### M3. What the synchronisation costs
+
+A throwaway program ran four DMG cores three ways for 700 frames, two runs
+each. "To the next pulse" is D3's rule with the pulses of a 16-byte packet
+at the fastest rate, the densest the adapter makes:
+
+| | dmg-acid2 | cpu_instrs | Meetings a frame |
+|---|---|---|---|
+| A frame in turn, never meeting | 3.5–3.8× | 4.6–4.8× | 0 |
+| To the next pulse | 3.0–3.1× | 4.2–4.6× | 126 |
+| An instruction in turn | 2.8–2.9× | 3.9–4.1× | 31,500–69,100 |
+
+The rule is worth 7–13% over phase 14's. It is not the reason speed is
+enough. Its value is that it is simpler to state and to test: the cores
+stop where the hardware makes them meet.
+
+The bench calls `gb_step()` in both of the last two rows, whose cost per
+call is probably what is left between the first and the second (inferred).
+
+## The mechanisms
+
+### M4. An adapter with its own clock
+
+The adapter drives the clock of all four ports and every console waits on
+the external clock (read: Pan Docs, "Clock Control"). It draws its power
+from port 1, so with no console there it does nothing, and it restarts when
+that console is switched off and on (read: Pan Docs, "Power"; the hardware
+notes).
+
+Measured on the captures, sampled at 25 MHz and written here in clocks of
+4,194,304 Hz:
+
+| | Time | Clocks |
+|---|---|---|
+| One bit | 15.96 µs, low 8.64 and high 7.32 | 67 |
+| One byte, most significant bit first | about 128 µs | 535 |
+
+Its oscillator is its own, so nothing keeps it in step with any console.
+
+### M5. The two phases
+
+The bytes travel in packets, and a console's reply to a byte travels with
+the **next** one, since it is loaded after the byte arrives. Every console
+gets the same bytes, but for the number of its own port.
+
+**Ping.** Four bytes: `$FE`, then three status bytes with the port's number
+in bits 0–2 and who is connected in bits 4–7. The replies are `$88`, `$88`,
+the rate and the size (read: Pan Docs). Measured on port 1:
+
+- Both `$88` connect the port, and the third status byte of that same
+  packet already shows it: `FE 01 01 11`.
+- The rate arrives with the third status byte and rules from the next
+  packet. `$00` leaves it as it was. A return to the ping keeps it.
+- The size arrives with the next packet's `$FE`.
+
+**The change to transmission.** Three `$AA` in one ping packet are enough;
+the next packet is `CC CC CC CC`, during whose first byte the fourth `$AA`
+arrives (measured). Any connected console can ask, once port 1 is
+connected (read: the hardware notes; Dan Docs says only the first can).
+
+**Transmission.** A packet has 4 × SIZE bytes: port 1's block, then ports
+2, 3 and 4's, each with what that console sent in the packet before. A
+console's bytes are taken at positions 1 to SIZE of the packet, one behind,
+for the reason above (measured). What it sends in the rest is ignored but
+for the `$FF` count below.
+
+**The first data packet** is not garbage. It carries the four-byte receive
+buffer the ping used: for port 1, `AA AA AA` and the size, cut to SIZE
+bytes. With a size of 4 it is `AA AA AA 04` (measured).
+
+**The return to the ping.** Three `$FF` in a row from a console. The
+indicator is a whole packet of `$FF`, 4 × SIZE bytes, not four (measured;
+the hardware notes agree). The connected bits then start clear. With a size
+of 1 or 2 the indicator is the very next packet; with 3 or 4 one more data
+packet goes out first (measured). Why is not known: O1.
+
+### M6. One rule for the packets' period
+
+Fitted on 256 rates at each of the four sizes. RATE's low half sets a floor
+for the packet; its high half, the space between bytes:
+
+```
+floor     = 16.992 ms + (RATE & 15) × 0.9975 ms
+byte step = 1.002 ms + (RATE >> 4) × 0.10507 ms
+
+ping:         period = floor;  its bytes are 1.549 ms apart
+transmission: period = max(floor, 4 × SIZE × byte step + 0.384 ms)
+```
+
+A step runs from a byte's first edge to the next byte's. What this changes
+against the documents:
+
+- **Pan Docs' "between 0.36 and 2.15 ms, not yet understood"** is a fixed
+  0.384 ms. It looked variable because it was added to rounded steps, whose
+  error grows with 16 bytes (inferred).
+- Pan Docs gives "12.20 to 27.21 ms" as the ping's whole packet. That is
+  the pause after it; the packet lasts 17.0 to 32.0 ms. Its transfer time
+  per byte, "0.128 microseconds", is in milliseconds.
+- **Dan Docs' `4194304 / ((6 × RATE) + 512)`** matches neither phase. At
+  `$FF` it asks for 3.9 ms a byte; the captures show 2.6.
+
+These are worth sending to Pan Docs once this dossier is reviewed. That is
+the maintainer's to decide and to sign.
+
+### M7. An empty or switched-off port
+
+Pan Docs and Dan Docs say an absent console's block reads zero. In the
+captures ports 2 and 3 do, and **port 4 reads noise**, now and then `$FF`.
+In 132 places a run of that noise is followed by a return to the ping that
+port 1 had not asked for (measured). The hardware notes say the same of
+consoles left plugged in and switched off, and Den of Snakes' README of a
+GBA SP in that state with a cartridge in it.
+
+Whether port 4 had nothing in it or a cable is not written down. An input
+that floats is an electrical accident of one bench, not a behaviour to
+emulate: D5 reads an empty port as zero.
+
+### The model against the captures
+
+M4 to M6 were written as a small state machine, given only port 1's replies
+and run against each capture:
+
+| Capture, bytes per console | Bytes compared | Wrong | Resynchronised by port 4's noise | Error in the time of a byte, median and 99th percentile, in clocks |
+|---|---|---|---|---|
+| 1 | 91,355 | 0 | 46 | 2, 273 |
+| 2 | 67,821 | 0 | 5 | 3, 276 |
+| 3 | 46,007 | 0 | 0 | 5, 340 |
+| 4 | 133,707 | 0 | 81 | 5, 290 |
+
+Port 4's block is left out of the count in transmission, since the model
+has no noise. The drift over a whole capture is at most 0.026%. The larger
+errors, 400 to 800 clocks, are all at the first data packets and the
+indicator, less than one byte step. One case is ten times worse and
+unexplained (O2).
+
+**What this does not prove.** The model was fitted to these same captures,
+so the match shows that the rule is complete, not that it predicts. Capture
+3 needed no constant of its own, which is the nearest thing to a held-out
+check here. Only port 1 ever had a console, so nothing about two or more
+consoles is measured.
+
+## How the others do it
+
+| | Joins | Synchronisation | Timing | Worth knowing |
+|---|---|---|---|---|
+| GBE+ | Processes over the network | One blocking message per byte, always | Its own | See below |
+| gb-cycle | Four machines in one process | Every cycle | Pan Docs' | Indicator of four bytes at any size; only player 1 starts or restarts |
+| DoubleCherryGB | Up to 16 consoles in one process | Its own | A table of timings by game | The widest list of games that work |
+| coffee-gb | Sessions of one process or network | Its own | Pan Docs' | Shows a connection a packet late; one game has a case of its own |
+| SameBoy, docboy | — | — | — | No adapter |
+
+**Why GBE+'s is "not playable".** The maintainer recalled this and asked
+for the reason (`link-performance-notes.md`). Shonumi's article says it:
+"due to the amount of synchronization going on, the game runs at an
+incredibly low 6FPS". The synchronisation is over the network: every byte
+waits for a round trip to three other processes, some 125 to 940 times a
+second (read in its code; not run). It is not the cost of the cores, so it
+does not carry over to gb-c, which has the four in one process.
+
+**Not to follow.** DoubleCherryGB's timings by game and coffee-gb's case
+for Jantaku Boy choose behaviour by the ROM, which rule 3 forbids. Their
+existence is still useful: they point at the games where the common
+timing was wrong. With M6's rule a table should not be needed (inferred;
+the gate tests it).
+
+**The settings games send** (read: DoubleCherryGB's table; not checked in
+the ROMs). They cover the rule well, from the fastest to the slowest:
+
+| Rate, size | Games |
+|---|---|
+| `$00`, 4 | F1 Pole Position, World Circuit Series |
+| `$28`, 4 | F-1 Race |
+| `$60`, 1 | Uno |
+| `$85`, 3 | Top Rank Tennis |
+| `$F3`, 1 | Yoshi's Cookie |
+| `$F4`, 1 | Super R.C. Pro-Am |
+| `$FF`, 1 | Wave Race, Faceball 2000, Trax |
+| `$FF`, 4 | F-1 Hero '91 |
+
+## Pitfalls
+
+- **Four `$FF` as the indicator.** gb-cycle sends four at any size. A game
+  that waits for a whole packet never sees the change.
+- **The reply is one byte behind.** Taking a console's data at positions 0
+  to SIZE − 1 shifts every block by one.
+- **A rate of `$AA` is also a request.** The third status byte can carry
+  either. The model of this dossier first dropped it, and a sweep of the
+  rates showed it: `$AA` is a rate unless it is the third in its packet.
+- **Zero before the first ping.** GBE+ starts its buffer at zero. The first
+  data packet then differs from the hardware's.
+- **Four consoles started alike do the same.** Four copies of one ROM with
+  no input run in lockstep by accident, and a fault that depends on their
+  order stays hidden. The tests start them apart.
+
+## Decisions proposed
+
+### D1. Scope
+
+The adapter with one to four consoles, ping and transmission, in both
+directions, at any rate and sizes 1 to 4; a bench for four consoles; a
+state; the headless mode; then the player. Out: Faceball 2000's
+16 players, which used a cable of its own that was never sold (read:
+Shonumi's article 9, from an interview with its developer), and play over a
+network.
+
+### D2. A library of its own, beside the link's
+
+`src/dmg07/` with `include/gb/gb_dmg07.h`, in the core's C17 with no
+allocation, and a strict row of 450 lines in
+`tools/checks/line_budgets.toml` (inferred from the link library's 341 and
+the model's size). The cable's library stays as it is. They share no code
+because the hardware shares none: one crosses two wires, the other is a
+microcontroller.
+
+### D3. The session: run to the next pulse
+
+Every console waits on the external clock and only the adapter pulses it,
+at times it already knows. So the session runs each core until it reaches
+the next pulse, in a fixed order, then reads the four outputs and pulses
+the four ports. Between two pulses no console can affect another, so
+nothing is lost by not meeting (inferred from M4).
+
+A pulse lands at the first instruction boundary at or after its time, at
+most one instruction late. That is phase 14's precision (D7 there). This is
+not the lockstep `AGENTS.md` forbids: the cores meet about 126 times a
+frame at the most, against 70,224 clocks.
+
+A console that sets its own clock while plugged in sends bits nobody reads.
+Pan Docs calls the result garbage; D5 gives the port no reply.
+
+### D4. The timing is the captures'
+
+M6's rule in whole clocks, with the adapter at exactly the consoles' speed,
+since a real adapter's drift differs from one unit to the next. Where Pan
+Docs and the captures differ, the captures win: they are the hardware.
+
+### D5. What the captures do not show
+
+Each is the simplest reading of the documents, marked in the code as
+unmeasured, and changes with new evidence:
+
+- An empty port sends zero and never connects.
+- A connected console that stops answering `$88` loses its bit at the end
+  of that ping packet (Pan Docs says only that the bits are unset).
+- A size outside 1 to 4 is ignored and the last one stays.
+- Any connected console can ask for either change, once port 1 is
+  connected.
+- `$AA` and `$FF` are counted for each port on its own, never across two.
+
+### D6. Which consoles, and switching them off
+
+Every model with a link port on every port, as phase 14 (D8 there): the
+adapter is wired, not aware of models, and a later console needs only a
+different plug (Pan Docs). An SGB on the NTSC or PAL clock has no port and
+is refused. Resetting the console on port 1 restarts the adapter, which it
+powers; resetting another leaves the adapter running.
+
+### D7. Tests without SameBoy
+
+1. **The captures as the hardware's word.** A committed table made from
+   them would be long; a download pinned by commit and SHA-256 is the
+   project's usual way. A small tool outside the core decodes them, feeds
+   port 1's replies to the library and compares every byte and its time.
+   `skipped` when the file is not there.
+2. **Unit tests** for each rule of M5, M6 and D5, each citing its source
+   and each red without its mechanism.
+3. **A synthetic ROM**, run on one to four consoles started apart, that
+   connects, exchanges, returns to the ping and writes what it saw.
+4. **Den of Snakes**, a homebrew game by the captures' author, written
+   and played on a real adapter. All its input goes through the adapter and
+   each console runs the same game from it (read: its README), so the four
+   must agree on the game at every moment: a check that needs no oracle.
+   Its ROM is on itch.io, which a script cannot fetch by a pinned address,
+   so it is a local file or is built from its pinned source.
+5. **Commercial games**, local, by eye, since there is no second emulator
+   to trust: each must start and play a four-console game. A digest then
+   guards the result against changes, and is not evidence that it is right.
+
+### D8. State and rewind
+
+A block of its own in the envelope, as the cable's (phase 14, D9), with the
+four cores' states beside it. No console's format or digest changes.
+
+### D9. Order of the work
+
+1. The speed M2 lost, if Q1 says so.
+2. The library, its unit tests and the captures' replay.
+3. The bench for four consoles, the synthetic ROM and Den of Snakes.
+4. The state and the headless mode.
+5. The commercial games.
+6. The player, after an addendum with its own questions, as phase 14 did.
+7. The closing.
+
+Each step is a thread of its own. Steps 1 and 2 touch different files.
+
+## The gate, as proposed
+
+- [ ] The four captures replayed: every byte equal but port 4's block, and
+  each byte's time within one byte step.
+- [ ] A unit test for each rule of M5, M6 and D5 that turns red without it.
+- [ ] The synthetic ROM on one, two, three and four consoles, and with a
+  console that leaves and one that comes back.
+- [ ] Den of Snakes plays a four-console game in which the four agree.
+- [ ] The gate's commercial games play a four-console game (local,
+  `skipped` in CI, checked on the maintainer's machine).
+- [ ] The state round trip of a four-console session, cut while a byte is
+  in flight, with the same SHA-256 on every CI target. No earlier digest
+  changes.
+- [ ] Speed on the maintainer's machine: four DMGs in a game above 3× real
+  time each, three times what play needs.
+- [ ] Every test registered before this phase keeps its verdict.
+- [ ] The player's checklist passes on the maintainer's machine.
+- [ ] The dossier review is done, with O1 to O4 resolved or deferred.
+- [ ] **Held-out** games, run once at the end.
+- [ ] Every row of `tools/checks/line_budgets.toml` within its figure.
+
+## Open in the hardware
+
+- **O1.** Why the indicator waits one more packet with sizes 3 and 4. It
+  may be that the third `$FF` arrives too late in the packet for the
+  adapter to change the next (inferred, not fitted). D4 would implement the
+  delay as observed, which rule 1 does not allow without a mechanism, so
+  step 2 looks for it first, and the maintainer decides if none is found.
+- **O2.** In capture 1, nine ping packets just after a return with a rate
+  of `$00` lasted 32 ms, the period of `$0F`, though the previous session's
+  rate should have ruled.
+- **O3.** What D5 lists.
+- **O4.** Jantaku Boy's bulk transfer, for which coffee-gb has a case.
+  Whether M6's timing is enough is not known.
+
+The adapter's microcontroller, an M68HC05, has not been dumped, so none of
+these can be settled by reading its program.
+
+## Questions for the maintainer
+
+Each goes to the maintainer on its own, with the recommendation first.
+
+- **Q1. Speed.** Take M1's reading and correct the notes and the roadmap,
+  and win back what M2 shows as step 1, on its own and with no change of
+  behaviour? *Recommended: both.* The second helps every phase, not only
+  this one.
+- **Q2. Timing.** Follow the captures where Pan Docs differs (D4)?
+  *Recommended: yes.*
+- **Q3. Session.** Run to the next pulse (D3), or phase 14's instruction in
+  turn? *Recommended: to the next pulse.*
+- **Q4. Place and budget.** A library of its own with a strict row of 450
+  lines (D2)? *Recommended: yes.*
+- **Q5. The unmeasured cases** as D5 has them, models as D6?
+  *Recommended: yes.*
+- **Q6. Games.** Gate: F-1 Race, Wave Race and Top Rank Tennis, which cover
+  three rates and sizes 1, 3 and 4. Held-out: Faceball 2000, Yoshi's Cookie
+  and Super R.C. Pro-Am. It depends on which of them the maintainer has.
+- **Q7. The player.** One window with four pictures, or four windows?
+  Phase 14 left this to phase 17 (its D12). *Recommended: decide it in step
+  6's addendum*, with the library running and something to look at.
+
+## Decision log
+
+| Date | Decision |
+|---|---|
+| 2026-12-26 | The maintainer approves the thread for this dossier, with no code before its review |
