@@ -651,7 +651,20 @@
     "sdl3": true,
     "os": "windows-2025",
     "cc": "cl",
-    "presets": "dev dev-c11 asan release",
+    "presets": "dev dev-c11 release",
+    "timeout_minutes": 90,
+    "abi": "LITTLE_ENDIAN LLP64 SIGNED",
+    "tiers": [
+      "full"
+    ]
+  },
+  {
+    "name": "Windows x64 MSVC, AddressSanitizer",
+    "sdl3": true,
+    "sdl3_cache": "debug",
+    "os": "windows-2025",
+    "cc": "cl",
+    "presets": "asan",
     "timeout_minutes": 90,
     "abi": "LITTLE_ENDIAN LLP64 SIGNED",
     "tiers": [

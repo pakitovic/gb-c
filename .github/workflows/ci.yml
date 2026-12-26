@@ -139,6 +139,7 @@
 #   PowerPC 32-bit GCC (QEMU)   BE ILP32 unsigned  ppc32, ppc32-c11, ppc32-ubsan
 #   ARM 32-bit GCC (QEMU)       LE ILP32 unsigned  arm32, arm32-c11, arm32-asan-ubsan
 #   Windows x64 MSVC            LE LLP64 signed  dev, dev-c11, asan, release
+#     (two jobs, asan in one of its own; see "Windows" below)
 #   Windows x64 MinGW-w64 GCC   LE LLP64 signed  dev, dev-c11, release
 #
 # (Model: byte order, C data model, signedness of plain char.)
@@ -433,10 +434,15 @@
 # is not passed whole. The same tests also run in the other jobs, under
 # their presets and targets: this job adds the count, not coverage.
 #
-# Windows has two jobs on purpose: MSVC is the only supported compiler
+# Windows has two compilers on purpose: MSVC is the only supported compiler
 # outside the GNU family, so it catches extensions GCC and Clang accept;
 # MinGW-w64 is the GCC toolchain most Windows builds of libretro cores use.
-# MSVC implements ASan but not UBSan; MinGW-w64 GCC ships neither.
+# MSVC implements ASan but not UBSan; MinGW-w64 GCC ships neither. In the
+# full tier MSVC's asan preset has a job of its own (maintainer's decision,
+# 2026-12-26): beside the other three it took half of the job, which ended
+# at 89 of its 90 minutes on a runner 1.75 times slower than the one that
+# took 51 (runs 51833924977 and 51787540688). Apart, those runs give about
+# 45 minutes a job on the slow runner and 25 on the other.
 #
 # The macOS jobs are informative: GitHub's macOS runner queue is
 # unpredictable (0-10 minutes when a runner is assigned, and some runs sat
@@ -832,14 +838,15 @@ jobs:
     # first shard was cut at 60 and took 20 on the re-run, and its fourth
     # took 57 of 60 on both attempts; s390x runs in the full tier only
     # (maintainer's decision, the same day). The full Windows MSVC job,
-    # four presets of every test, has 90 as well: it usually takes about
+    # then four presets of every test, has 90 as well: it usually took about
     # 50 minutes (52 and 49 on pull requests 283 and 288; 29 on 289, on
     # a fast runner), and on 294 it was cut at 60 three times with every
     # test passed so far, each test about 1.2 times slower than on 288,
-    # while the light MSVC job ran as fast as on main. The asan preset
-    # takes half of it: if the job nears 90, that preset moves to a job
-    # of its own (maintainer's decision, 2026-12-22, on a decision card in
-    # the step 16 thread; review of pull request 297).
+    # while the light MSVC job ran as fast as on main (maintainer's
+    # decision, 2026-12-22, on a decision card in the step 16 thread;
+    # review of pull request 297). It ended at 89 on run 51833924977, so
+    # asan, half of it, has a job of its own (see the header); both keep
+    # 90, twice what each needs on that runner.
     # The Linux sanitizer jobs that compare with SameBoy have 90 too: on
     # run 51787540688 Clang's first was cut at 60 on both attempts, with
     # 142 of its 146 comparisons run and none failed, on two runners where
@@ -849,7 +856,9 @@ jobs:
     # The same slowness reaches a
     # single test: CTest's default limit of 1,500 s a test cut one on such
     # a runner (run 50684086675), so the emulated test presets give a test
-    # 3,000 s (CMakePresets.json, "emulated").
+    # 4,500 s, under the 90 minutes of the job (CMakePresets.json,
+    # "emulated"; maintainer's decision, 2026-12-26, after 3,000 s cut
+    # another with nothing hung on the nightly run 51907081926).
     timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.tier == 'nightly') && 120 || matrix.timeout_minutes || 60 }}
     defaults:
       run:
@@ -992,7 +1001,7 @@ jobs:
       # The jobs of a compiler share one cache, saved by the first to
       # finish, so they must all build the same types: a job that builds
       # only one names a cache of its own (matrix.sdl3_cache; release on
-      # Linux, debug on macOS), or it would save one without the other
+      # Linux, debug on macOS and for MSVC's asan), or it would save one without the other
       # build, which the other jobs would hit and then build SDL on every
       # run, on Linux without its packages.
       - name: Cache the SDL3 builds
