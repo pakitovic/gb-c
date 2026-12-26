@@ -17,7 +17,8 @@
 # ones of its closing are estimates, their native seconds scaled by those
 # of the DMG family's copies here, until the list is taken again.
 # So are phase 16's headless-*@agb-a and state-*@agb-a: their copies on
-# the CGB-E.
+# the CGB-E. So are the 13 gbc-hw-lcd-mode2 and -mode3 timing ones: two
+# thirds of ARM's figures, the median ratio of the tests in both lists.
 headless-blargg-oam-bug 654
 state-blargg-dmg-sound-headless 536
 state-blargg-cgb-sound@cgb-e 516
@@ -40,6 +41,7 @@ state-blargg-oam-bug 281
 state-blargg-halt-bug@sgb-pal 269
 headless-dmg-acid2@sgb-pal 240
 headless-sgb-ext-test@sgb 228
+gbc-hw-lcd-mode3-mode3-stat-timing-spr-en-gbc-mode-8x16-gba-sp 220
 state-dmg-acid2@sgb-pal 219
 headless-dmg-acid2@mgb 204
 test_battery 201
@@ -57,6 +59,12 @@ headless-dmg-acid2@cgb-c 170
 headless-dmg-acid2@cgb-d 170
 headless-dmg-acid2@cgb-e 170
 headless-dmg-acid2@agb-a 170
+gbc-hw-lcd-mode2-mode2-oam-timing-spr-dis-gbc-mode-gba-sp 170
+gbc-hw-lcd-mode2-mode2-stat-timing-spr-dis-gbc-mode-gba-sp 170
+gbc-hw-lcd-mode2-mode2-stat-timing-spr-dis-gbc-mode-8x16-gba-sp 170
+gbc-hw-lcd-mode2-mode2-oam-timing-spr-en-gbc-mode-gba-sp 170
+gbc-hw-lcd-mode2-mode2-stat-timing-spr-en-gbc-mode-gba-sp 170
+gbc-hw-lcd-mode2-mode2-stat-timing-spr-en-gbc-mode-8x16-gba-sp 170
 blargg-oam-bug 166
 state-dmg-acid2@sgb 163
 blargg-dmg-sound@dmg-c 162
@@ -82,6 +90,12 @@ headless-dmg-acid2@dmg-0 107
 headless-mooneye-intr-2-mode0-timing-sprites 102
 state-sgb-ext-test@sgb 102
 test_sgb_start 90
+gbc-hw-lcd-mode2-mode2-oam-timing-spr-dis-dmg-mode-gba-sp 90
+gbc-hw-lcd-mode2-mode2-stat-timing-spr-dis-dmg-mode-gba-sp 90
+gbc-hw-lcd-mode2-mode2-stat-timing-spr-dis-dmg-mode-8x16-gba-sp 90
+gbc-hw-lcd-mode2-mode2-oam-timing-spr-en-dmg-mode-gba-sp 90
+gbc-hw-lcd-mode2-mode2-stat-timing-spr-en-dmg-mode-gba-sp 90
+gbc-hw-lcd-mode2-mode2-stat-timing-spr-en-dmg-mode-8x16-gba-sp 90
 state-dmg-acid2@dmg-c 89
 state-dmg-acid2@dmg-0 88
 state-blargg-halt-bug@dmg-0 87

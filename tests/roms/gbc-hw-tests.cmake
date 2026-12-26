@@ -51,10 +51,12 @@
 #     reads it again.
 #   - sc_change_freq_gbc and sio_irq_delay: the serial port (M10, out).
 #   - joy_interrupt_manual_delay: with a button held, writing P1 raises the
-#     joypad interrupt, which the GBC and the SP take one or two
-#     instructions later than gb-c and SameBoy, so A is $30 there and $00
-#     here, on the CGB-E too: no difference of the AGB. SameBoy leaves the
-#     DMG's circuit that filters the lines as a TODO (Core/joypad.c:135).
+#     joypad interrupt, which every console dumped (GB, GBP, GBC and SP)
+#     takes one or two instructions later than gb-c and SameBoy, so A is
+#     $30 there and $00 here, on the DMG-B, the MGB and the CGBs too. It is
+#     an open fault of the joypad interrupt, not of the AGB. SameBoy leaves
+#     the DMG's circuit that filters the lines as a TODO
+#     (Core/joypad.c:135).
 
 # <directory>, <ROM> <SHA-256>, <dump> <SHA-256>.
 set(gb_gbc_hw_rows
