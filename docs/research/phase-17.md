@@ -5,8 +5,8 @@ It is written before any phase 17 code and reviewed by the maintainer
 first. It describes the adapter's protocol and timing, how other emulators
 model it, what four cores cost, and the steps, gate and questions proposed.
 
-**Status: draft for review.** D1 to D9 are proposals and Q1 to Q7 are open.
-Nothing here is decided until the decision log says so.
+**Status: draft for review.** Q1 is decided; D1 to D9 are otherwise
+proposals and Q2 to Q7 are open. The decision log says what is decided.
 
 Metaphor: the Game Link is two people talking on a telephone. The adapter
 is a postman with four letterboxes and a watch of his own. He walks his
@@ -415,7 +415,7 @@ four cores' states beside it. No console's format or digest changes.
 
 ### D9. Order of the work
 
-1. The speed M2 lost, if Q1 says so.
+1. The speed M2 lost (Q1).
 2. The library, its unit tests and the captures' replay.
 3. The bench for four consoles, the synthetic ROM and Den of Snakes.
 4. The state and the headless mode.
@@ -469,7 +469,7 @@ Each goes to the maintainer on its own, with the recommendation first.
 
 - **Q1. Speed.** Take M1's reading and correct the notes and the roadmap,
   and win back what M2 shows as step 1, on its own and with no change of
-  behaviour? *Recommended: both.* The second helps every phase, not only
+  behaviour? **Decided: both.** The second helps every phase, not only
   this one.
 - **Q2. Timing.** Follow the captures where Pan Docs differs (D4)?
   *Recommended: yes.*
@@ -491,3 +491,4 @@ Each goes to the maintainer on its own, with the recommendation first.
 | Date | Decision |
 |---|---|
 | 2026-12-26 | The maintainer approves the thread for this dossier, with no code before its review |
+| 2026-12-26 | Q1: M1's reading stands, and the notes and the roadmap are corrected; recovering what M2 shows is step 1, a change of its own with no change of behaviour |

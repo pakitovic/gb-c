@@ -13,8 +13,10 @@ it.
 were measured; gb-cycle's lockstep between consoles is confirmed by
 reading its code; and SameBoy does not align its cores at serial events,
 it runs one instruction of the core that is behind, which costs about a
-fifth. Phase 14 adopts that rule. Four cores fall short of this note's
-target, which phase 17 takes up.
+fifth. Phase 14 adopts that rule. Phases 14 and 15 compared the four-core
+rows of `gb-link-bench` with the table below, which is about one core
+running alone: read as it should be, both targets are met
+(`docs/research/phase-17.md`, M1).
 
 ## The problem seen in gb-cycle
 
@@ -46,7 +48,8 @@ as a lessons-learned entry (`AGENTS.md`, oracles).
 Before phase 14 starts, measure how many times real time one core runs
 today on a commercial ROM, in the headless mode with no window or audio
 device, on the maintainer's machine. Working targets, with margin over the
-bare minimum:
+bare minimum. Each figure is the speed of **one core running alone**, whose
+time the session's cores then share; the session itself needs 1×:
 
 | Case | Cores | Minimum | Comfortable |
 |---|---|---|---|

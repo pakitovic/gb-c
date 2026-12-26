@@ -114,7 +114,7 @@ Closed. Scope, deliverables and gate: `docs/ROADMAP-closed.md`, phase 16.
 
 ## Phase 17 — Four Player Adapter `[~]`
 
-**Scope:** the DMG-07 on the link port, for two to four players, with four cores and the hub in one process (`docs/research/link-performance-notes.md`). Four cores under phase 14's rule ran at 3.4× to 4.2× real time each on the maintainer's machine, around the bare minimum and far from the comfortable 10×, and the cost is the cores themselves, so the phase starts with a profile of one core (`docs/research/phase-14.md`, "Measurements").
+**Scope:** the DMG-07 on the link port, for two to four players, with four cores and the hub in one process (`docs/research/link-performance-notes.md`). Four DMG cores under phase 14's rule ran at 5.2× to 7.2× real time each on the maintainer's machine when that phase closed, and a session needs 1×: the comfortable 10× is a target for one core running alone, which it passes (`docs/research/phase-17.md`, M1). One core did get slower in phase 15, so step 1 recovers that, with no change of behaviour (maintainer's decision, 2026-12-26).
 
 Deliverables and gate are written with the research dossier, `docs/research/phase-17.md`, which the maintainer reviews before any code. SameBoy does not emulate the adapter, so GBE+ and Shonumi's Dan Docs are the main references, beside gb-cycle (`AGENTS.md`, "Oracles and their role"). `state.c` has 4 lines left in its budget, so the dossier looks at that row first.
 
