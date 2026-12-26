@@ -9,8 +9,9 @@ what the hardware dumps say, and the steps, gate and questions proposed.
 **Status: Q1 to Q5 were put to the maintainer one at a time on 2026-12-24
 and are decided** ("The questions, as decided"). D1 to D8 are proposals
 where a question did not settle them, and are confirmed when the step that
-needs them starts, as phase 15 did. Steps 1 to 8 are built ("Step 1 as
-built" and the seven after it).
+needs them starts, as phase 15 did. Every step is built ("Step 1 as built"
+and those after it), and the closing review is done ("Closing review").
+The phase closes when the maintainer says so.
 
 Metaphor: the AGB is not a new house, it is the CGB-E moved into a new
 building. The rooms are the same. What changes is the plumbing the
@@ -665,7 +666,7 @@ the other name, one at a time, and every swap turns a test red:
 | the halted DMA's scan | `_e_up` | no list; `test_dma` |
 | the VRAM read at the end of mode 3 | `_e_up` | no list; `test_cgb_dma` |
 
-**The held-out tests.** None of the 61 has been run on gb-c.
+**The held-out tests.** None of the 61 was run on gb-c in this step.
 Some of the SP's may need a press or `BATTERY_BYTES`, as the others did,
 which the closing will tell apart from a failure.
 
@@ -1259,6 +1260,49 @@ plays, and no volume leaves its 4 bits. The counter was checked first on
 the synthetic ROMs that do show them (51 stops in `apu-wave`; 6 and 19
 mixes in `apu-pulse-ds` and `-rt`).
 
+### Step 10: the held-out run
+
+Run on 2026-12-26, once, after the dossier's review, with
+`GB_RUN_HELD_OUT=ON` in release with hacks, on 58474cf: in the cloud, and
+on the maintainer's machine for the game. Both gave the same verdicts.
+
+| Held-out | Result |
+|---|---|
+| `gbc-hw-tests`, the SP's dumps: `interrupts/`, `lcd/mode2/`, `lcd/mode3/`, `ly_equals_lyc/` (60 ROMs) | 46 pass, 14 fail |
+| wilbertpol's `boot_regs-A` | pass |
+| Blargg `halt_bug`, the state round trip | pass |
+| Oracle of Seasons (Europe), 9,000 frames with a script, picture and sound | no difference from SameBoy's AGB |
+
+On the maintainer's machine the 14 ran a second time by mistake, in a run
+of the whole suite that was stopped, with the same result.
+
+**The 14 failures were bytes never written.** The first that differs in
+each is `$FF`. The dossier expected that some would need a press or more
+("Step 3 as built"), and the maintainer allowed running those 14 again with
+more time or a press, without touching the core (2026-12-26). They become
+gate tests:
+
+- **13 had not ended by frame 400.** The six of `lcd/mode2/` in DMG mode
+  end by frame 523, its six in CGB mode by 1,037 and
+  `mode3_stat_timing_spr_en_gbc_mode_8x16` by 1,295 (each within 4
+  frames), and then every byte matches.
+- **`joy_interrupt_manual_delay` waits for a button,** and with it one byte
+  of 5 differs. With a button held, the ROM's write to `P1` raises the
+  joypad interrupt, and the ROM keeps the `A` it is taken with: `$30` on
+  all four consoles dumped (GB, GBP, GBC and SP), `$00` on gb-c. So the
+  consoles take it one or two instructions later (**inferred** from the
+  ROM's loop). It is `EXPECT fail`, held to its byte and to SameBoy's trace,
+  which has no divergence in 3,000,000 instructions.
+
+**Open: the joypad interrupt after a write to `P1`.** That failure is not
+the AGB's. gb-c gives `$00` on the DMG-B, the MGB and the CGBs too, against
+each family's dump, as SameBoy does: no difference from SameBoy, but one
+from the hardware. The dumps do not record the chip's revision. SameBoy has
+a TODO there, the filter the DMG's schematics show on the lines
+(`Core/joypad.c:135`). No mechanism is settled, so nothing changes; and
+docboy's four `joypad_interrupt_timing_manual` ROMs, which pass with no
+delay (`phase-6.md`), would have to keep passing.
+
 ## The differences from SameBoy, gathered for the closing
 
 Every difference from SameBoy's AGB that this dossier notes, and those of
@@ -1349,9 +1393,90 @@ built"); and it counts the odd frame by time, for blending alone (M7).
 **Out of the core by earlier decisions:** the bounce of the buttons
 (phase 6) and the interference noise (phase 8, decision 10).
 
-## The gate (proposed)
+## Closing review
 
-`docs/ROADMAP.md`, phase 16, holds the gate that counts.
+Read on 2026-12-26 against `main` at 1b1007e.
+
+**The mechanisms.** Each of M1 to M9 is in the code as a mechanism, with
+no case for a ROM, a test or a pattern of code. M10 is left out.
+
+| Mechanism | Where it lives | What holds it |
+|---|---|---|
+| The predicates | `src/core/model.c`, `model_family.h` | `test_model`; one test a site ("Step 1 as built", "Step 3 as built", the PPU's six) |
+| M1 the boot ROM and the handoff | `gb.c`; `power_on.h` | Mooneye `boot_regs-A`, `boot_div-A`, `boot_hwio-C`; `sameboy_compare_agb-*_boot_rom_*`, `sameboy_post_boot_agb_*`, `sameboy_compare_dispatch-vector*`, `sameboy_power_on_ram` |
+| M2 the digital mix | `src/audio/audio.c`; the bias from `apu.c` | `test_audio`, `test_agb_apu` (`mixer_*`), `sameboy_audio_apu-mix*` |
+| M3 wave RAM locked, `NR30` off, `NRx4`, the envelope | `apu.c` | `test_agb_apu`, one case each; SameSuite `channel_1_freq_change_timing-A`; `sameboy_compare_*` on the ROMs that read wave RAM |
+| M3 `NR43` with bit 7 clear | `apu.c`, `nr43_glitch()` | `test_agb_apu`, `nr43_passes`; `sameboy_audio_apu-noise*`; Shantae |
+| M4 `RP`, `$FEA0`–`$FEFF` | `cgb.c` | `test_cgb`; `gbc-hw-tests` `misc_rw_registers_gbc_mode`, `oam_echo_ram_*` |
+| M5 the OAM DMA's collision | `dma.c` | `test_cgb_dma`, `write_collision_by_model`; `sameboy_compare_dma-*` |
+| M6 the PPU with the CGB-E's side | `ppu.c` | Gambatte's 17 pictures; AGE; `test_cgb_mode3`, `test_dma`, `test_cgb_dma` |
+| M7 the repeated frame | `ppu.c`, `gb_ppu_repeat_clocks()` | `test_cgb_line`; `sameboy_frames_lcd-repeat-cgb` |
+| M8 `TAC` | `timer.c`, `agb_tac_transient()` | `test_timer`'s three AGB cases; `gbc-hw-tests` `tac_set_*` on the GBA's dumps |
+| M9 the late clear of `LCDC.7` | `write_land.c` | `test_cgb_line`, `test_hdma_hblank`; `gbc-hw-tests` `vbl_mode1_lcdoff_*` |
+
+No hack is added: `docs/HACKS.md` names the AGB where H4 to H7 reach it.
+
+**The questions.** Q1 to Q5 are decided, Q4 narrowed for Shantae. Three
+matters are deferred, and no registered verdict hangs on a choice of gb-c's
+in them: the serial port (M10) and the end of mode 1 (M9), which have an
+SP's dump alone, so Q1 leaves them out; and whether the clear of `LCDC.7`
+lands late in double speed too, which needs a dump nobody has ("Step 8 as
+built").
+
+**What the review found missing.**
+
+- No state round trip was registered on the AGB, which the gate asks for,
+  nor the held-out Zelda Oracle. PR #352 registers both: the CGB-E's list
+  of round trips and Blargg's `halt_bug`, held out; and Oracle of Seasons,
+  its script, its count of frames and SameBoy's sound taken from SameBoy
+  alone.
+- The gate asks for whichboot from the post-boot state too, and only its
+  runs from the boot ROM are registered, as on every model
+  (`tests/roms/nitro2k01.cmake`): it prints the logo the boot ROM leaves in
+  VRAM. Run once with no boot ROM, it prints the same registers, `LY` and
+  `DIV` (`AF` 1100, `BC` 0100, `LY` 90, `DIV` 1E.29), and its matches of
+  the registers and of the timing both name the GBA, as with the boot ROM.
+  Only the logo and its verdicts change. The handoff stays held by the
+  tests of M1.
+
+**The gate, criterion by criterion** (`docs/ROADMAP.md`).
+
+| Criterion | Evidence |
+|---|---|
+| The predicates' refactor | "Step 1 as built" |
+| `boot_regs-A`, `boot_div-A`, `boot_hwio-C`, whichboot; the traces | "Step 2 as built"; the three from both boot ROMs and from the post-boot state; whichboot as said above; `sameboy_compare_agb-*_boot_rom_*` and `sameboy_compare_cpu_instrs@agb-a` |
+| Mooneye, AGE and SameSuite | their lists on `agb-a`, all pass; the rest read in "Step 3 as built" and "Step 10, its first part" |
+| Gambatte's 17 pictures | all pass, 13 against corrected copies ("Step 3 as built") |
+| `channel_1_freq_change_timing-A` and M3's unit tests | pass; `test_agb_apu` |
+| The sound of `cgb_sound`'s singles | `sameboy_audio_blargg_cgb_sound_01` to `_12@agb-a`, no difference |
+| `gbc-hw-tests` with GBA dumps | 28 of 31 match to the byte, the `TAC` ones among them; the three others are the cartridge's ("Step 6 as built") |
+| Shantae | 9,000 frames, picture and sound, no difference ("Step 10, its first part") |
+| The state round trip | PR #352, its full CI green on every target; no earlier digest changed |
+| Every earlier test keeps its verdict | the whole suite in release with SameBoy on the maintainer's machine, at 58474cf: 15,109 pass, none fails and none is skipped |
+| The player | "Step 9 as built"; both checklists passed on the maintainer's machine on 2026-12-26 |
+| Dossier review | this section; the differences decided on 2026-12-26 |
+| Held-out | "Step 10: the held-out run" |
+| Budgets | below |
+
+**Speed** (D8), read once more on the maintainer's machine at 1b1007e with
+phase 15's command (`phase-15.md`, "Step 20 as built") on the CGB-E, the
+lowest of three runs: 15.1 times real time for one core, a frame a call,
+and 5.6 for each of two linked (14.8 and 5.5 when phase 15 closed). The
+machine was on battery and another program took a core in part of two runs,
+so the figures say that nothing got slower, no more. `gb-link-bench` takes
+no AGB.
+
+**Budgets at closing.** With their headers: `model.c` 81 of 120 lines,
+`cgb.c` 375 of 400, `write_land.c` 295 of 400, `state_cgb.c` 300 of 300,
+`state.c` 596 of 600, the CPU 1,229 of 2,000, the PPU 2,906 of 4,000, the
+APU 2,317 of 2,500, the timer 326 of 500, the DMA 581 of 600, the bus 844
+of 1,000, the audio module 457 of 600 and the SDL3 player 7,225 of an
+indicative 7,500.
+
+## The gate, as proposed
+
+`docs/ROADMAP.md`, phase 16, holds the gate that counts, and "Closing
+review" its evidence; the boxes below are left as they were written.
 
 - [ ] The predicates' refactor leaves every registered test, comparison
       and state digest unchanged (step 1).
@@ -1379,7 +1504,8 @@ built"); and it counts the odd frame by time, for blending alone (M7).
 - [ ] The held-out run; the dossier's review with every difference from
       SameBoy decided one at a time; the budgets.
 
-**Held-out list (proposed).** Run only at the closing:
+**Held-out list, as proposed.** Run at the closing ("Step 10: the held-out
+run"):
 
 - `gbc-hw-tests`, the SP dumps of `interrupts/`, `lcd/mode2/`,
   `lcd/mode3/` and `lcd/lcd_frame_timings/ly_equals_lyc/`. SameBoy's AGB
@@ -1423,8 +1549,9 @@ The rest stays out.
 
 **Q5. The local games.** Shantae is in the gate, on picture and audio
 against SameBoy's AGB: Pan Docs names it as a game that changes on a GBA.
-One of the two Zelda Oracle games is held out; that they open a shop only
-on a GBA is from memory and is checked before it is relied on. The
+One of the two Zelda Oracle games is held out: both open a shop, the
+Advance Shop, on a GBA alone (Zelda Dungeon's wiki,
+`zeldadungeon.net/wiki/Advance_Shop`; checked on 2026-12-26). The
 maintainer provides both, and neither leaves the maintainer's machine.
 
 ## Evidence
@@ -1571,3 +1698,8 @@ gb-c code was changed.
 - 2026-12-26: the differences from SameBoy decided (maintainer), 1 to 6 one
   at a time and 7 to 21 together, as phase 15 decided them for the CGBs.
   All stay as they are, documented; none changes the code.
+- 2026-12-26: the dossier reviewed and the held-out tests run, with the
+  maintainer's approval ("Closing review", "Step 10: the held-out run").
+  The 14 that failed ran again with more time or a press, by the
+  maintainer's decision, and become gate tests: 13 pass and
+  `joy_interrupt_manual_delay` is `EXPECT fail`, as SameBoy.

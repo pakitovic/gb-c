@@ -123,21 +123,21 @@ The dossier is written and its five questions are decided (maintainer's decision
 - The OAM DMA collision and the repeated frame (step 6; OAM DMA and HDMA from `$E000` up stay as SameBoy has them, maintainer's decision, 2026-12-24), the `TAC` write glitch (step 7) and the LCD's turning off one cycle later, if its mechanism is found (step 8).
 - The SDL3 player's "AGB-A" under "Model" (maintainer's decision, 2026-12-24) and the AGB's colour curve; the ROM reports' AGB rows (step 9).
 
-**Gate**
-- [ ] The predicates' refactor leaves every registered test, comparison and state digest unchanged.
-- [ ] Mooneye `boot_regs-A`, `boot_div-A` and `boot_hwio-C`, and whichboot, with the boot ROM and from the post-boot state; no trace divergence from SameBoy's AGB on the boot ROM, with a CGB and a DMG cartridge, and on Blargg `cpu_instrs`.
-- [ ] Every Mooneye, AGE and SameSuite ROM verified on an AGB, or that SameBoy's AGB passes, passes; the rest are analysed in the dossier.
-- [ ] Gambatte's 17 `_gba.png` pictures.
-- [ ] SameSuite `channel_1_freq_change_timing-A`, and a unit test that turns red for each APU difference of the dossier's M3.
-- [ ] `tools/sameboy-compare audio` finds no difference from SameBoy's AGB on Blargg's `cgb_sound` singles.
-- [ ] `gbc-hw-tests` with GBA dumps: each ROM passes or is analysed; `tac_set_enabled` and `tac_set_everything` match to the byte.
-- [ ] Shantae: `tools/sameboy-compare frames` and `audio` find no difference from SameBoy's AGB; local, `skipped` in CI and checked on the maintainer's machine.
-- [ ] The state round trip on the AGB, its SHA-256 the same on every CI target; no earlier model's committed digest changes.
-- [ ] Every test registered before this phase keeps its verdict.
-- [ ] The player's AGB, checked on the maintainer's machine.
-- [ ] Dossier review done, with every difference from SameBoy noted in it, each with its kind, decided one at a time by the maintainer.
-- [ ] **Held-out** tests run at the end: `gbc-hw-tests`' SP dumps of `interrupts/`, `lcd/mode2/`, `lcd/mode3/` and `lcd/lcd_frame_timings/ly_equals_lyc/`; wilbertpol's `boot_regs-A`; the state round trip on a ROM outside the gate's list; one of the two Zelda Oracle games against SameBoy's AGB (local, `skipped` in CI).
-- [ ] Every row of `tools/checks/line_budgets.toml` within its figure.
+**Gate** (the evidence, criterion by criterion: `docs/research/phase-16.md`, "Closing review")
+- [x] The predicates' refactor leaves every registered test, comparison and state digest unchanged.
+- [x] Mooneye `boot_regs-A`, `boot_div-A` and `boot_hwio-C`, and whichboot, with the boot ROM and from the post-boot state; no trace divergence from SameBoy's AGB on the boot ROM, with a CGB and a DMG cartridge, and on Blargg `cpu_instrs`.
+- [x] Every Mooneye, AGE and SameSuite ROM verified on an AGB, or that SameBoy's AGB passes, passes; the rest are analysed in the dossier.
+- [x] Gambatte's 17 `_gba.png` pictures.
+- [x] SameSuite `channel_1_freq_change_timing-A`, and a unit test that turns red for each APU difference of the dossier's M3.
+- [x] `tools/sameboy-compare audio` finds no difference from SameBoy's AGB on Blargg's `cgb_sound` singles.
+- [x] `gbc-hw-tests` with GBA dumps: each ROM passes or is analysed; `tac_set_enabled` and `tac_set_everything` match to the byte.
+- [x] Shantae: `tools/sameboy-compare frames` and `audio` find no difference from SameBoy's AGB; local, `skipped` in CI and checked on the maintainer's machine.
+- [x] The state round trip on the AGB, its SHA-256 the same on every CI target; no earlier model's committed digest changes.
+- [x] Every test registered before this phase keeps its verdict.
+- [x] The player's AGB, checked on the maintainer's machine.
+- [x] Dossier review done, with every difference from SameBoy noted in it, each with its kind, decided one at a time by the maintainer.
+- [x] **Held-out** tests run at the end: `gbc-hw-tests`' SP dumps of `interrupts/`, `lcd/mode2/`, `lcd/mode3/` and `lcd/lcd_frame_timings/ly_equals_lyc/`; wilbertpol's `boot_regs-A`; the state round trip on a ROM outside the gate's list; one of the two Zelda Oracle games against SameBoy's AGB (local, `skipped` in CI). Run on 2026-12-26: 50 of 64 passed, 13 more once given the frames they need, and one fails as SameBoy does ("Step 10: the held-out run").
+- [x] Every row of `tools/checks/line_budgets.toml` within its figure.
 
 ---
 
