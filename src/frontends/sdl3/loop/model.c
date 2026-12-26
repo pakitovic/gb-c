@@ -10,7 +10,11 @@
 /* The CGB flag: bit 7 is set in a game that runs in colour, whether it
  * runs on a DMG too ($80) or not ($C0) (Pan Docs, "The Cartridge Header",
  * "0143 - CGB flag"). */
-#define CGB_FLAG 0x0143u
+#define CGB_FLAG     0x0143u
+/* A Super Game Boy takes a game's packets only with $03 in the SGB flag and
+ * $33 in the old licensee code (Pan Docs, "0146 - SGB flag"; src/sgb/sgb.c). */
+#define SGB_FLAG     0x0146u
+#define OLD_LICENSEE 0x014Bu
 
 const char *const gbf_model_values[GBF_MODEL_COUNT] = {
     "auto",  "dmg-0",   "dmg-a", "dmg-b", "dmg-c", "mgb",
@@ -90,21 +94,16 @@ gb_model gbf_model_parse(const char *value)
     return GBF_MODEL_AUTO;
 }
 
-gb_model gbf_model_parse_gb(const char *value)
-{
-    gb_model model = gbf_model_parse(value);
-
-    return model == GBF_MODEL_AUTO || gbf_model_is_cgb(model) ? GB_MODEL_DMG_B
-                                                              : model;
-}
-
-gb_model gbf_model_pick(gb_model model, gb_model for_gb, const uint8_t *rom,
-                        size_t size)
+gb_model gbf_model_pick(gb_model model, const uint8_t *rom, size_t size)
 {
     if (model != GBF_MODEL_AUTO)
         return model;
-    return size > CGB_FLAG && (rom[CGB_FLAG] & 0x80u) != 0u ? GB_MODEL_CGB_E
-                                                            : for_gb;
+    if (size > CGB_FLAG && (rom[CGB_FLAG] & 0x80u) != 0u)
+        return GB_MODEL_CGB_E;
+    if (size > OLD_LICENSEE && rom[SGB_FLAG] == 0x03u
+        && rom[OLD_LICENSEE] == 0x33u)
+        return GB_MODEL_SGB2;
+    return GB_MODEL_DMG_B;
 }
 
 gb_model gbf_model_core(gb_model model)

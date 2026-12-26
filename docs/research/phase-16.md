@@ -1065,7 +1065,7 @@ that differ change nothing a player sees. `gb-headless` and the benches take
 either. (A7 offers the AGB-0 after all.)
 
 **A3. "Automatic"** stays with the CGB-E (D7), and "For GB" offers neither a
-CGB nor the AGB.
+CGB nor the AGB. (A8 takes "For GB" away.)
 
 **A4. The colours.** `GB_convert_rgb15()` (`Core/display.c:355-475`) gives
 the AGB what no other model has, and the seven modes of "Colour" keep their
@@ -1116,13 +1116,37 @@ is the player's business. The core gains no model (Q2 stands):
   `cgb_agb0_boot.bin`, by its SHA-256. With a cartridge whose logo is right
   the two run the same: `gb-headless` gives the same pictures and sound over
   500 frames of `cgb-acid2` and of `dmg-acid2` from either boot ROM.
-- "DMG-A", settings value `dmg-a`, between "DMG-0" and "DMG-B", and in "For
-  GB" too: the DMG-B with the `dmg_boot.bin` it shares. This replaces step 7
+- "DMG-A", settings value `dmg-a`, between "DMG-0" and "DMG-B": the
+  DMG-B with the `dmg_boot.bin` it shares. This replaces step 7
   of phase 12, which left it out of the menu.
 
 A save state holds the core's model, so a slot of one name loads under the
 other. A change of name at a reset loads the ROM anew, as any change of
 model does.
+
+**A8. "Automatic" without "For GB"** (maintainer's decision, 2026-12-26; it
+replaces D28 of phase 15 and P2 of its player's addendum). The second entry
+was hard to understand, so the header alone picks the console, in this
+order:
+
+1. Bit 7 of `$0143`: the CGB-E, for a game with an SGB's functions too.
+2. `$03` in `$0146` and `$33` in `$014B`: the SGB2, which runs at the Game
+   Boy's own rate and has the link port. Without both a Super Game Boy
+   ignores the game's packets (Pan Docs, "0146 - SGB flag"), so it would
+   gain nothing there.
+3. Any other game: the DMG-B.
+
+It is the console a cartridge is put into, chosen by the player before the
+core exists, and never the title or a hash. So no game goes to the AGB on
+its own: the header has nothing for it, and Shantae and the two Zelda
+Oracles, which find an AGB by the B register at the start, are CGB games
+that run on the CGB-E. An `auto_gb` left in a settings file does nothing. A
+slot saved on the DMG-B is refused on the SGB2, as between any two models;
+the `.sav` is shared.
+
+*Differences from SameBoy's player, of kind (a):* it asks for `$0146` alone,
+and sends a game licensed by Nintendo to the CGB for the boot ROM's palettes
+(`SDL/main.c:1109-1122`).
 
 ### Step 9 as built
 
@@ -1369,3 +1393,7 @@ gb-c code was changed.
 - 2026-12-24: step 9 built, with the maintainer's approval ("Step 9 as
   built"). The menu calls the model "AGB-A", not "Game Boy Advance", which
   does not fit its line (maintainer's decision; the addendum of D7, A1).
+- 2026-12-26: the menu gains "AGB-0" and "DMG-A", names of the player's for
+  the AGB-A and the DMG-B (maintainer's decisions; A7). "Automatic" picks
+  the CGB-E, the SGB2 or the DMG-B by the header, and "For GB" goes
+  (maintainer's decision; A8).

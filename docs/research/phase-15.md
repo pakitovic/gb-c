@@ -782,6 +782,9 @@ core: the core hands over 15-bit colours and the benches compare those
 
 ### D28. "Automatic" under "Model" (maintainer; Q10)
 
+(What it picks was changed on 2026-12-26: `phase-16.md`, the addendum of D7,
+A8.)
+
 The player's "Model" entry gains "Automatic": when a ROM is loaded the
 player reads the header's CGB flag and starts the CGB-E for a game
 that asks for colour, and the DMG family model the user chose
@@ -3609,6 +3612,8 @@ cartridge on it gets palette set `$00` (D19). The colours a game has on a
 real CGB need the file, and the player already says which file is missing.
 
 ### P2. "Automatic" and the model of the other games
+
+(Replaced on 2026-12-26: `phase-16.md`, the addendum of D7, A8.)
 
 With "Automatic" the player reads bit 7 of the header's byte `$0143` when
 it loads a ROM: set, the CGB-E; clear, the model of a second entry, "For

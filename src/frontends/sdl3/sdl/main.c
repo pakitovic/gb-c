@@ -70,8 +70,7 @@ static const char *file_name(const char *path)
  * with "Automatic" the one its header asks for (../loop/model.h). */
 static gb_model picked_model(const gbs_app *app, unsigned index, size_t size)
 {
-    return gbf_model_pick(app->options.model, app->options.for_gb,
-                          app->rom[index], size);
+    return gbf_model_pick(app->options.model, app->rom[index], size);
 }
 
 /* Starts the ROM in buffer index (size bytes, read from path) as the

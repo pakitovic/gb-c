@@ -13,7 +13,7 @@
  * settings file holds it ("model") and the loop sets the core up as it at
  * the next ROM load (gbf_loop_set_model(), loop.h). "Automatic", the
  * choice when it is missing or unknown, is the player picking the console
- * a cartridge goes into, by the header's CGB flag (gbf_model_pick();
+ * a cartridge goes into, by the header's flags (gbf_model_pick();
  * phase-15.md, D28): the core is always told a model.
  *
  * Each model has one boot ROM file, looked for by name in the folder of
@@ -53,14 +53,7 @@ extern "C" {
 #define GBF_MODEL_DMG_A ((gb_model)100)
 #define GBF_MODEL_AGB_0 ((gb_model)101)
 
-#define GBF_MODEL_COUNT      17u /* "Automatic", the first, included */
-/* The models a game with no CGB flag can go to with "Automatic" ("For
- * GB"): their first index in the tables, how many, and the DMG-B's index
- * among them. */
-#define GBF_MODEL_GB_FIRST   1u
-#define GBF_MODEL_GB_COUNT   8u
-#define GBF_MODEL_GB_DEFAULT 2u
-
+#define GBF_MODEL_COUNT 17u /* "Automatic", the first, included */
 /* In the same order: the values the settings file holds ("auto", then the
  * test benches' names, tools/common/model.h: "dmg-0", "dmg-a", "dmg-b",
  * "dmg-c", "mgb", "sgb", "sgb-pal", "sgb2", "cgb-0", "cgb-a" to "cgb-e",
@@ -74,16 +67,11 @@ extern const gb_model gbf_model_ids[GBF_MODEL_COUNT];
  * any other text, as every typed getter of the settings falls back. */
 gb_model gbf_model_parse(const char *value);
 
-/* The same of "For GB", which offers no CGB and no AGB: the DMG-B for any text
- * that does not name one of its models. */
-gb_model gbf_model_parse_gb(const char *value);
-
 /* The model the ROM of size bytes starts as: model, or with
- * GBF_MODEL_AUTO the CGB-E for a game whose header has the CGB flag's bit
- * 7 set and for_gb for any other (phase-15.md, D28; SameBoy,
- * SDL/main.c:1109). */
-gb_model gbf_model_pick(gb_model model, gb_model for_gb, const uint8_t *rom,
-                        size_t size);
+ * GBF_MODEL_AUTO the one its header asks for (phase-16.md, the addendum of
+ * D7, A8): the CGB-E with the CGB flag's bit 7 set, the SGB2 with an SGB's
+ * functions, and the DMG-B for any other. */
+gb_model gbf_model_pick(gb_model model, const uint8_t *rom, size_t size);
 
 /* The model a core is set up as for model: the DMG-B for the DMG-A, the
  * AGB-A for the AGB-0, and model itself for any other. */

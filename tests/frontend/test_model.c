@@ -69,66 +69,66 @@ static void test_settings_values_name_the_models(gbt_ctx *t)
     GBT_CHECK(t, gbf_model_label((gb_model)99) == NULL);
 }
 
-/* "For GB" offers the eight models that are neither a CGB nor the AGB, in
- * the menu's order; the DMG-B for any other text, a CGB's, the AGB's and
- * "auto" among them. */
-static void test_for_gb_is_no_cgb(gbt_ctx *t)
+/* The six CGBs and the two AGBs run and draw in colour. */
+static void test_the_colour_models(gbt_ctx *t)
 {
     unsigned i, cgb = 0;
 
-    GBT_CHECK(t, GBF_MODEL_GB_COUNT == 8u);
     for (i = 0; i < GBF_MODEL_COUNT; i++) {
-        unsigned gb = i >= GBF_MODEL_GB_FIRST
-                      && i < GBF_MODEL_GB_FIRST + GBF_MODEL_GB_COUNT;
+        int colour = strncmp(gbf_model_values[i], "cgb-", 4) == 0
+                     || strncmp(gbf_model_values[i], "agb-", 4) == 0;
 
-        GBT_CHECK(t, gbf_model_parse_gb(gbf_model_values[i])
-                         == (gb ? gbf_model_ids[i] : GB_MODEL_DMG_B));
-        GBT_CHECK(t, !(gb && gbf_model_is_cgb(gbf_model_ids[i])));
-        cgb += gbf_model_is_cgb(gbf_model_ids[i]) != 0;
+        GBT_CHECK(t, gbf_model_is_cgb(gbf_model_ids[i]) == colour);
+        cgb += colour != 0;
     }
-    GBT_CHECK(t, cgb == 8u); /* the two AGBs among them */
-    GBT_CHECK(t, !gbf_model_is_cgb(GBF_MODEL_AUTO));
-    GBT_CHECK(t, gbf_model_parse_gb(NULL) == GB_MODEL_DMG_B);
-    GBT_CHECK(t, gbf_model_parse_gb("dmg") == GB_MODEL_DMG_B);
-    GBT_CHECK(
-        t, strcmp(gbf_model_values[GBF_MODEL_GB_FIRST + GBF_MODEL_GB_DEFAULT],
-                  "dmg-b")
-               == 0);
+    GBT_CHECK(t, cgb == 8u);
 }
 
-/* The header's CGB flag, bit 7 of $0143 (Pan Docs, "The Cartridge
- * Header"; SameBoy, SDL/main.c:1109), picks the CGB-E or the model of
- * "For GB"; a model named in the settings wins over the header. */
-static void test_automatic_reads_the_cgb_flag(gbt_ctx *t)
+/* The console the header asks for: the CGB-E with bit 7 of $0143, whatever
+ * else it says; the SGB2 with $03 in $0146 and $33 in $014B, without which a
+ * Super Game Boy takes no packets (Pan Docs, "The Cartridge Header"); the
+ * DMG-B for any other. A model named in the settings wins. */
+static void test_automatic_reads_the_header(gbt_ctx *t)
 {
     static uint8_t rom[0x8000];
     unsigned i, flag;
 
-    for (i = 0; i < GBF_MODEL_GB_COUNT; i++) {
-        gb_model gb = gbf_model_ids[GBF_MODEL_GB_FIRST + i];
-
-        for (flag = 0; flag < 0x100u; flag++) {
-            rom[0x0143] = (uint8_t)flag;
-            GBT_CHECK(t, gbf_model_pick(GBF_MODEL_AUTO, gb, rom, sizeof rom)
-                             == (flag >= 0x80u ? GB_MODEL_CGB_E : gb));
-        }
+    for (flag = 0; flag < 0x100u; flag++) {
+        rom[0x0143] = (uint8_t)flag;
+        rom[0x0146] = 0x00u;
+        rom[0x014B] = 0x33u;
+        GBT_CHECK(t, gbf_model_pick(GBF_MODEL_AUTO, rom, sizeof rom)
+                         == (flag >= 0x80u ? GB_MODEL_CGB_E : GB_MODEL_DMG_B));
+        rom[0x0146] = 0x03u;
+        GBT_CHECK(t, gbf_model_pick(GBF_MODEL_AUTO, rom, sizeof rom)
+                         == (flag >= 0x80u ? GB_MODEL_CGB_E : GB_MODEL_SGB2));
+        rom[0x0143] = 0x00u;
+        rom[0x0146] = (uint8_t)flag;
+        GBT_CHECK(t, gbf_model_pick(GBF_MODEL_AUTO, rom, sizeof rom)
+                         == (flag == 0x03u ? GB_MODEL_SGB2 : GB_MODEL_DMG_B));
+        rom[0x0146] = 0x03u;
+        rom[0x014B] = (uint8_t)flag;
+        GBT_CHECK(t, gbf_model_pick(GBF_MODEL_AUTO, rom, sizeof rom)
+                         == (flag == 0x33u ? GB_MODEL_SGB2 : GB_MODEL_DMG_B));
     }
+    rom[0x014B] = 0x33u;
     for (i = 1; i < GBF_MODEL_COUNT; i++) {
         rom[0x0143] = 0xC0u;
-        GBT_CHECK(
-            t, gbf_model_pick(gbf_model_ids[i], GB_MODEL_MGB, rom, sizeof rom)
-                   == gbf_model_ids[i]);
+        GBT_CHECK(t, gbf_model_pick(gbf_model_ids[i], rom, sizeof rom)
+                         == gbf_model_ids[i]);
         rom[0x0143] = 0x00u;
-        GBT_CHECK(
-            t, gbf_model_pick(gbf_model_ids[i], GB_MODEL_MGB, rom, sizeof rom)
-                   == gbf_model_ids[i]);
+        GBT_CHECK(t, gbf_model_pick(gbf_model_ids[i], rom, sizeof rom)
+                         == gbf_model_ids[i]);
     }
     /* A file too short for a header: the core refuses it next. */
+    GBT_CHECK(t,
+              gbf_model_pick(GBF_MODEL_AUTO, rom, 0x014Bu) == GB_MODEL_DMG_B);
+    GBT_CHECK(t, gbf_model_pick(GBF_MODEL_AUTO, rom, 0x014Cu) == GB_MODEL_SGB2);
     rom[0x0143] = 0x80u;
-    GBT_CHECK(t, gbf_model_pick(GBF_MODEL_AUTO, GB_MODEL_MGB, rom, 0x0143u)
-                     == GB_MODEL_MGB);
-    GBT_CHECK(t, gbf_model_pick(GBF_MODEL_AUTO, GB_MODEL_MGB, rom, 0x0144u)
-                     == GB_MODEL_CGB_E);
+    GBT_CHECK(t,
+              gbf_model_pick(GBF_MODEL_AUTO, rom, 0x0143u) == GB_MODEL_DMG_B);
+    GBT_CHECK(t,
+              gbf_model_pick(GBF_MODEL_AUTO, rom, 0x0144u) == GB_MODEL_CGB_E);
 }
 
 /* Every model offered is one gb_init() takes, as gbf_model_core() names
@@ -277,8 +277,8 @@ int main(int argc, char **argv)
     static const gbt_case cases[] = {
         {"settings values name the models",
          test_settings_values_name_the_models},
-        {"For GB is no CGB", test_for_gb_is_no_cgb},
-        {"Automatic reads the CGB flag", test_automatic_reads_the_cgb_flag},
+        {"the colour models", test_the_colour_models},
+        {"Automatic reads the header", test_automatic_reads_the_header},
         {"the core runs every model offered",
          test_the_core_runs_every_model_offered},
         {"two names run as another model", test_two_names_run_as_another_model},

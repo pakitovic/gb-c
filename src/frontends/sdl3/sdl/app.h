@@ -147,8 +147,7 @@ typedef struct gbs_options {
     unsigned rewind_seconds;
     unsigned rewind_megabytes;
     unsigned audio_target, audio_cap; /* D19 */
-    gb_model model;  /* of the next reset or ROM (D23), or GBF_MODEL_AUTO */
-    gb_model for_gb; /* the model of a game with no CGB flag, on AUTO */
+    gb_model model; /* of the next reset or ROM (D23), or GBF_MODEL_AUTO */
     char boot_rom_dir[GBS_PATH]; /* "" none */
     int skip_boot_rom;
     char saves_dir[GBS_PATH]; /* "" beside the ROM */
