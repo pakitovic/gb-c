@@ -380,11 +380,7 @@ void gb_bus_write(gb_core_t *gb, uint16_t addr, uint8_t value)
 
 /* The calls below cross files on every M-cycle and mostly find nothing to
  * do, so the bus asks first: no transfer, no button or selection switch
- * waiting, no tick owed (docs/research/phase-17.md, M2). */
-static int dma_idle(const gb_core_t *gb)
-{
-    return gb->dma.dest == GB_DMA_IDLE;
-}
+ * waiting, no tick owed (docs/research/phase-17.md, "Step 1 as built"). */
 
 /* One stretch of owed time: the PPU runs it, then the DMA runs over the
  * same time those of its T-cycles the CPU was running in (dma_owed counts
@@ -408,7 +404,7 @@ static void run_stretch(gb_core_t *gb, unsigned ticks)
     gb->dma_paid = 0u;
     gb->ppu_tick += ticks;
     gb_ppu_advance(gb, ticks);
-    if (!dma_idle(gb))
+    if (gb_dma_running(&gb->dma))
         gb_dma_advance(gb, gb->dma_due - gb->dma_paid);
     gb->dma_due = 0u;
     gb->dma_paid = 0u;
@@ -442,7 +438,7 @@ static void run_owed(gb_core_t *gb, unsigned early)
     while (left > 0u) {
         unsigned n = left;
 
-        if (!dma_idle(gb)) {
+        if (gb_dma_running(&gb->dma)) {
             n = gb->ppu_owed % m_cycle_ticks;
             if (n == 0u || n > left)
                 n = left < m_cycle_ticks ? left : m_cycle_ticks;
@@ -576,7 +572,8 @@ static uint8_t cpu_read(gb_core_t *gb, uint16_t addr)
          * 555-561), a read at the edge rows corrupts by its address. */
         gb_oam_bug_edge_read(gb, addr);
     } else {
-        if (!dma_idle(gb) && gb_dma_conflict(gb, addr, &addr) == GB_DMA_OPEN)
+        if (gb_dma_running(&gb->dma)
+            && gb_dma_conflict(gb, addr, &addr) == GB_DMA_OPEN)
             return 0xFFu; /* nothing driven */
         if (addr >= 0x8000u && addr < 0xA000u
             && !(gb_ppu_locks(gb) & GB_LOCK_VRAM_READ))

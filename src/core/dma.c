@@ -56,7 +56,7 @@ void gb_dma_reset(gb_core_t *gb)
 
 int gb_dma_active(const gb_core_t *gb)
 {
-    return gb->dma.dest != DEST_IDLE;
+    return gb_dma_running(&gb->dma);
 }
 
 /* A write to DMA starts a new transfer at once. The one running, unless it

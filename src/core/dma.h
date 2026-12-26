@@ -53,6 +53,12 @@ typedef struct gb_dma {
     gb_hdma hdma;
 } gb_dma;
 
+/* gb_dma_active() inline, for the bus's every M-cycle. */
+static inline int gb_dma_running(const gb_dma *d)
+{
+    return d->dest != GB_DMA_IDLE;
+}
+
 /* Idle, DMA reading $FF (SameBoy GB_reset, gb.c:1745, 1783). */
 void gb_dma_reset(gb_core_t *gb);
 /* Runs the transfer for that many T-cycles of the CPU (bus.h). */
