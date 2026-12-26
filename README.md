@@ -13,9 +13,9 @@ timing decision cites a hardware source. SameBoy is the reference oracle.
 
 gb-c plays the Game Boy library on every monochrome model, the Super Game
 Boy included, and the Game Boy Color's on every CGB revision SameBoy models,
-and links two consoles by cable. The Game Boy Advance in GB/CGB mode is the
-phase in progress. `gb-c`, an SDL3 player, runs it all on PC with sound,
-rewind, fast forward and save states.
+on the Game Boy Advance in GB/CGB mode too, and links two consoles by cable.
+The Four Player Adapter is the phase in progress. `gb-c`, an SDL3 player,
+runs it all on PC with sound, rewind, fast forward and save states.
 
 What the core covers today:
 
@@ -29,6 +29,9 @@ What the core covers today:
   compatibility mode with the boot ROM's palettes: double speed, the VRAM and
   WRAM banks, palettes and tile attributes, the VRAM DMA, the fast serial
   clock and the differences of its APU.
+- **Game Boy Advance:** the AGB-A in GB/CGB mode, with its boot ROM or the
+  AGB-0's: the CGB-E but for its digital sound mix, its wave RAM, its colours
+  and the few timings a GBA's dumps show.
 - **CPU:** the SM83, every M-cycle observable on the bus, interrupts, `HALT`
   with its bug, and `STOP` with the joypad wake-up.
 - **Timer and interrupts:** modelled on the edges of the 16-bit internal
@@ -67,9 +70,8 @@ listed in [docs/HACKS.md](docs/HACKS.md); every hack sits behind one switch,
 How much of each published suite gb-c passes is shown row by row in the ROM
 reports, published from `main` at https://pakitovic.github.io/gb-c/.
 
-Not emulated yet: the Game Boy Advance in GB/CGB mode (in progress), the Four
-Player Adapter, the Printer, the Camera, infrared, and the CGB-only and
-unlicensed cartridge boards.
+Not emulated yet: the Four Player Adapter (in progress), the Printer, the
+Camera, infrared, and the CGB-only and unlicensed cartridge boards.
 
 | Phase | Scope | State |
 |---|---|---|
@@ -89,8 +91,9 @@ unlicensed cartridge boards.
 | 13 | Super Game Boy and SGB2 | Closed |
 | 14 | Game Link | Closed |
 | 15 | Game Boy Color | Closed |
-| 16 | Game Boy Advance in GB/CGB mode and the Game Boy Player | In progress |
-| 17–19 | Four Player Adapter, Printer, Camera | Not started |
+| 16 | Game Boy Advance in GB/CGB mode | Closed |
+| 17 | Four Player Adapter | In progress |
+| 18–19 | Printer, Camera | Not started |
 | 20 | Infrared | Not started |
 | 21 | More cartridge boards (MBC6, MBC7, TAMA5, TPP1, unlicensed) | Not started |
 | 22 | libretro and bsnes integrations | Not started |

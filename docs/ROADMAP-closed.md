@@ -498,6 +498,39 @@ Later phases add their own frontend parts (link sessions, printer output, camera
 - [x] **Held-out** tests run at the end (D25): `cgb-acid-hell`; wilbertpol's `-C` tests; three docboy families, `apu/ch4`, `double_speed/hdma` and `double_speed/timers`, chosen by the maintainer after the first run on SameBoy; Prehistorik Man in compatibility mode, Demotronic and one video of each GBVideoPlayer compared with SameBoy's CGB-E on the picture (local, `skipped` in CI); the state round trip on a ROM outside the gate's list. Failures are analysed by mechanism; debugged tests become normal gate tests. Every one passes or matches SameBoy's CGB-E but ten of docboy's, which SameBoy fails too (`docs/research/phase-15.md`, "Step 21: the held-out run").
 - [x] `cgb.c` within its 400 lines, `write_land.c` within its 400 and `state_cgb.c` within its row, the CPU, PPU, APU, timer, DMA, bus, serial port and `state.c` within theirs, and the SDL3 player's size reported against its indicative 7,000 (`AGENTS.md`). All within; the player at 7,165 lines, its figure set to 7,500 (2026-12-23).
 
+## Phase 16 — AGB `[x]`
+
+**Scope:** the Game Boy Advance in GB/CGB mode and its boot ROM, and the Game Boy Player, the AGB inside the GameCube's Game Boy Player, which SameBoy models as a bit of the model, `GB_MODEL_GBP_A` (`Core/model.h`), and Gambatte-Speedrun times as a platform of its own; the dossier settles what it changes and whether it enters (maintainer's decision, 2026-12-15). Read for the dossier (2026-12-21; `docs/research/phase-15.md`, "Before step 18", and the comparison of emulators it points to): SameBoy has one AGB, the AGB-A, about 20 places from the CGB-E (the APU's digital mix and wave RAM access, infrared, frame parity, the colour curve, the HDMA collision, less switch bounce), and names `AGB_0`, `AGB_B`, `AGB_E` and `GBP_E` only in comments; the AGB-0 differs from the AGB-A only by its boot ROM, `cgb_agb0_boot.bin`, 2 bytes from `cgb_agb_boot.bin` (vibeEmu, `Agb0`; the same logo fix as the CGB-E's), so it fits as a name or a boot-ROM pairing, not a model; the GBP-A differs from the AGB-A only by having no switch bounce (`Core/joypad.c:8`), which gb-c does not emulate, so in the core it is the AGB-A; vibeEmu and nubo model far less of the AGB than SameBoy (the APU and the boot state), so SameBoy stays the oracle; the AGS's AGB-B and E stay out.
+
+The dossier is written and its five questions are decided (maintainer's decisions, 2026-12-24; `docs/research/phase-16.md`, "The questions, as decided"): one model, the AGB-A; the AGB-0 is its boot ROM and the Game Boy Player does not enter; where a dump of a real GBA contradicts SameBoy, gb-c follows the hardware if there is a mechanism and a registered test that needs it; the `NR43` glitch of the AGB stays out, but for writes with bit 7 clear, which Shantae's sound needs (maintainer's decision, 2026-12-26).
+
+**Depends on phase 15:** the CGB-E, which the AGB is but for the differences below, and the model asked by family where each mechanism lives.
+
+**Deliverables**
+- Research dossier `docs/research/phase-16.md`, reviewed by the maintainer.
+- The model predicates in a unit of their own, `src/core/model.c`, with a strict row of 120 lines, "D or later" told apart from "exactly D or E"; a refactor with no behaviour change (step 1).
+- `GB_MODEL_AGB_A`, with `cgb_agb_boot.bin` and `cgb_agb0_boot.bin` fetched from the pinned source with SHA-256, never stored; the handoff with no boot ROM; `RP` and `$FEA0`–`$FEFF` (step 2).
+- A battery RAM detector in `gb-romtest` and the lists on `agb-a`: AntonioND's `gbc-hw-tests` at a pinned commit, with its dumps from a GBA and a GBA SP, Mooneye, AGE, SameSuite and Gambatte's `_gba.png` pictures (step 3).
+- The AGB's APU: the wave RAM lock and `NRx4` (step 4), and the digital mix in the audio module (step 5).
+- The OAM DMA collision and the repeated frame (step 6; OAM DMA and HDMA from `$E000` up stay as SameBoy has them, maintainer's decision, 2026-12-24), the `TAC` write glitch (step 7) and the LCD's turning off one cycle later, if its mechanism is found (step 8).
+- The SDL3 player's "AGB-A" under "Model" (maintainer's decision, 2026-12-24) and the AGB's colour curve; the ROM reports' AGB rows (step 9).
+
+**Gate** (the evidence, criterion by criterion: `docs/research/phase-16.md`, "Closing review")
+- [x] The predicates' refactor leaves every registered test, comparison and state digest unchanged.
+- [x] Mooneye `boot_regs-A`, `boot_div-A` and `boot_hwio-C`, and whichboot, with the boot ROM and from the post-boot state; no trace divergence from SameBoy's AGB on the boot ROM, with a CGB and a DMG cartridge, and on Blargg `cpu_instrs`.
+- [x] Every Mooneye, AGE and SameSuite ROM verified on an AGB, or that SameBoy's AGB passes, passes; the rest are analysed in the dossier.
+- [x] Gambatte's 17 `_gba.png` pictures.
+- [x] SameSuite `channel_1_freq_change_timing-A`, and a unit test that turns red for each APU difference of the dossier's M3.
+- [x] `tools/sameboy-compare audio` finds no difference from SameBoy's AGB on Blargg's `cgb_sound` singles.
+- [x] `gbc-hw-tests` with GBA dumps: each ROM passes or is analysed; `tac_set_enabled` and `tac_set_everything` match to the byte.
+- [x] Shantae: `tools/sameboy-compare frames` and `audio` find no difference from SameBoy's AGB; local, `skipped` in CI and checked on the maintainer's machine.
+- [x] The state round trip on the AGB, its SHA-256 the same on every CI target; no earlier model's committed digest changes.
+- [x] Every test registered before this phase keeps its verdict.
+- [x] The player's AGB, checked on the maintainer's machine.
+- [x] Dossier review done, with every difference from SameBoy noted in it, each with its kind, decided one at a time by the maintainer.
+- [x] **Held-out** tests run at the end: `gbc-hw-tests`' SP dumps of `interrupts/`, `lcd/mode2/`, `lcd/mode3/` and `lcd/lcd_frame_timings/ly_equals_lyc/`; wilbertpol's `boot_regs-A`; the state round trip on a ROM outside the gate's list; one of the two Zelda Oracle games against SameBoy's AGB (local, `skipped` in CI). Run on 2026-12-26: 50 of 64 passed, 13 more once given the frames they need, and one fails as SameBoy does ("Step 10: the held-out run").
+- [x] Every row of `tools/checks/line_budgets.toml` within its figure.
+
 ---
 
 ## How the line budgets were set

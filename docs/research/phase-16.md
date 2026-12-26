@@ -11,7 +11,7 @@ and are decided** ("The questions, as decided"). D1 to D8 are proposals
 where a question did not settle them, and are confirmed when the step that
 needs them starts, as phase 15 did. Every step is built ("Step 1 as built"
 and those after it), and the closing review is done ("Closing review").
-The phase closes when the maintainer says so.
+The phase is closed.
 
 Metaphor: the AGB is not a new house, it is the CGB-E moved into a new
 building. The rooms are the same. What changes is the plumbing the
@@ -1458,6 +1458,10 @@ built").
 | Held-out | "Step 10: the held-out run" |
 | Budgets | below |
 
+The maintainer confirmed the closing on 2026-12-26: phase 16 is closed and
+phase 17 is the active one. The held-out tests run as gate tests from then
+on.
+
 **Speed** (D8), read once more on the maintainer's machine at 1b1007e with
 phase 15's command (`phase-15.md`, "Step 20 as built") on the CGB-E, the
 lowest of three runs: 15.1 times real time for one core, a frame a call,
@@ -1703,3 +1707,5 @@ gb-c code was changed.
   The 14 that failed ran again with more time or a press, by the
   maintainer's decision, and become gate tests: 13 pass and
   `joy_interrupt_manual_delay` is `EXPECT fail`, as SameBoy.
+- 2026-12-26: phase 16 is closed: every criterion of its gate is met
+  (maintainer; "Closing review").

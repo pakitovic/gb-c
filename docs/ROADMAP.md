@@ -106,38 +106,17 @@ Closed. Scope, deliverables and gate: `docs/ROADMAP-closed.md`, phase 15.
 
 ---
 
-## Phase 16 — AGB `[~]`
+## Phase 16 — AGB `[x]`
 
-**Scope:** the Game Boy Advance in GB/CGB mode and its boot ROM, and the Game Boy Player, the AGB inside the GameCube's Game Boy Player, which SameBoy models as a bit of the model, `GB_MODEL_GBP_A` (`Core/model.h`), and Gambatte-Speedrun times as a platform of its own; the dossier settles what it changes and whether it enters (maintainer's decision, 2026-12-15). Read for the dossier (2026-12-21; `docs/research/phase-15.md`, "Before step 18", and the comparison of emulators it points to): SameBoy has one AGB, the AGB-A, about 20 places from the CGB-E (the APU's digital mix and wave RAM access, infrared, frame parity, the colour curve, the HDMA collision, less switch bounce), and names `AGB_0`, `AGB_B`, `AGB_E` and `GBP_E` only in comments; the AGB-0 differs from the AGB-A only by its boot ROM, `cgb_agb0_boot.bin`, 2 bytes from `cgb_agb_boot.bin` (vibeEmu, `Agb0`; the same logo fix as the CGB-E's), so it fits as a name or a boot-ROM pairing, not a model; the GBP-A differs from the AGB-A only by having no switch bounce (`Core/joypad.c:8`), which gb-c does not emulate, so in the core it is the AGB-A; vibeEmu and nubo model far less of the AGB than SameBoy (the APU and the boot state), so SameBoy stays the oracle; the AGS's AGB-B and E stay out.
+Closed. Scope, deliverables and gate: `docs/ROADMAP-closed.md`, phase 16.
 
-The dossier is written and its five questions are decided (maintainer's decisions, 2026-12-24; `docs/research/phase-16.md`, "The questions, as decided"): one model, the AGB-A; the AGB-0 is its boot ROM and the Game Boy Player does not enter; where a dump of a real GBA contradicts SameBoy, gb-c follows the hardware if there is a mechanism and a registered test that needs it; the `NR43` glitch of the AGB stays out, but for writes with bit 7 clear, which Shantae's sound needs (maintainer's decision, 2026-12-26).
+---
 
-**Depends on phase 15:** the CGB-E, which the AGB is but for the differences below, and the model asked by family where each mechanism lives.
+## Phase 17 — Four Player Adapter `[~]`
 
-**Deliverables**
-- Research dossier `docs/research/phase-16.md`, reviewed by the maintainer.
-- The model predicates in a unit of their own, `src/core/model.c`, with a strict row of 120 lines, "D or later" told apart from "exactly D or E"; a refactor with no behaviour change (step 1).
-- `GB_MODEL_AGB_A`, with `cgb_agb_boot.bin` and `cgb_agb0_boot.bin` fetched from the pinned source with SHA-256, never stored; the handoff with no boot ROM; `RP` and `$FEA0`–`$FEFF` (step 2).
-- A battery RAM detector in `gb-romtest` and the lists on `agb-a`: AntonioND's `gbc-hw-tests` at a pinned commit, with its dumps from a GBA and a GBA SP, Mooneye, AGE, SameSuite and Gambatte's `_gba.png` pictures (step 3).
-- The AGB's APU: the wave RAM lock and `NRx4` (step 4), and the digital mix in the audio module (step 5).
-- The OAM DMA collision and the repeated frame (step 6; OAM DMA and HDMA from `$E000` up stay as SameBoy has them, maintainer's decision, 2026-12-24), the `TAC` write glitch (step 7) and the LCD's turning off one cycle later, if its mechanism is found (step 8).
-- The SDL3 player's "AGB-A" under "Model" (maintainer's decision, 2026-12-24) and the AGB's colour curve; the ROM reports' AGB rows (step 9).
+**Scope:** the DMG-07 on the link port, for two to four players, with four cores and the hub in one process (`docs/research/link-performance-notes.md`). Four cores under phase 14's rule ran at 3.4× to 4.2× real time each on the maintainer's machine, around the bare minimum and far from the comfortable 10×, and the cost is the cores themselves, so the phase starts with a profile of one core (`docs/research/phase-14.md`, "Measurements").
 
-**Gate** (the evidence, criterion by criterion: `docs/research/phase-16.md`, "Closing review")
-- [x] The predicates' refactor leaves every registered test, comparison and state digest unchanged.
-- [x] Mooneye `boot_regs-A`, `boot_div-A` and `boot_hwio-C`, and whichboot, with the boot ROM and from the post-boot state; no trace divergence from SameBoy's AGB on the boot ROM, with a CGB and a DMG cartridge, and on Blargg `cpu_instrs`.
-- [x] Every Mooneye, AGE and SameSuite ROM verified on an AGB, or that SameBoy's AGB passes, passes; the rest are analysed in the dossier.
-- [x] Gambatte's 17 `_gba.png` pictures.
-- [x] SameSuite `channel_1_freq_change_timing-A`, and a unit test that turns red for each APU difference of the dossier's M3.
-- [x] `tools/sameboy-compare audio` finds no difference from SameBoy's AGB on Blargg's `cgb_sound` singles.
-- [x] `gbc-hw-tests` with GBA dumps: each ROM passes or is analysed; `tac_set_enabled` and `tac_set_everything` match to the byte.
-- [x] Shantae: `tools/sameboy-compare frames` and `audio` find no difference from SameBoy's AGB; local, `skipped` in CI and checked on the maintainer's machine.
-- [x] The state round trip on the AGB, its SHA-256 the same on every CI target; no earlier model's committed digest changes.
-- [x] Every test registered before this phase keeps its verdict.
-- [x] The player's AGB, checked on the maintainer's machine.
-- [x] Dossier review done, with every difference from SameBoy noted in it, each with its kind, decided one at a time by the maintainer.
-- [x] **Held-out** tests run at the end: `gbc-hw-tests`' SP dumps of `interrupts/`, `lcd/mode2/`, `lcd/mode3/` and `lcd/lcd_frame_timings/ly_equals_lyc/`; wilbertpol's `boot_regs-A`; the state round trip on a ROM outside the gate's list; one of the two Zelda Oracle games against SameBoy's AGB (local, `skipped` in CI). Run on 2026-12-26: 50 of 64 passed, 13 more once given the frames they need, and one fails as SameBoy does ("Step 10: the held-out run").
-- [x] Every row of `tools/checks/line_budgets.toml` within its figure.
+Deliverables and gate are written with the research dossier, `docs/research/phase-17.md`, which the maintainer reviews before any code. SameBoy does not emulate the adapter, so GBE+ and Shonumi's Dan Docs are the main references, beside gb-cycle (`AGENTS.md`, "Oracles and their role"). `state.c` has 4 lines left in its budget, so the dossier looks at that row first.
 
 ---
 
@@ -145,7 +124,6 @@ The dossier is written and its five questions are decided (maintainer's decision
 
 One feature per phase, however small. Phases 5–22 were numbered on 2026-12-03 to keep whole numbers in order (old 4b → 5, 5 → 8, 6 → 7, 7 → 9, 8 → 17, 9 → 21, 10 → 22); the documents were updated to match. On 2026-12-10 the DMG uncommon mappers became phase 10 and save states phase 11, the rest moving up by two (maintainer's decision); the documents were updated again. The same day the models and revisions phase (the MGB, DMG-0 and DMG-C) became phase 12 and the SGB phase 13, ahead of the link-port peripherals, which move to 14–17 (maintainer's decision, `docs/research/dmg-revisions.md`, "Decisions of 2026-12-10"); the documents were updated to match. On 2026-12-12 the CGB and the AGB moved ahead of the Four Player Adapter, the Printer and the Camera, which are peripherals that work the same on a DMG and a CGB and touch no CPU, PPU or APU: the Game Link stays phase 14, since the SGB2's link connector needs it, then come the CGB (15), the AGB (16), the Four Player Adapter (17), the Printer (18) and the Camera (19), while infrared, the CGB mappers, the integrations and homebrew keep 20 to 23 (maintainer's decision); the documents were updated to match. On 2026-12-15 a tools phase (a debugger and a server for agents) became phase 23 and homebrew moved to 24 (maintainer's decision).
 
-- **Phase 17 — Four Player Adapter (DMG-07)** on the link port, for two to four players, with four cores and the hub in one process (`docs/research/link-performance-notes.md`). Four cores under phase 14's rule ran at 3.4× to 4.2× real time each on the maintainer's machine, around the bare minimum and far from the comfortable 10×, and the cost is the cores themselves, so the phase starts with a profile of one core (`docs/research/phase-14.md`, "Measurements").
 - **Phase 18 — Game Boy Printer** on the link port.
 - **Phase 19 — Game Boy Camera:** the Pocket Camera cartridge and its sensor, with the image supplied by the frontend.
 - **Phase 20 — Infrared:** the CGB infrared port (`RP`), with CGB-to-CGB sessions and IR peripherals such as Pokémon Pikachu 2 GS and the Mystery Gift sender, and the infrared link of HuC1 and HuC3 cartridges, whose LED and receiver phase 10 leaves dark (SameBoy wires both to the same `infrared_callback`), with the receiver's echo of the cartridge's own LED as SameBoy's `ir_run()` models it (`docs/research/phase-10.md`, D22), with their GBKISS protocol and the GBKISS LINK as GBE+ and Shonumi's article model them; and HuC3's tone generator, which phase 10 leaves silent (`docs/research/phase-10.md`, M9, D21). Two CGBs linked by infrared are the most demanding case to run at full speed, since a level read with no shared clock makes the cores meet more often (`docs/research/link-performance-notes.md`).
