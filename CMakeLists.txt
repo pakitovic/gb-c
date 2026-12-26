@@ -82,6 +82,16 @@ target_link_libraries(gb_link
   PRIVATE gb_compile_options)
 add_library(gb::link ALIAS gb_link)
 
+# --- Four Player Adapter library (outside the core) -------------------------
+# The DMG-07 with one to four consoles: include/gb/gb_dmg07.h,
+# docs/research/phase-17.md, D2, D3. It shares no code with the cable, as
+# the hardware shares none, and stands to the cores as it does.
+add_library(gb_dmg07 STATIC src/dmg07/dmg07.c)
+target_link_libraries(gb_dmg07
+  PUBLIC gb_headers
+  PRIVATE gb_compile_options)
+add_library(gb::dmg07 ALIAS gb_dmg07)
+
 # --- Persistence library (outside the core) ---------------------------------
 # Save bytes and files between the core and the frontends:
 # include/gb/gb_persist.h, docs/research/persistence-layer.md,

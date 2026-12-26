@@ -194,6 +194,12 @@ files = ["src/link/*.c", "src/link/*.h", "include/gb/gb_link.h"]
 source = "docs/research/phase-14.md, D6, D13"
 
 [[row]]
+name = "Four Player Adapter library"
+limit = 450
+files = ["src/dmg07/*.c", "src/dmg07/*.h", "include/gb/gb_dmg07.h"]
+source = "docs/research/phase-17.md, D2, Q4"
+
+[[row]]
 name = "SDL3 frontend"
 limit = 7500
 files = ["src/frontends/sdl3/*.c", "src/frontends/sdl3/*.h"]

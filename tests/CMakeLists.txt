@@ -384,6 +384,9 @@ include(GbStateTest)
 add_subdirectory(romtest)
 add_subdirectory(frontend)
 
+# --- The Four Player Adapter library (phase 17) -----------------------------
+add_subdirectory(dmg07)
+
 # --- Downloaded test ROM suites (phase 1, D3) ----------------------------------
 add_subdirectory(roms)
 
