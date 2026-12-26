@@ -341,7 +341,7 @@ int gbf_loop_cgb(const gbf_loop *l)
 
 int gbf_loop_set_model(gbf_loop *l, gb_model model)
 {
-    if (gbf_model_label(model) == NULL)
+    if (gbf_model_label(model) == NULL || gbf_model_core(model) != model)
         return -1;
     l->next_model = model;
     return 0;

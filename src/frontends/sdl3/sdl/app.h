@@ -147,8 +147,7 @@ typedef struct gbs_options {
     unsigned rewind_seconds;
     unsigned rewind_megabytes;
     unsigned audio_target, audio_cap; /* D19 */
-    gb_model model;  /* of the next reset or ROM (D23), or GBF_MODEL_AUTO */
-    gb_model for_gb; /* the model of a game with no CGB flag, on AUTO */
+    gb_model model; /* of the next reset or ROM (D23), or GBF_MODEL_AUTO */
     char boot_rom_dir[GBS_PATH]; /* "" none */
     int skip_boot_rom;
     char saves_dir[GBS_PATH]; /* "" beside the ROM */
@@ -188,7 +187,10 @@ typedef struct gbs_app {
     uint8_t *rom[2];
     unsigned rom_live; /* index of the running one */
     int have_rom;
-    size_t rom_size; /* of the running one */
+    size_t rom_size;  /* of the running one */
+    gb_model running; /* the choice it runs as: a DMG-A or an AGB-0 too,
+                         which the loop knows by the model the core
+                         runs (loop/model.h) */
     char rom_path[GBS_PATH];
     uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE]; /* the states' envelope */
     uint8_t boot[GB_CGB_BOOT_ROM_SIZE];

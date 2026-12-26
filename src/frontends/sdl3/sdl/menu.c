@@ -239,15 +239,6 @@ static const gbf_menu_item emulation_items[] = {
     /* The model of the next reset or ROM (loop/model.h; docs/research/
      * phase-12.md, D23). */
     CHOICE("Model", "model", gbf_model_values, gbf_model_labels, 0),
-    /* The model "Automatic" gives a game with no CGB flag: a run of the
-     * same tables (phase-15.md, the addendum of D16, P2). */
-    {.kind = GBF_MENU_CHOICE,
-     .label = "For GB",
-     .key = "auto_gb",
-     .values = gbf_model_values + GBF_MODEL_GB_FIRST,
-     .names = gbf_model_labels + GBF_MODEL_GB_FIRST,
-     .count = GBF_MODEL_GB_COUNT,
-     .fallback = GBF_MODEL_GB_DEFAULT},
     CHOICE("Boot ROM", "skip_boot_rom", off_on_values, on_off_names, 0),
     {.kind = GBF_MENU_FOLDER,
      .label = "Boot dir",

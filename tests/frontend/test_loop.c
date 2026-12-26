@@ -18,6 +18,7 @@
 #include "core.h"
 #include "gbt.h"
 #include "loop/loop.h"
+#include "loop/model.h"
 #include "loop/pair.h"
 
 #include <stdlib.h>
@@ -1023,6 +1024,9 @@ static void test_a_failed_load_keeps_the_model(gbt_ctx *t)
 
     GBT_CHECK(t, gbf_loop_set_model(f.loop, (gb_model)0) == -1);
     GBT_CHECK(t, gbf_loop_set_model(f.loop, (gb_model)99) == -1);
+    /* Names of the player's, not models a core is set up as. */
+    GBT_CHECK(t, gbf_loop_set_model(f.loop, GBF_MODEL_DMG_A) == -1);
+    GBT_CHECK(t, gbf_loop_set_model(f.loop, GBF_MODEL_AGB_0) == -1);
     GBT_CHECK(t, gbf_loop_set_model(f.loop, GB_MODEL_DMG_C) == 0);
     GBT_CHECK(t, gbf_loop_load(f.loop, bad, ROM_SIZE, NULL, 0) != GB_OK);
     GBT_CHECK(t, gbf_loop_model(f.loop) == GB_MODEL_DMG_B);
