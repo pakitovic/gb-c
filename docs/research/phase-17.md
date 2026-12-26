@@ -25,9 +25,9 @@ those, not checked).
 1. **Speed does not block the phase; the bar was misread.** The note's 10×
    is a target for *one* core. The bench's four-core rows are already the
    speed of the whole four-player session, which needs 1×. On the
-   maintainer's machine it is 5.2× to 7.2× (M1, Q1).
-2. **One core did get slower in phase 15**, by about a quarter in the
-   cloud. The likely cause is cheap to undo (M2, Q1).
+   maintainer's machine it is 4.3× to 5.7× (M1, Q1).
+2. **One core did get slower since phase 14**, by about a quarter in the
+   cloud and a fifth on the maintainer's machine. The likely cause is cheap to undo (M2, Q1).
 3. **There is hardware evidence nobody seems to have used.** The author of
    Pan Docs' chapter published four logic-analyser captures of a real
    adapter. Decoded here, their 339,000 bytes give one timing rule for both
@@ -86,18 +86,20 @@ many times real time *each* of the four runs while the other three share
 the thread. That is the session's own speed, and it is playable above 1×.
 
 Phases 14 and 15 and the roadmap compared the second figure with the first
-target. Read as they should be, on the maintainer's Apple M4 (phase 14,
-"Speed"; phase 15, "Speed"):
+target. Read as they should be, on the maintainer's Apple M4 (mains power,
+the `release` flags, `gb-link-bench ROM 6000 - 1500 dmg-b` at `30377a8`,
+2026-12-26, the lowest of three runs, at most 3% apart, times real time):
 
-| | One core alone | Bar for one core | Four, an instruction in turn | Bar for the session |
-|---|---|---|---|---|
-| DMG, slowest game (Dr. Mario) | 24.9× | 10× | 5.2× | 1× |
-| DMG, fastest (Tetris) | 34.5× | 10× | 7.2× | 1× |
-| CGB, Super Mario Bros. Deluxe | 14.8× | 10× | 2.9× | 1× |
+| | Tetris | Dr. Mario | F-1 Race | Wave Race | Bar |
+|---|---|---|---|---|---|
+| One core, a frame a call | 27.1× | 20.4× | 21.5× | 25.1× | 10× |
+| One core, an instruction a call | 22.8× | 17.2× | 19.2× | 21.8× | |
+| Four cores that never meet, each | 6.8× | 5.1× | 5.5× | 6.3× | |
+| Four, an instruction in turn, each | 5.7× | 4.3× | 5.0× | 5.6× | 1× |
 
-The DMG rows were read before phase 15 and are about a quarter lower now if
-M2 holds on that machine. That still leaves the slowest session near 4×.
-They are titles and demos, not four-player games.
+Two of them are four-player games, though with no adapter and no input they
+run their title and demo. Four CGBs ran at 2.9× each on Super Mario Bros.
+Deluxe (phase 15, "Speed"), also above the session's bar.
 
 ### M2. One DMG core is slower since phase 15
 
@@ -111,13 +113,24 @@ call, the range of three runs, times real time:
 | Now (`30377a8`) | 15.2–15.7 | 20.2–21.1 |
 | Now, with `-flto` | 18.2–18.5 | 25.3–27.9 |
 
+On the maintainer's machine the loss is smaller, a fifth: against phase 14's
+closing (`docs/research/phase-14.md`, "Speed"; other runs, other day), one
+core went from 34.5× to 27.1× on Tetris and from 24.9× to 20.4× on Dr.
+Mario.
+
 Clang loses about as much and recovers most of it. Link-time optimisation
 changes no source and gets most of the loss back, so the cost is mostly in calls
 between files that the compiler cannot inline. The model predicates of
 `model.c` (`gb_is_cgb()` alone is 3.3–3.6% of the profile) are the first
 suspects (inferred: no change has been tried).
 
-The profile of one core now, in instructions counted (callgrind):
+On that machine, `sample` puts the predicates (`gb_is_cgb()`,
+`gb_is_cgb_d_up()` and `gb_is_agb()`) at 7.6% of one core's time on Dr.
+Mario, called from another file. That is a large part of the loss but not
+all of it, so step 1 measures each change and does not stop at them.
+
+The profile of one core now, in the cloud, in instructions counted
+(callgrind):
 
 | Function | dmg-acid2 | cpu_instrs |
 |---|---|---|
