@@ -1135,7 +1135,9 @@ SameSuite's one. The other two are those of A5.
 **Budget.** The SDL3 player ends at 7,218 lines of an indicative 7,500
 (7,206 before).
 
-**On the maintainer's machine:** the checklist of A6 is still to be passed.
+**On the maintainer's machine:** every line of A6's checklist passed on
+2026-12-26, the cable with the versus mode of Super Mario Bros. Deluxe on
+two AGB-As.
 
 ## The gate (proposed)
 
