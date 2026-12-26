@@ -1948,15 +1948,9 @@ void gb_ppu_advance(gb_core_t *gb, unsigned ticks)
     gb_ppu *p = &gb->ppu;
     unsigned clocks, total;
 
-    if (p->half_dot | (ticks & 1u)) {
-        if (p->half_dot && ticks > 0u) {
-            ticks--;
-            p->half_dot = 0u;
-        }
-        p->half_dot |= (uint8_t)(ticks & 1u);
-        ticks++;
-    }
-    total = clocks = ticks / GB_TICKS_PER_CLOCK;
+    /* the second tick of a dot already run runs none */
+    total = clocks = (ticks + 1u - p->half_dot) / GB_TICKS_PER_CLOCK;
+    p->half_dot ^= (uint8_t)(ticks & 1u);
 
     p->clocks_since_vblank += clocks;
     if (!(p->lcdc & LCDC_ON) || (gb->cpu.stopped && !gb_is_cgb(gb))) {

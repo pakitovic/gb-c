@@ -1229,6 +1229,26 @@ static void test_post_boot_position(gbt_ctx *t)
     bench_free(b);
 }
 
+/* A dot runs on the first of its two ticks, however a stretch is cut
+ * (gb_ppu_advance; SameBoy GB_SLEEP, timing.h:25-32). */
+static void test_dots_of_split_ticks(gbt_ctx *t)
+{
+    static const uint8_t cuts[] = {1u, 1u, 1u, 2u, 1u, 4u, 0u, 3u, 1u, 3u, 3u};
+    bench *b = bench_new();
+    unsigned ticks = 0u, i;
+    uint16_t dot;
+
+    at(b, 5u, 200u);
+    dot = b->gb->ppu.dot;
+    for (i = 0; i < sizeof cuts; i++) {
+        gb_ppu_advance(b->gb, cuts[i]);
+        ticks += cuts[i];
+        GBT_CHECK(t, b->gb->ppu.dot == dot + (ticks + 1u) / 2u);
+        GBT_CHECK(t, b->gb->ppu.half_dot == (ticks & 1u));
+    }
+    bench_free(b);
+}
+
 /* $FEA0-$FEFF on DMG reads $00 while OAM is free and $FF while it is
  * locked, and ignores writes (Pan Docs, "FEA0-FEFF range"; SameBoy
  * GB_read_oam, memory.c:502, for DMG-B). Its OAM corruption is phase
@@ -3936,6 +3956,7 @@ int main(void)
          test_object_position_read_by_the_scan},
         {"LCD on selects no object", test_lcd_on_selects_no_object},
         {"batched mode 3", test_batched_mode3},
+        {"dots of split ticks", test_dots_of_split_ticks},
         {"window lines not batched", test_window_lines_not_batched},
         {"object lines not batched", test_object_lines_not_batched},
         {"reset clears the window fetch", test_reset_clears_the_window_fetch},
