@@ -13,7 +13,8 @@
 # and state-blargg-dmg-sound-headless 1.9 times, so dealt by that list
 # ARM's shards came out uneven (issue 282). Take the list again when a phase
 # registers tests of minutes. The state-*@agb-a tests of phase 16's closing
-# are estimates, their copies on the CGB-E. Sorted by weight.
+# are estimates, their copies on the CGB-E; so are the 13 gbc-hw-lcd-mode2
+# and -mode3 timing ones, by the frames they run. Sorted by weight.
 headless-blargg-cgb-sound@cgb-e 1204
 headless-blargg-dmg-sound 1158
 headless-blargg-cgb-sound@agb-a 977
@@ -50,6 +51,7 @@ test_frontend_loop 342
 state-dmg-acid2@sgb-headless 338
 headless-cgb-acid2@agb-a 335
 headless-dmg-acid2@cgb-c 334
+gbc-hw-lcd-mode3-mode3-stat-timing-spr-en-gbc-mode-8x16-gba-sp 325
 state-tellinglys-headless 322
 rtc3test-sub-second-writes 317
 state-dmg-acid2@sgb-pal-headless 316
@@ -62,6 +64,12 @@ rtc3test-sub-second-writes@cgb-e 284
 state-blargg-halt-bug@sgb 277
 docboy-stop-immediate-exit 275
 docboy-stop-immediate-exit-joypad-interrupt 272
+gbc-hw-lcd-mode2-mode2-oam-timing-spr-dis-gbc-mode-gba-sp 255
+gbc-hw-lcd-mode2-mode2-stat-timing-spr-dis-gbc-mode-gba-sp 255
+gbc-hw-lcd-mode2-mode2-stat-timing-spr-dis-gbc-mode-8x16-gba-sp 255
+gbc-hw-lcd-mode2-mode2-oam-timing-spr-en-gbc-mode-gba-sp 255
+gbc-hw-lcd-mode2-mode2-stat-timing-spr-en-gbc-mode-gba-sp 255
+gbc-hw-lcd-mode2-mode2-stat-timing-spr-en-gbc-mode-8x16-gba-sp 255
 state-dmg-acid2@sgb2-headless 245
 headless-dmg-acid2@dmg-c 242
 link-session-halt@dmg-b+sgb2 242
@@ -89,6 +97,12 @@ state-blargg-halt-bug@cgb-0 141
 state-blargg-halt-bug@cgb-b 140
 state-blargg-halt-bug@cgb-e 140
 state-blargg-halt-bug@agb-a 140
+gbc-hw-lcd-mode2-mode2-oam-timing-spr-dis-dmg-mode-gba-sp 140
+gbc-hw-lcd-mode2-mode2-stat-timing-spr-dis-dmg-mode-gba-sp 140
+gbc-hw-lcd-mode2-mode2-stat-timing-spr-dis-dmg-mode-8x16-gba-sp 140
+gbc-hw-lcd-mode2-mode2-oam-timing-spr-en-dmg-mode-gba-sp 140
+gbc-hw-lcd-mode2-mode2-stat-timing-spr-en-dmg-mode-gba-sp 140
+gbc-hw-lcd-mode2-mode2-stat-timing-spr-en-dmg-mode-8x16-gba-sp 140
 state-blargg-halt-bug@mgb 139
 state-blargg-halt-bug@dmg-c 135
 state-dmg-acid2@mgb 129
