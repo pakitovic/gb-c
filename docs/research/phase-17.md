@@ -564,7 +564,35 @@ runs, the range of two series):
 What the profile still shows over phase 14 is time counted in ticks of 8
 MiHz and the CGB's questions about each access and each stretch.
 
-The gate's figure is the maintainer's machine's, still to be measured.
+On the maintainer's Apple M4 (`release`, `gb-link-bench ROM 6000 - 1500
+dmg-b`, `55a3165` against `b71dbb1`, 2026-12-26, the lowest of three
+alternated runs, times real time; the last column is Super Mario Bros.
+Deluxe on `cgb-e`, one run of each):
+
+| | Tetris | Dr. Mario | F-1 Race | Wave Race | SMB Deluxe |
+|---|---|---|---|---|---|
+| One core, a frame a call | 27.6 → 36.4 | 20.7 → 26.0 | 21.9 → 26.4 | 25.4 → 31.7 | 15.3 → 19.0 |
+| One core, an instruction a call | 22.9 → 28.8 | 17.5 → 21.0 | 19.4 → 23.0 | 22.1 → 27.1 | 12.1 → 14.4 |
+| Four cores that never meet, each | 6.9 → 9.2 | 5.1 → 6.5 | 5.5 → 6.7 | 6.3 → 7.9 | 3.8 → 4.8 |
+| Four, an instruction in turn, each | 5.7 → 7.3 | 4.3 → 5.2 | 5.0 → 6.0 | 5.6 → 6.9 | 3.0 → 3.5 |
+
+Dr. Mario there, one core, a frame a call, each row with the changes above
+it (seconds of CPU for 100 s of play, the lowest of three runs):
+
+| | Seconds | Against the row above |
+|---|---|---|
+| End of phase 14 (`25fffe1`) | 3.78 | |
+| Before (`55a3165`) | 4.82 | +27.5% |
+| 1. Predicates | 4.61 | −4.4% |
+| 2. Timer | 4.49 | −2.6% |
+| 3. Bus | 3.96 | −11.8% |
+| 4. PPU | 3.82 | −3.5% |
+
+So one core is back at phase 14's speed on that game, within 1%, and the
+slowest four-DMG row is 5.2×, before the adapter exists. The machine was not
+idle (another program held about a fifth of one core); the runs of a row
+were at most 4% apart. The whole `release` suite passes there with the
+commercial ROMs and the SameBoy comparisons: 15,174 tests, none skipped.
 
 ## Decision log
 
