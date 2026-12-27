@@ -1291,17 +1291,17 @@ gate tests:
   joypad interrupt, and the ROM keeps the `A` it is taken with: `$30` on
   all four consoles dumped (GB, GBP, GBC and SP), `$00` on gb-c. So the
   consoles take it one or two instructions later (**inferred** from the
-  ROM's loop). It is `EXPECT fail`, held to its byte and to SameBoy's trace,
-  which has no divergence in 3,000,000 instructions.
+  ROM's loop). It was `EXPECT fail` until 2026-12-27 (below).
 
-**Open: the joypad interrupt after a write to `P1`.** That failure is not
-the AGB's. gb-c gives `$00` on the DMG-B, the MGB and the CGBs too, against
-each family's dump, as SameBoy does: no difference from SameBoy, but one
-from the hardware. The dumps do not record the chip's revision. SameBoy has
-a TODO there, the filter the DMG's schematics show on the lines
-(`Core/joypad.c:135`). No mechanism is settled, so nothing changes; and
-docboy's four `joypad_interrupt_timing_manual` ROMs, which pass with no
-delay (`phase-6.md`), would have to keep passing.
+**The joypad interrupt after a write to `P1`: open at the closing, settled
+on 2026-12-27.** That failure was not the AGB's. gb-c gave `$00` on the
+DMG-B, the MGB and the CGBs too, against each family's dump, as SameBoy
+does. The dumps do not record the chip's revision. The mechanism is the
+filter on the lines that SameBoy leaves as a TODO (`Core/joypad.c:135`),
+read from the DMG-CPU B's netlist, and the ROM passes with it
+(`phase-6.md`, D16). This section said that docboy's four
+`joypad_interrupt_timing_manual` ROMs stood against a delay; they write
+`IF`, not `P1`, so they say nothing of it.
 
 ## The differences from SameBoy, gathered for the closing
 
@@ -1706,6 +1706,7 @@ gb-c code was changed.
   maintainer's approval ("Closing review", "Step 10: the held-out run").
   The 14 that failed ran again with more time or a press, by the
   maintainer's decision, and become gate tests: 13 pass and
-  `joy_interrupt_manual_delay` is `EXPECT fail`, as SameBoy.
+  `joy_interrupt_manual_delay` is `EXPECT fail`, as SameBoy (it passes
+  since 2026-12-27: `phase-6.md`, D16).
 - 2026-12-26: phase 16 is closed: every criterion of its gate is met
   (maintainer; "Closing review").

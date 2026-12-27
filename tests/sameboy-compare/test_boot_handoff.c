@@ -205,6 +205,7 @@ static uint64_t check_handoff_header(gbt_ctx *t, gbsc_rom_kind kind,
     SAME(t, joypad.wired);
     SAME(t, joypad.delay);
     SAME(t, joypad.lines);
+    SAME(t, joypad.filter);
     SAME(t, dma.reg);
     SAME(t, dma.phase);
     GBT_CHECK(t,

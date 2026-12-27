@@ -14,7 +14,8 @@ either confirmed below or corrected.
 were put to the maintainer one at a time and are decided (D9–D14).
 Development can start with D6's first step. Closing (D6, fifth step,
 2026-12-06): the held-out run, D15 and the closing review are recorded
-below. **Phase 6 closed by the maintainer, 2026-12-06.**
+below. **Phase 6 closed by the maintainer, 2026-12-06.** Amended on
+2026-12-27: the interrupt's filter (D16).
 
 Phase 6 adds the joypad behind `JOYP` (`$FF00`) and completes `STOP`: the
 branches with a button held, the `DIV` reset, the counter frozen while
@@ -70,6 +71,8 @@ puts the house to sleep with the clocks stopped; a wire going low wakes it.
   (`joypad.cpp`, `set_key_state()`); its comment justifies the release by
   switch bounce. The roadmap already chose SameBoy's edge and kept bounce out
   of the core (phase 6 deliverables).
+- **Amended by D16 (2026-12-27):** the request is not the edge itself but
+  what a filter of four samples makes of it, which neither emulator has.
 - **Switch bounce** is in SameBoy, on by default on DMG: a change opens a
   window of up to `$FFF` clocks (`$1FFF` for Start and Select) in which the
   line flips by a pseudo-random function of `DIV` and the PPU position
@@ -514,6 +517,100 @@ left), and the review found an equivalent split no test separates
 (dropping `leave_stop_mode`'s 4-clock step and freezing 4 of the 8
 clocks); either would be revisited by a test that separates them.
 
+### D16. The interrupt's filter
+
+Added on 2026-12-27, after the phase closed (maintainer's decision). It
+replaces M2's "any 1→0 line" as what sets `IF` bit 4, and D2's instruction
+at which the interrupt is taken. `JOYP`'s lines do not change.
+
+**The test.** gbc-hw-tests' `joy_interrupt_manual_delay` writes `$00` to
+`P1` with a button held, then runs `LD A,$30`, `LDH (P1),A` and a row of
+`INC A`, and its handler keeps `A`. The author's dumps of a GB, a GBP, a
+GBC and an SP all hold `$30`. SameBoy, gb-cycle and gb-c without the filter
+give `$00`: they take the interrupt right after the write.
+
+**The mechanism.** The DMG-CPU B's netlist (msinger/dmg-schematics
+`28f66ae`, `netlist/`; `right-col/`, `top-center-row/b.nl`,
+`top-center-col/`):
+
+| Cell | What it does |
+|---|---|
+| `KERY` (`or4`) | high while any of P10 to P13 is low |
+| `BATU`, `ACEF`, `AGEM`, `APUG` (`dffr`) | shift `KERY` along on `clk_1mhz` (`BOGA`), the clock the CPU runs on; cleared by reset |
+| `ASOK` (`and2`) | `BATU` AND `APUG` |
+| `ULAK` (`dffsr`) | `IF` bit 4: its D is tied high and `ASOK` clocks it |
+| `AWOB` (`dlatch`) | `KERY` to the CPU's wake from `STOP`, past the filter |
+
+So the request comes with the fourth sample in a row that finds some line
+low, one sample an M-cycle. SameBoy has it as a TODO ("anti-debouncing
+mechanism as seen on the DMG schematics", `Core/joypad.c:135`).
+
+In the ROM, the write's own M-cycle takes the first sample, `LD A,$30` two
+and the fetch of `LDH (P1),A` the fourth, so the interrupt follows that
+instruction, with `A` at `$30`.
+
+**What follows from the cells,** each with a unit test in
+`tests/unit/test_joypad.c` or `test_stop.c`:
+
+- A line low for less than four samples asks for nothing.
+- One more line going low while another is low asks for nothing: `KERY` is
+  one signal. Swapping the rows with a button held in each is such a case.
+- `ASOK` sees the first and the last sample only. With the lines high for
+  one or two samples, `APUG` still holds an old low one when `BATU` takes
+  the next, and that one makes the request.
+- The clock is the CPU's, so the filter runs in `HALT`, with IME set or
+  clear, and through a general purpose transfer.
+- It runs through the pause of a CGB's speed switch too, which the core
+  models as a `HALT` (SameBoy's, phase 15): a press inside it is asked for
+  in four M-cycles and ends the pause (**inferred**: that the CPU's clock
+  runs there has no hardware test).
+- In STOP mode it has no clock (`BOGA` stops with the oscillator). On the
+  way out the CPU waits for `TABA` (`UNUT`, `UPOF`: `DIV`'s bit 15), with
+  `BOGA` running, so the filter has long filled when the first instruction
+  runs. The core's wait is SameBoy's 8 clocks (M7), so the filter fills
+  within them, and the request is there as in SameBoy (`stop-wake` agrees).
+
+**What is evidence and what is not.**
+
+- The number four is the schematic's. The ROM alone allows two to six (a
+  sweep: 0 and 1 give `$00`, 7 gives `$31`).
+- GateBoy (metroboy `36797ad`) reads two of the gates otherwise, which
+  makes the request at the first sample; that gives `$00`, against the
+  dumps.
+- The netlist is of the DMG-CPU B. That the other models have the same
+  cells is **inferred**: the MGB's, the CGB's and the AGB's from their
+  dumps, which only bound the number; the SGB's and the SGB2's from their
+  being the same design, with no dump.
+- In double speed the clock is taken to be the CPU's doubled one, as the
+  timer's is (**inferred**; no test).
+- The three rules above on short pulses, second lines and gaps have no
+  hardware test.
+
+**In the code.** `gb_joypad.filter` holds the four samples.
+`gb_joypad_m_cycle()` takes one as each M-cycle ends, beside the timer's
+step, and the bus skips the call while nothing would change. A selection
+switch that ends in M-cycles with no access is seen when it ends, not at
+the next access. The save state holds them in the high half of the lines'
+byte, zero until now, as the samples that differ from what a filter that
+has caught up with the lines holds. So a state outside those few M-cycles
+is the same byte for byte: its size, format version and digests stay, and
+an older state loads with the filter caught up.
+
+The version stays at 1 although the byte's meaning changed, an exception to
+phase 11's D8 (maintainer's decision, 2026-12-27): raising it would refuse
+every state saved until now. The price is in the other direction only. A
+core from before the filter accepts a state cut in the few M-cycles after a
+line moved, may read `JOYP`'s bits 5-4 wrong until its lines are driven
+again, and does not make the request that was on its way.
+
+**The difference from SameBoy** is of neither kind (a) nor (b)
+(`docs/AGENT_WORKFLOW.md`): the hardware's dumps are on gb-c's side.
+`sameboy_compare_gbc-hw-joy-interrupt-manual-delay` is held to the
+instruction where the two part. The synthetic ROMs `joypad-dispatch`,
+`joypad-select` and `joypad-dispatch-select` no longer look at when the
+interrupt comes: they compare which changes ask for it and when the lines
+move, and still agree on the DMG, the SGB and the SGB2.
+
 ## ROM test lists
 
 | Test | Source | Detector | Label |
@@ -608,9 +705,10 @@ outside the repository.
 | `dma_stop_during_transfer_timing_round1` | fail | fail | pass |
 | `dma_stop_during_transfer_timing_round2` | pass | pass | pass |
 
-The four joypad interrupt timing ROMs select a row with a button held
-by writing `JOYP` (no script): the edge on a selection write (M2) and the
-dispatch it gives pass on the first run. The one failure, shared with
+The four joypad interrupt timing ROMs write `IF` directly, with no script:
+what they time is the dispatch, not the edge on the lines (corrected on
+2026-12-27; this said that they select a row with a button held). They
+pass on the first run, and say nothing of D16. The one failure, shared with
 SameBoy and agreeing with it at every instruction, is D15's: the DMA's
 clocks around the wake from STOP mode. Debugged, it becomes a gate test
 (`AGENTS.md`, phase cycle); the six stay registered `held-out` and run as
@@ -642,7 +740,7 @@ Every mechanism in this dossier against the code, 2026-12-06:
 | Mechanism | Where | State |
 |---|---|---|
 | M1, `JOYP` and the matrix | `src/core/joypad.c` | lines from the buttons and the selection on every read, post-boot `$CF` (D1) |
-| M2, the interrupt | `joypad.c`, from the visible lines | any 1→0 line, from a button or a selection write; never a "button changed" event |
+| M2, the interrupt | `joypad.c`, from the visible lines | any 1→0 line, from a button or a selection write; never a "button changed" event; since 2026-12-27 through D16's filter |
 | M3, the selection switch delay | `joypad.c` | SameBoy's, 24/12 clocks, running in STOP too |
 | M4, when an input lands | `run_stretch` (`bus.c`) | at the next clock, as SameBoy's `GB_joypad_run` (D2) |
 | M5, STOP's branches and entry | `stop()` (`cpu.c`), `gb_cpu_div_reset()` (`timer.c`) | Pan Docs' four DMG branches, the DIV reset with the 4-clock hold with IME clear (D4, D11) |
@@ -686,7 +784,8 @@ unchanged, 986 of 1,000 (the STOP owner functions live in `joypad.c` and
 `timer.c`, not in `bus.c`). At closing, with D15 (2026-12-06): CPU 1,212
 (`cpu.c` 996, `cpu.h` 214) of 2,000; timer 196 of 500; joypad 161 of 250;
 PPU 1,545 of 4,000; bus 836 (`bus.c`, the cartridge now counted apart) of
-1,000. All within budget.
+1,000. All within budget. With D16 (2026-12-27): joypad 314 of 320
+(maintainer's decision; it was 250 of 250 before).
 
 ## Decision log
 
@@ -712,3 +811,4 @@ PPU 1,545 of 4,000; bus 836 (`bus.c`, the cartridge now counted apart) of
 | 2026-12-06 | D6, fifth step: closing. `sameboy-compare` takes `--rom-sha256`, as `gb-romtest` does, so Alleyway is named by its hash (rule 10); `sameboy_frames_alleyway` finds no differing frame in 4,000 on the maintainer's Mac. Held-out run: five of six pass on the first run; `dma_stop_during_transfer_timing_round1` fails as SameBoy does. D15 (maintainer's decision): the OAM DMA stays frozen through the 8 wake clocks, which docboy's two hardware-verified ROMs need and no `sameboy-compare` run of the gate sees; all six pass. Dossier review done (above). |
 | 2026-12-06 | PR #86 independent review: no blocker. D15 classified as an adopted mechanism, not a hack (maintainer's decision, S1); `dma_frozen_and_woken`'s comment says its split is a choice (S2). Alleyway confirmed on the maintainer's Mac with D15. |
 | 2026-12-06 | Phase 6 closed by the maintainer: every gate criterion met (PR #86); phase 7 active. docboy's six held-out ROMs now run as gate tests. Blargg `oam_bug/7-timing_effect`'s `sameboy-compare` run returns to 10,000,000 instructions in phase 8 (D8, amended). |
+| 2026-12-27 | D16 (maintainer's decision): the interrupt's filter, four samples of "some line is low", from the DMG-CPU B's netlist. gbc-hw-tests' `joy_interrupt_manual_delay`, `EXPECT fail` since phase 16, passes. Outside phase 17, in a thread of its own. Corrected with it: what docboy's four `joypad_interrupt_timing_manual` ROMs do ("Held-out run"). |

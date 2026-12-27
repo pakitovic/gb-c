@@ -494,6 +494,14 @@ static void run_now(gb_core_t *gb, unsigned cycles)
     run_owed(gb, 0u);
 }
 
+/* What steps once per M-cycle: the timer and the joypad's filter. */
+static void clock_m_cycle(gb_core_t *gb)
+{
+    gb_timer_m_cycle(gb);
+    if (!gb_joypad_settled(&gb->joypad))
+        gb_joypad_m_cycle(gb);
+}
+
 /* The rest of the system after one M-cycle (D4), of which the PPU and the
  * DMA have already run `done` T-cycles (run_now): the rest is owed to them.
  *
@@ -515,7 +523,7 @@ static void run_now(gb_core_t *gb, unsigned cycles)
 static void m_cycle_rest(gb_core_t *gb, unsigned done)
 {
     owe(gb, 4u - done);
-    gb_timer_m_cycle(gb);
+    clock_m_cycle(gb);
 }
 
 /* T-cycles a general transfer holds the CPU for, after its opcode's
@@ -532,7 +540,7 @@ void gb_bus_stall(gb_core_t *gb, unsigned cycles)
     h->stall = (uint8_t)(h->stall + cycles);
     owe(gb, cycles);
     for (; h->stall >= 4u; h->stall = (uint8_t)(h->stall - 4u))
-        gb_timer_m_cycle(gb);
+        clock_m_cycle(gb);
     run_owed(gb, 4u);
 }
 

@@ -30,9 +30,9 @@
 #define bytes gb_state_bytes
 #define need  gb_state_need
 
-/* The core's header (D8): its magic, then the format version, raised by
- * one on any change to what is written that its size does not tell, with the
- * committed cross-target hashes (tests/roms/state.cmake), then the model. */
+/* The header (D8): its magic, the format version, raised by one on any change
+ * to what is written that its size does not tell, but the joypad filter's
+ * (phase-6.md, D16), with the hashes of tests/roms/state.cmake, the model. */
 #define STATE_MAGIC   "GBCS"
 #define STATE_VERSION 1u
 
@@ -203,19 +203,23 @@ static void walk_serial(walker *w, gb_serial *s)
 }
 
 /* The buttons held are emulated state in gb-c (D12). The delay is in
- * clocks, as clk()'s times are. */
+ * clocks, as clk()'s times are; the lines carry the filter. */
 static void walk_joypad(walker *w, gb_joypad *j)
 {
     uint8_t delay = (uint8_t)(j->delay / GB_TICKS_PER_CLOCK);
+    uint8_t lines = gb_joypad_packed(j);
 
     u8(w, &j->buttons);
     u8(w, &j->changed);
     u8(w, &j->select);
     u8(w, &j->wired);
     need(w, u8(w, &delay) <= UINT8_MAX / GB_TICKS_PER_CLOCK);
-    if (!w->dry)
+    u8(w, &lines);
+    if (!w->dry) {
         j->delay = (uint8_t)(delay * GB_TICKS_PER_CLOCK);
-    u8(w, &j->lines);
+        j->lines = lines & 0x0Fu;
+        j->filter = (uint8_t)(lines >> 4 ^ gb_joypad_full(j->lines));
+    }
 }
 
 /* Ranges (ppu.c): the line 0-153 and dot 0-456; the mode and interrupt

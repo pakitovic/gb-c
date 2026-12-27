@@ -30,8 +30,8 @@
 # with an input script drives P10-P13 with GB_icd_set_joyp() on SameBoy
 # and gb_icd_set_joyp() on gb-c (tools/common/script.h). Registered here:
 #
-#   - the joypad through the host: joypad-dispatch-select, the interrupt
-#     on a falling line, running and halted; joypad-select, the lines
+#   - the joypad through the host: joypad-dispatch-select, which changes
+#     of the lines ask for the interrupt; joypad-select, the lines
 #     after every selection change, with no switch delay; stop-wake;
 #   - the picture on the synthetic ROMs of earlier phases that already
 #     agree: the window's WX and WY ROMs, objects-scy, LCDC.2, .3, .4 and
@@ -119,8 +119,8 @@ foreach(model sgb sgb2)
     sameboy-compare compare --synthetic joypad-dispatch-select
     --max-instructions 3000
     --input ld-b-b:a:press --input ld-c-c:a:release
-    --input 100000:down:press --input 150000:down:release
-    --input 200000:start:press ${gb_sc_sgb_args})
+    --input 2000:down:press --input 3000:down:release
+    --input 4000:start:press ${gb_sc_sgb_args})
   gb_sc_sgb_test(${model} sameboy_compare_joypad-select
     "^no divergence in 3000 instructions"
     sameboy-compare compare --synthetic joypad-select

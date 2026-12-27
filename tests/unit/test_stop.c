@@ -260,6 +260,40 @@ static void test_wake_hold_with_ime_clear(gbt_ctx *t)
     }
 }
 
+/* The joypad interrupt's filter has no clock in STOP mode and fills while
+ * the CPU waits to go on (joypad.c; phase-6.md, D16): the line that ends
+ * STOP mode has its request when the first instruction after it runs.
+ * Stopped, it keeps its samples: a button released two M-cycles before
+ * STOP mode begins leaves two low ones however long the CPU is stopped. */
+static void test_filter_across_stop(gbt_ctx *t)
+{
+    static const uint8_t code[] = {
+        0x00, 0x00, 0x00, 0x00, /* NOPs: the press's request */
+        0xAF, 0xE0, 0x0F,       /* $0104: XOR A; LDH (IF),A */
+        0x00, 0x10, 0x00,       /* $0107: NOP; STOP */
+    };
+    bench *b = bench_new(code, sizeof code);
+
+    gb_set_joypad(b->gb, GB_BUTTON_A);
+    while (b->gb->cpu.pc != 0x0107u)
+        gb_step(b->gb);
+    GBT_CHECK(t, b->gb->joypad.filter == 0x0Fu);
+    GBT_CHECK(t, (b->gb->iflag & 0x10u) == 0u);
+    gb_set_joypad(b->gb, 0u);
+    steps(b, 2u); /* one sample in the NOP, one in STOP's fetch */
+    GBT_CHECK(t, b->gb->cpu.stopped);
+    steps(b, 100u);
+    GBT_CHECK(t, b->gb->cpu.stopped);
+    GBT_CHECK(t, b->gb->joypad.filter == 0x0Cu);
+    GBT_CHECK(t, (b->gb->iflag & 0x10u) == 0u);
+    gb_set_joypad(b->gb, GB_BUTTON_A);
+    steps(b, 1u);
+    GBT_CHECK(t, !b->gb->cpu.stopped);
+    GBT_CHECK(t, b->gb->joypad.filter == 0x0Fu);
+    GBT_CHECK(t, (b->gb->iflag & 0x10u) != 0u);
+    bench_free(b);
+}
+
 /* An OAM DMA does not run while stopped (SameBoy GB_dma_run returns,
  * memory.c:1882, and GB_advance_cycles does not call it, timing.c:556; M6).
  * Leaving STOP mode runs 4 of its clocks at once (leave_stop_mode,
@@ -357,6 +391,7 @@ int main(void)
         {"lcd_off_frames", test_lcd_off_frames},
         {"woken_by_selected_line", test_woken_by_selected_line},
         {"wake_hold_with_ime_clear", test_wake_hold_with_ime_clear},
+        {"filter_across_stop", test_filter_across_stop},
         {"dma_frozen_and_woken", test_dma_frozen_and_woken},
         {"dma_in_halt_branch", test_dma_in_halt_branch},
         {"switch_runs_out_while_stopped", test_switch_runs_out_while_stopped},

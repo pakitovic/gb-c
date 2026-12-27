@@ -492,11 +492,15 @@ int gb_motor_line(const gb_core_t *gb);
 /* --- ICD input (Super Game Boy) ------------------------------------------- */
 
 /* Drives the P10-P13 input lines, the low four bits of value, 0 = low, as
- * the SGB's host does (SameBoy: GB_icd_set_joyp): JOYP reads them at once,
- * and a line going from high to low requests the joypad interrupt. An SGB
- * model has no other lines: gb_set_joypad() has no effect on it, and the
- * lines are all high until the host first drives them. No effect on a
- * model that is not an SGB (docs/research/phase-13.md, D7). */
+ * the SGB's host does (SameBoy: GB_icd_set_joyp), and JOYP reads them at
+ * once. The joypad interrupt is requested when some line has been low for
+ * four M-cycles in a row, whichever it is: a pulse the core runs fewer
+ * M-cycles through requests nothing, nor does a line that falls while
+ * another is low, and lines high for only one or two M-cycles do not start
+ * the count again (docs/research/phase-6.md, D16). An SGB model has no
+ * other lines: gb_set_joypad() has no effect on it, and the lines are all
+ * high until the host first drives them. No effect on a model that is not
+ * an SGB (docs/research/phase-13.md, D7). */
 void gb_icd_set_joyp(gb_core_t *gb, uint8_t value);
 
 /* --- Link port, the far side ------------------------------------------------
