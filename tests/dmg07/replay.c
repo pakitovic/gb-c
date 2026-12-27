@@ -7,21 +7,26 @@
  * The directory holds the capture's channels, as a Saleae .sal archive
  * has them: digital-4.bin is what the console on port 0 sends, -5 the
  * clock and -6 what the adapter sends, sampled at 25 MHz. The library
- * drives a fake console (fake_core.h) that sends the same replies, and
+ * drives fake consoles (fake_core.h) that send the same replies, and
  * each byte it gives, the time since the one before and the time its
  * eight bits take are compared with the capture's.
  *
- * Two things are left out, and counted:
+ * Port 3 had no console and its line floats (M7), but what the adapter
+ * read on it is in the capture: a packet's last block is that port's
+ * replies in the packet before. A second console sends those, so that
+ * block is compared as the others are.
+ *
+ * Two things are not the library's:
  *   - the first packet's first two status bytes, since a capture can
  *     start with the console already connected;
- *   - port 3, which was empty and floats (M7). Its block of a data packet
- *     is noise. Where that noise returned the adapter to the ping, the
- *     request is not in the capture: the library gets it from port 0, in
- *     the last data packet, in replies that carry no data.
+ *   - the returns to the ping that port 0 did not ask for, and port 3's
+ *     noise seems to have. The library takes no request from a port that
+ *     is not connected (D5), so it gets one from port 0, in the last data
+ *     packet, in replies that carry no data. They are counted.
  *
  * bytes and returns are how many bytes the capture holds from its first
- * whole ping packet on, and how many returns are the noise's, so that a
- * change in what is compared does not pass unseen.
+ * whole ping packet on, and how many returns port 0 did not ask for, so
+ * that a change in what is compared does not pass unseen.
  *
  * Exit status: 0 when everything matches, 1 when it does not, 2 on an
  * error, 77 when the capture is missing (SKIP_RETURN_CODE).
@@ -56,6 +61,7 @@ typedef struct edges {
 typedef struct capture_byte {
     uint64_t first, last; /* samples of its first and last falling edges */
     uint8_t reply;        /* what the console sent */
+    uint8_t port_3;       /* what port 3 did, as far as it is known */
     uint8_t sent;         /* what the adapter sent */
 } capture_byte;
 
@@ -251,9 +257,8 @@ static void keep(gb_core_t *gb, uint8_t received)
     *(uint8_t *)gb->user = received;
 }
 
-/* Whether the packet at i is a return, all $FF with a ping after it, that
- * the console did not ask for in the two packets before. */
-static int is_noise_return(const capture *c, size_t i, size_t packet)
+/* Whether the packet at i is a return: all $FF with a ping after it. */
+static int is_return(const capture *c, size_t i, size_t packet)
 {
     size_t n;
 
@@ -262,21 +267,60 @@ static int is_noise_return(const capture *c, size_t i, size_t packet)
     for (n = 0; n < packet; n++)
         if (c->bytes[i + n].sent != 0xFFu)
             return 0;
+    return 1;
+}
+
+/* And one that the console did not ask for in the two packets before. */
+static int is_noise_return(const capture *c, size_t i, size_t packet)
+{
+    size_t n;
+
+    if (!is_return(c, i, packet))
+        return 0;
     for (n = 1; n <= 2u * packet && n <= i; n++)
         if (c->bytes[i - n].reply == 0xFFu)
             return 0;
     return 1;
 }
 
+/* Fills in port 3's replies, each from the byte that carries it: reply
+ * n + 1 of a packet comes back as byte n of the next one's last block. The
+ * first data packet's come from the last ping's, whose fourth byte is its
+ * first reply (M5). */
+static void read_port_3(capture *c, size_t start, size_t size)
+{
+    size_t i = start, before, n;
+    int data = 0, first = 0;
+
+    while (i < c->count) {
+        if (!data) {
+            data = first = c->bytes[i].sent == 0xCCu;
+            i += 4u;
+            continue;
+        }
+        if (is_return(c, i, 4u * size)) {
+            data = 0;
+        } else {
+            before = i - (first ? 8u : 4u * size);
+            for (n = 0; n < size && i + 3u * size + n < c->count; n++)
+                c->bytes[before + (first && n == 3u ? 0u : n + 1u)].port_3 =
+                    c->bytes[i + 3u * size + n].sent;
+            first = 0;
+        }
+        i += 4u * size;
+    }
+}
+
 typedef struct tally {
-    unsigned long bytes, wrong, late, noise, returns;
+    unsigned long bytes, wrong, late, returns;
     int32_t worst;
 } tally;
 
 /* One byte of the capture, c->bytes[i], with the library at the same
  * place. */
 static void replay_byte(const capture *c, size_t i, size_t start, size_t size,
-                        gb_dmg07_t *hub, gb_core_t *gb, tally *sum)
+                        gb_dmg07_t *hub, gb_core_t *gb, gb_core_t *port_3,
+                        tally *sum)
 {
     const capture_byte *b = &c->bytes[i];
     size_t packet = 4u * size, place = hub->position;
@@ -287,6 +331,7 @@ static void replay_byte(const capture *c, size_t i, size_t start, size_t size,
     uint8_t received = 0;
 
     gb->reply = b->reply;
+    port_3->reply = b->port_3;
     if (place >= ask && place < ask + 3u
         && is_noise_return(c, i - place + packet, packet)) {
         gb->reply = 0xFFu;
@@ -297,16 +342,10 @@ static void replay_byte(const capture *c, size_t i, size_t start, size_t size,
         (void)gb_dmg07_step(hub);
     sum->bytes++;
 
-    if (b->sent != received) {
-        if (place >= 3u * size && received == 0u) {
-            sum->noise++;
-        } else if (i - start != 1u && i - start != 2u) {
-            sum->wrong++;
-            if (sum->wrong <= 10u)
-                printf("byte %lu: $%02X, the capture has $%02X\n",
-                       (unsigned long)i, (unsigned)received, (unsigned)b->sent);
-        }
-    }
+    if (b->sent != received && i - start != 1u && i - start != 2u
+        && ++sum->wrong <= 10u)
+        printf("byte %lu: $%02X, the capture has $%02X\n", (unsigned long)i,
+               (unsigned)received, (unsigned)b->sent);
     if (distance(gb->last - gb->first, b->last - b->first) > BITS_SLACK)
         sum->late++;
     if (i > start) {
@@ -321,9 +360,9 @@ static void replay_byte(const capture *c, size_t i, size_t start, size_t size,
 
 int main(int argc, char **argv)
 {
-    tally sum = {0u, 0u, 0u, 0u, 0u, 0};
+    tally sum = {0u, 0u, 0u, 0u, 0};
     size_t i, start = 0, size;
-    gb_core_t gb;
+    gb_core_t gb, port_3;
     gb_dmg07_t hub;
     capture c;
     int ok;
@@ -337,21 +376,24 @@ int main(int argc, char **argv)
     c = read_capture(argv[1]);
     while (start < c.count && c.bytes[start].sent != 0xFEu)
         start++;
+    read_port_3(&c, start, size);
 
     fake_core_init(&gb, GB_MODEL_DMG_B);
     gb.byte = keep;
     gb.until = &hub.left[0];
+    fake_core_init(&port_3, GB_MODEL_DMG_B);
+    port_3.until = &hub.left[3];
     gb_dmg07_init(&hub);
-    if (gb_dmg07_plug(&hub, 0u, &gb) != GB_OK)
-        fail("cannot plug the console in");
+    if (gb_dmg07_plug(&hub, 0u, &gb) != GB_OK
+        || gb_dmg07_plug(&hub, 3u, &port_3) != GB_OK)
+        fail("cannot plug the consoles in");
     for (i = start; i < c.count; i++)
-        replay_byte(&c, i, start, size, &hub, &gb, &sum);
+        replay_byte(&c, i, start, size, &hub, &gb, &port_3, &sum);
     free(c.bytes);
 
-    printf("%lu bytes: %lu wrong, %lu late, the worst by %ld clocks; %lu of "
-           "port 3's noise and %lu returns by it\n",
-           sum.bytes, sum.wrong, sum.late, (long)sum.worst, sum.noise,
-           sum.returns);
+    printf("%lu bytes: %lu wrong, %lu late, the worst by %ld clocks; %lu "
+           "returns that port 0 did not ask for\n",
+           sum.bytes, sum.wrong, sum.late, (long)sum.worst, sum.returns);
     ok = sum.wrong == 0u && sum.late == 0u
          && sum.bytes == strtoul(argv[3], NULL, 10)
          && sum.returns == strtoul(argv[4], NULL, 10);
