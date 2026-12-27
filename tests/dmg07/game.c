@@ -22,14 +22,19 @@
  * starts a comment. The run ends when every console has run FRAMES.
  *
  * The session must reach the transmission with the four connected and stay
- * in it to the end, or the run fails whatever RESULT says. RESULT is
+ * in it to the end, and each console must have listened to the adapter in
+ * its last SILENCE frames, or the run fails whatever RESULT says. The
+ * adapter itself does not notice a console that hangs: nothing leaves the
+ * four connected in the transmission but a request. A game that goes on
+ * listening and does nothing else shows only in its pictures. RESULT is
  *
  *   "rate RR, size S, N packets, SHA-256"
  *
  * the settings the game asked for, the packets that began in the
  * transmission, and the digest of the four consoles' digests of all their
  * frames. --show writes instead a PGM, a row for each FRAME, with the last
- * picture each console had finished by then, port 1's on the left.
+ * picture each console had finished by then, port 1's on the left; the
+ * FRAMEs ascend and none is past the run's end.
  *
  * Exit status: 0; 1 when the session or its result is another; 2 for a
  * usage error or a bad PLAN, with the ROM missing too; 77 with no ROM
@@ -52,6 +57,13 @@
 
 /* What a pulse finds the adapter in (src/dmg07/dmg07.c). */
 #define TRANSMISSION 2u
+
+/* A console listens to a byte if its port waits for the adapter's clock in
+ * the middle of it: SC with bit 7, a transfer, and without bit 0, its own
+ * clock (Pan Docs, "Serial Data Transfer"). */
+#define MIDDLE_BIT 4u
+#define SC         0xFF02u
+#define SILENCE    60u /* frames, a second */
 
 typedef struct player {
     rt_script script;
@@ -139,12 +151,25 @@ static int read_plan(const char *path)
 /* The adapter as the run goes on. */
 typedef struct session {
     unsigned long packets;
-    uint8_t position;
+    uint64_t heard[PORTS]; /* when each console last listened, its clock */
+    uint8_t position, bit;
     int began, left; /* the transmission */
 } session;
 
-static void watch(session *s, const gb_dmg07_t *hub)
+static void listen(session *s, const bench *b)
 {
+    unsigned port;
+
+    for (port = 0; port < PORTS; port++) {
+        if ((gb_peek(b->gb[port], SC) & 0x81u) == 0x80u)
+            s->heard[port] = gb_clock_count(b->gb[port]);
+    }
+}
+
+static void watch(session *s, const bench *b)
+{
+    const gb_dmg07_t *hub = &b->hub;
+
     if (hub->phase == TRANSMISSION) {
         if (!s->began || (hub->position == 0u && s->position != 0u))
             s->packets++;
@@ -152,7 +177,10 @@ static void watch(session *s, const gb_dmg07_t *hub)
     } else if (s->began) {
         s->left = 1;
     }
+    if (hub->bit == MIDDLE_BIT && s->bit != MIDDLE_BIT)
+        listen(s, b);
     s->position = hub->position;
+    s->bit = hub->bit;
 }
 
 static void draw(sheet *out, unsigned port, const player *p)
@@ -193,7 +221,7 @@ static void play(bench *b, session *s, sheet *out, unsigned long frames)
             running--;
         }
         (void)gb_dmg07_step(&b->hub);
-        watch(s, &b->hub);
+        watch(s, b);
     }
 }
 
@@ -207,6 +235,13 @@ static int judge(const bench *b, const session *s, char *text, size_t size)
     if (!s->began || s->left || b->hub.connected != (1u << PORTS) - 1u) {
         printf("the four are not in one transmission to the end\n");
         return 0;
+    }
+    for (port = 0; port < PORTS; port++) {
+        if (gb_clock_count(b->gb[port]) - s->heard[port]
+            > (uint64_t)SILENCE * FRAME_CLOCKS) {
+            printf("console %u no longer listens to the adapter\n", port + 1u);
+            return 0;
+        }
     }
     for (port = 0; port < PORTS; port++)
         sha256_final(&players[port].hashes.frames, digests[port]);
@@ -235,6 +270,22 @@ static int write_sheet(const sheet *out, const char *path)
     return ok;
 }
 
+/* The frames to show, from the command line; whether they are right. */
+static int read_frames(sheet *out, char **frame, unsigned rows,
+                       unsigned long last)
+{
+    unsigned long before = 0;
+
+    for (; out->rows < rows; out->rows++) {
+        unsigned long next = strtoul(frame[out->rows], NULL, 10);
+
+        if (next <= before || next > last)
+            return 0;
+        out->frame[out->rows] = before = next;
+    }
+    return 1;
+}
+
 static int usage(void)
 {
     fputs("usage: dmg07-game ROM SHA256 PLAN FRAMES "
@@ -254,14 +305,15 @@ int main(int argc, char **argv)
     size_t size;
     char text[128], hex[65];
     FILE *file;
-    int i, show, ok;
+    int show, ok;
 
     if (argc < 6)
         return usage();
     frames = strtoul(argv[4], NULL, 10);
     show = strcmp(argv[5], "--show") == 0;
     if (frames == 0u
-        || (show ? argc < 8 || argc - 7 > (int)MAX_SHOWN : argc != 6))
+        || (show ? argc < 8 || argc - 7 > (int)MAX_SHOWN : argc != 6)
+        || (show && !read_frames(&out, argv + 7, (unsigned)argc - 7u, frames)))
         return usage();
     for (port = 0; port < PORTS; port++) {
         rt_script_init(&players[port].script);
@@ -281,8 +333,6 @@ int main(int argc, char **argv)
         fprintf(stderr, "dmg07-game: %s is another ROM: %s\n", argv[1], hex);
         return 2;
     }
-    for (i = 7; show && i < argc; i++)
-        out.frame[out.rows++] = strtoul(argv[i], NULL, 10);
     if (show) {
         out.shades = calloc(out.rows, PORTS * PIXELS);
         if (out.shades == NULL)

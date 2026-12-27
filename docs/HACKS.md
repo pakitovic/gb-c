@@ -19,7 +19,10 @@ comparisons, then the comparisons labelled `needs-hack`. Each test that needs a 
 CTest label `needs-hack` and, without the switch, is registered as an
 expected failure: a ROM test with `EXPECT fail`, a SameBoy comparison
 with the first difference measured without its hack, so it stays red if
-it agrees or fails another way. A new hack adds its guard tests to those
+it agrees or fails another way. A four-console game (`tests/roms/dmg07.cmake`)
+has nothing to compare with, so it is the third form: without the switch it
+must give another digest, kept after `NO_HACKS`, and reads as a pass, which
+does not mean that its pictures are right without the hack. A new hack adds its guard tests to those
 lists in the same change. To see the core by mechanism alone:
 
 ```sh

@@ -831,7 +831,14 @@ library as it was: nothing under `src/` changes.
 **The bench** (`tests/dmg07/game.c`, D7.5) runs four DMG-Bs with a local ROM,
 checked by its SHA-256, and presses what a plan says
 (`tests/dmg07/games/`). It fails by itself if the four are not together in
-one transmission to the end. What is left is judged by eye, on the sheets
+one transmission to the end, or if one of them has not listened to the
+adapter in its last 60 frames, with its port waiting for the external clock
+in the middle of a byte. The second is a check of the bench's own: the
+adapter keeps a console that hangs connected (M5), as it only asks who is
+there in the ping. A game that listens and does no more, as Jantaku Boy
+below, passes both. `dmg07-game-bench` checks the bench in CI, on synthetic
+ROMs: a session that stays, one that returns to the ping, and one with a
+console that hangs. What is left is judged by eye, on the sheets
 of pictures its `--show` writes, and then kept as a result: the settings,
 the packets and a digest of every frame of the four consoles.
 
@@ -856,7 +863,8 @@ changes two of the four, so these tests are no substitute for the replay.
 
 **Two results need H2** (`docs/HACKS.md`): F-1 Race, known for it, and F1
 Pole Position. Only their pictures change without it, not the session, and
-the build without hacks has a digest of its own for each.
+the build without hacks has a digest of its own for each. Nobody looked at
+the pictures behind those two.
 
 **What this does not prove.** No digest is evidence: a wrong session that
 looks right to a person would pass. No picture was compared with a real

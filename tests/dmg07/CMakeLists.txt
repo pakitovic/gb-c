@@ -52,6 +52,13 @@ if(MSVC)
   target_compile_definitions(dmg07-game PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 
+# The synthetic ROMs that check that bench (tests/cmake/adapter_game.cmake).
+add_executable(dmg07-game-rom game_rom.c adapter_rom.c)
+target_link_libraries(dmg07-game-rom PRIVATE gbsc gb_compile_options)
+if(MSVC)
+  target_compile_definitions(dmg07-game-rom PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
 # Replays a capture of a real adapter; tests/roms/dmg07.cmake has the four.
 add_executable(dmg07-replay replay.c)
 target_link_libraries(dmg07-replay PRIVATE gb::dmg07 dmg07_fake_core

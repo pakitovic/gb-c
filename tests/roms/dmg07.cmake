@@ -130,6 +130,8 @@ gb_dmg07_snakes(dmg07-snakes-four-cut
 #
 # A game whose pictures need a hack (docs/HACKS.md) gives after NO_HACKS
 # the digest without it, which a build without GB_HACKS must then show.
+# Nobody looked at those pictures: the digest only pins what the build
+# without hacks does with the session, whose packets are the same.
 #
 # gb_dmg07_game(<name> <file> <sha256> <frames> <settings and packets>
 #               <digest> [NO_HACKS <digest>])
@@ -151,6 +153,17 @@ function(gb_dmg07_game name file sha256 frames session digest)
     SKIP_RETURN_CODE 77
     LABELS "${labels}")
 endfunction()
+
+# The bench itself, on synthetic ROMs, so on every CI target.
+add_test(NAME dmg07-game-bench
+  COMMAND "${CMAKE_COMMAND}" "-DGAME=$<TARGET_FILE:dmg07-game>"
+          "-DROM=$<TARGET_FILE:dmg07-game-rom>"
+          "-DEMULATOR=${gb_snakes_emulator}"
+          "-DPLAN=${PROJECT_SOURCE_DIR}/tests/dmg07/games/wave-race.txt"
+          "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/adapter-game"
+          -P "${PROJECT_SOURCE_DIR}/tests/cmake/adapter_game.cmake")
+set_tests_properties(dmg07-game-bench PROPERTIES
+  LABELS "phase17;gate;active-phase;dmg07")
 
 # The race up to the leader's second lap. The digest needs H2, as the
 # game's comparison with SameBoy does.
