@@ -558,8 +558,12 @@ instruction, with `A` at `$30`.
 - `ASOK` sees the first and the last sample only. With the lines high for
   one or two samples, `APUG` still holds an old low one when `BATU` takes
   the next, and that one makes the request.
-- The clock is the CPU's, so the filter runs in `HALT` and through a
-  general purpose transfer.
+- The clock is the CPU's, so the filter runs in `HALT`, with IME set or
+  clear, and through a general purpose transfer.
+- It runs through the pause of a CGB's speed switch too, which the core
+  models as a `HALT` (SameBoy's, phase 15): a press inside it is asked for
+  in four M-cycles and ends the pause (**inferred**: that the CPU's clock
+  runs there has no hardware test).
 - In STOP mode it has no clock (`BOGA` stops with the oscillator). On the
   way out the CPU waits for `TABA` (`UNUT`, `UPOF`: `DIV`'s bit 15), with
   `BOGA` running, so the filter has long filled when the first instruction
@@ -773,7 +777,7 @@ unchanged, 986 of 1,000 (the STOP owner functions live in `joypad.c` and
 `timer.c`, not in `bus.c`). At closing, with D15 (2026-12-06): CPU 1,212
 (`cpu.c` 996, `cpu.h` 214) of 2,000; timer 196 of 500; joypad 161 of 250;
 PPU 1,545 of 4,000; bus 836 (`bus.c`, the cartridge now counted apart) of
-1,000. All within budget. With D16 (2026-12-27): joypad 312 of 320
+1,000. All within budget. With D16 (2026-12-27): joypad 314 of 320
 (maintainer's decision; it was 250 of 250 before).
 
 ## Decision log

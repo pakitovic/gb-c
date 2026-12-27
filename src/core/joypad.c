@@ -76,7 +76,9 @@ static uint8_t matrix_lines(const gb_joypad *j)
  * the CPU's own clock, one step an M-cycle; ASOK, BATU AND APUG, clocks
  * IF bit 4 as it rises (msinger/dmg-schematics 28f66ae, netlist/
  * right-col/, top-center-row/b.nl). So a line has to stay low for four
- * samples, and one more line going low meanwhile asks for nothing. The
+ * samples, but for one that falls within two samples of the last low one,
+ * which APUG still holds and which needs only one; and one more line going
+ * low while another is asks for nothing. The
  * other models are taken to have the same cells: gbc-hw-tests'
  * joy_interrupt_manual_delay reads the same on a GB, GBP, GBC and SP. */
 #define BATU 0x01u
