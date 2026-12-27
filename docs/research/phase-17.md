@@ -5,8 +5,8 @@ It is written before any phase 17 code and reviewed by the maintainer
 first. It describes the adapter's protocol and timing, how other emulators
 model it, what four cores cost, and the steps, gate and questions proposed.
 
-**Status: Q1 to Q7 were put to the maintainer one at a time on 2026-12-26
-and are decided** ("Questions for the maintainer", "Decision log"). D1 to D9
+**Status: Q1 to Q7 were put to the maintainer one at a time on 2026-12-26,
+and Q8 on 2026-12-27, and are decided** ("Questions for the maintainer", "Decision log"). D1 to D9
 are proposals where a question did not settle them, and are confirmed when
 the step that needs them starts. What each step built is in "Step 1 as
 built" and the sections after it.
@@ -511,8 +511,8 @@ Each goes to the maintainer on its own, with the recommendation first.
   6's addendum**, with the library running and something to look at.
 - **Q8. The state's lines** (step 4). The library needs 492 lines and the
   state 160. A file and a strict row of its own for the state, of 200, and
-  520 for the library? **Not decided yet:** the table of budgets holds the
-  proposal.
+  520 for the library? **Decided: yes**, as the Super Game Boy's
+  library has it.
 
 ### The games, by SHA-256
 
@@ -834,3 +834,4 @@ SDL3 frontend's row, indicative, has 94 lines left with `loop/hub.c` in it.
 | 2026-12-26 | Q5: what the captures do not show takes the simplest reading of the documents, marked in the code as unmeasured (D5), and every model with a link port can be on any port (D6) |
 | 2026-12-26 | Q7: one window or several is settled in step 6's addendum |
 | 2026-12-26 | Q6: the games of the gate, the held-out ones and Jantaku Boy apart; all eight are on the maintainer's machine, five of them copied from the maintainer's own set that day |
+| 2026-12-27 | Q8: the state of the adapter is a file of its own, `src/dmg07/state.c`, with a strict row of 200 lines, and the library's row goes from 450 to 520 |
