@@ -212,6 +212,10 @@ trees):
   (Blargg, Mooneye, gbmicrotest and more).
 - docboy's and GBEmulatorShootout's test ROMs, file by file from pinned
   commits.
+- [Den of Snakes](https://github.com/bbbbbr/gbdk-gb-4-player), a four-player
+  game, as source with four captures of a real adapter, and
+  [GBDK-2020](https://github.com/gbdk-2020/gbdk-2020) 4.5.0 to build it
+  (Linux on x86-64 and macOS on arm64 only).
 - The official boot ROMs of every model (DMG, DMG-0, MGB, SGB, SGB2, the
   CGB's and the AGB's), from the gbdev mirror, never stored in the repository.
 - [SameBoy](https://github.com/LIJI32/SameBoy) at a pinned commit, for

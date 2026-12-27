@@ -26,6 +26,14 @@ gb_add_test(test_dmg07_session test_dmg07_session.c adapter_rom.c bench.c)
 target_link_libraries(test_dmg07_session PRIVATE gb::dmg07 gbsc)
 set_tests_properties(test_dmg07_session PROPERTIES LABELS "phase17;dmg07")
 
+# And Den of Snakes; tests/roms/dmg07.cmake has the games.
+add_executable(dmg07-snakes snakes.c bench.c)
+target_link_libraries(dmg07-snakes PRIVATE gb::dmg07 gb::core bench_common
+  gb_compile_options)
+if(MSVC)
+  target_compile_definitions(dmg07-snakes PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
 # Replays a capture of a real adapter; tests/roms/dmg07.cmake has the four.
 add_executable(dmg07-replay replay.c)
 target_link_libraries(dmg07-replay PRIVATE gb::dmg07 dmg07_fake_core
