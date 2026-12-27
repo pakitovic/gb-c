@@ -89,7 +89,9 @@ static unsigned byte_out(const gb_dmg07_t *hub, unsigned port)
 }
 
 /* Whether port may ask for the other phase: any connected console may,
- * once port 0's is (bbbbbr's hardware notes; unmeasured). */
+ * once port 0's is (bbbbbr's hardware notes). The captures' evidence is
+ * mixed: the $FF of their port 3, never connected, return the adapter
+ * seldom, not never (D5). */
 static int may_ask(const gb_dmg07_t *hub, unsigned port)
 {
     return (hub->connected >> port & 1u) && (hub->connected & 1u);
@@ -133,18 +135,18 @@ static void take_ping(gb_dmg07_t *hub, unsigned port, unsigned reply)
 }
 
 /* A reply in the transmission. Replies 1 to SIZE are the console's data,
- * which the next packet carries. A request completed by one of them is in
- * the buffer with the data, and is seen when that packet has gone out;
- * one completed by a reply that is no data is seen as this packet ends.
- * So with three $FF from reply 1 on, a size of 1 or 2 changes at once and
- * one of 3 or 4 a packet later (measured; the reason is inferred, O1). */
+ * which the next packet carries. A request is complete at the third $FF of a
+ * run, and at no later one. If that is data, it is in the buffer with it
+ * and is seen when that packet has gone out; if not, as this one ends. So
+ * with $FF from reply 1 on, a size of 1 or 2 changes at once and one of 3
+ * or 4 a packet later (measured; the reason is inferred, O1). */
 static void take_transmission(gb_dmg07_t *hub, unsigned port, unsigned reply)
 {
     int data = hub->position >= 1u && hub->position <= hub->size;
 
     if (reply != ASK_RESTART)
         hub->run[port] = 0u;
-    else if (++hub->run[port] == ASK_LENGTH && hub->change == 0u
+    else if (++hub->run[port] == ASK_LENGTH && (hub->change == 0u || !data)
              && may_ask(hub, port))
         hub->change = data ? 2u : 1u;
 }

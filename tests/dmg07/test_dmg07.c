@@ -231,6 +231,15 @@ static void test_a_silent_console_is_dropped_at_the_packets_end(gbt_ctx *t)
         GBT_CHECK(t, swap(&b, 0u, 1u) == 0xFEu);
         GBT_CHECK(t, swap(&b, 0u, 0x88) == 0x11u);
     }
+    {
+        bench b;
+
+        /* Port 0's as any other's. */
+        bench_init(&b, 3u);
+        GBT_CHECK(t, ping(&b, 3u, 1u, 0u) == 0x31u);
+        GBT_CHECK(t, ping(&b, 2u, 1u, 0u) == 0x31u);
+        GBT_CHECK(t, next4(&b, 0xFE, 0x21, 0x21, 0x21));
+    }
 }
 
 /* The rate comes with the third status byte and rules from the next
@@ -562,8 +571,8 @@ static void test_three_ff_return_to_the_ping(gbt_ctx *t)
 }
 
 /* The $FF are counted in a row, for each port by itself, and only for a
- * connected console (D5; unmeasured). The empty port's noise, which did
- * return the captures' adapter to the ping, is not modelled (M7). */
+ * connected console (D5). The captures' empty port is mostly so: its $FF
+ * seldom return the adapter, and when they do is not modelled (M7). */
 static void test_who_may_return_to_the_ping(gbt_ctx *t)
 {
     unsigned port;
@@ -623,6 +632,63 @@ static void test_a_request_in_progress_is_not_put_off(gbt_ctx *t)
     for (i = 0; i < 16u; i++)
         GBT_CHECK(t, swap(&b, 0u, 0u) == 0xFFu);
     GBT_CHECK(t, swap(&b, 0u, 0u) == 0xFEu);
+}
+
+/* Nor does it put off another port's. With a size of 3 the third $FF of
+ * port 0 is data, seen a packet later; port 1's, a reply behind, is not,
+ * and is seen at the end of this packet as if it had asked alone. */
+static void test_a_request_does_not_wait_for_anothers(gbt_ctx *t)
+{
+    unsigned i;
+    bench b;
+
+    bench_init(&b, 3u);
+    start(&b, 3u, 0u, 3u, 0u);
+    idle(&b, 12u);
+    for (i = 0; i < 12u; i++)
+        (void)swap4(&b, i >= 1u && i <= 3u ? 0xFFu : 0u,
+                    i >= 2u && i <= 4u ? 0xFFu : 0u, 0u, 0u);
+    for (i = 0; i < 12u; i++)
+        GBT_CHECK(t, swap(&b, 0u, 0u) == 0xFFu);
+    GBT_CHECK(t, swap(&b, 0u, 0u) == 0xFEu);
+}
+
+/* The indicators' packets: $CC four times, with the ping's times, and
+ * $FF with the transmission's, floor and rate included (M6; measured). */
+static void test_the_indicators_times(gbt_ctx *t)
+{
+    static const uint8_t rates[] = {0x01, 0x0F, 0x2F, 0xF1};
+    unsigned size, i, n;
+
+    for (size = 1; size <= 4u; size++) {
+        for (i = 0; i < GBT_COUNT(rates); i++) {
+            uint32_t floor_us = 16992u + (rates[i] & 15u) * 9975u / 10u;
+            uint32_t step = 100200u + (rates[i] >> 4) * 10507u;
+            uint32_t bytes_us = 4u * size * step / 100u + 384u;
+            uint32_t period = floor_us > bytes_us ? floor_us : bytes_us;
+            bench b;
+
+            bench_init(&b, 1u);
+            (void)ping(&b, 1u, (uint8_t)size, rates[i]);
+            (void)swap(&b, 0u, (uint8_t)size);
+            for (n = 0; n < 3u; n++)
+                (void)swap(&b, 0u, 0xAAu);
+            GBT_CHECK(t, swap(&b, 0u, 0u) == 0xCCu);
+            for (n = 0; n < 3u; n++) {
+                GBT_CHECK(t, swap(&b, 0u, 0u) == 0xCCu);
+                GBT_CHECK(t, is_us(step_of(&b), 1549u));
+            }
+            idle(&b, 1u);
+            GBT_CHECK(t, is_us(step_of(&b), floor_us - 3u * 1549u));
+
+            idle(&b, 4u * size - 1u);
+            GBT_CHECK(t, ask_restart(&b, 0u, 1u, 3u) != 0u);
+            GBT_CHECK(t, is_us(step_of(&b), step / 100u));
+            GBT_CHECK(t, swap(&b, 0u, 0u) == 0xFEu);
+            GBT_CHECK(
+                t, is_us(step_of(&b), period - (4u * size - 1u) * step / 100u));
+        }
+    }
 }
 
 /* The return keeps the rate that port 0 sends again. One of $00 leaves
@@ -693,6 +759,12 @@ static void test_a_second_session(gbt_ctx *t)
     (void)swap(&b, 0u, 0x34);
     idle(&b, 5u);
     GBT_CHECK(t, next4(&b, 0x12, 0x34, 0x00, 0x00));
+
+    /* With no size it can take, the one before stays (unmeasured). */
+    idle(&b, 4u);
+    GBT_CHECK(t, ask_restart(&b, 0u, 1u, 4u) == 8u);
+    start(&b, 1u, 0u, 0u, 0x10);
+    GBT_CHECK(t, next4(&b, 0xAA, 0xAA, 0x00, 0x00));
 }
 
 /* --- The ports (M4, M7, D5, D6) ------------------------------------------- */
@@ -1004,6 +1076,9 @@ int main(void)
         {"who may return to the ping", test_who_may_return_to_the_ping},
         {"a request in progress is not put off",
          test_a_request_in_progress_is_not_put_off},
+        {"a request does not wait for another's",
+         test_a_request_does_not_wait_for_anothers},
+        {"the indicators' times", test_the_indicators_times},
         {"the rate after a return", test_the_rate_after_a_return},
         {"the answers start again after a return",
          test_the_answers_start_again_after_a_return},
