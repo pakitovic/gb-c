@@ -21,7 +21,9 @@
 
 void gbs_set_paused(gbs_app *app, int on)
 {
-    if (app->pair != NULL)
+    if (app->four != NULL)
+        gbf_hub_set_paused(&app->four->hub, GBF_PAUSE_USER, on);
+    else if (app->pair != NULL)
         gbf_pair_set_paused(app->pair, GBF_PAUSE_USER, on);
     else
         gbf_loop_set_paused(app->loop, GBF_PAUSE_USER, on);
@@ -29,7 +31,9 @@ void gbs_set_paused(gbs_app *app, int on)
 
 void gbs_set_fast_forward(gbs_app *app, uint8_t speed)
 {
-    if (app->pair != NULL)
+    if (app->four != NULL)
+        gbf_hub_set_fast_forward(&app->four->hub, speed);
+    else if (app->pair != NULL)
         gbf_pair_set_fast_forward(app->pair, speed);
     else
         gbf_loop_set_fast_forward(app->loop, speed);
@@ -55,11 +59,8 @@ void gbs_link_settings(gbs_app *app)
     peer->options.mute = old.mute;
     (void)gbf_settings_set_int(peer->settings, "volume", (long)old.volume);
     (void)gbf_settings_set_int(peer->settings, "mute", old.mute);
-    if (peer->options.scale != old.scale
-        && !(SDL_GetWindowFlags(peer->window) & SDL_WINDOW_FULLSCREEN))
-        (void)SDL_SetWindowSize(peer->window,
-                                peer->view_w * (int)peer->options.scale,
-                                peer->view_h * (int)peer->options.scale);
+    if (peer->options.scale != old.scale)
+        gbs_video_resize(peer);
     if (peer->options.palette != old.palette
         || peer->options.blending != old.blending
         || peer->options.colour != old.colour)
@@ -81,6 +82,10 @@ int gbs_link_open(gbs_app *first, const char *path)
 
     if (first->peer != NULL || !first->have_rom)
         return -1;
+    if (first->four != NULL) { /* it is on the same port (B2) */
+        gbs_error(first, "Unplug the\n4 players first");
+        return -1;
+    }
     second = gbs_app_new();
     pair = SDL_malloc(sizeof *pair);
     if (second == NULL || second->settings == NULL || second->loop == NULL
@@ -92,6 +97,7 @@ int gbs_link_open(gbs_app *first, const char *path)
         return -1;
     }
     second->console = 1;
+    second->first = first;
     *second->settings = *first->settings;
     second->options = first->options;
     /* Two consoles sounding at once tire the ear: the second window

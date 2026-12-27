@@ -21,6 +21,12 @@
  * (../loop/border.h; D25), around its own picture; a game with none
  * keeps the plain 160x144.
  *
+ * The consoles on a Four Player Adapter share the first's window
+ * (docs/research/phase-17.md, B1): each one's 160x144 goes to its cell of
+ * the grid (../loop/grid.h), with the edge of the active one's lit, and
+ * the whole is one texture. Or the active one is alone in the window, whose
+ * size stays the grid's. No borders there.
+ *
  * The on-screen text uses SDL's own 8x8 font, SDL_RenderDebugText()
  * (D30), drawn in the same 160x144 logical space, so it scales with the
  * picture and a line holds 20 characters: white on a black band at the
@@ -36,12 +42,43 @@
 #define MESSAGE_MS 2000u /* how long a message stays */
 #define TEXT_PX    SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE
 
-/* The window at the options' scale of the picture shown. */
+/* The grid's colours: the edge of a cell, the active one's, and the cell of
+ * an empty port. */
+#define EDGE   0x202020u
+#define LIT    0xF0B020u
+#define VACANT 0x101010u
+
+/* The window at the options' scale of its picture; the grid's, at most at
+ * the one that fits the display. */
 static void window_size(gbs_app *app)
 {
-    (void)SDL_SetWindowSize(app->window, app->view_w * (int)app->options.scale,
-                            app->view_h * (int)app->options.scale);
+    const gbf_rect size = {0, 0, app->window_w, app->window_h};
+    int scale = (int)app->options.scale, top = 0;
+    SDL_Rect room;
+
+    if (app->four != NULL
+        && SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(app->window),
+                                      &room)) {
+        /* 0 where the system does not say how high the title bar is. */
+        (void)SDL_GetWindowBordersSize(app->window, &top, NULL, NULL, NULL);
+        scale = gbf_grid_scale(size, room.w, room.h - top, scale);
+    }
+    (void)SDL_SetWindowSize(app->window, size.w * scale, size.h * scale);
     app->size_owed = 0;
+}
+
+void gbs_video_resize(gbs_app *app)
+{
+    if (SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN)
+        app->size_owed = 1;
+    else
+        window_size(app);
+}
+
+/* Whether the window shows the grid. */
+static int in_grid(const gbs_app *app)
+{
+    return app->four != NULL && !app->four->enlarged;
 }
 
 /* Looks for the border to borrow for the running ROM, once, when the
@@ -56,7 +93,7 @@ static void borrow(gbs_app *app)
     void *core;
     int has_boot;
 
-    if (!app->have_rom || app->border_tried
+    if (!app->have_rom || app->border_tried || app->four != NULL
         || app->options.border != GBS_BORDER_ALWAYS
         || gbf_loop_sgb(app->loop) != NULL)
         return;
@@ -72,21 +109,52 @@ static void borrow(gbs_app *app)
     SDL_free(spare);
 }
 
+/* Whether app's picture has a border around it now: a Super Game Boy's or
+ * a borrowed one. */
+static int with_border(gbs_app *app)
+{
+    if (!app->have_rom || app->four != NULL)
+        return 0;
+    if (gbf_loop_sgb(app->loop) != NULL)
+        return app->options.border != GBS_BORDER_OFF;
+    return app->has_border && app->options.border == GBS_BORDER_ALWAYS;
+}
+
+/* The window takes the size of the picture it is for, when that changed;
+ * a fullscreen one when it leaves fullscreen
+ * (gbs_video_toggle_fullscreen()). */
+static void fit_window(gbs_app *app, int w, int h)
+{
+    if (w == app->window_w && h == app->window_h)
+        return;
+    app->window_w = w;
+    app->window_h = h;
+    (void)SDL_SetWindowMinimumSize(app->window, w, h);
+    gbs_video_resize(app);
+}
+
 /* Sets the texture, the logical presentation and the window up for the
- * picture to show now: 256x224 for a Super Game Boy with its border or
- * another model with a borrowed one, else 160x144. Nothing when it is
- * the size already shown; -1, with the size kept, when the texture
- * cannot be made. */
+ * picture to show now: the grid, 256x224 with a border, else 160x144.
+ * Nothing when it is the size already shown; -1, with the size kept, when
+ * the texture cannot be made. */
 static int layout(gbs_app *app)
 {
-    int sgb = app->have_rom && gbf_loop_sgb(app->loop) != NULL;
-    int border = sgb ? app->options.border != GBS_BORDER_OFF
-                     : app->have_rom && app->has_border
-                           && app->options.border == GBS_BORDER_ALWAYS;
+    int border = with_border(app);
     int w = border ? (int)GB_SGB_WIDTH : GB_SCREEN_WIDTH;
     int h = border ? (int)GB_SGB_HEIGHT : GB_SCREEN_HEIGHT;
     SDL_Texture *texture;
 
+    if (app->four != NULL) {
+        gbf_rect grid = gbf_grid_size(gbs_four_plugged(app->four));
+
+        fit_window(app, grid.w, grid.h);
+        if (in_grid(app)) {
+            w = grid.w;
+            h = grid.h;
+        }
+    } else {
+        fit_window(app, w, h);
+    }
     if (w == app->view_w && h == app->view_h)
         return 0;
     texture = SDL_CreateTexture(app->renderer, SDL_PIXELFORMAT_XRGB8888,
@@ -101,12 +169,6 @@ static int layout(gbs_app *app)
     (void)SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
     (void)SDL_SetRenderLogicalPresentation(
         app->renderer, w, h, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
-    (void)SDL_SetWindowMinimumSize(app->window, w, h);
-    /* A fullscreen window takes the picture's size when it leaves
-     * fullscreen (gbs_video_toggle_fullscreen()). */
-    app->size_owed = 1;
-    if (!(SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN))
-        window_size(app);
     return 0;
 }
 
@@ -142,6 +204,7 @@ void gbs_video_apply_options(gbs_app *app)
 
 void gbs_message(gbs_app *app, const char *text)
 {
+    app = gbs_screen(app);
     /* A failure still on screen is not replaced by a status message
      * (a Reset after its .sav failed to write), so Off keeps it. */
     if (app->message_is_error && SDL_GetTicks() < app->message_until)
@@ -153,6 +216,7 @@ void gbs_message(gbs_app *app, const char *text)
 
 void gbs_error(gbs_app *app, const char *text)
 {
+    app = gbs_screen(app);
     (void)snprintf(app->message, sizeof app->message, "%s", text);
     app->message_until = SDL_GetTicks() + MESSAGE_MS;
     app->message_is_error = 1;
@@ -168,7 +232,7 @@ static const char *current_text(const gbs_app *app)
     if (gbf_loop_paused(app->loop, GBF_PAUSE_USER))
         return "PAUSE";
     /* A VCR's marks, short so that they cover little of the game. */
-    if (app->rewinding && app->pair == NULL)
+    if (app->rewinding && app->pair == NULL && app->four == NULL)
         return "<<REW";
     if (GBS_FIRST(app)->fast)
         return "FF>>";
@@ -184,11 +248,11 @@ static const char *current_text(const gbs_app *app)
  * names (GBS_HUD_*), 1 pixel from its edge, so that it covers as
  * little of the game as it can; or, with full, on a band across the
  * picture, which covers the menu's rows whole. The picture here is the
- * Game Boy's screen, in the middle of an SGB's border. */
-static void draw_text(gbs_app *app, const char *text, unsigned hud, int full)
+ * Game Boy's screen at at. */
+static void draw_text(gbs_app *app, SDL_FPoint at, const char *text,
+                      unsigned hud, int full)
 {
-    float ox = (float)(app->view_w - GB_SCREEN_WIDTH) / 2.0f;
-    float oy = (float)(app->view_h - GB_SCREEN_HEIGHT) / 2.0f;
+    float ox = at.x, oy = at.y;
     int top = (hud & GBS_HUD_TOP) != 0u;
     int right = (hud & GBS_HUD_RIGHT) != 0u;
     char lines[3][GB_SCREEN_WIDTH / TEXT_PX + 1];
@@ -225,21 +289,20 @@ static void draw_text(gbs_app *app, const char *text, unsigned hud, int full)
     }
 }
 
-void gbs_video_present(gbs_app *app)
+/* app's picture, as its window shows it, into its pixels. */
+static void draw_picture(gbs_app *app)
 {
     const gb_pixel *now = app->have_rom ? gbf_loop_picture(app->loop) : NULL;
     int sgb = app->have_rom && gbf_loop_sgb(app->loop) != NULL;
     int cgb = app->have_rom && gbf_loop_cgb(app->loop);
+    int border = with_border(app);
     const uint16_t *composed = sgb ? gbf_loop_sgb_picture(app->loop) : NULL;
-    const char *text = current_text(app);
 
-    borrow(app);
-    (void)layout(app);
     if (composed != NULL) {
         gbf_picture_render_sgb(&app->picture, composed,
-                               gbf_loop_sgb_previous_picture(app->loop),
-                               app->view_w != GB_SCREEN_WIDTH, app->pixels);
-    } else if (!sgb && app->view_w != GB_SCREEN_WIDTH) {
+                               gbf_loop_sgb_previous_picture(app->loop), border,
+                               app->pixels);
+    } else if (!sgb && border) {
         gbf_picture_render_borrowed(
             &app->picture, app->borrowed, gbf_loop_model(app->loop), now,
             gbf_loop_previous_picture(app->loop), app->pixels);
@@ -259,24 +322,144 @@ void gbs_video_present(gbs_app *app)
         for (i = 0; i < SDL_arraysize(app->pixels); i++)
             app->pixels[i] = off;
     }
-    (void)SDL_UpdateTexture(app->texture, NULL, app->pixels,
-                            app->view_w * (int)sizeof app->pixels[0]);
+}
+
+static void fill(SDL_Surface *s, gbf_rect r, uint32_t colour)
+{
+    const SDL_Rect at = {r.x, r.y, r.w, r.h};
+
+    (void)SDL_FillSurfaceRect(s, &at, colour);
+}
+
+/* Every console's picture in its cell of the grid, w x h (view_w, view_h).
+ * 0, or -1 with no memory. */
+static int draw_grid(gbs_app *app)
+{
+    gbs_four *four = app->four;
+    unsigned port;
+    int y;
+
+    if (four->grid == NULL || four->grid->w != app->view_w
+        || four->grid->h != app->view_h) {
+        SDL_DestroySurface(four->grid);
+        four->grid = SDL_CreateSurface(app->view_w, app->view_h,
+                                       SDL_PIXELFORMAT_XRGB8888);
+        if (four->grid == NULL)
+            return -1;
+    }
+    /* A cell below a grid of one row is outside the surface, which SDL
+     * clips; no console is there. */
+    for (port = 0; port < GBF_GRID_CELLS; port++) {
+        gbf_rect at = gbf_grid_picture(port);
+        gbs_app *console = four->port[port];
+
+        fill(four->grid, gbf_grid_cell(port),
+             (int)port == app->focus ? LIT : EDGE);
+        if (console == NULL) {
+            fill(four->grid, at, VACANT);
+            continue;
+        }
+        draw_picture(console);
+        for (y = 0; y < at.h; y++)
+            memcpy((uint8_t *)four->grid->pixels
+                       + (size_t)(at.y + y) * (size_t)four->grid->pitch
+                       + (size_t)at.x * sizeof console->pixels[0],
+                   console->pixels + y * at.w,
+                   (size_t)at.w * sizeof console->pixels[0]);
+    }
+    return 0;
+}
+
+/* The picture last drawn for the window, view_w x view_h, and its pitch. */
+static void *shown(gbs_app *app, int *pitch)
+{
+    if (in_grid(app)) {
+        *pitch = app->four->grid != NULL ? app->four->grid->pitch : 0;
+        return app->four->grid != NULL ? app->four->grid->pixels : NULL;
+    }
+    *pitch = app->view_w * (int)sizeof app->pixels[0];
+    return gbs_active(app)->pixels;
+}
+
+/* Where the Game Boy's screen of the console on port is in the window's
+ * picture: its cell, or the middle, with a border or none around it. */
+static SDL_FPoint screen_at(const gbs_app *app, unsigned port, int grid)
+{
+    SDL_FPoint at;
+
+    if (grid) {
+        gbf_rect cell = gbf_grid_picture(port);
+
+        at.x = (float)cell.x;
+        at.y = (float)cell.y;
+    } else {
+        at.x = (float)(app->view_w - GB_SCREEN_WIDTH) / 2.0f;
+        at.y = (float)(app->view_h - GB_SCREEN_HEIGHT) / 2.0f;
+    }
+    return at;
+}
+
+/* Whose each picture of the adapter's is, in the corner above or below the
+ * one of the HUD, and which cells are empty. */
+static void draw_players(gbs_app *app)
+{
+    unsigned port;
+    char text[32];
+
+    for (port = 0; port < GBF_GRID_CELLS; port++) {
+        SDL_FPoint at = screen_at(app, port, in_grid(app));
+
+        /* Below a grid of one row, or not the one alone in the window. */
+        if (at.y >= (float)app->view_h
+            || (!in_grid(app) && (int)port != app->focus))
+            continue;
+        if (app->four->port[port] == NULL) {
+            (void)snprintf(text, sizeof text, "Port %u empty", port + 1u);
+            (void)SDL_SetRenderDrawColor(app->renderer, 128, 128, 128, 255);
+            (void)SDL_RenderDebugText(
+                app->renderer,
+                at.x + (float)(GB_SCREEN_WIDTH - strlen(text) * TEXT_PX) / 2.0f,
+                at.y + (float)(GB_SCREEN_HEIGHT - TEXT_PX) / 2.0f, text);
+        } else if (app->options.hud != GBS_HUD_OFF) {
+            (void)snprintf(text, sizeof text, "P%u", port + 1u);
+            draw_text(app, at, text, app->options.hud ^ GBS_HUD_TOP, 0);
+        }
+    }
+}
+
+void gbs_video_present(gbs_app *app)
+{
+    const char *text = current_text(app);
+    const void *pixels;
+    int pitch;
+
+    borrow(app);
+    (void)layout(app);
+    if (!in_grid(app))
+        draw_picture(gbs_active(app));
+    else if (draw_grid(app) != 0)
+        return;
+    pixels = shown(app, &pitch);
+    (void)SDL_UpdateTexture(app->texture, NULL, pixels, pitch);
     (void)SDL_SetRenderDrawColor(app->renderer, 0, 0, 0, 255);
     (void)SDL_RenderClear(app->renderer);
     (void)SDL_RenderTexture(app->renderer, app->texture, NULL, NULL);
+    if (app->four != NULL)
+        draw_players(app);
     if (app->menu.open) {
         gbs_menu_draw(app);
         /* A message over the menu's last lines (an option that applies
          * later, a switch toggled). */
         if (app->message[0] != '\0' && SDL_GetTicks() < app->message_until)
-            draw_text(app, app->message, 0u, 1);
+            draw_text(app, screen_at(app, 0, 0), app->message, 0u, 1);
     } else if (text != NULL
                && (app->options.hud != GBS_HUD_OFF || !app->have_rom
                    || (text == app->message && app->message_is_error))) {
         /* Off hides the marks and the switches' messages, not a failure
          * (a .sav not written) or the hint shown with no ROM
          * (maintainer's choice, 2026-12-10). */
-        draw_text(app, text, app->options.hud, 0);
+        draw_text(app, screen_at(app, (unsigned)app->focus, in_grid(app)), text,
+                  app->options.hud, 0);
     }
     (void)SDL_RenderPresent(app->renderer);
 }
@@ -304,8 +487,9 @@ void gbs_video_screenshot(gbs_app *app)
     SDL_Time ticks;
     SDL_DateTime t;
     SDL_Surface *surface;
+    void *pixels;
     size_t len;
-    int ok = 0;
+    int ok = 0, pitch;
 
     if (!app->have_rom
         || gb_persist_sav_path(app->rom_path, dir, sav, sizeof sav)
@@ -319,9 +503,9 @@ void gbs_video_screenshot(gbs_app *app)
     (void)snprintf(path, sizeof path, "%.*s-%04d%02d%02d-%02d%02d%02d-%03d.png",
                    (int)len, sav, t.year, t.month, t.day, t.hour, t.minute,
                    t.second, t.nanosecond / 1000000);
+    pixels = shown(app, &pitch);
     surface = SDL_CreateSurfaceFrom(app->view_w, app->view_h,
-                                    SDL_PIXELFORMAT_XRGB8888, app->pixels,
-                                    app->view_w * (int)sizeof app->pixels[0]);
+                                    SDL_PIXELFORMAT_XRGB8888, pixels, pitch);
     if (surface != NULL) {
         ok = SDL_SavePNG(surface, path);
         SDL_DestroySurface(surface);

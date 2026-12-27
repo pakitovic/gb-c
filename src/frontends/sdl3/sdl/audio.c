@@ -14,6 +14,9 @@
  * queue is simulated: it drains at 48,000 frames a second of SDL's
  * monotonic clock, so the player still runs at the right speed, silent.
  * That clock only paces the loop; the core never sees it (D23).
+ *
+ * On a Four Player Adapter the stream is the first console's, for them
+ * all, and plays the active one (four.c).
  */
 #include "app.h"
 
@@ -59,6 +62,7 @@ void gbs_audio_apply_options(gbs_app *app)
  * (GB_audio_clear_queue(), SDL/main.c). */
 void gbs_audio_clear(gbs_app *app)
 {
+    app = gbs_screen(app);
     if (app->stream != NULL)
         (void)SDL_ClearAudioStream(app->stream);
     app->silent_queued = 0;
@@ -66,7 +70,7 @@ void gbs_audio_clear(gbs_app *app)
 
 size_t gbs_audio_queued(void *user)
 {
-    gbs_app *app = user;
+    gbs_app *app = gbs_screen(user);
     uint64_t now, played;
     int bytes;
 
@@ -88,8 +92,11 @@ size_t gbs_audio_queued(void *user)
 
 void gbs_audio_push(void *user, const int16_t *samples, size_t frames)
 {
-    gbs_app *app = user;
+    gbs_app *app = gbs_screen(user);
 
+    /* On the adapter only the active console is heard (four.c, B4). */
+    if (gbs_active(app) != user)
+        return;
     if (app->stream != NULL)
         (void)SDL_PutAudioStreamData(app->stream, samples,
                                      (int)(frames * BYTES_PER_FRAME));

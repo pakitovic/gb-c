@@ -79,6 +79,7 @@ void gbs_input_toggle_layer(gbs_app *app, uint8_t layer)
 {
     char text[32];
 
+    app = gbs_active(app);
     app->layers ^= layer;
     gbf_loop_set_hidden_layers(app->loop, app->layers);
     (void)snprintf(text, sizeof text, "%s %s", layer_name(layer),
@@ -91,6 +92,7 @@ void gbs_input_toggle_channel(gbs_app *app, unsigned ch)
     char text[32];
     uint8_t bit = (uint8_t)(1u << ch);
 
+    app = gbs_active(app);
     app->muted ^= bit;
     gbf_loop_set_muted(app->loop, app->muted);
     (void)snprintf(text, sizeof text, "Channel %u %s", ch + 1u,
@@ -125,10 +127,12 @@ static void update_held(gbs_app *app)
     }
     if (rewinding != app->rewinding) {
         app->rewinding = rewinding;
-        if (app->pair == NULL)
+        if (app->pair == NULL && app->four == NULL)
             gbf_loop_set_rewinding(app->loop, rewinding);
         else if (rewinding)
-            gbs_message(app, "No rewind with\nthe link cable");
+            gbs_message(app, app->four != NULL
+                                 ? "No rewind with\n4 players"
+                                 : "No rewind with\nthe link cable");
     }
 }
 
@@ -259,6 +263,12 @@ static void act(gbs_app *app, gbs_action a)
         break;
     case GBS_MENU:
         gbs_menu_open(app);
+        break;
+    case GBS_NEXT_PLAYER:
+        gbs_four_next(app);
+        break;
+    case GBS_ENLARGE:
+        gbs_four_enlarge(app);
         break;
     default:
         if (a >= GBS_SAVE_STATE_0 && a <= GBS_SAVE_STATE_9)
@@ -500,14 +510,17 @@ void gbs_input_release(gbs_app *app)
 }
 
 /* The console a device plays now, and at which of its controllers
- * (loop/menu.h, gbf_player_of()). */
+ * (loop/menu.h, gbf_player_of()). On the adapter it may be the number of
+ * an empty port, which is no console's: the device then plays nothing. */
 static unsigned device_seat(const gbs_app *first, unsigned device,
                             unsigned *controller)
 {
     const gbs_app *second = first->peer;
     const gb_sgb_t *sgb = gbf_loop_sgb(first->loop);
     int linked = first->pair != NULL;
-    int join = linked ? GBF_JOIN_CABLE : GBF_JOIN_NONE;
+    int join = first->four != NULL ? GBF_JOIN_ADAPTER
+               : linked            ? GBF_JOIN_CABLE
+                                   : GBF_JOIN_NONE;
     /* The console whose third and fourth players' controllers are: the
      * first unless only the second is a Super Game Boy. */
     unsigned sgb_console =
