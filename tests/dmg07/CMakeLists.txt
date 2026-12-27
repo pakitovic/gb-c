@@ -20,6 +20,12 @@ gb_add_test(test_dmg07_core test_dmg07_core.c)
 target_link_libraries(test_dmg07_core PRIVATE gb::dmg07)
 set_tests_properties(test_dmg07_core PROPERTIES LABELS "phase17;dmg07")
 
+# Whole programs on one to four real consoles (bench.h; phase-17.md, "Step 3
+# as built"): the synthetic ROM, whose header gbsc writes.
+gb_add_test(test_dmg07_session test_dmg07_session.c adapter_rom.c bench.c)
+target_link_libraries(test_dmg07_session PRIVATE gb::dmg07 gbsc)
+set_tests_properties(test_dmg07_session PROPERTIES LABELS "phase17;dmg07")
+
 # Replays a capture of a real adapter; tests/roms/dmg07.cmake has the four.
 add_executable(dmg07-replay replay.c)
 target_link_libraries(dmg07-replay PRIVATE gb::dmg07 dmg07_fake_core
