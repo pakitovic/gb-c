@@ -232,6 +232,10 @@ enum {
     GBF_CONTROL_PAD1 /* to GBF_CONTROL_PAD1 + 3 */
 };
 
+/* What joins the consoles: nothing, one console alone; the link cable, two;
+ * the Four Player Adapter, up to four. */
+enum { GBF_JOIN_NONE, GBF_JOIN_CABLE, GBF_JOIN_ADAPTER };
+
 /* The player, 0 to 3, device plays. A device a player's control names
  * plays that player, the first of them, whatever the rest. Any other
  * plays by "Auto":
@@ -240,23 +244,29 @@ enum {
  *     sgb_players controllers (gb_sgb_players(): 1, 2 or 4; 1 on any
  *     other model), so every gamepad plays a one-player game
  *     (docs/research/phase-13.md, D23);
- *   - with the cable, linked, the console whose window has the focus,
+ *   - with the cable, the console whose window has the focus,
  *     0 or 1, but the second gamepad always console 2, also when an
  *     SGB2's game reads several controllers (the maintainer's decision,
- *     2026-12-15).
+ *     2026-12-15);
+ *   - with the adapter, a gamepad the player of its number, whichever
+ *     console is active, and the keyboard the active one, focus, 0 to 3
+ *     (the maintainer's decision, 2026-12-27; docs/research/phase-17.md,
+ *     B3). A player whose port is empty plays nothing, which the host
+ *     sees to.
  * Devices that play the same player have their buttons combined (the
  * maintainer's decision, 2026-12-15). */
 unsigned gbf_player_of(const uint8_t control[GBF_PLAYERS], unsigned device,
-                       int linked, unsigned focus, unsigned sgb_players);
+                       int join, unsigned focus, unsigned sgb_players);
 
 /* Where a player sits. With no cable, at the first console's controller
  * of its number. With the cable, players 1 and 2 at the first
  * controller of consoles 0 and 1, and players 3 and 4 at the second and
  * third controllers of sgb_console, the console that is an SGB2 (the
  * first when both are, so the second's are then out of reach): the
- * only way to them while linked. */
-unsigned gbf_player_console(unsigned player, int linked, unsigned sgb_console);
-unsigned gbf_player_controller(unsigned player, int linked);
+ * only way to them while linked. With the adapter, at the first
+ * controller of the console on the port of its number. */
+unsigned gbf_player_console(unsigned player, int join, unsigned sgb_console);
+unsigned gbf_player_controller(unsigned player, int join);
 
 #ifdef __cplusplus
 }
