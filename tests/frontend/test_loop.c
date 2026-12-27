@@ -18,6 +18,7 @@
 #include "core.h"
 #include "gbt.h"
 #include "loop/hub.h"
+#include "loop/hub_file.h"
 #include "loop/loop.h"
 #include "loop/model.h"
 #include "loop/pair.h"
@@ -2745,6 +2746,125 @@ static void test_a_hub_reaches_every_port_and_no_other(gbt_ctx *t)
     hub_fixture_free(&h);
 }
 
+/* The session's file now, in memory of its own, or NULL. */
+static uint8_t *hub_file(const gbf_hub *hub, const uint8_t *rom, size_t *size)
+{
+    uint8_t *file;
+
+    *size = gbf_hub_file_size(hub);
+    file = malloc(*size);
+    if (file != NULL && gbf_hub_file_save(hub, rom, file, *size) != 0) {
+        free(file);
+        return NULL;
+    }
+    return file;
+}
+
+/* Whether the session is, byte for byte, the one file holds. */
+static int hub_is(const gbf_hub *hub, const uint8_t *rom, const uint8_t *file,
+                  size_t size)
+{
+    size_t now_size;
+    uint8_t *now = hub_file(hub, rom, &now_size);
+    int same = now != NULL && now_size == size && memcmp(now, file, size) == 0;
+
+    free(now);
+    return same;
+}
+
+static void hub_run(gbf_hub *hub, unsigned turns)
+{
+    int ended;
+
+    while (turns-- > 0u)
+        (void)gbf_hub_step(hub, &ended);
+}
+
+/* A slot is the whole session (docs/research/phase-17.md, B7): loaded, every
+ * console and the adapter are where they were. An SGB2's host goes with it. */
+static void test_a_slot_takes_a_whole_session_back(gbt_ctx *t)
+{
+    static const uint8_t rom[GB_PERSIST_SHA256_SIZE] = {1, 2, 3};
+    pair_fixture p;
+    gbf_hub hub;
+    size_t size = 0;
+    uint8_t *file = NULL, *back = NULL;
+
+    if (GBT_CHECK(t, hub_new(&hub, &p))) {
+        hub_run(&hub, 30000);
+        file = hub_file(&hub, rom, &size);
+        back = malloc(size);
+    }
+    if (GBT_CHECK(t, file != NULL && back != NULL)) {
+        hub_run(&hub, 30000);
+        GBT_CHECK(t, !hub_is(&hub, rom, file, size));
+        GBT_CHECK(t,
+                  gbf_hub_file_check(&hub, rom, file, size) == GBF_HUB_FILE_OK);
+        GBT_CHECK(t, !hub_is(&hub, rom, file, size));
+        GBT_CHECK(t, gbf_hub_file_load(&hub, rom, file, size, back, size)
+                         == GBF_HUB_FILE_OK);
+        GBT_CHECK(t, hub_is(&hub, rom, file, size));
+        GBT_CHECK(t, gbf_hub_file_save(&hub, rom, back, size - 1u) == -1);
+    }
+    free(file);
+    free(back);
+    pair_fixture_free(&p);
+}
+
+/* A slot that is not this session's is refused and says why, and one that
+ * fails when a console has loaded leaves them all where they were (B7). */
+static void test_a_refused_slot_leaves_the_session(gbt_ctx *t)
+{
+    static const uint8_t rom[GB_PERSIST_SHA256_SIZE] = {1}, other[32] = {2};
+    /* Where the state of the second console's core starts. */
+    const size_t header = GB_PERSIST_SESSION_HEADER_SIZE(GB_DMG07_PORTS);
+    hub_fixture h;
+    size_t size = 0, now_size = 0, second;
+    uint8_t *file = NULL, *now = NULL, *back = NULL;
+
+    if (GBT_CHECK(t, hub_fixture_new(&h))) {
+        hub_run(&h.hub, 30000);
+        file = hub_file(&h.hub, rom, &size);
+        hub_run(&h.hub, 30000);
+        now = hub_file(&h.hub, rom, &now_size);
+        back = malloc(2u * size);
+    }
+    if (GBT_CHECK(t, file != NULL && now != NULL && back != NULL)) {
+        GBT_CHECK(t, gbf_hub_file_load(&h.hub, other, file, size, back, size)
+                         == GBF_HUB_FILE_WRONG_ROM);
+        GBT_CHECK(t, gbf_hub_file_check(&h.hub, rom, file, size - 1u)
+                         == GBF_HUB_FILE_DAMAGED);
+        /* With no room to keep the session, nothing is loaded. */
+        GBT_CHECK(t, gbf_hub_file_load(&h.hub, rom, file, size, back, 0)
+                         == GBF_HUB_FILE_DAMAGED);
+        GBT_CHECK(t, hub_is(&h.hub, rom, now, now_size));
+
+        second = header + GB_DMG07_STATE_SIZE
+                 + 2u * GB_PERSIST_STATE_HEADER_SIZE
+                 + gb_state_size(gbf_loop_core(h.loop[0]));
+        file[second] ^= 0xFFu;
+        GBT_CHECK(t, gbf_hub_file_check(&h.hub, rom, file, size)
+                         == GBF_HUB_FILE_OK);
+        GBT_CHECK(t, gbf_hub_file_load(&h.hub, rom, file, size, back, size)
+                         == GBF_HUB_FILE_DAMAGED);
+        GBT_CHECK(t, hub_is(&h.hub, rom, now, now_size));
+        file[second] ^= 0xFFu;
+
+        /* One console more than it was saved with, then one fewer. */
+        GBT_CHECK(t, gbf_hub_plug(&h.hub, 2, h.f[2]->loop) == 0);
+        GBT_CHECK(t, gbf_hub_file_check(&h.hub, rom, file, size)
+                         == GBF_HUB_FILE_WRONG_PORTS);
+        GBT_CHECK(t, gbf_hub_plug(&h.hub, 2, NULL) == 0);
+        GBT_CHECK(t, gbf_hub_plug(&h.hub, 1, NULL) == 0);
+        GBT_CHECK(t, gbf_hub_file_check(&h.hub, rom, file, size)
+                         == GBF_HUB_FILE_WRONG_PORTS);
+    }
+    free(file);
+    free(now);
+    free(back);
+    hub_fixture_free(&h);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -2851,6 +2971,10 @@ int main(void)
          test_a_hub_starts_as_its_first_console},
         {"a hub reaches every port and no other",
          test_a_hub_reaches_every_port_and_no_other},
+        {"a slot takes a whole session back",
+         test_a_slot_takes_a_whole_session_back},
+        {"a refused slot leaves the session",
+         test_a_refused_slot_leaves_the_session},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }
