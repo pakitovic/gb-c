@@ -507,16 +507,17 @@ static unsigned device_seat(const gbs_app *first, unsigned device,
     const gbs_app *second = first->peer;
     const gb_sgb_t *sgb = gbf_loop_sgb(first->loop);
     int linked = first->pair != NULL;
+    int join = linked ? GBF_JOIN_CABLE : GBF_JOIN_NONE;
     /* The console whose third and fourth players' controllers are: the
      * first unless only the second is a Super Game Boy. */
     unsigned sgb_console =
         sgb == NULL && linked && gbf_loop_sgb(second->loop) != NULL;
     unsigned players = sgb != NULL ? gb_sgb_players(sgb) : 1u;
-    unsigned player = gbf_player_of(first->options.player, device, linked,
+    unsigned player = gbf_player_of(first->options.player, device, join,
                                     (unsigned)first->focus, players);
 
-    *controller = gbf_player_controller(player, linked);
-    return gbf_player_console(player, linked, sgb_console);
+    *controller = gbf_player_controller(player, join);
+    return gbf_player_console(player, join, sgb_console);
 }
 
 _Static_assert(GBF_DEVICES == GBS_MAX_PADS + 1u,

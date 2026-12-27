@@ -885,6 +885,35 @@ static void test_auto_linked_follows_the_focus(gbt_ctx *t)
     }
 }
 
+/* Auto with the Four Player Adapter: gamepad N plays player N whichever
+ * console is active, the keyboard the active one, and a named device its
+ * player (the maintainer's decision, 2026-12-27; docs/research/
+ * phase-17.md, B3). Each player has a console, at its first controller. */
+static void test_auto_on_the_adapter_is_a_gamepad_each(gbt_ctx *t)
+{
+    static const uint8_t named[GBF_PLAYERS] = {
+        GBF_CONTROL_AUTO, GBF_CONTROL_PAD1 + 3, GBF_CONTROL_KEYBOARD,
+        GBF_CONTROL_AUTO};
+    unsigned active, pad;
+
+    for (active = 0; active < 4u; active++) {
+        GBT_CHECK(t, gbf_player_of(all_auto, 0, GBF_JOIN_ADAPTER, active, 1)
+                         == active);
+        for (pad = 0; pad < 4u; pad++)
+            GBT_CHECK(t, gbf_player_of(all_auto, pad + 1u, GBF_JOIN_ADAPTER,
+                                       active, 4)
+                             == pad);
+        GBT_CHECK(t,
+                  gbf_player_of(named, 0, GBF_JOIN_ADAPTER, active, 1) == 2u);
+        GBT_CHECK(t,
+                  gbf_player_of(named, 4, GBF_JOIN_ADAPTER, active, 1) == 1u);
+        GBT_CHECK(t,
+                  gbf_player_of(named, 2, GBF_JOIN_ADAPTER, active, 1) == 1u);
+        GBT_CHECK(t, gbf_player_console(active, GBF_JOIN_ADAPTER, 1) == active);
+        GBT_CHECK(t, gbf_player_controller(active, GBF_JOIN_ADAPTER) == 0u);
+    }
+}
+
 /* A device named for a player plays it whatever the focus and the
  * game, and no longer plays by Auto; the others still do. Named for two
  * players, it plays the first. */
@@ -955,6 +984,8 @@ int main(void)
         {"auto alone is the SGB's rule (phase 13, D23)",
          test_auto_alone_is_the_sgb_rule},
         {"auto linked follows the focus", test_auto_linked_follows_the_focus},
+        {"Auto on the adapter is a gamepad each",
+         test_auto_on_the_adapter_is_a_gamepad_each},
         {"a named device plays its player",
          test_a_named_device_plays_its_player},
         {"player seats", test_player_seats},

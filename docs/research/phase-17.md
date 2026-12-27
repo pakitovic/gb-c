@@ -1637,6 +1637,36 @@ not write it.
 - **6d.** The maintainer's checklist, on his machine: the gate's criterion
   for the player.
 
+### Step 6b as built
+
+What needs no SDL. The player calls none of it yet but the renamed saves.
+
+- **The session** (`loop/hub.c`, "Four Player Adapter session" row, 272 of
+  400 lines). `gbf_hub_pace()` runs the consoles while the active one's queue
+  is below its target. `gbf_hub_set_paused()` and
+  `gbf_hub_set_fast_forward()` set them all, and a console that comes late
+  takes the player's pause and the speed from the session. The menu's and the
+  dialog's pause stay on the loop that opened them, as in a pair, and hold
+  every console from there. `gbf_hub_plug()` fills or empties a port of a
+  running session. `gbf_hub_restart()` follows a reset of every console and
+  is the same call as the start, so the adapter's state after it is, byte for
+  byte, that of one just switched on. `gbf_hub_end()` empties every port, and
+  each console rewinds again.
+- **The players** (`loop/menu.c`). `gbf_player_of()` and the two calls on
+  seats take what joins the consoles, nothing, the cable or the adapter, in
+  place of a yes or no.
+- **The names** (`src/persist/file.c`, 299 of 300 lines).
+  `gb_persist_player_sav_path()` takes the player's number and replaces
+  `gb_persist_second_sav_path()`, and `gb_persist_session_state_path()` names
+  the session's slots. `gbf_battery_open_player()` replaces
+  `gbf_battery_open_second()`.
+- **The grid** (`loop/grid.c`): the size, a port's cell and picture, the
+  console under a click, the next one, and the scale that fits.
+
+Left for 6c, since it needs the consoles the SDL layer holds: that a gamepad
+of an empty port plays nothing, and the state kept to go back to when a slot
+fails half way (B7).
+
 ## Decision log
 
 | Date | Decision |

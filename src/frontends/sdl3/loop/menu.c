@@ -540,7 +540,7 @@ int gbf_pad_trigger(unsigned char *pressed, int value)
 }
 
 unsigned gbf_player_of(const uint8_t control[GBF_PLAYERS], unsigned device,
-                       int linked, unsigned focus, unsigned sgb_players)
+                       int join, unsigned focus, unsigned sgb_players)
 {
     unsigned named = device == 0u ? (unsigned)GBF_CONTROL_KEYBOARD
                                   : (unsigned)GBF_CONTROL_PAD1 + device - 1u;
@@ -549,21 +549,27 @@ unsigned gbf_player_of(const uint8_t control[GBF_PLAYERS], unsigned device,
     for (p = 0; p < GBF_PLAYERS; p++)
         if (control[p] == named)
             return p;
-    if (linked)
+    if (join == GBF_JOIN_ADAPTER)
+        return (device == 0u ? focus : device - 1u) % GBF_PLAYERS;
+    if (join == GBF_JOIN_CABLE)
         return device == 2u ? 1u : focus & 1u;
     return device >= 2u && device <= sgb_players ? device - 1u : 0u;
 }
 
-unsigned gbf_player_console(unsigned player, int linked, unsigned sgb_console)
+unsigned gbf_player_console(unsigned player, int join, unsigned sgb_console)
 {
-    if (!linked)
+    if (join == GBF_JOIN_NONE)
         return 0u;
+    if (join == GBF_JOIN_ADAPTER)
+        return player;
     return player < 2u ? player : sgb_console & 1u;
 }
 
-unsigned gbf_player_controller(unsigned player, int linked)
+unsigned gbf_player_controller(unsigned player, int join)
 {
-    if (!linked)
+    if (join == GBF_JOIN_NONE)
         return player;
+    if (join == GBF_JOIN_ADAPTER)
+        return 0u;
     return player < 2u ? 0u : player - 1u;
 }

@@ -2415,6 +2415,336 @@ static void test_a_hub_holds_an_sgb2_and_loads_a_state(gbt_ctx *t)
     pair_fixture_free(&q);
 }
 
+/* Three consoles of the plain ROM: DMG-Bs on the first two ports of an
+ * adapter, and one more, not plugged in, that rewinds. */
+typedef struct hub_fixture {
+    fixture first, second, late;
+    fixture *f[3]; /* the three, in that order */
+    gbf_loop *loop[GB_DMG07_PORTS];
+    gbf_hub hub;
+} hub_fixture;
+
+static int hub_fixture_new(hub_fixture *h)
+{
+    int made[3];
+
+    memset(h, 0, sizeof *h);
+    made[0] = fixture_new(&h->first, 0);
+    made[1] = fixture_new(&h->second, 0);
+    made[2] = fixture_new(&h->late, 1);
+    h->f[0] = &h->first;
+    h->f[1] = &h->second;
+    h->f[2] = &h->late;
+    h->loop[0] = h->f[0]->loop;
+    h->loop[1] = h->f[1]->loop;
+    return made[0] && made[1] && made[2] && gbf_hub_init(&h->hub, h->loop) == 0;
+}
+
+static void hub_fixture_free(hub_fixture *h)
+{
+    fixture_free(&h->first);
+    fixture_free(&h->second);
+    fixture_free(&h->late);
+}
+
+/* The queue of the console heard paces the session, whichever it is, and
+ * the others' stop nothing (docs/research/phase-17.md, B4). All run the
+ * same time. */
+static void test_the_active_console_paces_a_hub(gbt_ctx *t)
+{
+    hub_fixture h;
+    unsigned ended[GB_DMG07_PORTS] = {9, 9, 9, 9}, active;
+
+    if (!GBT_CHECK(t, hub_fixture_new(&h))) {
+        hub_fixture_free(&h);
+        return;
+    }
+    for (active = 0; active < 2u; active++) {
+        host_state *own = &h.f[active]->host, *other = &h.f[1u - active]->host;
+
+        own->queued = GBF_AUDIO_TARGET;
+        other->queued = 0;
+        GBT_CHECK(t, gbf_hub_pace(&h.hub, active, 10, ended) == 0u);
+        GBT_CHECK(t, ended[0] == 0u && ended[1] == 0u);
+        GBT_CHECK(t, ended[2] == 0u && ended[3] == 0u);
+        own->queued = 0;
+        other->queued = GBF_AUDIO_CAP;
+        own->frames = other->frames = 0;
+        GBT_CHECK(t, gbf_hub_pace(&h.hub, active, 5, ended) == 5u);
+        GBT_CHECK(t, ended[active] == 5u && own->frames == 5u);
+        GBT_CHECK(t, ended[1u - active] >= 4u && ended[1u - active] <= 6u);
+        GBT_CHECK(t, other->frames == ended[1u - active]);
+        GBT_CHECK(t, gbf_hub_pace(&h.hub, active, 0, ended) == 0u);
+    }
+    /* Uncapped fast forward runs whatever the queue holds. */
+    h.f[1]->host.queued = GBF_AUDIO_TARGET;
+    gbf_hub_set_fast_forward(&h.hub, GBF_FAST_UNCAPPED);
+    GBT_CHECK(t, h.loop[0]->fast == GBF_FAST_UNCAPPED);
+    GBT_CHECK(t, gbf_hub_pace(&h.hub, 1, 3, ended) == 3u);
+    /* An empty port hears nothing, so it paces nothing. */
+    GBT_CHECK(t, gbf_hub_pace(&h.hub, 2, 3, ended) == 0u);
+    hub_fixture_free(&h);
+}
+
+/* The pause is the session's, from any console (B4). */
+static void test_a_pause_holds_a_hub(gbt_ctx *t)
+{
+    hub_fixture h;
+    unsigned ended[GB_DMG07_PORTS], c;
+
+    if (!GBT_CHECK(t, hub_fixture_new(&h))) {
+        hub_fixture_free(&h);
+        return;
+    }
+    for (c = 0; c < 2u; c++) {
+        gbf_loop_set_paused(h.loop[c], GBF_PAUSE_MENU, 1);
+        GBT_CHECK(t, gbf_hub_pace(&h.hub, 0, 3, ended) == 0u);
+        gbf_loop_set_paused(h.loop[c], GBF_PAUSE_MENU, 0);
+    }
+    GBT_CHECK(t, h.f[0]->host.frames == 0u && h.f[1]->host.frames == 0u);
+    gbf_hub_set_paused(&h.hub, GBF_PAUSE_USER, 1);
+    GBT_CHECK(t, gbf_loop_paused(h.loop[0], GBF_PAUSE_USER));
+    GBT_CHECK(t, gbf_loop_paused(h.loop[1], GBF_PAUSE_USER));
+    gbf_hub_set_paused(&h.hub, GBF_PAUSE_USER, 0);
+    GBT_CHECK(t, gbf_hub_pace(&h.hub, 0, 3, ended) == 3u);
+    hub_fixture_free(&h);
+}
+
+/* A console plugged in late joins the session where it stands (B2, D6):
+ * the adapter runs on, the console has the session's pause and speed and
+ * no rewind. Unplugged, it is out of the session and rewinds again, and
+ * those that stay run on; the hub ended, they are all alone. */
+static void test_a_console_comes_and_goes_in_a_hub(gbt_ctx *t)
+{
+    hub_fixture h;
+    gbf_loop *late;
+    unsigned ended[GB_DMG07_PORTS], i;
+    uint8_t before[GB_DMG07_STATE_SIZE];
+
+    if (!GBT_CHECK(t, hub_fixture_new(&h))) {
+        hub_fixture_free(&h);
+        return;
+    }
+    late = h.f[2]->loop;
+    for (i = 0; i < 3u; i++)
+        (void)gbf_loop_frame(late);
+    GBT_CHECK(t, gbf_hub_pace(&h.hub, 0, 3, ended) == 3u);
+    gbf_hub_set_fast_forward(&h.hub, 4);
+    gbf_hub_set_paused(&h.hub, GBF_PAUSE_MENU, 1);
+    GBT_CHECK(t, gbf_hub_plug(&h.hub, 3, late) == 0);
+    GBT_CHECK(t, late->fast == 4u);
+    GBT_CHECK(t, !gbf_loop_paused(late, GBF_PAUSE_USER));
+    GBT_CHECK(t, gbf_loop_rewind(late, 1) == 0u);
+    GBT_CHECK(t, late->frame_start == gb_clock_count(gbf_loop_core(late)));
+    GBT_CHECK(
+        t, gb_dmg07_save_state(gbf_hub_adapter(&h.hub), before, sizeof before));
+    gbf_hub_set_paused(&h.hub, GBF_PAUSE_MENU, 0);
+    GBT_CHECK(t, gbf_hub_pace(&h.hub, 0, 4, ended) == 4u);
+    GBT_CHECK(t, ended[2] == 0u && ended[3] >= 3u && ended[3] <= 5u);
+    GBT_CHECK(t, !hub_stands(&h.hub, before));
+
+    /* A loop already on a port is not plugged into another. */
+    GBT_CHECK(t, gbf_hub_plug(&h.hub, 2, late) == -1);
+    GBT_CHECK(t, gbf_loop_rewind(late, 1) == 0u);
+
+    GBT_CHECK(t, gbf_hub_plug(&h.hub, 3, NULL) == 0);
+    h.f[2]->host.frames = 0;
+    GBT_CHECK(t, gbf_hub_pace(&h.hub, 0, 4, ended) == 4u);
+    GBT_CHECK(t, ended[3] == 0u && h.f[2]->host.frames == 0u);
+    for (i = 0; i < 3u; i++)
+        (void)gbf_loop_frame(late);
+    GBT_CHECK(t, gbf_loop_rewind(late, 1) == 1u);
+
+    GBT_CHECK(t, gbf_hub_plug(&h.hub, 2, late) == 0);
+    gbf_hub_end(&h.hub);
+    GBT_CHECK(t, gb_dmg07_next(gbf_hub_adapter(&h.hub)) == GB_DMG07_PORTS);
+    for (i = 0; i < 3u; i++)
+        (void)gbf_loop_frame(late);
+    GBT_CHECK(t, gbf_loop_rewind(late, 1) == 1u);
+    hub_fixture_free(&h);
+}
+
+/* A console plugged in does not switch the adapter on again, as port 0's
+ * does: the bit and the byte in progress stay. */
+static void test_a_late_console_finds_the_adapter_running(gbt_ctx *t)
+{
+    hub_fixture h;
+    gb_dmg07_t was;
+    int ended;
+
+    if (!GBT_CHECK(t, hub_fixture_new(&h))) {
+        hub_fixture_free(&h);
+        return;
+    }
+    while (gbf_hub_adapter(&h.hub)->position < 2u
+           || gbf_hub_adapter(&h.hub)->bit != 3u)
+        (void)gbf_hub_step(&h.hub, &ended);
+    was = *gbf_hub_adapter(&h.hub);
+    GBT_CHECK(t, gbf_hub_plug(&h.hub, 2, h.f[2]->loop) == 0);
+    GBT_CHECK(t, gbf_hub_adapter(&h.hub)->position == was.position);
+    GBT_CHECK(t, gbf_hub_adapter(&h.hub)->bit == was.bit);
+    GBT_CHECK(t, gbf_hub_adapter(&h.hub)->left[0] == was.left[0]);
+    hub_fixture_free(&h);
+}
+
+/* A console with no link port is refused on a port of a running session,
+ * which goes on as it was, and the console keeps its rewind (B2, D6). */
+static void test_a_running_hub_refuses_an_sgb(gbt_ctx *t)
+{
+    hub_fixture h;
+    gbf_loop *sgb;
+    uint8_t before[GB_DMG07_STATE_SIZE];
+    unsigned ended[GB_DMG07_PORTS], i;
+
+    if (!GBT_CHECK(t, hub_fixture_new(&h))) {
+        hub_fixture_free(&h);
+        return;
+    }
+    sgb = h.f[2]->loop;
+    GBT_CHECK(t, gbf_loop_set_model(sgb, GB_MODEL_SGB_NTSC) == 0);
+    GBT_CHECK(t, gbf_loop_load(sgb, h.f[2]->rom, ROM_SIZE, NULL, 0) == GB_OK);
+    for (i = 0; i < 3u; i++)
+        (void)gbf_loop_frame(sgb);
+    GBT_CHECK(t, gbf_hub_pace(&h.hub, 0, 2, ended) == 2u);
+    GBT_CHECK(
+        t, gb_dmg07_save_state(gbf_hub_adapter(&h.hub), before, sizeof before));
+    GBT_CHECK(t, gbf_hub_plug(&h.hub, 2, sgb) == -1);
+    GBT_CHECK(t, hub_stands(&h.hub, before));
+    GBT_CHECK(t, gbf_loop_rewind(sgb, 1) == 1u);
+    GBT_CHECK(t, gbf_hub_pace(&h.hub, 0, 2, ended) == 2u && ended[2] == 0u);
+    hub_fixture_free(&h);
+}
+
+/* A reset is the whole session's (the maintainer's decision, 2026-12-27;
+ * B5): with every console reset, the adapter starts with them, as switched
+ * on, and so does an SGB2's hold, in the middle of a held frame. A model
+ * with no port cannot stay (D6): the host ends the hub. */
+static void test_a_hub_restarts_whole(gbt_ctx *t)
+{
+    pair_fixture p;
+    gbf_hub hub;
+    uint8_t fresh[GB_DMG07_STATE_SIZE];
+    int ended;
+
+    if (!GBT_CHECK(t, hub_new(&hub, &p))) {
+        pair_fixture_free(&p);
+        return;
+    }
+    GBT_CHECK(t,
+              gb_dmg07_save_state(gbf_hub_adapter(&hub), fresh, sizeof fresh));
+    while (p.f[0]->host.frames < 20u
+           || gbf_hub_adapter(&hub)->held[1] < GB_CLOCKS_PER_FRAME / 2u)
+        (void)gbf_hub_step(&hub, &ended);
+    gbf_hub_set_paused(&hub, GBF_PAUSE_USER, 1);
+    gbf_loop_reset(hub.loop[1]);
+    gbf_loop_reset(hub.loop[3]);
+    GBT_CHECK(t, !hub_stands(&hub, fresh));
+    GBT_CHECK(t, gbf_hub_restart(&hub) == 0);
+    GBT_CHECK(t, hub_stands(&hub, fresh));
+    GBT_CHECK(t, !gbf_loop_paused(hub.loop[1], GBF_PAUSE_USER));
+    GBT_CHECK(t, !gbf_loop_paused(hub.loop[3], GBF_PAUSE_USER));
+    GBT_CHECK(t, hub.loop[3]->frame_start
+                     == gb_clock_count(gbf_loop_core(hub.loop[3])));
+    GBT_CHECK(t, hub_run_the_hold(&hub) == 106u);
+
+    GBT_CHECK(t, gbf_loop_set_model(hub.loop[3], GB_MODEL_SGB_PAL) == 0);
+    GBT_CHECK(t, gbf_loop_load(hub.loop[3], p.f[1]->rom, ROM_SIZE, NULL, 0)
+                     == GB_OK);
+    GBT_CHECK(t, gbf_hub_restart(&hub) == -1);
+    gbf_hub_end(&hub);
+    GBT_CHECK(t, gbf_loop_frame(p.f[1]->loop) > 0u);
+    pair_fixture_free(&p);
+}
+
+/* The player holds the menu's pause on the loop whose menu is open, and
+ * lifts it there: a console plugged in from the menu does not keep a copy,
+ * and a restart leaves it where it is. The player's own pause is the
+ * session's, and a console that joins takes it. */
+static void test_a_menu_pause_stays_with_its_loop(gbt_ctx *t)
+{
+    hub_fixture h;
+    unsigned ended[GB_DMG07_PORTS], c;
+
+    if (!GBT_CHECK(t, hub_fixture_new(&h))) {
+        hub_fixture_free(&h);
+        return;
+    }
+    gbf_loop_set_paused(h.loop[0], GBF_PAUSE_MENU, 1);
+    GBT_CHECK(t, gbf_hub_plug(&h.hub, 2, h.f[2]->loop) == 0);
+    GBT_CHECK(t, gbf_hub_pace(&h.hub, 0, 2, ended) == 0u);
+    gbf_loop_set_paused(h.loop[0], GBF_PAUSE_MENU, 0);
+    GBT_CHECK(t, gbf_hub_pace(&h.hub, 0, 2, ended) == 2u);
+
+    gbf_loop_set_paused(h.loop[1], GBF_PAUSE_MENU, 1);
+    for (c = 0; c < 3u; c++)
+        gbf_loop_reset(h.f[c]->loop);
+    GBT_CHECK(t, gbf_hub_restart(&h.hub) == 0);
+    GBT_CHECK(t, gbf_hub_pace(&h.hub, 0, 2, ended) == 0u);
+    gbf_loop_set_paused(h.loop[1], GBF_PAUSE_MENU, 0);
+    GBT_CHECK(t, gbf_hub_pace(&h.hub, 0, 2, ended) == 2u);
+
+    GBT_CHECK(t, gbf_hub_plug(&h.hub, 2, NULL) == 0);
+    gbf_hub_set_paused(&h.hub, GBF_PAUSE_USER, 1);
+    GBT_CHECK(t, gbf_hub_plug(&h.hub, 2, h.f[2]->loop) == 0);
+    GBT_CHECK(t, gbf_loop_paused(h.f[2]->loop, GBF_PAUSE_USER));
+    hub_fixture_free(&h);
+}
+
+/* The first console's pause and speed are the session's from the start,
+ * whatever the others had. */
+static void test_a_hub_starts_as_its_first_console(gbt_ctx *t)
+{
+    hub_fixture h;
+
+    if (!GBT_CHECK(t, hub_fixture_new(&h))) {
+        hub_fixture_free(&h);
+        return;
+    }
+    gbf_hub_end(&h.hub);
+    gbf_loop_set_fast_forward(h.loop[0], 2);
+    gbf_loop_set_paused(h.loop[1], GBF_PAUSE_USER, 1);
+    GBT_CHECK(t, gbf_hub_init(&h.hub, h.loop) == 0);
+    GBT_CHECK(t, h.loop[0]->fast == 2u && h.loop[1]->fast == 2u);
+    GBT_CHECK(t, !gbf_loop_paused(h.loop[0], GBF_PAUSE_USER));
+    GBT_CHECK(t, !gbf_loop_paused(h.loop[1], GBF_PAUSE_USER));
+    hub_fixture_free(&h);
+}
+
+/* What a hub does reaches its last port too, and a console that left is no
+ * part of it. A port past the last is nobody's. */
+static void test_a_hub_reaches_every_port_and_no_other(gbt_ctx *t)
+{
+    hub_fixture h;
+    gbf_loop *late;
+    unsigned ended[GB_DMG07_PORTS];
+
+    if (!GBT_CHECK(t, hub_fixture_new(&h))) {
+        hub_fixture_free(&h);
+        return;
+    }
+    late = h.f[2]->loop;
+    GBT_CHECK(t, gbf_hub_plug(&h.hub, 3, late) == 0);
+    gbf_hub_set_fast_forward(&h.hub, 4);
+    gbf_hub_set_paused(&h.hub, GBF_PAUSE_USER, 1);
+    GBT_CHECK(t, late->fast == 4u && gbf_loop_paused(late, GBF_PAUSE_USER));
+    gbf_hub_set_paused(&h.hub, GBF_PAUSE_USER, 0);
+    /* Plugged again where it is, it still does not rewind. */
+    GBT_CHECK(t, gbf_hub_plug(&h.hub, 3, late) == 0);
+    GBT_CHECK(t, !late->rewind_enabled);
+
+    GBT_CHECK(t, gbf_hub_plug(&h.hub, 1, NULL) == 0);
+    gbf_loop_set_paused(h.loop[1], GBF_PAUSE_USER, 1);
+    GBT_CHECK(t, gbf_hub_pace(&h.hub, 0, 2, ended) == 2u);
+    GBT_CHECK(t, gbf_hub_pace(&h.hub, 1, 2, ended) == 0u);
+
+    GBT_CHECK(t, gbf_hub_pace(&h.hub, GB_DMG07_PORTS, 2, ended) == 0u);
+    GBT_CHECK(t, gbf_hub_plug(&h.hub, GB_DMG07_PORTS, h.loop[1]) == -1);
+
+    gbf_hub_end(&h.hub);
+    GBT_CHECK(t, late->rewind_enabled);
+    hub_fixture_free(&h);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -2507,6 +2837,20 @@ int main(void)
         {"a hub refuses an SGB", test_a_hub_refuses_an_sgb},
         {"a hub holds an SGB2 and loads a state",
          test_a_hub_holds_an_sgb2_and_loads_a_state},
+        {"the active console paces a hub", test_the_active_console_paces_a_hub},
+        {"a pause holds a hub", test_a_pause_holds_a_hub},
+        {"a console comes and goes in a hub",
+         test_a_console_comes_and_goes_in_a_hub},
+        {"a late console finds the adapter running",
+         test_a_late_console_finds_the_adapter_running},
+        {"a running hub refuses an SGB", test_a_running_hub_refuses_an_sgb},
+        {"a hub restarts whole", test_a_hub_restarts_whole},
+        {"a menu pause stays with its loop",
+         test_a_menu_pause_stays_with_its_loop},
+        {"a hub starts as its first console",
+         test_a_hub_starts_as_its_first_console},
+        {"a hub reaches every port and no other",
+         test_a_hub_reaches_every_port_and_no_other},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

@@ -213,6 +213,8 @@ limit = 7500
 files = ["src/frontends/sdl3/*.c", "src/frontends/sdl3/*.h"]
 exclude = [
   "src/frontends/sdl3/headless.c",
+  "src/frontends/sdl3/loop/hub.c",
+  "src/frontends/sdl3/loop/hub.h",
   "src/frontends/sdl3/loop/pair.c",
   "src/frontends/sdl3/loop/pair.h",
 ]
@@ -235,3 +237,13 @@ files = [
 ]
 strict = false
 source = "docs/research/phase-14.md, the addendum of D12"
+
+[[row]]
+name = "Four Player Adapter session"
+limit = 400
+files = [
+  "src/frontends/sdl3/loop/hub.c",
+  "src/frontends/sdl3/loop/hub.h",
+]
+strict = false
+source = "docs/research/phase-17.md, B8"

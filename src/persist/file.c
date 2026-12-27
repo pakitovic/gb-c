@@ -140,16 +140,15 @@ static int is_separator(char c)
     return c == '/' || c == '\\';
 }
 
-/* The ROM's file name with its extension replaced by ext (with its dot
- * and a null, ext_size bytes), inside dir or beside the ROM. */
+/* The ROM's file name with its extension replaced by ext, which
+ * has its dot, inside dir or beside the ROM. */
 static gb_persist_status save_path(const char *rom_path, const char *dir,
-                                   const char *ext, size_t ext_size, char *out,
-                                   size_t out_size)
+                                   const char *ext, char *out, size_t out_size)
 {
     const char *base = rom_path;
     const char *dot = NULL;
     const char *p;
-    size_t prefix, stem, sep = 0;
+    size_t prefix, stem, sep = 0, ext_size = strlen(ext) + 1u;
 
     if (rom_path == NULL || out == NULL)
         return GB_PERSIST_INVALID_ARGUMENT;
@@ -184,38 +183,53 @@ static gb_persist_status save_path(const char *rom_path, const char *dir,
 gb_persist_status gb_persist_sav_path(const char *rom_path, const char *dir,
                                       char *out, size_t out_size)
 {
-    return save_path(rom_path, dir, ".sav", sizeof ".sav", out, out_size);
+    return save_path(rom_path, dir, ".sav", out, out_size);
+}
+
+gb_persist_status gb_persist_player_sav_path(const char *rom_path,
+                                             const char *dir, unsigned player,
+                                             char *out, size_t out_size)
+{
+    char ext[] = ".sav";
+
+    if (player < 1u || player > 4u)
+        return GB_PERSIST_INVALID_ARGUMENT;
+    ext[3] = (char)(player == 1u ? 'v' : '0' + player);
+    return save_path(rom_path, dir, ext, out, out_size);
+}
+
+/* A slot's name ends in before, at most ".sa2", and ".s0" to ".s9". */
+static gb_persist_status slot_path(const char *rom_path, const char *dir,
+                                   const char *before, unsigned slot, char *out,
+                                   size_t out_size)
+{
+    char ext[sizeof ".sa2.s0"];
+
+    if (slot > 9u)
+        return GB_PERSIST_INVALID_ARGUMENT;
+    (void)snprintf(ext, sizeof ext, "%s.s%u", before, slot);
+    return save_path(rom_path, dir, ext, out, out_size);
 }
 
 gb_persist_status gb_persist_state_path(const char *rom_path, const char *dir,
                                         unsigned slot, char *out,
                                         size_t out_size)
 {
-    char ext[] = ".s0";
-
-    if (slot > 9u)
-        return GB_PERSIST_INVALID_ARGUMENT;
-    ext[2] = (char)('0' + slot);
-    return save_path(rom_path, dir, ext, sizeof ext, out, out_size);
-}
-
-gb_persist_status gb_persist_second_sav_path(const char *rom_path,
-                                             const char *dir, char *out,
-                                             size_t out_size)
-{
-    return save_path(rom_path, dir, ".sa2", sizeof ".sa2", out, out_size);
+    return slot_path(rom_path, dir, "", slot, out, out_size);
 }
 
 gb_persist_status gb_persist_second_state_path(const char *rom_path,
                                                const char *dir, unsigned slot,
                                                char *out, size_t out_size)
 {
-    char ext[] = ".sa2.s0";
+    return slot_path(rom_path, dir, ".sa2", slot, out, out_size);
+}
 
-    if (slot > 9u)
-        return GB_PERSIST_INVALID_ARGUMENT;
-    ext[6] = (char)('0' + slot);
-    return save_path(rom_path, dir, ext, sizeof ext, out, out_size);
+gb_persist_status gb_persist_session_state_path(const char *rom_path,
+                                                const char *dir, unsigned slot,
+                                                char *out, size_t out_size)
+{
+    return slot_path(rom_path, dir, ".4p", slot, out, out_size);
 }
 
 gb_persist_status gb_persist_read_file(const char *path, uint8_t *buffer,

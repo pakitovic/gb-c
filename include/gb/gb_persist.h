@@ -197,18 +197,27 @@ gb_persist_status gb_persist_state_path(const char *rom_path, const char *dir,
                                         unsigned slot, char *out,
                                         size_t out_size);
 
-/* The same two names for the console that opens a ROM file another
- * console is already running, so the two never write one file: ".sa2"
- * in place of ".sav", as mGBA names the save of the player that claims
- * a file second (src/platform/qt/CoreController.cpp,
- * updatePlayerSave(), ".sa%1"), and ".sa2.s0" to ".sa2.s9" for its
- * slots (docs/research/phase-14.md, the addendum of D12, A8). */
-gb_persist_status gb_persist_second_sav_path(const char *rom_path,
-                                             const char *dir, char *out,
-                                             size_t out_size);
+/* The save name of each player, 1 to 4, when several consoles run one ROM
+ * file, so no two write the same: the first's is ".sav", and the others'
+ * ".sa2" to ".sa4", as mGBA names the save of the player that claims a file
+ * after another (src/platform/qt/CoreController.cpp, updatePlayerSave(),
+ * ".sa%1"; docs/research/phase-14.md, the addendum of D12, A8;
+ * phase-17.md, B6). INVALID_ARGUMENT for another player, else as
+ * gb_persist_sav_path(). */
+gb_persist_status gb_persist_player_sav_path(const char *rom_path,
+                                             const char *dir, unsigned player,
+                                             char *out, size_t out_size);
+
+/* The slots, as gb_persist_state_path(), of the second of two linked
+ * consoles on one ROM file, ".sa2.s0" to ".sa2.s9" (A8), and of a session
+ * on the Four Player Adapter, one file for all its consoles, ".4p.s0" to
+ * ".4p.s9" (phase-17.md, B7). */
 gb_persist_status gb_persist_second_state_path(const char *rom_path,
                                                const char *dir, unsigned slot,
                                                char *out, size_t out_size);
+gb_persist_status gb_persist_session_state_path(const char *rom_path,
+                                                const char *dir, unsigned slot,
+                                                char *out, size_t out_size);
 
 /* Reads the whole file at path into buffer and its length into *size.
  * NOT_FOUND when there is no such file; TOO_LARGE when it is longer than

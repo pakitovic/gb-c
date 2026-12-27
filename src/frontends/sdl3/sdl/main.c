@@ -104,10 +104,10 @@ static int start_rom(gbs_app *app, unsigned index, size_t size,
     app->border_tried = app->has_border = 0;
     /* The .sav is shared between models (D23); the console that opened
      * the file the other runs keeps the .sa2 (A8). */
-    s = (app->second_files ? gbf_battery_open_second : gbf_battery_open)(
+    s = gbf_battery_open_player(
         app->battery, gbf_loop_core(app->loop), path,
         app->options.saves_dir[0] != '\0' ? app->options.saves_dir : NULL,
-        gbs_unix_time());
+        app->second_files ? 2u : 1u, gbs_unix_time());
     if (s != GB_PERSIST_OK)
         gbs_error(app, "Cannot read the\n.sav: kept as is");
     return 0;
