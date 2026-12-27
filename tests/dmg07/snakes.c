@@ -11,15 +11,16 @@
  * one, unless it is a bit the game does not read, as the low half of its
  * heartbeat.
  *
- *   dmg07-snakes ROM MODEL... [--leaves PORT TICK] [--show]
+ *   dmg07-snakes ROM MODEL... [--leaves PORT TICK] [--every N] [--show]
  *
  * One MODEL per console, from port 1 on. The consoles are switched on
  * apart; one of them presses START, and each one has a player (steer()). At
  * each tick the bytes of the game's state are compared between the consoles, up
  * to the end of the game; then one presses A, which sends them all back to the
  * ping, and they must connect again. With --leaves the plug of PORT is pulled
- * at that tick, and the others play on. --show prints the board after each
- * move.
+ * at that tick, and the others play on. With --every the session is cut by a
+ * save state every N instructions (bench_cut()), and the game must still be
+ * the same. --show prints the board after each move.
  *
  * The last line is the game's result: how long each snake was, who won,
  * the ticks it took and the SHA-256 of every tick's state, which
@@ -90,6 +91,8 @@ typedef struct game {
     uint64_t release[PORTS];
     unsigned known; /* ticks in state */
     int show;
+    unsigned long every, since; /* --every, and since the last cut */
+    uint8_t pattern;            /* of the next cut */
 } game;
 
 static uint8_t states[MAX_TICKS][STATE_SIZE];
@@ -143,6 +146,11 @@ static unsigned step(game *g)
         && gb_clock_count(g->b.gb[port]) >= g->release[port]) {
         gb_set_joypad(g->b.gb[port], 0u);
         g->release[port] = 0u;
+    }
+    if (g->every != 0u && ++g->since == g->every) {
+        g->since = 0u;
+        bench_cut(&g->b, g->pattern);
+        g->pattern = (uint8_t)(g->pattern + 85u);
     }
     return port;
 }
@@ -399,7 +407,8 @@ static int run(game *g, unsigned leaver, unsigned leaves_at)
 
 static int usage(void)
 {
-    fputs("usage: dmg07-snakes ROM MODEL... [--leaves PORT TICK] [--show]\n",
+    fputs("usage: dmg07-snakes ROM MODEL... [--leaves PORT TICK] [--every N] "
+          "[--show]\n",
           stderr);
     return 2;
 }
@@ -433,6 +442,8 @@ int main(int argc, char **argv)
         } else if (strcmp(argv[i], "--leaves") == 0 && i + 2 < argc) {
             leaver = (unsigned)strtoul(argv[++i], NULL, 10);
             leaves_at = (unsigned)strtoul(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--every") == 0 && i + 1 < argc) {
+            g.every = strtoul(argv[++i], NULL, 10);
         } else if (model != RT_MODEL_NONE && g.consoles < PORTS) {
             bench_plug(&g.b, g.consoles, (gb_model)rt_model_core(model), rom,
                        size, 300007u * g.consoles);

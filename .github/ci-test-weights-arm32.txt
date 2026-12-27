@@ -15,7 +15,8 @@
 # registers tests of minutes. The state-*@agb-a tests of phase 16's closing
 # are estimates, their copies on the CGB-E; so are the 13 gbc-hw-lcd-mode2
 # and -mode3 timing ones, by the frames they run. Sorted by weight.
-# So are phase 17's test_dmg07_session and dmg07-snakes-*: twice the
+# So are phase 17's test_dmg07_session, dmg07-snakes-* and dmg07-state-*:
+# twice the
 # estimates of the other list.
 headless-blargg-cgb-sound@cgb-e 1204
 headless-blargg-dmg-sound 1158
@@ -28,7 +29,9 @@ dmg07-snakes-four-models 610
 state-blargg-cgb-sound@cgb-e 597
 state-blargg-cgb-sound@agb-a 597
 state-blargg-dmg-sound-headless 583
+dmg07-snakes-four-cut 580
 dmg07-snakes-four 560
+dmg07-state-sgb2 550
 headless-tellinglys 527
 headless-dmg-acid2@sgb 500
 headless-dmg-acid2@sgb2 497
@@ -67,6 +70,7 @@ state-dmg-acid2@sgb 307
 state-sgb-ext-test@sgb 293
 state-blargg-halt-bug@sgb-pal 292
 rtc3test-sub-second-writes@cgb-e 284
+dmg07-state-four-models 280
 state-blargg-halt-bug@sgb 277
 docboy-stop-immediate-exit 275
 docboy-stop-immediate-exit-joypad-interrupt 272
@@ -82,6 +86,7 @@ link-session-halt@dmg-b+sgb2 242
 headless-dmg-acid2@dmg-0 240
 state-mbc3-tester 239
 state-blargg-halt-bug@sgb2 231
+dmg07-state-four 230
 headless-dmg-acid2@mgb 208
 state-sgb-ext-test@sgb-headless 199
 blargg-oam-bug@dmg-c 197
@@ -127,6 +132,7 @@ gbc-hw-lcd-lcd-frame-timings-mode1-mode1-disablevbl-gbc-mode-gba-sp 112
 gbc-hw-lcd-lcd-frame-timings-mode1-vbl-mode1-lcdoff-gbc-mode-gba 112
 gbc-hw-lcd-last-ly-clocks-gba-sp 111
 gbc-hw-lcd-lcd-frame-timings-mode1-mode1-disablestat-end-gbc-mode-gba-sp 111
+dmg07-state-empty-port 110
 state-dmg-acid2@cgb-e 109
 state-dmg-acid2@agb-a 109
 state-cgb-acid2@cgb-0 108

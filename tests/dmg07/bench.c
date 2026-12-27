@@ -4,6 +4,8 @@
  */
 #include "bench.h"
 
+#include "scramble.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -82,4 +84,58 @@ void bench_run(bench *b, uint64_t clocks)
                && gb_clock_count(b->gb[port]) < end[port])
             (void)gb_dmg07_step(&b->hub);
     }
+}
+
+size_t bench_state_size(const bench *b)
+{
+    size_t size = GB_DMG07_STATE_SIZE;
+    unsigned port;
+
+    for (port = 0; port < GB_DMG07_PORTS; port++) {
+        if (b->hub.console[port] != NULL)
+            size += gb_state_size(b->gb[port]);
+    }
+    return size;
+}
+
+void bench_save(const bench *b, uint8_t *state)
+{
+    unsigned port;
+
+    for (port = 0; port < GB_DMG07_PORTS; port++) {
+        const gb_core_t *gb = b->hub.console[port];
+
+        if (gb == NULL)
+            continue;
+        check(gb_save_state(gb, state, gb_state_size(gb)) == GB_OK,
+              "gb_save_state()");
+        state += gb_state_size(gb);
+    }
+    check(gb_dmg07_save_state(&b->hub, state, GB_DMG07_STATE_SIZE),
+          "gb_dmg07_save_state()");
+}
+
+void bench_cut(bench *b, uint8_t pattern)
+{
+    uint8_t *state = malloc(bench_state_size(b)), *at = state;
+    gb_dmg07_t plugged = b->hub;
+    unsigned port;
+
+    check(state != NULL, "malloc()");
+    bench_save(b, state);
+    memset(&b->hub, pattern, sizeof b->hub);
+    for (port = 0; port < GB_DMG07_PORTS; port++) {
+        gb_core_t *gb = plugged.console[port];
+
+        b->hub.console[port] = gb; /* which consoles is no state */
+        if (gb == NULL)
+            continue;
+        check(gbt_scramble_core(gb, pattern), "gbt_scramble_core()");
+        check(gb_load_state(gb, at, gb_state_size(gb)) == GB_OK,
+              "gb_load_state()");
+        at += gb_state_size(gb);
+    }
+    check(gb_dmg07_load_state(&b->hub, at, GB_DMG07_STATE_SIZE),
+          "gb_dmg07_load_state()");
+    free(state);
 }

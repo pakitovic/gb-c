@@ -217,6 +217,23 @@ void adapter_rom_make(uint8_t *rom, const adapter_rom_settings *s)
     gbsc_rom_finish(rom, "GB-C ADAPTER");
 }
 
+void adapter_rom_wait(uint8_t *rom, uint16_t turns)
+{
+    static const uint8_t entry[] = {0x00, 0xC3, 0x10, 0x03}; /* JP $0310 */
+    const uint8_t loop[] = {
+        0x01, (uint8_t)turns, (uint8_t)(turns >> 8), /* LD BC,turns */
+        0x0B,                                        /* wait: DEC BC */
+        0x78,                                        /* LD A,B */
+        0xB1,                                        /* OR C */
+        0x20, 0xFB,                                  /* JR NZ,wait */
+        0xC3, 0x50,           0x01,                  /* JP $0150 */
+    };
+
+    memcpy(rom + 0x0100u, entry, sizeof entry);
+    memcpy(rom + 0x0310u, loop, sizeof loop);
+    gbsc_rom_finish(rom, "GB-C ADAPTER");
+}
+
 uint8_t adapter_rom_data(unsigned port, unsigned n)
 {
     return (uint8_t)(port << 6 | (n & 0x1Fu));

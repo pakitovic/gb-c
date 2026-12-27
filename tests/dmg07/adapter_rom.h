@@ -37,6 +37,10 @@ typedef struct adapter_rom_settings {
 /* Writes the ROM into rom (GBSC_ROM_SIZE bytes, rom.h). */
 void adapter_rom_make(uint8_t *rom, const adapter_rom_settings *s);
 
+/* Makes a ROM written so wait turns, 28 clocks each, before its program
+ * starts, so that consoles switched on together are not in step. */
+void adapter_rom_wait(uint8_t *rom, uint16_t turns);
+
 /* The n-th byte of data, from 0, that the console on port, 0 to 3, sends
  * in a transmission. */
 uint8_t adapter_rom_data(unsigned port, unsigned n);
