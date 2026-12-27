@@ -4,11 +4,12 @@
  */
 #include "hub.h"
 
-/* l is in the session: no rewind, the pause and speed of with, a loop of the
- * session, and its frame counted from here on. */
+/* l is in the session: no rewind, the player's pause and the speed of with, a
+ * loop of the session, and its frame counted from here on. */
 static void join(gbf_loop *l, const gbf_loop *with)
 {
-    l->paused = with->paused;
+    gbf_loop_set_paused(l, GBF_PAUSE_USER,
+                        gbf_loop_paused(with, GBF_PAUSE_USER));
     gbf_loop_set_fast_forward(l, with->fast);
     gbf_loop_hold_rewind(l, 1);
     gbf_loop_begin_frame(l);
@@ -47,11 +48,13 @@ int gbf_hub_init(gbf_hub *h, gbf_loop *const loop[GB_DMG07_PORTS])
 
 int gbf_hub_plug(gbf_hub *h, unsigned port, gbf_loop *l)
 {
-    gbf_loop *was = h->loop[port];
     const gbf_loop *with = first(h);
+    gbf_loop *was;
 
-    if (gb_dmg07_plug(&h->adapter, port, l != NULL ? l->gb : NULL) != GB_OK)
+    if (port >= GB_DMG07_PORTS
+        || gb_dmg07_plug(&h->adapter, port, l != NULL ? l->gb : NULL) != GB_OK)
         return -1;
+    was = h->loop[port];
     h->loop[port] = l;
     if (was != NULL)
         gbf_loop_hold_rewind(was, 0);
@@ -94,7 +97,7 @@ void gbf_hub_set_fast_forward(gbf_hub *h, uint8_t speed)
 unsigned gbf_hub_pace(gbf_hub *h, unsigned active, unsigned max_frames,
                       unsigned frames[GB_DMG07_PORTS])
 {
-    const gbf_loop *l = h->loop[active];
+    const gbf_loop *l = active < GB_DMG07_PORTS ? h->loop[active] : NULL;
     unsigned port;
 
     for (port = 0; port < GB_DMG07_PORTS; port++)

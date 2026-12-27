@@ -33,18 +33,18 @@ typedef struct gbf_hub {
 /* Plugs each loop, with its ROM loaded, into its port, all at the moment
  * the adapter is switched on; NULL leaves a port empty. The loops stay the
  * host's and must outlive the hub, and one that rewinds stops doing so and
- * loses its history, as in a pair. The pause and the fast forward of the
- * first loop become the session's. Returns 0, or -1, with no loop and no
+ * loses its history, as in a pair. The player's pause and the fast forward of
+ * the first loop become the session's. Returns 0, or -1, with no loop and no
  * hub changed, for a model with no link port. */
 int gbf_hub_init(gbf_hub *h, gbf_loop *const loop[GB_DMG07_PORTS]);
 
 /* Plugs l, with its ROM loaded, into port of a running session, or empties
  * the port with NULL (B2). The console joins at the moment the others are
- * at, with the session's pause and fast forward, and the adapter runs on,
- * but on port 0, whose console switches it on afresh (gb_dmg07_plug()).
- * One that leaves runs alone again, with its rewind back, empty. Returns
- * 0, or -1, with nothing changed, for a model with no link port or a loop
- * that is on another port. */
+ * at, with the player's pause and the fast forward of the session, and the
+ * adapter runs on, but on port 0, whose console switches it on afresh
+ * (gb_dmg07_plug()). One that leaves runs alone again, with its rewind back,
+ * empty. Returns 0, or -1, with nothing changed, for a model with no link port,
+ * a loop that is on another port or a port past the last. */
 int gbf_hub_plug(gbf_hub *h, unsigned port, gbf_loop *l);
 
 /* The host has reset every console, or loaded another ROM or model into
@@ -58,14 +58,16 @@ int gbf_hub_restart(gbf_hub *h);
 void gbf_hub_end(gbf_hub *h);
 
 /* The pause and the fast forward are the session's (B4), as a pair's
- * (gbf_pair_set_paused()): a pause any loop holds holds them all. */
+ * (gbf_pair_set_paused()): a pause any loop holds holds them all.
+ * The menu's and the dialog's may be set on the loop that opened them
+ * alone: no other takes them, not at a plug nor at a restart. */
 void gbf_hub_set_paused(gbf_hub *h, uint8_t reason, int on);
 void gbf_hub_set_fast_forward(gbf_hub *h, uint8_t speed);
 
 /* The hub's gbf_loop_pace(): runs turns while the queue of the console on
  * port active, the one heard, holds less than its target and it has ended
  * fewer than max_frames frames in this call (B4). The others' queues are
- * only capped. Returns the frames it ended, 0 for an empty port, and in
+ * only capped. Returns the frames it ended, 0 for an empty port or none, and in
  * frames those of each. */
 unsigned gbf_hub_pace(gbf_hub *h, unsigned active, unsigned max_frames,
                       unsigned frames[GB_DMG07_PORTS]);

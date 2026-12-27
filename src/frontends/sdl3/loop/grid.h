@@ -39,7 +39,8 @@ gbf_rect gbf_grid_picture(unsigned port);
 unsigned gbf_grid_at(unsigned plugged, int x, int y);
 
 /* The port of the next console after active's, which may be empty, round
- * the ports; active itself when there is no other. */
+ * the ports; active itself when there is no other. From GBF_GRID_CELLS,
+ * nobody, it is any console. */
 unsigned gbf_grid_next(unsigned plugged, unsigned active);
 
 /* The largest whole scale, up to most, at which a picture of size fits in

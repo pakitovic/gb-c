@@ -58,7 +58,7 @@ unsigned gbf_grid_next(unsigned plugged, unsigned active)
 {
     unsigned i;
 
-    for (i = 1; i < GBF_GRID_CELLS; i++) {
+    for (i = 1; i <= GBF_GRID_CELLS; i++) {
         unsigned port = (active + i) % GBF_GRID_CELLS;
 
         if ((plugged >> port & 1u) != 0u)

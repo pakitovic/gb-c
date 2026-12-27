@@ -63,7 +63,7 @@ static void test_the_console_under_a_click(gbt_ctx *t)
         {FOUR, 164, 148, 3}, {FOUR, 327, 295, 3}, {FOUR, 328, 10, 4},
         {FOUR, 10, 296, 4},  {FOUR, -1, 10, 4},   {FOUR, 10, -1, 4},
         {0x7u, 200, 200, 4}, {0xBu, 10, 200, 4},  {0xBu, 200, 200, 3},
-        {TWO, 10, 200, 4},   {TWO, 200, 100, 1},
+        {TWO, 10, 200, 4},   {TWO, 200, 100, 1},  {0xDu, 200, 100, 4},
     };
     size_t i;
 
@@ -78,8 +78,8 @@ static void test_the_next_console(gbt_ctx *t)
     static const struct {
         unsigned plugged, active, next;
     } cases[] = {
-        {FOUR, 0, 1}, {FOUR, 3, 0}, {TWO, 1, 0},  {0x9u, 0, 3},
-        {0x9u, 3, 0}, {0x5u, 1, 2}, {0x1u, 0, 0}, {0xBu, 2, 3},
+        {FOUR, 0, 1}, {FOUR, 3, 0}, {TWO, 1, 0},  {0x9u, 0, 3}, {0x9u, 3, 0},
+        {0x5u, 1, 2}, {0x1u, 0, 0}, {0xBu, 2, 3}, {0x1u, 4, 0},
     };
     size_t i;
 
