@@ -262,7 +262,8 @@ The core's bytes start with a magic (`GBCS`), the format version (32
 bits) and the model (8 bits). The version starts at 1 and goes up by one
 on any change to what is written; the cross-target SHA-256 test (gate)
 fails on any such change, so the commit that changes the bytes is the
-commit that raises the version and the committed hashes. No section tags:
+commit that raises the version and the committed hashes. One change kept
+the version, the joypad filter's (phase-6.md, D16). No section tags:
 with a strict version they only cost lines; BESS brings tags in phase 22.
 
 ### D9. Model

@@ -30,9 +30,9 @@
 #define bytes gb_state_bytes
 #define need  gb_state_need
 
-/* The core's header (D8): its magic, then the format version, raised by
- * one on any change to what is written that its size does not tell, with the
- * committed cross-target hashes (tests/roms/state.cmake), then the model. */
+/* The header (D8): its magic, the format version, raised by one on any change
+ * to what is written that its size does not tell, but the joypad filter's
+ * (phase-6.md, D16), with the hashes of tests/roms/state.cmake, the model. */
 #define STATE_MAGIC   "GBCS"
 #define STATE_VERSION 1u
 

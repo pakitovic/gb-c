@@ -596,6 +596,13 @@ has caught up with the lines holds. So a state outside those few M-cycles
 is the same byte for byte: its size, format version and digests stay, and
 an older state loads with the filter caught up.
 
+The version stays at 1 although the byte's meaning changed, an exception to
+phase 11's D8 (maintainer's decision, 2026-12-27): raising it would refuse
+every state saved until now. The price is in the other direction only. A
+core from before the filter accepts a state cut in the few M-cycles after a
+line moved, may read `JOYP`'s bits 5-4 wrong until its lines are driven
+again, and does not make the request that was on its way.
+
 **The difference from SameBoy** is of neither kind (a) nor (b)
 (`docs/AGENT_WORKFLOW.md`): the hardware's dumps are on gb-c's side.
 `sameboy_compare_gbc-hw-joy-interrupt-manual-delay` is held to the
