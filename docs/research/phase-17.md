@@ -394,7 +394,8 @@ unmeasured, and changes with new evidence:
   of that ping packet (Pan Docs says only that the bits are unset).
 - A size outside 1 to 4 is ignored and the last one stays.
 - Any connected console can ask for either change, once port 1 is
-  connected.
+  connected. The captures do say something of it, and it is mixed ("Step 2
+  as built", "Who may ask").
 - `$AA` and `$FF` are counted for each port on its own, never across two.
 
 ### D6. Which consoles, and switching them off
@@ -598,45 +599,76 @@ commercial ROMs and the SameBoy comparisons: 15,174 tests, none skipped.
 
 ## Step 2 as built
 
-The library is `src/dmg07/dmg07.c` with `include/gb/gb_dmg07.h`, 447 lines
+The library is `src/dmg07/dmg07.c` with `include/gb/gb_dmg07.h`, 449 lines
 of its 450. It holds the adapter (M4 to M6) and the session (D3), and uses
 the core only through its public link-port calls.
 
 **The captures, replayed through the library** (`tests/dmg07/replay.c`,
-D7.1), the four at the pinned commit. Every byte is compared but port 4's
-block, and every byte's time:
+D7.1), the four at the pinned commit. Every byte is compared, and every
+byte's time:
 
-| Capture | Bytes | Wrong | Returns by port 4's noise | Worst error in a byte's time, in clocks |
+| Capture | Bytes | Wrong | Returns port 1 did not ask for | Worst error in a byte's time, in clocks |
 |---|---|---|---|---|
 | 1 | 91,356 | 0 | 46 | 649 |
 | 2 | 67,822 | 0 | 5 | 712 |
 | 3 | 46,008 | 0 | 0 | 713 |
 | 4 | 133,708 | 0 | 81 | 807 |
 
-The test allows 1,000 clocks; the shortest byte step is 4,203. The replay
-tells the adapter of a return by noise, since the model has none (M7), and
-each capture's count of them is fixed, so that a return the model misses
-cannot hide among them.
+Port 4's block is in the count, which the gate leaves out: what the adapter
+read on that floating line in one packet is its block in the next, so a
+second console sends it. The test allows 1,000 clocks; the shortest byte
+step is 4,203. The replay causes the returns port 1 did not ask for itself,
+since the library takes no request from an unconnected port, and each
+capture's count of them is fixed.
 
 **O2, explained.** The rate has its place in port 1's four-byte receive
 buffer, the third, and both phases fill that buffer. The `$FF $FF $FF` that
 ask for the return leave `$FF` there, and a ping rate of `$00` is not taken,
 so the pings run at rate `$FF`: 16.992 + 15 × 0.9975 = 31.955 ms. The worst
-error of capture 1 fell from 62,994 clocks to 649 with it.
+error of capture 1 fell from 62,994 clocks to 649 with it. The hardware
+notes saw the same: going back to the ping "seems to always result in a
+larger gap between bytes". It rests on one return, capture 1's; the other
+two with a rate of `$00`, in captures 3 and 4, fit it.
 
 **O1, a mechanism that fits (inferred).** Replies 1 to SIZE of a packet are
-data, which the next packet carries. A request whose third `$FF` is one of
-them sits in the buffer with the data, and is seen when the packet that
-carries it has gone out. One completed by a reply that is no data is seen
-as its own packet ends. The captures' console sends its `$FF` from reply 1
-on, so the third is reply 3: data with sizes 3 and 4, and not with 1 and 2.
-That gives all of port 1's returns in the four captures, about 1,700, with
-no constant for any size.
+data, which the next packet carries. A request is complete at the third
+`$FF` of a run, and at no later one. If that one is data, it sits in the
+buffer with the rest and is seen when the packet that carries it has gone
+out. If it is no data, it is seen as its own packet ends. The captures'
+console sends four `$FF` from reply 1 on, so the third is reply 3: data with
+sizes 3 and 4, and not with 1 and 2. That gives all of port 1's returns in
+the four captures, about 1,700, with no constant for any size.
 
-What it does not prove: every request measured starts at reply 1. For the
-other places the mechanism is a prediction, and a rule such as "sizes 3 and
-4 wait" would fit the captures as well. The unit test covers every place,
-and its comment says which are measured.
+"At no later one" is a premise, not a detail: with size 3 the fourth `$FF`
+is no data, and replies 2 to 4 are three in a row as well, yet the 272
+returns of capture 3 all wait. Each port's request is seen by itself, so one
+that waits does not put off another port's.
+
+What it does not prove: every request measured starts at reply 1, so a rule
+such as "sizes 3 and 4 wait" would fit the captures as well. The unit test
+covers every place, and its comment says which are measured. The hardware
+notes warn that four `$FF` not aligned with the start of a packet "can
+result in a state where the adapter sends garbled data and an altered
+speed". The altered speed may be O2's `$FF` in the rate's place (inferred);
+the garbled data is not modelled, and a clean return from those places is
+the simplest reading, not what that source saw.
+
+**Who may ask.** The library takes requests from connected ports only (D5).
+Port 4 is never connected in the captures, and they point both ways:
+
+- For the rule: its block has three `$FF` in a row in 931 packets of capture
+  4 and in 7 of capture 3 with no return after. A library that
+  took them would be wrong in both captures; the replay shows it.
+- Against it: M7 lays 132 returns on that same port. All of them come after
+  2, 4 or 6 data packets, never an odd number (sizes 1 and 2: 51 after two;
+  size 4: 62, 18 and 1). With size 4 the line tends to read
+  `FF FF FF FF` in just those even packets, so the return follows at once a
+  packet in which it was high. If a long run of that noise is the cause, it
+  acts sooner than O1 predicts for one that starts in the data (inferred;
+  the replies past the data are not in the captures).
+
+So the rule fits most of the evidence and not all of it. It stays, since the
+returns come from an input that floats, which D5 does not emulate.
 
 **Seen in the captures and not modelled**, all within the test's 1,000
 clocks: the last packet before an indicator is about 155 µs short (67 µs at
@@ -653,13 +685,13 @@ the code:
 answers ones for it, the cable's rule, and three `$FF` would then read as a
 request.
 
-**Tests.** `tests/dmg07/test_dmg07.c` has 29 cases over fake consoles, for
+**Tests.** `tests/dmg07/test_dmg07.c` has 31 cases over fake consoles, for
 the rules of M5, M6, D3, D5 and D6; `test_dmg07_core.c`, 4 over real cores.
-78 mutants of the library were run against the first: 77 turn it red. The
+85 mutants of the library were run against the first: 84 turn it red. The
 one left stores reply 0 in the buffer, which nothing can read before it is
 written over.
 
-**For step 4.** The row has 3 lines left and the state of a session needs
+**For step 4.** The row has 1 line left and the state of a session needs
 its own; the link library's took about 80. The figure, or a file and row of
 its own for the state, is a decision to put to the maintainer then. An SGB2
 whose host holds its CPU has no call to hold it in this session either.
