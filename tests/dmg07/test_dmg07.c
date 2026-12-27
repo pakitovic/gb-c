@@ -1049,6 +1049,337 @@ static void test_an_empty_adapter(gbt_ctx *t)
     GBT_CHECK(t, gb_dmg07_step(&b.hub) == 0u);
 }
 
+/* --- A held console ------------------------------------------------------- */
+
+/* A console whose host holds its CPU takes its turns without running: its
+ * time passes towards the next pulse, 114 clocks a turn, the pulses reach
+ * its port, and 616 turns are a frame of it (phase-14.md, "Step 4b as
+ * built"). */
+static void test_a_held_console(gbt_ctx *t)
+{
+    bench b;
+    unsigned turns = 0, frames = 0;
+    int32_t left;
+
+    bench_init(&b, 3u);
+    b.gb[0].until = NULL;
+    b.gb[0].step = 24u;
+    while (b.gb[1].bytes < 40u) {
+        if (gb_dmg07_next(&b.hub) == 0u) {
+            (void)gb_dmg07_step(&b.hub);
+            continue;
+        }
+        GBT_CHECK(t, gb_dmg07_next(&b.hub) == 1u);
+        left = b.hub.left[1];
+        turns++;
+        if (gb_dmg07_hold(&b.hub)) {
+            frames++;
+            GBT_CHECK(t, turns == 616u * frames);
+        }
+        /* It has reached the pulse and been given others, or not yet. */
+        GBT_CHECK(t, b.hub.left[1] == left - 114 || left <= 114);
+    }
+    GBT_CHECK(t, b.gb[1].steps == 0u && b.gb[1].bytes == b.gb[0].bytes);
+    GBT_CHECK(t, frames == turns / 616u && frames > 5u);
+    /* Its time is the other's, but for a turn. */
+    GBT_CHECK(t, turns * 114u < b.gb[0].ran + 114u + 24u
+                     && turns * 114u + 114u + 24u > b.gb[0].ran);
+
+    /* The frame it was held in ends with the console. */
+    while (b.hub.held[1] != 114u * 5u) {
+        if (gb_dmg07_next(&b.hub) == 0u)
+            (void)gb_dmg07_step(&b.hub);
+        else
+            (void)gb_dmg07_hold(&b.hub);
+    }
+    GBT_CHECK(t, gb_dmg07_plug(&b.hub, 1u, &b.gb[1]) == GB_OK);
+    GBT_CHECK(t, b.hub.held[1] == 0u);
+    bench_init(&b, 0u);
+    GBT_CHECK(t, gb_dmg07_hold(&b.hub) == 0 && b.hub.held[0] == 0u);
+}
+
+/* --- The save state (D8) -------------------------------------------------- */
+
+#define STATE GB_DMG07_STATE_SIZE
+
+/* Where each value of a state is. */
+enum {
+    S_VERSION,
+    S_PORTS,
+    S_PHASE,
+    S_POSITION,
+    S_BIT,
+    S_ANSWERED,
+    S_CONNECTED,
+    S_CHANGE,
+    S_NEXT_RATE,
+    S_RATE,
+    S_SIZE,
+    S_IN,
+    S_RUN = 15,
+    S_RECEIVED = 19,
+    S_SENDING = 35,
+    S_LEFT = 51,
+    S_HELD = 67
+};
+
+/* The layout, byte by byte, each value one that no other has. */
+static void test_the_states_layout(gbt_ctx *t)
+{
+    static const uint8_t first[S_LEFT] = {
+        1,    11,   2,    9,    5,    6,    7,    1,    0xE1, 0xE2, 3,
+        0xA0, 0xA1, 0xA2, 0xA3, 0xB0, 0xB1, 0xB2, 0xB3, 0x10, 0x11, 0x12,
+        0x13, 0x20, 0x21, 0x22, 0x23, 0x30, 0x31, 0x32, 0x33, 0x40, 0x41,
+        0x42, 0x43, 0x50, 0x51, 0x52, 0x53, 0x60, 0x61, 0x62, 0x63, 0x70,
+        0x71, 0x72, 0x73, 0x80, 0x81, 0x82, 0x83};
+    static const uint8_t rest[STATE - S_LEFT] = {
+        0x45, 0x23, 0x01, 0, 0xFE, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 7, 0, 0, 0,
+        0,    0,    0,    0, 0xDE, 0x11, 0x01, 0,    0, 0, 0, 0, 0, 0, 0, 0};
+    uint8_t state[STATE + 1u];
+    unsigned i, j;
+    bench b;
+
+    bench_init(&b, 11u);
+    b.hub.phase = 2u;
+    b.hub.position = 9u;
+    b.hub.bit = 5u;
+    b.hub.answered = 6u;
+    b.hub.connected = 7u;
+    b.hub.change = 1u;
+    b.hub.next_rate = 0xE1u;
+    b.hub.rate = 0xE2u;
+    b.hub.size = 3u;
+    for (i = 0; i < 4u; i++) {
+        b.hub.in[i] = (uint8_t)(0xA0u + i);
+        b.hub.run[i] = (uint8_t)(0xB0u + i);
+        for (j = 0; j < 4u; j++) {
+            b.hub.received[i][j] = (uint8_t)(0x10u * (i + 1u) + j);
+            b.hub.sending[i][j] = (uint8_t)(0x10u * (i + 5u) + j);
+        }
+    }
+    b.hub.left[0] = 0x12345;
+    b.hub.left[1] = -2;
+    b.hub.left[2] = 99; /* an empty port's are not state */
+    b.hub.held[2] = 114u;
+    b.hub.left[3] = 7;
+    b.hub.held[1] = GB_CLOCKS_PER_FRAME - 114u;
+    memset(state, 0xEE, sizeof state);
+    GBT_CHECK(t, gb_dmg07_save_state(&b.hub, state, sizeof state));
+    GBT_CHECK(t, memcmp(state, first, sizeof first) == 0);
+    GBT_CHECK(t, memcmp(state + S_LEFT, rest, sizeof rest) == 0);
+    GBT_CHECK(t, state[STATE] == 0xEEu);
+    GBT_CHECK(t, !gb_dmg07_save_state(&b.hub, state, STATE - 1u));
+    GBT_CHECK(t, !gb_dmg07_save_state(&b.hub, NULL, STATE));
+    GBT_CHECK(t, !gb_dmg07_save_state(NULL, state, STATE));
+}
+
+/* Saves from's state and loads it into to, an adapter that has run
+ * otherwise, with the same consoles. */
+static int carry(const gb_dmg07_t *from, gb_dmg07_t *to, uint8_t pattern)
+{
+    gb_dmg07_t other;
+    uint8_t state[STATE], again[STATE];
+    unsigned port;
+
+    memset(&other, pattern, sizeof other);
+    for (port = 0; port < 4u; port++)
+        other.console[port] = from->console[port];
+    if (!gb_dmg07_save_state(from, state, sizeof state)
+        || !gb_dmg07_load_state(&other, state, sizeof state)
+        || !gb_dmg07_save_state(&other, again, sizeof again)
+        || memcmp(state, again, sizeof state) != 0)
+        return 0;
+    *to = other;
+    return 1;
+}
+
+/* What the consoles see, a digest of each byte and its time. */
+static void note(gb_core_t *gb, uint8_t received)
+{
+    uint32_t *sum = gb->user;
+
+    *sum = (*sum ^ received ^ (uint32_t)gb->first) * 16777619u;
+    /* The replies of a game, by their place in a ping packet, with a new
+     * size every 211 bytes, and in between those that ask for the
+     * transmission and for the ping. */
+    if (gb->bytes % 211u >= 203u)
+        gb->reply = 0xFFu;
+    else if (gb->bytes % 211u >= 40u && gb->bytes % 211u < 50u)
+        gb->reply = 0xAAu;
+    else if (gb->bytes % 4u == 0u)
+        gb->reply = (uint8_t)(1u + gb->bytes / 211u % 4u);
+    else
+        gb->reply = gb->bytes % 4u == 3u ? (uint8_t)(gb->bytes * 37u) : 0x88u;
+}
+
+/* Runs four consoles, one of them held, and cuts the session before every
+ * turn, or none. Counts the turns cut in each phase. */
+static void run_cut(gbt_ctx *t, int cut, uint32_t sum[4], unsigned seen[4])
+{
+    static const uint32_t step[4] = {52u, 4100u, 0u, 24u};
+    bench b;
+    unsigned port, turn;
+
+    bench_init(&b, 15u);
+    for (port = 0; port < 4u; port++) {
+        sum[port] = 2166136261u;
+        b.gb[port].until = NULL;
+        b.gb[port].step = step[port];
+        b.gb[port].byte = note;
+        b.gb[port].user = &sum[port];
+    }
+    for (turn = 0; b.gb[0].bytes < 1000u; turn++) {
+        if (cut) {
+            seen[b.hub.phase]++;
+            if (!carry(&b.hub, &b.hub, (uint8_t)(turn * 85u))) {
+                GBT_CHECK(t, 0);
+                return;
+            }
+        }
+        if (gb_dmg07_next(&b.hub) == 2u)
+            sum[2] += (uint32_t)gb_dmg07_hold(&b.hub) * turn;
+        else
+            (void)gb_dmg07_step(&b.hub);
+    }
+}
+
+/* A session cut by a state before every turn is the one never cut. */
+static void test_a_session_cut_by_states(gbt_ctx *t)
+{
+    uint32_t whole[4], cut[4];
+    unsigned seen[4] = {0}, i;
+
+    run_cut(t, 0, whole, seen);
+    run_cut(t, 1, cut, seen);
+    for (i = 0; i < 4u; i++) {
+        GBT_CHECK(t, whole[i] == cut[i]);
+        GBT_CHECK(t, seen[i] > 0u);
+    }
+}
+
+/* Loads a state with one value changed: whether it is taken. A refusal
+ * must leave the adapter as it was. */
+static int takes(gbt_ctx *t, const bench *b, const uint8_t *good, unsigned at,
+                 unsigned value)
+{
+    gb_dmg07_t hub = b->hub;
+    uint8_t state[STATE], before[STATE], after[STATE];
+    int taken;
+
+    memcpy(state, good, sizeof state);
+    state[at] = (uint8_t)value;
+    GBT_CHECK(t, gb_dmg07_save_state(&hub, before, sizeof before));
+    taken = gb_dmg07_load_state(&hub, state, sizeof state);
+    GBT_CHECK(t, gb_dmg07_save_state(&hub, after, sizeof after));
+    GBT_CHECK(t, memcmp(after, taken ? state : before, sizeof after) == 0);
+    return taken;
+}
+
+static void put32(uint8_t *at, uint32_t value)
+{
+    unsigned i;
+
+    for (i = 0; i < 4u; i++)
+        at[i] = (uint8_t)(value >> (8u * i));
+}
+
+/* Whether a time of left clocks for port 1 is taken. */
+static int takes_left(gbt_ctx *t, const bench *b, const uint8_t *good,
+                      uint32_t left)
+{
+    uint8_t state[STATE];
+
+    memcpy(state, good, sizeof state);
+    put32(state + S_LEFT + 4u, left);
+    return takes(t, b, state, S_VERSION, 1u);
+}
+
+static int takes_held(gbt_ctx *t, const bench *b, const uint8_t *good,
+                      uint32_t held)
+{
+    uint8_t state[STATE];
+
+    memcpy(state, good, sizeof state);
+    put32(state + S_HELD, held);
+    return takes(t, b, state, S_VERSION, 1u);
+}
+
+/* A value the adapter never holds is refused, the last one it may hold is
+ * taken, and the adapter then stays as it was. */
+static void test_the_states_refused(gbt_ctx *t)
+{
+    /* The most of the change and of the position, with a size of 3, by
+     * phase: the ping, $CC, the transmission and $FF. */
+    static const uint8_t change[4] = {1, 0, 2, 0}, last[4] = {3, 3, 11, 11};
+    uint8_t good[STATE + 1u], state[STATE];
+    bench b;
+    unsigned i;
+
+    bench_init(&b, 3u);
+    b.hub.size = 3u;
+    GBT_CHECK(t, gb_dmg07_save_state(&b.hub, good, sizeof good));
+    good[STATE] = 0u;
+    idle(&b, 7u);
+
+    GBT_CHECK(t, takes(t, &b, good, S_VERSION, 1u));
+    GBT_CHECK(t, !takes(t, &b, good, S_VERSION, 0u));
+    GBT_CHECK(t, !takes(t, &b, good, S_VERSION, 2u));
+    GBT_CHECK(t, !takes(t, &b, good, S_PORTS, 1u)); /* other consoles */
+    GBT_CHECK(t, !takes(t, &b, good, S_PORTS, 7u));
+    GBT_CHECK(t, !takes(t, &b, good, S_PHASE, 4u));
+    for (i = 0; i < 4u; i++) {
+        memcpy(state, good, sizeof state);
+        state[S_PHASE] = (uint8_t)i;
+        GBT_CHECK(t, takes(t, &b, state, S_CHANGE, change[i]));
+        GBT_CHECK(t, !takes(t, &b, state, S_CHANGE, change[i] + 1u));
+        GBT_CHECK(t, takes(t, &b, state, S_POSITION, last[i]));
+        GBT_CHECK(t, !takes(t, &b, state, S_POSITION, last[i] + 1u));
+    }
+    GBT_CHECK(t, takes(t, &b, good, S_BIT, 7u));
+    GBT_CHECK(t, !takes(t, &b, good, S_BIT, 8u));
+    GBT_CHECK(t, takes(t, &b, good, S_ANSWERED, 15u));
+    GBT_CHECK(t, !takes(t, &b, good, S_ANSWERED, 16u));
+    GBT_CHECK(t, takes(t, &b, good, S_CONNECTED, 15u));
+    GBT_CHECK(t, !takes(t, &b, good, S_CONNECTED, 16u));
+    GBT_CHECK(t, takes(t, &b, good, S_SIZE, 1u));
+    GBT_CHECK(t, takes(t, &b, good, S_SIZE, 4u));
+    GBT_CHECK(t, !takes(t, &b, good, S_SIZE, 0u));
+    GBT_CHECK(t, !takes(t, &b, good, S_SIZE, 5u));
+
+    /* A second before a pulse at most, and less than the longest step
+     * past it: a CGB's 2,048 bytes and an instruction, 4,124 clocks. */
+    GBT_CHECK(t, takes_left(t, &b, good, 4194304u));
+    GBT_CHECK(t, !takes_left(t, &b, good, 4194305u));
+    GBT_CHECK(t, takes_left(t, &b, good, 0u));
+    GBT_CHECK(t, takes_left(t, &b, good, 0u - 4123u));
+    GBT_CHECK(t, !takes_left(t, &b, good, 0u - 4124u));
+    /* Every console past the pulse, which would be given at once: the
+     * session would have nobody to run. */
+    memcpy(state, good, sizeof state);
+    put32(state + S_LEFT, 0u);
+    GBT_CHECK(t, takes(t, &b, state, S_VERSION, 1u));
+    GBT_CHECK(t, !takes_left(t, &b, state, 0u));
+    GBT_CHECK(t, !takes_left(t, &b, state, 0u - 4u));
+
+    GBT_CHECK(t, takes_held(t, &b, good, 70224u - 114u));
+    GBT_CHECK(t, !takes_held(t, &b, good, 70224u));
+    GBT_CHECK(t, !takes_held(t, &b, good, 113u));
+    /* An empty port has no time. */
+    GBT_CHECK(t, !takes(t, &b, good, S_LEFT + 8u, 1u));
+    GBT_CHECK(t, !takes(t, &b, good, S_HELD + 8u, 114u));
+
+    GBT_CHECK(t, !gb_dmg07_load_state(&b.hub, good, STATE - 1u));
+    GBT_CHECK(t, !gb_dmg07_load_state(&b.hub, good, STATE + 1u));
+    GBT_CHECK(t, !gb_dmg07_load_state(&b.hub, NULL, STATE));
+    GBT_CHECK(t, !gb_dmg07_load_state(NULL, good, STATE));
+    GBT_CHECK(t, gb_dmg07_load_state(&b.hub, good, STATE));
+
+    /* An adapter with nothing plugged in has a state too. */
+    bench_init(&b, 0u);
+    GBT_CHECK(t, carry(&b.hub, &b.hub, 0x5Au));
+    GBT_CHECK(t, gb_dmg07_next(&b.hub) == GB_DMG07_PORTS);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -1097,6 +1428,10 @@ int main(void)
          test_each_console_runs_to_the_next_pulse},
         {"a step longer than a byte", test_a_step_longer_than_a_byte},
         {"an empty adapter", test_an_empty_adapter},
+        {"a held console", test_a_held_console},
+        {"the state's layout", test_the_states_layout},
+        {"a session cut by states", test_a_session_cut_by_states},
+        {"the states refused", test_the_states_refused},
     };
 
     return gbt_run(cases, GBT_COUNT(cases));

@@ -28,6 +28,7 @@
 
 #include "gb/gb.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -45,6 +46,9 @@ typedef struct gb_dmg07 {
     /* Clocks each console has left to run to the next pulse; 0 or less
      * once it has reached it. */
     int32_t left[GB_DMG07_PORTS];
+    /* Clocks each console has been held for in its frame in progress
+     * (gb_dmg07_hold()). */
+    uint32_t held[GB_DMG07_PORTS];
     /* The bits of each port's byte in progress. */
     uint8_t in[GB_DMG07_PORTS];
     /* The receive buffer, which both phases fill, and the copy of it that
@@ -92,6 +96,27 @@ gb_status gb_dmg07_plug(gb_dmg07_t *hub, unsigned port, gb_core_t *gb);
  * first. */
 unsigned gb_dmg07_next(const gb_dmg07_t *hub);
 uint32_t gb_dmg07_step(gb_dmg07_t *hub);
+
+/* The turn of a console whose host holds its CPU, an SGB2's for its first
+ * 106 frames: as gb_link_hold() (gb/gb_link.h), it takes the place of
+ * gb_dmg07_step() for the console that runs next, counts
+ * GB_DMG07_HELD_CLOCKS for it without running it, and returns nonzero
+ * when they complete a frame of that console. The adapter's pulses reach
+ * its port all the same. gb_dmg07_plug() starts its held frame anew. */
+#define GB_DMG07_HELD_CLOCKS 114u
+int gb_dmg07_hold(gb_dmg07_t *hub);
+
+/* The save state of the adapter and its session (src/dmg07/state.c;
+ * phase-17.md, D8): GB_DMG07_STATE_SIZE bytes, the same on every target,
+ * which a host keeps beside its consoles' (gb_save_state()), all taken
+ * between two turns. Each call returns nonzero on success. A save needs
+ * at least that many bytes. A load takes exactly that many into an
+ * adapter with consoles on the same ports, which stay the ones plugged
+ * in, and refuses, leaving *hub untouched, a state of another version,
+ * of other ports or with a value the adapter never holds. */
+#define GB_DMG07_STATE_SIZE 83u
+int gb_dmg07_save_state(const gb_dmg07_t *hub, uint8_t *buffer, size_t size);
+int gb_dmg07_load_state(gb_dmg07_t *hub, const uint8_t *buffer, size_t size);
 
 #ifdef __cplusplus
 }

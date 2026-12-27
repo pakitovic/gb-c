@@ -196,9 +196,16 @@ source = "docs/research/phase-14.md, D6, D13"
 
 [[row]]
 name = "Four Player Adapter library"
-limit = 450
+limit = 520
 files = ["src/dmg07/*.c", "src/dmg07/*.h", "include/gb/gb_dmg07.h"]
-source = "docs/research/phase-17.md, D2, Q4"
+exclude = ["src/dmg07/state.c"]
+source = "docs/research/phase-17.md, D2, Q4, Q8"
+
+[[row]]
+name = "Four Player Adapter library's save state"
+limit = 200
+files = ["src/dmg07/state.c"]
+source = "docs/research/phase-17.md, Q8"
 
 [[row]]
 name = "SDL3 frontend"

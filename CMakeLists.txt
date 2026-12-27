@@ -86,7 +86,7 @@ add_library(gb::link ALIAS gb_link)
 # The DMG-07 with one to four consoles: include/gb/gb_dmg07.h,
 # docs/research/phase-17.md, D2, D3. It shares no code with the cable, as
 # the hardware shares none, and stands to the cores as it does.
-add_library(gb_dmg07 STATIC src/dmg07/dmg07.c)
+add_library(gb_dmg07 STATIC src/dmg07/dmg07.c src/dmg07/state.c)
 target_link_libraries(gb_dmg07
   PUBLIC gb_headers
   PRIVATE gb_compile_options)
