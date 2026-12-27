@@ -479,8 +479,9 @@ Each step is a thread of its own. Steps 1 and 2 touch different files.
   rate should have ruled. Explained in step 2: they ran at rate `$FF`, which
   the request's own `$FF` had left in the buffer ("Step 2 as built").
 - **O3.** What D5 lists.
-- **O4.** Jantaku Boy's bulk transfer, for which coffee-gb has a case.
-  Whether M6's timing is enough is not known.
+- **O4.** Jantaku Boy's bulk transfer, for which coffee-gb has a case. It
+  is a third phase of the adapter that no hardware source describes, and
+  the game stops without it ("Step 5 as built").
 
 The adapter's microcontroller, an M68HC05, has not been dumped, so none of
 these can be settled by reading its program.
@@ -821,6 +822,65 @@ whole one end the same.
 **For step 6.** The player needs `gbf_hub`'s pause, pace, restart and
 unplugging, which the headless mode does not use and are not written. The
 SDL3 frontend's row, indicative, has 94 lines left with `loop/hub.c` in it.
+
+## Step 5 as built
+
+The four games of the gate (Q6) each play a four-console game, on the
+library as it was: nothing under `src/` changes.
+
+**The bench** (`tests/dmg07/game.c`, D7.5) runs four DMG-Bs with a local ROM,
+checked by its SHA-256, and presses what a plan says
+(`tests/dmg07/games/`). It fails by itself if the four are not together in
+one transmission to the end. What is left is judged by eye, on the sheets
+of pictures its `--show` writes, and then kept as a result: the settings,
+the packets and a digest of every frame of the four consoles.
+
+| Game | Rate, size | Packets | What the pictures show |
+|---|---|---|---|
+| F-1 Race | `$28`, 4 | 5,160 | Each console names its own car, 1 to 4. The four show the same grid and ranks that are always 1 to 4 with none twice, as the order changes, up to the leader's second lap |
+| Wave Race | `$FF`, 1 | 2,799 | A whole race: riders near one another are in each other's pictures. Nobody finishes in time, and the four show the same table |
+| Top Rank Tennis | `$85`, 3 | 7,348 | A whole game of doubles, seen from both ends of the court, with the same score at every point and the same scoreboard at the end |
+| F1 Pole Position | `$00`, 4 | 5,712 | The four and the game's own two cars, each console with a place of its own among the six, for the first 35 seconds |
+
+The settings are those "How the others do it" lists from DoubleCherryGB,
+now seen from the games.
+
+**The rate matters to a game.** Mutants of the library were run. With the
+rate's high half ignored, or its low half, Wave Race does not stay in the
+transmission: the first evidence for M6 that is not a capture. What the game
+needs is not known to be the exact rule, only more time than those leave.
+F1 Pole Position's rate is `$00`, so neither mutant changes it. The reply
+taken a byte early and the four blocks in reverse order change all four
+results. One bit flipped for one console within 100,000 clocks
+changes two of the four, so these tests are no substitute for the replay.
+
+**Two results need H2** (`docs/HACKS.md`): F-1 Race, known for it, and F1
+Pole Position. Only their pictures change without it, not the session, and
+the build without hacks has a digest of its own for each.
+
+**What this does not prove.** No digest is evidence: a wrong session that
+looks right to a person would pass. No picture was compared with a real
+console's.
+
+**Jantaku Boy (O4)** connects the four and stops, all of them blank, as its
+game starts. The reason was read in its code (the ROM of "The games, by
+SHA-256", bank 0):
+
+- To send a block, a console puts its length, `$FF`, `$FF` and `$00` in its
+  next four replies (`$03D0`), with a size of 1. The length goes out as
+  data. Two `$FF` are not a request to return.
+- Every console then waits, at `$03ED`, for a packet that reads
+  `FD FF FF FF` (`$0395`). Nothing the library sends has it, since the four
+  bytes of a packet are the consoles' own.
+- After it, the first byte is a length, and the console reads that many
+  bytes in a row and goes back to packets of four (`$0345`).
+
+So the game expects a third phase of the adapter, in which one console sends
+a block to all. No hardware source used here has it: neither Pan Docs, Dan
+Docs, the hardware notes nor the captures. coffee-gb emulates it from the
+game's code, only when it finds that ROM (`FourPlayerAdapter.java`), which
+rule 3 forbids. What starts it, its timing and what the other games' data
+would do to it are unknown. M6's timing is not the cause.
 
 ## Decision log
 

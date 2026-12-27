@@ -163,6 +163,8 @@ Copy this block for each new hack, newest last.
 - **Switch:** behind `GB_HACKS`. Without it,
   `sameboy_compare_stat-write-edge` diverges at entry 2,097, and F-1 Race
   is expected to differ at frame 914.
+  The four-console sessions of F-1 Race and F1 Pole Position show other
+  pictures, whose digests are kept too (`tests/roms/dmg07.cmake`).
 - **What would remove it:** a T-cycle account of the STAT line at the
   start of a visible line (for example docboy's, whose line is not
   lowered there) that yields SameBoy's case and the other STAT write
