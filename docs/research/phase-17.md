@@ -1641,11 +1641,13 @@ not write it.
 
 What needs no SDL. The player calls none of it yet but the renamed saves.
 
-- **The session** (`loop/hub.c`, "Four Player Adapter session" row, 267 of
+- **The session** (`loop/hub.c`, "Four Player Adapter session" row, 272 of
   400 lines). `gbf_hub_pace()` runs the consoles while the active one's queue
   is below its target. `gbf_hub_set_paused()` and
   `gbf_hub_set_fast_forward()` set them all, and a console that comes late
-  takes both from the session. `gbf_hub_plug()` fills or empties a port of a
+  takes the player's pause and the speed from the session. The menu's and the
+  dialog's pause stay on the loop that opened them, as in a pair, and hold
+  every console from there. `gbf_hub_plug()` fills or empties a port of a
   running session. `gbf_hub_restart()` follows a reset of every console and
   is the same call as the start, so the adapter's state after it is, byte for
   byte, that of one just switched on. `gbf_hub_end()` empties every port, and
