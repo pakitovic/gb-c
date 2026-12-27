@@ -522,7 +522,7 @@ static size_t file_size_of(const session *k, unsigned c)
 static int save_session(session *k, const char *path)
 {
     size_t header = GB_PERSIST_SESSION_HEADER_SIZE(k->count);
-    size_t size[CONSOLES], all = header + join_size(k);
+    size_t size[CONSOLES] = {0}, all = header + join_size(k);
     uint8_t *file, *at;
     int ok;
     unsigned c;
