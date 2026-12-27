@@ -56,8 +56,9 @@ files = ["src/core/dma.c", "src/core/dma.h"]
 
 [[row]]
 name = "Joypad"
-limit = 250
+limit = 320
 files = ["src/core/joypad.c", "src/core/joypad.h"]
+source = "docs/research/phase-6.md, D14 (250), D16 (maintainer's decision, 2026-12-27)"
 
 [[row]]
 name = "Serial port"

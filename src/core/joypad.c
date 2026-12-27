@@ -5,9 +5,9 @@
  * A 2x4 matrix: JOYP bits 5-4 select the rows, the d-pad with bit 4 and
  * the buttons with bit 5, 0 = selected; bits 3-0 are four shared lines,
  * low where a button of a selected row is pressed (Pan Docs, "Joypad
- * Input"; GBCTR, "Port P1"). The interrupt is a high-to-low edge on those
- * lines (Pan Docs, "INT $60"), whatever moved them: a button or a write
- * of bits 5-4.
+ * Input"; GBCTR, "Port P1"). The interrupt comes when a line goes low (Pan
+ * Docs, "INT $60"), whatever moved it, a button or a write of bits 5-4,
+ * through a filter SameBoy does not have (phase-6.md, D16; below).
  *
  * The shape is SameBoy's (Core/joypad.c, Core/memory.c): the lines are a
  * stored value, computed again by GB_update_joyp() when a JOYP write
@@ -71,13 +71,31 @@ static uint8_t matrix_lines(const gb_joypad *j)
     return (uint8_t)(~low & LINES);
 }
 
-/* Drives the lines; a line going from high to low requests the joypad
- * interrupt (SameBoy joypad.c:136-141, 148-157). */
-static void drive_lines(gb_core_t *gb, uint8_t lines)
+/* The interrupt's filter (phase-6.md, D16): on the DMG-CPU B, KERY is high
+ * while any line is low, and BATU, ACEF, AGEM and APUG shift it along on
+ * the CPU's own clock, one step an M-cycle; ASOK, BATU AND APUG, clocks
+ * IF bit 4 as it rises (msinger/dmg-schematics 28f66ae, netlist/
+ * right-col/, top-center-row/b.nl). So a line has to stay low for four
+ * samples, and one more line going low meanwhile asks for nothing. The
+ * other models are taken to have the same cells: gbc-hw-tests'
+ * joy_interrupt_manual_delay reads the same on a GB, GBP, GBC and SP. */
+#define BATU 0x01u
+#define APUG 0x08u
+
+static int asok(uint8_t filter)
 {
-    if (gb->joypad.lines & ~lines)
+    return (filter & (BATU | APUG)) == (BATU | APUG);
+}
+
+static void sample(gb_core_t *gb)
+{
+    gb_joypad *j = &gb->joypad;
+    int before = asok(j->filter);
+    unsigned kery = j->lines != LINES ? 1u : 0u;
+
+    j->filter = (uint8_t)(((unsigned)j->filter << 1 | kery) & 0x0Fu);
+    if (asok(j->filter) && !before)
         gb->iflag = (uint8_t)(gb->iflag | IF_JOYPAD);
-    gb->joypad.lines = lines;
 }
 
 /* The matrix drives them again, on a model that has one: SameBoy's
@@ -85,7 +103,7 @@ static void drive_lines(gb_core_t *gb, uint8_t lines)
 static void update_lines(gb_core_t *gb)
 {
     if (!has_host(gb))
-        drive_lines(gb, matrix_lines(&gb->joypad));
+        gb->joypad.lines = matrix_lines(&gb->joypad);
 }
 
 /* gb_icd_set_joyp(): the host drives P10-P13, at once (SameBoy
@@ -93,7 +111,7 @@ static void update_lines(gb_core_t *gb)
 void gb_joypad_host_lines(gb_core_t *gb, uint8_t lines)
 {
     if (has_host(gb))
-        drive_lines(gb, lines & LINES);
+        gb->joypad.lines = lines & LINES;
 }
 
 /* SameBoy's reset writes $CF, both rows selected and nothing low
@@ -108,6 +126,7 @@ void gb_joypad_reset(gb_core_t *gb, int power_on)
     gb->joypad.wired = 0x00u;
     gb->joypad.delay = 0u;
     gb->joypad.lines = LINES;
+    gb->joypad.filter = 0u;
     /* The SGB's and the SGB2's boot ROM sends the header over P14 and P15
      * and leaves both high, the end of its last packet's stop bit (its
      * $00AD: LD A,$30; LD ($FF00+C),A; docs/research/phase-13.md, M4), as
@@ -128,27 +147,50 @@ void gb_joypad_set_buttons(gb_core_t *gb, uint8_t pressed)
     gb->joypad.changed = 1u;
 }
 
-/* The ticks advance: a selection switch that runs out within them wires
- * the new rows, and buttons the frontend changed reach the lines, both
- * at the start of the ticks (SameBoy GB_joypad_run, joypad.c:212-251). */
-void gb_joypad_advance(gb_core_t *gb, unsigned ticks)
+/* What reaches the lines within `ticks` ticks: a selection switch that
+ * runs out in them wires the new rows, and so do buttons the frontend
+ * changed (SameBoy GB_joypad_run, joypad.c:212-251). */
+static void land(gb_core_t *gb, unsigned ticks)
 {
     gb_joypad *j = &gb->joypad;
     int update = j->changed;
 
-    if (j->delay) {
-        if (j->delay > ticks) {
-            j->delay = (uint8_t)(j->delay - ticks);
-        } else {
-            j->delay = 0u;
-            j->wired = j->select;
-            update = 1;
-        }
+    if (j->delay && j->delay <= ticks) {
+        j->delay = 0u;
+        j->wired = j->select;
+        update = 1;
     }
     if (update) {
         j->changed = 0u;
         update_lines(gb);
     }
+}
+
+/* The ticks advance; both land at their start, as SameBoy's. */
+void gb_joypad_advance(gb_core_t *gb, unsigned ticks)
+{
+    land(gb, ticks);
+    if (gb->joypad.delay)
+        gb->joypad.delay = (uint8_t)(gb->joypad.delay - ticks);
+}
+
+/* An M-cycle ends: one sample, of the lines as the ticks still owed leave
+ * them but for a switch that ends just then, which lands after it as a
+ * write at the start of the next M-cycle does. The filter's clock runs in HALT
+ * and stops in STOP mode, with the oscillator. Leaving STOP mode, it runs while
+ * the CPU waits for the oscillator to settle (TABA, once DIV's bit 15 is up),
+ * so the request of the line that ended it is there when the CPU goes on; the
+ * core's wait is SameBoy's 8 clocks (phase-6.md, M7), so each M-cycle of it
+ * samples enough to fill the filter. */
+void gb_joypad_m_cycle(gb_core_t *gb)
+{
+    unsigned samples = gb->cpu.waking ? 4u : 1u;
+
+    if (gb->cpu.stopped)
+        return;
+    land(gb, gb->ppu_owed > 0u ? gb->ppu_owed - 1u : 0u);
+    while (samples-- > 0u)
+        sample(gb);
 }
 
 /* Bits 7-6 unused and read 1 (Pan Docs). */

@@ -503,9 +503,10 @@ static void test_joyp_writes_reach_the_host(gbt_ctx *t)
     }
 }
 
-/* The lines are what the host last gave: a falling line requests the
- * joypad interrupt, a rising one and an unchanged one do not, and only
- * the low four bits are lines. */
+/* The lines are what the host last gave, and only the low four bits are
+ * lines. Four M-cycles with some line low request the joypad interrupt,
+ * through the filter every model has (phase-6.md, D16); a line that rises,
+ * an unchanged one and one that falls while another is low do not. */
 static void test_host_drives_the_lines(gbt_ctx *t)
 {
     unsigned m;
@@ -517,8 +518,9 @@ static void test_host_drives_the_lines(gbt_ctx *t)
         GBT_CHECK(t, joyp(h) == 0xFFu);
         gb_icd_set_joyp(h->gb, 0xFEu);
         GBT_CHECK(t, joyp(h) == 0xFEu); /* at once, with no clock */
-        GBT_CHECK(t, joypad_requested(h));
+        GBT_CHECK(t, !joypad_requested(h));
         steps(h, 2);
+        GBT_CHECK(t, joypad_requested(h));
         {
             gb_cpu_regs r;
 
@@ -531,23 +533,30 @@ static void test_host_drives_the_lines(gbt_ctx *t)
         steps(h, 4);
         gb_icd_set_joyp(h->gb, 0x05u);
         GBT_CHECK(t, joyp(h) == 0xD5u);
-        GBT_CHECK(t, joypad_requested(h));
         steps(h, 3);
         GBT_CHECK(t, joypad_requested(h)); /* IME is 0: it stays asked */
         host_free(h);
 
         h = host_select(sgb_models[m], 0x20u);
-        steps(h, 2);
         gb_icd_set_joyp(h->gb, 0x00u);
-        steps(h, 2); /* XOR A; LDH ($0F),A */
+        steps(h, 4); /* the request, then XOR A; LDH ($0F),A */
         GBT_CHECK(t, !joypad_requested(h));
         gb_icd_set_joyp(h->gb, 0x00u); /* unchanged */
+        steps(h, 6);
         GBT_CHECK(t, !joypad_requested(h));
         gb_icd_set_joyp(h->gb, 0x0Cu); /* two lines rise */
         GBT_CHECK(t, joyp(h) == 0xECu);
+        steps(h, 6);
         GBT_CHECK(t, !joypad_requested(h));
         gb_icd_set_joyp(h->gb, 0x0Au); /* one rises, one falls */
         GBT_CHECK(t, joyp(h) == 0xEAu);
+        steps(h, 6);
+        GBT_CHECK(t, !joypad_requested(h));
+        gb_icd_set_joyp(h->gb, 0x0Fu); /* all rise, then one falls */
+        steps(h, 6);
+        GBT_CHECK(t, !joypad_requested(h));
+        gb_icd_set_joyp(h->gb, 0x0Bu);
+        steps(h, 6);
         GBT_CHECK(t, joypad_requested(h));
         host_free(h);
     }

@@ -23,8 +23,11 @@
 # handoff to where each ROM ends, or for 8,000,000 instructions, so that
 # their EXPECT fail stays SameBoy's failure. Not the five of the SP's TAC
 # glitch: SameBoy has none and gb-c has the GBA's since step 7, so they are
-# held to their bytes in gbc-hw-tests.cmake. Step 10 adds
-# joy_interrupt_manual_delay, with the button its ROM waits for.
+# held to their bytes in gbc-hw-tests.cmake. And
+# joy_interrupt_manual_delay, with the button its ROM waits for, held to
+# where SameBoy parts from the hardware and gb-c: it takes the joypad
+# interrupt right after the write to P1 that asks for it, with no filter
+# on the lines (docs/research/phase-6.md, D16).
 #
 # Step 4, the APU (M3): ROMs that read wave RAM while CH3 plays, which an
 # AGB answers with $FF. Blargg's two and SameSuite's three are written for
@@ -131,7 +134,7 @@ foreach(case
 endforeach()
 
 gb_sc_agb_test(sameboy_compare_gbc-hw-joy-interrupt-manual-delay
-  "^no divergence in 3000000 instructions"
+  "^divergence at entry 1005799: SP PC PCMEM CY"
   sameboy-compare compare
   --rom "${gb_sc_gbc_hw_dir}/interrupts/joy_interrupt_manual_delay/joy_interrupt_manual_delay.gbc"
   --max-instructions 3000000 --input 1500000:a:press ${gb_sc_agb_args})

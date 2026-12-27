@@ -4,11 +4,12 @@
  * D2).
  *
  * 32 KiB, no mapper, generated and deterministic like rom.h's ROMs. It
- * waits for presses from the comparison's input script, running, halted
- * with IME set and halted with IME clear, then exposes a held button with
- * a JOYP selection write, and reads IF and JOYP into registers after each:
- * when a press lands, and so which instruction the interrupt is taken
- * at, is compared at every instruction (joypad-dispatch). A second ROM
+ * waits for presses from the comparison's input script, with the interrupt
+ * let in after them and with IME clear, then exposes a held button with a
+ * JOYP selection write, and reads IF and JOYP into registers after each:
+ * which changes ask for the interrupt, and when a press reaches the lines,
+ * is compared (joypad-dispatch); when it is asked for is not, since
+ * SameBoy has no filter there (docs/research/phase-6.md, D16). A second ROM
  * holds two buttons and changes the JOYP selection, reading JOYP at every
  * M-cycle after each change (joypad-select, SameBoy's selection switch
  * delay, M3). Their scripts are in tests/sameboy-compare/CMakeLists.txt.

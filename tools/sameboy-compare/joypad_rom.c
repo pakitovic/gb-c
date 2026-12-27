@@ -9,23 +9,28 @@
  * Its script (tests/sameboy-compare/CMakeLists.txt):
  *
  *   ld-b-b:a:press ld-c-c:a:release
- *   100000:down:press 150000:down:release 200000:start:press
+ *   2000:down:press 3000:down:release 4000:start:press
  *
- * 1. Running with IME set: A is pressed at the boundary after LD B,B,
- *    with both rows selected (the post-boot $CF), so IF is set during
- *    the next instruction, and the dispatch follows it (M4). The handler
- *    reads IF and JOYP into D and E and returns with IME clear. A is
- *    released after LD C,C.
- * 2. Halted with IME set, until Down is pressed at clock 100,000: the
- *    halted CPU sees it within the M-cycle it samples IF in.
- * 3. Halted with IME clear, through Down's release (no edge), until Start
- *    is pressed at 200,000: the CPU wakes without a dispatch and reads IF
- *    and JOYP.
+ * gb-c asks for the interrupt up to four M-cycles after SameBoy, which
+ * has no filter on the lines (docs/research/phase-6.md, D16), so the ROM
+ * looks at IF, or lets the interrupt in, only once both have asked for
+ * it: what is compared is which changes make a request, and the lines at
+ * every instruction. When it is made is test_joypad.c's.
+ *
+ * 1. A is pressed at the boundary after LD B,B, with IME clear and both
+ *    rows selected (the post-boot $CF). EI then lets the interrupt in.
+ *    The handler reads IF and JOYP into D and E and returns with IME
+ *    clear. A is released after LD C,C.
+ * 2. JOYP is read until Down is pressed at clock 2,000, and EI lets that
+ *    interrupt in too.
+ * 3. JOYP is read until Down is released at 3,000, which asks for
+ *    nothing: IF is read. Then until Start is pressed at 4,000, and IF
+ *    and JOYP are read, with IME clear.
  * 4. With Start held, JOYP selects the d-pad (Start leaves the lines), IF
  *    is cleared, and JOYP selects the buttons: the write alone pulls line
- *    3 low and sets IF (M2). JOYP is read only after a wait longer than
- *    SameBoy's selection switch delay (M3), which the comparison does not
- *    measure here.
+ *    3 low and sets IF (M2). JOYP and IF are read only after a wait
+ *    longer than SameBoy's selection switch delay (M3), which the
+ *    comparison does not measure here.
  * Then a loop reads JOYP and IF for ever.
  */
 #include "joypad_rom.h"
@@ -46,20 +51,25 @@ static const uint8_t code[] = {
     0x31, 0xFE, 0xDF,       /* LD SP,$DFFE */
     0xAF, 0xE0, 0x40,       /* XOR A; LDH (LCDC),A: the LCD off */
     0x3E, 0x10, 0xE0, 0xFF, /* LD A,$10; LDH (IE),A: joypad only */
-    /* 1: running, IME set */
+    /* 1: a press */
+    0xF3,                   /* DI */
     0xAF, 0xE0, 0x0F,       /* XOR A; LDH (IF),A */
-    0xFB, 0x00,             /* EI; NOP */
     0x40,                   /* LD B,B: A is pressed after it */
-    0x00, 0x00, 0x00, 0x00, /* NOPs: the dispatch comes after the first */
-    0xF3,                   /* DI */
-    0x49, 0x00,             /* LD C,C: A is released after it; NOP */
-    /* 2: halted, IME set */
+    0x00, 0x00, 0x00, 0x00, /* NOPs: the request */
+    0xFB, 0x00, 0x00,       /* EI; NOPs: the dispatch, after the first */
+    0x49, 0x00, 0x00, 0x00, /* LD C,C: A is released after it; NOPs */
+    /* 2: a press while JOYP is read */
     0xAF, 0xE0, 0x0F,       /* XOR A; LDH (IF),A */
-    0xFB, 0x76, 0x00,       /* EI; HALT; NOP */
-    /* 3: halted, IME clear */
-    0xF3,                   /* DI */
+    0xF0, 0x00, 0xE6, 0x0F, /* LDH A,(JOYP); AND $0F */
+    0xFE, 0x0F, 0x28, 0xF8, /* CP $0F; JR Z,-8: until a line is low */
+    0xFB, 0x00, 0x00,       /* EI; NOPs */
+    /* 3: a release, then a press, IME clear */
     0xAF, 0xE0, 0x0F,       /* XOR A; LDH (IF),A */
-    0x76, 0x00,             /* HALT; NOP */
+    0xF0, 0x00, 0xE6, 0x0F, /* LDH A,(JOYP); AND $0F */
+    0xFE, 0x0F, 0x20, 0xF8, /* CP $0F; JR NZ,-8: until none is */
+    0xF0, 0x0F, 0x57,       /* LDH A,(IF); LD D,A */
+    0xF0, 0x00, 0xE6, 0x0F, /* LDH A,(JOYP); AND $0F */
+    0xFE, 0x0F, 0x28, 0xF8, /* CP $0F; JR Z,-8: until one is again */
     0xF0, 0x0F, 0x57,       /* LDH A,(IF); LD D,A */
     0xF0, 0x00, 0x5F,       /* LDH A,(JOYP); LD E,A */
     /* 4: a selection write exposes the held Start */
@@ -67,8 +77,8 @@ static const uint8_t code[] = {
     0x06, 0x20, 0x05, 0x20, 0xFD, /* LD B,32; DEC B; JR NZ,-3 */
     0xAF, 0xE0, 0x0F,       /* XOR A; LDH (IF),A */
     0x3E, 0x10, 0xE0, 0x00, /* LD A,$10; LDH (JOYP),A: the buttons */
-    0xF0, 0x0F, 0x57,       /* LDH A,(IF); LD D,A */
     0x06, 0x20, 0x05, 0x20, 0xFD, /* LD B,32; DEC B; JR NZ,-3 */
+    0xF0, 0x0F, 0x57,       /* LDH A,(IF); LD D,A */
     0xF0, 0x00, 0x5F,       /* LDH A,(JOYP); LD E,A */
     /* the loop */
     0xF0, 0x00, 0x5F,       /* LDH A,(JOYP); LD E,A */
@@ -95,13 +105,16 @@ const char *gbsc_joypad_rom_name(unsigned i)
  * the four selections reads its own nibble (d-pad $D, buttons $E, both
  * $C, none $F). Each case writes its first selection to JOYP and waits
  * 128 clocks, more than SameBoy's longest delay (24), so the rows have
- * settled; clears IF; writes its second selection, and for a chained case
+ * settled; writes its second selection, and for a chained case
  * a third one 4 M-cycles later (LD A,D; LDH), or 2 (LD (HL),D), inside
  * the delay the second one started; then reads JOYP with LDH A,(C) every
- * 2 M-cycles for 32 M-cycles, and IF once. Each case runs twice, the
+ * 2 M-cycles for 32 M-cycles. Each case runs twice, the
  * second time with a NOP before the reads, so every M-cycle after the
- * write is read: when the rows switch, what bits 5-4 read and whether the
- * change raised the interrupt are compared at every instruction. The
+ * write is read: when the rows switch and what bits 5-4 read are compared
+ * at every instruction. IF is not read: gb-c's filter looks at whether any
+ * line is low and SameBoy at each line (phase-6.md, D16), so of two rows
+ * swapped with a button held in each, only SameBoy asks for the
+ * interrupt (test_joypad.c, switch_swap_rows). The
  * twelve changes cover every row of M3's table; the chained ones a second
  * write that completes the pending switch, one that rewrites the pending
  * value, one equal to the rows wired during the delay, and a short switch
@@ -152,7 +165,6 @@ static size_t emit_select_case(uint8_t *rom, size_t at, const uint8_t *c,
     const uint8_t first[] = {
         0x3E, c[0], 0xE0, 0x00,       /* LD A,first; LDH (JOYP),A */
         0x1E, 0x08, 0x1D, 0x20, 0xFD, /* LD E,8; DEC E; JR NZ,-3 */
-        0xAF, 0xE0, 0x0F,             /* XOR A; LDH (IF),A */
         0x3E, c[1], 0x16, c[2],       /* LD A,second; LD D,third */
         0xE0, 0x00,                   /* LDH (JOYP),A */
     };
@@ -171,8 +183,6 @@ static size_t emit_select_case(uint8_t *rom, size_t at, const uint8_t *c,
         rom[at++] = 0x00; /* NOP */
     for (i = 0; i < 16u; i++)
         rom[at++] = 0xF2; /* LDH A,(C) */
-    rom[at++] = 0xF0;     /* LDH A,(IF) */
-    rom[at++] = 0x0F;
     return at;
 }
 

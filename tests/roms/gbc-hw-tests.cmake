@@ -50,13 +50,6 @@
 #   - mode1_disablestat_end: the end of mode 1's STAT source (M9); step 8
 #     reads it again.
 #   - sc_change_freq_gbc and sio_irq_delay: the serial port (M10, out).
-#   - joy_interrupt_manual_delay: with a button held, writing P1 raises the
-#     joypad interrupt, which every console dumped (GB, GBP, GBC and SP)
-#     takes one or two instructions later than gb-c and SameBoy, so A is
-#     $30 there and $00 here, on the DMG-B, the MGB and the CGBs too. It is
-#     an open fault of the joypad interrupt, not of the AGB. SameBoy leaves
-#     the DMG's circuit that filters the lines as a TODO
-#     (Core/joypad.c:135).
 
 # <directory>, <ROM> <SHA-256>, <dump> <SHA-256>.
 set(gb_gbc_hw_rows
@@ -848,7 +841,10 @@ set(gb_gbc_hw_rows
 #   - speed_change_cancel, the dump taken with the button held: from the
 #     start, so that it is down when STOP runs.
 #   - joy_interrupt_manual_delay: any time; the ROM raises the interrupt
-#     itself, in a write to P1 with the button held.
+#     itself, in a write to P1 with the button held. Every console dumped
+#     (GB, GBP, GBC and SP) takes it as the filter on the lines does
+#     (docs/research/phase-6.md, D16), with A at $30; SameBoy, which has
+#     none, at $00.
 set(gb_gbc_hw_cpu_corrupted_stop
   INPUTS 8000000:a:press 8100000:a:release)
 set(gb_gbc_hw_dma_dma_halt_stop_speedchange
@@ -891,7 +887,6 @@ set(gb_gbc_hw_known_fail
   dma/dma_valid_sources_dmg_mode
   dma/dma_valid_sources_gbc_mode
   dma/hdma_valid_sources
-  interrupts/joy_interrupt_manual_delay
   lcd/lcd_frame_timings/mode1/mode1_disablestat_end_dmg_mode
   lcd/lcd_frame_timings/mode1/mode1_disablestat_end_gbc_mode
   serial/sc_change_freq_gbc
@@ -967,9 +962,6 @@ set_tests_properties(gbc-hw-dma-dma-valid-sources-dmg-mode-gba
 set_tests_properties(gbc-hw-dma-hdma-valid-sources-gba
   PROPERTIES PASS_REGULAR_EXPRESSION
   "battery: 64 of 148 bytes differ, first at .00050: .3E, expected .06")
-set_tests_properties(gbc-hw-interrupts-joy-interrupt-manual-delay-gba-sp
-  PROPERTIES PASS_REGULAR_EXPRESSION
-  "battery: 1 of 5 bytes differ, first at .00000: .00, expected .30")
 set_tests_properties(gbc-hw-cpu-speed-change-timing-fine-gba-sp
   PROPERTIES PASS_REGULAR_EXPRESSION
   "battery: 2 of 8 bytes differ, first at .00001: .F5, expected .F6")

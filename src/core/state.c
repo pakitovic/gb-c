@@ -203,19 +203,23 @@ static void walk_serial(walker *w, gb_serial *s)
 }
 
 /* The buttons held are emulated state in gb-c (D12). The delay is in
- * clocks, as clk()'s times are. */
+ * clocks, as clk()'s times are; the lines carry the filter. */
 static void walk_joypad(walker *w, gb_joypad *j)
 {
     uint8_t delay = (uint8_t)(j->delay / GB_TICKS_PER_CLOCK);
+    uint8_t lines = gb_joypad_packed(j);
 
     u8(w, &j->buttons);
     u8(w, &j->changed);
     u8(w, &j->select);
     u8(w, &j->wired);
     need(w, u8(w, &delay) <= UINT8_MAX / GB_TICKS_PER_CLOCK);
-    if (!w->dry)
+    u8(w, &lines);
+    if (!w->dry) {
         j->delay = (uint8_t)(delay * GB_TICKS_PER_CLOCK);
-    u8(w, &j->lines);
+        j->lines = lines & 0x0Fu;
+        j->filter = (uint8_t)(lines >> 4 ^ gb_joypad_full(j->lines));
+    }
 }
 
 /* Ranges (ppu.c): the line 0-153 and dot 0-456; the mode and interrupt
