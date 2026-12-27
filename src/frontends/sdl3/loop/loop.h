@@ -52,9 +52,10 @@
  * audio device paces an SGB at its own rate. The library is part of every
  * snapshot and of a save state, after the core's (gb_persist.h).
  *
- * Two linked consoles (pair.h): a gbf_pair joins two loops by the link
- * library. Each console's frames end on their own, with all a frame's end
- * does but the rewind's snapshot.
+ * Several consoles in one session: a gbf_pair (pair.h) joins two loops by
+ * the link library, a gbf_hub (hub.h) up to four by the Four Player
+ * Adapter library. Each console's frames end on their own, with all a
+ * frame's end does but the rewind's snapshot.
  *
  * C17 under the core's rules (AGENTS.md), but for the memory the host
  * allocates once at start-up and lends to gbf_loop_init() (D15).
@@ -181,7 +182,7 @@ typedef struct gbf_loop {
     uint64_t rumble_last;   /* clock the share was counted to */
     uint64_t rumble_clocks; /* clocks on in the frame */
     int rewind_enabled;
-    int rewind_held; /* off while the loop is in a pair */
+    int rewind_held; /* off while the loop is in a session */
     /* The Super Game Boy's host side, used on the SGB models only. */
     gb_sgb_t sgb;
     gb_sgb_t sgb_copy; /* gbf_loop_load_state() tries a state on it */
@@ -346,18 +347,30 @@ void gbf_loop_set_muted(gbf_loop *l, uint8_t channels);
 uint64_t gbf_loop_timeline(const gbf_loop *l);
 
 /* Turns the rewind off, emptying its history, or back on: a loop in a
- * pair does not rewind (pair.h). Nothing for a loop with no rewind
+ * session does not rewind (pair.h, hub.h). Nothing for a loop with no rewind
  * buffer. */
 void gbf_loop_hold_rewind(gbf_loop *l, int hold);
 
-/* A frame's two ends, for a pair (pair.h), which runs its consoles an
- * instruction at a time and so ends their frames itself; a loop that
- * runs alone never calls them. A frame begins: what its end reports is
- * counted from here. */
+/* A frame's two ends, for a session (pair.h, hub.h), which runs its
+ * consoles an instruction at a time and so ends their frames itself; a
+ * loop that runs alone never calls them. A frame begins: what its end
+ * reports is counted from here. */
 void gbf_loop_begin_frame(gbf_loop *l);
 /* The core has run to a frame's end, or as far as it was asked to
  * (loop.c). */
 void gbf_loop_end_frame(gbf_loop *l);
+
+/* And the two ends of a console's turn in a session. The first returns 1
+ * for an SGB2 whose host holds its CPU, which runs no instruction in its
+ * turn; otherwise it calls the host's boundary hook, when it has one, as a
+ * loop that runs alone does, and returns 0. Between the two the session's
+ * library runs the instruction, or holds the console with
+ * gbf_loop_held(): clocks pass on the timeline alone, and frame_ended
+ * says whether they complete a frame. The second ends the frame, if one
+ * ended, and begins the next, and returns whether it did. */
+int gbf_loop_begin_turn(gbf_loop *l);
+void gbf_loop_held(gbf_loop *l, uint32_t clocks, int frame_ended);
+int gbf_loop_end_turn(gbf_loop *l);
 
 #ifdef __cplusplus
 }

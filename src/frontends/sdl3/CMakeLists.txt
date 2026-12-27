@@ -12,13 +12,14 @@
 #               into the asset cache, or an installed SDL3 with
 #               GB_SDL3_SYSTEM=ON (cmake/GbSdl3.cmake)
 add_library(gb_frontend_loop STATIC
-  loop/battery.c loop/border.c loop/colour.c loop/loop.c loop/menu.c
+  loop/battery.c loop/border.c loop/colour.c loop/hub.c loop/loop.c
+  loop/menu.c
   loop/model.c loop/pair.c loop/picture.c
   loop/rewind.c loop/settings.c)
 target_include_directories(gb_frontend_loop PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(gb_frontend_loop
-  PUBLIC gb::core gb::audio gb::persist gb::sgb gb::link
+  PUBLIC gb::core gb::audio gb::persist gb::sgb gb::link gb::dmg07
   PRIVATE gb_compile_options)
 if(MSVC)
   # snprintf() is standard C; MSVC's C4996 would turn it into an error

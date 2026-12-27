@@ -116,34 +116,13 @@ unsigned gbf_pair_step(gbf_pair *p, int *frame_ended)
     unsigned console = gb_link_next(&p->link);
     gbf_loop *l = p->loop[console];
 
-    if (gbf_loop_sgb(l) != NULL && gb_sgb_holds_cpu(&l->sgb)) {
-        /* No instruction runs, as in gbf_loop_frame(): the console's
-         * turn passes on the timeline and in the session alone, and a
-         * frame's worth of turns ends a frame. */
-        l->offset += GB_LINK_HELD_CLOCKS;
-        l->frame_ended = gb_link_hold(&p->link);
-        *frame_ended = l->frame_ended;
-        if (l->frame_ended) {
-            gbf_loop_end_frame(l);
-            gbf_loop_begin_frame(l);
-        }
-        return console;
-    }
-    if (l->host.boundary != NULL) {
-        gb_cpu_regs regs;
-        uint8_t pressed;
-
-        gb_get_cpu_regs(l->gb, &regs);
-        if (l->host.boundary(l->host.user, regs.pc, gb_clock_count(l->gb),
-                             &pressed))
-            gbf_loop_set_joypad(l, pressed);
-    }
-    (void)gb_link_step(&p->link);
-    *frame_ended = l->frame_ended;
-    if (l->frame_ended) {
-        gbf_loop_end_frame(l);
-        gbf_loop_begin_frame(l);
-    }
+    /* No instruction runs in a held turn, and a frame's worth of them
+     * ends a frame. */
+    if (gbf_loop_begin_turn(l))
+        gbf_loop_held(l, GB_LINK_HELD_CLOCKS, gb_link_hold(&p->link));
+    else
+        (void)gb_link_step(&p->link);
+    *frame_ended = gbf_loop_end_turn(l);
     return console;
 }
 
