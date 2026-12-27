@@ -6,6 +6,8 @@
 
 #include "gb/gb_sgb.h"
 
+#include <string.h>
+
 #define PORTS  GB_DMG07_PORTS
 #define HEADER GB_PERSIST_SESSION_HEADER_SIZE(PORTS)
 
@@ -78,12 +80,11 @@ static gbf_hub_file_status open_file(const gbf_hub *h,
                                      const uint8_t *rom_sha256,
                                      const uint8_t *file, size_t size, parts *p)
 {
-    static const parts none;
     const uint8_t *console[PORTS];
     size_t length[PORTS];
     unsigned port;
 
-    *p = none;
+    memset(p, 0, sizeof *p);
     if (gb_persist_session_open(PORTS, file, size, &p->join, &p->join_size,
                                 console, length)
         != GB_PERSIST_OK)
