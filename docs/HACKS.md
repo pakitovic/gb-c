@@ -19,7 +19,11 @@ comparisons, then the comparisons labelled `needs-hack`. Each test that needs a 
 CTest label `needs-hack` and, without the switch, is registered as an
 expected failure: a ROM test with `EXPECT fail`, a SameBoy comparison
 with the first difference measured without its hack, so it stays red if
-it agrees or fails another way. A new hack adds its guard tests to those
+it agrees or fails another way. A four-console game (`tests/roms/dmg07.cmake`)
+has nothing to compare with, so it is the third form: without the switch it
+must give the other result kept after `NO_HACKS`, another digest or the
+sentence that says how the session fails, and it then reads as a pass, which
+does not mean that the game is right without the hack. A new hack adds its guard tests to those
 lists in the same change. To see the core by mechanism alone:
 
 ```sh
@@ -163,6 +167,9 @@ Copy this block for each new hack, newest last.
 - **Switch:** behind `GB_HACKS`. Without it,
   `sameboy_compare_stat-write-edge` diverges at entry 2,097, and F-1 Race
   is expected to differ at frame 914.
+  Of the four-console sessions (`tests/roms/dmg07.cmake`), F-1 Race's shows
+  other pictures, and in F1 Pole Position's the consoles stop before the
+  race.
 - **What would remove it:** a T-cycle account of the STAT line at the
   start of a visible line (for example docboy's, whose line is not
   lowered there) that yields SameBoy's case and the other STAT write

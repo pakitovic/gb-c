@@ -12,6 +12,8 @@
 
 /* The settings, which the program reads at P_RATE and on. */
 #define SETTINGS 0x0300u
+/* Where the program jumps to arm as the transmission starts. */
+#define STARTED  0x01EDu
 
 /* At $0150. It polls SC, with no interrupts and no stack. In high RAM:
  *   $80 port     its number, 1 to 4, as the adapter gives it
@@ -133,7 +135,7 @@ static const uint8_t program[] = {
     0xE0, 0x83,       /* LDH (pos),A */
     0xE0, 0x85,       /* LDH (packets),A */
     0xE0, 0x88,       /* LDH (ones),A */
-    0xC3, 0x60, 0x01, /* JP arm */
+    0xC3, 0x60, 0x01, /* JP arm (STARTED) */
 
     /* The transmission. ones stays 0 while the packet is all $FF. */
     0x7B,             /* data: LD A,E */
@@ -231,6 +233,22 @@ void adapter_rom_wait(uint8_t *rom, uint16_t turns)
 
     memcpy(rom + 0x0100u, entry, sizeof entry);
     memcpy(rom + 0x0310u, loop, sizeof loop);
+    gbsc_rom_finish(rom, "GB-C ADAPTER");
+}
+
+void adapter_rom_hang(uint8_t *rom, uint8_t port)
+{
+    static const uint8_t entry[] = {0xC3, 0x30, 0x03}; /* JP $0330 */
+    const uint8_t jr = port == 0u ? 0x18u : 0x28u;     /* JR or JR Z, itself */
+    const uint8_t stop[] = {
+        0xF0, 0x80,       /* LDH A,(port) */
+        0xFE, port,       /* CP port */
+        jr,   0xFE,       /* the stop */
+        0xC3, 0x60, 0x01, /* JP arm */
+    };
+
+    memcpy(rom + STARTED, entry, sizeof entry);
+    memcpy(rom + 0x0330u, stop, sizeof stop);
     gbsc_rom_finish(rom, "GB-C ADAPTER");
 }
 

@@ -1,0 +1,20 @@
+# F1 Pole Position, MULTI PLAYER with four racers and two of the game's
+# (../game.c has the format; docs/research/phase-17.md, "Step 5 as
+# built").
+
+1234   150   150    1  start   4
+1234   300   330   30  down    4
+1234   400   400    1  a       4
+# The racer entry and the track, as they are offered.
+1234   700  1700  200  a       4
+# Out of the pits, with the car as it is.
+1234  1850  1850    1  down    4
+1234  1950  1950    1  a       4
+# The throttle, and a different hand on the wheel each.
+1234  2200  2200    1  a    7000
+1     3100  7000   60  right  10
+2     3100  7000   60  right  20
+3     3100  7000  120  right  20
+3     3160  7000  120  left   20
+4     3100  7000  120  right  30
+4     3160  7000  120  left   20

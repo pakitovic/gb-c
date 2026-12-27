@@ -41,6 +41,11 @@ void adapter_rom_make(uint8_t *rom, const adapter_rom_settings *s);
  * starts, so that consoles switched on together are not in step. */
 void adapter_rom_wait(uint8_t *rom, uint16_t turns);
 
+/* Makes a ROM written so stop its program for good, with the port left
+ * alone, on the console of port, 1 to 4, as the transmission starts; 0
+ * for every console. */
+void adapter_rom_hang(uint8_t *rom, uint8_t port);
+
 /* The n-th byte of data, from 0, that the console on port, 0 to 3, sends
  * in a transmission. */
 uint8_t adapter_rom_data(unsigned port, unsigned n);

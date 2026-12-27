@@ -1,0 +1,12 @@
+# Top Rank Tennis, GROUP PLAY: doubles with four players (../game.c has
+# the format; docs/research/phase-17.md, "Step 5 as built").
+
+1234   100   100    1  start   4
+# The first console is the master: it starts the group, and takes the
+# court, one set and the level as they are offered.
+1      300  1100  200  start   4
+# A is the serve and the stroke; nobody runs after the ball.
+1     1700 10000   50  a       4
+2     1710 10000   40  a       4
+3     1720 10000   45  a       4
+4     1730 10000   35  a       4

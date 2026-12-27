@@ -120,6 +120,78 @@ gb_dmg07_snakes(dmg07-snakes-four-cut
   RESULT "winner 1, 401 ticks, \
 5a4273102610db3c4675da81b29fcd4d6c35609003494d158e5fd9eaf60f46d3")
 
+# Commercial games with four consoles (tests/dmg07/game.c; docs/research/
+# phase-17.md, D7.5, "Step 5 as built"): local files, skipped where
+# GB_LOCAL_ROMS does not hold them, so in CI, and checked on the
+# maintainer's machine. The plans of what the players press are in
+# tests/dmg07/games/, and a bad one fails with the ROM missing too. Each
+# result was taken from a session a person had looked at; it guards the
+# session against changes and says nothing of the hardware.
+#
+# A game that needs a hack (docs/HACKS.md) gives after NO_HACKS the whole
+# result without it, which a build without GB_HACKS must then show: that
+# of a session with other pictures, which nobody looked at, or the
+# sentence that says how the session fails.
+#
+# gb_dmg07_game(<name> <file> <sha256> <frames> <settings and packets>
+#               <digest> [NO_HACKS <result>])
+function(gb_dmg07_game name file sha256 frames session digest)
+  cmake_parse_arguments(PARSE_ARGV 6 arg "" "NO_HACKS" "")
+  set(labels phase17 rom gate active-phase dmg07 local)
+  set(result "${session}, ${digest}")
+  if(arg_NO_HACKS)
+    list(APPEND labels needs-hack)
+    if(NOT GB_HACKS)
+      set(result "${arg_NO_HACKS}")
+    endif()
+  endif()
+  _gb_rom_path(rom "${file}" "${GB_LOCAL_ROMS}")
+  add_test(NAME dmg07-game-${name}
+    COMMAND dmg07-game "${rom}" ${sha256}
+            "${PROJECT_SOURCE_DIR}/tests/dmg07/games/${name}.txt"
+            ${frames} "${result}")
+  set_tests_properties(dmg07-game-${name} PROPERTIES
+    SKIP_RETURN_CODE 77
+    LABELS "${labels}")
+endfunction()
+
+# The bench itself, on synthetic ROMs, so on every CI target.
+add_test(NAME dmg07-game-bench
+  COMMAND "${CMAKE_COMMAND}" "-DGAME=$<TARGET_FILE:dmg07-game>"
+          "-DROM=$<TARGET_FILE:dmg07-game-rom>"
+          "-DEMULATOR=${gb_snakes_emulator}"
+          "-DPLAN=${PROJECT_SOURCE_DIR}/tests/dmg07/games/wave-race.txt"
+          "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/adapter-game"
+          -P "${PROJECT_SOURCE_DIR}/tests/cmake/adapter_game.cmake")
+set_tests_properties(dmg07-game-bench PROPERTIES
+  LABELS "phase17;gate;active-phase;dmg07")
+
+# The race up to the leader's second lap. The digest needs H2, as the
+# game's comparison with SameBoy does.
+gb_dmg07_game(f1-race "F-1 Race (World) (Rev 1).gb"
+  32ff6a1b3e5a53584dfe9e90ce5311b5afac48c9e0d2c0a3ac81fc39d333a961 8500
+  "rate 28, size 4, 5160 packets"
+  5dddf625b2ed76d408cef086ff14a2159a0a91c6e6187e51668392420ff9b3f5
+  NO_HACKS "rate 28, size 4, 5160 packets, \
+623223f7579abf2f0bba837058db0e2530f42ad24e8f9a089301651a4854737c")
+# A whole race, which nobody finishes in time, and its table.
+gb_dmg07_game(wave-race "Wave Race (USA, Europe).gb"
+  5c11041f10b7ee96d433ef167dcb331acbf92deece796cdc10eb30ab7da1efee 5600
+  "rate ff, size 1, 2799 packets"
+  934ed977da0d5b45759524979c2a09d87d82c2b1d492e4ccd5261f24e18b9fb1)
+# A whole game of doubles and its scoreboard.
+gb_dmg07_game(top-rank-tennis "Top Rank Tennis (USA).gb"
+  b6d848f3311331f2a73e1705ee08017ba49c22d70746dc3c7979998682a27982 10200
+  "rate 85, size 3, 7348 packets"
+  83fa813941d9abd2b86a970cdceafeea0560a055825445fe44fdafb9d2269975)
+# The first 35 seconds of the race. Without H2 the consoles stop, blank or
+# half drawn, before it starts.
+gb_dmg07_game(f1-pole-position "F1 Pole Position (USA, Europe).gb"
+  333d1f46efb1582ea444950d6e820543fea445e907e597e921ccfd3e4e9304f8 6500
+  "rate 00, size 4, 5712 packets"
+  218d88f2bcf86e51974cb74e57695232d29103e046aadf0234338b179d825039
+  NO_HACKS "console 1 no longer listens to the adapter")
+
 # The state of a session on the adapter and the headless mode with it
 # (docs/research/phase-17.md, D8, "Step 4 as built"; tests/cmake/
 # adapter_session.cmake), on the synthetic ROM: the session cut by states

@@ -1,0 +1,21 @@
+# Wave Race, MULTI with four riders (../game.c has the format;
+# docs/research/phase-17.md, "Step 5 as built").
+
+1234   100   100    1  down    4
+1234   180   180    1  start   4
+# Names of three letters for the first two and two for the others.
+2      340   340    1  right   4
+3      340   360   20  right   4
+4      340   380   20  right   4
+1234   420   540   60  a       4
+# The name, the series, the course and the grid, as they are offered.
+1234   700  1500  200  start   4
+# The race. A held for a second stalls the engine, with one player too.
+1     2010  6000   60  a      40
+2     2010  6000   60  a      35
+3     2010  6000   60  a      30
+4     2010  6000   60  a      25
+1     2500  6000  240  right   8
+2     2560  6000  240  right   8
+3     2620  6000  180  right   8
+4     2680  6000  180  right   8

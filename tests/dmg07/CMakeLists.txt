@@ -43,6 +43,22 @@ if(MSVC)
   target_compile_definitions(dmg07-session PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 
+# And a commercial game, from a plan of what its players press;
+# tests/roms/dmg07.cmake has the games.
+add_executable(dmg07-game game.c bench.c)
+target_link_libraries(dmg07-game PRIVATE gb::dmg07 gb::core core_scramble
+  bench_common gb_compile_options)
+if(MSVC)
+  target_compile_definitions(dmg07-game PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
+# The synthetic ROMs that check that bench (tests/cmake/adapter_game.cmake).
+add_executable(dmg07-game-rom game_rom.c adapter_rom.c)
+target_link_libraries(dmg07-game-rom PRIVATE gbsc gb_compile_options)
+if(MSVC)
+  target_compile_definitions(dmg07-game-rom PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
 # Replays a capture of a real adapter; tests/roms/dmg07.cmake has the four.
 add_executable(dmg07-replay replay.c)
 target_link_libraries(dmg07-replay PRIVATE gb::dmg07 dmg07_fake_core
