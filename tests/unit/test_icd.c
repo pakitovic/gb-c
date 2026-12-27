@@ -562,6 +562,26 @@ static void test_host_drives_the_lines(gbt_ctx *t)
     }
 }
 
+/* The filter takes one sample an M-cycle here too: over NOPs, the fourth
+ * makes the request. */
+static void test_host_line_takes_four_samples(gbt_ctx *t)
+{
+    const uint8_t code[] = {0x00};
+    unsigned m;
+
+    for (m = 0; m < GBT_COUNT(sgb_models); m++) {
+        host *h = host_new(sgb_models[m], code, sizeof code);
+
+        steps(h, 4);
+        gb_icd_set_joyp(h->gb, 0x0Eu);
+        steps(h, 3);
+        GBT_CHECK(t, !joypad_requested(h));
+        steps(h, 1);
+        GBT_CHECK(t, joypad_requested(h));
+        host_free(h);
+    }
+}
+
 /* The core computes no lines of its own: the buttons of gb_set_joypad()
  * reach neither JOYP nor IF, whatever the selection, and a selection
  * write moves no line. */
@@ -676,6 +696,7 @@ int main(void)
         {"lcd_off_inside_a_line", test_lcd_off_inside_a_line},
         {"joyp_writes_reach_the_host", test_joyp_writes_reach_the_host},
         {"host_drives_the_lines", test_host_drives_the_lines},
+        {"host_line_takes_four_samples", test_host_line_takes_four_samples},
         {"buttons_have_no_effect", test_buttons_have_no_effect},
         {"host_answers_inside_the_write", test_host_answers_inside_the_write},
         {"other_models_have_no_icd", test_other_models_have_no_icd},

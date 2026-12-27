@@ -83,6 +83,18 @@ static int joypad_requested(const bench *b)
     return (gb_peek(b->gb, 0xFF0Fu) & IF_JOYPAD) != 0u;
 }
 
+/* The instructions run before a request, or 99. */
+static unsigned steps_to_request(bench *b)
+{
+    unsigned n = 0u;
+
+    while (!joypad_requested(b) && n < 99u) {
+        gb_step(b->gb);
+        n++;
+    }
+    return n;
+}
+
 /* Writes select to JOYP, clears IF, then loops at $0107, past SameBoy's
  * selection switch delay (24 clocks at most; phase-6.md, M3). */
 static bench *bench_select(uint8_t select)
@@ -378,6 +390,36 @@ static void test_halted_wakes_in_fifth_m_cycle(gbt_ctx *t)
     bench_free(b);
 }
 
+/* With IME clear the request ends the HALT with no dispatch, and the
+ * filter's clock has to run for it to come at all. */
+static void test_halted_goes_on_with_ime_clear(gbt_ctx *t)
+{
+    static const gb_model models[] = {GB_MODEL_DMG_B, GB_MODEL_CGB_E};
+    const uint8_t code[] = {
+        0xF3,                        /* DI */
+        0x3E, IF_JOYPAD, 0xE0, 0xFF, /* LD A,$10; LDH (IE),A */
+        0xAF, 0xE0,      0x0F,       /* XOR A; LDH (IF),A */
+        0xE0, 0x00,                  /* LDH (JOYP),A: both rows */
+        0x76,                        /* $010A: HALT */
+        0x00, 0x18,      0xFE,       /* NOP; $010C: JR -2 */
+    };
+    size_t i;
+
+    for (i = 0; i < GBT_COUNT(models); i++) {
+        bench *b = bench_new_model(models[i], code, sizeof code);
+
+        steps(b, 10u);
+        GBT_CHECK(t, pc_of(b) == 0x010Bu); /* halted */
+        gb_set_joypad(b->gb, GB_BUTTON_DOWN);
+        GBT_CHECK(t, steps_to_request(b) == 4u);
+        GBT_CHECK(t, pc_of(b) == 0x010Bu);
+        steps(b, 2u);
+        GBT_CHECK(t, pc_of(b) == 0x010Cu);
+        GBT_CHECK(t, joypad_requested(b));
+        bench_free(b);
+    }
+}
+
 /* --- The filter (phase-6.md, D16) ----------------------------------------
  *
  * Four flip-flops in a row sample "some line is low" once an M-cycle, and
@@ -396,21 +438,9 @@ static bench *bench_nops(gb_model model, const uint8_t *code, size_t len,
     return b;
 }
 
-/* The instructions run before a request, or 99. */
-static unsigned steps_to_request(bench *b)
-{
-    unsigned n = 0u;
-
-    while (!joypad_requested(b) && n < 99u) {
-        gb_step(b->gb);
-        n++;
-    }
-    return n;
-}
-
 /* A write that selects a held button's row, then NOPs: the write's own
  * M-cycle takes the first sample, so the third NOP makes the request, on
- * every model with a matrix. */
+ * every model with a matrix (the SGB's three: test_icd.c). */
 static void test_four_samples_on_every_model(gbt_ctx *t)
 {
     static const gb_model models[] = {
@@ -459,6 +489,37 @@ static void test_four_samples_in_double_speed(gbt_ctx *t)
     GBT_CHECK(t, (gb_peek(b->gb, 0xFF4Du) & 0x80u) != 0u);
     GBT_CHECK(t, joyp(b) == 0xDEu);
     GBT_CHECK(t, steps_to_request(b) == 3u);
+    bench_free(b);
+}
+
+/* Through the pause of a speed switch, a HALT, the filter samples on: a
+ * press inside it is asked for in four M-cycles, and the request ends the
+ * pause. */
+static void test_samples_during_speed_switch(gbt_ctx *t)
+{
+    const uint8_t code[] = {
+        0x3E, IF_JOYPAD, 0xE0, 0xFF, /* LD A,$10; LDH (IE),A */
+        0xAF, 0xE0,      0x0F,       /* XOR A; LDH (IF),A */
+        0x3E, 0x01,      0xE0, 0x4D, /* LD A,1; LDH (KEY1),A */
+        0x10, 0x00,                  /* STOP */
+        0x00, 0x18,      0xFE,       /* $010D: NOP; $010E: JR -2 */
+    };
+    bench *b = bench_new_model(GB_MODEL_CGB_E, code, sizeof code);
+
+    b->rom[0x0143] = 0x80; /* a CGB cartridge */
+    if (gb_load_rom(b->gb, b->rom, sizeof b->rom) != GB_OK)
+        abort();
+    gb_reset(b->gb);
+    while (pc_of(b) != 0x010Du)
+        gb_step(b->gb);
+    steps(b, 100u);
+    GBT_CHECK(t, pc_of(b) == 0x010Du); /* paused */
+    GBT_CHECK(t, (gb_peek(b->gb, 0xFF4Du) & 0x80u) != 0u);
+    gb_set_joypad(b->gb, GB_BUTTON_A);
+    GBT_CHECK(t, steps_to_request(b) == 4u);
+    GBT_CHECK(t, pc_of(b) == 0x010Du);
+    steps(b, 2u);
+    GBT_CHECK(t, pc_of(b) == 0x010Eu);
     bench_free(b);
 }
 
@@ -924,8 +985,10 @@ int main(void)
         {"selection_write_raises", test_selection_write_raises},
         {"dispatch_after_four_m_cycles", test_dispatch_after_four_m_cycles},
         {"halted_wakes_in_fifth_m_cycle", test_halted_wakes_in_fifth_m_cycle},
+        {"halted_goes_on_with_ime_clear", test_halted_goes_on_with_ime_clear},
         {"four_samples_on_every_model", test_four_samples_on_every_model},
         {"four_samples_in_double_speed", test_four_samples_in_double_speed},
+        {"samples_during_speed_switch", test_samples_during_speed_switch},
         {"short_pulse_ignored", test_short_pulse_ignored},
         {"second_line_raises_nothing", test_second_line_raises_nothing},
         {"gap_between_presses", test_gap_between_presses},
