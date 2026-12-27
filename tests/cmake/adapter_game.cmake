@@ -52,11 +52,13 @@ _game(stays 0 "${result}" "${result}")
 _game(stays 1 "expected:" "another result")
 _game(returns 1 "not in one transmission" "${result}")
 _game(one-hangs 1 "console 3 no longer listens" "${result}")
+_game(one-hangs 0 "console 3" "console 3 no longer listens to the adapter")
 _game(four-hang 1 "console 1 no longer listens" "${result}")
 
 # The sheet: a row of four pictures for each frame, in order and within
 # the run.
 _game(stays 0 "${result}" --show "${DIR}/sheet.pgm" 50 ${frames})
+_game(one-hangs 1 "console 3" --show "${DIR}/hangs.pgm" 50)
 file(SIZE "${DIR}/sheet.pgm" size)
 math(EXPR expected "15 + 2 * 4 * 160 * 144") # "P5 640 288 255\n"
 if(NOT size EQUAL expected)

@@ -23,10 +23,12 @@
  *
  * The session must reach the transmission with the four connected and stay
  * in it to the end, and each console must have listened to the adapter in
- * its last SILENCE frames, or the run fails whatever RESULT says. The
- * adapter itself does not notice a console that hangs: nothing leaves the
+ * its last SILENCE frames, or the result is only the sentence that says
+ * which of these failed, as the build without hacks has it for one game.
+ * The adapter itself does not notice a console that hangs: nothing leaves the
  * four connected in the transmission but a request. A game that goes on
- * listening and does nothing else shows only in its pictures. RESULT is
+ * listening and does nothing else shows only in its pictures. Otherwise
+ * RESULT is
  *
  *   "rate RR, size S, N packets, SHA-256"
  *
@@ -225,7 +227,7 @@ static void play(bench *b, session *s, sheet *out, unsigned long frames)
     }
 }
 
-/* Checks the session and writes its result into text. */
+/* Writes the session's result into text; whether the session is right. */
 static int judge(const bench *b, const session *s, char *text, size_t size)
 {
     uint8_t digests[PORTS][SHA256_DIGEST_SIZE];
@@ -233,13 +235,16 @@ static int judge(const bench *b, const session *s, char *text, size_t size)
     unsigned port;
 
     if (!s->began || s->left || b->hub.connected != (1u << PORTS) - 1u) {
-        printf("the four are not in one transmission to the end\n");
+        (void)snprintf(text, size,
+                       "the four are not in one transmission to the end");
         return 0;
     }
     for (port = 0; port < PORTS; port++) {
         if (gb_clock_count(b->gb[port]) - s->heard[port]
             > (uint64_t)SILENCE * FRAME_CLOCKS) {
-            printf("console %u no longer listens to the adapter\n", port + 1u);
+            (void)snprintf(text, size,
+                           "console %u no longer listens to the adapter",
+                           port + 1u);
             return 0;
         }
     }
@@ -353,13 +358,13 @@ int main(int argc, char **argv)
     }
     play(&b, &s, &out, frames);
     ok = judge(&b, &s, text, sizeof text);
-    if (ok)
-        printf("%s\n", text);
-    if (show)
+    printf("%s\n", text);
+    if (show) {
         ok = write_sheet(&out, argv[6]) && ok;
-    else if (ok && strcmp(text, argv[5]) != 0) {
-        printf("expected:\n%s\n", argv[5]);
-        ok = 0;
+    } else {
+        ok = strcmp(text, argv[5]) == 0;
+        if (!ok)
+            printf("expected:\n%s\n", argv[5]);
     }
     free(out.shades);
     bench_free(&b);
