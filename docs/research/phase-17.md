@@ -709,7 +709,9 @@ the test from M5, not taken from the library, and compared byte by byte:
 
 - one, two, three and four consoles, plugged in apart, two rounds each, with
   four pairs of rate and size that cover every size. The first console asks
-  for one change and the last for the other, in turn;
+  for one change and the last for the other, in turn. Two packets of each
+  transmission must also take the time M6 gives for the rate, within 500
+  clocks;
 - four models on one adapter: MGB, SGB2, CGB-E and AGB-A (D6);
 - a console that leaves in the transmission, at every size: its block reads
   zero from the next packet, the next ping does not show it, and after it is
@@ -738,12 +740,14 @@ wrong, moves the digest.
 
 **What each one sees.** Mutants of the library were run against both. The
 session test turns red on every one of the protocol's (the reply's delay,
-the blocks' order, the indicator's length, O1's wait, who may ask, the
-connected bits, the first data packet, an empty port). Den of Snakes uses a
+the blocks' order, the indicator's length, O1's wait, a second console that
+may not ask, the connected bits, the first data packet, an empty port) and
+of the rate in the transmission. Den of Snakes is blind to the rate, and uses a
 size of 1 only, so it misses those of the other sizes, but its long games
 catch one wrong bit that reaches one console, now and then, which the short
-sessions miss. Neither sees a console that is run too late after its pulse;
-`test_dmg07.c` does.
+sessions miss. Neither sees a console that is run too late after its pulse,
+nor a request taken from a port that is not connected; `test_dmg07.c` sees
+both.
 
 **What this does not prove.**
 
@@ -754,7 +758,8 @@ sessions miss. Neither sees a console that is run too late after its pulse;
 - What a console plugged in in the middle of a transmission sends is not
   compared, since it cannot know where the packet starts.
 - Den of Snakes was played on a real adapter, so its working here is
-  evidence for the protocol it uses: size 1 and its own rate.
+  evidence for the protocol it uses, with a size of 1. It is none for the
+  rate: with another one the consoles still agree.
 
 ## Decision log
 

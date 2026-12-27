@@ -15,6 +15,8 @@
 # registers tests of minutes. The state-*@agb-a tests of phase 16's closing
 # are estimates, their copies on the CGB-E; so are the 13 gbc-hw-lcd-mode2
 # and -mode3 timing ones, by the frames they run. Sorted by weight.
+# So are phase 17's test_dmg07_session and dmg07-snakes-*: twice the
+# estimates of the other list.
 headless-blargg-cgb-sound@cgb-e 1204
 headless-blargg-dmg-sound 1158
 headless-blargg-cgb-sound@agb-a 977
@@ -22,20 +24,24 @@ state-blargg-cpu-instrs 858
 state-blargg-dmg-sound 765
 headless-blargg-oam-bug 735
 docboy-huc3-tick 644
+dmg07-snakes-four-models 610
 state-blargg-cgb-sound@cgb-e 597
 state-blargg-cgb-sound@agb-a 597
 state-blargg-dmg-sound-headless 583
+dmg07-snakes-four 560
 headless-tellinglys 527
 headless-dmg-acid2@sgb 500
 headless-dmg-acid2@sgb2 497
 headless-dmg-acid2@sgb-pal 492
 state-blargg-oam-bug 482
+test_dmg07_session 460
 headless-sgb-ext-test-post-boot@sgb 458
 test_sgb_state 455
 headless-sgb-ext-test@sgb 454
 blargg-cpu-instrs 409
 test_ppu 391
 blargg-cgb-sound 372
+dmg07-snakes-one-leaves 370
 headless-dmg-acid2@cgb-a 365
 headless-dmg-acid2@cgb-b 365
 headless-dmg-acid2@agb-a 364

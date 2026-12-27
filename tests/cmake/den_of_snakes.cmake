@@ -30,6 +30,9 @@ if(NOT IS_DIRECTORY "${GBDK}/bin" OR NOT IS_DIRECTORY "${SOURCE}/src")
   return()
 endif()
 
+# lcc takes its toolchain from here before it looks beside itself.
+unset(ENV{GBDKDIR})
+
 function(_run)
   execute_process(COMMAND ${ARGN} WORKING_DIRECTORY "${DIR}"
     OUTPUT_VARIABLE output ERROR_VARIABLE output RESULT_VARIABLE status)

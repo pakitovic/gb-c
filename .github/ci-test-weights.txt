@@ -19,6 +19,8 @@
 # So are phase 16's headless-*@agb-a and state-*@agb-a: their copies on
 # the CGB-E. So are the 13 gbc-hw-lcd-mode2 and -mode3 timing ones: two
 # thirds of ARM's figures, the median ratio of the tests in both lists.
+# So are phase 17's test_dmg07_session, its seconds on ppc32-ubsan, and
+# dmg07-snakes-*, their native ASan seconds scaled as that test's are.
 headless-blargg-oam-bug 654
 state-blargg-dmg-sound-headless 536
 state-blargg-cgb-sound@cgb-e 516
@@ -35,17 +37,21 @@ blargg-dmg-sound 325
 blargg-cgb-sound 314
 state-dmg-acid2@sgb-headless 311
 headless-tellinglys 309
+dmg07-snakes-four-models 305
 headless-sgb-ext-test-post-boot@sgb 286
 state-dmg-acid2@sgb-pal-headless 283
 state-blargg-oam-bug 281
+dmg07-snakes-four 280
 state-blargg-halt-bug@sgb-pal 269
 headless-dmg-acid2@sgb-pal 240
+test_dmg07_session 230
 headless-sgb-ext-test@sgb 228
 gbc-hw-lcd-mode3-mode3-stat-timing-spr-en-gbc-mode-8x16-gba-sp 220
 state-dmg-acid2@sgb-pal 219
 headless-dmg-acid2@mgb 204
 test_battery 201
 state-tellinglys-headless 186
+dmg07-snakes-one-leaves 185
 rtc3test-sub-second-writes 184
 state-blargg-halt-bug@sgb 178
 blargg-cpu-instrs 173

@@ -6,8 +6,10 @@
  * on a real adapter. Each console runs the whole game, takes every button,
  * its own too, from the adapter's packets, and ticks once a packet
  * (README.md, "Game Implementation"; src/gameplay.c, process_packets()).
- * So at a given tick the consoles hold the same game, and one byte lost,
- * moved or changed on its way to one of them parts it from the rest.
+ * So at a given tick the consoles hold the same game, and a byte lost or
+ * moved on its way to one of them parts it from the rest. So does a changed
+ * one, unless it is a bit the game does not read, as the low half of its
+ * heartbeat.
  *
  *   dmg07-snakes ROM MODEL... [--leaves PORT TICK] [--show]
  *

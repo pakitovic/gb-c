@@ -7,7 +7,7 @@
  * packet; asks for the ping again, and so on for ever. Every byte the
  * adapter gives it goes to a log in work RAM. Its data names the port and
  * counts, so whoever reads a log knows which byte each one must be. It
- * never sends $CC, $FE or $FF as data but for port 3's $CC, one at a time.
+ * never sends $CC, $FE or $FF as data but for port 4's $CC, one at a time.
  *
  * It takes a whole packet of $FF, 4 * SIZE bytes, as the return to the
  * ping, and not four in a row: with a size of 4, four are the block of

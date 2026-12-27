@@ -216,6 +216,31 @@ static void check_logs(gbt_ctx *t, const bench *b, unsigned n,
     }
 }
 
+/* The clocks a packet of the transmission takes, from M6's rule: a floor
+ * set by the rate's low half, or its bytes at a step set by the high one
+ * and a tail, whichever is longer. In hundredths of a microsecond. */
+static uint32_t packet_clocks(const adapter_rom_settings *set)
+{
+    uint64_t least = 1699200u + (set->rate & 15u) * 99750u;
+    uint64_t step = 100200u + (set->rate >> 4) * 10507u;
+    uint64_t bytes = 4u * set->size * step + 38400u;
+
+    return (uint32_t)((bytes > least ? bytes : least) * SECOND / 100000000u);
+}
+
+/* Two packets of the first transmission take the time of the rate sent,
+ * but for the program's own loop. */
+static void check_rate(gbt_ctx *t, bench *b, const adapter_rom_settings *set)
+{
+    uint64_t start, taken, want = 2u * (uint64_t)packet_clocks(set);
+
+    GBT_CHECK(t, bench_until(b, 0u, ADAPTER_ROM_PACKETS, 1u, 4u * SECOND));
+    start = gb_clock_count(b->gb[0]);
+    GBT_CHECK(t, bench_until(b, 0u, ADAPTER_ROM_PACKETS, 3u, SECOND));
+    taken = gb_clock_count(b->gb[0]) - start;
+    GBT_CHECK(t, taken + 500u > want && taken < want + 500u);
+}
+
 /* n consoles, two rounds, with each size; the last console asks for the
  * transmission and the first to go back, or the other way round. */
 static void run_consoles(gbt_ctx *t, unsigned n, const gb_model *model)
@@ -239,6 +264,7 @@ static void run_consoles(gbt_ctx *t, unsigned n, const gb_model *model)
         adapter_rom_make(rom, &set);
         bench_init(&b);
         plug_in(&b, rom, model, n);
+        check_rate(t, &b, &set);
         GBT_CHECK(t, bench_until(&b, 0u, ADAPTER_ROM_ROUNDS, 2u, 4u * SECOND));
         /* Every console takes the byte that port 0's has just taken. */
         bench_run(&b, 1000u);
