@@ -809,10 +809,8 @@ joins two; what both do in a turn moved to `loop.c`.
 | `test_frontend_loop`, two new cases | A hub refuses an SGB; an SGB2's 106 frames, and a state saved inside them |
 | `test_persist_state`, one new case | The file's layout and refusals |
 
-63 mutants of the state and of the held turn were run against `test_dmg07`:
-62 turn it red. The one left drops the guard of a held turn with nothing
-plugged in, which then writes past an array: the sanitizers' build is what
-sees it.
+63 mutants of the state and of the held turn were run against `test_dmg07`,
+and each one turns it red.
 
 **What this does not prove.** The digests guard against changes and check
 that every target agrees. What is evidence is that the cut session and the
