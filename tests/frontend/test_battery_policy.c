@@ -497,8 +497,8 @@ static void test_a_second_console_keeps_its_own_sav(gbt_ctx *t)
         fixture_free(&f);
         return;
     }
-    GBT_CHECK(t, gbf_battery_open_second(f.battery, f.gb, DIR "/shared.gb",
-                                         NULL, 1000)
+    GBT_CHECK(t, gbf_battery_open_player(f.battery, f.gb, DIR "/shared.gb",
+                                         NULL, 2, 1000)
                      == GB_PERSIST_OK);
     /* The first console's .sav is not this one's game. */
     GBT_CHECK(t, gb_save_battery(f.gb, back, sizeof back, 0) == GB_OK);
@@ -517,11 +517,46 @@ static void test_a_second_console_keeps_its_own_sav(gbt_ctx *t)
     }
     GBT_CHECK(t, memcmp(back, first, sizeof first) == 0);
     /* Opened again as the second console, its own game comes back. */
-    GBT_CHECK(t, gbf_battery_open_second(f.battery, f.gb, DIR "/shared.gb",
-                                         NULL, 3000)
+    GBT_CHECK(t, gbf_battery_open_player(f.battery, f.gb, DIR "/shared.gb",
+                                         NULL, 2, 3000)
                      == GB_PERSIST_OK);
     GBT_CHECK(t, gb_save_battery(f.gb, back, sizeof back, 0) == GB_OK);
     GBT_CHECK(t, back[0] == 0x42);
+    fixture_free(&f);
+}
+
+/* Each player of one ROM file has a file of its own, by its number, and
+ * the first the .sav (docs/research/phase-17.md, B6). */
+static void test_each_player_keeps_its_own_file(gbt_ctx *t)
+{
+    static const char *const name[] = {DIR "/four.sav", DIR "/four.sa2",
+                                       DIR "/four.sa3", DIR "/four.sa4"};
+    static uint8_t back[RAM_8K];
+    fixture f = {0};
+    unsigned player;
+
+    if (!GBT_CHECK(t, fixture_new(&f, 0x03, 0x02))) {
+        fixture_free(&f);
+        return;
+    }
+    for (player = 1; player <= 4u; player++) {
+        uint8_t data[RAM_8K];
+
+        memset(data, (int)(0x10u * player), sizeof data);
+        GBT_CHECK(t, put_file(name[player - 1u], data, sizeof data));
+    }
+    for (player = 1; player <= 4u; player++) {
+        GBT_CHECK(t, gbf_battery_open_player(f.battery, f.gb, DIR "/four.gb",
+                                             NULL, player, 1000)
+                         == GB_PERSIST_OK);
+        GBT_CHECK(t, gb_save_battery(f.gb, back, sizeof back, 0) == GB_OK);
+        GBT_CHECK(t, back[1] == 0x10u * player);
+    }
+    /* No file is anyone else's: a fifth player keeps nothing. */
+    GBT_CHECK(t, gbf_battery_open_player(f.battery, f.gb, DIR "/four.gb", NULL,
+                                         5, 1000)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+    GBT_CHECK(t, gbf_battery_flush(f.battery, f.gb, 2000) == 0);
     fixture_free(&f);
 }
 
@@ -566,6 +601,7 @@ int main(void)
         {"backup time and failure", test_backup_time_and_failure},
         {"a second console keeps its own .sav",
          test_a_second_console_keeps_its_own_sav},
+        {"each player keeps its own file", test_each_player_keeps_its_own_file},
         {"only one console takes the second files",
          test_only_one_console_takes_the_second_files},
     };

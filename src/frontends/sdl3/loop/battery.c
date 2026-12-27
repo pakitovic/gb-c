@@ -25,9 +25,10 @@ static size_t ram_bytes(size_t size)
     return size - GBF_BATTERY_RTC;
 }
 
-static gb_persist_status open_as(gbf_battery *b, gb_core_t *gb,
-                                 const char *rom_path, const char *saves_dir,
-                                 uint64_t unix_time, int second)
+gb_persist_status gbf_battery_open_player(gbf_battery *b, gb_core_t *gb,
+                                          const char *rom_path,
+                                          const char *saves_dir,
+                                          unsigned player, uint64_t unix_time)
 {
     size_t size = gb_battery_size(gb), read = 0;
     gb_persist_status s;
@@ -37,10 +38,8 @@ static gb_persist_status open_as(gbf_battery *b, gb_core_t *gb,
         return GB_PERSIST_OK;
     if (size > GBF_BATTERY_MAX)
         return GB_PERSIST_TOO_LARGE;
-    s = second
-            ? gb_persist_second_sav_path(rom_path, saves_dir, b->path,
-                                         sizeof b->path)
-            : gb_persist_sav_path(rom_path, saves_dir, b->path, sizeof b->path);
+    s = gb_persist_player_sav_path(rom_path, saves_dir, player, b->path,
+                                   sizeof b->path);
     if (s != GB_PERSIST_OK) {
         b->path[0] = '\0';
         return s;
@@ -74,15 +73,7 @@ gb_persist_status gbf_battery_open(gbf_battery *b, gb_core_t *gb,
                                    const char *rom_path, const char *saves_dir,
                                    uint64_t unix_time)
 {
-    return open_as(b, gb, rom_path, saves_dir, unix_time, 0);
-}
-
-gb_persist_status gbf_battery_open_second(gbf_battery *b, gb_core_t *gb,
-                                          const char *rom_path,
-                                          const char *saves_dir,
-                                          uint64_t unix_time)
-{
-    return open_as(b, gb, rom_path, saves_dir, unix_time, 1);
+    return gbf_battery_open_player(b, gb, rom_path, saves_dir, 1, unix_time);
 }
 
 int gbf_battery_is_second(const char *rom_path, const char *peer_rom_path,

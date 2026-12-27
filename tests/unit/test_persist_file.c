@@ -104,14 +104,6 @@ static void test_second_console_names(gbt_ctx *t)
 {
     char out[32];
 
-    GBT_CHECK(
-        t, gb_persist_second_sav_path("roms/Tetris.gb", NULL, out, sizeof out)
-               == GB_PERSIST_OK);
-    GBT_CHECK(t, strcmp(out, "roms/Tetris.sa2") == 0);
-    GBT_CHECK(t, gb_persist_second_sav_path("roms/Tetris.gb", "saves", out,
-                                            sizeof out)
-                     == GB_PERSIST_OK);
-    GBT_CHECK(t, strcmp(out, "saves/Tetris.sa2") == 0);
     GBT_CHECK(t, gb_persist_second_state_path("roms/Tetris.gb", NULL, 0, out,
                                               sizeof out)
                      == GB_PERSIST_OK);
@@ -130,7 +122,54 @@ static void test_second_console_names(gbt_ctx *t)
     GBT_CHECK(t, gb_persist_second_state_path("roms/Tetris.gb", NULL, 10, out,
                                               sizeof out)
                      == GB_PERSIST_INVALID_ARGUMENT);
-    GBT_CHECK(t, gb_persist_second_sav_path("roms/", NULL, out, sizeof out)
+}
+
+/* The save of each player of one ROM file, mGBA's names again: the first
+ * keeps the .sav, the others .sa2 to .sa4 (docs/research/phase-17.md,
+ * B6). */
+static void test_player_names(gbt_ctx *t)
+{
+    static const char *const name[] = {"roms/Tetris.sav", "roms/Tetris.sa2",
+                                       "roms/Tetris.sa3", "roms/Tetris.sa4"};
+    char out[32];
+    unsigned player;
+
+    for (player = 1; player <= 4u; player++) {
+        GBT_CHECK(t, gb_persist_player_sav_path("roms/Tetris.gb", NULL, player,
+                                                out, sizeof out)
+                         == GB_PERSIST_OK);
+        GBT_CHECK(t, strcmp(out, name[player - 1u]) == 0);
+    }
+    GBT_CHECK(t, gb_persist_player_sav_path("roms/Tetris.gb", "saves", 3, out,
+                                            sizeof out)
+                     == GB_PERSIST_OK);
+    GBT_CHECK(t, strcmp(out, "saves/Tetris.sa3") == 0);
+    GBT_CHECK(t, gb_persist_player_sav_path("roms/Tetris.gb", NULL, 0, out,
+                                            sizeof out)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+    GBT_CHECK(t, gb_persist_player_sav_path("roms/Tetris.gb", NULL, 5, out,
+                                            sizeof out)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+    GBT_CHECK(t, gb_persist_player_sav_path("roms/", NULL, 2, out, sizeof out)
+                     == GB_PERSIST_INVALID_ARGUMENT);
+}
+
+/* The slots of a four-player session, which are no console's own
+ * (docs/research/phase-17.md, B7). */
+static void test_session_slot_names(gbt_ctx *t)
+{
+    char out[32];
+
+    GBT_CHECK(t, gb_persist_session_state_path("roms/Tetris.gb", NULL, 0, out,
+                                               sizeof out)
+                     == GB_PERSIST_OK);
+    GBT_CHECK(t, strcmp(out, "roms/Tetris.4p.s0") == 0);
+    GBT_CHECK(t, gb_persist_session_state_path("roms/Tetris.gb", "saves", 9,
+                                               out, sizeof out)
+                     == GB_PERSIST_OK);
+    GBT_CHECK(t, strcmp(out, "saves/Tetris.4p.s9") == 0);
+    GBT_CHECK(t, gb_persist_session_state_path("roms/Tetris.gb", NULL, 10, out,
+                                               sizeof out)
                      == GB_PERSIST_INVALID_ARGUMENT);
 }
 
@@ -360,6 +399,8 @@ int main(void)
         {"save name must fit", test_save_name_must_fit},
         {"state names", test_state_names},
         {"second console names", test_second_console_names},
+        {"player names", test_player_names},
+        {"session slot names", test_session_slot_names},
         {"write then read", test_write_then_read},
         {"overwrite replaces and leaves no temporary",
          test_overwrite_replaces_and_leaves_no_temporary},
