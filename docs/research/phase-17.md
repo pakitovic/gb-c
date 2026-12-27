@@ -9,7 +9,7 @@ model it, what four cores cost, and the steps, gate and questions proposed.
 and are decided** ("Questions for the maintainer", "Decision log"). D1 to D9
 are proposals where a question did not settle them, and are confirmed when
 the step that needs them starts. What each step built is in "Step 1 as
-built" and "Step 2 as built".
+built", "Step 2 as built" and "Step 3 as built".
 
 Metaphor: the Game Link is two people talking on a telephone. The adapter
 is a postman with four letterboxes and a watch of his own. He walks his
@@ -695,6 +695,66 @@ written over.
 its own; the link library's took about 80. The figure, or a file and row of
 its own for the state, is a decision to put to the maintainer then. An SGB2
 whose host holds its CPU has no call to hold it in this session either.
+
+## Step 3 as built
+
+The bench runs real cores through whole sessions, where step 2 had only
+the ping. The library passed as it was: nothing under `src/` changes.
+
+**The synthetic ROM** (`tests/dmg07/adapter_rom.c`,
+`test_dmg07_session.c`, D7.3) is a program of ours that answers the ping,
+sends data that names its port, its packet and its place, goes back and
+starts again. It logs every byte it receives. The expected log is written in
+the test from M5, not taken from the library, and compared byte by byte:
+
+- one, two, three and four consoles, plugged in apart, two rounds each, with
+  four pairs of rate and size that cover every size. The first console asks
+  for one change and the last for the other, in turn;
+- four models on one adapter: MGB, SGB2, CGB-E and AGB-A (D6);
+- a console that leaves in the transmission, at every size: its block reads
+  zero from the next packet, the next ping does not show it, and after it is
+  plugged in again the third round has the four;
+- a console that leaves the ping and comes back to it.
+
+**Den of Snakes** (`tests/dmg07/snakes.c`, D7.4). The ROM is built from the
+source pinned under "Sources", with GBDK-2020 4.5.0, itself pinned by
+SHA-256, and the ROM's own SHA-256 is checked. GBDK is fetched for Linux on
+x86-64, cross builds included, and for macOS on arm64; elsewhere the three
+tests report `skipped`. Each console has a simple player that sees only what
+its own console holds. At every tick the whole game (snakes, board
+and seed, 383 bytes) must be the same on every console, up to the end, the
+same winner, and the way back to the ping:
+
+| Test | Ticks | Winner |
+|---|---|---|
+| Four DMG-B | 401 | 1 |
+| MGB, SGB2, CGB-E, AGB-A | 593 | 1 |
+| Four DMG-B, the third unplugged at tick 100 | 401 | 1 |
+
+The SHA-256 of all the ticks is a guard against changes, as in D7.5, and no
+evidence of its own. What is evidence is that the consoles agree. The game
+depends on when the first buttons fall, so a change of timing, right or
+wrong, moves the digest.
+
+**What each one sees.** Mutants of the library were run against both. The
+session test turns red on every one of the protocol's (the reply's delay,
+the blocks' order, the indicator's length, O1's wait, who may ask, the
+connected bits, the first data packet, an empty port). Den of Snakes uses a
+size of 1 only, so it misses those of the other sizes, but its long games
+catch one wrong bit that reaches one console, now and then, which the short
+sessions miss. Neither sees a console that is run too late after its pulse;
+`test_dmg07.c` does.
+
+**What this does not prove.**
+
+- No capture has more than one console. The expected bytes with two or more
+  are the documents' protocol, not a measurement.
+- In the first data packet, port 1's block is measured; the others' are
+  inferred from it: the four replies each one gave in the last ping packet.
+- What a console plugged in in the middle of a transmission sends is not
+  compared, since it cannot know where the packet starts.
+- Den of Snakes was played on a real adapter, so its working here is
+  evidence for the protocol it uses: size 1 and its own rate.
 
 ## Decision log
 
