@@ -16,8 +16,7 @@
 # are estimates, their copies on the CGB-E; so are the 13 gbc-hw-lcd-mode2
 # and -mode3 timing ones, by the frames they run. Sorted by weight.
 # So are phase 17's test_dmg07_session, dmg07-snakes-* and dmg07-state-*:
-# twice the
-# estimates of the other list.
+# twice the estimates of the other list.
 headless-blargg-cgb-sound@cgb-e 1204
 headless-blargg-dmg-sound 1158
 headless-blargg-cgb-sound@agb-a 977

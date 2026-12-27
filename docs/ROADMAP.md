@@ -123,7 +123,7 @@ The timing is measured on captures of a real adapter, which win where Pan Docs d
 **Deliverables**
 - Research dossier `docs/research/phase-17.md`, reviewed by the maintainer.
 - Step 1: one core's speed, lost in phase 15, recovered with no change of behaviour.
-- The library `src/dmg07/` with `include/gb/gb_dmg07.h`, in portable C with no allocation, and a strict row of 450 lines (D2).
+- The library `src/dmg07/` with `include/gb/gb_dmg07.h`, in portable C with no allocation, and a strict row of 520 lines, with 200 more for its save state in a row of its own (D2, Q4, Q8).
 - Bench: the replay of the captures, a synthetic ROM on one to four consoles, and Den of Snakes (D7).
 - The state of a four-console session as a block of its own in the envelope, and the headless mode with four consoles (D8).
 - The SDL3 player, after an addendum to the dossier that settles one window or several.
