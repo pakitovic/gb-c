@@ -6,10 +6,11 @@ first. It describes the adapter's protocol and timing, how other emulators
 model it, what four cores cost, and the steps, gate and questions proposed.
 
 **Status: Q1 to Q7 were put to the maintainer one at a time on 2026-12-26,
-and Q8 on 2026-12-27, and are decided** ("Questions for the maintainer", "Decision log"). D1 to D9
-are proposals where a question did not settle them, and are confirmed when
-the step that needs them starts. What each step built is in "Step 1 as
-built" and the sections after it.
+and Q8 on 2026-12-27, and are decided; the addendum for the player was
+decided on 2026-12-27** ("Questions for the maintainer", "Decision log").
+D1 to D9 are proposals where a question did not settle them, and are
+confirmed when the step that needs them starts. What each step built is in
+"Step 1 as built" and the sections after it.
 
 Metaphor: the Game Link is two people talking on a telephone. The adapter
 is a postman with four letterboxes and a watch of his own. He walks his
@@ -510,7 +511,8 @@ Each goes to the maintainer on its own, with the recommendation first.
   - Studied apart, neither gate nor held-out: Jantaku Boy (O4).
 - **Q7. The player.** One window with four pictures, or four windows?
   Phase 14 left this to phase 17 (its D12). **Decided: it is settled in step
-  6's addendum**, with the library running and something to look at.
+  6's addendum**, with the library running and something to look at. There:
+  one window, as a grid ("Addendum: the SDL3 player with the adapter", B1).
 - **Q8. The state's lines** (step 4). The library needs 492 lines and the
   state 160. A file and a strict row of its own for the state, of 200, and
   520 for the library? **Decided: yes**, as the Super Game Boy's
@@ -1110,7 +1112,8 @@ Each goes to the maintainer on its own, with the recommendation first.
   - Studied apart, neither gate nor held-out: Jantaku Boy (O4).
 - **Q7. The player.** One window with four pictures, or four windows?
   Phase 14 left this to phase 17 (its D12). **Decided: it is settled in step
-  6's addendum**, with the library running and something to look at.
+  6's addendum**, with the library running and something to look at. There:
+  one window, as a grid ("Addendum: the SDL3 player with the adapter", B1).
 - **Q8. The state's lines** (step 4). The library needs 492 lines and the
   state 160. A file and a strict row of its own for the state, of 200, and
   520 for the library? **Decided: yes**, as the Super Game Boy's
@@ -1491,6 +1494,149 @@ game's code, only when it finds that ROM (`FourPlayerAdapter.java`), which
 rule 3 forbids. What starts it, its timing and what the other games' data
 would do to it are unknown. M6's timing is not the cause.
 
+## Addendum: the SDL3 player with the adapter
+
+The plan of step 6 (D9), written when step 5 was merged and decided by the
+maintainer one question at a time (B1, B3, B5, B7 and B8; decision log).
+What is not marked as the maintainer's decision was settled here, in line
+with phase 14's addendum, and is the maintainer's to change.
+
+SameBoy has no adapter, so there is no default to follow. Where a rule of
+the link cable (`docs/research/phase-14.md`, "Addendum of D12", A1 to A8)
+fits, it is kept, and each place where it does not says why.
+
+### B1. One window with a grid (Q7)
+
+**Decided** on a mock-up with two, three and four players in one window
+and in several. The cable has two windows because its two games are often
+different ones. On the adapter every console has the same game, and all
+the players look at one screen.
+
+- **The layout.** Ports 1 and 2 alone stand side by side. With a console on
+  port 3 or 4 the window has the four cells, and an empty one says so
+  ("Port 4 empty"). A console keeps its cell: nobody moves when another
+  comes or goes.
+- **The gap** between two pictures is 4 pixels of the Game Boy's, with 2
+  around the grid: without one, the white of two games runs together. The
+  active console's gap is lit, which covers nothing of its picture. The
+  whole is 328x148 or 328x296.
+- **The active console** has the keyboard, the sound, and what the hotkeys
+  and the menu do to one console (layers, channels). A click on a picture
+  makes its console active, and so does a hotkey that goes to the next.
+- **One picture enlarged.** A hotkey shows the active console alone at the
+  largest whole scale the window holds, and the same one goes back. With
+  four cells that is twice the size, in the same window.
+- **The window's size** is the "Scale" setting's, or the largest whole scale
+  below it that fits the display: a grid at 4x is taller than most laptops'.
+- **Borders** are not drawn, an SGB2's or a borrowed one: a cell is the Game
+  Boy's 160x144.
+- **Text.** Each cell has its player's number ("P1") in a corner, which the
+  HUD setting's "Off" hides; the messages go over the active console's
+  picture. The menu is drawn over the whole window, dimmed. A screenshot
+  is the window's picture as shown.
+
+### B2. Who is plugged in
+
+- A page "4 players" in the menu has an entry for each of ports 2, 3 and 4,
+  "On" or "Off". The first "On" plugs the running console into port 1 and
+  the new one beside it; the last "Off" unplugs the adapter, and the first
+  console runs on alone, with its rewind back. `gb-c ROM --players N`
+  starts with N, 2 to 4.
+- **Every port has the ROM of port 1**, with no dialog, in the same buffer.
+  Another ROM opened is the session's: all the consoles start with it. Two
+  different games on one adapter stay the headless mode's.
+- Every console is the model of the "Model" setting, with its boot ROM. One
+  with no link port (D6) refuses the adapter with a message.
+- The adapter and the link cable are the same port: with one plugged in the
+  other is refused with a message.
+- A console plugged in is switched on at that moment, and one unplugged is
+  switched off, as D6 has it. Whether a game lets a late one in is its own
+  affair.
+
+### B3. Controls
+
+**Decided:** with "Auto", gamepad N always plays player N, whichever console
+is active, and the keyboard plays the active one. On the cable (A7) the
+first gamepad follows the focus, since one person plays both sides of a
+trade; here four people sit together, and nobody may lose their car because
+another touched the window. A person alone moves from console to console
+with the keyboard.
+
+- The "Player N" settings name a device for a player as before, and a named
+  device plays that player and no other.
+- A gamepad whose port is empty plays nothing. Devices that play the same
+  player have their buttons combined.
+- The hotkeys, from any device, act on the active console or on the session.
+- A cartridge's motor shakes the gamepads that play its console.
+
+### B4. Sound, pace, pause and rewind
+
+- **Only the active console sounds.** Four at once are noise, and two were
+  already tiring (phase 14, A3). The player has one stream and hears one
+  console through it; the others' samples are dropped. The mute hotkey
+  silences the session.
+- **The active console's queue paces the session**, since it is the stream
+  the device plays (`gbf_hub_pace()`). Changing it empties the queue, which
+  the next frames fill.
+- Pause, fast forward and the menu's pause are the session's, and nothing
+  rewinds, as A4 and A5.
+
+### B5. Reset
+
+**Decided: a reset is the whole session's.** Every console starts again, and
+the adapter with them, as port 1's plug feeds it (D6). On the cable it is
+the focused console's alone (A4). Here the usual reason is to begin the game
+again together, and a reset then reaches the same thing a slot does (B7).
+One console of ports 2 to 4 is switched off and on by its entry in the menu
+(B2). A changed "Model" setting takes effect on all of them.
+
+### B6. Saves
+
+A8's rule for four: the console on port 1 keeps the ROM's `.sav`, and those
+on ports 2, 3 and 4 the `.sa2`, `.sa3` and `.sa4`, mGBA's names
+(`updatePlayerSave()`). The port says whose a file is, whenever its console
+was plugged in. `gb_persist_second_sav_path()` becomes a call with the
+player's number, inside the 15 lines the persistence row has left.
+
+### B7. Save-state slots
+
+**Decided: a slot is the whole session's.** The four consoles of one game
+move together, so one of them taken to another moment breaks the game,
+where on the cable (A6) a trade can be started again.
+
+A slot holds step 4's file, version 2 of the session's, beside the `.sav`
+as `.4p.s0` to `.4p.s9`, so it never takes the place of a console's own
+slot. It loads only with consoles on the ports it was saved with, and says
+so otherwise. A load that fails half way must leave the session as it was,
+so the player keeps the running session's state to go back to
+(`gbf_hub_load_state()`). Each `.sav` is copied to its `.bak` first, as with
+one console.
+
+### B8. Budget
+
+**Decided: a row of its own for the session**, as A1 gave the linked pair.
+`loop/hub.c` with `hub.h`, 137 lines when this was written, leaves the SDL3
+frontend's row for "Four Player Adapter session", 400 lines, indicative.
+The player keeps its 7,500, of which it then has 7,269. The rest of this
+step is estimated at some 400 lines, so it is expected to end past its
+figure, near 7,700; the maintainer sees that when the phase closes, as the
+rule for an indicative row says (`AGENTS.md`, anti-hack rule 7).
+
+### Order of the work in step 6
+
+Each is a pull request of its own, test first, reviewed by a thread that did
+not write it.
+
+- **6a.** This addendum.
+- **6b.** What needs no SDL, with its unit tests: the hub's pace, pause,
+  fast forward, restart, plugging and unplugging; the players' rule of B3;
+  the names of B6 and B7; the grid's geometry (cells, the cell under a
+  click, the scale that fits).
+- **6c.** The SDL layer: the grid, the active console, the menu's page,
+  `--players`, sound, files.
+- **6d.** The maintainer's checklist, on his machine: the gate's criterion
+  for the player.
+
 ## Decision log
 
 | Date | Decision |
@@ -1505,3 +1651,8 @@ would do to it are unknown. M6's timing is not the cause.
 | 2026-12-26 | Q6: the games of the gate, the held-out ones and Jantaku Boy apart; all eight are on the maintainer's machine, five of them copied from the maintainer's own set that day |
 | 2026-12-27 | Q8: the state of the adapter is a file of its own, `src/dmg07/state.c`, with a strict row of 200 lines, and the library's row goes from 450 to 520 |
 | 2026-12-27 | O4: Jantaku Boy is deferred and documented; its mode of the adapter is not emulated, since no hardware source describes it and one game's code would be the only guide |
+| 2026-12-27 | Q7, on a mock-up: the player shows the adapter's consoles in one window, as a grid (B1) |
+| 2026-12-27 | B7: with the adapter plugged, a save-state slot saves and loads the whole session |
+| 2026-12-27 | B3: with "Auto", each gamepad plays the player of its number and the keyboard the active console |
+| 2026-12-27 | B5: with the adapter plugged, a reset starts every console and the adapter again |
+| 2026-12-27 | B8: the adapter's session in the frontend, `loop/hub.c`, has a row of its own of 400 lines, indicative; the player's stays at 7,500 |
