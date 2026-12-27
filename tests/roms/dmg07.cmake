@@ -140,18 +140,20 @@ gb_dmg07_snakes(dmg07-snakes-four-cut
 # linked_session.cmake).
 #
 # gb_dmg07_state(<name> MODELS <model>... FRAMES <n> EVERY <n> AT <frame>
-#                [HOST] STATE_SHA256 <hex>)
+#                [HOST [INPUTS <port>/<WHEN:BUTTON:ACTION>...]]
+#                STATE_SHA256 <hex>)
 function(gb_dmg07_state name)
   cmake_parse_arguments(PARSE_ARGV 1 arg "HOST"
-    "FRAMES;EVERY;AT;STATE_SHA256" "MODELS")
+    "FRAMES;EVERY;AT;STATE_SHA256" "MODELS;INPUTS")
   string(REPLACE ";" "|" models "${arg_MODELS}")
+  string(REPLACE ";" "|" inputs "${arg_INPUTS}")
   add_test(NAME ${name}
     COMMAND "${CMAKE_COMMAND}"
             "-DSESSION=$<TARGET_FILE:dmg07-session>"
             "-DHEADLESS=$<TARGET_FILE:gb-headless>"
             "-DEMULATOR=${gb_snakes_emulator}"
             "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/adapter-session/${name}"
-            "-DMODELS=${models}" -DHOST=${arg_HOST}
+            "-DMODELS=${models}" -DHOST=${arg_HOST} "-DINPUTS=${inputs}"
             -DFRAMES=${arg_FRAMES} -DEVERY=${arg_EVERY} -DAT=${arg_AT}
             -DSTATE_SHA256=${arg_STATE_SHA256}
             -P "${PROJECT_SOURCE_DIR}/tests/cmake/adapter_session.cmake")
@@ -170,4 +172,12 @@ gb_dmg07_state(dmg07-state-empty-port MODELS dmg-b - dmg-b
   STATE_SHA256 705f7e2a4a36c723eb3b2153afb382f95677843fa941faa053013a84e753b5ad)
 gb_dmg07_state(dmg07-state-sgb2 MODELS dmg-b dmg-b sgb2 dmg-b
   FRAMES 200 EVERY 997 AT 45 HOST
-  STATE_SHA256 44efb4df172013eec4a325025267452f315e5be14d29adb46083b7ba4736a776)
+  INPUTS 3/2000000:a:press 4/5000000:down:press
+  STATE_SHA256 5e16b3d353a3ab87d0f712a87b2b202cf394851c01e531b2116ef8443299238c)
+
+add_test(NAME dmg07-headless-refusals
+  COMMAND "${CMAKE_COMMAND}" "-DHEADLESS=$<TARGET_FILE:gb-headless>"
+          "-DEMULATOR=${gb_snakes_emulator}"
+          -P "${PROJECT_SOURCE_DIR}/tests/cmake/headless_refusals.cmake")
+set_tests_properties(dmg07-headless-refusals PROPERTIES
+  LABELS "phase17;gate;active-phase;frontend;dmg07")

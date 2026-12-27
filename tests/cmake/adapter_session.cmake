@@ -12,6 +12,10 @@
 #   gb-headless, a new process, started from the file: its digests are
 #     those, and it ends in the same state.
 #
+# INPUTS, for the headless mode alone, needs HOST. At the end, a boot ROM
+# of HALTs for the last console must change a short session: the option
+# reaches that console.
+#
 # The state must have the SHA-256 committed, STATE_SHA256. With HOST, for
 # a session with an SGB2, dmg07-session only writes the ROMs, since it
 # has no host for it, and the states are compared without the host's block
@@ -20,6 +24,7 @@
 #   cmake -DSESSION=<dmg07-session> -DHEADLESS=<gb-headless>
 #         -DEMULATOR=<cross emulator, | for ;> -DDIR=<scratch folder>
 #         -DMODELS=<a model or - for each port, | for ;> [-DHOST=1]
+#         [-DINPUTS=<port>/<WHEN:BUTTON:ACTION>, | for ;>]
 #         -DFRAMES=<n> -DEVERY=<n> -DAT=<frame> -DSTATE_SHA256=<hex>
 #         -P adapter_session.cmake
 
@@ -30,6 +35,10 @@ foreach(var SESSION HEADLESS DIR MODELS FRAMES EVERY AT STATE_SHA256)
 endforeach()
 string(REPLACE "|" ";" emulator "${EMULATOR}")
 string(REPLACE "|" ";" models "${MODELS}")
+string(REPLACE "|" ";" inputs "${INPUTS}")
+if(inputs AND NOT HOST)
+  message(FATAL_ERROR "adapter_session.cmake: INPUTS needs HOST")
+endif()
 file(REMOVE_RECURSE "${DIR}")
 file(MAKE_DIRECTORY "${DIR}")
 
@@ -77,6 +86,11 @@ foreach(model IN LISTS models)
       list(APPEND consoles --rom${port})
     endif()
     list(APPEND consoles "${DIR}/console-${port}.gb" --model ${model})
+    foreach(input IN LISTS inputs)
+      if(input MATCHES "^${port}/(.*)$")
+        list(APPEND consoles --input ${CMAKE_MATCH_1})
+      endif()
+    endforeach()
   endif()
 endforeach()
 set(headless "${HEADLESS}" --adapter --budget-frames ${FRAMES} ${consoles})
@@ -131,3 +145,20 @@ _lines(from_file "gb-headless (loading)"
        "console-[1-4]-(frames|audio)-sha256: ${digest}" ${lines} "${loading}")
 _same("the session started from the file differs from what followed the save"
       "${after_save}" "${from_file}")
+
+# A boot ROM of HALTs, and what it must change: ten frames.
+set(size 256)
+if(models MATCHES "[ac]gb[^;]*$")
+  set(size 2304)
+endif()
+string(REPEAT "v" ${size} halts) # HALT is $76
+file(WRITE "${DIR}/boot.bin" "${halts}")
+set(short "${HEADLESS}" --adapter --budget-frames 10 ${consoles})
+_run(plain "gb-headless, ten frames" ${short})
+_run(halted "gb-headless, ten frames with a boot ROM" ${short}
+     --boot-rom "${DIR}/boot.bin")
+_lines(plain_state "gb-headless" "${state}" 1 "${plain}")
+_lines(halted_state "gb-headless" "${state}" 1 "${halted}")
+if(plain_state STREQUAL halted_state)
+  message(FATAL_ERROR "the last console did not run its boot ROM")
+endif()

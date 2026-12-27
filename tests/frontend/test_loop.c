@@ -2274,8 +2274,14 @@ static void test_a_hub_refuses_an_sgb(gbt_ctx *t)
         GBT_CHECK(t, gbf_loop_frame(dmg.loop) != 0u);
         GBT_CHECK(t, gbf_hub_init(&hub, refused) == -1);
         GBT_CHECK(t, gbf_loop_rewind(dmg.loop, 1) == 1u);
+        /* Two frames, so that there is one to go back to. */
         GBT_CHECK(t, gbf_loop_frame(dmg.loop) != 0u);
+        GBT_CHECK(t, gbf_loop_frame(dmg.loop) != 0u);
+        GBT_CHECK(t, dmg.loop->frame_start
+                         != gb_clock_count(gbf_loop_core(dmg.loop)));
         GBT_CHECK(t, gbf_hub_init(&hub, taken) == 0);
+        GBT_CHECK(t, dmg.loop->frame_start
+                         == gb_clock_count(gbf_loop_core(dmg.loop)));
         GBT_CHECK(t, gbf_loop_rewind(dmg.loop, 1) == 0u);
         GBT_CHECK(t, gbf_hub_step(&hub, &ended) == 2u);
     }
@@ -2372,6 +2378,9 @@ static void test_a_hub_holds_an_sgb2_and_loads_a_state(gbt_ctx *t)
         GBT_CHECK(t, frames == 50u && p.f[0]->host.frames == 50u);
         GBT_CHECK(t, gb_clock_count(gbf_loop_core(p.f[0]->loop)) == 0u);
         GBT_CHECK(t, p.f[1]->host.frames >= 49u && p.f[1]->host.frames <= 53u);
+        /* The held clocks pass on the loop's timeline once. */
+        GBT_CHECK(t, gbf_loop_timeline(p.f[0]->loop)
+                         == 50u * (uint64_t)GB_CLOCKS_PER_FRAME + 200u * 114u);
         GBT_CHECK(t, hub_save(&hub, &s));
 
         for (i = 0; i < 5000u; i++)
@@ -2389,6 +2398,8 @@ static void test_a_hub_holds_an_sgb2_and_loads_a_state(gbt_ctx *t)
 
         GBT_CHECK(t, hub_load(&other, &s, sizeof s.block) == GB_OK);
         GBT_CHECK(t, hub_stands(&other, s.block));
+        GBT_CHECK(t, other.loop[3]->frame_start
+                         == gb_clock_count(gbf_loop_core(other.loop[3])));
         GBT_CHECK(t, hub_run_the_hold(&other) == 56u);
         GBT_CHECK(t, hub_run_the_hold(&hub) == 56u);
         GBT_CHECK(t, p.f[0]->host.frames == 106u);

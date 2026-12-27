@@ -380,6 +380,8 @@ static void test_session_header_refuses_arguments(gbt_ctx *t)
     {
         static const size_t first[2] = {(size_t)0xFFFFFFFFu + 1u, 20u};
         static const size_t second[2] = {10u, (size_t)0xFFFFFFFFu + 1u};
+        uint8_t adapter[GB_PERSIST_SESSION_HEADER_SIZE(4u)];
+        unsigned port;
 
         GBT_CHECK(t, gb_persist_session_header(2u, (size_t)0xFFFFFFFFu + 1u,
                                                sizes, out, sizeof out)
@@ -388,6 +390,14 @@ static void test_session_header_refuses_arguments(gbt_ctx *t)
                          == GB_PERSIST_INVALID_ARGUMENT);
         GBT_CHECK(t, gb_persist_session_header(2u, 7u, second, out, sizeof out)
                          == GB_PERSIST_INVALID_ARGUMENT);
+        for (port = 0; port < 4u; port++) {
+            size_t four[4] = {10u, 0u, 20u, 30u};
+
+            four[port] = (size_t)0xFFFFFFFFu + 1u;
+            GBT_CHECK(t, gb_persist_session_header(4u, 7u, four, adapter,
+                                                   sizeof adapter)
+                             == GB_PERSIST_INVALID_ARGUMENT);
+        }
     }
 #endif
 }

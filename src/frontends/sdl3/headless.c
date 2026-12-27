@@ -74,7 +74,7 @@
  * console prints its lines where its run ends, after a line "console 1"
  * or "console 2", its digests with "console-1-" or "console-2-" before
  * each, which must equal gb-romtest's for the same run. --save-state-at
- * F FILE saves the session's state (gb_persist.h, "Linked session's
+ * F FILE saves the session's state (gb_persist.h, "A session's
  * state") once the first console has run F frames, wherever the second
  * then stands, and --state FILE starts from one. The picture a console
  * was drawing when the state was taken belongs to the host, not to the

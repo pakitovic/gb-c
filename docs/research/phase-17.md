@@ -804,13 +804,15 @@ joins two; what both do in a turn moved to `loop.c`.
 |---|---|
 | `test_dmg07`, four new cases | The layout byte by byte; a session of fake consoles cut before every turn, in the four phases and with every size; every bound of a load; a held console |
 | `dmg07-state-four`, `-four-models`, `-empty-port` | Real cores and the synthetic ROM: whole, cut every 997 instructions with the cores and the adapter scrambled, through the headless mode, and across two processes of it, saved with a byte in flight. All end in one state, whose SHA-256 is committed |
-| `dmg07-state-sgb2` | The same through the headless mode alone, saved inside the SGB2's hold; its SHA-256 is without the host's block |
+| `dmg07-state-sgb2` | The same through the headless mode alone, saved inside the SGB2's hold, with buttons pressed on consoles 3 and 4; its SHA-256 is without the host's block |
+| `dmg07-headless-refusals` | What the headless mode refuses in a session, from its arguments alone |
 | `dmg07-snakes-four-cut` | A whole game of Den of Snakes cut every 9,973 instructions: the digest of the game that is never cut |
 | `test_frontend_loop`, two new cases | A hub refuses an SGB; an SGB2's 106 frames, and a state saved inside them |
 | `test_persist_state`, one new case | The file's layout and refusals |
 
 63 mutants of the state and of the held turn were run against `test_dmg07`,
-and each one turns it red.
+and each one turns it red. The review found eleven more, in the loops, the
+file and the headless mode, that nothing caught; each has its test now.
 
 **What this does not prove.** The digests guard against changes and check
 that every target agrees. What is evidence is that the cut session and the
