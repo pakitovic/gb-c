@@ -5,11 +5,11 @@ It is written before any phase 17 code and reviewed by the maintainer
 first. It describes the adapter's protocol and timing, how other emulators
 model it, what four cores cost, and the steps, gate and questions proposed.
 
-**Status: Q1 to Q7 were put to the maintainer one at a time on 2026-12-26
-and are decided** ("Questions for the maintainer", "Decision log"). D1 to D9
+**Status: Q1 to Q7 were put to the maintainer one at a time on 2026-12-26,
+and Q8 on 2026-12-27, and are decided** ("Questions for the maintainer", "Decision log"). D1 to D9
 are proposals where a question did not settle them, and are confirmed when
 the step that needs them starts. What each step built is in "Step 1 as
-built", "Step 2 as built" and "Step 3 as built".
+built" and the sections after it.
 
 Metaphor: the Game Link is two people talking on a telephone. The adapter
 is a postman with four letterboxes and a watch of his own. He walks his
@@ -509,6 +509,10 @@ Each goes to the maintainer on its own, with the recommendation first.
 - **Q7. The player.** One window with four pictures, or four windows?
   Phase 14 left this to phase 17 (its D12). **Decided: it is settled in step
   6's addendum**, with the library running and something to look at.
+- **Q8. The state's lines** (step 4). The library needs 492 lines and the
+  state 160. A file and a strict row of its own for the state, of 200, and
+  520 for the library? **Decided: yes**, as the Super Game Boy's
+  library has it.
 
 ### The games, by SHA-256
 
@@ -761,6 +765,63 @@ both.
   evidence for the protocol it uses, with a size of 1. It is none for the
   rate: with another one the consoles still agree.
 
+## Step 4 as built
+
+**The state** (`src/dmg07/state.c`, `GB_DMG07_STATE_SIZE`, 83 bytes): a
+version, which ports have a console, every value of the adapter, and each
+console's clocks to the next pulse and held clocks. An empty port's are
+zeros. It is taken between any two turns, so a cut may fall inside a byte
+and with the consoles up to a whole wait apart, since each one runs alone to
+the next pulse (D3). The cores already save their side of the port.
+
+A load refuses what the adapter never holds. Two of its bounds are not
+obvious:
+
+- *A pulse at most a second away.* The adapter's longest wait is 0.03 s, but
+  a host that plugs port 1 in again before the others have had their turn
+  puts theirs further off each time. No exact figure bounds that.
+- *At least one console short of the pulse.* A state with all of them past
+  it would leave a session with nobody to run.
+
+**A held SGB2** (`gb_dmg07_hold()`), as in phase 14's step 4b: its host
+holds its CPU for 106 frames, which pass 114 clocks a turn, and the
+adapter's pulses reach its port all the while, unanswered.
+
+**A session's file** is phase 14's, with another version: magic `GBSL`,
+version 2, the length of the adapter's block and of four state files, 0 for
+an empty port; then the block and the files. `gb_persist_session_header()`
+and `gb_persist_session_open()` now take the number of consoles, 2 or 4.
+Version 1 keeps its bytes, and neither kind's reader takes the other's file.
+
+**The headless mode** takes `--adapter`, with `--rom`, `--rom2`, `--rom3`
+and `--rom4` for the four ports, each with its options after it; a port with
+no ROM is empty. The loops are joined by `loop/hub.c`, as `loop/pair.c`
+joins two; what both do in a turn moved to `loop.c`.
+
+**Tests**
+
+| Test | What it shows |
+|---|---|
+| `test_dmg07`, four new cases | The layout byte by byte; a session of fake consoles cut before every turn, in the four phases and with every size; every bound of a load; a held console |
+| `dmg07-state-four`, `-four-models`, `-empty-port` | Real cores and the synthetic ROM: whole, cut every 997 instructions with the cores and the adapter scrambled, through the headless mode, and across two processes of it, saved with a byte in flight. All end in one state, whose SHA-256 is committed |
+| `dmg07-state-sgb2` | The same through the headless mode alone, saved inside the SGB2's hold, with buttons pressed on consoles 3 and 4; its SHA-256 is without the host's block |
+| `dmg07-headless-refusals` | What the headless mode refuses in a session, from its arguments alone |
+| `dmg07-snakes-four-cut` | A whole game of Den of Snakes cut every 9,973 instructions: the digest of the game that is never cut |
+| `test_frontend_loop`, two new cases | A hub refuses an SGB; an SGB2's 106 frames, and a state saved inside them |
+| `test_persist_state`, one new case | The file's layout and refusals |
+
+63 mutants of the state and of the held turn were run against `test_dmg07`,
+and each one turns it red. The review found eleven more, in the loops, the
+file and the headless mode, that nothing caught; each has its test now.
+
+**What this does not prove.** The digests guard against changes and check
+that every target agrees. What is evidence is that the cut session and the
+whole one end the same.
+
+**For step 6.** The player needs `gbf_hub`'s pause, pace, restart and
+unplugging, which the headless mode does not use and are not written. The
+SDL3 frontend's row, indicative, has 94 lines left with `loop/hub.c` in it.
+
 ## Decision log
 
 | Date | Decision |
@@ -773,3 +834,4 @@ both.
 | 2026-12-26 | Q5: what the captures do not show takes the simplest reading of the documents, marked in the code as unmeasured (D5), and every model with a link port can be on any port (D6) |
 | 2026-12-26 | Q7: one window or several is settled in step 6's addendum |
 | 2026-12-26 | Q6: the games of the gate, the held-out ones and Jantaku Boy apart; all eight are on the maintainer's machine, five of them copied from the maintainer's own set that day |
+| 2026-12-27 | Q8: the state of the adapter is a file of its own, `src/dmg07/state.c`, with a strict row of 200 lines, and the library's row goes from 450 to 520 |

@@ -518,6 +518,37 @@ void gbf_loop_end_frame(gbf_loop *l)
         save_snapshot(l);
 }
 
+int gbf_loop_begin_turn(gbf_loop *l)
+{
+    gb_cpu_regs regs;
+    uint8_t pressed;
+
+    if (is_sgb(l) && gb_sgb_holds_cpu(&l->sgb))
+        return 1;
+    if (l->host.boundary == NULL)
+        return 0;
+    gb_get_cpu_regs(l->gb, &regs);
+    if (l->host.boundary(l->host.user, regs.pc, gb_clock_count(l->gb),
+                         &pressed))
+        gbf_loop_set_joypad(l, pressed);
+    return 0;
+}
+
+void gbf_loop_held(gbf_loop *l, uint32_t clocks, int frame_ended)
+{
+    l->offset += clocks;
+    l->frame_ended = frame_ended;
+}
+
+int gbf_loop_end_turn(gbf_loop *l)
+{
+    if (!l->frame_ended)
+        return 0;
+    gbf_loop_end_frame(l);
+    gbf_loop_begin_frame(l);
+    return 1;
+}
+
 uint32_t gbf_loop_frame(gbf_loop *l)
 {
     uint64_t before = gbf_loop_timeline(l);

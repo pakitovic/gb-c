@@ -291,6 +291,7 @@ void gb_dmg07_init(gb_dmg07_t *hub)
     for (port = 0; port < GB_DMG07_PORTS; port++) {
         hub->console[port] = NULL;
         hub->left[port] = 0;
+        hub->held[port] = 0u;
     }
     switch_on(hub);
 }
@@ -315,6 +316,7 @@ gb_status gb_dmg07_plug(gb_dmg07_t *hub, unsigned port, gb_core_t *gb)
     if (hub->console[port] == NULL)
         hub->left[port] = left;
     hub->console[port] = gb;
+    hub->held[port] = 0u;
     if (port == 0u && gb != NULL) {
         /* The first pulse comes a packet's floor after the power
          * (unmeasured). */
@@ -346,4 +348,20 @@ uint32_t gb_dmg07_step(gb_dmg07_t *hub)
     hub->left[port] -= (int32_t)clocks;
     pulse_reached(hub);
     return clocks;
+}
+
+_Static_assert(GB_CLOCKS_PER_FRAME % GB_DMG07_HELD_CLOCKS == 0u,
+               "a frame is a whole number of held turns");
+
+int gb_dmg07_hold(gb_dmg07_t *hub)
+{
+    unsigned port = gb_dmg07_next(hub);
+
+    if (port == GB_DMG07_PORTS)
+        return 0;
+    hub->left[port] -= (int32_t)GB_DMG07_HELD_CLOCKS;
+    hub->held[port] =
+        (hub->held[port] + GB_DMG07_HELD_CLOCKS) % GB_CLOCKS_PER_FRAME;
+    pulse_reached(hub);
+    return hub->held[port] == 0u;
 }

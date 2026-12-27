@@ -17,6 +17,7 @@
  */
 #include "core.h"
 #include "gbt.h"
+#include "loop/hub.h"
 #include "loop/loop.h"
 #include "loop/model.h"
 #include "loop/pair.h"
@@ -2253,6 +2254,167 @@ static void test_a_refused_cable_block_leaves_the_pair(gbt_ctx *t)
     pair_fixture_free(&q);
 }
 
+/* --- The adapter's session (hub.h; docs/research/phase-17.md, D8) --------- */
+
+/* An SGB has no link port, on any port of the adapter: the loops then keep
+ * their rewind, which those plugged in lose. */
+static void test_a_hub_refuses_an_sgb(gbt_ctx *t)
+{
+    fixture dmg, sgb;
+    gbf_hub hub;
+    int made_dmg = fixture_new(&dmg, 60);
+    int made_sgb = fixture_new_model(&sgb, 0, GB_MODEL_SGB_NTSC);
+
+    if (GBT_CHECK(t, made_dmg && made_sgb)) {
+        gbf_loop *refused[4] = {dmg.loop, NULL, NULL, sgb.loop};
+        gbf_loop *taken[4] = {NULL, NULL, dmg.loop, NULL};
+        int ended;
+
+        GBT_CHECK(t, gbf_loop_frame(dmg.loop) != 0u);
+        GBT_CHECK(t, gbf_loop_frame(dmg.loop) != 0u);
+        GBT_CHECK(t, gbf_hub_init(&hub, refused) == -1);
+        GBT_CHECK(t, gbf_loop_rewind(dmg.loop, 1) == 1u);
+        /* Two frames, so that there is one to go back to. */
+        GBT_CHECK(t, gbf_loop_frame(dmg.loop) != 0u);
+        GBT_CHECK(t, gbf_loop_frame(dmg.loop) != 0u);
+        GBT_CHECK(t, dmg.loop->frame_start
+                         != gb_clock_count(gbf_loop_core(dmg.loop)));
+        GBT_CHECK(t, gbf_hub_init(&hub, taken) == 0);
+        GBT_CHECK(t, dmg.loop->frame_start
+                         == gb_clock_count(gbf_loop_core(dmg.loop)));
+        GBT_CHECK(t, gbf_loop_rewind(dmg.loop, 1) == 0u);
+        GBT_CHECK(t, gbf_hub_step(&hub, &ended) == 2u);
+    }
+    fixture_free(&dmg);
+    fixture_free(&sgb);
+}
+
+/* Puts an SGB2, held by its host, on port 1 of an adapter and a DMG-B on
+ * port 3; the others are empty. */
+static int hub_new(gbf_hub *hub, pair_fixture *p)
+{
+    gbf_loop *loop[4] = {NULL, NULL, NULL, NULL};
+
+    if (!pair_fixture_new_model(p, GB_MODEL_SGB2))
+        return 0;
+    loop[1] = p->f[0]->loop;
+    loop[3] = p->f[1]->loop;
+    return gbf_hub_init(hub, loop) == 0;
+}
+
+/* Runs the SGB2's hold to its end; the frames of it that ended. */
+static unsigned hub_run_the_hold(gbf_hub *hub)
+{
+    unsigned frames = 0;
+    int ended;
+
+    while (gb_sgb_holds_cpu(gbf_loop_sgb(hub->loop[1])))
+        if (gbf_hub_step(hub, &ended) == 1u && ended)
+            frames++;
+    return frames;
+}
+
+/* The state of such a hub, in parts. */
+typedef struct hub_state {
+    uint8_t *bytes[3]; /* the SGB2's core and host, the DMG-B's core */
+    const uint8_t *core[4], *host[4];
+    size_t size[4], host_size[4];
+    uint8_t block[GB_DMG07_STATE_SIZE];
+} hub_state;
+
+static int hub_save(const gbf_hub *hub, hub_state *s)
+{
+    const gb_core_t *sgb2 = gbf_loop_core(hub->loop[1]);
+    const gb_core_t *dmg = gbf_loop_core(hub->loop[3]);
+    const gb_sgb_t *sgb = gbf_loop_sgb(hub->loop[1]);
+
+    s->size[1] = gb_state_size(sgb2);
+    s->host_size[1] = gb_sgb_state_size(sgb);
+    s->size[3] = gb_state_size(dmg);
+    s->core[1] = s->bytes[0] = malloc(s->size[1]);
+    s->host[1] = s->bytes[1] = malloc(s->host_size[1]);
+    s->core[3] = s->bytes[2] = malloc(s->size[3]);
+    return s->bytes[0] != NULL && s->bytes[1] != NULL && s->bytes[2] != NULL
+           && gb_save_state(sgb2, s->bytes[0], s->size[1]) == GB_OK
+           && gb_sgb_save_state(sgb, s->bytes[1], s->host_size[1])
+           && gb_save_state(dmg, s->bytes[2], s->size[3]) == GB_OK
+           && gb_dmg07_save_state(gbf_hub_adapter(hub), s->block,
+                                  sizeof s->block);
+}
+
+static gb_status hub_load(gbf_hub *hub, const hub_state *s, size_t block)
+{
+    return gbf_hub_load_state(hub, s->core, s->size, s->host, s->host_size,
+                              s->block, block);
+}
+
+/* Whether hub's adapter is where block says. */
+static int hub_stands(const gbf_hub *hub, const uint8_t *block)
+{
+    uint8_t now[GB_DMG07_STATE_SIZE];
+
+    return gb_dmg07_save_state(gbf_hub_adapter(hub), now, sizeof now)
+           && memcmp(now, block, sizeof now) == 0;
+}
+
+/* The SGB2's 106 held frames pass in the session, each handed to its
+ * host, while the other console runs; and a session saved part of the way
+ * into one of them runs on the same in another hub. What is refused leaves
+ * the adapter as it was, and its own block the consoles too. */
+static void test_a_hub_holds_an_sgb2_and_loads_a_state(gbt_ctx *t)
+{
+    pair_fixture p, q;
+    gbf_hub hub, other;
+    hub_state s;
+    uint8_t before[GB_DMG07_STATE_SIZE];
+    unsigned frames = 0, i;
+    int ended, made_p = hub_new(&hub, &p), made_q = hub_new(&other, &q);
+    uint64_t clock;
+
+    memset(&s, 0, sizeof s);
+    if (GBT_CHECK(t, made_p && made_q)) {
+        while (frames < 50u || gbf_hub_adapter(&hub)->held[1] != 200u * 114u)
+            frames += gbf_hub_step(&hub, &ended) == 1u && ended ? 1u : 0u;
+        GBT_CHECK(t, frames == 50u && p.f[0]->host.frames == 50u);
+        GBT_CHECK(t, gb_clock_count(gbf_loop_core(p.f[0]->loop)) == 0u);
+        GBT_CHECK(t, p.f[1]->host.frames >= 49u && p.f[1]->host.frames <= 53u);
+        /* The held clocks pass on the loop's timeline once. */
+        GBT_CHECK(t, gbf_loop_timeline(p.f[0]->loop)
+                         == 50u * (uint64_t)GB_CLOCKS_PER_FRAME + 200u * 114u);
+        GBT_CHECK(t, hub_save(&hub, &s));
+
+        for (i = 0; i < 5000u; i++)
+            (void)gbf_hub_step(&other, &ended);
+        GBT_CHECK(t, gb_dmg07_save_state(gbf_hub_adapter(&other), before,
+                                         sizeof before));
+        clock = gb_clock_count(gbf_loop_core(other.loop[3]));
+        GBT_CHECK(t, hub_load(&other, &s, sizeof s.block - 1u)
+                         == GB_ERR_BAD_STATE);
+        GBT_CHECK(t, gb_clock_count(gbf_loop_core(other.loop[3])) == clock);
+        s.host_size[1]--;
+        GBT_CHECK(t, hub_load(&other, &s, sizeof s.block) == GB_ERR_BAD_STATE);
+        s.host_size[1]++;
+        GBT_CHECK(t, hub_stands(&other, before));
+
+        GBT_CHECK(t, hub_load(&other, &s, sizeof s.block) == GB_OK);
+        GBT_CHECK(t, hub_stands(&other, s.block));
+        GBT_CHECK(t, other.loop[3]->frame_start
+                         == gb_clock_count(gbf_loop_core(other.loop[3])));
+        GBT_CHECK(t, hub_run_the_hold(&other) == 56u);
+        GBT_CHECK(t, hub_run_the_hold(&hub) == 56u);
+        GBT_CHECK(t, p.f[0]->host.frames == 106u);
+        GBT_CHECK(t, gb_clock_count(gbf_loop_core(hub.loop[3]))
+                         == gb_clock_count(gbf_loop_core(other.loop[3])));
+        GBT_CHECK(t, gb_dmg07_save_state(gbf_hub_adapter(&hub), before,
+                                         sizeof before));
+        GBT_CHECK(t, hub_stands(&other, before));
+    }
+    for (i = 0; i < 3u; i++)
+        free(s.bytes[i]);
+    pair_fixture_free(&p);
+    pair_fixture_free(&q);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -2342,6 +2504,9 @@ int main(void)
          test_a_session_state_loads_into_another_pair},
         {"a refused cable block leaves the pair",
          test_a_refused_cable_block_leaves_the_pair},
+        {"a hub refuses an SGB", test_a_hub_refuses_an_sgb},
+        {"a hub holds an SGB2 and loads a state",
+         test_a_hub_holds_an_sgb2_and_loads_a_state},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

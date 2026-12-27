@@ -16,8 +16,9 @@
  * length; the envelope refuses a file of another ROM before the core sees
  * it, since the core cannot tell two ROMs with one header apart (D15).
  *
- * A linked session's state (phase-14.md, D9): a 20-byte header that names
- * three lengths, then the cable's block and each console's state file.
+ * A session's state (phase-14.md, D9; phase-17.md, D8): a header that
+ * names the lengths of what follows, the cable's or the adapter's block
+ * and each console's state file.
  */
 #include "gb/gb_persist.h"
 
@@ -26,9 +27,9 @@
 static const uint8_t state_magic[4] = {'G', 'B', 'S', 'F'};
 static const uint8_t session_magic[4] = {'G', 'B', 'S', 'L'};
 
-_Static_assert(GB_PERSIST_SESSION_HEADER_SIZE
-                   == 8u + 4u * (1u + GB_PERSIST_SESSION_CONSOLES),
-               "magic, version, the cable's length, each console's");
+/* Magic, version, the block's length and each console's. */
+_Static_assert(GB_PERSIST_SESSION_HEADER_SIZE(2u) == 8u + 4u * (1u + 2u),
+               "the header of phase 14's sessions");
 
 _Static_assert(GB_PERSIST_STATE_HEADER_SIZE == 8u + GB_PERSIST_SHA256_SIZE + 4u,
                "magic, version, ROM digest, state length");
@@ -135,53 +136,60 @@ gb_persist_state_open(const uint8_t rom_sha256[GB_PERSIST_SHA256_SIZE],
     return GB_PERSIST_OK;
 }
 
-gb_persist_status gb_persist_session_header(
-    size_t cable_size, const size_t console_size[GB_PERSIST_SESSION_CONSOLES],
-    uint8_t *out, size_t out_size)
+/* The session's version, which says its kind; 0 when there is none. */
+static uint32_t session_version(unsigned consoles)
+{
+    return consoles == 2u ? 1u : consoles == 4u ? 2u : 0u;
+}
+
+gb_persist_status gb_persist_session_header(unsigned consoles, size_t join_size,
+                                            const size_t *console_size,
+                                            uint8_t *out, size_t out_size)
 {
     unsigned i;
 
-    if (console_size == NULL || out == NULL
-        || out_size < GB_PERSIST_SESSION_HEADER_SIZE
-        || (uint32_t)cable_size != cable_size)
+    if (session_version(consoles) == 0u || console_size == NULL || out == NULL
+        || out_size < GB_PERSIST_SESSION_HEADER_SIZE(consoles)
+        || (uint32_t)join_size != join_size)
         return GB_PERSIST_INVALID_ARGUMENT;
-    for (i = 0; i < GB_PERSIST_SESSION_CONSOLES; i++)
+    for (i = 0; i < consoles; i++)
         if ((uint32_t)console_size[i] != console_size[i])
             return GB_PERSIST_INVALID_ARGUMENT;
     memcpy(out, session_magic, sizeof session_magic);
-    put_u32(out + 4, GB_PERSIST_SESSION_VERSION);
-    put_u32(out + 8, (uint32_t)cable_size);
-    for (i = 0; i < GB_PERSIST_SESSION_CONSOLES; i++)
+    put_u32(out + 4, session_version(consoles));
+    put_u32(out + 8, (uint32_t)join_size);
+    for (i = 0; i < consoles; i++)
         put_u32(out + 12u + 4u * i, (uint32_t)console_size[i]);
     return GB_PERSIST_OK;
 }
 
-gb_persist_status
-gb_persist_session_open(const uint8_t *file, size_t file_size,
-                        const uint8_t **cable, size_t *cable_size,
-                        const uint8_t *console[GB_PERSIST_SESSION_CONSOLES],
-                        size_t console_size[GB_PERSIST_SESSION_CONSOLES])
+gb_persist_status gb_persist_session_open(unsigned consoles,
+                                          const uint8_t *file, size_t file_size,
+                                          const uint8_t **join,
+                                          size_t *join_size,
+                                          const uint8_t **console,
+                                          size_t *console_size)
 {
-    uint64_t total = GB_PERSIST_SESSION_HEADER_SIZE;
+    uint64_t total = GB_PERSIST_SESSION_HEADER_SIZE((uint64_t)consoles);
     const uint8_t *part;
     unsigned i;
 
-    if (file == NULL || cable == NULL || cable_size == NULL || console == NULL
-        || console_size == NULL)
+    if (session_version(consoles) == 0u || file == NULL || join == NULL
+        || join_size == NULL || console == NULL || console_size == NULL)
         return GB_PERSIST_INVALID_ARGUMENT;
-    if (file_size < GB_PERSIST_SESSION_HEADER_SIZE
+    if (file_size < total
         || memcmp(file, session_magic, sizeof session_magic) != 0
-        || get_u32(file + 4) != GB_PERSIST_SESSION_VERSION)
+        || get_u32(file + 4) != session_version(consoles))
         return GB_PERSIST_BAD_STATE;
-    for (i = 0; i <= GB_PERSIST_SESSION_CONSOLES; i++)
+    part = file + (size_t)total;
+    for (i = 0; i <= consoles; i++)
         total += get_u32(file + 8u + 4u * i);
     if (total != (uint64_t)file_size)
         return GB_PERSIST_BAD_STATE;
-    part = file + GB_PERSIST_SESSION_HEADER_SIZE;
-    *cable = part;
-    *cable_size = (size_t)get_u32(file + 8);
-    part += *cable_size;
-    for (i = 0; i < GB_PERSIST_SESSION_CONSOLES; i++) {
+    *join = part;
+    *join_size = (size_t)get_u32(file + 8);
+    part += *join_size;
+    for (i = 0; i < consoles; i++) {
         console[i] = part;
         console_size[i] = (size_t)get_u32(file + 12u + 4u * i);
         part += console_size[i];

@@ -197,7 +197,8 @@ in-window menu; `docs/research/phase-9.md` describes them.
 `gb-headless` runs the same loop with no window and no audio device, driven
 by an input script, and prints frame and audio hashes; the CI uses it to
 test the player's loop, its rewind, save states and linked pairs on every
-target.
+target. With `--adapter` it runs up to four consoles on one Four Player
+Adapter.
 
 ### Test assets
 

@@ -45,4 +45,16 @@ int bench_until(bench *b, unsigned port, uint16_t addr, uint8_t value,
  * pulses the console on port 0 is ahead of the rest. */
 void bench_run(bench *b, uint64_t clocks);
 
+/* The bytes of the session's state: each console's core, in the order of
+ * the ports, and then the adapter's block. */
+size_t bench_state_size(const bench *b);
+
+/* Writes them into state, bench_state_size() bytes. */
+void bench_save(const bench *b, uint8_t *state);
+
+/* Cuts the session where it stands: saves its state, fills the cores that
+ * are plugged in and the adapter with pattern (tests/harness/scramble.h)
+ * and loads the state back. */
+void bench_cut(bench *b, uint8_t pattern);
+
 #endif /* DMG07_BENCH_H */

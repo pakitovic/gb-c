@@ -21,6 +21,8 @@
 # thirds of ARM's figures, the median ratio of the tests in both lists.
 # So are phase 17's test_dmg07_session, its seconds on ppc32-ubsan, and
 # dmg07-snakes-*, their native ASan seconds scaled as that test's are.
+# dmg07-snakes-four-cut and dmg07-state-* are their release seconds, scaled
+# by dmg07-snakes-four's.
 headless-blargg-oam-bug 654
 state-blargg-dmg-sound-headless 536
 state-blargg-cgb-sound@cgb-e 516
@@ -38,10 +40,12 @@ blargg-cgb-sound 314
 state-dmg-acid2@sgb-headless 311
 headless-tellinglys 309
 dmg07-snakes-four-models 305
+dmg07-snakes-four-cut 290
 headless-sgb-ext-test-post-boot@sgb 286
 state-dmg-acid2@sgb-pal-headless 283
 state-blargg-oam-bug 281
 dmg07-snakes-four 280
+dmg07-state-sgb2 275
 state-blargg-halt-bug@sgb-pal 269
 headless-dmg-acid2@sgb-pal 240
 test_dmg07_session 230
@@ -83,11 +87,13 @@ state-mbc3-tester 145
 state-dmg-acid2@sgb2 143
 headless-dmg-acid2@dmg-c 143
 test_sgb_state 142
+dmg07-state-four-models 140
 link-session-halt@dmg-b+sgb2 137
 state-dmg-acid2@mgb 131
 state-sgb-ext-test@sgb-headless 126
 docboy-stop-immediate-exit-joypad-interrupt 125
 state-dmg-acid2@sgb2-headless 115
+dmg07-state-four 115
 state-blargg-halt-bug@sgb2 112
 blargg-oam-bug@dmg-c 110
 headless-borrowed-border 109
@@ -141,6 +147,7 @@ state-cgb-acid2@cgb-c-headless 58
 state-cgb-acid2@cgb-d-headless 58
 state-cgb-acid2@cgb-e-headless 58
 state-cgb-acid2@agb-a-headless 58
+dmg07-state-empty-port 55
 blargg-dmg-sound-02-len-ctr 52
 nitro2k01-whichboot-dmg-b 51
 state-magen-hblank-vram-dma@cgb-e 50
