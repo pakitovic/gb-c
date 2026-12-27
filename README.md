@@ -51,7 +51,7 @@ What the core covers today:
 - **Save states:** the whole emulated state, written field by field with an
   explicit byte order, so a state holds the same bytes on every target.
 
-Beside the core, two portable libraries with no allocation of their own:
+Beside the core, three portable libraries with no allocation of their own:
 
 - **Super Game Boy** (`src/sgb/`): the Super NES side in HLE, as SameBoy's:
   command packets, multiplayer, palettes, attributes, transfers, the border,
@@ -59,6 +59,8 @@ Beside the core, two portable libraries with no allocation of their own:
   through its ICD interface, the one a bsnes plugin will use.
 - **Link** (`src/link/`): the cable and the session of two linked consoles,
   which meet at every instruction, never at every cycle.
+- **Four Player Adapter** (`src/dmg07/`): the DMG-07 with one to four
+  consoles, timed on captures of a real one. No frontend uses it yet.
 
 The core is checked against SameBoy, instruction by instruction, frame by
 frame and audio change by audio change, linked pairs included, and against
@@ -222,7 +224,7 @@ local directory to enable the tests that use them.
 
 ```text
 include/gb/      Public API: gb.h (core), gb_audio.h, gb_persist.h,
-                 gb_sgb.h, gb_link.h
+                 gb_sgb.h, gb_link.h, gb_dmg07.h
 src/core/        Portable core: cpu, bus, ppu, apu, timer, dma, joypad,
                  serial, oam_bug, state
 src/core/cart/   Cartridge loader, board detection and one file per mapper
@@ -230,6 +232,7 @@ src/audio/       Audio output module: high-pass filter and resampling
 src/persist/     Save-file codecs and atomic file writes
 src/sgb/         Super Game Boy library: the Super NES side in HLE
 src/link/        Link library: the cable and a session of two consoles
+src/dmg07/       Four Player Adapter library: the adapter and its session
 src/frontends/   SDL3 player, its headless loop and the linked pair
 tools/           gb-romtest, sameboy-compare, docboy-compare, rom-report
                  and link-bench
