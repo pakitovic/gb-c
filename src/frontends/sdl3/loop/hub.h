@@ -4,8 +4,12 @@
  * up to four loops (loop.h), each with its own core, host and output
  * module, by the adapter's library (include/gb/gb_dmg07.h). As in a pair
  * (pair.h), the session says which console runs its next instruction, so a
- * hub is run with gbf_hub_step() and never with gbf_loop_frame() or
- * gbf_loop_pace().
+ * hub is run with gbf_hub_pace() or gbf_hub_step() and never with
+ * gbf_loop_frame() or gbf_loop_pace().
+ *
+ * What the player does to a session is in the same dossier, "Addendum: the
+ * SDL3 player with the adapter", B2, B4 and B5. A budget row of its own
+ * (B8; maintainer's decision, 2026-12-27).
  *
  * C17 under the core's rules, as the loop.
  */
@@ -29,9 +33,42 @@ typedef struct gbf_hub {
 /* Plugs each loop, with its ROM loaded, into its port, all at the moment
  * the adapter is switched on; NULL leaves a port empty. The loops stay the
  * host's and must outlive the hub, and one that rewinds stops doing so and
- * loses its history, as in a pair. Returns 0, or -1, with no loop changed,
- * for a model with no link port. */
+ * loses its history, as in a pair. The pause and the fast forward of the
+ * first loop become the session's. Returns 0, or -1, with no loop and no
+ * hub changed, for a model with no link port. */
 int gbf_hub_init(gbf_hub *h, gbf_loop *const loop[GB_DMG07_PORTS]);
+
+/* Plugs l, with its ROM loaded, into port of a running session, or empties
+ * the port with NULL (B2). The console joins at the moment the others are
+ * at, with the session's pause and fast forward, and the adapter runs on,
+ * but on port 0, whose console switches it on afresh (gb_dmg07_plug()).
+ * One that leaves runs alone again, with its rewind back, empty. Returns
+ * 0, or -1, with nothing changed, for a model with no link port or a loop
+ * that is on another port. */
+int gbf_hub_plug(gbf_hub *h, unsigned port, gbf_loop *l);
+
+/* The host has reset every console, or loaded another ROM or model into
+ * them all, by their loops' own calls: the adapter starts afresh with
+ * them, and so do their frames and an SGB2's hold (B5: a reset is the
+ * whole session's). Returns 0, or -1 when a model now has no link port:
+ * the host then ends the hub. */
+int gbf_hub_restart(gbf_hub *h);
+
+/* Empties every port. */
+void gbf_hub_end(gbf_hub *h);
+
+/* The pause and the fast forward are the session's (B4), as a pair's
+ * (gbf_pair_set_paused()): a pause any loop holds holds them all. */
+void gbf_hub_set_paused(gbf_hub *h, uint8_t reason, int on);
+void gbf_hub_set_fast_forward(gbf_hub *h, uint8_t speed);
+
+/* The hub's gbf_loop_pace(): runs turns while the queue of the console on
+ * port active, the one heard, holds less than its target and it has ended
+ * fewer than max_frames frames in this call (B4). The others' queues are
+ * only capped. Returns the frames it ended, 0 for an empty port, and in
+ * frames those of each. */
+unsigned gbf_hub_pace(gbf_hub *h, unsigned active, unsigned max_frames,
+                      unsigned frames[GB_DMG07_PORTS]);
 
 /* Runs the turn of the console that runs next (gb_dmg07_next()): one
  * instruction, after its host's boundary hook, or GB_DMG07_HELD_CLOCKS of

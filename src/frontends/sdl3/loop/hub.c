@@ -1,8 +1,29 @@
 /*
  * hub.c - one to four loops on a Four Player Adapter (hub.h;
- * docs/research/phase-17.md, D3, D8).
+ * docs/research/phase-17.md, D3, D8, and B2, B4, B5).
  */
 #include "hub.h"
+
+/* l is in the session: no rewind, the pause and speed of with, a loop of the
+ * session, and its frame counted from here on. */
+static void join(gbf_loop *l, const gbf_loop *with)
+{
+    l->paused = with->paused;
+    gbf_loop_set_fast_forward(l, with->fast);
+    gbf_loop_hold_rewind(l, 1);
+    gbf_loop_begin_frame(l);
+}
+
+/* The loop on the lowest port, or NULL. */
+static const gbf_loop *first(const gbf_hub *h)
+{
+    unsigned port;
+
+    for (port = 0; port < GB_DMG07_PORTS; port++)
+        if (h->loop[port] != NULL)
+            return h->loop[port];
+    return NULL;
+}
 
 int gbf_hub_init(gbf_hub *h, gbf_loop *const loop[GB_DMG07_PORTS])
 {
@@ -16,14 +37,86 @@ int gbf_hub_init(gbf_hub *h, gbf_loop *const loop[GB_DMG07_PORTS])
             return -1;
     }
     h->adapter = adapter;
-    for (port = 0; port < GB_DMG07_PORTS; port++) {
+    for (port = 0; port < GB_DMG07_PORTS; port++)
         h->loop[port] = loop[port];
-        if (loop[port] == NULL)
-            continue;
-        gbf_loop_hold_rewind(loop[port], 1);
-        gbf_loop_begin_frame(loop[port]);
-    }
+    for (port = 0; port < GB_DMG07_PORTS; port++)
+        if (h->loop[port] != NULL)
+            join(h->loop[port], first(h));
     return 0;
+}
+
+int gbf_hub_plug(gbf_hub *h, unsigned port, gbf_loop *l)
+{
+    gbf_loop *was = h->loop[port];
+    const gbf_loop *with = first(h);
+
+    if (gb_dmg07_plug(&h->adapter, port, l != NULL ? l->gb : NULL) != GB_OK)
+        return -1;
+    h->loop[port] = l;
+    if (was != NULL)
+        gbf_loop_hold_rewind(was, 0);
+    if (l != NULL)
+        join(l, with != NULL ? with : l);
+    return 0;
+}
+
+int gbf_hub_restart(gbf_hub *h)
+{
+    return gbf_hub_init(h, h->loop);
+}
+
+void gbf_hub_end(gbf_hub *h)
+{
+    unsigned port;
+
+    for (port = 0; port < GB_DMG07_PORTS; port++)
+        (void)gbf_hub_plug(h, port, NULL);
+}
+
+void gbf_hub_set_paused(gbf_hub *h, uint8_t reason, int on)
+{
+    unsigned port;
+
+    for (port = 0; port < GB_DMG07_PORTS; port++)
+        if (h->loop[port] != NULL)
+            gbf_loop_set_paused(h->loop[port], reason, on);
+}
+
+void gbf_hub_set_fast_forward(gbf_hub *h, uint8_t speed)
+{
+    unsigned port;
+
+    for (port = 0; port < GB_DMG07_PORTS; port++)
+        if (h->loop[port] != NULL)
+            gbf_loop_set_fast_forward(h->loop[port], speed);
+}
+
+unsigned gbf_hub_pace(gbf_hub *h, unsigned active, unsigned max_frames,
+                      unsigned frames[GB_DMG07_PORTS])
+{
+    const gbf_loop *l = h->loop[active];
+    unsigned port;
+
+    for (port = 0; port < GB_DMG07_PORTS; port++)
+        frames[port] = 0;
+    for (port = 0; port < GB_DMG07_PORTS; port++)
+        if (h->loop[port] != NULL && h->loop[port]->paused)
+            return 0;
+    if (l == NULL)
+        return 0;
+    while (frames[active] < max_frames
+           && (l->fast == GBF_FAST_UNCAPPED
+               || l->host.audio_queued(l->host.user) < l->audio_target)) {
+        unsigned before = frames[active];
+
+        while (frames[active] == before) {
+            int ended;
+
+            port = gbf_hub_step(h, &ended);
+            frames[port] += ended ? 1u : 0u;
+        }
+    }
+    return frames[active];
 }
 
 unsigned gbf_hub_step(gbf_hub *h, int *frame_ended)
