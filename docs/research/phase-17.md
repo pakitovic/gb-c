@@ -1705,6 +1705,40 @@ another ROM dropped; an SGB and a linked session refused; and a cartridge
 with a clock, whose four saves went to their four files. Not seen there: real
 sound, rumble, a display's scale and the feel of it, which are 6d's.
 
+### Step 6d as run
+
+The maintainer's checklist passed on his machine on 2026-12-28, with the
+`release` player of `07bd1b2`, the code that PR #366 merged: the window on a
+real display, a four-player game, the active console, sound, gamepads, a
+console enlarged, the menu's page, the session's slots, reset, pause and fast
+forward, and the cable refused with the adapter plugged.
+
+**A two-player game hangs on the adapter.** The maintainer put Tetris, Dr.
+Mario and Tennis on it with two consoles, and none could be played. The games
+hang, not the player: with a game stopped and its LCD off, the menu, the
+active console and the reset answered (the scripted run of step 6c). Each of
+the three was run on two gb-c consoles, the bits port 1 got were recorded
+with their clocks, and SameBoy alone was given the same bits at the same
+clocks. Each ends in the same loop on both, with the same PC and registers:
+
+- **Tetris** skips its reading of the buttons in every frame in which a byte
+  came. The adapter sends at least one a frame, so Start is never read.
+- **Dr. Mario** does the same, and starts its title again at each byte, with
+  its sound: a tone that does not end. Its sound routine runs; it is asked for the
+  same effect at every frame.
+- **Tennis** takes the status byte `$01` for another player's answer, turns
+  the LCD off to begin the match and waits for an `$F0` that never comes.
+
+The adapter sent them nothing but the ping, `$FE` and three `$01`, since no
+game answers it. Unplugged, the first two go on by themselves, and Tennis needs a reset. The
+bytes are gb-c's own, from the captures (M5, M6), so this shows how the
+games take them, not that a real adapter was tried with them. Dan Docs has a
+like case seen on hardware: Micro Machines, booted with a DMG-07 plugged in,
+may ignore player 1's buttons on its title screen until the adapter is
+unplugged. Nothing is changed for these games: they need the cable, and
+nothing in the core or the player tells one game from another (`AGENTS.md`,
+anti-hack rule 3).
+
 ## Decision log
 
 | Date | Decision |
@@ -1724,3 +1758,4 @@ sound, rumble, a display's scale and the feel of it, which are 6d's.
 | 2026-12-27 | B3: with "Auto", each gamepad plays the player of its number and the keyboard the active console |
 | 2026-12-27 | B5: with the adapter plugged, a reset starts every console and the adapter again |
 | 2026-12-27 | B8: the adapter's session in the frontend, `loop/hub.c`, has a row of its own of 400 lines, indicative; the player's stays at 7,500 |
+| 2026-12-28 | 6d: the maintainer's checklist for the player passes |

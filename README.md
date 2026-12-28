@@ -14,8 +14,9 @@ timing decision cites a hardware source. SameBoy is the reference oracle.
 gb-c plays the Game Boy library on every monochrome model, the Super Game
 Boy included, and the Game Boy Color's on every CGB revision SameBoy models,
 on the Game Boy Advance in GB/CGB mode too, and links two consoles by cable.
-The Four Player Adapter is the phase in progress. `gb-c`, an SDL3 player,
-runs it all on PC with sound, rewind, fast forward and save states.
+It also puts up to four consoles on a Four Player Adapter, the phase in
+progress. `gb-c`, an SDL3 player, runs it all on PC with sound, rewind, fast
+forward and save states.
 
 What the core covers today:
 
@@ -60,7 +61,7 @@ Beside the core, three portable libraries with no allocation of their own:
 - **Link** (`src/link/`): the cable and the session of two linked consoles,
   which meet at every instruction, never at every cycle.
 - **Four Player Adapter** (`src/dmg07/`): the DMG-07 with one to four
-  consoles, timed on captures of a real one. No frontend uses it yet.
+  consoles, timed on captures of a real one.
 
 The core is checked against SameBoy, instruction by instruction, frame by
 frame and audio change by audio change, linked pairs included, and against
@@ -73,8 +74,8 @@ listed in [docs/HACKS.md](docs/HACKS.md); every hack sits behind one switch,
 How much of each published suite gb-c passes is shown row by row in the ROM
 reports, published from `main` at https://pakitovic.github.io/gb-c/.
 
-Not emulated yet: the Four Player Adapter (in progress), the Printer, the
-Camera, infrared, and the CGB-only and unlicensed cartridge boards.
+Not emulated yet: the Printer, the Camera, infrared, and the CGB-only and
+unlicensed cartridge boards.
 
 | Phase | Scope | State |
 |---|---|---|
@@ -192,9 +193,11 @@ borrow an SGB game's border for the other models, as SameBoy does. With
 `--link`, a second console runs in a window of its own, joined by a
 cable. With `--players`, or the menu's "4 players" page, two to four
 consoles run the ROM on one Four Player Adapter, in one window; a click or
-a hotkey picks the one the keyboard plays and the speakers sound. The `.sav` is written on its own as the game changes it. Its
-options live in `settings.txt` in SDL's per-user folder, written with
-their defaults on the first run, and are also reachable from an
+a hotkey picks the one the keyboard plays and the speakers sound. A game for
+two players only needs the cable: on the adapter it may hang, as it does not
+expect the adapter's bytes. The `.sav` is written on its own as the game
+changes it. Its options live in `settings.txt` in SDL's per-user folder,
+written with their defaults on the first run, and are also reachable from an
 in-window menu; `docs/research/phase-9.md` describes them.
 
 `gb-headless` runs the same loop with no window and no audio device, driven
