@@ -5,9 +5,9 @@ It is written before any phase 18 code and reviewed by the maintainer
 first. It describes the printer's protocol and timing, how other emulators
 model it, and the steps, gate and questions proposed.
 
-**Status: draft for the maintainer's review.** Q1 to Q3 are decided
+**Status: draft for the maintainer's review.** Q1 to Q4 are decided
 (2026-12-28). D1 to D9 are proposals where a question did not settle them,
-and Q4 to Q6 are not decided.
+and Q5 and Q6 are not decided.
 
 Metaphor: the printer is a print shop with a clerk at a small window. He
 answers "yes?" after every slip of paper you pass him, but he fills in his
@@ -478,7 +478,7 @@ Each goes to the maintainer on its own, with the recommendation first.
 - **Q3. Place and budget.** `src/printer/` with strict rows of 500 and 200
   (D2)? **Decided: yes.**
 - **Q4. The paper** as a strip that comes out band by band (D6), or a page
-  at each Print as SameBoy gives it? Recommended: the strip.
+  at each Print as SameBoy gives it? **Decided: the strip.**
 - **Q5. Games and held-out** as the gate has them? Recommended: yes. The
   four of the gate are the ones that differ most: compressed data (Trading
   Card Game), double speed (the two on a CGB), banners of many pages
@@ -508,3 +508,5 @@ All are in the maintainer's folder. The names are the files'.
   option in the player (maintainer's decision).
 - **2026-12-28.** Q3: `src/printer/`, 500 lines and 200 for its state, both
   strict (maintainer's decision).
+- **2026-12-28.** Q4: the paper is a strip that comes out band by band
+  (maintainer's decision).
