@@ -510,7 +510,9 @@ Each goes to the maintainer on its own, with the recommendation first.
 - **Q6. Games.** **Decided:**
   - Gate: F-1 Race, Wave Race, Top Rank Tennis and F1 Pole Position, four
     settings from the fastest rate to the slowest, with sizes 1, 3 and 4.
-  - Held-out: Faceball 2000, Yoshi's Cookie and Super R.C. Pro-Am.
+  - Held-out: Faceball 2000, Yoshi's Cookie and Super R.C. Pro-Am. The
+    first was looked into at the closing and is a gate test since ("Step 7
+    as built").
   - Studied apart, neither gate nor held-out: Jantaku Boy (O4).
 - **Q7. The player.** One window with four pictures, or four windows?
   Phase 14 left this to phase 17 (its D12). **Decided: it is settled in step
@@ -529,7 +531,7 @@ Each goes to the maintainer on its own, with the recommendation first.
 | Wave Race (USA, Europe) | Gate | `5c11041f10b7ee96d433ef167dcb331acbf92deece796cdc10eb30ab7da1efee` |
 | Top Rank Tennis (USA) | Gate | `b6d848f3311331f2a73e1705ee08017ba49c22d70746dc3c7979998682a27982` |
 | F1 Pole Position (USA, Europe) | Gate | `333d1f46efb1582ea444950d6e820543fea445e907e597e921ccfd3e4e9304f8` |
-| Faceball 2000 (USA) | Held-out | `7689773cb3f483aa7bfcef61aa965041b3d11cd88642083992d50c0856dc9ddd` |
+| Faceball 2000 (USA) | Held-out; gate since the closing ("Step 7 as built") | `7689773cb3f483aa7bfcef61aa965041b3d11cd88642083992d50c0856dc9ddd` |
 | Yoshi's Cookie (USA, Europe) | Held-out | `fb29a19cae1b04bf0f3e20e9f9853d62a5b3bf536c8aece32943442d5bb0a049` |
 | Super R.C. Pro-Am (USA, Europe) | Held-out | `e1517cc2d44bbcde58ea547cc4a777b475b1ddd0770fe231e2c3c5331cf0d19e` |
 | Jantaku Boy (Japan) | Studied apart | `f27499879d49f68cdb4abe74bd992355b87523b89cb33d113d336c4d4996a9d6` |
