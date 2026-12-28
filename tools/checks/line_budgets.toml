@@ -215,6 +215,12 @@ exclude = ["src/printer/state.c"]
 source = "docs/research/phase-18.md, D2, Q3, Q7"
 
 [[row]]
+name = "Game Boy Printer library's save state"
+limit = 200
+files = ["src/printer/state.c"]
+source = "docs/research/phase-18.md, D2, Q3"
+
+[[row]]
 name = "SDL3 frontend"
 limit = 9000
 files = ["src/frontends/sdl3/*.c", "src/frontends/sdl3/*.h"]

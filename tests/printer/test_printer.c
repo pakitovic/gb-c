@@ -7,9 +7,16 @@
  * The expected times are the dossier's, in milliseconds, not the library's
  * constants in clocks. Four hexadecimal digits in a comment are the place
  * in the firmware's listing (TMP87C840_printer_rom.asm).
+ *
+ * With an argument, --cut, every rule is checked on a printer that a save
+ * state (D8) cuts again and again, at every moment of a bit in turn and
+ * while it is left alone: a value the state forgets, or one a load refuses
+ * though the printer holds it, breaks the rule it belongs to.
  */
 #include "gb/gb_printer.h"
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "gbt.h"
@@ -58,12 +65,54 @@ static bench *start(void)
     return &b;
 }
 
+/* --- The cuts ------------------------------------------------------------- */
+
+static int cutting;
+
+/* With --cut, puts in the printer's place another, of which only what is
+ * the host's is the same, that takes its state. */
+static void cut(bench *b)
+{
+    uint8_t state[GB_PRINTER_STATE_SIZE];
+    gb_printer_t other;
+
+    if (!cutting)
+        return;
+    memset(&other, 0x5A, sizeof other);
+    other.paper = b->printer.paper;
+    other.user = b->printer.user;
+    other.clock = b->printer.clock;
+    other.turn = b->printer.turn;
+    if (!gb_printer_save_state(&b->printer, state, sizeof state)
+        || !gb_printer_load_state(&other, state, sizeof state)) {
+        fprintf(stderr, "a state of the printer's own was refused\n");
+        abort();
+    }
+    b->printer = other;
+}
+
+/* One in seventeen of the moments a bit begins or ends, so that all sixteen
+ * of a byte have their turn. */
+static void cut_sometimes(bench *b)
+{
+    static unsigned moment;
+
+    if (++moment % 17u == 0u)
+        cut(b);
+}
+
 /* --- The console's side --------------------------------------------------- */
 
 static void wait_ms(bench *b, unsigned ms)
 {
+    for (; cutting && ms > 11u; ms -= 11u) {
+        b->now += 11u * CLOCKS_PER_MS;
+        gb_printer_advance(&b->printer, b->now);
+        cut(b);
+    }
     b->now += (uint64_t)ms * CLOCKS_PER_MS;
     gb_printer_advance(&b->printer, b->now);
+    cut(b);
 }
 
 static unsigned send_bits(bench *b, unsigned byte, unsigned bits)
@@ -72,8 +121,10 @@ static unsigned send_bits(bench *b, unsigned byte, unsigned bits)
 
     for (i = 0; i < bits; i++) {
         gb_printer_bit_start(&b->printer, b->now, (int)(byte >> (7u - i) & 1u));
+        cut_sometimes(b);
         b->now += BIT / 2u;
         got = got << 1 | (unsigned)gb_printer_bit_end(&b->printer, b->now);
+        cut_sometimes(b);
         b->now += BIT / 2u;
     }
     return got;
@@ -1339,7 +1390,7 @@ static void test_no_paper(gbt_ctx *t)
     GBT_CHECK(t, b->count == 0u);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     static const gbt_case cases[] = {
         {"the answer comes at the end", test_the_answer_comes_at_the_end},
@@ -1403,5 +1454,6 @@ int main(void)
         {"no paper", test_no_paper},
     };
 
+    cutting = argc > 1 && strcmp(argv[1], "--cut") == 0;
     return gbt_run(cases, GBT_COUNT(cases));
 }

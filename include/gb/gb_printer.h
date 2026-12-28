@@ -18,6 +18,7 @@
 #ifndef GB_PRINTER_H
 #define GB_PRINTER_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -113,6 +114,20 @@ int gb_printer_bit_end(gb_printer_t *printer, uint64_t clock);
 
 /* Nonzero while a job runs, or is about to: paper is still to come. */
 int gb_printer_busy(const gb_printer_t *printer);
+
+/* The save state (src/printer/state.c; D8): GB_PRINTER_STATE_SIZE bytes, the
+ * same on every target, for a host to keep beside its console's. It holds no
+ * paper that came out, nor what is the host's: its callback, the turn and
+ * the console's clock. So the host calls gb_printer_advance() before a save,
+ * and a load goes on from the clock the printer had. Each returns nonzero on
+ * success. A save needs at least those bytes; a load takes exactly those,
+ * and refuses, with *printer untouched, another version or values the
+ * printer never holds. */
+#define GB_PRINTER_STATE_SIZE 5825u
+int gb_printer_save_state(const gb_printer_t *printer, uint8_t *buffer,
+                          size_t size);
+int gb_printer_load_state(gb_printer_t *printer, const uint8_t *buffer,
+                          size_t size);
 
 #ifdef __cplusplus
 }

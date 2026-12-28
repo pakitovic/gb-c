@@ -5,13 +5,21 @@
 add_executable(test_printer test_printer.c)
 target_link_libraries(test_printer PRIVATE gbt gb::printer gb_compile_options)
 add_test(NAME test_printer COMMAND test_printer)
-set_tests_properties(test_printer PROPERTIES LABELS "phase18;printer")
+# The same rules, on a printer cut by save states (phase-18.md, D8).
+add_test(NAME test_printer_cut COMMAND test_printer --cut)
+set_tests_properties(test_printer test_printer_cut PROPERTIES
+  LABELS "phase18;printer")
 
 # And over a real core, which runs the synthetic ROM whose header gbsc writes
 # (printer_rom.h; phase-18.md, "Step 2 as built").
 gb_add_test(test_printer_core test_printer_core.c printer_rom.c)
 target_link_libraries(test_printer_core PRIVATE gb::printer gbsc)
 set_tests_properties(test_printer_core PROPERTIES LABELS "phase18;printer")
+
+# The save state (phase-18.md, "Step 4 as built").
+gb_add_test(test_printer_state test_printer_state.c printer_rom.c)
+target_link_libraries(test_printer_state PRIVATE gb::printer gb::persist gbsc)
+set_tests_properties(test_printer_state PROPERTIES LABELS "phase18;printer")
 
 # Replays a recording of a real printer; tests/roms/printer.cmake has them.
 add_executable(printer-replay replay.c)
