@@ -64,7 +64,7 @@ static void forget_image(gb_printer_t *p)
 {
     clear(p, FULL);
     p->stored = p->valid = 0u;
-    p->ended = p->after_print = 0u;
+    p->ended = p->after_print = p->run = 0u;
 }
 
 static void do_init(gb_printer_t *p)
@@ -101,11 +101,12 @@ static void take_data(gb_printer_t *p, uint8_t byte)
     do {
         p->run = (uint8_t)(p->run - p->compression);
         store(p, byte);
-    } while (p->repeats && p->run != 0u);
+    } while (p->compression && p->repeats && p->run != 0u);
 }
 
 /* The end of a data packet that was good: a compressed one fills its last
- * band with zeros (A327-A3AA). */
+ * band with zeros (A327-A3AA). At the end of a band there is nothing to
+ * fill, and a run left open goes on in the next packet (A345, A39B). */
 static void keep_data(gb_printer_t *p)
 {
     while (p->compression && p->stored % GB_PRINTER_BAND_BYTES != 0u)
@@ -119,8 +120,10 @@ static void keep_data(gb_printer_t *p)
 /* And of one that was not, or was cut (A382). */
 static void undo_data(gb_printer_t *p)
 {
-    if (p->is_data && p->stored != GB_PRINTER_IMAGE_BYTES)
+    if (p->is_data && p->stored != GB_PRINTER_IMAGE_BYTES) {
         p->stored = p->undo;
+        p->run = 0u;
+    }
     p->is_data = 0u;
 }
 
@@ -328,6 +331,7 @@ static void check_data(gb_printer_t *p)
         set(p, PACKET_ERROR);
     } else if (p->after_print && (p->status & UNPROCESSED)) {
         /* The packet is left there, so its payload is junk (B548). */
+        p->after_print = 0u;
         p->out = 0xFFu;
         p->at = SYNC_1;
     } else {
@@ -339,7 +343,6 @@ static void check_data(gb_printer_t *p)
         }
         p->is_data = p->holds_busy = 1u;
         p->undo = p->stored;
-        p->run = 0u;
     }
 }
 

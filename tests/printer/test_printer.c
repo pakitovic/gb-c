@@ -299,7 +299,8 @@ static void test_a_silence_drops_loose_bits(gbt_ctx *t)
     (void)send_bits(b, 0u, 3u);
     wait_ms(b, 6u);
     GBT_CHECK(t, poll(b) == 0x8100u);
-    /* Between two packets nothing waits, and nothing is dropped. */
+    /* Between two packets that wait does not run, and 6 ms drop nothing.
+     * The firmware drops them after 123 to 246 (831F); here they stay. */
     (void)send_bits(b, 0x88u, 3u);
     wait_ms(b, 6u);
     (void)send_bits(b, 0x88u << 3, 5u);
@@ -540,11 +541,16 @@ static void test_what_a_print_needs(gbt_ctx *t)
 /* One that comes while it prints is ignored. */
 static void test_a_print_while_printing(gbt_ctx *t)
 {
+    static const uint8_t few[3] = {1u, 0u, 0xE4u};
     bench *b = start();
 
     (void)send_band(b, 0xFFu);
     end_and_print(b, 1u, 0u);
     GBT_CHECK(t, print(b, 3u, 0x33u, 0x1Bu, 0x00u) == 0x8106u);
+    /* Its length is not looked at, nor its sum compared. */
+    GBT_CHECK(t, packet(b, PRINT, 0u, few, sizeof few) == 0x8106u);
+    GBT_CHECK(t, wrong_sum(b, PRINT, few, sizeof few) == 0x8106u);
+    GBT_CHECK(t, poll(b) == 0x8106u);
     finish(b);
     GBT_CHECK(t, paper_is(b, "3"));
     /* And while it feeds. */
@@ -610,6 +616,15 @@ static void test_data_as_busy_rises(gbt_ctx *t)
     (void)command(b, DATA);
     (void)print(b, 1u, 0u, 0xE4u, 0x40u);
     wait_ms(b, 18u); /* and seven bytes are 24.8 */
+    GBT_CHECK(t, packet(b, DATA, 0u, one, 1u) == 0x8100u);
+    GBT_CHECK(t, poll(b) == 0x810Au);
+
+    /* The same when it rises in the last byte of them. */
+    b = start();
+    (void)send_band(b, 0xFFu);
+    (void)command(b, DATA);
+    (void)print(b, 1u, 0u, 0xE4u, 0x40u);
+    b->now += 25u * CLOCKS_PER_MS - (6u * 8u * BIT + 2000u);
     GBT_CHECK(t, packet(b, DATA, 0u, one, 1u) == 0x8100u);
     GBT_CHECK(t, poll(b) == 0x810Au);
 }
@@ -717,14 +732,21 @@ static void test_break_of_a_feed(gbt_ctx *t)
 static void test_an_unknown_command(gbt_ctx *t)
 {
     static const uint8_t arguments[4] = {1u, 0x01u, 0xE4u, 0x40u};
+    static const uint8_t long_one[0x400] = {0u};
     bench *b = start();
 
     (void)send_band(b, 0xFFu);
     (void)command(b, DATA);
     GBT_CHECK(t, packet(b, 0x03u, 0u, arguments, 4u) == 0x8108u);
     GBT_CHECK(t, command(b, 0x10u) == 0x8108u);
+    GBT_CHECK(t, packet(b, 0x03u, 0u, long_one, sizeof long_one) == 0x8108u);
     GBT_CHECK(t, !gb_printer_busy(&b->printer));
     GBT_CHECK(t, poll(b) == 0x8104u);
+    /* While busy its sum is not compared. */
+    (void)print(b, 1u, 0x01u, 0xE4u, 0x40u);
+    wait_ms(b, 30u);
+    (void)wrong_sum(b, 0x03u, arguments, 4u);
+    GBT_CHECK(t, poll(b) == 0x8106u);
 }
 
 /* After a print the next data packet starts an image, with no Init
@@ -765,6 +787,23 @@ static void test_data_after_a_print_with_unprocessed(gbt_ctx *t)
     GBT_CHECK(t, send_band(b, 0x00u) == 0xFFFFu);
     wait_ms(b, 6u);
     GBT_CHECK(t, send_band(b, 0x00u) == 0x8100u);
+
+    /* That packet was the one after the print (B53E): when no payload came
+     * to lose the step, the next one finds the image ended. */
+    b = start();
+    (void)send_band(b, 0xFFu);
+    end_and_print(b, 1u, 0u);
+    (void)command(b, INIT);
+    finish(b);
+    (void)send(b, 0x88u);
+    (void)send(b, 0x33u);
+    (void)send(b, DATA);
+    (void)send(b, 0u);
+    (void)send(b, 0x80u);
+    (void)send(b, 0x02u);
+    wait_ms(b, 6u);
+    GBT_CHECK(t, poll(b) == 0x8104u);
+    GBT_CHECK(t, send_band(b, 0x00u) == 0x8114u);
 }
 
 /* --- M4: the status ------------------------------------------------------- */
@@ -1050,9 +1089,10 @@ static void test_an_unknown_compression(gbt_ctx *t)
     GBT_CHECK(t, packet(b, DATA, 2u, data, 2u) == 0x8110u);
 }
 
-/* A run a packet leaves open at the end of a band, where nothing is padded,
- * is not the next one's. */
-static void test_a_run_ends_with_its_packet(gbt_ctx *t)
+/* A run that a packet leaves open at the end of a band, where nothing is
+ * padded, goes on in the next one: only an image's first packet starts with
+ * none (A304-A313, A39B). */
+static void test_a_run_goes_on_in_the_next_packet(gbt_ctx *t)
 {
     static const uint8_t open[] = {0xFFu, 0u, 0xFFu, 0u, 0xFFu, 0u,
                                    0xFFu, 0u, 0xFFu, 0u, 0xFFu};
@@ -1065,8 +1105,37 @@ static void test_a_run_ends_with_its_packet(gbt_ctx *t)
     finish(b);
     GBT_CHECK(t, b->count == 2u);
     GBT_CHECK(t, is_band(&b->paper[0], 0u));
+    /* 129 times $80, and not twice $FF. */
     GBT_CHECK(t, b->paper[1].dots[0] == 3u);
-    GBT_CHECK(t, b->paper[1].dots[1] == 3u);
+    GBT_CHECK(t, b->paper[1].dots[1] == 0u);
+    GBT_CHECK(t, b->paper[1].dots[56] == 3u);
+    GBT_CHECK(t, b->paper[1].dots[64] == 1u);
+
+    /* An image starts with none, and data that are not compressed take no
+     * part in one. */
+    b = start();
+    (void)packet(b, DATA, 1u, open, sizeof open);
+    (void)command(b, INIT);
+    (void)packet(b, DATA, 1u, next, 2u);
+    end_and_print(b, 1u, 0u);
+    finish(b);
+    GBT_CHECK(t, b->count == 1u && b->paper[0].dots[1] == 3u);
+
+    /* Nor does one that was undone (A394). */
+    b = start();
+    (void)send_body(b, DATA, 1u, open, 1u, 0u);
+    wait_ms(b, 6u);
+    (void)packet(b, DATA, 1u, next, 2u);
+    end_and_print(b, 1u, 0u);
+    finish(b);
+    GBT_CHECK(t, b->count == 1u && b->paper[0].dots[1] == 3u);
+
+    b = start();
+    (void)packet(b, DATA, 1u, open, sizeof open);
+    (void)send_band(b, 0xFFu);
+    end_and_print(b, 1u, 0u);
+    finish(b);
+    GBT_CHECK(t, paper_is(b, "03"));
 }
 
 /* --- M6: the job ---------------------------------------------------------- */
@@ -1319,7 +1388,8 @@ int main(void)
         {"a compressed packet is padded", test_a_compressed_packet_is_padded},
         {"a run ends with its band", test_a_run_ends_with_its_band},
         {"an unknown compression", test_an_unknown_compression},
-        {"a run ends with its packet", test_a_run_ends_with_its_packet},
+        {"a run goes on in the next packet",
+         test_a_run_goes_on_in_the_next_packet},
         {"the jobs length", test_the_jobs_length},
         {"another turn", test_another_turn},
         {"copies", test_copies},
