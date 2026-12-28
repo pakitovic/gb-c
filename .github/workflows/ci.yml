@@ -1088,6 +1088,8 @@ jobs:
             # the comparisons, then the comparisons that guard a hack. The
             # full tier, where these jobs do not run, keeps every test. The
             # second call fails if it selects no test (--no-tests=error).
+            # The active phase's is not made while the phase has no ROM
+            # test to run (see below).
             if [ -n "${{ matrix.tests }}" ] && [ "$CI_NIGHTLY" != true ]; then
               ctest_args="${{ matrix.tests }}"
               long_args="${{ matrix.more_tests }}"
@@ -1194,6 +1196,21 @@ jobs:
               ctest --preset "$preset" "$@" --tests-from-file "$list"
             }
             run_tests $ctest_args
+            # From the start of a phase until its first ROM test that is
+            # not held-out, the active phase's call would run nothing and
+            # --no-tests=error would fail the job. CMake counts that
+            # call's tests (gb_rom_check_active_phase(), cmake/
+            # GbRomTest.cmake), so the call is left out only then, and a
+            # filter that stops matching still fails.
+            case "$long_args" in
+              *active-phase*--no-tests=error*)
+                if grep -qx 'GB_ROM_ACTIVE_TESTS:INTERNAL=0' \
+                    "build/$preset/CMakeCache.txt"; then
+                  echo "::notice::the active phase has no ROM test to run yet"
+                  long_args=
+                fi
+                ;;
+            esac
             if [ -n "$long_args" ]; then
               run_tests $long_args
             fi
