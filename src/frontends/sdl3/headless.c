@@ -108,8 +108,10 @@
  * line "paper: " tells its rows, or "none", and then there is no FILE, not
  * even an earlier run's; it says "still printing" when the budget ended with a
  * job running, but not between two jobs of one picture. It takes
- * one console and neither a rewind nor a state, which do not hold the
- * printer yet.
+ * one console. A rewind and a state hold the printer, and not the paper
+ * ("Step 4 as built"): after --rewind-at what comes out again is in FILE
+ * twice, and with --state FILE has only what came out after the state,
+ * which must be one saved with --printer, as one saved with it needs it.
  *
  * Exit status: 0 the run ended, 2 usage or configuration error, 77 a ROM
  * or boot ROM is missing (CTest's SKIP_RETURN_CODE).
@@ -297,11 +299,8 @@ static int parse_args(int argc, char **argv, options *o)
     linked = o->adapter || o->console[1].rom != NULL;
     if (linked && (o->rewind_at != 0 || o->border))
         return error("--rewind-at and --border take one console", NULL);
-    if (o->printer != NULL
-        && (linked || o->rewind_at != 0 || o->save_file != NULL
-            || o->state_file != NULL))
-        return error("--printer takes one console, and no rewind or state",
-                     NULL);
+    if (o->printer != NULL && linked)
+        return error("--printer takes one console", NULL);
     if ((o->rewind_at == 0) != (o->rewind_frames == 0))
         return error("--rewind-at and --rewind-frames go together", NULL);
     if ((o->save_file != NULL) + (o->state_file != NULL) + (o->rewind_at != 0)
@@ -418,14 +417,14 @@ static void load_extra(void *user, const uint8_t *bytes)
 /* --- Save states ---------------------------------------------------------- */
 
 /* Writes the loop's core to path inside the envelope, for the ROM whose
- * SHA-256 is rom_sha256, and after it an SGB's library (gb_persist.h).
+ * SHA-256 is rom_sha256, and after it an SGB's library and a printer
+ * (gb_persist.h).
  * Returns 0, or EXIT_ERROR (reported). */
 static int save_state(gbf_loop *loop, const uint8_t *rom_sha256,
                       const char *path)
 {
     const gb_core_t *gb = gbf_loop_core(loop);
-    const gb_sgb_t *sgb = gbf_loop_sgb(loop);
-    size_t size = gb_state_size(gb), host = gb_sgb_state_size(sgb);
+    size_t size = gb_state_size(gb), host = gbf_loop_host_state_size(loop);
     size_t all = GB_PERSIST_STATE_HEADER_SIZE + size + host;
     uint8_t *file = malloc(all);
     int status = 0;
@@ -434,9 +433,8 @@ static int save_state(gbf_loop *loop, const uint8_t *rom_sha256,
         return error("out of memory", NULL);
     if (gb_persist_state_header(rom_sha256, size, file, all) != GB_PERSIST_OK
         || gb_save_state(gb, file + GB_PERSIST_STATE_HEADER_SIZE, size) != GB_OK
-        || (sgb != NULL
-            && !gb_sgb_save_state(
-                sgb, file + GB_PERSIST_STATE_HEADER_SIZE + size, host))
+        || !gbf_loop_save_host_state(
+            loop, file + GB_PERSIST_STATE_HEADER_SIZE + size, host)
         || gb_persist_write_file(path, file, all) != GB_PERSIST_OK)
         status = error("the state was not saved", path);
     free(file);
@@ -448,10 +446,10 @@ static int save_state(gbf_loop *loop, const uint8_t *rom_sha256,
 static int load_state(gbf_loop *loop, const uint8_t *rom_sha256,
                       const char *path)
 {
-    const gb_sgb_t *sgb = gbf_loop_sgb(loop);
+    int hosted = gbf_loop_host_state_size(loop) != 0u;
     size_t capacity = GB_PERSIST_STATE_HEADER_SIZE
                       + gb_state_size(gbf_loop_core(loop))
-                      + gb_sgb_state_size(sgb);
+                      + gbf_loop_host_state_size(loop);
     uint8_t *file = malloc(capacity);
     const uint8_t *core_state = NULL, *host = NULL;
     size_t file_size, state_size, host_size = 0;
@@ -459,11 +457,12 @@ static int load_state(gbf_loop *loop, const uint8_t *rom_sha256,
 
     if (file == NULL)
         return error("out of memory", NULL);
-    /* Only an SGB's file has a block after the core's state. */
+    /* Only an SGB's file and a printer's have a block after the core's
+     * state. */
     if (gb_persist_read_file(path, file, capacity, &file_size) != GB_PERSIST_OK
         || gb_persist_state_open(rom_sha256, file, file_size, &core_state,
-                                 &state_size, sgb != NULL ? &host : NULL,
-                                 sgb != NULL ? &host_size : NULL)
+                                 &state_size, hosted ? &host : NULL,
+                                 hosted ? &host_size : NULL)
                != GB_PERSIST_OK
         || gbf_loop_load_state(loop, core_state, state_size, host, host_size)
                != GB_OK)
@@ -932,6 +931,8 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
     if (o->border && gbf_loop_sgb(loop) == NULL
         && borrow_border(rom, rom_size) != 0)
         return EXIT_ERROR;
+    if (printer != NULL && gbf_printer_plug(loop, printer) != 0)
+        return error("an SGB has no port for a printer", NULL);
     if (o->state_file != NULL) {
         if (load_state(loop, rom_sha256, o->state_file) != 0)
             return EXIT_ERROR;
@@ -941,9 +942,6 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
         rt_script_resume(&state.script, 0u);
         rt_hashes_init(&state.hashes);
     }
-
-    if (printer != NULL && gbf_printer_plug(loop, printer) != 0)
-        return error("an SGB has no port for a printer", NULL);
 
     if (o->rewind_at > 0) {
         clock_at = calloc(o->rewind_at + 1u, sizeof *clock_at);
@@ -957,9 +955,7 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
 
     printf("rom: %s\n", o->console[0].rom);
     while (status == 0 && gb_clock_count(gbf_loop_core(loop)) < budget) {
-        if ((printer != NULL ? gbf_printer_pace(loop, 1u)
-                             : gbf_loop_pace(loop, 1u))
-            == 0u) {
+        if (gbf_loop_pace(loop, 1u) == 0u) {
             status = error("the loop ran no frame", NULL);
             break;
         }

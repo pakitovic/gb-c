@@ -35,8 +35,7 @@ foreach(rom --rom2 --rom3 --rom4)
   _refused("clock inputs only" --adapter --state none.state ${rom} none.gb
            --boot-rom none.bin --input 5:a:press)
 endforeach()
-# The printer takes the port, and is in no snapshot and no state yet.
-foreach(other "--adapter" "--rom2;none.gb" "--rewind-at;5;--rewind-frames;1"
-              "--save-state-at;5;none.state" "--state;none.state")
+# The printer takes the port.
+foreach(other "--adapter" "--rom2;none.gb")
   _refused("--printer takes one console" --printer none.pgm ${other})
 endforeach()

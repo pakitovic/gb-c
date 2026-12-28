@@ -96,7 +96,7 @@ add_library(gb::dmg07 ALIAS gb_dmg07)
 # The printer at the far end of a console's cable: include/gb/gb_printer.h,
 # docs/research/phase-18.md, D2, D3. It calls nothing of the core's: its
 # host joins the two.
-add_library(gb_printer STATIC src/printer/printer.c)
+add_library(gb_printer STATIC src/printer/printer.c src/printer/state.c)
 target_link_libraries(gb_printer
   PUBLIC gb_headers
   PRIVATE gb_compile_options)

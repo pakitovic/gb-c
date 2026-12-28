@@ -19,7 +19,8 @@
  * gb_core_size() bytes followed by the loop's shadow of what the core
  * reported (the seven mixer values, the rumble line) and the host's own
  * bytes (gbf_host.extra_size; the headless mode keeps its input script and
- * hashes there). A restore copies the core's bytes back, then lends the
+ * hashes there), and between them the SGB library and the printer on the
+ * port, when there are. A restore copies the core's bytes back, then lends the
  * framebuffer and the callbacks again and sets the hidden layers again,
  * which live in gb_core_t but are not emulated state (D16). The joypad is
  * the core's own state and comes back with it; the host sets the buttons
@@ -51,6 +52,10 @@
  * module counts the model's clocks in a second (gb_clock_rate()), so the
  * audio device paces an SGB at its own rate. The library is part of every
  * snapshot and of a save state, after the core's (gb_persist.h).
+ *
+ * A Game Boy Printer on the port (printer.h; docs/research/phase-18.md, D8)
+ * is part of both too, but not its paper: what came out before a rewind
+ * stays out, and the printer prints it again.
  *
  * Several consoles in one session: a gbf_pair (pair.h) joins two loops by
  * the link library, a gbf_hub (hub.h) up to four by the Four Player
@@ -258,7 +263,15 @@ gb_model gbf_loop_model(const gbf_loop *l);
  * gb_sgb_save_state() on gbf_loop_sgb(). The two load as one: the
  * library's is tried first on a copy, so a block it refuses, or one
  * given for a model that is not an SGB, returns GB_ERR_BAD_STATE with the
- * core untouched (review of PR #213, S3). NULL and 0 for no block. */
+ * core untouched (review of PR #213, S3). NULL and 0 for no block.
+ *
+ * With a printer on the port its state is the last part of the block, and
+ * a file with none is refused, as is one with it by a loop that has no
+ * printer. gbf_loop_save_host_state() writes the whole block, of
+ * gbf_loop_host_state_size() bytes; 0 when there is none. It returns
+ * nonzero on success. */
+size_t gbf_loop_host_state_size(const gbf_loop *l);
+int gbf_loop_save_host_state(const gbf_loop *l, uint8_t *buffer, size_t size);
 gb_status gbf_loop_load_state(gbf_loop *l, const uint8_t *state, size_t size,
                               const uint8_t *host, size_t host_size);
 

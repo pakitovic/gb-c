@@ -412,8 +412,9 @@ A block of its own, about 5.9 KB, nearly all of it the image. No console's
 format or digest changes. The roll of paper is the host's and is not in it:
 rewinding makes the printer print again, not the paper disappear.
 
-Where the block goes in the envelope is settled in step 4, whose row needs
-lines that are not there today.
+Where the block goes in the envelope was settled in step 4: at the end of the
+block that follows the core's state, which needs no line of the envelope's
+code ("Step 4 as built").
 
 ### D9. Order of the work
 
@@ -580,9 +581,8 @@ callbacks to the library and lets the printer's time pass once a frame, so
 the paper comes out while the port is silent. Its clock is the loop's
 timeline, which goes on through a reset and through the frames an SGB2 holds
 its CPU, so the host has no new count to tell the printer (D3). The player
-will use the same file in step 6. A loop with a printer does not rewind, and the headless mode
-refuses `--printer` with a rewind, a state or a second console: no snapshot
-holds the printer until step 4. An SGB on the NTSC or PAL clock has no port
+will use the same file in step 6. The headless mode refuses `--printer` with
+a second console, and until step 4 with a rewind or a state. An SGB on the NTSC or PAL clock has no port
 and is refused too.
 
 **The file** is the whole run's paper as one strip (D6): a binary PGM of 160
@@ -612,10 +612,69 @@ the one of the picture its author publishes, by eye.
 The ROM runs in single speed and never compresses, copies or breaks: that is
 the synthetic ROM's part (step 2).
 
-**For step 6**, since the headless mode reaches neither: a loop with a
+**For step 6**, since the headless mode does not reach it: a loop with a
 printer that loads a ROM as an SGB with no port keeps the printer joined,
-and nothing unplugs it yet; and holding the rewind key stops such a loop,
-where a linked pair ignores the key.
+and nothing unplugs it yet.
+
+## Step 4 as built
+
+**The state** (`src/printer/state.c`, `GB_PRINTER_STATE_SIZE`, 5,825 bytes):
+a version, 64 bytes of values and the image. Three things are the host's and
+not in it: its callback, the turn of the motor, which is its choice of speed
+(Q2), and the console's clock. A printer that takes a state goes on from the
+clock it had, so the host lets its time pass before it saves.
+
+A load refuses what the printer never holds, value by value and between
+them: a packet in progress whose silence does not count, a job whose turns
+are not its feeds and bands, busy with no job, a pause that does not end with
+a tick. Two are worth a note:
+
+- *A turn of any length is taken*, since the host sets it.
+- *A job may have nothing left to wait for:* when a data packet came in as it
+  ended, busy lasts until that packet does (M4).
+
+**In a file** the printer's block is the last part of the one that follows
+the core's state: alone, or after an SGB2's library. The envelope does not
+change, neither its version nor its code. What a model's core and library
+take is known, so the rest is the printer's or nothing. A file with a
+printer is refused by a console without one, and the other way round.
+
+**The loop** holds the printer in every snapshot, so it rewinds, and
+lets its time pass where each frame ends, which is where a snapshot is taken.
+Plugging a printer in empties the history, whose frames have none. The paper
+that came out stays out, and comes out again once the time is run again (D8).
+
+**The headless mode** takes `--printer` with `--rewind-at`,
+`--save-state-at` and `--state`. FILE has the paper of its own run: after a
+rewind, what was printed again twice, and from a state, what came out after
+it.
+
+| Test | What it shows |
+|---|---|
+| `test_printer_cut` | Every rule of `test_printer`, on a printer replaced by another that takes its state, at each of the sixteen moments of a byte in turn and every 11 ms of a wait |
+| `test_printer_state` | The layout byte by byte; every bound of a load, with the last value taken and the first refused; a console that sends anything; a state with one or two bytes changed, which is refused or goes on only through states a load takes; and the gate's round trip |
+| The round trip, in it | The synthetic ROM on a DMG-B and on a CGB-E in double speed, carried to a new console and a new printer in the middle of a byte of data and again in the second band of the job. It ends with the bytes and the paper of the print never cut. The SHA-256 of the printer's state at both cuts and at the end is committed |
+| `test_frontend_printer` | The rewind, called and by its key; the block of a DMG-B and of an SGB2 with its refusals |
+| `gbprinter-state` | `gbprinter` on a DMG-B, an SGB2 and a CGB-E, saved by one process of the headless mode in a byte of the data and in the job, and ended by another: the same frames and audio, and the rest of the paper. And a rewind in the job |
+
+148 mutants of `state.c` were run against the first two, and each one turns
+them red. A longer search, 40,000 runs of the console that sends anything,
+and 4,000 with a load tried in the middle of the bits, found no state of
+the printer's own that a load refuses.
+
+**What this does not prove.** The digests guard against changes and check that
+every target agrees. What is evidence is that the cut print and the whole
+one end the same.
+
+**For step 6:**
+
+- While the rewind key is held, each frame shown is run again, and a sheet
+  that comes out of it had come out before. The player must not add it to
+  its roll.
+- A slot saved before the printer was plugged in is refused with it. The
+  player may prefer to load it and leave the printer as it is.
+- `sdl/slots.c` writes the SGB library's block by itself.
+  `gbf_loop_save_host_state()` writes it with the printer's.
 
 ## Open in the hardware
 
@@ -689,3 +748,5 @@ All are in the maintainer's folder. The names are the files'.
   decision).
 - **2026-12-28.** Q7: the library's row is 750 lines and strict, instead of
   500 (maintainer's decision, in step 1).
+- **2026-12-28.** Step 4: the printer's state goes at the end of the block that
+  follows the core's, so neither the envelope nor its budget changes.
