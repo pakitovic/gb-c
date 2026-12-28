@@ -129,6 +129,33 @@ static void test_a_printer_plugged_late_misses_nothing(gbt_ctx *t)
     fixture_free(&late);
 }
 
+/* A reset does not switch the printer off, and its motor does not wait for
+ * the 106 frames an SGB2 then holds its CPU. */
+static void test_a_reset_does_not_stop_the_motor(gbt_ctx *t)
+{
+    static const gb_model models[] = {GB_MODEL_DMG_B, GB_MODEL_SGB2};
+    static fixture f;
+    size_t m;
+    unsigned i;
+
+    for (m = 0; m < GBT_COUNT(models); m++) {
+        if (GBT_CHECK(t, fixture_new(&f, models[m]))) {
+            GBT_CHECK(t, gbf_printer_plug(f.loop, &f.printer) == 0);
+            for (i = 0; i < 240u && !gb_printer_busy(&f.printer); i++)
+                (void)gbf_printer_pace(f.loop, 1u);
+            GBT_CHECK(t, gb_printer_busy(&f.printer) && f.bands == 0u);
+            gbf_loop_reset(f.loop);
+            for (i = 0; i < TURN_FRAMES - 5u; i++)
+                (void)gbf_printer_pace(f.loop, 1u);
+            GBT_CHECK(t, f.bands == 0u);
+            for (i = 0; i < 10u; i++)
+                (void)gbf_printer_pace(f.loop, 1u);
+            GBT_CHECK(t, f.bands == 1u);
+        }
+        fixture_free(&f);
+    }
+}
+
 static void test_the_rewind_is_held(gbt_ctx *t)
 {
     static fixture f;
@@ -173,6 +200,8 @@ int main(void)
         {"the paper comes out in silence", test_the_paper_comes_out_in_silence},
         {"a printer plugged late misses nothing",
          test_a_printer_plugged_late_misses_nothing},
+        {"a reset does not stop the motor",
+         test_a_reset_does_not_stop_the_motor},
         {"the rewind is held", test_the_rewind_is_held},
         {"the SGB has no port", test_the_sgb_has_no_port},
     };
