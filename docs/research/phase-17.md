@@ -1257,7 +1257,8 @@ pictures, at which nobody looked. In both the adapter goes on sending its
 packets. So that point of the gate is met by the default build and
 not by mechanism alone.
 
-**The gate, criterion by criterion** (`docs/ROADMAP.md`).
+**The gate, criterion by criterion** (`docs/ROADMAP-closed.md`,
+phase 17).
 
 | Criterion | Evidence |
 |---|---|
@@ -1268,7 +1269,7 @@ not by mechanism alone.
 | The four games | `dmg07-game-*` on the maintainer's machine; the pictures seen by the maintainer in step 5; F1 Pole Position with H2 |
 | The state round trip | `dmg07-state-*`, the same SHA-256 on every target (PR #362's full CI); no earlier digest changed |
 | Speed | 4.50 to 4.75 times real time in step 5, on mains power; 4.33 to 4.60 at the closing, on battery and with other programs open (below) |
-| Every earlier test keeps its verdict | the whole suite in release with SameBoy, the held-out tests and the local ROMs on the maintainer's machine, at 852413d: 15,199 pass, none fails and none is skipped. The joypad's filter (PR #361), a change of its own that the maintainer decided, moved the expectations of its own tests |
+| Every earlier test keeps its verdict | the whole suite in release with SameBoy, the held-out tests and the local ROMs on the maintainer's machine, at 852413d: 15,199 pass, none fails and none is skipped. The exception is the joypad interrupt's filter (PR #361), a change of its own that the maintainer decided (`phase-6.md`, D16), which moved what earlier tests of the joypad expect: `joy_interrupt_manual_delay` passes against the hardware's dump where it was an expected failure, its comparison with SameBoy now diverges as noted, and `joypad-dispatch-select` has other inputs |
 | The player | "Step 6d as run" |
 | Dossier review | this section |
 | Held-out | "Step 7 as built"; the maintainer looked at the pictures of the three and found them right (2026-12-28) |
