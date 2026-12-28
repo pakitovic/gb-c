@@ -652,7 +652,7 @@ it.
 | Test | What it shows |
 |---|---|
 | `test_printer_cut` | Every rule of `test_printer`, on a printer replaced by another that takes its state, at each of the sixteen moments of a byte in turn and every 11 ms of a wait |
-| `test_printer_state` | The layout byte by byte; every bound of a load, with the last value taken and the first refused; a console that sends anything; and the gate's round trip |
+| `test_printer_state` | The layout byte by byte; every bound of a load, with the last value taken and the first refused; a console that sends anything; a state with one or two bytes changed, which is refused or goes on only through states a load takes; and the gate's round trip |
 | The round trip, in it | The synthetic ROM on a DMG-B and on a CGB-E in double speed, carried to a new console and a new printer in the middle of a byte of data and again in the second band of the job. It ends with the bytes and the paper of the print never cut. The SHA-256 of the printer's state at both cuts and at the end is committed |
 | `test_frontend_printer` | The rewind, called and by its key; the block of a DMG-B and of an SGB2 with its refusals |
 | `gbprinter-state` | `gbprinter` on a DMG-B, an SGB2 and a CGB-E, saved by one process of the headless mode in a byte of the data and in the job, and ended by another: the same frames and audio, and the rest of the paper. And a rewind in the job |

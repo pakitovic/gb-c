@@ -408,7 +408,7 @@ static void test_what_is_refused(gbt_ctx *t)
         {IN_DATA, S_LENGTH, 2u, 0x3FFu, 0x400u},
         {IN_DATA, S_UNDO, 2u, BAND + 100u, BAND + 101u},
         {IN_DATA, S_STORED, 2u, BAND, BAND - 1u}, /* less than is valid */
-        {IN_DATA, S_VALID, 2u, BAND + 100u, BAND + 101u},
+        {IN_DATA, S_VALID, 2u, BAND, BAND + 1u},  /* it can be undone */
         {FULL, S_STORED, 2u, 5760u, 5761u},
         {FULL, S_VALID, 2u, 5760u, 5759u},
         /* The job. */
@@ -450,6 +450,7 @@ static void test_what_is_refused(gbt_ctx *t)
         {WAITING, S_STOPPING, 1u, 0u, 1u},
         {WAITING, S_PRINTING, 1u, 0u, 1u},
         {PAUSING, S_JOB, 1u, 4u, 5u},
+        {PAUSING, S_BANDS, 1u, 1u, 0u}, /* of what copy? */
         {PAUSING, S_PRINTING, 1u, 0u, 1u},
         {PAUSING, S_STOPPING, 1u, 0u, 1u},
         {PAUSING, S_STATUS, 1u, 0x02u, 0x00u},
@@ -483,6 +484,16 @@ static void test_what_is_refused(gbt_ctx *t)
     GBT_CHECK(t, !takes(t, PAUSING, S_DUE, 4u, tick + 1u));
     GBT_CHECK(t, !takes(t, PAUSING, S_DUE, 4u, tick - 1u));
 
+    /* Only a Break leaves a print without bands. */
+    reach(&b, PREPARING);
+    b.printer.bands = 0u;
+    b.printer.turns = 2u;
+    GBT_CHECK(t, gb_printer_save_state(&b.printer, state, STATE));
+    GBT_CHECK(t, !gb_printer_load_state(&b.printer, state, STATE));
+    state[S_STOPPING] = 1u;
+    GBT_CHECK(t, gb_printer_load_state(&b.printer, state, STATE));
+
+    reach(&b, PAUSING);
     GBT_CHECK(t, gb_printer_save_state(&b.printer, state, sizeof state));
     GBT_CHECK(t, !gb_printer_load_state(&b.printer, state, STATE - 1u));
     GBT_CHECK(t, !gb_printer_load_state(&b.printer, state, STATE + 1u));
@@ -598,6 +609,43 @@ static void test_anything(gbt_ctx *t)
 
     test_a_console_that_sends_anything(
         t, runs != NULL ? (unsigned)strtoul(runs, NULL, 10) : 150u);
+}
+
+/* A state with one or two bytes changed is refused, or the printer goes on
+ * from it only through states that a load takes: a value it never holds
+ * that slips in ends in one that is refused. */
+static void test_a_changed_state(gbt_ctx *t)
+{
+    const char *runs = getenv("GB_PRINTER_RUNS");
+    unsigned count = runs != NULL ? (unsigned)strtoul(runs, NULL, 10) : 1500u;
+    static bench b, next;
+    static uint8_t state[STATE];
+    unsigned run, i, taken = 0;
+
+    for (run = 0; run < count; run++) {
+        seed = run * 7919u;
+        reach(&b, any(MOMENTS));
+        GBT_CHECK(t, gb_printer_save_state(&b.printer, state, STATE));
+        for (i = 0; i <= run % 2u; i++) {
+            uint32_t at = 1u + any(S_IMAGE - 1u);
+
+            state[at] = (uint8_t)(any(2u) ? any(4u) : any(256u));
+        }
+        start(&next, 1u);
+        if (!gb_printer_load_state(&next.printer, state, STATE))
+            continue;
+        taken++;
+        for (i = 0; i < 8u; i++) {
+            do_anything(&next);
+            GBT_CHECK(t, gb_printer_save_state(&next.printer, state, STATE));
+            if (!GBT_CHECK(
+                    t, gb_printer_load_state(&next.printer, state, STATE))) {
+                fprintf(stderr, "refused in run %u, step %u\n", run, i);
+                return;
+            }
+        }
+    }
+    GBT_CHECK(t, taken > count / 8u);
 }
 
 /* --- Through a real core -------------------------------------------------- */
@@ -778,6 +826,7 @@ int main(void)
         {"what is refused", test_what_is_refused},
         {"the turn is the hosts", test_the_turn_is_the_hosts},
         {"a console that sends anything", test_anything},
+        {"a changed state", test_a_changed_state},
         {"a print cut", test_a_print_cut},
     };
 

@@ -74,7 +74,6 @@ typedef struct field {
 #define ADD(name, most) SIZE_OF(name) +
 
 static const field fields[] = {FIELDS(ROW)};
-
 #define FIELD_COUNT (sizeof fields / sizeof fields[0])
 
 _Static_assert(FIELDS(ADD) GB_PRINTER_IMAGE_BYTES + 1u == GB_PRINTER_STATE_SIZE,
@@ -141,14 +140,15 @@ static int packet_holds(const gb_printer_t *p)
         return 0;
     return !p->is_data
            || (p->holds_busy && p->compression <= 1u && p->length != 0u
-               && p->length < TOO_LONG && p->undo <= p->stored);
+               && p->length < TOO_LONG && p->undo <= p->stored
+               && (p->valid <= p->undo || p->stored == GB_PRINTER_IMAGE_BYTES));
 }
 
 /* And those of the job. */
 static int job_holds(const gb_printer_t *p)
 {
     int busy = (p->status & BUSY) != 0u;
-    int all = p->turns == p->before + p->bands + p->after;
+    int all = p->bands && p->turns == p->before + p->bands + p->after;
 
     if (p->done > p->turns || (!busy && (p->lost_busy || p->init_waits))
         || (p->printing && !p->stopping && !all))
@@ -167,7 +167,7 @@ static int job_holds(const gb_printer_t *p)
                && (p->due != 0u
                    || (p->holds_busy && !p->stopping && !p->printing));
     default: /* the pause ends with a tick */
-        return busy && !p->printing && !p->stopping
+        return busy && p->bands != 0u && !p->printing && !p->stopping
                && p->due - p->tick < PAUSE_TICKS * TICK
                && (p->due - p->tick) % TICK == 0u;
     }
