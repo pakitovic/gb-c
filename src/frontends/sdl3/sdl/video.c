@@ -370,15 +370,32 @@ static int draw_grid(gbs_app *app)
     return 0;
 }
 
-/* The picture last drawn for the window, view_w x view_h, and its pitch. */
-static void *shown(gbs_app *app, int *pitch)
+/* Draws the window's picture as things stand, view_w x view_h, and returns
+ * it with its pitch: a hotkey may have changed what it is of since the last
+ * one. NULL when it cannot be made; the window then keeps the one it has. */
+static void *draw(gbs_app *app, int *pitch)
 {
+    gbs_app *alone = gbs_active(app);
+
+    borrow(app);
+    if (layout(app) != 0)
+        return NULL;
     if (in_grid(app)) {
-        *pitch = app->four->grid != NULL ? app->four->grid->pitch : 0;
-        return app->four->grid != NULL ? app->four->grid->pixels : NULL;
+        if (draw_grid(app) != 0)
+            return NULL;
+        *pitch = app->four->grid->pitch;
+        return app->four->grid->pixels;
     }
-    *pitch = app->view_w * (int)sizeof app->pixels[0];
-    return gbs_active(app)->pixels;
+    draw_picture(alone);
+    *pitch = app->view_w * (int)sizeof alone->pixels[0];
+    return alone->pixels;
+}
+
+int gbs_video_to_picture(gbs_app *app, SDL_Event *e)
+{
+    /* A hotkey just before may have changed what the picture is of. */
+    return layout(app) == 0
+           && SDL_ConvertEventToRenderCoordinates(app->renderer, e);
 }
 
 /* Where the Game Boy's screen of the console on port is in the window's
@@ -430,16 +447,11 @@ static void draw_players(gbs_app *app)
 void gbs_video_present(gbs_app *app)
 {
     const char *text = current_text(app);
-    const void *pixels;
-    int pitch;
+    int pitch = 0;
+    const void *pixels = draw(app, &pitch);
 
-    borrow(app);
-    (void)layout(app);
-    if (!in_grid(app))
-        draw_picture(gbs_active(app));
-    else if (draw_grid(app) != 0)
+    if (pixels == NULL)
         return;
-    pixels = shown(app, &pitch);
     (void)SDL_UpdateTexture(app->texture, NULL, pixels, pitch);
     (void)SDL_SetRenderDrawColor(app->renderer, 0, 0, 0, 255);
     (void)SDL_RenderClear(app->renderer);
@@ -489,7 +501,7 @@ void gbs_video_screenshot(gbs_app *app)
     SDL_Surface *surface;
     void *pixels;
     size_t len;
-    int ok = 0, pitch;
+    int ok = 0, pitch = 0;
 
     if (!app->have_rom
         || gb_persist_sav_path(app->rom_path, dir, sav, sizeof sav)
@@ -503,9 +515,11 @@ void gbs_video_screenshot(gbs_app *app)
     (void)snprintf(path, sizeof path, "%.*s-%04d%02d%02d-%02d%02d%02d-%03d.png",
                    (int)len, sav, t.year, t.month, t.day, t.hour, t.minute,
                    t.second, t.nanosecond / 1000000);
-    pixels = shown(app, &pitch);
-    surface = SDL_CreateSurfaceFrom(app->view_w, app->view_h,
-                                    SDL_PIXELFORMAT_XRGB8888, pixels, pitch);
+    pixels = draw(app, &pitch);
+    surface = pixels == NULL ? NULL
+                             : SDL_CreateSurfaceFrom(app->view_w, app->view_h,
+                                                     SDL_PIXELFORMAT_XRGB8888,
+                                                     pixels, pitch);
     if (surface != NULL) {
         ok = SDL_SavePNG(surface, path);
         SDL_DestroySurface(surface);

@@ -297,6 +297,9 @@ void gbs_load_state(gbs_app *app, unsigned slot);
 int gbs_video_init(gbs_app *app);
 void gbs_video_quit(gbs_app *app);
 void gbs_video_apply_options(gbs_app *app);
+/* A mouse event's place, of the window's, becomes one of its picture as
+ * things stand. 0 when it cannot be told. */
+int gbs_video_to_picture(gbs_app *app, SDL_Event *e);
 /* The window at the options' scale, once it is not fullscreen. */
 void gbs_video_resize(gbs_app *app);
 void gbs_video_present(gbs_app *app);
