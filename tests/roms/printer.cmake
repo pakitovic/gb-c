@@ -124,7 +124,7 @@ gb_printer_capture(tester-5 hardware_tests/captures/Printer_tester_5
   1116000 6728 224 start=111 late=7)
 
 # What the replay refuses.
-gb_rom_source_status(printer-capture-pokemon-picross gb_capture_dir
+gb_rom_source_status(printer-capture-links-awakening-dx gb_capture_dir
   gb_capture_status)
 string(REPLACE ";" "|" gb_replay_emulator "${CMAKE_CROSSCOMPILING_EMULATOR}")
 add_test(NAME printer-replay-refusals
