@@ -112,35 +112,17 @@ Closed. Scope, deliverables and gate: `docs/ROADMAP-closed.md`, phase 16.
 
 ---
 
-## Phase 17 — Four Player Adapter `[~]`
+## Phase 17 — Four Player Adapter `[x]`
 
-**Scope:** the DMG-07 on the link port, for two to four players, with four cores and the hub in one process (`docs/research/link-performance-notes.md`). Four DMG cores under phase 14's rule run at 4.3× to 5.7× real time each on the maintainer's machine, and a session needs 1×: the comfortable 10× is a target for one core running alone, which it passes (`docs/research/phase-17.md`, M1). One core did get slower in phase 15, so step 1 recovers that, with no change of behaviour (maintainer's decision, 2026-12-26).
+Closed. Scope, deliverables and gate: `docs/ROADMAP-closed.md`, phase 17.
 
-The timing is measured on captures of a real adapter, which win where Pan Docs differs. Each console runs to the adapter's next pulse, since only the adapter drives the clock (maintainer's decisions, 2026-12-26; `docs/research/phase-17.md`, D3, D4). SameBoy does not emulate the adapter, so the captures take its place for the protocol, with GBE+, Shonumi's Dan Docs and gb-cycle read beside them (`AGENTS.md`, "Oracles and their role").
+---
 
-**Depends on phase 14:** the external clock and the far side's two calls in the core, the envelope's extra block, and the players' controls setting.
+## Phase 18 — Game Boy Printer `[~]`
 
-**Deliverables**
-- Research dossier `docs/research/phase-17.md`, reviewed by the maintainer.
-- Step 1: one core's speed, lost in phase 15, recovered with no change of behaviour.
-- The library `src/dmg07/` with `include/gb/gb_dmg07.h`, in portable C with no allocation, and a strict row of 520 lines, with 200 more for its save state in a row of its own (D2, Q4, Q8).
-- Bench: the replay of the captures, a synthetic ROM on one to four consoles, and Den of Snakes (D7).
-- The state of a four-console session as a block of its own in the envelope, and the headless mode with four consoles (D8).
-- The SDL3 player, after an addendum to the dossier that settles one window or several.
+**Scope:** the Game Boy Printer on the link port.
 
-**Gate** (the dossier's, "The gate, as proposed")
-- [ ] The four captures replayed: every byte equal but port 4's block, and each byte's time within one byte step.
-- [ ] A unit test for each rule of M5, M6 and D5 that turns red without it.
-- [ ] The synthetic ROM on one, two, three and four consoles, and with a console that leaves and one that comes back.
-- [ ] Den of Snakes plays a four-console game in which the four agree.
-- [ ] F-1 Race, Wave Race, Top Rank Tennis and F1 Pole Position play a four-console game (local, `skipped` in CI, checked on the maintainer's machine).
-- [ ] The state round trip of a four-console session, cut while a byte is in flight, with the same SHA-256 on every CI target. No earlier digest changes.
-- [ ] Speed on the maintainer's machine: four DMGs in a game above 3× real time each, three times what play needs.
-- [ ] Every test registered before this phase keeps its verdict.
-- [ ] The player's checklist passes on the maintainer's machine.
-- [ ] The dossier review is done, with O1 to O4 resolved or deferred.
-- [ ] **Held-out** tests run at the end: Faceball 2000, Yoshi's Cookie and Super R.C. Pro-Am play a four-console game (local, `skipped` in CI).
-- [ ] Every row of `tools/checks/line_budgets.toml` within its figure.
+Deliverables and gate are written with the research dossier, `docs/research/phase-18.md`, which the maintainer reviews before any code. GBE+, Shonumi's Dan Docs and gb-cycle are read beside SameBoy and Pan Docs (`AGENTS.md`, "Oracles and their role").
 
 ---
 
@@ -148,7 +130,6 @@ The timing is measured on captures of a real adapter, which win where Pan Docs d
 
 One feature per phase, however small. Phases 5–22 were numbered on 2026-12-03 to keep whole numbers in order (old 4b → 5, 5 → 8, 6 → 7, 7 → 9, 8 → 17, 9 → 21, 10 → 22); the documents were updated to match. On 2026-12-10 the DMG uncommon mappers became phase 10 and save states phase 11, the rest moving up by two (maintainer's decision); the documents were updated again. The same day the models and revisions phase (the MGB, DMG-0 and DMG-C) became phase 12 and the SGB phase 13, ahead of the link-port peripherals, which move to 14–17 (maintainer's decision, `docs/research/dmg-revisions.md`, "Decisions of 2026-12-10"); the documents were updated to match. On 2026-12-12 the CGB and the AGB moved ahead of the Four Player Adapter, the Printer and the Camera, which are peripherals that work the same on a DMG and a CGB and touch no CPU, PPU or APU: the Game Link stays phase 14, since the SGB2's link connector needs it, then come the CGB (15), the AGB (16), the Four Player Adapter (17), the Printer (18) and the Camera (19), while infrared, the CGB mappers, the integrations and homebrew keep 20 to 23 (maintainer's decision); the documents were updated to match. On 2026-12-15 a tools phase (a debugger and a server for agents) became phase 23 and homebrew moved to 24 (maintainer's decision).
 
-- **Phase 18 — Game Boy Printer** on the link port.
 - **Phase 19 — Game Boy Camera:** the Pocket Camera cartridge and its sensor, with the image supplied by the frontend.
 - **Phase 20 — Infrared:** the CGB infrared port (`RP`), with CGB-to-CGB sessions and IR peripherals such as Pokémon Pikachu 2 GS and the Mystery Gift sender, and the infrared link of HuC1 and HuC3 cartridges, whose LED and receiver phase 10 leaves dark (SameBoy wires both to the same `infrared_callback`), with the receiver's echo of the cartridge's own LED as SameBoy's `ir_run()` models it (`docs/research/phase-10.md`, D22), with their GBKISS protocol and the GBKISS LINK as GBE+ and Shonumi's article model them; and HuC3's tone generator, which phase 10 leaves silent (`docs/research/phase-10.md`, M9, D21). Two CGBs linked by infrared are the most demanding case to run at full speed, since a level read with no shared clock makes the cores meet more often (`docs/research/link-performance-notes.md`).
 - **Phase 21 — More cartridge boards:** the boards no earlier phase builds, with the emulator each one follows where SameBoy has none (maintainer's decision, 2026-12-15). Four come first and make the gate: MBC6 (flash) and MBC7 (EEPROM and accelerometer), whose games are CGB-only, then TAMA5 and TPP1. The rest are researched and built one at a time after them, each a step of its own with its own test, in the order the dossier sets, with no promise to reach them all: a board not reached stays listed here for later. The phase is no longer only the CGB's: TAMA5, the Pocket Sonar and the unlicensed boards are DMG cartridges, and TPP1 runs on either.
