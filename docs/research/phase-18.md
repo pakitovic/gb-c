@@ -5,8 +5,9 @@ It is written before any phase 18 code and reviewed by the maintainer
 first. It describes the printer's protocol and timing, how other emulators
 model it, and the steps, gate and questions proposed.
 
-**Status: draft for the maintainer's review.** D1 to D9 are proposals, and
-Q1 to Q6 are not decided.
+**Status: draft for the maintainer's review.** Q1 is decided (2026-12-28).
+D1 to D9 are proposals where a question did not settle them, and Q2 to Q6
+are not decided.
 
 Metaphor: the printer is a print shop with a clerk at a small window. He
 answers "yes?" after every slip of paper you pass him, but he fills in his
@@ -467,9 +468,9 @@ A real printer and a flash cartridge would settle the four.
 Each goes to the maintainer on its own, with the recommendation first.
 
 - **Q1. The oracle.** Follow the real printers' recordings and the
-  firmware where SameBoy differs (D4)? Recommended: yes. It is a scoped
+  firmware where SameBoy differs (D4)? **Decided: yes.** It is a scoped
   exception to "align with SameBoy", as the adapter's was, and
-  `AGENTS.md`'s table would say so.
+  `AGENTS.md`'s table says so.
 - **Q2. Speed of the paper.** The real 1.129 s a band, 14.7 s for a page,
   or faster? Recommended: the real one, always, in the library's default
   and in the tests; and a "fast printing" setting discussed in the player's
@@ -500,4 +501,6 @@ All are in the maintainer's folder. The names are the files'.
 
 ## Decision log
 
-- **2026-12-28.** Draft written. Nothing decided yet.
+- **2026-12-28.** Draft written.
+- **2026-12-28.** Q1: the real printers' recordings and the firmware come
+  before SameBoy, for the printer alone (maintainer's decision).
