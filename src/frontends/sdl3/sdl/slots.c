@@ -25,6 +25,8 @@
  * lose the game's latest save (the maintainer's choice, 2026-12-11); a
  * copy that cannot be written stops the load, and a second load in a row
  * keeps the copy the first one made.
+ *
+ * On a Four Player Adapter a slot is the whole session's (four.c).
  */
 #include "app.h"
 
@@ -62,6 +64,10 @@ void gbs_save_state(gbs_app *app, unsigned slot)
 
     if (!app->have_rom) {
         gbs_error(app, "No ROM loaded");
+        return;
+    }
+    if (app->four != NULL) {
+        gbs_four_save_state(app, slot);
         return;
     }
     if (slot_path(app, slot, path, sizeof path) != 0)
@@ -104,6 +110,10 @@ void gbs_load_state(gbs_app *app, unsigned slot)
 
     if (!app->have_rom) {
         gbs_error(app, "No ROM loaded");
+        return;
+    }
+    if (app->four != NULL) {
+        gbs_four_load_state(app, slot);
         return;
     }
     if (slot_path(app, slot, path, sizeof path) != 0)

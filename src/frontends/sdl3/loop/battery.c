@@ -91,6 +91,13 @@ int gbf_battery_is_second(const char *rom_path, const char *peer_rom_path,
     return strcmp(own, other) == 0;
 }
 
+unsigned gbf_battery_player(int adapter, unsigned port, int second)
+{
+    if (!adapter)
+        return second ? 2u : 1u;
+    return port == 0u && second ? 0u : port + 1u;
+}
+
 static int write_now(gbf_battery *b, const gb_core_t *gb, uint64_t unix_time)
 {
     (void)gb_save_battery(gb, b->current, b->size, unix_time);

@@ -1667,6 +1667,44 @@ Left for 6c, since it needs the consoles the SDL layer holds: that a gamepad
 of an empty port plays nothing, and the state kept to go back to when a slot
 fails half way (B7).
 
+### Step 6c as built
+
+The SDL layer, and the slots' file, which needs none of it.
+
+- **The session's slots** (`loop/hub_file.c`, with unit tests).
+  `gbf_hub_file_save()` writes the whole session as version 2 of the
+  session's file. `gbf_hub_file_load()` keeps the running session first and
+  goes back to it when a console refuses its state after others took theirs.
+  A file of another ROM, of other ports or damaged is told apart. B8's row
+  names `hub.c` and `hub.h`, so this one counts in the player's.
+- **The consoles** (`sdl/four.c`). The console on port 1 is the first one,
+  with everything SDL has: the window, the stream, the menu, the settings, the
+  gamepads. Ports 2 to 4 have a loop, a core and a `.sav` each and read the
+  ROM from the first's buffer. Every event is the first's; the layers, the
+  channels, the keyboard and the sound are the active one's.
+- **A console plugged in** starts as the model the others run as. A "Model"
+  changed since waits for the session's reset, which changes them all, or
+  none when one of them has a `.sav` that cannot be written.
+- **The window** (`sdl/video.c`). The pictures are copied into one, which is
+  the texture and the screenshot. Enlarging a console leaves the window's size
+  alone. The scale is held to the display's usable part less the title bar.
+- **Which save** a console has is `gbf_battery_player()`'s to say. One that
+  took the `.sa2` on the cable and stayed when it was unplugged is refused by
+  the adapter until its ROM is opened again, since port 2 has that file.
+- **Hotkeys**: "Next pl", Cmd+N (Ctrl+N elsewhere), and "Enlarge", Cmd+E.
+  Both can be bound to a gamepad and have no button by default. The player's
+  tag stands in the corner above or below the HUD's.
+- **A gamepad of an empty port** plays nothing: its seat is no console's.
+
+It was run with SDL's dummy video and audio drivers, under ASan and UBSan,
+with scripted keys, clicks and virtual gamepads, and its pictures looked at:
+Den of Snakes with two, three and four consoles, plugged from the menu and
+from `--players`; the active console, enlarged, fullscreen; a slot saved,
+loaded, and refused with other ports; a reset, with another model too;
+another ROM dropped; an SGB and a linked session refused; and a cartridge
+with a clock, whose four saves went to their four files. Not seen there: real
+sound, rumble, a display's scale and the feel of it, which are 6d's.
+
 ## Decision log
 
 | Date | Decision |

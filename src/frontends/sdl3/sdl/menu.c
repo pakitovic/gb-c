@@ -57,7 +57,8 @@ enum {
     DO_RESET,
     DO_QUIT,
     DO_LINK,
-    DO_FULLSCREEN,
+    DO_PORT, /* port 2, to DO_PORT + 2 */
+    DO_FULLSCREEN = DO_PORT + 3,
     DO_LAYER_BG,
     DO_LAYER_WINDOW,
     DO_LAYER_OBJ,
@@ -79,6 +80,7 @@ enum {
     PAGE_DEBUG,
     PAGE_SAVE_STATE,
     PAGE_LOAD_STATE,
+    PAGE_FOUR,
     PAGE_COUNT
 };
 
@@ -147,11 +149,25 @@ static const char *const rumble_values[] = {"off", "weak", "strong"};
 static const char *const rumble_names[] = {"Off", "Weak", "Strong"};
 
 static const gbf_menu_item root_items[] = {
-    ACTION("Resume", DO_RESUME),         ACTION("Open ROM", DO_OPEN),
-    PAGE("Recent ROMs", PAGE_RECENT),    PAGE("Save state", PAGE_SAVE_STATE),
-    PAGE("Load state", PAGE_LOAD_STATE), ACTION("Link cable", DO_LINK),
-    PAGE("Options", PAGE_OPTIONS),       PAGE("Debug", PAGE_DEBUG),
-    ACTION("Reset", DO_RESET),           ACTION("Quit", DO_QUIT),
+    ACTION("Resume", DO_RESUME),
+    ACTION("Open ROM", DO_OPEN),
+    PAGE("Recent ROMs", PAGE_RECENT),
+    PAGE("Save state", PAGE_SAVE_STATE),
+    PAGE("Load state", PAGE_LOAD_STATE),
+    ACTION("Link cable", DO_LINK),
+    PAGE("4 players", PAGE_FOUR),
+    PAGE("Options", PAGE_OPTIONS),
+    PAGE("Debug", PAGE_DEBUG),
+    ACTION("Reset", DO_RESET),
+    ACTION("Quit", DO_QUIT),
+};
+
+/* The consoles on a Four Player Adapter beside the first, on port 1
+ * (four.c; docs/research/phase-17.md, B2). */
+static const gbf_menu_item four_items[] = {
+    ACTION("Port 2", DO_PORT),
+    ACTION("Port 3", DO_PORT + 1),
+    ACTION("Port 4", DO_PORT + 2),
 };
 
 /* The ten slots (slots.c; docs/research/phase-11.md, D6). */
@@ -304,6 +320,8 @@ static const gbf_menu_item keyboard_items[] = {
     BINDING("Load 9", "key.load_state_9"),
     BINDING("Quit", "key.quit"),
     BINDING("Menu", "key.menu"),
+    BINDING("Next pl", "key.next_player"),
+    BINDING("Enlarge", "key.enlarge"),
 };
 
 static const gbf_menu_item gamepad_items[] = {
@@ -355,6 +373,8 @@ static const gbf_menu_item gamepad_items[] = {
     BINDING("Load 9", "pad.load_state_9"),
     BINDING("Quit", "pad.quit"),
     BINDING("Menu", "pad.menu"),
+    BINDING("Next pl", "pad.next_player"),
+    BINDING("Enlarge", "pad.enlarge"),
 };
 
 static const gbf_menu_item debug_items[] = {
@@ -379,6 +399,7 @@ static const gbf_menu_page pages[PAGE_COUNT] = {
     PAGE_OF("Debug", debug_items),
     PAGE_OF("Save state", save_state_items),
     PAGE_OF("Load state", load_state_items),
+    PAGE_OF("4 players", four_items),
 };
 
 _Static_assert(SDL_arraysize(recent_items) == GBF_SETTINGS_RECENT,
@@ -388,13 +409,18 @@ _Static_assert(SDL_arraysize(keyboard_items) == GBS_ACTION_COUNT,
 _Static_assert(SDL_arraysize(gamepad_items) == GBS_ACTION_COUNT + 2u,
                "a gamepad binding per action");
 
-/* The host's values: the debug switches, fullscreen and the cable. */
+/* The host's values: the debug switches, fullscreen, the cable and the
+ * adapter's ports. */
 static const char *action_value(void *user, unsigned id)
 {
-    const gbs_app *app = user;
+    gbs_app *app = user;
 
     if (id == DO_LINK)
         return app->peer != NULL ? "On" : "Off";
+    if (id >= DO_PORT && id < DO_PORT + 3u)
+        return app->four != NULL && app->four->port[id - DO_PORT + 1u] != NULL
+                   ? "On"
+                   : "Off";
     if (id == DO_FULLSCREEN)
         return (SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN)
                    ? "On"
@@ -403,10 +429,11 @@ static const char *action_value(void *user, unsigned id)
         static const uint8_t layer[3] = {GB_LAYER_BG, GB_LAYER_WINDOW,
                                          GB_LAYER_OBJ};
 
-        return (app->layers & layer[id - DO_LAYER_BG]) ? "Off" : "On";
+        return (gbs_active(app)->layers & layer[id - DO_LAYER_BG]) ? "Off"
+                                                                   : "On";
     }
     if (id >= DO_CH1 && id < DO_CH1 + 4u)
-        return (app->muted & (1u << (id - DO_CH1))) ? "Off" : "On";
+        return (gbs_active(app)->muted & (1u << (id - DO_CH1))) ? "Off" : "On";
     return NULL;
 }
 
@@ -481,11 +508,16 @@ static void handle(gbs_app *app, gbf_menu_event e)
             if (app->peer != NULL) {
                 gbs_menu_close(app);
                 gbs_link_unplug(app, NULL);
+            } else if (app->four != NULL) {
+                gbs_error(app, "Unplug the\n4 players first");
             } else if (app->have_rom) {
                 gbs_input_open_dialog(app, 1);
             } else {
                 gbs_error(app, "No ROM loaded");
             }
+        } else if (e.id >= DO_PORT && e.id < DO_PORT + 3u) {
+            /* The menu stays, for the other ports. */
+            gbs_four_toggle(app, e.id - DO_PORT + 1u);
         } else if (e.id == DO_RESET) {
             gbs_menu_close(app);
             gbs_reset(app);

@@ -18,6 +18,8 @@
  *   menu.c    the menu: its pages, its input and its drawing (D7, D13)
  *   link.c    the second console's window and the cable between the two
  *             (docs/research/phase-14.md, the addendum of D12)
+ *   four.c    the consoles on a Four Player Adapter, all in one window
+ *             (docs/research/phase-17.md, its addendum)
  *
  * Unlike the core, this layer may allocate, and it does so once at
  * start-up (D15).
@@ -27,6 +29,8 @@
 
 #include "loop/battery.h"
 #include "loop/border.h"
+#include "loop/grid.h"
+#include "loop/hub.h"
 #include "loop/loop.h"
 #include "loop/menu.h"
 #include "loop/model.h"
@@ -80,6 +84,8 @@ typedef enum gbs_action {
     GBS_LOAD_STATE_9 = GBS_LOAD_STATE_0 + 9,
     GBS_QUIT,
     GBS_MENU,
+    GBS_NEXT_PLAYER, /* another console on the adapter is the active one */
+    GBS_ENLARGE,     /* that one alone in the window, or all */
     GBS_ACTION_COUNT
 } gbs_action;
 
@@ -153,6 +159,14 @@ typedef struct gbs_options {
     char saves_dir[GBS_PATH]; /* "" beside the ROM */
 } gbs_options;
 
+/* The consoles on a Four Player Adapter (four.c), the first on port 1. */
+typedef struct gbs_four {
+    gbf_hub hub;
+    struct gbs_app *port[GB_DMG07_PORTS]; /* NULL: an empty port */
+    int enlarged;      /* the window shows the active console alone */
+    SDL_Surface *grid; /* else this: every picture in its cell (video.c) */
+} gbs_four;
+
 typedef struct gbs_app {
     /* SDL */
     SDL_Window *window;
@@ -175,9 +189,12 @@ typedef struct gbs_app {
     size_t rewind_size;
     gbf_picture picture;
     uint32_t pixels[GB_SGB_WIDTH * GB_SGB_HEIGHT]; /* as shown */
-    int view_w, view_h; /* the picture shown: 160x144, or 256x224 with
-                           a border (video.c) */
-    int size_owed;      /* the window has not taken that picture's size */
+    int view_w, view_h;     /* the picture shown: 160x144, or 256x224 with
+                               a border (video.c) */
+    int window_w, window_h; /* the picture the window is sized for: that
+                               one, or the whole grid of a session on the
+                               adapter */
+    int size_owed;          /* the window has not taken that picture's size */
     /* The border borrowed for the running ROM on a model that is not an
      * SGB (loop/border.h): looked for once per ROM, when first wanted. */
     uint16_t borrowed[GB_SGB_WIDTH * GB_SGB_HEIGHT];
@@ -230,22 +247,28 @@ typedef struct gbs_app {
     /* The link cable (link.c): a second gbs_app is the second console,
      * with its own window, stream, loop, cartridge and menu, while the
      * cable is plugged. */
-    struct gbs_app *peer; /* the other console, or NULL with no cable */
-    gbf_pair *pair;       /* the session, the same one for both */
-    unsigned console;     /* 0, or 1 for the second console */
-    int second_files;     /* it opened the ROM file the other was running:
-                             its game is the .sa2 and its slots the
-                             .sa2.s0 to .sa2.s9 (A8) */
+    struct gbs_app *peer;  /* the other console, or NULL with no cable */
+    gbf_pair *pair;        /* the session, the same one for both */
+    unsigned console;      /* 0, or 1 for the second console; on the
+                              adapter, its port */
+    struct gbs_app *first; /* the first console of the session, which is
+                              itself when it is alone */
+    gbs_four *four;        /* the adapter's session, the same one for all
+                              its consoles, or NULL */
+    int second_files;      /* it opened the ROM file the other was running:
+                              its game is the .sa2 and its slots the
+                              .sa2.s0 to .sa2.s9 (A8) */
     /* Kept by the first console alone (GBS_FIRST()), with the gamepads,
      * the open dialog's state, fast, fast_latched and quit above: */
-    int focus;      /* the console whose window has the focus */
+    int focus;      /* the console whose window has the focus; on the
+                       adapter, the active one's port */
     int dialog_for; /* whose ROM the open dialog picks: a console, or
                        GBS_DIALOG_LINK for a second console to plug */
     int unplug;     /* the cable is unplugged before the next frames */
 } gbs_app;
 
 /* The first console of app's session: app itself with no cable. */
-#define GBS_FIRST(app)  ((app)->console != 0u ? (app)->peer : (app))
+#define GBS_FIRST(app)  ((app)->first)
 #define GBS_DIALOG_LINK 2
 
 /* main.c */
@@ -257,8 +280,12 @@ void gbs_app_free(gbs_app *app);
 int gbs_app_start_loop(gbs_app *app, int rewind);
 uint64_t gbs_unix_time(void);
 int gbs_open_rom(gbs_app *app, const char *path);
+/* Starts the ROM in buffer index (size bytes, read from path) in app, as
+ * the model of its options: 0, or -1 with a message. */
+int gbs_start_rom(gbs_app *app, unsigned index, size_t size, const char *path);
 void gbs_reset(gbs_app *app);
-/* Writes the .sav now (D22). */
+/* Writes the .sav now (D22); the first console's on the adapter, every
+ * console's. */
 void gbs_flush_battery(gbs_app *app);
 
 /* slots.c: saves or loads save-state slot 0-9 of the running ROM, with a
@@ -270,6 +297,11 @@ void gbs_load_state(gbs_app *app, unsigned slot);
 int gbs_video_init(gbs_app *app);
 void gbs_video_quit(gbs_app *app);
 void gbs_video_apply_options(gbs_app *app);
+/* A mouse event's place, of the window's, becomes one of its picture as
+ * things stand. 0 when it cannot be told. */
+int gbs_video_to_picture(gbs_app *app, SDL_Event *e);
+/* The window at the options' scale, once it is not fullscreen. */
+void gbs_video_resize(gbs_app *app);
 void gbs_video_present(gbs_app *app);
 void gbs_video_toggle_fullscreen(gbs_app *app);
 void gbs_video_screenshot(gbs_app *app);
@@ -334,6 +366,43 @@ void gbs_link_settings(gbs_app *app);
  * plugged (A4). */
 void gbs_set_paused(gbs_app *app, int on);
 void gbs_set_fast_forward(gbs_app *app, uint8_t speed);
+
+/* four.c */
+/* The console whose window, stream, messages and hotkeys app uses: the
+ * first on the adapter, else app itself. */
+gbs_app *gbs_screen(gbs_app *app);
+/* The console that the keyboard, the sound and the switches of one console
+ * are for: the active one on the adapter, else app itself (B3, B4). */
+gbs_app *gbs_active(gbs_app *app);
+/* The consoles that act as one with app, app itself or, for the first on
+ * the adapter, every one, in the order of the ports. Returns how many. */
+unsigned gbs_consoles(gbs_app *app, gbs_app *of[GB_DMG07_PORTS]);
+/* Bit n set for a console on port n (../loop/grid.h). */
+unsigned gbs_four_plugged(const gbs_four *four);
+/* Puts a console on port, 1 to 3, which is empty, with the first's ROM, and
+ * the first on an adapter when it is not yet. 0, or -1 with a message. */
+int gbs_four_plug(gbs_app *first, unsigned port);
+/* Puts one there or takes it away; with the last goes the adapter (B2). */
+void gbs_four_toggle(gbs_app *first, unsigned port);
+/* Unplugs the adapter, if any, with why as an error or, when NULL, a plain
+ * message: the first console runs on alone. */
+void gbs_four_close(gbs_app *first, const char *why);
+/* The others take the first's options; and the ROM it has just started. */
+void gbs_four_options(gbs_app *first);
+void gbs_four_rom(gbs_app *first);
+/* Every console was reset or loaded a ROM: the adapter starts again, or is
+ * unplugged when their model has no port (B5). */
+void gbs_four_restarted(gbs_app *first);
+/* The console on port, the next one, or the one drawn at x, y of the
+ * window's picture becomes the active one (B1). */
+void gbs_four_show(gbs_app *first, unsigned port);
+void gbs_four_next(gbs_app *first);
+void gbs_four_click(gbs_app *first, float x, float y);
+/* The active console alone in the window, or all again. */
+void gbs_four_enlarge(gbs_app *first);
+/* A slot of the whole session (B7). */
+void gbs_four_save_state(gbs_app *first, unsigned slot);
+void gbs_four_load_state(gbs_app *first, unsigned slot);
 
 /* menu.c */
 void gbs_menu_init(gbs_app *app);

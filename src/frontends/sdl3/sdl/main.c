@@ -2,13 +2,15 @@
  * main.c - gb-c, the SDL3 player (app.h; docs/research/phase-9.md, D1,
  * D6, D12, D19, D22, D23).
  *
- *   gb-c [ROM [--link ROM2]]
+ *   gb-c [ROM [--link ROM2 | --players N]]
  *
  * Opens the ROM given, or waits for one from the open dialog (the open
  * hotkey) or dropped on the window. With --link, a second console runs
  * ROM2 in a window of its own, joined to the first by a link cable
  * (link.c; docs/research/phase-14.md, the addendum of D12, A2); events
- * reach the window they name, and a gamepad's the one with the focus. The main
+ * reach the window they name, and a gamepad's the one with the focus. With
+ * --players, 2 to 4 consoles run ROM on a Four Player Adapter, all in one
+ * window (four.c; docs/research/phase-17.md, B2). The main
  * loop handles SDL's events, passes the buttons held to the loop and lets it
  * run frames while the audio queue holds less than its target (gbf_loop_pace(),
  * D6, D19), then shows the last complete frame. When the queue is full, or the
@@ -47,13 +49,26 @@ static uint64_t unix_time_hook(void *user)
     return gbs_unix_time();
 }
 
+/* Writes one console's .sav, as gbf_battery_flush(). */
+static int flush_one(gbs_app *app)
+{
+    int written = app->have_rom ? gbf_battery_flush(app->battery,
+                                                    gbf_loop_core(app->loop),
+                                                    gbs_unix_time())
+                                : 0;
+
+    if (written < 0)
+        gbs_error(app, "Cannot write\nthe .sav");
+    return written;
+}
+
 void gbs_flush_battery(gbs_app *app)
 {
-    if (app->have_rom
-        && gbf_battery_flush(app->battery, gbf_loop_core(app->loop),
-                             gbs_unix_time())
-               < 0)
-        gbs_error(app, "Cannot write\nthe .sav");
+    gbs_app *of[GB_DMG07_PORTS];
+    unsigned count = gbs_consoles(app, of), i;
+
+    for (i = 0; i < count; i++)
+        (void)flush_one(of[i]);
 }
 
 static const char *file_name(const char *path)
@@ -78,8 +93,7 @@ static gb_model picked_model(const gbs_app *app, unsigned index, size_t size)
  * (D22; docs/research/phase-12.md, D23). The running cartridge's .sav was
  * written before. Returns 0, or -1 when the core refuses the ROM: the
  * previous one, if any, then runs on as before. */
-static int start_rom(gbs_app *app, unsigned index, size_t size,
-                     const char *path)
+int gbs_start_rom(gbs_app *app, unsigned index, size_t size, const char *path)
 {
     uint8_t *boot = app->boot;
     gb_persist_status s;
@@ -95,6 +109,8 @@ static int start_rom(gbs_app *app, unsigned index, size_t size,
         gbs_error(app, "Not a supported\nROM");
         return -1;
     }
+    if (path != app->rom_path) /* a reset's own */
+        memcpy(app->rom_path, path, strlen(path) + 1u);
     app->rom_live = index;
     app->rom_size = size;
     app->running = model;
@@ -103,11 +119,13 @@ static int start_rom(gbs_app *app, unsigned index, size_t size,
      * it is first wanted (video.c). */
     app->border_tried = app->has_border = 0;
     /* The .sav is shared between models (D23); the console that opened
-     * the file the other runs keeps the .sa2 (A8). */
+     * the file the other runs keeps the .sa2 (A8), and on the adapter the
+     * port says whose it is (phase-17.md, B6). */
     s = gbf_battery_open_player(
         app->battery, gbf_loop_core(app->loop), path,
         app->options.saves_dir[0] != '\0' ? app->options.saves_dir : NULL,
-        app->second_files ? 2u : 1u, gbs_unix_time());
+        gbf_battery_player(app->four != NULL, app->console, app->second_files),
+        gbs_unix_time());
     if (s != GB_PERSIST_OK)
         gbs_error(app, "Cannot read the\n.sav: kept as is");
     return 0;
@@ -126,6 +144,28 @@ static void reset_same_model(gbs_app *app)
                               has_boot ? gbf_model_boot_size(model) : 0u);
 }
 
+/* Resets one console, as the model of its options but with keep, which
+ * leaves the one it has. */
+static void reset_one(gbs_app *app, int keep)
+{
+    char text[32];
+
+    if (!app->have_rom) {
+        gbf_loop_reset(app->loop);
+    } else if (picked_model(app, app->rom_live, app->rom_size)
+               == app->running) {
+        reset_same_model(app);
+    } else if (keep) {
+        reset_same_model(app);
+        gbs_error(app, "Model kept:\nno .sav written");
+    } else if (gbs_start_rom(app, app->rom_live, app->rom_size, app->rom_path)
+               == 0) {
+        (void)snprintf(text, sizeof text, "Model: %s",
+                       gbf_model_label(app->running));
+        gbs_message(app, text);
+    }
+}
+
 /* The loop's reset lifts the player's pause (gbf_loop_reset()). With
  * another model in the options the reset is the cartridge taken out and
  * put into that model (D23): the core is set up again, so the ROM is
@@ -133,35 +173,27 @@ static void reset_same_model(gbs_app *app)
  * clock go through the .sav just written, as when the ROM is opened.
  * When a cartridge with a battery has no .sav written (it failed, or the
  * file is one the player keeps as it is, ../loop/battery.h), the RAM
- * would be lost on the way: the reset then keeps the model, and says so. */
+ * would be lost on the way: the reset then keeps the model, and says so.
+ * On the adapter it is every console's, and one that must keep its model
+ * keeps the others' too (docs/research/phase-17.md, B5). */
 void gbs_reset(gbs_app *app)
 {
-    gb_core_t *gb = gbf_loop_core(app->loop);
-    char text[32];
-    int written = 0;
+    gbs_app *of[GB_DMG07_PORTS];
+    unsigned count, i;
+    int keep = 0;
 
-    if (app->have_rom) {
-        written = gbf_battery_flush(app->battery, gb, gbs_unix_time());
-        if (written < 0)
-            gbs_error(app, "Cannot write\nthe .sav");
-    }
-    if (!app->have_rom) {
-        gbf_loop_reset(app->loop);
-    } else if (picked_model(app, app->rom_live, app->rom_size)
-               == app->running) {
-        reset_same_model(app);
-    } else if (written != 1 && gb_battery_size(gb) != 0u) {
-        reset_same_model(app);
-        gbs_error(app, "Model kept:\nno .sav written");
-    } else if (start_rom(app, app->rom_live, app->rom_size, app->rom_path)
-               == 0) {
-        (void)snprintf(text, sizeof text, "Model: %s",
-                       gbf_model_label(app->running));
-        gbs_message(app, text);
-    }
+    if (app->four != NULL)
+        gbs_four_options(app);
+    count = gbs_consoles(app, of);
+    for (i = 0; i < count; i++)
+        if (flush_one(of[i]) != 1 && of[i]->have_rom
+            && gb_battery_size(gbf_loop_core(of[i]->loop)) != 0u)
+            keep = 1;
+    for (i = 0; i < count; i++)
+        reset_one(of[i], keep);
     gbs_link_restarted(app);
+    gbs_four_restarted(app);
 }
-
 int gbs_open_rom(gbs_app *app, const char *path)
 {
     unsigned next = app->rom_live ^ 1u;
@@ -190,13 +222,14 @@ int gbs_open_rom(gbs_app *app, const char *path)
             path, app->peer->rom_path,
             app->options.saves_dir[0] != '\0' ? app->options.saves_dir : NULL,
             app->peer->second_files);
-    if (start_rom(app, next, size, path) != 0) {
+    if (gbs_start_rom(app, next, size, path) != 0) {
         app->second_files = second;
         return -1;
     }
     /* The ROM's fingerprint for the save-state slots (slots.c, D18). */
     gb_persist_sha256(app->rom[next], size, app->rom_sha256);
-    memcpy(app->rom_path, path, strlen(path) + 1u);
+    if (app->four != NULL) /* another ROM is the session's (B2) */
+        gbs_four_rom(app);
     if (app->menu.open) /* a ROM dropped on the menu */
         gbs_menu_close(app);
     (void)gbf_settings_push_recent(app->settings, path);
@@ -205,6 +238,7 @@ int gbs_open_rom(gbs_app *app, const char *path)
                    app->console != 0u ? " (link)" : "");
     (void)SDL_SetWindowTitle(app->window, title);
     gbs_link_restarted(app);
+    gbs_four_restarted(app);
     return 0;
 }
 
@@ -270,6 +304,7 @@ gbs_app *gbs_app_new(void)
 
     if (app == NULL)
         return NULL;
+    app->first = app;
     app->loop = SDL_malloc(sizeof *app->loop);
     app->core_memory = SDL_malloc(gb_core_size());
     app->rom[0] = SDL_malloc(GBS_MAX_ROM);
@@ -355,6 +390,12 @@ static void handle_event(gbs_app *first, SDL_Event *e)
             gbs_input_dialog_closed(first, e->user.code == 3);
         }
         SDL_free(e->user.data1);
+    } else if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+        /* A click on a console of the adapter's grid makes it the active
+         * one (four.c). */
+        if (e->button.button == SDL_BUTTON_LEFT && !first->dialog_open
+            && !first->menu.open && gbs_video_to_picture(app, e))
+            gbs_four_click(first, e->button.x, e->button.y);
     } else {
         /* The window that lost the focus lets go of what it held
          * (input.c): the releases go to this one. */
@@ -384,6 +425,24 @@ static void battery_frames(gbs_app *app, unsigned frames)
             gbs_error(app, "Cannot write\nthe .sav");
 }
 
+/* Runs the consoles on the adapter for the frames the active one's sound
+ * needs (four.c, B4). Returns how many it ended. */
+static unsigned run_four(gbs_app *first)
+{
+    gbs_four *four = first->four;
+    unsigned frames[GB_DMG07_PORTS], ended, port;
+
+    for (port = 0; port < GB_DMG07_PORTS; port++)
+        if (four->port[port] != NULL)
+            set_buttons(four->port[port]);
+    ended = gbf_hub_pace(&four->hub, (unsigned)first->focus,
+                         MAX_FRAMES_PER_PASS, frames);
+    for (port = 0; port < GB_DMG07_PORTS; port++)
+        if (four->port[port] != NULL)
+            battery_frames(four->port[port], frames[port]);
+    return ended;
+}
+
 static void run(gbs_app *app)
 {
     uint64_t last_present = 0;
@@ -398,17 +457,20 @@ static void run(gbs_app *app)
         gbs_input_dialog_check(app);
         if (app->unplug)
             gbs_link_close(app);
-        if (app->pair != NULL) {
+        if (app->four != NULL) {
+            frames[0] = run_four(app);
+        } else if (app->pair != NULL) {
             /* Console 1's queue paces both (../loop/pair.h; A3). */
             set_buttons(app);
             set_buttons(app->peer);
             (void)gbf_pair_pace(app->pair, MAX_FRAMES_PER_PASS, frames);
             battery_frames(app->peer, frames[1]);
+            battery_frames(app, frames[0]);
         } else if (app->have_rom) {
             set_buttons(app);
             frames[0] = gbf_loop_pace(app->loop, MAX_FRAMES_PER_PASS);
+            battery_frames(app, frames[0]);
         }
-        battery_frames(app, frames[0]);
         now = SDL_GetTicks();
         /* A new frame is shown at once; otherwise the windows are redrawn
          * now and then, for the text and a resized window. */
@@ -421,6 +483,20 @@ static void run(gbs_app *app)
         if (frames[0] == 0u)
             SDL_DelayNS(SDL_NS_PER_MS);
     }
+}
+
+/* --players N: consoles on ports 2 to N as well. */
+static void plug_players(gbs_app *app, const char *n)
+{
+    unsigned port;
+
+    if (n[0] < '2' || n[0] > '4' || n[1] != '\0') {
+        gbs_error(app, "--players: 2, 3\nor 4");
+        return;
+    }
+    for (port = 1; port < (unsigned)(n[0] - '0'); port++)
+        if (gbs_four_plug(app, port) != 0)
+            break;
 }
 
 int main(int argc, char **argv)
@@ -451,11 +527,15 @@ int main(int argc, char **argv)
         SDL_Log("gb-c: the loop did not start");
         goto done;
     }
-    if (argc > 1 && gbs_open_rom(app, argv[1]) == 0 && argc > 3
-        && strcmp(argv[2], "--link") == 0)
-        (void)gbs_link_open(app, argv[3]);
+    if (argc > 1 && gbs_open_rom(app, argv[1]) == 0 && argc > 3) {
+        if (strcmp(argv[2], "--link") == 0)
+            (void)gbs_link_open(app, argv[3]);
+        else if (strcmp(argv[2], "--players") == 0)
+            plug_players(app, argv[3]);
+    }
     run(app);
-    gbs_link_close(app);    /* the second console's .sav with it */
+    gbs_link_close(app); /* the second console's .sav with it */
+    gbs_four_close(app, NULL);
     gbs_flush_battery(app); /* D22: on exit */
     status = 0;
 

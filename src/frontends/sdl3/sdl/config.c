@@ -91,7 +91,7 @@ static const char *const action_names[GBS_ACTION_COUNT] = {
     "load_state_0", "load_state_1", "load_state_2", "load_state_3",
     "load_state_4", "load_state_5", "load_state_6", "load_state_7",
     "load_state_8", "load_state_9",
-    "quit",  "menu",
+    "quit",  "menu",     "next_player",  "enlarge",
 };
 /* clang-format on */
 
@@ -116,7 +116,7 @@ static const char *const default_keys[GBS_ACTION_COUNT] = {
     "Mod+Shift+0", "Mod+Shift+1", "Mod+Shift+2", "Mod+Shift+3",
     "Mod+Shift+4", "Mod+Shift+5", "Mod+Shift+6", "Mod+Shift+7",
     "Mod+Shift+8", "Mod+Shift+9",
-    "Mod+Q",        "Escape",
+    "Mod+Q",        "Escape", "Mod+N", "Mod+E",
 };
 /* clang-format on */
 
@@ -151,6 +151,8 @@ static const char *const default_pad[GBS_ACTION_COUNT] = {
     /* clang-format on */
     "", /* quit */
     "guide",
+    "", /* next_player */
+    "", /* enlarge */
 };
 
 static const char *const palette_names[GBF_PALETTE_COUNT] = {"grey", "dmg",
@@ -422,6 +424,8 @@ void gbs_config_save(gbs_app *app)
     size_t n = 0;
 
     gbs_link_settings(app);
+    if (app->four != NULL)
+        gbs_four_options(app);
     if (app->settings_path[0] == '\0')
         return;
     text = SDL_malloc(FILE_MAX);
@@ -448,11 +452,8 @@ void gbs_config_changed(gbs_app *app, const char *key)
 
     read_options(app);
     gbs_config_save(app);
-    if (strcmp(key, "scale") == 0 && app->options.scale != old_scale
-        && !(SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN))
-        (void)SDL_SetWindowSize(app->window,
-                                app->view_w * (int)app->options.scale,
-                                app->view_h * (int)app->options.scale);
+    if (strcmp(key, "scale") == 0 && app->options.scale != old_scale)
+        gbs_video_resize(app);
     else if (strcmp(key, "palette") == 0 || strcmp(key, "blending") == 0
              || strcmp(key, "colour_correction") == 0)
         gbs_video_apply_options(app);

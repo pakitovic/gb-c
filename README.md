@@ -163,6 +163,7 @@ cmake --preset dev -DGB_SDL3=ON            # or add -DGB_SDL3_SYSTEM=ON
 cmake --build --preset dev --target gb_sdl3
 build/dev/src/frontends/sdl3/gb-c game.gb
 build/dev/src/frontends/sdl3/gb-c game.gb --link other.gb   # two consoles
+build/dev/src/frontends/sdl3/gb-c game.gb --players 4       # four of them
 ```
 
 `cmake --build build/dev --target play` builds it and opens it with no ROM,
@@ -189,7 +190,9 @@ starts a game with the CGB flag on a CGB-E, one with a Super Game Boy's
 functions on an SGB2 and any other on a DMG-B; on a Super Game Boy it shows the border, and it can
 borrow an SGB game's border for the other models, as SameBoy does. With
 `--link`, a second console runs in a window of its own, joined by a
-cable. The `.sav` is written on its own as the game changes it. Its
+cable. With `--players`, or the menu's "4 players" page, two to four
+consoles run the ROM on one Four Player Adapter, in one window; a click or
+a hotkey picks the one the keyboard plays and the speakers sound. The `.sav` is written on its own as the game changes it. Its
 options live in `settings.txt` in SDL's per-user folder, written with
 their defaults on the first run, and are also reachable from an
 in-window menu; `docs/research/phase-9.md` describes them.
