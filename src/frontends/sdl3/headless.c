@@ -105,8 +105,9 @@
  * writes the paper that came out during the run to FILE, as one strip: a
  * binary PGM, 160 dots wide, whose greys are 255, 170, 85 and 0 from white
  * to black. The feeds are in it, as white rows, and the exposure is not. A
- * line "paper: " tells its rows, or "none", and then no file is written; it
- * says "still printing" when the budget ended before the job did. It takes
+ * line "paper: " tells its rows, or "none", and then there is no FILE, not
+ * even an earlier run's; it says "still printing" when the budget ended with a
+ * job running, but not between two jobs of one picture. It takes
  * one console and neither a rewind nor a state, which do not hold the
  * printer yet.
  *
@@ -871,6 +872,7 @@ static int save_paper(const roll *r, int printing, const char *path)
     if (r->failed)
         return error("out of memory", NULL);
     if (rows == 0u) {
+        (void)remove(path); /* an earlier run's paper is not this one's */
         printf("paper: none%s\n", end);
         return 0;
     }

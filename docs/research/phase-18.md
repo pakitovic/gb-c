@@ -577,8 +577,10 @@ did not change.
 
 **The loop.** `src/frontends/sdl3/loop/printer.c` joins a loop's two serial
 callbacks to the library and lets the printer's time pass once a frame, so
-the paper comes out while the port is silent. The player will use the same
-file in step 6. A loop with a printer does not rewind, and the headless mode
+the paper comes out while the port is silent. Its clock is the loop's
+timeline, which goes on through a reset and through the frames an SGB2 holds
+its CPU, so the host has no new count to tell the printer (D3). The player
+will use the same file in step 6. A loop with a printer does not rewind, and the headless mode
 refuses `--printer` with a rewind, a state or a second console: no snapshot
 holds the printer until step 4. An SGB on the NTSC or PAL clock has no port
 and is refused too.
@@ -587,9 +589,10 @@ and is refused too.
 dots a row, with the greys 255, 170, 85 and 0 from white to black. The feeds
 are in it as white rows. The exposure is not: D5 leaves the heat of the head
 out of the picture. PGM needs no library and any image program reads it; the
-player saves PNG as it does today. When the budget ends in the middle of a
-job the run says "still printing", so half a page is not taken for a whole
-one. A run with no paper writes no file.
+player saves PNG as it does today. When the budget ends with a
+job running the run says "still printing". It does not tell a picture of
+many jobs cut between two of them. A run with no paper leaves no file, not
+even an earlier run's.
 
 **`gbprinter`** (`8309ce7`, MIT) is fetched by its commit and SHA-256. The
 test types on the ROM's own keyboard and presses Start:
@@ -598,7 +601,7 @@ test types on the ROM's own keyboard and presses Start:
 |---|---|---|
 | `gbprinter-pattern` | `PAT`: the ROM's test pattern, seven bands | DMG-B, SGB2, CGB-E, AGB-A |
 | `gbprinter-text` | A page of text in three bands, from both keyboards, with a line as wide as the page | DMG-B, CGB-E |
-| `gbprinter-endings` | A budget that ends in the job, no paper, and an SGB | DMG-B, SGB |
+| `gbprinter-endings` | A budget that ends in the job, no paper, a file that cannot be written, and an SGB | DMG-B, SGB |
 
 Each strip is a feed, the bands and three feeds, the ROM's margins of `$13`,
 and every dot is compared. `tests/printer/gbprinter.c` draws what is
@@ -608,6 +611,11 @@ the one of the picture its author publishes, by eye.
 
 The ROM runs in single speed and never compresses, copies or breaks: that is
 the synthetic ROM's part (step 2).
+
+**For step 6**, since the headless mode reaches neither: a loop with a
+printer that loads a ROM as an SGB with no port keeps the printer joined,
+and nothing unplugs it yet; and holding the rewind key stops such a loop,
+where a linked pair ignores the key.
 
 ## Open in the hardware
 

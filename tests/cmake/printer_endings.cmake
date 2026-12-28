@@ -2,7 +2,8 @@
 # (docs/research/phase-18.md, "Step 3 as built"), with the ROM gbprinter:
 #
 #   the budget ends in the job: the paper so far, and "still printing";
-#   nothing is printed: "none", and no file;
+#   nothing is printed: "none", and no file, not even an earlier run's;
+#   the file cannot be written: an error;
 #   an SGB has no port: refused.
 #
 #   cmake -DGBPRINTER=<gbprinter> -DHEADLESS=<gb-headless>
@@ -24,7 +25,6 @@ set(paper "${DIR}/paper.pgm")
 
 # Runs the ROM and wants this exit status and this in the output.
 function(_run wanted_status wanted)
-  file(REMOVE "${paper}")
   execute_process(
     COMMAND ${emulator} "${HEADLESS}" --rom "${ROM}" --printer "${paper}"
             ${ARGN}
@@ -43,12 +43,16 @@ endif()
 string(STRIP "${keys}" keys)
 string(REGEX REPLACE "\r?\n" ";" keys "${keys}")
 
+file(REMOVE "${paper}")
 _run(0 "paper: [0-9]+ rows, still printing" --budget-frames 800 ${keys})
 if(NOT EXISTS "${paper}")
   message(SEND_ERROR "the paper that came out was not saved")
 endif()
+# The first run's paper is still there.
 _run(0 "paper: none\r?\n" --budget-frames 30)
 if(EXISTS "${paper}")
   message(SEND_ERROR "a file of no paper was written")
 endif()
 _run(2 "no port for a printer" --budget-frames 30 --model sgb)
+set(paper "${DIR}/no-such-folder/paper.pgm")
+_run(2 "the paper was not saved" --budget-frames 800 ${keys})

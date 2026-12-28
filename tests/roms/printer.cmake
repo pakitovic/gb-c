@@ -145,7 +145,7 @@ endfunction()
 # five lines: three bands, both keyboards, and a line that fills the page's
 # width.
 foreach(model IN ITEMS dmg-b sgb2 cgb-e agb-a)
-  gb_gbprinter(gbprinter-pattern ${model} 1200 "PAT")
+  gb_gbprinter(gbprinter-pattern ${model} 1300 "PAT")
 endforeach()
 foreach(model IN ITEMS dmg-b cgb-e)
   gb_gbprinter(gbprinter-text ${model} 1300
