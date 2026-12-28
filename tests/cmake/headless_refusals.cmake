@@ -1,5 +1,6 @@
-# What gb-headless refuses in a session of several consoles, from its
-# arguments alone (docs/research/phase-17.md, "Step 4 as built"): each
+# What gb-headless refuses in a session of several consoles and with a
+# printer, from its arguments alone (docs/research/phase-17.md, "Step 4 as
+# built"; docs/research/phase-18.md, "Step 3 as built"): each
 # command must exit with 2 and say why. No ROM is read.
 #
 #   cmake -DHEADLESS=<gb-headless> -DEMULATOR=<cross emulator, | for ;>
@@ -33,4 +34,9 @@ foreach(rom --rom2 --rom3 --rom4)
            --input ld-b-b:a:press)
   _refused("clock inputs only" --adapter --state none.state ${rom} none.gb
            --boot-rom none.bin --input 5:a:press)
+endforeach()
+# The printer takes the port, and is in no snapshot and no state yet.
+foreach(other "--adapter" "--rom2;none.gb" "--rewind-at;5;--rewind-frames;1"
+              "--save-state-at;5;none.state" "--state;none.state")
+  _refused("--printer takes one console" --printer none.pgm ${other})
 endforeach()

@@ -37,3 +37,14 @@ set(gb_battery_test_dir "${CMAKE_CURRENT_BINARY_DIR}/battery-scratch")
 file(MAKE_DIRECTORY "${gb_battery_test_dir}/saves")
 target_compile_definitions(test_frontend_battery_policy PRIVATE
   GB_BATTERY_TEST_DIR="${gb_battery_test_dir}")
+
+# The printer on the loop's port (docs/research/phase-18.md, "Step 3 as
+# built"), with the ROM that prints of tests/printer.
+add_executable(test_frontend_printer test_printer.c
+  "${PROJECT_SOURCE_DIR}/tests/printer/printer_rom.c")
+target_include_directories(test_frontend_printer PRIVATE
+  "${PROJECT_SOURCE_DIR}/tests/printer")
+target_link_libraries(test_frontend_printer PRIVATE gbt gb_frontend_loop gbsc)
+add_test(NAME test_frontend_printer COMMAND test_frontend_printer)
+set_tests_properties(test_frontend_printer PROPERTIES
+  LABELS "phase18;frontend;printer")

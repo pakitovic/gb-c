@@ -23,8 +23,8 @@
 # dmg07-snakes-*, their native ASan seconds scaled as that test's are.
 # dmg07-snakes-four-cut and dmg07-state-* are their release seconds, scaled
 # by dmg07-snakes-four's.
-# So is phase 18's test_printer_core: its dev seconds, scaled as
-# test_dmg07_session's are.
+# So are phase 18's test_printer_core, test_frontend_printer and gbprinter-*:
+# their dev seconds, scaled as test_dmg07_session's are.
 headless-blargg-oam-bug 654
 state-blargg-dmg-sound-headless 536
 state-blargg-cgb-sound@cgb-e 516
@@ -37,6 +37,7 @@ headless-dmg-acid2@sgb 446
 headless-dmg-acid2@sgb2 444
 state-blargg-cpu-instrs 422
 docboy-huc3-tick 376
+gbprinter-pattern@sgb2 330
 blargg-dmg-sound 325
 blargg-cgb-sound 314
 state-dmg-acid2@sgb-headless 311
@@ -57,10 +58,15 @@ state-dmg-acid2@sgb-pal 219
 headless-dmg-acid2@mgb 204
 test_battery 201
 test_printer_core 197
+gbprinter-text@dmg-b 190
+gbprinter-text@cgb-e 190
 state-tellinglys-headless 186
 dmg07-snakes-one-leaves 185
 rtc3test-sub-second-writes 184
 state-blargg-halt-bug@sgb 178
+gbprinter-pattern@dmg-b 175
+gbprinter-pattern@cgb-e 175
+gbprinter-pattern@agb-a 175
 blargg-cpu-instrs 173
 test_ppu 172
 headless-cgb-acid2@cgb-e 170
@@ -95,6 +101,7 @@ link-session-halt@dmg-b+sgb2 137
 state-dmg-acid2@mgb 131
 state-sgb-ext-test@sgb-headless 126
 docboy-stop-immediate-exit-joypad-interrupt 125
+gbprinter-endings 117
 state-dmg-acid2@sgb2-headless 115
 dmg07-state-four 115
 state-blargg-halt-bug@sgb2 112
@@ -115,6 +122,7 @@ state-dmg-acid2@dmg-c 89
 state-dmg-acid2@dmg-0 88
 state-blargg-halt-bug@dmg-0 87
 blargg-dmg-sound-03-trigger 86
+test_frontend_printer 85
 nitro2k01-whichboot-sgb 83
 rtc3test-basic-tests 82
 test_link 80

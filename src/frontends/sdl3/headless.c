@@ -11,6 +11,7 @@
  *               [--rom2 FILE [--boot-rom FILE] [--model MODEL]
  *                [--input WHEN:BUTTON:press|release]...]
  *               [--adapter [--rom2 ...] [--rom3 ...] [--rom4 ...]]
+ *               [--printer FILE]
  *
  * It runs the ROM through the frontend's own loop (loop/loop.h), paced
  * against an audio queue that never fills, and prints the same two lines
@@ -99,6 +100,17 @@
  * the cable's place, but for the note of a byte in flight, which is the
  * cable's.
  *
+ * --printer plugs a Game Boy Printer into the console's port (loop/
+ * printer.h; docs/research/phase-18.md, D6, D7.4, "Step 3 as built") and
+ * writes the paper that came out during the run to FILE, as one strip: a
+ * binary PGM, 160 dots wide, whose greys are 255, 170, 85 and 0 from white
+ * to black. The feeds are in it, as white rows, and the exposure is not. A
+ * line "paper: " tells its rows, or "none", and then there is no FILE, not
+ * even an earlier run's; it says "still printing" when the budget ended with a
+ * job running, but not between two jobs of one picture. It takes
+ * one console and neither a rewind nor a state, which do not hold the
+ * printer yet.
+ *
  * Exit status: 0 the run ended, 2 usage or configuration error, 77 a ROM
  * or boot ROM is missing (CTest's SKIP_RETURN_CODE).
  */
@@ -106,6 +118,7 @@
 #include "loop/hub.h"
 #include "loop/loop.h"
 #include "loop/pair.h"
+#include "loop/printer.h"
 
 #include "hashes.h"
 #include "model.h"
@@ -148,6 +161,7 @@ typedef struct options {
     const char *save_file;  /* --save-state-at: the file */
     const char *state_file; /* --state */
     int border;             /* --border */
+    const char *printer;    /* --printer: the paper's file */
 } options;
 
 /* What a snapshot keeps besides the core: the script and the digests, and
@@ -239,6 +253,8 @@ static int parse_args(int argc, char **argv, options *o)
             o->save_file = argv[++i];
         } else if (strcmp(opt, "--state") == 0) {
             o->state_file = val;
+        } else if (strcmp(opt, "--printer") == 0) {
+            o->printer = val;
         } else if (strcmp(opt, "--boot-rom") == 0) {
             o->console[c].boot_rom = val;
         } else if (strcmp(opt, "--model") == 0) {
@@ -272,7 +288,8 @@ static int parse_args(int argc, char **argv, options *o)
                         "         [--rom2 FILE [--boot-rom FILE] "
                         "[--model MODEL] [--input ...]...]\n"
                         "         [--adapter [--rom2 ...] [--rom3 ...] "
-                        "[--rom4 ...]]\n");
+                        "[--rom4 ...]]\n"
+                        "         [--printer FILE]\n");
         return EXIT_ERROR;
     }
     if (!o->adapter && (o->console[2].rom != NULL || o->console[3].rom != NULL))
@@ -280,6 +297,11 @@ static int parse_args(int argc, char **argv, options *o)
     linked = o->adapter || o->console[1].rom != NULL;
     if (linked && (o->rewind_at != 0 || o->border))
         return error("--rewind-at and --border take one console", NULL);
+    if (o->printer != NULL
+        && (linked || o->rewind_at != 0 || o->save_file != NULL
+            || o->state_file != NULL))
+        return error("--printer takes one console, and no rewind or state",
+                     NULL);
     if ((o->rewind_at == 0) != (o->rewind_frames == 0))
         return error("--rewind-at and --rewind-frames go together", NULL);
     if ((o->save_file != NULL) + (o->state_file != NULL) + (o->rewind_at != 0)
@@ -803,11 +825,73 @@ static int borrow_border(const uint8_t *rom, size_t rom_size)
     return status;
 }
 
+/* --- The printer's paper -------------------------------------------------- */
+
+/* "P5", the width, the rows padded to ten places and the darkest value. */
+#define PAPER_HEADER 22u
+#define PAPER_BAND   ((size_t)GB_PRINTER_ROWS * GB_PRINTER_WIDTH)
+
+/* All the paper that came out, as its file will be. */
+typedef struct roll {
+    uint8_t *file; /* PAPER_HEADER bytes, then a byte for each dot */
+    size_t bands, room;
+    int failed; /* out of memory: paper was lost */
+} roll;
+
+static void on_paper(void *user, const uint8_t *dots, unsigned exposure)
+{
+    roll *r = user;
+    uint8_t *band;
+    size_t i;
+
+    (void)exposure;
+    if (r->bands == r->room) {
+        size_t room = r->room != 0u ? r->room * 2u : 8u;
+        uint8_t *file = realloc(r->file, PAPER_HEADER + room * PAPER_BAND);
+
+        if (file == NULL) {
+            r->failed = 1;
+            return;
+        }
+        r->file = file;
+        r->room = room;
+    }
+    band = r->file + PAPER_HEADER + r->bands++ * PAPER_BAND;
+    for (i = 0; i < PAPER_BAND; i++)
+        band[i] = (uint8_t)(dots != NULL ? 255u - 85u * dots[i] : 255u);
+}
+
+/* Writes the roll to path and tells what came out. Returns 0, or EXIT_ERROR
+ * (reported). */
+static int save_paper(const roll *r, int printing, const char *path)
+{
+    char header[48];
+    unsigned long rows = (unsigned long)(r->bands * GB_PRINTER_ROWS);
+    const char *end = printing ? ", still printing" : "";
+
+    if (r->failed)
+        return error("out of memory", NULL);
+    if (rows == 0u) {
+        (void)remove(path); /* an earlier run's paper is not this one's */
+        printf("paper: none%s\n", end);
+        return 0;
+    }
+    snprintf(header, sizeof header, "P5\n%u %10lu\n255\n", GB_PRINTER_WIDTH,
+             rows);
+    memcpy(r->file, header, PAPER_HEADER);
+    if (gb_persist_write_file(path, r->file,
+                              PAPER_HEADER + r->bands * PAPER_BAND)
+        != GB_PERSIST_OK)
+        return error("the paper was not saved", path);
+    printf("paper: %lu rows%s\n", rows, end);
+    return 0;
+}
+
 /* --- Main ----------------------------------------------------------------- */
 
 static int run(const options *o, const uint8_t *rom, size_t rom_size,
                const uint8_t *boot, size_t boot_size, void *core_memory,
-               void *rewind_memory, gbf_loop *loop)
+               void *rewind_memory, gbf_loop *loop, gb_printer_t *printer)
 {
     gbf_host host;
     uint64_t budget = (uint64_t)o->budget_frames * GB_CLOCKS_PER_FRAME;
@@ -858,6 +942,9 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
         rt_hashes_init(&state.hashes);
     }
 
+    if (printer != NULL && gbf_printer_plug(loop, printer) != 0)
+        return error("an SGB has no port for a printer", NULL);
+
     if (o->rewind_at > 0) {
         clock_at = calloc(o->rewind_at + 1u, sizeof *clock_at);
         hashed_at = calloc(o->rewind_at + 1u, sizeof *hashed_at);
@@ -870,7 +957,9 @@ static int run(const options *o, const uint8_t *rom, size_t rom_size,
 
     printf("rom: %s\n", o->console[0].rom);
     while (status == 0 && gb_clock_count(gbf_loop_core(loop)) < budget) {
-        if (gbf_loop_pace(loop, 1u) == 0u) {
+        if ((printer != NULL ? gbf_printer_pace(loop, 1u)
+                             : gbf_loop_pace(loop, 1u))
+            == 0u) {
             status = error("the loop ran no frame", NULL);
             break;
         }
@@ -938,13 +1027,20 @@ static int read_console(const options *o, session *k, unsigned c)
 static int run_alone(const options *o, session *k)
 {
     void *rewind_memory = malloc(REWIND_MEMORY);
+    gb_printer_t printer;
+    roll paper = {NULL, 0u, 0u, 0};
     int status;
 
     if (rewind_memory == NULL)
         return error("out of memory", NULL);
+    gb_printer_init(&printer, on_paper, &paper);
     status = run(o, k->rom[0], k->rom_size[0],
                  o->console[0].boot_rom != NULL ? k->boot[0] : NULL,
-                 k->boot_size[0], k->core_memory[0], rewind_memory, k->loop[0]);
+                 k->boot_size[0], k->core_memory[0], rewind_memory, k->loop[0],
+                 o->printer != NULL ? &printer : NULL);
+    if (status == 0 && o->printer != NULL)
+        status = save_paper(&paper, gb_printer_busy(&printer), o->printer);
+    free(paper.file);
     free(rewind_memory);
     return status;
 }

@@ -20,3 +20,10 @@ if(MSVC)
   # fopen() is standard C; MSVC's C4996 would reject it.
   target_compile_definitions(printer-replay PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
+
+# What the ROM gbprinter must print; tests/roms/printer.cmake runs it.
+add_executable(gbprinter gbprinter.c)
+target_link_libraries(gbprinter PRIVATE gb_compile_options)
+if(MSVC)
+  target_compile_definitions(gbprinter PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
