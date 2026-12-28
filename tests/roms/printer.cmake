@@ -8,6 +8,8 @@
 # the GPLv3, so its files are fetched and never stored here. Each .sal is a
 # ZIP archive.
 
+gb_phase_labels(gb_printer_phase 18)
+
 set(gb_printer_captures "https://raw.githubusercontent.com/\
 Raphael-Boichot/Game-Boy-Printer-disassembly/\
 b8fb26cc1e136ff65711e23b43893af1c437b400")
@@ -26,7 +28,7 @@ function(gb_printer_capture name path sha256 turn bytes packets)
     COMMAND printer-replay "${dir}" ${turn} ${bytes} ${packets} ${ARGN})
   set_tests_properties(printer-replay-${name} PROPERTIES
     SKIP_RETURN_CODE 77
-    LABELS "phase18;gate;active-phase;printer")
+    LABELS "${gb_printer_phase};gate;printer")
 endfunction()
 
 # The sessions: 344 packets of 14,947 differ, as the dossier's model has
