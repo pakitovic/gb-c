@@ -1,0 +1,503 @@
+# Phase 18 research dossier — Game Boy Printer
+
+This is the phase 18 dossier required by the phase cycle in `AGENTS.md`.
+It is written before any phase 18 code and reviewed by the maintainer
+first. It describes the printer's protocol and timing, how other emulators
+model it, and the steps, gate and questions proposed.
+
+**Status: draft for the maintainer's review.** D1 to D9 are proposals, and
+Q1 to Q6 are not decided.
+
+Metaphor: the printer is a print shop with a clerk at a small window. He
+answers "yes?" after every slip of paper you pass him, but he fills in his
+answer before he has added up the slip, so he complains about a mistake
+one slip late. While the press runs he only takes questions. And if you
+say nothing for an eighth of a second, he throws your order away.
+
+Every claim says how it is known: **read** (in a source at its pinned
+commit), **measured** (run or decoded here), **inferred** (concluded from
+those, not checked).
+
+## The short version
+
+1. **The printer's firmware can be read.** Its ROM was dumped and its
+   program disassembled in 2026, next to 19 print sessions of real games
+   and five runs of a test program, all recorded with a logic analyser on
+   real printers. None of the emulators read uses them.
+2. **Nintendo's own manual agrees with it** on the points checked, among
+   them several that Pan Docs has wrong or does not have (M2 to M6).
+3. **A 150-line model of those rules answers 99.82% of the 565,425 bytes**
+   of the 19 sessions as the real printers did. The rest is one analogue
+   glitch and a few polls at an edge in time ("The model against
+   the captures").
+4. **SameBoy cannot be the oracle here.** Its printer calls itself "VERY
+   basic". On the same bytes, 2,271 of the 14,947 replies differ from the
+   real printer's, against the model's 344 (Q1).
+5. **The core needs no change.** The printer stands on the far side of the
+   link port, as the Four Player Adapter does (D2).
+
+## Sources (pinned)
+
+| Source | Pin | Used for |
+|---|---|---|
+| Raphael-Boichot, `Game-Boy-Printer-disassembly` | `b8fb26cc1e136ff65711e23b43893af1c437b400` (2026-12-22, GPLv3) | The firmware's listing (`TMP87C840_printer_rom.asm`), its description (`Printer_protocol.md`), 19 captures of games (`real_datalogs/`) and five of a tester (`hardware_tests/`) |
+| Nintendo, *Game Boy Programming Manual*, chapter 9 and appendix 1, section 5 | The copy in `mofosyne/arduino-gameboy-printer-emulator` at `43aa5ca5` | The protocol as games were told to use it |
+| Pan Docs, "Game Boy Printer" | `728441a` | The protocol as emulators know it |
+| Shonumi, article 2, "In Depth: The Game Boy Printer" | `490595c` | The same. Dan Docs has no chapter on the printer, only two mentions |
+| mofosyne, `GameboyPrinterSniffer` | `3659bd522d9f3d7429382f35592c0e1aec066d2e` (GPLv3) | 21 more recordings of a real printer, without times. Named here and not opened: held-out (D7) |
+| mmuszkow, `gbprinter` | `8309ce701628d679bdaf53734171c8cb942a53c7` | A homebrew ROM that prints, reported to work on real hardware |
+| SameBoy | `ea667ad` | `Core/printer.c`, `Core/printer.h` |
+| GBE+ | `4db249f` | `src/dmg/sio.cpp`, `printer_process()` |
+| gb-cycle | `0755166` | `docs/hardware/PRINTER.md` and its printer; read, not copied |
+| coffee-gb, DoubleCherryGB | `4b54f80`, `6be19af` | Their printers: a port of SameBoy's and one of GBE+'s |
+| docboy, Gearboy | `1d710e8`, `9d3a621` | Neither has a printer |
+
+**How far to trust the first one.** Its author says the analysis was made
+with an AI assistant, so it was not taken on faith. The receiver, the
+commands, the start and end of a job, the idle reset and the image decoder
+were read in the listing itself for this dossier, and the rules below are
+the listing's. Then they were run against the captures, which are plain
+recordings and do not depend on anybody's reading. The points that rest on
+the listing alone say so.
+
+The firmware itself is Nintendo's property. It is not needed, not fetched
+and not stored. The repository's files and the emulators under the GPL are
+read and never copied.
+
+## Where gb-c stands
+
+- **The far side of the port exists.** For a transfer on the internal
+  clock, `serial_bit_start` hands out each bit the console sends and
+  `serial_bit_end` asks for the one it receives (phase 14, D4). The
+  printer never drives the clock, so these two are all it needs.
+- **Time is there too.** `gb_clock_count()` gives the clocks since the last
+  reset, in units of `GB_CLOCK_HZ`.
+- **Two libraries to follow.** `src/link/` and `src/dmg07/` stand outside
+  the core, with their public header, no allocation and a row of their own.
+- **The persistence envelope is nearly full:** its codecs and its files
+  have one line left each. The printer's state needs a place in it (D8).
+- **The player saves PNG files already** (`SDL_SavePNG()`, `sdl/video.c`).
+  Its row, indicative, has 8,433 lines of 9,000.
+
+## The mechanisms
+
+### M1. A slave that answers at the end
+
+The Game Boy drives the clock. A packet is `88 33`, a command, a
+compression flag, the length and the checksum with their low byte first,
+and the payload between them. Two more bytes read the answer, `81` and the
+status. During the packet the printer sends `00` (read: manual, 3.1 and
+3.2; Pan Docs; listing B373–B9C1; measured in the captures).
+
+The checksum is the 16-bit sum of everything between the sync bytes and
+itself.
+
+**The status is built one byte too early.** The firmware copies it when the
+checksum's *low* byte arrives, and compares the sum when the high byte
+does. A checksum error therefore shows in the answer to the *next* packet.
+The packet is still refused on the spot: only the news is late (read:
+listing B62F–B691; the tester's test 1 to 3, on a real printer).
+
+### M2. Three clocks of silence
+
+| Silence | What happens | How it is known |
+|---|---|---|
+| 5.12 ms between two bytes of a packet | The packet is dropped, its data undone, and the next byte must be `88` | Read: timer TC4, 20 × 256 µs. Real printer: 4 ms accepted, 7 ms refused. The manual allows "270 µs to 5 ms" |
+| 13 ticks of 10.24 ms, 123 to 133 ms, while not busy | The same as an Init: the image and the flags are forgotten | Read: listing 82DC–8319. Real printer: 124 to 125 ms. The manual asks for a packet "every 100 msec" and gives "no data for 120 ms" |
+| About 1.75 s after switching on | Until its first turn of the motor ends, the printer answers `FF` to everything | Read; the figure is derived, not captured |
+
+Pan Docs has one timeout of 100 ms and an "undocumented" one between bytes.
+
+**Losing the thread.** A first byte that is not `88`, or a second that is
+not `33`, makes the printer answer `FF` until the 5.12 ms pass. If it was
+not printing it also forgets the image. If it was busy, it answers `FF` to
+every packet until the job ends (read: listing B3BF).
+
+**The answer has a deadline too.** The timer restarts at the checksum's
+last byte and not between the two answer bytes, so both must be read
+within 5.12 ms or the command is never carried out (inferred from the
+listing; no capture shows it: O1).
+
+### M3. The commands
+
+| Command | Accepted when | Effect |
+|---|---|---|
+| `01` Init | Not busy. While busy it is ignored and sets `08` | Forgets the image and clears `04`, `08`, `10` |
+| `02` Print | The empty data packet has come and there are 4 arguments; otherwise `10`. Ignored while printing | Starts the job |
+| `04` Data, with a payload | Not busy, before the empty packet, length below `$400`; otherwise ignored if busy, `10` if not | Adds to the image |
+| `04` Data, empty | The first one since the image began; a second gives `10` | Ends the image: sets `04` |
+| `08` Break | Always | Stops a print after the band in progress. Data then gets `10` until an Init or the idle reset |
+| `0F` Status | Always | Not harmless: when no print runs it clears `08` *before* answering |
+| Any other | — | Answered as usual and ignored |
+
+(Read: listing 8564–8659 and B4E3–B760; the manual's section 5 has the
+same table of what is refused when; the tester's tests 4 to 6, 11, 12, 18
+and 21 to 25 on a real printer.)
+
+- **After a print** the next data packet starts a new image without an
+  Init. If `08` is still set, that packet is answered `FF` and lost: real
+  printers did this to Asteroids twice.
+- **An Init that arrives before busy rises** and ends after it waits for
+  the end of the job.
+- Pan Docs lacks Break and calls `0F` a command "used only to read".
+
+### M4. The status byte
+
+| Bit | Name | Set | Cleared |
+|---|---|---|---|
+| `01` | Checksum error | At the comparison, so it shows one packet late | The next good checksum |
+| `02` | Busy | 25 to 26 ms after a Print, for the whole job, feeds included | The job's end |
+| `04` | End of image ("Full") | By the empty data packet, not by a full memory | Init, the idle reset, new data after a print, a bad checksum on a packet other than Print or Break |
+| `08` | Unprocessed data | After a data packet is stored; by an Init refused | A Print accepted, a status poll, Init, Break, the idle reset |
+| `10` | Packet error | By the packet being answered | The next packet that is not a status poll |
+| `20`, `40`, `80` | Paper jam, other error, low battery | By the hardware | Only by switching off |
+
+The answer to the empty data packet hides `04`, and so do the ones after it
+until a status poll. So a game that sends data, the empty packet and Print
+reads `00`, `08`, `08`; and one that polls after its data reads `00`, not
+the `08` of Pan Docs' example. In the recordings of real printers, 224
+polls right after a data packet all read `00` (read: `Printer_protocol.md`,
+17.1, row 8).
+
+### M5. The image
+
+- **Nine bands of 640 bytes, 160 × 144 pixels**, not Pan Docs' 160 × 200.
+  A tenth band is answered as usual and lost (read; a real printer printed
+  nine of ten. The manual: "Nine of these packets represent 1 printed
+  sheet").
+- **A packet may hold up to `$3FF` bytes** and runs on into the next band.
+  A short one is not padded.
+- **A job prints whole bands.** The memory is never cleared, so a band half
+  filled ends with what was there before.
+- **Compression:** a control byte below `$80` copies the next *n* + 1
+  bytes; from `$80` on, it repeats the next byte (*n* & `$7F`) + 2 times.
+  The end of a compressed packet is padded with zeros to a whole band, and
+  a run that crosses the end of a band is cut (read: listing A2ED–A57D; the
+  first two rules are also the manual's section 9).
+- **A packet too soon after a compressed one damages both**, since the runs
+  are expanded slowly and the receive buffer has 32 bytes. 27 ms was too
+  soon on a real printer and 107 ms enough.
+
+In the 19 sessions only Pokémon Trading Card Game and Tales of Phantasia
+send compressed data.
+
+### M6. The job
+
+The four arguments of a Print:
+
+| Byte | Meaning |
+|---|---|
+| Sheets | How many copies. 0 feeds paper and prints nothing |
+| Margins | High nibble: feeds before. Low nibble: feeds after. One feed is 2.64 mm, 16 rows of dots: the height of a band |
+| Palette | As `BGP`. `$00` is taken as `$E4` |
+| Exposure | `$00` to `$7F`, from 25% lighter to 25% darker. Above `$7F` it is `$40` |
+
+Without image, or with 0 sheets, only the low nibble counts, once per
+sheet. The manual's example, 5 sheets with margins `$13`, feeds 15 lines,
+and the listing does the same (B22C–B2A5).
+
+**Everything takes turns of one cam.** A band and a feed are each one turn,
+so a job lasts 0.039 s plus one turn for each. Between two copies there is
+a pause of about 123 ms. A turn is 288 pulses of the motor's encoder. The
+length of a pulse differs from printer to printer and from day to day: from
+1.087 s to 1.144 s a turn over the 14 sessions where it can be measured,
+and 1.129 s on the printer of the listing's owner. A full page with the
+usual margins `$13` takes 14.7 s.
+
+The manual's "approximately 1.1 lines/sec" is a little faster than any of
+them: at 1.129 s, the figure is 0.89.
+
+### M7. A glitch while it prints
+
+The timer that heats the head interrupts the firmware, and may delay its
+answer by some tens of microseconds. A game that reads within about 130 µs
+of the checksum then gets a shifted answer, `01 06`, `40 83` or `C0 83` for
+`81 06`. The same delay leaves stray bytes inside a packet and, now and
+then, spoils one received well. It never happens while the printer is idle
+(read: `Printer_protocol.md`, 16.1, "the Hamster Club effect"; measured
+here in the same captures). The games poll again and go on.
+
+### The model against the captures
+
+A throwaway model of M1 to M6, 150 lines written from the listing, answered
+the bytes of the 19 sessions at the times they were sent. Each session was
+given its own printer's turn, or 1.129 s where none could be measured
+(measured here; the programs are outside the repository).
+
+| | Bytes that differ, of 565,425 | Packets, of 14,947 |
+|---|---|---|
+| The model, each session with its own turn | 1,029 | 344 |
+| The firmware run in its author's emulator (read) | 1,028 | 343 |
+| The model, every turn 1.129 s | 6,361 | 707 |
+| SameBoy's `Core/printer.c`, compiled as it is | 3,599 | 2,271 |
+
+Six sessions have no difference at all: Alice in Wonderland, Densha de Go!
+2, Hello Kitty no Magical Museum, Love Hina Pocket, Mary-Kate and Ashley
+Pocket Planner and Pokémon Picross. The model's 344 packets are:
+
+- **315 are M7's glitch:** 296 in Hamster Club, 10 in Super Mario Bros.
+  Deluxe, 8 in Link's Awakening DX and one in 1942. In 146 of Hamster Club's
+  the answer is broken, in 33 there is a stray byte inside the packet, and
+  114 lack `04`, all of them after a single packet the printer read wrong.
+- **24 are polls at an edge in time**, nearly all the end of a job: the real
+  printer was a few milliseconds before or after the model. In Asteroids
+  one of them costs 640 bytes, since a data packet reached the real printer
+  just after a job and the model just before.
+- **5 are single bytes:** the first of a session in four of them, and one
+  inside a data packet of Nakayoshi Cooking Series 5, not explained.
+
+With one turn for all, the extra differences are the same edge, moved: a
+recorded game cannot wait for a slower printer. A game that is running
+does.
+
+**The tester's runs** (3,932 packets sent to provoke errors) differ in 783
+answers, 1,959 with SameBoy's printer. Most are the same glitch, since the
+tester reads after 85 µs. One is a rule the model does not have: a data
+packet 12 to 27 ms after a compressed one reads `00` and not `08`, because
+the runs are still being expanded (M5). About ten were not classified and
+are the replay's first task in step 1.
+
+**What this does not prove:**
+
+- The recordings hold what 18 games do and what one tester tried, on the
+  printers its author had. Refusals nobody provoked rest on the listing.
+- They hold answers, not paper. The picture's rules (M5, M6) rest on the
+  listing, on the manual and on photographs of the tester's prints.
+- The printer had no fault in any of them: `20`, `40` and `80` rest on the
+  listing and the manual.
+- They use 8,192 and 16,384 Hz only (O2).
+
+## How the others do it
+
+| | SameBoy | GBE+ | gb-cycle | The real printer |
+|---|---|---|---|---|
+| Checksum error shows | In the same answer | In the same answer | In the same answer | In the next |
+| `08` in a status poll after data | Yes | Yes | Yes | Never |
+| Init's answer | Always `00` | The status after it | The status after it | The status before it |
+| `04` when the image ends | No | No | No | From the first poll |
+| Time to print a band | 2 s; margins and copies take none | None: done at once | One poll | 1.09 to 1.14 s, margins and copies too |
+| Image forgotten in silence | No | No | Only in the middle of a packet, after 100 ms | 123 to 133 ms |
+| Largest image | 160 × 200 | Grows | 160 × 200 | 160 × 144 |
+| Data other than 640 bytes | Ignored | Read as 640 | Accepted up to 640 | Up to `$3FF` |
+| Break | Ignored | Not answered | `10` | Stops the print |
+| Print without the empty packet | Prints | Prints | Refused | Refused |
+
+SameBoy's comment asks for this: "Incorrect usage is not correctly
+emulated, as it's not well documented, nor do I have my own GB Printer".
+Its two largest groups of wrong answers are 776 polls that say "printing"
+after the real job ended, since it takes nearly twice as long, and 679
+answers with an `08` the printer does not show.
+
+GBE+ accepts `10 33` for `88 33`, because "Pokemon Pinball sometimes sends"
+it, and asks for a check on hardware. The capture of that game has 315
+packets and all start with `88 33`. It does not settle the matter: the
+capture holds two prints (O3).
+
+## Pitfalls
+
+- **Games pass without most of this.** SameBoy's printer serves the known
+  games, so a game that prints proves little. The captures are the test.
+- **`04` does not mean the memory is full**, whatever its name says.
+- **Sixteen zeros are not a reset.** Pan Docs says they clear the receive
+  buffer. A `00` where `88` belongs is a loss of sync (M2), which has that
+  effect only by accident.
+- **The clock restarts.** `gb_clock_count()` goes back to 0 at a reset, and
+  a real printer stays on when the console is switched off.
+- **Rewind.** Paper that came out does not go back in. The host decides
+  what to do with it (D6, D8).
+- **A long picture is many jobs.** Banners are pages with margins of 0, so
+  the paper must be one strip and not a file for each Print.
+
+## Decisions proposed
+
+### D1. Scope
+
+The printer as its protocol and its paper show it: M1 to M6, on every model
+with a link port. **Not** the firmware on an emulated TMP87C840: it needs a
+second CPU and a ROM that is Nintendo's, for a peripheral whose rules fit
+in a few hundred lines.
+
+The Game Boy Camera prints more than any other game, but its cartridge is
+phase 19. Its captures are replayed here; the game itself waits.
+
+### D2. A library of its own
+
+`src/printer/` with `include/gb/gb_printer.h`, in portable C17, with no
+allocation and no global state, as `src/dmg07/`. The core does not change.
+
+The host connects the core's two callbacks to it. A strict row of **500
+lines** for the library and one of **200** for its state in a file of its
+own. The estimate comes from the model, 150 dense lines without the
+picture, and from the adapter, which needed 492 and 160 (Q3).
+
+### D3. Lazy time
+
+The printer keeps its own clock, fed with the difference of
+`gb_clock_count()` at every bit and whenever the host asks. It then works
+out what fell due in between: a timeout, a tick, a band. Nothing is called
+for each instruction, so a console without a printer pays nothing, and one
+with it almost nothing.
+
+A reset of the console does not reset the printer: the host tells it that
+the count starts again.
+
+The idle reset counts 13 ticks of 10.24 ms on that clock (M2), so its
+length moves between 123 and 133 ms as the firmware's does. No figure in
+the middle is chosen.
+
+### D4. Whose word counts
+
+Real recordings first, then the listing, then the manual, then Pan Docs.
+SameBoy stays the default everywhere else, and here its differences are
+listed and not followed (Q1).
+
+### D5. What is left out
+
+Each is a mechanism that is understood, so leaving it out is a choice, and
+it is written in the header:
+
+| Left out | Why |
+|---|---|
+| The glitch while it prints (M7) | It depends on microseconds of the head's heating. Its author says an emulator need not have it, and a game only sees a poll fail |
+| The damage of a packet sent too soon after a compressed one | It needs the speed of the firmware's main loop. Both the time and the loss would be invented |
+| `20`, `40`, `80` | Nothing breaks. They could be a switch of the host's later |
+| The 1.75 s after switching on | The printer is taken as switched on before the console |
+| The heat of the head in the picture | The exposure is given to the host, which may darken the paper with it |
+
+### D6. The paper comes out band by band
+
+SameBoy hands the host a whole page when Print is accepted. Here the
+library hands over the paper as it leaves the printer: 16 rows of 160 dots
+of four shades, already through the palette, or 16 blank rows for a feed,
+once each turn.
+
+A Break in the middle, copies, margins and banners of many jobs then need
+no rule of their own: they are more or less paper. The host keeps the roll
+and decides where to cut it, how to show it and how to save it (Q4).
+
+### D7. Tests
+
+1. **The captures as the hardware's word.** The 19 sessions and the 5 of
+   the tester, fetched by commit and SHA-256 and never stored, `skipped`
+   when missing, as the adapter's are. The replay sends each byte at its
+   time and compares every answer. The differences allowed are counted by
+   session and by class, so a new one fails. The turn is a value of the
+   library, so each session has its printer's.
+2. **Unit tests** for each rule of M1 to M6, each citing its source and red
+   without it.
+3. **A synthetic ROM** through the real core, that prints known patterns
+   and writes down the answers. The paper is compared dot by dot, on a DMG
+   and on a CGB in double speed.
+4. **`gbprinter`**, whose ROM is published in its repository, with input
+   that types and prints.
+5. **Commercial games**, local, by eye and then by digest.
+6. **SameBoy's printer is not compared**: every known difference is a place
+   where it departs from the hardware.
+
+**Held-out:** the 21 recordings of `GameboyPrinterSniffer`, which this
+project has not opened. They have no times, so only the order of the answers
+can be compared. They hold seven games the other set does not: Disney's
+Tarzan, Hello Kitty Pocket Camera, Nakayoshi Cooking Series 1 and 2, Rescue
+Heroes, Roadsters Trophy and Tsuri Sensei 2, the only one known to use
+Break. What was read is the summary of their run in the firmware's emulator:
+5,219 of 5,222 answers equal, and the other three are the glitch. Three
+games are held-out too (Q5).
+
+### D8. State and rewind
+
+A block of its own, about 5.9 KB, nearly all of it the image. No console's
+format or digest changes. The roll of paper is the host's and is not in it:
+rewinding makes the printer print again, not the paper disappear.
+
+Where the block goes in the envelope is settled in step 4, whose row needs
+lines that are not there today.
+
+### D9. Order of the work
+
+1. The library, its unit tests and the captures' replay.
+2. The picture: decoder, palette, bands and feeds, against the synthetic
+   ROM.
+3. `gbprinter` and the headless mode, which writes the paper to a file.
+4. The state.
+5. The commercial games.
+6. The player, after an addendum with its own questions.
+7. The closing.
+
+Each step is a thread of its own.
+
+## The gate, as proposed
+
+- [ ] The 19 sessions replayed: every answer equal but the ones of the
+      glitch, of an edge in time and of the five single bytes, counted by
+      session, and no more than the 344 packets of this dossier.
+- [ ] The tester's five runs replayed, with every difference classified.
+- [ ] A unit test for each rule of M1 to M6 that turns red without it.
+- [ ] The synthetic ROM prints its patterns dot by dot on a DMG and on a
+      CGB in double speed, with compression, copies, margins and a Break.
+- [ ] `gbprinter` prints its text and its test pattern.
+- [ ] Pokémon Yellow, Pokémon Trading Card Game, Super Mario Bros. Deluxe
+      and Link's Awakening DX print (local, `skipped` in CI, checked on the
+      maintainer's machine).
+- [ ] The state's round trip, cut in a byte and in a job, with the same
+      SHA-256 on every CI target. No earlier digest changes.
+- [ ] Every test registered before this phase keeps its verdict.
+- [ ] The player's checklist passes on the maintainer's machine.
+- [ ] The dossier review is done, with O1 to O4 resolved or deferred.
+- [ ] **Held-out** tests run at the end: the recordings of
+      `GameboyPrinterSniffer`, and Donkey Kong Country, Perfect Dark and
+      Pokémon Pinball print.
+- [ ] Every row of `tools/checks/line_budgets.toml` within its figure.
+
+## Open in the hardware
+
+- **O1.** Whether an answer read too slowly cancels its command (M2). Only
+  the listing says so.
+- **O2.** The CGB's fast clocks, 262,144 and 524,288 Hz. A byte would take
+  30 or 15 µs, and the firmware needs about 70 for the longest path. No
+  capture has one and no game is known to use it. The model would answer as
+  at any speed.
+- **O3.** Whether Pokémon Pinball ever sends `10 33`, and what the printer
+  answers. By the listing, `FF` and a new try.
+- **O4.** The time from switching on to the first answer (D5).
+
+A real printer and a flash cartridge would settle the four.
+
+## Questions for the maintainer
+
+Each goes to the maintainer on its own, with the recommendation first.
+
+- **Q1. The oracle.** Follow the real printers' recordings and the
+  firmware where SameBoy differs (D4)? Recommended: yes. It is a scoped
+  exception to "align with SameBoy", as the adapter's was, and
+  `AGENTS.md`'s table would say so.
+- **Q2. Speed of the paper.** The real 1.129 s a band, 14.7 s for a page,
+  or faster? Recommended: the real one, always, in the library's default
+  and in the tests; and a "fast printing" setting discussed in the player's
+  addendum, since the turn is one value.
+- **Q3. Place and budget.** `src/printer/` with strict rows of 500 and 200
+  (D2)? Recommended: yes.
+- **Q4. The paper** as a strip that comes out band by band (D6), or a page
+  at each Print as SameBoy gives it? Recommended: the strip.
+- **Q5. Games and held-out** as the gate has them? Recommended: yes. The
+  four of the gate are the ones that differ most: compressed data (Trading
+  Card Game), double speed (the two on a CGB), banners of many pages
+  (Deluxe) and a DMG game (Yellow).
+- **Q6. What is left out** as D5 has it? Recommended: yes.
+
+### The games, by SHA-256
+
+All are in the maintainer's folder. The names are the files'.
+
+| Game | Role | SHA-256 |
+|---|---|---|
+| Pokémon Edición Amarilla (Spain) | Gate | `55d56d6f73225886bfdc0db1ddb754d2f4dfc6ef5ae74ddfa079c23b6ec80039` |
+| Pokémon Trading Card Game (Europe) (En,Es,It) (Rev 1) | Gate | `f9bbd9ab87ea5711b7d463ed6f01a2a984fa387a9fbdc332b5da883ca7167ea8` |
+| Super Mario Bros. Deluxe (Europe) (Rev 2) | Gate | `c06af1a1c2a804e4169fd9bfd6eee7073545d88c97febc96c345dd10efd77547` |
+| Link's Awakening DX (USA, Europe) (Rev 2) | Gate | `5dee5816ed9b46cfc4a2d94f275e555dd3c5080eca00ded975a41a881a6d4c06` |
+| Donkey Kong Country (USA, Europe) | Held-out | `e22324dfd7884a593d265bc3776af6d06c9cf049a060ac7d05613c5303672fca` |
+| Perfect Dark (USA, Europe) (Rumble Version) | Held-out | `f07ac278ae1dab9ce5478192701949f07de866101cd1c73bb0cf6eaa9e648ca3` |
+| Pokémon Pinball (Europe) (Rumble Version) | Held-out | `6c98bfb838beb284be3665b3bc60db33fdce8fbd60544f6ee203ef0ba06d571e` |
+
+## Decision log
+
+- **2026-12-28.** Draft written. Nothing decided yet.
