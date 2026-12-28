@@ -17,6 +17,12 @@
 # and -mode3 timing ones, by the frames they run. Sorted by weight.
 # So are phase 17's test_dmg07_session, dmg07-snakes-* and dmg07-state-*:
 # twice the estimates of the other list.
+# Phase 18's gbprinter-*, test_printer_core and _state and
+# test_frontend_printer come from the full tier of run 52331849094, in
+# this list's seconds: divided by the median ratio of the listed tests of
+# their shard. gbprinter-state@sgb2 is an estimate, its copy on the DMG-B
+# by their dev seconds: that shard was cut while it ran, on a runner 2.6
+# times slower than this list's.
 headless-blargg-cgb-sound@cgb-e 1204
 headless-blargg-dmg-sound 1158
 headless-blargg-cgb-sound@agb-a 977
@@ -40,6 +46,7 @@ test_dmg07_session 460
 headless-sgb-ext-test-post-boot@sgb 458
 test_sgb_state 455
 headless-sgb-ext-test@sgb 454
+gbprinter-state@sgb2 450
 blargg-cpu-instrs 409
 test_ppu 391
 blargg-cgb-sound 372
@@ -60,11 +67,13 @@ state-dmg-acid2@sgb-headless 338
 headless-cgb-acid2@agb-a 335
 headless-dmg-acid2@cgb-c 334
 gbc-hw-lcd-mode3-mode3-stat-timing-spr-en-gbc-mode-8x16-gba-sp 325
+test_frontend_printer 323
 state-tellinglys-headless 322
 rtc3test-sub-second-writes 317
 state-dmg-acid2@sgb-pal-headless 316
 state-tellinglys 313
 state-dmg-acid2@sgb-pal 311
+test_printer_core 310
 state-dmg-acid2@sgb 307
 state-sgb-ext-test@sgb 293
 state-blargg-halt-bug@sgb-pal 292
@@ -79,13 +88,20 @@ gbc-hw-lcd-mode2-mode2-stat-timing-spr-dis-gbc-mode-8x16-gba-sp 255
 gbc-hw-lcd-mode2-mode2-oam-timing-spr-en-gbc-mode-gba-sp 255
 gbc-hw-lcd-mode2-mode2-stat-timing-spr-en-gbc-mode-gba-sp 255
 gbc-hw-lcd-mode2-mode2-stat-timing-spr-en-gbc-mode-8x16-gba-sp 255
+gbprinter-endings 254
+gbprinter-pattern@agb-a 252
+gbprinter-pattern@dmg-b 248
 state-dmg-acid2@sgb2-headless 245
+gbprinter-state@dmg-b 245
 headless-dmg-acid2@dmg-c 242
 link-session-halt@dmg-b+sgb2 242
+gbprinter-pattern@cgb-e 242
 headless-dmg-acid2@dmg-0 240
 state-mbc3-tester 239
+gbprinter-state@cgb-e 232
 state-blargg-halt-bug@sgb2 231
 dmg07-state-four 230
+gbprinter-text@dmg-b 218
 headless-dmg-acid2@mgb 208
 state-sgb-ext-test@sgb-headless 199
 blargg-oam-bug@dmg-c 197
@@ -100,6 +116,7 @@ blargg-cgb-sound-03-trigger 165
 link-session-basic@dmg-b+sgb2 165
 rtc3test-basic-tests@cgb-e 154
 state-dmg-acid2@dmg-c 152
+test_printer_state 149
 state-dmg-acid2@dmg-0 147
 state-blargg-halt-bug@dmg-0 145
 little-things-gb-tellinglys 142
@@ -114,7 +131,9 @@ gbc-hw-lcd-mode2-mode2-oam-timing-spr-en-dmg-mode-gba-sp 140
 gbc-hw-lcd-mode2-mode2-stat-timing-spr-en-dmg-mode-gba-sp 140
 gbc-hw-lcd-mode2-mode2-stat-timing-spr-en-dmg-mode-8x16-gba-sp 140
 state-blargg-halt-bug@mgb 139
+gbprinter-text@cgb-e 139
 state-blargg-halt-bug@dmg-c 135
+gbprinter-pattern@sgb2 135
 state-dmg-acid2@mgb 129
 blargg-cpu-instrs-11-op-a-hl 128
 headless-borrowed-border@cgb-e 127
