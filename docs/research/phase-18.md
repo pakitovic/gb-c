@@ -555,7 +555,7 @@ and the log answer by answer, with what M3, M4 and M6 say:
 |---|---|
 | A page | Nine bands with margins `$13`: a feed, the picture and three feeds |
 | Compressed data | Two bands with runs and copies and one without, through palette `$39`, which sends each colour to the next |
-| Copies and margins | Three copies with margins `$21`: the two feeds before are the first copy's alone, and 162 ms pass between two copies besides the turn. Then an image with no Init |
+| Copies and margins | Three copies with margins `$21`: the two feeds before are the first copy's alone, and up to 162 ms pass between two copies besides the turn. Then an image with no Init |
 | A Break | In the second of three bands of a job of two copies: that band is the last. The next data get `$14`, which is `$10` with the image's `$04`; after an Init it prints again |
 
 The picture is rings whose centre is the page's corner, so no two bands of it
@@ -566,7 +566,8 @@ that the test takes less where it runs under QEMU.
 **What it is worth.** Of 30 faults put into the library and the ROM, 28 turn
 the test red. The other two are rules this ROM does not reach, a Break that
 clears `08` and the 5.12 ms after which a packet is dropped; `test_printer.c`
-has both.
+has both. The test also checks that the compressed bands are smaller than
+plain ones, since the paper would be right without a single run.
 
 ## Open in the hardware
 

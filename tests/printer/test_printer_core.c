@@ -13,6 +13,7 @@
 #include "printer_rom.h"
 #include "rom.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -244,6 +245,7 @@ static void on_both(gbt_ctx *t, unsigned turn, make_steps make, check_run check)
     unsigned fast;
 
     for (fast = 0; fast < 2u; fast++) {
+        unsigned long failures = t->failures;
         printer_rom p;
 
         printer_rom_begin(&p, b.rom, fast != 0u);
@@ -252,6 +254,9 @@ static void on_both(gbt_ctx *t, unsigned turn, make_steps make, check_run check)
         GBT_CHECK(t, run(&b, fast ? GB_MODEL_CGB_E : GB_MODEL_DMG_B, turn));
         GBT_CHECK(t, b.bit_clocks == (fast ? 256u : 512u));
         check(t, &b);
+        if (t->failures != failures)
+            fprintf(stderr, "the checks above failed on the %s\n",
+                    fast ? "CGB-E in double speed" : "DMG-B");
         free(b.memory);
     }
 }
@@ -291,6 +296,15 @@ static void test_a_page(gbt_ctx *t)
     on_both(t, SHORT_MS, page_steps, page_check);
 }
 
+/* Band i of the page, compressed; gives its size. */
+static size_t pack_band(uint8_t *packed, size_t size, unsigned i)
+{
+    uint8_t band[GB_PRINTER_BAND_BYTES];
+
+    make_bands(band, i, 1u);
+    return printer_rom_compress(packed, size, band, sizeof band);
+}
+
 /* Two bands compressed, each in a packet of its own, and one that is not.
  * The palette sends each colour to the next. After a compressed packet the
  * ROM waits 100 to 117 ms, seven VBlanks: 27 were too few for a real
@@ -301,12 +315,10 @@ static void compressed_steps(printer_rom *p)
 
     send_command(p, INIT);
     for (i = 0; i < 2u; i++) {
-        uint8_t band[GB_PRINTER_BAND_BYTES], packed[1024];
+        uint8_t packed[1024];
 
-        make_bands(band, i, 1u);
-        printer_rom_send(
-            p, DATA, 1u, packed,
-            printer_rom_compress(packed, sizeof packed, band, sizeof band));
+        printer_rom_send(p, DATA, 1u, packed,
+                         pack_band(packed, sizeof packed, i));
         printer_rom_wait(p, 7u);
     }
     send_bands(p, 2u, 1u);
@@ -328,6 +340,11 @@ static void compressed_check(gbt_ctx *t, const bench *b)
 
 static void test_compressed_data(gbt_ctx *t)
 {
+    uint8_t packed[1024];
+
+    /* With no runs the paper would be right too, and the packets longer. */
+    GBT_CHECK(t, pack_band(packed, sizeof packed, 0u) < GB_PRINTER_BAND_BYTES);
+    GBT_CHECK(t, pack_band(packed, sizeof packed, 1u) < GB_PRINTER_BAND_BYTES);
     on_both(t, SHORT_MS, compressed_steps, compressed_check);
 }
 
