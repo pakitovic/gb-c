@@ -1,0 +1,34 @@
+# Pokemon Trading Card Game: the card Surfing Pikachu (../game.c has the
+# format; docs/research/phase-18.md, "Step 5 as built").
+
+# The mark of a formatted RAM, and the darkest of the game's five contrasts,
+# as the recorded console had it.
+ram 0000 04 21 05 04
+# A saved game made by hand, only in its second copy, from which the game
+# makes the first: a deck of two cards, both number $65, and the mark, the
+# length, $00B3, and the sum of the general data.
+ram 432B 65 65
+ram 5800 08 00 B3 00 0D 00
+ram 5810 01 02 04
+ram 5888 06
+
+# The title and CONTINUE FROM DIARY.
+ 200   200    1  start   4
+ 560   560    1  down    4
+ 640   640    1  a       4
+ 900   900    1  a       4
+# The PC, in front of the player, and its PRINT.
+1300  1300    1  up     10
+1360  1360    1  a       4
+1600  1600    1  a       4
+1660  1740   40  down    4
+1820  1820    1  a       4
+2100  2100    1  a       4
+2300  2300    1  a       4
+# Three tabs on, the lightning cards; the card; and YES.
+2400  2520   60  right   4
+2800  2800    1  a       4
+3100  3100    1  left    4
+3200  3200    1  a       4
+3500  3500    1  left    4
+3600  3600    1  a       4

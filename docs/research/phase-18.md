@@ -676,6 +676,60 @@ one end the same.
 - `sdl/slots.c` writes the SGB library's block by itself.
   `gbf_loop_save_host_state()` writes it with the printer's.
 
+## Step 5 as built
+
+The four games of the gate print, and three of them print what a real console
+sent to a real printer.
+
+**The bench** (`tests/printer/game.c`, `printer-game`) runs a game with a
+printer at its port from a plan (`tests/printer/games/`): what the player
+presses, as the Four Player Adapter's games have it, and the battery RAM the
+game starts from. There is no boot ROM, and the printer turns at its real
+speed. The result is the number of bands and feeds and a digest of the paper,
+with the exposure of each band (`tests/printer/paper.h`). `--show` writes the
+screens and the strip for a person to look at.
+
+**The battery RAM** is made by hand, a few lines in hexadecimal, and the rest
+is zero. No game prints much from a new game, and a save of a person's is not
+for the repository. Yellow's, the card game's and Link's were written with the
+names their disassemblies give the RAM (`pret/pokeyellow`, `pret/poketcg`,
+`zladx/LADX-Disassembly`). Mario's was cut down from a save until no byte could
+go, so what each of its bytes means was not looked for.
+
+| Game | Model | What it prints | Paper | Compared with |
+|---|---|---|---|---|
+| Pokémon Yellow | DMG-B | The list of a box of the PC, in four prints that join | 36 bands, 4 feeds | A person's eye |
+| Pokémon Trading Card Game | CGB-E | The card Surfing Pikachu, in three prints, all its data compressed | 13 bands, 4 feeds | The recording `pokemon-tcg` |
+| Super Mario Bros. Deluxe | CGB-E, double speed | The banner GAME BOY, in four prints | 29 bands, 4 feeds | The recording `super-mario-bros-deluxe` |
+| Link's Awakening DX | CGB-E, double speed | The photograph of the cliff | 9 bands, 4 feeds | The recording `links-awakening-dx` |
+
+**What is evidence.** The recordings of step 1 hold those three prints, made by
+the same games on a real console. `printer-replay` now takes `paper=`, the place
+of a print among the sheets of its recording, and the digest of that print. It
+is the digest the game's own test wants, so CI checks it on the recording's
+side and the maintainer's machine on the game's. The two papers are equal in
+every dot, margin and exposure. It is not evidence of the times, nor of the
+paper itself, which both sides take from the same library: what it shows is
+that gb-c's console makes the pictures a real one made and sends them whole.
+
+- *Pokémon Yellow has no recording.* A person looked at its list, whose names
+  are the plan's, and the digest guards it.
+- *The card is chosen for the ROM.* The recorded console seems to have had
+  another version of the card game (inferred). Pikachu LV12, the first card of the recording, prints a
+  mark (※) beside an attack in the maintainer's version (Europe, Rev 1) and
+  none in the recording. The other bytes of its data are equal, and Surfing
+  Pikachu, which has no such mark, is equal in all.
+- *The exposure is the player's choice* in the card game, so the plan sets the
+  darkest of its five, which the recorded console had.
+
+None of the four needs a hack: the papers are the same without `GB_HACKS`.
+
+| Test | What it shows |
+|---|---|
+| `printer-game-<game>` | The four above; `skipped` without the ROM, so in CI |
+| `printer-game-bench` | The bench, on a synthetic ROM that prints once it finds its battery RAM and A is pressed: the paper, whose digest was also worked out apart from the library; no paper; a job cut by the end; a bad plan; and what `--show` writes |
+| `printer-replay-<recording>` | The three prints are in their recordings |
+
 ## Open in the hardware
 
 - **O1.** Whether an answer read too slowly cancels its command (M2). Only
@@ -750,3 +804,6 @@ All are in the maintainer's folder. The names are the files'.
   500 (maintainer's decision, in step 1).
 - **2026-12-28.** Step 4: the printer's state goes at the end of the block that
   follows the core's, so neither the envelope nor its budget changes.
+- **2026-12-28.** Step 5: a game's print is compared with the recording of a
+  real console wherever one holds it, and each game starts from a battery RAM
+  made by hand.

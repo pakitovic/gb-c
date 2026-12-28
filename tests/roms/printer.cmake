@@ -15,7 +15,8 @@ Raphael-Boichot/Game-Boy-Printer-disassembly/\
 b8fb26cc1e136ff65711e23b43893af1c437b400")
 
 # gb_printer_capture(<name> <path of the .sal, without it> <sha256> <turn>
-#                    <bytes> <packets> [<class>=<n>...]):
+#                    <bytes> <packets> [<class>=<n>...]
+#                    [paper=<first>+<sheets>:<sha256>]):
 # turn is that of the recorded printer's motor, in microseconds, and the
 # rest is as replay.c explains it.
 function(gb_printer_capture name path sha256 turn bytes packets)
@@ -30,6 +31,16 @@ function(gb_printer_capture name path sha256 turn bytes packets)
     SKIP_RETURN_CODE 77
     LABELS "${gb_printer_phase};gate;printer")
 endfunction()
+
+# The digests of three prints of the recordings, which the games below must
+# print too: Marin and Link on the cliff, the card Surfing Pikachu and the
+# banner GAME BOY.
+set(gb_paper_link
+  f2899bce27fffc447d83f38eac7f54ca005048b6d2c5dded5bb65f65af737270)
+set(gb_paper_tcg
+  9831042ce99cfcfe01c7a9403b38d670728ea7221b238420f077672554e8c153)
+set(gb_paper_mario
+  a10164f92116d47d851a62cf9d537f439d9e7726b7a4be530f6ff7fd0b81dbc2)
 
 # The sessions: 344 packets of 14,947 differ, as the dossier's model has
 # them. 1942, Alice, Asteroids, Hello Kitty and McDonald's never ask while
@@ -61,7 +72,7 @@ gb_printer_capture(hello-kitty-magical-museum
   1129000 20184 96)
 gb_printer_capture(links-awakening-dx real_datalogs/Links_awakening_DX
   58fdf6e3ebf58cfd797f75f0e0943cac09f240dc9a3cc6f3866e535e25d131b9
-  1117400 22052 476 late=8 edge=1)
+  1117400 22052 476 late=8 edge=1 paper=13+13:${gb_paper_link})
 gb_printer_capture(love-hina-pocket real_datalogs/Love_hina_pocket
   714b3e488652755692577283260b983d98c4710ad9714857d6d81582c29d890a
   1103200 22322 503)
@@ -80,7 +91,7 @@ gb_printer_capture(pokemon-crystal real_datalogs/Pokelmon_crystal
   1100900 31984 892 edge=1)
 gb_printer_capture(pokemon-tcg real_datalogs/Pokemon_TCG
   2fd6c64506ba0a09ea7608120611c4759be38bf79b547bad6a1b799b6cc82043
-  1105700 33814 1535 edge=1)
+  1105700 33814 1535 edge=1 paper=17+17:${gb_paper_tcg})
 gb_printer_capture(pokemon-picross real_datalogs/Pokemon_picross
   6c64a9a73a715aa169c2da64e48a1647e375ce2a5718530b219966dc5324352b
   1107000 14648 312)
@@ -89,7 +100,7 @@ gb_printer_capture(pokemon-pinball real_datalogs/Pokemon_pinball
   1106800 14678 315 start=1)
 gb_printer_capture(super-mario-bros-deluxe real_datalogs/Super_Mario_Bros_Deluxe
   edb7c3ea24433db9aacef9aed41c9045b3aa465c12c6b9de3362cd9efa2a51ac
-  1099000 92890 1795 late=10 edge=10)
+  1099000 92890 1795 late=10 edge=10 paper=65+33:${gb_paper_mario})
 gb_printer_capture(tales-of-phantasia real_datalogs/Tales_of_Phantasia
   0aefc396273d6723096add19658fe6d0884e107c1765dd65d154c36f9916cf27
   1118200 18329 793 edge=1)
@@ -182,3 +193,58 @@ add_test(NAME gbprinter-endings
 set_tests_properties(gbprinter-endings PROPERTIES
   SKIP_REGULAR_EXPRESSION "skipped: "
   LABELS "${gb_printer_phase};rom;gate;frontend;printer")
+
+# Commercial games that print (tests/printer/game.c; docs/research/
+# phase-18.md, D7.5, "Step 5 as built"): local files, skipped where
+# GB_LOCAL_ROMS does not hold them, so in CI, and checked on the
+# maintainer's machine. What the player presses and the battery RAM a game
+# starts from are in tests/printer/games/, and a bad plan fails with the ROM
+# missing too.
+#
+# The paper of three of them is a real console's: its digest is that of a
+# print in a recording above, whose test finds it there. Pokemon Yellow has
+# no recording: a person looked at its list, and the digest only guards it.
+#
+# gb_printer_game(<name> <file> <sha256> <model> <frames> <bands> <feeds>
+#                 <digest>)
+function(gb_printer_game name file sha256 model frames bands feeds digest)
+  _gb_rom_path(rom "${file}" "${GB_LOCAL_ROMS}")
+  add_test(NAME printer-game-${name}
+    COMMAND printer-game "${rom}" ${sha256} ${model}
+            "${PROJECT_SOURCE_DIR}/tests/printer/games/${name}.txt" ${frames}
+            "${bands} bands, ${feeds} feeds, ${digest}")
+  set_tests_properties(printer-game-${name} PROPERTIES
+    SKIP_RETURN_CODE 77
+    LABELS "${gb_printer_phase};rom;gate;printer;local;model-${model}")
+endfunction()
+
+# The bench itself, on a synthetic ROM, so on every CI target.
+add_test(NAME printer-game-bench
+  COMMAND "${CMAKE_COMMAND}" "-DGAME=$<TARGET_FILE:printer-game>"
+          "-DROM=$<TARGET_FILE:printer-game-rom>"
+          "-DEMULATOR=${gb_gbprinter_emulator}"
+          "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/printer-game"
+          -P "${PROJECT_SOURCE_DIR}/tests/cmake/printer_game.cmake")
+set_tests_properties(printer-game-bench PROPERTIES
+  LABELS "${gb_printer_phase};gate;printer")
+
+gb_printer_game(pokemon-yellow
+  "Pokemon - Edicion Amarilla - Edicion Especial Pikachu (Spain) \
+(CGB+SGB Enhanced).gb"
+  55d56d6f73225886bfdc0db1ddb754d2f4dfc6ef5ae74ddfa079c23b6ec80039
+  dmg-b 10500 36 4
+  e32dd05fa03bad3fa7f76720e2c151a1bc6f68bb687de8c87a49dac9a8cfc67b)
+gb_printer_game(pokemon-tcg
+  "Pokemon Trading Card Game (Europe) (En,Es,It) (Rev 1) (SGB Enhanced) \
+(GB Compatible).gbc"
+  f9bbd9ab87ea5711b7d463ed6f01a2a984fa387a9fbdc332b5da883ca7167ea8
+  cgb-e 6400 13 4 ${gb_paper_tcg})
+gb_printer_game(super-mario-bros-deluxe
+  "Super Mario Bros. Deluxe (Europe) (Rev 2).gbc"
+  c06af1a1c2a804e4169fd9bfd6eee7073545d88c97febc96c345dd10efd77547
+  cgb-e 6500 29 4 ${gb_paper_mario})
+gb_printer_game(links-awakening-dx
+  "Legend of Zelda, The - Link's Awakening DX (USA, Europe) (Rev 2) \
+(SGB Enhanced) (GB Compatible).gbc"
+  5dee5816ed9b46cfc4a2d94f275e555dd3c5080eca00ded975a41a881a6d4c06
+  cgb-e 7000 9 4 ${gb_paper_link})
