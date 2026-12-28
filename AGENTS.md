@@ -21,8 +21,9 @@ A Game Boy emulation core (DMG first; CGB, SGB and the rest later) written in **
 
 | Oracle | Used for | NOT used for |
 |---|---|---|
-| **SameBoy** | Hardware mechanisms, block-based advance model, edge cases (CGB, write conflicts, revisions), `NO_SFC` interface + ICD callbacks | — |
+| **SameBoy** | Hardware mechanisms, block-based advance model, edge cases (CGB, write conflicts, revisions), `NO_SFC` interface + ICD callbacks | The Game Boy Printer, which it models in a basic way (its own row, below) |
 | **docboy** | Seeing what happens T-cycle by T-cycle (fetcher, buses, OAM/VRAM locking); inspiration for structure and naming | Copying its lockstep scheduler |
+| **The Game Boy Printer's firmware and recordings** (Raphael-Boichot, `Game-Boy-Printer-disassembly`) | The Game Boy Printer (phase 18): the recordings of real printers first, then the disassembled firmware, then Nintendo's programming manual, all before SameBoy, Pan Docs, GBE+ and gb-cycle (maintainer's decision, 2026-12-28; `docs/research/phase-18.md`, D4). Read, never copied; the printer's ROM is Nintendo's and is neither fetched nor stored | Anything else |
 | **Pan Docs, GBEDG, Gekkio (GBCTR)** | Prose specification; first source before reading any code | — |
 | **GBE+** | Link-port peripherals (Game Link, Four Player Adapter, Game Boy Printer), the CGB infrared port and the HuC cartridges' infrared, beside SameBoy and gb-cycle, and the cartridge boards SameBoy does not model that it does: the MBC6, TAMA5 and the Pocket Sonar (MBC1S), the last with GBE+ as its only oracle (phase 21; maintainer's decision, 2026-12-15); Shonumi's Dan Docs and articles with it; the main reference for the Four Player Adapter, which SameBoy does not emulate | CPU, bus, PPU, timer, DMA and APU timing |
 | **mGBA**, **Gearboy** | Phase 21's cartridge boards that SameBoy does not model (TAMA5, MBC6, Wisdom Tree and the unlicensed boards), read against each other and beside Pan Docs, GBE+ and docboy where those have the board; for each board, which of them it follows is in `docs/ROADMAP.md`, phase 21 (maintainer's decision, 2026-12-15). Gearboy's database of games is never followed (rule 3) | Anything else: CPU, bus, PPU, timer, DMA, APU, and every board SameBoy models |
@@ -152,5 +153,6 @@ docs/            ROADMAP.md, hardware notes and decisions
 - Gearboy — https://github.com/drhelius/Gearboy
 - Mesen2 — https://github.com/SourMesen/Mesen2
 - Gambatte (gambatte-core) — https://github.com/pokemon-speedrunning/gambatte-core
+- Game Boy Printer disassembly and recordings — https://github.com/Raphael-Boichot/Game-Boy-Printer-disassembly
 - TPP1 specification — https://github.com/TwitchPlaysPokemon/tpp1
 - SingleStepTests SM83 — https://github.com/SingleStepTests/sm83

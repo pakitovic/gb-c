@@ -5,9 +5,10 @@ It is written before any phase 18 code and reviewed by the maintainer
 first. It describes the printer's protocol and timing, how other emulators
 model it, and the steps, gate and questions proposed.
 
-**Status: draft for the maintainer's review.** Q1 to Q5 are decided
-(2026-12-28). D1 to D9 are proposals where a question did not settle them,
-and Q6 is not decided.
+**Status: Q1 to Q6 were put to the maintainer one at a time on 2026-12-28
+and are decided** ("Questions for the maintainer", "Decision log"). D1 to
+D9 are proposals where a question did not settle them, and are confirmed
+when the step that needs them starts.
 
 Metaphor: the printer is a print shop with a clerk at a small window. He
 answers "yes?" after every slip of paper you pass him, but he fills in his
@@ -426,7 +427,7 @@ lines that are not there today.
 
 Each step is a thread of its own.
 
-## The gate, as proposed
+## The gate
 
 - [ ] The 19 sessions replayed: every answer equal but the ones of the
       glitch, of an edge in time and of the five single bytes, counted by
@@ -465,7 +466,7 @@ A real printer and a flash cartridge would settle the four.
 
 ## Questions for the maintainer
 
-Each goes to the maintainer on its own, with the recommendation first.
+Each went to the maintainer on its own, with a recommendation.
 
 - **Q1. The oracle.** Follow the real printers' recordings and the
   firmware where SameBoy differs (D4)? **Decided: yes.** It is a scoped
@@ -484,7 +485,7 @@ Each goes to the maintainer on its own, with the recommendation first.
   Card Game), double speed (the two on a CGB), banners of many pages
   (Deluxe) and a DMG game (Yellow). Pokémon Pinball's recorded session
   is replayed from step 1; the game itself is what stays held-out.
-- **Q6. What is left out** as D5 has it? Recommended: yes.
+- **Q6. What is left out** as D5 has it? **Decided: yes.**
 
 ### The games, by SHA-256
 
@@ -513,3 +514,5 @@ All are in the maintainer's folder. The names are the files'.
   (maintainer's decision).
 - **2026-12-28.** Q5: four games in the gate and three held-out, with the 21
   recordings nobody here has opened (maintainer's decision).
+- **2026-12-28.** Q6: the five behaviours of D5 are left out (maintainer's
+  decision).
