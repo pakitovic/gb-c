@@ -111,3 +111,55 @@ gb_printer_capture(tester-4 hardware_tests/captures/Printer_tester_4
 gb_printer_capture(tester-5 hardware_tests/captures/Printer_tester_5
   1f9e4731d87ae4aacc3f8a35208133bafcd7e27e2cda11d7fb7ef51baa643e3a
   1116000 6728 224 start=111 late=7)
+
+# gbprinter, a homebrew ROM that prints what is typed on its keyboard, or a
+# test pattern, and is known to work with a real printer (its README): what
+# it prints through the headless mode's --printer, dot by dot
+# (docs/research/phase-18.md, D7.4, "Step 3 as built"; tests/cmake/
+# printed_paper.cmake). The repository is under the MIT licence and holds
+# the ROM built. No boot ROM: the test needs none.
+gb_rom_source(gbprinter FILE print.gb
+  URL "https://raw.githubusercontent.com/mmuszkow/gbprinter/\
+8309ce701628d679bdaf53734171c8cb942a53c7/print.gb"
+  SHA256 e847cb137602b82522b979e64bb25ae88444d7f0068aea8cf080a37fac6a01b6)
+gb_rom_source_status(gbprinter gb_gbprinter_dir gb_gbprinter_status)
+string(REPLACE ";" "|" gb_gbprinter_emulator "${CMAKE_CROSSCOMPILING_EMULATOR}")
+
+# gb_gbprinter(<name> <model> <budget in frames> <text; ~ ends a line>)
+function(gb_gbprinter name model frames text)
+  add_test(NAME ${name}@${model}
+    COMMAND "${CMAKE_COMMAND}"
+            "-DGBPRINTER=$<TARGET_FILE:gbprinter>"
+            "-DHEADLESS=$<TARGET_FILE:gb-headless>"
+            "-DEMULATOR=${gb_gbprinter_emulator}"
+            "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/gbprinter/${name}@${model}"
+            "-DROM=${gb_gbprinter_dir}/print.gb"
+            -DMODEL=${model} -DFRAMES=${frames} "-DTEXT=${text}"
+            -P "${PROJECT_SOURCE_DIR}/tests/cmake/printed_paper.cmake")
+  set_tests_properties(${name}@${model} PROPERTIES
+    SKIP_REGULAR_EXPRESSION "skipped: "
+    LABELS "${gb_printer_phase};rom;gate;frontend;printer;model-${model}")
+endfunction()
+
+# The pattern, on a model of each family with a link port, and a page of
+# five lines: three bands, both keyboards, and a line that fills the page's
+# width.
+foreach(model IN ITEMS dmg-b sgb2 cgb-e agb-a)
+  gb_gbprinter(gbprinter-pattern ${model} 1200 "PAT")
+endforeach()
+foreach(model IN ITEMS dmg-b cgb-e)
+  gb_gbprinter(gbprinter-text ${model} 1300
+    "100% [gb-c]~~====================~~ok?")
+endforeach()
+
+add_test(NAME gbprinter-endings
+  COMMAND "${CMAKE_COMMAND}"
+          "-DGBPRINTER=$<TARGET_FILE:gbprinter>"
+          "-DHEADLESS=$<TARGET_FILE:gb-headless>"
+          "-DEMULATOR=${gb_gbprinter_emulator}"
+          "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/gbprinter/endings"
+          "-DROM=${gb_gbprinter_dir}/print.gb"
+          -P "${PROJECT_SOURCE_DIR}/tests/cmake/printer_endings.cmake")
+set_tests_properties(gbprinter-endings PROPERTIES
+  SKIP_REGULAR_EXPRESSION "skipped: "
+  LABELS "${gb_printer_phase};rom;gate;frontend;printer")

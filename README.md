@@ -207,7 +207,8 @@ in-window menu; `docs/research/phase-9.md` describes them.
 by an input script, and prints frame and audio hashes; the CI uses it to
 test the player's loop, its rewind, save states and linked pairs on every
 target. With `--adapter` it runs up to four consoles on one Four Player
-Adapter.
+Adapter, and with `--printer` it writes what a game prints on a Game Boy
+Printer to a picture file.
 
 ### Test assets
 
@@ -226,6 +227,8 @@ trees):
   game, as source with four captures of a real adapter, and
   [GBDK-2020](https://github.com/gbdk-2020/gbdk-2020) 4.5.0 to build it
   (Linux on x86-64 and macOS on arm64 only).
+- [gbprinter](https://github.com/mmuszkow/gbprinter), a ROM that prints, and
+  [recordings of real printers](https://github.com/Raphael-Boichot/Game-Boy-Printer-disassembly).
 - The official boot ROMs of every model (DMG, DMG-0, MGB, SGB, SGB2, the
   CGB's and the AGB's), from the gbdev mirror, never stored in the repository.
 - [SameBoy](https://github.com/LIJI32/SameBoy) at a pinned commit, for

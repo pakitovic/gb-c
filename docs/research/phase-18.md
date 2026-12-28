@@ -569,6 +569,46 @@ clears `08` and the 5.12 ms after which a packet is dropped; `test_printer.c`
 has both. The test also checks that the compressed bands are smaller than
 plain ones, since the paper would be right without a single run.
 
+## Step 3 as built
+
+`gb-headless --printer FILE` plugs a printer into the console and writes
+the paper to FILE. The ROM `gbprinter` prints through it (D7.4). The library
+did not change.
+
+**The loop.** `src/frontends/sdl3/loop/printer.c` joins a loop's two serial
+callbacks to the library and lets the printer's time pass once a frame, so
+the paper comes out while the port is silent. The player will use the same
+file in step 6. A loop with a printer does not rewind, and the headless mode
+refuses `--printer` with a rewind, a state or a second console: no snapshot
+holds the printer until step 4. An SGB on the NTSC or PAL clock has no port
+and is refused too.
+
+**The file** is the whole run's paper as one strip (D6): a binary PGM of 160
+dots a row, with the greys 255, 170, 85 and 0 from white to black. The feeds
+are in it as white rows. The exposure is not: D5 leaves the heat of the head
+out of the picture. PGM needs no library and any image program reads it; the
+player saves PNG as it does today. When the budget ends in the middle of a
+job the run says "still printing", so half a page is not taken for a whole
+one. A run with no paper writes no file.
+
+**`gbprinter`** (`8309ce7`, MIT) is fetched by its commit and SHA-256. The
+test types on the ROM's own keyboard and presses Start:
+
+| Test | What it prints | Models |
+|---|---|---|
+| `gbprinter-pattern` | `PAT`: the ROM's test pattern, seven bands | DMG-B, SGB2, CGB-E, AGB-A |
+| `gbprinter-text` | A page of text in three bands, from both keyboards, with a line as wide as the page | DMG-B, CGB-E |
+| `gbprinter-endings` | A budget that ends in the job, no paper, and an SGB | DMG-B, SGB |
+
+Each strip is a feed, the bands and three feeds, the ROM's margins of `$13`,
+and every dot is compared. `tests/printer/gbprinter.c` draws what is
+expected without the library: the page from the letters in the ROM file, and
+the pattern from its description in the ROM's source. The pattern is also
+the one of the picture its author publishes, by eye.
+
+The ROM runs in single speed and never compresses, copies or breaks: that is
+the synthetic ROM's part (step 2).
+
 ## Open in the hardware
 
 - **O1.** Whether an answer read too slowly cancels its command (M2). Only
