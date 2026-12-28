@@ -68,6 +68,7 @@
 #include "gb/gb.h"
 #include "gb/gb_audio.h"
 #include "gb/gb_link.h"
+#include "gb/gb_printer.h"
 #include "gb/gb_sgb.h"
 
 #include <stddef.h>
@@ -196,6 +197,7 @@ typedef struct gbf_loop {
     /* The cable and which end of it this console is, in a gbf_pair. */
     gb_link_t *link;
     unsigned console;
+    gb_printer_t *printer; /* on the port (printer.h) */
 } gbf_loop;
 
 /* Bytes of a snapshot for a host with extra_size bytes of its own. */
