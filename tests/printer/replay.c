@@ -228,6 +228,7 @@ static int near_edge(const replay *r)
     static gb_printer_t later;
 
     later = r->printer;
+    later.paper = NULL; /* its sheets are not this printer's */
     gb_printer_advance(&later, r->clock + EDGE);
     return r->clock - r->job_moved < EDGE || r->clock - r->silent < EDGE
            || gb_printer_busy(&later) != r->busy;
@@ -363,6 +364,21 @@ static unsigned long expected(int argc, char **argv, const char *name)
     return 0u;
 }
 
+/* Whether an argument after the four numbers is one this program has: one
+ * that is misspelt would leave its check out. */
+static int known(const char *argument)
+{
+    const char *value = strchr(argument, '=');
+    size_t length = value != NULL ? (size_t)(value - argument) : 0u;
+    unsigned class;
+
+    for (class = 0; class < CLASSES; class++)
+        if (length != 0u && strlen(class_names[class]) == length
+            && strncmp(argument, class_names[class], length) == 0)
+            return 1;
+    return strncmp(argument, "paper=", 6) == 0 || strcmp(argument, "-v") == 0;
+}
+
 /* The digest given for a print, whose place goes to r, or NULL. */
 static const char *expected_paper(int argc, char **argv, replay *r)
 {
@@ -414,6 +430,10 @@ int main(int argc, char **argv)
                         "<packets> <class>=<n>... "
                         "[paper=<first>+<sheets>:<sha256>] [-v]\n");
         return 2;
+    }
+    for (i = 5; i < (size_t)argc; i++) {
+        if (!known(argv[i]))
+            fail("an argument it does not know");
     }
     r.verbose = strcmp(argv[argc - 1], "-v") == 0;
     channel[0] = read_channel(argv[1], "digital-0.bin");

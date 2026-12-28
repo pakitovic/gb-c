@@ -729,6 +729,7 @@ None of the four needs a hack: the papers are the same without `GB_HACKS`.
 | `printer-game-<game>` | The four above; `skipped` without the ROM, so in CI |
 | `printer-game-bench` | The bench, on a synthetic ROM that prints once it finds its battery RAM and A is pressed: the paper, whose digest was also worked out apart from the library; no paper; a job cut by the end; a bad plan; and what `--show` writes |
 | `printer-replay-<recording>` | The three prints are in their recordings |
+| `printer-replay-refusals` | The replay turns red with another digest, a print that is not there, or an argument it does not know |
 
 ## Open in the hardware
 

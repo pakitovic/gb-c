@@ -57,15 +57,22 @@ foreach(line "ram" "ram 0122" "ram 0122 100" "ram 0122 5G" "ram 1FFFF 00 00"
 endforeach()
 _game("ram 2000 00\n" 2 "no such battery RAM" 400 "${result}")
 
-# What a person looks at: a picture for each frame and the strip, whose
-# feeds are white.
+# Another ROM than the one the test was made with.
+set(right ${sha256})
+string(REPEAT "0" 64 sha256)
+_game("${ram}${press}" 2 "is another ROM" 400 "${result}")
+set(sha256 ${right})
+
+# What a person looks at: a picture for each frame, white before A and black
+# after it, and the strip, whose feeds are white.
 set(sheet "${DIR}/sheet.ppm")
 set(paper "${DIR}/paper.pgm")
-_game("${ram}${press}" 0 "${result}" 400 --show "${sheet}" "${paper}" 50 400)
-file(SIZE "${sheet}" size)
-math(EXPR expected "15 + 2 * 160 * 144 * 3") # "P6 160 288 255\n"
-if(NOT size EQUAL expected)
-  message(SEND_ERROR "the sheet has ${size} bytes, not ${expected}")
+_game("${ram}${press}" 0 "${result}" 400 --show "${sheet}" "${paper}" 10 400)
+file(READ "${sheet}" bytes HEX)
+string(REPEAT "ff" 69120 white) # 160 * 144 * 3
+string(REPEAT "00" 69120 black)
+if(NOT bytes STREQUAL "50362031363020323838203235350a${white}${black}")
+  message(SEND_ERROR "the sheet is not a white picture and a black one")
 endif()
 file(READ "${paper}" bytes HEX)
 string(LENGTH "${bytes}" length)

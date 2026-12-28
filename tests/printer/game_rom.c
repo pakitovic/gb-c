@@ -7,8 +7,8 @@
  *
  * Writes into FILE a ROM with 8 KiB of battery RAM that waits for A, unless
  * the RAM's byte $0123 is not $5A or its last one is not 0, when it stops for
- * good, and then prints two bands with a feed before and one after
- * (printer_rom.h).
+ * good, and then turns its white screen black and prints two bands with a
+ * feed before and one after (printer_rom.h).
  *
  * Exit status: 0; 2 for an error.
  */
@@ -41,6 +41,8 @@ static const uint8_t gate[] = {
     0xF0, 0x00,       /* wait: LDH A,(JOYP) */
     0x0F,             /* RRCA: A is low when pressed */
     0x38, 0xFB,       /* JR C,wait */
+    0x3E, 0xFF,       /* LD A,$FF */
+    0xE0, 0x47,       /* LDH (BGP),A: the screen turns black */
     0xC3, 0x50, 0x01, /* JP $0150 */
 };
 /* clang-format on */

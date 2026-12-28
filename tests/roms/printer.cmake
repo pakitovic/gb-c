@@ -123,6 +123,18 @@ gb_printer_capture(tester-5 hardware_tests/captures/Printer_tester_5
   1f9e4731d87ae4aacc3f8a35208133bafcd7e27e2cda11d7fb7ef51baa643e3a
   1116000 6728 224 start=111 late=7)
 
+# What the replay refuses.
+gb_rom_source_status(printer-capture-pokemon-picross gb_capture_dir
+  gb_capture_status)
+string(REPLACE ";" "|" gb_replay_emulator "${CMAKE_CROSSCOMPILING_EMULATOR}")
+add_test(NAME printer-replay-refusals
+  COMMAND "${CMAKE_COMMAND}" "-DREPLAY=$<TARGET_FILE:printer-replay>"
+          "-DEMULATOR=${gb_replay_emulator}" "-DDIR=${gb_capture_dir}"
+          -P "${PROJECT_SOURCE_DIR}/tests/cmake/printer_replay.cmake")
+set_tests_properties(printer-replay-refusals PROPERTIES
+  SKIP_REGULAR_EXPRESSION "skipped: "
+  LABELS "${gb_printer_phase};gate;printer")
+
 # gbprinter, a homebrew ROM that prints what is typed on its keyboard, or a
 # test pattern, and is known to work with a real printer (its README): what
 # it prints through the headless mode's --printer, dot by dot
