@@ -5,9 +5,9 @@ It is written before any phase 18 code and reviewed by the maintainer
 first. It describes the printer's protocol and timing, how other emulators
 model it, and the steps, gate and questions proposed.
 
-**Status: draft for the maintainer's review.** Q1 to Q4 are decided
+**Status: draft for the maintainer's review.** Q1 to Q5 are decided
 (2026-12-28). D1 to D9 are proposals where a question did not settle them,
-and Q5 and Q6 are not decided.
+and Q6 is not decided.
 
 Metaphor: the printer is a print shop with a clerk at a small window. He
 answers "yes?" after every slip of paper you pass him, but he fills in his
@@ -479,10 +479,11 @@ Each goes to the maintainer on its own, with the recommendation first.
   (D2)? **Decided: yes.**
 - **Q4. The paper** as a strip that comes out band by band (D6), or a page
   at each Print as SameBoy gives it? **Decided: the strip.**
-- **Q5. Games and held-out** as the gate has them? Recommended: yes. The
+- **Q5. Games and held-out** as the gate has them? **Decided: yes.** The
   four of the gate are the ones that differ most: compressed data (Trading
   Card Game), double speed (the two on a CGB), banners of many pages
-  (Deluxe) and a DMG game (Yellow).
+  (Deluxe) and a DMG game (Yellow). Pokémon Pinball's recorded session
+  is replayed from step 1; the game itself is what stays held-out.
 - **Q6. What is left out** as D5 has it? Recommended: yes.
 
 ### The games, by SHA-256
@@ -510,3 +511,5 @@ All are in the maintainer's folder. The names are the files'.
   strict (maintainer's decision).
 - **2026-12-28.** Q4: the paper is a strip that comes out band by band
   (maintainer's decision).
+- **2026-12-28.** Q5: four games in the gate and three held-out, with the 21
+  recordings nobody here has opened (maintainer's decision).
