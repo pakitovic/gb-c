@@ -642,10 +642,12 @@ endfunction()
 # #370, N1).
 #
 # GB_ROM_ACTIVE_TESTS, in the cache, is the number of ROM tests of the
-# active phase that Clang's sanitizer job of the fast tier selects, outside
-# docboy's and Gambatte's CGB ones, as its more_tests does. It is 0 from the
-# start of a phase until its first ROM test, when that selection is rightly
-# empty.
+# active phase that Clang's sanitizer job of the fast tier runs, outside
+# docboy's and Gambatte's CGB ones: the filter of its more_tests
+# (.github/ci-matrix.json), which gb_rom_source_verifies_sha256 compares.
+# A disabled test, as a held-out one is, does not count, since CTest's
+# --no-tests=error does not count it either. It is 0 from the start of a
+# phase until its first ROM test that runs, when the job rightly runs none.
 function(gb_rom_check_active_phase)
   set(active 0)
   get_property(tests DIRECTORY PROPERTY TESTS)
@@ -657,7 +659,9 @@ function(gb_rom_check_active_phase)
                             "of phase ${GB_ACTIVE_PHASE}: take its labels "
                             "from gb_phase_labels()")
       endif()
-      if("rom" IN_LIST labels AND NOT name MATCHES "docboy|gambatte-cgb")
+      get_property(disabled TEST ${name} PROPERTY DISABLED)
+      if("rom" IN_LIST labels AND NOT disabled
+         AND NOT name MATCHES "docboy|gambatte-cgb")
         math(EXPR active "${active} + 1")
       endif()
     elseif("rom" IN_LIST labels
@@ -668,7 +672,7 @@ function(gb_rom_check_active_phase)
     endif()
   endforeach()
   set(GB_ROM_ACTIVE_TESTS ${active} CACHE INTERNAL
-    "ROM tests of the active phase that Clang's sanitizers select")
+    "ROM tests of the active phase that Clang's sanitizers run")
 endfunction()
 
 function(_gb_rom_check_in_source name path source)

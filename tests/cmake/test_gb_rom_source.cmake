@@ -406,6 +406,9 @@ if(NOT open STREQUAL \"phase1;active-phase\" OR NOT later STREQUAL phase2)
 endif()
 gb_rom_test(listed PHASE 1 SOURCE suite ROM top.gb ${common})
 gb_rom_test(docboy-listed PHASE 1 SOURCE suite ROM top.gb ${common})
+gb_rom_test(gambatte-cgb-listed PHASE 1 SOURCE suite ROM top.gb ${common})
+gb_rom_test(held_out PHASE 1 SOURCE suite ROM top.gb ${common}
+  LABELS held-out)
 by_hand(open_rom \${open} rom)
 by_hand(open_unit \${open})
 by_hand(later_rom \${later} rom)
@@ -415,6 +418,16 @@ gb_rom_check_active_phase()
 " code out)
 expect("${code}" 0 "configure with labels from gb_phase_labels():\n${out}")
 expect_active_count(phase_labels 2)
+# The job's own filter, which the count repeats: a change of either must
+# change the other and the fixtures above.
+file(READ "${GB_SOURCE_DIR}/.github/ci-matrix.json" matrix)
+string(FIND "${matrix}" "\"-L ^rom$ -L ^active-phase$ \
+-E docboy|gambatte-cgb --no-tests=error\"" found)
+if(found EQUAL -1)
+  message(FATAL_ERROR "the filter of the active phase's ROM tests in "
+                      ".github/ci-matrix.json is not the one "
+                      "gb_rom_check_active_phase() counts with")
+endif()
 
 configure(phase_labels_none "${by_hand}
 by_hand(later_rom \${later} rom)
