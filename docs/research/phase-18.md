@@ -454,7 +454,7 @@ Each step is a thread of its own.
 ## Step 1 as built
 
 The library is `src/printer/printer.c` with `include/gb/gb_printer.h`, in
-706 lines of its 750 (Q7). It holds the whole of M1 to M6, the picture
+709 lines of its 750 (Q7). It holds the whole of M1 to M6, the picture
 included, since the unit tests of M5 and M6 look at the paper. Step 2
 keeps the synthetic ROM, through the real core.
 
@@ -510,6 +510,9 @@ one edge and not a measure, so its turn stays.
   A375).
 - **A refused packet goes back to the last whole band** it ended, not always
   to where it began (A3AD).
+- **A run may cross two packets.** One that is open when a compressed
+  packet ends exactly on a band goes on in the next compressed one: only
+  the first packet of an image starts with no run (A304 to A313, A39B).
 - **At power-on the memory holds the count of the self-test** (DD85), so a
   first print of half a band ends with stripes and not white.
 
@@ -524,6 +527,9 @@ checked on a printer:
 | An Init that waits for the end of a job with copies | May print one copy more | The copy in progress is the last |
 | A Print in the pause between two copies | Changes the arguments of the next | Ignored |
 | A Break in the first pulses of a band | That band may come out blank | It comes out printed |
+| A Break in a job with copies left, and a Print within some 123 ms of its stop | The Print waits for the rest of the pause between copies (8644) | Busy rises 25 ms after it, as always |
+| Loose bits between two packets | The port is reset after 123 to 246 ms with no packet (831F to 8349) | They stay, and spoil the next packet |
+| The 10.24 ms tick after an idle reset | The printer sleeps, and the first byte starts the tick again (8125 to 8154) | The tick runs on. Starting it again moved no count of the recordings |
 
 **O1** stays open: the rule is in and has its unit test, and no recording
 shows it.

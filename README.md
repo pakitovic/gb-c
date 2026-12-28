@@ -52,7 +52,7 @@ What the core covers today:
 - **Save states:** the whole emulated state, written field by field with an
   explicit byte order, so a state holds the same bytes on every target.
 
-Beside the core, three portable libraries with no allocation of their own:
+Beside the core, four portable libraries with no allocation of their own:
 
 - **Super Game Boy** (`src/sgb/`): the Super NES side in HLE, as SameBoy's:
   command packets, multiplayer, palettes, attributes, transfers, the border,
