@@ -332,7 +332,7 @@ static void test_three_aa_start_the_transmission(gbt_ctx *t)
  * transmission, in the next packet that holds three: the $AA in the place
  * of its second answer does not drop it (inferred: Faceball 2000 always
  * begins there, and sends $AA until $CC comes). One that was not connected
- * is not by it; any other byte there drops the port, as above. */
+ * is not by it. */
 static void test_a_request_from_the_middle_of_a_packet(gbt_ctx *t)
 {
     static const uint8_t answers[4] = {0x01, 0x88, 0x88, 0x01};
@@ -367,6 +367,53 @@ static void test_a_request_from_the_middle_of_a_packet(gbt_ctx *t)
         (void)swap(&b, 0u, 0u);
         GBT_CHECK(t, next4(&b, 0xFE, 0x11, 0x11, 0x11));
     }
+}
+
+/* That $AA stands for the second answer and no more: any other byte there
+ * drops the port, and so does a first answer that is missing. It counts
+ * for a port whether port 0's console is connected or not, and one in the
+ * third status byte's place is port 0's rate as always (inferred). */
+static void test_what_aa_for_an_answer_stands_for(gbt_ctx *t)
+{
+    static const uint8_t other[] = {0x00, 0x01, 0x89, 0xAB, 0xFF};
+    unsigned i;
+    bench b;
+
+    for (i = 0; i < GBT_COUNT(other); i++) {
+        bench_init(&b, 3u);
+        (void)ping(&b, 3u, 1u, 0u);
+        (void)swap(&b, 0u, 1u);
+        (void)swap4(&b, 0x88, 0x88, 0, 0);
+        (void)swap4(&b, 0x88, other[i], 0, 0);
+        (void)swap(&b, 0u, 0u);
+        GBT_CHECK(t, next4(&b, 0xFE, 0x11, 0x11, 0x11));
+    }
+
+    bench_init(&b, 3u);
+    (void)ping(&b, 3u, 1u, 0u);
+    (void)swap(&b, 0u, 1u);
+    (void)swap4(&b, 0x88, 0x00, 0, 0);
+    (void)swap4(&b, 0x88, 0xAA, 0, 0);
+    (void)swap(&b, 0u, 0u);
+    GBT_CHECK(t, next4(&b, 0xFE, 0x11, 0x11, 0x11));
+
+    /* Port 1's, with nobody on port 0 connected. */
+    bench_init(&b, 3u);
+    (void)ping(&b, 2u, 1u, 0u);
+    (void)swap(&b, 0u, 1u);
+    (void)swap4(&b, 0, 0x88, 0, 0);
+    (void)swap4(&b, 0, 0xAA, 0, 0);
+    (void)swap(&b, 0u, 0u);
+    GBT_CHECK(t, next4(&b, 0xFE, 0x21, 0x21, 0x21));
+
+    /* Port 0's rate, the third reply after 88 AA. */
+    bench_init(&b, 1u);
+    (void)ping(&b, 1u, 1u, 0x01);
+    (void)swap(&b, 0u, 0x01);
+    (void)swap(&b, 0u, 0x88);
+    (void)swap(&b, 0u, 0xAA);
+    (void)swap(&b, 0u, 0xAA);
+    GBT_CHECK(t, is_us(period_of(&b, 4u), 16992u + 9975u));
 }
 
 /* $AA with the third status byte is a rate, unless it is the third in its
@@ -1438,6 +1485,8 @@ int main(void)
          test_three_aa_start_the_transmission},
         {"a request from the middle of a packet",
          test_a_request_from_the_middle_of_a_packet},
+        {"what $AA for an answer stands for",
+         test_what_aa_for_an_answer_stands_for},
         {"$AA is a rate too", test_aa_is_a_rate_too},
         {"who may start", test_who_may_start},
         {"each packet carries the replies of the one before",
