@@ -120,9 +120,33 @@ Closed. Scope, deliverables and gate: `docs/ROADMAP-closed.md`, phase 17.
 
 ## Phase 18 — Game Boy Printer `[~]`
 
-**Scope:** the Game Boy Printer on the link port.
+**Scope:** the Game Boy Printer on the link port: its protocol, its times and the paper it prints, on every model with a link port. The printer's own CPU is not emulated, and five behaviours are left out (`docs/research/phase-18.md`, D1, D5, Q6). The Game Boy Camera prints from phase 19 on, when its cartridge exists.
 
-Deliverables and gate are written with the research dossier, `docs/research/phase-18.md`, which the maintainer reviews before any code. GBE+, Shonumi's Dan Docs and gb-cycle are read beside SameBoy and Pan Docs (`AGENTS.md`, "Oracles and their role").
+Recordings of real printers and the printer's disassembled firmware come before SameBoy, whose printer is basic by its own account (maintainer's decision, 2026-12-28; `docs/research/phase-18.md`, D4, Q1; `AGENTS.md`, "Oracles and their role").
+
+**Depends on phase 14:** the core's two serial callbacks and the far side of the port. The core does not change.
+
+**Deliverables**
+- Research dossier `docs/research/phase-18.md`, reviewed by the maintainer.
+- The library `src/printer/` with `include/gb/gb_printer.h`, in portable C with no allocation, and a strict row of 500 lines, with 200 more for its save state in a row of its own (D2, Q3).
+- The paper as a strip that comes out band by band, at the real printer's speed (D6, Q2, Q4).
+- Bench: the replay of the recordings, a synthetic ROM and `gbprinter` (D7).
+- The printer's state as a block of its own in the envelope, and the headless mode with a printer (D8).
+- The SDL3 player, after an addendum to the dossier that settles how the paper is shown and saved, and the fast printing option.
+
+**Gate**
+- [ ] The 19 recorded sessions replayed: every answer equal but the ones of the printer's glitch, of an edge in time and of five single bytes, counted by session, and no more than the dossier's 344 packets of 14,947.
+- [ ] The tester's five recordings replayed, with every difference classified.
+- [ ] A unit test for each rule of M1 to M6 that turns red without it.
+- [ ] The synthetic ROM prints its patterns dot by dot on a DMG and on a CGB in double speed, with compression, copies, margins and a Break.
+- [ ] `gbprinter` prints its text and its test pattern.
+- [ ] Pokémon Yellow, Pokémon Trading Card Game, Super Mario Bros. Deluxe and Link's Awakening DX print (local, `skipped` in CI, checked on the maintainer's machine).
+- [ ] The state's round trip, cut in a byte and in a job, with the same SHA-256 on every CI target. No earlier digest changes.
+- [ ] Every test registered before this phase keeps its verdict.
+- [ ] The player's checklist passes on the maintainer's machine.
+- [ ] The dossier review is done, with O1 to O4 resolved or deferred.
+- [ ] **Held-out** tests run at the end: the 21 recordings of `GameboyPrinterSniffer`, and Donkey Kong Country, Perfect Dark and Pokémon Pinball print (the games local, `skipped` in CI).
+- [ ] Every row of `tools/checks/line_budgets.toml` within its figure.
 
 ---
 
