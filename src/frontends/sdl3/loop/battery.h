@@ -102,6 +102,14 @@ gb_persist_status gbf_battery_open_player(gbf_battery *b, gb_core_t *gb,
 int gbf_battery_is_second(const char *rom_path, const char *peer_rom_path,
                           const char *saves_dir, int peer_second);
 
+/* The player whose save a console has (gbf_battery_open_player()), with
+ * second set when it opened the file the other linked console ran, which
+ * lasts after the cable is unplugged: 2 then, else 1. On the adapter it is
+ * its port's, 0 the first (docs/research/phase-17.md, B6); 0 for a console
+ * with the second's save on port 0, whose save is another's: it may not go
+ * there. */
+unsigned gbf_battery_player(int adapter, unsigned port, int second);
+
 /* After every frame: compares every period frames (GBF_BATTERY_PERIOD
  * from gbf_battery_open(); tests shorten it to save emulated time) and writes
  * when the RAM changed. Returns 1 written, 0 nothing to do, -1 the write

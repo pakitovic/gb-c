@@ -124,9 +124,7 @@ int gbs_start_rom(gbs_app *app, unsigned index, size_t size, const char *path)
     s = gbf_battery_open_player(
         app->battery, gbf_loop_core(app->loop), path,
         app->options.saves_dir[0] != '\0' ? app->options.saves_dir : NULL,
-        app->four != NULL   ? app->console + 1u
-        : app->second_files ? 2u
-                            : 1u,
+        gbf_battery_player(app->four != NULL, app->console, app->second_files),
         gbs_unix_time());
     if (s != GB_PERSIST_OK)
         gbs_error(app, "Cannot read the\n.sav: kept as is");
@@ -396,8 +394,7 @@ static void handle_event(gbs_app *first, SDL_Event *e)
         /* A click on a console of the adapter's grid makes it the active
          * one (four.c). */
         if (e->button.button == SDL_BUTTON_LEFT && !first->dialog_open
-            && !first->menu.open
-            && SDL_ConvertEventToRenderCoordinates(app->renderer, e))
+            && !first->menu.open && gbs_video_to_picture(app, e))
             gbs_four_click(first, e->button.x, e->button.y);
     } else {
         /* The window that lost the focus lets go of what it held

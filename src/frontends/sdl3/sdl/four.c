@@ -99,6 +99,13 @@ static int adapter_open(gbs_app *first)
         gbs_error(first, "Out of memory");
         return -1;
     }
+    /* Port 1's save is the .sav, and its game is on the .sa2 since a cable:
+     * opened again it takes the .sav (B6). */
+    if (gbf_battery_player(1, 0, first->second_files) == 0u) {
+        SDL_free(four);
+        gbs_error(first, "Game on the .sa2:\nopen the ROM again");
+        return -1;
+    }
     gbs_input_release(first);
     loop[0] = first->loop;
     if (gbf_hub_init(&four->hub, loop) != 0) {

@@ -1688,6 +1688,9 @@ The SDL layer, and the slots' file, which needs none of it.
 - **The window** (`sdl/video.c`). The pictures are copied into one, which is
   the texture and the screenshot. Enlarging a console leaves the window's size
   alone. The scale is held to the display's usable part less the title bar.
+- **Which save** a console has is `gbf_battery_player()`'s to say. One that
+  took the `.sa2` on the cable and stayed when it was unplugged is refused by
+  the adapter until its ROM is opened again, since port 2 has that file.
 - **Hotkeys**: "Next pl", Cmd+N (Ctrl+N elsewhere), and "Enlarge", Cmd+E.
   Both can be bound to a gamepad and have no button by default. The player's
   tag stands in the corner above or below the HUD's.

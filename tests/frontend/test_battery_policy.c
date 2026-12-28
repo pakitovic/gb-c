@@ -584,6 +584,22 @@ static void test_only_one_console_takes_the_second_files(gbt_ctx *t)
     GBT_CHECK(t, !gbf_battery_is_second("a/game.gb", "b/game.gb", "s", 1));
 }
 
+/* The .sa2 a console took on the cable lasts after it, and port 2 of the
+ * adapter has the same one: that console may not go into port 1 with it
+ * (docs/research/phase-17.md, B6; review of PR #366, B1). */
+static void test_a_port_has_its_own_save(gbt_ctx *t)
+{
+    unsigned port;
+
+    GBT_CHECK(t, gbf_battery_player(0, 0, 0) == 1u);
+    GBT_CHECK(t, gbf_battery_player(0, 0, 1) == 2u);
+    GBT_CHECK(t, gbf_battery_player(0, 1, 0) == 1u);
+    GBT_CHECK(t, gbf_battery_player(0, 1, 1) == 2u);
+    for (port = 0; port < 4u; port++)
+        GBT_CHECK(t, gbf_battery_player(1, port, 0) == port + 1u);
+    GBT_CHECK(t, gbf_battery_player(1, 0, 1) == 0u);
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -604,6 +620,7 @@ int main(void)
         {"each player keeps its own file", test_each_player_keeps_its_own_file},
         {"only one console takes the second files",
          test_only_one_console_takes_the_second_files},
+        {"a port has its own save", test_a_port_has_its_own_save},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }
