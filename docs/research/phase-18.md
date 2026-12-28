@@ -534,6 +534,40 @@ checked on a printer:
 **O1** stays open: the rule is in and has its unit test, and no recording
 shows it.
 
+## Step 2 as built
+
+`tests/printer/printer_rom.c` writes the synthetic ROM of D7.3, and
+`test_printer_core.c` runs it on a real core with the library at its port.
+The library did not change: its picture was built in step 1.
+
+**The ROM.** A program of 176 bytes reads a list of steps: send a packet,
+wait some VBlanks, or poll once a frame until some bits of the status have a
+value. The packets lie whole in the ROM and every answer goes to a log in
+work RAM. A switch in the ROM makes it a CGB's that goes to double speed
+before its first packet.
+
+**The bench** calls the library as a host does: from the two serial callbacks
+and once a frame. Each job runs on a DMG-B and on a CGB-E in double speed,
+where a bit lasts 256 clocks and not 512. The paper is compared dot by dot,
+and the log answer by answer, with what M3, M4 and M6 say:
+
+| Job | What it prints |
+|---|---|
+| A page | Nine bands with margins `$13`: a feed, the picture and three feeds |
+| Compressed data | Two bands with runs and copies and one without, through palette `$39`, which sends each colour to the next |
+| Copies and margins | Three copies with margins `$21`: the two feeds before are the first copy's alone, and 162 ms pass between two copies besides the turn. Then an image with no Init |
+| A Break | In the second of three bands of a job of two copies: that band is the last. The next data get `$14`, which is `$10` with the image's `$04`; after an Init it prints again |
+
+The picture is rings whose centre is the page's corner, so no two bands of it
+are the same. The time between two bands is the same at both speeds. The
+Break's job has the real turn of 1.129 s; the others have one of 200 ms, so
+that the test takes less where it runs under QEMU.
+
+**What it is worth.** Of 30 faults put into the library and the ROM, 28 turn
+the test red. The other two are rules this ROM does not reach, a Break that
+clears `08` and the 5.12 ms after which a packet is dropped; `test_printer.c`
+has both.
+
 ## Open in the hardware
 
 - **O1.** Whether an answer read too slowly cancels its command (M2). Only
