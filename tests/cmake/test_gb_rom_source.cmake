@@ -381,6 +381,66 @@ expect_label(later_phase phase2 ON)
 expect_label(open_phase active-phase ON)
 expect_label(later_phase active-phase OFF)
 
+# A test registered with add_test() takes its phase's labels from
+# gb_phase_labels(), and gb_rom_check_active_phase() stops the configure for
+# one that writes them by hand and gets them wrong. It counts the ROM tests
+# Clang's sanitizer job of the fast tier selects.
+set(by_hand "
+function(by_hand name)
+  add_test(NAME \${name} COMMAND true)
+  set_tests_properties(\${name} PROPERTIES LABELS \"\${ARGN}\")
+endfunction()
+gb_phase_labels(open 1)
+gb_phase_labels(later 2)
+")
+function(expect_active_count project count)
+  file(STRINGS "${WORK_DIR}/${project}/build/CMakeCache.txt" line
+    REGEX "^GB_ROM_ACTIVE_TESTS:")
+  expect("${line}" "GB_ROM_ACTIVE_TESTS:INTERNAL=${count}"
+    "${project}: ROM tests of the active phase")
+endfunction()
+
+configure(phase_labels "${by_hand}
+if(NOT open STREQUAL \"phase1;active-phase\" OR NOT later STREQUAL phase2)
+  message(FATAL_ERROR \"labels '\${open}' and '\${later}'\")
+endif()
+gb_rom_test(listed PHASE 1 SOURCE suite ROM top.gb ${common})
+gb_rom_test(docboy-listed PHASE 1 SOURCE suite ROM top.gb ${common})
+by_hand(open_rom \${open} rom)
+by_hand(open_unit \${open})
+by_hand(later_rom \${later} rom)
+by_hand(open_unit_unmarked phase1)
+by_hand(no_labels)
+gb_rom_check_active_phase()
+" code out)
+expect("${code}" 0 "configure with labels from gb_phase_labels():\n${out}")
+expect_active_count(phase_labels 2)
+
+configure(phase_labels_none "${by_hand}
+by_hand(later_rom \${later} rom)
+gb_rom_check_active_phase()
+" code out)
+expect("${code}" 0 "configure with no ROM test of the active phase:\n${out}")
+expect_active_count(phase_labels_none 0)
+
+configure(phase_labels_stale "${by_hand}
+by_hand(stale phase2 rom active-phase)
+gb_rom_check_active_phase()
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "stale has the label active-phase but")
+  message(FATAL_ERROR "the label active-phase on a test of another phase did "
+                      "not stop the configure:\n${out}")
+endif()
+
+configure(phase_labels_missing "${by_hand}
+by_hand(missing phase1 rom)
+gb_rom_check_active_phase()
+" code out)
+if(code EQUAL 0 OR NOT out MATCHES "missing is a ROM test of the active phase")
+  message(FATAL_ERROR "a ROM test of the active phase without its label did "
+                      "not stop the configure:\n${out}")
+endif()
+
 configure(typo "
 gb_rom_test(typo PHASE 1 SOURCE suite ROM dir/tset.gb ${common})
 " code out)

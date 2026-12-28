@@ -166,8 +166,9 @@ foreach(run IN ITEMS "|dmg-b|sgb-border|13" "@cgb-e|cgb-e|sgb-border-dual|15")
             "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/borrowed-border${suffix}"
             -DSHA256=dab470935f2094043895abbf836e10bb5f91610f5a8866a397d607b2900d90e8
             -P "${PROJECT_SOURCE_DIR}/tests/cmake/borrowed_border.cmake")
+  gb_phase_labels(phase_labels ${phase})
   set_tests_properties(headless-borrowed-border${suffix} PROPERTIES
-    LABELS "phase${phase};rom;gate;active-phase;frontend")
+    LABELS "${phase_labels};rom;gate;frontend")
 endforeach()
 
 # --- Phase 15: the CGB in the frontend (docs/research/phase-15.md, the

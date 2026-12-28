@@ -6,6 +6,9 @@
 # sources are in the public domain (bbbbbr/gbdk-gb-4-player). Each .sal is
 # a ZIP archive.
 
+# The labels of every test below that is not a capture's.
+gb_phase_labels(gb_dmg07_phase 17)
+
 set(gb_dmg07_captures "https://raw.githubusercontent.com/bbbbbr/\
 gbdk-gb-4-player/44296d1fcd76b7d991189a5cdee3cdc3512e8c03/\
 hardware_data_and_notes/logic_analyzer_captures/\
@@ -96,7 +99,7 @@ function(gb_dmg07_snakes name)
             "-DARGS=${args}" "-DRESULT=${arg_RESULT}"
             -P "${PROJECT_SOURCE_DIR}/tests/cmake/den_of_snakes.cmake")
   set_tests_properties(${name} PROPERTIES
-    LABELS "phase17;rom;gate;active-phase;dmg07"
+    LABELS "${gb_dmg07_phase};rom;gate;dmg07"
     SKIP_REGULAR_EXPRESSION "skipped: ")
 endfunction()
 
@@ -140,9 +143,9 @@ gb_dmg07_snakes(dmg07-snakes-four-cut
 #               <digest> [NO_HACKS <result>] [HELD_OUT])
 function(gb_dmg07_game name file sha256 frames session digest)
   cmake_parse_arguments(PARSE_ARGV 6 arg "HELD_OUT" "NO_HACKS" "")
-  set(labels phase17 rom gate active-phase dmg07 local)
+  set(labels ${gb_dmg07_phase} rom gate dmg07 local)
   if(arg_HELD_OUT)
-    set(labels phase17 rom held-out active-phase dmg07 local)
+    set(labels ${gb_dmg07_phase} rom held-out dmg07 local)
   endif()
   set(result "${session}, ${digest}")
   if(arg_NO_HACKS)
@@ -173,7 +176,7 @@ add_test(NAME dmg07-game-bench
           "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/adapter-game"
           -P "${PROJECT_SOURCE_DIR}/tests/cmake/adapter_game.cmake")
 set_tests_properties(dmg07-game-bench PROPERTIES
-  LABELS "phase17;gate;active-phase;dmg07")
+  LABELS "${gb_dmg07_phase};gate;dmg07")
 
 # The race up to the leader's second lap. The digest needs H2, as the
 # game's comparison with SameBoy does.
@@ -258,7 +261,7 @@ function(gb_dmg07_state name)
             -DSTATE_SHA256=${arg_STATE_SHA256}
             -P "${PROJECT_SOURCE_DIR}/tests/cmake/adapter_session.cmake")
   set_tests_properties(${name} PROPERTIES
-    LABELS "phase17;rom;gate;active-phase;state;frontend;dmg07")
+    LABELS "${gb_dmg07_phase};rom;gate;state;frontend;dmg07")
 endfunction()
 
 gb_dmg07_state(dmg07-state-four MODELS dmg-b dmg-b dmg-b dmg-b
@@ -280,4 +283,4 @@ add_test(NAME dmg07-headless-refusals
           "-DEMULATOR=${gb_snakes_emulator}"
           -P "${PROJECT_SOURCE_DIR}/tests/cmake/headless_refusals.cmake")
 set_tests_properties(dmg07-headless-refusals PROPERTIES
-  LABELS "phase17;gate;active-phase;frontend;dmg07")
+  LABELS "${gb_dmg07_phase};gate;frontend;dmg07")

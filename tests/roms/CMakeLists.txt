@@ -28,6 +28,7 @@ endforeach()
 gb_rom_check_pending()
 gb_rom_check_models()
 gb_rom_check_long()
+gb_rom_check_active_phase()
 gb_rom_write_tests()
 
 # --- Self-test of the download and check machinery (phase 1 gate) ----------

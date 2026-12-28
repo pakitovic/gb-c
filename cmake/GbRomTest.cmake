@@ -482,6 +482,19 @@ function(_gb_rom_second_args name out)
   set(${out} --rom2 ${args} PARENT_SCOPE)
 endfunction()
 
+# gb_phase_labels(<out> <phase>): the labels that say which phase a test
+# belongs to, phase<n> and, while that phase is the active one,
+# active-phase. A list that registers a test with add_test() takes them from
+# here, so that the label leaves the test when its phase closes
+# (gb_rom_check_active_phase()).
+function(gb_phase_labels out phase)
+  set(labels phase${phase})
+  if(phase EQUAL GB_ACTIVE_PHASE)
+    list(APPEND labels active-phase)
+  endif()
+  set(${out} "${labels}" PARENT_SCOPE)
+endfunction()
+
 # Registers one test of gb_rom_test(), whose arg_* variables and base (the
 # name GB_ROM_LONG knows the run by) it reads from its caller.
 function(_gb_rom_register name)
@@ -500,10 +513,8 @@ function(_gb_rom_register name)
   endif()
 
   set(tool gb-romtest)
-  set(labels phase${arg_PHASE} rom ${arg_LABELS})
-  if(arg_PHASE EQUAL GB_ACTIVE_PHASE)
-    list(APPEND labels active-phase)
-  endif()
+  gb_phase_labels(phase_labels ${arg_PHASE})
+  set(labels ${phase_labels} rom ${arg_LABELS})
   if(base IN_LIST GB_ROM_LONG)
     list(APPEND labels long)
   endif()
@@ -621,6 +632,43 @@ function(gb_rom_check_long)
                           "with that name (GB_ROM_LONG)")
     endif()
   endforeach()
+endfunction()
+
+# gb_rom_check_active_phase(): called once every list is read. The label
+# active-phase must be on every ROM test of the active phase and on no test
+# of another one, or the CI jobs that select by it run the wrong tests
+# (.github/workflows/ci.yml, matrix.more_tests): a list that wrote it by
+# hand kept 26 ROM tests of phases 13 to 17 in phase 18's job (review of PR
+# #370, N1).
+#
+# GB_ROM_ACTIVE_TESTS, in the cache, is the number of ROM tests of the
+# active phase that Clang's sanitizer job of the fast tier selects, outside
+# docboy's and Gambatte's CGB ones, as its more_tests does. It is 0 from the
+# start of a phase until its first ROM test, when that selection is rightly
+# empty.
+function(gb_rom_check_active_phase)
+  set(active 0)
+  get_property(tests DIRECTORY PROPERTY TESTS)
+  foreach(name IN LISTS tests)
+    get_property(labels TEST ${name} PROPERTY LABELS)
+    if("active-phase" IN_LIST labels)
+      if(NOT "phase${GB_ACTIVE_PHASE}" IN_LIST labels)
+        message(FATAL_ERROR "${name} has the label active-phase but is not "
+                            "of phase ${GB_ACTIVE_PHASE}: take its labels "
+                            "from gb_phase_labels()")
+      endif()
+      if("rom" IN_LIST labels AND NOT name MATCHES "docboy|gambatte-cgb")
+        math(EXPR active "${active} + 1")
+      endif()
+    elseif("rom" IN_LIST labels
+           AND "phase${GB_ACTIVE_PHASE}" IN_LIST labels)
+      message(FATAL_ERROR "${name} is a ROM test of the active phase without "
+                          "the label active-phase: take its labels from "
+                          "gb_phase_labels()")
+    endif()
+  endforeach()
+  set(GB_ROM_ACTIVE_TESTS ${active} CACHE INTERNAL
+    "ROM tests of the active phase that Clang's sanitizers select")
 endfunction()
 
 function(_gb_rom_check_in_source name path source)

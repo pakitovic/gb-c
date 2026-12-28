@@ -98,8 +98,9 @@ function(gb_link_session_test name)
             -DHOST=${arg_HOST}
             -DSTATE_SHA256=${arg_STATE_SHA256}
             -P "${PROJECT_SOURCE_DIR}/tests/cmake/linked_session.cmake")
+  gb_phase_labels(phase_labels 14)
   set_tests_properties(${name} PROPERTIES
-    LABELS "phase14;rom;gate;active-phase;state;frontend;link"
+    LABELS "${phase_labels};rom;gate;state;frontend;link"
     SKIP_REGULAR_EXPRESSION "skipped: ")
 endfunction()
 
@@ -151,5 +152,6 @@ gb_link_session_test(link-session-basic-boot-rom@dmg-b+cgb-e PAIR basic
   SECOND_ARGS --model cgb-e --boot-rom "${gb_ls_boot_dir}/cgbE_boot.bin"
   FRAMES 12 EVERY 997 HEADLESS_AT 1
   STATE_SHA256 983f76798822e06cd66a41f914a71a8dec070bb4aa4b3589bf61a69be62b9769)
+gb_phase_labels(gb_ls_phase 15)
 set_property(TEST link-session-basic-boot-rom@dmg-b+cgb-e
-  PROPERTY LABELS "phase15;rom;gate;active-phase;state;frontend;link")
+  PROPERTY LABELS "${gb_ls_phase};rom;gate;state;frontend;link")
