@@ -44,7 +44,7 @@ static void on_paper(void *user, const uint8_t *dots, unsigned exposure)
 static int fixture_new(fixture *f, gb_model model)
 {
     static const uint8_t print[4] = {1u, 0x01u, 0xE4u, 0x40u};
-    static const uint8_t band[GB_PRINTER_BAND_BYTES];
+    static const uint8_t band[GB_PRINTER_BAND_BYTES] = {0};
     gbf_host host;
     printer_rom p;
 
