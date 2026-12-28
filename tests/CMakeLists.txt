@@ -387,6 +387,9 @@ add_subdirectory(frontend)
 # --- The Four Player Adapter library (phase 17) -----------------------------
 add_subdirectory(dmg07)
 
+# --- The Game Boy Printer library (phase 18) --------------------------------
+add_subdirectory(printer)
+
 # --- Downloaded test ROM suites (phase 1, D3) ----------------------------------
 add_subdirectory(roms)
 

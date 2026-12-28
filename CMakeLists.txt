@@ -92,6 +92,16 @@ target_link_libraries(gb_dmg07
   PRIVATE gb_compile_options)
 add_library(gb::dmg07 ALIAS gb_dmg07)
 
+# --- Game Boy Printer library (outside the core) ----------------------------
+# The printer at the far end of a console's cable: include/gb/gb_printer.h,
+# docs/research/phase-18.md, D2, D3. It calls nothing of the core's: its
+# host joins the two.
+add_library(gb_printer STATIC src/printer/printer.c)
+target_link_libraries(gb_printer
+  PUBLIC gb_headers
+  PRIVATE gb_compile_options)
+add_library(gb::printer ALIAS gb_printer)
+
 # --- Persistence library (outside the core) ---------------------------------
 # Save bytes and files between the core and the frontends:
 # include/gb/gb_persist.h, docs/research/persistence-layer.md,
