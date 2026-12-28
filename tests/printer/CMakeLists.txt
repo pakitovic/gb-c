@@ -7,6 +7,12 @@ target_link_libraries(test_printer PRIVATE gbt gb::printer gb_compile_options)
 add_test(NAME test_printer COMMAND test_printer)
 set_tests_properties(test_printer PROPERTIES LABELS "phase18;printer")
 
+# And over a real core, which runs the synthetic ROM whose header gbsc writes
+# (printer_rom.h; phase-18.md, "Step 2 as built").
+gb_add_test(test_printer_core test_printer_core.c printer_rom.c)
+target_link_libraries(test_printer_core PRIVATE gb::printer gbsc)
+set_tests_properties(test_printer_core PROPERTIES LABELS "phase18;printer")
+
 # Replays a recording of a real printer; tests/roms/printer.cmake has them.
 add_executable(printer-replay replay.c)
 target_link_libraries(printer-replay PRIVATE gb::printer gb_compile_options)

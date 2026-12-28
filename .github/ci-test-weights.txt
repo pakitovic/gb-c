@@ -23,6 +23,8 @@
 # dmg07-snakes-*, their native ASan seconds scaled as that test's are.
 # dmg07-snakes-four-cut and dmg07-state-* are their release seconds, scaled
 # by dmg07-snakes-four's.
+# So is phase 18's test_printer_core: its dev seconds, scaled as
+# test_dmg07_session's are.
 headless-blargg-oam-bug 654
 state-blargg-dmg-sound-headless 536
 state-blargg-cgb-sound@cgb-e 516
@@ -54,6 +56,7 @@ gbc-hw-lcd-mode3-mode3-stat-timing-spr-en-gbc-mode-8x16-gba-sp 220
 state-dmg-acid2@sgb-pal 219
 headless-dmg-acid2@mgb 204
 test_battery 201
+test_printer_core 197
 state-tellinglys-headless 186
 dmg07-snakes-one-leaves 185
 rtc3test-sub-second-writes 184
