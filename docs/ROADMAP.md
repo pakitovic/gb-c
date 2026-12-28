@@ -128,7 +128,7 @@ Recordings of real printers and the printer's disassembled firmware come before 
 
 **Deliverables**
 - Research dossier `docs/research/phase-18.md`, reviewed by the maintainer.
-- The library `src/printer/` with `include/gb/gb_printer.h`, in portable C with no allocation, and a strict row of 500 lines, with 200 more for its save state in a row of its own (D2, Q3).
+- The library `src/printer/` with `include/gb/gb_printer.h`, in portable C with no allocation, and a strict row of 750 lines, with 200 more for its save state in a row of its own (D2, Q3, Q7).
 - The paper as a strip that comes out band by band, at the real printer's speed (D6, Q2, Q4).
 - Bench: the replay of the recordings, a synthetic ROM and `gbprinter` (D7).
 - The printer's state as a block of its own in the envelope, and the headless mode with a printer (D8).

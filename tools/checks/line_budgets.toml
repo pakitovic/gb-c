@@ -208,6 +208,13 @@ files = ["src/dmg07/state.c"]
 source = "docs/research/phase-17.md, Q8"
 
 [[row]]
+name = "Game Boy Printer library"
+limit = 750
+files = ["src/printer/*.c", "src/printer/*.h", "include/gb/gb_printer.h"]
+exclude = ["src/printer/state.c"]
+source = "docs/research/phase-18.md, D2, Q3, Q7"
+
+[[row]]
 name = "SDL3 frontend"
 limit = 9000
 files = ["src/frontends/sdl3/*.c", "src/frontends/sdl3/*.h"]

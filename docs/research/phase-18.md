@@ -190,7 +190,7 @@ The four arguments of a Print:
 | Byte | Meaning |
 |---|---|
 | Sheets | How many copies. 0 feeds paper and prints nothing |
-| Margins | High nibble: feeds before. Low nibble: feeds after. One feed is 2.64 mm, 16 rows of dots: the height of a band |
+| Margins | High nibble: feeds before, on the first copy only. Low nibble: feeds after. One feed is 2.64 mm, 16 rows of dots: the height of a band |
 | Palette | As `BGP`. `$00` is taken as `$E4` |
 | Exposure | `$00` to `$7F`, from 25% lighter to 25% darker. Above `$7F` it is `$40` |
 
@@ -330,7 +330,8 @@ allocation and no global state, as `src/dmg07/`. The core does not change.
 The host connects the core's two callbacks to it. A strict row of **500
 lines** for the library and one of **200** for its state in a file of its
 own. The estimate comes from the model, 150 dense lines without the
-picture, and from the adapter, which needed 492 and 160 (Q3).
+picture, and from the adapter, which needed 492 and 160 (Q3). The library
+needed more, and its row is 750 (Q7).
 
 ### D3. Lazy time
 
@@ -450,6 +451,89 @@ Each step is a thread of its own.
       Pokémon Pinball print.
 - [ ] Every row of `tools/checks/line_budgets.toml` within its figure.
 
+## Step 1 as built
+
+The library is `src/printer/printer.c` with `include/gb/gb_printer.h`, in
+709 lines of its 750 (Q7). It holds the whole of M1 to M6, the picture
+included, since the unit tests of M5 and M6 look at the paper. Step 2
+keeps the synthetic ROM, through the real core.
+
+**The host's side.** Two calls for the core's two callbacks, one to let
+the time pass and one to say that the console's count starts again. The
+paper comes out through a callback, 16 rows at a time (D6). The turn is a
+value of the library.
+
+### The recordings
+
+`tests/printer/replay.c` reads the 24 archives, gives the library each
+byte at its time and counts the packets that differ, by session and by
+reason. The counts are exact, so a change that moves one fails.
+
+| | Bytes | Packets | Differ | By reason |
+|---|---|---|---|---|
+| The 19 sessions | 565,425 | 14,947 | 344 | late 205, misread 107, edge 28, start 3, other 1 |
+| The tester's 5 | 100,202 | 3,932 | 1,095 | late 508, start 409, misread 162, edge 13, unread 3 |
+
+- **Late** and **misread** are M7: an answer or a byte that came late while
+  it printed, and what a packet spoiled that way leaves behind.
+- **Edge:** a job began or ended, or the thirteenth tick of a silence came,
+  within 200 ms of the packet, which is about what a data packet lasts.
+  The six of the tester's third run are the second kind: silences of 125 to
+  129 ms, inside the 123 to 133 of M2.
+- **Start:** the printer's `FF` before its first answer. The tester's runs
+  begin before the printer has warmed up (D5): 409 of their 1,095. The
+  dossier's 783 took those answers as known; the 686 left compare with it,
+  and are fewer because the runs now have their printer's turn.
+- **Unread:** the answer without `08` after a compressed packet (M5, D5).
+- **Other:** Nakayoshi's byte, still not explained.
+
+These classes are the replay's, drawn by a rule and not by hand, so they
+divide the 344 a little differently from "The model against the captures".
+None of the tester's is left without a class.
+
+**The turns.** The tester's printer was measured by the fit: 1.114 to 1.116
+s leave the fewest differences, and 1.116 is used. Five sessions never ask
+while a job ends, and keep the 1.129 s of the listing's owner. With 1.09 to
+1.11 s Asteroids would have no difference at all, instead of two. That is
+one edge and not a measure, so its turn stays.
+
+### What the step found
+
+- **The feeds before the image are the first copy's alone** (8D5E clears
+  them after the first). M6 now says so.
+- **Busy rises 25 ms after a Print**, the lower end of M4's 25 to 26. The
+  sessions decide it: from 23 to 25.5 ms they give the 344, and from 25.7
+  on six more. A job takes 39 ms more than its turns, 14 of them after the
+  last.
+- **The ninth band is not like the others.** The packet that fills the
+  memory does not set `08`, and a wrong checksum no longer undoes it (A3FC,
+  A375).
+- **A refused packet goes back to the last whole band** it ended, not always
+  to where it began (A3AD).
+- **A run may cross two packets.** One that is open when a compressed
+  packet ends exactly on a band goes on in the next compressed one: only
+  the first packet of an image starts with no run (A304 to A313, A39B).
+- **At power-on the memory holds the count of the self-test** (DD85), so a
+  first print of half a band ends with stripes and not white.
+
+### Where it is simpler than the firmware
+
+None shows in the recordings. Each is read in the listing and was not
+checked on a printer:
+
+| Case | The firmware | Here |
+|---|---|---|
+| An Init just after a Print, before busy | The job may find an image of no bytes | The job prints what the Print found |
+| An Init that waits for the end of a job with copies | May print one copy more | The copy in progress is the last |
+| A Print in the pause between two copies | Changes the arguments of the next | Ignored |
+| A Break in the first pulses of a band | That band may come out blank | It comes out printed |
+| A Break in a job with copies left, and a Print within some 123 ms of its stop | The Print waits for the rest of the pause between copies (8644) | Busy rises 25 ms after it, as always |
+| Loose bits between two packets | The port is reset after 123 to 246 ms with no packet (831F to 8349) | They stay, and spoil the next packet |
+| The 10.24 ms tick after an idle reset | The printer sleeps, and the first byte starts the tick again (8125 to 8154) | The tick runs on. Starting it again moved no count of the recordings |
+
+**O1** stays open: the rule is in and has its unit test, and no recording
+shows it.
+
 ## Open in the hardware
 
 - **O1.** Whether an answer read too slowly cancels its command (M2). Only
@@ -486,6 +570,10 @@ Each went to the maintainer on its own, with a recommendation.
   (Deluxe) and a DMG game (Yellow). Pokémon Pinball's recorded session
   is replayed from step 1; the game itself is what stays held-out.
 - **Q6. What is left out** as D5 has it? **Decided: yes.**
+- **Q7. The library's row**, asked in step 1: 750 lines, strict, instead
+  of 500 (D2)? **Decided: yes.** The rules of M1 to M6 take 520 lines of
+  code without a comment or a blank line. The estimate had come from a
+  model that prints no paper and leaves out what no recording shows.
 
 ### The games, by SHA-256
 
@@ -516,3 +604,5 @@ All are in the maintainer's folder. The names are the files'.
   recordings nobody here has opened (maintainer's decision).
 - **2026-12-28.** Q6: the five behaviours of D5 are left out (maintainer's
   decision).
+- **2026-12-28.** Q7: the library's row is 750 lines and strict, instead of
+  500 (maintainer's decision, in step 1).
