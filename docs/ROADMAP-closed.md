@@ -531,12 +531,42 @@ The dossier is written and its five questions are decided (maintainer's decision
 - [x] **Held-out** tests run at the end: `gbc-hw-tests`' SP dumps of `interrupts/`, `lcd/mode2/`, `lcd/mode3/` and `lcd/lcd_frame_timings/ly_equals_lyc/`; wilbertpol's `boot_regs-A`; the state round trip on a ROM outside the gate's list; one of the two Zelda Oracle games against SameBoy's AGB (local, `skipped` in CI). Run on 2026-12-26: 50 of 64 passed, 13 more once given the frames they need, and one fails as SameBoy does ("Step 10: the held-out run").
 - [x] Every row of `tools/checks/line_budgets.toml` within its figure.
 
+## Phase 17 — Four Player Adapter `[x]`
+
+**Scope:** the DMG-07 on the link port, for two to four players, with four cores and the hub in one process (`docs/research/link-performance-notes.md`). Four DMG cores under phase 14's rule run at 4.3× to 5.7× real time each on the maintainer's machine, and a session needs 1×: the comfortable 10× is a target for one core running alone, which it passes (`docs/research/phase-17.md`, M1). One core did get slower in phase 15, so step 1 recovers that, with no change of behaviour (maintainer's decision, 2026-12-26).
+
+The timing is measured on captures of a real adapter, which win where Pan Docs differs. Each console runs to the adapter's next pulse, since only the adapter drives the clock (maintainer's decisions, 2026-12-26; `docs/research/phase-17.md`, D3, D4). SameBoy does not emulate the adapter, so the captures take its place for the protocol, with GBE+, Shonumi's Dan Docs and gb-cycle read beside them (`AGENTS.md`, "Oracles and their role").
+
+**Depends on phase 14:** the external clock and the far side's two calls in the core, the envelope's extra block, and the players' controls setting.
+
+**Deliverables**
+- Research dossier `docs/research/phase-17.md`, reviewed by the maintainer.
+- Step 1: one core's speed, lost in phase 15, recovered with no change of behaviour.
+- The library `src/dmg07/` with `include/gb/gb_dmg07.h`, in portable C with no allocation, and a strict row of 520 lines, with 200 more for its save state in a row of its own (D2, Q4, Q8).
+- Bench: the replay of the captures, a synthetic ROM on one to four consoles, and Den of Snakes (D7).
+- The state of a four-console session as a block of its own in the envelope, and the headless mode with four consoles (D8).
+- The SDL3 player, after an addendum to the dossier that settles one window or several.
+
+**Gate** (the evidence, criterion by criterion: `docs/research/phase-17.md`, "Closing review")
+- [x] The four captures replayed: every byte equal but port 4's block, and each byte's time within one byte step.
+- [x] A unit test for each rule of M5, M6 and D5 that turns red without it.
+- [x] The synthetic ROM on one, two, three and four consoles, and with a console that leaves and one that comes back.
+- [x] Den of Snakes plays a four-console game in which the four agree.
+- [x] F-1 Race, Wave Race, Top Rank Tennis and F1 Pole Position play a four-console game (local, `skipped` in CI, checked on the maintainer's machine). F1 Pole Position reaches its race only with hack H2 (`docs/HACKS.md`), for a reason not known.
+- [x] The state round trip of a four-console session, cut while a byte is in flight, with the same SHA-256 on every CI target. No earlier digest changes.
+- [x] Speed on the maintainer's machine: four DMGs in a game above 3× real time each, three times what play needs.
+- [x] Every test registered before this phase keeps its verdict, but a few of the joypad's, whose expectations the interrupt's filter moved (PR #361, a change of its own; maintainer's decision, 2026-12-27; `docs/research/phase-6.md`, D16).
+- [x] The player's checklist passes on the maintainer's machine.
+- [x] The dossier review is done, with O1 to O4 resolved or deferred: O2 resolved; O1, O3 and O4 deferred until a capture settles them.
+- [x] **Held-out** tests run at the end: Faceball 2000, Yoshi's Cookie and Super R.C. Pro-Am play a four-console game (local, `skipped` in CI). Run on 2026-12-28: the last two passed, and Faceball 2000 showed that the adapter refused its request; it plays since the rule was corrected (PR #369), and is a gate test.
+- [x] Every row of `tools/checks/line_budgets.toml` within its figure, but the SDL3 player, indicative: 8,433 lines of 7,500, its figure set to 9,000 (2026-12-28).
+
 ---
 
 ## How the line budgets were set
 
 The history of the figures in `AGENTS.md`, anti-hack rule 7, moved here so that the rule keeps only what applies now.
 
-The two rows replace a single row of 1,000 lines, which phase 7 closed at 833. At the start of phase 10, with their headers, `cart.c` has 404 lines and the largest mapper file, `mbc3_rtc.c`, 224: the MBC3's clock left `mbc3.c` when its header took it to 352 (D16; maintainer's decision, 2026-12-10). The core's rows (CPU to save states) are strict: exceeding one stops the work for a design review. The SDL3 frontend's row is indicative only: a player for day-to-day use grows with its options and menu, so exceeding it is reported when its phase closes and the maintainer sets the figure again. It was planned at 3,000 lines and set to 5,000 when phase 9 closed (maintainer's decision, 2026-12-09; `docs/research/phase-9.md`, "Closing review"), on a count of 4,674 taken at PR #128; the frontend had 5,045 lines when phase 9 closed (PR #144), and the figure was set to 6,500 when phase 11 started, for the save-state slots it adds (maintainer's decision, 2026-12-10; `docs/research/phase-11.md`); it had 6,680 at the closing of phase 13, which added the Super Game Boy's host, picture, border and controllers, and the figure was set to 7,000 (maintainer's decision, 2026-12-13; `docs/research/phase-13.md`, D36). Phase 14 took it to 7,210, and the maintainer chose to split the row by what the code is for before raising the figure: the headless mode, 921 lines of bench, and the linked pair, 179, each have a row of their own, indicative as the frontend's, and the player they leave has 6,138 lines against its 7,000 (maintainer's decisions, 2026-12-15; `docs/research/phase-14.md`, the addendum of D12).
+The two rows replace a single row of 1,000 lines, which phase 7 closed at 833. At the start of phase 10, with their headers, `cart.c` has 404 lines and the largest mapper file, `mbc3_rtc.c`, 224: the MBC3's clock left `mbc3.c` when its header took it to 352 (D16; maintainer's decision, 2026-12-10). The core's rows (CPU to save states) are strict: exceeding one stops the work for a design review. The SDL3 frontend's row is indicative only: a player for day-to-day use grows with its options and menu, so exceeding it is reported when its phase closes and the maintainer sets the figure again. It was planned at 3,000 lines and set to 5,000 when phase 9 closed (maintainer's decision, 2026-12-09; `docs/research/phase-9.md`, "Closing review"), on a count of 4,674 taken at PR #128; the frontend had 5,045 lines when phase 9 closed (PR #144), and the figure was set to 6,500 when phase 11 started, for the save-state slots it adds (maintainer's decision, 2026-12-10; `docs/research/phase-11.md`); it had 6,680 at the closing of phase 13, which added the Super Game Boy's host, picture, border and controllers, and the figure was set to 7,000 (maintainer's decision, 2026-12-13; `docs/research/phase-13.md`, D36). Phase 14 took it to 7,210, and the maintainer chose to split the row by what the code is for before raising the figure: the headless mode, 921 lines of bench, and the linked pair, 179, each have a row of their own, indicative as the frontend's, and the player they leave has 6,138 lines against its 7,000 (maintainer's decisions, 2026-12-15; `docs/research/phase-14.md`, the addendum of D12). It was set to 7,500 when phase 15 closed, at 7,165 lines (maintainer's decision, 2026-12-23), and to 9,000 when phase 17 closed: the player had 7,225 lines when the phase began and 8,433 at its end, nearly all of them the Four Player Adapter's window, controls and slots (maintainer's decision, 2026-12-28; `docs/research/phase-17.md`).
 
 The joypad's row was 250 from phase 6 (D14) and is 320 since 2026-12-27, when the interrupt's filter took the unit to 314 (maintainer's decision; `docs/research/phase-6.md`, D16).

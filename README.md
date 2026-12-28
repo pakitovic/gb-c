@@ -14,9 +14,9 @@ timing decision cites a hardware source. SameBoy is the reference oracle.
 gb-c plays the Game Boy library on every monochrome model, the Super Game
 Boy included, and the Game Boy Color's on every CGB revision SameBoy models,
 on the Game Boy Advance in GB/CGB mode too, and links two consoles by cable.
-It also puts up to four consoles on a Four Player Adapter, the phase in
-progress. `gb-c`, an SDL3 player, runs it all on PC with sound, rewind, fast
-forward and save states.
+It also puts up to four consoles on a Four Player Adapter. The Game Boy
+Printer is the phase in progress. `gb-c`, an SDL3 player, runs it all on PC
+with sound, rewind, fast forward and save states.
 
 What the core covers today:
 
@@ -74,8 +74,8 @@ listed in [docs/HACKS.md](docs/HACKS.md); every hack sits behind one switch,
 How much of each published suite gb-c passes is shown row by row in the ROM
 reports, published from `main` at https://pakitovic.github.io/gb-c/.
 
-Not emulated yet: the Printer, the Camera, infrared, and the CGB-only and
-unlicensed cartridge boards.
+Not emulated yet: the Printer (in progress), the Camera, infrared, and the
+CGB-only and unlicensed cartridge boards.
 
 | Phase | Scope | State |
 |---|---|---|
@@ -96,8 +96,9 @@ unlicensed cartridge boards.
 | 14 | Game Link | Closed |
 | 15 | Game Boy Color | Closed |
 | 16 | Game Boy Advance in GB/CGB mode | Closed |
-| 17 | Four Player Adapter | In progress |
-| 18–19 | Printer, Camera | Not started |
+| 17 | Four Player Adapter | Closed |
+| 18 | Game Boy Printer | In progress |
+| 19 | Game Boy Camera | Not started |
 | 20 | Infrared | Not started |
 | 21 | More cartridge boards (MBC6, MBC7, TAMA5, TPP1, unlicensed) | Not started |
 | 22 | libretro and bsnes integrations | Not started |

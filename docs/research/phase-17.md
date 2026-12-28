@@ -10,7 +10,8 @@ and Q8 on 2026-12-27, and are decided; the addendum for the player was
 decided on 2026-12-27** ("Questions for the maintainer", "Decision log").
 D1 to D9 are proposals where a question did not settle them, and are
 confirmed when the step that needs them starts. What each step built is in
-"Step 1 as built" and the sections after it.
+"Step 1 as built" and the sections after it, and the closing review is in
+"Closing review". The phase is closed.
 
 Metaphor: the Game Link is two people talking on a telephone. The adapter
 is a postman with four letterboxes and a watch of his own. He walks his
@@ -450,6 +451,9 @@ Each step is a thread of its own. Steps 1 and 2 touch different files.
 
 ## The gate, as proposed
 
+`docs/ROADMAP-closed.md`, phase 17, holds the gate that counts, and "Closing
+review" its evidence; the boxes below are left as they were written.
+
 - [ ] The four captures replayed: every byte equal but port 4's block, and
   each byte's time within one byte step.
 - [ ] A unit test for each rule of M5, M6 and D5 that turns red without it.
@@ -478,11 +482,13 @@ Each step is a thread of its own. Steps 1 and 2 touch different files.
   a request completed by a data byte is seen only when the packet that
   carries that byte has gone out ("Step 2 as built"). A capture with the
   `$FF` placed elsewhere in the packet would confirm or refute it.
+  **Deferred** by the maintainer until there is one.
 - **O2.** In capture 1, nine ping packets just after a return with a rate
   of `$00` lasted 32 ms, the period of `$0F`, though the previous session's
   rate should have ruled. Explained in step 2: they ran at rate `$FF`, which
   the request's own `$FF` had left in the buffer ("Step 2 as built").
-- **O3.** What D5 lists.
+- **O3.** What D5 lists. **Deferred** by the maintainer until a capture shows
+  it.
 - **O4.** Jantaku Boy's bulk transfer, for which coffee-gb has a case. It
   is a third phase of the adapter that no hardware source describes, and
   the game stops without it ("Step 5 as built"). **Deferred** by the
@@ -1203,6 +1209,88 @@ the rate it gets.
 Faceball 2000 is a gate test from now on, as a held-out test that was looked
 into is; the other two keep the label.
 
+## Closing review
+
+Read on 2026-12-28 against `main` at 96fecff.
+
+**The mechanisms.** Each of M4 to M7 and D3 to D6 is in the code as a
+mechanism, with no case for a ROM, a test or a pattern of code, and no hack
+in the library.
+
+| Mechanism | Where it lives | What holds it |
+|---|---|---|
+| M4 the adapter's own clock, powered from port 1 | `src/dmg07/dmg07.c`, `pulse()`, `switch_on()` | `test_dmg07`: "a byte is eight pulses", "port 0 feeds the adapter", "the adapter wakes blank"; the replay's times |
+| M5 the ping, who is connected, rate and size | `take_ping()`, `end_packet()` | `test_dmg07`: "two answers connect in the same packet", "a silent console is dropped at the packet's end", "whose rate counts", "the size"; the replay |
+| M5 the change to transmission, and the packets | `take_ping()`, `take_transmission()` | `test_dmg07`: "three $AA start the transmission", "a request from the middle of a packet", "what $AA for an answer stands for", "each packet carries the replies of the one before", "the first packet is the ping's buffer"; `test_dmg07_session` |
+| M5 the return to the ping, with O1's wait | `take_transmission()`, `end_packet()` | `test_dmg07`: "three $FF return to the ping", "a request in progress is not put off", "a request does not wait for another's" |
+| M6 the packets' period; O2's rate after a return | `end_byte()` | `test_dmg07`: "the rate sets the ping's period", "the transmission's period", "the indicators' times", "the rate after a return"; the replay, within 807 clocks |
+| M7, D5 an empty port reads zero | `take()` | `test_dmg07`; `test_dmg07_session`, a console that leaves |
+| D3 the session, to the next pulse | `gb_dmg07_*` over the public link-port calls | `test_dmg07`: "each console runs to the next pulse"; `test_dmg07_core` |
+| D6 which models, and the power | `has_port()` | `test_dmg07`: "what cannot be plugged"; `dmg07-snakes-four-models` |
+
+38 mutants were run at the closing, at least one for each rule of M4, M5,
+M6, D5 and D6, and each turns `test_dmg07` red. A change of a time by a
+clock or two does not: the test allows about 100.
+
+**The open questions.**
+
+- **O1, deferred** by the maintainer on 2026-12-28. A mechanism gives every
+  measured case, inferred. It waits for a capture with the `$FF` placed elsewhere in the packet.
+- **O2, resolved** in step 2.
+- **O3, deferred** by the maintainer on 2026-12-28. D5's list stays
+  unmeasured, but for one rule that Faceball 2000 corrected. A capture with
+  two or more consoles would settle most of it.
+- **O4, deferred** by the maintainer on 2026-12-27.
+
+**What the review found.**
+
+- The merge of step 5 had copied 585 lines of this dossier a second time,
+  with two accounts of step 5 that disagreed on F1 Pole Position. PR #368
+  took them out.
+- D5 dropped a port that asks from the middle of a packet ("Step 7 as
+  built"); PR #369 corrects it.
+
+**What rests on a hack.** F1 Pole Position, a game of the gate, plays its
+race only with H2 (`docs/HACKS.md`): without it the game stops before the
+race, and why was not looked into. F-1 Race plays without it, with other
+pictures, at which nobody looked. In both the adapter goes on sending its
+packets. So that point of the gate is met by the default build and
+not by mechanism alone.
+
+**The gate, criterion by criterion** (`docs/ROADMAP-closed.md`,
+phase 17).
+
+| Criterion | Evidence |
+|---|---|
+| The four captures | `dmg07-replay-size-1` to `-4`: 338,894 bytes, none wrong, port 4's block included; the worst time is 807 clocks off, and the shortest byte step is 4,203 |
+| A unit test for each rule | the mutants above |
+| The synthetic ROM | `test_dmg07_session`, one to four consoles, one that leaves and comes back |
+| Den of Snakes | `dmg07-snakes-four`, `-four-models`, `-one-leaves`: the 383 bytes of the game agree at every tick |
+| The four games | `dmg07-game-*` on the maintainer's machine; the pictures seen by the maintainer in step 5; F1 Pole Position with H2 |
+| The state round trip | `dmg07-state-*`, the same SHA-256 on every target (PR #362's full CI); no earlier digest changed |
+| Speed | 4.50 to 4.75 times real time in step 5, on mains power; 4.33 to 4.60 at the closing, on battery and with other programs open (below) |
+| Every earlier test keeps its verdict | the whole suite in release with SameBoy, the held-out tests and the local ROMs on the maintainer's machine, at 852413d: 15,199 pass, none fails and none is skipped. The exception is the joypad interrupt's filter (PR #361), a change of its own that the maintainer decided (`phase-6.md`, D16), which moved what earlier tests of the joypad expect: `joy_interrupt_manual_delay` passes against the hardware's dump where it was an expected failure, its comparison with SameBoy now diverges as noted, and `joypad-dispatch-select` has other inputs |
+| The player | "Step 6d as run" |
+| Dossier review | this section |
+| Held-out | "Step 7 as built"; the maintainer looked at the pictures of the three and found them right (2026-12-28) |
+| Budgets | below |
+
+The maintainer confirmed the closing on 2026-12-28: phase 17 is closed and
+phase 18 is the active one. The held-out tests run as gate tests from then
+on.
+
+**Speed**, read again at 852413d with step 5's command, the lowest of three
+runs, as times real time for each of the four consoles: F-1 Race 4.60×, Wave
+Race 4.46×, Top Rank Tennis 4.33× and F1 Pole Position 4.55×. The machine was
+on battery and not idle, so the figures say that the gate's 3× holds there
+too, and not that anything got slower.
+
+**Budgets at closing.** Every strict row is within its figure: the adapter's
+library 494 lines of 520 and its state 160 of 200. The session in the
+frontend has 272 of an indicative 400, and the headless mode 988 of 1,200.
+The SDL3 player has 8,433 of an indicative 7,500; the maintainer sets it at
+9,000 (2026-12-28).
+
 ## Decision log
 
 | Date | Decision |
@@ -1224,3 +1312,7 @@ into is; the other two keep the label.
 | 2026-12-27 | B8: the adapter's session in the frontend, `loop/hub.c`, has a row of its own of 400 lines, indicative; the player's stays at 7,500 |
 | 2026-12-28 | 6d: the maintainer's checklist for the player passes |
 | 2026-12-28 | The held-out run found that Faceball 2000 cannot begin: an `$AA` in the place of the second `$88` no longer drops the port ("Step 7 as built"), and the game becomes a gate test |
+| 2026-12-28 | The maintainer looks at the pictures of the three held-out games and finds them right |
+| 2026-12-28 | The SDL3 player's figure goes from 7,500 to 9,000 lines, indicative as before |
+| 2026-12-28 | O1 and O3 are deferred until a capture settles them |
+| 2026-12-28 | Phase 17 is closed: the maintainer confirms every criterion of its gate ("Closing review") |
