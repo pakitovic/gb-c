@@ -133,11 +133,17 @@ gb_dmg07_snakes(dmg07-snakes-four-cut
 # of a session with other pictures, which nobody looked at, or the
 # sentence that says how the session fails.
 #
+# HELD_OUT: disabled while phase 17 is active, unless GB_RUN_HELD_OUT is
+# on, as gb_rom_test()'s (cmake/GbRomTest.cmake).
+#
 # gb_dmg07_game(<name> <file> <sha256> <frames> <settings and packets>
-#               <digest> [NO_HACKS <result>])
+#               <digest> [NO_HACKS <result>] [HELD_OUT])
 function(gb_dmg07_game name file sha256 frames session digest)
-  cmake_parse_arguments(PARSE_ARGV 6 arg "" "NO_HACKS" "")
+  cmake_parse_arguments(PARSE_ARGV 6 arg "HELD_OUT" "NO_HACKS" "")
   set(labels phase17 rom gate active-phase dmg07 local)
+  if(arg_HELD_OUT)
+    set(labels phase17 rom held-out active-phase dmg07 local)
+  endif()
   set(result "${session}, ${digest}")
   if(arg_NO_HACKS)
     list(APPEND labels needs-hack)
@@ -153,6 +159,9 @@ function(gb_dmg07_game name file sha256 frames session digest)
   set_tests_properties(dmg07-game-${name} PROPERTIES
     SKIP_RETURN_CODE 77
     LABELS "${labels}")
+  if(arg_HELD_OUT AND GB_ACTIVE_PHASE EQUAL 17 AND NOT GB_RUN_HELD_OUT)
+    set_tests_properties(dmg07-game-${name} PROPERTIES DISABLED TRUE)
+  endif()
 endfunction()
 
 # The bench itself, on synthetic ROMs, so on every CI target.
@@ -191,6 +200,25 @@ gb_dmg07_game(f1-pole-position "F1 Pole Position (USA, Europe).gb"
   "rate 00, size 4, 5712 packets"
   218d88f2bcf86e51974cb74e57695232d29103e046aadf0234338b179d825039
   NO_HACKS "console 1 no longer listens to the adapter")
+# An arena with four faces, who see and tag one another. Held-out until its
+# run at the closing, which found that its request for the transmission was
+# refused (docs/research/phase-17.md, "Step 7 as built").
+gb_dmg07_game(faceball-2000 "Faceball 2000 (USA).gb"
+  7689773cb3f483aa7bfcef61aa965041b3d11cd88642083992d50c0856dc9ddd 7000
+  "rate aa, size 1, 3431 packets"
+  1808296b9153efb140cfea4fefa98301164dc8f076316549bf123680f46b7b42)
+# A set to its end, which nobody wins in time.
+gb_dmg07_game(yoshis-cookie "Yoshi's Cookie (USA, Europe).gb"
+  fb29a19cae1b04bf0f3e20e9f9853d62a5b3bf536c8aece32943442d5bb0a049 4500
+  "rate f3, size 1, 3212 packets"
+  ac4779c2f56bfefc0c015ea3a0db53c097ec1fbea7d4c79b8cddffbd70ac41e9
+  HELD_OUT)
+# The race up to the leader's second lap.
+gb_dmg07_game(super-rc-pro-am "Super R.C. Pro-Am (USA, Europe).gb"
+  e1517cc2d44bbcde58ea547cc4a777b475b1ddd0770fe231e2c3c5331cf0d19e 9000
+  "rate f4, size 1, 6222 packets"
+  29009e6ee6e235fbc6e80f37293c8dd6804324ab90fb03d427444c7b3a553e8d
+  HELD_OUT)
 
 # The state of a session on the adapter and the headless mode with it
 # (docs/research/phase-17.md, D8, "Step 4 as built"; tests/cmake/

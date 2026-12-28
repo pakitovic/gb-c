@@ -1,0 +1,23 @@
+# Yoshi's Cookie, VS with four players (../game.c has the format;
+# docs/research/phase-17.md, "Step 7 as built").
+
+1234   500   500    1  right   4
+1234   560   560    1  start   4
+# The name AAA, the speed, the handicap and the music, as they are offered.
+1234   700  1100  200  a       4
+1234  1200  1200    1  start   4
+1234  1400  1600  200  start   4
+1234  1800  1800    1  start   4
+# With A held the buttons turn a row or a column; without it they move.
+1     2000  3200   40  a      20
+2     2000  3200   30  a      15
+3     2000  3200   50  a      25
+4     2000  3200   36  a      18
+1     2008  3200   40  right   4
+2     2006  3200   30  up      4
+3     2010  3200   50  left    4
+4     2008  3200   36  down    4
+1     2030  3200   80  up      4
+2     2022  3200   60  right   4
+3     2040  3200  100  down    4
+4     2028  3200   72  left    4

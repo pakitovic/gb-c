@@ -1,0 +1,20 @@
+# Faceball 2000, Arena with four players (../game.c has the format;
+# docs/research/phase-17.md, "Step 7 as built").
+
+# The first console begins, and takes the arena and the maze as offered.
+1     1450  1450    1  start   4
+1     1800  1800    1  start   4
+1234  2060  2060    1  start   4
+# Everybody walks, turns and fires, each to a time of their own.
+1     2300  9000  220  up    120
+2     2350  9000  260  up    100
+3     2400  9000  300  up    140
+4     2450  9000  240  up     90
+1     2430  9000  220  right  25
+2     2460  9000  260  left   30
+3     2550  9000  300  right  40
+4     2550  9000  240  left   20
+1     2300  9000   50  a       6
+2     2310  9000   50  a       6
+3     2320  9000   50  a       6
+4     2330  9000   50  a       6
