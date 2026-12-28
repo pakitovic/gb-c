@@ -328,6 +328,47 @@ static void test_three_aa_start_the_transmission(gbt_ctx *t)
     GBT_CHECK(t, swap(&b, 0u, 0x00) == 0xFEu);
 }
 
+/* A console that sends $AA from the middle of a packet on still gets the
+ * transmission, in the next packet that holds three: the $AA in the place
+ * of its second answer does not drop it (inferred: Faceball 2000 always
+ * begins there, and sends $AA until $CC comes). One that was not connected
+ * is not by it; any other byte there drops the port, as above. */
+static void test_a_request_from_the_middle_of_a_packet(gbt_ctx *t)
+{
+    static const uint8_t answers[4] = {0x01, 0x88, 0x88, 0x01};
+    unsigned from, port, i;
+
+    for (port = 0; port < 2u; port++) {
+        for (from = 0; from < 4u; from++) {
+            unsigned change = from < 2u ? 4u : 8u;
+            bench b;
+
+            bench_init(&b, 3u);
+            (void)ping(&b, 3u, 1u, 0x01);
+            for (i = 0; i < change + 4u; i++) {
+                uint8_t r[2] = {answers[i % 4u], answers[i % 4u]};
+                unsigned want = i % 4u == 0u ? 0xFEu : 0x31u;
+
+                if (i >= from)
+                    r[port] = 0xAAu;
+                GBT_CHECK(t, swap4(&b, r[0], r[1], 0, 0)
+                                 == (i < change ? want : 0xCCu));
+            }
+        }
+    }
+    {
+        bench b;
+
+        bench_init(&b, 3u);
+        (void)ping(&b, 1u, 1u, 0u);
+        (void)swap(&b, 0u, 1u);
+        (void)swap4(&b, 0x88, 0x88, 0, 0);
+        (void)swap4(&b, 0x88, 0xAA, 0, 0);
+        (void)swap(&b, 0u, 0u);
+        GBT_CHECK(t, next4(&b, 0xFE, 0x11, 0x11, 0x11));
+    }
+}
+
 /* $AA with the third status byte is a rate, unless it is the third in its
  * packet (the dossier's "Pitfalls"). */
 static void test_aa_is_a_rate_too(gbt_ctx *t)
@@ -1395,6 +1436,8 @@ int main(void)
         {"whose rate counts", test_whose_rate_counts},
         {"three $AA start the transmission",
          test_three_aa_start_the_transmission},
+        {"a request from the middle of a packet",
+         test_a_request_from_the_middle_of_a_packet},
         {"$AA is a rate too", test_aa_is_a_rate_too},
         {"who may start", test_who_may_start},
         {"each packet carries the replies of the one before",

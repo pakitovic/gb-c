@@ -1,0 +1,9 @@
+# Super R.C. Pro-Am, a race of four (../game.c has the format;
+# docs/research/phase-17.md, "Step 7 as built").
+
+1234  1050  1050    1  start   4
+# The first console starts the race once the four are there.
+1     1200  1200    1  start   4
+# B is the throttle; right now and then, on a course that turns right.
+1234  1600  1600    1  b    9000
+1234  1700  9000   90  right  12

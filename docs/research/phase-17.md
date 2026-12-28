@@ -392,7 +392,10 @@ unmeasured, and changes with new evidence:
 
 - An empty port sends zero and never connects.
 - A connected console that stops answering `$88` loses its bit at the end
-  of that ping packet (Pan Docs says only that the bits are unset).
+  of that ping packet (Pan Docs says only that the bits are unset). An
+  `$AA` in the place of its second `$88` is a request that begins, and does
+  not count as one that is missing (changed at the closing: "Step 7 as
+  built").
 - A size outside 1 to 4 is ignored and the last one stays.
 - Any connected console can ask for either change, once port 1 is
   connected. The captures do say something of it, and it is mixed ("Step 2
@@ -1154,6 +1157,50 @@ unplugged. Nothing is changed for these games: they need the cable, and
 nothing in the core or the player tells one game from another (`AGENTS.md`,
 anti-hack rule 3).
 
+## Step 7 as built
+
+**The held-out run**, on 2026-12-28, on the maintainer's machine, with the
+bench of step 5 and four DMG-Bs. The plans were written with the games in
+view, since their menus have to be walked. Two passed on the library as it
+was, and one did not:
+
+| Game | Rate, size | Packets | What the pictures show |
+|---|---|---|---|
+| Yoshi's Cookie | `$F3`, 1 | 3,212 | Four names, the settings and a whole set, with every player's attack and its target; nobody wins in time and the four say so |
+| Super R.C. Pro-Am | `$F4`, 1 | 6,222 | A race up to the leader's second lap; the ranks are 1 to 4 with none twice, and cars near one another are in each other's pictures |
+| Faceball 2000 | `$FF`, 1 asked for | none | **Failed.** The first console asks for the transmission and waits, blank, for ever; the other three show three players |
+
+None of the three needs a hack: each result is the same without `GB_HACKS`.
+
+**Why Faceball 2000 stopped.** Its first console answers the first `$88` of
+a ping packet and sends `$AA` from the second answer's place on, until it
+reads `$CC`: `88 AA AA`, `AA AA AA AA`, and so on. It did so in each of 16
+runs with Start pressed at a different frame. The library took the `$AA`
+for an answer that was missing and dropped port 1 as that packet ended (D5),
+and then refused the three `$AA` of the next one, and of all the rest, since
+a port that is not connected may not ask.
+
+**The rule, corrected** (inferred). An `$AA` there leaves a connected port
+connected, so the next packet's three `$AA` are taken. The game always asks
+from that place, so an adapter that refused it would never have played a
+game that was sold for it. The captures say nothing of it: their console
+always begins at the first answer. gb-cycle keeps who is connected while
+`$AA` comes, for "commercial software" whose replies do not line up with the
+packet (`docs/hardware/LINK.md`), and coffee-gb takes port 1's first `$AA`
+as the whole request (`FourPlayerAdapter.java`); both were read and neither
+was copied. With it the game plays: rate `$AA`, size 1, 3,431 packets, four
+faces in one arena, each named in the others' pictures, and each hit shown
+on both sides.
+
+**What it does not settle.** The second `$AA` stands in the rate's place, so
+the session runs at rate `$AA` and not the `$FF` the game sent before.
+"Pitfalls" has that rule from the captures, for a packet that answers both
+`$88`; whether a real adapter applies it here is not known. The game plays at
+the rate it gets.
+
+Faceball 2000 is a gate test from now on, as a held-out test that was looked
+into is; the other two keep the label.
+
 ## Decision log
 
 | Date | Decision |
@@ -1174,3 +1221,4 @@ anti-hack rule 3).
 | 2026-12-27 | B5: with the adapter plugged, a reset starts every console and the adapter again |
 | 2026-12-27 | B8: the adapter's session in the frontend, `loop/hub.c`, has a row of its own of 400 lines, indicative; the player's stays at 7,500 |
 | 2026-12-28 | 6d: the maintainer's checklist for the player passes |
+| 2026-12-28 | The held-out run found that Faceball 2000 cannot begin: an `$AA` in the place of the second `$88` no longer drops the port ("Step 7 as built"), and the game becomes a gate test |

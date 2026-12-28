@@ -102,7 +102,9 @@ static int may_ask(const gb_dmg07_t *hub, unsigned port)
  * port, and the last status byte of the same packet shows it. Port 0's
  * rate and size count (the others' unmeasured) once it is connected: a
  * rate of $00 leaves the one there was, and so does a size out of 1 to 4
- * (unmeasured). */
+ * (unmeasured). An $AA in the place of the second $88 begins a request and
+ * does not drop the port: Faceball 2000 always asks from there on, and
+ * waits for $CC (inferred; phase-17.md, "Step 7 as built"). */
 static void take_ping(gb_dmg07_t *hub, unsigned port, unsigned reply)
 {
     unsigned mask = 1u << port;
@@ -119,10 +121,10 @@ static void take_ping(gb_dmg07_t *hub, unsigned port, unsigned reply)
             hub->answered = (uint8_t)(hub->answered | mask);
         break;
     case 2:
-        if (reply != PING_ANSWER)
+        if (reply == PING_ANSWER)
+            hub->connected = (uint8_t)(hub->connected | (hub->answered & mask));
+        else if (reply != ASK_START || !(hub->connected & mask))
             hub->answered = (uint8_t)(hub->answered & ~mask);
-        else if (hub->answered & mask)
-            hub->connected = (uint8_t)(hub->connected | mask);
         break;
     default:
         if (sets && reply != 0u)
