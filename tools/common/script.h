@@ -48,6 +48,9 @@
 
 #define RT_SCRIPT_HANDOFF_PC 0x0100u
 
+/* The clocks a frame of rt_script_add_presses() lasts: those of a screen. */
+#define RT_SCRIPT_FRAME 70224u
+
 /* The trigger opcodes. RT_OPCODE_LD_B_B repeats detect.h's definition
  * token for token (C17 6.10.3p2 allows it): this header must not include
  * detect.h, which includes gb/gb.h, whose names clash with SameBoy's in
@@ -94,6 +97,16 @@ void rt_script_init(rt_script *s);
 /* Parses one WHEN:BUTTON:ACTION input and appends it. Returns 1, or 0 if
  * the text is malformed or the script is full. */
 int rt_script_add(rt_script *s, const char *text);
+
+/* Appends the inputs of one line of a plan, what a player presses in a game
+ * (tests/dmg07/game.c, tests/printer/game.c):
+ *
+ *   FIRST LAST EVERY BUTTON HOLD
+ *
+ * "100 400 60 a 5" is A at frames 100, 160 and on up to 400, held for 5
+ * frames. Returns 1, or 0 if the line is malformed or the script is full,
+ * and then some of its inputs may be in. */
+int rt_script_add_presses(rt_script *s, const char *line);
 
 /* The SGB models' lines (docs/research/phase-13.md, D7, "Step 4 as
  * built"): an SGB has no matrix, its host drives P10-P13, and the bench is

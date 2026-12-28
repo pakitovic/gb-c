@@ -53,7 +53,7 @@
 
 #define PORTS        GB_DMG07_PORTS
 #define MAX_ROM      0x80000u
-#define FRAME_CLOCKS 70224u
+#define FRAME_CLOCKS RT_SCRIPT_FRAME
 #define PIXELS       ((size_t)GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT)
 #define MAX_SHOWN    32u
 
@@ -93,39 +93,20 @@ static void on_vblank(void *user)
         rt_hashes_frame(&p->hashes, p->shown, PIXELS);
 }
 
-static int add_press(rt_script *s, unsigned long frame, const char *button,
-                     unsigned long hold)
-{
-    char text[64];
-
-    (void)snprintf(text, sizeof text, "%llu:%s:press",
-                   (unsigned long long)frame * FRAME_CLOCKS, button);
-    if (!rt_script_add(s, text))
-        return 0;
-    (void)snprintf(text, sizeof text, "%llu:%s:release",
-                   (unsigned long long)(frame + hold) * FRAME_CLOCKS, button);
-    return rt_script_add(s, text);
-}
-
 /* One line of a plan; whether it is right. */
 static int add_line(const char *line)
 {
-    char ports[8], button[8], more;
-    unsigned long first, last, every, hold, frame;
+    char ports[8];
     const char *port;
+    int rest = 0;
 
-    if (sscanf(line, "%7s %lu %lu %lu %7s %lu %c", ports, &first, &last, &every,
-               button, &hold, &more)
-            != 6
-        || every == 0u || hold == 0u || last < first)
+    if (sscanf(line, "%7s %n", ports, &rest) != 1 || rest == 0)
         return 0;
     for (port = ports; *port != '\0'; port++) {
-        if (*port < '1' || *port >= '1' + (int)PORTS)
+        if (*port < '1' || *port >= '1' + (int)PORTS
+            || !rt_script_add_presses(&players[*port - '1'].script,
+                                      line + rest))
             return 0;
-        for (frame = first; frame <= last; frame += every) {
-            if (!add_press(&players[*port - '1'].script, frame, button, hold))
-                return 0;
-        }
     }
     return 1;
 }

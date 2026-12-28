@@ -18,3 +18,7 @@ target_include_directories(bench_common PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(bench_common PUBLIC gb_compile_options gb_sha256
   PRIVATE gb::headers)
+if(MSVC)
+  # script.c's sscanf() is standard C; MSVC's C4996 would reject it.
+  target_compile_definitions(bench_common PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
