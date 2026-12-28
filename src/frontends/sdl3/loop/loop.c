@@ -178,7 +178,8 @@ static void lend(gbf_loop *l)
 
 size_t gbf_loop_snapshot_size(size_t extra_size)
 {
-    return gb_core_size() + GBF_SHADOW_SIZE + sizeof(gb_sgb_t) + extra_size;
+    return gb_core_size() + GBF_SHADOW_SIZE + sizeof(gb_sgb_t)
+           + GB_PRINTER_STATE_SIZE + extra_size;
 }
 
 static void save_snapshot(gbf_loop *l)
@@ -192,6 +193,9 @@ static void save_snapshot(gbf_loop *l)
     s += GBF_SHADOW_SIZE;
     memcpy(s, &l->sgb, sizeof l->sgb);
     s += sizeof l->sgb;
+    if (l->printer != NULL)
+        (void)gb_printer_save_state(l->printer, s, GB_PRINTER_STATE_SIZE);
+    s += GB_PRINTER_STATE_SIZE;
     if (l->host.save_extra != NULL)
         l->host.save_extra(l->host.user, s);
     gbf_rewind_push(&l->rewind, l->snapshot);
@@ -230,20 +234,50 @@ static void load_snapshot(gbf_loop *l)
     s += GBF_SHADOW_SIZE;
     memcpy(&l->sgb, s, sizeof l->sgb);
     s += sizeof l->sgb;
+    if (l->printer != NULL)
+        (void)gb_printer_load_state(l->printer, s, GB_PRINTER_STATE_SIZE);
+    s += GB_PRINTER_STATE_SIZE;
     if (l->host.load_extra != NULL)
         l->host.load_extra(l->host.user, s);
     restored(l, timeline);
+}
+
+size_t gbf_loop_host_state_size(const gbf_loop *l)
+{
+    return (is_sgb(l) ? gb_sgb_state_size(&l->sgb) : 0u)
+           + (l->printer != NULL ? GB_PRINTER_STATE_SIZE : 0u);
+}
+
+int gbf_loop_save_host_state(const gbf_loop *l, uint8_t *buffer, size_t size)
+{
+    size_t sgb = is_sgb(l) ? gb_sgb_state_size(&l->sgb) : 0u;
+
+    return size == gbf_loop_host_state_size(l)
+           && (sgb == 0u || gb_sgb_save_state(&l->sgb, buffer, sgb))
+           && (l->printer == NULL
+               || gb_printer_save_state(l->printer, buffer + sgb, size - sgb));
 }
 
 gb_status gbf_loop_load_state(gbf_loop *l, const uint8_t *state, size_t size,
                               const uint8_t *host, size_t host_size)
 {
     uint64_t timeline = gbf_loop_timeline(l);
+    gb_printer_t printer = {0};
     gb_status status;
     unsigned w;
 
-    /* The library's state first, on a copy: a block refused leaves the
-     * core as it was, and the core's refusal the library. */
+    /* The printer's block, the last, and the library's state are tried
+     * first, on copies: one refused leaves the core as it was, and the
+     * core's refusal leaves them. */
+    if (l->printer != NULL) {
+        printer = *l->printer;
+        if (host_size < GB_PRINTER_STATE_SIZE)
+            return GB_ERR_BAD_STATE;
+        host_size -= GB_PRINTER_STATE_SIZE;
+        if (!gb_printer_load_state(&printer, host + host_size,
+                                   GB_PRINTER_STATE_SIZE))
+            return GB_ERR_BAD_STATE;
+    }
     if (is_sgb(l)) {
         gb_sgb_t *copy = &l->sgb_copy;
 
@@ -261,6 +295,8 @@ gb_status gbf_loop_load_state(gbf_loop *l, const uint8_t *state, size_t size,
         if (status != GB_OK)
             return status;
     }
+    if (l->printer != NULL)
+        *l->printer = printer;
     /* Modulo 2^64 when the state's clock is ahead of the timeline: the
      * timeline still reads as before and moves on with the core. */
     l->offset = timeline - gb_clock_count(l->gb);
@@ -305,6 +341,8 @@ int gbf_loop_init(gbf_loop *l, void *core_memory, const gbf_host *host,
             != 0)
             return -1;
         l->snapshot = (uint8_t *)rewind_memory + room;
+        /* With no printer its part is never written. */
+        memset(l->snapshot, 0, snap);
         l->rewind_enabled = 1;
     }
     l->callbacks.user = l;
@@ -486,7 +524,8 @@ void gbf_loop_begin_frame(gbf_loop *l)
 
 /* The core has run to a frame's end, or as far as it was asked to: the
  * samples go to the host, an SGB's picture is composed, the motor's share
- * is reported and the rewind takes its snapshot. */
+ * is reported, the printer's time passes, so that its paper comes out while
+ * the port is silent too, and the rewind takes its snapshot. */
 void gbf_loop_end_frame(gbf_loop *l)
 {
     uint64_t start = l->frame_start, end = gb_clock_count(l->gb);
@@ -514,6 +553,8 @@ void gbf_loop_end_frame(gbf_loop *l)
         l->host.rumble(
             l->host.user,
             (uint32_t)(l->rumble_clocks * GBF_RUMBLE_FULL / (end - start)));
+    if (l->printer != NULL)
+        gb_printer_advance(l->printer, gbf_loop_timeline(l));
     if (l->rewind_enabled)
         save_snapshot(l);
 }

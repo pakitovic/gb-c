@@ -1,6 +1,6 @@
 /*
  * printer.c - a Game Boy Printer on a loop's link port (printer.h;
- * docs/research/phase-18.md, D2, D3, D6).
+ * docs/research/phase-18.md, D2, D3, D6, D8).
  */
 #include "printer.h"
 
@@ -25,7 +25,8 @@ int gbf_printer_plug(gbf_loop *l, gb_printer_t *printer)
 {
     if (l->model == GB_MODEL_SGB_NTSC || l->model == GB_MODEL_SGB_PAL)
         return -1;
-    gbf_loop_hold_rewind(l, 1);
+    if (l->rewind_enabled) /* its frames have no printer */
+        gbf_rewind_clear(&l->rewind);
     /* The console may have run for a while: no time passes for that. */
     gb_printer_set_clock(printer, gbf_loop_timeline(l));
     l->printer = printer;
@@ -33,12 +34,4 @@ int gbf_printer_plug(gbf_loop *l, gb_printer_t *printer)
     l->callbacks.serial_bit_end = on_serial_bit_end;
     gb_set_callbacks(l->gb, &l->callbacks);
     return 0;
-}
-
-unsigned gbf_printer_pace(gbf_loop *l, unsigned max_frames)
-{
-    unsigned run = gbf_loop_pace(l, max_frames);
-
-    gb_printer_advance(l->printer, gbf_loop_timeline(l));
-    return run;
 }

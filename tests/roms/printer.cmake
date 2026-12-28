@@ -152,6 +152,25 @@ foreach(model IN ITEMS dmg-b cgb-e)
     "100% [gb-c]~~====================~~ok?")
 endforeach()
 
+# The same print cut by a save state of the headless mode, in the data and in
+# the job, and gone back over with its rewind (docs/research/phase-18.md, D8,
+# "Step 4 as built"; tests/cmake/printer_state.cmake). The SGB2's file has the
+# library's block and the printer's.
+foreach(model IN ITEMS dmg-b sgb2 cgb-e)
+  add_test(NAME gbprinter-state@${model}
+    COMMAND "${CMAKE_COMMAND}"
+            "-DGBPRINTER=$<TARGET_FILE:gbprinter>"
+            "-DHEADLESS=$<TARGET_FILE:gb-headless>"
+            "-DEMULATOR=${gb_gbprinter_emulator}"
+            "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/gbprinter/state@${model}"
+            "-DROM=${gb_gbprinter_dir}/print.gb" -DMODEL=${model}
+            -P "${PROJECT_SOURCE_DIR}/tests/cmake/printer_state.cmake")
+  set_tests_properties(gbprinter-state@${model} PROPERTIES
+    SKIP_REGULAR_EXPRESSION "skipped: "
+    LABELS
+    "${gb_printer_phase};rom;gate;state;frontend;printer;model-${model}")
+endforeach()
+
 add_test(NAME gbprinter-endings
   COMMAND "${CMAKE_COMMAND}"
           "-DGBPRINTER=$<TARGET_FILE:gbprinter>"
