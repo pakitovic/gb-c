@@ -4,6 +4,7 @@
 #include "script.h"
 
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -86,6 +87,34 @@ int rt_script_add(rt_script *s, const char *text)
     in.state = RT_INPUT_WAITING;
     s->inputs[s->count++] = in;
     s->rescan = 1;
+    return 1;
+}
+
+static int add_at(rt_script *s, unsigned long frame, const char *button,
+                  const char *action)
+{
+    char text[64];
+
+    (void)snprintf(text, sizeof text, "%llu:%s:%s",
+                   (unsigned long long)frame * RT_SCRIPT_FRAME, button, action);
+    return rt_script_add(s, text);
+}
+
+int rt_script_add_presses(rt_script *s, const char *line)
+{
+    unsigned long first, last, every, hold, frame;
+    char button[8], more;
+
+    if (sscanf(line, "%lu %lu %lu %7s %lu %c", &first, &last, &every, button,
+               &hold, &more)
+            != 5
+        || every == 0u || hold == 0u || last < first)
+        return 0;
+    for (frame = first; frame <= last; frame += every) {
+        if (!add_at(s, frame, button, "press")
+            || !add_at(s, frame + hold, button, "release"))
+            return 0;
+    }
     return 1;
 }
 

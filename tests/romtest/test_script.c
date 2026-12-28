@@ -281,6 +281,38 @@ static void test_resume(gbt_ctx *t)
     GBT_CHECK(t, s.pressed == 0u);
 }
 
+/* The lines of a plan (rt_script_add_presses()): frames of 70,224 clocks,
+ * the last one included, and a release HOLD frames after each press. */
+static void test_presses(gbt_ctx *t)
+{
+    static rt_script s;
+    unsigned i;
+
+    rt_script_init(&s);
+    GBT_CHECK(t, rt_script_add_presses(&s, "100 220 60 a 5\n"));
+    GBT_CHECK(t, s.count == 6u);
+    for (i = 0; i < 3u; i++) {
+        const rt_input *in = &s.inputs[2u * i];
+
+        GBT_CHECK(t, in[0].button == 4u && in[0].press == 1u);
+        GBT_CHECK(t, in[0].clock == (100u + 60u * i) * UINT64_C(70224));
+        GBT_CHECK(t, in[1].button == 4u && in[1].press == 0u);
+        GBT_CHECK(t, in[1].clock == (105u + 60u * i) * UINT64_C(70224));
+    }
+    GBT_CHECK(t, rt_script_add_presses(&s, "7 7 1 start 1"));
+    GBT_CHECK(t, s.count == 8u && s.inputs[6].button == 7u);
+
+    GBT_CHECK(t, !rt_script_add_presses(&s, ""));
+    GBT_CHECK(t, !rt_script_add_presses(&s, "1 1 1 a"));
+    GBT_CHECK(t, !rt_script_add_presses(&s, "1 1 1 a 1 1"));
+    GBT_CHECK(t, !rt_script_add_presses(&s, "2 1 1 a 1"));
+    GBT_CHECK(t, !rt_script_add_presses(&s, "1 1 0 a 1"));
+    GBT_CHECK(t, !rt_script_add_presses(&s, "1 1 1 a 0"));
+    GBT_CHECK(t, !rt_script_add_presses(&s, "1 1 1 x 1"));
+    GBT_CHECK(t, s.count == 8u);
+    GBT_CHECK(t, !rt_script_add_presses(&s, "1 999 1 a 1")); /* full */
+}
+
 int main(void)
 {
     static const gbt_case cases[] = {
@@ -295,6 +327,7 @@ int main(void)
         {"host_lines", test_host_lines},
         {"empty", test_empty},
         {"resume", test_resume},
+        {"presses", test_presses},
     };
     return gbt_run(cases, GBT_COUNT(cases));
 }

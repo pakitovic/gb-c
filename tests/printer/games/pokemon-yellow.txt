@@ -1,0 +1,45 @@
+# Pokemon Yellow: the list of a box of the PC (../game.c has the format;
+# docs/research/phase-18.md, "Step 5 as built").
+
+# A saved game made by hand: the player, RED, at the PC of Viridian City's
+# Pokemon Center. The name; then what the game keeps of the map, from its
+# number, $29, on; and the header and the connections of the tileset.
+ram 2598 91 84 83 50 93 8E 50
+ram 2605 F5 40 BD 02 00 29 16 C7 04 0D 00 01 00
+ram 2612 0A 06 04 07 DF 40 63 42 5D 42 00 FF 92 41 EB C6
+ram 2622 0A 0A 23 00 09 C8 FF 7D 50 AB C7 0A 0A 00 00 F9
+ram 2632 C6 FF
+ram 263E FF
+# The map's sprites.
+ram 27D0 08 0E 54 9B 00 08 08 1A 80 53 80 4D 19 4B 18 19
+ram 27E0 1E FF
+ram 2D3C 29
+ram 2D4C 10
+ram 2D5C 07
+ram 2D6C 2A
+ram 2D7C 44
+# The box: how many, their species, and names of six equal letters.
+ram 30C0 08 99 B0 B1 7B 70 24 A5 05 FF
+ram 3446 80 80 80 80 80 80 50
+ram 3451 81 81 81 81 81 81 50
+ram 345C 82 82 82 82 82 82 50
+ram 3467 83 83 83 83 83 83 50
+ram 3472 84 84 84 84 84 84 50
+ram 347D 85 85 85 85 85 85 50
+ram 3488 86 86 86 86 86 86 50
+ram 3493 87 87 87 87 87 87 50
+# The complement of the sum of $2598 to $3522.
+ram 3523 71
+
+# The title, CONTINUE and the saved game's window.
+  60   900   60  start   4
+ 960   960    1  a       4
+1060  1060    1  a       4
+# The PC, in front of the player, and Bill's.
+1400  1400    1  up     10
+1500  1500    1  a       4
+1800  2600  200  a       4
+2900  2900    1  a       4
+# PRINT BOX.
+3400  3580   60  down    4
+3700  3700    1  a       4

@@ -1,0 +1,29 @@
+# Link's Awakening DX: the second photograph of the album (../game.c has the
+# format; docs/research/phase-18.md, "Step 5 as built").
+
+# A saved game made by hand. The marks of the three slots, and in the first:
+# the name, LINK; the hearts, full, and how many; the room, $B5 of map $10,
+# which is the camera shop, and the place in it; and the twelve photographs.
+ram 0100 01 03 05 07 09
+ram 04AD 01 03 05 07 09
+ram 085A 01 03 05 07 09
+ram 0454 4C 49 4E 4B 20
+ram 045F 18 03
+ram 0464 01 10 B5 50 60
+ram 04AB FF 0F
+
+# The title and the first slot.
+ 200   200    1  start   4
+ 420   420    1  start   4
+ 700   700    1  a       4
+# To the album, and what the shop's keeper says.
+1000  1000    1  left   40
+1060  1060    1  up     60
+1150  1150    1  a       4
+1300  1300    1  a       4
+1500  1900  200  a       4
+2700  2700    1  a       4
+3500  3500    1  a       4
+# The second photograph, Print and OK.
+3700  3700    1  right   4
+3900  4700  400  a       4

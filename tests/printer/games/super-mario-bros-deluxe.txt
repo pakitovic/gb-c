@@ -1,0 +1,23 @@
+# Super Mario Bros. Deluxe: the banner GAME BOY (../game.c has the format;
+# docs/research/phase-18.md, "Step 5 as built").
+
+# What opens the Mystery Room of the Toy Box: the fewest bytes of a saved
+# game that do. The table of records and the mark of a formatted RAM.
+ram 0370 07 07 07 07 66 08 00 00 00 00 00 00 06 A2 29 40
+ram 0380 06 A2 29 40 07 BF 07 0F 07 C5 04 15 07 C1 09 0D
+ram 03BE 01 00 4C 05
+
+# The title and the Toy Box.
+ 420   420    1  start   4
+ 540   540    1  up      4
+ 570   600   30  right   4
+ 640   640    1  a       4
+# The Mystery Room, and in it the third Toad.
+ 780   780    1  down    4
+ 840   840    1  a       4
+1200  1300  100  right   4
+1500  1500    1  a       4
+# The second banner, and Print.
+1760  1760    1  right   4
+2000  2000    1  a       4
+2300  2300    1  a       4

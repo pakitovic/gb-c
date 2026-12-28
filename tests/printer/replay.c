@@ -2,7 +2,8 @@
  * printer-replay: a recording of a real Game Boy Printer against the
  * library (docs/research/phase-18.md, D7.1; the gate's first two criteria).
  *
- *   printer-replay <directory> <turn> <bytes> <packets> <class>=<n>... [-v]
+ *   printer-replay <directory> <turn> <bytes> <packets> <class>=<n>...
+ *                  [paper=<first>+<sheets>:<sha256>] [-v]
  *
  * The directory holds the recording's channels, as a Saleae .sal archive
  * has them: digital-0.bin is what the console sends, -1 what the printer
@@ -26,11 +27,16 @@
  * What is not named must be 0. The counts are exact, so that a change of
  * the library that moves one does not pass unseen.
  *
+ * paper= names a print of the recording, so many sheets from the first, and
+ * its digest (paper.h): the one a game of tests/roms/printer.cmake must
+ * print too. -v lists the sheets.
+ *
  * Exit status: 0 when the counts are those given, 1 when they are not, 2
  * on an error, 77 when the recording is missing (SKIP_RETURN_CODE).
  */
 #include "gb/gb.h"
 #include "gb/gb_printer.h"
+#include "paper.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -198,7 +204,23 @@ typedef struct replay {
 
     unsigned long bytes, packets, counts[CLASSES];
     int verbose;
+
+    /* The print that paper= names, and the sheets that came out. */
+    paper_digest paper;
+    unsigned long sheets, first, wanted;
 } replay;
+
+static void on_paper(void *user, const uint8_t *dots, unsigned exposure)
+{
+    replay *r = user;
+
+    if (r->verbose)
+        printf("%8.3f s: sheet %lu, %s\n", (double)r->clock / GB_CLOCK_HZ,
+               r->sheets, dots != NULL ? "a band" : "a feed");
+    if (r->sheets - r->first < r->wanted) /* unsigned: not before it */
+        paper_add(&r->paper, dots, exposure);
+    r->sheets++;
+}
 
 /* Whether a job begins or ends within EDGE, either way. */
 static int near_edge(const replay *r)
@@ -206,6 +228,7 @@ static int near_edge(const replay *r)
     static gb_printer_t later;
 
     later = r->printer;
+    later.paper = NULL; /* its sheets are not this printer's */
     gb_printer_advance(&later, r->clock + EDGE);
     return r->clock - r->job_moved < EDGE || r->clock - r->silent < EDGE
            || gb_printer_busy(&later) != r->busy;
@@ -341,6 +364,56 @@ static unsigned long expected(int argc, char **argv, const char *name)
     return 0u;
 }
 
+/* Whether an argument after the four numbers is one this program has: one
+ * that is misspelt would leave its check out. */
+static int known(const char *argument)
+{
+    const char *value = strchr(argument, '=');
+    size_t length = value != NULL ? (size_t)(value - argument) : 0u;
+    unsigned class;
+
+    for (class = 0; class < CLASSES; class++)
+        if (length != 0u && strlen(class_names[class]) == length
+            && strncmp(argument, class_names[class], length) == 0)
+            return 1;
+    return strncmp(argument, "paper=", 6) == 0 || strcmp(argument, "-v") == 0;
+}
+
+/* The digest given for a print, whose place goes to r, or NULL. */
+static const char *expected_paper(int argc, char **argv, replay *r)
+{
+    static const char name[] = "paper=";
+    int i;
+
+    for (i = 5; i < argc; i++) {
+        char *at = argv[i] + sizeof name - 1u;
+
+        if (strncmp(argv[i], name, sizeof name - 1u) != 0)
+            continue;
+        r->first = strtoul(at, &at, 10);
+        if (*at == '+')
+            r->wanted = strtoul(at + 1, &at, 10);
+        if (*at != ':' || r->wanted == 0u)
+            fail("paper= is not <first>+<sheets>:<sha256>");
+        return at + 1;
+    }
+    return NULL;
+}
+
+/* Whether the print is all there and has this digest. */
+static int check_paper(replay *r, const char *digest)
+{
+    char text[PAPER_TEXT];
+    const char *hex;
+
+    paper_text(&r->paper, text);
+    hex = strrchr(text, ' ') + 1;
+    printf("sheets %lu to %lu of %lu: %s\n", r->first,
+           r->first + r->wanted - 1u, r->sheets, text);
+    return r->sheets - r->first >= r->wanted && r->sheets > r->first
+           && strcmp(hex, digest) == 0;
+}
+
 int main(int argc, char **argv)
 {
     static replay r;
@@ -348,20 +421,28 @@ int main(int argc, char **argv)
     size_t from[2] = {0u, 0u}, i;
     unsigned long turn;
     unsigned class;
+    const char *paper;
     int ok;
 
     turn = argc >= 5 ? strtoul(argv[2], NULL, 10) : 0u;
     if (turn == 0u) {
         fprintf(stderr, "usage: printer-replay <directory> <turn> <bytes> "
-                        "<packets> <class>=<n>... [-v]\n");
+                        "<packets> <class>=<n>... "
+                        "[paper=<first>+<sheets>:<sha256>] [-v]\n");
         return 2;
+    }
+    for (i = 5; i < (size_t)argc; i++) {
+        if (!known(argv[i]))
+            fail("an argument it does not know");
     }
     r.verbose = strcmp(argv[argc - 1], "-v") == 0;
     channel[0] = read_channel(argv[1], "digital-0.bin");
     channel[1] = read_channel(argv[1], "digital-1.bin");
     channel[2] = read_channel(argv[1], "digital-2.bin");
 
-    gb_printer_init(&r.printer, NULL, NULL);
+    paper = expected_paper(argc, argv, &r);
+    paper_init(&r.paper);
+    gb_printer_init(&r.printer, on_paper, &r);
     gb_printer_set_turn(&r.printer,
                         (uint32_t)((uint64_t)turn * GB_CLOCK_HZ / 1000000u));
     /* The clock's falling edges are every other one. */
@@ -391,5 +472,9 @@ int main(int argc, char **argv)
     printf("\n");
     if (!ok)
         printf("not the counts given\n");
+    if (paper != NULL && !check_paper(&r, paper)) {
+        printf("not the paper given, %s\n", paper);
+        ok = 0;
+    }
     return ok ? 0 : 1;
 }
