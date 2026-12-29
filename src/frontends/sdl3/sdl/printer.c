@@ -1,7 +1,7 @@
 /*
  * printer.c - the Game Boy Printer in the player (app.h;
  * docs/research/phase-18.md, "Addendum: the printer in the SDL3 player",
- * C1 to C7).
+ * C1 to C6).
  *
  * The printer is on the port of the only console: the link cable and the
  * Four Player Adapter are refused while it is plugged in, and it with them.
@@ -27,20 +27,18 @@
 /* Clocks of a frame. */
 #define FRAME_CLOCKS 70224u
 
-#define MARGIN 4 /* dots at each side of the strip in the window */
-#define SHOWN_ROWS                                                             \
-    224 /* of the window when it opens: a page, 208, and more                  \
-         */
+/* Of the window: dots at each side of the strip; its rows when it opens, a
+ * page, 208, and more; and the rows of a notch of the wheel. */
+#define MARGIN      4
+#define SHOWN_ROWS  224
+#define SCROLL_ROWS 16.0f
 #define DESK        0x55, 0x57, 0x5E, 0xFF
-#define SCROLL_ROWS 16.0f /* for a notch of the wheel */
 
 struct gbs_printer {
     gb_printer_t device;
     gbf_paper paper;
     uint8_t *dots;
-    int unsaved;              /* the strip ended, and is not in its file */
-    uint32_t named;           /* the strip that path is of, plus 1 */
-    char path[GBS_PATH + 64]; /* its file */
+    char path[GBS_PATH + 64]; /* the last file written */
     int open;                 /* its window is to be seen */
     uint32_t back;            /* rows scrolled up from the end */
     SDL_Window *window;
@@ -56,52 +54,41 @@ static const SDL_Color greys[4] = {{255, 255, 255, 255},
 
 /* --- The strip ------------------------------------------------------------ */
 
-/* A strip that went on after a rewind goes to the file it had: it is the
- * same picture. */
-static int save(gbs_app *app)
+/* Writes the strip (../loop/paper.h). */
+static int write_png(void *user, const gbf_paper *paper, int again)
 {
-    gbs_printer *p = app->printer;
-    SDL_Surface *surface;
+    gbs_app *app = user;
+    char *path = app->printer->path;
+    SDL_Surface *surface = NULL;
     SDL_Palette *palette;
     int ok = 0;
 
-    if (p->named != p->paper.strip + 1u) {
-        if (gbs_dated_path(app, "printer-", p->path, sizeof p->path) != 0)
-            return 0;
-        p->named = p->paper.strip + 1u;
+    if (again
+        || gbs_dated_path(app, "printer-", path, sizeof app->printer->path)
+               == 0)
+        surface = SDL_CreateSurfaceFrom(
+            GB_PRINTER_WIDTH, (int)gbf_paper_rows(paper),
+            SDL_PIXELFORMAT_INDEX8, paper->dots, GB_PRINTER_WIDTH);
+    if (surface != NULL) {
+        palette = SDL_CreateSurfacePalette(surface);
+        ok = palette != NULL
+             && SDL_SetPaletteColors(palette, greys, 0,
+                                     (int)SDL_arraysize(greys))
+             && SDL_SavePNG(surface, path);
+        SDL_DestroySurface(surface);
     }
-    surface = SDL_CreateSurfaceFrom(
-        GB_PRINTER_WIDTH, (int)gbf_paper_rows(&p->paper),
-        SDL_PIXELFORMAT_INDEX8, p->paper.dots, GB_PRINTER_WIDTH);
-    if (surface == NULL)
-        return 0;
-    palette = SDL_CreateSurfacePalette(surface);
-    if (palette != NULL
-        && SDL_SetPaletteColors(palette, greys, 0, (int)SDL_arraysize(greys)))
-        ok = SDL_SavePNG(surface, p->path);
-    SDL_DestroySurface(surface);
-    if (ok)
-        SDL_Log("gb-c: %s", p->path);
-    return ok;
+    if (!ok) {
+        gbs_error(app, "Cannot write\nthe paper");
+        return -1;
+    }
+    SDL_Log("gb-c: %s", path);
+    gbs_message(app, "Paper saved");
+    return 0;
 }
 
 int gbs_printer_keep(gbs_app *app)
 {
-    gbs_printer *p = app->printer;
-
-    if (p == NULL)
-        return 0;
-    if (gbf_paper_end(&p->paper))
-        p->unsaved = 1;
-    if (!p->unsaved)
-        return 0;
-    if (!save(app)) {
-        gbs_error(app, "Cannot write\nthe paper");
-        return -1;
-    }
-    p->unsaved = 0;
-    gbs_message(app, "Paper saved");
-    return 0;
+    return app->printer != NULL ? gbf_paper_keep(&app->printer->paper) : 0;
 }
 
 void gbs_printer_frames(gbs_app *app, unsigned frames)
@@ -110,12 +97,8 @@ void gbs_printer_frames(gbs_app *app, unsigned frames)
 
     /* A frame shown while going back is run again: its picture may yet be
      * taken in. */
-    if (p == NULL || frames == 0u || app->loop->rewinding)
-        return;
-    if (gbf_paper_run(&p->paper, &p->device, frames * FRAME_CLOCKS)) {
-        p->unsaved = 1;
-        (void)gbs_printer_keep(app);
-    }
+    if (p != NULL && frames != 0u && !app->loop->rewinding)
+        (void)gbf_paper_run(&p->paper, &p->device, frames * FRAME_CLOCKS);
 }
 
 static int fullscreen(const gbs_app *app)
@@ -130,21 +113,20 @@ static void on_paper(void *user, const uint8_t *dots, unsigned exposure)
     gbs_printer *p = app->printer;
 
     (void)exposure; /* not in the picture (D5) */
-    /* What cannot be written stays, and what comes out is lost, which the
-     * message says. */
-    if (p->unsaved && gbs_printer_keep(app) != 0)
-        return;
-    if (gbf_paper_rows(&p->paper) == 0u || p->paper.ended) {
+    switch (gbf_paper_add(&p->paper, dots)) {
+    case 1: /* another picture begins */
         p->open = 1;
         p->back = 0;
         if (fullscreen(app)) /* where its window waits (C1) */
             gbs_message(app, "Printing");
+        break;
+    case 0:
+        if (p->back > 0u) /* what is being looked at stays still */
+            p->back += GB_PRINTER_ROWS;
+        break;
+    default: /* lost, as write_png() said */
+        break;
     }
-    if (gbf_paper_add(&p->paper, dots) != 0 /* full: another begins */
-        && (gbs_printer_keep(app) != 0 || gbf_paper_add(&p->paper, dots) != 0))
-        return;
-    if (p->back > 0u) /* what is being looked at stays still */
-        p->back += GB_PRINTER_ROWS;
 }
 
 /* The rewind's snapshots hold where the strip was (../loop/paper.h). */
@@ -218,7 +200,7 @@ int gbs_printer_plug(gbs_app *app)
         return -1;
     }
     gb_printer_init(&p->device, on_paper, app);
-    gbf_paper_init(&p->paper, p->dots, SHEETS);
+    gbf_paper_init(&p->paper, p->dots, SHEETS, write_png, app);
     app->printer = p;
     if (gbf_printer_plug(app->loop, &p->device) != 0) {
         drop(app);
@@ -244,8 +226,9 @@ void gbs_printer_restarted(gbs_app *app)
 {
     if (app->printer == NULL || gbf_printer_restarted(app->loop) == 0)
         return;
-    if (gbs_printer_keep(app) == 0)
-        gbs_error(app, "Printer unplugged:\nno link port");
+    gbs_error(app, gbs_printer_keep(app) == 0
+                       ? "Printer unplugged:\nno link port"
+                       : "Printer unplugged:\nits paper is lost");
     drop(app);
 }
 

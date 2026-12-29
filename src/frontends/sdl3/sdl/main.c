@@ -110,8 +110,11 @@ int gbs_start_rom(gbs_app *app, unsigned index, size_t size, const char *path)
         gbs_error(app, "Not a supported\nROM");
         return -1;
     }
-    if (path != app->rom_path) /* a reset's own */
+    if (path != app->rom_path) { /* a reset's own */
+        /* The printer's paper is named after the ROM that printed it. */
+        (void)gbs_printer_keep(app);
         memcpy(app->rom_path, path, strlen(path) + 1u);
+    }
     app->rom_live = index;
     app->rom_size = size;
     app->running = model;
@@ -217,7 +220,6 @@ int gbs_open_rom(gbs_app *app, const char *path)
     }
     /* D22: the running cartridge's .sav is written before another ROM. */
     gbs_flush_battery(app);
-    (void)gbs_printer_keep(app); /* and its paper, named after it */
     /* A8: the same .sav as the other console's, unless that one is on
      * the .sa2 already. */
     app->second_files =

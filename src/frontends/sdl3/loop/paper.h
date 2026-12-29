@@ -15,6 +15,10 @@
  * the strip never has a band twice, and no frame shown while the rewind key
  * is held leaves its paper there.
  *
+ * The host writes the file, and this says when, and whether over the one the
+ * strip has: a picture gone back into and printed again is the same one. A
+ * strip shorter than its file never replaces it.
+ *
  * C17 under the core's rules, as the loop: the host lends the memory.
  */
 #ifndef GBF_PAPER_H
@@ -43,11 +47,22 @@ extern "C" {
  * them: 30 s. The longest wait inside a recorded picture is 23.5 s. */
 #define GBF_PAPER_QUIET (30u * (uint64_t)GB_CLOCK_HZ)
 
+struct gbf_paper;
+
+/* Writes the strip: over the file it wrote last when again is nonzero, or to
+ * a new one. Returns 0, or -1 when it could not. */
+typedef int (*gbf_paper_write)(void *user, const struct gbf_paper *p,
+                               int again);
+
 typedef struct gbf_paper {
     uint8_t *dots;     /* the host's */
     uint32_t capacity; /* sheets */
+    gbf_paper_write write;
+    void *user;
     uint32_t sheets;
     uint32_t strip; /* which one this is, from 0 */
+    uint32_t filed; /* the sheets in its file; 0: it has none */
+    uint8_t fresh;  /* there is paper on it that no file has */
     uint8_t feeds;  /* the last sheets that are feeds, up to END_FEEDS */
     uint8_t ended;  /* its picture is whole: the next sheet starts another */
     uint64_t quiet; /* clocks without a job or data */
@@ -55,23 +70,27 @@ typedef struct gbf_paper {
 
 /* A roll with nothing printed, whose strip holds capacity sheets of
  * GBF_PAPER_SHEET bytes in dots. */
-void gbf_paper_init(gbf_paper *p, uint8_t *dots, uint32_t capacity);
+void gbf_paper_init(gbf_paper *p, uint8_t *dots, uint32_t capacity,
+                    gbf_paper_write write, void *user);
 
 /* A sheet more: 16 rows of dots, or blank ones for NULL (gb_printer_paper).
- * It starts another strip when this one had ended. Returns 0, or -1 with the
- * strip as it was when it is full: the host ends it and adds the sheet to
- * the next. */
+ * It starts another strip when this one had ended, or is full and could be
+ * written. Returns 1 when it is the first of its strip and 0 when not, or
+ * -1 with the sheet lost and the strip as it was: its picture ended, or is
+ * all it holds, and could not be written yet. */
 int gbf_paper_add(gbf_paper *p, const uint8_t *dots);
 
-/* After clocks of the console's time with printer on its port: 1 when the
- * picture ended in them, for the host to keep it. It did when the printer
- * stopped after GBF_PAPER_END_FEEDS feeds or by a Break, or has been
- * GBF_PAPER_QUIET without a job or data. */
+/* After clocks of the console's time with printer on its port: writes the
+ * picture when it ended in them. It did when the printer stopped after
+ * GBF_PAPER_END_FEEDS feeds or by a Break, or has been GBF_PAPER_QUIET
+ * without a job or data. Returns 0, or -1 when it could not be written: the
+ * next sheet, or gbf_paper_keep(), tries again. */
 int gbf_paper_run(gbf_paper *p, const gb_printer_t *printer, uint32_t clocks);
 
-/* Ends the picture where it is. 1 when there is one to keep, or 0: it had
- * ended, or nothing is printed on the strip, which is emptied. */
-int gbf_paper_end(gbf_paper *p);
+/* The strip is about to be lost: ends its picture and writes what no file
+ * has. Nothing for a blank strip. Returns 0, or -1 when it could not be
+ * written, with the picture as it was. */
+int gbf_paper_keep(gbf_paper *p);
 
 /* Rows of the strip. */
 uint32_t gbf_paper_rows(const gbf_paper *p);

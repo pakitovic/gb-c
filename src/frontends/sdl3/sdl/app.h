@@ -424,8 +424,8 @@ int gbs_printer_plug(gbs_app *app);
 void gbs_printer_toggle(gbs_app *app);
 /* After app ran frames: writes the picture that ended in them (C2). */
 void gbs_printer_frames(gbs_app *app, unsigned frames);
-/* Writes the strip, which is about to be lost, unless it is blank or
- * written already. 0, or -1 with a message when it could not be. */
+/* Writes the strip, which is about to be lost (gbf_paper_keep()). 0, or -1
+ * with a message. */
 int gbs_printer_keep(gbs_app *app);
 /* app was reset or loaded a ROM: the printer is unplugged when its model has
  * no port. */

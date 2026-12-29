@@ -6,41 +6,36 @@
 
 #include <string.h>
 
-void gbf_paper_init(gbf_paper *p, uint8_t *dots, uint32_t capacity)
+void gbf_paper_init(gbf_paper *p, uint8_t *dots, uint32_t capacity,
+                    gbf_paper_write write, void *user)
 {
     memset(p, 0, sizeof *p);
     p->dots = dots;
     p->capacity = capacity;
+    p->write = write;
+    p->user = user;
 }
 
-static void empty(gbf_paper *p)
+static void next_strip(gbf_paper *p)
 {
-    p->sheets = 0;
-    p->feeds = p->ended = 0;
+    p->strip++;
+    p->sheets = p->filed = 0;
+    p->fresh = p->feeds = p->ended = 0;
     p->quiet = 0;
 }
 
-int gbf_paper_add(gbf_paper *p, const uint8_t *dots)
+static int write_strip(gbf_paper *p)
 {
-    uint8_t *sheet;
+    int again = p->filed != 0u && p->sheets >= p->filed;
 
-    if (p->ended) {
-        empty(p);
-        p->strip++;
-    }
-    if (p->sheets == p->capacity)
+    if (!p->fresh)
+        return 0;
+    if (p->write(p->user, p, again) != 0) {
+        p->filed = 0; /* the folder may be another when it is tried again */
         return -1;
-    sheet = p->dots + p->sheets * GBF_PAPER_SHEET;
-    if (dots != NULL) {
-        memcpy(sheet, dots, GBF_PAPER_SHEET);
-        p->feeds = 0;
-    } else {
-        memset(sheet, 0, GBF_PAPER_SHEET);
-        if (p->feeds < GBF_PAPER_END_FEEDS)
-            p->feeds++;
     }
-    p->sheets++;
-    p->quiet = 0;
+    p->filed = p->sheets;
+    p->fresh = 0;
     return 0;
 }
 
@@ -54,16 +49,52 @@ static int blank(const gbf_paper *p)
     return 1;
 }
 
-int gbf_paper_end(gbf_paper *p)
+/* The picture is whole. A blank strip is none, and is let go. */
+static int end(gbf_paper *p)
 {
-    if (p->ended)
-        return 0;
     if (blank(p)) {
-        empty(p);
+        next_strip(p);
         return 0;
     }
     p->ended = 1u;
-    return 1;
+    return write_strip(p);
+}
+
+int gbf_paper_keep(gbf_paper *p)
+{
+    uint8_t ended = p->ended;
+
+    if (p->sheets == 0u)
+        return 0;
+    if (end(p) == 0)
+        return 0;
+    p->ended = ended;
+    return -1;
+}
+
+int gbf_paper_add(gbf_paper *p, const uint8_t *dots)
+{
+    uint8_t *sheet;
+
+    if (p->ended || p->sheets == p->capacity) {
+        if (gbf_paper_keep(p) != 0)
+            return -1;
+        if (p->sheets != 0u) /* a blank one is gone already */
+            next_strip(p);
+    }
+    sheet = p->dots + p->sheets * GBF_PAPER_SHEET;
+    if (dots != NULL) {
+        memcpy(sheet, dots, GBF_PAPER_SHEET);
+        p->feeds = 0;
+    } else {
+        memset(sheet, 0, GBF_PAPER_SHEET);
+        if (p->feeds < GBF_PAPER_END_FEEDS)
+            p->feeds++;
+    }
+    p->sheets++;
+    p->fresh = 1u;
+    p->quiet = 0;
+    return p->sheets == 1u;
 }
 
 int gbf_paper_run(gbf_paper *p, const gb_printer_t *printer, uint32_t clocks)
@@ -79,7 +110,7 @@ int gbf_paper_run(gbf_paper *p, const gb_printer_t *printer, uint32_t clocks)
     if (p->feeds < GBF_PAPER_END_FEEDS && !printer->blocked
         && p->quiet < GBF_PAPER_QUIET)
         return 0;
-    return gbf_paper_end(p);
+    return end(p);
 }
 
 uint32_t gbf_paper_rows(const gbf_paper *p)
@@ -119,10 +150,13 @@ void gbf_paper_restore(gbf_paper *p, const uint8_t *mark)
         return;
     if (sheets > p->sheets)
         return;
-    if (sheets == 0u && p->sheets > 0u)
-        p->strip++; /* another picture, and not the file of this one */
+    if (sheets == 0u) {
+        if (p->sheets > 0u) /* what comes is another picture */
+            next_strip(p);
+        return;
+    }
     p->sheets = sheets;
-    p->feeds = same ? mark[8] : 0u;
+    p->feeds = mark[8];
     p->ended = 0;
 }
 

@@ -224,6 +224,21 @@ typedef struct replay {
     uint64_t framed; /* the end of its last frame */
 } replay;
 
+/* The player's file of a picture. */
+static int on_picture(void *user, const gbf_paper *roll, int again)
+{
+    replay *r = user;
+
+    if (again || roll->sheets == ROLL)
+        fail("a picture longer than the strip");
+    r->pictures++;
+    if (r->verbose)
+        printf("%8.3f s: picture %lu, %u rows\n",
+               (double)r->framed / GB_CLOCK_HZ, r->pictures,
+               (unsigned)gbf_paper_rows(roll));
+    return 0;
+}
+
 static void on_paper(void *user, const uint8_t *dots, unsigned exposure)
 {
     replay *r = user;
@@ -234,8 +249,7 @@ static void on_paper(void *user, const uint8_t *dots, unsigned exposure)
     if (r->sheets - r->first < r->wanted) /* unsigned: not before it */
         paper_add(&r->paper, dots, exposure);
     r->sheets++;
-    if (gbf_paper_add(&r->roll, dots) != 0)
-        fail("a picture longer than the strip");
+    (void)gbf_paper_add(&r->roll, dots);
 }
 
 /* Whether a job begins or ends within EDGE, either way. */
@@ -338,13 +352,7 @@ static void run_frames(replay *r, uint64_t until)
         r->framed += FRAME;
         if (r->framed > r->clock) /* not in the middle of a byte */
             gb_printer_advance(&r->printer, r->framed);
-        if (gbf_paper_run(&r->roll, &r->printer, FRAME)) {
-            r->pictures++;
-            if (r->verbose)
-                printf("%8.3f s: picture %lu, %u rows\n",
-                       (double)r->framed / GB_CLOCK_HZ, r->pictures,
-                       (unsigned)gbf_paper_rows(&r->roll));
-        }
+        (void)gbf_paper_run(&r->roll, &r->printer, FRAME);
     }
 }
 
@@ -479,7 +487,7 @@ int main(int argc, char **argv)
 
     paper = expected_paper(argc, argv, &r);
     paper_init(&r.paper);
-    gbf_paper_init(&r.roll, r.dots, ROLL);
+    gbf_paper_init(&r.roll, r.dots, ROLL, on_picture, &r);
     gb_printer_init(&r.printer, on_paper, &r);
     gb_printer_set_turn(&r.printer,
                         (uint32_t)((uint64_t)turn * GB_CLOCK_HZ / 1000000u));

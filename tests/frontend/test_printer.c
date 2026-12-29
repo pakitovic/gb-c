@@ -47,6 +47,14 @@ static void on_paper(void *user, const uint8_t *dots, unsigned exposure)
     f->feeds += dots == NULL;
 }
 
+static int keep_nothing(void *user, const gbf_paper *p, int again)
+{
+    (void)user;
+    (void)p;
+    (void)again;
+    return 0;
+}
+
 static void save_roll(void *user, uint8_t *bytes)
 {
     gbf_paper_save(&((fixture *)user)->roll, bytes);
@@ -74,7 +82,7 @@ static int fixture_new(fixture *f, gb_model model)
     host.extra_size = GBF_PAPER_MARK;
     host.save_extra = save_roll;
     host.load_extra = load_roll;
-    gbf_paper_init(&f->roll, f->dots, 8u);
+    gbf_paper_init(&f->roll, f->dots, 8u, keep_nothing, NULL);
     f->loop = malloc(sizeof *f->loop);
     f->core = malloc(gb_core_size());
     f->rewind = malloc(REWIND_SIZE);
