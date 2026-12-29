@@ -770,7 +770,7 @@ is margins `$10` and `$03`, and a box of the PC `$10`, `$00`, `$00` and `$03`.
 3. for 30 s of the console's time with no job and no data.
 
 It is also written where it is when the printer is unplugged, another ROM is
-opened, the player quits or the strip is full (2,048 sheets, some 157 pages).
+started, the player quits or the strip is full (2,048 sheets, some 157 pages).
 A strip with nothing printed is not written.
 
 **Against the 19 recordings** (`printer-replay`, `pictures=`):
@@ -794,18 +794,22 @@ A strip with nothing printed is not written.
 
 **The file** goes beside the `.sav`: `<ROM>-printer-<date>-<time>.png`, a pixel
 a dot, in the four greys of step 3. The exposure is not in it (D5). When it
-cannot be written the player says so and keeps the paper to try again.
+cannot be written the player says so and keeps the paper. It tries again, with
+a new name in the folder of then, before the next sheet and when the paper is
+about to be lost. What the game prints until one of them works is lost.
 
 ### C3. Going back takes the paper in
 
-**Decided** (Q10). This changes D8, by which a rewind left the paper out. A snapshot of the
-rewind keeps how long the strip was, in ten bytes, and going back takes in what
-came out since. The printer then prints it again, so no band is there twice.
+**Decided** (Q10). This changes D8, by which a rewind left the paper out. A
+snapshot of the rewind keeps how long the strip was, in ten bytes, and going
+back takes in what came out since. The printer then prints it again, so no band is there twice.
 
 - A picture that had ended and is gone back into goes on, and is written to
-  the file it had.
+  the file it had, unless it ends shorter: then it has a file of its own, since
+  a finished one is never cut. Nothing is written when nothing came out since.
 - Once a picture is wholly taken in, what is printed next is another one, with
-  its own file. The first file stays.
+  its own file. The first file stays. So does the end of an earlier picture,
+  when the rewind goes back past the start of the next one and into it.
 - Nothing ends while the rewind key is held, since those frames are run again.
 - A slot holds no paper: loading one leaves the strip as it is.
 
@@ -834,13 +838,13 @@ had been plugged in, or pulled out, at that moment.
 
 ## Step 6 as built
 
-The strip and the rule are in `loop/paper.c` and the port in `loop/printer.c`,
-both without SDL and with unit tests. The window, the file and the menu are in
+The strip, the rule and when to write are in `loop/paper.c` and the port in `loop/printer.c`,
+both without SDL and with unit tests. The window, the PNG and the menu are in
 `sdl/printer.c`, which no test reaches. The library does not change.
 
 | Test | What it shows |
 |---|---|
-| `test_frontend_paper` | Each of the three ends and what does not end a picture, a blank strip, the way back into a picture and past it, and what the window shows |
+| `test_frontend_paper` | Each of the three ends and what does not end a picture, a blank and a full strip, the way back into a picture and past it, when a file is written, over which one and what happens when it cannot be, and what the window shows |
 | `test_frontend_printer` | Over a loop: the roll goes back with the game and prints the same again, unplugging, another ROM, and slots with and without a printer |
 | `printer-replay-<recording>` | How many pictures the rule finds in the paper of each recording, looking once a frame as the player does |
 | `printer-game-<game>-fast` | The four games with fast printing; `skipped` without the ROM |
