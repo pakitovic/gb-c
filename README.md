@@ -14,8 +14,8 @@ timing decision cites a hardware source. SameBoy is the reference oracle.
 gb-c plays the Game Boy library on every monochrome model, the Super Game
 Boy included, and the Game Boy Color's on every CGB revision SameBoy models,
 on the Game Boy Advance in GB/CGB mode too, and links two consoles by cable.
-It also puts up to four consoles on a Four Player Adapter. The Game Boy
-Printer is the phase in progress. `gb-c`, an SDL3 player, runs it all on PC
+It also puts up to four consoles on a Four Player Adapter and prints on a
+Game Boy Printer, the phase in progress. `gb-c`, an SDL3 player, runs it all on PC
 with sound, rewind, fast forward and save states.
 
 What the core covers today:
@@ -63,7 +63,7 @@ Beside the core, four portable libraries with no allocation of their own:
 - **Four Player Adapter** (`src/dmg07/`): the DMG-07 with one to four
   consoles, timed on captures of a real one.
 - **Game Boy Printer** (`src/printer/`): its protocol, its times and its
-  paper, checked against recordings of real ones. No frontend has it yet.
+  paper, checked against recordings of real ones.
 
 The core is checked against SameBoy, instruction by instruction, frame by
 frame and audio change by audio change, linked pairs included, and against
@@ -76,8 +76,8 @@ listed in [docs/HACKS.md](docs/HACKS.md); every hack sits behind one switch,
 How much of each published suite gb-c passes is shown row by row in the ROM
 reports, published from `main` at https://pakitovic.github.io/gb-c/.
 
-Not emulated yet: the Printer (in progress), the Camera, infrared, and the
-CGB-only and unlicensed cartridge boards.
+Not emulated yet: the Camera, infrared, and the CGB-only and unlicensed
+cartridge boards.
 
 | Phase | Scope | State |
 |---|---|---|
@@ -168,6 +168,7 @@ cmake --build --preset dev --target gb_sdl3
 build/dev/src/frontends/sdl3/gb-c game.gb
 build/dev/src/frontends/sdl3/gb-c game.gb --link other.gb   # two consoles
 build/dev/src/frontends/sdl3/gb-c game.gb --players 4       # four of them
+build/dev/src/frontends/sdl3/gb-c game.gb --printer         # a printer
 ```
 
 `cmake --build build/dev --target play` builds it and opens it with no ROM,
@@ -198,7 +199,11 @@ cable. With `--players`, or the menu's "4 players" page, two to four
 consoles run the ROM on one Four Player Adapter, in one window; a click or
 a hotkey picks the one the keyboard plays and the speakers sound. A game for
 two players only needs the cable: on the adapter it may hang, as it does not
-expect the adapter's bytes. The `.sav` is written on its own as the game
+expect the adapter's bytes. With `--printer`, or the menu's "Printer" page,
+a Game Boy Printer is on the port: its paper comes out in a window of its
+own, at the real speed or a faster one, and each picture is written beside
+the `.sav` as one PNG when it ends, however many pages the game sent it in.
+The `.sav` is written on its own as the game
 changes it. Its options live in `settings.txt` in SDL's per-user folder,
 written with their defaults on the first run, and are also reachable from an
 in-window menu; `docs/research/phase-9.md` describes them.

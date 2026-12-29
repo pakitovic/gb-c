@@ -410,7 +410,8 @@ games are held-out too (Q5).
 
 A block of its own, about 5.9 KB, nearly all of it the image. No console's
 format or digest changes. The roll of paper is the host's and is not in it:
-rewinding makes the printer print again, not the paper disappear.
+rewinding makes the printer print again, not the paper disappear (changed in
+the player by C3).
 
 Where the block goes in the envelope was settled in step 4: at the end of the
 block that follows the core's state, which needs no line of the envelope's
@@ -731,6 +732,121 @@ None of the four needs a hack: the papers are the same without `GB_HACKS`.
 | `printer-replay-<recording>` | The three prints are in their recordings |
 | `printer-replay-refusals` | The replay turns red with another digest, a print that is not there, or an argument it does not know |
 
+## Addendum: the printer in the SDL3 player
+
+The plan of step 6 (D9). C1, C2 and C3 are the maintainer's decisions (Q8 to
+Q10). The rest was settled here and is the maintainer's to change.
+
+### C1. The paper has a window of its own (Q8)
+
+**Decided** on a mock-up beside a panel in the game's window.
+
+- It opens by itself, beside the game's window and without taking the
+  keyboard from it, when a picture begins. Closing it only hides it: the next
+  picture, or the menu, brings it back.
+- The newest row is at the bottom, where the paper comes out. The wheel goes
+  back over a long strip, which then stays still while more is printed.
+- A finished picture stays there until the next one begins.
+- It never covers a fullscreen game. The game's window says "Printing", and
+  the paper is shown when the game leaves fullscreen.
+
+### C2. One file for each picture, with no button (Q9)
+
+**Decided:** the player knows when a picture is over and writes it as one PNG,
+however many jobs the game printed it in, as gb-cycle does. There is no
+manual cut and there are no pages to join by hand.
+
+**The printer does not know it.** Its busy bit ends with each job (M4), and
+nothing in the protocol says that more pages come. The game does, by the feeds
+it asks for after the image (M6): none while the picture goes on, and three
+when it is over, which bring it out of the printer. The disassembly of Pokémon
+Gold (`pret/pokegold`, `engine/printer/printer.asm`) shows it: a Pokédex entry
+is margins `$10` and `$03`, and a box of the PC `$10`, `$00`, `$00` and `$03`.
+
+**The rule** (`loop/paper.h`). A picture is over when the printer stops:
+
+1. with three feeds or more since the last band; or
+2. after a Break, which is the player's cancel; or
+3. for 30 s of the console's time with no job and no data.
+
+It is also written where it is when the printer is unplugged, another ROM is
+opened, the player quits or the strip is full (2,048 sheets, some 157 pages).
+A strip with nothing printed is not written.
+
+**Against the 19 recordings** (`printer-replay`, `pictures=`):
+
+| | Recordings |
+|---|---|
+| Three feeds end every picture, and no picture has them inside | 18 |
+| No feed at all: 39 jobs with margins `$00`, in three lists | 1, Mary-Kate and Ashley |
+
+- *gb-cycle's rule is stricter* and splits four of them. It ends a picture at
+  any feed after it, and joins a page only if it asks for none before. Nakayoshi
+  Cooking 5 and McDonald's Monogatari feed once after the first page, and
+  Hello Kitty, Tales of Phantasia and Nakayoshi feed once before the last.
+- *The 30 seconds* are for Mary-Kate and Ashley, and for Gold's Unown stamp,
+  whose margins are `$00` too. The longest wait inside a recorded picture is
+  23.5 s, from the end of a job to the next Init (Dejiko no Mahjong).
+- *Where it fails.* Mary-Kate's three lists, 5 and 13 s apart, come out as one
+  file, as they come out of a real printer with nothing between them. A game
+  outside the recordings that fed three times inside a picture would have it
+  split.
+
+**The file** goes beside the `.sav`: `<ROM>-printer-<date>-<time>.png`, a pixel
+a dot, in the four greys of step 3. The exposure is not in it (D5). When it
+cannot be written the player says so and keeps the paper to try again.
+
+### C3. Going back takes the paper in
+
+**Decided** (Q10). This changes D8, by which a rewind left the paper out. A snapshot of the
+rewind keeps how long the strip was, in ten bytes, and going back takes in what
+came out since. The printer then prints it again, so no band is there twice.
+
+- A picture that had ended and is gone back into goes on, and is written to
+  the file it had.
+- Once a picture is wholly taken in, what is printed next is another one, with
+  its own file. The first file stays.
+- Nothing ends while the rewind key is held, since those frames are run again.
+- A slot holds no paper: loading one leaves the strip as it is.
+
+### C4. Plugging it in
+
+- A "Printer" page in the menu: "Plugged", "Paper window" and "Speed".
+  `gb-c ROM --printer` starts with it plugged in.
+- The link cable, the Four Player Adapter and the printer share the port: with
+  one plugged in the others are refused with a message.
+- An SGB on the NTSC or the PAL clock has no port, and refuses it.
+- A reset or another ROM leaves it plugged in and switched on (D3).
+
+### C5. Speed (Q2)
+
+"Real", the default, is 1.129 s a turn. "Fast" is a sixteenth of it, 295,960
+clocks, so the paper of a page takes a second. The game still sends its data
+at its own pace. It is not less, so that a game that asks a few times a second
+sees the printer busy. The four games of the gate must print the same paper
+with it (`printer-game-<game>-fast`).
+
+### C6. Slots
+
+A slot holds the printer when there is one. It loads with or without one on
+the port, whichever it was saved with: the console goes on as if the printer
+had been plugged in, or pulled out, at that moment.
+
+## Step 6 as built
+
+The strip and the rule are in `loop/paper.c` and the port in `loop/printer.c`,
+both without SDL and with unit tests. The window, the file and the menu are in
+`sdl/printer.c`, which no test reaches. The library does not change.
+
+| Test | What it shows |
+|---|---|
+| `test_frontend_paper` | Each of the three ends and what does not end a picture, a blank strip, the way back into a picture and past it, and what the window shows |
+| `test_frontend_printer` | Over a loop: the roll goes back with the game and prints the same again, unplugging, another ROM, and slots with and without a printer |
+| `printer-replay-<recording>` | How many pictures the rule finds in the paper of each recording, looking once a frame as the player does |
+| `printer-game-<game>-fast` | The four games with fast printing; `skipped` without the ROM |
+
+The checklist on the maintainer's machine is still to be run.
+
 ## Open in the hardware
 
 - **O1.** Whether an answer read too slowly cancels its command (M2). Only
@@ -771,6 +887,13 @@ Each went to the maintainer on its own, with a recommendation.
   of 500 (D2)? **Decided: yes.** The rules of M1 to M6 take 520 lines of
   code without a comment or a blank line. The estimate had come from a
   model that prints no paper and leaves out what no recording shows.
+- **Q8. Where the paper is shown** in the player (C1): a window of its own, a
+  panel in the game's, or only the file? **Decided: a window of its own.**
+- **Q9. When the paper is cut and saved** (C2)? **Decided:** by itself, one
+  file for each picture whatever its pages, as gb-cycle does, with no manual
+  cut.
+- **Q10. Going back** in the player (C3): the paper goes back with the game, or
+  stays out as D8 had it? **Decided: it goes back.**
 
 ### The games, by SHA-256
 
@@ -808,3 +931,10 @@ All are in the maintainer's folder. The names are the files'.
 - **2026-12-28.** Step 5: a game's print is compared with the recording of a
   real console wherever one holds it, and each game starts from a battery RAM
   made by hand.
+- **2026-12-29.** Q8: in the player the paper has a window of its own
+  (maintainer's decision).
+- **2026-12-29.** Q9: a picture is one file, written when it ends, with no
+  manual cut, as gb-cycle does (maintainer's decision). The rule is three feeds
+  and not gb-cycle's, which splits four of the 19 recordings.
+- **2026-12-29.** Q10: going back in the player takes the paper in, which
+  changes D8 (maintainer's decision).
