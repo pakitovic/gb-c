@@ -38,6 +38,13 @@ file(MAKE_DIRECTORY "${gb_battery_test_dir}/saves")
 target_compile_definitions(test_frontend_battery_policy PRIVATE
   GB_BATTERY_TEST_DIR="${gb_battery_test_dir}")
 
+# The printer's roll of paper (docs/research/phase-18.md, its addendum).
+add_executable(test_frontend_paper test_paper.c)
+target_link_libraries(test_frontend_paper PRIVATE gbt gb_frontend_loop)
+add_test(NAME test_frontend_paper COMMAND test_frontend_paper)
+set_tests_properties(test_frontend_paper PROPERTIES
+  LABELS "phase18;frontend;printer")
+
 # The printer on the loop's port (docs/research/phase-18.md, "Step 3 as
 # built"), with the ROM that prints of tests/printer.
 add_executable(test_frontend_printer test_printer.c

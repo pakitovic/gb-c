@@ -2,8 +2,8 @@
  * printer-game: a commercial game that prints (docs/research/phase-18.md,
  * D7.5, "Step 5 as built").
  *
- *   printer-game ROM SHA256 MODEL PLAN FRAMES RESULT
- *   printer-game ROM SHA256 MODEL PLAN FRAMES --show SHEET PAPER FRAME...
+ *   printer-game [--turn CLOCKS] ROM SHA256 MODEL PLAN FRAMES RESULT
+ *   printer-game ... FRAMES --show SHEET PAPER FRAME...
  *
  * A console of MODEL with the ROM, a printer at its link port and no boot
  * ROM, whose player does what PLAN says. Its lines are the presses of
@@ -18,7 +18,8 @@
  * The run lasts FRAMES frames of 70,224 clocks, and RESULT is the paper that
  * came out, as paper_text() writes it (paper.h), or the sentence that says
  * that there was none, or that the printer had not ended. The printer turns
- * at its real speed.
+ * at its real speed, or at that of --turn (gb_printer_set_turn()), as the
+ * player's fast printing.
  *
  * --show writes instead what a person looks at: SHEET, a PPM with a row for
  * each FRAME, the last picture the console had finished by then; and PAPER,
@@ -55,6 +56,7 @@ typedef struct bench {
     paper_digest paper;
     unsigned sheets;
     int colours;
+    uint32_t turn; /* 0: the real one */
 
     uint8_t ram[MAX_RAM + MAX_FOOTER];
     size_t ram_size; /* one past the last byte the plan gives */
@@ -182,6 +184,8 @@ static int start(bench *b, gb_model model, const uint8_t *rom, size_t size)
         return 0;
     }
     gb_printer_init(&b->printer, on_paper, b);
+    if (b->turn != 0u)
+        gb_printer_set_turn(&b->printer, b->turn);
     paper_init(&b->paper);
     rt_script_resume(&b->script, 0u);
     return 1;
@@ -289,7 +293,7 @@ static int read_frames(bench *b, char **frame, unsigned rows,
 
 static int usage(void)
 {
-    fputs("usage: printer-game ROM SHA256 MODEL PLAN FRAMES "
+    fputs("usage: printer-game [--turn CLOCKS] ROM SHA256 MODEL PLAN FRAMES "
           "RESULT|--show SHEET PAPER FRAME...\n",
           stderr);
     return 2;
@@ -306,6 +310,13 @@ int main(int argc, char **argv)
     FILE *file;
     int show, ok;
 
+    if (argc > 2 && strcmp(argv[1], "--turn") == 0) {
+        b.turn = (uint32_t)strtoul(argv[2], NULL, 10);
+        if (b.turn == 0u)
+            return usage();
+        argc -= 2;
+        argv += 2;
+    }
     if (argc < 7)
         return usage();
     model = rt_model_parse(argv[3]);

@@ -13,8 +13,8 @@
 #               GB_SDL3_SYSTEM=ON (cmake/GbSdl3.cmake)
 add_library(gb_frontend_loop STATIC
   loop/battery.c loop/border.c loop/colour.c loop/grid.c loop/hub.c
-  loop/hub_file.c loop/loop.c loop/menu.c loop/model.c loop/pair.c loop/picture.c
-  loop/printer.c loop/rewind.c loop/settings.c)
+  loop/hub_file.c loop/loop.c loop/menu.c loop/model.c loop/pair.c loop/paper.c
+  loop/picture.c loop/printer.c loop/rewind.c loop/settings.c)
 target_include_directories(gb_frontend_loop PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(gb_frontend_loop
