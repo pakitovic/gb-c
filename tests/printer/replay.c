@@ -3,7 +3,7 @@
  * library (docs/research/phase-18.md, D7.1; the gate's first two criteria).
  *
  *   printer-replay <directory> <turn> <bytes> <packets> <class>=<n>...
- *                  [paper=<first>+<sheets>:<sha256>] [-v]
+ *                  [paper=<first>+<sheets>:<sha256>] pictures=<n> [-v]
  *
  * The directory holds the recording's channels, as a Saleae .sal archive
  * has them: digital-0.bin is what the console sends, -1 what the printer
@@ -31,11 +31,16 @@
  * its digest (paper.h): the one a game of tests/roms/printer.cmake must
  * print too. -v lists the sheets.
  *
+ * pictures= is how many pictures the player's rule finds in the paper, each
+ * of them a file (src/frontends/sdl3/loop/paper.h, C2), when it looks once a
+ * frame as the player does.
+ *
  * Exit status: 0 when the counts are those given, 1 when they are not, 2
  * on an error, 77 when the recording is missing (SKIP_RETURN_CODE).
  */
 #include "gb/gb.h"
 #include "gb/gb_printer.h"
+#include "loop/paper.h"
 #include "paper.h"
 
 #include <stdio.h>
@@ -182,6 +187,10 @@ static unsigned level_at(const edges *e, uint64_t sample, size_t *from)
     return (e->first ^ (unsigned)(*from & 1u)) & 1u;
 }
 
+/* Sheets the player's strip holds here: more than any picture recorded. */
+#define ROLL  64u
+#define FRAME 70224u /* clocks */
+
 /* --- The replay ----------------------------------------------------------- */
 
 enum { START, LATE, MISREAD, UNREAD, EDGES, OTHER, CLASSES };
@@ -208,7 +217,27 @@ typedef struct replay {
     /* The print that paper= names, and the sheets that came out. */
     paper_digest paper;
     unsigned long sheets, first, wanted;
+
+    gbf_paper roll;
+    uint8_t dots[ROLL * GBF_PAPER_SHEET];
+    unsigned long pictures;
+    uint64_t framed; /* the end of its last frame */
 } replay;
+
+/* The player's file of a picture. */
+static int on_picture(void *user, const gbf_paper *roll, int again)
+{
+    replay *r = user;
+
+    if (again || roll->sheets == ROLL)
+        fail("a picture longer than the strip");
+    r->pictures++;
+    if (r->verbose)
+        printf("%8.3f s: picture %lu, %u rows\n",
+               (double)r->framed / GB_CLOCK_HZ, r->pictures,
+               (unsigned)gbf_paper_rows(roll));
+    return 0;
+}
 
 static void on_paper(void *user, const uint8_t *dots, unsigned exposure)
 {
@@ -220,6 +249,7 @@ static void on_paper(void *user, const uint8_t *dots, unsigned exposure)
     if (r->sheets - r->first < r->wanted) /* unsigned: not before it */
         paper_add(&r->paper, dots, exposure);
     r->sheets++;
+    (void)gbf_paper_add(&r->roll, dots);
 }
 
 /* Whether a job begins or ends within EDGE, either way. */
@@ -315,6 +345,17 @@ static uint64_t clocks_of(uint64_t samples)
     return samples * GB_CLOCK_HZ / SAMPLE_HZ;
 }
 
+/* The frames of a player until the console's clock is until. */
+static void run_frames(replay *r, uint64_t until)
+{
+    while (until - r->framed >= FRAME) {
+        r->framed += FRAME;
+        if (r->framed > r->clock) /* not in the middle of a byte */
+            gb_printer_advance(&r->printer, r->framed);
+        (void)gbf_paper_run(&r->roll, &r->printer, FRAME);
+    }
+}
+
 /* The eight bits whose falling edges start at clock->at[i]. The data are
  * taken as the clock rises. */
 static void send_byte(replay *r, const edges channel[3], size_t i,
@@ -327,6 +368,7 @@ static void send_byte(replay *r, const edges channel[3], size_t i,
 
     if (silence >= 12u * (uint64_t)TICK && silence <= 13u * (uint64_t)TICK)
         r->silent = clocks_of(at[0]);
+    run_frames(r, clocks_of(at[0]));
     for (bit = 0; bit < 8u; bit++, at += 2) {
         unsigned sent = level_at(&channel[0], at[1] - 2u, &from[0]);
         unsigned real = level_at(&channel[1], at[1] - 2u, &from[1]);
@@ -376,7 +418,9 @@ static int known(const char *argument)
         if (length != 0u && strlen(class_names[class]) == length
             && strncmp(argument, class_names[class], length) == 0)
             return 1;
-    return strncmp(argument, "paper=", 6) == 0 || strcmp(argument, "-v") == 0;
+    return strncmp(argument, "paper=", 6) == 0
+           || strncmp(argument, "pictures=", 9) == 0
+           || strcmp(argument, "-v") == 0;
 }
 
 /* The digest given for a print, whose place goes to r, or NULL. */
@@ -428,7 +472,8 @@ int main(int argc, char **argv)
     if (turn == 0u) {
         fprintf(stderr, "usage: printer-replay <directory> <turn> <bytes> "
                         "<packets> <class>=<n>... "
-                        "[paper=<first>+<sheets>:<sha256>] [-v]\n");
+                        "[paper=<first>+<sheets>:<sha256>] pictures=<n> "
+                        "[-v]\n");
         return 2;
     }
     for (i = 5; i < (size_t)argc; i++) {
@@ -442,13 +487,16 @@ int main(int argc, char **argv)
 
     paper = expected_paper(argc, argv, &r);
     paper_init(&r.paper);
+    gbf_paper_init(&r.roll, r.dots, ROLL, on_picture, &r);
     gb_printer_init(&r.printer, on_paper, &r);
     gb_printer_set_turn(&r.printer,
                         (uint32_t)((uint64_t)turn * GB_CLOCK_HZ / 1000000u));
     /* The clock's falling edges are every other one. */
     i = channel[2].first != 0u ? 0u : 1u;
-    if (i < channel[2].count)
-        gb_printer_set_clock(&r.printer, clocks_of(channel[2].at[i]));
+    if (i < channel[2].count) {
+        r.framed = clocks_of(channel[2].at[i]);
+        gb_printer_set_clock(&r.printer, r.framed);
+    }
     while (i + 15u < channel[2].count) {
         size_t next = cut_byte(&channel[2], i);
 
@@ -460,6 +508,7 @@ int main(int argc, char **argv)
     }
     for (i = 0; i < 3u; i++)
         free(channel[i].at);
+    run_frames(&r, r.clock + 2u * GBF_PAPER_QUIET); /* the last one ends */
 
     ok = r.bytes == strtoul(argv[3], NULL, 10)
          && r.packets == strtoul(argv[4], NULL, 10);
@@ -469,7 +518,8 @@ int main(int argc, char **argv)
             printf(" %s=%lu", class_names[class], r.counts[class]);
         ok = ok && r.counts[class] == expected(argc, argv, class_names[class]);
     }
-    printf("\n");
+    printf(", %lu pictures\n", r.pictures);
+    ok = ok && r.pictures == expected(argc, argv, "pictures");
     if (!ok)
         printf("not the counts given\n");
     if (paper != NULL && !check_paper(&r, paper)) {

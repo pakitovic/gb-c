@@ -62,6 +62,8 @@ enum {
     DO_LAYER_BG,
     DO_LAYER_WINDOW,
     DO_LAYER_OBJ,
+    DO_PRINTER,
+    DO_PAPER_WINDOW,
     DO_CH1,                            /* to DO_CH1 + 3 */
     DO_SAVE_STATE = DO_CH1 + 4,        /* to DO_SAVE_STATE + 9 */
     DO_LOAD_STATE = DO_SAVE_STATE + 10 /* to DO_LOAD_STATE + 9 */
@@ -81,6 +83,7 @@ enum {
     PAGE_SAVE_STATE,
     PAGE_LOAD_STATE,
     PAGE_FOUR,
+    PAGE_PRINTER,
     PAGE_COUNT
 };
 
@@ -136,6 +139,8 @@ static const char *const megabyte_names[] = {"64 MB", "128 MB", "256 MB",
                                              "512 MB", "1 GB"};
 static const char *const fast_mode_values[] = {"hold", "toggle"};
 static const char *const fast_mode_names[] = {"Hold", "Toggle"};
+static const char *const printer_speed_values[] = {"real", "fast"};
+static const char *const printer_speed_names[] = {"Real", "Fast"};
 static const char *const direction_values[] = {"dpad", "stick", "both"};
 static const char *const direction_names[] = {"D-pad", "Stick", "Both"};
 static const char *const hud_values[] = {"bottom-left", "bottom-right",
@@ -149,17 +154,12 @@ static const char *const rumble_values[] = {"off", "weak", "strong"};
 static const char *const rumble_names[] = {"Off", "Weak", "Strong"};
 
 static const gbf_menu_item root_items[] = {
-    ACTION("Resume", DO_RESUME),
-    ACTION("Open ROM", DO_OPEN),
-    PAGE("Recent ROMs", PAGE_RECENT),
-    PAGE("Save state", PAGE_SAVE_STATE),
-    PAGE("Load state", PAGE_LOAD_STATE),
-    ACTION("Link cable", DO_LINK),
-    PAGE("4 players", PAGE_FOUR),
-    PAGE("Options", PAGE_OPTIONS),
-    PAGE("Debug", PAGE_DEBUG),
-    ACTION("Reset", DO_RESET),
-    ACTION("Quit", DO_QUIT),
+    ACTION("Resume", DO_RESUME),         ACTION("Open ROM", DO_OPEN),
+    PAGE("Recent ROMs", PAGE_RECENT),    PAGE("Save state", PAGE_SAVE_STATE),
+    PAGE("Load state", PAGE_LOAD_STATE), ACTION("Link cable", DO_LINK),
+    PAGE("4 players", PAGE_FOUR),        PAGE("Printer", PAGE_PRINTER),
+    PAGE("Options", PAGE_OPTIONS),       PAGE("Debug", PAGE_DEBUG),
+    ACTION("Reset", DO_RESET),           ACTION("Quit", DO_QUIT),
 };
 
 /* The consoles on a Four Player Adapter beside the first, on port 1
@@ -168,6 +168,14 @@ static const gbf_menu_item four_items[] = {
     ACTION("Port 2", DO_PORT),
     ACTION("Port 3", DO_PORT + 1),
     ACTION("Port 4", DO_PORT + 2),
+};
+
+/* The Game Boy Printer (printer.c; docs/research/phase-18.md, C4). */
+static const gbf_menu_item printer_items[] = {
+    ACTION("Plugged", DO_PRINTER),
+    ACTION("Paper window", DO_PAPER_WINDOW),
+    CHOICE("Speed", "printer_speed", printer_speed_values, printer_speed_names,
+           0),
 };
 
 /* The ten slots (slots.c; docs/research/phase-11.md, D6). */
@@ -400,6 +408,7 @@ static const gbf_menu_page pages[PAGE_COUNT] = {
     PAGE_OF("Save state", save_state_items),
     PAGE_OF("Load state", load_state_items),
     PAGE_OF("4 players", four_items),
+    PAGE_OF("Printer", printer_items),
 };
 
 _Static_assert(SDL_arraysize(recent_items) == GBF_SETTINGS_RECENT,
@@ -409,14 +418,18 @@ _Static_assert(SDL_arraysize(keyboard_items) == GBS_ACTION_COUNT,
 _Static_assert(SDL_arraysize(gamepad_items) == GBS_ACTION_COUNT + 2u,
                "a gamepad binding per action");
 
-/* The host's values: the debug switches, fullscreen, the cable and the
- * adapter's ports. */
+/* The host's values: the debug switches, fullscreen, the cable, the
+ * adapter's ports and the printer. */
 static const char *action_value(void *user, unsigned id)
 {
     gbs_app *app = user;
 
     if (id == DO_LINK)
         return app->peer != NULL ? "On" : "Off";
+    if (id == DO_PRINTER)
+        return app->printer != NULL ? "On" : "Off";
+    if (id == DO_PAPER_WINDOW)
+        return gbs_printer_open(app) ? "On" : "Off";
     if (id >= DO_PORT && id < DO_PORT + 3u)
         return app->four != NULL && app->four->port[id - DO_PORT + 1u] != NULL
                    ? "On"
@@ -518,6 +531,10 @@ static void handle(gbs_app *app, gbf_menu_event e)
         } else if (e.id >= DO_PORT && e.id < DO_PORT + 3u) {
             /* The menu stays, for the other ports. */
             gbs_four_toggle(app, e.id - DO_PORT + 1u);
+        } else if (e.id == DO_PRINTER) {
+            gbs_printer_toggle(app);
+        } else if (e.id == DO_PAPER_WINDOW) {
+            gbs_printer_toggle_window(app);
         } else if (e.id == DO_RESET) {
             gbs_menu_close(app);
             gbs_reset(app);

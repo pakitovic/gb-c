@@ -86,6 +86,10 @@ int gbs_link_open(gbs_app *first, const char *path)
         gbs_error(first, "Unplug the\n4 players first");
         return -1;
     }
+    if (first->printer != NULL) { /* and so is it (phase-18.md, C4) */
+        gbs_error(first, "Unplug the\nprinter first");
+        return -1;
+    }
     second = gbs_app_new();
     pair = SDL_malloc(sizeof *pair);
     if (second == NULL || second->settings == NULL || second->loop == NULL

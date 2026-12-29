@@ -2,7 +2,7 @@
  * main.c - gb-c, the SDL3 player (app.h; docs/research/phase-9.md, D1,
  * D6, D12, D19, D22, D23).
  *
- *   gb-c [ROM [--link ROM2 | --players N]]
+ *   gb-c [ROM [--link ROM2 | --players N | --printer]]
  *
  * Opens the ROM given, or waits for one from the open dialog (the open
  * hotkey) or dropped on the window. With --link, a second console runs
@@ -10,7 +10,8 @@
  * (link.c; docs/research/phase-14.md, the addendum of D12, A2); events
  * reach the window they name, and a gamepad's the one with the focus. With
  * --players, 2 to 4 consoles run ROM on a Four Player Adapter, all in one
- * window (four.c; docs/research/phase-17.md, B2). The main
+ * window (four.c; docs/research/phase-17.md, B2). With --printer, a Game Boy
+ * Printer is on its port (printer.c; docs/research/phase-18.md, C4). The main
  * loop handles SDL's events, passes the buttons held to the loop and lets it
  * run frames while the audio queue holds less than its target (gbf_loop_pace(),
  * D6, D19), then shows the last complete frame. When the queue is full, or the
@@ -109,8 +110,11 @@ int gbs_start_rom(gbs_app *app, unsigned index, size_t size, const char *path)
         gbs_error(app, "Not a supported\nROM");
         return -1;
     }
-    if (path != app->rom_path) /* a reset's own */
+    if (path != app->rom_path) { /* a reset's own */
+        /* The printer's paper is named after the ROM that printed it. */
+        (void)gbs_printer_keep(app);
         memcpy(app->rom_path, path, strlen(path) + 1u);
+    }
     app->rom_live = index;
     app->rom_size = size;
     app->running = model;
@@ -193,7 +197,9 @@ void gbs_reset(gbs_app *app)
         reset_one(of[i], keep);
     gbs_link_restarted(app);
     gbs_four_restarted(app);
+    gbs_printer_restarted(app);
 }
+
 int gbs_open_rom(gbs_app *app, const char *path)
 {
     unsigned next = app->rom_live ^ 1u;
@@ -239,6 +245,7 @@ int gbs_open_rom(gbs_app *app, const char *path)
     (void)SDL_SetWindowTitle(app->window, title);
     gbs_link_restarted(app);
     gbs_four_restarted(app);
+    gbs_printer_restarted(app);
     return 0;
 }
 
@@ -247,7 +254,7 @@ int gbs_open_rom(gbs_app *app, const char *path)
 int gbs_app_start_loop(gbs_app *app, int rewind)
 {
     gbf_host host;
-    size_t snapshot = gbf_loop_snapshot_size(0);
+    size_t snapshot = gbf_loop_snapshot_size(GBF_PAPER_MARK);
     size_t frames = rewind ? (size_t)app->options.rewind_seconds * 60u : 0u;
 
     SDL_zero(host);
@@ -255,6 +262,9 @@ int gbs_app_start_loop(gbs_app *app, int rewind)
     host.audio_queued = gbs_audio_queued;
     host.audio_push = gbs_audio_push;
     host.rumble = gbs_input_rumble;
+    host.extra_size = GBF_PAPER_MARK;
+    host.save_extra = gbs_printer_save_mark;
+    host.load_extra = gbs_printer_load_mark;
     /* The rewind pool (D18): the memory cap of the settings, in decimal
      * megabytes of 1,000,000 bytes (the maintainer's choice, as the menu
      * shows them), or less when the system will not give it; none at all
@@ -366,6 +376,8 @@ static void handle_event(gbs_app *first, SDL_Event *e)
             || e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN
             || e->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED))
         return;
+    if (gbs_printer_event(first, e))
+        return;
     if (e->type == SDL_EVENT_QUIT) {
         first->quit = 1;
     } else if (e->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
@@ -470,6 +482,7 @@ static void run(gbs_app *app)
             set_buttons(app);
             frames[0] = gbf_loop_pace(app->loop, MAX_FRAMES_PER_PASS);
             battery_frames(app, frames[0]);
+            gbs_printer_frames(app, frames[0]);
         }
         now = SDL_GetTicks();
         /* A new frame is shown at once; otherwise the windows are redrawn
@@ -478,6 +491,7 @@ static void run(gbs_app *app)
             gbs_video_present(app);
             if (app->peer != NULL)
                 gbs_video_present(app->peer);
+            gbs_printer_present(app);
             last_present = now;
         }
         if (frames[0] == 0u)
@@ -527,15 +541,18 @@ int main(int argc, char **argv)
         SDL_Log("gb-c: the loop did not start");
         goto done;
     }
-    if (argc > 1 && gbs_open_rom(app, argv[1]) == 0 && argc > 3) {
-        if (strcmp(argv[2], "--link") == 0)
+    if (argc > 1 && gbs_open_rom(app, argv[1]) == 0 && argc > 2) {
+        if (strcmp(argv[2], "--printer") == 0)
+            (void)gbs_printer_plug(app);
+        else if (argc > 3 && strcmp(argv[2], "--link") == 0)
             (void)gbs_link_open(app, argv[3]);
-        else if (strcmp(argv[2], "--players") == 0)
+        else if (argc > 3 && strcmp(argv[2], "--players") == 0)
             plug_players(app, argv[3]);
     }
     run(app);
     gbs_link_close(app); /* the second console's .sav with it */
     gbs_four_close(app, NULL);
+    gbs_printer_quit(app);
     gbs_flush_battery(app); /* D22: on exit */
     status = 0;
 

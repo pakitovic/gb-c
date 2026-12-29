@@ -23,7 +23,7 @@ set_tests_properties(test_printer_state PROPERTIES LABELS "phase18;printer")
 
 # Replays a recording of a real printer; tests/roms/printer.cmake has them.
 add_executable(printer-replay replay.c paper.c)
-target_link_libraries(printer-replay PRIVATE gb::printer gb_sha256
+target_link_libraries(printer-replay PRIVATE gb_frontend_loop gb_sha256
   gb_compile_options)
 if(MSVC)
   # fopen() is standard C; MSVC's C4996 would reject it.

@@ -28,7 +28,8 @@ file(SHA256 "${DIR}/prints.gb" sha256)
 set(plan "${DIR}/plan.txt")
 function(_game lines status why)
   file(WRITE "${plan}" "${lines}")
-  execute_process(COMMAND ${emulator} "${GAME}" "${DIR}/prints.gb" ${sha256}
+  execute_process(COMMAND ${emulator} "${GAME}" ${turn} "${DIR}/prints.gb"
+                          ${sha256}
                           dmg-b "${plan}" ${ARGN}
     OUTPUT_VARIABLE output ERROR_VARIABLE output RESULT_VARIABLE got)
   if(NOT got EQUAL status OR NOT output MATCHES "${why}")
@@ -46,6 +47,12 @@ set(result "2 bands, 2 feeds, \
 _game("# A comment.\n\n${ram}${press}" 0 "${result}" 400 "${result}")
 _game("${ram}${press}" 1 "expected:" 400 "another result")
 _game("${ram}${press}" 1 "still printing" 200 "${result}")
+# Fast, 200 are enough, and the paper is the same.
+set(turn --turn 295960)
+_game("${ram}${press}" 0 "${result}" 200 "${result}")
+set(turn --turn 0)
+_game("${ram}${press}" 2 "usage:" 400 "${result}")
+unset(turn)
 _game("${press}" 1 "no paper" 400 "${result}")
 _game("ram 0122 5A FF\n${press}" 1 "no paper" 400 "${result}")
 _game("${ram}" 1 "no paper" 400 "${result}")

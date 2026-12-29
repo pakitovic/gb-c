@@ -60,6 +60,8 @@
  *                  cgb_agb_boot.bin), checked by its SHA-256; 1 runs
  *                  without it
  *   saves_dir      where .sav files go; empty: beside the ROM (D22)
+ *   printer_speed  real or fast: the Game Boy Printer's motor
+ *                  (docs/research/phase-18.md, C5)
  *   recent.1 ...   the recent ROMs
  *
  * The defaults are SameBoy's where it has one (SDL/configuration.c,
@@ -176,6 +178,7 @@ static const char *const colour_names[GBF_COLOUR_MODES] = {
     "off", "curves", "balanced", "accurate", "boost", "reduced", "low"};
 static const char *const border_names[3] = {"off", "sgb", "always"};
 static const char *const fast_mode_names[2] = {"hold", "toggle"};
+static const char *const printer_speed_names[2] = {"real", "fast"};
 
 const char *gbs_pad_name(int control)
 {
@@ -304,6 +307,7 @@ static int add_defaults(gbf_settings *s)
     added |= ensure(s, "boot_rom_dir", "");
     added |= ensure(s, "skip_boot_rom", "0");
     added |= ensure(s, "saves_dir", "");
+    added |= ensure(s, "printer_speed", "real");
     return added;
 }
 
@@ -376,6 +380,9 @@ static void read_options(gbs_app *app)
     o->skip_boot_rom = gbf_settings_get_int(s, "skip_boot_rom", 0, 0, 1) != 0;
     copy_text(o->saves_dir, sizeof o->saves_dir,
               gbf_settings_get(s, "saves_dir"));
+    o->printer_fast =
+        pick(gbf_settings_get(s, "printer_speed"), printer_speed_names, 2, 0)
+        == 1u;
 }
 
 void gbs_config_load(gbs_app *app)
@@ -459,6 +466,8 @@ void gbs_config_changed(gbs_app *app, const char *key)
         gbs_video_apply_options(app);
     else if (strcmp(key, "volume") == 0 || strcmp(key, "mute") == 0)
         gbs_audio_apply_options(app);
+    else if (strcmp(key, "printer_speed") == 0)
+        gbs_printer_apply_options(app);
     else if (strcmp(key, "fast_forward") == 0 && GBS_FIRST(app)->fast)
         gbs_set_fast_forward(app, app->options.fast_forward);
     else if (strcmp(key, "fast_forward_mode") == 0) {
