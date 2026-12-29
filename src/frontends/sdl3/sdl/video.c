@@ -487,34 +487,42 @@ void gbs_video_toggle_fullscreen(gbs_app *app)
         window_size(app);
 }
 
+int gbs_dated_path(gbs_app *app, const char *what, char *path, size_t size)
+{
+    char sav[GBS_PATH];
+    const char *dir =
+        app->options.saves_dir[0] != '\0' ? app->options.saves_dir : NULL;
+    SDL_Time ticks;
+    SDL_DateTime t;
+    int n;
+
+    if (!app->have_rom
+        || gb_persist_sav_path(app->rom_path, dir, sav, sizeof sav)
+               != GB_PERSIST_OK
+        || !SDL_GetCurrentTime(&ticks) || !SDL_TimeToDateTime(ticks, &t, true))
+        return -1;
+    n = snprintf(path, size, "%.*s-%s%04d%02d%02d-%02d%02d%02d-%03d.png",
+                 (int)(strlen(sav) - 4u) /* without ".sav" */, sav, what,
+                 t.year, t.month, t.day, t.hour, t.minute, t.second,
+                 t.nanosecond / 1000000);
+    return n > 0 && (size_t)n < size ? 0 : -1;
+}
+
 /* The picture as shown (palette and blending, 160x144, or an SGB's
  * colours and its border when it shows one), as a PNG beside
  * the .sav: the ROM's name, the date and time to the millisecond
  * (SDL_SavePNG(), P4). */
 void gbs_video_screenshot(gbs_app *app)
 {
-    char sav[GBS_PATH], path[GBS_PATH + 32];
-    const char *dir =
-        app->options.saves_dir[0] != '\0' ? app->options.saves_dir : NULL;
-    SDL_Time ticks;
-    SDL_DateTime t;
+    char path[GBS_PATH + 32];
     SDL_Surface *surface;
     void *pixels;
-    size_t len;
     int ok = 0, pitch = 0;
 
-    if (!app->have_rom
-        || gb_persist_sav_path(app->rom_path, dir, sav, sizeof sav)
-               != GB_PERSIST_OK
-        || !SDL_GetCurrentTime(&ticks)
-        || !SDL_TimeToDateTime(ticks, &t, true)) {
+    if (gbs_dated_path(app, "", path, sizeof path) != 0) {
         gbs_error(app, "No screenshot");
         return;
     }
-    len = strlen(sav) - 4u; /* without ".sav" */
-    (void)snprintf(path, sizeof path, "%.*s-%04d%02d%02d-%02d%02d%02d-%03d.png",
-                   (int)len, sav, t.year, t.month, t.day, t.hour, t.minute,
-                   t.second, t.nanosecond / 1000000);
     pixels = draw(app, &pitch);
     surface = pixels == NULL ? NULL
                              : SDL_CreateSurfaceFrom(app->view_w, app->view_h,

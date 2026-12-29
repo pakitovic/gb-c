@@ -20,6 +20,8 @@
  *             (docs/research/phase-14.md, the addendum of D12)
  *   four.c    the consoles on a Four Player Adapter, all in one window
  *             (docs/research/phase-17.md, its addendum)
+ *   printer.c the Game Boy Printer, its paper and the paper's window
+ *             (docs/research/phase-18.md, its addendum)
  *
  * Unlike the core, this layer may allocate, and it does so once at
  * start-up (D15).
@@ -35,7 +37,9 @@
 #include "loop/menu.h"
 #include "loop/model.h"
 #include "loop/pair.h"
+#include "loop/paper.h"
 #include "loop/picture.h"
+#include "loop/printer.h"
 #include "loop/settings.h"
 
 #include "gb/gb_persist.h"
@@ -157,6 +161,7 @@ typedef struct gbs_options {
     char boot_rom_dir[GBS_PATH]; /* "" none */
     int skip_boot_rom;
     char saves_dir[GBS_PATH]; /* "" beside the ROM */
+    int printer_fast;         /* its motor (../loop/printer.h) */
 } gbs_options;
 
 /* The consoles on a Four Player Adapter (four.c), the first on port 1. */
@@ -166,6 +171,9 @@ typedef struct gbs_four {
     int enlarged;      /* the window shows the active console alone */
     SDL_Surface *grid; /* else this: every picture in its cell (video.c) */
 } gbs_four;
+
+/* The printer on the port, its strip and its window (printer.c). */
+typedef struct gbs_printer gbs_printer;
 
 typedef struct gbs_app {
     /* SDL */
@@ -255,6 +263,8 @@ typedef struct gbs_app {
                               itself when it is alone */
     gbs_four *four;        /* the adapter's session, the same one for all
                               its consoles, or NULL */
+    gbs_printer *printer;  /* on the port of a console that is alone, or
+                              NULL */
     int second_files;      /* it opened the ROM file the other was running:
                               its game is the .sa2 and its slots the
                               .sa2.s0 to .sa2.s9 (A8) */
@@ -305,6 +315,9 @@ void gbs_video_resize(gbs_app *app);
 void gbs_video_present(gbs_app *app);
 void gbs_video_toggle_fullscreen(gbs_app *app);
 void gbs_video_screenshot(gbs_app *app);
+/* The path of a picture taken now: that of the .sav with "-", what and the
+ * date in place of ".sav", and ".png". 0, or -1. */
+int gbs_dated_path(gbs_app *app, const char *what, char *path, size_t size);
 void gbs_message(gbs_app *app, const char *text);
 /* A message that reports a failure, which the HUD's Off still shows. */
 void gbs_error(gbs_app *app, const char *text);
@@ -403,6 +416,31 @@ void gbs_four_enlarge(gbs_app *first);
 /* A slot of the whole session (B7). */
 void gbs_four_save_state(gbs_app *first, unsigned slot);
 void gbs_four_load_state(gbs_app *first, unsigned slot);
+
+/* printer.c */
+/* Plugs the printer in: 0, or -1 with a message. Or in and out: out, its
+ * paper is kept first, and one that cannot be leaves it in. */
+int gbs_printer_plug(gbs_app *app);
+void gbs_printer_toggle(gbs_app *app);
+/* After app ran frames: writes the picture that ended in them (C2). */
+void gbs_printer_frames(gbs_app *app, unsigned frames);
+/* Writes the strip, which is about to be lost, unless it is blank or
+ * written already. 0, or -1 with a message when it could not be. */
+int gbs_printer_keep(gbs_app *app);
+/* app was reset or loaded a ROM: the printer is unplugged when its model has
+ * no port. */
+void gbs_printer_restarted(gbs_app *app);
+void gbs_printer_apply_options(gbs_app *app);
+void gbs_printer_quit(gbs_app *app);
+/* Its window: whether it is to be seen, the menu's switch, an event of its
+ * own (1 when it took it), and its drawing. */
+int gbs_printer_open(const gbs_app *app);
+void gbs_printer_toggle_window(gbs_app *app);
+int gbs_printer_event(gbs_app *app, const SDL_Event *e);
+void gbs_printer_present(gbs_app *app);
+/* The loop's bytes of a snapshot (gbf_host.save_extra, load_extra). */
+void gbs_printer_save_mark(void *user, uint8_t *mark);
+void gbs_printer_load_mark(void *user, const uint8_t *mark);
 
 /* menu.c */
 void gbs_menu_init(gbs_app *app);

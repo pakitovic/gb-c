@@ -178,6 +178,10 @@ int gbs_four_plug(gbs_app *first, unsigned port)
         gbs_error(first, "Unplug the\nlink cable first");
         return -1;
     }
+    if (first->printer != NULL) { /* and so is it (phase-18.md, C4) */
+        gbs_error(first, "Unplug the\nprinter first");
+        return -1;
+    }
     if (first->four == NULL && adapter_open(first) != 0)
         return -1;
     app = port_new(first, port);
