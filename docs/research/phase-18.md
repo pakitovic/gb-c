@@ -942,3 +942,5 @@ All are in the maintainer's folder. The names are the files'.
   and not gb-cycle's, which splits four of the 19 recordings.
 - **2026-12-29.** Q10: going back in the player takes the paper in, which
   changes D8 (maintainer's decision).
+- **2026-12-30.** The SDL3 player's row, indicative, goes from 9,000 to 10,000
+  lines (maintainer's decision). It has 9,387, and step 6 added 823 of them.
