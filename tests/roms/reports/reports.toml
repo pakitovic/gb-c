@@ -17,5 +17,6 @@ reports = [
   "rtc3test",
   "samesuite",
   "turtle-tests",
+  "vibe-gb-tests",
   "wilbertpol",
 ]

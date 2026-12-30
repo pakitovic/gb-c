@@ -20,7 +20,7 @@ foreach(list pending models long sources bootroms blargg mooneye gbmicrotest
              acid shootout ashiepaws mealybug age same-suite wilbertpol docboy
              little-things-gb rtc3test gambatte mbc3-tester turtle-tests
              nitro2k01 cgb gambatte-cgb docboy-cgb magen agb gbc-hw-tests
-             frontend state link dmg07 printer)
+             vibe-gb-tests frontend state link dmg07 printer)
   include("${CMAKE_CURRENT_SOURCE_DIR}/${list}.cmake")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/${list}.cmake")
