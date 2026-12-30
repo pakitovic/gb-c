@@ -4,7 +4,7 @@ A research note, not a dossier. On 2026-12-30 the maintainer decided to register
 
 - Tests: `tests/roms/vibe-gb-tests.cmake` (68: 17 pictures on 4 models) and `tests/sameboy-compare/vibe-gb-tests.cmake` (20).
 - Report: `tests/roms/reports/vibe-gb-tests.toml`.
-- Read at: vibe-gb-tests `8610656`, vibeEmu `6034ccd`, SameBoy `ea667ad7`, docboy `1d710e8`.
+- Read at: vibe-gb-tests `8610656`, vibeEmu `6034ccd`, SameBoy `ea667ad7`.
 
 ## The evidence
 
