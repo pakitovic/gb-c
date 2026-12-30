@@ -1,0 +1,128 @@
+# vulcandth's vibe-gb-tests (at 8610656), in the order of its README, on
+# the consoles its author measured: a CGB-B, a CGB-C, a CGB-D and a Game
+# Boy Advance. A ROM with several pages is one row, which passes when every
+# page does. Their tests are in tests/roms/vibe-gb-tests.cmake, and why the
+# failing rows fail in docs/research/vibe-gb-tests.md.
+#
+# The format is in tools/rom-report/rom_report.py.
+
+[[family]]
+name = "OAM DMA and HBlank"
+source = "vibe-gb-tests"
+root = ""
+rows = [
+  { rom = "oam_dma_sprite_fetch_hblank_verify-v3-cgbBCD-agb.gbc", model = "CGB-B" },
+  { rom = "oam_dma_sprite_fetch_hblank_verify-v3-cgbBCD-agb.gbc", model = "CGB-C" },
+  { rom = "oam_dma_sprite_fetch_hblank_verify-v3-cgbBCD-agb.gbc", model = "CGB-D" },
+  { rom = "oam_dma_sprite_fetch_hblank_verify-v3-cgbBCD-agb.gbc", model = "AGB-A" },
+]
+
+[[family]]
+name = "OAM DMA at frame start and during sprite fetch"
+source = "vibe-gb-tests"
+root = ""
+rows = [
+  { rom = "oam_dma_frame_start_and_obj_fetch_pixels_verify-v1-cgbBCD-agb.gbc", model = "CGB-B" },
+  { rom = "oam_dma_frame_start_and_obj_fetch_pixels_verify-v1-cgbBCD-agb.gbc", model = "CGB-C" },
+  { rom = "oam_dma_frame_start_and_obj_fetch_pixels_verify-v1-cgbBCD-agb.gbc", model = "CGB-D" },
+  { rom = "oam_dma_frame_start_and_obj_fetch_pixels_verify-v1-cgbBCD-agb.gbc", model = "AGB-A" },
+]
+
+[[family]]
+name = "Sprite selection as OAM DMA ends"
+source = "vibe-gb-tests"
+root = ""
+rows = [
+  { rom = "oam_dma_release_sprite_selection_verify-v1-cgbBCD-agb.gbc", model = "CGB-B" },
+  { rom = "oam_dma_release_sprite_selection_verify-v1-cgbBCD-agb.gbc", model = "CGB-C" },
+  { rom = "oam_dma_release_sprite_selection_verify-v1-cgbBCD-agb.gbc", model = "CGB-D" },
+  { rom = "oam_dma_release_sprite_selection_verify-v1-cgbBCD-agb.gbc", model = "AGB-A" },
+]
+
+[[family]]
+name = "Window trigger timing"
+source = "vibe-gb-tests"
+root = ""
+rows = [
+  { rom = "window_wx_trigger_timing_verify-v1-cgbBCD-agb.gbc", model = "CGB-B" },
+  { rom = "window_wx_trigger_timing_verify-v1-cgbBCD-agb.gbc", model = "CGB-C" },
+  { rom = "window_wx_trigger_timing_verify-v1-cgbBCD-agb.gbc", model = "CGB-D" },
+  { rom = "window_wx_trigger_timing_verify-v1-cgbBCD-agb.gbc", model = "AGB-A" },
+]
+
+[[family]]
+name = "Top-edge sprites as OAM DMA ends"
+source = "vibe-gb-tests"
+root = ""
+rows = [
+  { rom = "oam_dma_top_edge_sprite_pixels_verify-v1-cgbBCD-agb.gbc", model = "CGB-B" },
+  { rom = "oam_dma_top_edge_sprite_pixels_verify-v1-cgbBCD-agb.gbc", model = "CGB-C" },
+  { rom = "oam_dma_top_edge_sprite_pixels_verify-v1-cgbBCD-agb.gbc", model = "CGB-D" },
+  { rom = "oam_dma_top_edge_sprite_pixels_verify-v1-cgbBCD-agb.gbc", model = "AGB-A" },
+]
+
+[[family]]
+name = "Sprite tile fetch during OAM DMA"
+source = "vibe-gb-tests"
+root = ""
+rows = [
+  { rom = "oam_dma_obj_tile_fetch_verify-v1-cgbBCD-agb.gbc", model = "CGB-B" },
+  { rom = "oam_dma_obj_tile_fetch_verify-v1-cgbBCD-agb.gbc", model = "CGB-C" },
+  { rom = "oam_dma_obj_tile_fetch_verify-v1-cgbBCD-agb.gbc", model = "CGB-D" },
+  { rom = "oam_dma_obj_tile_fetch_verify-v1-cgbBCD-agb.gbc", model = "AGB-A" },
+]
+
+[[family]]
+name = "MAP 01"
+source = "vibe-gb-tests"
+root = ""
+rows = [
+  { rom = "oam_dma_obj_tile_source_verify-v1-cgbBCD-agb.gbc", model = "CGB-B" },
+  { rom = "oam_dma_obj_tile_source_verify-v1-cgbBCD-agb.gbc", model = "CGB-C" },
+  { rom = "oam_dma_obj_tile_source_verify-v1-cgbBCD-agb.gbc", model = "CGB-D" },
+  { rom = "oam_dma_obj_tile_source_verify-v1-cgbBCD-agb.gbc", model = "AGB-A" },
+]
+
+[[family]]
+name = "LANE 01"
+source = "vibe-gb-tests"
+root = ""
+rows = [
+  { rom = "oam_dma_obj_word_update_verify-v1-cgbBCD-agb.gbc", model = "CGB-B" },
+  { rom = "oam_dma_obj_word_update_verify-v1-cgbBCD-agb.gbc", model = "CGB-C" },
+  { rom = "oam_dma_obj_word_update_verify-v1-cgbBCD-agb.gbc", model = "CGB-D" },
+  { rom = "oam_dma_obj_word_update_verify-v1-cgbBCD-agb.gbc", model = "AGB-A" },
+]
+
+[[family]]
+name = "SCAN 01"
+source = "vibe-gb-tests"
+root = ""
+rows = [
+  { rom = "oam_dma_scan_resume_verify-v1-cgbBCD-agb.gbc", model = "CGB-B" },
+  { rom = "oam_dma_scan_resume_verify-v1-cgbBCD-agb.gbc", model = "CGB-C" },
+  { rom = "oam_dma_scan_resume_verify-v1-cgbBCD-agb.gbc", model = "CGB-D" },
+  { rom = "oam_dma_scan_resume_verify-v1-cgbBCD-agb.gbc", model = "AGB-A" },
+]
+
+[[family]]
+name = "HOLD 01"
+source = "vibe-gb-tests"
+root = ""
+rows = [
+  { rom = "oam_dma_vblank_obj_latch_verify-v1-cgbBCD-agb.gbc", model = "CGB-B" },
+  { rom = "oam_dma_vblank_obj_latch_verify-v1-cgbBCD-agb.gbc", model = "CGB-C" },
+  { rom = "oam_dma_vblank_obj_latch_verify-v1-cgbBCD-agb.gbc", model = "CGB-D" },
+  { rom = "oam_dma_vblank_obj_latch_verify-v1-cgbBCD-agb.gbc", model = "AGB-A" },
+]
+
+[[family]]
+name = "TAG 01"
+source = "vibe-gb-tests"
+root = ""
+rows = [
+  { rom = "oam_dma_obj_fetch_latch_verify-v1-cgbBCD-agb.gbc", model = "CGB-B" },
+  { rom = "oam_dma_obj_fetch_latch_verify-v1-cgbBCD-agb.gbc", model = "CGB-C" },
+  { rom = "oam_dma_obj_fetch_latch_verify-v1-cgbBCD-agb.gbc", model = "CGB-D" },
+  { rom = "oam_dma_obj_fetch_latch_verify-v1-cgbBCD-agb.gbc", model = "AGB-A" },
+]

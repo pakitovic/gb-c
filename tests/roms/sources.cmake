@@ -142,6 +142,96 @@ gb_rom_source(gb-cycle-whichboot-fixtures
     whichboot-cgb0.png
       110a60903f5801eb619562597ec778ab085a08cc5a7c26a61083af006b9c8454)
 
+# vulcandth/vibe-gb-tests at 8610656 (MIT): eleven PPU ROMs its author
+# checked on a CGB-B, a CGB-C, a CGB-D and a Game Boy Advance, for the
+# vibe-gb-tests ROM report (tests/roms/vibe-gb-tests.cmake). Its release
+# v1.0.0 holds four of them and the other seven are only CI artifacts,
+# which expire, so the ROMs come from the copy their author keeps in
+# vibeEmu (vulcandth/vibeEmu at 6034ccd). All eleven were rebuilt from the
+# source above with RGBDS 1.0.4 and give the same bytes. The pictures come
+# from vibe-gb-tests itself.
+gb_rom_source(vibe-gb-tests
+  URL https://raw.githubusercontent.com/vulcandth/vibeEmu/6034ccdc8f0bf266da96679d4d98e4ab27877fee/crates/vibe-emu-core/tests/reference_data
+  FILES
+    oam_dma_frame_start_and_obj_fetch_pixels_verify-v1-cgbBCD-agb.gbc
+      2d43ca86fdcdaf6853b0423a3de33716f963da00f0fff0004653c5336d4990ce
+    oam_dma_obj_fetch_latch_verify-v1-cgbBCD-agb.gbc
+      eaaf650f63abce5e93ff1195b14c2e68bcd6ac303fd849776db2fa109acd09bb
+    oam_dma_obj_tile_fetch_verify-v1-cgbBCD-agb.gbc
+      f02e340903dc25ec9a8de63f65de1a5ce0ee0aea863fa729eda4f8137f373029
+    oam_dma_obj_tile_source_verify-v1-cgbBCD-agb.gbc
+      60d14d26df0090efdaa68a346c23a1b079762b485fa5d04a28d5d41dd102badc
+    oam_dma_obj_word_update_verify-v1-cgbBCD-agb.gbc
+      3c8f97b5bfbf16a8116c3cf1488e72969c5c94be8791832086fdb517a0dd0d97
+    oam_dma_release_sprite_selection_verify-v1-cgbBCD-agb.gbc
+      721b590e696aed2878db395556c3643af096a2a685c23a07e2a43d6982a91d6b
+    oam_dma_scan_resume_verify-v1-cgbBCD-agb.gbc
+      23b8b76ab90226650c0ebe202b06a2bc02d63d915fb00a7782782aa533d21dee
+    oam_dma_sprite_fetch_hblank_verify-v3-cgbBCD-agb.gbc
+      e8ea218d2297facccd37f79b6eb6c3f7055a9445a2dfd98ee44bd113ece91456
+    oam_dma_top_edge_sprite_pixels_verify-v1-cgbBCD-agb.gbc
+      e19b883d9a982404f4ae876c55e90c3e89ef22be64d335fac50dcd08d2d65b3a
+    oam_dma_vblank_obj_latch_verify-v1-cgbBCD-agb.gbc
+      de4ab81e9ceed20b1879b7b9c15f6987cb01df9a2736d39a921e07eb1d0428de
+    window_wx_trigger_timing_verify-v1-cgbBCD-agb.gbc
+      7b6e7d557ba8b8ef5c8c63a777289800c6f400003908d62c6ca7264fd623f475)
+
+gb_rom_source(vibe-gb-tests-pictures
+  URL https://raw.githubusercontent.com/vulcandth/vibe-gb-tests/8610656e85b30c7804439f1f8550fa0fb17811cb/tests/ppu
+  FILES
+    oam_dma_frame_start_and_obj_fetch_pixels/reference/verify-pass-cgb.png
+      a80523eee6b5b5f8a98b0cd60dc6ffded0d17107fe1ed1fc759b1f28ea02fbb3
+    oam_dma_frame_start_and_obj_fetch_pixels/reference/verify-pass-gba.png
+      53d8ec91dec2bbb021be12a14c38c7a000dda9473d4f1fe850ea501f80adaf44
+    oam_dma_obj_tile_fetch/reference/verify-cgb-a.png
+      a14847ef61dfd8dcc3ff22e528f8c90aef37cfac023d7b763e82830f7c0e344c
+    oam_dma_obj_tile_fetch/reference/verify-cgb-b.png
+      2e18b978799317f69664d727665bd32b5b5df4521ddfdbc766bdad900b2343e9
+    oam_dma_obj_tile_fetch/reference/verify-gba-a.png
+      a4f2df3be6001ceae1755338403be5c2a512f42b1c060619bcd40fa269324303
+    oam_dma_obj_tile_fetch/reference/verify-gba-b.png
+      f3a3d18a59b2bb781edca07d83a55e44b330b298bffe87ce4d2e6122b216d52a
+    oam_dma_obj_tile_fetch/reference/verify-map-cgb-a.png
+      f4dd02874a1d23b59456608caa1e2b64aa07bdfe7f0e2138b0108b267b5e0fc5
+    oam_dma_obj_tile_fetch/reference/verify-map-cgb-b.png
+      ce725f14075039a6e39c269008bafd9aef219985829e3eb664b4941f9d16e1a5
+    oam_dma_obj_tile_fetch/reference/verify-map-gba-a.png
+      5f49b22622d747bffa59e280c91a1072721861518585e574e6894570168ba11c
+    oam_dma_obj_tile_fetch/reference/verify-map-gba-b.png
+      ce725f14075039a6e39c269008bafd9aef219985829e3eb664b4941f9d16e1a5
+    oam_dma_obj_tile_fetch/reference/verify-tag-cgb-a.png
+      e78b2c051a80b97aeaac956616a9a6b1af60f00dedcd56e29c01392f5ed6c454
+    oam_dma_obj_tile_fetch/reference/verify-tag-cgb-b.png
+      a096d1b3d971424d2930bff230046e7022ce213e445f2e56c4ef4880c780d307
+    oam_dma_obj_tile_fetch/reference/verify-tag-gba-a.png
+      2c724484b1febdd477b5a6e58317fc494079c7364046c32197e659f0662820c8
+    oam_dma_obj_tile_fetch/reference/verify-tag-gba-b.png
+      e3c8b2303f34164398348223cb48d41581903281a5faaef11aae3de80908f51c
+    oam_dma_obj_word_update/reference/verify-lane-cgb.png
+      634c286741a5a7c0e62fdf251c0f8bb78b7187e4128238b26405e0323270bfe7
+    oam_dma_obj_word_update/reference/verify-lane-gba.png
+      08dba8bd7145e5c9db0f0e9e480bf2005d03501f0174a983137b6ee417c7bd87
+    oam_dma_release_sprite_selection/reference/verify-pass.png
+      7a0dd2a17dcb7336d00c8f4f4ad500a18753e95078cf483c170fe5357f4dc104
+    oam_dma_scan_resume/reference/verify-scan.png
+      9c26a5915afe9557b6fe49d5bc740635e585868e2a83e451f145788a14ec0ca2
+    oam_dma_sprite_fetch_hblank/reference/verify-pass-cgb.png
+      e1b19f469bfef1c27620fe15b1dad80e094c4dfa0a5e813be2d3e9490b33c400
+    oam_dma_sprite_fetch_hblank/reference/verify-pass-gba.png
+      3766707d6842c08e8f6d9bb822877b6da347b3361cca3c9619f8aa1680b9ba5e
+    oam_dma_top_edge_sprite_pixels/reference/verify-pass.png
+      3b1e6317d47215d6c09b9bcf1a96343102aa1e57710e2fce9c439cbec99813af
+    oam_dma_vblank_obj_latch/reference/verify-hold.png
+      4bd0581a0228952c819296dccc050effdfce5b335ed6d5dd5a93e045c8df779d
+    window_wx_trigger_timing/reference/verify-wx00.png
+      4d9b1b441e2c8260d37171c1394820ca56b5051e577eb4025cd1ba15d05087c0
+    window_wx_trigger_timing/reference/verify-wx01.png
+      f574309680826a5cba99976c4feb6b6447c0a930f9ab32ebe5fb9bb40c4bf323
+    window_wx_trigger_timing/reference/verify-wx02.png
+      0a7277e3e241db8126be1f2bbf2b35f846a4e46bc75d053401c15ed1c0d76cae
+    window_wx_trigger_timing/reference/verify-edge.png
+      622dfc1e0de9135d0590b9057e60836f285a97d58622f7c42d7fc24e595c4bf2)
+
 # MagenTests 0.5.0 (alloncm/MagenTests, tag 0.5.0 at 3f9c090): its ROMs
 # are assets of the release, with the hashes gb-cycle's source data pins
 # (crates/gb-test-runner/data/magen/sources.report.toml), checked against
