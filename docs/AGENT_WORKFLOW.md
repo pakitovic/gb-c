@@ -2,6 +2,16 @@
 
 How agents work on gb-c day to day. `AGENTS.md` says *what* is built and the rules the code must keep; this file says *how* a task moves from a thread to `main`. It is mandatory, like `AGENTS.md`, and it holds the maintainer's standing decisions that used to be passed from thread to thread by word of mouth. Where a thread's own instructions from the maintainer differ, the maintainer's latest words win.
 
+## Skills
+
+Three procedures that every phase repeats are written as skills, step by step. Read the one that fits before starting, even if the session does not list it. They say in which order to do things; the rules stay in this file and in `AGENTS.md`, which win where they differ.
+
+| Skill | For |
+|---|---|
+| [`open-step`](../.claude/skills/open-step/SKILL.md) | A step of the active phase, from its start to its merge |
+| [`review-pr`](../.claude/skills/review-pr/SKILL.md) | The independent review of a PR |
+| [`close-phase`](../.claude/skills/close-phase/SKILL.md) | The closing of a phase, from the gate's check to the closing PR |
+
 ## Threads
 
 - **The maintainer approves each thread before it starts.** A thread does one small task tied to a gate criterion of the active phase, with an objective definition of done. Steps that the dossier's order allows in parallel run in parallel only when the maintainer says so.
@@ -21,7 +31,7 @@ How agents work on gb-c day to day. `AGENTS.md` says *what* is built and the rul
 ## Independent review
 
 - **Every PR that changes code is reviewed by a new thread**, not the author's, before it is merged. A PR of documentation or comments only needs no review.
-- **The reviewer gets only the PR number and `AGENTS.md`:** no summary from the author and no list of what to check, so that the review is not anchored. The reviewer tries to break the change (mutations, edge cases, divergence from SameBoy) and does not report style, which CI checks.
+- **The reviewer gets only the PR number, `AGENTS.md` and the skill `review-pr`**, which is the same for every PR: no summary from the author and no list of what to check, so that the review is not anchored. The reviewer tries to break the change (mutations, edge cases, divergence from SameBoy) and does not report style, which CI checks.
 - A merge waits until the review's blocking findings are in the PR.
 - **From draft to ready** (maintainer's decision, 2026-12-22). A draft runs the fast tier on each push, and the review works on it as it is. Then the author's thread, in this order:
   1. pushes the commits that apply the findings, together in one push, and answers the review in a comment, which also says why a finding is not applied; a review with no findings needs neither;
