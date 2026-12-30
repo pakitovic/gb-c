@@ -22,7 +22,8 @@
 # this list's seconds: divided by the median ratio of the listed tests of
 # their shard. gbprinter-state@sgb2 is an estimate, its copy on the DMG-B
 # by their dev seconds: that shard was cut while it ran, on a runner 2.6
-# times slower than this list's.
+# times slower than this list's. printer-game-bench comes the same way
+# from the nightly run 52697020839.
 headless-blargg-cgb-sound@cgb-e 1204
 headless-blargg-dmg-sound 1158
 headless-blargg-cgb-sound@agb-a 977
@@ -132,6 +133,7 @@ gbc-hw-lcd-mode2-mode2-stat-timing-spr-en-dmg-mode-gba-sp 140
 gbc-hw-lcd-mode2-mode2-stat-timing-spr-en-dmg-mode-8x16-gba-sp 140
 state-blargg-halt-bug@mgb 139
 gbprinter-text@cgb-e 139
+printer-game-bench 136
 state-blargg-halt-bug@dmg-c 135
 gbprinter-pattern@sgb2 135
 state-dmg-acid2@mgb 129
