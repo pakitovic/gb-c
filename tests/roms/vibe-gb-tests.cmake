@@ -17,8 +17,8 @@
 # longest ROM, HBLANK, has long finished (about 400), three frames down
 # and three up, and the last whole frame is judged four frames after them.
 #
-# EXPECT fail marks what gb-c draws unlike the consoles. On the CGB-C and
-# the AGB-A it draws what SameBoy does, pixel by pixel and page by page
+# EXPECT fail marks what gb-c draws unlike the consoles. On each of
+# the four it draws what SameBoy does, pixel by pixel and page by page
 # (tests/sameboy-compare/vibe-gb-tests.cmake), which holds what the failing
 # picture is. Each failure's mechanism, and why the core is not changed
 # here, is in docs/research/vibe-gb-tests.md.

@@ -1416,7 +1416,8 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cgb.cmake")
 # Phase 16: the AGB-A against SameBoy's (agb.cmake).
 include("${CMAKE_CURRENT_SOURCE_DIR}/agb.cmake")
 
-# vibe-gb-tests against the CGB-C's and the AGB-A's (vibe-gb-tests.cmake).
+# vibe-gb-tests against the CGB-B's, C's and D's and the AGB-A's
+# (vibe-gb-tests.cmake).
 include("${CMAKE_CURRENT_SOURCE_DIR}/vibe-gb-tests.cmake")
 
 # The comparisons on Blargg's cpu_instrs are the longest by far: up to six

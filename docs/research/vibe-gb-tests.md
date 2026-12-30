@@ -2,7 +2,7 @@
 
 A research note, not a dossier. On 2026-12-30 the maintainer decided to register the eleven ROMs of [vulcandth/vibe-gb-tests](https://github.com/vulcandth/vibe-gb-tests) and to look for the mechanism of each failure, **without changing the core**. gb-c passes 7 of the report's 44 rows. This note explains the other 37 with five rules, says what supports each one, and leaves the change to the maintainer.
 
-- Tests: `tests/roms/vibe-gb-tests.cmake` (68: 17 pictures on 4 models) and `tests/sameboy-compare/vibe-gb-tests.cmake` (20).
+- Tests: `tests/roms/vibe-gb-tests.cmake` (68: 17 pictures on 4 models) and `tests/sameboy-compare/vibe-gb-tests.cmake` (40).
 - Report: `tests/roms/reports/vibe-gb-tests.toml`.
 - Read at: vibe-gb-tests `8610656`, vibeEmu `6034ccd`, SameBoy `ea667ad7`.
 
@@ -15,7 +15,7 @@ How far to trust it:
 - The numbers (reads of `STAT` counted by the CPU) were transcribed by hand from the screen, and some were reported without a photograph.
 - The reference pictures are drawn by the author's scripts from the shapes in the photographs and the ROM's font. They are not captures. A single wrong pixel in one would not have been seen.
 - One person ran them, on one unit of each model, and says that the tests were developed with AI assistance and that the explanations of the hardware are interpretations.
-- vibeEmu passes all eleven, but it is the same author's emulator, adjusted to these ROMs. It shows that the readings fit one model, not that the model is right.
+- vibeEmu's own tests at `6034ccd` assert all eleven (the suite's README still lists older builds, wrong on BUS, MAP and TAG), but it is the same author's emulator, adjusted to these ROMs. It shows that the readings fit one model, not that the model is right.
 
 So each rule below also names what supports it outside this suite. Rule 1 has it, from hardware. Rule 5 has another emulator. **Rules 2, 3 and 4 have nothing else.**
 
@@ -43,7 +43,7 @@ Pixels that differ from the reference, gb-c on `main` at `1fdee0a`; the three CG
 
 ## Against SameBoy
 
-On the CGB-C and the AGB-A gb-c draws what SameBoy does in 680 frames from power-on, on every page of ten of the eleven ROMs. These failures are SameBoy's own, of the model gb-c takes from it, and not a slip in taking it.
+On the CGB-B, the CGB-C, the CGB-D and the AGB-A gb-c draws what SameBoy does in 680 frames from power-on, on every page of ten of the eleven ROMs. These failures are SameBoy's own, of the model gb-c takes from it, and not a slip in taking it.
 
 The eleventh, `oam_dma_vblank_obj_latch`, passes on gb-c and not on SameBoy, whose first line of a frame has no object there (frame 257: 6 pixels of line 0). It shows an object latched before VBlank on the first line after it.
 

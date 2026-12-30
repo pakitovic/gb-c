@@ -1,5 +1,5 @@
-# vibe-gb-tests against SameBoy's CGB-C and AGB-A, from power-on with their
-# boot ROM: the ten ROMs that fail a page on some model
+# vibe-gb-tests against SameBoy's CGB-B, CGB-C, CGB-D and AGB-A, from
+# power-on with their boot ROM: the ten ROMs that fail a page on some model
 # (tests/roms/vibe-gb-tests.cmake). gb-c draws what SameBoy does on every
 # page, so this holds what their failing pictures are, which EXPECT fail
 # does not. The eleventh, vblank-obj-latch, passes on gb-c and not on
@@ -35,8 +35,10 @@ foreach(entry
   endforeach()
   set(run sameboy-compare frames
     --rom "${gb_sc_vibe_dir}/${rom}-cgbBCD-agb.gbc" --frames 680 ${inputs})
-  gb_sc_cgb_test(cgb-c sameboy_frames_vibe_${name}
-    "^no difference in 680 frames" ${run} ${gb_sc_cgbc_args})
+  foreach(model b c d)
+    gb_sc_cgb_test(cgb-${model} sameboy_frames_vibe_${name}
+      "^no difference in 680 frames" ${run} ${gb_sc_cgb${model}_args})
+  endforeach()
   gb_sc_agb_test(sameboy_frames_vibe_${name}
     "^no difference in 680 frames" ${run} ${gb_sc_agb_args})
 endforeach()
